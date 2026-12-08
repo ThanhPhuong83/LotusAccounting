@@ -4,6 +4,9 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
+public sealed record LoanScheduleRowInput(DateTime DueDate, decimal Principal, decimal Interest, string? Note);
+public sealed record LoanScheduleRowsInput(List<LoanScheduleRowInput>? Rows);
+
 public sealed record LoanRepayInput(DateTime Date, decimal? Principal, decimal? Interest, string? CashAccount, int? BankAccountId, string? Description);
 
 /// <summary>
@@ -37,6 +40,20 @@ public static class LoanScheduleEndpoints
         return new Position(l.OpeningBalance + p.Drawn - p.Repaid, p.Drawn, p.Repaid, p.Expense, p.Accrued);
     }
 
+    internal static async Task<List<LoanRules.ScheduleRow>> RowsAsync(System.Data.IDbConnection conn, int loanId, System.Data.IDbTransaction? tx = null)
+        => (await conn.QueryAsync<LoanRules.ScheduleRow>("""
+            select due_date::timestamp as "DueDate", principal as "Principal", interest as "Interest", note as "Note"
+            from loan_schedule_rows where loan_id = @loanId order by seq
+            """, new { loanId }, tx)).ToList();
+
+    /// <summary>Lịch trả nợ của khế ước: theo ngân hàng (custom) hoặc theo công thức; thiếu thông tin → rỗng.</summary>
+    internal static async Task<List<LoanRules.Installment>> PlanAsync(System.Data.IDbConnection conn, Loan l)
+    {
+        if (l.RepaymentMethod == "custom") return LoanRules.FromRows(l.Amount, await RowsAsync(conn, l.Id));
+        return l.RepaymentMethod != "none" && l.Amount > 0 && l.StartDate is DateTime sd && l.TermMonths is int tm
+            ? LoanRules.Schedule(l.Amount, l.InterestRate, sd, tm, l.PaymentDay, l.RepaymentMethod) : [];
+    }
+
     internal sealed record LoanDue(int LoanId, string Code, string? LenderName, int? Seq, DateTime Due, decimal Principal, decimal Interest, bool Overdue);
 
     /// <summary>
@@ -53,8 +70,7 @@ public static class LoanScheduleEndpoints
             var l = await LoadAsync(conn, companyId, id);
             var pos = await PositionAsync(conn, companyId, l, asOf);
             if (pos.Outstanding <= 0) continue;
-            var plan = l.RepaymentMethod != "none" && l.Amount > 0 && l.StartDate is DateTime sd && l.TermMonths is int tm
-                ? LoanRules.Schedule(l.Amount, l.InterestRate, sd, tm, l.PaymentDay, l.RepaymentMethod) : [];
+            var plan = await PlanAsync(conn, l);
             if (plan.Count == 0)
             {
                 if (l.EndDate is DateTime e) list.Add(new(l.Id, l.Code, l.LenderName, null, e, pos.Outstanding, 0, e < asOf.Date));
@@ -85,13 +101,15 @@ public static class LoanScheduleEndpoints
             var l = await LoadAsync(conn, companyId, id);
             var pos = await PositionAsync(conn, companyId, l, date);
             var warnings = new List<string>();
-            List<LoanRules.Installment> plan = [];
+            var plan = await PlanAsync(conn, l);
             if (l.RepaymentMethod == "none")
-                warnings.Add("Khế ước chưa khai cách trả nợ gốc — chọn ở danh mục Khế ước vay để lập lịch trả nợ.");
-            else if (l.Amount <= 0 || l.StartDate is null || l.TermMonths is null)
+                warnings.Add("Khế ước chưa khai cách trả nợ gốc — chọn ở danh mục Khế ước vay, hoặc nhập lịch theo ngân hàng.");
+            else if (l.RepaymentMethod == "custom" && plan.Count == 0)
+                warnings.Add("Chưa nhập lịch trả nợ theo ngân hàng — bấm Lịch theo ngân hàng để nhập hoặc dán từ Excel.");
+            else if (plan.Count == 0)
                 warnings.Add("Cần khai số tiền vay, ngày vay và số tháng vay để lập lịch trả nợ.");
-            else
-                plan = LoanRules.Schedule(l.Amount, l.InterestRate, l.StartDate.Value, l.TermMonths.Value, l.PaymentDay, l.RepaymentMethod);
+            if (l.RepaymentMethod == "custom" && plan.Count > 0 && plan.Sum(i => i.Principal) != l.Amount)
+                warnings.Add($"Tổng gốc theo lịch ngân hàng {DebtSettlementEndpoints.Vnd(plan.Sum(i => i.Principal))} khác số tiền vay trên khế ước {DebtSettlementEndpoints.Vnd(l.Amount)}.");
 
             // Gốc đã trả luỹ kế = trả trên sổ + phần đã trả trước ngày bắt đầu dùng phần mềm (số vay − dư nợ đầu kỳ).
             var before = l.StartDate is DateTime s && s < l.CompanyStart ? Math.Max(0, l.Amount - l.OpeningBalance) : 0;
@@ -141,6 +159,48 @@ public static class LoanScheduleEndpoints
                 rows, warnings,
             });
         }).RequirePerm(Perm.ReportView);
+
+        // Lịch theo ngân hàng: đọc (kèm lịch theo công thức để điền sẵn) / lưu (thay cả lịch, chuyển cách trả nợ sang "custom"; danh sách trống = bỏ lịch).
+        g.MapGet("/{id:int}/schedule-rows", async (HttpContext ctx, Db db, int id, string? formula) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var l = await LoadAsync(conn, ctx.CompanyId(), id);
+            var rows = await RowsAsync(conn, id);
+            var method = formula is "bullet" or "equal_principal" or "annuity" ? formula : l.RepaymentMethod is "bullet" or "equal_principal" or "annuity" ? l.RepaymentMethod : "equal_principal";
+            var generated = l.Amount > 0 && l.StartDate is DateTime sd && l.TermMonths is int tm
+                ? LoanRules.Schedule(l.Amount, l.InterestRate, sd, tm, l.PaymentDay, method) : [];
+            return Results.Ok(new
+            {
+                loan = new { id = l.Id, code = l.Code, amount = l.Amount, repayment_method = l.RepaymentMethod, start_date = l.StartDate, term_months = l.TermMonths },
+                rows = rows.Select(r => new { due_date = r.DueDate, principal = r.Principal, interest = r.Interest, note = r.Note }),
+                formula = method,
+                generated = generated.Select(i => new { due_date = i.DueDate, principal = i.Principal, interest = i.Interest, note = (string?)null }),
+            });
+        }).RequirePerm(Perm.ReportView);
+
+        g.MapPut("/{id:int}/schedule-rows", async (HttpContext ctx, Db db, int id, LoanScheduleRowsInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            var rows = (i.Rows ?? []).Select(r => new LoanRules.ScheduleRow(r.DueDate.Date, r.Principal, r.Interest,
+                string.IsNullOrWhiteSpace(r.Note) ? null : r.Note.Trim()[..Math.Min(r.Note.Trim().Length, 200)])).ToList();
+            if (rows.Count > 0 && LoanRules.ValidateRows(rows) is string err) throw new ErpException(err);
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var l = await LoadAsync(conn, companyId, id, tx);
+            await conn.ExecuteAsync("delete from loan_schedule_rows where loan_id = @id", new { id }, tx);
+            var seq = 0;
+            foreach (var r in rows)
+                await conn.ExecuteAsync("""
+                    insert into loan_schedule_rows(loan_id, seq, due_date, principal, interest, note) values (@id, @seq, @DueDate, @Principal, @Interest, @Note)
+                    """, new { id, seq = ++seq, r.DueDate, r.Principal, r.Interest, r.Note }, tx);
+            var method = rows.Count > 0 ? "custom" : l.RepaymentMethod == "custom" ? "none" : l.RepaymentMethod;
+            await conn.ExecuteAsync("update loan_contracts set repayment_method = @method, term_months = coalesce(@term, term_months) where id = @id",
+                new { id, method, term = rows.Count > 0 ? rows.Count : (int?)null }, tx);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "loan-schedule", id,
+                rows.Count > 0 ? $"{l.Code}: lịch ngân hàng {rows.Count} kỳ, gốc {rows.Sum(r => r.Principal):0}" : $"{l.Code}: bỏ lịch ngân hàng");
+            await tx.CommitAsync();
+            return Results.Ok(new { rows = rows.Count, repayment_method = method });
+        }).RequirePerm(Perm.CatEdit);
 
         g.MapPost("/{id:int}/repay", async (HttpContext ctx, Db db, VoucherService vouchers, int id, LoanRepayInput i) =>
         {

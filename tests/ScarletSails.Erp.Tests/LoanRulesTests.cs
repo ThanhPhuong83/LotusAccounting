@@ -68,4 +68,26 @@ public class LoanRulesTests
         Assert.Equal(10_000_000m, OverduePrincipal(s, 20_000_000, D(2026, 4, 20)));   // đến hạn 3 kỳ (30 tr), mới trả 20 tr
         Assert.Equal(0m, OverduePrincipal(s, 20_000_000, D(2026, 4, 15)));            // ngày đến hạn kỳ 3 chưa tính quá hạn
     }
+
+    [Fact]
+    public void Bank_schedule_rows_become_installments_with_running_balance()
+    {
+        var plan = FromRows(100_000_000, [new(D(2026, 3, 25), 40_000_000, 800_000), new(D(2026, 2, 25), 30_000_000, 1_000_000), new(D(2026, 4, 25), 30_000_000, 400_000)]);
+        Assert.Equal(new[] { 1, 2, 3 }, plan.Select(i => i.Seq));
+        Assert.Equal(D(2026, 2, 25), plan[0].DueDate);
+        Assert.Equal((100_000_000m, 70_000_000m), (plan[0].Opening, plan[0].Closing));
+        Assert.Equal((70_000_000m, 30_000_000m, 0m), (plan[1].Opening, plan[1].Closing, plan[2].Closing));
+        Assert.Equal(10_000_000m, OverduePrincipal(plan, 20_000_000, D(2026, 3, 1)));
+    }
+
+    [Fact]
+    public void Bank_schedule_rows_are_validated()
+    {
+        Assert.Null(ValidateRows([new(D(2026, 2, 25), 10, 1), new(D(2026, 3, 25), 0, 1)]));
+        Assert.Contains("từ 1 đến 600", ValidateRows([]));
+        Assert.Contains("Kỳ 2: ngày trả phải sau", ValidateRows([new(D(2026, 3, 25), 10, 1), new(D(2026, 3, 25), 10, 1)]));
+        Assert.Contains("không được âm", ValidateRows([new(D(2026, 3, 25), -1, 1)]));
+        Assert.Contains("chưa có số gốc hoặc lãi", ValidateRows([new(D(2026, 3, 25), 0, 0)]));
+        Assert.Contains("không có số lẻ", ValidateRows([new(D(2026, 3, 25), 10.5m, 0)]));
+    }
 }

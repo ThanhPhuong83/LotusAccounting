@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, HandCoins, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ClipboardPaste, HandCoins, ListOrdered, Plus, RefreshCw, Trash2, Wand2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
-import { Dialog, toast } from '../../components/ui';
-import { errorText, get, post } from '../../lib/api';
+import { Dialog, confirmDialog, toast } from '../../components/ui';
+import { errorText, get, post, put } from '../../lib/api';
 import { takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
@@ -35,6 +35,7 @@ export function LoanScheduleScreen() {
   const [data, setData] = useState<Data | null>(null);
   const [loading, setLoading] = useState(false);
   const [repay, setRepay] = useState(false);
+  const [bank, setBank] = useState(false);
 
   useEffect(() => {
     get<{ id: number; code: string; contract_no: string | null; lender_name: string | null; is_active: boolean }[]>('/loans').then((l) => {
@@ -87,6 +88,8 @@ export function LoanScheduleScreen() {
         <label className="tb-field">Đến ngày <span style={{ width: 130 }}><DateInput value={asOf} onChange={setAsOf} /></span></label>
         <button className="btn" disabled={!loanId || loading} onClick={() => load()}><RefreshCw size={14} /> Xem</button>
         <span className="toolbar-sep" />
+        <button className="btn" disabled={!data || !can('cat.edit')} onClick={() => setBank(true)} title="Nhập / dán lịch trả nợ ngân hàng gửi (thay cho lịch tính theo công thức)">
+          <ListOrdered size={14} /> Lịch theo ngân hàng</button>
         <button className="btn btn-primary" disabled={!data || !can('voucher.post') || data.loan.currency !== 'VND'} onClick={() => setRepay(true)}>
           <HandCoins size={14} /> Trả nợ vay</button>
       </div>
@@ -123,6 +126,7 @@ export function LoanScheduleScreen() {
         )}
       </div>
       {repay && data && <RepayDialog data={data} onClose={() => setRepay(false)} onDone={() => { setRepay(false); load(); }} />}
+      {bank && data && <BankScheduleDialog loanId={data.loan.id} onClose={() => setBank(false)} onSaved={() => { setBank(false); load(); }} />}
     </div>
   );
 }
@@ -174,6 +178,135 @@ function RepayDialog({ data, onClose, onDone }: { data: Data; onClose: () => voi
         Dư nợ gốc {fmtMoney(data.outstanding)}. Lãi trả: {fmtMoney(fromAccrued)} trừ vào lãi đã trích (Nợ 335){(interest ?? 0) - fromAccrued > 0 ? `, ${fmtMoney((interest ?? 0) - fromAccrued)} ghi thẳng chi phí (Nợ 635)` : ''}.
         Gợi ý lãi = lãi đã trích chưa trả + lãi tạm tính từ đầu tháng đến ngày đang xem — sửa theo giấy báo của ngân hàng.
       </p>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- Lịch trả nợ theo ngân hàng
+
+type BankRow = { due_date: string | null; principal: number | null; interest: number | null; note: string };
+type BankData = {
+  loan: { id: number; code: string; amount: number; repayment_method: string; start_date: string | null; term_months: number | null };
+  rows: { due_date: string; principal: number; interest: number; note: string | null }[];
+  formula: string; generated: { due_date: string; principal: number; interest: number; note: string | null }[];
+};
+const toRow = (r: { due_date: string; principal: number; interest: number; note: string | null }): BankRow =>
+  ({ due_date: r.due_date.slice(0, 10), principal: Number(r.principal), interest: Number(r.interest), note: r.note ?? '' });
+
+/** Đọc ngày dd/mm/yyyy, d/m/yy, yyyy-mm-dd → yyyy-mm-dd. */
+function parseDay(s: string): string | null {
+  const t = s.trim();
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(t);
+  if (!m) return null;
+  const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+  const d = new Date(Number(y), Number(m[2]) - 1, Number(m[1]));
+  return d.getMonth() === Number(m[2]) - 1 ? `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
+}
+const parseVnd = (s: string | undefined) => { const n = Number((s ?? '').replace(/[^0-9-]/g, '')); return Number.isFinite(n) ? n : 0; };
+
+/** Dán từ Excel / email ngân hàng: mỗi dòng [STT] ngày, gốc, lãi[, ghi chú] cách nhau bằng Tab hoặc ";" — dòng không có ngày (tiêu đề, tổng) bỏ qua. */
+export function parseBankPaste(text: string): BankRow[] {
+  const out: BankRow[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const cells = line.split(/\t|;/);
+    const k = cells.findIndex((c) => parseDay(c) !== null);
+    if (k < 0) continue;
+    out.push({ due_date: parseDay(cells[k]), principal: parseVnd(cells[k + 1]), interest: parseVnd(cells[k + 2]), note: (cells[k + 3] ?? '').trim() });
+  }
+  return out;
+}
+
+function BankScheduleDialog({ loanId, onClose, onSaved }: { loanId: number; onClose: () => void; onSaved: () => void }) {
+  const [d, setD] = useState<BankData | null>(null);
+  const [rows, setRows] = useState<BankRow[]>([]);
+  const [paste, setPaste] = useState<string | null>(null);
+  const [formula, setFormula] = useState('equal_principal');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    get<BankData>(`/loans/${loanId}/schedule-rows`).then((x) => { setD(x); setRows(x.rows.map(toRow)); setFormula(x.formula); }, (e) => setErr(errorText(e)));
+  }, [loanId]);
+  const set = (i: number, patch: Partial<BankRow>) => setRows(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+  const totalP = rows.reduce((s, r) => s + (r.principal ?? 0), 0);
+  const totalI = rows.reduce((s, r) => s + (r.interest ?? 0), 0);
+  async function fillFormula() {
+    try {
+      const x = await get<BankData>(`/loans/${loanId}/schedule-rows`, { formula });
+      if (!x.generated.length) return setErr('Khế ước chưa đủ số tiền vay, ngày vay, số tháng để tính theo công thức.');
+      setRows(x.generated.map(toRow));
+      setErr('');
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  }
+  async function save(clear = false) {
+    if (clear && !(await confirmDialog(<>Bỏ lịch theo ngân hàng của khế ước <b>{d?.loan.code}</b>? Khế ước trở về "Chưa khai" cách trả nợ.</>, { okText: 'Bỏ lịch', danger: true }))) return;
+    if (!clear && rows.some((r) => !r.due_date)) return setErr('Có kỳ chưa nhập ngày trả.');
+    setBusy(true);
+    setErr('');
+    try {
+      await put(`/loans/${loanId}/schedule-rows`, {
+        rows: clear ? [] : rows.map((r) => ({ due_date: r.due_date, principal: r.principal ?? 0, interest: r.interest ?? 0, note: r.note.trim() || null })),
+      });
+      toast(clear ? 'Đã bỏ lịch theo ngân hàng.' : `Đã lưu lịch ${rows.length} kỳ.`);
+      onSaved();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title={`Lịch trả nợ theo ngân hàng — khế ước ${d?.loan.code ?? ''}`} onClose={onClose} width="min(900px, 96vw)"
+      footer={<>{err ? <div className="form-error grow">{err}</div> : (
+        <span className={'grow small ' + (d && totalP !== Number(d.loan.amount) ? 'text-err' : 'muted')}>
+          {rows.length} kỳ · tổng gốc {fmtMoney(totalP)}{d ? ` / số vay ${fmtMoney(Number(d.loan.amount))}` : ''} · tổng lãi {fmtMoney(totalI)}</span>)}
+        {d?.loan.repayment_method === 'custom' && <button className="btn" disabled={busy} onClick={() => save(true)}>Bỏ lịch ngân hàng</button>}
+        <button className="btn" onClick={onClose}>Huỷ</button>
+        <button className="btn btn-primary" disabled={busy || !rows.length} onClick={() => save()}>Lưu lịch</button></>}>
+      <div className="toolbar" style={{ padding: 0, marginBottom: 8, border: 0 }}>
+        <button className="btn btn-sm" onClick={() => setPaste(paste === null ? '' : null)}><ClipboardPaste size={13} /> Dán từ Excel</button>
+        <span className="tb-field">Điền theo công thức <select className="inp tb-select" value={formula} onChange={(e) => setFormula(e.target.value)}>
+          {(['equal_principal', 'annuity', 'bullet'] as const).map((m) => <option key={m} value={m}>{REPAYMENT_METHODS[m]}</option>)}
+        </select></span>
+        <button className="btn btn-sm" onClick={fillFormula}><Wand2 size={13} /> Điền</button>
+        <span className="toolbar-sep" />
+        <button className="btn btn-sm" onClick={() => setRows([...rows, { due_date: null, principal: null, interest: null, note: '' }])}><Plus size={13} /> Thêm kỳ</button>
+      </div>
+      {paste !== null && (
+        <div style={{ marginBottom: 8 }}>
+          <textarea className="inp" rows={6} style={{ width: '100%', fontFamily: 'monospace' }} value={paste} onChange={(e) => setPaste(e.target.value)}
+            placeholder={'Chép các cột từ bảng lịch trả nợ của ngân hàng rồi dán vào đây:\n[STT]  Ngày trả  Gốc  Lãi  [Ghi chú]\n1	25/02/2026	30.000.000	1.000.000'} />
+          <button className="btn btn-sm btn-primary" onClick={() => {
+            const parsed = parseBankPaste(paste);
+            if (!parsed.length) return setErr('Không đọc được dòng nào có ngày trả (dd/mm/yyyy).');
+            setRows(parsed); setPaste(null); setErr('');
+          }}>Nhận {paste ? parseBankPaste(paste).length : 0} dòng</button>
+        </div>
+      )}
+      <div style={{ maxHeight: '55vh', overflow: 'auto' }}>
+        <table className="plain-table">
+          <thead><tr><th style={{ width: 40 }}>Kỳ</th><th style={{ width: 150 }}>Ngày trả</th><th className="num" style={{ width: 160 }}>Gốc</th>
+            <th className="num" style={{ width: 150 }}>Lãi</th><th className="num" style={{ width: 140 }}>Tổng</th><th>Ghi chú</th><th style={{ width: 36 }} /></tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                <td>{i + 1}</td>
+                <td><DateInput value={r.due_date} onChange={(v) => set(i, { due_date: v })} /></td>
+                <td><MoneyInput value={r.principal} onChange={(v) => set(i, { principal: v })} /></td>
+                <td><MoneyInput value={r.interest} onChange={(v) => set(i, { interest: v })} /></td>
+                <td className="num">{fmtMoney((r.principal ?? 0) + (r.interest ?? 0))}</td>
+                <td><input className="inp" value={r.note} onChange={(e) => set(i, { note: e.target.value })} /></td>
+                <td><button className="icon-btn" title="Xoá kỳ" onClick={() => setRows(rows.filter((_, k) => k !== i))}><Trash2 size={14} /></button></td>
+              </tr>
+            ))}
+            {!rows.length && <tr><td colSpan={7} className="muted">Chưa có kỳ nào — dán từ Excel, điền theo công thức hoặc thêm từng kỳ.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small">Lưu lịch thì cách trả nợ của khế ước chuyển sang "Theo lịch ngân hàng": lịch trả nợ, cảnh báo quá hạn và dự báo dòng tiền dùng đúng các kỳ này.</p>
     </Dialog>
   );
 }

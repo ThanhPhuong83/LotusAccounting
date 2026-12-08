@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-08 — Lịch trả nợ vay theo ngân hàng
+- Khế ước vay nhận **lịch trả nợ do ngân hàng gửi**: dán thẳng từ Excel, nhập / sửa từng kỳ, hoặc điền sẵn theo công thức rồi chỉnh.
+- Lịch trả nợ, cảnh báo gốc quá hạn và dự báo dòng tiền dùng đúng số của ngân hàng; báo khi tổng gốc theo lịch khác số tiền vay.
+
 ## 2026-12-08 — Báo cáo tài chính tổng hợp nhiều đơn vị
 - Màn **BCTC tổng hợp nhiều đơn vị**: B01 / B02 / B03 cộng các đơn vị được chọn, mỗi đơn vị một cột và cột tổng cộng; xuất Excel.
 - Liệt kê **giao dịch nội bộ** giữa các đơn vị trong nhóm (công nợ phải thu / phải trả, mua bán trong kỳ) theo mã số thuế để kế toán loại trừ khi hợp nhất.

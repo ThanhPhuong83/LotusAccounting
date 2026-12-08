@@ -8,7 +8,10 @@ public static class LoanRules
 {
     public const int DaysInYear = 365;
 
-    public static readonly string[] Methods = ["none", "bullet", "equal_principal", "annuity"];
+    public static readonly string[] Methods = ["none", "bullet", "equal_principal", "annuity", "custom"];
+
+    /// <summary>Một kỳ của lịch trả nợ nhập tay (theo ngân hàng).</summary>
+    public sealed record ScheduleRow(DateTime DueDate, decimal Principal, decimal Interest, string? Note = null);
 
     /// <param name="Interest">Lãi dự kiến của kỳ (dư nợ đầu kỳ × lãi suất × số ngày / 365; trả góp đều: dư nợ × lãi suất / 12).</param>
     public sealed record Installment(int Seq, DateTime DueDate, decimal Opening, decimal Principal, decimal Interest, decimal Closing)
@@ -76,6 +79,35 @@ public static class LoanRules
             if (balance > 0) sum += balance;
         }
         return decimal.Round(sum * ratePct / 100m / DaysInYear, 0, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>Lịch nhập tay → các kỳ (dư nợ đầu / cuối kỳ tính từ số tiền vay trừ gốc luỹ kế).</summary>
+    public static List<Installment> FromRows(decimal amount, IEnumerable<ScheduleRow> rows)
+    {
+        var list = new List<Installment>();
+        var balance = amount;
+        var k = 0;
+        foreach (var r in rows.OrderBy(r => r.DueDate))
+        {
+            list.Add(new Installment(++k, r.DueDate.Date, balance, r.Principal, r.Interest, balance - r.Principal));
+            balance -= r.Principal;
+        }
+        return list;
+    }
+
+    /// <summary>Kiểm lịch nhập tay: 1–600 kỳ, ngày tăng dần không trùng, số tiền không âm, có gốc hoặc lãi; trả thông báo lỗi đầu tiên hoặc null.</summary>
+    public static string? ValidateRows(IReadOnlyList<ScheduleRow> rows)
+    {
+        if (rows.Count is < 1 or > 600) return "Lịch trả nợ có từ 1 đến 600 kỳ.";
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var r = rows[i];
+            if (r.Principal < 0 || r.Interest < 0) return $"Kỳ {i + 1}: số tiền không được âm.";
+            if (r.Principal + r.Interest == 0) return $"Kỳ {i + 1}: chưa có số gốc hoặc lãi.";
+            if (decimal.Round(r.Principal, 0) != r.Principal || decimal.Round(r.Interest, 0) != r.Interest) return $"Kỳ {i + 1}: số tiền VND không có số lẻ.";
+            if (i > 0 && r.DueDate.Date <= rows[i - 1].DueDate.Date) return $"Kỳ {i + 1}: ngày trả phải sau kỳ trước ({rows[i - 1].DueDate:dd'/'MM'/'yyyy}).";
+        }
+        return null;
     }
 
     /// <summary>Kỳ đã đến hạn mà gốc trả luỹ kế thực tế chưa đủ gốc theo lịch luỹ kế → số gốc quá hạn.</summary>

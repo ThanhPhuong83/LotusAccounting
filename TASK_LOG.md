@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: lịch trả nợ vay theo ngân hàng (nhập tay / dán từ Excel)
+- Yêu cầu: "commit rồi làm tiếp" (commit ea3f922 BCTC tổng hợp). Làm TODO ERP-LOAN-SCHEDULE "lịch trả nợ riêng theo ngân hàng".
+- Migration `040_loan_custom_schedule.sql`: cách trả nợ thêm 'custom' (đổi check constraint), bảng loan_schedule_rows (loan × seq: ngày, gốc, lãi, ghi chú).
+- `Domain/LoanRules` (+ 2 test): ScheduleRow, FromRows (dư nợ đầu / cuối theo số vay − gốc luỹ kế, xếp theo ngày), ValidateRows (1–600 kỳ, ngày tăng
+  dần, không âm, có gốc hoặc lãi, VND không lẻ); Methods thêm custom.
+- `LoanScheduleEndpoints`: PlanAsync dùng chung (custom → dòng ngân hàng, khác → công thức) cho lịch, DuesAsync (dự báo dòng tiền);
+  `GET /loans/{id}/schedule-rows?formula` (dòng đã lưu + lịch công thức để điền sẵn); `PUT` (cat.edit, thay cả lịch, chuyển custom + term = số kỳ,
+  trống = bỏ lịch về none, ghi nhật ký); lịch cảnh báo chưa nhập lịch / tổng gốc ≠ số vay.
+- Web: nút "Lịch theo ngân hàng" ở Lịch trả nợ vay → hộp nhập: sửa từng kỳ, Dán từ Excel (Tab / ";", bỏ dòng không có ngày, nhận STT ở cột đầu),
+  Điền theo công thức, Thêm kỳ, Bỏ lịch ngân hàng; cách trả "Theo lịch ngân hàng" trong danh mục khế ước.
+- Kiểm thử: `dotnet test` 227/227; `npx tsc -b` sạch; hàm đọc dán thử bằng Node. t050 trên đơn vị riêng: gợi ý theo công thức (gốc đều / gốc cuối kỳ);
+  3 lỗi lịch 400; lưu 3 kỳ → custom, 3 tháng; lịch đúng số ngân hàng, kỳ 1 quá hạn 30 tr, trả rồi → kỳ tới kỳ 2; dự báo dòng tiền T03 40,8 / T04 30,4 tr;
+  tổng gốc 90 tr cảnh báo; bỏ lịch → none; nhật ký; chọn custom ở danh mục khi chưa nhập → nhắc. Ảnh `w51-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: BCTC tổng hợp nhiều đơn vị + giao dịch nội bộ
 - Yêu cầu: "commit rồi làm tiếp" (commit 35968a0 mẫu thư). Làm TODO ERP-MENU-GL "BCTC tổng hợp nhiều đơn vị".
 - `FinancialEndpoints.BuildFinancial(db, companyId, …)` (bản theo ctx gọi lại bản này). API `Features/FinancialCombinedEndpoints.cs`:
