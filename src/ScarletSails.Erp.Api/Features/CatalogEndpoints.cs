@@ -76,13 +76,14 @@ public static class CatalogEndpoints
     /// <summary>Nhóm đối tượng (nhóm khách hàng / nhà cung cấp) — lọc, tổng hợp công nợ theo nhóm.</summary>
     internal static readonly CrudSpec PartnerGroupSpec = new("/partner-groups", "partner_groups", "nhóm đối tượng",
         [new("code", "Mã nhóm", Required: true, MaxLength: 30), new("name", "Tên nhóm", Required: true, MaxLength: 200),
-         new("credit_limit", "Hạn mức nợ mỗi khách", FieldType.Decimal)],
+         new("credit_limit", "Hạn mức nợ mỗi khách", FieldType.Decimal), new("group_limit", "Hạn mức chung cả nhóm", FieldType.Decimal)],
         """
-        select g.id, g.code, g.name, g.credit_limit, (select count(*) from partners p where p.group_id = g.id)::int as partners
+        select g.id, g.code, g.name, g.credit_limit, g.group_limit, (select count(*) from partners p where p.group_id = g.id)::int as partners
         from partner_groups g where g.company_id = @company_id order by g.code
         """, (_, _, v) =>
         {
             if (v.GetValueOrDefault("credit_limit") is decimal l && l < 0) throw new ErpException("Hạn mức nợ không được âm.");
+            if (v.GetValueOrDefault("group_limit") is decimal gl && gl < 0) throw new ErpException("Hạn mức chung cả nhóm không được âm.");
             return Task.CompletedTask;
         });
 

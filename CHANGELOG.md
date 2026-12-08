@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Hạn mức nợ chung cả nhóm khách
+- Nhóm khách có thêm **hạn mức chung cả nhóm**: tổng nợ (dư nợ + đơn bán chưa lập hoá đơn) của mọi khách trong nhóm không vượt mức này — cảnh báo / chặn
+  khi bán hàng như hạn mức riêng, người có quyền vẫn duyệt vượt.
+- Màn Hạn mức nợ khách hàng có bảng tổng theo nhóm: hạn mức nhóm, tổng nợ, còn được nợ, % đã dùng.
+
 ## 2026-12-08 — Ghi nhận, nộp tiền chậm nộp thuế
 - Màn Nộp thuế & tiền chậm nộp: nút **Ghi nhận tiền chậm nộp** (Nợ 811 / Có 3339) với số gợi ý bằng tiền chậm nộp ước tính — sửa theo thông báo của cơ quan
   thuế; theo dõi và nộp khoản "Phí, lệ phí, tiền chậm nộp" như các loại thuế khác.

@@ -69,12 +69,14 @@ export const partnerGroupCatalog: CatalogSpec = {
     { key: 'code', title: 'Mã nhóm', width: 120 },
     { key: 'name', title: 'Tên nhóm', width: 300 },
     { key: 'credit_limit', title: 'Hạn mức nợ mỗi khách', type: 'money', width: 150 },
+    { key: 'group_limit', title: 'Hạn mức chung cả nhóm', type: 'money', width: 160 },
     { key: 'partners', title: 'Số đối tượng', type: 'number', width: 110 },
   ],
   fields: [
     { key: 'code', label: 'Mã nhóm', required: true },
     { key: 'name', label: 'Tên nhóm', required: true, span: 2 },
     { key: 'credit_limit', label: 'Hạn mức nợ mỗi khách', type: 'money', help: 'Áp dụng cho khách trong nhóm chưa đặt hạn mức riêng.' },
+    { key: 'group_limit', label: 'Hạn mức chung cả nhóm', type: 'money', help: 'Tổng nợ (dư nợ + đơn bán chưa lập hoá đơn) của mọi khách trong nhóm không vượt mức này.' },
   ],
 };
 

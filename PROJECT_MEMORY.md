@@ -234,6 +234,8 @@
   đăng nhập (đơn vị mới tạo phải đăng nhập lại mới thấy). Nội bộ nhận theo MST đối tượng = MST đơn vị khác trong nhóm.
 - Mẫu thư (039): mail_templates.kind hiện chỉ 'debt-reminder' (check constraint — thêm loại mới phải migration). Chữ trong mẫu thoát HTML tối thiểu
   (`MailTemplates.Esc`), còn bảng / chữ ký vẫn dùng `Mailer.Esc` (WebUtility → chữ có dấu Latin-1 thành &#NNN;, vẫn hiển thị đúng).
+- Hạn mức chung nhóm (042): partner_groups.credit_limit = mặc định MỖI khách; group_limit = TỔNG cả nhóm (khác nhau). Tổng nhóm tính cả thành viên
+  ngừng dùng / không phải khách nếu còn dư 131.
 - Hạn mức nợ (038): hạn mức hiệu lực = partners.credit_limit (> 0) hoặc partner_groups.credit_limit; partners.credit_limit = 0 nghĩa là "chưa đặt" (rơi về
   nhóm). Đơn bán mở = phần chưa lập HĐ (trade_lines.order_line_id). Sửa đơn: Adding = số mới, Increase = mới − cũ, đơn đang sửa loại khỏi OpenOrders.
   Test sống: xoá orders trước khi xoá company (order_lines → items không cascade).

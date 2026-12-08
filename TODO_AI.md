@@ -65,7 +65,7 @@
 - [x] ERP-CASH-FORECAST (08/12/2026): dự báo dòng tiền theo tuần / tháng; cùng ngày thêm nợ vay, thuế còn nợ, khoản thu chi định kỳ (037).
       08/12 thêm lương, bảo hiểm theo bảng lương + ước tính (041). Còn: thuế các kỳ chưa phát sinh.
 - [x] ERP-CREDIT (08/12/2026): hạn mức nợ khách hàng — cảnh báo / chặn khi ghi sổ hoá đơn bán, lưu đơn bán; duyệt vượt có quyền + nhật ký (024).
-      08/12 thêm (038): cộng đơn bán đang mở chưa lập HĐ, hạn mức theo nhóm khách. Còn: hạn mức chung cả nhóm (tổng nợ các thành viên).
+      08/12 thêm (038): cộng đơn bán đang mở chưa lập HĐ, hạn mức theo nhóm khách; (042) hạn mức chung cả nhóm.
 - [x] ERP-AGING-NEXT (08/12/2026): đối trừ đích danh thu / chi với hoá đơn (022), sổ theo dõi thanh toán hoá đơn, thư nhắc nợ quá hạn
       (tay + tự động), biên bản đối chiếu công nợ PDF (in + kèm thư); 08/12 mẫu thư tuỳ chỉnh nhiều mức (039). Còn: nhắc nợ chỉ TK 131 (khách hàng).
 - [x] ERP-DEPLOY (08/12/2026): `deploy/` (build.ps1, install.sh, backup-db.sh, restore-db.sh). Chưa cài thử trên máy chủ Linux thật;

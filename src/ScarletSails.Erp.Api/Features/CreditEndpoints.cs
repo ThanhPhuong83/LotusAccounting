@@ -77,12 +77,14 @@ public static class CreditEndpoints
             await using var conn = await db.OpenAsync();
             var p = await PolicyAsync(conn, companyId);
             var aging = (await DebtEndpoints.AgingAsync(conn, companyId, Account, asOf, null)).Partners.ToDictionary(x => x.PartnerId);
-            var customers = await conn.QueryAsync<(int Id, string Code, string Name, decimal? Limit, string? LimitGroup, int? Terms)>("""
+            var customers = (await conn.QueryAsync<(int Id, string Code, string Name, decimal? Limit, string? LimitGroup, int? Terms, int? GroupId)>("""
                 select p.id, p.code, p.name, coalesce(nullif(p.credit_limit, 0), g.credit_limit),
-                       case when coalesce(p.credit_limit, 0) = 0 and g.credit_limit > 0 then g.name end, p.payment_terms_days
+                       case when coalesce(p.credit_limit, 0) = 0 and g.credit_limit > 0 then g.name end, p.payment_terms_days, p.group_id
                 from partners p left join partner_groups g on g.id = p.group_id
                 where p.company_id = @companyId and p.is_customer and p.is_active
-                """, new { companyId });
+                """, new { companyId })).ToList();
+            var groupDefs = (await conn.QueryAsync<(int Id, string Code, string Name, decimal Limit)>(
+                "select id, code, name, group_limit from partner_groups where company_id = @companyId and group_limit > 0 order by code", new { companyId })).ToList();
             var orders = await OpenOrdersAsync(conn, companyId, null, null, null);
             var rows = customers.Select(c =>
             {
@@ -105,7 +107,21 @@ public static class CreditEndpoints
             .Where(x => x.credit_limit is > 0 || x.balance != 0 || x.open_orders > 0)
             .OrderBy(x => x.status switch { "over" => 0, "overdue" => 1, "near" => 2, _ => 3 }).ThenByDescending(x => x.overdue).ThenBy(x => x.partner_code, StringComparer.Ordinal)
             .ToList();
-            return Results.Ok(new { mode = p.Mode, block_overdue = p.BlockOverdue, grace_days = p.GraceDays, include_orders = p.IncludeOrders, rows });
+            // Nhóm có hạn mức chung: tổng nợ mọi thành viên (gồm cả thành viên ngừng dùng / không phải khách vẫn còn dư nợ).
+            var memberOf = (await conn.QueryAsync<(int Id, int GroupId)>(
+                "select id, group_id from partners where company_id = @companyId and group_id is not null", new { companyId })).ToList();
+            var groups = groupDefs.Select(g =>
+            {
+                var ids = memberOf.Where(m => m.GroupId == g.Id).Select(m => m.Id).ToList();
+                var exposure = ids.Sum(id => (aging.TryGetValue(id, out var a) ? a.Balance : 0) + (p.IncludeOrders ? orders.GetValueOrDefault(id) : 0));
+                var used = Math.Round(exposure / g.Limit * 100, 1);
+                return new
+                {
+                    group_id = g.Id, group_code = g.Code, group_name = g.Name, group_limit = g.Limit, members = ids.Count, exposure,
+                    available = g.Limit - exposure, used_percent = used, status = exposure > g.Limit ? "over" : used >= 90 ? "near" : "ok",
+                };
+            }).ToList();
+            return Results.Ok(new { mode = p.Mode, block_overdue = p.BlockOverdue, grace_days = p.GraceDays, include_orders = p.IncludeOrders, rows, groups });
         }).RequirePerm(Perm.ReportView);
     }
 
@@ -142,8 +158,9 @@ public static class CreditEndpoints
     public static async Task<CreditState> StateAsync(IDbConnection conn, int companyId, int partnerId, decimal adding, long? excludeVoucherId,
         IDbTransaction? tx = null, bool includeOrders = false, int? excludeOrderId = null, decimal orderOffset = 0, decimal? increase = null)
     {
-        var (limit, group) = await conn.QuerySingleOrDefaultAsync<(decimal? Limit, string? Group)>("""
-            select coalesce(nullif(p.credit_limit, 0), g.credit_limit), case when coalesce(p.credit_limit, 0) = 0 and g.credit_limit > 0 then g.name end
+        var (limit, group, groupId, groupName, groupLimit) = await conn.QuerySingleOrDefaultAsync<(decimal? Limit, string? Group, int? GroupId, string? GroupName, decimal? GroupLimit)>("""
+            select coalesce(nullif(p.credit_limit, 0), g.credit_limit), case when coalesce(p.credit_limit, 0) = 0 and g.credit_limit > 0 then g.name end,
+                   g.id, g.name, g.group_limit
             from partners p left join partner_groups g on g.id = p.group_id where p.id = @partnerId and p.company_id = @companyId
             """, new { partnerId, companyId }, tx);
         var open = includeOrders
@@ -155,7 +172,25 @@ public static class CreditEndpoints
                              and voucher_id <> coalesce(@ex, 0)), 0)
             """, new { companyId, partnerId, ex = excludeVoucherId }, tx);
         var a = (await DebtEndpoints.AgingAsync(conn, companyId, Account, DateTime.Today, partnerId)).Partners.FirstOrDefault();
-        return new(limit, balance, adding, a is null ? 0 : a.ByBucket.Skip(1).Sum(), a?.MaxDaysOverdue ?? 0, open, group, increase);
+        decimal groupExposure = 0;
+        if (groupLimit is > 0 && groupId is int gid)
+        {
+            // Tổng nợ cả nhóm: dư nợ 131 của mọi thành viên (không tính chứng từ đang lưu) + đơn bán đang mở của họ (trừ đơn đang sửa / phần sắp lập HĐ).
+            groupExposure = await conn.ExecuteScalarAsync<decimal>("""
+                select coalesce((select sum(debit - credit) from opening_balances o join partners m on m.id = o.partner_id
+                                 where o.company_id = @companyId and o.account like '131%' and m.group_id = @gid), 0)
+                     + coalesce((select sum(debit - credit) from ledger_entries e join partners m on m.id = e.partner_id
+                                 where e.company_id = @companyId and e.account like '131%' and m.group_id = @gid and e.voucher_id <> coalesce(@ex, 0)), 0)
+                """, new { companyId, gid, ex = excludeVoucherId }, tx);
+            if (includeOrders)
+            {
+                var members = (await conn.QueryAsync<int>("select id from partners where company_id = @companyId and group_id = @gid", new { companyId, gid }, tx)).ToHashSet();
+                var orders = await OpenOrdersAsync(conn, companyId, null, excludeOrderId, null, tx);
+                groupExposure += Math.Max(0, orders.Where(o => members.Contains(o.Key)).Sum(o => o.Value) - orderOffset);
+            }
+        }
+        return new(limit, balance, adding, a is null ? 0 : a.ByBucket.Skip(1).Sum(), a?.MaxDaysOverdue ?? 0, open, group, increase,
+            groupName, groupLimit, groupExposure);
     }
 
     /// <summary>

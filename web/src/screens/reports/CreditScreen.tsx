@@ -4,7 +4,7 @@ import { DataGrid, type Column } from '../../components/DataGrid';
 import { Dialog, toast } from '../../components/ui';
 import { errorText, get, put } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
-import { isoToday } from '../../lib/format';
+import { fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { printDebtConfirmation } from './DebtSettlementScreens';
 
@@ -14,9 +14,11 @@ type Row = {
   status: 'over' | 'overdue' | 'near' | 'ok';
 };
 type Mode = 'off' | 'warn' | 'block';
-type Data = { mode: Mode; block_overdue: boolean; grace_days: number; include_orders: boolean; rows: Row[] };
+type Group = { group_id: number; group_code: string; group_name: string; group_limit: number; members: number; exposure: number; available: number; used_percent: number; status: 'over' | 'near' | 'ok' };
+type Data = { mode: Mode; block_overdue: boolean; grace_days: number; include_orders: boolean; rows: Row[]; groups: Group[] };
 
 const STATUS: Record<Row['status'], string> = { over: 'Vượt hạn mức', overdue: 'Nợ quá hạn', near: 'Gần hết hạn mức (≥ 90%)', ok: 'Bình thường' };
+const GROUP_STATUS: Record<Group['status'], string> = { over: 'Vượt hạn mức nhóm', near: 'Gần hết (≥ 90%)', ok: 'Bình thường' };
 const MODE: Record<Mode, string> = { off: 'Không kiểm', warn: 'Chỉ cảnh báo', block: 'Chặn (người có quyền duyệt vượt)' };
 
 /** Hạn mức nợ khách hàng: dư nợ so với hạn mức, đơn bán đang mở, nợ quá hạn; cấu hình cách kiểm khi bán hàng. */
@@ -68,7 +70,21 @@ export function CreditScreen() {
           . Hạn mức đặt ở danh mục Khách hàng, hoặc ở Nhóm khách cho khách chưa đặt riêng.
         </span>}
       </div>
-      <div className="split-fill">
+      <div className="split-fill" style={{ display: 'flex', flexDirection: 'column' }}>
+        {!!data?.groups.length && (
+          <table className="plain-table" style={{ maxWidth: 1100, flexShrink: 0, margin: '6px 8px 8px' }}>
+            <thead><tr><th>Nhóm có hạn mức chung</th><th className="num">Số khách</th><th className="num">Hạn mức nhóm</th><th className="num">Tổng nợ cả nhóm</th>
+              <th className="num">Còn được nợ</th><th className="num">% đã dùng</th><th>Tình trạng</th></tr></thead>
+            <tbody>{data.groups.map((g) => (
+              <tr key={g.group_id} className={g.status === 'over' ? 'row-overdue' : undefined}>
+                <td><b>{g.group_code}</b> {g.group_name}</td><td className="num">{g.members}</td><td className="num">{fmtMoney(g.group_limit)}</td>
+                <td className="num">{fmtMoney(g.exposure)}</td><td className={'num' + (g.available < 0 ? ' text-err' : '')}>{fmtMoney(g.available)}</td>
+                <td className="num">{g.used_percent}</td><td className={g.status === 'over' ? 'text-err' : undefined}>{GROUP_STATUS[g.status]}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        )}
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <DataGrid rows={data?.rows ?? []} columns={columns} rowKey={(r) => r.partner_id} loading={loading} totalsOnTop
           rowClass={(r) => (r.status === 'over' || r.status === 'overdue' ? 'row-overdue' : undefined)}
           onOpen={() => drillTo('ar/aging', {})}
@@ -77,6 +93,7 @@ export function CreditScreen() {
             { label: 'In biên bản đối chiếu (từ đầu năm)', icon: <Printer size={14} />, onClick: () => printDebtConfirmation('131', r.partner_id, `${today.slice(0, 4)}-01-01`, today) },
           ]}
           storageKey="credit-overview" exportName="Han muc no khach hang" emptyText="Chưa khách nào có hạn mức hoặc dư nợ" />
+        </div>
       </div>
       {setup && data && <CreditSetup data={data} onClose={() => setSetup(false)} onSaved={() => { setSetup(false); load(); }} />}
     </div>

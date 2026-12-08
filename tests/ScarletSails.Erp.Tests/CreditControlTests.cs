@@ -80,4 +80,17 @@ public class CreditControlTests
         Assert.False(down.Blocked);
         Assert.True(CreditControl.Evaluate(Block, new(100, 30, 90, 0, 0, Increase: 5)).Blocked);
     }
+    [Fact]
+    public void Group_limit_blocks_when_all_members_together_exceed_it()
+    {
+        // Khách còn trong hạn mức riêng (50 + 20 ≤ 100) nhưng cả nhóm 480 + 20 > 490 → chặn.
+        var s = new CreditState(100, 50, 20, 0, 0, GroupName: "Chuỗi ABC", GroupLimit: 490, GroupExposure: 480);
+        var r = CreditControl.Evaluate(Block, s);
+        Assert.True(r.OverLimit && r.GroupOver && r.Blocked);
+        Assert.Equal(10, r.OverBy);
+        Assert.Single(r.Messages);
+        Assert.StartsWith("Vượt hạn mức chung nhóm Chuỗi ABC 10", r.Messages[0]);
+        Assert.False(CreditControl.Evaluate(Block, s with { GroupExposure = 470 }).OverLimit);
+        Assert.False(CreditControl.Evaluate(Block, s with { GroupLimit = null }).GroupOver);
+    }
 }

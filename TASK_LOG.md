@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: hạn mức nợ chung cả nhóm khách
+- Yêu cầu: "commit rồi làm tiếp" (commit 22be1e6 tiền chậm nộp). Phần TNDN tạm nộp tối thiểu (80% / 75%) để lại vì quy định đã thay đổi, chưa chắc
+  mức đang áp dụng. Làm TODO ERP-CREDIT "hạn mức chung cả nhóm (tổng nợ các thành viên)".
+- Migration `042_credit_group_limit.sql`: partner_groups.group_limit.
+- `Domain/CreditControl` (+ 1 test): CreditState thêm GroupName / GroupLimit / GroupExposure (GroupAfter = tổng nhóm + chứng từ này); vượt nhóm → OverLimit,
+  GroupOver, chặn ở chế độ block; thông báo "Vượt hạn mức chung nhóm …" (thứ tự: hạn mức riêng → nhóm → nợ quá hạn).
+- `CreditEndpoints.StateAsync`: tổng nhóm = dư 131 mọi thành viên (không tính chứng từ đang lưu) + đơn bán mở của thành viên (trừ đơn đang sửa / phần sắp
+  lập HĐ, theo include_orders). `/credit/overview` thêm `groups` (hạn mức nhóm, số khách, tổng nợ, còn được nợ, %, tình trạng). Danh mục nhóm khách
+  thêm group_limit (không âm).
+- Web: Hạn mức nợ khách hàng có bảng "Nhóm có hạn mức chung"; form nhóm khách có "Hạn mức chung cả nhóm".
+- Kiểm thử: `dotnet test` 230/230; `npx tsc -b` sạch. t053 trên đơn vị riêng (30 kiểm tra): nhóm ABC mỗi khách 100 / cả nhóm 150 tr; đơn KH01 66 + KH02 55
+  = 121; đơn KH02 33 tr: riêng 88 ≤ 100 nhưng nhóm 154 > 150 → chặn; khách ngoài nhóm không ảnh hưởng; HĐ lập từ đơn không tính trùng (121, còn 29);
+  HĐ 33 tr chặn → duyệt vượt ghi nhật ký → nhóm 154 "vượt"; tắt tính đơn mở → 99. Ảnh `w54-credit-group.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: ghi nhận và nộp tiền chậm nộp thuế (811 / 3339)
 - Yêu cầu: "commit rồi làm tiếp" (commit 06d975b dự báo lương). Làm TODO ERP-TAX-PAYMENTS "bút toán ghi nhận tiền chậm nộp (811 / 3339)".
 - `TaxPaymentEndpoints`: loại nghĩa vụ mới `other` "Phí, lệ phí, tiền chậm nộp" (TK 3339, Immediate: mỗi ngày ghi nhận một khoản, hạn = ngày đó, không

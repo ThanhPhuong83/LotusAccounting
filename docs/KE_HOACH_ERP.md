@@ -40,6 +40,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Lịch trả nợ theo ngân hàng | Nhập / dán từ Excel lịch trả nợ ngân hàng (040), điền theo công thức, dùng cho lịch, cảnh báo quá hạn, dự báo dòng tiền | **Đã xong (08/12/2026)** |
 | BCTC tổng hợp nhiều đơn vị | B01 / B02 / B03 cộng nhiều đơn vị (cột từng đơn vị + tổng), giao dịch nội bộ theo mã số thuế, Excel | **Đã xong (08/12/2026)** — còn: bút toán loại trừ hợp nhất |
 | Mẫu thư nhắc nợ | Đơn vị tự soạn thư nhắc nợ (039): trường chèn, bảng hoá đơn, tài khoản nhận tiền, nhiều mức theo số ngày quá hạn, xem thử | **Đã xong (08/12/2026)** |
+| Hạn mức chung cả nhóm | Tổng nợ mọi khách trong nhóm ≤ hạn mức nhóm (042), chặn / duyệt vượt, bảng tổng theo nhóm | **Đã xong (08/12/2026)** |
 | Hạn mức nợ chặt hơn | Cộng đơn bán đang mở chưa lập HĐ (tuỳ chọn), hạn mức theo nhóm khách (038), tổng hợp tổng nợ tính hạn mức | **Đã xong (08/12/2026)** |
 | Dự báo dòng tiền đầy đủ | Thêm trả nợ vay theo lịch, thuế còn nợ theo hạn, khoản thu chi định kỳ nhập tay (037), bật / tắt từng nguồn | **Đã xong (08/12/2026)** |
 | Khế ước vay nâng cao | Cách trả nợ gốc (036), lịch trả nợ gốc + lãi, trích lãi vay cuối tháng theo dư nợ từng ngày (LV), trả nợ vay một bấm | **Đã xong (08/12/2026)** — còn: lịch riêng theo ngân hàng, lãi phạt, ngoại tệ, dự báo dòng tiền |
