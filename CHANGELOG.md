@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Nộp thuế & tiền chậm nộp
+- Màn **Nộp thuế & tiền chậm nộp**: thuế GTGT, TNDN, TNCN từng kỳ — số phải nộp, hạn nộp, đã nộp, còn nợ, quá hạn bao nhiêu ngày, tiền chậm nộp ước tính
+  (0,03%/ngày), nộp thừa; số liệu lấy thẳng từ sổ sách và khớp số dư tài khoản thuế.
+- Lập giấy báo nợ / phiếu chi nộp thuế một bấm từ kỳ còn nợ.
+- Cảnh báo kỳ quá hạn và kỳ chưa khấu trừ thuế GTGT đầu vào.
+
 ## 2026-12-08 — Phụ lục giảm thuế GTGT
 - **Phụ lục giảm thuế GTGT** lập sẵn từ hoá đơn bán: từng mặt hàng áp dụng thuế suất 8% thay 10%, giá trị chưa thuế, số thuế được giảm; xem theo mặt hàng
   hoặc theo chứng từ, xuất Excel / PDF; mở thẳng từ tờ khai 01/GTGT cùng kỳ.

@@ -226,6 +226,8 @@
   [02] = HĐ bán thuế suất 0% (xấp xỉ doanh thu xuất khẩu). A1 = [19] (cùng nguồn B02, bỏ KC) — lệch là cảnh báo.
 - Phụ lục giảm thuế GTGT (`VatReductionRules`): ngày hết chính sách là hằng `PolicyEnd` (31/12/2026) — sửa khi có văn bản gia hạn. Không có cờ
   "mặt hàng không được giảm" ở danh mục; soát bằng "mặt hàng vừa 8% vừa 10% trong kỳ". Màn 01/GTGT và phụ lục chuyển kỳ qua `takeDrill`.
+- Nộp thuế (`TaxPaymentEndpoints`): tiền nộp CHỈ là Nợ 333x đối ứng 11x; Có 333x đối ứng tiền (bán lẻ thu tiền kèm thuế) là nghĩa vụ, không phải hoàn thuế.
+  Số dư đầu kỳ 333x = nghĩa vụ hạn theo kỳ liền trước start_date. Tiền chậm nộp chỉ là ước tính — số chính thức theo thông báo cơ quan thuế.
 - Bộ hồ sơ in ở `Features/CitAnnualPrint.cs` (không phải Domain vì dùng FormLine của endpoint); PDF đặt `StartingNumber = 1` mỗi section +
   `AddSectionPagesField` để đánh số trang riêng từng mẫu.
 

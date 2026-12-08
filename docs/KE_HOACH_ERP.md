@@ -35,6 +35,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Menu Trợ lý AI | 8 công cụ tra cứu mới, nhận xét tình hình tài chính bằng AI, soát xét chứng từ bất thường (quy tắc) | **Đã xong (08/12/2026)** |
 | Menu Hệ thống | Tuỳ chọn đơn vị (034) dùng ở Thuế / Soát xét, nhật ký hệ thống + đăng nhập, sao lưu dữ liệu đơn vị ra Excel | **Đã xong (08/12/2026)** |
 | TNDN điều chỉnh thu nhập chịu thuế | Điều chỉnh tăng / giảm, miễn thuế, chuyển lỗ (035), gợi ý từ sổ sách, bảng tính theo bố cục quyết toán | **Đã xong (08/12/2026)** |
+| Nộp thuế & tiền chậm nộp | GTGT / TNDN / TNCN theo kỳ: phải nộp, hạn, đã nộp (đối trừ hạn sớm trước), quá hạn, tiền chậm nộp ước tính, nộp thừa, khớp sổ cái; lập BN / PC nộp thuế | **Đã xong (08/12/2026)** — còn: hạn riêng phần quyết toán TNDN, thuế khác |
 | Phụ lục giảm thuế GTGT | Hàng hoá, dịch vụ 10% áp dụng 8%: phụ lục theo mặt hàng / chứng từ, thuế được giảm, soát lẫn thuế suất / lệch 8% / hết chính sách, liên kết 01/GTGT | **Đã xong (08/12/2026)** — còn: phụ lục trong XML 01/GTGT (chờ XSD) |
 | Quyết toán TNDN | Bản nháp tờ khai 03/TNDN (A → I) + phụ lục 03-1A (kết quả kinh doanh) + 03-2A (chuyển lỗ), chuyển lỗ chính xác theo năm, ghi lỗ năm quyết toán, tải cả bộ hồ sơ Excel / PDF | **Đã xong (08/12/2026)** — còn: XML (chờ lược đồ) |
 

@@ -17,6 +17,7 @@ import { ImportScreen } from './system/ImportScreen';
 import { AssistantScreen } from './assistant/AssistantScreen';
 import { CitAnnualScreen } from './tax/CitAnnualScreen';
 import { VatReductionScreen } from './tax/VatReductionScreen';
+import { TaxPaymentScreen } from './tax/TaxPaymentScreen';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
@@ -232,6 +233,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'tax/noncash', title: 'Hoá đơn mua phải thanh toán không dùng tiền mặt', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'khau tru thue dau vao 5 trieu tien mat chuyen khoan', render: () => <NonCashPaymentScreen /> },
   { key: 'tax/cit', title: 'Thuế TNDN tạm tính quý', module: 'tax', group: 'Thuế TNDN', perm: 'report.view', keywords: 'tndn 8211 3334 tam nop quy', render: () => <CitScreen /> },
   { key: 'tax/cit-annual', title: 'Quyết toán thuế TNDN (03/TNDN)', module: 'tax', group: 'Thuế TNDN', perm: 'report.view', keywords: 'quyet toan tndn 03 to khai nam chuyen lo 03-2a', render: () => <CitAnnualScreen /> },
+  { key: 'tax/payments', title: 'Nộp thuế & tiền chậm nộp', module: 'tax', group: 'Báo cáo', perm: 'report.view', keywords: 'nop thue no thue cham nop qua han 3331 3334 3335 giay bao no', render: () => <TaxPaymentScreen /> },
   { key: 'tax/calendar', title: 'Lịch nộp thuế', module: 'tax', group: 'Báo cáo', perm: 'report.view', keywords: 'han nop to khai thue mon bai quyet toan', render: () => <TaxCalendarScreen /> },
   { key: 'tax/period-end', title: 'Khấu trừ thuế GTGT cuối kỳ', module: 'tax', group: 'Cuối kỳ', perm: 'voucher.view', keywords: '33311 1331', render: () => <PeriodEndScreen /> },
 

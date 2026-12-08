@@ -228,7 +228,7 @@ public static class TaxExtraEndpoints
         return items.OrderBy(x => x.Due).ToList();
     }
 
-    private static DateTime NextWorkingDay(DateTime d, HashSet<DateTime> holidays)
+    internal static DateTime NextWorkingDay(DateTime d, HashSet<DateTime> holidays)
     {
         while (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || holidays.Contains(d.Date)) d = d.AddDays(1);
         return d;

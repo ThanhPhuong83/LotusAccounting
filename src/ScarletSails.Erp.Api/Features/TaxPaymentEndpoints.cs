@@ -1,0 +1,159 @@
+using System.Data;
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+using static ScarletSails.Erp.Api.Domain.TaxDebtRules;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record TaxPayInput(string Kind, decimal Amount, DateTime Date, string? CashAccount, int? BankAccountId, string? Description);
+
+/// <summary>
+/// Theo dõi nộp thuế GTGT / TNDN / TNCN: số phải nộp từng kỳ lấy từ sổ (phát sinh Có TK 333x trừ phát sinh Nợ không phải tiền), số đã nộp là
+/// Nợ 333x / Có 111, 112; đối trừ theo hạn nộp sớm trước, ra số còn nợ, quá hạn, tiền chậm nộp ước tính. Lập giấy báo nợ / phiếu chi nộp thuế.
+/// </summary>
+public static class TaxPaymentEndpoints
+{
+    internal sealed record TaxKind(string Code, string Name, string Prefix, string PayAccount);
+
+    internal static readonly TaxKind[] Kinds =
+    [
+        new("vat", "Thuế GTGT", "3331", "33311"),
+        new("cit", "Thuế TNDN", "3334", "3334"),
+        new("pit", "Thuế TNCN", "3335", "3335"),
+    ];
+
+    /// <summary>Kỳ chứa ngày d: nhãn, ngày cuối kỳ, hạn nộp (GTGT / TNCN theo tháng hoặc quý; TNDN tạm nộp theo quý, ngày 30 tháng đầu quý sau).</summary>
+    internal static (string Label, DateTime End, DateTime Due) PeriodOf(DateTime d, bool quarterly, bool cit, HashSet<DateTime> off)
+    {
+        if (quarterly || cit)
+        {
+            var q = (d.Month - 1) / 3 + 1;
+            var end = new DateTime(d.Year, q * 3, DateTime.DaysInMonth(d.Year, q * 3));
+            var next = end.AddDays(1);
+            var due = cit ? new DateTime(next.Year, next.Month, 30) : new DateTime(next.Year, next.Month, DateTime.DaysInMonth(next.Year, next.Month));
+            return ($"Quý {q}/{d.Year}", end, TaxExtraEndpoints.NextWorkingDay(due, off));
+        }
+        var mEnd = new DateTime(d.Year, d.Month, DateTime.DaysInMonth(d.Year, d.Month));
+        var nx = mEnd.AddDays(1);
+        return ($"Tháng {d.Month:00}/{d.Year}", mEnd, TaxExtraEndpoints.NextWorkingDay(new DateTime(nx.Year, nx.Month, 20), off));
+    }
+
+    internal sealed record KindStatus(TaxKind Kind, Result Result, decimal Ledger);
+
+    internal static async Task<List<KindStatus>> StatusAsync(IDbConnection conn, int companyId, DateTime asOf, CompanySettings s)
+    {
+        var off = s.Holidays.Select(d => d.Date).ToHashSet();
+        var start = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId });
+        var list = new List<KindStatus>();
+        foreach (var k in Kinds)
+        {
+            var quarterly = s.VatPeriod == "Q";
+            var cit = k.Code == "cit";
+            var opening = await conn.ExecuteScalarAsync<decimal>(
+                "select coalesce(sum(credit - debit), 0) from opening_balances where company_id = @companyId and account like @p",
+                new { companyId, p = k.Prefix + "%" });
+            // Nộp thuế = Nợ 333x đối ứng tiền; mọi phát sinh khác (kể cả Có 333x đối ứng tiền như bán lẻ thu tiền ngay) là nghĩa vụ của kỳ.
+            var moves = await conn.QueryAsync<(DateTime Date, decimal Due, decimal Paid)>("""
+                select posting_date::timestamp,
+                       sum(credit) - coalesce(sum(debit) filter (where coalesce(contra_account, '') not like '11%'), 0),
+                       coalesce(sum(debit) filter (where contra_account like '11%'), 0)
+                from ledger_entries where company_id = @companyId and account like @p and posting_date <= @asOf::date
+                group by 1
+                """, new { companyId, p = k.Prefix + "%", asOf = asOf.Date });
+            var obligations = new List<Obligation>();
+            if (opening != 0)
+            {
+                var prev = PeriodOf(start.AddDays(-1), quarterly, cit, off);
+                obligations.Add(new Obligation("Số dư đầu kỳ", start.AddDays(-1), prev.Due, opening));
+            }
+            obligations.AddRange(moves.Where(m => m.Due != 0)
+                .GroupBy(m => PeriodOf(m.Date, quarterly, cit, off))
+                .Select(g => new Obligation(g.Key.Label, g.Key.End, g.Key.Due, g.Sum(m => m.Due)))
+                .Where(o => o.Amount != 0));
+            var payments = moves.Where(m => m.Paid != 0).Select(m => new Payment(m.Date, m.Paid));
+            var ledger = opening + moves.Sum(m => m.Due - m.Paid);
+            list.Add(new KindStatus(k, Settle(obligations, payments, asOf), ledger));
+        }
+        return list;
+    }
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var t = api.MapGroup("/tax").RequireAuthorization().CompanyScope();
+
+        t.MapGet("/payment-status", async (HttpContext ctx, Db db, DateTime? asOf) =>
+        {
+            var companyId = ctx.CompanyId();
+            var date = (asOf ?? DateTime.Today).Date;
+            await using var conn = await db.OpenAsync();
+            var s = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
+            var all = await StatusAsync(conn, companyId, date, s);
+            static string Status(Settled r, DateTime d) =>
+                r.Unpaid <= 0 ? (r.PaidLate > 0 ? "late_paid" : "paid") : r.PeriodEnd > d ? "open" : r.OverdueDays > 0 ? "overdue" : "due";
+            var rows = all.SelectMany(k => k.Result.Rows.Select(r => new
+            {
+                kind = k.Kind.Code, kind_name = k.Kind.Name, period = r.Period, period_end = r.PeriodEnd, due = r.Due, amount = r.Amount, paid = r.Paid,
+                paid_late = r.PaidLate, last_paid = r.LastPaid, late_days = r.LateDays, interest = r.Interest, unpaid = r.Unpaid, overdue_days = r.OverdueDays,
+                accruing = r.AccruingInterest, status = Status(r, date),
+            })).OrderBy(r => r.due).ThenBy(r => r.kind).ToList();
+            var summary = all.Select(k => new
+            {
+                kind = k.Kind.Code, kind_name = k.Kind.Name, account = k.Kind.PayAccount,
+                amount = k.Result.Rows.Sum(r => r.Amount), paid = k.Result.Rows.Sum(r => r.Paid), unpaid = k.Result.Rows.Sum(r => r.Unpaid),
+                overdue = k.Result.Rows.Where(r => r.OverdueDays > 0).Sum(r => r.Unpaid),
+                due_soon = k.Result.Rows.Where(r => r.Unpaid > 0 && r.OverdueDays == 0 && r.PeriodEnd <= date).Sum(r => r.Unpaid),
+                interest = k.Result.Rows.Sum(r => r.Interest + r.AccruingInterest), advance = k.Result.Advance, ledger_balance = k.Ledger,
+            }).ToList();
+
+            var warnings = new List<string>();
+            foreach (var r in rows.Where(r => r.status == "overdue"))
+                warnings.Add($"{r.kind_name} {r.period.ToLowerInvariant()} quá hạn {r.overdue_days} ngày (hạn {r.due:dd'/'MM'/'yyyy}), còn nợ {DebtSettlementEndpoints.Vnd(r.unpaid)} — "
+                    + $"tiền chậm nộp tạm tính {DebtSettlementEndpoints.Vnd(r.accruing)}.");
+            // Kỳ có thuế đầu ra và đầu vào nhưng chưa lập bút toán khấu trừ (KT): số GTGT phải nộp đang cao hơn thực tế.
+            if (all.First(k => k.Kind.Code == "vat").Result.Rows.Count > 0)
+            {
+                var quarterly = s.VatPeriod == "Q";
+                var off = s.Holidays.Select(d => d.Date).ToHashSet();
+                var months = await conn.QueryAsync<(DateTime Date, bool HasOut, bool HasIn, bool HasKt)>("""
+                    select date_trunc('month', posting_date)::timestamp,
+                           bool_or(account like '3331%' and credit > 0), bool_or(account like '133%' and debit > 0 and voucher_type <> 'KT'),
+                           bool_or(voucher_type = 'KT')
+                    from ledger_entries where company_id = @companyId and posting_date <= @date::date and (account like '3331%' or account like '133%')
+                    group by 1
+                    """, new { companyId, date });
+                foreach (var g in months.GroupBy(m => PeriodOf(m.Date, quarterly, false, off)).Where(g => g.Key.End <= date))
+                    if (g.Any(m => m.HasOut) && g.Any(m => m.HasIn) && !g.Any(m => m.HasKt))
+                        warnings.Add($"Thuế GTGT {g.Key.Label.ToLowerInvariant()}: chưa lập bút toán khấu trừ thuế đầu vào (màn Khấu trừ thuế GTGT cuối kỳ) — số phải nộp đang tính trên thuế đầu ra.");
+            }
+            return Results.Ok(new
+            {
+                as_of = date, vat_period = s.VatPeriod, rows, summary, warnings,
+                totals = new { unpaid = summary.Sum(x => x.unpaid), overdue = summary.Sum(x => x.overdue), interest = summary.Sum(x => x.interest), advance = summary.Sum(x => x.advance) },
+                note = "Tiền chậm nộp là số ước tính (0,03%/ngày trên số nộp chậm, từ ngày tiếp theo hạn nộp đến ngày liền kề trước ngày nộp) — số chính thức theo "
+                    + "thông báo của cơ quan thuế. TNDN theo số ghi nhận từng quý, hạn ngày 30 tháng đầu quý sau; phần chênh lệch quyết toán năm chưa tách hạn riêng.",
+            });
+        }).RequirePerm(Perm.ReportView);
+
+        t.MapPost("/payments", async (HttpContext ctx, Db db, VoucherService vouchers, TaxPayInput i) =>
+        {
+            var k = Kinds.FirstOrDefault(x => x.Code == i.Kind) ?? throw new ErpException("Loại thuế không hợp lệ.");
+            if (i.Amount <= 0) throw new ErpException("Số tiền nộp phải lớn hơn 0.");
+            if (decimal.Round(i.Amount, 0) != i.Amount) throw new ErpException("Số tiền VND không có số lẻ.");
+            var cash = (i.CashAccount ?? "").Trim();
+            if (!cash.StartsWith("111") && !cash.StartsWith("112")) throw new ErpException("TK tiền phải là 111x (tiền mặt) hoặc 112x (ngân hàng).");
+            var bank = cash.StartsWith("112");
+            if (bank && i.BankAccountId is null) throw new ErpException("Chọn tài khoản ngân hàng.");
+            var companyId = ctx.CompanyId();
+            var desc = string.IsNullOrWhiteSpace(i.Description) ? $"Nộp {char.ToLowerInvariant(k.Name[0])}{k.Name[1..]}" : i.Description.Trim(); // "Nộp thuế GTGT"
+            var type = bank ? "BN" : "PC";
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput(type, null, i.Date.Date, null, null, null, null, null,
+                desc, "VND", 1, bank ? i.BankAccountId : null, cash, 0, true, [new VoucherLineInput(k.PayAccount, cash, i.Amount, desc, null, null)]));
+            var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
+            await tx.CommitAsync();
+            return Results.Ok(new { id = vid, voucher_no = no, voucher_type = type });
+        }).RequirePerm(Perm.VoucherPost);
+    }
+}

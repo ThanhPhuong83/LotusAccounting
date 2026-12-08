@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: nộp thuế & tiền chậm nộp (GTGT, TNDN, TNCN)
+- Yêu cầu: "commit rồi làm tiếp" (commit 19307d2 phụ lục giảm thuế GTGT). Làm khâu cuối của Thuế: theo dõi nộp + lập chứng từ nộp.
+- `Domain/TaxDebtRules` (+ 5 test): đối trừ tiền nộp vào nghĩa vụ theo hạn nộp sớm trước; số ngày chậm = từ ngày tiếp theo hạn đến ngày liền kề trước ngày
+  nộp; tiền chậm nộp 0,03%/ngày (ước tính) cho phần đã nộp chậm + phần còn nợ tạm tính đến hết ngày xem; kỳ âm = khoản được trừ cuối kỳ; tiền được hoàn
+  trừ vào lần nộp trước; tiền thừa = nộp thừa.
+- API `Features/TaxPaymentEndpoints.cs`: `GET /tax/payment-status?asOf` — nghĩa vụ = phát sinh Có 333x trừ phát sinh Nợ không đối ứng tiền (Có 3331 đối
+  ứng tiền như bán lẻ vẫn là nghĩa vụ), tiền nộp = Nợ 333x / Có 11x; số dư đầu kỳ hạn theo kỳ liền trước ngày bắt đầu; GTGT / TNCN theo kỳ kê khai (Tuỳ chọn
+  đơn vị), TNDN theo quý hạn ngày 30; hạn lùi qua thứ Bảy / Chủ nhật / ngày lễ (`TaxExtraEndpoints.NextWorkingDay` chuyển internal). Trả rows, summary
+  (khớp số dư sổ cái), totals, cảnh báo quá hạn + kỳ GTGT có đầu ra, đầu vào mà chưa có bút toán KT. `POST /tax/payments` lập BN / PC Nợ 33311 / 3334 / 3335.
+- Web `screens/tax/TaxPaymentScreen.tsx` "Nộp thuế & tiền chậm nộp" (Thuế › Báo cáo): ngày xem, lọc loại thuế / chỉ kỳ còn nợ, 4 thẻ số, bảng tổng theo
+  loại thuế, lưới từng kỳ (quá hạn tô đỏ), hộp Nộp thuế (TK tiền, ngân hàng, ngày, diễn giải).
+- Kiểm thử: `dotnet test` 209/209; `npx tsc -b` sạch. t044 trên đơn vị riêng (43 kiểm tra): số dư đầu 6 tr hạn 20/01 nộp 19/01 đúng hạn; tháng 01 10 tr nộp
+  8 tr ngày 25/02 chậm 4 ngày (9.600), còn 2 tr quá hạn 39 ngày (23.400); tháng 02 5 − KT 4 = 1 tr; tháng 03 thuế bán lẻ thu tiền mặt là nghĩa vụ; TNCN
+  thừa 0,5 tr; TNDN quý 1 hạn 30/04; tổng khớp dư Có 333x; cảnh báo 2 kỳ quá hạn + tháng 01 chưa KT; kê khai quý: hạn 30/04, số dư đầu hạn 31/01 (thứ Bảy)
+  → 02/02; dữ liệu sai 400; diễn giải mặc định. Ảnh `C:/temp/uicheck/erp/w45-*.png`. Đã dọn, số liệu gốc nguyên.
+
 ## 2026-12-08 — Claude — ERP: phụ lục giảm thuế GTGT (10% áp dụng 8%)
 - Yêu cầu: "commit rồi làm tiếp" (commit f6822d4 bộ hồ sơ TNDN). Chọn việc còn thiếu không cần bên ngoài: phụ lục giảm thuế GTGT gửi kèm 01/GTGT.
 - `Domain/VatReductionRules` (+ 4 test): phụ lục gộp theo mặt hàng các dòng bán 8% (HD cộng, TL trừ; dòng thuế 3331 ghi tay theo nội dung), thuế được giảm
