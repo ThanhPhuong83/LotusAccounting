@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Mail, Play, Printer, RefreshCw, ShieldPlus } from 'lucide-react';
+import { ArrowLeftRight, FileText, Mail, Play, Printer, RefreshCw, ShieldPlus } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { DateInput, MoneyInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -8,6 +8,7 @@ import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
+import { MailTemplateDialog } from '../reports/MailTemplateDialog';
 
 /** Nhóm đối tượng cho ô lọc. */
 export function usePartnerGroups() {
@@ -257,6 +258,7 @@ type Rem = { id: number; partner_code: string; partner_name: string; to_address:
 
 export function ReminderLogScreen() {
   const [rows, setRows] = useState<Rem[]>([]);
+  const [tpl, setTpl] = useState(false);
   const [loading, setLoading] = useState(false);
   const load = async () => {
     setLoading(true);
@@ -295,6 +297,7 @@ export function ReminderLogScreen() {
       <div className="toolbar">
         <button className="btn" onClick={load}><RefreshCw size={14} /> Tải lại</button>
         {can('sys.admin') && <button className="btn btn-primary" onClick={runNow}><Mail size={14} /> Chạy nhắc nợ tự động ngay</button>}
+        <button className="btn" onClick={() => setTpl(true)}><FileText size={14} /> Mẫu thư nhắc nợ</button>
         <span className="toolbar-sep" />
         <span className="muted small">Gửi tay ở Tuổi nợ phải thu (chuột phải một khách). Tự động: bật ở Hệ thống › Cấu hình thư điện tử.</span>
       </div>
@@ -302,6 +305,7 @@ export function ReminderLogScreen() {
         <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading}
           rowClass={(r) => (r.status !== 'sent' ? 'row-overdue' : undefined)} storageKey="debt-reminders" exportName="Thu nhac no" emptyText="Chưa gửi thư nhắc nợ nào" />
       </div>
+      {tpl && <MailTemplateDialog onClose={() => setTpl(false)} />}
     </div>
   );
 }

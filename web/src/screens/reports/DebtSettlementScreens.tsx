@@ -10,6 +10,7 @@ import { can } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import { ReportFrame, presetRange, useReport, type Range } from './ReportFrame';
+import { MailTemplateDialog } from './MailTemplateDialog';
 
 /** Biên bản đối chiếu công nợ PDF (máy chủ dựng), mở ở thẻ mới. */
 export function printDebtConfirmation(account: string, partnerId: number, from: string, to: string) {
@@ -295,7 +296,7 @@ export function InvoicePaymentScreen({ screenKey, account }: { screenKey: string
 
 // ================================================================ Thư nhắc nợ
 
-type Preview = { to: string | null; subject: string; html: string; overdue: number; invoices: number; attachment_from: string };
+type Preview = { to: string | null; subject: string; html: string; overdue: number; invoices: number; attachment_from: string; template_min_days: number | null };
 type Reminder = { id: number; to_address: string; overdue_amount: number; invoices: number; status: string; error: string | null; sent_at: string; sent_by_name: string };
 
 /** Xem trước + gửi thư nhắc nợ quá hạn cho một khách hàng; kèm các lần nhắc trước. */
@@ -306,11 +307,13 @@ export function DebtReminderDialog({ partnerId, partnerName, date, onClose }: { 
   const [log, setLog] = useState<Reminder[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [tpl, setTpl] = useState(false);
+  const [rev, setRev] = useState(0);
   const canPost = can('voucher.post');
   useEffect(() => {
     get<Preview>('/debt-reminders/preview', { partnerId, date }).then((p) => { setPv(p); setTo(p.to ?? ''); }, (e) => setErr(errorText(e)));
     get<Reminder[]>('/debt-reminders', { partnerId }).then(setLog, () => undefined);
-  }, [partnerId, date]);
+  }, [partnerId, date, rev]);
   async function send() {
     setBusy(true);
     setErr('');
@@ -334,9 +337,13 @@ export function DebtReminderDialog({ partnerId, partnerName, date, onClose }: { 
         <label className="fld span2"><span>Gửi tới</span><input className="inp" value={to} onChange={(e) => setTo(e.target.value)} placeholder="email khách hàng" /></label>
         <label className="fld-check"><input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} /> Kèm biên bản đối chiếu (PDF)
           {pv && <button type="button" className="link-btn" style={{ marginLeft: 6 }} onClick={() => printDebtConfirmation('131', partnerId, pv.attachment_from.slice(0, 10), date)}>xem</button>}</label>
-        <div className="fld span3"><span>Tiêu đề</span><div className="inp inp-static" style={{ justifyContent: 'flex-start' }}>{pv?.subject}</div></div>
+        <div className="fld span3"><span>Tiêu đề
+          {pv && <span className="muted small"> · mẫu {pv.template_min_days ? `quá hạn từ ${pv.template_min_days} ngày` : 'mặc định'}</span>}
+          <button type="button" className="link-btn" style={{ marginLeft: 8 }} onClick={() => setTpl(true)}>{can('sys.admin') ? 'Sửa mẫu thư' : 'Xem mẫu thư'}</button></span>
+          <div className="inp inp-static" style={{ justifyContent: 'flex-start' }}>{pv?.subject}</div></div>
       </div>
       {pv && <iframe title="Nội dung thư" className="mail-preview" sandbox="" srcDoc={pv.html} />}
+      {tpl && <MailTemplateDialog partnerId={partnerId} onClose={() => { setTpl(false); setRev(rev + 1); }} />}
       {log.length > 0 && (
         <table className="plain-table" style={{ marginTop: 8 }}>
           <thead><tr><th><Mail size={13} /> Lúc</th><th>Gửi tới</th><th>Người gửi</th><th className="num">Quá hạn</th><th>Kết quả</th></tr></thead>

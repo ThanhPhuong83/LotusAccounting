@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: mẫu thư nhắc nợ tuỳ chỉnh (nhiều mức theo số ngày quá hạn)
+- Yêu cầu: "commit rồi làm tiếp" (commit 5daf4f3 hạn mức nợ). Làm TODO ERP-AGING-NEXT "chưa có mẫu thư tuỳ chỉnh".
+- Migration `039_mail_templates.sql`: mail_templates (đơn vị × loại debt-reminder × min_days, tiêu đề, nội dung ≤ 20.000 ký tự).
+- `Domain/MailTemplates` (+ 5 test): 15 trường (khách, ngày, tổng quá hạn, số khoản, quá hạn lâu nhất, tổng công nợ, đơn vị…; khối: bảng hoá đơn,
+  tài khoản nhận tiền, chữ ký); kiểm trường sai tên / trùng mức / khối trong tiêu đề / tối đa 5 mức; chọn mức = min_days lớn nhất ≤ số ngày quá hạn
+  lâu nhất; dựng HTML: đoạn theo dòng trống, xuống dòng → br, chữ thoát HTML tối thiểu (giữ chữ có dấu), trường khối đứng riêng bọc div.
+- `DebtReminderService.BuildAsync` dựng thư theo mẫu (không có mẫu → mẫu mặc định = nội dung cũ); trả TemplateMinDays. API
+  `Features/MailTemplateEndpoints.cs`: GET / PUT (sys.admin, thay cả bộ, trống = về mặc định, ghi nhật ký) / POST preview (mẫu chưa lưu) cho một khách.
+- Web `reports/MailTemplateDialog.tsx`: các mức (thêm / xoá), tiêu đề, nội dung, nút chèn trường tại con trỏ, xem thử với khách (iframe sandbox),
+  Dùng mẫu mặc định; mở từ Thư nhắc nợ đã gửi và hộp Thư nhắc nợ (hiện mức mẫu đang dùng).
+- Kiểm thử: `dotnet test` 225/225; `npx tsc -b` sạch. t048 trên đơn vị riêng (34 kiểm tra): mẫu mặc định giữ nội dung cũ; 5 lỗi mẫu 400; lưu 2 mức
+  (0, 60 ngày): KH01 quá hạn 98 ngày → thư cảnh báo có tài khoản nhận tiền; KH02 10 ngày → mức 0, xuống dòng giữ; xem thử mẫu chưa lưu, thẻ HTML gõ tay
+  hiện thành chữ; trống → về mặc định; nhật ký. Ảnh `w49-mail-template.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: hạn mức nợ tính đơn bán đang mở + hạn mức theo nhóm khách
 - Yêu cầu: "commit rồi làm tiếp" (commit 197a04f dự báo dòng tiền). Làm TODO ERP-CREDIT "chưa cộng đơn bán đang mở khác; chưa có hạn mức theo nhóm".
 - Migration `038_credit_groups.sql`: partner_groups.credit_limit (hạn mức mỗi khách trong nhóm chưa đặt riêng), credit_settings.include_orders (mặc định bật).

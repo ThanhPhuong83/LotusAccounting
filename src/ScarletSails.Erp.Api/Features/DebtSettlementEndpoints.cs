@@ -150,7 +150,7 @@ public static class DebtSettlementEndpoints
         {
             await using var conn = await db.OpenAsync();
             var m = await DebtReminderService.BuildAsync(conn, ctx.CompanyId(), partnerId, (date ?? DateTime.Today).Date);
-            return Results.Ok(new { to = m.To, subject = m.Subject, html = m.Html, overdue = m.Overdue, invoices = m.Invoices,
+            return Results.Ok(new { to = m.To, subject = m.Subject, html = m.Html, overdue = m.Overdue, invoices = m.Invoices, template_min_days = m.TemplateMinDays,
                 attachment_from = (await DebtReminderService.ConfirmFromAsync(conn, ctx.CompanyId(), (date ?? DateTime.Today).Date)) });
         }).RequirePerm(Perm.ReportView);
 
@@ -327,43 +327,75 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
 {
     public const string Account = "131";
 
-    public sealed record Message(int PartnerId, string? To, string Subject, string Html, decimal Overdue, int Invoices);
+    public sealed record Message(int PartnerId, string? To, string Subject, string Html, decimal Overdue, int Invoices)
+    {
+        /// <summary>Mức mẫu đã dùng (số ngày quá hạn tối thiểu của mẫu).</summary>
+        public int? TemplateMinDays { get; init; }
+    }
 
-    public static async Task<Message> BuildAsync(IDbConnection conn, int companyId, int partnerId, DateTime asOf)
+    public static async Task<List<MailTemplates.Template>> TemplatesAsync(IDbConnection conn, int companyId)
+        => (await conn.QueryAsync<MailTemplates.Template>("""
+            select min_days as "MinDays", subject as "Subject", body as "Body" from mail_templates
+            where company_id = @companyId and kind = 'debt-reminder' order by min_days
+            """, new { companyId })).ToList();
+
+    /// <summary>
+    /// Dựng thư nhắc nợ theo mẫu của đơn vị (mức theo số ngày quá hạn lâu nhất), chưa có mẫu thì dùng mẫu mặc định.
+    /// <paramref name="custom"/>: mẫu đang soạn để xem thử (chưa lưu).
+    /// </summary>
+    public static async Task<Message> BuildAsync(IDbConnection conn, int companyId, int partnerId, DateTime asOf, MailTemplates.Template? custom = null)
     {
         var co = await conn.QuerySingleAsync<(string Name, string? TaxCode, string? Address, string? Phone, string? Email)>(
             "select name, tax_code, address, phone, email from companies where id = @companyId", new { companyId });
         var report = await DebtEndpoints.AgingAsync(conn, companyId, Account, asOf, partnerId);
         var p = report.Partners.FirstOrDefault();
-        var name = p?.PartnerName ?? await conn.ExecuteScalarAsync<string?>("select name from partners where id = @partnerId and company_id = @companyId",
-            new { partnerId, companyId }) ?? throw new ErpException("Đối tượng không thuộc đơn vị đang làm việc.", 404);
-        var email = p?.Email ?? await conn.ExecuteScalarAsync<string?>("select nullif(trim(email), '') from partners where id = @partnerId", new { partnerId });
+        var who = await conn.QuerySingleOrDefaultAsync<(string Code, string Name, string? Email)>(
+            "select code, name, nullif(trim(email), '') from partners where id = @partnerId and company_id = @companyId", new { partnerId, companyId });
+        if (who.Code is null) throw new ErpException("Đối tượng không thuộc đơn vị đang làm việc.", 404);
+        var name = p?.PartnerName ?? who.Name;
+        var email = p?.Email ?? who.Email;
         var overdue = (p?.Docs ?? []).Where(d => d.DaysOverdue > 0).ToList();
         var total = overdue.Sum(d => d.Remaining);
         var balance = p?.Balance ?? 0;
-        var subject = $"{co.Name}: thông báo công nợ quá hạn đến ngày {DebtSettlementEndpoints.Day(asOf)}";
+        var maxDays = overdue.Count == 0 ? 0 : overdue.Max(d => d.DaysOverdue);
         string E(string? s) => Mailer.Esc(s);
-        var sb = new StringBuilder();
-        sb.Append("<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222\">");
-        sb.Append($"<p>Kính gửi <b>{E(name)}</b>,</p>");
-        sb.Append($"<p>{E(co.Name)} xin thông báo các khoản đã quá hạn thanh toán đến ngày {DebtSettlementEndpoints.Day(asOf)}:</p>");
-        sb.Append("<table cellpadding=\"6\" style=\"border-collapse:collapse;font-size:13px\" border=\"1\"><tr><th>Chứng từ</th><th>Số hoá đơn</th><th>Ngày</th>" +
-                  "<th>Hạn thanh toán</th><th>Số tiền</th><th>Còn nợ</th><th>Quá hạn (ngày)</th></tr>");
+
+        var table = new StringBuilder();
+        table.Append("<table cellpadding=\"6\" style=\"border-collapse:collapse;font-size:13px\" border=\"1\"><tr><th>Chứng từ</th><th>Số hoá đơn</th><th>Ngày</th>" +
+                     "<th>Hạn thanh toán</th><th>Số tiền</th><th>Còn nợ</th><th>Quá hạn (ngày)</th></tr>");
         foreach (var d in overdue)
-            sb.Append($"<tr><td>{E(d.DocNo)}</td><td>{E(d.InvoiceNo)}</td><td>{DebtSettlementEndpoints.Day(d.DocDate)}</td><td>{DebtSettlementEndpoints.Day(d.DueDate)}</td>" +
-                      $"<td align=\"right\">{DebtSettlementEndpoints.Vnd(d.Amount)}</td><td align=\"right\">{DebtSettlementEndpoints.Vnd(d.Remaining)}</td>" +
-                      $"<td align=\"right\">{d.DaysOverdue}</td></tr>");
-        sb.Append($"<tr><td colspan=\"5\"><b>Tổng nợ quá hạn</b></td><td align=\"right\"><b>{DebtSettlementEndpoints.Vnd(total)}</b></td><td></td></tr></table>");
-        if (balance > total) sb.Append($"<p>Tổng công nợ hiện tại (gồm khoản chưa đến hạn): <b>{DebtSettlementEndpoints.Vnd(balance)}</b> đồng.</p>");
-        sb.Append("<p>Kèm theo thư là biên bản đối chiếu công nợ (PDF) để Quý khách kiểm tra.</p>");
-        sb.Append("<p>Kính đề nghị Quý khách thu xếp thanh toán. Nếu Quý khách đã thanh toán, xin bỏ qua thư này và báo lại để chúng tôi đối chiếu.</p>");
-        sb.Append($"<p>Trân trọng,<br/>{E(co.Name)}");
-        if (!string.IsNullOrWhiteSpace(co.TaxCode)) sb.Append($"<br/>Mã số thuế: {E(co.TaxCode)}");
-        if (!string.IsNullOrWhiteSpace(co.Address)) sb.Append($"<br/>{E(co.Address)}");
-        if (!string.IsNullOrWhiteSpace(co.Phone)) sb.Append($"<br/>Điện thoại: {E(co.Phone)}");
-        if (!string.IsNullOrWhiteSpace(co.Email)) sb.Append($"<br/>Email: {E(co.Email)}");
-        sb.Append("</p></div>");
-        return new(partnerId, email, subject, sb.ToString(), total, overdue.Count);
+            table.Append($"<tr><td>{E(d.DocNo)}</td><td>{E(d.InvoiceNo)}</td><td>{DebtSettlementEndpoints.Day(d.DocDate)}</td><td>{DebtSettlementEndpoints.Day(d.DueDate)}</td>" +
+                         $"<td align=\"right\">{DebtSettlementEndpoints.Vnd(d.Amount)}</td><td align=\"right\">{DebtSettlementEndpoints.Vnd(d.Remaining)}</td>" +
+                         $"<td align=\"right\">{d.DaysOverdue}</td></tr>");
+        table.Append($"<tr><td colspan=\"5\"><b>Tổng nợ quá hạn</b></td><td align=\"right\"><b>{DebtSettlementEndpoints.Vnd(total)}</b></td><td></td></tr></table>");
+        if (balance > total) table.Append($"<p>Tổng công nợ hiện tại (gồm khoản chưa đến hạn): <b>{DebtSettlementEndpoints.Vnd(balance)}</b> đồng.</p>");
+
+        var banks = (await conn.QueryAsync<(string No, string Bank, string? Branch)>("""
+            select account_no, bank_name, branch from bank_accounts where company_id = @companyId and is_active and currency = 'VND' order by code
+            """, new { companyId })).ToList();
+        var bankHtml = string.Join("<br/>", banks.Select(b => $"Số tài khoản <b>{E(b.No)}</b> — {E(b.Bank)}{(string.IsNullOrWhiteSpace(b.Branch) ? "" : ", " + E(b.Branch))}"));
+        var sign = new StringBuilder($"<p>Trân trọng,<br/>{E(co.Name)}");
+        if (!string.IsNullOrWhiteSpace(co.TaxCode)) sign.Append($"<br/>Mã số thuế: {E(co.TaxCode)}");
+        if (!string.IsNullOrWhiteSpace(co.Address)) sign.Append($"<br/>{E(co.Address)}");
+        if (!string.IsNullOrWhiteSpace(co.Phone)) sign.Append($"<br/>Điện thoại: {E(co.Phone)}");
+        if (!string.IsNullOrWhiteSpace(co.Email)) sign.Append($"<br/>Email: {E(co.Email)}");
+        sign.Append("</p>");
+
+        var values = new Dictionary<string, string>
+        {
+            ["ten_khach"] = name, ["ma_khach"] = who.Code, ["ngay"] = DebtSettlementEndpoints.Day(asOf),
+            ["tong_qua_han"] = DebtSettlementEndpoints.Vnd(total), ["so_khoan"] = overdue.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["qua_han_lau_nhat"] = maxDays.ToString(System.Globalization.CultureInfo.InvariantCulture), ["tong_cong_no"] = DebtSettlementEndpoints.Vnd(balance),
+            ["ten_don_vi"] = co.Name, ["ma_so_thue"] = co.TaxCode ?? "", ["dia_chi"] = co.Address ?? "", ["dien_thoai"] = co.Phone ?? "",
+            ["email_don_vi"] = co.Email ?? "",
+            ["bang_hoa_don"] = table.ToString(), ["tai_khoan_nhan"] = bankHtml, ["chu_ky"] = sign.ToString(),
+        };
+        var tpl = custom ?? MailTemplates.Pick(await TemplatesAsync(conn, companyId), maxDays, MailTemplates.DefaultDebt);
+        var htmlKeys = MailTemplates.DebtFields.Where(f => f.Html).Select(f => f.Key).ToHashSet();
+        return new(partnerId, email, MailTemplates.RenderSubject(tpl.Subject, values), MailTemplates.RenderBody(tpl.Body, values, htmlKeys), total, overdue.Count)
+        {
+            TemplateMinDays = custom is null ? tpl.MinDays : null,
+        };
     }
 
     /// <summary>Biên bản đối chiếu kèm thư: từ đầu năm (hoặc ngày bắt đầu dùng phần mềm nếu muộn hơn) đến ngày nhắc.</summary>

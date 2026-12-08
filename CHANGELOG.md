@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Mẫu thư nhắc nợ tự soạn
+- **Mẫu thư nhắc nợ** do đơn vị tự soạn: tiêu đề, lời lẽ, chèn tên khách, số nợ quá hạn, bảng hoá đơn, tài khoản nhận tiền, chữ ký…
+- **Nhiều mức theo số ngày quá hạn**: ví dụ thư nhắc nhẹ cho khách mới quá hạn, thư cảnh báo khi quá hạn từ 60 ngày — gửi tay hay tự động đều tự chọn mức.
+- Xem thử thư với số liệu thật của một khách trước khi lưu; một bấm trở về mẫu mặc định.
+
 ## 2026-12-08 — Hạn mức nợ chặt hơn
 - Kiểm hạn mức nợ cộng cả **đơn bán đang mở chưa lập hoá đơn** (bật / tắt được); hoá đơn lập từ đơn không bị tính hai lần.
 - **Hạn mức theo nhóm khách**: đặt một mức cho cả nhóm (đại lý cấp 1, cấp 2…), khách chưa đặt hạn mức riêng tự dùng mức của nhóm.
