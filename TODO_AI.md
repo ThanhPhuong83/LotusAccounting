@@ -61,6 +61,8 @@
   08/12 thêm lịch theo ngân hàng nhập tay / dán Excel (040). Còn: lãi phạt quá hạn, khế ước ngoại tệ.
 - [x] ERP-BANK-RECON (08/12/2026): đối chiếu ngân hàng theo sao kê Excel (043) — tự khớp, khớp tay, lập BC / BN, bảng đối chiếu số dư.
       Còn: đọc sao kê định dạng riêng từng ngân hàng (PDF, MT940), kết nối ngân hàng điện tử.
+- [x] ERP-PURCHASE-XML (08/12/2026): nhập hoá đơn mua từ tệp XML hoá đơn điện tử (044) — NCC theo MST, ghép mặt hàng ghi nhớ / mã / tên, chặn trùng.
+      Còn: tải hoá đơn đầu vào tự động từ cổng hoá đơn điện tử của cơ quan thuế (cần tài khoản), đọc tệp PDF / ZIP, hoá đơn ngoại tệ chưa thử thật.
 - [ ] ERP-CIT-XML: xuất XML 03/TNDN (+ 03-1A, 03-2A) cho phần mềm kê khai — chờ lược đồ chính thức; chỉ tiêu BĐS / ưu đãi / miễn giảm / nước ngoài
   đang để 0; bố cục theo mẫu TT80 — rà lại khi có mẫu mới theo Luật thuế TNDN 2025.
 - [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).

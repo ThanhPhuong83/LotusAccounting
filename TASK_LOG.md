@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: nhập hoá đơn mua từ tệp XML hoá đơn điện tử (đợt hoàn thiện tự làm, việc 2)
+- Migration `044_purchase_xml_maps.sql`: ghi nhớ ghép dòng hàng (MST người bán + tên dòng chuẩn hoá → item_id) theo đơn vị.
+- `Domain/EInvoiceReader` (+ 4 test): đọc XML theo lược đồ hoá đơn điện tử (DLHDon / TTChung / NDHDon / NBan / NMua / DSHHDVu / TToan / MCCQT, tìm theo
+  tên phần tử không phụ thuộc namespace); TChat 1 hàng hoá, 2 khuyến mại (bỏ + cảnh báo), 3 chiết khấu thương mại chia theo tỷ lệ vào các dòng cùng thuế
+  suất, 4 ghi chú (bỏ); thuế suất 10% / 8% / 5% / 0% / KCT / KKKNT / KHAC:x%; cảnh báo lệch tổng tiền, thiếu MCCQT; LooksLikeService đoán dòng dịch vụ.
+- API `Features/PurchaseXmlEndpoints.cs`: `POST /purchase-xml/parse` (tệp → hoá đơn + NCC theo MST + chứng từ trùng + gợi ý mặt hàng: ghi nhớ > mã > tên),
+  `POST /purchase-xml/create` (đọc lại XML, khoá theo đơn vị, chặn trùng 409, tạo NCC mã = MST, tạo mặt hàng X0000n, hàng hoá cần kho, chỉnh đơn giá khi
+  SL × giá − CK ≠ thành tiền, lưu ghi nhớ, lập MH qua TradeService — 331 hoặc 1111, ghi sổ cần quyền voucher.post, so tổng với hoá đơn).
+- Web `purchase/PurchaseXmlScreen.tsx` "Nhập hoá đơn mua từ tệp XML": chọn nhiều tệp, kho nhập, thanh toán, ghi sổ ngay, mỗi hoá đơn một thẻ (cảnh báo,
+  lưới dòng hàng + ô chọn mặt hàng / tạo mới hàng hoá – dịch vụ + TK chi phí), lập từng hoá đơn hoặc lập tất cả, mở chứng từ vừa lập.
+- Kiểm thử: `dotnet test` 246/246; `npx tsc -b` sạch. t056 trên đơn vị riêng (33 kiểm tra): tệp hỏng 400; đọc HĐ 123 (bỏ khuyến mại, CK 600k chia 500k /
+  100k, ghép Máy in theo mã, Phí vận chuyển gợi ý dịch vụ); thiếu kho 400, TK thanh toán sai 400; lập MH: tạo NCC 0109876543 + 3 mặt hàng, tiền hàng
+  11,8 tr / thuế 1,164 tr khớp, Có 331 12,964 tr, Nợ 1561 / 6427 / 1331; đọc lại báo trùng, lập lại 409; HĐ 124 ghép cả 4 dòng theo lần trước, tiền mặt
+  chưa ghi sổ; HĐ 125 cảnh báo MST người mua khác + thiếu MCCQT. Ảnh `w57-*.png` (2 tệp, lập tất cả). Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: đối chiếu ngân hàng theo sao kê (đợt hoàn thiện tự làm)
 - Yêu cầu: "làm đầy đủ hoàn thành… tập hợp những gì còn thiếu so với phần mềm kế toán chuyên nghiệp… dễ sử dụng… không hỏi" (commit c67a6d4 loại trừ
   hợp nhất). Danh sách đợt này: đối chiếu ngân hàng, nhập hoá đơn mua XML, nhập chứng từ Excel, lắp ráp / tháo dỡ, kiểm kê quỹ, chứng từ định kỳ, việc cần làm.

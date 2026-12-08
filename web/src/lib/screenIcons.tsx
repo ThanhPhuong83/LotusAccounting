@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import {
-  Activity, Archive, BadgePercent, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
+  Activity, Archive, FileCode2, BadgePercent, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
   Calculator, CircleDollarSign, ClipboardCheck, ClipboardList, Coins, Factory, FileChartColumn, FileCheck2, FileClock, FileInput, FileOutput,
   FileSpreadsheet, FileText, FolderKanban, Gauge, HandCoins, Handshake, HardHat, IdCard, KeyRound, Landmark, LayoutDashboard, Layers, Link2,
   ListOrdered, ListTree, CalendarDays, Printer, BookCheck, Lock, Mail, Package, PackageMinus, PackageOpen, PackagePlus, Percent, PieChart, Receipt, ReceiptText, Repeat, Scale,
@@ -61,6 +61,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'cash/loans': (s) => <Landmark size={s} />,
   'cash/loan-schedule': (s) => <CalendarClock size={s} />,
   'cash/bank-reconcile': (s) => <Scale size={s} />,
+  'purchase/xml-import': (s) => <FileCode2 size={s} />,
   'cash/recurring': (s) => <Repeat size={s} />,
   'cash/loan-contracts': (s) => <ScrollText size={s} />,
   'ar/customers': (s) => <Users size={s} />,

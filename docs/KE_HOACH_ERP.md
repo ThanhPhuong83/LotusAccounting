@@ -39,6 +39,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Dự báo lương, bảo hiểm | Lương còn phải trả, BH / KPCĐ còn phải nộp theo bảng lương + ước tính các tháng tới, ngày trả lương (041), cảnh báo tính trùng | **Đã xong (08/12/2026)** |
 | Lịch trả nợ theo ngân hàng | Nhập / dán từ Excel lịch trả nợ ngân hàng (040), điền theo công thức, dùng cho lịch, cảnh báo quá hạn, dự báo dòng tiền | **Đã xong (08/12/2026)** |
 | Đối chiếu ngân hàng | Nhập sao kê Excel (043), tự khớp / khớp tay với chứng từ, lập giấy báo có / nợ cho dòng chưa có, bảng đối chiếu số dư | **Đã xong (08/12/2026)** |
+| Nhập hoá đơn mua từ XML | Đọc tệp XML hoá đơn điện tử (nhiều tệp), NCC theo MST, ghép mặt hàng theo lần trước / mã / tên (044), chặn trùng, lập MH | **Đã xong (08/12/2026)** |
 | Loại trừ hợp nhất (giản lược) | B01 công nợ nội bộ, B02 doanh thu – chi phí mua bán nội bộ, cột Loại trừ / Hợp nhất, báo chênh lệch đối chiếu | **Đã xong (08/12/2026)** — còn: lãi nội bộ tồn kho, đầu tư – vốn, B03 |
 | BCTC tổng hợp nhiều đơn vị | B01 / B02 / B03 cộng nhiều đơn vị (cột từng đơn vị + tổng), giao dịch nội bộ theo mã số thuế, Excel | **Đã xong (08/12/2026)** — còn: bút toán loại trừ hợp nhất |
 | Mẫu thư nhắc nợ | Đơn vị tự soạn thư nhắc nợ (039): trường chèn, bảng hoá đơn, tài khoản nhận tiền, nhiều mức theo số ngày quá hạn, xem thử | **Đã xong (08/12/2026)** |

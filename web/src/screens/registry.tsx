@@ -21,6 +21,7 @@ import { TaxPaymentScreen } from './tax/TaxPaymentScreen';
 import { LoanScheduleScreen } from './cash/LoanScheduleScreen';
 import { CombinedFinancialScreen } from './period/CombinedFinancialScreen';
 import { BankReconScreen } from './cash/BankReconScreen';
+import { PurchaseXmlScreen } from './purchase/PurchaseXmlScreen';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
@@ -190,6 +191,7 @@ export const SCREENS: ScreenDef[] = [
   // ---- Mua hàng
   { key: 'purchase/orders', title: 'Đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'po dat mua', render: () => <OrderScreen kind="PO" /> },
   { key: 'purchase/invoices', title: 'Hoá đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'mh mua hang nhap kho chi phi mua dich vu', render: () => <TradeScreen type="MH" /> },
+  { key: 'purchase/xml-import', title: 'Nhập hoá đơn mua từ tệp XML', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'xml hoa don dien tu dau vao nhap tu dong nha cung cap', render: () => <PurchaseXmlScreen /> },
   { key: 'purchase/costs', title: 'Chi phí mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'cp chi phi van chuyen boc xep phan bo gia nhap kho ve sau', render: () => <TradeScreen type="CP" /> },
   { key: 'purchase/returns', title: 'Trả lại hàng mua', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'tm tra lai nha cung cap', render: () => <TradeScreen type="TM" /> },
   { key: 'purchase/reorder', title: 'Gợi ý đặt hàng theo tồn kho', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ton toi thieu toi da dat hang bo sung lap don mua', render: () => <ReorderScreen /> },

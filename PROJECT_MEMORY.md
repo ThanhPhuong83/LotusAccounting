@@ -232,6 +232,8 @@
   LoanRules.Schedule). Constraint tên `loan_contracts_repayment_method_check` (đổi danh sách cách trả phải drop / add lại).
 - Đối chiếu ngân hàng (043): sổ của một tài khoản NH = ledger_entries TK gl_account của nó; nếu nhiều tài khoản NH dùng chung TK 112x thì CHỈ chứng từ có
   vouchers.bank_account_id đúng tài khoản. Một chứng từ chỉ khớp một dòng sao kê (mọi sao kê của tài khoản đó). Xoá sao kê không xoá chứng từ đã lập.
+- Nhập HĐ mua XML (044): web gửi lại nguyên XML khi lập (máy chủ đọc lại, không tin số liệu web gửi); trùng = cùng số + ký hiệu + MST người bán trên
+  chứng từ MH (xoá chứng từ thì nhập lại được). Ghi nhớ purchase_xml_maps khoá (company, MST, BankRecon.Norm(tên dòng)). Dòng khuyến mại (TChat 2) không vào hoá đơn.
 - Loại trừ hợp nhất (`Domain/Consolidation`): chỉ B01 công nợ và B02 doanh thu – chi phí (giản lược, lợi nhuận không đổi); mã chỉ tiêu B01/B02 cứng theo
   mẫu TT200 trong FinancialReports (131, 132, 136, 311, 312, 319, 01, 11, 22, 25, 26, 32) — đổi mẫu thì sửa ánh xạ.
 - BCTC tổng hợp: `/reports/financial-combined` KHÔNG dùng CompanyScope (nhiều đơn vị) → tự kiểm quyền từng đơn vị; danh sách đơn vị ở web lấy từ phiên

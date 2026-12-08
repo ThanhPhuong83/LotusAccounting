@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Nhập hoá đơn mua từ tệp XML hoá đơn điện tử
+- Màn **Nhập hoá đơn mua từ tệp XML** (Mua hàng › Nghiệp vụ): chọn một hoặc nhiều tệp XML nhà cung cấp gửi, phần mềm đọc người bán, ký hiệu / số / ngày
+  hoá đơn, từng dòng hàng, thuế suất, chiết khấu thương mại; tự nhận nhà cung cấp theo mã số thuế (chưa có thì tạo mới).
+- Ghép mặt hàng theo **lần nhập trước** của cùng nhà cung cấp, theo mã hàng, theo tên; dòng chưa có thì tạo mặt hàng mới (hàng hoá / dịch vụ + TK chi phí).
+- Báo **hoá đơn đã nhập** (chặn lập trùng), mã số thuế người mua khác đơn vị, hoá đơn chưa có mã cơ quan thuế, dòng khuyến mại; lập tất cả một lần bấm.
+
 ## 2026-12-08 — Đối chiếu ngân hàng theo sao kê
 - Màn **Đối chiếu ngân hàng**: nhập sao kê Excel tải từ ngân hàng điện tử (tự nhận cột ngày, diễn giải, ghi nợ / ghi có, số dư; bỏ qua dòng tiêu đề, dòng cộng),
   **tự khớp** với chứng từ trên sổ theo số tiền và ngày.
