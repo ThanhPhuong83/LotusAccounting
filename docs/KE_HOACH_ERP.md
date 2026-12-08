@@ -22,6 +22,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Menu Tiền theo ảnh tham khảo | Đề nghị thu chi, phiếu từ hoá đơn, in nhiều chứng từ, nhật ký thu / chi, CĐPS theo ngày, số dư quỹ & ngân hàng, khế ước vay + báo cáo tiền vay (025) | **Đã xong (08/12/2026)** — tiếp: các phân hệ khác |
 | Menu Tổng hợp theo ảnh tham khảo | Ghi sổ hàng loạt, bút toán huỷ (026), in PK tổng hợp, CTGS + sổ đăng ký, lọc tìm số liệu, KQKD theo vụ việc, phân tích BCTC | **Đã xong (08/12/2026)** |
 | Menu Phải thu | Bù trừ công nợ, dự phòng phải thu khó đòi, biên bản đối chiếu hàng loạt (in / email), nhóm đối tượng, nhật ký nhắc nợ | **Đã xong (08/12/2026)** |
+| Menu Phải trả | Đề xuất thanh toán theo hạn + trả tiền hàng loạt (bảng kê chuyển khoản, in chứng từ), bù trừ công nợ, biên bản đối chiếu NCC, nhóm đối tượng | **Đã xong (08/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

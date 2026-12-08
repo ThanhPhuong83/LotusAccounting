@@ -27,21 +27,24 @@ public static class PrintEndpoints
         }).RequirePerm(Perm.VoucherView);
 
         // In nhiều chứng từ thu / chi / báo nợ / báo có / phiếu kế toán: một tệp PDF, mỗi chứng từ một (hoặc vài) trang.
-        vg.MapGet("/pdf-batch", async (HttpContext ctx, Db db, string type, DateTime from, DateTime to, string? status) =>
+        vg.MapGet("/pdf-batch", async (HttpContext ctx, Db db, string type, DateTime from, DateTime to, string? status, string? ids) =>
         {
             var companyId = ctx.CompanyId();
+            // ids (tuỳ chọn, cách nhau dấu phẩy): chỉ in đúng các chứng từ vừa lập (VD trả tiền hàng loạt).
+            var only = string.IsNullOrWhiteSpace(ids) ? null
+                : ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => long.TryParse(x, out var v) ? v : 0).Where(v => v > 0).ToArray();
             var t = VoucherTypes.Get(type).Code;
             if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
             await using var conn = await db.OpenAsync();
-            var ids = (await conn.QueryAsync<long>("""
+            var found = (await conn.QueryAsync<long>("""
                 select id from vouchers where company_id = @companyId and voucher_type = @t and voucher_date between @from::date and @to::date
-                  and (@status::text is null or status = @status)
+                  and (@status::text is null or status = @status) and (@only::bigint[] is null or id = any(@only))
                 order by voucher_date, voucher_no limit 501
-                """, new { companyId, t, from = from.Date, to = to.Date, status })).ToList();
-            if (ids.Count == 0) throw new ErpException("Không có chứng từ nào trong khoảng đã chọn.", 404);
-            if (ids.Count > 500) throw new ErpException("Tối đa 500 chứng từ một lần in — thu hẹp khoảng ngày.");
+                """, new { companyId, t, from = from.Date, to = to.Date, status, only })).ToList();
+            if (found.Count == 0) throw new ErpException("Không có chứng từ nào trong khoảng đã chọn.", 404);
+            if (found.Count > 500) throw new ErpException("Tối đa 500 chứng từ một lần in — thu hẹp khoảng ngày.");
             var files = new List<byte[]>();
-            foreach (var id in ids) files.Add(VoucherPrint.Voucher(await VoucherDocAsync(conn, companyId, id)));
+            foreach (var id in found) files.Add(VoucherPrint.Voucher(await VoucherDocAsync(conn, companyId, id)));
             return Results.File(Pdf.Merge(files), Pdf.ContentType, $"{t}_{from:yyyyMMdd}_{to:yyyyMMdd}.pdf");
         }).RequirePerm(Perm.VoucherView);
 

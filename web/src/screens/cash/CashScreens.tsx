@@ -12,7 +12,7 @@ import { printVoucher } from '../printVoucher';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
 
-function openVoucher(type: string | null | undefined, id: number | null | undefined) {
+export function openVoucher(type: string | null | undefined, id: number | null | undefined) {
   if (!id || !type) return;
   try {
     if (!openTradeVoucher(type, id)) printVoucher(id);
@@ -22,7 +22,7 @@ function openVoucher(type: string | null | undefined, id: number | null | undefi
 }
 
 /** Ô chọn TK tiền chi tiết (111x / 112x) + TK ngân hàng khi là 112x. */
-function useCashOptions() {
+export function useCashOptions() {
   const accounts = useCatalog('accounts');
   const banks = useCatalog('bank-accounts');
   const cashOpts = useMemo<ComboOption[]>(

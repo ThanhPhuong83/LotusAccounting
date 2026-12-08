@@ -158,38 +158,47 @@ public static class CashReportEndpoints
 
         c.MapPost("/from-invoices", async (HttpContext ctx, Db db, VoucherService vouchers, CashFromInvoicesInput input) =>
         {
-            var companyId = ctx.CompanyId();
-            var receipt = input.Kind != "payment";
-            if (input.Items is not { Count: > 0 } || input.Items.All(i => i.Amount <= 0)) throw new ErpException("Chưa chọn hoá đơn nào.");
-            var items = input.Items.Where(i => i.Amount > 0).ToList();
-            if (items.Any(i => decimal.Round(i.Amount, 0) != i.Amount)) throw new ErpException("Số tiền VND không có số lẻ.");
-            var cash = (input.CashAccount ?? "").Trim();
-            if (!cash.StartsWith("111") && !cash.StartsWith("112")) throw new ErpException("TK tiền phải là 111x (tiền mặt) hoặc 112x (ngân hàng).");
-            var bank = cash.StartsWith("112");
-            if (bank && input.BankAccountId is null) throw new ErpException("Chọn tài khoản ngân hàng.");
-            var type = receipt ? (bank ? "BC" : "PT") : (bank ? "BN" : "PC");
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            var debt = await DebtSettlementEndpoints.CheckAccount(conn, tx, companyId, string.IsNullOrWhiteSpace(input.DebtAccount) ? (receipt ? "131" : "331") : input.DebtAccount);
-            var docs = (await DebtSettlementEndpoints.WorkspaceAsync(conn, tx, companyId, debt, input.PartnerId)).Invoices;
-            var lines = new List<VoucherLineInput>();
-            foreach (var it in items)
-            {
-                var d = docs.FirstOrDefault(x => (it.InvoiceVoucherId is long v && x.VoucherId == v) || (it.OpeningInvoiceId is int o && x.OpeningInvoiceId == o))
-                    ?? throw new ErpException("Có hoá đơn không thuộc đối tượng / tài khoản đã chọn.");
-                var label = d.InvoiceNo is { Length: > 0 } inv && inv != d.DocNo ? $"{d.DocNo} (HĐ {inv})" : d.DocNo;
-                lines.Add(new(receipt ? null : debt, receipt ? debt : null, it.Amount,
-                    $"{(receipt ? "Thu" : "Trả")} tiền hoá đơn {label}", input.PartnerId, null));
-            }
-            var desc = string.IsNullOrWhiteSpace(input.Description)
-                ? $"{(receipt ? "Thu tiền" : "Trả tiền")} {items.Count} hoá đơn" : input.Description.Trim();
-            var id = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput(
-                type, null, input.Date.Date, null, input.PartnerId, null, null, null, desc, "VND", 1, bank ? input.BankAccountId : null, cash, 0, true, lines));
-            await DebtSettlementEndpoints.SaveItemsAsync(conn, tx, companyId, ctx.UserId(), debt, input.PartnerId,
-                items.Select(i => new SettlementItem(id, i.InvoiceVoucherId, i.OpeningInvoiceId, i.Amount)).ToList());
-            var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @id", new { id }, tx);
+            var r = await CreateFromInvoicesAsync(conn, tx, vouchers, ctx.CompanyId(), ctx.UserId(), input);
             await tx.CommitAsync();
-            return Results.Ok(new { id, voucher_no = no, voucher_type = type, total = items.Sum(i => i.Amount) });
+            return Results.Ok(new { id = r.Id, voucher_no = r.No, voucher_type = r.Type, total = r.Total });
         }).RequirePerm(Perm.VoucherPost);
+    }
+
+    internal sealed record FromInvoicesResult(long Id, string No, string Type, decimal Total);
+
+    /// <summary>Lập một chứng từ thu / chi tiền (đã ghi sổ) cho các hoá đơn còn nợ của một đối tượng và đối trừ đích danh — trong giao dịch của bên gọi.</summary>
+    internal static async Task<FromInvoicesResult> CreateFromInvoicesAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx,
+        VoucherService vouchers, int companyId, int userId, CashFromInvoicesInput input)
+    {
+        var receipt = input.Kind != "payment";
+        if (input.Items is not { Count: > 0 } || input.Items.All(i => i.Amount <= 0)) throw new ErpException("Chưa chọn hoá đơn nào.");
+        var items = input.Items.Where(i => i.Amount > 0).ToList();
+        if (items.Any(i => decimal.Round(i.Amount, 0) != i.Amount)) throw new ErpException("Số tiền VND không có số lẻ.");
+        var cash = (input.CashAccount ?? "").Trim();
+        if (!cash.StartsWith("111") && !cash.StartsWith("112")) throw new ErpException("TK tiền phải là 111x (tiền mặt) hoặc 112x (ngân hàng).");
+        var bank = cash.StartsWith("112");
+        if (bank && input.BankAccountId is null) throw new ErpException("Chọn tài khoản ngân hàng.");
+        var type = receipt ? (bank ? "BC" : "PT") : (bank ? "BN" : "PC");
+        var debt = await DebtSettlementEndpoints.CheckAccount(conn, tx, companyId, string.IsNullOrWhiteSpace(input.DebtAccount) ? (receipt ? "131" : "331") : input.DebtAccount);
+        var docs = (await DebtSettlementEndpoints.WorkspaceAsync(conn, tx, companyId, debt, input.PartnerId)).Invoices;
+        var lines = new List<VoucherLineInput>();
+        foreach (var it in items)
+        {
+            var d = docs.FirstOrDefault(x => (it.InvoiceVoucherId is long v && x.VoucherId == v) || (it.OpeningInvoiceId is int o && x.OpeningInvoiceId == o))
+                ?? throw new ErpException("Có hoá đơn không thuộc đối tượng / tài khoản đã chọn.");
+            var label = d.InvoiceNo is { Length: > 0 } inv && inv != d.DocNo ? $"{d.DocNo} (HĐ {inv})" : d.DocNo;
+            lines.Add(new(receipt ? null : debt, receipt ? debt : null, it.Amount,
+                $"{(receipt ? "Thu" : "Trả")} tiền hoá đơn {label}", input.PartnerId, null));
+        }
+        var desc = string.IsNullOrWhiteSpace(input.Description)
+            ? $"{(receipt ? "Thu tiền" : "Trả tiền")} {items.Count} hoá đơn" : input.Description.Trim();
+        var id = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, new VoucherInput(
+            type, null, input.Date.Date, null, input.PartnerId, null, null, null, desc, "VND", 1, bank ? input.BankAccountId : null, cash, 0, true, lines));
+        await DebtSettlementEndpoints.SaveItemsAsync(conn, tx, companyId, userId, debt, input.PartnerId,
+            items.Select(i => new SettlementItem(id, i.InvoiceVoucherId, i.OpeningInvoiceId, i.Amount)).ToList());
+        var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @id", new { id }, tx);
+        return new(id, no ?? "", type, items.Sum(i => i.Amount));
     }
 }

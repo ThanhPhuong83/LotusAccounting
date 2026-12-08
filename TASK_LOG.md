@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung phân hệ Phải trả
+- Yêu cầu: "commit rồi làm tiếp Phải trả" (commit 8a3e22b).
+- Đã thêm (không cần migration):
+  - `Features/PayableEndpoints.cs`: `GET /ap/due-invoices?dueBy&groupId&partnerId` (hoá đơn TK 331x còn nợ có hạn ≤ ngày chọn, theo tuổi nợ — đã trừ
+    tiền trả / ứng trước; kèm số tài khoản ngân hàng NCC, nhóm, số ngày quá hạn; danh sách NCC còn ứng trước chưa trừ) và `POST /ap/pay-batch`
+    (mỗi NCC một BN / PC đã ghi sổ + đối trừ đích danh, cả lô một giao dịch — lỗi một NCC thì không lập phiếu nào; tối đa 200 NCC).
+  - Tách lõi `/cash/from-invoices` thành `CashReportEndpoints.CreateFromInvoicesAsync` (dùng chung cho trả hàng loạt).
+  - `/vouchers/pdf-batch` nhận thêm `ids` để in đúng các phiếu vừa lập.
+  - Web `screens/ap/PayableScreens.tsx`: Đề xuất thanh toán theo hạn (nhóm theo NCC, chọn cả NCC / từng hoá đơn, sửa số trả, TK tiền + ngân hàng,
+    hộp kết quả = bảng kê chuyển khoản xuất Excel + in chứng từ). Menu Phải trả thêm Bù trừ công nợ, Biên bản đối chiếu công nợ (331),
+    Nhóm khách hàng, nhà cung cấp (dùng lại màn Phải thu); biểu tượng menu. `openVoucher` / `useCashOptions` export từ CashScreens.
+- Kiểm thử: `dotnet test` 190/190; `npx tsc -b` sạch. t028 trên đơn vị riêng: đến hạn 15/12 ra OA1, OA2, PK NCC03 còn 7 tr (đã trừ ứng trước 3 tr),
+  OB1 hạn 2027 chưa vào; TK 131 / TK tiền sai / thiếu ngân hàng / không chọn bị chặn; một hoá đơn trả vượt → cả lô không lập phiếu; trả 2 NCC → 2 BN
+  Nợ 331 / Có 1121 từng hoá đơn, 3 dòng đối trừ 22 tr, còn OA2 15 tr + OB1; in theo ids ra PDF, ids lạ 404; TK 1111 → PC với diễn giải chung.
+  Ảnh `C:/temp/uicheck/erp/w29-*.png`. Đã dọn, baseline nguyên.
+
 ## 2026-12-08 — Claude — ERP: bổ sung phân hệ Phải thu
 - Yêu cầu: "commit rồi làm tiếp Phải thu" (commit d64f92a).
 - Đã thêm (không cần migration):

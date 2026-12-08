@@ -213,6 +213,10 @@
 - `/reports/account-summary` một truy vấn cho mọi kiểu nhóm (khoá text): số dư đầu kỳ không có vụ việc / khế ước → vào dòng rỗng; nhóm khế ước bù
   `loan_contracts.opening_balance`. CTGS đếm chứng từ gốc bằng truy vấn riêng (không lấy max theo cặp TK).
 
+## Phải trả bổ sung (08/12/2026)
+- Trả hàng loạt dùng `CashReportEndpoints.CreateFromInvoicesAsync` (lõi chung với "Lập phiếu chi từ hoá đơn"), mỗi NCC một chứng từ trong CÙNG một giao dịch.
+- Số "còn nợ" ở đề xuất lấy theo tuổi nợ (đã tự trừ ứng trước / tiền trả chưa đối trừ) nên luôn ≤ số còn lại theo đối trừ đích danh → không bị chặn khi lưu.
+
 ## Phải thu bổ sung (08/12/2026)
 - Bù trừ công nợ = PK Nợ 331 / Có 131; phiếu này là "chứng từ thanh toán" của cả hai TK → đối trừ bằng `DebtAging.Suggest` + `SaveItemsAsync` từng bên.
 - Dự phòng: số cần có tính lại mỗi lần từ tuổi nợ (kể cả số dư đầu kỳ chưa chi tiết, hạn = ngày bắt đầu) so với số dư Có 229x → chỉ lập phần chênh lệch,

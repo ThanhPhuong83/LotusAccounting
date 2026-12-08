@@ -33,6 +33,7 @@ import { DebtSettlementScreen, InvoicePaymentScreen } from './reports/DebtSettle
 import { CreditScreen } from './reports/CreditScreen';
 import { CashForecastScreen } from './reports/CashForecastScreen';
 import { ConfirmationScreen, OffsetScreen, ProvisionScreen, ReminderLogScreen } from './ar/ReceivableScreens';
+import { PaymentProposalScreen } from './ap/PayableScreens';
 import { AccountSummaryScreen, ContraSummaryScreen, CtgsScreen, PlByJobScreen, PostBatchScreen, RatioScreen, ReversalScreen } from './gl/GeneralScreens';
 import { AccountDailyScreen, CashBalanceScreen, CashFromInvoicesScreen, CashJournalScreen, CashPrintBatchScreen, CashRequestScreen, LoanReportScreen } from './cash/CashScreens';
 
@@ -147,6 +148,10 @@ export const SCREENS: ScreenDef[] = [
   { key: 'ap/settlements', title: 'Đối trừ chi tiền với hoá đơn', module: 'ap', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: '331 doi tru phieu chi hoa don thanh toan', render: () => <DebtSettlementScreen account="331" /> },
   { key: 'ap/invoice-payments', title: 'Theo dõi thanh toán hoá đơn mua', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331 da tra con no hoa don', render: () => <InvoicePaymentScreen screenKey="ap/invoice-payments" account="331" /> },
   { key: 'ap/opening-invoices', title: 'Công nợ đầu kỳ theo hoá đơn', module: 'ap', group: 'Danh mục', perm: 'cat.view', keywords: '331 so du dau ky hoa don han thanh toan', render: () => <OpeningInvoiceScreen account="331" /> },
+  { key: 'ap/payment-proposal', title: 'Đề xuất thanh toán theo hạn', module: 'ap', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: '331 tra tien hang loat den han uy nhiem chi chuyen khoan', render: () => <PaymentProposalScreen /> },
+  { key: 'ap/offset', title: 'Bù trừ công nợ', module: 'ap', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'bu tru 131 331 cong no hai chieu', render: () => <OffsetScreen /> },
+  { key: 'ap/confirmations', title: 'Biên bản đối chiếu công nợ', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331 doi chieu xac nhan cong no nha cung cap', render: () => <ConfirmationScreen account="331" /> },
+  { key: 'ap/partner-groups', title: 'Nhóm khách hàng, nhà cung cấp', module: 'ap', group: 'Danh mục', perm: 'cat.view', keywords: 'phan nhom nha cung cap', render: () => <CatalogScreen spec={partnerGroupCatalog} /> },
 
   // ---- Bán hàng
   { key: 'sales/orders', title: 'Đơn đặt hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'so don ban bao gia', render: () => <OrderScreen kind="SO" /> },

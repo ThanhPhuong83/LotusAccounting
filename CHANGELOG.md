@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ Phải trả đầy đủ hơn
+- **Đề xuất thanh toán theo hạn**: xem hoá đơn mua đến hạn đến ngày chọn (gom theo nhà cung cấp, kèm số tài khoản), chọn rồi trả một lần —
+  mỗi nhà cung cấp một giấy báo nợ / phiếu chi đã ghi sổ, tự trừ vào đúng hoá đơn. Sau khi trả có bảng kê chuyển khoản (xuất Excel) và in chứng từ.
+- Menu Phải trả thêm **Bù trừ công nợ**, **Biên bản đối chiếu công nợ** với nhà cung cấp, **Nhóm khách hàng, nhà cung cấp**.
+
 ## 2026-12-08 — Phân hệ Phải thu đầy đủ hơn
 - **Bù trừ công nợ**: đối tượng vừa là khách vừa là nhà cung cấp — bù trừ phải thu với phải trả một bấm, tự trừ vào đúng hoá đơn hai bên.
 - **Trích lập dự phòng nợ phải thu khó đòi** theo thời gian quá hạn (30% / 50% / 70% / 100%), tự tính số cần trích thêm hoặc hoàn nhập.

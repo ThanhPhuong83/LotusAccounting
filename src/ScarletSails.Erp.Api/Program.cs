@@ -101,5 +101,6 @@ CashReportEndpoints.Map(api);
 CashRequestLoanEndpoints.Map(api);
 GeneralExtraEndpoints.Map(api);
 ReceivableEndpoints.Map(api);
+PayableEndpoints.Map(api);
 
 app.Run();
