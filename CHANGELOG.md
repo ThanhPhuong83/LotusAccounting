@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ Dự án đầy đủ hơn
+- **Dự toán chi phí dự án** cho cả đời dự án, so ngay với chi phí đã phát sinh; báo khoản chi phí chưa có dự toán.
+- **Tình hình thực hiện dự án**: % đã xuất hoá đơn so với hợp đồng, % chi phí so với dự toán, lãi dự kiến và lãi đến nay, cảnh báo vượt dự toán, quá hạn.
+- **Kết chuyển giá vốn dự án**: chuyển chi phí dở dang sang giá vốn theo tỷ lệ doanh thu hoặc toàn bộ, một bấm.
+
 ## 2026-12-08 — Phân hệ Tiền lương đầy đủ hơn
 - **Trả lương, nộp bảo hiểm, KPCĐ, thuế TNCN** theo từng kỳ lương: biết tháng nào còn nợ lương, còn phải nộp bảo hiểm, thuế bao nhiêu; lập giấy báo nợ /
   phiếu chi một bấm, số tiền điền sẵn phần còn lại; đối chiếu với số dư sổ cái.

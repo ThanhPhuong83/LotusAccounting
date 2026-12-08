@@ -213,6 +213,10 @@
 - `/reports/account-summary` một truy vấn cho mọi kiểu nhóm (khoá text): số dư đầu kỳ không có vụ việc / khế ước → vào dòng rỗng; nhóm khế ước bù
   `loan_contracts.opening_balance`. CTGS đếm chứng từ gốc bằng truy vấn riêng (không lấy max theo cặp TK).
 
+## Dự án bổ sung (08/12/2026)
+- Thực hiện so dự toán bỏ chứng từ KC, GT và dòng 632 đối ứng 154 (kết chuyển dở dang) → dự toán nên đặt ở 62x / 64x, không đặt cả 62x và 632 cho cùng chi phí.
+- Kết chuyển theo tỷ lệ doanh thu cần giá trị HĐ và dự toán; giá vốn đã kết chuyển = 632 đối ứng 154 của dự án.
+
 ## Tiền lương bổ sung (08/12/2026)
 - Phải nộp theo kỳ: BHXH = emp_si + co_si (3383), BHYT = emp_hi + co_hi (3384), BHTN = emp_ui + co_ui (3386), KPCĐ = co_union (3382, đoàn phí NLĐ
   vào 3388 nên không tính), TNCN = pit (3335), lương = thực lĩnh (3341).

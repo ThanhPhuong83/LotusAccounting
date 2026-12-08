@@ -45,6 +45,7 @@
 - [x] ERP-MENU-ASSET (08/12/2026): Tài sản — tăng giảm tài sản, khấu hao theo bộ phận, kiểm kê tài sản (031).
 - [x] ERP-MENU-TAX (08/12/2026): Thuế — đối chiếu GTGT, hoá đơn mua ≥ 5 tr không dùng tiền mặt, TNDN tạm tính quý, lịch nộp thuế.
 - [x] ERP-MENU-PAYROLL (08/12/2026): Tiền lương — trả lương, nộp bảo hiểm / KPCĐ / TNCN theo kỳ (032), tổng hợp lương theo bộ phận.
+- [x] ERP-MENU-PROJECT (08/12/2026): Dự án — dự toán chi phí (033), tình hình thực hiện, kết chuyển giá vốn 154 → 632.
 - [ ] ERP-TAX-SETTINGS: thiết lập công ty kỳ kê khai GTGT tháng / quý + ngày lễ cho lịch nộp thuế; TNDN điều chỉnh thu nhập chịu thuế.
 - [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).
 - [x] ERP-CASH-FORECAST (08/12/2026): dự báo dòng tiền theo tuần / tháng. Còn: chưa gồm khoản chi định kỳ (lương, thuế, thuê nhà…) nhập tay.

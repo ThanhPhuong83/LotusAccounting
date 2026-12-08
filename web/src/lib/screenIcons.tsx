@@ -147,6 +147,8 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'payroll/hr-costs': (s) => <HardHat size={s} />,
   'payroll/hr-cost-mappings': (s) => <Link2 size={s} />,
   'payroll/ledger-334': (s) => <BookUser size={s} />,
+  'project/progress': (s) => <Activity size={s} />,
+  'project/estimates': (s) => <Calculator size={s} />,
   'project/summary': (s) => <FileChartColumn size={s} />,
   'project/budget-compare': (s) => <Gauge size={s} />,
   'project/budgets': (s) => <Target size={s} />,

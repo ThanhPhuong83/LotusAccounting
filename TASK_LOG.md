@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung phân hệ Dự án
+- Yêu cầu: "commit rồi làm tiếp Dự án" (commit 3041948 Tiền lương).
+- Migration `033_job_estimates.sql`: `job_estimates` (dự án, TK chi phí, số dự toán cả đời dự án, ghi chú; unique dự án × TK).
+- API `Features/ProjectExtraEndpoints.cs`:
+  - `GET/PUT /projects/{id}/estimates`: dự toán theo TK 154 / 62x / 63x / 64x / 811 (có trong hệ thống TK, không trùng, không vừa TK cha vừa TK con);
+    thực hiện luỹ kế theo tiền tố, bỏ KC, GT và phần chuyển dở dang 154 → 632; danh sách chi phí phát sinh ở TK chưa có dự toán.
+  - `GET /reports/project-progress?asOf&status`: luỹ kế đến ngày — giá trị HĐ, doanh thu, % xuất HĐ, dự toán, chi phí theo dự toán, % dự toán, dở dang,
+    giá vốn / chi phí, lãi luỹ kế, lãi dự kiến (HĐ − dự toán), số ngày còn lại; cảnh báo vượt dự toán, doanh thu vượt HĐ, quá hạn, chi phí đi trước doanh thu ≥ 20 điểm.
+  - `GET/POST /projects/{id}/cost-transfer`: kết chuyển 154 → 632 theo dự án — "revenue" = dự toán × doanh thu / giá trị HĐ − giá vốn đã kết chuyển,
+    "all" = toàn bộ dở dang 154; không vượt số dư 154; PK Nợ 632 / Có 154 gắn vụ việc.
+- Web `screens/project/ProjectExtraScreens.tsx`: Tình hình thực hiện dự án (nút Dự toán chi phí, Kết chuyển giá vốn), Dự toán chi phí dự án. `Job` catalog
+  thêm contract_value / end_date / status. Icon menu.
+- Kiểm thử: `dotnet test` 190/190; `npx tsc -b` sạch. t036 trên đơn vị riêng: CT01 HĐ 100 tr, chi phí 621 30 / 622 20 / 6277 10 tr, nghiệm thu 40 tr,
+  tính giá thành theo vụ việc giữ dở dang 60 tr; dự toán sai TK / chồng cấp / TK lạ / trùng bị chặn; thực hiện 85,7% / 80% / 100%; tiến độ 40% HĐ,
+  85,7% dự toán, lãi dự kiến 30 tr, cảnh báo quá hạn 161 ngày + chi phí đi trước; kết chuyển theo doanh thu 28 tr, vượt dở dang bị chặn, phần còn lại
+  32 tr, hết dở dang bị chặn; chi phí ngoài dự toán chỉ hiện 6427 (sửa lỗi lọc nhầm 632 kết chuyển). Ảnh `C:/temp/uicheck/erp/w37-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: bổ sung phân hệ Tiền lương
 - Yêu cầu: "commit rồi làm tiếp Tiền lương" (commit 9753856 Tài sản, 42a1c73 Thuế — tách hai lần commit).
 - Migration `032_payroll_payments.sql`: `payroll_payments` (năm, tháng kỳ lương, khoản salary / si / hi / ui / union / pit, voucher_id on delete cascade,
