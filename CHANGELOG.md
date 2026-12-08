@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ Kho đầy đủ hơn
+- **Kiểm kê kho**: lập biên bản theo kho, hệ thống tự điền tồn sổ sách; nhập số đếm thực tế, xem ngay hàng thừa / thiếu và giá trị;
+  một bấm lập phiếu nhập hàng thừa và phiếu xuất hàng thiếu đã ghi sổ.
+- **Tồn kho theo kho**: mỗi kho một cột, thấy ngay mặt hàng dưới tồn tối thiểu.
+- **Hàng chậm luân chuyển**: hàng còn tồn mà lâu không xuất, kèm giá trị và số tháng đủ bán.
+
 ## 2026-12-08 — Phân hệ Mua hàng đầy đủ hơn
 - **Gợi ý đặt hàng theo tồn kho**: mặt hàng sắp thiếu (tính cả hàng đang đặt mua và hàng khách đã đặt) được gợi ý số cần đặt, nhà cung cấp và giá;
   chọn rồi lập đơn mua hàng loạt — mỗi nhà cung cấp một đơn. Danh mục mặt hàng thêm Tồn tối đa và Nhà cung cấp thường mua.

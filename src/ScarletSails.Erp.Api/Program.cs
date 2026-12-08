@@ -104,5 +104,6 @@ ReceivableEndpoints.Map(api);
 PayableEndpoints.Map(api);
 SalesEndpoints.Map(api);
 PurchaseEndpoints.Map(api);
+StockEndpoints.Map(api);
 
 app.Run();

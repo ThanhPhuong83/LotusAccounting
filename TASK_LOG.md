@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung phân hệ Kho
+- Yêu cầu: "commit rồi làm tiếp Kho" (commit 1a3285b).
+- Migration `029_stocktakes.sql`: `stocktakes` (số KK…, ngày, kho, diễn giải, thành phần, trạng thái draft/done, phiếu NK thừa / XK thiếu)
+  + `stocktake_lines` (tồn sổ sách SL + giá trị lúc lập, số thực tế, ghi chú).
+- API `Features/StockEndpoints.cs`:
+  - `/stocktakes` CRUD: lập biên bản = chụp tồn sổ sách của kho đến hết ngày (mặt hàng không phải dịch vụ có tồn, lọc nhóm); PUT nhập số thực tế
+    (thêm được mặt hàng sổ sách không có tồn); xoá / sửa chỉ khi nháp.
+  - `POST /stocktakes/{id}/finish`: bắt buộc đếm đủ; thừa → NK Nợ TK kho / Có 3381 theo giá vốn bình quân trên sổ (không có thì giá mua danh mục);
+    thiếu → XK Nợ 1381 / Có TK kho (giá vốn tự tính); hai phiếu ghi sổ ngay, cùng giao dịch; hàng đích danh bị thiếu thì chặn (phải tự chọn lô).
+  - `GET /reports/stock-by-warehouse` (mặt hàng × kho tại ngày), `GET /reports/slow-moving` (còn tồn mà không xuất ≥ N ngày — chuyển kho không tính;
+    chưa xuất thì tính từ lần nhập gần nhất / ngày bắt đầu; xuất 12 tháng, số tháng đủ bán).
+- Web `screens/inventory/StockScreens.tsx`: Kiểm kê kho (danh sách + lập mới + nhập số thực tế: điền dòng chưa đếm = sổ sách, thêm mặt hàng, lọc chưa
+  đếm / có chênh lệch, giá trị lệch, Xử lý chênh lệch; biên bản đã xử lý chỉ xem, mở phiếu NK / XK), Tồn kho theo kho (mỗi kho một cột, tô đỏ dưới tối
+  thiểu), Hàng chậm luân chuyển. Icon menu.
+- Kiểm thử: `dotnet test` 190/190; `npx tsc -b` sạch. t031 trên đơn vị riêng: tồn theo kho; chậm luân chuyển A1 190 ngày, D1 từ ngày bắt đầu, B1 mới
+  xuất không vào; KK 3 dòng (bỏ dịch vụ, kho khác), đơn giá vốn đúng; chưa đếm / dịch vụ / số âm bị chặn; thêm F1 chưa có tồn; NK 250 nghìn Có 3381,
+  XK 40 nghìn Nợ 1381, tồn sau = thực tế; đã xử lý không sửa / xoá / xử lý lại; đích danh thiếu bị chặn. Ảnh `C:/temp/uicheck/erp/w32-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: bổ sung phân hệ Mua hàng
 - Yêu cầu: "commit rồi làm tiếp Mua hàng" (commit 16315f0).
 - Migration `028_purchase_reorder.sql`: `items.max_stock` (tồn tối đa), `items.supplier_id` (NCC thường mua, FK partners on delete set null).

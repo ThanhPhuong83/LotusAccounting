@@ -213,6 +213,11 @@
 - `/reports/account-summary` một truy vấn cho mọi kiểu nhóm (khoá text): số dư đầu kỳ không có vụ việc / khế ước → vào dòng rỗng; nhóm khế ước bù
   `loan_contracts.opening_balance`. CTGS đếm chứng từ gốc bằng truy vấn riêng (không lấy max theo cặp TK).
 
+## Kho bổ sung (08/12/2026)
+- Kiểm kê: tồn sổ sách chụp lúc lập biên bản (không tự cập nhật nếu sau đó có chứng từ lùi ngày); xử lý chênh lệch dùng `TradeService.SaveInTxAsync`
+  (NK header 3381, XK header 1381). Hàng đích danh bị thiếu không tự xuất được (phải chọn lô) → chặn.
+- Số biên bản KK dùng chung `voucher_sequences` (voucher_type 'KK').
+
 ## Mua hàng bổ sung (08/12/2026)
 - Khả dụng (gợi ý đặt hàng) = tồn kho mọi kho + đơn PO còn lại − đơn SO còn lại (chỉ đơn trạng thái open; còn lại = SL đặt − SL đã lập hoá đơn theo order_line_id).
 - Lập nhiều đơn trong một giao dịch: dùng `TradeEndpoints.SaveOrderInTx` (đã kèm kiểm hạn mức nợ cho SO, cấp số đơn).
