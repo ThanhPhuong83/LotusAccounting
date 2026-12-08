@@ -108,5 +108,6 @@ StockEndpoints.Map(api);
 CostingExtraEndpoints.Map(api);
 AssetExtraEndpoints.Map(api);
 TaxExtraEndpoints.Map(api);
+PayrollPaymentEndpoints.Map(api);
 
 app.Run();

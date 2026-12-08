@@ -140,6 +140,8 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'tax/vat-in': (s) => <FileInput size={s} />,
   'tax/vat-return': (s) => <Percent size={s} />,
   'tax/period-end': (s) => <CalendarCheck size={s} />,
+  'payroll/payments': (s) => <Wallet size={s} />,
+  'payroll/summary': (s) => <PieChart size={s} />,
   'payroll/batches': (s) => <Receipt size={s} />,
   'payroll/mappings': (s) => <Link2 size={s} />,
   'payroll/hr-costs': (s) => <HardHat size={s} />,

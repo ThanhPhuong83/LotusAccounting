@@ -213,6 +213,11 @@
 - `/reports/account-summary` một truy vấn cho mọi kiểu nhóm (khoá text): số dư đầu kỳ không có vụ việc / khế ước → vào dòng rỗng; nhóm khế ước bù
   `loan_contracts.opening_balance`. CTGS đếm chứng từ gốc bằng truy vấn riêng (không lấy max theo cặp TK).
 
+## Tiền lương bổ sung (08/12/2026)
+- Phải nộp theo kỳ: BHXH = emp_si + co_si (3383), BHYT = emp_hi + co_hi (3384), BHTN = emp_ui + co_ui (3386), KPCĐ = co_union (3382, đoàn phí NLĐ
+  vào 3388 nên không tính), TNCN = pit (3335), lương = thực lĩnh (3341).
+- `payroll_payments` chỉ tính khi chứng từ đã ghi sổ; bỏ ghi sổ = chưa trả, xoá chứng từ thì dòng tự xoá (cascade).
+
 ## Thuế bổ sung (08/12/2026)
 - TNDN tạm tính = 20% × lợi nhuận kế toán trước thuế luỹ kế (B02 chỉ tiêu 50) — CHƯA điều chỉnh thu nhập chịu thuế (chi phí không được trừ, chuyển lỗ).
 - Ngưỡng hoá đơn mua phải thanh toán không dùng tiền mặt mặc định 5 triệu (gồm thuế) theo Luật Thuế GTGT 2024 (từ 01/07/2025); đổi được ở màn hình.

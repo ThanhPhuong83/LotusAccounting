@@ -24,6 +24,7 @@ import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inv
 import { BomScreen, CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen } from './costing/CostingExtraScreens';
 import { AssetCountScreen, AssetMovementScreen, DepreciationByDepartmentScreen } from './assets/AssetExtraScreens';
 import { CitScreen, NonCashPaymentScreen, TaxCalendarScreen, VatReconcileScreen } from './tax/TaxExtraScreens';
+import { PayrollPaymentScreen, PayrollSummaryScreen } from './payroll/PayrollPaymentScreens';
 import { PriceListScreen } from './trade/PriceListScreen';
 import { ItemLedgerScreen, OpeningStockScreen, RecalcCostScreen, StockSummaryScreen, TradeRegisterScreen } from './trade/InventoryScreens';
 import { OpeningBalanceScreen } from './OpeningBalanceScreen';
@@ -228,6 +229,8 @@ export const SCREENS: ScreenDef[] = [
 
   { key: 'payroll/batches', title: 'Hạch toán tiền lương', module: 'payroll', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lg bang luong hrm 334 338 bhxh thue tncn excel', render: () => <PayrollBatchScreen /> },
   { key: 'payroll/mappings', title: 'Bộ phận → TK chi phí lương', module: 'payroll', group: 'Danh mục', perm: 'cat.view', keywords: 'phong ban 622 627 641 642', render: () => <CatalogScreen spec={payrollMappingCatalog} /> },
+  { key: 'payroll/payments', title: 'Trả lương, nộp bảo hiểm, thuế TNCN', module: 'payroll', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'tra luong 3341 nop bhxh bhyt bhtn kpcd 3383 3384 3386 3382 3335 tncn', render: () => <PayrollPaymentScreen /> },
+  { key: 'payroll/summary', title: 'Tổng hợp tiền lương theo bộ phận', module: 'payroll', group: 'Sổ sách', perm: 'report.view', keywords: 'chi phi luong bo phan thang binh quan', render: () => <PayrollSummaryScreen /> },
   { key: 'payroll/hr-costs', title: 'Chi phí nhân sự từ HRM', module: 'payroll', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ns nha an suat an thue ngoai xe dua don 331 hrm', render: () => <HrCostBatchScreen /> },
   { key: 'payroll/hr-cost-mappings', title: 'Chi phí nhân sự từ HRM → TK', module: 'payroll', group: 'Danh mục', perm: 'cat.view', keywords: 'nha an thue ngoai xe dua don 627 642', render: () => <CatalogScreen spec={hrCostMappingCatalog} /> },
   { key: 'payroll/ledger-334', title: 'Sổ chi tiết phải trả người lao động', module: 'payroll', group: 'Sổ sách', perm: 'report.view', keywords: '334 3341', render: () => <LedgerScreen screenKey="payroll/ledger-334" defaultAccount="3341" lockAccountPrefix="334" /> },

@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung phân hệ Tiền lương
+- Yêu cầu: "commit rồi làm tiếp Tiền lương" (commit 9753856 Tài sản, 42a1c73 Thuế — tách hai lần commit).
+- Migration `032_payroll_payments.sql`: `payroll_payments` (năm, tháng kỳ lương, khoản salary / si / hi / ui / union / pit, voucher_id on delete cascade,
+  số tiền) — gắn theo kỳ nên nhận lại bảng lương không mất liên kết.
+- API `Features/PayrollPaymentEndpoints.cs`:
+  - `GET /payroll/payments/status?year`: từng kỳ lương đã hạch toán — phải trả (thực lĩnh; BHXH / BHYT / BHTN = NLĐ + DN; KPCĐ = DN; TNCN), đã trả
+    (chỉ chứng từ đã ghi sổ), còn lại; số dư sổ cái cuối năm 3341, 3383, 3384, 3386, 3382, 3335 để đối chiếu.
+  - `POST /payroll/payments`: một BN (112x, cần TK ngân hàng) / PC (111x) đã ghi sổ, mỗi khoản một dòng Nợ TK phải trả / Có TK tiền; không vượt số còn
+    lại ("đã trả / nộp đủ"), không trùng khoản; khoá theo công ty.
+  - `GET /payroll/payments?year`; `GET /reports/payroll-summary?year` (bộ phận × tháng: số người, tổng thu nhập, BH NLĐ, TNCN, BH DN, KPCĐ, tổng
+    chi phí, thực lĩnh).
+- Web `screens/payroll/PayrollPaymentScreens.tsx`: Trả lương, nộp bảo hiểm, thuế TNCN (bảng kỳ lương + hộp trả lương / nộp các khoản điền sẵn số còn
+  lại + danh sách chứng từ + cảnh báo lệch sổ cái), Tổng hợp tiền lương theo bộ phận (chọn chỉ tiêu, mỗi tháng một cột). Icon menu.
+- Kiểm thử: `dotnet test` 190/190; `npx tsc -b` sạch. t035 trên đơn vị riêng: phải trả T11 lương 121,8 tr / BHXH 35,7 / BHYT 6,3 / BHTN 2,8 / KPCĐ 2,8 /
+  TNCN 3,5; kỳ chưa hạch toán / khoản sai / trùng khoản / thiếu TK ngân hàng / trả vượt bị chặn; trả 100 tr BN + 21,8 tr PC; nộp 5 khoản một BN;
+  T11 hết nợ, T12 còn 50 tr = số dư 3341; bỏ ghi sổ → coi như chưa trả, xoá phiếu → dòng theo dõi tự xoá; tổng hợp Xưởng T11 123,5 tr. Ảnh
+  `C:/temp/uicheck/erp/w36-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: bổ sung phân hệ Thuế
 - Yêu cầu: "tiếp nhé" sau phân hệ Tài sản (Tài sản chưa commit — người dùng chưa yêu cầu).
 - Không cần migration. `FinancialEndpoints.VatRows` / `VatRow` chuyển internal để dùng chung.

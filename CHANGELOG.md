@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ Tiền lương đầy đủ hơn
+- **Trả lương, nộp bảo hiểm, KPCĐ, thuế TNCN** theo từng kỳ lương: biết tháng nào còn nợ lương, còn phải nộp bảo hiểm, thuế bao nhiêu; lập giấy báo nợ /
+  phiếu chi một bấm, số tiền điền sẵn phần còn lại; đối chiếu với số dư sổ cái.
+- **Tổng hợp tiền lương theo bộ phận**: tổng chi phí, thu nhập, bảo hiểm doanh nghiệp đóng, thực lĩnh, thuế TNCN, số người, thu nhập bình quân theo tháng.
+
 ## 2026-12-08 — Phân hệ Thuế đầy đủ hơn
 - **Đối chiếu thuế GTGT sổ cái – bảng kê**: phát hiện chứng từ hạch toán thuế mà không lên bảng kê hoặc lệch số.
 - **Hoá đơn mua phải thanh toán không dùng tiền mặt**: hoá đơn từ 5 triệu đã trả tiền mặt (thuế có thể không được khấu trừ) hoặc chưa trả hết.

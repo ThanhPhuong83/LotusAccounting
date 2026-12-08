@@ -44,6 +44,7 @@
 - [x] ERP-MENU-COSTING (08/12/2026): Giá thành — định mức NVL (030), NVL cần xuất, so sánh thực tế – định mức, giá thành qua các kỳ.
 - [x] ERP-MENU-ASSET (08/12/2026): Tài sản — tăng giảm tài sản, khấu hao theo bộ phận, kiểm kê tài sản (031).
 - [x] ERP-MENU-TAX (08/12/2026): Thuế — đối chiếu GTGT, hoá đơn mua ≥ 5 tr không dùng tiền mặt, TNDN tạm tính quý, lịch nộp thuế.
+- [x] ERP-MENU-PAYROLL (08/12/2026): Tiền lương — trả lương, nộp bảo hiểm / KPCĐ / TNCN theo kỳ (032), tổng hợp lương theo bộ phận.
 - [ ] ERP-TAX-SETTINGS: thiết lập công ty kỳ kê khai GTGT tháng / quý + ngày lễ cho lịch nộp thuế; TNDN điều chỉnh thu nhập chịu thuế.
 - [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).
 - [x] ERP-CASH-FORECAST (08/12/2026): dự báo dòng tiền theo tuần / tháng. Còn: chưa gồm khoản chi định kỳ (lương, thuế, thuê nhà…) nhập tay.
