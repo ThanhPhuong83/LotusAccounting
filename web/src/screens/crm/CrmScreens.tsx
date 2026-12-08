@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
-import { BellRing, CalendarClock, Check, List, Plus, RefreshCw, Save, ShoppingCart, Trash2, Trophy, UserPlus, X } from 'lucide-react';
+import { BellRing, CalendarClock, Check, FileText, List, Plus, RefreshCw, Save, ShoppingCart, Trash2, Trophy, UserPlus, X } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -176,7 +176,7 @@ function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onCl
   const partnerOpts = useMemo<ComboOption[]>(() => partners.filter((p) => p.is_customer && p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
   const [curId, setCurId] = useState(id);
   const [f, setF] = useState<OppForm>({ code: '', name: '', partner_id: null, contact_name: '', company_name: '', phone: '', email: '', source: '', stage: 'new', expected_value: 0, probability: null, expected_close: null, note: '' });
-  const [extra, setExtra] = useState<{ order_id: number | null; order_no: string | null; owner_id: number | null; owner_name: string | null; lost_reason: string | null }>({ order_id: null, order_no: null, owner_id: null, owner_name: null, lost_reason: null });
+  const [extra, setExtra] = useState<{ order_id: number | null; order_no: string | null; order_kind?: string | null; owner_id: number | null; owner_name: string | null; lost_reason: string | null }>({ order_id: null, order_no: null, order_kind: null, owner_id: null, owner_name: null, lost_reason: null });
   const [acts, setActs] = useState<Activity[]>([]);
   const [newAct, setNewAct] = useState<{ kind: string; subject: string; due_at: string; user_id: string | null }>({ kind: 'call', subject: '', due_at: '', user_id: null });
   const ownerOpts = useOwners();
@@ -192,7 +192,7 @@ function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onCl
       setF({ code: s('code'), name: s('name'), partner_id: (o.partner_id as number | null) ?? null, contact_name: s('contact_name'), company_name: s('company_name'),
         phone: s('phone'), email: s('email'), source: s('source'), stage: s('stage'), expected_value: Number(o.expected_value), probability: Number(o.probability),
         expected_close: o.expected_close ? String(o.expected_close).slice(0, 10) : null, note: s('note') });
-      setExtra({ order_id: (o.order_id as number | null) ?? null, order_no: (o.order_no as string | null) ?? null, owner_id: (o.owner_id as number | null) ?? null, owner_name: (o.owner_name as string | null) ?? null, lost_reason: (o.lost_reason as string | null) ?? null });
+      setExtra({ order_id: (o.order_id as number | null) ?? null, order_no: (o.order_no as string | null) ?? null, order_kind: (o.order_kind as string | null) ?? null, owner_id: (o.owner_id as number | null) ?? null, owner_name: (o.owner_name as string | null) ?? null, lost_reason: (o.lost_reason as string | null) ?? null });
       setActs(d.activities);
     } catch (e) {
       setErr(errorText(e));
@@ -253,10 +253,10 @@ function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onCl
     setNewAct({ kind: 'call', subject: '', due_at: '', user_id: null });
   }
 
-  function makeOrder() {
+  function makeOrder(kind: 'SO' | 'QT' = 'SO') {
     if (!curId || !f.partner_id) return;
     const prefill: OrderPrefill = { partner_id: f.partner_id, description: `${f.code} – ${f.name}`, opportunity_id: curId };
-    drillTo('sales/orders', { prefill });
+    drillTo(kind === 'QT' ? 'sales/quotes' : 'sales/orders', { prefill });
   }
 
   async function remove() {
@@ -322,12 +322,19 @@ function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onCl
                 }}><X size={13} /> Không thành</button>
               )}
               {closed && <button className="btn btn-sm" disabled={!canEdit} onClick={() => action(() => post(`/crm/opportunities/${curId}/stage`, { stage: 'negotiation' }), 'Đã mở lại cơ hội.')}>Mở lại</button>}
-              {extra.order_no ? (
+              {extra.order_no && extra.order_kind === 'QT' ? (
+                <span className="badge" title="Chốt đơn ở màn Báo giá (Lập đơn đặt hàng) — cơ hội tự chuyển Thắng"><FileText size={12} /> Báo giá {extra.order_no}</span>
+              ) : extra.order_no ? (
                 <span className="badge badge-ok"><ShoppingCart size={12} /> Đơn {extra.order_no}</span>
               ) : (
-                <button className="btn btn-sm btn-primary" disabled={!f.partner_id || !can('voucher.edit')} title={f.partner_id ? '' : 'Cần khách hàng trong danh mục — bấm Tạo khách hàng trước'} onClick={makeOrder}>
-                  <ShoppingCart size={13} /> Lập đơn đặt hàng
-                </button>
+                <>
+                  <button className="btn btn-sm" disabled={!f.partner_id || !can('voucher.edit') || closed} title={f.partner_id ? '' : 'Cần khách hàng trong danh mục — bấm Tạo khách hàng trước'} onClick={() => makeOrder('QT')}>
+                    <FileText size={13} /> Lập báo giá
+                  </button>
+                  <button className="btn btn-sm btn-primary" disabled={!f.partner_id || !can('voucher.edit')} title={f.partner_id ? '' : 'Cần khách hàng trong danh mục — bấm Tạo khách hàng trước'} onClick={() => makeOrder('SO')}>
+                    <ShoppingCart size={13} /> Lập đơn đặt hàng
+                  </button>
+                </>
               )}
               {f.stage === 'lost' && extra.lost_reason && <span className="text-err small">Lý do: {extra.lost_reason}</span>}
             </div>

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ CRM đầy đủ hơn
+- **Phân hạng khách hàng** theo hành vi mua: VIP, mua thường xuyên, khách mới, có nguy cơ rời bỏ, đã rời bỏ, chưa mua — kèm doanh số, số lần mua, công nợ,
+  lần chăm sóc gần nhất; chọn nhóm khách để tạo lịch chăm sóc hàng loạt.
+- **Hiệu quả bán hàng**: tỷ lệ thắng, giá trị thắng, thời gian chốt theo người phụ trách và theo nguồn khách; thống kê lý do không thành công.
+- **Lập báo giá từ cơ hội**: cơ hội tự chuyển "Gửi báo giá", báo giá chốt thành đơn thì cơ hội tự thắng.
+
 ## 2026-12-08 — Phân hệ Dự án đầy đủ hơn
 - **Dự toán chi phí dự án** cho cả đời dự án, so ngay với chi phí đã phát sinh; báo khoản chi phí chưa có dự toán.
 - **Tình hình thực hiện dự án**: % đã xuất hoá đơn so với hợp đồng, % chi phí so với dự toán, lãi dự kiến và lãi đến nay, cảnh báo vượt dự toán, quá hạn.

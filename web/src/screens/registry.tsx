@@ -26,6 +26,7 @@ import { AssetCountScreen, AssetMovementScreen, DepreciationByDepartmentScreen }
 import { CitScreen, NonCashPaymentScreen, TaxCalendarScreen, VatReconcileScreen } from './tax/TaxExtraScreens';
 import { PayrollPaymentScreen, PayrollSummaryScreen } from './payroll/PayrollPaymentScreens';
 import { ProjectEstimateScreen, ProjectProgressScreen } from './project/ProjectExtraScreens';
+import { CustomerSegmentScreen, SalesPerformanceScreen } from './crm/CrmExtraScreens';
 import { PriceListScreen } from './trade/PriceListScreen';
 import { ItemLedgerScreen, OpeningStockScreen, RecalcCostScreen, StockSummaryScreen, TradeRegisterScreen } from './trade/InventoryScreens';
 import { OpeningBalanceScreen } from './OpeningBalanceScreen';
@@ -246,6 +247,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'crm/overview', title: 'Tổng quan bán hàng', module: 'crm', group: 'Báo cáo', perm: 'crm.view', keywords: 'pheu ty le thanh cong', render: () => <CrmOverviewScreen /> },
   { key: 'crm/pipeline', title: 'Cơ hội bán hàng', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'kanban khach hang tiem nang bao gia', render: () => <PipelineScreen /> },
   { key: 'crm/activities', title: 'Lịch chăm sóc khách hàng', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'hoat dong goi dien gap mat hen', render: () => <ActivityScreen /> },
+  { key: 'crm/segments', title: 'Phân hạng khách hàng', module: 'crm', group: 'Báo cáo', perm: 'crm.view', keywords: 'rfm vip than thiet roi bo lau khong mua cham soc', render: () => <CustomerSegmentScreen /> },
+  { key: 'crm/performance', title: 'Hiệu quả bán hàng', module: 'crm', group: 'Báo cáo', perm: 'crm.view', keywords: 'ty le thang nhan vien phu trach nguon khach ly do that bai', render: () => <SalesPerformanceScreen /> },
   { key: 'crm/customers', title: 'Khách hàng', module: 'crm', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={partnerCatalog('customer')} /> },
 
   { key: 'ai/assistant', title: 'Hỏi đáp số liệu', module: 'ai', group: 'Trợ lý', perm: 'ai.use', keywords: 'ai claude chat hoi dap tro ly', render: () => <AssistantScreen /> },

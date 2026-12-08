@@ -153,6 +153,8 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'project/budget-compare': (s) => <Gauge size={s} />,
   'project/budgets': (s) => <Target size={s} />,
   'project/list': (s) => <FolderKanban size={s} />,
+  'crm/segments': (s) => <Layers size={s} />,
+  'crm/performance': (s) => <TrendingUp size={s} />,
   'crm/overview': (s) => <Activity size={s} />,
   'crm/pipeline': (s) => <Handshake size={s} />,
   'crm/activities': (s) => <CalendarClock size={s} />,

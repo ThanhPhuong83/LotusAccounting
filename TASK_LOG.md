@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung phân hệ CRM
+- Yêu cầu: "commit rồi làm tiếp CRM" (commit 28d0167 Dự án). Không cần migration.
+- API `Features/CrmExtraEndpoints.cs`:
+  - `GET /crm/customer-segments?date&months`: mỗi khách (đang dùng) — lần mua đầu / gần nhất (HD đã ghi sổ), số lần mua và doanh số thuần (HD − TL)
+    trong kỳ, kỳ trước, tăng giảm, bình quân / lần, đang nợ 131, chăm sóc gần nhất, cơ hội đang mở; hạng: chưa mua / đã rời bỏ (> 180 ngày) / có
+    nguy cơ (91–180) / mới (lần đầu ≤ 90 ngày) / VIP (20% doanh số cao nhất) / thường xuyên (≥ 4 lần) / bình thường.
+  - `POST /crm/activities/bulk`: tạo hoạt động cho nhiều khách (≤ 500, giao người đang làm).
+  - `GET /crm/performance?from&to`: theo người phụ trách (cơ hội mới, thắng, thua, tỷ lệ, giá trị thắng, ngày chốt bình quân, đang theo, giá trị kỳ vọng,
+    hoạt động đã làm / quá hạn), theo nguồn khách, lý do không thành công.
+- `CrmEndpoints` link-order nhận báo giá (QT → cơ hội sang "Gửi báo giá" 50%, không lùi giai đoạn, cơ hội đã đóng không gắn được) hoặc đơn (SO → thắng);
+  chi tiết cơ hội trả `order_kind`. `TradeEndpoints.SaveOrderInTx`: lập đơn từ báo giá thì cơ hội đang gắn báo giá chuyển sang đơn và thắng.
+- Web: `screens/crm/CrmExtraScreens.tsx` (Phân hạng khách hàng — lọc theo hạng, chọn khách, tạo lịch chăm sóc hàng loạt; Hiệu quả bán hàng); màn cơ hội
+  thêm nút Lập báo giá, hiện báo giá đã gắn. Icon menu.
+- Kiểm thử: `dotnet test` 190/190; `npx tsc -b` sạch. t037 trên đơn vị riêng (47 kiểm tra): 6 khách đủ 6 hạng, KH01 doanh số 40 tr / nợ 44 tr; kỳ 6 tháng
+  KH02 thành bình thường; tạo lịch hàng loạt (rỗng / loại sai bị chặn); gắn báo giá → Gửi báo giá 50%, cơ hội đã thua không gắn được, báo giá chốt
+  đơn → thắng; hiệu quả: 3 cơ hội, thắng 2 (18 tr), thua 1, nguồn Website / Hội chợ, lý do Giá cao. Ảnh `C:/temp/uicheck/erp/w38-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: bổ sung phân hệ Dự án
 - Yêu cầu: "commit rồi làm tiếp Dự án" (commit 3041948 Tiền lương).
 - Migration `033_job_estimates.sql`: `job_estimates` (dự án, TK chi phí, số dự toán cả đời dự án, ghi chú; unique dự án × TK).

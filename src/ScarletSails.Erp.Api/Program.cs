@@ -110,5 +110,6 @@ AssetExtraEndpoints.Map(api);
 TaxExtraEndpoints.Map(api);
 PayrollPaymentEndpoints.Map(api);
 ProjectExtraEndpoints.Map(api);
+CrmExtraEndpoints.Map(api);
 
 app.Run();

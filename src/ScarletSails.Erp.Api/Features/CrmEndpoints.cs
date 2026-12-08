@@ -57,7 +57,7 @@ public static class CrmEndpoints
         {
             await using var conn = await db.OpenAsync();
             var o = await conn.QuerySingleOrDefaultAsync("""
-                select o.*, o.expected_close::timestamp as expected_close, p.name as partner_name, u.full_name as owner_name, ord.order_no
+                select o.*, o.expected_close::timestamp as expected_close, p.name as partner_name, u.full_name as owner_name, ord.order_no, ord.kind as order_kind
                 from crm_opportunities o left join partners p on p.id = o.partner_id left join users u on u.id = o.owner_id
                 left join orders ord on ord.id = o.order_id
                 where o.id = @id and o.company_id = @companyId
@@ -142,12 +142,20 @@ public static class CrmEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
-            if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where id = @OrderId and company_id = @companyId and kind = 'SO')", new { input.OrderId, companyId }))
-                throw new ErpException("Đơn đặt hàng không hợp lệ.");
-            var n = await conn.ExecuteAsync("""
-                update crm_opportunities set order_id = @OrderId, stage = 'won', probability = 100, closed_at = coalesce(closed_at, now()), updated_at = now()
-                where id = @id and company_id = @companyId
-                """, new { input.OrderId, id, companyId });
+            var kind = await conn.ExecuteScalarAsync<string?>("select kind from orders where id = @OrderId and company_id = @companyId", new { input.OrderId, companyId });
+            if (kind is not ("SO" or "QT")) throw new ErpException("Đơn đặt hàng / báo giá không hợp lệ.");
+            // Gắn báo giá: cơ hội sang "Gửi báo giá" (không lùi giai đoạn đã xa hơn); gắn đơn đặt hàng: thắng.
+            var n = kind == "QT"
+                ? await conn.ExecuteAsync("""
+                    update crm_opportunities set order_id = @OrderId,
+                        stage = case when stage in ('new', 'qualified') then 'proposal' else stage end,
+                        probability = case when stage in ('new', 'qualified') then 50 else probability end, updated_at = now()
+                    where id = @id and company_id = @companyId and stage not in ('won', 'lost')
+                    """, new { input.OrderId, id, companyId })
+                : await conn.ExecuteAsync("""
+                    update crm_opportunities set order_id = @OrderId, stage = 'won', probability = 100, closed_at = coalesce(closed_at, now()), updated_at = now()
+                    where id = @id and company_id = @companyId
+                    """, new { input.OrderId, id, companyId });
             if (n == 0) throw new ErpException("Không tìm thấy cơ hội.", 404);
             return Results.Ok();
         }).RequirePerm(Perm.CrmEdit);

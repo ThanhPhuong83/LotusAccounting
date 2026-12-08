@@ -31,6 +31,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Menu Thuế | Đối chiếu GTGT sổ cái – bảng kê, hoá đơn mua phải thanh toán không dùng tiền mặt, TNDN tạm tính quý, lịch nộp thuế | **Đã xong (08/12/2026)** |
 | Menu Tiền lương | Trả lương, nộp BHXH / BHYT / BHTN / KPCĐ / TNCN theo kỳ (032), tổng hợp tiền lương theo bộ phận | **Đã xong (08/12/2026)** |
 | Menu Dự án | Dự toán chi phí dự án (033), tình hình thực hiện dự án, kết chuyển giá vốn dự án 154 → 632 | **Đã xong (08/12/2026)** |
+| Menu CRM | Phân hạng khách hàng + lịch chăm sóc hàng loạt, hiệu quả bán hàng (người phụ trách, nguồn, lý do thua), báo giá từ cơ hội | **Đã xong (08/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

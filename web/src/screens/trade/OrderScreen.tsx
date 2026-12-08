@@ -399,7 +399,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
         return id === null ? post<{ id: number }>('/orders', b) : put<{ id: number }>(`/orders/${id}`, b);
       });
       if (id === null && prefill?.opportunity_id) await post(`/crm/opportunities/${prefill.opportunity_id}/link-order`, { order_id: r.id });
-      toast(prefill?.opportunity_id ? 'Đã lưu đơn và gắn vào cơ hội bán hàng.' : prefill?.source_order_no ? `Đã lập đơn từ báo giá ${prefill.source_order_no}.` : quote ? 'Đã lưu báo giá.' : 'Đã lưu đơn.');
+      toast(prefill?.opportunity_id ? (quote ? 'Đã lưu báo giá và gắn vào cơ hội bán hàng.' : 'Đã lưu đơn và gắn vào cơ hội bán hàng.') : prefill?.source_order_no ? `Đã lập đơn từ báo giá ${prefill.source_order_no}.` : quote ? 'Đã lưu báo giá.' : 'Đã lưu đơn.');
       onSaved(r.id);
       onClose();
     } catch (e) {

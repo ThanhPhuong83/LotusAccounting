@@ -674,7 +674,14 @@ public static class TradeEndpoints
                     src = input.SourceOrderId }, tx);
             // Báo giá đã chốt thành đơn.
             if (input.SourceOrderId is int srcId)
+            {
                 await conn.ExecuteAsync("update orders set status = 'done', updated_by = @userId, updated_at = now() where id = @srcId", new { srcId, userId }, tx);
+                // Cơ hội CRM đang gắn báo giá: chuyển sang đơn đặt hàng và thắng.
+                await conn.ExecuteAsync("""
+                    update crm_opportunities set order_id = @orderId, stage = 'won', probability = 100, closed_at = coalesce(closed_at, now()), updated_at = now()
+                    where company_id = @companyId and order_id = @srcId
+                    """, new { orderId, companyId, srcId }, tx);
+            }
         }
 
         foreach (var l in lines)
