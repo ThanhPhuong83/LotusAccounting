@@ -64,7 +64,7 @@
 - [x] ERP-PURCHASE-XML (08/12/2026): nhập hoá đơn mua từ tệp XML hoá đơn điện tử (044) — NCC theo MST, ghép mặt hàng ghi nhớ / mã / tên, chặn trùng.
       Còn: tải hoá đơn đầu vào tự động từ cổng hoá đơn điện tử của cơ quan thuế (cần tài khoản), đọc tệp PDF / ZIP, hoá đơn ngoại tệ chưa thử thật.
 - [x] ERP-VOUCHER-IMPORT (08/12/2026): nhập phiếu thu / chi / báo có / báo nợ / phiếu kế toán từ Excel (gộp theo số, kiểm tra trước, ghi sổ luôn).
-      Còn: nhập hoá đơn bán / mua hàng hoá từ Excel (chứng từ có dòng hàng, kho).
+      Hoá đơn bán / mua, phiếu kho từ Excel: đã làm (ERP-TRADE-IMPORT).
 - [x] ERP-TRADE-IMPORT (08/12/2026): nhập hoá đơn bán / mua, phiếu nhập / xuất kho từ Excel. Còn: ngoại tệ, chuyển kho, hàng bán trả lại / trả lại hàng mua.
 - [x] ERP-ASSEMBLY (08/12/2026): lắp ráp / tháo dỡ (045) qua TK 154, giá nhập = giá xuất, tự khớp sau tính giá xuất kho.
       Còn: chi phí lắp ráp thêm (nhân công, dịch vụ) cộng vào giá hàng lắp ráp; hàng theo dõi đích danh (lô) chưa chọn lô ở lệnh.
