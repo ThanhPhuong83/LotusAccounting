@@ -344,7 +344,10 @@ public sealed class TradeService(Db db)
         await ValidateSources(conn, tx, companyId, id, def, input.PartnerId, postingDate, lines);
 
         var headerAccount = def.Kind == TradeKind.Transfer ? null : Clean(input.HeaderAccount) ?? def.HeaderDefault;
-        var voucherNo = Clean(input.VoucherNo) ?? await VoucherService.AllocateNumber(conn, tx, companyId, def.Code, voucherDate);
+        // Sửa chứng từ mà để trống số → giữ số cũ (không cấp số mới).
+        var voucherNo = Clean(input.VoucherNo)
+            ?? (id is long keep ? await conn.ExecuteScalarAsync<string?>("select voucher_no from vouchers where id = @keep", new { keep }, tx) : null)
+            ?? await VoucherService.AllocateNumber(conn, tx, companyId, def.Code, voucherDate);
         var header = new
         {
             companyId, voucherType = def.Code, voucherNo, voucherDate, postingDate,

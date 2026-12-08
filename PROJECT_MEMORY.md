@@ -164,3 +164,14 @@
 - **Triển khai**: `deploy/` — bí mật chỉ ở `/etc/scarletsails-erp/erp.env`; appsettings.Development.json bị loại khỏi gói.
 - **Giao diện tối**: `lib/theme.ts`, biến ở `styles/theme.css`; `--primary-dark` là màu CHỮ (nền tối đổi sáng), nền nút rê chuột dùng `--primary-hover`.
 
+## Nhập dữ liệu ban đầu (08/12/2026)
+- `Features/ImportEndpoints.cs`: danh mục dùng đúng `CrudSpec` của màn nhập tay (static field `PartnerSpec`, `ItemSpec`…) → sửa luật kiểm tra
+  một chỗ. Ghép theo `code`; ô trống / cột vắng giữ giá trị cũ; bool mới mặc định false trừ `is_active` = true.
+- Xem trước = chạy thật trong giao dịch rồi rollback; nhập = commit chỉ khi 0 lỗi. Mỗi dòng một savepoint (lỗi PG không làm hỏng giao dịch).
+- `Excel.ReadCells` giữ kiểu ô; chỉ ô CHỮ mới đoán số kiểu Việt (`ImportRules.Number`). Mã đọc từ ô số bỏ ".0".
+- Cách thử: tạo đơn vị riêng (`POST /companies`), header `X-Company-Id` = đơn vị đó, xong `delete from companies` (mọi bảng cascade) +
+  `delete from audit_log where company_id = …`.
+- HRM gửi lương: `department` = mã trung tâm chi phí của HRM; `emp_union` (018) → Nợ 3341 / Có 3388.
+- **Tông màu** (08/12): `lib/theme.ts` SKINS chép từ HRM `ScarletSails.React/src/template.ts` — đổi màu ở HRM thì đổi cả ERP. Biến màu đặt
+  inline trên `<html>` nên đè cả `:root` lẫn `:root[data-theme='dark']` trong theme.css → đổi sáng/tối phải gọi lại `applyTheme`.
+

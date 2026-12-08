@@ -1,5 +1,34 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: chọn tông màu giao diện (4 tông như HRM)
+- Yêu cầu: "làm thêm phần web có thể chuyển màu web".
+- `web/src/lib/theme.ts`: SKINS = đúng 4 bộ màu của web HRM (template.ts: Xanh rêu mặc định, Scarlet Sails navy, Graphite, Teal);
+  `applyTheme` đặt biến màu (--top-nav, --brand, --primary, --primary-hover/dark/light/soft, --row-hover/sel/total, --panel-soft) lên
+  html theo tông + sáng/tối (tối: màu nhấn pha primaryOnDark). Lưu `erp-skin` trên máy; tông lạ → Xanh rêu.
+- Menu người dùng: mục "Tông màu" (4 ô màu) trên "Giao diện". Nền trang đăng nhập theo tông (bỏ màu rêu viết cứng).
+- Kiểm: `npx tsc -b` sạch; Playwright 4 tông sáng + Teal tối, không lỗi trang (`C:/temp/uicheck/erp/y*.png`).
+- Tiếp theo yêu cầu "menu con phần Header nên có màu": menu thả xuống ở header (Đơn vị làm việc, menu người dùng) có đầu menu cùng màu
+  thanh trên (avatar + họ tên + tên đăng nhập), tiêu đề nhóm nền nhạt chữ màu nhấn có vạch trái, mục rê chuột / đang chọn có vạch màu,
+  đơn vị đang dùng có dấu ✓, Đăng xuất màu đỏ — đều theo tông + sáng/tối. Ảnh `C:/temp/uicheck/erp/z0*.png`.
+
+## 2026-12-08 — Claude — ERP: nhập dữ liệu ban đầu từ Excel + nhận đoàn phí từ HRM + giữ số chứng từ khi sửa
+- Yêu cầu: "làm cả 1 và 2" (1 = nhập dữ liệu đầu kỳ từ Excel cho ERP; 2 = HRM gửi bảng lương sang ERP).
+- Đã làm (ERP):
+  - Màn Hệ thống › Nhập dữ liệu từ Excel (`sys/import`, quyền cat.edit), API `/api/import/*` (`Features/ImportEndpoints.cs`):
+    đối tượng, kho, nhóm hàng, mặt hàng, TK ngân hàng (ghép theo mã — dùng đúng khai báo + kiểm tra của màn nhập tay, nay là
+    `CatalogEndpoints.PartnerSpec/BankAccountSpec`, `TradeEndpoints.WarehouseSpec/ItemGroupSpec/ItemSpec`), số dư đầu kỳ TK (TK + đối tượng),
+    tồn kho đầu kỳ (mặt hàng × kho, giá trị hoặc SL × đơn giá). Tệp mẫu 2 trang (dữ liệu + hướng dẫn); Kiểm tra (chạy đủ rồi huỷ giao dịch)
+    → Nhập (chỉ khi 0 lỗi, tất cả hoặc không gì); mỗi dòng savepoint. Ô trống / cột không có giữ nguyên giá trị cũ. Loại hàng, cách tính giá
+    gõ tiếng Việt; mã nhóm chưa có tự tạo. Số dư / tồn kho có "thay toàn bộ". Đối chiếu: tổng dư Nợ = Có, tồn kho = số dư 152–156.
+  - `Excel.ReadCells` giữ kiểu ô (số / ngày / chữ); `ImportRules` đọc số kiểu Việt chỉ với ô chữ ("1.234" chữ = 1234, ô số 1,234 giữ nguyên).
+  - Sửa lỗi: sửa chứng từ (thường + hàng hoá) để trống số chứng từ thì cấp số mới → nay giữ số cũ.
+  - Migration 018: `payroll_batch_lines.emp_union` — đoàn phí người lao động (Nợ 3341 / Có 3388) tách khỏi khấu trừ khác; API
+    `/api/integrations/payroll` nhận thêm `emp_union` (không gửi = 0, tương thích cũ); Excel bảng lương nhận cột "Đoàn phí".
+- Kiểm thử: `dotnet test` 141/141 (+ ImportRulesTests 11, bài đoàn phí); `npx tsc -b` sạch; t016 trên đơn vị thử riêng (tạo rồi xoá):
+  có lỗi thì không ghi, cập nhật theo mã giữ ô trống, mặt hàng (loại / FIFO / giá "1.500.000" / tự tạo nhóm), số dư 7 dòng đúng + 3 lỗi
+  (131 thiếu đối tượng, TK không có), tồn kho (dịch vụ bị chặn, giá trị = SL × đơn giá), đối chiếu cân 370 tr, thay toàn bộ;
+  giữ số PK khi sửa; t017 HRM → ERP (xem TASK_LOG repo HRM). Ảnh `C:/temp/uicheck/erp/w01-import.png`. Baseline đơn vị 01 khớp.
+
 ## 2026-12-08 — Claude — ERP: làm tiếp các việc còn mở (kho theo kho, CRM/lương/dự án, HĐĐT thay thế-điều chỉnh, in PDF, triển khai, giao diện tối)
 - Yêu cầu: "làm tiếp nhé" (sau khi liệt kê việc còn thiếu).
 - Đã làm:

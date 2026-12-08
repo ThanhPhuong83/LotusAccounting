@@ -3,12 +3,13 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Domain;
 
 /// <summary>Một dòng bảng tổng hợp lương theo bộ phận (số VND, đã làm tròn bên HRM).</summary>
+/// <param name="EmpUnion">Đoàn phí công đoàn người lao động đóng (trừ lương) → Có 3388; khác KPCĐ doanh nghiệp đóng (CoUnion, Có 3382).</param>
 public sealed record PayrollLine(
     string Department, int Headcount, decimal Gross,
     decimal EmpSi, decimal EmpHi, decimal EmpUi, decimal Pit, decimal OtherDeduct,
-    decimal CoSi, decimal CoHi, decimal CoUi, decimal CoUnion, decimal? Net)
+    decimal CoSi, decimal CoHi, decimal CoUi, decimal CoUnion, decimal? Net, decimal EmpUnion = 0)
 {
-    public decimal Deductions => EmpSi + EmpHi + EmpUi + Pit + OtherDeduct;
+    public decimal Deductions => EmpSi + EmpHi + EmpUi + Pit + OtherDeduct + EmpUnion;
     public decimal Employer => CoSi + CoHi + CoUi + CoUnion;
 }
 
@@ -34,7 +35,7 @@ public static class PayrollRules
             var dep = l.Department?.Trim() ?? "";
             if (dep.Length == 0) throw new ErpException("Có dòng chưa có tên bộ phận.");
             if (!seen.Add(Key(dep))) throw new ErpException($"Bộ phận \"{dep}\" bị trùng — hãy gộp thành một dòng.");
-            decimal[] amounts = [l.Gross, l.EmpSi, l.EmpHi, l.EmpUi, l.Pit, l.OtherDeduct, l.CoSi, l.CoHi, l.CoUi, l.CoUnion, l.Net ?? 0];
+            decimal[] amounts = [l.Gross, l.EmpSi, l.EmpHi, l.EmpUi, l.Pit, l.OtherDeduct, l.CoSi, l.CoHi, l.CoUi, l.CoUnion, l.Net ?? 0, l.EmpUnion];
             if (amounts.Any(a => a < 0)) throw new ErpException($"Bộ phận \"{dep}\": số tiền không được âm.");
             if (amounts.Any(a => decimal.Round(a, 0) != a)) throw new ErpException($"Bộ phận \"{dep}\": số tiền VND không có số lẻ.");
             if (l.Deductions > l.Gross) throw new ErpException($"Bộ phận \"{dep}\": tổng khấu trừ lớn hơn tổng thu nhập.");
@@ -70,6 +71,7 @@ public static class PayrollRules
             Add(Payable, Ui, l.EmpUi, "Khấu trừ BHTN người lao động", null);
             Add(Payable, PitAcc, l.Pit, "Khấu trừ thuế TNCN", null);
             Add(Payable, m.DeductAccount ?? Other, l.OtherDeduct, "Các khoản khấu trừ khác", null, m.DeductPartnerId);
+            Add(Payable, Other, l.EmpUnion, "Đoàn phí công đoàn người lao động", null);
             Add(m.ExpenseAccount, Si, l.CoSi, "BHXH doanh nghiệp đóng", m.JobId);
             Add(m.ExpenseAccount, Hi, l.CoHi, "BHYT doanh nghiệp đóng", m.JobId);
             Add(m.ExpenseAccount, Ui, l.CoUi, "BHTN doanh nghiệp đóng", m.JobId);

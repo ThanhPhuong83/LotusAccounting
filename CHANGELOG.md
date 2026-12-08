@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-08 — Chọn tông màu giao diện
+- Menu người dùng có thêm **Tông màu**: Xanh rêu (mặc định), Scarlet Sails (xanh navy), Graphite, Teal — cùng bộ màu với phần mềm nhân sự
+  Scarlet Sails. Dùng được với giao diện sáng và tối; lựa chọn lưu trên máy.
+- Menu thả xuống ở thanh trên (đơn vị làm việc, tài khoản) có màu theo tông, dễ nhìn hơn; đơn vị đang dùng có dấu ✓.
+
+## 2026-12-08 — Nhập dữ liệu ban đầu từ Excel, nhận bảng lương từ HRM có đoàn phí
+- **Nhập dữ liệu từ Excel** (Hệ thống › Nhập dữ liệu từ Excel): khách hàng / nhà cung cấp / nhân viên, kho, nhóm hàng, mặt hàng,
+  tài khoản ngân hàng, số dư đầu kỳ tài khoản (theo đối tượng), tồn kho đầu kỳ. Tải tệp mẫu → kiểm tra từng dòng → nhập; có dòng lỗi
+  thì không ghi gì. Kèm bảng đối chiếu tổng dư Nợ = tổng dư Có và tồn kho khớp số dư tài khoản hàng tồn kho.
+- **Nhận bảng lương từ HRM** có đoàn phí công đoàn người lao động tách riêng (Có 3388).
+- Sửa chứng từ mà để trống số chứng từ không còn bị đổi sang số mới.
+
 ## 2026-12-08 — Giá theo kho, hoá đơn thay thế/điều chỉnh, email, in PDF, triển khai, giao diện tối
 - **Tính giá xuất kho theo từng kho** (tuỳ chọn ở Đơn vị): bình quân và nhập trước xuất trước riêng mỗi kho; chuyển kho mang giá kho đi.
 - **Trả lại hàng mua** hàng nhập trước xuất trước lấy đúng giá của hoá đơn mua gốc.

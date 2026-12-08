@@ -92,11 +92,12 @@ Content-Type: application/json
 { "year": 2026, "month": 1, "lines": [
   { "department": "Xưởng sản xuất", "headcount": 40, "gross": 320000000,
     "emp_si": 25600000, "emp_hi": 4800000, "emp_ui": 3200000, "pit": 1500000, "other_deduct": 0,
-    "co_si": 56000000, "co_hi": 9600000, "co_ui": 3200000, "co_union": 6400000, "net": 284900000 } ] }
+    "co_si": 56000000, "co_hi": 9600000, "co_ui": 3200000, "co_union": 6400000, "emp_union": 0, "net": 284900000 } ] }
 ```
 
 Bộ phận phải được gắn TK chi phí ở **Tiền lương › Bộ phận → TK chi phí lương**. Gửi lại cùng tháng sẽ thay chứng từ cũ
-(kỳ kế toán phải đang mở). `net` có thể bỏ; nếu gửi thì phải bằng `gross` trừ các khoản khấu trừ.
+(kỳ kế toán phải đang mở). `net` có thể bỏ; nếu gửi thì phải bằng `gross` trừ các khoản khấu trừ. `emp_union` (đoàn phí người lao động,
+Có 3388) có thể bỏ. HRM Scarlet Sails gửi sẵn từ màn Hạch toán lương › Gửi sang ERP (bộ phận = mã trung tâm chi phí).
 
 ## Nghiệp vụ đợt 4b (hoá đơn điện tử, trợ lý AI)
 

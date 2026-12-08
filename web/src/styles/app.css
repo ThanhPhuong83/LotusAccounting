@@ -122,14 +122,28 @@ kbd { font-family: inherit; font-size: 11px; padding: 1px 5px; border: 1px solid
 .avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--brand); display: grid; place-items: center; font-size: 11px; font-weight: 700; }
 .top-menu-wrap { position: relative; }
 .top-menu {
-  position: absolute; top: calc(100% + 6px); left: 0; z-index: 3000; min-width: 260px; background: var(--panel); color: var(--text);
-  border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: 6px 0;
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 3000; min-width: 280px; background: var(--panel); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 0 0 6px; overflow: hidden;
 }
 .top-menu-right { left: auto; right: 0; }
 .top-menu-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 12px 8px; font-weight: 600; border-bottom: 1px solid var(--border-light); margin-bottom: 4px; }
 .top-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 12px; border: 0; background: none; text-align: left; cursor: pointer; }
-.top-menu-item:hover { background: var(--primary-light); }
-.top-menu-item.is-on { background: var(--primary-light); color: var(--primary-dark); }
+.top-menu-item:hover { background: var(--primary-light); box-shadow: inset 3px 0 0 var(--primary); }
+.top-menu-item.is-on { background: var(--primary-light); color: var(--primary-dark); box-shadow: inset 3px 0 0 var(--primary); font-weight: 600; }
+.top-menu-item svg { color: var(--primary); flex: none; }
+/* Menu thả xuống ở header có màu theo tông: đầu menu cùng màu thanh trên, tiêu đề nhóm nền nhạt chữ màu nhấn. */
+.top-menu-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 6px; font-weight: 600;
+  background: linear-gradient(90deg, var(--top-nav), var(--top-nav-2)); color: #fff; border-bottom: 2px solid var(--primary); }
+.top-menu-head svg { color: var(--primary-on-dark); }
+.top-menu-head .avatar { width: 30px; height: 30px; font-size: 14px; }
+.top-menu-who { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.top-menu-who span { font-size: 11.5px; font-weight: 400; color: rgba(255, 255, 255, 0.72); }
+.top-menu-sec { margin: 6px 0 2px; padding: 4px 12px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--primary-dark); background: var(--primary-light); box-shadow: inset 3px 0 0 var(--primary); }
+.top-menu-code { color: var(--primary-dark); min-width: 28px; }
+.top-menu-danger { color: var(--err); border-top: 1px solid var(--border-light); margin-top: 6px; padding-top: 9px; }
+.top-menu-danger svg { color: var(--err); }
+.top-menu-danger:hover { background: var(--err-bg); box-shadow: inset 3px 0 0 var(--err); }
 .saved-item { padding: 3px 6px 3px 12px; }
 
 .main { flex: 1; display: flex; min-height: 0; }
@@ -313,7 +327,7 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 
 /* ---------- Đăng nhập ---------- */
 .login { min-height: 100%; display: grid; grid-template-columns: 1.1fr 1fr; }
-.login-side { background: linear-gradient(160deg, var(--top-nav), var(--top-nav-2) 70%, #33451f); color: #fff; padding: 56px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+.login-side { background: linear-gradient(160deg, var(--top-nav), var(--top-nav-2) 70%, color-mix(in srgb, var(--top-nav-2) 70%, var(--brand))); color: #fff; padding: 56px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
 .login-side h1 { font-size: 28px; margin: 24px 0 0; font-weight: 600; }
 .login-side p { color: rgba(255, 255, 255, 0.75); max-width: 460px; line-height: 1.6; font-size: 14px; }
 .brand-lg .brand-text { font-size: 20px; }
@@ -647,3 +661,25 @@ td.cell-done { background: var(--ok-bg) !important; }
 .theme-opt button { flex: 1; border: 1px solid var(--border-strong); background: var(--panel); color: var(--muted-strong); border-radius: 6px; padding: 4px 0; cursor: pointer; font: inherit; font-size: 12px; }
 .theme-opt button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
 :root[data-theme='dark'] .dg-overlay { background: rgba(18, 22, 27, 0.6); }
+
+/* ---------- Nhập dữ liệu từ Excel ---------- */
+.import-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr) 330px; gap: 12px; padding: 12px; }
+.import-main { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.import-grid { min-height: 260px; display: flex; flex-direction: column; }
+.import-actions { margin: 10px 0 6px; flex-wrap: wrap; }
+.import-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.import-steps li { cursor: pointer; padding: 6px 8px; border-radius: 6px; }
+.import-steps li span { display: block; }
+.import-steps li:hover { background: var(--row-hover); }
+.import-steps li.on { background: var(--primary-light); }
+.import-steps li.on b { color: var(--primary-dark); }
+.import-check { align-self: start; }
+@media (max-width: 1280px) { .import-layout { grid-template-columns: 260px minmax(0, 1fr); } .import-check { grid-column: 1 / -1; } }
+.import-kinds .card-title, .import-check .card-title { justify-content: flex-start; }
+/* Chọn tông màu (menu người dùng) */
+.skin-opt { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px 10px 6px; }
+.skin-opt button { display: flex; align-items: center; gap: 7px; border: 1px solid var(--border-strong); background: var(--panel); color: var(--text);
+  border-radius: 6px; padding: 5px 8px; cursor: pointer; font: inherit; font-size: 12px; text-align: left; }
+.skin-opt button:hover { border-color: var(--primary); }
+.skin-opt button.on { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); font-weight: 600; }
+.skin-dot { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }

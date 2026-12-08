@@ -88,5 +88,6 @@ EInvoiceEndpoints.Map(api);
 AssistantEndpoints.Map(api);
 MailEndpoints.Map(api);
 PrintEndpoints.Map(api);
+ImportEndpoints.Map(api);
 
 app.Run();

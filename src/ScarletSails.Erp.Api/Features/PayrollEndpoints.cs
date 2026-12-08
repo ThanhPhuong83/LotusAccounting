@@ -45,9 +45,9 @@ public sealed class PayrollService(Db db, VoucherService vouchers)
         foreach (var l in lines)
             await conn.ExecuteAsync("""
                 insert into payroll_batch_lines(batch_id, department, headcount, gross, emp_si, emp_hi, emp_ui, pit, other_deduct,
-                                                co_si, co_hi, co_ui, co_union, net)
-                values (@batchId, @Department, @Headcount, @Gross, @EmpSi, @EmpHi, @EmpUi, @Pit, @OtherDeduct, @CoSi, @CoHi, @CoUi, @CoUnion, @Net)
-                """, new { batchId, l.Department, l.Headcount, l.Gross, l.EmpSi, l.EmpHi, l.EmpUi, l.Pit, l.OtherDeduct, l.CoSi, l.CoHi, l.CoUi, l.CoUnion, l.Net }, tx);
+                                                co_si, co_hi, co_ui, co_union, net, emp_union)
+                values (@batchId, @Department, @Headcount, @Gross, @EmpSi, @EmpHi, @EmpUi, @Pit, @OtherDeduct, @CoSi, @CoHi, @CoUi, @CoUnion, @Net, @EmpUnion)
+                """, new { batchId, l.Department, l.Headcount, l.Gross, l.EmpSi, l.EmpHi, l.EmpUi, l.Pit, l.OtherDeduct, l.CoSi, l.CoHi, l.CoUi, l.CoUnion, l.Net, l.EmpUnion }, tx);
         await Audit.WriteAsync(conn, tx, companyId, userId, "post", "payroll", batchId, $"{input.Month:00}/{input.Year} {source} {lines.Sum(l => l.Gross):0}");
         await tx.CommitAsync();
         return new { batch_id = batchId, voucher_id = voucherId, total_gross = lines.Sum(l => l.Gross), lines = gen.Count };
@@ -94,6 +94,7 @@ public static class PayrollEndpoints
         ["co_hi"] = ["BHYT DN", "BHYT doanh nghiệp"],
         ["co_ui"] = ["BHTN DN", "BHTN doanh nghiệp"],
         ["co_union"] = ["KPCĐ", "Kinh phí công đoàn"],
+        ["emp_union"] = ["Đoàn phí", "Đoàn phí công đoàn", "Đoàn phí NLĐ"],
         ["net"] = ["Thực lĩnh", "Thực nhận"],
     };
 
@@ -168,7 +169,7 @@ public static class PayrollEndpoints
                 .Where(r => !PlainLower(r["department"]).StartsWith("tong cong"))
                 .Select(r => new PayrollLine(r["department"], (int)N(r, "headcount"), N(r, "gross"), N(r, "emp_si"), N(r, "emp_hi"), N(r, "emp_ui"),
                     N(r, "pit"), N(r, "other_deduct"), N(r, "co_si"), N(r, "co_hi"), N(r, "co_ui"), N(r, "co_union"),
-                    r.ContainsKey("net") ? N(r, "net") : null))
+                    r.ContainsKey("net") ? N(r, "net") : null, N(r, "emp_union")))
                 .ToList();
             return Results.Ok(lines);
         }).RequirePerm(Perm.VoucherPost).DisableAntiforgery();

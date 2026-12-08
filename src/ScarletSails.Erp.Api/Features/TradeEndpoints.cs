@@ -16,43 +16,8 @@ public sealed record OrderStatusInput(string Status);
 /// <summary>Bán hàng, mua hàng, kho: danh mục hàng/kho, tồn đầu kỳ, chứng từ hàng hoá, đơn hàng, báo cáo kho.</summary>
 public static class TradeEndpoints
 {
-    private static readonly string[] ItemTypes = ["goods", "material", "finished", "tool", "service"];
-
-    public static void Map(RouteGroupBuilder api)
-    {
-        MapCatalogs(api.MapGroup("").RequireAuthorization().CompanyScope());
-        MapVouchers(api.MapGroup("/trade-vouchers").RequireAuthorization().CompanyScope());
-        MapOrders(api.MapGroup("/orders").RequireAuthorization().CompanyScope());
-        MapInventory(api.MapGroup("/inventory").RequireAuthorization().CompanyScope());
-    }
-
-    // ================================================================ danh mục
-
-    private static void MapCatalogs(RouteGroupBuilder g)
-    {
-        SimpleCrud.Map(g, new CrudSpec("/item-groups", "item_groups", "nhóm hàng",
-        [
-            new("code", "Mã nhóm", Required: true, MaxLength: 30),
-            new("name", "Tên nhóm", Required: true, MaxLength: 200),
-            new("is_active", "Đang dùng", FieldType.Bool),
-        ],
-        """
-        select g.id, g.code, g.name, g.is_active, (select count(*) from items i where i.group_id = g.id) as item_count
-        from item_groups g where g.company_id = @company_id order by g.code
-        """), Perm.CatView, Perm.CatEdit);
-
-        SimpleCrud.Map(g, new CrudSpec("/warehouses", "warehouses", "kho",
-        [
-            new("code", "Mã kho", Required: true, MaxLength: 30),
-            new("name", "Tên kho", Required: true, MaxLength: 200),
-            new("address", "Địa chỉ", MaxLength: 500),
-            new("keeper", "Thủ kho", MaxLength: 150),
-            new("is_active", "Đang dùng", FieldType.Bool),
-        ],
-        "select id, code, name, address, keeper, is_active from warehouses where company_id = @company_id order by code"),
-        Perm.CatView, Perm.CatEdit);
-
-        SimpleCrud.Map(g, new CrudSpec("/items", "items", "mặt hàng",
+    /// <summary>Khai báo danh mục dùng chung cho màn nhập tay và nhập Excel.</summary>
+    internal static readonly CrudSpec ItemSpec = new CrudSpec("/items", "items", "mặt hàng",
         [
             new("code", "Mã hàng", Required: true, MaxLength: 40),
             new("name", "Tên hàng", Required: true, MaxLength: 300),
@@ -78,7 +43,51 @@ public static class TradeEndpoints
                i.sale_price, i.purchase_price, i.min_stock, i.cost_method, i.barcode, i.note, i.is_active
         from items i left join item_groups g on g.id = i.group_id
         where i.company_id = @company_id order by i.code
-        """, ValidateItem), Perm.CatView, Perm.CatEdit);
+        """, ValidateItem);
+
+    /// <summary>Khai báo danh mục dùng chung cho màn nhập tay và nhập Excel.</summary>
+    internal static readonly CrudSpec WarehouseSpec = new CrudSpec("/warehouses", "warehouses", "kho",
+        [
+            new("code", "Mã kho", Required: true, MaxLength: 30),
+            new("name", "Tên kho", Required: true, MaxLength: 200),
+            new("address", "Địa chỉ", MaxLength: 500),
+            new("keeper", "Thủ kho", MaxLength: 150),
+            new("is_active", "Đang dùng", FieldType.Bool),
+        ],
+        "select id, code, name, address, keeper, is_active from warehouses where company_id = @company_id order by code");
+
+    /// <summary>Khai báo danh mục dùng chung cho màn nhập tay và nhập Excel.</summary>
+    internal static readonly CrudSpec ItemGroupSpec = new CrudSpec("/item-groups", "item_groups", "nhóm hàng",
+        [
+            new("code", "Mã nhóm", Required: true, MaxLength: 30),
+            new("name", "Tên nhóm", Required: true, MaxLength: 200),
+            new("is_active", "Đang dùng", FieldType.Bool),
+        ],
+        """
+        select g.id, g.code, g.name, g.is_active, (select count(*) from items i where i.group_id = g.id) as item_count
+        from item_groups g where g.company_id = @company_id order by g.code
+        """);
+
+    private static readonly string[] ItemTypes = ["goods", "material", "finished", "tool", "service"];
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        MapCatalogs(api.MapGroup("").RequireAuthorization().CompanyScope());
+        MapVouchers(api.MapGroup("/trade-vouchers").RequireAuthorization().CompanyScope());
+        MapOrders(api.MapGroup("/orders").RequireAuthorization().CompanyScope());
+        MapInventory(api.MapGroup("/inventory").RequireAuthorization().CompanyScope());
+    }
+
+    // ================================================================ danh mục
+
+    private static void MapCatalogs(RouteGroupBuilder g)
+    {
+        SimpleCrud.Map(g, ItemGroupSpec, Perm.CatView, Perm.CatEdit);
+
+        SimpleCrud.Map(g, WarehouseSpec,
+        Perm.CatView, Perm.CatEdit);
+
+        SimpleCrud.Map(g, ItemSpec, Perm.CatView, Perm.CatEdit);
 
         // ---- Tồn kho đầu kỳ ----
         g.MapGet("/item-openings", async (HttpContext ctx, Db db) =>

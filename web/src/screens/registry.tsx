@@ -13,6 +13,7 @@ import { ActivityScreen, CrmOverviewScreen, PipelineScreen } from './crm/CrmScre
 import { ApiKeyScreen, PayrollBatchScreen } from './payroll/PayrollScreens';
 import { EInvoiceScreen, EInvoiceSettingsScreen } from './einvoice/EInvoiceScreens';
 import { MailSettingsScreen } from './system/MailSettingsScreen';
+import { ImportScreen } from './system/ImportScreen';
 import { AssistantScreen } from './assistant/AssistantScreen';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
 import { TradeScreen } from './trade/TradeScreen';
@@ -171,6 +172,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sys/companies', title: 'Đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'cong ty chi nhanh', render: () => <CatalogScreen spec={companyCatalog} /> },
   { key: 'sys/users', title: 'Người dùng', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tai khoan dang nhap', render: () => <CatalogScreen spec={userCatalog} /> },
   { key: 'sys/roles', title: 'Vai trò và quyền', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'phan quyen', render: () => <CatalogScreen spec={roleCatalog} /> },
+  { key: 'sys/import', title: 'Nhập dữ liệu từ Excel', module: 'sys', group: 'Dữ liệu', perm: 'cat.edit', keywords: 'nhap excel so du dau ky ton kho danh muc khach hang mat hang', render: () => <ImportScreen /> },
   { key: 'sys/mail', title: 'Cấu hình thư điện tử', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'email smtp gui thu nhac viec', render: () => <MailSettingsScreen /> },
   { key: 'sys/api-keys', title: 'Khoá API tích hợp', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'hrm ket noi', render: () => <ApiKeyScreen /> },
 ];

@@ -145,7 +145,10 @@ public sealed class VoucherService(Db db)
                 new { pid, companyId }, tx)
             : null;
 
+        // Sửa chứng từ mà để trống số → giữ số cũ (không cấp số mới).
         var voucherNo = input.VoucherNo?.Trim();
+        if (string.IsNullOrEmpty(voucherNo) && id is long keep)
+            voucherNo = await conn.ExecuteScalarAsync<string?>("select voucher_no from vouchers where id = @keep", new { keep }, tx);
         if (string.IsNullOrEmpty(voucherNo))
             voucherNo = await AllocateNumber(conn, tx, companyId, def.Code, voucherDate);
 

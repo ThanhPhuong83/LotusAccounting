@@ -54,6 +54,15 @@ public class PayrollBudgetTests
     }
 
     [Fact]
+    public void Payroll_employee_union_fee_goes_to_3388_and_reduces_net()
+    {
+        var lines = PayrollRules.Normalize([Line("Văn phòng", 10_000_000) with { EmpUnion = 100_000 }]);
+        Assert.Equal(10_000_000 - 1_050_000 - 1_000_000 - 100_000, lines[0].Net);
+        var union = PayrollRules.Build(lines, Maps).Single(g => g.Description.StartsWith("Đoàn phí"));
+        Assert.Equal(("3341", "3388", 100_000m), (union.Debit, union.Credit, union.Amount));
+    }
+
+    [Fact]
     public void Payroll_rejects_missing_mapping_wrong_net_and_duplicates()
     {
         var ex = Assert.Throws<ErpException>(() => PayrollRules.Build(PayrollRules.Normalize([Line("Kho", 1_000_000)]), Maps));

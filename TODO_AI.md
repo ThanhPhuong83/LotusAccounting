@@ -26,9 +26,12 @@
   - Còn (cần bên ngoài): nối nhà cung cấp HĐĐT thật (`IEInvoiceProvider`) + ký số; đối chiếu XML `TTHDLQuan` với tài liệu nhà cung cấp.
   - Thử trợ lý bằng khoá Claude thật; đánh giá câu trả lời trên bộ câu hỏi mẫu; chi phí token.
 - [ ] ERP-DOT4A-NEXT (08/12: đã làm người phụ trách CRM, nhắc việc quá hạn qua email, TK khấu trừ lương, lãi lỗ dự án không trùng 62x):
-  - Còn: phía HRM gửi bảng tổng hợp lương sang `POST /api/integrations/payroll` (hợp đồng API ở README) — làm trong repo HRM.
+  - 08/12: phía HRM đã gửi được (repo HRM: Hạch toán lương › Gửi sang ERP, theo trung tâm chi phí, thử trọn luồng trên CSDL nháp).
+    Còn: deploy bản HRM lên .com; ở ERP khai "Bộ phận → TK chi phí lương" cho từng mã trung tâm chi phí của HRM.
 - [x] ERP-EXPORT-PDF: kết xuất PDF phía máy chủ — lưới/báo cáo + bản thể hiện HĐĐT (07/12/2026).
 - [x] ERP-PDF-NEXT (08/12/2026): chứng từ + BCTC in PDF máy chủ theo mẫu, B01/B02/B03 Excel. PDFsharp vẫn ghim 6.2.4 (6.5+ AGPL).
+- [x] ERP-IMPORT (08/12/2026): nhập dữ liệu ban đầu từ Excel (danh mục, số dư, tồn kho) + đối chiếu. Chưa có: nhập tồn kho theo lô
+      (tồn đầu kỳ hiện là một lô mỗi mặt hàng × kho), nhập công nợ chi tiết theo hoá đơn.
 - [x] ERP-DEPLOY (08/12/2026): `deploy/` (build.ps1, install.sh, backup-db.sh, restore-db.sh). Chưa cài thử trên máy chủ Linux thật;
       build.ps1 chưa chạy trọn bằng PowerShell trên máy dev (chặn ExecutionPolicy) — các bước tương đương đã chạy tay.
 - [x] ERP-DARK (08/12/2026): giao diện tối (Sáng / Tối / Theo máy), màu biểu đồ theo biến CSS.

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Building, ChevronDown, ChevronLeft, ChevronRight, Clock, KeyRound, LogOut, Search, Star } from 'lucide-react';
+import { Building, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, KeyRound, LogOut, Search, Star } from 'lucide-react';
 import { MODULES, SCREENS, moduleOf, screenByKey, type ModuleKey, type ScreenDef } from '../screens/registry';
 import { can, getSession, setSession, currentCompany } from '../lib/session';
 import { invalidate } from '../lib/catalog';
 import { CommandPalette } from './CommandPalette';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
-import { setThemePref, themePref, type ThemePref } from '../lib/theme';
+import { SKINS, setSkinPref, setThemePref, skinPref, themePref, type ThemePref } from '../lib/theme';
 
 /* ---------- Hay dùng & truy cập gần đây (lưu trên máy) ---------- */
 const FAV_KEY = 'erp.fav';
@@ -209,6 +209,7 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
   const [menu, setMenu] = useState<'company' | 'user' | null>(null);
   const [pwd, setPwd] = useState(false);
   const [theme, setTheme] = useState<ThemePref>(themePref());
+  const [skin, setSkin] = useState(skinPref().key);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
@@ -239,7 +240,7 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
           </button>
           {menu === 'company' && (
             <div className="top-menu">
-              <div className="top-menu-title">Đơn vị làm việc</div>
+              <div className="top-menu-head"><Building size={15} /> Đơn vị làm việc</div>
               {s.companies.map((c) => (
                 <button
                   key={c.id}
@@ -251,7 +252,8 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
                     onCompanyChanged();
                   }}
                 >
-                  <b>{c.code}</b> {c.name}
+                  <b className="top-menu-code">{c.code}</b> <span className="grow">{c.name}</span>
+                  {c.id === s.companyId && <Check size={14} />}
                 </button>
               ))}
             </div>
@@ -265,17 +267,30 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
           </button>
           {menu === 'user' && (
             <div className="top-menu top-menu-right">
-              <div className="top-menu-title">{s.user.full_name}</div>
+              <div className="top-menu-head">
+                <span className="avatar">{s.user.full_name.split(' ').pop()?.charAt(0) ?? 'U'}</span>
+                <span className="top-menu-who"><b>{s.user.full_name}</b><span>{s.user.username}</span></span>
+              </div>
               <button className="top-menu-item" onClick={() => { setMenu(null); setPwd(true); }}>
                 <KeyRound size={15} /> Đổi mật khẩu
               </button>
-              <div className="top-menu-title small">Giao diện</div>
+              <div className="top-menu-sec">Tông màu</div>
+              <div className="skin-opt" role="radiogroup" aria-label="Tông màu">
+                {SKINS.map((k) => (
+                  <button key={k.key} role="radio" aria-checked={skin === k.key} className={skin === k.key ? 'on' : ''} title={k.label}
+                    onClick={() => { setSkinPref(k.key); setSkin(k.key); }}>
+                    <span className="skin-dot" style={{ background: `linear-gradient(135deg, ${k.topNav} 0 50%, ${k.primary} 50% 100%)` }} />
+                    <span>{k.label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="top-menu-sec">Giao diện</div>
               <div className="theme-opt">
                 {([['light', 'Sáng'], ['dark', 'Tối'], ['system', 'Theo máy']] as const).map(([k, label]) => (
                   <button key={k} className={theme === k ? 'on' : ''} onClick={() => { setThemePref(k); setTheme(k); }}>{label}</button>
                 ))}
               </div>
-              <button className="top-menu-item" onClick={() => setSession(null)}>
+              <button className="top-menu-item top-menu-danger" onClick={() => setSession(null)}>
                 <LogOut size={15} /> Đăng xuất
               </button>
             </div>

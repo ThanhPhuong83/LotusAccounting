@@ -9,6 +9,67 @@ public sealed record OpeningInput(string Account, int? PartnerId, decimal Debit,
 
 public static class CatalogEndpoints
 {
+    /// <summary>Khai báo danh mục dùng chung cho màn nhập tay và nhập Excel.</summary>
+    internal static readonly CrudSpec BankAccountSpec = new CrudSpec("/bank-accounts", "bank_accounts", "tài khoản ngân hàng",
+        [
+            new("code", "Mã", Required: true, MaxLength: 30),
+            new("account_no", "Số tài khoản", Required: true, MaxLength: 40),
+            new("bank_name", "Ngân hàng", Required: true, MaxLength: 200),
+            new("branch", "Chi nhánh", MaxLength: 200),
+            new("gl_account", "TK kế toán", Required: true, MaxLength: 20),
+            new("currency", "Loại tiền", Required: true, MaxLength: 3),
+            new("is_active", "Đang dùng", FieldType.Bool),
+        ],
+        """
+        select b.id, b.code, b.account_no, b.bank_name, b.branch, b.gl_account, a.name as gl_account_name, b.currency, b.is_active
+        from bank_accounts b left join accounts a on a.company_id = b.company_id and a.code = b.gl_account
+        where b.company_id = @company_id order by b.code
+        """,
+        async (conn, companyId, v) =>
+        {
+            var gl = (string)v["gl_account"]!;
+            if (!gl.StartsWith("112", StringComparison.Ordinal))
+                throw new ErpException("TK kế toán của tài khoản ngân hàng phải là TK 112x.");
+            var ok = await conn.ExecuteScalarAsync<bool>("""
+                select exists(select 1 from accounts a where a.company_id = @companyId and a.code = @gl
+                    and not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code))
+                """, new { companyId, gl });
+            if (!ok) throw new ErpException($"TK {gl} không tồn tại hoặc không phải tài khoản chi tiết.");
+            v["currency"] = ((string)v["currency"]!).ToUpperInvariant();
+        });
+
+    /// <summary>Khai báo danh mục dùng chung cho màn nhập tay và nhập Excel.</summary>
+    internal static readonly CrudSpec PartnerSpec = new CrudSpec("/partners", "partners", "đối tượng",
+        [
+            new("code", "Mã đối tượng", Required: true, MaxLength: 30),
+            new("name", "Tên đối tượng", Required: true, MaxLength: 250),
+            new("tax_code", "Mã số thuế", MaxLength: 20),
+            new("address", "Địa chỉ", MaxLength: 500),
+            new("phone", "Điện thoại", MaxLength: 50),
+            new("email", "Email", MaxLength: 150),
+            new("contact_person", "Người liên hệ", MaxLength: 150),
+            new("is_customer", "Khách hàng", FieldType.Bool),
+            new("is_supplier", "Nhà cung cấp", FieldType.Bool),
+            new("is_employee", "Nhân viên", FieldType.Bool),
+            new("bank_account_no", "Số tài khoản", MaxLength: 40),
+            new("bank_name", "Ngân hàng", MaxLength: 200),
+            new("payment_terms_days", "Hạn thanh toán (ngày)", FieldType.Int),
+            new("credit_limit", "Hạn mức nợ", FieldType.Decimal),
+            new("note", "Ghi chú", MaxLength: 1000),
+            new("is_active", "Đang dùng", FieldType.Bool),
+        ],
+        """
+        select id, code, name, tax_code, address, phone, email, contact_person, is_customer, is_supplier, is_employee,
+               bank_account_no, bank_name, payment_terms_days, credit_limit, note, is_active
+        from partners where company_id = @company_id order by code
+        """,
+        (_, _, v) =>
+        {
+            if (v["is_customer"] is false && v["is_supplier"] is false && v["is_employee"] is false)
+                throw new ErpException("Chọn ít nhất một vai trò: khách hàng, nhà cung cấp hoặc nhân viên.");
+            return Task.CompletedTask;
+        });
+
     private sealed record AccountFlags(bool IsDetail, bool TrackPartner);
 
     public const string AccountListSql = """
@@ -93,65 +154,10 @@ public static class CatalogEndpoints
         }).RequirePerm(Perm.CatEdit);
 
         // ---------------- Đối tượng (khách hàng / nhà cung cấp / nhân viên) ----------------
-        SimpleCrud.Map(g, new CrudSpec("/partners", "partners", "đối tượng",
-        [
-            new("code", "Mã đối tượng", Required: true, MaxLength: 30),
-            new("name", "Tên đối tượng", Required: true, MaxLength: 250),
-            new("tax_code", "Mã số thuế", MaxLength: 20),
-            new("address", "Địa chỉ", MaxLength: 500),
-            new("phone", "Điện thoại", MaxLength: 50),
-            new("email", "Email", MaxLength: 150),
-            new("contact_person", "Người liên hệ", MaxLength: 150),
-            new("is_customer", "Khách hàng", FieldType.Bool),
-            new("is_supplier", "Nhà cung cấp", FieldType.Bool),
-            new("is_employee", "Nhân viên", FieldType.Bool),
-            new("bank_account_no", "Số tài khoản", MaxLength: 40),
-            new("bank_name", "Ngân hàng", MaxLength: 200),
-            new("payment_terms_days", "Hạn thanh toán (ngày)", FieldType.Int),
-            new("credit_limit", "Hạn mức nợ", FieldType.Decimal),
-            new("note", "Ghi chú", MaxLength: 1000),
-            new("is_active", "Đang dùng", FieldType.Bool),
-        ],
-        """
-        select id, code, name, tax_code, address, phone, email, contact_person, is_customer, is_supplier, is_employee,
-               bank_account_no, bank_name, payment_terms_days, credit_limit, note, is_active
-        from partners where company_id = @company_id order by code
-        """,
-        (_, _, v) =>
-        {
-            if (v["is_customer"] is false && v["is_supplier"] is false && v["is_employee"] is false)
-                throw new ErpException("Chọn ít nhất một vai trò: khách hàng, nhà cung cấp hoặc nhân viên.");
-            return Task.CompletedTask;
-        }), Perm.CatView, Perm.CatEdit);
+        SimpleCrud.Map(g, PartnerSpec, Perm.CatView, Perm.CatEdit);
 
         // ---------------- Tài khoản ngân hàng ----------------
-        SimpleCrud.Map(g, new CrudSpec("/bank-accounts", "bank_accounts", "tài khoản ngân hàng",
-        [
-            new("code", "Mã", Required: true, MaxLength: 30),
-            new("account_no", "Số tài khoản", Required: true, MaxLength: 40),
-            new("bank_name", "Ngân hàng", Required: true, MaxLength: 200),
-            new("branch", "Chi nhánh", MaxLength: 200),
-            new("gl_account", "TK kế toán", Required: true, MaxLength: 20),
-            new("currency", "Loại tiền", Required: true, MaxLength: 3),
-            new("is_active", "Đang dùng", FieldType.Bool),
-        ],
-        """
-        select b.id, b.code, b.account_no, b.bank_name, b.branch, b.gl_account, a.name as gl_account_name, b.currency, b.is_active
-        from bank_accounts b left join accounts a on a.company_id = b.company_id and a.code = b.gl_account
-        where b.company_id = @company_id order by b.code
-        """,
-        async (conn, companyId, v) =>
-        {
-            var gl = (string)v["gl_account"]!;
-            if (!gl.StartsWith("112", StringComparison.Ordinal))
-                throw new ErpException("TK kế toán của tài khoản ngân hàng phải là TK 112x.");
-            var ok = await conn.ExecuteScalarAsync<bool>("""
-                select exists(select 1 from accounts a where a.company_id = @companyId and a.code = @gl
-                    and not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code))
-                """, new { companyId, gl });
-            if (!ok) throw new ErpException($"TK {gl} không tồn tại hoặc không phải tài khoản chi tiết.");
-            v["currency"] = ((string)v["currency"]!).ToUpperInvariant();
-        }), Perm.CatView, Perm.CatEdit);
+        SimpleCrud.Map(g, BankAccountSpec, Perm.CatView, Perm.CatEdit);
 
         // ---------------- Vụ việc ----------------
         SimpleCrud.Map(g, new CrudSpec("/jobs", "jobs", "vụ việc",

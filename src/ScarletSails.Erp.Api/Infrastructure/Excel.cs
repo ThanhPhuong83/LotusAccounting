@@ -161,6 +161,62 @@ public static class Excel
         }
     }
 
+    /// <summary>Một ô khi nhập dữ liệu: chữ, hoặc số / ngày nếu ô Excel có kiểu đó (không phải đoán từ chữ).</summary>
+    public sealed record Cell(string Text, decimal? Number, DateTime? Date);
+
+    /// <summary>
+    /// Như <see cref="ReadTable"/> nhưng giữ kiểu ô (số / ngày) và số dòng Excel. Dòng tiêu đề: dòng nhận ra nhiều tiêu đề nhất trong 10 dòng đầu.
+    /// </summary>
+    public static (List<(int Row, Dictionary<string, Cell> Cells)> Rows, HashSet<string> Columns) ReadCells(Stream stream,
+        IReadOnlyDictionary<string, string[]> headers, int maxRows)
+    {
+        XLWorkbook wb;
+        try { wb = new XLWorkbook(stream); }
+        catch (Exception) { throw new ErpException("Không đọc được tệp — hãy dùng tệp Excel .xlsx (tải mẫu ở màn hình)."); }
+        using (wb)
+        {
+            var ws = wb.Worksheets.First();
+            var used = ws.RangeUsed() ?? throw new ErpException("Tệp không có dữ liệu.");
+            static string Norm(string s) => string.Concat(s.Normalize(System.Text.NormalizationForm.FormD)
+                .Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark && char.IsLetterOrDigit(ch)))
+                .Replace('đ', 'd').Replace('Đ', 'd').ToLowerInvariant();
+            int headerRow = 0; Dictionary<string, int> map = [];
+            for (var r = used.FirstRow().RowNumber(); r <= Math.Min(used.LastRow().RowNumber(), used.FirstRow().RowNumber() + 10); r++)
+            {
+                var found = new Dictionary<string, int>();
+                for (var c = 1; c <= used.LastColumn().ColumnNumber(); c++)
+                {
+                    var text = Norm(ws.Cell(r, c).GetString());
+                    if (text.Length == 0) continue;
+                    foreach (var (key, names) in headers)
+                        if (!found.ContainsKey(key) && names.Any(n => Norm(n) == text)) found[key] = c;
+                }
+                if (found.Count > map.Count) { map = found; headerRow = r; }
+            }
+            if (map.Count < 2) throw new ErpException("Không tìm thấy dòng tiêu đề cột — hãy dùng đúng tệp mẫu.");
+            if (used.LastRow().RowNumber() - headerRow > maxRows) throw new ErpException($"Mỗi lần nhập tối đa {maxRows:N0} dòng — hãy chia tệp.");
+            var rows = new List<(int, Dictionary<string, Cell>)>();
+            for (var r = headerRow + 1; r <= used.LastRow().RowNumber(); r++)
+            {
+                var d = new Dictionary<string, Cell>();
+                foreach (var (key, c) in map)
+                {
+                    var cell = ws.Cell(r, c);
+                    d[key] = cell.DataType switch
+                    {
+                        XLDataType.Number => new Cell(cell.GetDouble().ToString(CultureInfo.InvariantCulture), (decimal)cell.GetDouble(), null),
+                        XLDataType.DateTime => new Cell(cell.GetDateTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), null, cell.GetDateTime().Date),
+                        XLDataType.Boolean => new Cell(cell.GetBoolean() ? "x" : "", null, null),
+                        _ => new Cell(cell.GetString().Trim(), null, null),
+                    };
+                }
+                if (d.Values.All(v => string.IsNullOrWhiteSpace(v.Text))) continue;
+                rows.Add((r, d));
+            }
+            return (rows, map.Keys.ToHashSet());
+        }
+    }
+
     /// <summary>Tệp mẫu: một dòng tiêu đề + dòng ví dụ.</summary>
     public static byte[] Template(string sheet, string[] titles, object[][] samples)
     {

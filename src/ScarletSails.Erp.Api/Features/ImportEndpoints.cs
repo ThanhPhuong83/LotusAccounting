@@ -1,0 +1,486 @@
+using System.Data;
+using ClosedXML.Excel;
+using Dapper;
+using Npgsql;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+/// <summary>Một cột của tệp nhập: khoá, tiêu đề cột trong tệp mẫu, tên khác được nhận, ghi chú cho người điền.</summary>
+public sealed record ImportColumn(string Key, string Title, bool Required = false, string? Hint = null, string[]? Aliases = null);
+
+public sealed record ImportRowResult(int Row, string Key, string Action, string? Message);
+
+/// <summary>
+/// Nhập dữ liệu ban đầu từ Excel: danh mục (đối tượng, kho, nhóm hàng, mặt hàng, tài khoản ngân hàng — ghép theo mã, cột không có trong
+/// tệp giữ nguyên giá trị cũ), số dư đầu kỳ tài khoản, tồn kho đầu kỳ. Xem trước (apply=false) chạy đủ kiểm tra rồi huỷ giao dịch;
+/// nhập thật (apply=true) chỉ ghi khi KHÔNG có dòng lỗi (tất cả hoặc không gì cả).
+/// </summary>
+public static class ImportEndpoints
+{
+    public const int MaxRows = 5000;
+
+    private sealed record Kind(string Code, string Title, string Description, ImportColumn[] Columns, string KeyTitle, bool CanReplace = false);
+
+    private static readonly Kind[] Kinds =
+    [
+        new("partners", "Khách hàng, nhà cung cấp, nhân viên", "Ghép theo mã đối tượng; vai trò ghi x ở cột Khách hàng / Nhà cung cấp / Nhân viên.",
+        [
+            new("code", "Mã đối tượng", true), new("name", "Tên đối tượng", true), new("tax_code", "Mã số thuế"), new("address", "Địa chỉ"),
+            new("phone", "Điện thoại"), new("email", "Email"), new("contact_person", "Người liên hệ"),
+            new("is_customer", "Khách hàng", Hint: "x = là khách hàng"), new("is_supplier", "Nhà cung cấp", Hint: "x = là nhà cung cấp"),
+            new("is_employee", "Nhân viên", Hint: "x = là nhân viên (tạm ứng, thanh toán)"),
+            new("bank_account_no", "Số tài khoản"), new("bank_name", "Ngân hàng"),
+            new("payment_terms_days", "Hạn thanh toán (ngày)"), new("credit_limit", "Hạn mức nợ"), new("note", "Ghi chú"),
+            new("is_active", "Đang dùng", Hint: "để trống = đang dùng; ghi 0 / không để ngưng"),
+        ], "Mã đối tượng"),
+        new("warehouses", "Kho", "Ghép theo mã kho.",
+        [new("code", "Mã kho", true), new("name", "Tên kho", true), new("address", "Địa chỉ"), new("keeper", "Thủ kho"), new("is_active", "Đang dùng")],
+        "Mã kho"),
+        new("item-groups", "Nhóm hàng", "Ghép theo mã nhóm.",
+        [new("code", "Mã nhóm", true), new("name", "Tên nhóm", true), new("is_active", "Đang dùng")], "Mã nhóm"),
+        new("items", "Mặt hàng, vật tư, dịch vụ", "Ghép theo mã hàng. Mã nhóm chưa có sẽ tự tạo nhóm.",
+        [
+            new("code", "Mã hàng", true), new("name", "Tên hàng", true), new("unit", "Đơn vị tính", true),
+            new("item_type", "Loại", true, "hàng hoá / nguyên vật liệu / thành phẩm / công cụ dụng cụ / dịch vụ"),
+            new("group_code", "Mã nhóm hàng"), new("inventory_account", "TK kho", Hint: "trống = theo loại (1561, 152, 155, 153)"),
+            new("revenue_account", "TK doanh thu"), new("cogs_account", "TK giá vốn"), new("expense_account", "TK chi phí"),
+            new("vat_rate", "Thuế suất GTGT", Hint: "0, 5, 8, 10; trống = không chịu thuế"),
+            new("sale_price", "Giá bán"), new("purchase_price", "Giá mua"), new("min_stock", "Tồn tối thiểu"),
+            new("cost_method", "Tính giá xuất", Hint: "bình quân (mặc định) / nhập trước xuất trước / đích danh"),
+            new("barcode", "Mã vạch"), new("note", "Ghi chú"), new("is_active", "Đang dùng"),
+        ], "Mã hàng"),
+        new("bank-accounts", "Tài khoản ngân hàng", "Ghép theo mã. TK kế toán là TK 112x chi tiết.",
+        [
+            new("code", "Mã", true), new("account_no", "Số tài khoản", true), new("bank_name", "Ngân hàng", true), new("branch", "Chi nhánh"),
+            new("gl_account", "TK kế toán", true, "1121, 1122…"), new("currency", "Loại tiền", Hint: "trống = VND"), new("is_active", "Đang dùng"),
+        ], "Mã"),
+        new("opening-balances", "Số dư đầu kỳ tài khoản",
+            "Số dư tại ngày bắt đầu dùng phần mềm. TK theo dõi đối tượng (131, 331, 141…) nhập từng dòng theo mã đối tượng. Ghép theo TK + đối tượng.",
+        [
+            new("account", "Tài khoản", true, "TK chi tiết, vd 1111, 1121, 131, 3331"), new("partner_code", "Mã đối tượng", Hint: "bắt buộc với TK theo dõi đối tượng"),
+            new("debit", "Dư Nợ"), new("credit", "Dư Có"), new("currency", "Loại tiền", Hint: "trống = VND"),
+            new("debit_fc", "Dư Nợ nguyên tệ"), new("credit_fc", "Dư Có nguyên tệ"),
+        ], "Tài khoản / đối tượng", true),
+        new("item-openings", "Tồn kho đầu kỳ", "Số lượng và giá trị tồn tại ngày bắt đầu dùng phần mềm, theo mặt hàng × kho. Ghép theo mã hàng + mã kho.",
+        [
+            new("item_code", "Mã hàng", true), new("warehouse_code", "Mã kho", true), new("quantity", "Số lượng", true),
+            new("value", "Giá trị", Hint: "trống thì = số lượng × đơn giá"), new("unit_cost", "Đơn giá"),
+        ], "Mã hàng / kho", true),
+    ];
+
+    private static Kind KindOf(string code) => Kinds.FirstOrDefault(k => k.Code == code) ?? throw new ErpException($"Không có loại dữ liệu \"{code}\".", 404);
+
+    private static Dictionary<string, string[]> Headers(Kind k)
+        => k.Columns.ToDictionary(c => c.Key, c => (string[])[c.Title, c.Key, .. c.Aliases ?? []]);
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("/import").RequireAuthorization().CompanyScope();
+
+        g.MapGet("/kinds", () => Results.Ok(Kinds.Select(k => new
+        {
+            code = k.Code, title = k.Title, description = k.Description, can_replace = k.CanReplace,
+            columns = k.Columns.Select(c => new { title = c.Title, required = c.Required, hint = c.Hint }),
+        }))).RequirePerm(Perm.CatView);
+
+        g.MapGet("/{kind}/template", (string kind) =>
+        {
+            var k = KindOf(kind);
+            return Results.File(Template(k), Excel.ContentType, $"Mau_nhap_{k.Code}.xlsx");
+        }).RequirePerm(Perm.CatView);
+
+        g.MapPost("/{kind}", async (HttpContext ctx, Db db, string kind, IFormFile file, bool? apply, bool? replace) =>
+        {
+            var k = KindOf(kind);
+            if (file.Length > 10 * 1024 * 1024) throw new ErpException("Tệp tối đa 10 MB.");
+            await using var s = file.OpenReadStream();
+            var (rows, columns) = Excel.ReadCells(s, Headers(k), MaxRows);
+            var missing = k.Columns.Where(c => c.Required && !columns.Contains(c.Key)).Select(c => c.Title).ToList();
+            if (missing.Count > 0) throw new ErpException($"Tệp thiếu cột: {string.Join(", ", missing)} — tải tệp mẫu để xem đúng tên cột.");
+            if (rows.Count == 0) throw new ErpException("Tệp không có dòng dữ liệu nào.");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('import:' || @companyId))", new { companyId }, tx);
+            var doReplace = k.CanReplace && replace == true;
+            var result = k.Code switch
+            {
+                "opening-balances" => await OpeningBalances(conn, tx, companyId, rows, doReplace),
+                "item-openings" => await ItemOpenings(conn, tx, companyId, rows, doReplace),
+                _ => await Catalog(conn, tx, companyId, k, rows, columns),
+            };
+            var errors = result.Count(r => r.Action == "error");
+            var applied = apply == true && errors == 0;
+            if (applied)
+            {
+                await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "import", k.Code, null,
+                    $"{file.FileName}: {result.Count(r => r.Action == "create")} mới, {result.Count(r => r.Action == "update")} cập nhật{(doReplace ? ", thay toàn bộ" : "")}");
+                await tx.CommitAsync();
+            }
+            else await tx.RollbackAsync();
+            return Results.Ok(new
+            {
+                kind = k.Code, applied, replace = doReplace, total = result.Count,
+                created = result.Count(r => r.Action == "create"), updated = result.Count(r => r.Action == "update"), errors,
+                rows = result.Select(r => new { row = r.Row, key = r.Key, action = r.Action, message = r.Message }),
+            });
+        }).RequirePerm(Perm.CatEdit).DisableAntiforgery();
+
+        // Đối chiếu sau khi nhập số dư đầu kỳ: tổng dư Nợ = tổng dư Có; giá trị tồn kho = số dư TK hàng tồn kho.
+        g.MapGet("/opening-check", async (HttpContext ctx, Db db) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var totals = await conn.QuerySingleAsync<(decimal Debit, decimal Credit, int Rows)>(
+                "select coalesce(sum(debit), 0), coalesce(sum(credit), 0), count(*)::int from opening_balances where company_id = @companyId", new { companyId });
+            var stock = await conn.QueryAsync("""
+                with s as (
+                    select coalesce(nullif(i.inventory_account, ''), case i.item_type when 'material' then '152' when 'tool' then '153'
+                               when 'finished' then '155' else '1561' end) as account, sum(o.value) as stock_value
+                    from item_openings o join items i on i.id = o.item_id where o.company_id = @companyId group by 1
+                ), b as (
+                    select account, sum(debit - credit) as gl_value from opening_balances where company_id = @companyId and account ~ '^15[2-6]' group by account
+                )
+                select coalesce(s.account, b.account) as account, a.name as account_name, coalesce(s.stock_value, 0) as stock_value,
+                       coalesce(b.gl_value, 0) as gl_value, coalesce(s.stock_value, 0) = coalesce(b.gl_value, 0) as matched
+                from s full join b on b.account = s.account left join accounts a on a.company_id = @companyId and a.code = coalesce(s.account, b.account)
+                order by 1
+                """, new { companyId });
+            var counts = await conn.QuerySingleAsync<(int Partners, int Items, int Warehouses, int Banks, int Stock)>("""
+                select (select count(*) from partners where company_id = @companyId)::int, (select count(*) from items where company_id = @companyId)::int,
+                       (select count(*) from warehouses where company_id = @companyId)::int, (select count(*) from bank_accounts where company_id = @companyId)::int,
+                       (select count(*) from item_openings where company_id = @companyId)::int
+                """, new { companyId });
+            var start = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId });
+            return Results.Ok(new
+            {
+                start_date = start, debit = totals.Debit, credit = totals.Credit, balanced = totals.Debit == totals.Credit, opening_rows = totals.Rows,
+                stock, partners = counts.Partners, items = counts.Items, warehouses = counts.Warehouses, bank_accounts = counts.Banks, stock_rows = counts.Stock,
+            });
+        }).RequirePerm(Perm.CatView);
+    }
+
+    // ================================================================ tệp mẫu
+
+    private static byte[] Template(Kind k)
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("Du lieu");
+        for (var c = 0; c < k.Columns.Length; c++)
+        {
+            var col = k.Columns[c];
+            var cell = ws.Cell(1, c + 1);
+            cell.SetValue(col.Title);
+            cell.Style.Font.SetBold().Alignment.SetWrapText(true).Alignment.SetVertical(XLAlignmentVerticalValues.Center)
+                .Fill.SetBackgroundColor(XLColor.FromHtml(col.Required ? "#D9E4C7" : "#EEF2E6"));
+            ws.Column(c + 1).Width = col.Title.Length > 14 ? 22 : 16;
+            // Cột mã, số TK: định dạng chữ để Excel không bỏ số 0 đầu / đổi thành số.
+            if (col.Key is "code" or "account" or "partner_code" or "item_code" or "warehouse_code" or "group_code" or "tax_code" or "account_no"
+                or "bank_account_no" or "gl_account" or "inventory_account" or "revenue_account" or "cogs_account" or "expense_account" or "barcode" or "phone")
+                ws.Column(c + 1).Style.NumberFormat.Format = "@";
+        }
+        ws.Row(1).Height = 32;
+        ws.SheetView.FreezeRows(1);
+
+        var guide = wb.Worksheets.Add("Huong dan");
+        guide.Cell(1, 1).SetValue(k.Title.ToUpperInvariant()).Style.Font.SetBold().Font.SetFontSize(13);
+        guide.Cell(2, 1).SetValue(k.Description);
+        guide.Cell(3, 1).SetValue("Điền dữ liệu ở trang \"Du lieu\" từ dòng 2. Cột tô đậm là bắt buộc. Có thể bỏ bớt cột không dùng; " +
+                                  "khi cập nhật dữ liệu đã có, cột không có trong tệp giữ nguyên giá trị cũ.");
+        guide.Cell(5, 1).SetValue("Cột").Style.Font.SetBold();
+        guide.Cell(5, 2).SetValue("Bắt buộc").Style.Font.SetBold();
+        guide.Cell(5, 3).SetValue("Ghi chú").Style.Font.SetBold();
+        for (var i = 0; i < k.Columns.Length; i++)
+        {
+            guide.Cell(6 + i, 1).SetValue(k.Columns[i].Title);
+            guide.Cell(6 + i, 2).SetValue(k.Columns[i].Required ? "x" : "");
+            guide.Cell(6 + i, 3).SetValue(k.Columns[i].Hint ?? "");
+        }
+        guide.Column(1).Width = 26;
+        guide.Column(2).Width = 10;
+        guide.Column(3).Width = 70;
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
+
+    // ================================================================ danh mục (ghép theo mã)
+
+    private static CrudSpec SpecOf(string code) => code switch
+    {
+        "partners" => CatalogEndpoints.PartnerSpec,
+        "bank-accounts" => CatalogEndpoints.BankAccountSpec,
+        "warehouses" => TradeEndpoints.WarehouseSpec,
+        "item-groups" => TradeEndpoints.ItemGroupSpec,
+        "items" => TradeEndpoints.ItemSpec,
+        _ => throw new ErpException("Loại dữ liệu không hợp lệ."),
+    };
+
+    private static async Task<List<ImportRowResult>> Catalog(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, Kind k,
+        List<(int Row, Dictionary<string, Excel.Cell> Cells)> rows, HashSet<string> columns)
+    {
+        var spec = SpecOf(k.Code);
+        var result = new List<ImportRowResult>();
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var labels = k.Columns.ToDictionary(c => c.Key, c => c.Title);
+        foreach (var (row, cells) in rows)
+        {
+            var code = cells.GetValueOrDefault("code")?.Text.Trim() ?? "";
+            if (code.Length == 0) { result.Add(new(row, "", "error", $"Thiếu {labels["code"]}.")); continue; }
+            if (seen.TryGetValue(code, out var first)) { result.Add(new(row, code, "error", $"Mã trùng với dòng {first} trong tệp.")); continue; }
+            seen[code] = row;
+            await tx.SaveAsync("r");
+            try
+            {
+                var existing = (IDictionary<string, object?>?)await conn.QueryFirstOrDefaultAsync(
+                    $"select * from {spec.Table} where company_id = @companyId and code = @code", new { companyId, code }, tx);
+                var values = new Dictionary<string, object?>();
+                foreach (var f in spec.Fields)
+                {
+                    object? v = existing?.TryGetValue(f.Name, out var ev) == true ? ev is DateOnly dd ? dd.ToDateTime(TimeOnly.MinValue) : ev : null;
+                    // Ô có giá trị thì ghi; ô trống (hoặc không có cột) giữ nguyên giá trị đang có.
+                    // Mặt hàng: loại, tính giá xuất ghi bằng tên tiếng Việt — đọc ở ItemExtras (đổi sang mã rồi mới kiểm).
+                    var viaExtras = k.Code == "items" && f.Name is "item_type" or "cost_method";
+                    if (!viaExtras && columns.Contains(f.Name) && !string.IsNullOrWhiteSpace(cells.GetValueOrDefault(f.Name)?.Text))
+                        v = ReadField(f, cells.GetValueOrDefault(f.Name), labels.GetValueOrDefault(f.Name) ?? f.Label);
+                    if (f.Type == FieldType.Bool && v is null) v = f.Name == "is_active";
+                    values[f.Name] = v;
+                }
+                if (k.Code == "items") await ItemExtras(conn, tx, companyId, values, cells, columns, existing is null);
+                if (k.Code == "bank-accounts") values["currency"] ??= "VND";
+                foreach (var f in spec.Fields.Where(f => f.Required))
+                    if (values[f.Name] is null or string { Length: 0 }) throw new ErpException($"Thiếu {labels.GetValueOrDefault(f.Name) ?? f.Label}.");
+                if (existing is not null) values["id"] = (int)existing["id"]!;
+                if (spec.Validate is not null) await spec.Validate(conn, companyId, values);
+                values.Remove("id");
+                var p = new DynamicParameters(values);
+                p.Add("company_id", companyId);
+                if (existing is null)
+                    await conn.ExecuteAsync($"insert into {spec.Table}(company_id, {string.Join(", ", values.Keys)}) values (@company_id, {string.Join(", ", values.Keys.Select(c => "@" + c))})", p, tx);
+                else
+                {
+                    p.Add("id", (int)existing["id"]!);
+                    await conn.ExecuteAsync($"update {spec.Table} set {string.Join(", ", values.Keys.Select(c => $"{c} = @{c}"))} where id = @id and company_id = @company_id", p, tx);
+                }
+                await tx.ReleaseAsync("r");
+                result.Add(new(row, code, existing is null ? "create" : "update", null));
+            }
+            catch (Exception e) when (e is ErpException or PostgresException)
+            {
+                await tx.RollbackAsync("r");
+                result.Add(new(row, code, "error", e is PostgresException pg ? Friendly(pg) : e.Message));
+            }
+        }
+        return result;
+    }
+
+    private static object? ReadField(FieldSpec f, Excel.Cell? c, string label)
+    {
+        switch (f.Type)
+        {
+            case FieldType.Bool: return ImportRules.Flag(c, label);
+            case FieldType.Int:
+                var n = ImportRules.Number(c, label);
+                if (n is decimal d && d != decimal.Truncate(d)) throw new ErpException($"{label}: phải là số nguyên.");
+                return n is null ? null : (int)n.Value;
+            case FieldType.Decimal: return ImportRules.Number(c, label);
+            case FieldType.Date: return ImportRules.Date(c, label);
+            default:
+                var text = c?.Text.Trim();
+                if (string.IsNullOrEmpty(text)) return null;
+                // Mã số đọc từ ô kiểu số (vd 1121.0) → bỏ phần thập phân thừa.
+                if (c?.Number is decimal num && num == decimal.Truncate(num)) text = ((long)num).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (f.MaxLength > 0 && text.Length > f.MaxLength) throw new ErpException($"{label} tối đa {f.MaxLength} ký tự.");
+                return text;
+        }
+    }
+
+    /// <summary>Mặt hàng: loại / cách tính giá theo tên tiếng Việt, mã nhóm → nhóm (chưa có thì tạo).</summary>
+    private static async Task ItemExtras(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, Dictionary<string, object?> v,
+        Dictionary<string, Excel.Cell> cells, HashSet<string> columns, bool isNew)
+    {
+        // Ô trống giữ nguyên giá trị đang có (mặt hàng mới: tính giá bình quân, không nhóm).
+        v["item_type"] = ImportRules.ItemType(cells.GetValueOrDefault("item_type")?.Text) ?? v["item_type"];
+        v["cost_method"] = ImportRules.CostMethod(cells.GetValueOrDefault("cost_method")?.Text) ?? v["cost_method"] ?? (isNew ? "average" : null);
+        if (columns.Contains("group_code"))
+        {
+            var gcode = cells.GetValueOrDefault("group_code")?.Text.Trim();
+            if (!string.IsNullOrEmpty(gcode))
+            {
+                if (gcode.Length > 30) throw new ErpException("Mã nhóm hàng tối đa 30 ký tự.");
+                v["group_id"] = await conn.ExecuteScalarAsync<int?>("select id from item_groups where company_id = @companyId and code = @gcode", new { companyId, gcode }, tx)
+                    ?? await conn.ExecuteScalarAsync<int>("insert into item_groups(company_id, code, name, is_active) values (@companyId, @gcode, @gcode, true) returning id",
+                        new { companyId, gcode }, tx);
+            }
+        }
+    }
+
+    private static string Friendly(PostgresException e) => e.SqlState switch
+    {
+        "23505" => "Trùng dữ liệu đã có (mã / khoá duy nhất).",
+        "23503" => "Tham chiếu tới dữ liệu không tồn tại.",
+        "22001" => "Giá trị quá dài.",
+        _ => "Lỗi dữ liệu: " + e.MessageText,
+    };
+
+    // ================================================================ số dư đầu kỳ
+
+    private static async Task EnsureStartOpen(IDbConnection conn, IDbTransaction tx, int companyId)
+    {
+        var start = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }, tx);
+        await VoucherService.EnsurePeriodOpen(conn, tx, companyId, start);
+    }
+
+    private static async Task<List<ImportRowResult>> OpeningBalances(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId,
+        List<(int Row, Dictionary<string, Excel.Cell> Cells)> rows, bool replace)
+    {
+        await EnsureStartOpen(conn, tx, companyId);
+        if (replace) await conn.ExecuteAsync("delete from opening_balances where company_id = @companyId", new { companyId }, tx);
+        var accounts = (await conn.QueryAsync<(string Code, bool Detail, bool TrackPartner)>("""
+            select a.code, not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code), a.track_partner
+            from accounts a where a.company_id = @companyId
+            """, new { companyId }, tx)).ToDictionary(a => a.Code, a => (a.Detail, a.TrackPartner));
+        var partners = (await conn.QueryAsync<(string Code, int Id)>("select code, id from partners where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(p => p.Code, p => p.Id, StringComparer.OrdinalIgnoreCase);
+        var currencies = (await conn.QueryAsync<string>("select code from currencies", transaction: tx)).ToHashSet();
+        var result = new List<ImportRowResult>();
+        var seen = new Dictionary<string, int>();
+        foreach (var (row, cells) in rows)
+        {
+            string Text(string k) => (cells.GetValueOrDefault(k)?.Number is decimal n && n == decimal.Truncate(n)
+                ? ((long)n).ToString(System.Globalization.CultureInfo.InvariantCulture) : cells.GetValueOrDefault(k)?.Text ?? "").Trim();
+            var account = Text("account");
+            var pcode = Text("partner_code");
+            var key = pcode.Length == 0 ? account : $"{account} / {pcode}";
+            try
+            {
+                if (account.Length == 0) throw new ErpException("Thiếu tài khoản.");
+                if (!accounts.TryGetValue(account, out var acc)) throw new ErpException($"Tài khoản {account} không có trong hệ thống tài khoản.");
+                if (!acc.Detail) throw new ErpException($"TK {account} có TK chi tiết — nhập số dư vào TK chi tiết.");
+                int? pid = null;
+                if (pcode.Length > 0) pid = partners.TryGetValue(pcode, out var p) ? p : throw new ErpException($"Chưa có đối tượng mã {pcode} — nhập danh mục đối tượng trước.");
+                if (acc.TrackPartner && pid is null) throw new ErpException($"TK {account} theo dõi theo đối tượng — ghi mã đối tượng.");
+                if (seen.TryGetValue(key, out var first)) throw new ErpException($"Trùng với dòng {first} trong tệp.");
+                seen[key] = row;
+                var debit = ImportRules.Number(cells.GetValueOrDefault("debit"), "Dư Nợ") ?? 0;
+                var credit = ImportRules.Number(cells.GetValueOrDefault("credit"), "Dư Có") ?? 0;
+                if (debit < 0 || credit < 0) throw new ErpException("Số dư không được âm — ghi vào cột bên kia.");
+                if (debit > 0 && credit > 0) throw new ErpException("Mỗi dòng chỉ ghi dư Nợ hoặc dư Có.");
+                if (decimal.Round(debit, 0) != debit || decimal.Round(credit, 0) != credit) throw new ErpException("Số dư VND không có số lẻ.");
+                var currency = Text("currency").ToUpperInvariant();
+                if (currency.Length == 0) currency = "VND";
+                if (!currencies.Contains(currency)) throw new ErpException($"Loại tiền {currency} chưa khai báo.");
+                var dfc = ImportRules.Number(cells.GetValueOrDefault("debit_fc"), "Dư Nợ nguyên tệ") ?? 0;
+                var cfc = ImportRules.Number(cells.GetValueOrDefault("credit_fc"), "Dư Có nguyên tệ") ?? 0;
+                if (currency == "VND") { dfc = 0; cfc = 0; }
+                else if ((dfc > 0) != (debit > 0) || (cfc > 0) != (credit > 0))
+                    throw new ErpException("Số dư ngoại tệ: nhập cả nguyên tệ và quy đổi VND cùng bên Nợ / Có.");
+                var existed = await conn.ExecuteScalarAsync<bool>(
+                    "select exists(select 1 from opening_balances where company_id = @companyId and account = @account and coalesce(partner_id, 0) = coalesce(@pid, 0))",
+                    new { companyId, account, pid }, tx);
+                if (debit == 0 && credit == 0)
+                {
+                    await conn.ExecuteAsync("delete from opening_balances where company_id = @companyId and account = @account and coalesce(partner_id, 0) = coalesce(@pid, 0)",
+                        new { companyId, account, pid }, tx);
+                    result.Add(new(row, key, existed ? "update" : "skip", existed ? "Số dư 0 — đã bỏ dòng cũ." : "Số dư 0 — bỏ qua."));
+                    continue;
+                }
+                await conn.ExecuteAsync("""
+                    insert into opening_balances(company_id, account, partner_id, debit, credit, debit_fc, credit_fc, currency)
+                    values (@companyId, @account, @pid, @debit, @credit, @dfc, @cfc, @currency)
+                    on conflict (company_id, account, coalesce(partner_id, 0))
+                    do update set debit = excluded.debit, credit = excluded.credit, debit_fc = excluded.debit_fc, credit_fc = excluded.credit_fc, currency = excluded.currency
+                    """, new { companyId, account, pid, debit, credit, dfc, cfc, currency }, tx);
+                result.Add(new(row, key, existed ? "update" : "create", null));
+            }
+            catch (ErpException e)
+            {
+                result.Add(new(row, key, "error", e.Message));
+            }
+        }
+        return result;
+    }
+
+    // ================================================================ tồn kho đầu kỳ
+
+    private static async Task<List<ImportRowResult>> ItemOpenings(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId,
+        List<(int Row, Dictionary<string, Excel.Cell> Cells)> rows, bool replace)
+    {
+        await EnsureStartOpen(conn, tx, companyId);
+        var result = new List<ImportRowResult>();
+        var touched = new HashSet<(int, int)>();
+        if (replace)
+        {
+            if (await conn.ExecuteScalarAsync<bool>(
+                    "select exists(select 1 from trade_lines t join item_openings o on o.id = t.source_opening_id where o.company_id = @companyId)", new { companyId }, tx))
+                throw new ErpException("Đã có chứng từ xuất đích danh chọn lô tồn đầu kỳ — không thay toàn bộ được; bỏ chọn \"thay toàn bộ\" để chỉ cập nhật từng dòng.");
+            foreach (var pr in await conn.QueryAsync<(int, int)>("delete from item_openings where company_id = @companyId returning item_id, warehouse_id", new { companyId }, tx))
+                touched.Add(pr);
+        }
+        var items = (await conn.QueryAsync<(string Code, int Id, string Type)>("select code, id, item_type from items where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(i => i.Code, i => (i.Id, i.Type), StringComparer.OrdinalIgnoreCase);
+        var whs = (await conn.QueryAsync<(string Code, int Id)>("select code, id from warehouses where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(w => w.Code, w => w.Id, StringComparer.OrdinalIgnoreCase);
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (row, cells) in rows)
+        {
+            string Text(string k) => (cells.GetValueOrDefault(k)?.Number is decimal n && n == decimal.Truncate(n)
+                ? ((long)n).ToString(System.Globalization.CultureInfo.InvariantCulture) : cells.GetValueOrDefault(k)?.Text ?? "").Trim();
+            var icode = Text("item_code");
+            var wcode = Text("warehouse_code");
+            var key = $"{icode} / {wcode}";
+            try
+            {
+                if (!items.TryGetValue(icode, out var item)) throw new ErpException(icode.Length == 0 ? "Thiếu mã hàng." : $"Chưa có mặt hàng mã {icode} — nhập danh mục mặt hàng trước.");
+                if (item.Type == "service") throw new ErpException($"{icode} là dịch vụ — không có tồn kho.");
+                if (!whs.TryGetValue(wcode, out var wid)) throw new ErpException(wcode.Length == 0 ? "Thiếu mã kho." : $"Chưa có kho mã {wcode}.");
+                if (seen.TryGetValue(key, out var first)) throw new ErpException($"Trùng với dòng {first} trong tệp — gộp thành một dòng.");
+                seen[key] = row;
+                var qty = ImportRules.Number(cells.GetValueOrDefault("quantity"), "Số lượng") ?? 0;
+                if (qty < 0) throw new ErpException("Số lượng không được âm.");
+                if (decimal.Round(qty, 3) != qty) throw new ErpException("Số lượng tối đa 3 số lẻ.");
+                var value = ImportRules.Number(cells.GetValueOrDefault("value"), "Giá trị");
+                var unit = ImportRules.Number(cells.GetValueOrDefault("unit_cost"), "Đơn giá");
+                var val = value ?? (unit is decimal u ? decimal.Round(qty * u, 0, MidpointRounding.AwayFromZero) : throw new ErpException("Ghi Giá trị hoặc Đơn giá."));
+                if (val < 0) throw new ErpException("Giá trị không được âm.");
+                if (decimal.Round(val, 0) != val) throw new ErpException("Giá trị VND không có số lẻ.");
+                if (qty == 0 && val != 0) throw new ErpException("Số lượng 0 thì giá trị phải 0.");
+                var lotUsed = await conn.ExecuteScalarAsync<decimal>("""
+                    select coalesce(sum(t.quantity), 0) from trade_lines t join item_openings o on o.id = t.source_opening_id
+                    where o.company_id = @companyId and o.item_id = @iid and o.warehouse_id = @wid
+                    """, new { companyId, iid = item.Id, wid }, tx);
+                if (qty < lotUsed) throw new ErpException($"Đã xuất đích danh {lotUsed:#,0.###} từ lô tồn đầu kỳ này — số lượng không được nhỏ hơn.");
+                var existed = await conn.ExecuteScalarAsync<bool>(
+                    "select exists(select 1 from item_openings where company_id = @companyId and item_id = @iid and warehouse_id = @wid)", new { companyId, iid = item.Id, wid }, tx);
+                if (qty == 0)
+                {
+                    if (lotUsed > 0) throw new ErpException("Lô tồn đầu kỳ đã được xuất đích danh — không bỏ được.");
+                    await conn.ExecuteAsync("delete from item_openings where company_id = @companyId and item_id = @iid and warehouse_id = @wid", new { companyId, iid = item.Id, wid }, tx);
+                    result.Add(new(row, key, existed ? "update" : "skip", existed ? "Số lượng 0 — đã bỏ dòng cũ." : "Số lượng 0 — bỏ qua."));
+                }
+                else
+                {
+                    await conn.ExecuteAsync("""
+                        insert into item_openings(company_id, item_id, warehouse_id, quantity, value) values (@companyId, @iid, @wid, @qty, @val)
+                        on conflict (company_id, item_id, warehouse_id) do update set quantity = excluded.quantity, value = excluded.value
+                        """, new { companyId, iid = item.Id, wid, qty, val }, tx);
+                    result.Add(new(row, key, existed ? "update" : "create", null));
+                }
+                touched.Add((item.Id, wid));
+            }
+            catch (ErpException e)
+            {
+                result.Add(new(row, key, "error", e.Message));
+            }
+        }
+        // Tồn kho không được âm ở bất kỳ ngày nào sau khi đổi tồn đầu kỳ (đã có chứng từ xuất).
+        if (result.All(r => r.Action != "error"))
+        {
+            try { await TradeService.EnsureNoNegativeStock(conn, tx, companyId, touched); }
+            catch (ErpException e) { result.Add(new(0, "", "error", e.Message)); }
+        }
+        return result;
+    }
+}

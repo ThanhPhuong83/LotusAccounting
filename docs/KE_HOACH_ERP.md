@@ -13,6 +13,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Hoàn thiện kế toán | B03 gián tiếp, B09 (bảng số liệu), kết chuyển 4212→4211, khấu hao theo ngày, chứng từ ghi tăng/giảm tài sản, thuế suất dòng thuế ghi tay | **Đã xong (08/12/2026)** |
 | Phần còn lại đợt 3 | Dự phòng B01 theo loại, B03 gián tiếp bỏ mua TSDH chưa trả; TSCĐ liên kết chứng từ mua, đánh giá lại, điều chuyển; giá thành theo vụ việc / phân bước / hệ số / định mức / dở dang NVL; B09 phần lời + vốn CSH nhiều cột (có năm trước) + Excel/PDF; XML tờ khai 01/GTGT | **Đã xong (08/12/2026)** — XML cần thử nhập vào phần mềm kê khai |
 | Hoàn thiện sau đợt 4 | Giá xuất theo từng kho, FIFO trả lại theo lô gốc; email + nhắc việc CRM; người phụ trách CRM; TK khấu trừ lương; lãi lỗ dự án không trùng 62x; HĐĐT thay thế / điều chỉnh / chọn ngày lập / gửi email; in PDF chứng từ + BCTC theo mẫu; bộ triển khai Linux + sao lưu; giao diện tối | **Đã xong (08/12/2026)** — còn: nối nhà cung cấp HĐĐT thật + ký số, HRM gửi lương, cài thử máy chủ thật |
+| Đưa vào dùng | Nhập dữ liệu ban đầu từ Excel (danh mục, số dư đầu kỳ, tồn kho) + đối chiếu; HRM gửi bảng lương sang ERP (đoàn phí riêng) | **Đã xong (08/12/2026)** — còn: deploy HRM lên .com |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 
