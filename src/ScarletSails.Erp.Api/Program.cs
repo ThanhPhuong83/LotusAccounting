@@ -120,6 +120,7 @@ MailTemplateEndpoints.Map(api);
 FinancialCombinedEndpoints.Map(api);
 BankReconEndpoints.Map(api);
 PurchaseXmlEndpoints.Map(api);
+VoucherImportEndpoints.Map(api);
 PayrollPaymentEndpoints.Map(api);
 ProjectExtraEndpoints.Map(api);
 CrmExtraEndpoints.Map(api);

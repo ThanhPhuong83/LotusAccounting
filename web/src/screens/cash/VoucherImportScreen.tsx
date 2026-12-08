@@ -1,0 +1,128 @@
+import { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, Download, ShieldCheck, Upload, XCircle } from 'lucide-react';
+import { DataGrid, type Column } from '../../components/DataGrid';
+import { toast } from '../../components/ui';
+import { download, errorText, get, upload } from '../../lib/api';
+import { fmtDate, fmtMoney } from '../../lib/format';
+import { can } from '../../lib/session';
+import { openVoucher } from './CashScreens';
+
+// ================================================================ Nhập chứng từ thu, chi, báo có, báo nợ, phiếu kế toán từ Excel
+
+type Item = {
+  rows: string; type: string; voucher_no: string | null; date: string | null; partner: string | null; description: string | null; lines: number;
+  amount: number; action: 'create' | 'error'; message: string | null; voucher_id: number | null;
+};
+type Result = {
+  applied: boolean; posted: boolean; rows: number; vouchers: number; errors: number; warnings: number; amount: number;
+  by_type: { type: string; count: number; amount: number }[]; items: Item[];
+};
+type Col = { title: string; required: boolean; hint: string | null };
+
+const TYPE_NAME: Record<string, string> = { PT: 'Phiếu thu', PC: 'Phiếu chi', BC: 'Giấy báo có', BN: 'Giấy báo nợ', PK: 'Phiếu kế toán' };
+
+export function VoucherImportScreen() {
+  const [file, setFile] = useState<File | null>(null);
+  const [post, setPost] = useState(true);
+  const [result, setResult] = useState<Result | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [cols, setCols] = useState<Col[]>([]);
+  const canEdit = can('voucher.edit');
+  const canPost = can('voucher.post');
+
+  useEffect(() => { get<Col[]>('/voucher-import/columns').then(setCols, () => undefined); }, []);
+
+  async function run(apply: boolean) {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const r = await upload<Result>(`/voucher-import?apply=${apply}&post=${post && canPost}`, file);
+      setResult(r);
+      if (r.applied) toast(`Đã nhập ${r.vouchers} chứng từ${r.posted ? ' và ghi sổ' : ''}.`);
+      else if (apply && r.errors > 0) toast(`Có ${r.errors} chứng từ lỗi — chưa ghi chứng từ nào.`, 'error');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const checked = !!result && !result.applied && result.errors === 0;
+  const notes = (result?.items ?? []).filter((i) => i.message).sort((a, b) => (a.action === b.action ? 0 : a.action === 'error' ? -1 : 1));
+  const columns = useMemo<Column<Item>[]>(() => [
+    { key: 'rows', title: 'Dòng Excel', width: 90, align: 'right' },
+    { key: 'type', title: 'Loại', width: 120, value: (r) => TYPE_NAME[r.type] ?? r.type },
+    {
+      key: 'voucher_no', title: 'Số chứng từ', width: 130,
+      render: (r) => (r.voucher_id ? <button type="button" className="link-btn" onClick={() => openVoucher(r.type, r.voucher_id!)}>{r.voucher_no}</button> : r.voucher_no ?? ''),
+    },
+    { key: 'date', title: 'Ngày', width: 100, value: (r) => fmtDate(r.date) },
+    { key: 'partner', title: 'Đối tượng', width: 190 },
+    { key: 'description', title: 'Diễn giải', width: 240 },
+    { key: 'lines', title: 'Số dòng', width: 70, align: 'right' },
+    { key: 'amount', title: 'Số tiền', width: 130, align: 'right', value: (r) => r.amount, render: (r) => fmtMoney(r.amount), total: true },
+    {
+      key: 'action', title: 'Kết quả', width: 100, value: (r) => (r.action === 'error' ? 'Lỗi' : r.message ? 'Lưu ý' : 'Hợp lệ'),
+      render: (r) => <span className={'badge ' + (r.action === 'error' ? 'badge-err' : r.message ? 'badge-warn' : 'badge-ok')}>{r.action === 'error' ? 'Lỗi' : r.message ? 'Lưu ý' : result?.applied ? 'Đã nhập' : 'Hợp lệ'}</span>,
+    },
+    { key: 'message', title: 'Ghi chú', width: 460, cellClass: (r) => (r.action === 'error' ? 'text-err' : r.message ? 'text-warn' : undefined) },
+  ], [result?.applied]);
+
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <button className="btn" onClick={() => download('/voucher-import/template', 'Mau_nhap_chung_tu.xlsx').catch((e) => toast(errorText(e), 'error'))}>
+          <Download size={14} /> Tải tệp mẫu
+        </button>
+        <label className="btn">
+          <Upload size={14} /> {file ? file.name : 'Chọn tệp Excel…'}
+          <input type="file" accept=".xlsx" hidden onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); e.target.value = ''; }} />
+        </label>
+        <label className="tb-field" title={canPost ? '' : 'Bạn không có quyền ghi sổ'}>
+          <input type="checkbox" checked={post && canPost} disabled={!canPost} onChange={(e) => { setPost(e.target.checked); setResult(null); }} /> Ghi sổ luôn
+        </label>
+        <span className="toolbar-sep" />
+        <button className="btn" disabled={!file || busy || !canEdit} onClick={() => run(false)}><ShieldCheck size={14} /> Kiểm tra</button>
+        <button className="btn btn-primary" disabled={!file || busy || !canEdit || !checked} onClick={() => run(true)}
+          title={checked ? '' : 'Bấm Kiểm tra trước; chỉ nhập khi không còn chứng từ lỗi'}>
+          <CheckCircle2 size={14} /> {busy ? 'Đang xử lý…' : 'Nhập vào phần mềm'}
+        </button>
+      </div>
+      <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {!result && (
+          <div className="muted small" style={{ maxWidth: 1100 }}>
+            Mỗi dòng Excel là một dòng hạch toán. Các dòng cùng loại và cùng <b>Số chứng từ</b> gộp thành một chứng từ nhiều dòng; để trống số thì mỗi dòng là một
+            chứng từ, phần mềm tự cấp số. Phiếu thu / báo có: TK Nợ là TK tiền, TK Có là TK đối ứng; phiếu chi / báo nợ ngược lại. Cột bắt buộc:{' '}
+            {cols.filter((c) => c.required).map((c) => c.title).join(', ') || 'Loại chứng từ, Ngày chứng từ, Số tiền'}. Bấm <b>Kiểm tra</b> để xem trước —
+            phần mềm chạy đủ các kiểm tra như khi lập tay (TK chi tiết, đối tượng, kỳ khoá sổ…), chỉ nhập khi không còn lỗi.
+          </div>
+        )}
+        {result && (
+          <div className={'check-strip ' + (result.errors ? 'err' : result.warnings ? 'warn' : 'ok')}>
+            {result.errors ? <XCircle size={14} /> : <CheckCircle2 size={14} />}
+            {result.applied ? 'Đã nhập' : 'Kiểm tra'}: {result.rows} dòng Excel → {result.vouchers} chứng từ hợp lệ, tổng {fmtMoney(result.amount)}
+            {result.by_type.length > 0 && ` (${result.by_type.map((t) => `${t.count} ${TYPE_NAME[t.type]?.toLowerCase() ?? t.type}`).join(', ')})`}
+            {result.errors > 0 ? ` · ${result.errors} chứng từ lỗi — sửa tệp rồi kiểm tra lại (chưa ghi chứng từ nào)` : ''}
+            {result.warnings > 0 ? ` · ${result.warnings} chứng từ có thể trùng — xem phần Lưu ý` : ''}
+            {!result.applied && !result.errors ? ' · bấm Nhập vào phần mềm để ghi' : ''}
+            {result.applied && result.posted ? ' · đã ghi sổ' : ''}
+          </div>
+        )}
+        {notes.length > 0 && (
+          <div className="card" style={{ padding: '6px 10px', maxHeight: 190, overflow: 'auto' }}>
+            <div className="muted small" style={{ marginBottom: 4 }}>{result?.errors ? 'Cần sửa trong tệp:' : 'Lưu ý:'}</div>
+            {notes.map((n) => (
+              <div key={n.rows + n.type + (n.voucher_no ?? '')} className={n.action === 'error' ? 'text-err' : 'text-warn'} style={{ fontSize: 13, lineHeight: 1.6 }}>
+                <b>Dòng {n.rows}</b> · {TYPE_NAME[n.type] ?? n.type}{n.voucher_no ? ` ${n.voucher_no}` : ''} — {n.message?.replace(/^Dòng \d+: /, '')}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="split-fill">
+        <DataGrid rows={result?.items ?? []} columns={columns} rowKey={(r) => `${r.rows}-${r.type}-${r.voucher_no}`} storageKey="voucher-import" totalsOnTop
+          exportName="Ket qua nhap chung tu" emptyText="Tải tệp mẫu, điền chứng từ, chọn tệp rồi bấm Kiểm tra để xem trước" />
+      </div>
+    </div>
+  );
+}

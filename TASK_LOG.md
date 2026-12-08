@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: nhập chứng từ thu / chi / báo có / báo nợ / phiếu kế toán từ Excel (đợt hoàn thiện tự làm, việc 3)
+- `Domain/VoucherImport` (+ 13 test): TypeOf (mã PT… hoặc tên "Phiếu thu", "Ủy nhiệm chi"…), GroupRows (cùng loại + số = một chứng từ, kể cả dòng không liền
+  nhau; số trống = chứng từ riêng), HeaderProblem (cùng ngày / TK ngân hàng / loại tiền / tỷ giá; một TK tiền mỗi phiếu; phiếu thu – chi phải 111x, báo
+  có – nợ 112x, báo đúng chiều khi ghi ngược; thiếu TK đối ứng; phiếu kế toán cần đủ Nợ / Có), CashAccount.
+- API `Features/VoucherImportEndpoints.cs` `/voucher-import`: tệp mẫu (7 dòng ví dụ + trang hướng dẫn), danh sách cột, POST (apply, post): đọc dòng (lỗi đọc →
+  lỗi dòng), gộp, số tay đã có → lỗi, đối tượng / vụ việc theo mã, tài khoản NH theo mã / số tài khoản / TK 112x / duy nhất, lưu từng chứng từ bằng
+  VoucherService trong savepoint (lỗi một chứng từ không hỏng cả lô), đổi "Dòng N" của VoucherService sang dòng Excel, cảnh báo có thể trùng (cùng loại,
+  ngày, số tiền, đối tượng hoặc diễn giải); nhập khi không lỗi, ghi sổ cần quyền voucher.post.
+- Web `cash/VoucherImportScreen.tsx` (Tiền › Nghiệp vụ): tải mẫu, chọn tệp, Ghi sổ luôn, Kiểm tra → Nhập; dòng tóm tắt theo loại, danh sách "Cần sửa" / "Lưu ý"
+  theo dòng Excel, lưới chứng từ (bấm số chứng từ để mở sau khi nhập). CSS `.text-warn`.
+- Kiểm thử: `dotnet test` 259/259; `npx tsc -b` sạch. t057 trên đơn vị riêng (42 kiểm tra): tệp mẫu để nguyên qua kiểm tra (7 dòng → 6 CT); kiểm tra không
+  ghi; 8 dòng → 6 CT gộp PC-T3-9 và UNC001 (dòng 6 + 8); nhập + ghi sổ giữ số tay, 1111 +7,9 tr, BN gắn TK NH, dòng 1331 thuế suất 10% + giá trị chưa
+  thuế, người nộp; tệp 9 dòng: 8 lỗi đúng câu (ghi ngược, thiếu tiền, đối tượng lạ, PK thiếu Có, loại sai, số đã có, 131 thiếu đối tượng, TK tổng hợp) →
+  không ghi gì; 2 TK NH chung 1121 → báo ghi cột; theo mã BIDV / số tài khoản có khoảng trắng; nhập không ghi sổ; lưu ý trùng; thiếu cột 400.
+  Ảnh `w58-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: nhập hoá đơn mua từ tệp XML hoá đơn điện tử (đợt hoàn thiện tự làm, việc 2)
 - Migration `044_purchase_xml_maps.sql`: ghi nhớ ghép dòng hàng (MST người bán + tên dòng chuẩn hoá → item_id) theo đơn vị.
 - `Domain/EInvoiceReader` (+ 4 test): đọc XML theo lược đồ hoá đơn điện tử (DLHDon / TTChung / NDHDon / NBan / NMua / DSHHDVu / TToan / MCCQT, tìm theo

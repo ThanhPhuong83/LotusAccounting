@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-08 — Nhập chứng từ thu, chi, phiếu kế toán từ Excel
+- Màn **Nhập chứng từ thu, chi, phiếu kế toán từ Excel** (Tiền › Nghiệp vụ): phiếu thu, phiếu chi, giấy báo có, giấy báo nợ, phiếu kế toán trong một tệp;
+  các dòng cùng số chứng từ gộp thành một chứng từ nhiều dòng, để trống số thì phần mềm tự cấp.
+- **Kiểm tra** trước khi nhập: chạy đủ các kiểm tra như lập tay (TK chi tiết, đối tượng, kỳ khoá sổ, chiều TK tiền…), danh sách "Cần sửa" ghi đúng dòng Excel,
+  báo chứng từ có thể trùng; chỉ nhập khi không còn lỗi, có thể ghi sổ luôn.
+- Tệp mẫu có dòng ví dụ và trang hướng dẫn; tài khoản ngân hàng nhận theo mã, số tài khoản hoặc TK 112x.
+
 ## 2026-12-08 — Nhập hoá đơn mua từ tệp XML hoá đơn điện tử
 - Màn **Nhập hoá đơn mua từ tệp XML** (Mua hàng › Nghiệp vụ): chọn một hoặc nhiều tệp XML nhà cung cấp gửi, phần mềm đọc người bán, ký hiệu / số / ngày
   hoá đơn, từng dòng hàng, thuế suất, chiết khấu thương mại; tự nhận nhà cung cấp theo mã số thuế (chưa có thì tạo mới).
