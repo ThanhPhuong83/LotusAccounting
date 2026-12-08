@@ -92,9 +92,9 @@ public static class TaxExtraEndpoints
         t.MapGet("/noncash-payments", async (HttpContext ctx, Db db, DateTime from, DateTime to, decimal? threshold) =>
         {
             if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
-            var min = threshold ?? 5_000_000m;
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
+            var min = threshold ?? (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).NoncashThreshold;
             var invoices = (await conn.QueryAsync<Purchase>("""
                 select v.id as "Id", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate", v.invoice_no as "InvoiceNo",
                        v.invoice_date::timestamp as "InvoiceDate", coalesce(v.partner_name, p.name) as "PartnerName", p.tax_code as "TaxCode",
@@ -133,10 +133,12 @@ public static class TaxExtraEndpoints
         }).RequirePerm(Perm.ReportView);
 
         // ---- Lịch hạn nộp (Luật Quản lý thuế): GTGT / TNCN theo tháng hoặc quý, tạm nộp TNDN quý, quyết toán năm, BCTC, lệ phí môn bài.
-        t.MapGet("/calendar", (int? year, string? period) =>
+        t.MapGet("/calendar", async (HttpContext ctx, Db db, int? year, string? period) =>
         {
             var today = DateTime.Today;
-            return Results.Ok(Calendar(year ?? today.Year, period == "Q").Select(x => new
+            await using var conn = await db.OpenAsync();
+            var s = await SystemExtraEndpoints.SettingsAsync(conn, ctx.CompanyId());
+            return Results.Ok(Calendar(year ?? today.Year, (period ?? s.VatPeriod) == "Q", s.Holidays).Select(x => new
             {
                 due_date = x.Due, kind = x.Kind, title = x.Title, days_left = (x.Due - today).Days,
             }));
@@ -149,7 +151,13 @@ public static class TaxExtraEndpoints
     private static async Task<CitPlan> CitAsync(HttpContext ctx, Db db, int year, int quarter, decimal? rate)
     {
         if (quarter is < 1 or > 4) throw new ErpException("Quý phải từ 1 đến 4.");
-        var r = rate ?? 20m;
+        decimal r;
+        if (rate is decimal given) r = given;
+        else
+        {
+            await using var c0 = await db.OpenAsync();
+            r = (await SystemExtraEndpoints.SettingsAsync(c0, ctx.CompanyId())).CitRate;
+        }
         if (r is <= 0 or > 50) throw new ErpException("Thuế suất TNDN không hợp lệ.");
         var qEnd = new DateTime(year, quarter * 3, 1).AddMonths(1).AddDays(-1);
         var quarters = new List<object>();
@@ -177,11 +185,12 @@ public static class TaxExtraEndpoints
         return new CitPlan(year, quarter, qEnd, r, qProfit, ytd, ytdTax, recorded, ytdTax - recorded, quarters);
     }
 
-    /// <summary>Hạn nộp tờ khai / tiền thuế trong năm (hạn rơi thứ Bảy, Chủ nhật lùi sang thứ Hai; chưa tính ngày lễ).</summary>
-    internal static List<(DateTime Due, string Kind, string Title)> Calendar(int y, bool quarterly)
+    /// <summary>Hạn nộp tờ khai / tiền thuế trong năm (hạn rơi thứ Bảy, Chủ nhật, ngày lễ của đơn vị lùi sang ngày làm việc kế tiếp).</summary>
+    internal static List<(DateTime Due, string Kind, string Title)> Calendar(int y, bool quarterly, IReadOnlyCollection<DateTime>? holidays = null)
     {
         var items = new List<(DateTime Due, string Kind, string Title)>();
-        void Add(DateTime d, string kind, string title) => items.Add((NextWorkingDay(d), kind, title));
+        var off = (holidays ?? []).Select(d => d.Date).ToHashSet();
+        void Add(DateTime d, string kind, string title) => items.Add((NextWorkingDay(d, off), kind, title));
         Add(new DateTime(y, 1, 30), "fee", $"Nộp lệ phí môn bài năm {y}");
         Add(new DateTime(y, 3, 31), "annual", $"Quyết toán thuế TNDN, TNCN năm {y - 1}; nộp báo cáo tài chính năm {y - 1}");
         if (quarterly)
@@ -204,9 +213,9 @@ public static class TaxExtraEndpoints
         return items.OrderBy(x => x.Due).ToList();
     }
 
-    private static DateTime NextWorkingDay(DateTime d)
+    private static DateTime NextWorkingDay(DateTime d, HashSet<DateTime> holidays)
     {
-        while (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) d = d.AddDays(1);
+        while (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || holidays.Contains(d.Date)) d = d.AddDays(1);
         return d;
     }
 }

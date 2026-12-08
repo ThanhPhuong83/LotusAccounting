@@ -9,7 +9,7 @@ public sealed record Anomaly(string Rule, string RuleName, string Severity, long
 
 /// <summary>
 /// Soát xét chứng từ bất thường bằng quy tắc (không dùng AI): trùng số hoá đơn mua / bán, quỹ tiền mặt âm, bán dưới giá vốn, hoá đơn mua thiếu
-/// số hoá đơn / mã số thuế, chứng từ nháp tồn lâu, chi tiền mặt lớn. Dùng cho màn Soát xét và làm công cụ tra cứu của trợ lý AI.
+/// số hoá đơn / mã số thuế, chứng từ nháp tồn lâu, chi tiền mặt lớn (số ngày / ngưỡng theo Tuỳ chọn đơn vị). Dùng cho màn Soát xét và làm công cụ tra cứu của trợ lý AI.
 /// </summary>
 public static class AnomalyEndpoints
 {
@@ -20,8 +20,8 @@ public static class AnomalyEndpoints
         ["negative_cash"] = ("Quỹ tiền mặt bị âm", "high"),
         ["below_cost"] = ("Bán dưới giá vốn", "medium"),
         ["purchase_missing_info"] = ("Hoá đơn mua có thuế thiếu số hoá đơn / mã số thuế người bán", "medium"),
-        ["old_draft"] = ("Chứng từ nháp quá 30 ngày chưa ghi sổ", "low"),
-        ["large_cash_payment"] = ("Chi tiền mặt từ 20 triệu đồng", "low"),
+        ["old_draft"] = ("Chứng từ nháp tồn lâu chưa ghi sổ", "low"),
+        ["large_cash_payment"] = ("Chi tiền mặt lớn", "low"),
     };
 
     public static void Map(RouteGroupBuilder api)
@@ -43,7 +43,8 @@ public static class AnomalyEndpoints
 
     internal static async Task<List<Anomaly>> FindAsync(System.Data.IDbConnection conn, int companyId, DateTime from, DateTime to)
     {
-        var p = new { companyId, from, to, today = DateTime.Today };
+        var s = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
+        var p = new { companyId, from, to, today = DateTime.Today, draftAge = s.DraftAgeDays, largeCash = s.LargeCashThreshold };
         var list = new List<Anomaly>();
         async Task Add(string rule, string sql)
         {
@@ -129,16 +130,17 @@ public static class AnomalyEndpoints
         await Add("old_draft", $"""
             select {Cols}, coalesce(v.total_amount_vnd, 0) as "Amount", 'Nháp đã ' || (@today::date - v.voucher_date) || ' ngày' as "Detail"
             from vouchers v left join partners pt on pt.id = v.partner_id
-            where v.company_id = @companyId and v.status = 'draft' and v.voucher_date <= @to and v.voucher_date < @today::date - 30
+            where v.company_id = @companyId and v.status = 'draft' and v.voucher_date <= @to and v.voucher_date < @today::date - @draftAge
             order by v.voucher_date, v.voucher_no
             """);
 
         // Phiếu chi tiền mặt từ 20 triệu (đối chiếu quy định thanh toán không dùng tiền mặt).
         await Add("large_cash_payment", $"""
-            select {Cols}, v.total_amount_vnd as "Amount", coalesce(v.description, '') as "Detail"
+            select {Cols}, v.total_amount_vnd as "Amount",
+                   'Từ ngưỡng ' || to_char(@largeCash, 'FM999G999G999G999') || ' đ' || coalesce(' — ' || nullif(v.description, ''), '') as "Detail"
             from vouchers v left join partners pt on pt.id = v.partner_id
             where v.company_id = @companyId and v.status = 'posted' and v.voucher_type = 'PC' and v.posting_date between @from and @to
-              and v.total_amount_vnd >= 20000000
+              and v.total_amount_vnd >= @largeCash
             order by v.total_amount_vnd desc
             """);
         return list;

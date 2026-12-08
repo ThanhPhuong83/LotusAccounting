@@ -143,21 +143,22 @@ public static partial class AssistantTools
 
         new("tax_deadlines",
             "Các hạn nộp thuế sắp tới (tờ khai GTGT, TNCN, tạm nộp TNDN, quyết toán năm, lệ phí môn bài) tính từ hôm nay.",
-            new() { ["period"] = E("Kỳ kê khai GTGT của đơn vị (mặc định theo tháng).", "M", "Q"), ["count"] = I("Số hạn tối đa 1–12 (mặc định 5).") }, [],
-            (c, co, a) =>
+            new() { ["period"] = E("Kỳ kê khai GTGT (mặc định theo Tuỳ chọn đơn vị).", "M", "Q"), ["count"] = I("Số hạn tối đa 1–12 (mặc định 5).") }, [],
+            async (c, co, a) =>
             {
-                var quarterly = a.Choice("period", "M", "M", "Q") == "Q";
+                var s = await SystemExtraEndpoints.SettingsAsync(c, co);
+                var quarterly = a.Choice("period", s.VatPeriod, "M", "Q") == "Q";
                 var n = a.Int("count", 5, 1, 12);
                 var today = DateTime.Today;
-                var items = TaxExtraEndpoints.Calendar(today.Year - 1, quarterly).Concat(TaxExtraEndpoints.Calendar(today.Year, quarterly))
-                    .Concat(TaxExtraEndpoints.Calendar(today.Year + 1, quarterly)).Where(x => x.Due >= today).OrderBy(x => x.Due).Take(n)
+                var items = Enumerable.Range(today.Year - 1, 3).SelectMany(y => TaxExtraEndpoints.Calendar(y, quarterly, s.Holidays))
+                    .Where(x => x.Due >= today).OrderBy(x => x.Due).Take(n)
                     .Select(x => new { due_date = x.Due, title = x.Title, days_left = (x.Due - today).Days });
-                return Task.FromResult<object>(new { today, deadlines = items, note = "Chưa tính ngày lễ; hạn rơi thứ Bảy, Chủ nhật lùi sang thứ Hai." });
+                return new { today, vat_period = quarterly ? "quý" : "tháng", deadlines = items, note = "Hạn rơi thứ Bảy, Chủ nhật, ngày lễ của đơn vị lùi sang ngày làm việc kế tiếp." };
             }),
 
         new("voucher_anomalies",
             "Soát xét chứng từ bất thường trong kỳ: trùng số hoá đơn mua / bán, quỹ tiền mặt âm, bán dưới giá vốn, hoá đơn mua thiếu số hoá đơn / mã số thuế, " +
-            "chứng từ nháp tồn lâu, chi tiền mặt từ 20 triệu.",
+            "chứng từ nháp tồn lâu, chi tiền mặt lớn (ngưỡng theo Tuỳ chọn đơn vị).",
             new() { ["from"] = From, ["to"] = To, ["top"] = I("Số dòng chi tiết tối đa 1–50 (mặc định 20).") }, ["from", "to"],
             async (c, co, a) =>
             {

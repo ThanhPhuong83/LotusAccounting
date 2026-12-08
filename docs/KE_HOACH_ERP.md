@@ -33,6 +33,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Menu Dự án | Dự toán chi phí dự án (033), tình hình thực hiện dự án, kết chuyển giá vốn dự án 154 → 632 | **Đã xong (08/12/2026)** |
 | Menu CRM | Phân hạng khách hàng + lịch chăm sóc hàng loạt, hiệu quả bán hàng (người phụ trách, nguồn, lý do thua), báo giá từ cơ hội | **Đã xong (08/12/2026)** |
 | Menu Trợ lý AI | 8 công cụ tra cứu mới, nhận xét tình hình tài chính bằng AI, soát xét chứng từ bất thường (quy tắc) | **Đã xong (08/12/2026)** |
+| Menu Hệ thống | Tuỳ chọn đơn vị (034) dùng ở Thuế / Soát xét, nhật ký hệ thống + đăng nhập, sao lưu dữ liệu đơn vị ra Excel | **Đã xong (08/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

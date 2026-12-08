@@ -1,0 +1,188 @@
+using System.Data;
+using ClosedXML.Excel;
+using Dapper;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+/// <summary>Tuỳ chọn đơn vị: kỳ kê khai GTGT, thuế suất TNDN, ngưỡng thanh toán không dùng tiền mặt / chi tiền mặt lớn, số ngày nháp tồn, ngày lễ.</summary>
+public sealed record CompanySettings(string VatPeriod, decimal CitRate, decimal NoncashThreshold, decimal LargeCashThreshold, int DraftAgeDays, List<DateTime> Holidays)
+{
+    public static readonly CompanySettings Default = new("M", 20, 5_000_000, 20_000_000, 30, []);
+}
+
+public sealed record CompanySettingsInput(string? VatPeriod, decimal? CitRate, decimal? NoncashThreshold, decimal? LargeCashThreshold, int? DraftAgeDays, List<DateTime>? Holidays);
+
+/// <summary>Hệ thống: tuỳ chọn đơn vị, nhật ký hệ thống (thao tác + đăng nhập), sao lưu dữ liệu đơn vị ra Excel.</summary>
+public static class SystemExtraEndpoints
+{
+    private sealed record SettingsRow(string VatPeriod, decimal CitRate, decimal NoncashThreshold, decimal LargeCashThreshold, int DraftAgeDays);
+
+    internal static async Task<CompanySettings> SettingsAsync(IDbConnection conn, int companyId)
+    {
+        var r = await conn.QuerySingleOrDefaultAsync<SettingsRow>("""
+            select vat_period as "VatPeriod", cit_rate as "CitRate", noncash_threshold as "NoncashThreshold", large_cash_threshold as "LargeCashThreshold",
+                   draft_age_days as "DraftAgeDays"
+            from company_settings where company_id = @companyId
+            """, new { companyId });
+        if (r is null) return CompanySettings.Default;
+        var holidays = (await conn.QueryAsync<DateTime>(
+            "select d::timestamp from company_settings, unnest(holidays) d where company_id = @companyId order by d", new { companyId })).ToList();
+        return new CompanySettings(r.VatPeriod, r.CitRate, r.NoncashThreshold, r.LargeCashThreshold, r.DraftAgeDays, holidays);
+    }
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("/system").RequireAuthorization().CompanyScope();
+
+        g.MapGet("/settings", async (HttpContext ctx, Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await SettingsAsync(conn, ctx.CompanyId()));
+        });
+
+        g.MapPut("/settings", async (HttpContext ctx, Db db, CompanySettingsInput i) =>
+        {
+            var cur = CompanySettings.Default;
+            var vat = (i.VatPeriod ?? cur.VatPeriod).Trim().ToUpperInvariant();
+            if (vat is not ("M" or "Q")) throw new ErpException("Kỳ kê khai GTGT phải là tháng (M) hoặc quý (Q).");
+            var cit = i.CitRate ?? cur.CitRate;
+            if (cit is <= 0 or > 50) throw new ErpException("Thuế suất TNDN từ trên 0 đến 50%.");
+            var noncash = i.NoncashThreshold ?? cur.NoncashThreshold;
+            var largeCash = i.LargeCashThreshold ?? cur.LargeCashThreshold;
+            if (noncash <= 0 || largeCash <= 0) throw new ErpException("Ngưỡng tiền phải lớn hơn 0.");
+            var draft = i.DraftAgeDays ?? cur.DraftAgeDays;
+            if (draft is < 1 or > 365) throw new ErpException("Số ngày chứng từ nháp tồn từ 1 đến 365.");
+            var holidays = (i.Holidays ?? []).Select(d => d.Date).Distinct().OrderBy(d => d).ToArray();
+            if (holidays.Length > 100) throw new ErpException("Tối đa 100 ngày lễ.");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await conn.ExecuteAsync("""
+                insert into company_settings(company_id, vat_period, cit_rate, noncash_threshold, large_cash_threshold, draft_age_days, holidays, updated_by, updated_at)
+                values (@companyId, @vat, @cit, @noncash, @largeCash, @draft, @holidays::date[], @u, now())
+                on conflict (company_id) do update set vat_period = excluded.vat_period, cit_rate = excluded.cit_rate,
+                    noncash_threshold = excluded.noncash_threshold, large_cash_threshold = excluded.large_cash_threshold,
+                    draft_age_days = excluded.draft_age_days, holidays = excluded.holidays, updated_by = excluded.updated_by, updated_at = now()
+                """, new { companyId, vat, cit, noncash, largeCash, draft, holidays, u = ctx.UserId() });
+            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "settings", companyId,
+                $"GTGT {vat}, TNDN {cit}%, ngưỡng {noncash:0} / {largeCash:0}, nháp {draft} ngày, {holidays.Length} ngày lễ");
+            return Results.Ok(await SettingsAsync(conn, companyId));
+        }).RequirePerm(Perm.SysAdmin);
+
+        // ---- Nhật ký hệ thống: thao tác của đơn vị đang chọn + đăng nhập (không gắn đơn vị).
+        g.MapGet("/audit", async (HttpContext ctx, Db db, DateTime? from, DateTime? to, int? userId, string? entity, string? action, string? q) =>
+        {
+            var toDate = (to ?? DateTime.Today).Date;
+            var fromDate = (from ?? toDate.AddDays(-30)).Date;
+            if (fromDate > toDate) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            await using var conn = await db.OpenAsync();
+            var p = new
+            {
+                companyId = ctx.CompanyId(), fromDate, toEnd = toDate.AddDays(1), userId,
+                entity = string.IsNullOrWhiteSpace(entity) ? null : entity.Trim(), action = string.IsNullOrWhiteSpace(action) ? null : action.Trim(),
+                q = string.IsNullOrWhiteSpace(q) ? null : q.Trim(),
+            };
+            const string Where = """
+                where (a.company_id = @companyId or (a.company_id is null and a.entity = 'auth')) and a.at >= @fromDate and a.at < @toEnd
+                  and (@userId::int is null or a.user_id = @userId) and (@entity::text is null or a.entity = @entity) and (@action::text is null or a.action = @action)
+                  and (@q::text is null or a.detail ilike '%' || @q || '%' or a.entity_id ilike '%' || @q || '%')
+                """;
+            var rows = await conn.QueryAsync($"""
+                select a.id, a.at, a.user_id, u.username, u.full_name, a.action, a.entity, a.entity_id, a.detail
+                from audit_log a left join users u on u.id = a.user_id
+                {Where}
+                order by a.at desc, a.id desc limit 2000
+                """, p);
+            var total = await conn.ExecuteScalarAsync<long>($"select count(*) from audit_log a {Where}", p);
+            var byUser = await conn.QueryAsync($"""
+                select coalesce(u.full_name, u.username, '(không xác định)') as name, count(*) as count,
+                       count(*) filter (where a.action = 'login') as logins, count(*) filter (where a.action = 'login_failed') as failed
+                from audit_log a left join users u on u.id = a.user_id {Where} group by 1 order by 2 desc
+                """, p);
+            return Results.Ok(new { total, rows, by_user = byUser });
+        }).RequirePerm(Perm.SysAdmin);
+
+        // ---- Sao lưu dữ liệu đơn vị ra Excel: danh mục, số dư đầu kỳ, chứng từ, bút toán, dòng hàng.
+        g.MapGet("/backup", async (HttpContext ctx, Db db) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var company = await conn.QuerySingleAsync<(string Code, string Name, string? TaxCode, DateTime StartDate)>(
+                "select code, name, tax_code, start_date::timestamp from companies where id = @companyId", new { companyId });
+            var sheets = new (string Name, string Sql)[]
+            {
+                ("He thong TK", "select code as \"Mã TK\", name as \"Tên TK\", parent_code as \"TK cấp trên\", is_active as \"Đang dùng\" from accounts where company_id = @companyId order by code"),
+                ("Doi tuong", """
+                    select p.code as "Mã", p.name as "Tên", p.tax_code as "MST", p.address as "Địa chỉ", p.phone as "Điện thoại", p.email as "Email",
+                           p.is_customer as "Khách hàng", p.is_supplier as "Nhà cung cấp", p.is_employee as "Nhân viên", p.bank_account_no as "Số TK NH",
+                           p.bank_name as "Ngân hàng", p.payment_terms_days as "Hạn nợ (ngày)", p.credit_limit as "Hạn mức nợ", p.is_active as "Đang dùng"
+                    from partners p where p.company_id = @companyId order by p.code
+                    """),
+                ("Mat hang", """
+                    select i.code as "Mã", i.name as "Tên", i.unit as "ĐVT", i.item_type as "Loại", g.code as "Nhóm", i.vat_rate as "Thuế suất",
+                           i.sale_price as "Giá bán", i.purchase_price as "Giá mua", i.min_stock as "Tồn tối thiểu", i.max_stock as "Tồn tối đa",
+                           i.cost_method as "Tính giá", i.is_active as "Đang dùng"
+                    from items i left join item_groups g on g.id = i.group_id where i.company_id = @companyId order by i.code
+                    """),
+                ("Kho", "select code as \"Mã kho\", name as \"Tên kho\", is_active as \"Đang dùng\" from warehouses where company_id = @companyId order by code"),
+                ("Vu viec", """
+                    select code as "Mã", name as "Tên", status as "Trạng thái", contract_value as "Giá trị HĐ", start_date::timestamp as "Bắt đầu",
+                           end_date::timestamp as "Kết thúc" from jobs where company_id = @companyId order by code
+                    """),
+                ("So du dau ky", """
+                    select o.account as "TK", p.code as "Đối tượng", o.debit as "Dư Nợ", o.credit as "Dư Có", o.currency as "Loại tiền"
+                    from opening_balances o left join partners p on p.id = o.partner_id where o.company_id = @companyId order by o.account, p.code
+                    """),
+                ("Ton dau ky", """
+                    select i.code as "Mặt hàng", w.code as "Kho", o.quantity as "Số lượng", o.value as "Giá trị", o.lot_no as "Số lô"
+                    from item_openings o join items i on i.id = o.item_id join warehouses w on w.id = o.warehouse_id where o.company_id = @companyId order by i.code, w.code
+                    """),
+                ("Chung tu", """
+                    select v.voucher_type as "Loại", v.voucher_no as "Số", v.voucher_date::timestamp as "Ngày", v.posting_date::timestamp as "Ngày hạch toán",
+                           p.code as "Đối tượng", coalesce(v.partner_name, p.name) as "Tên đối tượng", v.description as "Diễn giải", v.currency as "Tiền",
+                           v.exchange_rate as "Tỷ giá", v.total_amount_vnd as "Tổng VND", v.invoice_series as "Ký hiệu HĐ", v.invoice_no as "Số HĐ", v.status as "Trạng thái"
+                    from vouchers v left join partners p on p.id = v.partner_id where v.company_id = @companyId order by v.posting_date, v.voucher_no
+                    """),
+                ("But toan", """
+                    select v.voucher_no as "Số CT", v.posting_date::timestamp as "Ngày", l.line_no as "Dòng", l.debit_account as "TK Nợ", l.credit_account as "TK Có",
+                           l.amount as "Số tiền", l.amount_vnd as "Số tiền VND", p.code as "Đối tượng", j.code as "Vụ việc", l.description as "Diễn giải"
+                    from voucher_lines l join vouchers v on v.id = l.voucher_id left join partners p on p.id = l.partner_id left join jobs j on j.id = l.job_id
+                    where v.company_id = @companyId order by v.posting_date, v.voucher_no, l.line_no
+                    """),
+                ("Dong hang", """
+                    select v.voucher_no as "Số CT", t.line_no as "Dòng", i.code as "Mặt hàng", w.code as "Kho", t.quantity as "Số lượng", t.unit_price as "Đơn giá",
+                           t.amount as "Thành tiền", t.discount_amount as "Chiết khấu", t.vat_rate as "Thuế suất", t.vat_amount as "Tiền thuế", t.cost_amount as "Giá vốn"
+                    from trade_lines t join vouchers v on v.id = t.voucher_id join items i on i.id = t.item_id left join warehouses w on w.id = t.warehouse_id
+                    where v.company_id = @companyId order by v.posting_date, v.voucher_no, t.line_no
+                    """),
+            };
+            using var wb = new XLWorkbook();
+            var info = wb.Worksheets.Add("Thong tin");
+            info.Cell(1, 1).Value = "Sao lưu dữ liệu đơn vị";
+            info.Cell(1, 1).Style.Font.Bold = true;
+            info.Cell(2, 1).Value = "Đơn vị"; info.Cell(2, 2).Value = $"{company.Code} — {company.Name}";
+            info.Cell(3, 1).Value = "Mã số thuế"; info.Cell(3, 2).Value = company.TaxCode ?? "";
+            info.Cell(4, 1).Value = "Ngày bắt đầu"; info.Cell(4, 2).Value = company.StartDate; info.Cell(4, 2).Style.DateFormat.Format = "dd/MM/yyyy";
+            info.Cell(5, 1).Value = "Thời điểm sao lưu"; info.Cell(5, 2).Value = DateTime.Now; info.Cell(5, 2).Style.DateFormat.Format = "dd/MM/yyyy HH:mm";
+            var row = 7;
+            info.Cell(row++, 1).Value = "Trang tính";
+            foreach (var (name, sql) in sheets)
+            {
+                using var reader = await conn.ExecuteReaderAsync(sql, new { companyId });
+                var dt = new DataTable();
+                dt.Load(reader);
+                if (dt.Rows.Count > Excel.MaxRows) throw new ErpException($"Trang {name} có {dt.Rows.Count:N0} dòng, vượt giới hạn {Excel.MaxRows:N0}.");
+                var ws = wb.Worksheets.Add(name);
+                if (dt.Columns.Count > 0) ws.Cell(1, 1).InsertTable(dt, name.Replace(" ", ""), true);
+                ws.SheetView.FreezeRows(1);
+                ws.Columns().AdjustToContents(1, Math.Min(dt.Rows.Count + 1, 200), 8, 60);
+                info.Cell(row, 1).Value = name; info.Cell(row++, 2).Value = dt.Rows.Count;
+            }
+            info.Columns().AdjustToContents();
+            using var ms = new MemoryStream();
+            wb.SaveAs(ms);
+            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "export", "backup", companyId, $"{ms.Length / 1024:N0} KB");
+            return Results.File(ms.ToArray(), Excel.ContentType, $"Sao_luu_{company.Code}_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
+        }).RequirePerm(Perm.SysAdmin);
+    }
+}

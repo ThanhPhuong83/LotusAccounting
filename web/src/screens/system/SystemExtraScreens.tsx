@@ -1,0 +1,220 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { DatabaseBackup, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { DataGrid, type Column } from '../../components/DataGrid';
+import { DateInput, MoneyInput } from '../../components/inputs';
+import { toast } from '../../components/ui';
+import { download, errorText, get, put } from '../../lib/api';
+import { fmtDateTime, isoToday } from '../../lib/format';
+import { can } from '../../lib/session';
+
+export type CompanySettings = {
+  vat_period: 'M' | 'Q'; cit_rate: number; noncash_threshold: number; large_cash_threshold: number; draft_age_days: number; holidays: string[];
+};
+
+/** Tuỳ chọn đơn vị (dùng làm mặc định ở màn Thuế, Soát xét). */
+export function useCompanySettings() {
+  const [s, setS] = useState<CompanySettings | null>(null);
+  useEffect(() => {
+    get<CompanySettings>('/system/settings').then(setS, () => setS(null));
+  }, []);
+  return s;
+}
+
+// ================================================================ Tuỳ chọn đơn vị
+
+export function CompanySettingsScreen() {
+  const [s, setS] = useState<CompanySettings | null>(null);
+  const [holidays, setHolidays] = useState<(string | null)[]>([]);
+  const [busy, setBusy] = useState(false);
+  const canEdit = can('sys.admin');
+  const load = useCallback(async () => {
+    try {
+      const r = await get<CompanySettings>('/system/settings');
+      setS(r);
+      setHolidays(r.holidays.map((d) => d.slice(0, 10)));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+  async function save() {
+    if (!s) return;
+    setBusy(true);
+    try {
+      const r = await put<CompanySettings>('/system/settings', { ...s, holidays: holidays.filter(Boolean) });
+      setS(r);
+      setHolidays(r.holidays.map((d) => d.slice(0, 10)));
+      toast('Đã lưu tuỳ chọn đơn vị.');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!s) return <div className="muted pad">Đang tải…</div>;
+  const set = (patch: Partial<CompanySettings>) => setS({ ...s, ...patch });
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <button className="btn btn-primary" disabled={busy || !canEdit} onClick={save}><Save size={15} /> Lưu</button>
+        <button className="icon-btn" title="Tải lại" onClick={load}><RefreshCw size={16} /></button>
+        <span className="toolbar-sep" />
+        <span className="muted small">Áp dụng cho đơn vị đang chọn.</span>
+      </div>
+      <div className="split-fill" style={{ overflow: 'auto' }}>
+        <div className="from-inv-wrap" style={{ maxWidth: 820, padding: '12px 16px' }}>
+          <div className="panel-title">Thuế</div>
+          <div className="form-grid">
+            <label className="fld"><span>Kỳ kê khai thuế GTGT</span>
+              <select className="inp" value={s.vat_period} disabled={!canEdit} onChange={(e) => set({ vat_period: e.target.value as 'M' | 'Q' })}>
+                <option value="M">Theo tháng</option><option value="Q">Theo quý</option>
+              </select>
+            </label>
+            <label className="fld"><span>Thuế suất TNDN (%)</span><MoneyInput value={s.cit_rate} decimals={2} disabled={!canEdit} onChange={(v) => set({ cit_rate: v ?? 20 })} /></label>
+            <label className="fld"><span>Hoá đơn mua phải thanh toán không dùng tiền mặt từ (đ)</span>
+              <MoneyInput value={s.noncash_threshold} disabled={!canEdit} onChange={(v) => set({ noncash_threshold: v ?? 5_000_000 })} /></label>
+          </div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Soát xét chứng từ</div>
+          <div className="form-grid">
+            <label className="fld"><span>Chi tiền mặt lớn từ (đ)</span><MoneyInput value={s.large_cash_threshold} disabled={!canEdit} onChange={(v) => set({ large_cash_threshold: v ?? 20_000_000 })} /></label>
+            <label className="fld"><span>Chứng từ nháp tồn quá (ngày)</span><MoneyInput value={s.draft_age_days} decimals={0} disabled={!canEdit} onChange={(v) => set({ draft_age_days: v ?? 30 })} /></label>
+          </div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Ngày lễ, ngày nghỉ (lùi hạn nộp thuế sang ngày làm việc kế tiếp)</div>
+          <table className="plain-table" style={{ maxWidth: 420 }}>
+            <tbody>
+              {holidays.map((d, i) => (
+                <tr key={i}>
+                  <td><DateInput value={d} onChange={(v) => setHolidays((h) => h.map((x, k) => (k === i ? v : x)))} /></td>
+                  <td style={{ width: 40 }}><button className="icon-btn" title="Xoá" disabled={!canEdit} onClick={() => setHolidays((h) => h.filter((_, k) => k !== i))}><Trash2 size={15} /></button></td>
+                </tr>
+              ))}
+              {holidays.length === 0 && <tr><td className="muted">Chưa khai ngày lễ.</td></tr>}
+            </tbody>
+          </table>
+          <button className="btn btn-sm" disabled={!canEdit} onClick={() => setHolidays((h) => [...h, isoToday()])}><Plus size={14} /> Thêm ngày lễ</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ================================================================ Nhật ký hệ thống
+
+type AuditRow = { id: number; at: string; user_id: number | null; username: string | null; full_name: string | null; action: string; entity: string; entity_id: string | null; detail: string | null };
+type AuditData = { total: number; rows: AuditRow[]; by_user: { name: string; count: number; logins: number; failed: number }[] };
+
+const ACTION: Record<string, string> = {
+  create: 'Thêm', update: 'Sửa', delete: 'Xoá', post: 'Ghi sổ', unpost: 'Bỏ ghi sổ', run: 'Chạy', undo: 'Huỷ chạy', status: 'Đổi trạng thái',
+  login: 'Đăng nhập', login_failed: 'Đăng nhập sai', login_blocked: 'Đăng nhập tài khoản khoá', export: 'Xuất dữ liệu', finish: 'Chốt / xử lý', bulk: 'Tạo hàng loạt',
+};
+const ENTITY: Record<string, string> = {
+  voucher: 'Chứng từ', auth: 'Đăng nhập', 'period-end': 'Cuối kỳ', items: 'Mặt hàng', partners: 'Đối tượng', jobs: 'Vụ việc', accounts: 'Tài khoản',
+  order: 'Đơn hàng', payroll: 'Bảng lương', settings: 'Tuỳ chọn đơn vị', backup: 'Sao lưu', stocktake: 'Kiểm kê kho', 'asset-count': 'Kiểm kê tài sản',
+  bom: 'Định mức NVL', 'job-estimate': 'Dự toán dự án', 'crm-activity': 'Chăm sóc khách hàng', fixed_assets: 'Tài sản', einvoices: 'Hoá đơn điện tử',
+  company: 'Đơn vị', companies: 'Đơn vị', users: 'Người dùng', roles: 'Vai trò', api_keys: 'Khoá API', payroll_mappings: 'Bộ phận → TK lương',
+  warehouses: 'Kho', item_groups: 'Nhóm hàng', 'hr-cost': 'Chi phí nhân sự', 'cash-request': 'Đề nghị thu chi', 'credit': 'Hạn mức nợ',
+};
+
+export function AuditLogScreen() {
+  const [from, setFrom] = useState<string | null>(() => { const d = new Date(); d.setDate(d.getDate() - 30); return d.toISOString().slice(0, 10); });
+  const [to, setTo] = useState<string | null>(isoToday());
+  const [action, setAction] = useState('');
+  const [entity, setEntity] = useState('');
+  const [q, setQ] = useState('');
+  const [data, setData] = useState<AuditData | null>(null);
+  const [loading, setLoading] = useState(false);
+  async function load() {
+    setLoading(true);
+    try {
+      setData(await get<AuditData>('/system/audit', { from, to, action: action || null, entity: entity || null, q: q.trim() || null }));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const columns = useMemo<Column<AuditRow>[]>(() => [
+    { key: 'at', title: 'Thời điểm', width: 150, value: (r) => fmtDateTime(r.at) },
+    { key: 'full_name', title: 'Người dùng', width: 170, value: (r) => r.full_name ?? r.username ?? '(không xác định)' },
+    { key: 'action', title: 'Thao tác', width: 150, value: (r) => ACTION[r.action] ?? r.action, cellClass: (r) => (r.action === 'login_failed' || r.action === 'login_blocked' || r.action === 'delete' ? 'text-err' : undefined) },
+    { key: 'entity', title: 'Đối tượng', width: 150, value: (r) => ENTITY[r.entity] ?? r.entity },
+    { key: 'entity_id', title: 'Mã', width: 90 },
+    { key: 'detail', title: 'Chi tiết', width: 460 },
+  ], []);
+  const userCols = useMemo<Column<AuditData['by_user'][number]>[]>(() => [
+    { key: 'name', title: 'Người dùng', width: 170 },
+    { key: 'count', title: 'Thao tác', type: 'number', width: 80, total: true },
+    { key: 'logins', title: 'Đăng nhập', type: 'number', width: 84, total: true },
+    { key: 'failed', title: 'Sai mật khẩu', type: 'number', width: 96, total: true, cellClass: (r) => (r.failed > 0 ? 'text-err' : undefined) },
+  ], []);
+  return (
+    <div className="split">
+      <div className="toolbar from-inv-bar">
+        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+        <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+        <select className="inp tb-select" aria-label="Thao tác" value={action} onChange={(e) => setAction(e.target.value)}>
+          <option value="">Mọi thao tác</option>
+          {Object.entries(ACTION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <select className="inp tb-select" aria-label="Đối tượng" value={entity} onChange={(e) => setEntity(e.target.value)}>
+          <option value="">Mọi đối tượng</option>
+          {Object.entries(ENTITY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <label className="tb-field">Tìm <input className="inp" style={{ width: 180 }} value={q} placeholder="số chứng từ, tên, IP…" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load()} /></label>
+        <button className="btn btn-primary" onClick={load}><RefreshCw size={14} /> Xem</button>
+        <span className="toolbar-sep" />
+        <span className="muted small">{data ? `${data.total.toLocaleString('vi-VN')} dòng${data.total > data.rows.length ? `, hiện ${data.rows.length} dòng mới nhất` : ''}` : ''}</span>
+      </div>
+      <div className="two-pane" style={{ gridTemplateColumns: 'minmax(0, 1fr) 380px' }}>
+        <DataGrid rows={data?.rows ?? []} columns={columns} rowKey={(r) => r.id} loading={loading}
+          rowClass={(r) => (r.action === 'login_failed' ? 'row-overdue' : undefined)}
+          storageKey="sys-audit" exportName={`Nhat ky he thong ${from}_${to}`} emptyText="Không có nhật ký trong khoảng đã chọn" />
+        <DataGrid rows={data?.by_user ?? []} columns={userCols} rowKey={(r) => r.name} totalsOnTop storageKey="sys-audit-users" exportName="Nhat ky theo nguoi dung" emptyText="—" />
+      </div>
+    </div>
+  );
+}
+
+// ================================================================ Sao lưu dữ liệu đơn vị
+
+export function BackupScreen() {
+  const [busy, setBusy] = useState(false);
+  const [last, setLast] = useState<string | null>(null);
+  async function go() {
+    setBusy(true);
+    try {
+      await download('/system/backup', `Sao_luu_${isoToday()}.xlsx`);
+      setLast(new Date().toISOString());
+      toast('Đã tải tệp sao lưu.');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="split">
+      <div className="split-fill" style={{ overflow: 'auto' }}>
+        <div className="from-inv-wrap" style={{ maxWidth: 760, padding: '14px 18px' }}>
+          <div className="panel-title">Sao lưu dữ liệu đơn vị ra Excel</div>
+          <p>Tải về một tệp Excel gồm toàn bộ dữ liệu kế toán của đơn vị đang chọn — để lưu trữ, đối chiếu hoặc chuyển sang phần mềm khác:</p>
+          <ul>
+            <li>Hệ thống tài khoản, đối tượng (khách hàng, nhà cung cấp, nhân viên), mặt hàng, kho, vụ việc</li>
+            <li>Số dư đầu kỳ, tồn kho đầu kỳ</li>
+            <li>Chứng từ, bút toán từng dòng, dòng hàng của chứng từ mua / bán / kho</li>
+          </ul>
+          <p className="muted small">Tệp chứa dữ liệu nhạy cảm của đơn vị — chỉ quản trị hệ thống tải được, mỗi lần tải đều ghi vào nhật ký hệ thống. Đây là bản xuất để lưu trữ; sao lưu CSDL định kỳ vẫn do máy chủ thực hiện.</p>
+          <button className="btn btn-primary" disabled={busy || !can('sys.admin')} onClick={go}><DatabaseBackup size={15} /> {busy ? 'Đang tạo tệp…' : 'Tải tệp sao lưu'}</button>
+          {last && <span className="muted small" style={{ marginLeft: 10 }}>Đã tải lúc {fmtDateTime(last)}</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+

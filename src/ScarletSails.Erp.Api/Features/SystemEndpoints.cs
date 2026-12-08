@@ -54,16 +54,23 @@ public static class SystemEndpoints
                        u.is_admin as "IsAdmin", u.is_active as "IsActive", coalesce(r.permissions, '{}') as "Permissions"
                 from users u left join roles r on r.id = u.role_id where lower(u.username) = @username
                 """, new { username });
+            var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
             if (user is null || !PasswordHasher.Verify(input.Password ?? "", user.PasswordHash))
             {
+                await Audit.WriteAsync(conn, null, null, user?.Id, "login_failed", "auth", null, $"{username} — {ip}");
                 Failures.AddOrUpdate(key, _ => (1, DateTime.UtcNow),
                     (_, old) => DateTime.UtcNow - old.first > TimeSpan.FromMinutes(10) ? (1, DateTime.UtcNow) : (old.count + 1, old.first));
                 throw new ErpException("Tên đăng nhập hoặc mật khẩu không đúng.", 401);
             }
-            if (!user.IsActive) throw new ErpException("Tài khoản đã bị khoá.", 403);
+            if (!user.IsActive)
+            {
+                await Audit.WriteAsync(conn, null, null, user.Id, "login_blocked", "auth", null, $"{username} — {ip}");
+                throw new ErpException("Tài khoản đã bị khoá.", 403);
+            }
             Failures.TryRemove(key, out _);
 
             await conn.ExecuteAsync("update users set last_login_at = now() where id = @Id", new { user.Id });
+            await Audit.WriteAsync(conn, null, null, user.Id, "login", "auth", null, $"{username} — {ip}");
             var perms = user.IsAdmin ? Perm.All : user.Permissions;
             var (token, expires) = tokens.Create(user.Id, user.Username, user.FullName, user.IsAdmin, perms);
             return Results.Ok(new

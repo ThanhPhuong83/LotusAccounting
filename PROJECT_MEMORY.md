@@ -213,6 +213,11 @@
 - `/reports/account-summary` một truy vấn cho mọi kiểu nhóm (khoá text): số dư đầu kỳ không có vụ việc / khế ước → vào dòng rỗng; nhóm khế ước bù
   `loan_contracts.opening_balance`. CTGS đếm chứng từ gốc bằng truy vấn riêng (không lấy max theo cặp TK).
 
+## Hệ thống bổ sung (08/12/2026)
+- Tuỳ chọn đơn vị đọc qua `SystemExtraEndpoints.SettingsAsync(conn, companyId)` (không có dòng = `CompanySettings.Default`). Dapper KHÔNG ghép được cột
+  mảng (date[]) vào constructor record → đọc ngày lễ bằng truy vấn unnest riêng.
+- audit_log: đăng nhập ghi company_id null, entity "auth"; màn Nhật ký lấy của đơn vị đang chọn + đăng nhập.
+
 ## Trợ lý AI bổ sung (08/12/2026)
 - Công cụ trợ lý: `AssistantTools.All` = Core + Extra (Lazy) — thêm công cụ mới vào `AssistantTools.Extra.cs`; test khẳng định số lượng (17).
 - Kiểm công cụ không cần khoá Claude: `POST /api/assistant/tools/{name}` (sys.admin). Nhận xét tài chính: `GET /assistant/insights/data` xem số liệu gửi đi.

@@ -9,6 +9,7 @@ import { can } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
+import { useCompanySettings } from '../system/SystemExtraScreens';
 
 function openAny(type: string, id: number) {
   try {
@@ -94,7 +95,7 @@ export function CitScreen() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [quarter, setQuarter] = useState(Math.floor(now.getMonth() / 3) + 1);
-  const [rate, setRate] = useState<number | null>(20);
+  const [rate, setRate] = useState<number | null>(null);
   const [plan, setPlan] = useState<CitPlan | null>(null);
   const [loading, setLoading] = useState(false);
   async function load(y = year, q = quarter) {
@@ -138,7 +139,7 @@ export function CitScreen() {
         <label className="tb-field">Quý <select className="inp tb-select" value={quarter} onChange={(e) => setQuarter(Number(e.target.value))}>
           {[1, 2, 3, 4].map((q) => <option key={q} value={q}>Quý {q}</option>)}
         </select></label>
-        <label className="tb-field">Thuế suất % <span style={{ width: 70 }}><MoneyInput value={rate} decimals={2} onChange={setRate} /></span></label>
+        <label className="tb-field">Thuế suất % <span style={{ width: 70 }}><MoneyInput value={rate ?? plan?.rate ?? null} decimals={2} onChange={setRate} /></span></label>
         <button className="btn" onClick={() => load()}><RefreshCw size={14} /> Tính</button>
         <button className="btn btn-primary" disabled={!plan || plan.to_record === 0 || !can('voucher.post')} onClick={record}><FilePlus2 size={14} /> Lập bút toán</button>
       </div>
@@ -180,8 +181,8 @@ type NcParams = Range & { threshold: number | null; onlyIssues: boolean };
 const NC_STATUS = { ok: 'Đã chuyển khoản / bù trừ', cash: 'Có trả tiền mặt', unpaid: 'Chưa thanh toán hết' };
 
 export function NonCashPaymentScreen() {
-  const [params, setParams] = useState<NcParams>({ ...presetRange('quarter'), threshold: 5_000_000, onlyIssues: true });
-  const { data, loading, ranAt, run } = useReport(() => get<{ rows: NcRow[] }>('/tax/noncash-payments', { from: params.from, to: params.to, threshold: params.threshold ?? 5_000_000 }));
+  const [params, setParams] = useState<NcParams>({ ...presetRange('quarter'), threshold: null, onlyIssues: true });
+  const { data, loading, ranAt, run } = useReport(() => get<{ threshold: number; rows: NcRow[] }>('/tax/noncash-payments', { from: params.from, to: params.to, threshold: params.threshold }));
   useEffect(() => {
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -206,13 +207,13 @@ export function NonCashPaymentScreen() {
   return (
     <ReportFrame screenKey="tax/noncash" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
       extra={<>
-        <label className="tb-field">Từ <span style={{ width: 120 }}><MoneyInput value={params.threshold} onChange={(v) => setParams({ ...params, threshold: v })} /></span> đồng</label>
+        <label className="tb-field" title="Để trống = theo Tuỳ chọn đơn vị">Từ <span style={{ width: 120 }}><MoneyInput value={params.threshold ?? data?.threshold ?? null} onChange={(v) => setParams({ ...params, threshold: v })} /></span> đồng</label>
         <label className="tb-field"><input type="checkbox" checked={params.onlyIssues} onChange={(e) => setParams({ ...params, onlyIssues: e.target.checked })} /> Chỉ hoá đơn cần lưu ý</label>
       </>}>
       <div className="report-head">
         <h2>HOÁ ĐƠN MUA VÀO PHẢI THANH TOÁN KHÔNG DÙNG TIỀN MẶT</h2>
         <div className="muted">
-          Hoá đơn mua có thuế GTGT, tổng thanh toán từ {fmtMoney(params.threshold ?? 0)} đồng · phần trả tiền mặt không đủ điều kiện khấu trừ thuế đầu vào;
+          Hoá đơn mua có thuế GTGT, tổng thanh toán từ {fmtMoney(data?.threshold ?? params.threshold ?? 0)} đồng · phần trả tiền mặt không đủ điều kiện khấu trừ thuế đầu vào;
           hoá đơn trả chậm phải thanh toán không dùng tiền mặt khi đến hạn.
         </div>
       </div>
@@ -230,12 +231,13 @@ const KIND_LABEL = { fee: 'Lệ phí', annual: 'Quyết toán năm', vat: 'Tờ 
 
 export function TaxCalendarScreen() {
   const [year, setYear] = useState(new Date().getFullYear());
-  const [period, setPeriod] = useState<'M' | 'Q'>(() => (localStorage.getItem('erp.tax.period') === 'Q' ? 'Q' : 'M'));
+  const settings = useCompanySettings();
+  const [chosen, setChosen] = useState<'M' | 'Q' | null>(null);
+  const period = chosen ?? settings?.vat_period ?? 'M';
   const [rows, setRows] = useState<CalRow[]>([]);
   useEffect(() => {
-    localStorage.setItem('erp.tax.period', period);
-    get<CalRow[]>('/tax/calendar', { year, period }).then(setRows, (e) => toast(errorText(e), 'error'));
-  }, [year, period]);
+    get<CalRow[]>('/tax/calendar', { year, period: chosen }).then(setRows, (e) => toast(errorText(e), 'error'));
+  }, [year, chosen]);
   const cols = useMemo<Column<CalRow>[]>(() => [
     { key: 'due_date', title: 'Hạn', type: 'date', width: 100 },
     { key: 'kind', title: 'Loại', width: 150, value: (r) => KIND_LABEL[r.kind] },
@@ -251,12 +253,12 @@ export function TaxCalendarScreen() {
         <label className="tb-field">Năm <select className="inp tb-select" value={year} onChange={(e) => setYear(Number(e.target.value))}>
           {Array.from({ length: 4 }, (_, k) => new Date().getFullYear() + 1 - k).map((y) => <option key={y} value={y}>{y}</option>)}
         </select></label>
-        <select className="inp tb-select" aria-label="Kỳ kê khai" value={period} onChange={(e) => setPeriod(e.target.value as 'M' | 'Q')}>
+        <select className="inp tb-select" aria-label="Kỳ kê khai" value={period} onChange={(e) => setChosen(e.target.value as 'M' | 'Q')}>
           <option value="M">Kê khai GTGT theo tháng</option>
           <option value="Q">Kê khai GTGT theo quý</option>
         </select>
         <span className="toolbar-sep" />
-        <span className="muted small">Hạn rơi vào thứ Bảy, Chủ nhật lùi sang thứ Hai (chưa tính ngày lễ). Còn ≤ 7 ngày tô đỏ.</span>
+        <span className="muted small">Mặc định theo Tuỳ chọn đơn vị. Hạn rơi vào thứ Bảy, Chủ nhật, ngày lễ đã khai lùi sang ngày làm việc kế tiếp. Còn ≤ 7 ngày tô đỏ.</span>
       </div>
       <div className="split-fill">
         <DataGrid rows={rows} columns={cols} rowKey={(r) => `${r.due_date}-${r.title}`} rowClass={(r) => (r.days_left < 0 ? 'row-inactive' : undefined)}

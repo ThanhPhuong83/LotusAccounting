@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ Hệ thống đầy đủ hơn
+- **Tuỳ chọn đơn vị**: kỳ kê khai thuế GTGT tháng / quý, thuế suất TNDN, ngày lễ (hạn nộp thuế tự lùi), các ngưỡng soát xét — các màn Thuế, Soát xét tự dùng.
+- **Nhật ký hệ thống**: ai đã thêm / sửa / xoá / ghi sổ gì, lúc nào; lịch sử đăng nhập, đăng nhập sai mật khẩu.
+- **Sao lưu dữ liệu đơn vị**: tải toàn bộ danh mục, số dư, chứng từ, bút toán ra một tệp Excel.
+
 ## 2026-12-08 — Phân hệ Trợ lý AI đầy đủ hơn
 - **Hỏi đáp số liệu** trả lời được thêm: tuổi nợ, tồn quỹ và ngân hàng, tiền lương, dự án, phân hạng khách hàng, cảnh báo tồn kho, hạn nộp thuế,
   chứng từ bất thường.

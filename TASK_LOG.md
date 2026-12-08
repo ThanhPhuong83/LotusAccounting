@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung phân hệ Hệ thống
+- Yêu cầu: "commit rồi làm tiếp Hệ thống" (commit dd46ae6 Trợ lý AI).
+- Migration `034_company_settings.sql`: `company_settings` (một dòng / đơn vị: kỳ kê khai GTGT M/Q, thuế suất TNDN, ngưỡng HĐ mua không dùng tiền mặt,
+  ngưỡng chi tiền mặt lớn, số ngày nháp tồn, ngày lễ date[]); chưa có dòng = mặc định.
+- API `Features/SystemExtraEndpoints.cs`: `GET/PUT /system/settings` (PUT sys.admin, ghi nhật ký), `GET /system/audit` (thao tác của đơn vị + đăng nhập;
+  lọc ngày / người / thao tác / đối tượng / từ khoá; 2.000 dòng mới nhất + tổng theo người dùng), `GET /system/backup` (Excel: thông tin + 10 trang
+  danh mục, số dư, chứng từ, bút toán, dòng hàng; ghi nhật ký "export").
+- Đăng nhập ghi `audit_log` (entity auth, company null): login / login_failed / login_blocked kèm tên + IP.
+- Dùng tuỳ chọn: lịch nộp thuế (kỳ mặc định + lùi ngày lễ), TNDN (thuế suất khi không nhập), HĐ mua không dùng tiền mặt (ngưỡng), soát xét (ngưỡng chi
+  tiền mặt, số ngày nháp; tên quy tắc bỏ số cố định), công cụ trợ lý tax_deadlines. Đóng TODO ERP-TAX-SETTINGS (phần kỳ kê khai + ngày lễ).
+- Web `screens/system/SystemExtraScreens.tsx`: Tuỳ chọn đơn vị, Nhật ký hệ thống, Sao lưu dữ liệu đơn vị; màn Thuế lấy mặc định từ tuỳ chọn. Icon menu.
+- Kiểm thử: `dotnet test` 191/191; `npx tsc -b` sạch. t039 trên đơn vị riêng (45 kiểm tra): mặc định, giá trị sai bị chặn, lưu quý + 3 ngày lễ (bỏ trùng);
+  hạn GTGT quý 1 30/4 → 04/05, TNDN quý 4 → 02/02/2027; TNDN 15%, ngưỡng 10 tr theo tuỳ chọn, nhập tay vẫn được; chi tiền mặt 6 tr ≥ 5 tr, nháp 15 ngày
+  > 10 ngày; đăng nhập sai / đúng vào nhật ký; sao lưu đủ 11 trang, số chứng từ khớp. Chạy lại t038: 52/52. Ảnh `C:/temp/uicheck/erp/w40-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: bổ sung phân hệ Trợ lý AI
 - Yêu cầu: "commit rồi làm tiếp Trợ lý AI" (commit 2c46bd9 CRM). Không cần migration. Đọc hướng dẫn claude-api (C#) trước khi sửa mã gọi Claude.
 - `Features/AnomalyEndpoints.cs`: `GET /reports/voucher-anomalies?from&to` — quy tắc (không AI): trùng hoá đơn mua cùng NCC (không phân biệt hoa thường /
