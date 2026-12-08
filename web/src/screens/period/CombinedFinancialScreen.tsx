@@ -10,7 +10,10 @@ import { ReportFrame, presetRange, useReport, type Range } from '../reports/Repo
 // ================================================================ BCTC tổng hợp nhiều đơn vị (cộng giản đơn, liệt kê giao dịch nội bộ)
 
 type Code = 'B01' | 'B02' | 'B03' | 'B03I';
-type Line = { code: string; name: string; level: number; bold: boolean; note: string | null; values: number[] | null; total: number | null; previous: number | null };
+type Line = {
+  code: string; name: string; level: number; bold: boolean; note: string | null; values: number[] | null; total: number | null; previous: number | null;
+  elimination: number | null; consolidated: number | null;
+};
 type Co = { id: number; code: string; name: string; tax_code: string | null };
 type Inter = {
   kind: 'none' | 'balances' | 'trades';
@@ -19,24 +22,29 @@ type Inter = {
     account?: string; debit?: number; credit?: number; kind?: 'sale' | 'purchase'; amount?: number;
   }[];
 };
-type Data = { code: Code; title: string; current_label: string; previous_label: string; companies: Co[]; lines: Line[]; warnings: string[]; intercompany: Inter; note: string };
-type Params = Range & { code: Code };
+type Elim = { kind: 'balance' | 'trade-cost' | 'trade-revenue'; company: string; counterpart: string; line: string; amount: number };
+type Data = {
+  code: Code; title: string; current_label: string; previous_label: string; companies: Co[]; lines: Line[]; warnings: string[]; intercompany: Inter; note: string;
+  eliminated: boolean; eliminations: Elim[] | null; elimination_notes: string[];
+};
+type Params = Range & { code: Code; eliminate: boolean };
 
 const CODES: Record<Code, string> = {
   B01: 'B01 — Tình hình tài chính', B02: 'B02 — Kết quả kinh doanh', B03: 'B03 — Lưu chuyển tiền tệ (trực tiếp)', B03I: 'B03 — Lưu chuyển tiền tệ (gián tiếp)',
 };
 const KEY = 'erp.combined.companies';
+const ELIM: Record<Elim['kind'], string> = { balance: 'Công nợ nội bộ', 'trade-cost': 'Chi phí mua nội bộ', 'trade-revenue': 'Doanh thu bán nội bộ' };
 
 export function CombinedFinancialScreen() {
   const all = getSession()?.companies ?? [];
-  const [params, setParams] = useState<Params>({ ...presetRange('year'), code: 'B02' });
+  const [params, setParams] = useState<Params>({ ...presetRange('year'), code: 'B02', eliminate: true });
   const [ids, setIds] = useState<number[]>(() => {
     const saved = (JSON.parse(localStorage.getItem(KEY) ?? '[]') as number[]).filter((id) => all.some((c) => c.id === id));
     return saved.length ? saved : all.map((c) => c.id);
   });
   const [pick, setPick] = useState(false);
   const { data, loading, ranAt, run } = useReport(() =>
-    get<Data>('/reports/financial-combined', { code: params.code, from: params.from, to: params.to, companies: ids.join(',') }),
+    get<Data>('/reports/financial-combined', { code: params.code, from: params.from, to: params.to, companies: ids.join(','), eliminate: params.eliminate }),
   );
   useEffect(() => {
     if (ids.length) run();
@@ -48,8 +56,11 @@ export function CombinedFinancialScreen() {
   async function excel() {
     if (!data) return;
     const cols = [{ title: 'Chỉ tiêu', width: 340 }, { title: 'Mã số', width: 60 }, ...data.companies.map((c) => ({ title: c.code, type: 'money', width: 130 })),
-      { title: 'Tổng cộng', type: 'money', width: 140 }, { title: data.previous_label, type: 'money', width: 140 }];
-    const rows = data.lines.map((l) => ['  '.repeat(l.level) + l.name, l.code, ...(l.values ?? data.companies.map(() => null)), l.total, l.previous]);
+      { title: 'Tổng cộng', type: 'money', width: 140 },
+      ...(data.eliminated ? [{ title: 'Loại trừ', type: 'money', width: 130 }, { title: 'Hợp nhất', type: 'money', width: 140 }] : []),
+      { title: data.previous_label, type: 'money', width: 140 }];
+    const rows = data.lines.map((l) => ['  '.repeat(l.level) + l.name, l.code, ...(l.values ?? data.companies.map(() => null)), l.total,
+      ...(data.eliminated ? [l.elimination, l.consolidated] : []), l.previous]);
     try {
       await exportXlsx(`${data.code} tong hop ${params.from}_${params.to}`, `${data.title} — tổng hợp ${data.companies.length} đơn vị`, cols, rows, null,
         `${data.current_label} · ${data.companies.map((c) => c.code).join(', ')} · chưa loại trừ giao dịch nội bộ`);
@@ -81,6 +92,8 @@ export function CombinedFinancialScreen() {
           {(Object.keys(CODES) as Code[]).map((c) => <option key={c} value={c}>{CODES[c]}</option>)}
         </select></label>
         <button className="btn" onClick={() => setPick(true)}><Building2 size={14} /> {ids.length}/{all.length} đơn vị</button>
+        <label className="tb-field" title="B01: công nợ phải thu / phải trả giữa các đơn vị; B02: doanh thu – chi phí mua bán nội bộ">
+          <input type="checkbox" checked={params.eliminate} onChange={(e) => setParams({ ...params, eliminate: e.target.checked })} /> Loại trừ giao dịch nội bộ</label>
       </>}
       actions={<button className="btn" disabled={!data} onClick={excel}><Download size={14} /> Excel</button>}>
       <div className="page-pad fs-page">
@@ -91,11 +104,14 @@ export function CombinedFinancialScreen() {
               <div className="muted">{data.current_label} · {data.companies.map((c) => c.code).join(', ')}</div>
             </div>
             {data.warnings.map((w) => <div key={w} className="check-strip warn"><AlertTriangle size={14} /> {w}</div>)}
+            {data.elimination_notes.map((w) => <div key={w} className="check-strip err"><AlertTriangle size={14} /> {w}</div>)}
             <div style={{ overflowX: 'auto', flexShrink: 0 }}>
               <table className="fs-table" style={{ maxWidth: 'none', minWidth: 700 }}>
                 <thead><tr><th>Chỉ tiêu</th><th className="c w-60">Mã số</th>
                   {data.companies.map((c) => <th key={c.id} className="r" title={c.name}>{c.code}</th>)}
-                  <th className="r">Tổng cộng</th><th className="r">{data.previous_label}</th></tr></thead>
+                  <th className="r">Tổng cộng</th>
+                  {data.eliminated && <><th className="r">Loại trừ</th><th className="r">Hợp nhất</th></>}
+                  <th className="r">{data.previous_label}</th></tr></thead>
                 <tbody>
                   {data.lines.map((l, i) => (
                     <Fragment key={i}>
@@ -104,6 +120,7 @@ export function CombinedFinancialScreen() {
                         <td className="c">{l.code}</td>
                         {data.companies.map((c, k) => <td key={c.id} className="r">{money(l.values?.[k])}</td>)}
                         <td className="r"><b>{money(l.total)}</b></td>
+                        {data.eliminated && <><td className="r">{money(l.elimination)}</td><td className="r"><b>{money(l.consolidated)}</b></td></>}
                         <td className="r">{money(l.previous)}</td>
                       </tr>
                     </Fragment>
@@ -120,6 +137,17 @@ export function CombinedFinancialScreen() {
                   <DataGrid rows={data.intercompany.rows} columns={interCols} rowKey={(r) => `${r.company_code}-${r.partner_code}-${r.account ?? r.kind}`} totalsOnTop
                     storageKey={'fs-combined-' + data.intercompany.kind} exportName="Giao dich noi bo" emptyText="Không có giao dịch nội bộ" />
                 </div>
+              </>
+            )}
+            {!!data.eliminations?.length && (
+              <>
+                <div className="panel-title" style={{ marginTop: 14 }}>Bút toán loại trừ (giảm chỉ tiêu)</div>
+                <table className="plain-table" style={{ maxWidth: 760, flexShrink: 0 }}>
+                  <thead><tr><th>Loại</th><th>Đơn vị</th><th>Với đơn vị</th><th className="c">Chỉ tiêu</th><th className="num">Số loại trừ</th></tr></thead>
+                  <tbody>{data.eliminations.map((e, i) => (
+                    <tr key={i}><td>{ELIM[e.kind]}</td><td>{e.company}</td><td>{e.counterpart}</td><td className="c">{e.line}</td><td className="num">{fmtMoney(e.amount)}</td></tr>
+                  ))}</tbody>
+                </table>
               </>
             )}
             <div className="muted small fs-note">{data.note} Đơn vị trong nhóm nhận ra theo mã số thuế: đối tượng có mã số thuế trùng một đơn vị được chọn.</div>

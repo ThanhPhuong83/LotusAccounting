@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: loại trừ giao dịch nội bộ trên BCTC tổng hợp (cột Hợp nhất)
+- Yêu cầu: "commit rồi làm tiếp" (commit 59fc72b hạn mức nhóm). Làm TODO ERP-MENU-GL "bút toán loại trừ hợp nhất".
+- `Domain/Consolidation` (+ 6 test): EliminateBalances (B01: dư Nợ của X với Y — 131→[131], 331→[132], 136/138/336/338→[136] — đối ứng dư Có của Y với X —
+  331→[311], 131→[312], …→[319]; loại phần khớp, rải theo từng dòng; lệch → ghi chú đối chiếu); EliminateTrades (B02: bán X→Y đối ứng mua Y←X, phần khớp
+  loại [01] và chi phí bên mua theo TK ghi Nợ: 15x/62x/154/632→[11], 641→[25], 642/242→[26], 635→[22], 811→[32]; mua ghi vào tài sản không loại, ghi
+  chú; lợi nhuận không đổi); Apply (chỉ tiêu chi tiết + delta, chỉ tiêu tổng công thức [mã] ± [mã] tính lại).
+- `/reports/financial-combined` thêm eliminate: dòng có elimination / consolidated, eliminations, elimination_notes; B03 cảnh báo chưa loại trừ dòng tiền.
+  Mua nội bộ lấy voucher_lines MH / TM (bỏ 133).
+- Web BCTC tổng hợp: ô "Loại trừ giao dịch nội bộ" (mặc định bật), cột Loại trừ / Hợp nhất, cảnh báo chênh lệch, bảng bút toán loại trừ, Excel có cột mới.
+- Kiểm thử: `dotnet test` 236/236; `npx tsc -b` sạch. t054 với 2 đơn vị riêng (A bán B 100 tr B ghi mua vào 642; A bán thêm B 20 tr B chưa ghi; khách ngoài
+  50 tr): B02 [01] 170 − 100 = 70, [26] 100 → 0, [10] tính lại 70, [50] giữ 70, chênh 20 tr; B01 131 và 311 cùng −110, tài sản = nguồn vốn hợp nhất,
+  chênh 22 tr; B03 cảnh báo; không chọn loại trừ thì không có cột. Ảnh `w55-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: hạn mức nợ chung cả nhóm khách
 - Yêu cầu: "commit rồi làm tiếp" (commit 22be1e6 tiền chậm nộp). Phần TNDN tạm nộp tối thiểu (80% / 75%) để lại vì quy định đã thay đổi, chưa chắc
   mức đang áp dụng. Làm TODO ERP-CREDIT "hạn mức chung cả nhóm (tổng nợ các thành viên)".

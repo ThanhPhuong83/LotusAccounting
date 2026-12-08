@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — BCTC tổng hợp: loại trừ giao dịch nội bộ
+- BCTC tổng hợp nhiều đơn vị có ô **Loại trừ giao dịch nội bộ**: thêm cột Loại trừ và cột **Hợp nhất** — B01 loại công nợ phải thu / phải trả giữa các đơn vị,
+  B02 loại doanh thu bán nội bộ cùng chi phí tương ứng của bên mua (lợi nhuận không đổi).
+- Báo chênh lệch khi hai bên ghi sổ không khớp (một bên đã ghi hoá đơn, bên kia chưa) và liệt kê từng bút toán loại trừ.
+
 ## 2026-12-08 — Hạn mức nợ chung cả nhóm khách
 - Nhóm khách có thêm **hạn mức chung cả nhóm**: tổng nợ (dư nợ + đơn bán chưa lập hoá đơn) của mọi khách trong nhóm không vượt mức này — cảnh báo / chặn
   khi bán hàng như hạn mức riêng, người có quyền vẫn duyệt vượt.

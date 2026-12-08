@@ -230,6 +230,8 @@
   phải trả. Hạn BH, KPCĐ dự kiến cuối tháng sau tháng lương (chỉ để dự báo, không phải hạn pháp lý chắc chắn).
 - Lịch ngân hàng (040): repayment_method 'custom' + loan_schedule_rows; mọi nơi lấy lịch qua `LoanScheduleEndpoints.PlanAsync` (đừng gọi thẳng
   LoanRules.Schedule). Constraint tên `loan_contracts_repayment_method_check` (đổi danh sách cách trả phải drop / add lại).
+- Loại trừ hợp nhất (`Domain/Consolidation`): chỉ B01 công nợ và B02 doanh thu – chi phí (giản lược, lợi nhuận không đổi); mã chỉ tiêu B01/B02 cứng theo
+  mẫu TT200 trong FinancialReports (131, 132, 136, 311, 312, 319, 01, 11, 22, 25, 26, 32) — đổi mẫu thì sửa ánh xạ.
 - BCTC tổng hợp: `/reports/financial-combined` KHÔNG dùng CompanyScope (nhiều đơn vị) → tự kiểm quyền từng đơn vị; danh sách đơn vị ở web lấy từ phiên
   đăng nhập (đơn vị mới tạo phải đăng nhập lại mới thấy). Nội bộ nhận theo MST đối tượng = MST đơn vị khác trong nhóm.
 - Mẫu thư (039): mail_templates.kind hiện chỉ 'debt-reminder' (check constraint — thêm loại mới phải migration). Chữ trong mẫu thoát HTML tối thiểu
