@@ -159,6 +159,8 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'crm/pipeline': (s) => <Handshake size={s} />,
   'crm/activities': (s) => <CalendarClock size={s} />,
   'crm/customers': (s) => <Users size={s} />,
+  'ai/insights': (s) => <Sparkles size={s} />,
+  'ai/anomalies': (s) => <ShieldAlert size={s} />,
   'ai/assistant': (s) => <Bot size={s} />,
   'sys/companies': (s) => <Building2 size={s} />,
   'sys/users': (s) => <UserCog size={s} />,

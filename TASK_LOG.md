@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung phân hệ Trợ lý AI
+- Yêu cầu: "commit rồi làm tiếp Trợ lý AI" (commit 2c46bd9 CRM). Không cần migration. Đọc hướng dẫn claude-api (C#) trước khi sửa mã gọi Claude.
+- `Features/AnomalyEndpoints.cs`: `GET /reports/voucher-anomalies?from&to` — quy tắc (không AI): trùng hoá đơn mua cùng NCC (không phân biệt hoa thường /
+  khoảng trắng), trùng ký hiệu + số hoá đơn bán, quỹ 111x âm cuối ngày, bán dưới giá vốn, hoá đơn mua có thuế thiếu số HĐ / MST, nháp > 30 ngày,
+  phiếu chi tiền mặt ≥ 20 tr; mức cao / trung bình / thấp.
+- `AssistantTools` thành partial: `Core` (9 công cụ cũ) + `AssistantTools.Extra.cs` 8 công cụ mới — debt_aging, cash_position, payroll_summary,
+  project_status, customer_segments, inventory_alerts, tax_deadlines, voucher_anomalies (đều chỉ đọc, chạy trong giao dịch read only như cũ).
+  Tách hàm dùng chung `TaxExtraEndpoints.Calendar`, `CrmExtraEndpoints.SegmentsAsync` (+ record `CustomerSegment`).
+- `AssistantService`: gom lời gọi + chuỗi bắt lỗi SDK vào `CallAsync` (chat dùng lại); `InsightsAsync` — một lượt gọi Claude Opus 5.5 (effort theo cấu hình,
+  fallbacks "default") viết nhận xét tài chính từ số liệu gom sẵn; xử lý refusal / max_tokens. Endpoint `GET /assistant/insights/data` (B02 kỳ này + cùng
+  kỳ, B01 chỉ tiêu chính, tiền, tuổi nợ 131 / 331, 5 khách lớn, bất thường, cảnh báo; kỳ ≤ 1 năm), `POST /assistant/insights`,
+  `POST /assistant/tools/{name}` (chỉ sys.admin — chạy thử công cụ, không gọi AI).
+- Web `screens/assistant/AiExtraScreens.tsx`: Soát xét chứng từ bất thường (lọc theo dấu hiệu, mở chứng từ), Nhận xét tình hình tài chính (xem số liệu
+  gửi AI, chép nhận xét, báo khi máy chủ chưa có khoá). Icon menu.
+- Kiểm thử: `dotnet test` 191/191 (+ test đủ 17 công cụ); `npx tsc -b` sạch. t038 trên đơn vị riêng (52 kiểm tra): đủ 7 loại dấu hiệu, quỹ âm 15 tr từ 15/11,
+  bán dưới giá vốn bình quân lỗ 152.427, trùng HĐ mua đúng 2 chứng từ; 9 công cụ chạy trực tiếp (tham số sai báo lỗi); số liệu gửi AI đúng; máy dev
+  chưa có khoá → POST insights 503 (không gọi Claude, không tốn phí). Ảnh `C:/temp/uicheck/erp/w39-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: bổ sung phân hệ CRM
 - Yêu cầu: "commit rồi làm tiếp CRM" (commit 28d0167 Dự án). Không cần migration.
 - API `Features/CrmExtraEndpoints.cs`:

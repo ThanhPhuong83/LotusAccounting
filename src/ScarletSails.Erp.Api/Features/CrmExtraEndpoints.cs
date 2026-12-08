@@ -3,6 +3,10 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
+/// <summary>Hạng: vip | loyal | new | regular | at_risk | lost | none.</summary>
+public sealed record CustomerSegment(int PartnerId, string Code, string Name, string? Phone, string? Email, string? GroupName, DateTime? FirstDate, DateTime? LastDate,
+    int? RecencyDays, int Orders, decimal Revenue, decimal PrevRevenue, decimal? Growth, decimal AvgOrder, decimal Receivable, DateTime? LastContact,
+    int OpenOpportunities, string Segment);
 public sealed record BulkActivityInput(List<int> PartnerIds, string Kind, string Subject, DateTime? DueAt, string? Note);
 
 /// <summary>
@@ -22,68 +26,8 @@ public static class CrmExtraEndpoints
 
         g.MapGet("/customer-segments", async (HttpContext ctx, Db db, DateTime? date, int? months) =>
         {
-            var companyId = ctx.CompanyId();
-            var d = (date ?? DateTime.Today).Date;
-            var m = months ?? 12;
-            if (m is < 1 or > 60) throw new ErpException("Số tháng phân tích từ 1 đến 60.");
-            var start = d.AddMonths(-m).AddDays(1);
-            var prevStart = start.AddMonths(-m);
             await using var conn = await db.OpenAsync();
-            var rows = (await conn.QueryAsync<Cust>("""
-                with s as (
-                    select v.partner_id, v.id, v.voucher_type, v.posting_date,
-                           sum(t.net_vnd) * case when v.voucher_type = 'TL' then -1 else 1 end as net
-                    from vouchers v join trade_lines t on t.voucher_id = v.id
-                    where v.company_id = @companyId and v.status = 'posted' and v.voucher_type in ('HD', 'TL') and v.posting_date <= @d::date
-                      and v.partner_id is not null
-                    group by v.partner_id, v.id, v.voucher_type, v.posting_date
-                ), agg as (
-                    select partner_id,
-                           min(posting_date) filter (where voucher_type = 'HD') as first_date,
-                           max(posting_date) filter (where voucher_type = 'HD') as last_date,
-                           count(*) filter (where voucher_type = 'HD' and posting_date >= @start::date) as orders,
-                           coalesce(sum(net) filter (where posting_date >= @start::date), 0) as revenue,
-                           coalesce(sum(net) filter (where posting_date >= @prevStart::date and posting_date < @start::date), 0) as prev_revenue
-                    from s group by partner_id
-                ), ar as (
-                    select partner_id, sum(dc) as bal from (
-                        select partner_id, debit - credit as dc from opening_balances where company_id = @companyId and account like '131%'
-                        union all
-                        select partner_id, debit - credit from ledger_entries where company_id = @companyId and account like '131%' and posting_date <= @d::date
-                    ) x where partner_id is not null group by partner_id
-                )
-                select p.id as "Id", p.code as "Code", p.name as "Name", p.phone as "Phone", p.email as "Email", pg.name as "GroupName",
-                       a.first_date::timestamp as "FirstDate", a.last_date::timestamp as "LastDate", coalesce(a.orders, 0)::int as "Orders",
-                       coalesce(a.revenue, 0) as "Revenue", coalesce(a.prev_revenue, 0) as "PrevRevenue", coalesce(ar.bal, 0) as "Receivable",
-                       (select max(coalesce(c.due_at, c.created_at)) from crm_activities c where c.partner_id = p.id and c.done) as "LastContact",
-                       (select count(*) from crm_opportunities o where o.partner_id = p.id and o.stage not in ('won', 'lost'))::int as "OpenOpps"
-                from partners p left join partner_groups pg on pg.id = p.group_id
-                left join agg a on a.partner_id = p.id left join ar on ar.partner_id = p.id
-                where p.company_id = @companyId and p.is_customer and p.is_active
-                order by coalesce(a.revenue, 0) desc, p.code
-                """, new { companyId, d, start, prevStart })).ToList();
-            // Ngưỡng VIP: nhóm 20% khách có doanh số cao nhất trong kỳ (trong số khách có doanh số).
-            var buyers = rows.Where(r => r.Revenue > 0).Select(r => r.Revenue).OrderByDescending(x => x).ToList();
-            var vipCut = buyers.Count == 0 ? decimal.MaxValue : buyers[Math.Max((int)Math.Ceiling(buyers.Count * 0.2) - 1, 0)];
-            return Results.Ok(rows.Select(r =>
-            {
-                var recency = r.LastDate is DateTime l ? (d - l).Days : (int?)null;
-                var seg = r.LastDate is null ? "none"
-                    : recency > 180 ? "lost"
-                    : recency > 90 ? "at_risk"
-                    : r.FirstDate is DateTime f && (d - f).Days <= 90 ? "new"
-                    : r.Revenue >= vipCut && r.Revenue > 0 ? "vip"
-                    : r.Orders >= 4 ? "loyal"
-                    : "regular";
-                return new
-                {
-                    partner_id = r.Id, code = r.Code, name = r.Name, phone = r.Phone, email = r.Email, group_name = r.GroupName,
-                    first_date = r.FirstDate, last_date = r.LastDate, recency_days = recency, orders = r.Orders, revenue = r.Revenue,
-                    prev_revenue = r.PrevRevenue, growth = r.PrevRevenue > 0 ? decimal.Round((r.Revenue - r.PrevRevenue) * 100 / r.PrevRevenue, 1) : (decimal?)null,
-                    avg_order = r.Orders > 0 ? decimal.Round(r.Revenue / r.Orders, 0) : 0, receivable = r.Receivable,
-                    last_contact = r.LastContact, open_opportunities = r.OpenOpps, segment = seg,
-                };
-            }));
+            return Results.Ok(await SegmentsAsync(conn, ctx.CompanyId(), (date ?? DateTime.Today).Date, months ?? 12));
         }).RequirePerm(Perm.CrmView);
 
         g.MapPost("/activities/bulk", async (HttpContext ctx, Db db, BulkActivityInput i) =>
@@ -145,5 +89,63 @@ public static class CrmExtraEndpoints
                 """, p);
             return Results.Ok(new { owners, sources, reasons });
         }).RequirePerm(Perm.CrmView);
+    }
+
+    /// <summary>Phân hạng khách hàng (đang dùng) theo hành vi mua đến ngày d, kỳ phân tích m tháng.</summary>
+    internal static async Task<List<CustomerSegment>> SegmentsAsync(System.Data.IDbConnection conn, int companyId, DateTime d, int m)
+    {
+        if (m is < 1 or > 60) throw new ErpException("Số tháng phân tích từ 1 đến 60.");
+        var start = d.AddMonths(-m).AddDays(1);
+        var prevStart = start.AddMonths(-m);
+        var rows = (await conn.QueryAsync<Cust>("""
+            with s as (
+                select v.partner_id, v.id, v.voucher_type, v.posting_date,
+                       sum(t.net_vnd) * case when v.voucher_type = 'TL' then -1 else 1 end as net
+                from vouchers v join trade_lines t on t.voucher_id = v.id
+                where v.company_id = @companyId and v.status = 'posted' and v.voucher_type in ('HD', 'TL') and v.posting_date <= @d::date
+                  and v.partner_id is not null
+                group by v.partner_id, v.id, v.voucher_type, v.posting_date
+            ), agg as (
+                select partner_id,
+                       min(posting_date) filter (where voucher_type = 'HD') as first_date,
+                       max(posting_date) filter (where voucher_type = 'HD') as last_date,
+                       count(*) filter (where voucher_type = 'HD' and posting_date >= @start::date) as orders,
+                       coalesce(sum(net) filter (where posting_date >= @start::date), 0) as revenue,
+                       coalesce(sum(net) filter (where posting_date >= @prevStart::date and posting_date < @start::date), 0) as prev_revenue
+                from s group by partner_id
+            ), ar as (
+                select partner_id, sum(dc) as bal from (
+                    select partner_id, debit - credit as dc from opening_balances where company_id = @companyId and account like '131%'
+                    union all
+                    select partner_id, debit - credit from ledger_entries where company_id = @companyId and account like '131%' and posting_date <= @d::date
+                ) x where partner_id is not null group by partner_id
+            )
+            select p.id as "Id", p.code as "Code", p.name as "Name", p.phone as "Phone", p.email as "Email", pg.name as "GroupName",
+                   a.first_date::timestamp as "FirstDate", a.last_date::timestamp as "LastDate", coalesce(a.orders, 0)::int as "Orders",
+                   coalesce(a.revenue, 0) as "Revenue", coalesce(a.prev_revenue, 0) as "PrevRevenue", coalesce(ar.bal, 0) as "Receivable",
+                   (select max(coalesce(c.due_at, c.created_at)) from crm_activities c where c.partner_id = p.id and c.done) as "LastContact",
+                   (select count(*) from crm_opportunities o where o.partner_id = p.id and o.stage not in ('won', 'lost'))::int as "OpenOpps"
+            from partners p left join partner_groups pg on pg.id = p.group_id
+            left join agg a on a.partner_id = p.id left join ar on ar.partner_id = p.id
+            where p.company_id = @companyId and p.is_customer and p.is_active
+            order by coalesce(a.revenue, 0) desc, p.code
+            """, new { companyId, d, start, prevStart })).ToList();
+        // Ngưỡng VIP: nhóm 20% khách có doanh số cao nhất trong kỳ (trong số khách có doanh số).
+        var buyers = rows.Where(r => r.Revenue > 0).Select(r => r.Revenue).OrderByDescending(x => x).ToList();
+        var vipCut = buyers.Count == 0 ? decimal.MaxValue : buyers[Math.Max((int)Math.Ceiling(buyers.Count * 0.2) - 1, 0)];
+        return rows.Select(r =>
+        {
+            var recency = r.LastDate is DateTime l ? (d - l).Days : (int?)null;
+            var seg = r.LastDate is null ? "none"
+                : recency > 180 ? "lost"
+                : recency > 90 ? "at_risk"
+                : r.FirstDate is DateTime f && (d - f).Days <= 90 ? "new"
+                : r.Revenue >= vipCut && r.Revenue > 0 ? "vip"
+                : r.Orders >= 4 ? "loyal"
+                : "regular";
+            return new CustomerSegment(r.Id, r.Code, r.Name, r.Phone, r.Email, r.GroupName, r.FirstDate, r.LastDate, recency, r.Orders, r.Revenue,
+                r.PrevRevenue, r.PrevRevenue > 0 ? decimal.Round((r.Revenue - r.PrevRevenue) * 100 / r.PrevRevenue, 1) : null,
+                r.Orders > 0 ? decimal.Round(r.Revenue / r.Orders, 0) : 0, r.Receivable, r.LastContact, r.OpenOpps, seg);
+        }).ToList();
     }
 }

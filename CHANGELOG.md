@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ Trợ lý AI đầy đủ hơn
+- **Hỏi đáp số liệu** trả lời được thêm: tuổi nợ, tồn quỹ và ngân hàng, tiền lương, dự án, phân hạng khách hàng, cảnh báo tồn kho, hạn nộp thuế,
+  chứng từ bất thường.
+- **Nhận xét tình hình tài chính**: trợ lý AI đọc kết quả kinh doanh, bảng cân đối, tiền, công nợ và viết nhận xét cho ban giám đốc; xem được số liệu đã gửi.
+- **Soát xét chứng từ bất thường**: trùng số hoá đơn, quỹ tiền mặt âm, bán dưới giá vốn, hoá đơn mua thiếu số hoá đơn / mã số thuế, chứng từ nháp tồn lâu,
+  chi tiền mặt lớn.
+
 ## 2026-12-08 — Phân hệ CRM đầy đủ hơn
 - **Phân hạng khách hàng** theo hành vi mua: VIP, mua thường xuyên, khách mới, có nguy cơ rời bỏ, đã rời bỏ, chưa mua — kèm doanh số, số lần mua, công nợ,
   lần chăm sóc gần nhất; chọn nhóm khách để tạo lịch chăm sóc hàng loạt.

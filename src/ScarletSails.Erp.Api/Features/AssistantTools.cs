@@ -79,7 +79,7 @@ public sealed record AiTool(string Name, string Description, Dictionary<string, 
 /// Công cụ tra cứu số liệu cho trợ lý AI. Tất cả CHỈ ĐỌC, luôn lọc theo đơn vị đang chọn, tham số truyền qua Dapper.
 /// Kết quả trả mô hình dạng JSON; số tiền VND.
 /// </summary>
-public static class AssistantTools
+public static partial class AssistantTools
 {
     private static object S(string description) => new { type = "string", description };
     private static object I(string description) => new { type = "integer", description };
@@ -92,7 +92,7 @@ public static class AssistantTools
     /// <summary>TK loại 5–9 mặc định bỏ bút toán kết chuyển cuối kỳ (KC), nếu không số phát sinh bị triệt tiêu.</summary>
     private static bool ExcludeClosing(ToolArgs a, string account) => a.Bool("exclude_closing") ?? account[0] is >= '5' and <= '9';
 
-    public static readonly IReadOnlyList<AiTool> All =
+    private static readonly IReadOnlyList<AiTool> Core =
     [
         new("find_accounts",
             "Tìm tài khoản trong hệ thống tài khoản của đơn vị theo mã (tiền tố) hoặc tên. Dùng khi chưa chắc mã TK.",

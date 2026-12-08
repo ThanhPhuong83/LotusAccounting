@@ -130,6 +130,15 @@ public class EInvoiceAssistantTests
     }
 
     [Fact]
+    public void Assistant_has_tools_for_every_module()
+    {
+        var names = AssistantTools.All.Select(t => t.Name).ToHashSet();
+        foreach (var n in new[] { "debt_aging", "cash_position", "payroll_summary", "project_status", "customer_segments", "inventory_alerts", "tax_deadlines", "voucher_anomalies" })
+            Assert.Contains(n, names);
+        Assert.Equal(17, names.Count);
+    }
+
+    [Fact]
     public void Foreign_currency_invoice_keeps_cents_in_xml()
     {
         var d = Doc(lines: new EInvoiceLine(1, "BAN01", "Bàn", "Cái", 3, 10.15m, 30.45m, 0, 0, 10, 3.05m)) with { Currency = "USD", ExchangeRate = 25_000 };

@@ -108,6 +108,7 @@ StockEndpoints.Map(api);
 CostingExtraEndpoints.Map(api);
 AssetExtraEndpoints.Map(api);
 TaxExtraEndpoints.Map(api);
+AnomalyEndpoints.Map(api);
 PayrollPaymentEndpoints.Map(api);
 ProjectExtraEndpoints.Map(api);
 CrmExtraEndpoints.Map(api);

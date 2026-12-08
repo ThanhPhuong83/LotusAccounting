@@ -135,31 +135,8 @@ public static class TaxExtraEndpoints
         // ---- Lịch hạn nộp (Luật Quản lý thuế): GTGT / TNCN theo tháng hoặc quý, tạm nộp TNDN quý, quyết toán năm, BCTC, lệ phí môn bài.
         t.MapGet("/calendar", (int? year, string? period) =>
         {
-            var y = year ?? DateTime.Today.Year;
-            var quarterly = period == "Q";
-            var items = new List<(DateTime Due, string Kind, string Title)>();
-            void Add(DateTime d, string kind, string title) => items.Add((NextWorkingDay(d), kind, title));
-            Add(new DateTime(y, 1, 30), "fee", $"Nộp lệ phí môn bài năm {y}");
-            Add(new DateTime(y, 3, 31), "annual", $"Quyết toán thuế TNDN, TNCN năm {y - 1}; nộp báo cáo tài chính năm {y - 1}");
-            if (quarterly)
-                for (var q = 1; q <= 4; q++)
-                {
-                    var (qy, qm) = q == 4 ? (y + 1, 1) : (y, q * 3 + 1);
-                    Add(new DateTime(qy, qm, DateTime.DaysInMonth(qy, qm)), "vat", $"Tờ khai thuế GTGT, TNCN quý {q}/{y}");
-                }
-            else
-                for (var m = 1; m <= 12; m++)
-                {
-                    var (ny, nm) = m == 12 ? (y + 1, 1) : (y, m + 1);
-                    Add(new DateTime(ny, nm, 20), "vat", $"Tờ khai thuế GTGT, TNCN tháng {m:00}/{y}");
-                }
-            for (var q = 1; q <= 4; q++)
-            {
-                var (qy, qm) = q == 4 ? (y + 1, 1) : (y, q * 3 + 1);
-                Add(new DateTime(qy, qm, 30), "cit", $"Tạm nộp thuế TNDN quý {q}/{y}" + (q == 4 ? " (luỹ kế 4 quý không thấp hơn 80% số quyết toán)" : ""));
-            }
             var today = DateTime.Today;
-            return Results.Ok(items.OrderBy(x => x.Due).Select(x => new
+            return Results.Ok(Calendar(year ?? today.Year, period == "Q").Select(x => new
             {
                 due_date = x.Due, kind = x.Kind, title = x.Title, days_left = (x.Due - today).Days,
             }));
@@ -198,6 +175,33 @@ public static class TaxExtraEndpoints
               and (l.debit_account like '8211%' or l.credit_account like '8211%') and not (l.debit_account like '911%' or l.credit_account like '911%')
             """, new { companyId = ctx.CompanyId(), from = new DateTime(year, 1, 1), to = qEnd });
         return new CitPlan(year, quarter, qEnd, r, qProfit, ytd, ytdTax, recorded, ytdTax - recorded, quarters);
+    }
+
+    /// <summary>Hạn nộp tờ khai / tiền thuế trong năm (hạn rơi thứ Bảy, Chủ nhật lùi sang thứ Hai; chưa tính ngày lễ).</summary>
+    internal static List<(DateTime Due, string Kind, string Title)> Calendar(int y, bool quarterly)
+    {
+        var items = new List<(DateTime Due, string Kind, string Title)>();
+        void Add(DateTime d, string kind, string title) => items.Add((NextWorkingDay(d), kind, title));
+        Add(new DateTime(y, 1, 30), "fee", $"Nộp lệ phí môn bài năm {y}");
+        Add(new DateTime(y, 3, 31), "annual", $"Quyết toán thuế TNDN, TNCN năm {y - 1}; nộp báo cáo tài chính năm {y - 1}");
+        if (quarterly)
+            for (var q = 1; q <= 4; q++)
+            {
+                var (qy, qm) = q == 4 ? (y + 1, 1) : (y, q * 3 + 1);
+                Add(new DateTime(qy, qm, DateTime.DaysInMonth(qy, qm)), "vat", $"Tờ khai thuế GTGT, TNCN quý {q}/{y}");
+            }
+        else
+            for (var m = 1; m <= 12; m++)
+            {
+                var (ny, nm) = m == 12 ? (y + 1, 1) : (y, m + 1);
+                Add(new DateTime(ny, nm, 20), "vat", $"Tờ khai thuế GTGT, TNCN tháng {m:00}/{y}");
+            }
+        for (var q = 1; q <= 4; q++)
+        {
+            var (qy, qm) = q == 4 ? (y + 1, 1) : (y, q * 3 + 1);
+            Add(new DateTime(qy, qm, 30), "cit", $"Tạm nộp thuế TNDN quý {q}/{y}" + (q == 4 ? " (luỹ kế 4 quý không thấp hơn 80% số quyết toán)" : ""));
+        }
+        return items.OrderBy(x => x.Due).ToList();
     }
 
     private static DateTime NextWorkingDay(DateTime d)

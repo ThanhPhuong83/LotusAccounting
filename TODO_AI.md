@@ -47,6 +47,8 @@
 - [x] ERP-MENU-PAYROLL (08/12/2026): Tiền lương — trả lương, nộp bảo hiểm / KPCĐ / TNCN theo kỳ (032), tổng hợp lương theo bộ phận.
 - [x] ERP-MENU-PROJECT (08/12/2026): Dự án — dự toán chi phí (033), tình hình thực hiện, kết chuyển giá vốn 154 → 632.
 - [x] ERP-MENU-CRM (08/12/2026): CRM — phân hạng khách hàng, lịch chăm sóc hàng loạt, hiệu quả bán hàng, báo giá từ cơ hội.
+- [x] ERP-MENU-AI (08/12/2026): Trợ lý AI — 8 công cụ mới, nhận xét tài chính, soát xét chứng từ bất thường.
+- [ ] ERP-AI-LIVE: thử nhận xét tài chính + công cụ mới với khoá Claude API thật (máy dev chưa cấu hình).
 - [ ] ERP-TAX-SETTINGS: thiết lập công ty kỳ kê khai GTGT tháng / quý + ngày lễ cho lịch nộp thuế; TNDN điều chỉnh thu nhập chịu thuế.
 - [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).
 - [x] ERP-CASH-FORECAST (08/12/2026): dự báo dòng tiền theo tuần / tháng. Còn: chưa gồm khoản chi định kỳ (lương, thuế, thuê nhà…) nhập tay.

@@ -213,6 +213,11 @@
 - `/reports/account-summary` một truy vấn cho mọi kiểu nhóm (khoá text): số dư đầu kỳ không có vụ việc / khế ước → vào dòng rỗng; nhóm khế ước bù
   `loan_contracts.opening_balance`. CTGS đếm chứng từ gốc bằng truy vấn riêng (không lấy max theo cặp TK).
 
+## Trợ lý AI bổ sung (08/12/2026)
+- Công cụ trợ lý: `AssistantTools.All` = Core + Extra (Lazy) — thêm công cụ mới vào `AssistantTools.Extra.cs`; test khẳng định số lượng (17).
+- Kiểm công cụ không cần khoá Claude: `POST /api/assistant/tools/{name}` (sys.admin). Nhận xét tài chính: `GET /assistant/insights/data` xem số liệu gửi đi.
+- Mọi lời gọi Claude đi qua `AssistantService.CallAsync` (bắt lỗi SDK cụ thể → chung). Mô hình mặc định claude-opus-5-5, fallbacks "default".
+
 ## CRM bổ sung (08/12/2026)
 - Phân hạng khách hàng chỉ dựa HD / TL đã ghi sổ của đối tượng khách (không gồm doanh thu ghi tay PK); VIP = top 20% doanh số trong kỳ (ít nhất 1 khách).
 - crm_opportunities.order_id có thể trỏ báo giá (QT) — chốt đơn từ báo giá (source_order_id) thì order_id đổi sang đơn SO.
