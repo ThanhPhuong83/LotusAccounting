@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Dự báo dòng tiền đầy đủ hơn
+- Dự báo dòng tiền tính thêm **trả nợ vay** theo lịch khế ước, **thuế còn phải nộp** theo hạn nộp và **khoản thu, chi định kỳ** (lương, thuê nhà,
+  điện nước, tiền cho thuê…) — bật / tắt từng nguồn.
+- Danh mục mới **Khoản thu, chi định kỳ**: số tiền, lặp lại hằng tháng / quý / năm, ngày trong tháng, thời hạn.
+
 ## 2026-12-08 — Khế ước vay: lịch trả nợ, trích lãi, trả nợ
 - Khế ước vay khai cách trả nợ gốc (một lần cuối kỳ, gốc đều, trả góp đều), số tháng, ngày trả hằng tháng → **Lịch trả nợ vay** từng kỳ gốc + lãi,
   đánh dấu kỳ đã trả / quá hạn, dư nợ, kỳ trả tới.

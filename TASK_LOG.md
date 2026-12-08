@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: dự báo dòng tiền gồm nợ vay, thuế, khoản thu chi định kỳ
+- Yêu cầu: "commit rồi làm tiếp" (commit 03bf7f0 khế ước vay). Làm TODO ERP-CASH-FORECAST "chưa gồm khoản chi định kỳ" + nối 2 tính năng vừa làm.
+- Migration `037_cash_recurring.sql`: danh mục khoản thu / chi định kỳ (tên, thu/chi, số tiền, tháng / quý / năm, ngày trong tháng, từ – đến ngày,
+  TK dự kiến, đang dùng). API `Features/CashRecurringEndpoints.cs` (SimpleCrud `/cash-recurring` + kiểm tra).
+- `Domain/CashForecast` (+ 2 test): loại khoản mới loan / tax / rin / rout (CashRow thêm LoanOut, TaxOut, RecIn, RecOut; loại lạ → lỗi), `Occurrences`
+  (ngày phát sinh khoản định kỳ, tháng ngắn lấy cuối tháng, trong khoảng từ – đến).
+- `LoanScheduleEndpoints.DuesAsync`: kỳ trả nợ còn lại từ ngày xem (gốc còn thiếu kỳ quá hạn; gốc + lãi kỳ tới; khế ước chưa khai lịch → dư nợ vào ngày
+  đáo hạn). `GET /reports/cash-forecast` thêm includeLoans / includeTaxes / includeRecurring (mặc định bật): nợ vay, thuế còn nợ theo hạn
+  (`TaxPaymentEndpoints.StatusAsync`), khoản định kỳ trong khoảng dự báo; kỳ trả thêm rec_in, loan_out, tax_out, rec_out.
+- Web: Dự báo dòng tiền thêm 4 dòng khoản mục + ô chọn Gồm đơn hàng / nợ vay / thuế / thu chi định kỳ + nút Khoản định kỳ; danh mục `cash/recurring`
+  "Khoản thu, chi định kỳ".
+- Kiểm thử: `dotnet test` 217/217; `npx tsc -b` sạch. t046 trên đơn vị riêng (37 kiểm tra): khai sai 400; xem từ 01/03 theo tháng: tồn quỹ 658.776.986;
+  T03 thu HĐ quá hạn 110 tr, K1 kỳ 2 11.012.603, thuế GTGT T02 10 tr, lương 30 tr → 717.764.383; T04 cho thuê quý 5 tr, K1 kỳ 3 + K2 đáo hạn 50 tr; T05,
+  T06 khớp; khoản ngừng dùng không vào; tắt từng nguồn; bỏ quá hạn; xem từ 01/05 gốc quá hạn K1 20 tr + K2 50 tr vào kỳ đầu. Ảnh `w47-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: khế ước vay — lịch trả nợ, trích lãi vay cuối tháng, trả nợ vay
 - Yêu cầu: "commit rồi làm tiếp" (commit 25464db nộp thuế). Làm TODO ERP-CASH-MENU "khế ước chưa có lịch trả nợ / tính lãi tự động".
 - Migration `036_loan_schedule.sql`: loan_contracts thêm repayment_method (none / bullet / equal_principal / annuity), term_months, payment_day,

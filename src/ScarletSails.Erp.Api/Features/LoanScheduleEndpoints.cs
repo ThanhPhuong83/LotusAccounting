@@ -37,6 +37,42 @@ public static class LoanScheduleEndpoints
         return new Position(l.OpeningBalance + p.Drawn - p.Repaid, p.Drawn, p.Repaid, p.Expense, p.Accrued);
     }
 
+    internal sealed record LoanDue(int LoanId, string Code, string? LenderName, int? Seq, DateTime Due, decimal Principal, decimal Interest, bool Overdue);
+
+    /// <summary>
+    /// Khoản trả nợ vay còn phải trả tính từ ngày asOf (khế ước VND đang dùng còn dư nợ): theo lịch — gốc còn thiếu của kỳ đã quá hạn, gốc + lãi
+    /// dự kiến của các kỳ tới; khế ước chưa khai cách trả nợ → toàn bộ dư nợ gốc vào ngày đáo hạn.
+    /// </summary>
+    internal static async Task<List<LoanDue>> DuesAsync(System.Data.IDbConnection conn, int companyId, DateTime asOf)
+    {
+        var list = new List<LoanDue>();
+        var ids = await conn.QueryAsync<int>(
+            "select id from loan_contracts where company_id = @companyId and is_active and trim(currency) = 'VND' order by code", new { companyId });
+        foreach (var id in ids)
+        {
+            var l = await LoadAsync(conn, companyId, id);
+            var pos = await PositionAsync(conn, companyId, l, asOf);
+            if (pos.Outstanding <= 0) continue;
+            var plan = l.RepaymentMethod != "none" && l.Amount > 0 && l.StartDate is DateTime sd && l.TermMonths is int tm
+                ? LoanRules.Schedule(l.Amount, l.InterestRate, sd, tm, l.PaymentDay, l.RepaymentMethod) : [];
+            if (plan.Count == 0)
+            {
+                if (l.EndDate is DateTime e) list.Add(new(l.Id, l.Code, l.LenderName, null, e, pos.Outstanding, 0, e < asOf.Date));
+                continue;
+            }
+            var repaid = (l.StartDate is DateTime s && s < l.CompanyStart ? Math.Max(0, l.Amount - l.OpeningBalance) : 0) + pos.Repaid;
+            decimal cum = 0;
+            foreach (var i in plan)
+            {
+                cum += i.Principal;
+                var left = Math.Max(0, Math.Min(i.Principal, cum - repaid));
+                if (i.DueDate < asOf.Date) { if (left > 0) list.Add(new(l.Id, l.Code, l.LenderName, i.Seq, i.DueDate, left, 0, true)); }
+                else if (left + i.Interest > 0) list.Add(new(l.Id, l.Code, l.LenderName, i.Seq, i.DueDate, left, i.Interest, false));
+            }
+        }
+        return list;
+    }
+
     public static void Map(RouteGroupBuilder api)
     {
         var g = api.MapGroup("/loans").RequireAuthorization().CompanyScope();

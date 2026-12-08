@@ -7,7 +7,7 @@ import { Overview } from './Overview';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, partnerGroupCatalog } from './catalogs';
+import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, partnerGroupCatalog, cashRecurringCatalog } from './catalogs';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
 import { ActivityScreen, CrmOverviewScreen, PipelineScreen } from './crm/CrmScreens';
 import { ApiKeyScreen, HrCostBatchScreen, PayrollBatchScreen } from './payroll/PayrollScreens';
@@ -137,6 +137,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'cash/loans', title: 'Báo cáo tiền vay', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: '341 vay no khe uoc lai vay dao han', render: () => <LoanReportScreen /> },
   { key: 'cash/forecast', title: 'Dự báo dòng tiền', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: 'dong tien thieu tien thu chi du kien cash flow', render: () => <CashForecastScreen /> },
   { key: 'cash/loan-schedule', title: 'Lịch trả nợ vay', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: '341 khe uoc lich tra no goc lai vay 335 635', render: () => <LoanScheduleScreen /> },
+  { key: 'cash/recurring', title: 'Khoản thu, chi định kỳ', module: 'cash', group: 'Danh mục', perm: 'cat.view', keywords: 'du bao dong tien luong thue nha dien nuoc dinh ky', render: () => <CatalogScreen spec={cashRecurringCatalog} /> },
   { key: 'cash/loan-contracts', title: 'Khế ước vay', module: 'cash', group: 'Danh mục', perm: 'cat.view', keywords: '341 hop dong vay ngan hang', render: () => <CatalogScreen spec={loanCatalog} /> },
   { key: 'cash/bank-accounts', title: 'Tài khoản ngân hàng', module: 'cash', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={bankCatalog} /> },
   { key: 'cash/currencies', title: 'Tiền tệ và tỷ giá', module: 'cash', group: 'Danh mục', perm: 'cat.view', keywords: 'ty gia ngoai te', render: () => <CurrencyScreen /> },

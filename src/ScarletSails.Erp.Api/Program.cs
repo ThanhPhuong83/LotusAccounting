@@ -115,6 +115,7 @@ TaxCitAnnualEndpoints.Map(api);
 TaxVatReductionEndpoints.Map(api);
 TaxPaymentEndpoints.Map(api);
 LoanScheduleEndpoints.Map(api);
+CashRecurringEndpoints.Map(api);
 PayrollPaymentEndpoints.Map(api);
 ProjectExtraEndpoints.Map(api);
 CrmExtraEndpoints.Map(api);

@@ -2,20 +2,48 @@ using System.Globalization;
 
 namespace ScarletSails.Erp.Api.Domain;
 
-/// <summary>Một khoản dự kiến thu (+) / chi (−). Kind: ar = hoá đơn phải thu, so = đơn bán chưa lập HĐ, ap = hoá đơn phải trả, po = đơn mua chưa lập HĐ.</summary>
+/// <summary>
+/// Một khoản dự kiến thu / chi. Kind: ar = hoá đơn phải thu, so = đơn bán chưa lập HĐ, rin = thu định kỳ (thu);
+/// ap = hoá đơn phải trả, po = đơn mua chưa lập HĐ, loan = trả nợ vay (gốc + lãi), tax = nộp thuế, rout = chi định kỳ (chi).
+/// </summary>
 public sealed record CashItem(string Kind, int? PartnerId, string? PartnerCode, string? PartnerName, string Doc, DateTime Date, decimal Amount);
+
+/// <summary>Khoản thu / chi định kỳ nhập tay (lương, thuê nhà, điện nước…): monthly / quarterly / yearly, ngày trong tháng.</summary>
+public sealed record CashRecurringRule(string Name, string Direction, decimal Amount, string Frequency, int Day, DateTime Start, DateTime? End);
 
 public sealed record CashPeriod(int Index, DateTime From, DateTime To, string Label);
 
-public sealed record CashRow(CashPeriod Period, decimal Opening, decimal ArIn, decimal SoIn, decimal ApOut, decimal PoOut, decimal Closing)
+public sealed record CashRow(CashPeriod Period, decimal Opening, decimal ArIn, decimal SoIn, decimal ApOut, decimal PoOut, decimal Closing,
+    decimal LoanOut = 0, decimal TaxOut = 0, decimal RecIn = 0, decimal RecOut = 0)
 {
-    public decimal Net => ArIn + SoIn - ApOut - PoOut;
+    public decimal Net => ArIn + SoIn + RecIn - ApOut - PoOut - LoanOut - TaxOut - RecOut;
 }
 
 /// <summary>Dự báo dòng tiền: chia kỳ (tuần / tháng từ ngày bắt đầu), xếp khoản vào kỳ theo ngày dự kiến; khoản đã quá ngày vào kỳ đầu.</summary>
 public static class CashForecast
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    /// <summary>Thứ tự cột cộng dồn trong <see cref="Build"/>.</summary>
+    public static readonly string[] Kinds = ["ar", "so", "ap", "po", "loan", "tax", "rin", "rout"];
+
+    public static bool IsInflow(string kind) => kind is "ar" or "so" or "rin";
+
+    /// <summary>
+    /// Ngày phát sinh của khoản định kỳ trong [from, to]: mỗi 1 / 3 / 12 tháng kể từ tháng bắt đầu, đúng ngày trong tháng (tháng ngắn lấy ngày cuối);
+    /// không trước ngày bắt đầu, không sau ngày kết thúc.
+    /// </summary>
+    public static IEnumerable<DateTime> Occurrences(CashRecurringRule r, DateTime from, DateTime to)
+    {
+        var step = r.Frequency switch { "quarterly" => 3, "yearly" => 12, _ => 1 };
+        var m = new DateTime(r.Start.Year, r.Start.Month, 1);
+        for (var guard = 0; guard < 2400 && m <= to.Date; guard++, m = m.AddMonths(step))
+        {
+            var d = new DateTime(m.Year, m.Month, Math.Min(r.Day, DateTime.DaysInMonth(m.Year, m.Month)));
+            if (d < r.Start.Date || d < from.Date || d > to.Date || (r.End is DateTime e && d > e.Date)) continue;
+            yield return d;
+        }
+    }
 
     /// <summary>Tuần: 7 ngày liên tiếp từ <paramref name="start"/>. Tháng: kỳ đầu từ start đến cuối tháng, sau đó tháng dương lịch.</summary>
     public static List<CashPeriod> Periods(DateTime start, string unit, int count)
@@ -55,12 +83,13 @@ public static class CashForecast
 
     public static List<CashRow> Build(IReadOnlyList<CashPeriod> periods, decimal opening, IEnumerable<CashItem> items)
     {
-        var sums = periods.Select(_ => new decimal[4]).ToArray();
+        var sums = periods.Select(_ => new decimal[Kinds.Length]).ToArray();
         foreach (var it in items)
         {
             var p = PeriodOf(periods, it.Date);
             if (p < 0) continue;
-            var k = it.Kind switch { "ar" => 0, "so" => 1, "ap" => 2, _ => 3 };
+            var k = Array.IndexOf(Kinds, it.Kind);
+            if (k < 0) throw new ArgumentException($"Loại khoản dự báo không hợp lệ: {it.Kind}");
             sums[p][k] += Math.Abs(it.Amount);
         }
         var rows = new List<CashRow>();
@@ -68,8 +97,8 @@ public static class CashForecast
         foreach (var per in periods)
         {
             var s = sums[per.Index];
-            var close = bal + s[0] + s[1] - s[2] - s[3];
-            rows.Add(new(per, bal, s[0], s[1], s[2], s[3], close));
+            var close = bal + s[0] + s[1] + s[6] - s[2] - s[3] - s[4] - s[5] - s[7];
+            rows.Add(new(per, bal, s[0], s[1], s[2], s[3], close, s[4], s[5], s[6], s[7]));
             bal = close;
         }
         return rows;

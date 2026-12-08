@@ -226,6 +226,8 @@
   [02] = HĐ bán thuế suất 0% (xấp xỉ doanh thu xuất khẩu). A1 = [19] (cùng nguồn B02, bỏ KC) — lệch là cảnh báo.
 - Phụ lục giảm thuế GTGT (`VatReductionRules`): ngày hết chính sách là hằng `PolicyEnd` (31/12/2026) — sửa khi có văn bản gia hạn. Không có cờ
   "mặt hàng không được giảm" ở danh mục; soát bằng "mặt hàng vừa 8% vừa 10% trong kỳ". Màn 01/GTGT và phụ lục chuyển kỳ qua `takeDrill`.
+- Dự báo dòng tiền: thêm loại khoản phải thêm vào `CashForecast.Kinds` (Build ném lỗi loại lạ) + CashRow + web ROWS. Khoản định kỳ chỉ tính từ ngày xem
+  (kỳ trước coi như đã thu / chi); thuế lấy số còn nợ của `TaxPaymentEndpoints.StatusAsync`, nợ vay của `LoanScheduleEndpoints.DuesAsync`.
 - Khế ước vay (036): lãi trích LV = `LoanRules.Interest` trên 341 theo loan_id (opening_balance = dư tại ngày bắt đầu dùng phần mềm) − 635 đã ghi
   trong tháng cho khế ước; sổ cái chỉ gắn loan_id cho 341 / 635 / 335 (VoucherService). Lịch trả nợ tính lại mỗi lần xem, không lưu bảng.
 - Nộp thuế (`TaxPaymentEndpoints`): tiền nộp CHỈ là Nợ 333x đối ứng 11x; Có 333x đối ứng tiền (bán lẻ thu tiền kèm thuế) là nghĩa vụ, không phải hoàn thuế.

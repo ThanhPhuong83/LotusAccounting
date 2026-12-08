@@ -42,4 +42,31 @@ public class CashForecastTests
         Assert.Equal((-50m, 50m, 20m, -20m), (rows[1].Opening, rows[1].SoIn, rows[1].PoOut, rows[1].Closing));
         Assert.Equal(-1, CashForecast.PeriodOf(p, D(2027, 3, 1)));
     }
+    [Fact]
+    public void Recurring_items_repeat_monthly_quarterly_yearly_within_range()
+    {
+        var rent = new CashRecurringRule("Thuê nhà", "out", 10, "monthly", 31, D(2026, 1, 1), null);
+        Assert.Equal(new[] { D(2026, 12, 31), D(2027, 1, 31), D(2027, 2, 28) }, CashForecast.Occurrences(rent, D(2026, 12, 8), D(2027, 3, 1)));
+        var q = new CashRecurringRule("Phí quý", "out", 10, "quarterly", 5, D(2026, 2, 10), D(2026, 12, 31));
+        Assert.Equal(new[] { D(2026, 5, 5), D(2026, 8, 5), D(2026, 11, 5) }, CashForecast.Occurrences(q, D(2026, 1, 1), D(2027, 12, 31)));   // 05/02 trước ngày bắt đầu
+        var y = new CashRecurringRule("Bảo hiểm", "out", 10, "yearly", 15, D(2025, 6, 1), null);
+        Assert.Equal(new[] { D(2026, 6, 15), D(2027, 6, 15) }, CashForecast.Occurrences(y, D(2026, 1, 1), D(2027, 12, 31)));
+    }
+
+    [Fact]
+    public void Loans_taxes_and_recurring_flow_into_the_running_balance()
+    {
+        var p = CashForecast.Periods(D(2026, 12, 8), "week", 1);
+        CashItem[] items =
+        [
+            new("loan", null, "K1", "NH", "Kỳ 3", D(2026, 12, 9), 11),
+            new("tax", null, "33311", null, "GTGT", D(2026, 12, 10), 5),
+            new("rin", null, null, null, "Cho thuê", D(2026, 12, 11), 30),
+            new("rout", null, null, null, "Lương", D(2026, 12, 12), 40),
+        ];
+        var r = CashForecast.Build(p, 100, items)[0];
+        Assert.Equal((11m, 5m, 30m, 40m, -26m, 74m), (r.LoanOut, r.TaxOut, r.RecIn, r.RecOut, r.Net, r.Closing));
+        Assert.True(CashForecast.IsInflow("rin") && !CashForecast.IsInflow("loan"));
+        Assert.Throws<ArgumentException>(() => CashForecast.Build(p, 0, [new("x", null, null, null, "?", D(2026, 12, 9), 1)]));
+    }
 }

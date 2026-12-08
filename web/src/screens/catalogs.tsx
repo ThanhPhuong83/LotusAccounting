@@ -556,3 +556,40 @@ export function assetCatalog(kind: 'fixed' | 'tool'): CatalogSpec {
     ],
   };
 }
+
+export const cashRecurringCatalog: CatalogSpec = {
+  key: 'cash-recurring',
+  title: 'Khoản thu, chi định kỳ',
+  endpoint: '/cash-recurring',
+  editPerm: 'cat.edit',
+  defaults: { direction: 'out', frequency: 'monthly', day_of_month: 1, is_active: true },
+  dialogWidth: 640,
+  columns: [
+    { key: 'name', title: 'Tên khoản', width: 240 },
+    { key: 'direction', title: 'Thu / chi', width: 80, value: (r) => (r.direction === 'in' ? 'Thu' : 'Chi') },
+    { key: 'amount', title: 'Số tiền mỗi lần', type: 'money', width: 140 },
+    { key: 'frequency', title: 'Lặp lại', width: 100, value: (r) => RECUR_FREQ[String(r.frequency)] ?? String(r.frequency) },
+    { key: 'day_of_month', title: 'Ngày', width: 60, align: 'center' },
+    { key: 'start_date', title: 'Từ ngày', type: 'date', width: 95 },
+    { key: 'end_date', title: 'Đến ngày', type: 'date', width: 95 },
+    { key: 'account', title: 'TK', width: 70, align: 'center' },
+    { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
+  ],
+  fields: [
+    { key: 'name', label: 'Tên khoản', required: true, span: 2, placeholder: 'VD: Lương nhân viên, Thuê văn phòng' },
+    { key: 'direction', label: 'Thu / chi', type: 'select', required: true, options: async () => [{ value: 'out', label: 'Chi' }, { value: 'in', label: 'Thu' }] },
+    { key: 'amount', label: 'Số tiền mỗi lần', type: 'money', required: true },
+    { key: 'frequency', label: 'Lặp lại', type: 'select', options: async () => Object.entries(RECUR_FREQ).map(([value, label]) => ({ value, label })) },
+    { key: 'day_of_month', label: 'Ngày trong tháng', type: 'int', help: 'Tháng ngắn hơn thì lấy ngày cuối tháng.' },
+    { key: 'start_date', label: 'Từ ngày', type: 'date', required: true },
+    { key: 'end_date', label: 'Đến ngày', type: 'date', help: 'Để trống = không thời hạn.' },
+    {
+      key: 'account', label: 'TK đối ứng dự kiến', type: 'select',
+      options: async () => (await loadCatalog('accounts')).filter((a) => a.is_detail).map((a) => ({ value: a.code, code: a.code, label: a.name })),
+    },
+    { key: 'is_active', label: 'Đang dùng', type: 'bool' },
+    { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
+  ],
+};
+
+const RECUR_FREQ: Record<string, string> = { monthly: 'Hằng tháng', quarterly: 'Hằng quý', yearly: 'Hằng năm' };
