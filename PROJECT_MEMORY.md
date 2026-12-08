@@ -213,6 +213,11 @@
 - `/reports/account-summary` một truy vấn cho mọi kiểu nhóm (khoá text): số dư đầu kỳ không có vụ việc / khế ước → vào dòng rỗng; nhóm khế ước bù
   `loan_contracts.opening_balance`. CTGS đếm chứng từ gốc bằng truy vấn riêng (không lấy max theo cặp TK).
 
+## Giá thành bổ sung (08/12/2026)
+- Định mức NVL `item_boms` chỉ dùng cho kế hoạch xuất và so sánh; KHÔNG tham gia tính giá thành (giá thành vẫn phân bổ theo hệ số / định mức giá trị).
+- So sánh NVL lấy thực tế = XK header 621%, thành phẩm = NK header 154% (cả phiếu do Tính giá thành lập) trong kỳ.
+- Giá thành qua các kỳ đọc `period_jobs.detail` (JSON lưu lúc chạy) — tháng chạy lại thì số mới thay số cũ.
+
 ## Kho bổ sung (08/12/2026)
 - Kiểm kê: tồn sổ sách chụp lúc lập biên bản (không tự cập nhật nếu sau đó có chứng từ lùi ngày); xử lý chênh lệch dùng `TradeService.SaveInTxAsync`
   (NK header 3381, XK header 1381). Hàng đích danh bị thiếu không tự xuất được (phải chọn lô) → chặn.

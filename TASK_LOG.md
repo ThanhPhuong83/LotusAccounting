@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung phân hệ Giá thành
+- Yêu cầu: "commit rồi làm tiếp Giá thành" (commit cb7d6c1).
+- Migration `030_item_boms.sql`: `item_boms` (thành phẩm, NVL, định mức / 1 SP, hao hụt %, ghi chú; unique thành phẩm × NVL; NVL ≠ thành phẩm).
+- API `Features/CostingExtraEndpoints.cs`:
+  - `GET /boms`, `PUT /boms/{productId}` (thay toàn bộ dòng; không dịch vụ, không trùng, định mức > 0, hao hụt 0–<100%).
+  - `POST /boms/explode`: NVL cần = SL thành phẩm × định mức × (1 + hao hụt), so tồn tại kho đến ngày → còn thiếu; thành phẩm chưa có định mức báo lỗi.
+  - `GET /reports/material-usage`: thực tế = XK Nợ 621 đã ghi sổ trong kỳ (SL, giá vốn); định mức = NK Có 154 trong kỳ × BOM; chênh lệch SL / %, giá trị
+    (định mức tính theo giá bình quân thực tế, chưa xuất thì giá mua danh mục); NVL xuất ngoài định mức vẫn hiện.
+  - `GET /reports/cost-history?year`: từ `period_jobs.detail` các tháng đã tính giá thành — dở dang đầu / cuối, chi phí 621 / 622 / 623 / 627 (dòng Có
+    của chứng từ GT), tổng giá thành; giá thành từng sản phẩm từng tháng.
+- Web `screens/costing/CostingExtraScreens.tsx`: Định mức NVL (danh sách thành phẩm + bảng NVL), Tính NVL cần xuất theo định mức (kế hoạch nhiều thành
+  phẩm, kho, vụ việc → mở phiếu xuất kho Nợ 621 điền sẵn), So sánh NVL thực tế với định mức, Giá thành sản phẩm qua các kỳ (bảng tháng + giá đơn vị
+  từng tháng, tăng > 5% tô đỏ). Icon menu.
+- Kiểm thử: `dotnet test` 190/190; `npx tsc -b` sạch. t032 trên đơn vị riêng: định mức trùng / tự tham chiếu / dịch vụ / hao hụt 100% / SL 0 bị chặn;
+  NVL cần M1 27 (10 × 2,1 + 5 × 1,2), M2 10, kế hoạch lớn thiếu M1 110 / M2 50; tháng 11 xuất M1 30 / M2 9 + lương 5 tr, chạy giá thành →
+  M1 vượt 3 (300 nghìn), M2 tiết kiệm 1 (20 nghìn); giá thành 621 3,18 tr + 622 5 tr = 8,18 tr chia P1 / P2. Ảnh `C:/temp/uicheck/erp/w33-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: bổ sung phân hệ Kho
 - Yêu cầu: "commit rồi làm tiếp Kho" (commit 1a3285b).
 - Migration `029_stocktakes.sql`: `stocktakes` (số KK…, ngày, kho, diễn giải, thành phần, trạng thái draft/done, phiếu NK thừa / XK thiếu)

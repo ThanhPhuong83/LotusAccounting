@@ -26,6 +26,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Menu Bán hàng | Báo giá → đơn đặt hàng (027), NV bán hàng + doanh số theo NV / nhóm hàng / tháng, tình hình thực hiện đơn đặt hàng | **Đã xong (08/12/2026)** |
 | Menu Mua hàng | Gợi ý đặt hàng theo tồn tối thiểu / tối đa → lập đơn mua theo NCC (028), phân tích giá mua theo NCC, tình hình thực hiện đơn mua | **Đã xong (08/12/2026)** |
 | Menu Kho | Kiểm kê kho → phiếu nhập thừa / xuất thiếu (029), tồn kho theo kho, hàng chậm luân chuyển | **Đã xong (08/12/2026)** |
+| Menu Giá thành | Định mức NVL (030), tính NVL cần xuất theo kế hoạch, so sánh NVL thực tế – định mức, giá thành qua các kỳ | **Đã xong (08/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

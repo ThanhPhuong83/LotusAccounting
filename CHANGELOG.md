@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ Giá thành đầy đủ hơn
+- **Định mức nguyên vật liệu**: khai NVL và tỷ lệ hao hụt cho từng thành phẩm.
+- **Tính NVL cần xuất theo định mức**: nhập kế hoạch sản xuất, biết ngay cần xuất bao nhiêu NVL, kho còn thiếu gì; lập phiếu xuất kho điền sẵn.
+- **So sánh NVL thực tế với định mức**: NVL nào dùng vượt, vượt bao nhiêu phần trăm và bao nhiêu tiền.
+- **Giá thành sản phẩm qua các kỳ**: chi phí theo khoản mục, dở dang và giá thành đơn vị từng sản phẩm qua các tháng.
+
 ## 2026-12-08 — Phân hệ Kho đầy đủ hơn
 - **Kiểm kê kho**: lập biên bản theo kho, hệ thống tự điền tồn sổ sách; nhập số đếm thực tế, xem ngay hàng thừa / thiếu và giá trị;
   một bấm lập phiếu nhập hàng thừa và phiếu xuất hàng thiếu đã ghi sổ.

@@ -21,6 +21,7 @@ import { OrderScreen } from './trade/OrderScreen';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
+import { BomScreen, CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen } from './costing/CostingExtraScreens';
 import { PriceListScreen } from './trade/PriceListScreen';
 import { ItemLedgerScreen, OpeningStockScreen, RecalcCostScreen, StockSummaryScreen, TradeRegisterScreen } from './trade/InventoryScreens';
 import { OpeningBalanceScreen } from './OpeningBalanceScreen';
@@ -200,6 +201,10 @@ export const SCREENS: ScreenDef[] = [
   { key: 'costing/run', title: 'Tính giá thành', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'gia thanh 154 621 622 627 do dang thanh pham', render: () => <CostingScreen /> },
   { key: 'costing/issues', title: 'Xuất nguyên vật liệu sản xuất', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'xk 621', render: () => <TradeScreen type="XK" /> },
   { key: 'costing/receipts', title: 'Nhập kho thành phẩm', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'nk 155', render: () => <TradeScreen type="NK" /> },
+  { key: 'costing/material-plan', title: 'Tính NVL cần xuất theo định mức', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ke hoach san xuat dinh muc bom xuat nvl 621', render: () => <MaterialPlanScreen /> },
+  { key: 'costing/material-usage', title: 'So sánh NVL thực tế với định mức', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 'vuot dinh muc hao hut nguyen vat lieu 621', render: () => <MaterialUsageScreen /> },
+  { key: 'costing/history', title: 'Giá thành sản phẩm qua các kỳ', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 'gia thanh don vi theo thang 621 622 627 do dang', render: () => <CostHistoryScreen /> },
+  { key: 'costing/boms', title: 'Định mức nguyên vật liệu', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'bom dinh muc vat tu thanh pham hao hut', render: () => <BomScreen /> },
   { key: 'costing/period-end', title: 'Thực hiện cuối kỳ', module: 'costing', group: 'Cuối kỳ', perm: 'voucher.view', render: () => <PeriodEndScreen /> },
 
   { key: 'assets/fixed', title: 'Tài sản cố định', module: 'assets', group: 'Danh mục', perm: 'cat.view', keywords: 'tscd 211 nguyen gia', render: () => <CatalogScreen key="fixed" spec={assetCatalog('fixed')} /> },
