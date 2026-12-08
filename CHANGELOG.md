@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Ghi nhận, nộp tiền chậm nộp thuế
+- Màn Nộp thuế & tiền chậm nộp: nút **Ghi nhận tiền chậm nộp** (Nợ 811 / Có 3339) với số gợi ý bằng tiền chậm nộp ước tính — sửa theo thông báo của cơ quan
+  thuế; theo dõi và nộp khoản "Phí, lệ phí, tiền chậm nộp" như các loại thuế khác.
+- Khoản này tự vào dự báo dòng tiền và được gợi ý là chi phí không được trừ khi tính thuế TNDN.
+
 ## 2026-12-08 — Dự báo dòng tiền tính cả lương, bảo hiểm
 - Dự báo dòng tiền tự đưa vào **lương còn phải trả, bảo hiểm và KPCĐ còn phải nộp** của các bảng lương đã nhận, và **ước tính các tháng tới** theo bảng lương
   gần nhất.

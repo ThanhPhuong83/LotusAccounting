@@ -241,6 +241,7 @@
   (kỳ trước coi như đã thu / chi); thuế lấy số còn nợ của `TaxPaymentEndpoints.StatusAsync`, nợ vay của `LoanScheduleEndpoints.DuesAsync`.
 - Khế ước vay (036): lãi trích LV = `LoanRules.Interest` trên 341 theo loan_id (opening_balance = dư tại ngày bắt đầu dùng phần mềm) − 635 đã ghi
   trong tháng cho khế ước; sổ cái chỉ gắn loan_id cho 341 / 635 / 335 (VoucherService). Lịch trả nợ tính lại mỗi lần xem, không lưu bảng.
+- Tiền chậm nộp: TaxKind `other` (3339, Immediate) — Settle vẫn chạy nhưng xoá lãi / quá hạn sau đó; `late-interest` từ chối kind Immediate.
 - Nộp thuế (`TaxPaymentEndpoints`): tiền nộp CHỈ là Nợ 333x đối ứng 11x; Có 333x đối ứng tiền (bán lẻ thu tiền kèm thuế) là nghĩa vụ, không phải hoàn thuế.
   Số dư đầu kỳ 333x = nghĩa vụ hạn theo kỳ liền trước start_date. Tiền chậm nộp chỉ là ước tính — số chính thức theo thông báo cơ quan thuế.
 - Bộ hồ sơ in ở `Features/CitAnnualPrint.cs` (không phải Domain vì dùng FormLine của endpoint); PDF đặt `StartingNumber = 1` mỗi section +

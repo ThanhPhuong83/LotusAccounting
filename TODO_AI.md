@@ -56,7 +56,7 @@
 - [x] ERP-CIT-DOSSIER (08/12/2026): phụ lục 03-1A + tải cả bộ hồ sơ quyết toán TNDN (Excel 3 trang tính / PDF).
 - [x] ERP-VAT-REDUCTION (08/12/2026): phụ lục giảm thuế GTGT (10% áp dụng 8%) theo mặt hàng / chứng từ + soát lẫn thuế suất.
 - [x] ERP-TAX-PAYMENTS (08/12/2026): nộp thuế & tiền chậm nộp GTGT / TNDN / TNCN + lập chứng từ nộp. Còn: tách hạn phần chênh lệch quyết toán TNDN
-  (31/3) và tiền chậm nộp do tạm nộp < 80%; thuế khác (môn bài, TTĐB, XNK, tài nguyên); bút toán ghi nhận tiền chậm nộp (811 / 3339).
+  (31/3) và tiền chậm nộp do tạm nộp < 80%; thuế khác (môn bài, TTĐB, XNK, tài nguyên). 08/12 đã có ghi nhận + nộp tiền chậm nộp (811 / 3339).
 - [x] ERP-LOAN-SCHEDULE (08/12/2026): lịch trả nợ khế ước, trích lãi vay cuối tháng (LV), trả nợ vay (036); kỳ trả nợ đã vào Dự báo dòng tiền.
   08/12 thêm lịch theo ngân hàng nhập tay / dán Excel (040). Còn: lãi phạt quá hạn, khế ước ngoại tệ.
 - [ ] ERP-CIT-XML: xuất XML 03/TNDN (+ 03-1A, 03-2A) cho phần mềm kê khai — chờ lược đồ chính thức; chỉ tiêu BĐS / ưu đãi / miễn giảm / nước ngoài

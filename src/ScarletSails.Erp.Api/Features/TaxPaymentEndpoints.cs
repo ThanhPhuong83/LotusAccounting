@@ -6,6 +6,8 @@ using static ScarletSails.Erp.Api.Domain.TaxDebtRules;
 
 namespace ScarletSails.Erp.Api.Features;
 
+public sealed record LateInterestInput(string Kind, decimal Amount, DateTime Date, string? Description);
+
 public sealed record TaxPayInput(string Kind, decimal Amount, DateTime Date, string? CashAccount, int? BankAccountId, string? Description);
 
 /// <summary>
@@ -14,13 +16,15 @@ public sealed record TaxPayInput(string Kind, decimal Amount, DateTime Date, str
 /// </summary>
 public static class TaxPaymentEndpoints
 {
-    internal sealed record TaxKind(string Code, string Name, string Prefix, string PayAccount);
+    /// <param name="Immediate">Phải nộp ngay khi phát sinh (tiền chậm nộp, phí…): mỗi ngày ghi nhận là một khoản, hạn = chính ngày đó, không tính chậm nộp chồng.</param>
+    internal sealed record TaxKind(string Code, string Name, string Prefix, string PayAccount, bool Immediate = false);
 
     internal static readonly TaxKind[] Kinds =
     [
         new("vat", "Thuế GTGT", "3331", "33311"),
         new("cit", "Thuế TNDN", "3334", "3334"),
         new("pit", "Thuế TNCN", "3335", "3335"),
+        new("other", "Phí, lệ phí, tiền chậm nộp", "3339", "3339", true),
     ];
 
     /// <summary>Kỳ chứa ngày d: nhãn, ngày cuối kỳ, hạn nộp (GTGT / TNCN theo tháng hoặc quý; TNDN tạm nộp theo quý, ngày 30 tháng đầu quý sau).</summary>
@@ -67,13 +71,19 @@ public static class TaxPaymentEndpoints
                 var prev = PeriodOf(start.AddDays(-1), quarterly, cit, off);
                 obligations.Add(new Obligation("Số dư đầu kỳ", start.AddDays(-1), prev.Due, opening));
             }
-            obligations.AddRange(moves.Where(m => m.Due != 0)
-                .GroupBy(m => PeriodOf(m.Date, quarterly, cit, off))
-                .Select(g => new Obligation(g.Key.Label, g.Key.End, g.Key.Due, g.Sum(m => m.Due)))
-                .Where(o => o.Amount != 0));
+            obligations.AddRange(k.Immediate
+                ? moves.Where(m => m.Due != 0).Select(m => new Obligation($"Ngày {m.Date:dd'/'MM'/'yyyy}", m.Date, m.Date, m.Due))
+                : moves.Where(m => m.Due != 0)
+                    .GroupBy(m => PeriodOf(m.Date, quarterly, cit, off))
+                    .Select(g => new Obligation(g.Key.Label, g.Key.End, g.Key.Due, g.Sum(m => m.Due)))
+                    .Where(o => o.Amount != 0));
             var payments = moves.Where(m => m.Paid != 0).Select(m => new Payment(m.Date, m.Paid));
             var ledger = opening + moves.Sum(m => m.Due - m.Paid);
-            list.Add(new KindStatus(k, Settle(obligations, payments, asOf), ledger));
+            var settled = Settle(obligations, payments, asOf);
+            // Tiền chậm nộp, phí: nộp theo thông báo, không tính chậm nộp chồng, không báo quá hạn (hiện "chưa nộp").
+            if (k.Immediate)
+                settled = settled with { Rows = settled.Rows.Select(r => r with { Interest = 0, AccruingInterest = 0, PaidLate = 0, LateDays = 0, OverdueDays = 0 }).ToList() };
+            list.Add(new KindStatus(k, settled, ledger));
         }
         return list;
     }
@@ -134,6 +144,25 @@ public static class TaxPaymentEndpoints
                     + "thông báo của cơ quan thuế. TNDN theo số ghi nhận từng quý, hạn ngày 30 tháng đầu quý sau; phần chênh lệch quyết toán năm chưa tách hạn riêng.",
             });
         }).RequirePerm(Perm.ReportView);
+
+        // Ghi nhận tiền chậm nộp (theo ước tính hoặc thông báo của cơ quan thuế): Nợ 811 / Có 3339, ghi sổ ngay.
+        t.MapPost("/late-interest", async (HttpContext ctx, Db db, VoucherService vouchers, LateInterestInput i) =>
+        {
+            var k = Kinds.FirstOrDefault(x => x.Code == i.Kind && !x.Immediate) ?? throw new ErpException("Loại thuế không hợp lệ.");
+            if (i.Amount <= 0) throw new ErpException("Số tiền chậm nộp phải lớn hơn 0.");
+            if (decimal.Round(i.Amount, 0) != i.Amount) throw new ErpException("Số tiền VND không có số lẻ.");
+            var companyId = ctx.CompanyId();
+            var desc = string.IsNullOrWhiteSpace(i.Description)
+                ? $"Tiền chậm nộp {char.ToLowerInvariant(k.Name[0])}{k.Name[1..]} đến ngày {i.Date:dd'/'MM'/'yyyy}"
+                : i.Description.Trim();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput("PK", null, i.Date.Date, null, null, null, null, null,
+                desc, "VND", 1, null, null, 0, true, [new VoucherLineInput("811", "3339", i.Amount, desc, null, null)]));
+            var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
+            await tx.CommitAsync();
+            return Results.Ok(new { id = vid, voucher_no = no, voucher_type = "PK" });
+        }).RequirePerm(Perm.VoucherPost);
 
         t.MapPost("/payments", async (HttpContext ctx, Db db, VoucherService vouchers, TaxPayInput i) =>
         {

@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: ghi nhận và nộp tiền chậm nộp thuế (811 / 3339)
+- Yêu cầu: "commit rồi làm tiếp" (commit 06d975b dự báo lương). Làm TODO ERP-TAX-PAYMENTS "bút toán ghi nhận tiền chậm nộp (811 / 3339)".
+- `TaxPaymentEndpoints`: loại nghĩa vụ mới `other` "Phí, lệ phí, tiền chậm nộp" (TK 3339, Immediate: mỗi ngày ghi nhận một khoản, hạn = ngày đó, không
+  tính chậm nộp chồng, không báo quá hạn); `POST /tax/late-interest` (kind vat / cit / pit, số tiền, ngày, diễn giải) lập PK Nợ 811 / Có 3339 ghi sổ
+  (voucher.post); nộp bằng `POST /tax/payments` kind other (Nợ 3339). Dự báo dòng tiền tự có khoản này (qua StatusAsync); gợi ý TNDN sẵn có nhận
+  là chi phí không được trừ.
+- Web Nộp thuế & tiền chậm nộp: lọc "Chậm nộp, phí", nút + hộp "Ghi nhận tiền chậm nộp" (số gợi ý = tiền chậm nộp ước tính của loại thuế), dòng 3339
+  hiện "Chưa nộp".
+- Kiểm thử: `dotnet test` 229/229; `npx tsc -b` sạch. t052 trên đơn vị riêng: ước tính GTGT T01 33.000; 4 lỗi 400; PK 811/3339 33.000 ghi sổ, diễn giải
+  mặc định; 3339 chưa nộp, không chậm nộp chồng (cả 30/04), khớp dư Có; dự báo có khoản; gợi ý TNDN chi phí không được trừ 33.000; nộp Nợ 3339 / Có 1111
+  → đã nộp, dư 0. Ảnh `w53-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: dự báo dòng tiền tự tính lương, bảo hiểm theo bảng lương
 - Yêu cầu: "commit rồi làm tiếp" (commit 47d1ee1 lịch ngân hàng). Làm TODO ERP-CASH-FORECAST "lương tự ước theo bảng lương gần nhất".
 - Migration `041_payroll_pay_day.sql`: company_settings.payroll_pay_day (mặc định 10). CompanySettings / Input thêm PayrollPayDay (1–31), Tuỳ chọn đơn vị
