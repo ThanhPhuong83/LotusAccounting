@@ -31,9 +31,11 @@ public static class Perm
     public const string CrmEdit = "crm.edit";
     public const string EInvoiceIssue = "einvoice.issue";
     public const string AiUse = "ai.use";
+    public const string CreditOverride = "credit.override";
+    public const string CashApprove = "cash.approve";
 
     public static readonly string[] All =
-        [SysAdmin, CatView, CatEdit, VoucherView, VoucherEdit, VoucherPost, ReportView, PeriodLock, BudgetEdit, CrmView, CrmEdit, EInvoiceIssue, AiUse];
+        [SysAdmin, CatView, CatEdit, VoucherView, VoucherEdit, VoucherPost, ReportView, PeriodLock, BudgetEdit, CrmView, CrmEdit, EInvoiceIssue, AiUse, CreditOverride, CashApprove];
 }
 
 /// <summary>PBKDF2-SHA256, dạng lưu: pbkdf2$vòng$salt$hash (base64).</summary>

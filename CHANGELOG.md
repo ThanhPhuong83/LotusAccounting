@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ Tiền đầy đủ hơn
+- **Đề nghị thu / chi**: lập đề nghị, gửi duyệt, người có quyền duyệt hoặc từ chối (ghi lý do), đề nghị đã duyệt lập phiếu thu / chi một bấm.
+- **Tạo phiếu thu / chi từ hoá đơn**: chọn khách / nhà cung cấp, đánh dấu hoá đơn còn nợ → lập phiếu thu, phiếu chi hoặc giấy báo có / nợ, tự trừ đúng hoá đơn.
+- **In nhiều chứng từ**: in cả loạt phiếu thu / chi / báo có / báo nợ / phiếu kế toán trong khoảng ngày thành một tệp PDF.
+- **Sổ nhật ký thu tiền, chi tiền**; **Bảng cân đối phát sinh theo ngày của một tài khoản**; **Số dư tại quỹ và ngân hàng** (từng tài khoản ngân hàng).
+- **Khế ước vay** và **Báo cáo tiền vay**: dư nợ gốc, vay thêm, trả gốc, lãi vay theo từng khế ước, ngày đáo hạn; chọn khế ước ngay trên dòng phiếu.
+
+## 2026-12-08 — Dự báo dòng tiền
+- Màn mới Tiền › Dự báo dòng tiền: tồn quỹ hiện tại cộng tiền sẽ thu, trừ tiền sẽ chi theo tuần hoặc tháng — lấy từ hạn thanh toán của hoá đơn còn nợ và đơn
+  hàng đang mở; báo trước kỳ nào thiếu tiền, xem từng khoản của mỗi kỳ.
+
+## 2026-12-08 — Biểu tượng cho từng mục menu
+- Mỗi chức năng ở menu trái và ô tìm nhanh có biểu tượng riêng, dễ nhận ra hơn; đổi màu theo tông giao diện.
+
+## 2026-12-08 — Kiểm soát hạn mức nợ khách hàng
+- Hoá đơn bán và đơn bán hàng hiện hạn mức nợ, dư nợ, số sau chứng từ; cảnh báo khi vượt hạn mức hoặc khách còn nợ quá hạn.
+- Tuỳ chọn chặn ghi sổ / lưu đơn khi vượt (và khi nợ quá hạn quá số ngày cho phép); người có quyền "Duyệt bán vượt hạn mức nợ" vẫn lưu được, có ghi nhật ký.
+- Màn mới Phải thu › Hạn mức nợ khách hàng: khách vượt hạn mức, gần hết hạn mức, nợ quá hạn, đơn bán đang mở.
+
 ## 2026-12-08 — Biên bản đối chiếu công nợ, chi phí từ HRM theo bộ phận
 - **Biên bản đối chiếu công nợ (PDF)**: in từ Tổng hợp công nợ hoặc Tuổi nợ — số dư đầu kỳ, từng chứng từ phát sinh, số dư cuối kỳ, số còn nợ
   bằng chữ, chỗ ký hai bên. Thư nhắc nợ tự kèm biên bản này.

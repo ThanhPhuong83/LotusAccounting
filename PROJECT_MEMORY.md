@@ -197,3 +197,14 @@
   số dư đầu = opening_balances + sổ trước kỳ). Thư nhắc nợ kèm biên bản từ `DebtReminderService.ConfirmFromAsync` (đầu năm / ngày bắt đầu).
 - `hr_cost_mappings.department`: so khớp bằng `PayrollRules.Key` (trim + upper) với `department` dòng HRM gửi; dòng department null = mặc định.
 
+## Hạn mức nợ (08/12/2026)
+- Kiểm trong cùng giao dịch lưu: `TradeService.SaveAsync(..., beforeCommit)` (HD đã ghi sổ — số tăng = Nợ 131 của chính chứng từ) và `SaveOrder`
+  (SO mở — phần tăng so với tổng cũ khi đơn cũ cũng mở). Chế độ chưa cấu hình = warn. Chặn trả 409, câu báo có chữ "Duyệt vượt" khi người dùng có quyền
+  (web dựa vào đó để hỏi duyệt vượt). Admin (is_admin) luôn có `credit.override`.
+
+## Phân hệ Tiền bổ sung (08/12/2026)
+- Chiều khế ước: `voucher_lines.loan_id` → `ledger_entries.loan_id` chỉ ở bên TK 341 / 635 / 335. Khế ước đã dùng không xoá được (FK mặc định → 409).
+  Dư nợ đầu kỳ theo khế ước = `loan_contracts.opening_balance` (chia số dư đầu kỳ 341), phần còn lại hiện "chưa ghi khế ước".
+- Lập phiếu từ hoá đơn / từ đề nghị dùng `VoucherService.SaveInTxAsync` cùng giao dịch, rồi `DebtSettlementEndpoints.SaveItemsAsync` (đối trừ đích danh).
+- `Pdf.Merge` ghép PDF (PdfReader Import). In nhiều chứng từ dùng `PrintEndpoints.VoucherDocAsync`.
+

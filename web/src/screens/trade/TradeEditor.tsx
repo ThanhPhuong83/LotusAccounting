@@ -10,6 +10,7 @@ import { amountInWords } from '../../lib/amountInWords';
 import { printTrade } from './printTrade';
 import { TRADE_TYPES, calcLine, type TradeCost, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
 import { SourcePicker, type SourceRow } from './SourcePicker';
+import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
 
 type Lot = {
   source_line_id: number | null; source_opening_id: number | null; voucher_type: string; voucher_no: string; voucher_date: string;
@@ -401,7 +402,10 @@ export function TradeEditor(props: {
     };
     setBusy(true);
     try {
-      const r = props.id === null ? await post<{ id: number }>('/trade-vouchers', body) : await put<{ id: number }>(`/trade-vouchers/${props.id}`, body);
+      const r = await saveWithCreditOverride((credit_override) => {
+        const b = { ...body, credit_override };
+        return props.id === null ? post<{ id: number }>('/trade-vouchers', b) : put<{ id: number }>(`/trade-vouchers/${props.id}`, b);
+      });
       toast(postIt ? 'Đã lưu và ghi sổ.' : 'Đã lưu nháp.');
       props.onSaved(r.id);
       if (thenPrint) printTrade(r.id);
@@ -456,6 +460,7 @@ export function TradeEditor(props: {
         </>
       }
     >
+      {props.type === 'HD' && <CreditNotice partnerId={head.partner_id} amount={vnd.net + vnd.vat} voucherId={props.id} />}
       <div className="voucher-head">
         <div className="form-grid">
           <label className="fld">

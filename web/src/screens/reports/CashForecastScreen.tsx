@@ -1,0 +1,131 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Play } from 'lucide-react';
+import { DataGrid, type Column } from '../../components/DataGrid';
+import { toast } from '../../components/ui';
+import { errorText, get } from '../../lib/api';
+import { fmtDate, fmtMoney } from '../../lib/format';
+
+type Period = { index: number; label: string; from: string; to: string; opening: number; ar_in: number; so_in: number; ap_out: number; po_out: number; net: number; closing: number };
+type Item = { kind: 'ar' | 'so' | 'ap' | 'po'; partner_code: string | null; partner_name: string | null; doc: string; date: string; amount: number; overdue: boolean; period: number };
+type Data = {
+  as_of: string; unit: 'week' | 'month'; opening: number; periods: Period[]; beyond_in: number; beyond_out: number; lowest: number;
+  first_negative: string | null; items: Item[];
+};
+
+const KIND: Record<Item['kind'], string> = { ar: 'Thu — hoá đơn bán', so: 'Thu — đơn bán chưa lập HĐ', ap: 'Chi — hoá đơn mua', po: 'Chi — đơn mua chưa lập HĐ' };
+const ROWS: { key: keyof Period; title: string; sign?: 1 | -1; bold?: boolean }[] = [
+  { key: 'opening', title: 'Tồn quỹ đầu kỳ', bold: true },
+  { key: 'ar_in', title: 'Thu theo hạn hoá đơn bán', sign: 1 },
+  { key: 'so_in', title: 'Thu từ đơn bán chưa lập hoá đơn', sign: 1 },
+  { key: 'ap_out', title: 'Chi theo hạn hoá đơn mua', sign: -1 },
+  { key: 'po_out', title: 'Chi cho đơn mua chưa lập hoá đơn', sign: -1 },
+  { key: 'net', title: 'Chênh lệch thu − chi' },
+  { key: 'closing', title: 'Tồn quỹ cuối kỳ', bold: true },
+];
+
+/** Dự báo dòng tiền theo tuần / tháng từ hạn thanh toán của công nợ còn lại và đơn hàng đang mở. */
+export function CashForecastScreen() {
+  const [p, setP] = useState({ unit: 'week' as 'week' | 'month', count: 12, includeOverdue: true, includeOrders: true });
+  const [data, setData] = useState<Data | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [period, setPeriod] = useState<number | null>(null);
+  async function run() {
+    setLoading(true);
+    try {
+      setData(await get<Data>('/reports/cash-forecast', p));
+      setPeriod(null);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Thang biểu đồ: có kỳ âm thì đo từ số thấp nhất; không thì đáy = thấp nhất trừ nửa biên độ để thấy rõ lên xuống.
+  const vals = (data?.periods ?? []).map((x) => Number(x.closing));
+  const hi = Math.max(0, ...vals);
+  const loRaw = Math.min(...vals, hi);
+  const lo = loRaw < 0 ? loRaw : Math.max(0, loRaw - Math.max((hi - loRaw) * 0.5, hi * 0.05));
+  const barH = (v: number) => (hi === lo ? 60 : 8 + ((v - lo) / (hi - lo)) * 92);
+  const items = useMemo(() => (data?.items ?? []).filter((i) => period === null || i.period === period), [data, period]);
+  const columns = useMemo<Column<Item>[]>(() => [
+    { key: 'date', title: 'Ngày dự kiến', type: 'date', width: 100 },
+    { key: 'kind', title: 'Loại', width: 190, value: (r) => KIND[r.kind] },
+    { key: 'partner_code', title: 'Mã đối tượng', width: 100 },
+    { key: 'partner_name', title: 'Tên đối tượng', width: 220 },
+    { key: 'doc', title: 'Chứng từ / đơn', width: 190 },
+    { key: 'amount', title: 'Số tiền', type: 'money', width: 130, total: true },
+    { key: 'overdue', title: 'Quá hạn', type: 'bool', width: 75 },
+  ], []);
+
+  return (
+    <div className="split">
+      <div className="toolbar report-params">
+        <label className="tb-field">Theo
+          <select className="inp tb-select" value={p.unit} onChange={(e) => { const u = e.target.value as 'week' | 'month'; setP({ ...p, unit: u, count: u === 'month' ? 6 : 12 }); }}>
+            <option value="week">Tuần</option><option value="month">Tháng</option>
+          </select>
+        </label>
+        <label className="tb-field">Số kỳ <input className="inp num" style={{ width: 60 }} type="number" min={1} max={p.unit === 'month' ? 24 : 52} value={p.count}
+          onChange={(e) => setP({ ...p, count: Number(e.target.value) || 1 })} /></label>
+        <label className="tb-field"><input type="checkbox" checked={p.includeOverdue} onChange={(e) => setP({ ...p, includeOverdue: e.target.checked })} /> Gồm khoản đã quá hạn (dồn vào kỳ đầu)</label>
+        <label className="tb-field"><input type="checkbox" checked={p.includeOrders} onChange={(e) => setP({ ...p, includeOrders: e.target.checked })} /> Gồm đơn hàng đang mở</label>
+        <button className="btn btn-primary" onClick={run} disabled={loading}><Play size={14} /> Xem</button>
+      </div>
+      <div className="split-fill">
+        {data && (
+          <>
+            <div className="report-head">
+              <h2>DỰ BÁO DÒNG TIỀN</h2>
+              <div className="muted">
+                Từ {fmtDate(data.as_of)} · Tồn quỹ hiện tại <b>{fmtMoney(data.opening)}</b> · Thấp nhất <b className={data.lowest < 0 ? 'text-err' : ''}>{fmtMoney(data.lowest)}</b>
+                {data.first_negative ? <> · <b className="text-err">Thiếu tiền từ kỳ {data.first_negative}</b></> : ' · Không kỳ nào âm tiền'}
+                {(data.beyond_in > 0 || data.beyond_out > 0) && <> · Sau khoảng dự báo: thu {fmtMoney(data.beyond_in)}, chi {fmtMoney(data.beyond_out)}</>}
+              </div>
+            </div>
+            <div className="cf-bars" aria-hidden="true">
+              {data.periods.map((x) => (
+                <button key={x.index} type="button" className={'cf-bar' + (period === x.index ? ' is-on' : '')} onClick={() => setPeriod(period === x.index ? null : x.index)}
+                  title={`${x.label}: tồn cuối ${fmtMoney(x.closing)}`}>
+                  <span className={'cf-fill' + (x.closing < 0 ? ' neg' : '')} style={{ height: `${barH(Number(x.closing))}%` }} />
+                  <small>{x.label}</small>
+                </button>
+              ))}
+            </div>
+            <div className="cf-table-wrap">
+              <table className="plain-table cf-table">
+                <thead><tr><th>Khoản mục</th>{data.periods.map((x) => (
+                  <th key={x.index} className={'num' + (period === x.index ? ' is-on' : '')} onClick={() => setPeriod(period === x.index ? null : x.index)}>{x.label}</th>
+                ))}</tr></thead>
+                <tbody>{ROWS.map((r) => (
+                  <tr key={r.key} className={r.bold ? 'cf-strong' : ''}>
+                    <td>{r.title}</td>
+                    {data.periods.map((x) => {
+                      const v = Number(x[r.key]);
+                      return <td key={x.index} className={'num' + (v < 0 && (r.key === 'closing' || r.key === 'opening' || r.key === 'net') ? ' text-err' : '')}>
+                        {v === 0 && r.sign ? '' : (r.sign === -1 && v ? '−' : '') + fmtMoney(v)}
+                      </td>;
+                    })}
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+            <div className="muted small pad">
+              {period === null ? 'Tất cả khoản dự kiến' : `Khoản dự kiến kỳ ${data.periods[period]?.label}`} — bấm cột / thanh để lọc theo kỳ.
+              Thu / chi lấy theo hạn thanh toán của hoá đơn còn nợ (đã trừ tiền đã thu / trả); đơn hàng: ngày giao + số ngày được nợ.
+            </div>
+          </>
+        )}
+        <div style={{ flex: 1, minHeight: 260, display: 'flex', flexDirection: 'column' }}>
+          <DataGrid rows={items} columns={columns} rowKey={(r) => `${r.kind}-${r.doc}-${r.date}-${r.partner_code}`} loading={loading}
+            rowClass={(r) => (r.overdue ? 'row-overdue' : undefined)} storageKey="cash-forecast-items" exportName="Du bao dong tien"
+            emptyText="Không có khoản thu / chi dự kiến" />
+        </div>
+      </div>
+    </div>
+  );
+}

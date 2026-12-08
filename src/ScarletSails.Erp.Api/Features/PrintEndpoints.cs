@@ -18,29 +18,31 @@ public static class PrintEndpoints
 
     public static void Map(RouteGroupBuilder api)
     {
-        api.MapGroup("/vouchers").RequireAuthorization().CompanyScope().MapGet("/{id:long}/pdf", async (HttpContext ctx, Db db, long id) =>
+        var vg = api.MapGroup("/vouchers").RequireAuthorization().CompanyScope();
+        vg.MapGet("/{id:long}/pdf", async (HttpContext ctx, Db db, long id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var doc = await VoucherDocAsync(conn, ctx.CompanyId(), id);
+            return Results.File(VoucherPrint.Voucher(doc), Pdf.ContentType, $"{doc.No}.pdf");
+        }).RequirePerm(Perm.VoucherView);
+
+        // In nhiều chứng từ thu / chi / báo nợ / báo có / phiếu kế toán: một tệp PDF, mỗi chứng từ một (hoặc vài) trang.
+        vg.MapGet("/pdf-batch", async (HttpContext ctx, Db db, string type, DateTime from, DateTime to, string? status) =>
         {
             var companyId = ctx.CompanyId();
+            var t = VoucherTypes.Get(type).Code;
+            if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
             await using var conn = await db.OpenAsync();
-            var h = await conn.QuerySingleOrDefaultAsync<VHead>("""
-                select v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate", p.code as "PartnerCode",
-                       coalesce(v.partner_name, p.name) as "PartnerName", coalesce(v.partner_address, p.address) as "PartnerAddress",
-                       v.contact_person as "ContactPerson", v.description as "Description", v.currency as "Currency", v.exchange_rate as "ExchangeRate",
-                       v.total_amount as "TotalAmount", v.total_amount_vnd as "TotalAmountVnd", v.attachments_count as "AttachmentsCount",
-                       case when b.id is not null then b.account_no || ' — ' || b.bank_name end as "Bank", u.full_name as "CreatedBy"
-                from vouchers v left join partners p on p.id = v.partner_id left join bank_accounts b on b.id = v.bank_account_id
-                left join users u on u.id = v.created_by
-                where v.id = @id and v.company_id = @companyId
-                """, new { id, companyId }) ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
-            var lines = (await conn.QueryAsync<VoucherPrintLine>("""
-                select l.description as "Description", l.debit_account as "Debit", l.credit_account as "Credit", l.amount as "Amount",
-                       l.amount_vnd as "AmountVnd", p.code as "Partner"
-                from voucher_lines l left join partners p on p.id = l.partner_id where l.voucher_id = @id order by l.line_no
-                """, new { id })).ToList();
-            var doc = new VoucherPrintDoc(await Company(conn, companyId), h.VoucherType, h.VoucherNo, h.VoucherDate, h.PartnerCode, h.PartnerName,
-                h.PartnerAddress, h.ContactPerson, h.Description, h.Currency, h.ExchangeRate, h.TotalAmount, h.TotalAmountVnd, h.AttachmentsCount,
-                h.Bank, h.CreatedBy, lines);
-            return Results.File(VoucherPrint.Voucher(doc), Pdf.ContentType, $"{h.VoucherNo}.pdf");
+            var ids = (await conn.QueryAsync<long>("""
+                select id from vouchers where company_id = @companyId and voucher_type = @t and voucher_date between @from::date and @to::date
+                  and (@status::text is null or status = @status)
+                order by voucher_date, voucher_no limit 501
+                """, new { companyId, t, from = from.Date, to = to.Date, status })).ToList();
+            if (ids.Count == 0) throw new ErpException("Không có chứng từ nào trong khoảng đã chọn.", 404);
+            if (ids.Count > 500) throw new ErpException("Tối đa 500 chứng từ một lần in — thu hẹp khoảng ngày.");
+            var files = new List<byte[]>();
+            foreach (var id in ids) files.Add(VoucherPrint.Voucher(await VoucherDocAsync(conn, companyId, id)));
+            return Results.File(Pdf.Merge(files), Pdf.ContentType, $"{t}_{from:yyyyMMdd}_{to:yyyyMMdd}.pdf");
         }).RequirePerm(Perm.VoucherView);
 
         api.MapGroup("/trade-vouchers").RequireAuthorization().CompanyScope().MapGet("/{id:long}/pdf", async (HttpContext ctx, Db db, long id) =>
@@ -74,6 +76,29 @@ public static class PrintEndpoints
                     priced ? l.Amount : l.CostAmount, l.DiscountAmount, l.VatRate, l.VatAmount, l.FromWh, l.ToWh)).ToList());
             return Results.File(VoucherPrint.Trade(doc), Pdf.ContentType, $"{h.VoucherNo}.pdf");
         }).RequirePerm(Perm.VoucherView);
+    }
+
+    internal static async Task<VoucherPrintDoc> VoucherDocAsync(System.Data.IDbConnection conn, int companyId, long id)
+    {
+        var h = await conn.QuerySingleOrDefaultAsync<VHead>("""
+            select v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate", p.code as "PartnerCode",
+                   coalesce(v.partner_name, p.name) as "PartnerName", coalesce(v.partner_address, p.address) as "PartnerAddress",
+                   v.contact_person as "ContactPerson", v.description as "Description", v.currency as "Currency", v.exchange_rate as "ExchangeRate",
+                   v.total_amount as "TotalAmount", v.total_amount_vnd as "TotalAmountVnd", v.attachments_count as "AttachmentsCount",
+                   case when b.id is not null then b.account_no || ' — ' || b.bank_name end as "Bank", u.full_name as "CreatedBy"
+            from vouchers v left join partners p on p.id = v.partner_id left join bank_accounts b on b.id = v.bank_account_id
+            left join users u on u.id = v.created_by
+            where v.id = @id and v.company_id = @companyId
+            """, new { id, companyId }) ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
+        var lines = (await conn.QueryAsync<VoucherPrintLine>("""
+            select l.description as "Description", l.debit_account as "Debit", l.credit_account as "Credit", l.amount as "Amount",
+                   l.amount_vnd as "AmountVnd", p.code as "Partner"
+            from voucher_lines l left join partners p on p.id = l.partner_id where l.voucher_id = @id order by l.line_no
+            """, new { id })).ToList();
+        var doc = new VoucherPrintDoc(await Company(conn, companyId), h.VoucherType, h.VoucherNo, h.VoucherDate, h.PartnerCode, h.PartnerName,
+            h.PartnerAddress, h.ContactPerson, h.Description, h.Currency, h.ExchangeRate, h.TotalAmount, h.TotalAmountVnd, h.AttachmentsCount,
+            h.Bank, h.CreatedBy, lines);
+        return doc;
     }
 
     private static Task<PrintCompany> Company(System.Data.IDbConnection conn, int companyId)

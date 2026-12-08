@@ -1,0 +1,57 @@
+using ScarletSails.Erp.Api.Domain;
+
+namespace ScarletSails.Erp.Tests;
+
+/// <summary>Kiểm soát hạn mức nợ: vượt hạn mức, nợ quá hạn, chế độ tắt / cảnh báo / chặn.</summary>
+public class CreditControlTests
+{
+    private static readonly CreditPolicy Block = new("block", true, 0);
+
+    [Fact]
+    public void Over_limit_is_blocked_in_block_mode()
+    {
+        var r = CreditControl.Evaluate(Block, new(100_000_000, 80_000_000, 30_000_000, 0, 0));
+        Assert.True(r.OverLimit);
+        Assert.Equal(10_000_000, r.OverBy);
+        Assert.True(r.Blocked);
+        Assert.Contains("10.000.000", r.Messages[0]);
+    }
+
+    [Fact]
+    public void Warn_mode_reports_but_never_blocks()
+    {
+        var r = CreditControl.Evaluate(Block with { Mode = "warn" }, new(100, 90, 50, 10, 5));
+        Assert.True(r.OverLimit && r.Overdue);
+        Assert.False(r.Blocked);
+        Assert.Equal(2, r.Messages.Count);
+    }
+
+    [Fact]
+    public void Off_mode_and_no_limit()
+    {
+        Assert.False(CreditControl.Evaluate(Block with { Mode = "off" }, new(100, 500, 50, 10, 30)).HasIssue);
+        var noLimit = CreditControl.Evaluate(Block, new(null, 500_000_000, 50, 0, 0));
+        Assert.False(noLimit.OverLimit);
+        Assert.False(noLimit.Blocked);
+        Assert.False(CreditControl.Evaluate(Block, new(0, 500, 50, 0, 0)).OverLimit);
+    }
+
+    [Fact]
+    public void Overdue_respects_grace_days_and_switch()
+    {
+        Assert.False(CreditControl.Evaluate(Block with { GraceDays = 10 }, new(null, 50, 10, 50, 10)).Overdue);
+        Assert.True(CreditControl.Evaluate(Block with { GraceDays = 10 }, new(null, 50, 10, 50, 11)).Blocked);
+        var noBlockOverdue = CreditControl.Evaluate(Block with { BlockOverdue = false }, new(null, 50, 10, 50, 40));
+        Assert.True(noBlockOverdue.Overdue);
+        Assert.False(noBlockOverdue.Blocked);
+    }
+
+    [Fact]
+    public void Nothing_added_is_never_blocked()
+    {
+        var r = CreditControl.Evaluate(Block, new(100, 150, 0, 20, 30));
+        Assert.True(r.OverLimit);   // đã vượt sẵn: vẫn báo, nhưng chứng từ không tăng nợ thì không chặn
+        Assert.False(r.Blocked);
+        Assert.True(r.Overdue);
+    }
+}

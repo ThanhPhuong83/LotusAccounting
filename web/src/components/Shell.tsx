@@ -6,6 +6,7 @@ import { invalidate } from '../lib/catalog';
 import { CommandPalette } from './CommandPalette';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
 import { SKINS, setSkinPref, setThemePref, skinPref, themePref, type ThemePref } from '../lib/theme';
+import { screenIcon } from '../lib/screenIcons';
 
 /* ---------- Hay dùng & truy cập gần đây (lưu trên máy) ---------- */
 const FAV_KEY = 'erp.fav';
@@ -193,8 +194,11 @@ function SideLink({ s, active, fav, sub }: { s: ScreenDef; active: boolean; fav:
   return (
     <div className={'side-link' + (active ? ' is-on' : '')}>
       <a href={'#/' + s.key}>
-        {s.title}
-        {sub && <small className="muted"> · {sub}</small>}
+        <span className="side-ico" aria-hidden="true">{screenIcon(s)}</span>
+        <span className="side-text">
+          {s.title}
+          {sub && <small className="muted"> · {sub}</small>}
+        </span>
       </a>
       <button className={'side-star' + (fav ? ' is-fav' : '')} onClick={() => toggleFav(s.key)} title={fav ? 'Bỏ khỏi Hay dùng' : 'Thêm vào Hay dùng'}>
         <Star size={13} />

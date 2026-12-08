@@ -1,0 +1,264 @@
+using System.Data;
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record CashRequestInput(int? Id, string Kind, DateTime RequestDate, DateTime? DueDate, int? PartnerId, string? Requester, string Account,
+    decimal Amount, string Reason);
+public sealed record CashRequestDecision(string? Note);
+public sealed record CashRequestVoucherInput(string CashAccount, int? BankAccountId, DateTime? Date);
+
+/// <summary>
+/// Khế ước vay (danh mục + báo cáo tiền vay theo khế ước) và đề nghị thu / chi tiền: lập → gửi duyệt → duyệt / từ chối → lập phiếu thu / chi.
+/// </summary>
+public static class CashRequestLoanEndpoints
+{
+    public static readonly CrudSpec LoanSpec = new("/loans", "loan_contracts", "khế ước vay",
+    [
+        new("code", "Mã khế ước", Required: true, MaxLength: 30),
+        new("contract_no", "Số hợp đồng", MaxLength: 80),
+        new("lender_id", "Bên cho vay", FieldType.Int),
+        new("account", "TK vay", Required: true, MaxLength: 20),
+        new("currency", "Loại tiền", MaxLength: 3),
+        new("amount", "Số tiền vay", FieldType.Decimal),
+        new("interest_rate", "Lãi suất (%/năm)", FieldType.Decimal),
+        new("start_date", "Ngày vay", FieldType.Date),
+        new("end_date", "Ngày đáo hạn", FieldType.Date),
+        new("opening_balance", "Dư nợ gốc đầu kỳ", FieldType.Decimal),
+        new("note", "Ghi chú", MaxLength: 500),
+        new("is_active", "Đang dùng", FieldType.Bool),
+    ],
+    """
+    select l.id, l.code, l.contract_no, l.lender_id, p.code as lender_code, p.name as lender_name, l.account, l.currency, l.amount, l.interest_rate,
+           l.start_date, l.end_date, l.opening_balance, l.note, l.is_active
+    from loan_contracts l left join partners p on p.id = l.lender_id
+    where l.company_id = @company_id order by l.code
+    """, ValidateLoan);
+
+    private sealed record LoanRow(int Id, string Code, string? ContractNo, string? LenderCode, string? LenderName, string Account, string Currency,
+        decimal Amount, decimal InterestRate, DateTime? StartDate, DateTime? EndDate, decimal OpeningBalance);
+    private sealed record LoanMove(int? LoanId, decimal Before, decimal Drawn, decimal Repaid, decimal Interest);
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("").RequireAuthorization().CompanyScope();
+        SimpleCrud.Map(g, LoanSpec, Perm.CatView, Perm.CatEdit);
+
+        // Báo cáo tiền vay: từng khế ước — dư nợ đầu, vay thêm, trả gốc, dư nợ cuối, lãi đã ghi chi phí, lãi ước tính tháng, đáo hạn.
+        g.MapGet("/reports/loans", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
+        {
+            if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var loans = (await conn.QueryAsync<LoanRow>("""
+                select l.id as "Id", l.code as "Code", l.contract_no as "ContractNo", p.code as "LenderCode", p.name as "LenderName", l.account as "Account",
+                       l.currency as "Currency", l.amount as "Amount", l.interest_rate as "InterestRate", l.start_date::timestamp as "StartDate",
+                       l.end_date::timestamp as "EndDate", l.opening_balance as "OpeningBalance"
+                from loan_contracts l left join partners p on p.id = l.lender_id where l.company_id = @companyId order by l.code
+                """, new { companyId })).ToList();
+            var moves = (await conn.QueryAsync<LoanMove>("""
+                select loan_id as "LoanId",
+                       sum(case when account like '341%' and posting_date < @from::date then credit - debit else 0 end) as "Before",
+                       sum(case when account like '341%' and posting_date >= @from::date then credit else 0 end) as "Drawn",
+                       sum(case when account like '341%' and posting_date >= @from::date then debit else 0 end) as "Repaid",
+                       sum(case when account like '635%' and posting_date >= @from::date then debit - credit else 0 end) as "Interest"
+                from ledger_entries
+                where company_id = @companyId and posting_date <= @to::date and (account like '341%' or (account like '635%' and loan_id is not null))
+                group by loan_id
+                """, new { companyId, from = from.Date, to = to.Date })).ToDictionary(m => m.LoanId ?? 0);
+            var gl341 = await conn.ExecuteScalarAsync<decimal>(
+                "select coalesce(sum(credit - debit), 0) from opening_balances where company_id = @companyId and account like '341%'", new { companyId });
+            var rows = loans.Select(l =>
+            {
+                var m = moves.GetValueOrDefault(l.Id) ?? new LoanMove(l.Id, 0, 0, 0, 0);
+                var open = l.OpeningBalance + m.Before;
+                var close = open + m.Drawn - m.Repaid;
+                int? days = l.EndDate is DateTime e ? (e.Date - to.Date).Days : null;
+                return new
+                {
+                    loan_id = (int?)l.Id, code = l.Code, contract_no = l.ContractNo, lender_code = l.LenderCode, lender_name = l.LenderName, account = l.Account,
+                    currency = l.Currency, amount = l.Amount, interest_rate = l.InterestRate, start_date = l.StartDate, end_date = l.EndDate,
+                    opening = open, drawn = m.Drawn, repaid = m.Repaid, closing = close, interest = m.Interest,
+                    monthly_interest = Math.Round(close * l.InterestRate / 100m / 12m, 0), days_to_maturity = days,
+                    status = close <= 0 ? "settled" : days is < 0 ? "overdue" : days is <= 30 ? "due_soon" : "active",
+                };
+            }).ToList();
+            // Phần TK 341 chưa ghi khế ước (gồm số dư đầu kỳ chưa chia cho khế ước nào).
+            var u = moves.GetValueOrDefault(0) ?? new LoanMove(null, 0, 0, 0, 0);
+            var uOpen = gl341 - loans.Sum(l => l.OpeningBalance) + u.Before;
+            if (uOpen != 0 || u.Drawn != 0 || u.Repaid != 0)
+                rows.Add(new
+                {
+                    loan_id = (int?)null, code = "(chưa ghi khế ước)", contract_no = (string?)null, lender_code = (string?)null, lender_name = (string?)null,
+                    account = "341", currency = "VND", amount = 0m, interest_rate = 0m, start_date = (DateTime?)null, end_date = (DateTime?)null,
+                    opening = uOpen, drawn = u.Drawn, repaid = u.Repaid, closing = uOpen + u.Drawn - u.Repaid, interest = u.Interest, monthly_interest = 0m,
+                    days_to_maturity = (int?)null, status = "unassigned",
+                });
+            return Results.Ok(rows);
+        }).RequirePerm(Perm.ReportView);
+
+        // ---------------- Đề nghị thu / chi ----------------
+        var r = g.MapGroup("/cash-requests");
+
+        r.MapGet("", async (HttpContext ctx, Db db, string? kind, string? status, DateTime? from, DateTime? to) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select r.id, r.kind, r.request_no, r.request_date, r.due_date, r.partner_id, p.code as partner_code, p.name as partner_name, r.requester,
+                       r.account, r.amount, r.reason, r.status, r.decided_at, d.full_name as decided_by_name, r.decision_note, r.voucher_id,
+                       v.voucher_no, v.voucher_type, c.full_name as created_by_name, r.created_at
+                from cash_requests r left join partners p on p.id = r.partner_id left join users d on d.id = r.decided_by
+                left join users c on c.id = r.created_by left join vouchers v on v.id = r.voucher_id
+                where r.company_id = @companyId and (@kind::text is null or r.kind = @kind) and (@status::text is null or r.status = @status)
+                  and r.request_date between coalesce(@from::date, date '1900-01-01') and coalesce(@to::date, date '2999-12-31')
+                order by r.request_date desc, r.request_no desc
+                """, new { companyId = ctx.CompanyId(), kind, status, from = from?.Date, to = to?.Date }));
+        }).RequirePerm(Perm.VoucherView);
+
+        r.MapPost("", async (HttpContext ctx, Db db, CashRequestInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            if (i.Kind is not ("receipt" or "payment")) throw new ErpException("Loại đề nghị không hợp lệ.");
+            if (i.Amount <= 0 || decimal.Round(i.Amount, 0) != i.Amount) throw new ErpException("Số tiền phải lớn hơn 0, không có số lẻ.");
+            if (string.IsNullOrWhiteSpace(i.Reason)) throw new ErpException("Ghi lý do thu / chi.");
+            if (i.DueDate is DateTime dd && dd.Date < i.RequestDate.Date) throw new ErpException("Hạn thanh toán không được trước ngày đề nghị.");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var acc = await conn.QuerySingleOrDefaultAsync<(bool Detail, bool TrackPartner)?>("""
+                select not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code), a.track_partner
+                from accounts a where a.company_id = @companyId and a.code = @code and a.is_active
+                """, new { companyId, code = i.Account.Trim() }, tx);
+            if (acc is not { Detail: true }) throw new ErpException($"TK {i.Account} không có hoặc không phải tài khoản chi tiết.");
+            if (i.Account.Trim().StartsWith("11")) throw new ErpException("TK đối ứng không được là TK tiền.");
+            if (acc.Value.TrackPartner && i.PartnerId is null) throw new ErpException($"TK {i.Account} theo dõi theo đối tượng — chọn đối tượng.");
+            if (i.PartnerId is int pid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from partners where id = @pid and company_id = @companyId)",
+                    new { pid, companyId }, tx))
+                throw new ErpException("Đối tượng không thuộc đơn vị đang làm việc.");
+            var args = new
+            {
+                companyId, i.Id, i.Kind, d = i.RequestDate.Date, due = i.DueDate?.Date, i.PartnerId, requester = Cut(i.Requester, 150),
+                account = i.Account.Trim(), i.Amount, reason = Cut(i.Reason, 500), userId = ctx.UserId(),
+            };
+            int id;
+            if (i.Id is int existing)
+            {
+                var st = await conn.ExecuteScalarAsync<string?>("select status from cash_requests where id = @existing and company_id = @companyId for update",
+                    new { existing, companyId }, tx) ?? throw new ErpException("Không tìm thấy đề nghị.", 404);
+                if (st is not ("draft" or "rejected")) throw new ErpException("Chỉ sửa được đề nghị nháp hoặc bị từ chối.");
+                await conn.ExecuteAsync("""
+                    update cash_requests set kind = @Kind, request_date = @d, due_date = @due, partner_id = @PartnerId, requester = @requester,
+                        account = @account, amount = @Amount, reason = @reason, status = 'draft', updated_at = now() where id = @Id
+                    """, args, tx);
+                id = existing;
+            }
+            else
+            {
+                var code = i.Kind == "receipt" ? "DNT" : "DNC";
+                var seq = await conn.ExecuteScalarAsync<int>("""
+                    insert into voucher_sequences(company_id, voucher_type, period, last_no) values (@companyId, @code, @p, 1)
+                    on conflict (company_id, voucher_type, period) do update set last_no = voucher_sequences.last_no + 1 returning last_no
+                    """, new { companyId, code, p = i.RequestDate.ToString("yyMM") }, tx);
+                id = await conn.ExecuteScalarAsync<int>("""
+                    insert into cash_requests(company_id, kind, request_no, request_date, due_date, partner_id, requester, account, amount, reason, created_by)
+                    values (@companyId, @Kind, @no, @d, @due, @PartnerId, @requester, @account, @Amount, @reason, @userId) returning id
+                    """, new { args.companyId, args.Kind, no = VoucherRules.FormatNumber(code, i.RequestDate, seq), args.d, args.due, args.PartnerId,
+                        args.requester, args.account, args.Amount, args.reason, args.userId }, tx);
+            }
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), i.Id is null ? "create" : "update", "cash_requests", id, $"{i.Kind} {i.Amount:0}");
+            await tx.CommitAsync();
+            return Results.Ok(new { id });
+        }).RequirePerm(Perm.VoucherEdit);
+
+        r.MapPost("/{id:int}/submit", (HttpContext ctx, Db db, int id) => Move(ctx, db, id, ["draft", "rejected"], "submitted", null, "gửi duyệt"))
+            .RequirePerm(Perm.VoucherEdit);
+        r.MapPost("/{id:int}/approve", (HttpContext ctx, Db db, int id, CashRequestDecision d) => Move(ctx, db, id, ["submitted"], "approved", d.Note, "duyệt"))
+            .RequirePerm(Perm.CashApprove);
+        r.MapPost("/{id:int}/reject", (HttpContext ctx, Db db, int id, CashRequestDecision d) =>
+        {
+            if (string.IsNullOrWhiteSpace(d.Note)) throw new ErpException("Ghi lý do từ chối.");
+            return Move(ctx, db, id, ["submitted", "approved"], "rejected", d.Note, "từ chối");
+        }).RequirePerm(Perm.CashApprove);
+        r.MapPost("/{id:int}/cancel", (HttpContext ctx, Db db, int id) => Move(ctx, db, id, ["draft", "submitted", "approved", "rejected"], "cancelled", null, "huỷ"))
+            .RequirePerm(Perm.VoucherEdit);
+
+        r.MapDelete("/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var n = await conn.ExecuteAsync("delete from cash_requests where id = @id and company_id = @companyId and status in ('draft', 'cancelled')",
+                new { id, companyId = ctx.CompanyId() });
+            if (n == 0) throw new ErpException("Chỉ xoá được đề nghị nháp hoặc đã huỷ.");
+            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "delete", "cash_requests", id);
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+
+        // Lập phiếu từ đề nghị đã duyệt: chi → phiếu chi / giấy báo nợ (Nợ TK đề nghị / Có TK tiền); thu → phiếu thu / giấy báo có.
+        r.MapPost("/{id:int}/voucher", async (HttpContext ctx, Db db, VoucherService vouchers, int id, CashRequestVoucherInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            var cash = (i.CashAccount ?? "").Trim();
+            if (!cash.StartsWith("111") && !cash.StartsWith("112")) throw new ErpException("TK tiền phải là 111x hoặc 112x.");
+            var bank = cash.StartsWith("112");
+            if (bank && i.BankAccountId is null) throw new ErpException("Chọn tài khoản ngân hàng.");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var q = await conn.QuerySingleOrDefaultAsync<(string Kind, string Status, string No, int? PartnerId, string Account, decimal Amount, string Reason, long? VoucherId)?>("""
+                select kind, status, request_no, partner_id, account, amount, reason, voucher_id from cash_requests where id = @id and company_id = @companyId for update
+                """, new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy đề nghị.", 404);
+            var redo = q.Status == "done" && q.VoucherId is null;   // phiếu đã lập rồi bị xoá: cho lập lại
+            if (q.Status != "approved" && !redo) throw new ErpException("Chỉ lập phiếu cho đề nghị đã duyệt.");
+            var receipt = q.Kind == "receipt";
+            var type = receipt ? (bank ? "BC" : "PT") : (bank ? "BN" : "PC");
+            var line = new VoucherLineInput(receipt ? null : q.Account, receipt ? q.Account : null, q.Amount, $"{q.Reason} (theo {q.No})", q.PartnerId, null);
+            var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput(type, null, (i.Date ?? DateTime.Today).Date, null,
+                q.PartnerId, null, null, null, $"{q.Reason} (theo đề nghị {q.No})", "VND", 1, bank ? i.BankAccountId : null, cash, 0, true, [line]));
+            await conn.ExecuteAsync("update cash_requests set status = 'done', voucher_id = @vid, updated_at = now() where id = @id", new { vid, id }, tx);
+            var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "voucher", "cash_requests", id, $"{q.No} → {no}");
+            await tx.CommitAsync();
+            return Results.Ok(new { voucher_id = vid, voucher_no = no, voucher_type = type });
+        }).RequirePerm(Perm.VoucherPost);
+    }
+
+    private static async Task<IResult> Move(HttpContext ctx, Db db, int id, string[] from, string to, string? note, string label)
+    {
+        var companyId = ctx.CompanyId();
+        await using var conn = await db.OpenAsync();
+        var decided = to is "approved" or "rejected";
+        var n = await conn.ExecuteAsync($"""
+            update cash_requests set status = @to, updated_at = now()
+                {(decided ? ", decided_by = @userId, decided_at = now(), decision_note = @note" : "")}
+            where id = @id and company_id = @companyId and status = any(@from)
+            """, new { id, companyId, to, from, userId = ctx.UserId(), note = Cut(note, 500) });
+        if (n == 0) throw new ErpException($"Không {label} được đề nghị ở trạng thái hiện tại.");
+        await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), to, "cash_requests", id, note);
+        return Results.Ok();
+    }
+
+    private static string? Cut(string? s, int n) => string.IsNullOrWhiteSpace(s) ? null : s.Trim().Length <= n ? s.Trim() : s.Trim()[..n];
+
+    private static async Task ValidateLoan(IDbConnection conn, int companyId, Dictionary<string, object?> v)
+    {
+        var acc = ((string)v["account"]!).Trim();
+        v["account"] = acc;
+        if (!acc.StartsWith("341")) throw new ErpException("TK vay phải là TK 341x.");
+        if (!await conn.ExecuteScalarAsync<bool>("""
+                select exists(select 1 from accounts a where a.company_id = @companyId and a.code = @acc
+                    and not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code))
+                """, new { companyId, acc }))
+            throw new ErpException($"TK {acc} không có hoặc không phải tài khoản chi tiết.");
+        v["currency"] = v.GetValueOrDefault("currency") is string cur && cur.Trim().Length > 0 ? cur.Trim().ToUpperInvariant() : "VND";
+        foreach (var k in new[] { "amount", "interest_rate", "opening_balance" })
+        {
+            v[k] ??= 0m;
+            if (v[k] is decimal d && d < 0) throw new ErpException("Số tiền, lãi suất, dư nợ không được âm.");
+        }
+        v["is_active"] ??= true;
+        if (v.GetValueOrDefault("start_date") is DateTime s && v.GetValueOrDefault("end_date") is DateTime e && e < s)
+            throw new ErpException("Ngày đáo hạn không được trước ngày vay.");
+        if (v.GetValueOrDefault("lender_id") is int pid && !await conn.ExecuteScalarAsync<bool>(
+                "select exists(select 1 from partners where id = @pid and company_id = @companyId)", new { pid, companyId }))
+            throw new ErpException("Bên cho vay không thuộc đơn vị đang làm việc.");
+    }
+}

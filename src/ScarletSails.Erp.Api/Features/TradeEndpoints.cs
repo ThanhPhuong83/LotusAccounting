@@ -10,7 +10,7 @@ public sealed record RecalcInput(DateTime From, DateTime To);
 public sealed record OrderLineInput(int ItemId, string? Description, decimal Quantity, decimal? UnitPrice,
     decimal? DiscountRate, decimal? DiscountAmount, decimal? VatRate);
 public sealed record OrderInput(string Kind, string? OrderNo, DateTime OrderDate, DateTime? DeliveryDate, int PartnerId,
-    string? Description, string? Status, List<OrderLineInput> Lines, string? Currency = null, decimal? ExchangeRate = null);
+    string? Description, string? Status, List<OrderLineInput> Lines, string? Currency = null, decimal? ExchangeRate = null, bool CreditOverride = false);
 public sealed record OrderStatusInput(string Status);
 
 /// <summary>Bán hàng, mua hàng, kho: danh mục hàng/kho, tồn đầu kỳ, chứng từ hàng hoá, đơn hàng, báo cáo kho.</summary>
@@ -358,13 +358,13 @@ public static class TradeEndpoints
         g.MapPost("", async (HttpContext ctx, TradeService svc, TradeInput input) =>
         {
             RequirePostPerm(ctx, input.Post);
-            return Results.Ok(new { id = await svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), null, input) });
+            return Results.Ok(new { id = await svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), null, input, CreditCheck(ctx, input)) });
         }).RequirePerm(Perm.VoucherEdit);
 
         g.MapPut("/{id:long}", async (HttpContext ctx, TradeService svc, long id, TradeInput input) =>
         {
             RequirePostPerm(ctx, input.Post);
-            return Results.Ok(new { id = await svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), id, input) });
+            return Results.Ok(new { id = await svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), id, input, CreditCheck(ctx, input)) });
         }).RequirePerm(Perm.VoucherEdit);
 
         g.MapDelete("/{id:long}", async (HttpContext ctx, TradeService svc, long id) =>
@@ -490,10 +490,10 @@ public static class TradeEndpoints
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPost("", async (HttpContext ctx, Db db, OrderInput input) =>
-            Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), null, input) })).RequirePerm(Perm.VoucherEdit);
+            Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), null, input, ctx.User.HasPerm(Perm.CreditOverride)) })).RequirePerm(Perm.VoucherEdit);
 
         g.MapPut("/{id:int}", async (HttpContext ctx, Db db, int id, OrderInput input) =>
-            Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), id, input) })).RequirePerm(Perm.VoucherEdit);
+            Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), id, input, ctx.User.HasPerm(Perm.CreditOverride)) })).RequirePerm(Perm.VoucherEdit);
 
         g.MapPut("/{id:int}/status", async (HttpContext ctx, Db db, int id, OrderStatusInput input) =>
         {
@@ -530,7 +530,13 @@ public static class TradeEndpoints
         return s is "draft" or "open" or "done" or "cancelled" ? s : throw new ErpException("Trạng thái đơn không hợp lệ.");
     }
 
-    private static async Task<int> SaveOrder(Db db, int companyId, int userId, int? id, OrderInput input)
+    /// <summary>Hạn mức nợ khi ghi sổ hoá đơn bán (chỉ HD đã ghi sổ — CreditEndpoints.EnforceInvoiceAsync tự bỏ qua loại khác).</summary>
+    private static Func<Npgsql.NpgsqlConnection, Npgsql.NpgsqlTransaction, long, Task>? CreditCheck(HttpContext ctx, TradeInput input)
+        => input.Post && string.Equals(input.VoucherType, "HD", StringComparison.OrdinalIgnoreCase)
+            ? (c, t, vid) => CreditEndpoints.EnforceInvoiceAsync(c, t, ctx.CompanyId(), ctx.UserId(), ctx.User.HasPerm(Perm.CreditOverride), input.CreditOverride, vid)
+            : null;
+
+    private static async Task<int> SaveOrder(Db db, int companyId, int userId, int? id, OrderInput input, bool canOverride = false)
     {
         var kind = NormalizeKind(input.Kind);
         var status = NormalizeStatus(input.Status);
@@ -576,9 +582,12 @@ public static class TradeEndpoints
             goods = lines.Sum(l => l.Amount), disc = lines.Sum(l => l.DiscountAmount), vat = lines.Sum(l => l.VatAmount),
         };
         int orderId;
+        decimal oldExposure = 0;
         if (id is int oid)
         {
             orderId = oid;
+            oldExposure = await conn.ExecuteScalarAsync<decimal>(
+                "select coalesce((select case when status = 'open' then total_amount * exchange_rate else 0 end from orders where id = @oid), 0)", new { oid }, tx);
             var existing = await conn.QuerySingleOrDefaultAsync<(string Kind, string Currency)>(
                 "select kind, currency from orders where id = @oid and company_id = @companyId for update",
                 new { oid, companyId }, tx);
@@ -630,6 +639,9 @@ public static class TradeEndpoints
                 """, new { orderId, l.LineNo, ItemId = l.Item.Id, l.Description, l.Quantity, l.UnitPrice, l.Amount, l.DiscountRate,
                     l.DiscountAmount, l.VatRate, l.VatAmount }, tx);
         }
+        if (kind == "SO" && status == "open")
+            await CreditEndpoints.EnforceAsync(conn, tx, companyId, userId, canOverride, input.CreditOverride, input.PartnerId,
+                decimal.Round((totals.goods - totals.disc + totals.vat) * rate, 0) - oldExposure, null, $"đơn bán {orderNo}");
         await Audit.WriteAsync(conn, tx, companyId, userId, id is null ? "create" : "update", "order", orderId, $"{kind} {orderNo}");
         await tx.CommitAsync();
         return orderId;

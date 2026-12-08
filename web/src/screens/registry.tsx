@@ -7,7 +7,7 @@ import { Overview } from './Overview';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog } from './catalogs';
+import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog } from './catalogs';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
 import { ActivityScreen, CrmOverviewScreen, PipelineScreen } from './crm/CrmScreens';
 import { ApiKeyScreen, HrCostBatchScreen, PayrollBatchScreen } from './payroll/PayrollScreens';
@@ -30,6 +30,9 @@ import { JournalScreen } from './reports/JournalScreen';
 import { PartnerBalanceScreen } from './reports/PartnerBalanceScreen';
 import { DebtAgingScreen, OpeningInvoiceScreen } from './reports/DebtAgingScreen';
 import { DebtSettlementScreen, InvoicePaymentScreen } from './reports/DebtSettlementScreens';
+import { CreditScreen } from './reports/CreditScreen';
+import { CashForecastScreen } from './reports/CashForecastScreen';
+import { AccountDailyScreen, CashBalanceScreen, CashFromInvoicesScreen, CashJournalScreen, CashPrintBatchScreen, CashRequestScreen, LoanReportScreen } from './cash/CashScreens';
 
 export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'ai';
 
@@ -92,8 +95,19 @@ export const SCREENS: ScreenDef[] = [
   { key: 'cash/payments', title: 'Phiếu chi tiền mặt', module: 'cash', group: 'Chứng từ', perm: 'voucher.view', keywords: 'pc chi', render: () => <VoucherScreen type="PC" /> },
   { key: 'cash/bank-credit', title: 'Giấy báo có', module: 'cash', group: 'Chứng từ', perm: 'voucher.view', keywords: 'bc ngan hang thu', render: () => <VoucherScreen type="BC" /> },
   { key: 'cash/bank-debit', title: 'Giấy báo nợ', module: 'cash', group: 'Chứng từ', perm: 'voucher.view', keywords: 'bn ngan hang chi uy nhiem chi', render: () => <VoucherScreen type="BN" /> },
+  { key: 'cash/requests', title: 'Đề nghị thu chi', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'de nghi thanh toan tam ung duyet chi', render: () => <CashRequestScreen /> },
+  { key: 'cash/receipt-from-invoices', title: 'Tạo phiếu thu từ hoá đơn', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'thu tien hoa don ban 131', render: () => <CashFromInvoicesScreen kind="receipt" /> },
+  { key: 'cash/payment-from-invoices', title: 'Tạo phiếu chi từ hoá đơn', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'tra tien hoa don mua 331', render: () => <CashFromInvoicesScreen kind="payment" /> },
+  { key: 'cash/print-batch', title: 'In nhiều chứng từ', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'in hang loat phieu thu chi pdf', render: () => <CashPrintBatchScreen /> },
   { key: 'cash/cash-book', title: 'Sổ quỹ tiền mặt', module: 'cash', group: 'Sổ sách', perm: 'report.view', render: () => <LedgerScreen screenKey="cash/cash-book" defaultAccount="111" lockAccountPrefix="111" cashBook /> },
   { key: 'cash/bank-book', title: 'Sổ tiền gửi ngân hàng', module: 'cash', group: 'Sổ sách', perm: 'report.view', render: () => <LedgerScreen screenKey="cash/bank-book" defaultAccount="112" lockAccountPrefix="112" cashBook /> },
+  { key: 'cash/journal-receipts', title: 'Sổ nhật ký thu tiền', module: 'cash', group: 'Sổ sách', perm: 'report.view', keywords: 's03a1 nhat ky thu', render: () => <CashJournalScreen kind="receipt" /> },
+  { key: 'cash/journal-payments', title: 'Sổ nhật ký chi tiền', module: 'cash', group: 'Sổ sách', perm: 'report.view', keywords: 's03a2 nhat ky chi', render: () => <CashJournalScreen kind="payment" /> },
+  { key: 'cash/account-daily', title: 'Bảng cân đối phát sinh theo ngày của một tài khoản', module: 'cash', group: 'Sổ sách', perm: 'report.view', keywords: 'phat sinh theo ngay so du hang ngay', render: () => <AccountDailyScreen /> },
+  { key: 'cash/balances', title: 'Số dư tại quỹ và ngân hàng', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: 'so du tien mat ngan hang ton quy', render: () => <CashBalanceScreen /> },
+  { key: 'cash/loans', title: 'Báo cáo tiền vay', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: '341 vay no khe uoc lai vay dao han', render: () => <LoanReportScreen /> },
+  { key: 'cash/forecast', title: 'Dự báo dòng tiền', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: 'dong tien thieu tien thu chi du kien cash flow', render: () => <CashForecastScreen /> },
+  { key: 'cash/loan-contracts', title: 'Khế ước vay', module: 'cash', group: 'Danh mục', perm: 'cat.view', keywords: '341 hop dong vay ngan hang', render: () => <CatalogScreen spec={loanCatalog} /> },
   { key: 'cash/bank-accounts', title: 'Tài khoản ngân hàng', module: 'cash', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={bankCatalog} /> },
   { key: 'cash/currencies', title: 'Tiền tệ và tỷ giá', module: 'cash', group: 'Danh mục', perm: 'cat.view', keywords: 'ty gia ngoai te', render: () => <CurrencyScreen /> },
 
@@ -102,6 +116,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'ar/balances', title: 'Tổng hợp công nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 cong no khach hang', render: () => <PartnerBalanceScreen screenKey="ar/balances" account="131" /> },
   { key: 'ar/ledger', title: 'Sổ chi tiết công nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131', render: () => <LedgerScreen screenKey="ar/ledger" defaultAccount="131" lockAccountPrefix="13" partnerRole="customer" /> },
   { key: 'ar/aging', title: 'Tuổi nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 qua han no xau han thanh toan', render: () => <DebtAgingScreen account="131" /> },
+  { key: 'ar/credit', title: 'Hạn mức nợ khách hàng', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 han muc no vuot no xau qua han', render: () => <CreditScreen /> },
   { key: 'ar/settlements', title: 'Đối trừ thu tiền với hoá đơn', module: 'ar', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: '131 doi tru phieu thu hoa don thanh toan', render: () => <DebtSettlementScreen account="131" /> },
   { key: 'ar/invoice-payments', title: 'Theo dõi thanh toán hoá đơn bán', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 da thu con no hoa don', render: () => <InvoicePaymentScreen screenKey="ar/invoice-payments" account="131" /> },
   { key: 'ar/opening-invoices', title: 'Công nợ đầu kỳ theo hoá đơn', module: 'ar', group: 'Danh mục', perm: 'cat.view', keywords: '131 so du dau ky hoa don han thanh toan', render: () => <OpeningInvoiceScreen account="131" /> },

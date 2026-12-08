@@ -273,7 +273,7 @@ public static class DebtSettlementEndpoints
             payments);
     }
 
-    private static async Task<int> SaveItemsAsync(IDbConnection conn, IDbTransaction tx, int companyId, int userId, string account, int partnerId,
+    internal static async Task<int> SaveItemsAsync(IDbConnection conn, IDbTransaction tx, int companyId, int userId, string account, int partnerId,
         IReadOnlyList<SettlementItem> items)
     {
         var w = await WorkspaceAsync(conn, tx, companyId, account, partnerId);
@@ -305,7 +305,7 @@ public static class DebtSettlementEndpoints
     }
 
     /// <summary>TK đối trừ: TK chi tiết theo dõi theo đối tượng (131, 331, 141…).</summary>
-    private static async Task<string> CheckAccount(IDbConnection conn, IDbTransaction? tx, int companyId, string? account)
+    internal static async Task<string> CheckAccount(IDbConnection conn, IDbTransaction? tx, int companyId, string? account)
     {
         var acc = (account ?? "").Trim();
         var ok = await conn.ExecuteScalarAsync<bool>("""

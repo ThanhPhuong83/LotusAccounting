@@ -17,6 +17,9 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Dữ liệu đầu kỳ chi tiết + HRM chi phí khác | Tồn kho đầu kỳ theo lô (019); công nợ đầu kỳ theo hoá đơn + báo cáo tuổi nợ (020); HRM gửi chi phí suất ăn / thuê ngoài / xe đưa đón → chứng từ NS (021); menu trái theo tông màu | **Đã xong (08/12/2026)** — còn: đối trừ đích danh thu / chi với hoá đơn, chia chi phí HRM theo bộ phận |
 | Công nợ theo hoá đơn | Đối trừ đích danh thu / chi với hoá đơn (022), sổ theo dõi thanh toán hoá đơn, thư nhắc nợ quá hạn tay + tự động | **Đã xong (08/12/2026)** |
 | Đối chiếu + chi phí HRM theo bộ phận | Biên bản đối chiếu công nợ PDF (in, kèm thư nhắc nợ); chi phí suất ăn / thuê ngoài / xe chia theo trung tâm chi phí HRM, TK theo loại × bộ phận (023) | **Đã xong (08/12/2026)** |
+| Hạn mức nợ | Cảnh báo / chặn khi ghi sổ hoá đơn bán, lưu đơn bán vượt hạn mức hoặc khách nợ quá hạn; duyệt vượt theo quyền; màn tổng hợp hạn mức (024) | **Đã xong (08/12/2026)** |
+| Dự báo dòng tiền | Tồn quỹ + thu / chi theo hạn công nợ và đơn hàng đang mở, theo tuần / tháng, báo kỳ thiếu tiền | **Đã xong (08/12/2026)** |
+| Menu Tiền theo ảnh tham khảo | Đề nghị thu chi, phiếu từ hoá đơn, in nhiều chứng từ, nhật ký thu / chi, CĐPS theo ngày, số dư quỹ & ngân hàng, khế ước vay + báo cáo tiền vay (025) | **Đã xong (08/12/2026)** — tiếp: các phân hệ khác |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

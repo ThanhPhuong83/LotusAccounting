@@ -205,11 +205,11 @@ public sealed class VoucherService(Db db)
         {
             await conn.ExecuteAsync("""
                 insert into voucher_lines(voucher_id, line_no, debit_account, credit_account, amount, amount_vnd, description, partner_id, job_id,
-                                          vat_rate, vat_base, credit_job_split, credit_job_id)
+                                          vat_rate, vat_base, credit_job_split, credit_job_id, loan_id)
                 values (@voucherId, @LineNo, @DebitAccount, @CreditAccount, @Amount, @AmountVnd, @Description, @PartnerId, @JobId,
-                        @VatRate, @VatBaseVnd, @CreditJobSplit, @CreditJobId)
+                        @VatRate, @VatBaseVnd, @CreditJobSplit, @CreditJobId, @LoanId)
                 """, new { voucherId, l.LineNo, l.DebitAccount, l.CreditAccount, l.Amount, l.AmountVnd, l.Description, l.PartnerId, l.JobId,
-                    l.VatRate, l.VatBaseVnd, l.CreditJobSplit, l.CreditJobId }, tx);
+                    l.VatRate, l.VatBaseVnd, l.CreditJobSplit, l.CreditJobId, l.LoanId }, tx);
         }
 
         if (input.Post)
@@ -234,7 +234,7 @@ public sealed class VoucherService(Db db)
     internal static Task WriteLedger(IDbConnection conn, IDbTransaction tx, long voucherId)
         => conn.ExecuteAsync("""
             insert into ledger_entries(company_id, voucher_id, line_id, voucher_type, voucher_no, voucher_date, posting_date,
-                account, contra_account, debit, credit, debit_fc, credit_fc, currency, partner_id, job_id, description)
+                account, contra_account, debit, credit, debit_fc, credit_fc, currency, partner_id, job_id, description, loan_id)
             select v.company_id, v.id, l.id, v.voucher_type, v.voucher_no, v.voucher_date, v.posting_date,
                    s.account, s.contra, s.debit, s.credit, s.debit_fc, s.credit_fc,
                    -- Dòng không có nguyên tệ trong chứng từ ngoại tệ (chi phí mua VND, giá vốn) là số VND thuần:
@@ -243,7 +243,9 @@ public sealed class VoucherService(Db db)
                    coalesce(l.partner_id, v.partner_id),
                    -- Bên Có có thể ghi vụ việc riêng (phân bổ chi phí chung vào giá thành từng vụ việc).
                    case when s.is_credit and l.credit_job_split then l.credit_job_id else l.job_id end,
-                   coalesce(l.description, v.description)
+                   coalesce(l.description, v.description),
+                   -- Khế ước chỉ ghi ở bên TK vay / lãi vay.
+                   case when s.account like '341%' or s.account like '635%' or s.account like '335%' then l.loan_id end
             from vouchers v
             join voucher_lines l on l.voucher_id = v.id
             cross join lateral (values
@@ -293,6 +295,13 @@ public sealed class VoucherService(Db db)
             var count = await conn.ExecuteScalarAsync<int>(
                 "select count(*) from partners where company_id = @companyId and id = any(@partnerIds)", new { companyId, partnerIds }, tx);
             if (count != partnerIds.Length) throw new ErpException("Có đối tượng không thuộc đơn vị đang làm việc.");
+        }
+        var loanIds = lines.Select(l => l.LoanId).OfType<int>().Distinct().ToArray();
+        if (loanIds.Length > 0)
+        {
+            var count = await conn.ExecuteScalarAsync<int>(
+                "select count(*) from loan_contracts where company_id = @companyId and id = any(@loanIds)", new { companyId, loanIds }, tx);
+            if (count != loanIds.Length) throw new ErpException("Có khế ước vay không thuộc đơn vị đang làm việc.");
         }
         var jobIds = lines.Select(l => l.JobId).OfType<int>().Distinct().ToArray();
         if (jobIds.Length > 0)

@@ -8,7 +8,7 @@ import { fmtMoney, isoToday } from '../lib/format';
 import { can } from '../lib/session';
 import { amountInWords } from '../lib/amountInWords';
 import { printVoucher } from './printVoucher';
-import { VOUCHER_TYPES, isVatLine, type VoucherDetail, type VoucherLine, type VoucherType } from './voucherTypes';
+import { VOUCHER_TYPES, isLoanLine, isVatLine, type VoucherDetail, type VoucherLine, type VoucherType } from './voucherTypes';
 
 type Head = {
   voucher_no: string;
@@ -110,6 +110,13 @@ export function VoucherEditor(props: {
     [partners],
   );
   const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
+  const [loans, setLoans] = useState<{ id: number; code: string; contract_no: string | null; lender_name: string | null; is_active: boolean }[]>([]);
+  useEffect(() => {
+    get<typeof loans>('/loans').then(setLoans, () => setLoans([]));
+  }, []);
+  const loanOpts = useMemo<ComboOption[]>(() => loans.filter((l) => l.is_active).map((l) => ({ value: String(l.id), code: l.code, label: [l.code, l.contract_no, l.lender_name].filter(Boolean).join(' · ') })), [loans]);
+  const loanOf = (l: VoucherLine) =>
+    isLoanLine(def.side === 'debit' ? head.header_account || def.defaultAccount : l.debit_account, def.side === 'credit' ? head.header_account || def.defaultAccount : l.credit_account);
   const bankOpts = useMemo<ComboOption[]>(
     () => banks.filter((b) => b.is_active).map((b) => ({ value: String(b.id), code: b.code, label: `${b.bank_name} — ${b.account_no}`, sub: `TK ${b.gl_account} · ${b.currency}` })),
     [banks],
@@ -170,6 +177,7 @@ export function VoucherEditor(props: {
         description: l.description || null,
         partner_id: l.partner_id,
         job_id: l.job_id,
+        loan_id: loanOf(l) ? l.loan_id ?? null : null,
         ...(vatOf(l) ? { vat_rate: l.vat_rate ?? null, vat_base: l.vat_base ?? null } : {}),
       })),
     };
@@ -369,6 +377,11 @@ export function VoucherEditor(props: {
                 </td>
                 <td>
                   <Combo value={l.job_id ? String(l.job_id) : null} options={jobOpts} onChange={(v) => setLine(i, { job_id: v ? Number(v) : null })} allowClear dropdownWidth={360} />
+                  {loanOf(l) && (
+                    <div className="loan-inline">
+                      <Combo value={l.loan_id ? String(l.loan_id) : null} options={loanOpts} placeholder="Khế ước vay" onChange={(v) => setLine(i, { loan_id: v ? Number(v) : null })} allowClear dropdownWidth={360} />
+                    </div>
+                  )}
                 </td>
                 <td>
                   <button className="icon-btn" title="Xoá dòng" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}>

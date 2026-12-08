@@ -1,5 +1,55 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung menu Tiền theo ảnh tham khảo
+- Yêu cầu: "hình mình gửi ở menu con của các chức năng rất nhiều… xem thiếu gì thì làm thêm, từ Tiền trước".
+- So menu Tiền với ảnh tham khảo, đã thêm (không ghi tên phần mềm tham khảo vào repo):
+  - Migration 025: `loan_contracts` (khế ước vay: bên cho vay, TK 341x, số tiền, lãi suất, ngày vay / đáo hạn, dư nợ gốc đầu kỳ);
+    `voucher_lines.loan_id` / `ledger_entries.loan_id` (chỉ ghi bên TK 341 / 635 / 335 — VoucherRules.IsLoanAccount, WriteLedger);
+    `cash_requests` (đề nghị thu / chi: nháp → chờ duyệt → duyệt / từ chối → lập phiếu). Quyền mới `cash.approve`.
+  - `Features/CashReportEndpoints.cs`: `/reports/cash-balances` (TK 111 / 112 tách theo TK ngân hàng của chứng từ — số dư ban đầu gán cho TK ngân hàng
+    duy nhất của 112x — / 113), `/reports/account-daily`, `/reports/cash-journal` (nhật ký thu / chi tiền + tổng theo TK đối ứng),
+    `/cash/open-invoices` + `POST /cash/from-invoices` (lập PT / PC / BC / BN đã ghi sổ từ hoá đơn chọn, tự đối trừ đích danh).
+  - `Features/CashRequestLoanEndpoints.cs`: CRUD `/loans`, `/reports/loans` (dư đầu, vay thêm, trả gốc, dư cuối, lãi 635, lãi ước tính tháng, đáo hạn;
+    dòng "chưa ghi khế ước" cho phần 341 còn lại), `/cash-requests` (+ submit / approve / reject có lý do / cancel / voucher).
+  - `PrintEndpoints`: tách `VoucherDocAsync`; `/vouchers/pdf-batch?type&from&to&status` (≤ 500 chứng từ, ghép bằng `Pdf.Merge`).
+  - Web Tiền: Đề nghị thu chi, Tạo phiếu thu / chi từ hoá đơn, In nhiều chứng từ, Sổ nhật ký thu / chi tiền, Bảng cân đối phát sinh theo ngày của một TK,
+    Số dư tại quỹ và ngân hàng, Báo cáo tiền vay, Khế ước vay (danh mục). Phiếu kế toán / thu / chi: ô Khế ước trên dòng có TK 341 / 635 / 335,
+    cột Khế ước ở chi tiết hạch toán. Biểu tượng menu cho các mục mới.
+- Kiểm thử: `dotnet test` 178/178; `npx tsc -b` sạch. t025 trên đơn vị riêng (tạo rồi xoá): khế ước sai TK / ngày bị chặn, khế ước ở dòng 6427 bị chặn,
+  khế ước đã dùng không xoá được; tiền vay KU01 150 + 100 − 20 = 230 tr, lãi 750 k, ước 1,725 tr / tháng, 50 tr chưa ghi khế ước; số dư 1121 = 179,25 tr
+  (gán NH01); phát sinh theo ngày 3 dòng; nhật ký thu 100 tr / chi 20,75 tr; lập PT 25 tr + đối trừ, vượt số còn lại bị chặn, trả qua ngân hàng → BN;
+  đề nghị chi gửi → duyệt → PC, từ chối cần lý do, sửa / xoá đúng trạng thái; in nhiều PK ra PDF, khoảng trống → 404. Ảnh `C:/temp/uicheck/erp/w26-*.png`.
+
+## 2026-12-08 — Claude — ERP: dự báo dòng tiền
+- Yêu cầu: "tiếp nhé" (việc 2 trong đề xuất: dự báo dòng tiền).
+- Đã làm: `Domain/CashForecast.cs` (chia kỳ tuần 7 ngày / tháng từ ngày bắt đầu, khoản quá ngày vào kỳ đầu, ngoài khoảng tách riêng, số dư chạy);
+  `GET /reports/cash-forecast?unit&count&includeOverdue&includeOrders` (`Features/CashForecastEndpoints.cs`): tồn quỹ 111/112/113 + hoá đơn phải thu / phải trả
+  còn nợ theo hạn (dùng tuổi nợ, đã trừ đối trừ) + phần chưa lập hoá đơn của đơn bán / mua đang mở (ngày giao + số ngày được nợ).
+  Web Tiền › Báo cáo › Dự báo dòng tiền: biểu đồ cột tồn quỹ cuối kỳ (âm tô đỏ), bảng theo kỳ, danh sách khoản lọc theo kỳ.
+- Kiểm thử: `dotnet test` 178/178 (+ CashForecastTests 3); `npx tsc -b` sạch. Thật trên đơn vị 01 (chỉ đọc): tồn quỹ 977.550.000 = truy vấn sổ; thu 188.317.500 /
+  chi 171.470.000 = tổng tuổi nợ 131 / 331; đơn SO-DEMO-01 chưa lập HĐ 51.700.000 (30,8 + 20,9 tr); bỏ quá hạn + đơn hàng thì không còn khoản nào. Ảnh `w25-*.png`.
+
+## 2026-12-08 — Claude — ERP: biểu tượng cho từng mục menu con
+- Yêu cầu: "menu con chưa có Icon".
+- `web/src/lib/screenIcons.tsx`: biểu tượng riêng cho cả 102 chức năng (theo nghĩa: phiếu thu, kho, tuổi nợ…), chưa khai thì lấy theo nhóm.
+  Dùng ở menu trái (Shell.SideLink, cả "Truy cập gần đây" / Hay dùng) và ô tìm Ctrl+K. CSS `.side-ico` (xám, hover / đang chọn đổi màu chính).
+- Kiểm: `npx tsc -b` sạch; mọi khoá trong registry đều có biểu tượng riêng; ảnh `C:/temp/uicheck/erp/side-moss.png`, `side-teal-dark.png`.
+
+## 2026-12-08 — Claude — ERP: kiểm soát hạn mức nợ khách hàng khi bán hàng
+- Yêu cầu: "commit rồi làm 1" (commit bf1cb10; việc 1 = hạn mức nợ).
+- Đã làm:
+  - Migration 024 `credit_settings` (mode off / warn / block, block_overdue, grace_days; chưa cấu hình = warn). Quyền mới `credit.override`.
+  - `Domain/CreditControl.cs` (Evaluate: vượt hạn mức = dư nợ + số mới > hạn mức; nợ quá hạn > số ngày cho phép; chỉ chặn khi chứng từ làm tăng nợ).
+  - `Features/CreditEndpoints.cs`: `/credit/settings` (sửa: sys.admin), `/credit/check` (xem trước trên màn lập), `/credit/overview`;
+    `EnforceAsync` / `EnforceInvoiceAsync` chạy trong giao dịch lưu: hoá đơn bán HD khi ghi sổ (TradeService.SaveAsync nhận `beforeCommit`), đơn bán SO
+    trạng thái mở (chỉ phần tăng so với lần lưu trước). Chặn = 409 kèm lý do; `credit_override = true` + quyền → lưu và ghi audit "credit-override".
+  - Web: dải hạn mức trên hoá đơn bán / đơn bán (`CreditNotice`), lưu bị chặn thì hỏi "Duyệt vượt" nếu có quyền (`saveWithCreditOverride`);
+    Phải thu › Hạn mức nợ khách hàng (dư nợ, còn được nợ, % dùng, đơn mở, nợ quá hạn, tình trạng) + hộp "Cách kiểm khi bán hàng".
+- Kiểm thử: `dotnet test` 175/175 (+ CreditControlTests 5); `npx tsc -b` sạch. t024 trên đơn vị riêng + người dùng / vai trò thử (xoá sau):
+  cảnh báo không chặn, chặn 409 đúng lý do, nháp không chặn, admin duyệt vượt có nhật ký, người không quyền bị chặn cả khi gửi override,
+  khách không hạn mức không chặn, đơn bán nháp → mở bị chặn, sửa không tăng tiền không chặn lại, xem trước đơn chỉ tính phần tăng, tắt chặn nợ quá hạn,
+  tổng hợp đúng. Ảnh `C:/temp/uicheck/erp/w24-*.png`. Baseline đơn vị 01 + 2 người dùng / 4 vai trò khớp.
+
 ## 2026-12-08 — Claude — ERP: biên bản đối chiếu công nợ PDF + kèm thư nhắc nợ; chi phí HRM theo bộ phận
 - Yêu cầu: "làm tiếp rồi commit sau" (sau phần đối trừ / nhắc nợ).
 - Đã làm:

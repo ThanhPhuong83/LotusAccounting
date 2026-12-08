@@ -1,0 +1,522 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Ban, Check, FilePlus2, Pencil, Plus, Printer, RefreshCw, Send, Trash2, X } from 'lucide-react';
+import { DataGrid, type Column } from '../../components/DataGrid';
+import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
+import { Dialog, confirmDialog, toast } from '../../components/ui';
+import { del, errorText, get, openPdf, post } from '../../lib/api';
+import { useCatalog } from '../../lib/catalog';
+import { drillTo } from '../../lib/drill';
+import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
+import { can } from '../../lib/session';
+import { printVoucher } from '../printVoucher';
+import { openTradeVoucher } from '../trade/tradeTypes';
+import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
+
+function openVoucher(type: string | null | undefined, id: number | null | undefined) {
+  if (!id || !type) return;
+  try {
+    if (!openTradeVoucher(type, id)) printVoucher(id);
+  } catch (e) {
+    toast(errorText(e), 'error');
+  }
+}
+
+/** Ô chọn TK tiền chi tiết (111x / 112x) + TK ngân hàng khi là 112x. */
+function useCashOptions() {
+  const accounts = useCatalog('accounts');
+  const banks = useCatalog('bank-accounts');
+  const cashOpts = useMemo<ComboOption[]>(
+    () => accounts.filter((a) => a.is_active && a.is_detail && /^11[12]/.test(a.code)).map((a) => ({ value: a.code, code: a.code, label: a.name })),
+    [accounts],
+  );
+  const bankOpts = (gl: string | null) =>
+    banks.filter((b) => b.is_active && (!gl || b.gl_account === gl)).map((b) => ({ value: String(b.id), code: b.code, label: `${b.bank_name} — ${b.account_no}` }));
+  return { cashOpts, bankOpts };
+}
+
+// ================================================================ Số dư tại quỹ và ngân hàng
+
+type BalRow = {
+  account: string; account_name: string | null; bank_account_id: number | null; bank: string | null; kind: 'cash' | 'bank' | 'transit';
+  currency: string; opening: number; debit: number; credit: number; closing: number; closing_fc: number | null;
+};
+
+export function CashBalanceScreen() {
+  const [params, setParams] = useState<Range>(presetRange('month'));
+  const { data, loading, ranAt, run } = useReport(() => get<BalRow[]>('/reports/cash-balances', params));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const columns = useMemo<Column<BalRow>[]>(() => [
+    { key: 'account', title: 'TK', width: 80, render: (r) => <span className="link">{r.account}</span> },
+    { key: 'account_name', title: 'Tên tài khoản', width: 220 },
+    { key: 'bank', title: 'Tài khoản ngân hàng', width: 280 },
+    { key: 'currency', title: 'Loại tiền', width: 80, align: 'center' },
+    { key: 'opening', title: 'Số dư đầu kỳ', type: 'money', width: 140, total: true },
+    { key: 'debit', title: 'Thu (phát sinh Nợ)', type: 'money', width: 140, total: true },
+    { key: 'credit', title: 'Chi (phát sinh Có)', type: 'money', width: 140, total: true },
+    { key: 'closing', title: 'Số dư cuối kỳ', type: 'money', width: 140, total: true },
+    { key: 'closing_fc', title: 'Cuối kỳ nguyên tệ', type: 'money', decimals: 2, width: 130 },
+  ], []);
+  return (
+    <ReportFrame screenKey="cash/balances" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}>
+      <div className="report-head">
+        <h2>SỐ DƯ TẠI QUỸ VÀ NGÂN HÀNG</h2>
+        <div className="muted">Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · TK 111, 112 (tách theo tài khoản ngân hàng của chứng từ), 113 · Bấm đúp xem sổ chi tiết</div>
+      </div>
+      <DataGrid rows={data ?? []} columns={columns} rowKey={(r) => `${r.account}-${r.bank_account_id ?? 0}`} totalsOnTop loading={loading}
+        onOpen={(r) => drillTo('gl/account-ledger', { account: r.account, from: params.from, to: params.to })}
+        rowClass={(r) => (Number(r.closing) < 0 ? 'row-overdue' : undefined)}
+        storageKey="cash-balances" exportName={`So du quy ngan hang ${params.from}_${params.to}`} emptyText="Không có số dư tiền" />
+    </ReportFrame>
+  );
+}
+
+// ================================================================ Bảng cân đối phát sinh theo ngày của một tài khoản
+
+type DayRow = { date: string; opening: number; debit: number; credit: number; closing: number; vouchers: number };
+
+export function AccountDailyScreen() {
+  const [params, setParams] = useState<Range & { account: string }>({ ...presetRange('month'), account: '1111' });
+  const { data, loading, ranAt, run } = useReport(() => get<{ opening: number; closing: number; rows: DayRow[] }>('/reports/account-daily', params));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const columns = useMemo<Column<DayRow>[]>(() => [
+    { key: 'date', title: 'Ngày', type: 'date', width: 100, render: (r) => <span className="link">{fmtDate(r.date)}</span> },
+    { key: 'opening', title: 'Số dư đầu ngày', type: 'money', width: 150 },
+    { key: 'debit', title: 'Phát sinh Nợ', type: 'money', width: 150, total: true },
+    { key: 'credit', title: 'Phát sinh Có', type: 'money', width: 150, total: true },
+    { key: 'closing', title: 'Số dư cuối ngày', type: 'money', width: 150 },
+    { key: 'vouchers', title: 'Số chứng từ', type: 'number', width: 100 },
+  ], []);
+  return (
+    <ReportFrame screenKey="cash/account-daily" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
+      extra={<label className="tb-field">Tài khoản <input className="inp w-80" value={params.account} onChange={(e) => setParams({ ...params, account: e.target.value.trim() })} /></label>}>
+      <div className="report-head">
+        <h2>BẢNG CÂN ĐỐI PHÁT SINH THEO NGÀY — TK {params.account}</h2>
+        {data && <div className="muted">Số dư đầu kỳ <b>{fmtMoney(data.opening)}</b> · cuối kỳ <b>{fmtMoney(data.closing)}</b> · số dương = dư Nợ · Bấm đúp một ngày để xem sổ chi tiết</div>}
+      </div>
+      <DataGrid rows={data?.rows ?? []} columns={columns} rowKey={(r) => r.date} totalsOnTop loading={loading}
+        onOpen={(r) => drillTo('gl/account-ledger', { account: params.account, from: r.date.slice(0, 10), to: r.date.slice(0, 10) })}
+        storageKey="account-daily" exportName={`CDPS theo ngay ${params.account} ${params.from}_${params.to}`} emptyText="Không có phát sinh" />
+    </ReportFrame>
+  );
+}
+
+// ================================================================ Sổ nhật ký thu tiền / chi tiền
+
+type JRow = {
+  posting_date: string; voucher_id: number; voucher_type: string; voucher_no: string; description: string | null; account: string;
+  contra_account: string; contra_name: string | null; amount: number; partner_code: string | null; partner_name: string | null;
+};
+type JResult = { rows: JRow[]; by_contra: { account: string; name: string | null; amount: number; lines: number }[]; total: number };
+
+export function CashJournalScreen({ kind }: { kind: 'receipt' | 'payment' }) {
+  const receipt = kind === 'receipt';
+  const [params, setParams] = useState<Range & { account: string }>({ ...presetRange('month'), account: '111' });
+  const { data, loading, ranAt, run } = useReport(() => get<JResult>('/reports/cash-journal', { ...params, kind }));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const columns = useMemo<Column<JRow>[]>(() => [
+    { key: 'posting_date', title: 'Ngày ghi sổ', type: 'date', width: 95 },
+    { key: 'voucher_no', title: 'Chứng từ', width: 120, render: (r) => <span className="link">{r.voucher_no}</span> },
+    { key: 'description', title: 'Diễn giải', width: 280 },
+    { key: 'account', title: receipt ? 'Ghi Nợ TK' : 'Ghi Có TK', width: 85, align: 'center' },
+    { key: 'contra_account', title: receipt ? 'Ghi Có TK' : 'Ghi Nợ TK', width: 85, align: 'center' },
+    { key: 'amount', title: receipt ? 'Số tiền thu' : 'Số tiền chi', type: 'money', width: 140, total: true },
+    { key: 'partner_code', title: 'Mã đối tượng', width: 100 },
+    { key: 'partner_name', title: 'Tên đối tượng', width: 200 },
+  ], [receipt]);
+  return (
+    <ReportFrame screenKey={`cash/journal-${kind}`} params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
+      extra={<label className="tb-field">TK tiền <input className="inp w-80" value={params.account} onChange={(e) => setParams({ ...params, account: e.target.value.trim() })} /></label>}>
+      <div className="report-head">
+        <h2>{receipt ? 'SỔ NHẬT KÝ THU TIỀN' : 'SỔ NHẬT KÝ CHI TIỀN'}</h2>
+        <div className="muted">TK {params.account} · Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · Tổng {receipt ? 'thu' : 'chi'} <b>{fmtMoney(data?.total ?? 0)}</b></div>
+      </div>
+      {data && data.by_contra.length > 0 && (
+        <div className="check-strip ok journal-contra">
+          <b>Theo TK đối ứng:</b>
+          {data.by_contra.map((c) => <span key={c.account}>{c.account}{c.name ? ` ${c.name}` : ''}: <b>{fmtMoney(c.amount)}</b></span>)}
+        </div>
+      )}
+      <DataGrid rows={data?.rows ?? []} columns={columns} rowKey={(r) => `${r.voucher_id}-${r.contra_account}-${r.amount}-${r.description}`} totalsOnTop loading={loading}
+        onOpen={(r) => openVoucher(r.voucher_type, r.voucher_id)}
+        storageKey={`cash-journal-${kind}`} exportName={`So nhat ky ${receipt ? 'thu' : 'chi'} tien ${params.from}_${params.to}`} emptyText="Không có phát sinh" />
+    </ReportFrame>
+  );
+}
+
+// ================================================================ Lập phiếu thu / chi từ hoá đơn
+
+type OpenDoc = {
+  kind: string; voucher_id: number | null; opening_id: number | null; voucher_type: string | null; doc_no: string; invoice_no: string | null;
+  doc_date: string; due_date: string; amount: number; paid: number; remaining: number; days_overdue: number;
+};
+
+export function CashFromInvoicesScreen({ kind }: { kind: 'receipt' | 'payment' }) {
+  const receipt = kind === 'receipt';
+  const partners = useCatalog('partners');
+  const { cashOpts, bankOpts } = useCashOptions();
+  const partnerOpts = useMemo(
+    () => partners.filter((p) => p.is_active && (receipt ? p.is_customer : p.is_supplier)).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
+    [partners, receipt],
+  );
+  const [partnerId, setPartnerId] = useState<number | null>(null);
+  const [cash, setCash] = useState<string | null>('1111');
+  const [bankId, setBankId] = useState<number | null>(null);
+  const [date, setDate] = useState<string | null>(isoToday());
+  const [desc, setDesc] = useState('');
+  const [docs, setDocs] = useState<OpenDoc[]>([]);
+  const [undetailed, setUndetailed] = useState(0);
+  const [pick, setPick] = useState<Record<string, number | null>>({});
+  const [busy, setBusy] = useState(false);
+  const key = (d: OpenDoc) => (d.voucher_id ? `v${d.voucher_id}` : `o${d.opening_id}`);
+  const isBank = !!cash?.startsWith('112');
+
+  async function load(pid = partnerId) {
+    if (!pid) return;
+    try {
+      const r = await get<{ rows: OpenDoc[]; undetailed: number }>('/cash/open-invoices', { kind, partnerId: pid });
+      setDocs(r.rows);
+      setUndetailed(r.undetailed);
+      setPick({});
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  const total = Object.values(pick).reduce<number>((s, v) => s + (v ?? 0), 0);
+  async function create() {
+    if (!partnerId || !date || !cash) return;
+    const items = docs.filter((d) => (pick[key(d)] ?? 0) > 0).map((d) => ({ invoice_voucher_id: d.voucher_id, opening_invoice_id: d.opening_id, amount: pick[key(d)] }));
+    if (!items.length) return toast('Chưa chọn hoá đơn nào.', 'error');
+    setBusy(true);
+    try {
+      const r = await post<{ id: number; voucher_no: string; voucher_type: string }>('/cash/from-invoices', {
+        kind, partner_id: partnerId, cash_account: cash, bank_account_id: isBank ? bankId : null, date, description: desc.trim() || null, items,
+      });
+      toast(`Đã lập ${r.voucher_no} — ${fmtMoney(total)}, đã đối trừ vào ${items.length} hoá đơn.`);
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const allOn = docs.length > 0 && docs.every((d) => (pick[key(d)] ?? 0) > 0);
+  return (
+    <div className="split">
+      <div className="toolbar from-inv-bar">
+        <label className="tb-field">{receipt ? 'Khách hàng' : 'Nhà cung cấp'}
+          <span style={{ width: 260 }}><Combo value={partnerId ? String(partnerId) : null} options={partnerOpts} dropdownWidth={420}
+            onChange={(v) => { const id = v ? Number(v) : null; setPartnerId(id); setDocs([]); if (id) load(id); }} /></span>
+        </label>
+        <label className="tb-field">TK tiền <span style={{ width: 110 }}><Combo value={cash} options={cashOpts} showValue dropdownWidth={320} onChange={(v) => { setCash(v); setBankId(null); }} /></span></label>
+        {isBank && <label className="tb-field">Ngân hàng <span style={{ width: 220 }}><Combo value={bankId ? String(bankId) : null} options={bankOpts(cash)} dropdownWidth={360} onChange={(v) => setBankId(v ? Number(v) : null)} /></span></label>}
+        <label className="tb-field">Ngày <DateInput value={date} onChange={setDate} /></label>
+        <label className="tb-field">Diễn giải <input className="inp" style={{ width: 200 }} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={receipt ? 'Thu tiền hoá đơn' : 'Trả tiền hoá đơn'} /></label>
+        <button className="btn btn-primary" disabled={busy || !partnerId || total <= 0 || !can('voucher.post')} onClick={create}>
+          <FilePlus2 size={14} /> {receipt ? (isBank ? 'Lập giấy báo có' : 'Lập phiếu thu') : (isBank ? 'Lập giấy báo nợ' : 'Lập phiếu chi')} {total > 0 ? fmtMoney(total) : ''}
+        </button>
+      </div>
+      <div className="split-fill">
+        {!partnerId && <div className="muted pad">Chọn {receipt ? 'khách hàng' : 'nhà cung cấp'} để xem hoá đơn còn nợ.</div>}
+        {partnerId && (
+          <div className="from-inv-wrap">
+            <table className="plain-table">
+              <thead><tr>
+                <th style={{ width: 34 }}><input type="checkbox" checked={allOn} onChange={(e) => setPick(e.target.checked ? Object.fromEntries(docs.map((d) => [key(d), Number(d.remaining)])) : {})} /></th>
+                <th>Chứng từ</th><th>Số hoá đơn</th><th>Ngày</th><th>Hạn</th><th className="num">Số tiền</th><th className="num">Đã {receipt ? 'thu' : 'trả'}</th>
+                <th className="num">Còn nợ</th><th className="num">Quá hạn</th><th className="num" style={{ width: 160 }}>{receipt ? 'Thu lần này' : 'Trả lần này'}</th>
+              </tr></thead>
+              <tbody>
+                {docs.map((d) => {
+                  const k = key(d);
+                  const on = (pick[k] ?? 0) > 0;
+                  return (
+                    <tr key={k} className={d.days_overdue > 0 ? 'row-overdue' : ''}>
+                      <td><input type="checkbox" checked={on} onChange={(e) => setPick({ ...pick, [k]: e.target.checked ? Number(d.remaining) : null })} /></td>
+                      <td>{d.voucher_id ? <button type="button" className="link-btn" onClick={() => openVoucher(d.voucher_type, d.voucher_id)}>{d.doc_no}</button> : d.doc_no}</td>
+                      <td>{d.invoice_no}</td><td>{fmtDate(d.doc_date)}</td><td>{fmtDate(d.due_date)}</td>
+                      <td className="num">{fmtMoney(d.amount)}</td><td className="num">{fmtMoney(d.paid)}</td><td className="num"><b>{fmtMoney(d.remaining)}</b></td>
+                      <td className="num">{d.days_overdue > 0 ? `${d.days_overdue} ngày` : ''}</td>
+                      <td><MoneyInput value={pick[k] ?? null} onChange={(v) => setPick({ ...pick, [k]: v })} /></td>
+                    </tr>
+                  );
+                })}
+                {docs.length === 0 && <tr><td colSpan={10} className="muted center pad">Không còn hoá đơn nợ.</td></tr>}
+              </tbody>
+              <tfoot><tr><td colSpan={7}><b>Tổng</b></td><td className="num"><b>{fmtMoney(docs.reduce((s, d) => s + Number(d.remaining), 0))}</b></td><td /><td className="num"><b>{fmtMoney(total)}</b></td></tr></tfoot>
+            </table>
+            {undetailed > 0 && <div className="muted small pad">Còn {fmtMoney(undetailed)} số dư đầu kỳ chưa chi tiết theo hoá đơn — thu / trả phần này bằng phiếu thường.</div>}
+            <div className="muted small pad">Lập phiếu đã ghi sổ: {receipt ? 'Nợ TK tiền / Có 131' : 'Nợ 331 / Có TK tiền'} từng hoá đơn, đồng thời đối trừ đích danh tiền vào đúng các hoá đơn đã chọn.</div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ================================================================ In nhiều chứng từ
+
+export function CashPrintBatchScreen() {
+  const [p, setP] = useState({ type: 'PT', ...presetRange('month'), posted: true });
+  const [busy, setBusy] = useState(false);
+  async function print() {
+    if (!p.from || !p.to) return;
+    setBusy(true);
+    const q = new URLSearchParams({ type: p.type, from: p.from, to: p.to, ...(p.posted ? { status: 'posted' } : {}) });
+    await openPdf(`/vouchers/pdf-batch?${q}`, `${p.type}_${p.from}_${p.to}.pdf`).catch((e) => toast(errorText(e), 'error'));
+    setBusy(false);
+  }
+  return (
+    <div className="split">
+      <div className="pad">
+        <div className="form-grid print-batch">
+          <label className="fld"><span>Loại chứng từ</span>
+            <select className="inp" value={p.type} onChange={(e) => setP({ ...p, type: e.target.value })}>
+              <option value="PT">Phiếu thu tiền mặt</option><option value="PC">Phiếu chi tiền mặt</option>
+              <option value="BC">Giấy báo có</option><option value="BN">Giấy báo nợ</option><option value="PK">Phiếu kế toán</option>
+            </select>
+          </label>
+          <label className="fld"><span>Từ ngày</span><DateInput value={p.from} onChange={(v) => setP({ ...p, from: v })} /></label>
+          <label className="fld"><span>Đến ngày</span><DateInput value={p.to} onChange={(v) => setP({ ...p, to: v })} /></label>
+          <label className="fld-check"><input type="checkbox" checked={p.posted} onChange={(e) => setP({ ...p, posted: e.target.checked })} /> Chỉ chứng từ đã ghi sổ</label>
+        </div>
+        <button className="btn btn-primary" disabled={busy || !p.from || !p.to} onClick={print}><Printer size={15} /> In thành một tệp PDF</button>
+        <p className="muted small">Mỗi chứng từ một trang theo mẫu in của loại đó (phiếu thu / chi khổ A5), tối đa 500 chứng từ một lần.</p>
+      </div>
+    </div>
+  );
+}
+
+// ================================================================ Đề nghị thu / chi
+
+type Req = {
+  id: number; kind: 'receipt' | 'payment'; request_no: string; request_date: string; due_date: string | null; partner_id: number | null;
+  partner_code: string | null; partner_name: string | null; requester: string | null; account: string; amount: number; reason: string;
+  status: 'draft' | 'submitted' | 'approved' | 'rejected' | 'done' | 'cancelled'; decided_at: string | null; decided_by_name: string | null;
+  decision_note: string | null; voucher_id: number | null; voucher_no: string | null; voucher_type: string | null; created_by_name: string | null;
+};
+const REQ_STATUS: Record<Req['status'], string> = {
+  draft: 'Nháp', submitted: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối', done: 'Đã lập phiếu', cancelled: 'Đã huỷ',
+};
+
+export function CashRequestScreen() {
+  const [rows, setRows] = useState<Req[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [sel, setSel] = useState<Req | null>(null);
+  const [status, setStatus] = useState('');
+  const [edit, setEdit] = useState<Req | { kind: 'receipt' | 'payment' } | null>(null);
+  const [mk, setMk] = useState<Req | null>(null);
+  const canEdit = can('voucher.edit');
+  const canApprove = can('cash.approve');
+  const load = async () => {
+    setLoading(true);
+    try {
+      const r = await get<Req[]>('/cash-requests', { status: status || undefined });
+      setRows(r);
+      setSel((s) => (s ? r.find((x) => x.id === s.id) ?? null : null));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
+
+  async function act(r: Req, action: 'submit' | 'approve' | 'reject' | 'cancel') {
+    let note: string | null = null;
+    if (action === 'reject') {
+      note = window.prompt('Lý do từ chối:');
+      if (!note?.trim()) return;
+    }
+    if (action === 'cancel' && !(await confirmDialog(<>Huỷ đề nghị <b>{r.request_no}</b>?</>, { danger: true, okText: 'Huỷ đề nghị' }))) return;
+    try {
+      await post(`/cash-requests/${r.id}/${action}`, action === 'approve' || action === 'reject' ? { note } : {});
+      toast({ submit: 'Đã gửi duyệt.', approve: 'Đã duyệt.', reject: 'Đã từ chối.', cancel: 'Đã huỷ.' }[action]);
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  async function remove(r: Req) {
+    if (!(await confirmDialog(<>Xoá đề nghị <b>{r.request_no}</b>?</>, { danger: true, okText: 'Xoá' }))) return;
+    try {
+      await del(`/cash-requests/${r.id}`);
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  const columns = useMemo<Column<Req>[]>(() => [
+    { key: 'request_no', title: 'Số đề nghị', width: 120 },
+    { key: 'kind', title: 'Loại', width: 80, value: (r) => (r.kind === 'receipt' ? 'Thu' : 'Chi') },
+    { key: 'request_date', title: 'Ngày', type: 'date', width: 95 },
+    { key: 'due_date', title: 'Cần thanh toán', type: 'date', width: 105 },
+    { key: 'partner_name', title: 'Đối tượng', width: 200 },
+    { key: 'requester', title: 'Người đề nghị', width: 140 },
+    { key: 'reason', title: 'Lý do', width: 260 },
+    { key: 'account', title: 'TK đối ứng', width: 85, align: 'center' },
+    { key: 'amount', title: 'Số tiền', type: 'money', width: 130, total: true },
+    { key: 'status', title: 'Trạng thái', width: 110, value: (r) => REQ_STATUS[r.status] + (r.status === 'done' && !r.voucher_id ? ' (phiếu đã xoá)' : '') },
+    { key: 'voucher_no', title: 'Phiếu', width: 110, render: (r) => (r.voucher_no ? <span className="link">{r.voucher_no}</span> : '') },
+    { key: 'decided_by_name', title: 'Người duyệt', width: 130 },
+    { key: 'decision_note', title: 'Ý kiến duyệt', width: 200 },
+  ], []);
+  const s = sel?.status;
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEdit({ kind: 'payment' })}><Plus size={14} /> Đề nghị chi</button>
+        <button className="btn" disabled={!canEdit} onClick={() => setEdit({ kind: 'receipt' })}><Plus size={14} /> Đề nghị thu</button>
+        <button className="btn" disabled={!sel || !canEdit || (s !== 'draft' && s !== 'rejected')} onClick={() => sel && setEdit(sel)}><Pencil size={14} /> Sửa</button>
+        <button className="btn" disabled={!sel || !canEdit || (s !== 'draft' && s !== 'rejected')} onClick={() => sel && act(sel, 'submit')}><Send size={14} /> Gửi duyệt</button>
+        <button className="btn" disabled={!sel || !canApprove || s !== 'submitted'} onClick={() => sel && act(sel, 'approve')}><Check size={14} /> Duyệt</button>
+        <button className="btn" disabled={!sel || !canApprove || (s !== 'submitted' && s !== 'approved')} onClick={() => sel && act(sel, 'reject')}><X size={14} /> Từ chối</button>
+        <button className="btn" disabled={!sel || !can('voucher.post') || !(s === 'approved' || (s === 'done' && !sel.voucher_id))} onClick={() => sel && setMk(sel)}><FilePlus2 size={14} /> Lập phiếu</button>
+        <button className="btn" disabled={!sel || !canEdit || s === 'done' || s === 'cancelled'} onClick={() => sel && act(sel, 'cancel')}><Ban size={14} /> Huỷ</button>
+        <button className="btn" disabled={!sel || !canEdit || (s !== 'draft' && s !== 'cancelled')} onClick={() => sel && remove(sel)}><Trash2 size={14} /> Xoá</button>
+        <select className="inp tb-select" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">Mọi trạng thái</option>
+          {(Object.keys(REQ_STATUS) as Req['status'][]).map((k) => <option key={k} value={k}>{REQ_STATUS[k]}</option>)}
+        </select>
+        <button className="btn" onClick={load}><RefreshCw size={14} /></button>
+      </div>
+      <div className="split-fill">
+        <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading} selectedKey={sel?.id ?? null} onSelect={setSel}
+          onOpen={(r) => (r.voucher_id ? openVoucher(r.voucher_type, r.voucher_id) : (r.status === 'draft' || r.status === 'rejected') && canEdit && setEdit(r))}
+          rowClass={(r) => (r.status === 'submitted' ? 'row-pending' : undefined)}
+          storageKey="cash-requests" exportName="De nghi thu chi" emptyText="Chưa có đề nghị thu / chi" />
+      </div>
+      {edit && <RequestForm init={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
+      {mk && <MakeVoucherDialog req={mk} onClose={() => setMk(null)} onDone={() => { setMk(null); load(); }} />}
+    </div>
+  );
+}
+
+function RequestForm({ init, onClose, onSaved }: { init: Req | { kind: 'receipt' | 'payment' }; onClose: () => void; onSaved: () => void }) {
+  const r = 'id' in init ? init : null;
+  const accounts = useCatalog('accounts');
+  const partners = useCatalog('partners');
+  const accountOpts = useMemo(() => accounts.filter((a) => a.is_active && a.is_detail && !a.code.startsWith('11')).map((a) => ({ value: a.code, code: a.code, label: a.name })), [accounts]);
+  const partnerOpts = useMemo(() => partners.filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
+  const [f, setF] = useState({
+    kind: init.kind, request_date: r?.request_date?.slice(0, 10) ?? isoToday(), due_date: r?.due_date?.slice(0, 10) ?? null as string | null,
+    partner_id: r?.partner_id ?? null as number | null, requester: r?.requester ?? '', account: r?.account ?? (init.kind === 'payment' ? '331' : '131'),
+    amount: r ? Number(r.amount) : null as number | null, reason: r?.reason ?? '',
+  });
+  const [err, setErr] = useState('');
+  async function save() {
+    try {
+      await post('/cash-requests', { id: r?.id ?? null, ...f, amount: f.amount ?? 0, requester: f.requester || null });
+      toast('Đã lưu đề nghị.');
+      onSaved();
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  }
+  return (
+    <Dialog title={`${r ? 'Sửa' : 'Thêm'} đề nghị ${f.kind === 'payment' ? 'chi' : 'thu'} tiền${r ? ` ${r.request_no}` : ''}`} onClose={onClose} width={640}
+      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={save}>Lưu nháp</button></>}>
+      <div className="form-grid">
+        <label className="fld"><span>Ngày đề nghị</span><DateInput value={f.request_date} onChange={(v) => setF({ ...f, request_date: v ?? isoToday() })} /></label>
+        <label className="fld"><span>Cần {f.kind === 'payment' ? 'chi' : 'thu'} trước ngày</span><DateInput value={f.due_date} onChange={(v) => setF({ ...f, due_date: v })} /></label>
+        <label className="fld"><span>Người đề nghị</span><input className="inp" value={f.requester} onChange={(e) => setF({ ...f, requester: e.target.value })} /></label>
+        <label className="fld span2"><span>Đối tượng</span><Combo value={f.partner_id ? String(f.partner_id) : null} options={partnerOpts} allowClear dropdownWidth={420} onChange={(v) => setF({ ...f, partner_id: v ? Number(v) : null })} /></label>
+        <label className="fld"><span>TK đối ứng</span><Combo value={f.account} options={accountOpts} showValue dropdownWidth={380} onChange={(v) => setF({ ...f, account: v ?? '' })} /></label>
+        <label className="fld"><span>Số tiền (VND)</span><MoneyInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} /></label>
+        <label className="fld span2"><span>Lý do</span><input className="inp" value={f.reason} maxLength={500} onChange={(e) => setF({ ...f, reason: e.target.value })} /></label>
+      </div>
+      <p className="muted small">Sau khi lưu, bấm "Gửi duyệt". Người có quyền duyệt đề nghị thu / chi duyệt hoặc từ chối; đề nghị đã duyệt thì lập phiếu {f.kind === 'payment' ? 'chi / giấy báo nợ' : 'thu / giấy báo có'} một bấm.</p>
+    </Dialog>
+  );
+}
+
+function MakeVoucherDialog({ req, onClose, onDone }: { req: Req; onClose: () => void; onDone: () => void }) {
+  const { cashOpts, bankOpts } = useCashOptions();
+  const [cash, setCash] = useState<string | null>('1111');
+  const [bankId, setBankId] = useState<number | null>(null);
+  const [date, setDate] = useState<string | null>(isoToday());
+  const [err, setErr] = useState('');
+  const isBank = !!cash?.startsWith('112');
+  async function go() {
+    try {
+      const r = await post<{ voucher_no: string }>(`/cash-requests/${req.id}/voucher`, { cash_account: cash, bank_account_id: isBank ? bankId : null, date });
+      toast(`Đã lập ${r.voucher_no}.`);
+      onDone();
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  }
+  return (
+    <Dialog title={`Lập phiếu từ đề nghị ${req.request_no} — ${fmtMoney(req.amount)}`} onClose={onClose} width={560}
+      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={go}>Lập và ghi sổ</button></>}>
+      <div className="form-grid">
+        <label className="fld"><span>TK tiền</span><Combo value={cash} options={cashOpts} showValue dropdownWidth={320} onChange={(v) => { setCash(v); setBankId(null); }} /></label>
+        {isBank && <label className="fld span2"><span>Tài khoản ngân hàng</span><Combo value={bankId ? String(bankId) : null} options={bankOpts(cash)} dropdownWidth={360} onChange={(v) => setBankId(v ? Number(v) : null)} /></label>}
+        <label className="fld"><span>Ngày chứng từ</span><DateInput value={date} onChange={setDate} /></label>
+      </div>
+      <p className="muted small">{req.kind === 'payment' ? `Nợ ${req.account} / Có TK tiền` : `Nợ TK tiền / Có ${req.account}`} — {req.reason}{req.decided_by_name ? ` · duyệt bởi ${req.decided_by_name} ${fmtDateTime(req.decided_at)}` : ''}</p>
+    </Dialog>
+  );
+}
+
+// ================================================================ Báo cáo tiền vay
+
+type LoanRow = {
+  loan_id: number | null; code: string; contract_no: string | null; lender_code: string | null; lender_name: string | null; account: string;
+  amount: number; interest_rate: number; start_date: string | null; end_date: string | null; opening: number; drawn: number; repaid: number;
+  closing: number; interest: number; monthly_interest: number; days_to_maturity: number | null;
+  status: 'active' | 'due_soon' | 'overdue' | 'settled' | 'unassigned';
+};
+const LOAN_STATUS: Record<LoanRow['status'], string> = {
+  active: 'Đang vay', due_soon: 'Sắp đáo hạn (≤ 30 ngày)', overdue: 'Quá hạn', settled: 'Đã trả hết', unassigned: 'Chưa ghi khế ước',
+};
+
+export function LoanReportScreen() {
+  const [params, setParams] = useState<Range>(presetRange('year'));
+  const { data, loading, ranAt, run } = useReport(() => get<LoanRow[]>('/reports/loans', params));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const columns = useMemo<Column<LoanRow>[]>(() => [
+    { key: 'code', title: 'Khế ước', width: 120 },
+    { key: 'contract_no', title: 'Số hợp đồng', width: 120 },
+    { key: 'lender_name', title: 'Bên cho vay', width: 200 },
+    { key: 'account', title: 'TK', width: 70, align: 'center' },
+    { key: 'amount', title: 'Số tiền vay (HĐ)', type: 'money', width: 135 },
+    { key: 'interest_rate', title: 'Lãi suất %/năm', type: 'number', decimals: 2, width: 95 },
+    { key: 'opening', title: 'Dư nợ đầu kỳ', type: 'money', width: 135, total: true },
+    { key: 'drawn', title: 'Vay thêm', type: 'money', width: 125, total: true },
+    { key: 'repaid', title: 'Trả gốc', type: 'money', width: 125, total: true },
+    { key: 'closing', title: 'Dư nợ cuối kỳ', type: 'money', width: 135, total: true },
+    { key: 'interest', title: 'Lãi đã ghi chi phí', type: 'money', width: 130, total: true },
+    { key: 'monthly_interest', title: 'Lãi ước tính / tháng', type: 'money', width: 130, total: true },
+    { key: 'end_date', title: 'Đáo hạn', type: 'date', width: 95 },
+    { key: 'days_to_maturity', title: 'Còn (ngày)', type: 'number', width: 85 },
+    { key: 'status', title: 'Tình trạng', width: 160, value: (r) => LOAN_STATUS[r.status] },
+  ], []);
+  return (
+    <ReportFrame screenKey="cash/loans" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}>
+      <div className="report-head">
+        <h2>BÁO CÁO TIỀN VAY</h2>
+        <div className="muted">Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · Theo khế ước ghi ở dòng hạch toán TK 341 / 635 · Bấm đúp xem sổ chi tiết TK vay</div>
+      </div>
+      <DataGrid rows={data ?? []} columns={columns} rowKey={(r) => r.loan_id ?? 0} totalsOnTop loading={loading}
+        onOpen={(r) => drillTo('gl/account-ledger', { account: r.account, from: params.from, to: params.to })}
+        rowClass={(r) => (r.status === 'overdue' || r.status === 'unassigned' ? 'row-overdue' : undefined)}
+        storageKey="loan-report" exportName={`Bao cao tien vay ${params.from}_${params.to}`} emptyText="Chưa có khế ước vay" />
+    </ReportFrame>
+  );
+}

@@ -42,12 +42,12 @@ public sealed record AccountInfo(string Code, string Name, bool IsDetail, bool T
 /// <param name="VatBase">Giá trị hàng hoá, dịch vụ chưa thuế của dòng thuế đó (nguyên tệ như Amount).</param>
 public sealed record VoucherLineInput(
     string? DebitAccount, string? CreditAccount, decimal Amount, string? Description, int? PartnerId, int? JobId,
-    decimal? VatRate = null, decimal? VatBase = null, bool CreditJobSplit = false, int? CreditJobId = null);
+    decimal? VatRate = null, decimal? VatBase = null, bool CreditJobSplit = false, int? CreditJobId = null, int? LoanId = null);
 
 public sealed record NormalizedLine(
     int LineNo, string DebitAccount, string CreditAccount, decimal Amount, decimal AmountVnd,
     string? Description, int? PartnerId, int? JobId, decimal? VatRate = null, decimal? VatBaseVnd = null,
-    bool CreditJobSplit = false, int? CreditJobId = null);
+    bool CreditJobSplit = false, int? CreditJobId = null, int? LoanId = null);
 
 public static class VoucherRules
 {
@@ -107,9 +107,20 @@ public static class VoucherRules
             var (vatRate, vatBase) = VatInfo(row, debit, credit, l, rate);
             result.Add(new NormalizedLine(row, debit, credit, l.Amount, vnd,
                 string.IsNullOrWhiteSpace(l.Description) ? null : l.Description.Trim(), partner, l.JobId, vatRate, vatBase,
-                l.CreditJobSplit, l.CreditJobSplit ? l.CreditJobId : null));
+                l.CreditJobSplit, l.CreditJobSplit ? l.CreditJobId : null, LoanOf(row, debit, credit, l.LoanId)));
         }
         return result;
+    }
+
+    /// <summary>Khế ước vay chỉ ghi ở dòng có TK vay (341), chi phí lãi vay (635) hoặc lãi vay phải trả (335).</summary>
+    public static bool IsLoanAccount(string account) => account.StartsWith("341") || account.StartsWith("635") || account.StartsWith("335");
+
+    private static int? LoanOf(int row, string debit, string credit, int? loanId)
+    {
+        if (loanId is null) return null;
+        if (!IsLoanAccount(debit) && !IsLoanAccount(credit))
+            throw new ErpException($"Dòng {row}: khế ước vay chỉ ghi ở dòng có TK 341 (vay), 635 (lãi vay) hoặc 335 (lãi phải trả).");
+        return loanId;
     }
 
     /// <summary>Thuế suất hợp lệ của dòng thuế GTGT ghi tay.</summary>

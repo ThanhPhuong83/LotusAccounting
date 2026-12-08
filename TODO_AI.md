@@ -34,6 +34,11 @@
       theo lô (019) và công nợ đầu kỳ theo hoá đơn + báo cáo tuổi nợ (020).
 - [x] ERP-HR-COSTS (08/12/2026): nhận chi phí nhà ăn / thuê ngoài / xe đưa đón từ HRM (021, chứng từ NS). Còn: thuế GTGT đầu vào của các
       hoá đơn này vẫn nhập bằng chứng từ mua dịch vụ (HRM không gửi thuế). 08/12: đã chia theo bộ phận / trung tâm chi phí (023).
+- [x] ERP-CASH-MENU (08/12/2026): bổ sung menu Tiền theo ảnh tham khảo (025). Còn: tỷ giá ghi sổ riêng, mẫu báo cáo tự tạo; khế ước chưa có lịch trả nợ / tính lãi tự động.
+- [ ] ERP-MENU-NEXT: so tiếp menu Tổng hợp, Phải thu, Phải trả, Bán hàng, Mua hàng, Kho… với ảnh tham khảo.
+- [x] ERP-CASH-FORECAST (08/12/2026): dự báo dòng tiền theo tuần / tháng. Còn: chưa gồm khoản chi định kỳ (lương, thuế, thuê nhà…) nhập tay.
+- [x] ERP-CREDIT (08/12/2026): hạn mức nợ khách hàng — cảnh báo / chặn khi ghi sổ hoá đơn bán, lưu đơn bán; duyệt vượt có quyền + nhật ký (024).
+      Còn: dư nợ khi kiểm đơn chưa cộng các đơn bán đang mở khác; chưa có hạn mức theo nhóm khách.
 - [x] ERP-AGING-NEXT (08/12/2026): đối trừ đích danh thu / chi với hoá đơn (022), sổ theo dõi thanh toán hoá đơn, thư nhắc nợ quá hạn
       (tay + tự động), biên bản đối chiếu công nợ PDF (in + kèm thư). Còn: nhắc nợ chỉ TK 131 (khách hàng); chưa có mẫu thư tuỳ chỉnh.
 - [x] ERP-DEPLOY (08/12/2026): `deploy/` (build.ps1, install.sh, backup-db.sh, restore-db.sh). Chưa cài thử trên máy chủ Linux thật;

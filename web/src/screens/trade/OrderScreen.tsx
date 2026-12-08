@@ -10,6 +10,7 @@ import { fmtDate, fmtMoney, isoToday, isoYearStart } from '../../lib/format';
 import { can } from '../../lib/session';
 import { TRADE_TYPES, calcLine } from './tradeTypes';
 import type { TradePrefill } from './TradeEditor';
+import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
 
 type Kind = 'SO' | 'PO';
 type Status = 'draft' | 'open' | 'done' | 'cancelled';
@@ -318,7 +319,10 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
     };
     setBusy(true);
     try {
-      const r = id === null ? await post<{ id: number }>('/orders', body) : await put<{ id: number }>(`/orders/${id}`, body);
+      const r = await saveWithCreditOverride((credit_override) => {
+        const b = { ...body, credit_override };
+        return id === null ? post<{ id: number }>('/orders', b) : put<{ id: number }>(`/orders/${id}`, b);
+      });
       if (id === null && prefill?.opportunity_id) await post(`/crm/opportunities/${prefill.opportunity_id}/link-order`, { order_id: r.id });
       toast(prefill?.opportunity_id ? 'Đã lưu đơn và gắn vào cơ hội bán hàng.' : 'Đã lưu đơn.');
       onSaved(r.id);
@@ -344,6 +348,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
         </>
       }
     >
+      {sale && head.status === 'open' && <CreditNotice partnerId={head.partner_id} amount={total * (isForeign ? head.exchange_rate ?? 0 : 1)} orderId={id} />}
       <div className="voucher-head">
         <div className="form-grid">
           <label className="fld span2">

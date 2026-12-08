@@ -148,6 +148,7 @@ export function VoucherScreen({ type }: { type: VoucherType }) {
     cols.push({ key: 'description', title: 'Diễn giải', width: 280 });
     cols.push({ key: 'partner_code', title: 'Mã đối tượng', width: 110 });
     cols.push({ key: 'job_code', title: 'Vụ việc', width: 90 });
+    if (detail?.lines.some((l) => l.loan_id)) cols.push({ key: 'loan_code', title: 'Khế ước', width: 100 });
     return cols;
   }, [detail, def]);
 

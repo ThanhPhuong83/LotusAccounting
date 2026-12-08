@@ -1,0 +1,195 @@
+using System.Data;
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record CashFromInvoiceItem(long? InvoiceVoucherId, int? OpeningInvoiceId, decimal Amount);
+
+/// <param name="Kind">receipt = thu tiền khách (TK 131), payment = trả tiền nhà cung cấp (TK 331).</param>
+/// <param name="CashAccount">TK tiền: 111x lập phiếu thu / chi, 112x lập giấy báo có / nợ (kèm TK ngân hàng).</param>
+public sealed record CashFromInvoicesInput(string Kind, int PartnerId, string? DebtAccount, string CashAccount, int? BankAccountId, DateTime Date,
+    string? Description, List<CashFromInvoiceItem> Items);
+
+/// <summary>
+/// Phân hệ Tiền: số dư tại quỹ và ngân hàng, bảng cân đối phát sinh theo ngày của một tài khoản, sổ nhật ký thu tiền / chi tiền,
+/// lập phiếu thu / chi (giấy báo có / nợ) từ hoá đơn còn nợ — tự đối trừ đích danh vào hoá đơn.
+/// </summary>
+public static class CashReportEndpoints
+{
+    private sealed record BalRow(string Account, int? BankId, decimal Op, decimal Dr, decimal Cr, decimal OpFc, decimal DrFc, decimal CrFc);
+    private sealed record DayRow(DateTime Date, decimal Debit, decimal Credit, int Vouchers);
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var r = api.MapGroup("/reports").RequireAuthorization().CompanyScope().RequirePerm(Perm.ReportView);
+
+        // Số dư tại quỹ và ngân hàng: từng TK tiền chi tiết (111x, 113x) và từng TK ngân hàng (112x tách theo TK ngân hàng của chứng từ).
+        r.MapGet("/cash-balances", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
+        {
+            if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var raw = (await conn.QueryAsync<BalRow>("""
+                with x as (
+                    select account, null::int as bank_id, debit - credit as op, 0::numeric as dr, 0::numeric as cr,
+                           debit_fc - credit_fc as op_fc, 0::numeric as dr_fc, 0::numeric as cr_fc
+                    from opening_balances where company_id = @companyId and account ~ '^11[123]'
+                    union all
+                    select l.account, v.bank_account_id,
+                           case when l.posting_date < @from::date then l.debit - l.credit else 0 end,
+                           case when l.posting_date >= @from::date then l.debit else 0 end,
+                           case when l.posting_date >= @from::date then l.credit else 0 end,
+                           case when l.posting_date < @from::date then l.debit_fc - l.credit_fc else 0 end,
+                           case when l.posting_date >= @from::date then l.debit_fc else 0 end,
+                           case when l.posting_date >= @from::date then l.credit_fc else 0 end
+                    from ledger_entries l join vouchers v on v.id = l.voucher_id
+                    where l.company_id = @companyId and l.account ~ '^11[123]' and l.posting_date <= @to::date
+                )
+                select account as "Account", bank_id as "BankId", sum(op) as "Op", sum(dr) as "Dr", sum(cr) as "Cr",
+                       sum(op_fc) as "OpFc", sum(dr_fc) as "DrFc", sum(cr_fc) as "CrFc"
+                from x group by 1, 2
+                """, new { companyId, from = from.Date, to = to.Date })).ToList();
+            var banks = (await conn.QueryAsync<(int Id, string Code, string AccountNo, string BankName, string GlAccount, string Currency)>(
+                "select id, code, account_no, bank_name, gl_account, currency from bank_accounts where company_id = @companyId", new { companyId })).ToList();
+            var names = (await conn.QueryAsync<(string Code, string Name)>(
+                "select code, name from accounts where company_id = @companyId and code ~ '^11[123]'", new { companyId })).ToDictionary(a => a.Code, a => a.Name);
+            // Số dư ban đầu / chứng từ không ghi TK ngân hàng: nếu TK 112x chỉ có đúng một TK ngân hàng thì gán cho TK đó.
+            int? OnlyBank(string acc) { var b = banks.Where(x => x.GlAccount == acc).ToList(); return b.Count == 1 ? b[0].Id : null; }
+            var rows = raw.Select(x => x with { BankId = x.BankId ?? (x.Account.StartsWith("112") ? OnlyBank(x.Account) : null) })
+                .GroupBy(x => (x.Account, x.BankId))
+                .Select(g =>
+                {
+                    var b = banks.FirstOrDefault(x => x.Id == g.Key.BankId);
+                    var op = g.Sum(x => x.Op); var dr = g.Sum(x => x.Dr); var cr = g.Sum(x => x.Cr);
+                    var fc = b.Currency is { } cur && cur != "VND";
+                    return new
+                    {
+                        account = g.Key.Account, account_name = names.GetValueOrDefault(g.Key.Account), bank_account_id = g.Key.BankId,
+                        bank = b.Id == 0 ? (g.Key.Account.StartsWith("112") ? "(chưa ghi TK ngân hàng)" : null) : $"{b.Code} · {b.AccountNo} · {b.BankName}",
+                        kind = g.Key.Account.StartsWith("111") ? "cash" : g.Key.Account.StartsWith("112") ? "bank" : "transit",
+                        currency = fc ? b.Currency : "VND",
+                        opening = op, debit = dr, credit = cr, closing = op + dr - cr,
+                        closing_fc = fc ? g.Sum(x => x.OpFc + x.DrFc - x.CrFc) : (decimal?)null,
+                    };
+                })
+                .Where(x => x.opening != 0 || x.debit != 0 || x.credit != 0)
+                .OrderBy(x => x.account, StringComparer.Ordinal).ThenBy(x => x.bank)
+                .ToList();
+            return Results.Ok(rows);
+        });
+
+        // Bảng cân đối phát sinh theo ngày của một tài khoản: số dư đầu, phát sinh nợ / có từng ngày, số dư cuối ngày.
+        r.MapGet("/account-daily", async (HttpContext ctx, Db db, string account, DateTime from, DateTime to, int? partnerId) =>
+        {
+            if (string.IsNullOrWhiteSpace(account)) throw new ErpException("Chưa chọn tài khoản.");
+            if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            if ((to - from).TotalDays > 3700) throw new ErpException("Khoảng thời gian tối đa 10 năm.");
+            var companyId = ctx.CompanyId();
+            var prefix = account.Trim() + "%";
+            await using var conn = await db.OpenAsync();
+            var opening = await conn.ExecuteScalarAsync<decimal>("""
+                select coalesce((select sum(debit - credit) from opening_balances where company_id = @companyId and account like @prefix
+                                 and (@partnerId::int is null or partner_id = @partnerId)), 0)
+                     + coalesce((select sum(debit - credit) from ledger_entries where company_id = @companyId and account like @prefix
+                                 and (@partnerId::int is null or partner_id = @partnerId) and posting_date < @from::date), 0)
+                """, new { companyId, prefix, partnerId, from = from.Date });
+            var days = await conn.QueryAsync<DayRow>("""
+                select posting_date::timestamp as "Date", sum(debit) as "Debit", sum(credit) as "Credit", count(distinct voucher_id)::int as "Vouchers"
+                from ledger_entries where company_id = @companyId and account like @prefix and (@partnerId::int is null or partner_id = @partnerId)
+                  and posting_date between @from::date and @to::date
+                group by 1 order by 1
+                """, new { companyId, prefix, partnerId, from = from.Date, to = to.Date });
+            var bal = opening;
+            var rows = days.Select(d =>
+            {
+                var open = bal;
+                bal += d.Debit - d.Credit;
+                return new { date = d.Date, opening = open, debit = d.Debit, credit = d.Credit, closing = bal, vouchers = d.Vouchers };
+            }).ToList();
+            return Results.Ok(new { opening, closing = bal, rows });
+        });
+
+        // Sổ nhật ký thu tiền (Nợ TK tiền) / chi tiền (Có TK tiền): từng dòng + tổng theo TK đối ứng.
+        r.MapGet("/cash-journal", async (HttpContext ctx, Db db, string kind, string? account, DateTime from, DateTime to) =>
+        {
+            if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            var receipt = kind != "payment";
+            var acc = string.IsNullOrWhiteSpace(account) ? "111" : account.Trim();
+            if (!acc.StartsWith("11")) throw new ErpException("Sổ nhật ký thu / chi tiền chỉ dùng cho TK tiền (111, 112, 113).");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var rows = (await conn.QueryAsync("""
+                select l.posting_date, l.voucher_date, l.voucher_id, l.voucher_type, l.voucher_no, coalesce(l.description, v.description) as description,
+                       l.account, l.contra_account, a.name as contra_name, case when @receipt then l.debit else l.credit end as amount,
+                       p.code as partner_code, coalesce(v.partner_name, p.name) as partner_name
+                from ledger_entries l join vouchers v on v.id = l.voucher_id left join partners p on p.id = l.partner_id
+                left join accounts a on a.company_id = l.company_id and a.code = l.contra_account
+                where l.company_id = @companyId and l.account like @prefix and l.posting_date between @from::date and @to::date
+                  and (case when @receipt then l.debit else l.credit end) > 0
+                order by l.posting_date, l.voucher_no, l.id
+                """, new { companyId, prefix = acc + "%", receipt, from = from.Date, to = to.Date })).ToList();
+            var byContra = rows.GroupBy(x => ((string)x.contra_account, (string?)x.contra_name))
+                .Select(g => new { account = g.Key.Item1, name = g.Key.Item2, amount = g.Sum(x => (decimal)x.amount), lines = g.Count() })
+                .OrderByDescending(x => x.amount).ToList();
+            return Results.Ok(new { rows, by_contra = byContra, total = rows.Sum(x => (decimal)x.amount) });
+        });
+
+        // ---- Lập phiếu thu / chi từ hoá đơn ----
+        var c = api.MapGroup("/cash").RequireAuthorization().CompanyScope();
+
+        // Hoá đơn còn nợ của đối tượng (theo tuổi nợ: đã trừ tiền đã thu / trả, kể cả tự trừ theo hạn).
+        c.MapGet("/open-invoices", async (HttpContext ctx, Db db, string kind, int partnerId, string? account) =>
+        {
+            var debt = string.IsNullOrWhiteSpace(account) ? (kind == "payment" ? "331" : "131") : account.Trim();
+            await using var conn = await db.OpenAsync();
+            var p = (await DebtEndpoints.AgingAsync(conn, ctx.CompanyId(), debt, DateTime.Today, partnerId)).Partners.FirstOrDefault();
+            return Results.Ok(new
+            {
+                account = debt, advance = p?.Advance ?? 0,
+                rows = (p?.Docs ?? []).Where(d => d.Kind != "opening-rest").Select(d => new
+                {
+                    d.Kind, d.VoucherId, d.OpeningId, d.VoucherType, d.DocNo, d.InvoiceNo, d.DocDate, d.DueDate, d.Amount, d.Paid, d.Remaining, d.DaysOverdue,
+                }),
+                undetailed = (p?.Docs ?? []).Where(d => d.Kind == "opening-rest").Sum(d => d.Remaining),
+            });
+        }).RequirePerm(Perm.VoucherView);
+
+        c.MapPost("/from-invoices", async (HttpContext ctx, Db db, VoucherService vouchers, CashFromInvoicesInput input) =>
+        {
+            var companyId = ctx.CompanyId();
+            var receipt = input.Kind != "payment";
+            if (input.Items is not { Count: > 0 } || input.Items.All(i => i.Amount <= 0)) throw new ErpException("Chưa chọn hoá đơn nào.");
+            var items = input.Items.Where(i => i.Amount > 0).ToList();
+            if (items.Any(i => decimal.Round(i.Amount, 0) != i.Amount)) throw new ErpException("Số tiền VND không có số lẻ.");
+            var cash = (input.CashAccount ?? "").Trim();
+            if (!cash.StartsWith("111") && !cash.StartsWith("112")) throw new ErpException("TK tiền phải là 111x (tiền mặt) hoặc 112x (ngân hàng).");
+            var bank = cash.StartsWith("112");
+            if (bank && input.BankAccountId is null) throw new ErpException("Chọn tài khoản ngân hàng.");
+            var type = receipt ? (bank ? "BC" : "PT") : (bank ? "BN" : "PC");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var debt = await DebtSettlementEndpoints.CheckAccount(conn, tx, companyId, string.IsNullOrWhiteSpace(input.DebtAccount) ? (receipt ? "131" : "331") : input.DebtAccount);
+            var docs = (await DebtSettlementEndpoints.WorkspaceAsync(conn, tx, companyId, debt, input.PartnerId)).Invoices;
+            var lines = new List<VoucherLineInput>();
+            foreach (var it in items)
+            {
+                var d = docs.FirstOrDefault(x => (it.InvoiceVoucherId is long v && x.VoucherId == v) || (it.OpeningInvoiceId is int o && x.OpeningInvoiceId == o))
+                    ?? throw new ErpException("Có hoá đơn không thuộc đối tượng / tài khoản đã chọn.");
+                var label = d.InvoiceNo is { Length: > 0 } inv && inv != d.DocNo ? $"{d.DocNo} (HĐ {inv})" : d.DocNo;
+                lines.Add(new(receipt ? null : debt, receipt ? debt : null, it.Amount,
+                    $"{(receipt ? "Thu" : "Trả")} tiền hoá đơn {label}", input.PartnerId, null));
+            }
+            var desc = string.IsNullOrWhiteSpace(input.Description)
+                ? $"{(receipt ? "Thu tiền" : "Trả tiền")} {items.Count} hoá đơn" : input.Description.Trim();
+            var id = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput(
+                type, null, input.Date.Date, null, input.PartnerId, null, null, null, desc, "VND", 1, bank ? input.BankAccountId : null, cash, 0, true, lines));
+            await DebtSettlementEndpoints.SaveItemsAsync(conn, tx, companyId, ctx.UserId(), debt, input.PartnerId,
+                items.Select(i => new SettlementItem(id, i.InvoiceVoucherId, i.OpeningInvoiceId, i.Amount)).ToList());
+            var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @id", new { id }, tx);
+            await tx.CommitAsync();
+            return Results.Ok(new { id, voucher_no = no, voucher_type = type, total = items.Sum(i => i.Amount) });
+        }).RequirePerm(Perm.VoucherPost);
+    }
+}

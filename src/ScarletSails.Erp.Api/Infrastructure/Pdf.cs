@@ -77,6 +77,21 @@ public static class Pdf
         return ms.ToArray();
     }
 
+    /// <summary>Ghép nhiều tệp PDF thành một (in nhiều chứng từ).</summary>
+    public static byte[] Merge(IEnumerable<byte[]> files)
+    {
+        using var output = new PdfDocument();
+        foreach (var f in files)
+        {
+            using var ms = new MemoryStream(f);
+            using var input = PdfSharp.Pdf.IO.PdfReader.Open(ms, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
+            foreach (var page in input.Pages) output.AddPage(page);
+        }
+        using var result = new MemoryStream();
+        output.Save(result, false);
+        return result.ToArray();
+    }
+
     /// <summary>Chữ chìm chéo trang (bản nháp / bản thử) vẽ đè sau khi dựng.</summary>
     public static void Watermark(PdfDocument pdf, string text)
     {

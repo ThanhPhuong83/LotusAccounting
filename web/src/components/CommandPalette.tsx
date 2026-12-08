@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileText, Search, Star } from 'lucide-react';
+import { Search, Star } from 'lucide-react';
+import { screenIcon } from '../lib/screenIcons';
 import { MODULES, moduleOf, type ModuleKey, type ScreenDef } from '../screens/registry';
 import { plain } from '../lib/format';
 import { navigate, toggleFav, useFavs } from './Shell';
@@ -73,7 +74,7 @@ export function CommandPalette({ screens, onClose }: { screens: ScreenDef[]; onC
               onMouseEnter={() => setHi(i)}
               onClick={() => open(s)}
             >
-              <FileText size={15} className="muted" />
+              <span className="palette-ico">{screenIcon(s)}</span>
               <div className="palette-text">
                 <div>{s.title}</div>
                 <small>{moduleOf(s.module).title} › {s.group}</small>

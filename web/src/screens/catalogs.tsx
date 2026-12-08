@@ -159,6 +159,46 @@ export const payrollMappingCatalog: CatalogSpec = {
   ],
 };
 
+export const loanCatalog: CatalogSpec = {
+  key: 'loans',
+  title: 'Khế ước vay',
+  endpoint: '/loans',
+  editPerm: 'cat.edit',
+  defaults: { account: '3411', currency: 'VND', is_active: true },
+  dialogWidth: 680,
+  columns: [
+    { key: 'code', title: 'Mã khế ước', width: 110 },
+    { key: 'contract_no', title: 'Số hợp đồng', width: 130 },
+    { key: 'lender_name', title: 'Bên cho vay', width: 220 },
+    { key: 'account', title: 'TK vay', width: 80, align: 'center' },
+    { key: 'amount', title: 'Số tiền vay', type: 'money', width: 140 },
+    { key: 'interest_rate', title: 'Lãi suất %/năm', type: 'number', width: 100 },
+    { key: 'start_date', title: 'Ngày vay', type: 'date', width: 95 },
+    { key: 'end_date', title: 'Đáo hạn', type: 'date', width: 95 },
+    { key: 'opening_balance', title: 'Dư nợ gốc đầu kỳ', type: 'money', width: 140 },
+    { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
+  ],
+  fields: [
+    { key: 'code', label: 'Mã khế ước', required: true },
+    { key: 'contract_no', label: 'Số hợp đồng vay', span: 2 },
+    {
+      key: 'lender_id', label: 'Bên cho vay', type: 'select', span: 2,
+      options: async () => (await loadCatalog('partners')).filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
+    },
+    {
+      key: 'account', label: 'TK vay', type: 'select', required: true,
+      options: async () => (await loadCatalog('accounts')).filter((a) => a.is_detail && a.code.startsWith('341')).map((a) => ({ value: a.code, code: a.code, label: a.name })),
+    },
+    { key: 'amount', label: 'Số tiền vay theo hợp đồng', type: 'money' },
+    { key: 'interest_rate', label: 'Lãi suất (%/năm)', type: 'money' },
+    { key: 'opening_balance', label: 'Dư nợ gốc tại ngày bắt đầu dùng phần mềm', type: 'money', help: 'Phần này chia số dư đầu kỳ TK 341 cho từng khế ước.' },
+    { key: 'start_date', label: 'Ngày vay', type: 'date' },
+    { key: 'end_date', label: 'Ngày đáo hạn', type: 'date' },
+    { key: 'is_active', label: 'Đang dùng', type: 'bool' },
+    { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
+  ],
+};
+
 export const HR_COST_CATEGORY: Record<string, string> = { canteen: 'Suất ăn ca', outsourcing: 'Lao động thuê ngoài', transport: 'Xe đưa đón' };
 
 export const hrCostMappingCatalog: CatalogSpec = {

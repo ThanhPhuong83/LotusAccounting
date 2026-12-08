@@ -85,10 +85,16 @@ export type VoucherLine = {
   partner_name?: string | null;
   job_id: number | null;
   job_code?: string | null;
+  /** Khế ước vay (dòng có TK 341 / 635 / 335). */
+  loan_id?: number | null;
+  loan_code?: string | null;
   /** Dòng thuế GTGT ghi tay (Nợ 133 / Có 3331): thuế suất % và giá trị chưa thuế. */
   vat_rate?: number | null;
   vat_base?: number | null;
 };
+
+/** Dòng có TK vay / lãi vay — ghi được khế ước (khớp VoucherRules.IsLoanAccount). */
+export const isLoanLine = (debit: string | null, credit: string | null) => [debit, credit].some((a) => !!a && /^(341|635|335)/.test(a));
 
 /** Dòng hạch toán thuế GTGT ghi tay — khớp VoucherRules.IsVatLine phía máy chủ. */
 export const isVatLine = (debit: string | null, credit: string | null) =>

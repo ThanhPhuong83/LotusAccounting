@@ -29,7 +29,8 @@ public sealed record TradeInput(
     string? Currency = null,
     decimal? ExchangeRate = null,
     string? CostMethod = null,
-    List<TradeCostInput>? Costs = null);
+    List<TradeCostInput>? Costs = null,
+    bool CreditOverride = false);
 
 /// <summary>Chi phí mua (VND) phân bổ vào giá kho: của hoá đơn mua (TK riêng), hoặc chứng từ chi phí mua về sau (có thuế suất).</summary>
 public sealed record TradeCostInput(string? Description, string? Account, int? PartnerId, decimal Amount, decimal? VatRate = null);
@@ -44,7 +45,9 @@ public sealed class TradeService(Db db)
 {
     private static readonly VoucherTypeDef Journal = VoucherTypes.Get("PK");
 
-    public async Task<long> SaveAsync(int companyId, int userId, long? id, TradeInput input)
+    /// <param name="beforeCommit">Kiểm thêm trong cùng giao dịch trước khi lưu hẳn (vd hạn mức nợ khi ghi sổ hoá đơn bán).</param>
+    public async Task<long> SaveAsync(int companyId, int userId, long? id, TradeInput input,
+        Func<NpgsqlConnection, NpgsqlTransaction, long, Task>? beforeCommit = null)
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
@@ -57,6 +60,7 @@ public sealed class TradeService(Db db)
         var oldLots = id is long ex ? await LotKeys(conn, tx, ex) : ([], []);
         var voucherId = await SaveCoreAsync(conn, tx, companyId, userId, id, input);
         await EnsureLotBalances(conn, tx, companyId, oldLots, await LotKeys(conn, tx, voucherId));
+        if (beforeCommit is not null) await beforeCommit(conn, tx, voucherId);
         await tx.CommitAsync();
         return voucherId;
     }

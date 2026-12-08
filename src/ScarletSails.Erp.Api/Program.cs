@@ -95,5 +95,9 @@ ImportEndpoints.Map(api);
 DebtEndpoints.Map(api);
 HrCostEndpoints.Map(api);
 DebtSettlementEndpoints.Map(api);
+CreditEndpoints.Map(api);
+CashForecastEndpoints.Map(api);
+CashReportEndpoints.Map(api);
+CashRequestLoanEndpoints.Map(api);
 
 app.Run();
