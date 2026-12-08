@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: phụ lục 03-1A + xuất bộ hồ sơ quyết toán TNDN
+- Yêu cầu: "commit rồi làm tiếp" (commit 5448a2b 03/TNDN). Việc mở còn lại đều cần bên ngoài → làm nốt bộ hồ sơ quyết toán TNDN.
+- `TaxCitAnnualEndpoints.Appendix1AAsync`: phụ lục 03-1A [01] → [19] từ B02 cả năm (bỏ KC); giảm trừ tách TK 5211 / 5213 / 5212 (521 không chi tiết
+  vào [04]); Nợ 511 / Có 333 (TTĐB, XK, GTGT trực tiếp) cộng lại vào [01] và đưa vào [07]; [02] xuất khẩu = HĐ bán thuế suất 0% (VatRows);
+  [14] = 635 đối ứng 335 / 341. Cảnh báo khi A1 ≠ [19]. `GET /tax/cit-annual` trả thêm `appendix_1a`.
+- `GET /tax/cit-annual/export?year&format=xlsx|pdf` + `Features/CitAnnualPrint.cs`: Excel 3 trang tính (03-TNDN, 03-1A, 03-2A) và PDF (đầu trang đơn vị
+  + MST + mẫu số, kỳ tính thuế, dòng "bản nháp", bảng chỉ tiêu, khối ký người nộp thuế; đánh số trang riêng từng mẫu; dấu chìm BẢN NHÁP).
+- Web `CitAnnualScreen`: nút chọn Tờ khai 03/TNDN / PL 03-1A / PL 03-2A; Excel / PDF tải cả bộ hồ sơ từ máy chủ.
+- Kiểm thử: `dotnet test` 200/200; `npx tsc -b` sạch. t042 trên đơn vị riêng: HĐ 10% 100 tr + HĐ 0% 50 tr, CK 5 / giảm giá 2 / trả lại 3, TTĐB 4,
+  giá vốn 60, bán hàng 8, QLDN 12, 515 1, 635 7 (lãi vay 6), 711 3, 811 2 → [01] 150, [02] 50, [03] 14, [09] 80, [15] 50, [19] 51 = A1; lỗ 10 → thuế 8,2 tr;
+  Excel 3 trang tính đủ số, PDF 4 trang (tờ khai 2 + 1 + 1) đúng chân trang; định dạng lạ 400. Chạy lại t041: 51/51. Ảnh / tệp `C:/temp/uicheck/erp/w43-*`.
+  Đã dọn, số liệu gốc nguyên.
+
 ## 2026-12-08 — Claude — ERP: quyết toán thuế TNDN (tờ khai 03/TNDN) + chuyển lỗ chính xác
 - Yêu cầu: "commit rồi làm tiếp tờ khai 03/TNDN" (commit ca895c6 điều chỉnh TNDN).
 - `Domain/CitRules` (+ 3 test): `AllocateLosses` phân bổ số lỗ đã khai chuyển (cit_adjustments loại loss theo năm) vào từng năm lỗ — năm cũ trước, chỉ năm lỗ

@@ -52,7 +52,9 @@
 - [ ] ERP-AI-LIVE: thử nhận xét tài chính + công cụ mới với khoá Claude API thật (máy dev chưa cấu hình).
 - [x] ERP-TAX-SETTINGS (08/12/2026): kỳ kê khai GTGT + ngày lễ ở Tuỳ chọn đơn vị (034); điều chỉnh thu nhập chịu thuế TNDN (035).
 - [x] ERP-CIT-ANNUAL (08/12/2026): bản nháp tờ khai 03/TNDN + phụ lục 03-2A + chuyển lỗ chính xác theo từng năm (Excel / PDF).
-- [ ] ERP-CIT-XML: xuất XML 03/TNDN cho phần mềm kê khai — chờ lược đồ chính thức; chỉ tiêu BĐS / ưu đãi / miễn giảm / nước ngoài đang để 0.
+- [x] ERP-CIT-DOSSIER (08/12/2026): phụ lục 03-1A + tải cả bộ hồ sơ quyết toán TNDN (Excel 3 trang tính / PDF).
+- [ ] ERP-CIT-XML: xuất XML 03/TNDN (+ 03-1A, 03-2A) cho phần mềm kê khai — chờ lược đồ chính thức; chỉ tiêu BĐS / ưu đãi / miễn giảm / nước ngoài
+  đang để 0; bố cục theo mẫu TT80 — rà lại khi có mẫu mới theo Luật thuế TNDN 2025.
 - [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).
 - [x] ERP-CASH-FORECAST (08/12/2026): dự báo dòng tiền theo tuần / tháng. Còn: chưa gồm khoản chi định kỳ (lương, thuế, thuê nhà…) nhập tay.
 - [x] ERP-CREDIT (08/12/2026): hạn mức nợ khách hàng — cảnh báo / chặn khi ghi sổ hoá đơn bán, lưu đơn bán; duyệt vượt có quyền + nhật ký (024).

@@ -16,14 +16,70 @@ public static class TaxCitAnnualEndpoints
     /// <param name="Level">0 = nhóm (A, B, C…), 1 = chỉ tiêu, 2 = chỉ tiêu con.</param>
     public sealed record FormLine(string Code, string Name, decimal? Value, int Level, bool Bold = false, string? Formula = null, bool IsRate = false);
 
-    internal sealed record Annual(int Year, decimal Rate, List<FormLine> Lines, List<LossLine> Losses, decimal LossThisYear, decimal Payable, decimal Prepaid,
-        decimal Recorded, List<string> Warnings);
+    internal sealed record Annual(int Year, decimal Rate, List<FormLine> Lines, List<FormLine> Appendix1A, List<LossLine> Losses, decimal LossThisYear,
+        decimal Payable, decimal Prepaid, decimal Recorded, List<string> Warnings);
+
+    /// <summary>
+    /// Phụ lục 03-1A (kết quả hoạt động sản xuất, kinh doanh) từ báo cáo B02 cả năm. Giảm trừ doanh thu tách theo TK 5211 / 5213 / 5212;
+    /// thuế TTĐB, xuất khẩu, GTGT trực tiếp ghi Nợ 511 / Có 333 được cộng lại vào doanh thu [01] và đưa vào [07] (B02 đã trừ thẳng).
+    /// Doanh thu xuất khẩu [02] lấy theo hoá đơn bán thuế suất 0%.
+    /// </summary>
+    internal static async Task<List<FormLine>> Appendix1AAsync(HttpContext ctx, Db db, int year)
+    {
+        var companyId = ctx.CompanyId();
+        DateTime from = new(year, 1, 1), to = new(year, 12, 31);
+        var fs = await FinancialEndpoints.BuildFinancial(ctx, db, "B02", from, to);
+        decimal F(string c) => fs.Current.GetValueOrDefault(c);
+        await using var conn = await db.OpenAsync();
+        var x = await conn.QuerySingleAsync<(decimal D521, decimal D5212, decimal D5213, decimal Tax511)>("""
+            select coalesce(sum(debit - credit) filter (where account like '521%'), 0),
+                   coalesce(sum(debit - credit) filter (where account like '5212%'), 0),
+                   coalesce(sum(debit - credit) filter (where account like '5213%'), 0),
+                   coalesce(sum(debit - credit) filter (where account like '511%' and contra_account like '333%'), 0)
+            from ledger_entries where company_id = @companyId and posting_date between @from::date and @to::date and voucher_type <> 'KC'
+            """, new { companyId, from, to });
+        var export = (await FinancialEndpoints.VatRows(conn, companyId, "out", from, to)).Where(r => r.VatRate == 0).Sum(r => r.Net);
+        var l01 = F("01") + x.Tax511;
+        decimal l04 = x.D521 - x.D5212 - x.D5213, l05 = x.D5213, l06 = x.D5212, l07 = x.Tax511;
+        var l03 = l04 + l05 + l06 + l07;
+        var l08 = F("21");
+        decimal l10 = F("11"), l11 = F("25"), l12 = F("26");
+        var l09 = l10 + l11 + l12;
+        decimal l13 = F("22"), l14 = F("23");
+        var l15 = l01 - l03 + l08 - l09 - l13;
+        decimal l16 = F("31"), l17 = F("32");
+        var l18 = l16 - l17;
+        var l19 = l15 + l18;
+        return
+        [
+            new("01", "Doanh thu bán hàng và cung cấp dịch vụ", l01, 0, true),
+            new("02", "Trong đó: doanh thu bán hàng hoá, dịch vụ xuất khẩu", export, 1, false, "HĐ bán thuế suất 0%"),
+            new("03", "Các khoản giảm trừ doanh thu", l03, 0, true, "04+05+06+07"),
+            new("04", "Chiết khấu thương mại", l04, 1, false, "TK 5211"),
+            new("05", "Giảm giá hàng bán", l05, 1, false, "TK 5213"),
+            new("06", "Giá trị hàng bán bị trả lại", l06, 1, false, "TK 5212"),
+            new("07", "Thuế tiêu thụ đặc biệt, thuế xuất khẩu, thuế GTGT theo phương pháp trực tiếp phải nộp", l07, 1, false, "Nợ 511 / Có 333"),
+            new("08", "Doanh thu hoạt động tài chính", l08, 0, true, "TK 515"),
+            new("09", "Chi phí sản xuất, kinh doanh hàng hoá, dịch vụ", l09, 0, true, "10+11+12"),
+            new("10", "Giá vốn hàng bán", l10, 1, false, "TK 632"),
+            new("11", "Chi phí bán hàng", l11, 1, false, "TK 641"),
+            new("12", "Chi phí quản lý doanh nghiệp", l12, 1, false, "TK 642"),
+            new("13", "Chi phí tài chính", l13, 0, true, "TK 635"),
+            new("14", "Trong đó: chi phí lãi tiền vay dùng cho sản xuất, kinh doanh", l14, 1, false, "635 đối ứng 335, 341"),
+            new("15", "Lợi nhuận thuần từ hoạt động kinh doanh", l15, 0, true, "01−03+08−09−13"),
+            new("16", "Thu nhập khác", l16, 0, true, "TK 711"),
+            new("17", "Chi phí khác", l17, 0, true, "TK 811"),
+            new("18", "Lợi nhuận khác", l18, 0, true, "16−17"),
+            new("19", "Tổng lợi nhuận kế toán trước thuế thu nhập doanh nghiệp", l19, 0, true, "15+18"),
+        ];
+    }
 
     internal static async Task<Annual> BuildAsync(HttpContext ctx, Db db, int year)
     {
         if (year is < 2000 or > 2100) throw new ErpException("Năm không hợp lệ.");
         var companyId = ctx.CompanyId();
         var plan = await TaxExtraEndpoints.CitAsync(ctx, db, year, 4, null);
+        var appendix = await Appendix1AAsync(ctx, db, year);
         await using var conn = await db.OpenAsync();
         var byKind = (await conn.QueryAsync<(string Kind, decimal Amount)>(
             "select kind, sum(amount) from cit_adjustments where company_id = @companyId and year = @year group by kind", new { companyId, year }))
@@ -74,7 +130,7 @@ public static class TaxCitAnnualEndpoints
         var lines = new List<FormLine>
         {
             new("A", "Kết quả kinh doanh ghi nhận theo báo cáo tài chính", null, 0, true),
-            new("A1", "Tổng lợi nhuận kế toán trước thuế thu nhập doanh nghiệp", a1, 1, true),
+            new("A1", "Tổng lợi nhuận kế toán trước thuế thu nhập doanh nghiệp", a1, 1, true, "[19] phụ lục 03-1A"),
             new("B", "Xác định thu nhập chịu thuế theo Luật thuế thu nhập doanh nghiệp", null, 0, true),
             new("B1", "Điều chỉnh tăng tổng lợi nhuận trước thuế thu nhập doanh nghiệp", b1, 1, true, "B2+B3+B4+B5+B6+B7"),
             new("B2", "Các khoản điều chỉnh tăng doanh thu", b2, 2),
@@ -122,6 +178,9 @@ public static class TaxCitAnnualEndpoints
         };
 
         var warnings = new List<string>();
+        var l19 = appendix[^1].Value ?? 0;
+        if (l19 != a1)
+            warnings.Add($"Lợi nhuận trước thuế A1 ({DebtSettlementEndpoints.Vnd(a1)}) khác chỉ tiêu [19] phụ lục 03-1A ({DebtSettlementEndpoints.Vnd(l19)}) — kiểm tra bút toán kết chuyển, TK doanh thu / chi phí.");
         var lossThisYear = c4 < 0 ? -c4 : 0;
         if (lossThisYear > 0)
             warnings.Add($"Năm {year} lỗ {DebtSettlementEndpoints.Vnd(lossThisYear)} — ghi vào danh sách lỗ được chuyển cho các năm {year + 1}–{year + CitRules.LossCarryYears}.");
@@ -131,7 +190,7 @@ public static class TaxCitAnnualEndpoints
             warnings.Add($"Chi phí thuế TNDN đã hạch toán năm {year} (TK 8211) là {DebtSettlementEndpoints.Vnd(plan.Recorded)}, khác số quyết toán {DebtSettlementEndpoints.Vnd(d)} — lập bút toán điều chỉnh ở màn Thuế TNDN tạm tính, quý 4.");
         if (K("loss") > c3a)
             warnings.Add($"Đã khai chuyển lỗ {DebtSettlementEndpoints.Vnd(K("loss"))} nhưng chỉ trừ được {DebtSettlementEndpoints.Vnd(c3a)} (thu nhập không đủ) — giảm dòng chuyển lỗ cho bằng C3a để phần lỗ còn lại chuyển sang năm sau.");
-        return new Annual(year, plan.Rate, lines, schedule, lossThisYear, d, e, plan.Recorded, warnings);
+        return new Annual(year, plan.Rate, lines, appendix, schedule, lossThisYear, d, e, plan.Recorded, warnings);
     }
 
     public static void Map(RouteGroupBuilder api)
@@ -147,9 +206,25 @@ public static class TaxCitAnnualEndpoints
             return Results.Ok(new
             {
                 a.Year, a.Rate, company = new { name = c.Name, tax_code = c.TaxCode, address = c.Address },
-                lines = a.Lines, losses = a.Losses, loss_this_year = a.LossThisYear, payable = a.Payable, prepaid = a.Prepaid, recorded = a.Recorded, a.Warnings,
+                lines = a.Lines, appendix_1a = a.Appendix1A, losses = a.Losses, loss_this_year = a.LossThisYear, payable = a.Payable, prepaid = a.Prepaid, recorded = a.Recorded, a.Warnings,
                 note = "Bản nháp để đối chiếu, lập theo bố cục mẫu 03/TNDN; nộp chính thức qua phần mềm hỗ trợ kê khai của cơ quan thuế.",
             });
+        }).RequirePerm(Perm.ReportView);
+
+        // Bộ hồ sơ: tờ khai 03/TNDN + phụ lục 03-1A + phụ lục 03-2A trong một tệp (Excel 3 trang tính / PDF 3 trang).
+        t.MapGet("/cit-annual/export", async (HttpContext ctx, Db db, int year, string? format) =>
+        {
+            var kind = (format ?? "xlsx").ToLowerInvariant();
+            if (kind is not ("xlsx" or "pdf")) throw new ErpException("Định dạng phải là xlsx hoặc pdf.");
+            var a = await BuildAsync(ctx, db, year);
+            await using var conn = await db.OpenAsync();
+            var c = await conn.QuerySingleAsync<(string Name, string? TaxCode, string? Address, string? Director)>(
+                "select name, tax_code, address, director from companies where id = @id", new { id = ctx.CompanyId() });
+            var d = new CitAnnualPrint.Dossier(c.Name, c.Address, c.TaxCode, c.Director, a.Year, a.Lines, a.Appendix1A, a.Losses);
+            var name = $"Quyet toan TNDN {a.Year}";
+            return kind == "pdf"
+                ? Results.File(CitAnnualPrint.Pdf(d), Pdf.ContentType, name + ".pdf")
+                : Results.File(CitAnnualPrint.Excel(d), Excel.ContentType, name + ".xlsx");
         }).RequirePerm(Perm.ReportView);
 
         // Ghi lỗ của năm quyết toán vào danh sách lỗ được chuyển (thay số cũ của năm đó nếu có).

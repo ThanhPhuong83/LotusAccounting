@@ -222,6 +222,10 @@
 - `TaxCitAnnualEndpoints.BuildAsync` dùng `TaxExtraEndpoints.CitAsync(…, quarter 4, rate null)` — số quyết toán = số tạm tính cả năm (cùng điều chỉnh).
 - E (đã tạm nộp) = Nợ 3334 / Có 11x có posting_date 31/01/Y → 30/01/Y+1 (tiền nộp trước 31/01 thuộc quý 4 năm trước). Không có chứng từ nộp → E = 0.
 - `record-loss` ghi lỗ = −C4 vào cit_losses (upsert theo năm). Không có XML (chưa có lược đồ chính thức).
+- 03-1A (`Appendix1AAsync`): B02 [01] đã trừ thẳng phần Nợ 511 / Có 333 → phụ lục cộng lại vào [01] và đưa vào [07], nên [01] − [03] vẫn = B02 [10].
+  [02] = HĐ bán thuế suất 0% (xấp xỉ doanh thu xuất khẩu). A1 = [19] (cùng nguồn B02, bỏ KC) — lệch là cảnh báo.
+- Bộ hồ sơ in ở `Features/CitAnnualPrint.cs` (không phải Domain vì dùng FormLine của endpoint); PDF đặt `StartingNumber = 1` mỗi section +
+  `AddSectionPagesField` để đánh số trang riêng từng mẫu.
 
 ## Hệ thống bổ sung (08/12/2026)
 - Tuỳ chọn đơn vị đọc qua `SystemExtraEndpoints.SettingsAsync(conn, companyId)` (không có dòng = `CompanySettings.Default`). Dapper KHÔNG ghép được cột

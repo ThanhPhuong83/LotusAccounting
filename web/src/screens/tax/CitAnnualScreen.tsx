@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Download, FileText, History, Percent, RefreshCw } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { confirmDialog, toast } from '../../components/ui';
-import { errorText, exportPdf, exportXlsx, get, post, type XlsxColumn } from '../../lib/api';
+import { download, errorText, get, post } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
 import { fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
@@ -13,7 +13,13 @@ type FormLine = { code: string; name: string; value: number | null; level: numbe
 type LossLine = { loss_year: number; amount: number; used_before: number; used_this_year: number; remaining: number; last_year: number };
 type Annual = {
   year: number; rate: number; company: { name: string; tax_code: string | null; address: string | null };
-  lines: FormLine[]; losses: LossLine[]; loss_this_year: number; payable: number; prepaid: number; recorded: number; warnings: string[]; note: string;
+  lines: FormLine[]; appendix_1a: FormLine[]; losses: LossLine[]; loss_this_year: number; payable: number; prepaid: number; recorded: number; warnings: string[]; note: string;
+};
+
+const TITLES = {
+  form: 'TỜ KHAI QUYẾT TOÁN THUẾ THU NHẬP DOANH NGHIỆP (mẫu 03/TNDN — bản nháp)',
+  '1a': 'PHỤ LỤC KẾT QUẢ HOẠT ĐỘNG SẢN XUẤT, KINH DOANH (mẫu 03-1A/TNDN — bản nháp)',
+  '2a': 'PHỤ LỤC CHUYỂN LỖ TỪ HOẠT ĐỘNG SẢN XUẤT, KINH DOANH (mẫu 03-2A/TNDN — bản nháp)',
 };
 
 /** Quyết toán làm trong quý 1 năm sau: từ tháng 1 đến tháng 4 mặc định năm trước, sau đó năm hiện tại (xem trước). */
@@ -27,6 +33,7 @@ export function CitAnnualScreen() {
   const [year, setYear] = useState(defaultYear);
   const [data, setData] = useState<Annual | null>(null);
   const [loading, setLoading] = useState(false);
+  const [view, setView] = useState<'form' | '1a' | '2a'>('form');
 
   async function load(y = year) {
     setLoading(true);
@@ -46,15 +53,11 @@ export function CitAnnualScreen() {
 
   const value = (l: FormLine) => (l.value == null ? '' : l.is_rate ? fmtMoney(l.value, 2) : fmtMoney(l.value));
   const subtitle = data ? `Năm ${data.year} · ${data.company.name}${data.company.tax_code ? ' · MST ' + data.company.tax_code : ''}` : '';
-  const formCols: XlsxColumn[] = [{ title: 'Mã chỉ tiêu', width: 12 }, { title: 'Chỉ tiêu', width: 80 }, { title: 'Số tiền', type: 'money', width: 20 }, { title: 'Cách tính', width: 26 }];
-  const formRows = () => (data?.lines ?? []).map((l) => [l.code, '  '.repeat(l.level) + l.name, l.is_rate ? null : l.value, l.formula ?? '']);
-  async function exportForm(kind: 'xlsx' | 'pdf') {
+  /** Cả bộ hồ sơ (tờ khai + 03-1A + 03-2A) dựng ở máy chủ: Excel 3 trang tính, PDF 3 trang. */
+  async function exportDossier(format: 'xlsx' | 'pdf') {
     if (!data) return;
-    const name = `Quyet toan TNDN ${data.year}`;
-    const title = 'TỜ KHAI QUYẾT TOÁN THUẾ THU NHẬP DOANH NGHIỆP (mẫu 03/TNDN — bản nháp)';
     try {
-      if (kind === 'xlsx') await exportXlsx(name, title, formCols, formRows(), null, subtitle);
-      else await exportPdf(name, title, formCols, formRows(), null, subtitle);
+      await download(`/tax/cit-annual/export?year=${data.year}&format=${format}`, `Quyet toan TNDN ${data.year}.${format}`);
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -98,16 +101,22 @@ export function CitAnnualScreen() {
         </select></label>
         <button className="btn" onClick={() => load()} disabled={loading}><RefreshCw size={14} /> Tính lại</button>
         <span className="toolbar-sep" />
-        <button className="btn" disabled={!data} onClick={() => exportForm('xlsx')}><Download size={14} /> Excel</button>
-        <button className="btn" disabled={!data} onClick={() => exportForm('pdf')}><FileText size={14} /> PDF</button>
+        <div className="seg">
+          <button className={view === 'form' ? 'on' : ''} onClick={() => setView('form')} title="Tờ khai quyết toán">Tờ khai 03/TNDN</button>
+          <button className={view === '1a' ? 'on' : ''} onClick={() => setView('1a')} title="Phụ lục kết quả hoạt động sản xuất, kinh doanh">PL 03-1A</button>
+          <button className={view === '2a' ? 'on' : ''} onClick={() => setView('2a')} title="Phụ lục chuyển lỗ">PL 03-2A</button>
+        </div>
+        <span className="toolbar-sep" />
+        <button className="btn" disabled={!data} onClick={() => exportDossier('xlsx')} title="Cả bộ: tờ khai + 2 phụ lục, mỗi mẫu một trang tính"><Download size={14} /> Excel</button>
+        <button className="btn" disabled={!data} onClick={() => exportDossier('pdf')} title="Cả bộ: tờ khai + 2 phụ lục"><FileText size={14} /> PDF</button>
         <span className="toolbar-sep" />
         <button className="btn" disabled={!data || data.loss_this_year <= 0 || !can('voucher.edit')} onClick={recordLoss}
           title="Năm quyết toán lỗ: đưa số lỗ vào danh sách lỗ được chuyển cho 5 năm sau"><History size={14} /> Ghi nhận lỗ năm nay</button>
-        <button className="btn" onClick={() => drillTo('tax/cit', {})} title="Điều chỉnh thu nhập chịu thuế, lỗ được chuyển, bút toán 8211"><Percent size={14} /> Điều chỉnh & tạm tính</button>
+        <button className="btn" onClick={() => drillTo('tax/cit', {})} title="Điều chỉnh thu nhập chịu thuế, lỗ được chuyển, bút toán 8211"><Percent size={14} /> Điều chỉnh</button>
       </div>
       <div className="split-fill fs-page page-pad">
         <div className="report-head">
-          <h2>TỜ KHAI QUYẾT TOÁN THUẾ THU NHẬP DOANH NGHIỆP (mẫu 03/TNDN — bản nháp)</h2>
+          <h2>{TITLES[view]}</h2>
           {data && <div className="muted">{subtitle} · thuế suất {fmtMoney(data.rate, 2)}%</div>}
         </div>
         {data && (
@@ -119,13 +128,13 @@ export function CitAnnualScreen() {
           </div>
         )}
         {data?.warnings.map((w) => <div key={w} className="check-strip err" style={{ maxWidth: 1100 }}><AlertTriangle size={14} /> {w}</div>)}
-        {data && (
+        {data && view !== '2a' && (
           <table className="fs-table">
-            <thead><tr><th className="c w-60">Mã</th><th>Chỉ tiêu</th><th className="r" style={{ width: 170 }}>Số tiền</th><th style={{ width: 190 }}>Cách tính</th></tr></thead>
+            <thead><tr><th className="c w-60">Mã</th><th>Chỉ tiêu</th><th className="r" style={{ width: 170 }}>Số tiền</th><th style={{ width: 190 }}>Cách tính / nguồn</th></tr></thead>
             <tbody>
-              {data.lines.map((l) => (
+              {(view === 'form' ? data.lines : data.appendix_1a).map((l) => (
                 <tr key={l.code} className={l.bold ? 'b' : undefined}>
-                  <td className="c">{l.level === 0 ? l.code : `[${l.code}]`}</td>
+                  <td className="c">{view === 'form' && l.level === 0 ? l.code : `[${l.code}]`}</td>
                   <td style={{ paddingLeft: 8 + l.level * 16 }}>{l.name}</td>
                   <td className={'r' + (l.value != null && l.value < 0 ? ' text-err' : '')}>{value(l)}</td>
                   <td className="muted small">{l.formula}</td>
@@ -134,18 +143,19 @@ export function CitAnnualScreen() {
             </tbody>
           </table>
         )}
-        {data && (
+        {data && view === '2a' && (
           <>
-            <div className="panel-title" style={{ marginTop: 14 }}>Phụ lục 03-2A — chuyển lỗ từ hoạt động sản xuất, kinh doanh</div>
-            <div style={{ height: 230, maxWidth: 1100, display: 'flex', flexDirection: 'column' }}>
+            <div style={{ height: 300, maxWidth: 1100, display: 'flex', flexDirection: 'column' }}>
               <DataGrid rows={data.losses} columns={lossCols} rowKey={(r) => r.loss_year} totalsOnTop loading={loading} storageKey="tax/cit-annual-losses"
                 exportName={`Chuyen lo 03-2A ${data.year}`} emptyText="Không có lỗ các năm trước còn được chuyển" />
             </div>
-            <div className="muted small fs-note" style={{ maxWidth: 1100 }}>
-              {data.note} Lỗ được trừ theo năm phát sinh, năm cũ trước; mỗi năm lỗ chuyển liên tục tối đa 5 năm. Các chỉ tiêu chưa theo dõi trên phần mềm (chuyển nhượng
-              bất động sản, ưu đãi, miễn giảm, thuế đã nộp ở nước ngoài…) để 0 — bổ sung khi khai chính thức.
-            </div>
           </>
+        )}
+        {data && (
+          <div className="muted small fs-note" style={{ maxWidth: 1100 }}>
+            {data.note} Lỗ được trừ theo năm phát sinh, năm cũ trước; mỗi năm lỗ chuyển liên tục tối đa 5 năm. Phụ lục 03-1A lấy từ báo cáo kết quả kinh doanh
+            cả năm. Các chỉ tiêu chưa theo dõi trên phần mềm (chuyển nhượng bất động sản, ưu đãi, miễn giảm, thuế đã nộp ở nước ngoài…) để 0 — bổ sung khi khai chính thức.
+          </div>
         )}
       </div>
     </div>

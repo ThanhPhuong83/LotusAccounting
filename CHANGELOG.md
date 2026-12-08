@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Bộ hồ sơ quyết toán thuế TNDN
+- **Phụ lục 03-1A** (kết quả hoạt động sản xuất, kinh doanh) lập sẵn từ sổ sách: doanh thu, doanh thu xuất khẩu, chiết khấu / giảm giá / hàng trả lại,
+  chi phí, lãi vay, thu nhập và chi phí khác — tự đối chiếu với lợi nhuận trên tờ khai.
+- **Tải cả bộ hồ sơ** tờ khai 03/TNDN + phụ lục 03-1A + phụ lục 03-2A: Excel (mỗi mẫu một trang tính) hoặc PDF có khối ký, đánh dấu bản nháp.
+
 ## 2026-12-08 — Quyết toán thuế TNDN (tờ khai 03/TNDN)
 - **Quyết toán thuế TNDN**: bản nháp tờ khai 03/TNDN tính sẵn từ sổ sách — lợi nhuận kế toán, các khoản điều chỉnh, thu nhập miễn thuế, chuyển lỗ, thuế phải
   nộp, đã tạm nộp, còn phải nộp, chênh lệch so với 80%; xuất Excel / PDF để đối chiếu khi khai trên phần mềm của cơ quan thuế.
