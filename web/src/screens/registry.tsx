@@ -19,6 +19,7 @@ import { CitAnnualScreen } from './tax/CitAnnualScreen';
 import { VatReductionScreen } from './tax/VatReductionScreen';
 import { TaxPaymentScreen } from './tax/TaxPaymentScreen';
 import { LoanScheduleScreen } from './cash/LoanScheduleScreen';
+import { CombinedFinancialScreen } from './period/CombinedFinancialScreen';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
@@ -113,6 +114,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'gl/fs-b02', title: 'Kết quả hoạt động kinh doanh (B02)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'lai lo doanh thu loi nhuan bctc', render: () => <FinancialStatementScreen key="B02" code="B02" /> },
   { key: 'gl/fs-b03', title: 'Lưu chuyển tiền tệ trực tiếp (B03)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'dong tien truc tiep bctc', render: () => <FinancialStatementScreen key="B03" code="B03" /> },
   { key: 'gl/fs-b03i', title: 'Lưu chuyển tiền tệ gián tiếp (B03)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'dong tien gian tiep bctc', render: () => <FinancialStatementScreen key="B03I" code="B03I" /> },
+  { key: 'gl/fs-combined', title: 'BCTC tổng hợp nhiều đơn vị', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'tong hop hop nhat nhieu don vi cong ty me con tap doan bctc', render: () => <CombinedFinancialScreen /> },
   { key: 'gl/pl-by-job', title: 'Kết quả kinh doanh theo vụ việc / bộ phận', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'b02 theo bo phan du an lai lo', render: () => <PlByJobScreen /> },
   { key: 'gl/ratios', title: 'Phân tích báo cáo tài chính', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'chi so tai chinh roa roe thanh toan vong quay', render: () => <RatioScreen /> },
   { key: 'gl/fs-b09', title: 'Thuyết minh báo cáo tài chính (B09)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'thuyet minh bctc tscd von chu so huu thue', render: () => <FinancialNotesScreen /> },

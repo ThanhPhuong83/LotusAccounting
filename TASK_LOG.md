@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: BCTC tổng hợp nhiều đơn vị + giao dịch nội bộ
+- Yêu cầu: "commit rồi làm tiếp" (commit 35968a0 mẫu thư). Làm TODO ERP-MENU-GL "BCTC tổng hợp nhiều đơn vị".
+- `FinancialEndpoints.BuildFinancial(db, companyId, …)` (bản theo ctx gọi lại bản này). API `Features/FinancialCombinedEndpoints.cs`:
+  `GET /reports/financial-combined?code=B01|B02|B03|B03I&from&to&companies=1,2` (tối đa 20; không qua CompanyScope — tự kiểm từng đơn vị như CompanyScope:
+  đang dùng + admin hoặc user_companies, sai → 403): chỉ tiêu theo mẫu, cột từng đơn vị, tổng, kỳ trước tổng; cảnh báo từng đơn vị có tiền tố mã;
+  giao dịch nội bộ = đối tượng có mã số thuế trùng một đơn vị chọn (khác MST chính mình): B01 số dư 131 / 331 / 136 / 336 / 1388 / 3388 đến ngày;
+  B02 / B03 mua bán HD − TL, MH − TM trong kỳ; nhóm thiếu MST → cảnh báo. Không loại trừ tự động.
+- Web `period/CombinedFinancialScreen.tsx` (Tổng hợp › Báo cáo tài chính): chọn mẫu, kỳ, đơn vị (nhớ ở localStorage, danh sách từ phiên đăng nhập),
+  bảng cột từng đơn vị + tổng + kỳ trước, bảng giao dịch nội bộ, Excel.
+- Kiểm thử: `dotnet test` 225/225; `npx tsc -b` sạch. t049 với 2 đơn vị riêng (A MST …01 bán cho B 100 tr + khách ngoài 50 tr; B mua của A 100 tr):
+  mẫu / danh sách sai 400, đơn vị lạ 403; B02 [01] 150 + 0, [50] 150 − 100 = 50, tổng = cộng mọi chỉ tiêu; nội bộ A bán B 100 / B mua A 100;
+  B01 nội bộ A 131 dư Nợ 110, B 331 dư Có 110, tổng tài sản = nguồn vốn; cảnh báo có tiền tố; B03 chạy; nhóm thiếu MST cảnh báo. Ảnh `w50-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: mẫu thư nhắc nợ tuỳ chỉnh (nhiều mức theo số ngày quá hạn)
 - Yêu cầu: "commit rồi làm tiếp" (commit 5daf4f3 hạn mức nợ). Làm TODO ERP-AGING-NEXT "chưa có mẫu thư tuỳ chỉnh".
 - Migration `039_mail_templates.sql`: mail_templates (đơn vị × loại debt-reminder × min_days, tiêu đề, nội dung ≤ 20.000 ký tự).

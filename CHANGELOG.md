@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-08 — Báo cáo tài chính tổng hợp nhiều đơn vị
+- Màn **BCTC tổng hợp nhiều đơn vị**: B01 / B02 / B03 cộng các đơn vị được chọn, mỗi đơn vị một cột và cột tổng cộng; xuất Excel.
+- Liệt kê **giao dịch nội bộ** giữa các đơn vị trong nhóm (công nợ phải thu / phải trả, mua bán trong kỳ) theo mã số thuế để kế toán loại trừ khi hợp nhất.
+
 ## 2026-12-08 — Mẫu thư nhắc nợ tự soạn
 - **Mẫu thư nhắc nợ** do đơn vị tự soạn: tiêu đề, lời lẽ, chèn tên khách, số nợ quá hạn, bảng hoá đơn, tài khoản nhận tiền, chữ ký…
 - **Nhiều mức theo số ngày quá hạn**: ví dụ thư nhắc nhẹ cho khách mới quá hạn, thư cảnh báo khi quá hạn từ 60 ngày — gửi tay hay tự động đều tự chọn mức.

@@ -117,6 +117,7 @@ TaxPaymentEndpoints.Map(api);
 LoanScheduleEndpoints.Map(api);
 CashRecurringEndpoints.Map(api);
 MailTemplateEndpoints.Map(api);
+FinancialCombinedEndpoints.Map(api);
 PayrollPaymentEndpoints.Map(api);
 ProjectExtraEndpoints.Map(api);
 CrmExtraEndpoints.Map(api);

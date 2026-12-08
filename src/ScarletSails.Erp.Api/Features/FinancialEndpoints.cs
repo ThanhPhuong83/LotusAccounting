@@ -149,9 +149,12 @@ public static class FinancialEndpoints
     internal sealed record FsResult(string Code, string Title, string CurrentLabel, string PreviousLabel, List<FsLine> Lines,
         Dictionary<string, decimal> Current, Dictionary<string, decimal> Previous, List<string> Warnings, object? Check);
 
-    internal static async Task<FsResult> BuildFinancial(HttpContext ctx, Db db, string code, DateTime from, DateTime to)
+    internal static Task<FsResult> BuildFinancial(HttpContext ctx, Db db, string code, DateTime from, DateTime to)
+        => BuildFinancial(db, ctx.CompanyId(), code, from, to);
+
+    /// <summary>Báo cáo tài chính của một đơn vị (gọi trực tiếp khi tổng hợp nhiều đơn vị — người gọi tự kiểm quyền vào đơn vị).</summary>
+    internal static async Task<FsResult> BuildFinancial(Db db, int companyId, string code, DateTime from, DateTime to)
     {
-        var companyId = ctx.CompanyId();
         CheckRange(from, to);
         var lines = FinancialReports.Template(code);
         await using var conn = await db.OpenAsync();
