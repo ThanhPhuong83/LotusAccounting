@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ Phải thu đầy đủ hơn
+- **Bù trừ công nợ**: đối tượng vừa là khách vừa là nhà cung cấp — bù trừ phải thu với phải trả một bấm, tự trừ vào đúng hoá đơn hai bên.
+- **Trích lập dự phòng nợ phải thu khó đòi** theo thời gian quá hạn (30% / 50% / 70% / 100%), tự tính số cần trích thêm hoặc hoàn nhập.
+- **Biên bản đối chiếu công nợ** cho nhiều khách cùng lúc: in một tệp PDF hoặc gửi email từng khách kèm biên bản.
+- **Nhóm khách hàng, nhà cung cấp**: gán nhóm, lọc tổng hợp công nợ và tuổi nợ theo nhóm. **Thư nhắc nợ đã gửi**: xem lại các lần nhắc.
+
 ## 2026-12-08 — Phân hệ Tổng hợp đầy đủ hơn
 - **Chuyển các giao dịch vào sổ cái**: ghi sổ một lần mọi chứng từ nháp trong khoảng ngày; chứng từ lỗi giữ nháp và ghi rõ lý do.
 - **Bút toán huỷ**: lập phiếu kế toán ghi ngược chứng từ đã ghi sổ, chứng từ gốc vẫn giữ để đối chiếu.

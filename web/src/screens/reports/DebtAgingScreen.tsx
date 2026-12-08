@@ -10,11 +10,12 @@ import { can, currentCompany } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import { DebtReminderDialog, printDebtConfirmation } from './DebtSettlementScreens';
+import { GroupFilter } from '../ar/ReceivableScreens';
 
 // ================================================================ Tuổi nợ
 
 type AgingRow = {
-  partner_id: number; partner_code: string; partner_name: string; balance: number; advance: number; not_due: number; d1_30: number;
+  partner_id: number; partner_code: string; partner_name: string; group_name?: string | null; balance: number; advance: number; not_due: number; d1_30: number;
   d31_60: number; d61_90: number; d91_180: number; over_180: number; overdue: number; max_days_overdue: number; oldest_due: string | null;
 };
 type AgingDoc = {
@@ -27,6 +28,7 @@ type AgingResult = { as_of: string; account: string; rows: AgingRow[]; docs: Agi
 /** Tuổi nợ phải thu (131) / phải trả (331): còn nợ theo hạn thanh toán, tiền đã thu / trả trừ vào hoá đơn hạn sớm nhất trước. */
 export function DebtAgingScreen({ account: defAccount }: { account: string }) {
   const [account, setAccount] = useState(defAccount);
+  const [groupId, setGroupId] = useState<number | null>(null);
   const [date, setDate] = useState<string | null>(isoToday());
   const [data, setData] = useState<AgingResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -38,7 +40,7 @@ export function DebtAgingScreen({ account: defAccount }: { account: string }) {
     if (!date || !account) return;
     setLoading(true);
     try {
-      setData(await get<AgingResult>('/reports/debt-aging', { account, date }));
+      setData(await get<AgingResult>('/reports/debt-aging', { account, date, groupId: groupId ?? undefined }));
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -53,6 +55,7 @@ export function DebtAgingScreen({ account: defAccount }: { account: string }) {
   const columns = useMemo<Column<AgingRow>[]>(() => [
     { key: 'partner_code', title: 'Mã đối tượng', width: 110, render: (r) => <span className="link">{r.partner_code}</span> },
     { key: 'partner_name', title: 'Tên đối tượng', width: 250 },
+    { key: 'group_name', title: 'Nhóm', width: 120 },
     { key: 'balance', title: 'Còn nợ', type: 'money', width: 125, total: true },
     { key: 'not_due', title: 'Trong hạn', type: 'money', width: 120, total: true },
     { key: 'd1_30', title: 'Quá 1–30 ngày', type: 'money', width: 120, total: true },
@@ -71,6 +74,7 @@ export function DebtAgingScreen({ account: defAccount }: { account: string }) {
       <div className="toolbar report-params">
         <label className="tb-field">Đến ngày <DateInput value={date} onChange={setDate} /></label>
         <label className="tb-field">Tài khoản <input className="inp w-80" value={account} onChange={(e) => setAccount(e.target.value.trim())} /></label>
+        <GroupFilter value={groupId} onChange={setGroupId} />
         <button className="btn btn-primary" onClick={run} disabled={loading || !date || !account}><Play size={14} /> Xem</button>
       </div>
       <div className="split-fill">

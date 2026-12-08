@@ -135,7 +135,7 @@ public static class ReportEndpoints
         });
 
         // Tổng hợp công nợ theo đối tượng (131 phải thu, 331 phải trả…)
-        g.MapGet("/partner-balances", async (HttpContext ctx, Db db, string account, DateTime from, DateTime to) =>
+        g.MapGet("/partner-balances", async (HttpContext ctx, Db db, string account, DateTime from, DateTime to, int? groupId) =>
         {
             CheckRange(from, to);
             if (string.IsNullOrWhiteSpace(account)) throw new ErpException("Chưa chọn tài khoản công nợ.");
@@ -152,12 +152,13 @@ public static class ReportEndpoints
                     where company_id = @companyId and account like @prefix and posting_date between @from::date and @to::date
                 )
                 select x.partner_id as "PartnerId", p.code as "PartnerCode", coalesce(p.name, '(không có đối tượng)') as "PartnerName",
-                       p.tax_code as "TaxCode", sum(open_net) as "OpeningNet", sum(pd) as "PeriodDebit", sum(pc) as "PeriodCredit"
-                from x left join partners p on p.id = x.partner_id
-                group by x.partner_id, p.code, p.name, p.tax_code
+                       p.tax_code as "TaxCode", g.name as "GroupName", sum(open_net) as "OpeningNet", sum(pd) as "PeriodDebit", sum(pc) as "PeriodCredit"
+                from x left join partners p on p.id = x.partner_id left join partner_groups g on g.id = p.group_id
+                where @groupId::int is null or p.group_id = @groupId
+                group by x.partner_id, p.code, p.name, p.tax_code, g.name
                 having sum(open_net) <> 0 or sum(pd) <> 0 or sum(pc) <> 0
                 order by p.code nulls last
-                """, new { companyId = ctx.CompanyId(), prefix = account.Trim() + "%", from = from.Date, to = to.Date })).ToList();
+                """, new { companyId = ctx.CompanyId(), prefix = account.Trim() + "%", from = from.Date, to = to.Date, groupId })).ToList();
             foreach (var r in rows) r.Split();
             return Results.Ok(rows);
         });
@@ -240,6 +241,7 @@ public static class ReportEndpoints
         public string? PartnerCode { get; set; }
         public string PartnerName { get; set; } = "";
         public string? TaxCode { get; set; }
+        public string? GroupName { get; set; }
         public decimal OpeningNet { get; set; }
         public decimal PeriodDebit { get; set; }
         public decimal PeriodCredit { get; set; }

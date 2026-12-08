@@ -23,6 +23,7 @@ export function partnerCatalog(role: Role): CatalogSpec {
       { key: 'code', title: 'Mã', width: 110 },
       { key: 'name', title: 'Tên', width: 300 },
       { key: 'tax_code', title: 'Mã số thuế', width: 120 },
+      { key: 'group_name', title: 'Nhóm', width: 140 },
       { key: 'address', title: 'Địa chỉ', width: 280 },
       { key: 'phone', title: 'Điện thoại', width: 120 },
       { key: 'contact_person', title: 'Người liên hệ', width: 150 },
@@ -36,6 +37,10 @@ export function partnerCatalog(role: Role): CatalogSpec {
       { key: 'code', label: 'Mã', required: true, placeholder: role === 'customer' ? 'VD: KH001' : role === 'supplier' ? 'VD: NCC001' : 'VD: NV001' },
       { key: 'name', label: 'Tên', required: true, span: 2 },
       { key: 'tax_code', label: 'Mã số thuế' },
+      {
+        key: 'group_id', label: 'Nhóm', type: 'select',
+        options: async () => (await get<Row[]>('/partner-groups')).map((g) => ({ value: String(g.id), code: String(g.code), label: String(g.name) })),
+      },
       { key: 'address', label: 'Địa chỉ', span: 2 },
       { key: 'phone', label: 'Điện thoại' },
       { key: 'email', label: 'Email' },
@@ -52,6 +57,23 @@ export function partnerCatalog(role: Role): CatalogSpec {
     ],
   };
 }
+
+export const partnerGroupCatalog: CatalogSpec = {
+  key: 'partner-groups',
+  title: 'Nhóm khách hàng, nhà cung cấp',
+  endpoint: '/partner-groups',
+  editPerm: 'cat.edit',
+  defaults: {},
+  columns: [
+    { key: 'code', title: 'Mã nhóm', width: 120 },
+    { key: 'name', title: 'Tên nhóm', width: 300 },
+    { key: 'partners', title: 'Số đối tượng', type: 'number', width: 110 },
+  ],
+  fields: [
+    { key: 'code', label: 'Mã nhóm', required: true },
+    { key: 'name', label: 'Tên nhóm', required: true, span: 2 },
+  ],
+};
 
 export const bankCatalog: CatalogSpec = {
   key: 'banks',

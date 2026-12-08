@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung phân hệ Phải thu
+- Yêu cầu: "commit rồi làm tiếp Phải thu" (commit d64f92a).
+- Đã thêm (không cần migration):
+  - `Features/ReceivableEndpoints.cs`: `/ar/offset/candidates` + `POST /ar/offset` (PK Nợ 331 / Có 131 cùng đối tượng, tối đa min(phải thu, phải trả),
+    tự đối trừ đích danh hạn sớm nhất cả hai bên); `/ar/provision` GET / POST (dự phòng cần có theo tuổi nợ quá hạn TK 131 — `Domain/Provision.cs`
+    TT48/2019 30 / 50 / 70 / 100% — so số dư Có 2293 → trích thêm Nợ 6426 / Có 2293 hoặc hoàn nhập Nợ 2293 / Có 6426);
+    `/reports/debt-confirmation/pdf-batch` (nhiều biên bản một PDF) + `POST /ar/confirmations/send` (email kèm biên bản từng đối tượng, không email thì bỏ qua).
+  - Nhóm đối tượng: CRUD `/partner-groups` (bảng partner_groups có sẵn), `partners.group_id` trên form + cột Nhóm; lọc `groupId` + cột nhóm ở
+    Tổng hợp công nợ và Tuổi nợ.
+  - Web Phải thu: Bù trừ công nợ, Trích lập dự phòng nợ phải thu khó đòi, Biên bản đối chiếu công nợ (chọn nhiều, in / gửi email), Thư nhắc nợ đã gửi
+    (+ chạy nhắc nợ ngay), Nhóm khách hàng, nhà cung cấp; biểu tượng menu.
+- Kiểm thử: `dotnet test` 190/190 (+ ProvisionTests 10); `npx tsc -b` sạch. t027 trên đơn vị riêng + SMTP giả lập: nhóm trùng mã 409, lọc theo nhóm, xoá nhóm;
+  bù trừ vượt tối đa / đối tượng không đủ hai bên bị chặn, bù trừ 15 tr đối trừ 15 tr vào hoá đơn; dự phòng 18 tr (OI-B 50%, OI-C 30%, KH02 chưa chi tiết 30%)
+  → trích lập, lặp lại bị chặn, thu bớt 10 tr → hoàn nhập 3 tr; in 2 biên bản một tệp; gửi KH01, bỏ qua KH02 không email. Ảnh `C:/temp/uicheck/erp/w28-*.png`.
+
 ## 2026-12-08 — Claude — ERP: bổ sung menu Tổng hợp theo ảnh tham khảo
 - Yêu cầu: "commit rồi làm tiếp Tổng hợp" (commit b68b5c4).
 - Đã thêm:

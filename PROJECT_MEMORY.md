@@ -213,3 +213,9 @@
 - `/reports/account-summary` một truy vấn cho mọi kiểu nhóm (khoá text): số dư đầu kỳ không có vụ việc / khế ước → vào dòng rỗng; nhóm khế ước bù
   `loan_contracts.opening_balance`. CTGS đếm chứng từ gốc bằng truy vấn riêng (không lấy max theo cặp TK).
 
+## Phải thu bổ sung (08/12/2026)
+- Bù trừ công nợ = PK Nợ 331 / Có 131; phiếu này là "chứng từ thanh toán" của cả hai TK → đối trừ bằng `DebtAging.Suggest` + `SaveItemsAsync` từng bên.
+- Dự phòng: số cần có tính lại mỗi lần từ tuổi nợ (kể cả số dư đầu kỳ chưa chi tiết, hạn = ngày bắt đầu) so với số dư Có 229x → chỉ lập phần chênh lệch,
+  nên chạy lại không trích trùng. Tỷ lệ 180 / 365 / 730 / 1095 ngày (6 tháng ≈ 180 ngày).
+- Hoá đơn đầu kỳ phải có ngày ≤ ngày bắt đầu dùng phần mềm, nếu không cả tệp nhập bị từ chối (gặp khi viết kịch bản thử).
+

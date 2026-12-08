@@ -36,7 +36,8 @@
       hoá đơn này vẫn nhập bằng chứng từ mua dịch vụ (HRM không gửi thuế). 08/12: đã chia theo bộ phận / trung tâm chi phí (023).
 - [x] ERP-CASH-MENU (08/12/2026): bổ sung menu Tiền theo ảnh tham khảo (025). Còn: tỷ giá ghi sổ riêng, mẫu báo cáo tự tạo; khế ước chưa có lịch trả nợ / tính lãi tự động.
 - [x] ERP-MENU-GL (08/12/2026): menu Tổng hợp theo ảnh tham khảo (026). Còn: báo cáo quản trị, BCTC tổng hợp nhiều đơn vị, quản trị phí, khai báo mẫu báo cáo.
-- [ ] ERP-MENU-NEXT: Phải thu, Phải trả, Bán hàng, Mua hàng, Kho… (ảnh tham khảo chỉ rõ menu Tiền, Tổng hợp — các phân hệ khác suy theo nghiệp vụ).
+- [x] ERP-MENU-AR (08/12/2026): Phải thu — bù trừ công nợ, dự phòng phải thu khó đòi, biên bản đối chiếu hàng loạt, nhóm đối tượng, nhật ký nhắc nợ.
+- [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).
 - [x] ERP-CASH-FORECAST (08/12/2026): dự báo dòng tiền theo tuần / tháng. Còn: chưa gồm khoản chi định kỳ (lương, thuế, thuê nhà…) nhập tay.
 - [x] ERP-CREDIT (08/12/2026): hạn mức nợ khách hàng — cảnh báo / chặn khi ghi sổ hoá đơn bán, lưu đơn bán; duyệt vượt có quyền + nhật ký (024).
       Còn: dư nợ khi kiểm đơn chưa cộng các đơn bán đang mở khác; chưa có hạn mức theo nhóm khách.

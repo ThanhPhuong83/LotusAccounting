@@ -90,17 +90,21 @@ public static class DebtEndpoints
         }).RequirePerm(Perm.CatEdit);
 
         // Tuổi nợ tại một ngày: còn nợ theo cột trong hạn / quá hạn 1–30 … trên 180 ngày; detail = kèm từng chứng từ còn nợ.
-        g.MapGet("/reports/debt-aging", async (HttpContext ctx, Db db, string account, DateTime? date, int? partnerId, bool? detail) =>
+        g.MapGet("/reports/debt-aging", async (HttpContext ctx, Db db, string account, DateTime? date, int? partnerId, bool? detail, int? groupId) =>
         {
             if (string.IsNullOrWhiteSpace(account)) throw new ErpException("Chưa chọn tài khoản công nợ.");
             await using var conn = await db.OpenAsync();
             var report = await AgingAsync(conn, ctx.CompanyId(), account.Trim(), (date ?? DateTime.Today).Date, partnerId);
+            var groups = (await conn.QueryAsync<(int Id, int? GroupId, string? GroupName)>(
+                "select p.id, p.group_id, g.name from partners p left join partner_groups g on g.id = p.group_id where p.company_id = @companyId",
+                new { companyId = ctx.CompanyId() })).ToDictionary(x => x.Id);
             return Results.Ok(new
             {
                 report.AsOf, report.Account,
-                rows = report.Partners.Where(p => p.Docs.Count > 0 || p.Advance != 0).Select(p => new
+                rows = report.Partners.Where(p => (p.Docs.Count > 0 || p.Advance != 0) && (groupId is null || groups.GetValueOrDefault(p.PartnerId).GroupId == groupId))
+                    .Select(p => new
                 {
-                    p.PartnerId, p.PartnerCode, p.PartnerName, p.Balance, p.Advance, not_due = p.ByBucket[0], d1_30 = p.ByBucket[1], d31_60 = p.ByBucket[2],
+                    p.PartnerId, p.PartnerCode, p.PartnerName, group_name = groups.GetValueOrDefault(p.PartnerId).GroupName, p.Balance, p.Advance, not_due = p.ByBucket[0], d1_30 = p.ByBucket[1], d31_60 = p.ByBucket[2],
                     d61_90 = p.ByBucket[3], d91_180 = p.ByBucket[4], over_180 = p.ByBucket[5], overdue = p.ByBucket.Skip(1).Sum(), p.MaxDaysOverdue, p.OldestDue,
                 }),
                 docs = detail == true || partnerId is not null

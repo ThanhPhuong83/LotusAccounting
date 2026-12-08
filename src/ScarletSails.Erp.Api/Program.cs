@@ -100,5 +100,6 @@ CashForecastEndpoints.Map(api);
 CashReportEndpoints.Map(api);
 CashRequestLoanEndpoints.Map(api);
 GeneralExtraEndpoints.Map(api);
+ReceivableEndpoints.Map(api);
 
 app.Run();

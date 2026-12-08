@@ -51,6 +51,7 @@ public static class CatalogEndpoints
             new("is_customer", "Khách hàng", FieldType.Bool),
             new("is_supplier", "Nhà cung cấp", FieldType.Bool),
             new("is_employee", "Nhân viên", FieldType.Bool),
+            new("group_id", "Nhóm đối tượng", FieldType.Int),
             new("bank_account_no", "Số tài khoản", MaxLength: 40),
             new("bank_name", "Ngân hàng", MaxLength: 200),
             new("payment_terms_days", "Hạn thanh toán (ngày)", FieldType.Int),
@@ -59,16 +60,26 @@ public static class CatalogEndpoints
             new("is_active", "Đang dùng", FieldType.Bool),
         ],
         """
-        select id, code, name, tax_code, address, phone, email, contact_person, is_customer, is_supplier, is_employee,
-               bank_account_no, bank_name, payment_terms_days, credit_limit, note, is_active
-        from partners where company_id = @company_id order by code
+        select p.id, p.code, p.name, p.tax_code, p.address, p.phone, p.email, p.contact_person, p.is_customer, p.is_supplier, p.is_employee,
+               p.group_id, g.code as group_code, g.name as group_name, p.bank_account_no, p.bank_name, p.payment_terms_days, p.credit_limit, p.note, p.is_active
+        from partners p left join partner_groups g on g.id = p.group_id where p.company_id = @company_id order by p.code
         """,
-        (_, _, v) =>
+        async (conn, companyId, v) =>
         {
             if (v["is_customer"] is false && v["is_supplier"] is false && v["is_employee"] is false)
                 throw new ErpException("Chọn ít nhất một vai trò: khách hàng, nhà cung cấp hoặc nhân viên.");
-            return Task.CompletedTask;
+            if (v.GetValueOrDefault("group_id") is int gid && !await conn.ExecuteScalarAsync<bool>(
+                    "select exists(select 1 from partner_groups where id = @gid and company_id = @companyId)", new { gid, companyId }))
+                throw new ErpException("Nhóm đối tượng không thuộc đơn vị đang làm việc.");
         });
+
+    /// <summary>Nhóm đối tượng (nhóm khách hàng / nhà cung cấp) — lọc, tổng hợp công nợ theo nhóm.</summary>
+    internal static readonly CrudSpec PartnerGroupSpec = new("/partner-groups", "partner_groups", "nhóm đối tượng",
+        [new("code", "Mã nhóm", Required: true, MaxLength: 30), new("name", "Tên nhóm", Required: true, MaxLength: 200)],
+        """
+        select g.id, g.code, g.name, (select count(*) from partners p where p.group_id = g.id)::int as partners
+        from partner_groups g where g.company_id = @company_id order by g.code
+        """);
 
     private sealed record AccountFlags(bool IsDetail, bool TrackPartner);
 
@@ -155,6 +166,7 @@ public static class CatalogEndpoints
 
         // ---------------- Đối tượng (khách hàng / nhà cung cấp / nhân viên) ----------------
         SimpleCrud.Map(g, PartnerSpec, Perm.CatView, Perm.CatEdit);
+        SimpleCrud.Map(g, PartnerGroupSpec, Perm.CatView, Perm.CatEdit);
 
         // ---------------- Tài khoản ngân hàng ----------------
         SimpleCrud.Map(g, BankAccountSpec, Perm.CatView, Perm.CatEdit);

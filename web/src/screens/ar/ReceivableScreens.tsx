@@ -1,0 +1,308 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeftRight, Mail, Play, Printer, RefreshCw, ShieldPlus } from 'lucide-react';
+import { DataGrid, type Column } from '../../components/DataGrid';
+import { DateInput, MoneyInput } from '../../components/inputs';
+import { Dialog, confirmDialog, toast } from '../../components/ui';
+import { errorText, get, openPdf, post } from '../../lib/api';
+import { drillTo } from '../../lib/drill';
+import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
+import { can } from '../../lib/session';
+import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
+
+/** Nhóm đối tượng cho ô lọc. */
+export function usePartnerGroups() {
+  const [groups, setGroups] = useState<{ id: number; code: string; name: string }[]>([]);
+  useEffect(() => {
+    get<{ id: number; code: string; name: string }[]>('/partner-groups').then(setGroups, () => setGroups([]));
+  }, []);
+  return groups;
+}
+
+export function GroupFilter({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+  const groups = usePartnerGroups();
+  if (groups.length === 0) return null;
+  return (
+    <select className="inp tb-select" aria-label="Nhóm" value={value ?? ''} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+      <option value="">Mọi nhóm</option>
+      {groups.map((g) => <option key={g.id} value={g.id}>{g.code} – {g.name}</option>)}
+    </select>
+  );
+}
+
+// ================================================================ Bù trừ công nợ
+
+type Cand = { partner_id: number; code: string; name: string; ar: number; ap: number };
+
+export function OffsetScreen() {
+  const [rows, setRows] = useState<Cand[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [sel, setSel] = useState<Cand | null>(null);
+  const [form, setForm] = useState<Cand | null>(null);
+  const load = async () => {
+    setLoading(true);
+    try {
+      setRows(await get<Cand[]>('/ar/offset/candidates'));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    load();
+  }, []);
+  const columns = useMemo<Column<Cand>[]>(() => [
+    { key: 'code', title: 'Mã đối tượng', width: 120 },
+    { key: 'name', title: 'Tên đối tượng', width: 300 },
+    { key: 'ar', title: 'Phải thu (131)', type: 'money', width: 150, total: true },
+    { key: 'ap', title: 'Phải trả (331)', type: 'money', width: 150, total: true },
+    { key: 'max', title: 'Bù trừ được tối đa', type: 'money', width: 160, value: (r) => Math.min(Number(r.ar), Number(r.ap)) },
+  ], []);
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <button className="btn btn-primary" disabled={!sel || !can('voucher.post')} onClick={() => sel && setForm(sel)}><ArrowLeftRight size={14} /> Bù trừ</button>
+        <button className="btn" onClick={load}><RefreshCw size={14} /> Tải lại</button>
+        <span className="toolbar-sep" />
+        <span className="muted small">Đối tượng vừa nợ mình (131) vừa là chủ nợ (331): lập phiếu kế toán Nợ 331 / Có 131, tự đối trừ vào hoá đơn còn lại hạn sớm nhất của cả hai bên.</span>
+      </div>
+      <div className="split-fill">
+        <DataGrid rows={rows} columns={columns} rowKey={(r) => r.partner_id} loading={loading} selectedKey={sel?.partner_id ?? null} onSelect={setSel}
+          onOpen={(r) => can('voucher.post') && setForm(r)} storageKey="ar-offset" exportName="Bu tru cong no" emptyText="Không có đối tượng vừa phải thu vừa phải trả" />
+      </div>
+      {form && <OffsetDialog cand={form} onClose={() => setForm(null)} onDone={() => { setForm(null); load(); }} />}
+    </div>
+  );
+}
+
+function OffsetDialog({ cand, onClose, onDone }: { cand: Cand; onClose: () => void; onDone: () => void }) {
+  const max = Math.min(Number(cand.ar), Number(cand.ap));
+  const [amount, setAmount] = useState<number | null>(max);
+  const [date, setDate] = useState<string | null>(isoToday());
+  const [desc, setDesc] = useState('');
+  const [err, setErr] = useState('');
+  async function go() {
+    try {
+      const r = await post<{ voucher_no: string; settled: number }>('/ar/offset', { partner_id: cand.partner_id, amount: amount ?? 0, date, description: desc.trim() || null });
+      toast(`Đã lập ${r.voucher_no}, đối trừ ${fmtMoney(r.settled)} vào hoá đơn hai bên.`);
+      onDone();
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  }
+  return (
+    <Dialog title={`Bù trừ công nợ — ${cand.code} · ${cand.name}`} onClose={onClose} width={560}
+      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">Tối đa {fmtMoney(max)}</span>}
+        <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={go}>Lập và ghi sổ</button></>}>
+      <div className="form-grid">
+        <label className="fld"><span>Số bù trừ</span><MoneyInput value={amount} onChange={setAmount} /></label>
+        <label className="fld"><span>Ngày</span><DateInput value={date} onChange={setDate} /></label>
+        <label className="fld span3"><span>Diễn giải</span><input className="inp" value={desc} placeholder={`Bù trừ công nợ ${cand.code}`} onChange={(e) => setDesc(e.target.value)} /></label>
+      </div>
+      <p className="muted small">Phải thu {fmtMoney(cand.ar)} · phải trả {fmtMoney(cand.ap)} → sau bù trừ còn phải thu {fmtMoney(Number(cand.ar) - (amount ?? 0))}, phải trả {fmtMoney(Number(cand.ap) - (amount ?? 0))}.</p>
+    </Dialog>
+  );
+}
+
+// ================================================================ Dự phòng nợ phải thu khó đòi
+
+type PDoc = { partner_id: number; partner_code: string; partner_name: string; doc_no: string; due_date: string; remaining: number; days_overdue: number; band: string; rate: number; provision: number };
+type Plan = { date: string; account: string; required: number; existing: number; difference: number; docs: PDoc[] };
+
+export function ProvisionScreen() {
+  const [date, setDate] = useState<string | null>(isoToday());
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [loading, setLoading] = useState(false);
+  async function load() {
+    if (!date) return;
+    setLoading(true);
+    try {
+      setPlan(await get<Plan>('/ar/provision', { date }));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  async function make() {
+    if (!plan || !date || plan.difference === 0) return;
+    const up = plan.difference > 0;
+    if (!(await confirmDialog(<>{up ? 'Trích lập thêm' : 'Hoàn nhập'} dự phòng <b>{fmtMoney(Math.abs(plan.difference))}</b> ngày {fmtDate(date)}?<br />
+      {up ? 'Nợ 6426 / Có 2293' : 'Nợ 2293 / Có 6426'}</>, { okText: up ? 'Trích lập' : 'Hoàn nhập' }))) return;
+    try {
+      const r = await post<{ id: number; voucher_no: string }>('/ar/provision', { date });
+      toast(`Đã lập ${r.voucher_no}.`);
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  const columns = useMemo<Column<PDoc>[]>(() => [
+    { key: 'partner_code', title: 'Mã khách', width: 100 },
+    { key: 'partner_name', title: 'Tên khách hàng', width: 230 },
+    { key: 'doc_no', title: 'Hoá đơn', width: 170 },
+    { key: 'due_date', title: 'Hạn thanh toán', type: 'date', width: 110 },
+    { key: 'days_overdue', title: 'Quá hạn (ngày)', type: 'number', width: 105 },
+    { key: 'band', title: 'Thời gian quá hạn', width: 170 },
+    { key: 'remaining', title: 'Còn nợ', type: 'money', width: 140, total: true },
+    { key: 'rate', title: 'Tỷ lệ %', type: 'number', width: 80 },
+    { key: 'provision', title: 'Dự phòng cần có', type: 'money', width: 145, total: true },
+  ], []);
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <label className="tb-field">Đến ngày <DateInput value={date} onChange={setDate} /></label>
+        <button className="btn" onClick={load} disabled={loading}><Play size={14} /> Tính</button>
+        <button className="btn btn-primary" disabled={!plan || plan.difference === 0 || !can('voucher.post')} onClick={make}><ShieldPlus size={14} />
+          {plan && plan.difference < 0 ? ' Hoàn nhập dự phòng' : ' Lập bút toán trích lập'}</button>
+      </div>
+      <div className="split-fill">
+        {plan && (
+          <div className={'check-strip ' + (plan.difference === 0 ? 'ok' : 'warn')}>
+            <span>Dự phòng cần có <b>{fmtMoney(plan.required)}</b></span>
+            <span>Số dư TK {plan.account} <b>{fmtMoney(plan.existing)}</b></span>
+            <span>{plan.difference > 0 ? 'Cần trích thêm' : plan.difference < 0 ? 'Cần hoàn nhập' : 'Không chênh lệch'} <b>{fmtMoney(Math.abs(plan.difference))}</b></span>
+            <span className="muted">Mức trích theo TT48/2019: quá hạn 6 tháng–dưới 1 năm 30%, 1–dưới 2 năm 50%, 2–dưới 3 năm 70%, từ 3 năm 100%.</span>
+          </div>
+        )}
+        <DataGrid rows={plan?.docs ?? []} columns={columns} rowKey={(r) => `${r.partner_id}-${r.doc_no}`} totalsOnTop loading={loading}
+          storageKey="ar-provision" exportName={`Du phong phai thu ${date}`} emptyText="Không có khoản quá hạn từ 6 tháng" />
+      </div>
+    </div>
+  );
+}
+
+// ================================================================ Biên bản đối chiếu công nợ (hàng loạt)
+
+type BalRow = { partner_id: number | null; partner_code: string | null; partner_name: string; group_name: string | null; closing_debit: number; closing_credit: number; period_debit: number; period_credit: number };
+type SendResult = { partner_id: number; code: string; status: 'sent' | 'skipped' | 'failed'; message: string };
+
+export function ConfirmationScreen({ account: defAccount }: { account: string }) {
+  const [params, setParams] = useState<Range & { account: string; groupId: number | null }>({ ...presetRange('year'), account: defAccount, groupId: null });
+  const { data, loading, ranAt, run } = useReport(() => get<BalRow[]>('/reports/partner-balances', { account: params.account, from: params.from, to: params.to, groupId: params.groupId ?? undefined }));
+  const [pick, setPick] = useState<Set<number>>(new Set());
+  const [result, setResult] = useState<SendResult[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const rows = (data ?? []).filter((r) => r.partner_id);
+  const ids = [...pick];
+  async function print() {
+    const q = new URLSearchParams({ account: params.account, from: params.from ?? '', to: params.to ?? '', partnerIds: ids.join(',') });
+    await openPdf(`/reports/debt-confirmation/pdf-batch?${q}`, 'doi-chieu-cong-no.pdf').catch((e) => toast(errorText(e), 'error'));
+  }
+  async function send() {
+    if (!(await confirmDialog(<>Gửi biên bản đối chiếu cho <b>{ids.length}</b> đối tượng qua email (đối tượng chưa có email sẽ bỏ qua)?</>, { okText: 'Gửi' }))) return;
+    setBusy(true);
+    try {
+      setResult(await post<SendResult[]>('/ar/confirmations/send', { account: params.account, from: params.from, to: params.to, partner_ids: ids }));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const columns = useMemo<Column<BalRow>[]>(() => [
+    { key: 'pick', title: '', width: 36, align: 'center', render: (r) => (
+      <input type="checkbox" checked={pick.has(r.partner_id!)} onChange={(e) => { const s = new Set(pick); if (e.target.checked) s.add(r.partner_id!); else s.delete(r.partner_id!); setPick(s); }} />
+    ) },
+    { key: 'partner_code', title: 'Mã đối tượng', width: 110 },
+    { key: 'partner_name', title: 'Tên đối tượng', width: 260 },
+    { key: 'group_name', title: 'Nhóm', width: 130 },
+    { key: 'period_debit', title: 'Phát sinh Nợ', type: 'money', width: 130, total: true },
+    { key: 'period_credit', title: 'Phát sinh Có', type: 'money', width: 130, total: true },
+    { key: 'closing_debit', title: 'Dư Nợ cuối kỳ', type: 'money', width: 135, total: true },
+    { key: 'closing_credit', title: 'Dư Có cuối kỳ', type: 'money', width: 135, total: true },
+  ], [pick]);
+  return (
+    <ReportFrame screenKey={`confirm.${defAccount}`} params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
+      extra={<>
+        <label className="tb-field">Tài khoản <input className="inp w-80" value={params.account} onChange={(e) => setParams({ ...params, account: e.target.value.trim() })} /></label>
+        <GroupFilter value={params.groupId} onChange={(v) => setParams({ ...params, groupId: v })} />
+      </>}
+      actions={<>
+        <button className="btn" disabled={ids.length === 0} onClick={() => setPick(new Set())}>Bỏ chọn</button>
+        <button className="btn" disabled={rows.length === 0} onClick={() => setPick(new Set(rows.map((r) => r.partner_id!)))}>Chọn tất cả</button>
+        <button className="btn" disabled={ids.length === 0} onClick={print}><Printer size={14} /> In {ids.length || ''}</button>
+        <button className="btn btn-primary" disabled={ids.length === 0 || busy || !can('voucher.post')} onClick={send}><Mail size={14} /> Gửi email</button>
+      </>}>
+      <div className="report-head"><h2>BIÊN BẢN ĐỐI CHIẾU CÔNG NỢ</h2><div className="muted">TK {params.account} · từ {fmtDate(params.from)} đến {fmtDate(params.to)} · chọn đối tượng rồi in một tệp PDF hoặc gửi email kèm biên bản</div></div>
+      <DataGrid rows={rows} columns={columns} rowKey={(r) => r.partner_id!} totalsOnTop loading={loading}
+        onOpen={(r) => drillTo(defAccount.startsWith('33') ? 'ap/ledger' : 'ar/ledger', { account: params.account, partner_id: r.partner_id, from: params.from, to: params.to })}
+        storageKey={`confirm.${defAccount}`} exportName="Doi chieu cong no" emptyText="Không có công nợ trong kỳ" />
+      {result && (
+        <Dialog title="Kết quả gửi biên bản đối chiếu" onClose={() => setResult(null)} width={640}>
+          <table className="plain-table">
+            <thead><tr><th>Đối tượng</th><th>Kết quả</th><th>Ghi chú</th></tr></thead>
+            <tbody>{result.map((x) => (
+              <tr key={x.partner_id}><td>{x.code}</td><td className={x.status === 'sent' ? 'text-ok' : x.status === 'failed' ? 'text-err' : 'muted'}>
+                {x.status === 'sent' ? 'Đã gửi' : x.status === 'failed' ? 'Lỗi' : 'Bỏ qua'}</td><td>{x.message}</td></tr>
+            ))}</tbody>
+          </table>
+        </Dialog>
+      )}
+    </ReportFrame>
+  );
+}
+
+// ================================================================ Thư nhắc nợ đã gửi
+
+type Rem = { id: number; partner_code: string; partner_name: string; to_address: string; overdue_amount: number; invoices: number; status: string; error: string | null; sent_at: string; sent_by_name: string };
+
+export function ReminderLogScreen() {
+  const [rows, setRows] = useState<Rem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const load = async () => {
+    setLoading(true);
+    try {
+      setRows(await get<Rem[]>('/debt-reminders'));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    load();
+  }, []);
+  async function runNow() {
+    try {
+      const r = await post<{ sent: number }>('/debt-reminders/run', {});
+      toast(`Đã gửi ${r.sent} thư nhắc nợ.`);
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  const columns = useMemo<Column<Rem>[]>(() => [
+    { key: 'sent_at', title: 'Lúc', width: 140, value: (r) => fmtDateTime(r.sent_at) },
+    { key: 'partner_code', title: 'Mã khách', width: 100 },
+    { key: 'partner_name', title: 'Tên khách hàng', width: 240 },
+    { key: 'to_address', title: 'Gửi tới', width: 200 },
+    { key: 'invoices', title: 'Số khoản quá hạn', type: 'number', width: 120 },
+    { key: 'overdue_amount', title: 'Nợ quá hạn', type: 'money', width: 140, total: true },
+    { key: 'sent_by_name', title: 'Người gửi', width: 130 },
+    { key: 'status', title: 'Kết quả', width: 260, value: (r) => (r.status === 'sent' ? 'Đã gửi' : `Lỗi: ${r.error ?? ''}`) },
+  ], []);
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <button className="btn" onClick={load}><RefreshCw size={14} /> Tải lại</button>
+        {can('sys.admin') && <button className="btn btn-primary" onClick={runNow}><Mail size={14} /> Chạy nhắc nợ tự động ngay</button>}
+        <span className="toolbar-sep" />
+        <span className="muted small">Gửi tay ở Tuổi nợ phải thu (chuột phải một khách). Tự động: bật ở Hệ thống › Cấu hình thư điện tử.</span>
+      </div>
+      <div className="split-fill">
+        <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading}
+          rowClass={(r) => (r.status !== 'sent' ? 'row-overdue' : undefined)} storageKey="debt-reminders" exportName="Thu nhac no" emptyText="Chưa gửi thư nhắc nợ nào" />
+      </div>
+    </div>
+  );
+}
+

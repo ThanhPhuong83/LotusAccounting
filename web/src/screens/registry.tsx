@@ -7,7 +7,7 @@ import { Overview } from './Overview';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog } from './catalogs';
+import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, partnerGroupCatalog } from './catalogs';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
 import { ActivityScreen, CrmOverviewScreen, PipelineScreen } from './crm/CrmScreens';
 import { ApiKeyScreen, HrCostBatchScreen, PayrollBatchScreen } from './payroll/PayrollScreens';
@@ -32,6 +32,7 @@ import { DebtAgingScreen, OpeningInvoiceScreen } from './reports/DebtAgingScreen
 import { DebtSettlementScreen, InvoicePaymentScreen } from './reports/DebtSettlementScreens';
 import { CreditScreen } from './reports/CreditScreen';
 import { CashForecastScreen } from './reports/CashForecastScreen';
+import { ConfirmationScreen, OffsetScreen, ProvisionScreen, ReminderLogScreen } from './ar/ReceivableScreens';
 import { AccountSummaryScreen, ContraSummaryScreen, CtgsScreen, PlByJobScreen, PostBatchScreen, RatioScreen, ReversalScreen } from './gl/GeneralScreens';
 import { AccountDailyScreen, CashBalanceScreen, CashFromInvoicesScreen, CashJournalScreen, CashPrintBatchScreen, CashRequestScreen, LoanReportScreen } from './cash/CashScreens';
 
@@ -129,6 +130,11 @@ export const SCREENS: ScreenDef[] = [
   { key: 'ar/ledger', title: 'Sổ chi tiết công nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131', render: () => <LedgerScreen screenKey="ar/ledger" defaultAccount="131" lockAccountPrefix="13" partnerRole="customer" /> },
   { key: 'ar/aging', title: 'Tuổi nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 qua han no xau han thanh toan', render: () => <DebtAgingScreen account="131" /> },
   { key: 'ar/credit', title: 'Hạn mức nợ khách hàng', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 han muc no vuot no xau qua han', render: () => <CreditScreen /> },
+  { key: 'ar/offset', title: 'Bù trừ công nợ', module: 'ar', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'bu tru 131 331 cong no hai chieu', render: () => <OffsetScreen /> },
+  { key: 'ar/provision', title: 'Trích lập dự phòng nợ phải thu khó đòi', module: 'ar', group: 'Nghiệp vụ', perm: 'report.view', keywords: '2293 6426 no xau du phong tt48', render: () => <ProvisionScreen /> },
+  { key: 'ar/confirmations', title: 'Biên bản đối chiếu công nợ', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: 'doi chieu xac nhan cong no gui email', render: () => <ConfirmationScreen account="131" /> },
+  { key: 'ar/reminders', title: 'Thư nhắc nợ đã gửi', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: 'nhac no email qua han', render: () => <ReminderLogScreen /> },
+  { key: 'ar/partner-groups', title: 'Nhóm khách hàng, nhà cung cấp', module: 'ar', group: 'Danh mục', perm: 'cat.view', keywords: 'phan nhom khach hang', render: () => <CatalogScreen spec={partnerGroupCatalog} /> },
   { key: 'ar/settlements', title: 'Đối trừ thu tiền với hoá đơn', module: 'ar', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: '131 doi tru phieu thu hoa don thanh toan', render: () => <DebtSettlementScreen account="131" /> },
   { key: 'ar/invoice-payments', title: 'Theo dõi thanh toán hoá đơn bán', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 da thu con no hoa don', render: () => <InvoicePaymentScreen screenKey="ar/invoice-payments" account="131" /> },
   { key: 'ar/opening-invoices', title: 'Công nợ đầu kỳ theo hoá đơn', module: 'ar', group: 'Danh mục', perm: 'cat.view', keywords: '131 so du dau ky hoa don han thanh toan', render: () => <OpeningInvoiceScreen account="131" /> },
