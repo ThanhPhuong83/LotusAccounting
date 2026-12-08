@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: kiểm kê quỹ tiền mặt mẫu 08a-TT (đợt hoàn thiện tự làm, việc 5)
+- Migration `046_cash_counts.sql`: cash_counts (số KKQ + yyMM + 3 số, ngày, giờ, TK 111x, số dư sổ quỹ lúc lưu, số đếm, members / denominations jsonb, lý do,
+  kết luận, voucher_id phiếu xử lý — on delete set null).
+- `Domain/CashCount` (+ 3 test): 11 mệnh giá chuẩn, Total, Problem, Difference (III = I − II theo mẫu), Settle (PT Có 3381 / PC Nợ 1381), Normalize.
+  `Domain/CashCountPrint` (VoucherPrint partial): bảng kiểm kê quỹ 08a-TT PDF (I, II theo mệnh giá có số tờ, III, lý do thừa / thiếu, kết luận, 3 chữ ký).
+- API `Features/CashCountEndpoints.cs` `/cash-counts`: danh sách, book-balance (sổ quỹ cuối ngày = số dư đầu kỳ + sổ cái đến ngày; số chứng từ tiền mặt
+  nháp đến ngày), chi tiết (kèm sổ quỹ hiện tại để báo thay đổi), pdf, thêm / sửa (tính lại sổ quỹ, chặn khi đã có phiếu), xoá, settle (VoucherService,
+  người nhận / nộp = thủ quỹ của đơn vị, ghi sổ cần quyền). TK quỹ phải là TK chi tiết 111x.
+- Web `cash/CashCountScreen.tsx` (Tiền › Nghiệp vụ): lưới bảng kiểm kê + biểu mẫu (mệnh giá × số tờ, kết quả I / II / III, ban kiểm kê, lý do, kết luận),
+  In 08a-TT, Lập phiếu xử lý chênh lệch (khoá biểu mẫu sau khi lập), cảnh báo chứng từ chưa ghi sổ / sổ quỹ đổi sau khi lập bảng.
+- Kiểm thử: `dotnet test` 269/269; `npx tsc -b` sạch. t059 (31 kiểm tra): sổ quỹ 47,655 tr + 1 nháp; TK 112 / 111 tổng hợp 400; số tờ âm / trùng mệnh giá 400;
+  KKQ2603001; thiếu 2.000; PDF 08a-TT (xem ảnh w60-pdf.png); PC Nợ 1381 / Có 1111 người nhận thủ quỹ; lập lại / sửa / xoá khi có phiếu 400; sổ quỹ = số đếm;
+  xoá phiếu → bỏ liên kết; bảng 2 thừa 598.000 → PT Nợ 1111 / Có 3381 nháp; bảng 3 khớp (mệnh giá 155.000 tự thêm) → settle 400. Ảnh `w60-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: lắp ráp, tháo dỡ hàng hoá (đợt hoàn thiện tự làm, việc 4)
 - Migration `045_assembly_orders.sql`: assembly_orders (kind assemble / disassemble, số LR/TD + yyMM + 4 số, hàng, số lượng, kho, trạng thái, phiếu xuất / nhập)
   + assembly_order_lines (linh kiện, số lượng, kho, weight = tỷ trọng chia giá trị khi tháo dỡ, lưu lúc thực hiện).

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Kiểm kê quỹ tiền mặt
+- Màn **Kiểm kê quỹ tiền mặt** (Tiền › Nghiệp vụ): đếm theo mệnh giá (đủ các mệnh giá đang lưu hành, thêm mệnh giá khác), số dư sổ quỹ tự lấy tại ngày
+  kiểm kê, chênh lệch thừa / thiếu, ban kiểm kê, lý do, kết luận; nhắc chứng từ tiền mặt chưa ghi sổ.
+- **In bảng kiểm kê quỹ mẫu 08a-TT** (PDF) có chữ ký kế toán trưởng, thủ quỹ.
+- **Lập phiếu xử lý chênh lệch** một bấm: thừa → phiếu thu Có 3381, thiếu → phiếu chi Nợ 1381.
+
 ## 2026-12-08 — Lắp ráp, tháo dỡ hàng hoá
 - Màn **Lắp ráp, tháo dỡ** (Tồn kho › Nghiệp vụ): lập lệnh lắp ráp (linh kiện lấy theo định mức hoặc nhập tay, chọn kho từng linh kiện) hoặc tháo dỡ.
 - **Thực hiện** một bấm: lập phiếu xuất kho và phiếu nhập kho qua TK 154 — hàng lắp ráp nhập đúng bằng giá trị linh kiện đã xuất; tháo dỡ chia giá trị

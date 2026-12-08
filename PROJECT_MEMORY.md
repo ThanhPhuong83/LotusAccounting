@@ -240,6 +240,8 @@
 - Lắp ráp / tháo dỡ (045): phiếu XK / NK do lệnh lập bị chặn sửa / xoá / bỏ ghi sổ ở TradeService.EnsureNotPeriodEnd (cùng chỗ với phiếu giá thành).
   Bất biến: giá trị NK = giá vốn XK (TK 154 về 0); RecalcCostAsync gọi AssemblyEndpoints.SyncAsync sau mỗi lượt tính tháng (tối đa 3 lượt). Dòng NK
   tính tiền từ đơn giá 2 số lẻ → Assembly.PriceFor dò đơn giá cho đúng đồng; lệch (rất hiếm, số lượng lớn lẻ) thì execute trả warning.
+- Kiểm kê quỹ (046): book_balance lưu lúc lưu bảng (chỉ chứng từ đã ghi sổ); màn báo khi sổ quỹ hiện tại khác → Lưu lại. Settle chặn khi đã có phiếu;
+  xoá phiếu ở màn phiếu thu / chi thì voucher_id tự về null (FK set null) và bảng mở lại để sửa.
 - Loại trừ hợp nhất (`Domain/Consolidation`): chỉ B01 công nợ và B02 doanh thu – chi phí (giản lược, lợi nhuận không đổi); mã chỉ tiêu B01/B02 cứng theo
   mẫu TT200 trong FinancialReports (131, 132, 136, 311, 312, 319, 01, 11, 22, 25, 26, 32) — đổi mẫu thì sửa ánh xạ.
 - BCTC tổng hợp: `/reports/financial-combined` KHÔNG dùng CompanyScope (nhiều đơn vị) → tự kiểm quyền từng đơn vị; danh sách đơn vị ở web lấy từ phiên

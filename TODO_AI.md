@@ -67,6 +67,8 @@
       Còn: nhập hoá đơn bán / mua hàng hoá từ Excel (chứng từ có dòng hàng, kho).
 - [x] ERP-ASSEMBLY (08/12/2026): lắp ráp / tháo dỡ (045) qua TK 154, giá nhập = giá xuất, tự khớp sau tính giá xuất kho.
       Còn: chi phí lắp ráp thêm (nhân công, dịch vụ) cộng vào giá hàng lắp ráp; hàng theo dõi đích danh (lô) chưa chọn lô ở lệnh.
+- [x] ERP-CASH-COUNT (08/12/2026): kiểm kê quỹ tiền mặt (046), in 08a-TT, phiếu xử lý chênh lệch 3381 / 1381.
+      Còn: kiểm kê quỹ ngoại tệ, vàng bạc (mẫu 08b-TT).
 - [ ] ERP-CIT-XML: xuất XML 03/TNDN (+ 03-1A, 03-2A) cho phần mềm kê khai — chờ lược đồ chính thức; chỉ tiêu BĐS / ưu đãi / miễn giảm / nước ngoài
   đang để 0; bố cục theo mẫu TT80 — rà lại khi có mẫu mới theo Luật thuế TNDN 2025.
 - [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).
