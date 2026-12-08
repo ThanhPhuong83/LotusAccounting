@@ -44,7 +44,7 @@ public static class CashForecastEndpoints
                                      * greatest(ol.quantity - coalesce(inv.q, 0), 0) / nullif(ol.quantity, 0)) * o.exchange_rate, 0) as "Rest"
                     from orders o join partners p on p.id = o.partner_id join order_lines ol on ol.order_id = o.id
                     left join lateral (select sum(t.quantity) as q from trade_lines t where t.order_line_id = ol.id) inv on true
-                    where o.company_id = @companyId and o.status = 'open'
+                    where o.company_id = @companyId and o.status = 'open' and o.kind in ('SO', 'PO')
                     group by o.id, o.kind, p.id, p.code, p.name, o.order_no, o.delivery_date, o.order_date, p.payment_terms_days, o.exchange_rate
                     """, new { companyId });
                 foreach (var r in rests.Where(r => r.Rest > 0 && (overdue || r.Due >= asOf)))

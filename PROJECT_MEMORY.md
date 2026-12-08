@@ -213,6 +213,11 @@
 - `/reports/account-summary` một truy vấn cho mọi kiểu nhóm (khoá text): số dư đầu kỳ không có vụ việc / khế ước → vào dòng rỗng; nhóm khế ước bù
   `loan_contracts.opening_balance`. CTGS đếm chứng từ gốc bằng truy vấn riêng (không lấy max theo cặp TK).
 
+## Bán hàng bổ sung (08/12/2026)
+- Báo giá dùng chung bảng `orders` (kind QT) — mọi truy vấn đơn đang mở phải lọc `kind in ('SO','PO')` / `kind = 'SO'` (dự báo dòng tiền, hạn mức).
+- Báo giá → đơn: web mở form đơn mới điền sẵn, gửi `source_order_id`; API đổi báo giá "done" trong giao dịch lưu đơn, unique index chặn chuyển hai lần.
+- NV bán hàng = đối tượng `is_employee` (chưa có danh mục nhân viên riêng trong ERP).
+
 ## Phải trả bổ sung (08/12/2026)
 - Trả hàng loạt dùng `CashReportEndpoints.CreateFromInvoicesAsync` (lõi chung với "Lập phiếu chi từ hoá đơn"), mỗi NCC một chứng từ trong CÙNG một giao dịch.
 - Số "còn nợ" ở đề xuất lấy theo tuổi nợ (đã tự trừ ứng trước / tiền trả chưa đối trừ) nên luôn ≤ số còn lại theo đối trừ đích danh → không bị chặn khi lưu.

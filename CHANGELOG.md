@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ Bán hàng đầy đủ hơn
+- **Báo giá**: lập báo giá có hạn hiệu lực, theo dõi chờ khách / đã chốt / không thành; một bấm chuyển thành đơn đặt hàng (chép đủ dòng hàng, giá).
+- **Nhân viên bán hàng** trên báo giá, đơn đặt hàng, hoá đơn bán; Sổ chi tiết bán hàng xem được **doanh số theo nhân viên**, theo nhóm hàng, theo tháng.
+- **Tình hình thực hiện đơn đặt hàng**: mỗi đơn đã xuất hoá đơn bao nhiêu, còn lại bao nhiêu, đơn nào trễ hạn giao.
+
 ## 2026-12-08 — Phân hệ Phải trả đầy đủ hơn
 - **Đề xuất thanh toán theo hạn**: xem hoá đơn mua đến hạn đến ngày chọn (gom theo nhà cung cấp, kèm số tài khoản), chọn rồi trả một lần —
   mỗi nhà cung cấp một giấy báo nợ / phiếu chi đã ghi sổ, tự trừ vào đúng hoá đơn. Sau khi trả có bảng kê chuyển khoản (xuất Excel) và in chứng từ.

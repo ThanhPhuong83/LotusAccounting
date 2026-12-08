@@ -130,6 +130,7 @@ export type TradeHeader = {
   partner_address: string | null;
   partner_tax_code?: string | null;
   contact_person: string | null;
+  salesperson_id?: number | null;
   description: string | null;
   header_account: string | null;
   invoice_series: string | null;

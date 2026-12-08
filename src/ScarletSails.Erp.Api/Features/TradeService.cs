@@ -30,7 +30,8 @@ public sealed record TradeInput(
     decimal? ExchangeRate = null,
     string? CostMethod = null,
     List<TradeCostInput>? Costs = null,
-    bool CreditOverride = false);
+    bool CreditOverride = false,
+    int? SalespersonId = null);
 
 /// <summary>Chi phí mua (VND) phân bổ vào giá kho: của hoá đơn mua (TK riêng), hoặc chứng từ chi phí mua về sau (có thuế suất).</summary>
 public sealed record TradeCostInput(string? Description, string? Account, int? PartnerId, decimal Amount, decimal? VatRate = null);
@@ -338,10 +339,13 @@ public sealed class TradeService(Db db)
                   "select name as \"Name\", address as \"Address\" from partners where id = @pid and company_id = @companyId", new { pid, companyId }, tx)
               ?? throw new ErpException("Đối tượng không thuộc đơn vị đang làm việc.")
             : null;
+        if (input.SalespersonId is int spId && (def.Kind is TradeKind.Sale or TradeKind.SaleReturn) && !await conn.ExecuteScalarAsync<bool>(
+                "select exists(select 1 from partners where id = @spId and company_id = @companyId and is_employee)", new { spId, companyId }, tx))
+            throw new ErpException("Nhân viên bán hàng phải là đối tượng được đánh dấu nhân viên.");
         if (input.OrderId is int oid)
         {
             var orderCurrency = await conn.ExecuteScalarAsync<string?>(
-                "select currency from orders where id = @oid and company_id = @companyId", new { oid, companyId }, tx)
+                "select currency from orders where id = @oid and company_id = @companyId and kind <> 'QT'", new { oid, companyId }, tx)
                 ?? throw new ErpException("Đơn hàng không thuộc đơn vị đang làm việc.");
             if (orderCurrency != currency) throw new ErpException($"Đơn hàng lập bằng {orderCurrency}, chứng từ phải cùng loại tiền.");
         }
@@ -366,6 +370,7 @@ public sealed class TradeService(Db db)
             invoiceDate = def.HasVat ? input.InvoiceDate?.Date : null,
             dueDate = input.DueDate?.Date,
             orderId = input.OrderId,
+            salespersonId = def.Kind is TradeKind.Sale or TradeKind.SaleReturn ? input.SalespersonId : null,
             attachmentsCount = Math.Max(0, input.AttachmentsCount ?? 0),
             userId, currency, rate, costMethod,
         };
@@ -380,13 +385,13 @@ public sealed class TradeService(Db db)
                     partner_id = @partnerId, partner_name = @partnerName, partner_address = @partnerAddress,
                     contact_person = @contactPerson, description = @description, header_account = @headerAccount,
                     contra_account = @headerAccount, invoice_series = @invoiceSeries, invoice_no = @invoiceNo,
-                    invoice_date = @invoiceDate::date, due_date = @dueDate::date, order_id = @orderId,
+                    invoice_date = @invoiceDate::date, due_date = @dueDate::date, order_id = @orderId, salesperson_id = @salespersonId,
                     attachments_count = @attachmentsCount, currency = @currency, exchange_rate = @rate, cost_method = @costMethod,
                     updated_by = @userId, updated_at = now()
                 where id = @id
                 """, new { header.voucherNo, header.voucherDate, header.postingDate, header.partnerId, header.partnerName,
                     header.partnerAddress, header.contactPerson, header.description, header.headerAccount, header.invoiceSeries,
-                    header.invoiceNo, header.invoiceDate, header.dueDate, header.orderId, header.attachmentsCount,
+                    header.invoiceNo, header.invoiceDate, header.dueDate, header.orderId, header.salespersonId, header.attachmentsCount,
                     currency, rate, costMethod, userId, id = updateId }, tx);
             // Kho thay đổi (bớt dòng, đổi kho) phải kiểm lại cả cặp hàng–kho cũ.
             var oldPairs = await StockPairs(conn, tx, updateId);
@@ -402,10 +407,10 @@ public sealed class TradeService(Db db)
             voucherId = await conn.ExecuteScalarAsync<long>("""
                 insert into vouchers(company_id, voucher_type, voucher_no, voucher_date, posting_date, partner_id, partner_name,
                     partner_address, contact_person, description, currency, exchange_rate, header_account, contra_account,
-                    invoice_series, invoice_no, invoice_date, due_date, order_id, attachments_count, cost_method, status, created_by)
+                    invoice_series, invoice_no, invoice_date, due_date, order_id, salesperson_id, attachments_count, cost_method, status, created_by)
                 values (@companyId, @voucherType, @voucherNo, @voucherDate::date, @postingDate::date, @partnerId, @partnerName,
                     @partnerAddress, @contactPerson, @description, @currency, @rate, @headerAccount, @headerAccount,
-                    @invoiceSeries, @invoiceNo, @invoiceDate::date, @dueDate::date, @orderId, @attachmentsCount, @costMethod, 'draft', @userId)
+                    @invoiceSeries, @invoiceNo, @invoiceDate::date, @dueDate::date, @orderId, @salespersonId, @attachmentsCount, @costMethod, 'draft', @userId)
                 returning id
                 """, header, tx);
         }

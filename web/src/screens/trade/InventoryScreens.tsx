@@ -197,8 +197,10 @@ type RegLine = {
   item_id: number; item_code: string; item_name: string; unit: string; group_name: string | null; warehouse_code: string | null;
   quantity: number; unit_price: number; amount: number; discount_amount: number; net_amount: number; vat_rate: number | null; vat_amount: number;
   total_amount: number; cost_amount: number; gross_profit: number | null;
+  salesperson_id: number | null; salesperson_code: string | null; salesperson_name: string | null;
 };
-type RegParams = Range & { mode: 'detail' | 'item' | 'partner'; includeReturns: boolean };
+type RegMode = 'detail' | 'item' | 'partner' | 'group' | 'salesperson' | 'month';
+type RegParams = Range & { mode: RegMode; includeReturns: boolean };
 type AggRow = RegLine & { key: string };
 
 export function TradeRegisterScreen({ side }: { side: 'sale' | 'purchase' }) {
@@ -226,7 +228,8 @@ export function TradeRegisterScreen({ side }: { side: 'sale' | 'purchase' }) {
     if (params.mode === 'detail') return signed;
     const map = new Map<string, AggRow>();
     for (const r of signed) {
-      const k = params.mode === 'item' ? `i${r.item_id}` : `p${r.partner_id ?? 0}`;
+      const k = params.mode === 'item' ? `i${r.item_id}` : params.mode === 'partner' ? `p${r.partner_id ?? 0}`
+        : params.mode === 'group' ? `g${r.group_name ?? ''}` : params.mode === 'salesperson' ? `s${r.salesperson_id ?? 0}` : `m${r.voucher_date.slice(0, 7)}`;
       const a = map.get(k);
       if (!a) {
         map.set(k, { ...r, key: k });
@@ -236,7 +239,8 @@ export function TradeRegisterScreen({ side }: { side: 'sale' | 'purchase' }) {
       a.vat_amount += r.vat_amount; a.total_amount += r.total_amount; a.cost_amount += r.cost_amount;
       a.gross_profit = (a.gross_profit ?? 0) + (r.gross_profit ?? 0);
     }
-    return [...map.values()].sort((x, y) => y.net_amount - x.net_amount);
+    const out = [...map.values()];
+    return params.mode === 'month' ? out.sort((x, y) => x.key.localeCompare(y.key)) : out.sort((x, y) => y.net_amount - x.net_amount);
   }, [signed, params.mode]);
 
   const columns = useMemo<Column<AggRow>[]>(() => {
@@ -248,14 +252,23 @@ export function TradeRegisterScreen({ side }: { side: 'sale' | 'purchase' }) {
         { key: 'invoice_no', title: 'Số HĐ', width: 84 },
       );
     }
-    if (params.mode !== 'item') {
+    if (params.mode === 'group') cols.push({ key: 'group_name', title: 'Nhóm hàng', width: 240, value: (r) => r.group_name ?? '(Chưa phân nhóm)' });
+    if (params.mode === 'salesperson') {
+      cols.push(
+        { key: 'salesperson_code', title: 'Mã NV', width: 90 },
+        { key: 'salesperson_name', title: 'NV bán hàng', width: 220, value: (r) => r.salesperson_name ?? '(Chưa gán nhân viên)' },
+      );
+    }
+    if (params.mode === 'month') cols.push({ key: 'month', title: 'Tháng', width: 90, value: (r) => `${r.voucher_date.slice(5, 7)}/${r.voucher_date.slice(0, 4)}` });
+    if (params.mode === 'detail' && sale) cols.push({ key: 'salesperson_name', title: 'NV bán hàng', width: 150 });
+    if (params.mode === 'detail' || params.mode === 'partner') {
       cols.push(
         { key: 'partner_code', title: sale ? 'Mã khách' : 'Mã NCC', width: 90 },
         { key: 'partner_name', title: sale ? 'Khách hàng' : 'Nhà cung cấp', width: 220 },
       );
       if (params.mode === 'partner') cols.push({ key: 'partner_tax_code', title: 'Mã số thuế', width: 110 });
     }
-    if (params.mode !== 'partner') {
+    if (params.mode === 'detail' || params.mode === 'item') {
       cols.push(
         { key: 'item_code', title: 'Mã hàng', width: 90 },
         { key: 'item_name', title: 'Tên hàng', width: 220 },
@@ -299,6 +312,9 @@ export function TradeRegisterScreen({ side }: { side: 'sale' | 'purchase' }) {
             <option value="detail">Chi tiết từng dòng</option>
             <option value="item">Tổng hợp theo mặt hàng</option>
             <option value="partner">{sale ? 'Tổng hợp theo khách hàng' : 'Tổng hợp theo nhà cung cấp'}</option>
+            <option value="group">Tổng hợp theo nhóm hàng</option>
+            {sale && <option value="salesperson">Doanh số theo nhân viên bán hàng</option>}
+            <option value="month">Tổng hợp theo tháng</option>
           </select>
           <label className="tb-field"><input type="checkbox" checked={params.includeReturns} onChange={(e) => setParams({ ...params, includeReturns: e.target.checked })} /> Trừ hàng trả lại</label>
         </>

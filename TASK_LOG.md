@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung phân hệ Bán hàng
+- Yêu cầu: "commit rồi làm tiếp Bán hàng" (commit 3c09f37).
+- Migration `027_sales_extras.sql`: `orders.kind` thêm `QT` (báo giá), `orders.valid_until`, `orders.source_order_id` (unique — mỗi báo giá
+  một đơn), `orders.salesperson_id` + `vouchers.salesperson_id` (FK partners, nhân viên = `is_employee`).
+- API:
+  - `/orders` nhận kind QT (khách hàng, hiệu lực ≥ ngày báo giá); `salesperson_id` trên báo giá / đơn bán (phải là nhân viên);
+    `source_order_id` khi lập đơn SO mới từ báo giá (cùng khách, báo giá chưa huỷ, chưa chuyển — 409) → báo giá tự "done" trong cùng giao dịch.
+    Danh sách / chi tiết trả `valid_until`, NV bán hàng, `source_order_no`, `converted_order_no`.
+  - Chứng từ bán (HD, TL) lưu `salesperson_id` (kiểm nhân viên); hoá đơn không gắn được vào báo giá; `/trade-vouchers/lines` trả NV bán hàng.
+  - Dự báo dòng tiền chỉ tính đơn SO / PO (không tính báo giá); hạn mức nợ vốn đã lọc SO.
+  - `Features/SalesEndpoints.cs`: `GET /reports/order-progress?kind=SO|PO` từng dòng đơn: đặt — đã lập HĐ — còn lại (SL + giá trị VND trước thuế),
+    số ngày trễ hạn giao, hoá đơn liên quan; lọc trạng thái, chỉ dòng còn lại.
+- Web: Báo giá (`OrderScreen kind="QT"` — trạng thái Chờ khách / Đã chốt đơn / Không thành, hiệu lực + đánh dấu hết hạn, nút Lập đơn đặt hàng
+  mở form đơn điền sẵn); ô NV bán hàng trên báo giá, đơn bán, hoá đơn bán / hàng trả lại (lập HĐ từ đơn mang theo NV); màn
+  `OrderProgressScreen` (gộp theo đơn, tô dòng trễ); Sổ chi tiết bán hàng thêm tổng hợp theo nhóm hàng, NV bán hàng, tháng. Icon menu.
+- Kiểm thử: `dotnet test` 190/190; `npx tsc -b` sạch. t029 trên đơn vị riêng: báo giá cho NCC / NV không phải nhân viên / hiệu lực trước ngày bị chặn;
+  báo giá không lẫn đơn đặt hàng, không vào hạn mức; chuyển đơn khác khách 400, lặp 409, liên kết hai chiều; HĐ với NV sai 400, gắn báo giá 400;
+  doanh số theo NV 1,2 tr / 0,8 tr; tiến độ A1 đặt 10 — HĐ 6 — còn 4 (800 nghìn), B1 chưa HĐ, trễ 2 ngày. Ảnh `C:/temp/uicheck/erp/w30-*.png`.
+  Đã dọn, baseline nguyên (đơn hàng 1).
+
 ## 2026-12-08 — Claude — ERP: bổ sung phân hệ Phải trả
 - Yêu cầu: "commit rồi làm tiếp Phải trả" (commit 8a3e22b).
 - Đã thêm (không cần migration):
