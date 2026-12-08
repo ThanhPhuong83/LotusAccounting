@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung phân hệ Mua hàng
+- Yêu cầu: "commit rồi làm tiếp Mua hàng" (commit 16315f0).
+- Migration `028_purchase_reorder.sql`: `items.max_stock` (tồn tối đa), `items.supplier_id` (NCC thường mua, FK partners on delete set null).
+- API:
+  - ItemSpec + nhập Excel mặt hàng: Tồn tối đa (≥ tồn tối thiểu khi > 0), NCC thường mua (phải là NCC của đơn vị); danh sách trả tên NCC.
+  - `TradeEndpoints.SaveOrderInTx` (tách từ SaveOrder, không commit) để lập nhiều đơn trong một giao dịch.
+  - `Features/PurchaseEndpoints.cs`: `GET /purchase/reorder` (mặt hàng không phải dịch vụ có tồn tối thiểu > 0 mà khả dụng = tồn + đơn mua còn lại
+    − đơn bán còn lại < tối thiểu; gợi ý đặt bù lên tối đa, không có thì lên tối thiểu; NCC = NCC thường mua, không có thì NCC lần mua gần nhất;
+    giá = giá mua gần nhất sau chiết khấu, không có thì giá mua danh mục); `POST /purchase/reorder/orders` (mỗi NCC một đơn PO, thuế suất theo mặt
+    hàng, cả lô một giao dịch); `GET /reports/purchase-prices` (mặt hàng × NCC: số lần mua, lượng, giá trị, giá bình quân / thấp / cao / gần nhất,
+    giá bình quân rẻ nhất của mặt hàng).
+- Web: `screens/purchase/PurchaseScreens.tsx` — Gợi ý đặt hàng theo tồn kho (chọn, sửa NCC / SL / giá, lập đơn mua), Phân tích giá mua
+  (Rẻ nhất / +x% so với NCC rẻ nhất, lọc hàng mua từ nhiều NCC); menu Tình hình thực hiện đơn mua hàng (OrderProgressScreen kind PO); form
+  mặt hàng thêm Tồn tối đa, NCC thường mua. Icon menu.
+- Kiểm thử: `dotnet test` 190/190; `npx tsc -b` sạch. t030 trên đơn vị riêng: nhập Excel Tồn tối đa; tối đa < tối thiểu, NCC là khách bị chặn;
+  gợi ý A1 (10 + 2 − 6 = 6 → 44, NCC thường mua) và B1 (15 → 5, NCC lần mua gần nhất), C1 đủ / dịch vụ bỏ qua; thiếu NCC, trùng mặt hàng, NCC sai
+  bị chặn; lập 2 đơn theo NCC → hết gợi ý; tình hình đơn mua 3 dòng; giá mua B1 NCC02 rẻ nhất. Ảnh `C:/temp/uicheck/erp/w31-*.png`. Đã dọn, baseline nguyên.
+
 ## 2026-12-08 — Claude — ERP: bổ sung phân hệ Bán hàng
 - Yêu cầu: "commit rồi làm tiếp Bán hàng" (commit 3c09f37).
 - Migration `027_sales_extras.sql`: `orders.kind` thêm `QT` (báo giá), `orders.valid_until`, `orders.source_order_id` (unique — mỗi báo giá

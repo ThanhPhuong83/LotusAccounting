@@ -1,0 +1,133 @@
+using Dapper;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record ReorderItem(int ItemId, int? SupplierId, decimal Quantity, decimal? UnitPrice);
+public sealed record ReorderInput(DateTime OrderDate, DateTime? DeliveryDate, string? Description, List<ReorderItem> Items);
+
+/// <summary>
+/// Mua hàng: gợi ý đặt hàng theo tồn kho (tồn + đang đặt mua − đã nhận đặt bán so với tồn tối thiểu / tối đa) → lập đơn mua hàng loạt
+/// theo nhà cung cấp; phân tích giá mua theo mặt hàng × nhà cung cấp.
+/// </summary>
+public static class PurchaseEndpoints
+{
+    private sealed record ItemRef(int Id, string Code, decimal? VatRate, string ItemType);
+    private sealed record SupplierRef(int Id, string Code, string Name);
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("/purchase").RequireAuthorization().CompanyScope();
+
+        g.MapGet("/reorder", async (HttpContext ctx, Db db, int? groupId, int? supplierId) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var rows = await conn.QueryAsync("""
+                with stock as (
+                    select item_id, sum(q) as q from (
+                        select item_id, quantity as q from item_openings where company_id = @companyId
+                        union all
+                        select item_id, qty_in - qty_out from stock_entries where company_id = @companyId and posting_date <= current_date
+                    ) x group by item_id
+                ), rest as (
+                    select o.kind, ol.item_id,
+                           sum(greatest(ol.quantity - coalesce((select sum(t.quantity) from trade_lines t where t.order_line_id = ol.id), 0), 0)) as q
+                    from orders o join order_lines ol on ol.order_id = o.id
+                    where o.company_id = @companyId and o.status = 'open' and o.kind in ('SO', 'PO')
+                    group by o.kind, ol.item_id
+                ), last_buy as (
+                    select distinct on (t.item_id) t.item_id, v.partner_id, round(t.net_vnd / nullif(t.quantity, 0), 2) as price, v.voucher_date
+                    from trade_lines t join vouchers v on v.id = t.voucher_id
+                    where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and t.quantity > 0
+                    order by t.item_id, v.posting_date desc, v.id desc
+                ), base as (
+                    select i.id as item_id, i.code as item_code, i.name as item_name, i.unit, g.name as group_name, i.group_id,
+                           i.min_stock, i.max_stock, coalesce(s.q, 0) as on_hand, coalesce(po.q, 0) as on_order, coalesce(so.q, 0) as reserved,
+                           coalesce(i.supplier_id, lb.partner_id) as supplier_id, i.purchase_price, lb.price as last_price, lb.voucher_date as last_date
+                    from items i
+                    left join item_groups g on g.id = i.group_id
+                    left join stock s on s.item_id = i.id
+                    left join rest po on po.item_id = i.id and po.kind = 'PO'
+                    left join rest so on so.item_id = i.id and so.kind = 'SO'
+                    left join last_buy lb on lb.item_id = i.id
+                    where i.company_id = @companyId and i.is_active and i.item_type <> 'service' and i.min_stock > 0
+                )
+                select b.*, b.on_hand + b.on_order - b.reserved as available,
+                       greatest(case when b.max_stock > b.min_stock then b.max_stock else b.min_stock end - (b.on_hand + b.on_order - b.reserved), 0) as suggest_qty,
+                       p.code as supplier_code, p.name as supplier_name,
+                       coalesce(b.last_price, nullif(b.purchase_price, 0)) as unit_price
+                from base b left join partners p on p.id = b.supplier_id
+                where b.on_hand + b.on_order - b.reserved < b.min_stock
+                  and (@groupId::int is null or b.group_id = @groupId) and (@supplierId::int is null or b.supplier_id = @supplierId)
+                order by p.code nulls last, b.item_code
+                """, new { companyId = ctx.CompanyId(), groupId, supplierId });
+            return Results.Ok(rows);
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapPost("/reorder/orders", async (HttpContext ctx, Db db, ReorderInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            var items = (i.Items ?? []).Where(x => x.Quantity > 0).ToList();
+            if (items.Count == 0) throw new ErpException("Chưa chọn mặt hàng nào.");
+            if (items.Select(x => x.ItemId).Distinct().Count() != items.Count) throw new ErpException("Mỗi mặt hàng chỉ một dòng.");
+            if (i.DeliveryDate is DateTime dd && dd.Date < i.OrderDate.Date) throw new ErpException("Ngày giao không được trước ngày đặt.");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var refs = (await conn.QueryAsync<ItemRef>(
+                "select id as \"Id\", code as \"Code\", vat_rate as \"VatRate\", item_type as \"ItemType\" from items where company_id = @companyId and id = any(@ids)",
+                new { companyId, ids = items.Select(x => x.ItemId).ToArray() }, tx)).ToDictionary(x => x.Id);
+            if (refs.Count != items.Count) throw new ErpException("Có mặt hàng không thuộc đơn vị đang làm việc.");
+            var missing = items.Where(x => x.SupplierId is null).Select(x => refs[x.ItemId].Code).ToList();
+            if (missing.Count > 0) throw new ErpException($"Chưa chọn nhà cung cấp cho: {string.Join(", ", missing)}.");
+            var suppliers = (await conn.QueryAsync<SupplierRef>(
+                "select id as \"Id\", code as \"Code\", name as \"Name\" from partners where company_id = @companyId and id = any(@ids) and is_supplier",
+                new { companyId, ids = items.Select(x => x.SupplierId!.Value).Distinct().ToArray() }, tx)).ToDictionary(x => x.Id);
+            var result = new List<object>();
+            foreach (var grp in items.GroupBy(x => x.SupplierId!.Value).OrderBy(x => suppliers.GetValueOrDefault(x.Key)?.Code))
+            {
+                var sup = suppliers.GetValueOrDefault(grp.Key) ?? throw new ErpException("Có nhà cung cấp không hợp lệ.");
+                var lines = grp.Select(x => new OrderLineInput(x.ItemId, null, x.Quantity, x.UnitPrice ?? 0, null, null, refs[x.ItemId].VatRate)).ToList();
+                var desc = string.IsNullOrWhiteSpace(i.Description) ? "Đặt hàng bổ sung tồn kho" : i.Description.Trim();
+                var oid = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, ctx.UserId(), null,
+                    new OrderInput("PO", null, i.OrderDate.Date, i.DeliveryDate?.Date, sup.Id, desc, "open", lines));
+                var o = await conn.QuerySingleAsync<(string No, decimal Total)>("select order_no, total_amount from orders where id = @oid", new { oid }, tx);
+                result.Add(new { order_id = oid, order_no = o.No, supplier_code = sup.Code, supplier_name = sup.Name, lines = lines.Count, total = o.Total });
+            }
+            await tx.CommitAsync();
+            return Results.Ok(result);
+        }).RequirePerm(Perm.VoucherEdit);
+
+        // Phân tích giá mua: mỗi mặt hàng × nhà cung cấp — số lần mua, lượng, giá bình quân / thấp / cao / gần nhất (VND sau chiết khấu, trước thuế).
+        api.MapGroup("/reports").RequireAuthorization().CompanyScope().MapGet("/purchase-prices",
+            async (HttpContext ctx, Db db, DateTime? from, DateTime? to, int? groupId, int? itemId) =>
+            {
+                var toDate = (to ?? DateTime.Today).Date;
+                var fromDate = (from ?? new DateTime(toDate.Year, 1, 1)).Date;
+                if (fromDate > toDate) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+                await using var conn = await db.OpenAsync();
+                return Results.Ok(await conn.QueryAsync("""
+                    with l as (
+                        select t.item_id, v.partner_id, v.voucher_date, v.id as voucher_id, t.quantity, t.net_vnd,
+                               t.net_vnd / nullif(t.quantity, 0) as price
+                        from trade_lines t join vouchers v on v.id = t.voucher_id
+                        where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and t.quantity > 0
+                          and v.voucher_date between @fromDate::date and @toDate::date
+                          and (@itemId::int is null or t.item_id = @itemId)
+                    ), agg as (
+                        select item_id, partner_id, count(distinct voucher_id) as purchases, sum(quantity) as quantity, sum(net_vnd) as value,
+                               round(sum(net_vnd) / nullif(sum(quantity), 0), 2) as avg_price, round(min(price), 2) as min_price,
+                               round(max(price), 2) as max_price, max(voucher_date) as last_date
+                        from l group by item_id, partner_id
+                    )
+                    select a.*, i.code as item_code, i.name as item_name, i.unit, g.name as group_name, p.code as supplier_code, p.name as supplier_name,
+                           (select round(x.price, 2) from l x where x.item_id = a.item_id and x.partner_id is not distinct from a.partner_id
+                            order by x.voucher_date desc, x.voucher_id desc limit 1) as last_price,
+                           min(a.avg_price) over (partition by a.item_id) as best_avg,
+                           count(*) over (partition by a.item_id) as suppliers
+                    from agg a join items i on i.id = a.item_id left join item_groups g on g.id = i.group_id left join partners p on p.id = a.partner_id
+                    where (@groupId::int is null or i.group_id = @groupId)
+                    order by i.code, a.avg_price
+                    """, new { companyId = ctx.CompanyId(), fromDate, toDate, groupId, itemId }));
+            }).RequirePerm(Perm.ReportView);
+    }
+}

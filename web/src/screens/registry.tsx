@@ -19,6 +19,7 @@ import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStat
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
+import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { PriceListScreen } from './trade/PriceListScreen';
 import { ItemLedgerScreen, OpeningStockScreen, RecalcCostScreen, StockSummaryScreen, TradeRegisterScreen } from './trade/InventoryScreens';
 import { OpeningBalanceScreen } from './OpeningBalanceScreen';
@@ -172,6 +173,9 @@ export const SCREENS: ScreenDef[] = [
   { key: 'purchase/invoices', title: 'Hoá đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'mh mua hang nhap kho chi phi mua dich vu', render: () => <TradeScreen type="MH" /> },
   { key: 'purchase/costs', title: 'Chi phí mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'cp chi phi van chuyen boc xep phan bo gia nhap kho ve sau', render: () => <TradeScreen type="CP" /> },
   { key: 'purchase/returns', title: 'Trả lại hàng mua', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'tm tra lai nha cung cap', render: () => <TradeScreen type="TM" /> },
+  { key: 'purchase/reorder', title: 'Gợi ý đặt hàng theo tồn kho', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ton toi thieu toi da dat hang bo sung lap don mua', render: () => <ReorderScreen /> },
+  { key: 'purchase/order-progress', title: 'Tình hình thực hiện đơn mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'don mua da nhan con lai tre han', render: () => <OrderProgressScreen kind="PO" /> },
+  { key: 'purchase/prices', title: 'Phân tích giá mua', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'so sanh gia nha cung cap lich su gia mua re nhat', render: () => <PurchasePriceScreen /> },
   { key: 'purchase/register', title: 'Bảng kê hàng hoá mua vào', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'hoa don mua vao', render: () => <TradeRegisterScreen side="purchase" /> },
   { key: 'purchase/price-lists', title: 'Bảng giá mua', module: 'purchase', group: 'Danh mục', perm: 'cat.view', keywords: 'bang gia nha cung cap', render: () => <PriceListScreen side="purchase" /> },
   { key: 'purchase/suppliers', title: 'Nhà cung cấp', module: 'purchase', group: 'Danh mục', perm: 'cat.view', keywords: 'ncc', render: () => <CatalogScreen spec={partnerCatalog('supplier')} /> },

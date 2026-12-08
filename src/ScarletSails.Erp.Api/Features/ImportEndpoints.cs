@@ -47,7 +47,7 @@ public static class ImportEndpoints
             new("group_code", "Mã nhóm hàng"), new("inventory_account", "TK kho", Hint: "trống = theo loại (1561, 152, 155, 153)"),
             new("revenue_account", "TK doanh thu"), new("cogs_account", "TK giá vốn"), new("expense_account", "TK chi phí"),
             new("vat_rate", "Thuế suất GTGT", Hint: "0, 5, 8, 10; trống = không chịu thuế"),
-            new("sale_price", "Giá bán"), new("purchase_price", "Giá mua"), new("min_stock", "Tồn tối thiểu"),
+            new("sale_price", "Giá bán"), new("purchase_price", "Giá mua"), new("min_stock", "Tồn tối thiểu"), new("max_stock", "Tồn tối đa"),
             new("cost_method", "Tính giá xuất", Hint: "bình quân (mặc định) / nhập trước xuất trước / đích danh"),
             new("barcode", "Mã vạch"), new("note", "Ghi chú"), new("is_active", "Đang dùng"),
         ], "Mã hàng"),

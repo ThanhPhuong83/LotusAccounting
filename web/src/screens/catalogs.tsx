@@ -388,7 +388,7 @@ export const itemCatalog: CatalogSpec = {
   invalidates: 'items',
   dialogWidth: 820,
   defaults: {
-    unit: 'Cái', item_type: 'goods', group_id: null, vat_rate: 10, sale_price: 0, purchase_price: 0, min_stock: 0, is_active: true, cost_method: 'average',
+    unit: 'Cái', item_type: 'goods', group_id: null, vat_rate: 10, sale_price: 0, purchase_price: 0, min_stock: 0, max_stock: 0, supplier_id: null, is_active: true, cost_method: 'average',
     inventory_account: '', revenue_account: '', cogs_account: '', expense_account: '',
   },
   columns: [
@@ -401,6 +401,8 @@ export const itemCatalog: CatalogSpec = {
     { key: 'purchase_price', title: 'Giá mua', type: 'money', width: 120 },
     { key: 'vat_rate', title: 'Thuế GTGT', width: 84, align: 'center', value: (r) => (r.vat_rate === null ? 'KCT' : `${r.vat_rate}%`) },
     { key: 'min_stock', title: 'Tồn tối thiểu', type: 'number', decimals: 0, width: 100 },
+    { key: 'max_stock', title: 'Tồn tối đa', type: 'number', decimals: 0, width: 90 },
+    { key: 'supplier_name', title: 'NCC thường mua', width: 180 },
     { key: 'cost_method', title: 'Tính giá xuất', width: 120, value: (r) => COST_METHOD_LABEL[String(r.cost_method)] ?? '' },
     { key: 'inventory_account', title: 'TK kho', width: 70, align: 'center' },
     { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
@@ -423,7 +425,12 @@ export const itemCatalog: CatalogSpec = {
       key: 'vat_rate', label: 'Thuế suất GTGT', type: 'select', help: 'Để trống = không chịu thuế (KCT).',
       options: async () => [0, 5, 8, 10].map((r) => ({ value: String(r), label: `${r}%` })),
     },
-    { key: 'min_stock', label: 'Tồn tối thiểu', type: 'int' },
+    { key: 'min_stock', label: 'Tồn tối thiểu', type: 'int', help: 'Tồn + đang đặt mua − đã nhận đặt bán dưới mức này thì vào Gợi ý đặt hàng.' },
+    { key: 'max_stock', label: 'Tồn tối đa', type: 'int', help: 'Gợi ý đặt bù lên mức này; 0 = đặt bù lên tồn tối thiểu.' },
+    {
+      key: 'supplier_id', label: 'Nhà cung cấp thường mua', type: 'select', help: 'Để trống = lấy NCC của lần mua gần nhất.',
+      options: async () => (await loadCatalog('partners')).filter((p) => p.is_active && p.is_supplier).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
+    },
     {
       key: 'cost_method', label: 'Tính giá xuất kho', type: 'select', required: true,
       help: 'Đích danh: khi xuất phải chọn lô nhập. Đổi cách tính thì chạy lại Tính giá xuất kho các tháng chưa khoá.',

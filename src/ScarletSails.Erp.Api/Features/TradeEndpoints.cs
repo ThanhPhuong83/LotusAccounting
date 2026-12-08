@@ -33,6 +33,8 @@ public static class TradeEndpoints
             new("sale_price", "Giá bán", FieldType.Decimal),
             new("purchase_price", "Giá mua", FieldType.Decimal),
             new("min_stock", "Tồn tối thiểu", FieldType.Decimal),
+            new("max_stock", "Tồn tối đa", FieldType.Decimal),
+            new("supplier_id", "Nhà cung cấp thường mua", FieldType.Int),
             new("cost_method", "Tính giá xuất", MaxLength: 10),
             new("barcode", "Mã vạch", MaxLength: 60),
             new("note", "Ghi chú", MaxLength: 1000),
@@ -41,8 +43,9 @@ public static class TradeEndpoints
         """
         select i.id, i.code, i.name, i.unit, i.item_type, i.group_id, g.code as group_code, g.name as group_name,
                i.inventory_account, i.revenue_account, i.cogs_account, i.expense_account, i.vat_rate,
-               i.sale_price, i.purchase_price, i.min_stock, i.cost_method, i.barcode, i.note, i.is_active
-        from items i left join item_groups g on g.id = i.group_id
+               i.sale_price, i.purchase_price, i.min_stock, i.cost_method, i.barcode, i.note, i.is_active,
+               i.max_stock, i.supplier_id, sp.code as supplier_code, sp.name as supplier_name
+        from items i left join item_groups g on g.id = i.group_id left join partners sp on sp.id = i.supplier_id
         where i.company_id = @company_id order by i.code
         """, ValidateItem);
 
@@ -189,11 +192,16 @@ public static class TradeEndpoints
         if (method is not ("average" or "fifo" or "specific"))
             throw new ErpException("Tính giá xuất phải là bình quân, nhập trước xuất trước hoặc đích danh.");
         v["cost_method"] = type == "service" ? "average" : method;
-        foreach (var k in new[] { "sale_price", "purchase_price", "min_stock" })
+        foreach (var k in new[] { "sale_price", "purchase_price", "min_stock", "max_stock" })
         {
-            if (v[k] is decimal d && d < 0) throw new ErpException("Giá và tồn tối thiểu không được âm.");
+            if (v[k] is decimal d && d < 0) throw new ErpException("Giá, tồn tối thiểu, tồn tối đa không được âm.");
             v[k] ??= 0m;
         }
+        if ((decimal)v["max_stock"]! > 0 && (decimal)v["max_stock"]! < (decimal)v["min_stock"]!)
+            throw new ErpException("Tồn tối đa phải lớn hơn hoặc bằng tồn tối thiểu.");
+        if (v["supplier_id"] is int sid && !await conn.ExecuteScalarAsync<bool>(
+                "select exists(select 1 from partners where id = @sid and company_id = @companyId and is_supplier)", new { sid, companyId }))
+            throw new ErpException("Nhà cung cấp thường mua phải là đối tượng nhà cung cấp của đơn vị.");
         if (v["group_id"] is int gid && !await conn.ExecuteScalarAsync<bool>(
                 "select exists(select 1 from item_groups where id = @gid and company_id = @companyId)", new { gid, companyId }))
             throw new ErpException("Nhóm hàng không thuộc đơn vị đang làm việc.");
@@ -547,6 +555,17 @@ public static class TradeEndpoints
 
     private static async Task<int> SaveOrder(Db db, int companyId, int userId, int? id, OrderInput input, bool canOverride = false)
     {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var orderId = await SaveOrderInTx(conn, tx, companyId, userId, id, input, canOverride);
+        await tx.CommitAsync();
+        return orderId;
+    }
+
+    /// <summary>Lưu đơn hàng / báo giá trong giao dịch của bên gọi (không commit).</summary>
+    internal static async Task<int> SaveOrderInTx(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, int userId, int? id,
+        OrderInput input, bool canOverride = false)
+    {
         var kind = NormalizeKind(input.Kind);
         var status = NormalizeStatus(input.Status);
         if (input.Lines is null || input.Lines.Count == 0) throw new ErpException("Đơn hàng phải có ít nhất một dòng hàng.");
@@ -556,8 +575,6 @@ public static class TradeEndpoints
         var salesperson = kind == "PO" ? null : input.SalespersonId;
         if (input.SourceOrderId is not null && (kind != "SO" || id is not null)) throw new ErpException("Chỉ lập đơn đặt hàng mới từ báo giá.");
 
-        await using var conn = await db.OpenAsync();
-        await using var tx = await conn.BeginTransactionAsync();
         var currency = string.IsNullOrWhiteSpace(input.Currency) ? "VND" : input.Currency.Trim().ToUpperInvariant();
         var decimals = await conn.ExecuteScalarAsync<int?>("select decimals from currencies where code = @currency", new { currency }, tx)
             ?? throw new ErpException($"Loại tiền {currency} không có trong danh mục.");
@@ -632,7 +649,6 @@ public static class TradeEndpoints
                         description = @desc, status = @status, salesperson_id = @salesperson, updated_by = @userId, updated_at = now() where id = @oid
                     """, new { orderNo, d = input.OrderDate.Date, dd = input.DeliveryDate?.Date, p = input.PartnerId,
                         desc = input.Description?.Trim(), status, salesperson, userId, oid }, tx);
-                await tx.CommitAsync();
                 return oid;
             }
             await conn.ExecuteAsync("""
@@ -674,7 +690,6 @@ public static class TradeEndpoints
             await CreditEndpoints.EnforceAsync(conn, tx, companyId, userId, canOverride, input.CreditOverride, input.PartnerId,
                 decimal.Round((totals.goods - totals.disc + totals.vat) * rate, 0) - oldExposure, null, $"đơn bán {orderNo}");
         await Audit.WriteAsync(conn, tx, companyId, userId, id is null ? "create" : "update", "order", orderId, $"{kind} {orderNo}");
-        await tx.CommitAsync();
         return orderId;
     }
 

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ Mua hàng đầy đủ hơn
+- **Gợi ý đặt hàng theo tồn kho**: mặt hàng sắp thiếu (tính cả hàng đang đặt mua và hàng khách đã đặt) được gợi ý số cần đặt, nhà cung cấp và giá;
+  chọn rồi lập đơn mua hàng loạt — mỗi nhà cung cấp một đơn. Danh mục mặt hàng thêm Tồn tối đa và Nhà cung cấp thường mua.
+- **Phân tích giá mua**: so sánh giá từng mặt hàng giữa các nhà cung cấp (bình quân, thấp, cao, gần nhất), chỉ ra nhà cung cấp rẻ nhất.
+- **Tình hình thực hiện đơn mua hàng**: đơn nào đã nhận hoá đơn bao nhiêu, còn lại bao nhiêu, trễ hạn giao.
+
 ## 2026-12-08 — Phân hệ Bán hàng đầy đủ hơn
 - **Báo giá**: lập báo giá có hạn hiệu lực, theo dõi chờ khách / đã chốt / không thành; một bấm chuyển thành đơn đặt hàng (chép đủ dòng hàng, giá).
 - **Nhân viên bán hàng** trên báo giá, đơn đặt hàng, hoá đơn bán; Sổ chi tiết bán hàng xem được **doanh số theo nhân viên**, theo nhóm hàng, theo tháng.

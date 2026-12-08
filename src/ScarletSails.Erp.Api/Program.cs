@@ -103,5 +103,6 @@ GeneralExtraEndpoints.Map(api);
 ReceivableEndpoints.Map(api);
 PayableEndpoints.Map(api);
 SalesEndpoints.Map(api);
+PurchaseEndpoints.Map(api);
 
 app.Run();

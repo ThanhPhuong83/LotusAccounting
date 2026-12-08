@@ -24,6 +24,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Menu Phải thu | Bù trừ công nợ, dự phòng phải thu khó đòi, biên bản đối chiếu hàng loạt (in / email), nhóm đối tượng, nhật ký nhắc nợ | **Đã xong (08/12/2026)** |
 | Menu Phải trả | Đề xuất thanh toán theo hạn + trả tiền hàng loạt (bảng kê chuyển khoản, in chứng từ), bù trừ công nợ, biên bản đối chiếu NCC, nhóm đối tượng | **Đã xong (08/12/2026)** |
 | Menu Bán hàng | Báo giá → đơn đặt hàng (027), NV bán hàng + doanh số theo NV / nhóm hàng / tháng, tình hình thực hiện đơn đặt hàng | **Đã xong (08/12/2026)** |
+| Menu Mua hàng | Gợi ý đặt hàng theo tồn tối thiểu / tối đa → lập đơn mua theo NCC (028), phân tích giá mua theo NCC, tình hình thực hiện đơn mua | **Đã xong (08/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 
