@@ -50,4 +50,29 @@ public class RecurringVoucherTests
         Assert.Equal("Phí năm 2026", Fill("Phí {KY}", d, "yearly"));
         Assert.Null(Fill(null, d, "monthly"));
     }
+    [Fact]
+    public void Auto_mark_when_saving_template()
+    {
+        var today = new DateTime(2026, 12, 9);
+        Assert.Equal(new DateTime(2026, 12, 8), AutoAfterOnSave(false, null, true, today));                          // vừa bật: kỳ hôm nay được tự lập
+        Assert.Equal(new DateTime(2026, 11, 30), AutoAfterOnSave(true, new DateTime(2026, 11, 30), true, today));     // lưu lại: giữ mốc, không lập bù
+        Assert.Equal(new DateTime(2026, 12, 8), AutoAfterOnSave(true, null, true, today));
+        Assert.Null(AutoAfterOnSave(true, new DateTime(2026, 11, 30), false, today));                                 // tắt: bỏ mốc
+        Assert.Null(AutoAfterOnSave(false, null, false, today));
+    }
+
+    [Fact]
+    public void Auto_periods_after_mark_until_today_in_date_order()
+    {
+        var rule = new Rule("monthly", 0, new DateTime(2026, 1, 1), null);
+        var due = Occurrences(rule, new DateTime(2027, 3, 31)).OrderByDescending(o => o.Date).ToList();
+        var today = new DateTime(2026, 12, 9);
+        Assert.Equal(["2026-09", "2026-10", "2026-11"], AutoPeriods(due, o => o.Date, new DateTime(2026, 8, 31), today).Select(o => o.Period));
+        Assert.Empty(AutoPeriods(due, o => o.Date, null, today));                                                   // chưa bật tự lập
+        Assert.Empty(AutoPeriods(due, o => o.Date, new DateTime(2026, 12, 8), today));                              // kỳ 12 (31/12) chưa đến ngày
+        // Xoá chứng từ đã tự lập kỳ 10: kỳ 10 lại "đến hạn" nhưng nằm trước mốc → không tự lập lại.
+        var afterDelete = due.Where(o => o.Period is "2026-10" or "2026-12").ToList();
+        Assert.Empty(AutoPeriods(afterDelete, o => o.Date, new DateTime(2026, 11, 30), today));
+        Assert.Equal(["2026-12"], AutoPeriods(afterDelete, o => o.Date, new DateTime(2026, 11, 30), new DateTime(2026, 12, 31)).Select(o => o.Period));
+    }
 }

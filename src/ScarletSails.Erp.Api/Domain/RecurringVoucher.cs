@@ -47,6 +47,17 @@ public static class RecurringVoucher
         return null;
     }
 
+    /// <summary>
+    /// Mốc tự lập khi lưu mẫu: tắt → null; vừa bật → hôm qua (kỳ hôm nay được tự lập, kỳ cũ hơn lập tay);
+    /// đang bật mà lưu lại → giữ mốc cũ (không lập bù các kỳ đã qua).
+    /// </summary>
+    public static DateTime? AutoAfterOnSave(bool wasOn, DateTime? oldAfter, bool nowOn, DateTime today)
+        => !nowOn ? null : wasOn && oldAfter is DateTime a ? a.Date : today.Date.AddDays(-1);
+
+    /// <summary>Các kỳ chương trình chạy nền được tự lập: ngày lập sau mốc và không quá hôm nay, theo thứ tự ngày.</summary>
+    public static List<T> AutoPeriods<T>(IEnumerable<T> due, Func<T, DateTime> date, DateTime? autoAfter, DateTime today)
+        => autoAfter is not DateTime after ? [] : due.Where(d => date(d).Date > after.Date && date(d).Date <= today.Date).OrderBy(date).ToList();
+
     /// <summary>Khoá kỳ: 2026-03 (tháng), 2026-Q1 (quý), 2026 (năm).</summary>
     public static string PeriodKey(DateTime d, string frequency) => frequency switch
     {

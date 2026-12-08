@@ -1,5 +1,26 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: chứng từ định kỳ tự lập (job nền)
+- Migration `048_voucher_template_auto.sql`: voucher_templates thêm auto_generate, auto_after (mốc đã tự lập tới), updated_by, auto_error, auto_error_at;
+  voucher_template_runs thêm auto.
+- `Domain/RecurringVoucher`: AutoAfterOnSave (vừa bật → hôm qua; đang bật lưu lại → giữ mốc; tắt → null), AutoPeriods (kỳ sau mốc, đến hôm nay, theo
+  ngày) + 2 test.
+- `VoucherTemplateEndpoints`: tách GenerateOneAsync (savepoint, ghi run.auto) dùng chung cho bấm tay và tự lập; `AutoRunAsync(conn, vouchers, companyId,
+  today, log)` — khoá cùng khoá advisory với /generate, chứng từ đứng tên coalesce(updated_by, created_by) (phải còn hoạt động, có voucher.edit, vào được
+  đơn vị; ghi sổ khi có voucher.post), lập từng kỳ theo ngày, dời mốc sau mỗi kỳ, kỳ lỗi → ghi auto_error và dừng các kỳ sau của mẫu; không lỗi thì mốc
+  đuổi kịp run_date lớn nhất ≤ hôm nay (kỳ bấm tay trước lượt chạy bị xoá sau này cũng không tự lập lại). Lỗi trùng lần trước không ghi lại / không log lại.
+  POST / PUT mẫu: lưu updated_by, tính auto_after, xoá lỗi cũ, sau commit tự lập luôn (lỗi bất ngờ chỉ log) và trả `auto`. Thêm `POST /auto-run`.
+- `Features/RecurringVoucherWorker.cs`: RecurringVoucherService (try-lock toàn cục, mọi đơn vị đang hoạt động có mẫu tự lập) + RecurringVoucherWorker
+  (RecurringVouchers:Enabled / IntervalMinutes mặc định 60 / StartDelaySeconds mặc định 90). Đăng ký ở Program.cs.
+- `/todo` thêm việc `recurring-auto` (high): mẫu không tự lập được + lý do đầu tiên.
+- Web `gl/RecurringVoucherScreen.tsx`: ô "Tự lập khi đến ngày" (mẫu mới bật sẵn), cột Cách lập (tự lập / lỗi tự lập / bấm tay), khung lỗi ở Các kỳ đã
+  lập, đánh dấu "tự lập" trong lịch sử kỳ, báo kết quả tự lập khi lưu mẫu.
+- Kiểm thử: `dotnet test` 284/284; `npx tsc -b` sạch. t063 (≈45 kiểm tra) trên đơn vị riêng: mẫu cuối tháng bật hôm nay → mốc 08/12, kỳ 9–11 vẫn lập tay;
+  mẫu ngày 9 → lưu xong tự lập ngay 09/12 và ghi sổ; lùi mốc → lập 3 kỳ theo thứ tự, nhật ký auto-generate, chạy lại không trùng; xoá chứng từ tự lập
+  → không lập lại; kỳ khoá sổ → lỗi lên mẫu + Việc cần làm đỏ, dừng kỳ sau, giữ mốc, bỏ qua kỳ → lập tiếp và hết lỗi; người lưu không có quyền ghi sổ → nháp
+  đứng tên người đó; người lưu bị khoá → lỗi, admin lưu lại → lập ngay; lập tay trước lượt chạy rồi xoá → không lập lại; tắt / ngừng dùng → không chạy.
+  Job nền thật (StartDelaySeconds=5): log "Đã tự lập 2 chứng từ định kỳ", đúng 2 kỳ. Ảnh `w64-*.png`. Đã dọn (CSDL về đúng mốc).
+
 ## 2026-12-08 — Claude — ERP: nhập hoá đơn bán / mua, phiếu nhập / xuất kho từ Excel (làm thêm sau 7 việc của đợt)
 - `Domain/TradeImport` (+ 8 test): TypeOf (HD / MH / NK / XK hoặc tên), GroupRows, HeaderProblem (cùng ngày / đối tượng / TK công nợ / hoá đơn; bán, mua cần
   đối tượng trừ khi TK thanh toán 11x; bán, mua, nhập cần đơn giá), NeedsPrice.

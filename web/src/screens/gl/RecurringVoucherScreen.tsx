@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarClock, Copy, FilePlus2, Pencil, Plus, RefreshCw, SkipForward, Trash2 } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Copy, FilePlus2, Pencil, Plus, RefreshCw, SkipForward, Trash2, Zap } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
-import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
+import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 
 // ================================================================ Chứng từ định kỳ
@@ -13,15 +13,17 @@ import { can } from '../../lib/session';
 type Tpl = {
   id: number; name: string; voucher_type: string; partner: string | null; description: string | null; frequency: string; day_of_month: number;
   start_date: string; end_date: string | null; auto_post: boolean; is_active: boolean; amount: number; lines: number; due: number;
-  last_period: string | null; next_date: string | null;
+  last_period: string | null; next_date: string | null; auto_generate: boolean; auto_error: string | null; auto_error_at: string | null;
 };
 type Due = { template_id: number; name: string; voucher_type: string; period: string; period_label: string; date: string; amount: number; auto_post: boolean };
 type Line = { debit_account: string | null; credit_account: string | null; amount: number | null; description: string; partner_id: number | null; job_id: number | null };
 type Edit = {
   id: number | null; name: string; voucher_type: string; partner_id: number | null; contact_person: string; description: string; header_account: string | null;
-  bank_account_id: number | null; frequency: string; day_of_month: number; start_date: string; end_date: string | null; auto_post: boolean; is_active: boolean; lines: Line[];
+  bank_account_id: number | null; frequency: string; day_of_month: number; start_date: string; end_date: string | null; auto_post: boolean; is_active: boolean;
+  auto_generate: boolean; lines: Line[];
 };
-type Run = { period: string; run_date: string; skipped: boolean; voucher_id: number | null; voucher_no: string | null; status: string | null; total_amount: number | null };
+type GenResult = { template_id: number; period: string; period_label: string | null; ok: boolean; message: string; voucher_no: string | null };
+type Run = { period: string; run_date: string; skipped: boolean; auto: boolean; voucher_id: number | null; voucher_no: string | null; status: string | null; total_amount: number | null };
 
 const TYPE: Record<string, string> = { PT: 'Phiếu thu', PC: 'Phiếu chi', BC: 'Giấy báo có', BN: 'Giấy báo nợ', PK: 'Phiếu kế toán' };
 const FREQ: Record<string, string> = { monthly: 'Hàng tháng', quarterly: 'Hàng quý', yearly: 'Hàng năm' };
@@ -31,7 +33,7 @@ function blank(): Edit {
   const t = new Date();
   return {
     id: null, name: '', voucher_type: 'PK', partner_id: null, contact_person: '', description: '{ky}', header_account: null, bank_account_id: null,
-    frequency: 'monthly', day_of_month: 0, start_date: new Date(t.getFullYear(), t.getMonth(), 1).toISOString().slice(0, 10), end_date: null, auto_post: true, is_active: true,
+    frequency: 'monthly', day_of_month: 0, start_date: new Date(t.getFullYear(), t.getMonth(), 1).toISOString().slice(0, 10), end_date: null, auto_post: true, is_active: true, auto_generate: true,
     lines: [{ debit_account: null, credit_account: null, amount: null, description: '', partner_id: null, job_id: null }],
   };
 }
@@ -87,8 +89,12 @@ export function RecurringVoucherScreen() {
     setBusy(true);
     try {
       const body = { ...edit, lines: edit.lines.filter((l) => l.amount).map((l) => ({ ...l, amount: l.amount ?? 0 })) };
-      const r = edit.id ? await put<{ id: number }>(`/voucher-templates/${edit.id}`, body) : await post<{ id: number }>('/voucher-templates', body);
-      toast('Đã lưu mẫu chứng từ định kỳ.');
+      const url = edit.id ? `/voucher-templates/${edit.id}` : '/voucher-templates';
+      const r = edit.id ? await put<{ id: number; auto: GenResult[] }>(url, body) : await post<{ id: number; auto: GenResult[] }>(url, body);
+      const made = r.auto.filter((x) => x.ok);
+      const bad = r.auto.filter((x) => !x.ok);
+      toast(made.length ? `Đã lưu mẫu và tự lập ${made.map((x) => `${x.voucher_no} (${x.period_label})`).join(', ')}.` : 'Đã lưu mẫu chứng từ định kỳ.');
+      for (const b of bad) toast(`Không tự lập được kỳ ${b.period_label}: ${b.message}`, 'error');
       setEdit(null);
       setSel(r.id);
       await load();
@@ -149,9 +155,14 @@ export function RecurringVoucherScreen() {
   }
 
   const columns = useMemo<Column<Tpl>[]>(() => [
-    { key: 'name', title: 'Tên mẫu', width: 220 },
-    { key: 'voucher_type', title: 'Loại', width: 110, value: (r) => TYPE[r.voucher_type] },
-    { key: 'frequency', title: 'Lặp lại', width: 150, value: (r) => `${FREQ[r.frequency]}, ${r.day_of_month ? `ngày ${r.day_of_month}` : 'cuối tháng'}` },
+    { key: 'name', title: 'Tên mẫu', width: 200 },
+    { key: 'voucher_type', title: 'Loại', width: 105, value: (r) => TYPE[r.voucher_type] },
+    { key: 'frequency', title: 'Lặp lại', width: 160, value: (r) => `${FREQ[r.frequency]}, ${r.day_of_month ? `ngày ${r.day_of_month}` : 'cuối tháng'}` },
+    {
+      key: 'auto_generate', title: 'Cách lập', width: 100, value: (r) => (r.auto_error ? 'lỗi tự lập' : r.auto_generate ? 'tự lập' : 'bấm tay'),
+      render: (r) => (!r.is_active ? '' : r.auto_error ? <span className="badge badge-err" title={r.auto_error}><AlertTriangle size={11} /> lỗi tự lập</span>
+        : r.auto_generate ? <span className="badge badge-ok" title="Chương trình tự lập khi đến ngày"><Zap size={11} /> tự lập</span> : <span className="muted">bấm tay</span>),
+    },
     { key: 'amount', title: 'Số tiền', width: 120, align: 'right', value: (r) => r.amount, render: (r) => fmtMoney(r.amount) },
     {
       key: 'due', title: 'Đến hạn', width: 80, align: 'right', value: (r) => r.due,
@@ -162,6 +173,7 @@ export function RecurringVoucherScreen() {
     { key: 'partner', title: 'Đối tượng', width: 180 },
     { key: 'auto_post', title: 'Ghi sổ', width: 70, value: (r) => (r.auto_post ? 'tự động' : 'để nháp') },
   ], []);
+  const selTpl = tpls.find((t) => t.id === sel);
 
   const total = due.filter((d) => picked.has(dueKey(d))).reduce((s, d) => s + d.amount, 0);
 
@@ -216,13 +228,20 @@ export function RecurringVoucherScreen() {
         </div>
         <div className="card" style={{ flex: 1, minWidth: 260, overflow: 'auto', padding: 10 }}>
           <div className="card-title">Các kỳ đã lập</div>
+          {selTpl?.auto_error && (
+            <div className="form-error" style={{ marginBottom: 8 }}>
+              <b>Không tự lập được</b>{selTpl.auto_error_at ? ` (${fmtDateTime(selTpl.auto_error_at)})` : ''}: {selTpl.auto_error}
+              <div className="muted">Sửa nguyên nhân rồi bấm Lập chứng từ ở mục Đến hạn lập, hoặc mở mẫu và Lưu lại — chương trình sẽ thử lại.</div>
+            </div>
+          )}
           {!sel ? <div className="muted small">Chọn một mẫu để xem.</div> : runs.length === 0 ? <div className="muted small">Chưa lập kỳ nào.</div> : (
             <table className="plain-table">
               <thead><tr><th>Kỳ</th><th>Ngày</th><th>Chứng từ</th></tr></thead>
               <tbody>
                 {runs.map((r) => (
                   <tr key={r.period}><td>{r.period}</td><td>{fmtDate(r.run_date)}</td>
-                    <td>{r.skipped ? <span className="muted">bỏ qua</span> : `${r.voucher_no ?? ''}${r.status === 'draft' ? ' (nháp)' : ''}`}</td></tr>
+                    <td>{r.skipped ? <span className="muted">bỏ qua</span> : `${r.voucher_no ?? ''}${r.status === 'draft' ? ' (nháp)' : ''}`}
+                      {r.auto && <span className="muted small" title="Chương trình tự lập"> · tự lập</span>}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -276,7 +295,9 @@ export function RecurringVoucherScreen() {
               <DateInput value={edit.end_date} onChange={(v) => setEdit({ ...edit, end_date: v })} />
             </span>
             <label />
-            <span className="row-inline" style={{ gap: 16 }}>
+            <span className="row-inline" style={{ gap: 16, gridColumn: 'span 3' }}>
+              <label className="tb-field" title="Chương trình tự lập chứng từ vào ngày lập của mỗi kỳ, không cần bấm">
+                <input type="checkbox" checked={edit.auto_generate} onChange={(e) => setEdit({ ...edit, auto_generate: e.target.checked })} /> Tự lập khi đến ngày</label>
               <label className="tb-field"><input type="checkbox" checked={edit.auto_post} onChange={(e) => setEdit({ ...edit, auto_post: e.target.checked })} /> Ghi sổ khi lập</label>
               <label className="tb-field"><input type="checkbox" checked={edit.is_active} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} /> Đang dùng</label>
             </span>
@@ -284,6 +305,7 @@ export function RecurringVoucherScreen() {
           <div className="muted small" style={{ margin: '8px 0 4px' }}>
             Diễn giải có thể dùng <b>{'{ky}'}</b> (tháng 03/2026, quý 1/2026, năm 2026), <b>{'{thang}'}</b>, <b>{'{nam}'}</b> — tự điền theo kỳ khi lập.
             {edit.voucher_type !== 'PK' && ' Phiếu thu / báo có chỉ nhập TK Có, phiếu chi / báo nợ chỉ nhập TK Nợ (TK tiền lấy ở đầu phiếu).'}
+            {edit.auto_generate && ' Tự lập: chứng từ đứng tên người lưu mẫu, lập từ kỳ có ngày lập hôm nay trở đi — kỳ trước đó lập ở mục Đến hạn lập.'}
           </div>
           <table className="plain-table">
             <thead><tr><th style={{ width: 28 }}>#</th><th>Diễn giải dòng</th><th style={{ width: 150 }}>TK Nợ</th><th style={{ width: 150 }}>TK Có</th>

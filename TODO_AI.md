@@ -71,7 +71,8 @@
 - [x] ERP-CASH-COUNT (08/12/2026): kiểm kê quỹ tiền mặt (046), in 08a-TT, phiếu xử lý chênh lệch 3381 / 1381.
       Còn: kiểm kê quỹ ngoại tệ, vàng bạc (mẫu 08b-TT).
 - [x] ERP-RECURRING-VOUCHER (08/12/2026): chứng từ định kỳ (047) — mẫu, đến hạn, lập hàng loạt, bỏ qua kỳ, tạo từ chứng từ có sẵn.
-      Còn: tự lập đúng ngày không cần bấm (job nền), mẫu ngoại tệ, mẫu hoá đơn bán / mua hàng định kỳ.
+      09/12 thêm tự lập đúng ngày bằng job nền (048), báo lỗi ở mẫu + Việc cần làm. Còn: mẫu ngoại tệ, mẫu hoá đơn bán / mua hàng định kỳ,
+      email báo người lưu mẫu khi tự lập lỗi.
 - [x] ERP-TODO (08/12/2026): Việc cần làm trên Tổng quan (13 loại việc, mức độ, mở màn xử lý). Còn: gửi email tóm tắt việc cần làm mỗi sáng.
 - [ ] ERP-CIT-XML: xuất XML 03/TNDN (+ 03-1A, 03-2A) cho phần mềm kê khai — chờ lược đồ chính thức; chỉ tiêu BĐS / ưu đãi / miễn giảm / nước ngoài
   đang để 0; bố cục theo mẫu TT80 — rà lại khi có mẫu mới theo Luật thuế TNDN 2025.

@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-09 — Chứng từ định kỳ tự lập
+- Mẫu chứng từ định kỳ có thêm ô **Tự lập khi đến ngày** (mặc định bật với mẫu mới): chương trình tự lập chứng từ vào ngày lập của mỗi kỳ, không cần
+  bấm; lưu mẫu đúng ngày lập thì kỳ hôm nay được lập ngay. Kỳ trước ngày bật vẫn lập tay ở mục Đến hạn lập.
+- Chứng từ tự lập đứng tên người lưu mẫu gần nhất, ghi sổ khi mẫu chọn ghi sổ và người đó có quyền ghi sổ (không thì để nháp).
+- Xoá chứng từ đã tự lập: kỳ đó quay về danh sách lập tay, chương trình **không tự lập lại**.
+- Không lập được (kỳ đã khoá sổ, người lưu mẫu bị khoá tài khoản / mất quyền…): mẫu hiện nhãn **lỗi tự lập** kèm lý do, Việc cần làm báo mức đỏ;
+  sửa nguyên nhân hoặc lưu lại mẫu là chương trình thử lại. Lịch sử kỳ đánh dấu kỳ nào do chương trình tự lập.
+
 ## 2026-12-08 — Nhập hoá đơn bán, mua, phiếu kho từ Excel
 - Màn **Nhập hoá đơn bán, mua, phiếu kho từ Excel** (Bán hàng › Chứng từ, Mua hàng › Nghiệp vụ): hoá đơn bán, hoá đơn mua, phiếu nhập kho, phiếu xuất kho
   trong một tệp; mỗi dòng một dòng hàng, cùng số chứng từ gộp thành một chứng từ nhiều dòng hàng.

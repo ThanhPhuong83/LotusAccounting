@@ -51,6 +51,17 @@ public static class TodoEndpoints
                         due.Count, due.Sum(x => x.Amount), "gl/recurring-vouchers"));
             });
 
+            await Try("recurring-auto", async () =>
+            {
+                var bad = (await conn.QueryAsync<(string Name, string Error)>("""
+                    select name, auto_error from voucher_templates
+                    where company_id = @companyId and auto_generate and is_active and auto_error is not null order by auto_error_at
+                    """, new { companyId })).ToList();
+                if (bad.Count > 0)
+                    items.Add(new("recurring-auto", "high", $"{bad.Count} mẫu chứng từ định kỳ không tự lập được",
+                        $"{bad[0].Name} — {bad[0].Error}", bad.Count, null, "gl/recurring-vouchers"));
+            });
+
             await Try("ar-overdue", async () =>
             {
                 var aging = await DebtEndpoints.AgingAsync(conn, companyId, "131", today, null);

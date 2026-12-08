@@ -244,6 +244,10 @@
   xoá phiếu ở màn phiếu thu / chi thì voucher_id tự về null (FK set null) và bảng mở lại để sửa.
 - Chứng từ định kỳ (047): kỳ "đã xong" = có dòng voucher_template_runs (lập hoặc bỏ qua); runs.voucher_id ON DELETE CASCADE nên xoá chứng từ làm kỳ đến
   hạn lại. Ghi sổ khi lập = auto_post của mẫu VÀ quyền voucher.post của người bấm. `VoucherTemplateEndpoints.DueAsync` dùng cho màn Việc cần làm.
+- Tự lập (048): job nền RecurringVoucherWorker 60 phút; chỉ lập kỳ có ngày > auto_after và ≤ hôm nay — auto_after là MỐC CHỈ TIẾN (dời sau mỗi kỳ lập
+  được, đuổi kịp run_date lớn nhất khi không lỗi) nên xoá chứng từ không bị lập lại; đừng tính "đến hạn tự lập" bằng DueAsync trần. Chứng từ đứng tên
+  coalesce(updated_by, created_by), quyền đọc lại từ roles.permissions mỗi lượt (không có claim). Lỗi lưu ở auto_error (chỉ ghi khi đổi nội dung).
+  Test cần chạy lượt ngay: POST /voucher-templates/auto-run hoặc env RecurringVouchers__StartDelaySeconds.
 - Việc cần làm (`/todo`): mỗi việc độc lập trong Try(...) — thêm việc mới chỉ cần thêm một khối; việc lỗi chỉ ghi log "Việc cần làm {Key} lỗi", không làm
   hỏng trang. Route trong kết quả phải trùng key của registry web.
 - Nhập Excel chứng từ: hai API (`/voucher-import`, `/trade-import`) trả CÙNG một dạng kết quả (items rows / type / voucher_no / … / action / message)

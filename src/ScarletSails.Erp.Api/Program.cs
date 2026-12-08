@@ -29,6 +29,8 @@ builder.Services.AddSingleton<CrmReminderService>();
 builder.Services.AddHostedService<CrmReminderWorker>();
 builder.Services.AddSingleton<DebtReminderService>();
 builder.Services.AddHostedService<DebtReminderWorker>();
+builder.Services.AddSingleton<RecurringVoucherService>();
+builder.Services.AddHostedService<RecurringVoucherWorker>();
 
 // API trả/nhận JSON snake_case — trùng tên cột CSDL, dòng Dapper động trả thẳng ra được.
 builder.Services.ConfigureHttpJsonOptions(o =>
