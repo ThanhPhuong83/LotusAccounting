@@ -1,0 +1,318 @@
+import { useEffect, useMemo, useState } from 'react';
+import { CalendarClock, Copy, FilePlus2, Pencil, Plus, RefreshCw, SkipForward, Trash2 } from 'lucide-react';
+import { DataGrid, type Column } from '../../components/DataGrid';
+import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
+import { Dialog, confirmDialog, toast } from '../../components/ui';
+import { del, errorText, get, post, put } from '../../lib/api';
+import { useCatalog } from '../../lib/catalog';
+import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
+import { can } from '../../lib/session';
+
+// ================================================================ Chứng từ định kỳ
+
+type Tpl = {
+  id: number; name: string; voucher_type: string; partner: string | null; description: string | null; frequency: string; day_of_month: number;
+  start_date: string; end_date: string | null; auto_post: boolean; is_active: boolean; amount: number; lines: number; due: number;
+  last_period: string | null; next_date: string | null;
+};
+type Due = { template_id: number; name: string; voucher_type: string; period: string; period_label: string; date: string; amount: number; auto_post: boolean };
+type Line = { debit_account: string | null; credit_account: string | null; amount: number | null; description: string; partner_id: number | null; job_id: number | null };
+type Edit = {
+  id: number | null; name: string; voucher_type: string; partner_id: number | null; contact_person: string; description: string; header_account: string | null;
+  bank_account_id: number | null; frequency: string; day_of_month: number; start_date: string; end_date: string | null; auto_post: boolean; is_active: boolean; lines: Line[];
+};
+type Run = { period: string; run_date: string; skipped: boolean; voucher_id: number | null; voucher_no: string | null; status: string | null; total_amount: number | null };
+
+const TYPE: Record<string, string> = { PT: 'Phiếu thu', PC: 'Phiếu chi', BC: 'Giấy báo có', BN: 'Giấy báo nợ', PK: 'Phiếu kế toán' };
+const FREQ: Record<string, string> = { monthly: 'Hàng tháng', quarterly: 'Hàng quý', yearly: 'Hàng năm' };
+const dueKey = (d: { template_id: number; period: string }) => `${d.template_id}|${d.period}`;
+
+function blank(): Edit {
+  const t = new Date();
+  return {
+    id: null, name: '', voucher_type: 'PK', partner_id: null, contact_person: '', description: '{ky}', header_account: null, bank_account_id: null,
+    frequency: 'monthly', day_of_month: 0, start_date: new Date(t.getFullYear(), t.getMonth(), 1).toISOString().slice(0, 10), end_date: null, auto_post: true, is_active: true,
+    lines: [{ debit_account: null, credit_account: null, amount: null, description: '', partner_id: null, job_id: null }],
+  };
+}
+
+export function RecurringVoucherScreen() {
+  const accounts = useCatalog('accounts');
+  const partners = useCatalog('partners');
+  const banks = useCatalog('bank-accounts');
+  const jobs = useCatalog('jobs');
+  const accOpts = useMemo<ComboOption[]>(() => accounts.filter((a) => a.is_detail && a.is_active).map((a) => ({ value: a.code, code: a.code, label: a.name })), [accounts]);
+  const cashOpts = useMemo(() => accOpts.filter((a) => a.value.startsWith('111')), [accOpts]);
+  const partnerOpts = useMemo<ComboOption[]>(() => partners.filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
+  const bankOpts = useMemo<ComboOption[]>(() => banks.map((b) => ({ value: String(b.id), code: b.code, label: `${b.account_no} — ${b.bank_name}` })), [banks]);
+  const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
+
+  const [tpls, setTpls] = useState<Tpl[]>([]);
+  const [due, setDue] = useState<Due[]>([]);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [sel, setSel] = useState<number | null>(null);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const [fromNo, setFromNo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const canEdit = can('voucher.edit');
+
+  async function load() {
+    try {
+      const [t, d] = await Promise.all([get<Tpl[]>('/voucher-templates'), get<Due[]>('/voucher-templates/due')]);
+      setTpls(t);
+      setDue(d);
+      setPicked(new Set(d.map(dueKey)));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    if (!sel) { setRuns([]); return; }
+    get<{ runs: Run[] }>(`/voucher-templates/${sel}`).then((d) => setRuns(d.runs), () => setRuns([]));
+  }, [sel, tpls]);
+
+  async function openEdit(id: number) {
+    try {
+      const d = await get<Edit & { start_date: string; end_date: string | null; lines: Line[] }>(`/voucher-templates/${id}`);
+      setEdit({ ...d, contact_person: d.contact_person ?? '', description: d.description ?? '', start_date: d.start_date.slice(0, 10), end_date: d.end_date?.slice(0, 10) ?? null,
+        lines: d.lines.map((l) => ({ ...l, description: l.description ?? '' })) });
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  async function save() {
+    if (!edit) return;
+    setBusy(true);
+    try {
+      const body = { ...edit, lines: edit.lines.filter((l) => l.amount).map((l) => ({ ...l, amount: l.amount ?? 0 })) };
+      const r = edit.id ? await put<{ id: number }>(`/voucher-templates/${edit.id}`, body) : await post<{ id: number }>('/voucher-templates', body);
+      toast('Đã lưu mẫu chứng từ định kỳ.');
+      setEdit(null);
+      setSel(r.id);
+      await load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function fromVoucher() {
+    if (!fromNo) return;
+    try {
+      const r = await post<{ id: number }>('/voucher-templates/from-voucher', { voucher_no: fromNo, name: null });
+      setFromNo(null);
+      await load();
+      setSel(r.id);
+      await openEdit(r.id);
+      toast('Đã tạo mẫu từ chứng từ — kiểm tra lịch lập rồi Lưu.');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  async function generate() {
+    const items = due.filter((d) => picked.has(dueKey(d))).map((d) => ({ template_id: d.template_id, period: d.period }));
+    if (!items.length) return;
+    setBusy(true);
+    try {
+      const r = await post<{ created: number; results: { ok: boolean; message: string; voucher_no: string | null; period: string; template_id: number }[] }>('/voucher-templates/generate', { items });
+      const bad = r.results.filter((x) => !x.ok);
+      toast(`Đã lập ${r.created} chứng từ.${bad.length ? ` ${bad.length} kỳ lỗi.` : ''}`, bad.length ? 'error' : undefined);
+      for (const b of bad.slice(0, 3)) toast(`${tpls.find((t) => t.id === b.template_id)?.name ?? ''} ${b.period}: ${b.message}`, 'error');
+      await load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function skip(d: Due) {
+    if (!(await confirmDialog(`Bỏ qua kỳ ${d.period_label} của "${d.name}"? Kỳ này sẽ không lập chứng từ.`, { okText: 'Bỏ qua kỳ' }))) return;
+    try {
+      await post('/voucher-templates/skip', { template_id: d.template_id, period: d.period });
+      await load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  async function remove() {
+    const t = tpls.find((x) => x.id === sel);
+    if (!t || !(await confirmDialog(`Xoá mẫu "${t.name}"? Các chứng từ đã lập vẫn giữ nguyên.`, { danger: true, okText: 'Xoá' }))) return;
+    try {
+      await del(`/voucher-templates/${t.id}`);
+      setSel(null);
+      await load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  const columns = useMemo<Column<Tpl>[]>(() => [
+    { key: 'name', title: 'Tên mẫu', width: 220 },
+    { key: 'voucher_type', title: 'Loại', width: 110, value: (r) => TYPE[r.voucher_type] },
+    { key: 'frequency', title: 'Lặp lại', width: 150, value: (r) => `${FREQ[r.frequency]}, ${r.day_of_month ? `ngày ${r.day_of_month}` : 'cuối tháng'}` },
+    { key: 'amount', title: 'Số tiền', width: 120, align: 'right', value: (r) => r.amount, render: (r) => fmtMoney(r.amount) },
+    {
+      key: 'due', title: 'Đến hạn', width: 80, align: 'right', value: (r) => r.due,
+      render: (r) => (r.due ? <span className="badge badge-warn">{r.due} kỳ</span> : r.is_active ? '' : <span className="badge">ngừng</span>),
+    },
+    { key: 'next_date', title: 'Lần tới', width: 95, value: (r) => (r.next_date ? fmtDate(r.next_date) : r.is_active ? 'hết hạn' : '') },
+    { key: 'last_period', title: 'Kỳ lập gần nhất', width: 110 },
+    { key: 'partner', title: 'Đối tượng', width: 180 },
+    { key: 'auto_post', title: 'Ghi sổ', width: 70, value: (r) => (r.auto_post ? 'tự động' : 'để nháp') },
+  ], []);
+
+  const total = due.filter((d) => picked.has(dueKey(d))).reduce((s, d) => s + d.amount, 0);
+
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEdit(blank())}><Plus size={14} /> Thêm mẫu</button>
+        <button className="btn" disabled={!canEdit} onClick={() => setFromNo('')}><Copy size={14} /> Tạo từ chứng từ có sẵn</button>
+        <button className="btn" disabled={!canEdit || !sel} onClick={() => sel && openEdit(sel)}><Pencil size={14} /> Sửa</button>
+        <button className="btn" disabled={!canEdit || !sel} onClick={remove}><Trash2 size={14} /> Xoá</button>
+        <span className="grow" />
+        <button className="btn" onClick={load}><RefreshCw size={14} /> Tải lại</button>
+      </div>
+
+      <div className="card" style={{ flexShrink: 0, padding: 10 }}>
+        <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <CalendarClock size={16} /> Đến hạn lập ({due.length} kỳ)
+          <span className="grow" />
+          {due.length > 0 && <span className="muted small">Đã chọn {picked.size} kỳ · {fmtMoney(total)}</span>}
+          <button className="btn btn-primary btn-sm" disabled={!canEdit || busy || picked.size === 0} onClick={generate}><FilePlus2 size={13} /> Lập chứng từ đã chọn</button>
+        </div>
+        {due.length === 0 ? <div className="muted small">Không có kỳ nào đến hạn — các mẫu đã lập đủ đến hôm nay.</div> : (
+          <div style={{ maxHeight: 210, overflow: 'auto' }}>
+            <table className="plain-table">
+              <thead><tr>
+                <th style={{ width: 30 }}><input type="checkbox" checked={picked.size === due.length} onChange={(e) => setPicked(e.target.checked ? new Set(due.map(dueKey)) : new Set())} /></th>
+                <th>Mẫu</th><th style={{ width: 110 }}>Loại</th><th style={{ width: 130 }}>Kỳ</th><th style={{ width: 100 }}>Ngày lập</th><th className="r" style={{ width: 130 }}>Số tiền</th>
+                <th style={{ width: 90 }}>Ghi sổ</th><th style={{ width: 90 }} />
+              </tr></thead>
+              <tbody>
+                {due.map((d) => (
+                  <tr key={dueKey(d)}>
+                    <td><input type="checkbox" checked={picked.has(dueKey(d))} onChange={(e) => {
+                      const n = new Set(picked); if (e.target.checked) n.add(dueKey(d)); else n.delete(dueKey(d)); setPicked(n);
+                    }} /></td>
+                    <td>{d.name}</td><td>{TYPE[d.voucher_type]}</td><td>{d.period_label}</td><td>{fmtDate(d.date)}</td><td className="r">{fmtMoney(d.amount)}</td>
+                    <td>{d.auto_post ? 'tự động' : 'để nháp'}</td>
+                    <td><button className="link-btn" disabled={!canEdit} onClick={() => skip(d)}><SkipForward size={12} /> Bỏ qua kỳ</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="split-fill" style={{ flexDirection: 'row', gap: 10 }}>
+        <div style={{ flex: 3, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+          <DataGrid rows={tpls} columns={columns} rowKey={(r) => r.id} selectedKey={sel ?? undefined} onSelect={(r) => setSel(r.id)} onOpen={(r) => canEdit && openEdit(r.id)}
+            storageKey="voucher-templates" exportName="Chung tu dinh ky"
+            emptyText="Chưa có mẫu. Thêm mẫu cho các khoản lặp lại hàng tháng (thuê nhà, khấu hao ngoài sổ TSCĐ, phân bổ, phí dịch vụ…) hoặc tạo từ một chứng từ đã lập." />
+        </div>
+        <div className="card" style={{ flex: 1, minWidth: 260, overflow: 'auto', padding: 10 }}>
+          <div className="card-title">Các kỳ đã lập</div>
+          {!sel ? <div className="muted small">Chọn một mẫu để xem.</div> : runs.length === 0 ? <div className="muted small">Chưa lập kỳ nào.</div> : (
+            <table className="plain-table">
+              <thead><tr><th>Kỳ</th><th>Ngày</th><th>Chứng từ</th></tr></thead>
+              <tbody>
+                {runs.map((r) => (
+                  <tr key={r.period}><td>{r.period}</td><td>{fmtDate(r.run_date)}</td>
+                    <td>{r.skipped ? <span className="muted">bỏ qua</span> : `${r.voucher_no ?? ''}${r.status === 'draft' ? ' (nháp)' : ''}`}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      {fromNo !== null && (
+        <Dialog title="Tạo mẫu từ chứng từ có sẵn" onClose={() => setFromNo(null)} width={440}
+          footer={<><button className="btn" onClick={() => setFromNo(null)}>Đóng</button><button className="btn btn-primary" disabled={!fromNo} onClick={fromVoucher}>Tạo mẫu</button></>}>
+          <div className="muted small" style={{ marginBottom: 8 }}>Nhập số phiếu thu, phiếu chi, giấy báo có / nợ hoặc phiếu kế toán đã lập. Mẫu chép đầu phiếu và các dòng hạch toán, lặp lại hàng tháng từ tháng sau.</div>
+          <input className="inp" autoFocus value={fromNo} placeholder="VD: PK26030001" onChange={(e) => setFromNo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && fromVoucher()} />
+        </Dialog>
+      )}
+
+      {edit && (
+        <Dialog title={edit.id ? 'Sửa mẫu chứng từ định kỳ' : 'Thêm mẫu chứng từ định kỳ'} onClose={() => setEdit(null)} width={980}
+          footer={<><button className="btn" onClick={() => setEdit(null)}>Đóng</button><button className="btn btn-primary" disabled={busy} onClick={save}>Lưu mẫu</button></>}>
+          <div style={{ display: 'grid', gridTemplateColumns: '120px minmax(0, 1fr) 120px minmax(0, 1fr)', gap: '8px 12px', alignItems: 'center' }}>
+            <label>Tên mẫu</label><input className="inp" value={edit.name} placeholder="VD: Tiền thuê văn phòng" onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+            <label>Loại chứng từ</label>
+            <select className="inp" value={edit.voucher_type} onChange={(e) => setEdit({ ...edit, voucher_type: e.target.value })}>
+              {Object.entries(TYPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+            <label>Đối tượng</label>
+            <Combo value={edit.partner_id ? String(edit.partner_id) : null} options={partnerOpts} allowClear dropdownWidth={420} onChange={(v) => setEdit({ ...edit, partner_id: v ? Number(v) : null })} />
+            {edit.voucher_type === 'BC' || edit.voucher_type === 'BN' ? (<>
+              <label>Tài khoản NH</label>
+              <Combo value={edit.bank_account_id ? String(edit.bank_account_id) : null} options={bankOpts} onChange={(v) => setEdit({ ...edit, bank_account_id: v ? Number(v) : null })} />
+            </>) : edit.voucher_type === 'PT' || edit.voucher_type === 'PC' ? (<>
+              <label>TK tiền mặt</label>
+              <Combo value={edit.header_account ?? '1111'} options={cashOpts} showValue onChange={(v) => setEdit({ ...edit, header_account: v })} />
+            </>) : (<><span /><span /></>)}
+            <label>Diễn giải</label>
+            <input className="inp" value={edit.description} title="{ky} = tháng 03/2026 / quý 1/2026 / năm 2026; {thang} = 03/2026; {nam} = 2026"
+              onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
+            <label>Người nộp / nhận</label><input className="inp" value={edit.contact_person} onChange={(e) => setEdit({ ...edit, contact_person: e.target.value })} />
+            <label>Lặp lại</label>
+            <span style={{ display: 'flex', gap: 6 }}>
+              <select className="inp" style={{ flex: 1 }} value={edit.frequency} onChange={(e) => setEdit({ ...edit, frequency: e.target.value })}>
+                {Object.entries(FREQ).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+              <select className="inp" style={{ flex: 1 }} value={edit.day_of_month} onChange={(e) => setEdit({ ...edit, day_of_month: Number(e.target.value) })}>
+                <option value={0}>ngày cuối tháng</option>
+                {Array.from({ length: 31 }, (_, k) => <option key={k + 1} value={k + 1}>ngày {k + 1}</option>)}
+              </select>
+            </span>
+            <label>Từ ngày / đến ngày</label>
+            <span className="row-inline" style={{ gap: 6 }}>
+              <DateInput value={edit.start_date} onChange={(v) => setEdit({ ...edit, start_date: v ?? isoToday() })} />
+              <DateInput value={edit.end_date} onChange={(v) => setEdit({ ...edit, end_date: v })} />
+            </span>
+            <label />
+            <span className="row-inline" style={{ gap: 16 }}>
+              <label className="tb-field"><input type="checkbox" checked={edit.auto_post} onChange={(e) => setEdit({ ...edit, auto_post: e.target.checked })} /> Ghi sổ khi lập</label>
+              <label className="tb-field"><input type="checkbox" checked={edit.is_active} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} /> Đang dùng</label>
+            </span>
+          </div>
+          <div className="muted small" style={{ margin: '8px 0 4px' }}>
+            Diễn giải có thể dùng <b>{'{ky}'}</b> (tháng 03/2026, quý 1/2026, năm 2026), <b>{'{thang}'}</b>, <b>{'{nam}'}</b> — tự điền theo kỳ khi lập.
+            {edit.voucher_type !== 'PK' && ' Phiếu thu / báo có chỉ nhập TK Có, phiếu chi / báo nợ chỉ nhập TK Nợ (TK tiền lấy ở đầu phiếu).'}
+          </div>
+          <table className="plain-table">
+            <thead><tr><th style={{ width: 28 }}>#</th><th>Diễn giải dòng</th><th style={{ width: 150 }}>TK Nợ</th><th style={{ width: 150 }}>TK Có</th>
+              <th className="r" style={{ width: 130 }}>Số tiền</th><th style={{ width: 170 }}>Đối tượng</th><th style={{ width: 130 }}>Vụ việc</th><th style={{ width: 32 }} /></tr></thead>
+            <tbody>
+              {edit.lines.map((l, i) => {
+                const set = (p: Partial<Line>) => setEdit({ ...edit, lines: edit.lines.map((x, k) => (k === i ? { ...x, ...p } : x)) });
+                const debitLocked = edit.voucher_type === 'PT' || edit.voucher_type === 'BC';
+                const creditLocked = edit.voucher_type === 'PC' || edit.voucher_type === 'BN';
+                return (
+                  <tr key={i}>
+                    <td>{i + 1}</td>
+                    <td><input className="inp" value={l.description} onChange={(e) => set({ description: e.target.value })} /></td>
+                    <td>{debitLocked ? <span className="muted small">TK tiền</span> : <Combo value={l.debit_account} options={accOpts} showValue dropdownWidth={360} onChange={(v) => set({ debit_account: v })} />}</td>
+                    <td>{creditLocked ? <span className="muted small">TK tiền</span> : <Combo value={l.credit_account} options={accOpts} showValue dropdownWidth={360} onChange={(v) => set({ credit_account: v })} />}</td>
+                    <td><MoneyInput value={l.amount} onChange={(v) => set({ amount: v })} /></td>
+                    <td><Combo value={l.partner_id ? String(l.partner_id) : null} options={partnerOpts} showValue allowClear dropdownWidth={380} onChange={(v) => set({ partner_id: v ? Number(v) : null })} /></td>
+                    <td><Combo value={l.job_id ? String(l.job_id) : null} options={jobOpts} showValue allowClear dropdownWidth={320} onChange={(v) => set({ job_id: v ? Number(v) : null })} /></td>
+                    <td><button className="icon-btn" title="Bỏ dòng" onClick={() => setEdit({ ...edit, lines: edit.lines.filter((_, k) => k !== i) })}><Trash2 size={13} /></button></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <button className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setEdit({ ...edit, lines: [...edit.lines, { debit_account: null, credit_account: null, amount: null, description: '', partner_id: null, job_id: null }] })}>
+            <Plus size={12} /> Thêm dòng</button>
+          <span className="muted small" style={{ marginLeft: 10 }}>Tổng: {fmtMoney(edit.lines.reduce((s, l) => s + (l.amount ?? 0), 0))}</span>
+        </Dialog>
+      )}
+    </div>
+  );
+}

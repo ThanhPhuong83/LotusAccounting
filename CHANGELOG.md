@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Chứng từ định kỳ
+- Màn **Chứng từ định kỳ** (Tổng hợp › Chứng từ): mẫu phiếu kế toán, phiếu thu / chi, giấy báo có / nợ lặp lại hàng tháng, quý, năm (ngày cố định hoặc
+  cuối tháng, từ ngày – đến ngày); diễn giải tự điền theo kỳ ({ky} → "tháng 03/2026").
+- Khung **Đến hạn lập** liệt kê mọi kỳ chưa lập; chọn rồi **Lập chứng từ** một bấm (ghi sổ luôn hoặc để nháp theo mẫu), bỏ qua kỳ không cần.
+- **Tạo mẫu từ chứng từ có sẵn** chỉ cần gõ số chứng từ. Xoá chứng từ đã lập thì kỳ đó đến hạn lại; kỳ bị khoá sổ báo lỗi riêng, kỳ khác vẫn lập.
+
 ## 2026-12-08 — Kiểm kê quỹ tiền mặt
 - Màn **Kiểm kê quỹ tiền mặt** (Tiền › Nghiệp vụ): đếm theo mệnh giá (đủ các mệnh giá đang lưu hành, thêm mệnh giá khác), số dư sổ quỹ tự lấy tại ngày
   kiểm kê, chênh lệch thừa / thiếu, ban kiểm kê, lý do, kết luận; nhắc chứng từ tiền mặt chưa ghi sổ.

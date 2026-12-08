@@ -23,6 +23,7 @@ import { CombinedFinancialScreen } from './period/CombinedFinancialScreen';
 import { BankReconScreen } from './cash/BankReconScreen';
 import { VoucherImportScreen } from './cash/VoucherImportScreen';
 import { CashCountScreen } from './cash/CashCountScreen';
+import { RecurringVoucherScreen } from './gl/RecurringVoucherScreen';
 import { AssemblyScreen } from './inventory/AssemblyScreen';
 import { PurchaseXmlScreen } from './purchase/PurchaseXmlScreen';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
@@ -98,6 +99,7 @@ export const SCREENS: ScreenDef[] = [
 
   // ---- Tổng hợp
   { key: 'gl/journal-vouchers', title: 'Phiếu kế toán', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'pk but toan', render: () => <VoucherScreen type="PK" /> },
+  { key: 'gl/recurring-vouchers', title: 'Chứng từ định kỳ', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'but toan dinh ky lap lai hang thang thue nha phan bo mau chung tu lap tu dong', render: () => <RecurringVoucherScreen /> },
   { key: 'gl/post-batch', title: 'Chuyển các giao dịch vào sổ cái', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'ghi so hang loat chung tu nhap', render: () => <PostBatchScreen /> },
   { key: 'gl/reversals', title: 'Bút toán huỷ', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'dao but toan huy chung tu', render: () => <ReversalScreen /> },
   { key: 'gl/print-batch', title: 'In phiếu kế toán tổng hợp', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'in hang loat phieu ke toan pdf', render: () => <CashPrintBatchScreen defaultType="PK" /> },

@@ -1,0 +1,341 @@
+using System.Data;
+using Dapper;
+using Npgsql;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record VoucherTemplateLineInput(string? DebitAccount, string? CreditAccount, decimal Amount, string? Description, int? PartnerId, int? JobId);
+public sealed record VoucherTemplateInput(string Name, string VoucherType, int? PartnerId, string? ContactPerson, string? Description, string? HeaderAccount,
+    int? BankAccountId, string Frequency, int DayOfMonth, DateTime StartDate, DateTime? EndDate, bool AutoPost, bool IsActive, List<VoucherTemplateLineInput> Lines);
+public sealed record TemplateFromVoucherInput(string VoucherNo, string? Name);
+public sealed record TemplatePeriod(int TemplateId, string Period);
+public sealed record TemplateGenerateInput(List<TemplatePeriod> Items);
+
+/// <summary>
+/// Chứng từ định kỳ: mẫu (đầu phiếu + dòng hạch toán + lịch tháng / quý / năm), danh sách kỳ đến hạn, lập chứng từ cho các kỳ đã chọn, bỏ qua kỳ.
+/// Mẫu được kiểm như chứng từ thật (lưu thử rồi huỷ) để lúc lập không vướng lỗi tài khoản, đối tượng.
+/// </summary>
+public static class VoucherTemplateEndpoints
+{
+    private static readonly string[] Types = ["PT", "PC", "BC", "BN", "PK"];
+
+    private sealed record TplRow(int Id, string Name, string VoucherType, int? PartnerId, string? ContactPerson, string? Description, string? HeaderAccount,
+        int? BankAccountId, string Frequency, int DayOfMonth, DateTime StartDate, DateTime? EndDate, bool AutoPost, bool IsActive);
+
+    private sealed record LineRow(string? DebitAccount, string? CreditAccount, decimal Amount, string? Description, int? PartnerId, int? JobId);
+
+    public sealed record GenResult(int TemplateId, string Period, bool Ok, string Message, string? VoucherNo);
+
+    public sealed record DueItem(int TemplateId, string Name, string VoucherType, string Period, string PeriodLabel, DateTime Date, decimal Amount, bool AutoPost);
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("/voucher-templates").RequireAuthorization().CompanyScope();
+
+        g.MapGet("", async (HttpContext ctx, Db db) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var tpls = await Templates(conn, null, companyId, null);
+            var totals = (await conn.QueryAsync<(int Id, decimal Amount, int Lines)>("""
+                select t.id, coalesce(sum(l.amount), 0), count(l.id)::int from voucher_templates t left join voucher_template_lines l on l.template_id = t.id
+                where t.company_id = @companyId group by t.id
+                """, new { companyId })).ToDictionary(x => x.Id);
+            var runs = (await conn.QueryAsync<(int TemplateId, string Period, DateTime RunDate)>("""
+                select r.template_id, r.period, r.run_date::timestamp from voucher_template_runs r join voucher_templates t on t.id = r.template_id where t.company_id = @companyId
+                """, new { companyId })).ToLookup(x => x.TemplateId);
+            var partners = await PartnerNames(conn, companyId, tpls.Select(t => t.PartnerId));
+            var today = DateTime.Today;
+            return Results.Ok(tpls.Select(t =>
+            {
+                var rule = new RecurringVoucher.Rule(t.Frequency, t.DayOfMonth, t.StartDate, t.EndDate);
+                var done = runs[t.Id].Select(r => r.Period).ToHashSet();
+                var due = t.IsActive ? RecurringVoucher.Occurrences(rule, today).Count(o => !done.Contains(o.Period)) : 0;
+                var last = runs[t.Id].OrderByDescending(r => r.RunDate).FirstOrDefault();
+                var next = t.IsActive ? RecurringVoucher.Next(rule, last.RunDate == default ? t.StartDate.AddDays(-1) : last.RunDate) : null;
+                return new
+                {
+                    id = t.Id, name = t.Name, voucher_type = t.VoucherType, partner = t.PartnerId is int p ? partners.GetValueOrDefault(p) : null, description = t.Description,
+                    frequency = t.Frequency, day_of_month = t.DayOfMonth, start_date = t.StartDate, end_date = t.EndDate, auto_post = t.AutoPost, is_active = t.IsActive,
+                    amount = totals.GetValueOrDefault(t.Id).Amount, lines = totals.GetValueOrDefault(t.Id).Lines, due,
+                    last_period = last.Period, next_date = next?.Date,
+                };
+            }));
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapGet("/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var t = (await Templates(conn, null, companyId, id)).SingleOrDefault() ?? throw new ErpException("Không tìm thấy mẫu chứng từ định kỳ.", 404);
+            var lines = await Lines(conn, null, id);
+            var runs = await conn.QueryAsync("""
+                select r.period, r.run_date::timestamp as run_date, r.skipped, r.voucher_id, v.voucher_no, v.status, v.total_amount
+                from voucher_template_runs r left join vouchers v on v.id = r.voucher_id where r.template_id = @id order by r.run_date desc
+                """, new { id });
+            return Results.Ok(new
+            {
+                id = t.Id, name = t.Name, voucher_type = t.VoucherType, partner_id = t.PartnerId, contact_person = t.ContactPerson, description = t.Description,
+                header_account = t.HeaderAccount, bank_account_id = t.BankAccountId, frequency = t.Frequency, day_of_month = t.DayOfMonth, start_date = t.StartDate,
+                end_date = t.EndDate, auto_post = t.AutoPost, is_active = t.IsActive,
+                lines = lines.Select(l => new { debit_account = l.DebitAccount, credit_account = l.CreditAccount, amount = l.Amount, description = l.Description,
+                    partner_id = l.PartnerId, job_id = l.JobId }),
+                runs,
+            });
+        }).RequirePerm(Perm.VoucherView);
+
+        // Các kỳ đến hạn (ngày lập ≤ until, mặc định hôm nay) chưa lập / chưa bỏ qua của mọi mẫu đang dùng.
+        g.MapGet("/due", async (HttpContext ctx, Db db, DateTime? until) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await DueAsync(conn, companyId, (until ?? DateTime.Today).Date));
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapPost("", async (HttpContext ctx, Db db, VoucherService vouchers, VoucherTemplateInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await Validate(conn, tx, companyId, ctx.UserId(), vouchers, i);
+            var id = await conn.ExecuteScalarAsync<int>("""
+                insert into voucher_templates(company_id, name, voucher_type, partner_id, contact_person, description, header_account, bank_account_id,
+                    frequency, day_of_month, start_date, end_date, auto_post, is_active, created_by)
+                values (@companyId, @Name, @VoucherType, @PartnerId, @ContactPerson, @Description, @HeaderAccount, @BankAccountId,
+                    @Frequency, @DayOfMonth, @StartDate::date, @EndDate::date, @AutoPost, @IsActive, @uid) returning id
+                """, Params(companyId, ctx.UserId(), i), tx);
+            await SaveLines(conn, tx, id, i.Lines);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "voucher-template", id, i.Name);
+            await tx.CommitAsync();
+            return Results.Ok(new { id });
+        }).RequirePerm(Perm.VoucherEdit);
+
+        g.MapPut("/{id:int}", async (HttpContext ctx, Db db, VoucherService vouchers, int id, VoucherTemplateInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            _ = (await Templates(conn, tx, companyId, id)).SingleOrDefault() ?? throw new ErpException("Không tìm thấy mẫu chứng từ định kỳ.", 404);
+            await Validate(conn, tx, companyId, ctx.UserId(), vouchers, i);
+            await conn.ExecuteAsync("""
+                update voucher_templates set name = @Name, voucher_type = @VoucherType, partner_id = @PartnerId, contact_person = @ContactPerson,
+                    description = @Description, header_account = @HeaderAccount, bank_account_id = @BankAccountId, frequency = @Frequency,
+                    day_of_month = @DayOfMonth, start_date = @StartDate::date, end_date = @EndDate::date, auto_post = @AutoPost, is_active = @IsActive
+                where id = @id
+                """, new DynamicParameters(Params(companyId, ctx.UserId(), i)).Also(p => p.Add("id", id)), tx);
+            await conn.ExecuteAsync("delete from voucher_template_lines where template_id = @id", new { id }, tx);
+            await SaveLines(conn, tx, id, i.Lines);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "voucher-template", id, i.Name);
+            await tx.CommitAsync();
+            return Results.Ok(new { id });
+        }).RequirePerm(Perm.VoucherEdit);
+
+        g.MapDelete("/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var name = await conn.ExecuteScalarAsync<string?>("delete from voucher_templates where id = @id and company_id = @companyId returning name", new { id, companyId })
+                       ?? throw new ErpException("Không tìm thấy mẫu chứng từ định kỳ.", 404);
+            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "delete", "voucher-template", id, name);
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+
+        // Tạo mẫu từ chứng từ có sẵn (phiếu thu / chi / báo có / báo nợ / phiếu kế toán): chép đầu phiếu + dòng, lịch hàng tháng từ tháng sau.
+        g.MapPost("/from-voucher", async (HttpContext ctx, Db db, TemplateFromVoucherInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var v = await conn.QuerySingleOrDefaultAsync<(long Id, string Type, DateTime Date, int? PartnerId, string? Contact, string? Desc, string? Header, int? Bank)?>("""
+                select id, voucher_type, voucher_date::timestamp, partner_id, contact_person, description, header_account, bank_account_id from vouchers
+                where company_id = @companyId and upper(voucher_no) = upper(@no) and voucher_type = any(@types) order by voucher_date desc limit 1
+                """, new { companyId, no = i.VoucherNo?.Trim() ?? "", types = Types }, tx)
+                ?? throw new ErpException($"Không có phiếu thu, phiếu chi, giấy báo có / nợ hoặc phiếu kế toán số \"{i.VoucherNo}\".");
+            var lines = (await conn.QueryAsync<LineRow>("""
+                select debit_account as "DebitAccount", credit_account as "CreditAccount", amount as "Amount", description as "Description",
+                       partner_id as "PartnerId", job_id as "JobId"
+                from voucher_lines where voucher_id = @id order by line_no
+                """, new { id = v.Id }, tx)).ToList();
+            if (lines.Count == 0) throw new ErpException("Chứng từ không có dòng hạch toán.");
+            var start = new DateTime(v.Date.Year, v.Date.Month, 1).AddMonths(1);
+            var day = v.Date.Day == DateTime.DaysInMonth(v.Date.Year, v.Date.Month) ? 0 : v.Date.Day;
+            var name = string.IsNullOrWhiteSpace(i.Name) ? (v.Desc ?? $"Theo chứng từ {i.VoucherNo}") : i.Name.Trim();
+            if (name.Length > 200) name = name[..200];
+            var id = await conn.ExecuteScalarAsync<int>("""
+                insert into voucher_templates(company_id, name, voucher_type, partner_id, contact_person, description, header_account, bank_account_id,
+                    frequency, day_of_month, start_date, auto_post, created_by)
+                values (@companyId, @name, @type, @partner, @contact, @desc, @header, @bank, 'monthly', @day, @start::date, true, @uid) returning id
+                """, new { companyId, name, type = v.Type, partner = v.PartnerId, contact = v.Contact, desc = v.Desc, header = v.Header,
+                bank = v.Bank, day, start, uid = ctx.UserId() }, tx);
+            var cashDebit = v.Type is "PT" or "BC";
+            var cashCredit = v.Type is "PC" or "BN";
+            await SaveLines(conn, tx, id, lines.Select(l => new VoucherTemplateLineInput(cashDebit ? null : l.DebitAccount, cashCredit ? null : l.CreditAccount,
+                l.Amount, l.Description, l.PartnerId, l.JobId)).ToList());
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "voucher-template", id, $"{name} (từ {i.VoucherNo})");
+            await tx.CommitAsync();
+            return Results.Ok(new { id });
+        }).RequirePerm(Perm.VoucherEdit);
+
+        // Lập chứng từ cho các kỳ đã chọn: mỗi kỳ trong savepoint riêng (kỳ lỗi không chặn kỳ khác), trả kết quả từng kỳ.
+        g.MapPost("/generate", async (HttpContext ctx, Db db, VoucherService vouchers, TemplateGenerateInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            var userId = ctx.UserId();
+            var canPost = ctx.User.HasPerm(Perm.VoucherPost);
+            if (i.Items is not { Count: > 0 }) throw new ErpException("Chưa chọn kỳ cần lập.");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('voucher-templates:' || @companyId))", new { companyId }, tx);
+            var due = (await DueAsync(conn, companyId, DateTime.Today.AddYears(1), tx)).ToDictionary(d => (d.TemplateId, d.Period));
+            var results = new List<GenResult>();
+            foreach (var item in i.Items.DistinctBy(x => (x.TemplateId, x.Period)))
+            {
+                if (!due.TryGetValue((item.TemplateId, item.Period), out var d))
+                {
+                    results.Add(new GenResult(item.TemplateId, item.Period, false, "Kỳ không còn chờ lập (đã lập, đã bỏ qua hoặc mẫu ngừng dùng).", null));
+                    continue;
+                }
+                var t = (await Templates(conn, tx, companyId, d.TemplateId)).Single();
+                var lines = await Lines(conn, tx, t.Id);
+                var post = t.AutoPost && canPost;
+                await tx.SaveAsync("g");
+                try
+                {
+                    var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, Input(t, lines, d.Date, post));
+                    await conn.ExecuteAsync("insert into voucher_template_runs(template_id, period, run_date, voucher_id) values (@tid, @p, @d::date, @vid)",
+                        new { tid = t.Id, p = d.Period, d = d.Date, vid }, tx);
+                    await tx.ReleaseAsync("g");
+                    var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
+                    results.Add(new GenResult(t.Id, d.Period, true, post ? "Đã lập và ghi sổ." : "Đã lập (chưa ghi sổ).", no));
+                }
+                catch (Exception e) when (e is ErpException or PostgresException)
+                {
+                    await tx.RollbackAsync("g");
+                    results.Add(new GenResult(t.Id, d.Period, false, e is ErpException ee ? ee.Message : ((PostgresException)e).MessageText, null));
+                }
+            }
+            var created = results.Count(r => r.Ok);
+            if (created > 0) await Audit.WriteAsync(conn, tx, companyId, userId, "generate", "voucher-template", null, $"{created} chứng từ định kỳ");
+            await tx.CommitAsync();
+            return Results.Ok(new
+            {
+                created,
+                results = results.Select(r => new { template_id = r.TemplateId, period = r.Period, ok = r.Ok, message = r.Message, voucher_no = r.VoucherNo }),
+            });
+        }).RequirePerm(Perm.VoucherEdit);
+
+        g.MapPost("/skip", async (HttpContext ctx, Db db, TemplatePeriod i) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var due = (await DueAsync(conn, companyId, DateTime.Today.AddYears(1))).FirstOrDefault(d => d.TemplateId == i.TemplateId && d.Period == i.Period)
+                      ?? throw new ErpException("Kỳ không còn chờ lập.");
+            await conn.ExecuteAsync("insert into voucher_template_runs(template_id, period, run_date, skipped) values (@tid, @p, @d::date, true)",
+                new { tid = i.TemplateId, p = i.Period, d = due.Date });
+            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "skip", "voucher-template", i.TemplateId, i.Period);
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+    }
+
+    /// <summary>Kỳ đến hạn chưa lập của mọi mẫu đang dùng (dùng cả ở màn Việc cần làm).</summary>
+    internal static async Task<List<DueItem>> DueAsync(IDbConnection conn, int companyId, DateTime until, IDbTransaction? tx = null)
+    {
+        var tpls = (await Templates(conn, tx, companyId, null)).Where(t => t.IsActive).ToList();
+        if (tpls.Count == 0) return [];
+        var done = (await conn.QueryAsync<(int TemplateId, string Period)>("""
+            select r.template_id, r.period from voucher_template_runs r join voucher_templates t on t.id = r.template_id where t.company_id = @companyId
+            """, new { companyId }, tx)).ToHashSet();
+        var amounts = (await conn.QueryAsync<(int Id, decimal Amount)>("""
+            select t.id, coalesce(sum(l.amount), 0) from voucher_templates t join voucher_template_lines l on l.template_id = t.id
+            where t.company_id = @companyId group by t.id
+            """, new { companyId }, tx)).ToDictionary(x => x.Id, x => x.Amount);
+        return tpls.SelectMany(t => RecurringVoucher.Occurrences(new RecurringVoucher.Rule(t.Frequency, t.DayOfMonth, t.StartDate, t.EndDate), until)
+                .Where(o => !done.Contains((t.Id, o.Period)))
+                .Select(o => new DueItem(t.Id, t.Name, t.VoucherType, o.Period, RecurringVoucher.PeriodLabel(o.Date, t.Frequency), o.Date,
+                    amounts.GetValueOrDefault(t.Id), t.AutoPost)))
+            .OrderBy(d => d.Date).ThenBy(d => d.Name).ToList();
+    }
+
+    private static VoucherInput Input(TplRow t, List<LineRow> lines, DateTime date, bool post)
+        => new(t.VoucherType, null, date, date, t.PartnerId, null, null, t.ContactPerson, RecurringVoucher.Fill(t.Description, date, t.Frequency), "VND", 1,
+            t.BankAccountId, t.HeaderAccount, 0, post,
+            lines.Select(l => new VoucherLineInput(l.DebitAccount, l.CreditAccount, l.Amount, RecurringVoucher.Fill(l.Description, date, t.Frequency), l.PartnerId, l.JobId)).ToList());
+
+    /// <summary>Kiểm mẫu: tên, loại, lịch, rồi lưu thử một chứng từ (ngày bắt đầu hoặc hôm nay nếu kỳ đó đã khoá) trong savepoint và huỷ.</summary>
+    private static async Task Validate(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, VoucherService vouchers, VoucherTemplateInput i)
+    {
+        if (string.IsNullOrWhiteSpace(i.Name)) throw new ErpException("Chưa nhập tên mẫu.");
+        if (i.Name.Trim().Length > 200) throw new ErpException("Tên mẫu tối đa 200 ký tự.");
+        if (!Types.Contains(i.VoucherType)) throw new ErpException("Loại chứng từ: phiếu thu, phiếu chi, giấy báo có, giấy báo nợ hoặc phiếu kế toán.");
+        if (i.Frequency is not ("monthly" or "quarterly" or "yearly")) throw new ErpException("Lặp lại: hàng tháng, hàng quý hoặc hàng năm.");
+        if (i.DayOfMonth is < 0 or > 31) throw new ErpException("Ngày lập trong tháng từ 1 đến 31 (0 = ngày cuối tháng).");
+        if (i.EndDate is DateTime e && e.Date < i.StartDate.Date) throw new ErpException("Ngày kết thúc trước ngày bắt đầu.");
+        if (i.Lines is not { Count: > 0 }) throw new ErpException("Mẫu phải có ít nhất một dòng hạch toán.");
+        if (i.Lines.Count > 200) throw new ErpException("Mẫu tối đa 200 dòng.");
+        var t = new TplRow(0, i.Name, i.VoucherType, i.PartnerId, i.ContactPerson, i.Description, i.HeaderAccount, i.BankAccountId, i.Frequency, i.DayOfMonth,
+            i.StartDate, i.EndDate, false, true);
+        var first = RecurringVoucher.Next(new RecurringVoucher.Rule(i.Frequency, i.DayOfMonth, i.StartDate, i.EndDate), i.StartDate.AddDays(-1))?.Date ?? i.StartDate;
+        var lines = i.Lines.Select(l => new LineRow(Clean(l.DebitAccount), Clean(l.CreditAccount), l.Amount, Clean(l.Description), l.PartnerId, l.JobId)).ToList();
+        foreach (var date in new[] { first, DateTime.Today })
+        {
+            await tx.SaveAsync("tpl");
+            try
+            {
+                await vouchers.SaveInTxAsync(conn, tx, companyId, userId, Input(t, lines, date, false));
+                await tx.RollbackAsync("tpl");
+                return;
+            }
+            catch (ErpException ex) when (date == first && (ex.Message.Contains("khoá sổ") || ex.Message.Contains("trước ngày bắt đầu sử dụng")))
+            {
+                await tx.RollbackAsync("tpl");   // kỳ đầu đã khoá / trước ngày dùng phần mềm → thử lại với ngày hôm nay
+            }
+            catch
+            {
+                await tx.RollbackAsync("tpl");
+                throw;
+            }
+        }
+    }
+
+    private static object Params(int companyId, int userId, VoucherTemplateInput i) => new
+    {
+        companyId, uid = userId, Name = i.Name.Trim(), i.VoucherType, i.PartnerId, ContactPerson = Clean(i.ContactPerson), Description = Clean(i.Description),
+        HeaderAccount = i.VoucherType is "PK" or "BC" or "BN" ? null : Clean(i.HeaderAccount), BankAccountId = i.VoucherType is "BC" or "BN" ? i.BankAccountId : null,
+        i.Frequency, i.DayOfMonth, StartDate = i.StartDate.Date, EndDate = i.EndDate?.Date, i.AutoPost, i.IsActive,
+    };
+
+    private static DynamicParameters Also(this DynamicParameters p, Action<DynamicParameters> add) { add(p); return p; }
+
+    private static async Task SaveLines(NpgsqlConnection conn, NpgsqlTransaction tx, int templateId, List<VoucherTemplateLineInput> lines)
+    {
+        for (var k = 0; k < lines.Count; k++)
+            await conn.ExecuteAsync("""
+                insert into voucher_template_lines(template_id, line_no, debit_account, credit_account, amount, description, partner_id, job_id)
+                values (@templateId, @no, @d, @c, @a, @desc, @p, @j)
+                """, new { templateId, no = k + 1, d = Clean(lines[k].DebitAccount), c = Clean(lines[k].CreditAccount), a = lines[k].Amount,
+                desc = Clean(lines[k].Description), p = lines[k].PartnerId, j = lines[k].JobId }, tx);
+    }
+
+    private static async Task<List<TplRow>> Templates(IDbConnection conn, IDbTransaction? tx, int companyId, int? id)
+        => (await conn.QueryAsync<TplRow>("""
+            select id as "Id", name as "Name", voucher_type as "VoucherType", partner_id as "PartnerId", contact_person as "ContactPerson", description as "Description",
+                   header_account as "HeaderAccount", bank_account_id as "BankAccountId", frequency as "Frequency", day_of_month as "DayOfMonth",
+                   start_date::timestamp as "StartDate", end_date::timestamp as "EndDate", auto_post as "AutoPost", is_active as "IsActive"
+            from voucher_templates where company_id = @companyId and (@id::int is null or id = @id) order by name, id
+            """, new { companyId, id }, tx)).ToList();
+
+    private static async Task<List<LineRow>> Lines(IDbConnection conn, IDbTransaction? tx, int templateId)
+        => (await conn.QueryAsync<LineRow>("""
+            select debit_account as "DebitAccount", credit_account as "CreditAccount", amount as "Amount", description as "Description",
+                   partner_id as "PartnerId", job_id as "JobId"
+            from voucher_template_lines where template_id = @templateId order by line_no
+            """, new { templateId }, tx)).ToList();
+
+    private static async Task<Dictionary<int, string>> PartnerNames(IDbConnection conn, int companyId, IEnumerable<int?> ids)
+        => (await conn.QueryAsync<(int Id, string Label)>("select id, code || ' — ' || name from partners where company_id = @companyId and id = any(@ids)",
+            new { companyId, ids = ids.OfType<int>().Distinct().ToArray() })).ToDictionary(x => x.Id, x => x.Label);
+
+    private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+}

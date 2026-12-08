@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: chứng từ định kỳ (đợt hoàn thiện tự làm, việc 6)
+- Migration `047_voucher_templates.sql`: voucher_templates (loại PT / PC / BC / BN / PK, đối tượng, diễn giải, TK tiền / TK ngân hàng, lặp monthly /
+  quarterly / yearly, ngày 0 = cuối tháng, từ – đến, auto_post, is_active) + voucher_template_lines + voucher_template_runs (khoá template + kỳ;
+  voucher_id on delete cascade → xoá chứng từ thì kỳ đến hạn lại; skipped = bỏ qua kỳ).
+- `Domain/RecurringVoucher` (+ 5 test): DayIn, Occurrences, Next, PeriodKey (2026-03 / 2026-Q1 / 2026), PeriodLabel, Fill ({ky} {thang} {quy} {nam}).
+- API `Features/VoucherTemplateEndpoints.cs` `/voucher-templates`: danh sách (số tiền, số kỳ đến hạn, kỳ gần nhất, lần tới), chi tiết + lịch sử kỳ, due
+  (`DueAsync` dùng chung), thêm / sửa (kiểm bằng cách lưu thử chứng từ ở kỳ đầu — kỳ khoá / trước ngày dùng phần mềm thì thử ngày hôm nay — trong
+  savepoint rồi huỷ), xoá (giữ chứng từ), from-voucher (chép đầu phiếu + dòng, hàng tháng từ tháng sau, ngày cuối tháng nếu chứng từ gốc ngày cuối tháng),
+  generate (khoá theo đơn vị, mỗi kỳ một savepoint, ghi sổ khi mẫu tự ghi sổ VÀ người lập có quyền), skip.
+- Web `gl/RecurringVoucherScreen.tsx` (Tổng hợp › Chứng từ): khung Đến hạn lập (chọn kỳ, tổng tiền, Lập chứng từ đã chọn, Bỏ qua kỳ), lưới mẫu (đến hạn,
+  lần tới, kỳ gần nhất), các kỳ đã lập, hộp thoại mẫu (TK tiền / TK NH theo loại, lặp + ngày, từ – đến, dòng TK Nợ / Có / số tiền / đối tượng / vụ việc),
+  Tạo từ chứng từ có sẵn.
+- Kiểm thử: `dotnet test` 274/274; `npx tsc -b` sạch. t060 (24 kiểm tra): 4 lỗi 400 (TK tổng hợp, 331 thiếu đối tượng, lặp sai, thiếu tên); 7 kỳ đến hạn
+  theo ngày; bỏ qua kỳ (lặp lại 400); lập 3 CT đúng ngày + diễn giải theo kỳ, PK ghi sổ / PC nháp; lập lại báo không còn chờ; xoá CT tháng 10 → đến
+  hạn lại; kỳ 10 khoá → lỗi riêng, kỳ 11 vẫn lập; danh sách due / kỳ gần nhất / lần tới; tạo từ chứng từ (số gõ chữ thường); số lạ 400; ngừng dùng → hết
+  đến hạn; xoá mẫu giữ CT. Ảnh `w61-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: kiểm kê quỹ tiền mặt mẫu 08a-TT (đợt hoàn thiện tự làm, việc 5)
 - Migration `046_cash_counts.sql`: cash_counts (số KKQ + yyMM + 3 số, ngày, giờ, TK 111x, số dư sổ quỹ lúc lưu, số đếm, members / denominations jsonb, lý do,
   kết luận, voucher_id phiếu xử lý — on delete set null).
