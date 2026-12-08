@@ -170,6 +170,7 @@ export const hrCostMappingCatalog: CatalogSpec = {
   dialogWidth: 620,
   columns: [
     { key: 'category', title: 'Loại chi phí', width: 180, value: (r) => HR_COST_CATEGORY[String(r.category)] ?? String(r.category) },
+    { key: 'department', title: 'Bộ phận (mã TTCP HRM)', width: 170, value: (r) => (r.department as string | null) ?? '— mặc định —' },
     { key: 'expense_account', title: 'TK chi phí', width: 100, align: 'center' },
     { key: 'account_name', title: 'Tên tài khoản', width: 240 },
     { key: 'payable_account', title: 'TK phải trả', width: 100, align: 'center' },
@@ -178,6 +179,7 @@ export const hrCostMappingCatalog: CatalogSpec = {
   ],
   fields: [
     { key: 'category', label: 'Loại chi phí', type: 'select', required: true, options: async () => Object.entries(HR_COST_CATEGORY).map(([value, label]) => ({ value, label })) },
+    { key: 'department', label: 'Bộ phận', help: 'Mã trung tâm chi phí bên HRM (như ở Bộ phận → TK chi phí lương). Để trống = TK mặc định của loại, dùng cho bộ phận chưa khai.' },
     {
       key: 'expense_account', label: 'TK chi phí', type: 'select', required: true,
       options: async () => (await loadCatalog('accounts')).filter((a) => a.is_detail && /^(154|241|622|627|641|642|811)/.test(a.code)).map((a) => ({ value: a.code, code: a.code, label: a.name })),

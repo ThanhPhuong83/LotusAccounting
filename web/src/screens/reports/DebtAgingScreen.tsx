@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FileText, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { FileText, Mail, Pencil, Play, Plus, Printer, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -9,6 +9,7 @@ import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can, currentCompany } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
 import { openTradeVoucher } from '../trade/tradeTypes';
+import { DebtReminderDialog, printDebtConfirmation } from './DebtSettlementScreens';
 
 // ================================================================ Tuổi nợ
 
@@ -19,7 +20,7 @@ type AgingRow = {
 type AgingDoc = {
   partner_id: number; partner_code: string; partner_name: string; kind: 'voucher' | 'opening-invoice' | 'opening-rest'; voucher_id: number | null;
   voucher_type: string | null; doc_no: string; invoice_no: string | null; doc_date: string; due_date: string; amount: number; paid: number;
-  remaining: number; days_overdue: number; bucket: number;
+  remaining: number; days_overdue: number; bucket: number; settled: number; auto_paid: number;
 };
 type AgingResult = { as_of: string; account: string; rows: AgingRow[]; docs: AgingDoc[] | null };
 
@@ -30,6 +31,7 @@ export function DebtAgingScreen({ account: defAccount }: { account: string }) {
   const [data, setData] = useState<AgingResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [detail, setDetail] = useState<AgingRow | null>(null);
+  const [remind, setRemind] = useState<AgingRow | null>(null);
   const payable = defAccount.startsWith('3');
 
   async function run() {
@@ -76,7 +78,7 @@ export function DebtAgingScreen({ account: defAccount }: { account: string }) {
           <h2>TUỔI NỢ {payable ? 'PHẢI TRẢ' : 'PHẢI THU'}</h2>
           <div className="muted">
             Tài khoản {data?.account ?? account} · Đến ngày {fmtDate(data?.as_of ?? date)} · Quá hạn <b>{fmtMoney(overdue)}</b> ·
-            Tiền {payable ? 'đã trả' : 'đã thu'} trừ vào hoá đơn hạn sớm nhất trước · Bấm đúp để xem từng hoá đơn
+            Tiền {payable ? 'đã trả' : 'đã thu'} chưa đối trừ đích danh trừ vào hoá đơn hạn sớm nhất trước · Bấm đúp để xem từng hoá đơn
           </div>
         </div>
         <DataGrid
@@ -87,13 +89,18 @@ export function DebtAgingScreen({ account: defAccount }: { account: string }) {
           loading={loading}
           onOpen={setDetail}
           rowClass={(r) => (Number(r.overdue) > 0 ? 'row-overdue' : undefined)}
-          rowMenu={(r) => [{ label: 'Xem hoá đơn còn nợ', icon: <FileText size={14} />, onClick: () => setDetail(r) }]}
+          rowMenu={(r) => [
+            { label: 'Xem hoá đơn còn nợ', icon: <FileText size={14} />, onClick: () => setDetail(r) },
+            { label: 'In biên bản đối chiếu (từ đầu năm)', icon: <Printer size={14} />, onClick: () => date && printDebtConfirmation(account, r.partner_id, `${date.slice(0, 4)}-01-01`, date) },
+            ...(payable ? [] : [{ label: 'Gửi thư nhắc nợ…', icon: <Mail size={14} />, onClick: () => setRemind(r), disabled: Number(r.overdue) <= 0 }]),
+          ]}
           storageKey={'debt-aging.' + defAccount}
           exportName={`Tuoi no ${account} ${date ?? ''}`}
           emptyText="Không có công nợ"
         />
       </div>
       {detail && date && <AgingDetail account={account} date={date} row={detail} onClose={() => setDetail(null)} />}
+      {remind && date && <DebtReminderDialog partnerId={remind.partner_id} partnerName={`${remind.partner_code} · ${remind.partner_name}`} date={date} onClose={() => setRemind(null)} />}
     </div>
   );
 }
@@ -110,7 +117,8 @@ function AgingDetail({ account, date, row, onClose }: { account: string; date: s
     { key: 'doc_date', title: 'Ngày', type: 'date', width: 95 },
     { key: 'due_date', title: 'Hạn thanh toán', type: 'date', width: 105 },
     { key: 'amount', title: 'Số tiền', type: 'money', width: 120, total: true },
-    { key: 'paid', title: 'Đã thanh toán', type: 'money', width: 120, total: true },
+    { key: 'settled', title: 'Trả đích danh', type: 'money', width: 115, total: true },
+    { key: 'auto_paid', title: 'Tự trừ theo hạn', type: 'money', width: 115, total: true },
     { key: 'remaining', title: 'Còn nợ', type: 'money', width: 120, total: true },
     { key: 'days_overdue', title: 'Quá hạn (ngày)', type: 'number', width: 95 },
   ], []);

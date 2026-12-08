@@ -7,11 +7,11 @@ import { fmtDateTime } from '../../lib/format';
 
 type MailForm = {
   enabled: boolean; host: string; port: number; use_tls: boolean; username: string; password_env: string;
-  from_address: string; from_name: string; remind_overdue: boolean; password_found?: boolean;
+  from_address: string; from_name: string; remind_overdue: boolean; remind_debt: boolean; remind_debt_days: number; password_found?: boolean;
 };
 type LogRow = { id: number; kind: string; to_address: string; subject: string; status: string; error: string | null; created_at: string };
 
-const KIND: Record<string, string> = { test: 'Thư thử', 'crm-reminder': 'Nhắc việc CRM' };
+const KIND: Record<string, string> = { test: 'Thư thử', 'crm-reminder': 'Nhắc việc CRM', 'debt-reminder': 'Nhắc nợ quá hạn' };
 
 /** Cấu hình gửi thư của đơn vị (SMTP), gửi thử, nhật ký gửi. Mật khẩu nằm ở biến môi trường máy chủ, không lưu CSDL. */
 export function MailSettingsScreen() {
@@ -93,6 +93,9 @@ export function MailSettingsScreen() {
             <label className="fld">Địa chỉ gửi<input className="inp" value={f.from_address} onChange={(e) => set({ from_address: e.target.value })} placeholder="ketoan@congty.vn" /></label>
             <label className="fld">Tên người gửi<input className="inp" value={f.from_name} onChange={(e) => set({ from_name: e.target.value })} placeholder="Phòng Kế toán" /></label>
             <label className="fld-check span2"><input type="checkbox" checked={f.remind_overdue} onChange={(e) => set({ remind_overdue: e.target.checked })} /> Tự nhắc qua email các việc CRM quá hạn (mỗi việc nhắc một lần, đổi hạn thì nhắc lại)</label>
+            <label className="fld-check span2"><input type="checkbox" checked={f.remind_debt} onChange={(e) => set({ remind_debt: e.target.checked })} /> Tự gửi thư nhắc nợ quá hạn cho khách hàng có email (TK 131)</label>
+            <label className="fld">Nhắc lại cùng khách sau (ngày)<input className="inp num" type="number" min={1} max={90} disabled={!f.remind_debt} value={f.remind_debt_days}
+              onChange={(e) => set({ remind_debt_days: Number(e.target.value) || 7 })} /></label>
           </div>
           <div className="muted small">
             Mật khẩu không lưu trong phần mềm: đặt biến môi trường trên máy chủ API rồi ghi tên biến ở đây.

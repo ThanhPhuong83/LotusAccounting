@@ -25,7 +25,7 @@ public sealed record TradePrintDoc(PrintCompany Company, string Type, string No,
 /// Mẫu in chứng từ dựng PDF ở máy chủ (giống nhau mọi máy, không phụ thuộc trình duyệt): phiếu thu / phiếu chi (01-TT, 02-TT,
 /// khổ A5 ngang), giấy báo nợ / có, phiếu kế toán, chứng từ hàng hoá (hoá đơn bán, phiếu nhập / xuất kho, chuyển kho…).
 /// </summary>
-public static class VoucherPrint
+public static partial class VoucherPrint
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 

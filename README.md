@@ -106,10 +106,11 @@ POST /api/integrations/hr-costs
 X-Api-Key: ssk_…
 { "year": 2026, "month": 11, "category": "canteen",          // canteen | outsourcing | transport
   "lines": [ { "supplier": "Bếp ăn An Bình", "tax_code": "0101234567", "quantity": 1300, "amount": 32500000,
-               "description": "1300 suất theo hoá đơn" } ] }
+               "description": "Suất ăn theo hoá đơn", "department": "XUONG" } ] }
 ```
 
-Khai TK cho từng loại ở Tiền lương › Chi phí nhân sự từ HRM → TK. Nhà cung cấp khớp theo mã số thuế, rồi tên, rồi NCC mặc định.
+Khai TK cho từng loại (và nếu cần cho từng bộ phận = mã trung tâm chi phí HRM) ở Tiền lương › Chi phí nhân sự từ HRM → TK;
+`department` trống hoặc chưa khai thì dùng dòng mặc định của loại. Nhà cung cấp khớp theo mã số thuế, rồi tên, rồi NCC mặc định.
 
 ## Nghiệp vụ đợt 4b (hoá đơn điện tử, trợ lý AI)
 

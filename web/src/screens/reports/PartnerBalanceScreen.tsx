@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpenText } from 'lucide-react';
+import { BookOpenText, Printer } from 'lucide-react';
+import { printDebtConfirmation } from './DebtSettlementScreens';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { get } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
@@ -64,7 +65,13 @@ export function PartnerBalanceScreen({ screenKey, account }: { screenKey: string
         totalsOnTop
         loading={loading}
         onOpen={open}
-        rowMenu={(r) => [{ label: 'Xem sổ chi tiết công nợ', icon: <BookOpenText size={14} />, onClick: () => open(r), disabled: !r.partner_id }]}
+        rowMenu={(r) => [
+          { label: 'Xem sổ chi tiết công nợ', icon: <BookOpenText size={14} />, onClick: () => open(r), disabled: !r.partner_id },
+          {
+            label: 'In biên bản đối chiếu công nợ', icon: <Printer size={14} />, disabled: !r.partner_id || !params.from || !params.to,
+            onClick: () => r.partner_id && params.from && params.to && printDebtConfirmation(params.account, r.partner_id, params.from, params.to),
+          },
+        ]}
         storageKey={'partner-bal.' + screenKey}
         exportName={`Tong hop cong no ${params.account} ${params.from}_${params.to}`}
       />

@@ -20,6 +20,19 @@ public class PrintTests
         Assert.True(IsPdf(VoucherPrint.Voucher(d)));
     }
 
+    [Theory]
+    [InlineData(false, 120_000_000)]
+    [InlineData(true, 0)]
+    [InlineData(false, -5_000_000)]
+    public void Debt_confirmation_pdf_renders(bool payable, double opening)
+    {
+        var d = new DebtConfirmDoc(Company, "024 1234 5678", "KH001", "Công ty B", "TP HCM", "0312345678", payable ? "331" : "131", payable,
+            new DateTime(2026, 1, 1), new DateTime(2026, 3, 31), (decimal)opening,
+            [new(new DateTime(2026, 1, 10), "HD26010001", "0000123", "Bán hàng", 50_000_000, 0), new(new DateTime(2026, 2, 15), "PT26020001", null, "Thu tiền", 0, 60_000_000)]);
+        Assert.True(IsPdf(VoucherPrint.DebtConfirmation(d)));
+        Assert.True(IsPdf(VoucherPrint.DebtConfirmation(d with { Lines = [] })));
+    }
+
     [Fact]
     public void Trade_pdf_renders_sale_and_transfer()
     {

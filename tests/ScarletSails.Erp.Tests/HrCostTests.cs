@@ -21,6 +21,20 @@ public class HrCostTests
         Assert.Equal("0101234567", lines[0].TaxCode);
     }
 
+    [Fact]
+    public void Lines_keep_departments_apart()
+    {
+        var lines = HrCostService.Normalize([
+            new("Nhà xe", null, 10, 1_000_000, "Tuyến T1", "XUONG"),
+            new("Nhà xe", null, 2, 200_000, "Tuyến T1", " xuong "),
+            new("Nhà xe", null, 3, 300_000, "Tuyến T1", "VP"),
+            new("Nhà xe", null, null, 50_000, "Tuyến T1", "  "),
+        ]);
+        Assert.Equal(3, lines.Count);
+        Assert.Equal(1_200_000, lines.Single(l => l.Department == "XUONG").Amount);
+        Assert.Null(lines.Last().Department);
+    }
+
     [Theory]
     [InlineData("", 1000, "chưa có tên")]
     [InlineData("NCC", 0, "lớn hơn 0")]

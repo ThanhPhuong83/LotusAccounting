@@ -33,8 +33,9 @@
 - [x] ERP-IMPORT (08/12/2026): nhập dữ liệu ban đầu từ Excel (danh mục, số dư, tồn kho) + đối chiếu; cùng ngày thêm tồn kho đầu kỳ
       theo lô (019) và công nợ đầu kỳ theo hoá đơn + báo cáo tuổi nợ (020).
 - [x] ERP-HR-COSTS (08/12/2026): nhận chi phí nhà ăn / thuê ngoài / xe đưa đón từ HRM (021, chứng từ NS). Còn: thuế GTGT đầu vào của các
-      hoá đơn này vẫn nhập bằng chứng từ mua dịch vụ (HRM không gửi thuế); chi phí chưa chia theo bộ phận / trung tâm chi phí.
-- [ ] ERP-AGING-NEXT: đối trừ đích danh phiếu thu / chi với hoá đơn (hiện trừ theo hạn sớm nhất trước); nhắc nợ quá hạn qua email.
+      hoá đơn này vẫn nhập bằng chứng từ mua dịch vụ (HRM không gửi thuế). 08/12: đã chia theo bộ phận / trung tâm chi phí (023).
+- [x] ERP-AGING-NEXT (08/12/2026): đối trừ đích danh thu / chi với hoá đơn (022), sổ theo dõi thanh toán hoá đơn, thư nhắc nợ quá hạn
+      (tay + tự động), biên bản đối chiếu công nợ PDF (in + kèm thư). Còn: nhắc nợ chỉ TK 131 (khách hàng); chưa có mẫu thư tuỳ chỉnh.
 - [x] ERP-DEPLOY (08/12/2026): `deploy/` (build.ps1, install.sh, backup-db.sh, restore-db.sh). Chưa cài thử trên máy chủ Linux thật;
       build.ps1 chưa chạy trọn bằng PowerShell trên máy dev (chặn ExecutionPolicy) — các bước tương đương đã chạy tay.
 - [x] ERP-DARK (08/12/2026): giao diện tối (Sáng / Tối / Theo máy), màu biểu đồ theo biến CSS.

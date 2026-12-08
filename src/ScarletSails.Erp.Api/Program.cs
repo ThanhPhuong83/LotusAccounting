@@ -27,6 +27,8 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("Assistant").Get<
 builder.Services.AddSingleton<AssistantService>();
 builder.Services.AddSingleton<CrmReminderService>();
 builder.Services.AddHostedService<CrmReminderWorker>();
+builder.Services.AddSingleton<DebtReminderService>();
+builder.Services.AddHostedService<DebtReminderWorker>();
 
 // API trả/nhận JSON snake_case — trùng tên cột CSDL, dòng Dapper động trả thẳng ra được.
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -92,5 +94,6 @@ PrintEndpoints.Map(api);
 ImportEndpoints.Map(api);
 DebtEndpoints.Map(api);
 HrCostEndpoints.Map(api);
+DebtSettlementEndpoints.Map(api);
 
 app.Run();

@@ -15,6 +15,8 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Hoàn thiện sau đợt 4 | Giá xuất theo từng kho, FIFO trả lại theo lô gốc; email + nhắc việc CRM; người phụ trách CRM; TK khấu trừ lương; lãi lỗ dự án không trùng 62x; HĐĐT thay thế / điều chỉnh / chọn ngày lập / gửi email; in PDF chứng từ + BCTC theo mẫu; bộ triển khai Linux + sao lưu; giao diện tối | **Đã xong (08/12/2026)** — còn: nối nhà cung cấp HĐĐT thật + ký số, HRM gửi lương, cài thử máy chủ thật |
 | Đưa vào dùng | Nhập dữ liệu ban đầu từ Excel (danh mục, số dư đầu kỳ, tồn kho) + đối chiếu; HRM gửi bảng lương sang ERP (đoàn phí riêng) | **Đã xong (08/12/2026)** — còn: deploy HRM lên .com |
 | Dữ liệu đầu kỳ chi tiết + HRM chi phí khác | Tồn kho đầu kỳ theo lô (019); công nợ đầu kỳ theo hoá đơn + báo cáo tuổi nợ (020); HRM gửi chi phí suất ăn / thuê ngoài / xe đưa đón → chứng từ NS (021); menu trái theo tông màu | **Đã xong (08/12/2026)** — còn: đối trừ đích danh thu / chi với hoá đơn, chia chi phí HRM theo bộ phận |
+| Công nợ theo hoá đơn | Đối trừ đích danh thu / chi với hoá đơn (022), sổ theo dõi thanh toán hoá đơn, thư nhắc nợ quá hạn tay + tự động | **Đã xong (08/12/2026)** |
+| Đối chiếu + chi phí HRM theo bộ phận | Biên bản đối chiếu công nợ PDF (in, kèm thư nhắc nợ); chi phí suất ăn / thuê ngoài / xe chia theo trung tâm chi phí HRM, TK theo loại × bộ phận (023) | **Đã xong (08/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

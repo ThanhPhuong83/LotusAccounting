@@ -98,7 +98,7 @@ public static class DebtEndpoints
             return Results.Ok(new
             {
                 report.AsOf, report.Account,
-                rows = report.Partners.Select(p => new
+                rows = report.Partners.Where(p => p.Docs.Count > 0 || p.Advance != 0).Select(p => new
                 {
                     p.PartnerId, p.PartnerCode, p.PartnerName, p.Balance, p.Advance, not_due = p.ByBucket[0], d1_30 = p.ByBucket[1], d31_60 = p.ByBucket[2],
                     d61_90 = p.ByBucket[3], d91_180 = p.ByBucket[4], over_180 = p.ByBucket[5], overdue = p.ByBucket.Skip(1).Sum(), p.MaxDaysOverdue, p.OldestDue,
@@ -107,31 +107,37 @@ public static class DebtEndpoints
                     ? report.Partners.SelectMany(p => p.Docs.Select(d => new
                     {
                         p.PartnerId, p.PartnerCode, p.PartnerName, d.Kind, d.VoucherId, d.VoucherType, d.DocNo, d.InvoiceNo, d.DocDate, d.DueDate,
-                        d.Amount, d.Paid, d.Remaining, d.DaysOverdue, bucket = DebtAging.Bucket(d.DaysOverdue),
+                        d.Amount, d.Paid, d.Settled, d.AutoPaid, d.Remaining, d.DaysOverdue, bucket = DebtAging.Bucket(d.DaysOverdue),
                     }))
                     : null,
             });
         }).RequirePerm(Perm.ReportView);
     }
 
-    public sealed record AgingPartner(int PartnerId, string PartnerCode, string PartnerName, decimal Balance, decimal Advance, decimal[] ByBucket,
-        int MaxDaysOverdue, DateTime? OldestDue, List<DebtOpenDoc> Docs);
+    public sealed record AgingPartner(int PartnerId, string PartnerCode, string PartnerName, string? Email, decimal Balance, decimal Advance, decimal[] ByBucket,
+        int MaxDaysOverdue, DateTime? OldestDue, List<DebtOpenDoc> Docs, List<DebtOpenDoc> AllDocs);
 
     public sealed record AgingReport(DateTime AsOf, string Account, List<AgingPartner> Partners);
 
     private sealed record LedgerDoc(int PartnerId, long VoucherId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? InvoiceNo,
         DateTime? DueDate, decimal Net);
 
-    private sealed record OpenInv(int PartnerId, string InvoiceNo, DateTime InvoiceDate, DateTime? DueDate, decimal Amount);
+    private sealed record OpenInv(int Id, int PartnerId, string InvoiceNo, DateTime InvoiceDate, DateTime? DueDate, decimal Amount);
 
-    /// <summary>Tính tuổi nợ: hoá đơn đầu kỳ + phần số dư đầu kỳ chưa chi tiết + chứng từ ghi tăng; trừ số ghi giảm theo hạn sớm nhất.</summary>
+    private sealed record SettleRow(long Id, int PartnerId, long PaymentVoucherId, long? InvoiceVoucherId, int? OpeningInvoiceId, decimal Amount);
+
+    /// <summary>
+    /// Tính tuổi nợ: hoá đơn đầu kỳ + phần số dư đầu kỳ chưa chi tiết + chứng từ ghi tăng. Số đã đối trừ đích danh (debt_settlements,
+    /// chứng từ thanh toán đã ghi sổ đến ngày) trừ đúng hoá đơn — không vượt số giảm của chứng từ thanh toán / số của hoá đơn;
+    /// phần ghi giảm còn lại trừ theo hạn sớm nhất.
+    /// </summary>
     public static async Task<AgingReport> AgingAsync(IDbConnection conn, int companyId, string account, DateTime asOf, int? partnerId)
     {
         var prefix = account + "%";
         var credit = DebtAging.IncreasesOnCredit(account);
         var start = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId });
-        var partners = (await conn.QueryAsync<(int Id, string Code, string Name, int? Terms)>(
-                "select id, code, name, payment_terms_days from partners where company_id = @companyId and (@partnerId::int is null or id = @partnerId)",
+        var partners = (await conn.QueryAsync<(int Id, string Code, string Name, int? Terms, string? Email)>(
+                "select id, code, name, payment_terms_days, nullif(trim(email), '') from partners where company_id = @companyId and (@partnerId::int is null or id = @partnerId)",
                 new { companyId, partnerId }))
             .ToDictionary(p => p.Id);
         var ledger = (await conn.QueryAsync<LedgerDoc>("""
@@ -150,9 +156,15 @@ public static class DebtEndpoints
             group by 1
             """, new { companyId, prefix, credit, partnerId })).ToDictionary(x => x.PartnerId, x => x.Net);
         var invoices = (await conn.QueryAsync<OpenInv>("""
-            select partner_id as "PartnerId", invoice_no as "InvoiceNo", invoice_date::timestamp as "InvoiceDate", due_date::timestamp as "DueDate",
-                   amount as "Amount"
+            select id as "Id", partner_id as "PartnerId", invoice_no as "InvoiceNo", invoice_date::timestamp as "InvoiceDate",
+                   due_date::timestamp as "DueDate", amount as "Amount"
             from opening_invoices where company_id = @companyId and account like @prefix and (@partnerId::int is null or partner_id = @partnerId)
+            """, new { companyId, prefix, partnerId })).ToLookup(x => x.PartnerId);
+        var settles = (await conn.QueryAsync<SettleRow>("""
+            select id as "Id", partner_id as "PartnerId", payment_voucher_id as "PaymentVoucherId", invoice_voucher_id as "InvoiceVoucherId",
+                   opening_invoice_id as "OpeningInvoiceId", amount as "Amount"
+            from debt_settlements where company_id = @companyId and account like @prefix and (@partnerId::int is null or partner_id = @partnerId)
+            order by id
             """, new { companyId, prefix, partnerId })).ToLookup(x => x.PartnerId);
 
         var result = new List<AgingPartner>();
@@ -160,25 +172,43 @@ public static class DebtEndpoints
         foreach (var pid in ids)
         {
             if (!partners.TryGetValue(pid, out var p)) continue;
+            var mine = ledger.Where(l => l.PartnerId == pid).ToList();
+            // Số giảm còn đối trừ được của từng chứng từ thanh toán; số tăng của từng hoá đơn (khoá "v{id}" / "o{id}").
+            var payLeft = mine.Where(l => l.Net < 0).ToDictionary(l => l.VoucherId, l => -l.Net);
+            var docLeft = mine.Where(l => l.Net > 0).ToDictionary(l => $"v{l.VoucherId}", l => l.Net);
+            var inv = invoices[pid].ToList();
+            foreach (var i in inv) docLeft[$"o{i.Id}"] = i.Amount;
+            var settled = new Dictionary<string, decimal>();
+            foreach (var s in settles[pid])
+            {
+                var key = s.InvoiceVoucherId is long iv ? $"v{iv}" : $"o{s.OpeningInvoiceId}";
+                if (!payLeft.TryGetValue(s.PaymentVoucherId, out var pl) || !docLeft.TryGetValue(key, out var dl)) continue;
+                var a = Math.Min(s.Amount, Math.Min(pl, dl));
+                if (a <= 0) continue;
+                payLeft[s.PaymentVoucherId] = pl - a;
+                docLeft[key] = dl - a;
+                settled[key] = settled.GetValueOrDefault(key) + a;
+            }
+
             var docs = new List<DebtDoc>();
             decimal decrease = 0;
-            var inv = invoices[pid].ToList();
             foreach (var i in inv)
-                docs.Add(new("opening-invoice", null, null, i.InvoiceNo, i.InvoiceNo, i.InvoiceDate, DebtAging.DueOf(i.InvoiceDate, i.DueDate, p.Terms), i.Amount));
+                docs.Add(new("opening-invoice", null, null, i.InvoiceNo, i.InvoiceNo, i.InvoiceDate, DebtAging.DueOf(i.InvoiceDate, i.DueDate, p.Terms), i.Amount,
+                    settled.GetValueOrDefault($"o{i.Id}"), i.Id));
             var rest = openings.GetValueOrDefault(pid) - inv.Sum(i => i.Amount);
             if (rest > 0) docs.Add(new("opening-rest", null, null, "Số dư đầu kỳ chưa chi tiết", null, start, start, rest));
             else decrease -= rest;
-            foreach (var l in ledger.Where(l => l.PartnerId == pid))
-            {
-                if (l.Net > 0) docs.Add(new("voucher", l.VoucherId, l.VoucherType, l.VoucherNo, l.InvoiceNo, l.VoucherDate, DebtAging.DueOf(l.VoucherDate, l.DueDate, p.Terms), l.Net));
-                else decrease -= l.Net;
-            }
-            var (open, advance) = DebtAging.Allocate(docs, decrease, asOf);
-            if (open.Count == 0 && advance == 0) continue;
+            foreach (var l in mine.Where(l => l.Net > 0))
+                docs.Add(new("voucher", l.VoucherId, l.VoucherType, l.VoucherNo, l.InvoiceNo, l.VoucherDate, DebtAging.DueOf(l.VoucherDate, l.DueDate, p.Terms),
+                    l.Net, settled.GetValueOrDefault($"v{l.VoucherId}")));
+            decrease += payLeft.Values.Sum();   // phần ghi giảm chưa đối trừ đích danh
+            var (all, advance) = DebtAging.AllocateAll(docs, decrease, asOf);
+            var open = all.Where(d => d.Remaining > 0).ToList();
+            if (all.Count == 0 && advance == 0) continue;
             var by = new decimal[DebtAging.Buckets.Length + 2];
             foreach (var d in open) by[DebtAging.Bucket(d.DaysOverdue)] += d.Remaining;
-            result.Add(new(pid, p.Code, p.Name, open.Sum(d => d.Remaining) - advance, advance, by,
-                open.Count == 0 ? 0 : open.Max(d => d.DaysOverdue), open.Count == 0 ? null : open.Min(d => d.DueDate), open));
+            result.Add(new(pid, p.Code, p.Name, p.Email, open.Sum(d => d.Remaining) - advance, advance, by,
+                open.Count == 0 ? 0 : open.Max(d => d.DaysOverdue), open.Count == 0 ? null : open.Min(d => d.DueDate), open, all));
         }
         return new(asOf, account, result.OrderByDescending(r => r.ByBucket.Skip(1).Sum()).ThenBy(r => r.PartnerCode, StringComparer.Ordinal).ToList());
     }

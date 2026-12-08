@@ -7,7 +7,8 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 /// <summary>Một dòng chi phí theo nhà cung cấp (số VND, chưa gồm thuế GTGT — hoá đơn GTGT nhập ở chứng từ mua dịch vụ nếu cần khấu trừ).</summary>
-public sealed record HrCostLine(string Supplier, string? TaxCode, decimal? Quantity, decimal Amount, string? Description);
+/// <param name="Department">Mã trung tâm chi phí (bộ phận) bên HRM; trống = dùng TK mặc định của loại.</param>
+public sealed record HrCostLine(string Supplier, string? TaxCode, decimal? Quantity, decimal Amount, string? Description, string? Department = null);
 
 public sealed record HrCostBatchInput(int Year, int Month, string Category, List<HrCostLine> Lines);
 
@@ -47,32 +48,42 @@ public sealed class HrCostService(Db db, VoucherService vouchers)
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('hr-costs:' || @companyId))", new { companyId }, tx);
-        var map = await conn.QuerySingleOrDefaultAsync<MapRow>("""
-            select expense_account as "ExpenseAccount", payable_account as "PayableAccount", job_id as "JobId", partner_id as "PartnerId"
+        var maps = (await conn.QueryAsync<MapRow>("""
+            select expense_account as "ExpenseAccount", payable_account as "PayableAccount", job_id as "JobId", partner_id as "PartnerId",
+                   nullif(trim(department), '') as "Department"
             from hr_cost_mappings where company_id = @companyId and category = @category
-            """, new { companyId, category }, tx)
-            ?? throw new ErpException($"Chưa khai báo TK cho \"{HrCostCategories.Names[category]}\" — vào Tiền lương › Chi phí nhân sự từ HRM › Khai báo TK.");
+            """, new { companyId, category }, tx)).ToList();
+        var byDept = maps.Where(m => m.Department is not null).ToDictionary(m => PayrollRules.Key(m.Department!));
+        var fallback = maps.FirstOrDefault(m => m.Department is null);
+        MapRow? MapOf(HrCostLine l) => l.Department is string d && byDept.TryGetValue(PayrollRules.Key(d), out var m) ? m : fallback;
+        var unmapped = lines.Where(l => MapOf(l) is null).Select(l => l.Department ?? "(không bộ phận)").Distinct().ToList();
+        if (unmapped.Count > 0)
+            throw new ErpException($"Chưa khai báo TK cho \"{HrCostCategories.Names[category]}\"" +
+                                   (maps.Count == 0 ? "" : $" của bộ phận: {string.Join(", ", unmapped)} (và chưa có dòng mặc định không ghi bộ phận)") +
+                                   " — vào Tiền lương › Chi phí nhân sự từ HRM → TK.");
         var partners = (await conn.QueryAsync<(int Id, string Name, string? TaxCode)>(
             "select id, name, tax_code from partners where company_id = @companyId and is_active", new { companyId }, tx)).ToList();
         var byTax = partners.Where(p => HrCostCategories.TaxKey(p.TaxCode) is not null)
             .GroupBy(p => HrCostCategories.TaxKey(p.TaxCode)!).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First().Id);
         var byName = partners.GroupBy(p => p.Name.Trim().ToLowerInvariant()).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First().Id);
-        var resolved = lines.Select(l => (Line: l, PartnerId:
+        var resolved = lines.Select(l => (Line: l, Map: MapOf(l)!, PartnerId:
                 (HrCostCategories.TaxKey(l.TaxCode) is string tk && byTax.TryGetValue(tk, out var a) ? a
-                 : byName.TryGetValue(l.Supplier.ToLowerInvariant(), out var b) ? b : map.PartnerId))).ToList();
-        var trackPartner = await conn.ExecuteScalarAsync<bool>(
-            "select track_partner from accounts where company_id = @companyId and code = @acc", new { companyId, acc = map.PayableAccount }, tx);
-        var missing = resolved.Where(r => r.PartnerId is null).Select(r => r.Line.Supplier).ToList();
-        if (trackPartner && missing.Count > 0)
+                 : byName.TryGetValue(l.Supplier.ToLowerInvariant(), out var b) ? b : MapOf(l)!.PartnerId))).ToList();
+        var tracked = (await conn.QueryAsync<string>(
+            "select code from accounts where company_id = @companyId and code = any(@accs) and track_partner",
+            new { companyId, accs = maps.Select(m => m.PayableAccount).Distinct().ToArray() }, tx)).ToHashSet();
+        var missing = resolved.Where(r => r.PartnerId is null && tracked.Contains(r.Map.PayableAccount)).Select(r => r.Line.Supplier).Distinct().ToList();
+        if (missing.Count > 0)
             throw new ErpException($"Chưa có nhà cung cấp trong danh mục đối tượng: {string.Join(", ", missing)}. " +
                                    "Thêm đối tượng (trùng mã số thuế hoặc tên) hoặc chọn nhà cung cấp mặc định ở Khai báo TK.");
 
         await RemoveAsync(conn, tx, companyId, input.Year, input.Month, category);
         var end = new DateTime(input.Year, input.Month, 1).AddMonths(1).AddDays(-1);
         var name = HrCostCategories.Names[category];
-        var vlines = resolved.Select(r => new VoucherLineInput(map.ExpenseAccount, map.PayableAccount, r.Line.Amount,
-            Cut($"{name} T{input.Month:00}/{input.Year} — {r.Line.Supplier}{(r.Line.Description is { Length: > 0 } d ? " · " + d : "")}", 250),
-            trackPartner ? r.PartnerId : null, map.JobId)).ToList();
+        var vlines = resolved.Select(r => new VoucherLineInput(r.Map.ExpenseAccount, r.Map.PayableAccount, r.Line.Amount,
+            Cut($"{name} T{input.Month:00}/{input.Year} — {r.Line.Supplier}{(r.Line.Department is { } dep ? " · " + dep : "")}" +
+                $"{(r.Line.Description is { Length: > 0 } d ? " · " + d : "")}", 250),
+            tracked.Contains(r.Map.PayableAccount) ? r.PartnerId : null, r.Map.JobId)).ToList();
         var voucherId = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, new VoucherInput(
             "NS", null, end, null, null, null, null, null, $"{name} tháng {input.Month:00}/{input.Year} (từ HRM)", "VND", 1, null, null, 0, true, vlines));
         var total = lines.Sum(l => l.Amount);
@@ -80,11 +91,11 @@ public sealed class HrCostService(Db db, VoucherService vouchers)
             insert into hr_cost_batches(company_id, year, month, category, source, voucher_id, total, created_by)
             values (@companyId, @Year, @Month, @category, @source, @voucherId, @total, @userId) returning id
             """, new { companyId, input.Year, input.Month, category, source, voucherId, total, userId }, tx);
-        foreach (var (l, pid) in resolved)
+        foreach (var (l, _, pid) in resolved)
             await conn.ExecuteAsync("""
-                insert into hr_cost_batch_lines(batch_id, supplier, tax_code, partner_id, quantity, amount, description)
-                values (@batchId, @Supplier, @TaxCode, @pid, @Quantity, @Amount, @Description)
-                """, new { batchId, l.Supplier, l.TaxCode, pid, l.Quantity, l.Amount, l.Description }, tx);
+                insert into hr_cost_batch_lines(batch_id, supplier, tax_code, partner_id, quantity, amount, description, department)
+                values (@batchId, @Supplier, @TaxCode, @pid, @Quantity, @Amount, @Description, @Department)
+                """, new { batchId, l.Supplier, l.TaxCode, pid, l.Quantity, l.Amount, l.Description, l.Department }, tx);
         await Audit.WriteAsync(conn, tx, companyId, userId, "post", "hr_costs", batchId, $"{category} {input.Month:00}/{input.Year} {source} {total:0}");
         await tx.CommitAsync();
         return new { batch_id = batchId, voucher_id = voucherId, total, lines = lines.Count };
@@ -102,7 +113,7 @@ public sealed class HrCostService(Db db, VoucherService vouchers)
         await tx.CommitAsync();
     }
 
-    /// <summary>Kiểm dòng: có tên nhà cung cấp, số tiền dương không lẻ đồng; gộp dòng trùng nhà cung cấp + diễn giải.</summary>
+    /// <summary>Kiểm dòng: có tên nhà cung cấp, số tiền dương không lẻ đồng; gộp dòng trùng nhà cung cấp + bộ phận + diễn giải.</summary>
     public static List<HrCostLine> Normalize(IReadOnlyList<HrCostLine> lines)
     {
         if (lines.Count == 0) throw new ErpException("Bảng chi phí không có dòng nào.");
@@ -119,10 +130,13 @@ public sealed class HrCostService(Db db, VoucherService vouchers)
             var tax = string.IsNullOrWhiteSpace(l.TaxCode) ? null : l.TaxCode.Trim();
             if (tax is { Length: > 20 }) throw new ErpException($"{s}: mã số thuế quá dài.");
             var desc = string.IsNullOrWhiteSpace(l.Description) ? null : Cut(l.Description.Trim(), 250);
-            var same = result.FindIndex(x => string.Equals(x.Supplier, s, StringComparison.OrdinalIgnoreCase) && x.Description == desc);
+            var dep = string.IsNullOrWhiteSpace(l.Department) ? null : l.Department.Trim();
+            if (dep is { Length: > 150 }) throw new ErpException($"{s}: mã bộ phận quá dài.");
+            var same = result.FindIndex(x => string.Equals(x.Supplier, s, StringComparison.OrdinalIgnoreCase) && x.Description == desc
+                                             && string.Equals(x.Department, dep, StringComparison.OrdinalIgnoreCase));
             if (same >= 0)
                 result[same] = result[same] with { Amount = result[same].Amount + l.Amount, Quantity = (result[same].Quantity ?? 0) + (l.Quantity ?? 0) };
-            else result.Add(new(s, tax, l.Quantity, l.Amount, desc));
+            else result.Add(new(s, tax, l.Quantity, l.Amount, desc, dep));
         }
         return result;
     }
@@ -140,7 +154,7 @@ public sealed class HrCostService(Db db, VoucherService vouchers)
 
     private static string Cut(string s, int n) => s.Length <= n ? s : s[..n];
 
-    private sealed record MapRow(string ExpenseAccount, string PayableAccount, int? JobId, int? PartnerId);
+    private sealed record MapRow(string ExpenseAccount, string PayableAccount, int? JobId, int? PartnerId, string? Department);
 }
 
 public static class HrCostEndpoints
@@ -152,17 +166,18 @@ public static class HrCostEndpoints
         SimpleCrud.Map(g, new CrudSpec("/mappings", "hr_cost_mappings", "khai báo chi phí nhân sự",
         [
             new("category", "Loại chi phí", Required: true, MaxLength: 20),
+            new("department", "Bộ phận", MaxLength: 150),
             new("expense_account", "TK chi phí", Required: true, MaxLength: 20),
             new("payable_account", "TK phải trả", Required: true, MaxLength: 20),
             new("job_id", "Vụ việc", FieldType.Int),
             new("partner_id", "Nhà cung cấp mặc định", FieldType.Int),
         ],
         """
-        select m.id, m.category, m.expense_account, a.name as account_name, m.payable_account, m.job_id, j.code as job_code,
+        select m.id, m.category, m.department, m.expense_account, a.name as account_name, m.payable_account, m.job_id, j.code as job_code,
                m.partner_id, p.code as partner_code, p.name as partner_name
         from hr_cost_mappings m left join accounts a on a.company_id = m.company_id and a.code = m.expense_account
         left join jobs j on j.id = m.job_id left join partners p on p.id = m.partner_id
-        where m.company_id = @company_id order by m.category
+        where m.company_id = @company_id order by m.category, m.department nulls first
         """, ValidateMapping), Perm.CatView, Perm.CatEdit);
 
         g.MapGet("/batches", async (HttpContext ctx, Db db, int year) =>
@@ -180,7 +195,7 @@ public static class HrCostEndpoints
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
-                select l.id, l.supplier, l.tax_code, l.partner_id, p.code as partner_code, l.quantity, l.amount, l.description
+                select l.id, l.supplier, l.tax_code, l.department, l.partner_id, p.code as partner_code, l.quantity, l.amount, l.description
                 from hr_cost_batch_lines l join hr_cost_batches b on b.id = l.batch_id left join partners p on p.id = l.partner_id
                 where b.id = @id and b.company_id = @companyId order by l.id
                 """, new { companyId = ctx.CompanyId(), id }));
@@ -210,6 +225,7 @@ public static class HrCostEndpoints
     private static async Task ValidateMapping(IDbConnection conn, int companyId, Dictionary<string, object?> v)
     {
         v["category"] = HrCostCategories.Check(v["category"] as string);
+        v["department"] = v.GetValueOrDefault("department") is string dep && dep.Trim().Length > 0 ? dep.Trim() : null;
         foreach (var (field, label) in new[] { ("expense_account", "TK chi phí"), ("payable_account", "TK phải trả") })
         {
             var code = ((string)v[field]!).Trim();
@@ -228,8 +244,11 @@ public static class HrCostEndpoints
                 "select exists(select 1 from jobs where id = @jobId and company_id = @companyId)", new { jobId, companyId }))
             throw new ErpException("Vụ việc không thuộc đơn vị đang làm việc.");
         if (await conn.ExecuteScalarAsync<bool>(
-                "select exists(select 1 from hr_cost_mappings where company_id = @companyId and category = @c and id <> coalesce(@id, 0))",
-                new { companyId, c = v["category"], id = v.GetValueOrDefault("id") as int? }))
-            throw new ErpException($"Loại \"{HrCostCategories.Names[(string)v["category"]!]}\" đã khai báo.", 409);
+                """
+                select exists(select 1 from hr_cost_mappings where company_id = @companyId and category = @c and id <> coalesce(@id, 0)
+                              and upper(trim(coalesce(department, ''))) = upper(trim(coalesce(@d, ''))))
+                """, new { companyId, c = v["category"], d = v["department"], id = v.GetValueOrDefault("id") as int? }))
+            throw new ErpException($"Loại \"{HrCostCategories.Names[(string)v["category"]!]}\"" +
+                                   (v["department"] is string dd ? $" của bộ phận {dd}" : " (mặc định)") + " đã khai báo.", 409);
     }
 }

@@ -1,5 +1,39 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: biên bản đối chiếu công nợ PDF + kèm thư nhắc nợ; chi phí HRM theo bộ phận
+- Yêu cầu: "làm tiếp rồi commit sau" (sau phần đối trừ / nhắc nợ).
+- Đã làm:
+  - `Domain/DebtConfirmationPrint.cs` (VoucherPrint thành partial): biên bản đối chiếu công nợ A4 — bên A / bên B, số dư đầu kỳ, phát sinh tăng /
+    giảm từng chứng từ, số dư cuối kỳ, kết luận bằng chữ, ký hai bên. `GET /reports/debt-confirmation/pdf?account&partnerId&from&to`.
+    Web: menu dòng "In biên bản đối chiếu" ở Tổng hợp công nợ (theo kỳ đang xem) và Tuổi nợ (từ đầu năm).
+  - Thư nhắc nợ mặc định kèm biên bản (từ đầu năm hoặc ngày bắt đầu dùng phần mềm đến ngày nhắc); hộp gửi tay có ô bỏ đính kèm + nút xem.
+  - Migration 023: `hr_cost_mappings.department` (khoá duy nhất loại × bộ phận, không phân biệt hoa thường / khoảng trắng; trống = mặc định),
+    `hr_cost_batch_lines.department`. `POST /api/integrations/hr-costs` nhận `department` (mã trung tâm chi phí HRM) từng dòng: TK theo loại ×
+    bộ phận, chưa khai thì dòng mặc định; thiếu cả hai thì từ chối nêu bộ phận. Diễn giải bút toán kèm bộ phận.
+- Kiểm thử: `dotnet test` 170/170 (+ PDF biên bản 3 trường hợp, gộp dòng theo bộ phận); `npx tsc -b` sạch. Thật: t022 chạy lại — 2 thư đều kèm
+  Doi_chieu_cong_no_*.pdf (máy SMTP giả lập), PDF biên bản soi bằng ảnh; t023 HRM → ERP chia bộ phận (xem TASK_LOG repo HRM): suất ăn XUONG → 6271
+  khai riêng, VP / chưa gán → 6278 mặc định, xe XUONG → 6277; bỏ dòng mặc định thì báo rõ. Dọn dữ liệu thử hai bên; baseline đơn vị 01 khớp.
+
+## 2026-12-08 — Claude — ERP: đối trừ thu / chi với hoá đơn, sổ theo dõi thanh toán hoá đơn, nhắc nợ quá hạn qua email
+- Yêu cầu: "làm 1" (việc 1 trong đề xuất: đối trừ đích danh + nhắc nợ quá hạn qua email).
+- Đã làm:
+  - Migration 022: `debt_settlements` (chứng từ thanh toán → hoá đơn / hoá đơn đầu kỳ, số tiền; không ghi sổ), `debt_reminders` (nhật ký thư),
+    `mail_settings.remind_debt / remind_debt_days`.
+  - `Domain/DebtAging.cs`: `AllocateAll` (mọi khoản kể cả đã trả hết; tách `Settled` đích danh / `AutoPaid` tự trừ theo hạn), `Suggest`
+    (gợi ý đối trừ: chứng từ thanh toán cũ trước trả hoá đơn hạn sớm nhất). `DebtEndpoints.AgingAsync` dùng đối trừ đích danh (giới hạn theo
+    số giảm của chứng từ thanh toán và số của hoá đơn, chỉ chứng từ đã ghi sổ đến ngày), phần ghi giảm còn lại vẫn trừ theo hạn.
+  - `Features/DebtSettlementEndpoints.cs`: `/debt-settlements/workspace|auto|{id}` + POST (TK chi tiết theo đối tượng; khoá advisory theo đối tượng;
+    chặn vượt số còn lại của phiếu / hoá đơn, chứng từ không thuộc đối tượng); `/reports/invoice-payments` (sổ theo dõi thanh toán hoá đơn:
+    trả đích danh + số phiếu, tự trừ theo hạn, còn nợ, tình trạng); `/debt-reminders/preview|send|run` + nhật ký; `DebtReminderService` +
+    `DebtReminderWorker` (6 giờ/lần, tắt cùng Reminders:Enabled=false): khách TK 131 có email, có khoản quá hạn, chưa nhắc trong N ngày.
+  - Web: Phải thu / Phải trả › Đối trừ thu (chi) tiền với hoá đơn (hai bảng + phân bổ từng phiếu + đối trừ tự động + bỏ đối trừ),
+    Theo dõi thanh toán hoá đơn bán / mua; Tuổi nợ: cột trả đích danh / tự trừ, menu "Gửi thư nhắc nợ…" (xem trước thư, đổi địa chỉ, lịch sử);
+    Cấu hình thư: bật nhắc nợ + số ngày nhắc lại.
+- Kiểm thử: `dotnet test` 166/166 (+3 bài đối trừ / gợi ý); `npx tsc -b` sạch. t022 trên đơn vị riêng (tạo rồi xoá) + máy SMTP giả lập: 5 lỗi chặn
+  đúng, đích danh làm OI-1 vẫn nợ đủ (khác tự trừ theo hạn), gợi ý tự động 60 tr vào OI-1 không ghi khi xem, sổ theo dõi ghi số phiếu, lọc quá hạn,
+  thư nhắc đúng địa chỉ + nội dung, chạy tự động chỉ gửi khách chưa nhắc và có email, chạy lại không gửi trùng, chưa bật thư thì báo rõ.
+  Ảnh `C:/temp/uicheck/erp/w22-*.png`. Baseline đơn vị 01 khớp.
+
 ## 2026-12-08 — Claude — ERP: tồn đầu kỳ theo lô, công nợ đầu kỳ theo hoá đơn + tuổi nợ, nhận chi phí nhân sự khác từ HRM, menu trái theo tông màu
 - Yêu cầu: "làm 1 và 3" (1 = commit — đã làm 598cb8f; 3 = các việc tự làm được: tồn đầu kỳ theo lô, công nợ đầu kỳ theo hoá đơn,
   HRM gửi chi phí thuê ngoài / suất ăn / xe đưa đón, menu trái có màu theo giao diện).

@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-08 — Biên bản đối chiếu công nợ, chi phí từ HRM theo bộ phận
+- **Biên bản đối chiếu công nợ (PDF)**: in từ Tổng hợp công nợ hoặc Tuổi nợ — số dư đầu kỳ, từng chứng từ phát sinh, số dư cuối kỳ, số còn nợ
+  bằng chữ, chỗ ký hai bên. Thư nhắc nợ tự kèm biên bản này.
+- **Chi phí nhân sự từ HRM theo bộ phận**: suất ăn, thuê ngoài, xe đưa đón được chia theo trung tâm chi phí bên HRM; khai tài khoản chi phí riêng
+  cho từng bộ phận (bộ phận chưa khai dùng tài khoản mặc định của loại).
+
+## 2026-12-08 — Đối trừ thanh toán với hoá đơn, theo dõi thanh toán, thư nhắc nợ
+- **Đối trừ thu / chi tiền với hoá đơn** (Phải thu, Phải trả): chọn phiếu thu / chi trả cho hoá đơn nào, hoặc bấm đối trừ tự động theo hạn.
+  Phần chưa đối trừ vẫn được trừ vào hoá đơn hạn sớm nhất như trước.
+- **Theo dõi thanh toán hoá đơn bán / mua**: từng hoá đơn đã trả bao nhiêu, bằng phiếu nào, còn nợ bao nhiêu, quá hạn bao lâu.
+- **Thư nhắc nợ quá hạn**: gửi từ báo cáo tuổi nợ (xem trước nội dung) hoặc tự động định kỳ cho khách hàng có email; bật ở Cấu hình thư
+  điện tử, chọn số ngày giữa hai lần nhắc.
+
 ## 2026-12-08 — Tồn kho đầu kỳ theo lô, tuổi nợ, chi phí nhân sự khác từ HRM
 - **Tồn kho đầu kỳ theo lô**: nhập nhiều lô cho một mặt hàng tại một kho (số lô, ngày nhập lô) trên màn hoặc từ Excel; xuất theo nhập trước
   xuất trước lấy lô cũ trước, xuất đích danh chọn đúng lô.

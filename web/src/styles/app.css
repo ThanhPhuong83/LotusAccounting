@@ -691,3 +691,7 @@ td.cell-done { background: var(--ok-bg) !important; }
 .side-group + .side-group { border-top: 0; }
 .side-link:hover { background: var(--row-hover); }
 .side-link.is-on { box-shadow: inset 3px 0 0 var(--primary); }
+
+/* Đối trừ công nợ, thư nhắc nợ */
+.settle-pane-head { display: flex; align-items: center; gap: 8px; padding: 2px 2px 6px; font-size: 13px; color: var(--primary-dark); }
+.mail-preview { width: 100%; height: 300px; border: 1px solid var(--border); border-radius: 8px; background: #fff; margin-top: 8px; }

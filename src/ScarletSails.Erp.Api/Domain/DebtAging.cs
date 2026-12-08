@@ -1,37 +1,48 @@
 namespace ScarletSails.Erp.Api.Domain;
 
-/// <summary>Một khoản làm tăng công nợ (hoá đơn đầu kỳ, chứng từ ghi tăng, số dư đầu kỳ chưa chi tiết).</summary>
+/// <summary>
+/// Một khoản làm tăng công nợ (hoá đơn đầu kỳ, chứng từ ghi tăng, số dư đầu kỳ chưa chi tiết).
+/// <paramref name="Settled"/>: số đã đối trừ đích danh với chứng từ thanh toán (debt_settlements).
+/// </summary>
 public sealed record DebtDoc(string Kind, long? VoucherId, string? VoucherType, string DocNo, string? InvoiceNo, DateTime DocDate, DateTime DueDate,
-    decimal Amount);
+    decimal Amount, decimal Settled = 0, int? OpeningId = null);
 
-/// <summary>Khoản còn nợ sau khi trừ số đã thanh toán.</summary>
+/// <summary>Khoản công nợ sau khi trừ số đã thanh toán: đích danh (<see cref="Settled"/>) + tự trừ theo hạn (<see cref="AutoPaid"/>).</summary>
 public sealed record DebtOpenDoc(string Kind, long? VoucherId, string? VoucherType, string DocNo, string? InvoiceNo, DateTime DocDate, DateTime DueDate,
-    decimal Amount, decimal Paid, decimal Remaining, int DaysOverdue);
+    decimal Amount, decimal Paid, decimal Remaining, int DaysOverdue, decimal Settled = 0, decimal AutoPaid = 0, int? OpeningId = null);
 
 /// <summary>
-/// Tuổi nợ: số giảm công nợ (thu / trả tiền, bù trừ, hàng trả lại…) trừ dần vào khoản tăng có hạn sớm nhất trước
-/// (cùng hạn thì ngày chứng từ sớm hơn trước) — cách đối trừ mặc định khi chứng từ thanh toán không chỉ đích danh hoá đơn.
+/// Tuổi nợ: số giảm công nợ đã đối trừ đích danh thì trừ đúng hoá đơn đó; phần chưa đối trừ (thu / trả tiền, bù trừ, hàng trả lại…)
+/// trừ dần vào khoản có hạn sớm nhất trước (cùng hạn thì ngày chứng từ sớm hơn trước).
 /// </summary>
 public static class DebtAging
 {
     /// <summary>Mốc ngày quá hạn của các cột: trong hạn, 1–30, 31–60, 61–90, 91–180, trên 180.</summary>
     public static readonly int[] Buckets = [30, 60, 90, 180];
 
-    public static (List<DebtOpenDoc> Open, decimal Advance) Allocate(IEnumerable<DebtDoc> docs, decimal decrease, DateTime asOf)
+    /// <summary>Mọi khoản (kể cả đã trả hết). <paramref name="freeDecrease"/> = số giảm chưa đối trừ đích danh.</summary>
+    public static (List<DebtOpenDoc> All, decimal Advance) AllocateAll(IEnumerable<DebtDoc> docs, decimal freeDecrease, DateTime asOf)
     {
-        var left = Math.Max(decrease, 0);
-        var open = new List<DebtOpenDoc>();
+        var left = Math.Max(freeDecrease, 0);
+        var all = new List<DebtOpenDoc>();
         foreach (var d in docs.Where(d => d.Amount > 0)
                      .OrderBy(d => d.DueDate).ThenBy(d => d.DocDate).ThenBy(d => d.VoucherId ?? 0).ThenBy(d => d.DocNo, StringComparer.Ordinal))
         {
-            var paid = Math.Min(left, d.Amount);
-            left -= paid;
-            var remaining = d.Amount - paid;
-            if (remaining <= 0) continue;
-            open.Add(new(d.Kind, d.VoucherId, d.VoucherType, d.DocNo, d.InvoiceNo, d.DocDate, d.DueDate, d.Amount, paid, remaining,
-                Math.Max(0, (asOf.Date - d.DueDate.Date).Days)));
+            var settled = Math.Clamp(d.Settled, 0, d.Amount);
+            var auto = Math.Min(left, d.Amount - settled);
+            left -= auto;
+            var remaining = d.Amount - settled - auto;
+            all.Add(new(d.Kind, d.VoucherId, d.VoucherType, d.DocNo, d.InvoiceNo, d.DocDate, d.DueDate, d.Amount, settled + auto, remaining,
+                remaining > 0 ? Math.Max(0, (asOf.Date - d.DueDate.Date).Days) : 0, settled, auto, d.OpeningId));
         }
-        return (open, left);
+        return (all, left);
+    }
+
+    /// <summary>Chỉ các khoản còn nợ.</summary>
+    public static (List<DebtOpenDoc> Open, decimal Advance) Allocate(IEnumerable<DebtDoc> docs, decimal decrease, DateTime asOf)
+    {
+        var (all, advance) = AllocateAll(docs, decrease, asOf);
+        return (all.Where(d => d.Remaining > 0).ToList(), advance);
     }
 
     /// <summary>Cột tuổi nợ: 0 = trong hạn, 1..5 = 1–30, 31–60, 61–90, 91–180, trên 180 ngày quá hạn.</summary>
@@ -49,4 +60,29 @@ public static class DebtAging
     /// <summary>Hạn thanh toán: hạn ghi trên chứng từ, không có thì ngày chứng từ + số ngày được nợ của đối tượng.</summary>
     public static DateTime DueOf(DateTime docDate, DateTime? due, int? termDays)
         => (due ?? docDate.AddDays(Math.Max(termDays ?? 0, 0))).Date;
+
+    /// <summary>
+    /// Gợi ý đối trừ tự động: tiền còn chưa đối trừ của từng chứng từ thanh toán (theo ngày) trả cho hoá đơn còn lại hạn sớm nhất trước.
+    /// Trả về (chỉ số thanh toán, chỉ số hoá đơn, số tiền).
+    /// </summary>
+    public static List<(int Payment, int Invoice, decimal Amount)> Suggest(IReadOnlyList<decimal> paymentsAvailable, IReadOnlyList<decimal> invoicesRemaining)
+    {
+        var inv = invoicesRemaining.ToArray();
+        var result = new List<(int, int, decimal)>();
+        var j = 0;
+        for (var i = 0; i < paymentsAvailable.Count; i++)
+        {
+            var left = paymentsAvailable[i];
+            while (left > 0 && j < inv.Length)
+            {
+                if (inv[j] <= 0) { j++; continue; }
+                var a = Math.Min(left, inv[j]);
+                result.Add((i, j, a));
+                left -= a;
+                inv[j] -= a;
+                if (inv[j] <= 0) j++;
+            }
+        }
+        return result;
+    }
 }

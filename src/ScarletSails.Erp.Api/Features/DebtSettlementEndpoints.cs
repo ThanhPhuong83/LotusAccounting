@@ -1,0 +1,476 @@
+using System.Data;
+using System.Globalization;
+using System.Text;
+using Dapper;
+using Npgsql;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record SettlementItem(long PaymentVoucherId, long? InvoiceVoucherId, int? OpeningInvoiceId, decimal Amount);
+public sealed record SettlementInput(string Account, int PartnerId, List<SettlementItem> Items);
+public sealed record SettlementAutoInput(string Account, int PartnerId, bool Apply);
+public sealed record DebtReminderInput(int PartnerId, string? To, bool Attach = true);
+
+/// <summary>
+/// Đối trừ đích danh chứng từ thanh toán với hoá đơn công nợ, sổ theo dõi thanh toán từng hoá đơn, nhắc nợ quá hạn qua email.
+/// Đối trừ không ghi sổ — chỉ quyết định hoá đơn nào được coi là đã trả (báo cáo tuổi nợ, sổ theo dõi, thư nhắc nợ).
+/// </summary>
+public static class DebtSettlementEndpoints
+{
+    private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
+    internal static string Vnd(decimal v) => v.ToString("#,0", Vi);
+    internal static string Day(DateTime d) => d.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture);
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("").RequireAuthorization().CompanyScope();
+
+        // ---- Màn đối trừ: hoá đơn còn lại, chứng từ thanh toán còn chưa đối trừ, các lần đã đối trừ ----
+        g.MapGet("/debt-settlements/workspace", async (HttpContext ctx, Db db, string account, int partnerId) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var w = await WorkspaceAsync(conn, null, ctx.CompanyId(), await CheckAccount(conn, null, ctx.CompanyId(), account), partnerId);
+            var list = await conn.QueryAsync("""
+                select s.id, s.amount, s.created_at, pv.voucher_no as payment_no, pv.voucher_date as payment_date,
+                       coalesce(iv.voucher_no, oi.invoice_no) as invoice_doc_no, coalesce(nullif(iv.invoice_no, ''), oi.invoice_no) as invoice_no,
+                       u.full_name as created_by_name
+                from debt_settlements s join vouchers pv on pv.id = s.payment_voucher_id
+                left join vouchers iv on iv.id = s.invoice_voucher_id left join opening_invoices oi on oi.id = s.opening_invoice_id
+                left join users u on u.id = s.created_by
+                where s.company_id = @companyId and s.account = @account and s.partner_id = @partnerId order by s.id desc
+                """, new { companyId = ctx.CompanyId(), account = account.Trim(), partnerId });
+            return Results.Ok(new { invoices = w.Invoices, payments = w.Payments, settlements = list });
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapPost("/debt-settlements", async (HttpContext ctx, Db db, SettlementInput input) =>
+        {
+            var companyId = ctx.CompanyId();
+            if (input.Items is not { Count: > 0 }) throw new ErpException("Chưa có dòng đối trừ nào.");
+            if (input.Items.Count > 500) throw new ErpException("Tối đa 500 dòng một lần.");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var account = await CheckAccount(conn, tx, companyId, input.Account);
+            await Lock(conn, tx, companyId, input.PartnerId);
+            var n = await SaveItemsAsync(conn, tx, companyId, ctx.UserId(), account, input.PartnerId, input.Items);
+            await tx.CommitAsync();
+            return Results.Ok(new { saved = n, total = input.Items.Sum(i => i.Amount) });
+        }).RequirePerm(Perm.VoucherPost);
+
+        // Đối trừ tự động: tiền chưa đối trừ của chứng từ thanh toán (theo ngày) trả hoá đơn còn lại hạn sớm nhất trước. Apply = false: chỉ xem.
+        g.MapPost("/debt-settlements/auto", async (HttpContext ctx, Db db, SettlementAutoInput input) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var account = await CheckAccount(conn, tx, companyId, input.Account);
+            await Lock(conn, tx, companyId, input.PartnerId);
+            var w = await WorkspaceAsync(conn, tx, companyId, account, input.PartnerId);
+            var pays = w.Payments.Where(p => p.Available > 0).ToList();
+            var invs = w.Invoices.Where(i => i.Remaining > 0).ToList();
+            var items = DebtAging.Suggest(pays.Select(p => p.Available).ToList(), invs.Select(i => i.Remaining).ToList())
+                .Select(x => new SettlementItem(pays[x.Payment].VoucherId, invs[x.Invoice].VoucherId, invs[x.Invoice].OpeningInvoiceId, x.Amount)).ToList();
+            if (input.Apply && items.Count > 0)
+            {
+                await SaveItemsAsync(conn, tx, companyId, ctx.UserId(), account, input.PartnerId, items);
+                await tx.CommitAsync();
+            }
+            return Results.Ok(new
+            {
+                applied = input.Apply && items.Count > 0, total = items.Sum(i => i.Amount),
+                items = items.Select(i => new
+                {
+                    payment_voucher_id = i.PaymentVoucherId, payment_no = pays.First(p => p.VoucherId == i.PaymentVoucherId).VoucherNo,
+                    invoice_voucher_id = i.InvoiceVoucherId, opening_invoice_id = i.OpeningInvoiceId,
+                    invoice_doc_no = invs.First(v => v.VoucherId == i.InvoiceVoucherId && v.OpeningInvoiceId == i.OpeningInvoiceId).DocNo, amount = i.Amount,
+                }),
+            });
+        }).RequirePerm(Perm.VoucherPost);
+
+        g.MapDelete("/debt-settlements/{id:long}", async (HttpContext ctx, Db db, long id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var amount = await conn.ExecuteScalarAsync<decimal?>(
+                "delete from debt_settlements where id = @id and company_id = @companyId returning amount", new { id, companyId = ctx.CompanyId() })
+                ?? throw new ErpException("Không tìm thấy dòng đối trừ.", 404);
+            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "delete", "debt_settlements", id, $"{amount:0}");
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherPost);
+
+        // ---- Sổ theo dõi thanh toán hoá đơn: mọi khoản tăng công nợ trong kỳ, đã trả (đích danh / tự trừ theo hạn), còn lại ----
+        g.MapGet("/reports/invoice-payments", async (HttpContext ctx, Db db, string account, DateTime from, DateTime to, int? partnerId, string? status) =>
+        {
+            if (string.IsNullOrWhiteSpace(account)) throw new ErpException("Chưa chọn tài khoản công nợ.");
+            if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var report = await DebtEndpoints.AgingAsync(conn, companyId, account.Trim(), to.Date, partnerId);
+            var detail = (await conn.QueryAsync<(long? InvoiceVoucherId, int? OpeningInvoiceId, string PaymentNo, DateTime PaymentDate, decimal Amount)>("""
+                select s.invoice_voucher_id, s.opening_invoice_id, pv.voucher_no, pv.posting_date::timestamp, s.amount
+                from debt_settlements s join vouchers pv on pv.id = s.payment_voucher_id
+                where s.company_id = @companyId and s.account like @prefix and pv.status = 'posted' and pv.posting_date <= @to::date
+                  and (@partnerId::int is null or s.partner_id = @partnerId)
+                order by pv.posting_date, pv.voucher_no
+                """, new { companyId, prefix = account.Trim() + "%", to = to.Date, partnerId }))
+                .ToLookup(x => x.InvoiceVoucherId is long v ? $"v{v}" : $"o{x.OpeningInvoiceId}");
+            var rows = report.Partners.SelectMany(p => p.AllDocs.Select(d => (p, d)))
+                .Where(x => x.d.Kind == "opening-rest" ? from.Date <= x.d.DocDate : x.d.DocDate >= from.Date && x.d.DocDate <= to.Date)
+                .Select(x =>
+                {
+                    var d = x.d;
+                    var key = d.VoucherId is long v ? $"v{v}" : $"o{d.OpeningId}";
+                    var st = d.Remaining <= 0 ? "paid" : d.DaysOverdue > 0 ? "overdue" : d.Paid > 0 ? "partial" : "open";
+                    return new
+                    {
+                        partner_id = x.p.PartnerId, partner_code = x.p.PartnerCode, partner_name = x.p.PartnerName, kind = d.Kind, voucher_id = d.VoucherId,
+                        voucher_type = d.VoucherType, doc_no = d.DocNo, invoice_no = d.InvoiceNo, doc_date = d.DocDate, due_date = d.DueDate, amount = d.Amount,
+                        settled = d.Settled, auto_paid = d.AutoPaid, paid = d.Paid, remaining = d.Remaining, days_overdue = d.DaysOverdue, status = st,
+                        payments = string.Join("; ", detail[key].Select(s => $"{s.PaymentNo} {Day(s.PaymentDate)}: {Vnd(s.Amount)}")),
+                    };
+                })
+                .Where(r => string.IsNullOrEmpty(status) || status == "all" || r.status == status || (status == "unpaid" && r.status != "paid"))
+                .OrderBy(r => r.partner_code, StringComparer.Ordinal).ThenBy(r => r.doc_date).ThenBy(r => r.doc_no, StringComparer.Ordinal)
+                .ToList();
+            return Results.Ok(rows);
+        }).RequirePerm(Perm.ReportView);
+
+        // ---- Biên bản đối chiếu công nợ (PDF) ----
+        g.MapGet("/reports/debt-confirmation/pdf", async (HttpContext ctx, Db db, string account, int partnerId, DateTime from, DateTime to) =>
+        {
+            if (string.IsNullOrWhiteSpace(account)) throw new ErpException("Chưa chọn tài khoản công nợ.");
+            if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            await using var conn = await db.OpenAsync();
+            var d = await ConfirmationAsync(conn, ctx.CompanyId(), account.Trim(), partnerId, from.Date, to.Date);
+            return Results.File(VoucherPrint.DebtConfirmation(d), Pdf.ContentType, ConfirmationFileName(d));
+        }).RequirePerm(Perm.ReportView);
+
+        // ---- Nhắc nợ quá hạn (phải thu) ----
+        g.MapGet("/debt-reminders/preview", async (HttpContext ctx, Db db, int partnerId, DateTime? date) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var m = await DebtReminderService.BuildAsync(conn, ctx.CompanyId(), partnerId, (date ?? DateTime.Today).Date);
+            return Results.Ok(new { to = m.To, subject = m.Subject, html = m.Html, overdue = m.Overdue, invoices = m.Invoices,
+                attachment_from = (await DebtReminderService.ConfirmFromAsync(conn, ctx.CompanyId(), (date ?? DateTime.Today).Date)) });
+        }).RequirePerm(Perm.ReportView);
+
+        g.MapPost("/debt-reminders/send", async (HttpContext ctx, Db db, DebtReminderInput input) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var r = await DebtReminderService.SendOneAsync(conn, ctx.CompanyId(), input.PartnerId, input.To, ctx.UserId(), DateTime.Today, input.Attach);
+            return Results.Ok(new { to = r.To, overdue = r.Overdue, invoices = r.Invoices });
+        }).RequirePerm(Perm.VoucherPost);
+
+        g.MapGet("/debt-reminders", async (HttpContext ctx, Db db, int? partnerId) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select r.id, r.partner_id, p.code as partner_code, p.name as partner_name, r.to_address, r.overdue_amount, r.invoices, r.status, r.error,
+                       r.sent_at, coalesce(u.full_name, 'Tự động') as sent_by_name
+                from debt_reminders r join partners p on p.id = r.partner_id left join users u on u.id = r.sent_by
+                where r.company_id = @companyId and (@partnerId::int is null or r.partner_id = @partnerId)
+                order by r.id desc limit 300
+                """, new { companyId = ctx.CompanyId(), partnerId }));
+        }).RequirePerm(Perm.ReportView);
+
+        // Chạy ngay lượt nhắc tự động của đơn vị (quản trị; thường do tiến trình nền chạy định kỳ).
+        g.MapPost("/debt-reminders/run", async (HttpContext ctx, DebtReminderService s) =>
+            Results.Ok(new { sent = await s.RunAsync(ctx.CompanyId()) })).RequirePerm(Perm.SysAdmin);
+    }
+
+    // ================================================================ biên bản đối chiếu
+
+    internal static string ConfirmationFileName(DebtConfirmDoc d)
+        => $"Doi_chieu_cong_no_{new string(d.PartnerCode.Where(char.IsLetterOrDigit).ToArray())}_{d.To:yyyyMMdd}.pdf";
+
+    /// <summary>Số liệu biên bản đối chiếu: số dư đầu kỳ (số dư ban đầu + sổ trước kỳ), phát sinh trong kỳ gộp theo chứng từ.</summary>
+    internal static async Task<DebtConfirmDoc> ConfirmationAsync(IDbConnection conn, int companyId, string account, int partnerId, DateTime from, DateTime to)
+    {
+        var prefix = account + "%";
+        var credit = DebtAging.IncreasesOnCredit(account);
+        var p = await conn.QuerySingleOrDefaultAsync<(string Code, string Name, string? Address, string? TaxCode)?>(
+            "select code, name, address, tax_code from partners where id = @partnerId and company_id = @companyId", new { partnerId, companyId })
+            ?? throw new ErpException("Đối tượng không thuộc đơn vị đang làm việc.", 404);
+        var co = await conn.QuerySingleAsync<PrintCompany>("""
+            select name as "Name", address as "Address", tax_code as "TaxCode", director as "Director", chief_accountant as "ChiefAccountant",
+                   cashier as "Cashier" from companies where id = @companyId
+            """, new { companyId });
+        var phone = await conn.ExecuteScalarAsync<string?>("select phone from companies where id = @companyId", new { companyId });
+        var opening = await conn.ExecuteScalarAsync<decimal>("""
+            select coalesce((select sum(case when @credit then credit - debit else debit - credit end) from opening_balances
+                             where company_id = @companyId and account like @prefix and partner_id = @partnerId), 0)
+                 + coalesce((select sum(case when @credit then credit - debit else debit - credit end) from ledger_entries
+                             where company_id = @companyId and account like @prefix and partner_id = @partnerId and posting_date < @from::date), 0)
+            """, new { companyId, prefix, partnerId, credit, from });
+        var lines = (await conn.QueryAsync<DebtConfirmLine>("""
+            select min(l.posting_date)::timestamp as "Date", l.voucher_no as "VoucherNo", nullif(v.invoice_no, '') as "InvoiceNo",
+                   coalesce(v.description, min(l.description)) as "Description",
+                   sum(case when @credit then l.credit else l.debit end) as "Increase", sum(case when @credit then l.debit else l.credit end) as "Decrease"
+            from ledger_entries l join vouchers v on v.id = l.voucher_id
+            where l.company_id = @companyId and l.account like @prefix and l.partner_id = @partnerId and l.posting_date between @from::date and @to::date
+            group by l.voucher_id, l.voucher_no, v.invoice_no, v.description
+            order by 1, 2
+            """, new { companyId, prefix, partnerId, credit, from, to })).ToList();
+        return new(co, phone, p.Code, p.Name, p.Address, p.TaxCode, account, credit, from, to, opening, lines);
+    }
+
+    // ================================================================ đối trừ
+
+    public sealed record WsInvoice(string Kind, long? VoucherId, int? OpeningInvoiceId, string? VoucherType, string DocNo, string? InvoiceNo,
+        DateTime DocDate, DateTime DueDate, decimal Amount, decimal Settled, decimal Remaining);
+
+    public sealed record WsPayment(long VoucherId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? Description, decimal Amount,
+        decimal Settled, decimal Available);
+
+    public sealed record Workspace(List<WsInvoice> Invoices, List<WsPayment> Payments);
+
+    private sealed record NetRow(long VoucherId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? InvoiceNo, DateTime? DueDate,
+        string? Description, decimal Net);
+
+    /// <summary>
+    /// Hoá đơn (chứng từ ghi tăng + hoá đơn đầu kỳ) và chứng từ thanh toán (ghi giảm) của TK chi tiết × đối tượng, đã ghi sổ, kèm số đã đối trừ.
+    /// </summary>
+    internal static async Task<Workspace> WorkspaceAsync(IDbConnection conn, IDbTransaction? tx, int companyId, string account, int partnerId)
+    {
+        var p = await conn.QuerySingleOrDefaultAsync<(int? Terms, int Id)?>(
+            "select payment_terms_days, id from partners where id = @partnerId and company_id = @companyId", new { partnerId, companyId }, tx)
+            ?? throw new ErpException("Đối tượng không thuộc đơn vị đang làm việc.", 404);
+        var credit = DebtAging.IncreasesOnCredit(account);
+        var nets = (await conn.QueryAsync<NetRow>("""
+            select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
+                   nullif(v.invoice_no, '') as "InvoiceNo", v.due_date::timestamp as "DueDate", v.description as "Description",
+                   sum(case when @credit then l.credit - l.debit else l.debit - l.credit end) as "Net"
+            from ledger_entries l join vouchers v on v.id = l.voucher_id
+            where l.company_id = @companyId and l.account = @account and l.partner_id = @partnerId
+            group by 1, 2, 3, 4, 5, 6, 7
+            """, new { companyId, account, partnerId, credit }, tx)).ToList();
+        var settled = (await conn.QueryAsync<(long Payment, long? Invoice, int? Opening, decimal Amount)>("""
+            select payment_voucher_id, invoice_voucher_id, opening_invoice_id, amount from debt_settlements
+            where company_id = @companyId and account = @account and partner_id = @partnerId
+            """, new { companyId, account, partnerId }, tx)).ToList();
+        var opening = await conn.QueryAsync<(int Id, string No, DateTime Date, DateTime? Due, decimal Amount)>("""
+            select id, invoice_no, invoice_date::timestamp, due_date::timestamp, amount from opening_invoices
+            where company_id = @companyId and account = @account and partner_id = @partnerId
+            """, new { companyId, account, partnerId }, tx);
+        var invoices = new List<WsInvoice>();
+        foreach (var o in opening)
+        {
+            var s = settled.Where(x => x.Opening == o.Id).Sum(x => x.Amount);
+            invoices.Add(new("opening-invoice", null, o.Id, null, o.No, o.No, o.Date, DebtAging.DueOf(o.Date, o.Due, p.Terms), o.Amount, s, o.Amount - s));
+        }
+        foreach (var n in nets.Where(n => n.Net > 0))
+        {
+            var s = settled.Where(x => x.Invoice == n.VoucherId).Sum(x => x.Amount);
+            invoices.Add(new("voucher", n.VoucherId, null, n.VoucherType, n.VoucherNo, n.InvoiceNo, n.VoucherDate,
+                DebtAging.DueOf(n.VoucherDate, n.DueDate, p.Terms), n.Net, s, n.Net - s));
+        }
+        var payments = nets.Where(n => n.Net < 0).Select(n =>
+        {
+            var s = settled.Where(x => x.Payment == n.VoucherId).Sum(x => x.Amount);
+            return new WsPayment(n.VoucherId, n.VoucherType, n.VoucherNo, n.VoucherDate, n.Description, -n.Net, s, -n.Net - s);
+        }).OrderBy(x => x.VoucherDate).ThenBy(x => x.VoucherId).ToList();
+        return new(invoices.OrderBy(i => i.DueDate).ThenBy(i => i.DocDate).ThenBy(i => i.VoucherId ?? 0).ThenBy(i => i.DocNo, StringComparer.Ordinal).ToList(),
+            payments);
+    }
+
+    private static async Task<int> SaveItemsAsync(IDbConnection conn, IDbTransaction tx, int companyId, int userId, string account, int partnerId,
+        IReadOnlyList<SettlementItem> items)
+    {
+        var w = await WorkspaceAsync(conn, tx, companyId, account, partnerId);
+        var payLeft = w.Payments.ToDictionary(p => p.VoucherId, p => p.Available);
+        var invLeft = w.Invoices.ToDictionary(i => i.VoucherId is long v ? $"v{v}" : $"o{i.OpeningInvoiceId}", i => i.Remaining);
+        foreach (var it in items)
+        {
+            if (it.Amount <= 0) throw new ErpException("Số đối trừ phải lớn hơn 0.");
+            if (decimal.Round(it.Amount, 2) != it.Amount) throw new ErpException("Số đối trừ tối đa 2 số lẻ.");
+            if ((it.InvoiceVoucherId is null) == (it.OpeningInvoiceId is null)) throw new ErpException("Mỗi dòng đối trừ chọn đúng một hoá đơn.");
+            var pay = w.Payments.FirstOrDefault(p => p.VoucherId == it.PaymentVoucherId)
+                ?? throw new ErpException("Chứng từ thanh toán không ghi giảm công nợ của đối tượng này trên tài khoản đã chọn.");
+            var key = it.InvoiceVoucherId is long v ? $"v{v}" : $"o{it.OpeningInvoiceId}";
+            var inv = w.Invoices.FirstOrDefault(i => (i.VoucherId is long iv ? $"v{iv}" : $"o{i.OpeningInvoiceId}") == key)
+                ?? throw new ErpException("Hoá đơn không ghi tăng công nợ của đối tượng này trên tài khoản đã chọn.");
+            if (it.Amount > payLeft[pay.VoucherId])
+                throw new ErpException($"{pay.VoucherNo} chỉ còn {Vnd(payLeft[pay.VoucherId])} chưa đối trừ.");
+            if (it.Amount > invLeft[key])
+                throw new ErpException($"Hoá đơn {inv.DocNo} chỉ còn {Vnd(invLeft[key])} chưa đối trừ.");
+            payLeft[pay.VoucherId] -= it.Amount;
+            invLeft[key] -= it.Amount;
+            var id = await conn.ExecuteScalarAsync<long>("""
+                insert into debt_settlements(company_id, account, partner_id, payment_voucher_id, invoice_voucher_id, opening_invoice_id, amount, created_by)
+                values (@companyId, @account, @partnerId, @PaymentVoucherId, @InvoiceVoucherId, @OpeningInvoiceId, @Amount, @userId) returning id
+                """, new { companyId, account, partnerId, it.PaymentVoucherId, it.InvoiceVoucherId, it.OpeningInvoiceId, it.Amount, userId }, tx);
+            await Audit.WriteAsync(conn, tx, companyId, userId, "create", "debt_settlements", id, $"{pay.VoucherNo} → {inv.DocNo}: {it.Amount:0}");
+        }
+        return items.Count;
+    }
+
+    /// <summary>TK đối trừ: TK chi tiết theo dõi theo đối tượng (131, 331, 141…).</summary>
+    private static async Task<string> CheckAccount(IDbConnection conn, IDbTransaction? tx, int companyId, string? account)
+    {
+        var acc = (account ?? "").Trim();
+        var ok = await conn.ExecuteScalarAsync<bool>("""
+            select exists(select 1 from accounts a where a.company_id = @companyId and a.code = @acc and a.track_partner
+                and not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code))
+            """, new { companyId, acc }, tx);
+        return ok ? acc : throw new ErpException($"TK {acc} không phải TK chi tiết theo dõi theo đối tượng (131, 331, 141…).");
+    }
+
+    private static Task Lock(IDbConnection conn, IDbTransaction tx, int companyId, int partnerId)
+        => conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('settle:' || @companyId || ':' || @partnerId))", new { companyId, partnerId }, tx);
+}
+
+/// <summary>
+/// Nhắc khách hàng nợ quá hạn (TK 131) qua email: một thư liệt kê hoá đơn quá hạn còn nợ. Tự động: đơn vị bật gửi thư và bật nhắc nợ,
+/// khách có email, chưa nhắc trong <c>remind_debt_days</c> ngày. Nhiều tiến trình API chạy cùng lúc: khoá advisory.
+/// </summary>
+public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
+{
+    public const string Account = "131";
+
+    public sealed record Message(int PartnerId, string? To, string Subject, string Html, decimal Overdue, int Invoices);
+
+    public static async Task<Message> BuildAsync(IDbConnection conn, int companyId, int partnerId, DateTime asOf)
+    {
+        var co = await conn.QuerySingleAsync<(string Name, string? TaxCode, string? Address, string? Phone, string? Email)>(
+            "select name, tax_code, address, phone, email from companies where id = @companyId", new { companyId });
+        var report = await DebtEndpoints.AgingAsync(conn, companyId, Account, asOf, partnerId);
+        var p = report.Partners.FirstOrDefault();
+        var name = p?.PartnerName ?? await conn.ExecuteScalarAsync<string?>("select name from partners where id = @partnerId and company_id = @companyId",
+            new { partnerId, companyId }) ?? throw new ErpException("Đối tượng không thuộc đơn vị đang làm việc.", 404);
+        var email = p?.Email ?? await conn.ExecuteScalarAsync<string?>("select nullif(trim(email), '') from partners where id = @partnerId", new { partnerId });
+        var overdue = (p?.Docs ?? []).Where(d => d.DaysOverdue > 0).ToList();
+        var total = overdue.Sum(d => d.Remaining);
+        var balance = p?.Balance ?? 0;
+        var subject = $"{co.Name}: thông báo công nợ quá hạn đến ngày {DebtSettlementEndpoints.Day(asOf)}";
+        string E(string? s) => Mailer.Esc(s);
+        var sb = new StringBuilder();
+        sb.Append("<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222\">");
+        sb.Append($"<p>Kính gửi <b>{E(name)}</b>,</p>");
+        sb.Append($"<p>{E(co.Name)} xin thông báo các khoản đã quá hạn thanh toán đến ngày {DebtSettlementEndpoints.Day(asOf)}:</p>");
+        sb.Append("<table cellpadding=\"6\" style=\"border-collapse:collapse;font-size:13px\" border=\"1\"><tr><th>Chứng từ</th><th>Số hoá đơn</th><th>Ngày</th>" +
+                  "<th>Hạn thanh toán</th><th>Số tiền</th><th>Còn nợ</th><th>Quá hạn (ngày)</th></tr>");
+        foreach (var d in overdue)
+            sb.Append($"<tr><td>{E(d.DocNo)}</td><td>{E(d.InvoiceNo)}</td><td>{DebtSettlementEndpoints.Day(d.DocDate)}</td><td>{DebtSettlementEndpoints.Day(d.DueDate)}</td>" +
+                      $"<td align=\"right\">{DebtSettlementEndpoints.Vnd(d.Amount)}</td><td align=\"right\">{DebtSettlementEndpoints.Vnd(d.Remaining)}</td>" +
+                      $"<td align=\"right\">{d.DaysOverdue}</td></tr>");
+        sb.Append($"<tr><td colspan=\"5\"><b>Tổng nợ quá hạn</b></td><td align=\"right\"><b>{DebtSettlementEndpoints.Vnd(total)}</b></td><td></td></tr></table>");
+        if (balance > total) sb.Append($"<p>Tổng công nợ hiện tại (gồm khoản chưa đến hạn): <b>{DebtSettlementEndpoints.Vnd(balance)}</b> đồng.</p>");
+        sb.Append("<p>Kèm theo thư là biên bản đối chiếu công nợ (PDF) để Quý khách kiểm tra.</p>");
+        sb.Append("<p>Kính đề nghị Quý khách thu xếp thanh toán. Nếu Quý khách đã thanh toán, xin bỏ qua thư này và báo lại để chúng tôi đối chiếu.</p>");
+        sb.Append($"<p>Trân trọng,<br/>{E(co.Name)}");
+        if (!string.IsNullOrWhiteSpace(co.TaxCode)) sb.Append($"<br/>Mã số thuế: {E(co.TaxCode)}");
+        if (!string.IsNullOrWhiteSpace(co.Address)) sb.Append($"<br/>{E(co.Address)}");
+        if (!string.IsNullOrWhiteSpace(co.Phone)) sb.Append($"<br/>Điện thoại: {E(co.Phone)}");
+        if (!string.IsNullOrWhiteSpace(co.Email)) sb.Append($"<br/>Email: {E(co.Email)}");
+        sb.Append("</p></div>");
+        return new(partnerId, email, subject, sb.ToString(), total, overdue.Count);
+    }
+
+    /// <summary>Biên bản đối chiếu kèm thư: từ đầu năm (hoặc ngày bắt đầu dùng phần mềm nếu muộn hơn) đến ngày nhắc.</summary>
+    public static async Task<DateTime> ConfirmFromAsync(IDbConnection conn, int companyId, DateTime asOf)
+    {
+        var start = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId });
+        var jan1 = new DateTime(asOf.Year, 1, 1);
+        return start > jan1 && start <= asOf ? start : jan1;
+    }
+
+    /// <summary>Gửi một thư nhắc (bấm tay: không xét số ngày nhắc lại), mặc định kèm biên bản đối chiếu PDF. Ghi debt_reminders cả khi lỗi.</summary>
+    public static async Task<Message> SendOneAsync(IDbConnection conn, int companyId, int partnerId, string? to, int? userId, DateTime asOf,
+        bool attach = true, CancellationToken ct = default)
+    {
+        var m = await BuildAsync(conn, companyId, partnerId, asOf);
+        var addr = string.IsNullOrWhiteSpace(to) ? m.To : to.Trim();
+        if (!MailEndpoints.IsEmail(addr)) throw new ErpException("Đối tượng chưa có email hợp lệ — ghi email ở danh mục đối tượng hoặc nhập địa chỉ nhận.");
+        if (m.Invoices == 0) throw new ErpException("Đối tượng không có khoản nào quá hạn.");
+        var s = await Mailer.LoadAsync(conn, companyId);
+        Mailer.EnsureReady(s);
+        try
+        {
+            List<MailAttachment>? files = null;
+            if (attach)
+            {
+                var d = await DebtSettlementEndpoints.ConfirmationAsync(conn, companyId, Account, partnerId, await ConfirmFromAsync(conn, companyId, asOf), asOf);
+                files = [new(DebtSettlementEndpoints.ConfirmationFileName(d), VoucherPrint.DebtConfirmation(d), Pdf.ContentType)];
+            }
+            await Mailer.SendAsync(conn, companyId, s!, "debt-reminder", addr!, m.Subject, m.Html, ct, files);
+            await LogAsync(conn, companyId, partnerId, addr!, m, "sent", null, userId);
+        }
+        catch (ErpException ex)
+        {
+            await LogAsync(conn, companyId, partnerId, addr!, m, "failed", ex.Message, userId);
+            throw;
+        }
+        return m with { To = addr };
+    }
+
+    private static Task LogAsync(IDbConnection conn, int companyId, int partnerId, string to, Message m, string status, string? error, int? userId)
+        => conn.ExecuteAsync("""
+            insert into debt_reminders(company_id, partner_id, account, to_address, overdue_amount, invoices, status, error, sent_by)
+            values (@companyId, @partnerId, @Account, @to, @Overdue, @Invoices, @status, @error, @userId)
+            """, new { companyId, partnerId, Account, to, m.Overdue, m.Invoices, status, error, userId });
+
+    /// <summary>Lượt nhắc tự động; trả số thư đã gửi.</summary>
+    public async Task<int> RunAsync(int? onlyCompany, CancellationToken ct = default)
+    {
+        await using var conn = await db.OpenAsync();
+        if (!await conn.ExecuteScalarAsync<bool>("select pg_try_advisory_lock(hashtext('debt-reminders'))")) return 0;
+        try
+        {
+            var companies = (await conn.QueryAsync<(int Id, int Days)>("""
+                select company_id, remind_debt_days from mail_settings where enabled and remind_debt and (@onlyCompany::int is null or company_id = @onlyCompany)
+                """, new { onlyCompany })).ToList();
+            var sent = 0;
+            var today = DateTime.Today;
+            foreach (var (companyId, days) in companies)
+            {
+                var report = await DebtEndpoints.AgingAsync(conn, companyId, Account, today, null);
+                var recent = (await conn.QueryAsync<int>("""
+                    select distinct partner_id from debt_reminders
+                    where company_id = @companyId and status = 'sent' and sent_at > now() - make_interval(days => @days)
+                    """, new { companyId, days })).ToHashSet();
+                foreach (var p in report.Partners.Where(p => p.Docs.Any(d => d.DaysOverdue > 0) && MailEndpoints.IsEmail(p.Email) && !recent.Contains(p.PartnerId)))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    try
+                    {
+                        await SendOneAsync(conn, companyId, p.PartnerId, null, null, today, true, ct);
+                        sent++;
+                    }
+                    catch (ErpException ex)
+                    {
+                        log.LogWarning("Nhắc nợ đơn vị {Company} đối tượng {Partner} lỗi: {Error}", companyId, p.PartnerCode, ex.Message);
+                    }
+                }
+            }
+            return sent;
+        }
+        finally
+        {
+            await conn.ExecuteAsync("select pg_advisory_unlock(hashtext('debt-reminders'))");
+        }
+    }
+}
+
+/// <summary>Chạy nhắc nợ định kỳ (mặc định 6 giờ một lần; tắt cùng Reminders:Enabled=false).</summary>
+public sealed class DebtReminderWorker(DebtReminderService svc, IConfiguration cfg, ILogger<DebtReminderWorker> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (string.Equals(cfg["Reminders:Enabled"], "false", StringComparison.OrdinalIgnoreCase)) return;
+        var minutes = int.TryParse(cfg["DebtReminders:IntervalMinutes"], out var m) && m > 0 ? m : 360;
+        try { await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken); } catch (OperationCanceledException) { return; }
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                var n = await svc.RunAsync(null, stoppingToken);
+                if (n > 0) log.LogInformation("Đã gửi {Count} thư nhắc nợ quá hạn.", n);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogError(ex, "Nhắc nợ quá hạn lỗi.");
+            }
+            try { await Task.Delay(TimeSpan.FromMinutes(minutes), stoppingToken); } catch (OperationCanceledException) { return; }
+        }
+    }
+}

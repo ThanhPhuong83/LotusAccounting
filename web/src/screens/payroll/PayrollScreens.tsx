@@ -322,7 +322,7 @@ type HrCostBatch = {
   id: number; year: number; month: number; category: string; source: string; voucher_id: number | null; voucher_no: string | null;
   total: number; lines: number; created_at: string;
 };
-type HrCostLine = { id: number; supplier: string; tax_code: string | null; partner_code: string | null; quantity: number | null; amount: number; description: string | null };
+type HrCostLine = { id: number; supplier: string; tax_code: string | null; department: string | null; partner_code: string | null; quantity: number | null; amount: number; description: string | null };
 const HR_COST: Record<string, string> = { canteen: 'Suất ăn ca', outsourcing: 'Lao động thuê ngoài', transport: 'Xe đưa đón' };
 
 /** Bảng chi phí nhà ăn / thuê ngoài / xe đưa đón HRM gửi theo tháng — mỗi tháng × loại một chứng từ NS. */
@@ -382,6 +382,7 @@ export function HrCostBatchScreen() {
   const lineCols = useMemo<Column<HrCostLine>[]>(() => [
     { key: 'supplier', title: 'Nhà cung cấp (HRM)', width: 240 },
     { key: 'tax_code', title: 'Mã số thuế', width: 110 },
+    { key: 'department', title: 'Bộ phận', width: 110 },
     { key: 'partner_code', title: 'Đối tượng ERP', width: 110 },
     { key: 'quantity', title: 'Số lượng', type: 'number', width: 90 },
     { key: 'amount', title: 'Số tiền', type: 'money', width: 130, total: true },

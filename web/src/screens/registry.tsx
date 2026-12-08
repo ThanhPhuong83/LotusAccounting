@@ -29,6 +29,7 @@ import { RegisterScreen } from './reports/RegisterScreen';
 import { JournalScreen } from './reports/JournalScreen';
 import { PartnerBalanceScreen } from './reports/PartnerBalanceScreen';
 import { DebtAgingScreen, OpeningInvoiceScreen } from './reports/DebtAgingScreen';
+import { DebtSettlementScreen, InvoicePaymentScreen } from './reports/DebtSettlementScreens';
 
 export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'ai';
 
@@ -101,6 +102,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'ar/balances', title: 'Tổng hợp công nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 cong no khach hang', render: () => <PartnerBalanceScreen screenKey="ar/balances" account="131" /> },
   { key: 'ar/ledger', title: 'Sổ chi tiết công nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131', render: () => <LedgerScreen screenKey="ar/ledger" defaultAccount="131" lockAccountPrefix="13" partnerRole="customer" /> },
   { key: 'ar/aging', title: 'Tuổi nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 qua han no xau han thanh toan', render: () => <DebtAgingScreen account="131" /> },
+  { key: 'ar/settlements', title: 'Đối trừ thu tiền với hoá đơn', module: 'ar', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: '131 doi tru phieu thu hoa don thanh toan', render: () => <DebtSettlementScreen account="131" /> },
+  { key: 'ar/invoice-payments', title: 'Theo dõi thanh toán hoá đơn bán', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 da thu con no hoa don', render: () => <InvoicePaymentScreen screenKey="ar/invoice-payments" account="131" /> },
   { key: 'ar/opening-invoices', title: 'Công nợ đầu kỳ theo hoá đơn', module: 'ar', group: 'Danh mục', perm: 'cat.view', keywords: '131 so du dau ky hoa don han thanh toan', render: () => <OpeningInvoiceScreen account="131" /> },
 
   // ---- Phải trả
@@ -108,6 +111,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'ap/balances', title: 'Tổng hợp công nợ phải trả', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331 cong no nha cung cap', render: () => <PartnerBalanceScreen screenKey="ap/balances" account="331" /> },
   { key: 'ap/ledger', title: 'Sổ chi tiết công nợ phải trả', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331', render: () => <LedgerScreen screenKey="ap/ledger" defaultAccount="331" lockAccountPrefix="33" partnerRole="supplier" /> },
   { key: 'ap/aging', title: 'Tuổi nợ phải trả', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331 qua han han thanh toan', render: () => <DebtAgingScreen account="331" /> },
+  { key: 'ap/settlements', title: 'Đối trừ chi tiền với hoá đơn', module: 'ap', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: '331 doi tru phieu chi hoa don thanh toan', render: () => <DebtSettlementScreen account="331" /> },
+  { key: 'ap/invoice-payments', title: 'Theo dõi thanh toán hoá đơn mua', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331 da tra con no hoa don', render: () => <InvoicePaymentScreen screenKey="ap/invoice-payments" account="331" /> },
   { key: 'ap/opening-invoices', title: 'Công nợ đầu kỳ theo hoá đơn', module: 'ap', group: 'Danh mục', perm: 'cat.view', keywords: '331 so du dau ky hoa don han thanh toan', render: () => <OpeningInvoiceScreen account="331" /> },
 
   // ---- Bán hàng

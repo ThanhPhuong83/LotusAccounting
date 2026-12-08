@@ -185,3 +185,15 @@
   Khớp NCC: MST (chỉ chữ số và "-", ≥ 10 ký tự, duy nhất) → tên (lower, duy nhất) → `hr_cost_mappings.partner_id`.
   Khoá API: chấp nhận khoá có scope `payroll` (cùng khoá HRM dùng gửi lương).
 
+## Đối trừ công nợ, nhắc nợ (08/12/2026)
+- `debt_settlements` chỉ quyết định hoá đơn nào đã trả, không ghi sổ. Tuổi nợ / sổ theo dõi / thư nhắc: đích danh trước (giới hạn
+  min(số còn của phiếu, số còn của hoá đơn), phiếu phải đã ghi sổ đến ngày), phần ghi giảm còn lại trừ theo hạn (`DebtAging.AllocateAll`).
+- Sửa / bỏ ghi sổ phiếu thu làm số giảm nhỏ hơn số đã đối trừ: không lỗi, phần vượt bị bỏ qua khi tính; xoá chứng từ thì dòng đối trừ xoá theo (cascade).
+- Màn đối trừ làm trên TK CHI TIẾT đúng mã (`account =`), báo cáo tuổi nợ theo tiền tố (`like '131%'`).
+- Nhắc nợ: `DebtReminderService` (khoá advisory 'debt-reminders'), kind mail_log `debt-reminder`; thử bằng scratchpad/smtp_sink.py (cổng tuỳ chọn).
+
+## Biên bản đối chiếu, chi phí HRM theo bộ phận (08/12/2026)
+- `VoucherPrint` là partial; biên bản ở `Domain/DebtConfirmationPrint.cs`, số liệu `DebtSettlementEndpoints.ConfirmationAsync` (TK theo tiền tố,
+  số dư đầu = opening_balances + sổ trước kỳ). Thư nhắc nợ kèm biên bản từ `DebtReminderService.ConfirmFromAsync` (đầu năm / ngày bắt đầu).
+- `hr_cost_mappings.department`: so khớp bằng `PayrollRules.Key` (trim + upper) với `department` dòng HRM gửi; dòng department null = mặc định.
+
