@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Ban, Check, FilePlus2, Pencil, Plus, Printer, RefreshCw, Send, Trash2, X } from 'lucide-react';
+import { Ban, CalendarClock, Check, FilePlus2, FileText, Pencil, Plus, Printer, RefreshCw, Send, Trash2, X } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -515,6 +515,10 @@ export function LoanReportScreen() {
       </div>
       <DataGrid rows={data ?? []} columns={columns} rowKey={(r) => r.loan_id ?? 0} totalsOnTop loading={loading}
         onOpen={(r) => drillTo('gl/account-ledger', { account: r.account, from: params.from, to: params.to })}
+        rowMenu={(r) => [
+          { label: 'Lịch trả nợ, trả nợ vay', icon: <CalendarClock size={14} />, onClick: () => drillTo('cash/loan-schedule', { loan_id: r.loan_id }), disabled: !r.loan_id },
+          { label: 'Sổ chi tiết TK vay', icon: <FileText size={14} />, onClick: () => drillTo('gl/account-ledger', { account: r.account, from: params.from, to: params.to }) },
+        ]}
         rowClass={(r) => (r.status === 'overdue' || r.status === 'unassigned' ? 'row-overdue' : undefined)}
         storageKey="loan-report" exportName={`Bao cao tien vay ${params.from}_${params.to}`} emptyText="Chưa có khế ước vay" />
     </ReportFrame>

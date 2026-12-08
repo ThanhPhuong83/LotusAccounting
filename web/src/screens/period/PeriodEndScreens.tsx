@@ -66,6 +66,7 @@ const STEP_HELP: Record<string, string> = {
   costing: 'Kết chuyển 621/622/627 sang 154 và nhập kho thành phẩm theo giá thành.',
   recalc: 'Tính lại giá xuất kho bình quân cả tháng cho hàng xuất bán, xuất dùng.',
   fx: 'Đánh giá lại số dư ngoại tệ (tiền, phải thu, phải trả, vay) theo tỷ giá cuối tháng: lãi vào 515, lỗ vào 635; số dư VND còn lại khi nguyên tệ đã hết là chênh lệch đã thực hiện.',
+  'loan-interest': 'Nợ 635 / Có 335 theo từng khế ước vay: dư nợ gốc từng ngày × lãi suất / 365 (trừ phần lãi đã ghi chi phí trong tháng).',
   'vat-offset': 'Nợ 33311 / Có 1331, 1332: bù trừ thuế đầu ra với thuế đầu vào được khấu trừ.',
   closing: 'Kết chuyển doanh thu, giá vốn, chi phí sang 911 và kết quả sang 4212.',
 };
@@ -133,7 +134,7 @@ export function PeriodEndScreen() {
     ...jobs.filter((j) => j.job === 'retained'),
     ...jobs.filter((j) => j.job === 'depreciation' || j.job === 'allocation' || j.job === 'costing'),
     'recalc',
-    ...jobs.filter((j) => j.job === 'fx'),
+    ...jobs.filter((j) => j.job === 'loan-interest' || j.job === 'fx'),
     ...jobs.filter((j) => j.job === 'vat-offset' || j.job === 'closing'),
   ];
 

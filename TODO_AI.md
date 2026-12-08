@@ -56,6 +56,8 @@
 - [x] ERP-VAT-REDUCTION (08/12/2026): phụ lục giảm thuế GTGT (10% áp dụng 8%) theo mặt hàng / chứng từ + soát lẫn thuế suất.
 - [x] ERP-TAX-PAYMENTS (08/12/2026): nộp thuế & tiền chậm nộp GTGT / TNDN / TNCN + lập chứng từ nộp. Còn: tách hạn phần chênh lệch quyết toán TNDN
   (31/3) và tiền chậm nộp do tạm nộp < 80%; thuế khác (môn bài, TTĐB, XNK, tài nguyên); bút toán ghi nhận tiền chậm nộp (811 / 3339).
+- [x] ERP-LOAN-SCHEDULE (08/12/2026): lịch trả nợ khế ước, trích lãi vay cuối tháng (LV), trả nợ vay (036). Còn: lịch trả nợ riêng theo ngân hàng
+  (nhập tay từng kỳ), lãi phạt quá hạn, khế ước ngoại tệ, đưa kỳ trả nợ vào Dự báo dòng tiền.
 - [ ] ERP-CIT-XML: xuất XML 03/TNDN (+ 03-1A, 03-2A) cho phần mềm kê khai — chờ lược đồ chính thức; chỉ tiêu BĐS / ưu đãi / miễn giảm / nước ngoài
   đang để 0; bố cục theo mẫu TT80 — rà lại khi có mẫu mới theo Luật thuế TNDN 2025.
 - [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).

@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: khế ước vay — lịch trả nợ, trích lãi vay cuối tháng, trả nợ vay
+- Yêu cầu: "commit rồi làm tiếp" (commit 25464db nộp thuế). Làm TODO ERP-CASH-MENU "khế ước chưa có lịch trả nợ / tính lãi tự động".
+- Migration `036_loan_schedule.sql`: loan_contracts thêm repayment_method (none / bullet / equal_principal / annuity), term_months, payment_day,
+  accrue_interest (mặc định bật).
+- `Domain/LoanRules` (+ 6 test): ngày trả theo ngày trả nợ / ngày vay (tháng ngắn lấy cuối tháng); lịch gốc một lần / gốc đều / trả góp đều (kỳ cuối
+  nhận phần lẻ); lãi theo dư nợ gốc từng ngày / 365 (giải ngân tính lãi từ ngày giải ngân, trả gốc không tính lãi ngày trả); gốc quá hạn theo lịch.
+- Cuối kỳ: nghiệp vụ mới `loan-interest` "Trích lãi vay" (chứng từ hệ thống LV, ghi sổ cuối tháng): Nợ 635 / Có 335 từng khế ước VND đang bật trích lãi,
+  trừ lãi đã ghi 635 trong tháng cho khế ước đó; `GenLine.LoanId` (dòng + sổ cái gắn khế ước), chữ ký so lệch gồm khế ước. Màn Thực hiện cuối kỳ có bước 5.
+- API `Features/LoanScheduleEndpoints.cs`: `GET /loans/{id}/schedule?asOf` (lịch + tình trạng từng kỳ so gốc đã trả luỹ kế — gồm phần trả trước ngày dùng
+  phần mềm, dư nợ, gốc quá hạn, kỳ tới, lãi đã trích chưa trả 335, lãi tạm tính tháng, cảnh báo quá hạn / đáo hạn lệch lịch); `POST /loans/{id}/repay`
+  (BN / PC: Nợ 341 gốc, Nợ 335 phần lãi đã trích, phần còn lại Nợ 635; chặn trả quá dư nợ, khế ước ngoại tệ). Danh mục khế ước thêm 4 trường + kiểm tra.
+- Web: màn `cash/loan-schedule` "Lịch trả nợ vay" (`LoanScheduleScreen.tsx`: chọn khế ước, đến ngày, 4 thẻ số, lưới lịch, hộp Trả nợ vay); Báo cáo tiền vay
+  có menu dòng "Lịch trả nợ, trả nợ vay"; form khế ước thêm cách trả / số tháng / ngày trả / trích lãi; loại chứng từ LV.
+- Kiểm thử: `dotnet test` 215/215; `npx tsc -b` sạch. t045 trên đơn vị riêng: khai sai 400; lãi T1 K1 120 tr × 12% × 17 ngày = 670.685 (K2 tắt trích lãi
+  không vào); LV 31/01 gắn khế ước cả 635 và 335, không xoá tay được; trả kỳ 1 gốc 10 tr + lãi 1.223.014 = 670.685 (335) + 552.329 (635); lãi T2
+  1.058.630 − 552.329 = 506.301; huỷ / chạy lại cùng số; lịch 12 kỳ, kỳ 2 quá hạn, dư nợ 110 tr, lãi tạm tính 1–20/3 723.288; K2 gốc cuối kỳ; báo cáo tiền
+  vay khớp. Ảnh `C:/temp/uicheck/erp/w46-*.png`. Đã dọn, số liệu gốc nguyên.
+
 ## 2026-12-08 — Claude — ERP: nộp thuế & tiền chậm nộp (GTGT, TNDN, TNCN)
 - Yêu cầu: "commit rồi làm tiếp" (commit 19307d2 phụ lục giảm thuế GTGT). Làm khâu cuối của Thuế: theo dõi nộp + lập chứng từ nộp.
 - `Domain/TaxDebtRules` (+ 5 test): đối trừ tiền nộp vào nghĩa vụ theo hạn nộp sớm trước; số ngày chậm = từ ngày tiếp theo hạn đến ngày liền kề trước ngày

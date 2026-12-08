@@ -36,6 +36,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         ("retained", "LN", "Kết chuyển lợi nhuận năm trước"),
         ("depreciation", "KH", "Khấu hao tài sản cố định"),
         ("allocation", "PB", "Phân bổ công cụ dụng cụ"),
+        ("loan-interest", "LV", "Trích lãi vay"),
         ("costing", "GT", "Tính giá thành sản phẩm"),
         ("fx", "TG", "Đánh giá chênh lệch tỷ giá"),
         ("vat-offset", "KT", "Khấu trừ thuế GTGT"),
@@ -414,6 +415,44 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 if (lines.Count > 0) notes.Add($"Lãi chênh lệch {FinancialReports.Fmt(gain)}, lỗ chênh lệch {FinancialReports.Fmt(loss)}.");
                 break;
             }
+            case "loan-interest":
+            {
+                // Lãi tháng của từng khế ước VND đang bật trích lãi = dư nợ gốc từng ngày (341 theo khế ước) × lãi suất / 365,
+                // trừ phần lãi đã ghi chi phí 635 trong tháng cho khế ước đó (trả lãi thẳng vào chi phí).
+                var monthStart = new DateTime(y, m, 1);
+                var loans = (await conn.QueryAsync<(int Id, string Code, string Currency, decimal Rate, decimal Opening, DateTime CompanyStart)>("""
+                    select l.id, l.code, l.currency, l.interest_rate, l.opening_balance, c.start_date::timestamp
+                    from loan_contracts l join companies c on c.id = l.company_id
+                    where l.company_id = @companyId and l.accrue_interest and l.interest_rate > 0 order by l.code
+                    """, new { companyId }, tx)).ToList();
+                var moves = (await conn.QueryAsync<(int LoanId, DateTime Date, decimal Change)>("""
+                    select loan_id, posting_date::timestamp, sum(credit - debit) from ledger_entries
+                    where company_id = @companyId and loan_id is not null and account like '341%' and posting_date <= @end::date
+                    group by 1, 2
+                    """, new { companyId, end }, tx)).ToLookup(x => x.LoanId);
+                var booked = (await conn.QueryAsync<(int LoanId, decimal Amount)>("""
+                    select loan_id, sum(debit - credit) from ledger_entries
+                    where company_id = @companyId and loan_id is not null and account like '635%' and voucher_type <> 'TG'
+                      and posting_date between @monthStart::date and @end::date and not (voucher_id = any(@exclude))
+                    group by 1
+                    """, new { companyId, monthStart, end, exclude }, tx)).ToDictionary(x => x.LoanId, x => x.Amount);
+                lines = [];
+                foreach (var l in loans)
+                {
+                    if (l.Currency.Trim() != "VND") { notes.Add($"{l.Code}: khế ước ngoại tệ — ghi lãi bằng phiếu kế toán."); continue; }
+                    var from = monthStart < l.CompanyStart ? l.CompanyStart : monthStart;
+                    if (from > end) continue;
+                    var interest = LoanRules.Interest(l.Opening, moves[l.Id].Select(x => (x.Date, x.Change)), from, end, l.Rate);
+                    var already = booked.GetValueOrDefault(l.Id);
+                    if (already != 0)
+                        notes.Add($"{l.Code}: lãi tháng {FinancialReports.Fmt(interest)}, đã ghi chi phí {FinancialReports.Fmt(already)} trong tháng — trích phần còn lại.");
+                    if (interest - already > 0)
+                        lines.Add(new GenLine("635", "335", interest - already, $"Trích lãi vay {l.Code} tháng {m:00}/{y}", LoanId: l.Id));
+                }
+                notes.Insert(0, lines.Count == 0 ? "Không có lãi vay cần trích (khế ước VND đang bật trích lãi, lãi suất > 0, còn dư nợ)."
+                    : $"{lines.Count} khế ước: lãi = dư nợ gốc từng ngày × lãi suất năm / 365.");
+                break;
+            }
             case "vat-offset":
             {
                 var bal = (await Balances(conn, tx, companyId, end, exclude)).ToDictionary(b => b.Account, b => b.NetDebit);
@@ -519,12 +558,12 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
     // ------------------------------------------------------------------ tiện ích
 
     private static string Signature(IEnumerable<GenLine> lines)
-        => string.Join(";", lines.Select(l => $"{l.Debit}/{l.Credit}/{l.Amount:0.##}/{l.JobId}/{l.PartnerId}/{l.Currency}").Order(StringComparer.Ordinal));
+        => string.Join(";", lines.Select(l => $"{l.Debit}/{l.Credit}/{l.Amount:0.##}/{l.JobId}/{l.PartnerId}/{l.Currency}{(l.LoanId is int k ? "/L" + k : "")}").Order(StringComparer.Ordinal));
 
     internal static VoucherInput SystemVoucher(string type, string description, DateTime date, List<GenLine> lines)
         => new(type, null, date, null, null, null, null, null, description, "VND", 1, null, null, 0, true,
             lines.Select(l => new VoucherLineInput(l.Debit, l.Credit, l.Amount, l.Description, l.PartnerId, l.JobId,
-                CreditJobSplit: l.CreditJobSplit, CreditJobId: l.CreditJobId)).ToList());
+                CreditJobSplit: l.CreditJobSplit, CreditJobId: l.CreditJobId, LoanId: l.LoanId)).ToList());
 
     /// <summary>
     /// Bút toán chênh lệch tỷ giá là chứng từ VND nhưng thuộc về số dư ngoại tệ: gắn loại tiền vào dòng sổ cái

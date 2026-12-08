@@ -4,6 +4,7 @@ import { fmtDateTime } from '../lib/format';
 import { loadCatalog } from '../lib/catalog';
 import { getSession, setSession, type Company } from '../lib/session';
 import type { CatalogSpec, Row } from './CatalogScreen';
+import { REPAYMENT_METHODS } from './cash/loanTypes';
 
 const yes = (r: Row, k: string) => (r[k] ? 'Có' : '');
 
@@ -186,7 +187,7 @@ export const loanCatalog: CatalogSpec = {
   title: 'Khế ước vay',
   endpoint: '/loans',
   editPerm: 'cat.edit',
-  defaults: { account: '3411', currency: 'VND', is_active: true },
+  defaults: { account: '3411', currency: 'VND', is_active: true, accrue_interest: true, repayment_method: 'none' },
   dialogWidth: 680,
   columns: [
     { key: 'code', title: 'Mã khế ước', width: 110 },
@@ -216,6 +217,13 @@ export const loanCatalog: CatalogSpec = {
     { key: 'opening_balance', label: 'Dư nợ gốc tại ngày bắt đầu dùng phần mềm', type: 'money', help: 'Phần này chia số dư đầu kỳ TK 341 cho từng khế ước.' },
     { key: 'start_date', label: 'Ngày vay', type: 'date' },
     { key: 'end_date', label: 'Ngày đáo hạn', type: 'date' },
+    {
+      key: 'repayment_method', label: 'Cách trả nợ gốc', type: 'select', span: 2, help: 'Dùng để lập lịch trả nợ (Tiền › Lịch trả nợ vay).',
+      options: async () => Object.entries(REPAYMENT_METHODS).map(([value, label]) => ({ value, label })),
+    },
+    { key: 'term_months', label: 'Số tháng vay', type: 'int' },
+    { key: 'payment_day', label: 'Ngày trả nợ hằng tháng', type: 'int', help: 'Để trống = trùng ngày vay.' },
+    { key: 'accrue_interest', label: 'Trích lãi vay cuối tháng (Nợ 635 / Có 335)', type: 'bool', span: 2 },
     { key: 'is_active', label: 'Đang dùng', type: 'bool' },
     { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
   ],

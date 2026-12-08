@@ -58,6 +58,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'cash/account-daily': (s) => <CalendarDays size={s} />,
   'cash/balances': (s) => <Scale size={s} />,
   'cash/loans': (s) => <Landmark size={s} />,
+  'cash/loan-schedule': (s) => <CalendarClock size={s} />,
   'cash/loan-contracts': (s) => <ScrollText size={s} />,
   'ar/customers': (s) => <Users size={s} />,
   'ar/balances': (s) => <PieChart size={s} />,

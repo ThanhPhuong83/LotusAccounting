@@ -8,8 +8,9 @@ public sealed record AccountBalance(string Account, decimal NetDebit);
 /// <summary>Một dòng bút toán sinh tự động.</summary>
 /// <param name="Currency">Loại tiền của số dư được đánh giá lại (chênh lệch tỷ giá) — ghi vào sổ cái để lần sau tính tiếp đúng.</param>
 /// <param name="CreditJobSplit">Bên Có ghi vụ việc <paramref name="CreditJobId"/> (có thể null) thay vì JobId.</param>
+/// <param name="LoanId">Khế ước vay (dòng lãi vay 635 / 335).</param>
 public sealed record GenLine(string Debit, string Credit, decimal Amount, string Description, int? JobId = null, int? PartnerId = null,
-    string? Currency = null, int? CreditJobId = null, bool CreditJobSplit = false);
+    string? Currency = null, int? CreditJobId = null, bool CreditJobSplit = false, int? LoanId = null);
 
 /// <summary>Số dư ngoại tệ của một khoản mục tiền tệ: nguyên tệ và VND (dư Nợ dương).</summary>
 public sealed record FxBalance(string Account, int? PartnerId, string Currency, decimal Fc, decimal Vnd);

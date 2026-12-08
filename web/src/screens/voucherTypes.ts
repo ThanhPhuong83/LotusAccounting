@@ -29,6 +29,7 @@ export const SYSTEM_VOUCHER_TYPES: Record<string, VoucherTypeDef> = {
   PB: sys('PB', 'Phân bổ CCDC, chi phí trả trước'),
   GT: sys('GT', 'Kết chuyển chi phí sản xuất'),
   KT: sys('KT', 'Khấu trừ thuế GTGT'),
+  LV: sys('LV', 'Trích lãi vay'),
   KC: sys('KC', 'Kết chuyển lãi lỗ cuối kỳ'),
   LG: sys('LG', 'Hạch toán tiền lương'),
   NS: sys('NS', 'Chi phí nhân sự từ HRM'),

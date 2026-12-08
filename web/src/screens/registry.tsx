@@ -18,6 +18,7 @@ import { AssistantScreen } from './assistant/AssistantScreen';
 import { CitAnnualScreen } from './tax/CitAnnualScreen';
 import { VatReductionScreen } from './tax/VatReductionScreen';
 import { TaxPaymentScreen } from './tax/TaxPaymentScreen';
+import { LoanScheduleScreen } from './cash/LoanScheduleScreen';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
@@ -135,6 +136,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'cash/balances', title: 'Số dư tại quỹ và ngân hàng', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: 'so du tien mat ngan hang ton quy', render: () => <CashBalanceScreen /> },
   { key: 'cash/loans', title: 'Báo cáo tiền vay', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: '341 vay no khe uoc lai vay dao han', render: () => <LoanReportScreen /> },
   { key: 'cash/forecast', title: 'Dự báo dòng tiền', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: 'dong tien thieu tien thu chi du kien cash flow', render: () => <CashForecastScreen /> },
+  { key: 'cash/loan-schedule', title: 'Lịch trả nợ vay', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: '341 khe uoc lich tra no goc lai vay 335 635', render: () => <LoanScheduleScreen /> },
   { key: 'cash/loan-contracts', title: 'Khế ước vay', module: 'cash', group: 'Danh mục', perm: 'cat.view', keywords: '341 hop dong vay ngan hang', render: () => <CatalogScreen spec={loanCatalog} /> },
   { key: 'cash/bank-accounts', title: 'Tài khoản ngân hàng', module: 'cash', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={bankCatalog} /> },
   { key: 'cash/currencies', title: 'Tiền tệ và tỷ giá', module: 'cash', group: 'Danh mục', perm: 'cat.view', keywords: 'ty gia ngoai te', render: () => <CurrencyScreen /> },

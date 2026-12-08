@@ -27,12 +27,16 @@ public static class CashRequestLoanEndpoints
         new("start_date", "Ngày vay", FieldType.Date),
         new("end_date", "Ngày đáo hạn", FieldType.Date),
         new("opening_balance", "Dư nợ gốc đầu kỳ", FieldType.Decimal),
+        new("repayment_method", "Cách trả nợ gốc", MaxLength: 16),
+        new("term_months", "Số tháng vay", FieldType.Int),
+        new("payment_day", "Ngày trả nợ hằng tháng", FieldType.Int),
+        new("accrue_interest", "Trích lãi vay cuối tháng", FieldType.Bool),
         new("note", "Ghi chú", MaxLength: 500),
         new("is_active", "Đang dùng", FieldType.Bool),
     ],
     """
     select l.id, l.code, l.contract_no, l.lender_id, p.code as lender_code, p.name as lender_name, l.account, l.currency, l.amount, l.interest_rate,
-           l.start_date, l.end_date, l.opening_balance, l.note, l.is_active
+           l.start_date, l.end_date, l.opening_balance, l.repayment_method, l.term_months, l.payment_day, l.accrue_interest, l.note, l.is_active
     from loan_contracts l left join partners p on p.id = l.lender_id
     where l.company_id = @company_id order by l.code
     """, ValidateLoan);
@@ -255,6 +259,12 @@ public static class CashRequestLoanEndpoints
             if (v[k] is decimal d && d < 0) throw new ErpException("Số tiền, lãi suất, dư nợ không được âm.");
         }
         v["is_active"] ??= true;
+        v["accrue_interest"] ??= true;
+        var method = (v.GetValueOrDefault("repayment_method") as string)?.Trim();
+        v["repayment_method"] = string.IsNullOrEmpty(method) ? "none" : method;
+        if (!LoanRules.Methods.Contains((string)v["repayment_method"]!)) throw new ErpException("Cách trả nợ gốc không hợp lệ.");
+        if (v.GetValueOrDefault("term_months") is int tm && tm is < 1 or > 600) throw new ErpException("Số tháng vay từ 1 đến 600.");
+        if (v.GetValueOrDefault("payment_day") is int pd && pd is < 1 or > 31) throw new ErpException("Ngày trả nợ hằng tháng từ 1 đến 31.");
         if (v.GetValueOrDefault("start_date") is DateTime s && v.GetValueOrDefault("end_date") is DateTime e && e < s)
             throw new ErpException("Ngày đáo hạn không được trước ngày vay.");
         if (v.GetValueOrDefault("lender_id") is int pid && !await conn.ExecuteScalarAsync<bool>(

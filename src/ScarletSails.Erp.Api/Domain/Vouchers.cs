@@ -22,6 +22,7 @@ public static class VoucherTypes
         new("GT", "Kết chuyển chi phí sản xuất", HeaderSide.None, "", false, true),
         new("TG", "Đánh giá chênh lệch tỷ giá", HeaderSide.None, "", false, true),
         new("KT", "Khấu trừ thuế GTGT", HeaderSide.None, "", false, true),
+        new("LV", "Trích lãi vay", HeaderSide.None, "", false, true),
         new("KC", "Kết chuyển lãi lỗ cuối kỳ", HeaderSide.None, "", false, true),
         new("LG", "Hạch toán tiền lương", HeaderSide.None, "", false, true),
         new("NS", "Chi phí nhân sự từ HRM", HeaderSide.None, "", false, true),

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Khế ước vay: lịch trả nợ, trích lãi, trả nợ
+- Khế ước vay khai cách trả nợ gốc (một lần cuối kỳ, gốc đều, trả góp đều), số tháng, ngày trả hằng tháng → **Lịch trả nợ vay** từng kỳ gốc + lãi,
+  đánh dấu kỳ đã trả / quá hạn, dư nợ, kỳ trả tới.
+- **Trích lãi vay cuối tháng** tự động ở Thực hiện cuối kỳ: lãi theo dư nợ gốc từng ngày của từng khế ước.
+- **Trả nợ vay** một bấm: gốc + lãi, phần lãi đã trích tự trừ vào lãi phải trả.
+
 ## 2026-12-08 — Nộp thuế & tiền chậm nộp
 - Màn **Nộp thuế & tiền chậm nộp**: thuế GTGT, TNDN, TNCN từng kỳ — số phải nộp, hạn nộp, đã nộp, còn nợ, quá hạn bao nhiêu ngày, tiền chậm nộp ước tính
   (0,03%/ngày), nộp thừa; số liệu lấy thẳng từ sổ sách và khớp số dư tài khoản thuế.
