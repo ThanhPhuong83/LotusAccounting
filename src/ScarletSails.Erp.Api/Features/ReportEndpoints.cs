@@ -91,7 +91,7 @@ public static class ReportEndpoints
         });
 
         // Bảng kê chứng từ (từ sổ cái)
-        g.MapGet("/voucher-register", async (HttpContext ctx, Db db, DateTime from, DateTime to, string? account, string? contra, string? type, int? partnerId) =>
+        g.MapGet("/voucher-register", async (HttpContext ctx, Db db, DateTime from, DateTime to, string? account, string? contra, string? type, int? partnerId, int? jobId) =>
         {
             CheckRange(from, to);
             await using var conn = await db.OpenAsync();
@@ -107,9 +107,10 @@ public static class ReportEndpoints
                   and (@contra::text is null or l.contra_account like @contra || '%')
                   and (@type::text is null or l.voucher_type = @type)
                   and (@partnerId::int is null or l.partner_id = @partnerId)
+                  and (@jobId::int is null or l.job_id = @jobId)
                 order by l.posting_date, l.voucher_no, l.id
                 limit 50000
-                """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date, account = Blank(account), contra = Blank(contra), type = Blank(type), partnerId });
+                """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date, account = Blank(account), contra = Blank(contra), type = Blank(type), partnerId, jobId });
             return Results.Ok(rows);
         });
 

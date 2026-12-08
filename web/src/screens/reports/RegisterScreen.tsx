@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
+import { Combo, type ComboOption } from '../../components/inputs';
+import { useCatalog } from '../../lib/catalog';
+import { takeDrill } from '../../lib/drill';
 import { toast } from '../../components/ui';
 import { errorText, get } from '../../lib/api';
 import { fmtDate } from '../../lib/format';
@@ -14,13 +17,22 @@ type Row = {
   partner_code: string | null; partner_name: string | null; description: string | null; account: string; contra_account: string;
   debit: number; credit: number; currency: string; job_code: string | null;
 };
-type Params = Range & { account: string; contra: string; type: string };
+type Params = Range & { account: string; contra: string; type: string; partner_id: number | null; job_id: number | null };
 
 /** Bảng kê chứng từ: mọi dòng sổ cái trong kỳ, lọc thêm theo TK / TK đối ứng / loại chứng từ. */
 export function RegisterScreen() {
-  const [params, setParams] = useState<Params>({ ...presetRange('year'), account: '', contra: '', type: '' });
+  const [params, setParams] = useState<Params>(() => ({
+    ...presetRange('year'), account: '', contra: '', type: '', partner_id: null, job_id: null, ...(takeDrill<Partial<Params>>('gl/register') ?? {}),
+  }));
+  const partners = useCatalog('partners');
+  const jobs = useCatalog('jobs');
+  const partnerOpts = useMemo<ComboOption[]>(() => partners.map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
+  const jobOpts = useMemo<ComboOption[]>(() => jobs.map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
   const { data, loading, ranAt, run } = useReport(() =>
-    get<Row[]>('/reports/voucher-register', { from: params.from, to: params.to, account: params.account, contra: params.contra, type: params.type }),
+    get<Row[]>('/reports/voucher-register', {
+      from: params.from, to: params.to, account: params.account, contra: params.contra, type: params.type,
+      partnerId: params.partner_id ?? undefined, jobId: params.job_id ?? undefined,
+    }),
   );
   useEffect(() => {
     run();
@@ -66,6 +78,8 @@ export function RegisterScreen() {
         <>
           <label className="tb-field">TK <input className="inp w-80" value={params.account} placeholder="vd 131" onChange={(e) => setParams({ ...params, account: e.target.value.trim() })} /></label>
           <label className="tb-field">TK đ.ứng <input className="inp w-80" value={params.contra} onChange={(e) => setParams({ ...params, contra: e.target.value.trim() })} /></label>
+          <label className="tb-field">Đối tượng <span style={{ width: 150 }}><Combo value={params.partner_id ? String(params.partner_id) : null} options={partnerOpts} allowClear dropdownWidth={380} onChange={(v) => setParams({ ...params, partner_id: v ? Number(v) : null })} /></span></label>
+          <label className="tb-field">Vụ việc <span style={{ width: 130 }}><Combo value={params.job_id ? String(params.job_id) : null} options={jobOpts} allowClear dropdownWidth={340} onChange={(v) => setParams({ ...params, job_id: v ? Number(v) : null })} /></span></label>
           <select className="inp tb-select" value={params.type} onChange={(e) => setParams({ ...params, type: e.target.value })} aria-label="Loại chứng từ">
             <option value="">Mọi loại chứng từ</option>
             {Object.values(VOUCHER_TYPES).map((t) => <option key={t.code} value={t.code}>{t.code} – {t.title}</option>)}

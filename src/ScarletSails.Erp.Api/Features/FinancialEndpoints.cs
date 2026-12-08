@@ -146,10 +146,10 @@ public static class FinancialEndpoints
             : Results.File(FinancialStatementPrint.Excel(doc), Excel.ContentType, name + ".xlsx");
     }
 
-    private sealed record FsResult(string Code, string Title, string CurrentLabel, string PreviousLabel, List<FsLine> Lines,
+    internal sealed record FsResult(string Code, string Title, string CurrentLabel, string PreviousLabel, List<FsLine> Lines,
         Dictionary<string, decimal> Current, Dictionary<string, decimal> Previous, List<string> Warnings, object? Check);
 
-    private static async Task<FsResult> BuildFinancial(HttpContext ctx, Db db, string code, DateTime from, DateTime to)
+    internal static async Task<FsResult> BuildFinancial(HttpContext ctx, Db db, string code, DateTime from, DateTime to)
     {
         var companyId = ctx.CompanyId();
         CheckRange(from, to);

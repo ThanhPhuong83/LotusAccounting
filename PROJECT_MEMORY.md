@@ -208,3 +208,8 @@
 - Lập phiếu từ hoá đơn / từ đề nghị dùng `VoucherService.SaveInTxAsync` cùng giao dịch, rồi `DebtSettlementEndpoints.SaveItemsAsync` (đối trừ đích danh).
 - `Pdf.Merge` ghép PDF (PdfReader Import). In nhiều chứng từ dùng `PrintEndpoints.VoucherDocAsync`.
 
+## Tổng hợp bổ sung (08/12/2026)
+- Bút toán huỷ = PK với `vouchers.reversal_of` (unique) — không huỷ chứng từ hàng hoá / hệ thống; dòng thuế ghi tay không mang thuế suất sang bút toán huỷ.
+- `/reports/account-summary` một truy vấn cho mọi kiểu nhóm (khoá text): số dư đầu kỳ không có vụ việc / khế ước → vào dòng rỗng; nhóm khế ước bù
+  `loan_contracts.opening_balance`. CTGS đếm chứng từ gốc bằng truy vấn riêng (không lấy max theo cặp TK).
+

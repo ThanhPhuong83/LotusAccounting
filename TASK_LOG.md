@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung menu Tổng hợp theo ảnh tham khảo
+- Yêu cầu: "commit rồi làm tiếp Tổng hợp" (commit b68b5c4).
+- Đã thêm:
+  - Migration 026 `vouchers.reversal_of` (+ unique): bút toán huỷ — `POST /vouchers/{id}/reverse` lập PK ghi ngược Nợ / Có (giữ đối tượng, vụ việc, khế ước,
+    ngoại tệ), chặn chứng từ hàng hoá / hệ thống / nháp / đã huỷ / chính bút toán huỷ; `/vouchers/reversals`, `/vouchers/reversible?q`.
+  - `/vouchers/drafts` + màn Chuyển các giao dịch vào sổ cái (ghi sổ lần lượt qua /post của từng loại, lỗi giữ nháp kèm lý do).
+  - `Features/GeneralExtraEndpoints.cs`: `/reports/account-summary?groupBy=partner|job|account|loan` (đối tượng, vụ việc, tiểu khoản, khế ước; bỏ trống TK =
+    số dư mọi TK), `/reports/contra-summary`, `/reports/ctgs` (CTGS mỗi tháng × loại chứng từ, gộp cặp TK + sổ đăng ký), `/reports/pl-by-job` (B02 rút gọn theo
+    vụ việc, trước KC), `/reports/financial-ratios` (`Domain/FinancialRatios.cs`, 16 chỉ số từ B01 / B02 — `FinancialEndpoints.BuildFinancial` nay internal).
+  - Bảng kê chứng từ: lọc thêm đối tượng, vụ việc (`jobId`), nhận tham số khi bấm đúp từ báo cáo khác; chuyển sang nhóm "Lọc tìm số liệu".
+  - Web Tổng hợp: Chuyển các giao dịch vào sổ cái, Bút toán huỷ, In phiếu kế toán tổng hợp, Chứng từ ghi sổ + sổ đăng ký, nhóm Lọc tìm số liệu (5 báo cáo),
+    Kết quả kinh doanh theo vụ việc / bộ phận, Phân tích báo cáo tài chính; biểu tượng menu.
+- Kiểm thử: `dotnet test` 180/180 (+ FinancialRatiosTests 2); `npx tsc -b` sạch. t026 trên đơn vị riêng (tạo rồi xoá): ghi sổ hàng loạt; 131 theo đối tượng
+  80 / 40 / dư 40; 5111 theo vụ việc DA1 50 / DA2 30; tiểu khoản 1111 100 + 40 − 11 = 129; số dư mọi TK cân 200 tr; TK đối ứng 1111; bảng kê lọc vụ việc;
+  CTGS PK-11/2026 6 chứng từ (sửa lỗi đếm theo cặp TK); lãi lỗ DA1 20 / DA2 30; biên LN gộp 75%; bút toán huỷ ghi ngược + chặn huỷ lặp / huỷ bút toán huỷ /
+  huỷ nháp. Ảnh `C:/temp/uicheck/erp/w27-*.png`.
+
 ## 2026-12-08 — Claude — ERP: bổ sung menu Tiền theo ảnh tham khảo
 - Yêu cầu: "hình mình gửi ở menu con của các chức năng rất nhiều… xem thiếu gì thì làm thêm, từ Tiền trước".
 - So menu Tiền với ảnh tham khảo, đã thêm (không ghi tên phần mềm tham khảo vào repo):

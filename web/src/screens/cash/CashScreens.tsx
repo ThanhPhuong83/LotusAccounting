@@ -264,8 +264,8 @@ export function CashFromInvoicesScreen({ kind }: { kind: 'receipt' | 'payment' }
 
 // ================================================================ In nhiều chứng từ
 
-export function CashPrintBatchScreen() {
-  const [p, setP] = useState({ type: 'PT', ...presetRange('month'), posted: true });
+export function CashPrintBatchScreen({ defaultType = 'PT' }: { defaultType?: string }) {
+  const [p, setP] = useState({ type: defaultType, ...presetRange('month'), posted: true });
   const [busy, setBusy] = useState(false);
   async function print() {
     if (!p.from || !p.to) return;

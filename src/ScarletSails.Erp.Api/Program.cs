@@ -99,5 +99,6 @@ CreditEndpoints.Map(api);
 CashForecastEndpoints.Map(api);
 CashReportEndpoints.Map(api);
 CashRequestLoanEndpoints.Map(api);
+GeneralExtraEndpoints.Map(api);
 
 app.Run();

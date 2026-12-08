@@ -32,6 +32,7 @@ import { DebtAgingScreen, OpeningInvoiceScreen } from './reports/DebtAgingScreen
 import { DebtSettlementScreen, InvoicePaymentScreen } from './reports/DebtSettlementScreens';
 import { CreditScreen } from './reports/CreditScreen';
 import { CashForecastScreen } from './reports/CashForecastScreen';
+import { AccountSummaryScreen, ContraSummaryScreen, CtgsScreen, PlByJobScreen, PostBatchScreen, RatioScreen, ReversalScreen } from './gl/GeneralScreens';
 import { AccountDailyScreen, CashBalanceScreen, CashFromInvoicesScreen, CashJournalScreen, CashPrintBatchScreen, CashRequestScreen, LoanReportScreen } from './cash/CashScreens';
 
 export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'ai';
@@ -74,9 +75,18 @@ export const SCREENS: ScreenDef[] = [
 
   // ---- Tổng hợp
   { key: 'gl/journal-vouchers', title: 'Phiếu kế toán', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'pk but toan', render: () => <VoucherScreen type="PK" /> },
+  { key: 'gl/post-batch', title: 'Chuyển các giao dịch vào sổ cái', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'ghi so hang loat chung tu nhap', render: () => <PostBatchScreen /> },
+  { key: 'gl/reversals', title: 'Bút toán huỷ', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'dao but toan huy chung tu', render: () => <ReversalScreen /> },
+  { key: 'gl/print-batch', title: 'In phiếu kế toán tổng hợp', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'in hang loat phieu ke toan pdf', render: () => <CashPrintBatchScreen defaultType="PK" /> },
+  { key: 'gl/ctgs', title: 'Chứng từ ghi sổ, sổ đăng ký CTGS', module: 'gl', group: 'Sổ sách', perm: 'report.view', keywords: 's02a s02b chung tu ghi so', render: () => <CtgsScreen /> },
+  { key: 'gl/summary-partner', title: 'Tổng hợp phát sinh theo đối tượng', module: 'gl', group: 'Lọc tìm số liệu', perm: 'report.view', keywords: 'khach hang nha cung cap cong no', render: () => <AccountSummaryScreen screenKey="gl/summary-partner" title="Tổng hợp phát sinh theo đối tượng" groupBy="partner" defaultAccount="131" requireAccount /> },
+  { key: 'gl/summary-job', title: 'Tổng hợp phát sinh theo vụ việc', module: 'gl', group: 'Lọc tìm số liệu', perm: 'report.view', keywords: 'du an hop dong cong trinh', render: () => <AccountSummaryScreen screenKey="gl/summary-job" title="Tổng hợp phát sinh theo vụ việc" groupBy="job" defaultAccount="5111" requireAccount /> },
+  { key: 'gl/summary-sub', title: 'Bảng cân đối phát sinh các tiểu khoản của một tài khoản', module: 'gl', group: 'Lọc tìm số liệu', perm: 'report.view', keywords: 'tieu khoan tk chi tiet', render: () => <AccountSummaryScreen screenKey="gl/summary-sub" title="Cân đối phát sinh các tiểu khoản" groupBy="account" defaultAccount="112" requireAccount /> },
+  { key: 'gl/contra-summary', title: 'Tổng hợp phát sinh theo tài khoản, tài khoản đối ứng', module: 'gl', group: 'Lọc tìm số liệu', perm: 'report.view', keywords: 'doi ung', render: () => <ContraSummaryScreen /> },
+  { key: 'gl/account-balances', title: 'Báo cáo số dư tài khoản', module: 'gl', group: 'Lọc tìm số liệu', perm: 'report.view', keywords: 'so du cuoi ky tai ngay', render: () => <AccountSummaryScreen screenKey="gl/account-balances" title="Báo cáo số dư tài khoản" groupBy="account" defaultAccount="" closingOnly /> },
   { key: 'gl/general-journal', title: 'Sổ nhật ký chung', module: 'gl', group: 'Sổ sách', perm: 'report.view', render: () => <JournalScreen /> },
   { key: 'gl/account-ledger', title: 'Sổ chi tiết tài khoản', module: 'gl', group: 'Sổ sách', perm: 'report.view', keywords: 'so cai chu t', render: () => <LedgerScreen screenKey="gl/account-ledger" defaultAccount="1111" /> },
-  { key: 'gl/register', title: 'Bảng kê chứng từ', module: 'gl', group: 'Sổ sách', perm: 'report.view', keywords: 'loc tim so lieu', render: () => <RegisterScreen /> },
+  { key: 'gl/register', title: 'Bảng kê chứng từ', module: 'gl', group: 'Lọc tìm số liệu', perm: 'report.view', keywords: 'loc tim so lieu', render: () => <RegisterScreen /> },
   { key: 'gl/trial-balance', title: 'Bảng cân đối phát sinh các tài khoản', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'cdps can doi so phat sinh', render: () => <TrialBalanceScreen /> },
   { key: 'gl/accounts', title: 'Hệ thống tài khoản', module: 'gl', group: 'Danh mục', perm: 'cat.view', keywords: 'danh muc tai khoan', render: () => <AccountsScreen /> },
   { key: 'gl/opening', title: 'Số dư đầu kỳ', module: 'gl', group: 'Danh mục', perm: 'cat.view', render: () => <OpeningBalanceScreen /> },
@@ -86,6 +96,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'gl/fs-b02', title: 'Kết quả hoạt động kinh doanh (B02)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'lai lo doanh thu loi nhuan bctc', render: () => <FinancialStatementScreen key="B02" code="B02" /> },
   { key: 'gl/fs-b03', title: 'Lưu chuyển tiền tệ trực tiếp (B03)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'dong tien truc tiep bctc', render: () => <FinancialStatementScreen key="B03" code="B03" /> },
   { key: 'gl/fs-b03i', title: 'Lưu chuyển tiền tệ gián tiếp (B03)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'dong tien gian tiep bctc', render: () => <FinancialStatementScreen key="B03I" code="B03I" /> },
+  { key: 'gl/pl-by-job', title: 'Kết quả kinh doanh theo vụ việc / bộ phận', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'b02 theo bo phan du an lai lo', render: () => <PlByJobScreen /> },
+  { key: 'gl/ratios', title: 'Phân tích báo cáo tài chính', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'chi so tai chinh roa roe thanh toan vong quay', render: () => <RatioScreen /> },
   { key: 'gl/fs-b09', title: 'Thuyết minh báo cáo tài chính (B09)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'thuyet minh bctc tscd von chu so huu thue', render: () => <FinancialNotesScreen /> },
   { key: 'gl/period-end', title: 'Thực hiện cuối kỳ', module: 'gl', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'ket chuyen lai lo 911 khau hao phan bo khau tru thue', render: () => <PeriodEndScreen /> },
   { key: 'gl/periods', title: 'Khoá sổ kỳ kế toán', module: 'gl', group: 'Cuối kỳ', perm: 'voucher.view', render: () => <PeriodsScreen /> },

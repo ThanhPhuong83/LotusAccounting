@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ Tổng hợp đầy đủ hơn
+- **Chuyển các giao dịch vào sổ cái**: ghi sổ một lần mọi chứng từ nháp trong khoảng ngày; chứng từ lỗi giữ nháp và ghi rõ lý do.
+- **Bút toán huỷ**: lập phiếu kế toán ghi ngược chứng từ đã ghi sổ, chứng từ gốc vẫn giữ để đối chiếu.
+- **In phiếu kế toán tổng hợp** thành một tệp PDF; **Chứng từ ghi sổ và sổ đăng ký chứng từ ghi sổ**.
+- **Lọc tìm số liệu**: tổng hợp phát sinh theo đối tượng, theo vụ việc, theo tài khoản đối ứng; cân đối phát sinh các tiểu khoản; số dư tài khoản;
+  bảng kê chứng từ lọc theo đối tượng, vụ việc.
+- **Kết quả kinh doanh theo vụ việc / bộ phận** và **Phân tích báo cáo tài chính** (thanh toán, cơ cấu vốn, sinh lời, vòng quay; so cùng kỳ năm trước).
+
 ## 2026-12-08 — Phân hệ Tiền đầy đủ hơn
 - **Đề nghị thu / chi**: lập đề nghị, gửi duyệt, người có quyền duyệt hoặc từ chối (ghi lý do), đề nghị đã duyệt lập phiếu thu / chi một bấm.
 - **Tạo phiếu thu / chi từ hoá đơn**: chọn khách / nhà cung cấp, đánh dấu hoá đơn còn nợ → lập phiếu thu, phiếu chi hoặc giấy báo có / nợ, tự trừ đúng hoá đơn.
