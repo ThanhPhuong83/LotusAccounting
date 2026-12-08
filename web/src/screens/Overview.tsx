@@ -5,6 +5,7 @@ import { fmtDate, fmtMoney, isoToday } from '../lib/format';
 import { currentCompany, getSession } from '../lib/session';
 import { drillTo } from '../lib/drill';
 import { voucherDef, type VoucherType } from './voucherTypes';
+import { TodoPanel } from './TodoPanel';
 
 type Dash = {
   balances: { cash: number; bank: number; receivable: number; payable: number };
@@ -46,6 +47,8 @@ export function Overview() {
         )}
       </div>
       {err && <div className="form-error">{err}</div>}
+
+      <TodoPanel compact />
 
       <div className="kpis">
         <Kpi icon={<Banknote size={18} />} label="Tiền mặt (111)" value={d?.balances.cash} onClick={() => drillTo('cash/cash-book', { account: '111', ...range })} />

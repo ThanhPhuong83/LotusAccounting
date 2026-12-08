@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Việc cần làm
+- Trang **Tổng quan** có khung **Việc cần làm** (và màn riêng Tổng quan › Việc cần làm): khách hàng nợ quá hạn, hoá đơn mua đến hạn trả trong 7 ngày,
+  hạn nộp thuế trong 10 ngày, chứng từ chưa ghi sổ, chứng từ định kỳ đến hạn, giao dịch sao kê chưa khớp, hoá đơn điện tử lỗi / chưa phát hành,
+  đề nghị thu chi chờ duyệt, đơn bán quá ngày giao, mặt hàng dưới tồn tối thiểu, lệnh lắp ráp chưa thực hiện, tháng trước chưa khoá sổ, lâu chưa kiểm kê quỹ.
+- Việc xếp theo mức độ (đỏ cần làm ngay, vàng trong tuần, xanh nhắc việc); bấm vào là mở đúng màn xử lý.
+
 ## 2026-12-08 — Chứng từ định kỳ
 - Màn **Chứng từ định kỳ** (Tổng hợp › Chứng từ): mẫu phiếu kế toán, phiếu thu / chi, giấy báo có / nợ lặp lại hàng tháng, quý, năm (ngày cố định hoặc
   cuối tháng, từ ngày – đến ngày); diễn giải tự điền theo kỳ ({ky} → "tháng 03/2026").

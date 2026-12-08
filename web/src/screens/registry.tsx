@@ -4,6 +4,7 @@ import {
   Settings, ShoppingCart, Sparkles, Star, Users, Wallet,
 } from 'lucide-react';
 import { Overview } from './Overview';
+import { TodoScreen } from './TodoPanel';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
@@ -96,6 +97,7 @@ export const MODULES: ModuleDef[] = [
 
 export const SCREENS: ScreenDef[] = [
   { key: 'overview', title: 'Tổng quan', module: 'overview', group: 'Tổng quan', perm: 'report.view', keywords: 'dashboard', render: () => <Overview /> },
+  { key: 'overview/todo', title: 'Việc cần làm', module: 'overview', group: 'Tổng quan', perm: 'voucher.view', keywords: 'viec can lam nhac viec den han qua han ton dong hom nay', render: () => <TodoScreen /> },
 
   // ---- Tổng hợp
   { key: 'gl/journal-vouchers', title: 'Phiếu kế toán', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'pk but toan', render: () => <VoucherScreen type="PK" /> },

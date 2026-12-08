@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: Việc cần làm trên Tổng quan (đợt hoàn thiện tự làm, việc 7)
+- API `Features/TodoEndpoints.cs` `GET /todo` (quyền voucher.view): 13 việc, mỗi việc tính trong try / catch riêng (lỗi → log cảnh báo, bỏ việc đó):
+  drafts, recurring (`VoucherTemplateEndpoints.DueAsync`), ar-overdue (`DebtEndpoints.AgingAsync` 131, nhóm quá hạn), ap-due (AgingAsync 331, hạn ≤ 7 ngày,
+  đỏ nếu đã quá hạn), tax (`TaxExtraEndpoints.Calendar` năm nay + năm sau, kỳ GTGT theo tuỳ chọn đơn vị, ≤ 10 ngày), bank-recon, cash-requests (submitted /
+  approved chưa lập phiếu), einvoice (error / draft / sent), orders (SO open quá ngày giao), reorder (tồn < min_stock), assembly (lệnh nháp), period-lock
+  (tháng trước — trước ngày 10 thì tháng trước nữa — có chứng từ mà chưa khoá), cash-count (quỹ > 0 và > 31 ngày chưa kiểm kê). Sắp xếp high → warn → info.
+- Web `screens/TodoPanel.tsx`: TodoPanel (thẻ việc có viền màu theo mức, số tiền, bấm mở màn) đặt đầu Tổng quan (gọn 6 việc + Xem tất cả), TodoScreen
+  `overview/todo`; CSS `.todo-*` dùng biến màu theme.
+- Kiểm thử: `dotnet test` 274/274; `npx tsc -b` sạch. t061 (16 kiểm tra): đơn vị trống không có việc; dựng dữ liệu → đủ 8 việc (nợ quá hạn đỏ đứng đầu 20 tr,
+  hoá đơn mua hạn 11/12 vàng → đề xuất thanh toán, 1 nháp, 1 kỳ định kỳ, đề nghị 4 tr, 1 mặt hàng dưới tồn tối thiểu, tháng 10 chưa khoá, quỹ 50 tr chưa
+  kiểm kê); ghi sổ nháp + khoá tháng 10 + lập kỳ định kỳ + kiểm kê quỹ → hết 4 việc đó. Nhật ký API không có việc nào lỗi ngầm. Ảnh `w62-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: chứng từ định kỳ (đợt hoàn thiện tự làm, việc 6)
 - Migration `047_voucher_templates.sql`: voucher_templates (loại PT / PC / BC / BN / PK, đối tượng, diễn giải, TK tiền / TK ngân hàng, lặp monthly /
   quarterly / yearly, ngày 0 = cuối tháng, từ – đến, auto_post, is_active) + voucher_template_lines + voucher_template_runs (khoá template + kỳ;

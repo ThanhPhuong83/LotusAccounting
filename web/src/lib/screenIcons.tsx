@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import {
-  Activity, Archive, FileCode2, BadgePercent, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
+  Activity, Archive, ListChecks, FileCode2, BadgePercent, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
   Calculator, CircleDollarSign, ClipboardCheck, ClipboardList, Coins, Factory, FileChartColumn, FileCheck2, FileClock, FileInput, FileOutput,
   FileSpreadsheet, FileText, FolderKanban, Gauge, HandCoins, Handshake, HardHat, IdCard, KeyRound, Landmark, LayoutDashboard, Layers, Link2,
   ListOrdered, ListTree, CalendarDays, Printer, BookCheck, Lock, Mail, Package, PackageMinus, PackageOpen, PackagePlus, Percent, PieChart, Receipt, ReceiptText, Repeat, Scale,
@@ -64,6 +64,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'cash/voucher-import': (s) => <FileSpreadsheet size={s} />,
   'cash/cash-count': (s) => <Coins size={s} />,
   'gl/recurring-vouchers': (s) => <CalendarClock size={s} />,
+  'overview/todo': (s) => <ListChecks size={s} />,
   'inventory/assembly': (s) => <Boxes size={s} />,
   'purchase/xml-import': (s) => <FileCode2 size={s} />,
   'cash/recurring': (s) => <Repeat size={s} />,

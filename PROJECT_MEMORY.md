@@ -244,6 +244,8 @@
   xoá phiếu ở màn phiếu thu / chi thì voucher_id tự về null (FK set null) và bảng mở lại để sửa.
 - Chứng từ định kỳ (047): kỳ "đã xong" = có dòng voucher_template_runs (lập hoặc bỏ qua); runs.voucher_id ON DELETE CASCADE nên xoá chứng từ làm kỳ đến
   hạn lại. Ghi sổ khi lập = auto_post của mẫu VÀ quyền voucher.post của người bấm. `VoucherTemplateEndpoints.DueAsync` dùng cho màn Việc cần làm.
+- Việc cần làm (`/todo`): mỗi việc độc lập trong Try(...) — thêm việc mới chỉ cần thêm một khối; việc lỗi chỉ ghi log "Việc cần làm {Key} lỗi", không làm
+  hỏng trang. Route trong kết quả phải trùng key của registry web.
 - Loại trừ hợp nhất (`Domain/Consolidation`): chỉ B01 công nợ và B02 doanh thu – chi phí (giản lược, lợi nhuận không đổi); mã chỉ tiêu B01/B02 cứng theo
   mẫu TT200 trong FinancialReports (131, 132, 136, 311, 312, 319, 01, 11, 22, 25, 26, 32) — đổi mẫu thì sửa ánh xạ.
 - BCTC tổng hợp: `/reports/financial-combined` KHÔNG dùng CompanyScope (nhiều đơn vị) → tự kiểm quyền từng đơn vị; danh sách đơn vị ở web lấy từ phiên
