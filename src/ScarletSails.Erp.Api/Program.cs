@@ -106,5 +106,6 @@ SalesEndpoints.Map(api);
 PurchaseEndpoints.Map(api);
 StockEndpoints.Map(api);
 CostingExtraEndpoints.Map(api);
+AssetExtraEndpoints.Map(api);
 
 app.Run();

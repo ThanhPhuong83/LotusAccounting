@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ Tài sản đầy đủ hơn
+- **Tình hình tăng giảm tài sản**: nguyên giá, hao mòn đầu kỳ, tăng, giảm, khấu hao trong kỳ và giá trị còn lại cuối kỳ của từng tài sản hoặc theo
+  nhóm; đánh dấu tài sản đã hết khấu hao nhưng vẫn sử dụng.
+- **Khấu hao theo bộ phận**: chi phí khấu hao / phân bổ theo bộ phận, TK chi phí, vụ việc từng tháng — tài sản điều chuyển tính đúng nơi sử dụng.
+- **Kiểm kê tài sản**: lập biên bản, ghi tình trạng từng tài sản (đang dùng tốt, hỏng, không dùng, mất), vị trí, chốt biên bản.
+
 ## 2026-12-08 — Phân hệ Giá thành đầy đủ hơn
 - **Định mức nguyên vật liệu**: khai NVL và tỷ lệ hao hụt cho từng thành phẩm.
 - **Tính NVL cần xuất theo định mức**: nhập kế hoạch sản xuất, biết ngay cần xuất bao nhiêu NVL, kho còn thiếu gì; lập phiếu xuất kho điền sẵn.

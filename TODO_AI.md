@@ -42,6 +42,7 @@
 - [x] ERP-MENU-PURCHASE (08/12/2026): Mua hàng — gợi ý đặt hàng theo tồn kho (028), phân tích giá mua, tình hình thực hiện đơn mua.
 - [x] ERP-MENU-STOCK (08/12/2026): Kho — kiểm kê (029), tồn theo kho, hàng chậm luân chuyển. Hết lượt menu theo ảnh (Tiền → Kho).
 - [x] ERP-MENU-COSTING (08/12/2026): Giá thành — định mức NVL (030), NVL cần xuất, so sánh thực tế – định mức, giá thành qua các kỳ.
+- [x] ERP-MENU-ASSET (08/12/2026): Tài sản — tăng giảm tài sản, khấu hao theo bộ phận, kiểm kê tài sản (031).
 - [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).
 - [x] ERP-CASH-FORECAST (08/12/2026): dự báo dòng tiền theo tuần / tháng. Còn: chưa gồm khoản chi định kỳ (lương, thuế, thuê nhà…) nhập tay.
 - [x] ERP-CREDIT (08/12/2026): hạn mức nợ khách hàng — cảnh báo / chặn khi ghi sổ hoá đơn bán, lưu đơn bán; duyệt vượt có quyền + nhật ký (024).

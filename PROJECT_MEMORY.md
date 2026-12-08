@@ -213,6 +213,11 @@
 - `/reports/account-summary` một truy vấn cho mọi kiểu nhóm (khoá text): số dư đầu kỳ không có vụ việc / khế ước → vào dòng rỗng; nhóm khế ước bù
   `loan_contracts.opening_balance`. CTGS đếm chứng từ gốc bằng truy vấn riêng (không lấy max theo cặp TK).
 
+## Tài sản bổ sung (08/12/2026)
+- Hệ thống KHÔNG trích khấu hao tháng ghi giảm; ghi giảm phải trước khi chạy khấu hao tháng đó (đã chạy thì huỷ tháng rồi ghi giảm).
+- Báo cáo tăng giảm tính "đánh giá lại" là phần chênh còn lại (cuối + giảm − đầu − tăng) nên tổng luôn khớp.
+- Kiểm kê tài sản lọc theo bộ phận HIỆN TẠI của tài sản (fixed_assets.department), không theo bộ phận tại ngày kiểm kê.
+
 ## Giá thành bổ sung (08/12/2026)
 - Định mức NVL `item_boms` chỉ dùng cho kế hoạch xuất và so sánh; KHÔNG tham gia tính giá thành (giá thành vẫn phân bổ theo hệ số / định mức giá trị).
 - So sánh NVL lấy thực tế = XK header 621%, thành phẩm = NK header 154% (cả phiếu do Tính giá thành lập) trong kỳ.

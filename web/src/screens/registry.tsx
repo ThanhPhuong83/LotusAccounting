@@ -22,6 +22,7 @@ import { OrderProgressScreen } from './trade/OrderProgressScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
 import { BomScreen, CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen } from './costing/CostingExtraScreens';
+import { AssetCountScreen, AssetMovementScreen, DepreciationByDepartmentScreen } from './assets/AssetExtraScreens';
 import { PriceListScreen } from './trade/PriceListScreen';
 import { ItemLedgerScreen, OpeningStockScreen, RecalcCostScreen, StockSummaryScreen, TradeRegisterScreen } from './trade/InventoryScreens';
 import { OpeningBalanceScreen } from './OpeningBalanceScreen';
@@ -210,6 +211,9 @@ export const SCREENS: ScreenDef[] = [
   { key: 'assets/fixed', title: 'Tài sản cố định', module: 'assets', group: 'Danh mục', perm: 'cat.view', keywords: 'tscd 211 nguyen gia', render: () => <CatalogScreen key="fixed" spec={assetCatalog('fixed')} /> },
   { key: 'assets/tools', title: 'Công cụ dụng cụ, chi phí trả trước', module: 'assets', group: 'Danh mục', perm: 'cat.view', keywords: 'ccdc 242 153', render: () => <CatalogScreen key="tool" spec={assetCatalog('tool')} /> },
   { key: 'assets/schedule', title: 'Bảng tính khấu hao, phân bổ', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'lich khau hao', render: () => <AssetScheduleScreen /> },
+  { key: 'assets/counts', title: 'Kiểm kê tài sản', module: 'assets', group: 'Nghiệp vụ', perm: 'cat.view', keywords: 'kiem ke tscd ccdc hong mat bien ban', render: () => <AssetCountScreen /> },
+  { key: 'assets/movement', title: 'Tình hình tăng giảm tài sản', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'so tscd tang giam nguyen gia hao mon con lai het khau hao', render: () => <AssetMovementScreen /> },
+  { key: 'assets/by-department', title: 'Khấu hao theo bộ phận', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'khau hao phan bo bo phan tk chi phi vu viec dieu chuyen', render: () => <DepreciationByDepartmentScreen /> },
   { key: 'assets/period-end', title: 'Tính khấu hao, phân bổ', module: 'assets', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'kh pb cuoi thang', render: () => <PeriodEndScreen /> },
 
   { key: 'tax/vat-out', title: 'Bảng kê hoá đơn bán ra', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'gtgt dau ra 3331', render: () => <VatListScreen key="out" side="out" /> },

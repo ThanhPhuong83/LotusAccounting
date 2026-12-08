@@ -1,5 +1,24 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung phân hệ Tài sản
+- Yêu cầu: "commit rồi làm tiếp Tài sản" (commit 37a5950).
+- Migration `031_asset_counts.sql`: `asset_counts` (số KT…, ngày, loại fixed/tool, bộ phận, diễn giải, thành phần, draft/done) + `asset_count_lines`
+  (tình trạng ok / damaged / unused / missing, vị trí, ghi chú).
+- API `Features/AssetExtraEndpoints.cs`:
+  - `GET /reports/asset-movement?kind&from&to`: từng tài sản nguyên giá / hao mòn đầu kỳ (cuối ngày trước kỳ), tăng (bắt đầu trong kỳ, kể cả luỹ kế
+    ban đầu), đánh giá lại (phần chênh còn lại), giảm (ghi giảm trong kỳ, giá trị ngay trước ghi giảm), khấu hao trong kỳ, cuối kỳ, còn lại, cờ hết
+    khấu hao vẫn dùng.
+  - `GET /reports/depreciation-by-department`: từng dòng khấu hao / phân bổ đã trích, bộ phận / TK chi phí / vụ việc của tháng đó theo điều chuyển
+    (tháng ≥ điều chuyển dùng nơi mới, trước đó dùng nơi cũ).
+  - `/asset-counts` CRUD + `/finish`: lập biên bản = tài sản đang theo dõi tại ngày (đã bắt đầu, chưa ghi giảm), lọc bộ phận (không phân biệt hoa
+    thường); ghi tình trạng; chốt khi kiểm đủ; đã chốt không sửa / xoá.
+- Web `screens/assets/AssetExtraScreens.tsx`: Tình hình tăng giảm tài sản (TSCĐ / CCDC, gộp theo nhóm), Khấu hao theo bộ phận (theo bộ phận / TK chi phí
+  / vụ việc / tài sản, mỗi tháng một cột), Kiểm kê tài sản (danh sách, lập mới, ghi tình trạng, "chưa kiểm = đang dùng tốt", lọc, chốt). Icon menu.
+- Kiểm thử: `dotnet test` 190/190; `npx tsc -b` sạch. t033 trên đơn vị riêng: TS1 12 tr / 12 tháng, TS2 6 tr / 6 tháng từ 01/03, điều chuyển TS1 sang Kho
+  / 6422 từ 01/03, ghi giảm TS2 25/04 (tháng ghi giảm không trích) → tăng giảm T3–T4 đúng (TS1 đầu 12 tr / 2 tr, cuối còn 8 tr; TS2 tăng 6 tr, KH 1 tr,
+  giảm 6 tr / 1 tr); khấu hao theo bộ phận tách Xưởng / Kho; kiểm kê lọc bộ phận, sau ghi giảm chỉ còn TS1, chưa kiểm / tình trạng sai / tài sản
+  ngoài biên bản bị chặn, chốt khoá. Ảnh `C:/temp/uicheck/erp/w34-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: bổ sung phân hệ Giá thành
 - Yêu cầu: "commit rồi làm tiếp Giá thành" (commit cb7d6c1).
 - Migration `030_item_boms.sql`: `item_boms` (thành phẩm, NVL, định mức / 1 SP, hao hụt %, ghi chú; unique thành phẩm × NVL; NVL ≠ thành phẩm).

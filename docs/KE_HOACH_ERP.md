@@ -27,6 +27,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Menu Mua hàng | Gợi ý đặt hàng theo tồn tối thiểu / tối đa → lập đơn mua theo NCC (028), phân tích giá mua theo NCC, tình hình thực hiện đơn mua | **Đã xong (08/12/2026)** |
 | Menu Kho | Kiểm kê kho → phiếu nhập thừa / xuất thiếu (029), tồn kho theo kho, hàng chậm luân chuyển | **Đã xong (08/12/2026)** |
 | Menu Giá thành | Định mức NVL (030), tính NVL cần xuất theo kế hoạch, so sánh NVL thực tế – định mức, giá thành qua các kỳ | **Đã xong (08/12/2026)** |
+| Menu Tài sản | Tình hình tăng giảm tài sản, khấu hao theo bộ phận (theo điều chuyển), kiểm kê tài sản (031) | **Đã xong (08/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

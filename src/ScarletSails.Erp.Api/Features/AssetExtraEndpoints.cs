@@ -1,0 +1,231 @@
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record AssetCountCreateInput(DateTime Date, string? Kind, string? Department, string? Description, string? Members);
+public sealed record AssetCountLineInput(int AssetId, string? Status, string? Location, string? Note);
+public sealed record AssetCountUpdateInput(string? Description, string? Members, List<AssetCountLineInput> Lines);
+
+/// <summary>
+/// Tài sản: báo cáo tăng giảm (nguyên giá / hao mòn đầu kỳ, tăng, giảm, khấu hao, đánh giá lại, cuối kỳ), khấu hao / phân bổ theo bộ phận,
+/// TK chi phí, vụ việc (theo điều chuyển từng tháng), kiểm kê tài sản.
+/// </summary>
+public static class AssetExtraEndpoints
+{
+    private sealed record Asset(int Id, string Kind, string Code, string Name, string? Category, string? Department, string AssetAccount,
+        decimal OriginalCost, DateTime StartDate, int Months, decimal AccumulatedOpening, DateTime? DisposalDate);
+    private sealed record Reval(int AssetId, DateTime Month, decimal OldCost, decimal NewCost, decimal BookAccumulated, decimal NewAccumulated);
+    private sealed record Dep(int AssetId, DateTime Period, decimal Amount);
+
+    private static readonly string[] CountStatuses = ["ok", "damaged", "unused", "missing"];
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var r = api.MapGroup("/reports").RequireAuthorization().CompanyScope();
+
+        r.MapGet("/asset-movement", async (HttpContext ctx, Db db, string? kind, DateTime? from, DateTime? to) =>
+        {
+            var companyId = ctx.CompanyId();
+            var k = kind is "tool" ? "tool" : "fixed";
+            var toDate = (to ?? DateTime.Today).Date;
+            var fromDate = (from ?? new DateTime(toDate.Year, 1, 1)).Date;
+            if (fromDate > toDate) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            await using var conn = await db.OpenAsync();
+            var assets = (await conn.QueryAsync<Asset>("""
+                select id as "Id", kind as "Kind", code as "Code", name as "Name", category as "Category", department as "Department",
+                       asset_account as "AssetAccount", original_cost as "OriginalCost", start_date::timestamp as "StartDate", months as "Months",
+                       accumulated_opening as "AccumulatedOpening", disposal_date::timestamp as "DisposalDate"
+                from fixed_assets where company_id = @companyId and kind = @k and start_date <= @toDate::date
+                  and (disposal_date is null or disposal_date >= @fromDate::date)
+                order by code
+                """, new { companyId, k, fromDate, toDate })).ToList();
+            var ids = assets.Select(a => a.Id).ToArray();
+            var revals = (await conn.QueryAsync<Reval>("""
+                select asset_id as "AssetId", month::timestamp as "Month", old_cost as "OldCost", new_cost as "NewCost",
+                       book_accumulated as "BookAccumulated", new_accumulated as "NewAccumulated"
+                from asset_revaluations where asset_id = any(@ids) order by month
+                """, new { ids })).ToLookup(x => x.AssetId);
+            var deps = (await conn.QueryAsync<Dep>("""
+                select asset_id as "AssetId", make_date(year, month, 1)::timestamp as "Period", amount as "Amount"
+                from depreciation_lines where asset_id = any(@ids)
+                """, new { ids })).ToLookup(x => x.AssetId);
+
+            // Giá trị tại cuối ngày d (bỏ qua ghi giảm nếu ignoreDisposal): nguyên giá theo lần đánh giá lại gần nhất, hao mòn = luỹ kế ban đầu
+            // + khấu hao các kỳ đến tháng chứa d + điều chỉnh hao mòn khi đánh giá lại.
+            (decimal Cost, decimal Acc) At(Asset a, DateTime d, bool ignoreDisposal = false)
+            {
+                if (a.StartDate > d || (!ignoreDisposal && a.DisposalDate is DateTime dd && dd <= d)) return (0, 0);
+                var rv = revals[a.Id].LastOrDefault(x => x.Month <= d);
+                var cost = rv?.NewCost ?? a.OriginalCost;
+                var acc = a.AccumulatedOpening + deps[a.Id].Where(x => x.Period <= d).Sum(x => x.Amount)
+                    + revals[a.Id].Where(x => x.Month <= d).Sum(x => x.NewAccumulated - x.BookAccumulated);
+                return (cost, acc);
+            }
+            var before = fromDate.AddDays(-1);
+            var rows = assets.Select(a =>
+            {
+                var open = At(a, before);
+                var close = At(a, toDate);
+                var isNew = a.StartDate >= fromDate;
+                var disposed = a.DisposalDate is DateTime d && d >= fromDate && d <= toDate;
+                var disp = disposed ? At(a, toDate, true) : (0m, 0m);
+                var incCost = isNew ? a.OriginalCost : 0;
+                var incAcc = isNew ? a.AccumulatedOpening : 0;
+                var dep = deps[a.Id].Where(x => x.Period >= new DateTime(fromDate.Year, fromDate.Month, 1) && x.Period <= toDate).Sum(x => x.Amount);
+                var revalCost = close.Cost + disp.Item1 - open.Cost - incCost;
+                var revalAcc = close.Acc + disp.Item2 - open.Acc - incAcc - dep;
+                return new
+                {
+                    id = a.Id, code = a.Code, name = a.Name, category = a.Category ?? "(Chưa phân nhóm)", department = a.Department,
+                    asset_account = a.AssetAccount, start_date = a.StartDate, disposal_date = a.DisposalDate,
+                    open_cost = open.Cost, increase_cost = incCost, reval_cost = revalCost, decrease_cost = disp.Item1, close_cost = close.Cost,
+                    open_acc = open.Acc, increase_acc = incAcc, depreciation = dep, reval_acc = revalAcc, decrease_acc = disp.Item2, close_acc = close.Acc,
+                    close_residual = close.Cost - close.Acc,
+                    fully_depreciated = close.Cost > 0 && close.Cost - close.Acc <= 0,
+                };
+            }).ToList();
+            return Results.Ok(rows);
+        }).RequirePerm(Perm.ReportView);
+
+        // Khấu hao / phân bổ theo bộ phận, TK chi phí, vụ việc áp dụng ở từng tháng (điều chuyển: tháng trước ngày điều chuyển dùng nơi cũ).
+        r.MapGet("/depreciation-by-department", async (HttpContext ctx, Db db, string? kind, DateTime? from, DateTime? to) =>
+        {
+            var toDate = (to ?? DateTime.Today).Date;
+            var fromDate = (from ?? new DateTime(toDate.Year, 1, 1)).Date;
+            if (fromDate > toDate) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                with l as (
+                    select dl.asset_id, make_date(dl.year, dl.month, 1) as period, dl.amount
+                    from depreciation_lines dl join fixed_assets a on a.id = dl.asset_id
+                    where dl.company_id = @companyId and (@kind::text is null or a.kind = @kind)
+                      and make_date(dl.year, dl.month, 1) between date_trunc('month', @fromDate::date)::date and @toDate::date
+                )
+                select l.asset_id, a.code, a.name, a.kind, l.period::timestamp as period, l.amount,
+                       coalesce(cur.new_department, nxt.old_department, a.department) as department,
+                       coalesce(cur.new_expense_account, nxt.old_expense_account, a.expense_account) as expense_account,
+                       j.code as job_code
+                from l join fixed_assets a on a.id = l.asset_id
+                left join lateral (select * from asset_transfers t where t.asset_id = l.asset_id and t.month <= l.period order by t.month desc limit 1) cur on true
+                left join lateral (select * from asset_transfers t where t.asset_id = l.asset_id and t.month > l.period order by t.month limit 1) nxt on true
+                left join jobs j on j.id = case when cur.id is not null then cur.new_job_id when nxt.id is not null then nxt.old_job_id else a.job_id end
+                order by department nulls last, a.code, l.period
+                """, new { companyId = ctx.CompanyId(), kind = kind is "fixed" or "tool" ? kind : null, fromDate, toDate }));
+        }).RequirePerm(Perm.ReportView);
+
+        // ---- Kiểm kê tài sản
+        var g = api.MapGroup("/asset-counts").RequireAuthorization().CompanyScope();
+
+        g.MapGet("", async (HttpContext ctx, Db db, DateTime? from, DateTime? to) =>
+        {
+            var toDate = (to ?? DateTime.Today).Date;
+            var fromDate = (from ?? new DateTime(toDate.Year, 1, 1)).Date;
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select c.id, c.count_no, c.count_date, c.kind, c.department, c.description, c.members, c.status,
+                       count(l.id) as lines, count(l.status) as checked,
+                       count(*) filter (where l.status = 'ok') as ok, count(*) filter (where l.status = 'damaged') as damaged,
+                       count(*) filter (where l.status = 'unused') as unused, count(*) filter (where l.status = 'missing') as missing
+                from asset_counts c left join asset_count_lines l on l.count_id = c.id
+                where c.company_id = @companyId and c.count_date between @fromDate::date and @toDate::date
+                group by c.id order by c.count_date desc, c.count_no desc
+                """, new { companyId = ctx.CompanyId(), fromDate, toDate }));
+        }).RequirePerm(Perm.CatView);
+
+        g.MapGet("/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var header = await conn.QuerySingleOrDefaultAsync("select * from asset_counts where id = @id and company_id = @companyId",
+                new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy biên bản kiểm kê tài sản.", 404);
+            var lines = await conn.QueryAsync("""
+                select l.asset_id, a.code, a.name, a.category, a.department, a.original_cost, a.start_date::timestamp as start_date,
+                       l.status, l.location, l.note
+                from asset_count_lines l join fixed_assets a on a.id = l.asset_id where l.count_id = @id order by a.code
+                """, new { id });
+            return Results.Ok(new { header, lines });
+        }).RequirePerm(Perm.CatView);
+
+        g.MapPost("", async (HttpContext ctx, Db db, AssetCountCreateInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            var kind = i.Kind is "tool" ? "tool" : "fixed";
+            var d = i.Date.Date;
+            var dept = string.IsNullOrWhiteSpace(i.Department) ? null : i.Department.Trim();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var seq = await conn.ExecuteScalarAsync<int>("""
+                insert into voucher_sequences(company_id, voucher_type, period, last_no) values (@companyId, 'KT', @p, 1)
+                on conflict (company_id, voucher_type, period) do update set last_no = voucher_sequences.last_no + 1 returning last_no
+                """, new { companyId, p = d.ToString("yyMM") }, tx);
+            var no = VoucherRules.FormatNumber("KT", d, seq);
+            var id = await conn.ExecuteScalarAsync<int>("""
+                insert into asset_counts(company_id, count_no, count_date, kind, department, description, members, created_by)
+                values (@companyId, @no, @d::date, @kind, @dept, @desc, @members, @u) returning id
+                """, new { companyId, no, d, kind, dept, desc = i.Description?.Trim(), members = i.Members?.Trim(), u = ctx.UserId() }, tx);
+            // Tài sản đang theo dõi tại ngày kiểm kê (đã bắt đầu, chưa ghi giảm); lọc bộ phận sử dụng nếu chọn.
+            var n = await conn.ExecuteAsync("""
+                insert into asset_count_lines(count_id, asset_id)
+                select @id, a.id from fixed_assets a
+                where a.company_id = @companyId and a.kind = @kind and a.start_date <= @d::date and (a.disposal_date is null or a.disposal_date > @d::date)
+                  and (@dept::text is null or lower(trim(a.department)) = lower(@dept))
+                """, new { id, companyId, kind, d, dept }, tx);
+            if (n == 0) throw new ErpException("Không có tài sản nào đang theo dõi để kiểm kê (kiểm tra loại, bộ phận, ngày).");
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "asset-count", id, $"{no} ({n} tài sản)");
+            await tx.CommitAsync();
+            return Results.Ok(new { id, count_no = no, lines = n });
+        }).RequirePerm(Perm.CatEdit);
+
+        g.MapPut("/{id:int}", async (HttpContext ctx, Db db, int id, AssetCountUpdateInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var status = await StatusAsync(conn, tx, companyId, id);
+            if (status != "draft") throw new ErpException("Biên bản đã chốt, không sửa được.");
+            await conn.ExecuteAsync("update asset_counts set description = @desc, members = @members, updated_by = @u, updated_at = now() where id = @id",
+                new { id, desc = i.Description?.Trim(), members = i.Members?.Trim(), u = ctx.UserId() }, tx);
+            foreach (var l in i.Lines ?? [])
+            {
+                if (l.Status is not null && !CountStatuses.Contains(l.Status)) throw new ErpException("Tình trạng phải là đang dùng tốt, hỏng, không dùng hoặc mất.");
+                var n = await conn.ExecuteAsync("update asset_count_lines set status = @Status, location = @loc, note = @note where count_id = @id and asset_id = @AssetId",
+                    new { id, l.AssetId, l.Status, loc = l.Location?.Trim(), note = l.Note?.Trim() }, tx);
+                if (n == 0) throw new ErpException("Có tài sản không thuộc biên bản kiểm kê.");
+            }
+            await tx.CommitAsync();
+            return Results.Ok();
+        }).RequirePerm(Perm.CatEdit);
+
+        g.MapPost("/{id:int}/finish", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var status = await StatusAsync(conn, tx, companyId, id);
+            if (status != "draft") throw new ErpException("Biên bản đã chốt.");
+            var left = await conn.ExecuteScalarAsync<int>("select count(*) from asset_count_lines where count_id = @id and status is null", new { id }, tx);
+            if (left > 0) throw new ErpException($"Còn {left} tài sản chưa ghi tình trạng.");
+            await conn.ExecuteAsync("update asset_counts set status = 'done', updated_by = @u, updated_at = now() where id = @id", new { id, u = ctx.UserId() }, tx);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "finish", "asset-count", id);
+            await tx.CommitAsync();
+            return Results.Ok();
+        }).RequirePerm(Perm.CatEdit);
+
+        g.MapDelete("/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var status = await StatusAsync(conn, tx, companyId, id);
+            if (status != "draft") throw new ErpException("Biên bản đã chốt, không xoá được.");
+            await conn.ExecuteAsync("delete from asset_counts where id = @id", new { id }, tx);
+            await tx.CommitAsync();
+            return Results.Ok();
+        }).RequirePerm(Perm.CatEdit);
+    }
+
+    private static async Task<string> StatusAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, int id)
+        => await conn.ExecuteScalarAsync<string?>("select status from asset_counts where id = @id and company_id = @companyId for update",
+            new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy biên bản kiểm kê tài sản.", 404);
+}
