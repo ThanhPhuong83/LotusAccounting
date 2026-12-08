@@ -34,6 +34,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Menu CRM | Phân hạng khách hàng + lịch chăm sóc hàng loạt, hiệu quả bán hàng (người phụ trách, nguồn, lý do thua), báo giá từ cơ hội | **Đã xong (08/12/2026)** |
 | Menu Trợ lý AI | 8 công cụ tra cứu mới, nhận xét tình hình tài chính bằng AI, soát xét chứng từ bất thường (quy tắc) | **Đã xong (08/12/2026)** |
 | Menu Hệ thống | Tuỳ chọn đơn vị (034) dùng ở Thuế / Soát xét, nhật ký hệ thống + đăng nhập, sao lưu dữ liệu đơn vị ra Excel | **Đã xong (08/12/2026)** |
+| TNDN điều chỉnh thu nhập chịu thuế | Điều chỉnh tăng / giảm, miễn thuế, chuyển lỗ (035), gợi ý từ sổ sách, bảng tính theo bố cục quyết toán | **Đã xong (08/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

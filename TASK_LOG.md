@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: điều chỉnh thu nhập chịu thuế TNDN
+- Yêu cầu: "commit rồi làm tiếp điều chỉnh TNDN" (commit 83ff1f6 Hệ thống).
+- Migration `035_cit_adjustments.sql`: `cit_adjustments` (năm, quý, loại nondeductible / add_revenue / add_other / nontaxable / less_other / exempt / loss,
+  nội dung, số tiền, TK, nguồn gợi ý — unique theo đơn vị), `cit_losses` (lỗ năm trước theo quyết toán, unique năm).
+- `Domain/CitRules.Compute` (+ 6 test): thu nhập chịu thuế = LN kế toán + tăng − giảm; miễn thuế và lỗ chỉ trừ vào phần còn dương; lỗ ≤ số khai và ≤ lỗ còn
+  được chuyển; thuế làm tròn. `TaxExtraEndpoints.CitAsync` dùng điều chỉnh luỹ kế quý 1 → quý chọn; trả thêm adjust_add / less / taxable / exempt /
+  loss_used / loss_available / taxable_income. Tách `TaxExtraEndpoints.NoncashAsync` dùng chung.
+- API `Features/TaxCitEndpoints.cs`: `/tax/cit-adjustments` CRUD (lỗ chuyển vượt số còn được chuyển → 400; nhận lại gợi ý → 409), `GET /tax/cit-adjustments/suggest`
+  (khoản phạt / chậm nộp ở 635 / 641 / 642 / 811, hoá đơn mua từ ngưỡng trả tiền mặt → chi phí tương ứng, cổ tức / lợi nhuận được chia ở 515 → miễn thuế;
+  bỏ gợi ý đã nhận), `GET/PUT /tax/cit-losses` (lỗ còn được chuyển = lỗ 5 năm liền trước − số đã chuyển các năm sau đó, ước tính).
+- Web: màn Thuế TNDN tạm tính có bảng tính theo bố cục quyết toán, danh sách điều chỉnh (thêm / sửa / xoá), hộp Gợi ý từ sổ sách (Nhận), hộp Lỗ được chuyển.
+- Kiểm thử: `dotnet test` 197/197; `npx tsc -b` sạch. t040 trên đơn vị riêng (44 kiểm tra): 3 gợi ý (phạt 10 tr, HĐ mua trả tiền mặt 10 tr, cổ tức 5 tr miễn thuế),
+  nhận rồi không hiện lại, nhận trùng 409, dữ liệu sai 400; lỗ 2024 30 tr còn chuyển (2019 quá 5 năm), chuyển 50 tr bị chặn; Q1: 75 + 10 − 2 = 83, − 5 − 30
+  = 48 × 20% = 9,6 tr, bút toán 9,6 tr; xoá điều chỉnh giảm → 10 tr. Chạy lại t034: 38/38. Ảnh `C:/temp/uicheck/erp/w41-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: bổ sung phân hệ Hệ thống
 - Yêu cầu: "commit rồi làm tiếp Hệ thống" (commit dd46ae6 Trợ lý AI).
 - Migration `034_company_settings.sql`: `company_settings` (một dòng / đơn vị: kỳ kê khai GTGT M/Q, thuế suất TNDN, ngưỡng HĐ mua không dùng tiền mặt,

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Thuế TNDN: điều chỉnh thu nhập chịu thuế
+- Thuế TNDN tạm tính tính theo bố cục quyết toán: lợi nhuận kế toán, cộng chi phí không được trừ, trừ thu nhập không chịu thuế, thu nhập miễn thuế,
+  lỗ các năm trước được chuyển.
+- **Gợi ý từ sổ sách**: khoản tiền phạt, chậm nộp; hoá đơn mua trả tiền mặt từ ngưỡng; cổ tức, lợi nhuận được chia — nhận một bấm.
+- Khai lỗ các năm trước; hệ thống tính số lỗ còn được chuyển (5 năm).
+
 ## 2026-12-08 — Phân hệ Hệ thống đầy đủ hơn
 - **Tuỳ chọn đơn vị**: kỳ kê khai thuế GTGT tháng / quý, thuế suất TNDN, ngày lễ (hạn nộp thuế tự lùi), các ngưỡng soát xét — các màn Thuế, Soát xét tự dùng.
 - **Nhật ký hệ thống**: ai đã thêm / sửa / xoá / ghi sổ gì, lúc nào; lịch sử đăng nhập, đăng nhập sai mật khẩu.

@@ -50,7 +50,8 @@
 - [x] ERP-MENU-AI (08/12/2026): Trợ lý AI — 8 công cụ mới, nhận xét tài chính, soát xét chứng từ bất thường.
 - [x] ERP-MENU-SYSTEM (08/12/2026): Hệ thống — tuỳ chọn đơn vị (034), nhật ký hệ thống + đăng nhập, sao lưu Excel. Hết lượt toàn bộ menu ERP.
 - [ ] ERP-AI-LIVE: thử nhận xét tài chính + công cụ mới với khoá Claude API thật (máy dev chưa cấu hình).
-- [x] ERP-TAX-SETTINGS (08/12/2026): kỳ kê khai GTGT + ngày lễ ở Tuỳ chọn đơn vị (034). Còn: TNDN điều chỉnh thu nhập chịu thuế.
+- [x] ERP-TAX-SETTINGS (08/12/2026): kỳ kê khai GTGT + ngày lễ ở Tuỳ chọn đơn vị (034); điều chỉnh thu nhập chịu thuế TNDN (035).
+- [ ] ERP-CIT-ANNUAL: tờ khai quyết toán TNDN 03/TNDN (XML) + phụ lục chuyển lỗ 03-2A; theo dõi lỗ từng năm đã chuyển.
 - [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).
 - [x] ERP-CASH-FORECAST (08/12/2026): dự báo dòng tiền theo tuần / tháng. Còn: chưa gồm khoản chi định kỳ (lương, thuế, thuê nhà…) nhập tay.
 - [x] ERP-CREDIT (08/12/2026): hạn mức nợ khách hàng — cảnh báo / chặn khi ghi sổ hoá đơn bán, lưu đơn bán; duyệt vượt có quyền + nhật ký (024).

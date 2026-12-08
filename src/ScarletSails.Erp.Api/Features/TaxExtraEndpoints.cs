@@ -1,4 +1,5 @@
 using Dapper;
+using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
@@ -95,40 +96,7 @@ public static class TaxExtraEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             var min = threshold ?? (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).NoncashThreshold;
-            var invoices = (await conn.QueryAsync<Purchase>("""
-                select v.id as "Id", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate", v.invoice_no as "InvoiceNo",
-                       v.invoice_date::timestamp as "InvoiceDate", coalesce(v.partner_name, p.name) as "PartnerName", p.tax_code as "TaxCode",
-                       v.header_account as "HeaderAccount", v.total_amount_vnd as "Total", v.total_vat as "Vat"
-                from vouchers v left join partners p on p.id = v.partner_id
-                where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and v.total_vat > 0
-                  and v.posting_date between @from::date and @to::date and v.total_amount_vnd >= @min
-                order by v.posting_date, v.voucher_no
-                """, new { companyId, from = from.Date, to = to.Date, min })).ToList();
-            var ids = invoices.Select(x => x.Id).ToArray();
-            var paid = (await conn.QueryAsync<Paid>("""
-                select s.invoice_voucher_id as "InvoiceId", pv.voucher_type as "PayType", pv.voucher_no as "PayNo", sum(s.amount) as "Amount"
-                from debt_settlements s join vouchers pv on pv.id = s.payment_voucher_id
-                where s.invoice_voucher_id = any(@ids) group by 1, 2, 3
-                """, new { ids })).ToLookup(x => x.InvoiceId);
-            var rows = invoices.Select(v =>
-            {
-                var direct = v.HeaderAccount ?? "";
-                var cashDirect = direct.StartsWith("111") ? v.Total : 0;
-                var bankDirect = direct.StartsWith("112") ? v.Total : 0;
-                var cash = cashDirect + paid[v.Id].Where(p => p.PayType == "PC").Sum(p => p.Amount);
-                var bank = bankDirect + paid[v.Id].Where(p => p.PayType is "BN").Sum(p => p.Amount);
-                var other = paid[v.Id].Where(p => p.PayType is not ("PC" or "BN")).Sum(p => p.Amount);
-                var unpaid = direct.StartsWith("11") ? 0 : Math.Max(v.Total - cash - bank - other, 0);
-                var status = cash > 0 ? "cash" : unpaid > 0 ? "unpaid" : "ok";
-                return new
-                {
-                    voucher_id = v.Id, voucher_no = v.VoucherNo, voucher_date = v.VoucherDate, invoice_no = v.InvoiceNo, invoice_date = v.InvoiceDate,
-                    partner_name = v.PartnerName, tax_code = v.TaxCode, total = v.Total, vat = v.Vat,
-                    paid_bank = bank, paid_cash = cash, paid_other = other, unpaid, status,
-                    payments = string.Join(", ", paid[v.Id].Select(p => p.PayNo)),
-                    vat_at_risk = cash > 0 ? decimal.Round(v.Vat * Math.Min(cash / v.Total, 1), 0) : 0,
-                };
-            }).ToList();
+            var rows = await NoncashAsync(conn, companyId, from.Date, to.Date, min);
             return Results.Ok(new { threshold = min, rows });
         }).RequirePerm(Perm.ReportView);
 
@@ -145,8 +113,50 @@ public static class TaxExtraEndpoints
         }).RequirePerm(Perm.ReportView);
     }
 
-    private sealed record CitPlan(int Year, int Quarter, DateTime QuarterEnd, decimal Rate, decimal QuarterProfit, decimal YtdProfit, decimal YtdTax,
-        decimal Recorded, decimal ToRecord, List<object> Quarters);
+    internal sealed record NoncashRow(long VoucherId, string VoucherNo, DateTime VoucherDate, string? InvoiceNo, DateTime? InvoiceDate, string? PartnerName,
+        string? TaxCode, decimal Total, decimal Vat, decimal PaidBank, decimal PaidCash, decimal PaidOther, decimal Unpaid, string Status, string Payments, decimal VatAtRisk);
+
+    /// <summary>Hoá đơn mua có thuế, tổng từ ngưỡng: phần đã trả chuyển khoản / tiền mặt / khác, còn nợ (theo đối trừ đích danh và TK đầu chứng từ).</summary>
+    internal static async Task<List<NoncashRow>> NoncashAsync(System.Data.IDbConnection conn, int companyId, DateTime from, DateTime to, decimal min)
+    {
+        var invoices = (await conn.QueryAsync<Purchase>("""
+            select v.id as "Id", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate", v.invoice_no as "InvoiceNo",
+                   v.invoice_date::timestamp as "InvoiceDate", coalesce(v.partner_name, p.name) as "PartnerName", p.tax_code as "TaxCode",
+                   v.header_account as "HeaderAccount", v.total_amount_vnd as "Total", v.total_vat as "Vat"
+            from vouchers v left join partners p on p.id = v.partner_id
+            where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and v.total_vat > 0
+              and v.posting_date between @from::date and @to::date and v.total_amount_vnd >= @min
+            order by v.posting_date, v.voucher_no
+            """, new { companyId, from, to, min })).ToList();
+        var ids = invoices.Select(x => x.Id).ToArray();
+        var paid = (await conn.QueryAsync<Paid>("""
+            select s.invoice_voucher_id as "InvoiceId", pv.voucher_type as "PayType", pv.voucher_no as "PayNo", sum(s.amount) as "Amount"
+            from debt_settlements s join vouchers pv on pv.id = s.payment_voucher_id
+            where s.invoice_voucher_id = any(@ids) group by 1, 2, 3
+            """, new { ids })).ToLookup(x => x.InvoiceId);
+        var rows = invoices.Select(v =>
+        {
+            var direct = v.HeaderAccount ?? "";
+            var cashDirect = direct.StartsWith("111") ? v.Total : 0;
+            var bankDirect = direct.StartsWith("112") ? v.Total : 0;
+            var cash = cashDirect + paid[v.Id].Where(p => p.PayType == "PC").Sum(p => p.Amount);
+            var bank = bankDirect + paid[v.Id].Where(p => p.PayType is "BN").Sum(p => p.Amount);
+            var other = paid[v.Id].Where(p => p.PayType is not ("PC" or "BN")).Sum(p => p.Amount);
+            var unpaid = direct.StartsWith("11") ? 0 : Math.Max(v.Total - cash - bank - other, 0);
+            var status = cash > 0 ? "cash" : unpaid > 0 ? "unpaid" : "ok";
+            return new NoncashRow(v.Id, v.VoucherNo, v.VoucherDate, v.InvoiceNo, v.InvoiceDate, v.PartnerName, v.TaxCode, v.Total, v.Vat,
+                bank, cash, other, unpaid, status, string.Join(", ", paid[v.Id].Select(p => p.PayNo)),
+                cash > 0 ? decimal.Round(v.Vat * Math.Min(cash / v.Total, 1), 0) : 0);
+        }).ToList();
+        return rows;
+    }
+
+    /// <param name="YtdProfit">Lợi nhuận kế toán trước thuế luỹ kế (A1).</param>
+    /// <param name="Taxable">Thu nhập chịu thuế = A1 + điều chỉnh tăng − điều chỉnh giảm.</param>
+    /// <param name="TaxableIncome">Thu nhập tính thuế = thu nhập chịu thuế − miễn thuế − lỗ được chuyển (không âm).</param>
+    private sealed record CitPlan(int Year, int Quarter, DateTime QuarterEnd, decimal Rate, decimal QuarterProfit, decimal YtdProfit,
+        decimal AdjustAdd, decimal AdjustLess, decimal Taxable, decimal Exempt, decimal LossUsed, decimal LossAvailable, decimal TaxableIncome,
+        decimal YtdTax, decimal Recorded, decimal ToRecord, List<object> Quarters);
 
     private static async Task<CitPlan> CitAsync(HttpContext ctx, Db db, int year, int quarter, decimal? rate)
     {
@@ -172,8 +182,12 @@ public static class TaxExtraEndpoints
             if (q == quarter) qProfit = p;
             quarters.Add(new { quarter = q, profit = p, revenue = fs.Current.GetValueOrDefault("10"), tax_expense = fs.Current.GetValueOrDefault("51") });
         }
-        var ytdTax = decimal.Round(Math.Max(ytd, 0) * r / 100, 0, MidpointRounding.AwayFromZero);
         await using var conn = await db.OpenAsync();
+        var companyId = ctx.CompanyId();
+        var adj = await TaxCitEndpoints.TotalsAsync(conn, companyId, year, quarter);
+        var lossAvailable = await TaxCitEndpoints.LossAvailableAsync(conn, companyId, year);
+        var c = CitRules.Compute(ytd, adj.Add, adj.Less, adj.Exempt, adj.Loss, lossAvailable, r);
+        var (taxable, exempt, lossUsed, taxableIncome, ytdTax) = (c.Taxable, c.Exempt, c.LossUsed, c.TaxableIncome, c.Tax);
         // Đã ghi nhận chi phí thuế TNDN hiện hành từ đầu năm đến hết quý (Nợ 8211 − Có 8211, không tính kết chuyển 911).
         var recorded = await conn.ExecuteScalarAsync<decimal>("""
             select coalesce(sum(case when l.debit_account like '8211%' then l.amount_vnd when l.credit_account like '8211%' then -l.amount_vnd else 0 end), 0)
@@ -181,8 +195,9 @@ public static class TaxExtraEndpoints
             where v.company_id = @companyId and v.status = 'posted' and v.voucher_type <> 'KC'
               and v.posting_date between @from::date and @to::date
               and (l.debit_account like '8211%' or l.credit_account like '8211%') and not (l.debit_account like '911%' or l.credit_account like '911%')
-            """, new { companyId = ctx.CompanyId(), from = new DateTime(year, 1, 1), to = qEnd });
-        return new CitPlan(year, quarter, qEnd, r, qProfit, ytd, ytdTax, recorded, ytdTax - recorded, quarters);
+            """, new { companyId, from = new DateTime(year, 1, 1), to = qEnd });
+        return new CitPlan(year, quarter, qEnd, r, qProfit, ytd, adj.Add, adj.Less, taxable, exempt, lossUsed, lossAvailable, taxableIncome,
+            ytdTax, recorded, ytdTax - recorded, quarters);
     }
 
     /// <summary>Hạn nộp tờ khai / tiền thuế trong năm (hạn rơi thứ Bảy, Chủ nhật, ngày lễ của đơn vị lùi sang ngày làm việc kế tiếp).</summary>

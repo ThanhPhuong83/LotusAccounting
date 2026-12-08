@@ -213,6 +213,10 @@
 - `/reports/account-summary` một truy vấn cho mọi kiểu nhóm (khoá text): số dư đầu kỳ không có vụ việc / khế ước → vào dòng rỗng; nhóm khế ước bù
   `loan_contracts.opening_balance`. CTGS đếm chứng từ gốc bằng truy vấn riêng (không lấy max theo cặp TK).
 
+## TNDN điều chỉnh (08/12/2026)
+- Thuế TNDN tạm tính dùng `CitRules.Compute` với điều chỉnh luỹ kế từ quý 1 (cit_adjustments) — KHÔNG lấy thẳng lợi nhuận kế toán nữa.
+- Lỗ còn được chuyển là ước tính (không theo dõi lỗ từng năm đã dùng hết hay chưa); gợi ý nhận theo `source` (unique) để không trùng.
+
 ## Hệ thống bổ sung (08/12/2026)
 - Tuỳ chọn đơn vị đọc qua `SystemExtraEndpoints.SettingsAsync(conn, companyId)` (không có dòng = `CompanySettings.Default`). Dapper KHÔNG ghép được cột
   mảng (date[]) vào constructor record → đọc ngày lễ bằng truy vấn unnest riêng.
