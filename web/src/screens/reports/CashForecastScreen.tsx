@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ListPlus, Play } from 'lucide-react';
+import { AlertTriangle, ListPlus, Play } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { toast } from '../../components/ui';
 import { errorText, get } from '../../lib/api';
@@ -8,17 +8,17 @@ import { fmtDate, fmtMoney } from '../../lib/format';
 
 type Period = {
   index: number; label: string; from: string; to: string; opening: number; ar_in: number; so_in: number; rec_in: number; ap_out: number; po_out: number;
-  loan_out: number; tax_out: number; rec_out: number; net: number; closing: number;
+  loan_out: number; tax_out: number; rec_out: number; pay_out: number; net: number; closing: number;
 };
-type Item = { kind: 'ar' | 'so' | 'rin' | 'ap' | 'po' | 'loan' | 'tax' | 'rout'; partner_code: string | null; partner_name: string | null; doc: string; date: string; amount: number; overdue: boolean; period: number };
+type Item = { kind: 'ar' | 'so' | 'rin' | 'ap' | 'po' | 'loan' | 'tax' | 'rout' | 'pay'; partner_code: string | null; partner_name: string | null; doc: string; date: string; amount: number; overdue: boolean; period: number };
 type Data = {
-  as_of: string; unit: 'week' | 'month'; opening: number; periods: Period[]; beyond_in: number; beyond_out: number; lowest: number;
+  as_of: string; unit: 'week' | 'month'; opening: number; warnings: string[]; periods: Period[]; beyond_in: number; beyond_out: number; lowest: number;
   first_negative: string | null; items: Item[];
 };
 
 const KIND: Record<Item['kind'], string> = {
   ar: 'Thu — hoá đơn bán', so: 'Thu — đơn bán chưa lập HĐ', rin: 'Thu — định kỳ', ap: 'Chi — hoá đơn mua', po: 'Chi — đơn mua chưa lập HĐ',
-  loan: 'Chi — trả nợ vay', tax: 'Chi — nộp thuế', rout: 'Chi — định kỳ',
+  loan: 'Chi — trả nợ vay', tax: 'Chi — nộp thuế', rout: 'Chi — định kỳ', pay: 'Chi — lương, bảo hiểm',
 };
 const ROWS: { key: keyof Period; title: string; sign?: 1 | -1; bold?: boolean }[] = [
   { key: 'opening', title: 'Tồn quỹ đầu kỳ', bold: true },
@@ -29,6 +29,7 @@ const ROWS: { key: keyof Period; title: string; sign?: 1 | -1; bold?: boolean }[
   { key: 'po_out', title: 'Chi cho đơn mua chưa lập hoá đơn', sign: -1 },
   { key: 'loan_out', title: 'Trả nợ vay (gốc + lãi theo lịch)', sign: -1 },
   { key: 'tax_out', title: 'Nộp thuế còn nợ (theo hạn nộp)', sign: -1 },
+  { key: 'pay_out', title: 'Trả lương, nộp bảo hiểm (bảng lương + ước tính)', sign: -1 },
   { key: 'rec_out', title: 'Chi định kỳ (lương, thuê nhà…)', sign: -1 },
   { key: 'net', title: 'Chênh lệch thu − chi' },
   { key: 'closing', title: 'Tồn quỹ cuối kỳ', bold: true },
@@ -37,7 +38,7 @@ const ROWS: { key: keyof Period; title: string; sign?: 1 | -1; bold?: boolean }[
 /** Dự báo dòng tiền theo tuần / tháng từ hạn thanh toán của công nợ còn lại và đơn hàng đang mở. */
 export function CashForecastScreen() {
   const [p, setP] = useState({
-    unit: 'week' as 'week' | 'month', count: 12, includeOverdue: true, includeOrders: true, includeLoans: true, includeTaxes: true, includeRecurring: true,
+    unit: 'week' as 'week' | 'month', count: 12, includeOverdue: true, includeOrders: true, includeLoans: true, includeTaxes: true, includeRecurring: true, includePayroll: true,
   });
   const [data, setData] = useState<Data | null>(null);
   const [loading, setLoading] = useState(false);
@@ -90,6 +91,7 @@ export function CashForecastScreen() {
           <label><input type="checkbox" checked={p.includeOrders} onChange={(e) => setP({ ...p, includeOrders: e.target.checked })} /> đơn hàng mở</label>
           <label><input type="checkbox" checked={p.includeLoans} onChange={(e) => setP({ ...p, includeLoans: e.target.checked })} /> nợ vay</label>
           <label><input type="checkbox" checked={p.includeTaxes} onChange={(e) => setP({ ...p, includeTaxes: e.target.checked })} /> thuế</label>
+          <label><input type="checkbox" checked={p.includePayroll} onChange={(e) => setP({ ...p, includePayroll: e.target.checked })} /> lương</label>
           <label><input type="checkbox" checked={p.includeRecurring} onChange={(e) => setP({ ...p, includeRecurring: e.target.checked })} /> thu chi định kỳ</label>
         </span>
         <button className="btn btn-primary" onClick={run} disabled={loading}><Play size={14} /> Xem</button>
@@ -106,6 +108,7 @@ export function CashForecastScreen() {
                 {(data.beyond_in > 0 || data.beyond_out > 0) && <> · Sau khoảng dự báo: thu {fmtMoney(data.beyond_in)}, chi {fmtMoney(data.beyond_out)}</>}
               </div>
             </div>
+            {data.warnings?.map((w) => <div key={w} className="check-strip warn"><AlertTriangle size={14} /> {w}</div>)}
             <div className="cf-bars" aria-hidden="true">
               {data.periods.map((x) => (
                 <button key={x.index} type="button" className={'cf-bar' + (period === x.index ? ' is-on' : '')} onClick={() => setPeriod(period === x.index ? null : x.index)}
@@ -136,7 +139,8 @@ export function CashForecastScreen() {
             <div className="muted small pad">
               {period === null ? 'Tất cả khoản dự kiến' : `Khoản dự kiến kỳ ${data.periods[period]?.label}`} — bấm cột / thanh để lọc theo kỳ.
               Thu / chi lấy theo hạn thanh toán của hoá đơn còn nợ (đã trừ tiền đã thu / trả); đơn hàng: ngày giao + số ngày được nợ; nợ vay theo lịch
-              trả nợ khế ước (khế ước chưa khai lịch: dư nợ gốc vào ngày đáo hạn); thuế theo hạn nộp của số còn nợ; khoản định kỳ theo danh mục.
+              trả nợ khế ước (khế ước chưa khai lịch: dư nợ gốc vào ngày đáo hạn); thuế theo hạn nộp của số còn nợ; khoản định kỳ theo danh mục;
+              lương: phần còn phải trả của bảng lương + ước tính các tháng sau bằng bảng lương gần nhất (ngày trả lương ở Tuỳ chọn đơn vị).
             </div>
           </>
         )}

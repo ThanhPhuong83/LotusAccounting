@@ -69,4 +69,26 @@ public class CashForecastTests
         Assert.True(CashForecast.IsInflow("rin") && !CashForecast.IsInflow("loan"));
         Assert.Throws<ArgumentException>(() => CashForecast.Build(p, 0, [new("x", null, null, null, "?", D(2026, 12, 9), 1)]));
     }
+    [Fact]
+    public void Payroll_left_to_pay_and_monthly_estimates_follow_pay_day_and_insurance_due()
+    {
+        PayrollMonth[] months = [new(2026, 11, 100, 30, 2, 40, 0, 0)];
+        var items = CashForecast.PayrollItems(months, D(2026, 12, 8), D(2027, 3, 31), 10, true);
+        Assert.Equal(new[] { D(2026, 12, 10), D(2026, 12, 31), D(2027, 1, 10), D(2027, 1, 31), D(2027, 2, 10), D(2027, 2, 28), D(2027, 3, 10), D(2027, 3, 31) },
+            items.Select(x => x.Date));
+        Assert.Equal(new[] { 60m, 32m, 100m, 32m, 100m, 32m, 100m, 32m }, items.Select(x => x.Amount));
+        Assert.All(items, x => Assert.Equal("pay", x.Kind));
+        Assert.Contains("ước tính theo bảng lương 11/2026", items[2].Doc);
+        Assert.Equal(D(2027, 2, 28), CashForecast.SalaryDue(2027, 1, 31));
+    }
+
+    [Fact]
+    public void Payroll_overdue_is_optional_and_stale_payroll_is_not_projected()
+    {
+        PayrollMonth[] old = [new(2026, 10, 100, 30, 2, 0, 0, 0)];
+        var withOverdue = CashForecast.PayrollItems(old, D(2026, 12, 8), D(2026, 12, 31), 10, true);
+        Assert.Equal(new[] { D(2026, 11, 10), D(2026, 11, 30) }, withOverdue.Take(2).Select(x => x.Date));
+        Assert.DoesNotContain(CashForecast.PayrollItems(old, D(2026, 12, 8), D(2026, 12, 31), 10, false), x => x.Date < D(2026, 12, 8));
+        Assert.Empty(CashForecast.PayrollItems([new(2026, 6, 100, 30, 2, 100, 30, 2)], D(2026, 12, 8), D(2027, 3, 31), 10, true));
+    }
 }

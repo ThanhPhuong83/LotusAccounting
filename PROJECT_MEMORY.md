@@ -226,6 +226,8 @@
   [02] = HĐ bán thuế suất 0% (xấp xỉ doanh thu xuất khẩu). A1 = [19] (cùng nguồn B02, bỏ KC) — lệch là cảnh báo.
 - Phụ lục giảm thuế GTGT (`VatReductionRules`): ngày hết chính sách là hằng `PolicyEnd` (31/12/2026) — sửa khi có văn bản gia hạn. Không có cờ
   "mặt hàng không được giảm" ở danh mục; soát bằng "mặt hàng vừa 8% vừa 10% trong kỳ". Màn 01/GTGT và phụ lục chuyển kỳ qua `takeDrill`.
+- Dự báo lương (041): đã trả lấy từ payroll_payments (chứng từ ghi sổ) — trả lương bằng phiếu tay không qua màn Trả lương thì dự báo vẫn coi là còn
+  phải trả. Hạn BH, KPCĐ dự kiến cuối tháng sau tháng lương (chỉ để dự báo, không phải hạn pháp lý chắc chắn).
 - Lịch ngân hàng (040): repayment_method 'custom' + loan_schedule_rows; mọi nơi lấy lịch qua `LoanScheduleEndpoints.PlanAsync` (đừng gọi thẳng
   LoanRules.Schedule). Constraint tên `loan_contracts_repayment_method_check` (đổi danh sách cách trả phải drop / add lại).
 - BCTC tổng hợp: `/reports/financial-combined` KHÔNG dùng CompanyScope (nhiều đơn vị) → tự kiểm quyền từng đơn vị; danh sách đơn vị ở web lấy từ phiên

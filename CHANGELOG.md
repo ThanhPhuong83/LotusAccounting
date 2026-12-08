@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Dự báo dòng tiền tính cả lương, bảo hiểm
+- Dự báo dòng tiền tự đưa vào **lương còn phải trả, bảo hiểm và KPCĐ còn phải nộp** của các bảng lương đã nhận, và **ước tính các tháng tới** theo bảng lương
+  gần nhất.
+- Tuỳ chọn đơn vị thêm **ngày trả lương hằng tháng**; cảnh báo khi một khoản chi định kỳ trùng với tiền lương.
+
 ## 2026-12-08 — Lịch trả nợ vay theo ngân hàng
 - Khế ước vay nhận **lịch trả nợ do ngân hàng gửi**: dán thẳng từ Excel, nhập / sửa từng kỳ, hoặc điền sẵn theo công thức rồi chỉnh.
 - Lịch trả nợ, cảnh báo gốc quá hạn và dự báo dòng tiền dùng đúng số của ngân hàng; báo khi tổng gốc theo lịch khác số tiền vay.

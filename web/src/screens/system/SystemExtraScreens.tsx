@@ -9,6 +9,7 @@ import { can } from '../../lib/session';
 
 export type CompanySettings = {
   vat_period: 'M' | 'Q'; cit_rate: number; noncash_threshold: number; large_cash_threshold: number; draft_age_days: number; holidays: string[];
+  payroll_pay_day: number;
 };
 
 /** Tuỳ chọn đơn vị (dùng làm mặc định ở màn Thuế, Soát xét). */
@@ -80,6 +81,12 @@ export function CompanySettingsScreen() {
           <div className="form-grid">
             <label className="fld"><span>Chi tiền mặt lớn từ (đ)</span><MoneyInput value={s.large_cash_threshold} disabled={!canEdit} onChange={(v) => set({ large_cash_threshold: v ?? 20_000_000 })} /></label>
             <label className="fld"><span>Chứng từ nháp tồn quá (ngày)</span><MoneyInput value={s.draft_age_days} decimals={0} disabled={!canEdit} onChange={(v) => set({ draft_age_days: v ?? 30 })} /></label>
+          </div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Tiền lương</div>
+          <div className="form-grid">
+            <label className="fld"><span>Ngày trả lương hằng tháng (lương tháng trước)</span>
+              <MoneyInput value={s.payroll_pay_day} decimals={0} disabled={!canEdit} onChange={(v) => set({ payroll_pay_day: Math.min(31, Math.max(1, Math.round(v ?? 10))) })} /></label>
+            <span className="muted small span2" style={{ alignSelf: 'end' }}>Dùng trong Dự báo dòng tiền: lương tháng M trả ngày này của tháng M + 1; bảo hiểm, KPCĐ hạn cuối tháng M + 1.</span>
           </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Ngày lễ, ngày nghỉ (lùi hạn nộp thuế sang ngày làm việc kế tiếp)</div>
           <table className="plain-table" style={{ maxWidth: 420 }}>

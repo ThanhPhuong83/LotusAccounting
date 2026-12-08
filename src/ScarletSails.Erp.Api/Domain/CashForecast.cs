@@ -4,9 +4,13 @@ namespace ScarletSails.Erp.Api.Domain;
 
 /// <summary>
 /// Một khoản dự kiến thu / chi. Kind: ar = hoá đơn phải thu, so = đơn bán chưa lập HĐ, rin = thu định kỳ (thu);
-/// ap = hoá đơn phải trả, po = đơn mua chưa lập HĐ, loan = trả nợ vay (gốc + lãi), tax = nộp thuế, rout = chi định kỳ (chi).
+/// ap = hoá đơn phải trả, po = đơn mua chưa lập HĐ, loan = trả nợ vay (gốc + lãi), tax = nộp thuế, rout = chi định kỳ,
+/// pay = trả lương, nộp bảo hiểm, KPCĐ (chi).
 /// </summary>
 public sealed record CashItem(string Kind, int? PartnerId, string? PartnerCode, string? PartnerName, string Doc, DateTime Date, decimal Amount);
+
+/// <summary>Bảng lương một tháng: phải trả (lương thực lĩnh, bảo hiểm cả hai phần, KPCĐ) và đã trả.</summary>
+public sealed record PayrollMonth(int Year, int Month, decimal Salary, decimal Insurance, decimal Union, decimal SalaryPaid, decimal InsurancePaid, decimal UnionPaid);
 
 /// <summary>Khoản thu / chi định kỳ nhập tay (lương, thuê nhà, điện nước…): monthly / quarterly / yearly, ngày trong tháng.</summary>
 public sealed record CashRecurringRule(string Name, string Direction, decimal Amount, string Frequency, int Day, DateTime Start, DateTime? End);
@@ -14,9 +18,9 @@ public sealed record CashRecurringRule(string Name, string Direction, decimal Am
 public sealed record CashPeriod(int Index, DateTime From, DateTime To, string Label);
 
 public sealed record CashRow(CashPeriod Period, decimal Opening, decimal ArIn, decimal SoIn, decimal ApOut, decimal PoOut, decimal Closing,
-    decimal LoanOut = 0, decimal TaxOut = 0, decimal RecIn = 0, decimal RecOut = 0)
+    decimal LoanOut = 0, decimal TaxOut = 0, decimal RecIn = 0, decimal RecOut = 0, decimal PayOut = 0)
 {
-    public decimal Net => ArIn + SoIn + RecIn - ApOut - PoOut - LoanOut - TaxOut - RecOut;
+    public decimal Net => ArIn + SoIn + RecIn - ApOut - PoOut - LoanOut - TaxOut - RecOut - PayOut;
 }
 
 /// <summary>Dự báo dòng tiền: chia kỳ (tuần / tháng từ ngày bắt đầu), xếp khoản vào kỳ theo ngày dự kiến; khoản đã quá ngày vào kỳ đầu.</summary>
@@ -25,9 +29,52 @@ public static class CashForecast
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     /// <summary>Thứ tự cột cộng dồn trong <see cref="Build"/>.</summary>
-    public static readonly string[] Kinds = ["ar", "so", "ap", "po", "loan", "tax", "rin", "rout"];
+    public static readonly string[] Kinds = ["ar", "so", "ap", "po", "loan", "tax", "rin", "rout", "pay"];
 
     public static bool IsInflow(string kind) => kind is "ar" or "so" or "rin";
+
+    /// <summary>Lương tháng M trả ngày payDay của tháng M + 1 (tháng ngắn lấy ngày cuối).</summary>
+    public static DateTime SalaryDue(int year, int month, int payDay)
+    {
+        var m = new DateTime(year, month, 1).AddMonths(1);
+        return new DateTime(m.Year, m.Month, Math.Min(payDay, DateTime.DaysInMonth(m.Year, m.Month)));
+    }
+
+    /// <summary>Bảo hiểm, KPCĐ tháng M: hạn dự kiến ngày cuối tháng M + 1.</summary>
+    public static DateTime InsuranceDue(int year, int month) => new DateTime(year, month, 1).AddMonths(2).AddDays(-1);
+
+    /// <summary>
+    /// Khoản chi lương / bảo hiểm cho dự báo: phần còn phải trả của các bảng lương đã nhận (khoản quá hạn chỉ khi includeOverdue) +
+    /// ước tính các tháng sau bảng lương gần nhất (bằng tháng đó) có hạn trong [asOf, horizon]. Bảng lương gần nhất cũ quá 3 tháng thì không ước tính.
+    /// Thuế TNCN không tính ở đây (đã có trong phần thuế còn nợ).
+    /// </summary>
+    public static List<CashItem> PayrollItems(IReadOnlyList<PayrollMonth> months, DateTime asOf, DateTime horizon, int payDay, bool includeOverdue)
+    {
+        var items = new List<CashItem>();
+        void Add(DateTime due, decimal amount, string doc)
+        {
+            if (amount <= 0 || due.Date > horizon.Date || (!includeOverdue && due.Date < asOf.Date)) return;
+            items.Add(new("pay", null, null, null, doc, due, amount));
+        }
+        foreach (var m in months)
+        {
+            Add(SalaryDue(m.Year, m.Month, payDay), m.Salary - m.SalaryPaid, $"Lương tháng {m.Month:00}/{m.Year} (còn phải trả)");
+            Add(InsuranceDue(m.Year, m.Month), m.Insurance + m.Union - m.InsurancePaid - m.UnionPaid, $"BHXH, BHYT, BHTN, KPCĐ tháng {m.Month:00}/{m.Year} (còn phải nộp)");
+        }
+        var last = months.OrderBy(m => m.Year).ThenBy(m => m.Month).LastOrDefault();
+        if (last is null || new DateTime(last.Year, last.Month, 1) < new DateTime(asOf.Year, asOf.Month, 1).AddMonths(-3)) return items;
+        for (var k = 1; k <= 60; k++)
+        {
+            var d = new DateTime(last.Year, last.Month, 1).AddMonths(k);
+            var sal = SalaryDue(d.Year, d.Month, payDay);
+            var ins = InsuranceDue(d.Year, d.Month);
+            if (sal.Date > horizon.Date && ins.Date > horizon.Date) break;
+            var basis = $"ước tính theo bảng lương {last.Month:00}/{last.Year}";
+            if (sal.Date >= asOf.Date) Add(sal, last.Salary, $"Lương tháng {d.Month:00}/{d.Year} ({basis})");
+            if (ins.Date >= asOf.Date) Add(ins, last.Insurance + last.Union, $"BHXH, BHYT, BHTN, KPCĐ tháng {d.Month:00}/{d.Year} ({basis})");
+        }
+        return items;
+    }
 
     /// <summary>
     /// Ngày phát sinh của khoản định kỳ trong [from, to]: mỗi 1 / 3 / 12 tháng kể từ tháng bắt đầu, đúng ngày trong tháng (tháng ngắn lấy ngày cuối);
@@ -97,8 +144,8 @@ public static class CashForecast
         foreach (var per in periods)
         {
             var s = sums[per.Index];
-            var close = bal + s[0] + s[1] + s[6] - s[2] - s[3] - s[4] - s[5] - s[7];
-            rows.Add(new(per, bal, s[0], s[1], s[2], s[3], close, s[4], s[5], s[6], s[7]));
+            var close = bal + s[0] + s[1] + s[6] - s[2] - s[3] - s[4] - s[5] - s[7] - s[8];
+            rows.Add(new(per, bal, s[0], s[1], s[2], s[3], close, s[4], s[5], s[6], s[7], s[8]));
             bal = close;
         }
         return rows;

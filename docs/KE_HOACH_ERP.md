@@ -35,6 +35,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Menu Trợ lý AI | 8 công cụ tra cứu mới, nhận xét tình hình tài chính bằng AI, soát xét chứng từ bất thường (quy tắc) | **Đã xong (08/12/2026)** |
 | Menu Hệ thống | Tuỳ chọn đơn vị (034) dùng ở Thuế / Soát xét, nhật ký hệ thống + đăng nhập, sao lưu dữ liệu đơn vị ra Excel | **Đã xong (08/12/2026)** |
 | TNDN điều chỉnh thu nhập chịu thuế | Điều chỉnh tăng / giảm, miễn thuế, chuyển lỗ (035), gợi ý từ sổ sách, bảng tính theo bố cục quyết toán | **Đã xong (08/12/2026)** |
+| Dự báo lương, bảo hiểm | Lương còn phải trả, BH / KPCĐ còn phải nộp theo bảng lương + ước tính các tháng tới, ngày trả lương (041), cảnh báo tính trùng | **Đã xong (08/12/2026)** |
 | Lịch trả nợ theo ngân hàng | Nhập / dán từ Excel lịch trả nợ ngân hàng (040), điền theo công thức, dùng cho lịch, cảnh báo quá hạn, dự báo dòng tiền | **Đã xong (08/12/2026)** |
 | BCTC tổng hợp nhiều đơn vị | B01 / B02 / B03 cộng nhiều đơn vị (cột từng đơn vị + tổng), giao dịch nội bộ theo mã số thuế, Excel | **Đã xong (08/12/2026)** — còn: bút toán loại trừ hợp nhất |
 | Mẫu thư nhắc nợ | Đơn vị tự soạn thư nhắc nợ (039): trường chèn, bảng hoá đơn, tài khoản nhận tiền, nhiều mức theo số ngày quá hạn, xem thử | **Đã xong (08/12/2026)** |

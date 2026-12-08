@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: dự báo dòng tiền tự tính lương, bảo hiểm theo bảng lương
+- Yêu cầu: "commit rồi làm tiếp" (commit 47d1ee1 lịch ngân hàng). Làm TODO ERP-CASH-FORECAST "lương tự ước theo bảng lương gần nhất".
+- Migration `041_payroll_pay_day.sql`: company_settings.payroll_pay_day (mặc định 10). CompanySettings / Input thêm PayrollPayDay (1–31), Tuỳ chọn đơn vị
+  có mục Tiền lương.
+- `Domain/CashForecast` (+ 2 test): loại khoản `pay` (CashRow.PayOut); `PayrollMonth`; `SalaryDue` (ngày trả lương tháng M + 1, tháng ngắn lấy cuối
+  tháng), `InsuranceDue` (cuối tháng M + 1); `PayrollItems`: phần còn phải trả của bảng lương đã nhận (trừ payroll_payments đã ghi sổ; quá hạn theo
+  includeOverdue) + ước tính các tháng sau bảng lương gần nhất tới hết khoảng dự báo (không ước tính nếu bảng lương gần nhất cũ quá 3 tháng). TNCN không
+  tính ở đây (đã ở phần thuế 3335).
+- `/reports/cash-forecast` thêm includePayroll, pay_out, warnings (chưa có bảng lương; khoản định kỳ chi có chữ "lương" → nhắc tính trùng).
+- Web: Dự báo dòng tiền thêm dòng "Trả lương, nộp bảo hiểm", ô chọn "lương", dải cảnh báo.
+- Kiểm thử: `dotnet test` 229/229; `npx tsc -b` sạch. t051 trên đơn vị riêng: ngày trả lương mặc định 10, 32 → 400, lưu 15; bảng lương T11 (thực lĩnh
+  87,5 tr, BH 32 + KPCĐ 2) đã trả 50 tr → T12 71,5 tr (37,5 ngày 15/12 + 34 ngày 31/12), T01–T03 121,5 tr ước tính; khoản định kỳ "Lương nhân viên" →
+  cảnh báo; tắt lương → 0. Ảnh `w52-forecast-payroll.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: lịch trả nợ vay theo ngân hàng (nhập tay / dán từ Excel)
 - Yêu cầu: "commit rồi làm tiếp" (commit ea3f922 BCTC tổng hợp). Làm TODO ERP-LOAN-SCHEDULE "lịch trả nợ riêng theo ngân hàng".
 - Migration `040_loan_custom_schedule.sql`: cách trả nợ thêm 'custom' (đổi check constraint), bảng loan_schedule_rows (loan × seq: ngày, gốc, lãi, ghi chú).

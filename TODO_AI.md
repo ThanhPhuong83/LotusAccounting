@@ -63,7 +63,7 @@
   đang để 0; bố cục theo mẫu TT80 — rà lại khi có mẫu mới theo Luật thuế TNDN 2025.
 - [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).
 - [x] ERP-CASH-FORECAST (08/12/2026): dự báo dòng tiền theo tuần / tháng; cùng ngày thêm nợ vay, thuế còn nợ, khoản thu chi định kỳ (037).
-      Còn: lương tự ước theo bảng lương gần nhất; thuế các kỳ chưa phát sinh.
+      08/12 thêm lương, bảo hiểm theo bảng lương + ước tính (041). Còn: thuế các kỳ chưa phát sinh.
 - [x] ERP-CREDIT (08/12/2026): hạn mức nợ khách hàng — cảnh báo / chặn khi ghi sổ hoá đơn bán, lưu đơn bán; duyệt vượt có quyền + nhật ký (024).
       08/12 thêm (038): cộng đơn bán đang mở chưa lập HĐ, hạn mức theo nhóm khách. Còn: hạn mức chung cả nhóm (tổng nợ các thành viên).
 - [x] ERP-AGING-NEXT (08/12/2026): đối trừ đích danh thu / chi với hoá đơn (022), sổ theo dõi thanh toán hoá đơn, thư nhắc nợ quá hạn

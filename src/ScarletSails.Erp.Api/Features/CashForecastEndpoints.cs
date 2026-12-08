@@ -7,7 +7,7 @@ namespace ScarletSails.Erp.Api.Features;
 /// <summary>
 /// Dự báo dòng tiền: tồn quỹ (TK 111/112/113) hiện tại + thu theo hạn hoá đơn phải thu còn nợ (tuổi nợ 131, đã trừ đối trừ) + phần chưa lập
 /// hoá đơn của đơn bán đang mở (ngày giao + số ngày được nợ) − chi theo hạn hoá đơn phải trả (331) − phần chưa lập hoá đơn của đơn mua đang mở
-/// − trả nợ vay theo lịch khế ước − thuế còn phải nộp theo hạn nộp ± khoản thu / chi định kỳ nhập tay.
+/// − trả nợ vay theo lịch khế ước − thuế còn phải nộp theo hạn nộp ± khoản thu / chi định kỳ nhập tay − lương, bảo hiểm (bảng lương + ước tính).
 /// </summary>
 public static class CashForecastEndpoints
 {
@@ -18,7 +18,7 @@ public static class CashForecastEndpoints
     {
         var g = api.MapGroup("/reports").RequireAuthorization().CompanyScope();
         g.MapGet("/cash-forecast", async (HttpContext ctx, Db db, string? unit, int? count, DateTime? date, bool? includeOverdue, bool? includeOrders,
-            bool? includeLoans, bool? includeTaxes, bool? includeRecurring) =>
+            bool? includeLoans, bool? includeTaxes, bool? includeRecurring, bool? includePayroll) =>
         {
             var u = unit == "month" ? "month" : "week";
             var n = Math.Clamp(count ?? (u == "month" ? 6 : 12), 1, u == "month" ? 24 : 52);
@@ -80,16 +80,45 @@ public static class CashForecastEndpoints
                     foreach (var d in CashForecast.Occurrences(new(r.Name, r.Direction, r.Amount, r.Frequency, r.Day, r.Start, r.End), asOf, horizon))
                         items.Add(new(r.Direction == "in" ? "rin" : "rout", null, r.Account, null, r.Name, d, r.Amount));
             }
+            var warnings = new List<string>();
+            if (includePayroll ?? true)
+            {
+                var settings = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
+                var months = (await conn.QueryAsync<PayrollMonth>("""
+                    select b.year as "Year", b.month as "Month", sum(l.net) as "Salary",
+                           sum(l.emp_si + l.co_si + l.emp_hi + l.co_hi + l.emp_ui + l.co_ui) as "Insurance", sum(l.co_union) as "Union",
+                           coalesce(max(pp.salary), 0) as "SalaryPaid", coalesce(max(pp.ins), 0) as "InsurancePaid", coalesce(max(pp.uni), 0) as "UnionPaid"
+                    from payroll_batches b join payroll_batch_lines l on l.batch_id = b.id
+                    left join lateral (
+                        select sum(p.amount) filter (where p.kind = 'salary') as salary, sum(p.amount) filter (where p.kind in ('si', 'hi', 'ui')) as ins,
+                               sum(p.amount) filter (where p.kind = 'union') as uni
+                        from payroll_payments p join vouchers v on v.id = p.voucher_id and v.status = 'posted'
+                        where p.company_id = b.company_id and p.year = b.year and p.month = b.month
+                    ) pp on true
+                    where b.company_id = @companyId
+                    group by b.year, b.month order by b.year, b.month
+                    """, new { companyId })).ToList();
+                items.AddRange(CashForecast.PayrollItems(months, asOf, horizon, settings.PayrollPayDay, overdue));
+                if (months.Count == 0) warnings.Add("Chưa có bảng lương nào — lương chưa vào dự báo (nhận bảng lương ở Tiền lương, hoặc khai khoản chi định kỳ).");
+                if (includeRecurring ?? true)
+                {
+                    var same = await conn.QueryAsync<string>("""
+                        select name from cash_recurring where company_id = @companyId and is_active and direction = 'out' and lower(name) like '%lương%'
+                        """, new { companyId });
+                    foreach (var name in same)
+                        warnings.Add($"Khoản chi định kỳ \"{name}\" giống tiền lương — dự báo đã tính lương theo bảng lương; tắt một trong hai để không tính trùng.");
+                }
+            }
             var rows = CashForecast.Build(periods, opening, items);
             var beyond = items.Where(i => CashForecast.PeriodOf(periods, i.Date) < 0).ToList();
             return Results.Ok(new
             {
-                as_of = asOf, unit = u, opening,
+                as_of = asOf, unit = u, opening, warnings,
                 periods = rows.Select(r => new
                 {
                     index = r.Period.Index, label = r.Period.Label, from = r.Period.From, to = r.Period.To, opening = r.Opening,
                     ar_in = r.ArIn, so_in = r.SoIn, rec_in = r.RecIn, ap_out = r.ApOut, po_out = r.PoOut, loan_out = r.LoanOut, tax_out = r.TaxOut,
-                    rec_out = r.RecOut, net = r.Net, closing = r.Closing,
+                    rec_out = r.RecOut, pay_out = r.PayOut, net = r.Net, closing = r.Closing,
                 }),
                 beyond_in = beyond.Where(i => CashForecast.IsInflow(i.Kind)).Sum(i => i.Amount),
                 beyond_out = beyond.Where(i => !CashForecast.IsInflow(i.Kind)).Sum(i => i.Amount),
