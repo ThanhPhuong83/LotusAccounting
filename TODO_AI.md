@@ -19,7 +19,7 @@
   - Đã làm thêm 08/12: giá thành phân bước, B09 vốn CSH có năm trước, định dạng ngày không phụ thuộc culture.
   - Còn lại (cần người ngoài): kế toán trưởng rà toàn bộ công thức theo TT99 (TK 2291–2294 mới thêm, tên/thứ tự chỉ tiêu B09);
     thử nhập tệp XML 01/GTGT vào phần mềm kê khai và sửa theo XSD chính thức (mã/phiên bản ở `VatReturnXml`; phụ lục giảm thuế
-    GTGT nếu đơn vị áp dụng thuế suất giảm).
+    GTGT nếu đơn vị áp dụng thuế suất giảm — 08/12 đã có bản nháp màn Phụ lục giảm thuế GTGT, còn đưa vào XML).
 - [x] ERP-DOT4A: Dự án + ngân sách, CRM, hạch toán lương từ HRM, xuất Excel máy chủ (07/12/2026).
 - [x] ERP-DOT4B: hoá đơn điện tử dựng khung + trợ lý AI tra cứu số liệu (07/12/2026).
 - [ ] ERP-DOT4B-NEXT (08/12: đã làm HĐ thay thế / điều chỉnh tăng-giảm, chọn ngày lập, gửi email người mua kèm PDF/XML — migration 017):
@@ -53,6 +53,7 @@
 - [x] ERP-TAX-SETTINGS (08/12/2026): kỳ kê khai GTGT + ngày lễ ở Tuỳ chọn đơn vị (034); điều chỉnh thu nhập chịu thuế TNDN (035).
 - [x] ERP-CIT-ANNUAL (08/12/2026): bản nháp tờ khai 03/TNDN + phụ lục 03-2A + chuyển lỗ chính xác theo từng năm (Excel / PDF).
 - [x] ERP-CIT-DOSSIER (08/12/2026): phụ lục 03-1A + tải cả bộ hồ sơ quyết toán TNDN (Excel 3 trang tính / PDF).
+- [x] ERP-VAT-REDUCTION (08/12/2026): phụ lục giảm thuế GTGT (10% áp dụng 8%) theo mặt hàng / chứng từ + soát lẫn thuế suất.
 - [ ] ERP-CIT-XML: xuất XML 03/TNDN (+ 03-1A, 03-2A) cho phần mềm kê khai — chờ lược đồ chính thức; chỉ tiêu BĐS / ưu đãi / miễn giảm / nước ngoài
   đang để 0; bố cục theo mẫu TT80 — rà lại khi có mẫu mới theo Luật thuế TNDN 2025.
 - [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).

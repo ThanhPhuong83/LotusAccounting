@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import {
-  Activity, Archive, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
+  Activity, Archive, BadgePercent, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
   Calculator, CircleDollarSign, ClipboardCheck, ClipboardList, Coins, Factory, FileChartColumn, FileCheck2, FileClock, FileInput, FileOutput,
   FileSpreadsheet, FileText, FolderKanban, Gauge, HandCoins, Handshake, HardHat, IdCard, KeyRound, Landmark, LayoutDashboard, Layers, Link2,
   ListOrdered, ListTree, CalendarDays, Printer, BookCheck, Lock, Mail, Package, PackageMinus, PackageOpen, PackagePlus, Percent, PieChart, Receipt, ReceiptText, Repeat, Scale,
@@ -140,6 +140,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'tax/vat-out': (s) => <FileOutput size={s} />,
   'tax/vat-in': (s) => <FileInput size={s} />,
   'tax/vat-return': (s) => <Percent size={s} />,
+  'tax/vat-reduction': (s) => <BadgePercent size={s} />,
   'tax/period-end': (s) => <CalendarCheck size={s} />,
   'payroll/payments': (s) => <Wallet size={s} />,
   'payroll/summary': (s) => <PieChart size={s} />,

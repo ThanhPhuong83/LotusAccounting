@@ -16,6 +16,7 @@ import { MailSettingsScreen } from './system/MailSettingsScreen';
 import { ImportScreen } from './system/ImportScreen';
 import { AssistantScreen } from './assistant/AssistantScreen';
 import { CitAnnualScreen } from './tax/CitAnnualScreen';
+import { VatReductionScreen } from './tax/VatReductionScreen';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
@@ -226,6 +227,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'tax/vat-out', title: 'Bảng kê hoá đơn bán ra', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'gtgt dau ra 3331', render: () => <VatListScreen key="out" side="out" /> },
   { key: 'tax/vat-in', title: 'Bảng kê hoá đơn mua vào', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'gtgt dau vao 133', render: () => <VatListScreen key="in" side="in" /> },
   { key: 'tax/vat-return', title: 'Tờ khai thuế GTGT (01/GTGT)', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'to khai khau tru', render: () => <VatReturnScreen /> },
+  { key: 'tax/vat-reduction', title: 'Phụ lục giảm thuế GTGT', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'giam thue gtgt 8% 10% phu luc', render: () => <VatReductionScreen /> },
   { key: 'tax/vat-reconcile', title: 'Đối chiếu thuế GTGT sổ cái – bảng kê', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'doi chieu 133 3331 lech bang ke', render: () => <VatReconcileScreen /> },
   { key: 'tax/noncash', title: 'Hoá đơn mua phải thanh toán không dùng tiền mặt', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'khau tru thue dau vao 5 trieu tien mat chuyen khoan', render: () => <NonCashPaymentScreen /> },
   { key: 'tax/cit', title: 'Thuế TNDN tạm tính quý', module: 'tax', group: 'Thuế TNDN', perm: 'report.view', keywords: 'tndn 8211 3334 tam nop quy', render: () => <CitScreen /> },

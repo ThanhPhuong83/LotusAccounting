@@ -896,7 +896,7 @@ const VAT_LINES: { code: string; name: string; bold?: boolean; level?: number }[
 ];
 
 export function VatReturnScreen() {
-  const [params, setParams] = useState<Range>(presetRange('month'));
+  const [params, setParams] = useState<Range>(() => takeDrill<Range>('tax/vat-return') ?? presetRange('month'));
   const { data, loading, ranAt, run } = useReport(() =>
     get<{ values: Record<string, number>; warnings: string[]; note: string }>('/tax/vat-return', { from: params.from, to: params.to }),
   );
@@ -910,6 +910,8 @@ export function VatReturnScreen() {
       actions={<>
         <button className="btn" onClick={() => drillTo('tax/vat-out', {})}><FileText size={14} /> Bảng kê bán ra</button>
         <button className="btn" onClick={() => drillTo('tax/vat-in', {})}><FileText size={14} /> Bảng kê mua vào</button>
+        <button className="btn" onClick={() => drillTo('tax/vat-reduction', { from: params.from, to: params.to })} title="Hàng hoá, dịch vụ thuế suất 8% (giảm từ 10%) — gửi kèm tờ khai">
+          <FileText size={14} /> Phụ lục giảm thuế</button>
         <button className="btn" disabled={!data} title="Tệp XML để nhập vào phần mềm hỗ trợ kê khai; chỉ cho đúng một tháng hoặc một quý"
           onClick={() => download(`/tax/vat-return/xml?from=${params.from}&to=${params.to}`, `01GTGT_${params.from}_${params.to}.xml`).catch((e) => toast(errorText(e), 'error'))}>
           <Download size={14} /> Xuất XML

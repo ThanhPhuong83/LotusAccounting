@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: phụ lục giảm thuế GTGT (10% áp dụng 8%)
+- Yêu cầu: "commit rồi làm tiếp" (commit f6822d4 bộ hồ sơ TNDN). Chọn việc còn thiếu không cần bên ngoài: phụ lục giảm thuế GTGT gửi kèm 01/GTGT.
+- `Domain/VatReductionRules` (+ 4 test): phụ lục gộp theo mặt hàng các dòng bán 8% (HD cộng, TL trừ; dòng thuế 3331 ghi tay theo nội dung), thuế được giảm
+  = giá trị × 2% làm tròn; mặt hàng vừa 8% vừa 10% trong kỳ; thuế 8% đã ghi lệch giá trị × 8% (bỏ dòng chưa có giá trị chưa thuế); `PolicyEnd` 31/12/2026.
+- API `Features/TaxVatReductionEndpoints.cs`: `GET /tax/vat-reduction?from&to` (tối đa 1 năm) — rows theo mặt hàng (STT, mã, tên, ĐVT, giá trị, 10% → 8%,
+  thuế được giảm, thuế 8% đã ghi, số CT), invoices theo chứng từ (từ `VatRows`), mixed, tổng, cảnh báo (lẫn thuế suất, lệch 8%, sau ngày hết chính sách,
+  dòng ghi tay thiếu giá trị).
+- Web `screens/tax/VatReductionScreen.tsx` (nhóm Thuế GTGT): Theo mặt hàng / Theo chứng từ, cảnh báo, nút sang Tờ khai 01/GTGT; màn 01/GTGT có nút
+  "Phụ lục giảm thuế" — hai màn chuyển nhau giữ nguyên kỳ (takeDrill).
+- Kiểm thử: `dotnet test` 204/204; `npx tsc -b` sạch. t043 trên đơn vị riêng: A 100 + 40 − trả lại 10 = 130 → giảm 2,6 tr; C 20 (8%) + 30 (10%) → cảnh báo;
+  B viễn thông 10% không vào; dòng ghi tay 5 tr thuế 500 k → lệch 8%; dòng thiếu giá trị → cảnh báo riêng (không báo trùng); tổng 155 tr / 3,1 tr; theo
+  chứng từ 5 dòng; tháng 01/2027 → cảnh báo hết chính sách; tháng trống; khoảng sai / quá 1 năm 400; 01/GTGT [32] 235 tr khớp. Ảnh `C:/temp/uicheck/erp/w44-*.png`.
+  Đã dọn, số liệu gốc nguyên.
+
 ## 2026-12-08 — Claude — ERP: phụ lục 03-1A + xuất bộ hồ sơ quyết toán TNDN
 - Yêu cầu: "commit rồi làm tiếp" (commit 5448a2b 03/TNDN). Việc mở còn lại đều cần bên ngoài → làm nốt bộ hồ sơ quyết toán TNDN.
 - `TaxCitAnnualEndpoints.Appendix1AAsync`: phụ lục 03-1A [01] → [19] từ B02 cả năm (bỏ KC); giảm trừ tách TK 5211 / 5213 / 5212 (521 không chi tiết

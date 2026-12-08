@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Phụ lục giảm thuế GTGT
+- **Phụ lục giảm thuế GTGT** lập sẵn từ hoá đơn bán: từng mặt hàng áp dụng thuế suất 8% thay 10%, giá trị chưa thuế, số thuế được giảm; xem theo mặt hàng
+  hoặc theo chứng từ, xuất Excel / PDF; mở thẳng từ tờ khai 01/GTGT cùng kỳ.
+- Cảnh báo: mặt hàng vừa xuất 8% vừa xuất 10% trong kỳ, thuế 8% ghi sai số, hoá đơn 8% sau ngày hết thời hạn giảm thuế.
+
 ## 2026-12-08 — Bộ hồ sơ quyết toán thuế TNDN
 - **Phụ lục 03-1A** (kết quả hoạt động sản xuất, kinh doanh) lập sẵn từ sổ sách: doanh thu, doanh thu xuất khẩu, chiết khấu / giảm giá / hàng trả lại,
   chi phí, lãi vay, thu nhập và chi phí khác — tự đối chiếu với lợi nhuận trên tờ khai.

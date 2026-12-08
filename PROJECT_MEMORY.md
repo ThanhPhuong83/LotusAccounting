@@ -224,6 +224,8 @@
 - `record-loss` ghi lỗ = −C4 vào cit_losses (upsert theo năm). Không có XML (chưa có lược đồ chính thức).
 - 03-1A (`Appendix1AAsync`): B02 [01] đã trừ thẳng phần Nợ 511 / Có 333 → phụ lục cộng lại vào [01] và đưa vào [07], nên [01] − [03] vẫn = B02 [10].
   [02] = HĐ bán thuế suất 0% (xấp xỉ doanh thu xuất khẩu). A1 = [19] (cùng nguồn B02, bỏ KC) — lệch là cảnh báo.
+- Phụ lục giảm thuế GTGT (`VatReductionRules`): ngày hết chính sách là hằng `PolicyEnd` (31/12/2026) — sửa khi có văn bản gia hạn. Không có cờ
+  "mặt hàng không được giảm" ở danh mục; soát bằng "mặt hàng vừa 8% vừa 10% trong kỳ". Màn 01/GTGT và phụ lục chuyển kỳ qua `takeDrill`.
 - Bộ hồ sơ in ở `Features/CitAnnualPrint.cs` (không phải Domain vì dùng FormLine của endpoint); PDF đặt `StartingNumber = 1` mỗi section +
   `AddSectionPagesField` để đánh số trang riêng từng mẫu.
 

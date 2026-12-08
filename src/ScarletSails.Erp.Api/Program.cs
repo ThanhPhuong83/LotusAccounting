@@ -112,6 +112,7 @@ AnomalyEndpoints.Map(api);
 SystemExtraEndpoints.Map(api);
 TaxCitEndpoints.Map(api);
 TaxCitAnnualEndpoints.Map(api);
+TaxVatReductionEndpoints.Map(api);
 PayrollPaymentEndpoints.Map(api);
 ProjectExtraEndpoints.Map(api);
 CrmExtraEndpoints.Map(api);
