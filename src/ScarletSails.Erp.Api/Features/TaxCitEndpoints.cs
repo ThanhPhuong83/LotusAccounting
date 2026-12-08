@@ -1,4 +1,5 @@
 using Dapper;
+using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
@@ -36,18 +37,21 @@ public static class TaxCitEndpoints
         return new Totals(G("add"), G("less"), G("exempt"), G("loss"));
     }
 
-    /// <summary>
-    /// Lỗ còn được chuyển sang năm: lỗ phát sinh trong 5 năm liền trước − số đã chuyển ở các năm trước đó (từ năm − 4).
-    /// Ước tính, không theo dõi lỗ của từng năm đã chuyển hết hay chưa.
-    /// </summary>
-    internal static async Task<decimal> LossAvailableAsync(System.Data.IDbConnection conn, int companyId, int year)
+    /// <summary>Lỗ các năm (cit_losses) và số lỗ đã khai chuyển từng năm (điều chỉnh loại "loss").</summary>
+    internal static async Task<(List<(int Year, decimal Amount)> Losses, List<(int Year, decimal Amount)> Usages)> LossDataAsync(
+        System.Data.IDbConnection conn, int companyId, System.Data.IDbTransaction? tx = null)
     {
-        var losses = await conn.ExecuteScalarAsync<decimal>(
-            "select coalesce(sum(amount), 0) from cit_losses where company_id = @companyId and loss_year between @a and @b", new { companyId, a = year - 5, b = year - 1 });
-        var used = await conn.ExecuteScalarAsync<decimal>(
-            "select coalesce(sum(amount), 0) from cit_adjustments where company_id = @companyId and kind = 'loss' and year between @a and @b",
-            new { companyId, a = year - 4, b = year - 1 });
-        return Math.Max(losses - used, 0);
+        var losses = (await conn.QueryAsync<(int, decimal)>("select loss_year, amount from cit_losses where company_id = @companyId", new { companyId }, tx)).ToList();
+        var usages = (await conn.QueryAsync<(int, decimal)>(
+            "select year, sum(amount) from cit_adjustments where company_id = @companyId and kind = 'loss' group by year", new { companyId }, tx)).ToList();
+        return (losses, usages);
+    }
+
+    /// <summary>Lỗ còn được chuyển vào năm: theo dõi từng năm lỗ, lỗ cũ chuyển trước, trong 5 năm (CitRules.LossAvailable).</summary>
+    internal static async Task<decimal> LossAvailableAsync(System.Data.IDbConnection conn, int companyId, int year, System.Data.IDbTransaction? tx = null)
+    {
+        var (losses, usages) = await LossDataAsync(conn, companyId, tx);
+        return CitRules.LossAvailable(losses, usages, year);
     }
 
     private static void Validate(CitAdjustmentInput i)
@@ -61,7 +65,7 @@ public static class TaxCitEndpoints
 
     private static async Task CheckLossAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction tx, int companyId, int year, int? exceptId)
     {
-        var available = await LossAvailableAsync(conn, companyId, year);
+        var available = await LossAvailableAsync(conn, companyId, year, tx);
         var usedThisYear = await conn.ExecuteScalarAsync<decimal>(
             "select coalesce(sum(amount), 0) from cit_adjustments where company_id = @companyId and year = @year and kind = 'loss' and id <> coalesce(@exceptId, 0)",
             new { companyId, year, exceptId }, tx);
@@ -196,7 +200,8 @@ public static class TaxCitEndpoints
             await using var conn = await db.OpenAsync();
             var rows = await conn.QueryAsync("select id, loss_year, amount, note from cit_losses where company_id = @companyId order by loss_year", new { companyId });
             var y = year ?? DateTime.Today.Year;
-            return Results.Ok(new { rows, year = y, available = await LossAvailableAsync(conn, companyId, y) });
+            var (losses, usages) = await LossDataAsync(conn, companyId);
+            return Results.Ok(new { rows, year = y, available = CitRules.LossAvailable(losses, usages, y), schedule = CitRules.LossSchedule(losses, usages, y) });
         }).RequirePerm(Perm.ReportView);
 
         t.MapPut("/cit-losses", async (HttpContext ctx, Db db, CitLossesInput i) =>

@@ -135,6 +135,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'tax/vat-reconcile': (s) => <Scale size={s} />,
   'tax/noncash': (s) => <HandCoins size={s} />,
   'tax/cit': (s) => <Percent size={s} />,
+  'tax/cit-annual': (s) => <FileCheck2 size={s} />,
   'tax/calendar': (s) => <CalendarDays size={s} />,
   'tax/vat-out': (s) => <FileOutput size={s} />,
   'tax/vat-in': (s) => <FileInput size={s} />,

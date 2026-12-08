@@ -215,7 +215,13 @@
 
 ## TNDN điều chỉnh (08/12/2026)
 - Thuế TNDN tạm tính dùng `CitRules.Compute` với điều chỉnh luỹ kế từ quý 1 (cit_adjustments) — KHÔNG lấy thẳng lợi nhuận kế toán nữa.
-- Lỗ còn được chuyển là ước tính (không theo dõi lỗ từng năm đã dùng hết hay chưa); gợi ý nhận theo `source` (unique) để không trùng.
+- Lỗ còn được chuyển tính CHÍNH XÁC (từ 08/12, 03/TNDN): `CitRules.AllocateLosses` phân bổ cit_adjustments loại loss theo năm vào từng năm lỗ, năm cũ
+  trước, chỉ năm lỗ thuộc [năm dùng − 5, năm dùng − 1]; gợi ý nhận theo `source` (unique) để không trùng.
+
+## Quyết toán TNDN 03/TNDN (08/12/2026)
+- `TaxCitAnnualEndpoints.BuildAsync` dùng `TaxExtraEndpoints.CitAsync(…, quarter 4, rate null)` — số quyết toán = số tạm tính cả năm (cùng điều chỉnh).
+- E (đã tạm nộp) = Nợ 3334 / Có 11x có posting_date 31/01/Y → 30/01/Y+1 (tiền nộp trước 31/01 thuộc quý 4 năm trước). Không có chứng từ nộp → E = 0.
+- `record-loss` ghi lỗ = −C4 vào cit_losses (upsert theo năm). Không có XML (chưa có lược đồ chính thức).
 
 ## Hệ thống bổ sung (08/12/2026)
 - Tuỳ chọn đơn vị đọc qua `SystemExtraEndpoints.SettingsAsync(conn, companyId)` (không có dòng = `CompanySettings.Default`). Dapper KHÔNG ghép được cột

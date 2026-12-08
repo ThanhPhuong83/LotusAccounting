@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: quyết toán thuế TNDN (tờ khai 03/TNDN) + chuyển lỗ chính xác
+- Yêu cầu: "commit rồi làm tiếp tờ khai 03/TNDN" (commit ca895c6 điều chỉnh TNDN).
+- `Domain/CitRules` (+ 3 test): `AllocateLosses` phân bổ số lỗ đã khai chuyển (cit_adjustments loại loss theo năm) vào từng năm lỗ — năm cũ trước, chỉ năm lỗ
+  trong 5 năm liền trước năm sử dụng; `LossAvailable`, `LossSchedule` (phụ lục 03-2A: lỗ phát sinh, đã chuyển các kỳ trước, chuyển kỳ này, còn chuyển,
+  hạn cuối). `TaxCitEndpoints`: lỗ còn được chuyển tính chính xác theo từng năm (thay ước tính), `GET /tax/cit-losses` trả thêm `available` + `schedule`.
+- API `Features/TaxCitAnnualEndpoints.cs`: `GET /tax/cit-annual?year` — chỉ tiêu A1 → I theo bố cục 03/TNDN (A1 = LN kế toán năm, B2/B4/B7/B11 từ điều chỉnh,
+  C2 miễn thuế, C3a lỗ chuyển, C4 → C10 theo thuế suất 20% / khác, E = Nợ 3334 / Có 11x từ 31/01 năm đó đến 30/01 năm sau, G = D − E, H = 20% D, I = G − H),
+  phụ lục 03-2A, cảnh báo (năm lỗ, tạm nộp < 80%, 8211 đã ghi ≠ số quyết toán, khai chuyển lỗ nhiều hơn số trừ được); `POST /tax/cit-annual/record-loss`
+  ghi lỗ năm quyết toán vào cit_losses (thay số cũ). Chỉ tiêu chưa theo dõi (BĐS, ưu đãi, miễn giảm, nước ngoài) = 0. KHÔNG xuất XML (chưa có lược đồ chính thức).
+- Web `screens/tax/CitAnnualScreen.tsx` — màn "Quyết toán thuế TNDN (03/TNDN)" (nhóm Thuế TNDN): chọn năm, 4 thẻ D / E / G / I, cảnh báo, bảng chỉ tiêu
+  (mã, chỉ tiêu thụt cấp, số tiền, cách tính), phụ lục 03-2A, xuất Excel / PDF tờ khai, Ghi nhận lỗ năm nay, mở màn điều chỉnh. Ghi chú màn TNDN tạm tính sửa theo.
+- Kiểm thử: `dotnet test` 200/200; `npx tsc -b` sạch. t041 trên đơn vị riêng: 2025 lỗ (−30 + 5 = −25, tạm nộp 20/01/2026 tính vào 2025 → nộp thừa 3 tr),
+  khai chuyển lỗ trong năm lỗ → C3a 0 + cảnh báo, ghi lỗ 2 lần không nhân đôi; lỗ còn chuyển 2026 = 95 tr (2020 hết hạn); 2026: 200 + 10 − 4 = 206, − 6 − 50
+  = 150 × 20% = 30 tr, E = 22 tr (30/01/2027 tính, 31/01/2027 không), G 8, H 6, I 2; 03-2A 2022 hết / 2024 còn 20 / 2025 còn 25; lập 8211 quý 4 → hết cảnh
+  báo lệch; lỗ còn chuyển 2027 = 45 tr; xuất Excel / PDF. Ảnh `C:/temp/uicheck/erp/w42-*.png`. Đã dọn, số liệu gốc nguyên.
+
 ## 2026-12-08 — Claude — ERP: điều chỉnh thu nhập chịu thuế TNDN
 - Yêu cầu: "commit rồi làm tiếp điều chỉnh TNDN" (commit 83ff1f6 Hệ thống).
 - Migration `035_cit_adjustments.sql`: `cit_adjustments` (năm, quý, loại nondeductible / add_revenue / add_other / nontaxable / less_other / exempt / loss,

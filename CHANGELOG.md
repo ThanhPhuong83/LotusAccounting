@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-08 — Quyết toán thuế TNDN (tờ khai 03/TNDN)
+- **Quyết toán thuế TNDN**: bản nháp tờ khai 03/TNDN tính sẵn từ sổ sách — lợi nhuận kế toán, các khoản điều chỉnh, thu nhập miễn thuế, chuyển lỗ, thuế phải
+  nộp, đã tạm nộp, còn phải nộp, chênh lệch so với 80%; xuất Excel / PDF để đối chiếu khi khai trên phần mềm của cơ quan thuế.
+- **Phụ lục chuyển lỗ 03-2A**: theo dõi lỗ từng năm — đã chuyển, chuyển năm nay, còn được chuyển, hạn cuối; lỗ năm cũ được trừ trước.
+- Năm quyết toán bị lỗ: một bấm ghi vào danh sách lỗ được chuyển cho 5 năm sau.
+- Cảnh báo: tạm nộp chưa đủ 80%, chi phí thuế đã hạch toán lệch số quyết toán, khai chuyển lỗ nhiều hơn số trừ được.
+
 ## 2026-12-08 — Thuế TNDN: điều chỉnh thu nhập chịu thuế
 - Thuế TNDN tạm tính tính theo bố cục quyết toán: lợi nhuận kế toán, cộng chi phí không được trừ, trừ thu nhập không chịu thuế, thu nhập miễn thuế,
   lỗ các năm trước được chuyển.

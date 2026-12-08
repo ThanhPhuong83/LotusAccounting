@@ -252,7 +252,7 @@ export function CitScreen() {
             </table>
             <div className="muted small pad">
               Lợi nhuận lấy từ báo cáo kết quả kinh doanh (chỉ tiêu 50); điều chỉnh cộng dồn từ quý 1 đến quý chọn. Thuế tạm nộp hạn ngày 30 tháng đầu quý sau; tổng tạm nộp 4 quý
-              không thấp hơn 80% số quyết toán năm. Lỗ còn được chuyển là số ước tính (lỗ 5 năm liền trước trừ số đã chuyển các năm sau đó).
+              không thấp hơn 80% số quyết toán năm. Lỗ còn được chuyển tính theo từng năm phát sinh (năm cũ trừ trước, mỗi năm lỗ tối đa 5 năm) — chi tiết ở màn Quyết toán thuế TNDN (03/TNDN).
             </div>
           </div>
         )}

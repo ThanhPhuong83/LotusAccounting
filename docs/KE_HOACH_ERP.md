@@ -35,6 +35,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Menu Trợ lý AI | 8 công cụ tra cứu mới, nhận xét tình hình tài chính bằng AI, soát xét chứng từ bất thường (quy tắc) | **Đã xong (08/12/2026)** |
 | Menu Hệ thống | Tuỳ chọn đơn vị (034) dùng ở Thuế / Soát xét, nhật ký hệ thống + đăng nhập, sao lưu dữ liệu đơn vị ra Excel | **Đã xong (08/12/2026)** |
 | TNDN điều chỉnh thu nhập chịu thuế | Điều chỉnh tăng / giảm, miễn thuế, chuyển lỗ (035), gợi ý từ sổ sách, bảng tính theo bố cục quyết toán | **Đã xong (08/12/2026)** |
+| Quyết toán TNDN | Bản nháp tờ khai 03/TNDN (A → I) + phụ lục chuyển lỗ 03-2A, chuyển lỗ chính xác theo năm, ghi lỗ năm quyết toán, Excel / PDF | **Đã xong (08/12/2026)** — còn: XML (chờ lược đồ) |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 
@@ -42,4 +43,4 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
   toán đang áp dụng (TT99/2025 thay TT200 từ 01/01/2026); thêm TK chi tiết như 131111, 331111 nếu cần.
 - Mẫu in phiếu thu/chi đang theo bố cục phổ biến (01-TT, 02-TT) — cần đối chiếu mẫu đơn vị dùng.
 - Công thức chỉ tiêu B01/B02/B03 đang theo bố cục TT200 phổ biến — kế toán trưởng rà theo TT99 (bật "Hiện công thức"
-  trên màn báo cáo để xem). Tờ khai GTGT là bản nháp đối chiếu, nộp qua phần mềm kê khai của cơ quan thuế.
+  trên màn báo cáo để xem). Tờ khai GTGT và tờ khai quyết toán TNDN (03/TNDN) là bản nháp đối chiếu, nộp qua phần mềm kê khai của cơ quan thuế.

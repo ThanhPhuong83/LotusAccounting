@@ -154,11 +154,11 @@ public static class TaxExtraEndpoints
     /// <param name="YtdProfit">Lợi nhuận kế toán trước thuế luỹ kế (A1).</param>
     /// <param name="Taxable">Thu nhập chịu thuế = A1 + điều chỉnh tăng − điều chỉnh giảm.</param>
     /// <param name="TaxableIncome">Thu nhập tính thuế = thu nhập chịu thuế − miễn thuế − lỗ được chuyển (không âm).</param>
-    private sealed record CitPlan(int Year, int Quarter, DateTime QuarterEnd, decimal Rate, decimal QuarterProfit, decimal YtdProfit,
+    internal sealed record CitPlan(int Year, int Quarter, DateTime QuarterEnd, decimal Rate, decimal QuarterProfit, decimal YtdProfit,
         decimal AdjustAdd, decimal AdjustLess, decimal Taxable, decimal Exempt, decimal LossUsed, decimal LossAvailable, decimal TaxableIncome,
         decimal YtdTax, decimal Recorded, decimal ToRecord, List<object> Quarters);
 
-    private static async Task<CitPlan> CitAsync(HttpContext ctx, Db db, int year, int quarter, decimal? rate)
+    internal static async Task<CitPlan> CitAsync(HttpContext ctx, Db db, int year, int quarter, decimal? rate)
     {
         if (quarter is < 1 or > 4) throw new ErpException("Quý phải từ 1 đến 4.");
         decimal r;
