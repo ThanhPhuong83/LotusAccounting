@@ -1,0 +1,397 @@
+using System.Collections.Concurrent;
+using Dapper;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record LoginInput(string Username, string Password);
+public sealed record ChangePasswordInput(string CurrentPassword, string NewPassword);
+public sealed record CompanyInput(string Code, string Name, string? TaxCode, string? Address, string? Phone, string? Email,
+    string? Director, string? ChiefAccountant, string? Cashier, DateTime StartDate, bool IsActive = true, bool CostByWarehouse = false);
+public sealed record UserInput(string Username, string FullName, string? Email, string? Password, int? RoleId,
+    bool IsAdmin, bool IsActive, int[]? CompanyIds);
+public sealed record RoleInput(string Code, string Name, string[] Permissions);
+public sealed record PeriodInput(bool Locked);
+public sealed record SavedFilterInput(string ScreenKey, string Name, string Payload);
+
+public static class SystemEndpoints
+{
+    // Chặn dò mật khẩu: 5 lần sai trong 10 phút / (tên đăng nhập + IP) → khoá 10 phút.
+    private static readonly ConcurrentDictionary<string, (int count, DateTime first)> Failures = new();
+
+    public static readonly Dictionary<string, string> PermissionLabels = new()
+    {
+        [Perm.SysAdmin] = "Quản trị hệ thống (người dùng, vai trò, đơn vị)",
+        [Perm.CatView] = "Xem danh mục",
+        [Perm.CatEdit] = "Thêm/sửa/xoá danh mục, số dư đầu kỳ",
+        [Perm.VoucherView] = "Xem chứng từ",
+        [Perm.VoucherEdit] = "Lập/sửa/xoá chứng từ",
+        [Perm.VoucherPost] = "Ghi sổ / bỏ ghi sổ chứng từ",
+        [Perm.ReportView] = "Xem sổ sách, báo cáo",
+        [Perm.PeriodLock] = "Khoá / mở khoá sổ kỳ kế toán",
+        [Perm.BudgetEdit] = "Lập/sửa ngân sách, thông tin dự án",
+        [Perm.CrmView] = "Xem cơ hội bán hàng, lịch chăm sóc khách (CRM)",
+        [Perm.CrmEdit] = "Thêm/sửa cơ hội bán hàng, hoạt động CRM",
+        [Perm.EInvoiceIssue] = "Lập, phát hành, huỷ hoá đơn điện tử",
+        [Perm.AiUse] = "Dùng trợ lý AI tra cứu số liệu (gửi câu hỏi và số liệu tra được tới Claude API)",
+    };
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        // ---------------- Đăng nhập ----------------
+        api.MapPost("/auth/login", async (HttpContext ctx, Db db, TokenService tokens, LoginInput input) =>
+        {
+            var username = input.Username?.Trim().ToLowerInvariant() ?? "";
+            var key = $"{username}|{ctx.Connection.RemoteIpAddress}";
+            if (Failures.TryGetValue(key, out var f) && f.count >= 5 && DateTime.UtcNow - f.first < TimeSpan.FromMinutes(10))
+                throw new ErpException("Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 10 phút.", 429);
+
+            await using var conn = await db.OpenAsync();
+            var user = await conn.QuerySingleOrDefaultAsync<UserRow>("""
+                select u.id as "Id", u.username as "Username", u.full_name as "FullName", u.password_hash as "PasswordHash",
+                       u.is_admin as "IsAdmin", u.is_active as "IsActive", coalesce(r.permissions, '{}') as "Permissions"
+                from users u left join roles r on r.id = u.role_id where lower(u.username) = @username
+                """, new { username });
+            if (user is null || !PasswordHasher.Verify(input.Password ?? "", user.PasswordHash))
+            {
+                Failures.AddOrUpdate(key, _ => (1, DateTime.UtcNow),
+                    (_, old) => DateTime.UtcNow - old.first > TimeSpan.FromMinutes(10) ? (1, DateTime.UtcNow) : (old.count + 1, old.first));
+                throw new ErpException("Tên đăng nhập hoặc mật khẩu không đúng.", 401);
+            }
+            if (!user.IsActive) throw new ErpException("Tài khoản đã bị khoá.", 403);
+            Failures.TryRemove(key, out _);
+
+            await conn.ExecuteAsync("update users set last_login_at = now() where id = @Id", new { user.Id });
+            var perms = user.IsAdmin ? Perm.All : user.Permissions;
+            var (token, expires) = tokens.Create(user.Id, user.Username, user.FullName, user.IsAdmin, perms);
+            return Results.Ok(new
+            {
+                token, expires,
+                user = new { id = user.Id, username = user.Username, full_name = user.FullName, is_admin = user.IsAdmin, permissions = perms },
+                companies = await MyCompanies(conn, user.Id, user.IsAdmin),
+            });
+        });
+
+        var auth = api.MapGroup("").RequireAuthorization();
+
+        auth.MapGet("/auth/me", async (HttpContext ctx, Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var id = ctx.UserId();
+            var admin = ctx.User.IsAdmin();
+            return Results.Ok(new
+            {
+                user = new
+                {
+                    id, username = ctx.User.FindFirst("name")?.Value, full_name = ctx.User.FindFirst("full_name")?.Value,
+                    is_admin = admin, permissions = ctx.User.FindAll("perm").Select(c => c.Value),
+                },
+                companies = await MyCompanies(conn, id, admin),
+            });
+        });
+
+        auth.MapPost("/auth/change-password", async (HttpContext ctx, Db db, ChangePasswordInput input) =>
+        {
+            ValidatePassword(input.NewPassword);
+            await using var conn = await db.OpenAsync();
+            var hash = await conn.ExecuteScalarAsync<string>("select password_hash from users where id = @id", new { id = ctx.UserId() });
+            if (hash is null || !PasswordHasher.Verify(input.CurrentPassword ?? "", hash))
+                throw new ErpException("Mật khẩu hiện tại không đúng.");
+            await conn.ExecuteAsync("update users set password_hash = @h where id = @id",
+                new { h = PasswordHasher.Hash(input.NewPassword), id = ctx.UserId() });
+            await Audit.WriteAsync(conn, null, null, ctx.UserId(), "change_password", "user", ctx.UserId());
+            return Results.Ok();
+        });
+
+        // ---------------- Đơn vị ----------------
+        var admin = api.MapGroup("").RequireAuthorization().RequirePerm(Perm.SysAdmin);
+
+        admin.MapGet("/companies", async (Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select id, code, name, tax_code, address, phone, email, director, chief_accountant, cashier,
+                       base_currency, start_date, is_active, cost_by_warehouse from companies order by code
+                """));
+        });
+
+        admin.MapPost("/companies", async (HttpContext ctx, Db db, CompanyInput input) =>
+        {
+            ValidateCompany(input);
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var id = await CreateCompanyAsync(conn, tx, input);
+            await Audit.WriteAsync(conn, tx, id, ctx.UserId(), "create", "company", id, input.Code);
+            await tx.CommitAsync();
+            return Results.Ok(new { id });
+        });
+
+        admin.MapPut("/companies/{id:int}", async (HttpContext ctx, Db db, int id, CompanyInput input) =>
+        {
+            ValidateCompany(input);
+            await using var conn = await db.OpenAsync();
+            var oldStart = await conn.ExecuteScalarAsync<DateTime?>("select start_date::timestamp from companies where id = @id", new { id })
+                ?? throw new ErpException("Không tìm thấy đơn vị.", 404);
+            if (oldStart.Date != input.StartDate.Date && await conn.ExecuteScalarAsync<bool>(
+                    "select exists(select 1 from vouchers where company_id = @id)", new { id }))
+                throw new ErpException("Đơn vị đã có chứng từ, không thể đổi ngày bắt đầu sử dụng.");
+            await conn.ExecuteAsync("""
+                update companies set code = @Code, name = @Name, tax_code = @TaxCode, address = @Address, phone = @Phone,
+                    email = @Email, director = @Director, chief_accountant = @ChiefAccountant, cashier = @Cashier,
+                    start_date = @StartDate::date, is_active = @IsActive, cost_by_warehouse = @CostByWarehouse
+                where id = @id
+                """, new { id, input.Code, input.Name, input.TaxCode, input.Address, input.Phone, input.Email,
+                    input.Director, input.ChiefAccountant, input.Cashier, StartDate = input.StartDate.Date, input.IsActive, input.CostByWarehouse });
+            await Audit.WriteAsync(conn, null, id, ctx.UserId(), "update", "company", id, input.CostByWarehouse ? "giá xuất theo kho" : null);
+            return Results.Ok(new { id });
+        });
+
+        // ---------------- Người dùng ----------------
+        admin.MapGet("/users", async (Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select u.id, u.username, u.full_name, u.email, u.is_admin, u.is_active, u.role_id, r.name as role_name,
+                       u.last_login_at, u.created_at,
+                       coalesce(array(select uc.company_id from user_companies uc where uc.user_id = u.id), '{}') as company_ids,
+                       (select string_agg(c.code, ', ' order by c.code) from user_companies uc join companies c on c.id = uc.company_id
+                        where uc.user_id = u.id) as company_codes
+                from users u left join roles r on r.id = u.role_id order by u.username
+                """));
+        });
+
+        admin.MapPost("/users", async (HttpContext ctx, Db db, UserInput input) =>
+        {
+            ValidateUser(input, creating: true);
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var id = await conn.ExecuteScalarAsync<int>("""
+                insert into users(username, full_name, email, password_hash, is_admin, is_active, role_id)
+                values (@username, @FullName, @Email, @hash, @IsAdmin, @IsActive, @RoleId) returning id
+                """, new { username = input.Username.Trim().ToLowerInvariant(), input.FullName, input.Email,
+                    hash = PasswordHasher.Hash(input.Password!), input.IsAdmin, input.IsActive, input.RoleId }, tx);
+            await SetUserCompanies(conn, tx, id, input.CompanyIds);
+            await Audit.WriteAsync(conn, tx, null, ctx.UserId(), "create", "user", id, input.Username);
+            await tx.CommitAsync();
+            return Results.Ok(new { id });
+        });
+
+        admin.MapPut("/users/{id:int}", async (HttpContext ctx, Db db, int id, UserInput input) =>
+        {
+            ValidateUser(input, creating: false);
+            if (id == ctx.UserId() && (!input.IsActive || !input.IsAdmin) && ctx.User.IsAdmin())
+                throw new ErpException("Không thể tự khoá hoặc bỏ quyền quản trị của chính mình.");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var n = await conn.ExecuteAsync("""
+                update users set username = @username, full_name = @FullName, email = @Email, is_admin = @IsAdmin,
+                    is_active = @IsActive, role_id = @RoleId where id = @id
+                """, new { id, username = input.Username.Trim().ToLowerInvariant(), input.FullName, input.Email,
+                    input.IsAdmin, input.IsActive, input.RoleId }, tx);
+            if (n == 0) throw new ErpException("Không tìm thấy người dùng.", 404);
+            if (!string.IsNullOrEmpty(input.Password))
+                await conn.ExecuteAsync("update users set password_hash = @h where id = @id",
+                    new { h = PasswordHasher.Hash(input.Password), id }, tx);
+            if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from users where is_admin and is_active)", transaction: tx))
+                throw new ErpException("Hệ thống phải còn ít nhất một quản trị đang hoạt động.");
+            await SetUserCompanies(conn, tx, id, input.CompanyIds);
+            await Audit.WriteAsync(conn, tx, null, ctx.UserId(), "update", "user", id);
+            await tx.CommitAsync();
+            return Results.Ok(new { id });
+        });
+
+        // ---------------- Vai trò ----------------
+        admin.MapGet("/permissions", () => Results.Ok(PermissionLabels.Select(p => new { code = p.Key, name = p.Value })));
+
+        admin.MapGet("/roles", async (Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select r.id, r.code, r.name, r.permissions, r.is_system,
+                       (select count(*) from users u where u.role_id = r.id) as user_count
+                from roles r order by r.code
+                """));
+        });
+
+        admin.MapPost("/roles", async (HttpContext ctx, Db db, RoleInput input) =>
+        {
+            var perms = ValidateRole(input);
+            await using var conn = await db.OpenAsync();
+            var id = await conn.ExecuteScalarAsync<int>(
+                "insert into roles(code, name, permissions) values (@code, @Name, @perms) returning id",
+                new { code = input.Code.Trim().ToUpperInvariant(), input.Name, perms });
+            await Audit.WriteAsync(conn, null, null, ctx.UserId(), "create", "role", id, input.Code);
+            return Results.Ok(new { id });
+        });
+
+        admin.MapPut("/roles/{id:int}", async (HttpContext ctx, Db db, int id, RoleInput input) =>
+        {
+            var perms = ValidateRole(input);
+            await using var conn = await db.OpenAsync();
+            var n = await conn.ExecuteAsync("update roles set name = @Name, permissions = @perms where id = @id",
+                new { id, input.Name, perms });
+            if (n == 0) throw new ErpException("Không tìm thấy vai trò.", 404);
+            await Audit.WriteAsync(conn, null, null, ctx.UserId(), "update", "role", id, string.Join(",", perms));
+            return Results.Ok(new { id });
+        });
+
+        admin.MapDelete("/roles/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var role = await conn.QuerySingleOrDefaultAsync<(bool IsSystem, long Users)>(
+                "select is_system, (select count(*) from users where role_id = @id) from roles where id = @id", new { id });
+            if (role.IsSystem) throw new ErpException("Không xoá được vai trò mặc định của hệ thống.");
+            if (role.Users > 0) throw new ErpException("Vai trò đang được gán cho người dùng.");
+            await conn.ExecuteAsync("delete from roles where id = @id", new { id });
+            await Audit.WriteAsync(conn, null, null, ctx.UserId(), "delete", "role", id);
+            return Results.Ok();
+        });
+
+        // ---------------- Kỳ kế toán (theo đơn vị) ----------------
+        var scoped = api.MapGroup("").RequireAuthorization().CompanyScope();
+
+        scoped.MapGet("/periods", async (HttpContext ctx, Db db, int year) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select m as month, coalesce(f.is_locked, false) as is_locked, f.locked_at, u.full_name as locked_by_name,
+                       (select count(*) from vouchers v where v.company_id = @companyId
+                          and extract(year from v.posting_date) = @year and extract(month from v.posting_date) = m) as voucher_count
+                from generate_series(1, 12) m
+                left join fiscal_periods f on f.company_id = @companyId and f.year = @year and f.month = m
+                left join users u on u.id = f.locked_by
+                order by m
+                """, new { companyId = ctx.CompanyId(), year }));
+        }).RequirePerm(Perm.VoucherView);
+
+        scoped.MapPut("/periods/{year:int}/{month:int}", async (HttpContext ctx, Db db, int year, int month, PeriodInput input) =>
+        {
+            if (month is < 1 or > 12) throw new ErpException("Tháng không hợp lệ.");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await conn.ExecuteAsync("""
+                insert into fiscal_periods(company_id, year, month, is_locked, locked_by, locked_at)
+                values (@companyId, @year, @month, @Locked, @userId, now())
+                on conflict (company_id, year, month) do update
+                set is_locked = excluded.is_locked, locked_by = excluded.locked_by, locked_at = excluded.locked_at
+                """, new { companyId, year, month, input.Locked, userId = ctx.UserId() });
+            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), input.Locked ? "lock" : "unlock", "period", $"{year}-{month:00}");
+            return Results.Ok();
+        }).RequirePerm(Perm.PeriodLock);
+
+        // ---------------- Mẫu điều kiện lọc ----------------
+        scoped.MapGet("/saved-filters", async (HttpContext ctx, Db db, string screen) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select id, name, payload, created_at from saved_filters
+                where user_id = @userId and company_id = @companyId and screen_key = @screen order by name
+                """, new { userId = ctx.UserId(), companyId = ctx.CompanyId(), screen }));
+        });
+
+        scoped.MapPost("/saved-filters", async (HttpContext ctx, Db db, SavedFilterInput input) =>
+        {
+            if (string.IsNullOrWhiteSpace(input.Name)) throw new ErpException("Chưa đặt tên mẫu.");
+            if (input.Payload.Length > 20_000) throw new ErpException("Mẫu lọc quá lớn.");
+            await using var conn = await db.OpenAsync();
+            var id = await conn.ExecuteScalarAsync<int>("""
+                insert into saved_filters(user_id, company_id, screen_key, name, payload)
+                values (@userId, @companyId, @ScreenKey, @name, @Payload) returning id
+                """, new { userId = ctx.UserId(), companyId = ctx.CompanyId(), input.ScreenKey, name = input.Name.Trim(), input.Payload });
+            return Results.Ok(new { id });
+        });
+
+        scoped.MapDelete("/saved-filters/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            await conn.ExecuteAsync("delete from saved_filters where id = @id and user_id = @userId", new { id, userId = ctx.UserId() });
+            return Results.Ok();
+        });
+    }
+
+    // ------------------------------------------------------------------
+
+    public static async Task<int> CreateCompanyAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction tx, CompanyInput input)
+    {
+        var id = await conn.ExecuteScalarAsync<int>("""
+            insert into companies(code, name, tax_code, address, phone, email, director, chief_accountant, cashier, start_date, is_active, cost_by_warehouse)
+            values (@Code, @Name, @TaxCode, @Address, @Phone, @Email, @Director, @ChiefAccountant, @Cashier, @StartDate::date, @IsActive, @CostByWarehouse)
+            returning id
+            """, new { input.Code, input.Name, input.TaxCode, input.Address, input.Phone, input.Email, input.Director,
+                input.ChiefAccountant, input.Cashier, StartDate = input.StartDate.Date, input.IsActive, input.CostByWarehouse }, tx);
+
+        // Sao hệ thống tài khoản mẫu; cấp TK tính theo chuỗi cấp trên.
+        await conn.ExecuteAsync("""
+            with recursive t as (
+                select code, name, parent_code, nature, track_partner, 1 as level
+                from account_templates where template = 'VN' and parent_code is null
+                union all
+                select c.code, c.name, c.parent_code, c.nature, c.track_partner, t.level + 1
+                from account_templates c join t on c.parent_code = t.code where c.template = 'VN'
+            )
+            insert into accounts(company_id, code, name, parent_code, level, nature, track_partner)
+            select @id, code, name, parent_code, level, nature, track_partner from t
+            """, new { id }, tx);
+        await conn.ExecuteAsync("insert into warehouses(company_id, code, name) values (@id, 'KHO1', 'Kho chính')", new { id }, tx);
+        return id;
+    }
+
+    private static async Task<object> MyCompanies(System.Data.IDbConnection conn, int userId, bool admin)
+        => await conn.QueryAsync("""
+            select c.id, c.code, c.name, c.tax_code, c.address, c.start_date, c.director, c.chief_accountant, c.cashier from companies c
+            where c.is_active and (@admin or exists(select 1 from user_companies uc where uc.company_id = c.id and uc.user_id = @userId))
+            order by c.code
+            """, new { userId, admin });
+
+    private static async Task SetUserCompanies(System.Data.IDbConnection conn, System.Data.IDbTransaction tx, int userId, int[]? companyIds)
+    {
+        await conn.ExecuteAsync("delete from user_companies where user_id = @userId", new { userId }, tx);
+        if (companyIds is { Length: > 0 })
+            await conn.ExecuteAsync("""
+                insert into user_companies(user_id, company_id) select @userId, id from companies where id = any(@companyIds)
+                """, new { userId, companyIds }, tx);
+    }
+
+    private static void ValidateCompany(CompanyInput i)
+    {
+        if (string.IsNullOrWhiteSpace(i.Code) || i.Code.Length > 20) throw new ErpException("Mã đơn vị gồm 1–20 ký tự.");
+        if (string.IsNullOrWhiteSpace(i.Name)) throw new ErpException("Chưa nhập tên đơn vị.");
+        if (i.StartDate.Year < 2000) throw new ErpException("Chưa nhập ngày bắt đầu sử dụng.");
+    }
+
+    private static void ValidateUser(UserInput i, bool creating)
+    {
+        if (string.IsNullOrWhiteSpace(i.Username) || i.Username.Trim().Length < 3 || i.Username.Any(char.IsWhiteSpace))
+            throw new ErpException("Tên đăng nhập tối thiểu 3 ký tự, không dấu cách.");
+        if (string.IsNullOrWhiteSpace(i.FullName)) throw new ErpException("Chưa nhập họ tên.");
+        if (creating || !string.IsNullOrEmpty(i.Password)) ValidatePassword(i.Password);
+        if (!i.IsAdmin && i.RoleId is null) throw new ErpException("Chọn vai trò cho người dùng.");
+    }
+
+    private static void ValidatePassword(string? p)
+    {
+        if (string.IsNullOrEmpty(p) || p.Length < 8 || !p.Any(char.IsLetter) || !p.Any(char.IsDigit))
+            throw new ErpException("Mật khẩu tối thiểu 8 ký tự, gồm cả chữ và số.");
+    }
+
+    private static string[] ValidateRole(RoleInput i)
+    {
+        if (string.IsNullOrWhiteSpace(i.Code)) throw new ErpException("Chưa nhập mã vai trò.");
+        if (string.IsNullOrWhiteSpace(i.Name)) throw new ErpException("Chưa nhập tên vai trò.");
+        var perms = (i.Permissions ?? []).Distinct().ToArray();
+        var bad = perms.FirstOrDefault(p => !Perm.All.Contains(p));
+        if (bad != null) throw new ErpException($"Mã quyền '{bad}' không hợp lệ.");
+        return perms;
+    }
+
+    private sealed class UserRow
+    {
+        public int Id { get; set; }
+        public string Username { get; set; } = "";
+        public string FullName { get; set; } = "";
+        public string PasswordHash { get; set; } = "";
+        public bool IsAdmin { get; set; }
+        public bool IsActive { get; set; }
+        public string[] Permissions { get; set; } = [];
+    }
+}

@@ -1,0 +1,397 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, Printer, Save, Trash2, BookCheck } from 'lucide-react';
+import { Combo, DateInput, MoneyInput, type ComboOption } from '../components/inputs';
+import { Dialog, toast } from '../components/ui';
+import { errorText, get, post, put } from '../lib/api';
+import { useCatalog } from '../lib/catalog';
+import { fmtMoney, isoToday } from '../lib/format';
+import { can } from '../lib/session';
+import { amountInWords } from '../lib/amountInWords';
+import { printVoucher } from './printVoucher';
+import { VOUCHER_TYPES, isVatLine, type VoucherDetail, type VoucherLine, type VoucherType } from './voucherTypes';
+
+type Head = {
+  voucher_no: string;
+  voucher_date: string | null;
+  posting_date: string | null;
+  partner_id: number | null;
+  partner_name: string;
+  partner_address: string;
+  contact_person: string;
+  description: string;
+  currency: string;
+  exchange_rate: number | null;
+  bank_account_id: number | null;
+  header_account: string | null;
+  attachments_count: number | null;
+};
+
+const emptyLine = (): VoucherLine => ({ debit_account: null, credit_account: null, amount: null, description: null, partner_id: null, job_id: null });
+
+export function VoucherEditor(props: {
+  type: VoucherType;
+  id: number | null;
+  copyFrom?: VoucherDetail;
+  onClose: () => void;
+  onSaved: (id: number) => void;
+}) {
+  const def = VOUCHER_TYPES[props.type];
+  const accounts = useCatalog('accounts');
+  const partners = useCatalog('partners');
+  const jobs = useCatalog('jobs');
+  const banks = useCatalog('bank-accounts');
+  const currencies = useCatalog('currencies');
+
+  const [head, setHead] = useState<Head>({
+    voucher_no: '', voucher_date: isoToday(), posting_date: isoToday(), partner_id: null, partner_name: '', partner_address: '',
+    contact_person: '', description: '', currency: 'VND', exchange_rate: 1, bank_account_id: null,
+    header_account: def.side === 'none' ? null : def.defaultAccount, attachments_count: 0,
+  });
+  const [lines, setLines] = useState<VoucherLine[]>([emptyLine()]);
+  const [status, setStatus] = useState<'draft' | 'posted' | null>(null);
+  const [nextNo, setNextNo] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(props.id === null);
+
+  // Nạp chứng từ (sửa) hoặc bản gốc (sao chép).
+  useEffect(() => {
+    const apply = (d: VoucherDetail, isCopy: boolean) => {
+      const h = d.header;
+      setHead({
+        voucher_no: isCopy ? '' : h.voucher_no,
+        voucher_date: isCopy ? isoToday() : h.voucher_date,
+        posting_date: isCopy ? isoToday() : h.posting_date,
+        partner_id: h.partner_id, partner_name: h.partner_name ?? '', partner_address: h.partner_address ?? '',
+        contact_person: h.contact_person ?? '', description: h.description ?? '', currency: h.currency,
+        exchange_rate: h.exchange_rate, bank_account_id: h.bank_account_id ?? null, header_account: h.header_account,
+        attachments_count: h.attachments_count,
+      });
+      setLines(d.lines.map((l) => ({ ...l, id: undefined })));
+      setStatus(isCopy ? null : h.status);
+      setLoaded(true);
+    };
+    if (props.copyFrom) apply(props.copyFrom, true);
+    else if (props.id !== null) get<VoucherDetail>(`/vouchers/${props.id}`).then((d) => apply(d, false), (e) => setErr(errorText(e)));
+  }, [props.id, props.copyFrom]);
+
+  // Số chứng từ dự kiến.
+  useEffect(() => {
+    if (props.id !== null || !head.voucher_date) return;
+    get<{ voucher_no: string }>('/vouchers/next-number', { type: props.type, date: head.voucher_date }).then((r) => setNextNo(r.voucher_no), () => undefined);
+  }, [props.id, props.type, head.voucher_date]);
+
+  // Tỷ giá theo ngày khi đổi loại tiền / ngày.
+  const [rateTouched, setRateTouched] = useState(false);
+  useEffect(() => {
+    if (!loaded || head.currency === 'VND') {
+      if (head.currency === 'VND' && head.exchange_rate !== 1) setHead((h) => ({ ...h, exchange_rate: 1 }));
+      return;
+    }
+    if (rateTouched || !head.voucher_date) return;
+    get<{ rate: number | null }>('/exchange-rates/at', { currency: head.currency, date: head.voucher_date }).then(
+      (r) => r.rate && setHead((h) => ({ ...h, exchange_rate: r.rate })),
+      () => undefined,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [head.currency, head.voucher_date, loaded]);
+
+  /* ----- danh sách chọn ----- */
+  const accountOpts = useMemo<ComboOption[]>(
+    () => accounts.filter((a) => a.is_active).map((a) => ({ value: a.code, label: a.name, disabled: !a.is_detail, sub: a.is_detail ? undefined : 'TK tổng hợp' })),
+    [accounts],
+  );
+  const cashAccountOpts = useMemo(() => accountOpts.filter((o) => o.value.startsWith('111') && !o.disabled), [accountOpts]);
+  const partnerOpts = useMemo<ComboOption[]>(
+    () => partners.filter((p) => p.is_active).map((p) => ({
+      value: String(p.id), code: p.code, label: p.name,
+      sub: [p.is_customer && 'KH', p.is_supplier && 'NCC', p.is_employee && 'NV'].filter(Boolean).join(', '),
+    })),
+    [partners],
+  );
+  const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
+  const bankOpts = useMemo<ComboOption[]>(
+    () => banks.filter((b) => b.is_active).map((b) => ({ value: String(b.id), code: b.code, label: `${b.bank_name} — ${b.account_no}`, sub: `TK ${b.gl_account} · ${b.currency}` })),
+    [banks],
+  );
+  const currencyOpts = useMemo<ComboOption[]>(() => currencies.map((c) => ({ value: c.code, label: c.name })), [currencies]);
+  const accName = (code: string | null) => accounts.find((a) => a.code === code)?.name ?? '';
+
+  const decimals = currencies.find((c) => c.code === head.currency)?.decimals ?? 0;
+  const isForeign = head.currency !== 'VND';
+  const rate = isForeign ? head.exchange_rate ?? 0 : 1;
+  const total = lines.reduce((s, l) => s + (l.amount ?? 0), 0);
+  const totalVnd = lines.reduce((s, l) => s + Math.round((l.amount ?? 0) * rate), 0);
+
+  /** Dòng thuế GTGT ghi tay (tính cả TK tiền đầu phiếu): hiện ô thuế suất + giá trị chưa thuế cho bảng kê, tờ khai. */
+  const vatOf = (l: VoucherLine) =>
+    isVatLine(def.side === 'debit' ? head.header_account || def.defaultAccount : l.debit_account, def.side === 'credit' ? head.header_account || def.defaultAccount : l.credit_account);
+
+  function setLine(i: number, patch: Partial<VoucherLine>) {
+    setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  }
+
+  function pickPartner(id: string | null) {
+    const p = partners.find((x) => String(x.id) === id);
+    setHead((h) => ({
+      ...h,
+      partner_id: p?.id ?? null,
+      partner_name: p?.name ?? '',
+      partner_address: p?.address ?? '',
+      contact_person: h.contact_person || p?.contact_person || '',
+    }));
+  }
+
+  async function save(postIt: boolean, thenPrint = false) {
+    setErr('');
+    const clean = lines.filter((l) => l.amount || l.debit_account || l.credit_account);
+    if (!head.voucher_date) return setErr('Chưa nhập ngày chứng từ.');
+    if (clean.length === 0) return setErr('Chưa nhập dòng hạch toán.');
+    const body = {
+      voucher_type: props.type,
+      voucher_no: head.voucher_no.trim() || null,
+      voucher_date: head.voucher_date,
+      posting_date: head.posting_date || head.voucher_date,
+      partner_id: head.partner_id,
+      partner_name: head.partner_name || null,
+      partner_address: head.partner_address || null,
+      contact_person: head.contact_person || null,
+      description: head.description || null,
+      currency: head.currency,
+      exchange_rate: rate,
+      bank_account_id: head.bank_account_id,
+      header_account: def.bank ? null : head.header_account,
+      attachments_count: head.attachments_count ?? 0,
+      post: postIt,
+      lines: clean.map((l) => ({
+        debit_account: def.side === 'debit' ? null : l.debit_account,
+        credit_account: def.side === 'credit' ? null : l.credit_account,
+        amount: l.amount ?? 0,
+        description: l.description || null,
+        partner_id: l.partner_id,
+        job_id: l.job_id,
+        ...(vatOf(l) ? { vat_rate: l.vat_rate ?? null, vat_base: l.vat_base ?? null } : {}),
+      })),
+    };
+    setBusy(true);
+    try {
+      const r = props.id === null ? await post<{ id: number }>('/vouchers', body) : await put<{ id: number }>(`/vouchers/${props.id}`, body);
+      toast(postIt ? 'Đã lưu và ghi sổ.' : 'Đã lưu nháp.');
+      props.onSaved(r.id);
+      if (thenPrint) printVoucher(r.id);
+      props.onClose();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Ctrl+S lưu và ghi sổ.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!busy) save(can('voucher.post'));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const showDebit = def.side !== 'debit';
+  const showCredit = def.side !== 'credit';
+  const title = `${props.id === null ? 'Thêm' : 'Sửa'} ${def.title.toLowerCase()}`;
+
+  return (
+    <Dialog
+      title={
+        <>
+          {title}
+          {status && <span className={'badge ' + (status === 'posted' ? 'badge-ok' : 'badge-warn')} style={{ marginLeft: 10 }}>{status === 'posted' ? 'Đã ghi sổ' : 'Nháp'}</span>}
+        </>
+      }
+      onClose={props.onClose}
+      width="min(1180px, 96vw)"
+      bodyClass="voucher-body"
+      footer={
+        <>
+          {err && <div className="form-error grow">{err}</div>}
+          {!err && <span className="muted small grow">Ctrl+S: lưu và ghi sổ · Esc: đóng</span>}
+          <button className="btn" onClick={props.onClose}>Đóng</button>
+          <button className="btn" disabled={busy} onClick={() => save(false)}>
+            <Save size={15} /> Lưu nháp
+          </button>
+          {can('voucher.post') && (
+            <>
+              <button className="btn" disabled={busy} onClick={() => save(true, true)}>
+                <Printer size={15} /> Ghi sổ và in
+              </button>
+              <button className="btn btn-primary" disabled={busy} onClick={() => save(true)}>
+                <BookCheck size={15} /> Lưu và ghi sổ
+              </button>
+            </>
+          )}
+        </>
+      }
+    >
+      <div className="voucher-head">
+        <div className="form-grid">
+          <label className="fld">
+            <span>Đối tượng</span>
+            <Combo value={head.partner_id ? String(head.partner_id) : null} options={partnerOpts} onChange={pickPartner} placeholder="Gõ mã hoặc tên…" allowClear dropdownWidth={460} autoFocus={props.id === null} />
+          </label>
+          <label className="fld span2">
+            <span>Tên đối tượng</span>
+            <input className="inp" value={head.partner_name} onChange={(e) => setHead({ ...head, partner_name: e.target.value })} />
+          </label>
+          <label className="fld span2">
+            <span>Địa chỉ</span>
+            <input className="inp" value={head.partner_address} onChange={(e) => setHead({ ...head, partner_address: e.target.value })} />
+          </label>
+          {def.personLabel && (
+            <label className="fld">
+              <span>{def.personLabel}</span>
+              <input className="inp" value={head.contact_person} onChange={(e) => setHead({ ...head, contact_person: e.target.value })} />
+            </label>
+          )}
+          <label className={'fld ' + (def.personLabel ? 'span2' : 'span3')}>
+            <span>{def.reasonLabel}</span>
+            <input className="inp" value={head.description} onChange={(e) => setHead({ ...head, description: e.target.value })} />
+          </label>
+          {def.bank && (
+            <label className="fld span2">
+              <span>Tài khoản ngân hàng</span>
+              <Combo value={head.bank_account_id ? String(head.bank_account_id) : null} options={bankOpts} onChange={(v) => setHead({ ...head, bank_account_id: v ? Number(v) : null })} placeholder="Chọn tài khoản…" dropdownWidth={420} />
+            </label>
+          )}
+          {def.side !== 'none' && !def.bank && (
+            <label className="fld">
+              <span>{def.side === 'debit' ? 'TK Nợ (tiền)' : 'TK Có (tiền)'}</span>
+              <Combo value={head.header_account} options={cashAccountOpts} onChange={(v) => setHead({ ...head, header_account: v })} showValue />
+            </label>
+          )}
+          <label className="fld">
+            <span>Kèm theo (chứng từ gốc)</span>
+            <input className="inp num" type="number" min={0} value={head.attachments_count ?? 0} onChange={(e) => setHead({ ...head, attachments_count: Number(e.target.value) })} />
+          </label>
+        </div>
+
+        <div className="voucher-side">
+          <label className="fld">
+            <span>Số chứng từ</span>
+            <input className="inp" value={head.voucher_no} placeholder={nextNo ? `${nextNo} (tự cấp)` : 'Tự cấp khi lưu'} onChange={(e) => setHead({ ...head, voucher_no: e.target.value })} />
+          </label>
+          <label className="fld">
+            <span>Ngày chứng từ</span>
+            <DateInput
+              value={head.voucher_date}
+              onChange={(v) => setHead((h) => ({ ...h, voucher_date: v, posting_date: h.posting_date === h.voucher_date ? v : h.posting_date }))}
+            />
+          </label>
+          <label className="fld">
+            <span>Ngày hạch toán</span>
+            <DateInput value={head.posting_date} onChange={(v) => setHead({ ...head, posting_date: v })} />
+          </label>
+          <div className="row2">
+            <label className="fld">
+              <span>Loại tiền</span>
+              <Combo value={head.currency} options={currencyOpts} onChange={(v) => { setRateTouched(false); setHead({ ...head, currency: v ?? 'VND' }); }} showValue dropdownWidth={220} />
+            </label>
+            <label className="fld">
+              <span>Tỷ giá</span>
+              <MoneyInput value={head.exchange_rate} decimals={2} disabled={!isForeign} onChange={(v) => { setRateTouched(true); setHead({ ...head, exchange_rate: v }); }} />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div className="lines">
+        <table className="lines-table">
+          <thead>
+            <tr>
+              <th style={{ width: 36 }}>#</th>
+              {showDebit && <th style={{ width: 120 }}>TK Nợ</th>}
+              {showCredit && <th style={{ width: 120 }}>TK Có</th>}
+              <th style={{ width: 150 }} className="num">Số tiền{isForeign ? ` (${head.currency})` : ''}</th>
+              {isForeign && <th style={{ width: 130 }} className="num">Quy đổi VND</th>}
+              <th>Diễn giải</th>
+              <th style={{ width: 190 }}>Đối tượng</th>
+              <th style={{ width: 150 }}>Vụ việc</th>
+              <th style={{ width: 36 }} />
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l, i) => (
+              <tr key={i}>
+                <td className="muted center">{i + 1}</td>
+                {showDebit && (
+                  <td>
+                    <Combo value={l.debit_account} options={accountOpts} onChange={(v) => setLine(i, { debit_account: v })} showValue dropdownWidth={420} />
+                    <div className="acc-hint">{accName(l.debit_account)}</div>
+                  </td>
+                )}
+                {showCredit && (
+                  <td>
+                    <Combo value={l.credit_account} options={accountOpts} onChange={(v) => setLine(i, { credit_account: v })} showValue dropdownWidth={420} />
+                    <div className="acc-hint">{accName(l.credit_account)}</div>
+                  </td>
+                )}
+                <td>
+                  <MoneyInput value={l.amount} decimals={decimals} onChange={(v) => setLine(i, { amount: v })} />
+                </td>
+                {isForeign && <td className="num muted">{fmtMoney(Math.round((l.amount ?? 0) * rate))}</td>}
+                <td>
+                  <input className="inp" value={l.description ?? ''} placeholder={head.description || 'Diễn giải'} onChange={(e) => setLine(i, { description: e.target.value })} />
+                  {vatOf(l) && (
+                    <div className="vat-inline">
+                      <label>
+                        Thuế suất
+                        <select className="inp" value={l.vat_rate ?? ''} aria-label="Thuế suất"
+                          onChange={(e) => {
+                            const r = e.target.value === '' ? null : Number(e.target.value);
+                            // Gợi ý giá trị chưa thuế từ tiền thuế khi chưa nhập.
+                            setLine(i, { vat_rate: r, vat_base: l.vat_base ?? (r && l.amount ? Math.round((l.amount * 100) / r * 100) / 100 : null) });
+                          }}>
+                          <option value="">—</option>
+                          {[0, 5, 8, 10].map((r) => <option key={r} value={r}>{r}%</option>)}
+                        </select>
+                      </label>
+                      <label>
+                        Giá trị chưa thuế
+                        <MoneyInput value={l.vat_base ?? null} decimals={decimals} onChange={(v) => setLine(i, { vat_base: v })} />
+                      </label>
+                    </div>
+                  )}
+                </td>
+                <td>
+                  <Combo value={l.partner_id ? String(l.partner_id) : null} options={partnerOpts} onChange={(v) => setLine(i, { partner_id: v ? Number(v) : null })} placeholder={head.partner_id ? 'Theo đầu phiếu' : ''} allowClear dropdownWidth={420} />
+                </td>
+                <td>
+                  <Combo value={l.job_id ? String(l.job_id) : null} options={jobOpts} onChange={(v) => setLine(i, { job_id: v ? Number(v) : null })} allowClear dropdownWidth={360} />
+                </td>
+                <td>
+                  <button className="icon-btn" title="Xoá dòng" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}>
+                    <Trash2 size={15} />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={1 + (showDebit ? 1 : 0) + (showCredit ? 1 : 0)}>
+                <button className="btn btn-sm" onClick={() => setLines((ls) => [...ls, { ...emptyLine(), debit_account: ls[ls.length - 1]?.debit_account ?? null, credit_account: ls[ls.length - 1]?.credit_account ?? null }])}>
+                  <Plus size={14} /> Thêm dòng
+                </button>
+              </td>
+              <td className="num"><b>{fmtMoney(total, decimals)}</b></td>
+              {isForeign && <td className="num"><b>{fmtMoney(totalVnd)}</b></td>}
+              <td colSpan={4} className="muted small">{total > 0 && 'Bằng chữ: ' + amountInWords(total, head.currency)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </Dialog>
+  );
+}

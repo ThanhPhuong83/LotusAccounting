@@ -1,0 +1,185 @@
+import { drillTo } from '../../lib/drill';
+
+export type TradeType = 'HD' | 'TL' | 'MH' | 'TM' | 'NK' | 'XK' | 'CK' | 'CP';
+
+export type TradeTypeDef = {
+  code: TradeType;
+  title: string;
+  /** Màn hiển thị chứng từ loại này. */
+  screen: string;
+  /** Bán (khách hàng), mua (nhà cung cấp) hoặc kho (không bắt buộc đối tượng). */
+  side: 'sale' | 'purchase' | 'stock';
+  move: 'in' | 'out' | 'transfer' | 'none';
+  /** TK đầu chứng từ: công nợ/tiền (mua, bán) hoặc TK đối ứng (nhập/xuất khác). */
+  headerLabel?: string;
+  headerDefault?: string;
+  headerPrefixes?: string[];
+  hasPrice: boolean;
+  hasVat: boolean;
+  allowService: boolean;
+  printTitle: string;
+  /** Cho lập bằng ngoại tệ (mua, bán, trả lại). */
+  allowFx?: boolean;
+  /** Lấy dòng từ chứng từ khác (hàng trả lại ← hoá đơn gốc; chi phí mua ← dòng nhập kho). */
+  sourceFrom?: string;
+  /** Chứng từ chi phí mua về sau: dòng là dòng nhập kho được cộng chi phí, không nhập giá. */
+  costVoucher?: boolean;
+};
+
+export const TRADE_TYPES: Record<TradeType, TradeTypeDef> = {
+  HD: {
+    code: 'HD', allowFx: true, title: 'Hoá đơn bán hàng', screen: 'sales/invoices', side: 'sale', move: 'out',
+    headerLabel: 'TK Nợ (phải thu / tiền)', headerDefault: '131', headerPrefixes: ['131', '111', '112'],
+    hasPrice: true, hasVat: true, allowService: true, printTitle: 'HOÁ ĐƠN BÁN HÀNG',
+  },
+  TL: {
+    sourceFrom: 'hoá đơn bán',
+    code: 'TL', allowFx: true, title: 'Hàng bán bị trả lại', screen: 'sales/returns', side: 'sale', move: 'in',
+    headerLabel: 'TK Có (phải thu / tiền)', headerDefault: '131', headerPrefixes: ['131', '111', '112'],
+    hasPrice: true, hasVat: true, allowService: true, printTitle: 'PHIẾU NHẬP HÀNG BÁN BỊ TRẢ LẠI',
+  },
+  MH: {
+    code: 'MH', allowFx: true, title: 'Hoá đơn mua hàng', screen: 'purchase/invoices', side: 'purchase', move: 'in',
+    headerLabel: 'TK Có (phải trả / tiền)', headerDefault: '331', headerPrefixes: ['331', '111', '112', '141'],
+    hasPrice: true, hasVat: true, allowService: true, printTitle: 'PHIẾU NHẬP KHO MUA HÀNG',
+  },
+  TM: {
+    sourceFrom: 'hoá đơn mua',
+    code: 'TM', allowFx: true, title: 'Trả lại hàng mua', screen: 'purchase/returns', side: 'purchase', move: 'out',
+    headerLabel: 'TK Nợ (phải trả / tiền)', headerDefault: '331', headerPrefixes: ['331', '111', '112'],
+    hasPrice: true, hasVat: true, allowService: false, printTitle: 'PHIẾU XUẤT TRẢ LẠI HÀNG MUA',
+  },
+  NK: {
+    code: 'NK', title: 'Phiếu nhập kho', screen: 'inventory/receipts', side: 'stock', move: 'in',
+    headerLabel: 'TK Có (đối ứng)', headerDefault: '154', headerPrefixes: ['154', '3381', '411', '711', '621', '627', '641', '642'],
+    hasPrice: true, hasVat: false, allowService: false, printTitle: 'PHIẾU NHẬP KHO',
+  },
+  XK: {
+    code: 'XK', title: 'Phiếu xuất kho', screen: 'inventory/issues', side: 'stock', move: 'out',
+    headerLabel: 'TK Nợ (đối ứng)', headerDefault: '621', headerPrefixes: ['154', '1381', '621', '627', '641', '642', '811'],
+    hasPrice: false, hasVat: false, allowService: false, printTitle: 'PHIẾU XUẤT KHO',
+  },
+  CK: {
+    code: 'CK', title: 'Phiếu chuyển kho', screen: 'inventory/transfers', side: 'stock', move: 'transfer',
+    hasPrice: false, hasVat: false, allowService: false, printTitle: 'PHIẾU XUẤT KHO KIÊM VẬN CHUYỂN NỘI BỘ',
+  },
+  CP: {
+    code: 'CP', title: 'Chi phí mua hàng', screen: 'purchase/costs', side: 'purchase', move: 'none',
+    headerLabel: 'TK Có (phải trả / tiền)', headerDefault: '331', headerPrefixes: ['331', '111', '112', '141'],
+    hasPrice: false, hasVat: true, allowService: false, printTitle: 'CHỨNG TỪ CHI PHÍ MUA HÀNG',
+    sourceFrom: 'hoá đơn mua, phiếu nhập kho', costVoucher: true,
+  },
+};
+
+export const isTradeType = (t: string): t is TradeType => t in TRADE_TYPES;
+
+export type TradeLine = {
+  id?: number;
+  line_no?: number;
+  item_id: number | null;
+  item_code?: string;
+  item_name?: string;
+  unit?: string;
+  item_type?: string;
+  warehouse_id: number | null;
+  warehouse_code?: string | null;
+  to_warehouse_id: number | null;
+  to_warehouse_code?: string | null;
+  description: string | null;
+  quantity: number | null;
+  unit_price: number | null;
+  amount?: number;
+  discount_rate: number | null;
+  discount_amount: number | null;
+  vat_rate: number | null;
+  vat_amount?: number;
+  unit_cost?: number;
+  cost_amount?: number;
+  account: string | null;
+  job_id: number | null;
+  job_code?: string | null;
+  order_line_id: number | null;
+  /** Dòng nguồn: dòng hoá đơn gốc (trả lại), dòng nhập được cộng chi phí (CP) hoặc lô xuất đích danh. */
+  source_line_id?: number | null;
+  source_opening_id?: number | null;
+  source_voucher_no?: string | null;
+  source_voucher_type?: string | null;
+  cost_method?: string;
+  /** Chỉ trên form: giá lấy từ bảng giá (đổi số lượng thì hỏi lại); sửa tay đơn giá thì thôi. */
+  auto_price?: boolean;
+  price_list_code?: string | null;
+  net_vnd?: number;
+  vat_vnd?: number;
+  /** Chi phí mua phân bổ vào giá nhập (VND). */
+  extra_cost?: number;
+  /** Chi phí mua về sau: số lượng dòng nhập đã xuất trước chứng từ và phần chi phí vào thẳng giá vốn. */
+  sold_qty?: number;
+  expensed_cost?: number;
+};
+
+export type TradeHeader = {
+  id: number;
+  voucher_type: TradeType;
+  voucher_no: string;
+  voucher_date: string;
+  posting_date: string;
+  partner_id: number | null;
+  partner_code?: string | null;
+  partner_name: string | null;
+  partner_address: string | null;
+  partner_tax_code?: string | null;
+  contact_person: string | null;
+  description: string | null;
+  header_account: string | null;
+  invoice_series: string | null;
+  invoice_no: string | null;
+  invoice_date: string | null;
+  due_date: string | null;
+  order_id: number | null;
+  order_no?: string | null;
+  attachments_count: number;
+  total_goods: number;
+  total_discount: number;
+  total_vat: number;
+  total_cost: number;
+  total_amount_vnd: number;
+  currency: string;
+  exchange_rate: number;
+  cost_method: 'value' | 'quantity' | null;
+  status: 'draft' | 'posted';
+  created_by_name?: string | null;
+  posted_by_name?: string | null;
+};
+
+export type Posting = {
+  line_no: number; debit_account: string; debit_account_name: string | null; credit_account: string; credit_account_name: string | null;
+  amount: number; description: string | null; partner_code: string | null; job_code: string | null;
+};
+
+/** Chi phí mua (vận chuyển, thuế nhập khẩu…) phân bổ vào giá nhập kho — luôn bằng VND. */
+export type TradeCost = {
+  line_no?: number; description: string | null; account: string | null; partner_id: number | null;
+  partner_code?: string | null; partner_name?: string | null; amount: number | null;
+  vat_rate?: number | null; vat_amount?: number;
+};
+
+export type TradeDetail = { header: TradeHeader; lines: TradeLine[]; postings: Posting[]; costs?: TradeCost[] };
+
+/** Dòng tính tiền giống máy chủ (làm tròn nửa lên theo số lẻ của loại tiền) để xem trước trên form. */
+export function calcLine(l: Pick<TradeLine, 'quantity' | 'unit_price' | 'discount_rate' | 'discount_amount' | 'vat_rate'>, def: TradeTypeDef, decimals = 0) {
+  const k = 10 ** decimals;
+  const r = (v: number) => (Math.sign(v) * Math.round(Math.abs(v) * k + 1e-9)) / k;
+  if (!def.hasPrice) return { amount: 0, discount: 0, net: 0, vat: 0, total: 0 };
+  const amount = r((l.quantity ?? 0) * (l.unit_price ?? 0));
+  const discount = def.code === 'NK' ? 0 : (l.discount_rate ?? 0) > 0 ? r((amount * (l.discount_rate ?? 0)) / 100) : r(l.discount_amount ?? 0);
+  const net = amount - discount;
+  const vat = def.hasVat && (l.vat_rate ?? 0) > 0 ? r((net * (l.vat_rate ?? 0)) / 100) : 0;
+  return { amount, discount, net, vat, total: net + vat };
+}
+
+/** Mở chứng từ ở đúng màn (chứng từ hàng hoá) — dùng từ sổ sách, bảng kê. */
+export function openTradeVoucher(type: string, id: number) {
+  if (!isTradeType(type)) return false;
+  drillTo(TRADE_TYPES[type].screen, { select: id });
+  return true;
+}

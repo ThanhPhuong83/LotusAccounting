@@ -1,0 +1,308 @@
+# TASK LOG
+
+## 2026-12-08 — Claude — ERP: làm tiếp các việc còn mở (kho theo kho, CRM/lương/dự án, HĐĐT thay thế-điều chỉnh, in PDF, triển khai, giao diện tối)
+- Yêu cầu: "làm tiếp nhé" (sau khi liệt kê việc còn thiếu).
+- Đã làm:
+  - Kho (migration 015): tuỳ chọn đơn vị `companies.cost_by_warehouse` — bình quân tức thời / cả tháng và hàng đợi FIFO riêng từng kho;
+    chuyển kho xuất theo giá kho đi; bình quân tháng giải bằng lặp khi chuyển kho qua lại (`TradeRules.MonthlyAverages`).
+    TM hàng FIFO có dòng gốc lấy đúng phần cuối lô gốc (`TailCost`/`DropTail`), hàng đợi không bị trả lại "ăn"; trả quá phần còn lại → chặn.
+    Sửa lỗi cũ: CK bình quân (tính chung) không còn làm giảm tồn tạm trong cùng chứng từ.
+  - Thư điện tử (migration 016): cấu hình SMTP theo đơn vị (mật khẩu = tên biến môi trường), gửi thử, nhật ký `mail_log`;
+    nhắc việc CRM quá hạn tự động (BackgroundService 15 phút, khoá advisory; nhắc 1 lần, đổi hạn nhắc lại) + nút gửi ngay.
+  - CRM: chọn người phụ trách (`/crm/owners`, phải vào được đơn vị), lọc theo người phụ trách, hoạt động giao người thực hiện
+    (mặc định người phụ trách cơ hội).
+  - Lương: TK khấu trừ khác theo bộ phận (mặc định 3388; 141/1388/3348…), kèm đối tượng nếu TK theo dõi đối tượng.
+  - Dự án: lãi lỗ = doanh thu − giá vốn/chi phí (632, 635, 641, 642, 811) — không cộng 62x; cột chi phí sản xuất 62x, dở dang (154+62x),
+    % thực hiện ngân sách so trên đúng TK có ngân sách; bỏ chứng từ GT khỏi thực hiện ngân sách.
+  - HĐĐT (migration 017): hoá đơn thay thế (mở khoá chứng từ để sửa, phát hành xong hoá đơn cũ "đã bị thay thế"), điều chỉnh giảm từ TL
+    (tự tìm hoá đơn gốc) / tăng từ HD bổ sung, XML `TTHDLQuan` (TCHDon 1/2), chọn ngày lập khi phát hành (≤ hôm nay, ≥ hoá đơn gần nhất
+    của ký hiệu), gửi email người mua kèm PDF + XML; PDF ghi "Thay thế / Điều chỉnh cho hoá đơn…", chữ chìm "ĐÃ BỊ THAY THẾ".
+  - In: chứng từ (PT/PC A5 ngang, BC/BN/PK, chứng từ hàng hoá) và BCTC B01/B02/B03 (PDF + Excel theo mẫu) dựng ở máy chủ; web mở PDF thẻ mới.
+  - Triển khai: thư mục `deploy/` — build.ps1 (đóng gói linux-x64 + web), install.sh (systemd, nginx, sao lưu trước cập nhật, kiểm
+    /health, tự quay lại bản trước, giữ 5 bản), backup-db.sh (pg_dump + kiểm đọc lại, giữ 14 ngày, cron 01:30), restore-db.sh (vào CSDL mới).
+  - Giao diện tối: biến màu `:root[data-theme='dark']`, chọn Sáng / Tối / Theo máy ở menu người dùng, màu biểu đồ theo biến.
+- Kiểm thử: `dotnet test` 129/129; `npx tsc -b` sạch; API thật: t013 (giá theo kho + FIFO trả lại, cả sau tính lại tháng), t010 hồi quy
+  (tính chung) đúng; t014 (thư thử, nhắc việc qua máy SMTP giả lập, TK khấu trừ 141, lãi lỗ dự án); t015 (thay thế, điều chỉnh giảm/tăng,
+  ngày lập, email kèm PDF/XML); PDF in chứng từ/BCTC soát bằng ảnh; sao lưu → khôi phục CSDL dev khớp 48 dòng / 583.527.500; đóng gói thử
+  (dotnet publish linux-x64 + vite build + tar). Playwright ảnh giao diện tối `C:/temp/uicheck/erp/v0*.png`. Dọn dữ liệu, baseline khớp.
+  build.ps1 chưa chạy trọn bằng PowerShell (máy chặn -ExecutionPolicy Bypass) — đã chạy tay từng bước tương đương.
+
+## 2026-12-08 — Claude — ERP: hoàn tất phần còn lại đợt 3 (phân bước, B09 năm trước, định dạng ngày)
+- Yêu cầu: "làm tiếp đầy đủ".
+- Đã làm:
+  - Giá thành phân bước (mode "step"): các bước là vụ việc theo thứ tự; giá thành bán thành phẩm bước trước chuyển hết sang bước sau
+    (Nợ 154 vụ việc sau / Có 154 vụ việc trước — `NormalizeLines` cho phép TK trùng khi tách vụ việc bên Có khác vụ việc bên Nợ),
+    tính như NVL chính khi đánh giá dở dang theo NVL; bước trung gian nhập SL bán thành phẩm hoàn thành; chỉ bước cuối nhập kho.
+  - B09 bảng vốn chủ sở hữu thêm phần cùng kỳ năm trước (chỉ khi cả kỳ so sánh sau ngày bắt đầu dùng phần mềm).
+  - Định dạng ngày `{x:dd/MM/yyyy}` trong FinancialEndpoints/TradeService/AssistantEndpoints không còn phụ thuộc culture máy chủ.
+- Kiểm thử: `dotnet test` 117/117 (thêm bài phân bước, bài năm trước vốn CSH); `npx tsc -b` sạch; API thật: phân bước 2 bước khớp
+  tính tay (dở dang 1,32 tr, BTP 5,48 tr, giá thành 7,18 tr; 62x về 0 theo vụ việc; 154 còn đúng dở dang bước 1); B09 không lập năm
+  trước khi trước ngày bắt đầu; ảnh `C:/temp/uicheck/erp/u09-costing-step.png`; dọn dữ liệu, baseline 583.527.500 / 48 dòng khớp.
+
+## 2026-12-08 — Claude — ERP: phần còn lại đợt 3 (ERP-DOT3-NEXT)
+- Yêu cầu: "tiếp phần còn lại của đợt 3".
+- Đã làm:
+  - A. Rà công thức BCTC: B01 tách dự phòng theo loại (122 ← 2291, 137 ← 2293, 149 ← 2294, 254 ← 2292; 141 gồm 158);
+    B03 gián tiếp dòng 11 trừ phần mua tài sản dài hạn chưa trả (`PC(331@211,212,213,217,241)`) → dòng 16 không còn nhận khoản này.
+    Migration `011_provision_accounts.sql` thêm TK 2291–2294 (chỉ khi 229 chưa có con và chưa có số liệu).
+  - B. Tài sản (`012_asset_operations.sql`): ghi tăng bằng liên kết chứng từ mua đã hạch toán (huỷ chỉ gỡ liên kết); đánh giá lại
+    (chứng từ hệ thống DL, chênh lệch qua 412, khấu hao từ tháng đánh giá = GTCL mới / số tháng còn lại; bảng `asset_revaluations`);
+    điều chuyển bộ phận / TK chi phí / vụ việc từ một tháng (`asset_transfers`, tháng trước vẫn theo cũ). Chỉ huỷ được lần gần nhất;
+    khoá sửa nguyên giá/số tháng khi đã đánh giá lại, khoá sửa bộ phận/TK chi phí khi đã điều chuyển.
+  - C. Giá thành (`013_costing_jobs.sql`: `voucher_lines.credit_job_split/credit_job_id`): theo vụ việc — chi phí ghi đúng vụ việc là
+    trực tiếp, chi phí không vụ việc là chung, phân bổ theo 621 / 622 / tổng trực tiếp (bên Có giữ vụ việc gốc → 62x về 0 theo từng
+    vụ việc); dở dang theo NVL trực tiếp; chia giá thành theo hệ số hoặc giá thành định mức; NK mang vụ việc. `PeriodEndRules.CostPools`,
+    API `/costing/preview`; màn Tính giá thành xem trước do máy chủ tính.
+  - D. B09: phần thuyết minh bằng lời I–IV, VI (gợi ý sẵn, lưu theo năm — `014_fs_note_texts.sql`, PUT `/reports/financial-notes/texts`);
+    mục 8 thành bảng đối chiếu biến động vốn chủ sở hữu nhiều cột; xuất Excel/PDF theo bố cục mẫu (`FinancialNotesExport`).
+  - E. Tờ khai 01/GTGT: `/tax/vat-return/xml` (chỉ đúng tháng/quý, cần MST) — `Domain/VatReturnXml.cs`; CHƯA đối chiếu XSD chính thức.
+- Kiểm thử: `dotnet test` 115/115 (thêm CostingJobTests 5, FinancialNotesB09Tests 3, VatReturnXmlTests 3, AssetOperationsTests 3,
+  2 bài BCTC); `npx tsc -b` sạch; script API thật t011 (giá thành vụ việc: chung 7,4 tr phân bổ 5,55/1,85 tr, dở dang NVL 1,17 tr,
+  62x về 0 theo vụ việc; tài sản: liên kết, đánh giá lại 1,2 tr/tháng, điều chuyển đúng tháng; B09 Excel/PDF; XML khớp [28]);
+  Playwright 8 ảnh `C:/temp/uicheck/erp/u0*.png`; dọn dữ liệu, baseline 583.527.500 / 48 dòng khớp.
+
+## 2026-12-08 — Claude — ERP: ERP-DOT2-REST (chuyển kho mang lô, chi phí mua về sau cho hàng đã bán, giá trị trả lại hàng mua, HĐĐT USD)
+- Yêu cầu: "tiếp phần còn lại ERP-DOT2-REST".
+- Đã làm:
+  - Migration `010_lots_and_late_costs.sql`: `trade_lines.sold_qty / expensed_cost`; view `lot_moves` (biến động số lượng theo lô × kho).
+  - Chi phí mua về sau (CP): phần ứng với số hàng của dòng nhập đã xuất trước chứng từ CP hạch toán thẳng Nợ 632 (không còn phải
+    chạy Tính lại giá vốn). Số đã xuất: đích danh = đã xuất của lô; FIFO = phần lớp đã tiêu hao; bình quân = phần vượt tồn hiện có.
+    Lô/lớp FIFO chỉ rải phần chi phí vào kho cho các đơn vị còn lại (`TradeRules.LotLayers`) → tính lại tháng không cộng trùng.
+    Ngày hạch toán CP không được trước ngày nhập của dòng nguồn. Tính lại giá vốn tháng dựng lại CP trước, rồi tới TM/HD/TL/XK/CK.
+  - Trả lại hàng mua (TM): xuất kho theo giá nhập thực tế — đích danh theo lô, FIFO theo thứ tự nhập, bình quân có dòng gốc theo
+    giá nhập dòng gốc (gồm chi phí mua phân bổ); chênh lệch với tiền được giảm nợ vào 632.
+  - Chuyển kho (CK): hàng đích danh phải chọn lô, lô đi theo kho; hàng FIFO lấy giá các đơn vị kế tiếp trong hàng đợi.
+    Kiểm tồn lô theo kho sau mỗi lần lưu / xoá / ghi sổ / bỏ ghi sổ (`EnsureLotBalances`). `/inventory/lots` trả tồn lô theo kho;
+    ô chọn lô trên chứng từ chỉ hiện lô đang ở kho của dòng.
+  - HĐĐT ngoại tệ: phát hành thử qua nhà cung cấp giả lập (sandbox) một hoá đơn USD — XML giữ cent (ThTien 361.65, TgTThue 36.17,
+    TgTTTBSo 397.82), PDF tạo được.
+- Kiểm thử: `dotnet test` 100/100 (thêm 3 bài: chi phí về sau vào giá vốn, lớp lô, chênh lệch trả lại hàng mua); `npx tsc -b` sạch;
+  script API thật t010 đúng mọi số (FIFO 600.000/480.000 không đổi sau tính lại, CP 632 120.000, TM 632 10.000, kiểm lô theo kho
+  chặn đúng); Playwright 3 ảnh; dọn dữ liệu (kể cả HĐĐT, thiết lập HĐĐT, MST tạm của đơn vị), baseline 583.527.500 / 48 dòng khớp.
+
+## 2026-12-08 — Claude — ERP: hoàn tất đợt 2 (bảng giá, trả lại theo hoá đơn gốc, FIFO/đích danh, chi phí mua về sau, đơn hàng ngoại tệ)
+- Yêu cầu: "tiếp phần còn lại của đợt 2" (ERP-DOT2-NEXT).
+- Đã làm:
+  - Migration `009_trade_completion.sql`: `price_lists` + `price_list_items` (theo khách/NCC, loại tiền, hiệu lực, bậc số lượng,
+    CK %), `items.cost_method` (average/fifo/specific), `trade_lines.source_line_id / source_opening_id`,
+    `trade_costs.vat_rate / vat_amount`, `orders.currency / exchange_rate`.
+  - Bảng giá bán/mua (`/price-lists`, `/prices/lookup`): ưu tiên bảng riêng của đối tượng → bậc số lượng lớn nhất ≤ SL → hiệu lực
+    mới nhất. HD/MH/đơn hàng tự điền giá khi chọn hàng, đổi SL, đổi khách; sửa tay thì thôi tự điền.
+  - Trả lại theo chứng từ gốc: TL lấy dòng HD (giá vốn = đơn giá vốn dòng HD), TM lấy dòng MH; kiểm cùng đối tượng, không
+    trả quá số còn lại. Chứng từ có dòng bị tham chiếu thì không sửa/xoá/bỏ ghi sổ được.
+  - Giá xuất theo từng mặt hàng: bình quân (như cũ) / FIFO (lớp tồn toàn công ty theo ngày, chi phí mua về sau cộng vào lớp) /
+    đích danh (chọn lô nhập MH/NK/TL hoặc tồn đầu; `/inventory/lots`). Tính lại giá vốn tháng áp đúng phương pháp.
+  - Chứng từ mới CP "Chi phí mua hàng" (Mua hàng › Chi phí mua hàng): lấy dòng MH/NK đã có, nhập chi phí kèm thuế GTGT, phân
+    bổ theo giá trị/số lượng → dòng kho chỉ giá trị; bút toán Nợ TK kho/Có 331, Nợ 1331/Có 331; lên bảng kê mua vào.
+  - Đơn đặt hàng bằng ngoại tệ; lập hoá đơn từ đơn phải cùng loại tiền.
+  - Hoá đơn điện tử ngoại tệ: XML và bản thể hiện PDF giữ 2 số lẻ (trước làm tròn số nguyên).
+- Kiểm thử: `dotnet test` 97/97 (thêm TradeCompletionTests + 1 test XML ngoại tệ); `npx tsc -b` sạch; script API thật
+  (bảng giá, FIFO + CP + tính lại, TL/TM theo gốc, đích danh, bảng kê, đơn USD) đúng số; Playwright 11 ảnh; dọn dữ liệu, so
+  baseline sổ cái 583.527.500 / 48 dòng khớp.
+
+## 2026-12-08 — Claude — ERP: mua bán kho ngoại tệ (HD/TL/MH/TM bằng ngoại tệ, phân bổ chi phí mua, đánh giá chênh lệch tỷ giá)
+- Yêu cầu: "tiếp đợt mua bán kho ngoại tệ" (phần ERP-DOT2-NEXT).
+- Đã làm:
+  - Migration `008_trade_fx.sql`: `trade_lines.net_vnd / vat_vnd / extra_cost` (điền lại cho dữ liệu cũ), `vouchers.cost_method`,
+    bảng `trade_costs` (chi phí mua của chứng từ MH).
+  - Hoá đơn bán, hàng bán trả lại, hoá đơn mua, trả lại hàng mua lập được bằng ngoại tệ: tiền dòng theo số lẻ của loại tiền,
+    quy đổi VND từng dòng (thành tiền sau CK, thuế làm tròn riêng). Phiếu nhập/xuất/chuyển kho chỉ VND. Giá trị kho, giá vốn
+    luôn VND; bút toán phía công nợ/doanh thu/thuế mang nguyên tệ, giá vốn và chi phí mua không có nguyên tệ.
+  - Chi phí mua (vận chuyển, thuế nhập khẩu…) trên MH: tối đa 50 dòng, VND, TK Có + đối tượng riêng; phân bổ theo giá trị hoặc
+    số lượng vào các dòng hàng tồn kho (dòng cuối nhận phần lẻ) → `extra_cost`, cộng vào giá nhập; bút toán Nợ TK kho / Có TK chi phí.
+  - Ghi sổ: dòng không có nguyên tệ trong chứng từ ngoại tệ ghi `ledger_entries.currency = 'VND'` (lỗi tìm ra khi thử thật:
+    cước VND của nhà cung cấp dịch vụ bị coi là chênh lệch đã thực hiện).
+  - Việc cuối kỳ mới "Đánh giá chênh lệch tỷ giá" (chứng từ TG, trước Khấu trừ thuế): số dư ngoại tệ TK tiền, phải thu, phải trả,
+    tạm ứng, vay… theo đối tượng × loại tiền, tỷ giá gần nhất đến cuối tháng; lãi 515, lỗ 635; nguyên tệ đã hết mà còn dư VND là
+    chênh lệch đã thực hiện; nhắc loại tiền thiếu tỷ giá. Dòng sổ của TG gắn loại tiền nhóm để lần sau tính đúng; chạy lại không cộng dồn.
+  - B03 dòng 61 = chênh lệch đánh giá lại tiền (đối ứng giả "#FX" cho chứng từ TG); B03 gián tiếp dòng 04 = −61, dòng 05 cộng
+    lại phần 515 của TG.
+  - Bảng kê hàng hoá, trợ lý AI, bảng kê thuế dùng `net_vnd / vat_vnd`; danh sách chứng từ: cột tiền luôn VND + cột Tiền, Nguyên tệ.
+  - Web: TradeEditor chọn loại tiền + tỷ giá (tự lấy tỷ giá theo ngày), tiền dòng theo số lẻ nguyên tệ, quy đổi VND; khung
+    "Chi phí mua phân bổ vào giá nhập" ở hoá đơn mua; danh sách + dòng chi tiết hiện nguyên tệ/VND/chi phí phân bổ; Thu/Trả tiền
+    từ hoá đơn ngoại tệ điền đúng loại tiền và số nguyên tệ; bước "Đánh giá chênh lệch tỷ giá" ở Thực hiện cuối kỳ.
+- Kiểm:
+  - `dotnet test` 90/90 (thêm 8 bài TradeFxTests: làm tròn 2 số lẻ + quy đổi, bút toán nguyên tệ, phân bổ theo giá trị/số lượng,
+    chặn khi không có dòng hàng, đánh giá lãi/lỗ/đã thực hiện/thiếu tỷ giá, B03 dòng 61 cả hai phương pháp); `npx tsc -b` sạch.
+  - Thử thật trên API (CSDL erp_dev): MH 4.350 USD tỷ giá 25.000 + cước 1.000.001 (NCC002) + thuế NK 400.000 → phân bổ
+    350.000 / 1.050.001; HD 331,1 USD tỷ giá 25.200 = 8.343.720; thu 331,1 USD tỷ giá 25.300; tỷ giá cuối tháng 25.500 →
+    TG: Nợ 1122/Có 515 66.220, Nợ 131/Có 515 33.110 (đã thực hiện), Nợ 635/Có 331 2.175.000; chạy lại cùng số; B03 và B03I
+    cân, dòng 61 = 66.220. Chặn: NK ngoại tệ, chi phí mua ngoài MH, thiếu tỷ giá. Dọn dữ liệu về đúng mốc (sổ 583.527.500, 48 dòng).
+  - Ảnh Playwright `C:/temp/uicheck/erp/r01..r03*.png`, không lỗi console.
+- Còn lại (TODO ERP-DOT2-NEXT): bảng giá theo khách/số lượng; giá vốn hàng trả lại theo hoá đơn gốc; FIFO/đích danh;
+  hoá đơn điện tử ngoại tệ chưa thử lại với dữ liệu mới.
+
+## 2026-12-08 — Claude — ERP: hoàn thiện kế toán (B03 gián tiếp, B09, 4212→4211, TSCĐ ghi tăng/giảm, khấu hao theo ngày, thuế suất dòng thuế ghi tay)
+- Yêu cầu: "tiếp vụ ERP" → người dùng chọn "Hoàn thiện kế toán" (phần còn lại của ERP-DOT3-NEXT).
+- Đã làm:
+  - Migration `007_accounting_completion.sql`: `fixed_assets.prorate_by_day / increase_voucher_id / disposal_voucher_id`,
+    `voucher_lines.vat_rate / vat_base`.
+  - Khấu hao theo ngày (tuỳ tài sản; TSCĐ mới mặc định bật): `PeriodEndRules.DepreciationForMonth` — tháng bắt đầu tính từ
+    ngày bắt đầu, tháng ghi giảm tính đến hết ngày trước ngày ghi giảm. Tài sản cũ giữ trọn tháng (không đổi số đã ghi sổ).
+  - Chứng từ hệ thống mới TS (ghi tăng), GG (ghi giảm), LN (kết chuyển lợi nhuận năm trước). `AssetService`:
+    ghi tăng Nợ TK nguyên giá (+ Nợ 1332/1331 thuế có thuế suất, lên bảng kê mua vào) / Có TK đối ứng; ghi giảm Nợ 214
+    hao mòn luỹ kế + Nợ 811 (hoặc TK chọn) giá trị còn lại / Có TK nguyên giá; CCDC: Nợ TK chi phí phần chưa phân bổ / Có 242.
+    Ghi giảm đòi đã trích đủ các tháng trước, chưa trích tháng ghi giảm trở đi; khấu hao những ngày của tháng ghi giảm được
+    tính sẵn và chạy KH tháng đó ra đúng số. Khoá sửa nguyên giá / ngày ghi giảm… khi đã có chứng từ; xoá tài sản phải huỷ
+    chứng từ trước.
+  - Kết chuyển 4212 → 4211: việc cuối kỳ "retained" chỉ ở tháng 01, chứng từ LN ngày 01/01, số dư 4212 ngày 31/12 năm trước;
+    nhắc nếu năm trước còn TK 5–9 chưa kết chuyển (bỏ 62x).
+  - B03 gián tiếp (`FinancialReports.CashFlowIndirect`, mã B03I): hàm mới BD() (biến động số dư) và CASHOTHER(); đầu tư /
+    tài chính / lãi vay / thuế TNDN đã trả theo phát sinh TK tiền; dòng 16 nhận phần chưa giải thích được nên tiền cuối kỳ
+    luôn khớp sổ, kèm cảnh báo khi khác 0. Chi phí SX chưa tính giá thành (62x) vào dòng 10.
+  - B09 thuyết minh (`Domain/FinancialNotes.cs`, `GET /reports/financial-notes`): 11 bảng — tiền, phải thu/phải trả theo đối
+    tượng (10 lớn nhất + gộp), hàng tồn kho, tăng giảm TSCĐ, thuế, vay, vốn chủ sở hữu, doanh thu, giá vốn & chi phí,
+    chi phí theo yếu tố.
+  - Thuế suất + giá trị chưa thuế ở dòng thuế GTGT ghi tay (Nợ 133 / Có 3331): kiểm 0/5/8/10, quy đổi VND; bảng kê và tờ khai
+    dùng số này; cảnh báo gọi tên chứng từ còn thiếu.
+  - Web: màn B03 gián tiếp, B09 (có In); bước "Kết chuyển lợi nhuận năm trước" ở Thực hiện cuối kỳ tháng 01; nút Ghi tăng /
+    Ghi giảm / Huỷ trên danh mục TSCĐ, CCDC (`screens/period/AssetActions.tsx`, `CatalogSpec.toolbar`); ô Thuế suất / Giá trị
+    chưa thuế dưới dòng thuế trong chứng từ.
+- Kiểm:
+  - `dotnet test` 82/82 (thêm 11 bài AccountingCompletionTests: khấu hao trọn tháng/theo ngày, về đúng 0; 4212→4211;
+    B03 gián tiếp khớp B02 và khớp phương pháp trực tiếp, nghiệp vụ phi tiền tệ vào dòng 16; B09 TSCĐ / công nợ / doanh thu /
+    yếu tố; thuế suất dòng thuế).
+  - API thật (55700): LN27010001 Nợ 4212/Có 4211 57,9tr sau KC 12/2026, B01 cân; TSCĐ thử 31tr/10 tháng từ 11/01: KH 2,1tr →
+    3,1tr, ghi giảm 16/03: hao mòn 6,7tr / còn lại 24,3tr, KH tháng 3 đúng 1,5tr; các chặn (ghi tăng thiếu đối tượng, ghi tăng
+    lại, sửa/xoá chứng từ TS qua /vouchers, đổi nguyên giá, ghi giảm khi đã trích tháng sau, huỷ ghi giảm khi đã trích tháng
+    ghi giảm, xoá tài sản có chứng từ); B03, B03I khớp tiền; B09 đủ 11 bảng; PC thuế 8% lên bảng kê đúng.
+  - Sửa trong lúc kiểm: ngày trong thông báo ra "02-2026" (định dạng theo văn hoá máy) → InvariantCulture; ghi chú 4212 coi
+    621 là "chưa kết chuyển lãi lỗ" → bỏ 62x.
+  - `npx tsc -b`, `vite build` sạch; Playwright 8 ảnh (B03I, B09, cuối kỳ tháng 01, tài sản + 2 hộp thoại, phiếu chi có dòng
+    thuế) — chỉ 1 lỗi 400 là chặn ghi giảm TS002 đúng thiết kế. Dữ liệu thử đã dọn: sổ cái 583.527.500 / 48 dòng như trước.
+
+## 2026-12-07 — Claude — ERP: kết xuất PDF phía máy chủ (khép đợt 4b)
+- Yêu cầu: "Tiếp nhé" — phần còn lại của đợt 4b theo kế hoạch là kết xuất PDF phía máy chủ.
+- Đã làm:
+  - `Infrastructure/Pdf.cs`: PDF bảng dữ liệu dùng chung yêu cầu với Excel (`POST /api/export/pdf`): tên đơn vị, tiêu đề,
+    dòng phụ, đầu cột lặp lại mỗi trang, dòng tổng, chân trang "In lúc … · n dòng · Trang x/y"; bảng rộng tự in khổ
+    ngang và co cột cho vừa trang (cỡ chữ 6,5–8,5). Giới hạn 60 cột, 10.000 dòng (hơn thì dùng Excel).
+  - Font Roboto (Apache 2.0) nhúng trong dll (`Fonts/`, kèm LICENSE) — PDF đúng tiếng Việt cả trên máy chủ Linux.
+  - `Domain/EInvoicePdf.cs` + `GET /api/einvoices/{id}/pdf`: bản thể hiện hoá đơn dựng từ CHÍNH XML đã lưu (người bán,
+    ký hiệu/số, người mua, hàng hoá, tổng theo thuế suất, bằng chữ, mã CQT, mã tra cứu); chữ chìm "BẢN NHÁP",
+    "BẢN THỬ – KHÔNG CÓ GIÁ TRỊ PHÁP LÝ", "ĐÃ HUỶ".
+  - Web: mọi lưới thêm nút và mục chuột phải "Xuất PDF"; màn Hoá đơn điện tử thêm nút PDF, mục "Tải bản thể hiện PDF",
+    nút Tải PDF trong hộp chi tiết.
+- Bản quyền: PDFsharp/MigraDoc **6.5.0 đã chuyển sang AGPL-3.0** (gói tự kiểm "license" và ném lỗi khi chạy). Đã ghim
+  cứng `[6.2.4]` — bản MIT cuối cùng — kèm chú thích trong csproj. Không nâng nếu chưa mua giấy phép thương mại.
+- Kiểm:
+  - `dotnet test` 71/71 (thêm 7 bài PdfExportTests, đọc lại PDF bằng PdfPig: chữ tiếng Việt, định dạng tiền/ngày,
+    dòng tổng, khổ ngang + nhiều trang lặp đầu cột, chặn quá cột/dòng, hoá đơn đủ nội dung, chữ chìm từng trạng thái).
+  - API thật: PDF CĐPS (khổ ngang, tổng khớp sổ), quá 60 cột → 400, PDF hoá đơn nháp và đã phát hành, id lạ → 404.
+    Xem ảnh dựng từ PDF (pypdfium2). Web: tải PDF từ lưới và từ menu hoá đơn, không lỗi console/HTTP.
+  - Sửa trong lúc kiểm: ngày ở chân trang ra "07-12-2026" (dấu "/" trong định dạng bị thay theo văn hoá máy) → định
+    dạng cố định + thêm khẳng định vào test; MigraDoc làm khổ ngang bằng /Rotate (MediaBox vẫn dọc) → đặt thẳng kích
+    thước trang.
+  - Đã dọn dữ liệu thử; CĐPS không đổi.
+
+## 2026-12-07 — Claude — ERP đợt 4b (Hoá đơn điện tử dựng khung, trợ lý AI tra cứu số liệu)
+- Yêu cầu: "Tiếp nhé" sau đợt 4a. Hoá đơn điện tử theo lựa chọn "dựng khung, chưa nối" (không gọi nhà cung cấp thật).
+- Đã làm:
+  - Migration `006_einvoice_ai.sql`: `einvoice_settings` (một dòng / đơn vị; mật khẩu chỉ lưu TÊN biến môi trường),
+    `einvoices` (draft/sent/issued/accepted/error/cancelled; một bản còn hiệu lực / chứng từ; số duy nhất theo
+    mẫu + ký hiệu), `einvoice_events`, `ai_conversations`, `ai_messages` (khối nội dung gốc dạng jsonb).
+  - `Domain/EInvoice.cs`: kiểm tra hoá đơn (gom đủ lỗi: ký hiệu, năm, MST, địa chỉ, dòng hàng…), dựng XML theo cấu trúc
+    HDon/DLHDon/TTChung/NDHDon/TToan, tổng theo thuế suất, số tiền bằng chữ (`VnWords`), SHA-256;
+    lớp `IEInvoiceProvider` với `none` (chưa chọn) và `sandbox` (giả lập, chỉ môi trường thử).
+  - `EInvoiceEndpoints`: cấu hình (quản trị), danh sách HD kèm trạng thái HĐĐT, lập XML, phát hành (khoá advisory,
+    số kế tiếp, ghi ký hiệu/số/ngày vào chứng từ), cập nhật trạng thái, huỷ (bắt buộc lý do), tải XML, nhật ký.
+    Chứng từ đã phát hành không sửa / bỏ ghi sổ / xoá được (`EnsureVoucherEditable` gọi trong TradeService).
+  - Trợ lý AI (`AssistantTools.cs`, `AssistantEndpoints.cs`): Claude Opus 5.5 qua gói `Anthropic` 13.1.0,
+    vòng gọi công cụ chạy trên máy chủ ERP (Messages API) với 9 công cụ CHỈ ĐỌC (tài khoản, phát sinh tháng,
+    kết quả kinh doanh, công nợ, doanh số, tồn kho, chứng từ, lãi lỗ dự án) — giao dịch read-only, timeout 15s,
+    kiểm tham số; bật server-side fallbacks; tối đa 10 vòng; lưu hội thoại; mỗi người một yêu cầu cùng lúc.
+  - Quyền mới `einvoice.issue`, `ai.use`.
+  - Web: `screens/einvoice` (Hoá đơn điện tử, Cấu hình hoá đơn điện tử ở module Bán hàng),
+    `screens/assistant` (module mới Trợ lý AI › Hỏi đáp số liệu: danh sách hội thoại, markdown tối giản an toàn,
+    vết tra cứu, báo khi chưa cấu hình khoá). Hộp xác nhận phát hành cảnh báo khi ngày chứng từ khác ngày lập hoá đơn.
+- Kiểm:
+  - `dotnet test` 64/64 (thêm 11 bài EInvoiceAssistantTests: XML + tổng theo thuế suất + bằng chữ, gom lỗi kiểm tra,
+    đọc số tiếng Việt, giả lập cấp số / mã CQT, chặn tham số công cụ sai, lược đồ công cụ).
+  - API thật: thiếu MST đơn vị → 400; HD nháp → 400; lập lại giữ id; phát hành → số 1; phát hành lại / lập lại → 409;
+    bỏ ghi sổ / xoá HD đã phát hành → 409; huỷ thiếu lý do → 400; xoá HD có HĐĐT đã huỷ → 409; phát hành lại → số 2.
+  - Trợ lý với máy giả lập Messages API (cổng 5199, không tốn tiền): thinking + 3 tool_use song song, khối gửi lại
+    nguyên chữ ký, lỗi công cụ trả `is_error`, hỏi tiếp cùng hội thoại, từ chối (refusal), hội thoại người khác 404,
+    xoá; header beta fallback, effort medium, đủ 9 công cụ. CHƯA gọi Claude thật (máy dev không có khoá).
+  - `npx tsc -b`, `vite build` sạch; Playwright 10 ảnh không lỗi console/HTTP.
+  - Sửa trong lúc kiểm: hộp Phát hành từng lập XML nháp trước khi hỏi (bấm Huỷ vẫn để lại nháp) → lập sau khi đồng ý;
+    `useEffect` trả giá trị của `scrollIntoView`; trợ lý kiểm "đã cấu hình" trước khi kiểm câu hỏi rỗng.
+  - SỰ CỐ: script thử đầu tiên chạy tiếp sau bước lỗi và xoá chứng từ mẫu HD26010001 → đã lập lại đúng số, ngày,
+    dòng hàng, số hoá đơn; CĐPS khớp trước/sau (đầu kỳ 2.200.000.000, PS 583.527.500, cuối kỳ 2.255.612.500).
+    Script thử sau đó dừng ngay khi mã trạng thái không như mong đợi.
+  - Đã dọn dữ liệu thử (HĐĐT, cấu hình, hội thoại, MST tạm của đơn vị); CĐPS không đổi.
+- Chưa làm: nối nhà cung cấp thật, hoá đơn điều chỉnh / thay thế, ký số, PDF hoá đơn, thử trợ lý bằng khoá thật.
+
+## 2026-12-07 — Claude — ERP đợt 4a (Dự án + ngân sách, CRM, hạch toán lương từ HRM, xuất Excel máy chủ)
+- Yêu cầu: "đợt 4". Người dùng chốt chia 4a/4b; hoá đơn điện tử chỉ dựng khung, chưa nối nhà cung cấp (để 4b
+  cùng trợ lý AI tra cứu số liệu).
+- Đã làm:
+  - Migration `005_projects_crm_payroll.sql`: mở rộng `jobs` (khách hàng, phụ trách, giá trị HĐ, trạng thái);
+    `budgets` + `budget_lines` (12 tháng); `crm_opportunities`, `crm_activities`; `payroll_mappings`,
+    `payroll_batches`, `payroll_batch_lines`; `api_keys`.
+  - Chứng từ hệ thống mới **LG** (hạch toán tiền lương). 3 mã quyền mới: `budget.edit`, `crm.view`, `crm.edit`.
+  - `Domain/Payroll.cs`: chuẩn hoá bảng tổng hợp lương theo bộ phận và sinh bút toán (chi phí / 3341, trích
+    BH-KPCĐ phần NLĐ và DN, thuế TNCN 3335, khấu trừ khác 3388); `BudgetRules` (dấu thực hiện theo loại TK).
+  - `PayrollEndpoints`: bộ phận → TK chi phí, bảng lương theo tháng (nhập tay / đọc Excel / HRM gửi), tệp mẫu,
+    khoá API (`X-Api-Key`, lưu SHA-256) cho `POST /api/integrations/payroll`.
+  - `ProjectBudgetEndpoints`: lãi lỗ theo dự án (doanh thu 511/515/711, chi phí 62x/63x/64x/811 gắn vụ việc),
+    chi tiết dự án, ngân sách (một bản đang dùng / năm, gợi ý từ thực hiện năm trước), so sánh ngân sách – thực hiện.
+  - `CrmEndpoints`: cơ hội bán hàng theo giai đoạn, hoạt động chăm sóc, tạo khách hàng từ cơ hội, gắn đơn đặt hàng
+    (→ thành công), tổng quan.
+  - `Infrastructure/Excel.cs` (ClosedXML, MIT) + `POST /api/export/xlsx`: lưới nào cũng có nút Xuất Excel (.xlsx)
+    gửi đúng dòng đang lọc; chặn chèn công thức (ô văn bản mở đầu = + - @ gắn quote prefix).
+  - Web: module mới Tiền lương, Khách hàng (CRM); bỏ "sắp có" ở Dự án. 11 màn mới (`screens/project`,
+    `screens/crm`, `screens/payroll`, `sys/api-keys`); danh mục dự án thêm khách hàng/phụ trách/giá trị/trạng thái;
+    cơ hội → "Lập đơn đặt hàng" mở màn đơn hàng điền sẵn và tự gắn đơn vào cơ hội khi lưu.
+- Kiểm:
+  - `dotnet test` 53/53 (thêm 9 bài PayrollBudgetTests: cân bút toán lương, từ chối bộ phận chưa gắn TK / thực lĩnh
+    lệch / trùng bộ phận, dấu thực hiện ngân sách, Excel đọc lại tệp mẫu, chặn chèn công thức).
+  - API thật (55700): dự án DA-TEST doanh thu 50tr / chi phí 12tr; so sánh ngân sách Q1 đúng; CRM đủ luồng, tạo KH;
+    lương: tệp mẫu → đọc → LG 20 dòng, nhận lại thay chứng từ cũ, bộ phận chưa gắn TK bị từ chối, `/vouchers`
+    không xoá được LG; khoá API đúng 200 / sai 401; xlsx đúng header; CĐPS vẫn cân.
+  - Sửa trong lúc kiểm: `decimal.Round(x, -3)` ném lỗi ở gợi ý ngân sách; quote prefix Excel phải dùng
+    `IncludeQuotePrefix`.
+  - `npx tsc -b` sạch; `vite build` OK; Playwright chụp 16 màn + 4 hộp thoại, không lỗi console/HTTP.
+    Dữ liệu thử đã dọn (CĐPS cân, 0 bảng lương / cơ hội / ngân sách / khoá).
+
+## 2026-12-07 — Claude — ERP đợt 3 (Báo cáo tài chính, cuối kỳ, thuế, tài sản, giá thành)
+- Yêu cầu: "đợt 3" theo docs/KE_HOACH_ERP.md.
+- Đã làm:
+  - Migration `004_period_end.sql`: fixed_assets, period_jobs, depreciation_lines.
+  - 5 loại chứng từ hệ thống: KH, PB, GT, KT, KC. `/vouchers` và `/trade-vouchers` không sửa/xoá được chứng từ cuối kỳ.
+  - `PeriodEndService`: khấu hao, phân bổ, khấu trừ thuế, kết chuyển lãi lỗ, giá thành giản đơn
+    (GT + phiếu NK thành phẩm). Có xem trước, chạy lại, huỷ; báo "cần chạy lại" khi bút toán dự kiến đổi.
+  - Báo cáo tài chính B01/B02/B03 theo công thức chỉ tiêu (`Domain/FinancialReports.cs`), kèm cột so sánh và
+    các kiểm tra 270 = 440, tiền cuối kỳ = sổ, TK chưa vào chỉ tiêu.
+  - Bảng kê GTGT bán ra/mua vào, tờ khai 01/GTGT nháp đối chiếu sổ.
+  - Danh mục TSCĐ/CCDC và bảng tính khấu hao năm.
+  - Web: 16 màn mới, bỏ "sắp có" ở Giá thành / Tài sản / Thuế.
+  - Seed 2 TSCĐ khớp số dư đầu kỳ 2112/2141.
+- Kiểm:
+  - `dotnet test` 44/44 (thêm 12 bài PeriodEndTests; bắt và sửa 3 lỗi: khấu hao sót lẻ tháng cuối,
+    tờ khai sập khi có hàng không chịu thuế, B02 sập khi có phát sinh tiền).
+  - API thật: KH/PB T1–T2, chặn chạy lại tháng trước khi đã có tháng sau; KT; KC đúng lãi; trạng thái cần chạy lại
+    bật/tắt theo số liệu; B01 cân 270 = 440; B02 lãi khớp KC; B03 tiền cuối kỳ khớp sổ; tờ khai [28]/[25] khớp sổ
+    3331/133; giá thành Z = 6tr chia theo hệ số, phiếu NK giá thành bị chặn xoá ở màn kho.
+  - Sửa 2 lỗi nhóm số dư theo đối tượng ở TK không theo dõi đối tượng (cảnh báo sai, chỉ tiêu 153 lệch).
+  - `npx tsc -b` sạch; `vite build` OK; Playwright chụp 12 màn, không lỗi console/HTTP. Dữ liệu thử đã dọn.
+
+## 2026-12-07 — Claude — ERP đợt 2 (Bán hàng, Mua hàng, Tồn kho)
+- Yêu cầu: "đợt 2" theo docs/KE_HOACH_ERP.md.
+- Đã làm: migration `003_trade.sql` (mặt hàng, nhóm hàng, kho, tồn đầu kỳ, đơn hàng SO/PO, dòng hàng,
+  biến động kho); 7 loại chứng từ HD/TL/MH/TM/NK/XK/CK tự sinh bút toán vào lõi kế toán; giá vốn bình
+  quân tức thời khi ghi sổ + tính lại bình quân cuối tháng; chặn tồn âm theo kho; báo cáo nhập xuất tồn,
+  thẻ kho, sổ chi tiết bán hàng (lãi gộp), bảng kê mua vào; web 21 màn mới; dữ liệu mẫu hàng hoá.
+- Kiểm: `dotnet test` 32/32 (thêm 15 bài TradeRulesTests); `npx tsc -b` sạch (39 tệp); `vite build` OK;
+  API thật trên Postgres 55700: số liệu mẫu khớp tính tay (bình quân BAN01 2.225.000, giá vốn HD 44.250.000),
+  sổ cái cân, CĐPS cân, xuất vượt tồn / xoá MH làm âm kho / bỏ ghi sổ CK đều bị chặn, /vouchers không sửa được
+  chứng từ hàng hoá, tính giá T1–T3 OK, tồn đầu kỳ khớp TK 1561; Playwright chụp 12 màn + luồng
+  đơn hàng → hoá đơn → phiếu thu, không lỗi console/HTTP (dữ liệu thử đã xoá).
+
+## 2026-12-07 — Claude — Dựng ERP đợt 1 (lõi kế toán)
+- Yêu cầu: làm phần mềm ERP theo các tính năng trong bộ ảnh tham khảo người dùng cung cấp; công nghệ
+  và font giống HRM; CSDL PostgreSQL. Người dùng chốt: repo riêng, làm lõi kế toán trước, CSDL riêng.
+- Đã làm: API (migration, xác thực, đa đơn vị, danh mục, chứng từ, sổ sách, báo cáo), web (khung
+  menu phân hệ + Ctrl+K, lưới dùng chung, 27 màn), 17 unit test.
+- Kiểm: `dotnet test` 17/17; `npx tsc -b` sạch; `vite build` OK; chạy API thật trên Postgres 55700:
+  cân đối phát sinh cân 3 cặp cột, ngoại tệ quy đổi, khoá sổ chặn xoá, phân quyền 403, chặn dò mật khẩu 429;
+  Playwright chụp 15 màn + luồng lập phiếu thu → sổ quỹ, không lỗi console/HTTP.

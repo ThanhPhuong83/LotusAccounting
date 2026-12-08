@@ -1,0 +1,96 @@
+export type VoucherType = 'PT' | 'PC' | 'BC' | 'BN' | 'PK';
+
+export type VoucherTypeDef = {
+  code: VoucherType;
+  title: string;
+  /** Phía của TK tiền ở đầu phiếu. */
+  side: 'debit' | 'credit' | 'none';
+  defaultAccount: string;
+  bank: boolean;
+  personLabel?: string;
+  reasonLabel: string;
+  printTitle: string;
+  formNo?: string;
+};
+
+export const VOUCHER_TYPES: Record<VoucherType, VoucherTypeDef> = {
+  PT: { code: 'PT', title: 'Phiếu thu tiền mặt', side: 'debit', defaultAccount: '1111', bank: false, personLabel: 'Người nộp tiền', reasonLabel: 'Lý do thu', printTitle: 'PHIẾU THU', formNo: '01-TT' },
+  PC: { code: 'PC', title: 'Phiếu chi tiền mặt', side: 'credit', defaultAccount: '1111', bank: false, personLabel: 'Người nhận tiền', reasonLabel: 'Lý do chi', printTitle: 'PHIẾU CHI', formNo: '02-TT' },
+  BC: { code: 'BC', title: 'Giấy báo có', side: 'debit', defaultAccount: '1121', bank: true, reasonLabel: 'Nội dung thu', printTitle: 'GIẤY BÁO CÓ' },
+  BN: { code: 'BN', title: 'Giấy báo nợ', side: 'credit', defaultAccount: '1121', bank: true, reasonLabel: 'Nội dung chi', printTitle: 'GIẤY BÁO NỢ' },
+  PK: { code: 'PK', title: 'Phiếu kế toán', side: 'none', defaultAccount: '', bank: false, reasonLabel: 'Diễn giải', printTitle: 'PHIẾU KẾ TOÁN' },
+};
+
+/** Chứng từ cuối kỳ do phần mềm tự lập (chỉ xem, in; chạy lại/huỷ ở màn Thực hiện cuối kỳ). */
+const sys = (code: string, title: string): VoucherTypeDef =>
+  ({ code: code as VoucherType, title, side: 'none', defaultAccount: '', bank: false, reasonLabel: 'Diễn giải', printTitle: 'PHIẾU KẾ TOÁN' });
+export const SYSTEM_VOUCHER_TYPES: Record<string, VoucherTypeDef> = {
+  KH: sys('KH', 'Khấu hao TSCĐ'),
+  PB: sys('PB', 'Phân bổ CCDC, chi phí trả trước'),
+  GT: sys('GT', 'Kết chuyển chi phí sản xuất'),
+  KT: sys('KT', 'Khấu trừ thuế GTGT'),
+  KC: sys('KC', 'Kết chuyển lãi lỗ cuối kỳ'),
+  LG: sys('LG', 'Hạch toán tiền lương'),
+  LN: sys('LN', 'Kết chuyển lợi nhuận năm trước'),
+  TS: sys('TS', 'Ghi tăng tài sản'),
+  GG: sys('GG', 'Ghi giảm tài sản'),
+  TG: sys('TG', 'Đánh giá chênh lệch tỷ giá'),
+};
+
+/** Định nghĩa loại chứng từ kế toán (gồm loại hệ thống); loại lạ rơi về Phiếu kế toán để in không lỗi. */
+export function voucherDef(code: string): VoucherTypeDef {
+  return (VOUCHER_TYPES as Record<string, VoucherTypeDef>)[code] ?? SYSTEM_VOUCHER_TYPES[code] ?? { ...VOUCHER_TYPES.PK, code: code as VoucherType };
+}
+
+export type VoucherHeader = {
+  id: number;
+  voucher_type: VoucherType;
+  voucher_no: string;
+  voucher_date: string;
+  posting_date: string;
+  partner_id: number | null;
+  partner_code?: string | null;
+  partner_name: string | null;
+  partner_address?: string | null;
+  contact_person: string | null;
+  description: string | null;
+  currency: string;
+  exchange_rate: number;
+  bank_account_id?: number | null;
+  bank_code?: string | null;
+  bank_account_no?: string | null;
+  bank_name?: string | null;
+  header_account: string | null;
+  total_amount: number;
+  total_amount_vnd: number;
+  attachments_count: number;
+  status: 'draft' | 'posted';
+  created_by_name?: string | null;
+  posted_by_name?: string | null;
+};
+
+export type VoucherLine = {
+  id?: number;
+  line_no?: number;
+  debit_account: string | null;
+  debit_account_name?: string | null;
+  credit_account: string | null;
+  credit_account_name?: string | null;
+  amount: number | null;
+  amount_vnd?: number;
+  description: string | null;
+  partner_id: number | null;
+  partner_code?: string | null;
+  partner_name?: string | null;
+  job_id: number | null;
+  job_code?: string | null;
+  /** Dòng thuế GTGT ghi tay (Nợ 133 / Có 3331): thuế suất % và giá trị chưa thuế. */
+  vat_rate?: number | null;
+  vat_base?: number | null;
+};
+
+/** Dòng hạch toán thuế GTGT ghi tay — khớp VoucherRules.IsVatLine phía máy chủ. */
+export const isVatLine = (debit: string | null, credit: string | null) =>
+  (!!debit?.startsWith('133') && !credit?.startsWith('3331')) || (!!credit?.startsWith('3331') && !debit?.startsWith('133'));
+
+export type VoucherDetail = { header: VoucherHeader; lines: VoucherLine[] };

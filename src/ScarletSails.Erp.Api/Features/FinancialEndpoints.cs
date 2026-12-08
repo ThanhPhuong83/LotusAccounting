@@ -1,0 +1,402 @@
+using System.Data;
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+/// <summary>Đợt 3: báo cáo tài chính B01/B02/B03 và thuế GTGT (bảng kê, tờ khai nháp).</summary>
+public static class FinancialEndpoints
+{
+    public static void Map(RouteGroupBuilder api)
+    {
+        var r = api.MapGroup("/reports").RequireAuthorization().CompanyScope().RequirePerm(Perm.ReportView);
+        r.MapGet("/financial", Financial);
+        r.MapGet("/financial/pdf", (HttpContext ctx, Db db, string code, DateTime from, DateTime to) => FinancialFile(ctx, db, code, from, to, "pdf"));
+        r.MapGet("/financial/xlsx", (HttpContext ctx, Db db, string code, DateTime from, DateTime to) => FinancialFile(ctx, db, code, from, to, "xlsx"));
+        r.MapGet("/financial-notes", Notes);
+        r.MapGet("/financial-notes/xlsx", async (HttpContext ctx, Db db, DateTime from, DateTime to)
+            => Results.File(FinancialNotesExport.Excel(await NotesDoc(ctx, db, from, to)), Excel.ContentType, $"thuyet-minh-bctc-{to:yyyy-MM-dd}.xlsx"));
+        r.MapGet("/financial-notes/pdf", async (HttpContext ctx, Db db, DateTime from, DateTime to)
+            => Results.File(FinancialNotesExport.PdfFile(await NotesDoc(ctx, db, from, to)), Pdf.ContentType, $"thuyet-minh-bctc-{to:yyyy-MM-dd}.pdf"));
+        r.MapPut("/financial-notes/texts", SaveNoteTexts).RequirePerm(Perm.VoucherPost);
+
+        var t = api.MapGroup("/tax").RequireAuthorization().CompanyScope().RequirePerm(Perm.ReportView);
+        t.MapGet("/vat-list", async (HttpContext ctx, Db db, string side, DateTime from, DateTime to) =>
+        {
+            CheckRange(from, to);
+            if (side is not ("out" or "in")) throw new ErpException("Bảng kê không hợp lệ.");
+            await using var conn = await db.OpenAsync();
+            var rows = await VatRows(conn, ctx.CompanyId(), side, from, to);
+            var groups = rows.GroupBy(x => x.VatRate).OrderBy(g => g.Key is null ? -1 : g.Key)
+                .Select(g => new { vat_rate = g.Key, net = g.Sum(x => x.Net), vat = g.Sum(x => x.Vat), count = g.Count() });
+            return Results.Ok(new
+            {
+                rows = rows.Select(x => new
+                {
+                    voucher_id = x.VoucherId, voucher_type = x.VoucherType, voucher_no = x.VoucherNo, voucher_date = x.VoucherDate,
+                    invoice_series = x.InvoiceSeries, invoice_no = x.InvoiceNo, invoice_date = x.InvoiceDate,
+                    partner_name = x.PartnerName, tax_code = x.TaxCode, description = x.Description,
+                    vat_rate = x.VatRate, net = x.Net, vat = x.Vat, manual = x.Manual,
+                }),
+                groups,
+                total_net = rows.Sum(x => x.Net),
+                total_vat = rows.Sum(x => x.Vat),
+            });
+        });
+
+        t.MapGet("/vat-return", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
+        {
+            CheckRange(from, to);
+            await using var conn = await db.OpenAsync();
+            var (values, warnings) = await VatReturnData(conn, ctx.CompanyId(), from, to);
+            return Results.Ok(new { values, warnings, note = "Tờ khai nháp để đối chiếu. Tệp XML cần thử nhập vào phần mềm hỗ trợ kê khai và đối chiếu trước khi nộp." });
+        });
+
+        // Tệp XML để nhập vào phần mềm hỗ trợ kê khai (cần thử nhập trước khi dùng thật — xem VatReturnXml).
+        t.MapGet("/vat-return/xml", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
+        {
+            CheckRange(from, to);
+            var companyId = ctx.CompanyId();
+            VatReturnXml.PeriodOf(from, to);
+            await using var conn = await db.OpenAsync();
+            var (values, _) = await VatReturnData(conn, companyId, from, to);
+            var c = await conn.QuerySingleAsync<(string? Name, string? Address, string? TaxCode)>(
+                "select name, address, tax_code from companies where id = @companyId", new { companyId });
+            var xml = VatReturnXml.Build(new VatTaxpayer(c.TaxCode ?? "", c.Name ?? "", c.Address), from, to, values, DateTime.Now);
+            var (kind, period) = VatReturnXml.PeriodOf(from, to);
+            var name = $"01GTGT-{c.TaxCode?.Trim()}-{(kind == "M" ? "T" : "Q")}{period.Replace('/', '-')}.xml";
+            return Results.File(System.Text.Encoding.UTF8.GetBytes(xml), "application/xml", name);
+        });
+    }
+
+    private static async Task<(Dictionary<string, decimal> Values, List<string> Warnings)> VatReturnData(IDbConnection conn, int companyId, DateTime from, DateTime to)
+    {
+        var outRows = await VatRows(conn, companyId, "out", from, to);
+        var inRows = await VatRows(conn, companyId, "in", from, to);
+        // Số thuế còn được khấu trừ kỳ trước chuyển sang = dư Nợ TK 133 trước kỳ.
+        var carry = await conn.ExecuteScalarAsync<decimal>("""
+            select greatest(0, coalesce(sum(d), 0)) from (
+                select debit - credit as d from opening_balances where company_id = @companyId and account like '133%'
+                union all
+                select debit - credit from ledger_entries where company_id = @companyId and account like '133%' and posting_date < @from::date
+            ) x
+            """, new { companyId, from = from.Date });
+        // Thuế đầu vào của kỳ = phát sinh trong kỳ; bỏ bút toán khấu trừ (KT) vì đó là bù trừ, không phải mua vào.
+        // Dòng thuế ghi tay chưa nhập thuế suất: tạm tính vào nhóm 8%, 10%.
+        var outByRate = outRows.Select(x => (x.Manual && x.VatRate is null ? 10m : x.VatRate, x.Net, x.Vat));
+        var values = PeriodEndRules.VatReturn(carry, inRows.Sum(x => x.Net), inRows.Sum(x => x.Vat), outByRate);
+        var warnings = new List<string>();
+        var outNoRate = outRows.Where(x => x.Manual && x.VatRate is null).Select(x => x.VoucherNo).Distinct().ToList();
+        var inNoBase = inRows.Where(x => x.Manual && x.Net == 0).Select(x => x.VoucherNo).Distinct().ToList();
+        if (outNoRate.Count > 0)
+            warnings.Add($"Thuế đầu ra ghi tay chưa nhập thuế suất ({Few(outNoRate)}): đã tạm cộng vào chỉ tiêu [33], doanh số chưa thuế bằng 0 — mở chứng từ nhập thuế suất và giá trị chưa thuế ở dòng thuế.");
+        if (inNoBase.Count > 0)
+            warnings.Add($"Thuế đầu vào ghi tay chưa nhập giá trị chưa thuế ({Few(inNoBase)}): chỉ tiêu [23] thiếu phần này.");
+        var ledger = await conn.QuerySingleAsync<(decimal Out, decimal In)>("""
+            select coalesce(sum(credit - debit) filter (where account like '3331%'), 0),
+                   coalesce(sum(debit - credit) filter (where account like '133%'), 0)
+            from ledger_entries where company_id = @companyId and posting_date between @from::date and @to::date
+              and voucher_type not in ('KT', 'KC')
+            """, new { companyId, from = from.Date, to = to.Date });
+        if (ledger.Out != values["28"]) warnings.Add($"Thuế đầu ra trên sổ TK 3331 ({FinancialReports.Fmt(ledger.Out)}) khác tờ khai [28] ({FinancialReports.Fmt(values["28"])}).");
+        if (ledger.In != values["25"]) warnings.Add($"Thuế đầu vào trên sổ TK 133 ({FinancialReports.Fmt(ledger.In)}) khác tờ khai [25] ({FinancialReports.Fmt(values["25"])}).");
+        return (values, warnings);
+    }
+
+    private static string Few(List<string> nos) => string.Join(", ", nos.Take(5)) + (nos.Count > 5 ? $" và {nos.Count - 5} chứng từ khác" : "");
+
+    private static void CheckRange(DateTime from, DateTime to)
+    {
+        if (to < from) throw new ErpException("Đến ngày phải sau Từ ngày.");
+        if ((to - from).TotalDays > 3700) throw new ErpException("Khoảng thời gian tối đa 10 năm.");
+    }
+
+    // ---------------------------------------------------------------- báo cáo tài chính
+
+    private static async Task<IResult> Financial(HttpContext ctx, Db db, string code, DateTime from, DateTime to)
+    {
+        var r = await BuildFinancial(ctx, db, code, from, to);
+        return Results.Ok(new
+        {
+            code = r.Code, title = r.Title, current_label = r.CurrentLabel, previous_label = r.PreviousLabel,
+            lines = r.Lines.Select(l => new
+            {
+                code = l.Code, name = l.Name, level = l.Level, bold = l.Bold, note = l.Note, formula = l.Formula,
+                current = l.Code.Length > 0 ? r.Current.GetValueOrDefault(l.Code) : (decimal?)null,
+                previous = l.Code.Length > 0 ? r.Previous.GetValueOrDefault(l.Code) : (decimal?)null,
+            }),
+            warnings = r.Warnings, check = r.Check, disclaimer = FinancialReports.Disclaimer,
+        });
+    }
+
+    /// <summary>Bản in B01/B02/B03 theo bố cục mẫu: PDF hoặc Excel.</summary>
+    private static async Task<IResult> FinancialFile(HttpContext ctx, Db db, string code, DateTime from, DateTime to, string kind)
+    {
+        var r = await BuildFinancial(ctx, db, code, from, to);
+        await using var conn = await db.OpenAsync();
+        var c = await conn.QuerySingleAsync<(string? Name, string? Address, string? TaxCode, string? Director, string? Chief)>(
+            "select name, address, tax_code, director, chief_accountant from companies where id = @id", new { id = ctx.CompanyId() });
+        var doc = new FsPrint(c.Name, c.Address, c.TaxCode, c.Director, c.Chief, r.Code, r.Title, from.Date, to.Date, r.CurrentLabel, r.PreviousLabel,
+            r.Lines.Select(l => new FsPrintLine(l.Code, l.Name, l.Level, l.Bold, l.Note,
+                l.Code.Length > 0 ? r.Current.GetValueOrDefault(l.Code) : null, l.Code.Length > 0 ? r.Previous.GetValueOrDefault(l.Code) : null)).ToList());
+        var name = $"{r.Code}_{to:yyyy-MM-dd}";
+        return kind == "pdf"
+            ? Results.File(FinancialStatementPrint.Pdf(doc), Pdf.ContentType, name + ".pdf")
+            : Results.File(FinancialStatementPrint.Excel(doc), Excel.ContentType, name + ".xlsx");
+    }
+
+    private sealed record FsResult(string Code, string Title, string CurrentLabel, string PreviousLabel, List<FsLine> Lines,
+        Dictionary<string, decimal> Current, Dictionary<string, decimal> Previous, List<string> Warnings, object? Check);
+
+    private static async Task<FsResult> BuildFinancial(HttpContext ctx, Db db, string code, DateTime from, DateTime to)
+    {
+        var companyId = ctx.CompanyId();
+        CheckRange(from, to);
+        var lines = FinancialReports.Template(code);
+        await using var conn = await db.OpenAsync();
+        var startDate = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId });
+
+        Dictionary<string, decimal> current, previous;
+        string curLabel, prevLabel;
+        var warnings = new List<string>();
+        object? check = null;
+
+        if (code == "B01")
+        {
+            var cur = await BalancesAt(conn, companyId, to);
+            // Cột so sánh: số đầu năm (cuối ngày trước 01/01 của năm báo cáo).
+            var yearStart = new DateTime(to.Year, 1, 1);
+            var prev = await BalancesAt(conn, companyId, yearStart.AddDays(-1));
+            current = FinancialReports.Evaluate(lines, new FsData(cur, []));
+            previous = FinancialReports.Evaluate(lines, new FsData(prev, []));
+            curLabel = $"Số cuối kỳ ({to:dd'/'MM'/'yyyy})";
+            prevLabel = yearStart <= startDate ? "Số đầu năm (số dư đầu kỳ)" : $"Số đầu năm (01/01/{to.Year})";
+            var unmapped = FinancialReports.UnmappedAccounts(lines, cur);
+            if (unmapped.Count > 0) warnings.Add($"TK có số dư chưa đưa vào chỉ tiêu nào: {string.Join(", ", unmapped)}.");
+            static bool Production(string a) => a.StartsWith("621") || a.StartsWith("622") || a.StartsWith("623") || a.StartsWith("627");
+            var production = cur.Where(b => Production(b.Account)).Sum(b => b.NetDebit);
+            var notClosed = cur.Where(b => b.Account[0] is >= '5' and <= '9' && !Production(b.Account))
+                .GroupBy(b => b.Account).Where(g => g.Sum(b => b.NetDebit) != 0).Select(g => g.Key).OrderBy(a => a).ToList();
+            if (production != 0)
+                warnings.Add($"TK 621/622/627 còn số dư {FinancialReports.Fmt(production)}: chưa tính giá thành, số này đang được trừ tạm vào lợi nhuận chưa phân phối.");
+            if (notClosed.Count > 0)
+                warnings.Add($"TK {string.Join(", ", notClosed)} còn số dư: chưa kết chuyển lãi lỗ cuối kỳ (đã cộng tạm vào lợi nhuận chưa phân phối).");
+            check = new { assets = current.GetValueOrDefault("270"), sources = current.GetValueOrDefault("440"), balanced = current.GetValueOrDefault("270") == current.GetValueOrDefault("440") };
+        }
+        else
+        {
+            // Bỏ bút toán kết chuyển cuối kỳ: phát sinh doanh thu/chi phí là số trước kết chuyển.
+            var exclude = new[] { "KC" };
+            var cur = await Movements(conn, companyId, from, to, exclude);
+            var pFrom = from.AddYears(-1);
+            var pTo = to.AddYears(-1);
+            var prev = await Movements(conn, companyId, pFrom, pTo, exclude);
+            decimal curOpen = 0, prevOpen = 0;
+            FsData curData = new([], cur), prevData = new([], prev);
+            if (code is "B03" or "B03I")
+            {
+                var curStart = await BalancesAt(conn, companyId, from.AddDays(-1));
+                var prevStart = await BalancesAt(conn, companyId, pFrom.AddDays(-1));
+                curOpen = Cash(curStart);
+                prevOpen = Cash(prevStart);
+                if (code == "B03I")
+                {
+                    // Gián tiếp cần biến động số dư (BD) giữa đầu kỳ và cuối kỳ.
+                    curData = new FsData(await BalancesAt(conn, companyId, to), cur, curStart);
+                    prevData = new FsData(await BalancesAt(conn, companyId, pTo), prev, prevStart);
+                }
+            }
+            current = FinancialReports.Evaluate(lines, curData, curOpen);
+            previous = FinancialReports.Evaluate(lines, prevData, prevOpen);
+            curLabel = $"Kỳ này ({from:dd'/'MM'/'yyyy} – {to:dd'/'MM'/'yyyy})";
+            prevLabel = $"Cùng kỳ năm trước ({pFrom:dd'/'MM'/'yyyy} – {pTo:dd'/'MM'/'yyyy})";
+            if (pTo < startDate) prevLabel += " — trước ngày bắt đầu dùng phần mềm";
+            if (code is "B03" or "B03I")
+            {
+                var actual = Cash(await BalancesAt(conn, companyId, to));
+                check = new { computed = current.GetValueOrDefault("70"), actual, balanced = current.GetValueOrDefault("70") == actual };
+                if (current.GetValueOrDefault("70") != actual)
+                    warnings.Add($"Tiền cuối kỳ theo báo cáo ({FinancialReports.Fmt(current.GetValueOrDefault("70"))}) khác số dư TK tiền ({FinancialReports.Fmt(actual)}).");
+                if (code == "B03I" && current.GetValueOrDefault("16") != 0)
+                    warnings.Add($"Dòng 16 có {FinancialReports.Fmt(current.GetValueOrDefault("16"))}: phần dòng tiền kinh doanh chưa giải thích được bằng biến động số dư " +
+                        "(mua TSCĐ / vay chưa qua tiền, thu chi TK chưa phân loại…). Kế toán rà soát và điều chỉnh khi lập báo cáo chính thức.");
+            }
+            else
+            {
+                check = new { profit = current.GetValueOrDefault("60") };
+            }
+        }
+
+        var title = code switch
+        {
+            "B01" => "Báo cáo tình hình tài chính",
+            "B02" => "Báo cáo kết quả hoạt động kinh doanh",
+            "B03I" => "Báo cáo lưu chuyển tiền tệ (phương pháp gián tiếp)",
+            _ => "Báo cáo lưu chuyển tiền tệ (phương pháp trực tiếp)",
+        };
+        return new FsResult(code, title, curLabel, prevLabel, lines.ToList(), current, previous, warnings, check);
+    }
+
+    /// <summary>Thuyết minh BCTC (B09): phần lời đã soạn (hoặc gợi ý) và các bảng số liệu chi tiết.</summary>
+    private static async Task<IResult> Notes(HttpContext ctx, Db db, DateTime from, DateTime to)
+    {
+        var d = await NotesDoc(ctx, db, from, to);
+        return Results.Ok(new
+        {
+            title = "Thuyết minh báo cáo tài chính",
+            year = to.Year,
+            texts = d.Texts.Select(x => new { key = x.Key, no = x.No, title = x.Title, content = x.Content, is_default = x.IsDefault, after = x.After }),
+            tables_part = new { no = FinancialNotes.TablesPartNo, title = FinancialNotes.TablesPartTitle },
+            sections = d.Sections.Select(x => new
+            {
+                no = x.No, title = x.Title, columns = x.Columns, note = x.Note,
+                rows = x.Rows.Select(r => new { label = r.Label, values = r.Values, bold = r.Bold, level = r.Level }),
+            }),
+            disclaimer = FinancialNotes.Disclaimer,
+        });
+    }
+
+    private static async Task<NotesDocument> NotesDoc(HttpContext ctx, Db db, DateTime from, DateTime to)
+    {
+        var companyId = ctx.CompanyId();
+        CheckRange(from, to);
+        await using var conn = await db.OpenAsync();
+        var accounts = (await conn.QueryAsync<(string Code, string Name)>(
+            "select code, name from accounts where company_id = @companyId", new { companyId })).ToDictionary(a => a.Code, a => a.Name);
+        var partners = (await conn.QueryAsync<(int Id, string Name)>(
+            "select id, name from partners where company_id = @companyId", new { companyId })).ToDictionary(p => p.Id, p => p.Name);
+        // Phần năm trước của bảng vốn CSH chỉ lập khi cả kỳ so sánh nằm sau ngày bắt đầu dùng phần mềm (trước đó chỉ có số dư đầu kỳ).
+        var startDate = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId });
+        var hasPrev = from.AddYears(-1).Date >= startDate.Date;
+        var input = new NoteInput(accounts, partners,
+            await BalancesAt(conn, companyId, from.AddDays(-1)),
+            await BalancesAt(conn, companyId, to),
+            await NoteMovements(conn, companyId, from, to),
+            await NoteMovements(conn, companyId, from.AddYears(-1), to.AddYears(-1)),
+            hasPrev ? await BalancesAt(conn, companyId, from.AddYears(-1).AddDays(-1)) : null,
+            hasPrev ? await BalancesAt(conn, companyId, to.AddYears(-1)) : null);
+        var saved = (await conn.QueryAsync<(string Part, string Content)>(
+            "select part, content from fs_note_texts where company_id = @companyId and year = @year", new { companyId, year = to.Year }))
+            .ToDictionary(x => x.Part, x => x.Content);
+        var company = await conn.QuerySingleAsync<(string? Name, string? Address, string? TaxCode)>(
+            "select name, address, tax_code from companies where id = @companyId", new { companyId });
+        var texts = FinancialNotes.TextParts.Select(p => saved.TryGetValue(p.Key, out var c)
+            ? new NoteText(p.Key, p.No, p.Title, c, false, p.After)
+            : new NoteText(p.Key, p.No, p.Title, FinancialNotes.DefaultText(p.Key), true, p.After)).ToList();
+        return new NotesDocument(company.Name, company.Address, company.TaxCode, from.Date, to.Date, texts, FinancialNotes.Build(input));
+    }
+
+    public sealed record NoteTextItem(string Key, string? Content);
+    public sealed record NoteTextsInput(int Year, List<NoteTextItem> Items);
+
+    /// <summary>Lưu phần thuyết minh bằng lời của năm; nội dung trống = trở về nội dung gợi ý.</summary>
+    private static async Task<IResult> SaveNoteTexts(HttpContext ctx, Db db, NoteTextsInput input)
+    {
+        var companyId = ctx.CompanyId();
+        if (input.Year is < 2000 or > 2100) throw new ErpException("Năm không hợp lệ.");
+        var keys = FinancialNotes.TextParts.Select(p => p.Key).ToHashSet();
+        foreach (var it in input.Items ?? [])
+        {
+            if (!keys.Contains(it.Key)) throw new ErpException($"Không có phần thuyết minh \"{it.Key}\".");
+            if ((it.Content?.Length ?? 0) > 20_000) throw new ErpException("Mỗi phần thuyết minh tối đa 20.000 ký tự.");
+        }
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        foreach (var it in input.Items ?? [])
+        {
+            var content = it.Content?.Trim();
+            if (string.IsNullOrEmpty(content))
+                await conn.ExecuteAsync("delete from fs_note_texts where company_id = @companyId and year = @year and part = @key",
+                    new { companyId, year = input.Year, key = it.Key }, tx);
+            else
+                await conn.ExecuteAsync("""
+                    insert into fs_note_texts (company_id, year, part, content, updated_by) values (@companyId, @year, @key, @content, @userId)
+                    on conflict (company_id, year, part) do update set content = excluded.content, updated_by = excluded.updated_by, updated_at = now()
+                    """, new { companyId, year = input.Year, key = it.Key, content, userId = ctx.UserId() }, tx);
+        }
+        await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "fs-notes", null, $"B09 {input.Year}");
+        await tx.CommitAsync();
+        return Results.Ok();
+    }
+
+    private static async Task<List<NoteMovement>> NoteMovements(IDbConnection conn, int companyId, DateTime from, DateTime to)
+        => (await conn.QueryAsync<NoteMovement>("""
+            select account as "Account", contra_account as "Contra", voucher_type = 'KC' as "Closing", sum(debit) as "Debit", sum(credit) as "Credit"
+            from ledger_entries
+            where company_id = @companyId and posting_date between @from::date and @to::date
+            group by account, contra_account, voucher_type = 'KC'
+            """, new { companyId, from = from.Date, to = to.Date })).ToList();
+
+    private static decimal Cash(IEnumerable<FsBalance> b)
+        => b.Where(x => x.Account.StartsWith("111") || x.Account.StartsWith("112") || x.Account.StartsWith("113")).Sum(x => x.NetDebit);
+
+    private static async Task<List<FsBalance>> BalancesAt(IDbConnection conn, int companyId, DateTime date)
+        => (await conn.QueryAsync<FsBalance>("""
+            -- Chỉ TK theo dõi đối tượng (131, 331…) mới tách dư Nợ/Có theo đối tượng; TK khác (3331, 511…) gộp một số dư
+            -- dù dòng sổ có ghi đối tượng, nếu không bút toán khấu trừ/kết chuyển (không đối tượng) sẽ làm lệch hai bên.
+            select x.account as "Account", nullif(case when a.track_partner then x.partner_id else 0 end, 0) as "PartnerId", sum(x.d) as "NetDebit" from (
+                select account, coalesce(partner_id, 0) as partner_id, debit - credit as d from opening_balances where company_id = @companyId
+                union all
+                select account, coalesce(partner_id, 0), debit - credit from ledger_entries
+                where company_id = @companyId and posting_date <= @date::date
+            ) x left join accounts a on a.company_id = @companyId and a.code = x.account
+            group by x.account, case when a.track_partner then x.partner_id else 0 end having sum(x.d) <> 0
+            """, new { companyId, date = date.Date })).ToList();
+
+    private static async Task<List<FsMovement>> Movements(IDbConnection conn, int companyId, DateTime from, DateTime to, string[] excludeTypes)
+        => (await conn.QueryAsync<FsMovement>("""
+            -- Bút toán đánh giá chênh lệch tỷ giá (TG) mang đối ứng giả "#FX": B03 tách vào dòng 61.
+            select account as "Account", case when voucher_type = 'TG' then '#FX' else contra_account end as "Contra",
+                   sum(debit) as "Debit", sum(credit) as "Credit"
+            from ledger_entries
+            where company_id = @companyId and posting_date between @from::date and @to::date and not (voucher_type = any(@excludeTypes))
+            group by 1, 2
+            """, new { companyId, from = from.Date, to = to.Date, excludeTypes })).ToList();
+
+    // ---------------------------------------------------------------- thuế GTGT
+
+    private sealed record VatRow(long VoucherId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? InvoiceSeries,
+        string? InvoiceNo, DateTime? InvoiceDate, string? PartnerName, string? TaxCode, string? Description, decimal? VatRate,
+        decimal Net, decimal Vat, bool Manual);
+
+    /// <summary>
+    /// Bảng kê hoá đơn: chứng từ bán (HD, trả lại TL ghi âm) / mua (MH, trả lại TM ghi âm) đã ghi sổ, gộp theo hoá đơn × thuế suất;
+    /// cộng các dòng hạch toán tay Có 3331 / Nợ 133 ở chứng từ khác (trừ bút toán khấu trừ, kết chuyển).
+    /// </summary>
+    private static async Task<List<VatRow>> VatRows(IDbConnection conn, int companyId, string side, DateTime from, DateTime to)
+    {
+        var (plus, minus, acc, accSide) = side == "out" ? ("HD", "TL", "3331%", "credit_account") : ("MH", "TM", "133%", "debit_account");
+        var otherSide = side == "out" ? "debit_account" : "credit_account";
+        var trade = await conn.QueryAsync<VatRow>("""
+            select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
+                   v.invoice_series as "InvoiceSeries", v.invoice_no as "InvoiceNo", v.invoice_date::timestamp as "InvoiceDate",
+                   coalesce(v.partner_name, p.name) as "PartnerName", p.tax_code as "TaxCode", v.description as "Description",
+                   l.vat_rate as "VatRate",
+                   sum(l.net_vnd) * case when v.voucher_type = @minus then -1 else 1 end as "Net",
+                   sum(l.vat_vnd) * case when v.voucher_type = @minus then -1 else 1 end as "Vat",
+                   false as "Manual"
+            from vouchers v join trade_lines l on l.voucher_id = v.id
+            left join partners p on p.id = v.partner_id
+            where v.company_id = @companyId and v.status = 'posted' and v.voucher_type in (@plus, @minus)
+              and v.posting_date between @from::date and @to::date
+            group by v.id, p.name, p.tax_code, l.vat_rate
+            order by v.posting_date, v.voucher_no
+            """, new { companyId, plus, minus, from = from.Date, to = to.Date });
+        var manual = await conn.QueryAsync<VatRow>($"""
+            select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
+                   v.invoice_series as "InvoiceSeries", v.invoice_no as "InvoiceNo", v.invoice_date::timestamp as "InvoiceDate",
+                   coalesce(v.partner_name, p.name) as "PartnerName", p.tax_code as "TaxCode", coalesce(l.description, v.description) as "Description",
+                   l.vat_rate as "VatRate", coalesce(sum(l.vat_base), 0) as "Net", sum(l.amount_vnd) as "Vat", true as "Manual"
+            from vouchers v join voucher_lines l on l.voucher_id = v.id
+            left join partners p on p.id = coalesce(l.partner_id, v.partner_id)
+            where v.company_id = @companyId and v.status = 'posted'
+              and v.voucher_type not in ('HD', 'TL', 'MH', 'TM', 'KT', 'KC')
+              and l.{accSide} like @acc and l.{otherSide} not like @acc
+              and v.posting_date between @from::date and @to::date
+            group by v.id, p.name, p.tax_code, coalesce(l.description, v.description), l.vat_rate
+            order by v.posting_date, v.voucher_no
+            """, new { companyId, acc, from = from.Date, to = to.Date });
+        return trade.Concat(manual).ToList();
+    }
+}

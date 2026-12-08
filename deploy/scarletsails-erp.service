@@ -1,0 +1,23 @@
+[Unit]
+Description=Scarlet Sails ERP API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=scarletsails
+Group=scarletsails
+WorkingDirectory=/opt/scarletsails-erp/current/api
+EnvironmentFile=/etc/scarletsails-erp/erp.env
+ExecStart=/usr/bin/dotnet /opt/scarletsails-erp/current/api/ScarletSails.Erp.Api.dll
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=30
+# Hạn chế quyền tiến trình
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

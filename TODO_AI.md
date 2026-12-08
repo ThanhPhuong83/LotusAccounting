@@ -1,0 +1,34 @@
+# TODO
+
+- [ ] ERP-TT99: kế toán trưởng rà soát hệ thống TK mẫu theo TT99/2025.
+- [x] ERP-DOT2: Bán hàng, Mua hàng, Tồn kho (07/12/2026).
+- [x] ERP-DOT2-FX (08/12/2026): HD/TL/MH/TM bằng ngoại tệ, phân bổ chi phí mua vào giá kho, đánh giá chênh lệch tỷ giá cuối tháng
+      (chứng từ TG) + B03 dòng 61.
+- [x] ERP-DOT2-NEXT (08/12/2026): bảng giá theo khách/số lượng, trả lại theo hoá đơn gốc, FIFO/đích danh, chi phí mua về sau
+      (chứng từ CP cho MH/NK), đơn hàng ngoại tệ, XML/PDF hoá đơn điện tử ngoại tệ giữ số lẻ.
+- [x] ERP-DOT2-REST (08/12/2026): chuyển kho mang lô đích danh / giá FIFO, chi phí mua về sau cho hàng đã bán vào 632 ngay,
+      trả lại hàng mua theo giá nhập thực tế, HĐĐT USD phát hành thử qua sandbox.
+  - Đã làm 08/12: giá xuất theo từng kho (tuỳ chọn đơn vị, migration 015); TM hàng FIFO có dòng gốc lấy đúng phần cuối lô gốc.
+  - Còn: chi phí mua về sau phân bổ cho dòng nhập FIFO đã trả lại một phần → đang chặn (hạch toán bằng phiếu kế toán).
+- [x] ERP-DOT3: BCTC B01/B02/B03, cuối kỳ tự động, thuế GTGT, TSCĐ/CCDC, giá thành giản đơn (07/12/2026).
+- [x] ERP-ACC-COMPLETE (08/12/2026): B03 gián tiếp, B09 (bảng số liệu), 4212→4211, khấu hao theo ngày, chứng từ ghi tăng/giảm
+      tài sản, thuế suất dòng thuế ghi tay.
+- [x] ERP-DOT3-NEXT (08/12/2026): dự phòng B01 theo loại + B03I dòng 11 bỏ mua TSDH chưa trả; TSCĐ liên kết chứng từ mua,
+      đánh giá lại, điều chuyển; giá thành theo vụ việc / hệ số / định mức / dở dang NVL; B09 phần lời + vốn CSH nhiều cột + Excel/PDF;
+      XML tờ khai 01/GTGT.
+  - Đã làm thêm 08/12: giá thành phân bước, B09 vốn CSH có năm trước, định dạng ngày không phụ thuộc culture.
+  - Còn lại (cần người ngoài): kế toán trưởng rà toàn bộ công thức theo TT99 (TK 2291–2294 mới thêm, tên/thứ tự chỉ tiêu B09);
+    thử nhập tệp XML 01/GTGT vào phần mềm kê khai và sửa theo XSD chính thức (mã/phiên bản ở `VatReturnXml`; phụ lục giảm thuế
+    GTGT nếu đơn vị áp dụng thuế suất giảm).
+- [x] ERP-DOT4A: Dự án + ngân sách, CRM, hạch toán lương từ HRM, xuất Excel máy chủ (07/12/2026).
+- [x] ERP-DOT4B: hoá đơn điện tử dựng khung + trợ lý AI tra cứu số liệu (07/12/2026).
+- [ ] ERP-DOT4B-NEXT (08/12: đã làm HĐ thay thế / điều chỉnh tăng-giảm, chọn ngày lập, gửi email người mua kèm PDF/XML — migration 017):
+  - Còn (cần bên ngoài): nối nhà cung cấp HĐĐT thật (`IEInvoiceProvider`) + ký số; đối chiếu XML `TTHDLQuan` với tài liệu nhà cung cấp.
+  - Thử trợ lý bằng khoá Claude thật; đánh giá câu trả lời trên bộ câu hỏi mẫu; chi phí token.
+- [ ] ERP-DOT4A-NEXT (08/12: đã làm người phụ trách CRM, nhắc việc quá hạn qua email, TK khấu trừ lương, lãi lỗ dự án không trùng 62x):
+  - Còn: phía HRM gửi bảng tổng hợp lương sang `POST /api/integrations/payroll` (hợp đồng API ở README) — làm trong repo HRM.
+- [x] ERP-EXPORT-PDF: kết xuất PDF phía máy chủ — lưới/báo cáo + bản thể hiện HĐĐT (07/12/2026).
+- [x] ERP-PDF-NEXT (08/12/2026): chứng từ + BCTC in PDF máy chủ theo mẫu, B01/B02/B03 Excel. PDFsharp vẫn ghim 6.2.4 (6.5+ AGPL).
+- [x] ERP-DEPLOY (08/12/2026): `deploy/` (build.ps1, install.sh, backup-db.sh, restore-db.sh). Chưa cài thử trên máy chủ Linux thật;
+      build.ps1 chưa chạy trọn bằng PowerShell trên máy dev (chặn ExecutionPolicy) — các bước tương đương đã chạy tay.
+- [x] ERP-DARK (08/12/2026): giao diện tối (Sáng / Tối / Theo máy), màu biểu đồ theo biến CSS.

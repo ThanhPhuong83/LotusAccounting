@@ -1,0 +1,116 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Mail, RefreshCw, Save, Send } from 'lucide-react';
+import { DataGrid, type Column } from '../../components/DataGrid';
+import { toast } from '../../components/ui';
+import { errorText, get, post, put } from '../../lib/api';
+import { fmtDateTime } from '../../lib/format';
+
+type MailForm = {
+  enabled: boolean; host: string; port: number; use_tls: boolean; username: string; password_env: string;
+  from_address: string; from_name: string; remind_overdue: boolean; password_found?: boolean;
+};
+type LogRow = { id: number; kind: string; to_address: string; subject: string; status: string; error: string | null; created_at: string };
+
+const KIND: Record<string, string> = { test: 'Thư thử', 'crm-reminder': 'Nhắc việc CRM' };
+
+/** Cấu hình gửi thư của đơn vị (SMTP), gửi thử, nhật ký gửi. Mật khẩu nằm ở biến môi trường máy chủ, không lưu CSDL. */
+export function MailSettingsScreen() {
+  const [f, setF] = useState<MailForm | null>(null);
+  const [log, setLog] = useState<LogRow[]>([]);
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const load = async () => {
+    try {
+      const s = await get<MailForm>('/mail/settings');
+      setF({ ...s, host: s.host ?? '', username: s.username ?? '', password_env: s.password_env ?? '', from_address: s.from_address ?? '', from_name: s.from_name ?? '' });
+      setLog(await get<LogRow[]>('/mail/log'));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  };
+  useEffect(() => {
+    load();
+  }, []);
+
+  const columns = useMemo<Column<LogRow>[]>(() => [
+    { key: 'created_at', title: 'Lúc', width: 140, value: (r) => fmtDateTime(r.created_at) },
+    { key: 'kind', title: 'Loại', width: 120, value: (r) => KIND[r.kind] ?? r.kind },
+    { key: 'to_address', title: 'Gửi tới', width: 220 },
+    { key: 'subject', title: 'Tiêu đề', width: 280 },
+    { key: 'status', title: 'Kết quả', width: 90, value: (r) => (r.status === 'sent' ? 'Đã gửi' : 'Lỗi'), cellClass: (r) => (r.status === 'sent' ? 'text-ok' : 'text-err') },
+    { key: 'error', title: 'Lỗi', width: 320 },
+  ], []);
+
+  if (!f) return <div className="page-pad muted">Đang tải…</div>;
+  const set = (p: Partial<MailForm>) => setF({ ...f, ...p });
+
+  async function save() {
+    setErr('');
+    setBusy(true);
+    try {
+      const v = f!;
+      await put('/mail/settings', { ...v, host: v.host || null, username: v.username || null, password_env: v.password_env || null,
+        from_address: v.from_address || null, from_name: v.from_name || null });
+      toast('Đã lưu cấu hình thư.');
+      await load();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function test() {
+    setErr('');
+    setBusy(true);
+    try {
+      await post('/mail/test', { to });
+      toast(`Đã gửi thư thử tới ${to}.`);
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+      load();
+    }
+  }
+
+  return (
+    <div className="split">
+      <div className="page-pad">
+        <div className="card einv-settings">
+          <div className="card-title"><Mail size={16} /> Gửi thư điện tử (SMTP)</div>
+          <div className="form-grid two">
+            <label className="fld-check span2"><input type="checkbox" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> Bật gửi thư</label>
+            <label className="fld">Máy chủ SMTP<input className="inp" value={f.host} onChange={(e) => set({ host: e.target.value })} placeholder="smtp.gmail.com" /></label>
+            <label className="fld">Cổng<input className="inp" type="number" value={f.port} onChange={(e) => set({ port: Number(e.target.value) })} /></label>
+            <label className="fld-check span2"><input type="checkbox" checked={f.use_tls} onChange={(e) => set({ use_tls: e.target.checked })} /> Mã hoá STARTTLS (cổng 587)</label>
+            <label className="fld">Tài khoản đăng nhập<input className="inp" value={f.username} onChange={(e) => set({ username: e.target.value })} placeholder="để trống nếu máy chủ không cần" /></label>
+            <label className="fld">Biến môi trường chứa mật khẩu
+              <input className="inp mono" value={f.password_env} onChange={(e) => set({ password_env: e.target.value })} placeholder="ERP_SMTP_PASSWORD" />
+            </label>
+            <label className="fld">Địa chỉ gửi<input className="inp" value={f.from_address} onChange={(e) => set({ from_address: e.target.value })} placeholder="ketoan@congty.vn" /></label>
+            <label className="fld">Tên người gửi<input className="inp" value={f.from_name} onChange={(e) => set({ from_name: e.target.value })} placeholder="Phòng Kế toán" /></label>
+            <label className="fld-check span2"><input type="checkbox" checked={f.remind_overdue} onChange={(e) => set({ remind_overdue: e.target.checked })} /> Tự nhắc qua email các việc CRM quá hạn (mỗi việc nhắc một lần, đổi hạn thì nhắc lại)</label>
+          </div>
+          <div className="muted small">
+            Mật khẩu không lưu trong phần mềm: đặt biến môi trường trên máy chủ API rồi ghi tên biến ở đây.
+            {f.password_env && (f.password_found ? <span className="text-ok"> Máy chủ đã có biến {f.password_env}.</span> : <span className="text-err"> Máy chủ chưa có biến {f.password_env}.</span>)}
+          </div>
+          {err && <div className="form-error">{err}</div>}
+          <div className="row-inline costing-actions">
+            <button className="btn btn-primary" disabled={busy} onClick={save}><Save size={14} /> Lưu</button>
+            <span className="toolbar-sep" />
+            <input className="inp w-220" value={to} onChange={(e) => setTo(e.target.value)} placeholder="Gửi thử tới…" />
+            <button className="btn" disabled={busy || !to.trim()} onClick={test}><Send size={14} /> Gửi thử</button>
+          </div>
+        </div>
+        <div className="section-title row-inline">Nhật ký gửi thư <button className="icon-btn" title="Tải lại" onClick={load}><RefreshCw size={13} /></button></div>
+      </div>
+      <div className="split-fill">
+        <DataGrid rows={log} columns={columns} rowKey={(r) => r.id} storageKey="mail-log" exportName="Nhat ky gui thu" emptyText="Chưa gửi thư nào" />
+      </div>
+    </div>
+  );
+}

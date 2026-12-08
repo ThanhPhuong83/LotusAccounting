@@ -1,0 +1,257 @@
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, Database, MessageSquarePlus, SendHorizontal, Sparkles, Trash2, TriangleAlert } from 'lucide-react';
+import { confirmDialog, toast } from '../../components/ui';
+import { del, errorText, get, post } from '../../lib/api';
+import { fmtDateTime } from '../../lib/format';
+
+type Status = { enabled: boolean; configured: boolean; model: string };
+type Conversation = { id: number; title: string; created_at: string; updated_at: string };
+type Trace = { name: string; input: Record<string, unknown>; is_error: boolean; summary: string };
+type Msg = { role: 'user' | 'assistant'; text: string; tools: Trace[]; pending?: boolean };
+type ChatReply = { conversation_id: number; answer: string; tools: Trace[]; usage: { input_tokens: number; output_tokens: number } };
+
+const TOOL_LABEL: Record<string, string> = {
+  find_accounts: 'Tìm tài khoản',
+  account_summary: 'Số dư, phát sinh tài khoản',
+  monthly_movement: 'Phát sinh theo tháng',
+  income_statement: 'Kết quả kinh doanh',
+  partner_balances: 'Công nợ đối tượng',
+  sales_breakdown: 'Phân tích doanh số',
+  stock_on_hand: 'Tồn kho',
+  find_vouchers: 'Tìm chứng từ',
+  project_profit: 'Lãi lỗ dự án',
+};
+
+const SUGGESTIONS = [
+  'Doanh thu và lợi nhuận từ đầu năm đến nay?',
+  'Năm khách hàng nợ nhiều nhất hiện nay?',
+  'Tiền mặt và tiền gửi ngân hàng tháng này biến động thế nào?',
+  'Mặt hàng nào bán chạy nhất quý này?',
+  'Dự án nào đang lỗ?',
+];
+
+export function AssistantScreen() {
+  const [status, setStatus] = useState<Status | null>(null);
+  const [convs, setConvs] = useState<Conversation[]>([]);
+  const [cur, setCur] = useState<number | null>(null);
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const ready = !!status?.enabled && !!status?.configured;
+
+  const loadConvs = () => get<Conversation[]>('/assistant/conversations').then(setConvs, (e) => toast(errorText(e), 'error'));
+  useEffect(() => {
+    get<Status>('/assistant/status').then(setStatus, (e) => toast(errorText(e), 'error'));
+    loadConvs();
+  }, []);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' });
+  }, [msgs]);
+
+  async function open(id: number) {
+    if (busy) return;
+    setCur(id);
+    try {
+      const rows = await get<{ role: 'user' | 'assistant'; text: string; tools: Trace[] | string | null }[]>(`/assistant/conversations/${id}`);
+      setMsgs(rows.map((r) => ({ role: r.role, text: r.text, tools: parseTools(r.tools) })));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  function newChat() {
+    if (busy) return;
+    setCur(null);
+    setMsgs([]);
+  }
+
+  async function remove(c: Conversation) {
+    if (!(await confirmDialog(<>Xoá hội thoại <b>{c.title}</b>?</>, { danger: true, okText: 'Xoá' }))) return;
+    try {
+      await del(`/assistant/conversations/${c.id}`);
+      if (cur === c.id) newChat();
+      loadConvs();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  async function send(q = text) {
+    const message = q.trim();
+    if (!message || busy || !ready) return;
+    setText('');
+    setBusy(true);
+    setMsgs((m) => [...m, { role: 'user', text: message, tools: [] }, { role: 'assistant', text: '', tools: [], pending: true }]);
+    try {
+      const r = await post<ChatReply>('/assistant/chat', { conversation_id: cur, message });
+      setMsgs((m) => [...m.slice(0, -1), { role: 'assistant', text: r.answer, tools: r.tools }]);
+      if (cur === null) {
+        setCur(r.conversation_id);
+        loadConvs();
+      }
+    } catch (e) {
+      // Bỏ câu hỏi chưa được trả lời để người dùng gửi lại; máy chủ không lưu lượt lỗi.
+      setMsgs((m) => m.slice(0, -2));
+      setText(message);
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="ai-layout">
+      <aside className="ai-side">
+        <button className="btn btn-primary ai-new" onClick={newChat} disabled={busy}><MessageSquarePlus size={15} /> Hội thoại mới</button>
+        <div className="ai-convs">
+          {convs.map((c) => (
+            <div key={c.id} className={'ai-conv' + (c.id === cur ? ' on' : '')} onClick={() => open(c.id)} title={c.title}>
+              <div className="ai-conv-title">{c.title}</div>
+              <div className="muted small">{fmtDateTime(c.updated_at)}</div>
+              <button className="icon-btn ai-conv-del" aria-label="Xoá hội thoại" onClick={(e) => { e.stopPropagation(); remove(c); }}><Trash2 size={14} /></button>
+            </div>
+          ))}
+          {convs.length === 0 && <div className="muted small pad">Chưa có hội thoại.</div>}
+        </div>
+      </aside>
+      <section className="ai-main">
+        {status && !ready && (
+          <div className="einv-bar warn">
+            <TriangleAlert size={15} />
+            {!status.enabled ? 'Trợ lý AI đang tắt trong cấu hình máy chủ (Assistant:Enabled).'
+              : 'Chưa cấu hình khoá Claude API trên máy chủ. Quản trị viên đặt biến môi trường ANTHROPIC_API_KEY (hoặc Assistant__ApiKey) rồi khởi động lại API.'}
+          </div>
+        )}
+        <div className="ai-thread">
+          {msgs.length === 0 ? (
+            <div className="ai-empty">
+              <Sparkles size={28} />
+              <h3>Hỏi số liệu kế toán bằng lời</h3>
+              <p className="muted">Trợ lý tự tra sổ sách của đơn vị đang chọn (chỉ đọc, không sửa dữ liệu) rồi trả lời kèm con số và kỳ số liệu.</p>
+              <div className="ai-suggest">
+                {SUGGESTIONS.map((s) => <button key={s} className="ai-chip" disabled={!ready || busy} onClick={() => send(s)}>{s}</button>)}
+              </div>
+            </div>
+          ) : msgs.map((m, i) => (
+            <div key={i} className={'ai-msg ' + m.role}>
+              {m.role === 'assistant' && m.tools.length > 0 && <ToolTrace tools={m.tools} />}
+              {m.pending ? <div className="ai-typing"><span /><span /><span /> <span className="muted small">Đang tra số liệu…</span></div>
+                : m.role === 'assistant' ? <div className="ai-md">{renderMarkdown(m.text)}</div> : <div className="ai-bubble">{m.text}</div>}
+            </div>
+          ))}
+          <div ref={endRef} />
+        </div>
+        <div className="ai-input">
+          <textarea className="inp" rows={2} maxLength={2000} value={text} disabled={!ready} placeholder={ready ? 'Nhập câu hỏi… (Enter để gửi, Shift+Enter xuống dòng)' : 'Trợ lý chưa sẵn sàng'}
+            onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
+          <button className="btn btn-primary" disabled={!ready || busy || !text.trim()} onClick={() => send()} aria-label="Gửi"><SendHorizontal size={16} /></button>
+        </div>
+        <div className="ai-note muted small">
+          Câu hỏi và số liệu trợ lý tra được sẽ gửi tới Claude API (Anthropic) để soạn câu trả lời{status ? ` · mô hình ${status.model}` : ''}. Kiểm tra lại số liệu quan trọng trên sổ sách trước khi dùng.
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function parseTools(t: Trace[] | string | null): Trace[] {
+  if (!t) return [];
+  if (typeof t !== 'string') return t;
+  try {
+    const v = JSON.parse(t);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+function ToolTrace({ tools }: { tools: Trace[] }) {
+  const [open, setOpen] = useState(false);
+  const errs = tools.filter((t) => t.is_error).length;
+  return (
+    <div className="ai-trace">
+      <button className="ai-trace-head" onClick={() => setOpen(!open)}>
+        {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}<Database size={13} /> Đã tra {tools.length} lần{errs > 0 ? ` (${errs} lỗi)` : ''}
+      </button>
+      {open && (
+        <ul>
+          {tools.map((t, i) => (
+            <li key={i} className={t.is_error ? 'text-err' : undefined}>
+              <b>{TOOL_LABEL[t.name] ?? t.name}</b>{' '}
+              <span className="muted">{Object.entries(t.input ?? {}).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(', ')}</span>
+              {' — '}{t.summary}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Markdown tối giản (dựng phần tử React, không chèn HTML)
+
+function inline(s: string, key: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  let n = 0;
+  while ((m = re.exec(s))) {
+    if (m.index > last) out.push(s.slice(last, m.index));
+    const tok = m[0];
+    out.push(tok.startsWith('**') ? <b key={`${key}-${n++}`}>{tok.slice(2, -2)}</b> : <code key={`${key}-${n++}`}>{tok.slice(1, -1)}</code>);
+    last = m.index + tok.length;
+  }
+  if (last < s.length) out.push(s.slice(last));
+  return out;
+}
+
+const isRow = (l: string) => /^\s*\|.*\|\s*$/.test(l);
+const cells = (l: string) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+const isNum = (c: string) => /^[-+(]?[\d.,]+%?\)?$/.test(c.replace(/\s|đ$/g, ''));
+
+export function renderMarkdown(src: string): ReactNode[] {
+  const lines = (src ?? '').replace(/\r/g, '').split('\n');
+  const out: ReactNode[] = [];
+  let i = 0;
+  let k = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) { i++; continue; }
+    if (isRow(l) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+      const head = cells(l);
+      i += 2;
+      const body: string[][] = [];
+      while (i < lines.length && isRow(lines[i])) body.push(cells(lines[i++]));
+      out.push(
+        <div key={k++} className="ai-table-wrap">
+          <table className="ai-table">
+            <thead><tr>{head.map((c, j) => <th key={j}>{inline(c, `h${j}`)}</th>)}</tr></thead>
+            <tbody>{body.map((r, ri) => <tr key={ri}>{r.map((c, j) => <td key={j} className={isNum(c) ? 'num' : undefined}>{inline(c, `c${ri}-${j}`)}</td>)}</tr>)}</tbody>
+          </table>
+        </div>,
+      );
+      continue;
+    }
+    const h = /^(#{1,4})\s+(.*)$/.exec(l);
+    if (h) {
+      out.push(<div key={k++} className="ai-h">{inline(h[2], `t${k}`)}</div>);
+      i++;
+      continue;
+    }
+    if (/^\s*([-*•]|\d+[.)])\s+/.test(l)) {
+      const ordered = /^\s*\d/.test(l);
+      const items: string[] = [];
+      while (i < lines.length && /^\s*([-*•]|\d+[.)])\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*([-*•]|\d+[.)])\s+/, ''));
+      const List = ordered ? 'ol' : 'ul';
+      out.push(<List key={k++}>{items.map((it, j) => <li key={j}>{inline(it, `l${k}-${j}`)}</li>)}</List>);
+      continue;
+    }
+    // Dòng đầu luôn thuộc đoạn (kể cả dòng "|…|" không có dòng kẻ bảng) để vòng lặp luôn tiến.
+    const para: string[] = [lines[i++]];
+    while (i < lines.length && lines[i].trim() && !isRow(lines[i]) && !/^(#{1,4})\s|^\s*([-*•]|\d+[.)])\s+/.test(lines[i])) para.push(lines[i++]);
+    out.push(<p key={k++}>{para.map((p, j) => <Fragment key={j}>{j > 0 && <br />}{inline(p, `p${k}-${j}`)}</Fragment>)}</p>);
+  }
+  return out;
+}

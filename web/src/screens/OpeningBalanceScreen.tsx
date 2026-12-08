@@ -1,0 +1,140 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { DataGrid, type Column } from '../components/DataGrid';
+import { Combo, MoneyInput } from '../components/inputs';
+import { Dialog, confirmDialog, toast } from '../components/ui';
+import { del, errorText, get, post } from '../lib/api';
+import { useCatalog } from '../lib/catalog';
+import { fmtDate, fmtMoney } from '../lib/format';
+import { can, currentCompany } from '../lib/session';
+
+type Row = {
+  id: number; account: string; account_name: string | null; partner_id: number | null; partner_code: string | null;
+  partner_name: string | null; debit: number; credit: number;
+};
+
+export function OpeningBalanceScreen() {
+  const [rows, setRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [sel, setSel] = useState<Row | null>(null);
+  const [editing, setEditing] = useState<Row | 'new' | null>(null);
+  const canEdit = can('cat.edit');
+  const company = currentCompany();
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setRows(await get<Row[]>('/opening-balances'));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const totalD = rows.reduce((s, r) => s + r.debit, 0);
+  const totalC = rows.reduce((s, r) => s + r.credit, 0);
+
+  const columns = useMemo<Column<Row>[]>(
+    () => [
+      { key: 'account', title: 'Tài khoản', width: 100 },
+      { key: 'account_name', title: 'Tên tài khoản', width: 300 },
+      { key: 'partner_code', title: 'Mã đối tượng', width: 120 },
+      { key: 'partner_name', title: 'Tên đối tượng', width: 280 },
+      { key: 'debit', title: 'Dư Nợ', type: 'money', width: 150, total: true },
+      { key: 'credit', title: 'Dư Có', type: 'money', width: 150, total: true },
+    ],
+    [],
+  );
+
+  async function remove(r: Row) {
+    if (!(await confirmDialog(<>Xoá số dư TK <b>{r.account}</b>{r.partner_code ? ` – ${r.partner_code}` : ''}?</>, { danger: true, okText: 'Xoá' }))) return;
+    try {
+      await del(`/opening-balances/${r.id}`);
+      toast('Đã xoá.');
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditing('new')}><Plus size={15} /> Thêm số dư</button>
+        <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && setEditing(sel)}><Pencil size={15} /> Sửa</button>
+        <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && remove(sel)}><Trash2 size={15} /> Xoá</button>
+        <span className="toolbar-sep" />
+        <span className="muted small">Số dư tại ngày bắt đầu sử dụng: <b>{fmtDate(company?.start_date)}</b></span>
+        <span className={'badge ' + (totalD === totalC ? 'badge-ok' : 'badge-err')} title="Tổng dư Nợ phải bằng tổng dư Có">
+          {totalD === totalC ? 'Cân đối' : `Lệch ${fmtMoney(totalD - totalC)}`}
+        </span>
+        <button className="icon-btn" onClick={load} title="Làm tươi"><RefreshCw size={16} /></button>
+      </div>
+      <div className="split-fill">
+        <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} selectedKey={sel?.id} onSelect={setSel}
+          onOpen={(r) => canEdit && setEditing(r)} loading={loading} storageKey="opening" exportName="So du dau ky" />
+      </div>
+      {editing && <OpeningForm row={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+    </div>
+  );
+}
+
+function OpeningForm({ row, onClose, onSaved }: { row: Row | null; onClose: () => void; onSaved: () => void }) {
+  const accounts = useCatalog('accounts');
+  const partners = useCatalog('partners');
+  const [account, setAccount] = useState<string | null>(row?.account ?? null);
+  const [partner, setPartner] = useState<number | null>(row?.partner_id ?? null);
+  const [side, setSide] = useState<'D' | 'C'>(row && row.credit > 0 ? 'C' : 'D');
+  const [amount, setAmount] = useState<number | null>(row ? row.debit || row.credit : null);
+  const [err, setErr] = useState('');
+
+  const acc = accounts.find((a) => a.code === account);
+  const accountOpts = useMemo(() => accounts.filter((a) => a.is_active).map((a) => ({ value: a.code, label: a.name, disabled: !a.is_detail })), [accounts]);
+  const partnerOpts = useMemo(() => partners.map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
+
+  useEffect(() => {
+    if (!row && acc) setSide(acc.nature === 'C' ? 'C' : 'D');
+  }, [acc, row]);
+
+  async function save() {
+    setErr('');
+    if (!account) return setErr('Chưa chọn tài khoản.');
+    try {
+      await post('/opening-balances', {
+        account, partner_id: partner, debit: side === 'D' ? amount ?? 0 : 0, credit: side === 'C' ? amount ?? 0 : 0,
+        debit_fc: 0, credit_fc: 0, currency: 'VND',
+      });
+      toast('Đã lưu số dư.');
+      onSaved();
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  }
+
+  return (
+    <Dialog title={row ? 'Sửa số dư đầu kỳ' : 'Thêm số dư đầu kỳ'} onClose={onClose} width={560}
+      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={save}>Lưu</button></>}>
+      <div className="form-grid two">
+        <label className="fld span2"><span>Tài khoản<i className="req">*</i></span>
+          <Combo value={account} options={accountOpts} onChange={setAccount} disabled={!!row} autoFocus={!row} dropdownWidth={420} />
+        </label>
+        <label className="fld span2"><span>Đối tượng{acc?.track_partner && <i className="req">*</i>}</span>
+          <Combo value={partner ? String(partner) : null} options={partnerOpts} onChange={(v) => setPartner(v ? Number(v) : null)} disabled={!!row} allowClear dropdownWidth={420} />
+        </label>
+        <label className="fld"><span>Bên</span>
+          <select className="inp" value={side} onChange={(e) => setSide(e.target.value as 'D' | 'C')}>
+            <option value="D">Dư Nợ</option>
+            <option value="C">Dư Có</option>
+          </select>
+        </label>
+        <label className="fld"><span>Số tiền (VND)</span>
+          <MoneyInput value={amount} onChange={setAmount} autoFocus={!!row} />
+        </label>
+      </div>
+    </Dialog>
+  );
+}

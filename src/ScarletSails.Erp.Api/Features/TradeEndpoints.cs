@@ -1,0 +1,791 @@
+using System.Data;
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record OpeningStockInput(int ItemId, int WarehouseId, decimal Quantity, decimal Value);
+public sealed record RecalcInput(DateTime From, DateTime To);
+public sealed record OrderLineInput(int ItemId, string? Description, decimal Quantity, decimal? UnitPrice,
+    decimal? DiscountRate, decimal? DiscountAmount, decimal? VatRate);
+public sealed record OrderInput(string Kind, string? OrderNo, DateTime OrderDate, DateTime? DeliveryDate, int PartnerId,
+    string? Description, string? Status, List<OrderLineInput> Lines, string? Currency = null, decimal? ExchangeRate = null);
+public sealed record OrderStatusInput(string Status);
+
+/// <summary>Bán hàng, mua hàng, kho: danh mục hàng/kho, tồn đầu kỳ, chứng từ hàng hoá, đơn hàng, báo cáo kho.</summary>
+public static class TradeEndpoints
+{
+    private static readonly string[] ItemTypes = ["goods", "material", "finished", "tool", "service"];
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        MapCatalogs(api.MapGroup("").RequireAuthorization().CompanyScope());
+        MapVouchers(api.MapGroup("/trade-vouchers").RequireAuthorization().CompanyScope());
+        MapOrders(api.MapGroup("/orders").RequireAuthorization().CompanyScope());
+        MapInventory(api.MapGroup("/inventory").RequireAuthorization().CompanyScope());
+    }
+
+    // ================================================================ danh mục
+
+    private static void MapCatalogs(RouteGroupBuilder g)
+    {
+        SimpleCrud.Map(g, new CrudSpec("/item-groups", "item_groups", "nhóm hàng",
+        [
+            new("code", "Mã nhóm", Required: true, MaxLength: 30),
+            new("name", "Tên nhóm", Required: true, MaxLength: 200),
+            new("is_active", "Đang dùng", FieldType.Bool),
+        ],
+        """
+        select g.id, g.code, g.name, g.is_active, (select count(*) from items i where i.group_id = g.id) as item_count
+        from item_groups g where g.company_id = @company_id order by g.code
+        """), Perm.CatView, Perm.CatEdit);
+
+        SimpleCrud.Map(g, new CrudSpec("/warehouses", "warehouses", "kho",
+        [
+            new("code", "Mã kho", Required: true, MaxLength: 30),
+            new("name", "Tên kho", Required: true, MaxLength: 200),
+            new("address", "Địa chỉ", MaxLength: 500),
+            new("keeper", "Thủ kho", MaxLength: 150),
+            new("is_active", "Đang dùng", FieldType.Bool),
+        ],
+        "select id, code, name, address, keeper, is_active from warehouses where company_id = @company_id order by code"),
+        Perm.CatView, Perm.CatEdit);
+
+        SimpleCrud.Map(g, new CrudSpec("/items", "items", "mặt hàng",
+        [
+            new("code", "Mã hàng", Required: true, MaxLength: 40),
+            new("name", "Tên hàng", Required: true, MaxLength: 300),
+            new("unit", "Đơn vị tính", Required: true, MaxLength: 30),
+            new("item_type", "Loại", Required: true, MaxLength: 10),
+            new("group_id", "Nhóm hàng", FieldType.Int),
+            new("inventory_account", "TK kho", MaxLength: 20),
+            new("revenue_account", "TK doanh thu", MaxLength: 20),
+            new("cogs_account", "TK giá vốn", MaxLength: 20),
+            new("expense_account", "TK chi phí", MaxLength: 20),
+            new("vat_rate", "Thuế suất GTGT", FieldType.Decimal),
+            new("sale_price", "Giá bán", FieldType.Decimal),
+            new("purchase_price", "Giá mua", FieldType.Decimal),
+            new("min_stock", "Tồn tối thiểu", FieldType.Decimal),
+            new("cost_method", "Tính giá xuất", MaxLength: 10),
+            new("barcode", "Mã vạch", MaxLength: 60),
+            new("note", "Ghi chú", MaxLength: 1000),
+            new("is_active", "Đang dùng", FieldType.Bool),
+        ],
+        """
+        select i.id, i.code, i.name, i.unit, i.item_type, i.group_id, g.code as group_code, g.name as group_name,
+               i.inventory_account, i.revenue_account, i.cogs_account, i.expense_account, i.vat_rate,
+               i.sale_price, i.purchase_price, i.min_stock, i.cost_method, i.barcode, i.note, i.is_active
+        from items i left join item_groups g on g.id = i.group_id
+        where i.company_id = @company_id order by i.code
+        """, ValidateItem), Perm.CatView, Perm.CatEdit);
+
+        // ---- Tồn kho đầu kỳ ----
+        g.MapGet("/item-openings", async (HttpContext ctx, Db db) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var rows = await conn.QueryAsync("""
+                select o.id, o.item_id, i.code as item_code, i.name as item_name, i.unit, o.warehouse_id, w.code as warehouse_code,
+                       w.name as warehouse_name, o.quantity, o.value,
+                       case when o.quantity > 0 then round(o.value / o.quantity, 2) else 0 end as unit_cost,
+                       coalesce(nullif(i.inventory_account, ''), case i.item_type when 'material' then '152' when 'tool' then '153'
+                           when 'finished' then '155' else '1561' end) as account
+                from item_openings o join items i on i.id = o.item_id join warehouses w on w.id = o.warehouse_id
+                where o.company_id = @companyId order by w.code, i.code
+                """, new { companyId });
+            // Đối chiếu giá trị tồn kho đầu kỳ với số dư đầu kỳ của TK hàng trên sổ.
+            var check = await conn.QueryAsync("""
+                with s as (
+                    select coalesce(nullif(i.inventory_account, ''), case i.item_type when 'material' then '152' when 'tool' then '153'
+                               when 'finished' then '155' else '1561' end) as account, sum(o.value) as stock_value
+                    from item_openings o join items i on i.id = o.item_id where o.company_id = @companyId group by 1
+                ), b as (
+                    select account, sum(debit - credit) as gl_value from opening_balances
+                    where company_id = @companyId and (account like '15%') group by account
+                )
+                select coalesce(s.account, b.account) as account, a.name as account_name,
+                       coalesce(s.stock_value, 0) as stock_value, coalesce(b.gl_value, 0) as gl_value
+                from s full join b on b.account = s.account
+                left join accounts a on a.company_id = @companyId and a.code = coalesce(s.account, b.account)
+                where coalesce(s.account, b.account) ~ '^(152|153|155|156)'
+                order by 1
+                """, new { companyId });
+            return Results.Ok(new { rows, check });
+        }).RequirePerm(Perm.CatView);
+
+        g.MapPost("/item-openings", async (HttpContext ctx, Db db, OpeningStockInput input) =>
+        {
+            var companyId = ctx.CompanyId();
+            if (input.Quantity < 0 || input.Value < 0) throw new ErpException("Số lượng và giá trị không được âm.");
+            if (decimal.Round(input.Quantity, 3) != input.Quantity) throw new ErpException("Số lượng tối đa 3 số lẻ.");
+            if (decimal.Round(input.Value, 0) != input.Value) throw new ErpException("Giá trị VND không có số lẻ.");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await EnsureStartPeriodOpen(conn, tx, companyId);
+            var items = await TradeService.LoadItems(conn, tx, companyId, [input.ItemId]);
+            if (!items[input.ItemId].IsStock) throw new ErpException("Dịch vụ không có tồn kho.");
+            if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @w and company_id = @companyId)",
+                    new { w = input.WarehouseId, companyId }, tx))
+                throw new ErpException("Kho không thuộc đơn vị đang làm việc.");
+            var lotUsed = await conn.ExecuteScalarAsync<decimal>("""
+                select coalesce(sum(t.quantity), 0) from trade_lines t join item_openings o on o.id = t.source_opening_id
+                where o.company_id = @companyId and o.item_id = @ItemId and o.warehouse_id = @WarehouseId
+                """, new { companyId, input.ItemId, input.WarehouseId }, tx);
+            if (input.Quantity < lotUsed)
+                throw new ErpException($"Đã xuất đích danh {lotUsed:#,0.###} từ lô tồn đầu kỳ này — số lượng không được nhỏ hơn.");
+            var id = await conn.ExecuteScalarAsync<int>("""
+                insert into item_openings(company_id, item_id, warehouse_id, quantity, value) values (@companyId, @ItemId, @WarehouseId, @Quantity, @Value)
+                on conflict (company_id, item_id, warehouse_id) do update set quantity = excluded.quantity, value = excluded.value
+                returning id
+                """, new { companyId, input.ItemId, input.WarehouseId, input.Quantity, input.Value }, tx);
+            await TradeService.EnsureNoNegativeStock(conn, tx, companyId, [(input.ItemId, input.WarehouseId)]);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "upsert", "item_openings", id, $"{input.Quantity} / {input.Value}");
+            await tx.CommitAsync();
+            return Results.Ok(new { id });
+        }).RequirePerm(Perm.CatEdit);
+
+        g.MapDelete("/item-openings/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await EnsureStartPeriodOpen(conn, tx, companyId);
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from trade_lines where source_opening_id = @id)", new { id }, tx))
+                throw new ErpException("Lô tồn đầu kỳ này đã được chọn khi xuất đích danh — hãy bỏ ở các chứng từ xuất trước.");
+            var pairs = (await conn.QueryAsync<(int, int)>(
+                "delete from item_openings where id = @id and company_id = @companyId returning item_id, warehouse_id", new { id, companyId }, tx)).ToList();
+            if (pairs.Count == 0) throw new ErpException("Không tìm thấy dòng tồn đầu kỳ.", 404);
+            await TradeService.EnsureNoNegativeStock(conn, tx, companyId, pairs);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "delete", "item_openings", id);
+            await tx.CommitAsync();
+            return Results.Ok();
+        }).RequirePerm(Perm.CatEdit);
+    }
+
+    private static async Task ValidateItem(IDbConnection conn, int companyId, Dictionary<string, object?> v)
+    {
+        var type = (string)v["item_type"]!;
+        if (!ItemTypes.Contains(type)) throw new ErpException("Loại mặt hàng không hợp lệ.");
+        if (v["vat_rate"] is decimal r && (r < 0 || r > 100)) throw new ErpException("Thuế suất phải từ 0 đến 100%.");
+        var method = v["cost_method"] as string ?? "average";
+        if (method is not ("average" or "fifo" or "specific"))
+            throw new ErpException("Tính giá xuất phải là bình quân, nhập trước xuất trước hoặc đích danh.");
+        v["cost_method"] = type == "service" ? "average" : method;
+        foreach (var k in new[] { "sale_price", "purchase_price", "min_stock" })
+        {
+            if (v[k] is decimal d && d < 0) throw new ErpException("Giá và tồn tối thiểu không được âm.");
+            v[k] ??= 0m;
+        }
+        if (v["group_id"] is int gid && !await conn.ExecuteScalarAsync<bool>(
+                "select exists(select 1 from item_groups where id = @gid and company_id = @companyId)", new { gid, companyId }))
+            throw new ErpException("Nhóm hàng không thuộc đơn vị đang làm việc.");
+        foreach (var (k, label) in new[] { ("inventory_account", "TK kho"), ("revenue_account", "TK doanh thu"), ("cogs_account", "TK giá vốn"), ("expense_account", "TK chi phí") })
+        {
+            if (v[k] is not string code) continue;
+            var ok = await conn.ExecuteScalarAsync<bool>("""
+                select exists(select 1 from accounts a where a.company_id = @companyId and a.code = @code and a.is_active
+                    and not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code))
+                """, new { companyId, code });
+            if (!ok) throw new ErpException($"{label} {code} không có hoặc không phải tài khoản chi tiết.");
+        }
+        if (type == "service" && v.TryGetValue("id", out var idObj) && idObj is int id && await conn.ExecuteScalarAsync<bool>("""
+                select exists(select 1 from stock_entries where item_id = @id) or exists(select 1 from item_openings where item_id = @id)
+                """, new { id }))
+            throw new ErpException("Mặt hàng đã có tồn kho/phát sinh nhập xuất, không chuyển thành dịch vụ được.");
+    }
+
+    private static async Task EnsureStartPeriodOpen(IDbConnection conn, IDbTransaction tx, int companyId)
+    {
+        var start = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }, tx);
+        await VoucherService.EnsurePeriodOpen(conn, tx, companyId, start);
+    }
+
+    // ================================================================ chứng từ hàng hoá
+
+    private static void MapVouchers(RouteGroupBuilder g)
+    {
+        g.MapGet("/types", () => Results.Ok(TradeTypes.All.Select(t => new
+        {
+            code = t.Code, name = t.Name, kind = t.Kind.ToString(), move = t.Move.ToString(), header_default = t.HeaderDefault,
+            has_price = t.HasPrice, has_vat = t.HasVat, allow_service = t.AllowService,
+        })));
+
+        g.MapGet("", async (HttpContext ctx, Db db, string? type, DateTime? from, DateTime? to, string? status) =>
+        {
+            var types = ParseTypes(type);
+            var (fromDate, toDate) = Range(from, to);
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select v.id, v.voucher_type, v.voucher_no, v.voucher_date, v.posting_date, v.partner_id, p.code as partner_code,
+                       coalesce(v.partner_name, p.name) as partner_name, v.description, v.header_account,
+                       v.invoice_series, v.invoice_no, v.invoice_date, v.due_date, o.order_no,
+                       -- Cột tiền của danh sách luôn là VND (chứng từ ngoại tệ quy đổi) để cộng dồn được;
+                       -- nguyên tệ ở total_amount. Tiền hàng = tổng VND − thuế + chiết khấu cho khớp tổng.
+                       v.total_amount_vnd - fx.vat + fx.disc as total_goods, fx.disc as total_discount, fx.vat as total_vat,
+                       v.total_cost, v.total_amount_vnd, v.status,
+                       v.currency, v.exchange_rate, v.total_amount,
+                       cu.username as created_by_name, v.created_at,
+                       (select string_agg(distinct w.code, ', ') from trade_lines t join warehouses w on w.id = t.warehouse_id where t.voucher_id = v.id) as warehouses
+                from vouchers v
+                cross join lateral (
+                    select case when v.currency = 'VND' then v.total_vat
+                                else coalesce((select sum(t.vat_vnd) from trade_lines t where t.voucher_id = v.id), 0) end as vat,
+                           case when v.currency = 'VND' then v.total_discount
+                                else round(v.total_discount * v.exchange_rate) end as disc
+                ) fx
+                left join partners p on p.id = v.partner_id
+                left join orders o on o.id = v.order_id
+                left join users cu on cu.id = v.created_by
+                where v.company_id = @companyId and v.voucher_type = any(@types)
+                  and v.voucher_date between @fromDate::date and @toDate::date
+                  and (@status::text is null or v.status = @status)
+                order by v.voucher_date desc, v.voucher_no desc
+                limit 10000
+                """, new { companyId = ctx.CompanyId(), types, fromDate, toDate, status }));
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapGet("/{id:long}", async (HttpContext ctx, Db db, long id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var header = await conn.QuerySingleOrDefaultAsync("""
+                select v.*, p.code as partner_code, p.tax_code as partner_tax_code, o.order_no,
+                       cu.full_name as created_by_name, pu.full_name as posted_by_name
+                from vouchers v
+                left join partners p on p.id = v.partner_id
+                left join orders o on o.id = v.order_id
+                left join users cu on cu.id = v.created_by
+                left join users pu on pu.id = v.posted_by
+                where v.id = @id and v.company_id = @companyId and v.voucher_type = any(@types)
+                """, new { id, companyId, types = TradeTypes.All.Select(t => t.Code).ToArray() })
+                ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
+            var lines = await conn.QueryAsync("""
+                select t.id, t.line_no, t.item_id, i.code as item_code, i.name as item_name, i.unit, i.item_type,
+                       t.warehouse_id, w.code as warehouse_code, t.to_warehouse_id, w2.code as to_warehouse_code,
+                       t.description, t.quantity, t.unit_price, t.amount, t.discount_rate, t.discount_amount, t.vat_rate, t.vat_amount,
+                       t.unit_cost, t.cost_amount, t.account, t.job_id, j.code as job_code, t.order_line_id,
+                       t.net_vnd, t.vat_vnd, t.extra_cost, t.sold_qty, t.expensed_cost, i.cost_method, t.source_line_id, t.source_opening_id,
+                       sv.voucher_no as source_voucher_no, sv.voucher_type as source_voucher_type, st.quantity as source_quantity,
+                       case when t.source_opening_id is not null then 'Tồn đầu kỳ' end as source_opening_label
+                from trade_lines t
+                join items i on i.id = t.item_id
+                left join trade_lines st on st.id = t.source_line_id
+                left join vouchers sv on sv.id = st.voucher_id
+                left join warehouses w on w.id = t.warehouse_id
+                left join warehouses w2 on w2.id = t.to_warehouse_id
+                left join jobs j on j.id = t.job_id
+                where t.voucher_id = @id order by t.line_no
+                """, new { id });
+            var postings = await conn.QueryAsync("""
+                select l.line_no, l.debit_account, da.name as debit_account_name, l.credit_account, ca.name as credit_account_name,
+                       l.amount_vnd as amount, l.description, p.code as partner_code, j.code as job_code
+                from voucher_lines l
+                join vouchers v on v.id = l.voucher_id
+                left join accounts da on da.company_id = v.company_id and da.code = l.debit_account
+                left join accounts ca on ca.company_id = v.company_id and ca.code = l.credit_account
+                left join partners p on p.id = l.partner_id
+                left join jobs j on j.id = l.job_id
+                where l.voucher_id = @id order by l.line_no
+                """, new { id });
+            var costs = await conn.QueryAsync("""
+                select c.line_no, c.description, c.account, c.partner_id, p.code as partner_code, p.name as partner_name, c.amount,
+                       c.vat_rate, c.vat_amount
+                from trade_costs c left join partners p on p.id = c.partner_id
+                where c.voucher_id = @id order by c.line_no
+                """, new { id });
+            return Results.Ok(new { header, lines, postings, costs });
+        }).RequirePerm(Perm.VoucherView);
+
+        // Dòng có thể chọn làm dòng nguồn: hàng trả lại (TL ← HD, TM ← MH, cùng đối tượng, còn số lượng chưa trả)
+        // hoặc chi phí mua về sau (CP ← dòng hàng của MH / NK đã ghi sổ).
+        g.MapGet("/source-lines", async (HttpContext ctx, Db db, string type, int? partnerId, DateTime? from, DateTime? to, long? voucherId) =>
+        {
+            var def = TradeTypes.Get(type);
+            var srcTypes = TradeTypes.SourceTypes(def.Kind);
+            if (srcTypes.Length == 0) throw new ErpException("Loại chứng từ này không lấy dòng từ chứng từ khác.");
+            var isCost = def.Kind == TradeKind.PurchaseCost;
+            if (!isCost && partnerId is null) throw new ErpException(def.Kind == TradeKind.SaleReturn ? "Hãy chọn khách hàng trước." : "Hãy chọn nhà cung cấp trước.");
+            var (fromDate, toDate) = Range(from, to);
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select t.id as source_line_id, v.id as voucher_id, v.voucher_type, v.voucher_no, v.voucher_date, v.invoice_no,
+                       v.partner_id, coalesce(v.partner_name, p.name) as partner_name, v.currency, v.exchange_rate,
+                       t.item_id, i.code as item_code, i.name as item_name, i.unit, i.item_type, t.warehouse_id, w.code as warehouse_code,
+                       t.quantity, t.unit_price, t.discount_rate, t.discount_amount, t.vat_rate, t.account, t.job_id,
+                       t.unit_cost, t.cost_amount,
+                       t.quantity - coalesce(u.used, 0) as remaining
+                from trade_lines t
+                join vouchers v on v.id = t.voucher_id
+                join items i on i.id = t.item_id
+                left join partners p on p.id = v.partner_id
+                left join warehouses w on w.id = t.warehouse_id
+                left join lateral (
+                    select sum(r.quantity) as used from trade_lines r join vouchers rv on rv.id = r.voucher_id
+                    where r.source_line_id = t.id and rv.voucher_type = @type and r.voucher_id <> coalesce(@voucherId, 0)
+                ) u on true
+                where v.company_id = @companyId and v.status = 'posted' and v.voucher_type = any(@srcTypes)
+                  and v.posting_date between @fromDate::date and @toDate::date
+                  and (@partnerId::int is null or v.partner_id = @partnerId)
+                  and (not @isCost or i.item_type <> 'service')
+                  and (@isCost or t.quantity - coalesce(u.used, 0) > 0)
+                order by v.voucher_date desc, v.voucher_no desc, t.line_no
+                limit 2000
+                """, new { companyId = ctx.CompanyId(), type = def.Code, srcTypes, fromDate, toDate, partnerId, voucherId, isCost }));
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapGet("/next-number", async (HttpContext ctx, TradeService svc, string type, DateTime? date)
+            => Results.Ok(new { voucher_no = await svc.PeekNextNumberAsync(ctx.CompanyId(), type, (date ?? DateTime.Today).Date) }))
+            .RequirePerm(Perm.VoucherView);
+
+        g.MapPost("", async (HttpContext ctx, TradeService svc, TradeInput input) =>
+        {
+            RequirePostPerm(ctx, input.Post);
+            return Results.Ok(new { id = await svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), null, input) });
+        }).RequirePerm(Perm.VoucherEdit);
+
+        g.MapPut("/{id:long}", async (HttpContext ctx, TradeService svc, long id, TradeInput input) =>
+        {
+            RequirePostPerm(ctx, input.Post);
+            return Results.Ok(new { id = await svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), id, input) });
+        }).RequirePerm(Perm.VoucherEdit);
+
+        g.MapDelete("/{id:long}", async (HttpContext ctx, TradeService svc, long id) =>
+        {
+            await svc.DeleteAsync(ctx.CompanyId(), ctx.UserId(), id);
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+
+        g.MapPost("/{id:long}/post", async (HttpContext ctx, TradeService svc, long id) =>
+        {
+            await svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, true);
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherPost);
+
+        g.MapPost("/{id:long}/unpost", async (HttpContext ctx, TradeService svc, long id) =>
+        {
+            await svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, false);
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherPost);
+
+        // Bảng kê chi tiết dòng hàng (bảng kê hoá đơn bán ra / mua vào, sổ chi tiết bán hàng).
+        g.MapGet("/lines", async (HttpContext ctx, Db db, string? type, DateTime? from, DateTime? to, bool? postedOnly) =>
+        {
+            var types = ParseTypes(type);
+            var (fromDate, toDate) = Range(from, to);
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select v.id as voucher_id, v.voucher_type, v.voucher_no, v.voucher_date, v.posting_date, v.invoice_series, v.invoice_no,
+                       v.invoice_date, v.partner_id, p.code as partner_code, coalesce(v.partner_name, p.name) as partner_name,
+                       p.tax_code as partner_tax_code, v.status,
+                       t.line_no, t.item_id, i.code as item_code, i.name as item_name, i.unit, g.name as group_name,
+                       w.code as warehouse_code, t.quantity, t.unit_price, t.amount, t.discount_amount, v.currency, v.exchange_rate,
+                       t.net_vnd as net_amount, t.vat_rate, t.vat_vnd as vat_amount,
+                       t.net_vnd + t.vat_vnd as total_amount, t.cost_amount, t.extra_cost,
+                       case when v.voucher_type in ('HD','TL') then t.net_vnd - t.cost_amount end as gross_profit
+                from trade_lines t
+                join vouchers v on v.id = t.voucher_id
+                join items i on i.id = t.item_id
+                left join item_groups g on g.id = i.group_id
+                left join partners p on p.id = v.partner_id
+                left join warehouses w on w.id = t.warehouse_id
+                where v.company_id = @companyId and v.voucher_type = any(@types)
+                  and v.voucher_date between @fromDate::date and @toDate::date
+                  and (not @postedOnly or v.status = 'posted')
+                order by v.voucher_date, v.voucher_no, t.line_no
+                limit 50000
+                """, new { companyId = ctx.CompanyId(), types, fromDate, toDate, postedOnly = postedOnly ?? true }));
+        }).RequirePerm(Perm.ReportView);
+    }
+
+    private static void RequirePostPerm(HttpContext ctx, bool post)
+    {
+        if (post && !ctx.User.HasPerm(Perm.VoucherPost))
+            throw new ErpException("Bạn không có quyền ghi sổ chứng từ. Hãy lưu nháp.", 403);
+    }
+
+    private static string[] ParseTypes(string? type)
+    {
+        var all = TradeTypes.All.Select(t => t.Code).ToArray();
+        if (string.IsNullOrWhiteSpace(type)) return all;
+        return type.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(t => t.ToUpperInvariant()).Where(all.Contains).ToArray();
+    }
+
+    private static (DateTime From, DateTime To) Range(DateTime? from, DateTime? to)
+    {
+        var toDate = (to ?? DateTime.Today).Date;
+        return ((from ?? new DateTime(toDate.Year, 1, 1)).Date, toDate);
+    }
+
+    // ================================================================ đơn hàng
+
+    private static readonly TradeTypeDef OrderPricing = new("SO", "Đơn hàng", TradeKind.Sale, StockMove.None, "", true, true, true);
+
+    private static void MapOrders(RouteGroupBuilder g)
+    {
+        g.MapGet("", async (HttpContext ctx, Db db, string kind, DateTime? from, DateTime? to, string? status) =>
+        {
+            var (fromDate, toDate) = Range(from, to);
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select o.id, o.kind, o.order_no, o.order_date, o.delivery_date, o.partner_id, p.code as partner_code, p.name as partner_name,
+                       o.description, o.status, o.total_goods, o.total_discount, o.total_vat, o.total_amount, o.currency, o.exchange_rate,
+                       coalesce(q.ordered, 0) as ordered_qty, coalesce(q.invoiced, 0) as invoiced_qty,
+                       (select string_agg(v.voucher_no, ', ' order by v.voucher_no) from vouchers v where v.order_id = o.id) as vouchers
+                from orders o
+                join partners p on p.id = o.partner_id
+                left join lateral (
+                    select sum(ol.quantity) as ordered,
+                           sum((select coalesce(sum(t.quantity), 0) from trade_lines t where t.order_line_id = ol.id)) as invoiced
+                    from order_lines ol where ol.order_id = o.id
+                ) q on true
+                where o.company_id = @companyId and o.kind = @kind and o.order_date between @fromDate::date and @toDate::date
+                  and (@status::text is null or o.status = @status)
+                order by o.order_date desc, o.order_no desc
+                """, new { companyId = ctx.CompanyId(), kind = kind.ToUpperInvariant(), fromDate, toDate, status }));
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapGet("/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var header = await conn.QuerySingleOrDefaultAsync("""
+                select o.*, p.code as partner_code, p.name as partner_name, p.address as partner_address
+                from orders o join partners p on p.id = o.partner_id where o.id = @id and o.company_id = @companyId
+                """, new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy đơn hàng.", 404);
+            var lines = await conn.QueryAsync("""
+                select ol.*, i.code as item_code, i.name as item_name, i.unit, i.item_type,
+                       (select coalesce(sum(t.quantity), 0) from trade_lines t where t.order_line_id = ol.id) as invoiced_qty
+                from order_lines ol join items i on i.id = ol.item_id where ol.order_id = @id order by ol.line_no
+                """, new { id });
+            return Results.Ok(new { header, lines });
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapGet("/next-number", async (HttpContext ctx, Db db, string kind, DateTime? date) =>
+        {
+            var k = NormalizeKind(kind);
+            var d = (date ?? DateTime.Today).Date;
+            await using var conn = await db.OpenAsync();
+            var last = await conn.ExecuteScalarAsync<int?>(
+                "select last_no from voucher_sequences where company_id = @companyId and voucher_type = @k and period = @p",
+                new { companyId = ctx.CompanyId(), k, p = d.ToString("yyMM") }) ?? 0;
+            return Results.Ok(new { order_no = VoucherRules.FormatNumber(k, d, last + 1) });
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapPost("", async (HttpContext ctx, Db db, OrderInput input) =>
+            Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), null, input) })).RequirePerm(Perm.VoucherEdit);
+
+        g.MapPut("/{id:int}", async (HttpContext ctx, Db db, int id, OrderInput input) =>
+            Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), id, input) })).RequirePerm(Perm.VoucherEdit);
+
+        g.MapPut("/{id:int}/status", async (HttpContext ctx, Db db, int id, OrderStatusInput input) =>
+        {
+            var status = NormalizeStatus(input.Status);
+            await using var conn = await db.OpenAsync();
+            var n = await conn.ExecuteAsync("update orders set status = @status, updated_by = @u, updated_at = now() where id = @id and company_id = @c",
+                new { status, id, c = ctx.CompanyId(), u = ctx.UserId() });
+            if (n == 0) throw new ErpException("Không tìm thấy đơn hàng.", 404);
+            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "status", "order", id, status);
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+
+        g.MapDelete("/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from vouchers where order_id = @id)", new { id }))
+                throw new ErpException("Đơn đã lập hoá đơn, không xoá được. Hãy chuyển trạng thái Huỷ.", 409);
+            var n = await conn.ExecuteAsync("delete from orders where id = @id and company_id = @c", new { id, c = ctx.CompanyId() });
+            if (n == 0) throw new ErpException("Không tìm thấy đơn hàng.", 404);
+            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "delete", "order", id);
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+    }
+
+    private static string NormalizeKind(string? kind)
+    {
+        var k = kind?.Trim().ToUpperInvariant();
+        return k is "SO" or "PO" ? k : throw new ErpException("Loại đơn phải là SO (đơn bán) hoặc PO (đơn mua).");
+    }
+
+    private static string NormalizeStatus(string? status)
+    {
+        var s = string.IsNullOrWhiteSpace(status) ? "open" : status.Trim().ToLowerInvariant();
+        return s is "draft" or "open" or "done" or "cancelled" ? s : throw new ErpException("Trạng thái đơn không hợp lệ.");
+    }
+
+    private static async Task<int> SaveOrder(Db db, int companyId, int userId, int? id, OrderInput input)
+    {
+        var kind = NormalizeKind(input.Kind);
+        var status = NormalizeStatus(input.Status);
+        if (input.Lines is null || input.Lines.Count == 0) throw new ErpException("Đơn hàng phải có ít nhất một dòng hàng.");
+        if (input.DeliveryDate is DateTime dd && dd.Date < input.OrderDate.Date) throw new ErpException("Ngày giao không được trước ngày đặt.");
+
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var currency = string.IsNullOrWhiteSpace(input.Currency) ? "VND" : input.Currency.Trim().ToUpperInvariant();
+        var decimals = await conn.ExecuteScalarAsync<int?>("select decimals from currencies where code = @currency", new { currency }, tx)
+            ?? throw new ErpException($"Loại tiền {currency} không có trong danh mục.");
+        var rate = currency == "VND" ? 1m : input.ExchangeRate ?? 0m;
+        if (rate <= 0) throw new ErpException("Chưa nhập tỷ giá.");
+        if (decimal.Round(rate, 4) != rate) throw new ErpException("Tỷ giá tối đa 4 số lẻ.");
+        var items = await TradeService.LoadItems(conn, tx, companyId, input.Lines.Select(l => l.ItemId));
+        var lines = input.Lines.Select((l, i) => TradeRules.ComputeLine(OrderPricing, i + 1,
+            new TradeLineInput(l.ItemId, 0, null, l.Description, l.Quantity, l.UnitPrice, l.DiscountRate, l.DiscountAmount, l.VatRate,
+                null, null, null), items[l.ItemId], 0, decimals)).ToList();
+        var partnerOk = await conn.ExecuteScalarAsync<bool>(
+            $"select exists(select 1 from partners where id = @p and company_id = @companyId and {(kind == "SO" ? "is_customer" : "is_supplier")})",
+            new { p = input.PartnerId, companyId }, tx);
+        if (!partnerOk) throw new ErpException(kind == "SO" ? "Hãy chọn khách hàng." : "Hãy chọn nhà cung cấp.");
+
+        var orderNo = input.OrderNo?.Trim();
+        if (string.IsNullOrEmpty(orderNo))
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                if (attempt > 100) throw new ErpException("Không cấp được số đơn, hãy nhập số tay.");
+                var seq = await conn.ExecuteScalarAsync<int>("""
+                    insert into voucher_sequences(company_id, voucher_type, period, last_no) values (@companyId, @kind, @p, 1)
+                    on conflict (company_id, voucher_type, period) do update set last_no = voucher_sequences.last_no + 1
+                    returning last_no
+                    """, new { companyId, kind, p = input.OrderDate.ToString("yyMM") }, tx);
+                orderNo = VoucherRules.FormatNumber(kind, input.OrderDate, seq);
+                if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where company_id = @companyId and kind = @kind and order_no = @orderNo)",
+                        new { companyId, kind, orderNo }, tx)) break;
+            }
+        }
+
+        var totals = new
+        {
+            goods = lines.Sum(l => l.Amount), disc = lines.Sum(l => l.DiscountAmount), vat = lines.Sum(l => l.VatAmount),
+        };
+        int orderId;
+        if (id is int oid)
+        {
+            orderId = oid;
+            var existing = await conn.QuerySingleOrDefaultAsync<(string Kind, string Currency)>(
+                "select kind, currency from orders where id = @oid and company_id = @companyId for update",
+                new { oid, companyId }, tx);
+            if (existing.Kind is null) throw new ErpException("Không tìm thấy đơn hàng.", 404);
+            if (existing.Kind != kind) throw new ErpException("Không được đổi loại đơn.");
+            if (await conn.ExecuteScalarAsync<bool>("""
+                    select exists(select 1 from trade_lines t join order_lines ol on ol.id = t.order_line_id where ol.order_id = @oid)
+                    """, new { oid }, tx))
+            {
+                // Đã lập hoá đơn: dòng hàng giữ nguyên để không mất liên kết số lượng đã giao.
+                var same = await SameLines(conn, tx, oid, lines);
+                if (!same || existing.Currency != currency)
+                    throw new ErpException("Đơn đã lập hoá đơn, không sửa dòng hàng, loại tiền được (chỉ sửa ngày giao, diễn giải, trạng thái).");
+                await conn.ExecuteAsync("""
+                    update orders set order_no = @orderNo, order_date = @d::date, delivery_date = @dd::date, partner_id = @p,
+                        description = @desc, status = @status, updated_by = @userId, updated_at = now() where id = @oid
+                    """, new { orderNo, d = input.OrderDate.Date, dd = input.DeliveryDate?.Date, p = input.PartnerId,
+                        desc = input.Description?.Trim(), status, userId, oid }, tx);
+                await tx.CommitAsync();
+                return oid;
+            }
+            await conn.ExecuteAsync("""
+                update orders set order_no = @orderNo, order_date = @d::date, delivery_date = @dd::date, partner_id = @p, description = @desc,
+                    status = @status, total_goods = @goods, total_discount = @disc, total_vat = @vat, total_amount = @goods - @disc + @vat,
+                    currency = @currency, exchange_rate = @rate, updated_by = @userId, updated_at = now()
+                where id = @oid
+                """, new { orderNo, d = input.OrderDate.Date, dd = input.DeliveryDate?.Date, p = input.PartnerId,
+                    desc = input.Description?.Trim(), status, totals.goods, totals.disc, totals.vat, currency, rate, userId, oid }, tx);
+            await conn.ExecuteAsync("delete from order_lines where order_id = @oid", new { oid }, tx);
+        }
+        else
+        {
+            orderId = await conn.ExecuteScalarAsync<int>("""
+                insert into orders(company_id, kind, order_no, order_date, delivery_date, partner_id, description, status,
+                    total_goods, total_discount, total_vat, total_amount, currency, exchange_rate, created_by)
+                values (@companyId, @kind, @orderNo, @d::date, @dd::date, @p, @desc, @status, @goods, @disc, @vat, @goods - @disc + @vat,
+                    @currency, @rate, @userId)
+                returning id
+                """, new { companyId, kind, orderNo, d = input.OrderDate.Date, dd = input.DeliveryDate?.Date, p = input.PartnerId,
+                    desc = input.Description?.Trim(), status, totals.goods, totals.disc, totals.vat, currency, rate, userId }, tx);
+        }
+
+        foreach (var l in lines)
+        {
+            await conn.ExecuteAsync("""
+                insert into order_lines(order_id, line_no, item_id, description, quantity, unit_price, amount, discount_rate,
+                    discount_amount, vat_rate, vat_amount)
+                values (@orderId, @LineNo, @ItemId, @Description, @Quantity, @UnitPrice, @Amount, @DiscountRate, @DiscountAmount, @VatRate, @VatAmount)
+                """, new { orderId, l.LineNo, ItemId = l.Item.Id, l.Description, l.Quantity, l.UnitPrice, l.Amount, l.DiscountRate,
+                    l.DiscountAmount, l.VatRate, l.VatAmount }, tx);
+        }
+        await Audit.WriteAsync(conn, tx, companyId, userId, id is null ? "create" : "update", "order", orderId, $"{kind} {orderNo}");
+        await tx.CommitAsync();
+        return orderId;
+    }
+
+    private static async Task<bool> SameLines(IDbConnection conn, IDbTransaction tx, int orderId, List<TradeLine> lines)
+    {
+        var old = (await conn.QueryAsync<(int ItemId, decimal Qty, decimal Price, decimal Amount)>(
+            "select item_id, quantity, unit_price, amount from order_lines where order_id = @orderId order by line_no", new { orderId }, tx)).ToList();
+        return old.Count == lines.Count && old.Zip(lines).All(p =>
+            p.First.ItemId == p.Second.Item.Id && p.First.Qty == p.Second.Quantity && p.First.Price == p.Second.UnitPrice);
+    }
+
+    // ================================================================ kho
+
+    private static void MapInventory(RouteGroupBuilder g)
+    {
+        // Lô còn hàng của mặt hàng tính giá đích danh: dòng nhập (mua, nhập khác, hàng bán trả lại) đã ghi sổ + tồn đầu kỳ.
+        // Lô còn hàng của mặt hàng đích danh, tách theo kho đang giữ lô (nhập + chuyển kho mang lô − xuất / chuyển đi).
+        // remaining: còn của cả lô; warehouse_remaining: còn ở kho của dòng (loại chính chứng từ đang sửa).
+        g.MapGet("/lots", async (HttpContext ctx, Db db, int itemId, DateTime? date, long? voucherId) =>
+        {
+            var d = (date ?? DateTime.Today).Date;
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                with lot as (
+                    select t.id as source_line_id, null::int as source_opening_id, v.voucher_type, v.voucher_no, v.voucher_date,
+                           t.quantity,
+                           t.cost_amount + coalesce((select sum(se.value_in) from stock_entries se join trade_lines cl on cl.id = se.trade_line_id
+                                                     where se.voucher_type = 'CP' and cl.source_line_id = t.id), 0) as value,
+                           t.quantity - coalesce((select sum(r.quantity) from trade_lines r join vouchers rv on rv.id = r.voucher_id
+                                                  where r.source_line_id = t.id and rv.voucher_type = any(@consume)
+                                                    and r.voucher_id <> coalesce(@voucherId, 0)), 0) as remaining
+                    from trade_lines t join vouchers v on v.id = t.voucher_id
+                    where v.company_id = @companyId and v.status = 'posted' and v.voucher_type = any(@lotTypes)
+                      and t.item_id = @itemId and v.posting_date <= @d::date
+                    union all
+                    select null, o.id, 'DK', 'Tồn đầu kỳ', c.start_date, o.quantity, o.value,
+                           o.quantity - coalesce((select sum(r.quantity) from trade_lines r join vouchers rv on rv.id = r.voucher_id
+                                                  where r.source_opening_id = o.id and rv.voucher_type = any(@consume)
+                                                    and r.voucher_id <> coalesce(@voucherId, 0)), 0)
+                    from item_openings o join companies c on c.id = o.company_id
+                    where o.company_id = @companyId and o.item_id = @itemId and o.quantity > 0
+                ), wh as (
+                    select m.lot_line_id, m.lot_opening_id, m.warehouse_id, sum(m.quantity) as q
+                    from lot_moves m
+                    where m.company_id = @companyId and m.item_id = @itemId and coalesce(m.move_voucher_id, -1) <> coalesce(@voucherId::bigint, 0)
+                    group by 1, 2, 3
+                )
+                select lot.*, wh.warehouse_id, w.code as warehouse_code, wh.q as warehouse_remaining
+                from lot
+                join wh on wh.lot_line_id is not distinct from lot.source_line_id and wh.lot_opening_id is not distinct from lot.source_opening_id
+                join warehouses w on w.id = wh.warehouse_id
+                where lot.remaining > 0 and wh.q > 0
+                order by lot.voucher_date, lot.voucher_no, w.code
+                """, new { companyId = ctx.CompanyId(), itemId, d, voucherId, consume = TradeTypes.ConsumeTypes, lotTypes = TradeTypes.LotTypes }));
+        }).RequirePerm(Perm.VoucherView);
+
+        // Tồn hiện có theo mặt hàng × kho (ô chọn hàng trên chứng từ).
+        g.MapGet("/on-hand", async (HttpContext ctx, Db db, DateTime? date) =>
+        {
+            var d = (date ?? DateTime.Today).Date;
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select item_id, warehouse_id, sum(q) as quantity, sum(v) as value from (
+                    select item_id, warehouse_id, quantity as q, value as v from item_openings where company_id = @companyId
+                    union all
+                    select item_id, warehouse_id, qty_in - qty_out, value_in - value_out from stock_entries
+                    where company_id = @companyId and posting_date <= @d::date
+                ) x group by item_id, warehouse_id having sum(q) <> 0 or sum(v) <> 0
+                """, new { companyId = ctx.CompanyId(), d }));
+        }).RequirePerm(Perm.VoucherView);
+
+        // Tổng hợp nhập – xuất – tồn.
+        g.MapGet("/stock-summary", async (HttpContext ctx, Db db, DateTime? from, DateTime? to, int? warehouseId, int? groupId) =>
+        {
+            var (fromDate, toDate) = Range(from, to);
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                with e as (
+                    select item_id,
+                        sum(case when posting_date < @fromDate::date then qty_in - qty_out else 0 end) as oq,
+                        sum(case when posting_date < @fromDate::date then value_in - value_out else 0 end) as ov,
+                        sum(case when posting_date >= @fromDate::date then qty_in else 0 end) as iq,
+                        sum(case when posting_date >= @fromDate::date then value_in else 0 end) as iv,
+                        sum(case when posting_date >= @fromDate::date then qty_out else 0 end) as xq,
+                        sum(case when posting_date >= @fromDate::date then value_out else 0 end) as xv
+                    from stock_entries
+                    where company_id = @companyId and posting_date <= @toDate::date and (@warehouseId::int is null or warehouse_id = @warehouseId)
+                    group by item_id
+                ), o as (
+                    select item_id, sum(quantity) as q, sum(value) as v from item_openings
+                    where company_id = @companyId and (@warehouseId::int is null or warehouse_id = @warehouseId) group by item_id
+                ), r as (
+                    select i.id as item_id, i.code as item_code, i.name as item_name, i.unit, g.code as group_code, g.name as group_name,
+                           i.min_stock,
+                           coalesce(o.q, 0) + coalesce(e.oq, 0) as open_qty, coalesce(o.v, 0) + coalesce(e.ov, 0) as open_value,
+                           coalesce(e.iq, 0) as in_qty, coalesce(e.iv, 0) as in_value,
+                           coalesce(e.xq, 0) as out_qty, coalesce(e.xv, 0) as out_value
+                    from items i
+                    left join item_groups g on g.id = i.group_id
+                    left join o on o.item_id = i.id
+                    left join e on e.item_id = i.id
+                    where i.company_id = @companyId and i.item_type <> 'service' and (@groupId::int is null or i.group_id = @groupId)
+                )
+                select *, open_qty + in_qty - out_qty as close_qty, open_value + in_value - out_value as close_value
+                from r order by item_code
+                """, new { companyId = ctx.CompanyId(), fromDate, toDate, warehouseId, groupId }));
+        }).RequirePerm(Perm.ReportView);
+
+        // Thẻ kho / sổ chi tiết vật tư của 1 mặt hàng.
+        g.MapGet("/item-ledger", async (HttpContext ctx, Db db, int itemId, DateTime? from, DateTime? to, int? warehouseId) =>
+        {
+            var companyId = ctx.CompanyId();
+            var (fromDate, toDate) = Range(from, to);
+            await using var conn = await db.OpenAsync();
+            var item = await conn.QuerySingleOrDefaultAsync(
+                "select id, code, name, unit from items where id = @itemId and company_id = @companyId", new { itemId, companyId })
+                ?? throw new ErpException("Không tìm thấy mặt hàng.", 404);
+            var opening = await conn.QuerySingleAsync<(decimal Qty, decimal Value)>("""
+                select coalesce((select sum(quantity) from item_openings where company_id = @companyId and item_id = @itemId
+                                   and (@warehouseId::int is null or warehouse_id = @warehouseId)), 0)
+                     + coalesce((select sum(qty_in - qty_out) from stock_entries where company_id = @companyId and item_id = @itemId
+                                   and posting_date < @fromDate::date and (@warehouseId::int is null or warehouse_id = @warehouseId)), 0),
+                       coalesce((select sum(value) from item_openings where company_id = @companyId and item_id = @itemId
+                                   and (@warehouseId::int is null or warehouse_id = @warehouseId)), 0)
+                     + coalesce((select sum(value_in - value_out) from stock_entries where company_id = @companyId and item_id = @itemId
+                                   and posting_date < @fromDate::date and (@warehouseId::int is null or warehouse_id = @warehouseId)), 0)
+                """, new { companyId, itemId, fromDate, warehouseId });
+            var rows = (await conn.QueryAsync<ItemLedgerRow>("""
+                select s.voucher_id as "VoucherId", s.voucher_type as "VoucherType", s.voucher_no as "VoucherNo",
+                       s.posting_date::timestamp as "PostingDate", w.code as "WarehouseCode",
+                       coalesce(v.partner_name, p.name) as "PartnerName", coalesce(t.description, v.description) as "Description",
+                       s.qty_in as "QtyIn", s.value_in as "ValueIn", s.qty_out as "QtyOut", s.value_out as "ValueOut"
+                from stock_entries s
+                join vouchers v on v.id = s.voucher_id
+                join trade_lines t on t.id = s.trade_line_id
+                join warehouses w on w.id = s.warehouse_id
+                left join partners p on p.id = v.partner_id
+                where s.company_id = @companyId and s.item_id = @itemId and s.posting_date between @fromDate::date and @toDate::date
+                  and (@warehouseId::int is null or s.warehouse_id = @warehouseId)
+                order by s.posting_date, s.qty_in desc, s.voucher_no, s.id
+                """, new { companyId, itemId, fromDate, toDate, warehouseId })).ToList();
+            decimal q = opening.Qty, v = opening.Value;
+            foreach (var r in rows)
+            {
+                q += r.QtyIn - r.QtyOut;
+                v += r.ValueIn - r.ValueOut;
+                r.BalanceQty = q;
+                r.BalanceValue = v;
+            }
+            return Results.Ok(new { item, opening_qty = opening.Qty, opening_value = opening.Value, rows });
+        }).RequirePerm(Perm.ReportView);
+
+        g.MapPost("/recalc-cost", async (HttpContext ctx, TradeService svc, RecalcInput input)
+            => Results.Ok(await svc.RecalcCostAsync(ctx.CompanyId(), ctx.UserId(), input.From.Date, input.To.Date)))
+            .RequirePerm(Perm.VoucherPost);
+    }
+
+    private sealed class ItemLedgerRow
+    {
+        public long VoucherId { get; set; }
+        public string VoucherType { get; set; } = "";
+        public string VoucherNo { get; set; } = "";
+        public DateTime PostingDate { get; set; }
+        public string WarehouseCode { get; set; } = "";
+        public string? PartnerName { get; set; }
+        public string? Description { get; set; }
+        public decimal QtyIn { get; set; }
+        public decimal ValueIn { get; set; }
+        public decimal QtyOut { get; set; }
+        public decimal ValueOut { get; set; }
+        public decimal BalanceQty { get; set; }
+        public decimal BalanceValue { get; set; }
+    }
+}

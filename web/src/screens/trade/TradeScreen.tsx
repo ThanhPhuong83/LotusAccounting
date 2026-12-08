@@ -1,0 +1,323 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Banknote, BookCheck, BookX, Copy, Landmark, Pencil, Plus, Printer, RefreshCw, Trash2 } from 'lucide-react';
+import { DataGrid, type Column } from '../../components/DataGrid';
+import { DateInput } from '../../components/inputs';
+import { confirmDialog, toast } from '../../components/ui';
+import { del, errorText, get, post } from '../../lib/api';
+import { drillTo, takeDrill } from '../../lib/drill';
+import { fmtDate, fmtMoney, isoYearStart, VOUCHER_STATUS } from '../../lib/format';
+import { can } from '../../lib/session';
+import { TradeEditor, type TradePrefill } from './TradeEditor';
+import { printTrade } from './printTrade';
+import { TRADE_TYPES, type Posting, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
+
+type Row = {
+  id: number; voucher_type: TradeType; voucher_no: string; voucher_date: string; posting_date: string;
+  partner_id: number | null; partner_code: string | null; partner_name: string | null; description: string | null; header_account: string | null;
+  invoice_series: string | null; invoice_no: string | null; invoice_date: string | null; due_date: string | null; order_no: string | null;
+  total_goods: number; total_discount: number; total_vat: number; total_cost: number; total_amount_vnd: number;
+  currency: string; exchange_rate: number; total_amount: number;
+  status: 'draft' | 'posted'; created_by_name: string | null; warehouses: string | null;
+};
+
+type Drill = { select?: number; prefill?: TradePrefill };
+
+export function TradeScreen({ type }: { type: TradeType }) {
+  const def = TRADE_TYPES[type];
+  const [drill] = useState(() => takeDrill<Drill>(def.screen));
+  const year = new Date().getFullYear();
+  const [from, setFrom] = useState<string | null>(drill?.select ? `${year - 5}-01-01` : isoYearStart());
+  const [to, setTo] = useState<string | null>(`${year}-12-31`);
+  const [status, setStatus] = useState('');
+  const [rows, setRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [sel, setSel] = useState<Row | null>(null);
+  const [detail, setDetail] = useState<TradeDetail | null>(null);
+  const [tab, setTab] = useState<'lines' | 'postings'>('lines');
+  const [editor, setEditor] = useState<{ id: number | null; copyFrom?: TradeDetail; prefill?: TradePrefill } | null>(
+    drill?.prefill ? { id: null, prefill: drill.prefill } : null,
+  );
+
+  const canEdit = can('voucher.edit');
+  const canPost = can('voucher.post');
+
+  const load = useCallback(async (selectId?: number) => {
+    setLoading(true);
+    try {
+      const data = await get<Row[]>('/trade-vouchers', { type, from, to, status: status || null });
+      setRows(data);
+      setSel((s) => data.find((r) => r.id === (selectId ?? s?.id)) ?? data[0] ?? null);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [type, from, to, status]);
+
+  useEffect(() => {
+    load(drill?.select);
+  }, [load, drill]);
+
+  useEffect(() => {
+    if (!sel) {
+      setDetail(null);
+      return;
+    }
+    let alive = true;
+    get<TradeDetail>(`/trade-vouchers/${sel.id}`).then((d) => alive && setDetail(d), (e) => toast(errorText(e), 'error'));
+    return () => {
+      alive = false;
+    };
+  }, [sel]);
+
+  async function remove(r: Row) {
+    if (!(await confirmDialog(<>Xoá chứng từ <b>{r.voucher_no}</b> ngày {fmtDate(r.voucher_date)}?</>, { danger: true, okText: 'Xoá' }))) return;
+    try {
+      await del(`/trade-vouchers/${r.id}`);
+      toast('Đã xoá chứng từ.');
+      setSel(null);
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  async function setPosted(r: Row, postIt: boolean) {
+    try {
+      await post(`/trade-vouchers/${r.id}/${postIt ? 'post' : 'unpost'}`);
+      toast(postIt ? 'Đã ghi sổ.' : 'Đã bỏ ghi sổ.');
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  async function withDetail(r: Row, fn: (d: TradeDetail) => void) {
+    try {
+      fn(await get<TradeDetail>(`/trade-vouchers/${r.id}`));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  /** Lập phiếu thu/chi (tiền mặt hoặc ngân hàng) điền sẵn theo hoá đơn. */
+  function settle(r: Row, bank: boolean) {
+    const receipt = def.side === 'sale';
+    const target = receipt ? (bank ? 'BC' : 'PT') : bank ? 'BN' : 'PC';
+    const screen = { PT: 'cash/receipts', PC: 'cash/payments', BC: 'cash/bank-credit', BN: 'cash/bank-debit' }[target];
+    const account = r.header_account ?? (receipt ? '131' : '331');
+    const description = `${receipt ? 'Thu tiền' : 'Trả tiền'} hoá đơn ${r.invoice_no || r.voucher_no}`;
+    drillTo(screen, {
+      prefill: {
+        header: {
+          voucher_type: target, partner_id: r.partner_id, partner_name: r.partner_name,
+          partner_address: detail?.header.id === r.id ? detail.header.partner_address : null,
+          contact_person: null, description, currency: r.currency || 'VND', exchange_rate: r.currency && r.currency !== 'VND' ? null : 1, header_account: bank ? null : '1111', attachments_count: 1,
+        },
+        lines: [{ debit_account: receipt ? null : account, credit_account: receipt ? account : null, amount: r.currency && r.currency !== 'VND' ? Number(r.total_amount) : r.total_amount_vnd, description, partner_id: null, job_id: null }],
+      },
+    });
+  }
+
+  const priced = def.hasPrice;
+  const columns = useMemo<Column<Row>[]>(() => {
+    const cols: Column<Row>[] = [
+      { key: 'voucher_date', title: 'Ngày', type: 'date', width: 92 },
+      { key: 'voucher_no', title: 'Số chứng từ', width: 116, render: (r) => <span className="link">{r.voucher_no}</span> },
+    ];
+    if (def.hasVat) cols.push({ key: 'invoice_no', title: 'Số hoá đơn', width: 100 });
+    if (def.side !== 'stock') {
+      cols.push({ key: 'partner_code', title: def.side === 'sale' ? 'Mã khách' : 'Mã NCC', width: 90 });
+      cols.push({ key: 'partner_name', title: def.side === 'sale' ? 'Tên khách hàng' : 'Tên nhà cung cấp', width: 230 });
+    }
+    cols.push({ key: 'description', title: 'Diễn giải', width: 240 });
+    if (priced) {
+      cols.push({ key: 'total_goods', title: 'Tiền hàng', type: 'money', width: 120, total: true });
+      if (type !== 'NK') cols.push({ key: 'total_discount', title: 'Chiết khấu', type: 'money', width: 104, total: true });
+      if (def.hasVat) cols.push({ key: 'total_vat', title: 'Thuế GTGT', type: 'money', width: 110, total: true });
+      cols.push({ key: 'total_amount_vnd', title: def.hasVat ? 'Tổng thanh toán' : 'Giá trị', type: 'money', width: 130, total: true });
+      if (def.allowFx) {
+        cols.push({ key: 'currency', title: 'Tiền', width: 56, align: 'center' });
+        cols.push({
+          key: 'total_amount', title: 'Nguyên tệ', width: 110, align: 'right',
+          render: (r) => (r.currency && r.currency !== 'VND' ? fmtMoney(Number(r.total_amount), 2) : ''),
+        });
+      }
+    }
+    if (def.costVoucher) {
+      cols.push({ key: 'total_cost', title: 'Chi phí phân bổ', type: 'money', width: 120, total: true });
+      cols.push({ key: 'total_vat', title: 'Thuế GTGT', type: 'money', width: 110, total: true });
+      cols.push({ key: 'total_amount_vnd', title: 'Tổng thanh toán', type: 'money', width: 130, total: true });
+    } else if (type === 'HD' || type === 'TL' || !priced) cols.push({ key: 'total_cost', title: 'Giá vốn', type: 'money', width: 120, total: true });
+    if (def.side !== 'stock') cols.push({ key: 'header_account', title: 'TK', width: 60, align: 'center' });
+    else if (def.headerLabel) cols.push({ key: 'header_account', title: 'TK đối ứng', width: 84, align: 'center' });
+    cols.push({ key: 'warehouses', title: 'Kho', width: 90 });
+    if (type === 'HD' || type === 'MH') cols.push({ key: 'order_no', title: 'Đơn hàng', width: 104 });
+    cols.push({
+      key: 'status', title: 'Trạng thái', width: 96, align: 'center',
+      value: (r) => VOUCHER_STATUS[r.status],
+      render: (r) => <span className={'badge ' + (r.status === 'posted' ? 'badge-ok' : 'badge-warn')}>{VOUCHER_STATUS[r.status]}</span>,
+    });
+    cols.push({ key: 'created_by_name', title: 'Người lập', width: 96 });
+    return cols;
+  }, [def, type, priced]);
+
+  const lineCur = detail?.header.currency && detail.header.currency !== 'VND' ? detail.header.currency : null;
+  const lineColumns = useMemo<Column<TradeLine>[]>(() => {
+    const dec = lineCur ? 2 : 0;
+    const cols: Column<TradeLine>[] = [
+      { key: 'item_code', title: 'Mã hàng', width: 96 },
+      { key: 'item_name', title: 'Tên hàng', width: 240 },
+      { key: 'unit', title: 'ĐVT', width: 60 },
+      { key: 'warehouse_code', title: def.move === 'transfer' ? 'Kho xuất' : 'Kho', width: 72 },
+    ];
+    if (def.move === 'transfer') cols.push({ key: 'to_warehouse_code', title: 'Kho nhận', width: 72 });
+    cols.push({ key: 'quantity', title: 'Số lượng', type: 'number', decimals: 3, width: 90, total: true });
+    if (priced) {
+      const cur = lineCur ? ` (${lineCur})` : '';
+      cols.push({ key: 'unit_price', title: 'Đơn giá' + cur, type: 'money', decimals: 2, width: 110 });
+      cols.push({ key: 'amount', title: 'Thành tiền' + cur, type: 'money', decimals: dec, width: 120, total: true });
+      if (type !== 'NK') cols.push({ key: 'discount_amount', title: 'Chiết khấu', type: 'money', decimals: dec, width: 104, total: true });
+      if (def.hasVat) {
+        cols.push({ key: 'vat_rate', title: 'Thuế suất', width: 76, align: 'center', value: (l) => (l.vat_rate === null ? 'KCT' : `${Number(l.vat_rate)}%`) });
+        cols.push({ key: 'vat_amount', title: 'Tiền thuế', type: 'money', decimals: dec, width: 110, total: true });
+      }
+      if (lineCur) {
+        cols.push({ key: 'net_vnd', title: 'Tiền hàng VND', type: 'money', width: 120, total: true });
+        if (def.hasVat) cols.push({ key: 'vat_vnd', title: 'Thuế VND', type: 'money', width: 104, total: true });
+      }
+      if (type === 'MH') cols.push({ key: 'extra_cost', title: 'CP mua phân bổ', type: 'money', width: 116, total: true });
+    }
+    if (type !== 'MH' && type !== 'TM' && type !== 'NK') {
+      cols.push({ key: 'unit_cost', title: 'Giá vốn ĐV', type: 'money', decimals: 2, width: 110 });
+      cols.push({ key: 'cost_amount', title: 'Tiền vốn', type: 'money', width: 120, total: true });
+    }
+    if (def.side !== 'stock') cols.push({ key: 'account', title: def.side === 'sale' ? 'TK DT' : 'TK Nợ', width: 66, align: 'center' });
+    cols.push({ key: 'description', title: 'Diễn giải', width: 200 });
+    cols.push({ key: 'job_code', title: 'Vụ việc', width: 80 });
+    return cols;
+  }, [def, type, priced, lineCur]);
+
+  const postingColumns = useMemo<Column<Posting>[]>(() => [
+    { key: 'debit_account', title: 'TK Nợ', width: 80, align: 'center' },
+    { key: 'credit_account', title: 'TK Có', width: 80, align: 'center' },
+    { key: 'names', title: 'Tên tài khoản', width: 360, value: (p) => `${p.debit_account_name ?? ''} / ${p.credit_account_name ?? ''}` },
+    { key: 'amount', title: 'Số tiền', type: 'money', width: 130, total: true },
+    { key: 'description', title: 'Diễn giải', width: 220 },
+    { key: 'partner_code', title: 'Đối tượng', width: 100 },
+    { key: 'job_code', title: 'Vụ việc', width: 80 },
+  ], []);
+
+  const rowMenu = (r: Row) => [
+    { label: 'Sửa', icon: <Pencil size={14} />, onClick: () => setEditor({ id: r.id }), disabled: !canEdit },
+    { label: 'Sao chép', icon: <Copy size={14} />, onClick: () => withDetail(r, (d) => setEditor({ id: null, copyFrom: d })), disabled: !canEdit },
+    { label: 'Xoá', icon: <Trash2 size={14} />, onClick: () => remove(r), disabled: !canEdit, danger: true },
+    r.status === 'posted'
+      ? { label: 'Bỏ ghi sổ', icon: <BookX size={14} />, onClick: () => setPosted(r, false), disabled: !canPost }
+      : { label: 'Ghi sổ', icon: <BookCheck size={14} />, onClick: () => setPosted(r, true), disabled: !canPost },
+    { label: 'In chứng từ', icon: <Printer size={14} />, onClick: () => printTrade(r.id) },
+    ...(type === 'HD' || type === 'MH' || type === 'CP'
+      ? [
+          { label: type === 'HD' ? 'Lập phiếu thu tiền mặt' : 'Lập phiếu chi tiền mặt', icon: <Banknote size={14} />, onClick: () => settle(r, false), disabled: !canEdit },
+          { label: type === 'HD' ? 'Lập giấy báo có' : 'Lập giấy báo nợ (uỷ nhiệm chi)', icon: <Landmark size={14} />, onClick: () => settle(r, true), disabled: !canEdit },
+        ]
+      : []),
+  ];
+
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditor({ id: null })}><Plus size={15} /> Mới</button>
+        <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && setEditor({ id: sel.id })}><Pencil size={15} /> Sửa</button>
+        <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && remove(sel)}><Trash2 size={15} /> Xoá</button>
+        <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && withDetail(sel, (d) => setEditor({ id: null, copyFrom: d }))}><Copy size={15} /> Sao chép</button>
+        {sel?.status === 'posted' ? (
+          <button className="btn" disabled={!canPost} onClick={() => sel && setPosted(sel, false)}><BookX size={15} /> Bỏ ghi sổ</button>
+        ) : (
+          <button className="btn" disabled={!sel || !canPost} onClick={() => sel && setPosted(sel, true)}><BookCheck size={15} /> Ghi sổ</button>
+        )}
+        <button className="btn" disabled={!sel} onClick={() => sel && printTrade(sel.id)}><Printer size={15} /> In</button>
+        {(type === 'HD' || type === 'MH' || type === 'CP') && (
+          <button className="btn" disabled={!sel || !canEdit || sel.header_account?.startsWith('11')} onClick={() => sel && settle(sel, false)} title={sel?.header_account?.startsWith('11') ? 'Hoá đơn đã thu/chi tiền ngay' : undefined}>
+            <Banknote size={15} /> {type === 'HD' ? 'Thu tiền' : 'Trả tiền'}
+          </button>
+        )}
+        <span className="toolbar-sep" />
+        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+        <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+        <select className="inp tb-select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Trạng thái">
+          <option value="">Mọi trạng thái</option>
+          <option value="posted">Đã ghi sổ</option>
+          <option value="draft">Nháp</option>
+        </select>
+        <button className="icon-btn" onClick={() => load()} title="Làm tươi"><RefreshCw size={16} /></button>
+      </div>
+
+      <div className="split-top">
+        <DataGrid
+          rows={rows}
+          columns={columns}
+          rowKey={(r) => r.id}
+          selectedKey={sel?.id}
+          onSelect={setSel}
+          onOpen={(r) => canEdit && setEditor({ id: r.id })}
+          rowMenu={rowMenu}
+          rowClass={(r) => (r.status === 'draft' ? 'row-draft' : undefined)}
+          loading={loading}
+          storageKey={'trade.' + type}
+          exportName={def.title}
+          emptyText={`Chưa có ${def.title.toLowerCase()} trong khoảng ngày đã chọn`}
+        />
+      </div>
+
+      <div className="split-bottom">
+        <div className="panel-title panel-tabs">
+          <button className={'tab' + (tab === 'lines' ? ' on' : '')} onClick={() => setTab('lines')}>Dòng hàng</button>
+          <button className={'tab' + (tab === 'postings' ? ' on' : '')} onClick={() => setTab('postings')}>
+            Bút toán {detail ? `(${detail.postings.length})` : ''}
+          </button>
+          {detail && (
+            <span className="muted">
+              {' '}— {detail.header.voucher_no}
+              {detail.header.posted_by_name && ` · ghi sổ bởi ${detail.header.posted_by_name}`}
+              {detail.header.status === 'draft' && ' · nháp: bút toán dự kiến, chưa vào sổ và kho'}
+            </span>
+          )}
+          {detail && def.side !== 'stock' && <span className="muted panel-right">Tổng thanh toán: <b>{fmtMoney(detail.header.total_amount_vnd)}</b></span>}
+        </div>
+        {tab === 'lines' ? (
+          <DataGrid
+            rows={detail?.lines ?? []}
+            columns={lineColumns}
+            rowKey={(l) => l.id ?? 0}
+            storageKey={'trade-lines.' + type}
+            exportName={`${def.title} - dòng hàng`}
+            defaultPageSize={25}
+            emptyText={sel ? 'Đang tải…' : 'Chọn một chứng từ ở trên để xem chi tiết'}
+          />
+        ) : (
+          <DataGrid
+            rows={detail?.postings ?? []}
+            columns={postingColumns}
+            rowKey={(p) => p.line_no}
+            storageKey={'trade-postings'}
+            exportName={`${def.title} - bút toán`}
+            defaultPageSize={25}
+            emptyText={def.move === 'transfer' ? 'Chuyển kho trong cùng TK hàng: không phát sinh bút toán' : 'Không có bút toán'}
+          />
+        )}
+      </div>
+
+      {editor && (
+        <TradeEditor
+          type={type}
+          id={editor.id}
+          copyFrom={editor.copyFrom}
+          prefill={editor.prefill}
+          onClose={() => setEditor(null)}
+          onSaved={(id) => load(id)}
+        />
+      )}
+    </div>
+  );
+}

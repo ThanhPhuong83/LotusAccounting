@@ -1,0 +1,521 @@
+import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Ban, Eye, FileCode2, FileText, Mail, RefreshCw, Replace, Save, Send, Settings, SlidersHorizontal } from 'lucide-react';
+import { DataGrid, type Column, type MenuItem } from '../../components/DataGrid';
+import { DateInput } from '../../components/inputs';
+import { Dialog, confirmDialog, toast } from '../../components/ui';
+import { download, errorText, get, post, put } from '../../lib/api';
+import { drillTo } from '../../lib/drill';
+import { fmtDate, fmtDateTime, fmtMoney, isoToday, isoYearStart } from '../../lib/format';
+import { can } from '../../lib/session';
+
+export const EINV_STATUS: Record<string, { label: string; cls: string }> = {
+  none: { label: 'Chưa lập', cls: '' },
+  draft: { label: 'Đã lập XML', cls: 'badge-info' },
+  sent: { label: 'Đã gửi', cls: 'badge-warn' },
+  issued: { label: 'Đã phát hành', cls: 'badge-ok' },
+  accepted: { label: 'Đã có mã CQT', cls: 'badge-ok' },
+  error: { label: 'Lỗi', cls: 'badge-err' },
+  cancelled: { label: 'Đã huỷ', cls: 'badge-err' },
+  replaced: { label: 'Đã bị thay thế', cls: 'badge-err' },
+};
+const KIND_LABEL: Record<string, string> = { original: 'Gốc', replace: 'Thay thế', adjust: 'Điều chỉnh' };
+const LIVE = ['sent', 'issued', 'accepted'];
+
+type Row = {
+  voucher_id: number; voucher_no: string; voucher_date: string; voucher_status: string; customer: string | null; customer_tax_code: string | null;
+  total_payment: number; id: number | null; status: string; template_code: string | null; serial: string | null; invoice_no: number | null;
+  issue_date: string | null; lookup_code: string | null; tax_auth_code: string | null; provider: string | null; environment: string | null;
+  error: string | null; cancel_reason: string | null;
+  voucher_type: 'HD' | 'TL'; partner_id: number | null; kind: string | null; related_id: number | null; related_label: string | null;
+  pending_replace_id: number | null; emailed_at: string | null;
+};
+type LiveInvoice = { id: number; template_code: string; serial: string; invoice_no: number; issue_date: string; total_payment: number; kind: string; voucher_no: string };
+type Provider = { code: string; name: string; test_only: boolean };
+type SettingsForm = {
+  provider: string; environment: string; template_code: string; serial: string; api_url: string; username: string; secret_env: string; payment_method: string;
+};
+
+function StatusBadge({ s }: { s: string }) {
+  const d = EINV_STATUS[s] ?? { label: s, cls: '' };
+  return <span className={'badge ' + d.cls}>{d.label}</span>;
+}
+
+function useEInvoiceSetup() {
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [settings, setSettings] = useState<SettingsForm | null>(null);
+  const reload = () => {
+    get<Provider[]>('/einvoice/providers').then(setProviders, () => undefined);
+    get<Record<string, string | null>>('/einvoice/settings').then((s) => setSettings({
+      provider: s.provider ?? 'none', environment: s.environment ?? 'test', template_code: s.template_code ?? '1', serial: s.serial ?? '',
+      api_url: s.api_url ?? '', username: s.username ?? '', secret_env: s.secret_env ?? '', payment_method: s.payment_method ?? 'TM/CK',
+    }), (e) => toast(errorText(e), 'error'));
+  };
+  useEffect(reload, []);
+  return { providers, settings, reload };
+}
+
+// ================================================================ Danh sách hoá đơn điện tử
+
+export function EInvoiceScreen() {
+  const year = new Date().getFullYear();
+  const [from, setFrom] = useState<string | null>(isoYearStart());
+  const [to, setTo] = useState<string | null>(`${year}-12-31`);
+  const [status, setStatus] = useState('');
+  const [rows, setRows] = useState<Row[]>([]);
+  const [sel, setSel] = useState<Row | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [detail, setDetail] = useState<number | null>(null);
+  const [cancel, setCancel] = useState<Row | null>(null);
+  const [issuing, setIssuing] = useState<{ row: Row; replace: boolean } | null>(null);
+  const [adjusting, setAdjusting] = useState<Row | null>(null);
+  const { providers, settings } = useEInvoiceSetup();
+  const canIssue = can('einvoice.issue');
+
+  const load = async () => {
+    if (!from || !to) return;
+    setLoading(true);
+    try {
+      const r = await get<Row[]>('/einvoices', { from, to, status: status || null });
+      setRows(r);
+      setSel((s) => (s ? r.find((x) => x.voucher_id === s.voucher_id) ?? null : null));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
+
+  async function run(fn: () => Promise<unknown>, okText: string) {
+    setBusy(true);
+    try {
+      await fn();
+      toast(okText);
+      await load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const prepare = (r: Row) => run(() => post('/einvoices/prepare', { voucher_id: r.voucher_id }), `Đã lập XML cho ${r.voucher_no}.`);
+
+  const issue = (r: Row) => setIssuing({ row: r, replace: false });
+
+  async function makeReplace(r: Row) {
+    if (!(await confirmDialog(<>Lập <b>hoá đơn thay thế</b> cho hoá đơn {r.template_code}{r.serial} số {r.invoice_no}? Chứng từ {r.voucher_no} được mở để sửa;
+      phát hành bản thay thế xong, hoá đơn cũ hết hiệu lực.</>, { okText: 'Lập bản thay thế' }))) return;
+    await run(() => post(`/einvoices/${r.id}/replace`), `Đã lập bản thay thế — sửa chứng từ ${r.voucher_no} nếu cần rồi bấm Phát hành HĐ thay thế.`);
+  }
+
+  async function dropReplace(r: Row) {
+    if (!r.pending_replace_id || !(await confirmDialog(<>Bỏ bản thay thế đang lập của <b>{r.voucher_no}</b>? Chứng từ bị khoá lại theo hoá đơn đang có hiệu lực.</>, { okText: 'Bỏ', danger: true }))) return;
+    await run(() => post(`/einvoices/${r.pending_replace_id}/cancel`, { reason: 'Bỏ bản thay thế' }), 'Đã bỏ bản thay thế.');
+  }
+
+  async function email(r: Row) {
+    const to = window.prompt('Gửi hoá đơn tới email (để trống = email người mua trên hoá đơn):', '');
+    if (to === null) return;
+    await run(() => post(`/einvoices/${r.id}/email`, { to: to.trim() || null }), 'Đã gửi email hoá đơn cho người mua.');
+  }
+
+  const refresh = (r: Row) => run(() => post(`/einvoices/${r.id}/refresh`), 'Đã cập nhật trạng thái.');
+
+  async function removeDraft(r: Row) {
+    if (!(await confirmDialog(<>Bỏ bản XML {r.status === 'error' ? 'lỗi' : 'nháp'} của <b>{r.voucher_no}</b>?</>, { okText: 'Bỏ', danger: true }))) return;
+    await run(() => post(`/einvoices/${r.id}/cancel`, { reason: 'Bỏ bản nháp' }), 'Đã bỏ bản nháp.');
+  }
+
+  const xml = (r: Row) => download(`/einvoices/${r.id}/xml`, `${r.voucher_no}${r.invoice_no ? '-' + r.invoice_no : ''}.xml`).catch((e) => toast(errorText(e), 'error'));
+  const pdf = (r: Row) => downloadEInvoicePdf(r.id!, r.voucher_no, r.invoice_no);
+
+  const columns = useMemo<Column<Row>[]>(() => [
+    { key: 'voucher_no', title: 'Số chứng từ', width: 110, render: (r) => <span className="link">{r.voucher_no}</span> },
+    { key: 'voucher_date', title: 'Ngày CT', type: 'date', width: 92 },
+    { key: 'customer', title: 'Khách hàng', width: 230 },
+    { key: 'customer_tax_code', title: 'MST người mua', width: 110 },
+    { key: 'total_payment', title: 'Tổng thanh toán', type: 'money', width: 130, total: true },
+    { key: 'voucher_type', title: 'Loại CT', width: 64, align: 'center' },
+    { key: 'status', title: 'Trạng thái HĐĐT', width: 122, value: (r) => EINV_STATUS[r.status]?.label ?? r.status, render: (r) => <StatusBadge s={r.status} /> },
+    { key: 'kind', title: 'Loại HĐ', width: 160, value: (r) => (r.kind ? KIND_LABEL[r.kind] + (r.related_label ? ` · ${r.related_label}` : '') : '') + (r.pending_replace_id ? ' · đang lập thay thế' : '') },
+    { key: 'serial', title: 'Ký hiệu', width: 86, value: (r) => (r.serial ? `${r.template_code}${r.serial}` : '') },
+    { key: 'invoice_no', title: 'Số HĐ', width: 76, align: 'right', value: (r) => (r.invoice_no && r.status !== 'cancelled' ? r.invoice_no : r.invoice_no ? `(${r.invoice_no})` : '') },
+    { key: 'issue_date', title: 'Ngày lập HĐ', type: 'date', width: 92 },
+    { key: 'lookup_code', title: 'Mã tra cứu', width: 120 },
+    { key: 'emailed_at', title: 'Đã gửi email', width: 120, value: (r) => (r.emailed_at ? fmtDateTime(r.emailed_at) : '') },
+    { key: 'note', title: 'Ghi chú', width: 260, value: (r) => r.error ?? (r.status === 'cancelled' ? `Huỷ: ${r.cancel_reason ?? ''}` : r.voucher_status !== 'posted' ? 'Chứng từ chưa ghi sổ' : ''),
+      cellClass: (r) => (r.error ? 'text-err' : undefined) },
+  ], []);
+
+  const posted = sel?.voucher_status === 'posted';
+  const live = !!sel && LIVE.includes(sel.status);
+  const draft = !!sel && (sel.status === 'draft' || sel.status === 'error');
+
+  const menu = (r: Row): MenuItem[] => [
+    { label: 'Lập / cập nhật XML', icon: <FileCode2 size={14} />, onClick: () => prepare(r), disabled: !canIssue || r.voucher_status !== 'posted' || LIVE.includes(r.status) || (r.voucher_type === 'TL' && r.status === 'none') },
+    { label: 'Phát hành', icon: <Send size={14} />, onClick: () => issue(r), disabled: !canIssue || r.voucher_status !== 'posted' || LIVE.includes(r.status) || (r.voucher_type === 'TL' && r.status === 'none') },
+    { label: 'Cập nhật trạng thái', icon: <RefreshCw size={14} />, onClick: () => refresh(r), disabled: !canIssue || !LIVE.includes(r.status) },
+    'sep',
+    { label: 'Xem chi tiết', icon: <Eye size={14} />, onClick: () => r.id && setDetail(r.id), disabled: !r.id },
+    { label: 'Tải bản thể hiện PDF', icon: <FileText size={14} />, onClick: () => pdf(r), disabled: !r.id },
+    { label: 'Tải tệp XML', icon: <FileCode2 size={14} />, onClick: () => xml(r), disabled: !r.id },
+    { label: 'Mở chứng từ', onClick: () => drillTo('sales/invoices', { select: r.voucher_id }) },
+    'sep',
+    LIVE.includes(r.status)
+      ? { label: 'Huỷ hoá đơn…', icon: <Ban size={14} />, onClick: () => setCancel(r), disabled: !canIssue || !!r.pending_replace_id || r.kind === 'replace', danger: true }
+      : { label: 'Bỏ bản nháp', icon: <Ban size={14} />, onClick: () => removeDraft(r), disabled: !canIssue || !(r.status === 'draft' || r.status === 'error'), danger: true },
+    'sep',
+    r.pending_replace_id
+      ? { label: 'Phát hành hoá đơn thay thế', icon: <Replace size={14} />, onClick: () => setIssuing({ row: r, replace: true }), disabled: !canIssue }
+      : { label: 'Lập hoá đơn thay thế', icon: <Replace size={14} />, onClick: () => makeReplace(r), disabled: !canIssue || !LIVE.includes(r.status) || r.kind === 'adjust' },
+    { label: 'Bỏ bản thay thế', icon: <Ban size={14} />, onClick: () => dropReplace(r), disabled: !canIssue || !r.pending_replace_id },
+    { label: 'Lập hoá đơn điều chỉnh…', icon: <SlidersHorizontal size={14} />, onClick: () => setAdjusting(r), disabled: !canIssue || r.voucher_status !== 'posted' || r.status !== 'none' },
+    { label: 'Gửi email người mua…', icon: <Mail size={14} />, onClick: () => email(r), disabled: !canIssue || !LIVE.includes(r.status) },
+  ];
+
+  const prov = settings ? providers.find((p) => p.code === settings.provider) : undefined;
+  return (
+    <div className="split">
+      {settings && (
+        <div className={'einv-bar' + (settings.provider === 'none' ? ' warn' : '')}>
+          {settings.provider === 'none' ? (
+            <><AlertTriangle size={15} /> Chưa chọn nhà cung cấp hoá đơn điện tử — vẫn lập và kiểm tra XML được, nhưng chưa phát hành được.</>
+          ) : (
+            <>Nhà cung cấp: <b>{prov?.name ?? settings.provider}</b> · môi trường <b>{settings.environment === 'production' ? 'chính thức' : 'thử nghiệm'}</b> ·
+              ký hiệu <b>{settings.template_code}{settings.serial}</b>{prov?.test_only && <span className="badge badge-warn">Giả lập — không gửi cơ quan thuế</span>}</>
+          )}
+          {can('sys.admin') && <button className="btn btn-sm einv-bar-btn" onClick={() => (window.location.hash = '#/sales/einvoice-settings')}><Settings size={13} /> Cấu hình</button>}
+        </div>
+      )}
+      <div className="toolbar">
+        <button className="btn" disabled={!canIssue || !sel || !posted || live || busy} onClick={() => sel && prepare(sel)}><FileCode2 size={14} /> Lập XML</button>
+        <button className="btn btn-primary" disabled={!canIssue || !sel || !posted || live || busy || (sel.voucher_type === 'TL' && sel.status === 'none')} onClick={() => sel && issue(sel)}><Send size={14} /> Phát hành</button>
+        <button className="btn" disabled={!canIssue || !live || busy} onClick={() => sel && refresh(sel)}><RefreshCw size={14} /> Cập nhật trạng thái</button>
+        <button className="btn" disabled={!sel?.id} onClick={() => sel?.id && setDetail(sel.id)}><Eye size={14} /> Chi tiết</button>
+        <button className="btn" disabled={!sel?.id} onClick={() => sel && pdf(sel)}><FileText size={14} /> PDF</button>
+        <button className="btn" disabled={!canIssue || busy || !sel || !(live || !!sel.pending_replace_id) || sel.kind === 'adjust'}
+          onClick={() => sel && (sel.pending_replace_id ? setIssuing({ row: sel, replace: true }) : makeReplace(sel))}>
+          <Replace size={14} /> {sel?.pending_replace_id ? 'Phát hành HĐ thay thế' : 'Thay thế'}
+        </button>
+        <button className="btn" disabled={!canIssue || busy || !sel || !posted || sel.status !== 'none'} onClick={() => sel && setAdjusting(sel)}><SlidersHorizontal size={14} /> Điều chỉnh</button>
+        <button className="btn" disabled={!canIssue || busy || !live} onClick={() => sel && email(sel)}><Mail size={14} /> Gửi email</button>
+        <button className="btn" disabled={!canIssue || busy || !(live || draft)} onClick={() => sel && (live ? setCancel(sel) : removeDraft(sel))}>
+          <Ban size={14} /> {draft ? 'Bỏ nháp' : 'Huỷ HĐ'}
+        </button>
+        <span className="toolbar-sep" />
+        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+        <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+        <select className="inp tb-select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Trạng thái hoá đơn điện tử">
+          <option value="">Mọi trạng thái</option>
+          {Object.entries(EINV_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+        </select>
+        <button className="btn" onClick={load}><RefreshCw size={14} /> Xem</button>
+      </div>
+      <div className="split-fill">
+        <DataGrid rows={rows} columns={columns} rowKey={(r) => r.voucher_id} loading={loading} selectedKey={sel?.voucher_id ?? null} onSelect={setSel}
+          onOpen={(r) => (r.id ? setDetail(r.id) : setSel(r))} rowMenu={menu} storageKey="einvoices" exportName="Hoa don dien tu"
+          emptyText="Không có hoá đơn bán hàng / hàng bán trả lại trong kỳ" />
+      </div>
+      {detail !== null && <EInvoiceDetail id={detail} onClose={() => setDetail(null)} />}
+      {cancel && <CancelDialog row={cancel} onClose={() => setCancel(null)} onDone={() => { setCancel(null); load(); }} />}
+      {issuing && <IssueDialog row={issuing.row} replace={issuing.replace} serial={settings ? settings.template_code + settings.serial : ''}
+        testOnly={!!(settings && providers.find((p) => p.code === settings.provider)?.test_only)}
+        onClose={() => setIssuing(null)} onDone={() => { setIssuing(null); load(); }} />}
+      {adjusting && <AdjustDialog row={adjusting} onClose={() => setAdjusting(null)} onDone={(id) => { setAdjusting(null); load(); setIssuing({ row: { ...adjusting, id, status: 'draft' }, replace: false }); }} />}
+    </div>
+  );
+}
+
+function downloadEInvoicePdf(id: number, voucherNo: string, invoiceNo: number | null) {
+  download(`/einvoices/${id}/pdf`, `${voucherNo}${invoiceNo ? '-' + invoiceNo : ''}.pdf`).catch((e) => toast(errorText(e), 'error'));
+}
+
+/** Phát hành (hoặc phát hành bản thay thế): chọn ngày lập; lập lại XML từ chứng từ ngay trước khi phát hành. */
+function IssueDialog({ row, replace, serial, testOnly, onClose, onDone }: {
+  row: Row; replace: boolean; serial: string; testOnly: boolean; onClose: () => void; onDone: () => void;
+}) {
+  const today = isoToday();
+  const vdate = String(row.voucher_date).slice(0, 10);
+  const [date, setDate] = useState<string | null>(today);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const late = date !== null && date !== vdate;
+  async function submit() {
+    if (!date) return setErr('Chọn ngày lập hoá đơn.');
+    setErr('');
+    setBusy(true);
+    try {
+      // Lập lại XML từ chứng từ hiện tại (bản nháp / bản thay thế / bản điều chỉnh đang có), rồi phát hành.
+      const { id } = await post<{ id: number }>('/einvoices/prepare', { voucher_id: row.voucher_id });
+      const r = await post<{ invoice_no: number | null }>(`/einvoices/${id}/issue`, { issue_date: date });
+      toast(`Đã phát hành hoá đơn${r.invoice_no ? ' số ' + r.invoice_no : ''} cho ${row.voucher_no}.`);
+      onDone();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const what = replace ? 'hoá đơn thay thế' : row.voucher_type === 'TL' || row.kind === 'adjust' ? 'hoá đơn điều chỉnh' : 'hoá đơn điện tử';
+  return (
+    <Dialog title={`Phát hành ${what}`} onClose={onClose} width={560}
+      footer={<>
+        {err ? <div className="form-error grow">{err}</div> : <span className="grow" />}
+        <button className="btn" onClick={onClose}>Đóng</button>
+        <button className="btn btn-primary" disabled={busy} onClick={submit}><Send size={14} /> Phát hành</button>
+      </>}>
+      <div className="einv-confirm">
+        <p>Chứng từ <b>{row.voucher_no}</b> — {row.customer}, tổng thanh toán <b>{fmtMoney(row.total_payment)}</b>.</p>
+        {replace && <p>Thay thế cho hoá đơn <b>{row.template_code}{row.serial} số {row.invoice_no}</b> — phát hành xong, hoá đơn này hết hiệu lực.</p>}
+        {row.related_label && !replace && <p>Điều chỉnh cho hoá đơn <b>{row.related_label}</b>.</p>}
+        <label className="fld">Ngày lập hoá đơn <DateInput value={date} onChange={setDate} /></label>
+        <p className="muted small">Cấp số tiếp theo của ký hiệu {serial}. Ngày lập không sau hôm nay và không trước hoá đơn đã cấp số gần nhất của ký hiệu.</p>
+        {late && (
+          <p className="einv-warn"><AlertTriangle size={14} /> Ngày chứng từ là {fmtDate(vdate)}, khác ngày lập hoá đơn. Thời điểm lập hoá đơn bán hàng là thời điểm
+            chuyển giao quyền sở hữu hàng hoá / hoàn thành dịch vụ — kiểm tra lại trước khi phát hành.</p>
+        )}
+        {testOnly && <p className="muted small">Đang dùng nhà cung cấp giả lập: số hoá đơn chỉ để thử, không gửi cơ quan thuế.</p>}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Lập hoá đơn điều chỉnh: TL (giảm) tự tìm hoá đơn gốc theo dòng trả lại, hoặc chọn hoá đơn còn hiệu lực của khách. */
+function AdjustDialog({ row, onClose, onDone }: { row: Row; onClose: () => void; onDone: (id: number) => void }) {
+  const [list, setList] = useState<LiveInvoice[]>([]);
+  const [pick, setPick] = useState<number | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (row.partner_id) get<LiveInvoice[]>('/einvoices/live', { partnerId: row.partner_id }).then(setList, (e) => setErr(errorText(e)));
+  }, [row.partner_id]);
+  async function submit() {
+    if (row.voucher_type === 'HD' && !pick) return setErr('Chọn hoá đơn cần điều chỉnh tăng.');
+    setErr('');
+    setBusy(true);
+    try {
+      const r = await post<{ id: number }>('/einvoices/adjust', { voucher_id: row.voucher_id, related_id: pick });
+      toast('Đã lập hoá đơn điều chỉnh — kiểm tra rồi phát hành.');
+      onDone(r.id);
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title={`Hoá đơn điều chỉnh ${row.voucher_type === 'TL' ? 'giảm' : 'tăng'} — ${row.voucher_no}`} onClose={onClose} width={640}
+      footer={<>
+        {err ? <div className="form-error grow">{err}</div> : <span className="grow" />}
+        <button className="btn" onClick={onClose}>Đóng</button>
+        <button className="btn btn-primary" disabled={busy} onClick={submit}><SlidersHorizontal size={14} /> Lập hoá đơn điều chỉnh</button>
+      </>}>
+      <p className="small">
+        {row.voucher_type === 'TL'
+          ? 'Hàng bán trả lại / giảm giá: hoá đơn điều chỉnh giảm (số âm). Để trống để tự tìm hoá đơn gốc theo dòng trả lại.'
+          : 'Hoá đơn bán bổ sung: hoá đơn điều chỉnh tăng cho hoá đơn đã phát hành của cùng khách hàng.'}
+      </p>
+      <table className="plain-table">
+        <thead><tr><th /><th>Ký hiệu</th><th className="r">Số</th><th>Ngày</th><th>Chứng từ</th><th className="r">Tổng thanh toán</th></tr></thead>
+        <tbody>
+          {list.map((i) => (
+            <tr key={i.id} className={pick === i.id ? 'row-sel' : undefined} onClick={() => setPick(pick === i.id ? null : i.id)}>
+              <td><input type="radio" checked={pick === i.id} readOnly /></td>
+              <td>{i.template_code}{i.serial}{i.kind === 'replace' ? ' (thay thế)' : ''}</td><td className="r">{i.invoice_no}</td>
+              <td>{fmtDate(i.issue_date)}</td><td>{i.voucher_no}</td><td className="r">{fmtMoney(i.total_payment)}</td>
+            </tr>
+          ))}
+          {list.length === 0 && <tr><td colSpan={6} className="muted c">Khách hàng chưa có hoá đơn điện tử còn hiệu lực.</td></tr>}
+        </tbody>
+      </table>
+    </Dialog>
+  );
+}
+
+function CancelDialog({ row, onClose, onDone }: { row: Row; onClose: () => void; onDone: () => void }) {
+  const [reason, setReason] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit() {
+    if (reason.trim().length < 5) {
+      setErr('Nhập lý do huỷ (ít nhất 5 ký tự).');
+      return;
+    }
+    setBusy(true);
+    try {
+      await post(`/einvoices/${row.id}/cancel`, { reason: reason.trim() });
+      toast(`Đã huỷ hoá đơn số ${row.invoice_no}.`);
+      onDone();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title={`Huỷ hoá đơn ${row.template_code}${row.serial} số ${row.invoice_no}`} onClose={onClose} width={520}
+      footer={<>
+        {err ? <div className="form-error grow">{err}</div> : <span className="grow" />}
+        <button className="btn" onClick={onClose}>Đóng</button>
+        <button className="btn btn-danger" disabled={busy} onClick={submit}><Ban size={14} /> Huỷ hoá đơn</button>
+      </>}>
+      <p className="small">Chứng từ {row.voucher_no} — {row.customer}. Sau khi huỷ, số hoá đơn không dùng lại; chứng từ được mở để sửa và lập hoá đơn mới.</p>
+      <label className="fld">Lý do huỷ
+        <textarea className="inp" rows={3} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: Sai mã số thuế người mua" />
+      </label>
+    </Dialog>
+  );
+}
+
+type Detail = {
+  einvoice: Record<string, string | number | null>;
+  events: { action: string; status: string; message: string | null; created_at: string; user_name: string | null }[];
+};
+const ACTIONS: Record<string, string> = { prepare: 'Lập XML', issue: 'Phát hành', refresh: 'Cập nhật', cancel: 'Huỷ', error: 'Lỗi', email: 'Gửi email', replaced: 'Bị thay thế' };
+
+function EInvoiceDetail({ id, onClose }: { id: number; onClose: () => void }) {
+  const [d, setD] = useState<Detail | null>(null);
+  const [xml, setXml] = useState('');
+  const [tab, setTab] = useState<'info' | 'xml'>('info');
+  useEffect(() => {
+    get<Detail>(`/einvoices/${id}`).then(setD, (e) => toast(errorText(e), 'error'));
+    get<string>(`/einvoices/${id}/xml`).then((t) => setXml(typeof t === 'string' ? t : ''), () => undefined);
+  }, [id]);
+  const e = d?.einvoice;
+  const v = (k: string) => (e?.[k] ?? '') as string;
+  return (
+    <Dialog title={e ? `Hoá đơn điện tử — ${v('voucher_no')}` : 'Hoá đơn điện tử'} onClose={onClose} width={860}
+      footer={<>
+        <span className="grow" />
+        {e && <button className="btn" onClick={() => downloadEInvoicePdf(id, v('voucher_no'), (e.invoice_no as number | null) ?? null)}><FileText size={14} /> Tải PDF</button>}
+        <button className="btn" onClick={onClose}>Đóng</button>
+      </>}>
+      <div className="seg einv-tabs">
+        <button className={tab === 'info' ? 'on' : ''} onClick={() => setTab('info')}>Thông tin</button>
+        <button className={tab === 'xml' ? 'on' : ''} onClick={() => setTab('xml')}><FileCode2 size={13} /> XML</button>
+      </div>
+      {!e ? <div className="muted">Đang tải…</div> : tab === 'info' ? (
+        <>
+          <div className="einv-kv">
+            <span>Trạng thái</span><b><StatusBadge s={v('status')} /></b>
+            <span>Ký hiệu / số</span><b>{v('template_code')}{v('serial')} · {e.invoice_no ?? '—'}</b>
+            <span>Ngày lập</span><b>{e.issue_date ? fmtDate(e.issue_date) : '—'}</b>
+            <span>Tổng thanh toán</span><b>{fmtMoney(e.total_payment)}</b>
+            <span>Nhà cung cấp</span><b>{v('provider')} ({v('environment') === 'production' ? 'chính thức' : 'thử nghiệm'})</b>
+            <span>Mã tra cứu</span><b>{v('lookup_code') || '—'}</b>
+            <span>Mã của CQT</span><b className="mono">{v('tax_auth_code') || '—'}</b>
+            <span>Mã băm XML</span><b className="mono small">{v('xml_sha256')}</b>
+            {e.error && <><span>Lỗi</span><b className="text-err">{v('error')}</b></>}
+            {e.cancel_reason && <><span>Lý do huỷ</span><b>{v('cancel_reason')}</b></>}
+          </div>
+          <div className="panel-title inline">Nhật ký</div>
+          <table className="einv-log">
+            <tbody>
+              {d!.events.map((ev, i) => (
+                <tr key={i}>
+                  <td className="muted">{fmtDateTime(ev.created_at)}</td>
+                  <td>{ACTIONS[ev.action] ?? ev.action}</td>
+                  <td><StatusBadge s={ev.status} /></td>
+                  <td>{ev.message}</td>
+                  <td className="muted">{ev.user_name}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : (
+        <pre className="einv-xml">{xml || 'Không đọc được XML.'}</pre>
+      )}
+    </Dialog>
+  );
+}
+
+// ================================================================ Cấu hình hoá đơn điện tử
+
+export function EInvoiceSettingsScreen() {
+  const { providers, settings } = useEInvoiceSetup();
+  const [f, setF] = useState<SettingsForm | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (settings) setF(settings);
+  }, [settings]);
+  if (!f) return <div className="page-pad muted">Đang tải…</div>;
+  const set = (p: Partial<SettingsForm>) => setF({ ...f, ...p });
+  const prov = providers.find((p) => p.code === f.provider);
+
+  async function save() {
+    setErr('');
+    setBusy(true);
+    try {
+      const form = f!;
+      await put('/einvoice/settings', { ...form, serial: form.serial.trim().toUpperCase(), api_url: form.api_url || null, username: form.username || null, secret_env: form.secret_env || null });
+      toast('Đã lưu cấu hình hoá đơn điện tử.');
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="page-pad">
+      <div className="card einv-settings">
+        <div className="card-title">Kết nối hoá đơn điện tử</div>
+        <div className="form-grid two">
+          <label className="fld">Nhà cung cấp
+            <select className="inp" value={f.provider} onChange={(e) => set({ provider: e.target.value, environment: providers.find((p) => p.code === e.target.value)?.test_only ? 'test' : f.environment })}>
+              {providers.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
+            </select>
+          </label>
+          <label className="fld">Môi trường
+            <select className="inp" value={f.environment} onChange={(e) => set({ environment: e.target.value })} disabled={prov?.test_only}>
+              <option value="test">Thử nghiệm</option>
+              <option value="production">Chính thức</option>
+            </select>
+          </label>
+          <label className="fld">Mẫu số
+            <select className="inp" value={f.template_code} onChange={(e) => set({ template_code: e.target.value })}>
+              <option value="1">1 — Hoá đơn giá trị gia tăng</option>
+              <option value="2">2 — Hoá đơn bán hàng</option>
+            </select>
+          </label>
+          <label className="fld">Ký hiệu hoá đơn
+            <input className="inp mono" maxLength={6} value={f.serial} onChange={(e) => set({ serial: e.target.value.toUpperCase() })} placeholder="C26TAA" />
+          </label>
+          <label className="fld">Hình thức thanh toán
+            <select className="inp" value={f.payment_method} onChange={(e) => set({ payment_method: e.target.value })}>
+              {['TM/CK', 'TM', 'CK', 'Bù trừ công nợ'].map((x) => <option key={x}>{x}</option>)}
+            </select>
+          </label>
+          <span />
+          <label className="fld span2">Địa chỉ API của nhà cung cấp
+            <input className="inp" value={f.api_url} onChange={(e) => set({ api_url: e.target.value })} placeholder="https://…" disabled={f.provider === 'none'} />
+          </label>
+          <label className="fld">Tài khoản
+            <input className="inp" value={f.username} onChange={(e) => set({ username: e.target.value })} autoComplete="off" disabled={f.provider === 'none'} />
+          </label>
+          <label className="fld">Tên biến môi trường chứa mật khẩu
+            <input className="inp mono" value={f.secret_env} onChange={(e) => set({ secret_env: e.target.value })} placeholder="EINVOICE_PASSWORD" disabled={f.provider === 'none'} />
+          </label>
+        </div>
+        <ul className="einv-help small muted">
+          <li>Ký hiệu 6 ký tự: <b>C</b> (có mã của cơ quan thuế) hoặc <b>K</b> (không mã) · 2 số cuối năm lập · 1 chữ loại hoá đơn (T = đăng ký với CQT) · 2 chữ do đơn vị tự đặt. Ví dụ C{String(new Date().getFullYear()).slice(2)}TAA.</li>
+          <li>Mật khẩu không lưu trong phần mềm: đặt nó vào biến môi trường trên máy chủ rồi ghi tên biến ở đây.</li>
+          <li>Nhà cung cấp <b>Giả lập</b> chỉ để thử quy trình — cấp số và mã tra cứu giả, không gửi cơ quan thuế. Kết nối nhà cung cấp thật sẽ bổ sung sau.</li>
+          <li>Thông tin người bán (tên, mã số thuế, địa chỉ) lấy từ danh mục <b>Đơn vị</b>.</li>
+        </ul>
+        {err && <div className="form-error">{err}</div>}
+        <div className="einv-actions">
+          <button className="btn btn-primary" disabled={busy || !can('sys.admin')} onClick={save}><Save size={14} /> Lưu cấu hình</button>
+        </div>
+      </div>
+    </div>
+  );
+}

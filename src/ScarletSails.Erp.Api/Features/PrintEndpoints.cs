@@ -1,0 +1,84 @@
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+/// <summary>Bản in chứng từ dạng PDF dựng ở máy chủ: /vouchers/{id}/pdf (thu, chi, báo nợ / có, phiếu kế toán) và /trade-vouchers/{id}/pdf.</summary>
+public static class PrintEndpoints
+{
+    private sealed record VHead(string VoucherType, string VoucherNo, DateTime VoucherDate, string? PartnerCode, string? PartnerName, string? PartnerAddress,
+        string? ContactPerson, string? Description, string Currency, decimal ExchangeRate, decimal TotalAmount, decimal TotalAmountVnd,
+        int? AttachmentsCount, string? Bank, string? CreatedBy);
+    private sealed record THead(string VoucherType, string VoucherNo, DateTime VoucherDate, string? PartnerName, string? PartnerTaxCode, string? PartnerAddress,
+        string? ContactPerson, string? Description, string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate, decimal TotalGoods, decimal TotalDiscount,
+        decimal TotalVat, decimal TotalAmountVnd, decimal TotalCost, string? CreatedBy);
+    private sealed record TLine(string ItemCode, string ItemName, string? Unit, string? Description, decimal Quantity, decimal UnitPrice, decimal Amount,
+        decimal UnitCost, decimal CostAmount, decimal DiscountAmount, decimal? VatRate, decimal VatAmount, string? FromWh, string? ToWh);
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        api.MapGroup("/vouchers").RequireAuthorization().CompanyScope().MapGet("/{id:long}/pdf", async (HttpContext ctx, Db db, long id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var h = await conn.QuerySingleOrDefaultAsync<VHead>("""
+                select v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate", p.code as "PartnerCode",
+                       coalesce(v.partner_name, p.name) as "PartnerName", coalesce(v.partner_address, p.address) as "PartnerAddress",
+                       v.contact_person as "ContactPerson", v.description as "Description", v.currency as "Currency", v.exchange_rate as "ExchangeRate",
+                       v.total_amount as "TotalAmount", v.total_amount_vnd as "TotalAmountVnd", v.attachments_count as "AttachmentsCount",
+                       case when b.id is not null then b.account_no || ' — ' || b.bank_name end as "Bank", u.full_name as "CreatedBy"
+                from vouchers v left join partners p on p.id = v.partner_id left join bank_accounts b on b.id = v.bank_account_id
+                left join users u on u.id = v.created_by
+                where v.id = @id and v.company_id = @companyId
+                """, new { id, companyId }) ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
+            var lines = (await conn.QueryAsync<VoucherPrintLine>("""
+                select l.description as "Description", l.debit_account as "Debit", l.credit_account as "Credit", l.amount as "Amount",
+                       l.amount_vnd as "AmountVnd", p.code as "Partner"
+                from voucher_lines l left join partners p on p.id = l.partner_id where l.voucher_id = @id order by l.line_no
+                """, new { id })).ToList();
+            var doc = new VoucherPrintDoc(await Company(conn, companyId), h.VoucherType, h.VoucherNo, h.VoucherDate, h.PartnerCode, h.PartnerName,
+                h.PartnerAddress, h.ContactPerson, h.Description, h.Currency, h.ExchangeRate, h.TotalAmount, h.TotalAmountVnd, h.AttachmentsCount,
+                h.Bank, h.CreatedBy, lines);
+            return Results.File(VoucherPrint.Voucher(doc), Pdf.ContentType, $"{h.VoucherNo}.pdf");
+        }).RequirePerm(Perm.VoucherView);
+
+        api.MapGroup("/trade-vouchers").RequireAuthorization().CompanyScope().MapGet("/{id:long}/pdf", async (HttpContext ctx, Db db, long id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var h = await conn.QuerySingleOrDefaultAsync<THead>("""
+                select v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
+                       coalesce(v.partner_name, p.name) as "PartnerName", p.tax_code as "PartnerTaxCode", coalesce(v.partner_address, p.address) as "PartnerAddress",
+                       coalesce(v.contact_person, p.contact_person) as "ContactPerson", v.description as "Description", v.invoice_series as "InvoiceSeries",
+                       v.invoice_no as "InvoiceNo", v.invoice_date::timestamp as "InvoiceDate", v.total_goods as "TotalGoods", v.total_discount as "TotalDiscount",
+                       v.total_vat as "TotalVat", v.total_amount_vnd as "TotalAmountVnd", v.total_cost as "TotalCost", u.full_name as "CreatedBy"
+                from vouchers v left join partners p on p.id = v.partner_id left join users u on u.id = v.created_by
+                where v.id = @id and v.company_id = @companyId
+                """, new { id, companyId }) ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
+            var lines = (await conn.QueryAsync<TLine>("""
+                select i.code as "ItemCode", i.name as "ItemName", i.unit as "Unit", t.description as "Description", t.quantity as "Quantity",
+                       t.unit_price as "UnitPrice", t.amount as "Amount", t.unit_cost as "UnitCost", t.cost_amount as "CostAmount",
+                       t.discount_amount as "DiscountAmount", t.vat_rate as "VatRate", t.vat_amount as "VatAmount", w.code as "FromWh", w2.code as "ToWh"
+                from trade_lines t join items i on i.id = t.item_id left join warehouses w on w.id = t.warehouse_id left join warehouses w2 on w2.id = t.to_warehouse_id
+                where t.voucher_id = @id order by t.line_no
+                """, new { id })).ToList();
+            var acc = await conn.QuerySingleAsync<(string? D, string? C)>("""
+                select string_agg(distinct debit_account, ', '), string_agg(distinct credit_account, ', ') from voucher_lines where voucher_id = @id
+                """, new { id });
+            var priced = VoucherPrint.TradeTitle(h.VoucherType).Priced;
+            var doc = new TradePrintDoc(await Company(conn, companyId), h.VoucherType, h.VoucherNo, h.VoucherDate, h.PartnerName, h.PartnerTaxCode,
+                h.PartnerAddress, h.ContactPerson, h.Description, h.InvoiceSeries, h.InvoiceNo, h.InvoiceDate, h.TotalGoods, h.TotalDiscount, h.TotalVat,
+                h.TotalAmountVnd, h.TotalCost, acc.D, acc.C, h.CreatedBy,
+                lines.Select(l => new TradePrintLine(l.ItemCode, l.ItemName, l.Unit, l.Description, l.Quantity, priced ? l.UnitPrice : l.UnitCost,
+                    priced ? l.Amount : l.CostAmount, l.DiscountAmount, l.VatRate, l.VatAmount, l.FromWh, l.ToWh)).ToList());
+            return Results.File(VoucherPrint.Trade(doc), Pdf.ContentType, $"{h.VoucherNo}.pdf");
+        }).RequirePerm(Perm.VoucherView);
+    }
+
+    private static Task<PrintCompany> Company(System.Data.IDbConnection conn, int companyId)
+        => conn.QuerySingleAsync<PrintCompany>("""
+            select name as "Name", address as "Address", tax_code as "TaxCode", director as "Director", chief_accountant as "ChiefAccountant",
+                   cashier as "Cashier" from companies where id = @companyId
+            """, new { companyId });
+}

@@ -1,0 +1,766 @@
+import { useEffect, useMemo, useState } from 'react';
+import { BookCheck, FileInput, Plus, Printer, Save, Trash2 } from 'lucide-react';
+import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
+import { Dialog, toast } from '../../components/ui';
+import { errorText, get, post, put } from '../../lib/api';
+import { useCatalog } from '../../lib/catalog';
+import { fmtMoney, isoToday } from '../../lib/format';
+import { can } from '../../lib/session';
+import { amountInWords } from '../../lib/amountInWords';
+import { printTrade } from './printTrade';
+import { TRADE_TYPES, calcLine, type TradeCost, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
+import { SourcePicker, type SourceRow } from './SourcePicker';
+
+type Lot = {
+  source_line_id: number | null; source_opening_id: number | null; voucher_type: string; voucher_no: string; voucher_date: string;
+  warehouse_id: number; warehouse_code: string | null; quantity: number; value: number; remaining: number;
+  /** Còn ở kho này (lô đích danh đi theo chuyển kho). */
+  warehouse_remaining: number;
+};
+type PriceHit = { item_id: number; quantity: number; price: number; discount_rate: number; price_list_code: string } | null;
+
+type Head = {
+  voucher_no: string;
+  voucher_date: string | null;
+  posting_date: string | null;
+  partner_id: number | null;
+  partner_name: string;
+  partner_address: string;
+  contact_person: string;
+  description: string;
+  header_account: string | null;
+  invoice_series: string;
+  invoice_no: string;
+  invoice_date: string | null;
+  due_date: string | null;
+  order_id: number | null;
+  order_no: string | null;
+  attachments_count: number | null;
+  currency: string;
+  exchange_rate: number | null;
+  cost_method: 'value' | 'quantity';
+};
+
+/** Dữ liệu điền sẵn khi lập từ đơn hàng. */
+export type TradePrefill = { head: Partial<Head>; lines: Partial<TradeLine>[] };
+
+const emptyLine = (wh: number | null): TradeLine => ({
+  item_id: null, warehouse_id: wh, to_warehouse_id: null, description: null, quantity: null, unit_price: null,
+  discount_rate: null, discount_amount: null, vat_rate: null, account: null, job_id: null, order_line_id: null,
+});
+
+const emptyCost = (): TradeCost => ({ description: null, account: null, partner_id: null, amount: null });
+
+const COST_METHOD_OPTS: ComboOption[] = [
+  { value: 'value', label: 'Theo giá trị hàng' }, { value: 'quantity', label: 'Theo số lượng' },
+];
+
+const lotKey = (l: Pick<TradeLine, 'source_line_id' | 'source_opening_id'>) =>
+  l.source_line_id ? `L${l.source_line_id}` : l.source_opening_id ? `O${l.source_opening_id}` : null;
+
+const VAT_OPTS: ComboOption[] = [
+  { value: '10', label: '10%' }, { value: '8', label: '8%' }, { value: '5', label: '5%' }, { value: '0', label: '0%' },
+];
+
+export function TradeEditor(props: {
+  type: TradeType;
+  id: number | null;
+  copyFrom?: TradeDetail;
+  prefill?: TradePrefill;
+  onClose: () => void;
+  onSaved: (id: number) => void;
+}) {
+  const def = TRADE_TYPES[props.type];
+  const accounts = useCatalog('accounts');
+  const partners = useCatalog('partners');
+  const jobs = useCatalog('jobs');
+  const items = useCatalog('items');
+  const warehouses = useCatalog('warehouses');
+  const currencies = useCatalog('currencies');
+
+  const [head, setHead] = useState<Head>({
+    voucher_no: '', voucher_date: isoToday(), posting_date: isoToday(), partner_id: null, partner_name: '', partner_address: '',
+    contact_person: '', description: '', header_account: def.headerDefault ?? null, invoice_series: '', invoice_no: '',
+    invoice_date: def.hasVat ? isoToday() : null, due_date: null, order_id: null, order_no: null, attachments_count: 0,
+    currency: 'VND', exchange_rate: 1, cost_method: 'value',
+  });
+  const [costs, setCosts] = useState<TradeCost[]>([]);
+  const [picker, setPicker] = useState(false);
+  const [lots, setLots] = useState<Map<number, Lot[]>>(new Map());
+  const [loaded, setLoaded] = useState(props.id === null);
+  const [rateTouched, setRateTouched] = useState(false);
+  const [defaultWh, setDefaultWh] = useState<number | null>(null);
+  const [lines, setLines] = useState<TradeLine[]>(def.costVoucher ? [] : [emptyLine(null)]);
+  const [status, setStatus] = useState<'draft' | 'posted' | null>(null);
+  const [nextNo, setNextNo] = useState('');
+  const [onHand, setOnHand] = useState<Map<string, number>>(new Map());
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // Kho mặc định = kho đang dùng đầu tiên.
+  useEffect(() => {
+    if (defaultWh === null && warehouses.length) {
+      const first = warehouses.find((w) => w.is_active)?.id ?? null;
+      setDefaultWh(first);
+      setLines((ls) => ls.map((l) => (l.item_id === null && l.warehouse_id === null ? { ...l, warehouse_id: first } : l)));
+    }
+  }, [warehouses, defaultWh]);
+
+  // Nạp chứng từ (sửa), bản gốc (sao chép) hoặc dữ liệu điền sẵn (từ đơn hàng).
+  useEffect(() => {
+    const apply = (d: TradeDetail, isCopy: boolean) => {
+      const h = d.header;
+      setHead({
+        voucher_no: isCopy ? '' : h.voucher_no,
+        voucher_date: isCopy ? isoToday() : h.voucher_date,
+        posting_date: isCopy ? isoToday() : h.posting_date,
+        partner_id: h.partner_id, partner_name: h.partner_name ?? '', partner_address: h.partner_address ?? '',
+        contact_person: h.contact_person ?? '', description: h.description ?? '', header_account: h.header_account,
+        invoice_series: h.invoice_series ?? '', invoice_no: isCopy ? '' : h.invoice_no ?? '',
+        invoice_date: isCopy ? (def.hasVat ? isoToday() : null) : h.invoice_date, due_date: isCopy ? null : h.due_date,
+        order_id: isCopy ? null : h.order_id, order_no: isCopy ? null : h.order_no ?? null, attachments_count: h.attachments_count,
+        currency: h.currency ?? 'VND', exchange_rate: Number(h.exchange_rate) || 1, cost_method: h.cost_method === 'quantity' ? 'quantity' : 'value',
+      });
+      setRateTouched(!isCopy);
+      setCosts((d.costs ?? []).map((c) => ({
+        description: c.description, account: c.account, partner_id: c.partner_id, amount: Number(c.amount),
+        vat_rate: c.vat_rate === null || c.vat_rate === undefined ? null : Number(c.vat_rate),
+      })));
+      setLoaded(true);
+      setLines(d.lines.map((l) => ({
+        ...l, id: undefined, order_line_id: isCopy ? null : l.order_line_id,
+        source_line_id: isCopy && !def.costVoucher ? null : l.source_line_id ?? null,
+        source_opening_id: isCopy ? null : l.source_opening_id ?? null,
+        source_voucher_no: isCopy && !def.costVoucher ? null : l.source_voucher_no,
+        extra_cost: isCopy ? 0 : l.extra_cost,
+        expensed_cost: isCopy ? 0 : l.expensed_cost,
+        discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
+        vat_rate: l.vat_rate === null ? null : Number(l.vat_rate),
+      })));
+      setStatus(isCopy ? null : h.status);
+    };
+    if (props.copyFrom) apply(props.copyFrom, true);
+    else if (props.id !== null) get<TradeDetail>(`/trade-vouchers/${props.id}`).then((d) => apply(d, false), (e) => setErr(errorText(e)));
+    else if (props.prefill) {
+      setHead((h) => ({ ...h, ...props.prefill!.head }));
+      setLines(props.prefill.lines.map((l) => ({ ...emptyLine(null), ...l })));
+    }
+  }, [props.id, props.copyFrom, props.prefill, def.hasVat]);
+
+  useEffect(() => {
+    if (props.id !== null || !head.voucher_date) return;
+    get<{ voucher_no: string }>('/trade-vouchers/next-number', { type: props.type, date: head.voucher_date }).then((r) => setNextNo(r.voucher_no), () => undefined);
+  }, [props.id, props.type, head.voucher_date]);
+
+  // Tỷ giá theo ngày khi đổi loại tiền / ngày (không ghi đè tỷ giá đã sửa tay hoặc đã lưu).
+  useEffect(() => {
+    if (!loaded) return;
+    if (head.currency === 'VND') {
+      if (head.exchange_rate !== 1) setHead((h) => ({ ...h, exchange_rate: 1 }));
+      return;
+    }
+    if (rateTouched || !head.voucher_date) return;
+    get<{ rate: number | null }>('/exchange-rates/at', { currency: head.currency, date: head.voucher_date }).then(
+      (r) => r.rate && setHead((h) => ({ ...h, exchange_rate: r.rate })),
+      () => undefined,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [head.currency, head.voucher_date, loaded]);
+
+  // Tồn kho theo ngày hạch toán (gợi ý khi xuất).
+  useEffect(() => {
+    if (!head.posting_date) return;
+    get<{ item_id: number; warehouse_id: number; quantity: number }[]>('/inventory/on-hand', { date: head.posting_date }).then(
+      (rows) => setOnHand(new Map(rows.map((r) => [`${r.item_id}:${r.warehouse_id}`, Number(r.quantity)]))),
+      () => undefined,
+    );
+  }, [head.posting_date]);
+
+  /* ----- danh sách chọn ----- */
+  const partnerOpts = useMemo<ComboOption[]>(
+    () => partners
+      .filter((p) => p.is_active && (def.side === 'sale' ? p.is_customer : def.side === 'purchase' ? p.is_supplier : true))
+      .map((p) => ({ value: String(p.id), code: p.code, label: p.name, sub: p.tax_code ? `MST ${p.tax_code}` : undefined })),
+    [partners, def.side],
+  );
+  const itemOpts = useMemo<ComboOption[]>(
+    () => items
+      .filter((i) => i.is_active && (def.allowService || i.item_type !== 'service'))
+      .map((i) => ({ value: String(i.id), code: i.code, label: i.name, sub: i.unit + (i.item_type === 'service' ? ' · dịch vụ' : '') })),
+    [items, def.allowService],
+  );
+  const whOpts = useMemo<ComboOption[]>(() => warehouses.filter((w) => w.is_active).map((w) => ({ value: String(w.id), code: w.code, label: w.name })), [warehouses]);
+  const headerAccOpts = useMemo<ComboOption[]>(
+    () => accounts
+      .filter((a) => a.is_detail && a.is_active && (def.headerPrefixes ?? []).some((p) => a.code.startsWith(p)))
+      .map((a) => ({ value: a.code, label: a.name })),
+    [accounts, def.headerPrefixes],
+  );
+  const lineAccOpts = useMemo<ComboOption[]>(() => {
+    const prefixes = def.side === 'sale' ? ['511', '711'] : ['15', '24', '62', '63', '64', '81'];
+    return accounts.filter((a) => a.is_detail && a.is_active && prefixes.some((p) => a.code.startsWith(p))).map((a) => ({ value: a.code, label: a.name }));
+  }, [accounts, def.side]);
+  const currencyOpts = useMemo<ComboOption[]>(() => currencies.map((c) => ({ value: c.code, label: c.name })), [currencies]);
+  const costAccOpts = useMemo<ComboOption[]>(
+    () => accounts
+      .filter((a) => a.is_detail && a.is_active && ['331', '111', '112', '141', '3333', '3381', '3388'].some((p) => a.code.startsWith(p)))
+      .map((a) => ({ value: a.code, label: a.name })),
+    [accounts],
+  );
+  const supplierOpts = useMemo<ComboOption[]>(
+    () => partners.filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
+    [partners],
+  );
+  const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
+  const itemOf = (id: number | null) => items.find((i) => i.id === id);
+  const isCostVoucher = !!def.costVoucher;
+  // Bảng giá: hoá đơn bán / mua (trả lại lấy giá hoá đơn gốc).
+  const priceSide = def.code === 'HD' ? 'sale' : def.code === 'MH' ? 'purchase' : null;
+  // Hàng đích danh: xuất, trả lại hàng mua, chuyển kho đều chỉ ra lô.
+  const needsLot = (it?: { cost_method?: string }) => (def.move === 'out' || def.move === 'transfer') && it?.cost_method === 'specific';
+  const accName = (code: string | null) => accounts.find((a) => a.code === code)?.name ?? '';
+
+  const isForeign = !!def.allowFx && head.currency !== 'VND';
+  const decimals = isForeign ? currencies.find((c) => c.code === head.currency)?.decimals ?? 2 : 0;
+  const rate = isForeign ? head.exchange_rate ?? 0 : 1;
+  const hasCosts = def.code === 'MH' || isCostVoucher;
+  const calc = lines.map((l) => calcLine(l, def, decimals));
+  const totals = calc.reduce((s, c) => ({ amount: s.amount + c.amount, discount: s.discount + c.discount, vat: s.vat + c.vat, total: s.total + c.total }), { amount: 0, discount: 0, vat: 0, total: 0 });
+  const totalQty = lines.reduce((s, l) => s + (l.quantity ?? 0), 0);
+  // Quy đổi VND từng dòng như máy chủ (thành tiền sau CK, thuế làm tròn riêng).
+  const vnd = calc.reduce((s, c) => ({ net: s.net + Math.round(c.net * rate), vat: s.vat + Math.round(c.vat * rate) }), { net: 0, vat: 0 });
+  const totalCosts = costs.reduce((s, c) => s + (c.amount ?? 0), 0);
+  const costVat = (c: TradeCost) => (c.vat_rate ? Math.round(((c.amount ?? 0) * c.vat_rate) / 100) : 0);
+  const totalCostVat = costs.reduce((s, c) => s + costVat(c), 0);
+  const fm = (v: number) => fmtMoney(v, decimals);
+
+  /** Hỏi bảng giá cho các dòng (chỉ dòng chưa sửa tay đơn giá); không có bảng giá phù hợp thì giữ giá đang có. */
+  async function applyPrices(target: TradeLine[], only?: number[], h = head) {
+    if (!priceSide) return;
+    const idx = target.map((_, i) => i).filter((i) => target[i].item_id && target[i].auto_price !== false && !target[i].source_line_id
+      && (!only || only.includes(i)));
+    if (idx.length === 0) return;
+    try {
+      const hits = await post<PriceHit[]>('/prices/lookup', {
+        side: priceSide, partner_id: h.partner_id, date: h.voucher_date, currency: def.allowFx ? h.currency : 'VND',
+        lines: idx.map((i) => ({ item_id: target[i].item_id, quantity: target[i].quantity || 1 })),
+      });
+      setLines((ls) => ls.map((l, k) => {
+        const j = idx.indexOf(k);
+        if (j < 0 || l.item_id !== target[k].item_id) return l;
+        const hit = hits[j];
+        if (!hit) return l.auto_price ? { ...l, price_list_code: null } : l;
+        return {
+          ...l, unit_price: hit.price, auto_price: true, price_list_code: hit.price_list_code,
+          discount_rate: hit.discount_rate > 0 ? hit.discount_rate : l.price_list_code ? null : l.discount_rate,
+          discount_amount: hit.discount_rate > 0 ? null : l.discount_amount,
+        };
+      }));
+    } catch {
+      /* bảng giá chỉ là gợi ý */
+    }
+  }
+
+  // Lô còn hàng của mặt hàng tính giá đích danh (tải khi cần).
+  function ensureLots(itemId: number | null) {
+    if (!itemId || lots.has(itemId)) return;
+    setLots((m) => new Map(m).set(itemId, []));
+    get<Lot[]>('/inventory/lots', { itemId, date: head.posting_date ?? head.voucher_date, voucherId: props.id }).then(
+      (rows) => setLots((m) => new Map(m).set(itemId, rows)),
+      () => undefined,
+    );
+  }
+  useEffect(() => {
+    lines.forEach((l) => { if (needsLot(itemOf(l.item_id))) ensureLots(l.item_id); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, items]);
+  // Lô đang ở kho của dòng (kho xuất / kho chuyển đi).
+  // Lô đã chọn nhưng nay không còn trong gợi ý (đã xuất hết, chứng từ đã ghi sổ) vẫn hiện số chứng từ lô.
+  const lotOpts = (itemId: number | null, wh: number | null, cur?: TradeLine): ComboOption[] => {
+    const seen = new Set<string>();
+    const opts: ComboOption[] = (lots.get(itemId ?? 0) ?? []).filter((t) => !wh || t.warehouse_id === wh).flatMap((t): ComboOption[] => {
+      const value = t.source_line_id ? `L${t.source_line_id}` : `O${t.source_opening_id}`;
+      if (seen.has(value)) return [];
+      seen.add(value);
+      return [{
+        value,
+        code: t.voucher_no,
+        label: `${t.warehouse_code ?? ''} · còn ${fmtMoney(t.warehouse_remaining, 3)} · đơn giá ${fmtMoney(t.quantity ? t.value / t.quantity : 0)}`,
+        sub: t.voucher_type === 'DK' ? 'Tồn đầu kỳ' : undefined,
+      }];
+    });
+    const key = cur ? lotKey(cur) : null;
+    if (cur && key && !seen.has(key))
+      opts.unshift({ value: key, code: cur.source_voucher_no ?? (cur.source_opening_id ? 'Tồn đầu kỳ' : key), label: 'lô đã chọn' });
+    return opts;
+  };
+
+  /** Thêm dòng lấy từ chứng từ nguồn (trả lại theo hoá đơn gốc / chi phí mua về sau). */
+  function pickSources(rows: SourceRow[]) {
+    setPicker(false);
+    if (rows.length === 0) return;
+    const first = rows[0];
+    const added: TradeLine[] = rows.map((r) => ({
+      ...emptyLine(r.warehouse_id),
+      item_id: r.item_id, warehouse_id: r.warehouse_id, quantity: isCostVoucher ? Number(r.quantity) : Number(r.remaining),
+      unit_price: isCostVoucher ? null : Number(r.unit_price),
+      discount_rate: !isCostVoucher && Number(r.discount_rate) > 0 ? Number(r.discount_rate) : null,
+      discount_amount: !isCostVoucher && !(Number(r.discount_rate) > 0) && Number(r.discount_amount) > 0
+        ? Math.round((Number(r.discount_amount) * Number(r.remaining)) / Number(r.quantity) * 100) / 100 : null,
+      vat_rate: isCostVoucher || r.vat_rate === null ? null : Number(r.vat_rate),
+      account: isCostVoucher ? r.account : null, job_id: r.job_id,
+      source_line_id: r.source_line_id, source_voucher_no: r.voucher_no, source_voucher_type: r.voucher_type, auto_price: false,
+    }));
+    setLines((ls) => [...ls.filter((l) => l.item_id || l.quantity), ...added]);
+    // Trả lại theo hoá đơn ngoại tệ: lấy loại tiền, tỷ giá của hoá đơn gốc khi chứng từ chưa có dòng.
+    if (!isCostVoucher && def.allowFx && first.currency !== head.currency && !lines.some((l) => l.item_id)) {
+      setRateTouched(true);
+      setHead((h) => ({ ...h, currency: first.currency, exchange_rate: Number(first.exchange_rate) }));
+    }
+  }
+
+  function setLine(i: number, patch: Partial<TradeLine>) {
+    setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  }
+
+  function pickItem(i: number, v: string | null) {
+    const it = items.find((x) => String(x.id) === v);
+    const price = it ? (def.side === 'sale' ? it.sale_price : it.purchase_price) : null;
+    const patch: Partial<TradeLine> = {
+      item_id: it?.id ?? null,
+      unit_price: def.hasPrice ? (Number(price) || null) : null,
+      vat_rate: def.hasVat && it ? it.vat_rate : null,
+      account: null,
+      warehouse_id: it?.item_type === 'service' ? null : lines[i].warehouse_id ?? defaultWh,
+      source_line_id: null, source_opening_id: null, source_voucher_no: null,
+      auto_price: undefined, price_list_code: null, discount_rate: null, discount_amount: null,
+    };
+    setLine(i, patch);
+    applyPrices(lines.map((l, k) => (k === i ? { ...l, ...patch } : l)), [i]);
+  }
+
+  function setQty(i: number, v: number | null) {
+    const next = lines.map((l, k) => (k === i ? { ...l, quantity: v } : l));
+    setLines(next);
+    if (next[i].auto_price) applyPrices(next, [i]);
+  }
+
+  function pickPartner(id: string | null) {
+    const p = partners.find((x) => String(x.id) === id);
+    const nh = { ...head, partner_id: p?.id ?? null, partner_name: p?.name ?? '', partner_address: p?.address ?? '', contact_person: head.contact_person || p?.contact_person || '' };
+    setHead(nh);
+    applyPrices(lines, undefined, nh);
+  }
+
+  async function save(postIt: boolean, thenPrint = false) {
+    setErr('');
+    const clean = lines.filter((l) => l.item_id || l.quantity);
+    if (!head.voucher_date) return setErr('Chưa nhập ngày chứng từ.');
+    if (clean.length === 0) return setErr('Chưa nhập dòng hàng.');
+    const missing = clean.findIndex((l) => !l.item_id);
+    if (missing >= 0) return setErr(`Dòng ${missing + 1}: chưa chọn mặt hàng.`);
+    const noLot = clean.findIndex((l) => needsLot(itemOf(l.item_id)) && !lotKey(l));
+    if (noLot >= 0) return setErr(`Dòng ${noLot + 1}: mặt hàng tính giá đích danh — hãy chọn lô xuất.`);
+    if (isForeign && !(rate > 0)) return setErr('Chưa nhập tỷ giá.');
+    const cleanCosts = hasCosts ? costs.filter((c) => c.account || c.amount || c.description) : [];
+    const badCost = cleanCosts.findIndex((c) => (!isCostVoucher && !c.account) || !(Number(c.amount) > 0));
+    if (badCost >= 0) return setErr(`Chi phí mua dòng ${badCost + 1}: cần ${isCostVoucher ? '' : 'TK Có và '}số tiền.`);
+    if (isCostVoucher && cleanCosts.length === 0) return setErr('Chưa nhập chi phí mua.');
+    const body = {
+      voucher_type: props.type,
+      voucher_no: head.voucher_no.trim() || null,
+      voucher_date: head.voucher_date,
+      posting_date: head.posting_date || head.voucher_date,
+      partner_id: head.partner_id,
+      partner_name: head.partner_name || null,
+      partner_address: head.partner_address || null,
+      contact_person: head.contact_person || null,
+      description: head.description || null,
+      header_account: head.header_account,
+      invoice_series: head.invoice_series || null,
+      invoice_no: head.invoice_no || null,
+      invoice_date: head.invoice_date,
+      due_date: head.due_date,
+      order_id: head.order_id,
+      attachments_count: head.attachments_count ?? 0,
+      currency: def.allowFx ? head.currency : 'VND',
+      exchange_rate: rate,
+      cost_method: hasCosts ? head.cost_method : null,
+      costs: hasCosts ? cleanCosts.map((c) => ({
+        description: c.description || null, account: isCostVoucher ? null : c.account, partner_id: isCostVoucher ? null : c.partner_id,
+        amount: c.amount, vat_rate: isCostVoucher ? c.vat_rate ?? null : null,
+      })) : null,
+      post: postIt,
+      lines: clean.map((l) => ({
+        item_id: l.item_id, warehouse_id: itemOf(l.item_id)?.item_type === 'service' ? null : l.warehouse_id ?? defaultWh, to_warehouse_id: def.move === 'transfer' ? l.to_warehouse_id : null,
+        description: l.description || null, quantity: l.quantity ?? 0, unit_price: def.hasPrice ? l.unit_price ?? 0 : null,
+        discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount,
+        vat_rate: def.hasVat ? l.vat_rate : null, account: l.account || null, job_id: l.job_id, order_line_id: l.order_line_id,
+        source_line_id: l.source_line_id ?? null, source_opening_id: l.source_opening_id ?? null,
+      })),
+    };
+    setBusy(true);
+    try {
+      const r = props.id === null ? await post<{ id: number }>('/trade-vouchers', body) : await put<{ id: number }>(`/trade-vouchers/${props.id}`, body);
+      toast(postIt ? 'Đã lưu và ghi sổ.' : 'Đã lưu nháp.');
+      props.onSaved(r.id);
+      if (thenPrint) printTrade(r.id);
+      props.onClose();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!busy) save(can('voucher.post'));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const isTransfer = def.move === 'transfer';
+  const showAcc = def.side !== 'stock';
+  const title = `${props.id === null ? 'Thêm' : 'Sửa'} ${def.title.toLowerCase()}`;
+  const partnerLabel = isCostVoucher ? 'Nhà cung cấp dịch vụ' : def.side === 'sale' ? 'Khách hàng' : def.side === 'purchase' ? 'Nhà cung cấp' : 'Đối tượng';
+
+  return (
+    <Dialog
+      title={
+        <>
+          {title}
+          {status && <span className={'badge ' + (status === 'posted' ? 'badge-ok' : 'badge-warn')} style={{ marginLeft: 10 }}>{status === 'posted' ? 'Đã ghi sổ' : 'Nháp'}</span>}
+          {head.order_no && <span className="badge" style={{ marginLeft: 8 }}>Từ đơn {head.order_no}</span>}
+        </>
+      }
+      onClose={props.onClose}
+      width="min(1320px, 97vw)"
+      bodyClass="voucher-body"
+      footer={
+        <>
+          {err && <div className="form-error grow">{err}</div>}
+          {!err && <span className="muted small grow">Ctrl+S: lưu và ghi sổ · Esc: đóng · {def.hasPrice ? 'giá vốn' : 'đơn giá xuất'} tính theo phương pháp tính giá của mặt hàng khi ghi sổ</span>}
+          <button className="btn" onClick={props.onClose}>Đóng</button>
+          <button className="btn" disabled={busy} onClick={() => save(false)}><Save size={15} /> Lưu nháp</button>
+          {can('voucher.post') && (
+            <>
+              <button className="btn" disabled={busy} onClick={() => save(true, true)}><Printer size={15} /> Ghi sổ và in</button>
+              <button className="btn btn-primary" disabled={busy} onClick={() => save(true)}><BookCheck size={15} /> Lưu và ghi sổ</button>
+            </>
+          )}
+        </>
+      }
+    >
+      <div className="voucher-head">
+        <div className="form-grid">
+          <label className="fld">
+            <span>{partnerLabel}</span>
+            <Combo value={head.partner_id ? String(head.partner_id) : null} options={partnerOpts} onChange={pickPartner} placeholder="Gõ mã hoặc tên…" allowClear dropdownWidth={460} autoFocus={props.id === null && def.side !== 'stock'} />
+          </label>
+          <label className="fld span2">
+            <span>Tên {partnerLabel.toLowerCase()}</span>
+            <input className="inp" value={head.partner_name} onChange={(e) => setHead({ ...head, partner_name: e.target.value })} />
+          </label>
+          <label className="fld span2">
+            <span>Địa chỉ</span>
+            <input className="inp" value={head.partner_address} onChange={(e) => setHead({ ...head, partner_address: e.target.value })} />
+          </label>
+          <label className="fld">
+            <span>{def.side === 'sale' ? 'Người mua hàng' : def.side === 'purchase' ? 'Người giao hàng' : 'Người giao / nhận'}</span>
+            <input className="inp" value={head.contact_person} onChange={(e) => setHead({ ...head, contact_person: e.target.value })} />
+          </label>
+          <label className="fld span2">
+            <span>Diễn giải</span>
+            <input className="inp" value={head.description} onChange={(e) => setHead({ ...head, description: e.target.value })} />
+          </label>
+          {def.headerLabel && (
+            <label className="fld">
+              <span>{def.headerLabel}</span>
+              <Combo value={head.header_account} options={headerAccOpts} onChange={(v) => setHead({ ...head, header_account: v })} showValue dropdownWidth={380} />
+              <small className="muted">{accName(head.header_account)}</small>
+            </label>
+          )}
+          {def.hasVat && (
+            <>
+              <label className="fld">
+                <span>Ký hiệu hoá đơn</span>
+                <input className="inp" value={head.invoice_series} placeholder="VD: 1C26TAA" onChange={(e) => setHead({ ...head, invoice_series: e.target.value })} />
+              </label>
+              <label className="fld">
+                <span>Số hoá đơn</span>
+                <input className="inp" value={head.invoice_no} onChange={(e) => setHead({ ...head, invoice_no: e.target.value })} />
+              </label>
+              <label className="fld">
+                <span>Ngày hoá đơn</span>
+                <DateInput value={head.invoice_date} onChange={(v) => setHead({ ...head, invoice_date: v })} />
+              </label>
+            </>
+          )}
+          {def.side !== 'stock' && (
+            <label className="fld">
+              <span>Hạn thanh toán</span>
+              <DateInput value={head.due_date} onChange={(v) => setHead({ ...head, due_date: v })} />
+            </label>
+          )}
+        </div>
+
+        <div className="voucher-side">
+          <label className="fld">
+            <span>Số chứng từ</span>
+            <input className="inp" value={head.voucher_no} placeholder={nextNo ? `${nextNo} (tự cấp)` : 'Tự cấp khi lưu'} onChange={(e) => setHead({ ...head, voucher_no: e.target.value })} />
+          </label>
+          <label className="fld">
+            <span>Ngày chứng từ</span>
+            <DateInput value={head.voucher_date} onChange={(v) => setHead((h) => ({ ...h, voucher_date: v, posting_date: h.posting_date === h.voucher_date ? v : h.posting_date }))} />
+          </label>
+          <label className="fld">
+            <span>Ngày hạch toán</span>
+            <DateInput value={head.posting_date} onChange={(v) => setHead({ ...head, posting_date: v })} />
+          </label>
+          {def.allowFx && (
+            <div className="fx-row">
+              <label className="fld">
+                <span>Loại tiền</span>
+                <Combo value={head.currency} options={currencyOpts} onChange={(v) => { setRateTouched(false); setHead({ ...head, currency: v ?? 'VND' }); }} showValue dropdownWidth={220} />
+              </label>
+              <label className="fld">
+                <span>Tỷ giá</span>
+                <MoneyInput value={head.exchange_rate} decimals={2} disabled={!isForeign} onChange={(v) => { setRateTouched(true); setHead({ ...head, exchange_rate: v }); }} />
+              </label>
+            </div>
+          )}
+          <label className="fld">
+            <span>{isTransfer ? 'Kho xuất mặc định' : 'Kho mặc định cho dòng mới'}</span>
+            <Combo value={defaultWh ? String(defaultWh) : null} options={whOpts} onChange={(v) => setDefaultWh(v ? Number(v) : null)} dropdownWidth={300} />
+          </label>
+        </div>
+      </div>
+
+      <div className="lines">
+        <table className="lines-table trade-lines">
+          <thead>
+            <tr>
+              <th style={{ width: 32 }}>#</th>
+              <th style={{ width: 210 }}>Mặt hàng</th>
+              <th style={{ width: 110 }}>{isTransfer ? 'Kho xuất' : 'Kho'}</th>
+              {isTransfer && <th style={{ width: 110 }}>Kho nhận</th>}
+              <th style={{ width: 96 }} className="num">Số lượng</th>
+              {isCostVoucher && <th style={{ width: 124 }} className="num" title="Phân bổ khi lưu">Chi phí phân bổ</th>}
+              {def.hasPrice && <th style={{ width: 118 }} className="num">Đơn giá{isForeign ? ` (${head.currency})` : ''}</th>}
+              {def.hasPrice && <th style={{ width: 124 }} className="num">Thành tiền{isForeign ? ` (${head.currency})` : ''}</th>}
+              {def.hasPrice && def.code !== 'NK' && <th style={{ width: 64 }} className="num">CK %</th>}
+              {def.hasPrice && def.code !== 'NK' && <th style={{ width: 108 }} className="num">Tiền CK</th>}
+              {def.hasVat && <th style={{ width: 84 }}>Thuế</th>}
+              {def.hasVat && <th style={{ width: 104 }} className="num">Tiền thuế</th>}
+              {!def.hasPrice && !isCostVoucher && <th style={{ width: 124 }} className="num">Giá vốn</th>}
+              {showAcc && <th style={{ width: 96 }}>{def.side === 'sale' ? 'TK doanh thu' : 'TK Nợ'}</th>}
+              <th style={{ minWidth: 170 }}>Diễn giải</th>
+              <th style={{ width: 110 }}>Vụ việc</th>
+              <th style={{ width: 32 }} />
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l, i) => {
+              const it = itemOf(l.item_id);
+              const isService = it?.item_type === 'service';
+              const wh = isService ? null : l.warehouse_id ?? defaultWh;
+              const stock = l.item_id && wh ? onHand.get(`${l.item_id}:${wh}`) ?? 0 : null;
+              const short = (def.move === 'out' || def.move === 'transfer') && stock !== null && (l.quantity ?? 0) > stock && status !== 'posted';
+              const c = calc[i];
+              return (
+                <tr key={i}>
+                  <td className="muted center">{i + 1}</td>
+                  <td>
+                    <Combo value={l.item_id ? String(l.item_id) : null} options={itemOpts} onChange={(v) => pickItem(i, v)} placeholder="Mã hoặc tên hàng…" dropdownWidth={460} showValue disabled={isCostVoucher} />
+                    <div className="acc-hint" title={it?.name}>{it ? `${it.name} · ${it.unit}` : ''}</div>
+                    {l.source_line_id && !needsLot(it) && <div className="acc-hint src-hint">Từ {l.source_voucher_no ?? 'chứng từ gốc'}</div>}
+                    {needsLot(it) && (
+                      <div className="lot-pick">
+                        <Combo value={lotKey(l)} options={lotOpts(l.item_id, wh, l)} placeholder={isTransfer ? 'Chọn lô chuyển…' : 'Chọn lô xuất…'} dropdownWidth={420} showValue
+                          onChange={(v) => setLine(i, {
+                            source_line_id: v?.startsWith('L') ? Number(v.slice(1)) : null,
+                            source_opening_id: v?.startsWith('O') ? Number(v.slice(1)) : null,
+                            source_voucher_no: v ? lotOpts(l.item_id, wh).find((o) => o.value === v)?.code ?? null : null,
+                          })} />
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    {isService ? <span className="muted small">Dịch vụ</span> : (
+                      <>
+                        <Combo value={wh ? String(wh) : null} options={whOpts} onChange={(v) => setLine(i, { warehouse_id: v ? Number(v) : null })} showValue dropdownWidth={300} disabled={isCostVoucher} />
+                        {stock !== null && <div className={'acc-hint' + (short ? ' text-err' : '')}>Tồn: {fmtMoney(stock, Number.isInteger(stock) ? 0 : 3)}</div>}
+                      </>
+                    )}
+                  </td>
+                  {isTransfer && (
+                    <td>
+                      <Combo value={l.to_warehouse_id ? String(l.to_warehouse_id) : null} options={whOpts} onChange={(v) => setLine(i, { to_warehouse_id: v ? Number(v) : null })} showValue dropdownWidth={300} />
+                    </td>
+                  )}
+                  <td>{isCostVoucher
+                    ? <div className="num cell-calc">{fmtMoney(l.quantity, 3)}</div>
+                    : <MoneyInput value={l.quantity} decimals={3} onChange={(v) => setQty(i, v)} />}</td>
+                  {def.hasPrice && (
+                    <td>
+                      <MoneyInput value={l.unit_price} decimals={2} onChange={(v) => setLine(i, { unit_price: v, auto_price: false, price_list_code: null })} />
+                      {l.price_list_code && <div className="acc-hint" title="Giá lấy từ bảng giá">Bảng giá {l.price_list_code}</div>}
+                    </td>
+                  )}
+                  {isCostVoucher && (
+                    <td className="num cell-calc">
+                      {l.extra_cost ? fmtMoney(l.extra_cost) : <span className="muted">—</span>}
+                      {!!l.expensed_cost && (
+                        <div className="acc-hint" title={`Đã xuất ${fmtMoney(l.sold_qty ?? 0, 3)} trước chứng từ: phần chi phí của số hàng này hạch toán thẳng vào giá vốn`}>
+                          vào giá vốn {fmtMoney(l.expensed_cost)}
+                        </div>
+                      )}
+                    </td>
+                  )}
+                  {def.hasPrice && <td className="num cell-calc">{fm(c.amount)}{hasCosts && !!l.extra_cost && <div className="acc-hint" title="Chi phí mua phân bổ vào giá nhập (VND)">+ CP {fmtMoney(l.extra_cost)}</div>}</td>}
+                  {def.hasPrice && def.code !== 'NK' && <td><MoneyInput value={l.discount_rate} decimals={2} onChange={(v) => setLine(i, { discount_rate: v })} /></td>}
+                  {def.hasPrice && def.code !== 'NK' && (
+                    <td>
+                      {(l.discount_rate ?? 0) > 0
+                        ? <div className="num cell-calc">{fm(c.discount)}</div>
+                        : <MoneyInput value={l.discount_amount} decimals={decimals} onChange={(v) => setLine(i, { discount_amount: v })} />}
+                    </td>
+                  )}
+                  {def.hasVat && (
+                    <td>
+                      <Combo value={l.vat_rate === null || l.vat_rate === undefined ? null : String(Number(l.vat_rate))} options={VAT_OPTS} onChange={(v) => setLine(i, { vat_rate: v === null ? null : Number(v) })} allowClear placeholder="KCT" dropdownWidth={140} />
+                    </td>
+                  )}
+                  {def.hasVat && <td className="num cell-calc">{fm(c.vat)}</td>}
+                  {!def.hasPrice && !isCostVoucher && <td className="num cell-calc muted" title="Tính theo phương pháp tính giá của mặt hàng khi ghi sổ">{l.cost_amount ? fmtMoney(l.cost_amount) : '—'}</td>}
+                  {showAcc && (
+                    <td>
+                      <Combo value={l.account} options={lineAccOpts} onChange={(v) => setLine(i, { account: v })} showValue allowClear placeholder="Tự động" dropdownWidth={380} />
+                    </td>
+                  )}
+                  <td><input className="inp" value={l.description ?? ''} placeholder={head.description || 'Diễn giải'} onChange={(e) => setLine(i, { description: e.target.value })} /></td>
+                  <td><Combo value={l.job_id ? String(l.job_id) : null} options={jobOpts} onChange={(v) => setLine(i, { job_id: v ? Number(v) : null })} allowClear dropdownWidth={360} showValue /></td>
+                  <td>
+                    <button className="icon-btn" title="Xoá dòng" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}>
+                      <Trash2 size={15} />
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={isTransfer ? 4 : 3}>
+                {!isCostVoucher && <button className="btn btn-sm" onClick={() => setLines((ls) => [...ls, emptyLine(defaultWh)])}><Plus size={14} /> Thêm dòng</button>}
+                {def.sourceFrom && (
+                  <button className="btn btn-sm" style={{ marginLeft: 6 }} onClick={() => {
+                    if (!isCostVoucher && !head.partner_id) return setErr(`Hãy chọn ${partnerLabel.toLowerCase()} trước.`);
+                    setErr('');
+                    setPicker(true);
+                  }}><FileInput size={14} /> Lấy từ {def.sourceFrom}</button>
+                )}
+              </td>
+              <td className="num"><b>{fmtMoney(totalQty, Number.isInteger(totalQty) ? 0 : 3)}</b></td>
+              {def.hasPrice && <td />}
+              {def.hasPrice && <td className="num"><b>{fm(totals.amount)}</b></td>}
+              {def.hasPrice && def.code !== 'NK' && <td />}
+              {def.hasPrice && def.code !== 'NK' && <td className="num"><b>{fm(totals.discount)}</b></td>}
+              {def.hasVat && <td />}
+              {def.hasVat && <td className="num"><b>{fm(totals.vat)}</b></td>}
+              {isCostVoucher && <td className="num"><b>{fmtMoney(lines.reduce((s, l) => s + (l.extra_cost ?? 0), 0))}</b></td>}
+              <td colSpan={(def.hasPrice || isCostVoucher ? 0 : 1) + (showAcc ? 1 : 0) + 3} />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      {hasCosts && (
+        <div className="trade-costs">
+          <div className="trade-costs-head">
+            <b>{isCostVoucher ? 'Chi phí trên hoá đơn' : 'Chi phí mua phân bổ vào giá nhập'}</b>
+            <span className="muted small">{isCostVoucher
+              ? 'Ghi Có TK và nhà cung cấp dịch vụ ở đầu chứng từ; thuế GTGT lên bảng kê mua vào.'
+              : 'Vận chuyển, bốc xếp, thuế nhập khẩu… (VND) — chia cho các dòng hàng tồn kho'}</span>
+            <label className="fld inline">
+              <span>Phân bổ</span>
+              <Combo value={head.cost_method} options={COST_METHOD_OPTS} onChange={(v) => setHead({ ...head, cost_method: v === 'quantity' ? 'quantity' : 'value' })} dropdownWidth={200} />
+            </label>
+          </div>
+          {costs.length > 0 && (
+            <table className="lines-table costs-table">
+              <thead>
+                <tr>
+                  <th style={{ width: 32 }}>#</th>
+                  <th style={{ minWidth: 220 }}>Nội dung chi phí</th>
+                  {!isCostVoucher && <th style={{ width: 120 }}>TK Có</th>}
+                  {!isCostVoucher && <th style={{ width: 220 }}>Đối tượng (nhà cung cấp dịch vụ)</th>}
+                  <th style={{ width: 150 }} className="num">Số tiền (VND)</th>
+                  {isCostVoucher && <th style={{ width: 90 }}>Thuế suất</th>}
+                  {isCostVoucher && <th style={{ width: 120 }} className="num">Tiền thuế</th>}
+                  <th style={{ width: 32 }} />
+                </tr>
+              </thead>
+              <tbody>
+                {costs.map((c, i) => (
+                  <tr key={i}>
+                    <td className="muted center">{i + 1}</td>
+                    <td><input className="inp" value={c.description ?? ''} placeholder="VD: Cước vận chuyển" onChange={(e) => setCosts((cs) => cs.map((x, k) => (k === i ? { ...x, description: e.target.value } : x)))} /></td>
+                    {!isCostVoucher && (
+                      <td>
+                        <Combo value={c.account} options={costAccOpts} onChange={(v) => setCosts((cs) => cs.map((x, k) => (k === i ? { ...x, account: v } : x)))} showValue dropdownWidth={380} />
+                      </td>
+                    )}
+                    {!isCostVoucher && (
+                      <td>
+                        <Combo value={c.partner_id ? String(c.partner_id) : null} options={supplierOpts} onChange={(v) => setCosts((cs) => cs.map((x, k) => (k === i ? { ...x, partner_id: v ? Number(v) : null } : x)))} allowClear placeholder="Theo chứng từ" dropdownWidth={420} />
+                      </td>
+                    )}
+                    <td><MoneyInput value={c.amount} onChange={(v) => setCosts((cs) => cs.map((x, k) => (k === i ? { ...x, amount: v } : x)))} /></td>
+                    {isCostVoucher && (
+                      <td>
+                        <Combo value={c.vat_rate === null || c.vat_rate === undefined ? null : String(c.vat_rate)} options={VAT_OPTS}
+                          onChange={(v) => setCosts((cs) => cs.map((x, k) => (k === i ? { ...x, vat_rate: v === null ? null : Number(v) } : x)))}
+                          allowClear placeholder="KCT" dropdownWidth={140} />
+                      </td>
+                    )}
+                    {isCostVoucher && <td className="num cell-calc">{fmtMoney(costVat(c))}</td>}
+                    <td>
+                      <button className="icon-btn" title="Xoá dòng" onClick={() => setCosts((cs) => cs.filter((_, k) => k !== i))}><Trash2 size={15} /></button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <div className="trade-costs-foot">
+            <button className="btn btn-sm" onClick={() => setCosts((cs) => [...cs, isCostVoucher ? { ...emptyCost(), vat_rate: 10 } : { ...emptyCost(), account: '331' }])}><Plus size={14} /> Thêm chi phí</button>
+            {totalCosts > 0 && <span className="muted small">Tổng chi phí: <b>{fmtMoney(totalCosts)}</b>{isCostVoucher && <> · thuế GTGT <b>{fmtMoney(totalCostVat)}</b> · tổng thanh toán <b>{fmtMoney(totalCosts + totalCostVat)}</b></>} · phân bổ khi lưu</span>}
+          </div>
+        </div>
+      )}
+
+      {def.hasPrice && (
+        <div className="trade-totals">
+          <div><span>Tiền hàng</span><b>{fm(totals.amount)}</b></div>
+          {def.code !== 'NK' && <div><span>Chiết khấu</span><b>{fm(totals.discount)}</b></div>}
+          {def.hasVat && <div><span>Thuế GTGT</span><b>{fm(totals.vat)}</b></div>}
+          <div className="grand"><span>Tổng thanh toán{isForeign ? ` (${head.currency})` : ''}</span><b>{fm(totals.total)}</b></div>
+          {isForeign && <div><span>Quy đổi VND</span><b>{fmtMoney(vnd.net + vnd.vat)}</b></div>}
+          {totals.total > 0 && <div className="words muted small">Bằng chữ: {amountInWords(totals.total, isForeign ? head.currency : 'VND')}</div>}
+        </div>
+      )}
+
+      {picker && (
+        <SourcePicker type={props.type} partnerId={head.partner_id} date={head.voucher_date} voucherId={props.id}
+          exclude={isCostVoucher ? lines.map((l) => l.source_line_id ?? 0) : []}
+          onPick={pickSources} onClose={() => setPicker(false)} />
+      )}
+    </Dialog>
+  );
+}

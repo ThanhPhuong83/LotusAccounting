@@ -1,0 +1,151 @@
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using Dapper;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+
+namespace ScarletSails.Erp.Api.Infrastructure;
+
+public sealed class JwtOptions
+{
+    public string Issuer { get; set; } = "scarletsails-erp";
+    public string Audience { get; set; } = "scarletsails-erp-web";
+    public string Key { get; set; } = "";
+    public int Hours { get; set; } = 10;
+}
+
+/// <summary>Mã quyền. Vai trò gom các mã này; quản trị (is_admin) có tất cả.</summary>
+public static class Perm
+{
+    public const string SysAdmin = "sys.admin";
+    public const string CatView = "cat.view";
+    public const string CatEdit = "cat.edit";
+    public const string VoucherView = "voucher.view";
+    public const string VoucherEdit = "voucher.edit";
+    public const string VoucherPost = "voucher.post";
+    public const string ReportView = "report.view";
+    public const string PeriodLock = "period.lock";
+    public const string BudgetEdit = "budget.edit";
+    public const string CrmView = "crm.view";
+    public const string CrmEdit = "crm.edit";
+    public const string EInvoiceIssue = "einvoice.issue";
+    public const string AiUse = "ai.use";
+
+    public static readonly string[] All =
+        [SysAdmin, CatView, CatEdit, VoucherView, VoucherEdit, VoucherPost, ReportView, PeriodLock, BudgetEdit, CrmView, CrmEdit, EInvoiceIssue, AiUse];
+}
+
+/// <summary>PBKDF2-SHA256, dạng lưu: pbkdf2$vòng$salt$hash (base64).</summary>
+public static class PasswordHasher
+{
+    private const int Iterations = 120_000;
+
+    public static string Hash(string password)
+    {
+        var salt = RandomNumberGenerator.GetBytes(16);
+        var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, 32);
+        return $"pbkdf2${Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
+    }
+
+    public static bool Verify(string password, string stored)
+    {
+        var parts = stored.Split('$');
+        if (parts.Length != 4 || parts[0] != "pbkdf2" || !int.TryParse(parts[1], out var iter)) return false;
+        var salt = Convert.FromBase64String(parts[2]);
+        var expected = Convert.FromBase64String(parts[3]);
+        var actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, iter, HashAlgorithmName.SHA256, expected.Length);
+        return CryptographicOperations.FixedTimeEquals(actual, expected);
+    }
+}
+
+public sealed class TokenService(JwtOptions options)
+{
+    public (string token, DateTime expires) Create(int userId, string username, string fullName, bool isAdmin, IEnumerable<string> perms)
+    {
+        var expires = DateTime.UtcNow.AddHours(options.Hours);
+        var claims = new List<Claim>
+        {
+            new("sub", userId.ToString()),
+            new("name", username),
+            new("full_name", fullName),
+            new("adm", isAdmin ? "1" : "0"),
+        };
+        claims.AddRange(perms.Distinct().Select(p => new Claim("perm", p)));
+
+        var desc = new SecurityTokenDescriptor
+        {
+            Issuer = options.Issuer,
+            Audience = options.Audience,
+            Expires = expires,
+            Subject = new ClaimsIdentity(claims),
+            SigningCredentials = new SigningCredentials(
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Key)), SecurityAlgorithms.HmacSha256),
+        };
+        return (new JsonWebTokenHandler().CreateToken(desc), expires);
+    }
+}
+
+public static class HttpContextExtensions
+{
+    public static int UserId(this HttpContext ctx)
+        => int.Parse(ctx.User.FindFirst("sub")?.Value ?? throw new ErpException("Chưa đăng nhập.", 401));
+
+    public static bool IsAdmin(this ClaimsPrincipal user) => user.FindFirst("adm")?.Value == "1";
+
+    public static bool HasPerm(this ClaimsPrincipal user, string perm)
+        => user.IsAdmin() || user.Claims.Any(c => c.Type == "perm" && c.Value == perm);
+
+    /// <summary>Đơn vị đang làm việc — do CompanyScope gán từ header X-Company-Id.</summary>
+    public static int CompanyId(this HttpContext ctx)
+        => ctx.Items.TryGetValue("company_id", out var v) && v is int id
+            ? id
+            : throw new ErpException("Chưa chọn đơn vị làm việc.");
+
+    /// <summary>Endpoint yêu cầu mã quyền.</summary>
+    public static TBuilder RequirePerm<TBuilder>(this TBuilder builder, string perm) where TBuilder : IEndpointConventionBuilder
+        => builder.AddEndpointFilter(async (ctx, next) =>
+        {
+            if (!ctx.HttpContext.User.HasPerm(perm))
+                return Results.Json(new { message = "Bạn không có quyền thực hiện thao tác này." }, statusCode: 403);
+            return await next(ctx);
+        });
+
+    /// <summary>
+    /// Nhóm endpoint theo đơn vị: đọc header X-Company-Id, kiểm người dùng được phép vào đơn vị đó.
+    /// </summary>
+    public static RouteGroupBuilder CompanyScope(this RouteGroupBuilder group)
+    {
+        group.AddEndpointFilter(async (ctx, next) =>
+        {
+            var http = ctx.HttpContext;
+            if (!int.TryParse(http.Request.Headers["X-Company-Id"], out var companyId))
+                return Results.Json(new { message = "Chưa chọn đơn vị làm việc." }, statusCode: 400);
+
+            var db = http.RequestServices.GetRequiredService<Db>();
+            await using var conn = await db.OpenAsync();
+            var ok = await conn.ExecuteScalarAsync<bool>("""
+                select exists(
+                    select 1 from companies c
+                    where c.id = @companyId and c.is_active
+                      and (@admin or exists(select 1 from user_companies uc where uc.company_id = c.id and uc.user_id = @userId)))
+                """, new { companyId, admin = http.User.IsAdmin(), userId = http.UserId() });
+            if (!ok)
+                return Results.Json(new { message = "Bạn không được phép làm việc với đơn vị này." }, statusCode: 403);
+
+            http.Items["company_id"] = companyId;
+            return await next(ctx);
+        });
+        return group;
+    }
+}
+
+public static class Audit
+{
+    public static Task WriteAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction? tx,
+        int? companyId, int? userId, string action, string entity, object? entityId, string? detail = null)
+        => conn.ExecuteAsync("""
+            insert into audit_log(company_id, user_id, action, entity, entity_id, detail)
+            values (@companyId, @userId, @action, @entity, @entityId, @detail)
+            """, new { companyId, userId, action, entity, entityId = entityId?.ToString(), detail }, tx);
+}

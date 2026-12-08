@@ -1,0 +1,423 @@
+using System.Data;
+using System.Globalization;
+using Dapper;
+using Npgsql;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+/// <param name="CreditAccount">TK đối ứng: 331 (mua chịu), 112/111 (trả ngay), 2411 (XDCB hoàn thành), 153 (xuất CCDC)…</param>
+/// <param name="VatAmount">Thuế GTGT đầu vào (nếu có) — ghi Nợ 1332 (TSCĐ) / 1331 (CCDC), cùng TK đối ứng.</param>
+public sealed record AssetIncreaseInput(DateTime Date, string? CreditAccount, int? PartnerId, decimal? VatAmount, decimal? VatRate,
+    string? Description);
+
+/// <param name="LossAccount">TK nhận giá trị còn lại: TSCĐ mặc định 811, CCDC mặc định TK chi phí của công cụ.</param>
+public sealed record AssetDisposalInput(DateTime Date, string? LossAccount, string? Description);
+
+/// <summary>Ghi tăng bằng chứng từ đã có (đã hạch toán Nợ TK nguyên giá).</summary>
+public sealed record AssetLinkInput(long VoucherId);
+
+/// <summary>Đánh giá lại TSCĐ từ tháng của Date: nguyên giá, hao mòn luỹ kế mới, số tháng khấu hao còn lại.</summary>
+public sealed record AssetRevalueInput(DateTime Date, decimal NewCost, decimal NewAccumulated, int RemainingMonths, string? Reason,
+    string? SurplusAccount = null);
+
+/// <summary>Điều chuyển bộ phận sử dụng / TK chi phí / vụ việc từ tháng của Date.</summary>
+public sealed record AssetTransferInput(DateTime Date, string? Department, string? ExpenseAccount, int? JobId, string? Reason);
+
+/// <summary>
+/// Chứng từ ghi tăng (TS) / ghi giảm (GG) tài sản. Cả hai là chứng từ hệ thống: chỉ lập / huỷ ở đây, /vouchers không sửa được.
+/// Ghi giảm dựa trên khấu hao đã trích: phải trích đủ các tháng trước tháng ghi giảm, và chưa trích tháng ghi giảm trở đi
+/// (khấu hao tháng ghi giảm — nếu tính theo ngày — được tính trước vào chứng từ ghi giảm và chạy khấu hao tháng đó sau sẽ ra đúng số đó).
+/// </summary>
+public sealed class AssetService(Db db, VoucherService vouchers)
+{
+    private sealed record AssetRow(int Id, string Kind, string Code, string Name, string AssetAccount, string? DepAccount, string ExpenseAccount,
+        decimal Cost, int Months, decimal AccumulatedOpening, DateTime StartDate, DateTime? DisposalDate, bool ByDay, int? JobId,
+        long? IncreaseVoucherId, long? DisposalVoucherId, bool IncreaseLinked, string? Department);
+
+    private static async Task<AssetRow> LoadForUpdate(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int id)
+        => await conn.QuerySingleOrDefaultAsync<AssetRow>("""
+               select id as "Id", kind as "Kind", code as "Code", name as "Name", asset_account as "AssetAccount", dep_account as "DepAccount",
+                      expense_account as "ExpenseAccount", original_cost as "Cost", months as "Months", accumulated_opening as "AccumulatedOpening",
+                      start_date::timestamp as "StartDate", disposal_date::timestamp as "DisposalDate", prorate_by_day as "ByDay", job_id as "JobId",
+                      increase_voucher_id as "IncreaseVoucherId", disposal_voucher_id as "DisposalVoucherId",
+                      increase_linked as "IncreaseLinked", department as "Department"
+               from fixed_assets where id = @id and company_id = @companyId for update
+               """, new { id, companyId }, tx)
+           ?? throw new ErpException("Không tìm thấy tài sản.", 404);
+
+    private static string Label(AssetRow a) => a.Kind == "fixed" ? "TSCĐ" : "CCDC";
+
+    // ------------------------------------------------------------------ ghi tăng
+
+    public async Task<long> IncreaseAsync(int companyId, int userId, int id, AssetIncreaseInput input)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var a = await LoadForUpdate(conn, tx, companyId, id);
+        if (a.IncreaseVoucherId is not null) throw new ErpException($"{Label(a)} {a.Code} đã có chứng từ ghi tăng.", 409);
+        var credit = input.CreditAccount?.Trim();
+        if (string.IsNullOrEmpty(credit)) throw new ErpException("Chưa chọn TK đối ứng (Có).");
+        var vat = input.VatAmount ?? 0;
+        if (vat < 0 || decimal.Round(vat, 0) != vat) throw new ErpException("Thuế GTGT phải là số dương, không có số lẻ.");
+        if (vat > 0 && input.VatRate is null) throw new ErpException("Có thuế GTGT thì phải chọn thuế suất.");
+
+        var desc = string.IsNullOrWhiteSpace(input.Description) ? $"Ghi tăng {Label(a)} {a.Code} - {a.Name}" : input.Description.Trim();
+        var lines = new List<VoucherLineInput> { new(a.AssetAccount, credit, a.Cost, desc, null, a.JobId) };
+        if (vat > 0)
+            lines.Add(new VoucherLineInput(a.Kind == "fixed" ? "1332" : "1331", credit, vat, $"Thuế GTGT {a.Code}", null, null, input.VatRate, a.Cost));
+
+        var voucherId = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, new VoucherInput(
+            "TS", null, input.Date.Date, null, input.PartnerId, null, null, null, desc, "VND", 1, null, null, 0, true, lines));
+        await conn.ExecuteAsync("update fixed_assets set increase_voucher_id = @voucherId where id = @id", new { voucherId, id }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "increase", "fixed_assets", id, a.Code);
+        await tx.CommitAsync();
+        return voucherId;
+    }
+
+    public async Task UndoIncreaseAsync(int companyId, int userId, int id)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var a = await LoadForUpdate(conn, tx, companyId, id);
+        if (a.IncreaseVoucherId is not long vid) throw new ErpException("Tài sản chưa có chứng từ ghi tăng.", 404);
+        // Chứng từ mua liên kết: chỉ gỡ liên kết, chứng từ vẫn giữ nguyên.
+        if (!a.IncreaseLinked) await DeleteVoucher(conn, tx, companyId, vid);
+        await conn.ExecuteAsync("update fixed_assets set increase_voucher_id = null, increase_linked = false where id = @id", new { id }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "undo-increase", "fixed_assets", id, a.Code);
+        await tx.CommitAsync();
+    }
+
+    /// <summary>
+    /// Chứng từ đã ghi sổ có hạch toán Nợ TK nguyên giá của tài sản (hoá đơn mua, phiếu chi, phiếu kế toán…),
+    /// kèm phần giá trị chưa liên kết với tài sản nào (một hoá đơn mua nhiều tài sản được).
+    /// </summary>
+    public async Task<IEnumerable<dynamic>> IncreaseSourcesAsync(int companyId, int id)
+    {
+        await using var conn = await db.OpenAsync();
+        var account = await conn.ExecuteScalarAsync<string?>(
+            "select asset_account from fixed_assets where id = @id and company_id = @companyId", new { id, companyId })
+            ?? throw new ErpException("Không tìm thấy tài sản.", 404);
+        return await conn.QueryAsync("""
+            select v.id as voucher_id, v.voucher_type, v.voucher_no, v.voucher_date::timestamp as voucher_date, v.description,
+                   coalesce(v.partner_name, p.name) as partner_name, x.amount,
+                   x.amount - coalesce((select sum(f.original_cost) from fixed_assets f
+                                        where f.increase_voucher_id = v.id and f.increase_linked and f.asset_account = @account
+                                          and f.id <> @id), 0) as remaining
+            from (select voucher_id, sum(debit) as amount from ledger_entries
+                  where company_id = @companyId and account = @account and debit > 0 group by voucher_id) x
+            join vouchers v on v.id = x.voucher_id
+            left join partners p on p.id = v.partner_id
+            where v.status = 'posted' and v.voucher_type not in ('TS', 'DL', 'GG')
+            order by v.voucher_date desc, v.voucher_no desc
+            limit 200
+            """, new { companyId, account, id });
+    }
+
+    public async Task LinkIncreaseAsync(int companyId, int userId, int id, AssetLinkInput input)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var a = await LoadForUpdate(conn, tx, companyId, id);
+        if (a.IncreaseVoucherId is not null) throw new ErpException($"{Label(a)} {a.Code} đã có chứng từ ghi tăng.", 409);
+        var v = await conn.QuerySingleOrDefaultAsync<(string Type, string No, string Status)>(
+            "select voucher_type, voucher_no, status from vouchers where id = @vid and company_id = @companyId",
+            new { vid = input.VoucherId, companyId }, tx);
+        if (v.No is null) throw new ErpException("Không tìm thấy chứng từ.", 404);
+        if (v.Status != "posted") throw new ErpException($"Chứng từ {v.No} chưa ghi sổ.");
+        if (v.Type is "TS" or "DL" or "GG") throw new ErpException("Chỉ liên kết chứng từ mua / chi / phiếu kế toán, không liên kết chứng từ tài sản.");
+        var debit = await conn.ExecuteScalarAsync<decimal>(
+            "select coalesce(sum(debit), 0) from ledger_entries where voucher_id = @vid and account = @acc",
+            new { vid = input.VoucherId, acc = a.AssetAccount }, tx);
+        var used = await conn.ExecuteScalarAsync<decimal>("""
+            select coalesce(sum(original_cost), 0) from fixed_assets
+            where increase_voucher_id = @vid and increase_linked and asset_account = @acc and id <> @id
+            """, new { vid = input.VoucherId, acc = a.AssetAccount, id }, tx);
+        var cost = await conn.ExecuteScalarAsync<decimal>("select original_cost from fixed_assets where id = @id", new { id }, tx);
+        if (debit <= 0) throw new ErpException($"Chứng từ {v.No} không hạch toán Nợ TK {a.AssetAccount}.");
+        if (used + cost > debit)
+            throw new ErpException($"Chứng từ {v.No} ghi Nợ {a.AssetAccount} {FinancialReports.Fmt(debit)}, đã liên kết {FinancialReports.Fmt(used)} — " +
+                                   $"không đủ cho nguyên giá {FinancialReports.Fmt(cost)}.");
+        await conn.ExecuteAsync("update fixed_assets set increase_voucher_id = @vid, increase_linked = true where id = @id",
+            new { vid = input.VoucherId, id }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "link-increase", "fixed_assets", id, $"{a.Code} ← {v.No}");
+        await tx.CommitAsync();
+    }
+
+    // ------------------------------------------------------------------ đánh giá lại
+
+    internal static async Task<ILookup<int, AssetRevaluation>> Revaluations(IDbConnection conn, IDbTransaction? tx, int[] assetIds)
+        => (await conn.QueryAsync<(int AssetId, DateTime Month, decimal OldCost, int OldMonths, decimal AccumulatedAt, decimal BookAccumulated,
+                decimal NewCost, decimal NewAccumulated, int RemainingMonths)>("""
+            select asset_id, month::timestamp, old_cost, old_months, accumulated_at, book_accumulated, new_cost, new_accumulated, remaining_months
+            from asset_revaluations where asset_id = any(@assetIds) order by asset_id, month
+            """, new { assetIds }, tx))
+            .ToLookup(r => r.AssetId, r => new AssetRevaluation(r.Month, r.OldCost, r.OldMonths, r.AccumulatedAt, r.BookAccumulated,
+                r.NewCost, r.NewAccumulated, r.RemainingMonths));
+
+    internal static async Task<ILookup<int, AssetTransfer>> Transfers(IDbConnection conn, IDbTransaction? tx, int[] assetIds)
+        => (await conn.QueryAsync<(int AssetId, DateTime Month, string? OldDept, string OldExp, int? OldJob, string? NewDept, string NewExp, int? NewJob)>("""
+            select asset_id, month::timestamp, old_department, old_expense_account, old_job_id, new_department, new_expense_account, new_job_id
+            from asset_transfers where asset_id = any(@assetIds) order by asset_id, month
+            """, new { assetIds }, tx))
+            .ToLookup(r => r.AssetId, r => new AssetTransfer(r.Month, new(r.OldDept, r.OldExp, r.OldJob), new(r.NewDept, r.NewExp, r.NewJob)));
+
+    public async Task<long?> RevalueAsync(int companyId, int userId, int id, AssetRevalueInput input)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var a = await LoadForUpdate(conn, tx, companyId, id);
+        if (a.Kind != "fixed") throw new ErpException("Chỉ đánh giá lại tài sản cố định.");
+        if (a.DisposalDate is not null) throw new ErpException($"TSCĐ {a.Code} đã ghi giảm.", 409);
+        if (input.NewCost <= 0 || decimal.Round(input.NewCost, 0) != input.NewCost) throw new ErpException("Nguyên giá mới phải lớn hơn 0, không có số lẻ.");
+        if (input.NewAccumulated < 0 || decimal.Round(input.NewAccumulated, 0) != input.NewAccumulated || input.NewAccumulated >= input.NewCost)
+            throw new ErpException("Hao mòn luỹ kế mới phải từ 0 đến dưới nguyên giá mới, không có số lẻ.");
+        if (input.RemainingMonths is <= 0 or > 1200) throw new ErpException("Số tháng khấu hao còn lại phải từ 1 đến 1200.");
+
+        var month = new DateTime(input.Date.Year, input.Date.Month, 1);
+        if (month <= new DateTime(a.StartDate.Year, a.StartDate.Month, 1)) throw new ErpException("Đánh giá lại phải sau tháng bắt đầu khấu hao.");
+        var revs = (await Revaluations(conn, tx, [a.Id]))[a.Id].ToList();
+        if (revs.Count > 0 && revs.Max(r => r.Month) >= month) throw new ErpException("Đã có lần đánh giá lại từ tháng này trở đi.");
+        await EnsureNoDepreciationFrom(conn, tx, a, month, "đánh giá lại");
+        var companyStart = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }, tx);
+        if (month < companyStart.Date) throw new ErpException($"Ngày đánh giá lại trước ngày bắt đầu dùng phần mềm ({Fmt(companyStart)}).");
+        var acc = await AccumulatedThrough(conn, tx, companyStart, a, month, revs, "đánh giá lại");
+        var book = acc + PeriodEndRules.RevaluationAdjustment(revs);
+
+        var surplus = string.IsNullOrWhiteSpace(input.SurplusAccount) ? "412" : input.SurplusAccount.Trim();
+        var lines = PeriodEndRules.RevaluationLines(a.AssetAccount, a.DepAccount!, a.Cost, book, input.NewCost, input.NewAccumulated, surplus);
+        long? voucherId = null;
+        if (lines.Count > 0)
+        {
+            var desc = string.IsNullOrWhiteSpace(input.Reason) ? $"Đánh giá lại TSCĐ {a.Code} - {a.Name}" : input.Reason.Trim();
+            voucherId = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, new VoucherInput(
+                "DL", null, input.Date.Date, null, null, null, null, null, desc, "VND", 1, null, null, 0, true,
+                lines.Select(l => new VoucherLineInput(l.Debit, l.Credit, l.Amount, l.Description, null, a.JobId)).ToList()));
+        }
+        await conn.ExecuteAsync("""
+            insert into asset_revaluations(asset_id, month, voucher_date, old_cost, old_months, accumulated_at, book_accumulated,
+                new_cost, new_accumulated, remaining_months, reason, voucher_id, created_by)
+            values (@id, @month::date, @date::date, @oldCost, @oldMonths, @acc, @book, @NewCost, @NewAccumulated, @RemainingMonths,
+                @reason, @voucherId, @userId)
+            """, new { id, month, date = input.Date.Date, oldCost = a.Cost,
+                oldMonths = revs.Count > 0 ? revs[^1].RemainingMonths : a.Months, acc, book,
+                input.NewCost, input.NewAccumulated, input.RemainingMonths, reason = input.Reason?.Trim(), voucherId, userId }, tx);
+        await conn.ExecuteAsync("update fixed_assets set original_cost = @NewCost where id = @id", new { input.NewCost, id }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "revalue", "fixed_assets", id,
+            $"{a.Code} {Month(month)}: {FinancialReports.Fmt(a.Cost)}/{FinancialReports.Fmt(book)} → {FinancialReports.Fmt(input.NewCost)}/{FinancialReports.Fmt(input.NewAccumulated)}");
+        await tx.CommitAsync();
+        return voucherId;
+    }
+
+    /// <summary>Huỷ lần đánh giá lại gần nhất (chưa trích khấu hao từ tháng đó).</summary>
+    public async Task UndoRevalueAsync(int companyId, int userId, int id)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var a = await LoadForUpdate(conn, tx, companyId, id);
+        var last = await conn.QuerySingleOrDefaultAsync<(long Id, DateTime Month, decimal OldCost, long? VoucherId)>(
+            "select id, month::timestamp, old_cost, voucher_id from asset_revaluations where asset_id = @id order by month desc limit 1", new { id }, tx);
+        if (last.Id == 0) throw new ErpException("Tài sản chưa đánh giá lại.", 404);
+        if (a.DisposalDate is not null) throw new ErpException("Tài sản đã ghi giảm: huỷ ghi giảm trước.", 409);
+        await EnsureNoDepreciationFrom(conn, tx, a, last.Month, "huỷ đánh giá lại");
+        if (last.VoucherId is long vid) await DeleteVoucher(conn, tx, companyId, vid);
+        await conn.ExecuteAsync("delete from asset_revaluations where id = @rid", new { rid = last.Id }, tx);
+        await conn.ExecuteAsync("update fixed_assets set original_cost = @OldCost where id = @id", new { last.OldCost, id }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "undo-revalue", "fixed_assets", id, $"{a.Code} {Month(last.Month)}");
+        await tx.CommitAsync();
+    }
+
+    // ------------------------------------------------------------------ điều chuyển
+
+    public async Task TransferAsync(int companyId, int userId, int id, AssetTransferInput input)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var a = await LoadForUpdate(conn, tx, companyId, id);
+        if (a.DisposalDate is not null) throw new ErpException($"{Label(a)} {a.Code} đã ghi giảm.", 409);
+        var month = new DateTime(input.Date.Year, input.Date.Month, 1);
+        var dept = string.IsNullOrWhiteSpace(input.Department) ? null : input.Department.Trim();
+        var exp = string.IsNullOrWhiteSpace(input.ExpenseAccount) ? a.ExpenseAccount : input.ExpenseAccount.Trim();
+        if (dept is { Length: > 150 }) throw new ErpException("Bộ phận tối đa 150 ký tự.");
+        if (dept == a.Department && exp == a.ExpenseAccount && input.JobId == a.JobId) throw new ErpException("Bộ phận, TK chi phí, vụ việc không đổi.");
+        if (!await conn.ExecuteScalarAsync<bool>("""
+                select exists(select 1 from accounts x where x.company_id = @companyId and x.code = @exp and x.is_active
+                              and not exists(select 1 from accounts c where c.company_id = x.company_id and c.parent_code = x.code))
+                """, new { companyId, exp }, tx))
+            throw new ErpException($"TK chi phí {exp} không có hoặc không phải TK chi tiết.");
+        if (input.JobId is int jid && !await conn.ExecuteScalarAsync<bool>(
+                "select exists(select 1 from jobs where id = @jid and company_id = @companyId)", new { jid, companyId }, tx))
+            throw new ErpException("Vụ việc không thuộc đơn vị đang làm việc.");
+        var lastMonth = await conn.ExecuteScalarAsync<DateTime?>("select max(month)::timestamp from asset_transfers where asset_id = @id", new { id }, tx);
+        if (lastMonth >= month) throw new ErpException("Đã có lần điều chuyển từ tháng này trở đi.");
+        await EnsureNoDepreciationFrom(conn, tx, a, month, "điều chuyển");
+        await VoucherService.EnsurePeriodOpen(conn, tx, companyId, input.Date.Date);
+        await conn.ExecuteAsync("""
+            insert into asset_transfers(asset_id, month, transfer_date, old_department, old_expense_account, old_job_id,
+                new_department, new_expense_account, new_job_id, reason, created_by)
+            values (@id, @month::date, @date::date, @oldDept, @oldExp, @oldJob, @dept, @exp, @job, @reason, @userId)
+            """, new { id, month, date = input.Date.Date, oldDept = a.Department, oldExp = a.ExpenseAccount, oldJob = a.JobId,
+                dept, exp, job = input.JobId, reason = input.Reason?.Trim(), userId }, tx);
+        await conn.ExecuteAsync("update fixed_assets set department = @dept, expense_account = @exp, job_id = @job where id = @id",
+            new { dept, exp, job = input.JobId, id }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "transfer", "fixed_assets", id, $"{a.Code} {Month(month)}: {a.Department} → {dept}");
+        await tx.CommitAsync();
+    }
+
+    public async Task UndoTransferAsync(int companyId, int userId, int id)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var a = await LoadForUpdate(conn, tx, companyId, id);
+        var last = await conn.QuerySingleOrDefaultAsync<(long Id, DateTime Month, string? OldDept, string OldExp, int? OldJob)>("""
+            select id, month::timestamp, old_department, old_expense_account, old_job_id from asset_transfers
+            where asset_id = @id order by month desc limit 1
+            """, new { id }, tx);
+        if (last.Id == 0) throw new ErpException("Tài sản chưa điều chuyển.", 404);
+        await EnsureNoDepreciationFrom(conn, tx, a, last.Month, "huỷ điều chuyển");
+        await conn.ExecuteAsync("delete from asset_transfers where id = @tid", new { tid = last.Id }, tx);
+        await conn.ExecuteAsync("update fixed_assets set department = @OldDept, expense_account = @OldExp, job_id = @OldJob where id = @id",
+            new { last.OldDept, last.OldExp, last.OldJob, id }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "undo-transfer", "fixed_assets", id, $"{a.Code} {Month(last.Month)}");
+        await tx.CommitAsync();
+    }
+
+    /// <summary>
+    /// Luỹ kế đã trích đến hết tháng trước <paramref name="month"/> (không gồm điều chỉnh đánh giá lại);
+    /// tháng nào lẽ ra phải trích mà chưa trích thì báo lỗi.
+    /// </summary>
+    private static async Task<decimal> AccumulatedThrough(NpgsqlConnection conn, NpgsqlTransaction tx, DateTime companyStart, AssetRow a,
+        DateTime month, IReadOnlyList<AssetRevaluation> revs, string action)
+    {
+        var actual = (await conn.QueryAsync<(int Year, int Month, decimal Amount)>(
+            "select year, month, amount from depreciation_lines where asset_id = @id", new { id = a.Id }, tx))
+            .ToDictionary(x => (x.Year, x.Month), x => x.Amount);
+        var acc = a.AccumulatedOpening;
+        var firstMonth = new DateTime(Math.Max(a.StartDate.Ticks, companyStart.Ticks)).Date;
+        var missing = new List<string>();
+        for (var cursor = new DateTime(firstMonth.Year, firstMonth.Month, 1); cursor < month; cursor = cursor.AddMonths(1))
+        {
+            if (actual.TryGetValue((cursor.Year, cursor.Month), out var amt)) { acc += amt; continue; }
+            var planned = PeriodEndRules.AssetDepreciation(a.Cost, a.Months, acc, a.StartDate, null, cursor.Year, cursor.Month, a.ByDay, revs);
+            if (planned > 0) missing.Add(cursor.ToString("MM/yyyy", CultureInfo.InvariantCulture));
+        }
+        if (missing.Count > 0)
+            throw new ErpException($"Chưa {(a.Kind == "fixed" ? "trích khấu hao" : "phân bổ")} tháng {string.Join(", ", missing.Take(6))}{(missing.Count > 6 ? "…" : "")}: hãy chạy ở màn Thực hiện cuối kỳ trước khi {action}.");
+        return acc;
+    }
+
+    // ------------------------------------------------------------------ ghi giảm
+
+    public sealed record DisposalPlan(List<GenLine> Lines, decimal Accumulated, decimal Residual, decimal LastMonth, List<string> Notes);
+
+    public async Task<DisposalPlan> PreviewDisposalAsync(int companyId, int id, AssetDisposalInput input)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var a = await LoadForUpdate(conn, tx, companyId, id);
+        var plan = await Plan(conn, tx, companyId, a, input);
+        await tx.RollbackAsync();
+        return plan;
+    }
+
+    public async Task<long?> DisposeAsync(int companyId, int userId, int id, AssetDisposalInput input)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var a = await LoadForUpdate(conn, tx, companyId, id);
+        var plan = await Plan(conn, tx, companyId, a, input);
+        long? voucherId = null;
+        if (plan.Lines.Count > 0)
+        {
+            var desc = string.IsNullOrWhiteSpace(input.Description) ? $"Ghi giảm {Label(a)} {a.Code} - {a.Name}" : input.Description.Trim();
+            voucherId = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, new VoucherInput(
+                "GG", null, input.Date.Date, null, null, null, null, null, desc, "VND", 1, null, null, 0, true,
+                plan.Lines.Select(l => new VoucherLineInput(l.Debit, l.Credit, l.Amount, l.Description, null, a.JobId)).ToList()));
+        }
+        await conn.ExecuteAsync("update fixed_assets set disposal_date = @date::date, disposal_voucher_id = @voucherId where id = @id",
+            new { date = input.Date.Date, voucherId, id }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "dispose", "fixed_assets", id, $"{a.Code} {input.Date:yyyy-MM-dd}");
+        await tx.CommitAsync();
+        return voucherId;
+    }
+
+    public async Task UndoDisposalAsync(int companyId, int userId, int id)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var a = await LoadForUpdate(conn, tx, companyId, id);
+        if (a.DisposalDate is not DateTime dd) throw new ErpException("Tài sản chưa ghi giảm.", 404);
+        await EnsureNoDepreciationFrom(conn, tx, a, dd, "huỷ ghi giảm");
+        if (a.DisposalVoucherId is long vid) await DeleteVoucher(conn, tx, companyId, vid);
+        else await VoucherService.EnsurePeriodOpen(conn, tx, companyId, dd);
+        await conn.ExecuteAsync("update fixed_assets set disposal_date = null, disposal_voucher_id = null where id = @id", new { id }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "undo-dispose", "fixed_assets", id, a.Code);
+        await tx.CommitAsync();
+    }
+
+    private async Task<DisposalPlan> Plan(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, AssetRow a, AssetDisposalInput input)
+    {
+        if (a.DisposalDate is not null) throw new ErpException($"{Label(a)} {a.Code} đã ghi giảm ngày {Fmt(a.DisposalDate.Value)}.", 409);
+        var date = input.Date.Date;
+        if (date < a.StartDate) throw new ErpException($"Ngày ghi giảm phải từ ngày bắt đầu tính ({Fmt(a.StartDate)}).");
+        var companyStart = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }, tx);
+        if (date < companyStart) throw new ErpException($"Ngày ghi giảm trước ngày bắt đầu dùng phần mềm ({Fmt(companyStart)}).");
+        await EnsureNoDepreciationFrom(conn, tx, a, date, "ghi giảm");
+
+        var loss = input.LossAccount?.Trim();
+        if (string.IsNullOrEmpty(loss)) loss = a.Kind == "fixed" ? "811" : a.ExpenseAccount;
+
+        // Luỹ kế đến hết tháng trước tháng ghi giảm: tháng nào lẽ ra phải trích mà chưa trích thì dừng lại.
+        var revs = (await Revaluations(conn, tx, [a.Id]))[a.Id].ToList();
+        if (revs.Count > 0 && revs.Max(r => r.Month) > date) throw new ErpException("Ngày ghi giảm trước lần đánh giá lại gần nhất.");
+        var acc = await AccumulatedThrough(conn, tx, companyStart, a, new DateTime(date.Year, date.Month, 1), revs, "ghi giảm");
+
+        // Tháng ghi giảm: chỉ tài sản tính theo ngày mới có khấu hao (những ngày trước ngày ghi giảm).
+        var last = PeriodEndRules.AssetDepreciation(a.Cost, a.Months, acc, a.StartDate, date, date.Year, date.Month, a.ByDay, revs);
+        // Hao mòn trên sổ = đã trích + điều chỉnh của các lần đánh giá lại.
+        acc += last + PeriodEndRules.RevaluationAdjustment(revs);
+        var residual = a.Cost - acc;
+        var notes = new List<string>();
+        if (last > 0)
+            notes.Add($"Khấu hao những ngày sử dụng của tháng {Month(date)}: {FinancialReports.Fmt(last)} — chạy khấu hao tháng này sau khi ghi giảm.");
+
+        var lines = new List<GenLine>();
+        if (a.Kind == "fixed")
+        {
+            if (acc > 0) lines.Add(new GenLine(a.DepAccount!, a.AssetAccount, acc, "Ghi giảm hao mòn luỹ kế"));
+            if (residual > 0) lines.Add(new GenLine(loss, a.AssetAccount, residual, "Giá trị còn lại của TSCĐ ghi giảm"));
+        }
+        else if (residual > 0)
+        {
+            lines.Add(new GenLine(loss, a.AssetAccount, residual, "Giá trị còn lại chưa phân bổ của CCDC ghi giảm"));
+        }
+        if (lines.Count == 0) notes.Add("Đã phân bổ hết: chỉ ghi ngày ghi giảm, không lập chứng từ.");
+        if (a.Kind == "fixed") notes.Add("Tiền thu thanh lý, nhượng bán (Nợ 111/112/131 / Có 711, 33311) và chi phí thanh lý lập bằng phiếu thu / hoá đơn như thường.");
+        return new DisposalPlan(lines, acc, residual, last, notes);
+    }
+
+    private static async Task EnsureNoDepreciationFrom(NpgsqlConnection conn, NpgsqlTransaction tx, AssetRow a, DateTime date, string action)
+    {
+        var later = await conn.QuerySingleOrDefaultAsync<string?>("""
+            select lpad(month::text, 2, '0') || '/' || year from depreciation_lines
+            where asset_id = @id and (year > @y or (year = @y and month >= @m))
+            order by year, month limit 1
+            """, new { id = a.Id, y = date.Year, m = date.Month }, tx);
+        if (later is not null)
+            throw new ErpException($"Đã {(a.Kind == "fixed" ? "trích khấu hao" : "phân bổ")} tháng {later} cho tài sản này: hãy huỷ các tháng từ {Month(date)} trở đi ở màn Thực hiện cuối kỳ, {action} rồi chạy lại.");
+    }
+
+    private static async Task DeleteVoucher(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, long voucherId)
+    {
+        var date = await conn.ExecuteScalarAsync<DateTime?>(
+            "select posting_date::timestamp from vouchers where id = @voucherId and company_id = @companyId", new { voucherId, companyId }, tx);
+        if (date is null) return;
+        await VoucherService.EnsurePeriodOpen(conn, tx, companyId, date.Value);
+        await conn.ExecuteAsync("delete from vouchers where id = @voucherId and company_id = @companyId", new { voucherId, companyId }, tx);
+    }
+
+    private static string Month(DateTime d) => d.ToString("MM/yyyy", CultureInfo.InvariantCulture);
+
+    private static string Fmt(DateTime d) => d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+}

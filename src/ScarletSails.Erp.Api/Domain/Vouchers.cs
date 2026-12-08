@@ -1,0 +1,144 @@
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Domain;
+
+/// <summary>Phía của TK tiền ở đầu phiếu: phiếu thu/báo có ghi Nợ TK tiền, phiếu chi/báo nợ ghi Có.</summary>
+public enum HeaderSide { None, Debit, Credit }
+
+/// <param name="System">Chứng từ do nghiệp vụ cuối kỳ tự lập — không lập/sửa/xoá tay qua /vouchers.</param>
+public sealed record VoucherTypeDef(string Code, string Name, HeaderSide Side, string DefaultAccount, bool UsesBank, bool System = false);
+
+public static class VoucherTypes
+{
+    public static readonly VoucherTypeDef[] All =
+    [
+        new("PT", "Phiếu thu tiền mặt", HeaderSide.Debit, "1111", false),
+        new("PC", "Phiếu chi tiền mặt", HeaderSide.Credit, "1111", false),
+        new("BC", "Giấy báo có", HeaderSide.Debit, "1121", true),
+        new("BN", "Giấy báo nợ", HeaderSide.Credit, "1121", true),
+        new("PK", "Phiếu kế toán", HeaderSide.None, "", false),
+        new("KH", "Khấu hao TSCĐ", HeaderSide.None, "", false, true),
+        new("PB", "Phân bổ công cụ dụng cụ, chi phí trả trước", HeaderSide.None, "", false, true),
+        new("GT", "Kết chuyển chi phí sản xuất", HeaderSide.None, "", false, true),
+        new("TG", "Đánh giá chênh lệch tỷ giá", HeaderSide.None, "", false, true),
+        new("KT", "Khấu trừ thuế GTGT", HeaderSide.None, "", false, true),
+        new("KC", "Kết chuyển lãi lỗ cuối kỳ", HeaderSide.None, "", false, true),
+        new("LG", "Hạch toán tiền lương", HeaderSide.None, "", false, true),
+        new("LN", "Kết chuyển lợi nhuận năm trước", HeaderSide.None, "", false, true),
+        new("TS", "Ghi tăng tài sản", HeaderSide.None, "", false, true),
+        new("GG", "Ghi giảm tài sản", HeaderSide.None, "", false, true),
+        new("DL", "Đánh giá lại tài sản", HeaderSide.None, "", false, true),
+    ];
+
+    public static VoucherTypeDef Get(string? code)
+        => All.FirstOrDefault(t => t.Code == code?.Trim().ToUpperInvariant())
+           ?? throw new ErpException($"Loại chứng từ '{code}' không hợp lệ.");
+}
+
+public sealed record AccountInfo(string Code, string Name, bool IsDetail, bool TrackPartner, bool IsActive);
+
+/// <param name="VatRate">Thuế suất (%) — chỉ ở dòng hạch toán thuế GTGT ghi tay (Nợ 133 / Có 3331).</param>
+/// <param name="VatBase">Giá trị hàng hoá, dịch vụ chưa thuế của dòng thuế đó (nguyên tệ như Amount).</param>
+public sealed record VoucherLineInput(
+    string? DebitAccount, string? CreditAccount, decimal Amount, string? Description, int? PartnerId, int? JobId,
+    decimal? VatRate = null, decimal? VatBase = null, bool CreditJobSplit = false, int? CreditJobId = null);
+
+public sealed record NormalizedLine(
+    int LineNo, string DebitAccount, string CreditAccount, decimal Amount, decimal AmountVnd,
+    string? Description, int? PartnerId, int? JobId, decimal? VatRate = null, decimal? VatBaseVnd = null,
+    bool CreditJobSplit = false, int? CreditJobId = null);
+
+public static class VoucherRules
+{
+    /// <summary>
+    /// Chuẩn hoá và kiểm dòng hạch toán. Với phiếu thu/chi/báo nợ/báo có, phía TK tiền
+    /// luôn lấy theo đầu phiếu; người dùng chỉ nhập TK đối ứng.
+    /// </summary>
+    public static List<NormalizedLine> NormalizeLines(
+        VoucherTypeDef type,
+        string? headerAccount,
+        int? headerPartnerId,
+        string currency,
+        decimal exchangeRate,
+        IReadOnlyList<VoucherLineInput> lines,
+        IReadOnlyDictionary<string, AccountInfo> accounts)
+    {
+        if (lines.Count == 0) throw new ErpException("Chứng từ phải có ít nhất một dòng hạch toán.");
+        if (exchangeRate <= 0) throw new ErpException("Tỷ giá phải lớn hơn 0.");
+        var isVnd = currency == "VND";
+        var rate = isVnd ? 1m : exchangeRate;
+
+        string? header = null;
+        if (type.Side != HeaderSide.None)
+        {
+            header = string.IsNullOrWhiteSpace(headerAccount) ? type.DefaultAccount : headerAccount.Trim();
+            RequireDetail(header, accounts, "TK tiền ở đầu phiếu");
+        }
+
+        var result = new List<NormalizedLine>(lines.Count);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var l = lines[i];
+            var row = i + 1;
+            var debit = (type.Side == HeaderSide.Debit ? header : l.DebitAccount?.Trim()) ?? "";
+            var credit = (type.Side == HeaderSide.Credit ? header : l.CreditAccount?.Trim()) ?? "";
+
+            if (debit.Length == 0) throw new ErpException($"Dòng {row}: chưa nhập TK Nợ.");
+            if (credit.Length == 0) throw new ErpException($"Dòng {row}: chưa nhập TK Có.");
+            // Trùng TK chỉ hợp lệ khi chuyển giữa hai vụ việc (vd 154 bước trước → 154 bước sau trong giá thành phân bước).
+            if (debit == credit && !(l.CreditJobSplit && l.JobId != l.CreditJobId))
+                throw new ErpException($"Dòng {row}: TK Nợ và TK Có không được trùng nhau.");
+            if (l.Amount <= 0) throw new ErpException($"Dòng {row}: số tiền phải lớn hơn 0.");
+            if (decimal.Round(l.Amount, isVnd ? 0 : 2) != l.Amount)
+                throw new ErpException($"Dòng {row}: số tiền {(isVnd ? "VND không có số lẻ" : "chỉ được 2 số lẻ")}.");
+
+            var debitAcc = RequireDetail(debit, accounts, $"Dòng {row}: TK Nợ");
+            var creditAcc = RequireDetail(credit, accounts, $"Dòng {row}: TK Có");
+
+            var partner = l.PartnerId ?? headerPartnerId;
+            if ((debitAcc.TrackPartner || creditAcc.TrackPartner) && partner is null)
+            {
+                var acc = debitAcc.TrackPartner ? debitAcc : creditAcc;
+                throw new ErpException($"Dòng {row}: TK {acc.Code} theo dõi theo đối tượng, cần chọn khách hàng/nhà cung cấp.");
+            }
+
+            var vnd = decimal.Round(l.Amount * rate, 0, MidpointRounding.AwayFromZero);
+            var (vatRate, vatBase) = VatInfo(row, debit, credit, l, rate);
+            result.Add(new NormalizedLine(row, debit, credit, l.Amount, vnd,
+                string.IsNullOrWhiteSpace(l.Description) ? null : l.Description.Trim(), partner, l.JobId, vatRate, vatBase,
+                l.CreditJobSplit, l.CreditJobSplit ? l.CreditJobId : null));
+        }
+        return result;
+    }
+
+    /// <summary>Thuế suất hợp lệ của dòng thuế GTGT ghi tay.</summary>
+    public static readonly decimal[] VatRates = [0m, 5m, 8m, 10m];
+
+    /// <summary>Dòng thuế GTGT ghi tay: Nợ 133 (đầu vào) hoặc Có 3331 (đầu ra), không phải bút toán bù trừ 3331/133.</summary>
+    public static bool IsVatLine(string debit, string credit)
+        => (debit.StartsWith("133", StringComparison.Ordinal) && !credit.StartsWith("3331", StringComparison.Ordinal))
+           || (credit.StartsWith("3331", StringComparison.Ordinal) && !debit.StartsWith("133", StringComparison.Ordinal));
+
+    private static (decimal? Rate, decimal? BaseVnd) VatInfo(int row, string debit, string credit, VoucherLineInput l, decimal rate)
+    {
+        if (l.VatRate is null && l.VatBase is null) return (null, null);
+        if (!IsVatLine(debit, credit))
+            throw new ErpException($"Dòng {row}: thuế suất chỉ nhập ở dòng thuế GTGT (Nợ 133 hoặc Có 3331).");
+        if (l.VatRate is decimal r && !VatRates.Contains(r))
+            throw new ErpException($"Dòng {row}: thuế suất {r:0.##}% không hợp lệ (0, 5, 8, 10).");
+        if (l.VatBase is decimal b && b < 0) throw new ErpException($"Dòng {row}: giá trị chưa thuế không được âm.");
+        return (l.VatRate, l.VatBase is decimal vb ? decimal.Round(vb * rate, 0, MidpointRounding.AwayFromZero) : null);
+    }
+
+    private static AccountInfo RequireDetail(string code, IReadOnlyDictionary<string, AccountInfo> accounts, string label)
+    {
+        if (!accounts.TryGetValue(code, out var acc)) throw new ErpException($"{label} {code} không có trong hệ thống tài khoản.");
+        if (!acc.IsActive) throw new ErpException($"{label} {code} đã ngừng sử dụng.");
+        if (!acc.IsDetail) throw new ErpException($"{label} {code} là tài khoản tổng hợp, hãy chọn tài khoản chi tiết.");
+        return acc;
+    }
+
+    /// <summary>Số chứng từ tự sinh: tiền tố + yyMM + 4 chữ số, ví dụ PT26120001.</summary>
+    public static string FormatNumber(string type, DateTime date, int seq)
+        => $"{type}{date:yyMM}{seq:D4}";
+}

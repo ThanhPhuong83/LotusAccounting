@@ -1,0 +1,184 @@
+import type { ReactNode } from 'react';
+import {
+  BookOpen, Boxes, Briefcase, Building2, Calculator, FileInput, FileOutput, Handshake, LayoutDashboard, PackagePlus, Receipt,
+  Settings, ShoppingCart, Sparkles, Star, Users, Wallet,
+} from 'lucide-react';
+import { Overview } from './Overview';
+import { VoucherScreen } from './VoucherScreen';
+import { AccountsScreen } from './AccountsScreen';
+import { CatalogScreen } from './CatalogScreen';
+import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog } from './catalogs';
+import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
+import { ActivityScreen, CrmOverviewScreen, PipelineScreen } from './crm/CrmScreens';
+import { ApiKeyScreen, PayrollBatchScreen } from './payroll/PayrollScreens';
+import { EInvoiceScreen, EInvoiceSettingsScreen } from './einvoice/EInvoiceScreens';
+import { MailSettingsScreen } from './system/MailSettingsScreen';
+import { AssistantScreen } from './assistant/AssistantScreen';
+import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
+import { TradeScreen } from './trade/TradeScreen';
+import { OrderScreen } from './trade/OrderScreen';
+import { PriceListScreen } from './trade/PriceListScreen';
+import { ItemLedgerScreen, OpeningStockScreen, RecalcCostScreen, StockSummaryScreen, TradeRegisterScreen } from './trade/InventoryScreens';
+import { OpeningBalanceScreen } from './OpeningBalanceScreen';
+import { CurrencyScreen } from './CurrencyScreen';
+import { PeriodsScreen } from './PeriodsScreen';
+import { TrialBalanceScreen } from './reports/TrialBalanceScreen';
+import { LedgerScreen } from './reports/LedgerScreen';
+import { RegisterScreen } from './reports/RegisterScreen';
+import { JournalScreen } from './reports/JournalScreen';
+import { PartnerBalanceScreen } from './reports/PartnerBalanceScreen';
+
+export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'ai';
+
+export type ModuleDef = { key: ModuleKey; title: string; icon: ReactNode; soon?: string };
+
+export type ScreenDef = {
+  key: string;
+  title: string;
+  module: ModuleKey;
+  group: string;
+  perm?: string;
+  keywords?: string;
+  render: () => ReactNode;
+};
+
+const ic = 20;
+export const MODULES: ModuleDef[] = [
+  { key: 'fav', title: 'Hay dùng', icon: <Star size={ic} /> },
+  { key: 'overview', title: 'Tổng quan', icon: <LayoutDashboard size={ic} /> },
+  { key: 'gl', title: 'Tổng hợp', icon: <BookOpen size={ic} /> },
+  { key: 'cash', title: 'Tiền', icon: <Wallet size={ic} /> },
+  { key: 'ar', title: 'Phải thu', icon: <FileInput size={ic} /> },
+  { key: 'ap', title: 'Phải trả', icon: <FileOutput size={ic} /> },
+  { key: 'sales', title: 'Bán hàng', icon: <ShoppingCart size={ic} /> },
+  { key: 'purchase', title: 'Mua hàng', icon: <PackagePlus size={ic} /> },
+  { key: 'inventory', title: 'Tồn kho', icon: <Boxes size={ic} /> },
+  { key: 'costing', title: 'Giá thành', icon: <Calculator size={ic} /> },
+  { key: 'assets', title: 'Tài sản', icon: <Building2 size={ic} /> },
+  { key: 'tax', title: 'Thuế', icon: <Receipt size={ic} /> },
+  { key: 'payroll', title: 'Tiền lương', icon: <Users size={ic} /> },
+  { key: 'project', title: 'Dự án', icon: <Briefcase size={ic} /> },
+  { key: 'crm', title: 'Khách hàng (CRM)', icon: <Handshake size={ic} /> },
+  { key: 'ai', title: 'Trợ lý AI', icon: <Sparkles size={ic} /> },
+  { key: 'sys', title: 'Hệ thống', icon: <Settings size={ic} /> },
+];
+
+export const SCREENS: ScreenDef[] = [
+  { key: 'overview', title: 'Tổng quan', module: 'overview', group: 'Tổng quan', perm: 'report.view', keywords: 'dashboard', render: () => <Overview /> },
+
+  // ---- Tổng hợp
+  { key: 'gl/journal-vouchers', title: 'Phiếu kế toán', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'pk but toan', render: () => <VoucherScreen type="PK" /> },
+  { key: 'gl/general-journal', title: 'Sổ nhật ký chung', module: 'gl', group: 'Sổ sách', perm: 'report.view', render: () => <JournalScreen /> },
+  { key: 'gl/account-ledger', title: 'Sổ chi tiết tài khoản', module: 'gl', group: 'Sổ sách', perm: 'report.view', keywords: 'so cai chu t', render: () => <LedgerScreen screenKey="gl/account-ledger" defaultAccount="1111" /> },
+  { key: 'gl/register', title: 'Bảng kê chứng từ', module: 'gl', group: 'Sổ sách', perm: 'report.view', keywords: 'loc tim so lieu', render: () => <RegisterScreen /> },
+  { key: 'gl/trial-balance', title: 'Bảng cân đối phát sinh các tài khoản', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'cdps can doi so phat sinh', render: () => <TrialBalanceScreen /> },
+  { key: 'gl/accounts', title: 'Hệ thống tài khoản', module: 'gl', group: 'Danh mục', perm: 'cat.view', keywords: 'danh muc tai khoan', render: () => <AccountsScreen /> },
+  { key: 'gl/opening', title: 'Số dư đầu kỳ', module: 'gl', group: 'Danh mục', perm: 'cat.view', render: () => <OpeningBalanceScreen /> },
+  { key: 'gl/jobs', title: 'Dự án, vụ việc, hợp đồng', module: 'gl', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={jobCatalog} /> },
+  { key: 'gl/employees', title: 'Nhân viên (đối tượng)', module: 'gl', group: 'Danh mục', perm: 'cat.view', keywords: 'tam ung', render: () => <CatalogScreen spec={partnerCatalog('employee')} /> },
+  { key: 'gl/fs-b01', title: 'Báo cáo tình hình tài chính (B01)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'bang can doi ke toan tai san nguon von bctc', render: () => <FinancialStatementScreen key="B01" code="B01" /> },
+  { key: 'gl/fs-b02', title: 'Kết quả hoạt động kinh doanh (B02)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'lai lo doanh thu loi nhuan bctc', render: () => <FinancialStatementScreen key="B02" code="B02" /> },
+  { key: 'gl/fs-b03', title: 'Lưu chuyển tiền tệ trực tiếp (B03)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'dong tien truc tiep bctc', render: () => <FinancialStatementScreen key="B03" code="B03" /> },
+  { key: 'gl/fs-b03i', title: 'Lưu chuyển tiền tệ gián tiếp (B03)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'dong tien gian tiep bctc', render: () => <FinancialStatementScreen key="B03I" code="B03I" /> },
+  { key: 'gl/fs-b09', title: 'Thuyết minh báo cáo tài chính (B09)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'thuyet minh bctc tscd von chu so huu thue', render: () => <FinancialNotesScreen /> },
+  { key: 'gl/period-end', title: 'Thực hiện cuối kỳ', module: 'gl', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'ket chuyen lai lo 911 khau hao phan bo khau tru thue', render: () => <PeriodEndScreen /> },
+  { key: 'gl/periods', title: 'Khoá sổ kỳ kế toán', module: 'gl', group: 'Cuối kỳ', perm: 'voucher.view', render: () => <PeriodsScreen /> },
+
+  // ---- Tiền
+  { key: 'cash/receipts', title: 'Phiếu thu tiền mặt', module: 'cash', group: 'Chứng từ', perm: 'voucher.view', keywords: 'pt thu', render: () => <VoucherScreen type="PT" /> },
+  { key: 'cash/payments', title: 'Phiếu chi tiền mặt', module: 'cash', group: 'Chứng từ', perm: 'voucher.view', keywords: 'pc chi', render: () => <VoucherScreen type="PC" /> },
+  { key: 'cash/bank-credit', title: 'Giấy báo có', module: 'cash', group: 'Chứng từ', perm: 'voucher.view', keywords: 'bc ngan hang thu', render: () => <VoucherScreen type="BC" /> },
+  { key: 'cash/bank-debit', title: 'Giấy báo nợ', module: 'cash', group: 'Chứng từ', perm: 'voucher.view', keywords: 'bn ngan hang chi uy nhiem chi', render: () => <VoucherScreen type="BN" /> },
+  { key: 'cash/cash-book', title: 'Sổ quỹ tiền mặt', module: 'cash', group: 'Sổ sách', perm: 'report.view', render: () => <LedgerScreen screenKey="cash/cash-book" defaultAccount="111" lockAccountPrefix="111" cashBook /> },
+  { key: 'cash/bank-book', title: 'Sổ tiền gửi ngân hàng', module: 'cash', group: 'Sổ sách', perm: 'report.view', render: () => <LedgerScreen screenKey="cash/bank-book" defaultAccount="112" lockAccountPrefix="112" cashBook /> },
+  { key: 'cash/bank-accounts', title: 'Tài khoản ngân hàng', module: 'cash', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={bankCatalog} /> },
+  { key: 'cash/currencies', title: 'Tiền tệ và tỷ giá', module: 'cash', group: 'Danh mục', perm: 'cat.view', keywords: 'ty gia ngoai te', render: () => <CurrencyScreen /> },
+
+  // ---- Phải thu
+  { key: 'ar/customers', title: 'Khách hàng', module: 'ar', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={partnerCatalog('customer')} /> },
+  { key: 'ar/balances', title: 'Tổng hợp công nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 cong no khach hang', render: () => <PartnerBalanceScreen screenKey="ar/balances" account="131" /> },
+  { key: 'ar/ledger', title: 'Sổ chi tiết công nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131', render: () => <LedgerScreen screenKey="ar/ledger" defaultAccount="131" lockAccountPrefix="13" partnerRole="customer" /> },
+
+  // ---- Phải trả
+  { key: 'ap/suppliers', title: 'Nhà cung cấp', module: 'ap', group: 'Danh mục', perm: 'cat.view', keywords: 'ncc', render: () => <CatalogScreen spec={partnerCatalog('supplier')} /> },
+  { key: 'ap/balances', title: 'Tổng hợp công nợ phải trả', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331 cong no nha cung cap', render: () => <PartnerBalanceScreen screenKey="ap/balances" account="331" /> },
+  { key: 'ap/ledger', title: 'Sổ chi tiết công nợ phải trả', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331', render: () => <LedgerScreen screenKey="ap/ledger" defaultAccount="331" lockAccountPrefix="33" partnerRole="supplier" /> },
+
+  // ---- Bán hàng
+  { key: 'sales/orders', title: 'Đơn đặt hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'so don ban bao gia', render: () => <OrderScreen kind="SO" /> },
+  { key: 'sales/invoices', title: 'Hoá đơn bán hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'hd ban hang xuat hoa don doanh thu', render: () => <TradeScreen type="HD" /> },
+  { key: 'sales/returns', title: 'Hàng bán bị trả lại', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'tl tra lai 5212', render: () => <TradeScreen type="TL" /> },
+  { key: 'sales/einvoices', title: 'Hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt phat hanh xml huy ma cqt tra cuu', render: () => <EInvoiceScreen /> },
+  { key: 'sales/einvoice-settings', title: 'Cấu hình hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'sys.admin', keywords: 'hddt ky hieu mau so nha cung cap', render: () => <EInvoiceSettingsScreen /> },
+  { key: 'sales/register', title: 'Sổ chi tiết bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'doanh so lai gop bang ke hoa don ban ra', render: () => <TradeRegisterScreen side="sale" /> },
+  { key: 'sales/price-lists', title: 'Bảng giá bán', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'bang gia khach hang so luong chiet khau', render: () => <PriceListScreen side="sale" /> },
+  { key: 'sales/customers', title: 'Khách hàng', module: 'sales', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={partnerCatalog('customer')} /> },
+  { key: 'sales/items', title: 'Mặt hàng, giá bán', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'bang gia', render: () => <CatalogScreen spec={itemCatalog} /> },
+
+  // ---- Mua hàng
+  { key: 'purchase/orders', title: 'Đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'po dat mua', render: () => <OrderScreen kind="PO" /> },
+  { key: 'purchase/invoices', title: 'Hoá đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'mh mua hang nhap kho chi phi mua dich vu', render: () => <TradeScreen type="MH" /> },
+  { key: 'purchase/costs', title: 'Chi phí mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'cp chi phi van chuyen boc xep phan bo gia nhap kho ve sau', render: () => <TradeScreen type="CP" /> },
+  { key: 'purchase/returns', title: 'Trả lại hàng mua', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'tm tra lai nha cung cap', render: () => <TradeScreen type="TM" /> },
+  { key: 'purchase/register', title: 'Bảng kê hàng hoá mua vào', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'hoa don mua vao', render: () => <TradeRegisterScreen side="purchase" /> },
+  { key: 'purchase/price-lists', title: 'Bảng giá mua', module: 'purchase', group: 'Danh mục', perm: 'cat.view', keywords: 'bang gia nha cung cap', render: () => <PriceListScreen side="purchase" /> },
+  { key: 'purchase/suppliers', title: 'Nhà cung cấp', module: 'purchase', group: 'Danh mục', perm: 'cat.view', keywords: 'ncc', render: () => <CatalogScreen spec={partnerCatalog('supplier')} /> },
+
+  // ---- Tồn kho
+  { key: 'inventory/receipts', title: 'Phiếu nhập kho', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'nk nhap thanh pham kiem ke thua', render: () => <TradeScreen type="NK" /> },
+  { key: 'inventory/issues', title: 'Phiếu xuất kho', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'xk xuat vat tu san xuat', render: () => <TradeScreen type="XK" /> },
+  { key: 'inventory/transfers', title: 'Phiếu chuyển kho', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'ck dieu chuyen', render: () => <TradeScreen type="CK" /> },
+  { key: 'inventory/stock-summary', title: 'Tổng hợp nhập xuất tồn', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'nxt ton kho', render: () => <StockSummaryScreen /> },
+  { key: 'inventory/item-ledger', title: 'Thẻ kho', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'so chi tiet vat tu hang hoa', render: () => <ItemLedgerScreen /> },
+  { key: 'inventory/recalc-cost', title: 'Tính giá xuất kho', module: 'inventory', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'binh quan gia von', render: () => <RecalcCostScreen /> },
+  { key: 'inventory/items', title: 'Mặt hàng, vật tư', module: 'inventory', group: 'Danh mục', perm: 'cat.view', keywords: 'vat tu hang hoa', render: () => <CatalogScreen spec={itemCatalog} /> },
+  { key: 'inventory/item-groups', title: 'Nhóm hàng', module: 'inventory', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={itemGroupCatalog} /> },
+  { key: 'inventory/warehouses', title: 'Kho', module: 'inventory', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={warehouseCatalog} /> },
+  { key: 'inventory/opening', title: 'Tồn kho đầu kỳ', module: 'inventory', group: 'Danh mục', perm: 'cat.view', render: () => <OpeningStockScreen /> },
+
+  // ---- Hệ thống
+  { key: 'costing/run', title: 'Tính giá thành', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'gia thanh 154 621 622 627 do dang thanh pham', render: () => <CostingScreen /> },
+  { key: 'costing/issues', title: 'Xuất nguyên vật liệu sản xuất', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'xk 621', render: () => <TradeScreen type="XK" /> },
+  { key: 'costing/receipts', title: 'Nhập kho thành phẩm', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'nk 155', render: () => <TradeScreen type="NK" /> },
+  { key: 'costing/period-end', title: 'Thực hiện cuối kỳ', module: 'costing', group: 'Cuối kỳ', perm: 'voucher.view', render: () => <PeriodEndScreen /> },
+
+  { key: 'assets/fixed', title: 'Tài sản cố định', module: 'assets', group: 'Danh mục', perm: 'cat.view', keywords: 'tscd 211 nguyen gia', render: () => <CatalogScreen key="fixed" spec={assetCatalog('fixed')} /> },
+  { key: 'assets/tools', title: 'Công cụ dụng cụ, chi phí trả trước', module: 'assets', group: 'Danh mục', perm: 'cat.view', keywords: 'ccdc 242 153', render: () => <CatalogScreen key="tool" spec={assetCatalog('tool')} /> },
+  { key: 'assets/schedule', title: 'Bảng tính khấu hao, phân bổ', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'lich khau hao', render: () => <AssetScheduleScreen /> },
+  { key: 'assets/period-end', title: 'Tính khấu hao, phân bổ', module: 'assets', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'kh pb cuoi thang', render: () => <PeriodEndScreen /> },
+
+  { key: 'tax/vat-out', title: 'Bảng kê hoá đơn bán ra', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'gtgt dau ra 3331', render: () => <VatListScreen key="out" side="out" /> },
+  { key: 'tax/vat-in', title: 'Bảng kê hoá đơn mua vào', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'gtgt dau vao 133', render: () => <VatListScreen key="in" side="in" /> },
+  { key: 'tax/vat-return', title: 'Tờ khai thuế GTGT (01/GTGT)', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'to khai khau tru', render: () => <VatReturnScreen /> },
+  { key: 'tax/period-end', title: 'Khấu trừ thuế GTGT cuối kỳ', module: 'tax', group: 'Cuối kỳ', perm: 'voucher.view', keywords: '33311 1331', render: () => <PeriodEndScreen /> },
+
+  { key: 'payroll/batches', title: 'Hạch toán tiền lương', module: 'payroll', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lg bang luong hrm 334 338 bhxh thue tncn excel', render: () => <PayrollBatchScreen /> },
+  { key: 'payroll/mappings', title: 'Bộ phận → TK chi phí lương', module: 'payroll', group: 'Danh mục', perm: 'cat.view', keywords: 'phong ban 622 627 641 642', render: () => <CatalogScreen spec={payrollMappingCatalog} /> },
+  { key: 'payroll/ledger-334', title: 'Sổ chi tiết phải trả người lao động', module: 'payroll', group: 'Sổ sách', perm: 'report.view', keywords: '334 3341', render: () => <LedgerScreen screenKey="payroll/ledger-334" defaultAccount="3341" lockAccountPrefix="334" /> },
+
+  { key: 'project/summary', title: 'Tổng hợp lãi lỗ dự án', module: 'project', group: 'Báo cáo', perm: 'report.view', keywords: 'doanh thu chi phi vu viec hop dong', render: () => <ProjectSummaryScreen /> },
+  { key: 'project/budget-compare', title: 'So sánh ngân sách – thực hiện', module: 'project', group: 'Báo cáo', perm: 'report.view', keywords: 'ke hoach chenh lech', render: () => <BudgetCompareScreen /> },
+  { key: 'project/budgets', title: 'Lập ngân sách', module: 'project', group: 'Ngân sách', perm: 'report.view', keywords: 'ke hoach chi phi doanh thu nam thang', render: () => <BudgetScreen /> },
+  { key: 'project/list', title: 'Dự án, vụ việc', module: 'project', group: 'Danh mục', perm: 'cat.view', keywords: 'hop dong', render: () => <CatalogScreen spec={jobCatalog} /> },
+
+  { key: 'crm/overview', title: 'Tổng quan bán hàng', module: 'crm', group: 'Báo cáo', perm: 'crm.view', keywords: 'pheu ty le thanh cong', render: () => <CrmOverviewScreen /> },
+  { key: 'crm/pipeline', title: 'Cơ hội bán hàng', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'kanban khach hang tiem nang bao gia', render: () => <PipelineScreen /> },
+  { key: 'crm/activities', title: 'Lịch chăm sóc khách hàng', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'hoat dong goi dien gap mat hen', render: () => <ActivityScreen /> },
+  { key: 'crm/customers', title: 'Khách hàng', module: 'crm', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={partnerCatalog('customer')} /> },
+
+  { key: 'ai/assistant', title: 'Hỏi đáp số liệu', module: 'ai', group: 'Trợ lý', perm: 'ai.use', keywords: 'ai claude chat hoi dap tro ly', render: () => <AssistantScreen /> },
+
+  { key: 'sys/companies', title: 'Đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'cong ty chi nhanh', render: () => <CatalogScreen spec={companyCatalog} /> },
+  { key: 'sys/users', title: 'Người dùng', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tai khoan dang nhap', render: () => <CatalogScreen spec={userCatalog} /> },
+  { key: 'sys/roles', title: 'Vai trò và quyền', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'phan quyen', render: () => <CatalogScreen spec={roleCatalog} /> },
+  { key: 'sys/mail', title: 'Cấu hình thư điện tử', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'email smtp gui thu nhac viec', render: () => <MailSettingsScreen /> },
+  { key: 'sys/api-keys', title: 'Khoá API tích hợp', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'hrm ket noi', render: () => <ApiKeyScreen /> },
+];
+
+export function screenByKey(key: string) {
+  return SCREENS.find((s) => s.key === key);
+}
+
+export function moduleOf(key: ModuleKey) {
+  return MODULES.find((m) => m.key === key)!;
+}

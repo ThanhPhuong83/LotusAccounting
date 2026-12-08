@@ -1,0 +1,338 @@
+using System.Data;
+using System.Globalization;
+using Dapper;
+using Npgsql;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record VoucherInput(
+    string VoucherType,
+    string? VoucherNo,
+    DateTime VoucherDate,
+    DateTime? PostingDate,
+    int? PartnerId,
+    string? PartnerName,
+    string? PartnerAddress,
+    string? ContactPerson,
+    string? Description,
+    string? Currency,
+    decimal? ExchangeRate,
+    int? BankAccountId,
+    string? HeaderAccount,
+    int? AttachmentsCount,
+    bool Post,
+    List<VoucherLineInput> Lines);
+
+public sealed class VoucherService(Db db)
+{
+    public async Task<long> CreateAsync(int companyId, int userId, VoucherInput input)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var id = await SaveAsync(conn, tx, companyId, userId, null, input);
+        await tx.CommitAsync();
+        return id;
+    }
+
+    /// <summary>Lập chứng từ trong giao dịch có sẵn (nghiệp vụ cuối kỳ dùng, kể cả loại hệ thống).</summary>
+    internal Task<long> SaveInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, VoucherInput input)
+        => SaveAsync(conn, tx, companyId, userId, null, input);
+
+    public async Task UpdateAsync(int companyId, int userId, long id, VoucherInput input)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await SaveAsync(conn, tx, companyId, userId, id, input);
+        await tx.CommitAsync();
+    }
+
+    public async Task DeleteAsync(int companyId, int userId, long id)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var v = await LoadHeaderForUpdate(conn, tx, companyId, id);
+        RejectTrade(v.VoucherType);
+        await EnsurePeriodOpen(conn, tx, companyId, v.PostingDate);
+        await conn.ExecuteAsync("delete from vouchers where id = @id", new { id }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "delete", "voucher", id, $"{v.VoucherType} {v.VoucherNo}");
+        await tx.CommitAsync();
+    }
+
+    /// <summary>Ghi sổ (post=true) hoặc bỏ ghi sổ (post=false).</summary>
+    public async Task SetPostedAsync(int companyId, int userId, long id, bool post)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var v = await LoadHeaderForUpdate(conn, tx, companyId, id);
+        RejectTrade(v.VoucherType);
+        await EnsurePeriodOpen(conn, tx, companyId, v.PostingDate);
+
+        await conn.ExecuteAsync("delete from ledger_entries where voucher_id = @id", new { id }, tx);
+        if (post)
+        {
+            await WriteLedger(conn, tx, id);
+            await conn.ExecuteAsync(
+                "update vouchers set status = 'posted', posted_by = @userId, posted_at = now() where id = @id",
+                new { id, userId }, tx);
+        }
+        else
+        {
+            await conn.ExecuteAsync(
+                "update vouchers set status = 'draft', posted_by = null, posted_at = null where id = @id", new { id }, tx);
+        }
+        await Audit.WriteAsync(conn, tx, companyId, userId, post ? "post" : "unpost", "voucher", id, $"{v.VoucherType} {v.VoucherNo}");
+        await tx.CommitAsync();
+    }
+
+    /// <summary>Số kế tiếp để hiện sẵn trên form (không giữ chỗ; số thật được cấp khi lưu).</summary>
+    public async Task<string> PeekNextNumberAsync(int companyId, string type, DateTime date)
+    {
+        var def = VoucherTypes.Get(type);
+        await using var conn = await db.OpenAsync();
+        var last = await conn.ExecuteScalarAsync<int?>("""
+            select last_no from voucher_sequences
+            where company_id = @companyId and voucher_type = @type and period = @period
+            """, new { companyId, type = def.Code, period = date.ToString("yyMM") }) ?? 0;
+        return VoucherRules.FormatNumber(def.Code, date, last + 1);
+    }
+
+    // ------------------------------------------------------------------
+
+    private async Task<long> SaveAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long? id, VoucherInput input)
+    {
+        var def = VoucherTypes.Get(input.VoucherType);
+        var voucherDate = input.VoucherDate.Date;
+        var postingDate = (input.PostingDate ?? input.VoucherDate).Date;
+        var currency = string.IsNullOrWhiteSpace(input.Currency) ? "VND" : input.Currency.Trim().ToUpperInvariant();
+        var rate = currency == "VND" ? 1m : input.ExchangeRate ?? 0m;
+
+        var company = await conn.QuerySingleAsync<(DateTime StartDate, string BaseCurrency)>(
+            "select start_date::timestamp, base_currency from companies where id = @companyId", new { companyId }, tx);
+        if (postingDate < company.StartDate)
+            throw new ErpException($"Ngày hạch toán trước ngày bắt đầu sử dụng ({company.StartDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}). Số liệu trước ngày này nhập ở Số dư đầu kỳ.");
+        if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from currencies where code = @currency)", new { currency }, tx))
+            throw new ErpException($"Loại tiền {currency} không có trong danh mục.");
+
+        if (id is long existingId)
+        {
+            var old = await LoadHeaderForUpdate(conn, tx, companyId, existingId);
+            if (old.VoucherType != def.Code) throw new ErpException("Không được đổi loại chứng từ.");
+            await EnsurePeriodOpen(conn, tx, companyId, old.PostingDate);
+        }
+        await EnsurePeriodOpen(conn, tx, companyId, postingDate);
+
+        // TK tiền đầu phiếu: phiếu ngân hàng lấy theo TK ngân hàng đã chọn.
+        var headerAccount = input.HeaderAccount;
+        if (def.UsesBank)
+        {
+            if (input.BankAccountId is null) throw new ErpException("Chưa chọn tài khoản ngân hàng.");
+            var bankGl = await conn.ExecuteScalarAsync<string?>(
+                "select gl_account from bank_accounts where id = @bid and company_id = @companyId and is_active",
+                new { bid = input.BankAccountId, companyId }, tx)
+                ?? throw new ErpException("Tài khoản ngân hàng không hợp lệ.");
+            headerAccount = string.IsNullOrWhiteSpace(headerAccount) ? bankGl : headerAccount;
+        }
+
+        var accounts = await LoadAccounts(conn, tx, companyId);
+        var lines = VoucherRules.NormalizeLines(def, headerAccount, input.PartnerId, currency, rate, input.Lines, accounts);
+        await EnsureRefsBelongToCompany(conn, tx, companyId, input.PartnerId, lines);
+
+        var partner = input.PartnerId is int pid
+            ? await conn.QuerySingleOrDefaultAsync<PartnerRef>(
+                "select name as \"Name\", address as \"Address\" from partners where id = @pid and company_id = @companyId",
+                new { pid, companyId }, tx)
+            : null;
+
+        var voucherNo = input.VoucherNo?.Trim();
+        if (string.IsNullOrEmpty(voucherNo))
+            voucherNo = await AllocateNumber(conn, tx, companyId, def.Code, voucherDate);
+
+        var header = new
+        {
+            companyId, voucherType = def.Code, voucherNo, voucherDate, postingDate,
+            partnerId = input.PartnerId,
+            partnerName = Clean(input.PartnerName) ?? partner?.Name,
+            partnerAddress = Clean(input.PartnerAddress) ?? partner?.Address,
+            contactPerson = Clean(input.ContactPerson),
+            description = Clean(input.Description),
+            currency, exchangeRate = rate,
+            bankAccountId = def.UsesBank ? input.BankAccountId : null,
+            headerAccount = def.Side == HeaderSide.None ? null : (def.Side == HeaderSide.Debit ? lines[0].DebitAccount : lines[0].CreditAccount),
+            totalAmount = lines.Sum(l => l.Amount),
+            totalAmountVnd = lines.Sum(l => l.AmountVnd),
+            attachmentsCount = Math.Max(0, input.AttachmentsCount ?? 0),
+            userId,
+        };
+
+        long voucherId;
+        if (id is long updateId)
+        {
+            voucherId = updateId;
+            await conn.ExecuteAsync("""
+                update vouchers set voucher_no = @voucherNo, voucher_date = @voucherDate::date, posting_date = @postingDate::date,
+                    partner_id = @partnerId, partner_name = @partnerName, partner_address = @partnerAddress,
+                    contact_person = @contactPerson, description = @description, currency = @currency,
+                    exchange_rate = @exchangeRate, bank_account_id = @bankAccountId, header_account = @headerAccount,
+                    total_amount = @totalAmount, total_amount_vnd = @totalAmountVnd, attachments_count = @attachmentsCount,
+                    updated_by = @userId, updated_at = now()
+                where id = @id
+                """, new { header.voucherNo, header.voucherDate, header.postingDate, header.partnerId, header.partnerName,
+                    header.partnerAddress, header.contactPerson, header.description, header.currency, header.exchangeRate,
+                    header.bankAccountId, header.headerAccount, header.totalAmount, header.totalAmountVnd,
+                    header.attachmentsCount, userId, id = updateId }, tx);
+            await conn.ExecuteAsync("delete from ledger_entries where voucher_id = @id", new { id = updateId }, tx);
+            await conn.ExecuteAsync("delete from voucher_lines where voucher_id = @id", new { id = updateId }, tx);
+        }
+        else
+        {
+            voucherId = await conn.ExecuteScalarAsync<long>("""
+                insert into vouchers(company_id, voucher_type, voucher_no, voucher_date, posting_date, partner_id, partner_name,
+                    partner_address, contact_person, description, currency, exchange_rate, bank_account_id, header_account,
+                    total_amount, total_amount_vnd, attachments_count, status, created_by)
+                values (@companyId, @voucherType, @voucherNo, @voucherDate::date, @postingDate::date, @partnerId, @partnerName,
+                    @partnerAddress, @contactPerson, @description, @currency, @exchangeRate, @bankAccountId, @headerAccount,
+                    @totalAmount, @totalAmountVnd, @attachmentsCount, 'draft', @userId)
+                returning id
+                """, header, tx);
+        }
+
+        foreach (var l in lines)
+        {
+            await conn.ExecuteAsync("""
+                insert into voucher_lines(voucher_id, line_no, debit_account, credit_account, amount, amount_vnd, description, partner_id, job_id,
+                                          vat_rate, vat_base, credit_job_split, credit_job_id)
+                values (@voucherId, @LineNo, @DebitAccount, @CreditAccount, @Amount, @AmountVnd, @Description, @PartnerId, @JobId,
+                        @VatRate, @VatBaseVnd, @CreditJobSplit, @CreditJobId)
+                """, new { voucherId, l.LineNo, l.DebitAccount, l.CreditAccount, l.Amount, l.AmountVnd, l.Description, l.PartnerId, l.JobId,
+                    l.VatRate, l.VatBaseVnd, l.CreditJobSplit, l.CreditJobId }, tx);
+        }
+
+        if (input.Post)
+        {
+            await WriteLedger(conn, tx, voucherId);
+            await conn.ExecuteAsync("""
+                update vouchers set status = 'posted', posted_by = @userId, posted_at = coalesce(posted_at, now()) where id = @voucherId
+                """, new { voucherId, userId }, tx);
+        }
+        else
+        {
+            await conn.ExecuteAsync(
+                "update vouchers set status = 'draft', posted_by = null, posted_at = null where id = @voucherId", new { voucherId }, tx);
+        }
+
+        await Audit.WriteAsync(conn, tx, companyId, userId, id is null ? "create" : "update", "voucher", voucherId,
+            $"{def.Code} {voucherNo} {header.totalAmountVnd:0}");
+        return voucherId;
+    }
+
+    /// <summary>Sinh 2 dòng sổ cái (bên Nợ, bên Có) cho mỗi dòng hạch toán.</summary>
+    internal static Task WriteLedger(IDbConnection conn, IDbTransaction tx, long voucherId)
+        => conn.ExecuteAsync("""
+            insert into ledger_entries(company_id, voucher_id, line_id, voucher_type, voucher_no, voucher_date, posting_date,
+                account, contra_account, debit, credit, debit_fc, credit_fc, currency, partner_id, job_id, description)
+            select v.company_id, v.id, l.id, v.voucher_type, v.voucher_no, v.voucher_date, v.posting_date,
+                   s.account, s.contra, s.debit, s.credit, s.debit_fc, s.credit_fc,
+                   -- Dòng không có nguyên tệ trong chứng từ ngoại tệ (chi phí mua VND, giá vốn) là số VND thuần:
+                   -- ghi VND để bước đánh giá tỷ giá không coi là chênh lệch đã thực hiện.
+                   case when v.currency <> 'VND' and l.amount = 0 then 'VND' else v.currency end,
+                   coalesce(l.partner_id, v.partner_id),
+                   -- Bên Có có thể ghi vụ việc riêng (phân bổ chi phí chung vào giá thành từng vụ việc).
+                   case when s.is_credit and l.credit_job_split then l.credit_job_id else l.job_id end,
+                   coalesce(l.description, v.description)
+            from vouchers v
+            join voucher_lines l on l.voucher_id = v.id
+            cross join lateral (values
+                (l.debit_account,  l.credit_account, l.amount_vnd, 0::numeric,
+                 case when v.currency = 'VND' then 0 else l.amount end, 0::numeric, false),
+                (l.credit_account, l.debit_account,  0::numeric, l.amount_vnd,
+                 0::numeric, case when v.currency = 'VND' then 0 else l.amount end, true)
+            ) as s(account, contra, debit, credit, debit_fc, credit_fc, is_credit)
+            where v.id = @voucherId
+            """, new { voucherId }, tx);
+
+    internal static async Task<string> AllocateNumber(IDbConnection conn, IDbTransaction tx, int companyId, string type, DateTime date)
+    {
+        // Bỏ qua số đã bị người dùng gõ tay trùng trước đó.
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            var seq = await conn.ExecuteScalarAsync<int>("""
+                insert into voucher_sequences(company_id, voucher_type, period, last_no) values (@companyId, @type, @period, 1)
+                on conflict (company_id, voucher_type, period) do update set last_no = voucher_sequences.last_no + 1
+                returning last_no
+                """, new { companyId, type, period = date.ToString("yyMM") }, tx);
+            var no = VoucherRules.FormatNumber(type, date, seq);
+            var taken = await conn.ExecuteScalarAsync<bool>(
+                "select exists(select 1 from vouchers where company_id = @companyId and voucher_type = @type and voucher_no = @no)",
+                new { companyId, type, no }, tx);
+            if (!taken) return no;
+        }
+        throw new ErpException("Không cấp được số chứng từ, hãy nhập số tay.");
+    }
+
+    internal static async Task<Dictionary<string, AccountInfo>> LoadAccounts(IDbConnection conn, IDbTransaction tx, int companyId)
+    {
+        var rows = await conn.QueryAsync<AccountInfo>("""
+            select a.code as "Code", a.name as "Name",
+                   not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code) as "IsDetail",
+                   a.track_partner as "TrackPartner", a.is_active as "IsActive"
+            from accounts a where a.company_id = @companyId
+            """, new { companyId }, tx);
+        return rows.ToDictionary(a => a.Code);
+    }
+
+    internal static async Task EnsureRefsBelongToCompany(IDbConnection conn, IDbTransaction tx, int companyId, int? headerPartner, List<NormalizedLine> lines)
+    {
+        var partnerIds = lines.Select(l => l.PartnerId).Append(headerPartner).OfType<int>().Distinct().ToArray();
+        if (partnerIds.Length > 0)
+        {
+            var count = await conn.ExecuteScalarAsync<int>(
+                "select count(*) from partners where company_id = @companyId and id = any(@partnerIds)", new { companyId, partnerIds }, tx);
+            if (count != partnerIds.Length) throw new ErpException("Có đối tượng không thuộc đơn vị đang làm việc.");
+        }
+        var jobIds = lines.Select(l => l.JobId).OfType<int>().Distinct().ToArray();
+        if (jobIds.Length > 0)
+        {
+            var count = await conn.ExecuteScalarAsync<int>(
+                "select count(*) from jobs where company_id = @companyId and id = any(@jobIds)", new { companyId, jobIds }, tx);
+            if (count != jobIds.Length) throw new ErpException("Có vụ việc không thuộc đơn vị đang làm việc.");
+        }
+    }
+
+    internal static async Task EnsurePeriodOpen(IDbConnection conn, IDbTransaction? tx, int companyId, DateTime date)
+    {
+        var locked = await conn.ExecuteScalarAsync<bool>("""
+            select exists(select 1 from fiscal_periods
+                          where company_id = @companyId and year = @y and month = @m and is_locked)
+            """, new { companyId, y = date.Year, m = date.Month }, tx);
+        if (locked) throw new ErpException($"Kỳ {date.ToString("MM/yyyy", CultureInfo.InvariantCulture)} đã khoá sổ, không thể thêm/sửa/xoá chứng từ.");
+    }
+
+    /// <summary>Chứng từ hàng hoá có dòng hàng + kho: chỉ thao tác qua /trade-vouchers.</summary>
+    private static void RejectTrade(string type)
+    {
+        if (TradeTypes.IsTrade(type))
+            throw new ErpException("Đây là chứng từ mua, bán, kho — hãy mở ở phân hệ Bán hàng / Mua hàng / Kho để sửa, xoá, ghi sổ.");
+        if (type == "LG")
+            throw new ErpException("Đây là chứng từ hạch toán lương do phần mềm lập — hãy nhận lại bảng lương hoặc huỷ ở màn Hạch toán lương.");
+        if (type is "TS" or "GG" or "DL")
+            throw new ErpException("Đây là chứng từ ghi tăng / ghi giảm / đánh giá lại tài sản — hãy huỷ ở danh mục Tài sản cố định / Công cụ dụng cụ.");
+        if (VoucherTypes.All.FirstOrDefault(t => t.Code == type)?.System == true)
+            throw new ErpException("Đây là chứng từ cuối kỳ do phần mềm tự lập — hãy chạy lại hoặc huỷ ở màn Thực hiện cuối kỳ.");
+    }
+
+    private sealed record PartnerRef(string Name, string? Address);
+
+    private sealed record HeaderRow(long Id, string VoucherType, string VoucherNo, DateTime PostingDate, string Status);
+
+    private static async Task<HeaderRow> LoadHeaderForUpdate(IDbConnection conn, IDbTransaction tx, int companyId, long id)
+        => await conn.QuerySingleOrDefaultAsync<HeaderRow>("""
+               select id as "Id", voucher_type as "VoucherType", voucher_no as "VoucherNo",
+                      posting_date::timestamp as "PostingDate", status as "Status" from vouchers
+               where id = @id and company_id = @companyId for update
+               """, new { id, companyId }, tx)
+           ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
+
+    private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+}

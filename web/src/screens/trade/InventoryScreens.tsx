@@ -1,0 +1,510 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Calculator, Plus, Trash2 } from 'lucide-react';
+import { DataGrid, type Column } from '../../components/DataGrid';
+import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
+import { Dialog, confirmDialog, toast } from '../../components/ui';
+import { del, errorText, get, post } from '../../lib/api';
+import { invalidate, useCatalog } from '../../lib/catalog';
+import { drillTo, takeDrill } from '../../lib/drill';
+import { fmtDate, fmtMoney, isoMonthEnd, isoMonthStart } from '../../lib/format';
+import { can, currentCompany } from '../../lib/session';
+import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
+import { TRADE_TYPES, openTradeVoucher, type TradeType } from './tradeTypes';
+
+const qty = (v: unknown) => {
+  const n = Number(v ?? 0);
+  return fmtMoney(n, Number.isInteger(n) ? 0 : 3);
+};
+
+function useWarehouseOpts() {
+  const warehouses = useCatalog('warehouses');
+  return useMemo<ComboOption[]>(() => warehouses.map((w) => ({ value: String(w.id), code: w.code, label: w.name })), [warehouses]);
+}
+
+// ================================================================ Nhập – xuất – tồn
+
+type SummaryRow = {
+  item_id: number; item_code: string; item_name: string; unit: string; group_name: string | null; min_stock: number;
+  open_qty: number; open_value: number; in_qty: number; in_value: number; out_qty: number; out_value: number; close_qty: number; close_value: number;
+};
+type SummaryParams = Range & { warehouseId: string | null; groupId: string | null; hideZero: boolean };
+
+export function StockSummaryScreen() {
+  const [params, setParams] = useState<SummaryParams>({ ...presetRange('year'), warehouseId: null, groupId: null, hideZero: true });
+  const whOpts = useWarehouseOpts();
+  const groups = useCatalog('item-groups');
+  const groupOpts = useMemo<ComboOption[]>(() => groups.map((g) => ({ value: String(g.id), code: g.code, label: g.name })), [groups]);
+  const { data, loading, ranAt, run } = useReport(() =>
+    get<SummaryRow[]>('/inventory/stock-summary', { from: params.from, to: params.to, warehouseId: params.warehouseId, groupId: params.groupId }),
+  );
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const rows = useMemo(
+    () => (data ?? []).filter((r) => !params.hideZero || [r.open_qty, r.in_qty, r.out_qty, r.close_qty, r.close_value].some((v) => Number(v) !== 0)),
+    [data, params.hideZero],
+  );
+  const columns = useMemo<Column<SummaryRow>[]>(() => [
+    { key: 'item_code', title: 'Mã hàng', width: 96, render: (r) => <span className="link">{r.item_code}</span> },
+    { key: 'item_name', title: 'Tên hàng', width: 240 },
+    { key: 'unit', title: 'ĐVT', width: 56 },
+    { key: 'group_name', title: 'Nhóm', width: 130 },
+    { key: 'open_qty', title: 'Tồn đầu SL', type: 'number', decimals: 3, width: 92, total: true },
+    { key: 'open_value', title: 'Tồn đầu giá trị', type: 'money', width: 124, total: true },
+    { key: 'in_qty', title: 'Nhập SL', type: 'number', decimals: 3, width: 86, total: true },
+    { key: 'in_value', title: 'Nhập giá trị', type: 'money', width: 120, total: true },
+    { key: 'out_qty', title: 'Xuất SL', type: 'number', decimals: 3, width: 86, total: true },
+    { key: 'out_value', title: 'Xuất giá trị', type: 'money', width: 120, total: true },
+    {
+      key: 'close_qty', title: 'Tồn cuối SL', type: 'number', decimals: 3, width: 96, total: true,
+      cellClass: (r) => (Number(r.close_qty) < Number(r.min_stock) && Number(r.min_stock) > 0 ? 'text-err' : undefined),
+    },
+    { key: 'close_value', title: 'Tồn cuối giá trị', type: 'money', width: 126, total: true },
+  ], []);
+
+  return (
+    <ReportFrame
+      screenKey="inventory/stock-summary"
+      params={params}
+      setParams={setParams}
+      onRun={run}
+      loading={loading}
+      ranAt={ranAt}
+      extra={
+        <>
+          <label className="tb-field">Kho <span className="w-160"><Combo value={params.warehouseId} options={whOpts} onChange={(v) => setParams({ ...params, warehouseId: v })} allowClear placeholder="Tất cả kho" /></span></label>
+          <label className="tb-field">Nhóm <span className="w-160"><Combo value={params.groupId} options={groupOpts} onChange={(v) => setParams({ ...params, groupId: v })} allowClear placeholder="Tất cả" /></span></label>
+          <label className="tb-field"><input type="checkbox" checked={params.hideZero} onChange={(e) => setParams({ ...params, hideZero: e.target.checked })} /> Ẩn hàng không phát sinh</label>
+        </>
+      }
+    >
+      <div className="report-head">
+        <h2>TỔNG HỢP NHẬP – XUẤT – TỒN</h2>
+        <div className="muted">
+          Từ ngày {fmtDate(params.from)} đến ngày {fmtDate(params.to)}
+          {params.warehouseId && ` · kho ${whOpts.find((o) => o.value === params.warehouseId)?.code}`} · chỉ gồm chứng từ đã ghi sổ · số tồn dưới mức tối thiểu tô đỏ
+        </div>
+      </div>
+      <DataGrid
+        rows={rows}
+        columns={columns}
+        rowKey={(r) => r.item_id}
+        totalsOnTop
+        loading={loading}
+        onOpen={(r) => drillTo('inventory/item-ledger', { itemId: r.item_id, from: params.from, to: params.to, warehouseId: params.warehouseId })}
+        storageKey="stock-summary"
+        exportName={`Nhap xuat ton ${params.from}_${params.to}`}
+      />
+    </ReportFrame>
+  );
+}
+
+// ================================================================ Thẻ kho
+
+type LedgerRow = {
+  voucher_id: number; voucher_type: string; voucher_no: string; posting_date: string | null; warehouse_code: string; partner_name: string | null;
+  description: string | null; qty_in: number; value_in: number; qty_out: number; value_out: number; balance_qty: number; balance_value: number;
+};
+type LedgerData = { item: { code: string; name: string; unit: string }; opening_qty: number; opening_value: number; rows: LedgerRow[] };
+type LedgerParams = Range & { itemId: string | null; warehouseId: string | null };
+
+export function ItemLedgerScreen() {
+  const [params, setParams] = useState<LedgerParams>(() => {
+    const d = takeDrill<{ itemId: number; from: string; to: string; warehouseId: string | null }>('inventory/item-ledger');
+    return d ? { from: d.from, to: d.to, itemId: String(d.itemId), warehouseId: d.warehouseId } : { ...presetRange('year'), itemId: null, warehouseId: null };
+  });
+  const items = useCatalog('items');
+  const itemOpts = useMemo<ComboOption[]>(() => items.filter((i) => i.item_type !== 'service').map((i) => ({ value: String(i.id), code: i.code, label: i.name, sub: i.unit })), [items]);
+  const whOpts = useWarehouseOpts();
+  const { data, loading, ranAt, run } = useReport(() =>
+    params.itemId ? get<LedgerData>('/inventory/item-ledger', { itemId: params.itemId, from: params.from, to: params.to, warehouseId: params.warehouseId }) : Promise.resolve(null),
+  );
+  useEffect(() => {
+    if (params.itemId) run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const rows = useMemo<(LedgerRow & { key: string })[]>(() => {
+    if (!data) return [];
+    const open = {
+      key: 'open', voucher_id: 0, voucher_type: '', voucher_no: '', posting_date: null, warehouse_code: '', partner_name: null, description: 'Tồn đầu kỳ',
+      qty_in: 0, value_in: 0, qty_out: 0, value_out: 0, balance_qty: data.opening_qty, balance_value: data.opening_value,
+    };
+    return [open, ...data.rows.map((r, i) => ({ ...r, key: String(i) }))];
+  }, [data]);
+
+  const columns = useMemo<Column<LedgerRow & { key: string }>[]>(() => [
+    { key: 'posting_date', title: 'Ngày', type: 'date', width: 92 },
+    { key: 'voucher_no', title: 'Số chứng từ', width: 116, render: (r) => (r.voucher_id ? <span className="link">{r.voucher_no}</span> : '') },
+    { key: 'warehouse_code', title: 'Kho', width: 64 },
+    { key: 'partner_name', title: 'Đối tượng', width: 200 },
+    { key: 'description', title: 'Diễn giải', width: 220, cellClass: (r) => (r.voucher_id ? undefined : 'b') },
+    { key: 'qty_in', title: 'Nhập SL', type: 'number', decimals: 3, width: 84, total: true },
+    { key: 'value_in', title: 'Nhập giá trị', type: 'money', width: 118, total: true },
+    { key: 'qty_out', title: 'Xuất SL', type: 'number', decimals: 3, width: 84, total: true },
+    { key: 'value_out', title: 'Xuất giá trị', type: 'money', width: 118, total: true },
+    { key: 'balance_qty', title: 'Tồn SL', type: 'number', decimals: 3, width: 88 },
+    { key: 'balance_value', title: 'Tồn giá trị', type: 'money', width: 124 },
+  ], []);
+
+  const last = rows[rows.length - 1];
+  return (
+    <ReportFrame
+      screenKey="inventory/item-ledger"
+      params={params}
+      setParams={setParams}
+      onRun={run}
+      loading={loading}
+      ranAt={ranAt}
+      extra={
+        <>
+          <label className="tb-field">Mặt hàng <span className="w-220"><Combo value={params.itemId} options={itemOpts} onChange={(v) => setParams({ ...params, itemId: v })} showValue dropdownWidth={420} placeholder="Chọn hàng…" /></span></label>
+          <label className="tb-field">Kho <span className="w-160"><Combo value={params.warehouseId} options={whOpts} onChange={(v) => setParams({ ...params, warehouseId: v })} allowClear placeholder="Tất cả kho" /></span></label>
+        </>
+      }
+    >
+      <div className="report-head">
+        <h2>THẺ KHO (SỔ CHI TIẾT VẬT TƯ, HÀNG HOÁ)</h2>
+        <div className="muted">
+          {data ? `${data.item.code} – ${data.item.name} (${data.item.unit}) · ` : 'Chọn mặt hàng rồi bấm Xem · '}
+          Từ ngày {fmtDate(params.from)} đến ngày {fmtDate(params.to)}
+          {last && data && ` · tồn cuối ${qty(last.balance_qty)} ${data.item.unit}, giá trị ${fmtMoney(last.balance_value)}`}
+        </div>
+      </div>
+      <DataGrid
+        rows={rows}
+        columns={columns}
+        rowKey={(r) => r.key}
+        externalTotals={{ qty_in: data?.rows.reduce((s, r) => s + Number(r.qty_in), 0) ?? 0, value_in: data?.rows.reduce((s, r) => s + Number(r.value_in), 0) ?? 0, qty_out: data?.rows.reduce((s, r) => s + Number(r.qty_out), 0) ?? 0, value_out: data?.rows.reduce((s, r) => s + Number(r.value_out), 0) ?? 0 }}
+        totalsOnTop
+        loading={loading}
+        onOpen={(r) => r.voucher_id && openTradeVoucher(r.voucher_type, r.voucher_id)}
+        storageKey="item-ledger"
+        exportName={`The kho ${data?.item.code ?? ''}`}
+        emptyText="Chọn mặt hàng rồi bấm Xem"
+      />
+    </ReportFrame>
+  );
+}
+
+// ================================================================ Bảng kê hàng bán / mua
+
+type RegLine = {
+  voucher_id: number; voucher_type: TradeType; voucher_no: string; voucher_date: string; invoice_series: string | null; invoice_no: string | null;
+  partner_id: number | null; partner_code: string | null; partner_name: string | null; partner_tax_code: string | null; line_no: number;
+  item_id: number; item_code: string; item_name: string; unit: string; group_name: string | null; warehouse_code: string | null;
+  quantity: number; unit_price: number; amount: number; discount_amount: number; net_amount: number; vat_rate: number | null; vat_amount: number;
+  total_amount: number; cost_amount: number; gross_profit: number | null;
+};
+type RegParams = Range & { mode: 'detail' | 'item' | 'partner'; includeReturns: boolean };
+type AggRow = RegLine & { key: string };
+
+export function TradeRegisterScreen({ side }: { side: 'sale' | 'purchase' }) {
+  const sale = side === 'sale';
+  const screenKey = sale ? 'sales/register' : 'purchase/register';
+  const [params, setParams] = useState<RegParams>({ ...presetRange('month'), mode: 'detail', includeReturns: true });
+  const types = sale ? (params.includeReturns ? 'HD,TL' : 'HD') : params.includeReturns ? 'MH,TM' : 'MH';
+  const { data, loading, ranAt, run } = useReport(() => get<RegLine[]>('/trade-vouchers/lines', { type: types, from: params.from, to: params.to }));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Hàng trả lại mang dấu âm để cộng ra doanh số/mua thuần.
+  const signed = useMemo<AggRow[]>(() => (data ?? []).map((r) => {
+    const k = r.voucher_type === 'TL' || r.voucher_type === 'TM' ? -1 : 1;
+    const n = (v: number | null) => (v === null ? null : Number(v) * k);
+    return {
+      ...r, key: `${r.voucher_id}-${r.line_no}`, quantity: n(r.quantity)!, amount: n(r.amount)!, discount_amount: n(r.discount_amount)!,
+      net_amount: n(r.net_amount)!, vat_amount: n(r.vat_amount)!, total_amount: n(r.total_amount)!, cost_amount: n(r.cost_amount)!, gross_profit: n(r.gross_profit),
+    };
+  }), [data]);
+
+  const rows = useMemo<AggRow[]>(() => {
+    if (params.mode === 'detail') return signed;
+    const map = new Map<string, AggRow>();
+    for (const r of signed) {
+      const k = params.mode === 'item' ? `i${r.item_id}` : `p${r.partner_id ?? 0}`;
+      const a = map.get(k);
+      if (!a) {
+        map.set(k, { ...r, key: k });
+        continue;
+      }
+      a.quantity += r.quantity; a.amount += r.amount; a.discount_amount += r.discount_amount; a.net_amount += r.net_amount;
+      a.vat_amount += r.vat_amount; a.total_amount += r.total_amount; a.cost_amount += r.cost_amount;
+      a.gross_profit = (a.gross_profit ?? 0) + (r.gross_profit ?? 0);
+    }
+    return [...map.values()].sort((x, y) => y.net_amount - x.net_amount);
+  }, [signed, params.mode]);
+
+  const columns = useMemo<Column<AggRow>[]>(() => {
+    const cols: Column<AggRow>[] = [];
+    if (params.mode === 'detail') {
+      cols.push(
+        { key: 'voucher_date', title: 'Ngày', type: 'date', width: 90 },
+        { key: 'voucher_no', title: 'Số CT', width: 112, render: (r) => <span className="link">{r.voucher_no}</span> },
+        { key: 'invoice_no', title: 'Số HĐ', width: 84 },
+      );
+    }
+    if (params.mode !== 'item') {
+      cols.push(
+        { key: 'partner_code', title: sale ? 'Mã khách' : 'Mã NCC', width: 90 },
+        { key: 'partner_name', title: sale ? 'Khách hàng' : 'Nhà cung cấp', width: 220 },
+      );
+      if (params.mode === 'partner') cols.push({ key: 'partner_tax_code', title: 'Mã số thuế', width: 110 });
+    }
+    if (params.mode !== 'partner') {
+      cols.push(
+        { key: 'item_code', title: 'Mã hàng', width: 90 },
+        { key: 'item_name', title: 'Tên hàng', width: 220 },
+        { key: 'unit', title: 'ĐVT', width: 56 },
+        { key: 'quantity', title: 'Số lượng', type: 'number', decimals: 3, width: 88, total: true },
+      );
+      if (params.mode === 'detail') cols.push({ key: 'unit_price', title: 'Đơn giá', type: 'money', decimals: 2, width: 108 });
+    }
+    cols.push(
+      { key: 'amount', title: 'Tiền hàng', type: 'money', width: 120, total: true },
+      { key: 'discount_amount', title: 'Chiết khấu', type: 'money', width: 104, total: true },
+      { key: 'net_amount', title: sale ? 'Doanh số' : 'Giá trị mua', type: 'money', width: 124, total: true },
+      { key: 'vat_amount', title: 'Thuế GTGT', type: 'money', width: 110, total: true },
+      { key: 'total_amount', title: 'Tổng thanh toán', type: 'money', width: 128, total: true },
+    );
+    if (sale) {
+      cols.push(
+        { key: 'cost_amount', title: 'Giá vốn', type: 'money', width: 120, total: true },
+        { key: 'gross_profit', title: 'Lãi gộp', type: 'money', width: 120, total: true },
+        {
+          key: 'margin', title: '% lãi', width: 64, align: 'right',
+          value: (r) => (r.net_amount ? Math.round(((r.gross_profit ?? 0) / r.net_amount) * 1000) / 10 : 0),
+          render: (r) => (r.net_amount ? `${fmtMoney(((r.gross_profit ?? 0) / r.net_amount) * 100, 1)}%` : ''),
+        },
+      );
+    }
+    return cols;
+  }, [params.mode, sale]);
+
+  return (
+    <ReportFrame
+      screenKey={screenKey}
+      params={params}
+      setParams={setParams}
+      onRun={run}
+      loading={loading}
+      ranAt={ranAt}
+      extra={
+        <>
+          <select className="inp tb-select" value={params.mode} onChange={(e) => setParams({ ...params, mode: e.target.value as RegParams['mode'] })} aria-label="Cách xem">
+            <option value="detail">Chi tiết từng dòng</option>
+            <option value="item">Tổng hợp theo mặt hàng</option>
+            <option value="partner">{sale ? 'Tổng hợp theo khách hàng' : 'Tổng hợp theo nhà cung cấp'}</option>
+          </select>
+          <label className="tb-field"><input type="checkbox" checked={params.includeReturns} onChange={(e) => setParams({ ...params, includeReturns: e.target.checked })} /> Trừ hàng trả lại</label>
+        </>
+      }
+    >
+      <div className="report-head">
+        <h2>{sale ? 'SỔ CHI TIẾT BÁN HÀNG' : 'BẢNG KÊ HÀNG HOÁ MUA VÀO'}</h2>
+        <div className="muted">Từ ngày {fmtDate(params.from)} đến ngày {fmtDate(params.to)} · chứng từ đã ghi sổ{params.includeReturns ? ' · hàng trả lại ghi âm' : ''}</div>
+      </div>
+      <DataGrid
+        rows={rows}
+        columns={columns}
+        rowKey={(r) => r.key}
+        totalsOnTop
+        loading={loading}
+        onOpen={(r) => params.mode === 'detail' && openTradeVoucher(r.voucher_type, r.voucher_id)}
+        storageKey={screenKey + '.' + params.mode}
+        exportName={`${sale ? 'So chi tiet ban hang' : 'Bang ke mua vao'} ${params.from}_${params.to}`}
+      />
+    </ReportFrame>
+  );
+}
+
+// ================================================================ Tồn kho đầu kỳ
+
+type OpeningRow = {
+  id: number; item_id: number; item_code: string; item_name: string; unit: string; warehouse_id: number; warehouse_code: string;
+  warehouse_name: string; quantity: number; value: number; unit_cost: number; account: string;
+};
+type OpeningCheck = { account: string; account_name: string | null; stock_value: number; gl_value: number };
+
+export function OpeningStockScreen() {
+  const [data, setData] = useState<{ rows: OpeningRow[]; check: OpeningCheck[] } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [sel, setSel] = useState<OpeningRow | null>(null);
+  const [editing, setEditing] = useState<OpeningRow | 'new' | null>(null);
+  const canEdit = can('cat.edit');
+  const company = currentCompany();
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      setData(await get('/item-openings'));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function remove(r: OpeningRow) {
+    if (!(await confirmDialog(<>Xoá tồn đầu kỳ <b>{r.item_code}</b> tại kho {r.warehouse_code}?</>, { danger: true, okText: 'Xoá' }))) return;
+    try {
+      await del(`/item-openings/${r.id}`);
+      toast('Đã xoá.');
+      setSel(null);
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  const columns = useMemo<Column<OpeningRow>[]>(() => [
+    { key: 'warehouse_code', title: 'Kho', width: 80 },
+    { key: 'item_code', title: 'Mã hàng', width: 100 },
+    { key: 'item_name', title: 'Tên hàng', width: 280 },
+    { key: 'unit', title: 'ĐVT', width: 60 },
+    { key: 'account', title: 'TK kho', width: 70, align: 'center' },
+    { key: 'quantity', title: 'Số lượng', type: 'number', decimals: 3, width: 100, total: true },
+    { key: 'unit_cost', title: 'Đơn giá', type: 'money', decimals: 2, width: 120 },
+    { key: 'value', title: 'Giá trị', type: 'money', width: 140, total: true },
+  ], []);
+  const mismatch = (data?.check ?? []).filter((c) => Number(c.stock_value) !== Number(c.gl_value));
+
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditing('new')}><Plus size={15} /> Thêm</button>
+        <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && setEditing(sel)}>Sửa</button>
+        <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && remove(sel)}><Trash2 size={15} /> Xoá</button>
+        <span className="toolbar-sep" />
+        <span className="muted small">Tồn kho tại ngày bắt đầu sử dụng {fmtDate(company?.start_date)}.</span>
+      </div>
+      {data && data.check.length > 0 && (
+        <div className={'check-strip' + (mismatch.length ? ' warn' : ' ok')}>
+          <b>{mismatch.length ? 'Chưa khớp với số dư đầu kỳ trên sổ:' : 'Đã khớp số dư đầu kỳ trên sổ:'}</b>
+          {data.check.map((c) => (
+            <span key={c.account}>
+              TK {c.account}: kho {fmtMoney(c.stock_value)} / sổ {fmtMoney(c.gl_value)}
+              {Number(c.stock_value) !== Number(c.gl_value) && <> (lệch <b>{fmtMoney(Number(c.stock_value) - Number(c.gl_value))}</b>)</>}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="split-fill">
+        <DataGrid
+          rows={data?.rows ?? []}
+          columns={columns}
+          rowKey={(r) => r.id}
+          selectedKey={sel?.id}
+          onSelect={setSel}
+          onOpen={(r) => canEdit && setEditing(r)}
+          loading={loading}
+          storageKey="item-openings"
+          exportName="Ton kho dau ky"
+          emptyText="Chưa nhập tồn kho đầu kỳ"
+        />
+      </div>
+      {editing && <OpeningForm row={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+    </div>
+  );
+}
+
+function OpeningForm({ row, onClose, onSaved }: { row: OpeningRow | null; onClose: () => void; onSaved: () => void }) {
+  const items = useCatalog('items');
+  const whOpts = useWarehouseOpts();
+  const itemOpts = useMemo<ComboOption[]>(() => items.filter((i) => i.item_type !== 'service').map((i) => ({ value: String(i.id), code: i.code, label: i.name, sub: i.unit })), [items]);
+  const [v, setV] = useState({
+    item_id: row?.item_id ?? null as number | null, warehouse_id: row?.warehouse_id ?? (whOpts[0] ? Number(whOpts[0].value) : null) as number | null,
+    quantity: row ? Number(row.quantity) : null as number | null, value: row ? Number(row.value) : null as number | null,
+  });
+  const [err, setErr] = useState('');
+  async function save() {
+    if (!v.item_id || !v.warehouse_id) return setErr('Chưa chọn mặt hàng và kho.');
+    try {
+      await post('/item-openings', { item_id: v.item_id, warehouse_id: v.warehouse_id, quantity: v.quantity ?? 0, value: v.value ?? 0 });
+      toast('Đã lưu.');
+      onSaved();
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  }
+  const price = v.quantity ? (v.value ?? 0) / v.quantity : 0;
+  return (
+    <Dialog
+      title={row ? 'Sửa tồn kho đầu kỳ' : 'Thêm tồn kho đầu kỳ'}
+      onClose={onClose}
+      width={560}
+      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={save}>Lưu</button></>}
+    >
+      <div className="form-grid">
+        <label className="fld span2"><span>Mặt hàng</span><Combo value={v.item_id ? String(v.item_id) : null} options={itemOpts} disabled={!!row} onChange={(x) => setV({ ...v, item_id: x ? Number(x) : null })} dropdownWidth={420} autoFocus={!row} /></label>
+        <label className="fld"><span>Kho</span><Combo value={v.warehouse_id ? String(v.warehouse_id) : null} options={whOpts} disabled={!!row} onChange={(x) => setV({ ...v, warehouse_id: x ? Number(x) : null })} /></label>
+        <label className="fld"><span>Số lượng</span><MoneyInput value={v.quantity} decimals={3} onChange={(x) => setV({ ...v, quantity: x })} /></label>
+        <label className="fld"><span>Giá trị (VND)</span><MoneyInput value={v.value} onChange={(x) => setV({ ...v, value: x })} /></label>
+        <div className="fld"><span>Đơn giá bình quân</span><div className="inp inp-static num">{fmtMoney(price, 2)}</div></div>
+      </div>
+    </Dialog>
+  );
+}
+
+// ================================================================ Tính giá xuất kho
+
+export function RecalcCostScreen() {
+  const [from, setFrom] = useState<string | null>(isoMonthStart());
+  const [to, setTo] = useState<string | null>(isoMonthEnd());
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ months: number; vouchers: number; items: number; at: string } | null>(null);
+  const canRun = can('voucher.post');
+
+  async function runIt() {
+    if (!from || !to) return;
+    if (!(await confirmDialog(<>Tính lại giá xuất kho bình quân từ tháng <b>{from.slice(5, 7)}/{from.slice(0, 4)}</b> đến <b>{to.slice(5, 7)}/{to.slice(0, 4)}</b>? Giá vốn và bút toán của các chứng từ xuất đã ghi sổ sẽ được cập nhật.</>, { okText: 'Tính giá' }))) return;
+    setBusy(true);
+    try {
+      const r = await post<{ months: number; vouchers: number; items: number }>('/inventory/recalc-cost', { from, to });
+      setResult({ ...r, at: new Date().toISOString() });
+      invalidate();
+      toast('Đã tính giá xuất kho.');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="page-pad">
+      <div className="card narrow-card">
+        <div className="card-title"><Calculator size={17} /> Tính giá xuất kho bình quân cuối tháng</div>
+        <p className="muted">
+          Khi ghi sổ, phần mềm tạm tính giá xuất theo bình quân tức thời đến ngày chứng từ. Cuối tháng chạy chức năng này để
+          tính lại theo <b>bình quân gia quyền cả tháng</b> cho từng mặt hàng:
+        </p>
+        <p className="formula">Đơn giá = (Giá trị tồn đầu tháng + Giá trị nhập mua, nhập khác − trả lại hàng mua) ÷ (Số lượng tương ứng)</p>
+        <p className="muted">
+          Áp dụng cho {[TRADE_TYPES.HD, TRADE_TYPES.XK, TRADE_TYPES.CK, TRADE_TYPES.TL].map((t) => t.title.toLowerCase()).join(', ')} đã ghi sổ; các tháng được tính lần lượt.
+          Tháng đã khoá sổ không tính lại được.
+        </p>
+        <div className="row-inline">
+          <label className="tb-field">Từ tháng <DateInput value={from} onChange={(v) => setFrom(v && isoMonthStart(v))} /></label>
+          <label className="tb-field">đến tháng <DateInput value={to} onChange={(v) => setTo(v && isoMonthEnd(v))} /></label>
+          <button className="btn btn-primary" disabled={busy || !canRun} onClick={runIt}><Calculator size={15} /> {busy ? 'Đang tính…' : 'Tính giá'}</button>
+        </div>
+        {!canRun && <div className="form-error">Cần quyền ghi sổ chứng từ để tính giá.</div>}
+        {result && (
+          <div className="check-strip ok">
+            Đã tính {result.months} tháng · cập nhật {result.vouchers} chứng từ · {result.items} mặt hàng — lúc {new Date(result.at).toLocaleTimeString('vi-VN')}.
+            <button className="link-btn" onClick={() => drillTo('inventory/stock-summary', {})}>Xem nhập xuất tồn</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+

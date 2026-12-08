@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ScarletSails.Erp.Api</RootNamespace>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.1.0" />
+    <PackageReference Include="ClosedXML" Version="0.105.1" />
+    <PackageReference Include="Dapper" Version="2.1.24" />
+    <PackageReference Include="Npgsql" Version="10.0.3" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.8" />
+    <!-- GHIM CỨNG 6.2.4: bản MIT cuối cùng. Từ 6.5.0 PDFsharp/MigraDoc chuyển sang AGPL-3.0 (buộc công bố mã nguồn
+         khi cung cấp qua mạng) — KHÔNG nâng phiên bản nếu chưa mua giấy phép thương mại. -->
+    <PackageReference Include="PDFsharp-MigraDoc" Version="[6.2.4]" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Migration SQL nhúng vào dll; Migrator chạy theo thứ tự tên tệp khi API khởi động. -->
+    <EmbeddedResource Include="Sql\*.sql" LogicalName="sql.%(Filename)%(Extension)" />
+    <!-- Roboto (Apache 2.0, xem Fonts/LICENSE-Roboto.txt) nhúng vào PDF: chạy được cả trên máy chủ Linux không cài font. -->
+    <EmbeddedResource Include="Fonts\*.ttf" LogicalName="font.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ScarletSails.Erp.Tests" />
+  </ItemGroup>
+</Project>

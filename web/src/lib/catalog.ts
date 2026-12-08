@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'react';
+import { get } from './api';
+import { getSession } from './session';
+
+export type Account = {
+  id: number; code: string; name: string; name_en?: string | null; parent_code: string | null; level: number;
+  nature: 'D' | 'C' | 'B'; track_partner: boolean; is_active: boolean; is_detail: boolean;
+};
+export type Partner = {
+  id: number; code: string; name: string; tax_code?: string | null; address?: string | null; contact_person?: string | null;
+  is_customer: boolean; is_supplier: boolean; is_employee: boolean; is_active: boolean;
+};
+export type Job = { id: number; code: string; name: string; is_active: boolean };
+export type BankAccount = { id: number; code: string; account_no: string; bank_name: string; gl_account: string; currency: string; is_active: boolean };
+export type Currency = { code: string; name: string; decimals: number; last_rate: number | null };
+export type ItemType = 'goods' | 'material' | 'finished' | 'tool' | 'service';
+export type Item = {
+  id: number; code: string; name: string; unit: string; item_type: ItemType; group_id: number | null; group_name: string | null;
+  inventory_account: string | null; revenue_account: string | null; cogs_account: string | null; expense_account: string | null;
+  vat_rate: number | null; sale_price: number; purchase_price: number; min_stock: number; barcode: string | null; is_active: boolean;
+  cost_method?: 'average' | 'fifo' | 'specific';
+};
+export type Warehouse = { id: number; code: string; name: string; address: string | null; keeper: string | null; is_active: boolean };
+export type ItemGroup = { id: number; code: string; name: string; is_active: boolean };
+
+type Kinds = {
+  accounts: Account[]; partners: Partner[]; jobs: Job[]; 'bank-accounts': BankAccount[]; currencies: Currency[];
+  items: Item[]; warehouses: Warehouse[]; 'item-groups': ItemGroup[];
+};
+export type Kind = keyof Kinds;
+
+// Bộ nhớ đệm danh mục theo đơn vị: màn nào sửa danh mục thì gọi invalidate() để mọi ô chọn nạp lại.
+const cache = new Map<string, Promise<unknown>>();
+const listeners = new Set<() => void>();
+
+function key(kind: Kind) {
+  return `${getSession()?.companyId ?? 0}:${kind}`;
+}
+
+export function loadCatalog<K extends Kind>(kind: K): Promise<Kinds[K]> {
+  const k = key(kind);
+  let p = cache.get(k) as Promise<Kinds[K]> | undefined;
+  if (!p) {
+    p = get<Kinds[K]>('/' + kind);
+    p.catch(() => cache.delete(k));
+    cache.set(k, p);
+  }
+  return p;
+}
+
+export function invalidate(kind?: Kind) {
+  if (kind) cache.delete(key(kind));
+  else cache.clear();
+  listeners.forEach((l) => l());
+}
+
+export function useCatalog<K extends Kind>(kind: K): Kinds[K] {
+  const [data, setData] = useState<Kinds[K]>([] as unknown as Kinds[K]);
+  const [ver, setVer] = useState(0);
+  useEffect(() => {
+    const l = () => setVer((v) => v + 1);
+    listeners.add(l);
+    return () => {
+      listeners.delete(l);
+    };
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    loadCatalog(kind).then((d) => alive && setData(d), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [kind, ver]);
+  return data;
+}

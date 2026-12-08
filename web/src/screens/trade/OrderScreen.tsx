@@ -1,0 +1,464 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { FileCheck2, Pencil, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { DataGrid, type Column } from '../../components/DataGrid';
+import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
+import { Dialog, confirmDialog, toast } from '../../components/ui';
+import { del, errorText, get, post, put } from '../../lib/api';
+import { useCatalog } from '../../lib/catalog';
+import { drillTo, takeDrill } from '../../lib/drill';
+import { fmtDate, fmtMoney, isoToday, isoYearStart } from '../../lib/format';
+import { can } from '../../lib/session';
+import { TRADE_TYPES, calcLine } from './tradeTypes';
+import type { TradePrefill } from './TradeEditor';
+
+type Kind = 'SO' | 'PO';
+type Status = 'draft' | 'open' | 'done' | 'cancelled';
+const STATUS: Record<Status, string> = { draft: 'Nháp', open: 'Đang thực hiện', done: 'Hoàn thành', cancelled: 'Huỷ' };
+const STATUS_CLASS: Record<Status, string> = { draft: 'badge-warn', open: 'badge', done: 'badge-ok', cancelled: 'badge-err' };
+
+type Row = {
+  id: number; order_no: string; order_date: string; delivery_date: string | null; partner_id: number; partner_code: string; partner_name: string;
+  description: string | null; status: Status; total_goods: number; total_discount: number; total_vat: number; total_amount: number;
+  ordered_qty: number; invoiced_qty: number; vouchers: string | null; currency: string; exchange_rate: number;
+};
+type Line = {
+  id?: number; item_id: number | null; item_code?: string; item_name?: string; unit?: string; item_type?: string; description: string | null;
+  quantity: number | null; unit_price: number | null; amount?: number; discount_rate: number | null; discount_amount: number | null;
+  vat_rate: number | null; vat_amount?: number; invoiced_qty?: number;
+  /** Chỉ trên form: giá lấy từ bảng giá. */
+  auto_price?: boolean; price_list_code?: string | null;
+};
+type PriceHit = { price: number; discount_rate: number; price_list_code: string } | null;
+type Detail = { header: Row & { partner_address: string | null }; lines: Line[] };
+/** Lập đơn từ màn khác (vd cơ hội CRM thắng): điền sẵn khách + diễn giải; lưu xong gắn đơn vào cơ hội. */
+export type OrderPrefill = { partner_id: number | null; description: string; opportunity_id?: number };
+
+export function OrderScreen({ kind }: { kind: Kind }) {
+  const sale = kind === 'SO';
+  const title = sale ? 'Đơn đặt hàng (bán)' : 'Đơn mua hàng';
+  const [from, setFrom] = useState<string | null>(isoYearStart());
+  const [to, setTo] = useState<string | null>(`${new Date().getFullYear()}-12-31`);
+  const [status, setStatus] = useState('');
+  const [rows, setRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [sel, setSel] = useState<Row | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [drill] = useState(() => takeDrill<{ prefill?: OrderPrefill }>(kind === 'SO' ? 'sales/orders' : 'purchase/orders'));
+  const [editor, setEditor] = useState<{ id: number | null; prefill?: OrderPrefill } | null>(drill?.prefill ? { id: null, prefill: drill.prefill } : null);
+  const canEdit = can('voucher.edit');
+
+  const load = useCallback(async (selectId?: number) => {
+    setLoading(true);
+    try {
+      const data = await get<Row[]>('/orders', { kind, from, to, status: status || null });
+      setRows(data);
+      setSel((s) => data.find((r) => r.id === (selectId ?? s?.id)) ?? data[0] ?? null);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [kind, from, to, status]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!sel) return setDetail(null);
+    let alive = true;
+    get<Detail>(`/orders/${sel.id}`).then((d) => alive && setDetail(d), (e) => toast(errorText(e), 'error'));
+    return () => {
+      alive = false;
+    };
+  }, [sel]);
+
+  async function remove(r: Row) {
+    if (!(await confirmDialog(<>Xoá đơn <b>{r.order_no}</b>?</>, { danger: true, okText: 'Xoá' }))) return;
+    try {
+      await del(`/orders/${r.id}`);
+      toast('Đã xoá đơn.');
+      setSel(null);
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  async function changeStatus(r: Row, s: Status) {
+    try {
+      await put(`/orders/${r.id}/status`, { status: s });
+      toast('Đã cập nhật trạng thái.');
+      load(r.id);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  /** Lập hoá đơn bán/mua cho phần còn lại của đơn. */
+  async function makeInvoice(r: Row) {
+    try {
+      const d = await get<Detail>(`/orders/${r.id}`);
+      const remaining = d.lines.filter((l) => (l.quantity ?? 0) - (l.invoiced_qty ?? 0) > 0);
+      if (remaining.length === 0) return toast('Đơn đã lập hoá đơn đủ số lượng.', 'error');
+      const type = sale ? 'HD' : 'MH';
+      const prefill: TradePrefill = {
+        head: {
+          partner_id: d.header.partner_id, partner_name: d.header.partner_name, partner_address: d.header.partner_address ?? '',
+          description: `${sale ? 'Bán hàng' : 'Mua hàng'} theo đơn ${d.header.order_no}`, order_id: d.header.id, order_no: d.header.order_no,
+          currency: d.header.currency ?? 'VND', exchange_rate: Number(d.header.exchange_rate) || 1,
+        },
+        lines: remaining.map((l) => ({
+          item_id: l.item_id, quantity: Number(l.quantity) - Number(l.invoiced_qty ?? 0), unit_price: Number(l.unit_price),
+          discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
+          vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), description: l.description, order_line_id: l.id ?? null,
+        })),
+      };
+      drillTo(TRADE_TYPES[type].screen, { prefill });
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  const columns = useMemo<Column<Row>[]>(() => [
+    { key: 'order_date', title: 'Ngày đặt', type: 'date', width: 92 },
+    { key: 'order_no', title: 'Số đơn', width: 112, render: (r) => <span className="link">{r.order_no}</span> },
+    { key: 'partner_code', title: sale ? 'Mã khách' : 'Mã NCC', width: 90 },
+    { key: 'partner_name', title: sale ? 'Khách hàng' : 'Nhà cung cấp', width: 240 },
+    { key: 'description', title: 'Diễn giải', width: 220 },
+    { key: 'delivery_date', title: 'Ngày giao', type: 'date', width: 92 },
+    { key: 'total_amount', title: 'Tổng tiền', type: 'money', decimals: 2, width: 130 },
+    { key: 'currency', title: 'Tiền', width: 56, align: 'center' },
+    {
+      key: 'progress', title: sale ? 'Đã xuất HĐ' : 'Đã nhận HĐ', width: 120, align: 'center',
+      value: (r) => (r.ordered_qty ? Math.round((r.invoiced_qty / r.ordered_qty) * 100) : 0),
+      render: (r) => {
+        const pct = r.ordered_qty ? Math.min(100, Math.round((Number(r.invoiced_qty) / Number(r.ordered_qty)) * 100)) : 0;
+        return <span className="progress"><i style={{ width: `${pct}%` }} /><b>{pct}%</b></span>;
+      },
+    },
+    { key: 'vouchers', title: 'Hoá đơn', width: 150 },
+    {
+      key: 'status', title: 'Trạng thái', width: 120, align: 'center', value: (r) => STATUS[r.status],
+      render: (r) => <span className={'badge ' + STATUS_CLASS[r.status]}>{STATUS[r.status]}</span>,
+    },
+  ], [sale]);
+
+  const lineColumns = useMemo<Column<Line>[]>(() => [
+    { key: 'item_code', title: 'Mã hàng', width: 96 },
+    { key: 'item_name', title: 'Tên hàng', width: 260 },
+    { key: 'unit', title: 'ĐVT', width: 60 },
+    { key: 'quantity', title: 'SL đặt', type: 'number', decimals: 3, width: 90, total: true },
+    { key: 'invoiced_qty', title: 'Đã lập HĐ', type: 'number', decimals: 3, width: 96, total: true },
+    { key: 'remaining', title: 'Còn lại', type: 'number', decimals: 3, width: 90, total: true, value: (l) => Number(l.quantity) - Number(l.invoiced_qty ?? 0) },
+    { key: 'unit_price', title: 'Đơn giá', type: 'money', decimals: 2, width: 110 },
+    { key: 'amount', title: 'Thành tiền', type: 'money', width: 120, total: true },
+    { key: 'discount_amount', title: 'Chiết khấu', type: 'money', width: 104, total: true },
+    { key: 'vat_amount', title: 'Thuế GTGT', type: 'money', width: 104, total: true },
+  ], []);
+
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditor({ id: null })}><Plus size={15} /> Mới</button>
+        <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && setEditor({ id: sel.id })}><Pencil size={15} /> Sửa</button>
+        <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && remove(sel)}><Trash2 size={15} /> Xoá</button>
+        <button className="btn" disabled={!sel || !canEdit || sel.status === 'cancelled' || sel.status === 'done'} onClick={() => sel && makeInvoice(sel)}>
+          <FileCheck2 size={15} /> {sale ? 'Lập hoá đơn bán' : 'Lập hoá đơn mua'}
+        </button>
+        <select className="inp tb-select" disabled={!sel || !canEdit} value={sel?.status ?? ''} onChange={(e) => sel && changeStatus(sel, e.target.value as Status)} aria-label="Đổi trạng thái đơn">
+          {(Object.keys(STATUS) as Status[]).map((s) => <option key={s} value={s}>{STATUS[s]}</option>)}
+        </select>
+        <span className="toolbar-sep" />
+        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+        <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+        <select className="inp tb-select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Lọc trạng thái">
+          <option value="">Mọi trạng thái</option>
+          {(Object.keys(STATUS) as Status[]).map((s) => <option key={s} value={s}>{STATUS[s]}</option>)}
+        </select>
+        <button className="icon-btn" onClick={() => load()} title="Làm tươi"><RefreshCw size={16} /></button>
+      </div>
+      <div className="split-top">
+        <DataGrid
+          rows={rows}
+          columns={columns}
+          rowKey={(r) => r.id}
+          selectedKey={sel?.id}
+          onSelect={setSel}
+          onOpen={(r) => canEdit && setEditor({ id: r.id })}
+          rowMenu={(r) => [
+            { label: 'Sửa', icon: <Pencil size={14} />, onClick: () => setEditor({ id: r.id }), disabled: !canEdit },
+            { label: sale ? 'Lập hoá đơn bán' : 'Lập hoá đơn mua', icon: <FileCheck2 size={14} />, onClick: () => makeInvoice(r), disabled: !canEdit },
+            { label: 'Xoá', icon: <Trash2 size={14} />, onClick: () => remove(r), disabled: !canEdit, danger: true },
+          ]}
+          rowClass={(r) => (r.status === 'cancelled' ? 'row-inactive' : undefined)}
+          loading={loading}
+          storageKey={'orders.' + kind}
+          exportName={title}
+          emptyText={`Chưa có ${title.toLowerCase()} trong khoảng ngày đã chọn`}
+        />
+      </div>
+      <div className="split-bottom">
+        <div className="panel-title">
+          Chi tiết đơn {detail && <span className="muted">— {detail.header.order_no} · {detail.header.partner_name}</span>}
+        </div>
+        <DataGrid
+          rows={detail?.lines ?? []}
+          columns={lineColumns}
+          rowKey={(l) => l.id ?? 0}
+          storageKey={'order-lines'}
+          exportName={`${title} - chi tiết`}
+          defaultPageSize={25}
+          emptyText={sel ? 'Đang tải…' : 'Chọn một đơn ở trên để xem chi tiết'}
+        />
+      </div>
+      {editor && <OrderEditor kind={kind} id={editor.id} prefill={editor.prefill} onClose={() => setEditor(null)} onSaved={(id) => load(id)} />}
+    </div>
+  );
+}
+
+const VAT_OPTS: ComboOption[] = [10, 8, 5, 0].map((r) => ({ value: String(r), label: `${r}%` }));
+const emptyLine = (): Line => ({ item_id: null, description: null, quantity: null, unit_price: null, discount_rate: null, discount_amount: null, vat_rate: null });
+
+function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: number | null; prefill?: OrderPrefill; onClose: () => void; onSaved: (id: number) => void }) {
+  const sale = kind === 'SO';
+  const def = TRADE_TYPES[sale ? 'HD' : 'MH'];
+  const partners = useCatalog('partners');
+  const items = useCatalog('items');
+  const currencies = useCatalog('currencies');
+  const [head, setHead] = useState({
+    order_no: '', order_date: isoToday() as string | null, delivery_date: null as string | null, partner_id: (prefill?.partner_id ?? null) as number | null,
+    description: prefill?.description ?? '', status: 'open' as Status, currency: 'VND', exchange_rate: 1 as number | null,
+  });
+  const [lines, setLines] = useState<Line[]>([emptyLine()]);
+  const [locked, setLocked] = useState(false);
+  const [nextNo, setNextNo] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (id === null) return;
+    get<Detail>(`/orders/${id}`).then((d) => {
+      const h = d.header;
+      setHead({
+        order_no: h.order_no, order_date: h.order_date, delivery_date: h.delivery_date, partner_id: h.partner_id, description: h.description ?? '',
+        status: h.status, currency: h.currency ?? 'VND', exchange_rate: Number(h.exchange_rate) || 1,
+      });
+      setLines(d.lines.map((l) => ({ ...l, quantity: Number(l.quantity), unit_price: Number(l.unit_price), discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_amount) || null, vat_rate: l.vat_rate === null ? null : Number(l.vat_rate) })));
+      setLocked(d.lines.some((l) => Number(l.invoiced_qty ?? 0) > 0));
+    }, (e) => setErr(errorText(e)));
+  }, [id]);
+
+  useEffect(() => {
+    if (id !== null || !head.order_date) return;
+    get<{ order_no: string }>('/orders/next-number', { kind, date: head.order_date }).then((r) => setNextNo(r.order_no), () => undefined);
+  }, [id, kind, head.order_date]);
+
+  const partnerOpts = useMemo<ComboOption[]>(
+    () => partners.filter((p) => p.is_active && (sale ? p.is_customer : p.is_supplier)).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
+    [partners, sale],
+  );
+  const itemOpts = useMemo<ComboOption[]>(() => items.filter((i) => i.is_active).map((i) => ({ value: String(i.id), code: i.code, label: i.name, sub: i.unit })), [items]);
+  const isForeign = head.currency !== 'VND';
+  const decimals = isForeign ? currencies.find((c) => c.code === head.currency)?.decimals ?? 2 : 0;
+  const currencyOpts = useMemo<ComboOption[]>(() => currencies.map((c) => ({ value: c.code, label: c.name })), [currencies]);
+  const calc = lines.map((l) => calcLine(l, def, decimals));
+  const total = calc.reduce((s, c) => s + c.total, 0);
+  const fm = (v: number) => fmtMoney(v, decimals);
+  const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+
+  /** Hỏi bảng giá cho các dòng chưa sửa tay đơn giá. */
+  async function applyPrices(target: Line[], only?: number[], h = head) {
+    const idx = target.map((_, i) => i).filter((i) => target[i].item_id && target[i].auto_price !== false && (!only || only.includes(i)));
+    if (idx.length === 0) return;
+    try {
+      const hits = await post<PriceHit[]>('/prices/lookup', {
+        side: sale ? 'sale' : 'purchase', partner_id: h.partner_id, date: h.order_date, currency: h.currency,
+        lines: idx.map((i) => ({ item_id: target[i].item_id, quantity: target[i].quantity || 1 })),
+      });
+      setLines((ls) => ls.map((l, k) => {
+        const j = idx.indexOf(k);
+        if (j < 0 || l.item_id !== target[k].item_id) return l;
+        const hit = hits[j];
+        if (!hit) return l.auto_price ? { ...l, price_list_code: null } : l;
+        return { ...l, unit_price: hit.price, discount_rate: hit.discount_rate > 0 ? hit.discount_rate : null, auto_price: true, price_list_code: hit.price_list_code };
+      }));
+    } catch {
+      /* bảng giá chỉ là gợi ý */
+    }
+  }
+
+  async function changeCurrency(cur: string) {
+    const nh = { ...head, currency: cur, exchange_rate: cur === 'VND' ? 1 : head.exchange_rate };
+    if (cur !== 'VND' && head.order_date) {
+      try {
+        const r = await get<{ rate: number | null }>('/exchange-rates/at', { currency: cur, date: head.order_date });
+        if (r.rate) nh.exchange_rate = r.rate;
+      } catch {
+        /* nhập tay */
+      }
+    }
+    setHead(nh);
+    applyPrices(lines, undefined, nh);
+  }
+
+  async function save() {
+    setErr('');
+    const clean = lines.filter((l) => l.item_id || l.quantity);
+    if (!head.partner_id) return setErr(sale ? 'Chưa chọn khách hàng.' : 'Chưa chọn nhà cung cấp.');
+    if (!head.order_date) return setErr('Chưa nhập ngày đặt.');
+    if (clean.length === 0 || clean.some((l) => !l.item_id)) return setErr('Dòng hàng chưa chọn mặt hàng.');
+    const body = {
+      kind, order_no: head.order_no.trim() || null, order_date: head.order_date, delivery_date: head.delivery_date, partner_id: head.partner_id,
+      description: head.description || null, status: head.status, currency: head.currency, exchange_rate: isForeign ? head.exchange_rate : 1,
+      lines: clean.map((l) => ({
+        item_id: l.item_id, description: l.description || null, quantity: l.quantity ?? 0, unit_price: l.unit_price ?? 0,
+        discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount, vat_rate: l.vat_rate,
+      })),
+    };
+    setBusy(true);
+    try {
+      const r = id === null ? await post<{ id: number }>('/orders', body) : await put<{ id: number }>(`/orders/${id}`, body);
+      if (id === null && prefill?.opportunity_id) await post(`/crm/opportunities/${prefill.opportunity_id}/link-order`, { order_id: r.id });
+      toast(prefill?.opportunity_id ? 'Đã lưu đơn và gắn vào cơ hội bán hàng.' : 'Đã lưu đơn.');
+      onSaved(r.id);
+      onClose();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      title={`${id === null ? 'Thêm' : 'Sửa'} ${sale ? 'đơn đặt hàng' : 'đơn mua hàng'}`}
+      onClose={onClose}
+      width="min(1100px, 96vw)"
+      bodyClass="voucher-body"
+      footer={
+        <>
+          {err ? <div className="form-error grow">{err}</div> : <span className="muted small grow">{locked ? 'Đơn đã lập hoá đơn: chỉ sửa được ngày giao, diễn giải, trạng thái.' : ''}</span>}
+          <button className="btn" onClick={onClose}>Đóng</button>
+          <button className="btn btn-primary" disabled={busy} onClick={save}><Save size={15} /> Lưu</button>
+        </>
+      }
+    >
+      <div className="voucher-head">
+        <div className="form-grid">
+          <label className="fld span2">
+            <span>{sale ? 'Khách hàng' : 'Nhà cung cấp'}<i className="req">*</i></span>
+            <Combo value={head.partner_id ? String(head.partner_id) : null} options={partnerOpts} dropdownWidth={460} autoFocus={id === null}
+              onChange={(v) => { const nh = { ...head, partner_id: v ? Number(v) : null }; setHead(nh); applyPrices(lines, undefined, nh); }} />
+          </label>
+          <label className="fld">
+            <span>Trạng thái</span>
+            <select className="inp" value={head.status} onChange={(e) => setHead({ ...head, status: e.target.value as Status })}>
+              {(Object.keys(STATUS) as Status[]).map((s) => <option key={s} value={s}>{STATUS[s]}</option>)}
+            </select>
+          </label>
+          <label className="fld span3">
+            <span>Diễn giải</span>
+            <input className="inp" value={head.description} onChange={(e) => setHead({ ...head, description: e.target.value })} />
+          </label>
+        </div>
+        <div className="voucher-side">
+          <label className="fld">
+            <span>Số đơn</span>
+            <input className="inp" value={head.order_no} disabled={locked} placeholder={nextNo ? `${nextNo} (tự cấp)` : 'Tự cấp khi lưu'} onChange={(e) => setHead({ ...head, order_no: e.target.value })} />
+          </label>
+          <label className="fld">
+            <span>Ngày đặt</span>
+            <DateInput value={head.order_date} onChange={(v) => setHead({ ...head, order_date: v })} />
+          </label>
+          <label className="fld">
+            <span>Ngày giao dự kiến</span>
+            <DateInput value={head.delivery_date} onChange={(v) => setHead({ ...head, delivery_date: v })} />
+          </label>
+          <div className="fx-row">
+            <label className="fld">
+              <span>Loại tiền</span>
+              <Combo value={head.currency} options={currencyOpts} onChange={(v) => changeCurrency(v ?? 'VND')} showValue dropdownWidth={220} disabled={locked} />
+            </label>
+            <label className="fld">
+              <span>Tỷ giá</span>
+              <MoneyInput value={head.exchange_rate} decimals={2} disabled={!isForeign || locked} onChange={(v) => setHead({ ...head, exchange_rate: v })} />
+            </label>
+          </div>
+        </div>
+      </div>
+      <div className="lines">
+        <table className="lines-table">
+          <thead>
+            <tr>
+              <th style={{ width: 32 }}>#</th>
+              <th style={{ width: 230 }}>Mặt hàng</th>
+              <th style={{ width: 96 }} className="num">Số lượng</th>
+              <th style={{ width: 120 }} className="num">Đơn giá{isForeign ? ` (${head.currency})` : ''}</th>
+              <th style={{ width: 124 }} className="num">Thành tiền{isForeign ? ` (${head.currency})` : ''}</th>
+              <th style={{ width: 70 }} className="num">CK %</th>
+              <th style={{ width: 84 }}>Thuế</th>
+              <th style={{ width: 110 }} className="num">Tiền thuế</th>
+              <th>Ghi chú</th>
+              <th style={{ width: 32 }} />
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l, i) => {
+              const it = items.find((x) => x.id === l.item_id);
+              return (
+                <tr key={i}>
+                  <td className="muted center">{i + 1}</td>
+                  <td>
+                    <Combo
+                      value={l.item_id ? String(l.item_id) : null} options={itemOpts} showValue dropdownWidth={440} disabled={locked}
+                      onChange={(v) => {
+                        const x = items.find((k) => String(k.id) === v);
+                        const patch: Partial<Line> = {
+                          item_id: x?.id ?? null, unit_price: x && !isForeign ? Number(sale ? x.sale_price : x.purchase_price) || null : null,
+                          vat_rate: x?.vat_rate ?? null, auto_price: undefined, price_list_code: null, discount_rate: null,
+                        };
+                        setLine(i, patch);
+                        applyPrices(lines.map((q, k) => (k === i ? { ...q, ...patch } : q)), [i]);
+                      }}
+                    />
+                    <div className="acc-hint">{it ? `${it.name} · ${it.unit}` : ''}</div>
+                  </td>
+                  <td><MoneyInput value={l.quantity} decimals={3} disabled={locked} onChange={(v) => {
+                    const next = lines.map((q, k) => (k === i ? { ...q, quantity: v } : q));
+                    setLines(next);
+                    if (next[i].auto_price) applyPrices(next, [i]);
+                  }} /></td>
+                  <td>
+                    <MoneyInput value={l.unit_price} decimals={2} disabled={locked} onChange={(v) => setLine(i, { unit_price: v, auto_price: false, price_list_code: null })} />
+                    {l.price_list_code && <div className="acc-hint">Bảng giá {l.price_list_code}</div>}
+                  </td>
+                  <td className="num cell-calc">{fm(calc[i].amount)}</td>
+                  <td><MoneyInput value={l.discount_rate} decimals={2} disabled={locked} onChange={(v) => setLine(i, { discount_rate: v })} /></td>
+                  <td><Combo value={l.vat_rate === null ? null : String(l.vat_rate)} options={VAT_OPTS} allowClear placeholder="KCT" disabled={locked} onChange={(v) => setLine(i, { vat_rate: v === null ? null : Number(v) })} dropdownWidth={140} /></td>
+                  <td className="num cell-calc">{fm(calc[i].vat)}</td>
+                  <td><input className="inp" value={l.description ?? ''} disabled={locked} onChange={(e) => setLine(i, { description: e.target.value })} /></td>
+                  <td>
+                    <button className="icon-btn" title="Xoá dòng" disabled={locked || lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}><Trash2 size={15} /></button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={4}>
+                <button className="btn btn-sm" disabled={locked} onClick={() => setLines((ls) => [...ls, emptyLine()])}><Plus size={14} /> Thêm dòng</button>
+              </td>
+              <td className="num"><b>{fm(calc.reduce((s, c) => s + c.amount, 0))}</b></td>
+              <td />
+              <td />
+              <td className="num"><b>{fm(calc.reduce((s, c) => s + c.vat, 0))}</b></td>
+              <td colSpan={2} className="muted">Tổng: <b>{fm(total)}</b>{isForeign && ` ${head.currency} ≈ ${fmtMoney(Math.round(total * (head.exchange_rate ?? 0)))} VND`}{head.delivery_date && ` · giao ${fmtDate(head.delivery_date)}`}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </Dialog>
+  );
+}

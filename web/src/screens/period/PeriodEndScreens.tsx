@@ -1,0 +1,945 @@
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Calculator, CheckCircle2, Download, Eye, FileText, Play, Plus, Printer, RotateCcw, Trash2 } from 'lucide-react';
+import { DataGrid, type Column } from '../../components/DataGrid';
+import { Combo, MoneyInput, type ComboOption } from '../../components/inputs';
+import { Dialog, confirmDialog, toast } from '../../components/ui';
+import { del, download, errorText, get, openPdf, post, put } from '../../lib/api';
+import { invalidate, useCatalog } from '../../lib/catalog';
+import { drillTo, takeDrill } from '../../lib/drill';
+import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
+import { can } from '../../lib/session';
+import { printVoucher } from '../printVoucher';
+import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
+import { openTradeVoucher } from '../trade/tradeTypes';
+
+/** Mặc định: tháng trước (cuối kỳ thường làm sau khi hết tháng). */
+function defaultMonth() {
+  const t = isoToday();
+  const d = new Date(Number(t.slice(0, 4)), Number(t.slice(5, 7)) - 2, 1);
+  return { year: d.getFullYear(), month: d.getMonth() + 1 };
+}
+
+function MonthPicker(props: { year: number; month: number; onChange: (y: number, m: number) => void }) {
+  const now = new Date().getFullYear();
+  const years = Array.from({ length: 7 }, (_, i) => now - 5 + i);
+  return (
+    <>
+      <label className="tb-field">
+        Tháng
+        <select className="inp tb-select" value={props.month} onChange={(e) => props.onChange(props.year, Number(e.target.value))}>
+          {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{String(i + 1).padStart(2, '0')}</option>)}
+        </select>
+      </label>
+      <label className="tb-field">
+        Năm
+        <select className="inp tb-select" value={props.year} onChange={(e) => props.onChange(Number(e.target.value), props.month)}>
+          {years.map((y) => <option key={y} value={y}>{y}</option>)}
+        </select>
+      </label>
+    </>
+  );
+}
+
+async function openVoucher(id: number | null | undefined, type?: string) {
+  if (!id) return;
+  try {
+    if (type && openTradeVoucher(type, id)) return;
+    printVoucher(id);
+  } catch (e) {
+    toast(errorText(e), 'error');
+  }
+}
+
+// ================================================================ Thực hiện cuối kỳ
+
+type GenLine = { debit: string; credit: string; amount: number; description: string; job_id: number | null };
+type JobStatus = {
+  job: string; voucher_type: string; title: string; fresh_total: number | null; stale: boolean;
+  run: { voucher_id: number | null; voucher_no: string | null; voucher2_id: number | null; voucher2_no: string | null; amount: number; run_at: string; run_by: string | null } | null;
+};
+type Status = { year: number; month: number; locked: boolean; jobs: JobStatus[] };
+
+const STEP_HELP: Record<string, string> = {
+  retained: 'Đầu năm: chuyển lợi nhuận chưa phân phối năm trước từ 4212 sang 4211 (ghi sổ ngày 01/01).',
+  depreciation: 'Nợ TK chi phí / Có TK hao mòn 214x theo từng TSCĐ đang sử dụng.',
+  allocation: 'Nợ TK chi phí / Có TK 242 theo từng công cụ dụng cụ, khoản chi phí trả trước.',
+  costing: 'Kết chuyển 621/622/627 sang 154 và nhập kho thành phẩm theo giá thành.',
+  recalc: 'Tính lại giá xuất kho bình quân cả tháng cho hàng xuất bán, xuất dùng.',
+  fx: 'Đánh giá lại số dư ngoại tệ (tiền, phải thu, phải trả, vay) theo tỷ giá cuối tháng: lãi vào 515, lỗ vào 635; số dư VND còn lại khi nguyên tệ đã hết là chênh lệch đã thực hiện.',
+  'vat-offset': 'Nợ 33311 / Có 1331, 1332: bù trừ thuế đầu ra với thuế đầu vào được khấu trừ.',
+  closing: 'Kết chuyển doanh thu, giá vốn, chi phí sang 911 và kết quả sang 4212.',
+};
+
+export function PeriodEndScreen() {
+  const [{ year, month }, setYm] = useState(defaultMonth);
+  const [status, setStatus] = useState<Status | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ job: JobStatus; lines: GenLine[]; total: number; notes: string[] } | null>(null);
+  const canRun = can('voucher.post');
+
+  const load = async () => {
+    try {
+      setStatus(await get<Status>('/period-end/status', { year, month }));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  };
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year, month]);
+
+  async function showPreview(j: JobStatus) {
+    try {
+      const p = await get<{ lines: GenLine[]; total: number; notes: string[] }>('/period-end/preview', { job: j.job, year, month });
+      setPreview({ job: j, ...p });
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  async function run(j: JobStatus) {
+    setBusy(j.job);
+    try {
+      const r = await post<{ voucher_id: number | null; total: number; notes: string[] }>('/period-end/run', { job: j.job, year, month });
+      toast(r.voucher_id ? `Đã lập chứng từ ${j.voucher_type}: ${fmtMoney(r.total)}.` : r.notes[0] ?? 'Không có số liệu.');
+      setPreview(null);
+      invalidate();
+      await load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function undo(j: JobStatus) {
+    if (!(await confirmDialog(<>Huỷ <b>{j.title.toLowerCase()}</b> tháng {String(month).padStart(2, '0')}/{year}? Chứng từ {j.run?.voucher_no} sẽ bị xoá.</>, { danger: true, okText: 'Huỷ kết quả' }))) return;
+    setBusy(j.job);
+    try {
+      if (j.job === 'costing') await del(`/costing?year=${year}&month=${month}`);
+      else await post('/period-end/undo', { job: j.job, year, month });
+      toast('Đã huỷ.');
+      await load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const jobs = status?.jobs ?? [];
+  const steps: (JobStatus | 'recalc')[] = [
+    ...jobs.filter((j) => j.job === 'retained'),
+    ...jobs.filter((j) => j.job === 'depreciation' || j.job === 'allocation' || j.job === 'costing'),
+    'recalc',
+    ...jobs.filter((j) => j.job === 'fx'),
+    ...jobs.filter((j) => j.job === 'vat-offset' || j.job === 'closing'),
+  ];
+
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <MonthPicker year={year} month={month} onChange={(y, m) => setYm({ year: y, month: m })} />
+        <button className="btn" onClick={load}><RotateCcw size={14} /> Tải lại</button>
+        <span className="toolbar-sep" />
+        <span className="muted small">Chứng từ cuối kỳ ghi sổ ngày cuối tháng. Chạy lại bao nhiêu lần cũng được: chứng từ cũ được thay bằng số liệu mới.</span>
+      </div>
+      <div className="split-fill page-pad">
+        {status?.locked && <div className="check-strip err"><AlertTriangle size={15} /> Tháng {String(month).padStart(2, '0')}/{year} đã khoá sổ — chỉ xem được.</div>}
+        <div className="pe-steps">
+          {steps.map((j, i) => {
+            if (j === 'recalc')
+              return (
+                <div key="recalc" className="pe-step">
+                  <div className="pe-no">{i + 1}</div>
+                  <div className="pe-main">
+                    <div className="pe-title">Tính giá xuất kho</div>
+                    <div className="muted small">{STEP_HELP.recalc}</div>
+                  </div>
+                  <div className="pe-state muted small">Chạy ở phân hệ Tồn kho</div>
+                  <div className="pe-actions">
+                    <button className="btn btn-sm" onClick={() => drillTo('inventory/recalc-cost', {})}>Mở màn tính giá</button>
+                  </div>
+                </div>
+              );
+            const done = !!j.run;
+            return (
+              <div key={j.job} className={'pe-step' + (j.stale ? ' pe-stale' : done ? ' pe-done' : '')}>
+                <div className="pe-no">{done && !j.stale ? <CheckCircle2 size={18} /> : i + 1}</div>
+                <div className="pe-main">
+                  <div className="pe-title">{j.title} <span className="muted small">({j.voucher_type})</span></div>
+                  <div className="muted small">{STEP_HELP[j.job]}</div>
+                </div>
+                <div className="pe-state">
+                  {done ? (
+                    <>
+                      <div>
+                        {j.run!.voucher_no ? <button className="link-btn" onClick={() => openVoucher(j.run!.voucher_id)}>{j.run!.voucher_no}</button> : <span className="muted">Không phát sinh</span>}
+                        {j.run!.voucher2_no && <> · <button className="link-btn" onClick={() => openVoucher(j.run!.voucher2_id, 'NK')}>{j.run!.voucher2_no}</button></>}
+                        <b className="pe-amount">{fmtMoney(j.run!.amount)}</b>
+                      </div>
+                      <div className="muted small">{j.run!.run_by} · {fmtDateTime(j.run!.run_at)}</div>
+                      {j.stale && <div className="text-err small"><AlertTriangle size={12} /> Số liệu đã thay đổi sau lần chạy — cần chạy lại{j.fresh_total !== null && j.fresh_total !== j.run!.amount ? ` (${fmtMoney(j.fresh_total)})` : ''}.</div>}
+                    </>
+                  ) : (
+                    <span className="muted">Chưa chạy{j.fresh_total ? ` · dự kiến ${fmtMoney(j.fresh_total)}` : ''}</span>
+                  )}
+                </div>
+                <div className="pe-actions">
+                  {j.job === 'costing' ? (
+                    <button className="btn btn-sm" onClick={() => drillTo('costing/run', { year, month })}><Calculator size={13} /> Tính giá thành</button>
+                  ) : (
+                    <>
+                      <button className="btn btn-sm" onClick={() => showPreview(j)}><Eye size={13} /> Xem trước</button>
+                      <button className="btn btn-sm btn-primary" disabled={!canRun || status?.locked || busy !== null} onClick={() => run(j)}>
+                        <Play size={13} /> {done ? 'Chạy lại' : 'Thực hiện'}
+                      </button>
+                    </>
+                  )}
+                  {done && (
+                    <button className="btn btn-sm" disabled={!canRun || status?.locked || busy !== null} onClick={() => undo(j)} title="Xoá chứng từ đã lập">
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="muted small pe-foot">
+          Sau khi kết chuyển, xem <button className="link-btn" onClick={() => drillTo('gl/fs-b02', {})}>Kết quả kinh doanh</button> và{' '}
+          <button className="link-btn" onClick={() => drillTo('gl/fs-b01', {})}>Tình hình tài chính</button>; xong thì{' '}
+          <button className="link-btn" onClick={() => drillTo('gl/periods', {})}>khoá sổ</button> tháng để tránh sửa nhầm.
+        </div>
+      </div>
+      {preview && (
+        <Dialog
+          title={`${preview.job.title} tháng ${String(month).padStart(2, '0')}/${year} — xem trước`}
+          onClose={() => setPreview(null)}
+          width={760}
+          footer={
+            <>
+              <span className="grow" />
+              <button className="btn" onClick={() => setPreview(null)}>Đóng</button>
+              <button className="btn btn-primary" disabled={!canRun || status?.locked || busy !== null || preview.lines.length === 0} onClick={() => run(preview.job)}>
+                <Play size={14} /> {preview.job.run ? 'Chạy lại' : 'Thực hiện'}
+              </button>
+            </>
+          }
+        >
+          {preview.notes.map((n) => <div key={n} className="muted small">{n}</div>)}
+          <table className="plain-table">
+            <thead><tr><th>Diễn giải</th><th>TK Nợ</th><th>TK Có</th><th className="r">Số tiền</th></tr></thead>
+            <tbody>
+              {preview.lines.map((l, i) => (
+                <tr key={i}><td>{l.description}</td><td className="c">{l.debit}</td><td className="c">{l.credit}</td><td className="r">{fmtMoney(l.amount)}</td></tr>
+              ))}
+              {preview.lines.length === 0 && <tr><td colSpan={4} className="muted c">Không có bút toán.</td></tr>}
+            </tbody>
+            <tfoot><tr><td colSpan={3} className="b">Cộng</td><td className="r b">{fmtMoney(preview.total)}</td></tr></tfoot>
+          </table>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+// ================================================================ Giá thành
+
+type CostEntryRow = { account: string; name: string; job_id: number | null; job_code: string | null; amount: number };
+type PlanProduct = { job_id: number | null; item_id: number; warehouse_id: number | null; quantity: number; coefficient: number; norm_cost: number | null; amount: number; unit_cost: number };
+type PlanPool = {
+  job_id: number | null; job_code: string | null; job_name: string | null; wip_before: number; direct_cost: number; shared_cost: number;
+  material: number; wip_quantity: number | null; wip_closing: number; total: number; products: PlanProduct[];
+  transfer_in?: number; transfer_out?: number; output_quantity?: number | null;
+};
+type CostingPlan = {
+  mode?: CostMode; alloc_method?: 'coefficient' | 'norm'; wip_method?: 'manual' | 'material'; shared_basis?: string;
+  wip_before: number; total_cost: number; wip_closing: number; total: number; products: PlanProduct[]; pools?: PlanPool[]; unassigned_wip?: number;
+};
+type CostingInfo = {
+  year: number; month: number; wip_before: number; total_cost: number;
+  costs: { account: string; name: string; amount: number }[];
+  cost_entries: CostEntryRow[]; wip_entries: CostEntryRow[];
+  run: { gt_voucher_no: string | null; gt_voucher_id: number | null; nk_voucher_no: string | null; nk_voucher_id: number | null; detail: CostingPlan | null } | null;
+};
+type ProductRow = { item_id: string | null; warehouse_id: string | null; quantity: number | null; coefficient: number | null; norm_cost: number | null };
+type PoolRow = { job_id: string | null; wip_closing: number | null; wip_quantity: number | null; output_quantity?: number | null; products: ProductRow[] };
+type CostMode = 'simple' | 'job' | 'step';
+
+const emptyProduct = (): ProductRow => ({ item_id: null, warehouse_id: null, quantity: null, coefficient: 1, norm_cost: null });
+const emptyPool = (job: string | null = null): PoolRow => ({ job_id: job, wip_closing: 0, wip_quantity: 0, products: [emptyProduct()] });
+
+/** Dựng lại ô nhập từ kết quả đã lưu (kể cả kết quả cũ chỉ có một nhóm). */
+function poolsFromPlan(d: CostingPlan): PoolRow[] {
+  const toRow = (p: PlanProduct): ProductRow => ({
+    item_id: String(p.item_id), warehouse_id: p.warehouse_id ? String(p.warehouse_id) : null, quantity: p.quantity, coefficient: p.coefficient, norm_cost: p.norm_cost ?? null,
+  });
+  if (!d.pools?.length) return [{ job_id: null, wip_closing: d.wip_closing, wip_quantity: 0, products: d.products.map(toRow) }];
+  return d.pools.map((p) => ({
+    job_id: p.job_id ? String(p.job_id) : null, wip_closing: p.wip_closing, wip_quantity: p.wip_quantity ?? 0, output_quantity: p.output_quantity ?? 0,
+    products: p.products.length ? p.products.map(toRow) : [emptyProduct()],
+  }));
+}
+
+export function CostingScreen() {
+  const [{ year, month }, setYm] = useState(() => {
+    const d = takeDrill<{ year?: number; month?: number }>('costing/run');
+    return d?.year && d?.month ? { year: d.year, month: d.month } : defaultMonth();
+  });
+  const [info, setInfo] = useState<CostingInfo | null>(null);
+  const [mode, setMode] = useState<CostMode>('simple');
+  const byJob = mode !== 'simple';
+  const steps = mode === 'step';
+  const [allocMethod, setAllocMethod] = useState<'coefficient' | 'norm'>('coefficient');
+  const [wipMethod, setWipMethod] = useState<'manual' | 'material'>('manual');
+  const [basis, setBasis] = useState('direct');
+  const [pools, setPools] = useState<PoolRow[]>([emptyPool()]);
+  const [plan, setPlan] = useState<CostingPlan | null>(null);
+  const [planErr, setPlanErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const items = useCatalog('items');
+  const warehouses = useCatalog('warehouses');
+  const jobs = useCatalog('jobs');
+  const itemOpts = useMemo<ComboOption[]>(
+    () => items.filter((i) => i.is_active && (i.item_type === 'finished' || i.item_type === 'goods')).map((i) => ({ value: String(i.id), code: i.code, label: i.name, sub: i.unit })),
+    [items],
+  );
+  const whOpts = useMemo<ComboOption[]>(() => warehouses.filter((w) => w.is_active).map((w) => ({ value: String(w.id), code: w.code, label: w.name })), [warehouses]);
+  const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
+  const canRun = can('voucher.post');
+  const done = info?.run?.detail ?? null;
+
+  const load = async () => {
+    try {
+      const r = await get<CostingInfo>('/costing', { year, month });
+      setInfo(r);
+      const d = r.run?.detail;
+      if (d) {
+        setMode(d.mode ?? 'simple');
+        setAllocMethod(d.alloc_method ?? 'coefficient');
+        setWipMethod(d.wip_method ?? 'manual');
+        setBasis(d.shared_basis ?? 'direct');
+        setPools(poolsFromPlan(d));
+        setPlan(d);
+      } else {
+        setPlan(null);
+        // Theo vụ việc: gợi ý sẵn các vụ việc có chi phí hoặc dở dang trong tháng.
+        const ids = [...new Set([...r.cost_entries, ...r.wip_entries].map((c) => c.job_id).filter((j): j is number => j != null))];
+        setPools((cur) => (mode !== 'simple' && cur.every((p) => !p.job_id) && ids.length ? ids.map((j) => emptyPool(String(j))) : cur));
+      }
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  };
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year, month]);
+
+  const body = () => ({
+    year, month, mode, alloc_method: allocMethod, wip_method: wipMethod, shared_basis: basis,
+    wip_closing: pools[0]?.wip_closing ?? 0, wip_quantity: pools[0]?.wip_quantity ?? 0,
+    products: mode === 'simple' ? toProducts(pools[0]?.products ?? []) : [],
+    pools: byJob
+      ? pools.filter((p) => p.job_id).map((p) => ({ job_id: Number(p.job_id), wip_closing: p.wip_closing ?? 0, wip_quantity: p.wip_quantity ?? 0, output_quantity: p.output_quantity ?? 0, products: toProducts(p.products) }))
+      : null,
+  });
+  function toProducts(rows: ProductRow[]) {
+    return rows.filter((p) => p.item_id && (p.quantity ?? 0) > 0).map((p) => ({
+      item_id: Number(p.item_id), warehouse_id: p.warehouse_id ? Number(p.warehouse_id) : null, quantity: p.quantity,
+      coefficient: p.coefficient || 1, norm_cost: p.norm_cost,
+    }));
+  }
+
+  // Xem trước: máy chủ tính đúng như khi chạy (tập hợp, phân bổ chi phí chung, dở dang, chia giá thành).
+  const key = JSON.stringify(body());
+  useEffect(() => {
+    if (done || !info) return;
+    const t = setTimeout(() => {
+      post<CostingPlan>('/costing/preview', JSON.parse(key)).then((r) => { setPlan(r); setPlanErr(''); }, (e) => { setPlan(null); setPlanErr(errorText(e)); });
+    }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, done, info]);
+
+  async function runIt() {
+    setBusy(true);
+    try {
+      await post('/costing/run', body());
+      toast('Đã tính giá thành và nhập kho thành phẩm.');
+      invalidate();
+      await load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function undo() {
+    if (!(await confirmDialog('Huỷ kết quả tính giá thành tháng này? Chứng từ kết chuyển và phiếu nhập kho thành phẩm sẽ bị xoá.', { danger: true, okText: 'Huỷ kết quả' }))) return;
+    try {
+      await del(`/costing?year=${year}&month=${month}`);
+      toast('Đã huỷ.');
+      invalidate();
+      await load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  function changeMode(m: CostMode) {
+    setMode(m);
+    if (m === 'simple') setPools([emptyPool()]);
+    else {
+      const ids = [...new Set([...(info?.cost_entries ?? []), ...(info?.wip_entries ?? [])].map((c) => c.job_id).filter((j): j is number => j != null))];
+      setPools(ids.length ? ids.map((j) => emptyPool(String(j))) : [emptyPool()]);
+    }
+  }
+  const setPool = (i: number, patch: Partial<PoolRow>) => setPools(pools.map((p, k) => (k === i ? { ...p, ...patch } : p)));
+  const setProd = (i: number, j: number, patch: Partial<ProductRow>) =>
+    setPool(i, { products: pools[i].products.map((p, k) => (k === j ? { ...p, ...patch } : p)) });
+
+  const planPool = (i: number): PlanPool | null => {
+    if (!plan) return null;
+    if (mode === 'simple') return plan.pools?.[0] ?? { job_id: null, job_code: null, job_name: null, wip_before: plan.wip_before, direct_cost: plan.total_cost, shared_cost: 0, material: 0, wip_quantity: null, wip_closing: plan.wip_closing, total: plan.total, products: plan.products };
+    const id = Number(pools[i].job_id);
+    return plan.pools?.find((p) => p.job_id === id) ?? null;
+  };
+  const totals = plan ?? (done as CostingPlan | null);
+  const off = !!done;
+  const jobEntries = info?.cost_entries ?? [];
+
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <MonthPicker year={year} month={month} onChange={(y, m) => setYm({ year: y, month: m })} />
+        <span className="toolbar-sep" />
+        <label className="tb-field">
+          Đối tượng
+          <select className="inp tb-select" value={mode} disabled={off} onChange={(e) => changeMode(e.target.value as CostMode)}>
+            <option value="simple">Giản đơn (cả kỳ)</option>
+            <option value="job">Theo vụ việc</option>
+            <option value="step">Phân bước (bán thành phẩm)</option>
+          </select>
+        </label>
+        <label className="tb-field">
+          Chia giá thành
+          <select className="inp tb-select" value={allocMethod} disabled={off} onChange={(e) => setAllocMethod(e.target.value as 'coefficient' | 'norm')}>
+            <option value="coefficient">Theo hệ số</option>
+            <option value="norm">Theo định mức</option>
+          </select>
+        </label>
+        <label className="tb-field">
+          Dở dang cuối kỳ
+          <select className="inp tb-select" value={wipMethod} disabled={off} onChange={(e) => setWipMethod(e.target.value as 'manual' | 'material')}>
+            <option value="manual">Nhập số tiền</option>
+            <option value="material">Theo NVL trực tiếp</option>
+          </select>
+        </label>
+        {byJob && (
+          <label className="tb-field">
+            Phân bổ chi phí chung theo
+            <select className="inp tb-select" value={basis} disabled={off} onChange={(e) => setBasis(e.target.value)}>
+              <option value="direct">Chi phí trực tiếp</option>
+              <option value="621">NVL trực tiếp (621)</option>
+              <option value="622">Nhân công trực tiếp (622)</option>
+            </select>
+          </label>
+        )}
+      </div>
+      <div className="split-fill page-pad">
+        <div className="costing-grid">
+          <div className="card">
+            <div className="card-title"><Calculator size={16} /> Chi phí sản xuất tháng {String(month).padStart(2, '0')}/{year}</div>
+            <table className="plain-table">
+              <tbody>
+                <tr><td>Dở dang đầu kỳ (dư Nợ TK 154)</td><td className="r">{fmtMoney(totals?.wip_before ?? info?.wip_before ?? 0)}</td></tr>
+                {!off && jobEntries.map((c, i) => (
+                  <tr key={i}><td>{c.account} – {c.name}{byJob && <span className="muted"> · {c.job_code ?? 'chi phí chung'}</span>}</td><td className="r">{fmtMoney(c.amount)}</td></tr>
+                ))}
+                {off && <tr><td>Chi phí trong kỳ đã kết chuyển ({info?.run?.gt_voucher_no})</td><td className="r">{fmtMoney(done!.total_cost)}</td></tr>}
+                <tr className="b"><td>Tổng chi phí trong kỳ</td><td className="r">{fmtMoney(totals?.total_cost ?? info?.total_cost ?? 0)}</td></tr>
+                <tr><td>Dở dang cuối kỳ</td><td className="r">{totals ? fmtMoney(totals.wip_closing) : '—'}</td></tr>
+                <tr className="b total-row"><td>Tổng giá thành sản phẩm hoàn thành</td><td className="r">{totals ? fmtMoney(totals.total) : '—'}</td></tr>
+              </tbody>
+            </table>
+            {!off && (info?.cost_entries.length ?? 0) === 0 && (info?.wip_before ?? 0) === 0 && <div className="muted small">Tháng này chưa có chi phí 621/622/623/627 hay dở dang đầu kỳ.</div>}
+            {byJob && (totals?.unassigned_wip ?? 0) !== 0 && (
+              <div className="check-strip warn"><AlertTriangle size={14} /> Dở dang 154 không thuộc vụ việc đang tính: {fmtMoney(totals!.unassigned_wip!)} (giữ nguyên trên 154).</div>
+            )}
+            <div className="muted small">
+              {wipMethod === 'material'
+                ? 'Dở dang cuối kỳ = (dở dang đầu kỳ + NVL trực tiếp) × SL dở dang / (SL hoàn thành quy đổi + SL dở dang).'
+                : 'Giá thành = dở dang đầu kỳ + chi phí trong kỳ − dở dang cuối kỳ.'}
+              {byJob && ' Chi phí ghi đúng vụ việc là chi phí trực tiếp; chi phí không có vụ việc là chi phí chung, được phân bổ cho các vụ việc.'}
+              {steps && ' Phân bước: mỗi bước là một vụ việc, theo thứ tự từ trên xuống; giá thành bán thành phẩm bước trước chuyển hết sang bước sau, chỉ bước cuối nhập kho thành phẩm.'}
+            </div>
+          </div>
+          <div>
+            {pools.map((pool, i) => {
+              const pp = planPool(i);
+              const semi = steps && i < pools.length - 1;
+              return (
+                <div className="card" key={i}>
+                  <div className="card-title">
+                    {byJob ? (
+                      <span className="row-inline">
+                        {steps ? `Bước ${i + 1}` : 'Vụ việc'}
+                        <span className="w-220"><Combo value={pool.job_id} options={jobOpts} onChange={(v) => setPool(i, { job_id: v })} disabled={off} placeholder="Chọn vụ việc" /></span>
+                        {!off && pools.length > 1 && <button className="icon-btn" title="Bỏ vụ việc" onClick={() => setPools(pools.filter((_, k) => k !== i))}><Trash2 size={13} /></button>}
+                      </span>
+                    ) : 'Sản phẩm hoàn thành nhập kho'}
+                  </div>
+                  {byJob && pp && (
+                    <div className="muted small">
+                      Dở dang đầu {fmtMoney(pp.wip_before)}{pp.transfer_in ? <> · BTP bước trước {fmtMoney(pp.transfer_in)}</> : null} · trực tiếp {fmtMoney(pp.direct_cost)} · chung phân bổ {fmtMoney(pp.shared_cost)} · dở dang cuối {fmtMoney(pp.wip_closing)} ·{' '}
+                      <b>{semi ? 'giá thành BTP chuyển bước sau' : 'giá thành'} {fmtMoney(pp.total)}</b>
+                    </div>
+                  )}
+                  <div className="row-inline">
+                    {wipMethod === 'manual' ? (
+                      <label className="tb-field">Dở dang cuối kỳ <MoneyInput value={pool.wip_closing} onChange={(v) => setPool(i, { wip_closing: v })} disabled={off} className="w-160" /></label>
+                    ) : (
+                      <label className="tb-field">SL dở dang (quy đổi) <MoneyInput value={pool.wip_quantity} decimals={3} onChange={(v) => setPool(i, { wip_quantity: v })} disabled={off} className="w-160" /></label>
+                    )}
+                    {semi && wipMethod === 'material' && (
+                      <label className="tb-field">SL bán thành phẩm hoàn thành <MoneyInput value={pool.output_quantity ?? 0} decimals={3} onChange={(v) => setPool(i, { output_quantity: v })} disabled={off} className="w-160" /></label>
+                    )}
+                  </div>
+                  {semi ? <div className="muted small">Bước trung gian: không nhập kho, giá thành chuyển sang bước {i + 2}.</div> : <>
+                  <table className="plain-table">
+                    <thead>
+                      <tr>
+                        <th>Thành phẩm</th><th>Kho</th><th className="r">Số lượng</th>
+                        <th className="r">{allocMethod === 'norm' ? 'Giá ĐM / SP' : 'Hệ số'}</th>
+                        <th className="r">Giá thành</th><th className="r">Đơn giá</th><th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pool.products.map((p, j) => {
+                        const k = pool.products.filter((x) => x.item_id && (x.quantity ?? 0) > 0).indexOf(p);
+                        const r = k >= 0 ? pp?.products[k] : undefined;
+                        return (
+                          <tr key={j}>
+                            <td className="w-220"><Combo value={p.item_id} options={itemOpts} onChange={(v) => setProd(i, j, { item_id: v })} disabled={off} placeholder="Chọn thành phẩm" /></td>
+                            <td><Combo value={p.warehouse_id} options={whOpts} onChange={(v) => setProd(i, j, { warehouse_id: v })} disabled={off} placeholder="Kho chính" showValue allowClear /></td>
+                            <td className="r"><MoneyInput value={p.quantity} decimals={3} onChange={(v) => setProd(i, j, { quantity: v })} disabled={off} /></td>
+                            <td className="r">
+                              {allocMethod === 'norm'
+                                ? <MoneyInput value={p.norm_cost} decimals={2} onChange={(v) => setProd(i, j, { norm_cost: v })} disabled={off} />
+                                : <MoneyInput value={p.coefficient} decimals={2} onChange={(v) => setProd(i, j, { coefficient: v })} disabled={off} />}
+                            </td>
+                            <td className="r">{r ? fmtMoney(r.amount) : ''}</td>
+                            <td className="r">{r ? fmtMoney(r.unit_cost, 2) : ''}</td>
+                            <td>{!off && pool.products.length > 1 && <button className="icon-btn" onClick={() => setPool(i, { products: pool.products.filter((_, x) => x !== j) })}><Trash2 size={13} /></button>}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  {!off && <button className="btn btn-sm" onClick={() => setPool(i, { products: [...pool.products, emptyProduct()] })}><Plus size={13} /> Thêm dòng</button>}
+                  </>}
+                </div>
+              );
+            })}
+            {!off && byJob && <button className="btn btn-sm" onClick={() => setPools([...pools, emptyPool()])}><Plus size={13} /> {steps ? 'Thêm bước' : 'Thêm vụ việc'}</button>}
+            <div className="row-inline costing-actions">
+              {off ? (
+                <>
+                  <span className="check-strip ok">
+                    Đã tính: <button className="link-btn" onClick={() => openVoucher(info?.run?.gt_voucher_id)}>{info?.run?.gt_voucher_no ?? '—'}</button>
+                    {info?.run?.nk_voucher_no && <> · nhập kho <button className="link-btn" onClick={() => openVoucher(info.run!.nk_voucher_id, 'NK')}>{info.run.nk_voucher_no}</button></>}
+                  </span>
+                  <button className="btn" disabled={!canRun} onClick={undo}><Trash2 size={14} /> Huỷ để tính lại</button>
+                </>
+              ) : (
+                <>
+                  <button className="btn btn-primary" disabled={!canRun || busy || !plan} onClick={runIt}>
+                    <Play size={14} /> {busy ? 'Đang tính…' : 'Tính giá thành và nhập kho'}
+                  </button>
+                  {planErr && <span className="text-err small">{planErr}</span>}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ================================================================ Bảng tính khấu hao
+
+type ScheduleRow = {
+  id: number; code: string; name: string; department: string | null; expense_account: string; original_cost: number;
+  accumulated_before: number; months: { month: number; amount: number; done: boolean }[]; year_total: number; accumulated_end: number; residual_end: number;
+};
+
+export function AssetScheduleScreen() {
+  const [kind, setKind] = useState<'fixed' | 'tool'>('fixed');
+  const [year, setYear] = useState(new Date().getFullYear());
+  const [rows, setRows] = useState<ScheduleRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    setLoading(true);
+    get<ScheduleRow[]>('/assets/schedule', { kind, year }).then(setRows, (e) => toast(errorText(e), 'error')).finally(() => setLoading(false));
+  }, [kind, year]);
+
+  const columns = useMemo<Column<ScheduleRow>[]>(() => [
+    { key: 'code', title: 'Mã', width: 80 },
+    { key: 'name', title: 'Tên tài sản', width: 200 },
+    { key: 'original_cost', title: 'Nguyên giá', type: 'money', width: 116, total: true },
+    { key: 'accumulated_before', title: 'Luỹ kế đầu năm', type: 'money', width: 116, total: true },
+    ...Array.from({ length: 12 }, (_, i): Column<ScheduleRow> => ({
+      key: 'm' + (i + 1), title: `T${i + 1}`, type: 'money', width: 96, total: true,
+      value: (r) => r.months[i].amount,
+      cellClass: (r) => (r.months[i].done ? 'cell-done' : r.months[i].amount ? 'cell-plan' : undefined),
+    })),
+    { key: 'year_total', title: 'Cả năm', type: 'money', width: 116, total: true },
+    { key: 'residual_end', title: 'Còn lại cuối năm', type: 'money', width: 120, total: true },
+  ], []);
+
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <select className="inp tb-select" value={kind} onChange={(e) => setKind(e.target.value as 'fixed' | 'tool')} aria-label="Loại tài sản">
+          <option value="fixed">Khấu hao TSCĐ</option>
+          <option value="tool">Phân bổ CCDC, chi phí trả trước</option>
+        </select>
+        <label className="tb-field">Năm <input className="inp w-80" type="number" value={year} onChange={(e) => setYear(Number(e.target.value) || year)} /></label>
+        <span className="toolbar-sep" />
+        <span className="muted small"><span className="legend-done" /> đã ghi sổ · <span className="legend-plan" /> dự kiến (chưa chạy)</span>
+      </div>
+      <div className="split-fill">
+        <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading} storageKey={'asset-schedule-' + kind}
+          exportName={`Bang tinh ${kind === 'fixed' ? 'khau hao' : 'phan bo'} ${year}`} emptyText="Chưa có tài sản" />
+      </div>
+    </div>
+  );
+}
+
+// ================================================================ Báo cáo tài chính
+
+type FsRow = { code: string; name: string; level: number; bold: boolean; note: string | null; formula: string | null; current: number | null; previous: number | null };
+type FsResult = {
+  code: string; title: string; current_label: string; previous_label: string; lines: FsRow[]; warnings: string[];
+  check: { balanced?: boolean; assets?: number; sources?: number; computed?: number; actual?: number; profit?: number } | null; disclaimer: string;
+};
+
+const FS_FORM: Record<string, string> = { B01: 'B01-DN', B02: 'B02-DN', B03: 'B03-DN', B03I: 'B03-DN' };
+
+export function FinancialStatementScreen({ code }: { code: 'B01' | 'B02' | 'B03' | 'B03I' }) {
+  const [params, setParams] = useState<Range>(presetRange(code === 'B01' ? 'year' : 'year'));
+  const [showFormula, setShowFormula] = useState(false);
+  const { data, loading, ranAt, run } = useReport(() => get<FsResult>('/reports/financial', { code, from: params.from, to: params.to }));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code]);
+
+  const money = (v: number | null) => (v === null ? '' : v < 0 ? `(${fmtMoney(-v)})` : v === 0 ? '' : fmtMoney(v));
+
+  // Bản in theo mẫu dựng ở máy chủ (PDF / Excel): thụt lề chỉ tiêu, số âm trong ngoặc, khối chữ ký.
+  const q = `code=${code}&from=${params.from}&to=${params.to}`;
+  const pdf = () => openPdf(`/reports/financial/pdf?${q}`, `${code}_${params.to}.pdf`).catch((e) => toast(errorText(e), 'error'));
+  const xlsx = () => download(`/reports/financial/xlsx?${q}`, `${code}_${params.to}.xlsx`).catch((e) => toast(errorText(e), 'error'));
+
+  const check = data?.check;
+  return (
+    <ReportFrame
+      screenKey={'gl/fs-' + code.toLowerCase()}
+      params={params}
+      setParams={setParams}
+      onRun={run}
+      loading={loading}
+      ranAt={ranAt}
+      extra={<label className="tb-field fld-check"><input type="checkbox" checked={showFormula} onChange={(e) => setShowFormula(e.target.checked)} /> Hiện công thức</label>}
+      actions={<>
+        <button className="btn" disabled={!data} onClick={xlsx}><Download size={14} /> Excel</button>
+        <button className="btn" disabled={!data} onClick={pdf}><Printer size={14} /> In (PDF)</button>
+      </>}
+    >
+      <div className="page-pad fs-page">
+        <div className="report-head">
+          <h2>{data?.title.toUpperCase() ?? ''}</h2>
+          <div className="muted">{code === 'B01' ? `Tại ngày ${fmtDate(params.to)}` : `Từ ngày ${fmtDate(params.from)} đến ngày ${fmtDate(params.to)}`} · Mẫu {FS_FORM[code]}</div>
+          {check && code === 'B01' && (
+            <span className={'badge ' + (check.balanced ? 'badge-ok' : 'badge-err')}>
+              {check.balanced ? 'Tổng tài sản = Tổng nguồn vốn' : `Lệch: tài sản ${fmtMoney(check.assets)} ≠ nguồn vốn ${fmtMoney(check.sources)}`}
+            </span>
+          )}
+          {check && (code === 'B03' || code === 'B03I') && (
+            <span className={'badge ' + (check.balanced ? 'badge-ok' : 'badge-err')}>
+              {check.balanced ? 'Tiền cuối kỳ khớp số dư TK 111, 112, 113' : 'Tiền cuối kỳ chưa khớp sổ'}
+            </span>
+          )}
+        </div>
+        {data?.warnings.map((w) => <div key={w} className="check-strip err"><AlertTriangle size={14} /> {w}</div>)}
+        {data && (
+          <table className="fs-table">
+            <thead>
+              <tr><th>Chỉ tiêu</th><th className="c w-60">Mã số</th><th className="c w-80">Thuyết minh</th>{showFormula && <th>Công thức</th>}<th className="r">{data.current_label}</th><th className="r">{data.previous_label}</th></tr>
+            </thead>
+            <tbody>
+              {data.lines.map((l, i) => (
+                <tr key={i} className={l.bold ? 'b' : undefined}>
+                  <td style={{ paddingLeft: 8 + l.level * 16 }}>{l.name}</td>
+                  <td className="c">{l.code}</td>
+                  <td className="c muted">{l.note}</td>
+                  {showFormula && <td className="mono small muted">{l.formula}</td>}
+                  <td className="r">{money(l.current)}</td>
+                  <td className="r">{money(l.previous)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {data && <div className="muted small fs-note">{data.disclaimer}</div>}
+      </div>
+    </ReportFrame>
+  );
+}
+
+// ================================================================ Thuyết minh BCTC (B09)
+
+type NoteSection = { no: string; title: string; columns: string[]; note: string | null; rows: { label: string; values: (number | null)[]; bold: boolean; level: number }[] };
+type NoteTextPart = { key: string; no: string; title: string; content: string; is_default: boolean; after: boolean };
+type NotesResult = { title: string; year: number; texts: NoteTextPart[]; tables_part: { no: string; title: string }; sections: NoteSection[]; disclaimer: string };
+
+export function FinancialNotesScreen() {
+  const [params, setParams] = useState<Range>(presetRange('year'));
+  const { data, loading, ranAt, run } = useReport(() => get<NotesResult>('/reports/financial-notes', { from: params.from, to: params.to }));
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const money = (v: number | null) => (v === null ? '' : v < 0 ? `(${fmtMoney(-v)})` : v === 0 ? '-' : fmtMoney(v));
+  const q = `from=${params.from}&to=${params.to}`;
+  const file = (ext: string) => download(`/reports/financial-notes/${ext}?${q}`, `Thuyet_minh_BCTC_${params.to}.${ext}`).catch((e) => toast(errorText(e), 'error'));
+
+  const textBlock = (t: NoteTextPart) => (
+    <section key={t.key} className="note-section">
+      <h3>{t.no}. {t.title} {t.is_default && <span className="tag">gợi ý — chưa soạn</span>}</h3>
+      <div className="note-text">{t.content}</div>
+    </section>
+  );
+
+  return (
+    <ReportFrame screenKey="gl/fs-b09" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
+      actions={
+        <>
+          <button className="btn" disabled={!data || !can('voucher.post')} onClick={() => setEditing(true)}><FileText size={14} /> Soạn thuyết minh</button>
+          <button className="btn" disabled={!data} onClick={() => file('xlsx')}><Download size={14} /> Excel</button>
+          <button className="btn" disabled={!data} onClick={() => file('pdf')}><Printer size={14} /> PDF</button>
+        </>
+      }>
+      <div className="page-pad fs-page">
+        <div className="report-head">
+          <h2>THUYẾT MINH BÁO CÁO TÀI CHÍNH</h2>
+          <div className="muted">Từ ngày {fmtDate(params.from)} đến ngày {fmtDate(params.to)} · Mẫu B09-DN</div>
+        </div>
+        {data?.texts.filter((t) => !t.after).map(textBlock)}
+        {data && <h3 className="note-part">{data.tables_part.no}. {data.tables_part.title.toUpperCase()}</h3>}
+        {data?.sections.map((s) => (
+          <section key={s.no} className="note-section">
+            <h3>{s.no}. {s.title}</h3>
+            <div className="table-scroll">
+              <table className="fs-table">
+                <thead><tr><th />{s.columns.map((h) => <th key={h} className="r">{h}</th>)}</tr></thead>
+                <tbody>
+                  {s.rows.map((r, i) => (
+                    <tr key={i} className={r.bold ? 'b' : undefined}>
+                      <td style={{ paddingLeft: 8 + r.level * 16 }}>{r.label}</td>
+                      {r.values.map((v, k) => <td key={k} className="r">{money(v)}</td>)}
+                    </tr>
+                  ))}
+                  {s.rows.length === 0 && <tr><td colSpan={s.columns.length + 1} className="muted c">Không có số liệu.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            {s.note && <div className="muted small">{s.note}</div>}
+          </section>
+        ))}
+        {data?.texts.filter((t) => t.after).map(textBlock)}
+        {data && <div className="muted small fs-note">{data.disclaimer}</div>}
+      </div>
+      {editing && data && <NoteTextsDialog year={data.year} texts={data.texts} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); run(); }} />}
+    </ReportFrame>
+  );
+}
+
+function NoteTextsDialog(props: { year: number; texts: NoteTextPart[]; onClose: () => void; onSaved: () => void }) {
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(props.texts.map((t) => [t.key, t.content])));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function save() {
+    setBusy(true);
+    setErr('');
+    try {
+      await put('/reports/financial-notes/texts', { year: props.year, items: props.texts.map((t) => ({ key: t.key, content: values[t.key] ?? '' })) });
+      toast('Đã lưu thuyết minh.');
+      props.onSaved();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title={`Soạn thuyết minh năm ${props.year}`} onClose={props.onClose} width={760}
+      footer={<><span className="text-err small">{err}</span><button className="btn" onClick={props.onClose}>Đóng</button><button className="btn btn-primary" disabled={busy} onClick={save}>Lưu</button></>}>
+      <div className="muted small">Mỗi dòng là một đoạn. Thay các chỗ [...] bằng thông tin của doanh nghiệp. Xoá trắng một phần để trở về nội dung gợi ý.</div>
+      {props.texts.map((t) => (
+        <label key={t.key} className="fld note-field">
+          <span className="section-title">{t.no}. {t.title}</span>
+          <textarea className="inp note-textarea" rows={t.key === 'policies' ? 8 : 5} value={values[t.key] ?? ''} onChange={(e) => setValues({ ...values, [t.key]: e.target.value })} />
+        </label>
+      ))}
+    </Dialog>
+  );
+}
+
+// ================================================================ Thuế GTGT
+
+type VatRow = {
+  voucher_id: number; voucher_type: string; voucher_no: string; voucher_date: string; invoice_series: string | null; invoice_no: string | null;
+  invoice_date: string | null; partner_name: string | null; tax_code: string | null; description: string | null; vat_rate: number | null; net: number; vat: number; manual: boolean;
+};
+type VatList = { rows: VatRow[]; groups: { vat_rate: number | null; net: number; vat: number; count: number }[]; total_net: number; total_vat: number };
+
+const rateLabel = (r: VatRow) => (r.manual ? (r.vat_rate === null ? 'Ghi tay' : `${r.vat_rate}% · tay`) : r.vat_rate === null ? 'KCT' : `${r.vat_rate}%`);
+
+export function VatListScreen({ side }: { side: 'out' | 'in' }) {
+  const [params, setParams] = useState<Range>(presetRange('month'));
+  const { data, loading, ranAt, run } = useReport(() => get<VatList>('/tax/vat-list', { side, from: params.from, to: params.to }));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [side]);
+
+  const columns = useMemo<Column<VatRow>[]>(() => [
+    { key: 'invoice_series', title: 'Ký hiệu HĐ', width: 90 },
+    { key: 'invoice_no', title: 'Số hoá đơn', width: 96 },
+    { key: 'invoice_date', title: 'Ngày hoá đơn', type: 'date', width: 96, value: (r) => r.invoice_date ?? r.voucher_date },
+    { key: 'partner_name', title: side === 'out' ? 'Tên người mua' : 'Tên người bán', width: 240 },
+    { key: 'tax_code', title: 'Mã số thuế', width: 110 },
+    { key: 'description', title: 'Mặt hàng, diễn giải', width: 200 },
+    { key: 'net', title: 'Doanh số chưa thuế', type: 'money', width: 132, total: true },
+    { key: 'vat_rate', title: 'Thuế suất', width: 76, align: 'center', value: rateLabel },
+    { key: 'vat', title: 'Thuế GTGT', type: 'money', width: 120, total: true },
+    { key: 'voucher_no', title: 'Số chứng từ', width: 104, render: (r) => <span className="link">{r.voucher_no}</span> },
+  ], [side]);
+
+  return (
+    <ReportFrame screenKey={'tax/vat-' + side} params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}>
+      <div className="split">
+        <div className="report-head">
+          <h2>{side === 'out' ? 'BẢNG KÊ HOÁ ĐƠN, CHỨNG TỪ HÀNG HOÁ, DỊCH VỤ BÁN RA' : 'BẢNG KÊ HOÁ ĐƠN, CHỨNG TỪ HÀNG HOÁ, DỊCH VỤ MUA VÀO'}</h2>
+          <div className="muted">Từ ngày {fmtDate(params.from)} đến ngày {fmtDate(params.to)} · chứng từ đã ghi sổ; hàng trả lại ghi âm</div>
+          {data && (
+            <div className="vat-groups">
+              {data.groups.map((g) => (
+                <span key={String(g.vat_rate)} className="badge">
+                  {g.vat_rate === null ? 'Không chịu thuế / ghi tay' : `Thuế suất ${g.vat_rate}%`}: {fmtMoney(g.net)} · thuế {fmtMoney(g.vat)}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="split-fill">
+          <DataGrid
+            rows={data?.rows ?? []}
+            columns={columns}
+            rowKey={(r) => `${r.voucher_id}-${r.vat_rate}-${r.manual}-${r.description}`}
+            loading={loading}
+            onOpen={(r) => openVoucher(r.voucher_id, r.voucher_type)}
+            storageKey={'vat-' + side}
+            exportName={`Bang ke ${side === 'out' ? 'ban ra' : 'mua vao'} ${params.from}_${params.to}`}
+            defaultPageSize={500}
+            emptyText="Không có hoá đơn trong kỳ"
+          />
+        </div>
+      </div>
+    </ReportFrame>
+  );
+}
+
+const VAT_LINES: { code: string; name: string; bold?: boolean; level?: number }[] = [
+  { code: '22', name: 'Thuế GTGT còn được khấu trừ kỳ trước chuyển sang' },
+  { code: '', name: 'Kê khai thuế GTGT phải nộp ngân sách nhà nước', bold: true },
+  { code: '', name: 'I. Hàng hoá, dịch vụ mua vào trong kỳ', bold: true },
+  { code: '23', name: 'Giá trị và thuế GTGT của hàng hoá, dịch vụ mua vào', level: 1 },
+  { code: '24', name: 'Thuế GTGT của hàng hoá, dịch vụ mua vào', level: 1 },
+  { code: '25', name: 'Tổng số thuế GTGT được khấu trừ kỳ này', level: 1 },
+  { code: '', name: 'II. Hàng hoá, dịch vụ bán ra trong kỳ', bold: true },
+  { code: '26', name: 'Hàng hoá, dịch vụ bán ra không chịu thuế GTGT', level: 1 },
+  { code: '27', name: 'Hàng hoá, dịch vụ bán ra chịu thuế GTGT ([27]=[29]+[30]+[32])', level: 1 },
+  { code: '28', name: 'Thuế GTGT của hàng hoá, dịch vụ bán ra ([28]=[31]+[33])', level: 1 },
+  { code: '29', name: 'Hàng hoá, dịch vụ bán ra chịu thuế suất 0%', level: 2 },
+  { code: '30', name: 'Hàng hoá, dịch vụ bán ra chịu thuế suất 5% — doanh số', level: 2 },
+  { code: '31', name: 'Hàng hoá, dịch vụ bán ra chịu thuế suất 5% — thuế', level: 2 },
+  { code: '32', name: 'Hàng hoá, dịch vụ bán ra chịu thuế suất 8%, 10% — doanh số', level: 2 },
+  { code: '33', name: 'Hàng hoá, dịch vụ bán ra chịu thuế suất 8%, 10% — thuế', level: 2 },
+  { code: '34', name: 'Tổng doanh thu hàng hoá, dịch vụ bán ra ([34]=[26]+[27])', level: 1 },
+  { code: '35', name: 'Tổng thuế GTGT của hàng hoá, dịch vụ bán ra ([35]=[28])', level: 1 },
+  { code: '36', name: 'Thuế GTGT phát sinh trong kỳ ([36]=[35]−[25])', bold: true },
+  { code: '', name: 'III. Xác định nghĩa vụ thuế', bold: true },
+  { code: '40a', name: 'Thuế GTGT phải nộp của hoạt động sản xuất kinh doanh trong kỳ', level: 1 },
+  { code: '40', name: 'Thuế GTGT còn phải nộp trong kỳ', level: 1, bold: true },
+  { code: '41', name: 'Thuế GTGT chưa khấu trừ hết kỳ này', level: 1 },
+  { code: '43', name: 'Thuế GTGT còn được khấu trừ chuyển kỳ sau', level: 1, bold: true },
+];
+
+export function VatReturnScreen() {
+  const [params, setParams] = useState<Range>(presetRange('month'));
+  const { data, loading, ranAt, run } = useReport(() =>
+    get<{ values: Record<string, number>; warnings: string[]; note: string }>('/tax/vat-return', { from: params.from, to: params.to }),
+  );
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <ReportFrame screenKey="tax/vat-return" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
+      actions={<>
+        <button className="btn" onClick={() => drillTo('tax/vat-out', {})}><FileText size={14} /> Bảng kê bán ra</button>
+        <button className="btn" onClick={() => drillTo('tax/vat-in', {})}><FileText size={14} /> Bảng kê mua vào</button>
+        <button className="btn" disabled={!data} title="Tệp XML để nhập vào phần mềm hỗ trợ kê khai; chỉ cho đúng một tháng hoặc một quý"
+          onClick={() => download(`/tax/vat-return/xml?from=${params.from}&to=${params.to}`, `01GTGT_${params.from}_${params.to}.xml`).catch((e) => toast(errorText(e), 'error'))}>
+          <Download size={14} /> Xuất XML
+        </button>
+      </>}
+    >
+      <div className="page-pad fs-page">
+        <div className="report-head">
+          <h2>TỜ KHAI THUẾ GIÁ TRỊ GIA TĂNG (mẫu 01/GTGT — bản nháp)</h2>
+          <div className="muted">Kỳ tính thuế từ {fmtDate(params.from)} đến {fmtDate(params.to)} · phương pháp khấu trừ</div>
+        </div>
+        {data?.warnings.map((w) => <div key={w} className="check-strip err"><AlertTriangle size={14} /> {w}</div>)}
+        {data && (
+          <table className="fs-table">
+            <thead><tr><th>Chỉ tiêu</th><th className="c w-60">Mã</th><th className="r">Số tiền</th></tr></thead>
+            <tbody>
+              {VAT_LINES.map((l, i) => (
+                <Fragment key={i}>
+                  <tr className={l.bold ? 'b' : undefined}>
+                    <td style={{ paddingLeft: 8 + (l.level ?? 0) * 16 }}>{l.name}</td>
+                    <td className="c">{l.code && `[${l.code}]`}</td>
+                    <td className="r">{l.code ? fmtMoney(data.values[l.code] ?? 0) : ''}</td>
+                  </tr>
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {data && <div className="muted small fs-note">{data.note}</div>}
+      </div>
+    </ReportFrame>
+  );
+}

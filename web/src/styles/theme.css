@@ -1,0 +1,88 @@
+/* Bảng màu dùng chung với HRM Scarlet Sails — skin "Xanh rêu" (mặc định), font Roboto. */
+:root {
+  --top-nav: #1f2a16;
+  --top-nav-2: #26331b;
+  --brand: #6b7f3a;
+  --primary: #55692e;
+  --primary-dark: #435323;
+  --primary-light: #f1f4e9;
+  --primary-soft: #dfe6cc;
+  --primary-on-dark: #9bb366;
+
+  --bg: #ffffff;
+  --panel: #ffffff;
+  --panel-soft: #f8f9f4;
+  --border: #e4e6ec;
+  --border-light: #eeeff3;
+  --border-strong: #d3d6de;
+  --text: #10141c;
+  --muted: #5f6875;
+  --muted-strong: #3c4350;
+  --row-alt: #f4f6f8;
+  --row-hover: #eef2e4;
+  --row-sel: #e1e9cc;
+
+  --ok: #2f7d32;
+  --ok-bg: #e8f3e8;
+  --warn: #a15c00;
+  --warn-bg: #fff4e0;
+  --err: #b42318;
+  --err-bg: #fdecea;
+
+  --input-bg: #ffffff;
+  --row-total: #f0f3e7;
+  --primary-hover: var(--primary-dark);
+  --series-1: #5e7d1c;   /* doanh thu */
+  --series-2: #3d6fb8;   /* chi phí */
+  --placeholder: #a5acb8;
+
+  --radius: 6px;
+  --shadow: 0 8px 28px rgba(16, 20, 28, 0.14);
+  --font: 'Roboto', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/*
+ * Giao diện tối (html[data-theme='dark']): cùng sắc xanh rêu, nền xám than. --primary-dark dùng làm MÀU CHỮ trên nền nhạt
+ * nên ở nền tối đổi sang xanh sáng; nền nút chính khi rê chuột dùng --primary-hover.
+ * Màu biểu đồ: 2 chuỗi sáng hơn để đủ tương phản trên nền tối, vẫn phân biệt được với người mù màu (xanh lá ↔ xanh dương, khác độ sáng).
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --top-nav: #12170d;
+  --top-nav-2: #182011;
+  --brand: #6b7f3a;
+  --primary: #6f8a3c;
+  --primary-dark: #b9cf86;
+  --primary-light: #263019;
+  --primary-soft: #34421f;
+  --primary-on-dark: #a9c46f;
+  --primary-hover: #7f9c48;
+
+  --bg: #12161b;
+  --panel: #1a1f26;
+  --panel-soft: #20262e;
+  --border: #2c333d;
+  --border-light: #252b34;
+  --border-strong: #3a424e;
+  --text: #e4e7eb;
+  --muted: #98a1ad;
+  --muted-strong: #c0c7d1;
+  --row-alt: #1e242c;
+  --row-hover: #263022;
+  --row-sel: #33421f;
+  --row-total: #24301a;
+  --input-bg: #14191f;
+  --placeholder: #6c7582;
+
+  --ok: #6cc070;
+  --ok-bg: #1d3320;
+  --warn: #e0a44a;
+  --warn-bg: #3a2c14;
+  --err: #f07a6e;
+  --err-bg: #3d1d1a;
+
+  --series-1: #a3c25e;
+  --series-2: #7aa7ec;
+
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+}

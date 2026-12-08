@@ -1,0 +1,69 @@
+# Triển khai Scarlet Sails ERP lên máy chủ Linux
+
+Máy chủ Ubuntu 22.04/24.04 (hoặc Debian 12) với: ASP.NET Core Runtime 10, PostgreSQL 17, nginx. API chạy dịch vụ systemd
+`scarletsails-erp` ở `127.0.0.1:5190`, nginx phục vụ web và chuyển `/api/` sang API.
+
+## 1. Đóng gói (máy dev, Windows)
+
+```powershell
+git status                                   # gói lấy từ cây làm việc — đừng để phần sửa dở
+powershell -File deploy/build.ps1            # chạy test rồi đóng gói; -SkipTests để bỏ test
+```
+
+Kết quả `out/scarletsails-erp-<ngày giờ>.tar.gz` gồm `api/` (linux-x64, cần runtime trên máy chủ), `web/`, `deploy/`.
+Máy chặn chạy script PowerShell thì chạy từng bước như trong `build.ps1` (dotnet publish, `npm run build`, tar).
+
+## 2. Chuẩn bị máy chủ (một lần)
+
+```bash
+sudo apt install -y nginx postgresql-17 aspnetcore-runtime-10.0     # tuỳ nguồn gói của bản phân phối
+sudo -u postgres psql -c "create user erp with password 'MẬT_KHẨU_MẠNH'"
+sudo -u postgres psql -c "create database scarletsails_erp owner erp encoding 'UTF8' template template0"
+```
+
+## 3. Cài lần đầu
+
+```bash
+mkdir erp && tar -xzf scarletsails-erp-*.tar.gz -C erp && cd erp/deploy
+sudo ./install.sh --server-name erp.congty.vn     # lần 1: tạo /etc/scarletsails-erp/erp.env (có sẵn Jwt__Key ngẫu nhiên) rồi dừng
+sudo nano /etc/scarletsails-erp/erp.env           # sửa ConnectionStrings__Erp (mật khẩu ở bước 2), Seed__AdminPassword, Seed__CompanyName
+sudo ./install.sh --server-name erp.congty.vn     # lần 2: cài và chạy
+sudo certbot --nginx -d erp.congty.vn             # bật HTTPS
+```
+
+Lần đầu API tự tạo bảng, tài khoản `admin` (mật khẩu `Seed__AdminPassword`, để trống thì sinh ngẫu nhiên — xem
+`journalctl -u scarletsails-erp | grep admin`) và một đơn vị với hệ thống tài khoản mẫu. Đổi mật khẩu admin ngay khi vào.
+
+## 4. Cập nhật bản mới
+
+```bash
+mkdir erp-new && tar -xzf scarletsails-erp-*.tar.gz -C erp-new && cd erp-new/deploy
+sudo ./install.sh
+```
+
+`install.sh` sao lưu CSDL trước, chép bản mới vào `/opt/scarletsails-erp/releases/<ngày giờ>`, đổi `current`, khởi động lại và
+kiểm `/health`; không chạy được thì tự quay lại bản trước. Giữ 5 bản gần nhất. Quay lại tay: `sudo ./install.sh --rollback`
+(nếu bản mới đã chạy migration đổi CSDL, khôi phục bản sao lưu ngay trước cập nhật — mục 5).
+
+## 5. Sao lưu, khôi phục
+
+- Tự động 01:30 hằng đêm (`/etc/cron.d/scarletsails-erp-backup`), giữ 14 ngày ở `/var/backups/scarletsails-erp`,
+  nhật ký `/var/log/scarletsails-erp-backup.log`. Mỗi bản được đọc lại (`pg_restore --list`) trước khi giữ.
+- Sao lưu tay: `sudo ENV_FILE=/etc/scarletsails-erp/erp.env scarletsails-erp-backup`.
+- **Nên chép thư mục sao lưu ra máy khác** (rsync / ổ mạng) — sao lưu cùng máy không chống được hỏng ổ đĩa.
+- Khôi phục vào CSDL mới (không ghi đè CSDL đang chạy):
+  ```bash
+  sudo ENV_FILE=/etc/scarletsails-erp/erp.env ./restore-db.sh /var/backups/scarletsails-erp/scarletsails_erp_<…>.dump scarletsails_erp_khoiphuc
+  ```
+  Kiểm số liệu, rồi sửa `Database=` trong `ConnectionStrings__Erp` và `sudo systemctl restart scarletsails-erp`.
+
+## 6. Theo dõi
+
+- `systemctl status scarletsails-erp`, `journalctl -u scarletsails-erp -f`
+- `curl http://127.0.0.1:5190/health`
+- Thư điện tử (nhắc việc CRM, gửi hoá đơn): cấu hình trong phần mềm (Hệ thống › Cấu hình thư điện tử); mật khẩu SMTP đặt bằng
+  biến trong `erp.env` theo tên ghi ở màn cấu hình, rồi `systemctl restart scarletsails-erp`.
+
+## Bí mật
+
+Không có mật khẩu / khoá nào trong repo hay trong gói: mọi bí mật nằm ở `/etc/scarletsails-erp/erp.env` (quyền 600) trên máy chủ.

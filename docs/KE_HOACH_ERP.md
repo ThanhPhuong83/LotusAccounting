@@ -1,0 +1,23 @@
+# Kế hoạch phát triển Scarlet Sails ERP
+
+Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch toán vào lõi kế toán** (bảng `vouchers`,
+`voucher_lines`, `ledger_entries`), nên sổ sách và báo cáo tài chính dùng chung một nguồn số liệu.
+
+| Đợt | Phạm vi | Trạng thái |
+|---|---|---|
+| 1 | Lõi kế toán: hệ thống, danh mục, Tiền, Phải thu, Phải trả (công nợ từ chứng từ), Tổng hợp, sổ sách, bảng cân đối phát sinh | **Đã xong (07/12/2026)** |
+| 2 | Bán hàng (đơn hàng, hoá đơn bán, giá bán, chiết khấu, trả lại), Mua hàng (đơn mua, hoá đơn mua, chi phí mua), Tồn kho (vật tư, kho, nhập/xuất/chuyển, giá vốn bình quân) | **Đã xong (07/12/2026)**; ngoại tệ + phân bổ chi phí mua + đánh giá tỷ giá + bảng giá + FIFO/đích danh + trả lại theo gốc + chi phí mua về sau + chuyển kho mang lô xong 08/12/2026 |
+| 3 | Báo cáo tài chính theo mẫu (B01, B02, B03 trực tiếp/gián tiếp, thuyết minh), bút toán kết chuyển cuối kỳ tự động, Thuế (bảng kê GTGT, tờ khai), Tài sản (TSCĐ, CCDC, khấu hao/phân bổ), Giá thành | **Đã xong (07–08/12/2026)** — còn: kế toán trưởng rà công thức theo TT99, thử nhập XML tờ khai vào phần mềm kê khai |
+| 4a | Dự án + ngân sách (so sánh thực hiện), CRM (cơ hội, hoạt động, lập đơn hàng), kết nối HRM (lương → chứng từ LG qua Excel hoặc API có khoá), kết xuất Excel phía máy chủ | **Đã xong (07/12/2026)** |
+| 4b | Hoá đơn điện tử (dựng khung: XML, trạng thái, lớp kết nối nhà cung cấp — chưa nối), trợ lý AI tra cứu số liệu, kết xuất PDF phía máy chủ | **Đã xong (07/12/2026)**: HĐĐT khung, trợ lý AI, PDF — còn: nối nhà cung cấp thật, HĐ điều chỉnh/thay thế, ký số |
+| Hoàn thiện kế toán | B03 gián tiếp, B09 (bảng số liệu), kết chuyển 4212→4211, khấu hao theo ngày, chứng từ ghi tăng/giảm tài sản, thuế suất dòng thuế ghi tay | **Đã xong (08/12/2026)** |
+| Phần còn lại đợt 3 | Dự phòng B01 theo loại, B03 gián tiếp bỏ mua TSDH chưa trả; TSCĐ liên kết chứng từ mua, đánh giá lại, điều chuyển; giá thành theo vụ việc / phân bước / hệ số / định mức / dở dang NVL; B09 phần lời + vốn CSH nhiều cột (có năm trước) + Excel/PDF; XML tờ khai 01/GTGT | **Đã xong (08/12/2026)** — XML cần thử nhập vào phần mềm kê khai |
+| Hoàn thiện sau đợt 4 | Giá xuất theo từng kho, FIFO trả lại theo lô gốc; email + nhắc việc CRM; người phụ trách CRM; TK khấu trừ lương; lãi lỗ dự án không trùng 62x; HĐĐT thay thế / điều chỉnh / chọn ngày lập / gửi email; in PDF chứng từ + BCTC theo mẫu; bộ triển khai Linux + sao lưu; giao diện tối | **Đã xong (08/12/2026)** — còn: nối nhà cung cấp HĐĐT thật + ký số, HRM gửi lương, cài thử máy chủ thật |
+
+## Việc cần chốt trước khi dùng số liệu thật
+
+- Kế toán trưởng rà soát hệ thống tài khoản mẫu (`Sql/002_account_template.sql`) theo chế độ kế
+  toán đang áp dụng (TT99/2025 thay TT200 từ 01/01/2026); thêm TK chi tiết như 131111, 331111 nếu cần.
+- Mẫu in phiếu thu/chi đang theo bố cục phổ biến (01-TT, 02-TT) — cần đối chiếu mẫu đơn vị dùng.
+- Công thức chỉ tiêu B01/B02/B03 đang theo bố cục TT200 phổ biến — kế toán trưởng rà theo TT99 (bật "Hiện công thức"
+  trên màn báo cáo để xem). Tờ khai GTGT là bản nháp đối chiếu, nộp qua phần mềm kê khai của cơ quan thuế.

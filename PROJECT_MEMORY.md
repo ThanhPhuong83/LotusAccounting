@@ -1,0 +1,166 @@
+# PROJECT MEMORY — Scarlet Sails ERP
+
+## Kiến trúc
+- Repo riêng, độc lập với HRM (`D:\Aplication\Lotus-System`); chỉ dùng chung công nghệ + bảng màu.
+- API .NET 10 minimal API, Npgsql + Dapper (không EF). JSON **snake_case** cả vào lẫn ra
+  (trùng tên cột → dòng Dapper động trả thẳng). `DefaultTypeMap.MatchNamesWithUnderscores = true`.
+- Npgsql 10 trả cột `date` là `DateOnly`: đọc vào thuộc tính `DateTime` phải ép `::timestamp` trong SQL;
+  record dùng constructor → đặt bí danh cột trùng tên tham số (`as "IsDetail"`).
+- Migration: `Sql/*.sql` nhúng dll, chạy theo tên, ghi `schema_migrations`, khoá advisory.
+- Đa đơn vị: header `X-Company-Id`, nhóm endpoint `.CompanyScope()` kiểm quyền vào đơn vị.
+- Quyền: mã quyền trong `roles.permissions` → claim `perm` trong JWT; `.RequirePerm(...)`. `is_admin` có mọi quyền.
+
+## Kế toán
+- Số dư tại ngày D = `opening_balances` (tại `companies.start_date`) + `ledger_entries` trước D.
+  Không có bút toán chuyển số dư năm.
+- Ghi sổ: mỗi dòng chứng từ → 2 dòng sổ cái (bên Nợ, bên Có). Nháp không vào sổ cái.
+- Chỉ hạch toán vào TK chi tiết (không có TK con). TK `track_partner` bắt buộc đối tượng.
+- Bảng cân đối phát sinh tách dư Nợ/Có theo từng đối tượng với TK theo dõi đối tượng, rồi cộng lên TK cha
+  (`Domain/TrialBalance.cs`). Lưới web dùng `externalTotals` vì có dòng cha + con.
+
+## Mua, bán, kho (đợt 2)
+- Chứng từ hàng hoá dùng chung bảng `vouchers` (loại HD/TL/MH/TM/NK/XK/CK, `Domain/Trade.cs`), dòng hàng ở
+  `trade_lines`. Chỉ thao tác qua `/api/trade-vouchers` — `/api/vouchers` từ chối sửa/xoá/ghi sổ loại này.
+- `TradeService.RebuildAsync` dựng lại từ dòng hàng: giá vốn → `voucher_lines` (cả nháp, là bút toán dự kiến)
+  → khi ghi sổ thêm `stock_entries` + `ledger_entries`. Sửa/ghi sổ/tính giá đều đi qua hàm này.
+- Giá vốn bình quân theo mặt hàng toàn đơn vị (mọi kho). Khi ghi sổ: bình quân tức thời đến ngày hạch toán;
+  "Tính giá xuất kho": bình quân tháng = (đầu tháng + MH/NK − TM) / SL, áp cho HD/TL/XK/CK đã ghi sổ.
+- Tồn không được âm theo từng kho ở bất kỳ ngày nào (`EnsureNoNegativeStock`, cộng theo ngày) — kiểm cả
+  khi xoá/bỏ ghi sổ chứng từ nhập và khi sửa tồn đầu kỳ.
+- TK mặc định theo loại hàng: kho 1561/152/155/153, doanh thu 5111/5112/5113, giá vốn 632; thuế 33311/1331;
+  trả lại hàng bán Nợ 5212. Đợt 2 chỉ VND.
+- Web: `screens/trade/*`; mở chứng từ hàng hoá từ sổ sách bằng `openTradeVoucher` (drill `{select}`),
+  lập phiếu thu/chi từ hoá đơn bằng drill `{prefill}` vào `VoucherScreen`.
+
+## Cuối kỳ, BCTC, thuế, tài sản (đợt 3)
+- **Chứng từ hệ thống KH/PB/GT/KT/KC** (`VoucherTypeDef.System`):
+  - Do `PeriodEndService` lập: ngày cuối tháng, ghi sổ ngay.
+  - Mỗi (việc, tháng) một dòng `period_jobs`; chạy lại = xoá chứng từ cũ rồi lập lại.
+  - `/vouchers` từ chối sửa/xoá/ghi sổ chúng; phiếu NK giá thành (`period_jobs.voucher2_id`) cũng bị
+    `/trade-vouchers` từ chối.
+- **Trạng thái "cần chạy lại"**: so "dấu vân tay" các dòng bút toán dự kiến (`detail.sig`), không so tổng tiền
+  (kết chuyển thêm chi phí thì tổng không đổi). Lần chạy cũ chưa có sig thì so tổng.
+- **Khấu hao/phân bổ luỹ kế** = `accumulated_opening` + `depreciation_lines`.
+  - Đã chạy tháng sau thì không chạy lại/huỷ được tháng trước.
+  - Đã trích thì không đổi loại / ngày bắt đầu / hao mòn trước, cũng không xoá được (nhập ngày ghi giảm).
+- **BCTC** = mẫu chỉ tiêu + công thức (`Domain/FinancialReports.cs`): D/C/DP/CP số dư, PD/PC phát sinh (bỏ KC),
+  CF/CFO dòng tiền theo TK đối ứng, `[mã]`.
+  - Số dư B01 chỉ tách theo đối tượng ở TK `track_partner`, nếu không thì dòng sổ có đối tượng (3331, 511 của
+    hoá đơn) và bút toán KT/KC không đối tượng sẽ lệch hai bên.
+  - Mẫu chỉ tiêu theo bố cục TT200 phổ biến, chưa rà TT99.
+- **Tờ khai GTGT**: thuế đầu vào kỳ trước chuyển sang = dư Nợ 133 trước kỳ; KT/KC không tính là phát sinh thuế.
+
+## Dự án, ngân sách, CRM, lương (đợt 4a)
+- **Dự án = `jobs`** (vụ việc). Lãi lỗ dự án đọc `ledger_entries.job_id`, bỏ KC: doanh thu `^(511|515|711)` Có − Nợ,
+  chi phí `^(62|63|64|811)` Nợ − Có. Gắn dự án ở cả 621/622/627 lẫn 632 sẽ tính trùng chi phí.
+- **Ngân sách**: `budget_lines.account` có thể là TK cấp trên — thực hiện cộng mọi TK bắt đầu bằng mã đó.
+  Mỗi (đơn vị, năm) chỉ một bản `is_active`. `BudgetRules.Actual`: TK loại 5, 7 lấy Có − Nợ, còn lại Nợ − Có.
+- **Lương → chứng từ LG** (hệ thống, `/vouchers` từ chối sửa): mỗi (đơn vị, năm, tháng) một `payroll_batches`;
+  nhận lại = xoá chứng từ cũ (kỳ phải mở) rồi lập lại, khoá advisory. Bộ phận so khớp sau trim + upper.
+  Thực lĩnh nếu gửi kèm phải = thu nhập − khấu trừ (lệch > 1đ bị từ chối).
+- **HRM gửi lương**: `POST /api/integrations/payroll` không dùng phiên đăng nhập, header `X-Api-Key`
+  (`ssk_` + 48 hex, lưu SHA-256, scope `payroll`); đơn vị lấy theo khoá. Thân như `POST /api/payroll/batches`.
+- **CRM**: thẻ cơ hội gắn đơn đặt hàng qua drill `sales/orders` `{prefill:{partner_id, description, opportunity_id}}`
+  → sau khi lưu đơn gọi `/crm/opportunities/{id}/link-order` (stage won). Không xoá cơ hội đã có đơn.
+- **Excel**: `Infrastructure/Excel.cs` (ClosedXML). Ghi chuỗi luôn dạng văn bản + `IncludeQuotePrefix` khi mở đầu
+  `=+-@` (chống chèn công thức); `ReadTable` dò dòng tiêu đề trong 10 dòng đầu, so tên cột bỏ dấu.
+  Web: `exportXlsx()` / `download()` / `upload()` trong `lib/api.ts`; DataGrid gửi dòng đang lọc.
+
+## Hoá đơn điện tử, trợ lý AI (đợt 4b)
+- **HĐĐT**: một bản còn hiệu lực / chứng từ HD (unique `where status <> 'cancelled'`); số = max + 1 theo (đơn vị, mẫu,
+  ký hiệu) trong khoá advisory `7_428_500 + companyId`. Phát hành ghi `vouchers.invoice_series = mẫu + ký hiệu`,
+  `invoice_no` 8 số, `invoice_date`; huỷ thì xoá 3 trường đó. Draft/lỗi: "huỷ" = xoá dòng.
+  `EInvoiceService.EnsureVoucherEditable` chặn sửa / bỏ ghi sổ / xoá HD khi sent/issued/accepted; xoá còn bị chặn nếu
+  đã từng có HĐĐT bị huỷ (giữ dấu vết số đã dùng).
+- **Nhà cung cấp**: `IEInvoiceProvider` (Issue/GetStatus/Cancel). `sandbox` chỉ ở môi trường test: ký hiệu bắt đầu C
+  → accepted + mã CQT giả, K → issued. Mật khẩu thật đọc từ biến môi trường có tên ở `einvoice_settings.secret_env`.
+- **Trợ lý**: `AssistantService` — Messages API (không dùng Managed Agents vì công cụ đọc Postgres nội bộ).
+  Model `claude-opus-5-5`, effort medium, beta `server-side-fallback-2026-07-01` + `fallbacks: default`.
+  Khoá: `ANTHROPIC_API_KEY` hoặc `Assistant__ApiKey`; `Assistant__BaseUrl` chỉ để trỏ proxy / máy giả lập.
+  `ai_messages.content` lưu NGUYÊN khối trả về (kể cả thinking có chữ ký) để gửi lại đúng; `display` là chữ hiển thị.
+  Công cụ chạy trong giao dịch read-only + `statement_timeout` 15s, kết quả cắt 40k ký tự; sai tham số → `is_error`.
+- Máy giả lập Messages API để thử không tốn tiền: script node nhỏ trả thinking + tool_use, kiểm chữ ký và tool_use_id
+  ở lượt sau; chạy API với `Assistant__ApiKey=mock-key Assistant__BaseUrl=http://localhost:5199`.
+
+## Kết xuất PDF
+- `Infrastructure/Pdf.cs` (PDFsharp-MigraDoc **ghim [6.2.4]**: 6.5.0+ là AGPL-3.0 và tự kiểm giấy phép khi chạy —
+  `PdfSharpLicenseException`). Font: `RobotoFontResolver` trả Roboto nhúng (`font.Roboto-*.ttf`) cho MỌI họ font;
+  đặt một lần qua `Pdf.EnsureFonts()` (PDFsharp không cho đặt lại resolver).
+- Khổ ngang: đặt `PageWidth/PageHeight` trực tiếp; `Orientation.Landscape` của MigraDoc chỉ gắn /Rotate.
+- Ngày / số trong chữ PDF phải định dạng `CultureInfo.InvariantCulture` (máy dev đổi "/" thành "-").
+- `POST /export/pdf` nhận đúng `XlsxRequest` như Excel. Bản thể hiện HĐĐT đọc lại XML đã lưu, trạng thái lấy từ CSDL.
+- Test đọc PDF bằng PdfPig `ContentOrderTextExtractor.GetText(page)` (page.Text dính dòng). Xem ảnh: pypdfium2 có sẵn.
+
+## Máy dev
+- Postgres riêng: `C:/temp/erp-pg`, cổng 55700, DB `erp_dev`, trust. API 5190, web 5180.
+
+## Mua bán ngoại tệ (08/12/2026)
+- Chứng từ hàng hoá: `vouchers.currency/exchange_rate`; `trade_lines.amount/vat_amount` là NGUYÊN TỆ, `net_vnd/vat_vnd` là VND
+  quy đổi từng dòng (`TradeRules.Convert`); mọi báo cáo VND (bảng kê, thuế, lãi gộp, trợ lý) đọc net_vnd/vat_vnd. Chỉ HD/TL/MH/TM
+  (`TradeTypes.AllowsForeignCurrency`). Giá kho/giá vốn chỉ VND.
+- `Posting.AmountFc` = 0 với giá vốn, chi phí mua → khi ghi sổ dòng `amount = 0` trong chứng từ ngoại tệ có
+  `ledger_entries.currency = 'VND'` (VoucherService). Đừng bỏ: bước đánh giá tỷ giá coi số dư nguyên tệ 0 mà VND ≠ 0 là
+  chênh lệch đã thực hiện.
+- Chi phí mua `trade_costs` (chỉ MH, VND) phân bổ bằng `TradeRules.AllocateCosts` vào `extra_cost`; giá nhập = net_vnd + extra_cost.
+- Việc cuối kỳ `fx` (chứng từ TG, VND): nhóm theo TK × đối tượng (nếu TK theo dõi đối tượng) × loại tiền; sau khi chạy gắn
+  `ledger_entries.currency` theo nhóm (`TagLedgerCurrency`) để lần sau đọc đúng số dư VND đã điều chỉnh. Danh sách TK trong
+  regex ở `PeriodEndService` (111/112/113/128/131/136/138/141/244/331/336/338/341/344).
+- BCTC: chứng từ TG có đối ứng giả `#FX` (Movements) → B03 dòng 61 `CFA(#FX)`; B03I dòng 04 = −61, dòng 05 cộng lại `PC(515@#FX)`.
+
+## Hoàn tất đợt 2 (08/12/2026)
+- `trade_lines.source_line_id` một cột nhiều nghĩa: TL→dòng HD, TM→dòng MH, CP→dòng MH/NK, dòng xuất đích danh (HD/XK/TM)→lô
+  (MH/NK/TL); `source_opening_id`→lô tồn đầu. Mọi sửa/xoá/bỏ ghi sổ chứng từ có dòng bị trỏ tới đều chặn (`EnsureNotReferenced`).
+- FIFO: lớp = tồn đầu + dòng nhập MH/NK/TL theo (ngày, id); đã tiêu = SL xuất HD/XK/TM trước (ngày, id).
+  Giá = `CumulativeValue(đã tiêu+SL) − CumulativeValue(đã tiêu)`. CK (FIFO) lấy giá đơn vị kế tiếp, không tính là tiêu hao.
+- CP: dòng = bản sao dòng gốc, `stock_entries` chỉ giá trị (qty 0) = phần VÀO KHO; thuế chi phí lưu `voucher_lines.vat_rate/vat_base`
+  → bảng kê qua truy vấn thuế ghi tay. Từ 010: `sold_qty` = SL dòng nguồn đã xuất trước CP (`SoldBefore`), `expensed_cost` = phần
+  vào 632 (`TradeRules.ExpensedPart`); lô/lớp FIFO dùng `TradeRules.LotLayers(qty, value, [(sold_qty, value_in)])` — chi phí chỉ rải
+  cho đơn vị sau sold_qty, nên tính lại lần bán trước KHÔNG đổi (đừng quay về cộng cả chi phí vào lớp: sẽ trùng với 632).
+  `sold_qty` chỉ phụ thuộc số lượng → Tính lại giá vốn dựng lại CP trước khi tính bình quân.
+- TM: giá trị kho = đích danh / FIFO / giá dòng MH gốc (bình quân) / tiền hàng (bình quân không gốc); chênh lệch với NetVnd vào 632.
+- Lô đích danh theo kho: view `lot_moves` (nhập lô + CK vào đã ghi sổ − CK ra − xuất có lô, kể cả nháp); `EnsureLotBalances`
+  gọi sau lưu/xoá/ghi sổ/bỏ ghi sổ với lô của dòng cũ + mới. Giới hạn tổng lô (ValidateSources) vẫn giữ.
+- Giá: `TradeRules.PickPrice` (riêng đối tượng > chung → min_qty lớn nhất ≤ SL → valid_from mới nhất → id lớn nhất).
+- Minimal API bind query theo camelCase (`partnerId`, `itemId`, `voucherId`), KHÔNG phải snake_case như JSON body.
+
+## Hoàn thiện kế toán (08/12/2026)
+- **Khấu hao**: `PeriodEndRules.DepreciationForMonth` là nguồn duy nhất (KH/PB, bảng tính, ghi giảm). `prorate_by_day` false =
+  trọn tháng như cũ (tính cả tháng bắt đầu, bỏ tháng ghi giảm); true = theo ngày (ghi giảm ngày D: tính đến D−1).
+- **TS / GG** là chứng từ hệ thống, chỉ lập/huỷ qua `/assets/{id}/increase|disposal` (`AssetService`). Ghi giảm cần KH đủ các
+  tháng trước và CHƯA có dòng khấu hao từ tháng ghi giảm; khấu hao những ngày của tháng ghi giảm tính sẵn trong chứng từ GG,
+  chạy KH tháng đó sau sẽ ra đúng số (cùng hàm, cùng dữ liệu) → vì vậy khoá sửa số liệu khi đã có GG.
+- **LN** (4212 → 4211): việc cuối kỳ `retained`, chỉ tháng 01, chứng từ ngày 01/01; status chỉ liệt kê ở tháng 01.
+- **B03I**: `BD()` cần `FsData.Opening`; `CASHOTHER()` = phát sinh TK tiền không dòng CF nào nhận; dòng 16 = phần dư để 70 khớp sổ.
+- **Thuế ghi tay**: `voucher_lines.vat_rate/vat_base` (VND) chỉ ở dòng `VoucherRules.IsVatLine`; dòng thiếu thuế suất vẫn tạm vào
+  nhóm 10% của tờ khai.
+
+## Phần còn lại đợt 3 (08/12/2026)
+- **Giá thành theo vụ việc**: `PeriodEndRules.CostPools` thuần; chi phí chung (job null hoặc vụ việc không tính) phân bổ với
+  `GenLine.CreditJobSplit` — bên Có ghi `credit_job_id` (vụ việc gốc) để 62x về 0 theo từng vụ việc. `voucher_lines.credit_job_split`
+  chỉ ảnh hưởng `WriteLedger`. `PlanCosting` dùng chung cho `/costing/preview` (giao dịch rollback, loại trừ chứng từ của lần chạy) và
+  run; detail lưu `pools` + `products` gộp (màn cũ đọc được).
+- **Đánh giá lại** (DL): áp dụng từ ngày 01 của tháng; yêu cầu KH đủ các tháng trước, chưa có dòng KH từ tháng đó.
+  `AssetDepreciation` dùng lần đánh giá lại gần nhất ≤ tháng; luỹ kế trên sổ cộng `RevaluationAdjustment`. **Điều chuyển**:
+  `AssignmentFor` — tháng trước lần điều chuyển dùng giá trị cũ. Chỉ huỷ lần gần nhất.
+- **B09**: `FinancialNotes.TextParts` (I–IV trước bảng, VI sau), nội dung lưu `fs_note_texts` theo năm của Đến ngày, trống = gợi ý.
+  Mục 8 = `EquityChanges` (cột theo `EquityColumns`, 411 không chi tiết vào cột vốn góp; chuyển trong cùng cột không tính).
+  `FinancialNotesExport` Excel/PDF; PDF bảng > 4 cột in khổ ngang.
+- **XML 01/GTGT**: `VatReturnXml` — bố cục HSoThueDTu/ctNN theo trí nhớ, CHƯA đối chiếu XSD; chỉ tháng/quý trọn vẹn, cần MST.
+- **Phân bước** (mode "step"): `CostPools(..., steps: true)` — bước i (không phải cuối) có `TransferOut = Total`, sinh dòng
+  `154/154` (JobId = bước sau, CreditJobId = bước này, split). `VoucherRules.NormalizeLines` cho TK Nợ = TK Có chỉ khi
+  `CreditJobSplit && JobId != CreditJobId`. Tổng giá thành của lần chạy = Σ(Total − TransferOut).
+- **B09 năm trước**: `NoteInput.PrevStart/PrevEnd`; endpoint chỉ truyền khi `from − 1 năm ≥ companies.start_date`.
+
+## Làm tiếp 08/12/2026 (kho theo kho, email, HĐĐT thay thế/điều chỉnh, in PDF, triển khai)
+- **Giá theo kho**: `TradeService.CostByWarehouse` đọc `companies.cost_by_warehouse`; khoá tính giá `(item, wh)` (tính chung: `(item, 0)`).
+  `fixedAvg` của tính lại tháng là `Dictionary<(Item, Wh), decimal>`; theo kho dùng `MonthlyAverageByWarehouse` (CK đến tính theo giá kho đi, lặp).
+  FIFO theo kho: lớp gồm CK đến kho đó, tiêu hao gồm CK đi. TM có dòng gốc (FIFO) không nằm trong tiêu hao hàng đợi
+  (`FifoConsumedBefore` loại), lô gốc bị `DropTail` phần đã trả. CP vào dòng FIFO đã trả lại một phần: chặn.
+- **Thư**: `Infrastructure/Mailer.cs` (System.Net.Mail, STARTTLS, đính kèm), `mail_settings.password_env`; `CrmReminderWorker`
+  (`Reminders:Enabled`, `Reminders:IntervalMinutes`). Thử thư bằng máy SMTP giả lập `scratchpad/smtp_sink.py` cổng 2525.
+- **HĐĐT**: `einvoices.kind` original|replace|adjust, `related_id`, trạng thái `replaced`. Chứng từ có HĐ đã phát hành chỉ sửa được khi có
+  bản thay thế nháp. Không huỷ: hoá đơn đã bị thay thế, bản thay thế đã phát hành, hoá đơn đã có thay thế/điều chỉnh. TL = điều chỉnh giảm (số âm).
+- **In**: `Domain/VoucherPrint.cs`, `Domain/FinancialStatementPrint.cs`, `Features/PrintEndpoints.cs`; web `openPdf()` mở cửa sổ trước khi chờ mạng.
+- **Triển khai**: `deploy/` — bí mật chỉ ở `/etc/scarletsails-erp/erp.env`; appsettings.Development.json bị loại khỏi gói.
+- **Giao diện tối**: `lib/theme.ts`, biến ở `styles/theme.css`; `--primary-dark` là màu CHỮ (nền tối đổi sáng), nền nút rê chuột dùng `--primary-hover`.
+

@@ -1,0 +1,49 @@
+export type Company = {
+  id: number; code: string; name: string; tax_code?: string | null; address?: string | null; start_date: string;
+  director?: string | null; chief_accountant?: string | null; cashier?: string | null;
+};
+export type User = { id: number; username: string; full_name: string; is_admin: boolean; permissions: string[] };
+export type Session = { token: string; expires: string; user: User; companies: Company[]; companyId: number | null };
+
+const KEY = 'erp.session';
+const listeners = new Set<() => void>();
+let current: Session | null = load();
+
+function load(): Session | null {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as Session;
+    if (new Date(s.expires).getTime() < Date.now()) return null;
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+export function getSession() {
+  return current;
+}
+
+export function setSession(s: Session | null) {
+  current = s;
+  if (s) localStorage.setItem(KEY, JSON.stringify(s));
+  else localStorage.removeItem(KEY);
+  listeners.forEach((l) => l());
+}
+
+export function subscribeSession(l: () => void) {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export function currentCompany(): Company | null {
+  const s = current;
+  if (!s) return null;
+  return s.companies.find((c) => c.id === s.companyId) ?? null;
+}
+
+export function can(perm: string) {
+  const u = current?.user;
+  return !!u && (u.is_admin || u.permissions.includes(perm));
+}

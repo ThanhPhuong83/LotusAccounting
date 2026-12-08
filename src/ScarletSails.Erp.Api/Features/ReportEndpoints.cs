@@ -1,0 +1,259 @@
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+/// <summary>
+/// Báo cáo kế toán đợt 1. Số dư tại một ngày = số dư đầu kỳ (ngày bắt đầu dùng) + sổ cái trước ngày đó,
+/// nên không cần bút toán chuyển số dư sang năm sau.
+/// </summary>
+public static class ReportEndpoints
+{
+    public static void Map(RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("/reports").RequireAuthorization().CompanyScope().RequirePerm(Perm.ReportView);
+
+        // Bảng cân đối phát sinh các tài khoản
+        g.MapGet("/trial-balance", async (HttpContext ctx, Db db, DateTime from, DateTime to, int? level, bool? showZero) =>
+        {
+            var companyId = ctx.CompanyId();
+            CheckRange(from, to);
+            await using var conn = await db.OpenAsync();
+            var accounts = (await conn.QueryAsync<TbAccount>("""
+                select code as "Code", name as "Name", parent_code as "ParentCode", level::int as "Level", track_partner as "TrackPartner"
+                from accounts where company_id = @companyId
+                """, new { companyId })).ToList();
+            var data = await conn.QueryAsync<TbAggregate>("""
+                with x as (
+                    select account, partner_id, debit - credit as open_net, 0::numeric as pd, 0::numeric as pc
+                    from opening_balances where company_id = @companyId
+                    union all
+                    select account, partner_id, debit - credit, 0, 0
+                    from ledger_entries where company_id = @companyId and posting_date < @from::date
+                    union all
+                    select account, partner_id, 0, debit, credit
+                    from ledger_entries where company_id = @companyId and posting_date between @from::date and @to::date
+                )
+                select account as "Account", coalesce(partner_id, 0) as "PartnerId", sum(open_net) as "OpeningNet",
+                       sum(pd) as "PeriodDebit", sum(pc) as "PeriodCredit"
+                from x group by account, coalesce(partner_id, 0)
+                """, new { companyId, from = from.Date, to = to.Date });
+            var (rows, total) = TrialBalanceCalculator.Compute(accounts, data, showZero ?? false, level ?? 99);
+            return Results.Ok(new { rows, total });
+        });
+
+        // Sổ chi tiết tài khoản / sổ quỹ / sổ tiền gửi / sổ chi tiết công nợ một đối tượng
+        g.MapGet("/account-ledger", async (HttpContext ctx, Db db, string account, DateTime from, DateTime to, int? partnerId) =>
+        {
+            var companyId = ctx.CompanyId();
+            CheckRange(from, to);
+            if (string.IsNullOrWhiteSpace(account)) throw new ErpException("Chưa chọn tài khoản.");
+            var prefix = account.Trim() + "%";
+            await using var conn = await db.OpenAsync();
+            var p = new { companyId, prefix, from = from.Date, to = to.Date, partnerId };
+            var opening = await conn.ExecuteScalarAsync<decimal>("""
+                select coalesce(sum(d - c), 0) from (
+                    select debit as d, credit as c from opening_balances
+                    where company_id = @companyId and account like @prefix and (@partnerId::int is null or partner_id = @partnerId)
+                    union all
+                    select debit, credit from ledger_entries
+                    where company_id = @companyId and account like @prefix and posting_date < @from::date
+                      and (@partnerId::int is null or partner_id = @partnerId)
+                ) x
+                """, p);
+            var rows = (await conn.QueryAsync<LedgerRow>("""
+                select l.posting_date::timestamp as "PostingDate", l.voucher_date::timestamp as "VoucherDate", l.voucher_type as "VoucherType",
+                       l.voucher_no as "VoucherNo", l.voucher_id as "VoucherId", l.description as "Description",
+                       l.account as "Account", l.contra_account as "ContraAccount", l.debit as "Debit", l.credit as "Credit",
+                       pa.code as "PartnerCode", pa.name as "PartnerName", j.code as "JobCode"
+                from ledger_entries l
+                left join partners pa on pa.id = l.partner_id
+                left join jobs j on j.id = l.job_id
+                where l.company_id = @companyId and l.account like @prefix
+                  and l.posting_date between @from::date and @to::date
+                  and (@partnerId::int is null or l.partner_id = @partnerId)
+                order by l.posting_date, l.voucher_date, l.voucher_no, l.id
+                """, p)).ToList();
+            var running = opening;
+            foreach (var r in rows)
+            {
+                running += r.Debit - r.Credit;
+                r.Balance = running;
+            }
+            var name = await conn.ExecuteScalarAsync<string?>(
+                "select name from accounts where company_id = @companyId and code = @account", new { companyId, account = account.Trim() });
+            return Results.Ok(new
+            {
+                account = account.Trim(), account_name = name, opening,
+                total_debit = rows.Sum(r => r.Debit), total_credit = rows.Sum(r => r.Credit), closing = running, rows,
+            });
+        });
+
+        // Bảng kê chứng từ (từ sổ cái)
+        g.MapGet("/voucher-register", async (HttpContext ctx, Db db, DateTime from, DateTime to, string? account, string? contra, string? type, int? partnerId) =>
+        {
+            CheckRange(from, to);
+            await using var conn = await db.OpenAsync();
+            var rows = await conn.QueryAsync("""
+                select l.voucher_date, l.posting_date, l.voucher_type, l.voucher_no, l.voucher_id, p.code as partner_code,
+                       p.name as partner_name, l.description, l.account, l.contra_account, l.debit, l.credit,
+                       l.currency, l.debit_fc, l.credit_fc, j.code as job_code, j.name as job_name
+                from ledger_entries l
+                left join partners p on p.id = l.partner_id
+                left join jobs j on j.id = l.job_id
+                where l.company_id = @companyId and l.posting_date between @from::date and @to::date
+                  and (@account::text is null or l.account like @account || '%')
+                  and (@contra::text is null or l.contra_account like @contra || '%')
+                  and (@type::text is null or l.voucher_type = @type)
+                  and (@partnerId::int is null or l.partner_id = @partnerId)
+                order by l.posting_date, l.voucher_no, l.id
+                limit 50000
+                """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date, account = Blank(account), contra = Blank(contra), type = Blank(type), partnerId });
+            return Results.Ok(rows);
+        });
+
+        // Sổ nhật ký chung
+        g.MapGet("/general-journal", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
+        {
+            CheckRange(from, to);
+            await using var conn = await db.OpenAsync();
+            var rows = await conn.QueryAsync("""
+                select v.posting_date, v.voucher_date, v.voucher_type, v.voucher_no, v.id as voucher_id,
+                       coalesce(l.description, v.description) as description, l.debit_account, l.credit_account,
+                       l.amount_vnd as amount, p.code as partner_code, p.name as partner_name
+                from voucher_lines l
+                join vouchers v on v.id = l.voucher_id
+                left join partners p on p.id = coalesce(l.partner_id, v.partner_id)
+                where v.company_id = @companyId and v.status = 'posted'
+                  and v.posting_date between @from::date and @to::date
+                order by v.posting_date, v.voucher_no, l.line_no
+                limit 50000
+                """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date });
+            return Results.Ok(rows);
+        });
+
+        // Tổng hợp công nợ theo đối tượng (131 phải thu, 331 phải trả…)
+        g.MapGet("/partner-balances", async (HttpContext ctx, Db db, string account, DateTime from, DateTime to) =>
+        {
+            CheckRange(from, to);
+            if (string.IsNullOrWhiteSpace(account)) throw new ErpException("Chưa chọn tài khoản công nợ.");
+            await using var conn = await db.OpenAsync();
+            var rows = (await conn.QueryAsync<PartnerBalanceRow>("""
+                with x as (
+                    select partner_id, debit - credit as open_net, 0::numeric as pd, 0::numeric as pc
+                    from opening_balances where company_id = @companyId and account like @prefix
+                    union all
+                    select partner_id, debit - credit, 0, 0 from ledger_entries
+                    where company_id = @companyId and account like @prefix and posting_date < @from::date
+                    union all
+                    select partner_id, 0, debit, credit from ledger_entries
+                    where company_id = @companyId and account like @prefix and posting_date between @from::date and @to::date
+                )
+                select x.partner_id as "PartnerId", p.code as "PartnerCode", coalesce(p.name, '(không có đối tượng)') as "PartnerName",
+                       p.tax_code as "TaxCode", sum(open_net) as "OpeningNet", sum(pd) as "PeriodDebit", sum(pc) as "PeriodCredit"
+                from x left join partners p on p.id = x.partner_id
+                group by x.partner_id, p.code, p.name, p.tax_code
+                having sum(open_net) <> 0 or sum(pd) <> 0 or sum(pc) <> 0
+                order by p.code nulls last
+                """, new { companyId = ctx.CompanyId(), prefix = account.Trim() + "%", from = from.Date, to = to.Date })).ToList();
+            foreach (var r in rows) r.Split();
+            return Results.Ok(rows);
+        });
+
+        // Tổng quan
+        g.MapGet("/dashboard", async (HttpContext ctx, Db db, DateTime? date) =>
+        {
+            var companyId = ctx.CompanyId();
+            var at = (date ?? DateTime.Today).Date;
+            await using var conn = await db.OpenAsync();
+            var balances = await conn.QuerySingleAsync("""
+                with x as (
+                    select account, partner_id, debit - credit as net from opening_balances where company_id = @companyId
+                    union all
+                    select account, partner_id, debit - credit from ledger_entries where company_id = @companyId and posting_date <= @at::date
+                ), pp as (
+                    select left(account, 3) as acc3, partner_id, sum(net) as net from x
+                    where account like '131%' or account like '331%' group by 1, 2
+                )
+                select
+                    (select coalesce(sum(net), 0) from x where account like '111%') as cash,
+                    (select coalesce(sum(net), 0) from x where account like '112%') as bank,
+                    (select coalesce(sum(net), 0) from pp where acc3 = '131' and net > 0) as receivable,
+                    (select coalesce(-sum(net), 0) from pp where acc3 = '331' and net < 0) as payable
+                """, new { companyId, at });
+            var monthStart = new DateTime(at.Year, at.Month, 1).AddMonths(-5);
+            var months = await conn.QueryAsync("""
+                select to_char(date_trunc('month', posting_date), 'YYYY-MM') as month,
+                       sum(case when account like '511%' or account like '515%' or account like '711%' then credit - debit else 0 end) as revenue,
+                       sum(case when account like '632%' or account like '635%' or account like '641%' or account like '642%'
+                                  or account like '811%' or account like '821%' then debit - credit else 0 end) as expense,
+                       sum(case when account like '111%' or account like '112%' then debit else 0 end) as cash_in,
+                       sum(case when account like '111%' or account like '112%' then credit else 0 end) as cash_out
+                from ledger_entries
+                where company_id = @companyId and posting_date between @monthStart::date and @at::date
+                  and contra_account not like '911%'
+                  and not (account like '11%' and contra_account like '11%')
+                group by 1 order by 1
+                """, new { companyId, monthStart, at });
+            var recent = await conn.QueryAsync("""
+                select id, voucher_type, voucher_no, voucher_date, coalesce(partner_name, '') as partner_name,
+                       description, total_amount_vnd, status
+                from vouchers where company_id = @companyId order by created_at desc limit 8
+                """, new { companyId });
+            var drafts = await conn.ExecuteScalarAsync<int>(
+                "select count(*) from vouchers where company_id = @companyId and status = 'draft'", new { companyId });
+            return Results.Ok(new { at, balances, months, recent, drafts });
+        });
+    }
+
+    private static void CheckRange(DateTime from, DateTime to)
+    {
+        if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+        if ((to - from).TotalDays > 3700) throw new ErpException("Khoảng thời gian tối đa 10 năm.");
+    }
+
+    private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    public sealed class LedgerRow
+    {
+        public DateTime PostingDate { get; set; }
+        public DateTime VoucherDate { get; set; }
+        public string VoucherType { get; set; } = "";
+        public string VoucherNo { get; set; } = "";
+        public long VoucherId { get; set; }
+        public string? Description { get; set; }
+        public string Account { get; set; } = "";
+        public string ContraAccount { get; set; } = "";
+        public decimal Debit { get; set; }
+        public decimal Credit { get; set; }
+        public string? PartnerCode { get; set; }
+        public string? PartnerName { get; set; }
+        public string? JobCode { get; set; }
+        public decimal Balance { get; set; }
+    }
+
+    public sealed class PartnerBalanceRow
+    {
+        public int? PartnerId { get; set; }
+        public string? PartnerCode { get; set; }
+        public string PartnerName { get; set; } = "";
+        public string? TaxCode { get; set; }
+        public decimal OpeningNet { get; set; }
+        public decimal PeriodDebit { get; set; }
+        public decimal PeriodCredit { get; set; }
+        public decimal OpeningDebit { get; set; }
+        public decimal OpeningCredit { get; set; }
+        public decimal ClosingDebit { get; set; }
+        public decimal ClosingCredit { get; set; }
+
+        public void Split()
+        {
+            OpeningDebit = OpeningNet > 0 ? OpeningNet : 0;
+            OpeningCredit = OpeningNet < 0 ? -OpeningNet : 0;
+            var close = OpeningNet + PeriodDebit - PeriodCredit;
+            ClosingDebit = close > 0 ? close : 0;
+            ClosingCredit = close < 0 ? -close : 0;
+        }
+    }
+}

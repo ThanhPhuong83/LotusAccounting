@@ -1,0 +1,440 @@
+import { get } from '../lib/api';
+import { AssetActions } from './period/AssetActions';
+import { fmtDateTime } from '../lib/format';
+import { loadCatalog } from '../lib/catalog';
+import { getSession, setSession, type Company } from '../lib/session';
+import type { CatalogSpec, Row } from './CatalogScreen';
+
+const yes = (r: Row, k: string) => (r[k] ? 'Có' : '');
+
+type Role = 'customer' | 'supplier' | 'employee';
+const ROLE_TITLE: Record<Role, string> = { customer: 'Khách hàng', supplier: 'Nhà cung cấp', employee: 'Nhân viên' };
+
+export function partnerCatalog(role: Role): CatalogSpec {
+  return {
+    key: 'partners.' + role,
+    title: ROLE_TITLE[role],
+    endpoint: '/partners',
+    filter: (r) => !!r['is_' + role],
+    editPerm: 'cat.edit',
+    invalidates: 'partners',
+    defaults: { is_customer: role === 'customer', is_supplier: role === 'supplier', is_employee: role === 'employee', is_active: true },
+    columns: [
+      { key: 'code', title: 'Mã', width: 110 },
+      { key: 'name', title: 'Tên', width: 300 },
+      { key: 'tax_code', title: 'Mã số thuế', width: 120 },
+      { key: 'address', title: 'Địa chỉ', width: 280 },
+      { key: 'phone', title: 'Điện thoại', width: 120 },
+      { key: 'contact_person', title: 'Người liên hệ', width: 150 },
+      { key: 'email', title: 'Email', width: 180 },
+      { key: 'is_customer', title: 'KH', type: 'bool', width: 50 },
+      { key: 'is_supplier', title: 'NCC', type: 'bool', width: 50 },
+      { key: 'is_employee', title: 'NV', type: 'bool', width: 50 },
+      { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
+    ],
+    fields: [
+      { key: 'code', label: 'Mã', required: true, placeholder: role === 'customer' ? 'VD: KH001' : role === 'supplier' ? 'VD: NCC001' : 'VD: NV001' },
+      { key: 'name', label: 'Tên', required: true, span: 2 },
+      { key: 'tax_code', label: 'Mã số thuế' },
+      { key: 'address', label: 'Địa chỉ', span: 2 },
+      { key: 'phone', label: 'Điện thoại' },
+      { key: 'email', label: 'Email' },
+      { key: 'contact_person', label: 'Người liên hệ' },
+      { key: 'bank_account_no', label: 'Số tài khoản ngân hàng' },
+      { key: 'bank_name', label: 'Tại ngân hàng', span: 2 },
+      { key: 'payment_terms_days', label: 'Hạn thanh toán (ngày)', type: 'int' },
+      { key: 'credit_limit', label: 'Hạn mức công nợ', type: 'money' },
+      { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
+      { key: 'is_customer', label: 'Là khách hàng', type: 'bool' },
+      { key: 'is_supplier', label: 'Là nhà cung cấp', type: 'bool' },
+      { key: 'is_employee', label: 'Là nhân viên', type: 'bool' },
+      { key: 'is_active', label: 'Đang sử dụng', type: 'bool' },
+    ],
+  };
+}
+
+export const bankCatalog: CatalogSpec = {
+  key: 'banks',
+  title: 'Tài khoản ngân hàng',
+  endpoint: '/bank-accounts',
+  editPerm: 'cat.edit',
+  invalidates: 'bank-accounts',
+  defaults: { gl_account: '1121', currency: 'VND', is_active: true },
+  columns: [
+    { key: 'code', title: 'Mã', width: 90 },
+    { key: 'account_no', title: 'Số tài khoản', width: 160 },
+    { key: 'bank_name', title: 'Ngân hàng', width: 300 },
+    { key: 'branch', title: 'Chi nhánh', width: 160 },
+    { key: 'gl_account', title: 'TK kế toán', width: 90, align: 'center' },
+    { key: 'gl_account_name', title: 'Tên TK', width: 200 },
+    { key: 'currency', title: 'Loại tiền', width: 80, align: 'center' },
+    { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
+  ],
+  fields: [
+    { key: 'code', label: 'Mã', required: true, placeholder: 'VD: VCB' },
+    { key: 'account_no', label: 'Số tài khoản', required: true },
+    { key: 'currency', label: 'Loại tiền', type: 'select', required: true, options: async () => (await loadCatalog('currencies')).map((c) => ({ value: c.code, label: c.name })) },
+    { key: 'bank_name', label: 'Ngân hàng', required: true, span: 2 },
+    { key: 'branch', label: 'Chi nhánh' },
+    {
+      key: 'gl_account', label: 'TK kế toán (112x)', type: 'select', required: true,
+      options: async () => (await loadCatalog('accounts')).filter((a) => a.code.startsWith('112') && a.is_detail).map((a) => ({ value: a.code, label: a.name })),
+    },
+    { key: 'is_active', label: 'Đang sử dụng', type: 'bool' },
+  ],
+};
+
+const JOB_STATUS: Record<string, string> = { planned: 'Kế hoạch', active: 'Đang thực hiện', done: 'Hoàn thành', cancelled: 'Huỷ' };
+
+export const jobCatalog: CatalogSpec = {
+  key: 'jobs',
+  title: 'Dự án, vụ việc, hợp đồng',
+  endpoint: '/jobs',
+  editPerm: 'cat.edit',
+  invalidates: 'jobs',
+  defaults: { is_active: true, status: 'active', contract_value: 0 },
+  dialogWidth: 760,
+  columns: [
+    { key: 'code', title: 'Mã', width: 110 },
+    { key: 'name', title: 'Tên dự án, vụ việc', width: 320 },
+    { key: 'partner_name', title: 'Khách hàng', width: 220 },
+    { key: 'manager', title: 'Phụ trách', width: 140 },
+    { key: 'contract_value', title: 'Giá trị hợp đồng', type: 'money', width: 140, total: true },
+    { key: 'status', title: 'Trạng thái', width: 120, value: (r) => JOB_STATUS[String(r.status)] ?? String(r.status ?? '') },
+    { key: 'start_date', title: 'Bắt đầu', type: 'date', width: 100 },
+    { key: 'end_date', title: 'Kết thúc', type: 'date', width: 100 },
+    { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
+  ],
+  fields: [
+    { key: 'code', label: 'Mã', required: true },
+    { key: 'name', label: 'Tên dự án, vụ việc', required: true, span: 2 },
+    {
+      key: 'partner_id', label: 'Khách hàng', type: 'select', span: 2,
+      options: async () => (await loadCatalog('partners')).filter((p) => p.is_customer).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
+    },
+    { key: 'manager', label: 'Người phụ trách' },
+    { key: 'contract_value', label: 'Giá trị hợp đồng', type: 'money' },
+    { key: 'status', label: 'Trạng thái', type: 'select', required: true, options: async () => Object.entries(JOB_STATUS).map(([value, label]) => ({ value, label })) },
+    { key: 'is_active', label: 'Đang sử dụng', type: 'bool' },
+    { key: 'start_date', label: 'Ngày bắt đầu', type: 'date' },
+    { key: 'end_date', label: 'Ngày kết thúc', type: 'date' },
+    { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
+  ],
+};
+
+export const payrollMappingCatalog: CatalogSpec = {
+  key: 'payroll-mappings',
+  title: 'Bộ phận → TK chi phí lương',
+  endpoint: '/payroll/mappings',
+  editPerm: 'cat.edit',
+  defaults: { expense_account: '6421' },
+  dialogWidth: 620,
+  columns: [
+    { key: 'department', title: 'Bộ phận (đúng tên trong bảng lương HRM)', width: 300 },
+    { key: 'expense_account', title: 'TK chi phí', width: 100, align: 'center' },
+    { key: 'account_name', title: 'Tên tài khoản', width: 260 },
+    { key: 'job_code', title: 'Dự án, vụ việc', width: 140 },
+    { key: 'deduct_account', title: 'TK khấu trừ khác', width: 120, align: 'center', value: (r) => (r.deduct_account as string | null) ?? '3388' },
+    { key: 'deduct_partner_code', title: 'Đối tượng khấu trừ', width: 140 },
+  ],
+  fields: [
+    { key: 'department', label: 'Bộ phận', required: true, span: 2, help: 'Không phân biệt hoa thường, bỏ khoảng trắng thừa.' },
+    {
+      key: 'expense_account', label: 'TK chi phí', type: 'select', required: true,
+      options: async () => (await loadCatalog('accounts')).filter((a) => a.is_detail && /^(154|241|622|627|641|642|811)/.test(a.code)).map((a) => ({ value: a.code, code: a.code, label: a.name })),
+    },
+    {
+      key: 'job_id', label: 'Dự án, vụ việc (nếu có)', type: 'select', span: 2,
+      options: async () => (await loadCatalog('jobs')).map((j) => ({ value: String(j.id), code: j.code, label: j.name })),
+    },
+    {
+      key: 'deduct_account', label: 'TK khấu trừ khác', type: 'select',
+      help: 'Khoản khấu trừ khác của bộ phận (tạm ứng, bồi thường…). Để trống = 3388.',
+      options: async () => (await loadCatalog('accounts')).filter((a) => a.is_detail && /^(141|1388|3388|3348)/.test(a.code)).map((a) => ({ value: a.code, code: a.code, label: a.name })),
+    },
+    {
+      key: 'deduct_partner_id', label: 'Đối tượng (TK theo dõi đối tượng, vd 141)', type: 'select',
+      options: async () => (await loadCatalog('partners')).filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
+    },
+  ],
+};
+
+/** Sau khi sửa đơn vị/người dùng: nạp lại danh sách đơn vị của phiên (đổi tên, thêm đơn vị mới). */
+async function refreshSessionCompanies() {
+  const s = getSession();
+  if (!s) return;
+  const me = await get<{ companies: Company[] }>('/auth/me');
+  setSession({ ...s, companies: me.companies });
+}
+
+export const companyCatalog: CatalogSpec = {
+  key: 'companies',
+  title: 'Đơn vị',
+  endpoint: '/companies',
+  editPerm: 'sys.admin',
+  canDelete: false,
+  defaults: { is_active: true, cost_by_warehouse: false, start_date: `${new Date().getFullYear()}-01-01` },
+  onSaved: refreshSessionCompanies,
+  columns: [
+    { key: 'code', title: 'Mã', width: 80 },
+    { key: 'name', title: 'Tên đơn vị', width: 320 },
+    { key: 'tax_code', title: 'Mã số thuế', width: 120 },
+    { key: 'address', title: 'Địa chỉ', width: 280 },
+    { key: 'start_date', title: 'Bắt đầu dùng', type: 'date', width: 110 },
+    { key: 'director', title: 'Giám đốc', width: 150 },
+    { key: 'chief_accountant', title: 'Kế toán trưởng', width: 150 },
+    { key: 'is_active', title: 'Hoạt động', type: 'bool', width: 84 },
+  ],
+  fields: [
+    { key: 'code', label: 'Mã đơn vị', required: true },
+    { key: 'name', label: 'Tên đơn vị', required: true, span: 2 },
+    { key: 'tax_code', label: 'Mã số thuế' },
+    { key: 'address', label: 'Địa chỉ', span: 2 },
+    { key: 'phone', label: 'Điện thoại' },
+    { key: 'email', label: 'Email' },
+    { key: 'start_date', label: 'Ngày bắt đầu sử dụng', type: 'date', required: true },
+    { key: 'director', label: 'Giám đốc' },
+    { key: 'chief_accountant', label: 'Kế toán trưởng' },
+    { key: 'cashier', label: 'Thủ quỹ' },
+    {
+      key: 'cost_by_warehouse', label: 'Tính giá xuất kho theo từng kho', type: 'bool',
+      help: 'Bình quân / nhập trước xuất trước riêng từng kho; chuyển kho xuất theo giá kho đi. Đổi xong chạy lại Tính giá xuất kho các tháng chưa khoá.',
+    },
+    { key: 'is_active', label: 'Đang hoạt động', type: 'bool' },
+  ],
+};
+
+export const userCatalog: CatalogSpec = {
+  key: 'users',
+  title: 'Người dùng',
+  endpoint: '/users',
+  editPerm: 'sys.admin',
+  canDelete: false,
+  defaults: { is_active: true, is_admin: false, role_id: null, company_ids: [] },
+  onSaved: refreshSessionCompanies,
+  columns: [
+    { key: 'username', title: 'Tên đăng nhập', width: 140 },
+    { key: 'full_name', title: 'Họ tên', width: 200 },
+    { key: 'email', title: 'Email', width: 200 },
+    { key: 'role_name', title: 'Vai trò', width: 150 },
+    { key: 'is_admin', title: 'Quản trị', type: 'bool', width: 80, value: (r) => r.is_admin, render: (r) => yes(r, 'is_admin') },
+    { key: 'company_codes', title: 'Đơn vị được vào', width: 160 },
+    { key: 'last_login_at', title: 'Đăng nhập gần nhất', width: 150, value: (r) => fmtDateTime(r.last_login_at) },
+    { key: 'is_active', title: 'Hoạt động', type: 'bool', width: 84 },
+  ],
+  fields: [
+    { key: 'username', label: 'Tên đăng nhập', required: true },
+    { key: 'full_name', label: 'Họ tên', required: true },
+    { key: 'email', label: 'Email' },
+    { key: 'password', label: 'Mật khẩu', type: 'password', required: true, help: 'Tối thiểu 8 ký tự, gồm chữ và số.' },
+    {
+      key: 'role_id', label: 'Vai trò', type: 'select',
+      options: async () => (await get<Row[]>('/roles')).map((r) => ({ value: String(r.id), code: String(r.code), label: String(r.name) })),
+    },
+    { key: 'is_admin', label: 'Quản trị hệ thống (mọi quyền, mọi đơn vị)', type: 'bool', span: 2 },
+    { key: 'is_active', label: 'Đang hoạt động', type: 'bool' },
+    {
+      key: 'company_ids', label: 'Được làm việc với đơn vị', type: 'multi', span: 3,
+      options: async () => (await get<Row[]>('/companies')).map((c) => ({ value: String(c.id), label: `${c.code} - ${c.name}` })),
+    },
+  ],
+};
+
+export const roleCatalog: CatalogSpec = {
+  key: 'roles',
+  title: 'Vai trò',
+  endpoint: '/roles',
+  editPerm: 'sys.admin',
+  defaults: { permissions: [] },
+  dialogWidth: 640,
+  columns: [
+    { key: 'code', title: 'Mã', width: 100 },
+    { key: 'name', title: 'Tên vai trò', width: 220 },
+    { key: 'permissions', title: 'Quyền', width: 460, value: (r) => (r.permissions as string[]).join(', ') },
+    { key: 'user_count', title: 'Số người dùng', type: 'number', decimals: 0, width: 110 },
+    { key: 'is_system', title: 'Mặc định', type: 'bool', width: 84 },
+  ],
+  fields: [
+    { key: 'code', label: 'Mã vai trò', required: true, lockOnEdit: true },
+    { key: 'name', label: 'Tên vai trò', required: true, span: 2 },
+    {
+      key: 'permissions', label: 'Quyền', type: 'multi', span: 3,
+      options: async () => (await get<{ code: string; name: string }[]>('/permissions')).map((p) => ({ value: p.code, label: p.name, sub: p.code })),
+    },
+  ],
+};
+
+// ---------------------------------------------------------------- hàng hoá, kho
+
+export const ITEM_TYPE_LABEL: Record<string, string> = {
+  goods: 'Hàng hoá', material: 'Nguyên vật liệu', finished: 'Thành phẩm', tool: 'Công cụ dụng cụ', service: 'Dịch vụ',
+};
+
+const detailAccounts = (prefixes: string[]) => async () =>
+  (await loadCatalog('accounts'))
+    .filter((a) => a.is_detail && a.is_active && prefixes.some((p) => a.code.startsWith(p)))
+    .map((a) => ({ value: a.code, label: a.name }));
+
+export const COST_METHOD_LABEL: Record<string, string> = { average: 'Bình quân', fifo: 'Nhập trước xuất trước', specific: 'Đích danh' };
+
+export const itemCatalog: CatalogSpec = {
+  key: 'items',
+  title: 'Mặt hàng, vật tư',
+  endpoint: '/items',
+  editPerm: 'cat.edit',
+  invalidates: 'items',
+  dialogWidth: 820,
+  defaults: {
+    unit: 'Cái', item_type: 'goods', group_id: null, vat_rate: 10, sale_price: 0, purchase_price: 0, min_stock: 0, is_active: true, cost_method: 'average',
+    inventory_account: '', revenue_account: '', cogs_account: '', expense_account: '',
+  },
+  columns: [
+    { key: 'code', title: 'Mã hàng', width: 100 },
+    { key: 'name', title: 'Tên hàng', width: 280 },
+    { key: 'unit', title: 'ĐVT', width: 70 },
+    { key: 'item_type', title: 'Loại', width: 130, value: (r) => ITEM_TYPE_LABEL[String(r.item_type)] ?? '' },
+    { key: 'group_name', title: 'Nhóm', width: 160 },
+    { key: 'sale_price', title: 'Giá bán', type: 'money', width: 120 },
+    { key: 'purchase_price', title: 'Giá mua', type: 'money', width: 120 },
+    { key: 'vat_rate', title: 'Thuế GTGT', width: 84, align: 'center', value: (r) => (r.vat_rate === null ? 'KCT' : `${r.vat_rate}%`) },
+    { key: 'min_stock', title: 'Tồn tối thiểu', type: 'number', decimals: 0, width: 100 },
+    { key: 'cost_method', title: 'Tính giá xuất', width: 120, value: (r) => COST_METHOD_LABEL[String(r.cost_method)] ?? '' },
+    { key: 'inventory_account', title: 'TK kho', width: 70, align: 'center' },
+    { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
+  ],
+  fields: [
+    { key: 'code', label: 'Mã hàng', required: true, placeholder: 'VD: BAN01' },
+    { key: 'name', label: 'Tên hàng', required: true, span: 2 },
+    {
+      key: 'item_type', label: 'Loại', type: 'select', required: true,
+      options: async () => Object.entries(ITEM_TYPE_LABEL).map(([value, label]) => ({ value, label })),
+    },
+    { key: 'unit', label: 'Đơn vị tính', required: true },
+    {
+      key: 'group_id', label: 'Nhóm hàng', type: 'select',
+      options: async () => (await loadCatalog('item-groups')).filter((g) => g.is_active).map((g) => ({ value: String(g.id), code: g.code, label: g.name })),
+    },
+    { key: 'sale_price', label: 'Giá bán', type: 'money' },
+    { key: 'purchase_price', label: 'Giá mua (dùng khi chưa có giá vốn)', type: 'money' },
+    {
+      key: 'vat_rate', label: 'Thuế suất GTGT', type: 'select', help: 'Để trống = không chịu thuế (KCT).',
+      options: async () => [0, 5, 8, 10].map((r) => ({ value: String(r), label: `${r}%` })),
+    },
+    { key: 'min_stock', label: 'Tồn tối thiểu', type: 'int' },
+    {
+      key: 'cost_method', label: 'Tính giá xuất kho', type: 'select', required: true,
+      help: 'Đích danh: khi xuất phải chọn lô nhập. Đổi cách tính thì chạy lại Tính giá xuất kho các tháng chưa khoá.',
+      options: async () => Object.entries(COST_METHOD_LABEL).map(([value, label]) => ({ value, label })),
+    },
+    { key: 'barcode', label: 'Mã vạch' },
+    { key: 'inventory_account', label: 'TK kho (để trống = theo loại)', type: 'select', options: detailAccounts(['15']) },
+    { key: 'revenue_account', label: 'TK doanh thu', type: 'select', options: detailAccounts(['511', '711']) },
+    { key: 'cogs_account', label: 'TK giá vốn', type: 'select', options: detailAccounts(['632']) },
+    { key: 'expense_account', label: 'TK chi phí (dịch vụ mua vào)', type: 'select', options: detailAccounts(['15', '24', '62', '63', '64', '81']) },
+    { key: 'note', label: 'Ghi chú', type: 'textarea', span: 2 },
+    { key: 'is_active', label: 'Đang sử dụng', type: 'bool' },
+  ],
+};
+
+export const itemGroupCatalog: CatalogSpec = {
+  key: 'item-groups',
+  title: 'Nhóm hàng',
+  endpoint: '/item-groups',
+  editPerm: 'cat.edit',
+  invalidates: 'item-groups',
+  dialogWidth: 560,
+  defaults: { is_active: true },
+  columns: [
+    { key: 'code', title: 'Mã nhóm', width: 110 },
+    { key: 'name', title: 'Tên nhóm', width: 320 },
+    { key: 'item_count', title: 'Số mặt hàng', type: 'number', decimals: 0, width: 110 },
+    { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
+  ],
+  fields: [
+    { key: 'code', label: 'Mã nhóm', required: true },
+    { key: 'name', label: 'Tên nhóm', required: true, span: 2 },
+    { key: 'is_active', label: 'Đang sử dụng', type: 'bool' },
+  ],
+};
+
+export const warehouseCatalog: CatalogSpec = {
+  key: 'warehouses',
+  title: 'Kho',
+  endpoint: '/warehouses',
+  editPerm: 'cat.edit',
+  invalidates: 'warehouses',
+  dialogWidth: 620,
+  defaults: { is_active: true },
+  columns: [
+    { key: 'code', title: 'Mã kho', width: 100 },
+    { key: 'name', title: 'Tên kho', width: 260 },
+    { key: 'address', title: 'Địa chỉ', width: 300 },
+    { key: 'keeper', title: 'Thủ kho', width: 160 },
+    { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
+  ],
+  fields: [
+    { key: 'code', label: 'Mã kho', required: true },
+    { key: 'name', label: 'Tên kho', required: true, span: 2 },
+    { key: 'address', label: 'Địa chỉ', span: 2 },
+    { key: 'keeper', label: 'Thủ kho' },
+    { key: 'is_active', label: 'Đang sử dụng', type: 'bool' },
+  ],
+};
+
+// ================================================================ Tài sản (đợt 3)
+
+/** TSCĐ (Có 214x khi khấu hao) và CCDC / chi phí trả trước (Có 242 khi phân bổ). Cùng bảng fixed_assets, lọc theo kind. */
+export function assetCatalog(kind: 'fixed' | 'tool'): CatalogSpec {
+  const fixed = kind === 'fixed';
+  return {
+    key: 'assets.' + kind,
+    title: fixed ? 'Tài sản cố định' : 'Công cụ dụng cụ, chi phí trả trước',
+    endpoint: '/assets',
+    filter: (r) => r.kind === kind,
+    editPerm: 'cat.edit',
+    dialogWidth: 820,
+    defaults: fixed
+      ? { kind, asset_account: '2112', dep_account: '2141', expense_account: '6424', months: 60, accumulated_opening: 0, prorate_by_day: true }
+      : { kind, asset_account: '242', dep_account: null, expense_account: '6423', months: 12, accumulated_opening: 0, prorate_by_day: false },
+    toolbar: (sel, reload) => <AssetActions sel={sel} kind={kind} reload={reload} />,
+    columns: [
+      { key: 'code', title: fixed ? 'Mã TSCĐ' : 'Mã CCDC', width: 96 },
+      { key: 'name', title: fixed ? 'Tên tài sản' : 'Tên công cụ, khoản chi phí', width: 250 },
+      { key: 'category', title: 'Nhóm', width: 120 },
+      { key: 'department', title: 'Bộ phận sử dụng', width: 130 },
+      { key: 'original_cost', title: fixed ? 'Nguyên giá' : 'Giá trị', type: 'money', width: 125, total: true },
+      { key: 'start_date', title: 'Bắt đầu tính', type: 'date', width: 96 },
+      { key: 'months', title: 'Số tháng', type: 'number', decimals: 0, width: 72 },
+      { key: 'monthly', title: fixed ? 'Khấu hao tháng' : 'Phân bổ tháng', type: 'money', width: 118, total: true },
+      { key: 'accumulated', title: fixed ? 'Hao mòn luỹ kế' : 'Đã phân bổ', type: 'money', width: 125, total: true },
+      { key: 'residual', title: 'Giá trị còn lại', type: 'money', width: 125, total: true },
+      { key: 'last_period', title: 'Đã tính đến', width: 86, align: 'center' },
+      { key: 'expense_account', title: 'TK chi phí', width: 76, align: 'center' },
+      { key: 'disposal_date', title: 'Ngày ghi giảm', type: 'date', width: 96 },
+      { key: 'prorate_by_day', title: 'Theo ngày', type: 'bool', width: 72 },
+      { key: 'increase_voucher_no', title: 'CT ghi tăng', width: 104 },
+      { key: 'disposal_voucher_no', title: 'CT ghi giảm', width: 104 },
+    ],
+    fields: [
+      { key: 'code', label: fixed ? 'Mã TSCĐ' : 'Mã CCDC', required: true, placeholder: fixed ? 'VD: TS001' : 'VD: CC001' },
+      { key: 'name', label: 'Tên', required: true, span: 2 },
+      { key: 'category', label: 'Nhóm', placeholder: fixed ? 'Nhà cửa, máy móc, phương tiện…' : 'Dụng cụ văn phòng…' },
+      { key: 'department', label: 'Bộ phận sử dụng' },
+      {
+        key: 'job_id', label: 'Vụ việc, hợp đồng', type: 'select',
+        options: async () => (await loadCatalog('jobs')).filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })),
+      },
+      { key: 'original_cost', label: fixed ? 'Nguyên giá' : 'Giá trị cần phân bổ', type: 'money', required: true },
+      { key: 'start_date', label: fixed ? 'Ngày bắt đầu khấu hao' : 'Ngày bắt đầu phân bổ', type: 'date', required: true, lockOnEdit: true },
+      { key: 'months', label: fixed ? 'Thời gian khấu hao (tháng)' : 'Số tháng phân bổ', type: 'int', required: true },
+      { key: 'accumulated_opening', label: fixed ? 'Hao mòn luỹ kế trước khi dùng phần mềm' : 'Đã phân bổ trước khi dùng phần mềm', type: 'money', lockOnEdit: true },
+      { key: 'asset_account', label: fixed ? 'TK nguyên giá' : 'TK chờ phân bổ', type: 'select', required: true, options: detailAccounts(fixed ? ['211', '212', '213', '217'] : ['242', '153']) },
+      ...(fixed ? [{ key: 'dep_account', label: 'TK hao mòn', type: 'select' as const, required: true, options: detailAccounts(['214']) }] : []),
+      { key: 'expense_account', label: 'TK chi phí', type: 'select', required: true, options: detailAccounts(['154', '241', '62', '63', '64', '81']),
+        help: 'Bộ phận sản xuất 627x, bán hàng 641x, quản lý 642x.' },
+      { key: 'prorate_by_day', label: 'Tính theo số ngày sử dụng trong tháng bắt đầu / tháng ghi giảm (bỏ chọn: trọn tháng)', type: 'bool', span: 2 },
+      { key: 'disposal_date', label: 'Ngày ghi giảm (thanh lý, hỏng)', type: 'date', help: 'Nên dùng nút Ghi giảm để lập luôn chứng từ. Trọn tháng: thôi tính từ tháng này; theo ngày: tính đến hết ngày hôm trước.' },
+      { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
+    ],
+  };
+}

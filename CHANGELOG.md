@@ -1,0 +1,147 @@
+# CHANGELOG
+
+## 2026-12-08 — Giá theo kho, hoá đơn thay thế/điều chỉnh, email, in PDF, triển khai, giao diện tối
+- **Tính giá xuất kho theo từng kho** (tuỳ chọn ở Đơn vị): bình quân và nhập trước xuất trước riêng mỗi kho; chuyển kho mang giá kho đi.
+- **Trả lại hàng mua** hàng nhập trước xuất trước lấy đúng giá của hoá đơn mua gốc.
+- **Hoá đơn điện tử**: lập hoá đơn thay thế, hoá đơn điều chỉnh tăng/giảm (từ hàng bán trả lại), chọn ngày lập khi phát hành,
+  gửi hoá đơn cho người mua qua email (kèm PDF, XML).
+- **Thư điện tử**: cấu hình máy chủ gửi thư, gửi thử, nhật ký; tự nhắc qua email các việc CRM quá hạn.
+- **CRM**: chọn người phụ trách cơ hội, giao việc cho người thực hiện, lọc theo người phụ trách.
+- **Lương**: chọn TK cho khoản khấu trừ khác theo bộ phận (tạm ứng 141…).
+- **Dự án**: lãi lỗ không còn tính trùng chi phí sản xuất; thêm chi phí sản xuất, chi phí dở dang, % thực hiện ngân sách đúng TK.
+- **In ấn**: phiếu thu/chi, chứng từ, hoá đơn, B01/B02/B03 in PDF đúng mẫu từ máy chủ; B01/B02/B03 tải Excel theo mẫu.
+- **Triển khai**: bộ cài lên máy chủ Linux, tự sao lưu CSDL hằng đêm, cập nhật có quay lại bản cũ khi lỗi.
+- **Giao diện tối** (Sáng / Tối / Theo máy).
+
+## 2026-12-08 — Giá thành phân bước, vốn chủ sở hữu có năm trước
+- **Giá thành phân bước**: khai các bước sản xuất theo thứ tự (cắt → may → hoàn thiện…); giá thành bán thành phẩm bước trước tự
+  chuyển sang bước sau, chỉ bước cuối nhập kho thành phẩm.
+- Thuyết minh BCTC: bảng biến động vốn chủ sở hữu có thêm phần cùng kỳ năm trước.
+- Ngày tháng trên nhãn báo cáo luôn hiện dạng dd/MM/yyyy dù máy chủ cài ngôn ngữ nào.
+
+## 2026-12-08 — Giá thành theo vụ việc, đánh giá lại tài sản, thuyết minh BCTC đầy đủ, tờ khai XML
+- **Giá thành theo vụ việc**: chi phí chung tự phân bổ cho các vụ việc theo NVL, nhân công hoặc tổng chi phí trực tiếp; dở dang
+  cuối kỳ nhập tay hoặc tính theo NVL trực tiếp; chia giá thành theo hệ số hoặc giá thành định mức; xem trước trước khi chạy.
+- **Tài sản cố định**: ghi tăng bằng hoá đơn mua đã có; đánh giá lại (chênh lệch vào 412, khấu hao tự tính lại); điều chuyển bộ phận
+  sử dụng / TK chi phí từ một tháng.
+- **Thuyết minh BCTC (B09)**: soạn phần thuyết minh bằng lời (có nội dung gợi ý), bảng biến động vốn chủ sở hữu nhiều cột, tải
+  Excel / PDF theo mẫu kèm chữ ký.
+- **Tờ khai thuế GTGT**: xuất tệp XML để nhập vào phần mềm kê khai (cần thử nhập trước khi nộp).
+- Bảng cân đối kế toán tách dự phòng theo loại; lưu chuyển tiền tệ gián tiếp không còn tính mua tài sản chưa trả tiền vào dòng khác.
+
+## 2026-12-08 — Chuyển kho theo lô, chi phí mua về sau cho hàng đã bán
+- **Chi phí mua về sau khi hàng đã bán một phần**: phần chi phí của số hàng đã bán tự vào giá vốn ngay khi lập chứng từ chi phí,
+  phần hàng còn tồn cộng vào giá kho — không phải chạy lại tính giá vốn.
+- **Trả lại hàng mua theo giá nhập thực tế** (gồm cước, chi phí mua đã phân bổ); chênh lệch với số tiền nhà cung cấp giảm nợ
+  hạch toán vào giá vốn.
+- **Chuyển kho hàng tính giá đích danh mang theo lô**: chọn lô khi chuyển, khi bán chỉ chọn được lô đang ở kho xuất.
+- Hoá đơn điện tử bằng USD đã phát hành thử: giữ đúng số lẻ trên XML và bản in.
+
+## 2026-12-08 — Bảng giá, giá FIFO/đích danh, chi phí mua về sau
+- **Bảng giá bán / bảng giá mua**: giá riêng theo khách hàng, nhà cung cấp, theo bậc số lượng, có thời hạn hiệu lực và chiết
+  khấu; hoá đơn và đơn hàng tự điền giá.
+- **Hàng bán bị trả lại / trả lại hàng mua lấy từ hoá đơn gốc**: chọn dòng hoá đơn, giá vốn hàng trả lại đúng bằng giá vốn lúc bán.
+- **Phương pháp tính giá xuất theo từng mặt hàng**: bình quân, nhập trước xuất trước (FIFO) hoặc đích danh (chọn lô nhập khi xuất).
+- **Chi phí mua hàng về sau** (cước vận chuyển, bốc xếp… có hoá đơn riêng): chứng từ mới phân bổ vào hoá đơn mua / phiếu nhập
+  kho đã có, kèm thuế GTGT đầu vào.
+- **Đơn đặt hàng bằng ngoại tệ**.
+- Hoá đơn điện tử ngoại tệ giữ đúng số lẻ (cent).
+
+## 2026-12-08 — Mua bán bằng ngoại tệ, chi phí mua vào giá kho
+- **Hoá đơn bán, hoá đơn mua và hàng trả lại lập được bằng ngoại tệ** (USD, EUR…): tỷ giá tự lấy theo ngày, tiền hàng có số lẻ
+  theo loại tiền, quy đổi VND hiện ngay trên form; sổ công nợ theo dõi cả nguyên tệ. Giá trị kho, giá vốn luôn bằng VND.
+- **Chi phí mua phân bổ vào giá nhập**: nhập cước vận chuyển, thuế nhập khẩu… ngay trên hoá đơn mua (mỗi dòng một TK và nhà
+  cung cấp dịch vụ), chia theo giá trị hoặc số lượng hàng.
+- **Đánh giá chênh lệch tỷ giá cuối tháng** ở Thực hiện cuối kỳ: đánh giá lại tiền, phải thu, phải trả, vay bằng ngoại tệ theo
+  tỷ giá cuối tháng (lãi 515, lỗ 635) và kết chuyển chênh lệch đã thực hiện khi công nợ ngoại tệ đã thanh toán hết.
+- Báo cáo lưu chuyển tiền tệ: chênh lệch đánh giá lại tiền ngoại tệ lên dòng 61.
+- Danh sách chứng từ mua bán: các cột tiền luôn VND (cộng được), thêm cột loại tiền và số nguyên tệ.
+
+## 2026-12-08 — Hoàn thiện kế toán
+- **Lưu chuyển tiền tệ gián tiếp (B03)** — tiền cuối kỳ luôn khớp sổ; phần chưa phân loại hiện riêng ở dòng 16 kèm cảnh báo.
+- **Thuyết minh báo cáo tài chính (B09)**: 11 bảng số liệu (tiền, công nợ, tồn kho, tăng giảm TSCĐ, thuế, vay, vốn chủ sở hữu,
+  doanh thu, chi phí, chi phí theo yếu tố), in được.
+- **Kết chuyển lợi nhuận năm trước** (4212 → 4211) ở Thực hiện cuối kỳ tháng 01.
+- **Ghi tăng / ghi giảm tài sản thành chứng từ** ngay trên danh mục TSCĐ, CCDC; ghi giảm tự tính hao mòn luỹ kế và giá trị còn lại.
+- **Khấu hao theo ngày** cho tài sản tăng/giảm giữa tháng (chọn theo từng tài sản).
+- Dòng thuế GTGT ghi tay trong phiếu thu/chi, phiếu kế toán nhập được **thuế suất và giá trị chưa thuế** → bảng kê, tờ khai đủ số.
+
+## 2026-12-07 — Kết xuất PDF
+- **Xuất PDF** ở mọi lưới và báo cáo dạng bảng (nút cạnh Xuất Excel và menu chuột phải): tên đơn vị, tiêu đề, đầu cột
+  lặp lại mỗi trang, dòng tổng, số trang; bảng rộng tự in khổ ngang.
+- **Bản thể hiện hoá đơn điện tử (PDF)**: tải từ màn Hoá đơn điện tử; bản nháp, bản môi trường thử và hoá đơn đã huỷ
+  có chữ chìm.
+
+## 2026-12-07 — Đợt 4b: Hoá đơn điện tử (dựng khung), trợ lý AI tra cứu số liệu
+- **Hoá đơn điện tử** (Bán hàng › Hoá đơn điện tử):
+  - Danh sách hoá đơn bán hàng trong kỳ kèm trạng thái: chưa lập, đã lập XML, đã phát hành, đã có mã CQT, lỗi, đã huỷ.
+  - Lập XML theo cấu trúc hoá đơn điện tử, kiểm tra đủ thông tin người bán / người mua trước khi phát hành.
+  - Phát hành cấp số kế tiếp theo mẫu số + ký hiệu, ghi số hoá đơn vào chứng từ; cảnh báo khi ngày chứng từ khác ngày lập.
+  - Huỷ hoá đơn (bắt buộc lý do), xem nhật ký, tải tệp XML. Chứng từ đã phát hành không sửa, bỏ ghi sổ hay xoá được.
+  - Cấu hình: nhà cung cấp, môi trường thử / chính thức, mẫu số, ký hiệu, hình thức thanh toán. Mật khẩu chỉ ghi
+    tên biến môi trường trên máy chủ.
+  - Chưa nối nhà cung cấp thật: có sẵn nhà cung cấp **Giả lập** để chạy thử toàn bộ quy trình.
+- **Trợ lý AI** (module mới › Hỏi đáp số liệu): hỏi bằng lời, trợ lý tự tra sổ sách (chỉ đọc) và trả lời kèm số liệu,
+  kỳ số liệu; xem các lần tra cứu; lưu và mở lại hội thoại. Cần khoá Claude API trên máy chủ.
+
+## 2026-12-07 — Đợt 4a: Dự án + ngân sách, CRM, hạch toán lương từ HRM, xuất Excel
+- **Dự án**: danh mục dự án / vụ việc thêm khách hàng, người phụ trách, giá trị hợp đồng, trạng thái.
+  - Tổng hợp lãi lỗ theo dự án: doanh thu, chi phí, lãi gộp, % đã ghi nhận so với giá trị HĐ, so với ngân sách.
+  - Xem chi tiết: từng TK ngân sách / thực hiện và các bút toán, mở chứng từ gốc.
+- **Ngân sách**: lập theo năm, 12 tháng, theo TK (TK cấp trên gom TK con) và dự án; mỗi năm một bản đang dùng.
+  - Gợi ý từ thực hiện năm trước × tỷ lệ tăng trưởng; chép tháng 1, chia đều.
+  - So sánh ngân sách – thực hiện theo khoảng tháng, tô màu chênh lệch có lợi / bất lợi.
+- **CRM**: cơ hội bán hàng dạng bảng giai đoạn (kéo thả) và danh sách; xác suất, giá trị quy đổi, dự kiến chốt.
+  - Hoạt động chăm sóc (gọi, gặp, email, việc cần làm) có hẹn giờ, báo quá hạn; lịch chăm sóc chung.
+  - Tạo khách hàng trong danh mục từ cơ hội; "Lập đơn đặt hàng" và tự đánh dấu thành công khi có đơn.
+  - Tổng quan: phễu bán hàng, tỷ lệ thành công 12 tháng, việc hôm nay / quá hạn.
+- **Tiền lương**: hạch toán bảng tổng hợp lương theo bộ phận thành chứng từ LG.
+  - Ba cách đưa số liệu: nhập tay, tệp Excel (có tệp mẫu, xem lại trước khi hạch toán), HRM gửi qua API có khoá.
+  - Bộ phận gắn TK chi phí (622/627/641/642…) và dự án; trích BHXH/BHYT/BHTN/KPCĐ, thuế TNCN, khấu trừ khác.
+  - Hạch toán lại một tháng thay chứng từ cũ; sổ chi tiết 334.
+- **Xuất Excel (.xlsx) từ máy chủ** ở mọi lưới (nút và menu chuột phải): tiêu đề, tên đơn vị, định dạng số tiền,
+  ngày, dòng tổng, cố định dòng đầu cột. Vẫn giữ xuất CSV.
+- **Khoá API tích hợp** (Hệ thống): tạo, thu hồi; khoá chỉ hiện một lần.
+
+## 2026-12-07 — Đợt 3: Báo cáo tài chính, cuối kỳ, thuế, tài sản, giá thành
+- **Thực hiện cuối kỳ** (một màn, theo thứ tự):
+  - khấu hao TSCĐ, phân bổ CCDC;
+  - tính giá thành;
+  - tính giá xuất kho;
+  - khấu trừ thuế GTGT (33311/1331);
+  - kết chuyển lãi lỗ (521 → 511 → 911 → 4212).
+
+  Mỗi việc có xem trước bút toán, chạy lại, huỷ. Màn báo "cần chạy lại" khi số liệu đổi sau lần chạy.
+- **Tài sản**:
+  - danh mục TSCĐ, CCDC / chi phí trả trước (nguyên giá, TK, số tháng, hao mòn trước khi dùng phần mềm, ngày ghi giảm);
+  - khấu hao đường thẳng theo tháng, tháng cuối dồn phần lẻ;
+  - bảng tính khấu hao, phân bổ cả năm (đã ghi sổ / dự kiến).
+- **Giá thành** (phương pháp giản đơn): dở dang đầu kỳ + chi phí 621/622/627 − dở dang cuối kỳ, chia theo số lượng × hệ số.
+  Tự lập bút toán kết chuyển 154 và phiếu nhập kho thành phẩm.
+- **Báo cáo tài chính**: tình hình tài chính B01, kết quả kinh doanh B02, lưu chuyển tiền tệ trực tiếp B03.
+  - Có cột so sánh (đầu năm / cùng kỳ năm trước), hiện công thức chỉ tiêu, in theo mẫu.
+  - Kiểm tra tổng tài sản = nguồn vốn, tiền cuối kỳ = sổ, cảnh báo TK chưa kết chuyển hoặc chưa vào chỉ tiêu.
+- **Thuế GTGT**: bảng kê hoá đơn bán ra, mua vào (từ chứng từ mua bán, hàng trả lại ghi âm, cộng thuế ghi tay);
+  tờ khai 01/GTGT bản nháp kèm đối chiếu số dư 3331/133.
+- Chứng từ cuối kỳ do phần mềm lập chỉ xem/in được ở sổ sách; sửa bằng cách chạy lại.
+
+## 2026-12-07 — Đợt 2: Bán hàng, Mua hàng, Tồn kho
+- Danh mục: mặt hàng/vật tư (loại, TK kho/doanh thu/giá vốn/chi phí, giá bán, giá mua, thuế suất,
+  tồn tối thiểu), nhóm hàng, kho; tồn kho đầu kỳ có đối chiếu với số dư TK 152/153/155/156.
+- Chứng từ (nháp/ghi sổ, tự cấp số, in): hoá đơn bán hàng, hàng bán bị trả lại, hoá đơn mua hàng
+  (cả dịch vụ mua vào), trả lại hàng mua, phiếu nhập kho, phiếu xuất kho, phiếu chuyển kho.
+  Bút toán sinh tự động (doanh thu, thuế GTGT, giá vốn, nhập/xuất kho) và hiện ở tab "Bút toán".
+- Chiết khấu theo % hoặc số tiền từng dòng; thuế suất 0/5/8/10% hoặc không chịu thuế.
+- Giá vốn bình quân: tạm tính khi ghi sổ, "Tính giá xuất kho" bình quân cả tháng; không cho tồn âm theo kho.
+- Đơn đặt hàng / đơn mua hàng: theo dõi số lượng đã lập hoá đơn, lập hoá đơn từ đơn.
+- Từ hoá đơn lập phiếu thu/chi, báo có/báo nợ điền sẵn số tiền và công nợ.
+- Báo cáo: tổng hợp nhập xuất tồn, thẻ kho, sổ chi tiết bán hàng (lãi gộp, gom theo hàng/khách),
+  bảng kê hàng hoá mua vào. Sổ sách cũ mở chứng từ hàng hoá đúng màn.
+
+## 2026-12-07 — Đợt 1: lõi kế toán
+- Khởi tạo repo: API .NET 10 + PostgreSQL, web React 19, test xUnit.
+- Hệ thống: đơn vị, người dùng, vai trò/quyền, khoá sổ tháng, nhật ký thao tác, chặn dò mật khẩu.
+- Danh mục: hệ thống tài khoản mẫu, đối tượng, tài khoản ngân hàng, vụ việc, tiền tệ/tỷ giá, số dư đầu kỳ.
+- Chứng từ: phiếu thu, phiếu chi, báo có, báo nợ, phiếu kế toán (nháp/ghi sổ, tự cấp số, ngoại tệ, in).
+- Báo cáo: nhật ký chung, sổ chi tiết TK, sổ quỹ, sổ tiền gửi, bảng kê chứng từ, cân đối phát sinh,
+  tổng hợp + sổ chi tiết công nợ, tổng quan.
