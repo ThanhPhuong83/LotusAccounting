@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Nhập hoá đơn bán, mua, phiếu kho từ Excel
+- Màn **Nhập hoá đơn bán, mua, phiếu kho từ Excel** (Bán hàng › Chứng từ, Mua hàng › Nghiệp vụ): hoá đơn bán, hoá đơn mua, phiếu nhập kho, phiếu xuất kho
+  trong một tệp; mỗi dòng một dòng hàng, cùng số chứng từ gộp thành một chứng từ nhiều dòng hàng.
+- Kiểm tra trước khi nhập tính đủ thuế, chiết khấu, giá vốn, tồn kho, hạn mức nợ như lập tay; chặn hoá đơn đã nhập (trùng ký hiệu + số), báo lỗi theo dòng Excel.
+
 ## 2026-12-08 — Việc cần làm
 - Trang **Tổng quan** có khung **Việc cần làm** (và màn riêng Tổng quan › Việc cần làm): khách hàng nợ quá hạn, hoá đơn mua đến hạn trả trong 7 ngày,
   hạn nộp thuế trong 10 ngày, chứng từ chưa ghi sổ, chứng từ định kỳ đến hạn, giao dịch sao kê chưa khớp, hoá đơn điện tử lỗi / chưa phát hành,

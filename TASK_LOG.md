@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: nhập hoá đơn bán / mua, phiếu nhập / xuất kho từ Excel (làm thêm sau 7 việc của đợt)
+- `Domain/TradeImport` (+ 8 test): TypeOf (HD / MH / NK / XK hoặc tên), GroupRows, HeaderProblem (cùng ngày / đối tượng / TK công nợ / hoá đơn; bán, mua cần
+  đối tượng trừ khi TK thanh toán 11x; bán, mua, nhập cần đơn giá), NeedsPrice.
+- API `Features/TradeImportEndpoints.cs` `/trade-import` (tệp mẫu + hướng dẫn, columns, POST apply / post): mặt hàng / kho / đối tượng / vụ việc theo mã, kho
+  trống = kho duy nhất, hàng dịch vụ không cần kho; số tay đã có → lỗi; hoá đơn trùng (ký hiệu + số, mua thêm theo NCC) → lỗi; lưu từng chứng từ bằng
+  TradeService trong savepoint (giá vốn, tồn âm, hạn mức nợ — có quyền vượt hạn mức thì cho), "Dòng N" → dòng Excel.
+- Web: `cash/VoucherImportScreen.tsx` tách thành `ExcelDocImport` dùng chung (endpoint, tên loại, lời dẫn) → VoucherImportScreen + TradeImportScreen;
+  đăng ký `sales/excel-import`, `purchase/excel-import`.
+- Kiểm thử: `dotnet test` 282/282; `npx tsc -b` sạch. t062 (24 kiểm tra): tải mẫu; 8 dòng → 6 chứng từ (HĐ 3 dòng 3,96 tr gồm CK 5% + dịch vụ); kiểm tra
+  không ghi; nhập + ghi sổ 2 HD / 2 MH / NK / XK; HĐ ký hiệu-số-ngày, thuế 360.000; vật tư còn 160; 1111 = bán lẻ − mua tiền mặt; XK tự tính giá vốn;
+  tệp 9 dòng: 8 lỗi đúng câu (HĐ mua trùng, thiếu khách, hàng lạ, thiếu giá, xuất quá tồn, số đã có, SL 0, kho lạ) → không ghi gì. Ảnh `w63-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: Việc cần làm trên Tổng quan (đợt hoàn thiện tự làm, việc 7)
 - API `Features/TodoEndpoints.cs` `GET /todo` (quyền voucher.view): 13 việc, mỗi việc tính trong try / catch riêng (lỗi → log cảnh báo, bỏ việc đó):
   drafts, recurring (`VoucherTemplateEndpoints.DueAsync`), ar-overdue (`DebtEndpoints.AgingAsync` 131, nhóm quá hạn), ap-due (AgingAsync 331, hạn ≤ 7 ngày,

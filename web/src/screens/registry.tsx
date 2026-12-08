@@ -22,7 +22,7 @@ import { TaxPaymentScreen } from './tax/TaxPaymentScreen';
 import { LoanScheduleScreen } from './cash/LoanScheduleScreen';
 import { CombinedFinancialScreen } from './period/CombinedFinancialScreen';
 import { BankReconScreen } from './cash/BankReconScreen';
-import { VoucherImportScreen } from './cash/VoucherImportScreen';
+import { TradeImportScreen, VoucherImportScreen } from './cash/VoucherImportScreen';
 import { CashCountScreen } from './cash/CashCountScreen';
 import { RecurringVoucherScreen } from './gl/RecurringVoucherScreen';
 import { AssemblyScreen } from './inventory/AssemblyScreen';
@@ -189,6 +189,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/orders', title: 'Đơn đặt hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'so don ban bao gia', render: () => <OrderScreen kind="SO" /> },
   { key: 'sales/invoices', title: 'Hoá đơn bán hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'hd ban hang xuat hoa don doanh thu', render: () => <TradeScreen type="HD" /> },
   { key: 'sales/returns', title: 'Hàng bán bị trả lại', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'tl tra lai 5212', render: () => <TradeScreen type="TL" /> },
+  { key: 'sales/excel-import', title: 'Nhập hoá đơn bán, mua, phiếu kho từ Excel', module: 'sales', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'nhap excel hang loat hoa don ban hang mua hang phieu nhap xuat kho', render: () => <TradeImportScreen /> },
   { key: 'sales/einvoices', title: 'Hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt phat hanh xml huy ma cqt tra cuu', render: () => <EInvoiceScreen /> },
   { key: 'sales/einvoice-settings', title: 'Cấu hình hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'sys.admin', keywords: 'hddt ky hieu mau so nha cung cap', render: () => <EInvoiceSettingsScreen /> },
   { key: 'sales/order-progress', title: 'Tình hình thực hiện đơn đặt hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'don hang da giao con lai tre han', render: () => <OrderProgressScreen kind="SO" /> },
@@ -200,6 +201,7 @@ export const SCREENS: ScreenDef[] = [
   // ---- Mua hàng
   { key: 'purchase/orders', title: 'Đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'po dat mua', render: () => <OrderScreen kind="PO" /> },
   { key: 'purchase/invoices', title: 'Hoá đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'mh mua hang nhap kho chi phi mua dich vu', render: () => <TradeScreen type="MH" /> },
+  { key: 'purchase/excel-import', title: 'Nhập hoá đơn mua, bán, phiếu kho từ Excel', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'nhap excel hang loat hoa don mua hang ban hang phieu nhap xuat kho', render: () => <TradeImportScreen /> },
   { key: 'purchase/xml-import', title: 'Nhập hoá đơn mua từ tệp XML', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'xml hoa don dien tu dau vao nhap tu dong nha cung cap', render: () => <PurchaseXmlScreen /> },
   { key: 'purchase/costs', title: 'Chi phí mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'cp chi phi van chuyen boc xep phan bo gia nhap kho ve sau', render: () => <TradeScreen type="CP" /> },
   { key: 'purchase/returns', title: 'Trả lại hàng mua', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'tm tra lai nha cung cap', render: () => <TradeScreen type="TM" /> },

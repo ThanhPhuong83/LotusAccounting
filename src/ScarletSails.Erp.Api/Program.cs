@@ -125,6 +125,7 @@ AssemblyEndpoints.Map(api);
 CashCountEndpoints.Map(api);
 VoucherTemplateEndpoints.Map(api);
 TodoEndpoints.Map(api);
+TradeImportEndpoints.Map(api);
 PayrollPaymentEndpoints.Map(api);
 ProjectExtraEndpoints.Map(api);
 CrmExtraEndpoints.Map(api);

@@ -45,6 +45,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Kiểm kê quỹ tiền mặt | Đếm theo mệnh giá, so sổ quỹ (046), in bảng kiểm kê 08a-TT, lập phiếu thu / chi xử lý chênh lệch qua 3381 / 1381 | **Đã xong (08/12/2026)** |
 | Chứng từ định kỳ | Mẫu PK / PT / PC / BC / BN lặp tháng / quý / năm (047), diễn giải theo kỳ, đến hạn → lập hàng loạt, bỏ qua kỳ, tạo từ chứng từ có sẵn | **Đã xong (08/12/2026)** |
 | Việc cần làm | Khung trên Tổng quan + màn riêng: 13 loại việc tồn đọng / đến hạn từ mọi phân hệ, xếp theo mức độ, bấm mở màn xử lý | **Đã xong (08/12/2026)** |
+| Nhập hoá đơn, phiếu kho từ Excel | Hoá đơn bán / mua, phiếu nhập / xuất kho hàng loạt, gộp theo số, kiểm tra đủ thuế, giá vốn, tồn kho, chặn hoá đơn trùng | **Đã xong (08/12/2026)** |
 | Loại trừ hợp nhất (giản lược) | B01 công nợ nội bộ, B02 doanh thu – chi phí mua bán nội bộ, cột Loại trừ / Hợp nhất, báo chênh lệch đối chiếu | **Đã xong (08/12/2026)** — còn: lãi nội bộ tồn kho, đầu tư – vốn, B03 |
 | BCTC tổng hợp nhiều đơn vị | B01 / B02 / B03 cộng nhiều đơn vị (cột từng đơn vị + tổng), giao dịch nội bộ theo mã số thuế, Excel | **Đã xong (08/12/2026)** — còn: bút toán loại trừ hợp nhất |
 | Mẫu thư nhắc nợ | Đơn vị tự soạn thư nhắc nợ (039): trường chèn, bảng hoá đơn, tài khoản nhận tiền, nhiều mức theo số ngày quá hạn, xem thử | **Đã xong (08/12/2026)** |

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CheckCircle2, Download, ShieldCheck, Upload, XCircle } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { toast } from '../../components/ui';
@@ -19,9 +19,16 @@ type Result = {
 };
 type Col = { title: string; required: boolean; hint: string | null };
 
-const TYPE_NAME: Record<string, string> = { PT: 'Phiếu thu', PC: 'Phiếu chi', BC: 'Giấy báo có', BN: 'Giấy báo nợ', PK: 'Phiếu kế toán' };
+const CASH_TYPES: Record<string, string> = { PT: 'Phiếu thu', PC: 'Phiếu chi', BC: 'Giấy báo có', BN: 'Giấy báo nợ', PK: 'Phiếu kế toán' };
+const TRADE_TYPES: Record<string, string> = { HD: 'Hoá đơn bán hàng', MH: 'Hoá đơn mua hàng', NK: 'Phiếu nhập kho', XK: 'Phiếu xuất kho' };
 
-export function VoucherImportScreen() {
+type Props = {
+  endpoint: string; templateFile: string; typeNames: Record<string, string>; storageKey: string; exportName: string;
+  intro: (required: string) => ReactNode;
+};
+
+/** Nhập chứng từ hàng loạt từ Excel: tải mẫu → chọn tệp → Kiểm tra (chạy thật rồi huỷ) → Nhập (chỉ khi không lỗi). */
+function ExcelDocImport({ endpoint, templateFile, typeNames: TYPE_NAME, storageKey, exportName, intro }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [post, setPost] = useState(true);
   const [result, setResult] = useState<Result | null>(null);
@@ -30,13 +37,13 @@ export function VoucherImportScreen() {
   const canEdit = can('voucher.edit');
   const canPost = can('voucher.post');
 
-  useEffect(() => { get<Col[]>('/voucher-import/columns').then(setCols, () => undefined); }, []);
+  useEffect(() => { get<Col[]>(`${endpoint}/columns`).then(setCols, () => undefined); }, [endpoint]);
 
   async function run(apply: boolean) {
     if (!file) return;
     setBusy(true);
     try {
-      const r = await upload<Result>(`/voucher-import?apply=${apply}&post=${post && canPost}`, file);
+      const r = await upload<Result>(`${endpoint}?apply=${apply}&post=${post && canPost}`, file);
       setResult(r);
       if (r.applied) toast(`Đã nhập ${r.vouchers} chứng từ${r.posted ? ' và ghi sổ' : ''}.`);
       else if (apply && r.errors > 0) toast(`Có ${r.errors} chứng từ lỗi — chưa ghi chứng từ nào.`, 'error');
@@ -66,12 +73,12 @@ export function VoucherImportScreen() {
       render: (r) => <span className={'badge ' + (r.action === 'error' ? 'badge-err' : r.message ? 'badge-warn' : 'badge-ok')}>{r.action === 'error' ? 'Lỗi' : r.message ? 'Lưu ý' : result?.applied ? 'Đã nhập' : 'Hợp lệ'}</span>,
     },
     { key: 'message', title: 'Ghi chú', width: 460, cellClass: (r) => (r.action === 'error' ? 'text-err' : r.message ? 'text-warn' : undefined) },
-  ], [result?.applied]);
+  ], [result?.applied, TYPE_NAME]);
 
   return (
     <div className="split">
       <div className="toolbar">
-        <button className="btn" onClick={() => download('/voucher-import/template', 'Mau_nhap_chung_tu.xlsx').catch((e) => toast(errorText(e), 'error'))}>
+        <button className="btn" onClick={() => download(`${endpoint}/template`, templateFile).catch((e) => toast(errorText(e), 'error'))}>
           <Download size={14} /> Tải tệp mẫu
         </button>
         <label className="btn">
@@ -89,14 +96,7 @@ export function VoucherImportScreen() {
         </button>
       </div>
       <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {!result && (
-          <div className="muted small" style={{ maxWidth: 1100 }}>
-            Mỗi dòng Excel là một dòng hạch toán. Các dòng cùng loại và cùng <b>Số chứng từ</b> gộp thành một chứng từ nhiều dòng; để trống số thì mỗi dòng là một
-            chứng từ, phần mềm tự cấp số. Phiếu thu / báo có: TK Nợ là TK tiền, TK Có là TK đối ứng; phiếu chi / báo nợ ngược lại. Cột bắt buộc:{' '}
-            {cols.filter((c) => c.required).map((c) => c.title).join(', ') || 'Loại chứng từ, Ngày chứng từ, Số tiền'}. Bấm <b>Kiểm tra</b> để xem trước —
-            phần mềm chạy đủ các kiểm tra như khi lập tay (TK chi tiết, đối tượng, kỳ khoá sổ…), chỉ nhập khi không còn lỗi.
-          </div>
-        )}
+        {!result && <div className="muted small" style={{ maxWidth: 1100 }}>{intro(cols.filter((c) => c.required).map((c) => c.title).join(', '))}</div>}
         {result && (
           <div className={'check-strip ' + (result.errors ? 'err' : result.warnings ? 'warn' : 'ok')}>
             {result.errors ? <XCircle size={14} /> : <CheckCircle2 size={14} />}
@@ -120,9 +120,31 @@ export function VoucherImportScreen() {
         )}
       </div>
       <div className="split-fill">
-        <DataGrid rows={result?.items ?? []} columns={columns} rowKey={(r) => `${r.rows}-${r.type}-${r.voucher_no}`} storageKey="voucher-import" totalsOnTop
-          exportName="Ket qua nhap chung tu" emptyText="Tải tệp mẫu, điền chứng từ, chọn tệp rồi bấm Kiểm tra để xem trước" />
+        <DataGrid rows={result?.items ?? []} columns={columns} rowKey={(r) => `${r.rows}-${r.type}-${r.voucher_no}`} storageKey={storageKey} totalsOnTop
+          exportName={exportName} emptyText="Tải tệp mẫu, điền chứng từ, chọn tệp rồi bấm Kiểm tra để xem trước" />
       </div>
     </div>
+  );
+}
+
+export function VoucherImportScreen() {
+  return (
+    <ExcelDocImport endpoint="/voucher-import" templateFile="Mau_nhap_chung_tu.xlsx" typeNames={CASH_TYPES} storageKey="voucher-import" exportName="Ket qua nhap chung tu"
+      intro={(req) => (<>
+        Mỗi dòng Excel là một dòng hạch toán. Các dòng cùng loại và cùng <b>Số chứng từ</b> gộp thành một chứng từ nhiều dòng; để trống số thì mỗi dòng là một
+        chứng từ, phần mềm tự cấp số. Phiếu thu / báo có: TK Nợ là TK tiền, TK Có là TK đối ứng; phiếu chi / báo nợ ngược lại. Cột bắt buộc: {req || 'Loại chứng từ, Ngày chứng từ, Số tiền'}.
+        Bấm <b>Kiểm tra</b> để xem trước — phần mềm chạy đủ các kiểm tra như khi lập tay (TK chi tiết, đối tượng, kỳ khoá sổ…), chỉ nhập khi không còn lỗi.
+      </>)} />
+  );
+}
+
+export function TradeImportScreen() {
+  return (
+    <ExcelDocImport endpoint="/trade-import" templateFile="Mau_nhap_hoa_don_phieu_kho.xlsx" typeNames={TRADE_TYPES} storageKey="trade-import" exportName="Ket qua nhap hoa don"
+      intro={(req) => (<>
+        Nhập hoá đơn bán, hoá đơn mua, phiếu nhập kho, phiếu xuất kho: mỗi dòng Excel là một dòng hàng; các dòng cùng loại và cùng <b>Số chứng từ</b> gộp thành
+        một chứng từ nhiều dòng hàng, để trống số thì mỗi dòng một chứng từ. Mặt hàng, kho, đối tượng ghi theo mã trong danh mục. Cột bắt buộc: {req || 'Loại chứng từ, Ngày chứng từ, Mã hàng, Số lượng'}.
+        Bấm <b>Kiểm tra</b> — phần mềm tính đủ thuế, giá vốn, tồn kho, hạn mức nợ như khi lập tay; chỉ nhập khi không còn lỗi. Hoá đơn đã nhập (trùng ký hiệu + số) bị chặn.
+      </>)} />
   );
 }
