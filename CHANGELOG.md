@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-08 — Lắp ráp, tháo dỡ hàng hoá
+- Màn **Lắp ráp, tháo dỡ** (Tồn kho › Nghiệp vụ): lập lệnh lắp ráp (linh kiện lấy theo định mức hoặc nhập tay, chọn kho từng linh kiện) hoặc tháo dỡ.
+- **Thực hiện** một bấm: lập phiếu xuất kho và phiếu nhập kho qua TK 154 — hàng lắp ráp nhập đúng bằng giá trị linh kiện đã xuất; tháo dỡ chia giá trị
+  cho linh kiện theo giá mua. Báo thiếu hàng trong kho trước khi lập.
+- Tính giá xuất kho cuối tháng tự cập nhật giá phiếu nhập hàng lắp ráp / linh kiện tháo dỡ theo giá xuất mới (TK 154 luôn về 0).
+- Huỷ thực hiện / xoá lệnh xoá luôn hai phiếu; hai phiếu này không sửa, xoá riêng được ở màn phiếu kho.
+
 ## 2026-12-08 — Nhập chứng từ thu, chi, phiếu kế toán từ Excel
 - Màn **Nhập chứng từ thu, chi, phiếu kế toán từ Excel** (Tiền › Nghiệp vụ): phiếu thu, phiếu chi, giấy báo có, giấy báo nợ, phiếu kế toán trong một tệp;
   các dòng cùng số chứng từ gộp thành một chứng từ nhiều dòng, để trống số thì phần mềm tự cấp.

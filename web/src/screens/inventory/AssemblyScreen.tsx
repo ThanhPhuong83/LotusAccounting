@@ -1,0 +1,271 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Boxes, ListRestart, Pencil, Play, Plus, RefreshCw, Trash2, Undo2, Unplug } from 'lucide-react';
+import { DataGrid, type Column } from '../../components/DataGrid';
+import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
+import { Dialog, confirmDialog, toast } from '../../components/ui';
+import { del, errorText, get, post, put } from '../../lib/api';
+import { useCatalog } from '../../lib/catalog';
+import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
+import { can } from '../../lib/session';
+import { openTradeVoucher } from '../trade/tradeTypes';
+
+// ================================================================ Lắp ráp, tháo dỡ hàng hoá
+
+type Kind = 'assemble' | 'disassemble';
+type OrderRow = {
+  id: number; kind: Kind; order_no: string; order_date: string; status: 'draft' | 'done'; quantity: number; description: string | null;
+  product_code: string; product_name: string; unit: string; warehouse_code: string; lines: number;
+  out_voucher_id: number | null; out_voucher_no: string | null; in_voucher_id: number | null; in_voucher_no: string | null; value: number; done_date: string | null;
+};
+type DetailLine = { id: number; line_no: number; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; warehouse_id: number; warehouse_code: string; unit_cost: number | null; cost_amount: number | null };
+type Detail = { id: number; kind: Kind; order_no: string; order_date: string; product_id: number; quantity: number; warehouse_id: number; description: string | null; status: string; lines: DetailLine[] };
+type EditLine = { item_id: number | null; quantity: number | null; warehouse_id: number | null };
+type Edit = { id: number | null; kind: Kind; order_date: string; product_id: number | null; quantity: number | null; warehouse_id: number | null; description: string; lines: EditLine[] };
+
+const KIND: Record<Kind, string> = { assemble: 'Lắp ráp', disassemble: 'Tháo dỡ' };
+
+export function AssemblyScreen() {
+  const items = useCatalog('items');
+  const warehouses = useCatalog('warehouses');
+  const itemOpts = useMemo<ComboOption[]>(
+    () => items.filter((i) => i.is_active && i.item_type !== 'service').map((i) => ({ value: String(i.id), code: i.code, label: i.name, sub: i.unit })), [items]);
+  const whOpts = useMemo<ComboOption[]>(() => warehouses.filter((w) => w.is_active !== false).map((w) => ({ value: String(w.id), code: w.code, label: w.name })), [warehouses]);
+  const [rows, setRows] = useState<OrderRow[]>([]);
+  const [sel, setSel] = useState<number | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const [exec, setExec] = useState<{ id: number; date: string; post: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const canEdit = can('voucher.edit');
+  const canPost = can('voucher.post');
+
+  async function load(select?: number) {
+    try {
+      const r = await get<OrderRow[]>('/assembly-orders');
+      setRows(r);
+      const id = select ?? sel;
+      if (id && r.some((x) => x.id === id)) pick(id); else { setSel(null); setDetail(null); }
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function pick(id: number | null) {
+    setSel(id);
+    if (!id) { setDetail(null); return; }
+    get<Detail>(`/assembly-orders/${id}`).then(setDetail, (e) => toast(errorText(e), 'error'));
+  }
+  const cur = rows.find((r) => r.id === sel) ?? null;
+
+  function startNew(kind: Kind) {
+    setEdit({ id: null, kind, order_date: isoToday(), product_id: null, quantity: 1, warehouse_id: whOpts[0] ? Number(whOpts[0].value) : null, description: '', lines: [] });
+  }
+  function startEdit() {
+    if (!detail) return;
+    setEdit({
+      id: detail.id, kind: detail.kind, order_date: detail.order_date.slice(0, 10), product_id: detail.product_id, quantity: detail.quantity,
+      warehouse_id: detail.warehouse_id, description: detail.description ?? '',
+      lines: detail.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, warehouse_id: l.warehouse_id })),
+    });
+  }
+  async function fillBom(e: Edit) {
+    if (!e.product_id) { toast('Chọn hàng trước.', 'error'); return; }
+    try {
+      const b = await get<{ item_id: number; quantity: number }[]>(`/assembly-orders/bom/${e.product_id}?quantity=${e.quantity ?? 1}`);
+      if (!b.length) { toast('Mặt hàng chưa có định mức — khai báo ở Giá thành › Định mức nguyên vật liệu, hoặc nhập dòng linh kiện.', 'error'); return; }
+      setEdit({ ...e, lines: b.map((x) => ({ item_id: x.item_id, quantity: x.quantity, warehouse_id: e.warehouse_id })) });
+    } catch (err) {
+      toast(errorText(err), 'error');
+    }
+  }
+  async function save() {
+    if (!edit) return;
+    setBusy(true);
+    try {
+      const body = {
+        kind: edit.kind, order_date: edit.order_date, product_id: edit.product_id, quantity: edit.quantity ?? 0, warehouse_id: edit.warehouse_id,
+        description: edit.description || null,
+        lines: edit.lines.filter((l) => l.item_id).map((l) => ({ item_id: l.item_id, quantity: l.quantity ?? 0, warehouse_id: l.warehouse_id })),
+      };
+      const r = edit.id ? await put<{ id: number }>(`/assembly-orders/${edit.id}`, body) : await post<{ id: number; order_no: string }>('/assembly-orders', body);
+      setEdit(null);
+      toast(edit.id ? 'Đã lưu lệnh.' : `Đã lập lệnh ${(r as { order_no?: string }).order_no ?? ''}.`);
+      await load(r.id);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function execute() {
+    if (!exec) return;
+    setBusy(true);
+    try {
+      const r = await post<{ out_voucher_no: string; in_voucher_no: string; value: number; warning: string | null }>(`/assembly-orders/${exec.id}/execute`,
+        { date: exec.date, post: exec.post && canPost });
+      setExec(null);
+      toast(`Đã lập ${r.out_voucher_no} + ${r.in_voucher_no}, giá trị ${fmtMoney(r.value)}.`);
+      if (r.warning) toast(r.warning, 'error');
+      await load(exec.id);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function undo() {
+    if (!cur || !(await confirmDialog(`Huỷ thực hiện lệnh ${cur.order_no}? Phiếu ${cur.out_voucher_no} và ${cur.in_voucher_no} sẽ bị xoá.`, { danger: true, okText: 'Huỷ thực hiện' }))) return;
+    try {
+      await post(`/assembly-orders/${cur.id}/undo`, {});
+      toast('Đã huỷ thực hiện.');
+      await load(cur.id);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  async function remove() {
+    if (!cur || !(await confirmDialog(`Xoá lệnh ${cur.order_no}?${cur.status === 'done' ? ' Hai phiếu kho đã lập cũng bị xoá.' : ''}`, { danger: true, okText: 'Xoá' }))) return;
+    try {
+      await del(`/assembly-orders/${cur.id}`);
+      toast('Đã xoá lệnh.');
+      await load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  const columns = useMemo<Column<OrderRow>[]>(() => [
+    { key: 'order_no', title: 'Số lệnh', width: 110 },
+    { key: 'order_date', title: 'Ngày', width: 95, value: (r) => fmtDate(r.order_date) },
+    { key: 'kind', title: 'Loại', width: 80, value: (r) => KIND[r.kind] },
+    { key: 'product_code', title: 'Mã hàng', width: 110 },
+    { key: 'product_name', title: 'Tên hàng', width: 220 },
+    { key: 'quantity', title: 'Số lượng', width: 90, align: 'right', value: (r) => r.quantity, render: (r) => fmtMoney(r.quantity, 3) },
+    { key: 'warehouse_code', title: 'Kho', width: 70 },
+    { key: 'lines', title: 'Linh kiện', width: 75, align: 'right' },
+    { key: 'value', title: 'Giá trị', width: 120, align: 'right', value: (r) => r.value, render: (r) => (r.status === 'done' ? fmtMoney(r.value) : ''), total: true },
+    {
+      key: 'status', title: 'Trạng thái', width: 105, value: (r) => (r.status === 'done' ? 'Đã thực hiện' : 'Chưa thực hiện'),
+      render: (r) => <span className={'badge ' + (r.status === 'done' ? 'badge-ok' : '')}>{r.status === 'done' ? 'Đã thực hiện' : 'Chưa thực hiện'}</span>,
+    },
+    {
+      key: 'vouchers', title: 'Phiếu xuất / nhập', width: 210, value: (r) => [r.out_voucher_no, r.in_voucher_no].filter(Boolean).join(' / '),
+      render: (r) => (r.status === 'done' ? (
+        <span>
+          <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); openTradeVoucher('XK', r.out_voucher_id!); }}>{r.out_voucher_no}</button>{' / '}
+          <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); openTradeVoucher('NK', r.in_voucher_id!); }}>{r.in_voucher_no}</button>
+        </span>
+      ) : ''),
+    },
+    { key: 'description', title: 'Diễn giải', width: 220 },
+  ], []);
+
+  const prodName = (id: number | null) => items.find((i) => i.id === id);
+
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <button className="btn btn-primary" disabled={!canEdit} onClick={() => startNew('assemble')}><Boxes size={14} /> Lệnh lắp ráp</button>
+        <button className="btn" disabled={!canEdit} onClick={() => startNew('disassemble')}><Unplug size={14} /> Lệnh tháo dỡ</button>
+        <span className="toolbar-sep" />
+        <button className="btn" disabled={!canEdit || !cur || cur.status === 'done' || !detail} onClick={startEdit}><Pencil size={14} /> Sửa</button>
+        <button className="btn" disabled={!canEdit || !cur || cur.status === 'done'} onClick={() => cur && setExec({ id: cur.id, date: cur.order_date.slice(0, 10), post: true })}>
+          <Play size={14} /> Thực hiện</button>
+        <button className="btn" disabled={!canEdit || !cur || cur.status !== 'done'} onClick={undo}><Undo2 size={14} /> Huỷ thực hiện</button>
+        <button className="btn" disabled={!canEdit || !cur} onClick={remove}><Trash2 size={14} /> Xoá</button>
+        <span className="grow" />
+        <button className="btn" onClick={() => load()}><RefreshCw size={14} /> Tải lại</button>
+      </div>
+      <div className="split-fill" style={{ gap: 8 }}>
+        <div style={{ flex: 3, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} selectedKey={sel ?? undefined} onSelect={(r) => pick(r.id)} onOpen={() => canEdit && cur?.status !== 'done' && startEdit()}
+            storageKey="assembly-orders" exportName="Lenh lap rap thao do"
+            emptyText="Chưa có lệnh. Lắp ráp: xuất linh kiện, nhập hàng lắp ráp đúng bằng giá trị linh kiện. Tháo dỡ: xuất hàng, nhập lại linh kiện." />
+        </div>
+        {detail && (
+          <div className="card" style={{ flex: 2, minHeight: 0, overflow: 'auto', padding: 10 }}>
+            <div className="card-title">
+              {KIND[detail.kind]} {detail.order_no}: {fmtMoney(detail.quantity, 3)} {prodName(detail.product_id)?.unit} {prodName(detail.product_id)?.code} — {prodName(detail.product_id)?.name}
+            </div>
+            <div className="muted small" style={{ marginBottom: 6 }}>
+              {detail.kind === 'assemble'
+                ? 'Linh kiện xuất ra (Nợ 154 / Có TK kho), hàng lắp ráp nhập vào (Nợ TK kho / Có 154) bằng tổng giá trị linh kiện.'
+                : 'Hàng tháo dỡ xuất ra (Nợ 154), linh kiện nhập lại (Có 154) chia giá trị theo giá mua × số lượng.'}
+              {' '}Sau khi Tính giá xuất kho cuối tháng, giá trị phiếu nhập tự cập nhật theo giá xuất.
+            </div>
+            <table className="plain-table">
+              <thead><tr><th>#</th><th>Mã linh kiện</th><th>Tên</th><th>ĐVT</th><th className="r">Số lượng</th><th>Kho</th><th className="r">Đơn giá</th><th className="r">Giá trị</th></tr></thead>
+              <tbody>
+                {detail.lines.map((l) => (
+                  <tr key={l.id}>
+                    <td>{l.line_no}</td><td>{l.item_code}</td><td>{l.item_name}</td><td>{l.unit}</td><td className="r">{fmtMoney(l.quantity, 3)}</td><td>{l.warehouse_code}</td>
+                    <td className="r">{l.unit_cost != null ? fmtMoney(l.unit_cost) : ''}</td><td className="r">{l.cost_amount != null ? fmtMoney(l.cost_amount) : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {edit && (
+        <Dialog title={`${edit.id ? 'Sửa' : 'Lập'} lệnh ${KIND[edit.kind].toLowerCase()}`} onClose={() => setEdit(null)} width={860}
+          footer={<>
+            <button className="btn" onClick={() => setEdit(null)}>Đóng</button>
+            <button className="btn btn-primary" disabled={busy} onClick={save}>Lưu lệnh</button>
+          </>}>
+          <div className="form-grid" style={{ display: 'grid', gridTemplateColumns: '140px minmax(0, 1fr) 140px minmax(0, 1fr)', gap: '8px 12px', alignItems: 'center' }}>
+            <label>Ngày</label><DateInput value={edit.order_date} onChange={(v) => setEdit({ ...edit, order_date: v ?? isoToday() })} />
+            <label>Kho {edit.kind === 'assemble' ? 'nhập hàng' : 'xuất hàng'}</label>
+            <Combo value={edit.warehouse_id ? String(edit.warehouse_id) : null} options={whOpts} onChange={(v) => setEdit({ ...edit, warehouse_id: v ? Number(v) : null })} />
+            <label>Hàng {edit.kind === 'assemble' ? 'lắp ráp' : 'tháo dỡ'}</label>
+            <Combo value={edit.product_id ? String(edit.product_id) : null} options={itemOpts} dropdownWidth={420} onChange={(v) => setEdit({ ...edit, product_id: v ? Number(v) : null })} />
+            <label>Số lượng</label><MoneyInput value={edit.quantity} decimals={3} onChange={(v) => setEdit({ ...edit, quantity: v })} />
+            <label>Diễn giải</label>
+            <input className="inp" style={{ gridColumn: 'span 3' }} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
+          </div>
+          <div className="row-inline" style={{ margin: '10px 0 6px', gap: 8 }}>
+            <b>Linh kiện</b>
+            <button className="btn btn-sm" onClick={() => fillBom(edit)}><ListRestart size={13} /> Lấy theo định mức</button>
+            <button className="btn btn-sm" onClick={() => setEdit({ ...edit, lines: [...edit.lines, { item_id: null, quantity: null, warehouse_id: edit.warehouse_id }] })}><Plus size={13} /> Thêm dòng</button>
+            <span className="muted small">Để trống thì lấy theo định mức khi lưu.</span>
+          </div>
+          <table className="plain-table">
+            <thead><tr><th style={{ width: 30 }}>#</th><th>Linh kiện</th><th style={{ width: 120 }} className="r">Số lượng</th><th style={{ width: 190 }}>Kho {edit.kind === 'assemble' ? 'xuất' : 'nhập'}</th><th style={{ width: 36 }} /></tr></thead>
+            <tbody>
+              {edit.lines.map((l, i) => {
+                const set = (p: Partial<EditLine>) => setEdit({ ...edit, lines: edit.lines.map((x, k) => (k === i ? { ...x, ...p } : x)) });
+                return (
+                  <tr key={i}>
+                    <td>{i + 1}</td>
+                    <td><Combo value={l.item_id ? String(l.item_id) : null} options={itemOpts.filter((o) => o.value !== String(edit.product_id))} dropdownWidth={420} onChange={(v) => set({ item_id: v ? Number(v) : null })} /></td>
+                    <td><MoneyInput value={l.quantity} decimals={3} onChange={(v) => set({ quantity: v })} /></td>
+                    <td><Combo value={l.warehouse_id ? String(l.warehouse_id) : null} options={whOpts} onChange={(v) => set({ warehouse_id: v ? Number(v) : null })} /></td>
+                    <td><button className="icon-btn" title="Bỏ dòng" onClick={() => setEdit({ ...edit, lines: edit.lines.filter((_, k) => k !== i) })}><Trash2 size={13} /></button></td>
+                  </tr>
+                );
+              })}
+              {edit.lines.length === 0 && <tr><td colSpan={5} className="muted c">Chưa có dòng — bấm "Lấy theo định mức" hoặc "Thêm dòng".</td></tr>}
+            </tbody>
+          </table>
+        </Dialog>
+      )}
+
+      {exec && (
+        <Dialog title="Thực hiện lệnh" onClose={() => setExec(null)} width={460}
+          footer={<>
+            <button className="btn" onClick={() => setExec(null)}>Đóng</button>
+            <button className="btn btn-primary" disabled={busy} onClick={execute}><Play size={14} /> Thực hiện</button>
+          </>}>
+          <div className="muted small" style={{ marginBottom: 8 }}>Lập phiếu xuất kho và phiếu nhập kho qua TK 154 vào ngày:</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '120px minmax(0, 1fr)', gap: 8, alignItems: 'center' }}>
+            <label>Ngày hạch toán</label><DateInput value={exec.date} onChange={(v) => setExec({ ...exec, date: v ?? exec.date })} />
+            <span />
+            <label className="tb-field"><input type="checkbox" checked={exec.post && canPost} disabled={!canPost} onChange={(e) => setExec({ ...exec, post: e.target.checked })} /> Ghi sổ luôn</label>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  );
+}

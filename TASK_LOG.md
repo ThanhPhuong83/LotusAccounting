@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: lắp ráp, tháo dỡ hàng hoá (đợt hoàn thiện tự làm, việc 4)
+- Migration `045_assembly_orders.sql`: assembly_orders (kind assemble / disassemble, số LR/TD + yyMM + 4 số, hàng, số lượng, kho, trạng thái, phiếu xuất / nhập)
+  + assembly_order_lines (linh kiện, số lượng, kho, weight = tỷ trọng chia giá trị khi tháo dỡ, lưu lúc thực hiện).
+- `Domain/Assembly` (+ 11 test): Scale (định mức × số lượng × (1 + hao hụt)), Allocate (chia theo tỷ trọng, lẻ dồn dòng lớn nhất, đều 0 → chia đều), PriceFor
+  (đơn giá 2 số lẻ để SL × giá làm tròn đồng = đúng giá trị — dòng nhập kho tính tiền theo đơn giá), Problem.
+- API `Features/AssemblyEndpoints.cs` `/assembly-orders`: danh sách (giá trị = giá vốn phiếu xuất), chi tiết (đơn giá / giá trị từng linh kiện), bom/{id},
+  thêm (dòng trống → theo định mức), sửa / xoá (đã thực hiện → xoá 2 phiếu), execute (XK Nợ 154 → giá vốn → NK Có 154 cùng giá trị; tháo dỡ tỷ trọng
+  = SL × giá mua, chưa có → giá bình quân hiện tại, chưa có → 1), undo (xoá NK rồi XK qua DeleteInTxAsync, kiểm tồn âm). `SyncAsync`: lệnh đã thực
+  hiện trong tháng có giá trị nhập ≠ xuất → sửa đơn giá phiếu nhập + RebuildInTxAsync.
+- `TradeService`: EnsureNotPeriodEnd chặn sửa / xoá / bỏ ghi sổ phiếu do lệnh lập; RebuildInTxAsync (internal); RecalcCostAsync mỗi tháng tính tối đa 3 lượt
+  (bình quân → dựng lại chứng từ xuất → SyncAsync; dừng khi không còn phiếu nhập đổi giá).
+- Web `inventory/AssemblyScreen.tsx` (Tồn kho › Nghiệp vụ): lưới lệnh + chi tiết linh kiện (đơn giá, giá trị), hộp thoại lập / sửa (Lấy theo định mức, thêm dòng,
+  kho từng dòng), Thực hiện (ngày, ghi sổ luôn), Huỷ thực hiện, Xoá, bấm số phiếu mở phiếu kho.
+- Kiểm thử: `dotnet test` 266/266; `npx tsc -b` sạch. t058 (31 kiểm tra): định mức × 2; 3 lỗi 400 (dịch vụ, không định mức, linh kiện = hàng); số LR26030001;
+  kho K1 thiếu linh kiện → 400; lắp 2 máy 11 tr, 154 = 0, Nợ 154 / Có 1561; sửa lệnh đã thực hiện 400; xoá / bỏ ghi sổ phiếu do lệnh 400; tháo 1 máy 5,5 tr
+  → 3 / 2 / 0,5 tr; huỷ lắp ráp khi máy đã tháo → tồn âm 400; nhập CPU giá cao + tính giá tháng: NK máy = XK linh kiện (12.016.473), tháo dỡ khớp
+  (5.976.191), 154 = 0; huỷ thực hiện; xoá lệnh đã thực hiện xoá 2 phiếu. Ảnh `w59-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: nhập chứng từ thu / chi / báo có / báo nợ / phiếu kế toán từ Excel (đợt hoàn thiện tự làm, việc 3)
 - `Domain/VoucherImport` (+ 13 test): TypeOf (mã PT… hoặc tên "Phiếu thu", "Ủy nhiệm chi"…), GroupRows (cùng loại + số = một chứng từ, kể cả dòng không liền
   nhau; số trống = chứng từ riêng), HeaderProblem (cùng ngày / TK ngân hàng / loại tiền / tỷ giá; một TK tiền mỗi phiếu; phiếu thu – chi phải 111x, báo

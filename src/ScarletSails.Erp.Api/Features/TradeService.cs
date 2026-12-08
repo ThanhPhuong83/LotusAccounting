@@ -75,7 +75,13 @@ public sealed class TradeService(Db db)
     {
         if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from period_jobs where voucher2_id = @id or voucher_id = @id)", new { id }, tx))
             throw new ErpException("Phiếu này do Tính giá thành tự lập — hãy chạy lại hoặc huỷ ở màn Tính giá thành.");
+        if (await conn.ExecuteScalarAsync<string?>("select order_no from assembly_orders where out_voucher_id = @id or in_voucher_id = @id limit 1", new { id }, tx) is { } ano)
+            throw new ErpException($"Phiếu này do lệnh lắp ráp / tháo dỡ {ano} lập — hãy huỷ thực hiện ở màn Lắp ráp, tháo dỡ.");
     }
+
+    /// <summary>Dựng lại chứng từ hàng hoá trong giao dịch có sẵn (lệnh lắp ráp đổi đơn giá phiếu nhập sau khi tính giá xuất kho).</summary>
+    internal static Task RebuildInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long voucherId, bool post)
+        => RebuildAsync(conn, tx, companyId, userId, voucherId, post, null);
 
     internal static async Task DeleteInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, long id)
     {
@@ -191,33 +197,38 @@ public sealed class TradeService(Db db)
                 vouchers++;
             }
 
-            var avg = perWh ? await MonthlyAverageByWarehouse(conn, tx, companyId, m, monthEnd) : (await conn.QueryAsync<(int ItemId, decimal Qty, decimal Value, decimal Fallback)>("""
-                select i.id,
-                       coalesce(o.q, 0) + coalesce(b.q, 0) + coalesce(n.q, 0),
-                       coalesce(o.v, 0) + coalesce(b.v, 0) + coalesce(n.v, 0),
-                       i.purchase_price
-                from items i
-                left join (select item_id, sum(quantity) q, sum(value) v from item_openings where company_id = @companyId group by item_id) o on o.item_id = i.id
-                left join (select item_id, sum(qty_in - qty_out) q, sum(value_in - value_out) v from stock_entries
-                           where company_id = @companyId and posting_date < @m::date group by item_id) b on b.item_id = i.id
-                left join (select item_id, sum(qty_in - qty_out) q, sum(value_in - value_out) v from stock_entries
-                           where company_id = @companyId and posting_date between @m::date and @monthEnd::date
-                             and voucher_type in ('MH','NK','TM','CP') group by item_id) n on n.item_id = i.id
-                where i.company_id = @companyId and i.item_type <> 'service'
-                """, new { companyId, m, monthEnd }, tx))
-                .ToDictionary(r => (r.ItemId, 0), r => TradeRules.AverageCost(r.Qty, r.Value, r.Fallback));
-
-            var ids = (await conn.QueryAsync<long>("""
-                select id from vouchers
-                where company_id = @companyId and status = 'posted' and voucher_type in ('HD','TL','XK','CK','TM')
-                  and posting_date between @m::date and @monthEnd::date
-                order by posting_date, id
-                """, new { companyId, m, monthEnd }, tx)).ToList();
-            foreach (var vid in ids)
+            // Lắp ráp / tháo dỡ: giá trị phiếu nhập theo giá xuất vừa tính → tính lại tối đa 3 lượt cho tới khi khớp.
+            for (var pass = 0; pass < 3; pass++)
             {
-                var touched = await RebuildAsync(conn, tx, companyId, userId, vid, true, avg);
-                foreach (var i in touched) items.Add(i);
-                vouchers++;
+                var avg = perWh ? await MonthlyAverageByWarehouse(conn, tx, companyId, m, monthEnd) : (await conn.QueryAsync<(int ItemId, decimal Qty, decimal Value, decimal Fallback)>("""
+                    select i.id,
+                           coalesce(o.q, 0) + coalesce(b.q, 0) + coalesce(n.q, 0),
+                           coalesce(o.v, 0) + coalesce(b.v, 0) + coalesce(n.v, 0),
+                           i.purchase_price
+                    from items i
+                    left join (select item_id, sum(quantity) q, sum(value) v from item_openings where company_id = @companyId group by item_id) o on o.item_id = i.id
+                    left join (select item_id, sum(qty_in - qty_out) q, sum(value_in - value_out) v from stock_entries
+                               where company_id = @companyId and posting_date < @m::date group by item_id) b on b.item_id = i.id
+                    left join (select item_id, sum(qty_in - qty_out) q, sum(value_in - value_out) v from stock_entries
+                               where company_id = @companyId and posting_date between @m::date and @monthEnd::date
+                                 and voucher_type in ('MH','NK','TM','CP') group by item_id) n on n.item_id = i.id
+                    where i.company_id = @companyId and i.item_type <> 'service'
+                    """, new { companyId, m, monthEnd }, tx))
+                    .ToDictionary(r => (r.ItemId, 0), r => TradeRules.AverageCost(r.Qty, r.Value, r.Fallback));
+
+                var ids = (await conn.QueryAsync<long>("""
+                    select id from vouchers
+                    where company_id = @companyId and status = 'posted' and voucher_type in ('HD','TL','XK','CK','TM')
+                      and posting_date between @m::date and @monthEnd::date
+                    order by posting_date, id
+                    """, new { companyId, m, monthEnd }, tx)).ToList();
+                foreach (var vid in ids)
+                {
+                    var touched = await RebuildAsync(conn, tx, companyId, userId, vid, true, avg);
+                    foreach (var i in touched) items.Add(i);
+                    if (pass == 0) vouchers++;
+                }
+                if (!await AssemblyEndpoints.SyncAsync(conn, tx, companyId, userId, m, monthEnd)) break;
             }
         }
         await Audit.WriteAsync(conn, tx, companyId, userId, "recalc-cost", "inventory", null,

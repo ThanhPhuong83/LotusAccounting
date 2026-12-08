@@ -121,6 +121,7 @@ FinancialCombinedEndpoints.Map(api);
 BankReconEndpoints.Map(api);
 PurchaseXmlEndpoints.Map(api);
 VoucherImportEndpoints.Map(api);
+AssemblyEndpoints.Map(api);
 PayrollPaymentEndpoints.Map(api);
 ProjectExtraEndpoints.Map(api);
 CrmExtraEndpoints.Map(api);
