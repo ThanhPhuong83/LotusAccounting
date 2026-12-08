@@ -23,6 +23,7 @@ import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
 import { BomScreen, CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen } from './costing/CostingExtraScreens';
 import { AssetCountScreen, AssetMovementScreen, DepreciationByDepartmentScreen } from './assets/AssetExtraScreens';
+import { CitScreen, NonCashPaymentScreen, TaxCalendarScreen, VatReconcileScreen } from './tax/TaxExtraScreens';
 import { PriceListScreen } from './trade/PriceListScreen';
 import { ItemLedgerScreen, OpeningStockScreen, RecalcCostScreen, StockSummaryScreen, TradeRegisterScreen } from './trade/InventoryScreens';
 import { OpeningBalanceScreen } from './OpeningBalanceScreen';
@@ -219,6 +220,10 @@ export const SCREENS: ScreenDef[] = [
   { key: 'tax/vat-out', title: 'Bảng kê hoá đơn bán ra', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'gtgt dau ra 3331', render: () => <VatListScreen key="out" side="out" /> },
   { key: 'tax/vat-in', title: 'Bảng kê hoá đơn mua vào', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'gtgt dau vao 133', render: () => <VatListScreen key="in" side="in" /> },
   { key: 'tax/vat-return', title: 'Tờ khai thuế GTGT (01/GTGT)', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'to khai khau tru', render: () => <VatReturnScreen /> },
+  { key: 'tax/vat-reconcile', title: 'Đối chiếu thuế GTGT sổ cái – bảng kê', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'doi chieu 133 3331 lech bang ke', render: () => <VatReconcileScreen /> },
+  { key: 'tax/noncash', title: 'Hoá đơn mua phải thanh toán không dùng tiền mặt', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'khau tru thue dau vao 5 trieu tien mat chuyen khoan', render: () => <NonCashPaymentScreen /> },
+  { key: 'tax/cit', title: 'Thuế TNDN tạm tính quý', module: 'tax', group: 'Thuế TNDN', perm: 'report.view', keywords: 'tndn 8211 3334 tam nop quy', render: () => <CitScreen /> },
+  { key: 'tax/calendar', title: 'Lịch nộp thuế', module: 'tax', group: 'Báo cáo', perm: 'report.view', keywords: 'han nop to khai thue mon bai quyet toan', render: () => <TaxCalendarScreen /> },
   { key: 'tax/period-end', title: 'Khấu trừ thuế GTGT cuối kỳ', module: 'tax', group: 'Cuối kỳ', perm: 'voucher.view', keywords: '33311 1331', render: () => <PeriodEndScreen /> },
 
   { key: 'payroll/batches', title: 'Hạch toán tiền lương', module: 'payroll', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lg bang luong hrm 334 338 bhxh thue tncn excel', render: () => <PayrollBatchScreen /> },

@@ -356,7 +356,7 @@ public static class FinancialEndpoints
 
     // ---------------------------------------------------------------- thuế GTGT
 
-    private sealed record VatRow(long VoucherId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? InvoiceSeries,
+    internal sealed record VatRow(long VoucherId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? InvoiceSeries,
         string? InvoiceNo, DateTime? InvoiceDate, string? PartnerName, string? TaxCode, string? Description, decimal? VatRate,
         decimal Net, decimal Vat, bool Manual);
 
@@ -364,7 +364,7 @@ public static class FinancialEndpoints
     /// Bảng kê hoá đơn: chứng từ bán (HD, trả lại TL ghi âm) / mua (MH, trả lại TM ghi âm) đã ghi sổ, gộp theo hoá đơn × thuế suất;
     /// cộng các dòng hạch toán tay Có 3331 / Nợ 133 ở chứng từ khác (trừ bút toán khấu trừ, kết chuyển).
     /// </summary>
-    private static async Task<List<VatRow>> VatRows(IDbConnection conn, int companyId, string side, DateTime from, DateTime to)
+    internal static async Task<List<VatRow>> VatRows(IDbConnection conn, int companyId, string side, DateTime from, DateTime to)
     {
         var (plus, minus, acc, accSide) = side == "out" ? ("HD", "TL", "3331%", "credit_account") : ("MH", "TM", "133%", "debit_account");
         var otherSide = side == "out" ? "debit_account" : "credit_account";

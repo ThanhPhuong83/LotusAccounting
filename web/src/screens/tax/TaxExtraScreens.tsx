@@ -1,0 +1,267 @@
+import { useEffect, useMemo, useState } from 'react';
+import { FilePlus2, RefreshCw } from 'lucide-react';
+import { DataGrid, type Column } from '../../components/DataGrid';
+import { MoneyInput } from '../../components/inputs';
+import { confirmDialog, toast } from '../../components/ui';
+import { errorText, get, post } from '../../lib/api';
+import { fmtDate, fmtMoney } from '../../lib/format';
+import { can } from '../../lib/session';
+import { printVoucher } from '../printVoucher';
+import { openTradeVoucher } from '../trade/tradeTypes';
+import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
+
+function openAny(type: string, id: number) {
+  try {
+    if (!openTradeVoucher(type, id)) printVoucher(id);
+  } catch (e) {
+    toast(errorText(e), 'error');
+  }
+}
+
+// ================================================================ Đối chiếu thuế GTGT
+
+type RecMonth = { side: 'out' | 'in'; year: number; month: number; list_vat: number; gl_vat: number };
+type RecIssue = {
+  side: 'out' | 'in'; voucher_id: number; voucher_type: string; voucher_no: string; voucher_date: string; description: string | null;
+  list_vat: number; gl_vat: number; diff: number; reason: string;
+};
+type MonthRow = { key: string; label: string; out_list: number; out_gl: number; in_list: number; in_gl: number };
+
+export function VatReconcileScreen() {
+  const [params, setParams] = useState<Range>(presetRange('quarter'));
+  const { data, loading, ranAt, run } = useReport(() => get<{ months: RecMonth[]; issues: RecIssue[] }>('/tax/vat-reconcile', { from: params.from, to: params.to }));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const months = useMemo<MonthRow[]>(() => {
+    const m = new Map<string, MonthRow>();
+    for (const r of data?.months ?? []) {
+      const key = `${r.year}-${String(r.month).padStart(2, '0')}`;
+      const a = m.get(key) ?? { key, label: `${String(r.month).padStart(2, '0')}/${r.year}`, out_list: 0, out_gl: 0, in_list: 0, in_gl: 0 };
+      if (r.side === 'out') { a.out_list += Number(r.list_vat); a.out_gl += Number(r.gl_vat); } else { a.in_list += Number(r.list_vat); a.in_gl += Number(r.gl_vat); }
+      m.set(key, a);
+    }
+    return [...m.values()].sort((a, b) => a.key.localeCompare(b.key));
+  }, [data]);
+  const diffCls = (a: number, b: number) => (Math.abs(a - b) > 0 ? 'text-err' : undefined);
+  const monthCols = useMemo<Column<MonthRow>[]>(() => [
+    { key: 'label', title: 'Tháng', width: 90 },
+    { key: 'out_list', title: 'Đầu ra – bảng kê', type: 'money', width: 140, total: true },
+    { key: 'out_gl', title: 'Đầu ra – sổ cái 3331', type: 'money', width: 150, total: true, cellClass: (r) => diffCls(r.out_list, r.out_gl) },
+    { key: 'in_list', title: 'Đầu vào – bảng kê', type: 'money', width: 140, total: true },
+    { key: 'in_gl', title: 'Đầu vào – sổ cái 133', type: 'money', width: 150, total: true, cellClass: (r) => diffCls(r.in_list, r.in_gl) },
+  ], []);
+  const issueCols = useMemo<Column<RecIssue>[]>(() => [
+    { key: 'side', title: 'Loại', width: 80, value: (r) => (r.side === 'out' ? 'Đầu ra' : 'Đầu vào') },
+    { key: 'voucher_date', title: 'Ngày', type: 'date', width: 90 },
+    { key: 'voucher_no', title: 'Số chứng từ', width: 120, render: (r) => <span className="link">{r.voucher_no}</span> },
+    { key: 'description', title: 'Diễn giải', width: 240 },
+    { key: 'list_vat', title: 'Bảng kê', type: 'money', width: 120, total: true },
+    { key: 'gl_vat', title: 'Sổ cái', type: 'money', width: 120, total: true },
+    { key: 'diff', title: 'Chênh lệch', type: 'money', width: 120, total: true, cellClass: () => 'text-err' },
+    { key: 'reason', title: 'Nguyên nhân', width: 280 },
+  ], []);
+  const issues = data?.issues ?? [];
+  return (
+    <ReportFrame screenKey="tax/vat-reconcile" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}>
+      <div className="report-head">
+        <h2>ĐỐI CHIẾU THUẾ GTGT GIỮA SỔ CÁI VÀ BẢNG KÊ</h2>
+        <div className="muted">
+          Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · sổ cái không tính bút toán khấu trừ, kết chuyển ·{' '}
+          {issues.length ? <span className="text-err">{issues.length} chứng từ lệch</span> : 'khớp'}
+        </div>
+      </div>
+      <div style={{ height: 260, display: 'flex', flexDirection: 'column' }}>
+        <DataGrid rows={months} columns={monthCols} rowKey={(r) => r.key} totalsOnTop loading={loading} storageKey="tax/vat-reconcile.months"
+          exportName={`Doi chieu GTGT ${params.from}_${params.to}`} emptyText="Không có phát sinh thuế GTGT" />
+      </div>
+      <div className="panel-title">Chứng từ lệch</div>
+      <DataGrid rows={issues} columns={issueCols} rowKey={(r) => `${r.side}-${r.voucher_id}`} onOpen={(r) => openAny(r.voucher_type, r.voucher_id)}
+        storageKey="tax/vat-reconcile.issues" exportName={`Chung tu lech GTGT ${params.from}_${params.to}`} emptyText="Không có chứng từ lệch" />
+    </ReportFrame>
+  );
+}
+
+// ================================================================ Thuế TNDN tạm tính
+
+type CitPlan = {
+  year: number; quarter: number; quarter_end: string; rate: number; quarter_profit: number; ytd_profit: number; ytd_tax: number; recorded: number; to_record: number;
+  quarters: { quarter: number; profit: number; revenue: number; tax_expense: number }[];
+};
+
+export function CitScreen() {
+  const now = new Date();
+  const [year, setYear] = useState(now.getFullYear());
+  const [quarter, setQuarter] = useState(Math.floor(now.getMonth() / 3) + 1);
+  const [rate, setRate] = useState<number | null>(20);
+  const [plan, setPlan] = useState<CitPlan | null>(null);
+  const [loading, setLoading] = useState(false);
+  async function load(y = year, q = quarter) {
+    setLoading(true);
+    try {
+      setPlan(await get<CitPlan>('/tax/cit', { year: y, quarter: q, rate }));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  async function record() {
+    if (!plan || plan.to_record === 0) return;
+    const up = plan.to_record > 0;
+    if (!(await confirmDialog(<>{up ? 'Lập bút toán Nợ 8211 / Có 3334' : 'Lập bút toán giảm Nợ 3334 / Có 8211'} số tiền <b>{fmtMoney(Math.abs(plan.to_record))}</b> ngày {fmtDate(plan.quarter_end)}?</>, { title: 'Thuế TNDN tạm tính', okText: 'Lập và ghi sổ' }))) return;
+    try {
+      const r = await post<{ voucher_no: string }>('/tax/cit', { year, quarter, rate });
+      toast(`Đã lập ${r.voucher_no}.`);
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  const cols = useMemo<Column<CitPlan['quarters'][number]>[]>(() => [
+    { key: 'quarter', title: 'Quý', width: 70, value: (r) => `Quý ${r.quarter}` },
+    { key: 'revenue', title: 'Doanh thu thuần', type: 'money', width: 150, total: true },
+    { key: 'profit', title: 'Lợi nhuận trước thuế', type: 'money', width: 160, total: true },
+    { key: 'tax_expense', title: 'Chi phí thuế TNDN đã ghi', type: 'money', width: 170, total: true },
+  ], []);
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <label className="tb-field">Năm <select className="inp tb-select" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+          {Array.from({ length: 5 }, (_, k) => now.getFullYear() - k).map((y) => <option key={y} value={y}>{y}</option>)}
+        </select></label>
+        <label className="tb-field">Quý <select className="inp tb-select" value={quarter} onChange={(e) => setQuarter(Number(e.target.value))}>
+          {[1, 2, 3, 4].map((q) => <option key={q} value={q}>Quý {q}</option>)}
+        </select></label>
+        <label className="tb-field">Thuế suất % <span style={{ width: 70 }}><MoneyInput value={rate} decimals={2} onChange={setRate} /></span></label>
+        <button className="btn" onClick={() => load()}><RefreshCw size={14} /> Tính</button>
+        <button className="btn btn-primary" disabled={!plan || plan.to_record === 0 || !can('voucher.post')} onClick={record}><FilePlus2 size={14} /> Lập bút toán</button>
+      </div>
+      <div className="split-fill" style={{ overflow: 'auto' }}>
+        {plan && (
+          <div className="from-inv-wrap" style={{ maxWidth: 760 }}>
+            <table className="plain-table">
+              <tbody>
+                <tr><td>Lợi nhuận kế toán trước thuế quý {plan.quarter}/{plan.year}</td><td className="num">{fmtMoney(plan.quarter_profit)}</td></tr>
+                <tr><td>Lợi nhuận luỹ kế từ đầu năm đến hết quý {plan.quarter}</td><td className="num"><b>{fmtMoney(plan.ytd_profit)}</b></td></tr>
+                <tr><td>Thuế TNDN tạm tính luỹ kế ({fmtMoney(plan.rate, 2)}%, lỗ thì 0)</td><td className="num"><b>{fmtMoney(plan.ytd_tax)}</b></td></tr>
+                <tr><td>Đã ghi nhận chi phí thuế TNDN (TK 8211) đến hết quý</td><td className="num">{fmtMoney(plan.recorded)}</td></tr>
+                <tr><td><b>{plan.to_record >= 0 ? 'Cần ghi nhận thêm' : 'Cần điều chỉnh giảm'}</b></td>
+                  <td className={'num' + (plan.to_record !== 0 ? ' text-err' : '')}><b>{fmtMoney(Math.abs(plan.to_record))}</b></td></tr>
+              </tbody>
+            </table>
+            <div className="muted small pad">
+              Lợi nhuận lấy từ báo cáo kết quả kinh doanh (chỉ tiêu 50) từng quý. Thuế tạm nộp hạn ngày 30 tháng đầu quý sau; tổng 4 quý không thấp hơn 80% số quyết toán năm.
+              Số tạm tính chưa gồm điều chỉnh thu nhập chịu thuế (chi phí không được trừ, thu nhập miễn thuế, chuyển lỗ).
+            </div>
+          </div>
+        )}
+        <div style={{ height: 240, marginTop: 10, display: 'flex', flexDirection: 'column' }}>
+          <DataGrid rows={plan?.quarters ?? []} columns={cols} rowKey={(r) => r.quarter} totalsOnTop loading={loading} storageKey="tax/cit"
+            exportName={`TNDN tam tinh ${year}`} emptyText="Chưa có số liệu" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ================================================================ Hoá đơn mua vào phải thanh toán không dùng tiền mặt
+
+type NcRow = {
+  voucher_id: number; voucher_no: string; voucher_date: string; invoice_no: string | null; invoice_date: string | null; partner_name: string | null; tax_code: string | null;
+  total: number; vat: number; paid_bank: number; paid_cash: number; paid_other: number; unpaid: number; status: 'ok' | 'cash' | 'unpaid'; payments: string; vat_at_risk: number;
+};
+type NcParams = Range & { threshold: number | null; onlyIssues: boolean };
+const NC_STATUS = { ok: 'Đã chuyển khoản / bù trừ', cash: 'Có trả tiền mặt', unpaid: 'Chưa thanh toán hết' };
+
+export function NonCashPaymentScreen() {
+  const [params, setParams] = useState<NcParams>({ ...presetRange('quarter'), threshold: 5_000_000, onlyIssues: true });
+  const { data, loading, ranAt, run } = useReport(() => get<{ rows: NcRow[] }>('/tax/noncash-payments', { from: params.from, to: params.to, threshold: params.threshold ?? 5_000_000 }));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const rows = (data?.rows ?? []).filter((r) => !params.onlyIssues || r.status !== 'ok');
+  const cols = useMemo<Column<NcRow>[]>(() => [
+    { key: 'voucher_date', title: 'Ngày', type: 'date', width: 90 },
+    { key: 'voucher_no', title: 'Số CT', width: 112, render: (r) => <span className="link">{r.voucher_no}</span> },
+    { key: 'invoice_no', title: 'Số HĐ', width: 90 },
+    { key: 'partner_name', title: 'Nhà cung cấp', width: 200 },
+    { key: 'tax_code', title: 'MST', width: 100 },
+    { key: 'total', title: 'Tổng thanh toán', type: 'money', width: 124, total: true },
+    { key: 'vat', title: 'Thuế GTGT', type: 'money', width: 110, total: true },
+    { key: 'vat_at_risk', title: 'Thuế có thể không được khấu trừ', type: 'money', width: 130, total: true, cellClass: (r) => (r.vat_at_risk > 0 ? 'text-err' : undefined) },
+    { key: 'paid_bank', title: 'Chuyển khoản', type: 'money', width: 116, total: true },
+    { key: 'paid_cash', title: 'Tiền mặt', type: 'money', width: 110, total: true, cellClass: (r) => (r.paid_cash > 0 ? 'text-err' : undefined) },
+    { key: 'paid_other', title: 'Bù trừ / khác', type: 'money', width: 110, total: true },
+    { key: 'unpaid', title: 'Chưa trả', type: 'money', width: 110, total: true },
+    { key: 'status', title: 'Tình trạng', width: 170, value: (r) => NC_STATUS[r.status] },
+    { key: 'payments', title: 'Chứng từ thanh toán', width: 180 },
+  ], []);
+  return (
+    <ReportFrame screenKey="tax/noncash" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
+      extra={<>
+        <label className="tb-field">Từ <span style={{ width: 120 }}><MoneyInput value={params.threshold} onChange={(v) => setParams({ ...params, threshold: v })} /></span> đồng</label>
+        <label className="tb-field"><input type="checkbox" checked={params.onlyIssues} onChange={(e) => setParams({ ...params, onlyIssues: e.target.checked })} /> Chỉ hoá đơn cần lưu ý</label>
+      </>}>
+      <div className="report-head">
+        <h2>HOÁ ĐƠN MUA VÀO PHẢI THANH TOÁN KHÔNG DÙNG TIỀN MẶT</h2>
+        <div className="muted">
+          Hoá đơn mua có thuế GTGT, tổng thanh toán từ {fmtMoney(params.threshold ?? 0)} đồng · phần trả tiền mặt không đủ điều kiện khấu trừ thuế đầu vào;
+          hoá đơn trả chậm phải thanh toán không dùng tiền mặt khi đến hạn.
+        </div>
+      </div>
+      <DataGrid rows={rows} columns={cols} rowKey={(r) => r.voucher_id} totalsOnTop loading={loading} onOpen={(r) => openTradeVoucher('MH', r.voucher_id)}
+        rowClass={(r) => (r.status === 'cash' ? 'row-overdue' : undefined)}
+        storageKey="tax/noncash" exportName={`Hoa don mua khong dung tien mat ${params.from}_${params.to}`} emptyText="Không có hoá đơn cần lưu ý" />
+    </ReportFrame>
+  );
+}
+
+// ================================================================ Lịch nộp thuế
+
+type CalRow = { due_date: string; kind: 'fee' | 'annual' | 'vat' | 'cit'; title: string; days_left: number };
+const KIND_LABEL = { fee: 'Lệ phí', annual: 'Quyết toán năm', vat: 'Tờ khai GTGT, TNCN', cit: 'Tạm nộp TNDN' };
+
+export function TaxCalendarScreen() {
+  const [year, setYear] = useState(new Date().getFullYear());
+  const [period, setPeriod] = useState<'M' | 'Q'>(() => (localStorage.getItem('erp.tax.period') === 'Q' ? 'Q' : 'M'));
+  const [rows, setRows] = useState<CalRow[]>([]);
+  useEffect(() => {
+    localStorage.setItem('erp.tax.period', period);
+    get<CalRow[]>('/tax/calendar', { year, period }).then(setRows, (e) => toast(errorText(e), 'error'));
+  }, [year, period]);
+  const cols = useMemo<Column<CalRow>[]>(() => [
+    { key: 'due_date', title: 'Hạn', type: 'date', width: 100 },
+    { key: 'kind', title: 'Loại', width: 150, value: (r) => KIND_LABEL[r.kind] },
+    { key: 'title', title: 'Nội dung', width: 520 },
+    {
+      key: 'days_left', title: 'Còn', width: 120, align: 'right', value: (r) => r.days_left,
+      render: (r) => (r.days_left < 0 ? <span className="muted">đã qua</span> : r.days_left <= 7 ? <span className="text-err">{r.days_left} ngày</span> : `${r.days_left} ngày`),
+    },
+  ], []);
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <label className="tb-field">Năm <select className="inp tb-select" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+          {Array.from({ length: 4 }, (_, k) => new Date().getFullYear() + 1 - k).map((y) => <option key={y} value={y}>{y}</option>)}
+        </select></label>
+        <select className="inp tb-select" aria-label="Kỳ kê khai" value={period} onChange={(e) => setPeriod(e.target.value as 'M' | 'Q')}>
+          <option value="M">Kê khai GTGT theo tháng</option>
+          <option value="Q">Kê khai GTGT theo quý</option>
+        </select>
+        <span className="toolbar-sep" />
+        <span className="muted small">Hạn rơi vào thứ Bảy, Chủ nhật lùi sang thứ Hai (chưa tính ngày lễ). Còn ≤ 7 ngày tô đỏ.</span>
+      </div>
+      <div className="split-fill">
+        <DataGrid rows={rows} columns={cols} rowKey={(r) => `${r.due_date}-${r.title}`} rowClass={(r) => (r.days_left < 0 ? 'row-inactive' : undefined)}
+          storageKey="tax/calendar" exportName={`Lich nop thue ${year}`} emptyText="Không có hạn nộp" />
+      </div>
+    </div>
+  );
+}

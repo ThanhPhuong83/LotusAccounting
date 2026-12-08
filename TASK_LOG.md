@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: bổ sung phân hệ Thuế
+- Yêu cầu: "tiếp nhé" sau phân hệ Tài sản (Tài sản chưa commit — người dùng chưa yêu cầu).
+- Không cần migration. `FinancialEndpoints.VatRows` / `VatRow` chuyển internal để dùng chung.
+- API `Features/TaxExtraEndpoints.cs`:
+  - `GET /tax/vat-reconcile`: thuế GTGT trên sổ cái (Có − Nợ 3331, Nợ − Có 133; bỏ KT, KC) so với bảng kê theo tháng và từng chứng từ lệch, kèm nguyên nhân.
+  - `GET/POST /tax/cit?year&quarter&rate`: lợi nhuận trước thuế B02 (chỉ tiêu 50) từng quý, luỹ kế × thuế suất (mặc định 20%, lỗ = 0) − đã ghi nhận
+    Nợ 8211 (không tính kết chuyển) → PK Nợ 8211 / Có 3334 (hoặc điều chỉnh giảm) ngày cuối quý.
+  - `GET /tax/noncash-payments?from&to&threshold`: hoá đơn MH có thuế, tổng ≥ ngưỡng (mặc định 5 tr): đã trả chuyển khoản (BN / Có 112), tiền mặt
+    (PC / Có 111), bù trừ, chưa trả theo đối trừ đích danh; thuế có thể không được khấu trừ = thuế × phần trả tiền mặt.
+  - `GET /tax/calendar?year&period=M|Q`: hạn GTGT / TNCN (20 tháng sau hoặc cuối tháng đầu quý sau), tạm nộp TNDN (30 tháng đầu quý sau), quyết toán
+    năm + BCTC (31/3), lệ phí môn bài (30/1); thứ Bảy / Chủ nhật lùi sang thứ Hai.
+- Web `screens/tax/TaxExtraScreens.tsx`: Đối chiếu thuế GTGT sổ cái – bảng kê, Hoá đơn mua phải thanh toán không dùng tiền mặt, Thuế TNDN tạm tính quý
+  (lập bút toán), Lịch nộp thuế (nhớ kỳ kê khai tháng / quý). Icon menu.
+- Kiểm thử: `dotnet test` 190/190; `npx tsc -b` sạch. t034 trên đơn vị riêng: HĐ 11 tr trả 6 tr CK + 5 tr TM → rủi ro 454.545, HĐ 6,6 tr Có 1111 → 600
+  nghìn, HĐ 3,3 tr dưới ngưỡng; đối chiếu chỉ lệch PK Nợ 6422 / Có 1331, tháng 1 khớp 1,9 tr; TNDN Q1 lợi nhuận 8.114.286 → 1.622.857, lập PK
+  8211 / 3334 31/03, lặp lại bị chặn, Q2 thuế suất 15% ra điều chỉnh giảm; lịch 18 / 10 hạn, Q4 TNDN 30/01/2027 (thứ Bảy) → 01/02. Ảnh
+  `C:/temp/uicheck/erp/w35-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: bổ sung phân hệ Tài sản
 - Yêu cầu: "commit rồi làm tiếp Tài sản" (commit 37a5950).
 - Migration `031_asset_counts.sql`: `asset_counts` (số KT…, ngày, loại fixed/tool, bộ phận, diễn giải, thành phần, draft/done) + `asset_count_lines`

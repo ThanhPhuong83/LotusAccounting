@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Phân hệ Thuế đầy đủ hơn
+- **Đối chiếu thuế GTGT sổ cái – bảng kê**: phát hiện chứng từ hạch toán thuế mà không lên bảng kê hoặc lệch số.
+- **Hoá đơn mua phải thanh toán không dùng tiền mặt**: hoá đơn từ 5 triệu đã trả tiền mặt (thuế có thể không được khấu trừ) hoặc chưa trả hết.
+- **Thuế TNDN tạm tính quý**: tính từ lợi nhuận luỹ kế, lập bút toán chi phí thuế một bấm.
+- **Lịch nộp thuế**: hạn tờ khai GTGT / TNCN, tạm nộp TNDN, quyết toán năm, lệ phí môn bài — còn bao nhiêu ngày.
+
 ## 2026-12-08 — Phân hệ Tài sản đầy đủ hơn
 - **Tình hình tăng giảm tài sản**: nguyên giá, hao mòn đầu kỳ, tăng, giảm, khấu hao trong kỳ và giá trị còn lại cuối kỳ của từng tài sản hoặc theo
   nhóm; đánh dấu tài sản đã hết khấu hao nhưng vẫn sử dụng.

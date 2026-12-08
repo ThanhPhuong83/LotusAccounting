@@ -1,0 +1,208 @@
+using Dapper;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record CitInput(int Year, int Quarter, decimal? Rate);
+
+/// <summary>
+/// Thuế: đối chiếu thuế GTGT trên sổ cái với bảng kê, thuế TNDN tạm tính theo quý (lập bút toán Nợ 8211 / Có 3334), hoá đơn mua vào từ ngưỡng
+/// phải thanh toán không dùng tiền mặt mới được khấu trừ, lịch hạn nộp tờ khai / tiền thuế.
+/// </summary>
+public static class TaxExtraEndpoints
+{
+    private sealed record GlVat(long VoucherId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? Description, decimal Vat);
+    private sealed record Purchase(long Id, string VoucherNo, DateTime VoucherDate, string? InvoiceNo, DateTime? InvoiceDate, string? PartnerName,
+        string? TaxCode, string? HeaderAccount, decimal Total, decimal Vat);
+    private sealed record Paid(long InvoiceId, string PayType, string? PayNo, decimal Amount);
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var t = api.MapGroup("/tax").RequireAuthorization().CompanyScope();
+
+        // ---- Đối chiếu GTGT: sổ cái (Có 3331 / Nợ 133, trừ khấu trừ và kết chuyển) với bảng kê, theo tháng và từng chứng từ lệch.
+        t.MapGet("/vat-reconcile", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
+        {
+            if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var months = new List<object>();
+            var issues = new List<object>();
+            foreach (var side in new[] { "out", "in" })
+            {
+                var list = await FinancialEndpoints.VatRows(conn, companyId, side, from, to);
+                var (acc, sign) = side == "out" ? ("3331%", "l.credit_account like @acc then l.amount_vnd when l.debit_account like @acc then -l.amount_vnd")
+                    : ("133%", "l.debit_account like @acc then l.amount_vnd when l.credit_account like @acc then -l.amount_vnd");
+                var gl = (await conn.QueryAsync<GlVat>($"""
+                    select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.posting_date::timestamp as "VoucherDate",
+                           v.description as "Description", sum(case when {sign} else 0 end) as "Vat"
+                    from vouchers v join voucher_lines l on l.voucher_id = v.id
+                    where v.company_id = @companyId and v.status = 'posted' and v.voucher_type not in ('KT', 'KC')
+                      and v.posting_date between @from::date and @to::date and (l.debit_account like @acc or l.credit_account like @acc)
+                    group by v.id having sum(case when {sign} else 0 end) <> 0
+                    """, new { companyId, acc, from = from.Date, to = to.Date })).ToList();
+                var listBy = list.GroupBy(x => x.VoucherId).ToDictionary(g => g.Key, g => (Row: g.First(), Vat: g.Sum(x => x.Vat)));
+                var glBy = gl.ToDictionary(x => x.VoucherId);
+                foreach (var id in listBy.Keys.Union(glBy.Keys))
+                {
+                    var lv = listBy.TryGetValue(id, out var l) ? l.Vat : 0;
+                    var gv = glBy.TryGetValue(id, out var g) ? g.Vat : 0;
+                    if (lv == gv) continue;
+                    issues.Add(new
+                    {
+                        side, voucher_id = id, voucher_type = g?.VoucherType ?? l.Row.VoucherType, voucher_no = g?.VoucherNo ?? l.Row.VoucherNo,
+                        voucher_date = g?.VoucherDate ?? l.Row.VoucherDate, description = g?.Description ?? l.Row.Description,
+                        list_vat = lv, gl_vat = gv, diff = gv - lv,
+                        reason = lv == 0 ? "Có hạch toán thuế nhưng không lên bảng kê" : gv == 0 ? "Có trên bảng kê nhưng sổ cái không có thuế" : "Tiền thuế sổ cái khác bảng kê",
+                    });
+                }
+                foreach (var m in list.Select(x => (x.VoucherDate.Year, x.VoucherDate.Month)).Union(gl.Select(x => (x.VoucherDate.Year, x.VoucherDate.Month))))
+                    months.Add(new
+                    {
+                        side, year = m.Year, month = m.Month,
+                        list_vat = list.Where(x => x.VoucherDate.Year == m.Year && x.VoucherDate.Month == m.Month).Sum(x => x.Vat),
+                        gl_vat = gl.Where(x => x.VoucherDate.Year == m.Year && x.VoucherDate.Month == m.Month).Sum(x => x.Vat),
+                    });
+            }
+            return Results.Ok(new { months, issues });
+        }).RequirePerm(Perm.ReportView);
+
+        // ---- Thuế TNDN tạm tính theo quý: luỹ kế từ đầu năm (lợi nhuận kế toán trước thuế B02 chỉ tiêu 50) × thuế suất − số đã ghi nhận.
+        t.MapGet("/cit", async (HttpContext ctx, Db db, int year, int quarter, decimal? rate) =>
+            Results.Ok(await CitAsync(ctx, db, year, quarter, rate))).RequirePerm(Perm.ReportView);
+
+        t.MapPost("/cit", async (HttpContext ctx, Db db, VoucherService vouchers, CitInput i) =>
+        {
+            var plan = await CitAsync(ctx, db, i.Year, i.Quarter, i.Rate);
+            if (plan.ToRecord == 0) throw new ErpException("Số thuế TNDN tạm tính luỹ kế bằng số đã ghi nhận — không phải lập thêm.");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var up = plan.ToRecord > 0;
+            var amt = Math.Abs(plan.ToRecord);
+            var desc = up ? $"Thuế TNDN tạm tính quý {i.Quarter}/{i.Year}" : $"Điều chỉnh giảm thuế TNDN tạm tính quý {i.Quarter}/{i.Year}";
+            var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput("PK", null, plan.QuarterEnd, null, null, null, null, null,
+                desc, "VND", 1, null, null, 0, true, [new(up ? "8211" : "3334", up ? "3334" : "8211", amt, desc, null, null)]));
+            var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
+            await tx.CommitAsync();
+            return Results.Ok(new { id = vid, voucher_no = no, amount = amt, direction = up ? "up" : "down" });
+        }).RequirePerm(Perm.VoucherPost);
+
+        // ---- Hoá đơn mua vào từ ngưỡng (mặc định 5 triệu, gồm thuế): thanh toán bằng tiền mặt thì không được khấu trừ thuế GTGT đầu vào.
+        t.MapGet("/noncash-payments", async (HttpContext ctx, Db db, DateTime from, DateTime to, decimal? threshold) =>
+        {
+            if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            var min = threshold ?? 5_000_000m;
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var invoices = (await conn.QueryAsync<Purchase>("""
+                select v.id as "Id", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate", v.invoice_no as "InvoiceNo",
+                       v.invoice_date::timestamp as "InvoiceDate", coalesce(v.partner_name, p.name) as "PartnerName", p.tax_code as "TaxCode",
+                       v.header_account as "HeaderAccount", v.total_amount_vnd as "Total", v.total_vat as "Vat"
+                from vouchers v left join partners p on p.id = v.partner_id
+                where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and v.total_vat > 0
+                  and v.posting_date between @from::date and @to::date and v.total_amount_vnd >= @min
+                order by v.posting_date, v.voucher_no
+                """, new { companyId, from = from.Date, to = to.Date, min })).ToList();
+            var ids = invoices.Select(x => x.Id).ToArray();
+            var paid = (await conn.QueryAsync<Paid>("""
+                select s.invoice_voucher_id as "InvoiceId", pv.voucher_type as "PayType", pv.voucher_no as "PayNo", sum(s.amount) as "Amount"
+                from debt_settlements s join vouchers pv on pv.id = s.payment_voucher_id
+                where s.invoice_voucher_id = any(@ids) group by 1, 2, 3
+                """, new { ids })).ToLookup(x => x.InvoiceId);
+            var rows = invoices.Select(v =>
+            {
+                var direct = v.HeaderAccount ?? "";
+                var cashDirect = direct.StartsWith("111") ? v.Total : 0;
+                var bankDirect = direct.StartsWith("112") ? v.Total : 0;
+                var cash = cashDirect + paid[v.Id].Where(p => p.PayType == "PC").Sum(p => p.Amount);
+                var bank = bankDirect + paid[v.Id].Where(p => p.PayType is "BN").Sum(p => p.Amount);
+                var other = paid[v.Id].Where(p => p.PayType is not ("PC" or "BN")).Sum(p => p.Amount);
+                var unpaid = direct.StartsWith("11") ? 0 : Math.Max(v.Total - cash - bank - other, 0);
+                var status = cash > 0 ? "cash" : unpaid > 0 ? "unpaid" : "ok";
+                return new
+                {
+                    voucher_id = v.Id, voucher_no = v.VoucherNo, voucher_date = v.VoucherDate, invoice_no = v.InvoiceNo, invoice_date = v.InvoiceDate,
+                    partner_name = v.PartnerName, tax_code = v.TaxCode, total = v.Total, vat = v.Vat,
+                    paid_bank = bank, paid_cash = cash, paid_other = other, unpaid, status,
+                    payments = string.Join(", ", paid[v.Id].Select(p => p.PayNo)),
+                    vat_at_risk = cash > 0 ? decimal.Round(v.Vat * Math.Min(cash / v.Total, 1), 0) : 0,
+                };
+            }).ToList();
+            return Results.Ok(new { threshold = min, rows });
+        }).RequirePerm(Perm.ReportView);
+
+        // ---- Lịch hạn nộp (Luật Quản lý thuế): GTGT / TNCN theo tháng hoặc quý, tạm nộp TNDN quý, quyết toán năm, BCTC, lệ phí môn bài.
+        t.MapGet("/calendar", (int? year, string? period) =>
+        {
+            var y = year ?? DateTime.Today.Year;
+            var quarterly = period == "Q";
+            var items = new List<(DateTime Due, string Kind, string Title)>();
+            void Add(DateTime d, string kind, string title) => items.Add((NextWorkingDay(d), kind, title));
+            Add(new DateTime(y, 1, 30), "fee", $"Nộp lệ phí môn bài năm {y}");
+            Add(new DateTime(y, 3, 31), "annual", $"Quyết toán thuế TNDN, TNCN năm {y - 1}; nộp báo cáo tài chính năm {y - 1}");
+            if (quarterly)
+                for (var q = 1; q <= 4; q++)
+                {
+                    var (qy, qm) = q == 4 ? (y + 1, 1) : (y, q * 3 + 1);
+                    Add(new DateTime(qy, qm, DateTime.DaysInMonth(qy, qm)), "vat", $"Tờ khai thuế GTGT, TNCN quý {q}/{y}");
+                }
+            else
+                for (var m = 1; m <= 12; m++)
+                {
+                    var (ny, nm) = m == 12 ? (y + 1, 1) : (y, m + 1);
+                    Add(new DateTime(ny, nm, 20), "vat", $"Tờ khai thuế GTGT, TNCN tháng {m:00}/{y}");
+                }
+            for (var q = 1; q <= 4; q++)
+            {
+                var (qy, qm) = q == 4 ? (y + 1, 1) : (y, q * 3 + 1);
+                Add(new DateTime(qy, qm, 30), "cit", $"Tạm nộp thuế TNDN quý {q}/{y}" + (q == 4 ? " (luỹ kế 4 quý không thấp hơn 80% số quyết toán)" : ""));
+            }
+            var today = DateTime.Today;
+            return Results.Ok(items.OrderBy(x => x.Due).Select(x => new
+            {
+                due_date = x.Due, kind = x.Kind, title = x.Title, days_left = (x.Due - today).Days,
+            }));
+        }).RequirePerm(Perm.ReportView);
+    }
+
+    private sealed record CitPlan(int Year, int Quarter, DateTime QuarterEnd, decimal Rate, decimal QuarterProfit, decimal YtdProfit, decimal YtdTax,
+        decimal Recorded, decimal ToRecord, List<object> Quarters);
+
+    private static async Task<CitPlan> CitAsync(HttpContext ctx, Db db, int year, int quarter, decimal? rate)
+    {
+        if (quarter is < 1 or > 4) throw new ErpException("Quý phải từ 1 đến 4.");
+        var r = rate ?? 20m;
+        if (r is <= 0 or > 50) throw new ErpException("Thuế suất TNDN không hợp lệ.");
+        var qEnd = new DateTime(year, quarter * 3, 1).AddMonths(1).AddDays(-1);
+        var quarters = new List<object>();
+        decimal ytd = 0, qProfit = 0;
+        for (var q = 1; q <= quarter; q++)
+        {
+            var from = new DateTime(year, q * 3 - 2, 1);
+            var to = from.AddMonths(3).AddDays(-1);
+            var fs = await FinancialEndpoints.BuildFinancial(ctx, db, "B02", from, to);
+            var p = fs.Current.GetValueOrDefault("50");
+            ytd += p;
+            if (q == quarter) qProfit = p;
+            quarters.Add(new { quarter = q, profit = p, revenue = fs.Current.GetValueOrDefault("10"), tax_expense = fs.Current.GetValueOrDefault("51") });
+        }
+        var ytdTax = decimal.Round(Math.Max(ytd, 0) * r / 100, 0, MidpointRounding.AwayFromZero);
+        await using var conn = await db.OpenAsync();
+        // Đã ghi nhận chi phí thuế TNDN hiện hành từ đầu năm đến hết quý (Nợ 8211 − Có 8211, không tính kết chuyển 911).
+        var recorded = await conn.ExecuteScalarAsync<decimal>("""
+            select coalesce(sum(case when l.debit_account like '8211%' then l.amount_vnd when l.credit_account like '8211%' then -l.amount_vnd else 0 end), 0)
+            from vouchers v join voucher_lines l on l.voucher_id = v.id
+            where v.company_id = @companyId and v.status = 'posted' and v.voucher_type <> 'KC'
+              and v.posting_date between @from::date and @to::date
+              and (l.debit_account like '8211%' or l.credit_account like '8211%') and not (l.debit_account like '911%' or l.credit_account like '911%')
+            """, new { companyId = ctx.CompanyId(), from = new DateTime(year, 1, 1), to = qEnd });
+        return new CitPlan(year, quarter, qEnd, r, qProfit, ytd, ytdTax, recorded, ytdTax - recorded, quarters);
+    }
+
+    private static DateTime NextWorkingDay(DateTime d)
+    {
+        while (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) d = d.AddDays(1);
+        return d;
+    }
+}
