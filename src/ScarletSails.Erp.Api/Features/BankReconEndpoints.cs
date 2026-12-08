@@ -1,0 +1,343 @@
+using System.Data;
+using System.Globalization;
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record BankMatchInput(long LineId, long VoucherId);
+public sealed record BankCreateLine(long LineId, string Account, int? PartnerId, string? Description);
+public sealed record BankCreateInput(List<BankCreateLine>? Lines);
+
+/// <summary>
+/// Đối chiếu ngân hàng: nhập sao kê (Excel), tự khớp với chứng từ trên sổ của tài khoản ngân hàng (TK 112x), khớp / bỏ khớp tay,
+/// lập giấy báo có / báo nợ cho dòng sao kê chưa có chứng từ, bảng đối chiếu số dư sổ – sao kê.
+/// </summary>
+public static class BankReconEndpoints
+{
+    private static readonly Dictionary<string, string[]> Headers = new()
+    {
+        ["date"] = ["Ngày", "Ngày giao dịch", "Ngày GD", "Ngày hiệu lực", "Ngày hạch toán", "Ngày thực hiện", "Ngày giá trị", "Transaction date", "Date"],
+        ["description"] = ["Diễn giải", "Nội dung", "Nội dung giao dịch", "Mô tả", "Chi tiết giao dịch", "Nội dung chi tiết", "Description", "Details"],
+        ["reference"] = ["Số tham chiếu", "Mã giao dịch", "Số giao dịch", "Số bút toán", "Số CT", "Số chứng từ", "Reference", "Ref"],
+        ["counterparty"] = ["Đối tác", "Tên đối ứng", "Đơn vị thụ hưởng", "Người chuyển", "Tên người chuyển", "Tài khoản đối ứng", "Counterparty"],
+        ["debit"] = ["Ghi nợ", "Số tiền ghi nợ", "Nợ", "Rút ra", "Tiền ra", "Chi", "Phát sinh nợ", "Debit", "Withdrawal"],
+        ["credit"] = ["Ghi có", "Số tiền ghi có", "Có", "Gửi vào", "Tiền vào", "Thu", "Phát sinh có", "Credit", "Deposit"],
+        ["amount"] = ["Số tiền", "Số tiền giao dịch", "Amount"],
+        ["balance"] = ["Số dư", "Số dư cuối", "Số dư sau giao dịch", "Balance"],
+    };
+
+    private sealed record Bank(int Id, string Code, string AccountNo, string BankName, string GlAccount, bool SharedGl);
+    private sealed record LineRow(long Id, int LineNo, DateTime TxnDate, string? Description, string? Reference, string? Counterparty, decimal Amount,
+        decimal? Balance, long? VoucherId, string? MatchKind, string? VoucherNo, string? VoucherType);
+
+    private static async Task<Bank> BankAsync(IDbConnection conn, int companyId, int id, IDbTransaction? tx = null)
+        => await conn.QuerySingleOrDefaultAsync<Bank>("""
+            select b.id as "Id", b.code as "Code", b.account_no as "AccountNo", b.bank_name as "BankName", b.gl_account as "GlAccount",
+                   (select count(*) from bank_accounts x where x.company_id = b.company_id and x.gl_account = b.gl_account) > 1 as "SharedGl"
+            from bank_accounts b where b.company_id = @companyId and b.id = @id
+            """, new { companyId, id }, tx) ?? throw new ErpException("Không tìm thấy tài khoản ngân hàng.", 404);
+
+    /// <summary>Chứng từ ghi sổ có phát sinh trên TK tiền gửi của tài khoản ngân hàng (TK dùng chung nhiều tài khoản → chỉ chứng từ ghi đúng tài khoản ngân hàng).</summary>
+    private static async Task<List<BankRecon.BookEntry>> BookAsync(IDbConnection conn, int companyId, Bank b, DateTime from, DateTime to, IDbTransaction? tx = null)
+        => (await conn.QueryAsync<BankRecon.BookEntry>("""
+            select v.id as "VoucherId", v.posting_date::timestamp as "Date", sum(e.debit - e.credit) as "Amount", v.voucher_no as "VoucherNo",
+                   v.description as "Description", coalesce(v.partner_name, p.name) as "PartnerName"
+            from ledger_entries e join vouchers v on v.id = e.voucher_id left join partners p on p.id = v.partner_id
+            where e.company_id = @companyId and e.account = @gl and v.status = 'posted' and e.posting_date between @from::date and @to::date
+              and (v.bank_account_id = @id or (v.bank_account_id is null and not @shared))
+            group by v.id, v.posting_date, v.voucher_no, v.description, v.partner_name, p.name
+            having sum(e.debit - e.credit) <> 0
+            """, new { companyId, gl = b.GlAccount, from = from.Date, to = to.Date, id = b.Id, shared = b.SharedGl }, tx)).ToList();
+
+    private static async Task<HashSet<long>> MatchedVouchersAsync(IDbConnection conn, int bankId, IDbTransaction? tx = null)
+        => (await conn.QueryAsync<long>("""
+            select l.voucher_id from bank_statement_lines l join bank_statements s on s.id = l.statement_id
+            where s.bank_account_id = @bankId and l.voucher_id is not null
+            """, new { bankId }, tx)).ToHashSet();
+
+    private static async Task<int> AutoMatchAsync(IDbConnection conn, IDbTransaction tx, int companyId, int statementId)
+    {
+        var s = await conn.QuerySingleAsync<(int BankId, DateTime From, DateTime To)>(
+            "select bank_account_id, from_date::timestamp, to_date::timestamp from bank_statements where id = @statementId", new { statementId }, tx);
+        var bank = await BankAsync(conn, companyId, s.BankId, tx);
+        var lines = (await conn.QueryAsync<BankRecon.StatementLine>("""
+            select id as "Id", txn_date::timestamp as "Date", amount as "Amount", description as "Description", reference as "Reference"
+            from bank_statement_lines where statement_id = @statementId and voucher_id is null
+            """, new { statementId }, tx)).ToList();
+        if (lines.Count == 0) return 0;
+        var used = await MatchedVouchersAsync(conn, s.BankId, tx);
+        var book = (await BookAsync(conn, companyId, bank, s.From.AddDays(-BankRecon.MaxDayGap), s.To.AddDays(BankRecon.MaxDayGap), tx))
+            .Where(b => !used.Contains(b.VoucherId)).ToList();
+        var matches = BankRecon.AutoMatch(lines, book);
+        foreach (var m in matches)
+            await conn.ExecuteAsync("update bank_statement_lines set voucher_id = @VoucherId, match_kind = 'auto' where id = @LineId",
+                new { m.VoucherId, m.LineId }, tx);
+        return matches.Count;
+    }
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("/bank-statements").RequireAuthorization().CompanyScope();
+
+        g.MapGet("/template", () => Results.File(Excel.Template("Sao ke",
+            ["Ngày giao dịch", "Số tham chiếu", "Diễn giải", "Ghi nợ", "Ghi có", "Số dư"],
+            [["01/03/2026", "FT26060001", "CONG TY A THANH TOAN HD 0000123", "", 11_000_000m, 111_000_000m],
+             ["02/03/2026", "FT26060002", "PHI CHUYEN TIEN", 11_000m, "", 110_989_000m]]), Excel.ContentType, "Mau sao ke ngan hang.xlsx"))
+            .RequirePerm(Perm.VoucherView);
+
+        g.MapGet("", async (HttpContext ctx, Db db, int? bankAccountId) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select s.id, s.bank_account_id, b.code as bank_code, b.account_no, s.from_date, s.to_date, s.opening_balance, s.closing_balance, s.file_name,
+                       s.created_at, count(l.id)::int as lines, count(l.voucher_id)::int as matched, coalesce(sum(l.amount) filter (where l.voucher_id is null), 0) as unmatched_amount
+                from bank_statements s join bank_accounts b on b.id = s.bank_account_id left join bank_statement_lines l on l.statement_id = s.id
+                where s.company_id = @companyId and (@bankAccountId::int is null or s.bank_account_id = @bankAccountId)
+                group by s.id, b.code, b.account_no order by s.to_date desc, s.id desc
+                """, new { companyId = ctx.CompanyId(), bankAccountId }));
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapPost("/import", async (HttpContext ctx, Db db, int bankAccountId, IFormFile file) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var bank = await BankAsync(conn, companyId, bankAccountId);
+            using var stream = file.OpenReadStream();
+            var (rows, cols) = Excel.ReadCells(stream, Headers, 5000, 40);
+            if (!cols.Contains("date")) throw new ErpException("Không thấy cột ngày giao dịch trong tệp sao kê.");
+            if (!cols.Contains("amount") && !cols.Contains("debit") && !cols.Contains("credit"))
+                throw new ErpException("Không thấy cột số tiền (Ghi nợ / Ghi có hoặc Số tiền) trong tệp sao kê.");
+            var parsed = new List<(DateTime Date, string? Desc, string? Ref, string? Cp, decimal Amount, decimal? Balance)>();
+            foreach (var (rowNo, c) in rows)
+            {
+                var date = c["date"].Date ?? ParseDate(c["date"].Text);
+                decimal? Num(string key) => c.TryGetValue(key, out var v) ? v.Number ?? ParseNumber(v.Text) : null;
+                var amount = cols.Contains("amount") && Num("amount") is decimal a ? a : (Num("credit") ?? 0) - (Num("debit") ?? 0);
+                if (date is null && amount == 0) continue;                 // dòng trống / dòng tổng
+                if (date is null) continue;                                // dòng cộng cuối sao kê
+                if (amount == 0) continue;
+                string? T(string key) => c.TryGetValue(key, out var v) && v.Text.Length > 0 ? v.Text : null;
+                parsed.Add((date.Value, Trim(T("description"), 500), Trim(T("reference"), 100), Trim(T("counterparty"), 200), decimal.Round(amount, 2), Num("balance")));
+            }
+            if (parsed.Count == 0) throw new ErpException("Tệp sao kê không có dòng giao dịch nào (cần ngày và số tiền).");
+            var from = parsed.Min(p => p.Date);
+            var to = parsed.Max(p => p.Date);
+            var first = parsed[0];
+            var last = parsed[^1];
+            decimal? opening = first.Balance is decimal fb ? fb - first.Amount : null;
+            decimal? closing = last.Balance;
+            await using var tx = await conn.BeginTransactionAsync();
+            var dup = await conn.ExecuteScalarAsync<int>("""
+                select count(*) from bank_statement_lines l join bank_statements s on s.id = l.statement_id
+                where s.bank_account_id = @bankAccountId and (l.txn_date, l.amount, coalesce(l.reference, '')) in (select * from unnest(@dates::date[], @amounts::numeric[], @refs::text[]))
+                """, new { bankAccountId, dates = parsed.Select(p => p.Date.Date).ToArray(), amounts = parsed.Select(p => p.Amount).ToArray(),
+                    refs = parsed.Select(p => p.Ref ?? "").ToArray() }, tx);
+            if (dup > 0 && dup >= parsed.Count / 2)
+                throw new ErpException($"Sao kê này có vẻ đã nhập rồi ({dup}/{parsed.Count} giao dịch trùng ngày, số tiền, số tham chiếu) — xoá sao kê cũ nếu muốn nhập lại.", 409);
+            var sid = await conn.ExecuteScalarAsync<int>("""
+                insert into bank_statements(company_id, bank_account_id, from_date, to_date, opening_balance, closing_balance, file_name, created_by)
+                values (@companyId, @bankAccountId, @from, @to, @opening, @closing, @name, @u) returning id
+                """, new { companyId, bankAccountId, from, to, opening, closing, name = Trim(file.FileName, 200), u = ctx.UserId() }, tx);
+            var n = 0;
+            foreach (var p in parsed)
+                await conn.ExecuteAsync("""
+                    insert into bank_statement_lines(statement_id, line_no, txn_date, description, reference, counterparty, amount, balance)
+                    values (@sid, @n, @Date, @Desc, @Ref, @Cp, @Amount, @Balance)
+                    """, new { sid, n = ++n, p.Date, p.Desc, p.Ref, p.Cp, p.Amount, p.Balance }, tx);
+            var matched = await AutoMatchAsync(conn, tx, companyId, sid);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "import", "bank-statement", sid, $"{bank.Code}: {parsed.Count} dòng, tự khớp {matched}");
+            await tx.CommitAsync();
+            return Results.Ok(new { id = sid, lines = parsed.Count, matched, from, to, duplicates = dup });
+        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery();
+
+        g.MapGet("/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var s = await conn.QuerySingleOrDefaultAsync<(int BankId, DateTime From, DateTime To, decimal? Opening, decimal? Closing, string? FileName)>("""
+                select bank_account_id, from_date::timestamp, to_date::timestamp, opening_balance, closing_balance, file_name
+                from bank_statements where id = @id and company_id = @companyId
+                """, new { id, companyId });
+            if (s.BankId == 0) throw new ErpException("Không tìm thấy sao kê.", 404);
+            var bank = await BankAsync(conn, companyId, s.BankId);
+            var lines = (await conn.QueryAsync<LineRow>("""
+                select l.id as "Id", l.line_no as "LineNo", l.txn_date::timestamp as "TxnDate", l.description as "Description", l.reference as "Reference",
+                       l.counterparty as "Counterparty", l.amount as "Amount", l.balance as "Balance", l.voucher_id as "VoucherId", l.match_kind as "MatchKind",
+                       v.voucher_no as "VoucherNo", v.voucher_type as "VoucherType"
+                from bank_statement_lines l left join vouchers v on v.id = l.voucher_id
+                where l.statement_id = @id order by l.line_no
+                """, new { id })).ToList();
+            var used = await MatchedVouchersAsync(conn, s.BankId);
+            var bookInPeriod = (await BookAsync(conn, companyId, bank, s.From, s.To)).Where(b => !used.Contains(b.VoucherId)).ToList();
+            var bookBalance = await conn.ExecuteScalarAsync<decimal>("""
+                select coalesce((select sum(debit - credit) from opening_balances where company_id = @companyId and account = @gl), 0)
+                     + coalesce((select sum(e.debit - e.credit) from ledger_entries e join vouchers v on v.id = e.voucher_id
+                                 where e.company_id = @companyId and e.account = @gl and e.posting_date <= @to::date
+                                   and (v.bank_account_id = @bid or (v.bank_account_id is null and not @shared))), 0)
+                """, new { companyId, gl = bank.GlAccount, to = s.To, bid = bank.Id, shared = bank.SharedGl });
+            var stmtUnmatched = lines.Where(l => l.VoucherId is null).Sum(l => l.Amount);
+            var sum = BankRecon.Reconcile(bookBalance, stmtUnmatched, bookInPeriod.Sum(b => b.Amount), s.Closing);
+            var partners = (await conn.QueryAsync<(int Id, string Code, string Name)>(
+                "select id, code, name from partners where company_id = @companyId and is_active", new { companyId })).ToList();
+            int? GuessPartner(string? text)
+            {
+                var t = BankRecon.Norm(text);
+                if (t.Length == 0) return null;
+                var hits = partners.Where(p => BankRecon.Norm(p.Name) is { Length: >= 6 } n && t.Contains(n, StringComparison.Ordinal)).ToList();
+                return hits.Count == 1 ? hits[0].Id : null;
+            }
+            return Results.Ok(new
+            {
+                id, bank = new { id = bank.Id, code = bank.Code, account_no = bank.AccountNo, bank_name = bank.BankName, gl_account = bank.GlAccount },
+                from = s.From, to = s.To, opening_balance = s.Opening, closing_balance = s.Closing, file_name = s.FileName,
+                lines = lines.Select(l => new
+                {
+                    id = l.Id, line_no = l.LineNo, txn_date = l.TxnDate, description = l.Description, reference = l.Reference, counterparty = l.Counterparty,
+                    amount = l.Amount, balance = l.Balance, voucher_id = l.VoucherId, voucher_no = l.VoucherNo, voucher_type = l.VoucherType, match_kind = l.MatchKind,
+                    suggest_account = l.VoucherId is null ? BankRecon.SuggestAccount($"{l.Description} {l.Counterparty}", l.Amount) : null,
+                    suggest_partner_id = l.VoucherId is null ? GuessPartner($"{l.Description} {l.Counterparty}") : null,
+                }),
+                book_unmatched = bookInPeriod.OrderBy(b => b.Date).Select(b => new
+                {
+                    voucher_id = b.VoucherId, date = b.Date, amount = b.Amount, voucher_no = b.VoucherNo, description = b.Description, partner_name = b.PartnerName,
+                }),
+                summary = new
+                {
+                    book_balance = sum.BookBalance, statement_unmatched = sum.StatementUnmatched, book_unmatched = sum.BookUnmatched,
+                    statement_closing = sum.StatementClosing, difference = sum.Difference,
+                    matched = lines.Count(l => l.VoucherId is not null), lines = lines.Count,
+                },
+            });
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapPost("/{id:int}/auto-match", async (HttpContext ctx, Db db, int id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await EnsureStatement(conn, tx, ctx.CompanyId(), id);
+            var n = await AutoMatchAsync(conn, tx, ctx.CompanyId(), id);
+            await tx.CommitAsync();
+            return Results.Ok(new { matched = n });
+        }).RequirePerm(Perm.VoucherEdit);
+
+        g.MapPost("/{id:int}/match", async (HttpContext ctx, Db db, int id, BankMatchInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var bankId = await EnsureStatement(conn, tx, companyId, id);
+            var line = await conn.QuerySingleOrDefaultAsync<(long Id, decimal Amount, long? VoucherId)>(
+                "select id, amount, voucher_id from bank_statement_lines where id = @LineId and statement_id = @id for update", new { i.LineId, id }, tx);
+            if (line.Id == 0) throw new ErpException("Không tìm thấy dòng sao kê.", 404);
+            if (line.VoucherId is not null) throw new ErpException("Dòng sao kê đã khớp — bỏ khớp trước.");
+            var bank = await BankAsync(conn, companyId, bankId, tx);
+            var v = await conn.QuerySingleOrDefaultAsync<(DateTime Date, decimal Amount)>("""
+                select v.posting_date::timestamp, coalesce(sum(e.debit - e.credit), 0) from vouchers v
+                left join ledger_entries e on e.voucher_id = v.id and e.account = @gl
+                where v.id = @VoucherId and v.company_id = @companyId and v.status = 'posted' group by v.posting_date
+                """, new { i.VoucherId, companyId, gl = bank.GlAccount }, tx);
+            if (v.Date == default) throw new ErpException("Không tìm thấy chứng từ đã ghi sổ.", 404);
+            if (v.Amount != line.Amount)
+                throw new ErpException($"Số tiền không khớp: sao kê {DebtSettlementEndpoints.Vnd(line.Amount)}, chứng từ ghi TK {bank.GlAccount} {DebtSettlementEndpoints.Vnd(v.Amount)}.");
+            if ((await MatchedVouchersAsync(conn, bankId, tx)).Contains(i.VoucherId)) throw new ErpException("Chứng từ đã khớp với dòng sao kê khác.");
+            await conn.ExecuteAsync("update bank_statement_lines set voucher_id = @VoucherId, match_kind = 'manual' where id = @LineId", new { i.VoucherId, i.LineId }, tx);
+            await tx.CommitAsync();
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+
+        g.MapDelete("/{id:int}/lines/{lineId:long}/match", async (HttpContext ctx, Db db, int id, long lineId) =>
+        {
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await EnsureStatement(conn, tx, ctx.CompanyId(), id);
+            var n = await conn.ExecuteAsync("update bank_statement_lines set voucher_id = null, match_kind = null where id = @lineId and statement_id = @id",
+                new { lineId, id }, tx);
+            if (n == 0) throw new ErpException("Không tìm thấy dòng sao kê.", 404);
+            await tx.CommitAsync();
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+
+        // Lập giấy báo có (tiền vào) / báo nợ (tiền ra) ghi sổ cho các dòng sao kê chưa có chứng từ; dòng được khớp luôn với chứng từ vừa lập.
+        g.MapPost("/{id:int}/create-vouchers", async (HttpContext ctx, Db db, VoucherService vouchers, int id, BankCreateInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            var items = i.Lines ?? [];
+            if (items.Count == 0) throw new ErpException("Chưa chọn dòng sao kê.");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var bankId = await EnsureStatement(conn, tx, companyId, id);
+            var bank = await BankAsync(conn, companyId, bankId, tx);
+            var created = new List<object>();
+            foreach (var it in items)
+            {
+                var acc = (it.Account ?? "").Trim();
+                if (acc.Length == 0) throw new ErpException("Chưa nhập TK đối ứng.");
+                if (acc.StartsWith("112")) throw new ErpException("TK đối ứng không được là TK tiền gửi (chuyển tiền giữa các tài khoản hãy lập giấy báo nợ / có riêng).");
+                var line = await conn.QuerySingleOrDefaultAsync<(long Id, DateTime Date, decimal Amount, string? Description, string? Counterparty, long? VoucherId)>("""
+                    select id, txn_date::timestamp, amount, description, counterparty, voucher_id from bank_statement_lines
+                    where id = @LineId and statement_id = @id for update
+                    """, new { it.LineId, id }, tx);
+                if (line.Id == 0) throw new ErpException("Không tìm thấy dòng sao kê.", 404);
+                if (line.VoucherId is not null) throw new ErpException("Dòng sao kê đã có chứng từ.");
+                var desc = string.IsNullOrWhiteSpace(it.Description) ? (line.Description ?? line.Counterparty ?? "Theo sao kê ngân hàng") : it.Description.Trim();
+                if (desc.Length > 500) desc = desc[..500];
+                var inflow = line.Amount > 0;
+                var type = inflow ? "BC" : "BN";
+                var amount = Math.Abs(line.Amount);
+                var vline = inflow ? new VoucherLineInput(bank.GlAccount, acc, amount, desc, it.PartnerId, null) : new VoucherLineInput(acc, bank.GlAccount, amount, desc, it.PartnerId, null);
+                var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput(type, null, line.Date.Date, null, it.PartnerId, null, null, null,
+                    desc, "VND", 1, bank.Id, bank.GlAccount, 0, true, [vline]));
+                await conn.ExecuteAsync("update bank_statement_lines set voucher_id = @vid, match_kind = 'created' where id = @Id", new { vid, line.Id }, tx);
+                var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
+                created.Add(new { line_id = line.Id, voucher_id = vid, voucher_no = no, voucher_type = type });
+            }
+            await tx.CommitAsync();
+            return Results.Ok(new { created });
+        }).RequirePerm(Perm.VoucherPost);
+
+        g.MapDelete("/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await EnsureStatement(conn, tx, ctx.CompanyId(), id);
+            await conn.ExecuteAsync("delete from bank_statements where id = @id", new { id }, tx);
+            await Audit.WriteAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), "delete", "bank-statement", id, "Xoá sao kê (chứng từ đã lập giữ nguyên)");
+            await tx.CommitAsync();
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+    }
+
+    private static async Task<int> EnsureStatement(IDbConnection conn, IDbTransaction tx, int companyId, int id)
+        => await conn.ExecuteScalarAsync<int?>("select bank_account_id from bank_statements where id = @id and company_id = @companyId for update",
+            new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy sao kê.", 404);
+
+    private static string? Trim(string? s, int max) => s is null ? null : s.Length > max ? s[..max] : s;
+
+    private static DateTime? ParseDate(string s)
+    {
+        s = (s ?? "").Trim();
+        if (s.Length == 0) return null;
+        var part = s.Split(' ', 'T')[0];
+        string[] fmts = ["dd/MM/yyyy", "d/M/yyyy", "dd-MM-yyyy", "d-M-yyyy", "yyyy-MM-dd", "dd/MM/yy", "d/M/yy", "dd.MM.yyyy"];
+        return DateTime.TryParseExact(part, fmts, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.Date : null;
+    }
+
+    /// <summary>Số tiền dạng chữ: "1.234.567", "1,234,567", "1.234.567,50", "(1.000)" (âm).</summary>
+    internal static decimal? ParseNumber(string s)
+    {
+        s = (s ?? "").Trim().Replace(" ", "").Replace("VND", "", StringComparison.OrdinalIgnoreCase).Replace("đ", "");
+        if (s.Length == 0 || s == "-") return null;
+        var neg = s.StartsWith('(') && s.EndsWith(')') || s.StartsWith('-');
+        s = s.Trim('(', ')', '-', '+');
+        var lastDot = s.LastIndexOf('.');
+        var lastComma = s.LastIndexOf(',');
+        string norm;
+        if (lastDot >= 0 && lastComma >= 0) norm = lastComma > lastDot ? s.Replace(".", "").Replace(',', '.') : s.Replace(",", "");
+        else if (lastComma >= 0) norm = s.Count(c => c == ',') > 1 || s.Length - lastComma == 4 ? s.Replace(",", "") : s.Replace(',', '.');
+        else if (lastDot >= 0) norm = s.Count(c => c == '.') > 1 || s.Length - lastDot == 4 ? s.Replace(".", "") : s;
+        else norm = s;
+        return decimal.TryParse(norm, NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? (neg ? -v : v) : null;
+    }
+}

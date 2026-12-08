@@ -59,6 +59,8 @@
   (31/3) và tiền chậm nộp do tạm nộp < 80%; thuế khác (môn bài, TTĐB, XNK, tài nguyên). 08/12 đã có ghi nhận + nộp tiền chậm nộp (811 / 3339).
 - [x] ERP-LOAN-SCHEDULE (08/12/2026): lịch trả nợ khế ước, trích lãi vay cuối tháng (LV), trả nợ vay (036); kỳ trả nợ đã vào Dự báo dòng tiền.
   08/12 thêm lịch theo ngân hàng nhập tay / dán Excel (040). Còn: lãi phạt quá hạn, khế ước ngoại tệ.
+- [x] ERP-BANK-RECON (08/12/2026): đối chiếu ngân hàng theo sao kê Excel (043) — tự khớp, khớp tay, lập BC / BN, bảng đối chiếu số dư.
+      Còn: đọc sao kê định dạng riêng từng ngân hàng (PDF, MT940), kết nối ngân hàng điện tử.
 - [ ] ERP-CIT-XML: xuất XML 03/TNDN (+ 03-1A, 03-2A) cho phần mềm kê khai — chờ lược đồ chính thức; chỉ tiêu BĐS / ưu đãi / miễn giảm / nước ngoài
   đang để 0; bố cục theo mẫu TT80 — rà lại khi có mẫu mới theo Luật thuế TNDN 2025.
 - [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).

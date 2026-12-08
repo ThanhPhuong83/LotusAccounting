@@ -168,7 +168,7 @@ public static class Excel
     /// Như <see cref="ReadTable"/> nhưng giữ kiểu ô (số / ngày) và số dòng Excel. Dòng tiêu đề: dòng nhận ra nhiều tiêu đề nhất trong 10 dòng đầu.
     /// </summary>
     public static (List<(int Row, Dictionary<string, Cell> Cells)> Rows, HashSet<string> Columns) ReadCells(Stream stream,
-        IReadOnlyDictionary<string, string[]> headers, int maxRows)
+        IReadOnlyDictionary<string, string[]> headers, int maxRows, int scanRows = 10)
     {
         XLWorkbook wb;
         try { wb = new XLWorkbook(stream); }
@@ -181,7 +181,7 @@ public static class Excel
                 .Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark && char.IsLetterOrDigit(ch)))
                 .Replace('đ', 'd').Replace('Đ', 'd').ToLowerInvariant();
             int headerRow = 0; Dictionary<string, int> map = [];
-            for (var r = used.FirstRow().RowNumber(); r <= Math.Min(used.LastRow().RowNumber(), used.FirstRow().RowNumber() + 10); r++)
+            for (var r = used.FirstRow().RowNumber(); r <= Math.Min(used.LastRow().RowNumber(), used.FirstRow().RowNumber() + scanRows); r++)
             {
                 var found = new Dictionary<string, int>();
                 for (var c = 1; c <= used.LastColumn().ColumnNumber(); c++)

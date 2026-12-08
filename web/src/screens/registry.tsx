@@ -20,6 +20,7 @@ import { VatReductionScreen } from './tax/VatReductionScreen';
 import { TaxPaymentScreen } from './tax/TaxPaymentScreen';
 import { LoanScheduleScreen } from './cash/LoanScheduleScreen';
 import { CombinedFinancialScreen } from './period/CombinedFinancialScreen';
+import { BankReconScreen } from './cash/BankReconScreen';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
@@ -130,6 +131,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'cash/receipt-from-invoices', title: 'Tạo phiếu thu từ hoá đơn', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'thu tien hoa don ban 131', render: () => <CashFromInvoicesScreen kind="receipt" /> },
   { key: 'cash/payment-from-invoices', title: 'Tạo phiếu chi từ hoá đơn', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'tra tien hoa don mua 331', render: () => <CashFromInvoicesScreen kind="payment" /> },
   { key: 'cash/print-batch', title: 'In nhiều chứng từ', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'in hang loat phieu thu chi pdf', render: () => <CashPrintBatchScreen /> },
+  { key: 'cash/bank-reconcile', title: 'Đối chiếu ngân hàng (sao kê)', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'sao ke ngan hang doi chieu khop chung tu 112 phi lai', render: () => <BankReconScreen /> },
   { key: 'cash/cash-book', title: 'Sổ quỹ tiền mặt', module: 'cash', group: 'Sổ sách', perm: 'report.view', render: () => <LedgerScreen screenKey="cash/cash-book" defaultAccount="111" lockAccountPrefix="111" cashBook /> },
   { key: 'cash/bank-book', title: 'Sổ tiền gửi ngân hàng', module: 'cash', group: 'Sổ sách', perm: 'report.view', render: () => <LedgerScreen screenKey="cash/bank-book" defaultAccount="112" lockAccountPrefix="112" cashBook /> },
   { key: 'cash/journal-receipts', title: 'Sổ nhật ký thu tiền', module: 'cash', group: 'Sổ sách', perm: 'report.view', keywords: 's03a1 nhat ky thu', render: () => <CashJournalScreen kind="receipt" /> },

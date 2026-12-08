@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: đối chiếu ngân hàng theo sao kê (đợt hoàn thiện tự làm)
+- Yêu cầu: "làm đầy đủ hoàn thành… tập hợp những gì còn thiếu so với phần mềm kế toán chuyên nghiệp… dễ sử dụng… không hỏi" (commit c67a6d4 loại trừ
+  hợp nhất). Danh sách đợt này: đối chiếu ngân hàng, nhập hoá đơn mua XML, nhập chứng từ Excel, lắp ráp / tháo dỡ, kiểm kê quỹ, chứng từ định kỳ, việc cần làm.
+- Migration `043_bank_statements.sql`: bank_statements (tài khoản, kỳ, số dư đầu / cuối theo sao kê, tệp) + bank_statement_lines (ngày, diễn giải, tham chiếu,
+  đối tác, số tiền ±, số dư, voucher_id, match_kind auto / manual / created). `Excel.ReadCells` thêm scanRows (sao kê có nhiều dòng tiêu đề).
+- `Domain/BankRecon` (+ 6 test): AutoMatch (cùng số tiền, cùng chiều, lệch ngày 0 → 5 lần lượt, ưu tiên diễn giải chứa số CT / tên đối tượng / từ chung),
+  SuggestAccount (phí 6427, lãi 515 / 635, thuế 3339, còn lại 131 / 331), Reconcile (sổ + chưa ghi sổ − chưa qua NH = sao kê), ParseNumber số tiền dạng chữ.
+- API `Features/BankReconEndpoints.cs` `/bank-statements`: tệp mẫu, danh sách, import (nhận nhiều kiểu tiêu đề: Ghi nợ / Ghi có, Rút ra / Gửi vào, Số tiền ±,
+  Số dư; bỏ dòng không có ngày; chặn nhập trùng 409; tự khớp), chi tiết (dòng + gợi ý TK / đối tượng, chứng từ trên sổ chưa có trên sao kê, bảng đối
+  chiếu), auto-match, match tay (kiểm số tiền, chứng từ chưa khớp chỗ khác), bỏ khớp, create-vouchers (BC tiền vào / BN tiền ra ghi sổ, gắn tài khoản NH,
+  cấm TK 112), xoá sao kê (giữ chứng từ). Chứng từ trên sổ = phát sinh TK 112x của tài khoản (TK dùng chung nhiều tài khoản → theo bank_account_id).
+- Web `cash/BankReconScreen.tsx` "Đối chiếu ngân hàng (sao kê)" (Tiền › Nghiệp vụ): chọn tài khoản / sao kê, nhập Excel, tệp mẫu, 4 thẻ đối chiếu, lưới sao kê
+  (dòng chưa khớp tô đỏ) + lưới chứng từ trên sổ chưa có trên sao kê, khớp 2 dòng đã chọn, bỏ khớp, hộp lập chứng từ (TK + đối tượng gợi ý).
+- Kiểm thử: `dotnet test` 242/242; `npx tsc -b` sạch. t055 trên đơn vị riêng (30 kiểm tra): sao kê có 4 dòng tiêu đề + dòng Cộng → nhận 5 giao dịch, tự khớp 2
+  (lệch 1 ngày, cùng ngày); gợi ý 6427 / 515 / 131 + Cong ty A; đối chiếu 103 + 2,014 − (−3) = 108,014 lệch 0; nhập lại 409; 2 lỗi 400; lập BN phí / BC lãi /
+  BC khách → 5/5 khớp; bỏ khớp, khớp tay sai số tiền 400, đúng → manual; xoá sao kê giữ chứng từ; nhập lại tự khớp 5. Ảnh `w56-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: loại trừ giao dịch nội bộ trên BCTC tổng hợp (cột Hợp nhất)
 - Yêu cầu: "commit rồi làm tiếp" (commit 59fc72b hạn mức nhóm). Làm TODO ERP-MENU-GL "bút toán loại trừ hợp nhất".
 - `Domain/Consolidation` (+ 6 test): EliminateBalances (B01: dư Nợ của X với Y — 131→[131], 331→[132], 136/138/336/338→[136] — đối ứng dư Có của Y với X —

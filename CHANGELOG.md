@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-08 — Đối chiếu ngân hàng theo sao kê
+- Màn **Đối chiếu ngân hàng**: nhập sao kê Excel tải từ ngân hàng điện tử (tự nhận cột ngày, diễn giải, ghi nợ / ghi có, số dư; bỏ qua dòng tiêu đề, dòng cộng),
+  **tự khớp** với chứng từ trên sổ theo số tiền và ngày.
+- Dòng sao kê chưa có chứng từ (phí ngân hàng, lãi tiền gửi, khách chuyển khoản…): **lập giấy báo có / báo nợ một bấm** với TK và đối tượng gợi ý sẵn.
+- Bảng đối chiếu số dư: số dư sổ, khoản ngân hàng đã ghi mà sổ chưa ghi, khoản sổ đã ghi mà chưa qua ngân hàng, so với số dư cuối sao kê.
+
 ## 2026-12-08 — BCTC tổng hợp: loại trừ giao dịch nội bộ
 - BCTC tổng hợp nhiều đơn vị có ô **Loại trừ giao dịch nội bộ**: thêm cột Loại trừ và cột **Hợp nhất** — B01 loại công nợ phải thu / phải trả giữa các đơn vị,
   B02 loại doanh thu bán nội bộ cùng chi phí tương ứng của bên mua (lợi nhuận không đổi).
