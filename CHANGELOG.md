@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Hạn mức nợ chặt hơn
+- Kiểm hạn mức nợ cộng cả **đơn bán đang mở chưa lập hoá đơn** (bật / tắt được); hoá đơn lập từ đơn không bị tính hai lần.
+- **Hạn mức theo nhóm khách**: đặt một mức cho cả nhóm (đại lý cấp 1, cấp 2…), khách chưa đặt hạn mức riêng tự dùng mức của nhóm.
+- Màn Hạn mức nợ khách hàng: thêm đơn bán chưa lập hoá đơn, tổng nợ tính hạn mức, hạn mức lấy theo nhóm nào.
+
 ## 2026-12-08 — Dự báo dòng tiền đầy đủ hơn
 - Dự báo dòng tiền tính thêm **trả nợ vay** theo lịch khế ước, **thuế còn phải nộp** theo hạn nộp và **khoản thu, chi định kỳ** (lương, thuê nhà,
   điện nước, tiền cho thuê…) — bật / tắt từng nguồn.

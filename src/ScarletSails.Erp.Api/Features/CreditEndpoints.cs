@@ -5,7 +5,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record CreditSettingsInput(string Mode, bool BlockOverdue, int GraceDays);
+public sealed record CreditSettingsInput(string Mode, bool BlockOverdue, int GraceDays, bool? IncludeOrders = null);
 
 /// <summary>
 /// Kiểm soát hạn mức nợ khách hàng (TK 131): kiểm khi ghi sổ hoá đơn bán và lưu đơn bán hàng đang mở; xem trước trên màn lập chứng từ;
@@ -23,7 +23,7 @@ public static class CreditEndpoints
         {
             await using var conn = await db.OpenAsync();
             var p = await PolicyAsync(conn, ctx.CompanyId());
-            return Results.Ok(new { mode = p.Mode, block_overdue = p.BlockOverdue, grace_days = p.GraceDays });
+            return Results.Ok(new { mode = p.Mode, block_overdue = p.BlockOverdue, grace_days = p.GraceDays, include_orders = p.IncludeOrders });
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPut("/settings", async (HttpContext ctx, Db db, CreditSettingsInput i) =>
@@ -32,16 +32,19 @@ public static class CreditEndpoints
             if (i.GraceDays is < 0 or > 365) throw new ErpException("Số ngày cho phép quá hạn từ 0 đến 365.");
             await using var conn = await db.OpenAsync();
             await conn.ExecuteAsync("""
-                insert into credit_settings(company_id, mode, block_overdue, grace_days, updated_by) values (@companyId, @Mode, @BlockOverdue, @GraceDays, @userId)
+                insert into credit_settings(company_id, mode, block_overdue, grace_days, include_orders, updated_by)
+                values (@companyId, @Mode, @BlockOverdue, @GraceDays, @includeOrders, @userId)
                 on conflict (company_id) do update set mode = excluded.mode, block_overdue = excluded.block_overdue, grace_days = excluded.grace_days,
-                    updated_by = excluded.updated_by, updated_at = now()
-                """, new { companyId = ctx.CompanyId(), i.Mode, i.BlockOverdue, i.GraceDays, userId = ctx.UserId() });
-            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "update", "credit_settings", ctx.CompanyId(), $"{i.Mode} {i.BlockOverdue} {i.GraceDays}");
+                    include_orders = excluded.include_orders, updated_by = excluded.updated_by, updated_at = now()
+                """, new { companyId = ctx.CompanyId(), i.Mode, i.BlockOverdue, i.GraceDays, includeOrders = i.IncludeOrders ?? true, userId = ctx.UserId() });
+            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "update", "credit_settings", ctx.CompanyId(),
+                $"{i.Mode} {i.BlockOverdue} {i.GraceDays} {i.IncludeOrders ?? true}");
             return Results.Ok();
         }).RequirePerm(Perm.SysAdmin);
 
-        // Xem trước trên màn lập hoá đơn / đơn hàng: amount = số chứng từ (VND); voucherId / orderId = chứng từ đang sửa (trừ phần đã tính).
-        g.MapGet("/check", async (HttpContext ctx, Db db, int partnerId, decimal? amount, long? voucherId, int? orderId) =>
+        // Xem trước trên màn lập hoá đơn / đơn hàng: amount = số chứng từ (VND); voucherId / orderId = chứng từ đang sửa (trừ phần đã tính);
+        // sourceOrderId = đơn bán mà hoá đơn mới lập từ đó (phần hoá đơn này không còn là "đơn chưa lập hoá đơn").
+        g.MapGet("/check", async (HttpContext ctx, Db db, int partnerId, decimal? amount, long? voucherId, int? orderId, int? sourceOrderId) =>
         {
             await using var conn = await db.OpenAsync();
             var companyId = ctx.CompanyId();
@@ -52,12 +55,15 @@ public static class CreditEndpoints
                                      where id = @oid and company_id = @companyId), 0)
                     """, new { oid, companyId })
                 : 0;
-            var s = await StateAsync(conn, companyId, partnerId, (amount ?? 0) - old, voucherId);
+            decimal offset = 0;
+            if (p.IncludeOrders && voucherId is null && orderId is null && sourceOrderId is int so)
+                offset = Math.Min(amount ?? 0, (await OpenOrdersAsync(conn, companyId, partnerId, null, so)).GetValueOrDefault(partnerId));
+            var s = await StateAsync(conn, companyId, partnerId, amount ?? 0, voucherId, null, p.IncludeOrders, orderId, offset, orderId is null ? null : (amount ?? 0) - old);
             var r = CreditControl.Evaluate(p, s);
             return Results.Ok(new
             {
-                mode = p.Mode, limit = s.Limit, balance = s.Balance, adding = s.Adding, after = s.Balance + Math.Max(s.Adding, 0),
-                available = s.Limit is > 0 ? s.Limit - s.Balance : null, overdue = s.OverdueAmount, max_days_overdue = s.MaxDaysOverdue,
+                mode = p.Mode, limit = s.Limit, limit_group = s.LimitGroup, balance = s.Balance, open_orders = s.OpenOrders, adding = s.Adding, after = s.After,
+                available = s.Limit is > 0 ? s.Limit - s.Balance - s.OpenOrders : null, overdue = s.OverdueAmount, max_days_overdue = s.MaxDaysOverdue,
                 over_limit = r.OverLimit, is_overdue = r.Overdue, blocked = r.Blocked, can_override = ctx.User.HasPerm(Perm.CreditOverride),
                 messages = r.Messages,
             });
@@ -71,64 +77,99 @@ public static class CreditEndpoints
             await using var conn = await db.OpenAsync();
             var p = await PolicyAsync(conn, companyId);
             var aging = (await DebtEndpoints.AgingAsync(conn, companyId, Account, asOf, null)).Partners.ToDictionary(x => x.PartnerId);
-            var customers = await conn.QueryAsync<(int Id, string Code, string Name, decimal? Limit, int? Terms, decimal OpenOrders)>("""
-                select p.id, p.code, p.name, p.credit_limit, p.payment_terms_days,
-                       coalesce((select sum(o.total_amount * o.exchange_rate) from orders o
-                                 where o.partner_id = p.id and o.kind = 'SO' and o.status = 'open'), 0)
-                from partners p where p.company_id = @companyId and p.is_customer and p.is_active
+            var customers = await conn.QueryAsync<(int Id, string Code, string Name, decimal? Limit, string? LimitGroup, int? Terms)>("""
+                select p.id, p.code, p.name, coalesce(nullif(p.credit_limit, 0), g.credit_limit),
+                       case when coalesce(p.credit_limit, 0) = 0 and g.credit_limit > 0 then g.name end, p.payment_terms_days
+                from partners p left join partner_groups g on g.id = p.group_id
+                where p.company_id = @companyId and p.is_customer and p.is_active
                 """, new { companyId });
+            var orders = await OpenOrdersAsync(conn, companyId, null, null, null);
             var rows = customers.Select(c =>
             {
                 aging.TryGetValue(c.Id, out var a);
                 var balance = a?.Balance ?? 0;
                 var overdue = a is null ? 0 : a.ByBucket.Skip(1).Sum();
                 var days = a?.MaxDaysOverdue ?? 0;
-                var r = CreditControl.Evaluate(p with { Mode = p.Mode == "off" ? "warn" : p.Mode }, new(c.Limit, balance, 0, overdue, days));
-                var used = c.Limit is > 0 ? Math.Round(balance / c.Limit.Value * 100, 1) : (decimal?)null;
-                var status = balance > (c.Limit ?? decimal.MaxValue) && c.Limit is > 0 ? "over"
-                    : r.Overdue ? "overdue" : used is >= 90 ? "near" : "ok";
+                var openOrders = orders.GetValueOrDefault(c.Id);
+                var counted = p.IncludeOrders ? openOrders : 0;
+                var r = CreditControl.Evaluate(p with { Mode = p.Mode == "off" ? "warn" : p.Mode }, new(c.Limit, balance, 0, overdue, days, counted, c.LimitGroup));
+                var used = c.Limit is > 0 ? Math.Round((balance + counted) / c.Limit.Value * 100, 1) : (decimal?)null;
+                var status = r.OverLimit ? "over" : r.Overdue ? "overdue" : used is >= 90 ? "near" : "ok";
                 return new
                 {
-                    partner_id = c.Id, partner_code = c.Code, partner_name = c.Name, credit_limit = c.Limit, payment_terms_days = c.Terms,
-                    balance, available = c.Limit is > 0 ? c.Limit - balance : null, used_percent = used, open_orders = c.OpenOrders,
-                    overdue, max_days_overdue = days, status,
+                    partner_id = c.Id, partner_code = c.Code, partner_name = c.Name, credit_limit = c.Limit, limit_group = c.LimitGroup, payment_terms_days = c.Terms,
+                    balance, open_orders = openOrders, exposure = balance + counted, available = c.Limit is > 0 ? c.Limit - balance - counted : null,
+                    used_percent = used, overdue, max_days_overdue = days, status,
                 };
             })
             .Where(x => x.credit_limit is > 0 || x.balance != 0 || x.open_orders > 0)
             .OrderBy(x => x.status switch { "over" => 0, "overdue" => 1, "near" => 2, _ => 3 }).ThenByDescending(x => x.overdue).ThenBy(x => x.partner_code, StringComparer.Ordinal)
             .ToList();
-            return Results.Ok(new { mode = p.Mode, block_overdue = p.BlockOverdue, grace_days = p.GraceDays, rows });
+            return Results.Ok(new { mode = p.Mode, block_overdue = p.BlockOverdue, grace_days = p.GraceDays, include_orders = p.IncludeOrders, rows });
         }).RequirePerm(Perm.ReportView);
     }
 
     public static async Task<CreditPolicy> PolicyAsync(IDbConnection conn, int companyId, IDbTransaction? tx = null)
         => await conn.QuerySingleOrDefaultAsync<CreditPolicy>("""
-               select mode as "Mode", block_overdue as "BlockOverdue", grace_days as "GraceDays" from credit_settings where company_id = @companyId
+               select mode as "Mode", block_overdue as "BlockOverdue", grace_days as "GraceDays", include_orders as "IncludeOrders"
+               from credit_settings where company_id = @companyId
                """, new { companyId }, tx) ?? CreditPolicy.Default;
 
-    /// <summary>Dư nợ 131 của khách (không tính chứng từ <paramref name="excludeVoucherId"/>), hạn mức, nợ quá hạn đến hôm nay.</summary>
-    public static async Task<CreditState> StateAsync(IDbConnection conn, int companyId, int partnerId, decimal adding, long? excludeVoucherId,
+    /// <summary>
+    /// Phần chưa lập hoá đơn của đơn bán đang mở theo khách (VND, gồm thuế): số lượng chưa lập hoá đơn / số lượng đặt × thành tiền dòng.
+    /// partnerId null = mọi khách; excludeOrderId = đơn đang sửa; onlyOrderId = chỉ một đơn.
+    /// </summary>
+    public static async Task<Dictionary<int, decimal>> OpenOrdersAsync(IDbConnection conn, int companyId, int? partnerId, int? excludeOrderId, int? onlyOrderId,
         IDbTransaction? tx = null)
+        => (await conn.QueryAsync<(int PartnerId, decimal Amount)>("""
+            select partner_id, sum(rest) from (
+                select o.partner_id, round(sum((ol.amount - ol.discount_amount + ol.vat_amount)
+                                               * greatest(ol.quantity - coalesce(inv.q, 0), 0) / nullif(ol.quantity, 0)) * o.exchange_rate, 0) as rest
+                from orders o join order_lines ol on ol.order_id = o.id
+                left join lateral (select sum(t.quantity) as q from trade_lines t where t.order_line_id = ol.id) inv on true
+                where o.company_id = @companyId and o.kind = 'SO' and o.status = 'open'
+                  and (@partnerId::int is null or o.partner_id = @partnerId) and o.id <> coalesce(@excludeOrderId, 0)
+                  and (@onlyOrderId::int is null or o.id = @onlyOrderId)
+                group by o.id, o.partner_id, o.exchange_rate
+            ) x group by partner_id
+            """, new { companyId, partnerId, excludeOrderId, onlyOrderId }, tx)).ToDictionary(x => x.PartnerId, x => x.Amount);
+
+    /// <summary>
+    /// Dư nợ 131 của khách (không tính chứng từ <paramref name="excludeVoucherId"/>), hạn mức (riêng, hoặc theo nhóm khi chưa đặt), nợ quá hạn đến hôm nay;
+    /// includeOrders: cộng đơn bán đang mở khác (trừ đơn đang sửa <paramref name="excludeOrderId"/>, trừ <paramref name="orderOffset"/> = phần đơn
+    /// sắp chuyển thành hoá đơn). Sửa đơn: adding = số mới của đơn, increase = số mới − số cũ.
+    /// </summary>
+    public static async Task<CreditState> StateAsync(IDbConnection conn, int companyId, int partnerId, decimal adding, long? excludeVoucherId,
+        IDbTransaction? tx = null, bool includeOrders = false, int? excludeOrderId = null, decimal orderOffset = 0, decimal? increase = null)
     {
-        var limit = await conn.ExecuteScalarAsync<decimal?>("select credit_limit from partners where id = @partnerId and company_id = @companyId",
-            new { partnerId, companyId }, tx);
+        var (limit, group) = await conn.QuerySingleOrDefaultAsync<(decimal? Limit, string? Group)>("""
+            select coalesce(nullif(p.credit_limit, 0), g.credit_limit), case when coalesce(p.credit_limit, 0) = 0 and g.credit_limit > 0 then g.name end
+            from partners p left join partner_groups g on g.id = p.group_id where p.id = @partnerId and p.company_id = @companyId
+            """, new { partnerId, companyId }, tx);
+        var open = includeOrders
+            ? Math.Max(0, (await OpenOrdersAsync(conn, companyId, partnerId, excludeOrderId, null, tx)).GetValueOrDefault(partnerId) - orderOffset)
+            : 0;
         var balance = await conn.ExecuteScalarAsync<decimal>("""
             select coalesce((select sum(debit - credit) from opening_balances where company_id = @companyId and account like '131%' and partner_id = @partnerId), 0)
                  + coalesce((select sum(debit - credit) from ledger_entries where company_id = @companyId and account like '131%' and partner_id = @partnerId
                              and voucher_id <> coalesce(@ex, 0)), 0)
             """, new { companyId, partnerId, ex = excludeVoucherId }, tx);
         var a = (await DebtEndpoints.AgingAsync(conn, companyId, Account, DateTime.Today, partnerId)).Partners.FirstOrDefault();
-        return new(limit, balance, adding, a is null ? 0 : a.ByBucket.Skip(1).Sum(), a?.MaxDaysOverdue ?? 0);
+        return new(limit, balance, adding, a is null ? 0 : a.ByBucket.Skip(1).Sum(), a?.MaxDaysOverdue ?? 0, open, group, increase);
     }
 
-    /// <summary>Kiểm khi lưu; chặn (409) nếu chế độ block và chưa duyệt vượt. Duyệt vượt cần quyền credit.override — ghi nhật ký.</summary>
+    /// <summary>
+    /// Kiểm khi lưu; chặn (409) nếu chế độ block và chưa duyệt vượt. Duyệt vượt cần quyền credit.override — ghi nhật ký.
+    /// adding = phần tăng nợ; đơn hàng: orderId = đơn đang lưu, exposure = số mới của cả đơn.
+    /// </summary>
     public static async Task EnforceAsync(IDbConnection conn, IDbTransaction tx, int companyId, int userId, bool canOverride, bool overrideRequested,
-        int partnerId, decimal adding, long? excludeVoucherId, string label)
+        int partnerId, decimal adding, long? excludeVoucherId, string label, int? orderId = null, decimal? exposure = null)
     {
         if (adding <= 0) return;
         var p = await PolicyAsync(conn, companyId, tx);
         if (p.Mode != "block") return;
-        var r = CreditControl.Evaluate(p, await StateAsync(conn, companyId, partnerId, adding, excludeVoucherId, tx));
+        var r = CreditControl.Evaluate(p, await StateAsync(conn, companyId, partnerId, exposure ?? adding, excludeVoucherId, tx, p.IncludeOrders, orderId, 0,
+            orderId is null ? null : adding));
         if (!r.Blocked) return;
         if (overrideRequested && canOverride)
         {

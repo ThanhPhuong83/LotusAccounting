@@ -35,6 +35,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Menu Trợ lý AI | 8 công cụ tra cứu mới, nhận xét tình hình tài chính bằng AI, soát xét chứng từ bất thường (quy tắc) | **Đã xong (08/12/2026)** |
 | Menu Hệ thống | Tuỳ chọn đơn vị (034) dùng ở Thuế / Soát xét, nhật ký hệ thống + đăng nhập, sao lưu dữ liệu đơn vị ra Excel | **Đã xong (08/12/2026)** |
 | TNDN điều chỉnh thu nhập chịu thuế | Điều chỉnh tăng / giảm, miễn thuế, chuyển lỗ (035), gợi ý từ sổ sách, bảng tính theo bố cục quyết toán | **Đã xong (08/12/2026)** |
+| Hạn mức nợ chặt hơn | Cộng đơn bán đang mở chưa lập HĐ (tuỳ chọn), hạn mức theo nhóm khách (038), tổng hợp tổng nợ tính hạn mức | **Đã xong (08/12/2026)** |
 | Dự báo dòng tiền đầy đủ | Thêm trả nợ vay theo lịch, thuế còn nợ theo hạn, khoản thu chi định kỳ nhập tay (037), bật / tắt từng nguồn | **Đã xong (08/12/2026)** |
 | Khế ước vay nâng cao | Cách trả nợ gốc (036), lịch trả nợ gốc + lãi, trích lãi vay cuối tháng theo dư nợ từng ngày (LV), trả nợ vay một bấm | **Đã xong (08/12/2026)** — còn: lịch riêng theo ngân hàng, lãi phạt, ngoại tệ, dự báo dòng tiền |
 | Nộp thuế & tiền chậm nộp | GTGT / TNDN / TNCN theo kỳ: phải nộp, hạn, đã nộp (đối trừ hạn sớm trước), quá hạn, tiền chậm nộp ước tính, nộp thừa, khớp sổ cái; lập BN / PC nộp thuế | **Đã xong (08/12/2026)** — còn: hạn riêng phần quyết toán TNDN, thuế khác |

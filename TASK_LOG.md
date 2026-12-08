@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: hạn mức nợ tính đơn bán đang mở + hạn mức theo nhóm khách
+- Yêu cầu: "commit rồi làm tiếp" (commit 197a04f dự báo dòng tiền). Làm TODO ERP-CREDIT "chưa cộng đơn bán đang mở khác; chưa có hạn mức theo nhóm".
+- Migration `038_credit_groups.sql`: partner_groups.credit_limit (hạn mức mỗi khách trong nhóm chưa đặt riêng), credit_settings.include_orders (mặc định bật).
+- `Domain/CreditControl` (+ 3 test): CreditState thêm OpenOrders, LimitGroup, Increase; After = dư nợ + đơn mở khác + chứng từ này; chỉ chặn khi phần
+  tăng > 0 (sửa đơn giảm vẫn báo vượt nhưng không chặn); thông báo nêu đơn bán đang mở và "(theo nhóm …)".
+- `CreditEndpoints`: `OpenOrdersAsync` (phần chưa lập HĐ của SO mở theo khách, gồm thuế, quy VND); `StateAsync` hạn mức = riêng hoặc theo nhóm,
+  cộng đơn mở (trừ đơn đang sửa, trừ phần đơn sắp lập HĐ khi xem trước); `/credit/check` thêm sourceOrderId, trả limit_group / open_orders;
+  `/credit/settings` include_orders; `/credit/overview` limit_group, open_orders (phần chưa lập HĐ), exposure, còn được nợ theo tổng. Lưu đơn bán:
+  exposure = số mới của đơn, phần tăng = mới − cũ. Danh mục nhóm khách thêm hạn mức (không âm).
+- Web: Hạn mức nợ khách hàng thêm cột Theo nhóm / Đơn bán chưa lập HĐ / Tổng nợ tính hạn mức + ô "Cộng phần chưa lập hoá đơn…"; dải hạn mức trên
+  chứng từ hiện nhóm + đơn mở (hoá đơn lập từ đơn gửi sourceOrderId); form nhóm khách có Hạn mức nợ mỗi khách.
+- Kiểm thử: `dotnet test` 220/220; `npx tsc -b` sạch. t047 trên đơn vị riêng: nhóm DL 100 tr; đơn 66 tr + đơn 44 tr = 110 tr → 409; sửa đơn 1 lên 71,5
+  → 409 "đơn mở 33 + chứng từ này 71,5"; HĐ lập từ đơn không tính trùng; xem trước HĐ từ đơn 2; tắt tính đơn mở; KH02 hạn mức riêng 50 tr; duyệt vượt
+  ghi nhật ký; tổng hợp KH01 104,5 tr vượt. Bước dọn phải xoá orders trước company. Ảnh `w48-*.png`. Đã dọn.
+
 ## 2026-12-08 — Claude — ERP: dự báo dòng tiền gồm nợ vay, thuế, khoản thu chi định kỳ
 - Yêu cầu: "commit rồi làm tiếp" (commit 03bf7f0 khế ước vay). Làm TODO ERP-CASH-FORECAST "chưa gồm khoản chi định kỳ" + nối 2 tính năng vừa làm.
 - Migration `037_cash_recurring.sql`: danh mục khoản thu / chi định kỳ (tên, thu/chi, số tiền, tháng / quý / năm, ngày trong tháng, từ – đến ngày,

@@ -9,12 +9,12 @@ import { can } from '../../lib/session';
 import { printDebtConfirmation } from './DebtSettlementScreens';
 
 type Row = {
-  partner_id: number; partner_code: string; partner_name: string; credit_limit: number | null; payment_terms_days: number | null; balance: number;
-  available: number | null; used_percent: number | null; open_orders: number; overdue: number; max_days_overdue: number;
+  partner_id: number; partner_code: string; partner_name: string; credit_limit: number | null; limit_group: string | null; payment_terms_days: number | null;
+  balance: number; exposure: number; available: number | null; used_percent: number | null; open_orders: number; overdue: number; max_days_overdue: number;
   status: 'over' | 'overdue' | 'near' | 'ok';
 };
 type Mode = 'off' | 'warn' | 'block';
-type Data = { mode: Mode; block_overdue: boolean; grace_days: number; rows: Row[] };
+type Data = { mode: Mode; block_overdue: boolean; grace_days: number; include_orders: boolean; rows: Row[] };
 
 const STATUS: Record<Row['status'], string> = { over: 'Vượt hạn mức', overdue: 'Nợ quá hạn', near: 'Gần hết hạn mức (≥ 90%)', ok: 'Bình thường' };
 const MODE: Record<Mode, string> = { off: 'Không kiểm', warn: 'Chỉ cảnh báo', block: 'Chặn (người có quyền duyệt vượt)' };
@@ -40,13 +40,15 @@ export function CreditScreen() {
 
   const columns = useMemo<Column<Row>[]>(() => [
     { key: 'partner_code', title: 'Mã khách', width: 100 },
-    { key: 'partner_name', title: 'Tên khách hàng', width: 230 },
-    { key: 'status', title: 'Tình trạng', width: 170, value: (r) => STATUS[r.status] },
+    { key: 'partner_name', title: 'Tên khách hàng', width: 190 },
+    { key: 'status', title: 'Tình trạng', width: 140, value: (r) => STATUS[r.status] },
     { key: 'credit_limit', title: 'Hạn mức nợ', type: 'money', width: 125 },
+    { key: 'limit_group', title: 'Theo nhóm', width: 100 },
     { key: 'balance', title: 'Dư nợ', type: 'money', width: 125, total: true },
+    { key: 'open_orders', title: 'Đơn bán chưa lập HĐ', type: 'money', width: 135, total: true },
+    { key: 'exposure', title: 'Tổng nợ tính hạn mức', type: 'money', width: 140, total: true },
     { key: 'available', title: 'Còn được nợ', type: 'money', width: 125 },
     { key: 'used_percent', title: '% đã dùng', type: 'number', decimals: 1, width: 85 },
-    { key: 'open_orders', title: 'Đơn bán đang mở', type: 'money', width: 130, total: true },
     { key: 'overdue', title: 'Nợ quá hạn', type: 'money', width: 125, total: true },
     { key: 'max_days_overdue', title: 'Quá hạn lâu nhất (ngày)', type: 'number', width: 110 },
     { key: 'payment_terms_days', title: 'Số ngày được nợ', type: 'number', width: 90 },
@@ -62,7 +64,8 @@ export function CreditScreen() {
         {data && <span className="muted small">
           Khi ghi sổ hoá đơn bán / lưu đơn bán: <b>{MODE[data.mode]}</b>
           {data.mode === 'block' && <>{data.block_overdue ? ` · chặn cả khi nợ quá hạn trên ${data.grace_days} ngày` : ' · chỉ chặn khi vượt hạn mức'}</>}
-          . Hạn mức đặt ở danh mục Khách hàng.
+          {data.include_orders ? ' · tính cả đơn bán chưa lập hoá đơn' : ' · chỉ tính dư nợ'}
+          . Hạn mức đặt ở danh mục Khách hàng, hoặc ở Nhóm khách cho khách chưa đặt riêng.
         </span>}
       </div>
       <div className="split-fill">
@@ -81,7 +84,7 @@ export function CreditScreen() {
 }
 
 function CreditSetup({ data, onClose, onSaved }: { data: Data; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState({ mode: data.mode, block_overdue: data.block_overdue, grace_days: data.grace_days });
+  const [f, setF] = useState({ mode: data.mode, block_overdue: data.block_overdue, grace_days: data.grace_days, include_orders: data.include_orders });
   const [err, setErr] = useState('');
   async function save() {
     try {
@@ -105,6 +108,8 @@ function CreditSetup({ data, onClose, onSaved }: { data: Data; onClose: () => vo
         <label className="fld"><span>Cho phép quá hạn (ngày)</span>
           <input className="inp num" type="number" min={0} max={365} disabled={f.mode !== 'block' || !f.block_overdue} value={f.grace_days}
             onChange={(e) => setF({ ...f, grace_days: Math.max(0, Number(e.target.value) || 0) })} /></label>
+        <label className="fld-check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={f.include_orders} onChange={(e) => setF({ ...f, include_orders: e.target.checked })} />
+          Cộng phần chưa lập hoá đơn của các đơn bán đang mở vào dư nợ khi kiểm hạn mức</label>
       </div>
       <p className="muted small">Người có quyền "Duyệt bán vượt hạn mức nợ" (Hệ thống › Vai trò) vẫn lưu được sau khi xác nhận; mỗi lần duyệt được ghi nhật ký.
         Chỉ kiểm khi chứng từ làm tăng nợ (hoá đơn bán đã ghi sổ, đơn bán đang mở).</p>

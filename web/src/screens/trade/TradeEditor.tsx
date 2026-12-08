@@ -466,7 +466,7 @@ export function TradeEditor(props: {
         </>
       }
     >
-      {props.type === 'HD' && <CreditNotice partnerId={head.partner_id} amount={vnd.net + vnd.vat} voucherId={props.id} />}
+      {props.type === 'HD' && <CreditNotice partnerId={head.partner_id} amount={vnd.net + vnd.vat} voucherId={props.id} sourceOrderId={head.order_id} />}
       <div className="voucher-head">
         <div className="form-grid">
           <label className="fld">

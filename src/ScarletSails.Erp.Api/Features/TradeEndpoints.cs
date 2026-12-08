@@ -694,8 +694,11 @@ public static class TradeEndpoints
                     l.DiscountAmount, l.VatRate, l.VatAmount }, tx);
         }
         if (kind == "SO" && status == "open")
+        {
+            var exposure = decimal.Round((totals.goods - totals.disc + totals.vat) * rate, 0);
             await CreditEndpoints.EnforceAsync(conn, tx, companyId, userId, canOverride, input.CreditOverride, input.PartnerId,
-                decimal.Round((totals.goods - totals.disc + totals.vat) * rate, 0) - oldExposure, null, $"đơn bán {orderNo}");
+                exposure - oldExposure, null, $"đơn bán {orderNo}", orderId, exposure);
+        }
         await Audit.WriteAsync(conn, tx, companyId, userId, id is null ? "create" : "update", "order", orderId, $"{kind} {orderNo}");
         return orderId;
     }

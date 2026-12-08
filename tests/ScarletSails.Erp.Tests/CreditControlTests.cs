@@ -54,4 +54,30 @@ public class CreditControlTests
         Assert.False(r.Blocked);
         Assert.True(r.Overdue);
     }
+    [Fact]
+    public void Open_sales_orders_count_towards_the_limit()
+    {
+        var r = CreditControl.Evaluate(Block, new(100_000_000, 50_000_000, 30_000_000, 0, 0, OpenOrders: 30_000_000));
+        Assert.True(r.OverLimit && r.Blocked);
+        Assert.Equal(10_000_000, r.OverBy);
+        Assert.Contains("đơn bán đang mở 30.000.000", r.Messages[0]);
+        Assert.False(CreditControl.Evaluate(Block, new(100_000_000, 50_000_000, 30_000_000, 0, 0)).OverLimit);
+    }
+
+    [Fact]
+    public void Group_limit_is_named_in_the_message()
+    {
+        var s = new CreditState(10_000_000, 9_000_000, 2_000_000, 0, 0, 0, "Đại lý cấp 2");
+        Assert.Equal(11_000_000, s.After);
+        Assert.EndsWith("hạn mức 10.000.000 (theo nhóm Đại lý cấp 2).", CreditControl.Evaluate(Block, s).Messages[0]);
+    }
+    [Fact]
+    public void Editing_an_order_down_is_not_blocked_even_when_still_over()
+    {
+        // Đơn sửa từ 85 xuống 80: vẫn vượt (dư 30 + đơn này 80 > 100) nhưng không làm tăng nợ → không chặn.
+        var down = CreditControl.Evaluate(Block, new(100, 30, 80, 0, 0, Increase: -5));
+        Assert.True(down.OverLimit);
+        Assert.False(down.Blocked);
+        Assert.True(CreditControl.Evaluate(Block, new(100, 30, 90, 0, 0, Increase: 5)).Blocked);
+    }
 }
