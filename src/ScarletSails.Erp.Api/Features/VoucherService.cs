@@ -319,6 +319,8 @@ public sealed class VoucherService(Db db)
             throw new ErpException("Đây là chứng từ mua, bán, kho — hãy mở ở phân hệ Bán hàng / Mua hàng / Kho để sửa, xoá, ghi sổ.");
         if (type == "LG")
             throw new ErpException("Đây là chứng từ hạch toán lương do phần mềm lập — hãy nhận lại bảng lương hoặc huỷ ở màn Hạch toán lương.");
+        if (type == "NS")
+            throw new ErpException("Đây là chứng từ chi phí nhân sự do HRM gửi — hãy gửi lại từ HRM hoặc huỷ ở màn Chi phí nhân sự từ HRM.");
         if (type is "TS" or "GG" or "DL")
             throw new ErpException("Đây là chứng từ ghi tăng / ghi giảm / đánh giá lại tài sản — hãy huỷ ở danh mục Tài sản cố định / Công cụ dụng cụ.");
         if (VoucherTypes.All.FirstOrDefault(t => t.Code == type)?.System == true)

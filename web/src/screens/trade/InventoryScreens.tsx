@@ -326,7 +326,7 @@ export function TradeRegisterScreen({ side }: { side: 'sale' | 'purchase' }) {
 
 type OpeningRow = {
   id: number; item_id: number; item_code: string; item_name: string; unit: string; warehouse_id: number; warehouse_code: string;
-  warehouse_name: string; quantity: number; value: number; unit_cost: number; account: string;
+  warehouse_name: string; lot_no: string | null; lot_date: string | null; quantity: number; value: number; unit_cost: number; account: string;
 };
 type OpeningCheck = { account: string; account_name: string | null; stock_value: number; gl_value: number };
 
@@ -353,7 +353,7 @@ export function OpeningStockScreen() {
   }, []);
 
   async function remove(r: OpeningRow) {
-    if (!(await confirmDialog(<>Xoá tồn đầu kỳ <b>{r.item_code}</b> tại kho {r.warehouse_code}?</>, { danger: true, okText: 'Xoá' }))) return;
+    if (!(await confirmDialog(<>Xoá tồn đầu kỳ <b>{r.item_code}</b> tại kho {r.warehouse_code}{r.lot_no ? <>, lô <b>{r.lot_no}</b></> : null}?</>, { danger: true, okText: 'Xoá' }))) return;
     try {
       await del(`/item-openings/${r.id}`);
       toast('Đã xoá.');
@@ -369,6 +369,8 @@ export function OpeningStockScreen() {
     { key: 'item_code', title: 'Mã hàng', width: 100 },
     { key: 'item_name', title: 'Tên hàng', width: 280 },
     { key: 'unit', title: 'ĐVT', width: 60 },
+    { key: 'lot_no', title: 'Số lô', width: 100 },
+    { key: 'lot_date', title: 'Ngày nhập lô', type: 'date', width: 100 },
     { key: 'account', title: 'TK kho', width: 70, align: 'center' },
     { key: 'quantity', title: 'Số lượng', type: 'number', decimals: 3, width: 100, total: true },
     { key: 'unit_cost', title: 'Đơn giá', type: 'money', decimals: 2, width: 120 },
@@ -422,12 +424,17 @@ function OpeningForm({ row, onClose, onSaved }: { row: OpeningRow | null; onClos
   const [v, setV] = useState({
     item_id: row?.item_id ?? null as number | null, warehouse_id: row?.warehouse_id ?? (whOpts[0] ? Number(whOpts[0].value) : null) as number | null,
     quantity: row ? Number(row.quantity) : null as number | null, value: row ? Number(row.value) : null as number | null,
+    lot_no: row?.lot_no ?? '', lot_date: row?.lot_date ? String(row.lot_date).slice(0, 10) : null as string | null,
   });
   const [err, setErr] = useState('');
   async function save() {
     if (!v.item_id || !v.warehouse_id) return setErr('Chưa chọn mặt hàng và kho.');
     try {
-      await post('/item-openings', { item_id: v.item_id, warehouse_id: v.warehouse_id, quantity: v.quantity ?? 0, value: v.value ?? 0 });
+      const lotNo = v.lot_no.trim();
+      await post('/item-openings', {
+        item_id: v.item_id, warehouse_id: v.warehouse_id, quantity: v.quantity ?? 0, value: v.value ?? 0,
+        lot_no: lotNo || null, lot_date: lotNo ? v.lot_date : null,
+      });
       toast('Đã lưu.');
       onSaved();
     } catch (e) {
@@ -445,6 +452,8 @@ function OpeningForm({ row, onClose, onSaved }: { row: OpeningRow | null; onClos
       <div className="form-grid">
         <label className="fld span2"><span>Mặt hàng</span><Combo value={v.item_id ? String(v.item_id) : null} options={itemOpts} disabled={!!row} onChange={(x) => setV({ ...v, item_id: x ? Number(x) : null })} dropdownWidth={420} autoFocus={!row} /></label>
         <label className="fld"><span>Kho</span><Combo value={v.warehouse_id ? String(v.warehouse_id) : null} options={whOpts} disabled={!!row} onChange={(x) => setV({ ...v, warehouse_id: x ? Number(x) : null })} /></label>
+        <label className="fld"><span>Số lô</span><input className="inp" value={v.lot_no} maxLength={60} disabled={!!row} placeholder="trống = không theo lô" onChange={(e) => setV({ ...v, lot_no: e.target.value })} /></label>
+        <label className="fld"><span>Ngày nhập lô</span><DateInput value={v.lot_date} disabled={!v.lot_no.trim()} onChange={(x) => setV({ ...v, lot_date: x })} /></label>
         <label className="fld"><span>Số lượng</span><MoneyInput value={v.quantity} decimals={3} onChange={(x) => setV({ ...v, quantity: x })} /></label>
         <label className="fld"><span>Giá trị (VND)</span><MoneyInput value={v.value} onChange={(x) => setV({ ...v, value: x })} /></label>
         <div className="fld"><span>Đơn giá bình quân</span><div className="inp inp-static num">{fmtMoney(price, 2)}</div></div>

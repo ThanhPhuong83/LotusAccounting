@@ -24,6 +24,7 @@ public static class VoucherTypes
         new("KT", "Khấu trừ thuế GTGT", HeaderSide.None, "", false, true),
         new("KC", "Kết chuyển lãi lỗ cuối kỳ", HeaderSide.None, "", false, true),
         new("LG", "Hạch toán tiền lương", HeaderSide.None, "", false, true),
+        new("NS", "Chi phí nhân sự từ HRM", HeaderSide.None, "", false, true),
         new("LN", "Kết chuyển lợi nhuận năm trước", HeaderSide.None, "", false, true),
         new("TS", "Ghi tăng tài sản", HeaderSide.None, "", false, true),
         new("GG", "Ghi giảm tài sản", HeaderSide.None, "", false, true),

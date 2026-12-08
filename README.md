@@ -99,6 +99,18 @@ Bộ phận phải được gắn TK chi phí ở **Tiền lương › Bộ ph�
 (kỳ kế toán phải đang mở). `net` có thể bỏ; nếu gửi thì phải bằng `gross` trừ các khoản khấu trừ. `emp_union` (đoàn phí người lao động,
 Có 3388) có thể bỏ. HRM Scarlet Sails gửi sẵn từ màn Hạch toán lương › Gửi sang ERP (bộ phận = mã trung tâm chi phí).
 
+Chi phí nhân sự khác (cùng khoá API, phạm vi payroll) — mỗi tháng × loại một chứng từ NS, gửi lại = thay:
+
+```
+POST /api/integrations/hr-costs
+X-Api-Key: ssk_…
+{ "year": 2026, "month": 11, "category": "canteen",          // canteen | outsourcing | transport
+  "lines": [ { "supplier": "Bếp ăn An Bình", "tax_code": "0101234567", "quantity": 1300, "amount": 32500000,
+               "description": "1300 suất theo hoá đơn" } ] }
+```
+
+Khai TK cho từng loại ở Tiền lương › Chi phí nhân sự từ HRM → TK. Nhà cung cấp khớp theo mã số thuế, rồi tên, rồi NCC mặc định.
+
 ## Nghiệp vụ đợt 4b (hoá đơn điện tử, trợ lý AI)
 
 - **Hoá đơn điện tử** (Bán hàng): lập XML, phát hành, huỷ, tra trạng thái cho hoá đơn bán hàng đã ghi sổ. Mới dựng

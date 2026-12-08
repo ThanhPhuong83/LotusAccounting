@@ -103,6 +103,7 @@ export type TradeLine = {
   source_line_id?: number | null;
   source_opening_id?: number | null;
   source_voucher_no?: string | null;
+  source_opening_label?: string | null;
   source_voucher_type?: string | null;
   cost_method?: string;
   /** Chỉ trên form: giá lấy từ bảng giá (đổi số lượng thì hỏi lại); sửa tay đơn giá thì thôi. */

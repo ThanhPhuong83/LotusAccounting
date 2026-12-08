@@ -315,3 +315,109 @@ export function ApiKeyScreen() {
     </div>
   );
 }
+
+// ================================================================ Chi phí nhân sự khác từ HRM
+
+type HrCostBatch = {
+  id: number; year: number; month: number; category: string; source: string; voucher_id: number | null; voucher_no: string | null;
+  total: number; lines: number; created_at: string;
+};
+type HrCostLine = { id: number; supplier: string; tax_code: string | null; partner_code: string | null; quantity: number | null; amount: number; description: string | null };
+const HR_COST: Record<string, string> = { canteen: 'Suất ăn ca', outsourcing: 'Lao động thuê ngoài', transport: 'Xe đưa đón' };
+
+/** Bảng chi phí nhà ăn / thuê ngoài / xe đưa đón HRM gửi theo tháng — mỗi tháng × loại một chứng từ NS. */
+export function HrCostBatchScreen() {
+  const now = new Date();
+  const [year, setYear] = useState(now.getFullYear());
+  const [rows, setRows] = useState<HrCostBatch[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [sel, setSel] = useState<HrCostBatch | null>(null);
+  const [view, setView] = useState<{ batch: HrCostBatch; lines: HrCostLine[] } | null>(null);
+  const canPost = can('voucher.post');
+
+  const load = async () => {
+    setLoading(true);
+    setSel(null);
+    try {
+      setRows(await get<HrCostBatch[]>('/hr-costs/batches', { year }));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year]);
+
+  async function open(b: HrCostBatch) {
+    try {
+      setView({ batch: b, lines: await get<HrCostLine[]>(`/hr-costs/batches/${b.id}`) });
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  async function remove(b: HrCostBatch) {
+    if (!(await confirmDialog(<>Xoá chi phí <b>{HR_COST[b.category]}</b> tháng {b.month}/{b.year} và chứng từ <b>{b.voucher_no}</b>?</>, { danger: true, okText: 'Xoá' }))) return;
+    try {
+      await del(`/hr-costs/batches/${b.id}`);
+      toast('Đã xoá.');
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  const columns = useMemo<Column<HrCostBatch>[]>(() => [
+    { key: 'month', title: 'Tháng', width: 80, align: 'center', value: (r) => `${String(r.month).padStart(2, '0')}/${r.year}` },
+    { key: 'category', title: 'Loại chi phí', width: 170, value: (r) => HR_COST[r.category] ?? r.category },
+    { key: 'voucher_no', title: 'Chứng từ', width: 110, render: (r) => <span className="link">{r.voucher_no}</span> },
+    { key: 'lines', title: 'Nhà cung cấp', width: 100, align: 'right' },
+    { key: 'total', title: 'Số tiền', type: 'money', width: 150, total: true },
+    { key: 'source', title: 'Nguồn', width: 130, value: (r) => SOURCE[r.source] ?? r.source },
+    { key: 'created_at', title: 'Lúc nhận', width: 130, value: (r) => fmtDateTime(r.created_at) },
+  ], []);
+  const lineCols = useMemo<Column<HrCostLine>[]>(() => [
+    { key: 'supplier', title: 'Nhà cung cấp (HRM)', width: 240 },
+    { key: 'tax_code', title: 'Mã số thuế', width: 110 },
+    { key: 'partner_code', title: 'Đối tượng ERP', width: 110 },
+    { key: 'quantity', title: 'Số lượng', type: 'number', width: 90 },
+    { key: 'amount', title: 'Số tiền', type: 'money', width: 130, total: true },
+    { key: 'description', title: 'Diễn giải', width: 220 },
+  ], []);
+
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <label className="tb-field">Năm
+          <select className="inp tb-select" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+            {Array.from({ length: 6 }, (_, i) => now.getFullYear() + 1 - i).map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </label>
+        <button className="btn" disabled={!sel || !canPost} onClick={() => sel && remove(sel)}><Trash2 size={14} /> Xoá</button>
+        <button className="btn" onClick={load}><RefreshCw size={14} /> Tải lại</button>
+        <span className="toolbar-sep" />
+        <span className="muted small">HRM gửi chi phí nhà ăn, lao động thuê ngoài, xe đưa đón theo tháng → chứng từ NS: Nợ TK chi phí / Có 331 từng nhà cung cấp. Khai báo TK ở danh mục Chi phí nhân sự từ HRM → TK.</span>
+      </div>
+      <div className="split-fill">
+        <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading} onOpen={open}
+          selectedKey={sel?.id ?? null} onSelect={setSel}
+          rowMenu={(r) => [
+            { label: 'Xem chi tiết', icon: <FileSpreadsheet size={14} />, onClick: () => open(r) },
+            { label: 'Xoá bảng và chứng từ', icon: <Trash2 size={14} />, onClick: () => remove(r), disabled: !canPost, danger: true },
+          ]}
+          storageKey="hr-cost-batches" exportName={`Chi phi nhan su HRM ${year}`} emptyText="Chưa nhận chi phí nào từ HRM trong năm" />
+      </div>
+      {view && (
+        <Dialog title={<>{HR_COST[view.batch.category]} tháng {String(view.batch.month).padStart(2, '0')}/{view.batch.year} · {view.batch.voucher_no}</>} onClose={() => setView(null)} width={940}>
+          <div style={{ height: 380 }}>
+            <DataGrid rows={view.lines} columns={lineCols} rowKey={(r) => r.id} storageKey="hr-cost-lines"
+              exportName={`Chi phi ${view.batch.category} ${view.batch.month}-${view.batch.year}`} />
+          </div>
+        </Dialog>
+      )}
+    </div>
+  );
+}

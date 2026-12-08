@@ -63,11 +63,23 @@ public static class ImportEndpoints
             new("debit", "Dư Nợ"), new("credit", "Dư Có"), new("currency", "Loại tiền", Hint: "trống = VND"),
             new("debit_fc", "Dư Nợ nguyên tệ"), new("credit_fc", "Dư Có nguyên tệ"),
         ], "Tài khoản / đối tượng", true),
-        new("item-openings", "Tồn kho đầu kỳ", "Số lượng và giá trị tồn tại ngày bắt đầu dùng phần mềm, theo mặt hàng × kho. Ghép theo mã hàng + mã kho.",
+        new("item-openings", "Tồn kho đầu kỳ",
+            "Số lượng và giá trị tồn tại ngày bắt đầu dùng phần mềm, theo mặt hàng × kho (× lô nếu theo dõi lô). Ghép theo mã hàng + mã kho + số lô.",
         [
             new("item_code", "Mã hàng", true), new("warehouse_code", "Mã kho", true), new("quantity", "Số lượng", true),
             new("value", "Giá trị", Hint: "trống thì = số lượng × đơn giá"), new("unit_cost", "Đơn giá"),
-        ], "Mã hàng / kho", true),
+            new("lot_no", "Số lô", Hint: "trống = một dòng gộp cho mặt hàng × kho"),
+            new("lot_date", "Ngày nhập lô", Hint: "nhập trước xuất trước lấy lô cũ trước; trống = ngày bắt đầu"),
+        ], "Mã hàng / kho / lô", true),
+        new("opening-invoices", "Công nợ đầu kỳ theo hoá đơn",
+            "Hoá đơn còn nợ tại ngày bắt đầu dùng phần mềm (chi tiết số dư đầu kỳ TK 131, 331…) để theo dõi tuổi nợ, quá hạn. " +
+            "Ghép theo TK + mã đối tượng + số hoá đơn. Không ghi sổ — số dư đầu kỳ vẫn nhập ở loại \"Số dư đầu kỳ tài khoản\".",
+        [
+            new("account", "Tài khoản", true, "131, 331, 141…"), new("partner_code", "Mã đối tượng", true), new("invoice_no", "Số hoá đơn", true),
+            new("invoice_date", "Ngày hoá đơn", true, "trước hoặc bằng ngày bắt đầu dùng phần mềm"),
+            new("due_date", "Hạn thanh toán", Hint: "trống = ngày hoá đơn + số ngày được nợ của đối tượng"),
+            new("amount", "Số còn nợ", true, "số chưa thu / chưa trả tại ngày bắt đầu; 0 = bỏ hoá đơn đã nhập"), new("note", "Ghi chú"),
+        ], "TK / đối tượng / hoá đơn", true),
     ];
 
     private static Kind KindOf(string code) => Kinds.FirstOrDefault(k => k.Code == code) ?? throw new ErpException($"Không có loại dữ liệu \"{code}\".", 404);
@@ -109,6 +121,7 @@ public static class ImportEndpoints
             {
                 "opening-balances" => await OpeningBalances(conn, tx, companyId, rows, doReplace),
                 "item-openings" => await ItemOpenings(conn, tx, companyId, rows, doReplace),
+                "opening-invoices" => await OpeningInvoices(conn, tx, companyId, rows, doReplace),
                 _ => await Catalog(conn, tx, companyId, k, rows, columns),
             };
             var errors = result.Count(r => r.Action == "error");
@@ -177,7 +190,7 @@ public static class ImportEndpoints
                 .Fill.SetBackgroundColor(XLColor.FromHtml(col.Required ? "#D9E4C7" : "#EEF2E6"));
             ws.Column(c + 1).Width = col.Title.Length > 14 ? 22 : 16;
             // Cột mã, số TK: định dạng chữ để Excel không bỏ số 0 đầu / đổi thành số.
-            if (col.Key is "code" or "account" or "partner_code" or "item_code" or "warehouse_code" or "group_code" or "tax_code" or "account_no"
+            if (col.Key is "code" or "account" or "partner_code" or "invoice_no" or "lot_no" or "item_code" or "warehouse_code" or "group_code" or "tax_code" or "account_no"
                 or "bank_account_no" or "gl_account" or "inventory_account" or "revenue_account" or "cogs_account" or "expense_account" or "barcode" or "phone")
                 ws.Column(c + 1).Style.NumberFormat.Format = "@";
         }
@@ -403,6 +416,83 @@ public static class ImportEndpoints
         return result;
     }
 
+    // ================================================================ công nợ đầu kỳ theo hoá đơn
+
+    private static async Task<List<ImportRowResult>> OpeningInvoices(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId,
+        List<(int Row, Dictionary<string, Excel.Cell> Cells)> rows, bool replace)
+    {
+        if (replace) await conn.ExecuteAsync("delete from opening_invoices where company_id = @companyId", new { companyId }, tx);
+        var partners = (await conn.QueryAsync<(string Code, int Id)>("select code, id from partners where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(p => p.Code, p => p.Id, StringComparer.OrdinalIgnoreCase);
+        var result = new List<ImportRowResult>();
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var lastRow = new Dictionary<(string, int), int>();
+        foreach (var (row, cells) in rows)
+        {
+            string Text(string k) => (cells.GetValueOrDefault(k)?.Number is decimal n && n == decimal.Truncate(n)
+                ? ((long)n).ToString(System.Globalization.CultureInfo.InvariantCulture) : cells.GetValueOrDefault(k)?.Text ?? "").Trim();
+            var account = Text("account");
+            var pcode = Text("partner_code");
+            var no = Text("invoice_no");
+            var key = $"{account} / {pcode} / {no}";
+            try
+            {
+                if (!partners.TryGetValue(pcode, out var pid))
+                    throw new ErpException(pcode.Length == 0 ? "Thiếu mã đối tượng." : $"Chưa có đối tượng mã {pcode} — nhập danh mục đối tượng trước.");
+                if (seen.TryGetValue(key, out var first)) throw new ErpException($"Trùng với dòng {first} trong tệp.");
+                seen[key] = row;
+                var invDate = ImportRules.Date(cells.GetValueOrDefault("invoice_date"), "Ngày hoá đơn") ?? throw new ErpException("Thiếu ngày hoá đơn.");
+                var due = ImportRules.Date(cells.GetValueOrDefault("due_date"), "Hạn thanh toán");
+                var amount = ImportRules.Number(cells.GetValueOrDefault("amount"), "Số còn nợ") ?? throw new ErpException("Thiếu số còn nợ.");
+                var existed = await conn.ExecuteScalarAsync<bool>(
+                    "select exists(select 1 from opening_invoices where company_id = @companyId and account = @account and partner_id = @pid and invoice_no = @no)",
+                    new { companyId, account, pid, no }, tx);
+                if (amount == 0)
+                {
+                    await conn.ExecuteAsync("delete from opening_invoices where company_id = @companyId and account = @account and partner_id = @pid and invoice_no = @no",
+                        new { companyId, account, pid, no }, tx);
+                    result.Add(new(row, key, existed ? "update" : "skip", existed ? "Số còn nợ 0 — đã bỏ hoá đơn." : "Số còn nợ 0 — bỏ qua."));
+                    continue;
+                }
+                var v = await DebtEndpoints.Validate(conn, tx, companyId, account, pid, no, invDate, due, amount);
+                var note = Text("note") is { Length: > 0 } t ? t : null;
+                if (note is { Length: > 250 }) throw new ErpException("Ghi chú tối đa 250 ký tự.");
+                await conn.ExecuteAsync("""
+                    insert into opening_invoices(company_id, account, partner_id, invoice_no, invoice_date, due_date, amount, note)
+                    values (@companyId, @Account, @pid, @InvoiceNo, @invDate, @due, @amount, @note)
+                    on conflict (company_id, account, partner_id, invoice_no)
+                    do update set invoice_date = excluded.invoice_date, due_date = excluded.due_date, amount = excluded.amount,
+                                  note = coalesce(excluded.note, opening_invoices.note)
+                    """, new { companyId, v.Account, pid, v.InvoiceNo, invDate, due, amount, note }, tx);
+                result.Add(new(row, key, existed ? "update" : "create", null));
+                lastRow[(v.Account, pid)] = result.Count - 1;
+            }
+            catch (ErpException e)
+            {
+                result.Add(new(row, key, "error", e.Message));
+            }
+        }
+        // Nhắc (không chặn): tổng hoá đơn khác số dư đầu kỳ của TK × đối tượng.
+        foreach (var ((acc, pid), idx) in lastRow)
+        {
+            var (inv, bal) = await conn.QuerySingleAsync<(decimal, decimal)>("""
+                select coalesce((select sum(amount) from opening_invoices where company_id = @companyId and account = @acc and partner_id = @pid), 0),
+                       coalesce((select sum(case when @acc like '3%' then credit - debit else debit - credit end) from opening_balances
+                                 where company_id = @companyId and account = @acc and partner_id = @pid), 0)
+                """, new { companyId, acc, pid }, tx);
+            if (inv != bal)
+                result[idx] = result[idx] with
+                {
+                    Message = inv > bal
+                        ? $"Tổng hoá đơn {Vnd(inv)} lớn hơn số dư đầu kỳ {Vnd(bal)} — phần thừa coi như đã thu / trả."
+                        : $"Tổng hoá đơn {Vnd(inv)} nhỏ hơn số dư đầu kỳ {Vnd(bal)} — phần còn lại tính tuổi nợ từ ngày bắt đầu.",
+                };
+        }
+        return result;
+    }
+
+    private static string Vnd(decimal v) => v.ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
+
     // ================================================================ tồn kho đầu kỳ
 
     private static async Task<List<ImportRowResult>> ItemOpenings(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId,
@@ -430,9 +520,13 @@ public static class ImportEndpoints
                 ? ((long)n).ToString(System.Globalization.CultureInfo.InvariantCulture) : cells.GetValueOrDefault(k)?.Text ?? "").Trim();
             var icode = Text("item_code");
             var wcode = Text("warehouse_code");
-            var key = $"{icode} / {wcode}";
+            var lotNo = Text("lot_no") is { Length: > 0 } ln ? ln : null;
+            var key = lotNo is null ? $"{icode} / {wcode}" : $"{icode} / {wcode} / {lotNo}";
             try
             {
+                if (lotNo is { Length: > 60 }) throw new ErpException("Số lô tối đa 60 ký tự.");
+                var lotDate = ImportRules.Date(cells.GetValueOrDefault("lot_date"), "Ngày nhập lô");
+                if (lotDate is not null && lotNo is null) throw new ErpException("Có ngày nhập lô thì ghi số lô.");
                 if (!items.TryGetValue(icode, out var item)) throw new ErpException(icode.Length == 0 ? "Thiếu mã hàng." : $"Chưa có mặt hàng mã {icode} — nhập danh mục mặt hàng trước.");
                 if (item.Type == "service") throw new ErpException($"{icode} là dịch vụ — không có tồn kho.");
                 if (!whs.TryGetValue(wcode, out var wid)) throw new ErpException(wcode.Length == 0 ? "Thiếu mã kho." : $"Chưa có kho mã {wcode}.");
@@ -449,23 +543,27 @@ public static class ImportEndpoints
                 if (qty == 0 && val != 0) throw new ErpException("Số lượng 0 thì giá trị phải 0.");
                 var lotUsed = await conn.ExecuteScalarAsync<decimal>("""
                     select coalesce(sum(t.quantity), 0) from trade_lines t join item_openings o on o.id = t.source_opening_id
-                    where o.company_id = @companyId and o.item_id = @iid and o.warehouse_id = @wid
-                    """, new { companyId, iid = item.Id, wid }, tx);
+                    where o.company_id = @companyId and o.item_id = @iid and o.warehouse_id = @wid and coalesce(o.lot_no, '') = coalesce(@lotNo, '')
+                    """, new { companyId, iid = item.Id, wid, lotNo }, tx);
                 if (qty < lotUsed) throw new ErpException($"Đã xuất đích danh {lotUsed:#,0.###} từ lô tồn đầu kỳ này — số lượng không được nhỏ hơn.");
                 var existed = await conn.ExecuteScalarAsync<bool>(
-                    "select exists(select 1 from item_openings where company_id = @companyId and item_id = @iid and warehouse_id = @wid)", new { companyId, iid = item.Id, wid }, tx);
+                    "select exists(select 1 from item_openings where company_id = @companyId and item_id = @iid and warehouse_id = @wid and coalesce(lot_no, '') = coalesce(@lotNo, ''))",
+                    new { companyId, iid = item.Id, wid, lotNo }, tx);
                 if (qty == 0)
                 {
                     if (lotUsed > 0) throw new ErpException("Lô tồn đầu kỳ đã được xuất đích danh — không bỏ được.");
-                    await conn.ExecuteAsync("delete from item_openings where company_id = @companyId and item_id = @iid and warehouse_id = @wid", new { companyId, iid = item.Id, wid }, tx);
+                    await conn.ExecuteAsync("delete from item_openings where company_id = @companyId and item_id = @iid and warehouse_id = @wid and coalesce(lot_no, '') = coalesce(@lotNo, '')",
+                        new { companyId, iid = item.Id, wid, lotNo }, tx);
                     result.Add(new(row, key, existed ? "update" : "skip", existed ? "Số lượng 0 — đã bỏ dòng cũ." : "Số lượng 0 — bỏ qua."));
                 }
                 else
                 {
                     await conn.ExecuteAsync("""
-                        insert into item_openings(company_id, item_id, warehouse_id, quantity, value) values (@companyId, @iid, @wid, @qty, @val)
-                        on conflict (company_id, item_id, warehouse_id) do update set quantity = excluded.quantity, value = excluded.value
-                        """, new { companyId, iid = item.Id, wid, qty, val }, tx);
+                        insert into item_openings(company_id, item_id, warehouse_id, quantity, value, lot_no, lot_date)
+                        values (@companyId, @iid, @wid, @qty, @val, @lotNo, @lotDate)
+                        on conflict (company_id, item_id, warehouse_id, (coalesce(lot_no, ''))) do update
+                            set quantity = excluded.quantity, value = excluded.value, lot_date = excluded.lot_date
+                        """, new { companyId, iid = item.Id, wid, qty, val, lotNo, lotDate }, tx);
                     result.Add(new(row, key, existed ? "update" : "create", null));
                 }
                 touched.Add((item.Id, wid));

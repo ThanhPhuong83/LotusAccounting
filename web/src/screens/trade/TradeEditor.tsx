@@ -4,7 +4,7 @@ import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components
 import { Dialog, toast } from '../../components/ui';
 import { errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
-import { fmtMoney, isoToday } from '../../lib/format';
+import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { amountInWords } from '../../lib/amountInWords';
 import { printTrade } from './printTrade';
@@ -131,7 +131,7 @@ export function TradeEditor(props: {
         ...l, id: undefined, order_line_id: isCopy ? null : l.order_line_id,
         source_line_id: isCopy && !def.costVoucher ? null : l.source_line_id ?? null,
         source_opening_id: isCopy ? null : l.source_opening_id ?? null,
-        source_voucher_no: isCopy && !def.costVoucher ? null : l.source_voucher_no,
+        source_voucher_no: isCopy && !def.costVoucher ? null : l.source_voucher_no ?? l.source_opening_label ?? null,
         extra_cost: isCopy ? 0 : l.extra_cost,
         expensed_cost: isCopy ? 0 : l.expensed_cost,
         discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
@@ -286,7 +286,7 @@ export function TradeEditor(props: {
         value,
         code: t.voucher_no,
         label: `${t.warehouse_code ?? ''} · còn ${fmtMoney(t.warehouse_remaining, 3)} · đơn giá ${fmtMoney(t.quantity ? t.value / t.quantity : 0)}`,
-        sub: t.voucher_type === 'DK' ? 'Tồn đầu kỳ' : undefined,
+        sub: t.voucher_type === 'DK' ? `nhập ${fmtDate(t.voucher_date)}` : undefined,
       }];
     });
     const key = cur ? lotKey(cur) : null;

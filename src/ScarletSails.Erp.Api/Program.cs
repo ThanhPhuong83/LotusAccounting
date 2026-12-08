@@ -21,6 +21,7 @@ builder.Services.AddSingleton<TradeService>();
 builder.Services.AddSingleton<PeriodEndService>();
 builder.Services.AddSingleton<AssetService>();
 builder.Services.AddSingleton<PayrollService>();
+builder.Services.AddSingleton<HrCostService>();
 builder.Services.AddSingleton<EInvoiceService>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("Assistant").Get<AssistantOptions>() ?? new AssistantOptions());
 builder.Services.AddSingleton<AssistantService>();
@@ -89,5 +90,7 @@ AssistantEndpoints.Map(api);
 MailEndpoints.Map(api);
 PrintEndpoints.Map(api);
 ImportEndpoints.Map(api);
+DebtEndpoints.Map(api);
+HrCostEndpoints.Map(api);
 
 app.Run();

@@ -854,16 +854,16 @@ public sealed class TradeService(Db db)
     private static async Task<List<FifoLayer>> FifoBaseLayers(IDbConnection conn, IDbTransaction tx, int companyId, int itemId, DateTime date, int? wh)
         => (await conn.QueryAsync<FifoLayer>("""
             select lid as "LineId", q as "Quantity", v as "Value" from (
-                select 0 as k, date '0001-01-01' as d, 0::bigint as vid, 0::bigint as lid, sum(quantity) as q, sum(value) as v
+                select 0 as k, coalesce(lot_date, date '0001-01-01') as d, 0::bigint as vid, -id::bigint as lid, quantity as q, value as v
                 from item_openings where company_id = @companyId and item_id = @itemId and (@wh::int is null or warehouse_id = @wh)
-                having coalesce(sum(quantity), 0) > 0
+                  and quantity > 0
                 union all
                 select 1, s.posting_date, s.voucher_id, s.trade_line_id, s.qty_in, s.value_in
                 from stock_entries s
                 where s.company_id = @companyId and s.item_id = @itemId and s.qty_in > 0 and s.posting_date <= @date::date
                   and (s.voucher_type = any(@lotTypes) or (@wh::int is not null and s.voucher_type = 'CK'))
                   and (@wh::int is null or s.warehouse_id = @wh)
-            ) x order by k, d, vid, lid
+            ) x order by k, d, vid, abs(lid)
             """, new { companyId, itemId, date, wh, lotTypes = TradeTypes.LotTypes }, tx)).ToList();
 
     /// <summary>
@@ -1042,7 +1042,7 @@ public sealed class TradeService(Db db)
                     select posting_date, sum(qty_in - qty_out) as q from stock_entries
                     where company_id = @companyId and item_id = @itemId and warehouse_id = @warehouseId group by posting_date
                 ), r as (
-                    select posting_date, coalesce((select quantity from item_openings where company_id = @companyId
+                    select posting_date, coalesce((select sum(quantity) from item_openings where company_id = @companyId
                                and item_id = @itemId and warehouse_id = @warehouseId), 0)
                            + sum(q) over (order by posting_date) as bal
                     from d

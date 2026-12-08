@@ -159,6 +159,45 @@ export const payrollMappingCatalog: CatalogSpec = {
   ],
 };
 
+export const HR_COST_CATEGORY: Record<string, string> = { canteen: 'Suất ăn ca', outsourcing: 'Lao động thuê ngoài', transport: 'Xe đưa đón' };
+
+export const hrCostMappingCatalog: CatalogSpec = {
+  key: 'hr-cost-mappings',
+  title: 'Chi phí nhân sự từ HRM → TK',
+  endpoint: '/hr-costs/mappings',
+  editPerm: 'cat.edit',
+  defaults: { expense_account: '6278', payable_account: '331' },
+  dialogWidth: 620,
+  columns: [
+    { key: 'category', title: 'Loại chi phí', width: 180, value: (r) => HR_COST_CATEGORY[String(r.category)] ?? String(r.category) },
+    { key: 'expense_account', title: 'TK chi phí', width: 100, align: 'center' },
+    { key: 'account_name', title: 'Tên tài khoản', width: 240 },
+    { key: 'payable_account', title: 'TK phải trả', width: 100, align: 'center' },
+    { key: 'partner_code', title: 'NCC mặc định', width: 130 },
+    { key: 'job_code', title: 'Dự án, vụ việc', width: 130 },
+  ],
+  fields: [
+    { key: 'category', label: 'Loại chi phí', type: 'select', required: true, options: async () => Object.entries(HR_COST_CATEGORY).map(([value, label]) => ({ value, label })) },
+    {
+      key: 'expense_account', label: 'TK chi phí', type: 'select', required: true,
+      options: async () => (await loadCatalog('accounts')).filter((a) => a.is_detail && /^(154|241|622|627|641|642|811)/.test(a.code)).map((a) => ({ value: a.code, code: a.code, label: a.name })),
+    },
+    {
+      key: 'payable_account', label: 'TK phải trả', type: 'select', required: true, help: 'Thường là 331 — phải trả nhà cung cấp.',
+      options: async () => (await loadCatalog('accounts')).filter((a) => a.is_detail && /^3/.test(a.code)).map((a) => ({ value: a.code, code: a.code, label: a.name })),
+    },
+    {
+      key: 'partner_id', label: 'Nhà cung cấp mặc định', type: 'select', span: 2,
+      help: 'Dùng khi tên / mã số thuế nhà cung cấp HRM gửi không khớp đối tượng nào.',
+      options: async () => (await loadCatalog('partners')).filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
+    },
+    {
+      key: 'job_id', label: 'Dự án, vụ việc (nếu có)', type: 'select', span: 2,
+      options: async () => (await loadCatalog('jobs')).map((j) => ({ value: String(j.id), code: j.code, label: j.name })),
+    },
+  ],
+};
+
 /** Sau khi sửa đơn vị/người dùng: nạp lại danh sách đơn vị của phiên (đổi tên, thêm đơn vị mới). */
 async function refreshSessionCompanies() {
   const s = getSession();

@@ -1,5 +1,32 @@
 # TASK LOG
 
+## 2026-12-08 — Claude — ERP: tồn đầu kỳ theo lô, công nợ đầu kỳ theo hoá đơn + tuổi nợ, nhận chi phí nhân sự khác từ HRM, menu trái theo tông màu
+- Yêu cầu: "làm 1 và 3" (1 = commit — đã làm 598cb8f; 3 = các việc tự làm được: tồn đầu kỳ theo lô, công nợ đầu kỳ theo hoá đơn,
+  HRM gửi chi phí thuê ngoài / suất ăn / xe đưa đón, menu trái có màu theo giao diện).
+- Đã làm:
+  - Migration 019 `item_openings.lot_no/lot_date`: mỗi mặt hàng × kho nhiều dòng tồn đầu kỳ (mỗi dòng một lô; khoá duy nhất theo
+    `coalesce(lot_no,'')`). Nhập trước xuất trước lấy từng lô tồn đầu kỳ theo ngày nhập lô (trước: cộng gộp 1 lớp); đích danh chọn đúng lô,
+    nhãn "Tồn đầu kỳ — lô X" ở ô chọn lô + khi mở lại chứng từ. Form tồn đầu kỳ + nhập Excel thêm cột Số lô / Ngày nhập lô (khớp theo
+    mặt hàng + kho + lô). Kiểm tra âm kho dùng tổng các lô.
+  - Migration 020 `opening_invoices` + `Features/DebtEndpoints.cs` + `Domain/DebtAging.cs`: công nợ đầu kỳ theo hoá đơn (số HĐ, ngày, hạn,
+    số còn nợ; hạn trống = ngày HĐ + số ngày được nợ của đối tượng). Chỉ chi tiết, không ghi sổ; đối chiếu với số dư đầu kỳ (lệch thì nhắc).
+    Báo cáo tuổi nợ `/api/reports/debt-aging` (131 / 331, đến ngày): số ghi giảm trừ vào khoản hạn sớm nhất trước; cột trong hạn / 1–30 /
+    31–60 / 61–90 / 91–180 / >180; phần số dư đầu kỳ chưa chi tiết tính từ ngày bắt đầu; thừa thành trả trước / nhận trước.
+    Màn: Phải thu / Phải trả › Công nợ đầu kỳ theo hoá đơn, Tuổi nợ phải thu / phải trả (bấm đúp xem từng hoá đơn còn nợ). Nhập Excel loại
+    "Công nợ đầu kỳ theo hoá đơn".
+  - Migration 021 `hr_cost_mappings/batches/batch_lines` + `Features/HrCostEndpoints.cs`: `POST /api/integrations/hr-costs` (khoá API phạm vi
+    payroll — cùng khoá gửi lương) nhận chi phí nhà ăn / thuê ngoài / xe đưa đón theo tháng × loại → chứng từ hệ thống mới NS ngày cuối tháng
+    Nợ TK chi phí của loại / Có TK phải trả theo nhà cung cấp (khớp mã số thuế → tên → NCC mặc định của loại; 331 thiếu đối tượng thì từ chối
+    nêu tên). Gửi lại = thay chứng từ cũ. Màn Tiền lương › Chi phí nhân sự từ HRM (xem / xoá) + danh mục Chi phí nhân sự từ HRM → TK.
+    Chứng từ NS không sửa / xoá ở màn chứng từ.
+  - Menu trái: đầu khung màu theo tông giao diện, tiêu đề nhóm nền nhạt + vạch màu chính (app.css).
+  - Định dạng số / ngày trong câu báo theo kiểu Việt (vi-VN, dd/MM/yyyy) ở các phần mới.
+- Kiểm thử: `dotnet test` 163/163 (+ DebtAgingTests 13, HrCostTests 10); `npx tsc -b` sạch. Thử thật trên đơn vị riêng (tạo rồi xoá):
+  t019 tồn theo lô (FIFO 7,1 tr lấy lô cũ trước, đích danh lô D-B 3 tr, chặn giảm lô đã xuất, tính lại giá vốn giữ nguyên); t020 tuổi nợ
+  (5 lỗi nhập báo đúng, còn nợ 260 tr chia cột đúng, trả thừa thành trả trước, sửa / xoá / thay toàn bộ); t021 HRM → ERP trọn luồng (xem
+  TASK_LOG repo HRM). Ảnh `C:/temp/uicheck/erp/w19-*.png`, `w21-*.png`, `side-*.png`. Baseline đơn vị 01 khớp.
+- Lưu ý: xoá công ty có phiếu kế toán (PK…) bị chặn bởi FK `voucher_lines.partner_id` — dọn đơn vị thử phải `delete from vouchers` trước.
+
 ## 2026-12-08 — Claude — ERP: chọn tông màu giao diện (4 tông như HRM)
 - Yêu cầu: "làm thêm phần web có thể chuyển màu web".
 - `web/src/lib/theme.ts`: SKINS = đúng 4 bộ màu của web HRM (template.ts: Xanh rêu mặc định, Scarlet Sails navy, Graphite, Teal);

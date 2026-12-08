@@ -5,7 +5,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record OpeningStockInput(int ItemId, int WarehouseId, decimal Quantity, decimal Value);
+public sealed record OpeningStockInput(int ItemId, int WarehouseId, decimal Quantity, decimal Value, string? LotNo = null, DateTime? LotDate = null);
 public sealed record RecalcInput(DateTime From, DateTime To);
 public sealed record OrderLineInput(int ItemId, string? Description, decimal Quantity, decimal? UnitPrice,
     decimal? DiscountRate, decimal? DiscountAmount, decimal? VatRate);
@@ -96,12 +96,12 @@ public static class TradeEndpoints
             await using var conn = await db.OpenAsync();
             var rows = await conn.QueryAsync("""
                 select o.id, o.item_id, i.code as item_code, i.name as item_name, i.unit, o.warehouse_id, w.code as warehouse_code,
-                       w.name as warehouse_name, o.quantity, o.value,
+                       w.name as warehouse_name, o.lot_no, o.lot_date, o.quantity, o.value,
                        case when o.quantity > 0 then round(o.value / o.quantity, 2) else 0 end as unit_cost,
                        coalesce(nullif(i.inventory_account, ''), case i.item_type when 'material' then '152' when 'tool' then '153'
                            when 'finished' then '155' else '1561' end) as account
                 from item_openings o join items i on i.id = o.item_id join warehouses w on w.id = o.warehouse_id
-                where o.company_id = @companyId order by w.code, i.code
+                where o.company_id = @companyId order by w.code, i.code, o.lot_date nulls first, o.lot_no nulls first
                 """, new { companyId });
             // Đối chiếu giá trị tồn kho đầu kỳ với số dư đầu kỳ của TK hàng trên sổ.
             var check = await conn.QueryAsync("""
@@ -137,19 +137,26 @@ public static class TradeEndpoints
             if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @w and company_id = @companyId)",
                     new { w = input.WarehouseId, companyId }, tx))
                 throw new ErpException("Kho không thuộc đơn vị đang làm việc.");
+            var lotNo = string.IsNullOrWhiteSpace(input.LotNo) ? null : input.LotNo.Trim();
+            if (lotNo is { Length: > 60 }) throw new ErpException("Số lô tối đa 60 ký tự.");
+            var lotDate = lotNo is null ? null : input.LotDate?.Date;
             var lotUsed = await conn.ExecuteScalarAsync<decimal>("""
                 select coalesce(sum(t.quantity), 0) from trade_lines t join item_openings o on o.id = t.source_opening_id
                 where o.company_id = @companyId and o.item_id = @ItemId and o.warehouse_id = @WarehouseId
-                """, new { companyId, input.ItemId, input.WarehouseId }, tx);
+                  and coalesce(o.lot_no, '') = coalesce(@lotNo, '')
+                """, new { companyId, input.ItemId, input.WarehouseId, lotNo }, tx);
             if (input.Quantity < lotUsed)
                 throw new ErpException($"Đã xuất đích danh {lotUsed:#,0.###} từ lô tồn đầu kỳ này — số lượng không được nhỏ hơn.");
             var id = await conn.ExecuteScalarAsync<int>("""
-                insert into item_openings(company_id, item_id, warehouse_id, quantity, value) values (@companyId, @ItemId, @WarehouseId, @Quantity, @Value)
-                on conflict (company_id, item_id, warehouse_id) do update set quantity = excluded.quantity, value = excluded.value
+                insert into item_openings(company_id, item_id, warehouse_id, quantity, value, lot_no, lot_date)
+                values (@companyId, @ItemId, @WarehouseId, @Quantity, @Value, @lotNo, @lotDate)
+                on conflict (company_id, item_id, warehouse_id, (coalesce(lot_no, ''))) do update
+                    set quantity = excluded.quantity, value = excluded.value, lot_date = excluded.lot_date
                 returning id
-                """, new { companyId, input.ItemId, input.WarehouseId, input.Quantity, input.Value }, tx);
+                """, new { companyId, input.ItemId, input.WarehouseId, input.Quantity, input.Value, lotNo, lotDate }, tx);
             await TradeService.EnsureNoNegativeStock(conn, tx, companyId, [(input.ItemId, input.WarehouseId)]);
-            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "upsert", "item_openings", id, $"{input.Quantity} / {input.Value}");
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "upsert", "item_openings", id,
+                $"{input.Quantity} / {input.Value}{(lotNo is null ? "" : $" / lô {lotNo}")}");
             await tx.CommitAsync();
             return Results.Ok(new { id });
         }).RequirePerm(Perm.CatEdit);
@@ -276,7 +283,8 @@ public static class TradeEndpoints
                        t.unit_cost, t.cost_amount, t.account, t.job_id, j.code as job_code, t.order_line_id,
                        t.net_vnd, t.vat_vnd, t.extra_cost, t.sold_qty, t.expensed_cost, i.cost_method, t.source_line_id, t.source_opening_id,
                        sv.voucher_no as source_voucher_no, sv.voucher_type as source_voucher_type, st.quantity as source_quantity,
-                       case when t.source_opening_id is not null then 'Tồn đầu kỳ' end as source_opening_label
+                       case when t.source_opening_id is not null then 'Tồn đầu kỳ' ||
+                           coalesce((select ' — lô ' || so.lot_no from item_openings so where so.id = t.source_opening_id), '') end as source_opening_label
                 from trade_lines t
                 join items i on i.id = t.item_id
                 left join trade_lines st on st.id = t.source_line_id
@@ -659,7 +667,7 @@ public static class TradeEndpoints
                     where v.company_id = @companyId and v.status = 'posted' and v.voucher_type = any(@lotTypes)
                       and t.item_id = @itemId and v.posting_date <= @d::date
                     union all
-                    select null, o.id, 'DK', 'Tồn đầu kỳ', c.start_date, o.quantity, o.value,
+                    select null, o.id, 'DK', 'Tồn đầu kỳ' || coalesce(' — lô ' || o.lot_no, ''), coalesce(o.lot_date, c.start_date), o.quantity, o.value,
                            o.quantity - coalesce((select sum(r.quantity) from trade_lines r join vouchers rv on rv.id = r.voucher_id
                                                   where r.source_opening_id = o.id and rv.voucher_type = any(@consume)
                                                     and r.voucher_id <> coalesce(@voucherId, 0)), 0)

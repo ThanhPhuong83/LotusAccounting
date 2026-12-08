@@ -175,3 +175,13 @@
 - **Tông màu** (08/12): `lib/theme.ts` SKINS chép từ HRM `ScarletSails.React/src/template.ts` — đổi màu ở HRM thì đổi cả ERP. Biến màu đặt
   inline trên `<html>` nên đè cả `:root` lẫn `:root[data-theme='dark']` trong theme.css → đổi sáng/tối phải gọi lại `applyTheme`.
 
+## Tồn theo lô, tuổi nợ, chi phí nhân sự HRM (08/12/2026)
+- `item_openings` nhiều dòng / mặt hàng × kho (019, khoá `coalesce(lot_no,'')`). Truy vấn nào đọc "tồn đầu kỳ của mặt hàng × kho" phải
+  `sum(...)` — đừng `select quantity` một dòng. Lớp FIFO tồn đầu kỳ: `LineId = -opening.id` (mọi chỗ xử lý lớp đầu kỳ dùng `LineId <= 0`).
+- Tuổi nợ (`DebtEndpoints.AgingAsync`): tăng = chứng từ có net tăng trên TK × đối tượng (gộp theo chứng từ), giảm = net giảm + phần âm
+  số dư đầu kỳ; trừ theo hạn sớm nhất (`DebtAging.Allocate`). Hạn: `vouchers.due_date` → ngày CT + `partners.payment_terms_days`.
+  TK tăng bên Có khi mã bắt đầu "3". `opening_invoices` không ghi sổ, chỉ chi tiết số dư đầu kỳ.
+- Chi phí HRM (021): loại `canteen|outsourcing|transport`; chứng từ hệ thống `NS` (VoucherTypes + RejectTrade + voucherTypes.ts).
+  Khớp NCC: MST (chỉ chữ số và "-", ≥ 10 ký tự, duy nhất) → tên (lower, duy nhất) → `hr_cost_mappings.partner_id`.
+  Khoá API: chấp nhận khoá có scope `payroll` (cùng khoá HRM dùng gửi lương).
+

@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-08 — Tồn kho đầu kỳ theo lô, tuổi nợ, chi phí nhân sự khác từ HRM
+- **Tồn kho đầu kỳ theo lô**: nhập nhiều lô cho một mặt hàng tại một kho (số lô, ngày nhập lô) trên màn hoặc từ Excel; xuất theo nhập trước
+  xuất trước lấy lô cũ trước, xuất đích danh chọn đúng lô.
+- **Công nợ đầu kỳ theo hoá đơn** (Phải thu / Phải trả): số hoá đơn, ngày, hạn thanh toán, số còn nợ — nhập tay hoặc Excel, đối chiếu với
+  số dư đầu kỳ.
+- **Báo cáo tuổi nợ phải thu / phải trả**: còn nợ theo trong hạn, quá hạn 1–30, 31–60, 61–90, 91–180, trên 180 ngày; xem từng hoá đơn còn nợ.
+- **Chi phí nhân sự từ HRM**: HRM gửi chi phí suất ăn, lao động thuê ngoài, xe đưa đón theo tháng → chứng từ NS ghi nợ chi phí, có phải trả
+  từng nhà cung cấp. Khai tài khoản ở Tiền lương › Chi phí nhân sự từ HRM → TK.
+- Menu trái có màu theo tông giao diện đang chọn.
+
 ## 2026-12-08 — Chọn tông màu giao diện
 - Menu người dùng có thêm **Tông màu**: Xanh rêu (mặc định), Scarlet Sails (xanh navy), Graphite, Teal — cùng bộ màu với phần mềm nhân sự
   Scarlet Sails. Dùng được với giao diện sáng và tối; lựa chọn lưu trên máy.

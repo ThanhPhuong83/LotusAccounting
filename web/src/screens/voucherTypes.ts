@@ -31,6 +31,7 @@ export const SYSTEM_VOUCHER_TYPES: Record<string, VoucherTypeDef> = {
   KT: sys('KT', 'Khấu trừ thuế GTGT'),
   KC: sys('KC', 'Kết chuyển lãi lỗ cuối kỳ'),
   LG: sys('LG', 'Hạch toán tiền lương'),
+  NS: sys('NS', 'Chi phí nhân sự từ HRM'),
   LN: sys('LN', 'Kết chuyển lợi nhuận năm trước'),
   TS: sys('TS', 'Ghi tăng tài sản'),
   GG: sys('GG', 'Ghi giảm tài sản'),

@@ -7,10 +7,10 @@ import { Overview } from './Overview';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog } from './catalogs';
+import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog } from './catalogs';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
 import { ActivityScreen, CrmOverviewScreen, PipelineScreen } from './crm/CrmScreens';
-import { ApiKeyScreen, PayrollBatchScreen } from './payroll/PayrollScreens';
+import { ApiKeyScreen, HrCostBatchScreen, PayrollBatchScreen } from './payroll/PayrollScreens';
 import { EInvoiceScreen, EInvoiceSettingsScreen } from './einvoice/EInvoiceScreens';
 import { MailSettingsScreen } from './system/MailSettingsScreen';
 import { ImportScreen } from './system/ImportScreen';
@@ -28,6 +28,7 @@ import { LedgerScreen } from './reports/LedgerScreen';
 import { RegisterScreen } from './reports/RegisterScreen';
 import { JournalScreen } from './reports/JournalScreen';
 import { PartnerBalanceScreen } from './reports/PartnerBalanceScreen';
+import { DebtAgingScreen, OpeningInvoiceScreen } from './reports/DebtAgingScreen';
 
 export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'ai';
 
@@ -99,11 +100,15 @@ export const SCREENS: ScreenDef[] = [
   { key: 'ar/customers', title: 'Khách hàng', module: 'ar', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={partnerCatalog('customer')} /> },
   { key: 'ar/balances', title: 'Tổng hợp công nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 cong no khach hang', render: () => <PartnerBalanceScreen screenKey="ar/balances" account="131" /> },
   { key: 'ar/ledger', title: 'Sổ chi tiết công nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131', render: () => <LedgerScreen screenKey="ar/ledger" defaultAccount="131" lockAccountPrefix="13" partnerRole="customer" /> },
+  { key: 'ar/aging', title: 'Tuổi nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 qua han no xau han thanh toan', render: () => <DebtAgingScreen account="131" /> },
+  { key: 'ar/opening-invoices', title: 'Công nợ đầu kỳ theo hoá đơn', module: 'ar', group: 'Danh mục', perm: 'cat.view', keywords: '131 so du dau ky hoa don han thanh toan', render: () => <OpeningInvoiceScreen account="131" /> },
 
   // ---- Phải trả
   { key: 'ap/suppliers', title: 'Nhà cung cấp', module: 'ap', group: 'Danh mục', perm: 'cat.view', keywords: 'ncc', render: () => <CatalogScreen spec={partnerCatalog('supplier')} /> },
   { key: 'ap/balances', title: 'Tổng hợp công nợ phải trả', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331 cong no nha cung cap', render: () => <PartnerBalanceScreen screenKey="ap/balances" account="331" /> },
   { key: 'ap/ledger', title: 'Sổ chi tiết công nợ phải trả', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331', render: () => <LedgerScreen screenKey="ap/ledger" defaultAccount="331" lockAccountPrefix="33" partnerRole="supplier" /> },
+  { key: 'ap/aging', title: 'Tuổi nợ phải trả', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331 qua han han thanh toan', render: () => <DebtAgingScreen account="331" /> },
+  { key: 'ap/opening-invoices', title: 'Công nợ đầu kỳ theo hoá đơn', module: 'ap', group: 'Danh mục', perm: 'cat.view', keywords: '331 so du dau ky hoa don han thanh toan', render: () => <OpeningInvoiceScreen account="331" /> },
 
   // ---- Bán hàng
   { key: 'sales/orders', title: 'Đơn đặt hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'so don ban bao gia', render: () => <OrderScreen kind="SO" /> },
@@ -155,6 +160,8 @@ export const SCREENS: ScreenDef[] = [
 
   { key: 'payroll/batches', title: 'Hạch toán tiền lương', module: 'payroll', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lg bang luong hrm 334 338 bhxh thue tncn excel', render: () => <PayrollBatchScreen /> },
   { key: 'payroll/mappings', title: 'Bộ phận → TK chi phí lương', module: 'payroll', group: 'Danh mục', perm: 'cat.view', keywords: 'phong ban 622 627 641 642', render: () => <CatalogScreen spec={payrollMappingCatalog} /> },
+  { key: 'payroll/hr-costs', title: 'Chi phí nhân sự từ HRM', module: 'payroll', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ns nha an suat an thue ngoai xe dua don 331 hrm', render: () => <HrCostBatchScreen /> },
+  { key: 'payroll/hr-cost-mappings', title: 'Chi phí nhân sự từ HRM → TK', module: 'payroll', group: 'Danh mục', perm: 'cat.view', keywords: 'nha an thue ngoai xe dua don 627 642', render: () => <CatalogScreen spec={hrCostMappingCatalog} /> },
   { key: 'payroll/ledger-334', title: 'Sổ chi tiết phải trả người lao động', module: 'payroll', group: 'Sổ sách', perm: 'report.view', keywords: '334 3341', render: () => <LedgerScreen screenKey="payroll/ledger-334" defaultAccount="3341" lockAccountPrefix="334" /> },
 
   { key: 'project/summary', title: 'Tổng hợp lãi lỗ dự án', module: 'project', group: 'Báo cáo', perm: 'report.view', keywords: 'doanh thu chi phi vu viec hop dong', render: () => <ProjectSummaryScreen /> },
