@@ -1,0 +1,25 @@
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch();
+  const errs = [];
+  const p = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+  p.on('response', (r) => { if (r.status() >= 500) errs.push(r.status() + ' ' + r.url()); });
+  const E = 'http://localhost:5180';
+  await p.goto(E); await p.evaluate(() => localStorage.setItem('erp-theme', 'light'));
+  await p.fill('input[autocomplete=username]', 'admin'); await p.fill('input[type=password]', 'Admin@123'); await p.keyboard.press('Enter');
+  await p.waitForTimeout(1500);
+  await p.click('button:has-text("01 - Công ty mặc định")').catch(() => {});
+  await p.waitForTimeout(500); await p.click('text=T024').catch(() => {}); await p.waitForTimeout(1500);
+  await p.goto(E + '/#/ar/credit'); await p.waitForTimeout(1800);
+  await p.screenshot({ path: 'erp/w24-credit.png' });
+  await p.click('button:has-text("Cách kiểm khi bán hàng")'); await p.waitForTimeout(600);
+  await p.screenshot({ path: 'erp/w24-setup.png' }); await p.keyboard.press('Escape');
+  await p.goto(E + '/#/sales/invoices'); await p.waitForTimeout(1500);
+  await p.click('.toolbar button.btn-primary'); await p.waitForTimeout(1200);
+  await p.locator('.voucher-head .combo input, .voucher-head input[role=combobox]').first().click().catch(() => {});
+  await p.keyboard.type('KH01'); await p.waitForTimeout(500); await p.keyboard.press('Enter'); await p.waitForTimeout(1500);
+  await p.screenshot({ path: 'erp/w24-hd.png' });
+  console.log(errs.length ? errs.join('\n') : 'no page errors');
+  await browser.close();
+})();

@@ -1,0 +1,23 @@
+const { chromium } = require('playwright');
+(async () => {
+  const B = 'http://localhost:5180';
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  const errs = [];
+  page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+  await page.goto(B);
+  await page.fill('input[autocomplete=username]', 'admin');
+  await page.fill('input[type=password]', 'Admin@123');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1500);
+  await page.goto(B + '/#/costing/run'); await page.waitForTimeout(1300);
+  const sels = page.locator('.toolbar select.tb-select');
+  await sels.nth(1).selectOption('2026'); await page.waitForTimeout(400);
+  await sels.nth(0).selectOption('3'); await page.waitForTimeout(800);
+  await sels.nth(2).selectOption('step'); await page.waitForTimeout(400);
+  await sels.nth(4).selectOption('material'); await page.waitForTimeout(400);
+  await page.click('button:has-text("Thêm bước")'); await page.waitForTimeout(800);
+  await page.screenshot({ path: 'erp/u09-costing-step.png' });
+  console.log(errs.length ? errs.join('\n') : 'no page errors');
+  await browser.close();
+})();

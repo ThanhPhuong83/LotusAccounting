@@ -1,5 +1,13 @@
 # TODO
 
+## Việc tiếp theo (09/12/2026 — xem docs/LAM_TIEP.md)
+- [ ] ERP-ADVANCE-141: nhắc hoàn ứng tạm ứng TK 141 — tạm ứng theo nhân viên, hạn hoàn ứng, cảnh báo quá hạn (Việc cần làm / email),
+      chứng từ hoàn ứng / thu hồi / trừ lương. Mục cuối của danh sách đề xuất 09/12.
+- [ ] ERP-FX-BOOK-NEXT: tỷ giá ghi sổ cho chứng từ mua / bán thanh toán ngay; nút tính lại tỷ giá ghi sổ khi sửa chứng từ cũ.
+- [ ] ERP-T009: kịch bản t009 lỗi ở bước trả lại hàng mua FIFO — lỗi có sẵn (bản 2b5494c cũng lỗi), chưa tìm nguyên nhân.
+- [ ] ERP-CIT-PREPAY: TNDN tạm nộp quý 80% / 75% + tiền chậm nộp phần thiếu — CHỜ người dùng xác nhận quy định đang áp dụng.
+- [ ] ERP-PUSH: nhánh erp-dot1-4 chưa push (người dùng chưa cho phép push).
+
 - [ ] ERP-TT99: kế toán trưởng rà soát hệ thống TK mẫu theo TT99/2025.
 - [x] ERP-DOT2: Bán hàng, Mua hàng, Tồn kho (07/12/2026).
 - [x] ERP-DOT2-FX (08/12/2026): HD/TL/MH/TM bằng ngoại tệ, phân bổ chi phí mua vào giá kho, đánh giá chênh lệch tỷ giá cuối tháng

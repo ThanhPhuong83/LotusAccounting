@@ -1,0 +1,88 @@
+# LÀM TIẾP — bàn giao cho phiên làm việc mới
+
+Tài liệu này gom mọi thứ cần để mở riêng thư mục `D:\Aplication\LotusAccounting` và làm tiếp Scarlet Sails ERP,
+không cần tới repo HRM (`D:\Aplication\Lotus-System`). Đọc kèm: AGENTS.md, PROJECT_MEMORY.md (kiến trúc, nghiệp vụ),
+TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOACH_ERP.md (lộ trình).
+
+## 1. Quy tắc người dùng đã chốt
+
+- Trả lời người dùng bằng **tiếng Việt** (kể cả báo cáo cuối).
+- Người dùng giao "làm tiếp" → tự làm trọn, không hỏi lại; chỉ hỏi khi thật sự cần người dùng quyết.
+- Mỗi tính năng **một commit**; **không push** (nhánh `erp-dot1-4`, remote `origin` chưa push lần nào, `main` chưa có commit).
+- Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
+  Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
+- Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 065**. Không sửa tệp đã commit.
+- Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
+- TNDN tạm nộp quý 80% / 75%: **chưa làm** — chờ người dùng xác nhận quy định đang áp dụng (không tự tính tiền chậm nộp cho phần này).
+- Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
+
+## 2. Môi trường dev (máy hiện tại)
+
+| Thành phần | Cách chạy |
+|---|---|
+| Postgres 17 | Cụm riêng `C:/temp/erp-pg`, cổng **55700**, CSDL `erp_dev`, user `postgres` (trust). Bật: `"C:/Program Files/PostgreSQL/17/bin/pg_ctl" -D C:/temp/erp-pg -l C:/temp/erp-pg/server.log -o "-p 55700" start` (chạy nền — pipe output là treo lệnh). Chờ `pg_isready -h localhost -p 55700` rồi mới chạy API. |
+| API .NET 10 | `ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5190 dotnet run --project src/ScarletSails.Erp.Api --no-launch-profile` — migration tự chạy khi khởi động. Kiểm sống: `GET http://localhost:5190/health` (không phải `/api/health`). |
+| Cấu hình dev | `src/ScarletSails.Erp.Api/appsettings.Development.json` không nằm trong git — máy mới chép từ `appsettings.Development.example.json`. |
+| Web React | `cd web && npm run dev` → http://localhost:5180 (proxy `/api` sang 5190). |
+| Đăng nhập dev | `admin` / `Admin@123` |
+
+Lưu ý:
+- Nếu Postgres được bật bằng một tác vụ nền của công cụ AI, dừng tác vụ đó là **tắt luôn Postgres**.
+- API khởi động lúc Postgres đang "starting up" sẽ thoát → chờ pg_isready.
+- Build / test khi API đang chạy bị khoá dll → dừng API, test, rồi chạy lại API.
+- Máy chặn `powershell -ExecutionPolicy Bypass` → chạy tay từng bước build. GNU tar trong Git Bash cần `--force-local` với đường dẫn `C:`.
+
+## 3. Kiểm thử
+
+1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **353/353**.
+2. Web: `cd web && npx tsc -b`.
+3. Kịch bản chạy trên dữ liệu thật: `tests/live/tNNN.py run` rồi `tests/live/tNNN.py clean` (Python 3 + `openpyxl`; vài kịch bản cần `pypdf`).
+   - Mỗi kịch bản tạo một đơn vị thử riêng (mã `TNNN`), dừng ngay ở kiểm tra sai (`BAD …`), ghi trạng thái vào `tests/live/stateNNN.json`
+     để `clean` xoá đúng thứ đã tạo. Luôn `clean` trước khi chạy kịch bản khác (bảng dùng chung: currencies, exchange_rates, users, roles).
+   - Dữ liệu mốc sau khi dọn: `1 583527500.00/48 7 1` (số đơn vị · tổng Nợ / số dòng sổ cái · số mặt hàng · số tỷ giá).
+   - Kịch bản gửi thư (t014, t015, t070, t071) cần máy nhận thư giả: `python tests/live/smtp_sink.py <thư mục> <cổng>` (2527 / 2528).
+   - **t009 lỗi ở bước trả lại hàng mua FIFO là lỗi có sẵn** (bản 2b5494c cũng lỗi) — chưa sửa, xem TODO_AI.
+   - t017 / t021 / t023 thử liên thông HRM → ERP (gửi lương, chi phí nhân sự): cần thêm CSDL HRM nháp `lotus_erplink_test` cổng 55452
+     và API HRM bản có tính năng "Gửi sang ERP" — chỉ chạy khi làm phần liên thông.
+   - Kịch bản gần nhất: t082 (tỷ giá ghi sổ, 24 kiểm tra). Kịch bản cũ dùng để chạy lại hồi quy: t038 / t042 / t049 / t054 (BCTC),
+     t064 / t065 (quỹ ngoại tệ, vàng), t077 / t079 / t080 / t081.
+4. Ảnh giao diện: `tests/live/ui/erp-0NN-shot.js <company_id>` (Playwright đã cài ở `C:/temp/uicheck`):
+   `cd C:/temp/uicheck && NODE_PATH=C:/temp/uicheck/node_modules node D:/Aplication/LotusAccounting/tests/live/ui/erp-083-shot.js <id>` → ảnh ở `C:/temp/uicheck/erp/`.
+   Chạy khi web 5180 + API 5190 đang chạy và dữ liệu kịch bản chưa dọn.
+5. Kiểm bản cũ (xem lỗi có sẵn hay mới): `git worktree add C:/temp/erp-old <commit>`, chép `appsettings.Development.json`, chạy API cổng 5191; xong thì gỡ worktree.
+
+## 4. Gotcha đã gặp
+
+- Npgsql 10 trả cột `date` là `DateOnly` → đọc vào `DateTime` phải `::timestamp`. Record Dapper theo constructor: bí danh cột trùng tên tham số
+  (`as "IsDetail"`); `smallint` ép `::int`. Tuple Dapper > 7 phần tử không dùng được.
+- Minimal API bind query string theo camelCase (`partnerId`) dù JSON là snake_case.
+- `on` là từ khoá SQL — đừng dùng làm bí danh bảng.
+- TK tổng hợp (156, 334, 111, 112…) không hạch toán được → dùng TK chi tiết 1561, 3341, 1111, 1121.
+- Chứng từ ngoại tệ: dòng `amount = 0` ghi sổ loại tiền `VND` (không thì bước đánh giá tỷ giá coi là chênh lệch đã thực hiện) — trừ dòng
+  chênh lệch tỷ giá ghi sổ `fx_adjust` (giữ loại tiền chứng từ).
+- GTGT đầu ra chỉ TK 33311 (33312 là GTGT hàng nhập khẩu, phía đầu vào).
+- PDFsharp-MigraDoc **ghim 6.2.4** (MIT); từ 6.5 là AGPL và ném lỗi giấy phép khi chạy — không nâng.
+- Chuỗi ngày trong C#: `dd'/'MM'/'yyyy` (máy có culture dùng dấu "-").
+- Dọn đơn vị thử: xoá `vouchers` trước `companies` (FK `voucher_lines.partner_id` chặn cascade); `orders` trước company;
+  nhớ `period_jobs` + `company_settings`.
+- Kịch bản ghi dữ liệu phải dừng ngay khi mã trạng thái không như mong đợi (07/12 từng xoá nhầm chứng từ mẫu).
+- Python ghi tệp: đừng `open(p, "w")` trước khi đọc xong (làm rỗng tệp). Trong heredoc Bash, `\r` trong mã Python thành ký tự thật — dùng Edit/Write.
+- Tài liệu repo này xuống dòng LF (git autocrlf cảnh báo, bỏ qua được).
+- Trợ lý AI chưa thử với khoá Claude thật (máy dev không có khoá); trước đây thử bằng máy giả lập Messages API cổng 5199 (script giả lập không còn).
+
+## 5. Trạng thái (09/12/2026)
+
+- Nhánh `erp-dot1-4`, commit tính năng cuối `8499df9` (tỷ giá ghi sổ riêng). Test 353. Migration đã có tới 064.
+- Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác
+  (nhập khẩu, TTĐB / xuất khẩu, tài nguyên, tách hạn quyết toán TNDN); khế ước lãi quá hạn + ngoại tệ; báo cáo quản trị tự thiết kế;
+  sao kê MT940; tỷ giá ghi sổ riêng. Chi tiết từng commit: TASK_LOG.md.
+
+## 6. Việc tiếp theo
+
+1. **Nhắc hoàn ứng tạm ứng (TK 141)** — mục cuối trong danh sách đề xuất, chưa làm: theo dõi tạm ứng theo nhân viên, hạn hoàn ứng,
+   cảnh báo quá hạn (Việc cần làm / email), lập chứng từ hoàn ứng / thu hồi / trừ lương.
+2. Tỷ giá ghi sổ: áp cho chứng từ mua / bán thanh toán ngay (trade voucher); nút "tính lại tỷ giá ghi sổ" khi sửa chứng từ cũ.
+3. Sửa lỗi có sẵn ở t009 (trả lại hàng mua FIFO).
+4. Việc cần người / bên ngoài (xem TODO_AI.md): kế toán trưởng rà TT99, XML tờ khai theo XSD chính thức, nhà cung cấp HĐĐT + ký số,
+   khoá Claude cho trợ lý, TNDN tạm nộp 80% / 75%, cài máy chủ thật, push repo.

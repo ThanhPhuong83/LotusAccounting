@@ -1,0 +1,104 @@
+
+import datetime
+TODAY = datetime.date.today().isoformat()
+TOMORROW = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+YESTERDAY = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+SMTP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smtp")
+
+
+def svc(qty, price, src=None):
+    return ln(6, qty, price, 10, wh=None, src=src)
+
+
+def einv(voucher_id):
+    return sql(f"select id||'|'||status||'|'||kind||'|'||coalesce(invoice_no::text,'-') from einvoices where voucher_id = {voucher_id} order by id")
+
+
+if step == "run":
+    st["settings"] = sql("select count(*) from einvoice_settings where company_id = 1"); save()
+    sql("update companies set tax_code = '0100109106', address = '1 Duong Thu, Ha Noi' where id = 1")
+    st["company"] = True; save()
+    sql("insert into einvoice_settings(company_id, provider, environment, template_code, serial) values (1, 'sandbox', 'test', '1', 'C26TAA') "
+        "on conflict (company_id) do update set provider = 'sandbox', environment = 'test', template_code = '1', serial = 'C26TAA'")
+    sql("insert into mail_settings(company_id, enabled, host, port, use_tls, from_address, from_name) values (1, true, '127.0.0.1', 2525, false, 'erp@test.local', 'Thu') "
+        "on conflict (company_id) do update set enabled = true, host = '127.0.0.1', port = 2525, use_tls = false, from_address = 'erp@test.local'")
+    st["mail"] = True; save()
+
+    h1 = new("HD", TODAY, 1, [svc(2, 1_000_000)], header="131")
+    h2 = new("HD", TODAY, 1, [svc(3, 500_000)], header="131")
+    e1 = call("POST", "/einvoices/prepare", {"voucher_id": h1["id"]})["id"]
+    call("POST", f"/einvoices/{e1}/issue", {"issue_date": TOMORROW}, 400)
+    r1 = call("POST", f"/einvoices/{e1}/issue", {"issue_date": TODAY})
+    print("HD1:", r1)
+    e2 = call("POST", "/einvoices/prepare", {"voucher_id": h2["id"]})["id"]
+    call("POST", f"/einvoices/{e2}/issue", {"issue_date": YESTERDAY}, 400)   # trước hoá đơn đã cấp số gần nhất
+    r2 = call("POST", f"/einvoices/{e2}/issue", None)
+    check("HD2 cấp số kế tiếp", r2["invoice_no"], r1["invoice_no"] + 1)
+
+    # ---- Thay thế HD1: sửa chứng từ rồi phát hành bản thay thế
+    d1 = doc("HD", TODAY, 1, [svc(2, 1_200_000)], header="131")
+    call("PUT", f"/trade-vouchers/{h1['id']}", d1, 409)                     # đã phát hành → khoá
+    rp = call("POST", f"/einvoices/{e1}/replace")["id"]
+    call("POST", f"/einvoices/{e1}/replace", None, 409)
+    call("PUT", f"/trade-vouchers/{h1['id']}", d1)                          # đang lập thay thế → sửa được
+    call("POST", f"/einvoices/{e1}/cancel", {"reason": "Huy thu nghiem"}, 409)
+    rr = call("POST", f"/einvoices/{rp}/issue", {"issue_date": TODAY})
+    print("Thay thế:", rr, einv(h1["id"]))
+    check("HD1 cũ đã bị thay thế", 1 if f"{e1}|replaced|original" in einv(h1["id"]) else 0, 1)
+    x = sql(f"select xml from einvoices where id = {rp}")
+    check("XML thay thế TCHDon 1, chỉ số HĐ cũ", 1 if "<TCHDon>1</TCHDon>" in x and f"<SHDCLQuan>{r1['invoice_no']:08d}</SHDCLQuan>" in x else 0, 1)
+    check("tổng thanh toán theo chứng từ đã sửa", float(sql(f"select total_payment from einvoices where id = {rp}")), 2_640_000)
+    call("POST", f"/einvoices/{rp}/cancel", {"reason": "Huy thu nghiem"}, 409)
+    call("PUT", f"/trade-vouchers/{h1['id']}", d1, 409)                     # bản thay thế đã phát hành → khoá lại
+
+    # ---- Điều chỉnh giảm từ hàng bán trả lại (TL) — tự tìm hoá đơn gốc
+    tl = new("TL", TODAY, 1, [svc(1, 500_000, src=h2["lines"][0]["id"])], header="131")
+    ad = call("POST", "/einvoices/adjust", {"voucher_id": tl["id"], "related_id": None})["id"]
+    ra = call("POST", f"/einvoices/{ad}/issue", None)
+    xa = sql(f"select xml from einvoices where id = {ad}")
+    check("điều chỉnh giảm: tổng âm", float(sql(f"select total_payment from einvoices where id = {ad}")), -550_000)
+    check("XML điều chỉnh TCHDon 2 chỉ HĐ2", 1 if "<TCHDon>2</TCHDon>" in xa and f"<SHDCLQuan>{r2['invoice_no']:08d}</SHDCLQuan>" in xa else 0, 1)
+    call("POST", f"/einvoices/{e2}/cancel", {"reason": "Huy thu nghiem"}, 409)   # đã có điều chỉnh
+    call("POST", f"/einvoices/{e2}/replace", None, 409)
+    # ---- Điều chỉnh tăng từ HD bổ sung
+    h3 = new("HD", TODAY, 1, [svc(1, 300_000)], header="131")
+    call("POST", "/einvoices/adjust", {"voucher_id": h3["id"], "related_id": None}, 400)
+    ad2 = call("POST", "/einvoices/adjust", {"voucher_id": h3["id"], "related_id": e2})["id"]
+    call("POST", f"/einvoices/{ad2}/issue", None)
+    check("điều chỉnh tăng: tổng dương", float(sql(f"select total_payment from einvoices where id = {ad2}")), 330_000)
+    live = call("GET", "/einvoices/live?partnerId=1")
+    check("danh sách HĐ còn hiệu lực không gồm HĐ bị thay thế / điều chỉnh", 1 if {i["id"] for i in live} >= {rp, e2} and e1 not in {i["id"] for i in live} and ad not in {i["id"] for i in live} else 0, 1)
+
+    # ---- Gửi email người mua kèm PDF + XML
+    n0 = len(os.listdir(SMTP))
+    call("POST", f"/einvoices/{e1}/email", {"to": "mua@test.local"}, 409)    # đã bị thay thế
+    call("POST", f"/einvoices/{rp}/email", {"to": "mua@test.local"})
+    files = sorted(os.listdir(SMTP))
+    check("thư hoá đơn tới máy SMTP giả lập", len(files), n0 + 1)
+    eml = open(os.path.join(SMTP, files[-1]), "rb").read().decode("utf-8", "replace")
+    check("đính kèm PDF và XML", 1 if ".pdf" in eml and ".xml" in eml and "mua@test.local" in eml else 0, 1)
+    pdf = call("GET", f"/einvoices/{e1}/pdf", raw=True)
+    open(os.path.join(OUT, "hd_replaced.pdf"), "wb").write(pdf)
+    pdf2 = call("GET", f"/einvoices/{ad}/pdf", raw=True)
+    open(os.path.join(OUT, "hd_adjust.pdf"), "wb").write(pdf2)
+    lst = call("GET", f"/einvoices?from={TODAY}&to={TODAY}")
+    print([(r["voucher_no"], r["voucher_type"], r["status"], r["kind"], r["related_label"]) for r in lst])
+
+elif step == "clean":
+    ids = ",".join(map(str, st["vouchers"])) or "0"
+    print(sql(f"update einvoices set related_id = null where voucher_id in ({ids}); "
+              f"delete from einvoice_events where einvoice_id in (select id from einvoices where voucher_id in ({ids})); "
+              f"delete from einvoices where voucher_id in ({ids})"))
+    for v in reversed(st["vouchers"]):
+        call("POST", f"/trade-vouchers/{v}/unpost", {}, (200, 404))
+        call("DELETE", f"/trade-vouchers/{v}", None, (200, 404))
+    if st.get("settings") == "0":
+        sql("delete from einvoice_settings where company_id = 1")
+    if st.get("company"):
+        sql("update companies set tax_code = null, address = null where id = 1")
+    if st.get("mail"):
+        sql("delete from mail_log where company_id = 1; delete from mail_settings where company_id = 1")
+    print(sql("select sum(debit)||'/'||sum(credit)||' '||count(*) from ledger_entries where company_id=1"))
+    print(sql("select string_agg(voucher_type||count, ' ' order by voucher_type) from (select voucher_type, count(*) from vouchers group by 1) x"))
+    print(sql("select (select count(*) from einvoices)||' '||(select count(*) from einvoice_settings)||' '||(select count(*) from mail_settings)||' '||coalesce((select tax_code from companies where id=1),'null')"))
+    os.remove(SP)

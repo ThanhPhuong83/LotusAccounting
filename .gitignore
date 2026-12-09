@@ -10,3 +10,12 @@ appsettings.Production.json
 *.tsbuildinfo
 # Cấu hình dev có khoá ký đăng nhập — mỗi máy tự tạo từ appsettings.Development.example.json
 src/ScarletSails.Erp.Api/appsettings.Development.json
+# Kịch bản thử tests/live: trạng thái + tệp kết quả sinh khi chạy
+tests/live/state*.json
+tests/live/*.out
+tests/live/*.xlsx
+tests/live/*.pdf
+tests/live/*.xml
+tests/live/*.png
+tests/live/*.zip
+tests/live/ui/erp/
