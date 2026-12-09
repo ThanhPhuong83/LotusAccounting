@@ -86,7 +86,7 @@ export function ToastHost() {
 }
 
 /* ---------------- Xác nhận ---------------- */
-export function confirmDialog(message: ReactNode, opts: { title?: string; okText?: string; danger?: boolean } = {}): Promise<boolean> {
+export function confirmDialog(message: ReactNode, opts: { title?: string; okText?: string; cancelText?: string; danger?: boolean } = {}): Promise<boolean> {
   return new Promise((resolve) => {
     const host = document.createElement('div');
     document.body.appendChild(host);
@@ -103,7 +103,7 @@ export function confirmDialog(message: ReactNode, opts: { title?: string; okText
         width={420}
         footer={
           <>
-            <button className="btn" onClick={() => done(false)}>Huỷ</button>
+            <button className="btn" onClick={() => done(false)}>{opts.cancelText ?? 'Huỷ'}</button>
             <button className={'btn ' + (opts.danger ? 'btn-danger' : 'btn-primary')} autoFocus onClick={() => done(true)}>
               {opts.okText ?? 'Đồng ý'}
             </button>

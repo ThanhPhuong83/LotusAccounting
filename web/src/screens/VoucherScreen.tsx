@@ -10,6 +10,7 @@ import { can } from '../lib/session';
 import { takeDrill } from '../lib/drill';
 import { VoucherEditor } from './VoucherEditor';
 import { printVoucher } from './printVoucher';
+import { promptFxBookRecalc } from './system/FxBookRecalcDialog';
 import { VOUCHER_TYPES, type VoucherDetail, type VoucherLine, type VoucherType } from './voucherTypes';
 
 type Row = {
@@ -81,6 +82,7 @@ export function VoucherScreen({ type }: { type: VoucherType }) {
       toast('Đã xoá chứng từ.');
       setSel(null);
       reload();
+      promptFxBookRecalc(r.currency);
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -91,6 +93,7 @@ export function VoucherScreen({ type }: { type: VoucherType }) {
       await post(`/vouchers/${r.id}/${postIt ? 'post' : 'unpost'}`);
       toast(postIt ? 'Đã ghi sổ.' : 'Đã bỏ ghi sổ.');
       reload();
+      promptFxBookRecalc(r.currency);
     } catch (e) {
       toast(errorText(e), 'error');
     }

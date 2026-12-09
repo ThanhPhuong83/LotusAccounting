@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-09 — Tỷ giá ghi sổ: nhắc tính lại khi xoá, huỷ chứng từ ngoại tệ
+- Đơn vị dùng **tỷ giá ghi sổ**: khi xoá, bỏ ghi sổ, ghi sổ lùi ngày hoặc lập bút toán huỷ chứng từ ngoại tệ có ngày trước các chứng từ ngoại tệ khác,
+  phần mềm ghi nhớ "cần tính lại từ ngày …" và hỏi ngay có muốn xem trước, tính lại không (bấm **Để sau** cũng được).
+- Việc chưa tính lại hiện ở **Việc cần làm**, ở **Kiểm tra trước khi khoá sổ** (mức cao) và thành một bước riêng **Tính lại tỷ giá ghi sổ** ở
+  Thực hiện cuối kỳ (trước bước Đánh giá chênh lệch tỷ giá). Tính lại xong thì tự hết nhắc.
+- Bút toán huỷ được tính lại theo chứng từ gốc nên hai chứng từ luôn triệt tiêu nhau trên sổ; huỷ trong cùng ngày không làm đổi tỷ giá chứng từ gốc.
+
 ## 2026-12-09 — Nhập cả gói hoá đơn mua (ZIP) kèm bản PDF
 - Màn **Nhập hoá đơn mua từ tệp XML** nhận cả tệp **ZIP** (chia thư mục, ZIP trong ZIP đều được) và tệp **PDF**: chọn hoặc kéo thả cả gói
   hoá đơn tải từ email / cổng tra cứu, phần mềm đọc từng hoá đơn XML như trước.

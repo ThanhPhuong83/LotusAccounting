@@ -293,7 +293,7 @@
   hỏng trang. Route trong kết quả phải trùng key của registry web.
 - Tỷ giá ghi sổ (064): company_settings.fx_rate_mode = 'book' → VoucherService.ApplyBookRatesAsync (chỉ chứng từ qua VoucherService, không chứng từ hệ thống,
   không chứng từ có AmountVnd cố định như bút toán huỷ). Dòng fx_adjust: amount 0, amount_vnd > 0, currency sổ cái = loại tiền chứng từ (khác dòng 0 thường bị
-  ghi 'VND'); fx_contra = TK Nợ dòng gốc cho B03. Tỷ giá ghi sổ tính lúc lưu; sửa chứng từ cũ không tự tính lại các chứng từ sau. Client không gửi được
+  ghi 'VND'); fx_contra = TK Nợ dòng gốc cho B03. Tỷ giá ghi sổ tính lúc lưu; sửa chứng từ cũ không tự tính lại các chứng từ sau (072 đánh dấu cần tính lại). Client không gửi được
   fx_adjust / AmountVnd / FxContra (FromUser lọc).
 - Tạm ứng (065): hạn hoàn ứng = vouchers.due_date nếu có, ngược lại ngày chứng từ + company_settings.advance_days — áp cho MỌI chỗ tính tuổi nợ TK 141*
   (AdvanceEndpoints.TermsOverrideAsync gọi trong DebtEndpoints.AgingAsync và DebtSettlementEndpoints.WorkspaceAsync, thay payment_terms_days của đối tượng).
@@ -304,8 +304,13 @@
   giá chứng từ) qua VoucherService.ApplyBookRatesAsync — quy tắc vế chung FxBookRules, không viết riêng cho mua / bán. voucher_lines.fx_base_vnd = VND gốc
   của dòng đã qua tỷ giá ghi sổ; tính lại (FxBookEndpoints) lấy VND gốc bằng FxBookRules.BaseVnd (dòng cũ chưa có cột: không có dòng chênh lệch → amount_vnd,
   có → nguyên tệ × tỷ giá). Tính lại sửa TẠI CHỖ (update amount_vnd dòng chính theo id, xoá / chèn dòng fx_adjust, ghi lại sổ cái) — không qua SaveInTxAsync /
-  RebuildAsync để không đổi giá vốn, số chứng từ. Không tính lại vouchers.reversal_of / chứng từ đã có bút toán huỷ (hai bên phải khớp). Tổng VNĐ chứng từ
+  RebuildAsync để không đổi giá vốn, số chứng từ. Bút toán huỷ (vouchers.reversal_of) không tính độc lập mà sao lại chứng từ gốc ngay sau khi tính gốc
+  (MirrorAsync: dòng chính đảo Nợ / Có theo thứ tự, VND gốc + dòng chênh lệch gốc đảo) — dòng không khớp → bỏ qua + báo. Tổng VNĐ chứng từ
   mua / bán giữ theo dòng hàng.
+- Dấu cần tính lại tỷ giá ghi sổ (072): trigger trên ledger_entries (dòng currency <> 'VND') / opening_balances ngoại tệ gọi mark_fx_book_dirty → fx_book_state.
+  dirty_from (giữ ngày nhỏ nhất). Mã tự ghi lại sổ cái ngoại tệ mà không làm đổi số dư (như /fx-book/recalc) đặt set_config('erp.fx_recalc', 'on', true)
+  trong giao dịch. Xoá dấu CHỈ ở /fx-book/recalc (thật, hoặc xem trước không có gì đổi) qua ClearDirtyAsync so dirty_from đã đọc lúc đầu — không xoá
+  dấu ở chỗ khác. Số dư tỷ giá ghi sổ không tính bút toán huỷ của chính chứng từ (ApplyBookRatesAsync).
 - Sao kê MT940: /bank-statements/import phân loại theo đuôi tệp — .xlsx / .xlsm → Excel, còn lại đọc chữ UTF-8 → Mt940 (Domain/Mt940.cs). Ngày giao dịch =
   ngày ghi sổ (MMDD) nếu có. Thêm định dạng mới (camt.053…) thì thêm nhánh trước Mt940.Looks.
 - Báo cáo quản trị (063): công thức đọc bằng MgmtFormula (Domain/MgmtReport.cs) — thêm hàm mới: khai tên ở LedgerFns / TradeFns, cách lấy số ở

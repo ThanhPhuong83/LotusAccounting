@@ -11,6 +11,7 @@ import { can } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
 import { openTradeVoucher } from '../trade/tradeTypes';
+import { FxBookRecalcDialog, fetchFxBookState, type FxBookState } from '../system/FxBookRecalcDialog';
 
 /** Mặc định: tháng trước (cuối kỳ thường làm sau khi hết tháng). */
 function defaultMonth() {
@@ -65,6 +66,7 @@ const STEP_HELP: Record<string, string> = {
   allocation: 'Nợ TK chi phí / Có TK 242 theo từng công cụ dụng cụ, khoản chi phí trả trước.',
   costing: 'Kết chuyển 621/622/627 sang 154 và nhập kho thành phẩm theo giá thành.',
   recalc: 'Tính lại giá xuất kho bình quân cả tháng cho hàng xuất bán, xuất dùng.',
+  fxbook: 'Tỷ giá ghi sổ: sau khi sửa, xoá, huỷ hoặc ghi lùi ngày chứng từ ngoại tệ, quy đổi lại các chứng từ ngoại tệ sau đó (trước khi đánh giá tỷ giá cuối tháng).',
   fx: 'Đánh giá lại số dư ngoại tệ (tiền, phải thu, phải trả, vay) theo tỷ giá cuối tháng: lãi vào 515, lỗ vào 635; số dư VND còn lại khi nguyên tệ đã hết là chênh lệch đã thực hiện.',
   'loan-interest': 'Nợ 635 / Có 335 theo từng khế ước vay: dư nợ gốc từng ngày × lãi suất / 365 (trừ phần lãi đã ghi chi phí trong tháng).',
   'vat-offset': 'Nợ 33311 / Có 1331, 1332: bù trừ thuế đầu ra với thuế đầu vào được khấu trừ.',
@@ -76,6 +78,8 @@ export function PeriodEndScreen() {
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ job: JobStatus; lines: GenLine[]; total: number; notes: string[] } | null>(null);
+  const [fxBook, setFxBook] = useState<FxBookState | null>(null);
+  const [fxRecalc, setFxRecalc] = useState<string | null>(null);
   const canRun = can('voucher.post');
 
   const load = async () => {
@@ -84,6 +88,7 @@ export function PeriodEndScreen() {
     } catch (e) {
       toast(errorText(e), 'error');
     }
+    fetchFxBookState().then(setFxBook, () => setFxBook(null));
   };
   useEffect(() => {
     load();
@@ -130,13 +135,20 @@ export function PeriodEndScreen() {
   }
 
   const jobs = status?.jobs ?? [];
-  const steps: (JobStatus | 'recalc')[] = [
+  const steps: (JobStatus | 'recalc' | 'fxbook')[] = [
     ...jobs.filter((j) => j.job === 'retained'),
     ...jobs.filter((j) => j.job === 'depreciation' || j.job === 'allocation' || j.job === 'costing'),
     'recalc',
-    ...jobs.filter((j) => j.job === 'loan-interest' || j.job === 'fx'),
+    ...jobs.filter((j) => j.job === 'loan-interest'),
+    ...(fxBook?.mode === 'book' ? (['fxbook'] as const) : []),
+    ...jobs.filter((j) => j.job === 'fx'),
     ...jobs.filter((j) => j.job === 'vat-offset' || j.job === 'closing'),
   ];
+  const monthStart = `${year}-${String(month).padStart(2, '0')}-01`;
+  const monthEnd = `${year}-${String(month).padStart(2, '0')}-${String(new Date(year, month, 0).getDate()).padStart(2, '0')}`;
+  const fxDirty = fxBook?.dirty_from?.slice(0, 10) ?? null;
+  /** Dấu cần tính lại nằm trong (hoặc trước) tháng đang xem → tháng này chưa xong. */
+  const fxStale = fxDirty !== null && fxDirty <= monthEnd;
 
   return (
     <div className="split">
@@ -150,6 +162,30 @@ export function PeriodEndScreen() {
         {status?.locked && <div className="check-strip err"><AlertTriangle size={15} /> Tháng {String(month).padStart(2, '0')}/{year} đã khoá sổ — chỉ xem được.</div>}
         <div className="pe-steps">
           {steps.map((j, i) => {
+            if (j === 'fxbook')
+              return (
+                <div key="fxbook" className={'pe-step' + (fxStale ? ' pe-stale' : ' pe-done')}>
+                  <div className="pe-no">{fxStale ? i + 1 : <CheckCircle2 size={18} />}</div>
+                  <div className="pe-main">
+                    <div className="pe-title">Tính lại tỷ giá ghi sổ</div>
+                    <div className="muted small">{STEP_HELP.fxbook}</div>
+                  </div>
+                  <div className="pe-state">
+                    {fxStale ? (
+                      <div className="text-err small"><AlertTriangle size={12} /> Cần tính lại từ ngày {fmtDate(fxDirty!)}{fxDirty! < monthStart ? ' (tháng trước)' : ''}.</div>
+                    ) : (
+                      <div>Đã khớp{fxDirty ? <span className="muted small"> · cần tính lại từ {fmtDate(fxDirty)} (sau tháng này)</span> : ''}</div>
+                    )}
+                    {fxBook?.recalc_at && <div className="muted small">Lần cuối: {fxBook.recalc_by_name ?? ''} · {fmtDateTime(fxBook.recalc_at)}</div>}
+                  </div>
+                  <div className="pe-actions">
+                    <button className={'btn btn-sm' + (fxStale ? ' btn-primary' : '')} disabled={!canRun || status?.locked}
+                      onClick={() => setFxRecalc(fxStale ? fxDirty : monthStart)}>
+                      <Calculator size={13} /> Tính lại…
+                    </button>
+                  </div>
+                </div>
+              );
             if (j === 'recalc')
               return (
                 <div key="recalc" className="pe-step">
@@ -214,6 +250,9 @@ export function PeriodEndScreen() {
           <button className="link-btn" onClick={() => drillTo('gl/periods', {})}>khoá sổ</button> tháng để tránh sửa nhầm.
         </div>
       </div>
+      {fxRecalc && (
+        <FxBookRecalcDialog from={fxRecalc} autoPreview={fxStale} onClose={() => { setFxRecalc(null); load(); }} onDone={() => { invalidate(); load(); }} />
+      )}
       {preview && (
         <Dialog
           title={`${preview.job.title} tháng ${String(month).padStart(2, '0')}/${year} — xem trước`}

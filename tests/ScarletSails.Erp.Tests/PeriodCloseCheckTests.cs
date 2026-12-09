@@ -140,4 +140,20 @@ public class PeriodCloseCheckTests
         Assert.Equal("ok", Item(CloseCheckRules.Evaluate(Clean() with { Anomalies = [new("old_draft", "Nháp", "low", 5)] }), "anomalies").Severity);
         Assert.Equal("info", Item(CloseCheckRules.Evaluate(Clean() with { Anomalies = [new("below_cost", "Bán dưới giá vốn", "medium", 1)] }), "anomalies").Severity);
     }
+
+    [Fact]
+    public void Fx_book_recalc_only_for_book_mode_and_vouchers_in_month()
+    {
+        Assert.DoesNotContain(CloseCheckRules.Evaluate(Clean()), i => i.Key == "fx-book");   // tỷ giá giao dịch: không có mục
+        Assert.Equal("ok", Item(CloseCheckRules.Evaluate(Clean() with { FxBook = true }), "fx-book").Severity);
+        var stale = Item(CloseCheckRules.Evaluate(Clean() with { FxBook = true, FxDirtyFrom = new DateTime(2026, 4, 12), FxStale = 3 }), "fx-book");
+        Assert.Equal("high", stale.Severity);
+        Assert.Equal(3, stale.Count);
+        Assert.Contains("12/04/2026", stale.Detail);
+        Assert.Equal("gl/period-end", stale.Route);
+        Assert.Contains("từ tháng 02/2026", Item(CloseCheckRules.Evaluate(Clean() with { FxBook = true, FxDirtyFrom = new DateTime(2026, 2, 3), FxStale = 1 }), "fx-book").Detail);
+        // Thay đổi sau tháng / không có chứng từ ngoại tệ nào trong tháng từ ngày đó: tháng này vẫn đúng.
+        Assert.Equal("ok", Item(CloseCheckRules.Evaluate(Clean() with { FxBook = true, FxDirtyFrom = new DateTime(2026, 5, 3), FxStale = 0 }), "fx-book").Severity);
+        Assert.Equal("ok", Item(CloseCheckRules.Evaluate(Clean() with { FxBook = true, FxDirtyFrom = new DateTime(2026, 4, 29), FxStale = 0 }), "fx-book").Severity);
+    }
 }

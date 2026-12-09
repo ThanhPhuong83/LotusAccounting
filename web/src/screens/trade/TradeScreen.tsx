@@ -10,6 +10,7 @@ import { fmtDate, fmtMoney, isoYearStart, VOUCHER_STATUS } from '../../lib/forma
 import { can } from '../../lib/session';
 import { TradeEditor, type TradePrefill } from './TradeEditor';
 import { printTrade } from './printTrade';
+import { promptFxBookRecalc } from '../system/FxBookRecalcDialog';
 import { TRADE_TYPES, type Posting, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
 
 type Row = {
@@ -79,6 +80,7 @@ export function TradeScreen({ type }: { type: TradeType }) {
       toast('Đã xoá chứng từ.');
       setSel(null);
       load();
+      promptFxBookRecalc(r.currency);
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -89,6 +91,7 @@ export function TradeScreen({ type }: { type: TradeType }) {
       await post(`/trade-vouchers/${r.id}/${postIt ? 'post' : 'unpost'}`);
       toast(postIt ? 'Đã ghi sổ.' : 'Đã bỏ ghi sổ.');
       load();
+      promptFxBookRecalc(r.currency);
     } catch (e) {
       toast(errorText(e), 'error');
     }

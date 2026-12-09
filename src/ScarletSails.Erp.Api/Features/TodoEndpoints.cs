@@ -186,6 +186,16 @@ public static class TodoEndpoints
                 items.Add(new("assembly", "info", $"{r} lệnh lắp ráp / tháo dỡ chưa thực hiện", "Thực hiện để lập phiếu xuất, nhập kho.", r, null, "inventory/assembly"));
         });
 
+        await Try("fx-book", async () =>
+        {
+            if ((await SystemExtraEndpoints.SettingsAsync(conn, companyId)).FxRateMode != "book") return;
+            var d = await conn.ExecuteScalarAsync<DateTime?>("select dirty_from::timestamp from fx_book_state where company_id = @companyId", new { companyId });
+            if (d is { } from)
+                items.Add(new("fx-book", "warn", $"Tỷ giá ghi sổ cần tính lại từ ngày {Day(from)}",
+                    "Đã sửa / xoá / thêm lùi ngày, bỏ ghi sổ hoặc huỷ chứng từ ngoại tệ trước các chứng từ ngoại tệ khác — tính lại để VND và chênh lệch 515 / 635 đúng.",
+                    1, null, "gl/period-end"));
+        });
+
         await Try("period-lock", async () =>
         {
             var prev = new DateTime(today.Year, today.Month, 1).AddMonths(-1);

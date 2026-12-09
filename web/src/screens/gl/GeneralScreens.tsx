@@ -8,6 +8,7 @@ import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
+import { promptFxBookRecalc } from '../system/FxBookRecalcDialog';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
 
@@ -68,6 +69,7 @@ export function PostBatchScreen() {
     }
     setBusy(false);
     toast(`Đã ghi sổ ${ok} / ${Object.keys(res).length} chứng từ.`, ok === Object.keys(res).length ? undefined : 'error');
+    if (ok > 0) promptFxBookRecalc();
   }
   const columns = useMemo<Column<Draft>[]>(() => [
     { key: 'pick', title: '', width: 36, align: 'center', render: (r) => (
@@ -155,6 +157,7 @@ function ReverseDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
       const r = await post<{ voucher_no: string }>(`/vouchers/${sel.id}/reverse`, { date, description: desc.trim() || null });
       toast(`Đã lập bút toán huỷ ${r.voucher_no}.`);
       onDone();
+      promptFxBookRecalc();
     } catch (e) {
       setErr(errorText(e));
     }

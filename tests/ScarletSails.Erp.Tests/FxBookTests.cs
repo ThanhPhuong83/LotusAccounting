@@ -82,4 +82,19 @@ public class FxBookTests
         Assert.Equal(174_286m, FxBookRules.Net(a));     // lỗ 200.000 − lãi 25.714
         Assert.Equal(0m, FxBookRules.Net([]));
     }
+
+    [Fact]
+    public void Dirty_mark_after_recalc_depends_on_range()
+    {
+        var from = new DateTime(2026, 3, 1);
+        Assert.Null(FxBookRules.DirtyAfterRecalc(null, from, null));
+        // Tính lại đến hết từ ngày ≤ ngày đánh dấu: xong.
+        Assert.Null(FxBookRules.DirtyAfterRecalc(new DateTime(2026, 3, 1), from, null));
+        Assert.Null(FxBookRules.DirtyAfterRecalc(new DateTime(2026, 4, 20), from, null));
+        // Tính từ ngày sau chỗ thay đổi: các chứng từ từ ngày thay đổi đến trước ngày tính vẫn sai.
+        Assert.Equal(new DateTime(2026, 2, 27), FxBookRules.DirtyAfterRecalc(new DateTime(2026, 2, 27), from, null));
+        // Tính một khoảng: chứng từ sau khoảng vẫn tính trên số dư cũ.
+        Assert.Equal(new DateTime(2026, 4, 1), FxBookRules.DirtyAfterRecalc(new DateTime(2026, 3, 5), from, new DateTime(2026, 3, 31)));
+        Assert.Equal(new DateTime(2026, 5, 2), FxBookRules.DirtyAfterRecalc(new DateTime(2026, 5, 2), from, new DateTime(2026, 3, 31)));
+    }
 }

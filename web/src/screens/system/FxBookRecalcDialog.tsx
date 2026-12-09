@@ -3,8 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { Calculator, Eye } from 'lucide-react';
 import { DateInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
-import { errorText, post } from '../../lib/api';
-import { fmtDate, fmtMoney } from '../../lib/format';
+import { errorText, get, post } from '../../lib/api';
+import { fmtDate, fmtDateTime, fmtMoney } from '../../lib/format';
+import { can } from '../../lib/session';
 import { openVoucher } from '../cash/CashScreens';
 
 // ================================================================ Tính lại tỷ giá ghi sổ (đơn vị dùng tỷ giá ghi sổ)
@@ -14,7 +15,13 @@ type Change = {
   old_net: number; new_net: number; old_vnd: number; new_vnd: number;
 };
 type Skip = { voucher_id: number; voucher_type: string; voucher_no: string; posting_date: string; reason: string };
-type Result = { from: string; to: string | null; apply: boolean; checked: number; changed: Change[]; skipped: Skip[]; revaluations: string[] };
+type Result = {
+  from: string; to: string | null; apply: boolean; checked: number; changed: Change[]; skipped: Skip[]; revaluations: string[]; dirty_from: string | null;
+};
+/** Dấu "cần tính lại từ ngày" (CSDL tự đặt khi bút toán ngoại tệ đổi trước chứng từ ngoại tệ sau) + lần tính lại gần nhất. */
+export type FxBookState = { mode: string; dirty_from: string | null; recalc_at: string | null; recalc_by_name: string | null };
+
+export const fetchFxBookState = () => get<FxBookState>('/fx-book/state');
 
 /** Lỗ (+) / lãi (−) ròng của dòng chênh lệch. */
 const netText = (v: number) => (v === 0 ? '—' : v > 0 ? `lỗ ${fmtMoney(v)}` : `lãi ${fmtMoney(-v)}`);
@@ -29,6 +36,7 @@ export function FxBookRecalcDialog({ from: initFrom, autoPreview, onClose, onDon
   const [res, setRes] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [state, setState] = useState<FxBookState | null>(null);
 
   async function run(apply: boolean) {
     if (!from) return;
@@ -39,6 +47,7 @@ export function FxBookRecalcDialog({ from: initFrom, autoPreview, onClose, onDon
     try {
       const r = await post<Result>('/fx-book/recalc', { from, to, apply });
       setRes(r);
+      fetchFxBookState().then(setState, () => {});
       if (apply) {
         toast(r.changed.length ? `Đã tính lại ${r.changed.length} chứng từ.` : 'Không chứng từ nào thay đổi.');
         onDone?.();
@@ -52,6 +61,7 @@ export function FxBookRecalcDialog({ from: initFrom, autoPreview, onClose, onDon
 
   useEffect(() => {
     if (autoPreview) run(false);
+    else fetchFxBookState().then(setState, () => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -67,6 +77,14 @@ export function FxBookRecalcDialog({ from: initFrom, autoPreview, onClose, onDon
         <label className="fld"><span>Từ ngày hạch toán</span><DateInput value={from} onChange={(v) => { setFrom(v); setRes(null); }} /></label>
         <label className="fld"><span>Đến ngày (trống = đến chứng từ cuối)</span><DateInput value={to} onChange={(v) => { setTo(v); setRes(null); }} /></label>
       </div>
+      {state?.dirty_from ? (
+        <div className="check-strip warn">
+          <span>Số dư ngoại tệ đã đổi (sửa, xoá, huỷ hoặc ghi lùi ngày chứng từ ngoại tệ) — cần tính lại từ ngày <b>{fmtDate(state.dirty_from)}</b></span>
+          {from !== state.dirty_from.slice(0, 10) && <> · <button className="link-btn" onClick={() => { setFrom(state.dirty_from!.slice(0, 10)); setTo(null); setRes(null); }}>Dùng ngày này</button></>}
+        </div>
+      ) : state?.mode === 'book' && (
+        <div className="check-strip ok">Tỷ giá ghi sổ đã khớp{state.recalc_at ? ` — tính lại lần cuối ${fmtDateTime(state.recalc_at)}${state.recalc_by_name ? `, ${state.recalc_by_name}` : ''}` : ''}.</div>
+      )}
       <p className="muted small">
         Chạy lần lượt các chứng từ ngoại tệ (tiền, tổng hợp, mua, bán) từ ngày chọn theo thứ tự ngày hạch toán: quy đổi lại vế chi tiền ngoại tệ, thu hồi phải thu,
         trả nợ phải trả theo tỷ giá ghi sổ tại thời điểm đó, lập lại dòng chênh lệch 515 / 635 và ghi lại sổ cái. Dùng sau khi sửa, xoá hoặc thêm chứng từ ngoại tệ
@@ -118,15 +136,35 @@ export function FxBookRecalcDialog({ from: initFrom, autoPreview, onClose, onDon
 }
 
 /** Mở hộp tính lại ngoài cây giao diện hiện tại (dùng sau khi lưu chứng từ — màn sửa chứng từ đã đóng). Tự xem trước. */
-export function openFxBookRecalc(from: string) {
+export function openFxBookRecalc(from: string, onClose?: () => void) {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
   const close = () => {
     root.unmount();
     host.remove();
+    onClose?.();
   };
   root.render(<FxBookRecalcDialog from={from} autoPreview onClose={close} />);
+}
+
+/**
+ * Sau khi xoá / ghi sổ / bỏ ghi sổ / huỷ chứng từ ngoại tệ: nếu đơn vị dùng tỷ giá ghi sổ và CSDL đã đánh dấu cần tính lại
+ * (có chứng từ ngoại tệ sau ngày đó) thì hỏi mở hộp tính lại. Chứng từ VND bỏ qua, không gọi máy chủ.
+ */
+export async function promptFxBookRecalc(currency?: string | null) {
+  if (currency !== undefined && (!currency || currency === 'VND')) return;
+  if (!can('voucher.post')) return;
+  let st: FxBookState;
+  try {
+    st = await fetchFxBookState();
+  } catch {
+    return;
+  }
+  if (st.mode !== 'book' || !st.dirty_from) return;
+  const from = st.dirty_from.slice(0, 10);
+  if (await confirmDialog(<>Số dư ngoại tệ đã đổi: tỷ giá ghi sổ của các chứng từ ngoại tệ từ ngày <b>{fmtDate(from)}</b> cần tính lại. Xem trước và tính lại ngay?</>,
+    { title: 'Tỷ giá ghi sổ', okText: 'Xem trước', cancelText: 'Để sau' })) openFxBookRecalc(from);
 }
 
 /** Ngày bắt đầu tính lại sau khi lưu chứng từ: ngày hạch toán sớm hơn giữa bản cũ và bản mới. */

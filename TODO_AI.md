@@ -18,8 +18,10 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-PINV-ZIP (C3, 09/12/2026): nhập gói hoá đơn mua ZIP / XML + PDF (071 giữ tạm) — giải nén an toàn (ZIP lồng, chặn ZIP bom), ghép PDF ↔ XML,
       PDF chưa ghép tự chọn hoá đơn, XML gốc + PDF thành tệp đính kèm hoá đơn mua khi lập.
   - Còn: gói > 25 MB phải chia nhỏ (giới hạn nginx); chưa đọc PDF để tìm số hoá đơn bên trong (chỉ theo tên / thư mục); chưa nhận tệp RAR / 7z.
-- [ ] ERP-GAPS (A1–A5): tỷ giá ghi sổ tính lại khi xoá / huỷ; CP về sau cho dòng FIFO đã trả lại một phần; khấu trừ TTĐB nguyên liệu
-      tự lên 01/TTĐB; lãi phạt trên lãi quá hạn; nhắc nợ 1388 / 136 / trả trước 331.
+- [ ] ERP-GAPS (A1–A5): ~~A1 tỷ giá ghi sổ tính lại khi xoá / huỷ~~ (xong 09/12/2026, 072); A2 CP về sau cho dòng FIFO đã trả lại một phần;
+      A3 khấu trừ TTĐB nguyên liệu tự lên 01/TTĐB; A4 lãi phạt trên lãi quá hạn; A5 nhắc nợ 1388 / 136 / trả trước 331.
+  - A1 còn: dấu "cần tính lại" theo cả đơn vị (không theo từng tài khoản / loại tiền) — hai chứng từ ngoại tệ cùng ngày vẫn đánh dấu dù không liên quan
+    (xem trước không đổi gì thì tự xoá dấu); bút toán huỷ đã sửa tay phải kiểm tra tay.
 - [ ] ERP-CAMT053 (C2): sao kê ngân hàng camt.053 (ISO 20022). ERP-FORECAST-TAX (C4): dự báo dòng tiền thêm thuế phải nộp kỳ tới.
 - [ ] Chỉ làm khi người dùng xác nhận cần: hạn dùng theo lô (C5), chương trình khuyến mại (C6), loại trừ hợp nhất đầy đủ (C7).
 
@@ -31,7 +33,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
       "gán khấu trừ" của HRM (nhập tay ở HRM), API `GET /api/integrations/payroll-deductions` (X-Api-Key) để HRM tự lấy.
   - Còn (phía HRM, repo khác): HRM gọi API trên để tự tạo gán khấu trừ — chưa làm (không sửa repo HRM khi làm ERP).
 - [x] ERP-FX-BOOK-NEXT (09/12/2026): tỷ giá ghi sổ cho chứng từ mua / bán (trả ngay, hàng trả lại trừ công nợ); tính lại tỷ giá ghi sổ từ ngày.
-      Còn: xoá chứng từ ngoại tệ cũ ở danh sách không tự nhắc tính lại (dùng nút ở Tuỳ chọn đơn vị); bút toán huỷ / chứng từ đã huỷ không tính lại.
+      ~~Còn: xoá chứng từ ngoại tệ cũ không tự nhắc tính lại; bút toán huỷ không tính lại~~ → xong ở ERP-GAPS A1.
 - [x] ERP-T009 (09/12/2026): t009 viết trước quy tắc "trả lại hàng mua FIFO theo dòng gốc chỉ khi lô chưa bị hàng đợi xuất tới" → sửa kịch bản;
       màn chọn dòng gốc của TM báo sai "còn trả" (chỉ trừ số đã trả) → máy chủ tính số còn trả được theo FIFO / đích danh, khoá dòng đã xuất hết.
 - [ ] ERP-CIT-PREPAY: TNDN tạm nộp quý 80% / 75% + tiền chậm nộp phần thiếu — CHỜ người dùng xác nhận quy định đang áp dụng.

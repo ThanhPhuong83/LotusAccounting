@@ -1,5 +1,28 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP-GAPS A1: tỷ giá ghi sổ tính lại khi xoá / huỷ / bỏ ghi sổ chứng từ ngoại tệ
+- Migration `072_fx_book_state.sql`: bảng `fx_book_state` (đơn vị → `dirty_from` "cần tính lại từ ngày", lần tính lại cuối + người tính); hàm
+  `mark_fx_book_dirty` + trigger câu lệnh trên `ledger_entries` (thêm / xoá dòng `currency <> 'VND'`, bảng chuyển tiếp, gom theo đơn vị) và trigger dòng
+  trên `opening_balances` ngoại tệ. Chỉ đánh dấu khi đơn vị dùng tỷ giá ghi sổ VÀ có chứng từ ngoại tệ (không phải chứng từ hệ thống) từ ngày đó trở đi
+  ngoài chính chứng từ vừa đổi → nhập tuần tự không đánh dấu; chứng từ thứ hai cùng ngày có đánh dấu (số dư tính cả bút toán cùng ngày). Giữ ngày nhỏ nhất.
+  Tính lại đặt `erp.fx_recalc = on` trong giao dịch để không tự đánh dấu. Chỉ mục `ix_vouchers_fc_posting`.
+- `FxBookEndpoints`: `/recalc` thật xoá dấu nếu khoảng tính lại phủ ngày đánh dấu (`FxBookRules.DirtyAfterRecalc`: tính tới ngày T → dấu chuyển sang T + 1;
+  dấu bị đặt lại trong lúc tính thì giữ — so `dirty_from` đã đọc); xem trước không có gì đổi cũng xoá dấu; kết quả có `dirty_from`. Mới `GET /fx-book/state`.
+- Bút toán huỷ không còn bị bỏ qua: tính lại chứng từ gốc xong thì **sao lại** bút toán huỷ (VND dòng chính đảo Nợ / Có + dòng chênh lệch của gốc) → hai
+  chứng từ luôn triệt tiêu; bút toán huỷ đã bị sửa tay (dòng không khớp) → bỏ qua + báo "kiểm tra tay"; kỳ khoá → lỗi. Đếm vào số chứng từ xét.
+  `VoucherService.ApplyBookRatesAsync`: số dư của chứng từ không tính bút toán huỷ của chính nó (huỷ cùng ngày không làm đổi tỷ giá chứng từ gốc).
+- Kiểm tra trước khi khoá sổ: mục mới "Chưa tính lại tỷ giá ghi sổ" (mức cao, chỉ đơn vị tỷ giá ghi sổ, khi ngày đánh dấu ≤ cuối tháng và tháng có
+  chứng từ ngoại tệ từ ngày đó), mở Thực hiện cuối kỳ. Việc cần làm: "Tỷ giá ghi sổ cần tính lại từ ngày …".
+- Web: sau xoá / ghi sổ / bỏ ghi sổ chứng từ ngoại tệ (danh sách tiền, tổng hợp, mua, bán), lập bút toán huỷ, chuyển chứng từ vào sổ cái → nếu bị đánh
+  dấu thì hỏi "Xem trước / Để sau" → mở hộp tính lại từ ngày đánh dấu. Hộp tính lại có dải "cần tính lại từ ngày … · Dùng ngày này" / "đã khớp — tính lại
+  lần cuối …". Thực hiện cuối kỳ có bước **Tính lại tỷ giá ghi sổ** (trước Đánh giá chênh lệch tỷ giá, chỉ đơn vị tỷ giá ghi sổ). `confirmDialog` nhận `cancelText`.
+- Kiểm thử: `dotnet test` 424/424 (+ `Dirty_mark_after_recalc_depends_on_range`, `Fx_book_recalc_only_for_book_mode_and_vouchers_in_month`); `npx tsc -b`
+  sạch; live `tests/live/t090.py` mới (tỷ giá giao dịch không đánh dấu, xoá → kiểm tra trước khoá + việc cần làm → xem trước không xoá dấu → tính lại xoá,
+  tuần tự / cùng ngày, bỏ ghi sổ + tính lại một khoảng chuyển dấu, huỷ + sửa chứng từ đầu tháng → bút toán huỷ sao lại triệt tiêu VND + nguyên tệ,
+  huỷ cùng ngày không đổi, bút toán huỷ sửa tay bị báo, số dư đầu kỳ ngoại tệ, nháp không đánh dấu) đạt; t084 (bước bút toán huỷ giờ tính lại cả cặp) và
+  t082 chạy lại đạt; ảnh `tests/live/ui/erp-094-shot.js <tên> <cid>` (sau `t090.py run`) — hỏi tính lại, hộp tính lại, bước cuối kỳ chưa xong / đã khớp,
+  giao diện tối; đã dọn về mốc (không xoá nhật ký).
+
 ## 2026-12-09 — Claude — ERP-PINV-ZIP (C3): nhập gói hoá đơn mua (ZIP / XML + PDF) → tệp đính kèm chứng từ
 - Migration `071_attachment_staging.sql`: `attachment_staging` (token uuid, đơn vị, người tải, tên, loại, dung lượng, sha256, nội dung) — tệp giữ tạm
   chờ lập hoá đơn; tự xoá sau 1 ngày (dọn mỗi lần tải gói); tối đa 1 GB giữ tạm / đơn vị.

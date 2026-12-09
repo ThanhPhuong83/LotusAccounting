@@ -128,6 +128,17 @@ public static class PeriodCloseCheckEndpoints
                and not exists(select 1 from fiscal_periods where company_id = @companyId and year = @py and month = @pm and is_locked)
             """, p);
 
+        // Tỷ giá ghi sổ: chứng từ ngoại tệ (không kể chứng từ tự lập cuối kỳ) trong tháng từ ngày "cần tính lại".
+        var fxBook = (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).FxRateMode == "book";
+        var fxDirty = fxBook ? await conn.ExecuteScalarAsync<DateTime?>("select dirty_from::timestamp from fx_book_state where company_id = @companyId", p) : null;
+        var system = VoucherTypes.All.Where(x => x.System).Select(x => x.Code).ToArray();
+        var fxStale = fxDirty is { } fxd && fxd.Date <= to
+            ? await conn.ExecuteScalarAsync<int>("""
+                select count(*)::int from vouchers
+                where company_id = @companyId and currency <> 'VND' and posting_date between @start::date and @to::date and voucher_type <> all(@system)
+                """, new { companyId, start = fxd.Date > from ? fxd.Date : from, to, system })
+            : 0;
+
         var facts = new CloseCheckFacts
         {
             Year = year, Month = month,
@@ -142,6 +153,7 @@ public static class PeriodCloseCheckEndpoints
             StockGaps = stockGaps, StockAccounts = stockGaps.Count,
             Anomalies = anomalies,
             PreviousOpen = previousOpen,
+            FxBook = fxBook, FxDirtyFrom = fxDirty, FxStale = fxStale,
         };
         return new Result(locked, CloseCheckRules.Evaluate(facts));
     }

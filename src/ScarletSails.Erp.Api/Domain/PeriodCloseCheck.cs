@@ -51,6 +51,11 @@ public sealed record CloseCheckFacts
     public IReadOnlyList<CloseCheckAnomaly> Anomalies { get; init; } = [];
     /// <summary>Tháng trước có chứng từ mà chưa khoá sổ.</summary>
     public bool PreviousOpen { get; init; }
+    /// <summary>Đơn vị dùng tỷ giá ghi sổ; ngày sớm nhất chứng từ ngoại tệ thay đổi trước các chứng từ ngoại tệ khác (072);
+    /// số chứng từ ngoại tệ trong tháng từ ngày đó (có thể sai VND / chênh lệch 515, 635).</summary>
+    public bool FxBook { get; init; }
+    public DateTime? FxDirtyFrom { get; init; }
+    public int FxStale { get; init; }
 }
 
 public static class CloseCheckRules
@@ -130,6 +135,15 @@ public static class CloseCheckRules
                 + " Báo cáo công nợ sẽ không khớp bảng cân đối — bổ sung đối tượng cho các dòng đó.",
                 partnerGaps.Count, partnerGaps.Sum(g => Math.Abs(g.Diff)), "gl/summary-partner")
             : new("partner-gl", "ok", "Sổ chi tiết công nợ khớp sổ cái", "Mọi số dư TK theo dõi đối tượng đều gắn đối tượng."));
+
+        // 5b. Tỷ giá ghi sổ: chứng từ ngoại tệ đã thay đổi trước các chứng từ ngoại tệ khác → các chứng từ đó cần tính lại trước khi khoá (khoá rồi không tính lại được).
+        if (f.FxBook)
+            items.Add(f.FxDirtyFrom is { } fx && fx.Date <= monthEnd && f.FxStale > 0
+                ? new("fx-book", "high", "Chưa tính lại tỷ giá ghi sổ",
+                    $"Chứng từ ngoại tệ thay đổi {(fx.Date < monthStart ? $"từ tháng {fx:MM'/'yyyy}" : $"từ ngày {Day(fx)}")} (sửa / xoá / thêm lùi ngày, bỏ ghi sổ, huỷ) — "
+                    + $"{f.FxStale} chứng từ ngoại tệ trong tháng có thể sai VND và chênh lệch 515 / 635. Tính lại tỷ giá ghi sổ (Thực hiện cuối kỳ) trước khi đánh giá tỷ giá và khoá sổ.",
+                    f.FxStale, null, "gl/period-end")
+                : new("fx-book", "ok", "Tỷ giá ghi sổ đã khớp", "Không có chứng từ ngoại tệ nào trong tháng cần tính lại tỷ giá ghi sổ."));
 
         // 6. Nghiệp vụ cuối kỳ.
         var done = new List<string>();

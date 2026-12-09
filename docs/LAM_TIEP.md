@@ -12,7 +12,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 072**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 073**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý 80% / 75%: **chưa làm** — chờ người dùng xác nhận quy định đang áp dụng (không tự tính tiền chậm nộp cho phần này).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -35,7 +35,7 @@ Lưu ý:
 
 ## 3. Kiểm thử
 
-1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **411/411**.
+1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **424/424**.
 2. Web: `cd web && npx tsc -b`.
 3. Kịch bản chạy trên dữ liệu thật: `tests/live/tNNN.py run` rồi `tests/live/tNNN.py clean` (Python 3 + `openpyxl`; vài kịch bản cần `pypdf`).
    - Mỗi kịch bản tạo một đơn vị thử riêng (mã `TNNN`), dừng ngay ở kiểm tra sai (`BAD …`), ghi trạng thái vào `tests/live/stateNNN.json`
@@ -82,11 +82,13 @@ Lưu ý:
 - `stock_entries` có trigger (069) đánh dấu "giá xuất cần tính lại" — sửa thẳng bảng kho bằng SQL trong kịch bản cũng đánh dấu; tính giá xuất
   bằng mã khác `RecalcCostAsync` muốn khỏi đánh dấu thì đặt `set_config('erp.cost_recalc', 'on', true)` trong giao dịch.
 - Danh sách / báo cáo có giới hạn dòng: dùng `RowLimit.Ok` (web tự cảnh báo khi bị cắt).
+- `ledger_entries` / `opening_balances` có trigger (072) đánh dấu "tỷ giá ghi sổ cần tính lại" (`fx_book_state`, chỉ đơn vị tỷ giá ghi sổ) — kịch bản
+  sửa thẳng sổ cái ngoại tệ bằng SQL cũng đánh dấu; xoá dấu bằng `/fx-book/recalc`.
 - Trợ lý AI chưa thử với khoá Claude thật (máy dev không có khoá); trước đây thử bằng máy giả lập Messages API cổng 5199 (script giả lập không còn).
 
 ## 5. Trạng thái (09/12/2026)
 
-- Nhánh `erp-dot1-4`, commit cuối: nhập gói hoá đơn mua ZIP (xem `git log -1`). Test 422. Migration đã có tới **071** (kế tiếp 072).
+- Nhánh `erp-dot1-4`, commit cuối: ERP-GAPS A1 tỷ giá ghi sổ tính lại khi xoá / huỷ (xem `git log -1`). Test 424. Migration đã có tới **072** (kế tiếp 073).
 - Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác
   (nhập khẩu, TTĐB / xuất khẩu, tài nguyên, tách hạn quyết toán TNDN); khế ước lãi quá hạn + ngoại tệ; báo cáo quản trị tự thiết kế;
   sao kê MT940; tỷ giá ghi sổ riêng (cả chứng từ mua / bán, nút tính lại); theo dõi tạm ứng / nhắc hoàn ứng TK 141. Chi tiết từng commit: TASK_LOG.md.
@@ -97,4 +99,4 @@ Lưu ý:
    khoá Claude cho trợ lý, TNDN tạm nộp 80% / 75%, cài máy chủ thật, push repo; phía HRM (repo khác): gọi
    `GET /api/integrations/payroll-deductions` để tự gán khấu trừ hoàn ứng (hiện nhập tay bằng tệp Excel ERP xuất).
 2. Danh sách đề xuất lần 2 (TODO_AI.md, người dùng đồng ý làm theo thứ tự): B1 kiểm thử tải, B2 kiểm tra trước khi khoá kỳ, C1 đính kèm tệp, C3 gói hoá đơn mua ZIP **xong**;
-   tiếp theo **nhóm A1–A5 (ERP-GAPS)**, rồi C2 camt.053, C4 dự báo thuế.
+   A1 (tỷ giá ghi sổ khi xoá / huỷ) **xong**; tiếp theo **A2 → A5 (ERP-GAPS)**, rồi C2 camt.053, C4 dự báo thuế.

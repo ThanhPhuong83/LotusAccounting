@@ -200,7 +200,7 @@ if step == "run":
 elif step == "clean":
     cid = st.get("cid")
     if cid:
-        print(sql(f"delete from vouchers where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
+        print(sql(f"delete from vouchers where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from items"), sql("select count(*) from exchange_rates"))
     if cid and sql(f"select count(*) from companies where id = {cid}") == "0" and os.path.exists(SP):
         os.remove(SP)

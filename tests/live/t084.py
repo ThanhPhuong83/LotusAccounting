@@ -231,22 +231,26 @@ if step == "run":
     call("PUT", "/periods/2026/3", {"locked": False})
     recalc("2026-03-01", False, to="2026-02-28", expect=400)
 
-    # 9) Đánh giá tỷ giá cuối tháng đã lập → nhắc chạy lại; bút toán huỷ không tính lại.
+    # 9) Đánh giá tỷ giá cuối tháng đã lập → nhắc chạy lại; phiếu đã huỷ tính lại như thường, bút toán huỷ sao lại đúng số mới (A1, 09/12/2026).
     call("POST", "/exchange-rates", {"currency": "USD", "rate_date": "2026-03-31", "rate": 25450})
     st["rate"] = True; save()
     call("POST", "/period-end/run", {"job": "fx", "year": 2026, "month": 3})
     rv = call("POST", f"/vouchers/{bn}/reverse", {"date": "2026-03-25", "description": None})["id"]
     p = recalc("2026-03-01", False)
-    sk = {s["voucher_id"]: s["reason"] for s in p["skipped"]}
-    check(set(sk) == {bn, rv} and "Bút toán huỷ" in sk[rv] and "Đã lập bút toán huỷ" in sk[bn], f"bỏ qua phiếu đã huỷ + bút toán huỷ ({sk})")
-    check({c["voucher_id"] for c in p["changed"]} == {mh2, mh3} and p["revaluations"] == ["03/2026"], f"đổi tỷ giá khoản tiền: 2 chứng từ, nhắc đánh giá lại tháng 3 ({p['revaluations']})")
+    check(not p["skipped"], f"không bỏ qua chứng từ nào ({p['skipped']})")
+    check({c["voucher_id"] for c in p["changed"]} == {mh2, bn, rv, mh3} and p["revaluations"] == ["03/2026"],
+          f"đổi tỷ giá khoản tiền: hoá đơn mua, phiếu trả NCC + bút toán huỷ của nó, hoá đơn nháp; nhắc đánh giá lại tháng 3 ({p['revaluations']})")
     recalc("2026-03-01", True)
     check(recalc("2026-03-01", False)["changed"] == [], "đã tính lại hết")
+    flip = " ".join(sorted(f"{a.split('/')[1]}/{a.split('/')[0]}:{rest}" for a, rest in (l.split(":", 1) for l in vlines(bn).split())))
+    check(" ".join(sorted(vlines(rv).split())) == flip, f"bút toán huỷ = phiếu gốc đảo Nợ / Có ({vlines(rv)} / {vlines(bn)})")
+    check(sql(f"select count(*) from (select account, sum(debit - credit) s from ledger_entries where voucher_id in ({bn}, {rv}) group by account) x where s <> 0") == "0",
+          "phiếu gốc + bút toán huỷ triệt tiêu trên sổ cái")
 
 elif step == "clean":
     cid = st.get("cid")
     if cid:
-        print(sql(f"delete from fiscal_periods where company_id = {cid}; delete from vouchers where company_id = {cid}; delete from audit_log where company_id = {cid}; "
+        print(sql(f"delete from fiscal_periods where company_id = {cid}; delete from vouchers where company_id = {cid}; "
                   f"delete from companies where id = {cid}"))
     if st.get("rate"):
         print(sql("delete from exchange_rates where currency = 'USD' and rate_date = '2026-03-31' and rate = 25450"))

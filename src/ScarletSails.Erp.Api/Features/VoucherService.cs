@@ -431,6 +431,8 @@ public sealed class VoucherService(Db db)
                     select debit - credit, debit_fc - credit_fc from ledger_entries
                     where company_id = @companyId and account = @account and trim(currency) = @currency and posting_date <= @date::date
                       and voucher_id <> coalesce(@voucherId, 0) and (@money or partner_id is not distinct from @partnerId)
+                      -- Bút toán huỷ của chính chứng từ này (huỷ cùng ngày) không tính vào số dư của nó.
+                      and voucher_id is distinct from (select r.id from vouchers r where r.reversal_of = @voucherId)
                 ) x
                 """, new { companyId, account, currency, date, voucherId, money, partnerId }, tx);
             var rate = FxBookRules.CreditNature(account) ? FxBookRules.Rate(-b.Vnd, -b.Fc) : FxBookRules.Rate(b.Vnd, b.Fc);

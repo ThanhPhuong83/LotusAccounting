@@ -66,4 +66,15 @@ public static class FxBookRules
 
     /// <summary>Lỗ (+) / lãi (−) ròng của các dòng chênh lệch.</summary>
     public static decimal Net(IEnumerable<AdjustLine> lines) => lines.Sum(l => l.Debit == Loss ? l.Vnd : l.Credit == Gain ? -l.Vnd : 0);
+
+    /// <summary>
+    /// "Cần tính lại từ ngày" sau khi đã tính lại các chứng từ ngoại tệ [from .. to] (to null = đến hết): ngày đánh dấu nằm trong khoảng thì xong
+    /// (tính đến hết) hoặc chuyển sang ngày sau khoảng (các chứng từ sau khoảng vẫn tính trên số dư cũ); nằm trước / sau khoảng thì giữ nguyên.
+    /// </summary>
+    public static DateTime? DirtyAfterRecalc(DateTime? dirty, DateTime from, DateTime? to)
+    {
+        if (dirty is not { } d || d.Date < from.Date) return dirty;
+        if (to is not { } t) return null;
+        return d.Date > t.Date ? dirty : t.Date.AddDays(1);
+    }
 }
