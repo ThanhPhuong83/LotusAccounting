@@ -705,7 +705,9 @@ export function TradeEditor(props: {
                     <td className="num cell-calc">
                       {l.extra_cost ? fmtMoney(l.extra_cost) : <span className="muted">—</span>}
                       {!!l.expensed_cost && (
-                        <div className="acc-hint" title={`Đã xuất ${fmtMoney(l.sold_qty ?? 0, 3)} trước chứng từ: phần chi phí của số hàng này hạch toán thẳng vào giá vốn`}>
+                        <div className="acc-hint" title={`${l.returned_qty
+                          ? `Đã xuất ${fmtMoney((l.sold_qty ?? 0) - l.returned_qty, 3)}, đã trả lại nhà cung cấp ${fmtMoney(l.returned_qty, 3)}`
+                          : `Đã xuất ${fmtMoney(l.sold_qty ?? 0, 3)}`} trước chứng từ: phần chi phí của số hàng này hạch toán thẳng vào giá vốn`}>
                           vào giá vốn {fmtMoney(l.expensed_cost)}
                         </div>
                       )}

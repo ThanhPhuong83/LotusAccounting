@@ -29,7 +29,7 @@ public class WarehouseCostingTests
     public void Return_takes_tail_of_lot_and_queue_keeps_the_rest()
     {
         // Lô 10 cái 1.000 + chi phí về sau 120 khi đã bán 4 (rải cho 6 cái còn lại → 20/cái).
-        var lot = TradeRules.LotLayers(10, 1000, [(4m, 120m)]);
+        var lot = TradeRules.LotLayers(10, 1000, [(4m, 120m, 0m)]);
         // Trả lại 2 cái cuối: 2 × (100 + 20) = 240.
         Assert.Equal(240m, TradeRules.TailCost(lot, 0, 2));
         // Trả tiếp 1 cái: 120.
@@ -38,6 +38,29 @@ public class WarehouseCostingTests
         var rest = TradeRules.DropTail(lot, 3);
         Assert.Equal(7m, rest.Sum(x => x.Quantity));
         Assert.Equal(760m, rest.Sum(x => x.Value));
+    }
+
+    [Fact]
+    public void Late_cost_after_partial_return_spreads_only_over_units_still_in_stock()
+    {
+        // Lô 10 cái × 100: bán 3 (đầu lô), trả lại nhà cung cấp 2 theo dòng gốc (cuối lô), rồi chi phí về sau 700 → 5 / 10 vào giá vốn (350),
+        // phần vào kho 350 rải cho 5 cái còn trong kho (vị trí 3 → 8): mỗi cái + 70.
+        var tm = TradeRules.ExpensedPart([[700m]], [5m / 10]);
+        Assert.Equal(350m, tm[0][0]);
+        var lot = TradeRules.LotLayers(10, 1000, [(3m, 350m, 2m)]);
+        Assert.Equal([new CostLayer(3, 300), new CostLayer(5, 850), new CostLayer(2, 200)], lot);
+        // Hàng đợi bỏ 2 cái cuối đã trả: còn 8 cái = 300 + 850.
+        Assert.Equal(1150m, TradeRules.DropTail(lot, 2).Sum(x => x.Value));
+        // Bán tiếp 4 cái sau chi phí: 4 × 170; trả lại thêm 1 cái theo dòng gốc (đã trả 2): cái cuối còn lại 170.
+        Assert.Equal(680m, TradeRules.FifoCost(TradeRules.DropTail(lot, 2), 3, 4, 0));
+        Assert.Equal(170m, TradeRules.TailCost(lot, 2, 1));
+        // Không có phần trả lại: như cũ (rải tới cuối lô).
+        Assert.Equal(TradeRules.LotLayers(10, 1000, [(3m, 350m, 0m)]).Sum(x => x.Value), lot.Sum(x => x.Value));
+        Assert.Equal(2, TradeRules.LotLayers(10, 1000, [(3m, 350m, 0m)]).Count);
+        // Lô đã hết hàng lúc có chi phí (bán 6 + trả 4): chi phí còn sót vào lớp cuối, không mất giá trị.
+        var gone = TradeRules.LotLayers(10, 1000, [(6m, 5m, 4m)]);
+        Assert.Equal(1005m, gone.Sum(x => x.Value));
+        Assert.Equal(10m, gone.Sum(x => x.Quantity));
     }
 
     [Fact]

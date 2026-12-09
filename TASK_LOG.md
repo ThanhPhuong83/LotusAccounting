@@ -1,5 +1,24 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP-GAPS A2: chi phí mua về sau cho dòng nhập FIFO đã trả lại nhà cung cấp một phần
+- Trước: CP vào dòng nhập tính giá nhập trước xuất trước đã có phiếu trả lại theo dòng gốc → lỗi "hạch toán bằng phiếu kế toán"; tính giá xuất kho cũng
+  lỗi nếu phiếu trả lại ghi lùi ngày trước CP.
+- Migration `073_late_cost_returned.sql`: `trade_lines.returned_qty` (dòng CP: số đã trả lại nhà cung cấp theo dòng gốc trước CP — phần cuối lô; nằm trong
+  `sold_qty`).
+- `TradeService.SoldBefore` trả (không còn trong kho, đã trả lại): FIFO = phần hàng đợi đã xuất tới lô (đầu lô, tối đa phần lô còn sau khi trả) + phần cuối lô
+  đã trả lại → phần chi phí của cả hai vào 632 ngay trên CP (như hàng đã bán), phần vào kho chỉ rải cho hàng còn trong kho.
+  `TradeRules.LotLayers(qty, value, [(SoldAt, Value, Returned)])`: chi phí rải cho đoạn (SoldAt, qty − Returned] — trả lại tiếp sau CP lấy cuối lô có chi phí,
+  phần đã trả trước CP không nhận. Bỏ chặn.
+- `LateCosts` chỉ lấy CP hạch toán trước chứng từ đang tính (ngày, số thứ tự): phiếu trả lại / xuất ghi lùi ngày trước CP không nhận chi phí của CP sau đó
+  (trước đây phiếu trả lại ghi lùi ngày lấy cả phần chi phí của CP). CP cũ trở thành lệch → trigger 069 đánh dấu, Tính giá xuất kho dựng lại CP (tách lại phần
+  đã trả vào 632) → tồn kho khớp sổ.
+- Web: chú thích "vào giá vốn" của dòng CP ghi rõ số đã xuất / đã trả lại nhà cung cấp; chi tiết chứng từ trả `returned_qty`.
+- Kiểm thử: `dotnet test` 425/425 (+ `Late_cost_after_partial_return_spreads_only_over_units_still_in_stock`, các bài `LotLayers` cũ thêm phần trả = 0);
+  `npx tsc -b` sạch; live `tests/live/t091.py` mới (bán 3, trả 2 theo dòng gốc, CP 700.000 → 350.000 vào 632 + 350.000 vào kho cho 5 cái, bán 4 × 170.000,
+  trả thêm 1 = 170.000, tồn 0 / 0, trả quá bị chặn; CP trước rồi phiếu trả ghi lùi ngày → 200.000 không nhận chi phí, đánh dấu tính giá, tính giá xuất kho →
+  CP 200.000 vào 632 + 800.000 vào kho, bán 8 × 200.000, tồn 0; tính lại lần nữa không đổi, sổ cái 156 = 0) đạt; t009, t010 (FIFO + CP + trả lại) chạy lại
+  đạt; đã dọn về mốc (không xoá nhật ký). Không chụp ảnh (giao diện chỉ đổi chú thích).
+
 ## 2026-12-09 — Claude — ERP-GAPS A1: tỷ giá ghi sổ tính lại khi xoá / huỷ / bỏ ghi sổ chứng từ ngoại tệ
 - Migration `072_fx_book_state.sql`: bảng `fx_book_state` (đơn vị → `dirty_from` "cần tính lại từ ngày", lần tính lại cuối + người tính); hàm
   `mark_fx_book_dirty` + trigger câu lệnh trên `ledger_entries` (thêm / xoá dòng `currency <> 'VND'`, bảng chuyển tiếp, gom theo đơn vị) và trigger dòng

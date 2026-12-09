@@ -104,12 +104,12 @@ public class TradeCompletionTests
     public void Lot_layers_spread_late_cost_only_over_units_left()
     {
         // Lô 10 cái giá 1.000.000; đã bán 6 khi có chi phí 80.000 (phần vào kho): 4 cái còn lại mỗi cái +20.000.
-        var layers = TradeRules.LotLayers(10, 1_000_000, [(6m, 80_000m)]);
+        var layers = TradeRules.LotLayers(10, 1_000_000, [(6m, 80_000m, 0m)]);
         Assert.Equal([new CostLayer(6, 600_000), new CostLayer(4, 480_000)], layers);
         Assert.Equal(600_000, TradeRules.FifoCost(layers, 0, 6, 0));         // tính lại lần bán trước: không đổi
         Assert.Equal(480_000, TradeRules.FifoCost(layers, 6, 4, 0));
         // Hai chi phí ở hai thời điểm: tổng các lớp đúng bằng lô + chi phí.
-        var two = TradeRules.LotLayers(3, 1_000_000, [(0m, 100_000m), (1m, 50_000m)]);
+        var two = TradeRules.LotLayers(3, 1_000_000, [(0m, 100_000m, 0m), (1m, 50_000m, 0m)]);
         Assert.Equal(1_150_000, two.Sum(x => x.Value));
         Assert.Equal(3, two.Sum(x => x.Quantity));
         Assert.Equal(1_000_000 / 3m + 100_000 / 3m, two[0].Value, 0);

@@ -18,7 +18,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-PINV-ZIP (C3, 09/12/2026): nhập gói hoá đơn mua ZIP / XML + PDF (071 giữ tạm) — giải nén an toàn (ZIP lồng, chặn ZIP bom), ghép PDF ↔ XML,
       PDF chưa ghép tự chọn hoá đơn, XML gốc + PDF thành tệp đính kèm hoá đơn mua khi lập.
   - Còn: gói > 25 MB phải chia nhỏ (giới hạn nginx); chưa đọc PDF để tìm số hoá đơn bên trong (chỉ theo tên / thư mục); chưa nhận tệp RAR / 7z.
-- [ ] ERP-GAPS (A1–A5): ~~A1 tỷ giá ghi sổ tính lại khi xoá / huỷ~~ (xong 09/12/2026, 072); A2 CP về sau cho dòng FIFO đã trả lại một phần;
+- [ ] ERP-GAPS (A1–A5): ~~A1 tỷ giá ghi sổ tính lại khi xoá / huỷ~~ (xong 09/12/2026, 072); ~~A2 CP về sau cho dòng FIFO đã trả lại một phần~~ (xong, 073);
       A3 khấu trừ TTĐB nguyên liệu tự lên 01/TTĐB; A4 lãi phạt trên lãi quá hạn; A5 nhắc nợ 1388 / 136 / trả trước 331.
   - A1 còn: dấu "cần tính lại" theo cả đơn vị (không theo từng tài khoản / loại tiền) — hai chứng từ ngoại tệ cùng ngày vẫn đánh dấu dù không liên quan
     (xem trước không đổi gì thì tự xoá dấu); bút toán huỷ đã sửa tay phải kiểm tra tay.
@@ -48,7 +48,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-DOT2-REST (08/12/2026): chuyển kho mang lô đích danh / giá FIFO, chi phí mua về sau cho hàng đã bán vào 632 ngay,
       trả lại hàng mua theo giá nhập thực tế, HĐĐT USD phát hành thử qua sandbox.
   - Đã làm 08/12: giá xuất theo từng kho (tuỳ chọn đơn vị, migration 015); TM hàng FIFO có dòng gốc lấy đúng phần cuối lô gốc.
-  - Còn: chi phí mua về sau phân bổ cho dòng nhập FIFO đã trả lại một phần → đang chặn (hạch toán bằng phiếu kế toán).
+  - ~~Còn: chi phí mua về sau phân bổ cho dòng nhập FIFO đã trả lại một phần → đang chặn~~ → xong ở ERP-GAPS A2 (073).
 - [x] ERP-DOT3: BCTC B01/B02/B03, cuối kỳ tự động, thuế GTGT, TSCĐ/CCDC, giá thành giản đơn (07/12/2026).
 - [x] ERP-ACC-COMPLETE (08/12/2026): B03 gián tiếp, B09 (bảng số liệu), 4212→4211, khấu hao theo ngày, chứng từ ghi tăng/giảm
       tài sản, thuế suất dòng thuế ghi tay.

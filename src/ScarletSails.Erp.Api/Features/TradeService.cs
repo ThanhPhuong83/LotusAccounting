@@ -565,7 +565,12 @@ public sealed class TradeService(Db db)
         if (def.Kind == TradeKind.PurchaseCost)
         {
             // Phần hàng của dòng nhập đã xuất trước chứng từ chi phí: chi phí tương ứng vào thẳng giá vốn.
-            foreach (var l in lines) l.SoldQty = Math.Clamp(await SoldBefore(conn, tx, companyId, l, h.PostingDate, voucherId, QWh(l.WarehouseId)), 0, l.Quantity);
+            foreach (var l in lines)
+            {
+                var (sold, returned) = await SoldBefore(conn, tx, companyId, l, h.PostingDate, voucherId, QWh(l.WarehouseId));
+                l.SoldQty = Math.Clamp(sold, 0, l.Quantity);
+                l.ReturnedQty = Math.Clamp(returned, 0, l.SoldQty);
+            }
             expensed = TradeRules.ExpensedPart(allocation, lines.Select(l => l.Quantity > 0 ? l.SoldQty / l.Quantity : 0).ToList());
             for (var i = 0; i < lines.Count; i++) lines[i].ExpensedCost = expensed.Sum(r => r[i]);
         }
@@ -601,7 +606,7 @@ public sealed class TradeService(Db db)
                 }
                 else if (l.SourceLineId is not null)
                 {
-                    var lot = await LotOf(conn, tx, l);
+                    var lot = await LotOf(conn, tx, l, h.PostingDate, voucherId);
                     var lq = lot.Sum(x => x.Quantity);
                     l.CostAmount = lq > 0 ? TradeRules.Money(lot.Sum(x => x.Value) * l.Quantity / lq) : l.NetVnd;
                 }
@@ -692,10 +697,11 @@ public sealed class TradeService(Db db)
             await conn.ExecuteAsync("""
                 update trade_lines set amount = @Amount, discount_amount = @DiscountAmount, vat_amount = @VatAmount,
                     unit_cost = @UnitCost, cost_amount = @CostAmount, account = @Account,
-                    net_vnd = @NetVnd, vat_vnd = @VatVnd, extra_cost = @ExtraCost, sold_qty = @SoldQty, expensed_cost = @ExpensedCost
+                    net_vnd = @NetVnd, vat_vnd = @VatVnd, extra_cost = @ExtraCost, sold_qty = @SoldQty, expensed_cost = @ExpensedCost,
+                    returned_qty = @ReturnedQty
                 where id = @id
                 """, new { l.Amount, l.DiscountAmount, l.VatAmount, l.UnitCost, l.CostAmount, l.Account, l.NetVnd, l.VatVnd, l.ExtraCost,
-                    l.SoldQty, l.ExpensedCost, id = r.Id }, tx);
+                    l.SoldQty, l.ExpensedCost, l.ReturnedQty, id = r.Id }, tx);
         }
 
         // ---- Bút toán ----
@@ -898,22 +904,28 @@ public sealed class TradeService(Db db)
 
     private static string Fmt(decimal v) => v.ToString("#,0.###", CultureInfo.GetCultureInfo("vi-VN"));
 
-    /// <summary>Chi phí mua về sau (phần vào kho) đã ghi sổ của các dòng nhập: dòng nhập → (số đã xuất lúc có chi phí, giá trị).</summary>
-    private static async Task<ILookup<long, (decimal SoldAt, decimal Value)>> LateCosts(IDbConnection conn, IDbTransaction tx, long[] lineIds)
-        => (await conn.QueryAsync<(long LineId, decimal SoldAt, decimal Value)>("""
-            select cl.source_line_id, cl.sold_qty, se.value_in
+    /// <summary>
+    /// Chi phí mua về sau (phần vào kho) đã ghi sổ của các dòng nhập, hạch toán trước chứng từ (ngày, số thứ tự) đang tính:
+    /// dòng nhập → (số đã xuất ở đầu lô lúc có chi phí, giá trị, số đã trả lại nhà cung cấp ở cuối lô lúc có chi phí).
+    /// Chứng từ trước chi phí không nhận phần chi phí (kể cả phiếu trả lại hàng mua ghi lùi ngày trước chứng từ chi phí).
+    /// </summary>
+    private static async Task<ILookup<long, (decimal SoldAt, decimal Value, decimal Returned)>> LateCosts(IDbConnection conn, IDbTransaction tx,
+        long[] lineIds, DateTime date, long voucherId)
+        => (await conn.QueryAsync<(long LineId, decimal SoldAt, decimal Value, decimal Returned)>("""
+            select cl.source_line_id, cl.sold_qty - cl.returned_qty, se.value_in, cl.returned_qty
             from stock_entries se join trade_lines cl on cl.id = se.trade_line_id
             where se.voucher_type = 'CP' and cl.source_line_id = any(@lineIds) and se.value_in <> 0
-            """, new { lineIds }, tx)).ToLookup(x => x.LineId, x => (x.SoldAt, x.Value));
+              and (se.posting_date < @date::date or (se.posting_date = @date::date and se.voucher_id < @voucherId))
+            """, new { lineIds, date, voucherId }, tx)).ToLookup(x => x.LineId, x => (x.SoldAt, x.Value, x.Returned));
 
     /// <summary>Các lớp giá của lô (dòng nhập + chi phí mua về sau, hoặc tồn đầu kỳ).</summary>
-    private static async Task<List<CostLayer>> LotOf(IDbConnection conn, IDbTransaction tx, TradeLine l)
+    private static async Task<List<CostLayer>> LotOf(IDbConnection conn, IDbTransaction tx, TradeLine l, DateTime date, long voucherId)
     {
         if (l.SourceLineId is long sid)
         {
             var b = await conn.QuerySingleAsync<CostLayer>(
                 "select quantity as \"Quantity\", cost_amount as \"Value\" from trade_lines where id = @sid", new { sid }, tx);
-            return TradeRules.LotLayers(b.Quantity, b.Value, (await LateCosts(conn, tx, [sid]))[sid]);
+            return TradeRules.LotLayers(b.Quantity, b.Value, (await LateCosts(conn, tx, [sid], date, voucherId))[sid]);
         }
         return [await conn.QuerySingleAsync<CostLayer>(
             "select quantity as \"Quantity\", value as \"Value\" from item_openings where id = @oid", new { oid = l.SourceOpeningId }, tx)];
@@ -931,7 +943,7 @@ public sealed class TradeService(Db db)
     private static async Task<decimal> SpecificCost(IDbConnection conn, IDbTransaction tx, long voucherId, DateTime date, TradeLine l, Dictionary<string, decimal> lotUsed)
     {
         var key = l.SourceLineId is long sid ? $"L{sid}" : $"O{l.SourceOpeningId}";
-        var lot = await LotOf(conn, tx, l);
+        var lot = await LotOf(conn, tx, l, date, voucherId);
         var before = await LotConsumedBefore(conn, tx, l.SourceLineId, l.SourceOpeningId, date, voucherId);
         var used = before + lotUsed.GetValueOrDefault(key);
         lotUsed[key] = lotUsed.GetValueOrDefault(key) + l.Quantity;
@@ -992,7 +1004,7 @@ public sealed class TradeService(Db db)
     {
         var baseLayers = await FifoBaseLayers(conn, tx, companyId, itemId, date, wh);
         var ids = baseLayers.Select(b => b.LineId).Where(id => id > 0).ToArray();
-        var late = await LateCosts(conn, tx, ids);
+        var late = await LateCosts(conn, tx, ids, date, voucherId);
         var returned = await ReturnedBefore(conn, tx, ids, date, voucherId);
         return baseLayers.Select(b =>
         {
@@ -1051,12 +1063,12 @@ public sealed class TradeService(Db db)
         var retBefore = (await ReturnedBefore(conn, tx, [sid], date, voucherId)).GetValueOrDefault(sid) + inVoucher.GetValueOrDefault($"R{sid}");
         var queue = await FifoQueue(conn, tx, companyId, itemId, date, voucherId, wh, inVoucher);
         var consumed = await FifoConsumedBefore(conn, tx, companyId, itemId, date, voucherId, wh) + usedInVoucher;
-        return LotState(sid, quantity, value, (await LateCosts(conn, tx, [sid]))[sid], retBefore, queue, consumed);
+        return LotState(sid, quantity, value, (await LateCosts(conn, tx, [sid], date, voucherId))[sid], retBefore, queue, consumed);
     }
 
     /// <summary>Phần tính của <see cref="FifoLotState"/> khi đã có hàng đợi + số đã tiêu hao (dùng chung cho nhiều dòng cùng mặt hàng / kho).</summary>
     private static (List<CostLayer> Lot, decimal RetBefore, decimal FromLot, decimal Available) LotState(long sid, decimal quantity, decimal value,
-        IEnumerable<(decimal SoldAt, decimal Value)> late, decimal retBefore, List<(long LineId, List<CostLayer> Layers)> queue, decimal consumed)
+        IEnumerable<(decimal SoldAt, decimal Value, decimal Returned)> late, decimal retBefore, List<(long LineId, List<CostLayer> Layers)> queue, decimal consumed)
     {
         var lot = TradeRules.LotLayers(quantity, value, late);
         var total = lot.Sum(x => Math.Max(x.Quantity, 0));
@@ -1089,7 +1101,7 @@ public sealed class TradeService(Db db)
         var fifo = rows.Where(r => r.Method == "fifo").ToList();
         if (fifo.Count == 0) return result;
         var ids = fifo.Select(r => r.Id).ToArray();
-        var late = await LateCosts(conn, tx, ids);
+        var late = await LateCosts(conn, tx, ids, date, vid);
         var returned = await ReturnedBefore(conn, tx, ids, date, vid);
         var none = new Dictionary<string, decimal>();
         foreach (var g in fifo.GroupBy(r => (r.ItemId, Wh: perWh ? r.Wh : null)))
@@ -1103,25 +1115,27 @@ public sealed class TradeService(Db db)
     }
 
     /// <summary>
-    /// Chứng từ chi phí mua về sau: số lượng của dòng nhập nguồn đã xuất trước chứng từ.
-    /// Đích danh: số đã xuất của lô; nhập trước xuất trước: phần lớp đã tiêu hao; bình quân: phần vượt tồn kho hiện có
-    /// (của kho dòng nhập khi tính giá theo từng kho).
+    /// Chứng từ chi phí mua về sau: số lượng của dòng nhập nguồn không còn trong kho trước chứng từ (Sold) và phần trong đó đã trả lại
+    /// nhà cung cấp theo dòng gốc ở cuối lô (Returned — chỉ nhập trước xuất trước).
+    /// Đích danh: số đã xuất / trả lại của lô; nhập trước xuất trước: phần hàng đợi đã xuất tới lô + phần cuối lô đã trả lại;
+    /// bình quân: phần vượt tồn kho hiện có (của kho dòng nhập khi tính giá theo từng kho).
     /// </summary>
-    private static async Task<decimal> SoldBefore(IDbConnection conn, IDbTransaction tx, int companyId, TradeLine l, DateTime date, long voucherId, int? wh)
+    private static async Task<(decimal Sold, decimal Returned)> SoldBefore(IDbConnection conn, IDbTransaction tx, int companyId, TradeLine l,
+        DateTime date, long voucherId, int? wh)
     {
-        if (l.SourceLineId is not long sid) return 0;
-        if (l.Item.IsSpecific) return await LotConsumedBefore(conn, tx, sid, null, date, voucherId);
+        if (l.SourceLineId is not long sid) return (0, 0);
+        if (l.Item.IsSpecific) return (await LotConsumedBefore(conn, tx, sid, null, date, voucherId), 0);
         if (l.Item.IsFifo)
         {
+            // Phần cuối lô đã trả lại nhà cung cấp: chi phí của phần đó vào giá vốn, phần vào kho chỉ rải cho hàng còn lại (LotLayers).
+            var returned = (await ReturnedBefore(conn, tx, [sid], date, voucherId)).GetValueOrDefault(sid);
             var queue = await FifoQueue(conn, tx, companyId, l.Item.Id, date, voucherId, wh, new Dictionary<string, decimal>());
             var idx = queue.FindIndex(g => g.LineId == sid);
-            if (idx < 0) return 0;
+            if (idx < 0) return (returned, returned);
             var ahead = queue.Take(idx).Sum(g => g.Layers.Sum(x => x.Quantity));
-            // Lô đã trả lại nhà cung cấp một phần: phần cuối lô đã đi, rải chi phí về sau theo vị trí xuất sẽ lệch → chặn.
-            if ((await ReturnedBefore(conn, tx, [sid], date, voucherId)).GetValueOrDefault(sid) > 0)
-                throw new ErpException($"Dòng nhập {l.Item.Code} (tính giá nhập trước xuất trước) đã trả lại nhà cung cấp một phần: không phân bổ " +
-                                       "chi phí mua về sau cho dòng này được — hạch toán chi phí bằng phiếu kế toán (Nợ 632 hoặc 156) hoặc chọn dòng nhập khác.");
-            return await FifoConsumedBefore(conn, tx, companyId, l.Item.Id, date, voucherId, wh) - ahead;
+            var left = queue[idx].Layers.Sum(x => x.Quantity);
+            var sold = Math.Clamp(await FifoConsumedBefore(conn, tx, companyId, l.Item.Id, date, voucherId, wh) - ahead, 0, Math.Max(left, 0));
+            return (sold + returned, returned);
         }
         var stock = await conn.ExecuteScalarAsync<decimal>("""
             select coalesce((select sum(quantity) from item_openings where company_id = @companyId and item_id = @itemId
@@ -1130,7 +1144,7 @@ public sealed class TradeService(Db db)
                              and (@wh::int is null or warehouse_id = @wh)
                              and (posting_date < @date::date or (posting_date = @date::date and voucher_id < @voucherId))), 0)
             """, new { companyId, itemId = l.Item.Id, wh, date, voucherId }, tx);
-        return l.Quantity - Math.Max(stock, 0);
+        return (l.Quantity - Math.Max(stock, 0), 0);
     }
 
     /// <summary>Lô (dòng nhập / tồn đầu kỳ) mà các dòng của chứng từ chỉ ra.</summary>

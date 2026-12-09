@@ -141,8 +141,10 @@ public sealed record TradeLine(
     public decimal VatVnd { get; set; }
     /// <summary>Chi phí mua phân bổ vào dòng (VND) — cộng vào giá nhập kho.</summary>
     public decimal ExtraCost { get; set; }
-    /// <summary>Chứng từ chi phí mua về sau: số lượng dòng nguồn đã xuất trước chứng từ, phần chi phí vào thẳng giá vốn.</summary>
+    /// <summary>Chứng từ chi phí mua về sau: số lượng dòng nguồn không còn trong kho trước chứng từ (đã xuất + đã trả lại), phần chi phí vào thẳng giá vốn.</summary>
     public decimal SoldQty { get; set; }
+    /// <summary>Phần của <see cref="SoldQty"/> là hàng nhập trước xuất trước đã trả lại nhà cung cấp theo dòng gốc (phần cuối lô).</summary>
+    public decimal ReturnedQty { get; set; }
     public decimal ExpensedCost { get; set; }
     /// <summary>Dòng nguồn: dòng hoá đơn gốc (trả lại), dòng nhập được cộng chi phí (CP) hoặc lô xuất đích danh.</summary>
     public long? SourceLineId { get; init; }
@@ -429,20 +431,26 @@ public static class TradeRules
         }).ToArray()).ToArray();
 
     /// <summary>
-    /// Các lớp giá của một lô (dòng nhập) có chi phí mua về sau: chi phí (phần vào kho) chỉ rải cho các đơn vị còn lại
-    /// sau số đã xuất lúc có chi phí (<c>SoldAt</c>) — đơn vị xuất trước đó giữ giá cũ (phần của chúng đã vào giá vốn).
+    /// Các lớp giá của một lô (dòng nhập) có chi phí mua về sau: chi phí (phần vào kho) chỉ rải cho các đơn vị còn trong kho lúc có chi phí —
+    /// sau số đã xuất ở đầu lô (<c>SoldAt</c>) và trước phần cuối lô đã trả lại nhà cung cấp theo dòng gốc (<c>Returned</c>, nhập trước xuất
+    /// trước). Đơn vị đã xuất / đã trả lại trước đó giữ giá cũ (phần chi phí của chúng đã vào giá vốn).
     /// Giá trị luỹ kế tại các điểm chia làm tròn đồng rồi lấy hiệu, nên tổng các lớp đúng bằng giá trị lô + chi phí.
     /// </summary>
-    public static List<CostLayer> LotLayers(decimal qty, decimal value, IEnumerable<(decimal SoldAt, decimal Value)> extras)
+    public static List<CostLayer> LotLayers(decimal qty, decimal value, IEnumerable<(decimal SoldAt, decimal Value, decimal Returned)> extras)
     {
         if (qty <= 0) return [new CostLayer(qty, value + extras.Sum(e => e.Value))];
-        var ex = extras.Where(e => e.Value != 0).Select(e => (SoldAt: Math.Clamp(e.SoldAt, 0, qty), e.Value)).ToList();
-        // Chi phí đến khi lô đã xuất hết (phần vào kho thường bằng 0): At(qty) vẫn cộng đủ, lớp cuối nhận — không mất giá trị.
+        var ex = extras.Where(e => e.Value != 0).Select(e =>
+        {
+            var start = Math.Clamp(e.SoldAt, 0, qty);
+            var end = qty - Math.Clamp(e.Returned, 0, qty);
+            // Chi phí đến khi lô không còn hàng (phần vào kho thường bằng 0): At(qty) vẫn cộng đủ, lớp cuối nhận — không mất giá trị.
+            return end <= start ? (Start: qty, End: qty, e.Value) : (Start: start, End: end, e.Value);
+        }).ToList();
         if (ex.Count == 0) return [new CostLayer(qty, value)];
-        decimal At(decimal x) => x >= qty
-            ? value + ex.Sum(e => e.Value)
-            : Money(value * x / qty + ex.Sum(e => x > e.SoldAt ? e.Value * (x - e.SoldAt) / (qty - e.SoldAt) : 0));
-        var points = ex.Select(e => e.SoldAt).Where(p => p > 0).Append(0).Append(qty).Distinct().Order().ToList();
+        static decimal Part((decimal Start, decimal End, decimal Value) e, decimal x)
+            => x <= e.Start ? 0 : x >= e.End ? e.Value : e.Value * (x - e.Start) / (e.End - e.Start);
+        decimal At(decimal x) => x >= qty ? value + ex.Sum(e => e.Value) : Money(value * x / qty + ex.Sum(e => Part(e, x)));
+        var points = ex.SelectMany(e => new[] { e.Start, e.End }).Where(p => p > 0 && p < qty).Append(0).Append(qty).Distinct().Order().ToList();
         var layers = new List<CostLayer>();
         for (var k = 0; k + 1 < points.Count; k++)
             layers.Add(new CostLayer(points[k + 1] - points[k], At(points[k + 1]) - At(points[k])));

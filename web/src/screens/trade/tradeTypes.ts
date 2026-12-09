@@ -113,8 +113,10 @@ export type TradeLine = {
   vat_vnd?: number;
   /** Chi phí mua phân bổ vào giá nhập (VND). */
   extra_cost?: number;
-  /** Chi phí mua về sau: số lượng dòng nhập đã xuất trước chứng từ và phần chi phí vào thẳng giá vốn. */
+  /** Chi phí mua về sau: số lượng dòng nhập không còn trong kho trước chứng từ (đã xuất + đã trả lại) và phần chi phí vào thẳng giá vốn. */
   sold_qty?: number;
+  /** Phần của sold_qty đã trả lại nhà cung cấp theo dòng gốc (hàng nhập trước xuất trước). */
+  returned_qty?: number;
   expensed_cost?: number;
   /** Hoá đơn mua hàng nhập khẩu (VND): null = tự tính theo tờ khai, có số = ghi tay theo tờ khai hải quan. */
   customs_value?: number | null;

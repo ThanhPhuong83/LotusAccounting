@@ -114,8 +114,9 @@
   Giá = `CumulativeValue(đã tiêu+SL) − CumulativeValue(đã tiêu)`. CK (FIFO) lấy giá đơn vị kế tiếp, không tính là tiêu hao.
 - CP: dòng = bản sao dòng gốc, `stock_entries` chỉ giá trị (qty 0) = phần VÀO KHO; thuế chi phí lưu `voucher_lines.vat_rate/vat_base`
   → bảng kê qua truy vấn thuế ghi tay. Từ 010: `sold_qty` = SL dòng nguồn đã xuất trước CP (`SoldBefore`), `expensed_cost` = phần
-  vào 632 (`TradeRules.ExpensedPart`); lô/lớp FIFO dùng `TradeRules.LotLayers(qty, value, [(sold_qty, value_in)])` — chi phí chỉ rải
-  cho đơn vị sau sold_qty, nên tính lại lần bán trước KHÔNG đổi (đừng quay về cộng cả chi phí vào lớp: sẽ trùng với 632).
+  vào 632 (`TradeRules.ExpensedPart`); lô/lớp FIFO dùng `TradeRules.LotLayers(qty, value, [(sold_qty − returned_qty, value_in, returned_qty)])` — chi phí
+  chỉ rải cho đơn vị sau phần đã xuất và trước phần cuối lô đã trả lại (073), nên tính lại lần bán trước KHÔNG đổi (đừng quay về cộng cả chi phí vào lớp:
+  sẽ trùng với 632). `LateCosts` chỉ lấy CP trước chứng từ đang tính (ngày, id) — chứng từ trước CP không nhận chi phí.
   `sold_qty` chỉ phụ thuộc số lượng → Tính lại giá vốn dựng lại CP trước khi tính bình quân.
 - TM: giá trị kho = đích danh / FIFO / giá dòng MH gốc (bình quân) / tiền hàng (bình quân không gốc); chênh lệch với NetVnd vào 632.
 - Lô đích danh theo kho: view `lot_moves` (nhập lô + CK vào đã ghi sổ − CK ra − xuất có lô, kể cả nháp); `EnsureLotBalances`
@@ -164,7 +165,8 @@
 - **Giá theo kho**: `TradeService.CostByWarehouse` đọc `companies.cost_by_warehouse`; khoá tính giá `(item, wh)` (tính chung: `(item, 0)`).
   `fixedAvg` của tính lại tháng là `Dictionary<(Item, Wh), decimal>`; theo kho dùng `MonthlyAverageByWarehouse` (CK đến tính theo giá kho đi, lặp).
   FIFO theo kho: lớp gồm CK đến kho đó, tiêu hao gồm CK đi. TM có dòng gốc (FIFO) không nằm trong tiêu hao hàng đợi
-  (`FifoConsumedBefore` loại), lô gốc bị `DropTail` phần đã trả. CP vào dòng FIFO đã trả lại một phần: chặn.
+  (`FifoConsumedBefore` loại), lô gốc bị `DropTail` phần đã trả. CP vào dòng FIFO đã trả lại một phần: `sold_qty` gồm cả phần trả (vào 632),
+  `returned_qty` ghi phần trả để LotLayers bỏ đoạn cuối lô (073).
   Số còn trả lại được theo dòng gốc (FIFO / đích danh) chỉ tính ở `TradeService.ReturnableAsync` / `FifoLotState` — dùng chung cho màn chọn
   (`source-lines?type=TM&date=` trả `available`) và lúc lưu (`FifoReturnCost`); đổi quy tắc thì sửa một chỗ.
 - **Thư**: `Infrastructure/Mailer.cs` (System.Net.Mail, STARTTLS, đính kèm), `mail_settings.password_env`; `CrmReminderWorker`

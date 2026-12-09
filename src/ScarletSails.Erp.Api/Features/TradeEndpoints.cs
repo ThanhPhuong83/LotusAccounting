@@ -295,7 +295,7 @@ public static class TradeEndpoints
                        t.warehouse_id, w.code as warehouse_code, t.to_warehouse_id, w2.code as to_warehouse_code,
                        t.description, t.quantity, t.unit_price, t.amount, t.discount_rate, t.discount_amount, t.vat_rate, t.vat_amount,
                        t.unit_cost, t.cost_amount, t.account, t.job_id, j.code as job_code, t.order_line_id,
-                       t.net_vnd, t.vat_vnd, t.extra_cost, t.sold_qty, t.expensed_cost, i.cost_method, t.source_line_id, t.source_opening_id,
+                       t.net_vnd, t.vat_vnd, t.extra_cost, t.sold_qty, t.returned_qty, t.expensed_cost, i.cost_method, t.source_line_id, t.source_opening_id,
                        t.customs_value, t.import_rate, t.import_tax, t.excise_rate, t.excise_tax, t.env_tax, t.import_vat, t.export_rate, t.export_tax,
                        sv.voucher_no as source_voucher_no, sv.voucher_type as source_voucher_type, st.quantity as source_quantity,
                        case when t.source_opening_id is not null then 'Tồn đầu kỳ' ||

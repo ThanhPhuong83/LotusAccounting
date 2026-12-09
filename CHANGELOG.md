@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-09 — Chi phí mua về sau cho lô hàng đã trả lại một phần
+- Hàng tính giá **nhập trước xuất trước** đã trả lại nhà cung cấp một phần theo hoá đơn mua gốc nay vẫn lập được **chứng từ chi phí mua hàng về sau**
+  (cước, bốc xếp…) cho hoá đơn đó — trước đây phần mềm báo lỗi và phải hạch toán bằng phiếu kế toán.
+- Phần chi phí của số hàng đã bán và đã trả lại vào thẳng giá vốn; phần còn lại cộng vào giá của số hàng còn trong kho, nên lần bán / trả lại sau đó lấy
+  đúng giá mới. Phiếu trả lại ghi lùi ngày trước chứng từ chi phí không bị cộng chi phí; chạy Tính giá xuất kho là số liệu khớp lại.
+
 ## 2026-12-09 — Tỷ giá ghi sổ: nhắc tính lại khi xoá, huỷ chứng từ ngoại tệ
 - Đơn vị dùng **tỷ giá ghi sổ**: khi xoá, bỏ ghi sổ, ghi sổ lùi ngày hoặc lập bút toán huỷ chứng từ ngoại tệ có ngày trước các chứng từ ngoại tệ khác,
   phần mềm ghi nhớ "cần tính lại từ ngày …" và hỏi ngay có muốn xem trước, tính lại không (bấm **Để sau** cũng được).
