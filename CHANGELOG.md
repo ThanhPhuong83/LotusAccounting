@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-09 — Hoá đơn bán / mua hàng định kỳ
+- Màn **Chứng từ định kỳ** có thêm loại **Hoá đơn bán hàng** và **Hoá đơn mua hàng**: chọn khách hàng / nhà cung cấp, TK công nợ, dòng hàng (mặt hàng /
+  dịch vụ, kho, số lượng, đơn giá, chiết khấu, thuế suất — chọn mặt hàng lấy sẵn giá bán / giá mua, thuế suất), loại tiền và tỷ giá như mẫu khác.
+- Lập theo kỳ (bấm tay hoặc tự lập) qua đúng nghiệp vụ hoá đơn: giá vốn, xuất / nhập kho, thuế GTGT, hạn thanh toán = ngày lập + số ngày nợ của đối tượng,
+  hoá đơn bán ghi sổ có kiểm hạn mức nợ; kho không đủ hàng hoặc vượt hạn mức → kỳ báo lỗi rõ ràng, không lập dở.
+- Hoá đơn bán: ngày hoá đơn = ngày lập (hoá đơn điện tử phát hành ở màn Hoá đơn bán hàng). Hoá đơn mua: mặc định để nháp, số / ngày hoá đơn của nhà cung
+  cấp nhập khi nhận hoá đơn.
+- Tạo mẫu từ hoá đơn bán / mua có sẵn: chép khách hàng / nhà cung cấp và dòng hàng.
+
 ## 2026-12-09 — Chứng từ định kỳ ngoại tệ
 - Mẫu chứng từ định kỳ có **Loại tiền** (VND hoặc ngoại tệ): số tiền dòng là nguyên tệ; **Tỷ giá mỗi kỳ** chọn một trong ba: tỷ giá danh mục gần nhất
   đến ngày lập, tỷ giá ghi sổ bình quân của quỹ / tài khoản (phiếu chi, giấy báo nợ chi từ quỹ / tài khoản ngoại tệ), hoặc tỷ giá cố định.

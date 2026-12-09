@@ -17,10 +17,15 @@ type Tpl = {
 };
 type Due = { template_id: number; name: string; voucher_type: string; period: string; period_label: string; date: string; amount: number; auto_post: boolean; currency: string };
 type Line = { debit_account: string | null; credit_account: string | null; amount: number | null; description: string; partner_id: number | null; job_id: number | null };
+/** Dòng hàng của mẫu hoá đơn bán / mua định kỳ. */
+type ItemLine = {
+  item_id: number | null; warehouse_id: number | null; description: string; quantity: number | null; unit_price: number | null; discount_rate: number | null;
+  vat_rate: number | null; account: string | null; job_id: number | null;
+};
 type Edit = {
   id: number | null; name: string; voucher_type: string; partner_id: number | null; contact_person: string; description: string; header_account: string | null;
   bank_account_id: number | null; frequency: string; day_of_month: number; start_date: string; end_date: string | null; auto_post: boolean; is_active: boolean;
-  auto_generate: boolean; currency: string; rate_mode: string; fixed_rate: number | null; lines: Line[];
+  auto_generate: boolean; currency: string; rate_mode: string; fixed_rate: number | null; lines: Line[]; items: ItemLine[];
 };
 type GenResult = { template_id: number; period: string; period_label: string | null; ok: boolean; message: string; voucher_no: string | null };
 type Run = {
@@ -28,7 +33,17 @@ type Run = {
   total_amount_vnd: number | null; exchange_rate: number | null; currency: string | null;
 };
 
-const TYPE: Record<string, string> = { PT: 'Phiếu thu', PC: 'Phiếu chi', BC: 'Giấy báo có', BN: 'Giấy báo nợ', PK: 'Phiếu kế toán' };
+const TYPE: Record<string, string> = {
+  PT: 'Phiếu thu', PC: 'Phiếu chi', BC: 'Giấy báo có', BN: 'Giấy báo nợ', PK: 'Phiếu kế toán', HD: 'Hoá đơn bán hàng', MH: 'Hoá đơn mua hàng',
+};
+const isTrade = (t: string) => t === 'HD' || t === 'MH';
+const VAT_OPTS: ComboOption[] = [{ value: '10', label: '10%' }, { value: '8', label: '8%' }, { value: '5', label: '5%' }, { value: '0', label: '0%' }];
+const blankItem = (): ItemLine => ({ item_id: null, warehouse_id: null, description: '', quantity: 1, unit_price: null, discount_rate: null, vat_rate: null, account: null, job_id: null });
+/** Tiền dòng hàng sau chiết khấu, cộng thuế GTGT (ước tính theo mẫu). */
+const itemTotal = (l: ItemLine) => {
+  const net = (l.quantity ?? 0) * (l.unit_price ?? 0) * (1 - (l.discount_rate ?? 0) / 100);
+  return Math.round((net * (1 + (l.vat_rate ?? 0) / 100)) * 100) / 100;
+};
 const FREQ: Record<string, string> = { monthly: 'Hàng tháng', quarterly: 'Hàng quý', yearly: 'Hàng năm' };
 const dueKey = (d: { template_id: number; period: string }) => `${d.template_id}|${d.period}`;
 /** Cách lấy tỷ giá mỗi kỳ của mẫu ngoại tệ ("book" chỉ cho phiếu chi / giấy báo nợ — chi ra từ quỹ, tài khoản ngoại tệ). */
@@ -51,7 +66,7 @@ function blank(): Edit {
     id: null, name: '', voucher_type: 'PK', partner_id: null, contact_person: '', description: '{ky}', header_account: null, bank_account_id: null,
     frequency: 'monthly', day_of_month: 0, start_date: new Date(t.getFullYear(), t.getMonth(), 1).toISOString().slice(0, 10), end_date: null, auto_post: true, is_active: true, auto_generate: true,
     currency: 'VND', rate_mode: 'day', fixed_rate: null,
-    lines: [{ debit_account: null, credit_account: null, amount: null, description: '', partner_id: null, job_id: null }],
+    lines: [{ debit_account: null, credit_account: null, amount: null, description: '', partner_id: null, job_id: null }], items: [blankItem()],
   };
 }
 
@@ -61,6 +76,10 @@ export function RecurringVoucherScreen() {
   const banks = useCatalog('bank-accounts');
   const jobs = useCatalog('jobs');
   const currencies = useCatalog('currencies');
+  const itemsCat = useCatalog('items');
+  const warehouses = useCatalog('warehouses');
+  const itemOpts = useMemo<ComboOption[]>(() => itemsCat.filter((x) => x.is_active).map((x) => ({ value: String(x.id), code: x.code, label: x.name })), [itemsCat]);
+  const whOpts = useMemo<ComboOption[]>(() => warehouses.filter((w) => w.is_active).map((w) => ({ value: String(w.id), code: w.code, label: w.name })), [warehouses]);
   const curOpts = useMemo(() => currencies.filter((c) => c.kind !== 'gold'), [currencies]);
   const accOpts = useMemo<ComboOption[]>(() => accounts.filter((a) => a.is_detail && a.is_active).map((a) => ({ value: a.code, code: a.code, label: a.name })), [accounts]);
   const cashOpts = useMemo(() => accOpts.filter((a) => a.value.startsWith('111')), [accOpts]);
@@ -98,7 +117,8 @@ export function RecurringVoucherScreen() {
     try {
       const d = await get<Edit & { start_date: string; end_date: string | null; lines: Line[] }>(`/voucher-templates/${id}`);
       setEdit({ ...d, contact_person: d.contact_person ?? '', description: d.description ?? '', start_date: d.start_date.slice(0, 10), end_date: d.end_date?.slice(0, 10) ?? null,
-        lines: d.lines.map((l) => ({ ...l, description: l.description ?? '' })) });
+        lines: d.lines.length ? d.lines.map((l) => ({ ...l, description: l.description ?? '' })) : blank().lines,
+        items: d.items?.length ? d.items.map((l) => ({ ...l, description: l.description ?? '' })) : [blankItem()] });
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -107,7 +127,12 @@ export function RecurringVoucherScreen() {
     if (!edit) return;
     setBusy(true);
     try {
-      const body = { ...edit, lines: edit.lines.filter((l) => l.amount).map((l) => ({ ...l, amount: l.amount ?? 0 })) };
+      const trade = isTrade(edit.voucher_type);
+      const body = {
+        ...edit,
+        lines: trade ? [] : edit.lines.filter((l) => l.amount).map((l) => ({ ...l, amount: l.amount ?? 0 })),
+        items: trade ? edit.items.filter((l) => l.item_id && l.quantity).map((l) => ({ ...l, description: l.description || null })) : [],
+      };
       const url = edit.id ? `/voucher-templates/${edit.id}` : '/voucher-templates';
       const r = edit.id ? await put<{ id: number; auto: GenResult[] }>(url, body) : await post<{ id: number; auto: GenResult[] }>(url, body);
       const made = r.auto.filter((x) => x.ok);
@@ -273,22 +298,26 @@ export function RecurringVoucherScreen() {
       {fromNo !== null && (
         <Dialog title="Tạo mẫu từ chứng từ có sẵn" onClose={() => setFromNo(null)} width={440}
           footer={<><button className="btn" onClick={() => setFromNo(null)}>Đóng</button><button className="btn btn-primary" disabled={!fromNo} onClick={fromVoucher}>Tạo mẫu</button></>}>
-          <div className="muted small" style={{ marginBottom: 8 }}>Nhập số phiếu thu, phiếu chi, giấy báo có / nợ hoặc phiếu kế toán đã lập. Mẫu chép đầu phiếu và các dòng hạch toán, lặp lại hàng tháng từ tháng sau.</div>
+          <div className="muted small" style={{ marginBottom: 8 }}>Nhập số phiếu thu, phiếu chi, giấy báo có / nợ, phiếu kế toán, hoá đơn bán hoặc hoá đơn mua đã lập. Mẫu chép đầu phiếu
+            và các dòng hạch toán / dòng hàng, lặp lại hàng tháng từ tháng sau.</div>
           <input className="inp" autoFocus value={fromNo} placeholder="VD: PK26030001" onChange={(e) => setFromNo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && fromVoucher()} />
         </Dialog>
       )}
 
       {edit && (
-        <Dialog title={edit.id ? 'Sửa mẫu chứng từ định kỳ' : 'Thêm mẫu chứng từ định kỳ'} onClose={() => setEdit(null)} width={980}
+        <Dialog title={edit.id ? 'Sửa mẫu chứng từ định kỳ' : 'Thêm mẫu chứng từ định kỳ'} onClose={() => setEdit(null)} width={isTrade(edit.voucher_type) ? 1200 : 980}
           footer={<><button className="btn" onClick={() => setEdit(null)}>Đóng</button><button className="btn btn-primary" disabled={busy} onClick={save}>Lưu mẫu</button></>}>
           <div style={{ display: 'grid', gridTemplateColumns: '120px minmax(0, 1fr) 120px minmax(0, 1fr)', gap: '8px 12px', alignItems: 'center' }}>
             <label>Tên mẫu</label><input className="inp" value={edit.name} placeholder="VD: Tiền thuê văn phòng" onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
             <label>Loại chứng từ</label>
             <select className="inp" value={edit.voucher_type} onChange={(e) => setEdit({ ...edit, voucher_type: e.target.value,
-              rate_mode: edit.rate_mode === 'book' && e.target.value !== 'PC' && e.target.value !== 'BN' ? 'day' : edit.rate_mode })}>
+              rate_mode: edit.rate_mode === 'book' && e.target.value !== 'PC' && e.target.value !== 'BN' ? 'day' : edit.rate_mode,
+              // Hoá đơn mua: mặc định để nháp — số / ngày hoá đơn của nhà cung cấp nhập khi nhận hoá đơn rồi mới ghi sổ.
+              auto_post: e.target.value === 'MH' && edit.voucher_type !== 'MH' ? false : edit.auto_post,
+              header_account: isTrade(e.target.value) !== isTrade(edit.voucher_type) ? null : edit.header_account })}>
               {Object.entries(TYPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
-            <label>Đối tượng</label>
+            <label>{edit.voucher_type === 'HD' ? 'Khách hàng' : edit.voucher_type === 'MH' ? 'Nhà cung cấp' : 'Đối tượng'}</label>
             <Combo value={edit.partner_id ? String(edit.partner_id) : null} options={partnerOpts} allowClear dropdownWidth={420} onChange={(v) => setEdit({ ...edit, partner_id: v ? Number(v) : null })} />
             {edit.voucher_type === 'BC' || edit.voucher_type === 'BN' ? (<>
               <label>Tài khoản NH</label>
@@ -301,11 +330,15 @@ export function RecurringVoucherScreen() {
             </>) : edit.voucher_type === 'PT' || edit.voucher_type === 'PC' ? (<>
               <label>TK tiền mặt</label>
               <Combo value={edit.header_account ?? '1111'} options={cashOpts} showValue onChange={(v) => setEdit({ ...edit, header_account: v })} />
+            </>) : isTrade(edit.voucher_type) ? (<>
+              <label>TK công nợ</label>
+              <Combo value={edit.header_account} options={accOpts.filter((a) => a.value.startsWith(edit.voucher_type === 'HD' ? '131' : '331'))} showValue allowClear
+                placeholder={edit.voucher_type === 'HD' ? '131' : '331'} onChange={(v) => setEdit({ ...edit, header_account: v })} />
             </>) : (<><span /><span /></>)}
             <label>Diễn giải</label>
             <input className="inp" value={edit.description} title="{ky} = tháng 03/2026 / quý 1/2026 / năm 2026; {thang} = 03/2026; {nam} = 2026"
               onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
-            <label>Người nộp / nhận</label><input className="inp" value={edit.contact_person} onChange={(e) => setEdit({ ...edit, contact_person: e.target.value })} />
+            <label>{isTrade(edit.voucher_type) ? 'Người liên hệ' : 'Người nộp / nhận'}</label><input className="inp" value={edit.contact_person} onChange={(e) => setEdit({ ...edit, contact_person: e.target.value })} />
             <label>Loại tiền</label>
             <select className="inp" value={edit.currency} onChange={(e) => setEdit({ ...edit, currency: e.target.value,
               rate_mode: e.target.value !== 'VND' && edit.currency === 'VND' ? defaultRateMode(edit.voucher_type) : edit.rate_mode })}>
@@ -345,36 +378,78 @@ export function RecurringVoucherScreen() {
           </div>
           <div className="muted small" style={{ margin: '8px 0 4px' }}>
             Diễn giải có thể dùng <b>{'{ky}'}</b> (tháng 03/2026, quý 1/2026, năm 2026), <b>{'{thang}'}</b>, <b>{'{nam}'}</b> — tự điền theo kỳ khi lập.
-            {edit.voucher_type !== 'PK' && ' Phiếu thu / báo có chỉ nhập TK Có, phiếu chi / báo nợ chỉ nhập TK Nợ (TK tiền lấy ở đầu phiếu).'}
+            {!isTrade(edit.voucher_type) && edit.voucher_type !== 'PK' && ' Phiếu thu / báo có chỉ nhập TK Có, phiếu chi / báo nợ chỉ nhập TK Nợ (TK tiền lấy ở đầu phiếu).'}
+            {edit.voucher_type === 'HD' && ' Hoá đơn bán: ngày hoá đơn = ngày lập, hạn thanh toán theo số ngày nợ của khách; ghi sổ có kiểm hạn mức nợ; hoá đơn điện tử phát hành ở màn Hoá đơn bán hàng.'}
+            {edit.voucher_type === 'MH' && ' Hoá đơn mua: số / ngày hoá đơn của nhà cung cấp để trống — nhập khi nhận hoá đơn (nên để nháp, nhập xong mới ghi sổ).'}
             {edit.auto_generate && ' Tự lập: chứng từ đứng tên người lưu mẫu, lập từ kỳ có ngày lập hôm nay trở đi — kỳ trước đó lập ở mục Đến hạn lập.'}
             {edit.currency !== 'VND' && ` Mẫu ${edit.currency}: số tiền dòng là nguyên tệ; mỗi kỳ lấy ${RATE_HINT[edit.rate_mode] ?? ''}; kỳ chưa có tỷ giá sẽ báo lỗi để bổ sung.`}
           </div>
-          <table className="plain-table">
-            <thead><tr><th style={{ width: 28 }}>#</th><th>Diễn giải dòng</th><th style={{ width: 150 }}>TK Nợ</th><th style={{ width: 150 }}>TK Có</th>
-              <th className="r" style={{ width: 130 }}>Số tiền{edit.currency !== 'VND' ? ` (${edit.currency})` : ''}</th><th style={{ width: 170 }}>Đối tượng</th><th style={{ width: 130 }}>Vụ việc</th><th style={{ width: 32 }} /></tr></thead>
-            <tbody>
-              {edit.lines.map((l, i) => {
-                const set = (p: Partial<Line>) => setEdit({ ...edit, lines: edit.lines.map((x, k) => (k === i ? { ...x, ...p } : x)) });
-                const debitLocked = edit.voucher_type === 'PT' || edit.voucher_type === 'BC';
-                const creditLocked = edit.voucher_type === 'PC' || edit.voucher_type === 'BN';
-                return (
-                  <tr key={i}>
-                    <td>{i + 1}</td>
-                    <td><input className="inp" value={l.description} onChange={(e) => set({ description: e.target.value })} /></td>
-                    <td>{debitLocked ? <span className="muted small">TK tiền</span> : <Combo value={l.debit_account} options={accOpts} showValue dropdownWidth={360} onChange={(v) => set({ debit_account: v })} />}</td>
-                    <td>{creditLocked ? <span className="muted small">TK tiền</span> : <Combo value={l.credit_account} options={accOpts} showValue dropdownWidth={360} onChange={(v) => set({ credit_account: v })} />}</td>
-                    <td><MoneyInput value={l.amount} decimals={edit.currency === 'VND' ? 0 : 2} onChange={(v) => set({ amount: v })} /></td>
-                    <td><Combo value={l.partner_id ? String(l.partner_id) : null} options={partnerOpts} showValue allowClear dropdownWidth={380} onChange={(v) => set({ partner_id: v ? Number(v) : null })} /></td>
-                    <td><Combo value={l.job_id ? String(l.job_id) : null} options={jobOpts} showValue allowClear dropdownWidth={320} onChange={(v) => set({ job_id: v ? Number(v) : null })} /></td>
-                    <td><button className="icon-btn" title="Bỏ dòng" onClick={() => setEdit({ ...edit, lines: edit.lines.filter((_, k) => k !== i) })}><Trash2 size={13} /></button></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <button className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setEdit({ ...edit, lines: [...edit.lines, { debit_account: null, credit_account: null, amount: null, description: '', partner_id: null, job_id: null }] })}>
-            <Plus size={12} /> Thêm dòng</button>
-          <span className="muted small" style={{ marginLeft: 10 }}>Tổng: {money(edit.lines.reduce((s, l) => s + (l.amount ?? 0), 0), edit.currency)}</span>
+          {isTrade(edit.voucher_type) ? (<>
+            <table className="plain-table">
+              <thead><tr><th style={{ width: 28 }}>#</th><th style={{ width: 160 }}>Mặt hàng / dịch vụ</th><th style={{ minWidth: 200 }}>Diễn giải</th><th style={{ width: 110 }}>Kho</th>
+                <th className="r" style={{ width: 72 }}>Số lượng</th><th className="r" style={{ width: 110 }}>Đơn giá{edit.currency !== 'VND' ? ` (${edit.currency})` : ''}</th>
+                <th className="r" style={{ width: 56 }}>CK %</th><th style={{ width: 80 }}>Thuế suất</th><th className="r" style={{ width: 110 }}>Gồm thuế</th>
+                <th style={{ width: 110 }}>Vụ việc</th><th style={{ width: 32 }} /></tr></thead>
+              <tbody>
+                {edit.items.map((l, i) => {
+                  const set = (p: Partial<ItemLine>) => setEdit({ ...edit, items: edit.items.map((x, k) => (k === i ? { ...x, ...p } : x)) });
+                  return (
+                    <tr key={i}>
+                      <td>{i + 1}</td>
+                      <td><Combo value={l.item_id ? String(l.item_id) : null} options={itemOpts} showValue dropdownWidth={380} onChange={(v) => {
+                        // Chọn mặt hàng: lấy sẵn giá bán / giá mua và thuế suất của mặt hàng (VND).
+                        const it = itemsCat.find((x) => String(x.id) === v);
+                        set({ item_id: v ? Number(v) : null, ...(it ? {
+                          unit_price: l.unit_price ?? (edit.currency === 'VND' ? (edit.voucher_type === 'HD' ? it.sale_price : it.purchase_price) || null : null),
+                          vat_rate: l.vat_rate ?? it.vat_rate,
+                        } : {}) });
+                      }} /></td>
+                      <td><input className="inp" value={l.description} placeholder="theo tên hàng · {ky}" onChange={(e) => set({ description: e.target.value })} /></td>
+                      <td><Combo value={l.warehouse_id ? String(l.warehouse_id) : null} options={whOpts} allowClear placeholder="mặc định" dropdownWidth={260}
+                        onChange={(v) => set({ warehouse_id: v ? Number(v) : null })} /></td>
+                      <td><MoneyInput value={l.quantity} decimals={3} onChange={(v) => set({ quantity: v })} /></td>
+                      <td><MoneyInput value={l.unit_price} decimals={edit.currency === 'VND' ? 0 : 2} onChange={(v) => set({ unit_price: v })} /></td>
+                      <td><MoneyInput value={l.discount_rate} decimals={2} onChange={(v) => set({ discount_rate: v })} /></td>
+                      <td><Combo value={l.vat_rate == null ? null : String(Number(l.vat_rate))} options={VAT_OPTS} allowClear placeholder="KCT" dropdownWidth={120}
+                        onChange={(v) => set({ vat_rate: v === null ? null : Number(v) })} /></td>
+                      <td className="r">{l.item_id && l.quantity ? money(itemTotal(l), edit.currency) : ''}</td>
+                      <td><Combo value={l.job_id ? String(l.job_id) : null} options={jobOpts} showValue allowClear dropdownWidth={320} onChange={(v) => set({ job_id: v ? Number(v) : null })} /></td>
+                      <td><button className="icon-btn" title="Bỏ dòng" onClick={() => setEdit({ ...edit, items: edit.items.filter((_, k) => k !== i) })}><Trash2 size={13} /></button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <button className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setEdit({ ...edit, items: [...edit.items, blankItem()] })}><Plus size={12} /> Thêm dòng</button>
+            <span className="muted small" style={{ marginLeft: 10 }}>Tổng gồm thuế: {money(edit.items.filter((l) => l.item_id).reduce((s, l) => s + itemTotal(l), 0), edit.currency)}</span>
+          </>) : (<>
+            <table className="plain-table">
+              <thead><tr><th style={{ width: 28 }}>#</th><th>Diễn giải dòng</th><th style={{ width: 150 }}>TK Nợ</th><th style={{ width: 150 }}>TK Có</th>
+                <th className="r" style={{ width: 130 }}>Số tiền{edit.currency !== 'VND' ? ` (${edit.currency})` : ''}</th><th style={{ width: 170 }}>Đối tượng</th><th style={{ width: 130 }}>Vụ việc</th><th style={{ width: 32 }} /></tr></thead>
+              <tbody>
+                {edit.lines.map((l, i) => {
+                  const set = (p: Partial<Line>) => setEdit({ ...edit, lines: edit.lines.map((x, k) => (k === i ? { ...x, ...p } : x)) });
+                  const debitLocked = edit.voucher_type === 'PT' || edit.voucher_type === 'BC';
+                  const creditLocked = edit.voucher_type === 'PC' || edit.voucher_type === 'BN';
+                  return (
+                    <tr key={i}>
+                      <td>{i + 1}</td>
+                      <td><input className="inp" value={l.description} onChange={(e) => set({ description: e.target.value })} /></td>
+                      <td>{debitLocked ? <span className="muted small">TK tiền</span> : <Combo value={l.debit_account} options={accOpts} showValue dropdownWidth={360} onChange={(v) => set({ debit_account: v })} />}</td>
+                      <td>{creditLocked ? <span className="muted small">TK tiền</span> : <Combo value={l.credit_account} options={accOpts} showValue dropdownWidth={360} onChange={(v) => set({ credit_account: v })} />}</td>
+                      <td><MoneyInput value={l.amount} decimals={edit.currency === 'VND' ? 0 : 2} onChange={(v) => set({ amount: v })} /></td>
+                      <td><Combo value={l.partner_id ? String(l.partner_id) : null} options={partnerOpts} showValue allowClear dropdownWidth={380} onChange={(v) => set({ partner_id: v ? Number(v) : null })} /></td>
+                      <td><Combo value={l.job_id ? String(l.job_id) : null} options={jobOpts} showValue allowClear dropdownWidth={320} onChange={(v) => set({ job_id: v ? Number(v) : null })} /></td>
+                      <td><button className="icon-btn" title="Bỏ dòng" onClick={() => setEdit({ ...edit, lines: edit.lines.filter((_, k) => k !== i) })}><Trash2 size={13} /></button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <button className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setEdit({ ...edit, lines: [...edit.lines, { debit_account: null, credit_account: null, amount: null, description: '', partner_id: null, job_id: null }] })}>
+              <Plus size={12} /> Thêm dòng</button>
+            <span className="muted small" style={{ marginLeft: 10 }}>Tổng: {money(edit.lines.reduce((s, l) => s + (l.amount ?? 0), 0), edit.currency)}</span>
+          </>)}
         </Dialog>
       )}
     </div>

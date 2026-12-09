@@ -7,7 +7,7 @@ namespace ScarletSails.Erp.Api.Features;
 /// Chứng từ định kỳ tự lập: mỗi lượt đi qua các đơn vị đang hoạt động có mẫu bật tự lập và lập các kỳ đã đến ngày.
 /// Nhiều tiến trình API chạy cùng lúc: khoá advisory (bỏ lượt nếu tiến trình khác đang chạy).
 /// </summary>
-public sealed class RecurringVoucherService(Db db, VoucherService vouchers, ILogger<RecurringVoucherService> log)
+public sealed class RecurringVoucherService(Db db, VoucherService vouchers, TradeService trades, ILogger<RecurringVoucherService> log)
 {
     /// <summary>Một lượt tự lập; trả số chứng từ đã lập.</summary>
     public async Task<int> RunAsync(CancellationToken ct = default)
@@ -26,7 +26,7 @@ public sealed class RecurringVoucherService(Db db, VoucherService vouchers, ILog
                 ct.ThrowIfCancellationRequested();
                 try
                 {
-                    var r = await VoucherTemplateEndpoints.AutoRunAsync(conn, vouchers, companyId, DateTime.Today, log);
+                    var r = await VoucherTemplateEndpoints.AutoRunAsync(conn, vouchers, trades, companyId, DateTime.Today, log);
                     created += r.Count(x => x.Ok);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)

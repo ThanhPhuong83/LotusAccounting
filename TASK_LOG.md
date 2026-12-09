@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: hoá đơn bán / mua hàng định kỳ
+- Migration `053_voucher_template_trade.sql`: voucher_templates nhận voucher_type HD / MH; bảng voucher_template_items (mặt hàng, kho, số lượng, đơn giá,
+  chiết khấu, thuế suất, TK, vụ việc).
+- `VoucherTemplateEndpoints`: VoucherTemplateItemInput + Items; Validate HD / MH (bắt buộc đối tượng, ≥ 1 dòng hàng, lưu thử nháp qua TradeService);
+  TradeInputAsync (diễn giải điền kỳ, TK công nợ = header_account, hạn TT = ngày lập + payment_terms_days, HD ngày HĐ = ngày lập, MH để trống số / ngày HĐ);
+  GenerateOneAsync lập qua TradeService.SaveInTxAsync + CreditEndpoints.EnforceInvoiceAsync khi HD ghi sổ (theo chế độ hạn mức của đơn vị); Totals gộp
+  dòng hạch toán + dòng hàng (gồm thuế); chi tiết trả items; from-voucher chép trade_lines. TradeService truyền qua POST / PUT / generate / auto-run và
+  RecurringVoucherService (job nền).
+- Web `gl/RecurringVoucherScreen`: loại HD / MH, Khách hàng / Nhà cung cấp, TK công nợ, bảng dòng hàng (chọn mặt hàng lấy giá + thuế suất, tiền gồm thuế),
+  MH mặc định để nháp, hộp thoại rộng hơn với mẫu hoá đơn, gợi ý nghiệp vụ.
+- Kiểm thử: `dotnet test` 299/299; `npx tsc -b` sạch. t069 (≈25 kiểm tra): 4 mẫu sai bị chặn; HD dịch vụ cuối tháng lập 2 kỳ: 22.000.000, ngày HĐ = ngày lập,
+  hạn TT +15, diễn giải điền kỳ, Nợ 131 / Có 5113, 33311; chế độ chặn hạn mức: HD 22tr khách hạn mức 5tr → "Vượt hạn mức nợ 17.000.000…" lên mẫu + Việc cần
+  làm, không lập dở, đổi để nháp → lập được; MH internet tự lập nháp, hạn TT +30, bút toán dự kiến Nợ 6427, 1331 / Có 331; HD USD 1.000 × 25.400; hàng chưa
+  tồn → "Kho K1 không đủ hàng HH01…", kỳ vẫn chờ; tạo mẫu từ HD có sẵn. t063 / t068 chạy lại đạt. Ảnh `w70-*.png`. Đã dọn (CSDL về mốc).
+
 ## 2026-12-09 — Claude — ERP: chứng từ định kỳ ngoại tệ
 - Migration `052_voucher_template_currency.sql`: voucher_templates thêm currency, rate_mode (day / book / fixed), fixed_rate.
 - `Domain/RecurringVoucher`: PeriodRate (fixed / book → danh mục khi hết số dư / day), RateProblem (book chỉ PC / BN, fixed cần tỷ giá ≤ 4 số lẻ) + 2 test.

@@ -258,6 +258,9 @@
   tệ vẫn được đánh giá lại cuối kỳ, khác 1381 / 3381).
 - Chứng từ định kỳ (047): kỳ "đã xong" = có dòng voucher_template_runs (lập hoặc bỏ qua); runs.voucher_id ON DELETE CASCADE nên xoá chứng từ làm kỳ đến
   hạn lại. Ghi sổ khi lập = auto_post của mẫu VÀ quyền voucher.post của người bấm. `VoucherTemplateEndpoints.DueAsync` dùng cho màn Việc cần làm.
+- Hoá đơn định kỳ (053): HD / MH dùng chung voucher_templates, dòng hàng ở voucher_template_items; lập qua TradeService.SaveInTxAsync (không chạy
+  EnsureLotBalances — mẫu không chọn lô) + EnforceInvoiceAsync cho HD ghi sổ (chặn hay không theo credit_settings.mode của đơn vị). AutoRunAsync cần cả
+  VoucherService lẫn TradeService.
 - Định kỳ ngoại tệ (052): tỷ giá lấy LÚC LẬP từng kỳ (RateAsync), không lưu sẵn; thiếu tỷ giá = ErpException trong savepoint kỳ → tự lập ghi
   auto_error. "book" = BookForeign của TK tiền đầu phiếu (PC header / BN gl của bank). Định dạng ngày trong chuỗi phải dd'/'MM'/'yyyy (máy chạy
   culture có dấu "-").
