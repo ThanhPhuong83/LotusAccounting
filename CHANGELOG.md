@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-09 — Vàng gửi ngân hàng (TK 1123) + xác nhận số dư tiền gửi
+- Màn mới **Tiền › Xác nhận số dư tiền gửi ngân hàng** (mọi tài khoản ngân hàng: VNĐ, ngoại tệ, vàng): chọn tài khoản, ngày, số thư xác nhận / sao kê,
+  nhập số ngân hàng xác nhận (vàng theo khối lượng) → so với số dư sổ, quy VNĐ theo giá / tỷ giá quy đổi, in **bảng đối chiếu số dư**; chênh lệch chưa rõ
+  nguyên nhân ghi theo số ngân hàng bằng giấy báo nợ (sổ lớn hơn, Nợ 1388) / giấy báo có (sổ nhỏ hơn, Có 3388).
+- Tài khoản ngân hàng: TK 1121 chỉ VNĐ, 1122 ngoại tệ, **1123 một loại vàng**. Chọn tài khoản ngoại tệ / vàng trên giấy báo nợ / có → loại tiền tự theo
+  tài khoản; tài khoản gửi vàng chỉ nhận chứng từ đúng loại vàng.
+- Chứng từ và số dư đầu kỳ: TK 1113 / 1123 phải ghi bằng loại vàng (có khối lượng); loại vàng chỉ dùng cho TK 1113 / 1123.
+- **Số dư tại quỹ và ngân hàng** tách theo loại tiền: quỹ ngoại tệ, quỹ vàng và TK ngân hàng hiện số nguyên tệ / khối lượng (vd 29,5 chỉ); bút toán chỉ
+  gắn tài khoản ngân hàng khi đúng TK của tài khoản đó.
+
 ## 2026-12-09 — Kiểm kê quỹ vàng tiền tệ (TK 1113)
 - **Tiền tệ và tỷ giá** thêm được loại tiền và **loại vàng tiền tệ** (mã, tên, đơn vị tính chỉ / lượng / gram, số lẻ); có sẵn XAU — Vàng miếng 99,99
   tính theo chỉ. Giá vàng nhập như tỷ giá (đ cho một đơn vị).

@@ -357,7 +357,7 @@ public static class ImportEndpoints
             """, new { companyId }, tx)).ToDictionary(a => a.Code, a => (a.Detail, a.TrackPartner));
         var partners = (await conn.QueryAsync<(string Code, int Id)>("select code, id from partners where company_id = @companyId", new { companyId }, tx))
             .ToDictionary(p => p.Code, p => p.Id, StringComparer.OrdinalIgnoreCase);
-        var currencies = (await conn.QueryAsync<string>("select code from currencies", transaction: tx)).ToHashSet();
+        var currencies = (await conn.QueryAsync<(string Code, string Kind)>("select trim(code), kind from currencies", transaction: tx)).ToDictionary(c => c.Code, c => c.Kind);
         var result = new List<ImportRowResult>();
         var seen = new Dictionary<string, int>();
         foreach (var (row, cells) in rows)
@@ -384,7 +384,8 @@ public static class ImportEndpoints
                 if (decimal.Round(debit, 0) != debit || decimal.Round(credit, 0) != credit) throw new ErpException("Số dư VND không có số lẻ.");
                 var currency = Text("currency").ToUpperInvariant();
                 if (currency.Length == 0) currency = "VND";
-                if (!currencies.Contains(currency)) throw new ErpException($"Loại tiền {currency} chưa khai báo.");
+                if (!currencies.TryGetValue(currency, out var curKind)) throw new ErpException($"Loại tiền {currency} chưa khai báo.");
+                if (GoldRules.OpeningProblem(account, currency, curKind == "gold") is { } goldProblem) throw new ErpException(goldProblem);
                 var dfc = ImportRules.Number(cells.GetValueOrDefault("debit_fc"), "Dư Nợ nguyên tệ") ?? 0;
                 var cfc = ImportRules.Number(cells.GetValueOrDefault("credit_fc"), "Dư Có nguyên tệ") ?? 0;
                 if (currency == "VND") { dfc = 0; cfc = 0; }

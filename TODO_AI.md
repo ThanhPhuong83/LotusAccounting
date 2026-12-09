@@ -70,7 +70,8 @@
       Còn: chi phí lắp ráp thêm (nhân công, dịch vụ) cộng vào giá hàng lắp ráp; hàng theo dõi đích danh (lô) chưa chọn lô ở lệnh.
 - [x] ERP-CASH-COUNT (08/12/2026): kiểm kê quỹ tiền mặt (046), in 08a-TT, phiếu xử lý chênh lệch 3381 / 1381.
       09/12 thêm kiểm kê quỹ ngoại tệ TK 1112 (049) và vàng tiền tệ TK 1113 (050, loại vàng = loại tiền có đơn vị chỉ / lượng), in 08b-TT,
-      phiếu xử lý bằng nguyên tệ / khối lượng. Còn: vàng gửi ngân hàng 1123 (chưa có màn đối chiếu riêng).
+      phiếu xử lý bằng nguyên tệ / khối lượng. 09/12 thêm vàng gửi ngân hàng 1123 + màn Xác nhận số dư tiền gửi (051, 1388 / 3388).
+      Còn: đối chiếu sao kê (bank-statements) cho tài khoản ngoại tệ / vàng vẫn so theo VNĐ — cần so theo nguyên tệ.
 - [x] ERP-RECURRING-VOUCHER (08/12/2026): chứng từ định kỳ (047) — mẫu, đến hạn, lập hàng loạt, bỏ qua kỳ, tạo từ chứng từ có sẵn.
       09/12 thêm tự lập đúng ngày bằng job nền (048), báo lỗi ở mẫu + Việc cần làm. Còn: mẫu ngoại tệ, mẫu hoá đơn bán / mua hàng định kỳ,
       email báo người lưu mẫu khi tự lập lỗi.

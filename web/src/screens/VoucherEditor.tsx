@@ -276,7 +276,15 @@ export function VoucherEditor(props: {
           {def.bank && (
             <label className="fld span2">
               <span>Tài khoản ngân hàng</span>
-              <Combo value={head.bank_account_id ? String(head.bank_account_id) : null} options={bankOpts} onChange={(v) => setHead({ ...head, bank_account_id: v ? Number(v) : null })} placeholder="Chọn tài khoản…" dropdownWidth={420} />
+              <Combo value={head.bank_account_id ? String(head.bank_account_id) : null} options={bankOpts} placeholder="Chọn tài khoản…" dropdownWidth={420}
+                onChange={(v) => {
+                  // Tài khoản ngoại tệ / gửi vàng: chứng từ ghi theo loại tiền của tài khoản (tỷ giá / giá vàng lấy theo ngày).
+                  const bank = banks.find((b) => String(b.id) === v);
+                  if (bank && bank.currency !== 'VND' && bank.currency !== head.currency) {
+                    setRateTouched(false);
+                    setHead({ ...head, bank_account_id: Number(v), currency: bank.currency });
+                  } else setHead({ ...head, bank_account_id: v ? Number(v) : null });
+                }} />
             </label>
           )}
           {def.side !== 'none' && !def.bank && (

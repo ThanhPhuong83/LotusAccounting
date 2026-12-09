@@ -125,6 +125,7 @@ PurchaseXmlEndpoints.Map(api);
 VoucherImportEndpoints.Map(api);
 AssemblyEndpoints.Map(api);
 CashCountEndpoints.Map(api);
+BankConfirmEndpoints.Map(api);
 VoucherTemplateEndpoints.Map(api);
 TodoEndpoints.Map(api);
 TradeImportEndpoints.Map(api);

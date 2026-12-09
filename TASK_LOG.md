@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: vàng gửi ngân hàng TK 1123, xác nhận số dư tiền gửi
+- `Domain/GoldRules`: IsGoldAccount (1113x / 1123x), VoucherProblem (TK vàng ↔ loại vàng), OpeningProblem, BankAccountProblem (1121 VND, 1122 ngoại tệ,
+  1123 vàng). Áp ở VoucherService (trừ chứng từ hệ thống; tài khoản ngân hàng gửi vàng phải đúng loại vàng), số dư đầu kỳ (tay + Excel, vàng cần khối
+  lượng), danh mục tài khoản ngân hàng (tay + Excel).
+- Migration `051_bank_confirmations.sql`; `Domain/BankConfirm` (Settle: BN Nợ 1388 / BC Có 3388 theo số ngân hàng, AmountProblem) + `BankConfirmPrint`
+  (bảng đối chiếu VNĐ / ngoại tệ / vàng, chữ ký Người lập / KTT / Giám đốc); `BankConfirmEndpoints` /bank-confirmations (list, book, chi tiết, pdf,
+  lập / sửa / xoá, settle — chặn khi sổ đổi sau lúc lưu, không coi chứng từ xử lý của chính bảng là nháp). Dùng chung Book / BookForeign / DayRate của
+  CashCountEndpoints (chuyển internal).
+- `CashReportEndpoints` cash-balances: tách theo loại tiền (bank → loại tiền tài khoản; 1112 / 1113 / 1122 / 1123 không gắn bank → loại tiền bút toán),
+  thêm unit; chỉ gán bank_account_id khi gl_account = TK bút toán.
+- Web: `cash/BankConfirmScreen.tsx` (registry cash/bank-confirm, icon Landmark), VoucherEditor đổi loại tiền theo tài khoản ngân hàng ngoại tệ / vàng,
+  catalogs (nhãn loại vàng ở tài khoản ngân hàng), CashBalanceScreen (Loại tiền "XAU (chỉ)", cột nguyên tệ / khối lượng, rowKey theo loại tiền).
+- Kiểm thử: `dotnet test` 295/295 (+4 BankConfirmTests); `npx tsc -b` sạch. t066 (≈55 kiểm tra): 4 tài khoản ngân hàng sai TK ↔ loại tiền bị chặn; đầu kỳ 1123
+  VND / XAU thiếu khối lượng / 1122 XAU bị chặn; PK VND vào 1123, XAU vào chi phí, BC VND vào tài khoản vàng bị chặn; BN mua 20 chỉ × 15.300.000 từ tài khoản
+  VNĐ; sổ 1123 30 chỉ / 456.000.000 (giá ghi sổ 15.200.000); xác nhận 29,5 chỉ → sổ hơn 0,5 chỉ = 7.600.000, PDF, BN Nợ 1388 / Có 1123 0,5 chỉ gắn tài
+  khoản vàng; TK VNĐ sổ kém 250.000 → ghi phí → báo cũ, chặn, Lưu lại → BC nháp 1.250.000 Có 3388; báo cáo số dư: 1123 29,5 chỉ (VCBV), 1121 một dòng VNĐ;
+  đánh giá tháng 12: 1123 +1.475.000, 1388 +25.000. t063 / t064 / t065 chạy lại đạt. Ảnh `w67-*.png`. Đã dọn (CSDL về mốc).
+
 ## 2026-12-09 — Claude — ERP: kiểm kê quỹ vàng tiền tệ (TK 1113)
 - Migration `050_gold_currency.sql`: currencies thêm kind (currency | gold), unit (bắt buộc với vàng); seed XAU — Vàng miếng 99,99, chỉ, 2 số lẻ.
   Vàng tiền tệ = một "loại tiền": nguyên tệ là khối lượng, tỷ giá là giá VNĐ / đơn vị → chứng từ, sổ cái (debit_fc / credit_fc), đánh giá cuối kỳ dùng chung.

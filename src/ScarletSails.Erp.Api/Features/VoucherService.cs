@@ -112,8 +112,8 @@ public sealed class VoucherService(Db db)
             "select start_date::timestamp, base_currency from companies where id = @companyId", new { companyId }, tx);
         if (postingDate < company.StartDate)
             throw new ErpException($"Ngày hạch toán trước ngày bắt đầu sử dụng ({company.StartDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}). Số liệu trước ngày này nhập ở Số dư đầu kỳ.");
-        if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from currencies where code = @currency)", new { currency }, tx))
-            throw new ErpException($"Loại tiền {currency} không có trong danh mục.");
+        var currencyKind = await conn.ExecuteScalarAsync<string?>("select kind from currencies where code = @currency", new { currency }, tx)
+                           ?? throw new ErpException($"Loại tiền {currency} không có trong danh mục.");
 
         if (id is long existingId)
         {
@@ -128,15 +128,22 @@ public sealed class VoucherService(Db db)
         if (def.UsesBank)
         {
             if (input.BankAccountId is null) throw new ErpException("Chưa chọn tài khoản ngân hàng.");
-            var bankGl = await conn.ExecuteScalarAsync<string?>(
-                "select gl_account from bank_accounts where id = @bid and company_id = @companyId and is_active",
-                new { bid = input.BankAccountId, companyId }, tx)
+            var bank = await conn.QuerySingleOrDefaultAsync<(string Gl, string Code, string Currency, string Kind)?>("""
+                select b.gl_account, b.code, trim(b.currency), c.kind from bank_accounts b join currencies c on c.code = b.currency
+                where b.id = @bid and b.company_id = @companyId and b.is_active
+                """, new { bid = input.BankAccountId, companyId }, tx)
                 ?? throw new ErpException("Tài khoản ngân hàng không hợp lệ.");
-            headerAccount = string.IsNullOrWhiteSpace(headerAccount) ? bankGl : headerAccount;
+            // Tài khoản gửi vàng: chứng từ phải ghi đúng loại vàng của tài khoản (khối lượng).
+            if (bank.Kind == "gold" && currency != bank.Currency)
+                throw new ErpException($"Tài khoản ngân hàng {bank.Code} gửi vàng {bank.Currency} — chứng từ phải ghi loại tiền {bank.Currency}.");
+            headerAccount = string.IsNullOrWhiteSpace(headerAccount) ? bank.Gl : headerAccount;
         }
 
         var accounts = await LoadAccounts(conn, tx, companyId);
         var lines = VoucherRules.NormalizeLines(def, headerAccount, input.PartnerId, currency, rate, input.Lines, accounts);
+        // Vàng tiền tệ (1113 / 1123) ghi bằng loại vàng; chứng từ hệ thống (đánh giá tỷ giá…) ghi VNĐ nên không xét.
+        if (!def.System && GoldRules.VoucherProblem(lines.Select(l => (l.DebitAccount, l.CreditAccount)), currency, currencyKind == "gold") is { } goldProblem)
+            throw new ErpException(goldProblem);
         await EnsureRefsBelongToCompany(conn, tx, companyId, input.PartnerId, lines);
 
         var partner = input.PartnerId is int pid

@@ -38,7 +38,7 @@ export function useCashOptions() {
 
 type BalRow = {
   account: string; account_name: string | null; bank_account_id: number | null; bank: string | null; kind: 'cash' | 'bank' | 'transit';
-  currency: string; opening: number; debit: number; credit: number; closing: number; closing_fc: number | null;
+  currency: string; unit: string | null; opening: number; debit: number; credit: number; closing: number; closing_fc: number | null;
 };
 
 export function CashBalanceScreen() {
@@ -52,20 +52,20 @@ export function CashBalanceScreen() {
     { key: 'account', title: 'TK', width: 80, render: (r) => <span className="link">{r.account}</span> },
     { key: 'account_name', title: 'Tên tài khoản', width: 220 },
     { key: 'bank', title: 'Tài khoản ngân hàng', width: 280 },
-    { key: 'currency', title: 'Loại tiền', width: 80, align: 'center' },
+    { key: 'currency', title: 'Loại tiền', width: 90, align: 'center', value: (r) => (r.unit ? `${r.currency} (${r.unit})` : r.currency) },
     { key: 'opening', title: 'Số dư đầu kỳ', type: 'money', width: 140, total: true },
     { key: 'debit', title: 'Thu (phát sinh Nợ)', type: 'money', width: 140, total: true },
     { key: 'credit', title: 'Chi (phát sinh Có)', type: 'money', width: 140, total: true },
     { key: 'closing', title: 'Số dư cuối kỳ', type: 'money', width: 140, total: true },
-    { key: 'closing_fc', title: 'Cuối kỳ nguyên tệ', type: 'money', decimals: 2, width: 130 },
+    { key: 'closing_fc', title: 'Cuối kỳ nguyên tệ / khối lượng', type: 'money', decimals: 2, width: 150 },
   ], []);
   return (
     <ReportFrame screenKey="cash/balances" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}>
       <div className="report-head">
         <h2>SỐ DƯ TẠI QUỸ VÀ NGÂN HÀNG</h2>
-        <div className="muted">Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · TK 111, 112 (tách theo tài khoản ngân hàng của chứng từ), 113 · Bấm đúp xem sổ chi tiết</div>
+        <div className="muted">Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · TK 111, 112 (tách theo tài khoản ngân hàng của chứng từ), 113 · ngoại tệ, vàng tách theo loại tiền · Bấm đúp xem sổ chi tiết</div>
       </div>
-      <DataGrid rows={data ?? []} columns={columns} rowKey={(r) => `${r.account}-${r.bank_account_id ?? 0}`} totalsOnTop loading={loading}
+      <DataGrid rows={data ?? []} columns={columns} rowKey={(r) => `${r.account}-${r.bank_account_id ?? 0}-${r.currency}`} totalsOnTop loading={loading}
         onOpen={(r) => drillTo('gl/account-ledger', { account: r.account, from: params.from, to: params.to })}
         rowClass={(r) => (Number(r.closing) < 0 ? 'row-overdue' : undefined)}
         storageKey="cash-balances" exportName={`So du quy ngan hang ${params.from}_${params.to}`} emptyText="Không có số dư tiền" />

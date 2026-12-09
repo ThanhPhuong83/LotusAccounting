@@ -100,7 +100,9 @@ export const bankCatalog: CatalogSpec = {
   fields: [
     { key: 'code', label: 'Mã', required: true, placeholder: 'VD: VCB' },
     { key: 'account_no', label: 'Số tài khoản', required: true },
-    { key: 'currency', label: 'Loại tiền', type: 'select', required: true, options: async () => (await loadCatalog('currencies')).map((c) => ({ value: c.code, label: c.name })) },
+    // TK 1121 tiền Việt, 1122 ngoại tệ, 1123 vàng gửi ngân hàng (máy chủ kiểm tra khớp TK ↔ loại tiền).
+    { key: 'currency', label: 'Loại tiền / loại vàng', type: 'select', required: true,
+      options: async () => (await loadCatalog('currencies')).map((c) => ({ value: c.code, label: c.kind === 'gold' ? `${c.name} — vàng tiền tệ (${c.unit ?? ''}, TK 1123)` : c.name })) },
     { key: 'bank_name', label: 'Ngân hàng', required: true, span: 2 },
     { key: 'branch', label: 'Chi nhánh' },
     {

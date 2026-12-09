@@ -18,7 +18,7 @@ public sealed record CashFromInvoicesInput(string Kind, int PartnerId, string? D
 /// </summary>
 public static class CashReportEndpoints
 {
-    private sealed record BalRow(string Account, int? BankId, decimal Op, decimal Dr, decimal Cr, decimal OpFc, decimal DrFc, decimal CrFc);
+    private sealed record BalRow(string Account, int? BankId, string Currency, decimal Op, decimal Dr, decimal Cr, decimal OpFc, decimal DrFc, decimal CrFc);
     private sealed record DayRow(DateTime Date, decimal Debit, decimal Credit, int Vouchers);
 
     public static void Map(RouteGroupBuilder api)
@@ -33,45 +33,57 @@ public static class CashReportEndpoints
             await using var conn = await db.OpenAsync();
             var raw = (await conn.QueryAsync<BalRow>("""
                 with x as (
-                    select account, null::int as bank_id, debit - credit as op, 0::numeric as dr, 0::numeric as cr,
+                    select account, null::int as bank_id, trim(currency) as currency, debit - credit as op, 0::numeric as dr, 0::numeric as cr,
                            debit_fc - credit_fc as op_fc, 0::numeric as dr_fc, 0::numeric as cr_fc
                     from opening_balances where company_id = @companyId and account ~ '^11[123]'
                     union all
-                    select l.account, v.bank_account_id,
+                    -- Chỉ gán tài khoản ngân hàng của chứng từ cho bút toán trên đúng TK của tài khoản đó (phiếu mua vàng chi từ TK VNĐ: dòng 1123 không thuộc TK VNĐ).
+                    select l.account, case when ba.gl_account = l.account then v.bank_account_id end, trim(l.currency),
                            case when l.posting_date < @from::date then l.debit - l.credit else 0 end,
                            case when l.posting_date >= @from::date then l.debit else 0 end,
                            case when l.posting_date >= @from::date then l.credit else 0 end,
                            case when l.posting_date < @from::date then l.debit_fc - l.credit_fc else 0 end,
                            case when l.posting_date >= @from::date then l.debit_fc else 0 end,
                            case when l.posting_date >= @from::date then l.credit_fc else 0 end
-                    from ledger_entries l join vouchers v on v.id = l.voucher_id
+                    from ledger_entries l join vouchers v on v.id = l.voucher_id left join bank_accounts ba on ba.id = v.bank_account_id
                     where l.company_id = @companyId and l.account ~ '^11[123]' and l.posting_date <= @to::date
                 )
-                select account as "Account", bank_id as "BankId", sum(op) as "Op", sum(dr) as "Dr", sum(cr) as "Cr",
+                select account as "Account", bank_id as "BankId", currency as "Currency", sum(op) as "Op", sum(dr) as "Dr", sum(cr) as "Cr",
                        sum(op_fc) as "OpFc", sum(dr_fc) as "DrFc", sum(cr_fc) as "CrFc"
-                from x group by 1, 2
+                from x group by 1, 2, 3
                 """, new { companyId, from = from.Date, to = to.Date })).ToList();
             var banks = (await conn.QueryAsync<(int Id, string Code, string AccountNo, string BankName, string GlAccount, string Currency)>(
                 "select id, code, account_no, bank_name, gl_account, currency from bank_accounts where company_id = @companyId", new { companyId })).ToList();
+            var units = (await conn.QueryAsync<(string Code, string Unit)>("select trim(code), unit from currencies where kind = 'gold'"))
+                .ToDictionary(c => c.Code, c => c.Unit);
             var names = (await conn.QueryAsync<(string Code, string Name)>(
                 "select code, name from accounts where company_id = @companyId and code ~ '^11[123]'", new { companyId })).ToDictionary(a => a.Code, a => a.Name);
             // Số dư ban đầu / chứng từ không ghi TK ngân hàng: nếu TK 112x chỉ có đúng một TK ngân hàng thì gán cho TK đó.
             int? OnlyBank(string acc) { var b = banks.Where(x => x.GlAccount == acc).ToList(); return b.Count == 1 ? b[0].Id : null; }
+            // Tách theo loại tiền: TK ngân hàng theo loại tiền của tài khoản ngân hàng; quỹ / TK ngoại tệ, vàng (1112, 1113, 1122, 1123) chưa gắn
+            // tài khoản ngân hàng theo loại tiền của bút toán (USD, XAU…); TK tiền Việt gộp một dòng VND.
+            static bool FcAccount(string a) => a.StartsWith("1112") || a.StartsWith("1113") || a.StartsWith("1122") || a.StartsWith("1123");
             var rows = raw.Select(x => x with { BankId = x.BankId ?? (x.Account.StartsWith("112") ? OnlyBank(x.Account) : null) })
-                .GroupBy(x => (x.Account, x.BankId))
+                .GroupBy(x =>
+                {
+                    var bank = banks.FirstOrDefault(b => b.Id == x.BankId);
+                    var cur = bank.Id != 0 ? bank.Currency.Trim() : FcAccount(x.Account) && x.Currency != "VND" ? x.Currency : "VND";
+                    return (x.Account, x.BankId, Cur: cur);
+                })
                 .Select(g =>
                 {
                     var b = banks.FirstOrDefault(x => x.Id == g.Key.BankId);
                     var op = g.Sum(x => x.Op); var dr = g.Sum(x => x.Dr); var cr = g.Sum(x => x.Cr);
-                    var fc = b.Currency is { } cur && cur != "VND";
+                    var fc = g.Key.Cur != "VND";
                     return new
                     {
                         account = g.Key.Account, account_name = names.GetValueOrDefault(g.Key.Account), bank_account_id = g.Key.BankId,
                         bank = b.Id == 0 ? (g.Key.Account.StartsWith("112") ? "(chưa ghi TK ngân hàng)" : null) : $"{b.Code} · {b.AccountNo} · {b.BankName}",
                         kind = g.Key.Account.StartsWith("111") ? "cash" : g.Key.Account.StartsWith("112") ? "bank" : "transit",
-                        currency = fc ? b.Currency : "VND",
+                        currency = g.Key.Cur, unit = units.GetValueOrDefault(g.Key.Cur),
                         opening = op, debit = dr, credit = cr, closing = op + dr - cr,
-                        closing_fc = fc ? g.Sum(x => x.OpFc + x.DrFc - x.CrFc) : (decimal?)null,
+                        // Chỉ cộng nguyên tệ đúng loại tiền của dòng (bên Có 1121 của phiếu mua vàng mang XAU nhưng là dòng VND).
+                        closing_fc = fc ? g.Where(x => x.Currency == g.Key.Cur).Sum(x => x.OpFc + x.DrFc - x.CrFc) : (decimal?)null,
                     };
                 })
                 .Where(x => x.opening != 0 || x.debit != 0 || x.credit != 0)

@@ -334,7 +334,7 @@ public static class CashCountEndpoints
             """, new { companyId, account, date = date.Date }, tx);
 
     /// <summary>Số dư một ngoại tệ trên quỹ đến hết ngày: nguyên tệ và VNĐ ghi sổ (kể cả đánh giá lại tỷ giá đã gắn loại tiền).</summary>
-    private static async Task<(decimal Fc, decimal Vnd)> BookForeign(IDbConnection conn, IDbTransaction? tx, int companyId, string account, string currency, DateTime date)
+    internal static async Task<(decimal Fc, decimal Vnd)> BookForeign(IDbConnection conn, IDbTransaction? tx, int companyId, string account, string currency, DateTime date)
         => await conn.QuerySingleAsync<(decimal Fc, decimal Vnd)>("""
             select coalesce(sum(fc), 0), coalesce(sum(vnd), 0) from (
                 select debit_fc - credit_fc as fc, debit - credit as vnd from opening_balances
@@ -361,7 +361,7 @@ public static class CashCountEndpoints
     private static async Task<(decimal Fc, decimal Vnd)> Current(IDbConnection conn, IDbTransaction? tx, int companyId, Fund fund, DateTime date)
         => fund.Foreign ? await BookForeign(conn, tx, companyId, fund.Account, fund.Currency, date) : (0m, await Book(conn, tx, companyId, fund.Account, date));
 
-    private static Task<decimal?> DayRate(IDbConnection conn, IDbTransaction? tx, string currency, DateTime date)
+    internal static Task<decimal?> DayRate(IDbConnection conn, IDbTransaction? tx, string currency, DateTime date)
         => conn.ExecuteScalarAsync<decimal?>("""
             select rate from exchange_rates where currency = @currency and rate_date <= @date::date order by rate_date desc limit 1
             """, new { currency, date = date.Date }, tx);

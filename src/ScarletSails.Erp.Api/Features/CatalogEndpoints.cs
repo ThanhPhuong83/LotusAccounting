@@ -1,4 +1,5 @@
 using Dapper;
+using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
@@ -53,7 +54,10 @@ public static class CatalogEndpoints
                     and not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code))
                 """, new { companyId, gl });
             if (!ok) throw new ErpException($"TK {gl} không tồn tại hoặc không phải tài khoản chi tiết.");
-            v["currency"] = ((string)v["currency"]!).ToUpperInvariant();
+            v["currency"] = ((string)v["currency"]!).Trim().ToUpperInvariant();
+            var kind = await conn.ExecuteScalarAsync<string?>("select kind from currencies where code = @c", new { c = v["currency"] })
+                       ?? throw new ErpException($"Loại tiền {v["currency"]} không có trong danh mục.");
+            if (GoldRules.BankAccountProblem(gl, (string)v["currency"]!, kind == "gold") is { } p) throw new ErpException(p);
         });
 
     /// <summary>Khai báo danh mục dùng chung cho màn nhập tay và nhập Excel.</summary>
@@ -336,6 +340,12 @@ public static class CatalogEndpoints
             if (input.PartnerId is int pid && !await conn.ExecuteScalarAsync<bool>(
                     "select exists(select 1 from partners where id = @pid and company_id = @companyId)", new { pid, companyId }))
                 throw new ErpException("Đối tượng không thuộc đơn vị.");
+            var cur = string.IsNullOrWhiteSpace(input.Currency) ? "VND" : input.Currency.Trim().ToUpperInvariant();
+            var curKind = await conn.ExecuteScalarAsync<string?>("select kind from currencies where code = @cur", new { cur })
+                          ?? throw new ErpException($"Loại tiền {cur} không có trong danh mục.");
+            if (GoldRules.OpeningProblem(input.Account, cur, curKind == "gold") is { } goldProblem) throw new ErpException(goldProblem);
+            if (curKind == "gold" && (input.Debit > 0 && input.DebitFc <= 0 || input.Credit > 0 && input.CreditFc <= 0))
+                throw new ErpException("Số dư vàng: nhập cả khối lượng và giá trị VNĐ.");
             var start = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId });
             await VoucherService.EnsurePeriodOpen(conn, null, companyId, start);
 

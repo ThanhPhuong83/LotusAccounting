@@ -249,6 +249,10 @@
   dùng CHUNG mọi đơn vị (không có company_id). Màn hoá đơn / đơn hàng / bảng giá lọc bỏ kind gold. Bước fx loại 1111 / 1121 (tiền Việt) vì phiếu mua
   ngoại tệ / vàng trả VNĐ là chứng từ một loại tiền → bên Có 1111 cũng mang nguyên tệ.
 - VoucherEditor: sửa chứng từ giữ tỷ giá đã lưu (rateTouched = true khi nạp); chỉ sao chép / đổi loại tiền mới lấy tỷ giá danh mục theo ngày.
+- GoldRules (09/12): chứng từ người dùng có TK 1113 / 1123 bắt buộc loại vàng và ngược lại — chứng từ hệ thống (def.System, vd TG đánh giá tỷ giá) KHÔNG
+  xét vì ghi VNĐ. Tài khoản ngân hàng: 1121 VND, 1122 ngoại tệ, 1123 vàng. Xác nhận số dư tiền gửi (051) tính sổ theo TK + loại tiền (không theo
+  bank_account_id) → TK dùng chung nhiều tài khoản thì cảnh báo; chênh lệch theo số ngân hàng qua 1388 / 3388 (khoản đòi / nợ ngân hàng bằng vàng / ngoại
+  tệ vẫn được đánh giá lại cuối kỳ, khác 1381 / 3381).
 - Chứng từ định kỳ (047): kỳ "đã xong" = có dòng voucher_template_runs (lập hoặc bỏ qua); runs.voucher_id ON DELETE CASCADE nên xoá chứng từ làm kỳ đến
   hạn lại. Ghi sổ khi lập = auto_post của mẫu VÀ quyền voucher.post của người bấm. `VoucherTemplateEndpoints.DueAsync` dùng cho màn Việc cần làm.
 - Tự lập (048): job nền RecurringVoucherWorker 60 phút; chỉ lập kỳ có ngày > auto_after và ≤ hôm nay — auto_after là MỐC CHỈ TIẾN (dời sau mỗi kỳ lập
