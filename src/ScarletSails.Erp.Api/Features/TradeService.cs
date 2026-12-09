@@ -176,6 +176,8 @@ public sealed class TradeService(Db db)
 
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        // Dòng kho ghi lại khi tính giá không đánh dấu "cần tính lại" (trigger 069 bỏ qua trong giao dịch này).
+        await conn.ExecuteAsync("select set_config('erp.cost_recalc', 'on', true)", transaction: tx);
         var startDate = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }, tx);
         if (first < new DateTime(startDate.Year, startDate.Month, 1)) first = new DateTime(startDate.Year, startDate.Month, 1);
 
@@ -235,6 +237,16 @@ public sealed class TradeService(Db db)
                 if (!await AssemblyEndpoints.SyncAsync(conn, tx, companyId, userId, m, monthEnd)) break;
             }
         }
+        // Trạng thái cho kiểm tra trước khi khoá sổ: các tháng vừa tính xong không còn "cần tính lại".
+        var lastEnd = last.AddMonths(1).AddDays(-1);
+        var dirty = await conn.ExecuteScalarAsync<DateTime?>(
+            "select dirty_from::timestamp from cost_recalc_state where company_id = @companyId for update", new { companyId }, tx);
+        await conn.ExecuteAsync("""
+            insert into cost_recalc_state(company_id, dirty_from, recalc_at, recalc_by, recalc_to)
+            values (@companyId, @next::date, now(), @userId, @lastEnd::date)
+            on conflict (company_id) do update
+            set dirty_from = excluded.dirty_from, recalc_at = excluded.recalc_at, recalc_by = excluded.recalc_by, recalc_to = excluded.recalc_to
+            """, new { companyId, next = CloseCheckRules.DirtyAfterRecalc(dirty, first, lastEnd), userId, lastEnd }, tx);
         await Audit.WriteAsync(conn, tx, companyId, userId, "recalc-cost", "inventory", null,
             $"{first:MM'/'yyyy}-{last:MM'/'yyyy}: {vouchers} chứng từ");
         await tx.CommitAsync();

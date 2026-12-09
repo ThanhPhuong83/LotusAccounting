@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP-CLOSE-CHECK (B2): kiểm tra trước khi khoá sổ
+- `GET /periods/{y}/{m}/close-check` (`Features/PeriodCloseCheckEndpoints.cs`, quy tắc thuần `Domain/PeriodCloseCheck.cs` → `CloseCheckRules.Evaluate`):
+  chứng từ nháp (mức cao), giá xuất kho chưa tính lại (cao nếu có xuất hàng bình quân, cảnh báo nếu chỉ FIFO / đích danh), tồn âm cuối tháng,
+  hàng hết số lượng còn giá trị, tồn kho theo TK kho của mặt hàng so với số dư 152/153/155/156 (bỏ 1562), phần số dư TK theo dõi đối tượng
+  không gắn đối tượng, nghiệp vụ cuối kỳ chưa làm (cảnh báo; tỷ giá giữa năm chỉ lưu ý) / đã cũ (cao), giá thành chưa tính khi có 621/622/627,
+  chứng từ bất thường (bỏ quy tắc nháp, có mức cao → cảnh báo), tháng trước chưa khoá (lưu ý). Mỗi mục: mức, tiêu đề, chi tiết, số tiền, màn xử lý.
+- "Cần tính lại giá xuất": migration `069_cost_recalc_state.sql` — bảng `cost_recalc_state(dirty_from, recalc_at, recalc_by, recalc_to)`,
+  trigger câu lệnh trên `stock_entries` (thêm / xoá, kể cả xoá dây chuyền), trigger dòng `item_openings`, đổi `items.cost_method`,
+  `companies.cost_by_warehouse` (đánh dấu từ ngày bắt đầu). Đọc trước không khoá → lưu chứng từ liên tục không chờ khoá dòng.
+  `RecalcCostAsync` đặt `set_config('erp.cost_recalc','on', true)` (trigger bỏ qua) và cập nhật trạng thái bằng `CloseCheckRules.DirtyAfterRecalc`
+  (tháng đã tính xong; tháng sau vẫn phải tính vì tồn đầu tháng đã đổi). Dữ liệu sẵn có: đánh dấu từ ngày kho sớm nhất ở tháng chưa khoá.
+- `PeriodEndService.JobStatesAsync` (trạng thái nghiệp vụ cuối kỳ có kiểu, `StatusAsync` dùng lại). Khoá sổ (`PUT /periods`) chạy kiểm tra
+  và ghi tóm tắt vào nhật ký (`Khoá khi còn: drafts(high), ...` / `Kiểm tra trước khoá sổ: đạt`).
+- Web `PeriodsScreen`: "Khoá sổ" mở hộp thoại kiểm tra (mục chưa đạt bấm để mở màn xử lý, mục đạt thu gọn thành nhãn); còn mục mức cao phải
+  tích xác nhận mới "Vẫn khoá sổ". Nút "Kiểm tra" xem bất cứ lúc nào.
+- Kiểm thử: `dotnet test` 399/399 (+7 `PeriodCloseCheckTests`); `npx tsc -b` sạch; live `tests/live/t087.py` (đơn vị T087: trigger khi lưu / mua lùi ngày /
+  xoá / tồn đầu kỳ, tính giá xoá cờ, nháp, PK thẳng 1561, 131 không đối tượng, khoá ghi nhật ký, kết chuyển cũ sau khi bán thêm, sạch → "đạt")
+  đạt + dọn về mốc; ảnh `tests/live/ui/erp-091-shot.js` (sáng / tối, xác nhận mới bật nút, bấm mục mở màn) không lỗi trang.
+  CSDL tải `erp_load` (756 nghìn dòng sổ): một lần kiểm tra 0,7–0,9 s.
+
 ## 2026-12-09 — Claude — ERP-LOAD-TEST (B1): kiểm thử tải một năm dữ liệu + tối ưu (068)
 - `tests/load/gen_load.py` (mới): sinh dữ liệu qua API trên CSDL riêng `erp_load` (API thứ hai cổng 5192): 300 mặt hàng (30% FIFO), 1.000 khách,
   150 NCC, ~590 chứng từ / ngày làm việc, 4 luồng, chạy tiếp được (`out/state.json`), ghi thời gian lưu `out/latency.csv`.

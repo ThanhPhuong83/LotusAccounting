@@ -1,0 +1,143 @@
+using ScarletSails.Erp.Api.Domain;
+using Xunit;
+
+namespace ScarletSails.Erp.Tests;
+
+public class PeriodCloseCheckTests
+{
+    private static readonly PeriodJobState[] CleanJobs =
+    [
+        new("depreciation", "KH", "Khấu hao tài sản cố định", 5_000_000, false, true, "KH001", new DateTime(2026, 4, 30)),
+        new("costing", "GT", "Tính giá thành sản phẩm", null, false, false, null, null),
+        new("fx", "TG", "Đánh giá chênh lệch tỷ giá", 0, false, false, null, null),
+        new("closing", "KC", "Kết chuyển lãi lỗ", 0, false, true, "KC001", new DateTime(2026, 4, 30)),
+    ];
+
+    private static CloseCheckFacts Clean(int month = 4) => new()
+    {
+        Year = 2026, Month = month, Jobs = CleanJobs,
+        StockGaps = [new("1561", 120_000_000, 120_000_000)], StockAccounts = 1,
+        AverageOut = 12, RecalcAt = new DateTime(2026, 5, 2),
+    };
+
+    private static CloseCheckItem Item(List<CloseCheckItem> items, string key) => Assert.Single(items, i => i.Key == key);
+
+    [Fact]
+    public void Recalc_clears_only_the_months_it_covered()
+    {
+        var first = new DateTime(2026, 3, 1);
+        var lastEnd = new DateTime(2026, 4, 30);
+        Assert.Null(CloseCheckRules.DirtyAfterRecalc(null, first, lastEnd));
+        // Thay đổi trong khoảng đã tính: các tháng đó xong, tháng sau vẫn phải tính (tồn đầu tháng 5 đã đổi).
+        Assert.Equal(new DateTime(2026, 5, 1), CloseCheckRules.DirtyAfterRecalc(new DateTime(2026, 3, 15), first, lastEnd));
+        Assert.Equal(new DateTime(2026, 5, 1), CloseCheckRules.DirtyAfterRecalc(lastEnd, first, lastEnd));
+        // Thay đổi trước khoảng tính: tháng 2 chưa tính lại nên mọi tháng sau vẫn sai.
+        Assert.Equal(new DateTime(2026, 2, 10), CloseCheckRules.DirtyAfterRecalc(new DateTime(2026, 2, 10), first, lastEnd));
+        // Thay đổi sau khoảng tính: giữ nguyên.
+        Assert.Equal(new DateTime(2026, 6, 3), CloseCheckRules.DirtyAfterRecalc(new DateTime(2026, 6, 3), first, lastEnd));
+    }
+
+    [Fact]
+    public void Clean_month_passes_every_check()
+    {
+        var items = CloseCheckRules.Evaluate(Clean());
+        Assert.All(items, i => Assert.Equal("ok", i.Severity));
+        Assert.Equal(["drafts", "cost-recalc", "negative-stock", "stock-gl", "partner-gl", "period-jobs", "anomalies"], items.Select(i => i.Key));
+        Assert.Contains("KH001", Item(items, "period-jobs").Detail);
+        Assert.Contains("02/05/2026", Item(items, "cost-recalc").Detail);
+    }
+
+    [Fact]
+    public void Drafts_block_and_come_first()
+    {
+        var items = CloseCheckRules.Evaluate(Clean() with { Drafts = 3, DraftAmount = 15_500_000, PreviousOpen = true });
+        Assert.Equal("drafts", items[0].Key);
+        Assert.Equal("high", items[0].Severity);
+        Assert.Equal("gl/post-batch", items[0].Route);
+        Assert.Contains("15.500.000", items[0].Detail);
+        Assert.Equal("info", Item(items, "previous-open").Severity);
+        Assert.Contains("03/2026", Item(items, "previous-open").Title);
+    }
+
+    [Fact]
+    public void Cost_recalc_depends_on_change_date_and_cost_method()
+    {
+        // Sửa kho ngày 20/04 sau lần tính giá, tháng có xuất hàng bình quân → bắt buộc tính lại.
+        var avg = Item(CloseCheckRules.Evaluate(Clean() with { CostDirtyFrom = new DateTime(2026, 4, 20) }), "cost-recalc");
+        Assert.Equal("high", avg.Severity);
+        Assert.Contains("20/04/2026", avg.Detail);
+        Assert.Equal("inventory/recalc-cost", avg.Route);
+        // Sửa từ tháng trước: báo theo tháng.
+        Assert.Contains("từ tháng 02/2026", Item(CloseCheckRules.Evaluate(Clean() with { CostDirtyFrom = new DateTime(2026, 2, 5) }), "cost-recalc").Detail);
+        // Chỉ hàng nhập trước xuất trước: nên tính lại (cảnh báo).
+        var fifo = Item(CloseCheckRules.Evaluate(Clean() with { CostDirtyFrom = new DateTime(2026, 4, 20), AverageOut = 0, OtherOut = 4 }), "cost-recalc");
+        Assert.Equal("warn", fifo.Severity);
+        // Thay đổi sau ngày cuối tháng không ảnh hưởng tháng này; tháng không xuất kho thì không cần tính.
+        Assert.Equal("ok", Item(CloseCheckRules.Evaluate(Clean() with { CostDirtyFrom = new DateTime(2026, 5, 1) }), "cost-recalc").Severity);
+        Assert.Equal("ok", Item(CloseCheckRules.Evaluate(Clean() with { CostDirtyFrom = new DateTime(2026, 4, 1), AverageOut = 0 }), "cost-recalc").Severity);
+    }
+
+    [Fact]
+    public void Stock_and_partner_gaps_against_ledger()
+    {
+        var items = CloseCheckRules.Evaluate(Clean() with
+        {
+            StockGaps = [new("152", 10_000_000, 10_000_000), new("1561", 120_000_000, 118_000_000)],
+            PartnerGaps = [new("131", 0, 3_000_000)], PartnerGapEntries = 2,
+            NegativeStock = 1, NegativeSample = "VT01 ở kho K1 còn -2",
+            ResidualValue = 2, ResidualAmount = 13,
+        });
+        var stock = Item(items, "stock-gl");
+        Assert.Equal("high", stock.Severity);
+        Assert.Equal(1, stock.Count);
+        Assert.Contains("TK 1561", stock.Detail);
+        Assert.DoesNotContain("TK 152:", stock.Detail);
+        Assert.Equal(2_000_000, stock.Amount);
+        var partner = Item(items, "partner-gl");
+        Assert.Equal("high", partner.Severity);
+        Assert.Contains("TK 131: 3.000.000", partner.Detail);
+        Assert.Contains("2 dòng", partner.Detail);
+        Assert.Contains("VT01", Item(items, "negative-stock").Detail);
+        Assert.Equal("warn", Item(items, "residual-value").Severity);
+    }
+
+    [Fact]
+    public void Period_end_jobs_not_run_or_stale()
+    {
+        var jobs = new[]
+        {
+            new PeriodJobState("depreciation", "KH", "Khấu hao tài sản cố định", 5_200_000, true, true, "KH001", new DateTime(2026, 4, 30)),
+            new PeriodJobState("costing", "GT", "Tính giá thành sản phẩm", null, false, false, null, null),
+            new PeriodJobState("fx", "TG", "Đánh giá chênh lệch tỷ giá", 800_000, false, false, null, null),
+            new PeriodJobState("closing", "KC", "Kết chuyển lãi lỗ", 42_000_000, false, false, null, null),
+        };
+        var items = CloseCheckRules.Evaluate(Clean() with { Jobs = jobs, ProductionCost = 9_000_000 });
+        Assert.Equal("high", Item(items, "job-depreciation").Severity);
+        Assert.Contains("KH001", Item(items, "job-depreciation").Detail);
+        Assert.Equal("warn", Item(items, "job-closing").Severity);
+        Assert.Equal("costing/run", Item(items, "job-costing").Route);
+        Assert.Equal("info", Item(items, "job-fx").Severity);                  // giữa năm: tuỳ chính sách
+        Assert.DoesNotContain(items, i => i.Key == "period-jobs");
+        Assert.Equal("warn", Item(CloseCheckRules.Evaluate(Clean(12) with { Jobs = jobs }), "job-fx").Severity);  // cuối năm: bắt buộc
+    }
+
+    [Fact]
+    public void Anomalies_skip_drafts_and_rank_by_severity()
+    {
+        var items = CloseCheckRules.Evaluate(Clean() with
+        {
+            Anomalies =
+            [
+                new("old_draft", "Chứng từ nháp tồn lâu", "low", 5),
+                new("below_cost", "Bán dưới giá vốn", "medium", 2),
+                new("dup_sales_invoice", "Trùng ký hiệu + số hoá đơn bán", "high", 1),
+            ],
+        });
+        var a = Item(items, "anomalies");
+        Assert.Equal("warn", a.Severity);
+        Assert.Equal(3, a.Count);
+        Assert.StartsWith("Trùng ký hiệu", a.Detail);
+        Assert.Equal("ok", Item(CloseCheckRules.Evaluate(Clean() with { Anomalies = [new("old_draft", "Nháp", "low", 5)] }), "anomalies").Severity);
+        Assert.Equal("info", Item(CloseCheckRules.Evaluate(Clean() with { Anomalies = [new("below_cost", "Bán dưới giá vốn", "medium", 1)] }), "anomalies").Severity);
+    }
+}

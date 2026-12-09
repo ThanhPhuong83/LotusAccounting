@@ -7,8 +7,10 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
       báo danh sách bị cắt (X-Truncated), CSDL máy chủ locale builtin C.UTF-8. Kết quả: docs/KIEM_THU_TAI.md.
   - Còn: JSON rất lớn (sổ chi tiết 131 cả năm 63 MB, theo dõi thanh toán HĐ 27 MB) → phân trang / xuất Excel phía máy chủ; tính lại giá xuất
     cả năm một giao dịch ~8 phút; chưa đo nhiều người dùng đồng thời, máy chủ Linux thật, nhiều năm dữ liệu.
-- [ ] ERP-CLOSE-CHECK (B2): kiểm tra trước khi khoá kỳ — chứng từ nháp, tồn âm, chưa tính giá xuất / khấu hao / kết chuyển,
-      chứng từ bất thường, chi tiết công nợ lệch tổng hợp, tồn kho lệch 152/155/156 → xem rồi mới khoá.
+- [x] ERP-CLOSE-CHECK (B2, 09/12/2026): kiểm tra trước khi khoá kỳ — chứng từ nháp, giá xuất chưa tính lại (trigger 069), tồn âm / còn giá trị,
+      tồn kho lệch 152/153/155/156, công nợ không gắn đối tượng, nghiệp vụ cuối kỳ chưa làm / đã cũ, giá thành, bất thường, tháng trước chưa khoá;
+      hộp thoại trước khi khoá (mức cao phải xác nhận), nhật ký ghi mục chưa đạt.
+  - Còn: lưu chứng từ kho trong lúc đang tính giá xuất (giao dịch dài) có thể bị xoá cờ "cần tính lại" — tính lại lần nữa nếu có người sửa kho lúc đó.
 - [ ] ERP-ATTACH (C1): đính kèm tệp chứng từ (ảnh / PDF hoá đơn, hợp đồng): tải lên, xem, xoá theo quyền, giới hạn dung lượng, có trong sao lưu.
 - [ ] ERP-PINV-ZIP (C3): nhập hoá đơn mua vào từ tệp ZIP (XML + PDF kèm theo chứng từ — sau C1).
 - [ ] ERP-GAPS (A1–A5): tỷ giá ghi sổ tính lại khi xoá / huỷ; CP về sau cho dòng FIFO đã trả lại một phần; khấu trừ TTĐB nguyên liệu

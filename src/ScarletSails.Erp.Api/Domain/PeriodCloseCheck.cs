@@ -1,0 +1,183 @@
+using System.Globalization;
+
+namespace ScarletSails.Erp.Api.Domain;
+
+/// <summary>Trạng thái một nghiệp vụ cuối kỳ của tháng: số cần hạch toán nếu chạy lúc này, đã chạy chưa, số liệu có đổi sau lần chạy.</summary>
+public sealed record PeriodJobState(string Job, string Type, string Title, decimal? Fresh, bool Stale, bool HasRun, string? VoucherNo, DateTime? RunAt);
+
+/// <summary>
+/// Một mục kiểm tra trước khi khoá sổ. Severity: high = nên xử lý trước khi khoá; warn = cần xem lại; info = lưu ý; ok = đạt.
+/// Route: màn hình xử lý (khoá trong registry của web).
+/// </summary>
+public sealed record CloseCheckItem(string Key, string Severity, string Title, string Detail, int Count = 0, decimal? Amount = null, string? Route = null);
+
+/// <summary>Một tài khoản lệch: tồn kho / chi tiết đối tượng so với số dư sổ cái.</summary>
+public sealed record CloseCheckGap(string Account, decimal Detail, decimal Ledger)
+{
+    public decimal Diff => Detail - Ledger;
+}
+
+/// <summary>Số đếm dấu hiệu bất thường theo quy tắc (màn Soát xét chứng từ bất thường).</summary>
+public sealed record CloseCheckAnomaly(string Rule, string Name, string Severity, int Count);
+
+/// <summary>Số liệu thô đọc từ sổ để đánh giá danh sách kiểm tra (tách khỏi CSDL để kiểm thử quy tắc).</summary>
+public sealed record CloseCheckFacts
+{
+    public int Year { get; init; }
+    public int Month { get; init; }
+    public int Drafts { get; init; }
+    public decimal DraftAmount { get; init; }
+    /// <summary>Số cặp hàng–kho tồn âm cuối tháng và ví dụ đầu tiên.</summary>
+    public int NegativeStock { get; init; }
+    public string? NegativeSample { get; init; }
+    /// <summary>Hàng đã hết số lượng nhưng còn giá trị (lệch lẻ do làm tròn / giá xuất chưa tính lại).</summary>
+    public int ResidualValue { get; init; }
+    public decimal ResidualAmount { get; init; }
+    /// <summary>Ngày sớm nhất có nhập / xuất kho thay đổi sau lần tính giá xuất kho gần nhất (null = đã tính).</summary>
+    public DateTime? CostDirtyFrom { get; init; }
+    public DateTime? RecalcAt { get; init; }
+    /// <summary>Số dòng xuất kho trong tháng: hàng bình quân / hàng nhập trước xuất trước, đích danh.</summary>
+    public int AverageOut { get; init; }
+    public int OtherOut { get; init; }
+    public IReadOnlyList<PeriodJobState> Jobs { get; init; } = [];
+    /// <summary>Phát sinh Nợ 621, 622, 627 trong tháng (để biết có cần tính giá thành).</summary>
+    public decimal ProductionCost { get; init; }
+    /// <summary>TK theo dõi đối tượng: số dư phần không gắn đối tượng (Detail = 0, Ledger = phần thiếu).</summary>
+    public IReadOnlyList<CloseCheckGap> PartnerGaps { get; init; } = [];
+    public int PartnerGapEntries { get; init; }
+    /// <summary>TK hàng tồn kho: giá trị trên thẻ kho (Detail) so với số dư sổ cái (Ledger) cuối tháng.</summary>
+    public IReadOnlyList<CloseCheckGap> StockGaps { get; init; } = [];
+    public int StockAccounts { get; init; }
+    public IReadOnlyList<CloseCheckAnomaly> Anomalies { get; init; } = [];
+    /// <summary>Tháng trước có chứng từ mà chưa khoá sổ.</summary>
+    public bool PreviousOpen { get; init; }
+}
+
+public static class CloseCheckRules
+{
+    private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
+    private static string Money(decimal v) => v.ToString("#,0", Vi);
+    private static string Day(DateTime d) => d.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture);
+    private static readonly Dictionary<string, int> Rank = new() { ["high"] = 0, ["warn"] = 1, ["info"] = 2, ["ok"] = 3 };
+
+    /// <summary>
+    /// Sau khi tính giá xuất kho cho các tháng [first .. lastEnd]: nếu chỗ thay đổi sớm nhất nằm trong khoảng đã tính thì các tháng đó xong,
+    /// nhưng các tháng sau vẫn phải tính lại (tồn đầu tháng sau đã đổi). Thay đổi trước khoảng tính hoặc sau khoảng tính: giữ nguyên.
+    /// </summary>
+    public static DateTime? DirtyAfterRecalc(DateTime? dirty, DateTime first, DateTime lastEnd)
+        => dirty is { } d && d.Date >= first.Date && d.Date <= lastEnd.Date ? lastEnd.Date.AddDays(1) : dirty;
+
+    public static List<CloseCheckItem> Evaluate(CloseCheckFacts f)
+    {
+        var monthStart = new DateTime(f.Year, f.Month, 1);
+        var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+        var label = $"{f.Month:00}/{f.Year}";
+        var items = new List<CloseCheckItem>();
+
+        // 1. Chứng từ nháp: chưa vào sổ; khoá rồi thì không ghi sổ được nữa.
+        items.Add(f.Drafts > 0
+            ? new("drafts", "high", $"{f.Drafts} chứng từ chưa ghi sổ trong tháng",
+                $"Tổng {Money(f.DraftAmount)} đ chưa vào sổ. Ghi sổ (hoặc xoá chứng từ thừa) trước khi khoá — khoá rồi không ghi sổ được nữa.",
+                f.Drafts, f.DraftAmount, "gl/post-batch")
+            : new("drafts", "ok", "Chứng từ trong tháng đã ghi sổ hết", "Không còn chứng từ nháp."));
+
+        // 2. Giá xuất kho.
+        var outs = f.AverageOut + f.OtherOut;
+        if (outs > 0 && f.CostDirtyFrom is { } dirty && dirty.Date <= monthEnd)
+        {
+            var from = dirty.Date < monthStart ? $"từ tháng {dirty:MM'/'yyyy}" : $"từ ngày {Day(dirty)}";
+            items.Add(f.AverageOut > 0
+                ? new("cost-recalc", "high", "Chưa tính lại giá xuất kho",
+                    $"Nhập / xuất kho thay đổi {from} sau lần tính giá gần nhất — {f.AverageOut} dòng xuất hàng bình quân trong tháng đang theo giá tạm. Chạy Tính giá xuất kho đến hết tháng {label}.",
+                    f.AverageOut, null, "inventory/recalc-cost")
+                : new("cost-recalc", "warn", "Nên tính lại giá xuất kho",
+                    $"Nhập / xuất kho thay đổi {from} sau lần tính giá gần nhất. Hàng nhập trước xuất trước / đích danh: nếu có sửa lùi ngày, giá xuất của {f.OtherOut} dòng có thể chưa đúng.",
+                    f.OtherOut, null, "inventory/recalc-cost"));
+        }
+        else
+            items.Add(new("cost-recalc", "ok", outs > 0 ? "Giá xuất kho đã tính" : "Không có xuất kho trong tháng",
+                outs > 0 ? (f.RecalcAt is { } at ? $"Lần tính gần nhất ngày {Day(at)}; không có thay đổi kho sau đó." : "Không có thay đổi kho cần tính lại.")
+                         : "Không cần tính giá xuất kho."));
+
+        // 3. Tồn kho âm / còn giá trị khi hết số lượng.
+        items.Add(f.NegativeStock > 0
+            ? new("negative-stock", "high", $"{f.NegativeStock} mặt hàng tồn âm cuối tháng",
+                (f.NegativeSample is null ? "" : $"Ví dụ: {f.NegativeSample}. ") + "Kiểm tra chứng từ nhập bị thiếu hoặc xuất nhầm kho.",
+                f.NegativeStock, null, "inventory/by-warehouse")
+            : new("negative-stock", "ok", "Không có hàng tồn âm", $"Tồn kho cuối ngày {Day(monthEnd)} không âm."));
+        if (f.ResidualValue > 0)
+            items.Add(new("residual-value", "warn", $"{f.ResidualValue} mặt hàng hết số lượng nhưng còn giá trị",
+                $"Tổng {Money(f.ResidualAmount)} đ còn treo trên TK hàng tồn kho. Tính lại giá xuất kho; còn lệch thì điều chỉnh bằng phiếu xuất giá trị.",
+                f.ResidualValue, f.ResidualAmount, "inventory/stock-summary"));
+
+        // 4. Tồn kho khớp sổ cái 152, 153, 155, 156.
+        var stockGaps = f.StockGaps.Where(g => g.Diff != 0).ToList();
+        items.Add(stockGaps.Count > 0
+            ? new("stock-gl", "high", $"Giá trị tồn kho lệch sổ cái {stockGaps.Count} tài khoản",
+                string.Join("; ", stockGaps.Take(4).Select(g => $"TK {g.Account}: kho {Money(g.Detail)}, sổ cái {Money(g.Ledger)} (lệch {Money(g.Diff)})"))
+                + ". Thường do hạch toán thẳng vào TK hàng tồn kho bằng phiếu kế toán, hoặc đổi TK kho của mặt hàng sau khi đã phát sinh.",
+                stockGaps.Count, stockGaps.Sum(g => Math.Abs(g.Diff)), "inventory/stock-summary")
+            : new("stock-gl", "ok", "Tồn kho khớp sổ cái", f.StockAccounts > 0
+                ? $"{f.StockAccounts} TK hàng tồn kho khớp với tổng hợp nhập xuất tồn."
+                : "Không có TK hàng tồn kho có số dư."));
+
+        // 5. Chi tiết đối tượng khớp sổ cái (131, 331, 141...).
+        var partnerGaps = f.PartnerGaps.Where(g => g.Diff != 0).ToList();
+        items.Add(partnerGaps.Count > 0
+            ? new("partner-gl", "high", "Sổ chi tiết công nợ lệch sổ cái",
+                string.Join("; ", partnerGaps.Take(4).Select(g => $"TK {g.Account}: {Money(Math.Abs(g.Diff))} đ không gắn đối tượng"))
+                + (f.PartnerGapEntries > 0 ? $". {f.PartnerGapEntries} dòng hạch toán trong tháng thiếu đối tượng." : ".")
+                + " Báo cáo công nợ sẽ không khớp bảng cân đối — bổ sung đối tượng cho các dòng đó.",
+                partnerGaps.Count, partnerGaps.Sum(g => Math.Abs(g.Diff)), "gl/summary-partner")
+            : new("partner-gl", "ok", "Sổ chi tiết công nợ khớp sổ cái", "Mọi số dư TK theo dõi đối tượng đều gắn đối tượng."));
+
+        // 6. Nghiệp vụ cuối kỳ.
+        var done = new List<string>();
+        foreach (var j in f.Jobs)
+        {
+            if (j.Job == "costing")
+            {
+                if (!j.HasRun && f.ProductionCost > 0)
+                    items.Add(new("job-costing", "warn", "Chưa tính giá thành sản phẩm",
+                        $"Chi phí sản xuất trong tháng {Money(f.ProductionCost)} đ (621, 622, 627) chưa kết chuyển vào giá thành.",
+                        1, f.ProductionCost, "costing/run"));
+                else if (j.HasRun) done.Add(Done(j));
+                continue;
+            }
+            if (j.Stale)
+                items.Add(new("job-" + j.Job, "high", $"{j.Title}: số liệu đã đổi sau lần thực hiện",
+                    $"Chứng từ {j.VoucherNo}{(j.RunAt is { } r ? $" lập ngày {Day(r)}" : "")} không còn đúng — thực hiện lại để cập nhật"
+                    + (j.Fresh is { } fr ? $" (số mới {Money(fr)} đ)." : "."), 1, j.Fresh, "gl/period-end"));
+            else if (!j.HasRun && j.Fresh is { } fresh && fresh != 0)
+                items.Add(new("job-" + j.Job, j.Job == "fx" && f.Month != 12 ? "info" : "warn", $"{j.Title}: chưa thực hiện",
+                    $"Số cần hạch toán {Money(fresh)} đ." + (j.Job == "fx" && f.Month != 12 ? " Bắt buộc đánh giá lại cuối năm; giữa năm tuỳ chính sách đơn vị." : ""),
+                    1, fresh, "gl/period-end"));
+            else if (j.HasRun) done.Add(Done(j));
+        }
+        if (!items.Any(i => i.Key.StartsWith("job-", StringComparison.Ordinal)))
+            items.Add(new("period-jobs", "ok", "Bút toán cuối kỳ đã đủ",
+                done.Count > 0 ? "Đã thực hiện: " + string.Join(", ", done) + "." : "Tháng này không có bút toán cuối kỳ cần lập."));
+
+        // 7. Chứng từ bất thường (chứng từ nháp đã có ở mục 1).
+        var anomalies = f.Anomalies.Where(a => a.Count > 0 && a.Rule != "old_draft").ToList();
+        var high = anomalies.Where(a => a.Severity == "high").ToList();
+        if (anomalies.Count > 0)
+            items.Add(new("anomalies", high.Count > 0 ? "warn" : "info", $"{anomalies.Sum(a => a.Count)} dấu hiệu chứng từ bất thường",
+                string.Join("; ", anomalies.OrderBy(a => a.Severity == "high" ? 0 : a.Severity == "medium" ? 1 : 2).Select(a => $"{a.Name}: {a.Count}")) + ".",
+                anomalies.Sum(a => a.Count), null, "ai/anomalies"));
+        else
+            items.Add(new("anomalies", "ok", "Không thấy chứng từ bất thường", "Không trùng hoá đơn, quỹ không âm, không bán dưới giá vốn."));
+
+        // 8. Khoá theo thứ tự tháng.
+        if (f.PreviousOpen)
+        {
+            var prev = monthStart.AddMonths(-1);
+            items.Add(new("previous-open", "info", $"Tháng {prev:MM'/'yyyy} chưa khoá sổ",
+                "Nên khoá các tháng trước trước — sửa chứng từ tháng trước sẽ làm đổi tồn kho, giá xuất và số dư đầu tháng này.", 1, null, "gl/periods"));
+        }
+
+        return items.OrderBy(i => Rank[i.Severity]).ToList();
+    }
+
+    private static string Done(PeriodJobState j) => j.VoucherNo is null ? j.Title : $"{j.Title} ({j.VoucherNo})";
+}

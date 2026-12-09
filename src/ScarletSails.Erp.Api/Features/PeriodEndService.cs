@@ -57,6 +57,24 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
 
     public async Task<object> StatusAsync(int companyId, int y, int m)
     {
+        var (locked, states, runs) = await JobStatesAsync(companyId, y, m);
+        var list = states.Select(s =>
+        {
+            runs.TryGetValue(s.Job, out var run);
+            return new
+            {
+                job = s.Job, voucher_type = s.Type, title = s.Title,
+                fresh_total = s.Fresh,
+                stale = s.Stale,
+                run = run is null ? null : new { run.VoucherId, run.VoucherNo, run.Voucher2Id, run.Voucher2No, run.Amount, run.RunAt, run.RunBy },
+            };
+        }).ToList();
+        return new { year = y, month = m, locked, jobs = list };
+    }
+
+    /// <summary>Trạng thái từng nghiệp vụ cuối kỳ của tháng (dùng ở màn Thực hiện cuối kỳ và kiểm tra trước khi khoá sổ).</summary>
+    internal async Task<(bool Locked, List<PeriodJobState> Jobs, Dictionary<string, RunRow> Runs)> JobStatesAsync(int companyId, int y, int m)
+    {
         CheckMonth(y, m);
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
@@ -72,7 +90,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         var locked = await conn.ExecuteScalarAsync<bool>(
             "select exists(select 1 from fiscal_periods where company_id = @companyId and year = @y and month = @m and is_locked)", new { companyId, y, m }, tx);
 
-        var list = new List<object>();
+        var list = new List<PeriodJobState>();
         foreach (var (job, type, title) in Jobs)
         {
             // Kết chuyển 4212 → 4211 chỉ làm một lần đầu năm (tháng 01).
@@ -86,17 +104,12 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 fresh = p.Total;
                 sig = Signature(p.Lines);
             }
-            list.Add(new
-            {
-                job, voucher_type = type, title,
-                fresh_total = fresh,
-                // Số liệu đã đổi sau lần chạy (so từng dòng bút toán, không chỉ tổng tiền).
-                stale = run is not null && sig is not null && (run.Sig is null ? fresh != run.Amount : sig != run.Sig),
-                run = run is null ? null : new { run.VoucherId, run.VoucherNo, run.Voucher2Id, run.Voucher2No, run.Amount, run.RunAt, run.RunBy },
-            });
+            // Số liệu đã đổi sau lần chạy (so từng dòng bút toán, không chỉ tổng tiền).
+            var stale = run is not null && sig is not null && (run.Sig is null ? fresh != run.Amount : sig != run.Sig);
+            list.Add(new PeriodJobState(job, type, title, fresh, stale, run is not null, run?.VoucherNo, run?.RunAt));
         }
         await tx.RollbackAsync();
-        return new { year = y, month = m, locked, jobs = list };
+        return (locked, list, runs);
     }
 
     public async Task<JobPreview> PreviewAsync(int companyId, string job, int y, int m)
@@ -646,5 +659,5 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
     private sealed record JobRow(int Id, long? V1, long? V2);
     private sealed record DepAsset(int Id, decimal Cost, int Months, decimal Accumulated, string Expense, string Credit, int? JobId,
         DateTime StartDate, DateTime? DisposalDate, bool ByDay);
-    private sealed record RunRow(string Job, long? VoucherId, string? VoucherNo, long? Voucher2Id, string? Voucher2No, decimal Amount, DateTime RunAt, string? RunBy, string? Sig);
+    internal sealed record RunRow(string Job, long? VoucherId, string? VoucherNo, long? Voucher2Id, string? Voucher2No, decimal Amount, DateTime RunAt, string? RunBy, string? Sig);
 }

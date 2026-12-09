@@ -139,5 +139,6 @@ TradeImportEndpoints.Map(api);
 PayrollPaymentEndpoints.Map(api);
 ProjectExtraEndpoints.Map(api);
 CrmExtraEndpoints.Map(api);
+PeriodCloseCheckEndpoints.Map(api);
 
 app.Run();

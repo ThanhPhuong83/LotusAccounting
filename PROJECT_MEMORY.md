@@ -419,6 +419,13 @@
   `pg_stat_user_tables.seq_tup_read` + tạm `alter system set log_min_duration_statement` (nhớ `reset`).
 - CSDL máy chủ: locale `builtin C.UTF-8` (PG17) để `account like 'xxx%'` dùng chỉ mục.
 
+## Kiểm tra trước khi khoá sổ (09/12/2026)
+- Mục kiểm tra mới: thêm số liệu vào `CloseCheckFacts` (đọc ở `PeriodCloseCheckEndpoints.RunAsync`) và quy tắc vào `CloseCheckRules.Evaluate`
+  (mức high / warn / info / ok, `Route` = khoá màn trong registry web). Khoá sổ không chặn ở máy chủ — chỉ ghi tóm tắt vào nhật ký; web bắt xác nhận khi còn mức cao.
+- "Giá xuất cần tính lại" do trigger 069 trên `stock_entries` / `item_openings` / `items.cost_method` / `companies.cost_by_warehouse` ghi vào
+  `cost_recalc_state.dirty_from` (ngày sớm nhất); tính giá xuất đặt `erp.cost_recalc` để bỏ qua rồi cập nhật bằng `CloseCheckRules.DirtyAfterRecalc`.
+- Trạng thái nghiệp vụ cuối kỳ dạng có kiểu: `PeriodEndService.JobStatesAsync`.
+
 ## Menu trái (09/12/2026)
 - Chức năng mới: thêm vào `SCREENS` (registry.tsx) với `group` = nhóm cấp 1; muốn đặt vào nhóm con cấp 2 thì thêm mã vào `SUBGROUP`
   (chỉ tách nhóm từ ~6 chức năng). Thứ tự nhóm / nhóm con theo chức năng đầu tiên trong SCREENS.

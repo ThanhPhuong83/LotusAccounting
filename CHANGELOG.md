@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-09 — Kiểm tra trước khi khoá sổ
+- Bấm **Khoá sổ** ở màn Khoá sổ kỳ kế toán, phần mềm kiểm tra số liệu tháng trước khi khoá:
+  chứng từ chưa ghi sổ, giá xuất kho chưa tính lại sau khi sửa chứng từ kho, hàng tồn âm, giá trị tồn kho lệch sổ cái 152/153/155/156,
+  sổ chi tiết công nợ lệch sổ cái (số dư không gắn đối tượng), khấu hao / phân bổ / khấu trừ thuế / kết chuyển chưa làm hoặc đã cũ
+  (có chứng từ mới sau khi kết chuyển), giá thành chưa tính, chứng từ bất thường, tháng trước chưa khoá.
+- Mỗi mục bấm vào là mở màn xử lý (ghi sổ hàng loạt, tính giá xuất kho, thực hiện cuối kỳ…). Còn mục cần xử lý mà vẫn muốn khoá thì phải
+  tích xác nhận; nhật ký ghi lại các mục chưa đạt lúc khoá. Nút **Kiểm tra** xem danh sách bất cứ lúc nào, không cần khoá.
+
 ## 2026-12-09 — Chạy nhanh với dữ liệu lớn (kiểm thử tải một năm)
 - Thử với dữ liệu cỡ một năm của doanh nghiệp vừa (~183 nghìn chứng từ, ~756 nghìn dòng sổ cái): các báo cáo tài chính, sổ sách, tờ khai
   chạy trong khoảng 0,2–1,6 giây. Chi tiết: docs/KIEM_THU_TAI.md.

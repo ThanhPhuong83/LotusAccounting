@@ -834,3 +834,27 @@ td.cell-done { background: var(--ok-bg) !important; }
 .side-recent .side-link:hover { background: var(--recent-hover); }
 .side-recent .side-text small { color: color-mix(in srgb, var(--recent-fg) 62%, transparent); }
 .side-recent:not(.is-closed) { padding-bottom: 4px; }
+
+/* ---- Kiểm tra trước khi khoá sổ (ERP-CLOSE-CHECK) ---- */
+.period-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.period .period-actions .btn { margin-top: 0; }
+.dlg-title svg { margin-right: 8px; color: var(--primary); }
+.close-check { display: flex; flex-direction: column; gap: 12px; }
+.cc-loading { display: flex; align-items: center; gap: 8px; padding: 18px 4px; color: var(--muted-strong); }
+.cc-summary { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 8px; }
+.cc-summary > div { display: flex; flex-direction: column; gap: 2px; }
+.cc-summary small { color: var(--muted-strong); }
+.cc-summary.is-high { background: var(--err-bg); color: var(--err); }
+.cc-summary.is-warn { background: var(--warn-bg); color: var(--warn); }
+.cc-summary.is-ok { background: var(--ok-bg); color: var(--ok); }
+.cc-list .todo-main small.cc-detail { white-space: normal; overflow: visible; line-height: 1.45; }
+.cc-list li a:not([href]) { cursor: default; }
+.cc-list li a:not([href]):hover { border-color: var(--border-light); background: var(--panel-soft); }
+.cc-passed { display: flex; flex-direction: column; gap: 8px; }
+.cc-passed .link-btn { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-weight: 500; flex: none; align-self: flex-start; }
+.cc-ok-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cc-ok-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cc-ok-list li { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; }
+.cc-ok-list li svg { color: var(--ok); flex-shrink: 0; margin-top: 2px; }
+.cc-ok-list small { color: var(--muted-strong); }
+.cc-ack { display: flex; padding: 9px 12px; border: 1px dashed var(--err); border-radius: 8px; font-size: 12.5px; background: var(--err-bg); }

@@ -290,10 +290,17 @@ public static class SystemEndpoints
                 """, new { companyId = ctx.CompanyId(), year }));
         }).RequirePerm(Perm.VoucherView);
 
-        scoped.MapPut("/periods/{year:int}/{month:int}", async (HttpContext ctx, Db db, int year, int month, PeriodInput input) =>
+        scoped.MapPut("/periods/{year:int}/{month:int}", async (HttpContext ctx, Db db, PeriodEndService pe, int year, int month, PeriodInput input) =>
         {
             if (month is < 1 or > 12) throw new ErpException("Tháng không hợp lệ.");
             var companyId = ctx.CompanyId();
+            // Khoá sổ: ghi kèm kết quả kiểm tra trước khoá vào nhật ký (khoá khi còn mục chưa đạt thì người xem lại biết).
+            string? check = null;
+            if (input.Locked)
+            {
+                try { check = PeriodCloseCheckEndpoints.Summary((await PeriodCloseCheckEndpoints.RunAsync(db, pe, companyId, year, month)).Items); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { check = "Không chạy được kiểm tra trước khoá: " + ex.Message; }
+            }
             await using var conn = await db.OpenAsync();
             await conn.ExecuteAsync("""
                 insert into fiscal_periods(company_id, year, month, is_locked, locked_by, locked_at)
@@ -301,7 +308,7 @@ public static class SystemEndpoints
                 on conflict (company_id, year, month) do update
                 set is_locked = excluded.is_locked, locked_by = excluded.locked_by, locked_at = excluded.locked_at
                 """, new { companyId, year, month, input.Locked, userId = ctx.UserId() });
-            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), input.Locked ? "lock" : "unlock", "period", $"{year}-{month:00}");
+            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), input.Locked ? "lock" : "unlock", "period", $"{year}-{month:00}", check);
             return Results.Ok();
         }).RequirePerm(Perm.PeriodLock);
 
