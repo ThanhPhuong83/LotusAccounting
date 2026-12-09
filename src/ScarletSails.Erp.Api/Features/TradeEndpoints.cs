@@ -254,7 +254,8 @@ public static class TradeEndpoints
                        v.total_cost, v.total_amount_vnd, v.status,
                        v.currency, v.exchange_rate, v.total_amount,
                        cu.username as created_by_name, v.created_at,
-                       (select string_agg(distinct w.code, ', ') from trade_lines t join warehouses w on w.id = t.warehouse_id where t.voucher_id = v.id) as warehouses
+                       (select string_agg(distinct w.code, ', ') from trade_lines t join warehouses w on w.id = t.warehouse_id where t.voucher_id = v.id) as warehouses,
+                       (select count(*) from attachments a where a.voucher_id = v.id)::int as file_count
                 from vouchers v
                 cross join lateral (
                     select case when v.is_import then 0

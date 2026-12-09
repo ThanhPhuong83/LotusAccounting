@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BookCheck, BookX, Copy, Pencil, Plus, Printer, RefreshCw, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../components/DataGrid';
+import { AttachmentsDialog, FileCountCell } from '../components/Attachments';
 import { DateInput } from '../components/inputs';
 import { confirmDialog, toast } from '../components/ui';
 import { del, errorText, get, post } from '../lib/api';
@@ -15,7 +16,7 @@ type Row = {
   id: number; voucher_type: VoucherType; voucher_no: string; voucher_date: string; posting_date: string;
   partner_code: string | null; partner_name: string | null; contact_person: string | null; description: string | null;
   currency: string; exchange_rate: number; header_account: string | null; bank_code: string | null;
-  total_amount: number; total_amount_vnd: number; status: 'draft' | 'posted'; created_by_name: string | null;
+  total_amount: number; total_amount_vnd: number; status: 'draft' | 'posted'; created_by_name: string | null; file_count: number;
 };
 
 const SCREEN_OF: Record<VoucherType, string> = {
@@ -33,6 +34,7 @@ export function VoucherScreen({ type }: { type: VoucherType }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
   const [sel, setSel] = useState<Row | null>(null);
+  const [filesOf, setFilesOf] = useState<Row | null>(null);
   const [detail, setDetail] = useState<VoucherDetail | null>(null);
   const [editor, setEditor] = useState<{ id: number | null; copyFrom?: VoucherDetail } | null>(
     drill?.prefill ? { id: null, copyFrom: drill.prefill } : null,
@@ -130,6 +132,7 @@ export function VoucherScreen({ type }: { type: VoucherType }) {
       render: (r) => <span className={'badge ' + (r.status === 'posted' ? 'badge-ok' : 'badge-warn')}>{VOUCHER_STATUS[r.status]}</span>,
     });
     cols.push({ key: 'created_by_name', title: 'Người lập', width: 100 });
+    cols.push({ key: 'file_count', title: 'Tệp', width: 56, align: 'center', render: (r) => <FileCountCell count={r.file_count} onOpen={() => setFilesOf(r)} /> });
     return cols;
   }, [def]);
 
@@ -240,6 +243,10 @@ export function VoucherScreen({ type }: { type: VoucherType }) {
           emptyText={sel ? 'Đang tải…' : 'Chọn một chứng từ ở trên để xem chi tiết'}
         />
       </div>
+
+      {filesOf && (
+        <AttachmentsDialog voucherId={filesOf.id} title={filesOf.voucher_no} onClose={() => setFilesOf(null)} onChanged={() => load(filesOf.id)} />
+      )}
 
       {editor && (
         <VoucherEditor

@@ -426,6 +426,13 @@
   `cost_recalc_state.dirty_from` (ngày sớm nhất); tính giá xuất đặt `erp.cost_recalc` để bỏ qua rồi cập nhật bằng `CloseCheckRules.DirtyAfterRecalc`.
 - Trạng thái nghiệp vụ cuối kỳ dạng có kiểu: `PeriodEndService.JobStatesAsync`.
 
+## Tệp đính kèm (09/12/2026)
+- Bảng `attachments` (metadata) + `attachment_data` (nội dung) — truy vấn danh sách / đếm không bao giờ join `attachment_data`.
+  Gắn tệp cho đối tượng khác chứng từ: thêm cột khoá ngoại mới (cascade) vào `attachments`, không dùng cặp entity / id chung.
+- Loại tệp nhận + chữ ký + kiểu xem: `AttachmentRules` (thêm loại thì thêm ở đó và `EXTENSIONS` của `components/Attachments.tsx`).
+  Không bao giờ nhận HTML / SVG; nội dung trả về với loại từ danh sách cho phép + `nosniff` (web xem qua blob URL cùng gốc).
+- Form chứng từ mới: tệp chọn trước khi lưu giữ ở state rồi `finishPending(id, files)` sau khi lưu.
+
 ## Menu trái (09/12/2026)
 - Chức năng mới: thêm vào `SCREENS` (registry.tsx) với `group` = nhóm cấp 1; muốn đặt vào nhóm con cấp 2 thì thêm mã vào `SUBGROUP`
   (chỉ tách nhóm từ ~6 chức năng). Thứ tự nhóm / nhóm con theo chức năng đầu tiên trong SCREENS.

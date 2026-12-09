@@ -1,5 +1,24 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP-ATTACH (C1): tệp đính kèm chứng từ
+- Migration `070_attachments.sql`: `attachments` (đơn vị, chứng từ — xoá chứng từ xoá tệp, tên, loại, dung lượng, sha256, người / lúc tải)
+  + `attachment_data` (nội dung bytea, storage external — không nén lại ảnh / PDF). Lưu trong CSDL → có trong bản sao lưu pg_dump.
+- `Domain/Attachments.cs` (`AttachmentRules`): danh sách loại nhận (PDF, JPG/PNG/GIF/WEBP, HEIC/TIFF, XML, TXT/CSV, DOC/XLS/DOCX/XLSX, ZIP),
+  kiểm chữ ký đầu tệp khớp đuôi (HTML đổi đuôi .pdf bị chặn; không nhận HTML / SVG / tệp chạy), tối đa 10 MB / tệp, 30 tệp / chứng từ,
+  tên tệp an toàn (bỏ đường dẫn, ký tự cấm, chuẩn NFC, ≤ 200 ký tự), kiểu xem trước (pdf / image / text / null).
+- `Features/AttachmentEndpoints.cs`: `GET/POST /vouchers/{id}/attachments`, `GET /attachments/{id}/content` (loại theo danh sách cho phép,
+  `X-Content-Type-Options: nosniff`, tên UTF-8), `DELETE /attachments/{id}`. Quyền: xem = xem chứng từ; thêm = sửa chứng từ; xoá = người tải lên
+  hoặc người có quyền ghi sổ. Kỳ đã khoá: chỉ xem. Chặn trùng nội dung trong cùng chứng từ (khoá dòng chứng từ khi thêm). Nhật ký attach / detach.
+  Danh sách chứng từ (`/vouchers`, `/trade-vouchers`) thêm `file_count`.
+- Web `components/Attachments.tsx`: khung tệp trong form chứng từ (VoucherEditor, TradeEditor) — kéo thả / chọn nhiều tệp; chứng từ mới giữ tệp
+  "chờ lưu" rồi tải lên ngay sau khi lưu (`finishPending`, lỗi tệp báo riêng, chứng từ vẫn lưu); trình xem PDF / ảnh / XML (← → chuyển tệp, tải về);
+  cột "Tệp" (kẹp giấy + số) ở danh sách phiếu thu chi / kế toán và chứng từ mua bán kho, bấm mở hộp thoại tệp. `api.ts` thêm `getBlob`.
+- `deploy/README.md`: tệp nằm trong CSDL / bản sao lưu, cách xem dung lượng.
+- Kiểm thử: `dotnet test` 411/411 (+12 `AttachmentRulesTests`); `npx tsc -b` sạch; live `tests/live/t088.py` (tải PDF tên tiếng Việt / ảnh / XML,
+  trùng, HTML đổi đuôi, SVG, quá 10 MB, nội dung + loại + nosniff + tên UTF-8, số tệp ở danh sách cả hoá đơn mua, đơn vị khác 404, quyền xoá
+  nhân viên / người ghi sổ, kỳ khoá, xoá chứng từ xoá tệp) đạt + dọn về mốc; ảnh `tests/live/ui/erp-092-shot.js` (chạy `CHANNEL=msedge` để thấy
+  trình đọc PDF) — hộp thoại, xem PDF / ảnh / XML, form sửa, tệp chờ lưu, giao diện tối; thử lưu phiếu chi mới kèm 2 tệp chờ → tự tải lên (đã xoá phiếu thử).
+
 ## 2026-12-09 — Claude — ERP-CLOSE-CHECK (B2): kiểm tra trước khi khoá sổ
 - `GET /periods/{y}/{m}/close-check` (`Features/PeriodCloseCheckEndpoints.cs`, quy tắc thuần `Domain/PeriodCloseCheck.cs` → `CloseCheckRules.Evaluate`):
   chứng từ nháp (mức cao), giá xuất kho chưa tính lại (cao nếu có xuất hàng bình quân, cảnh báo nếu chỉ FIFO / đích danh), tồn âm cuối tháng,

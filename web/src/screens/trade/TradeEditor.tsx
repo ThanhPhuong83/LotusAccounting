@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BookCheck, FileInput, Plus, Printer, Save, Trash2 } from 'lucide-react';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
+import { AttachmentPanel, finishPending } from '../../components/Attachments';
 import { errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
@@ -100,6 +101,8 @@ export function TradeEditor(props: {
   const [picker, setPicker] = useState(false);
   const [lots, setLots] = useState<Map<number, Lot[]>>(new Map());
   const [loaded, setLoaded] = useState(props.id === null);
+  /** Tệp chọn khi chứng từ chưa lưu: tải lên ngay sau khi lưu. */
+  const [newFiles, setNewFiles] = useState<File[]>([]);
   const [rateTouched, setRateTouched] = useState(false);
   const [defaultWh, setDefaultWh] = useState<number | null>(null);
   const [lines, setLines] = useState<TradeLine[]>(def.costVoucher ? [] : [emptyLine(null)]);
@@ -458,6 +461,7 @@ export function TradeEditor(props: {
         return props.id === null ? post<{ id: number }>('/trade-vouchers', b) : put<{ id: number }>(`/trade-vouchers/${props.id}`, b);
       });
       toast(postIt ? 'Đã lưu và ghi sổ.' : 'Đã lưu nháp.');
+      await finishPending(r.id, newFiles);
       props.onSaved(r.id);
       if (thenPrint) printTrade(r.id);
       props.onClose();
@@ -975,6 +979,8 @@ export function TradeEditor(props: {
           )}
         </div>
       )}
+
+      <AttachmentPanel voucherId={props.id} pending={newFiles} onPending={setNewFiles} onChanged={() => props.id !== null && props.onSaved(props.id)} />
 
       {picker && (
         <SourcePicker type={props.type} partnerId={head.partner_id} date={head.voucher_date} postingDate={head.posting_date} voucherId={props.id}

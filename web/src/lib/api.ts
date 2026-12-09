@@ -93,6 +93,18 @@ export async function upload<T>(path: string, file: File): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Lấy nội dung tệp (xem trước tệp đính kèm…) kèm khoá đăng nhập. */
+export async function getBlob(path: string): Promise<Blob> {
+  let res: Response;
+  try {
+    res = await fetch('/api' + path, { headers: authHeaders() });
+  } catch {
+    throw new ApiError('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.', 0);
+  }
+  if (!res.ok) throw new ApiError(await failText(res), res.status);
+  return res.blob();
+}
+
 /** Tải tệp do máy chủ sinh (Excel…): GET khi không có body, POST JSON khi có. */
 export async function download(path: string, fileName: string, body?: unknown) {
   const headers = authHeaders();

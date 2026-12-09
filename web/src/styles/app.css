@@ -858,3 +858,36 @@ td.cell-done { background: var(--ok-bg) !important; }
 .cc-ok-list li svg { color: var(--ok); flex-shrink: 0; margin-top: 2px; }
 .cc-ok-list small { color: var(--muted-strong); }
 .cc-ack { display: flex; padding: 9px 12px; border: 1px dashed var(--err); border-radius: 8px; font-size: 12.5px; background: var(--err-bg); }
+
+/* ---- Tệp đính kèm chứng từ (ERP-ATTACH) ---- */
+.att-panel { margin: 10px 12px 4px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; background: var(--panel-soft);
+  display: flex; flex-direction: column; gap: 8px; transition: border-color .15s, background .15s; }
+.att-panel.is-drag { border-color: var(--primary); background: var(--primary-soft); }
+.dlg-body > .att-panel:only-child { margin: 0; }
+.att-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.att-head > svg { color: var(--primary); }
+.att-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.att-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.att-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 4px 2px 8px; border: 1px solid var(--border-light);
+  border-radius: 6px; background: var(--panel); font-size: 12.5px; }
+.att-chip.is-pending { border-style: dashed; color: var(--muted-strong); }
+.att-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 340px; border: 0; background: none; padding: 0;
+  color: var(--text); cursor: pointer; font: inherit; }
+.att-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-name > svg { color: var(--primary); flex-shrink: 0; }
+button.att-name:hover > span { text-decoration: underline; color: var(--primary); }
+.att-size { color: var(--muted-strong); white-space: nowrap; font-size: 11.5px; margin: 0 2px; }
+.att-chip .icon-btn { width: 24px; height: 24px; }
+.att-chip .spinner { width: 13px; height: 13px; border-width: 2px; }
+.att-count { display: inline-flex; align-items: center; gap: 3px; border: 0; background: none; padding: 2px 4px; border-radius: 4px; cursor: pointer;
+  color: var(--primary); font: inherit; font-size: 12px; }
+.att-count.is-empty { color: var(--muted-strong); opacity: .4; }
+tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
+.att-count:hover { background: var(--primary-soft); }
+.att-view { display: flex; align-items: center; justify-content: center; min-height: 300px; background: var(--row-alt); padding: 10px; }
+.att-view-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 70vw; }
+.att-img { max-width: 100%; max-height: calc(100vh - 210px); object-fit: contain; box-shadow: var(--shadow); background: #fff; }
+.att-pdf { width: 100%; height: calc(100vh - 200px); border: 0; background: #fff; }
+.att-text { width: 100%; max-height: calc(100vh - 210px); overflow: auto; margin: 0; padding: 12px; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 6px; font-size: 12px; white-space: pre-wrap; word-break: break-all; align-self: stretch; }
+.att-noview { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--muted-strong); text-align: center; padding: 30px; }

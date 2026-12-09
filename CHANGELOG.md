@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-09 — Đính kèm tệp vào chứng từ
+- Mọi chứng từ (phiếu thu, chi, báo nợ, báo có, phiếu kế toán, hoá đơn mua / bán, phiếu kho…) đính kèm được ảnh chụp, PDF hoá đơn, hợp đồng,
+  tệp XML hoá đơn điện tử, Word, Excel, ZIP — tối đa 10 MB mỗi tệp. Kéo thả tệp vào form chứng từ hoặc bấm **Đính kèm tệp**;
+  chứng từ đang lập mới thì tệp được tải lên ngay khi lưu.
+- Xem nhanh PDF, ảnh, XML ngay trong phần mềm (phím ← → để chuyển tệp), tải về bản gốc.
+- Danh sách chứng từ có cột **Tệp** (kẹp giấy và số tệp) — bấm để xem / thêm tệp mà không cần mở chứng từ.
+- Tệp lưu cùng dữ liệu kế toán nên có trong bản sao lưu hằng đêm. Tháng đã khoá sổ thì chỉ xem, không thêm / xoá tệp;
+  tệp chỉ người tải lên hoặc kế toán có quyền ghi sổ mới xoá được.
+
 ## 2026-12-09 — Kiểm tra trước khi khoá sổ
 - Bấm **Khoá sổ** ở màn Khoá sổ kỳ kế toán, phần mềm kiểm tra số liệu tháng trước khi khoá:
   chứng từ chưa ghi sổ, giá xuất kho chưa tính lại sau khi sửa chứng từ kho, hàng tồn âm, giá trị tồn kho lệch sổ cái 152/153/155/156,

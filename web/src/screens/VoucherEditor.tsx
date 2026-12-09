@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Plus, Printer, Save, Trash2, BookCheck } from 'lucide-react';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../components/inputs';
 import { Dialog, toast } from '../components/ui';
+import { AttachmentPanel, finishPending } from '../components/Attachments';
 import { errorText, get, post, put } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { fmtMoney, isoToday } from '../lib/format';
@@ -56,6 +57,8 @@ export function VoucherEditor(props: {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(props.id === null);
+  /** Tệp chọn khi chứng từ chưa lưu: tải lên ngay sau khi lưu. */
+  const [newFiles, setNewFiles] = useState<File[]>([]);
   // Tỷ giá đã chốt (gõ tay, hoặc của chứng từ đang sửa): không tự thay bằng tỷ giá danh mục.
   const [rateTouched, setRateTouched] = useState(false);
   // Tuỳ chọn đơn vị "tỷ giá ghi sổ": nhắc rằng máy chủ quy đổi lại khi lưu và tự thêm dòng chênh lệch 515 / 635.
@@ -212,6 +215,7 @@ export function VoucherEditor(props: {
     try {
       const r = props.id === null ? await post<{ id: number }>('/vouchers', body) : await put<{ id: number }>(`/vouchers/${props.id}`, body);
       toast(postIt ? 'Đã lưu và ghi sổ.' : 'Đã lưu nháp.');
+      await finishPending(r.id, newFiles);
       props.onSaved(r.id);
       if (thenPrint) printVoucher(r.id);
       props.onClose();
@@ -472,6 +476,7 @@ export function VoucherEditor(props: {
           </div>
         )}
       </div>
+      <AttachmentPanel voucherId={props.id} pending={newFiles} onPending={setNewFiles} onChanged={() => props.id !== null && props.onSaved(props.id)} />
     </Dialog>
   );
 }

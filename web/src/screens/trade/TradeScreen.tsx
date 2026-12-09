@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Banknote, BookCheck, BookX, Copy, Landmark, Pencil, Plus, Printer, RefreshCw, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
+import { AttachmentsDialog, FileCountCell } from '../../components/Attachments';
 import { DateInput } from '../../components/inputs';
 import { confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post } from '../../lib/api';
@@ -17,7 +18,7 @@ type Row = {
   invoice_series: string | null; invoice_no: string | null; invoice_date: string | null; due_date: string | null; order_no: string | null;
   total_goods: number; total_discount: number; total_vat: number; total_cost: number; total_amount_vnd: number;
   currency: string; exchange_rate: number; total_amount: number;
-  status: 'draft' | 'posted'; created_by_name: string | null; warehouses: string | null;
+  status: 'draft' | 'posted'; created_by_name: string | null; warehouses: string | null; file_count: number;
 };
 
 type Drill = { select?: number; prefill?: TradePrefill };
@@ -32,6 +33,7 @@ export function TradeScreen({ type }: { type: TradeType }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
   const [sel, setSel] = useState<Row | null>(null);
+  const [filesOf, setFilesOf] = useState<Row | null>(null);
   const [detail, setDetail] = useState<TradeDetail | null>(null);
   const [tab, setTab] = useState<'lines' | 'postings'>('lines');
   const [editor, setEditor] = useState<{ id: number | null; copyFrom?: TradeDetail; prefill?: TradePrefill } | null>(
@@ -159,6 +161,7 @@ export function TradeScreen({ type }: { type: TradeType }) {
       render: (r) => <span className={'badge ' + (r.status === 'posted' ? 'badge-ok' : 'badge-warn')}>{VOUCHER_STATUS[r.status]}</span>,
     });
     cols.push({ key: 'created_by_name', title: 'Người lập', width: 96 });
+    cols.push({ key: 'file_count', title: 'Tệp', width: 56, align: 'center', render: (r) => <FileCountCell count={r.file_count} onOpen={() => setFilesOf(r)} /> });
     return cols;
   }, [def, type, priced]);
 
@@ -307,6 +310,10 @@ export function TradeScreen({ type }: { type: TradeType }) {
           />
         )}
       </div>
+
+      {filesOf && (
+        <AttachmentsDialog voucherId={filesOf.id} title={filesOf.voucher_no} onClose={() => setFilesOf(null)} onChanged={() => load(filesOf.id)} />
+      )}
 
       {editor && (
         <TradeEditor

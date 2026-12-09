@@ -55,6 +55,9 @@ kiểm `/health`; không chạy được thì tự quay lại bản trước. Gi
   nhật ký `/var/log/scarletsails-erp-backup.log`. Mỗi bản được đọc lại (`pg_restore --list`) trước khi giữ.
 - Sao lưu tay: `sudo ENV_FILE=/etc/scarletsails-erp/erp.env scarletsails-erp-backup`.
 - **Nên chép thư mục sao lưu ra máy khác** (rsync / ổ mạng) — sao lưu cùng máy không chống được hỏng ổ đĩa.
+- Tệp đính kèm chứng từ (PDF / ảnh hoá đơn, hợp đồng, tối đa 10 MB / tệp) nằm trong CSDL (bảng `attachment_data`) nên có sẵn trong bản sao lưu —
+  dung lượng CSDL và bản sao lưu tăng theo số tệp; xem nhanh: `select pg_size_pretty(sum(size_bytes)) from attachments;`.
+  nginx `client_max_body_size 25m` đã đủ cho một tệp 10 MB.
 - Khôi phục vào CSDL mới (không ghi đè CSDL đang chạy):
   ```bash
   sudo ENV_FILE=/etc/scarletsails-erp/erp.env ./restore-db.sh /var/backups/scarletsails-erp/scarletsails_erp_<…>.dump scarletsails_erp_khoiphuc

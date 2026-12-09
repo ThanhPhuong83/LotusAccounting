@@ -29,7 +29,8 @@ public static class VoucherEndpoints
                        p.code as partner_code, coalesce(v.partner_name, p.name) as partner_name, v.contact_person,
                        v.description, v.currency, v.exchange_rate, v.header_account, b.code as bank_code,
                        v.total_amount, v.total_amount_vnd, v.status, v.attachments_count,
-                       cu.username as created_by_name, v.created_at
+                       cu.username as created_by_name, v.created_at,
+                       (select count(*) from attachments a where a.voucher_id = v.id)::int as file_count
                 from vouchers v
                 left join partners p on p.id = v.partner_id
                 left join bank_accounts b on b.id = v.bank_account_id
