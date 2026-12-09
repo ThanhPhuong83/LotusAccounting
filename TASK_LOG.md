@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: chứng từ định kỳ ngoại tệ
+- Migration `052_voucher_template_currency.sql`: voucher_templates thêm currency, rate_mode (day / book / fixed), fixed_rate.
+- `Domain/RecurringVoucher`: PeriodRate (fixed / book → danh mục khi hết số dư / day), RateProblem (book chỉ PC / BN, fixed cần tỷ giá ≤ 4 số lẻ) + 2 test.
+- `VoucherTemplateEndpoints`: input / TplRow / DueItem có currency; RateAsync lấy tỷ giá kỳ (danh mục đến ngày lập, ghi sổ bình quân TK tiền đầu phiếu —
+  PC: TK tiền mặt, BN: TK của tài khoản ngân hàng, cố định); lỗi thiếu tỷ giá là lỗi kỳ (tự lập ghi lên mẫu). Validate: loại tiền có, không cho vàng,
+  BC / BN tài khoản ngoại tệ phải cùng loại tiền; lưu thử với tỷ giá giả (chỉ kiểm TK / số lẻ). Kết quả lập kèm "Tỷ giá USD 25.400". Chi tiết / danh sách / runs
+  trả currency, rate_mode, fixed_rate, exchange_rate, total_amount_vnd; from-voucher giữ loại tiền. Todo chỉ cộng số tiền mẫu VND.
+- Sửa định dạng ngày trong thông báo lỗi (dd/MM/yyyy theo vùng máy ra "09-12-2026") ở mẫu định kỳ và đối chiếu sao kê.
+- Web `gl/RecurringVoucherScreen`: ô Loại tiền + Tỷ giá mỗi kỳ (+ ô tỷ giá cố định), tài khoản NH ngoại tệ tự đổi loại tiền, số tiền 2 số lẻ, số tiền danh sách /
+  đến hạn / tổng chọn theo loại tiền, lịch sử kỳ "× 25.400 = 30.480.000 đ".
+- Kiểm thử: `dotnet test` 299/299; `npx tsc -b` sạch. t068 (≈30 kiểm tra): 7 mẫu sai bị chặn; PK USD cuối tháng → 31/10 × 25.400, 30/11 × 25.300 (tỷ giá
+  đến ngày lập); BN tài khoản USD ghi sổ bình quân tự lập 09/12: 1.200 × 25.400 = 30.480.000, Có 1122; PK EUR chưa có tỷ giá → lỗi lên mẫu + Việc cần làm,
+  thêm tỷ giá → tự lập 250 × 27.500, hết lỗi; PC tỷ giá cố định 500 × 24.000; tạo mẫu từ BN USD giữ USD / ghi sổ bình quân; đổi về VND bỏ tỷ giá cố định.
+  t063 (định kỳ VND) chạy lại đạt. Ảnh `w69-*.png`. Đã dọn (CSDL về mốc).
+
 ## 2026-12-09 — Claude — ERP: đối chiếu sao kê ngoại tệ, vàng
 - `BankReconEndpoints`: Bank thêm Currency / Kind / Unit / Decimals + Fmt; BookAsync, BookBalanceAsync (mới, trả cả VNĐ), khớp tay dùng nguyên tệ
   (debit_fc − credit_fc, lọc e.currency = loại tiền tài khoản) khi tài khoản ngoại tệ / vàng; bộ lọc bút toán thuộc tài khoản: chứng từ ghi đúng tài khoản,

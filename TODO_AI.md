@@ -73,7 +73,7 @@
       phiếu xử lý bằng nguyên tệ / khối lượng. 09/12 thêm vàng gửi ngân hàng 1123 + màn Xác nhận số dư tiền gửi (051, 1388 / 3388).
       09/12 đối chiếu sao kê ngoại tệ / vàng theo nguyên tệ / khối lượng (không migration).
 - [x] ERP-RECURRING-VOUCHER (08/12/2026): chứng từ định kỳ (047) — mẫu, đến hạn, lập hàng loạt, bỏ qua kỳ, tạo từ chứng từ có sẵn.
-      09/12 thêm tự lập đúng ngày bằng job nền (048), báo lỗi ở mẫu + Việc cần làm. Còn: mẫu ngoại tệ, mẫu hoá đơn bán / mua hàng định kỳ,
+      09/12 thêm tự lập đúng ngày bằng job nền (048), báo lỗi ở mẫu + Việc cần làm. 09/12 thêm mẫu ngoại tệ (052). Còn: mẫu hoá đơn bán / mua hàng định kỳ,
       email báo người lưu mẫu khi tự lập lỗi.
 - [x] ERP-TODO (08/12/2026): Việc cần làm trên Tổng quan (13 loại việc, mức độ, mở màn xử lý). Còn: gửi email tóm tắt việc cần làm mỗi sáng.
 - [ ] ERP-CIT-XML: xuất XML 03/TNDN (+ 03-1A, 03-2A) cho phần mềm kê khai — chờ lược đồ chính thức; chỉ tiêu BĐS / ưu đãi / miễn giảm / nước ngoài

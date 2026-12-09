@@ -348,10 +348,10 @@ public static class BankReconEndpoints
                 var rate = 1m;
                 if (bank.Foreign)
                 {
-                    if (it.Rate is <= 0m) throw new ErpException($"Dòng {line.Date:dd/MM}: {(bank.Gold ? "giá vàng" : "tỷ giá")} phải lớn hơn 0.");
+                    if (it.Rate is <= 0m) throw new ErpException($"Dòng {line.Date:dd'/'MM}: {(bank.Gold ? "giá vàng" : "tỷ giá")} phải lớn hơn 0.");
                     var (bfc, bvnd) = await CashCountEndpoints.BookForeign(conn, tx, companyId, bank.GlAccount, bank.Currency, line.Date);
                     rate = it.Rate ?? BankRecon.CreateRate(inflow, await CashCountEndpoints.DayRate(conn, tx, bank.Currency, line.Date), CashCount.BookRate(bfc, bvnd))
-                           ?? throw new ErpException($"Chưa có {(bank.Gold ? "giá vàng" : "tỷ giá")} {bank.Currency} ngày {line.Date:dd/MM/yyyy} — nhập ở ô tỷ giá hoặc thêm ở Tiền tệ và tỷ giá.");
+                           ?? throw new ErpException($"Chưa có {(bank.Gold ? "giá vàng" : "tỷ giá")} {bank.Currency} ngày {line.Date:dd'/'MM'/'yyyy} — nhập ở ô tỷ giá hoặc thêm ở Tiền tệ và tỷ giá.");
                 }
                 var vline = inflow ? new VoucherLineInput(bank.GlAccount, acc, amount, desc, it.PartnerId, null) : new VoucherLineInput(acc, bank.GlAccount, amount, desc, it.PartnerId, null);
                 var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput(type, null, line.Date.Date, null, it.PartnerId, null, null, null,

@@ -75,4 +75,27 @@ public class RecurringVoucherTests
         Assert.Empty(AutoPeriods(afterDelete, o => o.Date, new DateTime(2026, 11, 30), today));
         Assert.Equal(["2026-12"], AutoPeriods(afterDelete, o => o.Date, new DateTime(2026, 11, 30), new DateTime(2026, 12, 31)).Select(o => o.Period));
     }
+
+    [Fact]
+    public void Foreign_template_rate_per_period()
+    {
+        Assert.Equal(25_400m, RecurringVoucher.PeriodRate("day", null, 25_400, 25_350));
+        Assert.Null(RecurringVoucher.PeriodRate("day", null, null, 25_350));            // chưa có tỷ giá danh mục → kỳ báo lỗi
+        Assert.Equal(25_350m, RecurringVoucher.PeriodRate("book", null, 25_400, 25_350));
+        Assert.Equal(25_400m, RecurringVoucher.PeriodRate("book", null, 25_400, null)); // quỹ hết số dư → danh mục
+        Assert.Equal(24_000m, RecurringVoucher.PeriodRate("fixed", 24_000, 25_400, 25_350));
+    }
+
+    [Fact]
+    public void Foreign_template_rate_settings_are_checked()
+    {
+        Assert.Null(RecurringVoucher.RateProblem("VND", "whatever", null, "PT"));
+        Assert.Null(RecurringVoucher.RateProblem("USD", "day", null, "PK"));
+        Assert.Null(RecurringVoucher.RateProblem("USD", "book", null, "BN"));
+        Assert.Null(RecurringVoucher.RateProblem("USD", "fixed", 24_000.5m, "PC"));
+        Assert.Contains("phiếu chi / giấy báo nợ", RecurringVoucher.RateProblem("USD", "book", null, "PT"));
+        Assert.Contains("Chưa nhập tỷ giá cố định", RecurringVoucher.RateProblem("USD", "fixed", null, "PK"));
+        Assert.Contains("tối đa 4 số lẻ", RecurringVoucher.RateProblem("USD", "fixed", 24_000.12345m, "PK"));
+        Assert.Contains("danh mục ngày lập", RecurringVoucher.RateProblem("USD", "monthly", null, "PK"));
+    }
 }

@@ -258,6 +258,9 @@
   tệ vẫn được đánh giá lại cuối kỳ, khác 1381 / 3381).
 - Chứng từ định kỳ (047): kỳ "đã xong" = có dòng voucher_template_runs (lập hoặc bỏ qua); runs.voucher_id ON DELETE CASCADE nên xoá chứng từ làm kỳ đến
   hạn lại. Ghi sổ khi lập = auto_post của mẫu VÀ quyền voucher.post của người bấm. `VoucherTemplateEndpoints.DueAsync` dùng cho màn Việc cần làm.
+- Định kỳ ngoại tệ (052): tỷ giá lấy LÚC LẬP từng kỳ (RateAsync), không lưu sẵn; thiếu tỷ giá = ErpException trong savepoint kỳ → tự lập ghi
+  auto_error. "book" = BookForeign của TK tiền đầu phiếu (PC header / BN gl của bank). Định dạng ngày trong chuỗi phải dd'/'MM'/'yyyy (máy chạy
+  culture có dấu "-").
 - Tự lập (048): job nền RecurringVoucherWorker 60 phút; chỉ lập kỳ có ngày > auto_after và ≤ hôm nay — auto_after là MỐC CHỈ TIẾN (dời sau mỗi kỳ lập
   được, đuổi kịp run_date lớn nhất khi không lỗi) nên xoá chứng từ không bị lập lại; đừng tính "đến hạn tự lập" bằng DueAsync trần. Chứng từ đứng tên
   coalesce(updated_by, created_by), quyền đọc lại từ roles.permissions mỗi lượt (không có claim). Lỗi lưu ở auto_error (chỉ ghi khi đổi nội dung).

@@ -9,7 +9,7 @@ namespace ScarletSails.Erp.Api.Features;
 public sealed record VoucherTemplateLineInput(string? DebitAccount, string? CreditAccount, decimal Amount, string? Description, int? PartnerId, int? JobId);
 public sealed record VoucherTemplateInput(string Name, string VoucherType, int? PartnerId, string? ContactPerson, string? Description, string? HeaderAccount,
     int? BankAccountId, string Frequency, int DayOfMonth, DateTime StartDate, DateTime? EndDate, bool AutoPost, bool IsActive, List<VoucherTemplateLineInput> Lines,
-    bool AutoGenerate = false);
+    bool AutoGenerate = false, string? Currency = null, string? RateMode = null, decimal? FixedRate = null);
 public sealed record TemplateFromVoucherInput(string VoucherNo, string? Name);
 public sealed record TemplatePeriod(int TemplateId, string Period);
 public sealed record TemplateGenerateInput(List<TemplatePeriod> Items);
@@ -17,6 +17,7 @@ public sealed record TemplateGenerateInput(List<TemplatePeriod> Items);
 /// <summary>
 /// Chứng từ định kỳ: mẫu (đầu phiếu + dòng hạch toán + lịch tháng / quý / năm), danh sách kỳ đến hạn, lập chứng từ cho các kỳ đã chọn, bỏ qua kỳ.
 /// Mẫu được kiểm như chứng từ thật (lưu thử rồi huỷ) để lúc lập không vướng lỗi tài khoản, đối tượng.
+/// Mẫu ngoại tệ: số tiền dòng là nguyên tệ, tỷ giá từng kỳ lấy theo cách của mẫu (danh mục ngày lập / ghi sổ bình quân / cố định).
 /// </summary>
 public static class VoucherTemplateEndpoints
 {
@@ -24,13 +25,15 @@ public static class VoucherTemplateEndpoints
 
     private sealed record TplRow(int Id, string Name, string VoucherType, int? PartnerId, string? ContactPerson, string? Description, string? HeaderAccount,
         int? BankAccountId, string Frequency, int DayOfMonth, DateTime StartDate, DateTime? EndDate, bool AutoPost, bool IsActive,
-        bool AutoGenerate = false, DateTime? AutoAfter = null, string? AutoError = null, DateTime? AutoErrorAt = null, int? Owner = null);
+        bool AutoGenerate = false, DateTime? AutoAfter = null, string? AutoError = null, DateTime? AutoErrorAt = null, int? Owner = null,
+        string Currency = "VND", string RateMode = "day", decimal? FixedRate = null);
 
     private sealed record LineRow(string? DebitAccount, string? CreditAccount, decimal Amount, string? Description, int? PartnerId, int? JobId);
 
     public sealed record GenResult(int TemplateId, string Period, bool Ok, string Message, string? VoucherNo, string? Label = null);
 
-    public sealed record DueItem(int TemplateId, string Name, string VoucherType, string Period, string PeriodLabel, DateTime Date, decimal Amount, bool AutoPost);
+    public sealed record DueItem(int TemplateId, string Name, string VoucherType, string Period, string PeriodLabel, DateTime Date, decimal Amount, bool AutoPost,
+        string Currency = "VND");
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -61,7 +64,7 @@ public static class VoucherTemplateEndpoints
                 {
                     id = t.Id, name = t.Name, voucher_type = t.VoucherType, partner = t.PartnerId is int p ? partners.GetValueOrDefault(p) : null, description = t.Description,
                     frequency = t.Frequency, day_of_month = t.DayOfMonth, start_date = t.StartDate, end_date = t.EndDate, auto_post = t.AutoPost, is_active = t.IsActive,
-                    amount = totals.GetValueOrDefault(t.Id).Amount, lines = totals.GetValueOrDefault(t.Id).Lines, due,
+                    amount = totals.GetValueOrDefault(t.Id).Amount, currency = t.Currency, rate_mode = t.RateMode, lines = totals.GetValueOrDefault(t.Id).Lines, due,
                     last_period = last.Period, next_date = next?.Date,
                     auto_generate = t.AutoGenerate, auto_error = t.AutoGenerate && t.IsActive ? t.AutoError : null, auto_error_at = t.AutoErrorAt,
                 };
@@ -75,7 +78,8 @@ public static class VoucherTemplateEndpoints
             var t = (await Templates(conn, null, companyId, id)).SingleOrDefault() ?? throw new ErpException("Không tìm thấy mẫu chứng từ định kỳ.", 404);
             var lines = await Lines(conn, null, id);
             var runs = await conn.QueryAsync("""
-                select r.period, r.run_date::timestamp as run_date, r.skipped, r.auto, r.voucher_id, v.voucher_no, v.status, v.total_amount
+                select r.period, r.run_date::timestamp as run_date, r.skipped, r.auto, r.voucher_id, v.voucher_no, v.status, v.total_amount,
+                       v.total_amount_vnd, v.exchange_rate, trim(v.currency) as currency
                 from voucher_template_runs r left join vouchers v on v.id = r.voucher_id where r.template_id = @id order by r.run_date desc
                 """, new { id });
             return Results.Ok(new
@@ -83,6 +87,7 @@ public static class VoucherTemplateEndpoints
                 id = t.Id, name = t.Name, voucher_type = t.VoucherType, partner_id = t.PartnerId, contact_person = t.ContactPerson, description = t.Description,
                 header_account = t.HeaderAccount, bank_account_id = t.BankAccountId, frequency = t.Frequency, day_of_month = t.DayOfMonth, start_date = t.StartDate,
                 end_date = t.EndDate, auto_post = t.AutoPost, is_active = t.IsActive, auto_generate = t.AutoGenerate, auto_after = t.AutoAfter,
+                currency = t.Currency, rate_mode = t.RateMode, fixed_rate = t.FixedRate,
                 auto_error = t.AutoGenerate && t.IsActive ? t.AutoError : null,
                 lines = lines.Select(l => new { debit_account = l.DebitAccount, credit_account = l.CreditAccount, amount = l.Amount, description = l.Description,
                     partner_id = l.PartnerId, job_id = l.JobId }),
@@ -109,9 +114,11 @@ public static class VoucherTemplateEndpoints
             p.Add("autoAfter", RecurringVoucher.AutoAfterOnSave(false, null, i.AutoGenerate, DateTime.Today));
             var id = await conn.ExecuteScalarAsync<int>("""
                 insert into voucher_templates(company_id, name, voucher_type, partner_id, contact_person, description, header_account, bank_account_id,
-                    frequency, day_of_month, start_date, end_date, auto_post, is_active, auto_generate, auto_after, created_by, updated_by)
+                    frequency, day_of_month, start_date, end_date, auto_post, is_active, auto_generate, auto_after, created_by, updated_by,
+                    currency, rate_mode, fixed_rate)
                 values (@companyId, @Name, @VoucherType, @PartnerId, @ContactPerson, @Description, @HeaderAccount, @BankAccountId,
-                    @Frequency, @DayOfMonth, @StartDate::date, @EndDate::date, @AutoPost, @IsActive, @AutoGenerate, @autoAfter::date, @uid, @uid) returning id
+                    @Frequency, @DayOfMonth, @StartDate::date, @EndDate::date, @AutoPost, @IsActive, @AutoGenerate, @autoAfter::date, @uid, @uid,
+                    @Currency, @RateMode, @FixedRate) returning id
                 """, p, tx);
             await SaveLines(conn, tx, id, i.Lines);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "voucher-template", id, i.Name);
@@ -135,7 +142,8 @@ public static class VoucherTemplateEndpoints
                 update voucher_templates set name = @Name, voucher_type = @VoucherType, partner_id = @PartnerId, contact_person = @ContactPerson,
                     description = @Description, header_account = @HeaderAccount, bank_account_id = @BankAccountId, frequency = @Frequency,
                     day_of_month = @DayOfMonth, start_date = @StartDate::date, end_date = @EndDate::date, auto_post = @AutoPost, is_active = @IsActive,
-                    auto_generate = @AutoGenerate, auto_after = @autoAfter::date, updated_by = @uid, auto_error = null, auto_error_at = null
+                    auto_generate = @AutoGenerate, auto_after = @autoAfter::date, updated_by = @uid, auto_error = null, auto_error_at = null,
+                    currency = @Currency, rate_mode = @RateMode, fixed_rate = @FixedRate
                 where id = @id
                 """, p, tx);
             await conn.ExecuteAsync("delete from voucher_template_lines where template_id = @id", new { id }, tx);
@@ -171,8 +179,8 @@ public static class VoucherTemplateEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            var v = await conn.QuerySingleOrDefaultAsync<(long Id, string Type, DateTime Date, int? PartnerId, string? Contact, string? Desc, string? Header, int? Bank)?>("""
-                select id, voucher_type, voucher_date::timestamp, partner_id, contact_person, description, header_account, bank_account_id from vouchers
+            var v = await conn.QuerySingleOrDefaultAsync<(long Id, string Type, DateTime Date, int? PartnerId, string? Contact, string? Desc, string? Header, int? Bank, string Currency)?>("""
+                select id, voucher_type, voucher_date::timestamp, partner_id, contact_person, description, header_account, bank_account_id, trim(currency) from vouchers
                 where company_id = @companyId and upper(voucher_no) = upper(@no) and voucher_type = any(@types) order by voucher_date desc limit 1
                 """, new { companyId, no = i.VoucherNo?.Trim() ?? "", types = Types }, tx)
                 ?? throw new ErpException($"Không có phiếu thu, phiếu chi, giấy báo có / nợ hoặc phiếu kế toán số \"{i.VoucherNo}\".");
@@ -188,10 +196,12 @@ public static class VoucherTemplateEndpoints
             if (name.Length > 200) name = name[..200];
             var id = await conn.ExecuteScalarAsync<int>("""
                 insert into voucher_templates(company_id, name, voucher_type, partner_id, contact_person, description, header_account, bank_account_id,
-                    frequency, day_of_month, start_date, auto_post, created_by)
-                values (@companyId, @name, @type, @partner, @contact, @desc, @header, @bank, 'monthly', @day, @start::date, true, @uid) returning id
+                    frequency, day_of_month, start_date, auto_post, created_by, currency, rate_mode)
+                values (@companyId, @name, @type, @partner, @contact, @desc, @header, @bank, 'monthly', @day, @start::date, true, @uid, @currency, @mode) returning id
                 """, new { companyId, name, type = v.Type, partner = v.PartnerId, contact = v.Contact, desc = v.Desc, header = v.Header,
-                bank = v.Bank, day, start, uid = ctx.UserId() }, tx);
+                bank = v.Bank, day, start, uid = ctx.UserId(), currency = v.Currency,
+                // Chi ra từ quỹ / tài khoản ngoại tệ: tỷ giá ghi sổ bình quân; còn lại theo danh mục ngày lập.
+                mode = v.Currency != "VND" && v.Type is "PC" or "BN" ? "book" : "day" }, tx);
             var cashDebit = v.Type is "PT" or "BC";
             var cashCredit = v.Type is "PC" or "BN";
             await SaveLines(conn, tx, id, lines.Select(l => new VoucherTemplateLineInput(cashDebit ? null : l.DebitAccount, cashCredit ? null : l.CreditAccount,
@@ -256,7 +266,7 @@ public static class VoucherTemplateEndpoints
         return tpls.SelectMany(t => RecurringVoucher.Occurrences(new RecurringVoucher.Rule(t.Frequency, t.DayOfMonth, t.StartDate, t.EndDate), until)
                 .Where(o => !done.Contains((t.Id, o.Period)))
                 .Select(o => new DueItem(t.Id, t.Name, t.VoucherType, o.Period, RecurringVoucher.PeriodLabel(o.Date, t.Frequency), o.Date,
-                    amounts.GetValueOrDefault(t.Id), t.AutoPost)))
+                    amounts.GetValueOrDefault(t.Id), t.AutoPost, t.Currency)))
             .OrderBy(d => d.Date).ThenBy(d => d.Name).ToList();
     }
 
@@ -275,12 +285,14 @@ public static class VoucherTemplateEndpoints
         await tx.SaveAsync("g");
         try
         {
-            var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, Input(t, lines, d.Date, post));
+            var rate = await RateAsync(conn, tx, companyId, t, d.Date);
+            var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, Input(t, lines, d.Date, post, rate));
             await conn.ExecuteAsync("insert into voucher_template_runs(template_id, period, run_date, voucher_id, auto) values (@tid, @p, @d::date, @vid, @auto)",
                 new { tid = t.Id, p = d.Period, d = d.Date, vid, auto }, tx);
             await tx.ReleaseAsync("g");
             var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
             var msg = post ? "Đã lập và ghi sổ." : t.AutoPost ? "Đã lập, chưa ghi sổ (người lập không có quyền ghi sổ)." : "Đã lập (chưa ghi sổ).";
+            if (t.Currency != "VND") msg += $" Tỷ giá {t.Currency} {rate.ToString("#,##0.####", Pdf.Vn)}.";
             return new GenResult(t.Id, d.Period, true, msg, no, d.PeriodLabel);
         }
         catch (Exception e) when (e is ErpException or PostgresException)
@@ -377,8 +389,32 @@ public static class VoucherTemplateEndpoints
         return results;
     }
 
-    private static VoucherInput Input(TplRow t, List<LineRow> lines, DateTime date, bool post)
-        => new(t.VoucherType, null, date, date, t.PartnerId, null, null, t.ContactPerson, RecurringVoucher.Fill(t.Description, date, t.Frequency), "VND", 1,
+    /// <summary>
+    /// Tỷ giá của kỳ (VND = 1): cố định / danh mục gần nhất đến ngày lập / ghi sổ bình quân của TK tiền đầu phiếu (phiếu chi: TK tiền mặt, giấy báo nợ: TK
+    /// của tài khoản ngân hàng). Không có tỷ giá → lỗi kỳ (tự lập ghi lỗi lên mẫu).
+    /// </summary>
+    private static async Task<decimal> RateAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, TplRow t, DateTime date)
+    {
+        if (t.Currency == "VND") return 1;
+        var day = t.RateMode == "fixed" ? null : await CashCountEndpoints.DayRate(conn, tx, t.Currency, date);
+        decimal? book = null;
+        if (t.RateMode == "book")
+        {
+            var gl = t.VoucherType == "BN"
+                ? await conn.ExecuteScalarAsync<string?>("select gl_account from bank_accounts where id = @id and company_id = @companyId", new { id = t.BankAccountId, companyId }, tx)
+                : t.HeaderAccount ?? VoucherTypes.Get(t.VoucherType).DefaultAccount;
+            if (gl is not null)
+            {
+                var (fc, vnd) = await CashCountEndpoints.BookForeign(conn, tx, companyId, gl, t.Currency, date);
+                book = CashCount.BookRate(fc, vnd);
+            }
+        }
+        return RecurringVoucher.PeriodRate(t.RateMode, t.FixedRate, day, book)
+               ?? throw new ErpException($"Chưa có tỷ giá {t.Currency} đến ngày {date:dd'/'MM'/'yyyy} — thêm ở Tiền tệ và tỷ giá (hoặc đặt tỷ giá cố định cho mẫu).");
+    }
+
+    private static VoucherInput Input(TplRow t, List<LineRow> lines, DateTime date, bool post, decimal rate)
+        => new(t.VoucherType, null, date, date, t.PartnerId, null, null, t.ContactPerson, RecurringVoucher.Fill(t.Description, date, t.Frequency), t.Currency, rate,
             t.BankAccountId, t.HeaderAccount, 0, post,
             lines.Select(l => new VoucherLineInput(l.DebitAccount, l.CreditAccount, l.Amount, RecurringVoucher.Fill(l.Description, date, t.Frequency), l.PartnerId, l.JobId)).ToList());
 
@@ -393,8 +429,18 @@ public static class VoucherTemplateEndpoints
         if (i.EndDate is DateTime e && e.Date < i.StartDate.Date) throw new ErpException("Ngày kết thúc trước ngày bắt đầu.");
         if (i.Lines is not { Count: > 0 }) throw new ErpException("Mẫu phải có ít nhất một dòng hạch toán.");
         if (i.Lines.Count > 200) throw new ErpException("Mẫu tối đa 200 dòng.");
+        var (currency, mode, fixedRate) = RateParams(i);
+        var kind = await conn.ExecuteScalarAsync<string?>("select kind from currencies where code = @currency", new { currency }, tx)
+                   ?? throw new ErpException($"Loại tiền {currency} không có trong danh mục.");
+        if (kind == "gold") throw new ErpException("Mẫu chứng từ định kỳ chưa dùng cho vàng tiền tệ — chọn VND hoặc một ngoại tệ.");
+        if (RecurringVoucher.RateProblem(currency, mode, fixedRate, i.VoucherType) is { } rp) throw new ErpException(rp);
+        // Giấy báo có / nợ của tài khoản ngoại tệ: mẫu ghi đúng loại tiền của tài khoản.
+        if (i.VoucherType is "BC" or "BN" && i.BankAccountId is int bid
+            && await conn.ExecuteScalarAsync<string?>("select trim(currency) from bank_accounts where id = @bid and company_id = @companyId", new { bid, companyId }, tx)
+                is { } bankCur && bankCur != "VND" && bankCur != currency)
+            throw new ErpException($"Tài khoản ngân hàng là tài khoản {bankCur} — mẫu phải ghi loại tiền {bankCur}.");
         var t = new TplRow(0, i.Name, i.VoucherType, i.PartnerId, i.ContactPerson, i.Description, i.HeaderAccount, i.BankAccountId, i.Frequency, i.DayOfMonth,
-            i.StartDate, i.EndDate, false, true);
+            i.StartDate, i.EndDate, false, true, Currency: currency, RateMode: mode, FixedRate: fixedRate);
         var first = RecurringVoucher.Next(new RecurringVoucher.Rule(i.Frequency, i.DayOfMonth, i.StartDate, i.EndDate), i.StartDate.AddDays(-1))?.Date ?? i.StartDate;
         var lines = i.Lines.Select(l => new LineRow(Clean(l.DebitAccount), Clean(l.CreditAccount), l.Amount, Clean(l.Description), l.PartnerId, l.JobId)).ToList();
         foreach (var date in new[] { first, DateTime.Today })
@@ -402,7 +448,8 @@ public static class VoucherTemplateEndpoints
             await tx.SaveAsync("tpl");
             try
             {
-                await vouchers.SaveInTxAsync(conn, tx, companyId, userId, Input(t, lines, date, false));
+                // Lưu thử chỉ để kiểm tài khoản / đối tượng / số lẻ — tỷ giá thật lấy lúc lập từng kỳ.
+                await vouchers.SaveInTxAsync(conn, tx, companyId, userId, Input(t, lines, date, false, currency == "VND" ? 1 : fixedRate ?? 1));
                 await tx.RollbackAsync("tpl");
                 return;
             }
@@ -423,7 +470,16 @@ public static class VoucherTemplateEndpoints
         companyId, uid = userId, Name = i.Name.Trim(), i.VoucherType, i.PartnerId, ContactPerson = Clean(i.ContactPerson), Description = Clean(i.Description),
         HeaderAccount = i.VoucherType is "PK" or "BC" or "BN" ? null : Clean(i.HeaderAccount), BankAccountId = i.VoucherType is "BC" or "BN" ? i.BankAccountId : null,
         i.Frequency, i.DayOfMonth, StartDate = i.StartDate.Date, EndDate = i.EndDate?.Date, i.AutoPost, i.IsActive, i.AutoGenerate,
+        Currency = RateParams(i).Currency, RateMode = RateParams(i).Mode, FixedRate = RateParams(i).FixedRate,
     };
+
+    /// <summary>Loại tiền (trống = VND) + cách lấy tỷ giá; mẫu VND luôn "day", tỷ giá cố định chỉ giữ khi chọn "fixed".</summary>
+    private static (string Currency, string Mode, decimal? FixedRate) RateParams(VoucherTemplateInput i)
+    {
+        var currency = string.IsNullOrWhiteSpace(i.Currency) ? "VND" : i.Currency.Trim().ToUpperInvariant();
+        var mode = currency == "VND" || string.IsNullOrWhiteSpace(i.RateMode) ? "day" : i.RateMode.Trim();
+        return (currency, mode, mode == "fixed" ? i.FixedRate : null);
+    }
 
     private static async Task SaveLines(NpgsqlConnection conn, NpgsqlTransaction tx, int templateId, List<VoucherTemplateLineInput> lines)
     {
@@ -441,7 +497,7 @@ public static class VoucherTemplateEndpoints
                    header_account as "HeaderAccount", bank_account_id as "BankAccountId", frequency as "Frequency", day_of_month as "DayOfMonth",
                    start_date::timestamp as "StartDate", end_date::timestamp as "EndDate", auto_post as "AutoPost", is_active as "IsActive",
                    auto_generate as "AutoGenerate", auto_after::timestamp as "AutoAfter", auto_error as "AutoError", auto_error_at as "AutoErrorAt",
-                   coalesce(updated_by, created_by) as "Owner"
+                   coalesce(updated_by, created_by) as "Owner", trim(currency) as "Currency", rate_mode as "RateMode", fixed_rate as "FixedRate"
             from voucher_templates where company_id = @companyId and (@id::int is null or id = @id) order by name, id
             """, new { companyId, id }, tx)).ToList();
 

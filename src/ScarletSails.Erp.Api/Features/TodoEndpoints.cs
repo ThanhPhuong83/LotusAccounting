@@ -48,7 +48,8 @@ public static class TodoEndpoints
                 if (due.Count > 0)
                     items.Add(new("recurring", due.Any(x => x.Date < today.AddDays(-5)) ? "warn" : "info", $"{due.Count} chứng từ định kỳ đến hạn lập",
                         string.Join(", ", due.Select(x => x.Name).Distinct().Take(3)) + (due.Select(x => x.Name).Distinct().Count() > 3 ? "…" : ""),
-                        due.Count, due.Sum(x => x.Amount), "gl/recurring-vouchers"));
+                        // Chỉ cộng mẫu VND (mẫu ngoại tệ là số nguyên tệ, tỷ giá lấy lúc lập).
+                        due.Count, due.Any(x => x.Currency == "VND") ? due.Where(x => x.Currency == "VND").Sum(x => x.Amount) : null, "gl/recurring-vouchers"));
             });
 
             await Try("recurring-auto", async () =>

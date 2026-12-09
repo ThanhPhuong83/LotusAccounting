@@ -59,6 +59,29 @@ public static class RecurringVoucher
         => autoAfter is not DateTime after ? [] : due.Where(d => date(d).Date > after.Date && date(d).Date <= today.Date).OrderBy(date).ToList();
 
     /// <summary>Khoá kỳ: 2026-03 (tháng), 2026-Q1 (quý), 2026 (năm).</summary>
+    /// <summary>
+    /// Tỷ giá của kỳ cho mẫu ngoại tệ: "fixed" = tỷ giá cố định của mẫu; "book" = tỷ giá ghi sổ bình quân của TK tiền tại ngày lập
+    /// (quỹ / tài khoản hết số dư → tỷ giá danh mục); "day" = tỷ giá danh mục gần nhất đến ngày lập. Null = chưa có tỷ giá (kỳ báo lỗi).
+    /// </summary>
+    public static decimal? PeriodRate(string mode, decimal? fixedRate, decimal? dayRate, decimal? bookRate) => mode switch
+    {
+        "fixed" => fixedRate,
+        "book" => bookRate ?? dayRate,
+        _ => dayRate,
+    };
+
+    /// <summary>Kiểm cách lấy tỷ giá của mẫu ngoại tệ (mẫu VND không xét).</summary>
+    public static string? RateProblem(string currency, string mode, decimal? fixedRate, string voucherType)
+    {
+        if (currency == "VND") return null;
+        if (mode is not ("day" or "book" or "fixed")) return "Tỷ giá: theo danh mục ngày lập, ghi sổ bình quân hoặc cố định.";
+        if (mode == "fixed" && fixedRate is not > 0) return "Chưa nhập tỷ giá cố định.";
+        if (mode == "fixed" && decimal.Round(fixedRate!.Value, 4) != fixedRate) return "Tỷ giá cố định có tối đa 4 số lẻ.";
+        if (mode == "book" && voucherType is not ("PC" or "BN"))
+            return "Tỷ giá ghi sổ bình quân chỉ dùng cho phiếu chi / giấy báo nợ (chi ra từ quỹ, tài khoản ngoại tệ).";
+        return null;
+    }
+
     public static string PeriodKey(DateTime d, string frequency) => frequency switch
     {
         "quarterly" => $"{d.Year}-Q{(d.Month - 1) / 3 + 1}",

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-09 — Chứng từ định kỳ ngoại tệ
+- Mẫu chứng từ định kỳ có **Loại tiền** (VND hoặc ngoại tệ): số tiền dòng là nguyên tệ; **Tỷ giá mỗi kỳ** chọn một trong ba: tỷ giá danh mục gần nhất
+  đến ngày lập, tỷ giá ghi sổ bình quân của quỹ / tài khoản (phiếu chi, giấy báo nợ chi từ quỹ / tài khoản ngoại tệ), hoặc tỷ giá cố định.
+- Chọn tài khoản ngân hàng ngoại tệ → mẫu tự theo loại tiền tài khoản. Kỳ chưa có tỷ giá báo lỗi rõ ràng (tự lập ghi lỗi lên mẫu + Việc cần làm), thêm
+  tỷ giá là lập được. Kết quả lập báo tỷ giá đã dùng; lịch sử kỳ hiện tỷ giá và số VNĐ.
+- Tạo mẫu từ chứng từ ngoại tệ giữ loại tiền (phiếu chi / báo nợ → tỷ giá ghi sổ bình quân).
+
 ## 2026-12-09 — Đối chiếu sao kê ngoại tệ, vàng
 - **Đối chiếu ngân hàng (sao kê)** với tài khoản ngoại tệ (1122) / vàng (1123): sao kê ghi theo nguyên tệ / khối lượng (nhận cả cột "Số lượng",
   "Khối lượng"), tự khớp, khớp tay, số dư sổ và bảng đối chiếu đều theo nguyên tệ / số chỉ của đúng loại tiền tài khoản (kèm số dư VNĐ).
