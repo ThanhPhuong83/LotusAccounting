@@ -43,6 +43,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Nhập chứng từ từ Excel | Phiếu thu, chi, báo có, báo nợ, phiếu kế toán hàng loạt: gộp theo số, kiểm tra như lập tay, danh sách cần sửa theo dòng Excel | **Đã xong (08/12/2026)** |
 | Lắp ráp, tháo dỡ | Lệnh theo định mức / nhập tay, thực hiện lập phiếu xuất + nhập qua 154 (045), giá nhập = giá xuất, tự khớp sau tính giá xuất kho | **Đã xong (08/12/2026)** |
 | Kiểm kê quỹ tiền mặt | Đếm theo mệnh giá, so sổ quỹ (046), in bảng kiểm kê 08a-TT, lập phiếu thu / chi xử lý chênh lệch qua 3381 / 1381 | **Đã xong (08/12/2026)** |
+| Kiểm kê quỹ ngoại tệ | TK 1112 theo từng loại tiền (049), mệnh giá giấy bạc sẵn, tỷ giá quy đổi chênh lệch, in 08b-TT, phiếu xử lý bằng nguyên tệ | **Đã xong (09/12/2026)** |
 | Chứng từ định kỳ | Mẫu PK / PT / PC / BC / BN lặp tháng / quý / năm (047), diễn giải theo kỳ, đến hạn → lập hàng loạt, bỏ qua kỳ, tạo từ chứng từ có sẵn | **Đã xong (08/12/2026)** |
 | Việc cần làm | Khung trên Tổng quan + màn riêng: 13 loại việc tồn đọng / đến hạn từ mọi phân hệ, xếp theo mức độ, bấm mở màn xử lý | **Đã xong (08/12/2026)** |
 | Nhập hoá đơn, phiếu kho từ Excel | Hoá đơn bán / mua, phiếu nhập / xuất kho hàng loạt, gộp theo số, kiểm tra đủ thuế, giá vốn, tồn kho, chặn hoá đơn trùng | **Đã xong (08/12/2026)** |

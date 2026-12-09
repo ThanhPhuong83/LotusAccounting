@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: kiểm kê quỹ ngoại tệ (mẫu 08b-TT)
+- Migration `049_cash_count_foreign.sql`: cash_counts thêm currency, book_fc, counted_fc, rate (bảng ngoại tệ: book_balance / counted_amount là VNĐ).
+- `Domain/CashCount`: ForeignNotes + Standard(currency) (mệnh giá giấy bạc 13 loại tiền), Normalize / Problem theo loại tiền và số lẻ,
+  BookRate (VNĐ sổ / nguyên tệ sổ, 4 số lẻ), ForeignResult (chênh lệch nguyên tệ × tỷ giá làm tròn đồng như dòng chứng từ; VNĐ thực tế = VNĐ sổ − VNĐ
+  chênh lệch), Settle(..., currency) + 3 test.
+- `Domain/CashCountPrint`: in 08b-TT (STT, Diễn giải, ĐVT, Số lượng, Đơn giá, Nguyên tệ, Tỷ giá, Quy ra VNĐ; chữ ký Thủ quỹ / Kế toán trưởng / Người
+  chịu trách nhiệm kiểm kê); tách phần chung với 08a-TT.
+- `CashCountEndpoints`: TK 1112x = quỹ ngoại tệ (bắt buộc loại tiền), 1113x báo chưa hỗ trợ vàng tiền tệ; book-balance trả số dư từng loại tiền, tự chọn
+  loại có số dư lớn nhất, tỷ giá ghi sổ + tỷ giá danh mục, mệnh giá chuẩn; tỷ giá mặc định = ghi sổ bình quân → tỷ giá danh mục → báo nhập khi có chênh lệch;
+  settle lập PT / PC bằng nguyên tệ theo tỷ giá của bảng, chặn khi sổ quỹ đã đổi so với lúc lưu (cả VND); chi tiết không báo "cũ" và không đếm phiếu
+  xử lý của chính bảng là nháp sau khi đã lập phiếu (lỗi cũ của bản VND).
+- `PeriodEndService` (fx): loại 1381 / 3381 khỏi đánh giá tỷ giá (không phải khoản mục tiền tệ; tránh số dư ảo khi xử lý tiếp bằng VNĐ).
+- Web `cash/CashCountScreen.tsx`: chọn TK 1112 → ô Loại tiền, mệnh giá theo loại tiền, kết quả nguyên tệ + VNĐ, ô tỷ giá quy đổi (nút lấy tỷ giá ghi sổ /
+  danh mục), nút in đổi 08a/08b, danh sách hiện nguyên tệ; registry thêm từ khoá 08b / ngoại tệ.
+- Kiểm thử: `dotnet test` 287/287; `npx tsc -b` sạch. t064 (≈75 kiểm tra) trên đơn vị riêng: quỹ USD 3 phiếu khác tỷ giá → sổ 1.250 USD / 31.687.500,
+  ghi sổ bình quân 25.350; tự chọn USD, nhắc 1 phiếu USD nháp (không tính VND); 8 trường hợp nhập sai; thiếu 50 USD = 1.267.500; ghi sổ phiếu nháp → báo cũ,
+  chặn lập phiếu, Lưu lại; PDF 08b (pypdf); phiếu chi 60 USD × 25.350 = 1.521.000, sổ cái Nợ 1381 / Có 1112 USD, quỹ còn đúng dòng II; EUR thừa 5 tỷ giá
+  gõ tay → phiếu thu nháp Có 3381; JPY không tỷ giá → báo nhập; bảng VND + 08a không đổi; đánh giá tỷ giá tháng 12 chỉ còn 1112 (lãi 59.500), không 1381.
+  Ảnh `w65-*.png` (màn + PDF 08a/08b). Đã dọn (CSDL về đúng mốc).
+
 ## 2026-12-09 — Claude — ERP: chứng từ định kỳ tự lập (job nền)
 - Migration `048_voucher_template_auto.sql`: voucher_templates thêm auto_generate, auto_after (mốc đã tự lập tới), updated_by, auto_error, auto_error_at;
   voucher_template_runs thêm auto.

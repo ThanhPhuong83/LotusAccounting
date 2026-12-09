@@ -242,6 +242,9 @@
   tính tiền từ đơn giá 2 số lẻ → Assembly.PriceFor dò đơn giá cho đúng đồng; lệch (rất hiếm, số lượng lớn lẻ) thì execute trả warning.
 - Kiểm kê quỹ (046): book_balance lưu lúc lưu bảng (chỉ chứng từ đã ghi sổ); màn báo khi sổ quỹ hiện tại khác → Lưu lại. Settle chặn khi đã có phiếu;
   xoá phiếu ở màn phiếu thu / chi thì voucher_id tự về null (FK set null) và bảng mở lại để sửa.
+- Kiểm kê quỹ ngoại tệ (049): mỗi bảng một loại tiền ở TK 1112x; số dư = opening + ledger lọc theo currency (đánh giá tỷ giá đã gắn loại tiền nên VNĐ
+  đúng). Chênh lệch VNĐ = |nguyên tệ| × rate làm tròn đồng (khớp VoucherService) → counted_amount = book − chênh lệch, sau phiếu xử lý sổ quỹ = dòng II.
+  Phiếu xử lý là PT/PC nguyên tệ nên 1381/3381 mang currency ngoại tệ trong sổ cái → bước fx loại 1381/3381 (đừng bỏ điều kiện này).
 - Chứng từ định kỳ (047): kỳ "đã xong" = có dòng voucher_template_runs (lập hoặc bỏ qua); runs.voucher_id ON DELETE CASCADE nên xoá chứng từ làm kỳ đến
   hạn lại. Ghi sổ khi lập = auto_post của mẫu VÀ quyền voucher.post của người bấm. `VoucherTemplateEndpoints.DueAsync` dùng cho màn Việc cần làm.
 - Tự lập (048): job nền RecurringVoucherWorker 60 phút; chỉ lập kỳ có ngày > auto_after và ≤ hôm nay — auto_after là MỐC CHỈ TIẾN (dời sau mỗi kỳ lập

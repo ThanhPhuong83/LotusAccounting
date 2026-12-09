@@ -38,4 +38,53 @@ public class CashCountTests
         Assert.Contains("số nguyên", CashCount.Problem([new(1000.5m, 1)]));
         Assert.Null(CashCount.Problem([new(1000, 0)]));
     }
+
+    [Fact]
+    public void Foreign_count_converts_difference_at_count_rate_like_a_voucher_line()
+    {
+        // Sổ 1.250 USD / 31.750.000 đ → tỷ giá ghi sổ 25.400; đếm được 1.200 USD → thiếu 50 USD = 1.270.000 đ.
+        var rate = CashCount.BookRate(1_250m, 31_750_000m);
+        Assert.Equal(25_400m, rate);
+        var x = CashCount.ForeignResult(1_250m, 31_750_000m, 1_200m, rate!.Value);
+        Assert.Equal((50m, 1_270_000m, 30_480_000m), (x.DiffFc, x.DiffVnd, x.CountedVnd));
+
+        // Làm tròn đồng như dòng chứng từ: 0,01 USD × 25.412,34 = 254,12 → 254 đ; III = I − II đúng tới đồng.
+        var r2 = CashCount.BookRate(100m, 2_541_234m)!.Value;
+        Assert.Equal(25_412.34m, r2);
+        var y = CashCount.ForeignResult(100m, 2_541_234m, 99.99m, r2);
+        Assert.Equal((0.01m, 254m, 2_540_980m), (y.DiffFc, y.DiffVnd, y.CountedVnd));
+
+        // Thừa: chênh lệch âm, làm tròn theo trị tuyệt đối (giống phiếu thu).
+        var z = CashCount.ForeignResult(10m, 254_000m, 10.05m, 25_410m);
+        Assert.Equal((-0.05m, -1_271m, 255_271m), (z.DiffFc, z.DiffVnd, z.CountedVnd));
+
+        Assert.Null(CashCount.BookRate(0, 0));
+        Assert.Null(CashCount.BookRate(0, 15));
+    }
+
+    [Fact]
+    public void Foreign_settlement_is_in_original_currency()
+    {
+        var date = new DateTime(2026, 12, 31);
+        var shortage = CashCount.Settle(1_250m, 1_200m, "1112", "KKQ2612002", date, "USD")!;
+        Assert.Equal(("PC", "1381", "1112", 50m), (shortage.VoucherType, shortage.Debit, shortage.Credit, shortage.Amount));
+        Assert.StartsWith("Ngoại tệ USD thiếu", shortage.Description);
+        var surplus = CashCount.Settle(100m, 120m, "1112", "KKQ2612003", date, "EUR")!;
+        Assert.Equal(("PT", "1112", "3381", 20m), (surplus.VoucherType, surplus.Debit, surplus.Credit, surplus.Amount));
+        Assert.StartsWith("Ngoại tệ EUR thừa", surplus.Description);
+    }
+
+    [Fact]
+    public void Foreign_denominations_follow_the_currency()
+    {
+        var usd = CashCount.Normalize([new(20, 3), new(0.25m, 4)], "USD");
+        Assert.Equal([100m, 50m, 20m, 10m, 5m, 2m, 1m, 0.25m], usd.Select(d => d.Value));
+        Assert.Equal(61m, CashCount.Total(usd));
+        Assert.Equal(4, CashCount.Normalize(null, "JPY").Count);
+        Assert.Empty(CashCount.Standard("XAF"));
+        Assert.Single(CashCount.Normalize([new(500, 2)], "XAF"));
+        Assert.Null(CashCount.Problem([new(0.25m, 1)], "USD", 2));
+        Assert.Contains("tối đa 2 số lẻ", CashCount.Problem([new(0.255m, 1)], "USD", 2));
+        Assert.Contains("JPY là số nguyên", CashCount.Problem([new(0.5m, 1)], "JPY", 0));
+    }
 }

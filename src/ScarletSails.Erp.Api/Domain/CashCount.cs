@@ -1,6 +1,6 @@
 namespace ScarletSails.Erp.Api.Domain;
 
-/// <summary>Kiểm kê quỹ tiền mặt: đếm theo mệnh giá, so với sổ quỹ, phiếu xử lý chênh lệch (thừa → phiếu thu Có 3381, thiếu → phiếu chi Nợ 1381).</summary>
+/// <summary>Kiểm kê quỹ tiền mặt VND (08a-TT) và ngoại tệ (08b-TT): đếm theo mệnh giá, so với sổ quỹ, phiếu xử lý chênh lệch (thừa → phiếu thu Có 3381, thiếu → phiếu chi Nợ 1381).</summary>
 public static class CashCount
 {
     /// <summary>Mệnh giá tiền Việt Nam đang lưu hành (giấy và xu) — dòng sẵn trên bảng kiểm kê.</summary>
@@ -15,10 +15,14 @@ public static class CashCount
 
     public static decimal Total(IEnumerable<Denom> d) => d.Sum(x => x.Value * x.Count);
 
-    public static string? Problem(IReadOnlyList<Denom> d)
+    /// <param name="decimals">Số lẻ tối đa của mệnh giá: VND 0; ngoại tệ theo danh mục tiền tệ (xu, cent), tối đa 2.</param>
+    public static string? Problem(IReadOnlyList<Denom> d, string currency = "VND", int decimals = 0)
     {
         if (d.Any(x => x.Value <= 0)) return "Mệnh giá phải lớn hơn 0.";
-        if (d.Any(x => x.Value != decimal.Truncate(x.Value))) return "Mệnh giá là số nguyên đồng.";
+        if (currency == "VND" && d.Any(x => x.Value != decimal.Truncate(x.Value))) return "Mệnh giá là số nguyên đồng.";
+        var places = Math.Clamp(decimals, 0, 2);
+        if (d.Any(x => decimal.Round(x.Value, places) != x.Value))
+            return places == 0 ? $"Mệnh giá {currency} là số nguyên." : $"Mệnh giá {currency} có tối đa {places} số lẻ.";
         if (d.Any(x => x.Count < 0)) return "Số tờ không được âm.";
         if (d.GroupBy(x => x.Value).Any(g => g.Count() > 1)) return "Mỗi mệnh giá chỉ một dòng.";
         return null;
@@ -28,20 +32,62 @@ public static class CashCount
     public static decimal Difference(decimal book, decimal counted) => book - counted;
 
     /// <summary>Phiếu xử lý chênh lệch chờ giải quyết; không chênh lệch → null.</summary>
-    public static Settlement? Settle(decimal book, decimal counted, string cashAccount, string countNo, DateTime date)
+    /// <param name="book">Số dư sổ quỹ (VND; bảng ngoại tệ: nguyên tệ).</param>
+    /// <param name="counted">Số kiểm kê thực tế, cùng đơn vị với <paramref name="book"/>.</param>
+    public static Settlement? Settle(decimal book, decimal counted, string cashAccount, string countNo, DateTime date, string currency = "VND")
     {
         var diff = counted - book;
         var day = date.ToString("dd'/'MM'/'yyyy", System.Globalization.CultureInfo.InvariantCulture);
-        if (diff > 0) return new("PT", cashAccount, SurplusAccount, diff, $"Tiền mặt thừa khi kiểm kê quỹ {countNo} ngày {day}, chờ xử lý");
-        if (diff < 0) return new("PC", ShortageAccount, cashAccount, -diff, $"Tiền mặt thiếu khi kiểm kê quỹ {countNo} ngày {day}, chờ xử lý");
+        var what = currency == "VND" ? "Tiền mặt" : $"Ngoại tệ {currency}";
+        if (diff > 0) return new("PT", cashAccount, SurplusAccount, diff, $"{what} thừa khi kiểm kê quỹ {countNo} ngày {day}, chờ xử lý");
+        if (diff < 0) return new("PC", ShortageAccount, cashAccount, -diff, $"{what} thiếu khi kiểm kê quỹ {countNo} ngày {day}, chờ xử lý");
         return null;
     }
 
+    /// <summary>Mệnh giá giấy bạc đang lưu hành của các ngoại tệ thường gặp — dòng sẵn trên bảng 08b-TT; tiền xu, loại khác người dùng tự thêm.</summary>
+    public static readonly IReadOnlyDictionary<string, decimal[]> ForeignNotes = new Dictionary<string, decimal[]>
+    {
+        ["USD"] = [100, 50, 20, 10, 5, 2, 1],
+        ["EUR"] = [500, 200, 100, 50, 20, 10, 5],
+        ["JPY"] = [10_000, 5_000, 2_000, 1_000],
+        ["CNY"] = [100, 50, 20, 10, 5, 1],
+        ["KRW"] = [50_000, 10_000, 5_000, 1_000],
+        ["GBP"] = [50, 20, 10, 5],
+        ["AUD"] = [100, 50, 20, 10, 5],
+        ["CAD"] = [100, 50, 20, 10, 5],
+        ["SGD"] = [1_000, 100, 50, 10, 5, 2],
+        ["HKD"] = [1_000, 500, 100, 50, 20, 10],
+        ["THB"] = [1_000, 500, 100, 50, 20],
+        ["TWD"] = [2_000, 1_000, 500, 200, 100],
+        ["CHF"] = [1_000, 200, 100, 50, 20, 10],
+    };
+
+    /// <summary>Mệnh giá chuẩn hiện sẵn trên bảng kiểm kê của một loại tiền (không có trong danh sách → trống, người dùng tự thêm).</summary>
+    public static decimal[] Standard(string currency) => currency == "VND" ? Denominations : ForeignNotes.GetValueOrDefault(currency) ?? [];
+
+    /// <summary>Tỷ giá ghi sổ bình quân của quỹ ngoại tệ = VNĐ trên sổ / nguyên tệ trên sổ; quỹ không còn ngoại tệ → null.</summary>
+    public static decimal? BookRate(decimal bookFc, decimal bookVnd)
+        => bookFc > 0 && bookVnd > 0 ? decimal.Round(bookVnd / bookFc, 4, MidpointRounding.AwayFromZero) : null;
+
+    public sealed record Foreign(decimal BookFc, decimal BookVnd, decimal CountedFc, decimal Rate, decimal DiffFc, decimal DiffVnd, decimal CountedVnd);
+
+    /// <summary>
+    /// Bảng 08b-TT: chênh lệch nguyên tệ III = I − II (dương = thiếu); quy ra VNĐ theo tỷ giá quy đổi, làm tròn đúng như dòng chứng từ
+    /// (|nguyên tệ| × tỷ giá, làm tròn đồng) để phiếu xử lý ghi đúng số này; VNĐ của số thực tế = VNĐ trên sổ − VNĐ chênh lệch
+    /// (giá trị ghi sổ của số tiền còn lại sau khi ghi nhận chênh lệch, không lẫn chênh lệch tỷ giá cuối kỳ).
+    /// </summary>
+    public static Foreign ForeignResult(decimal bookFc, decimal bookVnd, decimal countedFc, decimal rate)
+    {
+        var diffFc = bookFc - countedFc;
+        var diffVnd = Math.Sign(diffFc) * decimal.Round(Math.Abs(diffFc) * rate, 0, MidpointRounding.AwayFromZero);
+        return new(bookFc, bookVnd, countedFc, rate, diffFc, diffVnd, bookVnd - diffVnd);
+    }
+
     /// <summary>Bảng mệnh giá đầy đủ: các mệnh giá chuẩn (số tờ 0 nếu chưa đếm) + mệnh giá khác người dùng thêm, xếp giảm dần.</summary>
-    public static List<Denom> Normalize(IEnumerable<Denom>? input)
+    public static List<Denom> Normalize(IEnumerable<Denom>? input, string currency = "VND")
     {
         var map = (input ?? []).GroupBy(x => x.Value).ToDictionary(g => g.Key, g => g.Sum(x => x.Count));
-        foreach (var v in Denominations) map.TryAdd(v, 0);
+        foreach (var v in Standard(currency)) map.TryAdd(v, 0);
         return map.OrderByDescending(x => x.Key).Select(x => new Denom(x.Key, x.Value)).ToList();
     }
 }

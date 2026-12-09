@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-09 — Kiểm kê quỹ ngoại tệ (mẫu 08b-TT)
+- Màn **Kiểm kê quỹ tiền mặt** chọn TK 1112 là kiểm kê ngoại tệ: chọn loại tiền (tự gợi ý loại đang có trong quỹ), bảng mệnh giá giấy bạc sẵn cho
+  USD, EUR, JPY, CNY, KRW, GBP, AUD, CAD, SGD, HKD, THB, TWD, CHF (thêm được tiền xu / mệnh giá khác), số dư sổ quỹ theo nguyên tệ và VNĐ.
+- Chênh lệch nguyên tệ quy ra VNĐ theo **tỷ giá quy đổi** — mặc định tỷ giá ghi sổ bình quân của quỹ, bấm để lấy tỷ giá danh mục hoặc gõ tay.
+- In **Bảng kiểm kê quỹ mẫu 08b-TT** (dùng cho ngoại tệ, vàng tiền tệ); phiếu xử lý chênh lệch lập bằng nguyên tệ (thừa Có 3381, thiếu Nợ 1381).
+- Bước đánh giá chênh lệch tỷ giá cuối kỳ không đánh giá lại 1381 / 3381 (tài sản thiếu / thừa chờ xử lý).
+- Bảng kiểm kê đã lập phiếu xử lý không còn báo nhầm "sổ quỹ đã thay đổi"; không cho lập phiếu xử lý khi sổ quỹ đổi sau lúc lưu bảng.
+
 ## 2026-12-09 — Chứng từ định kỳ tự lập
 - Mẫu chứng từ định kỳ có thêm ô **Tự lập khi đến ngày** (mặc định bật với mẫu mới): chương trình tự lập chứng từ vào ngày lập của mỗi kỳ, không cần
   bấm; lưu mẫu đúng ngày lập thì kỳ hôm nay được lập ngay. Kỳ trước ngày bật vẫn lập tay ở mục Đến hạn lập.

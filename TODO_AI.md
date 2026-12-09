@@ -69,7 +69,8 @@
 - [x] ERP-ASSEMBLY (08/12/2026): lắp ráp / tháo dỡ (045) qua TK 154, giá nhập = giá xuất, tự khớp sau tính giá xuất kho.
       Còn: chi phí lắp ráp thêm (nhân công, dịch vụ) cộng vào giá hàng lắp ráp; hàng theo dõi đích danh (lô) chưa chọn lô ở lệnh.
 - [x] ERP-CASH-COUNT (08/12/2026): kiểm kê quỹ tiền mặt (046), in 08a-TT, phiếu xử lý chênh lệch 3381 / 1381.
-      Còn: kiểm kê quỹ ngoại tệ, vàng bạc (mẫu 08b-TT).
+      09/12 thêm kiểm kê quỹ ngoại tệ TK 1112 (049), in 08b-TT, phiếu xử lý bằng nguyên tệ. Còn: vàng tiền tệ (TK 1113, đơn vị chỉ / lượng,
+      đơn giá theo loại vàng).
 - [x] ERP-RECURRING-VOUCHER (08/12/2026): chứng từ định kỳ (047) — mẫu, đến hạn, lập hàng loạt, bỏ qua kỳ, tạo từ chứng từ có sẵn.
       09/12 thêm tự lập đúng ngày bằng job nền (048), báo lỗi ở mẫu + Việc cần làm. Còn: mẫu ngoại tệ, mẫu hoá đơn bán / mua hàng định kỳ,
       email báo người lưu mẫu khi tự lập lỗi.
