@@ -156,6 +156,8 @@
   `fixedAvg` của tính lại tháng là `Dictionary<(Item, Wh), decimal>`; theo kho dùng `MonthlyAverageByWarehouse` (CK đến tính theo giá kho đi, lặp).
   FIFO theo kho: lớp gồm CK đến kho đó, tiêu hao gồm CK đi. TM có dòng gốc (FIFO) không nằm trong tiêu hao hàng đợi
   (`FifoConsumedBefore` loại), lô gốc bị `DropTail` phần đã trả. CP vào dòng FIFO đã trả lại một phần: chặn.
+  Số còn trả lại được theo dòng gốc (FIFO / đích danh) chỉ tính ở `TradeService.ReturnableAsync` / `FifoLotState` — dùng chung cho màn chọn
+  (`source-lines?type=TM&date=` trả `available`) và lúc lưu (`FifoReturnCost`); đổi quy tắc thì sửa một chỗ.
 - **Thư**: `Infrastructure/Mailer.cs` (System.Net.Mail, STARTTLS, đính kèm), `mail_settings.password_env`; `CrmReminderWorker`
   (`Reminders:Enabled`, `Reminders:IntervalMinutes`). Thử thư bằng máy SMTP giả lập `scratchpad/smtp_sink.py` cổng 2525.
 - **HĐĐT**: `einvoices.kind` original|replace|adjust, `related_id`, trạng thái `replaced`. Chứng từ có HĐ đã phát hành chỉ sửa được khi có

@@ -42,10 +42,9 @@ Lưu ý:
      để `clean` xoá đúng thứ đã tạo. Luôn `clean` trước khi chạy kịch bản khác (bảng dùng chung: currencies, exchange_rates, users, roles).
    - Dữ liệu mốc sau khi dọn: `1 583527500.00/48 7 1` (số đơn vị · tổng Nợ / số dòng sổ cái · số mặt hàng · số tỷ giá).
    - Kịch bản gửi thư (t014, t015, t070, t071) cần máy nhận thư giả: `python tests/live/smtp_sink.py <thư mục> <cổng>` (2527 / 2528).
-   - **t009 lỗi ở bước trả lại hàng mua FIFO là lỗi có sẵn** (bản 2b5494c cũng lỗi) — chưa sửa, xem TODO_AI.
    - t017 / t021 / t023 thử liên thông HRM → ERP (gửi lương, chi phí nhân sự): cần thêm CSDL HRM nháp `lotus_erplink_test` cổng 55452
      và API HRM bản có tính năng "Gửi sang ERP" — chỉ chạy khi làm phần liên thông.
-   - Kịch bản gần nhất: t084 (tỷ giá ghi sổ mua / bán + tính lại), t083 (tạm ứng 141; cần `smtp_sink.py tests/live/mail083 2527`), t082 (tỷ giá ghi sổ).
+   - Kịch bản gần nhất: t009 (bảng giá, FIFO, chi phí mua về sau, trả lại theo dòng gốc, đích danh — chạy trên đơn vị 1), t084 (tỷ giá ghi sổ mua / bán + tính lại), t083 (tạm ứng 141; cần `smtp_sink.py tests/live/mail083 2527`), t082 (tỷ giá ghi sổ).
      Chứng từ mua / bán ngoại tệ: t008, t010, t074, t075, t076, t079. Kịch bản cũ dùng để chạy lại hồi quy:
      t038 / t042 / t049 / t054 (BCTC), t064 / t065 (quỹ ngoại tệ, vàng), t077 / t079 / t080 / t081; công nợ / nhắc nợ t020, t022, t027, t048
      (t022 / t027 cần `smtp_sink.py tests/live/smtp22 2526`).
@@ -71,18 +70,19 @@ Lưu ý:
 - Kịch bản ghi dữ liệu phải dừng ngay khi mã trạng thái không như mong đợi (07/12 từng xoá nhầm chứng từ mẫu).
 - Python ghi tệp: đừng `open(p, "w")` trước khi đọc xong (làm rỗng tệp). Trong heredoc Bash, `\r` trong mã Python thành ký tự thật — dùng Edit/Write.
 - Tài liệu repo này xuống dòng LF (git autocrlf cảnh báo, bỏ qua được).
+- Trả lại hàng mua FIFO theo dòng gốc chỉ được khi lô gốc chưa bị hàng đợi xuất tới (lấy đúng phần cuối lô gốc); lô đã xuất hết thì phiếu TM bỏ dòng gốc
+  để xuất trả theo hàng đợi (lớp đang tồn, chênh lệch so với tiền hàng vào 632). Số "còn trả" ở màn chọn và lúc lưu dùng chung `TradeService.ReturnableAsync`.
 - Trợ lý AI chưa thử với khoá Claude thật (máy dev không có khoá); trước đây thử bằng máy giả lập Messages API cổng 5199 (script giả lập không còn).
 
 ## 5. Trạng thái (09/12/2026)
 
-- Nhánh `erp-dot1-4`, commit tính năng cuối: tỷ giá ghi sổ cho chứng từ mua / bán + tính lại (xem `git log -1`). Test 378. Migration đã có tới 066.
+- Nhánh `erp-dot1-4`, commit cuối: sửa t009 / số còn trả lại được của hàng mua FIFO, đích danh (xem `git log -1`). Test 378. Migration đã có tới 066.
 - Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác
   (nhập khẩu, TTĐB / xuất khẩu, tài nguyên, tách hạn quyết toán TNDN); khế ước lãi quá hạn + ngoại tệ; báo cáo quản trị tự thiết kế;
   sao kê MT940; tỷ giá ghi sổ riêng (cả chứng từ mua / bán, nút tính lại); theo dõi tạm ứng / nhắc hoàn ứng TK 141. Chi tiết từng commit: TASK_LOG.md.
 
 ## 6. Việc tiếp theo
 
-1. Sửa lỗi có sẵn ở t009 (trả lại hàng mua FIFO).
-2. Tạm ứng tiếp (ERP-ADVANCE-NEXT trong TODO_AI): thuế GTGT trên giấy thanh toán đứng đúng tên người bán; gửi khoản trừ lương sang bảng lương HRM.
-3. Việc cần người / bên ngoài (xem TODO_AI.md): kế toán trưởng rà TT99, XML tờ khai theo XSD chính thức, nhà cung cấp HĐĐT + ký số,
+1. Tạm ứng tiếp (ERP-ADVANCE-NEXT trong TODO_AI): thuế GTGT trên giấy thanh toán đứng đúng tên người bán; gửi khoản trừ lương sang bảng lương HRM.
+2. Việc cần người / bên ngoài (xem TODO_AI.md): kế toán trưởng rà TT99, XML tờ khai theo XSD chính thức, nhà cung cấp HĐĐT + ký số,
    khoá Claude cho trợ lý, TNDN tạm nộp 80% / 75%, cài máy chủ thật, push repo.

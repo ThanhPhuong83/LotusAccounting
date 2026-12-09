@@ -8,7 +8,8 @@
       bảng lương HRM (cần API HRM nhận khoản khấu trừ).
 - [x] ERP-FX-BOOK-NEXT (09/12/2026): tỷ giá ghi sổ cho chứng từ mua / bán (trả ngay, hàng trả lại trừ công nợ); tính lại tỷ giá ghi sổ từ ngày.
       Còn: xoá chứng từ ngoại tệ cũ ở danh sách không tự nhắc tính lại (dùng nút ở Tuỳ chọn đơn vị); bút toán huỷ / chứng từ đã huỷ không tính lại.
-- [ ] ERP-T009: kịch bản t009 lỗi ở bước trả lại hàng mua FIFO — lỗi có sẵn (bản 2b5494c cũng lỗi), chưa tìm nguyên nhân.
+- [x] ERP-T009 (09/12/2026): t009 viết trước quy tắc "trả lại hàng mua FIFO theo dòng gốc chỉ khi lô chưa bị hàng đợi xuất tới" → sửa kịch bản;
+      màn chọn dòng gốc của TM báo sai "còn trả" (chỉ trừ số đã trả) → máy chủ tính số còn trả được theo FIFO / đích danh, khoá dòng đã xuất hết.
 - [ ] ERP-CIT-PREPAY: TNDN tạm nộp quý 80% / 75% + tiền chậm nộp phần thiếu — CHỜ người dùng xác nhận quy định đang áp dụng.
 - [ ] ERP-PUSH: nhánh erp-dot1-4 chưa push (người dùng chưa cho phép push).
 

@@ -329,8 +329,10 @@ public static class TradeEndpoints
         }).RequirePerm(Perm.VoucherView);
 
         // Dòng có thể chọn làm dòng nguồn: hàng trả lại (TL ← HD, TM ← MH, cùng đối tượng, còn số lượng chưa trả)
-        // hoặc chi phí mua về sau (CP ← dòng hàng của MH / NK đã ghi sổ).
-        g.MapGet("/source-lines", async (HttpContext ctx, Db db, string type, int? partnerId, DateTime? from, DateTime? to, long? voucherId) =>
+        // hoặc chi phí mua về sau (CP ← dòng hàng của MH / NK đã ghi sổ). Trả lại hàng mua: thêm available = số còn trả lại được
+        // tại ngày ghi sổ của phiếu (date; mặc định đến ngày) theo giá nhập thực tế — hàng nhập trước xuất trước / đích danh đã xuất
+        // khỏi lô thì không trả theo dòng gốc được nữa (cùng quy tắc lúc lưu).
+        g.MapGet("/source-lines", async (HttpContext ctx, Db db, string type, int? partnerId, DateTime? from, DateTime? to, long? voucherId, DateTime? date) =>
         {
             var def = TradeTypes.Get(type);
             var srcTypes = TradeTypes.SourceTypes(def.Kind);
@@ -339,7 +341,7 @@ public static class TradeEndpoints
             if (!isCost && partnerId is null) throw new ErpException(def.Kind == TradeKind.SaleReturn ? "Hãy chọn khách hàng trước." : "Hãy chọn nhà cung cấp trước.");
             var (fromDate, toDate) = Range(from, to);
             await using var conn = await db.OpenAsync();
-            return Results.Ok(await conn.QueryAsync("""
+            var rows = (await conn.QueryAsync("""
                 select t.id as source_line_id, v.id as voucher_id, v.voucher_type, v.voucher_no, v.voucher_date, v.invoice_no,
                        v.partner_id, coalesce(v.partner_name, p.name) as partner_name, v.currency, v.exchange_rate,
                        t.item_id, i.code as item_code, i.name as item_name, i.unit, i.item_type, t.warehouse_id, w.code as warehouse_code,
@@ -362,7 +364,18 @@ public static class TradeEndpoints
                   and (@isCost or t.quantity - coalesce(u.used, 0) > 0)
                 order by v.voucher_date desc, v.voucher_no desc, t.line_no
                 limit 2000
-                """, new { companyId = ctx.CompanyId(), type = def.Code, srcTypes, fromDate, toDate, partnerId, voucherId, isCost }));
+                """, new { companyId = ctx.CompanyId(), type = def.Code, srcTypes, fromDate, toDate, partnerId, voucherId, isCost }))
+                .Select(r => (IDictionary<string, object?>)r).ToList();
+            if (def.Kind != TradeKind.PurchaseReturn || rows.Count == 0) return Results.Ok(rows);
+            await using var tx = await conn.BeginTransactionAsync();
+            var ret = await TradeService.ReturnableAsync(conn, tx, ctx.CompanyId(), rows.Select(r => (long)r["source_line_id"]!).ToArray(),
+                (date ?? toDate).Date, voucherId);
+            foreach (var r in rows)
+            {
+                var remaining = (decimal)r["remaining"]!;
+                r["available"] = Math.Max(0, ret.TryGetValue((long)r["source_line_id"]!, out var a) ? Math.Min(remaining, a) : remaining);
+            }
+            return Results.Ok(rows);
         }).RequirePerm(Perm.VoucherView);
 
         g.MapGet("/next-number", async (HttpContext ctx, TradeService svc, string type, DateTime? date)

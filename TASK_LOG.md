@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP-T009: kịch bản t009 + số còn trả lại được của hàng mua FIFO / đích danh
+- Nguyên nhân t009 lỗi: kịch bản viết trước quy tắc trả lại hàng mua theo giá nhập thực tế — TM hàng FIFO chỉ dòng gốc lấy phần cuối lô gốc, chỉ được khi
+  lô chưa bị hàng đợi xuất tới; ở t009, HD1 (15) + HD2 (5) đã xuất hết MH1, MH2 nên TM 22/04 chỉ MH1 bị chặn đúng. Lỗi thật: màn chọn dòng gốc của TM
+  báo "còn trả" 10 (chỉ trừ số đã trả lại), chọn xong lưu mới báo lỗi.
+- `TradeService`: tách `FifoLotState` (lớp lô, đã trả, phần hàng đợi đã xuất tới, còn trả được) dùng cho `FifoReturnCost`; mới `ReturnableAsync`
+  (FIFO: lô − đã trả − phần đã xuất theo hàng đợi, theo kho khi tính giá từng kho; đích danh: lô − số đã xuất / trả trước ngày). Thông báo lỗi khi lô đã
+  xuất thêm hướng dẫn bỏ dòng gốc để xuất trả theo hàng đợi.
+- `GET /trade-vouchers/source-lines` thêm `date` (ngày ghi sổ phiếu); với TM trả thêm `available` = min(còn chưa trả, còn trả được).
+- Web: SourcePicker gửi ngày ghi sổ, cột "Còn trả" theo available, dòng đã xuất hết mờ + khoá (không chọn được, kể cả chọn tất cả), ghi chú cách xử lý;
+  TradeEditor điền sẵn số lượng theo available.
+- t009: kiểm "còn trả" MH1 / MH2 = 10 ngày 09/04, 0 ngày 22/04; TM chỉ MH1 → 400 có hướng dẫn; TM không dòng gốc 2 cái lấy lớp hàng bán trả lại
+  220.000 (Nợ 331 200.000, Nợ 632 20.000 / Có 1561); tồn cuối 1; sửa kỳ vọng HD1 sau tính lại 1.650.000 (phần chi phí của hàng đã bán vào 632 ở CP).
+- Kiểm thử: `dotnet test` 378/378; `npx tsc -b` sạch; t009 đạt (lần đầu từ khi có quy tắc), chạy lại t010, t013, t074, t075, t076, t084 đạt;
+  ảnh `w86-tm-picker.png` (tests/live/ui/erp-086-shot.js). Đã dọn, dữ liệu mốc `1 583527500.00/48 7 1`.
+
 ## 2026-12-09 — Claude — ERP: tỷ giá ghi sổ cho chứng từ mua / bán + tính lại tỷ giá ghi sổ (066)
 - Migration `066_fx_book_base.sql`: voucher_lines.fx_base_vnd (VND theo tỷ giá chứng từ trước khi quy đổi theo tỷ giá ghi sổ).
 - `VoucherService.ApplyBookRatesAsync` → internal, lưu FxBaseVnd; NormalizedLine thêm FxBaseVnd; insert ghi fx_base_vnd.

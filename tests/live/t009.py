@@ -101,7 +101,9 @@ if step == "run":
     print("  recalc", rc)
     a = call("GET", f"/trade-vouchers/{h1['header']['id']}")["lines"][0]["cost_amount"]
     b = call("GET", f"/trade-vouchers/{h2['header']['id']}")["lines"][0]["cost_amount"]
-    print("  sau tinh lai: HD1", a, "(1.750.000) HD2", b, "(750.000)")
+    # CP 12/04 về sau HD1: 5/10 cái MH2 đã bán → 100.000 vào 632 ngay trên CP, HD1 giữ 1.650.000; 5 cái còn lại 150.000/cái cho HD2.
+    print("  sau tinh lai: HD1", a, "(1.650.000) HD2", b, "(750.000)")
+    assert float(a) == 1650000 and float(b) == 750000, (a, b)
     oh = [r for r in call("GET", "/inventory/on-hand?date=2026-04-30") if r["item_id"] == fifo]
     print("  ton FIFO cuoi thang:", oh)
 
@@ -121,9 +123,29 @@ if step == "run":
     print("  TL gia von:", tl["lines"][0]["cost_amount"], "don gia HD1", unit, "nguon", tl["lines"][0]["source_voucher_no"])
     call("POST", "/trade-vouchers", doc("TL", "2026-04-21", 1, [ln(fifo, 13, 200000, 10, src=hl)], header="131"), 400)  # 3 + 13 > 15
     call("DELETE", f"/trade-vouchers/{h1['header']['id']}", None, 400)
-    tm = new("TM", "2026-04-22", 4, [ln(fifo, 2, 100000, src=m1["lines"][0]["id"])], header="331")
-    print("  TM:", tm["lines"][0]["source_voucher_no"], tm["header"]["total_amount_vnd"])
-    call("POST", "/trade-vouchers", doc("TM", "2026-04-22", 5, [ln(fifo, 1, 100000, src=m1["lines"][0]["id"])], header="331"), 400)
+
+    # ---------------- trả lại hàng mua nhập trước xuất trước (giá nhập thực tế)
+    # HD1 (15) + HD2 (5) đã xuất hết MH1, MH2 theo hàng đợi: không trả lại theo dòng gốc được nữa — màn chọn báo "còn trả" 0.
+    def tm_src(date):
+        rows = call("GET", f"/trade-vouchers/source-lines?type=TM&partnerId=4&from=2026-04-01&to=2026-04-30&date={date}")
+        return {s["voucher_no"]: (float(s["remaining"]), float(s["available"])) for s in rows if s["item_code"] == "TFIFO"}
+    before, after = tm_src("2026-04-09"), tm_src("2026-04-22")
+    print("  TM dong goc (con lai, con tra duoc) 09/04:", before, "22/04:", after)
+    no1, no2 = m1["header"]["voucher_no"], m2["header"]["voucher_no"]
+    assert before[no1] == (10, 10) and before[no2] == (10, 10), before
+    assert after[no1] == (10, 0) and after[no2] == (10, 0), after
+    e = call("POST", "/trade-vouchers", doc("TM", "2026-04-22", 4, [ln(fifo, 2, 100000, src=m1["lines"][0]["id"])], header="331"), 400)
+    assert "bỏ dòng gốc" in e["message"], e
+    call("POST", "/trade-vouchers", doc("TM", "2026-04-22", 5, [ln(fifo, 1, 100000, src=m1["lines"][0]["id"])], header="331"), 400)  # khác NCC
+    # Không chỉ dòng gốc: xuất trả theo hàng đợi — lớp còn tồn là 3 hàng bán trả lại (TL) theo giá vốn HD1.
+    tm = new("TM", "2026-04-22", 4, [ln(fifo, 2, 100000)], header="331")
+    tl_unit = float(tl["lines"][0]["cost_amount"]) / 3
+    print("  TM theo hang doi:", tm["lines"][0]["cost_amount"], "(2 x", round(tl_unit, 2), ")", tm["header"]["total_amount_vnd"],
+          [(p["debit_account"], p["credit_account"], p["amount"]) for p in tm["postings"]])
+    assert abs(float(tm["lines"][0]["cost_amount"]) - round(2 * tl_unit, 2)) <= 0.01, tm["lines"][0]
+    assert float(tm["header"]["total_amount_vnd"]) == 200000, tm["header"]
+    oh = [r for r in call("GET", "/inventory/on-hand?date=2026-04-30") if r["item_id"] == fifo]
+    assert len(oh) == 1 and float(oh[0]["quantity"]) == 1, oh
 
     # ---------------- đích danh
     sp = item("TDD", "specific"); st["spec"] = sp

@@ -9,7 +9,7 @@ import { can } from '../../lib/session';
 import { amountInWords } from '../../lib/amountInWords';
 import { printTrade } from './printTrade';
 import { TRADE_TYPES, calcImport, calcLine, calcSaleTax, importOverrides, saleTaxOverrides, type TradeCost, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
-import { SourcePicker, type SourceRow } from './SourcePicker';
+import { SourcePicker, sourceQty, type SourceRow } from './SourcePicker';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
 import { openFxBookRecalc, recalcFrom } from '../system/FxBookRecalcDialog';
 
@@ -343,11 +343,11 @@ export function TradeEditor(props: {
     const first = rows[0];
     const added: TradeLine[] = rows.map((r) => ({
       ...emptyLine(r.warehouse_id),
-      item_id: r.item_id, warehouse_id: r.warehouse_id, quantity: isCostVoucher ? Number(r.quantity) : Number(r.remaining),
+      item_id: r.item_id, warehouse_id: r.warehouse_id, quantity: isCostVoucher ? Number(r.quantity) : sourceQty(r),
       unit_price: isCostVoucher ? null : Number(r.unit_price),
       discount_rate: !isCostVoucher && Number(r.discount_rate) > 0 ? Number(r.discount_rate) : null,
       discount_amount: !isCostVoucher && !(Number(r.discount_rate) > 0) && Number(r.discount_amount) > 0
-        ? Math.round((Number(r.discount_amount) * Number(r.remaining)) / Number(r.quantity) * 100) / 100 : null,
+        ? Math.round((Number(r.discount_amount) * sourceQty(r)) / Number(r.quantity) * 100) / 100 : null,
       vat_rate: isCostVoucher || r.vat_rate === null ? null : Number(r.vat_rate),
       account: isCostVoucher ? r.account : null, job_id: r.job_id,
       source_line_id: r.source_line_id, source_voucher_no: r.voucher_no, source_voucher_type: r.voucher_type, auto_price: false,
@@ -977,7 +977,7 @@ export function TradeEditor(props: {
       )}
 
       {picker && (
-        <SourcePicker type={props.type} partnerId={head.partner_id} date={head.voucher_date} voucherId={props.id}
+        <SourcePicker type={props.type} partnerId={head.partner_id} date={head.voucher_date} postingDate={head.posting_date} voucherId={props.id}
           exclude={isCostVoucher ? lines.map((l) => l.source_line_id ?? 0) : []}
           onPick={pickSources} onClose={() => setPicker(false)} />
       )}

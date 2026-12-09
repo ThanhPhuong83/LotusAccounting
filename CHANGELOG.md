@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-09 — Trả lại hàng mua: số còn trả được theo giá nhập thực tế
+- Màn **Lấy dòng từ hoá đơn mua** trên phiếu trả lại hàng mua: cột "Còn trả" tính tại ngày ghi sổ của phiếu — hàng tính giá nhập trước xuất trước / đích danh
+  mà lô đã xuất (bán, xuất kho) thì chỉ còn phần chưa xuất; dòng đã xuất hết hiện mờ, không chọn được. Trước đây màn chọn chỉ trừ số đã trả lại nên vẫn
+  cho chọn, lưu mới báo lỗi.
+- Lô đã xuất hết theo nhập trước xuất trước: thông báo hướng dẫn bỏ dòng gốc để trả lại theo hàng đợi (giá các lớp đang tồn, chênh lệch so với tiền hàng
+  vào giá vốn 632).
+
 ## 2026-12-09 — Tỷ giá ghi sổ: chứng từ mua, bán và nút tính lại
 - Đơn vị dùng **tỷ giá ghi sổ**: hoá đơn mua / bán, hàng trả lại bằng ngoại tệ cũng quy đổi theo tỷ giá ghi sổ như phiếu thu, chi:
   - **mua hàng trả ngay** bằng tiền ngoại tệ (TK Có 1122 / 1112): tiền giảm theo tỷ giá bình quân của tài khoản, hàng và thuế theo tỷ giá hoá đơn,

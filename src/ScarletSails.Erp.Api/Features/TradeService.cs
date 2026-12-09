@@ -1010,21 +1010,59 @@ public sealed class TradeService(Db db)
             """, new { sid }, tx);
         if (wh is not null && src.Wh != wh)
             throw new ErpException($"Hàng trả lại theo dòng nhập của {src.No} phải xuất từ kho đã nhập (tính giá theo từng kho).");
-        var lot = TradeRules.LotLayers(src.Quantity, src.Value, (await LateCosts(conn, tx, [sid]))[sid]);
-        var total = lot.Sum(x => Math.Max(x.Quantity, 0));
+        var st = await FifoLotState(conn, tx, companyId, sid, l.Item.Id, src.Quantity, src.Value, date, voucherId, wh, usedInVoucher, inVoucher);
+        if (l.Quantity > st.Available)
+            throw new ErpException($"Dòng nhập của {src.No} chỉ còn {Fmt(Math.Max(st.Available, 0))} {l.Item.Code} chưa xuất / chưa trả lại — " +
+                                   $"không trả lại được {Fmt(l.Quantity)}." + (st.FromLot > 0
+                                       ? $" Hàng của lô này đã xuất {Fmt(st.FromLot)} theo nhập trước xuất trước: bỏ dòng gốc trên phiếu trả lại " +
+                                         "để xuất trả theo hàng đợi (giá các lớp đang tồn)."
+                                       : ""));
         var key = $"R{sid}";
-        var retBefore = (await ReturnedBefore(conn, tx, [sid], date, voucherId)).GetValueOrDefault(sid) + inVoucher.GetValueOrDefault(key);
-
-        // Phần của lô hàng đợi đã xuất tới: số đã tiêu hao vượt quá các lớp đứng trước lô.
-        var queue = await FifoQueue(conn, tx, companyId, l.Item.Id, date, voucherId, wh, inVoucher);
-        var idx = queue.FindIndex(g => g.LineId == sid);
-        var consumed = await FifoConsumedBefore(conn, tx, companyId, l.Item.Id, date, voucherId, wh) + usedInVoucher;
-        var fromLot = idx < 0 ? 0 : Math.Max(0, consumed - queue.Take(idx).Sum(g => g.Layers.Sum(x => x.Quantity)));
-        var available = total - retBefore - fromLot;
-        if (l.Quantity > available)
-            throw new ErpException($"Dòng nhập của {src.No} chỉ còn {Fmt(Math.Max(available, 0))} {l.Item.Code} chưa xuất / chưa trả lại — không trả lại được {Fmt(l.Quantity)}.");
         inVoucher[key] = inVoucher.GetValueOrDefault(key) + l.Quantity;
-        return TradeRules.TailCost(lot, retBefore, l.Quantity);
+        return TradeRules.TailCost(st.Lot, st.RetBefore, l.Quantity);
+    }
+
+    /// <summary>
+    /// Trạng thái lô nhập trước xuất trước của một dòng nhập trước chứng từ: các lớp của lô, số đã trả lại nhà cung cấp theo dòng gốc,
+    /// số hàng đợi đã xuất tới lô (số đã tiêu hao vượt các lớp đứng trước lô) và số còn trả lại được.
+    /// </summary>
+    private static async Task<(List<CostLayer> Lot, decimal RetBefore, decimal FromLot, decimal Available)> FifoLotState(IDbConnection conn,
+        IDbTransaction tx, int companyId, long sid, int itemId, decimal quantity, decimal value, DateTime date, long voucherId, int? wh,
+        decimal usedInVoucher, IReadOnlyDictionary<string, decimal> inVoucher)
+    {
+        var lot = TradeRules.LotLayers(quantity, value, (await LateCosts(conn, tx, [sid]))[sid]);
+        var total = lot.Sum(x => Math.Max(x.Quantity, 0));
+        var retBefore = (await ReturnedBefore(conn, tx, [sid], date, voucherId)).GetValueOrDefault(sid) + inVoucher.GetValueOrDefault($"R{sid}");
+        var queue = await FifoQueue(conn, tx, companyId, itemId, date, voucherId, wh, inVoucher);
+        var idx = queue.FindIndex(g => g.LineId == sid);
+        var consumed = await FifoConsumedBefore(conn, tx, companyId, itemId, date, voucherId, wh) + usedInVoucher;
+        var fromLot = idx < 0 ? 0 : Math.Max(0, consumed - queue.Take(idx).Sum(g => g.Layers.Sum(x => x.Quantity)));
+        return (lot, retBefore, fromLot, total - retBefore - fromLot);
+    }
+
+    /// <summary>
+    /// Số còn trả lại nhà cung cấp được theo dòng nhập gốc tại ngày, trước chứng từ <paramref name="voucherId"/> (null: cuối ngày) — cùng quy tắc
+    /// lúc lưu phiếu trả lại: nhập trước xuất trước — lô trừ phần đã trả lại và phần hàng đợi đã xuất tới; đích danh — lô trừ số đã xuất / trả lại.
+    /// Hàng bình quân không có trong kết quả (chỉ giới hạn bởi số chưa trả lại).
+    /// </summary>
+    internal static async Task<Dictionary<long, decimal>> ReturnableAsync(IDbConnection conn, IDbTransaction tx, int companyId, long[] lineIds,
+        DateTime date, long? voucherId)
+    {
+        var result = new Dictionary<long, decimal>();
+        if (lineIds.Length == 0) return result;
+        var perWh = await CostByWarehouse(conn, tx, companyId);
+        var vid = voucherId ?? long.MaxValue;
+        var rows = await conn.QueryAsync<(long Id, int ItemId, string Method, int? Wh, decimal Quantity, decimal Value)>("""
+            select t.id, t.item_id, i.cost_method, t.warehouse_id, t.quantity, t.cost_amount
+            from trade_lines t join items i on i.id = t.item_id
+            where t.id = any(@lineIds) and i.cost_method in ('fifo', 'specific')
+            """, new { lineIds }, tx);
+        foreach (var r in rows)
+            result[r.Id] = r.Method == "specific"
+                ? r.Quantity - await LotConsumedBefore(conn, tx, r.Id, null, date, vid)
+                : (await FifoLotState(conn, tx, companyId, r.Id, r.ItemId, r.Quantity, r.Value, date, vid, perWh ? r.Wh : null, 0,
+                    new Dictionary<string, decimal>())).Available;
+        return result;
     }
 
     /// <summary>
