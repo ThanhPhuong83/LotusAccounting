@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: email tóm tắt việc cần làm mỗi sáng
+- Migration `055_todo_digest.sql`: mail_settings.todo_digest (mặc định true) + todo_digest_hour (5–11, mặc định 7); users.todo_digest; bảng todo_digest_runs.
+- `TodoEndpoints.BuildAsync(conn, companyId, today, log)` tách khỏi GET /todo (danh sách không phụ thuộc người xem, đã xếp theo mức độ).
+- `Domain/TodoDigest`: VnNow (Asia/Ho_Chi_Minh), ShouldSend (thứ 2 – thứ 7, từ giờ đặt đến trước 12h, chưa gửi hôm nay), Build (tiêu đề "Việc cần làm dd/MM —
+  đơn vị: n việc, k cần xử lý ngay", 3 nhóm, số tiền, cách tắt) + 2 test.
+- `Features/TodoDigestService` + `TodoDigestWorker` (TodoDigest:Enabled / IntervalMinutes 15 / StartDelaySeconds 120): try-lock toàn cục, đơn vị bật thư + bật
+  tóm tắt + tới giờ; lượt nền giữ chỗ ngày trước khi gửi (không gửi hai lần), không có việc thì không gửi; người nhận = còn hoạt động, có email hợp lệ, không tự
+  tắt, vào được đơn vị, is_admin hoặc quyền voucher.edit / sys.admin. API: POST /mail/todo-digest/send-now (ghi ngày → sáng nay lượt nền không gửi lại),
+  /mail/todo-digest/test; GET / PUT /auth/me/preferences (todo_digest). Mail settings đọc / lưu 2 cờ mới.
+- Web: MailSettingsScreen (ô bật, giờ gửi, gửi gần nhất, nút thử / gửi ngay, tên loại "Việc cần làm mỗi sáng"; sửa bố cục khung cấu hình bị ép), Shell menu tài
+  khoản có mục bật / tắt nhận email.
+- Kiểm thử: `dotnet test` 303/303; `npx tsc -b` sạch. t071 (≈30 kiểm tra, smtp_sink cổng 2528, API chạy TodoDigest__StartDelaySeconds=5 IntervalMinutes=1):
+  Việc cần làm có chứng từ nháp + kiểm kê quỹ; người dùng tự tắt; giờ 12 bị chặn; gửi thử 1 thư (tiêu đề, nhóm, lời nhắc tắt), không ghi ngày; gửi ngay chỉ tới
+  kế toán + quản trị (không: chỉ xem, tự tắt, bị khoá, không email), ghi 09/12 = 2, mail_log; job nền hôm nay đã gửi → không gửi; xoá ngày → job nền gửi đúng 2
+  thư, lượt sau không gửi lại; tắt gửi thư → gửi ngay báo lỗi. t070 chạy lại đạt. Ảnh `w72-*.png`. Đã dọn (CSDL về mốc).
+
 ## 2026-12-09 — Claude — ERP: email báo lỗi chứng từ định kỳ tự lập
 - Migration `054_mail_notify_recurring.sql`: mail_settings.notify_recurring (mặc định true); Mailer / MailEndpoints đọc / lưu cờ.
 - `Domain/RecurringMail`: Recipients (người lưu mẫu còn hoạt động + có email + vào được đơn vị, không thì quản trị đơn vị — trùng email gửi một lần),

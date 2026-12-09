@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Text;
 using Dapper;
+using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record MailSettingsInput(bool Enabled, string? Host, int Port, bool UseTls, string? Username, string? PasswordEnv,
-    string? FromAddress, string? FromName, bool RemindOverdue, bool RemindDebt = false, int RemindDebtDays = 7, bool NotifyRecurring = true);
+    string? FromAddress, string? FromName, bool RemindOverdue, bool RemindDebt = false, int RemindDebtDays = 7, bool NotifyRecurring = true,
+    bool TodoDigest = true, int TodoDigestHour = 7);
 public sealed record MailTestInput(string To);
 
 /// <summary>Cấu hình thư điện tử của đơn vị, gửi thử, nhật ký gửi.</summary>
@@ -25,6 +27,9 @@ public static class MailEndpoints
                 enabled = s.Enabled, host = s.Host, port = s.Port, use_tls = s.UseTls, username = s.Username, password_env = s.PasswordEnv,
                 from_address = s.FromAddress, from_name = s.FromName, remind_overdue = s.RemindOverdue,
                 remind_debt = s.RemindDebt, remind_debt_days = s.RemindDebtDays, notify_recurring = s.NotifyRecurring,
+                todo_digest = s.TodoDigest, todo_digest_hour = s.TodoDigestHour,
+                todo_digest_last = await conn.ExecuteScalarAsync<DateTime?>(
+                    "select max(run_date)::timestamp from todo_digest_runs where company_id = @c", new { c = ctx.CompanyId() }),
                 password_found = !string.IsNullOrWhiteSpace(s.PasswordEnv) && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(s.PasswordEnv)),
             });
         });
@@ -33,6 +38,7 @@ public static class MailEndpoints
         {
             if (i.Port is < 1 or > 65535) throw new ErpException("Cổng SMTP không hợp lệ.");
             if (i.RemindDebtDays is < 1 or > 90) throw new ErpException("Số ngày nhắc lại nợ quá hạn từ 1 đến 90.");
+            if (i.TodoDigestHour is < 5 or > 11) throw new ErpException("Giờ gửi email việc cần làm từ 5 đến 11 giờ sáng.");
             if (!string.IsNullOrWhiteSpace(i.PasswordEnv) && !System.Text.RegularExpressions.Regex.IsMatch(i.PasswordEnv, "^[A-Za-z_][A-Za-z0-9_]{0,99}$"))
                 throw new ErpException("Tên biến môi trường chứa mật khẩu chỉ gồm chữ, số, gạch dưới.");
             if (!string.IsNullOrWhiteSpace(i.FromAddress) && !IsEmail(i.FromAddress)) throw new ErpException("Địa chỉ gửi không hợp lệ.");
@@ -41,14 +47,16 @@ public static class MailEndpoints
             await using var conn = await db.OpenAsync();
             await conn.ExecuteAsync("""
                 insert into mail_settings(company_id, enabled, host, port, use_tls, username, password_env, from_address, from_name, remind_overdue,
-                                          remind_debt, remind_debt_days, notify_recurring, updated_by)
-                values (@companyId, @Enabled, @host, @Port, @UseTls, @user, @env, @from, @name, @RemindOverdue, @RemindDebt, @RemindDebtDays, @NotifyRecurring, @userId)
+                                          remind_debt, remind_debt_days, notify_recurring, todo_digest, todo_digest_hour, updated_by)
+                values (@companyId, @Enabled, @host, @Port, @UseTls, @user, @env, @from, @name, @RemindOverdue, @RemindDebt, @RemindDebtDays, @NotifyRecurring,
+                        @TodoDigest, @TodoDigestHour, @userId)
                 on conflict (company_id) do update set enabled = excluded.enabled, host = excluded.host, port = excluded.port, use_tls = excluded.use_tls,
                     username = excluded.username, password_env = excluded.password_env, from_address = excluded.from_address,
                     from_name = excluded.from_name, remind_overdue = excluded.remind_overdue, remind_debt = excluded.remind_debt,
-                    remind_debt_days = excluded.remind_debt_days, notify_recurring = excluded.notify_recurring, updated_by = excluded.updated_by, updated_at = now()
+                    remind_debt_days = excluded.remind_debt_days, notify_recurring = excluded.notify_recurring,
+                    todo_digest = excluded.todo_digest, todo_digest_hour = excluded.todo_digest_hour, updated_by = excluded.updated_by, updated_at = now()
                 """, new { companyId = ctx.CompanyId(), i.Enabled, host = Blank(i.Host), i.Port, i.UseTls, user = Blank(i.Username), env = Blank(i.PasswordEnv),
-                    from = Blank(i.FromAddress), name = Blank(i.FromName), i.RemindOverdue, i.RemindDebt, i.RemindDebtDays, i.NotifyRecurring, userId = ctx.UserId() });
+                    from = Blank(i.FromAddress), name = Blank(i.FromName), i.RemindOverdue, i.RemindDebt, i.RemindDebtDays, i.NotifyRecurring, i.TodoDigest, i.TodoDigestHour, userId = ctx.UserId() });
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "update", "mail_settings", ctx.CompanyId(), i.Enabled ? "on" : "off");
             return Results.Ok();
         });
@@ -61,6 +69,22 @@ public static class MailEndpoints
             await Mailer.SendAsync(conn, ctx.CompanyId(), s!, "test", input.To.Trim(), "Thư thử từ Scarlet Sails ERP",
                 "<p>Cấu hình gửi thư của đơn vị hoạt động bình thường.</p>");
             return Results.Ok();
+        });
+
+        // Email việc cần làm: gửi ngay cho mọi người nhận (lượt nền hôm nay không gửi lại) / gửi thử một địa chỉ.
+        g.MapPost("/todo-digest/send-now", async (HttpContext ctx, Db db, TodoDigestService svc) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var r = await svc.SendAsync(conn, ctx.CompanyId(), TodoDigest.VnNow(DateTime.UtcNow).Date, TodoDigestService.Mode.Manual, null);
+            return Results.Ok(new { items = r.Items, recipients = r.Recipients, sent = r.Sent, note = r.Note });
+        });
+
+        g.MapPost("/todo-digest/test", async (HttpContext ctx, Db db, TodoDigestService svc, MailTestInput input) =>
+        {
+            if (!IsEmail(input.To)) throw new ErpException("Địa chỉ nhận không hợp lệ.");
+            await using var conn = await db.OpenAsync();
+            var r = await svc.SendAsync(conn, ctx.CompanyId(), TodoDigest.VnNow(DateTime.UtcNow).Date, TodoDigestService.Mode.Test, input.To);
+            return Results.Ok(new { items = r.Items, recipients = r.Recipients, sent = r.Sent, note = r.Note });
         });
 
         g.MapGet("/log", async (HttpContext ctx, Db db) =>

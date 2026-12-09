@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-09 — Email tóm tắt Việc cần làm mỗi sáng
+- Mỗi sáng thứ 2 – thứ 7 (giờ Việt Nam, đặt từ 5 đến 11 giờ, mặc định 7 giờ) chương trình gửi email tóm tắt **Việc cần làm** của đơn vị — đúng danh sách ở
+  Tổng quan, chia nhóm Cần xử lý ngay / Cần chú ý / Để biết, kèm số tiền — cho người dùng có email, có quyền lập chứng từ hoặc quản trị. Ngày không có việc
+  thì không gửi; mỗi ngày gửi một lần; lỡ buổi sáng (máy chủ tắt) thì bỏ qua ngày đó.
+- **Hệ thống › Cấu hình thư điện tử**: bật / tắt, giờ gửi, ngày gửi gần nhất, nút "Thử tóm tắt việc" (gửi tới địa chỉ thử) và "Gửi tóm tắt việc ngay"
+  (sáng nay không gửi lại). Mỗi người tự tắt / bật ở menu tài khoản (góc phải) › "Nhận email việc cần làm mỗi sáng".
+- Sửa bố cục màn Cấu hình thư: khung cấu hình không còn bị bảng nhật ký che mất nút Lưu / Gửi thử.
+
 ## 2026-12-09 — Email báo chứng từ định kỳ không tự lập được
 - Khi lượt tự lập (job nền) gặp lỗi mới ở mẫu chứng từ định kỳ — thiếu tỷ giá, kỳ đã khoá sổ, kho không đủ hàng, vượt hạn mức nợ, người lưu mẫu bị khoá… —
   chương trình gửi email cho **người lưu mẫu**; người đó không nhận được thư (tài khoản bị khoá, không có email, không còn vào được đơn vị) thì gửi

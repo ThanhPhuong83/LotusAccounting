@@ -10,7 +10,8 @@ namespace ScarletSails.Erp.Api.Infrastructure;
 public sealed record MailAttachment(string Name, byte[] Data, string ContentType);
 
 public sealed record MailSettings(bool Enabled, string? Host, int Port, bool UseTls, string? Username, string? PasswordEnv,
-    string? FromAddress, string? FromName, bool RemindOverdue, bool RemindDebt = false, int RemindDebtDays = 7, bool NotifyRecurring = true);
+    string? FromAddress, string? FromName, bool RemindOverdue, bool RemindDebt = false, int RemindDebtDays = 7, bool NotifyRecurring = true,
+    bool TodoDigest = true, int TodoDigestHour = 7);
 
 /// <summary>Gửi thư qua SMTP (STARTTLS khi bật UseTls). Ghi nhật ký mail_log mỗi lần gửi.</summary>
 public static class Mailer
@@ -19,7 +20,8 @@ public static class Mailer
         => conn.QuerySingleOrDefaultAsync<MailSettings>("""
             select enabled as "Enabled", host as "Host", port as "Port", use_tls as "UseTls", username as "Username",
                    password_env as "PasswordEnv", from_address as "FromAddress", from_name as "FromName", remind_overdue as "RemindOverdue",
-                   remind_debt as "RemindDebt", remind_debt_days as "RemindDebtDays", notify_recurring as "NotifyRecurring"
+                   remind_debt as "RemindDebt", remind_debt_days as "RemindDebtDays", notify_recurring as "NotifyRecurring",
+                   todo_digest as "TodoDigest", todo_digest_hour as "TodoDigestHour"
             from mail_settings where company_id = @companyId
             """, new { companyId });
 

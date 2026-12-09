@@ -6,6 +6,7 @@ namespace ScarletSails.Erp.Api.Features;
 
 public sealed record LoginInput(string Username, string Password);
 public sealed record ChangePasswordInput(string CurrentPassword, string NewPassword);
+public sealed record MyPreferencesInput(bool TodoDigest);
 public sealed record CompanyInput(string Code, string Name, string? TaxCode, string? Address, string? Phone, string? Email,
     string? Director, string? ChiefAccountant, string? Cashier, DateTime StartDate, bool IsActive = true, bool CostByWarehouse = false);
 public sealed record UserInput(string Username, string FullName, string? Email, string? Password, int? RoleId,
@@ -97,6 +98,22 @@ public static class SystemEndpoints
                 },
                 companies = await MyCompanies(conn, id, admin),
             });
+        });
+
+        // Tuỳ chọn cá nhân: nhận email việc cần làm mỗi sáng.
+        auth.MapGet("/auth/me/preferences", async (HttpContext ctx, Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var u = await conn.QuerySingleAsync<(bool TodoDigest, string? Email)>("select todo_digest, email from users where id = @id", new { id = ctx.UserId() });
+            return Results.Ok(new { todo_digest = u.TodoDigest, email = u.Email });
+        });
+
+        auth.MapPut("/auth/me/preferences", async (HttpContext ctx, Db db, MyPreferencesInput input) =>
+        {
+            await using var conn = await db.OpenAsync();
+            await conn.ExecuteAsync("update users set todo_digest = @t where id = @id", new { t = input.TodoDigest, id = ctx.UserId() });
+            await Audit.WriteAsync(conn, null, null, ctx.UserId(), "update", "user-preferences", ctx.UserId(), input.TodoDigest ? "todo_digest on" : "todo_digest off");
+            return Results.Ok();
         });
 
         auth.MapPost("/auth/change-password", async (HttpContext ctx, Db db, ChangePasswordInput input) =>

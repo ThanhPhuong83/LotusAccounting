@@ -21,180 +21,184 @@ public static class TodoEndpoints
     {
         api.MapGroup("/todo").RequireAuthorization().CompanyScope().MapGet("", async (HttpContext ctx, Db db, ILoggerFactory logs) =>
         {
-            var companyId = ctx.CompanyId();
             var today = DateTime.Today;
-            var log = logs.CreateLogger("Todo");
-            var items = new List<TodoItem>();
             await using var conn = await db.OpenAsync();
-
-            async Task Try(string key, Func<Task> f)
-            {
-                try { await f(); }
-                catch (Exception e) { log.LogWarning(e, "Việc cần làm {Key} lỗi", key); }
-            }
-
-            await Try("drafts", async () =>
-            {
-                var d = await conn.QuerySingleAsync<(int Count, DateTime? Oldest)>(
-                    "select count(*)::int, min(posting_date)::timestamp from vouchers where company_id = @companyId and status = 'draft'", new { companyId });
-                if (d.Count > 0)
-                    items.Add(new("drafts", "warn", $"{d.Count} chứng từ chưa ghi sổ", $"Chưa vào sổ sách, báo cáo — cũ nhất ngày {Day(d.Oldest!.Value)}.",
-                        d.Count, null, "gl/post-batch"));
-            });
-
-            await Try("recurring", async () =>
-            {
-                var due = await VoucherTemplateEndpoints.DueAsync(conn, companyId, today);
-                if (due.Count > 0)
-                    items.Add(new("recurring", due.Any(x => x.Date < today.AddDays(-5)) ? "warn" : "info", $"{due.Count} chứng từ định kỳ đến hạn lập",
-                        string.Join(", ", due.Select(x => x.Name).Distinct().Take(3)) + (due.Select(x => x.Name).Distinct().Count() > 3 ? "…" : ""),
-                        // Chỉ cộng mẫu VND (mẫu ngoại tệ là số nguyên tệ, tỷ giá lấy lúc lập).
-                        due.Count, due.Any(x => x.Currency == "VND") ? due.Where(x => x.Currency == "VND").Sum(x => x.Amount) : null, "gl/recurring-vouchers"));
-            });
-
-            await Try("recurring-auto", async () =>
-            {
-                var bad = (await conn.QueryAsync<(string Name, string Error)>("""
-                    select name, auto_error from voucher_templates
-                    where company_id = @companyId and auto_generate and is_active and auto_error is not null order by auto_error_at
-                    """, new { companyId })).ToList();
-                if (bad.Count > 0)
-                    items.Add(new("recurring-auto", "high", $"{bad.Count} mẫu chứng từ định kỳ không tự lập được",
-                        $"{bad[0].Name} — {bad[0].Error}", bad.Count, null, "gl/recurring-vouchers"));
-            });
-
-            await Try("ar-overdue", async () =>
-            {
-                var aging = await DebtEndpoints.AgingAsync(conn, companyId, "131", today, null);
-                var overdue = aging.Partners.Where(p => p.ByBucket.Skip(1).Sum() > 0).ToList();
-                if (overdue.Count > 0)
-                {
-                    var amount = overdue.Sum(p => p.ByBucket.Skip(1).Sum());
-                    var top = overdue.OrderByDescending(p => p.ByBucket.Skip(1).Sum()).First();
-                    items.Add(new("ar-overdue", "high", $"{overdue.Count} khách hàng nợ quá hạn", $"Tổng {Money(amount)} đ — nhiều nhất {top.PartnerName} "
-                        + $"({Money(top.ByBucket.Skip(1).Sum())} đ, quá {top.MaxDaysOverdue} ngày). Gửi thư nhắc nợ ở Tuổi nợ phải thu.", overdue.Count, amount, "ar/aging"));
-                }
-            });
-
-            await Try("ap-due", async () =>
-            {
-                var aging = await DebtEndpoints.AgingAsync(conn, companyId, "331", today, null);
-                var docs = aging.Partners.SelectMany(p => p.Docs).Where(d => d.Remaining > 0 && d.DueDate <= today.AddDays(7)).ToList();
-                if (docs.Count > 0)
-                {
-                    var late = docs.Where(d => d.DueDate < today).ToList();
-                    items.Add(new("ap-due", late.Count > 0 ? "high" : "warn", $"{docs.Count} hoá đơn mua đến hạn trả trong 7 ngày",
-                        (late.Count > 0 ? $"{late.Count} hoá đơn đã quá hạn ({Money(late.Sum(d => d.Remaining))} đ). " : "") + $"Tổng cần trả {Money(docs.Sum(d => d.Remaining))} đ.",
-                        docs.Count, docs.Sum(d => d.Remaining), "ap/payment-proposal"));
-                }
-            });
-
-            await Try("tax", async () =>
-            {
-                var s = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
-                var quarterly = s.VatPeriod == "Q";
-                var cal = TaxExtraEndpoints.Calendar(today.Year, quarterly, s.Holidays).Concat(TaxExtraEndpoints.Calendar(today.Year + 1, quarterly, s.Holidays))
-                    .Where(x => x.Due >= today && x.Due <= today.AddDays(10)).OrderBy(x => x.Due).ToList();
-                if (cal.Count > 0)
-                    items.Add(new("tax", cal[0].Due <= today.AddDays(3) ? "high" : "warn", $"{cal.Count} hạn nộp thuế trong 10 ngày tới",
-                        string.Join("; ", cal.Take(3).Select(x => $"{x.Title} — hạn {Day(x.Due)}")), cal.Count, null, "tax/calendar"));
-            });
-
-            await Try("bank-recon", async () =>
-            {
-                var r = await conn.QuerySingleAsync<(int Lines, int Statements)>("""
-                    select count(*)::int, count(distinct l.statement_id)::int from bank_statement_lines l join bank_statements s on s.id = l.statement_id
-                    where s.company_id = @companyId and l.voucher_id is null
-                    """, new { companyId });
-                if (r.Lines > 0)
-                    items.Add(new("bank-recon", "warn", $"{r.Lines} giao dịch sao kê chưa khớp chứng từ", $"Ở {r.Statements} sao kê — khớp hoặc lập giấy báo có / nợ.",
-                        r.Lines, null, "cash/bank-reconcile"));
-            });
-
-            await Try("cash-requests", async () =>
-            {
-                var r = await conn.QuerySingleAsync<(int Count, decimal Amount)>(
-                    "select count(*)::int, coalesce(sum(amount), 0) from cash_requests where company_id = @companyId and status in ('submitted', 'approved') and voucher_id is null",
-                    new { companyId });
-                if (r.Count > 0)
-                    items.Add(new("cash-requests", "info", $"{r.Count} đề nghị thu / chi chờ duyệt hoặc chờ lập phiếu", $"Tổng {Money(r.Amount)} đ.", r.Count, r.Amount, "cash/requests"));
-            });
-
-            await Try("einvoice", async () =>
-            {
-                var r = await conn.QuerySingleAsync<(int Errors, int Drafts)>("""
-                    select count(*) filter (where status = 'error')::int, count(*) filter (where status in ('draft', 'sent'))::int
-                    from einvoices where company_id = @companyId
-                    """, new { companyId });
-                if (r.Errors + r.Drafts > 0)
-                    items.Add(new("einvoice", r.Errors > 0 ? "high" : "info", $"{r.Errors + r.Drafts} hoá đơn điện tử chưa phát hành xong",
-                        (r.Errors > 0 ? $"{r.Errors} hoá đơn bị lỗi khi gửi. " : "") + (r.Drafts > 0 ? $"{r.Drafts} hoá đơn đang nháp / chờ cấp mã." : ""),
-                        r.Errors + r.Drafts, null, "sales/einvoices"));
-            });
-
-            await Try("orders", async () =>
-            {
-                var r = await conn.QuerySingleAsync<int>("""
-                    select count(*)::int from orders where company_id = @companyId and kind = 'SO' and status = 'open' and delivery_date < @today::date
-                    """, new { companyId, today });
-                if (r > 0)
-                    items.Add(new("orders", "warn", $"{r} đơn bán hàng quá ngày giao chưa hoàn thành", "Kiểm tra giao hàng, xuất hoá đơn ở Tình hình thực hiện đơn đặt hàng.",
-                        r, null, "sales/order-progress"));
-            });
-
-            await Try("reorder", async () =>
-            {
-                var r = await conn.QuerySingleAsync<int>("""
-                    select count(*)::int from items i
-                    where i.company_id = @companyId and i.is_active and i.item_type <> 'service' and i.min_stock > 0
-                      and coalesce((select sum(o.quantity) from item_openings o where o.item_id = i.id and o.company_id = @companyId), 0)
-                        + coalesce((select sum(s.qty_in - s.qty_out) from stock_entries s where s.item_id = i.id and s.company_id = @companyId), 0) < i.min_stock
-                    """, new { companyId });
-                if (r > 0)
-                    items.Add(new("reorder", "info", $"{r} mặt hàng dưới tồn tối thiểu", "Lập đơn mua theo gợi ý đặt hàng.", r, null, "purchase/reorder"));
-            });
-
-            await Try("assembly", async () =>
-            {
-                var r = await conn.QuerySingleAsync<int>("select count(*)::int from assembly_orders where company_id = @companyId and status = 'draft'", new { companyId });
-                if (r > 0)
-                    items.Add(new("assembly", "info", $"{r} lệnh lắp ráp / tháo dỡ chưa thực hiện", "Thực hiện để lập phiếu xuất, nhập kho.", r, null, "inventory/assembly"));
-            });
-
-            await Try("period-lock", async () =>
-            {
-                var prev = new DateTime(today.Year, today.Month, 1).AddMonths(-1);
-                if (today.Day < 10) prev = prev.AddMonths(-1);   // đầu tháng còn đang hoàn thiện số liệu tháng trước — nhắc từ ngày 10
-                var r = await conn.QuerySingleAsync<(bool HasVouchers, bool Locked, bool Started)>("""
-                    select exists(select 1 from vouchers where company_id = @companyId and posting_date between @from::date and @to::date),
-                           exists(select 1 from fiscal_periods where company_id = @companyId and year = @y and month = @m and is_locked),
-                           (select start_date from companies where id = @companyId) <= @to::date
-                    """, new { companyId, from = prev, to = prev.AddMonths(1).AddDays(-1), y = prev.Year, m = prev.Month });
-                if (r.HasVouchers && !r.Locked && r.Started)
-                    items.Add(new("period-lock", "info", $"Tháng {prev:MM'/'yyyy} chưa khoá sổ", "Thực hiện cuối kỳ (khấu hao, phân bổ, kết chuyển) rồi khoá sổ để số liệu không bị sửa.",
-                        1, null, "gl/period-end"));
-            });
-
-            await Try("cash-count", async () =>
-            {
-                var r = await conn.QuerySingleAsync<(DateTime? Last, decimal Cash)>("""
-                    select (select max(count_date)::timestamp from cash_counts where company_id = @companyId),
-                           coalesce((select sum(debit - credit) from opening_balances where company_id = @companyId and account like '111%'), 0)
-                         + coalesce((select sum(debit - credit) from ledger_entries where company_id = @companyId and account like '111%'), 0)
-                    """, new { companyId });
-                if (r.Cash > 0 && (r.Last is null || r.Last.Value < today.AddDays(-31)))
-                    items.Add(new("cash-count", "info", "Đã lâu chưa kiểm kê quỹ tiền mặt",
-                        (r.Last is null ? "Chưa có bảng kiểm kê quỹ nào" : $"Lần gần nhất ngày {Day(r.Last.Value)}") + $" — quỹ đang {Money(r.Cash)} đ.",
-                        1, r.Cash, "cash/cash-count"));
-            });
-
-            var order = new Dictionary<string, int> { ["high"] = 0, ["warn"] = 1, ["info"] = 2 };
-            var sorted = items.OrderBy(i => order[i.Severity]).ToList();
+            var sorted = await BuildAsync(conn, ctx.CompanyId(), today, logs.CreateLogger("Todo"));
             return Results.Ok(new
             {
                 date = today,
                 items = sorted.Select(i => new { key = i.Key, severity = i.Severity, title = i.Title, detail = i.Detail, count = i.Count, amount = i.Amount, route = i.Route }),
             });
         }).RequirePerm(Perm.VoucherView);
+    }
+
+    /// <summary>Danh sách việc cần làm của đơn vị tại ngày (không phụ thuộc người xem), xếp cần xử lý ngay → cần chú ý → để biết. Dùng cả cho email mỗi sáng.</summary>
+    internal static async Task<List<TodoItem>> BuildAsync(Npgsql.NpgsqlConnection conn, int companyId, DateTime today, ILogger log)
+    {
+        var items = new List<TodoItem>();
+
+        async Task Try(string key, Func<Task> f)
+        {
+            try { await f(); }
+            catch (Exception e) { log.LogWarning(e, "Việc cần làm {Key} lỗi", key); }
+        }
+
+        await Try("drafts", async () =>
+        {
+            var d = await conn.QuerySingleAsync<(int Count, DateTime? Oldest)>(
+                "select count(*)::int, min(posting_date)::timestamp from vouchers where company_id = @companyId and status = 'draft'", new { companyId });
+            if (d.Count > 0)
+                items.Add(new("drafts", "warn", $"{d.Count} chứng từ chưa ghi sổ", $"Chưa vào sổ sách, báo cáo — cũ nhất ngày {Day(d.Oldest!.Value)}.",
+                    d.Count, null, "gl/post-batch"));
+        });
+
+        await Try("recurring", async () =>
+        {
+            var due = await VoucherTemplateEndpoints.DueAsync(conn, companyId, today);
+            if (due.Count > 0)
+                items.Add(new("recurring", due.Any(x => x.Date < today.AddDays(-5)) ? "warn" : "info", $"{due.Count} chứng từ định kỳ đến hạn lập",
+                    string.Join(", ", due.Select(x => x.Name).Distinct().Take(3)) + (due.Select(x => x.Name).Distinct().Count() > 3 ? "…" : ""),
+                    // Chỉ cộng mẫu VND (mẫu ngoại tệ là số nguyên tệ, tỷ giá lấy lúc lập).
+                    due.Count, due.Any(x => x.Currency == "VND") ? due.Where(x => x.Currency == "VND").Sum(x => x.Amount) : null, "gl/recurring-vouchers"));
+        });
+
+        await Try("recurring-auto", async () =>
+        {
+            var bad = (await conn.QueryAsync<(string Name, string Error)>("""
+                select name, auto_error from voucher_templates
+                where company_id = @companyId and auto_generate and is_active and auto_error is not null order by auto_error_at
+                """, new { companyId })).ToList();
+            if (bad.Count > 0)
+                items.Add(new("recurring-auto", "high", $"{bad.Count} mẫu chứng từ định kỳ không tự lập được",
+                    $"{bad[0].Name} — {bad[0].Error}", bad.Count, null, "gl/recurring-vouchers"));
+        });
+
+        await Try("ar-overdue", async () =>
+        {
+            var aging = await DebtEndpoints.AgingAsync(conn, companyId, "131", today, null);
+            var overdue = aging.Partners.Where(p => p.ByBucket.Skip(1).Sum() > 0).ToList();
+            if (overdue.Count > 0)
+            {
+                var amount = overdue.Sum(p => p.ByBucket.Skip(1).Sum());
+                var top = overdue.OrderByDescending(p => p.ByBucket.Skip(1).Sum()).First();
+                items.Add(new("ar-overdue", "high", $"{overdue.Count} khách hàng nợ quá hạn", $"Tổng {Money(amount)} đ — nhiều nhất {top.PartnerName} "
+                    + $"({Money(top.ByBucket.Skip(1).Sum())} đ, quá {top.MaxDaysOverdue} ngày). Gửi thư nhắc nợ ở Tuổi nợ phải thu.", overdue.Count, amount, "ar/aging"));
+            }
+        });
+
+        await Try("ap-due", async () =>
+        {
+            var aging = await DebtEndpoints.AgingAsync(conn, companyId, "331", today, null);
+            var docs = aging.Partners.SelectMany(p => p.Docs).Where(d => d.Remaining > 0 && d.DueDate <= today.AddDays(7)).ToList();
+            if (docs.Count > 0)
+            {
+                var late = docs.Where(d => d.DueDate < today).ToList();
+                items.Add(new("ap-due", late.Count > 0 ? "high" : "warn", $"{docs.Count} hoá đơn mua đến hạn trả trong 7 ngày",
+                    (late.Count > 0 ? $"{late.Count} hoá đơn đã quá hạn ({Money(late.Sum(d => d.Remaining))} đ). " : "") + $"Tổng cần trả {Money(docs.Sum(d => d.Remaining))} đ.",
+                    docs.Count, docs.Sum(d => d.Remaining), "ap/payment-proposal"));
+            }
+        });
+
+        await Try("tax", async () =>
+        {
+            var s = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
+            var quarterly = s.VatPeriod == "Q";
+            var cal = TaxExtraEndpoints.Calendar(today.Year, quarterly, s.Holidays).Concat(TaxExtraEndpoints.Calendar(today.Year + 1, quarterly, s.Holidays))
+                .Where(x => x.Due >= today && x.Due <= today.AddDays(10)).OrderBy(x => x.Due).ToList();
+            if (cal.Count > 0)
+                items.Add(new("tax", cal[0].Due <= today.AddDays(3) ? "high" : "warn", $"{cal.Count} hạn nộp thuế trong 10 ngày tới",
+                    string.Join("; ", cal.Take(3).Select(x => $"{x.Title} — hạn {Day(x.Due)}")), cal.Count, null, "tax/calendar"));
+        });
+
+        await Try("bank-recon", async () =>
+        {
+            var r = await conn.QuerySingleAsync<(int Lines, int Statements)>("""
+                select count(*)::int, count(distinct l.statement_id)::int from bank_statement_lines l join bank_statements s on s.id = l.statement_id
+                where s.company_id = @companyId and l.voucher_id is null
+                """, new { companyId });
+            if (r.Lines > 0)
+                items.Add(new("bank-recon", "warn", $"{r.Lines} giao dịch sao kê chưa khớp chứng từ", $"Ở {r.Statements} sao kê — khớp hoặc lập giấy báo có / nợ.",
+                    r.Lines, null, "cash/bank-reconcile"));
+        });
+
+        await Try("cash-requests", async () =>
+        {
+            var r = await conn.QuerySingleAsync<(int Count, decimal Amount)>(
+                "select count(*)::int, coalesce(sum(amount), 0) from cash_requests where company_id = @companyId and status in ('submitted', 'approved') and voucher_id is null",
+                new { companyId });
+            if (r.Count > 0)
+                items.Add(new("cash-requests", "info", $"{r.Count} đề nghị thu / chi chờ duyệt hoặc chờ lập phiếu", $"Tổng {Money(r.Amount)} đ.", r.Count, r.Amount, "cash/requests"));
+        });
+
+        await Try("einvoice", async () =>
+        {
+            var r = await conn.QuerySingleAsync<(int Errors, int Drafts)>("""
+                select count(*) filter (where status = 'error')::int, count(*) filter (where status in ('draft', 'sent'))::int
+                from einvoices where company_id = @companyId
+                """, new { companyId });
+            if (r.Errors + r.Drafts > 0)
+                items.Add(new("einvoice", r.Errors > 0 ? "high" : "info", $"{r.Errors + r.Drafts} hoá đơn điện tử chưa phát hành xong",
+                    (r.Errors > 0 ? $"{r.Errors} hoá đơn bị lỗi khi gửi. " : "") + (r.Drafts > 0 ? $"{r.Drafts} hoá đơn đang nháp / chờ cấp mã." : ""),
+                    r.Errors + r.Drafts, null, "sales/einvoices"));
+        });
+
+        await Try("orders", async () =>
+        {
+            var r = await conn.QuerySingleAsync<int>("""
+                select count(*)::int from orders where company_id = @companyId and kind = 'SO' and status = 'open' and delivery_date < @today::date
+                """, new { companyId, today });
+            if (r > 0)
+                items.Add(new("orders", "warn", $"{r} đơn bán hàng quá ngày giao chưa hoàn thành", "Kiểm tra giao hàng, xuất hoá đơn ở Tình hình thực hiện đơn đặt hàng.",
+                    r, null, "sales/order-progress"));
+        });
+
+        await Try("reorder", async () =>
+        {
+            var r = await conn.QuerySingleAsync<int>("""
+                select count(*)::int from items i
+                where i.company_id = @companyId and i.is_active and i.item_type <> 'service' and i.min_stock > 0
+                  and coalesce((select sum(o.quantity) from item_openings o where o.item_id = i.id and o.company_id = @companyId), 0)
+                    + coalesce((select sum(s.qty_in - s.qty_out) from stock_entries s where s.item_id = i.id and s.company_id = @companyId), 0) < i.min_stock
+                """, new { companyId });
+            if (r > 0)
+                items.Add(new("reorder", "info", $"{r} mặt hàng dưới tồn tối thiểu", "Lập đơn mua theo gợi ý đặt hàng.", r, null, "purchase/reorder"));
+        });
+
+        await Try("assembly", async () =>
+        {
+            var r = await conn.QuerySingleAsync<int>("select count(*)::int from assembly_orders where company_id = @companyId and status = 'draft'", new { companyId });
+            if (r > 0)
+                items.Add(new("assembly", "info", $"{r} lệnh lắp ráp / tháo dỡ chưa thực hiện", "Thực hiện để lập phiếu xuất, nhập kho.", r, null, "inventory/assembly"));
+        });
+
+        await Try("period-lock", async () =>
+        {
+            var prev = new DateTime(today.Year, today.Month, 1).AddMonths(-1);
+            if (today.Day < 10) prev = prev.AddMonths(-1);   // đầu tháng còn đang hoàn thiện số liệu tháng trước — nhắc từ ngày 10
+            var r = await conn.QuerySingleAsync<(bool HasVouchers, bool Locked, bool Started)>("""
+                select exists(select 1 from vouchers where company_id = @companyId and posting_date between @from::date and @to::date),
+                       exists(select 1 from fiscal_periods where company_id = @companyId and year = @y and month = @m and is_locked),
+                       (select start_date from companies where id = @companyId) <= @to::date
+                """, new { companyId, from = prev, to = prev.AddMonths(1).AddDays(-1), y = prev.Year, m = prev.Month });
+            if (r.HasVouchers && !r.Locked && r.Started)
+                items.Add(new("period-lock", "info", $"Tháng {prev:MM'/'yyyy} chưa khoá sổ", "Thực hiện cuối kỳ (khấu hao, phân bổ, kết chuyển) rồi khoá sổ để số liệu không bị sửa.",
+                    1, null, "gl/period-end"));
+        });
+
+        await Try("cash-count", async () =>
+        {
+            var r = await conn.QuerySingleAsync<(DateTime? Last, decimal Cash)>("""
+                select (select max(count_date)::timestamp from cash_counts where company_id = @companyId),
+                       coalesce((select sum(debit - credit) from opening_balances where company_id = @companyId and account like '111%'), 0)
+                     + coalesce((select sum(debit - credit) from ledger_entries where company_id = @companyId and account like '111%'), 0)
+                """, new { companyId });
+            if (r.Cash > 0 && (r.Last is null || r.Last.Value < today.AddDays(-31)))
+                items.Add(new("cash-count", "info", "Đã lâu chưa kiểm kê quỹ tiền mặt",
+                    (r.Last is null ? "Chưa có bảng kiểm kê quỹ nào" : $"Lần gần nhất ngày {Day(r.Last.Value)}") + $" — quỹ đang {Money(r.Cash)} đ.",
+                    1, r.Cash, "cash/cash-count"));
+        });
+
+        var order = new Dictionary<string, int> { ["high"] = 0, ["warn"] = 1, ["info"] = 2 };
+        return items.OrderBy(i => order[i.Severity]).ToList();
     }
 }

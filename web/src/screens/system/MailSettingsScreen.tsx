@@ -1,20 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Mail, RefreshCw, Save, Send } from 'lucide-react';
+import { ListChecks, Mail, RefreshCw, Save, Send } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { toast } from '../../components/ui';
 import { errorText, get, post, put } from '../../lib/api';
-import { fmtDateTime } from '../../lib/format';
+import { fmtDate, fmtDateTime } from '../../lib/format';
 
 type MailForm = {
   enabled: boolean; host: string; port: number; use_tls: boolean; username: string; password_env: string;
-  from_address: string; from_name: string; remind_overdue: boolean; remind_debt: boolean; remind_debt_days: number; notify_recurring: boolean; password_found?: boolean;
+  from_address: string; from_name: string; remind_overdue: boolean; remind_debt: boolean; remind_debt_days: number; notify_recurring: boolean;
+  todo_digest: boolean; todo_digest_hour: number; todo_digest_last?: string | null; password_found?: boolean;
 };
 type LogRow = { id: number; kind: string; to_address: string; subject: string; status: string; error: string | null; created_at: string };
 
 const KIND: Record<string, string> = {
   test: 'Thư thử', 'crm-reminder': 'Nhắc việc CRM', 'debt-reminder': 'Nhắc nợ quá hạn', 'debt-confirm': 'Đối chiếu công nợ', einvoice: 'Hoá đơn điện tử',
-  'recurring-error': 'Lỗi chứng từ định kỳ',
+  'recurring-error': 'Lỗi chứng từ định kỳ', 'todo-digest': 'Việc cần làm mỗi sáng',
 };
+type DigestResult = { items: number; recipients: number; sent: number; note: string | null };
 
 /** Cấu hình gửi thư của đơn vị (SMTP), gửi thử, nhật ký gửi. Mật khẩu nằm ở biến môi trường máy chủ, không lưu CSDL. */
 export function MailSettingsScreen() {
@@ -65,6 +67,21 @@ export function MailSettingsScreen() {
     }
   }
 
+  /** Email việc cần làm: gửi ngay cho mọi người nhận, hoặc gửi thử tới địa chỉ ở ô "Gửi thử tới…". */
+  async function digest(testOnly: boolean) {
+    setErr('');
+    setBusy(true);
+    try {
+      const r = await post<DigestResult>(testOnly ? '/mail/todo-digest/test' : '/mail/todo-digest/send-now', testOnly ? { to } : {});
+      toast(r.note ?? (testOnly ? `Đã gửi thử tóm tắt ${r.items} việc tới ${to}.` : `Đã gửi tóm tắt ${r.items} việc cho ${r.sent}/${r.recipients} người.`),
+        r.sent ? undefined : 'error');
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+      load();
+    }
+  }
   async function test() {
     setErr('');
     setBusy(true);
@@ -80,8 +97,9 @@ export function MailSettingsScreen() {
   }
 
   return (
-    <div className="split">
-      <div className="page-pad">
+    // Khung cấu hình hiện đủ (trước đây bị bảng nhật ký ép, che mất nút); nhật ký giữ tối thiểu 280px, màn thấp thì cả trang cuộn.
+    <div className="split" style={{ overflow: 'auto' }}>
+      <div className="page-pad" style={{ flex: '0 0 auto', overflow: 'visible' }}>
         <div className="card einv-settings">
           <div className="card-title"><Mail size={16} /> Gửi thư điện tử (SMTP)</div>
           <div className="form-grid two">
@@ -102,6 +120,14 @@ export function MailSettingsScreen() {
             <label className="fld-check span2" title="Gửi cho người lưu mẫu (người đó không nhận được thì gửi quản trị đơn vị); mỗi lỗi báo một lần, không lặp lại mỗi giờ">
               <input type="checkbox" checked={f.notify_recurring ?? true} onChange={(e) => set({ notify_recurring: e.target.checked })} /> Gửi email khi chứng từ định kỳ
               không tự lập được (cho người lưu mẫu)</label>
+            <label className="fld-check span2" title="Gửi cho người dùng có email, có quyền lập chứng từ hoặc quản trị; mỗi người tự tắt ở menu tài khoản (góc phải). Ngày không có việc thì không gửi.">
+              <input type="checkbox" checked={f.todo_digest ?? true} onChange={(e) => set({ todo_digest: e.target.checked })} /> Gửi email tóm tắt Việc cần làm mỗi sáng
+              (thứ 2 – thứ 7) cho kế toán, quản trị</label>
+            <label className="fld">Giờ gửi (giờ Việt Nam)
+              <select className="inp" disabled={!f.todo_digest} value={f.todo_digest_hour ?? 7} onChange={(e) => set({ todo_digest_hour: Number(e.target.value) })}>
+                {[5, 6, 7, 8, 9, 10, 11].map((h) => <option key={h} value={h}>{h} giờ sáng</option>)}
+              </select></label>
+            <div className="fld muted small" style={{ alignSelf: 'end' }}>{f.todo_digest_last ? `Gửi gần nhất: ${fmtDate(f.todo_digest_last)}` : 'Chưa gửi lần nào'}</div>
           </div>
           <div className="muted small">
             Mật khẩu không lưu trong phần mềm: đặt biến môi trường trên máy chủ API rồi ghi tên biến ở đây.
@@ -113,11 +139,16 @@ export function MailSettingsScreen() {
             <span className="toolbar-sep" />
             <input className="inp w-220" value={to} onChange={(e) => setTo(e.target.value)} placeholder="Gửi thử tới…" />
             <button className="btn" disabled={busy || !to.trim()} onClick={test}><Send size={14} /> Gửi thử</button>
+            <span className="toolbar-sep" />
+            <button className="btn" disabled={busy || !to.trim()} onClick={() => digest(true)} title="Gửi tóm tắt việc cần làm hôm nay tới địa chỉ ở ô Gửi thử">
+              <ListChecks size={14} /> Thử tóm tắt việc</button>
+            <button className="btn" disabled={busy} onClick={() => digest(false)} title="Gửi ngay cho mọi người nhận; sáng nay chương trình không gửi lại">
+              <Send size={14} /> Gửi tóm tắt việc ngay</button>
           </div>
         </div>
         <div className="section-title row-inline">Nhật ký gửi thư <button className="icon-btn" title="Tải lại" onClick={load}><RefreshCw size={13} /></button></div>
       </div>
-      <div className="split-fill">
+      <div className="split-fill" style={{ minHeight: 280 }}>
         <DataGrid rows={log} columns={columns} rowKey={(r) => r.id} storageKey="mail-log" exportName="Nhat ky gui thu" emptyText="Chưa gửi thư nào" />
       </div>
     </div>

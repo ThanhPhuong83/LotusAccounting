@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Building, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, KeyRound, LogOut, Search, Star } from 'lucide-react';
+import { Building, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, KeyRound, ListChecks, LogOut, Search, Star } from 'lucide-react';
+import { errorText, get, put } from '../lib/api';
+import { toast } from './ui';
 import { MODULES, SCREENS, moduleOf, screenByKey, type ModuleKey, type ScreenDef } from '../screens/registry';
 import { can, getSession, setSession, currentCompany } from '../lib/session';
 import { invalidate } from '../lib/catalog';
@@ -212,6 +214,22 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
   const company = currentCompany();
   const [menu, setMenu] = useState<'company' | 'user' | null>(null);
   const [pwd, setPwd] = useState(false);
+  // Tuỳ chọn cá nhân: nhận email tóm tắt việc cần làm mỗi sáng (đọc khi mở menu tài khoản).
+  const [digest, setDigest] = useState<{ todo_digest: boolean; email: string | null } | null>(null);
+  useEffect(() => {
+    if (menu !== 'user') return;
+    get<{ todo_digest: boolean; email: string | null }>('/auth/me/preferences').then(setDigest, () => setDigest(null));
+  }, [menu]);
+  async function toggleDigest() {
+    if (!digest) return;
+    try {
+      await put('/auth/me/preferences', { todo_digest: !digest.todo_digest });
+      setDigest({ ...digest, todo_digest: !digest.todo_digest });
+      toast(!digest.todo_digest ? 'Sẽ nhận email việc cần làm mỗi sáng.' : 'Đã tắt email việc cần làm mỗi sáng.');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
   const [theme, setTheme] = useState<ThemePref>(themePref());
   const [skin, setSkin] = useState(skinPref().key);
   const ref = useRef<HTMLDivElement>(null);
@@ -278,6 +296,13 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
               <button className="top-menu-item" onClick={() => { setMenu(null); setPwd(true); }}>
                 <KeyRound size={15} /> Đổi mật khẩu
               </button>
+              {digest && (
+                <button className="top-menu-item" onClick={toggleDigest}
+                  title={digest.email ? `Gửi tới ${digest.email} (khi đơn vị bật gửi thư)` : 'Tài khoản chưa có email — nhờ quản trị khai email để nhận thư'}>
+                  <ListChecks size={15} /> Nhận email việc cần làm mỗi sáng
+                  <span className="grow" />{digest.todo_digest ? <Check size={15} /> : <span className="muted small">tắt</span>}
+                </button>
+              )}
               <div className="top-menu-sec">Tông màu</div>
               <div className="skin-opt" role="radiogroup" aria-label="Tông màu">
                 {SKINS.map((k) => (

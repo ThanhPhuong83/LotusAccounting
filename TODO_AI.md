@@ -75,7 +75,7 @@
 - [x] ERP-RECURRING-VOUCHER (08/12/2026): chứng từ định kỳ (047) — mẫu, đến hạn, lập hàng loạt, bỏ qua kỳ, tạo từ chứng từ có sẵn.
       09/12 thêm tự lập đúng ngày bằng job nền (048), báo lỗi ở mẫu + Việc cần làm. 09/12 thêm mẫu ngoại tệ (052), hoá đơn bán / mua định kỳ (053), email báo
       lỗi tự lập (054).
-- [x] ERP-TODO (08/12/2026): Việc cần làm trên Tổng quan (13 loại việc, mức độ, mở màn xử lý). Còn: gửi email tóm tắt việc cần làm mỗi sáng.
+- [x] ERP-TODO (08/12/2026): Việc cần làm trên Tổng quan (13 loại việc, mức độ, mở màn xử lý). 09/12 thêm email tóm tắt việc cần làm mỗi sáng (055).
 - [ ] ERP-CIT-XML: xuất XML 03/TNDN (+ 03-1A, 03-2A) cho phần mềm kê khai — chờ lược đồ chính thức; chỉ tiêu BĐS / ưu đãi / miễn giảm / nước ngoài
   đang để 0; bố cục theo mẫu TT80 — rà lại khi có mẫu mới theo Luật thuế TNDN 2025.
 - [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).
