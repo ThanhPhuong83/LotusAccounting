@@ -30,7 +30,9 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
     phiếu trả lại người bán không theo dòng gốc không bớt TTĐB; chưa có XML 01/TTĐB + phụ lục 01-1/TTĐB.
   - A1 còn: dấu "cần tính lại" theo cả đơn vị (không theo từng tài khoản / loại tiền) — hai chứng từ ngoại tệ cùng ngày vẫn đánh dấu dù không liên quan
     (xem trước không đổi gì thì tự xoá dấu); bút toán huỷ đã sửa tay phải kiểm tra tay.
-- [ ] ERP-CAMT053 (C2): sao kê ngân hàng camt.053 (ISO 20022). ERP-FORECAST-TAX (C4): dự báo dòng tiền thêm thuế phải nộp kỳ tới.
+- [x] ERP-CAMT053 (C2, 09/12/2026): sao kê XML ISO 20022 camt.053 (+ camt.052 / camt.054) ở Đối chiếu ngân hàng. Còn: tệp camt nén ZIP, giao dịch
+      ngoại tệ khác loại tiền tài khoản (bỏ qua + cảnh báo), tự khớp theo số tham chiếu EndToEndId với lệnh chi đã lập (chưa có xuất lệnh chi pain.001).
+- [ ] ERP-FORECAST-TAX (C4): dự báo dòng tiền thêm thuế phải nộp kỳ tới.
 - [ ] Chỉ làm khi người dùng xác nhận cần: hạn dùng theo lô (C5), chương trình khuyến mại (C6), loại trừ hợp nhất đầy đủ (C7).
 
 - [x] ERP-ADVANCE-141 (09/12/2026): theo dõi tạm ứng theo nhân viên, hạn hoàn ứng, cảnh báo quá hạn (Việc cần làm / email),
@@ -110,7 +112,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-LOAN-SCHEDULE (08/12/2026): lịch trả nợ khế ước, trích lãi vay cuối tháng (LV), trả nợ vay (036); kỳ trả nợ đã vào Dự báo dòng tiền.
   08/12 thêm lịch theo ngân hàng nhập tay / dán Excel (040). 09/12 thêm lãi quá hạn (062) và khế ước ngoại tệ. 09/12 thêm lãi chậm trả trên tiền lãi (075, A4). Còn: đánh giá tỷ giá TK 341 tách theo từng khế ước (hiện báo cáo quy đổi tỷ giá ngày xem).
 - [x] ERP-BANK-RECON (08/12/2026): đối chiếu ngân hàng theo sao kê Excel (043) — tự khớp, khớp tay, lập BC / BN, bảng đối chiếu số dư.
-      09/12 thêm nhập sao kê MT940. Còn: sao kê PDF, camt.053 (XML ISO 20022), kết nối ngân hàng điện tử (API ngân hàng).
+      09/12 thêm nhập sao kê MT940, camt.053 / .052 / .054. Còn: sao kê PDF, kết nối ngân hàng điện tử (API ngân hàng).
 - [x] ERP-PURCHASE-XML (08/12/2026): nhập hoá đơn mua từ tệp XML hoá đơn điện tử (044) — NCC theo MST, ghép mặt hàng ghi nhớ / mã / tên, chặn trùng.
       Còn: tải hoá đơn đầu vào tự động từ cổng hoá đơn điện tử của cơ quan thuế (cần tài khoản), đọc tệp PDF / ZIP, hoá đơn ngoại tệ chưa thử thật.
 - [x] ERP-VOUCHER-IMPORT (08/12/2026): nhập phiếu thu / chi / báo có / báo nợ / phiếu kế toán từ Excel (gộp theo số, kiểm tra trước, ghi sổ luôn).

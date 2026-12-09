@@ -92,7 +92,7 @@ export function BankReconScreen() {
     if (!f || !bankId) return;
     try {
       const r = await upload<{ id: number; lines: number; matched: number; format: string; warnings: string[] }>(`/bank-statements/import?bankAccountId=${bankId}`, f);
-      toast(`Đã nhập ${r.lines} giao dịch${r.format === 'mt940' ? ' từ tệp MT940' : ''}, tự khớp ${r.matched}.`);
+      toast(`Đã nhập ${r.lines} giao dịch${r.format === 'mt940' ? ' từ tệp MT940' : r.format.startsWith('camt') ? ` từ tệp XML ${r.format}` : ''}, tự khớp ${r.matched}.`);
       for (const w of r.warnings ?? []) toast(w, 'info');
       await loadStmts(r.id);
     } catch (e) {
@@ -128,6 +128,7 @@ export function BankReconScreen() {
     { key: 'txn_date', title: 'Ngày', type: 'date', width: 90 },
     { key: 'reference', title: 'Số tham chiếu', width: 90 },
     { key: 'description', title: 'Diễn giải trên sao kê', width: 200 },
+    { key: 'counterparty', title: 'Đối tác (sao kê)', width: 130 },
     { key: 'in', title: gold ? `Gửi vào (${unit})` : `Tiền vào${unit ? ` (${unit})` : ''}`, type: 'money', decimals: dec, width: 110, total: true, value: (r) => (r.amount > 0 ? r.amount : 0) },
     { key: 'out', title: gold ? `Rút ra (${unit})` : `Tiền ra${unit ? ` (${unit})` : ''}`, type: 'money', decimals: dec, width: 110, total: true, value: (r) => (r.amount < 0 ? -r.amount : 0) },
     { key: 'voucher_no', title: 'Chứng từ trên sổ', width: 120, render: (r) => (r.voucher_no ? <span className="link">{r.voucher_no}</span> : '') },
@@ -161,8 +162,8 @@ export function BankReconScreen() {
           {!stmts.length && <option value="">(chưa có)</option>}
           {stmts.map((x) => <option key={x.id} value={x.id}>{fmtDate(x.from_date)} – {fmtDate(x.to_date)} · {x.matched}/{x.lines} đã khớp</option>)}
         </select></label>
-        <input ref={fileRef} type="file" accept=".xlsx,.sta,.mt940,.940,.txt" style={{ display: 'none' }} onChange={(e) => onFile(e.target.files?.[0])} />
-        <button className="btn btn-primary" disabled={!bankId || !canEdit} onClick={() => fileRef.current?.click()}><Upload size={14} /> Nhập sao kê (Excel, MT940)</button>
+        <input ref={fileRef} type="file" accept=".xlsx,.xml,.sta,.mt940,.940,.txt" style={{ display: 'none' }} onChange={(e) => onFile(e.target.files?.[0])} />
+        <button className="btn btn-primary" disabled={!bankId || !canEdit} onClick={() => fileRef.current?.click()}><Upload size={14} /> Nhập sao kê (Excel, MT940, camt.053)</button>
         <button className="btn" onClick={() => download('/bank-statements/template', 'Mau sao ke ngan hang.xlsx').catch((e) => toast(errorText(e), 'error'))}>
           <Download size={14} /> Tệp mẫu</button>
         <span className="toolbar-sep" />
@@ -177,8 +178,8 @@ export function BankReconScreen() {
       </div>
       <div className="split-fill page-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8, overflow: 'auto' }}>
         {!banks.length && <div className="muted pad">Chưa có tài khoản ngân hàng — khai ở Tiền › Tài khoản ngân hàng.</div>}
-        {bankId && !stmts.length && <div className="muted pad">Chưa có sao kê. Tải sao kê từ ngân hàng điện tử (Excel hoặc tệp MT940 .sta / .mt940 / .txt), bấm "Nhập sao kê" — Excel: phần mềm
-          tự nhận cột Ngày, Diễn giải, Ghi nợ / Ghi có (hoặc Số tiền), Số dư; MT940: đọc số dư đầu / cuối, giao dịch, diễn giải; rồi tự khớp với chứng từ trên sổ.</div>}
+        {bankId && !stmts.length && <div className="muted pad">Chưa có sao kê. Tải sao kê từ ngân hàng điện tử (Excel, tệp MT940 .sta / .mt940 / .txt hoặc XML ISO 20022 camt.053 / camt.052 / camt.054), bấm "Nhập sao kê" — Excel: phần mềm
+          tự nhận cột Ngày, Diễn giải, Ghi nợ / Ghi có (hoặc Số tiền), Số dư; MT940, camt.053: đọc số dư đầu / cuối, giao dịch đã ghi sổ, diễn giải, đối tác; rồi tự khớp với chứng từ trên sổ.</div>}
         {d && s && (
           <>
             <div className="report-head" style={{ flexShrink: 0 }}>

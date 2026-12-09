@@ -1,0 +1,263 @@
+using System.Globalization;
+using System.Xml;
+using System.Xml.Linq;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Domain;
+
+/// <summary>
+/// Đọc sao kê ngân hàng ISO 20022 XML: camt.053 (BkToCstmrStmt / Stmt — sao kê cuối ngày), cùng cấu trúc giao dịch với camt.052 (BkToCstmrAcctRpt / Rpt —
+/// báo cáo trong ngày) và camt.054 (BkToCstmrDbtCdtNtfctn / Ntfctn — báo nợ / báo có). Mọi phiên bản (.001.02 … .001.13): đọc theo tên phần tử, bỏ qua namespace.
+/// <list type="bullet">
+/// <item>Tài khoản: Acct/Id/IBAN hoặc Acct/Id/Othr/Id; loại tiền Acct/Ccy (không có thì Ccy của số dư / giao dịch).</item>
+/// <item>Số dư đầu: Bal mã OPBD (không có thì PRCD — số dư cuối kỳ trước); số dư cuối: CLBD. CdtDbtInd DBIT = số âm.</item>
+/// <item>Giao dịch: Ntry đã ghi sổ (Sts = BOOK; PDNG / INFO bỏ qua kèm cảnh báo); CRDT = tiền vào (+), DBIT = tiền ra (−) — kể cả bút toán đảo (RvslInd),
+///   vì CdtDbtInd đã là chiều thực của bút toán. Ngày = BookgDt (không có thì ValDt).</item>
+/// <item>Một Ntry gộp nhiều TxDtls (chuyển lương, thu hộ…): tách mỗi TxDtls một dòng khi các số tiền cùng loại tiền cộng đúng số của Ntry, không thì giữ một dòng.</item>
+/// <item>Diễn giải: RmtInf/Ustrd (gộp), không có thì RmtInf/Strd/CdtrRefInf/Ref, AddtlTxInf, AddtlNtryInf. Đối tác: tiền vào lấy Dbtr, tiền ra lấy Cdtr
+///   (Nm hoặc Pty/Nm; không có thì UltmtDbtr / UltmtCdtr). Số tham chiếu ngân hàng: AcctSvcrRef; tham chiếu khác: EndToEndId / TxId / NtryRef.</item>
+/// <item>Nhiều Stmt cùng tài khoản (nhiều ngày) gộp thành một sao kê: số dư đầu của ngày đầu, số dư cuối của ngày cuối, cảnh báo khi đứt quãng.</item>
+/// </list>
+/// An toàn: không xử lý DTD / thực thể ngoài (tệp có DOCTYPE bị từ chối).
+/// Trả về cùng dạng sao kê với <see cref="Mt940"/> để màn nhập sao kê dùng chung.
+/// </summary>
+public static class Camt053
+{
+    /// <param name="MessageType">camt.053 / camt.052 / camt.054.</param>
+    /// <param name="Statements">Một sao kê cho mỗi tài khoản trong tệp.</param>
+    public sealed record Parsed(string MessageType, string? MessageId, List<Mt940.Statement> Statements, List<string> Warnings);
+
+    private static readonly Dictionary<string, (string Type, string Item)> Messages = new()
+    {
+        ["BkToCstmrStmt"] = ("camt.053", "Stmt"),
+        ["BkToCstmrAcctRpt"] = ("camt.052", "Rpt"),
+        ["BkToCstmrDbtCdtNtfctn"] = ("camt.054", "Ntfctn"),
+    };
+
+    /// <summary>Nội dung (phần đầu tệp) có dạng XML ISO 20022 sao kê / báo cáo / báo nợ có.</summary>
+    public static bool Looks(string head)
+        => head.TrimStart('﻿', ' ', '\r', '\n', '\t').StartsWith('<') && Messages.Keys.Any(k => head.Contains(k, StringComparison.Ordinal));
+
+    public static Parsed Parse(byte[] data)
+    {
+        XDocument doc;
+        var settings = new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true, IgnoreProcessingInstructions = true,
+            MaxCharactersInDocument = 200_000_000,
+        };
+        try
+        {
+            using var reader = XmlReader.Create(new MemoryStream(data), settings);
+            doc = XDocument.Load(reader);
+        }
+        catch (XmlException e)
+        {
+            throw new ErpException(e.Message.Contains("DTD", StringComparison.OrdinalIgnoreCase)
+                ? "Tệp XML có khai báo DTD — không nhận vì lý do an toàn."
+                : $"Tệp XML sao kê bị hỏng hoặc thiếu phần cuối (dòng {e.LineNumber}, vị trí {e.LinePosition}) — tải lại tệp từ ngân hàng.");
+        }
+        var root = doc.Root ?? throw new ErpException("Tệp XML rỗng.");
+        var msg = Messages.ContainsKey(root.Name.LocalName) ? root : root.Elements().FirstOrDefault(e => Messages.ContainsKey(e.Name.LocalName))
+            ?? throw new ErpException("Tệp XML không phải sao kê ISO 20022 (camt.053 / camt.052 / camt.054: không thấy BkToCstmrStmt…).");
+        var (type, itemName) = Messages[msg.Name.LocalName];
+        var warnings = new List<string>();
+        var items = new List<(Mt940.Statement St, DateTime? Start, int Order)>();
+        var order = 0;
+        var pending = 0;
+        foreach (var it in Kids(msg, itemName))
+        {
+            var st = Item(it, ref pending);
+            var start = st.OpeningDate ?? (st.Lines.Count > 0 ? st.Lines.Min(l => l.Date) : DateOf(C(it, "FrToDt", "FrDtTm")));
+            items.Add((st, start, order++));
+        }
+        if (items.Count == 0) throw new ErpException($"Tệp {type} không có sao kê nào ({itemName}).");
+        if (pending > 0) warnings.Add($"Bỏ qua {pending} giao dịch chưa ghi sổ (trạng thái chờ / thông tin) trên tệp {type}.");
+
+        var statements = new List<Mt940.Statement>();
+        foreach (var g in items.GroupBy(x => Norm(x.St.Account)))
+        {
+            var list = g.OrderBy(x => x.Start ?? DateTime.MaxValue).ThenBy(x => x.Order).Select(x => x.St).ToList();
+            var w = new List<string>();
+            for (var i = 0; i < list.Count; i++)
+            {
+                w.AddRange(list[i].Warnings);
+                if (i > 0 && list[i - 1].Closing is decimal pc && list[i].Opening is decimal no && pc != no)
+                    w.Add($"Số dư cuối ngày {Day(list[i - 1].ClosingDate)} ({Fmt(pc)}) ≠ số dư đầu ngày {Day(list[i].OpeningDate)} ({Fmt(no)}) — tệp có thể thiếu sao kê ở giữa.");
+            }
+            var last = list.LastOrDefault(s => s.Closing is not null);
+            statements.Add(new Mt940.Statement(list[0].Account, list.Select(s => s.Currency).FirstOrDefault(c => c is not null), list[0].Opening, list[0].OpeningDate,
+                last?.Closing, last?.ClosingDate, list.SelectMany(s => s.Lines).ToList(), w));
+        }
+        return new Parsed(type, T(msg, "GrpHdr", "MsgId"), statements, warnings);
+    }
+
+    /// <summary>Một Stmt / Rpt / Ntfctn: tài khoản, số dư, các giao dịch đã ghi sổ.</summary>
+    private static Mt940.Statement Item(XElement it, ref int pending)
+    {
+        var id = T(it, "Id");
+        var account = T(it, "Acct", "Id", "IBAN") ?? T(it, "Acct", "Id", "Othr", "Id");
+        var currency = T(it, "Acct", "Ccy");
+        decimal? opening = null, prcd = null, closing = null;
+        DateTime? openingDate = null, prcdDate = null, closingDate = null;
+        foreach (var bal in Kids(it, "Bal"))
+        {
+            var code = T(bal, "Tp", "CdOrPrtry", "Cd") ?? T(bal, "Tp", "CdOrPrtry", "Prtry");
+            var amtEl = C(bal, "Amt");
+            if (amtEl is null) continue;
+            currency ??= Ccy(amtEl);
+            var v = Signed(Num(amtEl.Value), T(bal, "CdtDbtInd"));
+            var d = DateOf(C(bal, "Dt"));
+            switch (code)
+            {
+                case "OPBD": opening ??= v; openingDate ??= d; break;
+                case "PRCD": prcd ??= v; prcdDate ??= d; break;
+                case "CLBD": closing = v; closingDate = d; break;
+            }
+        }
+        if (opening is null && prcd is not null) { opening = prcd; openingDate = prcdDate; }
+
+        var lines = new List<Mt940.Line>();
+        var warnings = new List<string>();
+        var no = 0;
+        foreach (var n in Kids(it, "Ntry"))
+        {
+            no++;
+            var label = $"Giao dịch {no}{(id is null ? "" : $" (sao kê {id})")}";
+            var sts = T(n, "Sts");
+            if (sts is not null && !sts.Equals("BOOK", StringComparison.OrdinalIgnoreCase)) { pending++; continue; }
+            var amtEl = C(n, "Amt");
+            var date = DateOf(C(n, "BookgDt")) ?? DateOf(C(n, "ValDt"));
+            if (amtEl is null || date is null) { warnings.Add($"{label}: thiếu số tiền hoặc ngày — bỏ qua."); continue; }
+            var ccy = Ccy(amtEl);
+            currency ??= ccy;
+            if (ccy is not null && currency is not null && ccy != currency)
+            {
+                warnings.Add($"{label}: số tiền bằng {ccy}, khác loại tiền tài khoản {currency} — bỏ qua.");
+                continue;
+            }
+            var ind = T(n, "CdtDbtInd");
+            if (ind is not ("CRDT" or "DBIT")) { warnings.Add($"{label}: thiếu chiều Nợ / Có (CdtDbtInd) — bỏ qua."); continue; }
+            var amount = Signed(Num(amtEl.Value), ind);
+            var valueDate = DateOf(C(n, "ValDt")) ?? date.Value;
+            var bankRef = Clean(T(n, "AcctSvcrRef"));
+            var entryRef = Clean(T(n, "NtryRef"));
+            var typeCode = TypeCode(n);
+            var addtl = Flat(T(n, "AddtlNtryInf"));
+            var txs = Kids(n, "NtryDtls").SelectMany(d => Kids(d, "TxDtls")).Select(tx => Tx(tx, ind, currency)).ToList();
+
+            if (txs.Count > 1 && txs.All(t => t.Amount is not null) && txs.Sum(t => t.Amount!.Value) == amount)
+            {
+                foreach (var t in txs)
+                    lines.Add(new Mt940.Line(date.Value, valueDate, t.Amount!.Value, t.Ref ?? entryRef, t.BankRef ?? bankRef, t.Desc ?? addtl, t.Party, typeCode));
+                continue;
+            }
+            var one = txs.Count == 1 ? txs[0] : null;
+            var desc = one?.Desc ?? (txs.Count > 1 ? Join(txs.Select(t => t.Desc).OfType<string>().Distinct(), "; ") ?? addtl : addtl);
+            lines.Add(new Mt940.Line(date.Value, valueDate, amount, one?.Ref ?? entryRef, bankRef ?? one?.BankRef, desc, one?.Party, typeCode));
+        }
+        if (opening is decimal o && closing is decimal c && o + lines.Sum(l => l.Amount) != c)
+            warnings.Add($"Sao kê{(id is null ? "" : " " + id)}: số dư đầu {Fmt(o)} + phát sinh {Fmt(lines.Sum(l => l.Amount))} ≠ số dư cuối {Fmt(c)}.");
+        return new Mt940.Statement(account, currency, opening, openingDate, closing, closingDate, lines, warnings);
+    }
+
+    private sealed record TxInfo(decimal? Amount, string? Ref, string? BankRef, string? Desc, string? Party);
+
+    private static TxInfo Tx(XElement tx, string entryInd, string? currency)
+    {
+        var ind = T(tx, "CdtDbtInd") ?? entryInd;
+        // Số tiền của từng giao dịch: TxDtls/Amt (bản .04 trở lên) hoặc AmtDtls/TxAmt/Amt — chỉ dùng khi cùng loại tiền tài khoản.
+        var amtEl = C(tx, "Amt") ?? C(tx, "AmtDtls", "TxAmt", "Amt");
+        decimal? amount = amtEl is not null && (Ccy(amtEl) is null || currency is null || Ccy(amtEl) == currency) && TryNum(amtEl.Value) is decimal a
+            ? Signed(a, ind) : null;
+        var refs = C(tx, "Refs");
+        var reference = Clean(T(refs, "EndToEndId")) ?? Clean(T(refs, "TxId")) ?? Clean(T(refs, "InstrId")) ?? Clean(T(refs, "PmtInfId"));
+        var bankRef = Clean(T(refs, "AcctSvcrRef"));
+        var rmt = C(tx, "RmtInf");
+        var desc = Join(Kids(rmt, "Ustrd").Select(u => Flat(u.Value)).OfType<string>(), " ")
+                   ?? Join(Kids(rmt, "Strd").Select(s => Flat(T(s, "CdtrRefInf", "Ref")) ?? Flat(T(s, "AddtlRmtInf"))).OfType<string>(), " ")
+                   ?? Flat(T(tx, "AddtlTxInf"));
+        var parties = C(tx, "RltdPties");
+        var party = ind == "CRDT"
+            ? Name(C(parties, "Dbtr")) ?? Name(C(parties, "UltmtDbtr"))
+            : Name(C(parties, "Cdtr")) ?? Name(C(parties, "UltmtCdtr"));
+        return new TxInfo(amount, reference, bankRef, desc, party);
+    }
+
+    /// <summary>Tên bên liên quan: Nm (bản .02) hoặc Pty/Nm (bản .08 trở lên).</summary>
+    private static string? Name(XElement? party) => Flat(T(party, "Nm") ?? T(party, "Pty", "Nm"));
+
+    private static string? TypeCode(XElement n)
+    {
+        var dom = T(n, "BkTxCd", "Domn", "Cd");
+        if (dom is not null)
+            return string.Join("/", new[] { dom, T(n, "BkTxCd", "Domn", "Fmly", "Cd"), T(n, "BkTxCd", "Domn", "Fmly", "SubFmlyCd") }.Where(x => x is not null));
+        var p = T(n, "BkTxCd", "Prtry", "Cd");
+        return p is null ? null : p.Length > 20 ? p[..20] : p;
+    }
+
+    // ---------------------------------------------------------------- tiện ích XML (bỏ qua namespace)
+
+    private static IEnumerable<XElement> Kids(XElement? e, string name) => e?.Elements().Where(x => x.Name.LocalName == name) ?? [];
+
+    private static XElement? C(XElement? e, params string[] path)
+    {
+        foreach (var p in path)
+        {
+            e = Kids(e, p).FirstOrDefault();
+            if (e is null) return null;
+        }
+        return e;
+    }
+
+    private static string? T(XElement? e, params string[] path)
+    {
+        var x = C(e, path);
+        var v = x?.Value.Trim();
+        return string.IsNullOrEmpty(v) ? null : v;
+    }
+
+    private static string? Ccy(XElement amt)
+    {
+        var c = amt.Attribute("Ccy")?.Value.Trim().ToUpperInvariant();
+        return string.IsNullOrEmpty(c) ? null : c;
+    }
+
+    /// <summary>Ngày của phần tử chọn Dt / DtTm (lấy phần ngày yyyy-MM-dd như ghi trên tệp).</summary>
+    private static DateTime? DateOf(XElement? choice)
+    {
+        var s = T(choice, "Dt") ?? T(choice, "DtTm") ?? (choice is not null && !choice.HasElements ? choice.Value.Trim() : null);
+        if (string.IsNullOrEmpty(s) || s.Length < 10) return null;
+        return DateTime.TryParseExact(s[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+    }
+
+    private static decimal? TryNum(string s)
+        => decimal.TryParse(s.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var v) ? v : null;
+
+    private static decimal Num(string s) => TryNum(s) ?? throw new ErpException($"Số tiền \"{s.Trim()}\" trên tệp XML không đọc được.");
+
+    private static decimal Signed(decimal v, string? ind) => ind == "DBIT" ? -v : v;
+
+    private static string? Clean(string? s)
+        => string.IsNullOrWhiteSpace(s) || s.Trim().Equals("NOTPROVIDED", StringComparison.OrdinalIgnoreCase) || s.Trim().Equals("NONREF", StringComparison.OrdinalIgnoreCase)
+            ? null : s.Trim();
+
+    private static string? Flat(string? s)
+    {
+        if (s is null) return null;
+        var t = System.Text.RegularExpressions.Regex.Replace(s, @"\s+", " ").Trim();
+        return t.Length == 0 ? null : t;
+    }
+
+    private static string? Join(IEnumerable<string> parts, string sep)
+    {
+        var s = string.Join(sep, parts.Where(p => !string.IsNullOrWhiteSpace(p)));
+        return s.Length == 0 ? null : s;
+    }
+
+    private static string Norm(string? account) => new((account ?? "").Where(char.IsLetterOrDigit).ToArray());
+
+    private static string Day(DateTime? d) => d?.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture) ?? "?";
+
+    private static string Fmt(decimal v) => v.ToString("#,0.##", CultureInfo.GetCultureInfo("vi-VN"));
+}

@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — C2: nhập sao kê ngân hàng XML ISO 20022 camt.053 (kèm camt.052 / camt.054)
+- `Domain/Camt053.cs`: đọc BkToCstmrStmt / Stmt (camt.053), BkToCstmrAcctRpt / Rpt (camt.052), BkToCstmrDbtCdtNtfctn / Ntfctn (camt.054), mọi phiên bản
+  (.001.02 … .001.13) — đọc theo tên phần tử, bỏ namespace. Tài khoản IBAN / Othr/Id, loại tiền Acct/Ccy (không có thì của số dư / giao dịch); số dư đầu
+  OPBD (không có thì PRCD), cuối CLBD, DBIT = âm. Chỉ giao dịch đã ghi sổ (Sts BOOK; PDNG / INFO bỏ + cảnh báo); CRDT +, DBIT − (kể cả bút toán đảo);
+  ngày = BookgDt (không có thì ValDt). Ntry gộp nhiều TxDtls (chuyển lương…) tách mỗi TxDtls một dòng khi số tiền cùng loại tiền cộng đúng số Ntry.
+  Diễn giải RmtInf/Ustrd → Strd/CdtrRefInf/Ref → AddtlTxInf → AddtlNtryInf; đối tác: tiền vào Dbtr, tiền ra Cdtr (Nm / Pty/Nm); tham chiếu ngân hàng
+  AcctSvcrRef, khác EndToEndId / TxId / NtryRef (bỏ NOTPROVIDED). Nhiều Stmt cùng tài khoản gộp theo ngày (cảnh báo đứt quãng số dư), mỗi tài khoản một
+  sao kê. An toàn: cấm DTD / thực thể ngoài (XmlReader DtdProcessing.Prohibit, không XmlResolver).
+- `/bank-statements/import`: tệp không phải Excel đọc thành byte; đầu tệp là XML camt → Camt053 (tệp nhiều tài khoản: lấy sao kê đúng số tài khoản đang
+  nhập, không có thì báo lỗi), không thì MT940 như cũ. `format` trả `camt.053` / `camt.052` / `camt.054`; kiểm loại tiền, số tài khoản, số dư như MT940.
+- Web: nút "Nhập sao kê (Excel, MT940, camt.053)" nhận .xml, thông báo "từ tệp XML camt.053", hướng dẫn định dạng; bảng sao kê thêm cột "Đối tác (sao kê)"
+  (trước chưa hiện — MT940 cũng có).
+- Kiểm thử: `dotnet test` 450/450 (+ `Camt053Tests` 5: hai ngày cùng tài khoản đảo thứ tự, tách chuyển lương, bản .02 PRCD / AmtDtls / không tách khi
+  lệch, nhiều tài khoản, đứt quãng, camt.054 / .052, chặn DTD / XML khác / hỏng); `npx tsc -b` sạch; live `tests/live/t095.py` mới (27 kiểm tra: chặn sai
+  loại tiền, DTD, pain.001, XML hỏng; nhập camt.053 hai ngày → 4 dòng, tự khớp 2, số dư 100 tr → 104.989.000, bỏ 1 giao dịch chờ; nhập lại 409; tệp
+  hai tài khoản lấy đúng BIDV, không có tài khoản → 400; lệch số dư / khác tài khoản cảnh báo; camt.054) đạt; t081 (MT940) chạy lại đạt; đã dọn về mốc
+  (dọn tay, không xoá nhật ký). Ảnh `tests/live/ui/erp-098-shot.js`. Không có migration.
+
 ## 2026-12-09 — Claude — ERP-GAPS A5: nhắc nợ TK 136 / 138 (1388) và nhắc nhà cung cấp giao hàng cho khoản trả trước (dư Nợ 331)
 - Migration `076_other_debt_reminders.sql`: `company_settings.prepay_days` (1–365, mặc định 30 — hạn giao hàng / xuất hoá đơn của khoản trả trước),
   `mail_settings.remind_other` (tự nhắc 136 / 138, dùng số ngày nhắc lại của nhắc nợ khách hàng), `remind_prepay` + `remind_prepay_days` (1–90, mặc định 7).

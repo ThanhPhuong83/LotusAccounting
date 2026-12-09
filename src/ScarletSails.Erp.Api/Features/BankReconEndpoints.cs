@@ -157,17 +157,36 @@ public static class BankReconEndpoints
             var lower = (file.FileName ?? "").ToLowerInvariant();
             if (!lower.EndsWith(".xlsx") && !lower.EndsWith(".xlsm"))
             {
-                // Tệp chữ: sao kê MT940 (.sta, .mt940, .940, .txt…).
+                // Tệp chữ: sao kê XML ISO 20022 (camt.053 / .052 / .054, .xml) hoặc MT940 (.sta, .mt940, .940, .txt…).
                 if (file.Length > 10 * 1024 * 1024) throw new ErpException("Tệp tối đa 10 MB.");
-                using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-                var text = await reader.ReadToEndAsync();
-                if (!Mt940.Looks(text))
-                    throw new ErpException("Tệp không phải sao kê Excel (.xlsx) hay MT940 (.sta / .mt940 / .txt có các trường :20:, :61:…).");
-                var st = Mt940.Parse(text);
-                format = "mt940";
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+                var bytes = ms.ToArray();
+                var head = System.Text.Encoding.UTF8.GetString(bytes, 0, Math.Min(bytes.Length, 4096));
+                Mt940.Statement st;
+                if (Camt053.Looks(head))
+                {
+                    var cm = Camt053.Parse(bytes);
+                    format = cm.MessageType;
+                    st = cm.Statements.Count == 1 ? cm.Statements[0]
+                        : cm.Statements.FirstOrDefault(s => s.Account is string a && SameAccount(a, bank.AccountNo))
+                          ?? throw new ErpException($"Tệp {cm.MessageType} có sao kê của {cm.Statements.Count} tài khoản "
+                                                    + $"({string.Join(", ", cm.Statements.Select(s => s.Account ?? "?"))}), không có tài khoản {bank.Code} ({bank.AccountNo}).");
+                    warnings.AddRange(cm.Warnings);
+                }
+                else
+                {
+                    using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                    var text = await reader.ReadToEndAsync();
+                    if (!Mt940.Looks(text))
+                        throw new ErpException("Tệp không phải sao kê Excel (.xlsx), XML ISO 20022 (camt.053 .xml) hay MT940 (.sta / .mt940 / .txt có các trường :20:, :61:…).");
+                    st = Mt940.Parse(text);
+                    format = "mt940";
+                }
+                var label = format == "mt940" ? "MT940" : format;
                 var bankCur = bank.Currency.Trim();
                 if (st.Currency is string sc && sc != bankCur)
-                    throw new ErpException($"Sao kê MT940 bằng {sc}, tài khoản ngân hàng {bank.Code} theo dõi {bankCur} — chọn đúng tài khoản.");
+                    throw new ErpException($"Sao kê {label} bằng {sc}, tài khoản ngân hàng {bank.Code} theo dõi {bankCur} — chọn đúng tài khoản.");
                 if (st.Account is string acc && !SameAccount(acc, bank.AccountNo))
                     warnings.Add($"Số tài khoản trên sao kê ({acc}) khác tài khoản {bank.Code} ({bank.AccountNo}) — kiểm tra đã chọn đúng tài khoản chưa.");
                 warnings.AddRange(st.Warnings);

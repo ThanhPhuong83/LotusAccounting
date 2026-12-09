@@ -35,7 +35,7 @@ Lưu ý:
 
 ## 3. Kiểm thử
 
-1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **445/445**.
+1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **450/450**.
 2. Web: `cd web && npx tsc -b`.
 3. Kịch bản chạy trên dữ liệu thật: `tests/live/tNNN.py run` rồi `tests/live/tNNN.py clean` (Python 3 + `openpyxl`; vài kịch bản cần `pypdf`).
    - Mỗi kịch bản tạo một đơn vị thử riêng (mã `TNNN`), dừng ngay ở kiểm tra sai (`BAD …`), ghi trạng thái vào `tests/live/stateNNN.json`
@@ -44,7 +44,7 @@ Lưu ý:
    - Kịch bản gửi thư (t014, t015, t070, t071) cần máy nhận thư giả: `python tests/live/smtp_sink.py <thư mục> <cổng>` (2527 / 2528).
    - t017 / t021 / t023 thử liên thông HRM → ERP (gửi lương, chi phí nhân sự): cần thêm CSDL HRM nháp `lotus_erplink_test` cổng 55452
      và API HRM bản có tính năng "Gửi sang ERP" — chỉ chạy khi làm phần liên thông.
-   - Kịch bản gần nhất: t094 (nhắc nợ 136 / 1388 + nhắc NCC giao hàng cho khoản trả trước 331, đặt hạn, lượt tự động; cần `smtp_sink.py tests/live/mail094 2594`), t093 (lãi chậm trả trên tiền lãi khế ước vay — lịch ngân hàng, trích lãi, dự báo dòng tiền), t092 (khấu trừ TTĐB nguyên liệu — mua trong nước / nhập khẩu, định mức, bút toán khấu trừ), t091 (CP về sau cho FIFO đã trả lại), t090 (tỷ giá ghi sổ khi xoá / huỷ), t089 (gói hoá đơn mua ZIP — ghép PDF, giữ tạm, đính kèm khi lập, ZIP bom; tạo người dùng + vai trò thử), t088 (tệp đính kèm chứng từ — tải lên / chặn / tải về / quyền / kỳ khoá; tạo người dùng + vai trò thử), t087 (kiểm tra trước khi khoá sổ — trigger giá xuất, nháp, lệch kho / công nợ, nhật ký khoá), t086 (trừ lương hoàn ứng → tệp gán khấu trừ HRM + API khoá), t085 (hoá đơn riêng của dòng thuế GTGT — giấy thanh toán tạm ứng, bảng kê, trùng, bút toán huỷ), t009 (bảng giá, FIFO, chi phí mua về sau, trả lại theo dòng gốc, đích danh — chạy trên đơn vị 1), t084 (tỷ giá ghi sổ mua / bán + tính lại), t083 (tạm ứng 141; cần `smtp_sink.py tests/live/mail083 2527`), t082 (tỷ giá ghi sổ).
+   - Kịch bản gần nhất: t095 (sao kê XML camt.053 / camt.054 — hai ngày, tách chuyển lương, nhiều tài khoản, chặn DTD), t094 (nhắc nợ 136 / 1388 + nhắc NCC giao hàng cho khoản trả trước 331, đặt hạn, lượt tự động; cần `smtp_sink.py tests/live/mail094 2594`), t093 (lãi chậm trả trên tiền lãi khế ước vay — lịch ngân hàng, trích lãi, dự báo dòng tiền), t092 (khấu trừ TTĐB nguyên liệu — mua trong nước / nhập khẩu, định mức, bút toán khấu trừ), t091 (CP về sau cho FIFO đã trả lại), t090 (tỷ giá ghi sổ khi xoá / huỷ), t089 (gói hoá đơn mua ZIP — ghép PDF, giữ tạm, đính kèm khi lập, ZIP bom; tạo người dùng + vai trò thử), t088 (tệp đính kèm chứng từ — tải lên / chặn / tải về / quyền / kỳ khoá; tạo người dùng + vai trò thử), t087 (kiểm tra trước khi khoá sổ — trigger giá xuất, nháp, lệch kho / công nợ, nhật ký khoá), t086 (trừ lương hoàn ứng → tệp gán khấu trừ HRM + API khoá), t085 (hoá đơn riêng của dòng thuế GTGT — giấy thanh toán tạm ứng, bảng kê, trùng, bút toán huỷ), t009 (bảng giá, FIFO, chi phí mua về sau, trả lại theo dòng gốc, đích danh — chạy trên đơn vị 1), t084 (tỷ giá ghi sổ mua / bán + tính lại), t083 (tạm ứng 141; cần `smtp_sink.py tests/live/mail083 2527`), t082 (tỷ giá ghi sổ).
      Chứng từ mua / bán ngoại tệ: t008, t010, t074, t075, t076, t079. Kịch bản cũ dùng để chạy lại hồi quy:
      t038 / t042 / t049 / t054 (BCTC), t064 / t065 (quỹ ngoại tệ, vàng), t077 / t079 / t080 / t081; công nợ / nhắc nợ t020, t022, t027, t048
      (t022 / t027 cần `smtp_sink.py tests/live/smtp22 2526`).
@@ -88,11 +88,11 @@ Lưu ý:
 
 ## 5. Trạng thái (09/12/2026)
 
-- Nhánh `erp-dot1-4`, commit cuối: ERP-GAPS A5 nhắc nợ 136 / 138 + nhắc nhà cung cấp giao hàng cho khoản trả trước 331 (xem `git log -1`). Test 445.
+- Nhánh `erp-dot1-4`, commit cuối: C2 nhập sao kê XML camt.053 (xem `git log -1`). Test 450.
   Migration đã có tới **076** (kế tiếp 077).
 - Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác
   (nhập khẩu, TTĐB / xuất khẩu, tài nguyên, tách hạn quyết toán TNDN); khế ước lãi quá hạn + ngoại tệ; báo cáo quản trị tự thiết kế;
-  sao kê MT940; tỷ giá ghi sổ riêng (cả chứng từ mua / bán, nút tính lại); theo dõi tạm ứng / nhắc hoàn ứng TK 141. Chi tiết từng commit: TASK_LOG.md.
+  sao kê MT940 / camt.053; tỷ giá ghi sổ riêng (cả chứng từ mua / bán, nút tính lại); theo dõi tạm ứng / nhắc hoàn ứng TK 141. Chi tiết từng commit: TASK_LOG.md.
 
 ## 6. Việc tiếp theo
 
@@ -100,4 +100,5 @@ Lưu ý:
    khoá Claude cho trợ lý, TNDN tạm nộp 80% / 75%, cài máy chủ thật, push repo; phía HRM (repo khác): gọi
    `GET /api/integrations/payroll-deductions` để tự gán khấu trừ hoàn ứng (hiện nhập tay bằng tệp Excel ERP xuất).
 2. Danh sách đề xuất lần 2 (TODO_AI.md, người dùng đồng ý làm theo thứ tự): B1 kiểm thử tải, B2 kiểm tra trước khi khoá kỳ, C1 đính kèm tệp, C3 gói hoá đơn mua ZIP **xong**;
-   A1 (tỷ giá ghi sổ khi xoá / huỷ), A2 (CP về sau cho FIFO đã trả lại), A3 (khấu trừ TTĐB nguyên liệu), A4 (lãi chậm trả trên tiền lãi), A5 (nhắc nợ 136 / 138 / trả trước 331) **xong**; tiếp theo **C2 camt.053**, rồi C4 dự báo thuế.
+   A1 (tỷ giá ghi sổ khi xoá / huỷ), A2 (CP về sau cho FIFO đã trả lại), A3 (khấu trừ TTĐB nguyên liệu), A4 (lãi chậm trả trên tiền lãi), A5 (nhắc nợ 136 / 138 / trả trước 331), C2 (sao kê camt.053) **xong**; tiếp theo **C4 dự báo thuế** (dự báo dòng tiền thêm thuế phải nộp kỳ tới);
+   C5–C7 chỉ làm khi người dùng xác nhận.

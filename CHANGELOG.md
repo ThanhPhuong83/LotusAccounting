@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-09 — Nhập sao kê ngân hàng XML (camt.053)
+- Màn **Đối chiếu ngân hàng** nhận thêm tệp sao kê **XML chuẩn ISO 20022 camt.053** (và báo cáo trong ngày camt.052, báo nợ / báo có camt.054) mà ngân hàng
+  điện tử cho tải về: đọc số dư đầu / cuối, giao dịch đã ghi sổ, diễn giải, tên người trả / người nhận rồi tự khớp với chứng từ như sao kê Excel / MT940.
+- Tệp gồm nhiều ngày được gộp thành một sao kê (báo khi số dư các ngày không nối tiếp); tệp gồm nhiều tài khoản thì lấy đúng tài khoản đang nhập.
+  Giao dịch chuyển nhiều người trong một lần (chi lương…) được tách theo từng người nhận; giao dịch đang chờ xử lý không nhập.
+- Bảng sao kê có thêm cột **Đối tác (sao kê)**.
+
 ## 2026-12-09 — Nhắc nợ phải thu khác, nhắc nhà cung cấp giao hàng cho khoản đã trả trước
 - Menu mới **Tuổi nợ phải thu khác** (TK 138, gõ 136 để xem phải thu nội bộ): chuột phải một đối tượng để gửi **thư nhắc nợ** quá hạn — dùng chung mẫu thư
   nhắc nợ khách hàng, kèm biên bản đối chiếu của đúng tài khoản.

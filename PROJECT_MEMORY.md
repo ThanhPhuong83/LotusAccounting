@@ -314,7 +314,8 @@
   trong giao dịch. Xoá dấu CHỈ ở /fx-book/recalc (thật, hoặc xem trước không có gì đổi) qua ClearDirtyAsync so dirty_from đã đọc lúc đầu — không xoá
   dấu ở chỗ khác. Số dư tỷ giá ghi sổ không tính bút toán huỷ của chính chứng từ (ApplyBookRatesAsync).
 - Sao kê MT940: /bank-statements/import phân loại theo đuôi tệp — .xlsx / .xlsm → Excel, còn lại đọc chữ UTF-8 → Mt940 (Domain/Mt940.cs). Ngày giao dịch =
-  ngày ghi sổ (MMDD) nếu có. Thêm định dạng mới (camt.053…) thì thêm nhánh trước Mt940.Looks.
+  ngày ghi sổ (MMDD) nếu có. camt.053 / .052 / .054 (Domain/Camt053.cs, C2): đầu tệp là XML có BkToCstmr… → đọc byte (giữ khai báo encoding),
+  cấm DTD; trả cùng record Mt940.Statement / Line (một sao kê mỗi tài khoản). Thêm định dạng mới thì thêm nhánh trước Mt940.Looks.
 - Báo cáo quản trị (063): công thức đọc bằng MgmtFormula (Domain/MgmtReport.cs) — thêm hàm mới: khai tên ở LedgerFns / TradeFns, cách lấy số ở
   MgmtReportEndpoints.Source.Value, nạp số liệu ở PrepareAsync. Phát sinh bỏ chứng từ KC như B02; theo vụ việc: số dư đầu kỳ (không vụ việc) vào cột "chưa gắn".
 - Khế ước vay (062): khế ước ngoại tệ theo dõi bằng NGUYÊN TỆ (credit_fc / debit_fc dòng cùng loại tiền, loan_id); đánh giá tỷ giá 341 vẫn gộp theo TK —
