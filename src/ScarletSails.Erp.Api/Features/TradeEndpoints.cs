@@ -247,6 +247,7 @@ public static class TradeEndpoints
                        v.invoice_series, v.invoice_no, v.invoice_date, v.due_date, o.order_no,
                        -- Cột tiền của danh sách luôn là VND (chứng từ ngoại tệ quy đổi) để cộng dồn được;
                        -- nguyên tệ ở total_amount. Tiền hàng = tổng VND − thuế + chiết khấu cho khớp tổng.
+                       -- Hàng nhập khẩu: thuế GTGT nộp hải quan (không trong tổng phải trả người bán) → cột thuế của danh sách = 0.
                        v.total_amount_vnd - fx.vat + fx.disc as total_goods, fx.disc as total_discount, fx.vat as total_vat,
                        v.total_cost, v.total_amount_vnd, v.status,
                        v.currency, v.exchange_rate, v.total_amount,
@@ -254,7 +255,8 @@ public static class TradeEndpoints
                        (select string_agg(distinct w.code, ', ') from trade_lines t join warehouses w on w.id = t.warehouse_id where t.voucher_id = v.id) as warehouses
                 from vouchers v
                 cross join lateral (
-                    select case when v.currency = 'VND' then v.total_vat
+                    select case when v.is_import then 0
+                                when v.currency = 'VND' then v.total_vat
                                 else coalesce((select sum(t.vat_vnd) from trade_lines t where t.voucher_id = v.id), 0) end as vat,
                            case when v.currency = 'VND' then v.total_discount
                                 else round(v.total_discount * v.exchange_rate) end as disc
@@ -291,6 +293,7 @@ public static class TradeEndpoints
                        t.description, t.quantity, t.unit_price, t.amount, t.discount_rate, t.discount_amount, t.vat_rate, t.vat_amount,
                        t.unit_cost, t.cost_amount, t.account, t.job_id, j.code as job_code, t.order_line_id,
                        t.net_vnd, t.vat_vnd, t.extra_cost, t.sold_qty, t.expensed_cost, i.cost_method, t.source_line_id, t.source_opening_id,
+                       t.customs_value, t.import_rate, t.import_tax, t.excise_rate, t.excise_tax, t.env_tax, t.import_vat,
                        sv.voucher_no as source_voucher_no, sv.voucher_type as source_voucher_type, st.quantity as source_quantity,
                        case when t.source_opening_id is not null then 'Tồn đầu kỳ' ||
                            coalesce((select ' — lô ' || so.lot_no from item_openings so where so.id = t.source_opening_id), '') end as source_opening_label
@@ -407,7 +410,7 @@ public static class TradeEndpoints
                        t.line_no, t.item_id, i.code as item_code, i.name as item_name, i.unit, g.name as group_name,
                        w.code as warehouse_code, t.quantity, t.unit_price, t.amount, t.discount_amount, v.currency, v.exchange_rate,
                        t.net_vnd as net_amount, t.vat_rate, t.vat_vnd as vat_amount,
-                       t.net_vnd + t.vat_vnd as total_amount, t.cost_amount, t.extra_cost,
+                       t.net_vnd + case when v.is_import then 0 else t.vat_vnd end as total_amount, t.cost_amount, t.extra_cost,
                        case when v.voucher_type in ('HD','TL') then t.net_vnd - t.cost_amount end as gross_profit,
                        v.salesperson_id, sp.code as salesperson_code, sp.name as salesperson_name
                 from trade_lines t

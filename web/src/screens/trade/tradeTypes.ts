@@ -116,6 +116,14 @@ export type TradeLine = {
   /** Chi phí mua về sau: số lượng dòng nhập đã xuất trước chứng từ và phần chi phí vào thẳng giá vốn. */
   sold_qty?: number;
   expensed_cost?: number;
+  /** Hoá đơn mua hàng nhập khẩu (VND): null = tự tính theo tờ khai, có số = ghi tay theo tờ khai hải quan. */
+  customs_value?: number | null;
+  import_rate?: number | null;
+  import_tax?: number | null;
+  excise_rate?: number | null;
+  excise_tax?: number | null;
+  env_tax?: number | null;
+  import_vat?: number | null;
 };
 
 export type TradeHeader = {
@@ -148,6 +156,10 @@ export type TradeHeader = {
   currency: string;
   exchange_rate: number;
   cost_method: 'value' | 'quantity' | null;
+  is_import?: boolean;
+  customs_no?: string | null;
+  customs_date?: string | null;
+  customs_rate?: number | null;
   status: 'draft' | 'posted';
   created_by_name?: string | null;
   posted_by_name?: string | null;
@@ -177,6 +189,38 @@ export function calcLine(l: Pick<TradeLine, 'quantity' | 'unit_price' | 'discoun
   const net = amount - discount;
   const vat = def.hasVat && (l.vat_rate ?? 0) > 0 ? r((net * (l.vat_rate ?? 0)) / 100) : 0;
   return { amount, discount, net, vat, total: net + vat };
+}
+
+export type ImportFields = Pick<TradeLine, 'customs_value' | 'import_rate' | 'import_tax' | 'excise_rate' | 'excise_tax' | 'env_tax' | 'import_vat' | 'vat_rate'>;
+
+/**
+ * Thuế khâu nhập khẩu của dòng (VND) như máy chủ (ImportTaxRules): trị giá tính thuế = tiền hàng nguyên tệ × tỷ giá tính thuế; NK = trị giá × TS;
+ * TTĐB = (trị giá + NK) × TS; GTGT = (trị giá + NK + TTĐB + BVMT) × TS GTGT. Ô ghi tay thay cho số tự tính.
+ */
+export function calcImport(l: ImportFields, netFc: number, customsRate: number) {
+  const r = (v: number) => Math.sign(v) * Math.round(Math.abs(v) + 1e-9);
+  const customs = l.customs_value ?? r(netFc * customsRate);
+  const imp = l.import_tax ?? r((customs * (l.import_rate ?? 0)) / 100);
+  const exc = l.excise_tax ?? r(((customs + imp) * (l.excise_rate ?? 0)) / 100);
+  const env = l.env_tax ?? 0;
+  const base = customs + imp + exc + env;
+  const vat = l.import_vat ?? (l.vat_rate === null || l.vat_rate === undefined ? 0 : r((base * l.vat_rate) / 100));
+  return { customs, imp, exc, env, base, vat };
+}
+
+/** Số thuế đã lưu → chỉ giữ là "ghi tay" khi khác số tự tính (đổi số lượng, đơn giá thì phần tự tính tính lại). */
+export function importOverrides(stored: ImportFields, netFc: number, customsRate: number): ImportFields {
+  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  let l: ImportFields = {
+    customs_value: num(stored.customs_value), import_rate: num(stored.import_rate), import_tax: num(stored.import_tax), excise_rate: num(stored.excise_rate),
+    excise_tax: num(stored.excise_tax), env_tax: num(stored.env_tax) || null, import_vat: num(stored.import_vat), vat_rate: num(stored.vat_rate),
+  };
+  const pick = { customs_value: 'customs', import_tax: 'imp', excise_tax: 'exc', import_vat: 'vat' } as const;
+  for (const k of ['customs_value', 'import_tax', 'excise_tax', 'import_vat'] as const) {
+    const auto = calcImport({ ...l, [k]: null }, netFc, customsRate)[pick[k]];
+    if (auto === l[k]) l = { ...l, [k]: null };
+  }
+  return l;
 }
 
 /** Mở chứng từ ở đúng màn (chứng từ hàng hoá) — dùng từ sổ sách, bảng kê. */

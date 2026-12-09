@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: hàng nhập khẩu (thuế khác — phần 1)
+- Migration `058_import_taxes.sql`: vouchers.is_import / customs_no / customs_date / customs_rate; trade_lines.customs_value, import_rate, import_tax,
+  excise_rate, excise_tax, env_tax, import_vat.
+- `Domain/ImportTax.cs` (ImportTaxRules.Compute: trị giá → NK → TTĐB → GTGT, ghi tay thay số tự tính, kiểm số âm / số lẻ / thuế suất / KCT) + test.
+- `Domain/Trade.cs`: TradeLineInput thêm 7 trường thuế; TradeLine.Import / TaxCost; TradeTypes.ImportVat / Excise / ImportExportDuty / EnvTax; BuildPostings
+  MH nhập khẩu: Nợ TK hàng / Có 3333, 3332, 3338; Nợ 1331 / Có 33312.
+- `TradeService`: TradeInput.IsImport / CustomsNo / CustomsDate / CustomsRate (chỉ MH); tính thuế lúc lưu, lưu số cuối vào trade_lines; RebuildAsync đọc lại,
+  VatAmount = 0, VatVnd = GTGT NK; giá kho + TaxCost; tổng VND không cộng GTGT NK. Chi tiết chứng từ trả trường mới; danh sách / bảng kê dòng hàng không
+  cộng GTGT NK vào tổng.
+- Thuế GTGT đầu ra = TK 33311 (trước: 3331% gồm cả 33312): VatRows, tờ khai (kiểm sổ), đối chiếu GTGT, theo dõi nộp thuế, phụ lục giảm thuế,
+  VoucherRules.IsVatLine. VatRows: hàng nhập khẩu kê theo tờ khai + cờ Imported → [23a] / [24a] (VatReturnXml.Indicators thêm ct23a / ct24a).
+- `TaxPaymentEndpoints.Kinds`: vat (33311), vat_import (33312, ngay), customs (3333, ngay), excise (3332, tháng; MH ngay), env (3338, tháng; MH ngay);
+  TaxKind.Monthly / ImmediateTypes; khoản "Ngày …" không ước tính chậm nộp; summary.used / immediate.
+- Web: TradeEditor (ô Hàng nhập khẩu, tờ khai, bảng thuế khâu nhập khẩu tự tính / ghi tay — tradeTypes.calcImport / importOverrides), TaxPaymentScreen
+  (loại thuế động), bảng kê mua vào ("Tờ khai HQ"), tờ khai 01/GTGT [23a] / [24a].
+- Kiểm thử: `dotnet test` 319/319 (+5 ImportTaxTests); `npx tsc -b` sạch. t075 (40 kiểm tra): 3 lỗi nhập liệu bị chặn; HĐ nhập khẩu rượu + máy (USD, tỷ giá
+  tính thuế riêng, trị giá hải quan ghi tay) → sổ cái 1561 / 1331 / 331 (2.000 USD) / 3333 / 3332 / 33312 đúng, giá kho cộng thuế; sửa số lượng tự tính lại;
+  bảng kê + [23a] / [24a] + đối chiếu khớp, không cảnh báo; nộp thuế khâu NK hạn ngày nhập, không chậm nộp; MH trong nước không đổi. t034, t043, t044,
+  t052 chạy lại đạt. Ảnh `w76-*.png`. Đã dọn.
+
 ## 2026-12-09 — Claude — ERP: nhập Excel hoá đơn ngoại tệ, hàng trả lại, chuyển kho
 - `Domain/TradeImport`: thêm TL / TM / CK (TypeOf nhận chữ), Row thêm Currency / Rate / ToWarehouseCode / SourceNo / LotNo; HeaderProblem kiểm cùng loại tiền
   + tỷ giá trong chứng từ, ngoại tệ chỉ HD/MH/TL/TM, tỷ giá chỉ khi ngoại tệ, cột chứng từ gốc chỉ TL/TM, lô chỉ HD/XK/TM/CK, CK cần kho nhận và không đối tượng /

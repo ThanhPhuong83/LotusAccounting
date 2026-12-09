@@ -23,7 +23,7 @@ public static class VatReturnXml
 
     /// <summary>Chỉ tiêu xuất ra tệp theo thứ tự trên tờ khai.</summary>
     public static readonly string[] Indicators =
-        ["22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39a", "40a", "40b", "40", "41", "42", "43"];
+        ["22", "23", "24", "23a", "24a", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39a", "40a", "40b", "40", "41", "42", "43"];
 
     /// <summary>Kỳ khai: tháng (M, "MM/yyyy") hoặc quý (Q, "q/yyyy"); khoảng ngày khác bị từ chối.</summary>
     public static (string Kind, string Period) PeriodOf(DateTime from, DateTime to)

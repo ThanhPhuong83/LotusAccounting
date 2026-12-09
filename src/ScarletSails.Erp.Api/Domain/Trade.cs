@@ -21,6 +21,12 @@ public static class TradeTypes
     public const string VatOutput = "33311";
     public const string VatInput = "1331";
     public const string SalesReturn = "5212";
+    /// <summary>Thuế GTGT hàng nhập khẩu (phải nộp khi nhập khẩu, được khấu trừ qua 1331).</summary>
+    public const string ImportVat = "33312";
+    public const string Excise = "3332";
+    public const string ImportExportDuty = "3333";
+    /// <summary>Thuế bảo vệ môi trường và các loại thuế khác.</summary>
+    public const string EnvTax = "3338";
 
     public static readonly TradeTypeDef[] All =
     [
@@ -111,7 +117,14 @@ public sealed record TradeLineInput(
     int? JobId,
     long? OrderLineId,
     long? SourceLineId = null,
-    int? SourceOpeningId = null);
+    int? SourceOpeningId = null,
+    decimal? CustomsValue = null,
+    decimal? ImportRate = null,
+    decimal? ImportTax = null,
+    decimal? ExciseRate = null,
+    decimal? ExciseTax = null,
+    decimal? EnvTax = null,
+    decimal? ImportVat = null);
 
 /// <summary>Dòng hàng đã tính tiền. UnitCost/CostAmount điền sau (giá vốn) với dòng tính theo giá vốn.</summary>
 public sealed record TradeLine(
@@ -132,6 +145,10 @@ public sealed record TradeLine(
     /// <summary>Dòng nguồn: dòng hoá đơn gốc (trả lại), dòng nhập được cộng chi phí (CP) hoặc lô xuất đích danh.</summary>
     public long? SourceLineId { get; init; }
     public int? SourceOpeningId { get; init; }
+    /// <summary>Hoá đơn mua hàng nhập khẩu: thuế khâu nhập khẩu của dòng (VND). VatVnd là thuế GTGT hàng nhập khẩu, VatAmount = 0 (không trả người bán).</summary>
+    public ImportTaxRules.Taxes? Import { get; set; }
+    /// <summary>Thuế khâu nhập khẩu cộng vào giá kho (nhập khẩu, TTĐB, bảo vệ môi trường).</summary>
+    public decimal TaxCost => Import?.Cost ?? 0;
     public decimal Net => Amount - DiscountAmount;
     public bool IsStock => Item.IsStock;
 }
@@ -299,7 +316,15 @@ public static class TradeRules
                     break;
                 case TradeKind.Purchase:
                     raw.Add(new(l.Account, header, l.NetVnd, l.IsStock ? "Mua hàng nhập kho" : "Mua dịch vụ", l.JobId, l.Net));
-                    raw.Add(new(TradeTypes.VatInput, header, l.VatVnd, "Thuế GTGT được khấu trừ", l.JobId, l.VatAmount));
+                    if (l.Import is { } im)
+                    {
+                        // Hàng nhập khẩu: thuế NK, TTĐB, BVMT vào giá hàng; thuế GTGT hàng nhập khẩu nộp cho hải quan, được khấu trừ.
+                        raw.Add(new(l.Account, TradeTypes.ImportExportDuty, im.ImportTax, "Thuế nhập khẩu", l.JobId));
+                        raw.Add(new(l.Account, TradeTypes.Excise, im.ExciseTax, "Thuế TTĐB hàng nhập khẩu", l.JobId));
+                        raw.Add(new(l.Account, TradeTypes.EnvTax, im.EnvTax, "Thuế bảo vệ môi trường hàng nhập khẩu", l.JobId));
+                        raw.Add(new(TradeTypes.VatInput, TradeTypes.ImportVat, l.VatVnd, "Thuế GTGT hàng nhập khẩu", l.JobId));
+                    }
+                    else raw.Add(new(TradeTypes.VatInput, header, l.VatVnd, "Thuế GTGT được khấu trừ", l.JobId, l.VatAmount));
                     break;
                 case TradeKind.PurchaseReturn:
                     raw.Add(new(header, l.Item.InventoryAcc, l.NetVnd, "Trả lại hàng mua", l.JobId, l.Net));

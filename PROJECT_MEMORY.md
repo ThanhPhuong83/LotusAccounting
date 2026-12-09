@@ -280,6 +280,9 @@
   Test cần chạy lượt ngay: POST /voucher-templates/auto-run hoặc env RecurringVouchers__StartDelaySeconds.
 - Việc cần làm (`/todo`): mỗi việc độc lập trong Try(...) — thêm việc mới chỉ cần thêm một khối; việc lỗi chỉ ghi log "Việc cần làm {Key} lỗi", không làm
   hỏng trang. Route trong kết quả phải trùng key của registry web.
+- Hàng nhập khẩu (058): thuế tính lúc LƯU (SaveCore) rồi lưu số cuối ở trade_lines; RebuildAsync chỉ đọc lại (không tính lại). VatAmount (nguyên tệ) = 0,
+  VatVnd = GTGT hàng NK — mọi chỗ cộng "tiền hàng + thuế" của MH phải bỏ GTGT NK (v.is_import). Thuế GTGT ĐẦU RA = TK 33311 (không dùng 3331% vì gồm 33312).
+  Web: ô thuế để trống = tự tính; lúc nạp, số đã lưu bằng số tự tính thì coi là tự tính (importOverrides).
 - Nhập Excel chứng từ: hai API (`/voucher-import`, `/trade-import`) trả CÙNG một dạng kết quả (items rows / type / voucher_no / … / action / message)
   để web dùng chung `ExcelDocImport`. Thêm loại nhập mới → giữ dạng kết quả đó (trường thêm như currency / rate / amount_fc phải tuỳ chọn).
 - Nhập hoá đơn Excel: một dòng Excel có thể thành NHIỀU dòng hàng (chia lô đích danh / chia dòng hoá đơn gốc) → lỗi "Dòng n" của TradeService đổi về dòng

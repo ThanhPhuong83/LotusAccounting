@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-09 — Hàng nhập khẩu: thuế nhập khẩu, TTĐB, bảo vệ môi trường, GTGT hàng nhập khẩu
+- Hoá đơn mua hàng có ô **Hàng nhập khẩu (tờ khai hải quan)**: số tờ khai, ngày tờ khai, tỷ giá tính thuế (trống = tỷ giá chứng từ).
+- Bảng **Thuế khâu nhập khẩu** theo từng dòng hàng: trị giá tính thuế, thuế suất + thuế nhập khẩu, thuế suất + thuế TTĐB, thuế bảo vệ môi trường, thuế GTGT
+  hàng nhập khẩu — để trống thì tự tính theo công thức của tờ khai (số mờ), ghi tay khi tờ khai khác (cộng cước, làm tròn).
+- Hạch toán: thuế nhập khẩu (3333), TTĐB (3332), bảo vệ môi trường (3338) **cộng vào giá kho**; thuế GTGT hàng nhập khẩu Nợ 1331 / Có 33312 (không cộng
+  vào số phải trả người bán).
+- Bảng kê mua vào kê theo **số / ngày tờ khai**, giá trị = giá tính thuế GTGT khâu nhập khẩu; tờ khai 01/GTGT thêm chỉ tiêu **[23a] / [24a]** (hàng nhập khẩu).
+- Nộp thuế: thêm loại **GTGT hàng nhập khẩu, thuế xuất nhập khẩu** (nộp ngay theo tờ khai), **TTĐB**, **bảo vệ môi trường** (khai tháng; phần khâu nhập khẩu
+  nộp ngay). Lọc theo loại có phát sinh. Thuế GTGT (đầu ra) nay chỉ là TK 33311.
+- Sửa: thuế GTGT hàng nhập khẩu ghi tay (Nợ 1331 / Có 33312) trước đây bị tính như thuế đầu ra ở bảng kê, đối chiếu, tờ khai, theo dõi nộp thuế.
+
 ## 2026-12-09 — Nhập Excel: hoá đơn ngoại tệ, hàng trả lại, chuyển kho
 - Nhập hoá đơn, phiếu kho từ Excel thêm 3 loại: **TL hàng bán bị trả lại**, **TM trả lại hàng mua**, **CK phiếu chuyển kho** (ghi mã hoặc chữ
   "Hàng bán bị trả lại", "Chuyển kho"…).

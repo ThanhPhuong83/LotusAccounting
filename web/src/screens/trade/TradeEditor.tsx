@@ -8,7 +8,7 @@ import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { amountInWords } from '../../lib/amountInWords';
 import { printTrade } from './printTrade';
-import { TRADE_TYPES, calcLine, type TradeCost, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
+import { TRADE_TYPES, calcImport, calcLine, importOverrides, type TradeCost, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
 import { SourcePicker, type SourceRow } from './SourcePicker';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
 
@@ -41,6 +41,11 @@ type Head = {
   currency: string;
   exchange_rate: number | null;
   cost_method: 'value' | 'quantity';
+  /** Hoá đơn mua hàng nhập khẩu: tờ khai hải quan; tỷ giá tính thuế trống = tỷ giá chứng từ. */
+  is_import: boolean;
+  customs_no: string;
+  customs_date: string | null;
+  customs_rate: number | null;
 };
 
 /** Dữ liệu điền sẵn khi lập từ đơn hàng. */
@@ -88,7 +93,7 @@ export function TradeEditor(props: {
     voucher_no: '', voucher_date: isoToday(), posting_date: isoToday(), partner_id: null, partner_name: '', partner_address: '',
     contact_person: '', description: '', header_account: def.headerDefault ?? null, invoice_series: '', invoice_no: '',
     invoice_date: def.hasVat ? isoToday() : null, due_date: null, order_id: null, order_no: null, salesperson_id: null, attachments_count: 0,
-    currency: 'VND', exchange_rate: 1, cost_method: 'value',
+    currency: 'VND', exchange_rate: 1, cost_method: 'value', is_import: false, customs_no: '', customs_date: null, customs_rate: null,
   });
   const [costs, setCosts] = useState<TradeCost[]>([]);
   const [picker, setPicker] = useState(false);
@@ -126,7 +131,11 @@ export function TradeEditor(props: {
         invoice_date: isCopy ? (def.hasVat ? isoToday() : null) : h.invoice_date, due_date: isCopy ? null : h.due_date,
         order_id: isCopy ? null : h.order_id, order_no: isCopy ? null : h.order_no ?? null, salesperson_id: h.salesperson_id ?? null, attachments_count: h.attachments_count,
         currency: h.currency ?? 'VND', exchange_rate: Number(h.exchange_rate) || 1, cost_method: h.cost_method === 'quantity' ? 'quantity' : 'value',
+        is_import: !!h.is_import, customs_no: isCopy ? '' : h.customs_no ?? '', customs_date: isCopy ? null : h.customs_date ?? null,
+        // Tỷ giá tính thuế bằng tỷ giá chứng từ → để trống (đi theo tỷ giá chứng từ khi sửa).
+        customs_rate: h.customs_rate === null || h.customs_rate === undefined || Number(h.customs_rate) === Number(h.exchange_rate) ? null : Number(h.customs_rate),
       });
+      const customsRate = Number(h.customs_rate ?? h.exchange_rate) || 1;
       setRateTouched(!isCopy);
       setCosts((d.costs ?? []).map((c) => ({
         description: c.description, account: c.account, partner_id: c.partner_id, amount: Number(c.amount),
@@ -142,6 +151,7 @@ export function TradeEditor(props: {
         expensed_cost: isCopy ? 0 : l.expensed_cost,
         discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
         vat_rate: l.vat_rate === null ? null : Number(l.vat_rate),
+        ...(h.is_import ? importOverrides(l, Number(l.amount ?? 0) - Number(l.discount_amount ?? 0), customsRate) : {}),
       })));
       setStatus(isCopy ? null : h.status);
     };
@@ -230,7 +240,17 @@ export function TradeEditor(props: {
   const decimals = isForeign ? currencies.find((c) => c.code === head.currency)?.decimals ?? 2 : 0;
   const rate = isForeign ? head.exchange_rate ?? 0 : 1;
   const hasCosts = def.code === 'MH' || isCostVoucher;
-  const calc = lines.map((l) => calcLine(l, def, decimals));
+  // Hàng nhập khẩu: thuế GTGT nộp hải quan (bảng thuế khâu nhập khẩu), hoá đơn người bán không có thuế.
+  const isImport = def.code === 'MH' && head.is_import;
+  const calc = lines.map((l) => {
+    const c = calcLine(l, def, decimals);
+    return isImport ? { ...c, vat: 0, total: c.net } : c;
+  });
+  const customsRate = head.customs_rate ?? rate;
+  const imports = lines.map((l, i) => (isImport && l.item_id ? calcImport(l, calc[i].net, customsRate) : null));
+  const importTotals = imports.reduce((s, x) => (x ? { customs: s.customs + x.customs, imp: s.imp + x.imp, exc: s.exc + x.exc, env: s.env + x.env, vat: s.vat + x.vat } : s),
+    { customs: 0, imp: 0, exc: 0, env: 0, vat: 0 });
+  const setImport = (i: number, patch: Partial<TradeLine>) => setLines((ls) => ls.map((x, k) => (k === i ? { ...x, ...patch } : x)));
   const totals = calc.reduce((s, c) => ({ amount: s.amount + c.amount, discount: s.discount + c.discount, vat: s.vat + c.vat, total: s.total + c.total }), { amount: 0, discount: 0, vat: 0, total: 0 });
   const totalQty = lines.reduce((s, l) => s + (l.quantity ?? 0), 0);
   // Quy đổi VND từng dòng như máy chủ (thành tiền sau CK, thuế làm tròn riêng).
@@ -393,6 +413,10 @@ export function TradeEditor(props: {
       currency: def.allowFx ? head.currency : 'VND',
       exchange_rate: rate,
       cost_method: hasCosts ? head.cost_method : null,
+      is_import: isImport,
+      customs_no: isImport ? head.customs_no.trim() || null : null,
+      customs_date: isImport ? head.customs_date : null,
+      customs_rate: isImport ? head.customs_rate : null,
       costs: hasCosts ? cleanCosts.map((c) => ({
         description: c.description || null, account: isCostVoucher ? null : c.account, partner_id: isCostVoucher ? null : c.partner_id,
         amount: c.amount, vat_rate: isCostVoucher ? c.vat_rate ?? null : null,
@@ -404,6 +428,10 @@ export function TradeEditor(props: {
         discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount,
         vat_rate: def.hasVat ? l.vat_rate : null, account: l.account || null, job_id: l.job_id, order_line_id: l.order_line_id,
         source_line_id: l.source_line_id ?? null, source_opening_id: l.source_opening_id ?? null,
+        ...(isImport ? {
+          customs_value: l.customs_value ?? null, import_rate: l.import_rate ?? null, import_tax: l.import_tax ?? null, excise_rate: l.excise_rate ?? null,
+          excise_tax: l.excise_tax ?? null, env_tax: l.env_tax ?? null, import_vat: l.import_vat ?? null,
+        } : {}),
       })),
     };
     setBusy(true);
@@ -512,6 +540,22 @@ export function TradeEditor(props: {
               </label>
             </>
           )}
+          {isImport && (
+            <>
+              <label className="fld">
+                <span>Số tờ khai hải quan</span>
+                <input className="inp" value={head.customs_no} onChange={(e) => setHead({ ...head, customs_no: e.target.value })} />
+              </label>
+              <label className="fld">
+                <span>Ngày tờ khai</span>
+                <DateInput value={head.customs_date} onChange={(v) => setHead({ ...head, customs_date: v })} />
+              </label>
+              <label className="fld" title="Tỷ giá hải quan dùng tính thuế khâu nhập khẩu; để trống = tỷ giá chứng từ">
+                <span>Tỷ giá tính thuế</span>
+                <MoneyInput value={head.customs_rate} decimals={2} placeholder={fmtMoney(rate, 2)} onChange={(v) => setHead({ ...head, customs_rate: v })} />
+              </label>
+            </>
+          )}
           {def.side === 'sale' && (
             <label className="fld">
               <span>NV bán hàng</span>
@@ -551,6 +595,11 @@ export function TradeEditor(props: {
                 <MoneyInput value={head.exchange_rate} decimals={2} disabled={!isForeign} onChange={(v) => { setRateTouched(true); setHead({ ...head, exchange_rate: v }); }} />
               </label>
             </div>
+          )}
+          {def.code === 'MH' && (
+            <label className="fld fld-check" title="Hàng nhập khẩu theo tờ khai hải quan: thuế nhập khẩu, TTĐB, bảo vệ môi trường vào giá kho; thuế GTGT hàng nhập khẩu Nợ 1331 / Có 33312">
+              <input type="checkbox" checked={head.is_import} onChange={(e) => setHead({ ...head, is_import: e.target.checked })} /> Hàng nhập khẩu (tờ khai hải quan)
+            </label>
           )}
           <label className="fld">
             <span>{isTransfer ? 'Kho xuất mặc định' : 'Kho mặc định cho dòng mới'}</span>
@@ -698,6 +747,63 @@ export function TradeEditor(props: {
         </table>
       </div>
 
+      {isImport && (
+        <div className="trade-costs import-taxes">
+          <div className="trade-costs-head">
+            <b>Thuế khâu nhập khẩu (VND)</b>
+            <span className="muted small">Theo tờ khai hải quan — ô để trống phần mềm tự tính (số mờ), ghi tay khi tờ khai khác. NK, TTĐB, BVMT cộng vào giá kho;
+              GTGT hàng nhập khẩu được khấu trừ (Nợ 1331 / Có 33312).</span>
+          </div>
+          <table className="lines-table costs-table">
+            <thead>
+              <tr>
+                <th style={{ width: 32 }}>#</th>
+                <th style={{ minWidth: 180 }}>Mặt hàng</th>
+                <th style={{ width: 140 }} className="num">Trị giá tính thuế</th>
+                <th style={{ width: 72 }} className="num">TS NK %</th>
+                <th style={{ width: 120 }} className="num">Thuế NK</th>
+                <th style={{ width: 72 }} className="num">TS TTĐB %</th>
+                <th style={{ width: 120 }} className="num">Thuế TTĐB</th>
+                <th style={{ width: 110 }} className="num">Thuế BVMT</th>
+                <th style={{ width: 64 }} className="num">TS GTGT</th>
+                <th style={{ width: 120 }} className="num">Thuế GTGT NK</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l, i) => {
+                const x = imports[i];
+                if (!x) return null;
+                const it = itemOf(l.item_id);
+                return (
+                  <tr key={i}>
+                    <td className="muted center">{i + 1}</td>
+                    <td><div className="acc-hint" style={{ fontSize: 13 }} title={it?.name}>{it ? `${it.code} — ${it.name}` : ''}</div></td>
+                    <td><MoneyInput value={l.customs_value} placeholder={fmtMoney(x.customs)} onChange={(v) => setImport(i, { customs_value: v })} /></td>
+                    <td><MoneyInput value={l.import_rate} decimals={2} onChange={(v) => setImport(i, { import_rate: v })} /></td>
+                    <td><MoneyInput value={l.import_tax} placeholder={fmtMoney(x.imp)} onChange={(v) => setImport(i, { import_tax: v })} /></td>
+                    <td><MoneyInput value={l.excise_rate} decimals={2} onChange={(v) => setImport(i, { excise_rate: v })} /></td>
+                    <td><MoneyInput value={l.excise_tax} placeholder={fmtMoney(x.exc)} onChange={(v) => setImport(i, { excise_tax: v })} /></td>
+                    <td><MoneyInput value={l.env_tax} onChange={(v) => setImport(i, { env_tax: v })} /></td>
+                    <td className="num cell-calc">{l.vat_rate === null || l.vat_rate === undefined ? 'KCT' : `${l.vat_rate}%`}</td>
+                    <td><MoneyInput value={l.import_vat} placeholder={fmtMoney(x.vat)} onChange={(v) => setImport(i, { import_vat: v })} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td /><td><b>Cộng</b></td>
+                <td className="num"><b>{fmtMoney(importTotals.customs)}</b></td><td />
+                <td className="num"><b>{fmtMoney(importTotals.imp)}</b></td><td />
+                <td className="num"><b>{fmtMoney(importTotals.exc)}</b></td>
+                <td className="num"><b>{fmtMoney(importTotals.env)}</b></td><td />
+                <td className="num"><b>{fmtMoney(importTotals.vat)}</b></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+
       {hasCosts && (
         <div className="trade-costs">
           <div className="trade-costs-head">
@@ -769,7 +875,13 @@ export function TradeEditor(props: {
           {def.code !== 'NK' && <div><span>Chiết khấu</span><b>{fm(totals.discount)}</b></div>}
           {def.hasVat && <div><span>Thuế GTGT</span><b>{fm(totals.vat)}</b></div>}
           <div className="grand"><span>Tổng thanh toán{isForeign ? ` (${head.currency})` : ''}</span><b>{fm(totals.total)}</b></div>
-          {isForeign && <div><span>Quy đổi VND</span><b>{fmtMoney(vnd.net + vnd.vat)}</b></div>}
+          {isForeign && <div><span>Quy đổi VND</span><b>{fmtMoney(vnd.net + (isImport ? 0 : vnd.vat))}</b></div>}
+          {isImport && (
+            <div title="Nộp hải quan theo tờ khai (không trả người bán)">
+              <span>Thuế khâu nhập khẩu (VND)</span>
+              <b>{fmtMoney(importTotals.imp + importTotals.exc + importTotals.env + importTotals.vat)}</b>
+            </div>
+          )}
           {totals.total > 0 && <div className="words muted small">Bằng chữ: {amountInWords(totals.total, isForeign ? head.currency : 'VND')}</div>}
         </div>
       )}

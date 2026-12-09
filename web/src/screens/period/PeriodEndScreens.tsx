@@ -810,6 +810,8 @@ function NoteTextsDialog(props: { year: number; texts: NoteTextPart[]; onClose: 
 type VatRow = {
   voucher_id: number; voucher_type: string; voucher_no: string; voucher_date: string; invoice_series: string | null; invoice_no: string | null;
   invoice_date: string | null; partner_name: string | null; tax_code: string | null; description: string | null; vat_rate: number | null; net: number; vat: number; manual: boolean;
+  /** Hàng nhập khẩu: số / ngày tờ khai hải quan, giá tính thuế GTGT khâu nhập khẩu. */
+  imported?: boolean;
 };
 type VatList = { rows: VatRow[]; groups: { vat_rate: number | null; net: number; vat: number; count: number }[]; total_net: number; total_vat: number };
 
@@ -824,7 +826,7 @@ export function VatListScreen({ side }: { side: 'out' | 'in' }) {
   }, [side]);
 
   const columns = useMemo<Column<VatRow>[]>(() => [
-    { key: 'invoice_series', title: 'Ký hiệu HĐ', width: 90 },
+    { key: 'invoice_series', title: 'Ký hiệu HĐ', width: 90, value: (r) => (r.imported ? 'Tờ khai HQ' : r.invoice_series ?? '') },
     { key: 'invoice_no', title: 'Số hoá đơn', width: 96 },
     { key: 'invoice_date', title: 'Ngày hoá đơn', type: 'date', width: 96, value: (r) => r.invoice_date ?? r.voucher_date },
     { key: 'partner_name', title: side === 'out' ? 'Tên người mua' : 'Tên người bán', width: 240 },
@@ -876,6 +878,8 @@ const VAT_LINES: { code: string; name: string; bold?: boolean; level?: number }[
   { code: '', name: 'I. Hàng hoá, dịch vụ mua vào trong kỳ', bold: true },
   { code: '23', name: 'Giá trị và thuế GTGT của hàng hoá, dịch vụ mua vào', level: 1 },
   { code: '24', name: 'Thuế GTGT của hàng hoá, dịch vụ mua vào', level: 1 },
+  { code: '23a', name: 'Trong đó: giá trị hàng hoá nhập khẩu', level: 2 },
+  { code: '24a', name: 'Trong đó: thuế GTGT hàng hoá nhập khẩu', level: 2 },
   { code: '25', name: 'Tổng số thuế GTGT được khấu trừ kỳ này', level: 1 },
   { code: '', name: 'II. Hàng hoá, dịch vụ bán ra trong kỳ', bold: true },
   { code: '26', name: 'Hàng hoá, dịch vụ bán ra không chịu thuế GTGT', level: 1 },

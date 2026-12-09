@@ -21,7 +21,7 @@ public static class TaxExtraEndpoints
     {
         var t = api.MapGroup("/tax").RequireAuthorization().CompanyScope();
 
-        // ---- Đối chiếu GTGT: sổ cái (Có 3331 / Nợ 133, trừ khấu trừ và kết chuyển) với bảng kê, theo tháng và từng chứng từ lệch.
+        // ---- Đối chiếu GTGT: sổ cái (Có 33311 / Nợ 133, trừ khấu trừ và kết chuyển) với bảng kê, theo tháng và từng chứng từ lệch.
         t.MapGet("/vat-reconcile", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
         {
             if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
@@ -32,7 +32,7 @@ public static class TaxExtraEndpoints
             foreach (var side in new[] { "out", "in" })
             {
                 var list = await FinancialEndpoints.VatRows(conn, companyId, side, from, to);
-                var (acc, sign) = side == "out" ? ("3331%", "l.credit_account like @acc then l.amount_vnd when l.debit_account like @acc then -l.amount_vnd")
+                var (acc, sign) = side == "out" ? ("33311%", "l.credit_account like @acc then l.amount_vnd when l.debit_account like @acc then -l.amount_vnd")
                     : ("133%", "l.debit_account like @acc then l.amount_vnd when l.credit_account like @acc then -l.amount_vnd");
                 var gl = (await conn.QueryAsync<GlVat>($"""
                     select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.posting_date::timestamp as "VoucherDate",

@@ -127,16 +127,19 @@ public static class VoucherRules
     /// <summary>Thuế suất hợp lệ của dòng thuế GTGT ghi tay.</summary>
     public static readonly decimal[] VatRates = [0m, 5m, 8m, 10m];
 
-    /// <summary>Dòng thuế GTGT ghi tay: Nợ 133 (đầu vào) hoặc Có 3331 (đầu ra), không phải bút toán bù trừ 3331/133.</summary>
+    /// <summary>
+    /// Dòng thuế GTGT ghi tay: Nợ 133 (đầu vào — kể cả Nợ 1331 / Có 33312 thuế GTGT hàng nhập khẩu) hoặc Có 33311 (đầu ra),
+    /// không phải bút toán khấu trừ 33311 / 133.
+    /// </summary>
     public static bool IsVatLine(string debit, string credit)
-        => (debit.StartsWith("133", StringComparison.Ordinal) && !credit.StartsWith("3331", StringComparison.Ordinal))
-           || (credit.StartsWith("3331", StringComparison.Ordinal) && !debit.StartsWith("133", StringComparison.Ordinal));
+        => (debit.StartsWith("133", StringComparison.Ordinal) && !credit.StartsWith("33311", StringComparison.Ordinal))
+           || (credit.StartsWith("33311", StringComparison.Ordinal) && !debit.StartsWith("133", StringComparison.Ordinal));
 
     private static (decimal? Rate, decimal? BaseVnd) VatInfo(int row, string debit, string credit, VoucherLineInput l, decimal rate)
     {
         if (l.VatRate is null && l.VatBase is null) return (null, null);
         if (!IsVatLine(debit, credit))
-            throw new ErpException($"Dòng {row}: thuế suất chỉ nhập ở dòng thuế GTGT (Nợ 133 hoặc Có 3331).");
+            throw new ErpException($"Dòng {row}: thuế suất chỉ nhập ở dòng thuế GTGT (Nợ 133 hoặc Có 33311).");
         if (l.VatRate is decimal r && !VatRates.Contains(r))
             throw new ErpException($"Dòng {row}: thuế suất {r:0.##}% không hợp lệ (0, 5, 8, 10).");
         if (l.VatBase is decimal b && b < 0) throw new ErpException($"Dòng {row}: giá trị chưa thuế không được âm.");

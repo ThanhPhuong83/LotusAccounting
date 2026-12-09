@@ -31,7 +31,7 @@ public static class TaxVatReductionEndpoints
                    coalesce(sum(l.vat_base), 0) as "Net", sum(l.amount_vnd) as "Vat", v.id::bigint as "VoucherId", v.posting_date::timestamp as "Date"
             from vouchers v join voucher_lines l on l.voucher_id = v.id
             where v.company_id = @companyId and v.status = 'posted' and v.voucher_type not in ('HD', 'TL', 'MH', 'TM', 'KT', 'KC')
-              and l.credit_account like '3331%' and l.debit_account not like '3331%'
+              and l.credit_account like '33311%' and l.debit_account not like '33311%'
               and v.posting_date between @from::date and @to::date
             group by v.id, l.description, v.description, l.vat_rate
             """, new { companyId, from, to });

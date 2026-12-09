@@ -8,17 +8,29 @@ import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { useCashOptions } from '../cash/CashScreens';
 
-// ================================================================ Nộp thuế & tiền chậm nộp (GTGT, TNDN, TNCN)
+// ================================================================ Nộp thuế & tiền chậm nộp (GTGT, khâu nhập khẩu, TTĐB, TNDN, TNCN, BVMT, phí)
 
-type Kind = 'vat' | 'cit' | 'pit' | 'other';
+/** vat, vat_import, customs, excise, cit, pit, env, other… — danh sách theo máy chủ. */
+type Kind = string;
 type Status = 'paid' | 'late_paid' | 'open' | 'due' | 'overdue';
 type Row = {
   kind: Kind; kind_name: string; period: string; period_end: string; due: string; amount: number; paid: number; paid_late: number; last_paid: string | null;
   late_days: number; interest: number; unpaid: number; overdue_days: number; accruing: number; status: Status;
+  /** Khoản phải nộp ngay (thuế khâu nhập khẩu, phí, tiền chậm nộp) — không tính quá hạn. */
+  immediate?: boolean;
 };
 type Sum = {
   kind: Kind; kind_name: string; account: string; amount: number; paid: number; unpaid: number; overdue: number; due_soon: number; interest: number;
   advance: number; ledger_balance: number;
+  /** Có phát sinh / số dư (loại chính GTGT, TNDN, TNCN luôn có). */
+  used: boolean;
+  immediate: boolean;
+};
+
+/** Nhãn ngắn ở nút lọc. */
+const SHORT: Record<string, string> = {
+  vat: 'GTGT', vat_import: 'GTGT hàng NK', customs: 'Xuất nhập khẩu', excise: 'TTĐB', cit: 'TNDN', pit: 'TNCN', env: 'BVMT, khác', resource: 'Tài nguyên',
+  other: 'Chậm nộp, phí',
 };
 type Data = { as_of: string; vat_period: string; rows: Row[]; summary: Sum[]; warnings: string[]; totals: { unpaid: number; overdue: number; interest: number; advance: number }; note: string };
 
@@ -51,6 +63,7 @@ export function TaxPaymentScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const used = (data?.summary ?? []).filter((s) => s.used || s.kind === 'other');
   const rows = (data?.rows ?? []).filter((r) => (kind === 'all' || r.kind === kind) && (!onlyOpen || r.unpaid > 0 || r.interest > 0));
   const payRow = (r: Row) => setPay({ kind: r.kind, amount: r.unpaid, desc: `Nộp ${lower(r.kind_name)} ${r.period.toLowerCase()}` });
   const cols = useMemo<Column<Row>[]>(() => [
@@ -60,7 +73,7 @@ export function TaxPaymentScreen() {
     { key: 'amount', title: 'Phải nộp', type: 'money', width: 130, total: true },
     { key: 'paid', title: 'Đã nộp', type: 'money', width: 130, total: true },
     { key: 'unpaid', title: 'Còn nợ', type: 'money', width: 130, total: true, cellClass: (r) => (r.status === 'overdue' ? 'text-err' : undefined) },
-    { key: 'status', title: 'Tình trạng', width: 150, value: (r) => (r.status === 'overdue' ? `Quá hạn ${r.overdue_days} ngày` : r.kind === 'other' && r.status === 'due' ? 'Chưa nộp' : STATUS[r.status]),
+    { key: 'status', title: 'Tình trạng', width: 150, value: (r) => (r.status === 'overdue' ? `Quá hạn ${r.overdue_days} ngày` : r.immediate && r.status === 'due' ? 'Chưa nộp' : STATUS[r.status]),
       cellClass: (r) => (r.status === 'overdue' ? 'text-err' : undefined) },
     { key: 'last_paid', title: 'Nộp gần nhất', type: 'date', width: 110 },
     { key: 'late_days', title: 'Số ngày chậm', width: 100, value: (r) => (r.late_days || r.overdue_days ? String(Math.max(r.late_days, r.overdue_days)) : '') },
@@ -81,8 +94,8 @@ export function TaxPaymentScreen() {
         <button className="btn" disabled={loading} onClick={() => load()}><RefreshCw size={14} /> Xem</button>
         <span className="toolbar-sep" />
         <div className="seg">
-          {(['all', 'vat', 'cit', 'pit', 'other'] as const).map((k) => (
-            <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{({ all: 'Tất cả', vat: 'GTGT', cit: 'TNDN', pit: 'TNCN', other: 'Chậm nộp, phí' } as const)[k]}</button>
+          {['all', ...used.map((s) => s.kind)].map((k) => (
+            <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k === 'all' ? 'Tất cả' : SHORT[k] ?? k}</button>
           ))}
         </div>
         <label className="tb-field"><input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Chỉ kỳ còn nợ / có tiền chậm nộp</label>
@@ -108,7 +121,7 @@ export function TaxPaymentScreen() {
             <thead><tr><th>Loại thuế</th><th>TK</th><th className="num">Phải nộp</th><th className="num">Đã nộp</th><th className="num">Còn nợ</th><th className="num">Quá hạn</th>
               <th className="num">Tiền chậm nộp</th><th className="num">Nộp thừa</th><th className="num">Số dư sổ cái</th></tr></thead>
             <tbody>
-              {data.summary.map((s) => (
+              {data.summary.filter((s) => s.used).map((s) => (
                 <tr key={s.kind}>
                   <td><b>{s.kind_name}</b></td><td>{s.account}</td><td className="num">{fmtMoney(s.amount)}</td><td className="num">{fmtMoney(s.paid)}</td>
                   <td className="num"><b>{fmtMoney(s.unpaid)}</b></td><td className={'num' + (s.overdue > 0 ? ' text-err' : '')}>{fmtMoney(s.overdue)}</td>
@@ -166,7 +179,7 @@ function PayDialog({ init, summary, onClose, onDone }: { init: { kind: Kind; amo
         <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={busy} onClick={go}>Lập và ghi sổ</button></>}>
       <div className="form-grid">
         <label className="fld"><span>Loại thuế</span><select className="inp" value={kind} onChange={(e) => { const k = e.target.value as Kind; setKind(k); setAmount(summary.find((x) => x.kind === k)?.unpaid || null); setDesc(''); }}>
-          {summary.map((x) => <option key={x.kind} value={x.kind}>{x.kind_name} (TK {x.account})</option>)}
+          {summary.filter((x) => x.used || x.kind === kind || x.kind === 'other').map((x) => <option key={x.kind} value={x.kind}>{x.kind_name} (TK {x.account})</option>)}
         </select></label>
         <label className="fld"><span>Số tiền</span><MoneyInput value={amount} onChange={setAmount} /></label>
         <label className="fld"><span>Ngày nộp</span><DateInput value={date} onChange={setDate} /></label>
@@ -182,7 +195,8 @@ function PayDialog({ init, summary, onClose, onDone }: { init: { kind: Kind; amo
 
 /** Ghi nhận tiền chậm nộp: số gợi ý = tiền chậm nộp ước tính của loại thuế; sửa theo thông báo của cơ quan thuế. Nợ 811 / Có 3339. */
 function LateDialog({ summary, asOf, onClose, onDone }: { summary: Sum[]; asOf: string; onClose: () => void; onDone: () => void }) {
-  const kinds = summary.filter((s) => s.kind !== 'other');
+  // Tiền chậm nộp ước tính chỉ có ở loại thuế theo kỳ (khâu nhập khẩu, phí: theo thông báo — ghi trực tiếp).
+  const kinds = summary.filter((s) => !s.immediate && s.used);
   const first = kinds.find((s) => s.interest > 0) ?? kinds[0];
   const [kind, setKind] = useState<Kind>(first?.kind ?? 'vat');
   const [amount, setAmount] = useState<number | null>(first?.interest || null);

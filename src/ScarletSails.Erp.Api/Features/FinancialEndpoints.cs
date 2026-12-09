@@ -37,7 +37,7 @@ public static class FinancialEndpoints
                     voucher_id = x.VoucherId, voucher_type = x.VoucherType, voucher_no = x.VoucherNo, voucher_date = x.VoucherDate,
                     invoice_series = x.InvoiceSeries, invoice_no = x.InvoiceNo, invoice_date = x.InvoiceDate,
                     partner_name = x.PartnerName, tax_code = x.TaxCode, description = x.Description,
-                    vat_rate = x.VatRate, net = x.Net, vat = x.Vat, manual = x.Manual,
+                    vat_rate = x.VatRate, net = x.Net, vat = x.Vat, manual = x.Manual, imported = x.Imported,
                 }),
                 groups,
                 total_net = rows.Sum(x => x.Net),
@@ -86,6 +86,9 @@ public static class FinancialEndpoints
         // Dòng thuế ghi tay chưa nhập thuế suất: tạm tính vào nhóm 8%, 10%.
         var outByRate = outRows.Select(x => (x.Manual && x.VatRate is null ? 10m : x.VatRate, x.Net, x.Vat));
         var values = PeriodEndRules.VatReturn(carry, inRows.Sum(x => x.Net), inRows.Sum(x => x.Vat), outByRate);
+        // Trong đó hàng hoá nhập khẩu (tờ khai hải quan).
+        values["23a"] = inRows.Where(x => x.Imported).Sum(x => x.Net);
+        values["24a"] = inRows.Where(x => x.Imported).Sum(x => x.Vat);
         var warnings = new List<string>();
         var outNoRate = outRows.Where(x => x.Manual && x.VatRate is null).Select(x => x.VoucherNo).Distinct().ToList();
         var inNoBase = inRows.Where(x => x.Manual && x.Net == 0).Select(x => x.VoucherNo).Distinct().ToList();
@@ -94,7 +97,7 @@ public static class FinancialEndpoints
         if (inNoBase.Count > 0)
             warnings.Add($"Thuế đầu vào ghi tay chưa nhập giá trị chưa thuế ({Few(inNoBase)}): chỉ tiêu [23] thiếu phần này.");
         var ledger = await conn.QuerySingleAsync<(decimal Out, decimal In)>("""
-            select coalesce(sum(credit - debit) filter (where account like '3331%'), 0),
+            select coalesce(sum(credit - debit) filter (where account like '33311%'), 0),
                    coalesce(sum(debit - credit) filter (where account like '133%'), 0)
             from ledger_entries where company_id = @companyId and posting_date between @from::date and @to::date
               and voucher_type not in ('KT', 'KC')
@@ -359,26 +362,31 @@ public static class FinancialEndpoints
 
     // ---------------------------------------------------------------- thuế GTGT
 
+    /// <param name="Imported">Hàng nhập khẩu: số / ngày là của tờ khai hải quan, giá trị là giá tính thuế GTGT khâu nhập khẩu (chỉ tiêu [23a] / [24a]).</param>
     internal sealed record VatRow(long VoucherId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? InvoiceSeries,
         string? InvoiceNo, DateTime? InvoiceDate, string? PartnerName, string? TaxCode, string? Description, decimal? VatRate,
-        decimal Net, decimal Vat, bool Manual);
+        decimal Net, decimal Vat, bool Manual, bool Imported);
 
     /// <summary>
     /// Bảng kê hoá đơn: chứng từ bán (HD, trả lại TL ghi âm) / mua (MH, trả lại TM ghi âm) đã ghi sổ, gộp theo hoá đơn × thuế suất;
-    /// cộng các dòng hạch toán tay Có 3331 / Nợ 133 ở chứng từ khác (trừ bút toán khấu trừ, kết chuyển).
+    /// cộng các dòng hạch toán tay Có 33311 / Nợ 133 ở chứng từ khác (trừ bút toán khấu trừ, kết chuyển).
+    /// Hoá đơn mua hàng nhập khẩu kê theo tờ khai hải quan: giá trị = trị giá tính thuế + thuế nhập khẩu + TTĐB + bảo vệ môi trường.
     /// </summary>
     internal static async Task<List<VatRow>> VatRows(IDbConnection conn, int companyId, string side, DateTime from, DateTime to)
     {
-        var (plus, minus, acc, accSide) = side == "out" ? ("HD", "TL", "3331%", "credit_account") : ("MH", "TM", "133%", "debit_account");
+        var (plus, minus, acc, accSide) = side == "out" ? ("HD", "TL", "33311%", "credit_account") : ("MH", "TM", "133%", "debit_account");
         var otherSide = side == "out" ? "debit_account" : "credit_account";
         var trade = await conn.QueryAsync<VatRow>("""
             select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
-                   v.invoice_series as "InvoiceSeries", v.invoice_no as "InvoiceNo", v.invoice_date::timestamp as "InvoiceDate",
+                   case when v.is_import then null else v.invoice_series end as "InvoiceSeries",
+                   case when v.is_import then coalesce(v.customs_no, v.invoice_no) else v.invoice_no end as "InvoiceNo",
+                   (case when v.is_import then coalesce(v.customs_date, v.invoice_date) else v.invoice_date end)::timestamp as "InvoiceDate",
                    coalesce(v.partner_name, p.name) as "PartnerName", p.tax_code as "TaxCode", v.description as "Description",
                    l.vat_rate as "VatRate",
-                   sum(l.net_vnd) * case when v.voucher_type = @minus then -1 else 1 end as "Net",
+                   sum(case when v.is_import then coalesce(l.customs_value, 0) + l.import_tax + l.excise_tax + l.env_tax else l.net_vnd end)
+                       * case when v.voucher_type = @minus then -1 else 1 end as "Net",
                    sum(l.vat_vnd) * case when v.voucher_type = @minus then -1 else 1 end as "Vat",
-                   false as "Manual"
+                   false as "Manual", v.is_import as "Imported"
             from vouchers v join trade_lines l on l.voucher_id = v.id
             left join partners p on p.id = v.partner_id
             where v.company_id = @companyId and v.status = 'posted' and v.voucher_type in (@plus, @minus)
@@ -390,7 +398,8 @@ public static class FinancialEndpoints
             select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
                    v.invoice_series as "InvoiceSeries", v.invoice_no as "InvoiceNo", v.invoice_date::timestamp as "InvoiceDate",
                    coalesce(v.partner_name, p.name) as "PartnerName", p.tax_code as "TaxCode", coalesce(l.description, v.description) as "Description",
-                   l.vat_rate as "VatRate", coalesce(sum(l.vat_base), 0) as "Net", sum(l.amount_vnd) as "Vat", true as "Manual"
+                   l.vat_rate as "VatRate", coalesce(sum(l.vat_base), 0) as "Net", sum(l.amount_vnd) as "Vat", true as "Manual",
+                   bool_or(l.credit_account like '33312%') as "Imported"
             from vouchers v join voucher_lines l on l.voucher_id = v.id
             left join partners p on p.id = coalesce(l.partner_id, v.partner_id)
             where v.company_id = @companyId and v.status = 'posted'
