@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-09 — Lãi chậm trả trên tiền lãi vay
+- Khế ước vay có thêm ô **Lãi chậm trả trên tiền lãi (%/năm)** — tối đa 10%/năm. Tiền lãi đến hạn theo lịch trả nợ mà chưa trả sẽ chịu thêm lãi này
+  cho đến ngày trả, và được cộng vào bút toán **trích lãi vay cuối tháng** (diễn giải ghi rõ số lãi chậm trả).
+- Màn **Lịch trả nợ vay** hiện số **tiền lãi quá hạn** (từ ngày nào, bao nhiêu ngày, lãi chậm trả tháng này) và cột **Lãi còn phải trả** từng kỳ; kỳ đã trả
+  gốc nhưng chưa trả lãi được báo quá hạn. Hộp Trả nợ vay gợi ý số lãi không ít hơn tiền lãi đã đến hạn, và không cộng trùng lãi tháng đã trích.
+- **Dự báo dòng tiền** tính cả tiền lãi vay quá hạn chưa trả.
+
 ## 2026-12-09 — Tự tính thuế TTĐB được khấu trừ của nguyên liệu
 - Hoá đơn mua nguyên liệu chịu TTĐB mua trực tiếp của cơ sở sản xuất trong nước có thêm bảng **TTĐB nguyên liệu (được khấu trừ)**: nhập thuế suất, số thuế
   đã trả tự tính (sửa được). Số này chỉ dùng để khấu trừ, không làm đổi bút toán hay giá kho. Nguyên liệu nhập khẩu dùng số TTĐB đã nộp trên tờ khai như trước.

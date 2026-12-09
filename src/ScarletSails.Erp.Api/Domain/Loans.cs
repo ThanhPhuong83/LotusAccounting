@@ -144,6 +144,38 @@ public static class LoanRules
         return d;
     }
 
+    // ---------------------------------------------------------------- lãi chậm trả trên tiền lãi
+
+    /// <summary>Trần lãi chậm trả trên tiền lãi chậm trả (%/năm) theo quy định cho vay của tổ chức tín dụng.</summary>
+    public const decimal MaxLateInterestRate = 10m;
+
+    /// <summary>
+    /// Tiền lãi theo lịch còn phải trả của từng kỳ (cùng thứ tự với plan): kỳ có hạn trả trước ngày bắt đầu dùng phần mềm coi như đã trả;
+    /// tiền lãi đã trả luỹ kế trừ dần từ kỳ sớm nhất.
+    /// </summary>
+    public static decimal[] InterestLeft(IReadOnlyList<Installment> plan, DateTime companyStart, decimal paid)
+    {
+        var left = new decimal[plan.Count];
+        for (var k = 0; k < plan.Count; k++)
+        {
+            if (plan[k].DueDate.Date < companyStart.Date) continue;
+            var take = Math.Min(plan[k].Interest, Math.Max(0, paid));
+            paid -= take;
+            left[k] = plan[k].Interest - take;
+        }
+        return left;
+    }
+
+    /// <summary>
+    /// Tiền lãi quá hạn tại ngày d: lãi theo lịch của các kỳ có hạn trả trước ngày d (từ ngày dùng phần mềm) trừ tiền lãi đã trả luỹ kế đến hết ngày d
+    /// (trả trong ngày thì ngày đó hết quá hạn). Lãi chậm trả = tổng số này từng ngày × lãi suất chậm trả / 365 (PenaltyInterest).
+    /// </summary>
+    public static decimal OverdueInterestOn(DateTime d, IReadOnlyList<Installment> plan, DateTime companyStart, IReadOnlyList<(DateTime Date, decimal Amount)> paid)
+    {
+        var due = plan.Where(i => i.DueDate.Date < d.Date && i.DueDate.Date >= companyStart.Date).Sum(i => i.Interest);
+        return Math.Max(0, due - paid.Where(p => p.Date.Date <= d.Date).Sum(p => p.Amount));
+    }
+
     /// <summary>Lịch nhập tay → các kỳ (dư nợ đầu / cuối kỳ tính từ số tiền vay trừ gốc luỹ kế).</summary>
     public static List<Installment> FromRows(decimal amount, IEnumerable<ScheduleRow> rows)
     {

@@ -25,6 +25,7 @@ public static class CashRequestLoanEndpoints
         new("amount", "Số tiền vay", FieldType.Decimal),
         new("interest_rate", "Lãi suất (%/năm)", FieldType.Decimal),
         new("overdue_rate", "Lãi suất quá hạn (%/năm)", FieldType.Decimal),
+        new("late_interest_rate", "Lãi chậm trả trên tiền lãi (%/năm)", FieldType.Decimal),
         new("start_date", "Ngày vay", FieldType.Date),
         new("end_date", "Ngày đáo hạn", FieldType.Date),
         new("opening_balance", "Dư nợ gốc đầu kỳ", FieldType.Decimal),
@@ -37,7 +38,7 @@ public static class CashRequestLoanEndpoints
     ],
     """
     select l.id, l.code, l.contract_no, l.lender_id, p.code as lender_code, p.name as lender_name, l.account, l.currency, l.amount, l.interest_rate, l.overdue_rate,
-           l.start_date, l.end_date, l.opening_balance, l.repayment_method, l.term_months, l.payment_day, l.accrue_interest, l.note, l.is_active
+           l.late_interest_rate, l.start_date, l.end_date, l.opening_balance, l.repayment_method, l.term_months, l.payment_day, l.accrue_interest, l.note, l.is_active
     from loan_contracts l left join partners p on p.id = l.lender_id
     where l.company_id = @company_id order by l.code
     """, ValidateLoan);
@@ -308,6 +309,8 @@ public static class CashRequestLoanEndpoints
             throw new ErpException("Lãi suất quá hạn từ 0 đến 1.000%/năm, tối đa 4 số lẻ.");
         if (v.GetValueOrDefault("overdue_rate") is decimal od2 && v["interest_rate"] is decimal ir && od2 < ir)
             throw new ErpException("Lãi suất quá hạn không thấp hơn lãi suất trong hạn.");
+        if (v.GetValueOrDefault("late_interest_rate") is decimal lr && (lr < 0 || lr > LoanRules.MaxLateInterestRate || decimal.Round(lr, 4) != lr))
+            throw new ErpException($"Lãi chậm trả trên tiền lãi từ 0 đến {LoanRules.MaxLateInterestRate:0}%/năm (mức tối đa theo quy định), tối đa 4 số lẻ.");
         v["is_active"] ??= true;
         v["accrue_interest"] ??= true;
         var method = (v.GetValueOrDefault("repayment_method") as string)?.Trim();

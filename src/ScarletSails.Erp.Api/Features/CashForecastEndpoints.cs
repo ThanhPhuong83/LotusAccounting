@@ -59,7 +59,9 @@ public static class CashForecastEndpoints
                 foreach (var d in await LoanScheduleEndpoints.DuesAsync(conn, companyId, asOf))
                     if (overdue || !d.Overdue)
                         items.Add(new("loan", null, d.Code, d.LenderName, d.Seq is int k
-                            ? $"Khế ước {d.Code} kỳ {k}{(d.Overdue ? " (gốc quá hạn)" : "")}: gốc {DebtSettlementEndpoints.Vnd(d.Principal)}{(d.Interest > 0 ? $" + lãi {DebtSettlementEndpoints.Vnd(d.Interest)}" : "")}"
+                            ? $"Khế ước {d.Code} kỳ {k}{(d.Overdue ? " (quá hạn)" : "")}: "
+                              + string.Join(" + ", new[] { d.Principal > 0 ? $"gốc {DebtSettlementEndpoints.Vnd(d.Principal)}" : null,
+                                  d.Interest > 0 ? $"lãi {DebtSettlementEndpoints.Vnd(d.Interest)}" : null }.Where(x => x is not null))
                             : $"Khế ước {d.Code} đáo hạn: gốc {DebtSettlementEndpoints.Vnd(d.Principal)}", d.Due, d.Principal + d.Interest));
             if (includeTaxes ?? true)
             {

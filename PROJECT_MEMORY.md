@@ -324,6 +324,10 @@
   ghi tay ngày 31/12 vẫn vào tạm nộp quý 4 (hạn 30/01) như cũ.
 - Thuế tài nguyên (060): phiếu PK của tờ khai bị khoá như phiếu chi phí lắp ráp (VoucherService.EnsureNotAssemblyCost kiểm cả resource_tax_returns) — thêm loại
   "phiếu tự sinh" mới thì thêm vào hàm này. Lịch nộp thuế: môn bài chỉ đến 2025 (NQ bãi bỏ từ 01/01/2026).
+- Lãi chậm trả trên tiền lãi (075, A4): "tiền lãi đã trả" của khế ước = Nợ 335 / 635 có loan_id với TK đối ứng (contra_account) KHÁC 335 / 635, bỏ TG —
+  bút toán trích lãi (Nợ 635 / Có 335) không tính. Thêm loại chứng từ trả lãi mới thì giữ dòng Nợ 335 / 635 gắn loan_id. Tình trạng kỳ ở lịch trả nợ tính
+  cả tiền lãi (InterestLeft); LoanScheduleEndpoints.InterestAsync trả LoanInterest(Normal, Penalty, Late). DuesAsync (dự báo dòng tiền) đưa cả tiền lãi
+  quá hạn, kể cả khế ước đã trả hết gốc.
 - TTĐB nguyên liệu (074, A3): ở MH KHÔNG nhập khẩu, trade_lines.excise_rate / excise_tax = TTĐB đã trả khi mua trong nước (nằm trong giá, KHÔNG hạch toán,
   không đọc lại khi dựng bút toán — RebuildAsync chỉ dựng SalesTax cho HD / TL); ở MH nhập khẩu = TTĐB đã nộp (Có 3332). Số khấu trừ tính lại mỗi lần
   (ExciseDeductionRules, không lưu lịch sử FIFO) — chỉ lưu bút toán theo tháng ở excise_deductions; phiếu PK đó khoá như phiếu chi phí lắp ráp / thuế tài nguyên.

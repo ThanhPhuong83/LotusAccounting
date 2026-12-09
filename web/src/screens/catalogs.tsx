@@ -226,6 +226,10 @@ export const loanCatalog: CatalogSpec = {
     { key: 'amount', label: 'Số tiền vay theo hợp đồng', type: 'money' },
     { key: 'interest_rate', label: 'Lãi suất (%/năm)', type: 'money' },
     { key: 'overdue_rate', label: 'Lãi suất quá hạn (%/năm)', type: 'money', help: 'Áp dụng cho gốc trả chậm so với lịch; để trống = 150% lãi suất trong hạn.' },
+    {
+      key: 'late_interest_rate', label: 'Lãi chậm trả trên tiền lãi (%/năm)', type: 'money',
+      help: 'Tiền lãi đến hạn theo lịch mà chưa trả chịu thêm lãi này (tối đa 10%/năm); để trống = không tính.',
+    },
     { key: 'opening_balance', label: 'Dư nợ gốc tại ngày bắt đầu dùng phần mềm', type: 'money', help: 'Phần này chia số dư đầu kỳ TK 341 cho từng khế ước.' },
     { key: 'start_date', label: 'Ngày vay', type: 'date' },
     { key: 'end_date', label: 'Ngày đáo hạn', type: 'date' },

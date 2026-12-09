@@ -132,6 +132,32 @@ public class LoanRulesTests
     }
 
     [Fact]
+    public void Late_interest_on_unpaid_scheduled_interest()
+    {
+        // Lãi theo lịch: kỳ 01/01 (trước ngày dùng phần mềm 05/01 — coi như đã trả), 01/02, 01/03, 01/04 mỗi kỳ 1.000.000.
+        var plan = new List<LoanRules.Installment>
+        {
+            new(1, D(1, 1), 0, 0, 900_000, 0), new(2, D(2, 1), 0, 0, 1_000_000, 0), new(3, D(3, 1), 0, 0, 1_000_000, 0), new(4, D(4, 1), 0, 0, 1_000_000, 0),
+        };
+        var start = D(1, 5);
+        List<(DateTime Date, decimal Amount)> paid = [(D(2, 1), 1_000_000m), (D(3, 10), 500_000m)];
+        Assert.Equal(0, LoanRules.OverdueInterestOn(D(2, 2), plan, start, paid));            // trả đúng hạn
+        Assert.Equal(0, LoanRules.OverdueInterestOn(D(3, 1), plan, start, paid));            // ngày đến hạn chưa quá hạn
+        Assert.Equal(1_000_000, LoanRules.OverdueInterestOn(D(3, 2), plan, start, paid));
+        Assert.Equal(500_000, LoanRules.OverdueInterestOn(D(3, 10), plan, start, paid));     // trả một phần trong ngày
+        Assert.Equal(1_500_000, LoanRules.OverdueInterestOn(D(4, 2), plan, start, paid));
+        // Lãi chậm trả tháng 3, 10%/năm: (8 ngày × 1.000.000 + 22 ngày × 500.000) × 10% / 365 = 5.205,5.
+        Func<DateTime, decimal> fn = d => LoanRules.OverdueInterestOn(d, plan, start, paid);
+        Assert.Equal(5_205, LoanRules.PenaltyInterest(fn, D(3, 1), D(3, 31), LoanRules.MaxLateInterestRate));
+        Assert.Equal(0, LoanRules.PenaltyInterest(fn, D(3, 1), D(3, 31), 0));
+        Assert.Equal(D(3, 2), LoanRules.OverdueSince(fn, start, D(3, 31)));
+        // Tiền lãi còn phải trả từng kỳ: trừ dần từ kỳ sớm nhất (kỳ trước ngày dùng phần mềm = 0).
+        Assert.Equal([0m, 0m, 500_000m, 1_000_000m], LoanRules.InterestLeft(plan, start, 1_500_000));
+        Assert.Equal([0m, 0m, 0m, 0m], LoanRules.InterestLeft(plan, start, 5_000_000));
+        Assert.Equal([0m, 1_000_000m, 1_000_000m, 1_000_000m], LoanRules.InterestLeft(plan, start, 0));
+    }
+
+    [Fact]
     public void Foreign_currency_schedule_keeps_cents()
     {
         var plan = LoanRules.Schedule(100_000, 6, D(2, 1), 10, null, "bullet", 2);

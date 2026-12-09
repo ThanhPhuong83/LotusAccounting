@@ -214,9 +214,9 @@ if step == "run":
     f3 = fc(includeOverdue=False)
     check(f3["periods"][0]["ar_in"] == 0 and f3["periods"][0]["tax_out"] == 10e6, "bỏ khoản quá hạn: HĐ bán quá hạn ra khỏi, thuế chưa đến hạn vẫn vào")
     f4 = fc(date="2026-05-01")
-    check(f4["periods"][0]["loan_out"] == 10_000_000 + 887_671 + 20_000_000 + 50_000_000 and f4["periods"][0]["tax_out"] == 10e6
-          and any(i["doc"] == "Khế ước K1 kỳ 2 (gốc quá hạn): gốc 10.000.000" for i in f4["items"]),
-          "xem từ 01/05: K1 kỳ 2, 3 chưa trả → gốc quá hạn 20 tr vào kỳ đầu; K2 quá đáo hạn 50 tr cũng vào")
+    check(f4["periods"][0]["loan_out"] == 10_000_000 + 887_671 + 20_000_000 + 1_012_603 + 1_019_178 + 50_000_000 and f4["periods"][0]["tax_out"] == 10e6
+          and any(i["doc"] == "Khế ước K1 kỳ 2 (quá hạn): gốc 10.000.000 + lãi 1.012.603" for i in f4["items"]),
+          "xem từ 01/05: K1 kỳ 2, 3 chưa trả → gốc 20 tr + tiền lãi quá hạn vào kỳ đầu; K2 quá đáo hạn 50 tr cũng vào")
 
 elif step == "clean":
     cid = st.get("cid")

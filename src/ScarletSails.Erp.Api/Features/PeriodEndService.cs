@@ -440,7 +440,8 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 var monthStart = new DateTime(y, m, 1);
                 var ids = (await conn.QueryAsync<int>("""
                     select id from loan_contracts
-                    where company_id = @companyId and accrue_interest and (interest_rate > 0 or coalesce(overdue_rate, 0) > 0) order by code
+                    where company_id = @companyId and accrue_interest
+                      and (interest_rate > 0 or coalesce(overdue_rate, 0) > 0 or coalesce(late_interest_rate, 0) > 0) order by code
                     """, new { companyId }, tx)).ToList();
                 var booked = (await conn.QueryAsync<(int LoanId, decimal Vnd, decimal Fc)>("""
                     select loan_id, sum(debit - credit), sum(debit_fc - credit_fc) from ledger_entries
@@ -449,14 +450,14 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                     group by 1
                     """, new { companyId, monthStart, end, exclude }, tx)).ToDictionary(x => x.LoanId);
                 lines = [];
-                decimal penaltyTotal = 0;
+                decimal penaltyTotal = 0, lateTotal = 0;
                 foreach (var id in ids)
                 {
                     var l = await LoanScheduleEndpoints.LoadAsync(conn, companyId, id, tx);
                     var from = monthStart < l.CompanyStart ? l.CompanyStart : monthStart;
                     if (from > end) continue;
-                    var (normal, penalty) = await LoanScheduleEndpoints.InterestAsync(conn, companyId, l, from, end, tx);
-                    var interest = normal + penalty;
+                    var li = await LoanScheduleEndpoints.InterestAsync(conn, companyId, l, from, end, tx);
+                    var (penalty, late, interest) = (li.Penalty, li.Late, li.Total);
                     var b = booked.GetValueOrDefault(id);
                     var already = l.Foreign ? b.Fc : b.Vnd;
                     string Amt(decimal v) => l.Foreign ? $"{v.ToString("#,0.##", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))} {l.Currency}" : FinancialReports.Fmt(v);
@@ -464,8 +465,12 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                         notes.Add($"{l.Code}: lãi tháng {Amt(interest)}, đã ghi chi phí {Amt(already)} trong tháng — trích phần còn lại.");
                     var accrue = interest - already;
                     if (accrue <= 0) continue;
-                    var desc = $"Trích lãi vay {l.Code} tháng {m:00}/{y}" + (penalty > 0 ? $" (gồm lãi quá hạn {Amt(penalty)})" : "");
+                    var extra = new List<string>();
+                    if (penalty > 0) extra.Add($"lãi quá hạn {Amt(penalty)}");
+                    if (late > 0) extra.Add($"lãi chậm trả trên tiền lãi {Amt(late)}");
+                    var desc = $"Trích lãi vay {l.Code} tháng {m:00}/{y}" + (extra.Count > 0 ? $" (gồm {string.Join(", ", extra)})" : "");
                     penaltyTotal += penalty;
+                    lateTotal += late;
                     if (!l.Foreign)
                     {
                         lines.Add(new GenLine("635", "335", accrue, desc, LoanId: l.Id));
@@ -481,7 +486,8 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 }
                 notes.Insert(0, lines.Count == 0 ? "Không có lãi vay cần trích (khế ước đang bật trích lãi, có lãi suất, còn dư nợ)."
                     : $"{lines.Count} khế ước: lãi = dư nợ gốc từng ngày × lãi suất năm / 365"
-                      + (penaltyTotal > 0 ? "; gốc quá hạn tính thêm phần chênh lãi suất quá hạn." : "."));
+                      + (penaltyTotal > 0 ? "; gốc quá hạn tính thêm phần chênh lãi suất quá hạn" : "")
+                      + (lateTotal > 0 ? "; tiền lãi đến hạn chưa trả tính lãi chậm trả" : "") + ".");
                 break;
             }
             case "vat-offset":

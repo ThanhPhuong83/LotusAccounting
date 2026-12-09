@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP-GAPS A4: lãi chậm trả trên tiền lãi khế ước vay (≤ 10%/năm)
+- Migration `075_loan_late_interest.sql`: `loan_contracts.late_interest_rate` (%/năm, 0–10, trống = không tính). Danh mục khế ước có ô "Lãi chậm trả trên
+  tiền lãi"; kiểm 0–10%, tối đa 4 số lẻ (`LoanRules.MaxLateInterestRate`).
+- `LoanRules.OverdueInterestOn` (tiền lãi theo lịch của các kỳ có hạn trước ngày d, từ ngày dùng phần mềm, trừ tiền lãi đã trả luỹ kế đến hết ngày d) +
+  `InterestLeft` (tiền lãi còn phải trả từng kỳ, trừ dần từ kỳ sớm nhất). Tiền lãi đã trả = Nợ 335 / 635 của khế ước có TK đối ứng khác 335 / 635 (bút toán
+  trích lãi không tính), bỏ đánh giá tỷ giá (`InterestPaidAsync`). Lãi chậm trả = tổng tiền lãi quá hạn từng ngày × lãi suất / 365 (dùng lại `PenaltyInterest`).
+- `InterestAsync` trả `LoanInterest(Normal, Penalty, Late)`; trích lãi vay cuối tháng (LV) cộng lãi chậm trả, diễn giải "(gồm …, lãi chậm trả trên tiền lãi X)",
+  khế ước chỉ có lãi chậm trả cũng được xét.
+- Lịch trả nợ: cột "Lãi còn phải trả" từng kỳ; tình trạng tính cả tiền lãi (kỳ đã trả gốc nhưng chưa trả lãi → Quá hạn; kỳ chưa đến hạn không còn hiện
+  "Đã trả" chỉ vì gốc = 0 như vay trả gốc cuối kỳ); `overdue_interest` / từ ngày / số ngày, `month_late`, `interest_due` (gợi ý số lãi trả nợ), cảnh báo
+  tiền lãi chưa trả (+ nhắc khai lãi chậm trả nếu khế ước chưa khai). Sửa thêm: gợi ý lãi khi trả nợ không cộng trùng lãi tháng đã trích (`month_booked`).
+- Dự báo dòng tiền: kỳ quá hạn gồm cả tiền lãi theo lịch chưa trả (cả khi đã trả hết gốc); kỳ tới lấy tiền lãi chưa trả trước; nhãn "(quá hạn)" thay
+  "(gốc quá hạn)". t046 cập nhật kỳ vọng (từ 01/05: + lãi kỳ 2, 3 chưa trả).
+- Web: màn Lịch trả nợ vay có thẻ "Tiền lãi quá hạn" (từ ngày, số ngày, lãi chậm trả tháng này), dòng tiêu đề ghi lãi chậm trả, thẻ lãi đã trích tách phần
+  đã ghi chi phí; danh mục khế ước có ô mới.
+- Kiểm thử: `dotnet test` 431/431 (+ `Late_interest_on_unpaid_scheduled_interest`); `npx tsc -b` sạch; live `tests/live/t093.py` mới (lãi chậm trả 10,5% / âm /
+  5 số lẻ bị chặn; lịch ngân hàng 3 kỳ: trả gốc đúng hạn, lãi chậm → 09/02 tiền lãi quá hạn 1,2 tr 8 ngày, lãi chậm trả 2.630; trả 700.000 → 28/02 còn 500.000,
+  lãi chậm trả 5.233; L2 không khai → chỉ cảnh báo; dự báo dòng tiền có tiền lãi quá hạn; LV tháng 02 = 736.438 + 5.233; trả đủ → hết quá hạn, kỳ 1–2 đã trả,
+  LV tháng 03 không còn lãi chậm trả) đạt; t079, t046, t025 chạy lại đạt; đã dọn về mốc (dọn tay, không xoá nhật ký). Ảnh `tests/live/ui/erp-096-shot.js`.
+
 ## 2026-12-09 — Claude — ERP-GAPS A3: thuế TTĐB được khấu trừ của nguyên liệu tự lên tờ khai 01/TTĐB
 - TTĐB nguyên liệu mua trong nước (mua trực tiếp của cơ sở sản xuất): dòng hoá đơn mua không nhập khẩu nay lưu `trade_lines.excise_rate` / `excise_tax`
   (`SalesTaxRules.Material`: số nhập tay hoặc giá chưa GTGT × TS / (100 + TS), không vượt giá mua) — chỉ để khấu trừ, KHÔNG hạch toán (giá kho giữ nguyên).
