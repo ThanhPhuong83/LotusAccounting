@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: khế ước vay — lãi quá hạn, khế ước ngoại tệ
+- Migration `062_loan_overdue_fx.sql`: loan_contracts.overdue_rate.
+- `Domain/Loans.cs`: Interest / Schedule / ValidateRows nhận số lẻ loại tiền; OverdueRate (150%), Surcharge, OverdueOn, BalanceOn, PenaltyInterest, OverdueFunc
+  (lịch / đáo hạn), OverdueSince + test.
+- `LoanScheduleEndpoints`: Loan thêm OverdueRate, Decimals, Foreign, RepaidBefore; PositionAsync theo nguyên tệ (Có / Nợ nguyên tệ TK 341, 335 cùng loại tiền);
+  ChangesAsync, InterestAsync (trong hạn + quá hạn), RateAsync; lịch trả nợ trả month_penalty, overdue_since / days, rate, outstanding_vnd; trả nợ ngoại tệ
+  (1112 / 1122, tỷ giá); DuesAsync gồm khế ước ngoại tệ quy đổi.
+- `PeriodEndService` loan-interest: dùng InterestAsync (cộng lãi quá hạn), khế ước ngoại tệ: lãi nguyên tệ × tỷ giá cuối tháng, GenLine.AmountFc → TagLedgerCurrency
+  ghi loại tiền + nguyên tệ (gọi cho mọi bước có dòng mang loại tiền); bước fx thêm 335. `VoucherService`: dòng 341 của khế ước ngoại tệ phải cùng loại tiền.
+- `CashRequestLoanEndpoints`: LoanSpec thêm overdue_rate, ValidateLoan (loại tiền, vàng, số lẻ, lãi quá hạn ≥ lãi trong hạn); báo cáo tiền vay theo nguyên tệ
+  (opening / drawn / repaid / closing_fc, tỷ giá đầu kỳ từ số dư đầu, VND cuối kỳ quy đổi, fx_diff).
+- Web: catalogs (loại tiền, lãi suất quá hạn, cột loại tiền), LoanScheduleScreen (số theo nguyên tệ, KPI gốc quá hạn / lãi quá hạn, trả nợ ngoại tệ có tỷ giá,
+  lọc TK 1112 / 1122 + TK ngân hàng cùng loại tiền), báo cáo tiền vay (loại tiền, dư nợ nguyên tệ, chênh lệch tỷ giá).
+- Kiểm thử: `dotnet test` 329/329 (+5); `npx tsc -b` sạch. t079 (26 kiểm tra): danh mục chặn vàng / số lẻ / lãi quá hạn thấp; khế ước VND quá hạn kỳ 1 → lãi
+  quá hạn 213.699 (13 ngày), LV tháng 02 = 11.046.575 + 213.699; khế ước USD: giải ngân VND bị chặn, lãi tháng 460,27 USD × 25.500 vào 335 có nguyên tệ; trả nợ
+  1122 USD 25.600 (gốc 10.000 + lãi trừ 335); đánh giá tỷ giá tháng 03: 335 thực hiện 46.027, 3411 lỗ 29 tr; báo cáo tiền vay USD 90.000 = 2.313 tr.
+  Chạy lại t008, t025, t045–t054, t064–t066 đạt. Ảnh `w80-*.png`. Đã dọn.
+
 ## 2026-12-09 — Claude — ERP: tách hạn chênh lệch quyết toán TNDN (thuế khác — phần 4)
 - Migration `061_cit_settlement.sql`: cit_settlements (company, year unique, voucher_id → vouchers on delete cascade, amount).
 - `TaxDebtRules.CitSettlementDue(year)` (31/03 năm sau) + test. `TaxCitAnnualEndpoints`: POST /tax/cit-annual/settle (D − recorded, PK 31/12, chặn khi đã

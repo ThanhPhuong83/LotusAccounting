@@ -7,38 +7,80 @@ namespace ScarletSails.Erp.Api.Features;
 public sealed record LoanScheduleRowInput(DateTime DueDate, decimal Principal, decimal Interest, string? Note);
 public sealed record LoanScheduleRowsInput(List<LoanScheduleRowInput>? Rows);
 
-public sealed record LoanRepayInput(DateTime Date, decimal? Principal, decimal? Interest, string? CashAccount, int? BankAccountId, string? Description);
+/// <param name="Rate">Khế ước ngoại tệ: tỷ giá của chứng từ trả nợ (trống = tỷ giá trong danh mục tại ngày trả).</param>
+public sealed record LoanRepayInput(DateTime Date, decimal? Principal, decimal? Interest, string? CashAccount, int? BankAccountId, string? Description,
+    decimal? Rate = null);
 
 /// <summary>
 /// Lịch trả nợ khế ước vay (theo cách trả gốc khai ở khế ước) đối chiếu với số đã trả thực tế trên sổ; trả nợ gốc + lãi một bấm
-/// (Nợ 341 / Nợ 335 phần lãi đã trích, phần còn lại Nợ 635 / Có 111, 112).
+/// (Nợ 341 / Nợ 335 phần lãi đã trích, phần còn lại Nợ 635 / Có 111, 112). Khế ước ngoại tệ: mọi số theo nguyên tệ (dư nợ = Có − Nợ nguyên tệ TK 341
+/// của khế ước), trả nợ bằng chứng từ ngoại tệ (1112 / 1122). Lãi quá hạn: gốc quá hạn theo lịch × (lãi suất quá hạn − lãi suất trong hạn).
 /// </summary>
 public static class LoanScheduleEndpoints
 {
+    /// <param name="Decimals">Số lẻ của loại tiền khế ước.</param>
     internal sealed record Loan(int Id, string Code, string? ContractNo, string? LenderName, string Account, string Currency, decimal Amount, decimal InterestRate,
-        DateTime? StartDate, DateTime? EndDate, decimal OpeningBalance, string RepaymentMethod, int? TermMonths, int? PaymentDay, bool AccrueInterest, DateTime CompanyStart);
+        DateTime? StartDate, DateTime? EndDate, decimal OpeningBalance, string RepaymentMethod, int? TermMonths, int? PaymentDay, bool AccrueInterest, DateTime CompanyStart,
+        decimal? OverdueRate, int Decimals)
+    {
+        public bool Foreign => Currency != "VND";
+        /// <summary>Gốc đã trả trước ngày bắt đầu dùng phần mềm (số vay − dư nợ đầu kỳ) khi khế ước vay trước ngày đó.</summary>
+        public decimal RepaidBefore => StartDate is DateTime s && s < CompanyStart ? Math.Max(0, Amount - OpeningBalance) : 0;
+    }
 
+    /// <summary>Số theo loại tiền khế ước (khế ước VND: VND); InterestExpense luôn VND.</summary>
     internal sealed record Position(decimal Outstanding, decimal Drawn, decimal Repaid, decimal InterestExpense, decimal Accrued);
 
-    private static async Task<Loan> LoadAsync(System.Data.IDbConnection conn, int companyId, int id, System.Data.IDbTransaction? tx = null)
+    internal static async Task<Loan> LoadAsync(System.Data.IDbConnection conn, int companyId, int id, System.Data.IDbTransaction? tx = null)
         => await conn.QuerySingleOrDefaultAsync<Loan>("""
             select l.id as "Id", l.code as "Code", l.contract_no as "ContractNo", p.name as "LenderName", l.account as "Account", trim(l.currency) as "Currency",
                    l.amount as "Amount", l.interest_rate as "InterestRate", l.start_date::timestamp as "StartDate", l.end_date::timestamp as "EndDate",
                    l.opening_balance as "OpeningBalance", l.repayment_method as "RepaymentMethod", l.term_months as "TermMonths", l.payment_day as "PaymentDay",
-                   l.accrue_interest as "AccrueInterest", c.start_date::timestamp as "CompanyStart"
+                   l.accrue_interest as "AccrueInterest", c.start_date::timestamp as "CompanyStart", l.overdue_rate as "OverdueRate",
+                   coalesce((select cu.decimals::int from currencies cu where cu.code = l.currency), 0) as "Decimals"
             from loan_contracts l join companies c on c.id = l.company_id left join partners p on p.id = l.lender_id
             where l.company_id = @companyId and l.id = @id
             """, new { companyId, id }, tx) ?? throw new ErpException("Không tìm thấy khế ước vay.", 404);
 
     internal static async Task<Position> PositionAsync(System.Data.IDbConnection conn, int companyId, Loan l, DateTime asOf, System.Data.IDbTransaction? tx = null)
     {
+        // Khế ước ngoại tệ: cột nguyên tệ của các dòng cùng loại tiền (dòng VND thuần như đánh giá tỷ giá không đổi dư nợ nguyên tệ).
         var p = await conn.QuerySingleAsync<(decimal Drawn, decimal Repaid, decimal Expense, decimal Accrued)>("""
-            select coalesce(sum(credit) filter (where account like '341%'), 0), coalesce(sum(debit) filter (where account like '341%'), 0),
-                   coalesce(sum(debit - credit) filter (where account like '635%'), 0), coalesce(sum(credit - debit) filter (where account like '335%'), 0)
+            select coalesce(sum(case when @fx then credit_fc else credit end) filter (where account like '341%' and (not @fx or trim(currency) = @cur)), 0),
+                   coalesce(sum(case when @fx then debit_fc else debit end) filter (where account like '341%' and (not @fx or trim(currency) = @cur)), 0),
+                   coalesce(sum(debit - credit) filter (where account like '635%'), 0),
+                   coalesce(sum(case when @fx then credit_fc - debit_fc else credit - debit end) filter (where account like '335%' and (not @fx or trim(currency) = @cur)), 0)
             from ledger_entries where company_id = @companyId and loan_id = @id and posting_date <= @asOf::date
-            """, new { companyId, id = l.Id, asOf = asOf.Date }, tx);
+            """, new { companyId, id = l.Id, asOf = asOf.Date, fx = l.Foreign, cur = l.Currency }, tx);
         return new Position(l.OpeningBalance + p.Drawn - p.Repaid, p.Drawn, p.Repaid, p.Expense, p.Accrued);
     }
+
+    /// <summary>Giải ngân (+) / trả gốc (−) theo ngày, theo loại tiền khế ước.</summary>
+    internal static async Task<List<(DateTime Date, decimal Change)>> ChangesAsync(System.Data.IDbConnection conn, int companyId, Loan l, DateTime upTo,
+        System.Data.IDbTransaction? tx = null)
+        => (await conn.QueryAsync<(DateTime Date, decimal Change)>("""
+            select posting_date::timestamp, sum(case when @fx then credit_fc - debit_fc else credit - debit end) from ledger_entries
+            where company_id = @companyId and loan_id = @id and account like '341%' and posting_date <= @upTo::date and (not @fx or trim(currency) = @cur)
+            group by 1 having sum(case when @fx then credit_fc - debit_fc else credit - debit end) <> 0 order by 1
+            """, new { companyId, id = l.Id, upTo = upTo.Date, fx = l.Foreign, cur = l.Currency }, tx)).ToList();
+
+    /// <summary>Lãi trong hạn + lãi quá hạn (phần chênh) của khoảng [from, to] theo loại tiền khế ước.</summary>
+    internal static async Task<(decimal Normal, decimal Penalty)> InterestAsync(System.Data.IDbConnection conn, int companyId, Loan l, DateTime from, DateTime to,
+        System.Data.IDbTransaction? tx = null)
+    {
+        if (to < from) return (0, 0);
+        var changes = await ChangesAsync(conn, companyId, l, to, tx);
+        var normal = LoanRules.Interest(l.OpeningBalance, changes, from, to, l.InterestRate, l.Decimals);
+        var surcharge = LoanRules.Surcharge(l.InterestRate, l.OverdueRate);
+        if (surcharge <= 0) return (normal, 0);
+        var plan = await PlanAsync(conn, l, tx);
+        var overdue = LoanRules.OverdueFunc(plan, l.EndDate, l.OpeningBalance, l.RepaidBefore, changes);
+        return (normal, LoanRules.PenaltyInterest(overdue, from, to, surcharge, l.Decimals));
+    }
+
+    /// <summary>Tỷ giá trong danh mục tại ngày (khế ước VND: 1).</summary>
+    internal static async Task<decimal?> RateAsync(System.Data.IDbConnection conn, Loan l, DateTime date, System.Data.IDbTransaction? tx = null)
+        => l.Foreign ? await CashCountEndpoints.DayRate(conn, tx, l.Currency, date) : 1m;
 
     internal static async Task<List<LoanRules.ScheduleRow>> RowsAsync(System.Data.IDbConnection conn, int loanId, System.Data.IDbTransaction? tx = null)
         => (await conn.QueryAsync<LoanRules.ScheduleRow>("""
@@ -47,43 +89,46 @@ public static class LoanScheduleEndpoints
             """, new { loanId }, tx)).ToList();
 
     /// <summary>Lịch trả nợ của khế ước: theo ngân hàng (custom) hoặc theo công thức; thiếu thông tin → rỗng.</summary>
-    internal static async Task<List<LoanRules.Installment>> PlanAsync(System.Data.IDbConnection conn, Loan l)
+    internal static async Task<List<LoanRules.Installment>> PlanAsync(System.Data.IDbConnection conn, Loan l, System.Data.IDbTransaction? tx = null)
     {
-        if (l.RepaymentMethod == "custom") return LoanRules.FromRows(l.Amount, await RowsAsync(conn, l.Id));
+        if (l.RepaymentMethod == "custom") return LoanRules.FromRows(l.Amount, await RowsAsync(conn, l.Id, tx));
         return l.RepaymentMethod != "none" && l.Amount > 0 && l.StartDate is DateTime sd && l.TermMonths is int tm
-            ? LoanRules.Schedule(l.Amount, l.InterestRate, sd, tm, l.PaymentDay, l.RepaymentMethod) : [];
+            ? LoanRules.Schedule(l.Amount, l.InterestRate, sd, tm, l.PaymentDay, l.RepaymentMethod, l.Decimals) : [];
     }
 
     internal sealed record LoanDue(int LoanId, string Code, string? LenderName, int? Seq, DateTime Due, decimal Principal, decimal Interest, bool Overdue);
 
     /// <summary>
-    /// Khoản trả nợ vay còn phải trả tính từ ngày asOf (khế ước VND đang dùng còn dư nợ): theo lịch — gốc còn thiếu của kỳ đã quá hạn, gốc + lãi
-    /// dự kiến của các kỳ tới; khế ước chưa khai cách trả nợ → toàn bộ dư nợ gốc vào ngày đáo hạn.
+    /// Khoản trả nợ vay còn phải trả tính từ ngày asOf (khế ước đang dùng còn dư nợ, VND): theo lịch — gốc còn thiếu của kỳ đã quá hạn, gốc + lãi
+    /// dự kiến của các kỳ tới; khế ước chưa khai cách trả nợ → toàn bộ dư nợ gốc vào ngày đáo hạn. Khế ước ngoại tệ quy đổi theo tỷ giá danh mục
+    /// tại ngày asOf (chưa có tỷ giá → bỏ qua).
     /// </summary>
     internal static async Task<List<LoanDue>> DuesAsync(System.Data.IDbConnection conn, int companyId, DateTime asOf)
     {
         var list = new List<LoanDue>();
         var ids = await conn.QueryAsync<int>(
-            "select id from loan_contracts where company_id = @companyId and is_active and trim(currency) = 'VND' order by code", new { companyId });
+            "select id from loan_contracts where company_id = @companyId and is_active order by code", new { companyId });
         foreach (var id in ids)
         {
             var l = await LoadAsync(conn, companyId, id);
             var pos = await PositionAsync(conn, companyId, l, asOf);
             if (pos.Outstanding <= 0) continue;
+            if (await RateAsync(conn, l, asOf) is not decimal rate) continue;
+            decimal V(decimal x) => decimal.Round(x * rate, 0, MidpointRounding.AwayFromZero);
             var plan = await PlanAsync(conn, l);
             if (plan.Count == 0)
             {
-                if (l.EndDate is DateTime e) list.Add(new(l.Id, l.Code, l.LenderName, null, e, pos.Outstanding, 0, e < asOf.Date));
+                if (l.EndDate is DateTime e) list.Add(new(l.Id, l.Code, l.LenderName, null, e, V(pos.Outstanding), 0, e < asOf.Date));
                 continue;
             }
-            var repaid = (l.StartDate is DateTime s && s < l.CompanyStart ? Math.Max(0, l.Amount - l.OpeningBalance) : 0) + pos.Repaid;
+            var repaid = l.RepaidBefore + pos.Repaid;
             decimal cum = 0;
             foreach (var i in plan)
             {
                 cum += i.Principal;
                 var left = Math.Max(0, Math.Min(i.Principal, cum - repaid));
-                if (i.DueDate < asOf.Date) { if (left > 0) list.Add(new(l.Id, l.Code, l.LenderName, i.Seq, i.DueDate, left, 0, true)); }
-                else if (left + i.Interest > 0) list.Add(new(l.Id, l.Code, l.LenderName, i.Seq, i.DueDate, left, i.Interest, false));
+                if (i.DueDate < asOf.Date) { if (left > 0) list.Add(new(l.Id, l.Code, l.LenderName, i.Seq, i.DueDate, V(left), 0, true)); }
+                else if (left + i.Interest > 0) list.Add(new(l.Id, l.Code, l.LenderName, i.Seq, i.DueDate, V(left), V(i.Interest), false));
             }
         }
         return list;
@@ -102,6 +147,7 @@ public static class LoanScheduleEndpoints
             var pos = await PositionAsync(conn, companyId, l, date);
             var warnings = new List<string>();
             var plan = await PlanAsync(conn, l);
+            string Money(decimal v) => l.Foreign ? $"{v.ToString("#,0.##", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))} {l.Currency}" : DebtSettlementEndpoints.Vnd(v);
             if (l.RepaymentMethod == "none")
                 warnings.Add("Khế ước chưa khai cách trả nợ gốc — chọn ở danh mục Khế ước vay, hoặc nhập lịch theo ngân hàng.");
             else if (l.RepaymentMethod == "custom" && plan.Count == 0)
@@ -109,11 +155,10 @@ public static class LoanScheduleEndpoints
             else if (plan.Count == 0)
                 warnings.Add("Cần khai số tiền vay, ngày vay và số tháng vay để lập lịch trả nợ.");
             if (l.RepaymentMethod == "custom" && plan.Count > 0 && plan.Sum(i => i.Principal) != l.Amount)
-                warnings.Add($"Tổng gốc theo lịch ngân hàng {DebtSettlementEndpoints.Vnd(plan.Sum(i => i.Principal))} khác số tiền vay trên khế ước {DebtSettlementEndpoints.Vnd(l.Amount)}.");
+                warnings.Add($"Tổng gốc theo lịch ngân hàng {Money(plan.Sum(i => i.Principal))} khác số tiền vay trên khế ước {Money(l.Amount)}.");
 
             // Gốc đã trả luỹ kế = trả trên sổ + phần đã trả trước ngày bắt đầu dùng phần mềm (số vay − dư nợ đầu kỳ).
-            var before = l.StartDate is DateTime s && s < l.CompanyStart ? Math.Max(0, l.Amount - l.OpeningBalance) : 0;
-            var repaid = before + pos.Repaid;
+            var repaid = l.RepaidBefore + pos.Repaid;
             decimal cum = 0;
             var rows = plan.Select(i =>
             {
@@ -127,21 +172,23 @@ public static class LoanScheduleEndpoints
                 };
             }).ToList();
             var overdue = LoanRules.OverduePrincipal(plan, repaid, date);
-            if (overdue > 0) warnings.Add($"Gốc quá hạn theo lịch: {DebtSettlementEndpoints.Vnd(overdue)} — kiểm tra đã ghi trả nợ đúng khế ước chưa.");
+            if (overdue > 0) warnings.Add($"Gốc quá hạn theo lịch: {Money(overdue)} — kiểm tra đã ghi trả nợ đúng khế ước chưa; gốc quá hạn chịu lãi quá hạn "
+                                          + $"{LoanRules.OverdueRate(l.InterestRate, l.OverdueRate):0.##}%/năm.");
             var next = rows.FirstOrDefault(r => r.status is "upcoming" or "partial");
             if (l.EndDate is DateTime e && e < date && pos.Outstanding > 0)
-                warnings.Add($"Khế ước đã quá ngày đáo hạn {e:dd'/'MM'/'yyyy} mà còn dư nợ {DebtSettlementEndpoints.Vnd(pos.Outstanding)}.");
+                warnings.Add($"Khế ước đã quá ngày đáo hạn {e:dd'/'MM'/'yyyy} mà còn dư nợ {Money(pos.Outstanding)}.");
             var planEnd = plan.Count > 0 ? plan[^1].DueDate : (DateTime?)null;
             if (planEnd is DateTime pe && l.EndDate is DateTime ed && pe.Date != ed.Date)
                 warnings.Add($"Kỳ trả cuối theo lịch ({pe:dd'/'MM'/'yyyy}) khác ngày đáo hạn trên khế ước ({ed:dd'/'MM'/'yyyy}).");
-            // Lãi tạm tính từ đầu tháng đến ngày xem (chưa trích).
+            // Lãi tạm tính từ đầu tháng đến ngày xem (chưa trích): lãi trong hạn + lãi quá hạn (phần chênh trên gốc quá hạn).
             var monthStart = new DateTime(date.Year, date.Month, 1);
-            var moves = await conn.QueryAsync<(DateTime Date, decimal Change)>("""
-                select posting_date::timestamp, sum(credit - debit) from ledger_entries
-                where company_id = @companyId and loan_id = @id and account like '341%' and posting_date <= @date::date group by 1
-                """, new { companyId, id, date });
             var from = monthStart < l.CompanyStart ? l.CompanyStart : monthStart;
-            var monthInterest = l.Currency == "VND" ? LoanRules.Interest(l.OpeningBalance, moves, from, date, l.InterestRate) : 0;
+            var (monthInterest, monthPenalty) = await InterestAsync(conn, companyId, l, from, date);
+            var changes = await ChangesAsync(conn, companyId, l, date);
+            var overdueFn = LoanRules.OverdueFunc(plan, l.EndDate, l.OpeningBalance, l.RepaidBefore, changes);
+            var since = LoanRules.OverdueSince(overdueFn, l.CompanyStart, date);
+            var rate = await RateAsync(conn, l, date);
+            if (l.Foreign && rate is null) warnings.Add($"Chưa có tỷ giá {l.Currency} đến ngày {date:dd'/'MM'/'yyyy} — số quy đổi VND để trống.");
 
             return Results.Ok(new
             {
@@ -149,11 +196,14 @@ public static class LoanScheduleEndpoints
                 {
                     id = l.Id, code = l.Code, contract_no = l.ContractNo, lender_name = l.LenderName, account = l.Account, currency = l.Currency, amount = l.Amount,
                     interest_rate = l.InterestRate, start_date = l.StartDate, end_date = l.EndDate, repayment_method = l.RepaymentMethod, term_months = l.TermMonths,
-                    payment_day = l.PaymentDay, accrue_interest = l.AccrueInterest,
+                    payment_day = l.PaymentDay, accrue_interest = l.AccrueInterest, decimals = l.Decimals,
+                    overdue_rate = LoanRules.OverdueRate(l.InterestRate, l.OverdueRate), overdue_rate_set = l.OverdueRate is not null,
                 },
                 as_of = date,
                 outstanding = pos.Outstanding, drawn = pos.Drawn, repaid, interest_expense = pos.InterestExpense, accrued_interest = pos.Accrued,
-                month_interest = monthInterest, overdue_principal = overdue,
+                month_interest = monthInterest, month_penalty = monthPenalty, overdue_principal = overdue,
+                overdue_now = overdueFn(date), overdue_since = since, overdue_days = since is DateTime sd2 ? (date - sd2).Days + 1 : 0,
+                rate, outstanding_vnd = rate is decimal r2 ? decimal.Round(pos.Outstanding * r2, 0, MidpointRounding.AwayFromZero) : (decimal?)null,
                 next = next is null ? null : new { next.seq, next.due_date, principal = next.principal_left, next.interest },
                 plan_total = new { principal = plan.Sum(i => i.Principal), interest = plan.Sum(i => i.Interest) },
                 rows, warnings,
@@ -168,7 +218,7 @@ public static class LoanScheduleEndpoints
             var rows = await RowsAsync(conn, id);
             var method = formula is "bullet" or "equal_principal" or "annuity" ? formula : l.RepaymentMethod is "bullet" or "equal_principal" or "annuity" ? l.RepaymentMethod : "equal_principal";
             var generated = l.Amount > 0 && l.StartDate is DateTime sd && l.TermMonths is int tm
-                ? LoanRules.Schedule(l.Amount, l.InterestRate, sd, tm, l.PaymentDay, method) : [];
+                ? LoanRules.Schedule(l.Amount, l.InterestRate, sd, tm, l.PaymentDay, method, l.Decimals) : [];
             return Results.Ok(new
             {
                 loan = new { id = l.Id, code = l.Code, amount = l.Amount, repayment_method = l.RepaymentMethod, start_date = l.StartDate, term_months = l.TermMonths },
@@ -183,10 +233,10 @@ public static class LoanScheduleEndpoints
             var companyId = ctx.CompanyId();
             var rows = (i.Rows ?? []).Select(r => new LoanRules.ScheduleRow(r.DueDate.Date, r.Principal, r.Interest,
                 string.IsNullOrWhiteSpace(r.Note) ? null : r.Note.Trim()[..Math.Min(r.Note.Trim().Length, 200)])).ToList();
-            if (rows.Count > 0 && LoanRules.ValidateRows(rows) is string err) throw new ErpException(err);
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             var l = await LoadAsync(conn, companyId, id, tx);
+            if (rows.Count > 0 && LoanRules.ValidateRows(rows, l.Decimals) is string err) throw new ErpException(err);
             await conn.ExecuteAsync("delete from loan_schedule_rows where loan_id = @id", new { id }, tx);
             var seq = 0;
             foreach (var r in rows)
@@ -208,7 +258,6 @@ public static class LoanScheduleEndpoints
             var interest = i.Interest ?? 0;
             if (principal < 0 || interest < 0) throw new ErpException("Số tiền không được âm.");
             if (principal + interest <= 0) throw new ErpException("Nhập số gốc hoặc số lãi trả.");
-            if (decimal.Round(principal, 0) != principal || decimal.Round(interest, 0) != interest) throw new ErpException("Số tiền VND không có số lẻ.");
             var cash = (i.CashAccount ?? "").Trim();
             if (!cash.StartsWith("111") && !cash.StartsWith("112")) throw new ErpException("TK tiền phải là 111x (tiền mặt) hoặc 112x (ngân hàng).");
             var bank = cash.StartsWith("112");
@@ -218,10 +267,22 @@ public static class LoanScheduleEndpoints
             await using var tx = await conn.BeginTransactionAsync();
             await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('loan:' || @id))", new { id }, tx);
             var l = await LoadAsync(conn, companyId, id, tx);
-            if (l.Currency != "VND") throw new ErpException("Khế ước ngoại tệ: lập giấy báo nợ / phiếu chi bằng ngoại tệ ở phân hệ Tiền.");
+            if (decimal.Round(principal, l.Decimals) != principal || decimal.Round(interest, l.Decimals) != interest)
+                throw new ErpException(l.Foreign ? $"Số tiền {l.Currency} tối đa {l.Decimals} số lẻ." : "Số tiền VND không có số lẻ.");
+            // Khế ước ngoại tệ: trả bằng tiền ngoại tệ (1112 / 1122) theo tỷ giá chứng từ; chênh lệch tỷ giá xử lý ở bước đánh giá cuối kỳ.
+            decimal rate = 1;
+            if (l.Foreign)
+            {
+                if (!cash.StartsWith("1112") && !cash.StartsWith("1122"))
+                    throw new ErpException($"Khế ước {l.Currency}: trả bằng tiền ngoại tệ — TK 1112 (tiền mặt ngoại tệ) hoặc 1122 (tiền gửi ngoại tệ).");
+                rate = i.Rate ?? await CashCountEndpoints.DayRate(conn, tx, l.Currency, i.Date)
+                    ?? throw new ErpException($"Chưa có tỷ giá {l.Currency} đến ngày {i.Date:dd'/'MM'/'yyyy} — nhập tỷ giá trả nợ.");
+                if (rate <= 0 || decimal.Round(rate, 4) != rate) throw new ErpException("Tỷ giá phải lớn hơn 0, tối đa 4 số lẻ.");
+            }
             var pos = await PositionAsync(conn, companyId, l, i.Date, tx);
+            string Money(decimal v) => l.Foreign ? $"{v.ToString("#,0.##", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))} {l.Currency}" : DebtSettlementEndpoints.Vnd(v);
             if (principal > pos.Outstanding)
-                throw new ErpException($"Dư nợ gốc khế ước {l.Code} đến ngày {i.Date:dd'/'MM'/'yyyy} chỉ còn {DebtSettlementEndpoints.Vnd(pos.Outstanding)}.");
+                throw new ErpException($"Dư nợ gốc khế ước {l.Code} đến ngày {i.Date:dd'/'MM'/'yyyy} chỉ còn {Money(pos.Outstanding)}.");
             var lines = new List<VoucherLineInput>();
             if (principal > 0) lines.Add(new VoucherLineInput(l.Account, cash, principal, $"Trả nợ gốc khế ước {l.Code}", null, null, LoanId: l.Id));
             var fromAccrued = Math.Min(interest, Math.Max(0, pos.Accrued));
@@ -230,10 +291,10 @@ public static class LoanScheduleEndpoints
             var desc = string.IsNullOrWhiteSpace(i.Description) ? $"Trả nợ vay khế ước {l.Code}" : i.Description.Trim();
             var type = bank ? "BN" : "PC";
             var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput(type, null, i.Date.Date, null, null, null, null, null,
-                desc, "VND", 1, bank ? i.BankAccountId : null, cash, 0, true, lines));
+                desc, l.Currency, rate, bank ? i.BankAccountId : null, cash, 0, true, lines));
             var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
             await tx.CommitAsync();
-            return Results.Ok(new { id = vid, voucher_no = no, voucher_type = type, from_accrued = fromAccrued, to_expense = interest - fromAccrued });
+            return Results.Ok(new { id = vid, voucher_no = no, voucher_type = type, from_accrued = fromAccrued, to_expense = interest - fromAccrued, currency = l.Currency, rate });
         }).RequirePerm(Perm.VoucherPost);
     }
 }

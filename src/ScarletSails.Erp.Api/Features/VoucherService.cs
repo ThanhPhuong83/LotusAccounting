@@ -148,6 +148,13 @@ public sealed class VoucherService(Db db)
         if (!def.System && GoldRules.VoucherProblem(lines.Select(l => (l.DebitAccount, l.CreditAccount)), currency, currencyKind == "gold") is { } goldProblem)
             throw new ErpException(goldProblem);
         await EnsureRefsBelongToCompany(conn, tx, companyId, input.PartnerId, lines);
+        // Khế ước ngoại tệ: giải ngân / trả gốc (dòng TK 341) ghi bằng đúng loại tiền khế ước để theo dõi dư nợ nguyên tệ.
+        var loanLines = lines.Where(l => l.LoanId is not null && (l.DebitAccount.StartsWith("341") || l.CreditAccount.StartsWith("341")))
+            .Select(l => l.LoanId!.Value).Distinct().ToArray();
+        if (loanLines.Length > 0 && await conn.QueryFirstOrDefaultAsync<(string Code, string Currency)?>("""
+                select code, trim(currency) from loan_contracts where id = any(@loanLines) and trim(currency) <> 'VND' and trim(currency) <> @currency limit 1
+                """, new { loanLines, currency }, tx) is { } badLoan)
+            throw new ErpException($"Khế ước {badLoan.Code} vay bằng {badLoan.Currency} — dòng vay / trả gốc (TK 341) phải lập chứng từ loại tiền {badLoan.Currency}.");
 
         var partner = input.PartnerId is int pid
             ? await conn.QuerySingleOrDefaultAsync<PartnerRef>(

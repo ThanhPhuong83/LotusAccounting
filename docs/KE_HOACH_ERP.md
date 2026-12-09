@@ -50,6 +50,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Chứng từ định kỳ | Mẫu PK / PT / PC / BC / BN lặp tháng / quý / năm (047), diễn giải theo kỳ, đến hạn → lập hàng loạt, bỏ qua kỳ, tạo từ chứng từ có sẵn | **Đã xong (08/12/2026)** |
 | Việc cần làm | Khung trên Tổng quan + màn riêng: 13 loại việc tồn đọng / đến hạn từ mọi phân hệ, xếp theo mức độ, bấm mở màn xử lý | **Đã xong (08/12/2026)** |
 | Nhập hoá đơn, phiếu kho từ Excel | Hoá đơn bán / mua, phiếu nhập / xuất kho hàng loạt, gộp theo số, kiểm tra đủ thuế, giá vốn, tồn kho, chặn hoá đơn trùng | **Đã xong (08/12/2026)** |
+| Khế ước vay: lãi quá hạn, ngoại tệ | Lãi suất quá hạn (062), trích lãi cộng lãi quá hạn; khế ước ngoại tệ: dư nợ / lãi nguyên tệ, trả nợ 1122, 335 ngoại tệ đánh giá tỷ giá, báo cáo quy đổi | **Đã xong (09/12/2026)** |
 | Tách hạn quyết toán TNDN (thuế khác 4) | Bút toán chênh lệch quyết toán từ màn 03/TNDN (061), nộp thuế tách kỳ "Quyết toán năm" hạn 31/03 năm sau | **Đã xong (09/12/2026)** |
 | Thuế tài nguyên (thuế khác 3) | TK 3336 (060), tờ khai tháng → phiếu Nợ chi phí / Có 3336, nộp thuế hạn 20 tháng sau; lịch nộp thuế bỏ môn bài từ 2026, thêm hạn TTĐB / tài nguyên | **Đã xong (09/12/2026)** |
 | TTĐB đầu ra, thuế xuất khẩu (thuế khác 2) | Thuế suất TTĐB ở mặt hàng (059), tách TTĐB / thuế XK khỏi doanh thu (3332 / 3333), tờ khai 01/TTĐB nháp + bảng kê | **Đã xong (09/12/2026)** |

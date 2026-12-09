@@ -90,4 +90,54 @@ public class LoanRulesTests
         Assert.Contains("chưa có số gốc hoặc lãi", ValidateRows([new(D(2026, 3, 25), 0, 0)]));
         Assert.Contains("không có số lẻ", ValidateRows([new(D(2026, 3, 25), 10.5m, 0)]));
     }
+
+    private static DateTime D(int m, int d) => new(2026, m, d);
+
+    [Fact]
+    public void Overdue_rate_defaults_to_150_percent_and_surcharge_is_the_gap()
+    {
+        Assert.Equal(15, LoanRules.OverdueRate(10, null));
+        Assert.Equal(5, LoanRules.Surcharge(10, null));
+        Assert.Equal(3, LoanRules.Surcharge(10, 13));
+        Assert.Equal(0, LoanRules.Surcharge(10, 8));
+    }
+
+    [Fact]
+    public void Overdue_principal_follows_schedule_and_repayments()
+    {
+        var plan = new List<LoanRules.Installment> { new(1, D(1, 10), 200, 100, 0, 100), new(2, D(2, 10), 100, 100, 0, 0) };
+        var paid = new List<(DateTime, decimal)> { (D(1, 15), 100m) };
+        Assert.Equal(0, LoanRules.OverdueOn(D(1, 10), plan, 0, paid));     // ngày đến hạn chưa quá hạn
+        Assert.Equal(100, LoanRules.OverdueOn(D(1, 11), plan, 0, paid));
+        Assert.Equal(0, LoanRules.OverdueOn(D(1, 15), plan, 0, paid));     // trả trong ngày → hết quá hạn ngày đó
+        Assert.Equal(100, LoanRules.OverdueOn(D(2, 11), plan, 0, paid));
+        Assert.Equal(0, LoanRules.OverdueOn(D(1, 11), plan, 100, []));     // đã trả trước ngày dùng phần mềm
+    }
+
+    [Fact]
+    public void Penalty_interest_on_overdue_days()
+    {
+        var plan = new List<LoanRules.Installment> { new(1, D(1, 10), 1_000_000, 1_000_000, 0, 0) };
+        var fn = LoanRules.OverdueFunc(plan, null, 1_000_000, 0, [(D(1, 21), -1_000_000m)]);
+        // Quá hạn 11/01–20/01 (10 ngày) × 1.000.000 × 6% / 365 = 1.643,8.
+        Assert.Equal(1_644, LoanRules.PenaltyInterest(fn, D(1, 1), D(1, 31), 6));
+        Assert.Equal(D(1, 11), LoanRules.OverdueSince(fn, D(1, 1), D(1, 20)));
+        Assert.Null(LoanRules.OverdueSince(fn, D(1, 1), D(1, 25)));
+        // Không có lịch: sau ngày đáo hạn cả dư nợ là quá hạn; nguyên tệ 2 số lẻ.
+        var noPlan = LoanRules.OverdueFunc([], D(3, 31), 50_000, 0, []);
+        Assert.Equal(0, noPlan(D(3, 31)));
+        Assert.Equal(50_000, noPlan(D(4, 1)));
+        Assert.Equal(41.10m, LoanRules.PenaltyInterest(noPlan, D(4, 1), D(4, 30), 1, 2));   // 50.000 × 1% × 30 / 365
+        Assert.Equal(205.48m, LoanRules.Interest(50_000, [], D(4, 1), D(4, 30), 5, 2));
+    }
+
+    [Fact]
+    public void Foreign_currency_schedule_keeps_cents()
+    {
+        var plan = LoanRules.Schedule(100_000, 6, D(2, 1), 10, null, "bullet", 2);
+        Assert.Equal(460.27m, plan[0].Interest);                 // 100.000 × 6% × 28 / 365
+        Assert.Equal(100_000, plan[^1].Principal);
+        Assert.Null(LoanRules.ValidateRows([new(D(3, 1), 1_000.5m, 12.25m)], 2));
+        Assert.Contains("số lẻ", LoanRules.ValidateRows([new(D(3, 1), 1_000.5m, 0)]));
+    }
 }

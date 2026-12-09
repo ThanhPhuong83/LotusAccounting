@@ -31,8 +31,10 @@ public static class LoanRules
     /// Lịch trả nợ: bullet = trả gốc một lần cuối kỳ, lãi hằng tháng; equal_principal = gốc chia đều, lãi trên dư nợ giảm dần;
     /// annuity = tổng gốc + lãi bằng nhau mỗi tháng. Làm tròn đồng; kỳ cuối nhận phần lẻ để trả hết gốc.
     /// </summary>
-    public static List<Installment> Schedule(decimal principal, decimal ratePct, DateTime start, int months, int? paymentDay, string method)
+    public static List<Installment> Schedule(decimal principal, decimal ratePct, DateTime start, int months, int? paymentDay, string method,
+        int decimals = 0)
     {
+        decimal R(decimal v) => decimal.Round(v, decimals, MidpointRounding.AwayFromZero);
         if (principal <= 0 || months <= 0 || method == "none") return [];
         var list = new List<Installment>();
         var balance = principal;
@@ -40,8 +42,8 @@ public static class LoanRules
         var r = ratePct / 100m / 12m;
         decimal annuity = 0;
         if (method == "annuity")
-            annuity = r == 0 ? principal / months : decimal.Round(principal * r / (1 - (decimal)Math.Pow(1 + (double)r, -months)), 0, MidpointRounding.AwayFromZero);
-        var equal = decimal.Round(principal / months, 0, MidpointRounding.AwayFromZero);
+            annuity = r == 0 ? principal / months : R(principal * r / (1 - (decimal)Math.Pow(1 + (double)r, -months)));
+        var equal = R(principal / months);
         for (var k = 1; k <= months; k++)
         {
             var due = DueDate(start, k, paymentDay);
@@ -49,12 +51,12 @@ public static class LoanRules
             decimal interest, pay;
             if (method == "annuity")
             {
-                interest = decimal.Round(balance * r, 0, MidpointRounding.AwayFromZero);
-                pay = last ? balance : Math.Min(balance, decimal.Round(annuity, 0) - interest);
+                interest = R(balance * r);
+                pay = last ? balance : Math.Min(balance, R(annuity) - interest);
             }
             else
             {
-                interest = decimal.Round(balance * ratePct / 100m * (due - prev).Days / DaysInYear, 0, MidpointRounding.AwayFromZero);
+                interest = R(balance * ratePct / 100m * (due - prev).Days / DaysInYear);
                 pay = method == "bullet" ? (last ? balance : 0) : last ? balance : Math.Min(balance, equal);
             }
             list.Add(new Installment(k, due, balance, pay, interest, balance - pay));
@@ -67,7 +69,9 @@ public static class LoanRules
     /// <summary>
     /// Lãi của khoảng [from, to] trên dư nợ gốc từng ngày: dư nợ ngày d = dư đầu + mọi thay đổi (giải ngân +, trả gốc −) có ngày ≤ d.
     /// </summary>
-    public static decimal Interest(decimal openingBalance, IEnumerable<(DateTime Date, decimal Change)> changes, DateTime from, DateTime to, decimal ratePct)
+    /// <param name="decimals">Số lẻ của loại tiền khế ước (VND 0, USD 2…).</param>
+    public static decimal Interest(decimal openingBalance, IEnumerable<(DateTime Date, decimal Change)> changes, DateTime from, DateTime to, decimal ratePct,
+        int decimals = 0)
     {
         if (to < from || ratePct <= 0) return 0;
         var byDay = changes.Where(c => c.Date.Date <= to.Date).GroupBy(c => c.Date.Date).ToDictionary(g => g.Key, g => g.Sum(c => c.Change));
@@ -78,7 +82,66 @@ public static class LoanRules
             balance += byDay.GetValueOrDefault(d);
             if (balance > 0) sum += balance;
         }
-        return decimal.Round(sum * ratePct / 100m / DaysInYear, 0, MidpointRounding.AwayFromZero);
+        return decimal.Round(sum * ratePct / 100m / DaysInYear, decimals, MidpointRounding.AwayFromZero);
+    }
+
+    // ---------------------------------------------------------------- lãi quá hạn
+
+    /// <summary>Lãi suất quá hạn mặc định = 150% lãi suất trong hạn (mức thường ghi trong hợp đồng tín dụng).</summary>
+    public const decimal DefaultOverdueFactor = 1.5m;
+
+    public static decimal OverdueRate(decimal ratePct, decimal? overdueRatePct) => overdueRatePct ?? decimal.Round(ratePct * DefaultOverdueFactor, 4);
+
+    /// <summary>Phần lãi suất tính thêm trên gốc quá hạn (lãi trong hạn đã tính trên toàn bộ dư nợ gốc khi trích lãi).</summary>
+    public static decimal Surcharge(decimal ratePct, decimal? overdueRatePct) => Math.Max(0, OverdueRate(ratePct, overdueRatePct) - ratePct);
+
+    /// <summary>
+    /// Gốc quá hạn tại ngày d theo lịch: gốc các kỳ có hạn trả trước ngày d (quá hạn từ ngày sau hạn) trừ gốc đã trả luỹ kế đến hết ngày d
+    /// (trả trong ngày thì ngày đó hết quá hạn). repaidBefore: gốc đã trả trước mọi khoản trong repayments (vd trước ngày dùng phần mềm).
+    /// </summary>
+    public static decimal OverdueOn(DateTime d, IReadOnlyList<Installment> plan, decimal repaidBefore, IReadOnlyList<(DateTime Date, decimal Amount)> repayments)
+    {
+        var due = plan.Where(i => i.DueDate.Date < d.Date).Sum(i => i.Principal);
+        var paid = repaidBefore + repayments.Where(r => r.Date.Date <= d.Date).Sum(r => r.Amount);
+        return Math.Max(0, due - paid);
+    }
+
+    /// <summary>Dư nợ gốc hết ngày d (dư đầu + thay đổi có ngày ≤ d).</summary>
+    public static decimal BalanceOn(DateTime d, decimal openingBalance, IEnumerable<(DateTime Date, decimal Change)> changes)
+        => openingBalance + changes.Where(c => c.Date.Date <= d.Date).Sum(c => c.Change);
+
+    /// <summary>Lãi trên gốc quá hạn của khoảng [from, to]: tổng gốc quá hạn từng ngày × lãi suất / 365.</summary>
+    public static decimal PenaltyInterest(Func<DateTime, decimal> overdueOn, DateTime from, DateTime to, decimal ratePct, int decimals = 0)
+    {
+        if (to < from || ratePct <= 0) return 0;
+        decimal sum = 0;
+        for (var d = from.Date; d <= to.Date; d = d.AddDays(1)) sum += Math.Max(0, overdueOn(d));
+        return decimal.Round(sum * ratePct / 100m / DaysInYear, decimals, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Hàm gốc quá hạn theo ngày của một khế ước: có lịch → theo kỳ trả; không lịch mà có ngày đáo hạn → sau đáo hạn cả dư nợ là quá hạn; còn lại 0.
+    /// changes: giải ngân (+) / trả gốc (−) trên sổ; repaidBefore: gốc đã trả trước ngày dùng phần mềm.
+    /// </summary>
+    public static Func<DateTime, decimal> OverdueFunc(IReadOnlyList<Installment> plan, DateTime? maturity, decimal openingBalance, decimal repaidBefore,
+        IReadOnlyList<(DateTime Date, decimal Change)> changes)
+    {
+        if (plan.Count > 0)
+        {
+            var repayments = changes.Where(c => c.Change < 0).Select(c => (c.Date, -c.Change)).ToList();
+            return d => OverdueOn(d, plan, repaidBefore, repayments);
+        }
+        if (maturity is DateTime m) return d => d.Date > m.Date ? Math.Max(0, BalanceOn(d, openingBalance, changes)) : 0;
+        return _ => 0;
+    }
+
+    /// <summary>Ngày bắt đầu quá hạn của khoản gốc quá hạn sớm nhất còn chưa trả (ngày sau hạn trả), null = không quá hạn.</summary>
+    public static DateTime? OverdueSince(Func<DateTime, decimal> overdueOn, DateTime from, DateTime asOf)
+    {
+        if (overdueOn(asOf) <= 0) return null;
+        var d = asOf.Date;
+        while (d > from.Date && overdueOn(d.AddDays(-1)) > 0) d = d.AddDays(-1);
+        return d;
     }
 
     /// <summary>Lịch nhập tay → các kỳ (dư nợ đầu / cuối kỳ tính từ số tiền vay trừ gốc luỹ kế).</summary>
@@ -96,7 +159,7 @@ public static class LoanRules
     }
 
     /// <summary>Kiểm lịch nhập tay: 1–600 kỳ, ngày tăng dần không trùng, số tiền không âm, có gốc hoặc lãi; trả thông báo lỗi đầu tiên hoặc null.</summary>
-    public static string? ValidateRows(IReadOnlyList<ScheduleRow> rows)
+    public static string? ValidateRows(IReadOnlyList<ScheduleRow> rows, int decimals = 0)
     {
         if (rows.Count is < 1 or > 600) return "Lịch trả nợ có từ 1 đến 600 kỳ.";
         for (var i = 0; i < rows.Count; i++)
@@ -104,7 +167,8 @@ public static class LoanRules
             var r = rows[i];
             if (r.Principal < 0 || r.Interest < 0) return $"Kỳ {i + 1}: số tiền không được âm.";
             if (r.Principal + r.Interest == 0) return $"Kỳ {i + 1}: chưa có số gốc hoặc lãi.";
-            if (decimal.Round(r.Principal, 0) != r.Principal || decimal.Round(r.Interest, 0) != r.Interest) return $"Kỳ {i + 1}: số tiền VND không có số lẻ.";
+            if (decimal.Round(r.Principal, decimals) != r.Principal || decimal.Round(r.Interest, decimals) != r.Interest)
+                return decimals == 0 ? $"Kỳ {i + 1}: số tiền VND không có số lẻ." : $"Kỳ {i + 1}: số tiền tối đa {decimals} số lẻ.";
             if (i > 0 && r.DueDate.Date <= rows[i - 1].DueDate.Date) return $"Kỳ {i + 1}: ngày trả phải sau kỳ trước ({rows[i - 1].DueDate:dd'/'MM'/'yyyy}).";
         }
         return null;

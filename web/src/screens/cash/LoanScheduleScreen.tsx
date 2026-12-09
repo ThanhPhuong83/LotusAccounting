@@ -4,6 +4,7 @@ import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { errorText, get, post, put } from '../../lib/api';
+import { useCatalog } from '../../lib/catalog';
 import { takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
@@ -20,8 +21,12 @@ type Data = {
   loan: {
     id: number; code: string; contract_no: string | null; lender_name: string | null; account: string; currency: string; amount: number; interest_rate: number;
     start_date: string | null; end_date: string | null; repayment_method: string; term_months: number | null; payment_day: number | null; accrue_interest: boolean;
+    /** Số lẻ của loại tiền khế ước; lãi suất quá hạn (%/năm, mặc định 150% lãi trong hạn). */
+    decimals: number; overdue_rate: number; overdue_rate_set: boolean;
   };
+  /** Số theo loại tiền khế ước (lãi đã ghi chi phí: VND). */
   as_of: string; outstanding: number; drawn: number; repaid: number; interest_expense: number; accrued_interest: number; month_interest: number;
+  month_penalty: number; overdue_now: number; overdue_since: string | null; overdue_days: number; rate: number | null; outstanding_vnd: number | null;
   overdue_principal: number; next: { seq: number; due_date: string; principal: number; interest: number } | null;
   plan_total: { principal: number; interest: number }; rows: Plan[]; warnings: string[];
 };
@@ -60,21 +65,25 @@ export function LoanScheduleScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loanId]);
 
+  const dec = data?.loan.decimals ?? 0;
+  const fx = !!data && data.loan.currency !== 'VND';
+  /** Số theo loại tiền khế ước (ngoại tệ: kèm mã tiền). */
+  const fm = (v: number) => (fx ? `${fmtMoney(v, dec)} ${data!.loan.currency}` : fmtMoney(v));
   const cols = useMemo<Column<Plan>[]>(() => [
     { key: 'seq', title: 'Kỳ', width: 84, value: (r) => String(r.seq) },
     { key: 'due_date', title: 'Ngày trả', type: 'date', width: 100 },
-    { key: 'opening', title: 'Dư nợ đầu kỳ', type: 'money', width: 140 },
-    { key: 'principal', title: 'Gốc phải trả', type: 'money', width: 130, total: true },
-    { key: 'interest', title: 'Lãi dự kiến', type: 'money', width: 120, total: true },
-    { key: 'payment', title: 'Tổng phải trả', type: 'money', width: 130, total: true },
-    { key: 'closing', title: 'Dư nợ cuối kỳ', type: 'money', width: 140 },
+    { key: 'opening', title: 'Dư nợ đầu kỳ', type: 'money', decimals: dec, width: 140 },
+    { key: 'principal', title: 'Gốc phải trả', type: 'money', decimals: dec, width: 130, total: true },
+    { key: 'interest', title: 'Lãi dự kiến', type: 'money', decimals: dec, width: 120, total: true },
+    { key: 'payment', title: 'Tổng phải trả', type: 'money', decimals: dec, width: 130, total: true },
+    { key: 'closing', title: 'Dư nợ cuối kỳ', type: 'money', decimals: dec, width: 140 },
     { key: 'status', title: 'Tình trạng', width: 120, value: (r) => STATUS[r.status], cellClass: (r) => (r.status === 'overdue' ? 'text-err' : undefined) },
-    { key: 'principal_left', title: 'Gốc còn phải trả', type: 'money', width: 130, total: true },
-  ], []);
+    { key: 'principal_left', title: 'Gốc còn phải trả', type: 'money', decimals: dec, width: 130, total: true },
+  ], [dec]);
   const kpi = (label: string, v: number, hint?: string, err?: boolean) => (
     <div className="kpi" style={{ cursor: 'default' }}>
       <div className="kpi-label muted small">{label}</div>
-      <b className={err ? 'text-err' : undefined} style={{ fontSize: 18 }}>{fmtMoney(v)}</b>
+      <b className={err ? 'text-err' : undefined} style={{ fontSize: 18 }}>{fm(v)}</b>
       {hint && <div className="muted small">{hint}</div>}
     </div>
   );
@@ -90,7 +99,7 @@ export function LoanScheduleScreen() {
         <span className="toolbar-sep" />
         <button className="btn" disabled={!data || !can('cat.edit')} onClick={() => setBank(true)} title="Nhập / dán lịch trả nợ ngân hàng gửi (thay cho lịch tính theo công thức)">
           <ListOrdered size={14} /> Lịch theo ngân hàng</button>
-        <button className="btn btn-primary" disabled={!data || !can('voucher.post') || data.loan.currency !== 'VND'} onClick={() => setRepay(true)}>
+        <button className="btn btn-primary" disabled={!data || !can('voucher.post')} onClick={() => setRepay(true)}>
           <HandCoins size={14} /> Trả nợ vay</button>
       </div>
       <div className="split-fill page-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8, overflow: 'auto' }}>
@@ -100,17 +109,22 @@ export function LoanScheduleScreen() {
             <div className="report-head" style={{ flexShrink: 0 }}>
               <h2>LỊCH TRẢ NỢ KHẾ ƯỚC {l.code}</h2>
               <div className="muted">
-                {l.lender_name ?? ''}{l.contract_no ? ` · HĐ ${l.contract_no}` : ''} · vay {fmtMoney(l.amount)} {l.currency} · lãi {fmtMoney(l.interest_rate, 2)}%/năm ·
+                {l.lender_name ?? ''}{l.contract_no ? ` · HĐ ${l.contract_no}` : ''} · vay {fmtMoney(l.amount, dec)} {l.currency} · lãi {fmtMoney(l.interest_rate, 2)}%/năm
+                (quá hạn {fmtMoney(l.overdue_rate, 2)}%{l.overdue_rate_set ? '' : ' = 150%'}) ·
                 {l.start_date ? ` từ ${fmtDate(l.start_date)}` : ''}{l.term_months ? ` · ${l.term_months} tháng` : ''} · {REPAYMENT_METHODS[l.repayment_method]}
                 {l.accrue_interest ? ' · trích lãi cuối tháng' : ''}
               </div>
             </div>
             <div className="kpis" style={{ flexShrink: 0 }}>
-              {kpi('Dư nợ gốc', data.outstanding, `đến ${fmtDate(data.as_of)} · TK ${l.account}`)}
-              {kpi('Gốc quá hạn', data.overdue_principal, undefined, data.overdue_principal > 0)}
+              {kpi('Dư nợ gốc', data.outstanding, `đến ${fmtDate(data.as_of)} · TK ${l.account}`
+                + (fx ? (data.rate ? ` · ≈ ${fmtMoney(data.outstanding_vnd)} VND (tỷ giá ${fmtMoney(data.rate, 2)})` : ' · chưa có tỷ giá') : ''))}
+              {kpi('Gốc quá hạn', data.overdue_principal,
+                data.overdue_since ? `từ ${fmtDate(data.overdue_since)} (${data.overdue_days} ngày) · lãi quá hạn tháng này ${fm(data.month_penalty)}` : undefined,
+                data.overdue_principal > 0)}
               {kpi('Kỳ trả tới', data.next ? data.next.principal + data.next.interest : 0,
                 data.next ? `kỳ ${data.next.seq} · ${fmtDate(data.next.due_date)} · gốc ${fmtMoney(data.next.principal)} + lãi ${fmtMoney(data.next.interest)}` : 'không còn kỳ nào')}
-              {kpi('Lãi đã trích chưa trả (335)', data.accrued_interest, `lãi tạm tính tháng này ${fmtMoney(data.month_interest)}`)}
+              {kpi('Lãi đã trích chưa trả (335)', data.accrued_interest, `lãi tạm tính tháng này ${fm(data.month_interest + data.month_penalty)}`
+                + (data.month_penalty > 0 ? ` (gồm lãi quá hạn ${fm(data.month_penalty)})` : ''))}
             </div>
             {data.warnings.map((w) => <div key={w} className="check-strip warn" style={{ flexShrink: 0 }}><AlertTriangle size={14} /> {w}</div>)}
             <div style={{ flex: 1, minHeight: 280, display: 'flex', flexDirection: 'column' }}>
@@ -120,7 +134,8 @@ export function LoanScheduleScreen() {
             </div>
             <div className="muted small fs-note">
               Lãi dự kiến tính trên dư nợ theo lịch (trả góp đều: lãi suất / 12; cách khác: số ngày thực tế / 365). Lãi trích cuối tháng (chứng từ LV ở Thực hiện cuối kỳ)
-              tính trên dư nợ gốc thực tế từng ngày. Đã vay {fmtMoney(data.drawn)}, đã trả gốc {fmtMoney(data.repaid)}, lãi đã ghi chi phí {fmtMoney(data.interest_expense)}.
+              tính trên dư nợ gốc thực tế từng ngày, cộng lãi quá hạn = gốc quá hạn từng ngày × (lãi suất quá hạn − lãi suất trong hạn) / 365. Đã vay {fm(data.drawn)},
+              đã trả gốc {fm(data.repaid)}, lãi đã ghi chi phí {fmtMoney(data.interest_expense)} VND.{fx ? ' Khế ước ngoại tệ: số theo nguyên tệ; chênh lệch tỷ giá ghi ở bước Đánh giá tỷ giá cuối kỳ.' : ''}
             </div>
           </>
         )}
@@ -133,10 +148,19 @@ export function LoanScheduleScreen() {
 
 function RepayDialog({ data, onClose, onDone }: { data: Data; onClose: () => void; onDone: () => void }) {
   const { cashOpts, bankOpts } = useCashOptions();
+  const banks = useCatalog('bank-accounts');
+  const cur = data.loan.currency;
+  const fx = cur !== 'VND';
+  const dec = data.loan.decimals;
+  const fm = (v: number) => (fx ? `${fmtMoney(v, dec)} ${cur}` : fmtMoney(v));
   const suggestPrincipal = Math.min(data.outstanding, data.overdue_principal + (data.next?.principal ?? 0)) || null;
   const [principal, setPrincipal] = useState<number | null>(suggestPrincipal);
-  const [interest, setInterest] = useState<number | null>(data.accrued_interest + data.month_interest || null);
-  const [cash, setCash] = useState<string | null>('1121');
+  const [interest, setInterest] = useState<number | null>(data.accrued_interest + data.month_interest + data.month_penalty || null);
+  // Khế ước ngoại tệ: trả bằng tiền ngoại tệ (1112 / 1122) theo tỷ giá chứng từ.
+  const [cash, setCash] = useState<string | null>(fx ? '1122' : '1121');
+  const [rate, setRate] = useState<number | null>(fx ? data.rate : null);
+  const cashChoices = fx ? cashOpts.filter((o) => /^(1112|1122)/.test(String(o.value))) : cashOpts;
+  const bankChoices = (gl: string | null) => bankOpts(gl).filter((o) => !fx || banks.find((b) => String(b.id) === o.value)?.currency?.trim() === cur);
   const [bankId, setBankId] = useState<number | null>(null);
   // Số gợi ý tính đến ngày đang xem → ngày trả mặc định cũng là ngày đó.
   const [date, setDate] = useState<string | null>(data.as_of.slice(0, 10));
@@ -151,9 +175,9 @@ function RepayDialog({ data, onClose, onDone }: { data: Data; onClose: () => voi
     setBusy(true);
     try {
       const r = await post<{ voucher_no: string }>(`/loans/${data.loan.id}/repay`, {
-        date, principal, interest, cash_account: cash, bank_account_id: isBank ? bankId : null, description: desc.trim() || null,
+        date, principal, interest, cash_account: cash, bank_account_id: isBank ? bankId : null, description: desc.trim() || null, rate: fx ? rate : null,
       });
-      toast(`Đã lập ${r.voucher_no} — ${fmtMoney((principal ?? 0) + (interest ?? 0))}.`);
+      toast(`Đã lập ${r.voucher_no} — ${fm((principal ?? 0) + (interest ?? 0))}.`);
       onDone();
     } catch (e) {
       setErr(errorText(e));
@@ -163,20 +187,24 @@ function RepayDialog({ data, onClose, onDone }: { data: Data; onClose: () => voi
   }
   return (
     <Dialog title={`Trả nợ vay — khế ước ${data.loan.code}`} onClose={onClose} width={660}
-      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">Tổng {fmtMoney((principal ?? 0) + (interest ?? 0))} · {isBank ? 'giấy báo nợ' : 'phiếu chi'} ghi sổ ngay</span>}
+      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">Tổng {fm((principal ?? 0) + (interest ?? 0))}
+        {fx && rate ? ` ≈ ${fmtMoney(Math.round(((principal ?? 0) + (interest ?? 0)) * rate))} VND` : ''} · {isBank ? 'giấy báo nợ' : 'phiếu chi'} ghi sổ ngay</span>}
         <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={busy} onClick={go}>Lập và ghi sổ</button></>}>
       <div className="form-grid">
-        <label className="fld"><span>Trả gốc (Nợ {data.loan.account})</span><MoneyInput value={principal} onChange={setPrincipal} /></label>
-        <label className="fld"><span>Trả lãi</span><MoneyInput value={interest} onChange={setInterest} /></label>
+        <label className="fld"><span>Trả gốc (Nợ {data.loan.account}){fx ? ` — ${cur}` : ''}</span><MoneyInput value={principal} decimals={dec} onChange={setPrincipal} /></label>
+        <label className="fld"><span>Trả lãi{fx ? ` — ${cur}` : ''}</span><MoneyInput value={interest} decimals={dec} onChange={setInterest} /></label>
         <label className="fld"><span>Ngày trả</span><DateInput value={date} onChange={setDate} /></label>
-        <label className="fld"><span>TK tiền</span><Combo value={cash} options={cashOpts} showValue dropdownWidth={320} onChange={(v) => { setCash(v); setBankId(null); }} /></label>
-        {isBank ? <label className="fld span2"><span>Tài khoản ngân hàng</span><Combo value={bankId ? String(bankId) : null} options={bankOpts(cash)} dropdownWidth={360} onChange={(v) => setBankId(v ? Number(v) : null)} /></label>
-          : <span className="span2" />}
+        <label className="fld"><span>TK tiền</span><Combo value={cash} options={cashChoices} showValue dropdownWidth={320} onChange={(v) => { setCash(v); setBankId(null); }} /></label>
+        {isBank ? <label className="fld"><span>Tài khoản ngân hàng</span><Combo value={bankId ? String(bankId) : null} options={bankChoices(cash)} dropdownWidth={360} onChange={(v) => setBankId(v ? Number(v) : null)} /></label>
+          : <span />}
+        {fx ? <label className="fld" title="Tỷ giá của chứng từ trả nợ; trống = tỷ giá trong danh mục tại ngày trả"><span>Tỷ giá</span>
+          <MoneyInput value={rate} decimals={2} onChange={setRate} /></label> : <span />}
         <label className="fld span3"><span>Diễn giải</span><input className="inp" value={desc} placeholder={`Trả nợ vay khế ước ${data.loan.code}`} onChange={(e) => setDesc(e.target.value)} /></label>
       </div>
       <p className="muted small">
-        Dư nợ gốc {fmtMoney(data.outstanding)}. Lãi trả: {fmtMoney(fromAccrued)} trừ vào lãi đã trích (Nợ 335){(interest ?? 0) - fromAccrued > 0 ? `, ${fmtMoney((interest ?? 0) - fromAccrued)} ghi thẳng chi phí (Nợ 635)` : ''}.
-        Gợi ý lãi = lãi đã trích chưa trả + lãi tạm tính từ đầu tháng đến ngày đang xem — sửa theo giấy báo của ngân hàng.
+        Dư nợ gốc {fm(data.outstanding)}. Lãi trả: {fm(fromAccrued)} trừ vào lãi đã trích (Nợ 335){(interest ?? 0) - fromAccrued > 0 ? `, ${fm((interest ?? 0) - fromAccrued)} ghi thẳng chi phí (Nợ 635)` : ''}.
+        Gợi ý lãi = lãi đã trích chưa trả + lãi tạm tính từ đầu tháng đến ngày đang xem (gồm lãi quá hạn) — sửa theo giấy báo của ngân hàng.
+        {fx ? ' Khế ước ngoại tệ: chứng từ lập bằng ' + cur + ', chênh lệch tỷ giá ghi ở bước Đánh giá tỷ giá cuối kỳ.' : ''}
       </p>
     </Dialog>
   );

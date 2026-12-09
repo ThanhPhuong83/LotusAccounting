@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-09 — Khế ước vay: lãi quá hạn, khế ước ngoại tệ
+- Khế ước có **lãi suất quá hạn** (%/năm; trống = 150% lãi suất trong hạn). Gốc trả chậm so với lịch (hoặc dư nợ sau ngày đáo hạn khi không có lịch) chịu thêm
+  phần chênh lãi suất: **Trích lãi vay cuối tháng tự cộng lãi quá hạn**; màn Lịch trả nợ hiện gốc quá hạn từ ngày nào, bao nhiêu ngày, lãi quá hạn tháng này.
+- **Khế ước ngoại tệ** (chọn loại tiền ở danh mục): số tiền vay, dư nợ, lịch trả nợ, lãi theo nguyên tệ (giữ số lẻ), quy đổi VND theo tỷ giá ngày xem.
+  - Giải ngân / trả gốc (TK 341) bắt buộc chứng từ cùng loại tiền khế ước.
+  - **Trả nợ vay** lập giấy báo nợ / phiếu chi ngoại tệ (TK 1122 / 1112, tỷ giá chứng từ — trống = tỷ giá danh mục).
+  - Trích lãi cuối tháng tính lãi nguyên tệ × tỷ giá cuối tháng, TK 335 mang nguyên tệ; đánh giá tỷ giá cuối kỳ nay gồm cả 335 ngoại tệ (chênh lệch khi trả lãi).
+  - Báo cáo tiền vay: cột loại tiền, dư nợ nguyên tệ, chênh lệch tỷ giá; dự báo dòng tiền gồm khế ước ngoại tệ (quy đổi).
+- Danh mục khế ước kiểm loại tiền (không vàng), số lẻ theo loại tiền, lãi suất quá hạn không thấp hơn lãi trong hạn.
+
 ## 2026-12-09 — Tách hạn nộp phần chênh lệch quyết toán thuế TNDN
 - Màn Quyết toán thuế TNDN (03/TNDN) có nút **Lập bút toán chênh lệch**: số quyết toán (D) − chi phí thuế đã ghi nhận trong năm (8211) → phiếu kế toán ngày
   31/12 (Nợ 8211 / Có 3334 hoặc ngược lại), ghi sổ; màn hiện phiếu đã lập.
