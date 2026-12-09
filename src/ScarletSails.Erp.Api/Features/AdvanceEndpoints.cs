@@ -8,7 +8,8 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record AdvanceExpenseInput(string? Account, decimal Amount, decimal? VatRate, decimal? Vat, string? Description, int? JobId);
+public sealed record AdvanceExpenseInput(string? Account, decimal Amount, decimal? VatRate, decimal? Vat, string? Description, int? JobId,
+    string? InvoiceSeries = null, string? InvoiceNo = null, DateTime? InvoiceDate = null, string? InvoicePartnerName = null, string? InvoiceTaxCode = null);
 
 /// <param name="Advances">Khoá các khoản tạm ứng được thanh toán ("v{id}", "o{id}", "r"); null = mọi khoản còn phải hoàn ứng.</param>
 /// <param name="DiffAction">keep | refund | payroll | pay — xem <see cref="AdvanceDiff"/>.</param>
@@ -147,7 +148,8 @@ public static class AdvanceEndpoints
                     throw new ErpException("Có khoản tạm ứng đã chọn không còn phải hoàn ứng tại ngày thanh toán — tải lại danh sách.");
                 selected = open.Where(o => keys.Contains(o.Key)).ToList();
             }
-            var expenses = (i.Lines ?? []).Select(l => new AdvanceExpense((l.Account ?? "").Trim(), l.Amount, l.VatRate, l.Vat ?? 0, l.Description, l.JobId)).ToList();
+            var expenses = (i.Lines ?? []).Select(l => new AdvanceExpense((l.Account ?? "").Trim(), l.Amount, l.VatRate, l.Vat ?? 0, l.Description, l.JobId,
+                l.InvoiceSeries, l.InvoiceNo, l.InvoiceDate, l.InvoicePartnerName, l.InvoiceTaxCode)).ToList();
             var plan = AdvanceRules.Plan(acc, i.PartnerId, selected, expenses, action);
 
             string? cash = null;
@@ -300,7 +302,10 @@ public static class AdvanceEndpoints
         var emp = await conn.QuerySingleAsync<(string Code, string Name, string? Address)>(
             "select code, name, address from partners where id = @PartnerId", new { st.PartnerId });
         var spent = (await conn.QueryAsync<AdvancePrintSpent>("""
-            select coalesce(l.description, v.description) as "Description", l.debit_account as "Account", l.amount_vnd as "Amount"
+            select concat_ws(' — ', coalesce(l.description, v.description),
+                       case when l.invoice_no is not null then 'HĐ ' || coalesce(l.invoice_series || '-', '') || l.invoice_no
+                            || coalesce(' ngày ' || to_char(l.invoice_date, 'DD/MM/YYYY'), '') || coalesce(', ' || l.invoice_partner_name, '') end) as "Description",
+                   l.debit_account as "Account", l.amount_vnd as "Amount"
             from voucher_lines l join vouchers v on v.id = l.voucher_id
             where l.voucher_id = @VoucherId and l.credit_account = @Account order by l.line_no
             """, new { st.VoucherId, st.Account })).ToList();

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { CalendarClock, FilePlus2, FileText, HandCoins, Mail, Play, Plus, Printer, ReceiptText, Send, Trash2, Undo2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
@@ -10,6 +10,7 @@ import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import type { VoucherDetail } from '../voucherTypes';
 import { openVoucher, useCashOptions } from './CashScreens';
+import { LineInvoiceInputs, invoicePayload, type LineInvoice } from '../LineInvoiceInputs';
 
 // ================================================================ Theo dõi tạm ứng, hoàn ứng (TK 141)
 
@@ -220,7 +221,7 @@ export function AdvanceScreen() {
 
 // ---------------------------------------------------------------- Giấy thanh toán tạm ứng
 
-type Line = { account: string | null; description: string; amount: number | null; vat_rate: number | null; vat: number | null; vat_auto: boolean; job_id: number | null };
+type Line = { account: string | null; description: string; amount: number | null; vat_rate: number | null; vat: number | null; vat_auto: boolean; job_id: number | null } & LineInvoice;
 const emptyLine = (): Line => ({ account: null, description: '', amount: null, vat_rate: null, vat: null, vat_auto: true, job_id: null });
 type SettleResult = {
   id: number; target: number; spent: number; diff: number; diff_kind: Settlement['diff_kind']; diff_amount: number;
@@ -287,7 +288,10 @@ function SettleDialog({ row, mode, date: initDate, onClose, onDone }: { row: Row
     try {
       const r = await post<SettleResult>('/advances/settle', {
         partner_id: row.partner_id, date, description: description.trim() || null, advances: [...chosen],
-        lines: clean.map((l) => ({ account: l.account, amount: l.amount ?? 0, vat_rate: l.vat_rate, vat: l.vat ?? 0, description: l.description.trim() || null, job_id: l.job_id })),
+        lines: clean.map((l) => ({
+          account: l.account, amount: l.amount ?? 0, vat_rate: l.vat_rate, vat: l.vat ?? 0, description: l.description.trim() || null, job_id: l.job_id,
+          ...((l.vat ?? 0) > 0 ? invoicePayload(l) : {}),
+        })),
         diff_action: effective, cash_account: needCash ? cash : null, bank_account_id: needCash && isBank ? bankId : null,
         payroll_account: effective === 'payroll' ? payroll : null, attachments: attachments ?? 0,
       });
@@ -362,7 +366,8 @@ function SettleDialog({ row, mode, date: initDate, onClose, onDone }: { row: Row
             </thead>
             <tbody>
               {lines.map((l, i) => (
-                <tr key={i}>
+                <Fragment key={i}>
+                <tr className={(l.vat ?? 0) > 0 ? 'has-sub' : undefined}>
                   <td className="muted center">{i + 1}</td>
                   <td><Combo value={l.account} options={accountOpts} showValue dropdownWidth={380} onChange={(v) => setLine(i, { account: v })} /></td>
                   <td><input className="inp" value={l.description} maxLength={500} onChange={(e) => setLine(i, { description: e.target.value })} /></td>
@@ -376,6 +381,12 @@ function SettleDialog({ row, mode, date: initDate, onClose, onDone }: { row: Row
                   <td><Combo value={l.job_id ? String(l.job_id) : null} options={jobOpts} allowClear dropdownWidth={320} onChange={(v) => setLine(i, { job_id: v ? Number(v) : null })} /></td>
                   <td><button className="icon-btn" title="Xoá dòng" onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}><Trash2 size={15} /></button></td>
                 </tr>
+                {(l.vat ?? 0) > 0 && (
+                  <tr className="sub-row">
+                    <td /><td colSpan={7}><LineInvoiceInputs value={l} side="in" onChange={(p) => setLine(i, p)} /></td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
             <tfoot>
@@ -388,8 +399,8 @@ function SettleDialog({ row, mode, date: initDate, onClose, onDone }: { row: Row
             </tfoot>
           </table>
           <p className="muted small" style={{ margin: '4px 0 0' }}>
-            Mỗi khoản: Nợ TK chi phí / Có 141; thuế GTGT: Nợ 1331 / Có 141 (thuế suất + tiền chưa thuế lên bảng kê, tờ khai). Hoá đơn cần lên bảng kê đúng tên người bán:
-            ghi người bán, số hoá đơn ở diễn giải hoặc nhập hoá đơn mua hàng riêng.
+            Mỗi khoản: Nợ TK chi phí / Có 141; thuế GTGT: Nợ 1331 / Có 141. Khoản có thuế: ghi ký hiệu, số, ngày hoá đơn, tên + MST người bán — bảng kê mua vào,
+            tờ khai GTGT kê theo người bán (để trống thì kê theo tên nhân viên).
           </p>
         </>
       )}

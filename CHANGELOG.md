@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-09 — Thuế GTGT: hoá đơn riêng của từng dòng thuế
+- **Giấy thanh toán tạm ứng**: khoản chi có thuế GTGT nhập luôn ký hiệu, số, ngày hoá đơn và tên + mã số thuế người bán (gõ tên có trong danh mục thì tự điền
+  MST). Bảng kê hoá đơn mua vào, tờ khai 01/GTGT kê đúng từng người bán thay vì tên nhân viên tạm ứng.
+- **Phiếu thu, phiếu chi, phiếu kế toán**: dòng thuế GTGT ghi tay (Nợ 133 / Có 33311) có thêm dòng phụ — thuế suất, giá trị chưa thuế, hoá đơn và người bán
+  (đầu vào) / người mua (đầu ra). Một phiếu chi trả nhiều hoá đơn của nhiều người bán kê đủ từng hoá đơn; để trống thì kê theo thông tin đầu chứng từ.
+- Chặn kê một hoá đơn hai lần (cùng MST, số, ký hiệu) — kể cả hoá đơn đã nhập ở chứng từ mua hàng. Sao chép chứng từ không mang theo hoá đơn của dòng.
+- Sửa: chứng từ đã lập **bút toán huỷ** vẫn còn thuế GTGT trên bảng kê / tờ khai — nay bút toán huỷ kê âm hoá đơn của chứng từ gốc ở kỳ huỷ.
+- In giấy thanh toán tạm ứng (04-TT): dòng thuế ghi số hoá đơn, người bán.
+
 ## 2026-12-09 — Trả lại hàng mua: số còn trả được theo giá nhập thực tế
 - Màn **Lấy dòng từ hoá đơn mua** trên phiếu trả lại hàng mua: cột "Còn trả" tính tại ngày ghi sổ của phiếu — hàng tính giá nhập trước xuất trước / đích danh
   mà lô đã xuất (bán, xuất kho) thì chỉ còn phần chưa xuất; dòng đã xuất hết hiện mờ, không chọn được. Trước đây màn chọn chỉ trừ số đã trả lại nên vẫn

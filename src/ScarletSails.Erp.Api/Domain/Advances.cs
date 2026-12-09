@@ -10,8 +10,12 @@ namespace ScarletSails.Erp.Api.Domain;
 public sealed record AdvanceOpen(string Key, long? VoucherId, int? OpeningInvoiceId, string DocNo, DateTime DocDate, DateTime DueDate, decimal Amount,
     decimal Remaining, bool UsedBefore);
 
-/// <summary>Một khoản đã chi trên giấy thanh toán tạm ứng: TK chi phí / tài sản, tiền chưa thuế, thuế GTGT (Nợ 1331).</summary>
-public sealed record AdvanceExpense(string Account, decimal Amount, decimal? VatRate, decimal Vat, string? Description, int? JobId);
+/// <summary>
+/// Một khoản đã chi trên giấy thanh toán tạm ứng: TK chi phí / tài sản, tiền chưa thuế, thuế GTGT (Nợ 1331). Hoá đơn (ký hiệu, số, ngày,
+/// tên + MST người bán) ghi vào dòng thuế để bảng kê mua vào đứng đúng tên người bán thay vì tên nhân viên.
+/// </summary>
+public sealed record AdvanceExpense(string Account, decimal Amount, decimal? VatRate, decimal Vat, string? Description, int? JobId,
+    string? InvoiceSeries = null, string? InvoiceNo = null, DateTime? InvoiceDate = null, string? InvoicePartnerName = null, string? InvoiceTaxCode = null);
 
 /// <summary>Xử lý chênh lệch giữa số tạm ứng và số đã chi.</summary>
 public enum AdvanceDiff
@@ -96,11 +100,17 @@ public static class AdvanceRules
             if (e.Vat > 0 && e.VatRate is null) throw new ErpException($"Dòng {n}: có tiền thuế GTGT thì chọn thuế suất (để lên bảng kê, tờ khai).");
             var desc = string.IsNullOrWhiteSpace(e.Description) ? null : e.Description.Trim();
             if (desc is { Length: > 500 }) throw new ErpException($"Dòng {n}: diễn giải tối đa 500 ký tự.");
+            var inv = VoucherRules.InvoiceOf(n, VatAccount, account, new VoucherLineInput(VatAccount, account, e.Vat, null, null, null,
+                InvoiceSeries: e.InvoiceSeries, InvoiceNo: e.InvoiceNo, InvoiceDate: e.InvoiceDate, InvoicePartnerName: e.InvoicePartnerName,
+                InvoiceTaxCode: e.InvoiceTaxCode));
+            if (inv is not null && e.Vat <= 0)
+                throw new ErpException($"Dòng {n}: số hoá đơn, người bán chỉ ghi khi có tiền thuế GTGT (để lên bảng kê mua vào) — không có thuế thì ghi ở diễn giải.");
             if (e.Amount > 0) lines.Add(new(acc, account, e.Amount, desc, partnerId, e.JobId));
             if (e.Vat > 0)
             {
                 var vd = desc is null ? "Thuế GTGT" : "Thuế GTGT — " + desc;
-                lines.Add(new(VatAccount, account, e.Vat, vd.Length <= 500 ? vd : vd[..500], partnerId, e.JobId, VatRate: e.VatRate, VatBase: e.Amount));
+                lines.Add(new(VatAccount, account, e.Vat, vd.Length <= 500 ? vd : vd[..500], partnerId, e.JobId, VatRate: e.VatRate, VatBase: e.Amount,
+                    InvoiceSeries: inv?.Series, InvoiceNo: inv?.No, InvoiceDate: inv?.Date, InvoicePartnerName: inv?.PartnerName, InvoiceTaxCode: inv?.TaxCode));
             }
         }
 

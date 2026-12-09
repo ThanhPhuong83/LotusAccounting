@@ -638,6 +638,21 @@ td.cell-done { background: var(--ok-bg) !important; }
 .vat-inline label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .vat-inline select.inp { width: 64px; }
 .vat-inline .inp { height: 26px; }
+.line-invoice { flex-wrap: wrap; row-gap: 4px; }
+.line-invoice .w-series { width: 84px; }
+.line-invoice .w-no { width: 110px; height: 26px; }
+.line-invoice .w-date { width: 128px; }
+.line-invoice .w-date .inp, .line-invoice .w-date input { height: 26px; }
+.line-invoice .w-tax { width: 118px; }
+.line-invoice label.grow { flex: 1 1 150px; min-width: 150px; }
+.line-invoice label.grow .inp { flex: 1; min-width: 0; }
+.lines-table tr.has-sub td { border-bottom: none; }
+.lines-table tr.sub-row td { padding-top: 0; }
+.lines-table tr.sub-row .line-invoice { margin-top: 0; }
+.vat-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
+.vat-sub > .vat-inline { margin-top: 0; }
+.vat-sub .vat-inline .money, .vat-sub .vat-inline input:not(select) { width: 130px; }
+.vat-sub > .line-invoice { flex: 1 1 640px; margin-top: 0; }
 
 /* Thuyết minh BCTC */
 .note-section { margin-bottom: 18px; max-width: 1100px; }

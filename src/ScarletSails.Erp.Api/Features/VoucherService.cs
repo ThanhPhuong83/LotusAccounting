@@ -164,6 +164,7 @@ public sealed class VoucherService(Db db)
         if (!def.System && GoldRules.VoucherProblem(lines.Select(l => (l.DebitAccount, l.CreditAccount)), currency, currencyKind == "gold") is { } goldProblem)
             throw new ErpException(goldProblem);
         await EnsureRefsBelongToCompany(conn, tx, companyId, input.PartnerId, lines);
+        await EnsureLineInvoicesUnique(conn, tx, companyId, id, lines);
         // Khế ước ngoại tệ: giải ngân / trả gốc (dòng TK 341) ghi bằng đúng loại tiền khế ước để theo dõi dư nợ nguyên tệ.
         var loanLines = lines.Where(l => l.LoanId is not null && (l.DebitAccount.StartsWith("341") || l.CreditAccount.StartsWith("341")))
             .Select(l => l.LoanId!.Value).Distinct().ToArray();
@@ -244,11 +245,15 @@ public sealed class VoucherService(Db db)
         {
             await conn.ExecuteAsync("""
                 insert into voucher_lines(voucher_id, line_no, debit_account, credit_account, amount, amount_vnd, description, partner_id, job_id,
-                                          vat_rate, vat_base, credit_job_split, credit_job_id, loan_id, fx_adjust, fx_contra, fx_base_vnd)
+                                          vat_rate, vat_base, credit_job_split, credit_job_id, loan_id, fx_adjust, fx_contra, fx_base_vnd,
+                                          invoice_series, invoice_no, invoice_date, invoice_partner_name, invoice_tax_code)
                 values (@voucherId, @LineNo, @DebitAccount, @CreditAccount, @Amount, @AmountVnd, @Description, @PartnerId, @JobId,
-                        @VatRate, @VatBaseVnd, @CreditJobSplit, @CreditJobId, @LoanId, @FxAdjust, @FxContra, @FxBaseVnd)
+                        @VatRate, @VatBaseVnd, @CreditJobSplit, @CreditJobId, @LoanId, @FxAdjust, @FxContra, @FxBaseVnd,
+                        @InvSeries, @InvNo, @InvDate::date, @InvName, @InvTaxCode)
                 """, new { voucherId, l.LineNo, l.DebitAccount, l.CreditAccount, l.Amount, l.AmountVnd, l.Description, l.PartnerId, l.JobId,
-                    l.VatRate, l.VatBaseVnd, l.CreditJobSplit, l.CreditJobId, l.LoanId, l.FxAdjust, l.FxContra, l.FxBaseVnd }, tx);
+                    l.VatRate, l.VatBaseVnd, l.CreditJobSplit, l.CreditJobId, l.LoanId, l.FxAdjust, l.FxContra, l.FxBaseVnd,
+                    InvSeries = l.Invoice?.Series, InvNo = l.Invoice?.No, InvDate = l.Invoice?.Date, InvName = l.Invoice?.PartnerName,
+                    InvTaxCode = l.Invoice?.TaxCode }, tx);
         }
 
         if (input.Post)
@@ -325,6 +330,33 @@ public sealed class VoucherService(Db db)
             from accounts a where a.company_id = @companyId
             """, new { companyId }, tx);
         return rows.ToDictionary(a => a.Code);
+    }
+
+    /// <summary>
+    /// Hoá đơn riêng của dòng thuế (có số + MST) không kê hai lần: dòng thuế cùng phía (đầu vào / đầu ra) ở chứng từ khác (trừ chứng từ đã huỷ
+    /// bằng bút toán huỷ), hoặc — đầu vào — hoá đơn mua hàng của nhà cung cấp cùng MST. Cùng một hoá đơn nhiều thuế suất trong chứng từ này: được.
+    /// </summary>
+    private static async Task EnsureLineInvoicesUnique(IDbConnection conn, IDbTransaction tx, int companyId, long? id, List<NormalizedLine> lines)
+    {
+        foreach (var l in lines.Where(l => l.Invoice is { No: not null, TaxCode: not null }).DistinctBy(l => (l.Invoice!.Series, l.Invoice.No, l.Invoice.TaxCode)))
+        {
+            var inv = l.Invoice!;
+            var input = l.DebitAccount.StartsWith("133", StringComparison.Ordinal);
+            var dup = await conn.ExecuteScalarAsync<string?>("""
+                select v.voucher_no from voucher_lines x join vouchers v on v.id = x.voucher_id
+                where v.company_id = @companyId and v.id <> coalesce(@id, 0) and x.invoice_tax_code = @TaxCode
+                  and ltrim(x.invoice_no, '0') = ltrim(@No, '0') and coalesce(x.invoice_series, '') = coalesce(@Series, '')
+                  and (x.debit_account like '133%') = @input
+                  and v.reversal_of is null and not exists(select 1 from vouchers r where r.reversal_of = v.id)
+                union all
+                select v.voucher_no from vouchers v join partners p on p.id = v.partner_id
+                where @input and v.company_id = @companyId and v.voucher_type = 'MH' and p.tax_code = @TaxCode
+                  and ltrim(coalesce(v.invoice_no, ''), '0') = ltrim(@No, '0') and coalesce(v.invoice_series, '') = coalesce(@Series, '')
+                limit 1
+                """, new { companyId, id, inv.TaxCode, inv.No, inv.Series, input }, tx);
+            if (dup is not null)
+                throw new ErpException($"Hoá đơn {(inv.Series is null ? "" : inv.Series + "-")}{inv.No} của MST {inv.TaxCode} (dòng {l.LineNo}) đã kê ở chứng từ {dup}.");
+        }
     }
 
     internal static async Task EnsureRefsBelongToCompany(IDbConnection conn, IDbTransaction tx, int companyId, int? headerPartner, List<NormalizedLine> lines)

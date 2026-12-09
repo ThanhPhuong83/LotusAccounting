@@ -80,4 +80,25 @@ public class VoucherRulesTests
     [Fact]
     public void Number_format_is_prefix_yymm_and_four_digits()
         => Assert.Equal("PT26120007", VoucherRules.FormatNumber("PT", new DateTime(2026, 12, 7), 7));
+
+    [Theory]
+    [InlineData("0312345678", true)]
+    [InlineData("0312345678-001", true)]
+    [InlineData("079123456789", true)]
+    [InlineData("031234567", false)]
+    [InlineData("0312345678-1", false)]
+    [InlineData("MST0312345678", false)]
+    public void Tax_code_format(string code, bool ok) => Assert.Equal(ok, VoucherRules.IsTaxCode(code));
+
+    [Fact]
+    public void Line_invoice_only_on_vat_lines()
+    {
+        var inv = new VoucherLineInput("1331", "141", 100_000, null, null, null, InvoiceNo: "12", InvoicePartnerName: "Cty B", InvoiceTaxCode: "0312345678");
+        Assert.Equal("Cty B", VoucherRules.InvoiceOf(1, "1331", "141", inv)!.PartnerName);
+        Assert.Equal("Cty B", VoucherRules.InvoiceOf(1, "1111", "33311", inv)!.PartnerName);     // đầu ra: người mua
+        Assert.Null(VoucherRules.InvoiceOf(1, "1331", "141", inv with { InvoiceNo = " ", InvoicePartnerName = null, InvoiceTaxCode = null }));
+        var ex = Assert.Throws<ErpException>(() => VoucherRules.InvoiceOf(2, "6428", "1111", inv));
+        Assert.Contains("Dòng 2", ex.Message);
+        Assert.Throws<ErpException>(() => VoucherRules.InvoiceOf(1, "1331", "33311", inv));    // bút toán khấu trừ không phải dòng thuế
+    }
 }

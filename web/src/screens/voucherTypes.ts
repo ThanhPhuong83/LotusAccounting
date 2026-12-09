@@ -94,6 +94,12 @@ export type VoucherLine = {
   /** Dòng thuế GTGT ghi tay (Nợ 133 / Có 3331): thuế suất % và giá trị chưa thuế. */
   vat_rate?: number | null;
   vat_base?: number | null;
+  /** Hoá đơn riêng của dòng thuế (giấy thanh toán tạm ứng nhiều người bán…): ký hiệu, số, ngày, tên + MST người bán / người mua. */
+  invoice_series?: string | null;
+  invoice_no?: string | null;
+  invoice_date?: string | null;
+  invoice_partner_name?: string | null;
+  invoice_tax_code?: string | null;
   /** Dòng chênh lệch tỷ giá ghi sổ (515 / 635) máy chủ tự sinh: số nguyên tệ 0, chỉ có số VNĐ; sửa chứng từ là tính lại. */
   fx_adjust?: boolean;
 };

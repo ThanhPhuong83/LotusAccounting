@@ -44,17 +44,23 @@ public sealed record AccountInfo(string Code, string Name, bool IsDetail, bool T
 /// <param name="AmountVnd">Chỉ dùng nội bộ (bút toán huỷ sao lại đúng VND của dòng gốc): VND cố định thay cho nguyên tệ × tỷ giá. API bỏ trường này.</param>
 /// <param name="FxAdjust">Dòng chênh lệch tỷ giá ghi sổ (nguyên tệ 0, chỉ VND) — chỉ dùng nội bộ.</param>
 /// <param name="FxContra">Dòng chênh lệch: TK Nợ của dòng gốc (xếp dòng lưu chuyển tiền tệ) — chỉ dùng nội bộ.</param>
+/// <param name="InvoiceNo">Dòng thuế GTGT ghi tay: hoá đơn riêng của dòng (ký hiệu, số, ngày, tên + MST người bán / người mua) — lên bảng kê thay
+/// thông tin đầu chứng từ. Trống: theo đầu chứng từ.</param>
 public sealed record VoucherLineInput(
     string? DebitAccount, string? CreditAccount, decimal Amount, string? Description, int? PartnerId, int? JobId,
     decimal? VatRate = null, decimal? VatBase = null, bool CreditJobSplit = false, int? CreditJobId = null, int? LoanId = null,
-    decimal? AmountVnd = null, bool FxAdjust = false, string? FxContra = null);
+    decimal? AmountVnd = null, bool FxAdjust = false, string? FxContra = null,
+    string? InvoiceSeries = null, string? InvoiceNo = null, DateTime? InvoiceDate = null, string? InvoicePartnerName = null, string? InvoiceTaxCode = null);
+
+/// <summary>Hoá đơn riêng của dòng thuế GTGT ghi tay (đã chuẩn hoá).</summary>
+public sealed record LineInvoice(string? Series, string? No, DateTime? Date, string? PartnerName, string? TaxCode);
 
 /// <param name="FxBaseVnd">Tỷ giá ghi sổ: VND theo tỷ giá chứng từ trước khi quy đổi (lưu để tính lại khi sửa chứng từ cũ); null = như AmountVnd.</param>
 public sealed record NormalizedLine(
     int LineNo, string DebitAccount, string CreditAccount, decimal Amount, decimal AmountVnd,
     string? Description, int? PartnerId, int? JobId, decimal? VatRate = null, decimal? VatBaseVnd = null,
     bool CreditJobSplit = false, int? CreditJobId = null, int? LoanId = null, bool FxAdjust = false, string? FxContra = null,
-    decimal? FxBaseVnd = null);
+    decimal? FxBaseVnd = null, LineInvoice? Invoice = null);
 
 public static class VoucherRules
 {
@@ -114,7 +120,8 @@ public static class VoucherRules
             var (vatRate, vatBase) = VatInfo(row, debit, credit, l, rate);
             result.Add(new NormalizedLine(row, debit, credit, l.Amount, vnd,
                 string.IsNullOrWhiteSpace(l.Description) ? null : l.Description.Trim(), partner, l.JobId, vatRate, vatBase,
-                l.CreditJobSplit, l.CreditJobSplit ? l.CreditJobId : null, LoanOf(row, debit, credit, l.LoanId), l.FxAdjust, l.FxAdjust ? l.FxContra : null));
+                l.CreditJobSplit, l.CreditJobSplit ? l.CreditJobId : null, LoanOf(row, debit, credit, l.LoanId), l.FxAdjust, l.FxAdjust ? l.FxContra : null,
+                Invoice: InvoiceOf(row, debit, credit, l)));
         }
         return result;
     }
@@ -151,6 +158,30 @@ public static class VoucherRules
         if (l.VatBase is decimal b && b < 0) throw new ErpException($"Dòng {row}: giá trị chưa thuế không được âm.");
         return (l.VatRate, l.VatBase is decimal vb ? decimal.Round(vb * rate, 0, MidpointRounding.AwayFromZero) : null);
     }
+
+    /// <summary>
+    /// Hoá đơn riêng của dòng thuế GTGT ghi tay: chỉ ở dòng thuế; có tên người bán / mua hoặc MST thì phải có số hoá đơn; MST 10 số, 10 số-3 số
+    /// (chi nhánh) hoặc 12 số (số định danh cá nhân).
+    /// </summary>
+    public static LineInvoice? InvoiceOf(int row, string debit, string credit, VoucherLineInput l)
+    {
+        static string? T(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        var inv = new LineInvoice(T(l.InvoiceSeries)?.ToUpperInvariant(), T(l.InvoiceNo), l.InvoiceDate?.Date, T(l.InvoicePartnerName), T(l.InvoiceTaxCode));
+        if (inv is { Series: null, No: null, Date: null, PartnerName: null, TaxCode: null }) return null;
+        if (!IsVatLine(debit, credit))
+            throw new ErpException($"Dòng {row}: số hoá đơn, người bán / người mua chỉ ghi ở dòng thuế GTGT (Nợ 133 hoặc Có 33311).");
+        if (inv.No is null) throw new ErpException($"Dòng {row}: chưa nhập số hoá đơn của dòng thuế.");
+        if (inv.No.Length > 30) throw new ErpException($"Dòng {row}: số hoá đơn tối đa 30 ký tự.");
+        if (inv.Series is { Length: > 20 }) throw new ErpException($"Dòng {row}: ký hiệu hoá đơn tối đa 20 ký tự.");
+        if (inv.PartnerName is { Length: > 250 }) throw new ErpException($"Dòng {row}: tên người bán / người mua tối đa 250 ký tự.");
+        if (inv.TaxCode is { } tc && !IsTaxCode(tc))
+            throw new ErpException($"Dòng {row}: mã số thuế {tc} không hợp lệ (10 số, 10 số-3 số của chi nhánh, hoặc 12 số định danh cá nhân).");
+        if (inv.TaxCode is not null && inv.PartnerName is null) throw new ErpException($"Dòng {row}: có mã số thuế thì ghi tên người bán / người mua.");
+        return inv;
+    }
+
+    /// <summary>Mã số thuế: 10 số, 10 số-3 số (đơn vị phụ thuộc) hoặc 12 số (số định danh cá nhân dùng làm MST).</summary>
+    public static bool IsTaxCode(string s) => System.Text.RegularExpressions.Regex.IsMatch(s, @"^(\d{10}(-\d{3})?|\d{12})$");
 
     private static AccountInfo RequireDetail(string code, IReadOnlyDictionary<string, AccountInfo> accounts, string label)
     {

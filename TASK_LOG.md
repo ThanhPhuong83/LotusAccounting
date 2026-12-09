@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP-ADVANCE-NEXT (a): hoá đơn riêng của dòng thuế GTGT (067)
+- Migration `067_voucher_line_invoice.sql`: voucher_lines.invoice_series / invoice_no / invoice_date / invoice_partner_name / invoice_tax_code
+  + chỉ mục (invoice_tax_code, invoice_no).
+- Domain: VoucherLineInput thêm 5 trường hoá đơn; NormalizedLine.Invoice (LineInvoice); `VoucherRules.InvoiceOf` (chỉ dòng thuế, có tên / MST phải có số,
+  độ dài, ký hiệu in hoa) + `IsTaxCode`. AdvanceExpense / AdvanceExpenseInput thêm hoá đơn — `AdvanceRules.Plan` ghi vào dòng Nợ 1331 / Có 141, báo lỗi
+  khi ghi hoá đơn ở khoản không có thuế.
+- VoucherService: ghi 5 cột; `EnsureLineInvoicesUnique` chặn kê trùng (dòng thuế cùng phía ở chứng từ khác chưa huỷ; đầu vào so cả MH của NCC cùng MST).
+  GET /vouchers/{id} trả trường hoá đơn của dòng. In 04-TT: dòng thuế ghi "HĐ ký hiệu-số ngày …, người bán".
+- `FinancialEndpoints.VatRows`: dòng thuế ghi tay lấy hoá đơn / tên / MST theo dòng khi có; **sửa lỗi có sẵn**: bút toán huỷ không trừ thuế của chứng từ gốc
+  khỏi bảng kê / tờ khai → nay kê âm các dòng thuế của chứng từ gốc ở kỳ bút toán huỷ.
+- Web: `screens/LineInvoiceInputs.tsx` (ký hiệu, số, ngày, tên người bán / mua có gợi ý từ danh mục + tự điền MST, MST); VoucherEditor: dòng thuế có dòng phụ
+  trải hết bề ngang (thuế suất, giá trị chưa thuế, hoá đơn) — trước nằm trong ô diễn giải bị cắt; sao chép chứng từ bỏ hoá đơn dòng. Giấy thanh toán
+  tạm ứng: khoản có thuế hiện dòng nhập hoá đơn người bán.
+- Kiểm thử: `dotnet test` 390/390 (+12: AdvanceTests, VoucherRulesTests); `npx tsc -b` sạch. t085 (≈25 kiểm tra): 3 lỗi nhập giấy thanh toán, dòng thuế mang hoá đơn
+  (vế 141 theo nhân viên), bảng kê vào kê theo người bán, lưu lại giữ hoá đơn, trùng hoá đơn / khác ký hiệu, trùng hoá đơn MH, hoá đơn ở dòng chi phí / MST sai,
+  bảng kê bán ra theo người mua, dòng không hoá đơn theo đầu chứng từ, bút toán huỷ kê âm + kê lại được, 04-TT, tổng bảng kê = sổ 133 thuần.
+  Chạy lại t007 vat, t009, t034, t043 (01/GTGT), t075, t083 đạt. Ảnh `w87-*.png` (tests/live/ui/erp-087-shot.js). Đã dọn.
+
 ## 2026-12-09 — Claude — ERP-T009: kịch bản t009 + số còn trả lại được của hàng mua FIFO / đích danh
 - Nguyên nhân t009 lỗi: kịch bản viết trước quy tắc trả lại hàng mua theo giá nhập thực tế — TM hàng FIFO chỉ dòng gốc lấy phần cuối lô gốc, chỉ được khi
   lô chưa bị hàng đợi xuất tới; ở t009, HD1 (15) + HD2 (5) đã xuất hết MH1, MH2 nên TM 22/04 chỉ MH1 bị chặn đúng. Lỗi thật: màn chọn dòng gốc của TM

@@ -177,4 +177,33 @@ public class AdvanceTests
         Assert.Contains("PT2603-0002", text);
         Assert.Contains("Người đề nghị thanh toán", text);
     }
+
+    [Fact]
+    public void Vat_line_carries_seller_invoice_for_purchase_list()
+    {
+        var a = Adv("PC1", 5_000_000, id: 11);
+        var e = new AdvanceExpense("6427", 2_000_000, 10, 200_000, "Khách sạn", null, " c26tab ", "0000123", D(2026, 3, 5), " Khách sạn Biển Xanh ", "0312345678");
+        var p = AdvanceRules.Plan("141", 7, [a], [e, Exp("6428", 300_000)], AdvanceDiff.Keep);
+        var vat = p.ExpenseLines.Single(l => l.DebitAccount == "1331");
+        Assert.Equal("C26TAB", vat.InvoiceSeries);
+        Assert.Equal("0000123", vat.InvoiceNo);
+        Assert.Equal(D(2026, 3, 5), vat.InvoiceDate);
+        Assert.Equal("Khách sạn Biển Xanh", vat.InvoicePartnerName);
+        Assert.Equal("0312345678", vat.InvoiceTaxCode);
+        Assert.Equal(7, vat.PartnerId);                       // vế 141 vẫn theo nhân viên
+        Assert.All(p.ExpenseLines.Where(l => l.DebitAccount != "1331"), l => Assert.Null(l.InvoiceNo));
+    }
+
+    [Theory]
+    [InlineData(200_000, null, "Cty A", "0312345678", "chưa nhập số hoá đơn")]
+    [InlineData(200_000, "123", "Cty A", "03123", "mã số thuế 03123 không hợp lệ")]
+    [InlineData(200_000, "123", null, "0312345678", "có mã số thuế thì ghi tên")]
+    [InlineData(0, "123", "Cty A", null, "chỉ ghi khi có tiền thuế")]
+    public void Seller_invoice_is_validated(int vat, string? no, string? name, string? tax, string message)
+    {
+        var e = new AdvanceExpense("6427", 2_000_000, vat > 0 ? 10 : null, vat, null, null, null, no, null, name, tax);
+        var ex = Assert.Throws<ErpException>(() => AdvanceRules.Plan("141", 7, [Adv("PC1", 5_000_000, id: 11)], [e], AdvanceDiff.Keep));
+        Assert.StartsWith("Dòng 1:", ex.Message);
+        Assert.Contains(message, ex.Message);
+    }
 }

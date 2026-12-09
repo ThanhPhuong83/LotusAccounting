@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Plus, Printer, Save, Trash2, BookCheck } from 'lucide-react';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../components/inputs';
 import { Dialog, toast } from '../components/ui';
@@ -10,6 +10,7 @@ import { amountInWords } from '../lib/amountInWords';
 import { printVoucher } from './printVoucher';
 import { openFxBookRecalc, recalcFrom } from './system/FxBookRecalcDialog';
 import { VOUCHER_TYPES, isLoanLine, isVatLine, type VoucherDetail, type VoucherLine, type VoucherType } from './voucherTypes';
+import { LineInvoiceInputs, clearInvoice, invoicePayload } from './LineInvoiceInputs';
 
 type Head = {
   voucher_no: string;
@@ -78,7 +79,8 @@ export function VoucherEditor(props: {
         attachments_count: h.attachments_count, due_date: isCopy ? null : h.due_date?.slice(0, 10) ?? null,
       });
       // Dòng chênh lệch tỷ giá ghi sổ do máy chủ sinh: bỏ khỏi lưới, lưu lại sẽ tính lại theo số dư lúc đó.
-      setLines(d.lines.filter((l) => !l.fx_adjust).map((l) => ({ ...l, id: undefined })));
+      // Sao chép: bỏ hoá đơn riêng của dòng thuế (một hoá đơn không kê hai lần).
+      setLines(d.lines.filter((l) => !l.fx_adjust).map((l) => (isCopy ? clearInvoice({ ...l, id: undefined }) : { ...l, id: undefined })));
       setStatus(isCopy ? null : h.status);
       setOrigPosting(isCopy ? null : h.posting_date?.slice(0, 10) ?? null);
       // Sửa chứng từ: giữ tỷ giá đã lưu (trước đây bị thay bằng tỷ giá danh mục khi mở → lưu lại là đổi số VNĐ); sao chép: lấy tỷ giá theo ngày mới.
@@ -203,7 +205,7 @@ export function VoucherEditor(props: {
         partner_id: l.partner_id,
         job_id: l.job_id,
         loan_id: loanOf(l) ? l.loan_id ?? null : null,
-        ...(vatOf(l) ? { vat_rate: l.vat_rate ?? null, vat_base: l.vat_base ?? null } : {}),
+        ...(vatOf(l) ? { vat_rate: l.vat_rate ?? null, vat_base: l.vat_base ?? null, ...invoicePayload(l) } : {}),
       })),
     };
     setBusy(true);
@@ -235,6 +237,8 @@ export function VoucherEditor(props: {
 
   const showDebit = def.side !== 'debit';
   const showCredit = def.side !== 'credit';
+  /** Số cột của bảng dòng (dòng phụ thuế GTGT trải hết). */
+  const colCount = 6 + (showDebit ? 1 : 0) + (showCredit ? 1 : 0) + (isForeign ? 1 : 0);
   const title = `${props.id === null ? 'Thêm' : 'Sửa'} ${def.title.toLowerCase()}`;
 
   return (
@@ -371,7 +375,8 @@ export function VoucherEditor(props: {
           </thead>
           <tbody>
             {lines.map((l, i) => (
-              <tr key={i}>
+              <Fragment key={i}>
+              <tr className={vatOf(l) ? 'has-sub' : undefined}>
                 <td className="muted center">{i + 1}</td>
                 {showDebit && (
                   <td>
@@ -391,26 +396,6 @@ export function VoucherEditor(props: {
                 {isForeign && <td className="num muted">{fmtMoney(Math.round((l.amount ?? 0) * rate))}</td>}
                 <td>
                   <input className="inp" value={l.description ?? ''} placeholder={head.description || 'Diễn giải'} onChange={(e) => setLine(i, { description: e.target.value })} />
-                  {vatOf(l) && (
-                    <div className="vat-inline">
-                      <label>
-                        Thuế suất
-                        <select className="inp" value={l.vat_rate ?? ''} aria-label="Thuế suất"
-                          onChange={(e) => {
-                            const r = e.target.value === '' ? null : Number(e.target.value);
-                            // Gợi ý giá trị chưa thuế từ tiền thuế khi chưa nhập.
-                            setLine(i, { vat_rate: r, vat_base: l.vat_base ?? (r && l.amount ? Math.round((l.amount * 100) / r * 100) / 100 : null) });
-                          }}>
-                          <option value="">—</option>
-                          {[0, 5, 8, 10].map((r) => <option key={r} value={r}>{r}%</option>)}
-                        </select>
-                      </label>
-                      <label>
-                        Giá trị chưa thuế
-                        <MoneyInput value={l.vat_base ?? null} decimals={decimals} onChange={(v) => setLine(i, { vat_base: v })} />
-                      </label>
-                    </div>
-                  )}
                 </td>
                 <td>
                   <Combo value={l.partner_id ? String(l.partner_id) : null} options={partnerOpts} onChange={(v) => setLine(i, { partner_id: v ? Number(v) : null })} placeholder={head.partner_id ? 'Theo đầu phiếu' : ''} allowClear dropdownWidth={420} />
@@ -429,6 +414,36 @@ export function VoucherEditor(props: {
                   </button>
                 </td>
               </tr>
+              {/* Dòng thuế GTGT ghi tay: thuế suất, giá trị chưa thuế, hoá đơn riêng của dòng — cho bảng kê, tờ khai. */}
+              {vatOf(l) && (
+                <tr className="sub-row">
+                  <td />
+                  <td colSpan={colCount - 1}>
+                    <div className="vat-sub">
+                      <div className="vat-inline">
+                        <label>
+                          Thuế suất
+                          <select className="inp" value={l.vat_rate ?? ''} aria-label="Thuế suất"
+                            onChange={(e) => {
+                              const r = e.target.value === '' ? null : Number(e.target.value);
+                              // Gợi ý giá trị chưa thuế từ tiền thuế khi chưa nhập.
+                              setLine(i, { vat_rate: r, vat_base: l.vat_base ?? (r && l.amount ? Math.round((l.amount * 100) / r * 100) / 100 : null) });
+                            }}>
+                            <option value="">—</option>
+                            {[0, 5, 8, 10].map((r) => <option key={r} value={r}>{r}%</option>)}
+                          </select>
+                        </label>
+                        <label>
+                          Giá trị chưa thuế
+                          <MoneyInput value={l.vat_base ?? null} decimals={decimals} onChange={(v) => setLine(i, { vat_base: v })} />
+                        </label>
+                      </div>
+                      <LineInvoiceInputs value={l} side={debitOf(l).startsWith('133') ? 'in' : 'out'} onChange={(p) => setLine(i, p)} />
+                    </div>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
           <tfoot>

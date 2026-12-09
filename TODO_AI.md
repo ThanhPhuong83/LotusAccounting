@@ -3,9 +3,9 @@
 ## Việc tiếp theo (09/12/2026 — xem docs/LAM_TIEP.md)
 - [x] ERP-ADVANCE-141 (09/12/2026): theo dõi tạm ứng theo nhân viên, hạn hoàn ứng, cảnh báo quá hạn (Việc cần làm / email),
       giấy thanh toán tạm ứng (hoàn ứng / thu hồi / trừ lương / chi bù), in 04-TT.
-- [ ] ERP-ADVANCE-NEXT: (a) thuế GTGT trên giấy thanh toán đứng tên nhân viên trên bảng kê mua vào — muốn đúng tên người bán phải nhập hoá đơn mua riêng
-      (cần cho phép đối tượng khác nhau theo vế / dòng thuế mang người bán); (b) trừ lương chỉ ghi Nợ 334 / Có 141 ở ERP — chưa gửi khoản khấu trừ sang
-      bảng lương HRM (cần API HRM nhận khoản khấu trừ).
+- [x] ERP-ADVANCE-NEXT (a) (09/12/2026): dòng thuế GTGT mang hoá đơn riêng (ký hiệu, số, ngày, tên + MST người bán / người mua — 067):
+      giấy thanh toán tạm ứng nhiều người bán, phiếu thu / chi / kế toán ghi tay; bảng kê, tờ khai kê theo dòng; chặn kê trùng; bút toán huỷ kê âm.
+- [ ] ERP-ADVANCE-NEXT (b): trừ lương chỉ ghi Nợ 334 / Có 141 ở ERP — chưa gửi khoản khấu trừ sang bảng lương HRM (cần API HRM nhận khoản khấu trừ).
 - [x] ERP-FX-BOOK-NEXT (09/12/2026): tỷ giá ghi sổ cho chứng từ mua / bán (trả ngay, hàng trả lại trừ công nợ); tính lại tỷ giá ghi sổ từ ngày.
       Còn: xoá chứng từ ngoại tệ cũ ở danh sách không tự nhắc tính lại (dùng nút ở Tuỳ chọn đơn vị); bút toán huỷ / chứng từ đã huỷ không tính lại.
 - [x] ERP-T009 (09/12/2026): t009 viết trước quy tắc "trả lại hàng mua FIFO theo dòng gốc chỉ khi lô chưa bị hàng đợi xuất tới" → sửa kịch bản;

@@ -378,7 +378,8 @@ public static class FinancialEndpoints
 
     /// <summary>
     /// Bảng kê hoá đơn: chứng từ bán (HD, trả lại TL ghi âm) / mua (MH, trả lại TM ghi âm) đã ghi sổ, gộp theo hoá đơn × thuế suất;
-    /// cộng các dòng hạch toán tay Có 33311 / Nợ 133 ở chứng từ khác (trừ bút toán khấu trừ, kết chuyển).
+    /// cộng các dòng hạch toán tay Có 33311 / Nợ 133 ở chứng từ khác (trừ bút toán khấu trừ, kết chuyển) — theo hoá đơn riêng của dòng nếu có;
+    /// bút toán huỷ trừ lại các dòng thuế của chứng từ gốc.
     /// Hoá đơn mua hàng nhập khẩu kê theo tờ khai hải quan: giá trị = trị giá tính thuế + thuế nhập khẩu + TTĐB + bảo vệ môi trường.
     /// </summary>
     internal static async Task<List<VatRow>> VatRows(IDbConnection conn, int companyId, string side, DateTime from, DateTime to)
@@ -403,20 +404,31 @@ public static class FinancialEndpoints
             group by v.id, p.name, p.tax_code, l.vat_rate
             order by v.posting_date, v.voucher_no
             """, new { companyId, plus, minus, from = from.Date, to = to.Date });
+        // Dòng thuế có hoá đơn riêng (giấy thanh toán tạm ứng nhiều người bán…): kê theo hoá đơn, tên, MST của dòng.
+        // Bút toán huỷ (vouchers.reversal_of) kê âm các dòng thuế của chứng từ gốc ở kỳ của bút toán huỷ.
         var manual = await conn.QueryAsync<VatRow>($"""
-            select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
-                   v.invoice_series as "InvoiceSeries", v.invoice_no as "InvoiceNo", v.invoice_date::timestamp as "InvoiceDate",
-                   coalesce(v.partner_name, p.name) as "PartnerName", p.tax_code as "TaxCode", coalesce(l.description, v.description) as "Description",
-                   l.vat_rate as "VatRate", coalesce(sum(l.vat_base), 0) as "Net", sum(l.amount_vnd) as "Vat", true as "Manual",
+            select d.id as "VoucherId", d.voucher_type as "VoucherType", d.voucher_no as "VoucherNo", d.voucher_date::timestamp as "VoucherDate",
+                   case when i.own then l.invoice_series else v.invoice_series end as "InvoiceSeries",
+                   case when i.own then l.invoice_no else v.invoice_no end as "InvoiceNo",
+                   (case when i.own then coalesce(l.invoice_date, v.invoice_date) else v.invoice_date end)::timestamp as "InvoiceDate",
+                   case when i.own and l.invoice_partner_name is not null then l.invoice_partner_name else coalesce(v.partner_name, p.name) end as "PartnerName",
+                   case when i.own and l.invoice_partner_name is not null then l.invoice_tax_code else p.tax_code end as "TaxCode",
+                   coalesce(l.description, v.description) as "Description",
+                   l.vat_rate as "VatRate", coalesce(sum(l.vat_base), 0) * i.sign as "Net", sum(l.amount_vnd) * i.sign as "Vat", true as "Manual",
                    bool_or(l.credit_account like '33312%') as "Imported"
-            from vouchers v join voucher_lines l on l.voucher_id = v.id
+            from vouchers d
+            join vouchers v on v.id = coalesce(d.reversal_of, d.id)
+            join voucher_lines l on l.voucher_id = v.id
+            cross join lateral (select num_nonnulls(l.invoice_series, l.invoice_no, l.invoice_date, l.invoice_partner_name, l.invoice_tax_code) > 0 as own,
+                                       case when d.reversal_of is null then 1 else -1 end as sign) i
             left join partners p on p.id = coalesce(l.partner_id, v.partner_id)
-            where v.company_id = @companyId and v.status = 'posted'
+            where d.company_id = @companyId and d.status = 'posted'
               and v.voucher_type not in ('HD', 'TL', 'MH', 'TM', 'KT', 'KC')
               and l.{accSide} like @acc and l.{otherSide} not like @acc
-              and v.posting_date between @from::date and @to::date
-            group by v.id, p.name, p.tax_code, coalesce(l.description, v.description), l.vat_rate
-            order by v.posting_date, v.voucher_no
+              and d.posting_date between @from::date and @to::date
+            group by d.id, v.id, p.name, p.tax_code, coalesce(l.description, v.description), l.vat_rate, i.own, i.sign,
+                     l.invoice_series, l.invoice_no, l.invoice_date, l.invoice_partner_name, l.invoice_tax_code
+            order by d.posting_date, d.voucher_no, 6
             """, new { companyId, acc, from = from.Date, to = to.Date });
         return trade.Concat(manual).ToList();
     }

@@ -133,6 +133,11 @@
 - **B03I**: `BD()` cần `FsData.Opening`; `CASHOTHER()` = phát sinh TK tiền không dòng CF nào nhận; dòng 16 = phần dư để 70 khớp sổ.
 - **Thuế ghi tay**: `voucher_lines.vat_rate/vat_base` (VND) chỉ ở dòng `VoucherRules.IsVatLine`; dòng thiếu thuế suất vẫn tạm vào
   nhóm 10% của tờ khai.
+- **Hoá đơn riêng của dòng thuế** (067): `voucher_lines.invoice_series/no/date/partner_name/tax_code` — chỉ ở dòng thuế
+  (`VoucherRules.InvoiceOf`: có tên / MST thì phải có số; MST `IsTaxCode` 10 / 10-3 / 12 số). `VatRows` lấy theo dòng khi dòng có bất kỳ trường nào
+  (tên + MST theo dòng khi có tên), không thì theo đầu chứng từ. Trùng hoá đơn (MST + số bỏ 0 đầu + ký hiệu, cùng phía; đầu vào so cả MH của NCC
+  cùng MST) chặn ở `VoucherService.EnsureLineInvoicesUnique` (bỏ qua chứng từ đã có bút toán huỷ). Bút toán huỷ (`reversal_of`) kê âm dòng thuế
+  của chứng từ gốc ở kỳ của nó. Giấy thanh toán tạm ứng: hoá đơn ghi ở dòng thuế (vế 141 vẫn theo nhân viên).
 
 ## Phần còn lại đợt 3 (08/12/2026)
 - **Giá thành theo vụ việc**: `PeriodEndRules.CostPools` thuần; chi phí chung (job null hoặc vụ việc không tính) phân bổ với
