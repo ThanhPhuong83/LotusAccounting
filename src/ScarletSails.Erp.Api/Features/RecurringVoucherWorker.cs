@@ -26,7 +26,7 @@ public sealed class RecurringVoucherService(Db db, VoucherService vouchers, Trad
                 ct.ThrowIfCancellationRequested();
                 try
                 {
-                    var r = await VoucherTemplateEndpoints.AutoRunAsync(conn, vouchers, trades, companyId, DateTime.Today, log);
+                    var r = await VoucherTemplateEndpoints.AutoRunAsync(conn, vouchers, trades, companyId, DateTime.Today, log, notify: true);
                     created += r.Count(x => x.Ok);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)

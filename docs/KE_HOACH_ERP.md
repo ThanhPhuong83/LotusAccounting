@@ -50,6 +50,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Chứng từ định kỳ | Mẫu PK / PT / PC / BC / BN lặp tháng / quý / năm (047), diễn giải theo kỳ, đến hạn → lập hàng loạt, bỏ qua kỳ, tạo từ chứng từ có sẵn | **Đã xong (08/12/2026)** |
 | Việc cần làm | Khung trên Tổng quan + màn riêng: 13 loại việc tồn đọng / đến hạn từ mọi phân hệ, xếp theo mức độ, bấm mở màn xử lý | **Đã xong (08/12/2026)** |
 | Nhập hoá đơn, phiếu kho từ Excel | Hoá đơn bán / mua, phiếu nhập / xuất kho hàng loạt, gộp theo số, kiểm tra đủ thuế, giá vốn, tồn kho, chặn hoá đơn trùng | **Đã xong (08/12/2026)** |
+| Email báo lỗi tự lập định kỳ | Lỗi mới → thư cho người lưu mẫu (không nhận được thì quản trị), gộp theo người nhận, mỗi lỗi báo một lần, công tắc ở cấu hình thư (054) | **Đã xong (09/12/2026)** |
 | Hoá đơn bán / mua định kỳ | Mẫu HD / MH (053) với dòng hàng, lập qua nghiệp vụ hoá đơn (kho, giá vốn, thuế, hạn TT, hạn mức nợ), tự lập, tạo từ hoá đơn có sẵn | **Đã xong (09/12/2026)** |
 | Chứng từ định kỳ ngoại tệ | Mẫu có loại tiền (052), tỷ giá mỗi kỳ: danh mục ngày lập / ghi sổ bình quân quỹ, tài khoản / cố định; thiếu tỷ giá báo lỗi kỳ | **Đã xong (09/12/2026)** |
 | Chứng từ định kỳ tự lập | Job nền lập đúng ngày (048), mốc đã lập chỉ tiến (xoá không bị lập lại), đứng tên người lưu mẫu, lỗi báo ở mẫu + Việc cần làm | **Đã xong (09/12/2026)** |

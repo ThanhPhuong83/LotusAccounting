@@ -6,7 +6,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record MailSettingsInput(bool Enabled, string? Host, int Port, bool UseTls, string? Username, string? PasswordEnv,
-    string? FromAddress, string? FromName, bool RemindOverdue, bool RemindDebt = false, int RemindDebtDays = 7);
+    string? FromAddress, string? FromName, bool RemindOverdue, bool RemindDebt = false, int RemindDebtDays = 7, bool NotifyRecurring = true);
 public sealed record MailTestInput(string To);
 
 /// <summary>Cấu hình thư điện tử của đơn vị, gửi thử, nhật ký gửi.</summary>
@@ -24,7 +24,7 @@ public static class MailEndpoints
             {
                 enabled = s.Enabled, host = s.Host, port = s.Port, use_tls = s.UseTls, username = s.Username, password_env = s.PasswordEnv,
                 from_address = s.FromAddress, from_name = s.FromName, remind_overdue = s.RemindOverdue,
-                remind_debt = s.RemindDebt, remind_debt_days = s.RemindDebtDays,
+                remind_debt = s.RemindDebt, remind_debt_days = s.RemindDebtDays, notify_recurring = s.NotifyRecurring,
                 password_found = !string.IsNullOrWhiteSpace(s.PasswordEnv) && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(s.PasswordEnv)),
             });
         });
@@ -41,14 +41,14 @@ public static class MailEndpoints
             await using var conn = await db.OpenAsync();
             await conn.ExecuteAsync("""
                 insert into mail_settings(company_id, enabled, host, port, use_tls, username, password_env, from_address, from_name, remind_overdue,
-                                          remind_debt, remind_debt_days, updated_by)
-                values (@companyId, @Enabled, @host, @Port, @UseTls, @user, @env, @from, @name, @RemindOverdue, @RemindDebt, @RemindDebtDays, @userId)
+                                          remind_debt, remind_debt_days, notify_recurring, updated_by)
+                values (@companyId, @Enabled, @host, @Port, @UseTls, @user, @env, @from, @name, @RemindOverdue, @RemindDebt, @RemindDebtDays, @NotifyRecurring, @userId)
                 on conflict (company_id) do update set enabled = excluded.enabled, host = excluded.host, port = excluded.port, use_tls = excluded.use_tls,
                     username = excluded.username, password_env = excluded.password_env, from_address = excluded.from_address,
                     from_name = excluded.from_name, remind_overdue = excluded.remind_overdue, remind_debt = excluded.remind_debt,
-                    remind_debt_days = excluded.remind_debt_days, updated_by = excluded.updated_by, updated_at = now()
+                    remind_debt_days = excluded.remind_debt_days, notify_recurring = excluded.notify_recurring, updated_by = excluded.updated_by, updated_at = now()
                 """, new { companyId = ctx.CompanyId(), i.Enabled, host = Blank(i.Host), i.Port, i.UseTls, user = Blank(i.Username), env = Blank(i.PasswordEnv),
-                    from = Blank(i.FromAddress), name = Blank(i.FromName), i.RemindOverdue, i.RemindDebt, i.RemindDebtDays, userId = ctx.UserId() });
+                    from = Blank(i.FromAddress), name = Blank(i.FromName), i.RemindOverdue, i.RemindDebt, i.RemindDebtDays, i.NotifyRecurring, userId = ctx.UserId() });
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "update", "mail_settings", ctx.CompanyId(), i.Enabled ? "on" : "off");
             return Results.Ok();
         });

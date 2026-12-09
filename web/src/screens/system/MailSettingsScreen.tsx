@@ -7,11 +7,14 @@ import { fmtDateTime } from '../../lib/format';
 
 type MailForm = {
   enabled: boolean; host: string; port: number; use_tls: boolean; username: string; password_env: string;
-  from_address: string; from_name: string; remind_overdue: boolean; remind_debt: boolean; remind_debt_days: number; password_found?: boolean;
+  from_address: string; from_name: string; remind_overdue: boolean; remind_debt: boolean; remind_debt_days: number; notify_recurring: boolean; password_found?: boolean;
 };
 type LogRow = { id: number; kind: string; to_address: string; subject: string; status: string; error: string | null; created_at: string };
 
-const KIND: Record<string, string> = { test: 'Thư thử', 'crm-reminder': 'Nhắc việc CRM', 'debt-reminder': 'Nhắc nợ quá hạn' };
+const KIND: Record<string, string> = {
+  test: 'Thư thử', 'crm-reminder': 'Nhắc việc CRM', 'debt-reminder': 'Nhắc nợ quá hạn', 'debt-confirm': 'Đối chiếu công nợ', einvoice: 'Hoá đơn điện tử',
+  'recurring-error': 'Lỗi chứng từ định kỳ',
+};
 
 /** Cấu hình gửi thư của đơn vị (SMTP), gửi thử, nhật ký gửi. Mật khẩu nằm ở biến môi trường máy chủ, không lưu CSDL. */
 export function MailSettingsScreen() {
@@ -96,6 +99,9 @@ export function MailSettingsScreen() {
             <label className="fld-check span2"><input type="checkbox" checked={f.remind_debt} onChange={(e) => set({ remind_debt: e.target.checked })} /> Tự gửi thư nhắc nợ quá hạn cho khách hàng có email (TK 131)</label>
             <label className="fld">Nhắc lại cùng khách sau (ngày)<input className="inp num" type="number" min={1} max={90} disabled={!f.remind_debt} value={f.remind_debt_days}
               onChange={(e) => set({ remind_debt_days: Number(e.target.value) || 7 })} /></label>
+            <label className="fld-check span2" title="Gửi cho người lưu mẫu (người đó không nhận được thì gửi quản trị đơn vị); mỗi lỗi báo một lần, không lặp lại mỗi giờ">
+              <input type="checkbox" checked={f.notify_recurring ?? true} onChange={(e) => set({ notify_recurring: e.target.checked })} /> Gửi email khi chứng từ định kỳ
+              không tự lập được (cho người lưu mẫu)</label>
           </div>
           <div className="muted small">
             Mật khẩu không lưu trong phần mềm: đặt biến môi trường trên máy chủ API rồi ghi tên biến ở đây.

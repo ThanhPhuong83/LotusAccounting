@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-09 — Email báo chứng từ định kỳ không tự lập được
+- Khi lượt tự lập (job nền) gặp lỗi mới ở mẫu chứng từ định kỳ — thiếu tỷ giá, kỳ đã khoá sổ, kho không đủ hàng, vượt hạn mức nợ, người lưu mẫu bị khoá… —
+  chương trình gửi email cho **người lưu mẫu**; người đó không nhận được thư (tài khoản bị khoá, không có email, không còn vào được đơn vị) thì gửi
+  **quản trị đơn vị**. Mỗi người nhận một thư gộp các mẫu lỗi, kèm lý do và cách xử lý.
+- Mỗi lỗi chỉ báo một lần (lượt chạy mỗi giờ không gửi lại cùng lỗi); lỗi đổi nội dung thì báo lại. Lưu mẫu không gửi thư (người lưu đã thấy lỗi trên màn hình).
+- Công tắc ở **Hệ thống › Cấu hình thư điện tử** (mặc định bật); nhật ký gửi thư có loại "Lỗi chứng từ định kỳ" (bổ sung tên loại Đối chiếu công nợ,
+  Hoá đơn điện tử). Máy chủ thư lỗi chỉ ghi nhật ký, không ảnh hưởng lượt tự lập.
+
 ## 2026-12-09 — Hoá đơn bán / mua hàng định kỳ
 - Màn **Chứng từ định kỳ** có thêm loại **Hoá đơn bán hàng** và **Hoá đơn mua hàng**: chọn khách hàng / nhà cung cấp, TK công nợ, dòng hàng (mặt hàng /
   dịch vụ, kho, số lượng, đơn giá, chiết khấu, thuế suất — chọn mặt hàng lấy sẵn giá bán / giá mua, thuế suất), loại tiền và tỷ giá như mẫu khác.

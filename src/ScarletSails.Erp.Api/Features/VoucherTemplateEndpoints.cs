@@ -165,7 +165,8 @@ public static class VoucherTemplateEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
-            var r = await AutoRunAsync(conn, vouchers, trades, companyId, DateTime.Today, lf.CreateLogger("RecurringVoucher"));
+            // Như lượt chạy nền: có gửi email báo lỗi mới.
+            var r = await AutoRunAsync(conn, vouchers, trades, companyId, DateTime.Today, lf.CreateLogger("RecurringVoucher"), notify: true);
             return Results.Ok(new { created = r.Count(x => x.Ok), results = r.Select(Json) });
         }).RequirePerm(Perm.VoucherEdit);
 
@@ -346,8 +347,11 @@ public static class VoucherTemplateEndpoints
     /// Chứng từ đứng tên người lưu mẫu gần nhất (phải còn hoạt động, còn quyền lập chứng từ và vào được đơn vị; ghi sổ khi người đó có quyền ghi sổ).
     /// Kỳ lỗi: ghi lỗi lên mẫu, dừng các kỳ sau của mẫu đó (giữ thứ tự), lượt sau thử lại. Khoá cùng khoá với bấm "Lập chứng từ" để không lập trùng.
     /// </summary>
-    internal static async Task<List<GenResult>> AutoRunAsync(NpgsqlConnection conn, VoucherService vouchers, TradeService trades, int companyId, DateTime today, ILogger log)
+    /// <param name="notify">Gửi email báo lỗi mới (lượt chạy nền / chạy ngay); lưu mẫu không gửi — người lưu đã thấy lỗi trên màn hình.</param>
+    internal static async Task<List<GenResult>> AutoRunAsync(NpgsqlConnection conn, VoucherService vouchers, TradeService trades, int companyId, DateTime today, ILogger log,
+        bool notify = false)
     {
+        var failures = new List<RecurringMail.Failure>();
         await using var tx = await conn.BeginTransactionAsync();
         await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('voucher-templates:' || @companyId))", new { companyId }, tx);
         var tpls = (await Templates(conn, tx, companyId, null)).Where(t => t.AutoGenerate && t.IsActive).ToList();
@@ -398,11 +402,77 @@ public static class VoucherTemplateEndpoints
             {
                 await conn.ExecuteAsync("update voucher_templates set auto_error = @error, auto_error_at = case when @error::text is null then null else now() end where id = @id",
                     new { id = t.Id, error }, tx);
-                if (error is not null) log.LogWarning("Chứng từ định kỳ tự lập: đơn vị {Company} mẫu {Template} lỗi: {Error}", companyId, t.Id, error);
+                if (error is not null)
+                {
+                    log.LogWarning("Chứng từ định kỳ tự lập: đơn vị {Company} mẫu {Template} lỗi: {Error}", companyId, t.Id, error);
+                    failures.Add(new(t.Id, t.Name, t.VoucherType, error, t.Owner));
+                }
             }
         }
         await tx.CommitAsync();
+        if (notify && failures.Count > 0) await NotifyAsync(conn, companyId, failures, log);
         return results;
+    }
+
+    private sealed class PersonRow
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public string? Email { get; set; }
+        public bool IsActive { get; set; }
+        public bool CompanyOk { get; set; }
+        public bool IsAdmin { get; set; }
+        public RecurringMail.Person ToPerson() => new(Id, Name, Email, IsActive, CompanyOk);
+    }
+
+    /// <summary>
+    /// Email các lỗi tự lập mới: mỗi người nhận một thư gộp (người lưu mẫu; không nhận được thì quản trị đơn vị). Chạy sau khi lưu xong lượt tự lập;
+    /// chưa cấu hình / tắt thư thì bỏ qua, gửi lỗi chỉ ghi log (đã có trong nhật ký gửi thư).
+    /// </summary>
+    private static async Task NotifyAsync(NpgsqlConnection conn, int companyId, List<RecurringMail.Failure> failures, ILogger log)
+    {
+        try
+        {
+            var s = await Mailer.LoadAsync(conn, companyId);
+            if (s is null || !s.Enabled || !s.NotifyRecurring) return;
+            try { Mailer.EnsureReady(s); }
+            catch (ErpException ex)
+            {
+                log.LogWarning("Không gửi email lỗi chứng từ định kỳ (đơn vị {Company}): {Error}", companyId, ex.Message);
+                return;
+            }
+            var company = await conn.ExecuteScalarAsync<string>("select name from companies where id = @companyId", new { companyId }) ?? "";
+            var people = (await conn.QueryAsync<PersonRow>("""
+                select u.id as "Id", u.full_name as "Name", u.email as "Email", u.is_active as "IsActive",
+                       (u.is_admin or exists(select 1 from user_companies uc where uc.user_id = u.id and uc.company_id = @companyId)) as "CompanyOk",
+                       (u.is_admin or coalesce('sys.admin' = any(r.permissions), false)) as "IsAdmin"
+                from users u left join roles r on r.id = u.role_id
+                """, new { companyId })).ToList();
+            var admins = people.Where(p => p.IsAdmin).Select(p => p.ToPerson()).ToList();
+            var mails = new Dictionary<string, (RecurringMail.Person To, List<RecurringMail.Failure> Items, bool Fallback)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in failures)
+            {
+                var owner = people.FirstOrDefault(p => p.Id == f.OwnerId)?.ToPerson();
+                var to = RecurringMail.Recipients(owner, admins);
+                if (to.Count == 0) log.LogWarning("Lỗi chứng từ định kỳ mẫu {Template}: không có người nhận email (người lưu mẫu / quản trị chưa có email).", f.TemplateId);
+                foreach (var p in to)
+                {
+                    var key = p.Email!.Trim();
+                    var fallback = p.Id != f.OwnerId;
+                    mails[key] = mails.TryGetValue(key, out var m) ? (m.To, [.. m.Items, f], m.Fallback || fallback) : (p, [f], fallback);
+                }
+            }
+            foreach (var (email, m) in mails)
+            {
+                var (subject, html) = RecurringMail.Build(company, m.To.Name, m.Items, DateTime.Now, m.Fallback);
+                try { await Mailer.SendAsync(conn, companyId, s, "recurring-error", email, subject, html); }
+                catch (ErpException ex) { log.LogWarning("Gửi email lỗi chứng từ định kỳ tới {To} lỗi: {Error}", email, ex.Message); }
+            }
+        }
+        catch (Exception ex)
+        {
+            log.LogError(ex, "Gửi email lỗi chứng từ định kỳ (đơn vị {Company}) lỗi.", companyId);
+        }
     }
 
     /// <summary>

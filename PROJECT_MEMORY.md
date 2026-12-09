@@ -258,6 +258,8 @@
   tệ vẫn được đánh giá lại cuối kỳ, khác 1381 / 3381).
 - Chứng từ định kỳ (047): kỳ "đã xong" = có dòng voucher_template_runs (lập hoặc bỏ qua); runs.voucher_id ON DELETE CASCADE nên xoá chứng từ làm kỳ đến
   hạn lại. Ghi sổ khi lập = auto_post của mẫu VÀ quyền voucher.post của người bấm. `VoucherTemplateEndpoints.DueAsync` dùng cho màn Việc cần làm.
+- Email lỗi tự lập (054): chỉ gửi khi lỗi MỚI (error != auto_error cũ) và chỉ khi AutoRunAsync(notify: true) — job nền / POST auto-run; lưu mẫu
+  không gửi. Gửi sau commit, lỗi gửi chỉ log. Thử bằng scratchpad smtp_sink.py (cổng riêng, use_tls false).
 - Hoá đơn định kỳ (053): HD / MH dùng chung voucher_templates, dòng hàng ở voucher_template_items; lập qua TradeService.SaveInTxAsync (không chạy
   EnsureLotBalances — mẫu không chọn lô) + EnforceInvoiceAsync cho HD ghi sổ (chặn hay không theo credit_settings.mode của đơn vị). AutoRunAsync cần cả
   VoucherService lẫn TradeService.

@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: email báo lỗi chứng từ định kỳ tự lập
+- Migration `054_mail_notify_recurring.sql`: mail_settings.notify_recurring (mặc định true); Mailer / MailEndpoints đọc / lưu cờ.
+- `Domain/RecurringMail`: Recipients (người lưu mẫu còn hoạt động + có email + vào được đơn vị, không thì quản trị đơn vị — trùng email gửi một lần),
+  Build (tiêu đề 1 mẫu / n mẫu, bảng mẫu + loại + lý do, câu giải thích khi gửi thay quản trị; chỉ thoát ký tự đặc biệt HTML, giữ chữ có dấu) + 2 test.
+- `VoucherTemplateEndpoints.AutoRunAsync(..., notify)`: gom lỗi mới (error khác auto_error cũ), sau commit NotifyAsync — tắt / chưa cấu hình thư thì bỏ
+  qua, mỗi người nhận một thư (Mailer.SendAsync, kind recurring-error, ghi mail_log), gửi lỗi chỉ log. Job nền và POST /auto-run notify = true; lưu mẫu không.
+- Web: Cấu hình thư có ô "Gửi email khi chứng từ định kỳ không tự lập được"; nhật ký gửi thư có tên loại recurring-error, debt-confirm, einvoice.
+- Kiểm thử: `dotnet test` 301/301; `npx tsc -b` sạch. t070 (≈25 kiểm tra, máy nhận thư giả smtp_sink cổng 2527): lưu mẫu không gửi; lượt tự lập mẫu EUR thiếu
+  tỷ giá → 1 thư cho người lưu (tiêu đề, lời chào, đơn vị, loại, lý do, hướng dẫn), mail_log sent; chạy lại cùng lỗi không gửi; mẫu thứ hai lỗi → thư riêng;
+  khoá người lưu → thư gộp 2 mẫu gửi quản trị + câu giải thích; tắt công tắc / tắt gửi thư → không gửi, lượt chạy bình thường; máy chủ thư hỏng → mail_log
+  failed, lượt chạy vẫn xong; có tỷ giá → lập được, không gửi. t063 chạy lại đạt. Ảnh `w71-*.png`. Đã dọn (CSDL về mốc).
+
 ## 2026-12-09 — Claude — ERP: hoá đơn bán / mua hàng định kỳ
 - Migration `053_voucher_template_trade.sql`: voucher_templates nhận voucher_type HD / MH; bảng voucher_template_items (mặt hàng, kho, số lượng, đơn giá,
   chiết khấu, thuế suất, TK, vụ việc).
