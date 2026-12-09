@@ -10,6 +10,8 @@ import { can } from '../../lib/session';
 export type CompanySettings = {
   vat_period: 'M' | 'Q'; cit_rate: number; noncash_threshold: number; large_cash_threshold: number; draft_age_days: number; holidays: string[];
   payroll_pay_day: number;
+  /** transaction = tỷ giá giao dịch (chênh lệch ở đánh giá cuối kỳ); book = tỷ giá ghi sổ (chênh lệch ghi ngay 515 / 635). */
+  fx_rate_mode?: 'transaction' | 'book';
 };
 
 /** Tuỳ chọn đơn vị (dùng làm mặc định ở màn Thuế, Soát xét). */
@@ -81,6 +83,17 @@ export function CompanySettingsScreen() {
           <div className="form-grid">
             <label className="fld"><span>Chi tiền mặt lớn từ (đ)</span><MoneyInput value={s.large_cash_threshold} disabled={!canEdit} onChange={(v) => set({ large_cash_threshold: v ?? 20_000_000 })} /></label>
             <label className="fld"><span>Chứng từ nháp tồn quá (ngày)</span><MoneyInput value={s.draft_age_days} decimals={0} disabled={!canEdit} onChange={(v) => set({ draft_age_days: v ?? 30 })} /></label>
+          </div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Ngoại tệ</div>
+          <div className="form-grid">
+            <label className="fld span2"><span>Tỷ giá khi chi ngoại tệ, thu hồi công nợ, trả nợ ngoại tệ</span>
+              <select className="inp" value={s.fx_rate_mode ?? 'transaction'} disabled={!canEdit} onChange={(e) => set({ fx_rate_mode: e.target.value as 'transaction' | 'book' })}>
+                <option value="transaction">Tỷ giá giao dịch (chênh lệch xử lý khi đánh giá tỷ giá cuối kỳ)</option>
+                <option value="book">Tỷ giá ghi sổ (ghi ngay lãi 515 / lỗ 635)</option>
+              </select></label>
+            <span className="muted small" style={{ alignSelf: 'end' }}>
+              Tỷ giá ghi sổ: tiền theo bình quân di động, công nợ đích danh theo đối tượng. Áp dụng cho chứng từ ngoại tệ lập / sửa từ khi đổi; chứng từ cũ giữ nguyên.
+            </span>
           </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Tiền lương</div>
           <div className="form-grid">

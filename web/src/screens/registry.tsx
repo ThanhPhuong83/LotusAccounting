@@ -298,7 +298,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sys/import', title: 'Nhập dữ liệu từ Excel', module: 'sys', group: 'Dữ liệu', perm: 'cat.edit', keywords: 'nhap excel so du dau ky ton kho danh muc khach hang mat hang', render: () => <ImportScreen /> },
   { key: 'sys/mail', title: 'Cấu hình thư điện tử', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'email smtp gui thu nhac viec', render: () => <MailSettingsScreen /> },
   { key: 'sys/api-keys', title: 'Khoá API tích hợp', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'hrm ket noi', render: () => <ApiKeyScreen /> },
-  { key: 'sys/settings', title: 'Tuỳ chọn đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tham so ky ke khai gtgt quy thang thue suat tndn ngay le nguong tien mat', render: () => <CompanySettingsScreen /> },
+  { key: 'sys/settings', title: 'Tuỳ chọn đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tham so ky ke khai gtgt quy thang thue suat tndn ngay le nguong tien mat ty gia ghi so ngoai te binh quan dich danh', render: () => <CompanySettingsScreen /> },
   { key: 'sys/audit', title: 'Nhật ký hệ thống', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'lich su thao tac dang nhap ai sua xoa audit', render: () => <AuditLogScreen /> },
   { key: 'sys/backup', title: 'Sao lưu dữ liệu đơn vị', module: 'sys', group: 'Dữ liệu', perm: 'sys.admin', keywords: 'xuat excel toan bo du lieu luu tru', render: () => <BackupScreen /> },
 ];

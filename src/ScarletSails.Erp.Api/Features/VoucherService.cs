@@ -27,8 +27,13 @@ public sealed record VoucherInput(
 
 public sealed class VoucherService(Db db)
 {
+    /// <summary>Dữ liệu từ người dùng: bỏ các trường chỉ dùng nội bộ (VND cố định, dòng chênh lệch tỷ giá tự sinh).</summary>
+    private static VoucherInput FromUser(VoucherInput input)
+        => input with { Lines = (input.Lines ?? []).Where(l => !l.FxAdjust).Select(l => l with { AmountVnd = null, FxContra = null }).ToList() };
+
     public async Task<long> CreateAsync(int companyId, int userId, VoucherInput input)
     {
+        input = FromUser(input);
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         var id = await SaveAsync(conn, tx, companyId, userId, null, input);
@@ -42,6 +47,7 @@ public sealed class VoucherService(Db db)
 
     public async Task UpdateAsync(int companyId, int userId, long id, VoucherInput input)
     {
+        input = FromUser(input);
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         await EnsureNotAssemblyCost(conn, tx, id);
@@ -155,6 +161,11 @@ public sealed class VoucherService(Db db)
                 select code, trim(currency) from loan_contracts where id = any(@loanLines) and trim(currency) <> 'VND' and trim(currency) <> @currency limit 1
                 """, new { loanLines, currency }, tx) is { } badLoan)
             throw new ErpException($"Khế ước {badLoan.Code} vay bằng {badLoan.Currency} — dòng vay / trả gốc (TK 341) phải lập chứng từ loại tiền {badLoan.Currency}.");
+        // Tỷ giá ghi sổ (tuỳ chọn đơn vị): chi tiền / thu hồi phải thu / trả nợ phải trả theo tỷ giá ghi sổ, chênh lệch ghi ngay 515 / 635.
+        // Bỏ qua chứng từ hệ thống và chứng từ đã chỉ định VND từng dòng (bút toán huỷ).
+        if (currency != "VND" && !def.System && !input.Lines.Any(l => l.AmountVnd is not null)
+            && (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).FxRateMode == "book")
+            lines = await ApplyBookRatesAsync(conn, tx, companyId, id, currency, postingDate, lines);
 
         var partner = input.PartnerId is int pid
             ? await conn.QuerySingleOrDefaultAsync<PartnerRef>(
@@ -181,7 +192,7 @@ public sealed class VoucherService(Db db)
             bankAccountId = def.UsesBank ? input.BankAccountId : null,
             headerAccount = def.Side == HeaderSide.None ? null : (def.Side == HeaderSide.Debit ? lines[0].DebitAccount : lines[0].CreditAccount),
             totalAmount = lines.Sum(l => l.Amount),
-            totalAmountVnd = lines.Sum(l => l.AmountVnd),
+            totalAmountVnd = lines.Where(l => !l.FxAdjust).Sum(l => l.AmountVnd),
             attachmentsCount = Math.Max(0, input.AttachmentsCount ?? 0),
             userId,
         };
@@ -222,11 +233,11 @@ public sealed class VoucherService(Db db)
         {
             await conn.ExecuteAsync("""
                 insert into voucher_lines(voucher_id, line_no, debit_account, credit_account, amount, amount_vnd, description, partner_id, job_id,
-                                          vat_rate, vat_base, credit_job_split, credit_job_id, loan_id)
+                                          vat_rate, vat_base, credit_job_split, credit_job_id, loan_id, fx_adjust, fx_contra)
                 values (@voucherId, @LineNo, @DebitAccount, @CreditAccount, @Amount, @AmountVnd, @Description, @PartnerId, @JobId,
-                        @VatRate, @VatBaseVnd, @CreditJobSplit, @CreditJobId, @LoanId)
+                        @VatRate, @VatBaseVnd, @CreditJobSplit, @CreditJobId, @LoanId, @FxAdjust, @FxContra)
                 """, new { voucherId, l.LineNo, l.DebitAccount, l.CreditAccount, l.Amount, l.AmountVnd, l.Description, l.PartnerId, l.JobId,
-                    l.VatRate, l.VatBaseVnd, l.CreditJobSplit, l.CreditJobId, l.LoanId }, tx);
+                    l.VatRate, l.VatBaseVnd, l.CreditJobSplit, l.CreditJobId, l.LoanId, l.FxAdjust, l.FxContra }, tx);
         }
 
         if (input.Post)
@@ -255,8 +266,9 @@ public sealed class VoucherService(Db db)
             select v.company_id, v.id, l.id, v.voucher_type, v.voucher_no, v.voucher_date, v.posting_date,
                    s.account, s.contra, s.debit, s.credit, s.debit_fc, s.credit_fc,
                    -- Dòng không có nguyên tệ trong chứng từ ngoại tệ (chi phí mua VND, giá vốn) là số VND thuần:
-                   -- ghi VND để bước đánh giá tỷ giá không coi là chênh lệch đã thực hiện.
-                   case when v.currency <> 'VND' and l.amount = 0 then 'VND' else v.currency end,
+                   -- ghi VND để bước đánh giá tỷ giá không coi là chênh lệch đã thực hiện. Dòng chênh lệch tỷ giá ghi sổ (fx_adjust) thì giữ loại tiền
+                   -- (là một phần giá trị VND của số dư ngoại tệ).
+                   case when v.currency <> 'VND' and l.amount = 0 and not l.fx_adjust then 'VND' else v.currency end,
                    coalesce(l.partner_id, v.partner_id),
                    -- Bên Có có thể ghi vụ việc riêng (phân bổ chi phí chung vào giá thành từng vụ việc).
                    case when s.is_credit and l.credit_job_split then l.credit_job_id else l.job_id end,
@@ -351,6 +363,51 @@ public sealed class VoucherService(Db db)
             throw new ErpException("Đây là chứng từ ghi tăng / ghi giảm / đánh giá lại tài sản — hãy huỷ ở danh mục Tài sản cố định / Công cụ dụng cụ.");
         if (VoucherTypes.All.FirstOrDefault(t => t.Code == type)?.System == true)
             throw new ErpException("Đây là chứng từ cuối kỳ do phần mềm tự lập — hãy chạy lại hoặc huỷ ở màn Thực hiện cuối kỳ.");
+    }
+
+    /// <summary>
+    /// Tỷ giá ghi sổ: dòng có bên Nợ phải trả / bên Có tiền ngoại tệ hoặc phải thu lấy VND theo tỷ giá ghi sổ (số dư VND / nguyên tệ cùng loại tiền đến ngày
+    /// hạch toán, không tính chính chứng từ đang sửa; tiền: cả TK, công nợ: theo đối tượng); chênh lệch thành dòng tự sinh 515 / 635 (FxBookRules.Split).
+    /// </summary>
+    private static async Task<List<NormalizedLine>> ApplyBookRatesAsync(IDbConnection conn, IDbTransaction tx, int companyId, long? voucherId, string currency,
+        DateTime date, List<NormalizedLine> lines)
+    {
+        var cache = new Dictionary<(string, int?), decimal?>();
+        async Task<decimal?> RateOf(string account, int? partnerId)
+        {
+            var money = FxBookRules.IsFcMoney(account);
+            var key = (account, money ? null : partnerId);
+            if (cache.TryGetValue(key, out var hit)) return hit;
+            var b = await conn.QuerySingleAsync<(decimal Vnd, decimal Fc)>("""
+                select coalesce(sum(d), 0), coalesce(sum(f), 0) from (
+                    select debit - credit as d, debit_fc - credit_fc as f from opening_balances
+                    where company_id = @companyId and account = @account and trim(currency) = @currency and (@money or partner_id is not distinct from @partnerId)
+                    union all
+                    select debit - credit, debit_fc - credit_fc from ledger_entries
+                    where company_id = @companyId and account = @account and trim(currency) = @currency and posting_date <= @date::date
+                      and voucher_id <> coalesce(@voucherId, 0) and (@money or partner_id is not distinct from @partnerId)
+                ) x
+                """, new { companyId, account, currency, date, voucherId, money, partnerId }, tx);
+            var rate = FxBookRules.CreditNature(account) ? FxBookRules.Rate(-b.Vnd, -b.Fc) : FxBookRules.Rate(b.Vnd, b.Fc);
+            cache[key] = rate;
+            return rate;
+        }
+        static decimal R(decimal v) => decimal.Round(v, 0, MidpointRounding.AwayFromZero);
+
+        var result = new List<NormalizedLine>(lines.Count);
+        var extra = new List<NormalizedLine>();
+        foreach (var l in lines)
+        {
+            if (l.FxAdjust || l.Amount == 0) { result.Add(l); continue; }
+            decimal? debitBook = FxBookRules.BookOnDebit(l.DebitAccount) && await RateOf(l.DebitAccount, l.PartnerId) is decimal dr ? R(l.Amount * dr) : null;
+            decimal? creditBook = FxBookRules.BookOnCredit(l.CreditAccount) && await RateOf(l.CreditAccount, l.PartnerId) is decimal cr ? R(l.Amount * cr) : null;
+            var (main, adj) = FxBookRules.Split(l.DebitAccount, l.CreditAccount, l.AmountVnd, debitBook, creditBook);
+            result.Add(l with { AmountVnd = main });
+            if (adj is not null)
+                extra.Add(new NormalizedLine(0, adj.Debit, adj.Credit, 0, adj.Vnd, "Chênh lệch tỷ giá ghi sổ", l.PartnerId, l.JobId,
+                    LoanId: VoucherRules.IsLoanAccount(l.CreditAccount) ? l.LoanId : null, FxAdjust: true, FxContra: l.DebitAccount));
+        }
+        return result.Concat(extra).Select((l, i) => l with { LineNo = i + 1 }).ToList();
     }
 
     /// <summary>Phiếu chi phí thêm do lệnh lắp ráp / tháo dỡ lập: giá trị đã cộng vào hàng nhập kho — sửa / xoá / bỏ ghi sổ qua lệnh (huỷ thực hiện).</summary>

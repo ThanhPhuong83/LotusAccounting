@@ -50,6 +50,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Chứng từ định kỳ | Mẫu PK / PT / PC / BC / BN lặp tháng / quý / năm (047), diễn giải theo kỳ, đến hạn → lập hàng loạt, bỏ qua kỳ, tạo từ chứng từ có sẵn | **Đã xong (08/12/2026)** |
 | Việc cần làm | Khung trên Tổng quan + màn riêng: 13 loại việc tồn đọng / đến hạn từ mọi phân hệ, xếp theo mức độ, bấm mở màn xử lý | **Đã xong (08/12/2026)** |
 | Nhập hoá đơn, phiếu kho từ Excel | Hoá đơn bán / mua, phiếu nhập / xuất kho hàng loạt, gộp theo số, kiểm tra đủ thuế, giá vốn, tồn kho, chặn hoá đơn trùng | **Đã xong (08/12/2026)** |
+| Tỷ giá ghi sổ riêng | Tuỳ chọn đơn vị: tiền bình quân di động, công nợ đích danh; chênh lệch tự ghi 515 / 635 trên chứng từ; huỷ / sửa / B03 đúng | **Đã xong (09/12/2026)** |
 | Sao kê MT940 | Nhập sao kê SWIFT MT940 (.sta / .mt940 / .txt): số dư đầu / cuối, giao dịch, diễn giải, đối tác; gộp trang; kiểm loại tiền / tài khoản / số dư | **Đã xong (09/12/2026)** |
 | Báo cáo quản trị tự thiết kế | Mẫu chỉ tiêu + công thức (063): hàm sổ cái / hoá đơn bán, lọc vụ việc / đối tượng / nhóm / hàng; xem một kỳ, so sánh, tháng, quý, theo vụ việc; 4 mẫu có sẵn | **Đã xong (09/12/2026)** |
 | Khế ước vay: lãi quá hạn, ngoại tệ | Lãi suất quá hạn (062), trích lãi cộng lãi quá hạn; khế ước ngoại tệ: dư nợ / lãi nguyên tệ, trả nợ 1122, 335 ngoại tệ đánh giá tỷ giá, báo cáo quy đổi | **Đã xong (09/12/2026)** |

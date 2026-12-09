@@ -17,7 +17,7 @@ public static class GeneralExtraEndpoints
     private sealed record CtgsLine(DateTime Month, string VoucherType, string Debit, string Credit, decimal Amount, int Vouchers);
     private sealed record PlRow(int? JobId, decimal Rev, decimal Ded, decimal Cogs, decimal FinIn, decimal FinExp, decimal Sell, decimal Admin,
         decimal OtherIn, decimal OtherExp);
-    private sealed record OrigLine(string DebitAccount, string CreditAccount, decimal Amount, string? Description, int? PartnerId, int? JobId, int? LoanId);
+    private sealed record OrigLine(string DebitAccount, string CreditAccount, decimal Amount, string? Description, int? PartnerId, int? JobId, int? LoanId, decimal AmountVnd = 0, bool FxAdjust = false, string? FxContra = null);
     private sealed record OrigHead(string VoucherType, string VoucherNo, string Status, int? PartnerId, string? Description, string Currency,
         decimal ExchangeRate, long? ReversalOf);
 
@@ -263,13 +263,15 @@ public static class GeneralExtraEndpoints
                 throw new ErpException($"Chứng từ {h.VoucherNo} đã có bút toán huỷ.");
             var lines = (await conn.QueryAsync<OrigLine>("""
                 select debit_account as "DebitAccount", credit_account as "CreditAccount", amount as "Amount", description as "Description",
-                       partner_id as "PartnerId", job_id as "JobId", loan_id as "LoanId"
+                       partner_id as "PartnerId", job_id as "JobId", loan_id as "LoanId", amount_vnd as "AmountVnd", fx_adjust as "FxAdjust", fx_contra as "FxContra"
                 from voucher_lines where voucher_id = @id order by line_no
                 """, new { id }, tx)).ToList();
             var desc = string.IsNullOrWhiteSpace(input.Description) ? $"Huỷ bút toán {h.VoucherNo}{(h.Description is { Length: > 0 } d ? ": " + d : "")}" : input.Description.Trim();
             var rid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput("PK", null, input.Date.Date, null, h.PartnerId, null, null, null,
                 desc.Length > 500 ? desc[..500] : desc, h.Currency, h.Currency == "VND" ? 1 : h.ExchangeRate, null, null, 0, true,
-                lines.Select(l => new VoucherLineInput(l.CreditAccount, l.DebitAccount, l.Amount, l.Description, l.PartnerId, l.JobId, LoanId: l.LoanId)).ToList()));
+                // Sao lại đúng VND từng dòng gốc (kể cả dòng chênh lệch tỷ giá ghi sổ) để huỷ trọn bút toán.
+                lines.Select(l => new VoucherLineInput(l.CreditAccount, l.DebitAccount, l.Amount, l.Description, l.PartnerId, l.JobId, LoanId: l.LoanId,
+                    AmountVnd: h.Currency == "VND" ? null : l.AmountVnd, FxAdjust: l.FxAdjust, FxContra: l.FxContra)).ToList()));
             await conn.ExecuteAsync("update vouchers set reversal_of = @id where id = @rid", new { id, rid }, tx);
             var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @rid", new { rid }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "reverse", "voucher", id, $"{h.VoucherNo} → {no}");

@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: tỷ giá ghi sổ riêng (064)
+- Migration `064_fx_book_rate.sql`: company_settings.fx_rate_mode (transaction | book), voucher_lines.fx_adjust + fx_contra.
+- `Domain/FxBook.cs` (mới): phân loại TK (tiền ngoại tệ, phải thu bên Có, phải trả bên Nợ), Rate, Split → dòng chính + dòng chênh lệch 515 / 635.
+- `VoucherService`: chế độ book (chứng từ ngoại tệ, không phải chứng từ hệ thống) → ApplyBookRatesAsync tính tỷ giá ghi sổ từ số dư đầu kỳ + sổ cái (cùng loại tiền,
+  đến ngày hạch toán, trừ chính chứng từ đang sửa; tiền theo cả TK, công nợ theo đối tượng), thêm dòng fx_adjust (nguyên tệ 0, chỉ VND, giữ loại tiền trên sổ cái);
+  FromUser bỏ dòng fx_adjust / AmountVnd / FxContra client gửi; tổng VNĐ chứng từ không cộng dòng chênh lệch. VoucherRules nhận AmountVnd cố định + FxAdjust.
+- Bút toán huỷ sao lại amount_vnd + fx_adjust + fx_contra; mẫu từ chứng từ bỏ dòng fx_adjust; chi tiết chứng từ trả fx_adjust.
+- `FinancialEndpoints.Movements`: dòng fx_contra — vế tiền lấy đối ứng dòng gốc và ghi vào chiều chi (lỗ cộng, lãi trừ), vế 515 / 635 mang "#FX".
+- Web: Tuỳ chọn đơn vị thêm mục Ngoại tệ; VoucherEditor bỏ dòng fx_adjust khi sửa / sao chép + dòng nhắc khi đơn vị dùng tỷ giá ghi sổ; từ khoá tìm kiếm.
+- Kiểm thử: `dotnet test` 353/353 (+3 FxBookTests); `npx tsc -b` sạch. t082 (24 kiểm tra): trả NCC lỗ 635 200.000, thu KH lãi 515 300.000, chi phí từ 1122 lãi
+  25.714 (bình quân), chuyển 1122 → 1112 không chênh lệch, sửa 800 USD tính lại 160.000 không nhân đôi, huỷ đảo đúng, đánh giá cuối kỳ trên số dư đã gồm dòng chênh lệch
+  (1122 392.857, 131 600.000, 1112 31.429, 331 lỗ 80.000), chế độ giao dịch giữ cách cũ, B03 dòng 02 = −25.234.286 / 04 = 27 = 0, B03 gián tiếp 05 = 06 = 14 = 0.
+  Chạy lại t038, t042, t049, t054 (BCTC), t064, t065, t077, t080, t081 đạt. Ảnh `w83-settings.png`, `w83-bn-ncc.png`, `w83-bn-edit.png`. Đã dọn.
+
 ## 2026-12-09 — Claude — ERP: nhập sao kê MT940
 - `Domain/Mt940.cs` (mới): Looks / Parse (khối {4: … -}, gộp trang, :25 / :60F|M / :61 / :86 / :62F|M, dấu C / D / RC / RD, ngày ghi sổ MMDD qua năm,
   NONREF, số tiền dấu phẩy + biến thể dấu chấm phân nhóm), Details (?20–29, ?60–63, ?32 / 33; /NAME/ /REMI/ /ORDP/…), cảnh báo lệch số dư / dòng hỏng.

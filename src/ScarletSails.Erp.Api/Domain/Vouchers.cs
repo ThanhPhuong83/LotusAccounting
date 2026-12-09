@@ -41,14 +41,18 @@ public sealed record AccountInfo(string Code, string Name, bool IsDetail, bool T
 
 /// <param name="VatRate">Thuế suất (%) — chỉ ở dòng hạch toán thuế GTGT ghi tay (Nợ 133 / Có 3331).</param>
 /// <param name="VatBase">Giá trị hàng hoá, dịch vụ chưa thuế của dòng thuế đó (nguyên tệ như Amount).</param>
+/// <param name="AmountVnd">Chỉ dùng nội bộ (bút toán huỷ sao lại đúng VND của dòng gốc): VND cố định thay cho nguyên tệ × tỷ giá. API bỏ trường này.</param>
+/// <param name="FxAdjust">Dòng chênh lệch tỷ giá ghi sổ (nguyên tệ 0, chỉ VND) — chỉ dùng nội bộ.</param>
+/// <param name="FxContra">Dòng chênh lệch: TK Nợ của dòng gốc (xếp dòng lưu chuyển tiền tệ) — chỉ dùng nội bộ.</param>
 public sealed record VoucherLineInput(
     string? DebitAccount, string? CreditAccount, decimal Amount, string? Description, int? PartnerId, int? JobId,
-    decimal? VatRate = null, decimal? VatBase = null, bool CreditJobSplit = false, int? CreditJobId = null, int? LoanId = null);
+    decimal? VatRate = null, decimal? VatBase = null, bool CreditJobSplit = false, int? CreditJobId = null, int? LoanId = null,
+    decimal? AmountVnd = null, bool FxAdjust = false, string? FxContra = null);
 
 public sealed record NormalizedLine(
     int LineNo, string DebitAccount, string CreditAccount, decimal Amount, decimal AmountVnd,
     string? Description, int? PartnerId, int? JobId, decimal? VatRate = null, decimal? VatBaseVnd = null,
-    bool CreditJobSplit = false, int? CreditJobId = null, int? LoanId = null);
+    bool CreditJobSplit = false, int? CreditJobId = null, int? LoanId = null, bool FxAdjust = false, string? FxContra = null);
 
 public static class VoucherRules
 {
@@ -90,7 +94,7 @@ public static class VoucherRules
             // Trùng TK chỉ hợp lệ khi chuyển giữa hai vụ việc (vd 154 bước trước → 154 bước sau trong giá thành phân bước).
             if (debit == credit && !(l.CreditJobSplit && l.JobId != l.CreditJobId))
                 throw new ErpException($"Dòng {row}: TK Nợ và TK Có không được trùng nhau.");
-            if (l.Amount <= 0) throw new ErpException($"Dòng {row}: số tiền phải lớn hơn 0.");
+            if (l.FxAdjust ? l.Amount != 0 || l.AmountVnd is not > 0 : l.Amount <= 0) throw new ErpException($"Dòng {row}: số tiền phải lớn hơn 0.");
             if (decimal.Round(l.Amount, isVnd ? 0 : 2) != l.Amount)
                 throw new ErpException($"Dòng {row}: số tiền {(isVnd ? "VND không có số lẻ" : "chỉ được 2 số lẻ")}.");
 
@@ -104,11 +108,11 @@ public static class VoucherRules
                 throw new ErpException($"Dòng {row}: TK {acc.Code} theo dõi theo đối tượng, cần chọn khách hàng/nhà cung cấp.");
             }
 
-            var vnd = decimal.Round(l.Amount * rate, 0, MidpointRounding.AwayFromZero);
+            var vnd = l.AmountVnd is decimal fixedVnd ? decimal.Round(fixedVnd, 0, MidpointRounding.AwayFromZero) : decimal.Round(l.Amount * rate, 0, MidpointRounding.AwayFromZero);
             var (vatRate, vatBase) = VatInfo(row, debit, credit, l, rate);
             result.Add(new NormalizedLine(row, debit, credit, l.Amount, vnd,
                 string.IsNullOrWhiteSpace(l.Description) ? null : l.Description.Trim(), partner, l.JobId, vatRate, vatBase,
-                l.CreditJobSplit, l.CreditJobSplit ? l.CreditJobId : null, LoanOf(row, debit, credit, l.LoanId)));
+                l.CreditJobSplit, l.CreditJobSplit ? l.CreditJobId : null, LoanOf(row, debit, credit, l.LoanId), l.FxAdjust, l.FxAdjust ? l.FxContra : null));
         }
         return result;
     }

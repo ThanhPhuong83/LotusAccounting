@@ -353,10 +353,19 @@ public static class FinancialEndpoints
     private static async Task<List<FsMovement>> Movements(IDbConnection conn, int companyId, DateTime from, DateTime to, string[] excludeTypes)
         => (await conn.QueryAsync<FsMovement>("""
             -- Bút toán đánh giá chênh lệch tỷ giá (TG) mang đối ứng giả "#FX": B03 tách vào dòng 61.
-            select account as "Account", case when voucher_type = 'TG' then '#FX' else contra_account end as "Contra",
-                   sum(debit) as "Debit", sum(credit) as "Credit"
-            from ledger_entries
-            where company_id = @companyId and posting_date between @from::date and @to::date and not (voucher_type = any(@excludeTypes))
+            -- Dòng chênh lệch tỷ giá ghi sổ (fx_contra): vế tiền / công nợ lấy đối ứng của dòng gốc (trả NCC, chi phí…), vế 515 / 635 mang "#FX"
+            -- để không bị tính là lãi vay đã trả / lãi đầu tư (chênh lệch đã thực hiện thuộc hoạt động kinh doanh). Vế tiền luôn gắn với một khoản chi
+            -- (dòng gốc Có TK tiền) nên ghi vào chiều chi: lỗ cộng thêm, lãi giảm trừ số chi — không thành "tiền thu khác".
+            select le.account as "Account",
+                   case when le.voucher_type = 'TG' then '#FX'
+                        when vl.fx_contra is null then le.contra_account
+                        when le.account like '515%' or le.account like '635%' then '#FX'
+                        else vl.fx_contra end as "Contra",
+                   sum(case when fx.cash then 0 else le.debit end) as "Debit",
+                   sum(case when fx.cash then le.credit - le.debit else le.credit end) as "Credit"
+            from ledger_entries le left join voucher_lines vl on vl.id = le.line_id
+            cross join lateral (select vl.fx_contra is not null and le.account ~ '^11[123]' as cash) fx
+            where le.company_id = @companyId and le.posting_date between @from::date and @to::date and not (le.voucher_type = any(@excludeTypes))
             group by 1, 2
             """, new { companyId, from = from.Date, to = to.Date, excludeTypes })).ToList();
 

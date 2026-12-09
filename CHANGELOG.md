@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-09 — Ngoại tệ: tuỳ chọn tỷ giá ghi sổ
+- **Hệ thống › Tuỳ chọn đơn vị › Ngoại tệ**: chọn cách quy đổi khi chi ngoại tệ, thu hồi công nợ, trả nợ ngoại tệ — **Tỷ giá giao dịch** (mặc định, như trước:
+  chênh lệch xử lý ở bước Đánh giá tỷ giá cuối kỳ) hoặc **Tỷ giá ghi sổ**.
+- Tỷ giá ghi sổ: bên Có TK tiền ngoại tệ (1112, 1122, vàng 1113 / 1123) theo **bình quân di động** của tài khoản; bên Có phải thu (131, 136, 1388, 141, 244) và bên
+  Nợ phải trả (331, 336, 3388, 341, 344, 335) theo **tỷ giá ghi sổ đích danh** của từng đối tượng. Chênh lệch so với tỷ giá chứng từ **tự thêm dòng lãi 515 / lỗ 635**
+  ngay trên chứng từ (ví dụ trả NCC 1.000 USD nợ 25.000, tiền 25.200 → Nợ 331 25.000.000, Nợ 635 200.000 / Có 1122 25.200.000).
+- Chuyển tiền giữa hai tài khoản ngoại tệ: cả hai bên theo tỷ giá ghi sổ của tài khoản chuyển, không phát sinh chênh lệch.
+- Dòng chênh lệch do phần mềm tự sinh: sửa chứng từ là tính lại (không nhân đôi), bút toán huỷ đảo đúng từng số VNĐ, mẫu chứng từ không chép dòng này.
+  Màn lập chứng từ ngoại tệ có dòng nhắc khi đơn vị dùng tỷ giá ghi sổ.
+- Báo cáo lưu chuyển tiền tệ: phần tiền chênh lệch đi cùng khoản chi gốc (trả người bán, chi phí…), không bị xếp thành lãi vay đã trả / thu lãi đầu tư.
+
 ## 2026-12-09 — Đối chiếu ngân hàng: nhập sao kê MT940
 - Nút **Nhập sao kê** nhận thêm tệp **MT940** (.sta / .mt940 / .940 / .txt) ngân hàng điện tử xuất: đọc số dư đầu (:60F) / cuối (:62F), từng giao dịch
   (:61 — ngày ghi sổ, Có / Nợ / huỷ, số tham chiếu ngân hàng) và diễn giải (:86 — nhiều dòng, dạng trường con ?20…?33 hoặc /NAME/ /REMI/ tách được tên đối tác).

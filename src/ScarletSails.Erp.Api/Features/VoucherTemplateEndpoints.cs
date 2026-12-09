@@ -200,7 +200,7 @@ public static class VoucherTemplateEndpoints
             var lines = trade ? [] : (await conn.QueryAsync<LineRow>("""
                 select debit_account as "DebitAccount", credit_account as "CreditAccount", amount as "Amount", description as "Description",
                        partner_id as "PartnerId", job_id as "JobId"
-                from voucher_lines where voucher_id = @id order by line_no
+                from voucher_lines where voucher_id = @id and not fx_adjust order by line_no
                 """, new { id = v.Id }, tx)).ToList();
             if (lines.Count == 0 && items.Count == 0) throw new ErpException("Chứng từ không có dòng hạch toán / dòng hàng.");
             var start = new DateTime(v.Date.Year, v.Date.Month, 1).AddMonths(1);

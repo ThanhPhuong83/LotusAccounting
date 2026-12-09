@@ -280,6 +280,10 @@
   Test cần chạy lượt ngay: POST /voucher-templates/auto-run hoặc env RecurringVouchers__StartDelaySeconds.
 - Việc cần làm (`/todo`): mỗi việc độc lập trong Try(...) — thêm việc mới chỉ cần thêm một khối; việc lỗi chỉ ghi log "Việc cần làm {Key} lỗi", không làm
   hỏng trang. Route trong kết quả phải trùng key của registry web.
+- Tỷ giá ghi sổ (064): company_settings.fx_rate_mode = 'book' → VoucherService.ApplyBookRatesAsync (chỉ chứng từ qua VoucherService, không chứng từ hệ thống,
+  không chứng từ có AmountVnd cố định như bút toán huỷ). Dòng fx_adjust: amount 0, amount_vnd > 0, currency sổ cái = loại tiền chứng từ (khác dòng 0 thường bị
+  ghi 'VND'); fx_contra = TK Nợ dòng gốc cho B03. Tỷ giá ghi sổ tính lúc lưu; sửa chứng từ cũ không tự tính lại các chứng từ sau. Client không gửi được
+  fx_adjust / AmountVnd / FxContra (FromUser lọc).
 - Sao kê MT940: /bank-statements/import phân loại theo đuôi tệp — .xlsx / .xlsm → Excel, còn lại đọc chữ UTF-8 → Mt940 (Domain/Mt940.cs). Ngày giao dịch =
   ngày ghi sổ (MMDD) nếu có. Thêm định dạng mới (camt.053…) thì thêm nhánh trước Mt940.Looks.
 - Báo cáo quản trị (063): công thức đọc bằng MgmtFormula (Domain/MgmtReport.cs) — thêm hàm mới: khai tên ở LedgerFns / TradeFns, cách lấy số ở

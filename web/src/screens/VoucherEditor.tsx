@@ -55,6 +55,9 @@ export function VoucherEditor(props: {
   const [loaded, setLoaded] = useState(props.id === null);
   // Tỷ giá đã chốt (gõ tay, hoặc của chứng từ đang sửa): không tự thay bằng tỷ giá danh mục.
   const [rateTouched, setRateTouched] = useState(false);
+  // Tuỳ chọn đơn vị "tỷ giá ghi sổ": nhắc rằng máy chủ quy đổi lại khi lưu và tự thêm dòng chênh lệch 515 / 635.
+  const [bookRate, setBookRate] = useState(false);
+  useEffect(() => { get<{ fx_rate_mode?: string }>('/system/settings').then((s) => setBookRate(s.fx_rate_mode === 'book'), () => undefined); }, []);
 
   // Nạp chứng từ (sửa) hoặc bản gốc (sao chép).
   useEffect(() => {
@@ -69,7 +72,8 @@ export function VoucherEditor(props: {
         exchange_rate: h.exchange_rate, bank_account_id: h.bank_account_id ?? null, header_account: h.header_account,
         attachments_count: h.attachments_count,
       });
-      setLines(d.lines.map((l) => ({ ...l, id: undefined })));
+      // Dòng chênh lệch tỷ giá ghi sổ do máy chủ sinh: bỏ khỏi lưới, lưu lại sẽ tính lại theo số dư lúc đó.
+      setLines(d.lines.filter((l) => !l.fx_adjust).map((l) => ({ ...l, id: undefined })));
       setStatus(isCopy ? null : h.status);
       // Sửa chứng từ: giữ tỷ giá đã lưu (trước đây bị thay bằng tỷ giá danh mục khi mở → lưu lại là đổi số VNĐ); sao chép: lấy tỷ giá theo ngày mới.
       setRateTouched(!isCopy);
@@ -418,6 +422,12 @@ export function VoucherEditor(props: {
             </tr>
           </tfoot>
         </table>
+        {isForeign && bookRate && (
+          <div className="muted small" style={{ marginTop: 6 }}>
+            Đơn vị dùng tỷ giá ghi sổ: khi lưu, dòng chi tiền ngoại tệ (bình quân di động), thu hồi phải thu, trả nợ phải trả (đích danh theo đối tượng) quy đổi theo tỷ giá ghi sổ;
+            chênh lệch với tỷ giá chứng từ tự thêm dòng lãi 515 / lỗ 635.
+          </div>
+        )}
       </div>
     </Dialog>
   );
