@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-09 — Báo cáo quản trị tự thiết kế
+- Màn mới **Tổng hợp › Báo cáo quản trị tự thiết kế**: đơn vị tự khai mẫu báo cáo — mỗi dòng chỉ tiêu có mã, tên, công thức, cấp thụt lề, in đậm, kiểu số
+  (tiền / % / số); dòng không công thức là tiêu đề.
+- Công thức: + − × ÷, ngoặc, tham chiếu dòng [MÃ] và hàm lấy số:
+  - Sổ cái (bỏ bút toán kết chuyển): PS / PSN / PSC phát sinh (lọc TK đối ứng sau @), DK / CK số dư, DKN / DKC / CKN / CKC dư Nợ / Có chi tiết theo đối tượng.
+  - Hoá đơn bán (trừ hàng trả lại): DSB doanh số, GVB giá vốn, SLB số lượng.
+  - Bộ lọc: vv= vụ việc, dt= đối tượng, nhom= nhóm đối tượng, hang= mặt hàng, nhomhang= nhóm hàng (nhiều mã cách dấu phẩy).
+- Cách xem: một kỳ, **so sánh kỳ trước** (chênh lệch, % tăng giảm), **từng tháng** / **từng quý** (+ cột cả kỳ), **theo vụ việc** (mỗi vụ việc một cột + chưa gắn
+  vụ việc + cộng); đơn vị tính đồng / nghìn / triệu; xuất Excel từ bảng.
+- 4 mẫu có sẵn: Kết quả kinh doanh quản trị, Tiền và công nợ, Kết quả theo vụ việc, Doanh số – lãi gộp theo hàng hoá. Thiết kế có kiểm tra công thức (báo
+  đúng dòng: sai cú pháp, mã không có, tham chiếu vòng), hướng dẫn hàm, sao chép báo cáo.
+
 ## 2026-12-09 — Khế ước vay: lãi quá hạn, khế ước ngoại tệ
 - Khế ước có **lãi suất quá hạn** (%/năm; trống = 150% lãi suất trong hạn). Gốc trả chậm so với lịch (hoặc dư nợ sau ngày đáo hạn khi không có lịch) chịu thêm
   phần chênh lãi suất: **Trích lãi vay cuối tháng tự cộng lãi quá hạn**; màn Lịch trả nợ hiện gốc quá hạn từ ngày nào, bao nhiêu ngày, lãi quá hạn tháng này.

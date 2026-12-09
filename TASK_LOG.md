@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: báo cáo quản trị tự thiết kế
+- Migration `063_mgmt_reports.sql`: mgmt_reports (mã duy nhất theo đơn vị) + mgmt_report_rows (code, name, formula, level, bold, format).
+- `Domain/MgmtReport.cs`: MgmtFormula (bộ đọc biểu thức đệ quy: + − × ÷, ngoặc, số có dấu phẩy / chấm, [mã], hàm PS / PSN / PSC / DK / CK / DKN / DKC / CKN / CKC
+  và DSB / GVB / SLB + bộ lọc vv / dt / nhom / hang / nhomhang, thông báo lỗi tiếng Việt); MgmtReportRules (Validate: tên, mã, trùng, kiểu, cú pháp, mã tham chiếu,
+  vòng; Evaluate có ghi nhớ; Periods một kỳ / so sánh / tháng / quý + Previous; ChangePct; 4 mẫu có sẵn) + 18 test.
+- `MgmtReportEndpoints`: CRUD /mgmt-reports, /samples, /from-sample (mã trùng thêm -2…), /check, /{id}/run (mode, jobs) — nguồn số liệu nạp theo kỳ / ngày
+  (phát sinh bỏ KC, số dư gồm số dư đầu kỳ, hoá đơn bán HD − TL), lọc trong bộ nhớ, cảnh báo mã lọc không có.
+- Web: `reports/MgmtReportScreen.tsx` (ReportFrame + chọn báo cáo, cách xem, chọn vụ việc, đơn vị tính; lưới cột động xuất Excel; hộp thoại Thiết kế, Mẫu có sẵn,
+  chọn vụ việc), registry `gl/mgmt-reports` (nhóm Báo cáo quản trị) + icon.
+- Kiểm thử: `dotnet test` 347/347 (+18); `npx tsc -b` sạch. t080 (24 kiểm tra): mẫu KQKD — DT 18 tr, GV 9 tr, lãi gộp 50%, CPQL 4 tr, LNST 5 tr; so sánh tháng
+  02 / 01 (−2 tr, −20%); từng tháng; theo vụ việc (CT01 / CT02 / chưa gắn / cộng); mẫu tự khai lọc nhóm hàng / nhóm đối tượng / đối tượng, CKN theo nhóm,
+  SLB; lỗi mã tham chiếu, vòng, mã trùng 409; sửa / xoá. Ảnh `w81-*.png`. Đã dọn.
+
 ## 2026-12-09 — Claude — ERP: khế ước vay — lãi quá hạn, khế ước ngoại tệ
 - Migration `062_loan_overdue_fx.sql`: loan_contracts.overdue_rate.
 - `Domain/Loans.cs`: Interest / Schedule / ValidateRows nhận số lẻ loại tiền; OverdueRate (150%), Surcharge, OverdueOn, BalanceOn, PenaltyInterest, OverdueFunc

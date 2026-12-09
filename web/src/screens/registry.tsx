@@ -20,6 +20,7 @@ import { CitAnnualScreen } from './tax/CitAnnualScreen';
 import { VatReductionScreen } from './tax/VatReductionScreen';
 import { TaxPaymentScreen } from './tax/TaxPaymentScreen';
 import { ExciseScreen, ResourceTaxScreen } from './tax/TaxOtherScreens';
+import { MgmtReportScreen } from './reports/MgmtReportScreen';
 import { LoanScheduleScreen } from './cash/LoanScheduleScreen';
 import { CombinedFinancialScreen } from './period/CombinedFinancialScreen';
 import { BankReconScreen } from './cash/BankReconScreen';
@@ -127,6 +128,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'gl/fs-b03i', title: 'Lưu chuyển tiền tệ gián tiếp (B03)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'dong tien gian tiep bctc', render: () => <FinancialStatementScreen key="B03I" code="B03I" /> },
   { key: 'gl/fs-combined', title: 'BCTC tổng hợp nhiều đơn vị', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'tong hop hop nhat nhieu don vi cong ty me con tap doan bctc', render: () => <CombinedFinancialScreen /> },
   { key: 'gl/pl-by-job', title: 'Kết quả kinh doanh theo vụ việc / bộ phận', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'b02 theo bo phan du an lai lo', render: () => <PlByJobScreen /> },
+  { key: 'gl/mgmt-reports', title: 'Báo cáo quản trị tự thiết kế', module: 'gl', group: 'Báo cáo quản trị', perm: 'report.view', keywords: 'quan tri mau bao cao tu tao chi tieu cong thuc kpi lai gop chi phi theo vu viec thang quy so sanh', render: () => <MgmtReportScreen /> },
   { key: 'gl/ratios', title: 'Phân tích báo cáo tài chính', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'chi so tai chinh roa roe thanh toan vong quay', render: () => <RatioScreen /> },
   { key: 'gl/fs-b09', title: 'Thuyết minh báo cáo tài chính (B09)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'thuyet minh bctc tscd von chu so huu thue', render: () => <FinancialNotesScreen /> },
   { key: 'gl/period-end', title: 'Thực hiện cuối kỳ', module: 'gl', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'ket chuyen lai lo 911 khau hao phan bo khau tru thue', render: () => <PeriodEndScreen /> },
