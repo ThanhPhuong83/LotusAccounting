@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-09 — Nhắc nợ phải thu khác, nhắc nhà cung cấp giao hàng cho khoản đã trả trước
+- Menu mới **Tuổi nợ phải thu khác** (TK 138, gõ 136 để xem phải thu nội bộ): chuột phải một đối tượng để gửi **thư nhắc nợ** quá hạn — dùng chung mẫu thư
+  nhắc nợ khách hàng, kèm biên bản đối chiếu của đúng tài khoản.
+- **Tuổi nợ phải trả**: nhà cung cấp còn số **đã trả trước** chưa nhận hoá đơn có thêm lệnh **Nhắc giao hàng / hoá đơn cho khoản trả trước…** — thư đề nghị
+  giao hàng, xuất hoá đơn hoặc hoàn tiền cho các khoản đã quá hạn. Bấm đúp nhà cung cấp để xem từng khoản trả trước (lần trả nào, hạn giao hàng) và
+  **Đặt hạn** riêng cho từng lần trả; hạn mặc định = ngày trả + số ngày ở **Tuỳ chọn đơn vị** (mặc định 30 ngày).
+- **Cấu hình thư điện tử** có thêm: tự nhắc khoản phải thu nội bộ / phải thu khác quá hạn, tự nhắc nhà cung cấp giao hàng cho khoản trả trước quá hạn
+  (đặt số ngày nhắc lại). **Việc cần làm** báo hai loại này; **Thư nhắc nợ đã gửi** lọc theo tài khoản.
+
 ## 2026-12-09 — Lãi chậm trả trên tiền lãi vay
 - Khế ước vay có thêm ô **Lãi chậm trả trên tiền lãi (%/năm)** — tối đa 10%/năm. Tiền lãi đến hạn theo lịch trả nợ mà chưa trả sẽ chịu thêm lãi này
   cho đến ngày trả, và được cộng vào bút toán **trích lãi vay cuối tháng** (diễn giải ghi rõ số lãi chậm trả).

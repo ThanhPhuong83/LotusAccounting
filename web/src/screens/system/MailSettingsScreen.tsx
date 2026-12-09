@@ -9,13 +9,14 @@ type MailForm = {
   enabled: boolean; host: string; port: number; use_tls: boolean; username: string; password_env: string;
   from_address: string; from_name: string; remind_overdue: boolean; remind_debt: boolean; remind_debt_days: number; notify_recurring: boolean;
   todo_digest: boolean; todo_digest_hour: number; todo_digest_last?: string | null; password_found?: boolean;
-  remind_advance?: boolean; remind_advance_days?: number;
+  remind_advance?: boolean; remind_advance_days?: number; remind_other?: boolean; remind_prepay?: boolean; remind_prepay_days?: number;
 };
 type LogRow = { id: number; kind: string; to_address: string; subject: string; status: string; error: string | null; created_at: string };
 
 const KIND: Record<string, string> = {
   test: 'Thư thử', 'crm-reminder': 'Nhắc việc CRM', 'debt-reminder': 'Nhắc nợ quá hạn', 'debt-confirm': 'Đối chiếu công nợ', einvoice: 'Hoá đơn điện tử',
   'recurring-error': 'Lỗi chứng từ định kỳ', 'todo-digest': 'Việc cần làm mỗi sáng', 'advance-reminder': 'Nhắc hoàn ứng tạm ứng',
+  'prepay-reminder': 'Nhắc giao hàng khoản trả trước',
 };
 type DigestResult = { items: number; recipients: number; sent: number; note: string | null };
 
@@ -121,6 +122,15 @@ export function MailSettingsScreen() {
             <label className="fld-check span2"><input type="checkbox" checked={f.remind_debt} onChange={(e) => set({ remind_debt: e.target.checked })} /> Tự gửi thư nhắc nợ quá hạn cho khách hàng có email (TK 131)</label>
             <label className="fld">Nhắc lại cùng khách sau (ngày)<input className="inp num" type="number" min={1} max={90} disabled={!f.remind_debt} value={f.remind_debt_days}
               onChange={(e) => set({ remind_debt_days: Number(e.target.value) || 7 })} /></label>
+            <label className="fld-check span2">
+              <input type="checkbox" checked={f.remind_other ?? false} onChange={(e) => set({ remind_other: e.target.checked })} /> Tự gửi thư nhắc khoản phải thu
+              nội bộ / phải thu khác quá hạn cho đối tượng có email (TK 136, 138)</label>
+            <div className="fld muted small" style={{ alignSelf: 'center' }}>Dùng mẫu thư nhắc nợ; nhắc lại cùng đối tượng theo số ngày nhắc lại nợ khách hàng ở trên.</div>
+            <label className="fld-check span2" title="Số trả trước chưa trừ vào hoá đơn, quá hạn giao hàng / hoá đơn (ngày trả + số ngày ở Tuỳ chọn đơn vị, hoặc hạn đặt riêng)">
+              <input type="checkbox" checked={f.remind_prepay ?? false} onChange={(e) => set({ remind_prepay: e.target.checked })} /> Tự gửi thư nhắc nhà cung cấp
+              giao hàng / xuất hoá đơn cho khoản đã trả trước quá hạn (dư Nợ TK 331)</label>
+            <label className="fld">Nhắc lại cùng nhà cung cấp sau (ngày)<input className="inp num" type="number" min={1} max={90} disabled={!f.remind_prepay}
+              value={f.remind_prepay_days ?? 7} onChange={(e) => set({ remind_prepay_days: Number(e.target.value) || 7 })} /></label>
             <label className="fld-check span2"><input type="checkbox" checked={f.remind_advance ?? false} onChange={(e) => set({ remind_advance: e.target.checked })} /> Tự gửi thư nhắc
               nhân viên có email hoàn ứng tạm ứng quá hạn (TK 141)</label>
             <label className="fld">Nhắc lại cùng nhân viên sau (ngày)<input className="inp num" type="number" min={1} max={90} disabled={!f.remind_advance} value={f.remind_advance_days ?? 7}

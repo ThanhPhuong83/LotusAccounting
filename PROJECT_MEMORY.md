@@ -324,6 +324,11 @@
   ghi tay ngày 31/12 vẫn vào tạm nộp quý 4 (hạn 30/01) như cũ.
 - Thuế tài nguyên (060): phiếu PK của tờ khai bị khoá như phiếu chi phí lắp ráp (VoucherService.EnsureNotAssemblyCost kiểm cả resource_tax_returns) — thêm loại
   "phiếu tự sinh" mới thì thêm vào hàm này. Lịch nộp thuế: môn bài chỉ đến 2025 (NQ bãi bỏ từ 01/01/2026).
+- Nhắc nợ theo TK (076, A5): debt_reminders.account ghi TK thật của thư (131 / 1388 / 1368 / 331 / 141); "đã nhắc gần đây" so `account like 'TK%'` theo
+  nhóm TK của lượt tự động (131, 136, 138, 331, 141). DebtReminderService.AccountOf chỉ nhận 131x / 136x / 138x / 331x; 331 = thư trả trước
+  (PrepaymentReminders, cố định, không theo mail_templates). Khoản trả trước = AgingPartner.Prepaid (DebtAging.Prepaid: gán cho lần trả MỚI NHẤT trước);
+  hạn giao hàng = vouchers.due_date của chứng từ trả tiền (POST /ap/prepayment-due), trống = ngày trả + company_settings.prepay_days. Thêm TK nhắc mới
+  thì thêm vào ReceivableAccounts / OtherAccounts và danh sách lọc ở màn Thư nhắc nợ đã gửi.
 - Lãi chậm trả trên tiền lãi (075, A4): "tiền lãi đã trả" của khế ước = Nợ 335 / 635 có loan_id với TK đối ứng (contra_account) KHÁC 335 / 635, bỏ TG —
   bút toán trích lãi (Nợ 635 / Có 335) không tính. Thêm loại chứng từ trả lãi mới thì giữ dòng Nợ 335 / 635 gắn loan_id. Tình trạng kỳ ở lịch trả nợ tính
   cả tiền lãi (InterestLeft); LoanScheduleEndpoints.InterestAsync trả LoanInterest(Normal, Penalty, Late). DuesAsync (dự báo dòng tiền) đưa cả tiền lãi

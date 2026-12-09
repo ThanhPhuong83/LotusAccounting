@@ -296,11 +296,20 @@ export function InvoicePaymentScreen({ screenKey, account }: { screenKey: string
 
 // ================================================================ Thư nhắc nợ
 
-type Preview = { to: string | null; subject: string; html: string; overdue: number; invoices: number; attachment_from: string; template_min_days: number | null };
+type Preview = {
+  account: string; prepay: boolean; to: string | null; subject: string; html: string; overdue: number; invoices: number; attachment_from: string;
+  template_min_days: number | null;
+};
 type Reminder = { id: number; to_address: string; overdue_amount: number; invoices: number; status: string; error: string | null; sent_at: string; sent_by_name: string };
 
-/** Xem trước + gửi thư nhắc nợ quá hạn cho một khách hàng; kèm các lần nhắc trước. */
-export function DebtReminderDialog({ partnerId, partnerName, date, onClose }: { partnerId: number; partnerName: string; date: string; onClose: () => void }) {
+/**
+ * Xem trước + gửi thư nhắc cho một đối tượng; kèm các lần nhắc trước. account: 131 / 136 / 138 = nhắc khoản phải thu quá hạn (theo mẫu thư nhắc nợ);
+ * 331 = nhắc nhà cung cấp giao hàng / xuất hoá đơn cho khoản đã trả trước quá hạn (thư cố định).
+ */
+export function DebtReminderDialog({ partnerId, partnerName, date, account = '131', onClose }: {
+  partnerId: number; partnerName: string; date: string; account?: string; onClose: () => void;
+}) {
+  const prepay = account.startsWith('331');
   const [pv, setPv] = useState<Preview | null>(null);
   const [to, setTo] = useState('');
   const [attach, setAttach] = useState(true);
@@ -311,35 +320,38 @@ export function DebtReminderDialog({ partnerId, partnerName, date, onClose }: { 
   const [rev, setRev] = useState(0);
   const canPost = can('voucher.post');
   useEffect(() => {
-    get<Preview>('/debt-reminders/preview', { partnerId, date }).then((p) => { setPv(p); setTo(p.to ?? ''); }, (e) => setErr(errorText(e)));
-    get<Reminder[]>('/debt-reminders', { partnerId }).then(setLog, () => undefined);
-  }, [partnerId, date, rev]);
+    get<Preview>('/debt-reminders/preview', { partnerId, date, account }).then((p) => { setPv(p); setTo(p.to ?? ''); }, (e) => setErr(errorText(e)));
+    get<Reminder[]>('/debt-reminders', { partnerId, account }).then(setLog, () => undefined);
+  }, [partnerId, date, account, rev]);
   async function send() {
     setBusy(true);
     setErr('');
     try {
-      await post('/debt-reminders/send', { partner_id: partnerId, to: to.trim() || null, attach });
-      toast(`Đã gửi thư nhắc nợ tới ${to}.`);
+      await post('/debt-reminders/send', { partner_id: partnerId, to: to.trim() || null, attach, account });
+      toast(`Đã gửi thư nhắc ${prepay ? 'giao hàng / hoá đơn' : 'nợ'} tới ${to}.`);
       onClose();
     } catch (e) {
       setErr(errorText(e));
-      get<Reminder[]>('/debt-reminders', { partnerId }).then(setLog, () => undefined);
+      get<Reminder[]>('/debt-reminders', { partnerId, account }).then(setLog, () => undefined);
     } finally {
       setBusy(false);
     }
   }
   return (
-    <Dialog title={<>Thư nhắc nợ — {partnerName}</>} onClose={onClose} width={860}
-      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{pv ? `${pv.invoices} khoản quá hạn · ${fmtMoney(pv.overdue)}` : ''}</span>}
+    <Dialog title={<>{prepay ? 'Thư nhắc giao hàng / hoá đơn cho khoản trả trước' : 'Thư nhắc nợ'} — {partnerName}<span className="muted small" style={{ marginLeft: 8 }}>TK {account}</span></>}
+      onClose={onClose} width={860}
+      footer={<>{err ? <div className="form-error grow">{err}</div>
+        : <span className="grow muted small">{pv ? `${pv.invoices} khoản ${prepay ? 'trả trước ' : ''}quá hạn · ${fmtMoney(pv.overdue)}` : ''}</span>}
         <button className="btn" onClick={onClose}>Đóng</button>
         <button className="btn btn-primary" disabled={busy || !canPost || !pv || pv.invoices === 0} onClick={send}><Send size={14} /> Gửi thư</button></>}>
       <div className="form-grid">
-        <label className="fld span2"><span>Gửi tới</span><input className="inp" value={to} onChange={(e) => setTo(e.target.value)} placeholder="email khách hàng" /></label>
+        <label className="fld span2"><span>Gửi tới</span><input className="inp" value={to} onChange={(e) => setTo(e.target.value)} placeholder={prepay ? 'email nhà cung cấp' : 'email đối tượng'} /></label>
         <label className="fld-check"><input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} /> Kèm biên bản đối chiếu (PDF)
-          {pv && <button type="button" className="link-btn" style={{ marginLeft: 6 }} onClick={() => printDebtConfirmation('131', partnerId, pv.attachment_from.slice(0, 10), date)}>xem</button>}</label>
+          {pv && <button type="button" className="link-btn" style={{ marginLeft: 6 }} onClick={() => printDebtConfirmation(account, partnerId, pv.attachment_from.slice(0, 10), date)}>xem</button>}</label>
         <div className="fld span3"><span>Tiêu đề
-          {pv && <span className="muted small"> · mẫu {pv.template_min_days ? `quá hạn từ ${pv.template_min_days} ngày` : 'mặc định'}</span>}
-          <button type="button" className="link-btn" style={{ marginLeft: 8 }} onClick={() => setTpl(true)}>{can('sys.admin') ? 'Sửa mẫu thư' : 'Xem mẫu thư'}</button></span>
+          {prepay ? <span className="muted small"> · thư cố định — hạn giao hàng / hoá đơn đặt ở chi tiết tuổi nợ phải trả</span> : <>
+            {pv && <span className="muted small"> · mẫu {pv.template_min_days ? `quá hạn từ ${pv.template_min_days} ngày` : 'mặc định'}</span>}
+            <button type="button" className="link-btn" style={{ marginLeft: 8 }} onClick={() => setTpl(true)}>{can('sys.admin') ? 'Sửa mẫu thư' : 'Xem mẫu thư'}</button></>}</span>
           <div className="inp inp-static" style={{ justifyContent: 'flex-start' }}>{pv?.subject}</div></div>
       </div>
       {pv && <iframe title="Nội dung thư" className="mail-preview" sandbox="" srcDoc={pv.html} />}

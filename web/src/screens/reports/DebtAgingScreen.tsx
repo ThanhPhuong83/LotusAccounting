@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FileText, Mail, Pencil, Play, Plus, Printer, Trash2 } from 'lucide-react';
+import { CalendarClock, FileText, Mail, Pencil, Play, Plus, Printer, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -23,10 +23,18 @@ type AgingDoc = {
   voucher_type: string | null; doc_no: string; invoice_no: string | null; doc_date: string; due_date: string; amount: number; paid: number;
   remaining: number; days_overdue: number; bucket: number; settled: number; auto_paid: number;
 };
-type AgingResult = { as_of: string; account: string; rows: AgingRow[]; docs: AgingDoc[] | null };
+/** Khoản trả trước / nhận trước chưa trừ vào hoá đơn: chứng từ trả tiền (mới nhất trước) hoặc số dư đầu kỳ; hạn giao hàng / xuất hoá đơn. */
+type PrepaidDoc = {
+  partner_id: number; kind: 'voucher' | 'opening-rest'; voucher_id: number | null; voucher_type: string | null; doc_no: string; doc_date: string;
+  due_date: string; due_set: boolean; amount: number; days_overdue: number;
+};
+type AgingResult = { as_of: string; account: string; rows: AgingRow[]; docs: AgingDoc[] | null; prepaid: PrepaidDoc[] | null; prepay_days: number };
 
-/** Tuổi nợ phải thu (131) / phải trả (331): còn nợ theo hạn thanh toán, tiền đã thu / trả trừ vào hoá đơn hạn sớm nhất trước. */
-export function DebtAgingScreen({ account: defAccount }: { account: string }) {
+/**
+ * Tuổi nợ phải thu (131, 136, 138) / phải trả (331): còn nợ theo hạn thanh toán, tiền đã thu / trả trừ vào hoá đơn hạn sớm nhất trước.
+ * Chuột phải: thư nhắc nợ quá hạn (phải thu) hoặc thư nhắc nhà cung cấp giao hàng / hoá đơn cho khoản trả trước quá hạn (331).
+ */
+export function DebtAgingScreen({ account: defAccount, title }: { account: string; title?: string }) {
   const [account, setAccount] = useState(defAccount);
   const [groupId, setGroupId] = useState<number | null>(null);
   const [date, setDate] = useState<string | null>(isoToday());
@@ -79,7 +87,7 @@ export function DebtAgingScreen({ account: defAccount }: { account: string }) {
       </div>
       <div className="split-fill">
         <div className="report-head">
-          <h2>TUỔI NỢ {payable ? 'PHẢI TRẢ' : 'PHẢI THU'}</h2>
+          <h2>{title ?? `TUỔI NỢ ${payable ? 'PHẢI TRẢ' : 'PHẢI THU'}`}</h2>
           <div className="muted">
             Tài khoản {data?.account ?? account} · Đến ngày {fmtDate(data?.as_of ?? date)} · Quá hạn <b>{fmtMoney(overdue)}</b> ·
             Tiền {payable ? 'đã trả' : 'đã thu'} chưa đối trừ đích danh trừ vào hoá đơn hạn sớm nhất trước · Bấm đúp để xem từng hoá đơn
@@ -96,7 +104,9 @@ export function DebtAgingScreen({ account: defAccount }: { account: string }) {
           rowMenu={(r) => [
             { label: 'Xem hoá đơn còn nợ', icon: <FileText size={14} />, onClick: () => setDetail(r) },
             { label: 'In biên bản đối chiếu (từ đầu năm)', icon: <Printer size={14} />, onClick: () => date && printDebtConfirmation(account, r.partner_id, `${date.slice(0, 4)}-01-01`, date) },
-            ...(payable ? [] : [{ label: 'Gửi thư nhắc nợ…', icon: <Mail size={14} />, onClick: () => setRemind(r), disabled: Number(r.overdue) <= 0 }]),
+            payable
+              ? { label: 'Nhắc giao hàng / hoá đơn cho khoản trả trước…', icon: <Mail size={14} />, onClick: () => setRemind(r), disabled: Number(r.advance) <= 0 }
+              : { label: 'Gửi thư nhắc nợ…', icon: <Mail size={14} />, onClick: () => setRemind(r), disabled: Number(r.overdue) <= 0 },
           ]}
           storageKey={'debt-aging.' + defAccount}
           exportName={`Tuoi no ${account} ${date ?? ''}`}
@@ -104,16 +114,23 @@ export function DebtAgingScreen({ account: defAccount }: { account: string }) {
         />
       </div>
       {detail && date && <AgingDetail account={account} date={date} row={detail} onClose={() => setDetail(null)} />}
-      {remind && date && <DebtReminderDialog partnerId={remind.partner_id} partnerName={`${remind.partner_code} · ${remind.partner_name}`} date={date} onClose={() => setRemind(null)} />}
+      {remind && date && <DebtReminderDialog partnerId={remind.partner_id} partnerName={`${remind.partner_code} · ${remind.partner_name}`} date={date}
+        account={data?.account ?? account} onClose={() => setRemind(null)} />}
     </div>
   );
 }
 
 function AgingDetail({ account, date, row, onClose }: { account: string; date: string; row: AgingRow; onClose: () => void }) {
   const [docs, setDocs] = useState<AgingDoc[] | null>(null);
+  const [res, setRes] = useState<AgingResult | null>(null);
+  const [rev, setRev] = useState(0);
+  const [due, setDue] = useState<PrepaidDoc | null>(null);
+  const payable = account.startsWith('3');
   useEffect(() => {
-    get<AgingResult>('/reports/debt-aging', { account, date, partnerId: row.partner_id }).then((r) => setDocs(r.docs ?? []), (e) => toast(errorText(e), 'error'));
-  }, [account, date, row.partner_id]);
+    get<AgingResult>('/reports/debt-aging', { account, date, partnerId: row.partner_id })
+      .then((r) => { setRes(r); setDocs(r.docs ?? []); }, (e) => toast(errorText(e), 'error'));
+  }, [account, date, row.partner_id, rev]);
+  const prepaid = res?.prepaid ?? [];
 
   const columns = useMemo<Column<AgingDoc>[]>(() => [
     { key: 'doc_no', title: 'Chứng từ', width: 210, render: (r) => (r.voucher_id ? <span className="link">{r.doc_no}</span> : r.doc_no) },
@@ -139,7 +156,7 @@ function AgingDetail({ account, date, row, onClose }: { account: string; date: s
 
   return (
     <Dialog title={<>Hoá đơn còn nợ — {row.partner_code} · {row.partner_name}</>} onClose={onClose} width={1000}>
-      <div style={{ height: 420 }}>
+      <div style={{ height: payable && prepaid.length > 0 ? 300 : 420 }}>
         <DataGrid
           rows={docs ?? []}
           columns={columns}
@@ -152,7 +169,60 @@ function AgingDetail({ account, date, row, onClose }: { account: string; date: s
           emptyText="Không còn hoá đơn nợ"
         />
       </div>
-      {Number(row.advance) > 0 && <div className="muted small pad">Số {account.startsWith('3') ? 'trả' : 'nhận'} trước chưa trừ vào hoá đơn: <b>{fmtMoney(row.advance)}</b></div>}
+      {Number(row.advance) > 0 && !(payable && prepaid.length > 0) && (
+        <div className="muted small pad">Số {payable ? 'trả' : 'nhận'} trước chưa trừ vào hoá đơn: <b>{fmtMoney(row.advance)}</b></div>
+      )}
+      {payable && prepaid.length > 0 && (
+        <>
+          <div className="small pad" style={{ paddingBottom: 0 }}>
+            <b>Đã trả trước chưa nhận hoá đơn: {fmtMoney(prepaid.reduce((s, d) => s + Number(d.amount), 0))}</b>
+            <span className="muted"> — gán cho lần trả tiền mới nhất trước; hạn giao hàng / hoá đơn mặc định ngày trả + {res?.prepay_days} ngày (Tuỳ chọn đơn vị)</span>
+          </div>
+          <table className="plain-table">
+            <thead><tr><th>Chứng từ trả tiền</th><th>Ngày trả</th><th>Hạn giao hàng / hoá đơn</th><th className="num">Số trả trước</th><th className="num">Quá hạn (ngày)</th><th /></tr></thead>
+            <tbody>{prepaid.map((d) => (
+              <tr key={`${d.kind}-${d.voucher_id ?? d.doc_no}`} className={d.days_overdue > 0 ? 'row-overdue' : undefined}>
+                <td>{d.voucher_id ? <span className="link" onClick={() => printVoucher(d.voucher_id!)}>{d.doc_no}</span> : d.doc_no}</td>
+                <td>{fmtDate(d.doc_date)}</td>
+                <td>{d.due_set ? <b title="Hạn ghi riêng cho chứng từ này">{fmtDate(d.due_date)}</b> : fmtDate(d.due_date)}</td>
+                <td className="num">{fmtMoney(d.amount)}</td>
+                <td className="num">{d.days_overdue || ''}</td>
+                <td>{d.voucher_id && can('voucher.edit') && (
+                  <button className="link-btn" onClick={() => setDue(d)}><CalendarClock size={13} /> Đặt hạn</button>
+                )}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </>
+      )}
+      {due && <PrepayDueDialog doc={due} defaultDays={res?.prepay_days ?? 30} onClose={() => setDue(null)} onDone={() => { setDue(null); setRev(rev + 1); }} />}
+    </Dialog>
+  );
+}
+
+/** Hạn nhà cung cấp giao hàng / xuất hoá đơn cho một khoản trả trước — đổi cách tính quá hạn, nhắc; không sửa bút toán. */
+function PrepayDueDialog({ doc, defaultDays, onClose, onDone }: { doc: PrepaidDoc; defaultDays: number; onClose: () => void; onDone: () => void }) {
+  const [due, setDue] = useState<string | null>(doc.due_date.slice(0, 10));
+  const [err, setErr] = useState('');
+  async function save(value: string | null) {
+    try {
+      await post('/ap/prepayment-due', { voucher_id: doc.voucher_id, due_date: value });
+      toast(value ? `Đã đặt hạn giao hàng / hoá đơn ${fmtDate(value)}.` : 'Đã về hạn mặc định.');
+      onDone();
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  }
+  return (
+    <Dialog title={<>Hạn giao hàng / hoá đơn — {doc.doc_no}</>} onClose={onClose} width={480}
+      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow" />}
+        <button className="btn" onClick={() => save(null)} disabled={!doc.due_set}>Về mặc định ({defaultDays} ngày)</button>
+        <button className="btn btn-primary" disabled={!due} onClick={() => save(due)}>Lưu</button></>}>
+      <div className="form-grid">
+        <label className="fld"><span>Ngày trả tiền</span><div className="inp inp-static">{fmtDate(doc.doc_date)}</div></label>
+        <label className="fld"><span>Hạn giao hàng / hoá đơn</span><DateInput value={due} onChange={setDue} /></label>
+      </div>
+      <p className="muted small">Số trả trước chưa nhận hoá đơn {fmtMoney(doc.amount)}. Quá hạn thì nhắc ở việc cần làm và thư nhắc nhà cung cấp.</p>
     </Dialog>
   );
 }

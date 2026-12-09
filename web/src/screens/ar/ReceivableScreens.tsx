@@ -254,16 +254,23 @@ export function ConfirmationScreen({ account: defAccount }: { account: string })
 
 // ================================================================ Thư nhắc nợ đã gửi
 
-type Rem = { id: number; partner_code: string; partner_name: string; to_address: string; overdue_amount: number; invoices: number; status: string; error: string | null; sent_at: string; sent_by_name: string };
+type Rem = { id: number; account: string; partner_code: string; partner_name: string; to_address: string; overdue_amount: number; invoices: number; status: string; error: string | null; sent_at: string; sent_by_name: string };
+
+/** TK của thư nhắc: phải thu quá hạn (theo mẫu thư), trả trước nhà cung cấp, tạm ứng (thư cố định). */
+const REMINDER_ACCOUNTS: [string, string][] = [
+  ['131', '131 — Phải thu khách hàng'], ['136', '136 — Phải thu nội bộ'], ['138', '138 — Phải thu khác'],
+  ['331', '331 — Trả trước nhà cung cấp'], ['141', '141 — Tạm ứng'],
+];
 
 export function ReminderLogScreen() {
+  const [account, setAccount] = useState('131');
   const [rows, setRows] = useState<Rem[]>([]);
   const [tpl, setTpl] = useState(false);
   const [loading, setLoading] = useState(false);
   const load = async () => {
     setLoading(true);
     try {
-      setRows(await get<Rem[]>('/debt-reminders'));
+      setRows(await get<Rem[]>('/debt-reminders', { account }));
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -272,11 +279,12 @@ export function ReminderLogScreen() {
   };
   useEffect(() => {
     load();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account]);
   async function runNow() {
     try {
       const r = await post<{ sent: number }>('/debt-reminders/run', {});
-      toast(`Đã gửi ${r.sent} thư nhắc nợ.`);
+      toast(`Đã gửi ${r.sent} thư nhắc (phải thu, phải thu khác, trả trước, tạm ứng — theo cấu hình thư điện tử).`);
       load();
     } catch (e) {
       toast(errorText(e), 'error');
@@ -284,22 +292,25 @@ export function ReminderLogScreen() {
   }
   const columns = useMemo<Column<Rem>[]>(() => [
     { key: 'sent_at', title: 'Lúc', width: 140, value: (r) => fmtDateTime(r.sent_at) },
-    { key: 'partner_code', title: 'Mã khách', width: 100 },
-    { key: 'partner_name', title: 'Tên khách hàng', width: 240 },
+    { key: 'account', title: 'TK', width: 60 },
+    { key: 'partner_code', title: 'Mã đối tượng', width: 100 },
+    { key: 'partner_name', title: 'Tên đối tượng', width: 240 },
     { key: 'to_address', title: 'Gửi tới', width: 200 },
     { key: 'invoices', title: 'Số khoản quá hạn', type: 'number', width: 120 },
-    { key: 'overdue_amount', title: 'Nợ quá hạn', type: 'money', width: 140, total: true },
+    { key: 'overdue_amount', title: 'Số quá hạn', type: 'money', width: 140, total: true },
     { key: 'sent_by_name', title: 'Người gửi', width: 130 },
     { key: 'status', title: 'Kết quả', width: 260, value: (r) => (r.status === 'sent' ? 'Đã gửi' : `Lỗi: ${r.error ?? ''}`) },
   ], []);
   return (
     <div className="split">
       <div className="toolbar">
+        <label className="tb-field">Tài khoản <select className="inp" value={account} onChange={(e) => setAccount(e.target.value)}>
+          {REMINDER_ACCOUNTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
         <button className="btn" onClick={load}><RefreshCw size={14} /> Tải lại</button>
         {can('sys.admin') && <button className="btn btn-primary" onClick={runNow}><Mail size={14} /> Chạy nhắc nợ tự động ngay</button>}
         <button className="btn" onClick={() => setTpl(true)}><FileText size={14} /> Mẫu thư nhắc nợ</button>
         <span className="toolbar-sep" />
-        <span className="muted small">Gửi tay ở Tuổi nợ phải thu (chuột phải một khách). Tự động: bật ở Hệ thống › Cấu hình thư điện tử.</span>
+        <span className="muted small">Gửi tay ở Tuổi nợ phải thu / phải thu khác / phải trả (chuột phải một đối tượng). Tự động: bật ở Hệ thống › Cấu hình thư điện tử.</span>
       </div>
       <div className="split-fill">
         <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading}

@@ -86,6 +86,37 @@ public static class TodoEndpoints
             }
         });
 
+        await Try("other-overdue", async () =>
+        {
+            // Phải thu nội bộ (136) / phải thu khác (138) theo đối tượng đã quá hạn.
+            var overdue = new List<(string Account, DebtEndpoints.AgingPartner P, decimal Amount)>();
+            foreach (var acc in DebtReminderService.OtherAccounts)
+                foreach (var p in (await DebtEndpoints.AgingAsync(conn, companyId, acc, today, null)).Partners)
+                    if (p.ByBucket.Skip(1).Sum() is var a and > 0) overdue.Add((acc, p, a));
+            if (overdue.Count > 0)
+            {
+                var top = overdue.MaxBy(x => x.Amount);
+                items.Add(new("other-overdue", "warn", $"{overdue.Count} khoản phải thu khác / nội bộ quá hạn",
+                    $"Tổng {Money(overdue.Sum(x => x.Amount))} đ — nhiều nhất {top.P.PartnerName} (TK {top.Account}, {Money(top.Amount)} đ, quá {top.P.MaxDaysOverdue} ngày). "
+                    + "Gửi thư nhắc ở Tuổi nợ phải thu khác.", overdue.Count, overdue.Sum(x => x.Amount), "ar/aging-other"));
+            }
+        });
+
+        await Try("prepay-overdue", async () =>
+        {
+            // Đã trả trước nhà cung cấp quá hạn mà chưa nhận hàng / hoá đơn.
+            var late = (await DebtEndpoints.AgingAsync(conn, companyId, DebtReminderService.PrepayAccount, today, null)).Partners
+                .Select(p => (P: p, Docs: p.PrepaidOverdue)).Where(x => x.Docs.Count > 0).ToList();
+            if (late.Count > 0)
+            {
+                var amount = late.Sum(x => x.Docs.Sum(d => d.Amount));
+                var top = late.MaxBy(x => x.Docs.Sum(d => d.Amount));
+                items.Add(new("prepay-overdue", "warn", $"{late.Count} nhà cung cấp chưa giao hàng / hoá đơn cho khoản đã trả trước quá hạn",
+                    $"Tổng {Money(amount)} đ — nhiều nhất {top.P.PartnerName} ({Money(top.Docs.Sum(d => d.Amount))} đ, quá {top.Docs.Max(d => d.DaysOverdue)} ngày). "
+                    + "Gửi thư nhắc ở Tuổi nợ phải trả.", late.Count, amount, "ap/aging"));
+            }
+        });
+
         await Try("ap-due", async () =>
         {
             var aging = await DebtEndpoints.AgingAsync(conn, companyId, "331", today, null);

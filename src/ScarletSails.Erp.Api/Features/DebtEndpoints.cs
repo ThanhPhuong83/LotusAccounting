@@ -114,12 +114,26 @@ public static class DebtEndpoints
                         d.Amount, d.Paid, d.Settled, d.AutoPaid, d.Remaining, d.DaysOverdue, bucket = DebtAging.Bucket(d.DaysOverdue),
                     }))
                     : null,
+                // Chi tiết số trả trước / nhận trước (dư ngược chiều): chứng từ trả tiền, hạn giao hàng / xuất hoá đơn.
+                prepaid = detail == true || partnerId is not null
+                    ? report.Partners.SelectMany(p => (p.Prepaid ?? []).Select(d => new
+                    {
+                        p.PartnerId, p.PartnerCode, p.PartnerName, d.Kind, d.VoucherId, d.VoucherType, d.DocNo, d.DocDate, d.DueDate, d.DueSet, d.Amount, d.DaysOverdue,
+                    }))
+                    : null,
+                prepay_days = await PrepayDaysAsync(conn, ctx.CompanyId()),
             });
         }).RequirePerm(Perm.ReportView);
     }
 
+    private static async Task<int> PrepayDaysAsync(IDbConnection conn, int companyId) => (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).PrepayDays;
+
     public sealed record AgingPartner(int PartnerId, string PartnerCode, string PartnerName, string? Email, decimal Balance, decimal Advance, decimal[] ByBucket,
-        int MaxDaysOverdue, DateTime? OldestDue, List<DebtOpenDoc> Docs, List<DebtOpenDoc> AllDocs);
+        int MaxDaysOverdue, DateTime? OldestDue, List<DebtOpenDoc> Docs, List<DebtOpenDoc> AllDocs, List<DebtPrepaid>? Prepaid = null)
+    {
+        /// <summary>Khoản trả trước / nhận trước đã quá hạn giao hàng / xuất hoá đơn.</summary>
+        public List<DebtPrepaid> PrepaidOverdue => (Prepaid ?? []).Where(d => d.DaysOverdue > 0).ToList();
+    }
 
     public sealed record AgingReport(DateTime AsOf, string Account, List<AgingPartner> Partners);
 
@@ -146,6 +160,7 @@ public static class DebtEndpoints
             .ToDictionary(p => p.Id);
         // Tạm ứng (141): hạn hoàn ứng mặc định theo tuỳ chọn đơn vị, không theo số ngày được nợ của đối tượng.
         var advanceDays = await AdvanceEndpoints.TermsOverrideAsync(conn, companyId, account);
+        int? prepayDays = null;   // hạn giao hàng / hoá đơn của số trả trước — chỉ đọc khi có số dư ngược chiều
         var ledger = (await conn.QueryAsync<LedgerDoc>("""
             select l.partner_id as "PartnerId", l.voucher_id as "VoucherId", l.voucher_type as "VoucherType", l.voucher_no as "VoucherNo",
                    l.voucher_date::timestamp as "VoucherDate", nullif(v.invoice_no, '') as "InvoiceNo", v.due_date::timestamp as "DueDate",
@@ -211,10 +226,18 @@ public static class DebtEndpoints
             var (all, advance) = DebtAging.AllocateAll(docs, decrease, asOf);
             var open = all.Where(d => d.Remaining > 0).ToList();
             if (all.Count == 0 && advance == 0) continue;
+            List<DebtPrepaid> prepaid = [];
+            if (advance > 0)
+            {
+                prepayDays ??= (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).PrepayDays;
+                prepaid = DebtAging.Prepaid(mine.Where(l => l.Net < 0)
+                        .Select(l => new DebtPayment(l.VoucherId, l.VoucherType, l.VoucherNo, l.VoucherDate, l.DueDate, payLeft.GetValueOrDefault(l.VoucherId))),
+                    advance, start, prepayDays.Value, asOf);
+            }
             var by = new decimal[DebtAging.Buckets.Length + 2];
             foreach (var d in open) by[DebtAging.Bucket(d.DaysOverdue)] += d.Remaining;
             result.Add(new(pid, p.Code, p.Name, p.Email, open.Sum(d => d.Remaining) - advance, advance, by,
-                open.Count == 0 ? 0 : open.Max(d => d.DaysOverdue), open.Count == 0 ? null : open.Min(d => d.DueDate), open, all));
+                open.Count == 0 ? 0 : open.Max(d => d.DaysOverdue), open.Count == 0 ? null : open.Min(d => d.DueDate), open, all, prepaid));
         }
         return new(asOf, account, result.OrderByDescending(r => r.ByBucket.Skip(1).Sum()).ThenBy(r => r.PartnerCode, StringComparer.Ordinal).ToList());
     }

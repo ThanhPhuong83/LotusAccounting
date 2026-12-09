@@ -11,7 +11,8 @@ namespace ScarletSails.Erp.Api.Features;
 public sealed record SettlementItem(long PaymentVoucherId, long? InvoiceVoucherId, int? OpeningInvoiceId, decimal Amount);
 public sealed record SettlementInput(string Account, int PartnerId, List<SettlementItem> Items);
 public sealed record SettlementAutoInput(string Account, int PartnerId, bool Apply);
-public sealed record DebtReminderInput(int PartnerId, string? To, bool Attach = true);
+/// <param name="Account">131 (mặc định) / 136x / 138x: nhắc khoản phải thu quá hạn; 331x: nhắc nhà cung cấp giao hàng cho khoản trả trước quá hạn.</param>
+public sealed record DebtReminderInput(int PartnerId, string? To, bool Attach = true, string? Account = null);
 
 /// <summary>
 /// Đối trừ đích danh chứng từ thanh toán với hoá đơn công nợ, sổ theo dõi thanh toán từng hoá đơn, nhắc nợ quá hạn qua email.
@@ -145,23 +146,26 @@ public static class DebtSettlementEndpoints
             return Results.File(VoucherPrint.DebtConfirmation(d), Pdf.ContentType, ConfirmationFileName(d));
         }).RequirePerm(Perm.ReportView);
 
-        // ---- Nhắc nợ quá hạn (phải thu) ----
-        g.MapGet("/debt-reminders/preview", async (HttpContext ctx, Db db, int partnerId, DateTime? date) =>
+        // ---- Nhắc nợ quá hạn (phải thu 131 / 136 / 138) và nhắc nhà cung cấp giao hàng cho khoản trả trước quá hạn (331) ----
+        g.MapGet("/debt-reminders/preview", async (HttpContext ctx, Db db, int partnerId, DateTime? date, string? account) =>
         {
+            var acc = DebtReminderService.AccountOf(account);
+            var asOf = (date ?? DateTime.Today).Date;
             await using var conn = await db.OpenAsync();
-            var m = await DebtReminderService.BuildAsync(conn, ctx.CompanyId(), partnerId, (date ?? DateTime.Today).Date);
-            return Results.Ok(new { to = m.To, subject = m.Subject, html = m.Html, overdue = m.Overdue, invoices = m.Invoices, template_min_days = m.TemplateMinDays,
-                attachment_from = (await DebtReminderService.ConfirmFromAsync(conn, ctx.CompanyId(), (date ?? DateTime.Today).Date)) });
+            var m = await DebtReminderService.BuildForAsync(conn, ctx.CompanyId(), partnerId, asOf, acc);
+            return Results.Ok(new { account = acc, prepay = DebtReminderService.IsPrepay(acc), to = m.To, subject = m.Subject, html = m.Html, overdue = m.Overdue,
+                invoices = m.Invoices, template_min_days = m.TemplateMinDays, attachment_from = await DebtReminderService.ConfirmFromAsync(conn, ctx.CompanyId(), asOf) });
         }).RequirePerm(Perm.ReportView);
 
         g.MapPost("/debt-reminders/send", async (HttpContext ctx, Db db, DebtReminderInput input) =>
         {
+            var acc = DebtReminderService.AccountOf(input.Account);
             await using var conn = await db.OpenAsync();
-            var r = await DebtReminderService.SendOneAsync(conn, ctx.CompanyId(), input.PartnerId, input.To, ctx.UserId(), DateTime.Today, input.Attach);
+            var r = await DebtReminderService.SendOneAsync(conn, ctx.CompanyId(), input.PartnerId, input.To, ctx.UserId(), DateTime.Today, input.Attach, acc);
             return Results.Ok(new { to = r.To, overdue = r.Overdue, invoices = r.Invoices });
         }).RequirePerm(Perm.VoucherPost);
 
-        // Thư nhắc đã gửi theo TK (mặc định 131 phải thu; 141 = nhắc hoàn ứng tạm ứng).
+        // Thư nhắc đã gửi theo TK (mặc định 131 phải thu; 136 / 138 phải thu khác; 141 = nhắc hoàn ứng tạm ứng; 331 = nhắc giao hàng cho khoản trả trước).
         g.MapGet("/debt-reminders", async (HttpContext ctx, Db db, int? partnerId, string? account) =>
         {
             await using var conn = await db.OpenAsync();
@@ -323,12 +327,41 @@ public static class DebtSettlementEndpoints
 
 /// <summary>
 /// Nhắc khách hàng nợ quá hạn (TK 131) qua email: một thư liệt kê hoá đơn quá hạn còn nợ. Tự động: đơn vị bật gửi thư và bật nhắc nợ,
-/// khách có email, chưa nhắc trong <c>remind_debt_days</c> ngày. Cùng lượt: nhắc nhân viên hoàn ứng tạm ứng quá hạn (<see cref="AdvanceReminders"/>).
+/// khách có email, chưa nhắc trong <c>remind_debt_days</c> ngày. Cùng mẫu thư: phải thu nội bộ 136 / phải thu khác 138 (bật <c>remind_other</c>).
+/// Cùng lượt: nhắc nhân viên hoàn ứng tạm ứng quá hạn (<see cref="AdvanceReminders"/>), nhắc nhà cung cấp giao hàng cho khoản trả trước quá hạn
+/// (<see cref="PrepaymentReminders"/>).
 /// Nhiều tiến trình API chạy cùng lúc: khoá advisory.
 /// </summary>
 public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
 {
     public const string Account = "131";
+
+    /// <summary>TK phải thu nhắc khoản quá hạn (nhận cả TK chi tiết): khách hàng, phải thu nội bộ, phải thu khác.</summary>
+    public static readonly string[] ReceivableAccounts = ["131", "136", "138"];
+
+    /// <summary>Tự nhắc khi bật <c>remind_other</c>: phải thu nội bộ, phải thu khác.</summary>
+    public static readonly string[] OtherAccounts = ["136", "138"];
+
+    /// <summary>Phải trả người bán: nhắc nhà cung cấp giao hàng / xuất hoá đơn cho khoản đã trả trước quá hạn.</summary>
+    public const string PrepayAccount = "331";
+
+    public static bool IsPrepay(string account) => account.StartsWith(PrepayAccount, StringComparison.Ordinal);
+
+    /// <summary>TK của thư nhắc: trống = 131; nhận 131x / 136x / 138x / 331x.</summary>
+    public static string AccountOf(string? account)
+    {
+        var acc = string.IsNullOrWhiteSpace(account) ? Account : account.Trim();
+        if (acc.Length > 20 || !acc.All(char.IsLetterOrDigit)
+            || !(ReceivableAccounts.Any(a => acc.StartsWith(a, StringComparison.Ordinal)) || IsPrepay(acc)))
+            throw new ErpException("Thư nhắc dùng cho TK 131, 136, 138 (khoản phải thu quá hạn) hoặc 331 (trả trước nhà cung cấp quá hạn giao hàng / hoá đơn).");
+        return acc;
+    }
+
+    /// <summary>Dựng thư theo TK: 331x = thư nhắc giao hàng cho khoản trả trước, còn lại = thư nhắc nợ theo mẫu.</summary>
+    public static Task<Message> BuildForAsync(IDbConnection conn, int companyId, int partnerId, DateTime asOf, string account)
+        => IsPrepay(account)
+            ? PrepaymentReminders.BuildAsync(conn, companyId, partnerId, asOf, account)
+            : BuildAsync(conn, companyId, partnerId, asOf, null, account);
 
     public sealed record Message(int PartnerId, string? To, string Subject, string Html, decimal Overdue, int Invoices)
     {
@@ -346,11 +379,12 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
     /// Dựng thư nhắc nợ theo mẫu của đơn vị (mức theo số ngày quá hạn lâu nhất), chưa có mẫu thì dùng mẫu mặc định.
     /// <paramref name="custom"/>: mẫu đang soạn để xem thử (chưa lưu).
     /// </summary>
-    public static async Task<Message> BuildAsync(IDbConnection conn, int companyId, int partnerId, DateTime asOf, MailTemplates.Template? custom = null)
+    public static async Task<Message> BuildAsync(IDbConnection conn, int companyId, int partnerId, DateTime asOf, MailTemplates.Template? custom = null,
+        string account = Account)
     {
         var co = await conn.QuerySingleAsync<(string Name, string? TaxCode, string? Address, string? Phone, string? Email)>(
             "select name, tax_code, address, phone, email from companies where id = @companyId", new { companyId });
-        var report = await DebtEndpoints.AgingAsync(conn, companyId, Account, asOf, partnerId);
+        var report = await DebtEndpoints.AgingAsync(conn, companyId, account, asOf, partnerId);
         var p = report.Partners.FirstOrDefault();
         var who = await conn.QuerySingleOrDefaultAsync<(string Code, string Name, string? Email)>(
             "select code, name, nullif(trim(email), '') from partners where id = @partnerId and company_id = @companyId", new { partnerId, companyId });
@@ -377,12 +411,7 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
             select account_no, bank_name, branch from bank_accounts where company_id = @companyId and is_active and currency = 'VND' order by code
             """, new { companyId })).ToList();
         var bankHtml = string.Join("<br/>", banks.Select(b => $"Số tài khoản <b>{E(b.No)}</b> — {E(b.Bank)}{(string.IsNullOrWhiteSpace(b.Branch) ? "" : ", " + E(b.Branch))}"));
-        var sign = new StringBuilder($"<p>Trân trọng,<br/>{E(co.Name)}");
-        if (!string.IsNullOrWhiteSpace(co.TaxCode)) sign.Append($"<br/>Mã số thuế: {E(co.TaxCode)}");
-        if (!string.IsNullOrWhiteSpace(co.Address)) sign.Append($"<br/>{E(co.Address)}");
-        if (!string.IsNullOrWhiteSpace(co.Phone)) sign.Append($"<br/>Điện thoại: {E(co.Phone)}");
-        if (!string.IsNullOrWhiteSpace(co.Email)) sign.Append($"<br/>Email: {E(co.Email)}");
-        sign.Append("</p>");
+        var sign = Signature(co.Name, co.TaxCode, co.Address, co.Phone, co.Email);
 
         var values = new Dictionary<string, string>
         {
@@ -391,7 +420,7 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
             ["qua_han_lau_nhat"] = maxDays.ToString(System.Globalization.CultureInfo.InvariantCulture), ["tong_cong_no"] = DebtSettlementEndpoints.Vnd(balance),
             ["ten_don_vi"] = co.Name, ["ma_so_thue"] = co.TaxCode ?? "", ["dia_chi"] = co.Address ?? "", ["dien_thoai"] = co.Phone ?? "",
             ["email_don_vi"] = co.Email ?? "",
-            ["bang_hoa_don"] = table.ToString(), ["tai_khoan_nhan"] = bankHtml, ["chu_ky"] = sign.ToString(),
+            ["bang_hoa_don"] = table.ToString(), ["tai_khoan_nhan"] = bankHtml, ["chu_ky"] = sign,
         };
         var tpl = custom ?? MailTemplates.Pick(await TemplatesAsync(conn, companyId), maxDays, MailTemplates.DefaultDebt);
         var htmlKeys = MailTemplates.DebtFields.Where(f => f.Html).Select(f => f.Key).ToHashSet();
@@ -399,6 +428,18 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
         {
             TemplateMinDays = custom is null ? tpl.MinDays : null,
         };
+    }
+
+    /// <summary>Khối ký tên đơn vị cuối thư (HTML).</summary>
+    internal static string Signature(string name, string? taxCode, string? address, string? phone, string? email)
+    {
+        string E(string? s) => Mailer.Esc(s);
+        var sign = new StringBuilder($"<p>Trân trọng,<br/>{E(name)}");
+        if (!string.IsNullOrWhiteSpace(taxCode)) sign.Append($"<br/>Mã số thuế: {E(taxCode)}");
+        if (!string.IsNullOrWhiteSpace(address)) sign.Append($"<br/>{E(address)}");
+        if (!string.IsNullOrWhiteSpace(phone)) sign.Append($"<br/>Điện thoại: {E(phone)}");
+        if (!string.IsNullOrWhiteSpace(email)) sign.Append($"<br/>Email: {E(email)}");
+        return sign.Append("</p>").ToString();
     }
 
     /// <summary>Biên bản đối chiếu kèm thư: từ đầu năm (hoặc ngày bắt đầu dùng phần mềm nếu muộn hơn) đến ngày nhắc.</summary>
@@ -409,14 +450,19 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
         return start > jan1 && start <= asOf ? start : jan1;
     }
 
-    /// <summary>Gửi một thư nhắc (bấm tay: không xét số ngày nhắc lại), mặc định kèm biên bản đối chiếu PDF. Ghi debt_reminders cả khi lỗi.</summary>
+    /// <summary>
+    /// Gửi một thư nhắc (bấm tay: không xét số ngày nhắc lại), mặc định kèm biên bản đối chiếu PDF của TK <paramref name="account"/>.
+    /// Ghi debt_reminders cả khi lỗi.
+    /// </summary>
     public static async Task<Message> SendOneAsync(IDbConnection conn, int companyId, int partnerId, string? to, int? userId, DateTime asOf,
-        bool attach = true, CancellationToken ct = default)
+        bool attach = true, string account = Account, CancellationToken ct = default)
     {
-        var m = await BuildAsync(conn, companyId, partnerId, asOf);
+        var prepay = IsPrepay(account);
+        var m = await BuildForAsync(conn, companyId, partnerId, asOf, account);
         var addr = string.IsNullOrWhiteSpace(to) ? m.To : to.Trim();
         if (!MailEndpoints.IsEmail(addr)) throw new ErpException("Đối tượng chưa có email hợp lệ — ghi email ở danh mục đối tượng hoặc nhập địa chỉ nhận.");
-        if (m.Invoices == 0) throw new ErpException("Đối tượng không có khoản nào quá hạn.");
+        if (m.Invoices == 0)
+            throw new ErpException(prepay ? "Nhà cung cấp không có khoản trả trước nào quá hạn giao hàng / xuất hoá đơn." : "Đối tượng không có khoản nào quá hạn.");
         var s = await Mailer.LoadAsync(conn, companyId);
         Mailer.EnsureReady(s);
         try
@@ -424,25 +470,55 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
             List<MailAttachment>? files = null;
             if (attach)
             {
-                var d = await DebtSettlementEndpoints.ConfirmationAsync(conn, companyId, Account, partnerId, await ConfirmFromAsync(conn, companyId, asOf), asOf);
+                var d = await DebtSettlementEndpoints.ConfirmationAsync(conn, companyId, account, partnerId, await ConfirmFromAsync(conn, companyId, asOf), asOf);
                 files = [new(DebtSettlementEndpoints.ConfirmationFileName(d), VoucherPrint.DebtConfirmation(d), Pdf.ContentType)];
             }
-            await Mailer.SendAsync(conn, companyId, s!, "debt-reminder", addr!, m.Subject, m.Html, ct, files);
-            await LogAsync(conn, companyId, partnerId, addr!, m, "sent", null, userId);
+            await Mailer.SendAsync(conn, companyId, s!, prepay ? "prepay-reminder" : "debt-reminder", addr!, m.Subject, m.Html, ct, files);
+            await LogAsync(conn, companyId, partnerId, account, addr!, m, "sent", null, userId);
         }
         catch (ErpException ex)
         {
-            await LogAsync(conn, companyId, partnerId, addr!, m, "failed", ex.Message, userId);
+            await LogAsync(conn, companyId, partnerId, account, addr!, m, "failed", ex.Message, userId);
             throw;
         }
         return m with { To = addr };
     }
 
-    private static Task LogAsync(IDbConnection conn, int companyId, int partnerId, string to, Message m, string status, string? error, int? userId)
+    private static Task LogAsync(IDbConnection conn, int companyId, int partnerId, string account, string to, Message m, string status, string? error, int? userId)
         => conn.ExecuteAsync("""
             insert into debt_reminders(company_id, partner_id, account, to_address, overdue_amount, invoices, status, error, sent_by)
-            values (@companyId, @partnerId, @Account, @to, @Overdue, @Invoices, @status, @error, @userId)
-            """, new { companyId, partnerId, Account, to, m.Overdue, m.Invoices, status, error, userId });
+            values (@companyId, @partnerId, @account, @to, @Overdue, @Invoices, @status, @error, @userId)
+            """, new { companyId, partnerId, account, to, m.Overdue, m.Invoices, status, error, userId });
+
+    /// <summary>
+    /// Nhắc tự động một TK của một đơn vị: đối tượng có khoản quá hạn (331: khoản trả trước quá hạn giao hàng), có email, chưa nhắc (cùng nhóm TK)
+    /// trong <paramref name="days"/> ngày. Trả số thư đã gửi.
+    /// </summary>
+    internal static async Task<int> RunAccountAsync(IDbConnection conn, int companyId, string account, int days, DateTime today, ILogger log, CancellationToken ct)
+    {
+        var prepay = IsPrepay(account);
+        var report = await DebtEndpoints.AgingAsync(conn, companyId, account, today, null);
+        var recent = (await conn.QueryAsync<int>("""
+            select distinct partner_id from debt_reminders
+            where company_id = @companyId and account like @account || '%' and status = 'sent' and sent_at > now() - make_interval(days => @days)
+            """, new { companyId, days, account })).ToHashSet();
+        var sent = 0;
+        foreach (var p in report.Partners.Where(p => (prepay ? p.PrepaidOverdue.Count > 0 : p.Docs.Any(d => d.DaysOverdue > 0))
+                                                     && MailEndpoints.IsEmail(p.Email) && !recent.Contains(p.PartnerId)))
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                await SendOneAsync(conn, companyId, p.PartnerId, null, null, today, true, account, ct);
+                sent++;
+            }
+            catch (ErpException ex)
+            {
+                log.LogWarning("Nhắc nợ TK {Account} đơn vị {Company} đối tượng {Partner} lỗi: {Error}", account, companyId, p.PartnerCode, ex.Message);
+            }
+        }
+        return sent;
+    }
 
     /// <summary>Lượt nhắc tự động; trả số thư đã gửi.</summary>
     public async Task<int> RunAsync(int? onlyCompany, CancellationToken ct = default)
@@ -451,31 +527,19 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
         if (!await conn.ExecuteScalarAsync<bool>("select pg_try_advisory_lock(hashtext('debt-reminders'))")) return 0;
         try
         {
-            var companies = (await conn.QueryAsync<(int Id, int Days)>("""
-                select company_id, remind_debt_days from mail_settings where enabled and remind_debt and (@onlyCompany::int is null or company_id = @onlyCompany)
+            var companies = (await conn.QueryAsync<(int Id, bool Debt, bool Other, int Days, bool Prepay, int PrepayDays)>("""
+                select company_id, remind_debt, remind_other, remind_debt_days, remind_prepay, remind_prepay_days from mail_settings
+                where enabled and (remind_debt or remind_other or remind_prepay) and (@onlyCompany::int is null or company_id = @onlyCompany)
                 """, new { onlyCompany })).ToList();
             var sent = 0;
             var today = DateTime.Today;
-            foreach (var (companyId, days) in companies)
+            foreach (var c in companies)
             {
-                var report = await DebtEndpoints.AgingAsync(conn, companyId, Account, today, null);
-                var recent = (await conn.QueryAsync<int>("""
-                    select distinct partner_id from debt_reminders
-                    where company_id = @companyId and account = @Account and status = 'sent' and sent_at > now() - make_interval(days => @days)
-                    """, new { companyId, days, Account })).ToHashSet();
-                foreach (var p in report.Partners.Where(p => p.Docs.Any(d => d.DaysOverdue > 0) && MailEndpoints.IsEmail(p.Email) && !recent.Contains(p.PartnerId)))
-                {
-                    ct.ThrowIfCancellationRequested();
-                    try
-                    {
-                        await SendOneAsync(conn, companyId, p.PartnerId, null, null, today, true, ct);
-                        sent++;
-                    }
-                    catch (ErpException ex)
-                    {
-                        log.LogWarning("Nhắc nợ đơn vị {Company} đối tượng {Partner} lỗi: {Error}", companyId, p.PartnerCode, ex.Message);
-                    }
-                }
+                // Phải thu khách hàng (bật nhắc nợ); phải thu nội bộ / khác (bật nhắc phải thu khác) — cùng số ngày nhắc lại.
+                foreach (var acc in (c.Debt ? [Account] : Array.Empty<string>()).Concat(c.Other ? OtherAccounts : []))
+                    sent += await RunAccountAsync(conn, c.Id, acc, c.Days, today, log, ct);
+                // Nhà cung cấp chưa giao hàng / xuất hoá đơn cho khoản đã trả trước quá hạn.
+                if (c.Prepay) sent += await RunAccountAsync(conn, c.Id, PrepayAccount, c.PrepayDays, today, log, ct);
             }
             // Nhắc nhân viên hoàn ứng tạm ứng quá hạn (đơn vị bật "tự nhắc hoàn ứng").
             sent += await AdvanceReminders.RunAsync(conn, onlyCompany, today, log, ct);

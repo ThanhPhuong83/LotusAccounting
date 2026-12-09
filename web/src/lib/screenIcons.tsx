@@ -78,6 +78,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'ar/balances': (s) => <PieChart size={s} />,
   'ar/ledger': (s) => <BookUser size={s} />,
   'ar/aging': (s) => <CalendarClock size={s} />,
+  'ar/aging-other': (s) => <CalendarClock size={s} />,
   'ar/credit': (s) => <Gauge size={s} />,
   'ar/settlements': (s) => <Link2 size={s} />,
   'ar/invoice-payments': (s) => <ClipboardCheck size={s} />,

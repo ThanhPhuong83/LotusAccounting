@@ -19,7 +19,9 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
       PDF chưa ghép tự chọn hoá đơn, XML gốc + PDF thành tệp đính kèm hoá đơn mua khi lập.
   - Còn: gói > 25 MB phải chia nhỏ (giới hạn nginx); chưa đọc PDF để tìm số hoá đơn bên trong (chỉ theo tên / thư mục); chưa nhận tệp RAR / 7z.
 - [ ] ERP-GAPS (A1–A5): ~~A1 tỷ giá ghi sổ tính lại khi xoá / huỷ~~ (xong 09/12/2026, 072); ~~A2 CP về sau cho dòng FIFO đã trả lại một phần~~ (xong, 073);
-      ~~A3 khấu trừ TTĐB nguyên liệu tự lên 01/TTĐB~~ (xong, 074); ~~A4 lãi chậm trả trên tiền lãi~~ (xong, 075); A5 nhắc nợ 1388 / 136 / trả trước 331.
+      ~~A3 khấu trừ TTĐB nguyên liệu tự lên 01/TTĐB~~ (xong, 074); ~~A4 lãi chậm trả trên tiền lãi~~ (xong, 075); ~~A5 nhắc nợ 1388 / 136 / trả trước 331~~ (xong, 076).
+      A5 còn: mẫu thư riêng cho phải thu khác / nội bộ (đang dùng chung mẫu nhắc nợ khách hàng), mẫu thư trả trước tuỳ chỉnh được; trả trước của
+      khách (nhận trước 131) chưa nhắc; đặt hạn giao hàng ngay trên phiếu chi / giấy báo nợ (hiện đặt ở chi tiết tuổi nợ phải trả).
   - A4 còn: tiền lãi đến hạn lấy theo LỊCH (lãi dự kiến của kỳ), không theo lãi thực tế từng ngày; khoản trả lãi (kể cả trả lãi quá hạn / lãi chậm trả) trừ
     dần vào lãi theo lịch từ kỳ sớm nhất; khế ước không có lịch (chỉ ngày đáo hạn) chưa tính; kỳ có hạn trước ngày dùng phần mềm coi như đã trả lãi; trả lãi
     không gắn khế ước thì không được tính là đã trả.
@@ -133,7 +135,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-CREDIT (08/12/2026): hạn mức nợ khách hàng — cảnh báo / chặn khi ghi sổ hoá đơn bán, lưu đơn bán; duyệt vượt có quyền + nhật ký (024).
       08/12 thêm (038): cộng đơn bán đang mở chưa lập HĐ, hạn mức theo nhóm khách; (042) hạn mức chung cả nhóm.
 - [x] ERP-AGING-NEXT (08/12/2026): đối trừ đích danh thu / chi với hoá đơn (022), sổ theo dõi thanh toán hoá đơn, thư nhắc nợ quá hạn
-      (tay + tự động), biên bản đối chiếu công nợ PDF (in + kèm thư); 08/12 mẫu thư tuỳ chỉnh nhiều mức (039). Còn: nhắc nợ chỉ TK 131 (khách hàng).
+      (tay + tự động), biên bản đối chiếu công nợ PDF (in + kèm thư); 08/12 mẫu thư tuỳ chỉnh nhiều mức (039). 09/12 nhắc thêm 136 / 138 và trả trước 331 (076, A5).
 - [x] ERP-DEPLOY (08/12/2026): `deploy/` (build.ps1, install.sh, backup-db.sh, restore-db.sh). Chưa cài thử trên máy chủ Linux thật;
       build.ps1 chưa chạy trọn bằng PowerShell trên máy dev (chặn ExecutionPolicy) — các bước tương đương đã chạy tay.
 - [x] ERP-DARK (08/12/2026): giao diện tối (Sáng / Tối / Theo máy), màu biểu đồ theo biến CSS.

@@ -102,4 +102,34 @@ public class DebtAgingTests
         Assert.Empty(DebtAging.Suggest([0], [10]));
         Assert.Equal([(0, 1, 5m)], DebtAging.Suggest([5], [0, 10]));
     }
+
+    [Fact]
+    public void Prepaid_goes_to_latest_payments_first_then_opening()
+    {
+        // Ba lần trả: 10/1 (còn 50), 20/2 (còn 100, hạn ghi riêng 1/3), 5/3 (còn 30); dư trả trước 160 → 30 (5/3) + 100 (20/2) + 30 (10/1).
+        var pays = new[]
+        {
+            new DebtPayment(1, "PC", "PC001", D(2026, 1, 10), null, 50),
+            new DebtPayment(2, "BN", "BN002", D(2026, 2, 20), D(2026, 3, 1), 100),
+            new DebtPayment(3, "PC", "PC003", D(2026, 3, 5), null, 30),
+            new DebtPayment(4, "PC", "PC004", D(2026, 3, 6), null, 0),
+        };
+        var list = DebtAging.Prepaid(pays, 160, D(2026, 1, 1), 30, D(2026, 3, 20));
+        Assert.Equal(["PC001", "BN002", "PC003"], list.Select(x => x.DocNo));    // xếp theo hạn
+        Assert.Equal([30m, 100m, 30m], list.Select(x => x.Amount));
+        Assert.Equal(D(2026, 2, 9), list[0].DueDate);
+        Assert.Equal(39, list[0].DaysOverdue);
+        Assert.True(list[1].DueSet);
+        Assert.Equal(19, list[1].DaysOverdue);
+        Assert.Equal(D(2026, 4, 4), list[2].DueDate);
+        Assert.Equal(0, list[2].DaysOverdue);
+
+        // Dư vượt tổng phần còn dư của chứng từ trả tiền → phần còn lại thuộc số dư đầu kỳ (hạn = ngày bắt đầu + số ngày).
+        var more = DebtAging.Prepaid(pays, 200, D(2026, 1, 1), 30, D(2026, 3, 20));
+        var rest = Assert.Single(more, x => x.Kind == "opening-rest");
+        Assert.Equal(20, rest.Amount);
+        Assert.Equal(D(2026, 1, 31), rest.DueDate);
+        Assert.Equal(200, more.Sum(x => x.Amount));
+        Assert.Empty(DebtAging.Prepaid(pays, 0, D(2026, 1, 1), 30, D(2026, 3, 20)));
+    }
 }

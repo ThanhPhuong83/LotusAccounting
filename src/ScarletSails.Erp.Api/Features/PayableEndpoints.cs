@@ -55,6 +55,27 @@ public static class PayableEndpoints
             return Results.Ok(new { account = acc, due_by = until, rows, advances });
         }).RequirePerm(Perm.VoucherView);
 
+        // Hạn nhà cung cấp giao hàng / xuất hoá đơn cho khoản trả trước (chứng từ trả tiền ghi Nợ 331), không cần sửa chứng từ đã ghi sổ.
+        // Trống = về hạn mặc định (ngày trả + số ngày trả trước của đơn vị).
+        g.MapPost("/prepayment-due", async (HttpContext ctx, Db db, AdvanceDueInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var v = await conn.QuerySingleOrDefaultAsync<(DateTime Date, string Type, string No)?>("""
+                select v.voucher_date::timestamp, v.voucher_type, v.voucher_no from vouchers v
+                where v.id = @VoucherId and v.company_id = @companyId
+                  and exists(select 1 from voucher_lines l where l.voucher_id = v.id and l.debit_account like '331%')
+                """, new { i.VoucherId, companyId })
+                ?? throw new ErpException("Không tìm thấy chứng từ trả trước (có dòng Nợ TK 331).", 404);
+            if (TradeTypes.IsTrade(v.Type)) throw new ErpException("Chứng từ mua, bán, kho — đổi hạn ở màn chứng từ đó.");
+            if (i.DueDate is DateTime d && d.Date < v.Date.Date) throw new ErpException("Hạn giao hàng / xuất hoá đơn không được trước ngày trả tiền.");
+            await conn.ExecuteAsync("update vouchers set due_date = @due::date, updated_by = @userId, updated_at = now() where id = @VoucherId",
+                new { due = i.DueDate?.Date, userId = ctx.UserId(), i.VoucherId });
+            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "prepay-due", "voucher", i.VoucherId,
+                $"{v.Type} {v.No} → {(i.DueDate is DateTime x ? x.ToString("dd'/'MM'/'yyyy", System.Globalization.CultureInfo.InvariantCulture) : "mặc định")}");
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+
         g.MapPost("/pay-batch", async (HttpContext ctx, Db db, VoucherService vouchers, PayBatchInput i) =>
         {
             var companyId = ctx.CompanyId();

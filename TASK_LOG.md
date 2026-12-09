@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP-GAPS A5: nhắc nợ TK 136 / 138 (1388) và nhắc nhà cung cấp giao hàng cho khoản trả trước (dư Nợ 331)
+- Migration `076_other_debt_reminders.sql`: `company_settings.prepay_days` (1–365, mặc định 30 — hạn giao hàng / xuất hoá đơn của khoản trả trước),
+  `mail_settings.remind_other` (tự nhắc 136 / 138, dùng số ngày nhắc lại của nhắc nợ khách hàng), `remind_prepay` + `remind_prepay_days` (1–90, mặc định 7).
+- `DebtAging.Prepaid`: số dư ngược chiều (Advance của tuổi nợ) gán cho chứng từ ghi giảm mới nhất trước, mỗi chứng từ không quá phần còn dư sau đối trừ
+  đích danh; thiếu thì phần còn lại là số dư đầu kỳ (ngày bắt đầu). Hạn = `vouchers.due_date` của chứng từ trả tiền, trống thì ngày trả + `prepay_days`.
+  `AgingPartner.Prepaid` / `PrepaidOverdue`; báo cáo tuổi nợ trả thêm `prepaid` (khi xem một đối tượng / chi tiết) và `prepay_days`.
+- `DebtReminderService` theo TK: `AccountOf` nhận 131x / 136x / 138x / 331x (khác → 400), `BuildForAsync` (331 → `PrepaymentReminders`: thư cố định
+  "đề nghị giao hàng / xuất hoá đơn", bảng chứng từ trả tiền, nội dung, hạn, số trả trước, quá hạn; còn lại → mẫu thư nhắc nợ), `SendOneAsync(…, account)`
+  kèm biên bản đối chiếu của đúng TK, mail_log kind `prepay-reminder`, debt_reminders ghi TK. Lượt tự động `RunAccountAsync` theo từng TK (131 khi bật
+  nhắc nợ, 136 + 138 khi bật remind_other, 331 khi bật remind_prepay); "đã nhắc gần đây" so theo nhóm TK (`like 'TK%'`).
+- `/debt-reminders/preview` + `/send` nhận `account`; `POST /ap/prepayment-due` (đặt / bỏ hạn giao hàng của chứng từ trả tiền có Nợ 331, không sửa bút toán,
+  nhật ký `prepay-due`); việc cần làm `other-overdue` (136 / 138 quá hạn → Tuổi nợ phải thu khác) và `prepay-overdue` (trả trước quá hạn → Tuổi nợ phải trả).
+- Web: menu mới **Tuổi nợ phải thu khác** (`ar/aging-other`, TK 138, đổi 136 được); chuột phải ở tuổi nợ phải thu khác gửi thư theo TK đang xem; tuổi nợ
+  phải trả: "Nhắc giao hàng / hoá đơn cho khoản trả trước…", chi tiết NCC có bảng khoản trả trước + "Đặt hạn"; hộp thư nhắc ghi TK, xem biên bản đúng TK;
+  Thư nhắc nợ đã gửi lọc theo TK (131 / 136 / 138 / 331 / 141); Cấu hình thư có 2 cờ mới; Tuỳ chọn đơn vị có số ngày trả trước.
+- Kiểm thử: `dotnet test` 445/445 (+ `Prepaid_goes_to_latest_payments_first_then_opening`, `DebtReminderAccountTests` 13); `npx tsc -b` sạch; live
+  `tests/live/t094.py` mới (94 kiểm tra: NCC1 trả trước 2 lần + nhận hàng 30tr → BN 15/09 còn 20tr quá hạn, PC 25/11 chưa đến hạn; đổi số ngày 15 → NCC2
+  quá 4 ngày; đặt / bỏ hạn riêng; việc cần làm; xem trước / gửi tay 1388, 136, 331 (kèm PDF); TK sai bị chặn; lượt tự động gửi 131 / 136 / 138 / 331, chạy
+  lại không gửi trùng) đạt; t022, t048, t083 chạy lại đạt; đã dọn về mốc (dọn tay, không xoá nhật ký). Ảnh `tests/live/ui/erp-097-shot.js`.
+
 ## 2026-12-09 — Claude — ERP-GAPS A4: lãi chậm trả trên tiền lãi khế ước vay (≤ 10%/năm)
 - Migration `075_loan_late_interest.sql`: `loan_contracts.late_interest_rate` (%/năm, 0–10, trống = không tính). Danh mục khế ước có ô "Lãi chậm trả trên
   tiền lãi"; kiểm 0–10%, tối đa 4 số lẻ (`LoanRules.MaxLateInterestRate`).

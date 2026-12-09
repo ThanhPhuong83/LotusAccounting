@@ -15,6 +15,7 @@ export type CompanySettings = {
   fx_rate_mode?: 'transaction' | 'book';
   /** Số ngày hoàn ứng mặc định của khoản tạm ứng (TK 141) không ghi hạn trên chứng từ. */
   advance_days?: number;
+  prepay_days?: number;
 };
 
 /** Tuỳ chọn đơn vị (dùng làm mặc định ở màn Thuế, Soát xét). */
@@ -113,12 +114,18 @@ export function CompanySettingsScreen() {
               <MoneyInput value={s.payroll_pay_day} decimals={0} disabled={!canEdit} onChange={(v) => set({ payroll_pay_day: Math.min(31, Math.max(1, Math.round(v ?? 10))) })} /></label>
             <span className="muted small span2" style={{ alignSelf: 'end' }}>Dùng trong Dự báo dòng tiền: lương tháng M trả ngày này của tháng M + 1; bảo hiểm, KPCĐ hạn cuối tháng M + 1.</span>
           </div>
-          <div className="panel-title" style={{ marginTop: 12 }}>Tạm ứng</div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Tạm ứng, trả trước nhà cung cấp</div>
           <div className="form-grid">
             <label className="fld"><span>Hạn hoàn ứng mặc định (ngày kể từ ngày tạm ứng)</span>
               <MoneyInput value={s.advance_days ?? 30} decimals={0} disabled={!canEdit} onChange={(v) => set({ advance_days: Math.min(365, Math.max(1, Math.round(v ?? 30))) })} /></label>
             <span className="muted small span2" style={{ alignSelf: 'end' }}>
               Áp dụng cho phiếu tạm ứng (Nợ TK 141) không ghi "Hạn hoàn ứng": dùng ở Theo dõi tạm ứng, tuổi nợ TK 141, Việc cần làm và thư nhắc hoàn ứng.
+            </span>
+            <label className="fld"><span>Hạn giao hàng / hoá đơn cho khoản trả trước nhà cung cấp (ngày kể từ ngày trả)</span>
+              <MoneyInput value={s.prepay_days ?? 30} decimals={0} disabled={!canEdit} onChange={(v) => set({ prepay_days: Math.min(365, Math.max(1, Math.round(v ?? 30))) })} /></label>
+            <span className="muted small span2" style={{ alignSelf: 'end' }}>
+              Số đã trả trước (dư Nợ TK 331) chưa trừ vào hoá đơn, chứng từ trả tiền chưa đặt hạn riêng (đặt ở chi tiết Tuổi nợ phải trả): quá hạn thì báo ở
+              Việc cần làm và gửi thư nhắc nhà cung cấp.
             </span>
           </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Ngày lễ, ngày nghỉ (lùi hạn nộp thuế sang ngày làm việc kế tiếp)</div>

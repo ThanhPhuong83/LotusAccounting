@@ -11,6 +11,16 @@ public sealed record DebtDoc(string Kind, long? VoucherId, string? VoucherType, 
 public sealed record DebtOpenDoc(string Kind, long? VoucherId, string? VoucherType, string DocNo, string? InvoiceNo, DateTime DocDate, DateTime DueDate,
     decimal Amount, decimal Paid, decimal Remaining, int DaysOverdue, decimal Settled = 0, decimal AutoPaid = 0, int? OpeningId = null);
 
+/// <summary>Chứng từ ghi giảm công nợ (trả tiền, hàng trả lại…) còn dư sau đối trừ đích danh. <paramref name="DueDate"/>: hạn ghi trên chứng từ.</summary>
+public sealed record DebtPayment(long VoucherId, string VoucherType, string DocNo, DateTime DocDate, DateTime? DueDate, decimal Left);
+
+/// <summary>
+/// Một phần số trả trước / nhận trước (dư ngược chiều chưa trừ vào hoá đơn) gắn với chứng từ ghi giảm sinh ra nó ("voucher"), hoặc số dư đầu kỳ
+/// ("opening-rest"). <paramref name="DueDate"/>: hạn giao hàng / xuất hoá đơn; <paramref name="DueSet"/> = hạn ghi riêng trên chứng từ.
+/// </summary>
+public sealed record DebtPrepaid(string Kind, long? VoucherId, string? VoucherType, string DocNo, DateTime DocDate, DateTime DueDate, bool DueSet,
+    decimal Amount, int DaysOverdue);
+
 /// <summary>
 /// Tuổi nợ: số giảm công nợ đã đối trừ đích danh thì trừ đúng hoá đơn đó; phần chưa đối trừ (thu / trả tiền, bù trừ, hàng trả lại…)
 /// trừ dần vào khoản có hạn sớm nhất trước (cùng hạn thì ngày chứng từ sớm hơn trước).
@@ -36,6 +46,32 @@ public static class DebtAging
                 remaining > 0 ? Math.Max(0, (asOf.Date - d.DueDate.Date).Days) : 0, settled, auto, d.OpeningId));
         }
         return (all, left);
+    }
+
+    /// <summary>
+    /// Chi tiết số trả trước / nhận trước <paramref name="advance"/>: tiền trả sau cùng là phần chưa trừ vào hoá đơn (tiền trả trước đó đã trừ
+    /// các hoá đơn cũ), nên gán cho chứng từ ghi giảm mới nhất trước, mỗi chứng từ không quá phần còn dư; thiếu thì phần còn lại là số dư đầu kỳ
+    /// (ngày <paramref name="openingDate"/>). Hạn = hạn ghi trên chứng từ, trống thì ngày chứng từ + <paramref name="termDays"/>. Xếp theo hạn.
+    /// </summary>
+    public static List<DebtPrepaid> Prepaid(IEnumerable<DebtPayment> payments, decimal advance, DateTime openingDate, int termDays, DateTime asOf)
+    {
+        var left = Math.Max(advance, 0);
+        var list = new List<DebtPrepaid>();
+        int Late(DateTime due) => Math.Max(0, (asOf.Date - due.Date).Days);
+        foreach (var p in payments.Where(p => p.Left > 0).OrderByDescending(p => p.DocDate).ThenByDescending(p => p.VoucherId))
+        {
+            if (left <= 0) break;
+            var a = Math.Min(left, p.Left);
+            left -= a;
+            var due = DueOf(p.DocDate, p.DueDate, termDays);
+            list.Add(new("voucher", p.VoucherId, p.VoucherType, p.DocNo, p.DocDate.Date, due, p.DueDate is not null, a, Late(due)));
+        }
+        if (left > 0)
+        {
+            var due = DueOf(openingDate, null, termDays);
+            list.Add(new("opening-rest", null, null, "Số dư đầu kỳ chưa chi tiết", openingDate.Date, due, false, left, Late(due)));
+        }
+        return list.OrderBy(d => d.DueDate).ThenBy(d => d.DocDate).ThenBy(d => d.VoucherId ?? 0).ToList();
     }
 
     /// <summary>Chỉ các khoản còn nợ.</summary>
