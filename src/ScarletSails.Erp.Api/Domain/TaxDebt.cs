@@ -24,6 +24,9 @@ public static class TaxDebtRules
 
     public static decimal Interest(decimal amount, int days) => decimal.Round(amount * LateRatePerDay * days, 0, MidpointRounding.AwayFromZero);
 
+    /// <summary>Hạn nộp số thuế TNDN còn phải nộp theo quyết toán năm: ngày cuối cùng của tháng thứ 3 kể từ khi kết thúc năm (chưa lùi ngày nghỉ).</summary>
+    public static DateTime CitSettlementDue(int year) => new(year + 1, 3, 31);
+
     public static Result Settle(IEnumerable<Obligation> obligations, IEnumerable<Payment> payments, DateTime asOf)
     {
         var all = obligations.ToList();

@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: tách hạn chênh lệch quyết toán TNDN (thuế khác — phần 4)
+- Migration `061_cit_settlement.sql`: cit_settlements (company, year unique, voucher_id → vouchers on delete cascade, amount).
+- `TaxDebtRules.CitSettlementDue(year)` (31/03 năm sau) + test. `TaxCitAnnualEndpoints`: POST /tax/cit-annual/settle (D − recorded, PK 31/12, chặn khi đã
+  lập / chênh lệch 0), GET trả settlement + settlement_due, cảnh báo lệch 8211 trỏ tới nút mới.
+- `TaxPaymentEndpoints.StatusAsync`: cờ Settle (voucher trong cit_settlements) → obligation "Quyết toán năm Y", hạn NextWorkingDay(31/03/Y+1); ghi chú cập nhật.
+- Web: CitAnnualScreen nút "Lập bút toán chênh lệch" + dải thông báo phiếu đã lập; TaxPaymentScreen cột Kỳ rộng hơn.
+- Kiểm thử: `dotnet test` 325/325 (+1); `npx tsc -b` sạch. t078 (18 kiểm tra): tạm tính Q2 40 tr + nộp; doanh thu Q4 → quyết toán 50 tr, lập chênh lệch 10 tr
+  ngày 31/12/2025; lập lại bị chặn; nộp thuế 15/03/2026: kỳ Quyết toán năm 2025 hạn 31/03 chưa quá hạn (không còn Quý 4/2025); 10/04: quá hạn 10 ngày;
+  xoá phiếu bỏ đánh dấu, bút toán ghi tay vẫn vào quý 4. Chạy lại t034 (sửa kỳ vọng lịch 2026: 17 / 9 hạn vì bỏ môn bài), t043, t044, t052, t075–t077 đạt.
+  Ảnh `w79-*.png`. Đã dọn.
+
 ## 2026-12-09 — Claude — ERP: thuế tài nguyên + lịch nộp thuế (thuế khác — phần 3)
 - Migration `060_resource_tax.sql`: TK 3336 vào account_templates + accounts mọi đơn vị; bảng resource_tax_returns (tháng, voucher_id) +
   resource_tax_lines.

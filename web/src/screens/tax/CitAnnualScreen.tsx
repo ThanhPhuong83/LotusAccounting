@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Download, FileText, History, Percent, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Download, FilePlus2, FileText, History, Percent, RefreshCw } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { confirmDialog, toast } from '../../components/ui';
 import { download, errorText, get, post } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
-import { fmtMoney } from '../../lib/format';
+import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 
 // ================================================================ Quyết toán thuế TNDN — tờ khai 03/TNDN (bản nháp) + phụ lục chuyển lỗ 03-2A
@@ -14,6 +14,9 @@ type LossLine = { loss_year: number; amount: number; used_before: number; used_t
 type Annual = {
   year: number; rate: number; company: { name: string; tax_code: string | null; address: string | null };
   lines: FormLine[]; appendix_1a: FormLine[]; losses: LossLine[]; loss_this_year: number; payable: number; prepaid: number; recorded: number; warnings: string[]; note: string;
+  /** Bút toán chênh lệch quyết toán đã lập (Nợ 8211 / Có 3334 ngày 31/12) — Nộp thuế tách hạn ngày settlement_due. */
+  settlement: { voucher_id: number; voucher_no: string; amount: number; status: string } | null;
+  settlement_due: string;
 };
 
 const TITLES = {
@@ -62,6 +65,21 @@ export function CitAnnualScreen() {
       toast(errorText(e), 'error');
     }
   }
+  async function settle() {
+    if (!data) return;
+    const diff = Math.round(data.payable - data.recorded);
+    if (!(await confirmDialog(<>Lập phiếu kế toán ngày 31/12/{data.year}: {diff > 0 ? 'Nợ 8211 / Có 3334' : 'Nợ 3334 / Có 8211'} số tiền <b>{fmtMoney(Math.abs(diff))}</b>
+      (số quyết toán {fmtMoney(data.payable)} − đã ghi nhận {fmtMoney(data.recorded)}). Phần này theo dõi nộp riêng, hạn {fmtDate(data.settlement_due)}.</>,
+      { title: 'Bút toán chênh lệch quyết toán thuế TNDN', okText: 'Lập và ghi sổ' }))) return;
+    try {
+      const r = await post<{ voucher_no: string }>('/tax/cit-annual/settle', { year: data.year });
+      toast(`Đã lập ${r.voucher_no}.`);
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
   async function recordLoss() {
     if (!data || data.loss_this_year <= 0) return;
     if (!(await confirmDialog(<>Ghi lỗ năm {data.year} số tiền <b>{fmtMoney(data.loss_this_year)}</b> vào danh sách lỗ được chuyển (thay số cũ của năm {data.year} nếu đã có)?</>,
@@ -112,6 +130,9 @@ export function CitAnnualScreen() {
         <span className="toolbar-sep" />
         <button className="btn" disabled={!data || data.loss_this_year <= 0 || !can('voucher.edit')} onClick={recordLoss}
           title="Năm quyết toán lỗ: đưa số lỗ vào danh sách lỗ được chuyển cho 5 năm sau"><History size={14} /> Ghi nhận lỗ năm nay</button>
+        <button className="btn" disabled={!data || !!data.settlement || Math.round(data.payable - data.recorded) === 0 || !can('voucher.post')} onClick={settle}
+          title={data?.settlement ? `Đã lập ${data.settlement.voucher_no}` : 'Chi phí thuế đã ghi nhận (8211) khác số quyết toán: lập phiếu chênh lệch ngày 31/12, hạn nộp riêng ngày cuối tháng 3'}>
+          <FilePlus2 size={14} /> Lập bút toán chênh lệch</button>
         <button className="btn" onClick={() => drillTo('tax/cit', {})} title="Điều chỉnh thu nhập chịu thuế, lỗ được chuyển, bút toán 8211"><Percent size={14} /> Điều chỉnh</button>
       </div>
       <div className="split-fill fs-page page-pad">
@@ -128,6 +149,11 @@ export function CitAnnualScreen() {
           </div>
         )}
         {data?.warnings.map((w) => <div key={w} className="check-strip err" style={{ maxWidth: 1100 }}><AlertTriangle size={14} /> {w}</div>)}
+        {data?.settlement && (
+          <div className="check-strip ok" style={{ maxWidth: 1100 }}>
+            Đã lập bút toán chênh lệch quyết toán {data.settlement.voucher_no}: {fmtMoney(data.settlement.amount)} — theo dõi nộp ở kỳ "Quyết toán năm {data.year}", hạn {fmtDate(data.settlement_due)}.
+          </div>
+        )}
         {data && view !== '2a' && (
           <table className="fs-table">
             <thead><tr><th className="c w-60">Mã</th><th>Chỉ tiêu</th><th className="r" style={{ width: 170 }}>Số tiền</th><th style={{ width: 190 }}>Cách tính / nguồn</th></tr></thead>

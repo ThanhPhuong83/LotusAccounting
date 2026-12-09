@@ -68,7 +68,7 @@ export function TaxPaymentScreen() {
   const payRow = (r: Row) => setPay({ kind: r.kind, amount: r.unpaid, desc: `Nộp ${lower(r.kind_name)} ${r.period.toLowerCase()}` });
   const cols = useMemo<Column<Row>[]>(() => [
     { key: 'kind_name', title: 'Loại thuế', width: 170 },
-    { key: 'period', title: 'Kỳ', width: 120 },
+    { key: 'period', title: 'Kỳ', width: 160 },
     { key: 'due', title: 'Hạn nộp', type: 'date', width: 100 },
     { key: 'amount', title: 'Phải nộp', type: 'money', width: 130, total: true },
     { key: 'paid', title: 'Đã nộp', type: 'money', width: 130, total: true },

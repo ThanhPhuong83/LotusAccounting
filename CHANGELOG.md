@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-09 — Tách hạn nộp phần chênh lệch quyết toán thuế TNDN
+- Màn Quyết toán thuế TNDN (03/TNDN) có nút **Lập bút toán chênh lệch**: số quyết toán (D) − chi phí thuế đã ghi nhận trong năm (8211) → phiếu kế toán ngày
+  31/12 (Nợ 8211 / Có 3334 hoặc ngược lại), ghi sổ; màn hiện phiếu đã lập.
+- Nộp thuế: phiếu này thành kỳ riêng **"Quyết toán năm …" hạn ngày cuối tháng thứ 3 năm sau** (31/03, lùi ngày nghỉ) — không còn gộp vào tạm nộp quý 4 hạn 30/01
+  (trước đây báo quá hạn và tiền chậm nộp sai từ 31/01). Xoá phiếu thì bỏ đánh dấu.
+
 ## 2026-12-09 — Thuế tài nguyên; lịch nộp thuế bỏ lệ phí môn bài từ 2026
 - TK **3336 Thuế tài nguyên** thêm vào mẫu và mọi đơn vị đang dùng.
 - Màn mới **Thuế › Thuế tài nguyên**: tờ khai theo tháng (bản nháp 01/TAIN) — loại tài nguyên, ĐVT, sản lượng chịu thuế, giá tính thuế, thuế suất, số thuế

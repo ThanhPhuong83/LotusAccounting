@@ -187,7 +187,8 @@ public static class TaxCitAnnualEndpoints
         if (i > 0)
             warnings.Add($"Số đã tạm nộp {DebtSettlementEndpoints.Vnd(e)} thấp hơn 80% số phải nộp: phần chênh lệch {DebtSettlementEndpoints.Vnd(i)} (chỉ tiêu I) bị tính tiền chậm nộp từ sau hạn tạm nộp quý 4.");
         if (plan.Recorded != d)
-            warnings.Add($"Chi phí thuế TNDN đã hạch toán năm {year} (TK 8211) là {DebtSettlementEndpoints.Vnd(plan.Recorded)}, khác số quyết toán {DebtSettlementEndpoints.Vnd(d)} — lập bút toán điều chỉnh ở màn Thuế TNDN tạm tính, quý 4.");
+            warnings.Add($"Chi phí thuế TNDN đã hạch toán năm {year} (TK 8211) là {DebtSettlementEndpoints.Vnd(plan.Recorded)}, khác số quyết toán {DebtSettlementEndpoints.Vnd(d)} — "
+                         + $"bấm Lập bút toán chênh lệch quyết toán (ngày 31/12/{year}, hạn nộp phần chênh lệch {TaxDebtRules.CitSettlementDue(year):dd'/'MM'/'yyyy}).");
         if (K("loss") > c3a)
             warnings.Add($"Đã khai chuyển lỗ {DebtSettlementEndpoints.Vnd(K("loss"))} nhưng chỉ trừ được {DebtSettlementEndpoints.Vnd(c3a)} (thu nhập không đủ) — giảm dòng chuyển lỗ cho bằng C3a để phần lỗ còn lại chuyển sang năm sau.");
         return new Annual(year, plan.Rate, lines, appendix, schedule, lossThisYear, d, e, plan.Recorded, warnings);
@@ -203,9 +204,14 @@ public static class TaxCitAnnualEndpoints
             await using var conn = await db.OpenAsync();
             var c = await conn.QuerySingleAsync<(string Name, string? TaxCode, string? Address)>(
                 "select name, tax_code, address from companies where id = @id", new { id = ctx.CompanyId() });
+            var settlement = await conn.QuerySingleOrDefaultAsync("""
+                select s.voucher_id, v.voucher_no, s.amount, v.status from cit_settlements s join vouchers v on v.id = s.voucher_id
+                where s.company_id = @companyId and s.year = @year
+                """, new { companyId = ctx.CompanyId(), year });
             return Results.Ok(new
             {
-                a.Year, a.Rate, company = new { name = c.Name, tax_code = c.TaxCode, address = c.Address },
+                a.Year, a.Rate, company = new { name = c.Name, tax_code = c.TaxCode, address = c.Address }, settlement,
+                settlement_due = TaxDebtRules.CitSettlementDue(year),
                 lines = a.Lines, appendix_1a = a.Appendix1A, losses = a.Losses, loss_this_year = a.LossThisYear, payable = a.Payable, prepaid = a.Prepaid, recorded = a.Recorded, a.Warnings,
                 note = "Bản nháp để đối chiếu, lập theo bố cục mẫu 03/TNDN; nộp chính thức qua phần mềm hỗ trợ kê khai của cơ quan thuế.",
             });
@@ -226,6 +232,30 @@ public static class TaxCitAnnualEndpoints
                 ? Results.File(CitAnnualPrint.Pdf(d), Pdf.ContentType, name + ".pdf")
                 : Results.File(CitAnnualPrint.Excel(d), Excel.ContentType, name + ".xlsx");
         }).RequirePerm(Perm.ReportView);
+
+        // Bút toán chênh lệch quyết toán: số phải nộp (D) − chi phí thuế đã ghi nhận trong năm (8211), ngày 31/12; đánh dấu để Nộp thuế tách hạn 31/03.
+        t.MapPost("/cit-annual/settle", async (HttpContext ctx, Db db, VoucherService vouchers, CitAnnualInput i) =>
+        {
+            var a = await BuildAsync(ctx, db, i.Year);
+            var diff = decimal.Round(a.Payable - a.Recorded, 0, MidpointRounding.AwayFromZero);
+            if (diff == 0) throw new ErpException($"Chi phí thuế TNDN đã ghi nhận năm {i.Year} đã bằng số quyết toán — không cần bút toán chênh lệch.");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            if (await conn.ExecuteScalarAsync<string?>("""
+                    select v.voucher_no from cit_settlements s join vouchers v on v.id = s.voucher_id where s.company_id = @companyId and s.year = @Year
+                    """, new { companyId, i.Year }, tx) is { } no)
+                throw new ErpException($"Đã lập bút toán chênh lệch quyết toán năm {i.Year} ({no}) — xoá phiếu đó nếu cần lập lại theo số mới.", 409);
+            var desc = $"Chênh lệch quyết toán thuế TNDN năm {i.Year}";
+            var up = diff > 0;
+            var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput("PK", null, new DateTime(i.Year, 12, 31), null, null, null, null, null,
+                desc, "VND", 1, null, null, 0, true, [new(up ? "8211" : "3334", up ? "3334" : "8211", Math.Abs(diff), desc, null, null)]));
+            await conn.ExecuteAsync("insert into cit_settlements(company_id, year, voucher_id, amount, created_by) values (@companyId, @Year, @vid, @diff, @userId)",
+                new { companyId, i.Year, vid, diff, userId = ctx.UserId() }, tx);
+            var vno = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
+            await tx.CommitAsync();
+            return Results.Ok(new { voucher_id = vid, voucher_no = vno, amount = diff, due = TaxDebtRules.CitSettlementDue(i.Year) });
+        }).RequirePerm(Perm.VoucherPost);
 
         // Ghi lỗ của năm quyết toán vào danh sách lỗ được chuyển (thay số cũ của năm đó nếu có).
         t.MapPost("/cit-annual/record-loss", async (HttpContext ctx, Db db, CitAnnualInput i) =>

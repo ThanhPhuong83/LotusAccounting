@@ -280,6 +280,8 @@
   Test cần chạy lượt ngay: POST /voucher-templates/auto-run hoặc env RecurringVouchers__StartDelaySeconds.
 - Việc cần làm (`/todo`): mỗi việc độc lập trong Try(...) — thêm việc mới chỉ cần thêm một khối; việc lỗi chỉ ghi log "Việc cần làm {Key} lỗi", không làm
   hỏng trang. Route trong kết quả phải trùng key của registry web.
+- Quyết toán TNDN (061): chỉ phiếu lập bằng nút "Lập bút toán chênh lệch" (có dòng cit_settlements) mới tách kỳ "Quyết toán năm" hạn 31/03; bút toán 8211
+  ghi tay ngày 31/12 vẫn vào tạm nộp quý 4 (hạn 30/01) như cũ.
 - Thuế tài nguyên (060): phiếu PK của tờ khai bị khoá như phiếu chi phí lắp ráp (VoucherService.EnsureNotAssemblyCost kiểm cả resource_tax_returns) — thêm loại
   "phiếu tự sinh" mới thì thêm vào hàm này. Lịch nộp thuế: môn bài chỉ đến 2025 (NQ bãi bỏ từ 01/01/2026).
 - TTĐB đầu ra (059): dùng lại trade_lines.excise_rate / excise_tax ở HD / TL (ở MH là TTĐB khâu nhập khẩu). Doanh thu Có 511 = net_vnd − excise − export →

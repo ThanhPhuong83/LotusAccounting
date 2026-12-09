@@ -56,4 +56,11 @@ public class TaxDebtRulesTests
         var r = Settle([new Obligation("01/2026", D(1, 31), D(2, 20), 10_000_000)], [new Payment(D(2, 10), 12_000_000), new Payment(D(2, 15), -2_000_000)], D(3, 31));
         Assert.Equal((10_000_000m, 0m, 0m), (r.Rows[0].Paid, r.Rows[0].Unpaid, r.Advance));
     }
+
+    [Fact]
+    public void Cit_settlement_is_due_end_of_third_month_after_year_end()
+    {
+        Assert.Equal(new DateTime(2027, 3, 31), TaxDebtRules.CitSettlementDue(2026));
+        Assert.Equal(new DateTime(2025, 3, 31), TaxDebtRules.CitSettlementDue(2024));
+    }
 }

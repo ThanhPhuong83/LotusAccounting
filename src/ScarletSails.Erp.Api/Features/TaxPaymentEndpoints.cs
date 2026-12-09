@@ -70,12 +70,14 @@ public static class TaxPaymentEndpoints
                 "select coalesce(sum(credit - debit), 0) from opening_balances where company_id = @companyId and account like @p",
                 new { companyId, p = k.Prefix + "%" });
             // Nộp thuế = Nợ 333x đối ứng tiền; mọi phát sinh khác (kể cả Có 333x đối ứng tiền như bán lẻ thu tiền ngay) là nghĩa vụ của kỳ.
-            var moves = (await conn.QueryAsync<(DateTime Date, bool Now, decimal Due, decimal Paid)>("""
+            // Settle: bút toán chênh lệch quyết toán TNDN (lập ở màn 03/TNDN) — kỳ riêng "Quyết toán năm", hạn ngày cuối tháng thứ 3 năm sau.
+            var moves = (await conn.QueryAsync<(DateTime Date, bool Now, bool Settle, decimal Due, decimal Paid)>("""
                 select posting_date::timestamp, voucher_type = any(@now),
+                       exists(select 1 from cit_settlements s where s.voucher_id = ledger_entries.voucher_id),
                        sum(credit) - coalesce(sum(debit) filter (where coalesce(contra_account, '') not like '11%'), 0),
                        coalesce(sum(debit) filter (where contra_account like '11%'), 0)
                 from ledger_entries where company_id = @companyId and account like @p and posting_date <= @asOf::date
-                group by 1, 2
+                group by 1, 2, 3
                 """, new { companyId, p = k.Prefix + "%", asOf = asOf.Date, now = k.ImmediateTypes ?? [] })).ToList();
             var obligations = new List<Obligation>();
             if (opening != 0)
@@ -87,7 +89,12 @@ public static class TaxPaymentEndpoints
                 .GroupBy(m => m.Date)
                 .Select(g => new Obligation($"{DayPrefix}{g.Key:dd'/'MM'/'yyyy}", g.Key, g.Key, g.Sum(m => m.Due)))
                 .Where(o => o.Amount != 0));
-            obligations.AddRange(moves.Where(m => m.Due != 0 && !(k.Immediate || m.Now))
+            obligations.AddRange(moves.Where(m => m.Due != 0 && m.Settle && !k.Immediate)
+                .GroupBy(m => m.Date.Year)
+                .Select(g => new Obligation($"Quyết toán năm {g.Key}", new DateTime(g.Key, 12, 31),
+                    TaxExtraEndpoints.NextWorkingDay(TaxDebtRules.CitSettlementDue(g.Key), off), g.Sum(m => m.Due)))
+                .Where(o => o.Amount != 0));
+            obligations.AddRange(moves.Where(m => m.Due != 0 && !(k.Immediate || m.Now || m.Settle))
                 .GroupBy(m => PeriodOf(m.Date, quarterly, cit, off))
                 .Select(g => new Obligation(g.Key.Label, g.Key.End, g.Key.Due, g.Sum(m => m.Due)))
                 .Where(o => o.Amount != 0));
@@ -162,7 +169,8 @@ public static class TaxPaymentEndpoints
                 as_of = date, vat_period = s.VatPeriod, rows, summary, warnings,
                 totals = new { unpaid = summary.Sum(x => x.unpaid), overdue = summary.Sum(x => x.overdue), interest = summary.Sum(x => x.interest), advance = summary.Sum(x => x.advance) },
                 note = "Tiền chậm nộp là số ước tính (0,03%/ngày trên số nộp chậm, từ ngày tiếp theo hạn nộp đến ngày liền kề trước ngày nộp) — số chính thức theo "
-                    + "thông báo của cơ quan thuế. TNDN theo số ghi nhận từng quý, hạn ngày 30 tháng đầu quý sau; phần chênh lệch quyết toán năm chưa tách hạn riêng. "
+                    + "thông báo của cơ quan thuế. TNDN theo số ghi nhận từng quý, hạn ngày 30 tháng đầu quý sau; bút toán chênh lệch quyết toán năm (lập ở màn Quyết toán 03/TNDN) "
+                    + "hạn ngày cuối tháng thứ 3 năm sau. "
                     + "Thuế khâu nhập khẩu (GTGT, xuất nhập khẩu, TTĐB, bảo vệ môi trường của hàng nhập khẩu) phải nộp ngay theo tờ khai — không ước tính chậm nộp.",
             });
         }).RequirePerm(Perm.ReportView);
