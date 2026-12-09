@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-09 — Tự tính thuế TTĐB được khấu trừ của nguyên liệu
+- Hoá đơn mua nguyên liệu chịu TTĐB mua trực tiếp của cơ sở sản xuất trong nước có thêm bảng **TTĐB nguyên liệu (được khấu trừ)**: nhập thuế suất, số thuế
+  đã trả tự tính (sửa được). Số này chỉ dùng để khấu trừ, không làm đổi bút toán hay giá kho. Nguyên liệu nhập khẩu dùng số TTĐB đã nộp trên tờ khai như trước.
+- Màn **Thuế tiêu thụ đặc biệt** tự tính số thuế được khấu trừ: số thành phẩm bán ra × định mức nguyên liệu (gồm hao hụt), lấy theo nhập trước xuất trước;
+  hàng xuất khẩu không được trừ, hàng bị trả lại giảm số đã dùng. Tờ khai có cột **Được khấu trừ** và **Phải nộp**, kèm bảng xác định số khấu trừ theo
+  từng nguyên liệu (đã nộp, đã dùng, còn lại) và cảnh báo khi thiếu hoá đơn mua / định mức chưa hợp lý.
+- Xem đúng một tháng thì bấm **Lập bút toán khấu trừ** (Nợ 3332 / Có 632, ngày cuối tháng); số liệu thay đổi thì phần mềm nhắc **Lập lại**. Phiếu này
+  chỉ sửa / xoá từ màn Thuế TTĐB.
+
 ## 2026-12-09 — Chi phí mua về sau cho lô hàng đã trả lại một phần
 - Hàng tính giá **nhập trước xuất trước** đã trả lại nhà cung cấp một phần theo hoá đơn mua gốc nay vẫn lập được **chứng từ chi phí mua hàng về sau**
   (cước, bốc xếp…) cho hoá đơn đó — trước đây phần mềm báo lỗi và phải hạch toán bằng phiếu kế toán.

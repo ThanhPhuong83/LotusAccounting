@@ -1,5 +1,27 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP-GAPS A3: thuế TTĐB được khấu trừ của nguyên liệu tự lên tờ khai 01/TTĐB
+- TTĐB nguyên liệu mua trong nước (mua trực tiếp của cơ sở sản xuất): dòng hoá đơn mua không nhập khẩu nay lưu `trade_lines.excise_rate` / `excise_tax`
+  (`SalesTaxRules.Material`: số nhập tay hoặc giá chưa GTGT × TS / (100 + TS), không vượt giá mua) — chỉ để khấu trừ, KHÔNG hạch toán (giá kho giữ nguyên).
+  Nhập khẩu vẫn như 058 (TTĐB đã nộp, Có 3332).
+- `Domain/ExciseDeduction.cs` (`ExciseDeductionRules.Compute`): nguyên liệu = mặt hàng trong định mức (item_boms) có dòng mua TTĐB > 0; các lần nhập = tồn
+  đầu kỳ (TTĐB 0) + dòng mua (bớt phần trả lại người bán theo dòng gốc); nguyên liệu dùng = dòng HD / TL của thành phẩm × định mức × (1 + hao hụt), TL âm.
+  Nhập trước xuất trước, tính lần lượt từng tháng trước kỳ (hàng nhập đến cuối tháng đó) rồi đến kỳ đang xem; chỉ phần dùng cho hàng bán chịu TTĐB được
+  khấu trừ (xuất khẩu dùng nguyên liệu nhưng không được trừ); dùng âm chuyển kỳ sau; thiếu hàng nhập → cảnh báo, phần thiếu không được trừ. Chia cho
+  thành phẩm theo số nguyên liệu dùng, rồi cho dòng tờ khai theo số lượng, không vượt thuế TTĐB của dòng (cảnh báo).
+- Migration `074_excise_deductions.sql`: bút toán khấu trừ theo tháng (đơn vị + tháng duy nhất, số tiền, TK Có, phiếu). `GET /tax/excise` thêm cột
+  Được khấu trừ / Phải nộp theo mặt hàng, bảng nguyên liệu, `total_deductible`, `total_payable`, bút toán đã lập + cảnh báo khi số đã lập khác số tính lại.
+  `POST /tax/excise/deduction` (lập / lập lại: PK ngày cuối tháng Nợ 3332 / Có 632 hoặc TK chọn; số 0 → gỡ), `DELETE /tax/excise/deduction`.
+  Phiếu khấu trừ bị khoá sửa / xoá / bỏ ghi sổ tay (`EnsureNotAssemblyCost`).
+- Web: hoá đơn mua trong nước có bảng "TTĐB nguyên liệu (được khấu trừ)" (TS TTĐB %, TTĐB đã trả — trống = tự tính; giá tính TTĐB); màn Thuế TTĐB có KPI
+  phải nộp sau khấu trừ, cột Được khấu trừ / Phải nộp, bảng nguyên liệu, thanh bút toán khấu trừ (mở phiếu, Lập / Lập lại, Xoá); vùng báo cáo cuộn được.
+- Kiểm thử: `dotnet test` 430/430 (+5 `ExciseDeductionTests`: FIFO + tồn đầu + xuất khẩu, tháng trước chỉ dùng hàng nhập đến cuối tháng + thiếu hàng,
+  trả lại chuyển kỳ, chia nhiều thành phẩm + làm tròn, `SalesTaxRules.Material`); `npx tsc -b` sạch; live `tests/live/t092.py` mới (lỗi nhập TTĐB nguyên liệu,
+  mua trong nước 3.000.000 không ghi 3332, nhập khẩu 10.000.000; bán 120 / xuất khẩu 40 / trả 10 → khấu trừ 1.650.000, bảng nguyên liệu; tháng 4 theo FIFO
+  3.250.000; PK Nợ 3332 / Có 632 ngày 31/03, sửa / xoá / bỏ ghi sổ tay bị chặn; bán thêm → cảnh báo lệch → lập lại 1.800.000 thay phiếu cũ, tháng 4 tính lại
+  3.600.000; TK Có chọn 711, TK không có bị chặn; xoá; sổ cái 3332) đạt; t009, t010 chạy lại đạt; đã dọn về mốc (không xoá nhật ký). Sửa lỗi tràn decimal khi
+  định mức có hao hụt (làm tròn 6 số lẻ trong SQL). Ảnh `tests/live/ui/erp-095-shot.js` (tháng 3 có bút toán, tháng 4 chưa lập, hoá đơn mua, giao diện tối).
+
 ## 2026-12-09 — Claude — ERP-GAPS A2: chi phí mua về sau cho dòng nhập FIFO đã trả lại nhà cung cấp một phần
 - Trước: CP vào dòng nhập tính giá nhập trước xuất trước đã có phiếu trả lại theo dòng gốc → lỗi "hạch toán bằng phiếu kế toán"; tính giá xuất kho cũng
   lỗi nếu phiếu trả lại ghi lùi ngày trước CP.

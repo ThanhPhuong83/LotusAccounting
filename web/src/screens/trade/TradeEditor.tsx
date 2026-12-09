@@ -9,7 +9,7 @@ import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { amountInWords } from '../../lib/amountInWords';
 import { printTrade } from './printTrade';
-import { TRADE_TYPES, calcImport, calcLine, calcSaleTax, importOverrides, saleTaxOverrides, type TradeCost, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
+import { TRADE_TYPES, calcImport, calcLine, calcMaterialTax, calcSaleTax, importOverrides, materialTaxOverrides, saleTaxOverrides, type TradeCost, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
 import { SourcePicker, sourceQty, type SourceRow } from './SourcePicker';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
 import { openFxBookRecalc, recalcFrom } from '../system/FxBookRecalcDialog';
@@ -112,6 +112,7 @@ export function TradeEditor(props: {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [saleTaxOpen, setSaleTaxOpen] = useState(false);
+  const [matTaxOpen, setMatTaxOpen] = useState(false);
   // Tuỳ chọn đơn vị "tỷ giá ghi sổ": trả ngay bằng tiền ngoại tệ / giảm công nợ khi trả lại hàng quy đổi theo tỷ giá ghi sổ (máy chủ, khi lưu).
   const [bookRate, setBookRate] = useState(false);
   useEffect(() => { get<{ fx_rate_mode?: string }>('/system/settings').then((s) => setBookRate(s.fx_rate_mode === 'book'), () => undefined); }, []);
@@ -165,6 +166,7 @@ export function TradeEditor(props: {
         ...(h.is_import ? importOverrides(l, Number(l.amount ?? 0) - Number(l.discount_amount ?? 0), customsRate) : {}),
         ...(def.code === 'HD' || def.code === 'TL'
           ? saleTaxOverrides(l, Number(l.net_vnd ?? 0), items.find((x) => x.id === l.item_id)?.excise_rate) : {}),
+        ...(def.code === 'MH' && !h.is_import ? materialTaxOverrides(l, Number(l.net_vnd ?? 0)) : {}),
       })));
       setStatus(isCopy ? null : h.status);
     };
@@ -268,6 +270,11 @@ export function TradeEditor(props: {
   const saleTaxes = lines.map((l, i) => (hasSaleTax && l.item_id ? calcSaleTax(l, Math.round(calc[i].net * rate), itemOf(l.item_id)?.excise_rate) : null));
   const saleTaxTotals = saleTaxes.reduce((s, x) => (x ? { excise: s.excise + x.excise, exp: s.exp + x.exp } : s), { excise: 0, exp: 0 });
   const showSaleTax = hasSaleTax && (saleTaxOpen || saleTaxes.some((x) => x && ((x.er ?? 0) > 0 || (x.xr ?? 0) > 0 || x.excise > 0 || x.exp > 0)));
+  // Hoá đơn mua trong nước: TTĐB đã trả của nguyên liệu mua của cơ sở sản xuất (gồm trong giá) — để khấu trừ trên 01/TTĐB.
+  const hasMatTax = def.code === 'MH' && !isImport;
+  const matTaxes = lines.map((l, i) => (hasMatTax && l.item_id ? calcMaterialTax(l, Math.round(calc[i].net * rate)) : null));
+  const matTaxTotal = matTaxes.reduce((s, x) => s + (x?.excise ?? 0), 0);
+  const showMatTax = hasMatTax && (matTaxOpen || matTaxes.some((x) => x && ((x.er ?? 0) > 0 || x.excise > 0)));
   const setImport = (i: number, patch: Partial<TradeLine>) => setLines((ls) => ls.map((x, k) => (k === i ? { ...x, ...patch } : x)));
   const totals = calc.reduce((s, c) => ({ amount: s.amount + c.amount, discount: s.discount + c.discount, vat: s.vat + c.vat, total: s.total + c.total }), { amount: 0, discount: 0, vat: 0, total: 0 });
   const totalQty = lines.reduce((s, l) => s + (l.quantity ?? 0), 0);
@@ -448,6 +455,7 @@ export function TradeEditor(props: {
         vat_rate: def.hasVat ? l.vat_rate : null, account: l.account || null, job_id: l.job_id, order_line_id: l.order_line_id,
         source_line_id: l.source_line_id ?? null, source_opening_id: l.source_opening_id ?? null,
         ...(hasSaleTax ? { excise_rate: l.excise_rate ?? null, excise_tax: l.excise_tax ?? null, export_rate: l.export_rate ?? null, export_tax: l.export_tax ?? null } : {}),
+        ...(hasMatTax ? { excise_rate: l.excise_rate ?? null, excise_tax: l.excise_tax ?? null } : {}),
         ...(isImport ? {
           customs_value: l.customs_value ?? null, import_rate: l.import_rate ?? null, import_tax: l.import_tax ?? null, excise_rate: l.excise_rate ?? null,
           excise_tax: l.excise_tax ?? null, env_tax: l.env_tax ?? null, import_vat: l.import_vat ?? null,
@@ -882,6 +890,53 @@ export function TradeEditor(props: {
         </div>
       )}
 
+      {showMatTax && (
+        <div className="trade-costs sale-taxes">
+          <div className="trade-costs-head">
+            <b>TTĐB nguyên liệu (được khấu trừ)</b>
+            <span className="muted small">Chỉ ghi khi mua trực tiếp của cơ sở sản xuất hàng chịu TTĐB: thuế đã gồm trong giá mua (không hạch toán riêng), dùng để
+              khấu trừ trên tờ khai 01/TTĐB khi bán hàng làm từ nguyên liệu này (theo định mức). Ô số tiền trống = tự tính (số mờ).</span>
+          </div>
+          <table className="lines-table costs-table">
+            <thead>
+              <tr>
+                <th style={{ width: 32 }}>#</th>
+                <th style={{ minWidth: 180 }}>Nguyên liệu</th>
+                <th style={{ width: 150 }} className="num">Giá mua chưa GTGT</th>
+                <th style={{ width: 90 }} className="num">TS TTĐB %</th>
+                <th style={{ width: 140 }} className="num">TTĐB đã trả</th>
+                <th style={{ width: 150 }} className="num">Giá tính TTĐB</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l, i) => {
+                const x = matTaxes[i];
+                if (!x) return null;
+                const it = itemOf(l.item_id);
+                const netVnd = Math.round(calc[i].net * rate);
+                return (
+                  <tr key={i}>
+                    <td className="muted center">{i + 1}</td>
+                    <td><div className="acc-hint" style={{ fontSize: 13 }} title={it?.name}>{it ? `${it.code} — ${it.name}` : ''}</div></td>
+                    <td className="num cell-calc">{fmtMoney(netVnd)}</td>
+                    <td><MoneyInput value={l.excise_rate} decimals={2} placeholder={it?.excise_rate ? String(it.excise_rate) : ''}
+                      onChange={(v) => setImport(i, { excise_rate: v })} /></td>
+                    <td><MoneyInput value={l.excise_tax} placeholder={fmtMoney(x.excise)} onChange={(v) => setImport(i, { excise_tax: v })} /></td>
+                    <td className="num cell-calc">{x.excise ? fmtMoney(netVnd - x.excise) : ''}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td /><td><b>Cộng</b></td><td className="num"><b>{fmtMoney(vnd.net)}</b></td><td />
+                <td className="num"><b>{fmtMoney(matTaxTotal)}</b></td><td />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+
       {hasCosts && (
         <div className="trade-costs">
           <div className="trade-costs-head">
@@ -959,6 +1014,10 @@ export function TradeEditor(props: {
               <span>Thuế khâu nhập khẩu (VND)</span>
               <b>{fmtMoney(importTotals.imp + importTotals.exc + importTotals.env + importTotals.vat)}</b>
             </div>
+          )}
+          {hasMatTax && !showMatTax && (
+            <div><button className="link-btn small" onClick={() => setMatTaxOpen(true)}
+              title="Nguyên liệu chịu TTĐB mua trực tiếp của cơ sở sản xuất — thuế đã trả được khấu trừ trên tờ khai 01/TTĐB">+ TTĐB nguyên liệu (được khấu trừ)</button></div>
           )}
           {hasSaleTax && !showSaleTax && (
             <div><button className="link-btn small" onClick={() => setSaleTaxOpen(true)} title="Hàng chịu thuế tiêu thụ đặc biệt / thuế xuất khẩu">+ Thuế TTĐB, xuất khẩu</button></div>

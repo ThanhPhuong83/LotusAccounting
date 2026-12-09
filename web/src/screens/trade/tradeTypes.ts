@@ -256,6 +256,24 @@ export function saleTaxOverrides(stored: SaleTaxFields, netVnd: number, itemRate
   return l;
 }
 
+/**
+ * Hoá đơn mua trong nước: TTĐB đã trả của nguyên liệu mua trực tiếp của cơ sở sản xuất (như máy chủ SalesTaxRules.Material) — đã gồm trong giá mua,
+ * thuế = giá mua chưa GTGT × TS / (100 + TS); không hạch toán riêng, dùng để khấu trừ trên tờ khai 01/TTĐB.
+ */
+export function calcMaterialTax(l: Pick<TradeLine, 'excise_rate' | 'excise_tax'>, netVnd: number) {
+  const er = l.excise_rate ?? null;
+  const excise = l.excise_tax ?? (er && er > 0 ? Math.round((netVnd * er) / (100 + er) + 1e-9) : 0);
+  return { er, excise };
+}
+
+/** Số đã lưu → ô ghi tay chỉ khi khác số tự tính. */
+export function materialTaxOverrides(stored: Pick<TradeLine, 'excise_rate' | 'excise_tax'>, netVnd: number) {
+  const er = stored.excise_rate === null || stored.excise_rate === undefined ? null : Number(stored.excise_rate);
+  const tax = stored.excise_tax === null || stored.excise_tax === undefined ? null : Number(stored.excise_tax);
+  const auto = calcMaterialTax({ excise_rate: er, excise_tax: null }, netVnd).excise;
+  return { excise_rate: er, excise_tax: tax === null || (er !== null && tax === auto) || (er === null && tax === 0) ? null : tax };
+}
+
 /** Mở chứng từ ở đúng màn (chứng từ hàng hoá) — dùng từ sổ sách, bảng kê. */
 export function openTradeVoucher(type: string, id: number) {
   if (!isTradeType(type)) return false;

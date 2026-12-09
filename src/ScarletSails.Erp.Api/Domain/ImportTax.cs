@@ -100,4 +100,21 @@ public static class SalesTaxRules
             throw new ErpException($"{row}: thuế TTĐB + thuế xuất khẩu ({excise + export:#,0}) lớn hơn doanh số của dòng.");
         return new Taxes(er, excise, xr, export);
     }
+
+    /// <summary>
+    /// Hoá đơn mua trong nước: TTĐB đã trả của nguyên liệu mua trực tiếp của cơ sở sản xuất — đã gồm trong giá mua (không hạch toán riêng), chỉ để
+    /// khấu trừ trên 01/TTĐB. Thuế = giá mua chưa GTGT × TS / (100 + TS); ghi tay thay số tự tính. Không ghi gì → null (không khấu trừ).
+    /// </summary>
+    public static (decimal? Rate, decimal Excise)? Material(string row, decimal netVnd, decimal? exciseRate, decimal? exciseTax)
+    {
+        if (exciseRate is null && exciseTax is null) return null;
+        if (exciseTax is decimal t && (t < 0 || decimal.Round(t, 0) != t))
+            throw new ErpException($"{row}: thuế TTĐB của nguyên liệu là số tiền VND không âm, không có số lẻ.");
+        if (exciseRate is decimal r0 && (r0 < 0 || r0 > 999 || decimal.Round(r0, 2) != r0))
+            throw new ErpException($"{row}: thuế suất TTĐB phải từ 0 đến 999%, tối đa 2 số lẻ.");
+        var excise = exciseTax ?? (exciseRate is decimal r && r > 0 ? decimal.Round(netVnd * r / (100 + r), 0, MidpointRounding.AwayFromZero) : 0);
+        if (excise > Math.Max(0, netVnd))
+            throw new ErpException($"{row}: thuế TTĐB của nguyên liệu ({excise:#,0}) lớn hơn giá mua của dòng.");
+        return excise == 0 && (exciseRate ?? 0) == 0 ? null : (exciseRate, excise);
+    }
 }

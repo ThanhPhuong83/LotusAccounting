@@ -377,6 +377,10 @@ public sealed class TradeService(Db db)
             ? SalesTaxRules.Compute($"Dòng {l.LineNo}", TradeRules.Money(l.Net * rate), l.VatRate, l.Item.ExciseRate,
                 inputLines[i].ExciseRate, inputLines[i].ExciseTax, inputLines[i].ExportRate, inputLines[i].ExportTax)
             : null).ToList();
+        // Hoá đơn mua trong nước: TTĐB đã trả của nguyên liệu mua của cơ sở sản xuất (gồm trong giá, không hạch toán) — để khấu trừ trên 01/TTĐB.
+        var materialTaxes = lines.Select((l, i) => def.Kind == TradeKind.Purchase && !isImport
+            ? SalesTaxRules.Material($"Dòng {l.LineNo}", TradeRules.Money(l.Net * rate), inputLines[i].ExciseRate, inputLines[i].ExciseTax)
+            : null).ToList();
 
         var jobIds = lines.Select(l => l.JobId).OfType<int>().Distinct().ToArray();
         if (jobIds.Length > 0 && await conn.ExecuteScalarAsync<int>(
@@ -468,7 +472,7 @@ public sealed class TradeService(Db db)
                 """, header, tx);
         }
 
-        foreach (var (l, im, st) in lines.Zip(importTaxes, salesTaxes))
+        foreach (var ((l, im, st), mx) in lines.Zip(importTaxes, salesTaxes).Zip(materialTaxes))
         {
             await conn.ExecuteAsync("""
                 insert into trade_lines(voucher_id, line_no, item_id, warehouse_id, to_warehouse_id, description, quantity, unit_price,
@@ -480,7 +484,7 @@ public sealed class TradeService(Db db)
                 """, new { voucherId, l.LineNo, ItemId = l.Item.Id, l.WarehouseId, l.ToWarehouseId, l.Description, l.Quantity,
                     l.UnitPrice, l.Amount, l.DiscountRate, l.DiscountAmount, l.VatRate, l.VatAmount, l.Account, l.JobId, l.OrderLineId,
                     l.SourceLineId, l.SourceOpeningId, customsValue = im?.CustomsValue, importRate = im?.ImportRate, importTax = im?.ImportTax ?? 0,
-                    exciseRate = im?.ExciseRate ?? st?.ExciseRate, exciseTax = im?.ExciseTax ?? st?.Excise ?? 0, envTax = im?.EnvTax ?? 0,
+                    exciseRate = im?.ExciseRate ?? st?.ExciseRate ?? mx?.Rate, exciseTax = im?.ExciseTax ?? st?.Excise ?? mx?.Excise ?? 0, envTax = im?.EnvTax ?? 0,
                     importVat = im?.Vat ?? 0, exportRate = st?.ExportRate, exportTax = st?.Export ?? 0 }, tx);
         }
 

@@ -10,19 +10,28 @@ import { printVoucher } from '../printVoucher';
 import { takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { openTradeVoucher } from '../trade/tradeTypes';
+import { openVoucher } from '../cash/CashScreens';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
 
 // ================================================================ Thuế tiêu thụ đặc biệt (01/TTĐB nháp) + thuế xuất khẩu theo hoá đơn
 
-type ExciseItem = { item_code: string; item_name: string; unit: string; rate: number | null; quantity: number; sales: number; taxable: number; excise: number };
+type ExciseItem = {
+  item_code: string; item_name: string; unit: string; rate: number | null; quantity: number; sales: number; taxable: number; excise: number;
+  deductible: number; payable: number;
+};
+type ExciseMaterial = {
+  item_code: string; item_name: string; unit: string; products: string; paid_qty: number; paid_excise: number; used_qty: number; taxed_qty: number;
+  covered_qty: number; deductible: number; unit_excise: number; remaining_qty: number; remaining_excise: number; shortfall_qty: number;
+};
 type ExciseInvoice = {
   voucher_id: number; voucher_type: string; voucher_no: string; posting_date: string; invoice_series: string | null; invoice_no: string | null;
   partner_name: string | null; item_code: string; item_name: string; unit: string; rate: number | null; quantity: number; sales: number; taxable: number;
   excise: number; export_rate: number | null; export: number;
 };
 type ExciseData = {
-  items: ExciseItem[]; invoices: ExciseInvoice[]; total_sales: number; total_taxable: number; total_excise: number; total_export: number;
-  import_excise: number; warnings: string[]; note: string;
+  items: ExciseItem[]; invoices: ExciseInvoice[]; materials: ExciseMaterial[]; total_sales: number; total_taxable: number; total_excise: number;
+  total_deductible: number; total_payable: number; total_export: number; import_excise: number; warnings: string[]; note: string; month: boolean;
+  deduction: { voucher_id: number | null; voucher_no: string | null; amount: number; account: string } | null;
 };
 
 const pct = (v: number | null) => (v === null || v === undefined ? '' : `${Number(v)}%`);
@@ -30,19 +39,65 @@ const pct = (v: number | null) => (v === null || v === undefined ? '' : `${Numbe
 export function ExciseScreen() {
   const [params, setParams] = useState<Range>(() => takeDrill<Range>('tax/excise') ?? presetRange('month'));
   const { data, loading, ranAt, run } = useReport(() => get<ExciseData>('/tax/excise', { from: params.from, to: params.to }));
+  const [busy, setBusy] = useState(false);
+  const from = params.from ?? '';
+  const ym = { year: Number(from.slice(0, 4)), month: Number(from.slice(5, 7)) };
+  const mmyy = `${String(ym.month).padStart(2, '0')}/${ym.year}`;
+  async function makeDeduction() {
+    setBusy(true);
+    try {
+      const r = await post<{ voucher_no: string | null; amount: number }>('/tax/excise/deduction', { ...ym, account: data?.deduction?.account ?? null });
+      toast(r.voucher_no ? `Đã lập bút toán khấu trừ ${r.voucher_no}: ${fmtMoney(r.amount)}.` : 'Đã gỡ bút toán khấu trừ (không còn số được khấu trừ).');
+      run();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function dropDeduction() {
+    if (!(await confirmDialog(<>Xoá bút toán khấu trừ thuế TTĐB nguyên liệu tháng {mmyy} ({data?.deduction?.voucher_no})?</>, { danger: true, okText: 'Xoá' }))) return;
+    setBusy(true);
+    try {
+      await del(`/tax/excise/deduction?year=${ym.year}&month=${ym.month}`);
+      toast('Đã xoá bút toán khấu trừ.');
+      run();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const itemCols = useMemo<Column<ExciseItem>[]>(() => [
-    { key: 'item_code', title: 'Mã hàng', width: 100 },
-    { key: 'item_name', title: 'Tên hàng hoá, dịch vụ chịu thuế TTĐB', width: 280 },
-    { key: 'unit', title: 'ĐVT', width: 70 },
-    { key: 'quantity', title: 'Số lượng', type: 'number', width: 100, total: true },
-    { key: 'sales', title: 'Doanh số bán (chưa GTGT)', type: 'money', width: 180, total: true },
-    { key: 'taxable', title: 'Giá tính thuế TTĐB', type: 'money', width: 150, total: true },
-    { key: 'rate', title: 'Thuế suất', width: 80, align: 'center', value: (r) => pct(r.rate) },
-    { key: 'excise', title: 'Thuế TTĐB phải nộp', type: 'money', width: 150, total: true },
+    { key: 'item_code', title: 'Mã hàng', width: 90 },
+    { key: 'item_name', title: 'Tên hàng hoá, dịch vụ chịu thuế TTĐB', width: 200 },
+    { key: 'unit', title: 'ĐVT', width: 60 },
+    { key: 'quantity', title: 'Số lượng', type: 'number', width: 90, total: true },
+    { key: 'sales', title: 'Doanh số bán (chưa GTGT)', type: 'money', width: 160, total: true },
+    { key: 'taxable', title: 'Giá tính thuế TTĐB', type: 'money', width: 140, total: true },
+    { key: 'rate', title: 'Thuế suất', width: 75, align: 'center', value: (r) => pct(r.rate) },
+    { key: 'excise', title: 'Thuế TTĐB', type: 'money', width: 120, total: true },
+    { key: 'deductible', title: 'Được khấu trừ', type: 'money', width: 120, total: true },
+    { key: 'payable', title: 'Thuế TTĐB phải nộp', type: 'money', width: 140, total: true },
+  ], []);
+  // Bảng xác định thuế TTĐB được khấu trừ của nguyên liệu (số lượng theo đơn vị nguyên liệu).
+  const matCols = useMemo<Column<ExciseMaterial>[]>(() => [
+    { key: 'item_code', title: 'Mã nguyên liệu', width: 100 },
+    { key: 'item_name', title: 'Tên nguyên liệu', width: 160 },
+    { key: 'unit', title: 'ĐVT', width: 55 },
+    { key: 'products', title: 'Dùng cho', width: 100 },
+    { key: 'paid_qty', title: 'SL nhập có TTĐB', type: 'number', width: 105, total: true },
+    { key: 'paid_excise', title: 'TTĐB đã nộp / trả', type: 'money', width: 125, total: true },
+    { key: 'used_qty', title: 'SL dùng', type: 'number', width: 85, total: true },
+    { key: 'taxed_qty', title: 'SL chịu TTĐB', type: 'number', width: 95, total: true },
+    { key: 'unit_excise', title: 'TTĐB / đơn vị', type: 'money', width: 95 },
+    { key: 'deductible', title: 'Được khấu trừ', type: 'money', width: 115, total: true },
+    { key: 'remaining_qty', title: 'SL còn lại', type: 'number', width: 85, total: true },
+    { key: 'remaining_excise', title: 'TTĐB còn lại', type: 'money', width: 115, total: true },
   ], []);
   const invCols = useMemo<Column<ExciseInvoice>[]>(() => [
     { key: 'posting_date', title: 'Ngày', type: 'date', width: 90 },
@@ -59,6 +114,8 @@ export function ExciseScreen() {
   ], []);
   return (
     <ReportFrame screenKey="tax/excise" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}>
+      {/* Cuộn cả vùng báo cáo: tờ khai + bảng nguyên liệu + bảng kê không bị ép mất dòng trên màn nhỏ. */}
+      <div className="split-fill" style={{ overflow: 'auto', gap: 8 }}>
       <div className="report-head">
         <h2>THUẾ TIÊU THỤ ĐẶC BIỆT (mẫu 01/TTĐB — bản nháp) · THUẾ XUẤT KHẨU</h2>
         <div className="muted">Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · hoá đơn bán đã ghi sổ, hàng bán bị trả lại ghi âm</div>
@@ -66,23 +123,60 @@ export function ExciseScreen() {
       {data?.warnings.map((w) => <div key={w} className="check-strip err"><AlertTriangle size={14} /> {w}</div>)}
       {data && (
         <div className="kpis" style={{ flexShrink: 0 }}>
-          <div className="kpi"><div className="kpi-label muted small">Thuế TTĐB phải nộp</div><b style={{ fontSize: 18 }}>{fmtMoney(data.total_excise)}</b>
-            <div className="muted small">giá tính thuế {fmtMoney(data.total_taxable)}</div></div>
+          <div className="kpi"><div className="kpi-label muted small">Thuế TTĐB phải nộp</div><b style={{ fontSize: 18 }}>{fmtMoney(data.total_payable)}</b>
+            <div className="muted small">{data.total_deductible
+              ? `thuế ${fmtMoney(data.total_excise)} − khấu trừ nguyên liệu ${fmtMoney(data.total_deductible)}`
+              : `giá tính thuế ${fmtMoney(data.total_taxable)}`}</div></div>
           <div className="kpi"><div className="kpi-label muted small">Thuế xuất khẩu</div><b style={{ fontSize: 18 }}>{fmtMoney(data.total_export)}</b>
             <div className="muted small">khai trên tờ khai hải quan</div></div>
           <div className="kpi"><div className="kpi-label muted small">TTĐB khâu nhập khẩu trong kỳ</div><b style={{ fontSize: 18 }}>{fmtMoney(data.import_excise)}</b>
             <div className="muted small">tham khảo khi khấu trừ</div></div>
         </div>
       )}
-      <div style={{ height: 240, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ height: Math.min(156 + (data?.items.length ?? 1) * 33, 300), flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
         <DataGrid rows={data?.items ?? []} columns={itemCols} rowKey={(r) => `${r.item_code}-${r.rate}`} totalsOnTop loading={loading} storageKey="tax/excise.items"
           exportName={`To khai TTDB ${params.from}_${params.to}`} emptyText="Không có hàng hoá, dịch vụ chịu thuế TTĐB trong kỳ" />
       </div>
+      {data && (data.materials.length > 0 || data.deduction) && (
+        <>
+          <div className="panel-title">Thuế TTĐB được khấu trừ của nguyên liệu</div>
+          <div className="toolbar" style={{ padding: '0 0 6px' }}>
+            {data.deduction ? (
+              <span>Bút toán khấu trừ tháng {mmyy}:{' '}
+                {data.deduction.voucher_id
+                  ? <button type="button" className="link-btn" style={{ color: 'var(--primary)', fontWeight: 500 }}
+                      onClick={() => openVoucher('PK', data.deduction!.voucher_id!)}>{data.deduction.voucher_no}</button>
+                  : <span className="muted">(phiếu đã bị xoá)</span>}{' '}
+                Nợ 3332 / Có {data.deduction.account} <b>{fmtMoney(data.deduction.amount)}</b></span>
+            ) : (
+              <span className="muted small">{data.month
+                ? 'Chưa lập bút toán khấu trừ (Nợ 3332 / Có 632) — sổ cái TK 3332 còn ghi số TTĐB trước khấu trừ.'
+                : 'Chọn đúng một tháng để lập bút toán khấu trừ.'}</span>
+            )}
+            {data.month && can('voucher.post') && (data.total_deductible > 0 || data.deduction) && (
+              <button className="btn btn-sm" disabled={busy} onClick={makeDeduction}
+                title="Phiếu kế toán ngày cuối tháng: Nợ 3332 / Có TK giá vốn số thuế được khấu trừ">
+                <FilePlus2 size={13} /> {data.deduction ? 'Lập lại bút toán khấu trừ' : 'Lập bút toán khấu trừ'}
+              </button>
+            )}
+            {data.month && can('voucher.post') && data.deduction && (
+              <button className="btn btn-sm" disabled={busy} onClick={dropDeduction} title="Xoá bút toán khấu trừ"><Trash2 size={13} /></button>
+            )}
+          </div>
+          <div style={{ height: Math.min(156 + data.materials.length * 33, 290), flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
+            <DataGrid rows={data.materials} columns={matCols} rowKey={(r) => r.item_code} totalsOnTop loading={loading} storageKey="tax/excise.materials"
+              exportName={`TTDB nguyen lieu duoc khau tru ${params.from}_${params.to}`} emptyText="Không có nguyên liệu có TTĐB đã nộp / đã trả" />
+          </div>
+        </>
+      )}
       <div className="panel-title">Bảng kê hoá đơn</div>
-      <DataGrid rows={data?.invoices ?? []} columns={invCols} rowKey={(r) => `${r.voucher_id}-${r.item_code}-${r.rate}-${r.quantity}`} totalsOnTop
-        onOpen={(r) => openTradeVoucher(r.voucher_type, r.voucher_id)} storageKey="tax/excise.invoices"
-        exportName={`Bang ke TTDB xuat khau ${params.from}_${params.to}`} emptyText="Không có hoá đơn chịu thuế TTĐB / xuất khẩu" />
+      <div style={{ flex: 1, minHeight: 280, display: 'flex', flexDirection: 'column' }}>
+        <DataGrid rows={data?.invoices ?? []} columns={invCols} rowKey={(r) => `${r.voucher_id}-${r.item_code}-${r.rate}-${r.quantity}`} totalsOnTop
+          onOpen={(r) => openTradeVoucher(r.voucher_type, r.voucher_id)} storageKey="tax/excise.invoices"
+          exportName={`Bang ke TTDB xuat khau ${params.from}_${params.to}`} emptyText="Không có hoá đơn chịu thuế TTĐB / xuất khẩu" />
+      </div>
       {data && <div className="muted small fs-note">{data.note}</div>}
+      </div>
     </ReportFrame>
   );
 }

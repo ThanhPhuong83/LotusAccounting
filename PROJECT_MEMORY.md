@@ -324,7 +324,11 @@
   ghi tay ngày 31/12 vẫn vào tạm nộp quý 4 (hạn 30/01) như cũ.
 - Thuế tài nguyên (060): phiếu PK của tờ khai bị khoá như phiếu chi phí lắp ráp (VoucherService.EnsureNotAssemblyCost kiểm cả resource_tax_returns) — thêm loại
   "phiếu tự sinh" mới thì thêm vào hàm này. Lịch nộp thuế: môn bài chỉ đến 2025 (NQ bãi bỏ từ 01/01/2026).
-- TTĐB đầu ra (059): dùng lại trade_lines.excise_rate / excise_tax ở HD / TL (ở MH là TTĐB khâu nhập khẩu). Doanh thu Có 511 = net_vnd − excise − export →
+- TTĐB nguyên liệu (074, A3): ở MH KHÔNG nhập khẩu, trade_lines.excise_rate / excise_tax = TTĐB đã trả khi mua trong nước (nằm trong giá, KHÔNG hạch toán,
+  không đọc lại khi dựng bút toán — RebuildAsync chỉ dựng SalesTax cho HD / TL); ở MH nhập khẩu = TTĐB đã nộp (Có 3332). Số khấu trừ tính lại mỗi lần
+  (ExciseDeductionRules, không lưu lịch sử FIFO) — chỉ lưu bút toán theo tháng ở excise_deductions; phiếu PK đó khoá như phiếu chi phí lắp ráp / thuế tài nguyên.
+  SQL nhân với (1 + loss_rate / 100) phải round(…, 6) — không thì tràn System.Decimal khi đọc.
+- TTĐB đầu ra (059): dùng lại trade_lines.excise_rate / excise_tax ở HD / TL (ở MH là TTĐB khâu nhập khẩu / nguyên liệu, xem trên). Doanh thu Có 511 = net_vnd − excise − export →
   mọi báo cáo "doanh thu / lãi gộp" từ trade_lines phải trừ hai cột này (bảng kê bán đã sửa); "doanh số" thì giữ net_vnd. Thuế suất trống = theo mặt hàng,
   0 = không chịu (lưu 0).
 - Hàng nhập khẩu (058): thuế tính lúc LƯU (SaveCore) rồi lưu số cuối ở trade_lines; RebuildAsync chỉ đọc lại (không tính lại). VatAmount (nguyên tệ) = 0,
