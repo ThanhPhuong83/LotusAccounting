@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-09 — Dự báo dòng tiền có thuế các kỳ tới
+- **Dự báo dòng tiền** có thêm dòng **Nộp thuế ước tính (kỳ đang mở, kỳ sau)**: thuế GTGT, TNDN, TNCN, TTĐB, bảo vệ môi trường, tài nguyên của tháng / quý
+  đang mở và các kỳ sau (có hạn nộp trong khoảng dự báo) ước tính bằng **bình quân 3 kỳ đã kết thúc gần nhất** trừ số đã ghi nhận của kỳ; TNDN quý đã
+  kết thúc nhưng chưa hạch toán ước tính theo **lợi nhuận quý × thuế suất**. Mỗi khoản ghi rõ căn cứ ước tính; số đã nộp thừa / nộp trước được trừ vào kỳ sớm nhất.
+- Thuế GTGT còn nợ của kỳ chưa lập bút toán khấu trừ (tháng đang mở, hoặc tháng trước quên khấu trừ) nay **trừ thuế đầu vào** còn được khấu trừ, không còn
+  tính theo cả thuế đầu ra.
+- Ô **thuế kỳ tới (ước tính)** để bật / tắt phần ước tính. Báo khi khoản chi định kỳ giống nộp thuế (tránh tính trùng) và khi chưa đủ lịch sử để ước tính.
+- Bảng dự báo không còn bị che dòng **Tồn quỹ cuối kỳ** khi có nhiều cảnh báo (khung báo cáo cuộn dọc).
+
 ## 2026-12-09 — Nhập sao kê ngân hàng XML (camt.053)
 - Màn **Đối chiếu ngân hàng** nhận thêm tệp sao kê **XML chuẩn ISO 20022 camt.053** (và báo cáo trong ngày camt.052, báo nợ / báo có camt.054) mà ngân hàng
   điện tử cho tải về: đọc số dư đầu / cuối, giao dịch đã ghi sổ, diễn giải, tên người trả / người nhận rồi tự khớp với chứng từ như sao kê Excel / MT940.

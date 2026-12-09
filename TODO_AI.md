@@ -32,7 +32,10 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
     (xem trước không đổi gì thì tự xoá dấu); bút toán huỷ đã sửa tay phải kiểm tra tay.
 - [x] ERP-CAMT053 (C2, 09/12/2026): sao kê XML ISO 20022 camt.053 (+ camt.052 / camt.054) ở Đối chiếu ngân hàng. Còn: tệp camt nén ZIP, giao dịch
       ngoại tệ khác loại tiền tài khoản (bỏ qua + cảnh báo), tự khớp theo số tham chiếu EndToEndId với lệnh chi đã lập (chưa có xuất lệnh chi pain.001).
-- [ ] ERP-FORECAST-TAX (C4): dự báo dòng tiền thêm thuế phải nộp kỳ tới.
+- [x] ERP-FORECAST-TAX (C4, 09/12/2026): dự báo dòng tiền có thuế ước tính kỳ đang mở / kỳ sau (bình quân 3 kỳ, TNDN quý theo lợi nhuận × thuế suất),
+      GTGT kỳ chưa khấu trừ trừ thuế đầu vào. Còn: không tính mùa vụ / xu hướng (chỉ bình quân); TNDN chưa áp mức tạm nộp tối thiểu 80% / 75% và quyết toán
+      năm; kỳ đang mở ước tính TNDN theo bình quân (không theo lợi nhuận đến ngày xem); đơn vị khai GTGT quý mà lập khấu trừ theo tháng: cả quý coi như đã
+      khấu trừ; thuế nhập khẩu / phí (phải nộp ngay) chưa ước tính theo đơn mua đang mở.
 - [ ] Chỉ làm khi người dùng xác nhận cần: hạn dùng theo lô (C5), chương trình khuyến mại (C6), loại trừ hợp nhất đầy đủ (C7).
 
 - [x] ERP-ADVANCE-141 (09/12/2026): theo dõi tạm ứng theo nhân viên, hạn hoàn ứng, cảnh báo quá hạn (Việc cần làm / email),
@@ -133,7 +136,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
   đang để 0; bố cục theo mẫu TT80 — rà lại khi có mẫu mới theo Luật thuế TNDN 2025.
 - [ ] ERP-MENU-NEXT: Phải trả, Bán hàng, Mua hàng, Kho… (suy theo nghiệp vụ).
 - [x] ERP-CASH-FORECAST (08/12/2026): dự báo dòng tiền theo tuần / tháng; cùng ngày thêm nợ vay, thuế còn nợ, khoản thu chi định kỳ (037).
-      08/12 thêm lương, bảo hiểm theo bảng lương + ước tính (041). Còn: thuế các kỳ chưa phát sinh.
+      08/12 thêm lương, bảo hiểm theo bảng lương + ước tính (041); 09/12 thêm thuế các kỳ chưa phát sinh (C4).
 - [x] ERP-CREDIT (08/12/2026): hạn mức nợ khách hàng — cảnh báo / chặn khi ghi sổ hoá đơn bán, lưu đơn bán; duyệt vượt có quyền + nhật ký (024).
       08/12 thêm (038): cộng đơn bán đang mở chưa lập HĐ, hạn mức theo nhóm khách; (042) hạn mức chung cả nhóm.
 - [x] ERP-AGING-NEXT (08/12/2026): đối trừ đích danh thu / chi với hoá đơn (022), sổ theo dõi thanh toán hoá đơn, thư nhắc nợ quá hạn

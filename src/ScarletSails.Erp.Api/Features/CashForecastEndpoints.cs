@@ -1,3 +1,4 @@
+using System.Data;
 using Dapper;
 using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
@@ -7,7 +8,8 @@ namespace ScarletSails.Erp.Api.Features;
 /// <summary>
 /// Dự báo dòng tiền: tồn quỹ (TK 111/112/113) hiện tại + thu theo hạn hoá đơn phải thu còn nợ (tuổi nợ 131, đã trừ đối trừ) + phần chưa lập
 /// hoá đơn của đơn bán đang mở (ngày giao + số ngày được nợ) − chi theo hạn hoá đơn phải trả (331) − phần chưa lập hoá đơn của đơn mua đang mở
-/// − trả nợ vay theo lịch khế ước − thuế còn phải nộp theo hạn nộp ± khoản thu / chi định kỳ nhập tay − lương, bảo hiểm (bảng lương + ước tính).
+/// − trả nợ vay theo lịch khế ước − thuế còn phải nộp theo hạn nộp (GTGT kỳ chưa khấu trừ đã trừ thuế đầu vào) − thuế ước tính các kỳ chưa phát sinh đủ
+/// ± khoản thu / chi định kỳ nhập tay − lương, bảo hiểm (bảng lương + ước tính).
 /// </summary>
 public static class CashForecastEndpoints
 {
@@ -18,7 +20,7 @@ public static class CashForecastEndpoints
     {
         var g = api.MapGroup("/reports").RequireAuthorization().CompanyScope();
         g.MapGet("/cash-forecast", async (HttpContext ctx, Db db, string? unit, int? count, DateTime? date, bool? includeOverdue, bool? includeOrders,
-            bool? includeLoans, bool? includeTaxes, bool? includeRecurring, bool? includePayroll) =>
+            bool? includeLoans, bool? includeTaxes, bool? includeTaxEstimates, bool? includeRecurring, bool? includePayroll) =>
         {
             var u = unit == "month" ? "month" : "week";
             var n = Math.Clamp(count ?? (u == "month" ? 6 : 12), 1, u == "month" ? 24 : 52);
@@ -63,13 +65,9 @@ public static class CashForecastEndpoints
                               + string.Join(" + ", new[] { d.Principal > 0 ? $"gốc {DebtSettlementEndpoints.Vnd(d.Principal)}" : null,
                                   d.Interest > 0 ? $"lãi {DebtSettlementEndpoints.Vnd(d.Interest)}" : null }.Where(x => x is not null))
                             : $"Khế ước {d.Code} đáo hạn: gốc {DebtSettlementEndpoints.Vnd(d.Principal)}", d.Due, d.Principal + d.Interest));
+            var warnings = new List<string>();
             if (includeTaxes ?? true)
-            {
-                var settings = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
-                foreach (var k in await TaxPaymentEndpoints.StatusAsync(conn, companyId, asOf, settings))
-                    foreach (var r in k.Result.Rows.Where(r => r.Unpaid > 0 && (overdue || r.Due >= asOf)))
-                        items.Add(new("tax", null, k.Kind.PayAccount, "Ngân sách nhà nước", $"{k.Kind.Name} {r.Period.ToLowerInvariant()}", r.Due, r.Unpaid));
-            }
+                await TaxItemsAsync(conn, companyId, asOf, horizon, overdue, includeTaxEstimates ?? true, items, warnings);
             if (includeRecurring ?? true)
             {
                 // Dapper không ghép tuple quá 7 phần tử → đọc vào record.
@@ -81,8 +79,11 @@ public static class CashForecastEndpoints
                 foreach (var r in rules)
                     foreach (var d in CashForecast.Occurrences(new(r.Name, r.Direction, r.Amount, r.Frequency, r.Day, r.Start, r.End), asOf, horizon))
                         items.Add(new(r.Direction == "in" ? "rin" : "rout", null, r.Account, null, r.Name, d, r.Amount));
+                if ((includeTaxes ?? true) && (includeTaxEstimates ?? true))
+                    foreach (var r in rules.Where(r => r.Direction == "out" && (r.Name.Contains("thuế", StringComparison.OrdinalIgnoreCase)
+                                                                                 || (r.Account ?? "").StartsWith("333", StringComparison.Ordinal))))
+                        warnings.Add($"Khoản chi định kỳ \"{r.Name}\" giống nộp thuế — dự báo đã tính thuế còn nợ và thuế ước tính các kỳ sau; tắt một trong hai để không tính trùng.");
             }
-            var warnings = new List<string>();
             if (includePayroll ?? true)
             {
                 var settings = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
@@ -120,7 +121,7 @@ public static class CashForecastEndpoints
                 {
                     index = r.Period.Index, label = r.Period.Label, from = r.Period.From, to = r.Period.To, opening = r.Opening,
                     ar_in = r.ArIn, so_in = r.SoIn, rec_in = r.RecIn, ap_out = r.ApOut, po_out = r.PoOut, loan_out = r.LoanOut, tax_out = r.TaxOut,
-                    rec_out = r.RecOut, pay_out = r.PayOut, net = r.Net, closing = r.Closing,
+                    tax_est_out = r.TaxEstOut, rec_out = r.RecOut, pay_out = r.PayOut, net = r.Net, closing = r.Closing,
                 }),
                 beyond_in = beyond.Where(i => CashForecast.IsInflow(i.Kind)).Sum(i => i.Amount),
                 beyond_out = beyond.Where(i => !CashForecast.IsInflow(i.Kind)).Sum(i => i.Amount),
@@ -133,5 +134,112 @@ public static class CashForecastEndpoints
                 }).OrderBy(i => i.date).ThenBy(i => i.kind),
             });
         }).RequirePerm(Perm.ReportView);
+    }
+
+    private static string Vnd(decimal v) => DebtSettlementEndpoints.Vnd(v);
+
+    /// <summary>Kỳ khai đều đặn (không phải "Số dư đầu kỳ", khoản phải nộp ngay theo ngày, quyết toán năm).</summary>
+    private static bool Regular(string period) => period.StartsWith("Tháng ", StringComparison.Ordinal) || period.StartsWith("Quý ", StringComparison.Ordinal);
+
+    /// <summary>Loại thuế ước tính kỳ tới: khai theo kỳ (không phải loại nộp ngay theo từng lần phát sinh).</summary>
+    private static readonly string[] EstimateKinds = ["vat", "cit", "pit", "excise", "env", "resource"];
+
+    /// <summary>
+    /// Thuế cho dự báo dòng tiền.
+    /// (1) Thuế đã ghi nhận còn nợ theo hạn nộp (như màn Theo dõi nộp thuế); riêng GTGT kỳ chưa có bút toán khấu trừ (kỳ đang mở, hoặc kỳ đã qua chưa khấu trừ)
+    /// trừ thuế đầu vào còn trên TK 133 — số phải nộp thực tế là đầu ra − đầu vào.
+    /// (2) Ước tính (includeEstimates): kỳ đang mở và các kỳ sau có hạn nộp trong khoảng dự báo = bình quân 3 kỳ đã kết thúc gần nhất (GTGT thuần, TNDN,
+    /// TNCN, TTĐB, bảo vệ môi trường, tài nguyên) − số đã ghi nhận của kỳ; TNDN quý đã kết thúc chưa ghi nhận = lợi nhuận quý × thuế suất.
+    /// Kỳ tính từ ngày phát sinh đầu tiên trên sổ (không trước ngày bắt đầu sử dụng); bình quân bỏ các kỳ đầu chưa phát sinh loại thuế đó.
+    /// Số nộp trước / nộp thừa chưa gán kỳ trừ vào kỳ ước tính sớm nhất.
+    /// </summary>
+    private static async Task TaxItemsAsync(IDbConnection conn, int companyId, DateTime asOf, DateTime horizon, bool overdue, bool includeEstimates,
+        List<CashItem> items, List<string> warnings)
+    {
+        var s = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
+        var status = await TaxPaymentEndpoints.StatusAsync(conn, companyId, asOf, s);
+        var off = s.Holidays.Select(d => d.Date).ToHashSet();
+        var vatQuarterly = s.VatPeriod == "Q";
+
+        // (1) GTGT: kỳ chưa khấu trừ → trừ thuế đầu vào (TK 133) còn đến cuối kỳ.
+        var vat = status.First(k => k.Kind.Code == "vat");
+        var net = new Dictionary<string, VatNet>();
+        var vatRows = vat.Result.Rows.Where(r => Regular(r.Period)).ToList();
+        if (vatRows.Count > 0)
+        {
+            var open133 = await conn.ExecuteScalarAsync<decimal>(
+                "select coalesce(sum(debit - credit), 0) from opening_balances where company_id = @companyId and account like '133%'", new { companyId });
+            var flows = (await conn.QueryAsync<(DateTime Date, decimal Amount, bool Kt)>("""
+                select posting_date::timestamp, sum(debit - credit), bool_or(voucher_type = 'KT')
+                from ledger_entries where company_id = @companyId and account like '133%' and posting_date <= @asOf::date
+                group by 1 order by 1
+                """, new { companyId, asOf })).ToList();
+            var kt = flows.Where(f => f.Kt).Select(f => TaxPaymentEndpoints.PeriodOf(f.Date, vatQuarterly, false, off).Label).ToHashSet();
+            decimal Balance(DateTime d) => open133 + flows.Where(f => f.Date.Date <= d.Date).Sum(f => f.Amount);
+            foreach (var n in TaxForecast.NetVat(vatRows.Select(r => new VatPeriodIn(r.Period, r.PeriodEnd, r.Amount, r.Unpaid, kt.Contains(r.Period),
+                         Balance(r.PeriodEnd < asOf ? r.PeriodEnd : asOf)))))
+                net[n.Period] = n;
+        }
+        foreach (var k in status)
+            foreach (var r in k.Result.Rows)
+            {
+                var unpaid = r.Unpaid;
+                var doc = $"{k.Kind.Name} {r.Period.ToLowerInvariant()}";
+                if (k.Kind.Code == "vat" && net.TryGetValue(r.Period, out var n) && n.Deduction > 0)
+                {
+                    unpaid = n.Unpaid;
+                    doc += $" (đã trừ thuế đầu vào chưa khấu trừ {Vnd(n.Deduction)})";
+                }
+                if (unpaid > 0 && (overdue || r.Due >= asOf))
+                    items.Add(new("tax", null, k.Kind.PayAccount, "Ngân sách nhà nước", doc, r.Due, unpaid));
+            }
+        if (!includeEstimates) return;
+
+        // (2) Ước tính các kỳ chưa phát sinh đủ.
+        var (start, firstPosting) = await conn.QuerySingleAsync<(DateTime Start, DateTime? First)>("""
+            select c.start_date::timestamp,
+                   (select min(posting_date)::timestamp from ledger_entries l where l.company_id = c.id and l.posting_date <= @asOf::date)
+            from companies c where c.id = @companyId
+            """, new { companyId, asOf });
+        var first = firstPosting is DateTime f0 && f0 > start ? f0 : start;
+        Dictionary<DateTime, decimal>? profit = null;
+        foreach (var k in status.Where(k => EstimateKinds.Contains(k.Kind.Code)))
+        {
+            var cit = k.Kind.Code == "cit";
+            var quarterly = s.VatPeriod == "Q" && !k.Kind.Monthly;
+            var recorded = k.Result.Rows.Where(r => Regular(r.Period)).ToDictionary(r => r.Period,
+                r => k.Kind.Code == "vat" && net.TryGetValue(r.Period, out var n) ? n.Net : r.Amount);
+            if (cit)
+                profit ??= (await conn.QueryAsync<(DateTime Q, decimal Profit)>("""
+                    select date_trunc('quarter', posting_date)::timestamp, sum(credit - debit)
+                    from ledger_entries where company_id = @companyId and posting_date <= @asOf::date and voucher_type <> 'KC'
+                      and account ~ '^(511|515|521|632|635|641|642|711|811)'
+                    group by 1
+                    """, new { companyId, asOf })).ToDictionary(x => x.Q, x => x.Profit);
+            var periods = TaxForecast.Periods(d => TaxPaymentEndpoints.PeriodOf(d, quarterly, cit, off), first, asOf, horizon)
+                .Select(p =>
+                {
+                    var rec = recorded.GetValueOrDefault(p.Label);
+                    var expected = rec;
+                    if (cit && rec <= 0)
+                    {
+                        var q = new DateTime(p.End.Year, p.End.Month, 1).AddMonths(-2);
+                        // Quý đầu tiên dùng sổ có thể không trọn quý (bắt đầu giữa quý) — vẫn lấy lợi nhuận phần đã ghi sổ.
+                        expected = TaxForecast.CitOf(profit!.GetValueOrDefault(q), s.CitRate);
+                    }
+                    return new TaxPeriodIn(p.Label, p.End, p.Due, rec, expected);
+                }).ToList();
+            var closedBasis = cit ? $"lợi nhuận quý × thuế suất {s.CitRate:0.##}%" : "số ghi nhận";
+            // Đã có số phát sinh ở kỳ đang mở nhưng chưa có kỳ nào kết thúc có phát sinh → không có căn cứ ước tính.
+            if (TaxForecast.History(periods, asOf).Count == 0 && periods.Any(p => p.End >= asOf && p.Recorded > 0))
+                warnings.Add($"{k.Kind.Name}: chưa có kỳ khai nào đã kết thúc có phát sinh — chưa ước tính được thuế các kỳ sau (chỉ tính số đã ghi nhận).");
+            foreach (var e in TaxForecast.Estimate(periods, asOf, horizon, k.Result.Advance, closedBasis))
+            {
+                var doc = $"{k.Kind.Name} {e.Period.ToLowerInvariant()} — ước tính theo {e.Basis}";
+                if (e.Recorded > 0) doc += $", đã ghi nhận {Vnd(e.Recorded)}";
+                if (e.AdvanceUsed > 0) doc += $", trừ số đã nộp trước {Vnd(e.AdvanceUsed)}";
+                items.Add(new("taxe", null, k.Kind.PayAccount, "Ngân sách nhà nước", doc, e.Due, e.Amount));
+            }
+        }
     }
 }

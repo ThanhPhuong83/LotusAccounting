@@ -361,6 +361,9 @@
   Test sống: xoá orders trước khi xoá company (order_lines → items không cascade).
 - Dự báo dòng tiền: thêm loại khoản phải thêm vào `CashForecast.Kinds` (Build ném lỗi loại lạ) + CashRow + web ROWS. Khoản định kỳ chỉ tính từ ngày xem
   (kỳ trước coi như đã thu / chi); thuế lấy số còn nợ của `TaxPaymentEndpoints.StatusAsync`, nợ vay của `LoanScheduleEndpoints.DuesAsync`.
+  Thuế ước tính (C4) là loại riêng `taxe` / `tax_est_out` (tách khỏi `tax` = số đã ghi nhận) — `Domain/TaxForecast.cs`: bình quân 3 kỳ đã kết thúc từ kỳ
+  đầu có phát sinh; trừ GTGT đầu vào CHỈ trong dự báo (màn Theo dõi nộp thuế vẫn theo sổ). Nhãn kỳ khớp `TaxPaymentEndpoints.PeriodOf`
+  ("Tháng MM/YYYY" / "Quý q/YYYY") — đổi nhãn phải đổi cả `Regular()` trong CashForecastEndpoints. Lợi nhuận quý loại chứng từ KC.
 - Khế ước vay (036): lãi trích LV = `LoanRules.Interest` trên 341 theo loan_id (opening_balance = dư tại ngày bắt đầu dùng phần mềm) − 635 đã ghi
   trong tháng cho khế ước; sổ cái chỉ gắn loan_id cho 341 / 635 / 335 (VoucherService). Lịch trả nợ tính lại mỗi lần xem, không lưu bảng.
 - Tiền chậm nộp: TaxKind `other` (3339, Immediate) — Settle vẫn chạy nhưng xoá lãi / quá hạn sau đó; `late-interest` từ chối kind Immediate.

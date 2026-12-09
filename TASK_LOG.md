@@ -1,5 +1,26 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — C4: dự báo dòng tiền thêm thuế các kỳ chưa phát sinh (ERP-FORECAST-TAX)
+- `Domain/TaxForecast.cs` (mới, thuần): `NetVat` — kỳ GTGT chưa có bút toán khấu trừ (KT) trừ thuế đầu vào còn trên TK 133 tại cuối kỳ (kỳ đang mở: đến
+  ngày xem), xét theo thứ tự kỳ, phần đầu vào đã dùng cho kỳ trước không dùng lại; kỳ đã KT giữ nguyên. `History` — tối đa 3 kỳ đã kết thúc gần nhất,
+  bỏ các kỳ đầu chưa phát sinh loại thuế đó. `Estimate` — kỳ có hạn nộp trong khoảng dự báo: kỳ đã kết thúc = Expected − số ghi nhận (chỉ TNDN quý chưa
+  ghi nhận: lợi nhuận quý × thuế suất), kỳ đang mở / kỳ sau = bình quân − số đã ghi nhận; số nộp trước / nộp thừa chưa gán kỳ (Advance) trừ vào kỳ ước
+  tính sớm nhất. `Periods` — các kỳ khai từ kỳ phát sinh đầu tiên (mọi kỳ đã kết thúc + kỳ sau có hạn trong khoảng). `CitOf`.
+- `CashForecast`: loại khoản mới `taxe` (thuế ước tính) + `CashRow.TaxEstOut`, tồn cuối trừ cả thuế ước tính.
+- `/reports/cash-forecast`: tham số `includeTaxEstimates` (mặc định bật); phần thuế tách thành `TaxItemsAsync`: khoản thuế còn nợ GTGT kỳ chưa khấu trừ
+  ghi "(đã trừ thuế đầu vào chưa khấu trừ X)"; ước tính GTGT (thuần), TNDN, TNCN, TTĐB, bảo vệ môi trường, tài nguyên (không ước tính loại phải nộp ngay);
+  lợi nhuận quý = Σ Có − Nợ TK 511 / 515 / 521 / 632 / 635 / 641 / 642 / 711 / 811 trừ chứng từ KC. Kỳ tính từ ngày ghi sổ đầu tiên (không trước ngày bắt
+  đầu). Cảnh báo: loại thuế đã có số ở kỳ đang mở mà chưa có kỳ kết thúc có phát sinh; khoản chi định kỳ tên có "thuế" / TK 333x (tính trùng). Trả thêm
+  `tax_est_out` mỗi kỳ. Màn Theo dõi nộp thuế không đổi (vẫn theo sổ + cảnh báo chưa khấu trừ). Không ước tính TNDN theo mức tối thiểu 80% / 75%.
+- Web Dự báo dòng tiền: ô "thuế kỳ tới (ước tính)", dòng "Nộp thuế ước tính (kỳ đang mở, kỳ sau)", loại "Chi — thuế ước tính", cột "Chứng từ / đơn / căn cứ"
+  rộng hơn, ghi chú cách ước tính; sửa bảng bị co (che dòng tồn quỹ cuối kỳ khi nhiều cảnh báo) — bảng / biểu đồ không co, khung báo cáo cuộn dọc.
+- Kiểm thử: `dotnet test` 458/458 (+ `TaxForecastTests` 8: trừ đầu vào một lần, đầu vào lớn hơn đầu ra / nộp một phần, kỳ đã kết thúc ngoài khoảng vẫn lấy
+  bình quân, bình quân 3 kỳ − số ghi nhận, nộp trước trừ kỳ sớm nhất / chưa lịch sử, bỏ kỳ đầu chưa phát sinh, TNDN theo lợi nhuận, dòng riêng);
+  `npx tsc -b` sạch; live `tests/live/t096.py` mới (17 kiểm tra: cảnh báo chưa lịch sử, theo dõi nộp thuế giữ số sổ, TNDN quý 3 theo lợi nhuận 100 tr × 20%,
+  GTGT tháng 11 quên khấu trừ 33 − 9, tháng 12 15 − 4, ước tính GTGT 22.666.667 / TNCN 3 tr trừ 1 tr nộp thừa / TNDN quý 4, cộng theo kỳ, tắt ước tính,
+  khoản định kỳ trùng, ghi nhận TNDN 18 tr) đạt; hồi quy t046 (sửa kỳ vọng: thêm GTGT ước tính 10 tr / kỳ), t050, t051, t052, t093 đạt; đã dọn về mốc
+  (dọn tay t046 / t050 / t051 / t052 — không xoá nhật ký). Ảnh `tests/live/ui/erp-099-shot.js`. Không có migration.
+
 ## 2026-12-09 — Claude — C2: nhập sao kê ngân hàng XML ISO 20022 camt.053 (kèm camt.052 / camt.054)
 - `Domain/Camt053.cs`: đọc BkToCstmrStmt / Stmt (camt.053), BkToCstmrAcctRpt / Rpt (camt.052), BkToCstmrDbtCdtNtfctn / Ntfctn (camt.054), mọi phiên bản
   (.001.02 … .001.13) — đọc theo tên phần tử, bỏ namespace. Tài khoản IBAN / Othr/Id, loại tiền Acct/Ccy (không có thì của số dư / giao dịch); số dư đầu

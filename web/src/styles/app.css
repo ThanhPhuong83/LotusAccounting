@@ -725,14 +725,15 @@ td.cell-done { background: var(--ok-bg) !important; }
 .palette-ico { flex: none; display: inline-flex; color: var(--primary); }
 
 /* Dự báo dòng tiền */
-.cf-bars { display: flex; align-items: flex-end; gap: 6px; height: 96px; padding: 6px 4px 0; }
+.cf-bars { display: flex; align-items: flex-end; gap: 6px; height: 96px; padding: 6px 4px 0; flex-shrink: 0; }
 .cf-bar { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 3px;
   border: 0; background: none; padding: 0; cursor: pointer; }
 .cf-fill { display: block; background: var(--primary); opacity: 0.75; border-radius: 4px 4px 0 0; }
 .cf-fill.neg { background: var(--err); }
 .cf-bar.is-on .cf-fill { opacity: 1; box-shadow: 0 0 0 2px var(--primary-light); }
 .cf-bar small { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
-.cf-table-wrap { overflow-x: auto; margin-top: 6px; }
+/* Bảng không co theo khung (khung báo cáo cuộn dọc) — co lại sẽ che mất dòng tồn quỹ cuối kỳ. */
+.cf-table-wrap { overflow-x: auto; margin-top: 6px; flex-shrink: 0; }
 .cf-table th, .cf-table td { white-space: nowrap; }
 .cf-table th.num { cursor: pointer; }
 .cf-table th.is-on { color: var(--primary-dark); background: var(--primary-light); }

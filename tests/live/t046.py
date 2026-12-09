@@ -197,12 +197,13 @@ if step == "run":
     check([x["label"] for x in per] == ["T03/2026", "T04/2026", "T05/2026", "T06/2026"], "4 kỳ tháng 03–06")
     check((per[0]["ar_in"], per[0]["loan_out"], per[0]["tax_out"], per[0]["rec_out"], per[0]["closing"]) == (110e6, 11_012_603, 10e6, 30e6, 717_764_383),
           "T03: thu HĐ quá hạn 110 tr; K1 kỳ 2 (10 tr + 1.012.603); thuế GTGT T02 10 tr (hạn 20/03); lương 30 tr")
-    check((per[1]["rec_in"], per[1]["loan_out"], per[1]["rec_out"], per[1]["closing"]) == (5e6, 61_019_178, 30e6, 631_745_205),
-          "T04: cho thuê quý 5 tr; K1 kỳ 3 + K2 đáo hạn 50 tr; lương")
-    check((per[2]["loan_out"], per[3]["loan_out"], per[3]["closing"]) == (10_887_671, 10_815_342, 550_042_192), "T05, T06: K1 kỳ 4, 5")
+    check((per[1]["rec_in"], per[1]["loan_out"], per[1]["rec_out"], per[1]["tax_est_out"], per[1]["closing"]) == (5e6, 61_019_178, 30e6, 10e6, 621_745_205),
+          "T04: cho thuê quý 5 tr; K1 kỳ 3 + K2 đáo hạn 50 tr; lương; GTGT tháng 03 ước tính theo tháng 02 = 10 tr (hạn 20/04)")
+    check((per[2]["loan_out"], per[3]["loan_out"], [x["tax_est_out"] for x in per], per[3]["closing"]) == (10_887_671, 10_815_342, [0, 10e6, 10e6, 10e6], 520_042_192),
+          "T05, T06: K1 kỳ 4, 5; GTGT tháng 04, 05 ước tính 10 tr / kỳ")
     check(f["beyond_out"] == sum([10_000_000 + x for x in (740_384, 621_096, 504_658, 392_877, 280_110, 192_329, 92_877)]) or f["beyond_out"] > 70e6, "sau T06: K1 các kỳ 6–12")
     kinds = sorted({i["kind"] for i in f["items"]})
-    check(kinds == ["ar", "loan", "rin", "rout", "tax"], "khoản dự kiến gồm HĐ bán, nợ vay, thuế, thu / chi định kỳ")
+    check(kinds == ["ar", "loan", "rin", "rout", "tax", "taxe"], "khoản dự kiến gồm HĐ bán, nợ vay, thuế còn nợ, thuế ước tính, thu / chi định kỳ")
     loan_docs = [i["doc"] for i in f["items"] if i["kind"] == "loan"][:2]
     print("  ", loan_docs)
     check(loan_docs[0].startswith("Khế ước K1 kỳ 2: gốc 10.000.000 + lãi 1.012.603") and any("K2 đáo hạn: gốc 50.000.000" in i["doc"] for i in f["items"]), "diễn giải khoản trả nợ vay")
