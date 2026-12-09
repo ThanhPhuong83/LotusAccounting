@@ -432,6 +432,8 @@
 - Loại tệp nhận + chữ ký + kiểu xem: `AttachmentRules` (thêm loại thì thêm ở đó và `EXTENSIONS` của `components/Attachments.tsx`).
   Không bao giờ nhận HTML / SVG; nội dung trả về với loại từ danh sách cho phép + `nosniff` (web xem qua blob URL cùng gốc).
 - Form chứng từ mới: tệp chọn trước khi lưu giữ ở state rồi `finishPending(id, files)` sau khi lưu.
+- Tệp tải lên trước khi có chứng từ (gói hoá đơn mua): giữ ở `attachment_staging` theo token (người tải + đơn vị), chuyển sang `attachments`
+  trong giao dịch lập chứng từ rồi xoá token; tự dọn sau 1 ngày. Giải nén / ghép tệp hoá đơn: `Domain/InvoiceBundle.cs` (không ghi ra đĩa).
 
 ## Menu trái (09/12/2026)
 - Chức năng mới: thêm vào `SCREENS` (registry.tsx) với `group` = nhóm cấp 1; muốn đặt vào nhóm con cấp 2 thì thêm mã vào `SUBGROUP`

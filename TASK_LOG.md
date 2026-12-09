@@ -1,5 +1,28 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP-PINV-ZIP (C3): nhập gói hoá đơn mua (ZIP / XML + PDF) → tệp đính kèm chứng từ
+- Migration `071_attachment_staging.sql`: `attachment_staging` (token uuid, đơn vị, người tải, tên, loại, dung lượng, sha256, nội dung) — tệp giữ tạm
+  chờ lập hoá đơn; tự xoá sau 1 ngày (dọn mỗi lần tải gói); tối đa 1 GB giữ tạm / đơn vị.
+- `Domain/InvoiceBundle.cs` (thuần): giải nén ZIP (thư mục, ZIP lồng ≤ 3 lớp), chặn ZIP bom (≤ 1000 tệp, ≤ 200 MB thực giải nén — đếm byte đọc,
+  không tin kích thước khai báo — XML ≤ 5 MB, PDF ≤ 10 MB, ZIP lồng ≤ 25 MB), bỏ tệp rác (`__MACOSX/`, `._*`, `.DS_Store`, `Thumbs.db`),
+  tên an toàn (bỏ `..`), trùng đường dẫn thêm " (2)". Ghép PDF ↔ XML: cùng thư mục + cùng tên → cùng tên thư mục khác (xml/ + pdf/) →
+  số hoá đơn trong tên PDF (cùng thư mục) → thư mục / ZIP chỉ một hoá đơn → số hoá đơn cả gói; nhiều hoá đơn cùng số cần ký hiệu / MST trong tên;
+  không chắc → để người dùng chọn.
+- `PurchaseXmlEndpoints`: tách phần đọc thử thành `ParseLookup` (danh mục hàng / MST đơn vị đọc một lần cho cả gói; `/parse` trả về như cũ).
+  Mới `POST /purchase-xml/parse-batch` (nhiều tệp ZIP / XML / PDF): `invoices[{file, attachments (XML gốc đứng đầu + PDF đã ghép), data (như /parse)}]`,
+  `unmatched` (PDF chưa ghép), `failed` (XML không đọc được), `skipped` (lý do); bỏ tệp trùng nội dung. `GET /purchase-xml/staged/{token}`
+  (chỉ người tải lên, nosniff). `/create` nhận thêm `attachment_tokens` (tuỳ chọn) → chuyển thành `attachments` của hoá đơn mua trong cùng giao dịch
+  (chỉ token của chính người dùng + đơn vị, bỏ trùng sha, tối đa 30 tệp, token hết hạn / đã dùng → cảnh báo, không chặn), trả `attachments_added`,
+  nhật ký attach. Lập lỗi (trùng 409…) → rollback, tệp giữ tạm còn nguyên.
+- Web `PurchaseXmlScreen`: chọn / kéo thả ZIP / XML / PDF (mỗi ZIP một lần gửi; tệp rời gom theo tên, ≤ 20 MB / lần), mỗi thẻ hoá đơn có
+  dãy tệp sẽ đính kèm (xem trước, bỏ ra), khung "tệp chưa gắn với hoá đơn" chọn hoá đơn để gắn, danh sách tệp bỏ qua / lỗi, hoá đơn tải lại
+  gộp vào thẻ cũ. `api.ts` thêm `uploadMany`; `AttachmentViewer` nhận `content_url` (xem tệp giữ tạm), `TypeIcon` dùng chung.
+- Kiểm thử: `dotnet test` 422/422 (+11 `InvoiceBundleTests`); `npx tsc -b` sạch; live `tests/live/t089.py` (gói thư mục + ZIP lồng + xml/ pdf/ +
+  số hoá đơn trong tên, tệp rác / lạ / XML không phải hoá đơn / PDF hỏng / trùng nội dung, xem tệp giữ tạm, lập kèm 3 tệp đúng từng byte + nhật ký +
+  cột Tệp, token đã dùng / lạ, token người khác, trùng 409 rollback, ZIP hỏng, ZIP bom 2 KB → 270 MB, > 1000 tệp, /parse + /create cũ) đạt;
+  t056 chạy lại đạt; ảnh `tests/live/ui/erp-093-setup.py setup` + `erp-093-shot.js <tên> <cid>` (`CHANNEL=msedge`) — trang trống, gói đã đọc,
+  xem PDF chưa gắn, gắn + lập, hộp thoại tệp của chứng từ, giao diện tối; đã dọn về mốc (không xoá nhật ký).
+
 ## 2026-12-09 — Claude — ERP-ATTACH (C1): tệp đính kèm chứng từ
 - Migration `070_attachments.sql`: `attachments` (đơn vị, chứng từ — xoá chứng từ xoá tệp, tên, loại, dung lượng, sha256, người / lúc tải)
   + `attachment_data` (nội dung bytea, storage external — không nén lại ảnh / PDF). Lưu trong CSDL → có trong bản sao lưu pg_dump.

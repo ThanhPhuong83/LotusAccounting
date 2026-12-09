@@ -14,6 +14,8 @@ import { can } from '../lib/session';
 export type Attachment = {
   id: number; file_name: string; content_type: string; size_bytes: number; preview: 'image' | 'pdf' | 'text' | null;
   uploaded_by_name: string | null; uploaded_at: string; can_delete: boolean;
+  /** Tệp chưa thành tệp đính kèm (vd đang giữ tạm khi nhập gói hoá đơn): đường dẫn lấy nội dung. */
+  content_url?: string;
 };
 type ListResult = { locked: boolean; can_add: boolean; max_bytes: number; max_files: number; files: Attachment[] };
 
@@ -29,7 +31,7 @@ export function fmtSize(n: number) {
 
 const extOf = (name: string) => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '');
 
-function TypeIcon({ name, size = 15 }: { name: string; size?: number }) {
+export function TypeIcon({ name, size = 15 }: { name: string; size?: number }) {
   const e = extOf(name);
   if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'heif', 'tif', 'tiff'].includes(e)) return <FileImage size={size} />;
   if (['xls', 'xlsx', 'csv'].includes(e)) return <FileSpreadsheet size={size} />;
@@ -220,6 +222,7 @@ export function AttachmentPanel(props: { voucherId: number | null; pending?: Fil
 export function AttachmentViewer(props: { files: Attachment[]; index: number; onIndex: (i: number) => void; onClose: () => void }) {
   const { files, index } = props;
   const f = files[index];
+  const src = f.content_url ?? `/attachments/${f.id}/content`;
   const [url, setUrl] = useState<string | null>(null);
   const [text, setText] = useState<string | null>(null);
   const [err, setErr] = useState('');
@@ -231,7 +234,7 @@ export function AttachmentViewer(props: { files: Attachment[]; index: number; on
     setText(null);
     setErr('');
     if (f.preview) {
-      getBlob(`/attachments/${f.id}/content`).then(
+      getBlob(src).then(
         async (b) => {
           if (!alive) return;
           if (f.preview === 'text') {
@@ -249,7 +252,7 @@ export function AttachmentViewer(props: { files: Attachment[]; index: number; on
       alive = false;
       if (made) URL.revokeObjectURL(made);
     };
-  }, [f.id, f.preview]);
+  }, [src, f.preview]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -269,7 +272,7 @@ export function AttachmentViewer(props: { files: Attachment[]; index: number; on
       footer={
         <>
           <span className="muted small grow">
-            {fmtSize(f.size_bytes)} · {f.uploaded_by_name ?? ''} {fmtDateTime(f.uploaded_at)}
+            {fmtSize(f.size_bytes)}{f.uploaded_at ? ` · ${f.uploaded_by_name ?? ''} ${fmtDateTime(f.uploaded_at)}` : ''}
             {files.length > 1 && ` · tệp ${index + 1}/${files.length} (← → để chuyển)`}
           </span>
           {files.length > 1 && (
@@ -278,7 +281,7 @@ export function AttachmentViewer(props: { files: Attachment[]; index: number; on
               <button className="btn" disabled={index === files.length - 1} onClick={() => props.onIndex(index + 1)}>Sau <ChevronRight size={15} /></button>
             </>
           )}
-          <button className="btn" onClick={() => download(`/attachments/${f.id}/content`, f.file_name).catch((e) => toast(errorText(e), 'error'))}>
+          <button className="btn" onClick={() => download(src, f.file_name).catch((e) => toast(errorText(e), 'error'))}>
             <Download size={15} /> Tải về
           </button>
           <button className="btn" onClick={props.onClose}>Đóng</button>

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-09 — Nhập cả gói hoá đơn mua (ZIP) kèm bản PDF
+- Màn **Nhập hoá đơn mua từ tệp XML** nhận cả tệp **ZIP** (chia thư mục, ZIP trong ZIP đều được) và tệp **PDF**: chọn hoặc kéo thả cả gói
+  hoá đơn tải từ email / cổng tra cứu, phần mềm đọc từng hoá đơn XML như trước.
+- Bản PDF đi kèm tự ghép với hoá đơn (cùng tên tệp, có số hoá đơn trong tên, hoặc nằm cùng thư mục) và cùng tệp XML gốc được **đính kèm vào
+  hoá đơn mua** khi bấm Lập — mở chứng từ là xem được hoá đơn gốc. PDF chưa rõ thuộc hoá đơn nào hiện riêng để bạn xem và chọn hoá đơn.
+- Tệp không phải hoá đơn, tệp hỏng, tệp trùng được liệt kê kèm lý do; hoá đơn đã nhập vẫn được báo trùng.
+
 ## 2026-12-09 — Đính kèm tệp vào chứng từ
 - Mọi chứng từ (phiếu thu, chi, báo nợ, báo có, phiếu kế toán, hoá đơn mua / bán, phiếu kho…) đính kèm được ảnh chụp, PDF hoá đơn, hợp đồng,
   tệp XML hoá đơn điện tử, Word, Excel, ZIP — tối đa 10 MB mỗi tệp. Kéo thả tệp vào form chứng từ hoặc bấm **Đính kèm tệp**;

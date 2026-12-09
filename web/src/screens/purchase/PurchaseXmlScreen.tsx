@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileCode2, FilePlus2, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { AlertTriangle, CheckCircle2, FileCode2, FilePlus2, Paperclip, Trash2, X } from 'lucide-react';
+import { AttachmentViewer, fmtSize, TypeIcon, type Attachment } from '../../components/Attachments';
 import { Combo, type ComboOption } from '../../components/inputs';
-import { toast } from '../../components/ui';
-import { errorText, get, post, upload } from '../../lib/api';
+import { Spinner, toast } from '../../components/ui';
+import { errorText, get, post, uploadMany } from '../../lib/api';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openTradeVoucher } from '../trade/tradeTypes';
 
-// ================================================================ Nhập hoá đơn mua vào từ tệp XML hoá đơn điện tử
+// ================================================================ Nhập hoá đơn mua vào từ tệp XML hoá đơn điện tử / gói ZIP
+// Máy chủ giải nén ZIP (cả ZIP lồng), đọc từng XML, ghép PDF với XML, giữ tạm tệp; lập hoá đơn mua thì XML gốc + PDF thành tệp đính kèm chứng từ.
 
 type XLine = {
   stt: number; code: string | null; name: string; unit: string | null; quantity: number; unit_price: number; discount: number; amount: number;
@@ -25,20 +27,78 @@ type Parsed = {
   duplicate: { voucher_id: number; voucher_no: string } | null;
   lines: XLine[]; warnings: string[];
 };
+/** Tệp máy chủ đang giữ tạm (token) chờ đính kèm vào hoá đơn mua. */
+type Staged = { token: string; name: string; path: string; size: number; content_type: string; preview: Attachment['preview'] };
+type Batch = {
+  invoices: { file: string; attachments: Staged[]; data: Parsed }[];
+  unmatched: Staged[];
+  failed: { file: string; message: string }[];
+  skipped: { path: string; reason: string }[];
+};
 type Map = { item_id: number | null; new_type: 'goods' | 'service'; expense_account: string };
-type Card = { file: string; data: Parsed; maps: Record<number, Map>; done?: { voucher_id: number; voucher_no: string; warnings: string[] }; err?: string; busy?: boolean };
+type Done = { voucher_id: number; voucher_no: string; attachments_added: number; warnings: string[] };
+type Card = { file: string; data: Parsed; maps: Record<number, Map>; files: Staged[]; done?: Done; err?: string; busy?: boolean };
+type Problem = { path: string; reason: string };
 
 const MATCHED: Record<string, string> = { remembered: 'theo lần trước', code: 'theo mã hàng', name: 'theo tên hàng' };
+const MB = 1024 * 1024;
+const CAP: Record<string, number> = { zip: 25 * MB, xml: 5 * MB, pdf: 10 * MB };
+const BATCH_BYTES = 20 * MB;
+const extOf = (n: string) => (n.includes('.') ? n.slice(n.lastIndexOf('.') + 1).toLowerCase() : '');
+const stemOf = (n: string) => (n.includes('.') ? n.slice(0, n.lastIndexOf('.')) : n).toLowerCase();
+const keyOf = (p: Parsed) => `${p.invoice.seller_tax_code ?? ''}|${p.invoice.series ?? ''}|${(p.invoice.number ?? '').replace(/^0+/, '')}`;
+
+/** Chia tệp thành các lần gửi: mỗi ZIP một lần; tệp rời gom theo tên (XML + PDF cùng tên đi cùng nhau), mỗi lần ≤ 20 MB. */
+function planBatches(list: File[], problems: Problem[]): File[][] {
+  const zips: File[][] = [];
+  const groups = new globalThis.Map<string, File[]>();
+  for (const f of list) {
+    const e = extOf(f.name);
+    const cap = CAP[e];
+    if (!cap) problems.push({ path: f.name, reason: 'chỉ nhận tệp ZIP, XML, PDF' });
+    else if (f.size > cap) problems.push({ path: f.name, reason: `lớn hơn ${cap / MB} MB` });
+    else if (e === 'zip') zips.push([f]);
+    else groups.set(stemOf(f.name), [...(groups.get(stemOf(f.name)) ?? []), f]);
+  }
+  const loose: File[][] = [];
+  let cur: File[] = [];
+  let size = 0;
+  for (const g of groups.values()) {
+    const gs = g.reduce((s, f) => s + f.size, 0);
+    if (cur.length && size + gs > BATCH_BYTES) {
+      loose.push(cur);
+      cur = [];
+      size = 0;
+    }
+    cur.push(...g);
+    size += gs;
+  }
+  if (cur.length) loose.push(cur);
+  return [...loose, ...zips];
+}
+
+const asAttachment = (f: Staged, i: number): Attachment => ({
+  id: -1 - i, file_name: f.name, content_type: f.content_type, size_bytes: f.size, preview: f.preview, uploaded_by_name: null, uploaded_at: '',
+  can_delete: false, content_url: `/purchase-xml/staged/${f.token}`,
+});
 
 export function PurchaseXmlScreen() {
   const [cards, setCards] = useState<Card[]>([]);
+  const [loose, setLoose] = useState<Staged[]>([]);
+  const [problems, setProblems] = useState<Problem[]>([]);
+  const [loading, setLoading] = useState<string | null>(null);
+  const [view, setView] = useState<{ files: Staged[]; index: number } | null>(null);
+  const [drag, setDrag] = useState(false);
   const [items, setItems] = useState<ComboOption[]>([]);
   const [warehouses, setWarehouses] = useState<{ id: number; code: string; name: string }[]>([]);
   const [wh, setWh] = useState<number | null>(null);
   const [header, setHeader] = useState<'331' | '1111'>('331');
   const [postNow, setPostNow] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
+  const cardsRef = useRef(cards);
+  cardsRef.current = cards;
   const canPost = can('voucher.post');
+  const canEdit = can('voucher.edit');
 
   useEffect(() => {
     get<{ id: number; code: string; name: string; is_active: boolean }[]>('/items')
@@ -46,50 +106,126 @@ export function PurchaseXmlScreen() {
     get<{ id: number; code: string; name: string }[]>('/warehouses').then((w) => { setWarehouses(w); setWh((cur) => cur ?? w[0]?.id ?? null); }, () => undefined);
   }, []);
 
-  async function onFiles(files: FileList | null) {
-    if (!files?.length) return;
+  async function onFiles(list: File[]) {
+    if (!list.length || loading) return;
+    const found: Problem[] = [];
+    const batches = planBatches(list, found);
     const added: Card[] = [];
-    for (const f of Array.from(files)) {
+    const known = new globalThis.Map(cardsRef.current.map((c, i) => [keyOf(c.data), i] as const));
+    const extra = new globalThis.Map<number, Staged[]>();   // tệp gộp vào thẻ đã có (cùng hoá đơn tải lại)
+    const looseAdd: Staged[] = [];
+    let read = 0;
+    for (let k = 0; k < batches.length; k++) {
+      const b = batches[k];
+      const label = b.length === 1 ? b[0].name : `${b.length} tệp`;
+      setLoading(batches.length > 1 ? `Đang đọc ${label} (${k + 1}/${batches.length})…` : `Đang đọc ${label}…`);
       try {
-        const data = await upload<Parsed>('/purchase-xml/parse', f);
-        const maps: Record<number, Map> = {};
-        for (const l of data.lines) maps[l.stt] = { item_id: l.item_id, new_type: l.suggest_type, expense_account: '6427' };
-        added.push({ file: f.name, data, maps });
+        const r = await uploadMany<Batch>('/purchase-xml/parse-batch', b);
+        for (const x of r.invoices) {
+          read++;
+          const key = keyOf(x.data);
+          const at = known.get(key);
+          if (at !== undefined) {
+            found.push({ path: x.file, reason: 'hoá đơn đã có trong danh sách — gộp tệp đính kèm vào thẻ hoá đơn đó' });
+            if (at >= 0) extra.set(at, [...(extra.get(at) ?? []), ...x.attachments]);
+            else added[-1 - at].files.push(...x.attachments.filter((f) => !added[-1 - at].files.some((g) => g.name === f.name && g.size === f.size)));
+            continue;
+          }
+          const maps: Record<number, Map> = {};
+          for (const l of x.data.lines) maps[l.stt] = { item_id: l.item_id, new_type: l.suggest_type, expense_account: '6427' };
+          known.set(key, -1 - added.length);
+          added.push({ file: x.file, data: x.data, maps, files: x.attachments });
+        }
+        looseAdd.push(...r.unmatched);
+        found.push(...r.failed.map((f) => ({ path: f.file, reason: f.message })), ...r.skipped);
       } catch (e) {
-        toast(`${f.name}: ${errorText(e)}`, 'error');
+        found.push({ path: label, reason: errorText(e) });
       }
     }
-    setCards((c) => [...c, ...added]);
+    setLoading(null);
+    setCards((cs) => [
+      ...cs.map((c, i) => {
+        const more = extra.get(i)?.filter((f) => !c.files.some((g) => g.name === f.name && g.size === f.size));
+        return more?.length && !c.done ? { ...c, files: [...c.files, ...more] } : c;
+      }),
+      ...added,
+    ]);
+    setLoose((l) => [...l, ...looseAdd]);
+    setProblems((p) => [...found, ...p]);
     if (fileRef.current) fileRef.current.value = '';
+    const pdfs = added.reduce((s, c) => s + c.files.filter((f) => extOf(f.name) === 'pdf').length, 0);
+    toast(
+      `Đọc được ${read} hoá đơn${pdfs ? `, ghép ${pdfs} tệp PDF` : ''}` +
+        (looseAdd.length ? `; ${looseAdd.length} PDF chưa gắn hoá đơn` : '') +
+        (found.length ? `; ${found.length} tệp bỏ qua / có vấn đề` : '') + '.',
+      found.length || looseAdd.length ? 'warn' : 'ok',
+    );
   }
+
   const update = (i: number, patch: Partial<Card>) => setCards((c) => c.map((x, k) => (k === i ? { ...x, ...patch } : x)));
   const setMap = (i: number, stt: number, patch: Partial<Map>) =>
     setCards((c) => c.map((x, k) => (k === i ? { ...x, maps: { ...x.maps, [stt]: { ...x.maps[stt], ...patch } } } : x)));
+  /** Bỏ tệp khỏi hoá đơn → đưa về nhóm "chưa gắn" để gắn sang hoá đơn khác nếu cần. */
+  function detach(i: number, token: string) {
+    const f = cards[i].files.find((x) => x.token === token);
+    if (!f) return;
+    update(i, { files: cards[i].files.filter((x) => x.token !== token) });
+    setLoose((l) => [...l, f]);
+  }
+  function assign(token: string, i: number) {
+    const f = loose.find((x) => x.token === token);
+    if (!f) return;
+    setLoose((l) => l.filter((x) => x.token !== token));
+    setCards((c) => c.map((x, k) => (k === i ? { ...x, files: [...x.files, f] } : x)));
+  }
 
   async function create(i: number) {
-    const c = cards[i];
+    const c = cardsRef.current[i];
     update(i, { busy: true, err: undefined });
     try {
-      const r = await post<{ voucher_id: number; voucher_no: string; warnings: string[] }>('/purchase-xml/create', {
+      const r = await post<Done>('/purchase-xml/create', {
         xml: c.data.xml, warehouse_id: wh, header_account: header, post: postNow && canPost, description: null,
         lines: c.data.lines.map((l) => ({ stt: l.stt, item_id: c.maps[l.stt].item_id, new_type: c.maps[l.stt].new_type, expense_account: c.maps[l.stt].expense_account || null })),
+        attachment_tokens: c.files.map((f) => f.token),
       });
       update(i, { busy: false, done: r });
-      toast(`Đã lập ${r.voucher_no}.`);
+      toast(`Đã lập ${r.voucher_no}${r.attachments_added ? ` (đính kèm ${r.attachments_added} tệp)` : ''}.`);
     } catch (e) {
       update(i, { busy: false, err: errorText(e) });
     }
   }
   async function createAll() {
-    for (let i = 0; i < cards.length; i++) if (!cards[i].done && !cards[i].data.duplicate) await create(i);
+    for (let i = 0; i < cardsRef.current.length; i++) if (!cardsRef.current[i].done && !cardsRef.current[i].data.duplicate) await create(i);
   }
   const pending = cards.filter((c) => !c.done && !c.data.duplicate).length;
+  const open = cards.map((c, i) => [c, i] as const).filter(([c]) => !c.done);
+
+  const dropProps = canEdit
+    ? {
+        onDragOver: (e: DragEvent) => {
+          if (!e.dataTransfer.types.includes('Files')) return;
+          e.preventDefault();
+          setDrag(true);
+        },
+        onDragLeave: (e: DragEvent) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrag(false);
+        },
+        onDrop: (e: DragEvent) => {
+          e.preventDefault();
+          setDrag(false);
+          onFiles(Array.from(e.dataTransfer.files));
+        },
+      }
+    : {};
 
   return (
     <div className="split">
       <div className="toolbar">
-        <input ref={fileRef} type="file" accept=".xml" multiple style={{ display: 'none' }} onChange={(e) => onFiles(e.target.files)} />
-        <button className="btn btn-primary" disabled={!can('voucher.edit')} onClick={() => fileRef.current?.click()}><FileCode2 size={14} /> Chọn tệp XML hoá đơn</button>
+        <input ref={fileRef} type="file" accept=".xml,.zip,.pdf" multiple style={{ display: 'none' }} onChange={(e) => onFiles(Array.from(e.target.files ?? []))} />
+        <button className="btn btn-primary" disabled={!canEdit || !!loading} onClick={() => fileRef.current?.click()}
+          title="Tệp XML hoá đơn điện tử, PDF đi kèm, hoặc cả gói ZIP — chọn nhiều tệp hoặc kéo thả vào trang">
+          <FileCode2 size={14} /> Chọn tệp hoá đơn</button>
+        {loading && <span className="muted small"><Spinner /> {loading}</span>}
         <span className="toolbar-sep" />
         <label className="tb-field">Kho nhập <select className="inp tb-select" value={wh ?? ''} onChange={(e) => setWh(e.target.value ? Number(e.target.value) : null)}>
           {warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}
@@ -99,14 +235,49 @@ export function PurchaseXmlScreen() {
         </select></label>
         <label className="tb-field"><input type="checkbox" checked={postNow && canPost} disabled={!canPost} onChange={(e) => setPostNow(e.target.checked)} /> Ghi sổ ngay</label>
         <span className="toolbar-sep" />
-        <button className="btn" disabled={!pending} onClick={createAll}><FilePlus2 size={14} /> Lập tất cả ({pending})</button>
-        <button className="btn" disabled={!cards.length} onClick={() => setCards([])}><Trash2 size={14} /> Xoá danh sách</button>
+        <button className="btn" disabled={!pending || !!loading} onClick={createAll}><FilePlus2 size={14} /> Lập tất cả ({pending})</button>
+        <button className="btn" disabled={(!cards.length && !loose.length && !problems.length) || !!loading}
+          onClick={() => { setCards([]); setLoose([]); setProblems([]); }}><Trash2 size={14} /> Xoá danh sách</button>
       </div>
-      <div className="split-fill page-pad" style={{ overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {!cards.length && (
-          <div className="muted pad" style={{ maxWidth: 820 }}>
-            Chọn một hoặc nhiều tệp XML hoá đơn điện tử nhà cung cấp gửi (tải từ email hoặc cổng tra cứu hoá đơn). Phần mềm đọc người bán, số hoá đơn, từng dòng hàng, thuế suất,
-            tự nhận nhà cung cấp theo mã số thuế (chưa có thì tạo mới), ghép mặt hàng theo lần nhập trước / mã hàng / tên hàng, báo hoá đơn đã nhập, rồi lập hoá đơn mua.
+      <div className={'split-fill page-pad pinv-body' + (drag ? ' is-drag' : '')} {...dropProps}>
+        {!cards.length && !loose.length && (
+          <div className="muted pad" style={{ maxWidth: 860 }}>
+            Chọn hoặc <b>kéo thả</b> vào đây các tệp hoá đơn nhà cung cấp gửi: tệp <b>XML</b> hoá đơn điện tử, kèm bản <b>PDF</b> nếu có, hoặc cả gói <b>ZIP</b>{' '}
+            (tải từ email / cổng tra cứu hoá đơn — ZIP trong ZIP, chia thư mục đều được). Phần mềm đọc người bán, số hoá đơn, từng dòng hàng, thuế suất, tự nhận nhà cung cấp
+            theo mã số thuế (chưa có thì tạo mới), ghép mặt hàng theo lần nhập trước / mã hàng / tên hàng, báo hoá đơn đã nhập, rồi lập hoá đơn mua.
+            <br />Tệp XML gốc và PDF cùng hoá đơn (cùng tên, có số hoá đơn trong tên, hoặc cùng thư mục) tự <b>đính kèm vào chứng từ</b>; PDF chưa rõ thuộc hoá đơn nào thì bạn chọn.
+          </div>
+        )}
+        {problems.length > 0 && (
+          <details className="pinv-problems">
+            <summary><AlertTriangle size={14} /> {problems.length} tệp bỏ qua / không đọc được</summary>
+            <ul>{problems.map((p, k) => <li key={k}><span className="pinv-path">{p.path}</span> — {p.reason}</li>)}</ul>
+          </details>
+        )}
+        {loose.length > 0 && (
+          <div className="pinv-loose">
+            <div className="pinv-loose-head">
+              <Paperclip size={15} /> <b>{loose.length} tệp chưa gắn với hoá đơn</b>
+              <span className="muted small">— bấm tên để xem, chọn hoá đơn cần đính kèm; không chọn thì tệp không được lưu.</span>
+            </div>
+            <ul className="att-list">
+              {loose.map((f, k) => (
+                <li key={f.token} className="att-chip" title={f.path}>
+                  <button type="button" className="att-name" onClick={() => setView({ files: loose, index: k })}><TypeIcon name={f.name} /> <span>{f.name}</span></button>
+                  <span className="att-size">{fmtSize(f.size)}</span>
+                  <select className="inp inp-sm" value="" disabled={!open.length} aria-label={`Gắn ${f.name} vào hoá đơn`}
+                    onChange={(e) => e.target.value && assign(f.token, Number(e.target.value))}>
+                    <option value="">{open.length ? 'Gắn vào hoá đơn…' : '(chưa có hoá đơn)'}</option>
+                    {open.map(([c, i]) => (
+                      <option key={i} value={i}>{c.data.invoice.series}-{c.data.invoice.number} · {c.data.invoice.seller_name}</option>
+                    ))}
+                  </select>
+                  <button type="button" className="icon-btn" title="Bỏ tệp" aria-label={`Bỏ ${f.name}`} onClick={() => setLoose((l) => l.filter((x) => x.token !== f.token))}>
+                    <X size={13} />
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
         {cards.map((c, i) => {
@@ -123,7 +294,7 @@ export function PurchaseXmlScreen() {
                 {c.done ? (
                   <button type="button" className="link-btn" onClick={() => openTradeVoucher('MH', c.done!.voucher_id)}><CheckCircle2 size={14} /> Đã lập {c.done.voucher_no}</button>
                 ) : (
-                  <button className="btn btn-primary btn-sm" disabled={c.busy || !!c.data.duplicate || !can('voucher.edit')} onClick={() => create(i)}>
+                  <button className="btn btn-primary btn-sm" disabled={c.busy || !!c.data.duplicate || !canEdit} onClick={() => create(i)}>
                     <FilePlus2 size={13} /> Lập hoá đơn mua</button>
                 )}
               </div>
@@ -131,6 +302,30 @@ export function PurchaseXmlScreen() {
                 <div key={w} className={'check-strip ' + (w.startsWith('Hoá đơn này đã nhập') || w.startsWith('Mã số thuế người mua') ? 'err' : 'warn')}><AlertTriangle size={14} /> {w}</div>
               ))}
               {c.err && <div className="check-strip err"><AlertTriangle size={14} /> {c.err}</div>}
+              <div className="pinv-files">
+                <span className="pinv-files-label"><Paperclip size={14} />
+                  {c.done ? (c.done.attachments_added ? `Đã đính kèm ${c.done.attachments_added} tệp` : 'Không đính kèm tệp') : c.files.length ? 'Đính kèm vào chứng từ' : 'Chưa có tệp đính kèm'}
+                </span>
+                {c.files.length > 0 && (
+                  <ul className="att-list">
+                    {c.files.map((f, k) => (
+                      <li key={f.token} className={'att-chip' + (c.done ? ' is-done' : '')} title={f.path}>
+                        {c.done ? (
+                          <span className="att-name"><TypeIcon name={f.name} /> <span>{f.name}</span></span>
+                        ) : (
+                          <button type="button" className="att-name" onClick={() => setView({ files: c.files, index: k })}><TypeIcon name={f.name} /> <span>{f.name}</span></button>
+                        )}
+                        <span className="att-size">{fmtSize(f.size)}</span>
+                        {!c.done && (
+                          <button type="button" className="icon-btn" title="Bỏ khỏi hoá đơn này" aria-label={`Bỏ ${f.name} khỏi hoá đơn`} onClick={() => detach(i, f.token)}>
+                            <X size={13} />
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               <table className="plain-table" style={{ marginTop: 6 }}>
                 <thead><tr><th style={{ width: 36 }}>#</th><th>Hàng hoá, dịch vụ trên hoá đơn</th><th style={{ width: 60 }}>ĐVT</th><th className="num" style={{ width: 70 }}>SL</th>
                   <th className="num" style={{ width: 110 }}>Đơn giá</th><th className="num" style={{ width: 120 }}>Thành tiền</th><th style={{ width: 56 }}>Thuế</th>
@@ -170,6 +365,9 @@ export function PurchaseXmlScreen() {
           );
         })}
       </div>
+      {view && (
+        <AttachmentViewer files={view.files.map(asAttachment)} index={view.index} onIndex={(index) => setView({ ...view, index })} onClose={() => setView(null)} />
+      )}
     </div>
   );
 }

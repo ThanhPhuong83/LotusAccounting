@@ -891,3 +891,21 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .att-text { width: 100%; max-height: calc(100vh - 210px); overflow: auto; margin: 0; padding: 12px; background: var(--panel); border: 1px solid var(--border);
   border-radius: 6px; font-size: 12px; white-space: pre-wrap; word-break: break-all; align-self: stretch; }
 .att-noview { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--muted-strong); text-align: center; padding: 30px; }
+
+/* ---- Nhập hoá đơn mua từ XML / gói ZIP (ERP-PINV-ZIP) ---- */
+.pinv-body { overflow: auto; display: flex; flex-direction: column; gap: 12px; outline: 2px dashed transparent; outline-offset: -6px; transition: outline-color .15s, background .15s; }
+.pinv-body.is-drag { outline-color: var(--primary); background: var(--primary-soft); }
+.pinv-files { display: flex; align-items: flex-start; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.pinv-files-label { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; color: var(--muted-strong); font-size: 12.5px; white-space: nowrap; }
+.pinv-files-label > svg { color: var(--primary); }
+.pinv-files .att-list { flex: 1; min-width: 0; }
+.att-chip.is-done { background: var(--ok-bg); border-color: transparent; }
+.att-chip.is-done .att-name { cursor: default; }
+.att-chip .inp-sm { max-width: 260px; font-size: 12px; }
+.pinv-loose { flex-shrink: 0; padding: 8px 10px; border: 1px dashed var(--warn); border-radius: 8px; background: var(--warn-bg); display: flex; flex-direction: column; gap: 8px; }
+.pinv-loose-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pinv-loose-head > svg { color: var(--warn); }
+.pinv-problems { flex-shrink: 0; padding: 6px 10px; border-radius: 8px; background: var(--row-alt); font-size: 12.5px; }
+.pinv-problems summary { cursor: pointer; display: flex; align-items: center; gap: 6px; color: var(--warn); }
+.pinv-problems ul { margin: 6px 0 2px; padding-left: 22px; max-height: 180px; overflow: auto; }
+.pinv-path { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; word-break: break-all; }

@@ -15,7 +15,9 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
       kéo thả, tệp chờ khi lập mới, cột Tệp ở danh sách, quyền xoá (người tải / người ghi sổ), kỳ khoá chỉ xem, nằm trong CSDL → có trong sao lưu.
   - Còn: tệp chưa gắn cho đơn hàng / hợp đồng / tài sản (thêm cột khoá ngoại vào `attachments` khi cần); giấy thanh toán tạm ứng (màn riêng)
     chưa có khung tệp; chưa có báo cáo dung lượng tệp theo đơn vị trên giao diện.
-- [ ] ERP-PINV-ZIP (C3): nhập hoá đơn mua vào từ tệp ZIP (XML + PDF kèm theo chứng từ — sau C1).
+- [x] ERP-PINV-ZIP (C3, 09/12/2026): nhập gói hoá đơn mua ZIP / XML + PDF (071 giữ tạm) — giải nén an toàn (ZIP lồng, chặn ZIP bom), ghép PDF ↔ XML,
+      PDF chưa ghép tự chọn hoá đơn, XML gốc + PDF thành tệp đính kèm hoá đơn mua khi lập.
+  - Còn: gói > 25 MB phải chia nhỏ (giới hạn nginx); chưa đọc PDF để tìm số hoá đơn bên trong (chỉ theo tên / thư mục); chưa nhận tệp RAR / 7z.
 - [ ] ERP-GAPS (A1–A5): tỷ giá ghi sổ tính lại khi xoá / huỷ; CP về sau cho dòng FIFO đã trả lại một phần; khấu trừ TTĐB nguyên liệu
       tự lên 01/TTĐB; lãi phạt trên lãi quá hạn; nhắc nợ 1388 / 136 / trả trước 331.
 - [ ] ERP-CAMT053 (C2): sao kê ngân hàng camt.053 (ISO 20022). ERP-FORECAST-TAX (C4): dự báo dòng tiền thêm thuế phải nộp kỳ tới.
