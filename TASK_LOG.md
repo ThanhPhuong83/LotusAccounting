@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — Lưu chứng từ trong lúc đang tính lại giá xuất / tỷ giá ghi sổ không bị mất dấu "cần tính lại" (B2 còn, A1)
+- Lỗi (tái hiện bằng t097 trên bản cũ): "Tính giá xuất kho" là giao dịch dài, đọc dấu `cost_recalc_state.dirty_from` ở cuối rồi chuyển dấu nằm trong khoảng
+  vừa tính sang sau khoảng. Phiếu mua lùi ngày 15/01 lưu trong lúc phiên tính 01–03 đang chạy (đã qua tháng 1): trigger bỏ qua vì dấu cũ 06/01 đã sớm hơn
+  → phiên tính xoá dấu (01/04) dù giá vốn HĐ 10/01 vẫn theo bình quân chưa gồm lô 15/01 (1.018.182 thay vì 1.325.000) — kiểm tra trước khoá sổ báo đạt sai.
+  "Tính lại tỷ giá ghi sổ" (so-và-ghi `dirty_from`) cùng lỗi khi chứng từ đổi có ngày ≥ dấu cũ hoặc chưa commit lúc phiên tính ghi dấu; xem trước còn
+  xoá dấu SAU khi đã nhả khoá.
+- Migration `077_recalc_concurrent_changes.sql`: `conc_seq` / `conc_from` cho `cost_recalc_state` và `fx_book_state`; bảng `cost_recalc_pending` /
+  `fx_book_pending` + constraint trigger hoãn (deferred) áp dòng chờ lúc giao dịch lưu commit (dirty_from = min, conc_seq + 1, conc_from = min);
+  `mark_cost_dirty` / `mark_fx_book_dirty` lấy khoá advisory chia sẻ (77001 / 77002, id đơn vị): được → như cũ; không được (đang có phiên tính) → ghi dòng
+  chờ. Không giữ khoá dòng trạng thái suốt giao dịch lưu → không deadlock với phiên tính.
+- `Infrastructure/RecalcLock`: phiên tính giữ khoá riêng; đã có phiên tính khác → 409 "Đang có người tính…"; chỉ có giao dịch lưu đang giữ khoá chia sẻ →
+  chờ chúng commit (phiên tính thấy đủ dữ liệu). `TradeService.RecalcCostAsync`: đọc conc_seq đầu phiên; cuối phiên "for update", conc_seq đổi → dấu
+  = min(DirtyAfterRecalc, conc_from) (`CloseCheckRules.WithConcurrent`), trả `changed_from`, ghi nhật ký. `FxBookEndpoints`: khoá mới thay khoá
+  hashtext cũ; xem trước tính trong savepoint rồi huỷ, ghi dấu khi vẫn giữ khoá (trước: rollback rồi mới xoá dấu); `Result.ChangedFrom`.
+- Web: Tính giá xuất kho / hộp thoại Tính lại tỷ giá ghi sổ báo "có chứng từ thay đổi trong lúc đang tính từ ngày … — cần tính lại".
+- Kiểm thử: `dotnet test` 459/459 (+ `PeriodCloseCheckTests.Changes_saved_while_recalculating_keep_the_dirty_mark`); `npx tsc -b` sạch; live
+  `tests/live/t097.py` mới (17 kiểm tra — psql giữ khoá dòng chứng từ cuối khoảng để phiên tính dừng giữa chừng, lưu chứng từ lùi ngày trong lúc đó:
+  dấu giữ 15/01 / 07/03, `changed_from`, lần tính thứ hai 409, lưu không phải chờ, tính lại hết dấu, không còn dòng chờ; `T097_SECOND=0` để tái hiện
+  trên bản cũ) đạt; hồi quy t087, t090, t084, t091, t009 đạt; đã dọn về mốc (t087 dọn tay — không xoá nhật ký).
+
 ## 2026-12-09 — Claude — C4: dự báo dòng tiền thêm thuế các kỳ chưa phát sinh (ERP-FORECAST-TAX)
 - `Domain/TaxForecast.cs` (mới, thuần): `NetVat` — kỳ GTGT chưa có bút toán khấu trừ (KT) trừ thuế đầu vào còn trên TK 133 tại cuối kỳ (kỳ đang mở: đến
   ngày xem), xét theo thứ tự kỳ, phần đầu vào đã dùng cho kỳ trước không dùng lại; kỳ đã KT giữ nguyên. `History` — tối đa 3 kỳ đã kết thúc gần nhất,

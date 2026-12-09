@@ -10,7 +10,8 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-CLOSE-CHECK (B2, 09/12/2026): kiểm tra trước khi khoá kỳ — chứng từ nháp, giá xuất chưa tính lại (trigger 069), tồn âm / còn giá trị,
       tồn kho lệch 152/153/155/156, công nợ không gắn đối tượng, nghiệp vụ cuối kỳ chưa làm / đã cũ, giá thành, bất thường, tháng trước chưa khoá;
       hộp thoại trước khi khoá (mức cao phải xác nhận), nhật ký ghi mục chưa đạt.
-  - Còn: lưu chứng từ kho trong lúc đang tính giá xuất (giao dịch dài) có thể bị xoá cờ "cần tính lại" — tính lại lần nữa nếu có người sửa kho lúc đó.
+  - ~~Còn: lưu chứng từ kho trong lúc đang tính giá xuất có thể bị xoá cờ "cần tính lại"~~ → xong 09/12/2026 (077, cả tỷ giá ghi sổ). Còn: phiên tính dài
+    vẫn giữ khoá dòng các chứng từ đã ghi lại → sửa đúng chứng từ đó phải chờ phiên tính xong (lưu chứng từ mới không phải chờ).
 - [x] ERP-ATTACH (C1, 09/12/2026): đính kèm tệp chứng từ (070) — PDF / ảnh / XML / Office / ZIP ≤ 10 MB, kiểm chữ ký tệp, xem PDF / ảnh / XML,
       kéo thả, tệp chờ khi lập mới, cột Tệp ở danh sách, quyền xoá (người tải / người ghi sổ), kỳ khoá chỉ xem, nằm trong CSDL → có trong sao lưu.
   - Còn: tệp chưa gắn cho đơn hàng / hợp đồng / tài sản (thêm cột khoá ngoại vào `attachments` khi cần); giấy thanh toán tạm ứng (màn riêng)

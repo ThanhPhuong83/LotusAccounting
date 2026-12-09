@@ -25,14 +25,9 @@ public static class FxBookEndpoints
         {
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
+            // Xem trước: phần tính chạy trong savepoint rồi huỷ (trong RecalcAsync); giao dịch vẫn commit để ghi trạng thái "cần tính lại".
             var r = await RecalcAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), i.From.Date, i.To?.Date, i.Apply);
-            if (i.Apply) await tx.CommitAsync();
-            else
-            {
-                await tx.RollbackAsync();
-                // Xem trước không có gì thay đổi: các chứng từ đã đúng — bỏ dấu "cần tính lại" (không phải bấm Tính lại khi không có gì để tính).
-                if (r.Changed.Count == 0) await ClearDirtyAsync(conn, null, ctx.CompanyId(), ctx.UserId(), r.DirtyFrom, i.From.Date, i.To?.Date);
-            }
+            await tx.CommitAsync();
             return Results.Ok(r);
         }).RequirePerm(Perm.VoucherPost);
 
@@ -49,18 +44,23 @@ public static class FxBookEndpoints
         }).RequirePerm(Perm.VoucherView);
     }
 
-    /// <summary>Đã tính lại [from .. to]: dấu "cần tính lại" nằm trong khoảng thì chuyển sang sau khoảng (hoặc xoá). Chỉ ghi nếu dấu chưa bị đổi từ lúc đọc.</summary>
-    private static async Task ClearDirtyAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, int userId, DateTime? seen, DateTime from, DateTime? to)
+    /// <summary>
+    /// Đã tính lại [from .. to] (vẫn giữ khoá phiên tính): dấu "cần tính lại" lúc bắt đầu (<paramref name="seen"/>) nằm trong khoảng thì chuyển sang sau
+    /// khoảng (hoặc xoá). Có chứng từ ngoại tệ đổi trong lúc tính (conc_seq khác <paramref name="seq0"/>) → dấu không muộn hơn ngày đổi sớm nhất.
+    /// Trả ngày đổi sớm nhất đó (null = không có).
+    /// </summary>
+    private static async Task<DateTime?> ClearDirtyAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, DateTime? seen, long seq0,
+        DateTime from, DateTime? to)
     {
+        await conn.ExecuteAsync("insert into fx_book_state(company_id) values (@companyId) on conflict do nothing", new { companyId }, tx);
+        var s = await conn.QuerySingleAsync<(long Seq, DateTime? ConcFrom)>(
+            "select conc_seq, conc_from::timestamp from fx_book_state where company_id = @companyId for update", new { companyId }, tx);
+        var changedFrom = s.Seq != seq0 ? s.ConcFrom : null;
+        var next = CloseCheckRules.WithConcurrent(FxBookRules.DirtyAfterRecalc(seen, from, to), changedFrom);
         await conn.ExecuteAsync("""
-            insert into fx_book_state(company_id, recalc_at, recalc_by) values (@companyId, now(), @userId)
-            on conflict (company_id) do update set recalc_at = now(), recalc_by = @userId
-            """, new { companyId, userId }, tx);
-        var next = FxBookRules.DirtyAfterRecalc(seen, from, to);
-        if (next != seen)
-            await conn.ExecuteAsync(
-                "update fx_book_state set dirty_from = @next::date where company_id = @companyId and dirty_from is not distinct from @seen::date",
-                new { companyId, next, seen }, tx);
+            update fx_book_state set dirty_from = @next::date, recalc_at = now(), recalc_by = @userId, conc_from = null where company_id = @companyId
+            """, new { companyId, next, userId }, tx);
+        return changedFrom;
     }
 
     public sealed record Change(long VoucherId, string VoucherType, string VoucherNo, DateTime PostingDate, string Currency, string Status,
@@ -69,8 +69,9 @@ public static class FxBookEndpoints
     public sealed record Skip(long VoucherId, string VoucherType, string VoucherNo, DateTime PostingDate, string Reason);
 
     /// <param name="DirtyFrom">"Cần tính lại từ ngày" trước lần tính này.</param>
+    /// <param name="ChangedFrom">Có chứng từ ngoại tệ đổi trong lúc đang tính (từ ngày này) — kết quả có thể chưa gồm chúng, dấu "cần tính lại" giữ lại.</param>
     public sealed record Result(DateTime From, DateTime? To, bool Apply, int Checked, List<Change> Changed, List<Skip> Skipped, List<string> Revaluations,
-        DateTime? DirtyFrom);
+        DateTime? DirtyFrom, DateTime? ChangedFrom = null);
 
     private sealed record Cand(long Id, string VoucherType, string VoucherNo, DateTime PostingDate, string Currency, decimal ExchangeRate, string Status,
         long? ReversalOf, long? ReversalId);
@@ -84,10 +85,15 @@ public static class FxBookEndpoints
         if ((await SystemExtraEndpoints.SettingsAsync(conn, companyId)).FxRateMode != "book")
             throw new ErpException("Đơn vị đang dùng tỷ giá giao dịch (Tuỳ chọn đơn vị › Ngoại tệ) — không có gì để tính lại.");
         if (to is DateTime t && t < from) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
-        await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('fxbook:' || @companyId))", new { companyId }, tx);
-        // Sổ cái ghi lại trong lần tính này không đánh dấu "cần tính lại" (trigger 072).
+        // Một phiên tính mỗi đơn vị; chứng từ ngoại tệ lưu trong lúc tính được ghi nhận (077) để không bị xoá dấu "cần tính lại".
+        await RecalcLock.AcquireAsync(conn, tx, RecalcLock.FxBook, companyId,
+            "Đang có người tính lại tỷ giá ghi sổ của đơn vị này — chờ tính xong rồi thử lại.");
+        var (dirtyFrom, seq0) = await conn.QuerySingleOrDefaultAsync<(DateTime? Dirty, long Seq)>(
+            "select dirty_from::timestamp, conc_seq from fx_book_state where company_id = @companyId", new { companyId }, tx);
+        // Xem trước: tính trong savepoint rồi huỷ — khoá phiên tính vẫn giữ đến lúc ghi trạng thái.
+        if (!apply) await tx.SaveAsync("fx_preview");
+        // Sổ cái ghi lại trong lần tính này không đánh dấu "cần tính lại" (trigger 072); huỷ savepoint thì thiết lập cũng huỷ theo.
         await conn.ExecuteAsync("select set_config('erp.fx_recalc', 'on', true)", transaction: tx);
-        var dirtyFrom = await conn.ExecuteScalarAsync<DateTime?>("select dirty_from::timestamp from fx_book_state where company_id = @companyId", new { companyId }, tx);
 
         var system = VoucherTypes.All.Where(x => x.System).Select(x => x.Code).ToArray();
         var cands = (await conn.QueryAsync<Cand>("""
@@ -240,7 +246,14 @@ public static class FxBookEndpoints
         if (apply && changed.Count > 0)
             await Audit.WriteAsync(conn, tx, companyId, userId, "fx-book-recalc", "company", companyId,
                 $"Tính lại tỷ giá ghi sổ từ {from:dd'/'MM'/'yyyy}: {changed.Count}/{checkedCount} chứng từ thay đổi");
-        if (apply) await ClearDirtyAsync(conn, tx, companyId, userId, dirtyFrom, from, to);
-        return new Result(from, to, apply, checkedCount, changed, skipped, changed.Count > 0 ? reval : [], dirtyFrom);
+        DateTime? changedFrom = null;
+        if (apply) changedFrom = await ClearDirtyAsync(conn, tx, companyId, userId, dirtyFrom, seq0, from, to);
+        else
+        {
+            await tx.RollbackAsync("fx_preview");
+            // Xem trước không có gì thay đổi: các chứng từ đã đúng — bỏ dấu "cần tính lại" (không phải bấm Tính lại khi không có gì để tính).
+            if (changed.Count == 0) changedFrom = await ClearDirtyAsync(conn, tx, companyId, userId, dirtyFrom, seq0, from, to);
+        }
+        return new Result(from, to, apply, checkedCount, changed, skipped, changed.Count > 0 ? reval : [], dirtyFrom, changedFrom);
     }
 }

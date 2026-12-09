@@ -72,6 +72,13 @@ public static class CloseCheckRules
     public static DateTime? DirtyAfterRecalc(DateTime? dirty, DateTime first, DateTime lastEnd)
         => dirty is { } d && d.Date >= first.Date && d.Date <= lastEnd.Date ? lastEnd.Date.AddDays(1) : dirty;
 
+    /// <summary>
+    /// Có chứng từ đổi trong lúc đang tính lại (từ ngày <paramref name="concurrentFrom"/>): phiên tính có thể chưa thấy dữ liệu đó → dấu "cần tính lại"
+    /// không được muộn hơn ngày đó (dùng cho cả giá xuất kho và tỷ giá ghi sổ).
+    /// </summary>
+    public static DateTime? WithConcurrent(DateTime? next, DateTime? concurrentFrom)
+        => concurrentFrom is { } c && (next is not { } n || c.Date < n.Date) ? c.Date : next;
+
     public static List<CloseCheckItem> Evaluate(CloseCheckFacts f)
     {
         var monthStart = new DateTime(f.Year, f.Month, 1);

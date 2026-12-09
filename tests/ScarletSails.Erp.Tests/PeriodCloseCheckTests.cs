@@ -38,6 +38,23 @@ public class PeriodCloseCheckTests
     }
 
     [Fact]
+    public void Changes_saved_while_recalculating_keep_the_dirty_mark()
+    {
+        var first = new DateTime(2026, 1, 1);
+        var lastEnd = new DateTime(2026, 3, 31);
+        // Không có thay đổi đồng thời: như cũ.
+        Assert.Equal(new DateTime(2026, 4, 1), CloseCheckRules.WithConcurrent(CloseCheckRules.DirtyAfterRecalc(new DateTime(2026, 1, 6), first, lastEnd), null));
+        Assert.Null(CloseCheckRules.WithConcurrent(null, null));
+        // Phiếu mua lùi ngày 15/01 lưu trong lúc tính tháng 01–03: dấu giữ từ 15/01 (trước đây bị chuyển sang 01/04).
+        Assert.Equal(new DateTime(2026, 1, 15),
+            CloseCheckRules.WithConcurrent(CloseCheckRules.DirtyAfterRecalc(new DateTime(2026, 1, 6), first, lastEnd), new DateTime(2026, 1, 15, 13, 5, 0)));
+        // Tính lại tỷ giá đến hết (dấu xoá hẳn) mà có chứng từ đổi trong lúc tính → dấu = ngày đó.
+        Assert.Equal(new DateTime(2026, 3, 7), CloseCheckRules.WithConcurrent(null, new DateTime(2026, 3, 7)));
+        // Thay đổi đồng thời muộn hơn dấu còn lại (trước khoảng tính): giữ dấu sớm hơn.
+        Assert.Equal(new DateTime(2025, 12, 20), CloseCheckRules.WithConcurrent(new DateTime(2025, 12, 20), new DateTime(2026, 2, 1)));
+    }
+
+    [Fact]
     public void Clean_month_passes_every_check()
     {
         var items = CloseCheckRules.Evaluate(Clean());

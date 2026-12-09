@@ -484,7 +484,7 @@ export function RecalcCostScreen() {
   const [from, setFrom] = useState<string | null>(isoMonthStart());
   const [to, setTo] = useState<string | null>(isoMonthEnd());
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ months: number; vouchers: number; items: number; at: string } | null>(null);
+  const [result, setResult] = useState<{ months: number; vouchers: number; items: number; changed_from: string | null; at: string } | null>(null);
   const canRun = can('voucher.post');
 
   async function runIt() {
@@ -492,10 +492,11 @@ export function RecalcCostScreen() {
     if (!(await confirmDialog(<>Tính lại giá xuất kho bình quân từ tháng <b>{from.slice(5, 7)}/{from.slice(0, 4)}</b> đến <b>{to.slice(5, 7)}/{to.slice(0, 4)}</b>? Giá vốn và bút toán của các chứng từ xuất đã ghi sổ sẽ được cập nhật.</>, { okText: 'Tính giá' }))) return;
     setBusy(true);
     try {
-      const r = await post<{ months: number; vouchers: number; items: number }>('/inventory/recalc-cost', { from, to });
+      const r = await post<{ months: number; vouchers: number; items: number; changed_from: string | null }>('/inventory/recalc-cost', { from, to });
       setResult({ ...r, at: new Date().toISOString() });
       invalidate();
-      toast('Đã tính giá xuất kho.');
+      if (r.changed_from) toast(`Đã tính giá, nhưng có chứng từ kho thay đổi trong lúc tính (từ ${fmtDate(r.changed_from)}) — cần tính lại.`, 'error');
+      else toast('Đã tính giá xuất kho.');
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -526,6 +527,12 @@ export function RecalcCostScreen() {
           <div className="check-strip ok">
             Đã tính {result.months} tháng · cập nhật {result.vouchers} chứng từ · {result.items} mặt hàng — lúc {new Date(result.at).toLocaleTimeString('vi-VN')}.
             <button className="link-btn" onClick={() => drillTo('inventory/stock-summary', {})}>Xem nhập xuất tồn</button>
+          </div>
+        )}
+        {result?.changed_from && (
+          <div className="check-strip warn">
+            Trong lúc đang tính có chứng từ kho được lưu / sửa / xoá từ ngày <b>{fmtDate(result.changed_from)}</b> — giá xuất có thể chưa gồm chúng.
+            Bấm <b>Tính giá</b> lại (từ tháng đó) khi không còn ai đang nhập kho.
           </div>
         )}
       </div>

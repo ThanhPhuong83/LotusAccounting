@@ -17,6 +17,8 @@ type Change = {
 type Skip = { voucher_id: number; voucher_type: string; voucher_no: string; posting_date: string; reason: string };
 type Result = {
   from: string; to: string | null; apply: boolean; checked: number; changed: Change[]; skipped: Skip[]; revaluations: string[]; dirty_from: string | null;
+  /** Có chứng từ ngoại tệ đổi trong lúc đang tính (từ ngày này) — dấu "cần tính lại" giữ lại. */
+  changed_from?: string | null;
 };
 /** Dấu "cần tính lại từ ngày" (CSDL tự đặt khi bút toán ngoại tệ đổi trước chứng từ ngoại tệ sau) + lần tính lại gần nhất. */
 export type FxBookState = { mode: string; dirty_from: string | null; recalc_at: string | null; recalc_by_name: string | null };
@@ -52,6 +54,7 @@ export function FxBookRecalcDialog({ from: initFrom, autoPreview, onClose, onDon
         toast(r.changed.length ? `Đã tính lại ${r.changed.length} chứng từ.` : 'Không chứng từ nào thay đổi.');
         onDone?.();
       }
+      if (r.changed_from) toast(`Có chứng từ ngoại tệ thay đổi trong lúc đang tính (từ ${fmtDate(r.changed_from)}) — cần tính lại.`, 'error');
     } catch (e) {
       setErr(errorText(e));
     } finally {
@@ -90,6 +93,12 @@ export function FxBookRecalcDialog({ from: initFrom, autoPreview, onClose, onDon
         trả nợ phải trả theo tỷ giá ghi sổ tại thời điểm đó, lập lại dòng chênh lệch 515 / 635 và ghi lại sổ cái. Dùng sau khi sửa, xoá hoặc thêm chứng từ ngoại tệ
         có ngày cũ. Kỳ đã khoá sổ không tính lại.
       </p>
+      {res?.changed_from && (
+        <div className="check-strip warn">
+          Trong lúc đang tính có chứng từ ngoại tệ được lưu / sửa / xoá từ ngày <b>{fmtDate(res.changed_from)}</b> — kết quả có thể chưa gồm chúng,
+          vẫn cần tính lại từ ngày đó.
+        </div>
+      )}
       {res && (
         <>
           <div style={{ margin: '8px 0' }}>

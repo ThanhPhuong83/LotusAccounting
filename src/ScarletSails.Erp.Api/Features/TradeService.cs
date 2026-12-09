@@ -40,7 +40,8 @@ public sealed record TradeInput(
 /// <summary>Chi phí mua (VND) phân bổ vào giá kho: của hoá đơn mua (TK riêng), hoặc chứng từ chi phí mua về sau (có thuế suất).</summary>
 public sealed record TradeCostInput(string? Description, string? Account, int? PartnerId, decimal Amount, decimal? VatRate = null);
 
-public sealed record RecalcResult(int Months, int Vouchers, int Items);
+/// <param name="ChangedFrom">Có chứng từ kho lưu / sửa / xoá trong lúc đang tính (từ ngày này) — kết quả có thể chưa gồm chúng, cần tính lại.</param>
+public sealed record RecalcResult(int Months, int Vouchers, int Items, DateTime? ChangedFrom = null);
 
 /// <summary>
 /// Chứng từ mua, bán, kho. Lưu dòng hàng → tính giá vốn → sinh bút toán (voucher_lines)
@@ -176,6 +177,10 @@ public sealed class TradeService(Db db)
 
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        // Một phiên tính mỗi đơn vị; chứng từ kho lưu trong lúc tính được ghi nhận (077) để không bị xoá dấu "cần tính lại".
+        await RecalcLock.AcquireAsync(conn, tx, RecalcLock.Cost, companyId,
+            "Đang có người tính giá xuất kho của đơn vị này — chờ tính xong rồi thử lại.");
+        var seq0 = await conn.ExecuteScalarAsync<long?>("select conc_seq from cost_recalc_state where company_id = @companyId", new { companyId }, tx) ?? 0;
         // Dòng kho ghi lại khi tính giá không đánh dấu "cần tính lại" (trigger 069 bỏ qua trong giao dịch này).
         await conn.ExecuteAsync("select set_config('erp.cost_recalc', 'on', true)", transaction: tx);
         var startDate = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }, tx);
@@ -238,19 +243,23 @@ public sealed class TradeService(Db db)
             }
         }
         // Trạng thái cho kiểm tra trước khi khoá sổ: các tháng vừa tính xong không còn "cần tính lại".
+        // Chứng từ kho đổi trong lúc tính (conc_seq tăng — dòng chờ 077 đã commit; giao dịch đang áp dòng chờ thì "for update" chờ nó xong):
+        // dấu không được muộn hơn ngày đổi sớm nhất. Giao dịch commit sau phiên này áp dòng chờ lên trạng thái mới.
         var lastEnd = last.AddMonths(1).AddDays(-1);
-        var dirty = await conn.ExecuteScalarAsync<DateTime?>(
-            "select dirty_from::timestamp from cost_recalc_state where company_id = @companyId for update", new { companyId }, tx);
+        await conn.ExecuteAsync("insert into cost_recalc_state(company_id) values (@companyId) on conflict do nothing", new { companyId }, tx);
+        var s = await conn.QuerySingleAsync<(DateTime? Dirty, long Seq, DateTime? ConcFrom)>(
+            "select dirty_from::timestamp, conc_seq, conc_from::timestamp from cost_recalc_state where company_id = @companyId for update", new { companyId }, tx);
+        var changedFrom = s.Seq != seq0 ? s.ConcFrom : null;
+        var next = CloseCheckRules.WithConcurrent(CloseCheckRules.DirtyAfterRecalc(s.Dirty, first, lastEnd), changedFrom);
         await conn.ExecuteAsync("""
-            insert into cost_recalc_state(company_id, dirty_from, recalc_at, recalc_by, recalc_to)
-            values (@companyId, @next::date, now(), @userId, @lastEnd::date)
-            on conflict (company_id) do update
-            set dirty_from = excluded.dirty_from, recalc_at = excluded.recalc_at, recalc_by = excluded.recalc_by, recalc_to = excluded.recalc_to
-            """, new { companyId, next = CloseCheckRules.DirtyAfterRecalc(dirty, first, lastEnd), userId, lastEnd }, tx);
+            update cost_recalc_state set dirty_from = @next::date, recalc_at = now(), recalc_by = @userId, recalc_to = @lastEnd::date, conc_from = null
+            where company_id = @companyId
+            """, new { companyId, next, userId, lastEnd }, tx);
         await Audit.WriteAsync(conn, tx, companyId, userId, "recalc-cost", "inventory", null,
-            $"{first:MM'/'yyyy}-{last:MM'/'yyyy}: {vouchers} chứng từ");
+            $"{first:MM'/'yyyy}-{last:MM'/'yyyy}: {vouchers} chứng từ"
+            + (changedFrom is DateTime cf ? $"; có chứng từ kho đổi trong lúc tính (từ {cf:dd'/'MM'/'yyyy}) — cần tính lại" : ""));
         await tx.CommitAsync();
-        return new RecalcResult(months, vouchers, items.Count);
+        return new RecalcResult(months, vouchers, items.Count, changedFrom);
     }
 
     /// <summary>Đơn vị chọn tính giá xuất kho theo từng kho (bình quân / nhập trước xuất trước riêng mỗi kho).</summary>

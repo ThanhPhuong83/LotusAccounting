@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-09 — Sửa: lưu chứng từ trong lúc đang tính giá xuất / tỷ giá ghi sổ
+- Trước đây nếu có người lưu, sửa hoặc xoá chứng từ kho (hoặc chứng từ ngoại tệ) có ngày cũ **trong lúc** người khác đang bấm **Tính giá xuất kho**
+  (hoặc **Tính lại tỷ giá ghi sổ**), dấu "cần tính lại" có thể bị xoá dù kết quả tính chưa gồm chứng từ đó — kiểm tra trước khi khoá sổ báo đạt sai.
+  Nay dấu được giữ lại từ ngày chứng từ thay đổi, màn tính báo "có chứng từ thay đổi trong lúc đang tính — cần tính lại".
+- Hai người cùng bấm tính cho một đơn vị: người sau nhận thông báo "Đang có người tính…" thay vì chờ lâu rồi lỗi.
+
 ## 2026-12-09 — Dự báo dòng tiền có thuế các kỳ tới
 - **Dự báo dòng tiền** có thêm dòng **Nộp thuế ước tính (kỳ đang mở, kỳ sau)**: thuế GTGT, TNDN, TNCN, TTĐB, bảo vệ môi trường, tài nguyên của tháng / quý
   đang mở và các kỳ sau (có hạn nộp trong khoảng dự báo) ước tính bằng **bình quân 3 kỳ đã kết thúc gần nhất** trừ số đã ghi nhận của kỳ; TNDN quý đã

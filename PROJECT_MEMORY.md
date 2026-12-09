@@ -311,8 +311,8 @@
   mua / bán giữ theo dòng hàng.
 - Dấu cần tính lại tỷ giá ghi sổ (072): trigger trên ledger_entries (dòng currency <> 'VND') / opening_balances ngoại tệ gọi mark_fx_book_dirty → fx_book_state.
   dirty_from (giữ ngày nhỏ nhất). Mã tự ghi lại sổ cái ngoại tệ mà không làm đổi số dư (như /fx-book/recalc) đặt set_config('erp.fx_recalc', 'on', true)
-  trong giao dịch. Xoá dấu CHỈ ở /fx-book/recalc (thật, hoặc xem trước không có gì đổi) qua ClearDirtyAsync so dirty_from đã đọc lúc đầu — không xoá
-  dấu ở chỗ khác. Số dư tỷ giá ghi sổ không tính bút toán huỷ của chính chứng từ (ApplyBookRatesAsync).
+  trong giao dịch. Xoá dấu CHỈ ở /fx-book/recalc (thật, hoặc xem trước không có gì đổi — xem trước tính trong savepoint, ghi dấu khi còn giữ khoá)
+  qua ClearDirtyAsync — không xoá dấu ở chỗ khác. Thay đổi đồng thời: xem mục khoá phiên tính lại (077) dưới đây. Số dư tỷ giá ghi sổ không tính bút toán huỷ của chính chứng từ (ApplyBookRatesAsync).
 - Sao kê MT940: /bank-statements/import phân loại theo đuôi tệp — .xlsx / .xlsm → Excel, còn lại đọc chữ UTF-8 → Mt940 (Domain/Mt940.cs). Ngày giao dịch =
   ngày ghi sổ (MMDD) nếu có. camt.053 / .052 / .054 (Domain/Camt053.cs, C2): đầu tệp là XML có BkToCstmr… → đọc byte (giữ khai báo encoding),
   cấm DTD; trả cùng record Mt940.Statement / Line (một sao kê mỗi tài khoản). Thêm định dạng mới thì thêm nhánh trước Mt940.Looks.
@@ -448,6 +448,10 @@
   (mức high / warn / info / ok, `Route` = khoá màn trong registry web). Khoá sổ không chặn ở máy chủ — chỉ ghi tóm tắt vào nhật ký; web bắt xác nhận khi còn mức cao.
 - "Giá xuất cần tính lại" do trigger 069 trên `stock_entries` / `item_openings` / `items.cost_method` / `companies.cost_by_warehouse` ghi vào
   `cost_recalc_state.dirty_from` (ngày sớm nhất); tính giá xuất đặt `erp.cost_recalc` để bỏ qua rồi cập nhật bằng `CloseCheckRules.DirtyAfterRecalc`.
+- Khoá phiên tính lại (077): phiên tính dài theo dấu "cần tính lại" giữ `RecalcLock.AcquireAsync(kind, companyId)` (advisory 2 số: 77001 giá xuất,
+  77002 tỷ giá ghi sổ — số phải khớp hàm SQL) NGAY đầu giao dịch, đọc `conc_seq`; cuối phiên `insert … on conflict do nothing` + `select … for update`,
+  conc_seq đổi → `CloseCheckRules.WithConcurrent(next, conc_from)`, đặt conc_from = null. Hàm mark_* lấy khoá chia sẻ: không được → ghi *_pending,
+  constraint trigger hoãn áp lúc commit (không giữ khoá dòng trạng thái lâu — tránh deadlock). Thêm loại "cần tính lại" mới thì làm cùng mẫu này.
 - Trạng thái nghiệp vụ cuối kỳ dạng có kiểu: `PeriodEndService.JobStatesAsync`.
 
 ## Tệp đính kèm (09/12/2026)
