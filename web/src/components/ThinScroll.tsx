@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 
-const KNOB = 22;
 const PAD = 6;
 
 /**
  * Vùng cuộn dọc có thanh cuộn mảnh: một vạch kẻ (phần đã cuộn qua tô đậm) và một núm tròn kéo lên xuống.
  * Lăn chuột / cảm ứng vẫn cuộn như thường; bấm lên vạch để nhảy tới vị trí; núm nhận phím ↑ ↓ PageUp PageDown Home End.
  */
-export function ThinScroll({ className, viewClassName, label, mark, children }: {
+export function ThinScroll({ className, viewClassName, label, mark, knob: KNOB = 22, children }: {
   className?: string;
   viewClassName?: string;
   label: string;
   mark?: ReactNode;
+  /** Đường kính núm (px). */
+  knob?: number;
   children: ReactNode;
 }) {
   const id = useId();
@@ -30,7 +31,7 @@ export function ThinScroll({ className, viewClassName, label, mark, children }: 
       const n = { show: max > 1, pos: ratio * track, track, pct: Math.round(ratio * 100) };
       return o.show === n.show && o.pos === n.pos && o.track === n.track ? o : n;
     });
-  }, []);
+  }, [KNOB]);
 
   useEffect(() => {
     measure();
@@ -89,7 +90,7 @@ export function ThinScroll({ className, viewClassName, label, mark, children }: 
           <button
             type="button"
             className="tscroll-knob"
-            style={{ top: PAD + m.pos }}
+            style={{ top: PAD + m.pos, width: KNOB, height: KNOB, marginLeft: -KNOB / 2 }}
             role="scrollbar"
             aria-controls={id}
             aria-orientation="vertical"

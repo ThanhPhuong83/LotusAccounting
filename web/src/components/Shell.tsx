@@ -166,17 +166,19 @@ export function Shell() {
       <TopBar onSearch={() => setPaletteOpen(true)} onCompanyChanged={() => setCompanyVer((v) => v + 1)} />
       <div className="main">
         <nav className="rail" aria-label="Phân hệ">
-          {MODULES.map((m) => (
-            <button
-              key={m.key}
-              className={'rail-btn' + (m.key === module ? ' is-on' : '') + (m.soon ? ' is-soon' : '')}
-              onClick={() => pickModule(m.key)}
-              title={m.soon ? `${m.title} — ${m.soon}` : m.title}
-            >
-              {m.icon}
-              <span>{m.title}</span>
-            </button>
-          ))}
+          <ThinScroll className="rail-scroll" viewClassName="rail-view" label="Kéo để cuộn danh sách phân hệ" mark="S" knob={18}>
+            {MODULES.map((m) => (
+              <button
+                key={m.key}
+                className={'rail-btn' + (m.key === module ? ' is-on' : '') + (m.soon ? ' is-soon' : '')}
+                onClick={() => pickModule(m.key)}
+                title={m.soon ? `${m.title} — ${m.soon}` : m.title}
+              >
+                {m.icon}
+                <span>{m.title}</span>
+              </button>
+            ))}
+          </ThinScroll>
         </nav>
 
         {!collapsed && (

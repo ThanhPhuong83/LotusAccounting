@@ -1,7 +1,7 @@
 # CHANGELOG
 
 ## 2026-12-09 — Menu bên trái gọn hơn
-- Thanh cuộn của menu chỉ còn một vạch kẻ mảnh với nút tròn: kéo nút để cuộn nhanh, bấm lên vạch để nhảy tới vị trí; lăn chuột vẫn cuộn như cũ.
+- Thanh cuộn của menu phân hệ (cột tối bên trái) và menu chức năng chỉ còn một vạch kẻ mảnh với nút tròn: kéo nút để cuộn nhanh, bấm lên vạch để nhảy tới vị trí; lăn chuột vẫn cuộn như cũ.
 - **Truy cập gần đây** có màu riêng (vàng đồng) và nút thu / mở — phần mềm nhớ lựa chọn.
 - Các nhóm chức năng (Chứng từ, Nghiệp vụ, Sổ sách, Báo cáo…) bấm để thu / mở, có số chức năng; nhóm nhiều chức năng chia thêm nhóm con
   (ví dụ Tổng hợp › Báo cáo tài chính › Bộ báo cáo tài chính / Phân tích; Tiền › Nghiệp vụ › Thu, chi / Quỹ, ngân hàng), các cấp thụt vào có đường dẫn.

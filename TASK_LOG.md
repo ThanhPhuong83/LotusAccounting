@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP-UI-SIDEMENU (bổ sung): thanh phân hệ cũng dùng vạch cuộn + núm
+- Người dùng: "Scroll menu chính chưa thành gạch và nút" — menu chính là thanh phân hệ màu tối (Hay dùng, Tổng quan, Tổng hợp…), lần trước chỉ làm menu con.
+- `Shell.tsx`: thanh phân hệ bọc `ThinScroll` (núm 18px). `ThinScroll` thêm tham số `knob` (đường kính, tính vị trí theo đó).
+  CSS: thanh phân hệ rộng 88px, vạch trắng mờ, phần đã cuộn + núm màu nhấn sáng trên nền tối.
+- Kiểm thử: `npx tsc -b` sạch; `tests/live/ui/erp-089-shot.js` thêm bước kéo núm thanh phân hệ (cuộn 31px ở màn 900px) — không lỗi trang.
+
 ## 2026-12-09 — Claude — ERP-UI-SIDEMENU: menu trái — thanh cuộn mảnh có núm, gần đây thu / mở, nhóm nhiều cấp
 - Người dùng yêu cầu (kèm ảnh mẫu): thanh cuộn menu chỉ là một vạch kẻ + một nút tròn kéo lên xuống; "Truy cập gần đây" có nút thu / mở và màu khác;
   menu con nhóm lại theo nhóm, cấp thấp hơn.

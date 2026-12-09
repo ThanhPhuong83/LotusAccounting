@@ -24,6 +24,14 @@ const { chromium } = require('playwright');
     await p.screenshot({ path: `erp/${name}-2-dragged.png`, clip: { x: 0, y: 0, width: 520, height: 900 } });
     console.log('scrollTop after drag:', await p.locator('.side-body').evaluate((e) => e.scrollTop));
   }
+  const rk = p.locator('.rail .tscroll-knob');
+  if (await rk.count()) {
+    const b = await rk.boundingBox();
+    await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down();
+    await p.mouse.move(b.x + b.width / 2, b.y + 300, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(300);
+    await p.screenshot({ path: `erp/${name}-2b-rail-dragged.png`, clip: { x: 0, y: 0, width: 520, height: 900 } });
+    console.log('rail scrollTop after drag:', await p.locator('.rail-view').evaluate((e) => e.scrollTop));
+  } else console.log('rail: no knob (không tràn)');
   const tog = p.locator('.side-recent-toggle');
   if (await tog.count()) {
     await tog.click(); await p.waitForTimeout(300);

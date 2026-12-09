@@ -768,7 +768,16 @@ td.cell-done { background: var(--ok-bg) !important; }
 :root { --recent-bg: #fbf5e6; --recent-line: #ead9ab; --recent-fg: #6b4b10; --recent-ico: #b5821c; --recent-title: #8a5d07; --recent-hover: #f5e8c8; }
 :root[data-theme='dark'] { --recent-bg: rgba(212, 165, 55, 0.08); --recent-line: rgba(212, 165, 55, 0.26); --recent-fg: #ead193;
   --recent-ico: #d4a537; --recent-title: #e2bb5f; --recent-hover: rgba(212, 165, 55, 0.16); }
-.rail { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.22) transparent; }
+.rail { width: 88px; padding: 0; overflow: hidden; }
+.rail-view { padding: 6px 14px 6px 0; }
+.rail-view > div { display: flex; flex-direction: column; }
+.rail .tscroll-track { width: 18px; right: 0; }
+.rail .tscroll-line { background: rgba(255, 255, 255, 0.16); }
+.rail .tscroll-fill { background: var(--primary-on-dark); }
+.rail .tscroll-knob { font-size: 9px;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--primary-on-dark) 55%, #ffffff), var(--primary-on-dark) 60%, var(--primary));
+  box-shadow: 0 0 0 2px var(--top-nav), 0 2px 6px rgba(0, 0, 0, 0.45); }
+.rail .tscroll-knob:focus-visible { outline-color: #fff; }
 
 .tscroll { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tscroll-view { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
@@ -777,7 +786,7 @@ td.cell-done { background: var(--ok-bg) !important; }
 .tscroll-line { position: absolute; top: 6px; bottom: 6px; left: 50%; width: 1px; transform: translateX(-50%);
   background: color-mix(in srgb, var(--primary) 26%, transparent); }
 .tscroll-fill { position: absolute; left: 50%; width: 2px; transform: translateX(-50%); border-radius: 1px; background: var(--primary); }
-.tscroll-knob { position: absolute; left: 50%; width: 22px; height: 22px; margin-left: -11px; padding: 0; border: 0; border-radius: 50%;
+.tscroll-knob { position: absolute; left: 50%; padding: 0; border: 0; border-radius: 50%;
   display: grid; place-items: center; font-size: 10.5px; font-weight: 800; line-height: 1; color: #fff; cursor: grab; touch-action: none;
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--primary) 50%, #ffffff), var(--primary) 58%, var(--primary-dark));
   box-shadow: 0 0 0 2px var(--panel), 0 2px 6px rgba(0, 0, 0, 0.28); transition: transform 0.12s ease; }
