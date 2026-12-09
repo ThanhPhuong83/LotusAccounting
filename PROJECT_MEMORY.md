@@ -280,6 +280,8 @@
   Test cần chạy lượt ngay: POST /voucher-templates/auto-run hoặc env RecurringVouchers__StartDelaySeconds.
 - Việc cần làm (`/todo`): mỗi việc độc lập trong Try(...) — thêm việc mới chỉ cần thêm một khối; việc lỗi chỉ ghi log "Việc cần làm {Key} lỗi", không làm
   hỏng trang. Route trong kết quả phải trùng key của registry web.
+- Thuế tài nguyên (060): phiếu PK của tờ khai bị khoá như phiếu chi phí lắp ráp (VoucherService.EnsureNotAssemblyCost kiểm cả resource_tax_returns) — thêm loại
+  "phiếu tự sinh" mới thì thêm vào hàm này. Lịch nộp thuế: môn bài chỉ đến 2025 (NQ bãi bỏ từ 01/01/2026).
 - TTĐB đầu ra (059): dùng lại trade_lines.excise_rate / excise_tax ở HD / TL (ở MH là TTĐB khâu nhập khẩu). Doanh thu Có 511 = net_vnd − excise − export →
   mọi báo cáo "doanh thu / lãi gộp" từ trade_lines phải trừ hai cột này (bảng kê bán đã sửa); "doanh số" thì giữ net_vnd. Thuế suất trống = theo mặt hàng,
   0 = không chịu (lưu 0).

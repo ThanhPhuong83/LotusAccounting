@@ -100,13 +100,15 @@ public static class TaxExtraEndpoints
             return Results.Ok(new { threshold = min, rows });
         }).RequirePerm(Perm.ReportView);
 
-        // ---- Lịch hạn nộp (Luật Quản lý thuế): GTGT / TNCN theo tháng hoặc quý, tạm nộp TNDN quý, quyết toán năm, BCTC, lệ phí môn bài.
+        // ---- Lịch hạn nộp (Luật Quản lý thuế): GTGT / TNCN theo tháng hoặc quý, tạm nộp TNDN quý, quyết toán năm, BCTC, lệ phí môn bài (đến 2025);
+        // tờ khai TTĐB / tài nguyên theo tháng khi đơn vị có phát sinh.
         t.MapGet("/calendar", async (HttpContext ctx, Db db, int? year, string? period) =>
         {
             var today = DateTime.Today;
             await using var conn = await db.OpenAsync();
             var s = await SystemExtraEndpoints.SettingsAsync(conn, ctx.CompanyId());
-            return Results.Ok(Calendar(year ?? today.Year, (period ?? s.VatPeriod) == "Q", s.Holidays).Select(x => new
+            var monthly = await MonthlyReturnsAsync(conn, ctx.CompanyId());
+            return Results.Ok(Calendar(year ?? today.Year, (period ?? s.VatPeriod) == "Q", s.Holidays, monthly).Select(x => new
             {
                 due_date = x.Due, kind = x.Kind, title = x.Title, days_left = (x.Due - today).Days,
             }));
@@ -200,13 +202,37 @@ public static class TaxExtraEndpoints
             ytdTax, recorded, ytdTax - recorded, quarters);
     }
 
+    /// <summary>Tờ khai khác theo tháng của đơn vị: TTĐB (có Có 3332 ở hoá đơn bán trong 13 tháng gần đây), tài nguyên (có tờ khai / phát sinh 3336).</summary>
+    internal static async Task<List<string>> MonthlyReturnsAsync(System.Data.IDbConnection conn, int companyId)
+    {
+        var r = await conn.QuerySingleAsync<(bool Excise, bool Resource)>("""
+            select exists(select 1 from ledger_entries where company_id = @companyId and account like '3332%' and voucher_type in ('HD', 'TL')
+                            and posting_date >= current_date - 400),
+                   exists(select 1 from resource_tax_returns where company_id = @companyId and period_start >= current_date - 400)
+                   or exists(select 1 from ledger_entries where company_id = @companyId and account like '3336%' and posting_date >= current_date - 400)
+            """, new { companyId });
+        var list = new List<string>();
+        if (r.Excise) list.Add("thuế TTĐB");
+        if (r.Resource) list.Add("thuế tài nguyên");
+        return list;
+    }
+
     /// <summary>Hạn nộp tờ khai / tiền thuế trong năm (hạn rơi thứ Bảy, Chủ nhật, ngày lễ của đơn vị lùi sang ngày làm việc kế tiếp).</summary>
-    internal static List<(DateTime Due, string Kind, string Title)> Calendar(int y, bool quarterly, IReadOnlyCollection<DateTime>? holidays = null)
+    /// <param name="monthlyReturns">Tờ khai khác khai theo tháng (hạn ngày 20 tháng sau), vd "thuế TTĐB", "thuế tài nguyên".</param>
+    internal static List<(DateTime Due, string Kind, string Title)> Calendar(int y, bool quarterly, IReadOnlyCollection<DateTime>? holidays = null,
+        IReadOnlyCollection<string>? monthlyReturns = null)
     {
         var items = new List<(DateTime Due, string Kind, string Title)>();
         var off = (holidays ?? []).Select(d => d.Date).ToHashSet();
         void Add(DateTime d, string kind, string title) => items.Add((NextWorkingDay(d, off), kind, title));
-        Add(new DateTime(y, 1, 30), "fee", $"Nộp lệ phí môn bài năm {y}");
+        // Lệ phí môn bài bãi bỏ từ ngày 01/01/2026.
+        if (y <= 2025) Add(new DateTime(y, 1, 30), "fee", $"Nộp lệ phí môn bài năm {y}");
+        foreach (var r in monthlyReturns ?? [])
+            for (var m = 1; m <= 12; m++)
+            {
+                var (ny, nm) = m == 12 ? (y + 1, 1) : (y, m + 1);
+                Add(new DateTime(ny, nm, 20), "other", $"Tờ khai, nộp {r} tháng {m:00}/{y}");
+            }
         Add(new DateTime(y, 3, 31), "annual", $"Quyết toán thuế TNDN, TNCN năm {y - 1}; nộp báo cáo tài chính năm {y - 1}");
         if (quarterly)
             for (var q = 1; q <= 4; q++)

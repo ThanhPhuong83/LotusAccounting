@@ -351,6 +351,8 @@ public sealed class VoucherService(Db db)
     {
         if (await conn.ExecuteScalarAsync<string?>("select order_no from assembly_orders where cost_voucher_id = @id limit 1", new { id }, tx) is { } no)
             throw new ErpException($"Phiếu này do lệnh lắp ráp / tháo dỡ {no} lập — hãy huỷ thực hiện ở màn Lắp ráp, tháo dỡ.");
+        if (await conn.ExecuteScalarAsync<DateTime?>("select period_start::timestamp from resource_tax_returns where voucher_id = @id limit 1", new { id }, tx) is DateTime rp)
+            throw new ErpException($"Phiếu này lập từ tờ khai thuế tài nguyên tháng {rp:MM'/'yyyy} — sửa / xoá ở màn Thuế tài nguyên.");
     }
 
     private sealed record PartnerRef(string Name, string? Address);

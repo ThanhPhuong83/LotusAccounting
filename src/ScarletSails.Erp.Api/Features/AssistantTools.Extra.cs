@@ -150,7 +150,8 @@ public static partial class AssistantTools
                 var quarterly = a.Choice("period", s.VatPeriod, "M", "Q") == "Q";
                 var n = a.Int("count", 5, 1, 12);
                 var today = DateTime.Today;
-                var items = Enumerable.Range(today.Year - 1, 3).SelectMany(y => TaxExtraEndpoints.Calendar(y, quarterly, s.Holidays))
+                var monthly = await TaxExtraEndpoints.MonthlyReturnsAsync(c, co);
+                var items = Enumerable.Range(today.Year - 1, 3).SelectMany(y => TaxExtraEndpoints.Calendar(y, quarterly, s.Holidays, monthly))
                     .Where(x => x.Due >= today).OrderBy(x => x.Due).Take(n)
                     .Select(x => new { due_date = x.Due, title = x.Title, days_left = (x.Due - today).Days });
                 return new { today, vat_period = quarterly ? "quý" : "tháng", deadlines = items, note = "Hạn rơi thứ Bảy, Chủ nhật, ngày lễ của đơn vị lùi sang ngày làm việc kế tiếp." };

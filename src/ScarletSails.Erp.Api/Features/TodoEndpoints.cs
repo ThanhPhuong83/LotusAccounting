@@ -103,7 +103,8 @@ public static class TodoEndpoints
         {
             var s = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
             var quarterly = s.VatPeriod == "Q";
-            var cal = TaxExtraEndpoints.Calendar(today.Year, quarterly, s.Holidays).Concat(TaxExtraEndpoints.Calendar(today.Year + 1, quarterly, s.Holidays))
+            var monthly = await TaxExtraEndpoints.MonthlyReturnsAsync(conn, companyId);
+            var cal = TaxExtraEndpoints.Calendar(today.Year, quarterly, s.Holidays, monthly).Concat(TaxExtraEndpoints.Calendar(today.Year + 1, quarterly, s.Holidays, monthly))
                 .Where(x => x.Due >= today && x.Due <= today.AddDays(10)).OrderBy(x => x.Due).ToList();
             if (cal.Count > 0)
                 items.Add(new("tax", cal[0].Due <= today.AddDays(3) ? "high" : "warn", $"{cal.Count} hạn nộp thuế trong 10 ngày tới",

@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, FilePlus2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
-import { get } from '../../lib/api';
+import { Combo, MoneyInput, type ComboOption } from '../../components/inputs';
+import { Dialog, confirmDialog, toast } from '../../components/ui';
+import { del, errorText, get, post, put } from '../../lib/api';
+import { useCatalog } from '../../lib/catalog';
+import { can } from '../../lib/session';
+import { printVoucher } from '../printVoucher';
 import { takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { openTradeVoucher } from '../trade/tradeTypes';
@@ -79,5 +84,191 @@ export function ExciseScreen() {
         exportName={`Bang ke TTDB xuat khau ${params.from}_${params.to}`} emptyText="Không có hoá đơn chịu thuế TTĐB / xuất khẩu" />
       {data && <div className="muted small fs-note">{data.note}</div>}
     </ReportFrame>
+  );
+}
+
+// ================================================================ Thuế tài nguyên (tờ khai tháng 01/TAIN nháp → phiếu kế toán Nợ chi phí / Có 3336)
+
+type ResReturn = {
+  id: number; period_start: string; description: string | null; voucher_id: number | null; voucher_no: string | null; voucher_status: string | null;
+  total_tax: number; line_count: number; resources: string | null;
+};
+type ResLine = { resource: string; unit: string; quantity: number | null; price: number | null; rate: number | null; tax: number | null; account: string | null };
+
+const emptyResLine = (): ResLine => ({ resource: '', unit: '', quantity: null, price: null, rate: null, tax: null, account: null });
+const resAuto = (l: ResLine) => Math.round(((l.quantity ?? 0) * (l.price ?? 0) * (l.rate ?? 0)) / 100 + 1e-9);
+/** Hạn nộp: ngày 20 tháng sau. */
+const resDue = (periodStart: string) => {
+  const [y, m] = periodStart.slice(0, 10).split('-').map(Number);
+  return `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-20`;
+};
+
+export function ResourceTaxScreen() {
+  const [year, setYear] = useState(new Date().getFullYear());
+  const [rows, setRows] = useState<ResReturn[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [edit, setEdit] = useState<number | 'new' | null>(null);
+  const canPost = can('voucher.post');
+  async function load() {
+    setLoading(true);
+    try {
+      setRows(await get<ResReturn[]>('/resource-tax', { year }));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year]);
+  async function remove(r: ResReturn) {
+    if (!(await confirmDialog(`Xoá tờ khai thuế tài nguyên tháng ${fmtDate(r.period_start).slice(3)} và phiếu kế toán ${r.voucher_no ?? ''}?`, { danger: true, okText: 'Xoá' }))) return;
+    try {
+      await del(`/resource-tax/${r.id}`);
+      toast('Đã xoá tờ khai.');
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  const cols = useMemo<Column<ResReturn>[]>(() => [
+    { key: 'period_start', title: 'Tháng', width: 90, value: (r) => fmtDate(r.period_start).slice(3) },
+    { key: 'resources', title: 'Loại tài nguyên', width: 340 },
+    { key: 'line_count', title: 'Số dòng', type: 'number', decimals: 0, width: 80 },
+    { key: 'total_tax', title: 'Thuế tài nguyên phải nộp', type: 'money', width: 170, total: true },
+    { key: 'due', title: 'Hạn nộp', type: 'date', width: 100, value: (r) => resDue(r.period_start) },
+    {
+      key: 'voucher_no', title: 'Phiếu kế toán', width: 130,
+      render: (r) => (r.voucher_id ? <button type="button" className="link-btn" onClick={() => printVoucher(r.voucher_id!)}>{r.voucher_no}</button> : ''),
+    },
+    { key: 'description', title: 'Diễn giải', width: 260 },
+  ], []);
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <label className="tb-field">Năm <select className="inp tb-select" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+          {Array.from({ length: 5 }, (_, k) => new Date().getFullYear() + 1 - k).map((y) => <option key={y} value={y}>{y}</option>)}
+        </select></label>
+        <button className="btn" disabled={loading} onClick={load}><RefreshCw size={14} /> Xem</button>
+        <span className="toolbar-sep" />
+        <button className="btn btn-primary" disabled={!canPost} onClick={() => setEdit('new')}><FilePlus2 size={14} /> Lập tờ khai tháng</button>
+        <span className="muted small">Lưu tờ khai là lập phiếu kế toán Nợ chi phí / Có 3336 (ghi sổ). Nộp tiền ở màn Nộp thuế, loại "Thuế tài nguyên", hạn ngày 20 tháng sau.</span>
+      </div>
+      <div className="split-fill">
+        <DataGrid rows={rows} columns={cols} rowKey={(r) => String(r.id)} totalsOnTop loading={loading} storageKey="tax/resource"
+          onOpen={(r) => setEdit(r.id)}
+          rowMenu={(r) => [
+            { label: 'Sửa tờ khai', icon: <Pencil size={14} />, onClick: () => setEdit(r.id), disabled: !canPost },
+            { label: 'Xoá tờ khai', icon: <Trash2 size={14} />, onClick: () => remove(r), disabled: !canPost },
+          ]}
+          exportName={`Thue tai nguyen ${year}`} emptyText="Chưa có tờ khai thuế tài nguyên trong năm" />
+      </div>
+      {edit !== null && <ResourceTaxDialog id={edit === 'new' ? null : edit} year={year} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
+    </div>
+  );
+}
+
+function ResourceTaxDialog({ id, year, onClose, onSaved }: { id: number | null; year: number; onClose: () => void; onSaved: () => void }) {
+  const accounts = useCatalog('accounts');
+  const now = new Date();
+  const [month, setMonth] = useState(year === now.getFullYear() ? now.getMonth() + 1 : 12);
+  const [yy, setYy] = useState(year);
+  const [desc, setDesc] = useState('');
+  const [lines, setLines] = useState<ResLine[]>([emptyResLine()]);
+  const [voucherNo, setVoucherNo] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const accOpts = useMemo<ComboOption[]>(() => accounts
+    .filter((a) => a.is_detail && a.is_active && ['15', '24', '62', '63', '64', '81'].some((p) => a.code.startsWith(p)))
+    .map((a) => ({ value: a.code, label: a.name })), [accounts]);
+  useEffect(() => {
+    if (id === null) return;
+    get<{ header: { period_start: string; description: string | null; voucher_no: string | null }; lines: ResLine[] }>(`/resource-tax/${id}`).then((d) => {
+      const [y, m] = d.header.period_start.slice(0, 10).split('-').map(Number);
+      setYy(y); setMonth(m); setDesc(d.header.description ?? ''); setVoucherNo(d.header.voucher_no);
+      setLines(d.lines.map((l) => {
+        const x = { ...l, quantity: Number(l.quantity), price: Number(l.price), rate: Number(l.rate), tax: Number(l.tax) };
+        return { ...x, tax: resAuto(x) === x.tax ? null : x.tax };
+      }));
+    }, (e) => setErr(errorText(e)));
+  }, [id]);
+  const set = (i: number, patch: Partial<ResLine>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  const total = lines.reduce((s, l) => s + (l.tax ?? resAuto(l)), 0);
+  async function save() {
+    setErr('');
+    const clean = lines.filter((l) => l.resource.trim() || l.quantity);
+    if (clean.length === 0) return setErr('Chưa nhập loại tài nguyên.');
+    const body = {
+      period: `${yy}-${String(month).padStart(2, '0')}-01`, description: desc.trim() || null,
+      lines: clean.map((l) => ({ resource: l.resource, unit: l.unit, quantity: l.quantity ?? 0, price: l.price ?? 0, rate: l.rate ?? 0, tax: l.tax, account: l.account })),
+    };
+    setBusy(true);
+    try {
+      const r = id === null ? await post<{ voucher_no: string | null }>('/resource-tax', body) : await put<{ voucher_no: string | null }>(`/resource-tax/${id}`, body);
+      toast(r.voucher_no ? `Đã lưu tờ khai và lập ${r.voucher_no}.` : 'Đã lưu tờ khai (không có số thuế phải nộp).');
+      onSaved();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title={id === null ? 'Lập tờ khai thuế tài nguyên' : 'Sửa tờ khai thuế tài nguyên'} onClose={onClose} width={1180}
+      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">
+        Phiếu kế toán ngày cuối tháng: Nợ TK chi phí / Có 3336{voucherNo ? ` — đang là ${voucherNo}, lưu lại sẽ lập lại phiếu` : ''}</span>}
+        <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={busy} onClick={save}>Lưu và ghi sổ</button></>}>
+      <div className="form-grid">
+        <label className="fld"><span>Tháng kê khai</span>
+          <span style={{ display: 'flex', gap: 6 }}>
+            <select className="inp" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
+              {Array.from({ length: 12 }, (_, k) => k + 1).map((m) => <option key={m} value={m}>Tháng {String(m).padStart(2, '0')}</option>)}
+            </select>
+            <select className="inp" value={yy} onChange={(e) => setYy(Number(e.target.value))}>
+              {Array.from({ length: 5 }, (_, k) => now.getFullYear() + 1 - k).map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </span>
+        </label>
+        <label className="fld span2"><span>Diễn giải</span><input className="inp" value={desc} placeholder="Thuế tài nguyên tháng …" onChange={(e) => setDesc(e.target.value)} /></label>
+      </div>
+      <table className="lines-table" style={{ marginTop: 10 }}>
+        <thead>
+          <tr>
+            <th style={{ width: 32 }}>#</th>
+            <th style={{ minWidth: 220 }}>Loại tài nguyên</th>
+            <th style={{ width: 80 }}>ĐVT</th>
+            <th style={{ width: 120 }} className="num">Sản lượng chịu thuế</th>
+            <th style={{ width: 130 }} className="num">Giá tính thuế</th>
+            <th style={{ width: 80 }} className="num">Thuế suất %</th>
+            <th style={{ width: 130 }} className="num">Thuế phải nộp</th>
+            <th style={{ width: 130 }}>TK chi phí</th>
+            <th style={{ width: 32 }} />
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l, i) => (
+            <tr key={i}>
+              <td className="muted center">{i + 1}</td>
+              <td><input className="inp" value={l.resource} placeholder="VD: Đá xây dựng, nước mặt…" onChange={(e) => set(i, { resource: e.target.value })} /></td>
+              <td><input className="inp" value={l.unit} placeholder="m3" onChange={(e) => set(i, { unit: e.target.value })} /></td>
+              <td><MoneyInput value={l.quantity} decimals={3} onChange={(v) => set(i, { quantity: v })} /></td>
+              <td><MoneyInput value={l.price} onChange={(v) => set(i, { price: v })} /></td>
+              <td><MoneyInput value={l.rate} decimals={2} onChange={(v) => set(i, { rate: v })} /></td>
+              <td><MoneyInput value={l.tax} placeholder={fmtMoney(resAuto(l))} onChange={(v) => set(i, { tax: v })} /></td>
+              <td><Combo value={l.account} options={accOpts} placeholder="6278" onChange={(v) => set(i, { account: v })} showValue allowClear dropdownWidth={360} /></td>
+              <td><button className="icon-btn" title="Xoá dòng" onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}><Trash2 size={15} /></button></td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr><td /><td colSpan={5}><button className="btn btn-sm" onClick={() => setLines((ls) => [...ls, emptyResLine()])}><Plus size={14} /> Thêm dòng</button></td>
+            <td className="num"><b>{fmtMoney(total)}</b></td><td colSpan={2} /></tr>
+        </tfoot>
+      </table>
+      <p className="muted small">Thuế = sản lượng × giá tính thuế đơn vị (theo bảng giá tính thuế tài nguyên của UBND tỉnh) × thuế suất. Ô thuế để trống = tự tính (số mờ),
+        ghi tay khi tờ khai khác. TK chi phí trống = 6278.</p>
+    </Dialog>
   );
 }

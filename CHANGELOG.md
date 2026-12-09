@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-09 — Thuế tài nguyên; lịch nộp thuế bỏ lệ phí môn bài từ 2026
+- TK **3336 Thuế tài nguyên** thêm vào mẫu và mọi đơn vị đang dùng.
+- Màn mới **Thuế › Thuế tài nguyên**: tờ khai theo tháng (bản nháp 01/TAIN) — loại tài nguyên, ĐVT, sản lượng chịu thuế, giá tính thuế, thuế suất, số thuế
+  (trống = tự tính), TK chi phí (trống = 6278). Lưu là lập phiếu kế toán ngày cuối tháng Nợ chi phí / Có 3336, ghi sổ; phiếu chỉ sửa / xoá qua tờ khai.
+- Nộp thuế: loại **Thuế tài nguyên** (khai tháng, hạn ngày 20 tháng sau).
+- Lịch nộp thuế: **lệ phí môn bài chỉ còn đến năm 2025** (bãi bỏ từ 01/01/2026); thêm hạn tờ khai, nộp thuế TTĐB / tài nguyên hằng tháng khi đơn vị có phát sinh
+  (cũng vào Việc cần làm và trợ lý AI).
+
 ## 2026-12-09 — Thuế tiêu thụ đặc biệt đầu ra, thuế xuất khẩu khi bán
 - Danh mục mặt hàng có **Thuế suất TTĐB** (nhập tay hoặc Excel). Hoá đơn bán / hàng bán bị trả lại tự tách thuế TTĐB khỏi doanh thu: giá bán đã gồm TTĐB,
   thuế = doanh số chưa GTGT × TS / (100 + TS); hạch toán Có 3332 thay một phần Có 511 (trả lại: Nợ 3332). Hàng thuế suất GTGT 0% (xuất khẩu) mặc định

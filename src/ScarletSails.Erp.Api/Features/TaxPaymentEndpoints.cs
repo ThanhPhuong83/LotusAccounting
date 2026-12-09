@@ -32,6 +32,7 @@ public static class TaxPaymentEndpoints
         new("cit", "Thuế TNDN", "3334", "3334"),
         new("pit", "Thuế TNCN", "3335", "3335"),
         new("env", "Thuế bảo vệ môi trường, thuế khác", "3338", "3338", Monthly: true, ImmediateTypes: ["MH"]),
+        new("resource", "Thuế tài nguyên", "3336", "3336", Monthly: true),
         new("other", "Phí, lệ phí, tiền chậm nộp", "3339", "3339", true),
     ];
 

@@ -388,8 +388,8 @@ export function NonCashPaymentScreen() {
 
 // ================================================================ Lịch nộp thuế
 
-type CalRow = { due_date: string; kind: 'fee' | 'annual' | 'vat' | 'cit'; title: string; days_left: number };
-const KIND_LABEL = { fee: 'Lệ phí', annual: 'Quyết toán năm', vat: 'Tờ khai GTGT, TNCN', cit: 'Tạm nộp TNDN' };
+type CalRow = { due_date: string; kind: 'fee' | 'annual' | 'vat' | 'cit' | 'other'; title: string; days_left: number };
+const KIND_LABEL = { fee: 'Lệ phí', annual: 'Quyết toán năm', vat: 'Tờ khai GTGT, TNCN', cit: 'Tạm nộp TNDN', other: 'Thuế khác (tháng)' };
 
 export function TaxCalendarScreen() {
   const [year, setYear] = useState(new Date().getFullYear());

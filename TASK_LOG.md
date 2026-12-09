@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: thuế tài nguyên + lịch nộp thuế (thuế khác — phần 3)
+- Migration `060_resource_tax.sql`: TK 3336 vào account_templates + accounts mọi đơn vị; bảng resource_tax_returns (tháng, voucher_id) +
+  resource_tax_lines.
+- `Domain/ResourceTax.cs` (Compute: sản lượng × giá × thuế suất, ghi tay, TK mặc định 6278, chặn TK 333 / 11; Due) + test.
+- `ResourceTaxEndpoints`: GET /resource-tax?year, GET /{id}, POST / PUT (lập lại phiếu PK cuối tháng qua VoucherService.SaveInTxAsync, kiểm kỳ khoá trước
+  khi gỡ phiếu cũ), DELETE; 409 khi trùng tháng. `VoucherService.EnsureNotAssemblyCost` chặn sửa / xoá / bỏ ghi sổ phiếu của tờ khai.
+- `TaxPaymentEndpoints.Kinds` thêm resource (3336, tháng). `TaxExtraEndpoints.Calendar`: môn bài chỉ y ≤ 2025; tham số monthlyReturns (TTĐB / tài nguyên,
+  MonthlyReturnsAsync theo phát sinh 400 ngày) — dùng ở /tax/calendar, Việc cần làm, trợ lý AI.
+- Web: TaxOtherScreens.ResourceTaxScreen (danh sách năm + hộp thoại tờ khai), registry `tax/resource` + icon, lịch nộp thuế nhãn "Thuế khác (tháng)".
+- Kiểm thử: `dotnet test` 324/324 (+3); `npx tsc -b` sạch. t077 (24 kiểm tra): mọi đơn vị có 3336; tờ khai tháng 03 → PK 31/03 Nợ 6278 / 6277 Có 3336;
+  trùng tháng 409; sửa / xoá phiếu trực tiếp bị chặn; sửa tờ khai lập lại phiếu; nộp thuế tài nguyên tháng 03 hạn 20/04; lịch 2026 không còn môn bài, có
+  tờ khai tài nguyên; xoá tờ khai xoá phiếu. Ảnh `w78-*.png`. Đã dọn.
+
 ## 2026-12-09 — Claude — ERP: TTĐB đầu ra + thuế xuất khẩu (thuế khác — phần 2)
 - Migration `059_sales_excise.sql`: items.excise_rate; trade_lines.export_rate / export_tax (TTĐB đầu ra dùng lại excise_rate / excise_tax của 058).
 - `Domain/ImportTax.cs` thêm SalesTaxRules.Compute (TTĐB trong giá, thuế suất trống = theo mặt hàng, GTGT 0% không TTĐB, 0 = không chịu, thuế xuất khẩu,
