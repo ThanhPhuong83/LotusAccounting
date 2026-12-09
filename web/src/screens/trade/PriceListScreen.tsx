@@ -142,7 +142,7 @@ function PriceListEditor({ side, id, onClose, onSaved }: { side: Side; id: numbe
     [partners, sale],
   );
   const itemOpts = useMemo<ComboOption[]>(() => items.filter((i) => i.is_active).map((i) => ({ value: String(i.id), code: i.code, label: i.name, sub: i.unit })), [items]);
-  const currencyOpts = useMemo<ComboOption[]>(() => currencies.map((c) => ({ value: c.code, label: c.name })), [currencies]);
+  const currencyOpts = useMemo<ComboOption[]>(() => currencies.filter((c) => c.kind !== 'gold').map((c) => ({ value: c.code, label: c.name })), [currencies]);
   const setLine = (i: number, patch: Partial<ItemRow>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
 
   async function save() {

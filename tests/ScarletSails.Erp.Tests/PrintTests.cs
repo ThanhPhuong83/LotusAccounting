@@ -21,6 +21,28 @@ public class PrintTests
     }
 
     [Theory]
+    [InlineData("PC")]
+    [InlineData("PK")]
+    public void Gold_voucher_pdf_renders_in_vnd(string type)
+    {
+        var d = new VoucherPrintDoc(Company, type, type + "0002", new DateTime(2026, 12, 9), null, null, null, "Tiệm vàng", "Mua vàng miếng",
+            "XAU", 15_200_000, 5, 76_000_000, 0, null, "Người lập", [new("Mua vàng", "1113", "1111", 5, 76_000_000, null)], "chỉ");
+        Assert.True(IsPdf(VoucherPrint.Voucher(d)));
+    }
+
+    [Fact]
+    public void Cash_count_pdf_renders_vnd_foreign_and_gold()
+    {
+        CashCount.Member[] m = [new("Trần Kế Toán", "Kế toán", "Kế toán")];
+        var vnd = new CashCountDoc(Company, "KKQ2612001", new DateTime(2026, 12, 9), "16:00", "1111", 5_000_000, [new(500_000, 9)], m, null, null, null);
+        Assert.True(IsPdf(VoucherPrint.CashCountSheet(vnd)));
+        var usd = vnd with { Account = "1112", Book = 31_750_000, Denominations = [new(100, 12)], Foreign = new("USD", 2, 1_250, 1_200, 25_400) };
+        Assert.True(IsPdf(VoucherPrint.CashCountSheet(usd)));
+        var gold = vnd with { Account = "1113", Book = 380_000_000, Denominations = [new(10, 2), new(1, 4)], Foreign = new("XAU", 2, 25, 24, 15_200_000, "chỉ", "Vàng miếng 99,99") };
+        Assert.True(IsPdf(VoucherPrint.CashCountSheet(gold)));
+    }
+
+    [Theory]
     [InlineData(false, 120_000_000)]
     [InlineData(true, 0)]
     [InlineData(false, -5_000_000)]

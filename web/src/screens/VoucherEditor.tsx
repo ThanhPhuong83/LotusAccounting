@@ -53,6 +53,8 @@ export function VoucherEditor(props: {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(props.id === null);
+  // Tỷ giá đã chốt (gõ tay, hoặc của chứng từ đang sửa): không tự thay bằng tỷ giá danh mục.
+  const [rateTouched, setRateTouched] = useState(false);
 
   // Nạp chứng từ (sửa) hoặc bản gốc (sao chép).
   useEffect(() => {
@@ -69,6 +71,8 @@ export function VoucherEditor(props: {
       });
       setLines(d.lines.map((l) => ({ ...l, id: undefined })));
       setStatus(isCopy ? null : h.status);
+      // Sửa chứng từ: giữ tỷ giá đã lưu (trước đây bị thay bằng tỷ giá danh mục khi mở → lưu lại là đổi số VNĐ); sao chép: lấy tỷ giá theo ngày mới.
+      setRateTouched(!isCopy);
       setLoaded(true);
     };
     if (props.copyFrom) apply(props.copyFrom, true);
@@ -82,7 +86,6 @@ export function VoucherEditor(props: {
   }, [props.id, props.type, head.voucher_date]);
 
   // Tỷ giá theo ngày khi đổi loại tiền / ngày.
-  const [rateTouched, setRateTouched] = useState(false);
   useEffect(() => {
     if (!loaded || head.currency === 'VND') {
       if (head.currency === 'VND' && head.exchange_rate !== 1) setHead((h) => ({ ...h, exchange_rate: 1 }));
@@ -124,7 +127,10 @@ export function VoucherEditor(props: {
   const currencyOpts = useMemo<ComboOption[]>(() => currencies.map((c) => ({ value: c.code, label: c.name })), [currencies]);
   const accName = (code: string | null) => accounts.find((a) => a.code === code)?.name ?? '';
 
-  const decimals = currencies.find((c) => c.code === head.currency)?.decimals ?? 0;
+  const curInfo = currencies.find((c) => c.code === head.currency);
+  const decimals = curInfo?.decimals ?? 0;
+  // Vàng tiền tệ: số tiền dòng là khối lượng (chỉ, lượng…), "tỷ giá" là giá VNĐ cho một đơn vị.
+  const goldUnit = curInfo?.kind === 'gold' ? curInfo.unit ?? '' : null;
   const isForeign = head.currency !== 'VND';
   const rate = isForeign ? head.exchange_rate ?? 0 : 1;
   const total = lines.reduce((s, l) => s + (l.amount ?? 0), 0);
@@ -307,7 +313,7 @@ export function VoucherEditor(props: {
               <Combo value={head.currency} options={currencyOpts} onChange={(v) => { setRateTouched(false); setHead({ ...head, currency: v ?? 'VND' }); }} showValue dropdownWidth={220} />
             </label>
             <label className="fld">
-              <span>Tỷ giá</span>
+              <span>{goldUnit != null ? `Giá vàng (đ/${goldUnit})` : 'Tỷ giá'}</span>
               <MoneyInput value={head.exchange_rate} decimals={2} disabled={!isForeign} onChange={(v) => { setRateTouched(true); setHead({ ...head, exchange_rate: v }); }} />
             </label>
           </div>
@@ -321,7 +327,7 @@ export function VoucherEditor(props: {
               <th style={{ width: 36 }}>#</th>
               {showDebit && <th style={{ width: 120 }}>TK Nợ</th>}
               {showCredit && <th style={{ width: 120 }}>TK Có</th>}
-              <th style={{ width: 150 }} className="num">Số tiền{isForeign ? ` (${head.currency})` : ''}</th>
+              <th style={{ width: 150 }} className="num">{goldUnit != null ? `Khối lượng (${goldUnit})` : `Số tiền${isForeign ? ` (${head.currency})` : ''}`}</th>
               {isForeign && <th style={{ width: 130 }} className="num">Quy đổi VND</th>}
               <th>Diễn giải</th>
               <th style={{ width: 190 }}>Đối tượng</th>
@@ -400,7 +406,7 @@ export function VoucherEditor(props: {
               </td>
               <td className="num"><b>{fmtMoney(total, decimals)}</b></td>
               {isForeign && <td className="num"><b>{fmtMoney(totalVnd)}</b></td>}
-              <td colSpan={4} className="muted small">{total > 0 && 'Bằng chữ: ' + amountInWords(total, head.currency)}</td>
+              <td colSpan={4} className="muted small">{total > 0 && 'Bằng chữ: ' + (goldUnit != null ? amountInWords(totalVnd, 'VND') : amountInWords(total, head.currency))}</td>
             </tr>
           </tfoot>
         </table>

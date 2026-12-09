@@ -206,7 +206,7 @@ export function TradeEditor(props: {
     const prefixes = def.side === 'sale' ? ['511', '711'] : ['15', '24', '62', '63', '64', '81'];
     return accounts.filter((a) => a.is_detail && a.is_active && prefixes.some((p) => a.code.startsWith(p))).map((a) => ({ value: a.code, label: a.name }));
   }, [accounts, def.side]);
-  const currencyOpts = useMemo<ComboOption[]>(() => currencies.map((c) => ({ value: c.code, label: c.name })), [currencies]);
+  const currencyOpts = useMemo<ComboOption[]>(() => currencies.filter((c) => c.kind !== 'gold').map((c) => ({ value: c.code, label: c.name })), [currencies]);
   const costAccOpts = useMemo<ComboOption[]>(
     () => accounts
       .filter((a) => a.is_detail && a.is_active && ['331', '111', '112', '141', '3333', '3381', '3388'].some((p) => a.code.startsWith(p)))

@@ -87,4 +87,25 @@ public class CashCountTests
         Assert.Contains("tối đa 2 số lẻ", CashCount.Problem([new(0.255m, 1)], "USD", 2));
         Assert.Contains("JPY là số nguyên", CashCount.Problem([new(0.5m, 1)], "JPY", 0));
     }
+
+    [Fact]
+    public void Gold_pieces_follow_the_unit_and_settle_as_gold()
+    {
+        Assert.Equal([10m, 5m, 2m, 1m, 0.5m], CashCount.Standard("XAU", "chỉ"));
+        Assert.Equal([1m, 0.5m, 0.2m, 0.1m], CashCount.Standard("XAU", "Lượng"));
+        Assert.Empty(CashCount.Standard("XAU", "gram"));
+        var n = CashCount.Normalize([new(10, 2), new(1, 4), new(0.25m, 1)], "XAU", "chỉ");
+        Assert.Equal([10m, 5m, 2m, 1m, 0.5m, 0.25m], n.Select(x => x.Value));
+        Assert.Equal(24.25m, CashCount.Total(n));
+        Assert.Contains("Khối lượng mỗi cái có tối đa 2 số lẻ (chỉ)", CashCount.Problem([new(0.125m, 1)], "XAU", 2, "chỉ"));
+        Assert.Contains("Số cái không được âm", CashCount.Problem([new(1, -1)], "XAU", 2, "chỉ"));
+        Assert.Null(CashCount.Problem([new(0.5m, 3)], "XAU", 2, "chỉ"));
+
+        // Sổ 25 chỉ / 380.000.000 đ (15.200.000 đ/chỉ), đếm 24 chỉ → thiếu 1 chỉ = 15.200.000.
+        var x = CashCount.ForeignResult(25, 380_000_000, 24, CashCount.BookRate(25, 380_000_000)!.Value);
+        Assert.Equal((1m, 15_200_000m, 364_800_000m), (x.DiffFc, x.DiffVnd, x.CountedVnd));
+        var s = CashCount.Settle(25, 24, "1113", "KKQ2612004", new DateTime(2026, 12, 9), "XAU", gold: true)!;
+        Assert.Equal(("PC", "1381", "1113", 1m), (s.VoucherType, s.Debit, s.Credit, s.Amount));
+        Assert.StartsWith("Vàng tiền tệ XAU thiếu khi kiểm kê quỹ KKQ2612004", s.Description);
+    }
 }

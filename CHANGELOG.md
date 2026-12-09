@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-09 — Kiểm kê quỹ vàng tiền tệ (TK 1113)
+- **Tiền tệ và tỷ giá** thêm được loại tiền và **loại vàng tiền tệ** (mã, tên, đơn vị tính chỉ / lượng / gram, số lẻ); có sẵn XAU — Vàng miếng 99,99
+  tính theo chỉ. Giá vàng nhập như tỷ giá (đ cho một đơn vị).
+- Chứng từ vàng: chọn loại tiền là loại vàng → form ghi **Khối lượng** và **Giá vàng (đ/chỉ)**, bằng chữ theo VNĐ; phiếu thu / chi in số tiền VNĐ kèm
+  khối lượng × đơn giá. Hoá đơn bán / mua, đơn hàng, bảng giá không hiện loại vàng.
+- **Kiểm kê quỹ** chọn TK 1113: chọn loại vàng, đếm số miếng / nhẫn theo khối lượng một cái (sẵn 10 / 5 / 2 / 1 / 0,5 chỉ), so sổ theo khối lượng và VNĐ,
+  giá quy đổi chênh lệch, in **08b-TT** cho vàng, phiếu xử lý ghi khối lượng (thiếu Nợ 1381, thừa Có 3381).
+- Đánh giá tỷ giá cuối kỳ đánh giá lại vàng theo giá vàng cuối kỳ như ngoại tệ; không đánh giá TK tiền Việt 1111 / 1121 (bên Có của phiếu mua
+  ngoại tệ / vàng trả bằng tiền Việt).
+- Sửa lỗi: mở để sửa chứng từ ngoại tệ, form tự thay tỷ giá đã lưu bằng tỷ giá danh mục (lưu lại là đổi số VNĐ) — nay giữ tỷ giá của chứng từ.
+
 ## 2026-12-09 — Kiểm kê quỹ ngoại tệ (mẫu 08b-TT)
 - Màn **Kiểm kê quỹ tiền mặt** chọn TK 1112 là kiểm kê ngoại tệ: chọn loại tiền (tự gợi ý loại đang có trong quỹ), bảng mệnh giá giấy bạc sẵn cho
   USD, EUR, JPY, CNY, KRW, GBP, AUD, CAD, SGD, HKD, THB, TWD, CHF (thêm được tiền xu / mệnh giá khác), số dư sổ quỹ theo nguyên tệ và VNĐ.

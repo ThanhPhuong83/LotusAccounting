@@ -397,7 +397,8 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                     ) x
                     join accounts a on a.company_id = @companyId and a.code = x.account
                     -- 1381 / 3381 (tài sản thiếu / thừa chờ xử lý, kể cả chênh lệch kiểm kê quỹ ngoại tệ) không phải khoản mục tiền tệ: giữ giá trị đã ghi.
-                    where x.account ~ '^(111|112|113|128|131|136|138|141|244|331|336|338|341|344)' and x.account !~ '^(1381|3381)'
+                    -- 1111 / 1121 là tiền Việt: chứng từ mua ngoại tệ / vàng trả bằng VNĐ ghi bên Có 1111 / 1121 kèm nguyên tệ — số VNĐ đó là đúng, không đánh giá lại.
+                    where x.account ~ '^(111|112|113|128|131|136|138|141|244|331|336|338|341|344)' and x.account !~ '^(1381|3381|1111|1121)'
                     group by x.account, case when a.track_partner then x.partner_id end, x.currency
                     having sum(x.fc) <> 0 or sum(x.vnd) <> 0
                     """, new { companyId, end, exclude }, tx)).ToList();

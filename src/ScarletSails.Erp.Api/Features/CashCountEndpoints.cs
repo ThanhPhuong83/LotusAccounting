@@ -12,7 +12,7 @@ public sealed record CashCountInput(DateTime CountDate, string? CountTime, strin
 public sealed record CashCountSettleInput(bool Post);
 
 /// <summary>
-/// Kiểm kê quỹ tiền mặt: VND (mẫu 08a-TT) ở TK 1111, ngoại tệ (mẫu 08b-TT) ở TK 1112 — mỗi bảng một loại tiền.
+/// Kiểm kê quỹ tiền mặt: VND (mẫu 08a-TT) ở TK 1111, ngoại tệ ở TK 1112 và vàng tiền tệ ở TK 1113 (mẫu 08b-TT) — mỗi bảng một loại tiền / loại vàng.
 /// Lập bảng kiểm kê (số dư sổ quỹ tự lấy tại ngày kiểm kê), in PDF, lập phiếu thu / chi xử lý chênh lệch
 /// (thừa Nợ 111 / Có 3381, thiếu Nợ 1381 / Có 111; ngoại tệ ghi bằng nguyên tệ theo tỷ giá quy đổi của bảng).
 /// </summary>
@@ -23,10 +23,15 @@ public static class CashCountEndpoints
     private sealed record Row(int Id, string CountNo, DateTime CountDate, string? CountTime, string Account, decimal BookBalance, decimal CountedAmount,
         string Members, string Denominations, string? Reason, string? Conclusion, long? VoucherId, string Currency, decimal BookFc, decimal CountedFc, decimal? Rate);
 
-    /// <summary>Quỹ được kiểm kê: TK tiền mặt chi tiết + loại tiền (VND hoặc một ngoại tệ) + số lẻ của loại tiền.</summary>
-    private sealed record Fund(string Account, string Currency, int Decimals)
+    /// <summary>
+    /// Quỹ được kiểm kê: TK tiền mặt chi tiết + loại tiền (VND, một ngoại tệ hoặc một loại vàng tiền tệ) + số lẻ, tên;
+    /// vàng có đơn vị tính (GoldUnit) — nguyên tệ là khối lượng, tỷ giá là giá VNĐ / đơn vị.
+    /// </summary>
+    private sealed record Fund(string Account, string Currency, int Decimals, string? Name = null, string? GoldUnit = null)
     {
         public bool Foreign => Currency != "VND";
+        public bool Gold => GoldUnit is not null;
+        public string Kind => Gold ? "gold" : "currency";
     }
 
     /// <summary>Số dư một loại tiền trên quỹ: nguyên tệ và VNĐ ghi sổ.</summary>
@@ -44,6 +49,7 @@ public static class CashCountEndpoints
             await using var conn = await db.OpenAsync();
             var rows = await conn.QueryAsync("""
                 select c.id, c.count_no, c.count_date::timestamp as count_date, c.count_time, c.account, trim(c.currency) as currency, cur.decimals,
+                       case when cur.kind = 'gold' then cur.unit end as unit,
                        c.book_balance, c.counted_amount, c.book_balance - c.counted_amount as difference,
                        c.book_fc, c.counted_fc, c.book_fc - c.counted_fc as difference_fc,
                        c.voucher_id, v.voucher_no, v.voucher_type, c.conclusion
@@ -66,24 +72,30 @@ public static class CashCountEndpoints
             List<FundBalance> balances = [];
             if (IsForeignAccount(acc))
             {
-                balances = await ForeignBalances(conn, companyId, acc, date);
+                var kind = IsGoldAccount(acc) ? "gold" : "currency";
+                balances = await ForeignBalances(conn, companyId, acc, kind, date);
                 if (string.IsNullOrWhiteSpace(currency) || currency.Trim().Equals("VND", StringComparison.OrdinalIgnoreCase))
-                    currency = balances.Where(b => b.Fc > 0).OrderByDescending(b => b.Vnd).FirstOrDefault()?.Currency ?? "USD";
+                    currency = balances.Where(b => b.Fc > 0).OrderByDescending(b => b.Vnd).FirstOrDefault()?.Currency
+                               ?? (kind == "gold"
+                                   ? await conn.ExecuteScalarAsync<string?>("select code from currencies where kind = 'gold' order by code limit 1")
+                                     ?? throw new ErpException("Chưa khai báo loại vàng tiền tệ — thêm ở Danh mục › Tiền tệ và tỷ giá.")
+                                   : "USD");
             }
             var fund = await ResolveFund(conn, companyId, acc, currency);
             if (!fund.Foreign)
                 return Results.Ok(new
                 {
-                    account = acc, currency = "VND", foreign = false, decimals = 0, balance = await Book(conn, null, companyId, acc, date),
-                    balance_fc = 0m, book_rate = (decimal?)null, day_rate = (decimal?)null, drafts = await Drafts(conn, companyId, fund, date),
-                    currencies = balances, standard = CashCount.Standard("VND"),
+                    account = acc, currency = "VND", foreign = false, kind = "vnd", unit = (string?)null, currency_name = (string?)null, decimals = 0,
+                    balance = await Book(conn, null, companyId, acc, date), balance_fc = 0m, book_rate = (decimal?)null, day_rate = (decimal?)null,
+                    drafts = await Drafts(conn, companyId, fund, date), currencies = balances, standard = CashCount.Standard("VND"),
                 });
             var (fc, vnd) = await BookForeign(conn, null, companyId, acc, fund.Currency, date);
             return Results.Ok(new
             {
-                account = acc, currency = fund.Currency, foreign = true, decimals = fund.Decimals, balance = vnd, balance_fc = fc,
+                account = acc, currency = fund.Currency, foreign = true, kind = fund.Kind, unit = fund.GoldUnit, currency_name = fund.Name,
+                decimals = fund.Decimals, balance = vnd, balance_fc = fc,
                 book_rate = CashCount.BookRate(fc, vnd), day_rate = await DayRate(conn, null, fund.Currency, date),
-                drafts = await Drafts(conn, companyId, fund, date), currencies = balances, standard = CashCount.Standard(fund.Currency),
+                drafts = await Drafts(conn, companyId, fund, date), currencies = balances, standard = CashCount.Standard(fund.Currency, fund.GoldUnit),
             });
         }).RequirePerm(Perm.VoucherView);
 
@@ -100,13 +112,14 @@ public static class CashCountEndpoints
             return Results.Ok(new
             {
                 id = r.Id, count_no = r.CountNo, count_date = r.CountDate, count_time = r.CountTime, account = r.Account,
-                currency = fund.Currency, foreign = fund.Foreign, decimals = fund.Decimals,
+                currency = fund.Currency, foreign = fund.Foreign, kind = fund.Foreign ? fund.Kind : "vnd", unit = fund.GoldUnit, currency_name = fund.Name,
+                decimals = fund.Decimals,
                 book_balance = r.BookBalance, counted_amount = r.CountedAmount, difference = CashCount.Difference(r.BookBalance, r.CountedAmount),
                 book_fc = r.BookFc, counted_fc = r.CountedFc, difference_fc = r.BookFc - r.CountedFc, rate = r.Rate,
                 book_rate = fund.Foreign ? CashCount.BookRate(r.BookFc, r.BookBalance) : null,
                 day_rate = fund.Foreign ? await DayRate(conn, null, fund.Currency, r.CountDate) : null,
                 members = JsonSerializer.Deserialize<List<CashCount.Member>>(r.Members, Json),
-                denominations = CashCount.Normalize(JsonSerializer.Deserialize<List<CashCount.Denom>>(r.Denominations, Json), fund.Currency),
+                denominations = CashCount.Normalize(JsonSerializer.Deserialize<List<CashCount.Denom>>(r.Denominations, Json), fund.Currency, fund.GoldUnit),
                 reason = r.Reason, conclusion = r.Conclusion, voucher_id = r.VoucherId, voucher_no = voucher?.No, voucher_type = voucher?.Type,
                 voucher_status = voucher?.Status,
                 // Đã lập phiếu xử lý thì chính phiếu đó làm đổi sổ quỹ — không coi là bảng cũ, không đếm phiếu đó là chứng từ nháp.
@@ -128,9 +141,9 @@ public static class CashCountEndpoints
                 """, new { companyId });
             var vno = r.VoucherId is long vid ? await conn.ExecuteScalarAsync<string?>("select voucher_no from vouchers where id = @vid", new { vid }) : null;
             var pdf = VoucherPrint.CashCountSheet(new CashCountDoc(company, r.CountNo, r.CountDate, r.CountTime, r.Account, r.BookBalance,
-                CashCount.Normalize(JsonSerializer.Deserialize<List<CashCount.Denom>>(r.Denominations, Json), fund.Currency),
+                CashCount.Normalize(JsonSerializer.Deserialize<List<CashCount.Denom>>(r.Denominations, Json), fund.Currency, fund.GoldUnit),
                 JsonSerializer.Deserialize<List<CashCount.Member>>(r.Members, Json) ?? [], r.Reason, r.Conclusion, vno,
-                fund.Foreign ? new CashCountForeignDoc(fund.Currency, fund.Decimals, r.BookFc, r.CountedFc, r.Rate) : null));
+                fund.Foreign ? new CashCountForeignDoc(fund.Currency, fund.Decimals, r.BookFc, r.CountedFc, r.Rate, fund.GoldUnit, fund.Name) : null));
             return Results.File(pdf, Pdf.ContentType, $"Kiem_ke_quy_{r.CountNo}.pdf");
         }).RequirePerm(Perm.VoucherView);
 
@@ -221,10 +234,11 @@ public static class CashCountEndpoints
             if (current.Vnd != r.BookBalance || current.Fc != r.BookFc)
                 throw new ErpException("Sổ quỹ đến ngày kiểm kê đã thay đổi từ lúc lập bảng — mở bảng kiểm kê, bấm Lưu để cập nhật số dư rồi lập phiếu.");
             var s = (fund.Foreign
-                        ? CashCount.Settle(r.BookFc, r.CountedFc, r.Account, r.CountNo, r.CountDate, fund.Currency)
+                        ? CashCount.Settle(r.BookFc, r.CountedFc, r.Account, r.CountNo, r.CountDate, fund.Currency, fund.Gold)
                         : CashCount.Settle(r.BookBalance, r.CountedAmount, r.Account, r.CountNo, r.CountDate))
                     ?? throw new ErpException("Số tiền thực tế khớp sổ quỹ — không có chênh lệch cần xử lý.");
-            var rate = fund.Foreign ? r.Rate ?? throw new ErpException("Bảng kiểm kê chưa có tỷ giá quy đổi — nhập tỷ giá rồi Lưu.") : 1m;
+            var rate = fund.Foreign ? r.Rate ?? throw new ErpException(fund.Gold ? "Bảng kiểm kê chưa có giá vàng quy đổi — nhập giá rồi Lưu."
+                : "Bảng kiểm kê chưa có tỷ giá quy đổi — nhập tỷ giá rồi Lưu.") : 1m;
             var cashier = await conn.ExecuteScalarAsync<string?>("select cashier from companies where id = @companyId", new { companyId }, tx);
             var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput(s.VoucherType, null, r.CountDate, r.CountDate, null, null, null,
                 cashier, s.Description, fund.Currency, rate, null, r.Account, 1, i.Post,
@@ -240,11 +254,11 @@ public static class CashCountEndpoints
     private static (List<CashCount.Denom> Denoms, List<CashCount.Member> Members) Valid(CashCountInput i, Fund fund)
     {
         var raw = (i.Denominations ?? []).ToList();
-        if (CashCount.Problem(raw, fund.Currency, fund.Decimals) is { } p) throw new ErpException(p);
+        if (CashCount.Problem(raw, fund.Currency, fund.Decimals, fund.GoldUnit) is { } p) throw new ErpException(p);
         var members = (i.Members ?? []).Where(m => !string.IsNullOrWhiteSpace(m.Name))
             .Select(m => new CashCount.Member(m.Name!.Trim(), Clean(m.Position), Clean(m.Represent))).ToList();
         if (members.Count > 10) throw new ErpException("Ban kiểm kê tối đa 10 người.");
-        return (CashCount.Normalize(raw, fund.Currency), members);
+        return (CashCount.Normalize(raw, fund.Currency, fund.GoldUnit), members);
     }
 
     /// <summary>
@@ -255,17 +269,23 @@ public static class CashCountEndpoints
     {
         var counted = CashCount.Total(denoms);
         if (!fund.Foreign) return new(await Book(conn, tx, companyId, fund.Account, date), counted, 0, 0, null);
-        if (inputRate is <= 0m) throw new ErpException("Tỷ giá quy đổi phải lớn hơn 0.");
-        if (inputRate is decimal typed && decimal.Round(typed, 4) != typed) throw new ErpException("Tỷ giá có tối đa 4 số lẻ.");
+        var what = fund.Gold ? "Giá vàng" : "Tỷ giá";
+        if (inputRate is <= 0m) throw new ErpException($"{what} quy đổi phải lớn hơn 0.");
+        if (inputRate is decimal typed && decimal.Round(typed, 4) != typed) throw new ErpException($"{what} có tối đa 4 số lẻ.");
         var (fc, vnd) = await BookForeign(conn, tx, companyId, fund.Account, fund.Currency, date);
         var rate = inputRate ?? CashCount.BookRate(fc, vnd) ?? await DayRate(conn, tx, fund.Currency, date);
         if (rate is null && fc != counted)
-            throw new ErpException($"Chưa có tỷ giá {fund.Currency} để quy đổi chênh lệch — nhập tỷ giá quy đổi (hoặc thêm tỷ giá ở Tiền tệ và tỷ giá).");
+            throw new ErpException(fund.Gold
+                ? $"Chưa có giá vàng {fund.Currency} để quy đổi chênh lệch — nhập giá quy đổi (hoặc thêm giá ở Tiền tệ và tỷ giá)."
+                : $"Chưa có tỷ giá {fund.Currency} để quy đổi chênh lệch — nhập tỷ giá quy đổi (hoặc thêm tỷ giá ở Tiền tệ và tỷ giá).");
         var x = CashCount.ForeignResult(fc, vnd, counted, rate ?? 0);
         return new(vnd, x.CountedVnd, fc, counted, rate);
     }
 
-    private static bool IsForeignAccount(string account) => account.StartsWith("1112", StringComparison.Ordinal);
+    /// <summary>TK 1112x quỹ ngoại tệ, TK 1113x quỹ vàng tiền tệ — cả hai theo dõi nguyên tệ theo từng loại.</summary>
+    private static bool IsForeignAccount(string account) => account.StartsWith("1112", StringComparison.Ordinal) || IsGoldAccount(account);
+
+    private static bool IsGoldAccount(string account) => account.StartsWith("1113", StringComparison.Ordinal);
 
     /// <summary>TK tiền mặt chi tiết (111x) của đơn vị; trống = 1111.</summary>
     private static async Task<string> CashAccount(IDbConnection conn, int companyId, string? account)
@@ -276,25 +296,32 @@ public static class CashCountEndpoints
                 select exists(select 1 from accounts a where a.company_id = @companyId and a.code = @acc
                               and not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code))
                 """, new { companyId, acc }))
-            throw new ErpException($"TK {acc} không có hoặc là tài khoản tổng hợp — chọn TK tiền mặt chi tiết (1111, 1112…).");
-        if (acc.StartsWith("1113", StringComparison.Ordinal))
-            throw new ErpException("Chưa hỗ trợ kiểm kê vàng tiền tệ (TK 1113) — chọn TK 1111 (tiền Việt) hoặc 1112 (ngoại tệ).");
+            throw new ErpException($"TK {acc} không có hoặc là tài khoản tổng hợp — chọn TK tiền mặt chi tiết (1111, 1112, 1113…).");
         return acc;
     }
 
-    /// <summary>Loại tiền của quỹ: TK 1112x bắt buộc một ngoại tệ có trong danh mục; TK tiền mặt khác là VND.</summary>
+    /// <summary>
+    /// Loại tiền của quỹ: TK 1112x bắt buộc một ngoại tệ, TK 1113x bắt buộc một loại vàng tiền tệ (có trong danh mục); TK tiền mặt khác là VND.
+    /// </summary>
     private static async Task<Fund> ResolveFund(IDbConnection conn, int companyId, string account, string? currency, bool checkAccount = true)
     {
         var cur = string.IsNullOrWhiteSpace(currency) ? "VND" : currency.Trim().ToUpperInvariant();
+        var gold = IsGoldAccount(account);
         if (!IsForeignAccount(account))
         {
-            if (checkAccount && cur != "VND") throw new ErpException($"TK {account} là quỹ tiền Việt — ngoại tệ kiểm kê ở TK 1112.");
+            if (checkAccount && cur != "VND") throw new ErpException($"TK {account} là quỹ tiền Việt — ngoại tệ kiểm kê ở TK 1112, vàng tiền tệ ở TK 1113.");
             return new(account, "VND", 0);
         }
-        if (checkAccount && cur == "VND") throw new ErpException($"TK {account} là quỹ ngoại tệ — chọn loại ngoại tệ cần kiểm kê.");
-        var dec = await conn.ExecuteScalarAsync<short?>("select decimals from currencies where code = @cur", new { cur })
-                  ?? throw new ErpException($"Loại tiền {cur} không có trong danh mục.");
-        return new(account, cur, dec);
+        if (checkAccount && cur == "VND")
+            throw new ErpException(gold ? $"TK {account} là quỹ vàng tiền tệ — chọn loại vàng cần kiểm kê." : $"TK {account} là quỹ ngoại tệ — chọn loại ngoại tệ cần kiểm kê.");
+        var c = await conn.QuerySingleOrDefaultAsync<(short Decimals, string Name, string Kind, string? Unit)?>(
+                    "select decimals, name, kind, unit from currencies where code = @cur", new { cur })
+                ?? throw new ErpException($"Loại tiền {cur} không có trong danh mục.");
+        if (checkAccount && gold && c.Kind != "gold")
+            throw new ErpException($"{cur} không phải vàng tiền tệ — TK {account} chỉ kiểm kê vàng (ngoại tệ kiểm kê ở TK 1112).");
+        if (checkAccount && !gold && c.Kind == "gold")
+            throw new ErpException($"{cur} là vàng tiền tệ — kiểm kê ở TK 1113.");
+        return new(account, cur, c.Decimals, c.Name, c.Kind == "gold" ? c.Unit ?? "" : null);
     }
 
     internal static async Task<decimal> Book(IDbConnection conn, IDbTransaction? tx, int companyId, string account, DateTime date)
@@ -318,16 +345,17 @@ public static class CashCountEndpoints
             ) x
             """, new { companyId, account, currency, date = date.Date }, tx);
 
-    private static async Task<List<FundBalance>> ForeignBalances(IDbConnection conn, int companyId, string account, DateTime date)
+    private static async Task<List<FundBalance>> ForeignBalances(IDbConnection conn, int companyId, string account, string kind, DateTime date)
         => (await conn.QueryAsync<FundBalance>("""
-            select trim(currency) as "Currency", sum(fc) as "Fc", sum(vnd) as "Vnd" from (
+            select trim(x.currency) as "Currency", sum(fc) as "Fc", sum(vnd) as "Vnd" from (
                 select currency, debit_fc - credit_fc as fc, debit - credit as vnd from opening_balances
                 where company_id = @companyId and account = @account and currency <> 'VND'
                 union all
                 select currency, debit_fc - credit_fc, debit - credit from ledger_entries
                 where company_id = @companyId and account = @account and currency <> 'VND' and posting_date <= @date::date
-            ) x group by trim(currency) having sum(fc) <> 0 or sum(vnd) <> 0 order by 1
-            """, new { companyId, account, date = date.Date })).ToList();
+            ) x join currencies c on c.code = x.currency and c.kind = @kind
+            group by trim(x.currency) having sum(fc) <> 0 or sum(vnd) <> 0 order by 1
+            """, new { companyId, account, kind, date = date.Date })).ToList();
 
     /// <summary>Sổ quỹ hiện tại đến ngày kiểm kê (VND: Fc = 0) — so với số đã lưu để biết bảng kiểm kê có cũ không.</summary>
     private static async Task<(decimal Fc, decimal Vnd)> Current(IDbConnection conn, IDbTransaction? tx, int companyId, Fund fund, DateTime date)

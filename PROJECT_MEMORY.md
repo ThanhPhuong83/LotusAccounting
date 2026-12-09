@@ -245,6 +245,10 @@
 - Kiểm kê quỹ ngoại tệ (049): mỗi bảng một loại tiền ở TK 1112x; số dư = opening + ledger lọc theo currency (đánh giá tỷ giá đã gắn loại tiền nên VNĐ
   đúng). Chênh lệch VNĐ = |nguyên tệ| × rate làm tròn đồng (khớp VoucherService) → counted_amount = book − chênh lệch, sau phiếu xử lý sổ quỹ = dòng II.
   Phiếu xử lý là PT/PC nguyên tệ nên 1381/3381 mang currency ngoại tệ trong sổ cái → bước fx loại 1381/3381 (đừng bỏ điều kiện này).
+- Vàng tiền tệ (050): là một dòng currencies kind = 'gold' + unit (XAU seed, chỉ); nguyên tệ = khối lượng, exchange_rates = giá vàng / đơn vị. currencies
+  dùng CHUNG mọi đơn vị (không có company_id). Màn hoá đơn / đơn hàng / bảng giá lọc bỏ kind gold. Bước fx loại 1111 / 1121 (tiền Việt) vì phiếu mua
+  ngoại tệ / vàng trả VNĐ là chứng từ một loại tiền → bên Có 1111 cũng mang nguyên tệ.
+- VoucherEditor: sửa chứng từ giữ tỷ giá đã lưu (rateTouched = true khi nạp); chỉ sao chép / đổi loại tiền mới lấy tỷ giá danh mục theo ngày.
 - Chứng từ định kỳ (047): kỳ "đã xong" = có dòng voucher_template_runs (lập hoặc bỏ qua); runs.voucher_id ON DELETE CASCADE nên xoá chứng từ làm kỳ đến
   hạn lại. Ghi sổ khi lập = auto_post của mẫu VÀ quyền voucher.post của người bấm. `VoucherTemplateEndpoints.DueAsync` dùng cho màn Việc cần làm.
 - Tự lập (048): job nền RecurringVoucherWorker 60 phút; chỉ lập kỳ có ngày > auto_after và ≤ hôm nay — auto_after là MỐC CHỈ TIẾN (dời sau mỗi kỳ lập

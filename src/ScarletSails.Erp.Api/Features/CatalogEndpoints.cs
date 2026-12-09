@@ -5,10 +5,28 @@ namespace ScarletSails.Erp.Api.Features;
 
 public sealed record AccountInput(string? Code, string? Name, string? NameEn, string? ParentCode, string? Nature, bool TrackPartner, bool IsActive = true);
 public sealed record RateInput(string Currency, DateTime RateDate, decimal Rate);
+/// <summary>Loại tiền / loại vàng tiền tệ: kind = currency | gold; vàng cần đơn vị tính (chỉ, lượng, gram…), tỷ giá là giá VNĐ cho một đơn vị.</summary>
+public sealed record CurrencyInput(string Code, string Name, int Decimals, string? Kind, string? Unit);
 public sealed record OpeningInput(string Account, int? PartnerId, decimal Debit, decimal Credit, decimal DebitFc, decimal CreditFc, string? Currency);
 
 public static class CatalogEndpoints
 {
+    private static CurrencyInput CleanCurrency(CurrencyInput i)
+    {
+        var code = (i.Code ?? "").Trim().ToUpperInvariant();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(code, "^[A-Z][A-Z0-9]{2}$")) throw new ErpException("Mã loại tiền gồm 3 ký tự chữ / số, bắt đầu bằng chữ (USD, XAU…).");
+        var name = (i.Name ?? "").Trim();
+        if (name.Length == 0) throw new ErpException("Chưa nhập tên.");
+        if (name.Length > 80) throw new ErpException("Tên tối đa 80 ký tự.");
+        if (i.Decimals is < 0 or > 2) throw new ErpException("Số lẻ từ 0 đến 2.");
+        var kind = string.IsNullOrWhiteSpace(i.Kind) ? "currency" : i.Kind.Trim();
+        if (kind is not ("currency" or "gold")) throw new ErpException("Loại phải là tiền tệ hoặc vàng tiền tệ.");
+        var unit = string.IsNullOrWhiteSpace(i.Unit) ? null : i.Unit.Trim();
+        if (kind == "gold" && unit is null) throw new ErpException("Vàng tiền tệ cần đơn vị tính (chỉ, lượng, gram…).");
+        if (unit is { Length: > 20 }) throw new ErpException("Đơn vị tính tối đa 20 ký tự.");
+        return new(code, name, i.Decimals, kind, kind == "gold" ? unit : null);
+    }
+
     /// <summary>Khai báo danh mục dùng chung cho màn nhập tay và nhập Excel.</summary>
     internal static readonly CrudSpec BankAccountSpec = new CrudSpec("/bank-accounts", "bank_accounts", "tài khoản ngân hàng",
         [
@@ -212,12 +230,41 @@ public static class CatalogEndpoints
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
-                select c.code, c.name, c.decimals,
+                select c.code, c.name, c.decimals, c.kind, c.unit,
                        (select r.rate from exchange_rates r where r.currency = c.code order by r.rate_date desc limit 1) as last_rate,
                        (select r.rate_date from exchange_rates r where r.currency = c.code order by r.rate_date desc limit 1) as last_rate_date
-                from currencies c order by c.code = 'VND' desc, c.code
+                from currencies c order by c.code = 'VND' desc, c.kind, c.code
                 """));
         });
+
+        // Thêm / sửa loại tiền, loại vàng tiền tệ (danh mục dùng chung mọi đơn vị). Đã có chứng từ / số dư thì không đổi số lẻ, loại.
+        g.MapPost("/currencies", async (HttpContext ctx, Db db, CurrencyInput input) =>
+        {
+            var c = CleanCurrency(input);
+            await using var conn = await db.OpenAsync();
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from currencies where code = @Code)", c))
+                throw new ErpException($"Mã {c.Code} đã có trong danh mục.", 409);
+            await conn.ExecuteAsync("insert into currencies(code, name, decimals, kind, unit) values (@Code, @Name, @Decimals, @Kind, @Unit)", c);
+            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "create", "currency", c.Code, $"{c.Name} ({c.Kind})");
+            return Results.Ok(new { code = c.Code });
+        }).RequirePerm(Perm.CatEdit);
+
+        g.MapPut("/currencies/{code}", async (HttpContext ctx, Db db, string code, CurrencyInput input) =>
+        {
+            var c = CleanCurrency(input with { Code = code });
+            if (c.Code == "VND") throw new ErpException("Không sửa đồng tiền hạch toán VND.");
+            await using var conn = await db.OpenAsync();
+            var old = await conn.QuerySingleOrDefaultAsync<(short Decimals, string Kind)?>("select decimals, kind from currencies where code = @Code", c)
+                      ?? throw new ErpException($"Không có loại tiền {c.Code}.", 404);
+            if ((old.Decimals != c.Decimals || old.Kind != c.Kind) && await conn.ExecuteScalarAsync<bool>("""
+                    select exists(select 1 from vouchers where currency = @Code) or exists(select 1 from opening_balances where currency = @Code)
+                        or exists(select 1 from ledger_entries where currency = @Code)
+                    """, c))
+                throw new ErpException($"{c.Code} đã có chứng từ / số dư — không đổi số lẻ hoặc loại (tiền tệ / vàng) được nữa.");
+            await conn.ExecuteAsync("update currencies set name = @Name, decimals = @Decimals, kind = @Kind, unit = @Unit where code = @Code", c);
+            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "update", "currency", c.Code, $"{c.Name} ({c.Kind})");
+            return Results.Ok();
+        }).RequirePerm(Perm.CatEdit);
 
         g.MapGet("/exchange-rates", async (Db db, string? currency) =>
         {

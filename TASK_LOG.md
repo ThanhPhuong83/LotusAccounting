@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: kiểm kê quỹ vàng tiền tệ (TK 1113)
+- Migration `050_gold_currency.sql`: currencies thêm kind (currency | gold), unit (bắt buộc với vàng); seed XAU — Vàng miếng 99,99, chỉ, 2 số lẻ.
+  Vàng tiền tệ = một "loại tiền": nguyên tệ là khối lượng, tỷ giá là giá VNĐ / đơn vị → chứng từ, sổ cái (debit_fc / credit_fc), đánh giá cuối kỳ dùng chung.
+- `CatalogEndpoints`: GET /currencies trả kind, unit; thêm POST /currencies và PUT /currencies/{code} (CatEdit; mã 3 ký tự, số lẻ 0–2, vàng cần đơn vị;
+  đã có chứng từ / số dư thì không đổi số lẻ / loại; VND không sửa).
+- `Domain/CashCount`: GoldPieces(unit) (chỉ: 10/5/2/1/0,5; lượng: 1/0,5/0,2/0,1), Standard / Normalize / Problem nhận goldUnit, Settle(gold) diễn giải
+  "Vàng tiền tệ …" + test. `CashCountPrint`: 08b-TT cho vàng (Khối lượng / cái, Khối lượng (chỉ), Đơn giá (đ/chỉ), từng loại "… loại 10 chỉ").
+- `CashCountEndpoints`: TK 1113x = quỹ vàng (chỉ nhận loại vàng; 1112 không nhận vàng), danh sách số dư lọc theo kind, tự chọn loại vàng (không có → báo
+  khai danh mục), trả kind / unit / currency_name; danh sách bảng có unit.
+- `VoucherPrint` / `PrintEndpoints`: chứng từ vàng in VNĐ + "vàng XAU: 20 chỉ × 15.000.000 đ/chỉ", bằng chữ VNĐ; phiếu kế toán có cột Khối lượng.
+- `PeriodEndService` (fx): loại thêm 1111 / 1121 (tiền Việt) khỏi đánh giá — phiếu mua ngoại tệ / vàng trả VNĐ ghi bên Có 1111 / 1121 kèm nguyên tệ.
+- Web: CurrencyScreen (cột Loại / Đơn vị, thêm / sửa loại tiền / vàng, nhãn giá vàng), VoucherEditor (Giá vàng (đ/chỉ), Khối lượng, bằng chữ VNĐ; **sửa
+  lỗi** mở chứng từ ngoại tệ bị thay tỷ giá đã lưu bằng tỷ giá danh mục), Trade / Order / PriceList ẩn loại vàng, CashCountScreen hỗ trợ TK 1113
+  (Loại vàng, số cái theo khối lượng / cái, giá quy đổi đ/chỉ), registry thêm từ khoá.
+- Kiểm thử: `dotnet test` 291/291 (+4: vàng ở CashCount, PDF chứng từ vàng, PDF kiểm kê VND / USD / vàng); `npx tsc -b` sạch. t065 (≈60 kiểm tra):
+  danh mục thêm / sửa / trùng / sai mã, không đổi số lẻ XAU khi đã có chứng từ; mua vàng 20 chỉ × 15.000.000 + 5 × 15.400.000 + nhẫn 3 × 14.800.000
+  bằng phiếu chi TK 1111; phiếu in VNĐ + bằng chữ; TK 1113 tự chọn XAU 25 chỉ / 377.000.000 (giá ghi sổ 15.080.000); 1112 / 1113 không lẫn loại;
+  đếm 2 × 10 + 4 × 1 = 24 chỉ → thiếu 1 chỉ = 15.080.000, PDF 08b vàng, phiếu chi 1 chỉ Nợ 1381 / Có 1113, quỹ còn đúng dòng II; nhẫn khớp;
+  đánh giá tháng 12 chỉ còn lỗ 1.920.000 trên 1113 (1111, 1381 không bị đánh giá). t064 (ngoại tệ) chạy lại đạt. Ảnh `w66-*.png`. Đã dọn (CSDL về mốc).
+
 ## 2026-12-09 — Claude — ERP: kiểm kê quỹ ngoại tệ (mẫu 08b-TT)
 - Migration `049_cash_count_foreign.sql`: cash_counts thêm currency, book_fc, counted_fc, rate (bảng ngoại tệ: book_balance / counted_amount là VNĐ).
 - `Domain/CashCount`: ForeignNotes + Standard(currency) (mệnh giá giấy bạc 13 loại tiền), Normalize / Problem theo loại tiền và số lẻ,

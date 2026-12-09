@@ -3,8 +3,11 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Domain;
 
-/// <summary>Phần ngoại tệ của bảng kiểm kê (mẫu 08b-TT): nguyên tệ trên sổ / đếm được, tỷ giá quy đổi chênh lệch.</summary>
-public sealed record CashCountForeignDoc(string Currency, int Decimals, decimal BookFc, decimal CountedFc, decimal? Rate);
+/// <summary>
+/// Phần ngoại tệ / vàng tiền tệ của bảng kiểm kê (mẫu 08b-TT): nguyên tệ trên sổ / đếm được, tỷ giá quy đổi chênh lệch.
+/// Vàng (GoldUnit khác null): nguyên tệ là khối lượng theo đơn vị tính, tỷ giá là giá VNĐ / đơn vị.
+/// </summary>
+public sealed record CashCountForeignDoc(string Currency, int Decimals, decimal BookFc, decimal CountedFc, decimal? Rate, string? GoldUnit = null, string? Name = null);
 
 public sealed record CashCountDoc(PrintCompany Company, string CountNo, DateTime Date, string? Time, string Account, decimal Book,
     IReadOnlyList<CashCount.Denom> Denominations, IReadOnlyList<CashCount.Member> Members, string? Reason, string? Conclusion, string? VoucherNo,
@@ -12,7 +15,7 @@ public sealed record CashCountDoc(PrintCompany Company, string CountNo, DateTime
 
 public static partial class VoucherPrint
 {
-    /// <summary>Bảng kiểm kê quỹ: VND theo mẫu 08a-TT, ngoại tệ theo mẫu 08b-TT.</summary>
+    /// <summary>Bảng kiểm kê quỹ: VND theo mẫu 08a-TT, ngoại tệ và vàng tiền tệ theo mẫu 08b-TT.</summary>
     public static byte[] CashCountSheet(CashCountDoc d)
     {
         var doc = Pdf.NewDocument($"Kiểm kê quỹ {d.CountNo}");
@@ -32,6 +35,7 @@ public static partial class VoucherPrint
         sub.Format.SpaceAfter = Unit.FromPoint(8);
 
         CountIntro(sec, d, f is null ? $"Cùng tiến hành kiểm kê quỹ tiền mặt (TK {d.Account}), kết quả như sau:"
+            : f.GoldUnit is not null ? $"Cùng tiến hành kiểm kê quỹ vàng tiền tệ {f.Name ?? f.Currency} ({f.Currency}, TK {d.Account}), kết quả như sau:"
             : $"Cùng tiến hành kiểm kê quỹ ngoại tệ {f.Currency} (TK {d.Account}), kết quả như sau:");
 
         if (f is null) VndCountTable(sec, d);
@@ -87,15 +91,21 @@ public static partial class VoucherPrint
         CountReason(sec, d, diff < 0 ? Pdf.Money(-diff) + " đ" : null, diff > 0 ? Pdf.Money(diff) + " đ" : null, diff == 0);
     }
 
-    /// <summary>Mẫu 08b-TT: dòng I / II / III có nguyên tệ, tỷ giá, quy ra VNĐ; từng loại mệnh giá có số tờ × đơn giá = nguyên tệ.</summary>
+    /// <summary>
+    /// Mẫu 08b-TT: dòng I / II / III có nguyên tệ, tỷ giá, quy ra VNĐ; từng loại mệnh giá có số tờ × đơn giá = nguyên tệ.
+    /// Vàng tiền tệ: ghi theo từng loại (khối lượng một cái) — số cái × khối lượng/cái = khối lượng, đơn giá VNĐ / đơn vị.
+    /// </summary>
     private static void ForeignCountTable(Section sec, CashCountDoc d, CashCountForeignDoc f)
     {
         var x = CashCount.ForeignResult(f.BookFc, d.Book, f.CountedFc, f.Rate ?? 0);
+        var gold = f.GoldUnit is not null;
+        var unit = gold ? f.GoldUnit! : f.Currency;
         var t = Grid(sec,
         [
             ("STT", 10, ParagraphAlignment.Center), ("Diễn giải", 48, ParagraphAlignment.Left), ("ĐVT", 14, ParagraphAlignment.Center),
-            ("Số lượng", 20, ParagraphAlignment.Right), ("Đơn giá", 20, ParagraphAlignment.Right), ($"Nguyên tệ ({f.Currency})", 26, ParagraphAlignment.Right),
-            ("Tỷ giá", 22, ParagraphAlignment.Right), ("Quy ra VNĐ", 30, ParagraphAlignment.Right),
+            ("Số lượng", 20, ParagraphAlignment.Right), (gold ? "Khối lượng / cái" : "Đơn giá", 20, ParagraphAlignment.Right),
+            (gold ? $"Khối lượng ({unit})" : $"Nguyên tệ ({f.Currency})", 26, ParagraphAlignment.Right),
+            (gold ? $"Đơn giá (đ/{unit})" : "Tỷ giá", 22, ParagraphAlignment.Right), ("Quy ra VNĐ", 30, ParagraphAlignment.Right),
         ]);
         string Fc(decimal v) => FcText(v, f.Decimals);
         void Row(string stt, string label, string unit, string qty, string price, decimal? fc, decimal? rate, decimal? vnd, bool bold = false)
@@ -106,21 +116,24 @@ public static partial class VoucherPrint
             for (var i = 0; i < cells.Length; i++) r.Cells[i].AddParagraph(cells[i]);
         }
         decimal? Avg(decimal fc, decimal vnd) => fc > 0 && vnd > 0 ? decimal.Round(vnd / fc, 4, MidpointRounding.AwayFromZero) : null;
-        Row("I", "Số dư theo sổ quỹ", f.Currency, "x", "x", f.BookFc, Avg(f.BookFc, d.Book), d.Book, true);
-        Row("II", "Số kiểm kê thực tế", f.Currency, "x", "x", f.CountedFc, Avg(f.CountedFc, x.CountedVnd), x.CountedVnd, true);
+        Row("I", "Số dư theo sổ quỹ", unit, "x", "x", f.BookFc, Avg(f.BookFc, d.Book), d.Book, true);
+        Row("II", "Số kiểm kê thực tế", unit, "x", "x", f.CountedFc, Avg(f.CountedFc, x.CountedVnd), x.CountedVnd, true);
         var k = 0;
         foreach (var n in d.Denominations.Where(n => n.Count > 0))
-            Row($"{++k}", $"- Loại {Pdf.Money(n.Value, f.Decimals)} {f.Currency}", "tờ", Pdf.Money(n.Count), Pdf.Money(n.Value, f.Decimals), n.Value * n.Count, null, null);
-        Row("III", "Chênh lệch (III = I − II)", f.Currency, "x", "x", x.DiffFc, x.DiffFc != 0 ? f.Rate : null, x.DiffVnd, true);
+            Row($"{++k}", gold ? $"- {f.Name ?? f.Currency} loại {Pdf.Money(n.Value, f.Decimals)} {unit}" : $"- Loại {Pdf.Money(n.Value, f.Decimals)} {f.Currency}",
+                gold ? "cái" : "tờ", Pdf.Money(n.Count), Pdf.Money(n.Value, f.Decimals), n.Value * n.Count, null, null);
+        Row("III", "Chênh lệch (III = I − II)", unit, "x", "x", x.DiffFc, x.DiffFc != 0 ? f.Rate : null, x.DiffVnd, true);
 
         if (x.DiffFc != 0)
         {
-            var note = sec.AddParagraph($"Chênh lệch quy ra VNĐ theo tỷ giá {RateText(f.Rate ?? 0)} đ/{f.Currency}; số thực tế quy ra VNĐ = số trên sổ − chênh lệch.");
+            var note = sec.AddParagraph(gold
+                ? $"Chênh lệch quy ra VNĐ theo đơn giá {RateText(f.Rate ?? 0)} đ/{unit}; số thực tế quy ra VNĐ = số trên sổ − chênh lệch."
+                : $"Chênh lệch quy ra VNĐ theo tỷ giá {RateText(f.Rate ?? 0)} đ/{f.Currency}; số thực tế quy ra VNĐ = số trên sổ − chênh lệch.");
             note.Format.Font.Italic = true;
             note.Format.Font.Size = 8;
             note.Format.SpaceBefore = Unit.FromPoint(2);
         }
-        string Amount(decimal fc, decimal vnd) => $"{Fc(fc)} {f.Currency} ({Pdf.Money(vnd)} đ)";
+        string Amount(decimal fc, decimal vnd) => $"{Fc(fc)} {unit} ({Pdf.Money(vnd)} đ)";
         CountReason(sec, d, x.DiffFc < 0 ? Amount(-x.DiffFc, -x.DiffVnd) : null, x.DiffFc > 0 ? Amount(x.DiffFc, x.DiffVnd) : null, x.DiffFc == 0);
     }
 

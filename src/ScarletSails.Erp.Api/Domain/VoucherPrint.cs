@@ -11,7 +11,7 @@ public sealed record VoucherPrintLine(string? Description, string Debit, string 
 
 public sealed record VoucherPrintDoc(PrintCompany Company, string Type, string No, DateTime Date, string? PartnerCode, string? PartnerName,
     string? PartnerAddress, string? Contact, string? Description, string Currency, decimal ExchangeRate, decimal Total, decimal TotalVnd,
-    int? Attachments, string? BankAccount, string? CreatedBy, IReadOnlyList<VoucherPrintLine> Lines);
+    int? Attachments, string? BankAccount, string? CreatedBy, IReadOnlyList<VoucherPrintLine> Lines, string? GoldUnit = null);
 
 public sealed record TradePrintLine(string ItemCode, string ItemName, string? Unit, string? Description, decimal Quantity, decimal Price, decimal Amount,
     decimal Discount, decimal? VatRate, decimal Vat, string? FromWh, string? ToWh);
@@ -165,19 +165,22 @@ public static partial class VoucherPrint
         var width = w - 20;
         var sec = Page(doc, w, h);
         Header(sec, d.Company, width, formNo);
-        var foreign = d.Currency != "VND";
+        // Vàng tiền tệ: số tiền in bằng VNĐ, ghi kèm khối lượng × đơn giá (nguyên tệ của chứng từ vàng là khối lượng).
+        var gold = d.GoldUnit is not null;
+        var foreign = d.Currency != "VND" && !gold;
         var debits = string.Join(", ", d.Lines.Select(l => l.Debit).Distinct());
         var credits = string.Join(", ", d.Lines.Select(l => l.Credit).Distinct());
         var amount = foreign ? d.Total : d.TotalVnd;
+        var goldNote = gold ? $" (vàng {d.Currency}: {Pdf.Money(d.Total, 2)} {d.GoldUnit} × {Pdf.Money(d.ExchangeRate, 2)} đ/{d.GoldUnit})" : "";
         if (cash)
         {
             TitleRow(sec, width, title, d.Date, ["Quyển số: ........", $"Số: {d.No}", $"Nợ: {debits}", $"Có: {credits}"]);
             Field(sec, d.Type == "PT" ? "Họ và tên người nộp tiền" : "Họ và tên người nhận tiền", d.Contact ?? d.PartnerName, bold: true);
             Field(sec, "Địa chỉ", d.PartnerAddress ?? d.PartnerName ?? "");
             Field(sec, d.Type == "PT" ? "Lý do nộp" : "Lý do chi", d.Description);
-            Field(sec, "Số tiền", $"{Pdf.Money(amount, foreign ? 2 : 0)} {d.Currency}"
-                + (foreign ? $" (tỷ giá {Pdf.Money(d.ExchangeRate, 2)} = {Pdf.Money(d.TotalVnd)} VND)" : ""), bold: true);
-            Field(sec, "Viết bằng chữ", VnWords.Amount(amount, d.Currency), italic: true);
+            Field(sec, "Số tiền", $"{Pdf.Money(amount, foreign ? 2 : 0)} {(gold ? "VND" : d.Currency)}"
+                + (foreign ? $" (tỷ giá {Pdf.Money(d.ExchangeRate, 2)} = {Pdf.Money(d.TotalVnd)} VND)" : goldNote), bold: true);
+            Field(sec, "Viết bằng chữ", VnWords.Amount(amount, gold ? "VND" : d.Currency), italic: true);
             Field(sec, "Kèm theo", $"{(d.Attachments is > 0 ? d.Attachments.Value.ToString(Inv) : "........")} chứng từ gốc.");
             Signers(sec, width, d.Date,
             [
@@ -192,8 +195,9 @@ public static partial class VoucherPrint
             if (!string.IsNullOrWhiteSpace(d.BankAccount)) Field(sec, "Tài khoản ngân hàng", d.BankAccount);
             Field(sec, "Diễn giải", d.Description);
             sec.AddParagraph().Format.SpaceAfter = Unit.FromPoint(3);
-            var cols = new List<(string, double, ParagraphAlignment)> { ("Diễn giải", foreign ? 66 : 86, ParagraphAlignment.Left), ("TK Nợ", 18, ParagraphAlignment.Center), ("TK Có", 18, ParagraphAlignment.Center) };
-            if (foreign) cols.Add(("Nguyên tệ", 24, ParagraphAlignment.Right));
+            var showFc = foreign || gold;
+            var cols = new List<(string, double, ParagraphAlignment)> { ("Diễn giải", showFc ? 66 : 86, ParagraphAlignment.Left), ("TK Nợ", 18, ParagraphAlignment.Center), ("TK Có", 18, ParagraphAlignment.Center) };
+            if (showFc) cols.Add((gold ? $"Khối lượng ({d.GoldUnit})" : "Nguyên tệ", 24, ParagraphAlignment.Right));
             cols.Add(("Số tiền (VND)", 30, ParagraphAlignment.Right));
             cols.Add(("Đối tượng", 20, ParagraphAlignment.Left));
             var t = Grid(sec, [.. cols]);
@@ -204,7 +208,7 @@ public static partial class VoucherPrint
                 r.Cells[i++].AddParagraph(l.Description ?? d.Description ?? "");
                 r.Cells[i++].AddParagraph(l.Debit);
                 r.Cells[i++].AddParagraph(l.Credit);
-                if (foreign) r.Cells[i++].AddParagraph(Pdf.Money(l.Amount, 2));
+                if (showFc) r.Cells[i++].AddParagraph(Pdf.Money(l.Amount, 2));
                 r.Cells[i++].AddParagraph(Pdf.Money(l.AmountVnd));
                 r.Cells[i].AddParagraph(l.Partner ?? "");
             }
@@ -213,7 +217,7 @@ public static partial class VoucherPrint
             s.Cells[0].MergeRight = 2;
             s.Cells[0].AddParagraph("Cộng");
             var k = 3;
-            if (foreign) s.Cells[k++].AddParagraph(Pdf.Money(d.Total, 2));
+            if (showFc) s.Cells[k++].AddParagraph(Pdf.Money(d.Total, 2));
             s.Cells[k].AddParagraph(Pdf.Money(d.TotalVnd));
             Field(sec, "Bằng chữ", VnWords.Amount(d.TotalVnd), italic: true);
             Signers(sec, width, d.Date, [("Người lập", d.CreatedBy), ("Kế toán trưởng", d.Company.ChiefAccountant), ("Giám đốc", d.Company.Director)]);

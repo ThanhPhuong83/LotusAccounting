@@ -9,7 +9,7 @@ public static class PrintEndpoints
 {
     private sealed record VHead(string VoucherType, string VoucherNo, DateTime VoucherDate, string? PartnerCode, string? PartnerName, string? PartnerAddress,
         string? ContactPerson, string? Description, string Currency, decimal ExchangeRate, decimal TotalAmount, decimal TotalAmountVnd,
-        int? AttachmentsCount, string? Bank, string? CreatedBy);
+        int? AttachmentsCount, string? Bank, string? CreatedBy, string? GoldUnit);
     private sealed record THead(string VoucherType, string VoucherNo, DateTime VoucherDate, string? PartnerName, string? PartnerTaxCode, string? PartnerAddress,
         string? ContactPerson, string? Description, string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate, decimal TotalGoods, decimal TotalDiscount,
         decimal TotalVat, decimal TotalAmountVnd, decimal TotalCost, string? CreatedBy);
@@ -88,9 +88,10 @@ public static class PrintEndpoints
                    coalesce(v.partner_name, p.name) as "PartnerName", coalesce(v.partner_address, p.address) as "PartnerAddress",
                    v.contact_person as "ContactPerson", v.description as "Description", v.currency as "Currency", v.exchange_rate as "ExchangeRate",
                    v.total_amount as "TotalAmount", v.total_amount_vnd as "TotalAmountVnd", v.attachments_count as "AttachmentsCount",
-                   case when b.id is not null then b.account_no || ' — ' || b.bank_name end as "Bank", u.full_name as "CreatedBy"
+                   case when b.id is not null then b.account_no || ' — ' || b.bank_name end as "Bank", u.full_name as "CreatedBy",
+                   case when cur.kind = 'gold' then cur.unit end as "GoldUnit"
             from vouchers v left join partners p on p.id = v.partner_id left join bank_accounts b on b.id = v.bank_account_id
-            left join users u on u.id = v.created_by
+            left join users u on u.id = v.created_by left join currencies cur on cur.code = v.currency
             where v.id = @id and v.company_id = @companyId
             """, new { id, companyId }) ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
         var lines = (await conn.QueryAsync<VoucherPrintLine>("""
@@ -100,7 +101,7 @@ public static class PrintEndpoints
             """, new { id })).ToList();
         var doc = new VoucherPrintDoc(await Company(conn, companyId), h.VoucherType, h.VoucherNo, h.VoucherDate, h.PartnerCode, h.PartnerName,
             h.PartnerAddress, h.ContactPerson, h.Description, h.Currency, h.ExchangeRate, h.TotalAmount, h.TotalAmountVnd, h.AttachmentsCount,
-            h.Bank, h.CreatedBy, lines);
+            h.Bank, h.CreatedBy, lines, h.GoldUnit);
         return doc;
     }
 

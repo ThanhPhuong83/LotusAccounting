@@ -1,6 +1,6 @@
 namespace ScarletSails.Erp.Api.Domain;
 
-/// <summary>Kiểm kê quỹ tiền mặt VND (08a-TT) và ngoại tệ (08b-TT): đếm theo mệnh giá, so với sổ quỹ, phiếu xử lý chênh lệch (thừa → phiếu thu Có 3381, thiếu → phiếu chi Nợ 1381).</summary>
+/// <summary>Kiểm kê quỹ tiền mặt VND (08a-TT), ngoại tệ và vàng tiền tệ (08b-TT): đếm theo mệnh giá, so với sổ quỹ, phiếu xử lý chênh lệch (thừa → phiếu thu Có 3381, thiếu → phiếu chi Nợ 1381).</summary>
 public static class CashCount
 {
     /// <summary>Mệnh giá tiền Việt Nam đang lưu hành (giấy và xu) — dòng sẵn trên bảng kiểm kê.</summary>
@@ -16,15 +16,17 @@ public static class CashCount
     public static decimal Total(IEnumerable<Denom> d) => d.Sum(x => x.Value * x.Count);
 
     /// <param name="decimals">Số lẻ tối đa của mệnh giá: VND 0; ngoại tệ theo danh mục tiền tệ (xu, cent), tối đa 2.</param>
-    public static string? Problem(IReadOnlyList<Denom> d, string currency = "VND", int decimals = 0)
+    public static string? Problem(IReadOnlyList<Denom> d, string currency = "VND", int decimals = 0, string? goldUnit = null)
     {
-        if (d.Any(x => x.Value <= 0)) return "Mệnh giá phải lớn hơn 0.";
+        var gold = goldUnit is not null;
+        if (d.Any(x => x.Value <= 0)) return gold ? "Khối lượng mỗi cái phải lớn hơn 0." : "Mệnh giá phải lớn hơn 0.";
         if (currency == "VND" && d.Any(x => x.Value != decimal.Truncate(x.Value))) return "Mệnh giá là số nguyên đồng.";
         var places = Math.Clamp(decimals, 0, 2);
         if (d.Any(x => decimal.Round(x.Value, places) != x.Value))
-            return places == 0 ? $"Mệnh giá {currency} là số nguyên." : $"Mệnh giá {currency} có tối đa {places} số lẻ.";
-        if (d.Any(x => x.Count < 0)) return "Số tờ không được âm.";
-        if (d.GroupBy(x => x.Value).Any(g => g.Count() > 1)) return "Mỗi mệnh giá chỉ một dòng.";
+            return gold ? $"Khối lượng mỗi cái có tối đa {places} số lẻ ({goldUnit})."
+                : places == 0 ? $"Mệnh giá {currency} là số nguyên." : $"Mệnh giá {currency} có tối đa {places} số lẻ.";
+        if (d.Any(x => x.Count < 0)) return gold ? "Số cái không được âm." : "Số tờ không được âm.";
+        if (d.GroupBy(x => x.Value).Any(g => g.Count() > 1)) return gold ? "Mỗi loại khối lượng chỉ một dòng." : "Mỗi mệnh giá chỉ một dòng.";
         return null;
     }
 
@@ -34,11 +36,12 @@ public static class CashCount
     /// <summary>Phiếu xử lý chênh lệch chờ giải quyết; không chênh lệch → null.</summary>
     /// <param name="book">Số dư sổ quỹ (VND; bảng ngoại tệ: nguyên tệ).</param>
     /// <param name="counted">Số kiểm kê thực tế, cùng đơn vị với <paramref name="book"/>.</param>
-    public static Settlement? Settle(decimal book, decimal counted, string cashAccount, string countNo, DateTime date, string currency = "VND")
+    /// <param name="gold">Quỹ vàng tiền tệ (TK 1113): số dư / số đếm là khối lượng theo đơn vị tính của loại vàng.</param>
+    public static Settlement? Settle(decimal book, decimal counted, string cashAccount, string countNo, DateTime date, string currency = "VND", bool gold = false)
     {
         var diff = counted - book;
         var day = date.ToString("dd'/'MM'/'yyyy", System.Globalization.CultureInfo.InvariantCulture);
-        var what = currency == "VND" ? "Tiền mặt" : $"Ngoại tệ {currency}";
+        var what = gold ? $"Vàng tiền tệ {currency}" : currency == "VND" ? "Tiền mặt" : $"Ngoại tệ {currency}";
         if (diff > 0) return new("PT", cashAccount, SurplusAccount, diff, $"{what} thừa khi kiểm kê quỹ {countNo} ngày {day}, chờ xử lý");
         if (diff < 0) return new("PC", ShortageAccount, cashAccount, -diff, $"{what} thiếu khi kiểm kê quỹ {countNo} ngày {day}, chờ xử lý");
         return null;
@@ -62,8 +65,23 @@ public static class CashCount
         ["CHF"] = [1_000, 200, 100, 50, 20, 10],
     };
 
-    /// <summary>Mệnh giá chuẩn hiện sẵn trên bảng kiểm kê của một loại tiền (không có trong danh sách → trống, người dùng tự thêm).</summary>
-    public static decimal[] Standard(string currency) => currency == "VND" ? Denominations : ForeignNotes.GetValueOrDefault(currency) ?? [];
+    /// <summary>
+    /// Loại miếng / nhẫn vàng thường gặp theo đơn vị tính (khối lượng một cái): chỉ → miếng 1 lượng (10 chỉ), 5 chỉ, 2 chỉ, 1 chỉ, nửa chỉ;
+    /// lượng → 1, 0,5, 0,2, 0,1 lượng; đơn vị khác (gram…) người dùng tự thêm.
+    /// </summary>
+    public static decimal[] GoldPieces(string? unit) => (unit ?? "").Trim().ToLowerInvariant() switch
+    {
+        "chỉ" or "chi" => [10, 5, 2, 1, 0.5m],
+        "lượng" or "luong" or "cây" => [1, 0.5m, 0.2m, 0.1m],
+        _ => [],
+    };
+
+    /// <summary>
+    /// Mệnh giá chuẩn hiện sẵn trên bảng kiểm kê: VND, ngoại tệ theo mã (không có trong danh sách → trống, người dùng tự thêm);
+    /// vàng tiền tệ (<paramref name="goldUnit"/> khác null) theo đơn vị tính.
+    /// </summary>
+    public static decimal[] Standard(string currency, string? goldUnit = null)
+        => goldUnit is not null ? GoldPieces(goldUnit) : currency == "VND" ? Denominations : ForeignNotes.GetValueOrDefault(currency) ?? [];
 
     /// <summary>Tỷ giá ghi sổ bình quân của quỹ ngoại tệ = VNĐ trên sổ / nguyên tệ trên sổ; quỹ không còn ngoại tệ → null.</summary>
     public static decimal? BookRate(decimal bookFc, decimal bookVnd)
@@ -84,10 +102,10 @@ public static class CashCount
     }
 
     /// <summary>Bảng mệnh giá đầy đủ: các mệnh giá chuẩn (số tờ 0 nếu chưa đếm) + mệnh giá khác người dùng thêm, xếp giảm dần.</summary>
-    public static List<Denom> Normalize(IEnumerable<Denom>? input, string currency = "VND")
+    public static List<Denom> Normalize(IEnumerable<Denom>? input, string currency = "VND", string? goldUnit = null)
     {
         var map = (input ?? []).GroupBy(x => x.Value).ToDictionary(g => g.Key, g => g.Sum(x => x.Count));
-        foreach (var v in Standard(currency)) map.TryAdd(v, 0);
+        foreach (var v in Standard(currency, goldUnit)) map.TryAdd(v, 0);
         return map.OrderByDescending(x => x.Key).Select(x => new Denom(x.Key, x.Value)).ToList();
     }
 }
