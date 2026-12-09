@@ -19,6 +19,8 @@ export type Item = {
   inventory_account: string | null; revenue_account: string | null; cogs_account: string | null; expense_account: string | null;
   vat_rate: number | null; sale_price: number; purchase_price: number; min_stock: number; barcode: string | null; is_active: boolean;
   cost_method?: 'average' | 'fifo' | 'specific';
+  /** Thuế suất TTĐB khi bán (giá bán đã gồm TTĐB); trống = không chịu TTĐB. */
+  excise_rate?: number | null;
 };
 export type Warehouse = { id: number; code: string; name: string; address: string | null; keeper: string | null; is_active: boolean };
 export type ItemGroup = { id: number; code: string; name: string; is_active: boolean };

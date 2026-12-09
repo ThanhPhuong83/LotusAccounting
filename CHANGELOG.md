@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-09 — Thuế tiêu thụ đặc biệt đầu ra, thuế xuất khẩu khi bán
+- Danh mục mặt hàng có **Thuế suất TTĐB** (nhập tay hoặc Excel). Hoá đơn bán / hàng bán bị trả lại tự tách thuế TTĐB khỏi doanh thu: giá bán đã gồm TTĐB,
+  thuế = doanh số chưa GTGT × TS / (100 + TS); hạch toán Có 3332 thay một phần Có 511 (trả lại: Nợ 3332). Hàng thuế suất GTGT 0% (xuất khẩu) mặc định
+  không chịu TTĐB; ghi thuế suất 0 = không chịu.
+- **Thuế xuất khẩu** theo dòng hàng (thuế suất hoặc số tiền theo tờ khai) — Có 3333, ghi giảm doanh thu; công nợ khách giữ nguyên.
+- Màn hoá đơn bán: bảng "Thuế TTĐB, thuế xuất khẩu" (tự hiện khi có hàng chịu TTĐB, hoặc bấm "+ Thuế TTĐB, xuất khẩu"), ô trống = tự tính.
+- Màn mới **Thuế › Thuế tiêu thụ đặc biệt, thuế xuất khẩu**: bản nháp tờ khai 01/TTĐB theo mặt hàng × thuế suất (giá tính thuế), bảng kê hoá đơn, thuế
+  xuất khẩu, TTĐB khâu nhập khẩu tham khảo, cảnh báo lệch sổ cái.
+- Nộp thuế: TTĐB đầu ra theo tháng (hạn ngày 20 tháng sau), thuế xuất khẩu nộp ngay. Lãi gộp ở bảng kê bán hàng đã trừ TTĐB, thuế xuất khẩu.
+
 ## 2026-12-09 — Hàng nhập khẩu: thuế nhập khẩu, TTĐB, bảo vệ môi trường, GTGT hàng nhập khẩu
 - Hoá đơn mua hàng có ô **Hàng nhập khẩu (tờ khai hải quan)**: số tờ khai, ngày tờ khai, tỷ giá tính thuế (trống = tỷ giá chứng từ).
 - Bảng **Thuế khâu nhập khẩu** theo từng dòng hàng: trị giá tính thuế, thuế suất + thuế nhập khẩu, thuế suất + thuế TTĐB, thuế bảo vệ môi trường, thuế GTGT

@@ -360,6 +360,11 @@ public sealed class TradeService(Db db)
                 inputLines[i].ImportTax, inputLines[i].ExciseRate, inputLines[i].ExciseTax, inputLines[i].EnvTax, inputLines[i].ImportVat))
             : null).ToList();
         if (isImport) lines = lines.Select(l => l with { VatAmount = 0 }).ToList();
+        // Hoá đơn bán / hàng bán bị trả lại: TTĐB đầu ra (thuế suất trống = theo mặt hàng) + thuế xuất khẩu, VND theo tỷ giá chứng từ.
+        var salesTaxes = lines.Select((l, i) => def.Kind is TradeKind.Sale or TradeKind.SaleReturn
+            ? SalesTaxRules.Compute($"Dòng {l.LineNo}", TradeRules.Money(l.Net * rate), l.VatRate, l.Item.ExciseRate,
+                inputLines[i].ExciseRate, inputLines[i].ExciseTax, inputLines[i].ExportRate, inputLines[i].ExportTax)
+            : null).ToList();
 
         var jobIds = lines.Select(l => l.JobId).OfType<int>().Distinct().ToArray();
         if (jobIds.Length > 0 && await conn.ExecuteScalarAsync<int>(
@@ -451,19 +456,20 @@ public sealed class TradeService(Db db)
                 """, header, tx);
         }
 
-        foreach (var (l, im) in lines.Zip(importTaxes))
+        foreach (var (l, im, st) in lines.Zip(importTaxes, salesTaxes))
         {
             await conn.ExecuteAsync("""
                 insert into trade_lines(voucher_id, line_no, item_id, warehouse_id, to_warehouse_id, description, quantity, unit_price,
                     amount, discount_rate, discount_amount, vat_rate, vat_amount, account, job_id, order_line_id, source_line_id, source_opening_id,
-                    customs_value, import_rate, import_tax, excise_rate, excise_tax, env_tax, import_vat)
+                    customs_value, import_rate, import_tax, excise_rate, excise_tax, env_tax, import_vat, export_rate, export_tax)
                 values (@voucherId, @LineNo, @ItemId, @WarehouseId, @ToWarehouseId, @Description, @Quantity, @UnitPrice,
                     @Amount, @DiscountRate, @DiscountAmount, @VatRate, @VatAmount, @Account, @JobId, @OrderLineId, @SourceLineId, @SourceOpeningId,
-                    @customsValue, @importRate, @importTax, @exciseRate, @exciseTax, @envTax, @importVat)
+                    @customsValue, @importRate, @importTax, @exciseRate, @exciseTax, @envTax, @importVat, @exportRate, @exportTax)
                 """, new { voucherId, l.LineNo, ItemId = l.Item.Id, l.WarehouseId, l.ToWarehouseId, l.Description, l.Quantity,
                     l.UnitPrice, l.Amount, l.DiscountRate, l.DiscountAmount, l.VatRate, l.VatAmount, l.Account, l.JobId, l.OrderLineId,
                     l.SourceLineId, l.SourceOpeningId, customsValue = im?.CustomsValue, importRate = im?.ImportRate, importTax = im?.ImportTax ?? 0,
-                    exciseRate = im?.ExciseRate, exciseTax = im?.ExciseTax ?? 0, envTax = im?.EnvTax ?? 0, importVat = im?.Vat ?? 0 }, tx);
+                    exciseRate = im?.ExciseRate ?? st?.ExciseRate, exciseTax = im?.ExciseTax ?? st?.Excise ?? 0, envTax = im?.EnvTax ?? 0,
+                    importVat = im?.Vat ?? 0, exportRate = st?.ExportRate, exportTax = st?.Export ?? 0 }, tx);
         }
 
         for (var i = 0; i < costs.Count; i++)
@@ -502,7 +508,7 @@ public sealed class TradeService(Db db)
                    discount_amount as "DiscountAmount", vat_rate as "VatRate", account as "Account", job_id as "JobId",
                    order_line_id as "OrderLineId", source_line_id as "SourceLineId", source_opening_id as "SourceOpeningId",
                    customs_value as "CustomsValue", import_rate as "ImportRate", import_tax as "ImportTax", excise_rate as "ExciseRate",
-                   excise_tax as "ExciseTax", env_tax as "EnvTax", import_vat as "ImportVat"
+                   excise_tax as "ExciseTax", env_tax as "EnvTax", import_vat as "ImportVat", export_rate as "ExportRate", export_tax as "ExportTax"
             from trade_lines where voucher_id = @voucherId order by line_no
             """, new { voucherId }, tx)).ToList();
         var items = await LoadItems(conn, tx, companyId, rows.Select(r => r.ItemId));
@@ -523,6 +529,10 @@ public sealed class TradeService(Db db)
                 l.VatVnd = r.ImportVat;
                 return l;
             }).ToList();
+        if (def.Kind is TradeKind.Sale or TradeKind.SaleReturn)
+            foreach (var (l, r) in lines.Zip(rows))
+                if (r.ExciseRate is not null || r.ExportRate is not null || r.ExciseTax != 0 || r.ExportTax != 0)
+                    l.SalesTax = new SalesTaxRules.Taxes(r.ExciseRate, r.ExciseTax, r.ExportRate, r.ExportTax);
         var costs = (await conn.QueryAsync<TradeCost>("""
             select line_no as "LineNo", description as "Description", account as "Account", partner_id as "PartnerId", amount as "Amount",
                    vat_rate as "VatRate", vat_amount as "VatAmount"
@@ -1129,7 +1139,7 @@ public sealed class TradeService(Db db)
             select id as "Id", code as "Code", name as "Name", unit as "Unit", item_type as "ItemType",
                    inventory_account as "InventoryAccount", revenue_account as "RevenueAccount", cogs_account as "CogsAccount",
                    expense_account as "ExpenseAccount", purchase_price as "PurchasePrice", is_active as "IsActive",
-                   cost_method as "CostMethod"
+                   cost_method as "CostMethod", excise_rate as "ExciseRate"
             from items where company_id = @companyId and id = any(@arr)
             """, new { companyId, arr }, tx);
         var dict = rows.ToDictionary(r => r.Id);
@@ -1153,7 +1163,7 @@ public sealed class TradeService(Db db)
     private sealed record StoredLine(long Id, int LineNo, int ItemId, int? WarehouseId, int? ToWarehouseId, string? Description,
         decimal Quantity, decimal UnitPrice, decimal DiscountRate, decimal DiscountAmount, decimal? VatRate, string? Account,
         int? JobId, long? OrderLineId, long? SourceLineId, int? SourceOpeningId, decimal? CustomsValue, decimal? ImportRate, decimal ImportTax,
-        decimal? ExciseRate, decimal ExciseTax, decimal EnvTax, decimal ImportVat);
+        decimal? ExciseRate, decimal ExciseTax, decimal EnvTax, decimal ImportVat, decimal? ExportRate, decimal ExportTax);
 
     private sealed record TradeHeader(long Id, string VoucherType, string VoucherNo, DateTime PostingDate, int? PartnerId, string? HeaderAccount,
         string Currency, decimal ExchangeRate, string? CostMethod, bool IsImport);

@@ -76,4 +76,43 @@ public class ImportTaxTests
         var i = Array.IndexOf(VatReturnXml.Indicators, "23a");
         Assert.Equal(["24", "23a", "24a", "25"], VatReturnXml.Indicators[(i - 1)..(i + 3)]);
     }
+
+    [Fact]
+    public void Sales_excise_is_carved_out_of_the_price()
+    {
+        // Bia: giá bán chưa GTGT 1.650.000 đã gồm TTĐB 65% → giá tính thuế 1.000.000, TTĐB 650.000.
+        var t = SalesTaxRules.Compute("Dòng 1", 1_650_000, 10, 65, null, null, null, null);
+        Assert.Equal(65, t.ExciseRate);
+        Assert.Equal(650_000, t.Excise);
+        Assert.Equal(0, t.Export);
+        // Xuất khẩu (GTGT 0%): mặc định không chịu TTĐB; thuế xuất khẩu 2% doanh số.
+        var x = SalesTaxRules.Compute("Dòng 1", 10_000_000, 0, 65, null, null, 2, null);
+        Assert.Null(x.ExciseRate);
+        Assert.Equal(0, x.Excise);
+        Assert.Equal(200_000, x.Export);
+        // Ghi 0 = không chịu thuế (giữ 0, không lấy theo mặt hàng); số ghi tay thay số tự tính.
+        Assert.Equal(0, SalesTaxRules.Compute("Dòng 1", 1_650_000, 10, 65, 0, null, null, null).ExciseRate);
+        Assert.Equal(0, SalesTaxRules.Compute("Dòng 1", 1_650_000, 10, 65, 0, null, null, null).Excise);
+        Assert.Equal(649_999, SalesTaxRules.Compute("Dòng 1", 1_650_000, 10, 65, null, 649_999, null, null).Excise);
+        Assert.Contains("lớn hơn doanh số", Assert.Throws<ErpException>(() => SalesTaxRules.Compute("Dòng 1", 100, 10, null, null, 80, null, 30)).Message);
+        Assert.Contains("từ 0 đến 999%", Assert.Throws<ErpException>(() => SalesTaxRules.Compute("Dòng 1", 100, 10, null, 1200, null, null, null)).Message);
+    }
+
+    [Fact]
+    public void Sale_with_excise_posts_net_revenue_and_3332()
+    {
+        var beer = Wine with { ExciseRate = 65 };
+        var l = TradeRules.ComputeLine(TradeTypes.Get("HD"), 1, new TradeLineInput(1, 1, null, null, 10, 165_000, null, null, 10, null, null, null), beer, null);
+        l.SalesTax = SalesTaxRules.Compute("Dòng 1", l.NetVnd, l.VatRate, beer.ExciseRate, null, null, null, null);
+        var p = TradeRules.BuildPostings(TradeTypes.Get("HD"), "131", [l]);
+        string Find(string d, string c) => string.Join(",", p.Where(x => x.Debit == d && x.Credit == c).Select(x => x.Amount));
+        Assert.Equal("1000000", Find("131", "5111"));     // doanh thu không gồm TTĐB
+        Assert.Equal("650000", Find("131", "3332"));
+        Assert.Equal("165000", Find("131", "33311"));     // GTGT tính trên giá đã gồm TTĐB
+        var r = TradeRules.ComputeLine(TradeTypes.Get("TL"), 1, new TradeLineInput(1, 1, null, null, 2, 165_000, null, null, 10, null, null, null), beer, null);
+        r.SalesTax = SalesTaxRules.Compute("Dòng 1", r.NetVnd, r.VatRate, beer.ExciseRate, null, null, null, null);
+        var q = TradeRules.BuildPostings(TradeTypes.Get("TL"), "131", [r]);
+        Assert.Equal(200_000, q.Single(x => x.Debit == "5212").Amount);
+        Assert.Equal(130_000, q.Single(x => x.Debit == "3332" && x.Credit == "131").Amount);
+    }
 }

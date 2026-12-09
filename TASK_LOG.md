@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: TTĐB đầu ra + thuế xuất khẩu (thuế khác — phần 2)
+- Migration `059_sales_excise.sql`: items.excise_rate; trade_lines.export_rate / export_tax (TTĐB đầu ra dùng lại excise_rate / excise_tax của 058).
+- `Domain/ImportTax.cs` thêm SalesTaxRules.Compute (TTĐB trong giá, thuế suất trống = theo mặt hàng, GTGT 0% không TTĐB, 0 = không chịu, thuế xuất khẩu,
+  kiểm âm / số lẻ / vượt doanh số) + test. `Trade.cs`: ItemInfo.ExciseRate, TradeLineInput.ExportRate / ExportTax, TradeLine.SalesTax; BuildPostings HD:
+  Có 511 = doanh số − TTĐB − XK, Có 3332, Có 3333; TL ngược lại.
+- `TradeService`: tính SalesTax lúc lưu (VND theo tỷ giá), lưu số cuối; RebuildAsync đọc lại; LoadItems lấy excise_rate. `TradeEndpoints`: ItemSpec thêm
+  excise_rate (+ kiểm), chi tiết trả export_*, bảng kê dòng hàng lãi gộp trừ TTĐB / XK. `ImportEndpoints`: cột "Thuế suất TTĐB" khi nhập mặt hàng.
+- `TaxOtherEndpoints` (mới): GET /tax/excise — tờ khai 01/TTĐB nháp theo mặt hàng × thuế suất, bảng kê hoá đơn (TL âm), thuế XK, TTĐB khâu NK, kiểm sổ cái.
+- Web: catalogs (ô Thuế suất TTĐB), tradeTypes.calcSaleTax / saleTaxOverrides, TradeEditor bảng "Thuế TTĐB, thuế xuất khẩu", màn `tax/excise`
+  (TaxOtherScreens.ExciseScreen, nhóm "Thuế khác") + icon.
+- Kiểm thử: `dotnet test` 321/321 (+2); `npx tsc -b` sạch. t076 (33 kiểm tra): HĐ bia TTĐB 65% (doanh thu 10 tr, 3332 6,5 tr, GTGT trên giá gồm TTĐB);
+  xuất khẩu USD thuế XK 2% + bia GTGT 0% không TTĐB, 131 đủ 450 USD; TTĐB ghi tay; TS 0 lưu 0 / sửa bỏ 0 tính lại; hàng trả lại giảm 3332; tờ khai TTĐB
+  9 thùng 5.849.999, bảng kê 4 dòng khớp sổ; nộp thuế TTĐB tháng 03 hạn 20/04, XK nộp ngay. Chạy lại t009–t020: t010, t013, t019, t020 đạt; t014 / t015
+  cần SMTP giả (không bật); t009 lỗi ở bước TM hàng FIFO đã bán hết — lỗi có sẵn (chạy t009 trên bản 2b5494c cũng lỗi y hệt), kịch bản cũ chưa theo quy tắc
+  trả lại theo giá nhập thực tế. Ảnh `w77-*.png`. Đã dọn.
+
 ## 2026-12-09 — Claude — ERP: hàng nhập khẩu (thuế khác — phần 1)
 - Migration `058_import_taxes.sql`: vouchers.is_import / customs_no / customs_date / customs_rate; trade_lines.customs_value, import_rate, import_tax,
   excise_rate, excise_tax, env_tax, import_vat.

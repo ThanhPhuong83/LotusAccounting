@@ -5,7 +5,7 @@ import {
   FileSpreadsheet, FileText, FolderKanban, Gauge, HandCoins, Handshake, HardHat, IdCard, KeyRound, Landmark, LayoutDashboard, Layers, Link2,
   ListOrdered, ListTree, CalendarDays, Printer, BookCheck, Lock, Mail, Package, PackageMinus, PackageOpen, PackagePlus, Percent, PieChart, Receipt, ReceiptText, Repeat, Scale,
   ScrollText, Settings2, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, Table2, Tags, Target, TrendingUp, Truck, Undo2, Upload,
-  UserCog, Users, Wallet, Warehouse, Wrench,
+  UserCog, Users, Wallet, Warehouse, Wine, Wrench,
 } from 'lucide-react';
 
 const S = 15;
@@ -151,6 +151,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'tax/cit': (s) => <Percent size={s} />,
   'tax/cit-annual': (s) => <FileCheck2 size={s} />,
   'tax/payments': (s) => <Landmark size={s} />,
+  'tax/excise': (s) => <Wine size={s} />,
   'tax/calendar': (s) => <CalendarDays size={s} />,
   'tax/vat-out': (s) => <FileOutput size={s} />,
   'tax/vat-in': (s) => <FileInput size={s} />,

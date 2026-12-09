@@ -75,7 +75,7 @@ public static class TradeTypes
 public sealed record ItemInfo(
     int Id, string Code, string Name, string Unit, string ItemType,
     string? InventoryAccount, string? RevenueAccount, string? CogsAccount, string? ExpenseAccount,
-    decimal PurchasePrice, bool IsActive, string CostMethod = "average")
+    decimal PurchasePrice, bool IsActive, string CostMethod = "average", decimal? ExciseRate = null)
 {
     public bool IsStock => ItemType != "service";
     public bool IsFifo => CostMethod == "fifo";
@@ -124,7 +124,9 @@ public sealed record TradeLineInput(
     decimal? ExciseRate = null,
     decimal? ExciseTax = null,
     decimal? EnvTax = null,
-    decimal? ImportVat = null);
+    decimal? ImportVat = null,
+    decimal? ExportRate = null,
+    decimal? ExportTax = null);
 
 /// <summary>Dòng hàng đã tính tiền. UnitCost/CostAmount điền sau (giá vốn) với dòng tính theo giá vốn.</summary>
 public sealed record TradeLine(
@@ -149,6 +151,9 @@ public sealed record TradeLine(
     public ImportTaxRules.Taxes? Import { get; set; }
     /// <summary>Thuế khâu nhập khẩu cộng vào giá kho (nhập khẩu, TTĐB, bảo vệ môi trường).</summary>
     public decimal TaxCost => Import?.Cost ?? 0;
+    /// <summary>Hoá đơn bán / hàng bán bị trả lại: thuế TTĐB đầu ra + thuế xuất khẩu (VND) — ghi giảm doanh thu.</summary>
+    public SalesTaxRules.Taxes? SalesTax { get; set; }
+    public decimal SalesTaxTotal => SalesTax?.Total ?? 0;
     public decimal Net => Amount - DiscountAmount;
     public bool IsStock => Item.IsStock;
 }
@@ -305,12 +310,23 @@ public static class TradeRules
             switch (type.Kind)
             {
                 case TradeKind.Sale:
-                    raw.Add(new(header, l.Account, l.NetVnd, "Doanh thu bán hàng", l.JobId, l.Net));
+                    // Doanh thu không gồm thuế gián thu: TTĐB, thuế xuất khẩu tách ra Có 3332 / 3333 (nguyên tệ của công nợ giữ ở dòng doanh thu).
+                    raw.Add(new(header, l.Account, l.NetVnd - l.SalesTaxTotal, "Doanh thu bán hàng", l.JobId, l.Net));
+                    if (l.SalesTax is { } st)
+                    {
+                        raw.Add(new(header, TradeTypes.Excise, st.Excise, "Thuế TTĐB phải nộp", l.JobId));
+                        raw.Add(new(header, TradeTypes.ImportExportDuty, st.Export, "Thuế xuất khẩu phải nộp", l.JobId));
+                    }
                     raw.Add(new(header, TradeTypes.VatOutput, l.VatVnd, "Thuế GTGT đầu ra", l.JobId, l.VatAmount));
                     if (l.IsStock) raw.Add(new(l.Item.CogsAcc, l.Item.InventoryAcc, l.CostAmount, "Giá vốn hàng bán", l.JobId));
                     break;
                 case TradeKind.SaleReturn:
-                    raw.Add(new(TradeTypes.SalesReturn, header, l.NetVnd, "Hàng bán bị trả lại", l.JobId, l.Net));
+                    raw.Add(new(TradeTypes.SalesReturn, header, l.NetVnd - l.SalesTaxTotal, "Hàng bán bị trả lại", l.JobId, l.Net));
+                    if (l.SalesTax is { } rt)
+                    {
+                        raw.Add(new(TradeTypes.Excise, header, rt.Excise, "Giảm thuế TTĐB hàng bán bị trả lại", l.JobId));
+                        raw.Add(new(TradeTypes.ImportExportDuty, header, rt.Export, "Giảm thuế xuất khẩu hàng bán bị trả lại", l.JobId));
+                    }
                     raw.Add(new(TradeTypes.VatOutput, header, l.VatVnd, "Giảm thuế GTGT đầu ra", l.JobId, l.VatAmount));
                     if (l.IsStock) raw.Add(new(l.Item.InventoryAcc, l.Item.CogsAcc, l.CostAmount, "Nhập lại kho hàng bán trả lại", l.JobId));
                     break;

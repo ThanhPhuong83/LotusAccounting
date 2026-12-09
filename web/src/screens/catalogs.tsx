@@ -439,6 +439,10 @@ export const itemCatalog: CatalogSpec = {
       key: 'vat_rate', label: 'Thuế suất GTGT', type: 'select', help: 'Để trống = không chịu thuế (KCT).',
       options: async () => [0, 5, 8, 10].map((r) => ({ value: String(r), label: `${r}%` })),
     },
+    {
+      key: 'excise_rate', label: 'Thuế suất TTĐB (%)', type: 'money',
+      help: 'Hàng chịu thuế tiêu thụ đặc biệt (rượu, bia, thuốc lá, ô tô, nước ngọt…): khi bán tự tách thuế TTĐB khỏi doanh thu. Để trống = không chịu TTĐB.',
+    },
     { key: 'min_stock', label: 'Tồn tối thiểu', type: 'int', help: 'Tồn + đang đặt mua − đã nhận đặt bán dưới mức này thì vào Gợi ý đặt hàng.' },
     { key: 'max_stock', label: 'Tồn tối đa', type: 'int', help: 'Gợi ý đặt bù lên mức này; 0 = đặt bù lên tồn tối thiểu.' },
     {

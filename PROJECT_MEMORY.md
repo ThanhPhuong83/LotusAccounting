@@ -280,6 +280,9 @@
   Test cần chạy lượt ngay: POST /voucher-templates/auto-run hoặc env RecurringVouchers__StartDelaySeconds.
 - Việc cần làm (`/todo`): mỗi việc độc lập trong Try(...) — thêm việc mới chỉ cần thêm một khối; việc lỗi chỉ ghi log "Việc cần làm {Key} lỗi", không làm
   hỏng trang. Route trong kết quả phải trùng key của registry web.
+- TTĐB đầu ra (059): dùng lại trade_lines.excise_rate / excise_tax ở HD / TL (ở MH là TTĐB khâu nhập khẩu). Doanh thu Có 511 = net_vnd − excise − export →
+  mọi báo cáo "doanh thu / lãi gộp" từ trade_lines phải trừ hai cột này (bảng kê bán đã sửa); "doanh số" thì giữ net_vnd. Thuế suất trống = theo mặt hàng,
+  0 = không chịu (lưu 0).
 - Hàng nhập khẩu (058): thuế tính lúc LƯU (SaveCore) rồi lưu số cuối ở trade_lines; RebuildAsync chỉ đọc lại (không tính lại). VatAmount (nguyên tệ) = 0,
   VatVnd = GTGT hàng NK — mọi chỗ cộng "tiền hàng + thuế" của MH phải bỏ GTGT NK (v.is_import). Thuế GTGT ĐẦU RA = TK 33311 (không dùng 3331% vì gồm 33312).
   Web: ô thuế để trống = tự tính; lúc nạp, số đã lưu bằng số tự tính thì coi là tự tính (importOverrides).

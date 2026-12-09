@@ -30,6 +30,7 @@ public static class TradeEndpoints
             new("cogs_account", "TK giá vốn", MaxLength: 20),
             new("expense_account", "TK chi phí", MaxLength: 20),
             new("vat_rate", "Thuế suất GTGT", FieldType.Decimal),
+            new("excise_rate", "Thuế suất TTĐB", FieldType.Decimal),
             new("sale_price", "Giá bán", FieldType.Decimal),
             new("purchase_price", "Giá mua", FieldType.Decimal),
             new("min_stock", "Tồn tối thiểu", FieldType.Decimal),
@@ -42,7 +43,7 @@ public static class TradeEndpoints
         ],
         """
         select i.id, i.code, i.name, i.unit, i.item_type, i.group_id, g.code as group_code, g.name as group_name,
-               i.inventory_account, i.revenue_account, i.cogs_account, i.expense_account, i.vat_rate,
+               i.inventory_account, i.revenue_account, i.cogs_account, i.expense_account, i.vat_rate, i.excise_rate,
                i.sale_price, i.purchase_price, i.min_stock, i.cost_method, i.barcode, i.note, i.is_active,
                i.max_stock, i.supplier_id, sp.code as supplier_code, sp.name as supplier_name
         from items i left join item_groups g on g.id = i.group_id left join partners sp on sp.id = i.supplier_id
@@ -188,6 +189,7 @@ public static class TradeEndpoints
         var type = (string)v["item_type"]!;
         if (!ItemTypes.Contains(type)) throw new ErpException("Loại mặt hàng không hợp lệ.");
         if (v["vat_rate"] is decimal r && (r < 0 || r > 100)) throw new ErpException("Thuế suất phải từ 0 đến 100%.");
+        if (v["excise_rate"] is decimal xr && (xr < 0 || xr > 999 || decimal.Round(xr, 2) != xr)) throw new ErpException("Thuế suất TTĐB phải từ 0 đến 999%, tối đa 2 số lẻ.");
         var method = v["cost_method"] as string ?? "average";
         if (method is not ("average" or "fifo" or "specific"))
             throw new ErpException("Tính giá xuất phải là bình quân, nhập trước xuất trước hoặc đích danh.");
@@ -293,7 +295,7 @@ public static class TradeEndpoints
                        t.description, t.quantity, t.unit_price, t.amount, t.discount_rate, t.discount_amount, t.vat_rate, t.vat_amount,
                        t.unit_cost, t.cost_amount, t.account, t.job_id, j.code as job_code, t.order_line_id,
                        t.net_vnd, t.vat_vnd, t.extra_cost, t.sold_qty, t.expensed_cost, i.cost_method, t.source_line_id, t.source_opening_id,
-                       t.customs_value, t.import_rate, t.import_tax, t.excise_rate, t.excise_tax, t.env_tax, t.import_vat,
+                       t.customs_value, t.import_rate, t.import_tax, t.excise_rate, t.excise_tax, t.env_tax, t.import_vat, t.export_rate, t.export_tax,
                        sv.voucher_no as source_voucher_no, sv.voucher_type as source_voucher_type, st.quantity as source_quantity,
                        case when t.source_opening_id is not null then 'Tồn đầu kỳ' ||
                            coalesce((select ' — lô ' || so.lot_no from item_openings so where so.id = t.source_opening_id), '') end as source_opening_label
@@ -411,7 +413,9 @@ public static class TradeEndpoints
                        w.code as warehouse_code, t.quantity, t.unit_price, t.amount, t.discount_amount, v.currency, v.exchange_rate,
                        t.net_vnd as net_amount, t.vat_rate, t.vat_vnd as vat_amount,
                        t.net_vnd + case when v.is_import then 0 else t.vat_vnd end as total_amount, t.cost_amount, t.extra_cost,
-                       case when v.voucher_type in ('HD','TL') then t.net_vnd - t.cost_amount end as gross_profit,
+                       case when v.voucher_type in ('HD','TL') then t.net_vnd - t.excise_tax - t.export_tax - t.cost_amount end as gross_profit,
+                       case when v.voucher_type in ('HD','TL') then t.excise_tax end as excise_tax,
+                       case when v.voucher_type in ('HD','TL') then t.export_tax end as export_tax,
                        v.salesperson_id, sp.code as salesperson_code, sp.name as salesperson_name
                 from trade_lines t
                 join vouchers v on v.id = t.voucher_id

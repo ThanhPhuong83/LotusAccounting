@@ -124,6 +124,9 @@ export type TradeLine = {
   excise_tax?: number | null;
   env_tax?: number | null;
   import_vat?: number | null;
+  /** Hoá đơn bán / hàng bán bị trả lại: TTĐB đầu ra (thuế suất trống = theo mặt hàng) và thuế xuất khẩu — VND, null = tự tính. */
+  export_rate?: number | null;
+  export_tax?: number | null;
 };
 
 export type TradeHeader = {
@@ -220,6 +223,34 @@ export function importOverrides(stored: ImportFields, netFc: number, customsRate
     const auto = calcImport({ ...l, [k]: null }, netFc, customsRate)[pick[k]];
     if (auto === l[k]) l = { ...l, [k]: null };
   }
+  return l;
+}
+
+export type SaleTaxFields = Pick<TradeLine, 'excise_rate' | 'excise_tax' | 'export_rate' | 'export_tax' | 'vat_rate'>;
+
+/**
+ * TTĐB đầu ra + thuế xuất khẩu của dòng bán (VND) như máy chủ (SalesTaxRules): TTĐB = doanh số × TS / (100 + TS) — giá bán đã gồm TTĐB;
+ * thuế suất trống = theo mặt hàng, hàng thuế suất GTGT 0% (xuất khẩu) mặc định không chịu TTĐB; thuế xuất khẩu = doanh số × TS.
+ */
+export function calcSaleTax(l: SaleTaxFields, netVnd: number, itemRate: number | null | undefined) {
+  const r = (v: number) => Math.sign(v) * Math.round(Math.abs(v) + 1e-9);
+  const er = l.excise_rate ?? (l.vat_rate === 0 ? null : itemRate ?? null);
+  const xr = l.export_rate ?? null;
+  const excise = l.excise_tax ?? (er && er > 0 ? r((netVnd * er) / (100 + er)) : 0);
+  const exp = l.export_tax ?? (xr && xr > 0 ? r((netVnd * xr) / 100) : 0);
+  return { er, excise, xr, exp };
+}
+
+/** Số đã lưu → ô ghi tay chỉ khi khác số tự tính / thuế suất mặt hàng. */
+export function saleTaxOverrides(stored: SaleTaxFields, netVnd: number, itemRate: number | null | undefined): SaleTaxFields {
+  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  let l: SaleTaxFields = {
+    vat_rate: num(stored.vat_rate), excise_rate: num(stored.excise_rate), excise_tax: num(stored.excise_tax),
+    export_rate: num(stored.export_rate), export_tax: num(stored.export_tax),
+  };
+  if (calcSaleTax({ ...l, excise_rate: null }, netVnd, itemRate).er === l.excise_rate) l = { ...l, excise_rate: null };
+  if (calcSaleTax({ ...l, excise_tax: null }, netVnd, itemRate).excise === l.excise_tax) l = { ...l, excise_tax: null };
+  if (calcSaleTax({ ...l, export_tax: null }, netVnd, itemRate).exp === l.export_tax) l = { ...l, export_tax: null };
   return l;
 }
 

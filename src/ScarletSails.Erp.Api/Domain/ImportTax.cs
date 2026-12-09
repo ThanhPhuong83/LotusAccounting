@@ -58,3 +58,46 @@ public static class ImportTaxRules
         return new Taxes(customs, i.ImportRate, import, i.ExciseRate, excise, env, vatBase, vat);
     }
 }
+
+/// <summary>
+/// Thuế tiêu thụ đặc biệt đầu ra và thuế xuất khẩu của dòng hoá đơn bán / hàng bán bị trả lại (VND), ghi giảm doanh thu:
+/// <list type="bullet">
+/// <item>TTĐB: giá bán chưa GTGT đã gồm TTĐB → giá tính thuế = doanh số / (1 + TS), thuế = doanh số × TS / (100 + TS).
+/// Thuế suất trống = theo mặt hàng; hàng xuất khẩu (thuế suất GTGT 0%) mặc định không chịu TTĐB.</item>
+/// <item>Thuế xuất khẩu = doanh số × thuế suất xuất khẩu.</item>
+/// </list>
+/// Số tiền ghi tay (theo tờ khai) thay cho số tự tính.
+/// </summary>
+public static class SalesTaxRules
+{
+    public sealed record Taxes(decimal? ExciseRate, decimal Excise, decimal? ExportRate, decimal Export)
+    {
+        public decimal Total => Excise + Export;
+    }
+
+    public static Taxes Compute(string row, decimal netVnd, decimal? lineVatRate, decimal? itemExciseRate,
+        decimal? exciseRate, decimal? exciseTax, decimal? exportRate, decimal? exportTax)
+    {
+        static decimal M(decimal v) => decimal.Round(v, 0, MidpointRounding.AwayFromZero);
+        foreach (var (v, name) in new[] { (exciseTax, "thuế TTĐB"), (exportTax, "thuế xuất khẩu") })
+        {
+            if (v is not decimal x) continue;
+            if (x < 0) throw new ErpException($"{row}: {name} không được âm.");
+            if (decimal.Round(x, 0) != x) throw new ErpException($"{row}: {name} là số tiền VND, không có số lẻ.");
+        }
+        foreach (var (v, name) in new[] { (exciseRate, "thuế suất TTĐB"), (exportRate, "thuế suất xuất khẩu") })
+        {
+            if (v is not decimal x) continue;
+            if (x < 0 || x > 999) throw new ErpException($"{row}: {name} phải từ 0 đến 999%.");
+            if (decimal.Round(x, 2) != x) throw new ErpException($"{row}: {name} tối đa 2 số lẻ.");
+        }
+        // Thuế suất ghi 0 = không chịu thuế (giữ nguyên 0 — trống mới là "theo mặt hàng").
+        var er = exciseRate ?? (lineVatRate == 0 ? null : itemExciseRate);
+        var xr = exportRate;
+        var excise = exciseTax ?? (er is decimal r && r > 0 ? M(netVnd * r / (100 + r)) : 0);
+        var export = exportTax ?? (xr is decimal x2 && x2 > 0 ? M(netVnd * x2 / 100) : 0);
+        if (excise + export > Math.Max(0, netVnd))
+            throw new ErpException($"{row}: thuế TTĐB + thuế xuất khẩu ({excise + export:#,0}) lớn hơn doanh số của dòng.");
+        return new Taxes(er, excise, xr, export);
+    }
+}
