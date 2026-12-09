@@ -86,6 +86,12 @@ public static class BankRecon
         return amount > 0 ? "131" : "331";
     }
 
+    /// <summary>
+    /// Tỷ giá (giá vàng) cho chứng từ lập từ sao kê ngoại tệ / vàng: tiền vào theo tỷ giá giao dịch — lấy tỷ giá danh mục ngày đó; tiền ra theo tỷ giá
+    /// ghi sổ bình quân của tài khoản; thiếu thì dùng cái còn lại; cả hai không có → null (báo nhập).
+    /// </summary>
+    public static decimal? CreateRate(bool inflow, decimal? dayRate, decimal? bookRate) => inflow ? dayRate ?? bookRate : bookRate ?? dayRate;
+
     public sealed record Summary(decimal BookBalance, decimal StatementUnmatched, decimal BookUnmatched, decimal? StatementClosing, decimal? Difference);
 
     /// <summary>Số dư sổ + khoản trên sao kê chưa ghi sổ − khoản trên sổ chưa có trên sao kê, so với số dư cuối sao kê (nếu có).</summary>

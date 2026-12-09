@@ -249,6 +249,9 @@
   dùng CHUNG mọi đơn vị (không có company_id). Màn hoá đơn / đơn hàng / bảng giá lọc bỏ kind gold. Bước fx loại 1111 / 1121 (tiền Việt) vì phiếu mua
   ngoại tệ / vàng trả VNĐ là chứng từ một loại tiền → bên Có 1111 cũng mang nguyên tệ.
 - VoucherEditor: sửa chứng từ giữ tỷ giá đã lưu (rateTouched = true khi nạp); chỉ sao chép / đổi loại tiền mới lấy tỷ giá danh mục theo ngày.
+- Đối chiếu sao kê (09/12): tài khoản ngoại tệ / vàng so theo nguyên tệ (AmountExpr debit_fc − credit_fc + lọc e.currency); bút toán thuộc tài khoản =
+  BankEntryFilter (chứng từ ghi đúng tài khoản, hoặc TK không dùng chung và chứng từ không ghi / ghi tài khoản của TK khác) — dùng chung cho list sổ, số
+  dư, khớp tay. Chứng từ lập từ sao kê: tỷ giá BankRecon.CreateRate.
 - GoldRules (09/12): chứng từ người dùng có TK 1113 / 1123 bắt buộc loại vàng và ngược lại — chứng từ hệ thống (def.System, vd TG đánh giá tỷ giá) KHÔNG
   xét vì ghi VNĐ. Tài khoản ngân hàng: 1121 VND, 1122 ngoại tệ, 1123 vàng. Xác nhận số dư tiền gửi (051) tính sổ theo TK + loại tiền (không theo
   bank_account_id) → TK dùng chung nhiều tài khoản thì cảnh báo; chênh lệch theo số ngân hàng qua 1388 / 3388 (khoản đòi / nợ ngân hàng bằng vàng / ngoại

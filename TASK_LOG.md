@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: đối chiếu sao kê ngoại tệ, vàng
+- `BankReconEndpoints`: Bank thêm Currency / Kind / Unit / Decimals + Fmt; BookAsync, BookBalanceAsync (mới, trả cả VNĐ), khớp tay dùng nguyên tệ
+  (debit_fc − credit_fc, lọc e.currency = loại tiền tài khoản) khi tài khoản ngoại tệ / vàng; bộ lọc bút toán thuộc tài khoản: chứng từ ghi đúng tài khoản,
+  hoặc (TK không dùng chung) không ghi / ghi tài khoản ngân hàng của TK khác (vb.gl_account <> e.account) — sửa lỗi bỏ sót chuyển tiền giữa hai tài khoản.
+  Lập chứng từ từ sao kê: loại tiền tài khoản, BankCreateLine.Rate (trống → BankRecon.CreateRate: vào = danh mục ngày, ra = ghi sổ bình quân), chi tiết trả
+  suggest_rate, summary.book_balance_vnd, danh sách có currency / unit; tiêu đề cột nhận "Khối lượng", "Số lượng".
+- `Domain/BankRecon.CreateRate` + 2 test (khớp USD / vàng có số lẻ, tỷ giá mặc định).
+- Web `BankReconScreen`: cột / KPI theo đơn vị tài khoản (USD, chỉ) và số lẻ, dòng mô tả loại tiền, hộp thoại lập chứng từ có cột tỷ giá / giá vàng.
+- Kiểm thử: `dotnet test` 297/297; `npx tsc -b` sạch. t067 (≈25 kiểm tra): sao kê USD 5 dòng tự khớp 3 (kể cả 1.000 USD mua từ tài khoản VNĐ), sổ
+  11.950,50 + 1,25 = sao kê 11.951,75; khớp tay sai báo "1.250,5 USD … -300 USD"; lãi 2,35 USD → BC × 25.400 = 59.690, phí 1,10 USD tỷ giá gõ tay 25.123;
+  sao kê vàng cột "Số lượng" tự khớp 2/3, phí lưu ký 0,05 chỉ → BN × giá ghi sổ 15.200.000 = 760.000; sao kê VNĐ khớp 2/2. t055 (sao kê VNĐ cũ) chạy lại
+  đạt. Ảnh `w68-*.png`. Đã dọn (CSDL về mốc).
+
 ## 2026-12-09 — Claude — ERP: vàng gửi ngân hàng TK 1123, xác nhận số dư tiền gửi
 - `Domain/GoldRules`: IsGoldAccount (1113x / 1123x), VoucherProblem (TK vàng ↔ loại vàng), OpeningProblem, BankAccountProblem (1121 VND, 1122 ngoại tệ,
   1123 vàng). Áp ở VoucherService (trừ chứng từ hệ thống; tài khoản ngân hàng gửi vàng phải đúng loại vàng), số dư đầu kỳ (tay + Excel, vàng cần khối

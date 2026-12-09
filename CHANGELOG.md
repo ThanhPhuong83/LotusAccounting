@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-09 — Đối chiếu sao kê ngoại tệ, vàng
+- **Đối chiếu ngân hàng (sao kê)** với tài khoản ngoại tệ (1122) / vàng (1123): sao kê ghi theo nguyên tệ / khối lượng (nhận cả cột "Số lượng",
+  "Khối lượng"), tự khớp, khớp tay, số dư sổ và bảng đối chiếu đều theo nguyên tệ / số chỉ của đúng loại tiền tài khoản (kèm số dư VNĐ).
+- Lập giấy báo có / báo nợ từ dòng sao kê ngoại tệ / vàng ghi bằng loại tiền của tài khoản; tỷ giá (giá vàng) mặc định: tiền vào theo danh mục ngày giao
+  dịch, tiền ra theo ghi sổ bình quân — sửa được từng dòng.
+- Sửa lỗi: chứng từ chuyển tiền giữa hai tài khoản (vd giấy báo nợ từ tài khoản VNĐ mua USD / vàng) không hiện ở sổ của tài khoản nhận khi đối chiếu.
+
 ## 2026-12-09 — Vàng gửi ngân hàng (TK 1123) + xác nhận số dư tiền gửi
 - Màn mới **Tiền › Xác nhận số dư tiền gửi ngân hàng** (mọi tài khoản ngân hàng: VNĐ, ngoại tệ, vàng): chọn tài khoản, ngày, số thư xác nhận / sao kê,
   nhập số ngân hàng xác nhận (vàng theo khối lượng) → so với số dư sổ, quy VNĐ theo giá / tỷ giá quy đổi, in **bảng đối chiếu số dư**; chênh lệch chưa rõ

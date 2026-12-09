@@ -44,6 +44,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Lắp ráp, tháo dỡ | Lệnh theo định mức / nhập tay, thực hiện lập phiếu xuất + nhập qua 154 (045), giá nhập = giá xuất, tự khớp sau tính giá xuất kho | **Đã xong (08/12/2026)** |
 | Kiểm kê quỹ tiền mặt | Đếm theo mệnh giá, so sổ quỹ (046), in bảng kiểm kê 08a-TT, lập phiếu thu / chi xử lý chênh lệch qua 3381 / 1381 | **Đã xong (08/12/2026)** |
 | Kiểm kê quỹ ngoại tệ | TK 1112 theo từng loại tiền (049), mệnh giá giấy bạc sẵn, tỷ giá quy đổi chênh lệch, in 08b-TT, phiếu xử lý bằng nguyên tệ | **Đã xong (09/12/2026)** |
+| Đối chiếu sao kê ngoại tệ, vàng | Sao kê tài khoản 1122 / 1123 khớp và đối chiếu theo nguyên tệ / khối lượng, chứng từ lập từ sao kê theo loại tiền + tỷ giá mặc định, sửa bỏ sót chuyển tiền giữa hai tài khoản | **Đã xong (09/12/2026)** |
 | Vàng gửi ngân hàng, xác nhận số dư tiền gửi | TK 1123 theo loại vàng, ràng buộc TK ↔ loại tiền (tài khoản ngân hàng, chứng từ, đầu kỳ), màn xác nhận số dư mọi tài khoản ngân hàng (051) + bảng đối chiếu, chênh lệch qua 1388 / 3388, báo cáo số dư tách loại tiền | **Đã xong (09/12/2026)** |
 | Vàng tiền tệ, kiểm kê quỹ vàng | Loại vàng trong danh mục tiền tệ (050, đơn vị chỉ / lượng, giá vàng theo ngày), chứng từ ghi khối lượng, kiểm kê TK 1113 theo miếng / nhẫn, in 08b-TT, đánh giá lại theo giá vàng | **Đã xong (09/12/2026)** |
 | Chứng từ định kỳ | Mẫu PK / PT / PC / BC / BN lặp tháng / quý / năm (047), diễn giải theo kỳ, đến hạn → lập hàng loạt, bỏ qua kỳ, tạo từ chứng từ có sẵn | **Đã xong (08/12/2026)** |

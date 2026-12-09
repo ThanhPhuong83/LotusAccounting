@@ -65,4 +65,31 @@ public class BankReconTests
         Assert.Equal(11_000m, ScarletSails.Erp.Api.Features.BankReconEndpoints.ParseNumber("11,000"));
         Assert.Null(ScarletSails.Erp.Api.Features.BankReconEndpoints.ParseNumber("-"));
     }
+
+    [Fact]
+    public void Foreign_and_gold_statements_match_on_original_amounts()
+    {
+        // Sao kê USD / vàng ghi nguyên tệ / khối lượng có số lẻ: khớp đúng số lẻ, cùng chiều.
+        BankRecon.StatementLine[] lines = [new(1, new DateTime(2026, 12, 3), 1_250.50m, "TT HD 0012 CONG TY A", "FT1"), new(2, new DateTime(2026, 12, 5), -0.5m, "RUT VANG", null)];
+        BankRecon.BookEntry[] book =
+        [
+            new(10, new DateTime(2026, 12, 3), 1_250.05m, "BC26120001", null, null),
+            new(11, new DateTime(2026, 12, 4), 1_250.50m, "BC26120002", "Thu tiền hàng", "Công ty A"),
+            new(12, new DateTime(2026, 12, 5), -0.5m, "BN26120001", "Rút vàng", null),
+        ];
+        var m = BankRecon.AutoMatch(lines, book).OrderBy(x => x.LineId).ToList();
+        Assert.Equal([(1L, 11L, 1), (2L, 12L, 0)], m.Select(x => (x.LineId, x.VoucherId, x.DayGap)));
+        var sum = BankRecon.Reconcile(29.5m, 0, 0.5m, 29m);
+        Assert.Equal(0m, sum.Difference);
+    }
+
+    [Fact]
+    public void Rate_for_vouchers_from_foreign_statement_lines()
+    {
+        Assert.Equal(25_400m, BankRecon.CreateRate(inflow: true, dayRate: 25_400, bookRate: 25_350));   // tiền vào: tỷ giá giao dịch (danh mục)
+        Assert.Equal(25_350m, BankRecon.CreateRate(inflow: false, dayRate: 25_400, bookRate: 25_350));  // tiền ra: ghi sổ bình quân
+        Assert.Equal(25_350m, BankRecon.CreateRate(true, null, 25_350));
+        Assert.Equal(25_400m, BankRecon.CreateRate(false, 25_400, null));
+        Assert.Null(BankRecon.CreateRate(true, null, null));
+    }
 }

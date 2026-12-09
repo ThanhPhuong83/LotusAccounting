@@ -7,12 +7,14 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record BankMatchInput(long LineId, long VoucherId);
-public sealed record BankCreateLine(long LineId, string Account, int? PartnerId, string? Description);
+/// <param name="Rate">Tài khoản ngoại tệ / vàng: tỷ giá (giá vàng) của chứng từ; trống = tiền vào theo tỷ giá danh mục ngày giao dịch, tiền ra theo tỷ giá ghi sổ bình quân.</param>
+public sealed record BankCreateLine(long LineId, string Account, int? PartnerId, string? Description, decimal? Rate = null);
 public sealed record BankCreateInput(List<BankCreateLine>? Lines);
 
 /// <summary>
 /// Đối chiếu ngân hàng: nhập sao kê (Excel), tự khớp với chứng từ trên sổ của tài khoản ngân hàng (TK 112x), khớp / bỏ khớp tay,
 /// lập giấy báo có / báo nợ cho dòng sao kê chưa có chứng từ, bảng đối chiếu số dư sổ – sao kê.
+/// Tài khoản ngoại tệ (1122) / vàng (1123): sao kê ghi theo nguyên tệ / khối lượng — mọi phép so dùng nguyên tệ của đúng loại tiền tài khoản.
 /// </summary>
 public static class BankReconEndpoints
 {
@@ -24,32 +26,73 @@ public static class BankReconEndpoints
         ["counterparty"] = ["Đối tác", "Tên đối ứng", "Đơn vị thụ hưởng", "Người chuyển", "Tên người chuyển", "Tài khoản đối ứng", "Counterparty"],
         ["debit"] = ["Ghi nợ", "Số tiền ghi nợ", "Nợ", "Rút ra", "Tiền ra", "Chi", "Phát sinh nợ", "Debit", "Withdrawal"],
         ["credit"] = ["Ghi có", "Số tiền ghi có", "Có", "Gửi vào", "Tiền vào", "Thu", "Phát sinh có", "Credit", "Deposit"],
-        ["amount"] = ["Số tiền", "Số tiền giao dịch", "Amount"],
+        ["amount"] = ["Số tiền", "Số tiền giao dịch", "Amount", "Khối lượng", "Số lượng", "Số lượng vàng"],
         ["balance"] = ["Số dư", "Số dư cuối", "Số dư sau giao dịch", "Balance"],
     };
 
-    private sealed record Bank(int Id, string Code, string AccountNo, string BankName, string GlAccount, bool SharedGl);
+    private sealed record Bank(int Id, string Code, string AccountNo, string BankName, string GlAccount, bool SharedGl, string Currency, string Kind, string? Unit,
+        int Decimals)
+    {
+        public bool Foreign => Currency != "VND";
+        public bool Gold => Kind == "gold";
+        /// <summary>Số theo đơn vị của tài khoản: VND "1.234.567", ngoại tệ "1.234,5 USD", vàng "29,5 chỉ".</summary>
+        public string Fmt(decimal v) => Foreign ? $"{v.ToString("#,##0.##", Pdf.Vn)} {(Gold ? Unit : Currency)}" : DebtSettlementEndpoints.Vnd(v);
+    }
     private sealed record LineRow(long Id, int LineNo, DateTime TxnDate, string? Description, string? Reference, string? Counterparty, decimal Amount,
         decimal? Balance, long? VoucherId, string? MatchKind, string? VoucherNo, string? VoucherType);
 
     private static async Task<Bank> BankAsync(IDbConnection conn, int companyId, int id, IDbTransaction? tx = null)
         => await conn.QuerySingleOrDefaultAsync<Bank>("""
             select b.id as "Id", b.code as "Code", b.account_no as "AccountNo", b.bank_name as "BankName", b.gl_account as "GlAccount",
-                   (select count(*) from bank_accounts x where x.company_id = b.company_id and x.gl_account = b.gl_account) > 1 as "SharedGl"
-            from bank_accounts b where b.company_id = @companyId and b.id = @id
+                   (select count(*) from bank_accounts x where x.company_id = b.company_id and x.gl_account = b.gl_account) > 1 as "SharedGl",
+                   trim(c.code) as "Currency", c.kind as "Kind", c.unit as "Unit", c.decimals::int as "Decimals"
+            from bank_accounts b join currencies c on c.code = b.currency where b.company_id = @companyId and b.id = @id
             """, new { companyId, id }, tx) ?? throw new ErpException("Không tìm thấy tài khoản ngân hàng.", 404);
+
+    /// <summary>
+    /// Bút toán trên TK tiền gửi thuộc tài khoản ngân hàng: chứng từ ghi đúng tài khoản đó, hoặc (TK không dùng chung) chứng từ không ghi tài khoản ngân hàng /
+    /// ghi tài khoản ngân hàng của TK khác (chuyển tiền giữa hai tài khoản, mua ngoại tệ / vàng từ tài khoản VNĐ…). Ngoại tệ / vàng: chỉ bút toán đúng loại tiền.
+    /// </summary>
+    private const string BankEntryFilter = """
+        (v.bank_account_id = @bankId or ((v.bank_account_id is null or vb.gl_account <> e.account) and not @shared))
+        and (not @foreign or e.currency = @currency)
+        """;
+
+    /// <summary>Phát sinh theo đơn vị của tài khoản: VND theo VNĐ, ngoại tệ / vàng theo nguyên tệ / khối lượng.</summary>
+    private const string AmountExpr = "case when @foreign then e.debit_fc - e.credit_fc else e.debit - e.credit end";
+
+    private static object Args(Bank b, object? extra = null)
+    {
+        var d = new DynamicParameters(extra);
+        d.Add("bankId", b.Id); d.Add("gl", b.GlAccount); d.Add("shared", b.SharedGl); d.Add("foreign", b.Foreign); d.Add("currency", b.Currency);
+        return d;
+    }
 
     /// <summary>Chứng từ ghi sổ có phát sinh trên TK tiền gửi của tài khoản ngân hàng (TK dùng chung nhiều tài khoản → chỉ chứng từ ghi đúng tài khoản ngân hàng).</summary>
     private static async Task<List<BankRecon.BookEntry>> BookAsync(IDbConnection conn, int companyId, Bank b, DateTime from, DateTime to, IDbTransaction? tx = null)
-        => (await conn.QueryAsync<BankRecon.BookEntry>("""
-            select v.id as "VoucherId", v.posting_date::timestamp as "Date", sum(e.debit - e.credit) as "Amount", v.voucher_no as "VoucherNo",
+        => (await conn.QueryAsync<BankRecon.BookEntry>($"""
+            select v.id as "VoucherId", v.posting_date::timestamp as "Date", sum({AmountExpr}) as "Amount", v.voucher_no as "VoucherNo",
                    v.description as "Description", coalesce(v.partner_name, p.name) as "PartnerName"
             from ledger_entries e join vouchers v on v.id = e.voucher_id left join partners p on p.id = v.partner_id
+            left join bank_accounts vb on vb.id = v.bank_account_id
             where e.company_id = @companyId and e.account = @gl and v.status = 'posted' and e.posting_date between @from::date and @to::date
-              and (v.bank_account_id = @id or (v.bank_account_id is null and not @shared))
+              and {BankEntryFilter}
             group by v.id, v.posting_date, v.voucher_no, v.description, v.partner_name, p.name
-            having sum(e.debit - e.credit) <> 0
-            """, new { companyId, gl = b.GlAccount, from = from.Date, to = to.Date, id = b.Id, shared = b.SharedGl }, tx)).ToList();
+            having sum({AmountExpr}) <> 0
+            """, Args(b, new { companyId, from = from.Date, to = to.Date }), tx)).ToList();
+
+    /// <summary>Số dư sổ của tài khoản ngân hàng đến hết ngày: theo đơn vị tài khoản (Amount) và VNĐ.</summary>
+    private static async Task<(decimal Amount, decimal Vnd)> BookBalanceAsync(IDbConnection conn, int companyId, Bank b, DateTime to, IDbTransaction? tx = null)
+        => await conn.QuerySingleAsync<(decimal, decimal)>($"""
+            select coalesce(sum(a), 0), coalesce(sum(vnd), 0) from (
+                select case when @foreign then debit_fc - credit_fc else debit - credit end as a, debit - credit as vnd
+                from opening_balances where company_id = @companyId and account = @gl and (not @foreign or currency = @currency)
+                union all
+                select {AmountExpr}, e.debit - e.credit
+                from ledger_entries e join vouchers v on v.id = e.voucher_id left join bank_accounts vb on vb.id = v.bank_account_id
+                where e.company_id = @companyId and e.account = @gl and e.posting_date <= @to::date and {BankEntryFilter}
+            ) x
+            """, Args(b, new { companyId, to = to.Date }), tx);
 
     private static async Task<HashSet<long>> MatchedVouchersAsync(IDbConnection conn, int bankId, IDbTransaction? tx = null)
         => (await conn.QueryAsync<long>("""
@@ -91,11 +134,13 @@ public static class BankReconEndpoints
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
-                select s.id, s.bank_account_id, b.code as bank_code, b.account_no, s.from_date, s.to_date, s.opening_balance, s.closing_balance, s.file_name,
+                select s.id, s.bank_account_id, b.code as bank_code, b.account_no, trim(b.currency) as currency, case when c.kind = 'gold' then c.unit end as unit,
+                       s.from_date, s.to_date, s.opening_balance, s.closing_balance, s.file_name,
                        s.created_at, count(l.id)::int as lines, count(l.voucher_id)::int as matched, coalesce(sum(l.amount) filter (where l.voucher_id is null), 0) as unmatched_amount
-                from bank_statements s join bank_accounts b on b.id = s.bank_account_id left join bank_statement_lines l on l.statement_id = s.id
+                from bank_statements s join bank_accounts b on b.id = s.bank_account_id join currencies c on c.code = b.currency
+                left join bank_statement_lines l on l.statement_id = s.id
                 where s.company_id = @companyId and (@bankAccountId::int is null or s.bank_account_id = @bankAccountId)
-                group by s.id, b.code, b.account_no order by s.to_date desc, s.id desc
+                group by s.id, b.code, b.account_no, b.currency, c.kind, c.unit order by s.to_date desc, s.id desc
                 """, new { companyId = ctx.CompanyId(), bankAccountId }));
         }).RequirePerm(Perm.VoucherView);
 
@@ -171,12 +216,19 @@ public static class BankReconEndpoints
                 """, new { id })).ToList();
             var used = await MatchedVouchersAsync(conn, s.BankId);
             var bookInPeriod = (await BookAsync(conn, companyId, bank, s.From, s.To)).Where(b => !used.Contains(b.VoucherId)).ToList();
-            var bookBalance = await conn.ExecuteScalarAsync<decimal>("""
-                select coalesce((select sum(debit - credit) from opening_balances where company_id = @companyId and account = @gl), 0)
-                     + coalesce((select sum(e.debit - e.credit) from ledger_entries e join vouchers v on v.id = e.voucher_id
-                                 where e.company_id = @companyId and e.account = @gl and e.posting_date <= @to::date
-                                   and (v.bank_account_id = @bid or (v.bank_account_id is null and not @shared))), 0)
-                """, new { companyId, gl = bank.GlAccount, to = s.To, bid = bank.Id, shared = bank.SharedGl });
+            var (bookBalance, bookVnd) = await BookBalanceAsync(conn, companyId, bank, s.To);
+            // Gợi ý tỷ giá cho dòng chưa có chứng từ (ngoại tệ / vàng): tiền vào theo danh mục ngày giao dịch, tiền ra theo ghi sổ bình quân.
+            var rateCache = new Dictionary<(DateTime, bool), decimal?>();
+            async Task<decimal?> SuggestRate(DateTime date, bool inflow)
+            {
+                if (!bank.Foreign) return null;
+                if (rateCache.TryGetValue((date, inflow), out var hit)) return hit;
+                var day = await CashCountEndpoints.DayRate(conn, null, bank.Currency, date);
+                var (fc, vnd) = await CashCountEndpoints.BookForeign(conn, null, companyId, bank.GlAccount, bank.Currency, date);
+                return rateCache[(date, inflow)] = BankRecon.CreateRate(inflow, day, CashCount.BookRate(fc, vnd));
+            }
+            var rates = new Dictionary<long, decimal?>();
+            foreach (var l in lines.Where(l => l.VoucherId is null)) rates[l.Id] = await SuggestRate(l.TxnDate, l.Amount > 0);
             var stmtUnmatched = lines.Where(l => l.VoucherId is null).Sum(l => l.Amount);
             var sum = BankRecon.Reconcile(bookBalance, stmtUnmatched, bookInPeriod.Sum(b => b.Amount), s.Closing);
             var partners = (await conn.QueryAsync<(int Id, string Code, string Name)>(
@@ -190,7 +242,11 @@ public static class BankReconEndpoints
             }
             return Results.Ok(new
             {
-                id, bank = new { id = bank.Id, code = bank.Code, account_no = bank.AccountNo, bank_name = bank.BankName, gl_account = bank.GlAccount },
+                id, bank = new
+                {
+                    id = bank.Id, code = bank.Code, account_no = bank.AccountNo, bank_name = bank.BankName, gl_account = bank.GlAccount,
+                    currency = bank.Currency, kind = bank.Foreign ? bank.Kind : "vnd", unit = bank.Gold ? bank.Unit : null, decimals = bank.Foreign ? Math.Min(bank.Decimals, 2) : 0,
+                },
                 from = s.From, to = s.To, opening_balance = s.Opening, closing_balance = s.Closing, file_name = s.FileName,
                 lines = lines.Select(l => new
                 {
@@ -198,6 +254,7 @@ public static class BankReconEndpoints
                     amount = l.Amount, balance = l.Balance, voucher_id = l.VoucherId, voucher_no = l.VoucherNo, voucher_type = l.VoucherType, match_kind = l.MatchKind,
                     suggest_account = l.VoucherId is null ? BankRecon.SuggestAccount($"{l.Description} {l.Counterparty}", l.Amount) : null,
                     suggest_partner_id = l.VoucherId is null ? GuessPartner($"{l.Description} {l.Counterparty}") : null,
+                    suggest_rate = rates.GetValueOrDefault(l.Id),
                 }),
                 book_unmatched = bookInPeriod.OrderBy(b => b.Date).Select(b => new
                 {
@@ -205,7 +262,7 @@ public static class BankReconEndpoints
                 }),
                 summary = new
                 {
-                    book_balance = sum.BookBalance, statement_unmatched = sum.StatementUnmatched, book_unmatched = sum.BookUnmatched,
+                    book_balance = sum.BookBalance, book_balance_vnd = bookVnd, statement_unmatched = sum.StatementUnmatched, book_unmatched = sum.BookUnmatched,
                     statement_closing = sum.StatementClosing, difference = sum.Difference,
                     matched = lines.Count(l => l.VoucherId is not null), lines = lines.Count,
                 },
@@ -234,13 +291,14 @@ public static class BankReconEndpoints
             if (line.VoucherId is not null) throw new ErpException("Dòng sao kê đã khớp — bỏ khớp trước.");
             var bank = await BankAsync(conn, companyId, bankId, tx);
             var v = await conn.QuerySingleOrDefaultAsync<(DateTime Date, decimal Amount)>("""
-                select v.posting_date::timestamp, coalesce(sum(e.debit - e.credit), 0) from vouchers v
-                left join ledger_entries e on e.voucher_id = v.id and e.account = @gl
+                select v.posting_date::timestamp,
+                       coalesce(sum(case when @foreign then e.debit_fc - e.credit_fc else e.debit - e.credit end) filter (where not @foreign or e.currency = @currency), 0)
+                from vouchers v left join ledger_entries e on e.voucher_id = v.id and e.account = @gl
                 where v.id = @VoucherId and v.company_id = @companyId and v.status = 'posted' group by v.posting_date
-                """, new { i.VoucherId, companyId, gl = bank.GlAccount }, tx);
+                """, new { i.VoucherId, companyId, gl = bank.GlAccount, foreign = bank.Foreign, currency = bank.Currency }, tx);
             if (v.Date == default) throw new ErpException("Không tìm thấy chứng từ đã ghi sổ.", 404);
             if (v.Amount != line.Amount)
-                throw new ErpException($"Số tiền không khớp: sao kê {DebtSettlementEndpoints.Vnd(line.Amount)}, chứng từ ghi TK {bank.GlAccount} {DebtSettlementEndpoints.Vnd(v.Amount)}.");
+                throw new ErpException($"{(bank.Gold ? "Khối lượng" : "Số tiền")} không khớp: sao kê {bank.Fmt(line.Amount)}, chứng từ ghi TK {bank.GlAccount} {bank.Fmt(v.Amount)}.");
             if ((await MatchedVouchersAsync(conn, bankId, tx)).Contains(i.VoucherId)) throw new ErpException("Chứng từ đã khớp với dòng sao kê khác.");
             await conn.ExecuteAsync("update bank_statement_lines set voucher_id = @VoucherId, match_kind = 'manual' where id = @LineId", new { i.VoucherId, i.LineId }, tx);
             await tx.CommitAsync();
@@ -286,9 +344,18 @@ public static class BankReconEndpoints
                 var inflow = line.Amount > 0;
                 var type = inflow ? "BC" : "BN";
                 var amount = Math.Abs(line.Amount);
+                // Ngoại tệ / vàng: chứng từ ghi nguyên tệ / khối lượng theo loại tiền tài khoản; tỷ giá gõ tay, không có thì theo mặc định.
+                var rate = 1m;
+                if (bank.Foreign)
+                {
+                    if (it.Rate is <= 0m) throw new ErpException($"Dòng {line.Date:dd/MM}: {(bank.Gold ? "giá vàng" : "tỷ giá")} phải lớn hơn 0.");
+                    var (bfc, bvnd) = await CashCountEndpoints.BookForeign(conn, tx, companyId, bank.GlAccount, bank.Currency, line.Date);
+                    rate = it.Rate ?? BankRecon.CreateRate(inflow, await CashCountEndpoints.DayRate(conn, tx, bank.Currency, line.Date), CashCount.BookRate(bfc, bvnd))
+                           ?? throw new ErpException($"Chưa có {(bank.Gold ? "giá vàng" : "tỷ giá")} {bank.Currency} ngày {line.Date:dd/MM/yyyy} — nhập ở ô tỷ giá hoặc thêm ở Tiền tệ và tỷ giá.");
+                }
                 var vline = inflow ? new VoucherLineInput(bank.GlAccount, acc, amount, desc, it.PartnerId, null) : new VoucherLineInput(acc, bank.GlAccount, amount, desc, it.PartnerId, null);
                 var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput(type, null, line.Date.Date, null, it.PartnerId, null, null, null,
-                    desc, "VND", 1, bank.Id, bank.GlAccount, 0, true, [vline]));
+                    desc, bank.Currency, rate, bank.Id, bank.GlAccount, 0, true, [vline]));
                 await conn.ExecuteAsync("update bank_statement_lines set voucher_id = @vid, match_kind = 'created' where id = @Id", new { vid, line.Id }, tx);
                 var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
                 created.Add(new { line_id = line.Id, voucher_id = vid, voucher_no = no, voucher_type = type });
