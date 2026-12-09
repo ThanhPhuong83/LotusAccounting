@@ -61,4 +61,21 @@ public class AssemblyTests
         Assert.True(exact);
         Assert.Equal(12_500_000m, decimal.Round(price * 3, 0, MidpointRounding.AwayFromZero));
     }
+
+    [Fact]
+    public void Lots_are_taken_first_in_first_out()
+    {
+        (string, decimal)[] lots = [("L1", 3), ("L2", 0), ("L3", 5), ("L4", 10)];
+        var (parts, shortage) = Assembly.AllocateLots(7, lots);
+        Assert.Equal([("L1", 3m), ("L3", 4m)], parts);
+        Assert.Equal(0m, shortage);
+        (parts, shortage) = Assembly.AllocateLots(2.5m, lots);
+        Assert.Equal([("L1", 2.5m)], parts);
+        (parts, shortage) = Assembly.AllocateLots(20, lots);
+        Assert.Equal(18m, parts.Sum(p => p.Quantity));
+        Assert.Equal(2m, shortage);
+        (parts, shortage) = Assembly.AllocateLots(1, Array.Empty<(string, decimal)>());
+        Assert.Empty(parts);
+        Assert.Equal(1m, shortage);
+    }
 }

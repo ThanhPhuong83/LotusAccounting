@@ -21,15 +21,27 @@ type OrderRow = {
 };
 /** Chi phí thêm của lệnh (nhân công, thuê gia công, dịch vụ…): Nợ 154 / Có TK đối ứng khi thực hiện, cộng vào giá trị nhập kho. */
 type CostLine = { description: string; account: string | null; partner_id: number | null; amount: number | null };
-type DetailLine = { id: number; line_no: number; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; warehouse_id: number; warehouse_code: string; unit_cost: number | null; cost_amount: number | null };
+type DetailLine = {
+  id: number; line_no: number; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; warehouse_id: number; warehouse_code: string;
+  unit_cost: number | null; cost_amount: number | null; source_line_id: number | null; source_opening_id: number | null; lot: string | null;
+};
+/** Lô còn hàng của mặt hàng đích danh (API /inventory/lots — theo từng kho). */
+type Lot = {
+  source_line_id: number | null; source_opening_id: number | null; voucher_no: string; voucher_date: string; remaining: number; warehouse_id: number;
+  warehouse_remaining: number;
+};
+const lotKey = (x: { source_line_id: number | null; source_opening_id: number | null }) =>
+  x.source_line_id ? `L${x.source_line_id}` : x.source_opening_id ? `O${x.source_opening_id}` : '';
+const fromLotKey = (k: string) => ({ source_line_id: k.startsWith('L') ? Number(k.slice(1)) : null, source_opening_id: k.startsWith('O') ? Number(k.slice(1)) : null });
 type Detail = {
   id: number; kind: Kind; order_no: string; order_date: string; product_id: number; quantity: number; warehouse_id: number; description: string | null; status: string;
   lines: DetailLine[]; costs: { description: string | null; account: string; partner_id: number | null; amount: number }[]; cost_voucher_id: number | null; cost_voucher_no: string | null;
+  source_line_id: number | null; source_opening_id: number | null; lot: string | null;
 };
-type EditLine = { item_id: number | null; quantity: number | null; warehouse_id: number | null };
+type EditLine = { item_id: number | null; quantity: number | null; warehouse_id: number | null; source_line_id: number | null; source_opening_id: number | null };
 type Edit = {
   id: number | null; kind: Kind; order_date: string; product_id: number | null; quantity: number | null; warehouse_id: number | null; description: string; lines: EditLine[];
-  costs: CostLine[];
+  costs: CostLine[]; source_line_id: number | null; source_opening_id: number | null;
 };
 const blankCost = (): CostLine => ({ description: '', account: '3341', partner_id: null, amount: null });
 
@@ -53,6 +65,18 @@ export function AssemblyScreen() {
   const [edit, setEdit] = useState<Edit | null>(null);
   const [exec, setExec] = useState<{ id: number; date: string; post: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Lô còn hàng theo mặt hàng đích danh (nạp khi hộp thoại có hàng đích danh).
+  const [lots, setLots] = useState<Record<number, Lot[]>>({});
+  const isSpecific = (id: number | null) => !!id && items.find((x) => x.id === id)?.cost_method === 'specific';
+  useEffect(() => {
+    if (!edit) return;
+    const need = [...new Set([...(edit.kind === 'assemble' ? edit.lines.map((l) => l.item_id) : [edit.product_id])].filter((x): x is number => isSpecific(x)))];
+    for (const id of need)
+      get<Lot[]>('/inventory/lots', { itemId: id, date: edit.order_date }).then((r) => setLots((m) => ({ ...m, [id]: r })), () => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edit?.kind, edit?.order_date, edit?.product_id, edit?.lines.map((l) => l.item_id).join(',')]);
+  const lotOptions = (itemId: number | null, wh: number | null) => (itemId ? lots[itemId] ?? [] : []).filter((x) => x.warehouse_id === wh)
+    .map((x) => ({ key: lotKey(x), label: `${x.voucher_no} · ${fmtDate(x.voucher_date)} · còn ${fmtMoney(Math.min(x.remaining, x.warehouse_remaining), 3)}` }));
   const canEdit = can('voucher.edit');
   const canPost = can('voucher.post');
 
@@ -76,14 +100,16 @@ export function AssemblyScreen() {
   const cur = rows.find((r) => r.id === sel) ?? null;
 
   function startNew(kind: Kind) {
-    setEdit({ id: null, kind, order_date: isoToday(), product_id: null, quantity: 1, warehouse_id: whOpts[0] ? Number(whOpts[0].value) : null, description: '', lines: [], costs: [] });
+    setEdit({ id: null, kind, order_date: isoToday(), product_id: null, quantity: 1, warehouse_id: whOpts[0] ? Number(whOpts[0].value) : null, description: '', lines: [], costs: [],
+      source_line_id: null, source_opening_id: null });
   }
   function startEdit() {
     if (!detail) return;
     setEdit({
       id: detail.id, kind: detail.kind, order_date: detail.order_date.slice(0, 10), product_id: detail.product_id, quantity: detail.quantity,
       warehouse_id: detail.warehouse_id, description: detail.description ?? '',
-      lines: detail.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, warehouse_id: l.warehouse_id })),
+      lines: detail.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, warehouse_id: l.warehouse_id, source_line_id: l.source_line_id, source_opening_id: l.source_opening_id })),
+      source_line_id: detail.source_line_id, source_opening_id: detail.source_opening_id,
       costs: detail.costs.map((c) => ({ description: c.description ?? '', account: c.account, partner_id: c.partner_id, amount: c.amount })),
     });
   }
@@ -92,7 +118,7 @@ export function AssemblyScreen() {
     try {
       const b = await get<{ item_id: number; quantity: number }[]>(`/assembly-orders/bom/${e.product_id}?quantity=${e.quantity ?? 1}`);
       if (!b.length) { toast('Mặt hàng chưa có định mức — khai báo ở Giá thành › Định mức nguyên vật liệu, hoặc nhập dòng linh kiện.', 'error'); return; }
-      setEdit({ ...e, lines: b.map((x) => ({ item_id: x.item_id, quantity: x.quantity, warehouse_id: e.warehouse_id })) });
+      setEdit({ ...e, lines: b.map((x) => ({ item_id: x.item_id, quantity: x.quantity, warehouse_id: e.warehouse_id, source_line_id: null, source_opening_id: null })) });
     } catch (err) {
       toast(errorText(err), 'error');
     }
@@ -104,7 +130,9 @@ export function AssemblyScreen() {
       const body = {
         kind: edit.kind, order_date: edit.order_date, product_id: edit.product_id, quantity: edit.quantity ?? 0, warehouse_id: edit.warehouse_id,
         description: edit.description || null,
-        lines: edit.lines.filter((l) => l.item_id).map((l) => ({ item_id: l.item_id, quantity: l.quantity ?? 0, warehouse_id: l.warehouse_id })),
+        lines: edit.lines.filter((l) => l.item_id).map((l) => ({ item_id: l.item_id, quantity: l.quantity ?? 0, warehouse_id: l.warehouse_id,
+          source_line_id: edit.kind === 'assemble' ? l.source_line_id : null, source_opening_id: edit.kind === 'assemble' ? l.source_opening_id : null })),
+        source_line_id: edit.kind === 'disassemble' ? edit.source_line_id : null, source_opening_id: edit.kind === 'disassemble' ? edit.source_opening_id : null,
         costs: edit.costs.filter((c) => c.amount || c.description.trim()).map((c) => ({ ...c, description: c.description.trim() || null, amount: c.amount ?? 0 })),
       };
       const r = edit.id ? await put<{ id: number }>(`/assembly-orders/${edit.id}`, body) : await post<{ id: number; order_no: string }>('/assembly-orders', body);
@@ -211,6 +239,7 @@ export function AssemblyScreen() {
           <div className="card" style={{ flex: 2, minHeight: 0, overflow: 'auto', padding: 10 }}>
             <div className="card-title">
               {KIND[detail.kind]} {detail.order_no}: {fmtMoney(detail.quantity, 3)} {prodName(detail.product_id)?.unit} {prodName(detail.product_id)?.code} — {prodName(detail.product_id)?.name}
+              {detail.lot && <span className="muted small"> · lô {detail.lot}</span>}
             </div>
             <div className="muted small" style={{ marginBottom: 6 }}>
               {detail.kind === 'assemble'
@@ -219,11 +248,13 @@ export function AssemblyScreen() {
               {' '}Sau khi Tính giá xuất kho cuối tháng, giá trị phiếu nhập tự cập nhật theo giá xuất.
             </div>
             <table className="plain-table">
-              <thead><tr><th>#</th><th>Mã linh kiện</th><th>Tên</th><th>ĐVT</th><th className="r">Số lượng</th><th>Kho</th><th className="r">Đơn giá</th><th className="r">Giá trị</th></tr></thead>
+              <thead><tr><th>#</th><th>Mã linh kiện</th><th>Tên</th><th>ĐVT</th><th className="r">Số lượng</th><th>Kho</th>
+                {detail.lines.some((l) => l.lot) && <th>Lô</th>}<th className="r">Đơn giá</th><th className="r">Giá trị</th></tr></thead>
               <tbody>
                 {detail.lines.map((l) => (
                   <tr key={l.id}>
                     <td>{l.line_no}</td><td>{l.item_code}</td><td>{l.item_name}</td><td>{l.unit}</td><td className="r">{fmtMoney(l.quantity, 3)}</td><td>{l.warehouse_code}</td>
+                    {detail.lines.some((x) => x.lot) && <td>{l.lot ?? ''}</td>}
                     <td className="r">{l.unit_cost != null ? fmtMoney(l.unit_cost) : ''}</td><td className="r">{l.cost_amount != null ? fmtMoney(l.cost_amount) : ''}</td>
                   </tr>
                 ))}
@@ -259,31 +290,49 @@ export function AssemblyScreen() {
             <label>Hàng {edit.kind === 'assemble' ? 'lắp ráp' : 'tháo dỡ'}</label>
             <Combo value={edit.product_id ? String(edit.product_id) : null} options={itemOpts} dropdownWidth={420} onChange={(v) => setEdit({ ...edit, product_id: v ? Number(v) : null })} />
             <label>Số lượng</label><MoneyInput value={edit.quantity} decimals={3} onChange={(v) => setEdit({ ...edit, quantity: v })} />
+            {edit.kind === 'disassemble' && isSpecific(edit.product_id) && (<>
+              <label title="Hàng tính giá đích danh: lô của hàng đem tháo (ở kho xuất hàng)">Lô hàng tháo</label>
+              <select className="inp" style={{ gridColumn: 'span 3' }} value={lotKey(edit)} onChange={(e) => setEdit({ ...edit, ...fromLotKey(e.target.value) })}>
+                <option value="">Tự chọn khi thực hiện (lô nhập trước)</option>
+                {lotOptions(edit.product_id, edit.warehouse_id).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+              </select>
+            </>)}
             <label>Diễn giải</label>
             <input className="inp" style={{ gridColumn: 'span 3' }} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
           </div>
           <div className="row-inline" style={{ margin: '10px 0 6px', gap: 8 }}>
             <b>Linh kiện</b>
             <button className="btn btn-sm" onClick={() => fillBom(edit)}><ListRestart size={13} /> Lấy theo định mức</button>
-            <button className="btn btn-sm" onClick={() => setEdit({ ...edit, lines: [...edit.lines, { item_id: null, quantity: null, warehouse_id: edit.warehouse_id }] })}><Plus size={13} /> Thêm dòng</button>
-            <span className="muted small">Để trống thì lấy theo định mức khi lưu.</span>
+            <button className="btn btn-sm" onClick={() => setEdit({ ...edit, lines: [...edit.lines, { item_id: null, quantity: null, warehouse_id: edit.warehouse_id, source_line_id: null, source_opening_id: null }] })}>
+              <Plus size={13} /> Thêm dòng</button>
+            <span className="muted small">Để trống thì lấy theo định mức khi lưu.{edit.kind === 'assemble' && ' Hàng đích danh lấy từ nhiều lô: thêm dòng cùng linh kiện, mỗi dòng một lô.'}</span>
           </div>
           <table className="plain-table">
-            <thead><tr><th style={{ width: 30 }}>#</th><th>Linh kiện</th><th style={{ width: 120 }} className="r">Số lượng</th><th style={{ width: 190 }}>Kho {edit.kind === 'assemble' ? 'xuất' : 'nhập'}</th><th style={{ width: 36 }} /></tr></thead>
+            <thead><tr><th style={{ width: 30 }}>#</th><th>Linh kiện</th><th style={{ width: 110 }} className="r">Số lượng</th><th style={{ width: 170 }}>Kho {edit.kind === 'assemble' ? 'xuất' : 'nhập'}</th>
+              {edit.kind === 'assemble' && <th style={{ width: 230 }} title="Hàng tính giá đích danh: chọn lô xuất; để trống thì khi thực hiện tự chọn lô nhập trước">Lô xuất</th>}
+              <th style={{ width: 36 }} /></tr></thead>
             <tbody>
               {edit.lines.map((l, i) => {
                 const set = (p: Partial<EditLine>) => setEdit({ ...edit, lines: edit.lines.map((x, k) => (k === i ? { ...x, ...p } : x)) });
                 return (
                   <tr key={i}>
                     <td>{i + 1}</td>
-                    <td><Combo value={l.item_id ? String(l.item_id) : null} options={itemOpts.filter((o) => o.value !== String(edit.product_id))} dropdownWidth={420} onChange={(v) => set({ item_id: v ? Number(v) : null })} /></td>
+                    <td><Combo value={l.item_id ? String(l.item_id) : null} options={itemOpts.filter((o) => o.value !== String(edit.product_id))} dropdownWidth={420}
+                      onChange={(v) => set({ item_id: v ? Number(v) : null, source_line_id: null, source_opening_id: null })} /></td>
                     <td><MoneyInput value={l.quantity} decimals={3} onChange={(v) => set({ quantity: v })} /></td>
-                    <td><Combo value={l.warehouse_id ? String(l.warehouse_id) : null} options={whOpts} onChange={(v) => set({ warehouse_id: v ? Number(v) : null })} /></td>
+                    <td><Combo value={l.warehouse_id ? String(l.warehouse_id) : null} options={whOpts}
+                      onChange={(v) => set({ warehouse_id: v ? Number(v) : null, source_line_id: null, source_opening_id: null })} /></td>
+                    {edit.kind === 'assemble' && <td>{isSpecific(l.item_id)
+                      ? <select className="inp" value={lotKey(l)} onChange={(e) => set(fromLotKey(e.target.value))}>
+                          <option value="">Tự chọn (lô nhập trước)</option>
+                          {lotOptions(l.item_id, l.warehouse_id).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+                        </select>
+                      : <span className="muted small">—</span>}</td>}
                     <td><button className="icon-btn" title="Bỏ dòng" onClick={() => setEdit({ ...edit, lines: edit.lines.filter((_, k) => k !== i) })}><Trash2 size={13} /></button></td>
                   </tr>
                 );
               })}
-              {edit.lines.length === 0 && <tr><td colSpan={5} className="muted c">Chưa có dòng — bấm "Lấy theo định mức" hoặc "Thêm dòng".</td></tr>}
+              {edit.lines.length === 0 && <tr><td colSpan={6} className="muted c">Chưa có dòng — bấm "Lấy theo định mức" hoặc "Thêm dòng".</td></tr>}
             </tbody>
           </table>
           <div className="row-inline" style={{ margin: '12px 0 6px', gap: 8 }}>

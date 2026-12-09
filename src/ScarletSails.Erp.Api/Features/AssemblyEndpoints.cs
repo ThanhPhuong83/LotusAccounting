@@ -6,11 +6,13 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record AssemblyLineInput(int ItemId, decimal Quantity, int? WarehouseId);
+/// <param name="SourceLineId">Lô xuất (hàng đích danh, lệnh lắp ráp): dòng nhập; hoặc <paramref name="SourceOpeningId"/> tồn đầu kỳ. Trống = tự chọn khi thực hiện.</param>
+public sealed record AssemblyLineInput(int ItemId, decimal Quantity, int? WarehouseId, long? SourceLineId = null, int? SourceOpeningId = null);
 /// <summary>Chi phí thêm của lệnh: ghi Nợ 154 / Có <paramref name="Account"/> khi thực hiện, cộng vào giá trị nhập kho.</summary>
 public sealed record AssemblyCostInput(string? Description, string? Account, int? PartnerId, decimal Amount);
+/// <param name="SourceLineId">Tháo dỡ hàng đích danh: lô của hàng đem tháo (dòng nhập / <paramref name="SourceOpeningId"/> tồn đầu kỳ); trống = tự chọn.</param>
 public sealed record AssemblyInput(string Kind, DateTime OrderDate, int ProductId, decimal Quantity, int WarehouseId, string? Description, List<AssemblyLineInput>? Lines,
-    List<AssemblyCostInput>? Costs = null);
+    List<AssemblyCostInput>? Costs = null, long? SourceLineId = null, int? SourceOpeningId = null);
 public sealed record AssemblyExecuteInput(DateTime? Date, bool Post);
 
 /// <summary>
@@ -21,10 +23,12 @@ public sealed record AssemblyExecuteInput(DateTime? Date, bool Post);
 public static class AssemblyEndpoints
 {
     private sealed record OrderRow(int Id, string Kind, string OrderNo, DateTime OrderDate, int ProductId, decimal Quantity, int WarehouseId,
-        string? Description, string Status, long? OutVoucherId, long? InVoucherId, long? CostVoucherId = null);
+        string? Description, string Status, long? OutVoucherId, long? InVoucherId, long? CostVoucherId = null, long? SourceLineId = null, int? SourceOpeningId = null);
+    /// <summary>Dòng linh kiện hợp lệ (kèm lô xuất nếu là hàng đích danh).</summary>
+    private sealed record OrderLine(int ItemId, decimal Quantity, int WarehouseId, long? SourceLineId = null, int? SourceOpeningId = null);
     private sealed record CostRow(string? Description, string Account, int? PartnerId, decimal Amount);
 
-    private sealed record LineRow(int Id, int LineNo, int ItemId, decimal Quantity, int WarehouseId, decimal Weight);
+    private sealed record LineRow(int Id, int LineNo, int ItemId, decimal Quantity, int WarehouseId, decimal Weight, long? SourceLineId, int? SourceOpeningId);
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -58,7 +62,9 @@ public static class AssemblyEndpoints
             var o = await Load(conn, null, companyId, id);
             var lines = await conn.QueryAsync("""
                 select l.id, l.line_no, l.item_id, i.code as item_code, i.name as item_name, i.unit, l.quantity, l.warehouse_id, w.code as warehouse_code,
-                       t.unit_cost, t.cost_amount
+                       t.unit_cost, t.cost_amount, l.source_line_id, l.source_opening_id,
+                       case when l.source_line_id is not null then (select sv.voucher_no from trade_lines st join vouchers sv on sv.id = st.voucher_id where st.id = l.source_line_id)
+                            when l.source_opening_id is not null then 'Tồn đầu kỳ' end as lot
                 from assembly_order_lines l join items i on i.id = l.item_id join warehouses w on w.id = l.warehouse_id
                 left join lateral (
                     select tl.unit_cost, tl.cost_amount from trade_lines tl
@@ -71,6 +77,10 @@ public static class AssemblyEndpoints
                 id = o.Id, kind = o.Kind, order_no = o.OrderNo, order_date = o.OrderDate, product_id = o.ProductId, quantity = o.Quantity,
                 warehouse_id = o.WarehouseId, description = o.Description, status = o.Status, out_voucher_id = o.OutVoucherId, in_voucher_id = o.InVoucherId,
                 lines,
+                source_line_id = o.SourceLineId, source_opening_id = o.SourceOpeningId,
+                lot = o.SourceLineId is long sl ? await conn.ExecuteScalarAsync<string?>(
+                        "select v.voucher_no from trade_lines t join vouchers v on v.id = t.voucher_id where t.id = @sl", new { sl })
+                    : o.SourceOpeningId is not null ? "Tồn đầu kỳ" : null,
                 costs = (await Costs(conn, null, id)).Select(c => new { description = c.Description, account = c.Account, partner_id = c.PartnerId, amount = c.Amount }),
                 cost_voucher_id = o.CostVoucherId,
                 cost_voucher_no = o.CostVoucherId is long cv ? await conn.ExecuteScalarAsync<string?>("select voucher_no from vouchers where id = @cv", new { cv }) : null,
@@ -96,7 +106,7 @@ public static class AssemblyEndpoints
             await using var tx = await conn.BeginTransactionAsync();
             await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('assembly:' || @companyId))", new { companyId }, tx);
             var kind = KindOf(i.Kind);
-            var lines = await ValidLines(conn, tx, companyId, i);
+            var lines = await ValidLines(conn, tx, companyId, i, kind);
             var costs = await ValidCosts(conn, tx, companyId, i);
             var prefix = (kind == "assemble" ? "LR" : "TD") + i.OrderDate.ToString("yyMM");
             var last = await conn.ExecuteScalarAsync<int?>("""
@@ -105,9 +115,11 @@ public static class AssemblyEndpoints
                 """, new { companyId, prefix }, tx) ?? 0;
             var no = $"{prefix}{last + 1:0000}";
             var id = await conn.ExecuteScalarAsync<int>("""
-                insert into assembly_orders(company_id, kind, order_no, order_date, product_id, quantity, warehouse_id, description, created_by)
-                values (@companyId, @kind, @no, @date::date, @ProductId, @Quantity, @WarehouseId, @desc, @uid) returning id
-                """, new { companyId, kind, no, date = i.OrderDate.Date, i.ProductId, i.Quantity, i.WarehouseId, desc = Clean(i.Description), uid = ctx.UserId() }, tx);
+                insert into assembly_orders(company_id, kind, order_no, order_date, product_id, quantity, warehouse_id, description, created_by,
+                                            source_line_id, source_opening_id)
+                values (@companyId, @kind, @no, @date::date, @ProductId, @Quantity, @WarehouseId, @desc, @uid, @lotLine, @lotOpening) returning id
+                """, new { companyId, kind, no, date = i.OrderDate.Date, i.ProductId, i.Quantity, i.WarehouseId, desc = Clean(i.Description), uid = ctx.UserId(),
+                lotLine = kind == "disassemble" ? i.SourceLineId : null, lotOpening = kind == "disassemble" ? i.SourceOpeningId : null }, tx);
             await SaveLines(conn, tx, id, lines);
             await SaveCosts(conn, tx, id, costs);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "assembly-order", id, no);
@@ -124,12 +136,14 @@ public static class AssemblyEndpoints
             if (o.Status == "done") throw new ErpException("Lệnh đã thực hiện — huỷ thực hiện trước khi sửa.");
             var kind = KindOf(i.Kind);
             if (kind != o.Kind) throw new ErpException("Không đổi được loại lệnh (lắp ráp / tháo dỡ).");
-            var lines = await ValidLines(conn, tx, companyId, i);
+            var lines = await ValidLines(conn, tx, companyId, i, kind);
             var costs = await ValidCosts(conn, tx, companyId, i);
             await conn.ExecuteAsync("""
-                update assembly_orders set order_date = @date::date, product_id = @ProductId, quantity = @Quantity, warehouse_id = @WarehouseId, description = @desc
+                update assembly_orders set order_date = @date::date, product_id = @ProductId, quantity = @Quantity, warehouse_id = @WarehouseId, description = @desc,
+                    source_line_id = @lotLine, source_opening_id = @lotOpening
                 where id = @id
-                """, new { id, date = i.OrderDate.Date, i.ProductId, i.Quantity, i.WarehouseId, desc = Clean(i.Description) }, tx);
+                """, new { id, date = i.OrderDate.Date, i.ProductId, i.Quantity, i.WarehouseId, desc = Clean(i.Description),
+                lotLine = kind == "disassemble" ? i.SourceLineId : null, lotOpening = kind == "disassemble" ? i.SourceOpeningId : null }, tx);
             await conn.ExecuteAsync("delete from assembly_order_lines where order_id = @id; delete from assembly_order_costs where order_id = @id", new { id }, tx);
             await SaveLines(conn, tx, id, lines);
             await SaveCosts(conn, tx, id, costs);
@@ -167,13 +181,20 @@ public static class AssemblyEndpoints
             var assemble = o.Kind == "assemble";
             var label = assemble ? "lắp ráp" : "tháo dỡ";
 
+            // 0) Hàng đích danh chưa chọn lô: tự chọn lô nhập trước xuất trước trong kho (lưu lại trên lệnh).
+            if (assemble) lines = await AutoLotsAsync(conn, tx, companyId, id, lines, date);
+            else o = await AutoProductLotAsync(conn, tx, companyId, o, date);
+
             // 1) Phiếu xuất: linh kiện (lắp ráp) hoặc hàng (tháo dỡ) → Nợ 154.
             var outLines = assemble
-                ? lines.Select(l => new TradeLineInput(l.ItemId, l.WarehouseId, null, null, l.Quantity, null, null, null, null, null, null, null)).ToList()
-                : [new TradeLineInput(o.ProductId, o.WarehouseId, null, null, o.Quantity, null, null, null, null, null, null, null)];
+                ? lines.Select(l => new TradeLineInput(l.ItemId, l.WarehouseId, null, null, l.Quantity, null, null, null, null, null, null, null,
+                    l.SourceLineId, l.SourceOpeningId)).ToList()
+                : [new TradeLineInput(o.ProductId, o.WarehouseId, null, null, o.Quantity, null, null, null, null, null, null, null, o.SourceLineId, o.SourceOpeningId)];
             var outId = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput("XK", null, date, date, null, null, null, null,
                 $"Xuất {(assemble ? "linh kiện " : "")}{label} {product.Code} theo lệnh {o.OrderNo}", Assembly.WipAccount, null, null, null, null, null, 0, i.Post,
                 outLines, "VND", 1));
+            // Lô đích danh phải đang ở đúng kho xuất (SaveInTxAsync không tự kiểm như lập tay).
+            await TradeService.EnsureVoucherLotsAsync(conn, tx, companyId, outId);
             var cost = await conn.ExecuteScalarAsync<decimal>("select coalesce(sum(cost_amount), 0) from trade_lines where voucher_id = @outId", new { outId }, tx);
 
             // 1b) Chi phí thêm (nhân công, thuê gia công, dịch vụ…) → phiếu kế toán Nợ 154 / Có TK đối ứng.
@@ -241,7 +262,8 @@ public static class AssemblyEndpoints
         var orders = (await conn.QueryAsync<OrderRow>("""
             select o.id as "Id", o.kind as "Kind", o.order_no as "OrderNo", o.order_date::timestamp as "OrderDate", o.product_id as "ProductId",
                    o.quantity as "Quantity", o.warehouse_id as "WarehouseId", o.description as "Description", o.status as "Status",
-                   o.out_voucher_id as "OutVoucherId", o.in_voucher_id as "InVoucherId", o.cost_voucher_id as "CostVoucherId"
+                   o.out_voucher_id as "OutVoucherId", o.in_voucher_id as "InVoucherId", o.cost_voucher_id as "CostVoucherId",
+                   o.source_line_id as "SourceLineId", o.source_opening_id as "SourceOpeningId"
             from assembly_orders o join vouchers v on v.id = o.in_voucher_id
             where o.company_id = @companyId and o.status = 'done' and o.out_voucher_id is not null
               and v.posting_date between @from::date and @to::date
@@ -338,7 +360,7 @@ public static class AssemblyEndpoints
         _ => throw new ErpException("Loại lệnh: lắp ráp hoặc tháo dỡ."),
     };
 
-    private static async Task<List<(int ItemId, decimal Quantity, int WarehouseId)>> ValidLines(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, AssemblyInput i)
+    private static async Task<List<OrderLine>> ValidLines(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, AssemblyInput i, string kind)
     {
         var product = await conn.QuerySingleOrDefaultAsync<(string Type, bool Active)?>(
             "select item_type, is_active from items where id = @id and company_id = @companyId", new { id = i.ProductId, companyId }, tx)
@@ -347,18 +369,29 @@ public static class AssemblyEndpoints
         if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @id and company_id = @companyId)", new { id = i.WarehouseId, companyId }, tx))
             throw new ErpException("Chưa chọn kho.");
         var src = i.Lines is { Count: > 0 }
-            ? i.Lines.Select(l => (l.ItemId, l.Quantity, l.WarehouseId ?? i.WarehouseId)).ToList()
-            : Assembly.Scale(await Bom(conn, tx, companyId, i.ProductId), i.Quantity).Select(s => (s.ItemId, s.Quantity, i.WarehouseId)).ToList();
-        if (Assembly.Problem(i.ProductId, i.Quantity, src.Select(s => (s.Item1, s.Item2)).ToList()) is { } p) throw new ErpException(p);
-        var ids = src.Select(s => s.Item1).Distinct().ToArray();
+            ? i.Lines.Select(l => new OrderLine(l.ItemId, l.Quantity, l.WarehouseId ?? i.WarehouseId, l.SourceLineId, l.SourceOpeningId)).ToList()
+            : Assembly.Scale(await Bom(conn, tx, companyId, i.ProductId), i.Quantity).Select(s => new OrderLine(s.ItemId, s.Quantity, i.WarehouseId)).ToList();
+        if (Assembly.Problem(i.ProductId, i.Quantity, src.Select(s => (s.ItemId, s.Quantity)).ToList()) is { } p) throw new ErpException(p);
+        var ids = src.Select(s => s.ItemId).Distinct().ToArray();
         var types = (await conn.QueryAsync<(int Id, string Type, string Code)>(
             "select id, item_type, code from items where company_id = @companyId and id = any(@ids)", new { companyId, ids }, tx)).ToDictionary(x => x.Id);
         if (types.Count != ids.Length) throw new ErpException("Có linh kiện không thuộc đơn vị.");
         if (types.Values.Where(t => t.Type == "service").Select(t => t.Code).FirstOrDefault() is { } svc)
             throw new ErpException($"Linh kiện {svc} là dịch vụ — chỉ dùng mặt hàng có theo dõi kho.");
-        var whs = src.Select(s => s.Item3).Distinct().ToArray();
+        var whs = src.Select(s => s.WarehouseId).Distinct().ToArray();
         if (await conn.ExecuteScalarAsync<int>("select count(*) from warehouses where company_id = @companyId and id = any(@whs)", new { companyId, whs }, tx) != whs.Length)
             throw new ErpException("Có kho linh kiện không thuộc đơn vị.");
+        // Lô: lắp ráp chọn ở dòng linh kiện (xuất); tháo dỡ chọn cho hàng đem tháo (linh kiện là hàng nhập vào, không chọn lô).
+        var specific = await SpecificItems(conn, tx, companyId, ids.Append(i.ProductId));
+        for (var k = 0; k < src.Count; k++)
+        {
+            if (kind == "disassemble" && (src[k].SourceLineId is not null || src[k].SourceOpeningId is not null))
+                throw new ErpException($"Dòng {k + 1}: linh kiện nhập lại khi tháo dỡ không chọn lô (lô chọn cho hàng đem tháo).");
+            await CheckLot(conn, tx, companyId, src[k].ItemId, specific.Contains(src[k].ItemId), src[k].SourceLineId, src[k].SourceOpeningId, $"Dòng {k + 1}");
+        }
+        if (kind == "assemble" && (i.SourceLineId is not null || i.SourceOpeningId is not null))
+            throw new ErpException("Lệnh lắp ráp: chọn lô ở dòng linh kiện, không chọn lô cho hàng lắp ráp (hàng nhập vào).");
+        await CheckLot(conn, tx, companyId, i.ProductId, specific.Contains(i.ProductId), i.SourceLineId, i.SourceOpeningId, "Hàng tháo dỡ");
         return src;
     }
 
@@ -399,11 +432,93 @@ public static class AssemblyEndpoints
             from assembly_order_costs where order_id = @orderId order by line_no
             """, new { orderId }, tx)).ToList();
 
-    private static async Task SaveLines(NpgsqlConnection conn, NpgsqlTransaction tx, int orderId, List<(int ItemId, decimal Quantity, int WarehouseId)> lines)
+    private static async Task SaveLines(NpgsqlConnection conn, NpgsqlTransaction tx, int orderId, List<OrderLine> lines)
     {
         for (var k = 0; k < lines.Count; k++)
-            await conn.ExecuteAsync("insert into assembly_order_lines(order_id, line_no, item_id, quantity, warehouse_id) values (@orderId, @no, @item, @q, @wh)",
-                new { orderId, no = k + 1, item = lines[k].ItemId, q = lines[k].Quantity, wh = lines[k].WarehouseId }, tx);
+            await conn.ExecuteAsync("""
+                insert into assembly_order_lines(order_id, line_no, item_id, quantity, warehouse_id, source_line_id, source_opening_id)
+                values (@orderId, @no, @item, @q, @wh, @sl, @so)
+                """, new { orderId, no = k + 1, item = lines[k].ItemId, q = lines[k].Quantity, wh = lines[k].WarehouseId, sl = lines[k].SourceLineId,
+                so = lines[k].SourceOpeningId }, tx);
+    }
+
+    /// <summary>
+    /// Lắp ráp: dòng linh kiện đích danh chưa chọn lô → chia vào các lô còn hàng ở kho xuất theo nhập trước xuất trước (tách dòng nếu cần nhiều lô),
+    /// trừ phần các dòng khác của lệnh đã chọn cùng lô; lưu lại dòng đã chia. Không đủ hàng trong các lô → báo lỗi.
+    /// </summary>
+    private static async Task<List<LineRow>> AutoLotsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int orderId, List<LineRow> lines, DateTime date)
+    {
+        var specific = await SpecificItems(conn, tx, companyId, lines.Select(l => l.ItemId));
+        if (!lines.Any(l => specific.Contains(l.ItemId) && l.SourceLineId is null && l.SourceOpeningId is null)) return lines;
+        static string Key(long? line, int? opening, int wh) => $"{line}|{opening}|{wh}";
+        var used = new Dictionary<string, decimal>();
+        foreach (var l in lines.Where(l => l.SourceLineId is not null || l.SourceOpeningId is not null))
+            used[Key(l.SourceLineId, l.SourceOpeningId, l.WarehouseId)] = used.GetValueOrDefault(Key(l.SourceLineId, l.SourceOpeningId, l.WarehouseId)) + l.Quantity;
+        var result = new List<OrderLine>();
+        foreach (var l in lines)
+        {
+            if (!specific.Contains(l.ItemId) || l.SourceLineId is not null || l.SourceOpeningId is not null)
+            {
+                result.Add(new(l.ItemId, l.Quantity, l.WarehouseId, l.SourceLineId, l.SourceOpeningId));
+                continue;
+            }
+            var lots = (await TradeEndpoints.LotsAsync(conn, companyId, l.ItemId, date, null, tx)).Where(x => x.WarehouseId == l.WarehouseId).ToList();
+            var (parts, shortage) = Assembly.AllocateLots(l.Quantity, lots.Select(x =>
+                (x, Math.Min(x.Remaining, x.WarehouseRemaining) - used.GetValueOrDefault(Key(x.SourceLineId, x.SourceOpeningId, x.WarehouseId)))));
+            if (shortage > 0)
+            {
+                var code = await conn.ExecuteScalarAsync<string>("select code from items where id = @id", new { id = l.ItemId }, tx);
+                var wh = await conn.ExecuteScalarAsync<string>("select code from warehouses where id = @id", new { id = l.WarehouseId }, tx);
+                throw new ErpException($"{code} tính giá đích danh: các lô còn ở kho {wh} đến ngày {date:dd'/'MM'/'yyyy} không đủ {l.Quantity:0.###} " +
+                                       $"(thiếu {shortage:0.###}) — nhập thêm hàng, chuyển lô về kho {wh} hoặc chọn lô ở kho khác.");
+            }
+            foreach (var (lot, q) in parts)
+            {
+                result.Add(new(l.ItemId, q, l.WarehouseId, lot.SourceLineId, lot.SourceOpeningId));
+                var k = Key(lot.SourceLineId, lot.SourceOpeningId, lot.WarehouseId);
+                used[k] = used.GetValueOrDefault(k) + q;
+            }
+        }
+        await conn.ExecuteAsync("delete from assembly_order_lines where order_id = @orderId", new { orderId }, tx);
+        await SaveLines(conn, tx, orderId, result);
+        return (await Lines(conn, tx, orderId)).ToList();
+    }
+
+    /// <summary>Tháo dỡ hàng đích danh chưa chọn lô: lấy lô nhập trước còn đủ số lượng ở kho; cần nhiều lô → báo tách lệnh (mỗi lệnh một lô).</summary>
+    private static async Task<OrderRow> AutoProductLotAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, OrderRow o, DateTime date)
+    {
+        if (o.SourceLineId is not null || o.SourceOpeningId is not null) return o;
+        if (!(await SpecificItems(conn, tx, companyId, [o.ProductId])).Contains(o.ProductId)) return o;
+        var lots = (await TradeEndpoints.LotsAsync(conn, companyId, o.ProductId, date, null, tx)).Where(x => x.WarehouseId == o.WarehouseId).ToList();
+        var (parts, shortage) = Assembly.AllocateLots(o.Quantity, lots.Select(x => (x, Math.Min(x.Remaining, x.WarehouseRemaining))));
+        var code = await conn.ExecuteScalarAsync<string>("select code from items where id = @id", new { id = o.ProductId }, tx);
+        if (shortage > 0) throw new ErpException($"{code} tính giá đích danh: các lô còn ở kho không đủ {o.Quantity:0.###} để tháo dỡ (thiếu {shortage:0.###}).");
+        if (parts.Count > 1)
+            throw new ErpException($"{code} tính giá đích danh: số lượng tháo dỡ nằm ở {parts.Count} lô — chọn lô cho lệnh, hoặc tách thành nhiều lệnh (mỗi lệnh một lô).");
+        var lot = parts[0].Lot;
+        await conn.ExecuteAsync("update assembly_orders set source_line_id = @sl, source_opening_id = @so where id = @id",
+            new { id = o.Id, sl = lot.SourceLineId, so = lot.SourceOpeningId }, tx);
+        return o with { SourceLineId = lot.SourceLineId, SourceOpeningId = lot.SourceOpeningId };
+    }
+
+    private static async Task<HashSet<int>> SpecificItems(IDbConnection conn, IDbTransaction tx, int companyId, IEnumerable<int> ids)
+        => (await conn.QueryAsync<int>("select id from items where company_id = @companyId and id = any(@ids) and cost_method = 'specific'",
+            new { companyId, ids = ids.Distinct().ToArray() }, tx)).ToHashSet();
+
+    /// <summary>Lô đã chọn: chỉ cho hàng đích danh, một trong hai (dòng nhập / tồn đầu kỳ), đúng mặt hàng của đơn vị.</summary>
+    private static async Task CheckLot(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int itemId, bool specific, long? lineId, int? openingId, string row)
+    {
+        if (lineId is null && openingId is null) return;
+        if (!specific) throw new ErpException($"{row}: mặt hàng không tính giá đích danh — không chọn lô.");
+        if (lineId is not null && openingId is not null) throw new ErpException($"{row}: chỉ chọn một lô.");
+        var ok = lineId is long sl
+            ? await conn.ExecuteScalarAsync<bool>("""
+                select exists(select 1 from trade_lines t join vouchers v on v.id = t.voucher_id
+                              where t.id = @sl and t.item_id = @itemId and v.company_id = @companyId and v.voucher_type = any(@types))
+                """, new { sl, itemId, companyId, types = TradeTypes.LotTypes }, tx)
+            : await conn.ExecuteScalarAsync<bool>("select exists(select 1 from item_openings where id = @openingId and item_id = @itemId and company_id = @companyId)",
+                new { openingId, itemId, companyId }, tx);
+        if (!ok) throw new ErpException($"{row}: lô không đúng mặt hàng.");
     }
 
     private static async Task<List<Assembly.BomLine>> Bom(IDbConnection conn, IDbTransaction? tx, int companyId, int productId)
@@ -414,7 +529,8 @@ public static class AssemblyEndpoints
 
     private static async Task<IEnumerable<LineRow>> Lines(IDbConnection conn, IDbTransaction tx, int orderId)
         => await conn.QueryAsync<LineRow>("""
-            select id as "Id", line_no as "LineNo", item_id as "ItemId", quantity as "Quantity", warehouse_id as "WarehouseId", weight as "Weight"
+            select id as "Id", line_no as "LineNo", item_id as "ItemId", quantity as "Quantity", warehouse_id as "WarehouseId", weight as "Weight",
+                   source_line_id as "SourceLineId", source_opening_id as "SourceOpeningId"
             from assembly_order_lines where order_id = @orderId order by line_no
             """, new { orderId }, tx);
 
@@ -422,7 +538,7 @@ public static class AssemblyEndpoints
         => await conn.QuerySingleOrDefaultAsync<OrderRow>($"""
             select id as "Id", kind as "Kind", order_no as "OrderNo", order_date::timestamp as "OrderDate", product_id as "ProductId", quantity as "Quantity",
                    warehouse_id as "WarehouseId", description as "Description", status as "Status", out_voucher_id as "OutVoucherId", in_voucher_id as "InVoucherId",
-                   cost_voucher_id as "CostVoucherId"
+                   cost_voucher_id as "CostVoucherId", source_line_id as "SourceLineId", source_opening_id as "SourceOpeningId"
             from assembly_orders where id = @id and company_id = @companyId {(forUpdate ? "for update" : "")}
             """, new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy lệnh lắp ráp / tháo dỡ.", 404);
 

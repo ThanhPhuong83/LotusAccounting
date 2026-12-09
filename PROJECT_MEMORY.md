@@ -258,6 +258,9 @@
   tệ vẫn được đánh giá lại cuối kỳ, khác 1381 / 3381).
 - Chứng từ định kỳ (047): kỳ "đã xong" = có dòng voucher_template_runs (lập hoặc bỏ qua); runs.voucher_id ON DELETE CASCADE nên xoá chứng từ làm kỳ đến
   hạn lại. Ghi sổ khi lập = auto_post của mẫu VÀ quyền voucher.post của người bấm. `VoucherTemplateEndpoints.DueAsync` dùng cho màn Việc cần làm.
+- Lô ở lệnh lắp ráp (057): linh kiện đích danh chưa chọn lô được tự chia FIFO lúc thực hiện và GHI ĐÈ dòng lệnh (tách dòng, giữ sau khi huỷ); tháo dỡ chỉ
+  một lô / lệnh. TradeService.SaveInTxAsync không tự kiểm tồn lô theo kho → gọi EnsureVoucherLotsAsync sau khi lập phiếu xuất. Truy vấn lô dùng chung
+  TradeEndpoints.LotsAsync (GET /inventory/lots).
 - Chi phí lắp ráp (056): phiếu PK Nợ 154 của lệnh (assembly_orders.cost_voucher_id) bị VoucherService chặn sửa / xoá / ghi sổ riêng; SyncAsync cộng
   total_amount_vnd của phiếu đó vào giá trị nhập. TK 334 / 111 / 112 của mẫu VN có TK chi tiết — dùng 3341 / 1111 / 1121.
 - Email việc cần làm (055): TodoEndpoints.BuildAsync dùng chung; giờ theo Asia/Ho_Chi_Minh (máy chủ có thể UTC); lượt nền giữ chỗ todo_digest_runs TRƯỚC

@@ -43,6 +43,25 @@ public static class Assembly
     }
 
     /// <summary>
+    /// Chia số lượng cần xuất vào các lô còn hàng theo thứ tự (nhập trước xuất trước): lấy hết lô trước rồi sang lô sau.
+    /// Trả các phần (lô, số lượng) và phần còn thiếu (0 = đủ).
+    /// </summary>
+    public static (List<(T Lot, decimal Quantity)> Parts, decimal Shortage) AllocateLots<T>(decimal need, IEnumerable<(T Lot, decimal Available)> lots)
+    {
+        var parts = new List<(T, decimal)>();
+        var left = need;
+        foreach (var (lot, available) in lots)
+        {
+            if (left <= 0) break;
+            if (available <= 0) continue;
+            var take = Math.Min(left, available);
+            parts.Add((lot, take));
+            left -= take;
+        }
+        return (parts, Math.Max(0, left));
+    }
+
+    /// <summary>
     /// Chi phí thêm của lệnh (nhân công, thuê gia công, dịch vụ…): TK đối ứng chi tiết, không phải TK 154 / TK hàng tồn kho 15x (vật tư có quản lý kho
     /// đưa vào dòng linh kiện), số tiền VND nguyên đồng &gt; 0, tối đa 20 dòng.
     /// </summary>

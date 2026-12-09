@@ -1016,6 +1016,10 @@ public sealed class TradeService(Db db)
     /// Hàng tính giá đích danh: tồn của từng lô ở từng kho (nhập lô, chuyển kho mang lô, xuất chỉ ra lô — xem view lot_moves)
     /// không được âm. Gọi sau khi lưu / xoá / ghi sổ / bỏ ghi sổ, với lô của dòng cũ lẫn dòng mới.
     /// </summary>
+    /// <summary>Kiểm tồn lô theo kho cho các lô chứng từ dùng (lập qua SaveInTxAsync — không tự kiểm như SaveAsync).</summary>
+    internal static async Task EnsureVoucherLotsAsync(IDbConnection conn, IDbTransaction tx, int companyId, long voucherId)
+        => await EnsureLotBalances(conn, tx, companyId, await LotKeys(conn, tx, voucherId));
+
     internal static async Task EnsureLotBalances(IDbConnection conn, IDbTransaction tx, int companyId, params (long[] Lines, int[] Openings)[] keys)
     {
         var lids = keys.SelectMany(k => k.Lines).Distinct().ToArray();

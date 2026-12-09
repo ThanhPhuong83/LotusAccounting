@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-09 — Chọn lô hàng đích danh ở lệnh lắp ráp / tháo dỡ
+- Lệnh lắp ráp: dòng linh kiện tính giá đích danh có ô **Lô xuất** (chứng từ nhập / tồn đầu kỳ còn hàng ở đúng kho, kèm số còn); để trống thì khi thực
+  hiện **tự chọn lô nhập trước xuất trước**, cần nhiều lô thì tự tách dòng và lưu lại trên lệnh. Lấy từ nhiều lô theo ý muốn: thêm dòng cùng linh kiện.
+- Lệnh tháo dỡ hàng đích danh: ô **Lô hàng tháo**; để trống thì lấy lô nhập trước còn đủ (nằm ở nhiều lô thì báo chọn lô / tách lệnh).
+- Thiếu hàng trong các lô báo rõ mặt hàng, kho, số thiếu; lô phải đang ở kho xuất (kiểm như phiếu xuất). Chi tiết lệnh có cột Lô.
+
 ## 2026-12-09 — Chi phí lắp ráp / tháo dỡ thêm
 - Lệnh lắp ráp / tháo dỡ có bảng **Chi phí thêm** (nhân công 3341, thuê gia công 331 theo nhà cung cấp, chi tiền 1111 / 1121…): khi thực hiện lập
   phiếu kế toán Nợ 154 / Có TK đối ứng, giá trị nhập kho = giá trị xuất + chi phí thêm (lắp ráp: vào giá hàng lắp ráp; tháo dỡ: chia vào linh kiện) — TK 154

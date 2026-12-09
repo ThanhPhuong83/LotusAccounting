@@ -713,16 +713,13 @@ public static class TradeEndpoints
 
     // ================================================================ kho
 
-    private static void MapInventory(RouteGroupBuilder g)
-    {
-        // Lô còn hàng của mặt hàng tính giá đích danh: dòng nhập (mua, nhập khác, hàng bán trả lại) đã ghi sổ + tồn đầu kỳ.
-        // Lô còn hàng của mặt hàng đích danh, tách theo kho đang giữ lô (nhập + chuyển kho mang lô − xuất / chuyển đi).
-        // remaining: còn của cả lô; warehouse_remaining: còn ở kho của dòng (loại chính chứng từ đang sửa).
-        g.MapGet("/lots", async (HttpContext ctx, Db db, int itemId, DateTime? date, long? voucherId) =>
-        {
-            var d = (date ?? DateTime.Today).Date;
-            await using var conn = await db.OpenAsync();
-            return Results.Ok(await conn.QueryAsync("""
+    /// <summary>Lô còn hàng của mặt hàng đích danh theo kho (remaining: cả lô; WarehouseRemaining: ở kho đó), xếp theo ngày nhập (nhập trước trước).</summary>
+    internal sealed record LotRow(long? SourceLineId, int? SourceOpeningId, string VoucherType, string VoucherNo, DateTime VoucherDate, decimal Quantity, decimal Value,
+        decimal Remaining, int WarehouseId, string WarehouseCode, decimal WarehouseRemaining);
+
+    /// <param name="voucherId">Chứng từ đang sửa — không tính phần chính chứng từ này đã xuất.</param>
+    internal static async Task<List<LotRow>> LotsAsync(IDbConnection conn, int companyId, int itemId, DateTime d, long? voucherId, IDbTransaction? tx = null)
+        => (await conn.QueryAsync<LotRow>("""
                 with lot as (
                     select t.id as source_line_id, null::int as source_opening_id, v.voucher_type, v.voucher_no, v.voucher_date,
                            t.quantity,
@@ -747,13 +744,25 @@ public static class TradeEndpoints
                     where m.company_id = @companyId and m.item_id = @itemId and coalesce(m.move_voucher_id, -1) <> coalesce(@voucherId::bigint, 0)
                     group by 1, 2, 3
                 )
-                select lot.*, wh.warehouse_id, w.code as warehouse_code, wh.q as warehouse_remaining
+                select lot.source_line_id as "SourceLineId", lot.source_opening_id as "SourceOpeningId", lot.voucher_type as "VoucherType",
+                       lot.voucher_no as "VoucherNo", lot.voucher_date::timestamp as "VoucherDate", lot.quantity as "Quantity", lot.value as "Value",
+                       lot.remaining as "Remaining", wh.warehouse_id as "WarehouseId", w.code as "WarehouseCode", wh.q as "WarehouseRemaining"
                 from lot
                 join wh on wh.lot_line_id is not distinct from lot.source_line_id and wh.lot_opening_id is not distinct from lot.source_opening_id
                 join warehouses w on w.id = wh.warehouse_id
                 where lot.remaining > 0 and wh.q > 0
                 order by lot.voucher_date, lot.voucher_no, w.code
-                """, new { companyId = ctx.CompanyId(), itemId, d, voucherId, consume = TradeTypes.ConsumeTypes, lotTypes = TradeTypes.LotTypes }));
+                """, new { companyId, itemId, d = d.Date, voucherId, consume = TradeTypes.ConsumeTypes, lotTypes = TradeTypes.LotTypes }, tx)).ToList();
+
+    private static void MapInventory(RouteGroupBuilder g)
+    {
+        // Lô còn hàng của mặt hàng tính giá đích danh: dòng nhập (mua, nhập khác, hàng bán trả lại) đã ghi sổ + tồn đầu kỳ.
+        // Lô còn hàng của mặt hàng đích danh, tách theo kho đang giữ lô (nhập + chuyển kho mang lô − xuất / chuyển đi).
+        // remaining: còn của cả lô; warehouse_remaining: còn ở kho của dòng (loại chính chứng từ đang sửa).
+        g.MapGet("/lots", async (HttpContext ctx, Db db, int itemId, DateTime? date, long? voucherId) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await LotsAsync(conn, ctx.CompanyId(), itemId, (date ?? DateTime.Today).Date, voucherId));
         }).RequirePerm(Perm.VoucherView);
 
         // Tồn hiện có theo mặt hàng × kho (ô chọn hàng trên chứng từ).

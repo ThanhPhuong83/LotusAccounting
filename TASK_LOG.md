@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: chọn lô đích danh ở lệnh lắp ráp / tháo dỡ
+- Migration `057_assembly_lots.sql`: assembly_order_lines.source_line_id / source_opening_id (lô linh kiện), assembly_orders.source_line_id / source_opening_id
+  (lô hàng tháo).
+- `Domain/Assembly.AllocateLots` (chia số lượng vào các lô theo thứ tự, trả phần thiếu) + test.
+- `TradeEndpoints.LotsAsync` + LotRow tách từ GET /inventory/lots (dùng chung); `TradeService.EnsureVoucherLotsAsync` (kiểm tồn lô theo kho cho chứng từ lập qua
+  SaveInTxAsync).
+- `AssemblyEndpoints`: input có lô; ValidLines kiểm lô (chỉ hàng đích danh, một trong hai, đúng mặt hàng; tháo dỡ không chọn lô linh kiện, lắp ráp không chọn lô
+  hàng); thực hiện: AutoLotsAsync (linh kiện đích danh chưa chọn lô → FIFO theo kho, trừ phần dòng khác đã chọn, tách và lưu dòng) / AutoProductLotAsync (tháo
+  dỡ: một lô đủ, nhiều lô → báo), phiếu xuất mang lô, EnsureVoucherLotsAsync; chi tiết trả lô từng dòng + lô hàng tháo.
+- Web `inventory/AssemblyScreen`: cột Lô xuất (chỉ hàng đích danh, lấy /inventory/lots theo kho dòng), ô Lô hàng tháo, cột Lô ở chi tiết, gợi ý nhiều lô.
+- Kiểm thử: `dotnet test` 305/305; `npx tsc -b` sạch. t073 (≈20 kiểm tra): 5 kiểu chọn lô sai bị chặn; lắp 6 máy tự chọn tồn đầu kỳ 2 + NK1 4 (tách dòng, phiếu
+  xuất đúng lô, 29,6tr, 154 = 0); chọn tay lô NK2; thiếu lô → báo, lệnh nháp giữ nguyên; xuất lô từ kho khác → chặn; tháo dỡ tự lấy lô máy lệnh 1, cần 2 lô →
+  báo, chọn tay lô lệnh 2; huỷ hết → lệnh giữ lô đã chọn, thực hiện lại đúng giá. t019 (lô đích danh), t058, t072 chạy lại đạt. Ảnh `w74-*.png`. Đã dọn.
+
 ## 2026-12-09 — Claude — ERP: chi phí lắp ráp / tháo dỡ thêm
 - Migration `056_assembly_costs.sql`: bảng assembly_order_costs (diễn giải, TK, đối tượng, số tiền) + assembly_orders.cost_voucher_id.
 - `Domain/Assembly.CostProblem` (TK bắt buộc, không 15x, số tiền nguyên đồng > 0, ≤ 20 dòng) + test.
