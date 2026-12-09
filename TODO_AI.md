@@ -1,6 +1,21 @@
 # TODO
 
 ## Việc tiếp theo (09/12/2026 — xem docs/LAM_TIEP.md)
+Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo thứ tự):
+- [x] ERP-LOAD-TEST (B1, 09/12/2026): kiểm thử tải — 183 nghìn chứng từ / 756 nghìn dòng sổ qua API (`tests/load/gen_load.py`, CSDL `erp_load`),
+      37 báo cáo (`tests/load/bench.py`); sửa: chỉ mục kho (068), màn dòng gốc trả lại 19,9 s → 0,18 s, tính lại giá xuất bỏ kiểm tồn âm,
+      báo danh sách bị cắt (X-Truncated), CSDL máy chủ locale builtin C.UTF-8. Kết quả: docs/KIEM_THU_TAI.md.
+  - Còn: JSON rất lớn (sổ chi tiết 131 cả năm 63 MB, theo dõi thanh toán HĐ 27 MB) → phân trang / xuất Excel phía máy chủ; tính lại giá xuất
+    cả năm một giao dịch ~8 phút; chưa đo nhiều người dùng đồng thời, máy chủ Linux thật, nhiều năm dữ liệu.
+- [ ] ERP-CLOSE-CHECK (B2): kiểm tra trước khi khoá kỳ — chứng từ nháp, tồn âm, chưa tính giá xuất / khấu hao / kết chuyển,
+      chứng từ bất thường, chi tiết công nợ lệch tổng hợp, tồn kho lệch 152/155/156 → xem rồi mới khoá.
+- [ ] ERP-ATTACH (C1): đính kèm tệp chứng từ (ảnh / PDF hoá đơn, hợp đồng): tải lên, xem, xoá theo quyền, giới hạn dung lượng, có trong sao lưu.
+- [ ] ERP-PINV-ZIP (C3): nhập hoá đơn mua vào từ tệp ZIP (XML + PDF kèm theo chứng từ — sau C1).
+- [ ] ERP-GAPS (A1–A5): tỷ giá ghi sổ tính lại khi xoá / huỷ; CP về sau cho dòng FIFO đã trả lại một phần; khấu trừ TTĐB nguyên liệu
+      tự lên 01/TTĐB; lãi phạt trên lãi quá hạn; nhắc nợ 1388 / 136 / trả trước 331.
+- [ ] ERP-CAMT053 (C2): sao kê ngân hàng camt.053 (ISO 20022). ERP-FORECAST-TAX (C4): dự báo dòng tiền thêm thuế phải nộp kỳ tới.
+- [ ] Chỉ làm khi người dùng xác nhận cần: hạn dùng theo lô (C5), chương trình khuyến mại (C6), loại trừ hợp nhất đầy đủ (C7).
+
 - [x] ERP-ADVANCE-141 (09/12/2026): theo dõi tạm ứng theo nhân viên, hạn hoàn ứng, cảnh báo quá hạn (Việc cần làm / email),
       giấy thanh toán tạm ứng (hoàn ứng / thu hồi / trừ lương / chi bù), in 04-TT.
 - [x] ERP-ADVANCE-NEXT (a) (09/12/2026): dòng thuế GTGT mang hoá đơn riêng (ký hiệu, số, ngày, tên + MST người bán / người mua — 067):

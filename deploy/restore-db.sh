@@ -19,6 +19,7 @@ fi
 current="$(echo "${cs:-}" | tr ';' '\n' | grep -i '^Database=' | cut -d= -f2- || true)"
 [ "$newdb" != "$current" ] || { echo "Không khôi phục đè CSDL đang chạy ($current) — chọn tên khác."; exit 1; }
 
-createdb ${PGURI:+--maintenance-db="$PGURI/postgres"} "$newdb"
+# Locale builtin C.UTF-8 (PostgreSQL 17): lọc tài khoản like '131%' dùng được chỉ mục — xem deploy/README.md.
+createdb ${PGURI:+--maintenance-db="$PGURI/postgres"} --template=template0 --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8 "$newdb"
 pg_restore --no-owner --no-privileges --exit-on-error --dbname="${PGURI:+$PGURI/}$newdb" "$file"
 echo "Đã khôi phục vào CSDL $newdb."

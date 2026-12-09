@@ -197,7 +197,7 @@ public sealed class TradeService(Db db)
                 """, new { companyId, m, monthEnd }, tx)).ToList();
             foreach (var vid in cps)
             {
-                await RebuildAsync(conn, tx, companyId, userId, vid, true, null);
+                await RebuildAsync(conn, tx, companyId, userId, vid, true, null, recalc: true);
                 vouchers++;
             }
 
@@ -228,7 +228,7 @@ public sealed class TradeService(Db db)
                     """, new { companyId, m, monthEnd }, tx)).ToList();
                 foreach (var vid in ids)
                 {
-                    var touched = await RebuildAsync(conn, tx, companyId, userId, vid, true, avg);
+                    var touched = await RebuildAsync(conn, tx, companyId, userId, vid, true, avg, recalc: true);
                     foreach (var i in touched) items.Add(i);
                     if (pass == 0) vouchers++;
                 }
@@ -494,7 +494,8 @@ public sealed class TradeService(Db db)
     /// Trả về các mặt hàng có dòng tính theo giá vốn.
     /// </summary>
     private static async Task<HashSet<int>> RebuildAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId,
-        long voucherId, bool post, IReadOnlyDictionary<(int Item, int Wh), decimal>? fixedAvg, IEnumerable<(int, int)>? replacedPairs = null)
+        long voucherId, bool post, IReadOnlyDictionary<(int Item, int Wh), decimal>? fixedAvg, IEnumerable<(int, int)>? replacedPairs = null,
+        bool recalc = false)
     {
         var perWh = await CostByWarehouse(conn, tx, companyId);
         // Khoá tính giá: (mặt hàng, kho) khi tính theo từng kho, (mặt hàng, 0) khi tính chung toàn đơn vị.
@@ -729,8 +730,13 @@ public sealed class TradeService(Db db)
             await VoucherService.WriteLedger(conn, tx, voucherId);
         }
 
-        var newPairs = await StockPairs(conn, tx, voucherId);
-        await EnsureNoNegativeStock(conn, tx, companyId, oldPairs.Union(newPairs));
+        // Tính lại giá xuất chỉ đổi giá trị, không đổi số lượng → không kiểm tồn âm lại (kiểm thử tải: ~400 nghìn lượt / năm, mỗi lượt quét
+        // cả lịch sử mặt hàng × kho).
+        if (!recalc)
+        {
+            var newPairs = await StockPairs(conn, tx, voucherId);
+            await EnsureNoNegativeStock(conn, tx, companyId, oldPairs.Union(newPairs));
+        }
 
         decimal goods = lines.Sum(l => l.Amount), disc = lines.Sum(l => l.DiscountAmount), vat = lines.Sum(l => l.VatAmount);
         if (def.Kind == TradeKind.PurchaseCost) { goods = costs.Sum(c => c.Amount); vat = costs.Sum(c => c.VatAmount); }
@@ -1030,12 +1036,19 @@ public sealed class TradeService(Db db)
         IDbTransaction tx, int companyId, long sid, int itemId, decimal quantity, decimal value, DateTime date, long voucherId, int? wh,
         decimal usedInVoucher, IReadOnlyDictionary<string, decimal> inVoucher)
     {
-        var lot = TradeRules.LotLayers(quantity, value, (await LateCosts(conn, tx, [sid]))[sid]);
-        var total = lot.Sum(x => Math.Max(x.Quantity, 0));
         var retBefore = (await ReturnedBefore(conn, tx, [sid], date, voucherId)).GetValueOrDefault(sid) + inVoucher.GetValueOrDefault($"R{sid}");
         var queue = await FifoQueue(conn, tx, companyId, itemId, date, voucherId, wh, inVoucher);
-        var idx = queue.FindIndex(g => g.LineId == sid);
         var consumed = await FifoConsumedBefore(conn, tx, companyId, itemId, date, voucherId, wh) + usedInVoucher;
+        return LotState(sid, quantity, value, (await LateCosts(conn, tx, [sid]))[sid], retBefore, queue, consumed);
+    }
+
+    /// <summary>Phần tính của <see cref="FifoLotState"/> khi đã có hàng đợi + số đã tiêu hao (dùng chung cho nhiều dòng cùng mặt hàng / kho).</summary>
+    private static (List<CostLayer> Lot, decimal RetBefore, decimal FromLot, decimal Available) LotState(long sid, decimal quantity, decimal value,
+        IEnumerable<(decimal SoldAt, decimal Value)> late, decimal retBefore, List<(long LineId, List<CostLayer> Layers)> queue, decimal consumed)
+    {
+        var lot = TradeRules.LotLayers(quantity, value, late);
+        var total = lot.Sum(x => Math.Max(x.Quantity, 0));
+        var idx = queue.FindIndex(g => g.LineId == sid);
         var fromLot = idx < 0 ? 0 : Math.Max(0, consumed - queue.Take(idx).Sum(g => g.Layers.Sum(x => x.Quantity)));
         return (lot, retBefore, fromLot, total - retBefore - fromLot);
     }
@@ -1057,11 +1070,23 @@ public sealed class TradeService(Db db)
             from trade_lines t join items i on i.id = t.item_id
             where t.id = any(@lineIds) and i.cost_method in ('fifo', 'specific')
             """, new { lineIds }, tx);
-        foreach (var r in rows)
-            result[r.Id] = r.Method == "specific"
-                ? r.Quantity - await LotConsumedBefore(conn, tx, r.Id, null, date, vid)
-                : (await FifoLotState(conn, tx, companyId, r.Id, r.ItemId, r.Quantity, r.Value, date, vid, perWh ? r.Wh : null, 0,
-                    new Dictionary<string, decimal>())).Available;
+        foreach (var r in rows.Where(r => r.Method == "specific"))
+            result[r.Id] = r.Quantity - await LotConsumedBefore(conn, tx, r.Id, null, date, vid);
+
+        // Nhập trước xuất trước: hàng đợi + số đã tiêu hao tính một lần cho mỗi (mặt hàng, kho), chi phí về sau / số đã trả lại lấy một lượt.
+        var fifo = rows.Where(r => r.Method == "fifo").ToList();
+        if (fifo.Count == 0) return result;
+        var ids = fifo.Select(r => r.Id).ToArray();
+        var late = await LateCosts(conn, tx, ids);
+        var returned = await ReturnedBefore(conn, tx, ids, date, vid);
+        var none = new Dictionary<string, decimal>();
+        foreach (var g in fifo.GroupBy(r => (r.ItemId, Wh: perWh ? r.Wh : null)))
+        {
+            var queue = await FifoQueue(conn, tx, companyId, g.Key.ItemId, date, vid, g.Key.Wh, none);
+            var consumed = await FifoConsumedBefore(conn, tx, companyId, g.Key.ItemId, date, vid, g.Key.Wh);
+            foreach (var r in g)
+                result[r.Id] = LotState(r.Id, r.Quantity, r.Value, late[r.Id], returned.GetValueOrDefault(r.Id), queue, consumed).Available;
+        }
         return result;
     }
 

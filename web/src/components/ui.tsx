@@ -44,7 +44,7 @@ function isTopDialog(el: HTMLElement) {
 }
 
 /* ---------------- Thông báo nhanh ---------------- */
-type ToastKind = 'ok' | 'error' | 'info';
+type ToastKind = 'ok' | 'error' | 'info' | 'warn';
 type ToastItem = { id: number; kind: ToastKind; text: string };
 let pushToast: ((t: ToastItem) => void) | null = null;
 let seq = 0;
@@ -58,17 +58,26 @@ export function ToastHost() {
   useEffect(() => {
     pushToast = (t) => {
       setItems((l) => [...l, t]);
-      setTimeout(() => setItems((l) => l.filter((x) => x.id !== t.id)), t.kind === 'error' ? 7000 : 3500);
+      setTimeout(() => setItems((l) => l.filter((x) => x.id !== t.id)), t.kind === 'error' || t.kind === 'warn' ? 8000 : 3500);
     };
+    let lastCut = 0;
+    const onCut = (e: Event) => {
+      if (Date.now() - lastCut < 8000) return;
+      lastCut = Date.now();
+      const n = Number((e as CustomEvent<number>).detail).toLocaleString('vi-VN');
+      toast(`Kết quả quá nhiều — chỉ hiện ${n} dòng. Thu hẹp khoảng ngày hoặc thêm điều kiện lọc để xem đủ số liệu.`, 'warn');
+    };
+    window.addEventListener('erp:truncated', onCut);
     return () => {
       pushToast = null;
+      window.removeEventListener('erp:truncated', onCut);
     };
   }, []);
   return (
     <div className="toasts" aria-live="polite">
       {items.map((t) => (
         <div key={t.id} className={'toast toast-' + t.kind}>
-          {t.kind === 'ok' ? <CheckCircle2 size={18} /> : t.kind === 'error' ? <AlertTriangle size={18} /> : <Info size={18} />}
+          {t.kind === 'ok' ? <CheckCircle2 size={18} /> : t.kind === 'error' || t.kind === 'warn' ? <AlertTriangle size={18} /> : <Info size={18} />}
           <span>{t.text}</span>
         </div>
       ))}

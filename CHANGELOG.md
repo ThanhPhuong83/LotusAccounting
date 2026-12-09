@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-09 — Chạy nhanh với dữ liệu lớn (kiểm thử tải một năm)
+- Thử với dữ liệu cỡ một năm của doanh nghiệp vừa (~183 nghìn chứng từ, ~756 nghìn dòng sổ cái): các báo cáo tài chính, sổ sách, tờ khai
+  chạy trong khoảng 0,2–1,6 giây. Chi tiết: docs/KIEM_THU_TAI.md.
+- Lưu hoá đơn bán / phiếu xuất hàng tính giá nhập trước xuất trước không còn chậm dần khi dữ liệu tăng.
+- Màn **lấy dòng từ hoá đơn mua** trên phiếu trả lại hàng mua: từ ~20 giây xuống dưới 0,2 giây ở nhà cung cấp có nhiều hoá đơn.
+- **Tính lại giá xuất kho** nhanh hơn nhiều (một tháng ~6.500 chứng từ: khoảng 47 giây).
+- Danh sách chứng từ, bảng kê chứng từ, sổ nhật ký chung… khi kết quả vượt số dòng tối đa nay hiện cảnh báo "Kết quả quá nhiều — chỉ hiện N dòng",
+  thay vì lặng lẽ bỏ bớt dòng.
+- Hướng dẫn cài máy chủ: tạo cơ sở dữ liệu với locale `C.UTF-8` để báo cáo lọc theo tài khoản nhanh hơn.
+
 ## 2026-12-09 — Menu bên trái gọn hơn
 - Thanh cuộn của menu phân hệ (cột tối bên trái) và menu chức năng chỉ còn một vạch kẻ mảnh với nút tròn: kéo nút để cuộn nhanh, bấm lên vạch để nhảy tới vị trí; lăn chuột vẫn cuộn như cũ.
 - **Truy cập gần đây** có màu riêng (vàng đồng) và nút thu / mở — phần mềm nhớ lựa chọn.

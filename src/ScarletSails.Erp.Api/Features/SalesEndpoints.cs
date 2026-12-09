@@ -48,7 +48,7 @@ public static class SalesEndpoints
                 limit 20000
                 """, new { companyId = ctx.CompanyId(), k, fromDate, toDate, status = string.IsNullOrWhiteSpace(status) ? null : status.Trim(), partnerId,
                     onlyOpen = onlyOpen ?? false });
-            return Results.Ok(rows);
+            return RowLimit.Ok(ctx, rows, 20000);
         }).RequirePerm(Perm.ReportView);
     }
 }

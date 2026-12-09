@@ -67,6 +67,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Chọn lô đích danh ở lệnh lắp ráp / tháo dỡ | Lô xuất từng dòng linh kiện / lô hàng tháo (057), để trống tự chọn nhập trước xuất trước, tách dòng khi cần nhiều lô | **Đã xong (09/12/2026)** |
 | Chi phí lắp ráp / tháo dỡ thêm | Nhân công, thuê gia công, dịch vụ trên lệnh (056) → PK Nợ 154, cộng vào giá trị nhập kho, giữ đúng khi tính giá lại | **Đã xong (09/12/2026)** |
 | Email tóm tắt việc cần làm mỗi sáng | Thứ 2 – thứ 7 theo giờ đặt (055), gửi kế toán / quản trị, mỗi người tự tắt, gửi thử / gửi ngay, không có việc thì không gửi | **Đã xong (09/12/2026)** |
+| Kiểm thử tải + tối ưu | Một năm ~183 nghìn chứng từ / 756 nghìn dòng sổ qua API, 37 báo cáo; chỉ mục kho (068), màn dòng gốc trả lại 19,9 s → 0,18 s, tính lại giá xuất nhanh, cảnh báo danh sách bị cắt, CSDL máy chủ locale C.UTF-8 (docs/KIEM_THU_TAI.md) | **Đã xong (09/12/2026)** — còn: phân trang phía máy chủ cho báo cáo rất lớn, thử nhiều người dùng / máy chủ thật |
 | Email báo lỗi tự lập định kỳ | Lỗi mới → thư cho người lưu mẫu (không nhận được thì quản trị), gộp theo người nhận, mỗi lỗi báo một lần, công tắc ở cấu hình thư (054) | **Đã xong (09/12/2026)** |
 | Hoá đơn bán / mua định kỳ | Mẫu HD / MH (053) với dòng hàng, lập qua nghiệp vụ hoá đơn (kho, giá vốn, thuế, hạn TT, hạn mức nợ), tự lập, tạo từ hoá đơn có sẵn | **Đã xong (09/12/2026)** |
 | Chứng từ định kỳ ngoại tệ | Mẫu có loại tiền (052), tỷ giá mỗi kỳ: danh mục ngày lập / ghi sổ bình quân quỹ, tài khoản / cố định; thiếu tỷ giá báo lỗi kỳ | **Đã xong (09/12/2026)** |

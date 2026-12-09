@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP-LOAD-TEST (B1): kiểm thử tải một năm dữ liệu + tối ưu (068)
+- `tests/load/gen_load.py` (mới): sinh dữ liệu qua API trên CSDL riêng `erp_load` (API thứ hai cổng 5192): 300 mặt hàng (30% FIFO), 1.000 khách,
+  150 NCC, ~590 chứng từ / ngày làm việc, 4 luồng, chạy tiếp được (`out/state.json`), ghi thời gian lưu `out/latency.csv`.
+  Năm 2025: 183.183 chứng từ, 755.670 dòng sổ, 384.649 dòng kho, 492 MB, 0 lỗi. `tests/load/bench.py` (37 báo cáo, `--write` tính lại giá xuất),
+  `tests/load/latency.py`. Thư mục `tests/load/out/` không vào git.
+- Tìm bằng `pg_stat_user_tables` (seq_tup_read) + `log_min_duration_statement` tạm thời: `TradeService.LateCosts` quét cả `stock_entries`
+  mỗi dòng xuất FIFO (1,19 tỷ dòng đọc sau 3 tháng). Migration `068_load_test_indexes.sql`: `ix_stock_trade_line`; `ix_stock_item_date_cover`
+  (include warehouse, loại, chứng từ, dòng, số lượng, giá trị → index only scan) thay `ix_stock_item_date`.
+- `TradeService.ReturnableAsync`: hàng đợi FIFO + số đã tiêu hao một lần cho mỗi (mặt hàng, kho), chi phí về sau / số đã trả một lượt
+  (`LotState` tách từ `FifoLotState`) — màn dòng gốc phiếu trả lại hàng mua 19,9 s → 0,18 s.
+- `RebuildAsync(recalc: true)` từ `RecalcCostAsync`: bỏ `EnsureNoNegativeStock` (tính lại không đổi số lượng) — tháng 12: 47 s, cả năm: 470 s.
+- `Infrastructure/RowLimit.cs`: danh sách / báo cáo có `limit` (chứng từ, chứng từ mua bán + dòng, bảng kê chứng từ, sổ nhật ký chung,
+  tình hình đơn hàng, dòng gốc) gắn header `X-Truncated` khi chạm giới hạn (CORS expose). Web: `api.ts` phát sự kiện `erp:truncated`,
+  `ToastHost` hiện cảnh báo vàng (kiểu toast `warn`, mỗi 8 giây tối đa một lần).
+- Collation: dựng bản sao ICU `vi-VN` đo lại — `account like` không dùng chỉ mục, chậm hơn vừa phải ở một đơn vị. `deploy/README.md`,
+  `restore-db.sh`: tạo CSDL locale `builtin C.UTF-8` (đã thử chỉ mục LIKE + lower / ILIKE tiếng Việt trên PG17).
+- Báo cáo đầy đủ: `docs/KIEM_THU_TAI.md`.
+- Kiểm thử: `dotnet test` 392/392; `npx tsc -b` sạch; t009 chạy lại đạt (60 kiểm tra, có số còn trả theo FIFO) + dọn về mốc; header X-Truncated
+  kiểm bằng curl (có khi chạm giới hạn, không có khi chưa); ảnh `tests/live/ui/erp-090-shot.js` (giả lập header) — cảnh báo hiện, không lỗi trang.
+
 ## 2026-12-09 — Claude — ERP-UI-SIDEMENU (bổ sung): thanh phân hệ cũng dùng vạch cuộn + núm
 - Người dùng: "Scroll menu chính chưa thành gạch và nút" — menu chính là thanh phân hệ màu tối (Hay dùng, Tổng quan, Tổng hợp…), lần trước chỉ làm menu con.
 - `Shell.tsx`: thanh phân hệ bọc `ThinScroll` (núm 18px). `ThinScroll` thêm tham số `knob` (đường kính, tính vị trí theo đó).

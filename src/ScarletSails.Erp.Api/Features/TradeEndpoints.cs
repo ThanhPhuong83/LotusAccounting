@@ -243,7 +243,7 @@ public static class TradeEndpoints
             var types = ParseTypes(type);
             var (fromDate, toDate) = Range(from, to);
             await using var conn = await db.OpenAsync();
-            return Results.Ok(await conn.QueryAsync("""
+            return RowLimit.Ok(ctx, await conn.QueryAsync("""
                 select v.id, v.voucher_type, v.voucher_no, v.voucher_date, v.posting_date, v.partner_id, p.code as partner_code,
                        coalesce(v.partner_name, p.name) as partner_name, v.description, v.header_account,
                        v.invoice_series, v.invoice_no, v.invoice_date, v.due_date, o.order_no,
@@ -271,7 +271,7 @@ public static class TradeEndpoints
                   and (@status::text is null or v.status = @status)
                 order by v.voucher_date desc, v.voucher_no desc
                 limit 10000
-                """, new { companyId = ctx.CompanyId(), types, fromDate, toDate, status }));
+                """, new { companyId = ctx.CompanyId(), types, fromDate, toDate, status }), 10000);
         }).RequirePerm(Perm.VoucherView);
 
         g.MapGet("/{id:long}", async (HttpContext ctx, Db db, long id) =>
@@ -366,7 +366,7 @@ public static class TradeEndpoints
                 limit 2000
                 """, new { companyId = ctx.CompanyId(), type = def.Code, srcTypes, fromDate, toDate, partnerId, voucherId, isCost }))
                 .Select(r => (IDictionary<string, object?>)r).ToList();
-            if (def.Kind != TradeKind.PurchaseReturn || rows.Count == 0) return Results.Ok(rows);
+            if (def.Kind != TradeKind.PurchaseReturn || rows.Count == 0) return RowLimit.Ok(ctx, rows, 2000);
             await using var tx = await conn.BeginTransactionAsync();
             var ret = await TradeService.ReturnableAsync(conn, tx, ctx.CompanyId(), rows.Select(r => (long)r["source_line_id"]!).ToArray(),
                 (date ?? toDate).Date, voucherId);
@@ -375,7 +375,7 @@ public static class TradeEndpoints
                 var remaining = (decimal)r["remaining"]!;
                 r["available"] = Math.Max(0, ret.TryGetValue((long)r["source_line_id"]!, out var a) ? Math.Min(remaining, a) : remaining);
             }
-            return Results.Ok(rows);
+            return RowLimit.Ok(ctx, rows, 2000);
         }).RequirePerm(Perm.VoucherView);
 
         g.MapGet("/next-number", async (HttpContext ctx, TradeService svc, string type, DateTime? date)
@@ -418,7 +418,7 @@ public static class TradeEndpoints
             var types = ParseTypes(type);
             var (fromDate, toDate) = Range(from, to);
             await using var conn = await db.OpenAsync();
-            return Results.Ok(await conn.QueryAsync("""
+            return RowLimit.Ok(ctx, await conn.QueryAsync("""
                 select v.id as voucher_id, v.voucher_type, v.voucher_no, v.voucher_date, v.posting_date, v.invoice_series, v.invoice_no,
                        v.invoice_date, v.partner_id, p.code as partner_code, coalesce(v.partner_name, p.name) as partner_name,
                        p.tax_code as partner_tax_code, v.status,
@@ -442,7 +442,7 @@ public static class TradeEndpoints
                   and (not @postedOnly or v.status = 'posted')
                 order by v.voucher_date, v.voucher_no, t.line_no
                 limit 50000
-                """, new { companyId = ctx.CompanyId(), types, fromDate, toDate, postedOnly = postedOnly ?? true }));
+                """, new { companyId = ctx.CompanyId(), types, fromDate, toDate, postedOnly = postedOnly ?? true }), 50000);
         }).RequirePerm(Perm.ReportView);
     }
 

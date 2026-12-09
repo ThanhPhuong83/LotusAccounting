@@ -47,6 +47,9 @@ export async function api<T = unknown>(
     const msg = (data && typeof data === 'object' && 'message' in data && String((data as { message: unknown }).message)) || `Lỗi ${res.status}`;
     throw new ApiError(msg, res.status);
   }
+  // Danh sách / báo cáo chạm giới hạn số dòng của máy chủ: báo người dùng (ToastHost nghe sự kiện này).
+  const cut = res.headers.get('X-Truncated');
+  if (cut) window.dispatchEvent(new CustomEvent('erp:truncated', { detail: Number(cut) }));
   return data as T;
 }
 

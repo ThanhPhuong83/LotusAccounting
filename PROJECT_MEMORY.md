@@ -411,6 +411,14 @@
 - Hoá đơn đầu kỳ phải có ngày ≤ ngày bắt đầu dùng phần mềm, nếu không cả tệp nhập bị từ chối (gặp khi viết kịch bản thử).
 
 
+## Kiểm thử tải (09/12/2026)
+- Danh sách / báo cáo có `limit` trong SQL: trả bằng `RowLimit.Ok(ctx, rows, limit)` (header `X-Truncated`) — web tự cảnh báo, không cần sửa màn.
+- Tính lại giá xuất: `RebuildAsync(..., recalc: true)` — không kiểm tồn âm (số lượng không đổi). Đường lưu / sửa chứng từ vẫn kiểm.
+- Truy vấn kho theo mặt hàng: chỉ mục phủ `ix_stock_item_date_cover` — thêm cột mới vào truy vấn nóng (giá vốn, FIFO) thì cân nhắc thêm vào include.
+- Dữ liệu tải: CSDL `erp_load` (giữ lại trên máy dev), sinh / đo bằng `tests/load/*.py` — xem docs/KIEM_THU_TAI.md. Muốn tìm truy vấn chậm:
+  `pg_stat_user_tables.seq_tup_read` + tạm `alter system set log_min_duration_statement` (nhớ `reset`).
+- CSDL máy chủ: locale `builtin C.UTF-8` (PG17) để `account like 'xxx%'` dùng chỉ mục.
+
 ## Menu trái (09/12/2026)
 - Chức năng mới: thêm vào `SCREENS` (registry.tsx) với `group` = nhóm cấp 1; muốn đặt vào nhóm con cấp 2 thì thêm mã vào `SUBGROUP`
   (chỉ tách nhóm từ ~6 chức năng). Thứ tự nhóm / nhóm con theo chức năng đầu tiên trong SCREENS.

@@ -342,6 +342,8 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .toast-error { border-left-color: var(--err); }
 .toast-error svg { color: var(--err); }
 .toast-info { border-left-color: var(--primary); }
+.toast-warn { border-left-color: var(--warn); }
+.toast-warn svg { color: var(--warn); }
 .empty { padding: 24px; text-align: center; color: var(--muted); }
 .spinner { width: 22px; height: 22px; border: 3px solid var(--primary-soft); border-top-color: var(--primary); border-radius: 50%; display: inline-block; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

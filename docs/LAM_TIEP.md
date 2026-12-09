@@ -12,7 +12,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 068**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 069**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý 80% / 75%: **chưa làm** — chờ người dùng xác nhận quy định đang áp dụng (không tự tính tiền chậm nộp cho phần này).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -35,7 +35,7 @@ Lưu ý:
 
 ## 3. Kiểm thử
 
-1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **378/378**.
+1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **392/392**.
 2. Web: `cd web && npx tsc -b`.
 3. Kịch bản chạy trên dữ liệu thật: `tests/live/tNNN.py run` rồi `tests/live/tNNN.py clean` (Python 3 + `openpyxl`; vài kịch bản cần `pypdf`).
    - Mỗi kịch bản tạo một đơn vị thử riêng (mã `TNNN`), dừng ngay ở kiểm tra sai (`BAD …`), ghi trạng thái vào `tests/live/stateNNN.json`
@@ -51,7 +51,9 @@ Lưu ý:
 4. Ảnh giao diện: `tests/live/ui/erp-0NN-shot.js <company_id>` (Playwright đã cài ở `C:/temp/uicheck`):
    `cd C:/temp/uicheck && NODE_PATH=C:/temp/uicheck/node_modules node D:/Aplication/LotusAccounting/tests/live/ui/erp-085-shot.js <id>` → ảnh ở `C:/temp/uicheck/erp/`.
    Chạy khi web 5180 + API 5190 đang chạy và dữ liệu kịch bản chưa dọn.
-5. Kiểm bản cũ (xem lỗi có sẵn hay mới): `git worktree add C:/temp/erp-old <commit>`, chép `appsettings.Development.json`, chạy API cổng 5191; xong thì gỡ worktree.
+5. Kiểm thử tải: CSDL `erp_load` (một năm ~183 nghìn chứng từ, giữ trên máy dev) + API thứ hai cổng 5192 (`ConnectionStrings__Erp=…Database=erp_load`,
+   `Seed__DemoData=false`); `python tests/load/bench.py --label <tên> [--write]` đo 37 báo cáo. Cách sinh lại / kết quả: docs/KIEM_THU_TAI.md.
+6. Kiểm bản cũ (xem lỗi có sẵn hay mới): `git worktree add C:/temp/erp-old <commit>`, chép `appsettings.Development.json`, chạy API cổng 5191; xong thì gỡ worktree.
 
 ## 4. Gotcha đã gặp
 
@@ -74,11 +76,14 @@ Lưu ý:
   ghi lại tệp (mở / lưu) hoặc khởi động lại `npm run dev`.
 - Trả lại hàng mua FIFO theo dòng gốc chỉ được khi lô gốc chưa bị hàng đợi xuất tới (lấy đúng phần cuối lô gốc); lô đã xuất hết thì phiếu TM bỏ dòng gốc
   để xuất trả theo hàng đợi (lớp đang tồn, chênh lệch so với tiền hàng vào 632). Số "còn trả" ở màn chọn và lúc lưu dùng chung `TradeService.ReturnableAsync`.
+- Hai bản API cùng chạy từ một thư mục bin (5190 + 5192) đều khoá dll → dừng cả hai trước khi build. Dừng theo cổng:
+  `Stop-Process -Id (Get-NetTCPConnection -LocalPort 5192 -State Listen).OwningProcess -Force`.
+- Danh sách / báo cáo có giới hạn dòng: dùng `RowLimit.Ok` (web tự cảnh báo khi bị cắt).
 - Trợ lý AI chưa thử với khoá Claude thật (máy dev không có khoá); trước đây thử bằng máy giả lập Messages API cổng 5199 (script giả lập không còn).
 
 ## 5. Trạng thái (09/12/2026)
 
-- Nhánh `erp-dot1-4`, commit cuối: trừ lương hoàn ứng → HRM (xem `git log -1`). Test 392. Migration đã có tới 067.
+- Nhánh `erp-dot1-4`, commit cuối: kiểm thử tải + tối ưu (xem `git log -1`). Test 392. Migration đã có tới **068** (kế tiếp 069).
 - Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác
   (nhập khẩu, TTĐB / xuất khẩu, tài nguyên, tách hạn quyết toán TNDN); khế ước lãi quá hạn + ngoại tệ; báo cáo quản trị tự thiết kế;
   sao kê MT940; tỷ giá ghi sổ riêng (cả chứng từ mua / bán, nút tính lại); theo dõi tạm ứng / nhắc hoàn ứng TK 141. Chi tiết từng commit: TASK_LOG.md.
@@ -88,4 +93,5 @@ Lưu ý:
 1. Việc cần người / bên ngoài (xem TODO_AI.md): kế toán trưởng rà TT99, XML tờ khai theo XSD chính thức, nhà cung cấp HĐĐT + ký số,
    khoá Claude cho trợ lý, TNDN tạm nộp 80% / 75%, cài máy chủ thật, push repo; phía HRM (repo khác): gọi
    `GET /api/integrations/payroll-deductions` để tự gán khấu trừ hoàn ứng (hiện nhập tay bằng tệp Excel ERP xuất).
-2. Không còn việc ERP nào dở trong TODO_AI — hỏi người dùng hướng tiếp theo hoặc đề xuất việc mới.
+2. Danh sách đề xuất lần 2 (TODO_AI.md, người dùng đồng ý làm theo thứ tự): B1 kiểm thử tải **xong**; tiếp theo **ERP-CLOSE-CHECK (B2)**
+   kiểm tra trước khi khoá kỳ, rồi C1 đính kèm tệp chứng từ, C3 nhập hoá đơn mua ZIP, nhóm A1–A5, C2 camt.053, C4 dự báo thuế.

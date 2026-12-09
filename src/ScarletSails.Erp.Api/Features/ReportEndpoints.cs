@@ -111,7 +111,7 @@ public static class ReportEndpoints
                 order by l.posting_date, l.voucher_no, l.id
                 limit 50000
                 """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date, account = Blank(account), contra = Blank(contra), type = Blank(type), partnerId, jobId });
-            return Results.Ok(rows);
+            return RowLimit.Ok(ctx, rows, 50000);
         });
 
         // Sổ nhật ký chung
@@ -131,7 +131,7 @@ public static class ReportEndpoints
                 order by v.posting_date, v.voucher_no, l.line_no
                 limit 50000
                 """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date });
-            return Results.Ok(rows);
+            return RowLimit.Ok(ctx, rows, 50000);
         });
 
         // Tổng hợp công nợ theo đối tượng (131 phải thu, 331 phải trả…)

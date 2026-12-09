@@ -40,7 +40,7 @@ public static class VoucherEndpoints
                 order by v.voucher_date desc, v.voucher_no desc
                 limit 10000
                 """, new { companyId = ctx.CompanyId(), types, fromDate, toDate, status });
-            return Results.Ok(rows);
+            return RowLimit.Ok(ctx, rows, 10000);
         }).RequirePerm(Perm.VoucherView);
 
         g.MapGet("/{id:long}", async (HttpContext ctx, Db db, long id) =>
