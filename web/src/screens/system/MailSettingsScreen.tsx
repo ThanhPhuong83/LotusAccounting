@@ -9,12 +9,13 @@ type MailForm = {
   enabled: boolean; host: string; port: number; use_tls: boolean; username: string; password_env: string;
   from_address: string; from_name: string; remind_overdue: boolean; remind_debt: boolean; remind_debt_days: number; notify_recurring: boolean;
   todo_digest: boolean; todo_digest_hour: number; todo_digest_last?: string | null; password_found?: boolean;
+  remind_advance?: boolean; remind_advance_days?: number;
 };
 type LogRow = { id: number; kind: string; to_address: string; subject: string; status: string; error: string | null; created_at: string };
 
 const KIND: Record<string, string> = {
   test: 'Thư thử', 'crm-reminder': 'Nhắc việc CRM', 'debt-reminder': 'Nhắc nợ quá hạn', 'debt-confirm': 'Đối chiếu công nợ', einvoice: 'Hoá đơn điện tử',
-  'recurring-error': 'Lỗi chứng từ định kỳ', 'todo-digest': 'Việc cần làm mỗi sáng',
+  'recurring-error': 'Lỗi chứng từ định kỳ', 'todo-digest': 'Việc cần làm mỗi sáng', 'advance-reminder': 'Nhắc hoàn ứng tạm ứng',
 };
 type DigestResult = { items: number; recipients: number; sent: number; note: string | null };
 
@@ -114,12 +115,16 @@ export function MailSettingsScreen() {
             <label className="fld">Địa chỉ gửi<input className="inp" value={f.from_address} onChange={(e) => set({ from_address: e.target.value })} placeholder="ketoan@congty.vn" /></label>
             <label className="fld">Tên người gửi<input className="inp" value={f.from_name} onChange={(e) => set({ from_name: e.target.value })} placeholder="Phòng Kế toán" /></label>
             <label className="fld-check span2"><input type="checkbox" checked={f.remind_overdue} onChange={(e) => set({ remind_overdue: e.target.checked })} /> Tự nhắc qua email các việc CRM quá hạn (mỗi việc nhắc một lần, đổi hạn thì nhắc lại)</label>
-            <label className="fld-check span2"><input type="checkbox" checked={f.remind_debt} onChange={(e) => set({ remind_debt: e.target.checked })} /> Tự gửi thư nhắc nợ quá hạn cho khách hàng có email (TK 131)</label>
-            <label className="fld">Nhắc lại cùng khách sau (ngày)<input className="inp num" type="number" min={1} max={90} disabled={!f.remind_debt} value={f.remind_debt_days}
-              onChange={(e) => set({ remind_debt_days: Number(e.target.value) || 7 })} /></label>
             <label className="fld-check span2" title="Gửi cho người lưu mẫu (người đó không nhận được thì gửi quản trị đơn vị); mỗi lỗi báo một lần, không lặp lại mỗi giờ">
               <input type="checkbox" checked={f.notify_recurring ?? true} onChange={(e) => set({ notify_recurring: e.target.checked })} /> Gửi email khi chứng từ định kỳ
               không tự lập được (cho người lưu mẫu)</label>
+            <label className="fld-check span2"><input type="checkbox" checked={f.remind_debt} onChange={(e) => set({ remind_debt: e.target.checked })} /> Tự gửi thư nhắc nợ quá hạn cho khách hàng có email (TK 131)</label>
+            <label className="fld">Nhắc lại cùng khách sau (ngày)<input className="inp num" type="number" min={1} max={90} disabled={!f.remind_debt} value={f.remind_debt_days}
+              onChange={(e) => set({ remind_debt_days: Number(e.target.value) || 7 })} /></label>
+            <label className="fld-check span2"><input type="checkbox" checked={f.remind_advance ?? false} onChange={(e) => set({ remind_advance: e.target.checked })} /> Tự gửi thư nhắc
+              nhân viên có email hoàn ứng tạm ứng quá hạn (TK 141)</label>
+            <label className="fld">Nhắc lại cùng nhân viên sau (ngày)<input className="inp num" type="number" min={1} max={90} disabled={!f.remind_advance} value={f.remind_advance_days ?? 7}
+              onChange={(e) => set({ remind_advance_days: Number(e.target.value) || 7 })} /></label>
             <label className="fld-check span2" title="Gửi cho người dùng có email, có quyền lập chứng từ hoặc quản trị; mỗi người tự tắt ở menu tài khoản (góc phải). Ngày không có việc thì không gửi.">
               <input type="checkbox" checked={f.todo_digest ?? true} onChange={(e) => set({ todo_digest: e.target.checked })} /> Gửi email tóm tắt Việc cần làm mỗi sáng
               (thứ 2 – thứ 7) cho kế toán, quản trị</label>

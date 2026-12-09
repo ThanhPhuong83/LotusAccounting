@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-09 — Tạm ứng: theo dõi, nhắc hoàn ứng, giấy thanh toán tạm ứng
+- Màn mới **Tiền › Theo dõi tạm ứng, hoàn ứng** (TK 141): số còn phải hoàn ứng theo từng nhân viên và từng khoản tạm ứng, trong hạn / quá hạn,
+  số ngày quá hạn, ngày nhắc gần nhất; lọc chỉ người quá hạn.
+- **Hạn hoàn ứng**: mặc định ngày tạm ứng + số ngày ở **Tuỳ chọn đơn vị › Tạm ứng** (30 ngày); ghi hạn riêng ngay trên phiếu chi tạm ứng (ô "Hạn hoàn ứng")
+  hoặc bấm **Gia hạn** ở màn theo dõi. Phiếu kế toán / chứng từ ghi tăng phải thu, phải trả khác có ô "Hạn thanh toán".
+- **Giấy thanh toán tạm ứng**: chọn các khoản tạm ứng, nhập các khoản đã chi (TK chi phí, tiền chưa thuế, thuế suất, tiền thuế, vụ việc) → lập và ghi sổ
+  phiếu kế toán Nợ chi phí, Nợ 1331 / Có 141; phần chênh lệch: **thu hồi** (phiếu thu / giấy báo có), **trừ lương** (Nợ 334 / Có 141), **chi bù** số chi quá
+  (phiếu chi / giấy báo nợ) hoặc để lại theo dõi tiếp. Tự đối trừ đích danh với từng khoản tạm ứng. In mẫu **04-TT**; huỷ giấy thanh toán xoá các chứng từ đã lập.
+- **Nhắc hoàn ứng**: Việc cần làm báo số nhân viên quá hạn; gửi thư nhắc cho nhân viên (xem trước, gửi tới địa chỉ khác); **Cấu hình thư điện tử** thêm
+  tuỳ chọn tự gửi thư nhắc hoàn ứng quá hạn, nhắc lại sau N ngày. Nhật ký nhắc nợ khách hàng (131) không lẫn thư nhắc hoàn ứng.
+
 ## 2026-12-09 — Ngoại tệ: tuỳ chọn tỷ giá ghi sổ
 - **Hệ thống › Tuỳ chọn đơn vị › Ngoại tệ**: chọn cách quy đổi khi chi ngoại tệ, thu hồi công nợ, trả nợ ngoại tệ — **Tỷ giá giao dịch** (mặc định, như trước:
   chênh lệch xử lý ở bước Đánh giá tỷ giá cuối kỳ) hoặc **Tỷ giá ghi sổ**.

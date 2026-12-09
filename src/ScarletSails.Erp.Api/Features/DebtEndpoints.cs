@@ -144,6 +144,8 @@ public static class DebtEndpoints
                 "select id, code, name, payment_terms_days, nullif(trim(email), '') from partners where company_id = @companyId and (@partnerId::int is null or id = @partnerId)",
                 new { companyId, partnerId }))
             .ToDictionary(p => p.Id);
+        // Tạm ứng (141): hạn hoàn ứng mặc định theo tuỳ chọn đơn vị, không theo số ngày được nợ của đối tượng.
+        var advanceDays = await AdvanceEndpoints.TermsOverrideAsync(conn, companyId, account);
         var ledger = (await conn.QueryAsync<LedgerDoc>("""
             select l.partner_id as "PartnerId", l.voucher_id as "VoucherId", l.voucher_type as "VoucherType", l.voucher_no as "VoucherNo",
                    l.voucher_date::timestamp as "VoucherDate", nullif(v.invoice_no, '') as "InvoiceNo", v.due_date::timestamp as "DueDate",
@@ -197,13 +199,13 @@ public static class DebtEndpoints
             var docs = new List<DebtDoc>();
             decimal decrease = 0;
             foreach (var i in inv)
-                docs.Add(new("opening-invoice", null, null, i.InvoiceNo, i.InvoiceNo, i.InvoiceDate, DebtAging.DueOf(i.InvoiceDate, i.DueDate, p.Terms), i.Amount,
+                docs.Add(new("opening-invoice", null, null, i.InvoiceNo, i.InvoiceNo, i.InvoiceDate, DebtAging.DueOf(i.InvoiceDate, i.DueDate, advanceDays ?? p.Terms), i.Amount,
                     settled.GetValueOrDefault($"o{i.Id}"), i.Id));
             var rest = openings.GetValueOrDefault(pid) - inv.Sum(i => i.Amount);
             if (rest > 0) docs.Add(new("opening-rest", null, null, "Số dư đầu kỳ chưa chi tiết", null, start, start, rest));
             else decrease -= rest;
             foreach (var l in mine.Where(l => l.Net > 0))
-                docs.Add(new("voucher", l.VoucherId, l.VoucherType, l.VoucherNo, l.InvoiceNo, l.VoucherDate, DebtAging.DueOf(l.VoucherDate, l.DueDate, p.Terms),
+                docs.Add(new("voucher", l.VoucherId, l.VoucherType, l.VoucherNo, l.InvoiceNo, l.VoucherDate, DebtAging.DueOf(l.VoucherDate, l.DueDate, advanceDays ?? p.Terms),
                     l.Net, settled.GetValueOrDefault($"v{l.VoucherId}")));
             decrease += payLeft.Values.Sum();   // phần ghi giảm chưa đối trừ đích danh
             var (all, advance) = DebtAging.AllocateAll(docs, decrease, asOf);

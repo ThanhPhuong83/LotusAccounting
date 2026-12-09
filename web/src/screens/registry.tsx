@@ -62,6 +62,7 @@ import { ConfirmationScreen, OffsetScreen, ProvisionScreen, ReminderLogScreen } 
 import { PaymentProposalScreen } from './ap/PayableScreens';
 import { AccountSummaryScreen, ContraSummaryScreen, CtgsScreen, PlByJobScreen, PostBatchScreen, RatioScreen, ReversalScreen } from './gl/GeneralScreens';
 import { AccountDailyScreen, CashBalanceScreen, CashFromInvoicesScreen, CashJournalScreen, CashPrintBatchScreen, CashRequestScreen, LoanReportScreen } from './cash/CashScreens';
+import { AdvanceScreen } from './cash/AdvanceScreen';
 
 export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'ai';
 
@@ -140,6 +141,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'cash/bank-credit', title: 'Giấy báo có', module: 'cash', group: 'Chứng từ', perm: 'voucher.view', keywords: 'bc ngan hang thu', render: () => <VoucherScreen type="BC" /> },
   { key: 'cash/bank-debit', title: 'Giấy báo nợ', module: 'cash', group: 'Chứng từ', perm: 'voucher.view', keywords: 'bn ngan hang chi uy nhiem chi', render: () => <VoucherScreen type="BN" /> },
   { key: 'cash/requests', title: 'Đề nghị thu chi', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'de nghi thanh toan tam ung duyet chi', render: () => <CashRequestScreen /> },
+  { key: 'cash/advances', title: 'Theo dõi tạm ứng, hoàn ứng', module: 'cash', group: 'Nghiệp vụ', perm: 'report.view', keywords: '141 tam ung hoan ung nhan vien qua han nhac thanh toan tam ung 04-tt thu hoi tru luong chi bu cong tac', render: () => <AdvanceScreen /> },
   { key: 'cash/receipt-from-invoices', title: 'Tạo phiếu thu từ hoá đơn', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'thu tien hoa don ban 131', render: () => <CashFromInvoicesScreen kind="receipt" /> },
   { key: 'cash/payment-from-invoices', title: 'Tạo phiếu chi từ hoá đơn', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'tra tien hoa don mua 331', render: () => <CashFromInvoicesScreen kind="payment" /> },
   { key: 'cash/print-batch', title: 'In nhiều chứng từ', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'in hang loat phieu thu chi pdf', render: () => <CashPrintBatchScreen /> },

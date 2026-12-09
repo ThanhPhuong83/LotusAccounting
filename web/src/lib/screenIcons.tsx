@@ -51,6 +51,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'cash/currencies': (s) => <Coins size={s} />,
   'cash/forecast': (s) => <TrendingUp size={s} />,
   'cash/requests': (s) => <ClipboardCheck size={s} />,
+  'cash/advances': (s) => <HandCoins size={s} />,
   'cash/receipt-from-invoices': (s) => <HandCoins size={s} />,
   'cash/payment-from-invoices': (s) => <Wallet size={s} />,
   'cash/print-batch': (s) => <Printer size={s} />,

@@ -1,5 +1,24 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: theo dõi tạm ứng, nhắc hoàn ứng TK 141 (065)
+- Migration `065_advances.sql`: company_settings.advance_days (mặc định 30, 1–365); mail_settings.remind_advance + remind_advance_days (7, 1–90);
+  bảng advance_settlements (giấy thanh toán tạm ứng: chứng từ chi phí + chứng từ chênh lệch, on delete cascade theo chứng từ, bản chụp khoản tạm ứng jsonb).
+- `Domain/Advances.cs` (mới): AdvanceRules.Plan — kiểm dòng chi (TK chi phí, không 11x / 141 / 133, số nguyên dương, thuế suất 0/5/8/10), dòng thuế
+  Nợ 1331 / Có 141 mang thuế suất + giá chưa thuế, chênh lệch thu hồi / trừ lương / chi bù / để lại, phân bổ đối trừ theo thứ tự khoản chọn;
+  VoucherPrint.AdvanceSettlement in mẫu 04-TT.
+- `AdvanceEndpoints` (mới) `/api/advances`: báo cáo theo nhân viên + từng khoản (hạn, quá hạn, nhắc gần nhất), /due gia hạn, /settle lập + ghi sổ PK chi phí
+  và PT/BC thu hồi, PK Nợ 334x trừ lương hoặc PC/BN chi bù rồi đối trừ đích danh (debt_settlements), /settlements (+ PDF, huỷ = xoá chứng từ),
+  /reminders/preview + send; AdvanceReminders.RunAsync chạy trong lượt nhắc nợ tự động (debt_reminders ghi account 141).
+- Hạn hoàn ứng: vouchers.due_date (VoucherInput.DueDate mới, ô "Hạn hoàn ứng" trên phiếu có Nợ 141) hoặc ngày chứng từ + advance_days — áp ở
+  DebtEndpoints.AgingAsync và DebtSettlementEndpoints.WorkspaceAsync khi TK là 141*. VoucherService.DeleteInTxAsync tách ra dùng chung.
+- /debt-reminders lọc theo account (mặc định 131); Việc cần làm thêm "advance-overdue"; Tuỳ chọn đơn vị mục Tạm ứng; Cấu hình thư thêm nhắc hoàn ứng.
+- Web: màn mới Tiền › Theo dõi tạm ứng, hoàn ứng (cash/advances): danh sách nhân viên, khoản tạm ứng, giấy thanh toán năm, hộp lập giấy thanh toán
+  (chọn khoản, dòng chi + thuế, xử lý chênh lệch), gia hạn, nhắc hoàn ứng, in 04-TT, chọn nhân viên không còn tạm ứng để chi bù.
+- Kiểm thử: `dotnet test` 376/376 (+23 AdvanceTests); `npx tsc -b` sạch. t083 (≈80 kiểm tra): số ngày hoàn ứng, hạn trên phiếu chi, quá hạn 79 / 35 / 18 ngày,
+  131 không bị ảnh hưởng, gia hạn / về mặc định, việc cần làm, thư nhắc (gửi tay, tự động, không gửi lại trong 7 ngày, nhật ký 141 tách 131),
+  7 lỗi nhập không lập chứng từ, thu hồi PT + thuế 10%, chi bù BN, trừ lương 3341, để lại số dư, thu hồi không khoản chi, chi bù khi không còn tạm ứng,
+  PDF 04-TT, huỷ giấy thanh toán, sửa phiếu chi lưu hạn. Chạy lại t020, t022, t027, t048 (công nợ, nhắc nợ) đạt. Ảnh `w84-*.png`. Đã dọn.
+
 ## 2026-12-09 — Claude — ERP: tỷ giá ghi sổ riêng (064)
 - Migration `064_fx_book_rate.sql`: company_settings.fx_rate_mode (transaction | book), voucher_lines.fx_adjust + fx_contra.
 - `Domain/FxBook.cs` (mới): phân loại TK (tiền ngoại tệ, phải thu bên Có, phải trả bên Nợ), Rate, Split → dòng chính + dòng chênh lệch 515 / 635.

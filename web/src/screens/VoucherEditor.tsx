@@ -24,6 +24,7 @@ type Head = {
   bank_account_id: number | null;
   header_account: string | null;
   attachments_count: number | null;
+  due_date: string | null;
 };
 
 const emptyLine = (): VoucherLine => ({ debit_account: null, credit_account: null, amount: null, description: null, partner_id: null, job_id: null });
@@ -45,7 +46,7 @@ export function VoucherEditor(props: {
   const [head, setHead] = useState<Head>({
     voucher_no: '', voucher_date: isoToday(), posting_date: isoToday(), partner_id: null, partner_name: '', partner_address: '',
     contact_person: '', description: '', currency: 'VND', exchange_rate: 1, bank_account_id: null,
-    header_account: def.side === 'none' ? null : def.defaultAccount, attachments_count: 0,
+    header_account: def.side === 'none' ? null : def.defaultAccount, attachments_count: 0, due_date: null,
   });
   const [lines, setLines] = useState<VoucherLine[]>([emptyLine()]);
   const [status, setStatus] = useState<'draft' | 'posted' | null>(null);
@@ -70,7 +71,7 @@ export function VoucherEditor(props: {
         partner_id: h.partner_id, partner_name: h.partner_name ?? '', partner_address: h.partner_address ?? '',
         contact_person: h.contact_person ?? '', description: h.description ?? '', currency: h.currency,
         exchange_rate: h.exchange_rate, bank_account_id: h.bank_account_id ?? null, header_account: h.header_account,
-        attachments_count: h.attachments_count,
+        attachments_count: h.attachments_count, due_date: isCopy ? null : h.due_date?.slice(0, 10) ?? null,
       });
       // Dòng chênh lệch tỷ giá ghi sổ do máy chủ sinh: bỏ khỏi lưới, lưu lại sẽ tính lại theo số dư lúc đó.
       setLines(d.lines.filter((l) => !l.fx_adjust).map((l) => ({ ...l, id: undefined })));
@@ -144,6 +145,14 @@ export function VoucherEditor(props: {
   const vatOf = (l: VoucherLine) =>
     isVatLine(def.side === 'debit' ? head.header_account || def.defaultAccount : l.debit_account, def.side === 'credit' ? head.header_account || def.defaultAccount : l.credit_account);
 
+  /** TK Nợ / Có thực của dòng (tính cả TK tiền đầu phiếu). */
+  const debitOf = (l: VoucherLine) => (def.side === 'debit' ? head.header_account || def.defaultAccount : l.debit_account) ?? '';
+  const creditOf = (l: VoucherLine) => (def.side === 'credit' ? head.header_account || def.defaultAccount : l.credit_account) ?? '';
+  // Hạn hoàn ứng (Nợ 141) / hạn thanh toán (Nợ phải thu, Có phải trả) — dùng cho tuổi nợ, nhắc hoàn ứng.
+  const dueLabel = lines.some((l) => debitOf(l).startsWith('141'))
+    ? 'Hạn hoàn ứng'
+    : lines.some((l) => /^(131|1388)/.test(debitOf(l)) || /^(331|3388)/.test(creditOf(l))) ? 'Hạn thanh toán' : null;
+
   function setLine(i: number, patch: Partial<VoucherLine>) {
     setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
   }
@@ -179,6 +188,7 @@ export function VoucherEditor(props: {
       bank_account_id: head.bank_account_id,
       header_account: def.bank ? null : head.header_account,
       attachments_count: head.attachments_count ?? 0,
+      due_date: dueLabel ? head.due_date : null,
       post: postIt,
       lines: clean.map((l) => ({
         debit_account: def.side === 'debit' ? null : l.debit_account,
@@ -319,6 +329,12 @@ export function VoucherEditor(props: {
             <span>Ngày hạch toán</span>
             <DateInput value={head.posting_date} onChange={(v) => setHead({ ...head, posting_date: v })} />
           </label>
+          {dueLabel && (
+            <label className="fld" title={dueLabel === 'Hạn hoàn ứng' ? 'Trống = ngày chứng từ + số ngày hoàn ứng mặc định (Tuỳ chọn đơn vị)' : 'Trống = ngày chứng từ + số ngày được nợ của đối tượng'}>
+              <span>{dueLabel}</span>
+              <DateInput value={head.due_date} onChange={(v) => setHead({ ...head, due_date: v })} />
+            </label>
+          )}
           <div className="row2">
             <label className="fld">
               <span>Loại tiền</span>

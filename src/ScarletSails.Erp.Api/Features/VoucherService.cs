@@ -23,7 +23,8 @@ public sealed record VoucherInput(
     string? HeaderAccount,
     int? AttachmentsCount,
     bool Post,
-    List<VoucherLineInput> Lines);
+    List<VoucherLineInput> Lines,
+    DateTime? DueDate = null);
 
 public sealed class VoucherService(Db db)
 {
@@ -59,13 +60,19 @@ public sealed class VoucherService(Db db)
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        await DeleteInTxAsync(conn, tx, companyId, userId, id);
+        await tx.CommitAsync();
+    }
+
+    /// <summary>Xoá chứng từ trong giao dịch có sẵn (cùng kiểm tra như xoá tay: không phải chứng từ hàng hoá / hệ thống / phiếu tự sinh, kỳ chưa khoá).</summary>
+    internal static async Task DeleteInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long id)
+    {
         var v = await LoadHeaderForUpdate(conn, tx, companyId, id);
         RejectTrade(v.VoucherType);
         await EnsureNotAssemblyCost(conn, tx, id);
         await EnsurePeriodOpen(conn, tx, companyId, v.PostingDate);
         await conn.ExecuteAsync("delete from vouchers where id = @id", new { id }, tx);
         await Audit.WriteAsync(conn, tx, companyId, userId, "delete", "voucher", id, $"{v.VoucherType} {v.VoucherNo}");
-        await tx.CommitAsync();
     }
 
     /// <summary>Ghi sổ (post=true) hoặc bỏ ghi sổ (post=false).</summary>
@@ -123,6 +130,9 @@ public sealed class VoucherService(Db db)
             throw new ErpException($"Ngày hạch toán trước ngày bắt đầu sử dụng ({company.StartDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}). Số liệu trước ngày này nhập ở Số dư đầu kỳ.");
         var currencyKind = await conn.ExecuteScalarAsync<string?>("select kind from currencies where code = @currency", new { currency }, tx)
                            ?? throw new ErpException($"Loại tiền {currency} không có trong danh mục.");
+        // Hạn thanh toán / hạn hoàn ứng (tuổi nợ, nhắc hoàn ứng tạm ứng): trống = theo số ngày được nợ của đối tượng / số ngày hoàn ứng của đơn vị.
+        var dueDate = input.DueDate?.Date;
+        if (dueDate is DateTime due && due < voucherDate) throw new ErpException("Hạn thanh toán / hoàn ứng không được trước ngày chứng từ.");
 
         if (id is long existingId)
         {
@@ -194,6 +204,7 @@ public sealed class VoucherService(Db db)
             totalAmount = lines.Sum(l => l.Amount),
             totalAmountVnd = lines.Where(l => !l.FxAdjust).Sum(l => l.AmountVnd),
             attachmentsCount = Math.Max(0, input.AttachmentsCount ?? 0),
+            dueDate,
             userId,
         };
 
@@ -207,12 +218,12 @@ public sealed class VoucherService(Db db)
                     contact_person = @contactPerson, description = @description, currency = @currency,
                     exchange_rate = @exchangeRate, bank_account_id = @bankAccountId, header_account = @headerAccount,
                     total_amount = @totalAmount, total_amount_vnd = @totalAmountVnd, attachments_count = @attachmentsCount,
-                    updated_by = @userId, updated_at = now()
+                    due_date = @dueDate::date, updated_by = @userId, updated_at = now()
                 where id = @id
                 """, new { header.voucherNo, header.voucherDate, header.postingDate, header.partnerId, header.partnerName,
                     header.partnerAddress, header.contactPerson, header.description, header.currency, header.exchangeRate,
                     header.bankAccountId, header.headerAccount, header.totalAmount, header.totalAmountVnd,
-                    header.attachmentsCount, userId, id = updateId }, tx);
+                    header.attachmentsCount, header.dueDate, userId, id = updateId }, tx);
             await conn.ExecuteAsync("delete from ledger_entries where voucher_id = @id", new { id = updateId }, tx);
             await conn.ExecuteAsync("delete from voucher_lines where voucher_id = @id", new { id = updateId }, tx);
         }
@@ -221,10 +232,10 @@ public sealed class VoucherService(Db db)
             voucherId = await conn.ExecuteScalarAsync<long>("""
                 insert into vouchers(company_id, voucher_type, voucher_no, voucher_date, posting_date, partner_id, partner_name,
                     partner_address, contact_person, description, currency, exchange_rate, bank_account_id, header_account,
-                    total_amount, total_amount_vnd, attachments_count, status, created_by)
+                    total_amount, total_amount_vnd, attachments_count, due_date, status, created_by)
                 values (@companyId, @voucherType, @voucherNo, @voucherDate::date, @postingDate::date, @partnerId, @partnerName,
                     @partnerAddress, @contactPerson, @description, @currency, @exchangeRate, @bankAccountId, @headerAccount,
-                    @totalAmount, @totalAmountVnd, @attachmentsCount, 'draft', @userId)
+                    @totalAmount, @totalAmountVnd, @attachmentsCount, @dueDate::date, 'draft', @userId)
                 returning id
                 """, header, tx);
         }

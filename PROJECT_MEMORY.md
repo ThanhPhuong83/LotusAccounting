@@ -284,6 +284,11 @@
   không chứng từ có AmountVnd cố định như bút toán huỷ). Dòng fx_adjust: amount 0, amount_vnd > 0, currency sổ cái = loại tiền chứng từ (khác dòng 0 thường bị
   ghi 'VND'); fx_contra = TK Nợ dòng gốc cho B03. Tỷ giá ghi sổ tính lúc lưu; sửa chứng từ cũ không tự tính lại các chứng từ sau. Client không gửi được
   fx_adjust / AmountVnd / FxContra (FromUser lọc).
+- Tạm ứng (065): hạn hoàn ứng = vouchers.due_date nếu có, ngược lại ngày chứng từ + company_settings.advance_days — áp cho MỌI chỗ tính tuổi nợ TK 141*
+  (AdvanceEndpoints.TermsOverrideAsync gọi trong DebtEndpoints.AgingAsync và DebtSettlementEndpoints.WorkspaceAsync, thay payment_terms_days của đối tượng).
+  vouchers.due_date chỉ ghi qua VoucherService (insert / update theo VoucherInput.DueDate) hoặc POST /advances/due. Giấy thanh toán (advance_settlements)
+  luôn lập chứng từ ĐÃ GHI SỔ (debt_settlements yêu cầu); chi bù lập trước PK để PK đối trừ được cả khoản chi bù; xoá chứng từ → cascade xoá giấy thanh toán.
+  debt_reminders dùng chung cho 131 và 141 (cột account) — mọi truy vấn nhắc nợ / "nhắc gần nhất" phải lọc account. /advances chỉ trả người còn khoản / số dư.
 - Sao kê MT940: /bank-statements/import phân loại theo đuôi tệp — .xlsx / .xlsm → Excel, còn lại đọc chữ UTF-8 → Mt940 (Domain/Mt940.cs). Ngày giao dịch =
   ngày ghi sổ (MMDD) nếu có. Thêm định dạng mới (camt.053…) thì thêm nhánh trước Mt940.Looks.
 - Báo cáo quản trị (063): công thức đọc bằng MgmtFormula (Domain/MgmtReport.cs) — thêm hàm mới: khai tên ở LedgerFns / TradeFns, cách lấy số ở

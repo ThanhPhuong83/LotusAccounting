@@ -1,8 +1,11 @@
 # TODO
 
 ## Việc tiếp theo (09/12/2026 — xem docs/LAM_TIEP.md)
-- [ ] ERP-ADVANCE-141: nhắc hoàn ứng tạm ứng TK 141 — tạm ứng theo nhân viên, hạn hoàn ứng, cảnh báo quá hạn (Việc cần làm / email),
-      chứng từ hoàn ứng / thu hồi / trừ lương. Mục cuối của danh sách đề xuất 09/12.
+- [x] ERP-ADVANCE-141 (09/12/2026): theo dõi tạm ứng theo nhân viên, hạn hoàn ứng, cảnh báo quá hạn (Việc cần làm / email),
+      giấy thanh toán tạm ứng (hoàn ứng / thu hồi / trừ lương / chi bù), in 04-TT.
+- [ ] ERP-ADVANCE-NEXT: (a) thuế GTGT trên giấy thanh toán đứng tên nhân viên trên bảng kê mua vào — muốn đúng tên người bán phải nhập hoá đơn mua riêng
+      (cần cho phép đối tượng khác nhau theo vế / dòng thuế mang người bán); (b) trừ lương chỉ ghi Nợ 334 / Có 141 ở ERP — chưa gửi khoản khấu trừ sang
+      bảng lương HRM (cần API HRM nhận khoản khấu trừ).
 - [ ] ERP-FX-BOOK-NEXT: tỷ giá ghi sổ cho chứng từ mua / bán thanh toán ngay; nút tính lại tỷ giá ghi sổ khi sửa chứng từ cũ.
 - [ ] ERP-T009: kịch bản t009 lỗi ở bước trả lại hàng mua FIFO — lỗi có sẵn (bản 2b5494c cũng lỗi), chưa tìm nguyên nhân.
 - [ ] ERP-CIT-PREPAY: TNDN tạm nộp quý 80% / 75% + tiền chậm nộp phần thiếu — CHỜ người dùng xác nhận quy định đang áp dụng.

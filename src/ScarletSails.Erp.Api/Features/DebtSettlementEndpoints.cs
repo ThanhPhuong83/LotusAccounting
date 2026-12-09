@@ -161,16 +161,17 @@ public static class DebtSettlementEndpoints
             return Results.Ok(new { to = r.To, overdue = r.Overdue, invoices = r.Invoices });
         }).RequirePerm(Perm.VoucherPost);
 
-        g.MapGet("/debt-reminders", async (HttpContext ctx, Db db, int? partnerId) =>
+        // Thư nhắc đã gửi theo TK (mặc định 131 phải thu; 141 = nhắc hoàn ứng tạm ứng).
+        g.MapGet("/debt-reminders", async (HttpContext ctx, Db db, int? partnerId, string? account) =>
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
-                select r.id, r.partner_id, p.code as partner_code, p.name as partner_name, r.to_address, r.overdue_amount, r.invoices, r.status, r.error,
+                select r.id, r.partner_id, p.code as partner_code, p.name as partner_name, r.account, r.to_address, r.overdue_amount, r.invoices, r.status, r.error,
                        r.sent_at, coalesce(u.full_name, 'Tự động') as sent_by_name
                 from debt_reminders r join partners p on p.id = r.partner_id left join users u on u.id = r.sent_by
-                where r.company_id = @companyId and (@partnerId::int is null or r.partner_id = @partnerId)
+                where r.company_id = @companyId and (@partnerId::int is null or r.partner_id = @partnerId) and r.account like @account || '%'
                 order by r.id desc limit 300
-                """, new { companyId = ctx.CompanyId(), partnerId }));
+                """, new { companyId = ctx.CompanyId(), partnerId, account = string.IsNullOrWhiteSpace(account) ? DebtReminderService.Account : account.Trim() }));
         }).RequirePerm(Perm.ReportView);
 
         // Chạy ngay lượt nhắc tự động của đơn vị (quản trị; thường do tiến trình nền chạy định kỳ).
@@ -236,6 +237,7 @@ public static class DebtSettlementEndpoints
             "select payment_terms_days, id from partners where id = @partnerId and company_id = @companyId", new { partnerId, companyId }, tx)
             ?? throw new ErpException("Đối tượng không thuộc đơn vị đang làm việc.", 404);
         var credit = DebtAging.IncreasesOnCredit(account);
+        var terms = await AdvanceEndpoints.TermsOverrideAsync(conn, companyId, account) ?? p.Terms;
         var nets = (await conn.QueryAsync<NetRow>("""
             select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
                    nullif(v.invoice_no, '') as "InvoiceNo", v.due_date::timestamp as "DueDate", v.description as "Description",
@@ -256,13 +258,13 @@ public static class DebtSettlementEndpoints
         foreach (var o in opening)
         {
             var s = settled.Where(x => x.Opening == o.Id).Sum(x => x.Amount);
-            invoices.Add(new("opening-invoice", null, o.Id, null, o.No, o.No, o.Date, DebtAging.DueOf(o.Date, o.Due, p.Terms), o.Amount, s, o.Amount - s));
+            invoices.Add(new("opening-invoice", null, o.Id, null, o.No, o.No, o.Date, DebtAging.DueOf(o.Date, o.Due, terms), o.Amount, s, o.Amount - s));
         }
         foreach (var n in nets.Where(n => n.Net > 0))
         {
             var s = settled.Where(x => x.Invoice == n.VoucherId).Sum(x => x.Amount);
             invoices.Add(new("voucher", n.VoucherId, null, n.VoucherType, n.VoucherNo, n.InvoiceNo, n.VoucherDate,
-                DebtAging.DueOf(n.VoucherDate, n.DueDate, p.Terms), n.Net, s, n.Net - s));
+                DebtAging.DueOf(n.VoucherDate, n.DueDate, terms), n.Net, s, n.Net - s));
         }
         var payments = nets.Where(n => n.Net < 0).Select(n =>
         {
@@ -321,7 +323,8 @@ public static class DebtSettlementEndpoints
 
 /// <summary>
 /// Nhắc khách hàng nợ quá hạn (TK 131) qua email: một thư liệt kê hoá đơn quá hạn còn nợ. Tự động: đơn vị bật gửi thư và bật nhắc nợ,
-/// khách có email, chưa nhắc trong <c>remind_debt_days</c> ngày. Nhiều tiến trình API chạy cùng lúc: khoá advisory.
+/// khách có email, chưa nhắc trong <c>remind_debt_days</c> ngày. Cùng lượt: nhắc nhân viên hoàn ứng tạm ứng quá hạn (<see cref="AdvanceReminders"/>).
+/// Nhiều tiến trình API chạy cùng lúc: khoá advisory.
 /// </summary>
 public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
 {
@@ -458,8 +461,8 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
                 var report = await DebtEndpoints.AgingAsync(conn, companyId, Account, today, null);
                 var recent = (await conn.QueryAsync<int>("""
                     select distinct partner_id from debt_reminders
-                    where company_id = @companyId and status = 'sent' and sent_at > now() - make_interval(days => @days)
-                    """, new { companyId, days })).ToHashSet();
+                    where company_id = @companyId and account = @Account and status = 'sent' and sent_at > now() - make_interval(days => @days)
+                    """, new { companyId, days, Account })).ToHashSet();
                 foreach (var p in report.Partners.Where(p => p.Docs.Any(d => d.DaysOverdue > 0) && MailEndpoints.IsEmail(p.Email) && !recent.Contains(p.PartnerId)))
                 {
                     ct.ThrowIfCancellationRequested();
@@ -474,6 +477,8 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
                     }
                 }
             }
+            // Nhắc nhân viên hoàn ứng tạm ứng quá hạn (đơn vị bật "tự nhắc hoàn ứng").
+            sent += await AdvanceReminders.RunAsync(conn, onlyCompany, today, log, ct);
             return sent;
         }
         finally

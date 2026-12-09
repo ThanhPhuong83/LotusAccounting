@@ -99,6 +99,20 @@ public static class TodoEndpoints
             }
         });
 
+        await Try("advance-overdue", async () =>
+        {
+            var aging = await DebtEndpoints.AgingAsync(conn, companyId, AdvanceEndpoints.DefaultAccount, today, null);
+            var overdue = aging.Partners.Where(p => p.ByBucket.Skip(1).Sum() > 0).ToList();
+            if (overdue.Count > 0)
+            {
+                var amount = overdue.Sum(p => p.ByBucket.Skip(1).Sum());
+                var top = overdue.OrderByDescending(p => p.MaxDaysOverdue).ThenByDescending(p => p.ByBucket.Skip(1).Sum()).First();
+                items.Add(new("advance-overdue", overdue.Any(p => p.MaxDaysOverdue > 30) ? "high" : "warn", $"{overdue.Count} nhân viên quá hạn hoàn ứng tạm ứng",
+                    $"Tổng {Money(amount)} đ — lâu nhất {top.PartnerName} ({Money(top.ByBucket.Skip(1).Sum())} đ, quá {top.MaxDaysOverdue} ngày). "
+                    + "Lập giấy thanh toán, thu hồi, trừ lương hoặc gửi thư nhắc ở Theo dõi tạm ứng.", overdue.Count, amount, "cash/advances"));
+            }
+        });
+
         await Try("tax", async () =>
         {
             var s = await SystemExtraEndpoints.SettingsAsync(conn, companyId);

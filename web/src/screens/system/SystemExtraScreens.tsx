@@ -12,6 +12,8 @@ export type CompanySettings = {
   payroll_pay_day: number;
   /** transaction = tỷ giá giao dịch (chênh lệch ở đánh giá cuối kỳ); book = tỷ giá ghi sổ (chênh lệch ghi ngay 515 / 635). */
   fx_rate_mode?: 'transaction' | 'book';
+  /** Số ngày hoàn ứng mặc định của khoản tạm ứng (TK 141) không ghi hạn trên chứng từ. */
+  advance_days?: number;
 };
 
 /** Tuỳ chọn đơn vị (dùng làm mặc định ở màn Thuế, Soát xét). */
@@ -100,6 +102,14 @@ export function CompanySettingsScreen() {
             <label className="fld"><span>Ngày trả lương hằng tháng (lương tháng trước)</span>
               <MoneyInput value={s.payroll_pay_day} decimals={0} disabled={!canEdit} onChange={(v) => set({ payroll_pay_day: Math.min(31, Math.max(1, Math.round(v ?? 10))) })} /></label>
             <span className="muted small span2" style={{ alignSelf: 'end' }}>Dùng trong Dự báo dòng tiền: lương tháng M trả ngày này của tháng M + 1; bảo hiểm, KPCĐ hạn cuối tháng M + 1.</span>
+          </div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Tạm ứng</div>
+          <div className="form-grid">
+            <label className="fld"><span>Hạn hoàn ứng mặc định (ngày kể từ ngày tạm ứng)</span>
+              <MoneyInput value={s.advance_days ?? 30} decimals={0} disabled={!canEdit} onChange={(v) => set({ advance_days: Math.min(365, Math.max(1, Math.round(v ?? 30))) })} /></label>
+            <span className="muted small span2" style={{ alignSelf: 'end' }}>
+              Áp dụng cho phiếu tạm ứng (Nợ TK 141) không ghi "Hạn hoàn ứng": dùng ở Theo dõi tạm ứng, tuổi nợ TK 141, Việc cần làm và thư nhắc hoàn ứng.
+            </span>
           </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Ngày lễ, ngày nghỉ (lùi hạn nộp thuế sang ngày làm việc kế tiếp)</div>
           <table className="plain-table" style={{ maxWidth: 420 }}>

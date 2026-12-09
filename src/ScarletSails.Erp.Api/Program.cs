@@ -103,6 +103,7 @@ CreditEndpoints.Map(api);
 CashForecastEndpoints.Map(api);
 CashReportEndpoints.Map(api);
 CashRequestLoanEndpoints.Map(api);
+AdvanceEndpoints.Map(api);
 GeneralExtraEndpoints.Map(api);
 ReceivableEndpoints.Map(api);
 PayableEndpoints.Map(api);
