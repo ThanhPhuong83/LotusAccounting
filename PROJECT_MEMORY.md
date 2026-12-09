@@ -280,6 +280,8 @@
   Test cần chạy lượt ngay: POST /voucher-templates/auto-run hoặc env RecurringVouchers__StartDelaySeconds.
 - Việc cần làm (`/todo`): mỗi việc độc lập trong Try(...) — thêm việc mới chỉ cần thêm một khối; việc lỗi chỉ ghi log "Việc cần làm {Key} lỗi", không làm
   hỏng trang. Route trong kết quả phải trùng key của registry web.
+- Sao kê MT940: /bank-statements/import phân loại theo đuôi tệp — .xlsx / .xlsm → Excel, còn lại đọc chữ UTF-8 → Mt940 (Domain/Mt940.cs). Ngày giao dịch =
+  ngày ghi sổ (MMDD) nếu có. Thêm định dạng mới (camt.053…) thì thêm nhánh trước Mt940.Looks.
 - Báo cáo quản trị (063): công thức đọc bằng MgmtFormula (Domain/MgmtReport.cs) — thêm hàm mới: khai tên ở LedgerFns / TradeFns, cách lấy số ở
   MgmtReportEndpoints.Source.Value, nạp số liệu ở PrepareAsync. Phát sinh bỏ chứng từ KC như B02; theo vụ việc: số dư đầu kỳ (không vụ việc) vào cột "chưa gắn".
 - Khế ước vay (062): khế ước ngoại tệ theo dõi bằng NGUYÊN TỆ (credit_fc / debit_fc dòng cùng loại tiền, loan_id); đánh giá tỷ giá 341 vẫn gộp theo TK —

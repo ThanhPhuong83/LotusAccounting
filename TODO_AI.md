@@ -63,7 +63,7 @@
   08/12 thêm lịch theo ngân hàng nhập tay / dán Excel (040). 09/12 thêm lãi quá hạn (062) và khế ước ngoại tệ. Còn: lãi chậm trả trên tiền lãi quá hạn
   (≤ 10%/năm), đánh giá tỷ giá TK 341 tách theo từng khế ước (hiện báo cáo quy đổi tỷ giá ngày xem).
 - [x] ERP-BANK-RECON (08/12/2026): đối chiếu ngân hàng theo sao kê Excel (043) — tự khớp, khớp tay, lập BC / BN, bảng đối chiếu số dư.
-      Còn: đọc sao kê định dạng riêng từng ngân hàng (PDF, MT940), kết nối ngân hàng điện tử.
+      09/12 thêm nhập sao kê MT940. Còn: sao kê PDF, camt.053 (XML ISO 20022), kết nối ngân hàng điện tử (API ngân hàng).
 - [x] ERP-PURCHASE-XML (08/12/2026): nhập hoá đơn mua từ tệp XML hoá đơn điện tử (044) — NCC theo MST, ghép mặt hàng ghi nhớ / mã / tên, chặn trùng.
       Còn: tải hoá đơn đầu vào tự động từ cổng hoá đơn điện tử của cơ quan thuế (cần tài khoản), đọc tệp PDF / ZIP, hoá đơn ngoại tệ chưa thử thật.
 - [x] ERP-VOUCHER-IMPORT (08/12/2026): nhập phiếu thu / chi / báo có / báo nợ / phiếu kế toán từ Excel (gộp theo số, kiểm tra trước, ghi sổ luôn).

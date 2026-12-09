@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-09 — Đối chiếu ngân hàng: nhập sao kê MT940
+- Nút **Nhập sao kê** nhận thêm tệp **MT940** (.sta / .mt940 / .940 / .txt) ngân hàng điện tử xuất: đọc số dư đầu (:60F) / cuối (:62F), từng giao dịch
+  (:61 — ngày ghi sổ, Có / Nợ / huỷ, số tham chiếu ngân hàng) và diễn giải (:86 — nhiều dòng, dạng trường con ?20…?33 hoặc /NAME/ /REMI/ tách được tên đối tác).
+- Tệp có khối SWIFT {1:}{2:}{4:} và nhiều trang được gộp thành một sao kê; sau khi nhập tự khớp với chứng từ như sao kê Excel.
+- Kiểm tra: loại tiền sao kê khác tài khoản → chặn; số tài khoản khác → cảnh báo; số dư đầu + phát sinh ≠ số dư cuối → cảnh báo (thiếu trang); dòng :61 hỏng
+  → bỏ qua kèm cảnh báo; nhập trùng → chặn như cũ.
+
 ## 2026-12-09 — Báo cáo quản trị tự thiết kế
 - Màn mới **Tổng hợp › Báo cáo quản trị tự thiết kế**: đơn vị tự khai mẫu báo cáo — mỗi dòng chỉ tiêu có mã, tên, công thức, cấp thụt lề, in đậm, kiểu số
   (tiền / % / số); dòng không công thức là tiêu đề.

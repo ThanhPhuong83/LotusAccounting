@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: nhập sao kê MT940
+- `Domain/Mt940.cs` (mới): Looks / Parse (khối {4: … -}, gộp trang, :25 / :60F|M / :61 / :86 / :62F|M, dấu C / D / RC / RD, ngày ghi sổ MMDD qua năm,
+  NONREF, số tiền dấu phẩy + biến thể dấu chấm phân nhóm), Details (?20–29, ?60–63, ?32 / 33; /NAME/ /REMI/ /ORDP/…), cảnh báo lệch số dư / dòng hỏng.
+- `BankReconEndpoints` /bank-statements/import: tệp không phải .xlsx đọc như chữ → MT940 (loại tiền khác tài khoản → 400, SameAccount so chữ số → cảnh báo),
+  số dư đầu / cuối lấy từ sao kê; trả format, opening, closing, warnings. Không migration.
+- Web BankReconScreen: nhận .sta / .mt940 / .940 / .txt, nút "Nhập sao kê (Excel, MT940)", hiện cảnh báo sau khi nhập, lời hướng dẫn.
+- Kiểm thử: `dotnet test` 350/350 (+3 Mt940Tests); `npx tsc -b` sạch. t081 (13 kiểm tra): MT940 2 trang → 4 giao dịch, tự khớp 2, số dư 100 tr → 105.589.000;
+  dòng sao kê đúng ngày, dấu, tham chiếu, đối tác, diễn giải; sai loại tiền / tệp không phải MT940 → 400; nhập lại → 409; số tài khoản khác, lệch số dư → cảnh
+  báo. Chạy lại t055, t066, t067 (sao kê Excel VND / ngoại tệ / vàng) đạt. Ảnh `w82-bank-recon.png`. Đã dọn.
+
 ## 2026-12-09 — Claude — ERP: báo cáo quản trị tự thiết kế
 - Migration `063_mgmt_reports.sql`: mgmt_reports (mã duy nhất theo đơn vị) + mgmt_report_rows (code, name, formula, level, bold, format).
 - `Domain/MgmtReport.cs`: MgmtFormula (bộ đọc biểu thức đệ quy: + − × ÷, ngoặc, số có dấu phẩy / chấm, [mã], hàm PS / PSN / PSC / DK / CK / DKN / DKC / CKN / CKC

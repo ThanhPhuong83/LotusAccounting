@@ -12,7 +12,7 @@ public sealed record BankCreateLine(long LineId, string Account, int? PartnerId,
 public sealed record BankCreateInput(List<BankCreateLine>? Lines);
 
 /// <summary>
-/// Đối chiếu ngân hàng: nhập sao kê (Excel), tự khớp với chứng từ trên sổ của tài khoản ngân hàng (TK 112x), khớp / bỏ khớp tay,
+/// Đối chiếu ngân hàng: nhập sao kê (Excel hoặc tệp MT940 ngân hàng xuất), tự khớp với chứng từ trên sổ của tài khoản ngân hàng (TK 112x), khớp / bỏ khớp tay,
 /// lập giấy báo có / báo nợ cho dòng sao kê chưa có chứng từ, bảng đối chiếu số dư sổ – sao kê.
 /// Tài khoản ngoại tệ (1122) / vàng (1123): sao kê ghi theo nguyên tệ / khối lượng — mọi phép so dùng nguyên tệ của đúng loại tiền tài khoản.
 /// </summary>
@@ -150,29 +150,58 @@ public static class BankReconEndpoints
             await using var conn = await db.OpenAsync();
             var bank = await BankAsync(conn, companyId, bankAccountId);
             using var stream = file.OpenReadStream();
-            var (rows, cols) = Excel.ReadCells(stream, Headers, 5000, 40);
-            if (!cols.Contains("date")) throw new ErpException("Không thấy cột ngày giao dịch trong tệp sao kê.");
-            if (!cols.Contains("amount") && !cols.Contains("debit") && !cols.Contains("credit"))
-                throw new ErpException("Không thấy cột số tiền (Ghi nợ / Ghi có hoặc Số tiền) trong tệp sao kê.");
             var parsed = new List<(DateTime Date, string? Desc, string? Ref, string? Cp, decimal Amount, decimal? Balance)>();
-            foreach (var (rowNo, c) in rows)
+            var warnings = new List<string>();
+            decimal? opening = null, closing = null;
+            var format = "excel";
+            var lower = (file.FileName ?? "").ToLowerInvariant();
+            if (!lower.EndsWith(".xlsx") && !lower.EndsWith(".xlsm"))
             {
-                var date = c["date"].Date ?? ParseDate(c["date"].Text);
-                decimal? Num(string key) => c.TryGetValue(key, out var v) ? v.Number ?? ParseNumber(v.Text) : null;
-                var amount = cols.Contains("amount") && Num("amount") is decimal a ? a : (Num("credit") ?? 0) - (Num("debit") ?? 0);
-                if (date is null && amount == 0) continue;                 // dòng trống / dòng tổng
-                if (date is null) continue;                                // dòng cộng cuối sao kê
-                if (amount == 0) continue;
-                string? T(string key) => c.TryGetValue(key, out var v) && v.Text.Length > 0 ? v.Text : null;
-                parsed.Add((date.Value, Trim(T("description"), 500), Trim(T("reference"), 100), Trim(T("counterparty"), 200), decimal.Round(amount, 2), Num("balance")));
+                // Tệp chữ: sao kê MT940 (.sta, .mt940, .940, .txt…).
+                if (file.Length > 10 * 1024 * 1024) throw new ErpException("Tệp tối đa 10 MB.");
+                using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                var text = await reader.ReadToEndAsync();
+                if (!Mt940.Looks(text))
+                    throw new ErpException("Tệp không phải sao kê Excel (.xlsx) hay MT940 (.sta / .mt940 / .txt có các trường :20:, :61:…).");
+                var st = Mt940.Parse(text);
+                format = "mt940";
+                var bankCur = bank.Currency.Trim();
+                if (st.Currency is string sc && sc != bankCur)
+                    throw new ErpException($"Sao kê MT940 bằng {sc}, tài khoản ngân hàng {bank.Code} theo dõi {bankCur} — chọn đúng tài khoản.");
+                if (st.Account is string acc && !SameAccount(acc, bank.AccountNo))
+                    warnings.Add($"Số tài khoản trên sao kê ({acc}) khác tài khoản {bank.Code} ({bank.AccountNo}) — kiểm tra đã chọn đúng tài khoản chưa.");
+                warnings.AddRange(st.Warnings);
+                parsed.AddRange(st.Lines.Where(l => l.Amount != 0).Select(l => (l.Date.Date, Trim(l.Description, 500), Trim(l.BankReference ?? l.Reference, 100),
+                    Trim(l.Counterparty, 200), decimal.Round(l.Amount, 2), (decimal?)null)));
+                opening = st.Opening;
+                closing = st.Closing;
+            }
+            else
+            {
+                var (rows, cols) = Excel.ReadCells(stream, Headers, 5000, 40);
+                if (!cols.Contains("date")) throw new ErpException("Không thấy cột ngày giao dịch trong tệp sao kê.");
+                if (!cols.Contains("amount") && !cols.Contains("debit") && !cols.Contains("credit"))
+                    throw new ErpException("Không thấy cột số tiền (Ghi nợ / Ghi có hoặc Số tiền) trong tệp sao kê.");
+                foreach (var (rowNo, c) in rows)
+                {
+                    var date = c["date"].Date ?? ParseDate(c["date"].Text);
+                    decimal? Num(string key) => c.TryGetValue(key, out var v) ? v.Number ?? ParseNumber(v.Text) : null;
+                    var amount = cols.Contains("amount") && Num("amount") is decimal a ? a : (Num("credit") ?? 0) - (Num("debit") ?? 0);
+                    if (date is null && amount == 0) continue;                 // dòng trống / dòng tổng
+                    if (date is null) continue;                                // dòng cộng cuối sao kê
+                    if (amount == 0) continue;
+                    string? T(string key) => c.TryGetValue(key, out var v) && v.Text.Length > 0 ? v.Text : null;
+                    parsed.Add((date.Value, Trim(T("description"), 500), Trim(T("reference"), 100), Trim(T("counterparty"), 200), decimal.Round(amount, 2), Num("balance")));
+                }
+                if (parsed.Count > 0)
+                {
+                    opening = parsed[0].Balance is decimal fb ? fb - parsed[0].Amount : null;
+                    closing = parsed[^1].Balance;
+                }
             }
             if (parsed.Count == 0) throw new ErpException("Tệp sao kê không có dòng giao dịch nào (cần ngày và số tiền).");
             var from = parsed.Min(p => p.Date);
             var to = parsed.Max(p => p.Date);
-            var first = parsed[0];
-            var last = parsed[^1];
-            decimal? opening = first.Balance is decimal fb ? fb - first.Amount : null;
-            decimal? closing = last.Balance;
             await using var tx = await conn.BeginTransactionAsync();
             var dup = await conn.ExecuteScalarAsync<int>("""
                 select count(*) from bank_statement_lines l join bank_statements s on s.id = l.statement_id
@@ -194,7 +223,7 @@ public static class BankReconEndpoints
             var matched = await AutoMatchAsync(conn, tx, companyId, sid);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "import", "bank-statement", sid, $"{bank.Code}: {parsed.Count} dòng, tự khớp {matched}");
             await tx.CommitAsync();
-            return Results.Ok(new { id = sid, lines = parsed.Count, matched, from, to, duplicates = dup });
+            return Results.Ok(new { id = sid, lines = parsed.Count, matched, from, to, duplicates = dup, format, opening, closing, warnings });
         }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery();
 
         g.MapGet("/{id:int}", async (HttpContext ctx, Db db, int id) =>
@@ -381,6 +410,15 @@ public static class BankReconEndpoints
             new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy sao kê.", 404);
 
     private static string? Trim(string? s, int max) => s is null ? null : s.Length > max ? s[..max] : s;
+
+    /// <summary>Số tài khoản trên sao kê (có thể kèm mã ngân hàng, IBAN, dấu gạch) và số tài khoản khai báo: so phần chữ số, chứa nhau là cùng.</summary>
+    internal static bool SameAccount(string statement, string? declared)
+    {
+        static string Digits(string? x) => new((x ?? "").Where(char.IsDigit).ToArray());
+        var a = Digits(statement);
+        var b = Digits(declared);
+        return a.Length == 0 || b.Length == 0 || a.Contains(b) || b.Contains(a);
+    }
 
     private static DateTime? ParseDate(string s)
     {
