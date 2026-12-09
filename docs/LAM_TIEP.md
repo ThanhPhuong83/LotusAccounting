@@ -44,7 +44,7 @@ Lưu ý:
    - Kịch bản gửi thư (t014, t015, t070, t071) cần máy nhận thư giả: `python tests/live/smtp_sink.py <thư mục> <cổng>` (2527 / 2528).
    - t017 / t021 / t023 thử liên thông HRM → ERP (gửi lương, chi phí nhân sự): cần thêm CSDL HRM nháp `lotus_erplink_test` cổng 55452
      và API HRM bản có tính năng "Gửi sang ERP" — chỉ chạy khi làm phần liên thông.
-   - Kịch bản gần nhất: t085 (hoá đơn riêng của dòng thuế GTGT — giấy thanh toán tạm ứng, bảng kê, trùng, bút toán huỷ), t009 (bảng giá, FIFO, chi phí mua về sau, trả lại theo dòng gốc, đích danh — chạy trên đơn vị 1), t084 (tỷ giá ghi sổ mua / bán + tính lại), t083 (tạm ứng 141; cần `smtp_sink.py tests/live/mail083 2527`), t082 (tỷ giá ghi sổ).
+   - Kịch bản gần nhất: t086 (trừ lương hoàn ứng → tệp gán khấu trừ HRM + API khoá), t085 (hoá đơn riêng của dòng thuế GTGT — giấy thanh toán tạm ứng, bảng kê, trùng, bút toán huỷ), t009 (bảng giá, FIFO, chi phí mua về sau, trả lại theo dòng gốc, đích danh — chạy trên đơn vị 1), t084 (tỷ giá ghi sổ mua / bán + tính lại), t083 (tạm ứng 141; cần `smtp_sink.py tests/live/mail083 2527`), t082 (tỷ giá ghi sổ).
      Chứng từ mua / bán ngoại tệ: t008, t010, t074, t075, t076, t079. Kịch bản cũ dùng để chạy lại hồi quy:
      t038 / t042 / t049 / t054 (BCTC), t064 / t065 (quỹ ngoại tệ, vàng), t077 / t079 / t080 / t081; công nợ / nhắc nợ t020, t022, t027, t048
      (t022 / t027 cần `smtp_sink.py tests/live/smtp22 2526`).
@@ -78,13 +78,14 @@ Lưu ý:
 
 ## 5. Trạng thái (09/12/2026)
 
-- Nhánh `erp-dot1-4`, commit cuối: hoá đơn riêng của dòng thuế GTGT (xem `git log -1`). Test 390. Migration đã có tới 067.
+- Nhánh `erp-dot1-4`, commit cuối: trừ lương hoàn ứng → HRM (xem `git log -1`). Test 392. Migration đã có tới 067.
 - Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác
   (nhập khẩu, TTĐB / xuất khẩu, tài nguyên, tách hạn quyết toán TNDN); khế ước lãi quá hạn + ngoại tệ; báo cáo quản trị tự thiết kế;
   sao kê MT940; tỷ giá ghi sổ riêng (cả chứng từ mua / bán, nút tính lại); theo dõi tạm ứng / nhắc hoàn ứng TK 141. Chi tiết từng commit: TASK_LOG.md.
 
 ## 6. Việc tiếp theo
 
-1. Tạm ứng tiếp (ERP-ADVANCE-NEXT (b) trong TODO_AI): gửi khoản trừ lương sang bảng lương HRM.
-2. Việc cần người / bên ngoài (xem TODO_AI.md): kế toán trưởng rà TT99, XML tờ khai theo XSD chính thức, nhà cung cấp HĐĐT + ký số,
-   khoá Claude cho trợ lý, TNDN tạm nộp 80% / 75%, cài máy chủ thật, push repo.
+1. Việc cần người / bên ngoài (xem TODO_AI.md): kế toán trưởng rà TT99, XML tờ khai theo XSD chính thức, nhà cung cấp HĐĐT + ký số,
+   khoá Claude cho trợ lý, TNDN tạm nộp 80% / 75%, cài máy chủ thật, push repo; phía HRM (repo khác): gọi
+   `GET /api/integrations/payroll-deductions` để tự gán khấu trừ hoàn ứng (hiện nhập tay bằng tệp Excel ERP xuất).
+2. Không còn việc ERP nào dở trong TODO_AI — hỏi người dùng hướng tiếp theo hoặc đề xuất việc mới.

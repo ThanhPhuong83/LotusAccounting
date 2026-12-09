@@ -277,6 +277,49 @@ public static class AdvanceEndpoints
             return Results.Ok(new { to = m.To, subject = m.Subject, html = m.Html, overdue = m.Overdue, count = m.Count });
         }).RequirePerm(Perm.ReportView);
 
+        // ---------------- Trừ lương hoàn ứng → bảng lương HRM ----------------
+        g.MapGet("/payroll-deductions", async (HttpContext ctx, Db db, int year, int month, string? account) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var (from, to) = AdvancePayroll.Month(year, month);
+            var rows = AdvancePayroll.Rows(await PayrollDocsAsync(conn, ctx.CompanyId(), AccountOf(account), from, to), year, month);
+            return Results.Ok(new { year, month, from, to, total = rows.Sum(r => r.Amount), rows = rows.Select(PayrollJson) });
+        }).RequirePerm(Perm.ReportView);
+
+        g.MapGet("/payroll-deductions/xlsx", async (HttpContext ctx, Db db, int year, int month, string? deductionCode, string? deductionName, string? account) =>
+        {
+            var code = AdvancePayroll.DeductionCode(deductionCode);
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var (from, to) = AdvancePayroll.Month(year, month);
+            var rows = AdvancePayroll.Rows(await PayrollDocsAsync(conn, companyId, AccountOf(account), from, to), year, month);
+            if (rows.Count == 0) throw new ErpException($"Tháng {month:00}/{year} không có khoản trừ lương hoàn ứng nào (Nợ 334 / Có 141) đã ghi sổ.");
+            var company = await conn.ExecuteScalarAsync<string>("select name from companies where id = @companyId", new { companyId });
+            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "export-hrm", "advance_payroll", null,
+                $"Khấu trừ hoàn ứng {month:00}/{year}: {rows.Count} nhân viên, {rows.Sum(r => r.Amount):#,0} đ, mã {code}");
+            return Results.File(AdvancePayroll.HrmWorkbook(rows, year, month, code, deductionName, company), Excel.ContentType,
+                $"gan-khau-tru-hoan-ung-{year}-{month:00}.xlsx");
+        }).RequirePerm(Perm.ReportView);
+
+        // HRM lấy khoản trừ lương hoàn ứng của tháng: header X-Api-Key (khoá phạm vi payroll — cùng khoá gửi bảng lương), không dùng phiên đăng nhập.
+        api.MapGet("/integrations/payroll-deductions", async (HttpContext ctx, Db db, int year, int month) =>
+        {
+            await using var conn = await db.OpenAsync();
+            if (await PayrollEndpoints.ApiKeyCompanyAsync(ctx, conn) is not int companyId)
+                return Results.Json(new { message = "Thiếu khoá API, khoá không hợp lệ hoặc đã thu hồi." }, statusCode: 401);
+            var (from, to) = AdvancePayroll.Month(year, month);
+            var rows = AdvancePayroll.Rows(await PayrollDocsAsync(conn, companyId, DefaultAccount, from, to), year, month);
+            return Results.Ok(new
+            {
+                year, month, from_date = from, to_date = to, total = rows.Sum(r => r.Amount),
+                rows = rows.Select(r => new
+                {
+                    employee_code = r.Code, employee_name = r.Name, amount = r.Amount, remark = r.Remark,
+                    vouchers = r.Docs.Select(d => new { voucher_no = d.VoucherNo, date = d.Date, amount = d.Amount }),
+                }),
+            });
+        }).AllowAnonymous();
+
         g.MapPost("/reminders/send", async (HttpContext ctx, Db db, AdvanceReminderInput i) =>
         {
             await using var conn = await db.OpenAsync();
@@ -284,6 +327,30 @@ public static class AdvanceEndpoints
             return Results.Ok(new { to = m.To, overdue = m.Overdue, count = m.Count });
         }).RequirePerm(Perm.VoucherPost);
     }
+
+    private static object PayrollJson(PayrollDeductionRow r) => new
+    {
+        partner_id = r.PartnerId, partner_code = r.Code, partner_name = r.Name, amount = r.Amount, remark = r.Remark,
+        docs = r.Docs.Select(d => new { voucher_id = d.VoucherId, voucher_no = d.VoucherNo, date = d.Date, amount = d.Amount, description = d.Description }),
+    };
+
+    /// <summary>
+    /// Khoản trừ lương hoàn ứng trong khoảng ngày: chứng từ tự lập (không phải chứng từ hệ thống như bảng lương từ HRM) đã ghi sổ, có dòng Nợ 334x / Có TK
+    /// tạm ứng, chưa huỷ (không phải bút toán huỷ, chưa có bút toán huỷ) — gồm chứng từ trừ lương của giấy thanh toán tạm ứng và phiếu kế toán ghi tay.
+    /// </summary>
+    internal static async Task<List<PayrollDeductionDoc>> PayrollDocsAsync(IDbConnection conn, int companyId, string account, DateTime from, DateTime to)
+        => (await conn.QueryAsync<PayrollDeductionDoc>("""
+            select p.id as "PartnerId", p.code as "Code", p.name as "Name", v.id as "VoucherId", v.voucher_no as "VoucherNo",
+                   v.posting_date::timestamp as "Date", sum(l.amount_vnd) as "Amount", min(coalesce(l.description, v.description)) as "Description"
+            from vouchers v
+            join voucher_lines l on l.voucher_id = v.id
+            join partners p on p.id = coalesce(l.partner_id, v.partner_id)
+            where v.company_id = @companyId and v.status = 'posted' and v.voucher_type <> all(@system)
+              and l.debit_account like '334%' and l.credit_account like @acc
+              and v.posting_date between @from::date and @to::date
+              and v.reversal_of is null and not exists(select 1 from vouchers r where r.reversal_of = v.id)
+            group by p.id, p.code, p.name, v.id, v.voucher_no, v.posting_date
+            """, new { companyId, acc = account + "%", from, to, system = VoucherTypes.All.Where(t => t.System).Select(t => t.Code).ToArray() })).ToList();
 
     /// <summary>Số liệu in giấy thanh toán: khoản tạm ứng theo bản chụp lúc lập, số đã chi theo dòng phiếu kế toán hiện tại (Có TK tạm ứng).</summary>
     internal static async Task<AdvanceSettlementDoc> PrintDocAsync(IDbConnection conn, int companyId, long id)

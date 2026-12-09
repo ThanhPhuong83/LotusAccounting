@@ -230,6 +230,16 @@ public static class PayrollEndpoints
 
     private sealed record KeyRow(int CompanyId, int? CreatedBy);
 
+    /// <summary>Đơn vị của khoá API tích hợp (header X-Api-Key, phạm vi payroll); null = thiếu / sai / đã thu hồi. Ghi lần dùng cuối.</summary>
+    internal static async Task<int?> ApiKeyCompanyAsync(HttpContext ctx, IDbConnection conn)
+    {
+        var key = ctx.Request.Headers["X-Api-Key"].ToString();
+        if (key.Length < 20) return null;
+        return await conn.QuerySingleOrDefaultAsync<int?>("""
+            update api_keys set last_used = now() where key_hash = @hash and is_active and 'payroll' = any(scopes) returning company_id
+            """, new { hash = Hash(key) });
+    }
+
     internal static string Hash(string key) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))).ToLowerInvariant();
 
     private static string PlainLower(string s) => string.Concat(s.Normalize(NormalizationForm.FormD)

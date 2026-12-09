@@ -1,3 +1,4 @@
+using ClosedXML.Excel;
 using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
 using UglyToad.PdfPig;
@@ -205,5 +206,40 @@ public class AdvanceTests
         var ex = Assert.Throws<ErpException>(() => AdvanceRules.Plan("141", 7, [Adv("PC1", 5_000_000, id: 11)], [e], AdvanceDiff.Keep));
         Assert.StartsWith("Dòng 1:", ex.Message);
         Assert.Contains(message, ex.Message);
+    }
+
+    private static PayrollDeductionDoc Ded(int pid, string code, string no, int day, decimal amount)
+        => new(pid, code, $"NV {code}", day, no, D(2026, 3, day), amount, null);
+
+    [Fact]
+    public void Payroll_deductions_group_by_employee_for_hrm()
+    {
+        var rows = AdvancePayroll.Rows([Ded(2, "NV02", "PK26030009", 20, 700_000), Ded(1, "NV01", "PK26030005", 15, 1_000_000),
+            Ded(2, "NV02", "PK26030003", 10, 300_000), Ded(3, "NV03", "PK26030011", 25, 0)], 2026, 3);
+        Assert.Equal(["NV01", "NV02"], rows.Select(r => r.Code));             // NV03 tổng 0: bỏ
+        Assert.Equal(1_000_000, rows[1].Amount);
+        Assert.Equal("Hoàn ứng tạm ứng 03/2026: PK26030003, PK26030009", rows[1].Remark);
+        Assert.Equal((D(2026, 2, 1), D(2026, 2, 28)), AdvancePayroll.Month(2026, 2));
+        Assert.Throws<ErpException>(() => AdvancePayroll.Month(2026, 13));
+        Assert.Throws<ErpException>(() => AdvancePayroll.DeductionCode("  "));
+        Assert.Equal("HU", AdvancePayroll.DeductionCode(" HU "));
+    }
+
+    [Fact]
+    public void Hrm_workbook_matches_deduction_import_template()
+    {
+        var rows = AdvancePayroll.Rows([Ded(1, "NV01", "PK26030005", 15, 1_250_000), Ded(2, "NV02", "PK26030009", 20, 700_000)], 2026, 3);
+        using var wb = new XLWorkbook(new MemoryStream(AdvancePayroll.HrmWorkbook(rows, 2026, 3, "HU", "Hoàn ứng tạm ứng", "Cty A")));
+        var ws = wb.Worksheets.First();
+        Assert.Equal(AdvancePayroll.HrmHeaders, Enumerable.Range(1, 10).Select(c => ws.Cell(3, c).GetString()));
+        Assert.Equal("NV01", ws.Cell(4, 1).GetString());
+        Assert.Equal("HU", ws.Cell(4, 5).GetString());
+        Assert.Equal("Hoàn ứng tạm ứng", ws.Cell(4, 6).GetString());
+        Assert.Equal(1_250_000m, ws.Cell(4, 7).GetValue<decimal>());
+        Assert.Equal(D(2026, 3, 1), ws.Cell(4, 8).GetDateTime());
+        Assert.Equal(D(2026, 3, 31), ws.Cell(4, 9).GetDateTime());
+        Assert.Equal("NV02", ws.Cell(5, 1).GetString());
+        Assert.True(ws.Cell(6, 1).IsEmpty());                                   // không có dòng tổng dưới dữ liệu (HRM đọc là dòng nhân viên)
+        Assert.Contains("1.950.000", ws.Cell(2, 1).GetString());
     }
 }

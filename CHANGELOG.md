@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-09 — Tạm ứng: chuyển khoản trừ lương sang bảng lương HRM
+- Màn **Theo dõi tạm ứng, hoàn ứng** thêm nút **Trừ lương → HRM**: chọn tháng lương, xem các khoản trừ lương hoàn ứng (Nợ 334 / Có 141 — từ giấy thanh toán
+  tạm ứng hoặc phiếu kế toán) gộp theo nhân viên, tải **tệp gán khấu trừ** đúng mẫu nhập Excel của HRM (Thiết lập lương › Gán khấu trừ). Nhập mã khoản khấu trừ
+  theo danh mục khấu trừ của HRM (ví dụ "Hoàn ứng tạm ứng"), phần mềm nhớ cho lần sau. Có thêm chứng từ thì xuất lại cả tháng — HRM ghi đè, không cộng trùng.
+- Chứng từ đã huỷ (bút toán huỷ), chứng từ nháp, bảng lương nhận từ HRM không tính vào khoản trừ.
+- API cho HRM tự lấy khoản trừ lương của tháng bằng khoá tích hợp (cùng khoá gửi bảng lương).
+
 ## 2026-12-09 — Thuế GTGT: hoá đơn riêng của từng dòng thuế
 - **Giấy thanh toán tạm ứng**: khoản chi có thuế GTGT nhập luôn ký hiệu, số, ngày hoá đơn và tên + mã số thuế người bán (gõ tên có trong danh mục thì tự điền
   MST). Bảng kê hoá đơn mua vào, tờ khai 01/GTGT kê đúng từng người bán thay vì tên nhân viên tạm ứng.

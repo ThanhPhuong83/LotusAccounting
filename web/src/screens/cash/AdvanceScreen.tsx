@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { CalendarClock, FilePlus2, FileText, HandCoins, Mail, Play, Plus, Printer, ReceiptText, Send, Trash2, Undo2 } from 'lucide-react';
+import { CalendarClock, FileDown, FilePlus2, FileText, HandCoins, Mail, Play, Plus, Printer, ReceiptText, Send, Trash2, Undo2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
-import { del, errorText, get, openPdf, post } from '../../lib/api';
+import { del, download, errorText, get, openPdf, post } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
@@ -60,6 +60,7 @@ export function AdvanceScreen() {
   const [sel, setSel] = useState<Row | null>(null);
   const [tab, setTab] = useState<'docs' | 'settlements'>('docs');
   const [settle, setSettle] = useState<{ row: Row; mode: 'expense' | 'recover' } | null>(null);
+  const [hrm, setHrm] = useState(false);
   const [remind, setRemind] = useState<Row | null>(null);
   const [due, setDue] = useState<Doc | null>(null);
   const [pick, setPick] = useState(false);
@@ -165,6 +166,8 @@ export function AdvanceScreen() {
           onClick={() => (sel ? setSettle({ row: sel, mode: 'expense' }) : setPick(true))}><ReceiptText size={14} /> Thanh toán tạm ứng</button>
         <button className="btn" disabled={!sel || !canPost || Number(sel.open) <= 0} onClick={() => sel && setSettle({ row: sel, mode: 'recover' })}><Undo2 size={14} /> Thu hồi / trừ lương</button>
         <button className="btn" disabled={!sel || Number(sel.overdue) <= 0} onClick={() => sel && setRemind(sel)}><Mail size={14} /> Nhắc hoàn ứng</button>
+        <button className="btn" title="Khoản trừ lương hoàn ứng (Nợ 334 / Có 141) trong tháng — xuất tệp gán khấu trừ để nhập vào bảng lương HRM"
+          onClick={() => setHrm(true)}><FileDown size={14} /> Trừ lương → HRM</button>
       </div>
       <div className="split-top">
         <div className="report-head">
@@ -214,6 +217,7 @@ export function AdvanceScreen() {
       )}
       {remind && date && <AdvanceReminderDialog row={remind} date={date} onClose={() => { setRemind(null); run(); }} />}
       {pick && <PickEmployeeDialog onClose={() => setPick(false)} onPick={(row) => { setPick(false); setSettle({ row, mode: 'expense' }); }} />}
+      {hrm && <HrmDeductionDialog date={date ?? isoToday()} onClose={() => setHrm(false)} />}
       {due && <DueDialog doc={due} defaultDays={data?.advance_days ?? 30} onClose={() => setDue(null)} onDone={() => { setDue(null); run(); }} />}
     </div>
   );
@@ -529,6 +533,80 @@ function AdvanceReminderDialog({ row, date, onClose }: { row: Row; date: string;
           ))}</tbody>
         </table>
       )}
+    </Dialog>
+  );
+}
+
+type HrmRow = {
+  partner_id: number; partner_code: string; partner_name: string; amount: number; remark: string;
+  docs: { voucher_id: number; voucher_no: string; date: string; amount: number; description: string | null }[];
+};
+const HRM_CODE_KEY = 'erp.advance.hrmDeduction';
+
+/**
+ * Trừ lương hoàn ứng → HRM: khoản Nợ 334 / Có 141 đã ghi sổ trong tháng, gộp theo nhân viên; tải tệp "gán khấu trừ" đúng mẫu nhập của HRM
+ * (mã khấu trừ theo danh mục khấu trừ HRM, nhớ lần trước). Xuất lại cả tháng không cộng trùng — HRM ghi đè theo nhân viên + mã + từ ngày.
+ */
+function HrmDeductionDialog({ date, onClose }: { date: string; onClose: () => void }) {
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(HRM_CODE_KEY) ?? '{}') as { code?: string; name?: string }; } catch { return {}; } })();
+  const [month, setMonth] = useState(date.slice(0, 7));
+  const [code, setCode] = useState(saved.code ?? '');
+  const [name, setName] = useState(saved.name ?? 'Hoàn ứng tạm ứng');
+  const [data, setData] = useState<{ total: number; rows: HrmRow[] } | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [y, m] = month.split('-').map(Number);
+
+  useEffect(() => {
+    if (!y || !m) return;
+    setData(null);
+    setErr('');
+    get<{ total: number; rows: HrmRow[] }>('/advances/payroll-deductions', { year: y, month: m }).then(setData, (e) => setErr(errorText(e)));
+  }, [y, m]);
+
+  async function exportFile() {
+    setErr('');
+    setBusy(true);
+    try {
+      localStorage.setItem(HRM_CODE_KEY, JSON.stringify({ code: code.trim(), name: name.trim() }));
+      await download(`/advances/payroll-deductions/xlsx?${new URLSearchParams({ year: String(y), month: String(m), deductionCode: code.trim(), deductionName: name.trim() })}`,
+        `Gan_khau_tru_hoan_ung_${month}.xlsx`);
+      toast('Đã tải tệp — nhập ở HRM: Thiết lập lương › Gán khấu trừ › Nhập Excel.');
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title="Trừ lương hoàn ứng → bảng lương HRM" onClose={onClose} width={880}
+      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">
+        Mã nhân viên HRM = mã đối tượng nhân viên ở ERP. Xuất lại cả tháng khi có thêm chứng từ: HRM ghi đè, không cộng trùng.</span>}
+        <button className="btn" onClick={onClose}>Đóng</button>
+        <button className="btn btn-primary" disabled={busy || !code.trim() || !data?.rows.length} onClick={exportFile}><FileDown size={14} /> Tải tệp gán khấu trừ</button></>}>
+      <div className="form-grid">
+        <label className="fld"><span>Tháng lương</span><input className="inp" type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></label>
+        <label className="fld"><span>Mã khấu trừ (danh mục HRM) *</span><input className="inp" value={code} maxLength={50} placeholder="VD: HOANUNG" onChange={(e) => setCode(e.target.value)} /></label>
+        <label className="fld span2"><span>Tên khấu trừ</span><input className="inp" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></label>
+      </div>
+      <table className="plain-table" style={{ marginTop: 8 }}>
+        <thead><tr><th>Mã NV</th><th>Họ tên</th><th>Chứng từ trừ lương</th><th className="num">Số tiền</th></tr></thead>
+        <tbody>
+          {data === null && !err && <tr><td colSpan={4} className="muted">Đang tải…</td></tr>}
+          {data?.rows.length === 0 && <tr><td colSpan={4} className="muted">Tháng này không có khoản trừ lương hoàn ứng nào (Nợ 334 / Có 141) đã ghi sổ.</td></tr>}
+          {data?.rows.map((r) => (
+            <tr key={r.partner_id}>
+              <td>{r.partner_code}</td><td>{r.partner_name}</td>
+              <td>{r.docs.map((d, k) => (
+                <span key={d.voucher_id}>{k > 0 && ', '}<a className="link" onClick={() => openVoucher('PK', d.voucher_id)}>{d.voucher_no}</a> ({fmtDate(d.date)}: {fmtMoney(d.amount)})</span>
+              ))}</td>
+              <td className="num">{fmtMoney(r.amount)}</td>
+            </tr>
+          ))}
+          {!!data?.rows.length && <tr><td colSpan={3}><b>Cộng {data.rows.length} nhân viên</b></td><td className="num"><b>{fmtMoney(data.total)}</b></td></tr>}
+        </tbody>
+      </table>
     </Dialog>
   );
 }

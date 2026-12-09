@@ -138,6 +138,10 @@
   (tên + MST theo dòng khi có tên), không thì theo đầu chứng từ. Trùng hoá đơn (MST + số bỏ 0 đầu + ký hiệu, cùng phía; đầu vào so cả MH của NCC
   cùng MST) chặn ở `VoucherService.EnsureLineInvoicesUnique` (bỏ qua chứng từ đã có bút toán huỷ). Bút toán huỷ (`reversal_of`) kê âm dòng thuế
   của chứng từ gốc ở kỳ của nó. Giấy thanh toán tạm ứng: hoá đơn ghi ở dòng thuế (vế 141 vẫn theo nhân viên).
+- **Trừ lương hoàn ứng → HRM**: `AdvanceEndpoints.PayrollDocsAsync` = dòng Nợ 334x / Có 141x của chứng từ KHÔNG phải hệ thống (bỏ LG / NS từ HRM để
+  không vòng ngược), đã ghi sổ, chưa huỷ; `AdvancePayroll.Rows` gộp theo nhân viên × tháng; tệp `HrmWorkbook` đúng mẫu "gán khấu trừ" HRM
+  (đầu cột dòng 3, dữ liệu từ dòng 4, KHÔNG có dòng tổng phía dưới, Từ / Đến ngày = đầu / cuối tháng — HRM upsert theo NV + mã khấu trừ + từ ngày nên
+  xuất lại không cộng trùng). Mã NV HRM = mã đối tượng nhân viên ERP. API `GET /api/integrations/payroll-deductions` dùng `PayrollEndpoints.ApiKeyCompanyAsync`.
 
 ## Phần còn lại đợt 3 (08/12/2026)
 - **Giá thành theo vụ việc**: `PeriodEndRules.CostPools` thuần; chi phí chung (job null hoặc vụ việc không tính) phân bổ với

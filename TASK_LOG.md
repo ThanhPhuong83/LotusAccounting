@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP-ADVANCE-NEXT (b): trừ lương hoàn ứng → bảng lương HRM
+- Đọc (không sửa) repo HRM: HRM đã có nhập Excel "gán khấu trừ" (Mã NV, Mã khấu trừ, Số tiền, Từ ngày, Đến ngày, Ghi chú; upsert theo NV + mã + từ ngày)
+  → ERP xuất đúng mẫu đó, không cần đổi HRM.
+- `Domain/AdvancePayroll.cs` (mới): PayrollDeductionDoc / Row, Month, Rows (gộp theo nhân viên, ghi chú số chứng từ), DeductionCode, HrmWorkbook (ClosedXML).
+- `AdvanceEndpoints`: `GET /advances/payroll-deductions?year&month`, `GET /advances/payroll-deductions/xlsx?…&deductionCode&deductionName` (nhật ký
+  "export-hrm"), `GET /integrations/payroll-deductions` (X-Api-Key phạm vi payroll); PayrollDocsAsync lấy Nợ 334x / Có 141x của chứng từ tự lập đã ghi sổ,
+  chưa huỷ. `PayrollEndpoints.ApiKeyCompanyAsync` (dùng chung kiểm khoá).
+- Web: màn Theo dõi tạm ứng thêm nút "Trừ lương → HRM" — hộp chọn tháng, mã / tên khấu trừ HRM (nhớ lần trước), danh sách nhân viên + chứng từ, tải tệp.
+- Kiểm thử: `dotnet test` 392/392 (+2 AdvanceTests: gộp, tệp đúng mẫu HRM); `npx tsc -b` sạch. t086 (≈20 kiểm tra): giấy thanh toán trừ lương + phiếu kế toán tay,
+  bỏ chứng từ đã huỷ / nháp, tách tháng, tệp Excel (đầu cột, mã, số tiền, ô ngày, không dòng tổng), lỗi thiếu mã / tháng trống / tháng sai, nhật ký, API
+  không khoá / khoá sai / đúng. Chạy lại t083 đạt. Ảnh `w88-hrm.png` (tests/live/ui/erp-088-shot.js). Đã dọn.
+
 ## 2026-12-09 — Claude — ERP-ADVANCE-NEXT (a): hoá đơn riêng của dòng thuế GTGT (067)
 - Migration `067_voucher_line_invoice.sql`: voucher_lines.invoice_series / invoice_no / invoice_date / invoice_partner_name / invoice_tax_code
   + chỉ mục (invoice_tax_code, invoice_no).
