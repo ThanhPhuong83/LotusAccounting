@@ -763,3 +763,63 @@ td.cell-done { background: var(--ok-bg) !important; }
 .todo-main small { color: var(--muted-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .todo-amount { font-weight: 600; white-space: nowrap; }
 .todo-clear { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 8px; background: var(--ok-bg); color: var(--ok); }
+
+/* ---- Menu trái (09/12): thanh cuộn mảnh có núm kéo, "Truy cập gần đây" thu / mở màu riêng, nhóm nhiều cấp thu / mở ---- */
+:root { --recent-bg: #fbf5e6; --recent-line: #ead9ab; --recent-fg: #6b4b10; --recent-ico: #b5821c; --recent-title: #8a5d07; --recent-hover: #f5e8c8; }
+:root[data-theme='dark'] { --recent-bg: rgba(212, 165, 55, 0.08); --recent-line: rgba(212, 165, 55, 0.26); --recent-fg: #ead193;
+  --recent-ico: #d4a537; --recent-title: #e2bb5f; --recent-hover: rgba(212, 165, 55, 0.16); }
+.rail { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.22) transparent; }
+
+.tscroll { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tscroll-view { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.tscroll-view::-webkit-scrollbar { display: none; }
+.tscroll-track { position: absolute; top: 0; bottom: 0; right: 1px; width: 22px; cursor: pointer; z-index: 2; touch-action: none; }
+.tscroll-line { position: absolute; top: 6px; bottom: 6px; left: 50%; width: 1px; transform: translateX(-50%);
+  background: color-mix(in srgb, var(--primary) 26%, transparent); }
+.tscroll-fill { position: absolute; left: 50%; width: 2px; transform: translateX(-50%); border-radius: 1px; background: var(--primary); }
+.tscroll-knob { position: absolute; left: 50%; width: 22px; height: 22px; margin-left: -11px; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center; font-size: 10.5px; font-weight: 800; line-height: 1; color: #fff; cursor: grab; touch-action: none;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--primary) 50%, #ffffff), var(--primary) 58%, var(--primary-dark));
+  box-shadow: 0 0 0 2px var(--panel), 0 2px 6px rgba(0, 0, 0, 0.28); transition: transform 0.12s ease; }
+.tscroll-knob:hover { transform: scale(1.12); }
+.tscroll-knob:active { cursor: grabbing; transform: scale(1.04); }
+.tscroll-knob:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.side-body { padding: 6px 25px 16px 0; }
+@media (min-width: 1101px) { .side { width: 284px; } }
+.side-group { padding: 2px 0 4px; }
+.side-group-title { width: 100%; border: 0; font-family: inherit; cursor: pointer; text-align: left; align-items: center; }
+.side-group-title:hover { background: color-mix(in srgb, var(--primary) 16%, var(--panel)); }
+.side-chev { flex: none; color: var(--primary); transition: transform 0.15s ease; }
+[aria-expanded='true'] > .side-chev { transform: rotate(90deg); }
+.side-chev-down { flex: none; transition: transform 0.15s ease; }
+[aria-expanded='false'] > .side-chev-down { transform: rotate(-90deg); }
+.side-count { flex: none; min-width: 18px; padding: 1px 5px; border-radius: 9px; font-size: 10px; font-weight: 700; letter-spacing: 0;
+  text-align: center; background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary-dark); }
+
+/* Cấp 2 – 3: thụt vào, có đường dẫn cây */
+.side-tree { position: relative; margin: 0 0 2px 20px; padding-left: 7px; border-left: 1px solid color-mix(in srgb, var(--primary) 22%, var(--border)); }
+.side-tree .side-link { margin: 1px 0; position: relative; }
+.side-tree .side-link::before, .side-sub-title::before { content: ''; position: absolute; left: -7px; top: 50%; width: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--primary) 22%, var(--border)); }
+.side-tree .side-link a { padding: 5px 6px; }
+.side-sub { position: relative; }
+.side-sub-title { position: relative; display: flex; align-items: center; gap: 5px; width: 100%; margin: 3px 0 1px; padding: 5px 6px;
+  border: 0; border-radius: 6px; background: none; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; text-align: left;
+  color: var(--primary-dark); }
+.side-sub-title:hover { background: var(--row-hover); }
+.side-sub-title .side-count { background: transparent; color: var(--muted); }
+.side-tree-2 { margin-left: 12px; }
+.side-tree-2 .side-link a { font-size: 12.5px; }
+
+/* Truy cập gần đây: thẻ màu vàng đồng, thu / mở */
+.side-recent { margin: 4px 0 8px 8px; border: 1px solid var(--recent-line); border-radius: 8px; background: var(--recent-bg); overflow: hidden; }
+.side-recent .side-group-title { margin: 0; background: transparent; box-shadow: none; color: var(--recent-title); }
+.side-recent .side-group-title:hover { background: var(--recent-hover); }
+.side-recent .side-count { background: var(--recent-line); color: var(--recent-title); }
+.side-recent .side-link { margin: 1px 4px; }
+.side-recent .side-link a { color: var(--recent-fg); }
+.side-recent .side-ico, .side-recent .side-link:hover .side-ico { color: var(--recent-ico); }
+.side-recent .side-link:hover { background: var(--recent-hover); }
+.side-recent .side-text small { color: color-mix(in srgb, var(--recent-fg) 62%, transparent); }
+.side-recent:not(.is-closed) { padding-bottom: 4px; }

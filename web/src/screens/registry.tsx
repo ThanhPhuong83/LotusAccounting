@@ -305,6 +305,29 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sys/backup', title: 'Sao lưu dữ liệu đơn vị', module: 'sys', group: 'Dữ liệu', perm: 'sys.admin', keywords: 'xuat excel toan bo du lieu luu tru', render: () => <BackupScreen /> },
 ];
 
+/**
+ * Nhóm cấp 2 trong menu trái (nhóm lớn tách nhỏ): mã chức năng → tên nhóm con. Chức năng không có ở đây nằm thẳng dưới nhóm cấp 1.
+ * Thứ tự nhóm con theo chức năng đầu tiên của nhóm trong SCREENS.
+ */
+export const SUBGROUP: Record<string, string> = {
+  'gl/summary-partner': 'Tổng hợp phát sinh', 'gl/summary-job': 'Tổng hợp phát sinh', 'gl/summary-sub': 'Tổng hợp phát sinh',
+  'gl/contra-summary': 'Tổng hợp phát sinh', 'gl/account-balances': 'Số dư, bảng kê', 'gl/register': 'Số dư, bảng kê',
+  'gl/trial-balance': 'Số liệu tổng hợp', 'gl/fs-combined': 'Số liệu tổng hợp',
+  'gl/fs-b01': 'Bộ báo cáo tài chính', 'gl/fs-b02': 'Bộ báo cáo tài chính', 'gl/fs-b03': 'Bộ báo cáo tài chính',
+  'gl/fs-b03i': 'Bộ báo cáo tài chính', 'gl/fs-b09': 'Bộ báo cáo tài chính',
+  'gl/pl-by-job': 'Phân tích', 'gl/ratios': 'Phân tích',
+  'cash/requests': 'Thu, chi', 'cash/advances': 'Thu, chi', 'cash/receipt-from-invoices': 'Thu, chi', 'cash/payment-from-invoices': 'Thu, chi',
+  'cash/print-batch': 'Thu, chi', 'cash/voucher-import': 'Thu, chi',
+  'cash/bank-reconcile': 'Quỹ, ngân hàng', 'cash/cash-count': 'Quỹ, ngân hàng', 'cash/bank-confirm': 'Quỹ, ngân hàng',
+  'cash/balances': 'Tiền', 'cash/forecast': 'Tiền', 'cash/loans': 'Tiền vay', 'cash/loan-schedule': 'Tiền vay',
+  'ar/balances': 'Công nợ', 'ar/ledger': 'Công nợ', 'ar/aging': 'Công nợ', 'ar/invoice-payments': 'Công nợ',
+  'ar/credit': 'Kiểm soát, nhắc nợ', 'ar/confirmations': 'Kiểm soát, nhắc nợ', 'ar/reminders': 'Kiểm soát, nhắc nợ',
+  'tax/vat-out': 'Bảng kê, tờ khai', 'tax/vat-in': 'Bảng kê, tờ khai', 'tax/vat-return': 'Bảng kê, tờ khai', 'tax/vat-reduction': 'Bảng kê, tờ khai',
+  'tax/vat-reconcile': 'Đối chiếu, kiểm soát', 'tax/noncash': 'Đối chiếu, kiểm soát',
+  'sys/companies': 'Đơn vị, cấu hình', 'sys/settings': 'Đơn vị, cấu hình', 'sys/mail': 'Đơn vị, cấu hình',
+  'sys/users': 'Người dùng, bảo mật', 'sys/roles': 'Người dùng, bảo mật', 'sys/api-keys': 'Người dùng, bảo mật', 'sys/audit': 'Người dùng, bảo mật',
+};
+
 export function screenByKey(key: string) {
   return SCREENS.find((s) => s.key === key);
 }

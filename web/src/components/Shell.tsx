@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Building, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, KeyRound, ListChecks, LogOut, Search, Star } from 'lucide-react';
+import { Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, KeyRound, ListChecks, LogOut, Search, Star } from 'lucide-react';
 import { errorText, get, put } from '../lib/api';
 import { toast } from './ui';
-import { MODULES, SCREENS, moduleOf, screenByKey, type ModuleKey, type ScreenDef } from '../screens/registry';
+import { MODULES, SCREENS, SUBGROUP, moduleOf, screenByKey, type ModuleKey, type ScreenDef } from '../screens/registry';
 import { can, getSession, setSession, currentCompany } from '../lib/session';
 import { invalidate } from '../lib/catalog';
 import { CommandPalette } from './CommandPalette';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
 import { SKINS, setSkinPref, setThemePref, skinPref, themePref, type ThemePref } from '../lib/theme';
 import { screenIcon } from '../lib/screenIcons';
+import { ThinScroll } from './ThinScroll';
 
 /* ---------- Hay dùng & truy cập gần đây (lưu trên máy) ---------- */
 const FAV_KEY = 'erp.fav';
@@ -50,6 +51,40 @@ function pushRecent(key: string) {
   localStorage.setItem(RECENT_KEY, JSON.stringify(r));
 }
 
+/* ---------- Nhóm menu trái đang thu gọn (lưu trên máy): "phân hệ|nhóm" và "phân hệ|nhóm|nhóm con" ---------- */
+const CLOSED_KEY = 'erp.side.closed';
+const RECENT_OPEN_KEY = 'erp.side.recent';
+function getClosed(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(CLOSED_KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+}
+
+type SideNode = { kind: 'link'; s: ScreenDef } | { kind: 'sub'; name: string; items: ScreenDef[] };
+
+/** Cây một nhóm: chức năng không có nhóm con nằm thẳng dưới nhóm; nhóm con đặt ở vị trí chức năng đầu tiên của nó. */
+function sideTree(list: ScreenDef[], withSubs: boolean): SideNode[] {
+  const out: SideNode[] = [];
+  const subs = new Map<string, ScreenDef[]>();
+  for (const s of list) {
+    const sub = withSubs ? SUBGROUP[s.key] : undefined;
+    if (!sub) {
+      out.push({ kind: 'link', s });
+      continue;
+    }
+    let items = subs.get(sub);
+    if (!items) {
+      items = [];
+      subs.set(sub, items);
+      out.push({ kind: 'sub', name: sub, items });
+    }
+    items.push(s);
+  }
+  return out;
+}
+
 export function navigate(key: string) {
   window.location.hash = '#/' + key;
 }
@@ -63,6 +98,8 @@ export function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('erp.side') === '0');
   const [companyVer, setCompanyVer] = useState(0);
+  const [closed, setClosed] = useState<string[]>(getClosed);
+  const [recentOpen, setRecentOpen] = useState(() => localStorage.getItem(RECENT_OPEN_KEY) !== '0');
   const favs = useFavs();
   const screens = useMemo(visibleScreens, []);
 
@@ -95,11 +132,25 @@ export function Shell() {
   }, []);
 
   useEffect(() => localStorage.setItem('erp.side', collapsed ? '0' : '1'), [collapsed]);
+  useEffect(() => localStorage.setItem(CLOSED_KEY, JSON.stringify(closed)), [closed]);
+  useEffect(() => localStorage.setItem(RECENT_OPEN_KEY, recentOpen ? '1' : '0'), [recentOpen]);
+  // Mở sẵn nhóm / nhóm con chứa chức năng đang xem (vd mở từ ô tìm hay "Truy cập gần đây").
+  useEffect(() => {
+    if (!screen) return;
+    const g = `${screen.module}|${screen.group}`;
+    const sub = SUBGROUP[screen.key];
+    setClosed((c) => (c.includes(g) || (sub && c.includes(`${g}|${sub}`)) ? c.filter((k) => k !== g && k !== `${g}|${sub}`) : c));
+  }, [screen?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mod = moduleOf(module);
   const sideScreens = module === 'fav' ? screens.filter((s) => favs.includes(s.key)) : screens.filter((s) => s.module === module);
   const groups = groupBy(sideScreens, (s) => (module === 'fav' ? moduleOf(s.module).title : s.group));
   const recent = getRecent().map(screenByKey).filter((s): s is ScreenDef => !!s && screens.includes(s)).slice(0, 5);
+  const groupKeys = groups.map(([g]) => `${module}|${g}`);
+  const anyOpen = groupKeys.some((k) => !closed.includes(k));
+  const toggleKey = (k: string) => setClosed((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
+  const setAllGroups = (close: boolean) =>
+    setClosed((c) => (close ? [...new Set([...c, ...groupKeys])] : c.filter((k) => !groupKeys.includes(k))));
 
   function pickModule(m: ModuleKey) {
     setModule(m);
@@ -131,7 +182,13 @@ export function Shell() {
         {!collapsed && (
           <aside className="side">
             <div className="side-head">
-              <span>{mod.title}</span>
+              <span className="grow">{mod.title}</span>
+              {!mod.soon && groups.length > 1 && (
+                <button className="icon-btn" onClick={() => setAllGroups(anyOpen)} title={anyOpen ? 'Thu gọn các nhóm' : 'Mở tất cả các nhóm'}
+                  aria-label={anyOpen ? 'Thu gọn các nhóm' : 'Mở tất cả các nhóm'}>
+                  {anyOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}
+                </button>
+              )}
               <button className="icon-btn" onClick={() => setCollapsed(true)} title="Thu gọn" aria-label="Thu gọn menu">
                 <ChevronLeft size={16} />
               </button>
@@ -143,11 +200,17 @@ export function Shell() {
                 <p className="muted">Lõi kế toán (Tổng hợp, Tiền, Phải thu, Phải trả) đã dùng được.</p>
               </div>
             ) : (
-              <div className="side-body">
+              <ThinScroll className="side-scroll" viewClassName="side-body" label="Kéo để cuộn menu" mark="S">
                 {module !== 'fav' && recent.length > 0 && (
-                  <div className="side-group">
-                    <div className="side-group-title"><Clock size={12} /> Truy cập gần đây</div>
-                    {recent.map((s) => (
+                  <div className={'side-recent' + (recentOpen ? '' : ' is-closed')}>
+                    <button className="side-group-title side-recent-toggle" onClick={() => setRecentOpen((o) => !o)} aria-expanded={recentOpen}
+                      title={recentOpen ? 'Thu gọn' : 'Mở ra'}>
+                      <Clock size={12} />
+                      <span className="grow">Truy cập gần đây</span>
+                      {!recentOpen && <span className="side-count">{recent.length}</span>}
+                      <ChevronDown size={14} className="side-chev-down" />
+                    </button>
+                    {recentOpen && recent.map((s) => (
                       <SideLink key={'r' + s.key} s={s} active={false} fav={favs.includes(s.key)} sub={moduleOf(s.module).title} />
                     ))}
                   </div>
@@ -155,15 +218,46 @@ export function Shell() {
                 {module === 'fav' && sideScreens.length === 0 && (
                   <p className="side-hint">Bấm ngôi sao ☆ cạnh một chức năng (hoặc trong ô tìm Ctrl+K) để ghim vào đây.</p>
                 )}
-                {groups.map(([g, list]) => (
-                  <div className="side-group" key={g}>
-                    <div className="side-group-title">{g}</div>
-                    {list.map((s) => (
-                      <SideLink key={s.key} s={s} active={s.key === screen.key} fav={favs.includes(s.key)} />
-                    ))}
-                  </div>
-                ))}
-              </div>
+                {groups.map(([g, list]) => {
+                  const gk = `${module}|${g}`;
+                  const open = !closed.includes(gk);
+                  return (
+                    <div className="side-group" key={g}>
+                      <button className="side-group-title" onClick={() => toggleKey(gk)} aria-expanded={open}>
+                        <ChevronRight size={13} className="side-chev" />
+                        <span className="grow">{g}</span>
+                        <span className="side-count">{list.length}</span>
+                      </button>
+                      {open && (
+                        <div className="side-tree">
+                          {sideTree(list, module !== 'fav').map((n) => {
+                            if (n.kind === 'link')
+                              return <SideLink key={n.s.key} s={n.s} active={n.s.key === screen.key} fav={favs.includes(n.s.key)} />;
+                            const sk = `${gk}|${n.name}`;
+                            const subOpen = !closed.includes(sk);
+                            return (
+                              <div className="side-sub" key={sk}>
+                                <button className="side-sub-title side-sub-toggle" onClick={() => toggleKey(sk)} aria-expanded={subOpen}>
+                                  <ChevronRight size={12} className="side-chev" />
+                                  <span className="grow">{n.name}</span>
+                                  <span className="side-count">{n.items.length}</span>
+                                </button>
+                                {subOpen && (
+                                  <div className="side-tree side-tree-2">
+                                    {n.items.map((s) => (
+                                      <SideLink key={s.key} s={s} active={s.key === screen.key} fav={favs.includes(s.key)} />
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </ThinScroll>
             )}
           </aside>
         )}

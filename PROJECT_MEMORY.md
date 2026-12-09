@@ -410,3 +410,9 @@
   nên chạy lại không trích trùng. Tỷ lệ 180 / 365 / 730 / 1095 ngày (6 tháng ≈ 180 ngày).
 - Hoá đơn đầu kỳ phải có ngày ≤ ngày bắt đầu dùng phần mềm, nếu không cả tệp nhập bị từ chối (gặp khi viết kịch bản thử).
 
+
+## Menu trái (09/12/2026)
+- Chức năng mới: thêm vào `SCREENS` (registry.tsx) với `group` = nhóm cấp 1; muốn đặt vào nhóm con cấp 2 thì thêm mã vào `SUBGROUP`
+  (chỉ tách nhóm từ ~6 chức năng). Thứ tự nhóm / nhóm con theo chức năng đầu tiên trong SCREENS.
+- Vùng cuộn dọc dài trong khung giao diện dùng `components/ThinScroll` (vạch mảnh + núm kéo) thay thanh cuộn hệ thống. localStorage:
+  `erp.side.closed` (nhóm thu gọn "phân hệ|nhóm[|nhóm con]"), `erp.side.recent` (gần đây mở / thu).

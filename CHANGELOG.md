@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-09 — Menu bên trái gọn hơn
+- Thanh cuộn của menu chỉ còn một vạch kẻ mảnh với nút tròn: kéo nút để cuộn nhanh, bấm lên vạch để nhảy tới vị trí; lăn chuột vẫn cuộn như cũ.
+- **Truy cập gần đây** có màu riêng (vàng đồng) và nút thu / mở — phần mềm nhớ lựa chọn.
+- Các nhóm chức năng (Chứng từ, Nghiệp vụ, Sổ sách, Báo cáo…) bấm để thu / mở, có số chức năng; nhóm nhiều chức năng chia thêm nhóm con
+  (ví dụ Tổng hợp › Báo cáo tài chính › Bộ báo cáo tài chính / Phân tích; Tiền › Nghiệp vụ › Thu, chi / Quỹ, ngân hàng), các cấp thụt vào có đường dẫn.
+  Nút ở đầu menu thu gọn hoặc mở tất cả các nhóm; nhóm chứa chức năng đang mở tự mở ra.
+
 ## 2026-12-09 — Tạm ứng: chuyển khoản trừ lương sang bảng lương HRM
 - Màn **Theo dõi tạm ứng, hoàn ứng** thêm nút **Trừ lương → HRM**: chọn tháng lương, xem các khoản trừ lương hoàn ứng (Nợ 334 / Có 141 — từ giấy thanh toán
   tạm ứng hoặc phiếu kế toán) gộp theo nhân viên, tải **tệp gán khấu trừ** đúng mẫu nhập Excel của HRM (Thiết lập lương › Gán khấu trừ). Nhập mã khoản khấu trừ

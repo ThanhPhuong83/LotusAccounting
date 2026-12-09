@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP-UI-SIDEMENU: menu trái — thanh cuộn mảnh có núm, gần đây thu / mở, nhóm nhiều cấp
+- Người dùng yêu cầu (kèm ảnh mẫu): thanh cuộn menu chỉ là một vạch kẻ + một nút tròn kéo lên xuống; "Truy cập gần đây" có nút thu / mở và màu khác;
+  menu con nhóm lại theo nhóm, cấp thấp hơn.
+- `components/ThinScroll.tsx` (mới): vùng cuộn ẩn thanh cuộn hệ thống, vạch 1px màu nhấn (phần đã cuộn qua tô đậm), núm tròn chữ "S" kéo bằng chuột / cảm ứng
+  (pointer capture), bấm lên vạch nhảy tới vị trí, phím ↑ ↓ PageUp PageDown Home End; role scrollbar + aria-valuenow; tự ẩn khi không tràn (ResizeObserver).
+- `Shell.tsx`: nhóm cấp 1 là nút thu / mở có số chức năng; nhóm lớn tách nhóm con cấp 2 (`registry.SUBGROUP` — Tổng hợp, Tiền, Phải thu, Thuế, Hệ thống),
+  chức năng thụt cấp có đường cây; trạng thái thu gọn lưu `erp.side.closed`, tự mở nhóm chứa chức năng đang xem; nút thu gọn / mở tất cả ở đầu menu.
+  "Truy cập gần đây" thành thẻ màu vàng đồng (biến `--recent-*`, có bản tối), nút thu / mở (`erp.side.recent`), thu lại hiện số mục.
+- CSS: menu rộng 284px (màn > 1100px), thanh phân hệ dùng thanh cuộn hệ thống mảnh.
+- Kiểm thử: `npx tsc -b` sạch; ảnh `tests/live/ui/erp-089-shot.js` (kéo núm cuộn 236px, thu / mở gần đây, thu nhóm con, Tổng hợp, giao diện tối) — không lỗi trang.
+
 ## 2026-12-09 — Claude — ERP-ADVANCE-NEXT (b): trừ lương hoàn ứng → bảng lương HRM
 - Đọc (không sửa) repo HRM: HRM đã có nhập Excel "gán khấu trừ" (Mã NV, Mã khấu trừ, Số tiền, Từ ngày, Đến ngày, Ghi chú; upsert theo NV + mã + từ ngày)
   → ERP xuất đúng mẫu đó, không cần đổi HRM.
