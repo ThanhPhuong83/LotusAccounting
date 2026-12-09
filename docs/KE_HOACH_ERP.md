@@ -50,6 +50,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Chứng từ định kỳ | Mẫu PK / PT / PC / BC / BN lặp tháng / quý / năm (047), diễn giải theo kỳ, đến hạn → lập hàng loạt, bỏ qua kỳ, tạo từ chứng từ có sẵn | **Đã xong (08/12/2026)** |
 | Việc cần làm | Khung trên Tổng quan + màn riêng: 13 loại việc tồn đọng / đến hạn từ mọi phân hệ, xếp theo mức độ, bấm mở màn xử lý | **Đã xong (08/12/2026)** |
 | Nhập hoá đơn, phiếu kho từ Excel | Hoá đơn bán / mua, phiếu nhập / xuất kho hàng loạt, gộp theo số, kiểm tra đủ thuế, giá vốn, tồn kho, chặn hoá đơn trùng | **Đã xong (08/12/2026)** |
+| Nhập Excel hoá đơn ngoại tệ, hàng trả lại, chuyển kho | Loại tiền + tỷ giá (trống = danh mục), TL / TM theo chứng từ gốc (giá, thuế, đối tượng gốc), CK kho nhận, lô đích danh tự chọn | **Đã xong (09/12/2026)** |
 | Chọn lô đích danh ở lệnh lắp ráp / tháo dỡ | Lô xuất từng dòng linh kiện / lô hàng tháo (057), để trống tự chọn nhập trước xuất trước, tách dòng khi cần nhiều lô | **Đã xong (09/12/2026)** |
 | Chi phí lắp ráp / tháo dỡ thêm | Nhân công, thuê gia công, dịch vụ trên lệnh (056) → PK Nợ 154, cộng vào giá trị nhập kho, giữ đúng khi tính giá lại | **Đã xong (09/12/2026)** |
 | Email tóm tắt việc cần làm mỗi sáng | Thứ 2 – thứ 7 theo giờ đặt (055), gửi kế toán / quản trị, mỗi người tự tắt, gửi thử / gửi ngay, không có việc thì không gửi | **Đã xong (09/12/2026)** |

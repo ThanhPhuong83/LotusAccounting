@@ -36,4 +36,55 @@ public class TradeImportTests
         Assert.Contains("cần đơn giá", TradeImport.HeaderProblem(new("MH", null, [R(2, "MH", null, price: null)])));
         Assert.Null(TradeImport.HeaderProblem(new("XK", null, [R(2, "XK", null, partner: null, price: null)])));
     }
+
+    [Theory]
+    [InlineData("Hàng bán bị trả lại", "TL")]
+    [InlineData("khách trả lại", "TL")]
+    [InlineData("Trả lại hàng mua", "TM")]
+    [InlineData("TM", "TM")]
+    [InlineData("Phiếu chuyển kho", "CK")]
+    [InlineData("điều chuyển", "CK")]
+    public void Return_and_transfer_types(string raw, string expected) => Assert.Equal(expected, TradeImport.TypeOf(raw));
+
+    [Fact]
+    public void Foreign_currency_only_on_invoices_and_same_in_document()
+    {
+        Assert.Null(TradeImport.HeaderProblem(new("HD", "A", [R(2, "HD", "A") with { Currency = "usd", Rate = 25_400 }, R(3, "HD", "A") with { Currency = "USD" }])));
+        Assert.Null(TradeImport.HeaderProblem(new("TM", null, [R(2, "TM", null) with { Currency = "EUR" }])));   // tỷ giá trống = lấy danh mục
+        Assert.Contains("cùng loại tiền", TradeImport.HeaderProblem(new("HD", "A", [R(2, "HD", "A") with { Currency = "USD" }, R(3, "HD", "A") with { Currency = "EUR" }])));
+        Assert.Contains("cùng tỷ giá", TradeImport.HeaderProblem(new("MH", "A", [R(2, "MH", "A") with { Currency = "USD", Rate = 25_400 }, R(3, "MH", "A") with { Rate = 25_500 }])));
+        Assert.Contains("chỉ lập bằng VND", TradeImport.HeaderProblem(new("NK", null, [R(2, "NK", null, partner: null) with { Currency = "USD" }])));
+        Assert.Contains("chỉ ghi khi loại tiền khác VND", TradeImport.HeaderProblem(new("HD", null, [R(2, "HD", null) with { Rate = 25_000 }])));
+        Assert.Contains("phải lớn hơn 0", TradeImport.HeaderProblem(new("HD", null, [R(2, "HD", null) with { Currency = "USD", Rate = 0 }])));
+    }
+
+    [Fact]
+    public void Returns_take_partner_price_from_source_document()
+    {
+        // Có chứng từ gốc: không cần đối tượng, đơn giá (lấy theo chứng từ gốc).
+        Assert.Null(TradeImport.HeaderProblem(new("TL", null, [R(2, "TL", null, partner: null, price: null) with { SourceNo = "HD-01" }])));
+        Assert.Null(TradeImport.HeaderProblem(new("TM", "T1", [R(2, "TM", "T1", partner: null, price: null) with { SourceNo = "1234" },
+            R(3, "TM", "T1", partner: null, price: 500) with { SourceNo = "1234" }])));
+        // Không có chứng từ gốc thì như hoá đơn: cần đối tượng và đơn giá.
+        Assert.Contains("hoặc chứng từ gốc", TradeImport.HeaderProblem(new("TL", null, [R(2, "TL", null, partner: null)])));
+        Assert.Contains("cần đơn giá", TradeImport.HeaderProblem(new("TM", null, [R(2, "TM", null, price: null)])));
+        // Một dòng có, một dòng không có chứng từ gốc → cần đối tượng.
+        Assert.Contains("cần mã đối tượng", TradeImport.HeaderProblem(new("TL", "A", [R(2, "TL", "A", partner: null) with { SourceNo = "HD-01" },
+            R(3, "TL", "A", partner: null)])));
+        Assert.Contains("Chứng từ gốc chỉ dùng", TradeImport.HeaderProblem(new("HD", null, [R(2, "HD", null) with { SourceNo = "HD-01" }])));
+        Assert.Equal("HD", TradeImport.SourceType("TL"));
+        Assert.Equal("MH", TradeImport.SourceType("TM"));
+    }
+
+    [Fact]
+    public void Transfer_needs_receiving_warehouse_and_no_price()
+    {
+        Assert.Null(TradeImport.HeaderProblem(new("CK", null, [R(2, "CK", null, partner: null, price: null) with { WarehouseCode = "K1", ToWarehouseCode = "K2", LotNo = "MH-01" }])));
+        Assert.Contains("cần Mã kho nhận", TradeImport.HeaderProblem(new("CK", null, [R(2, "CK", null, partner: null, price: null)])));
+        Assert.Contains("không ghi đối tượng, đơn giá", TradeImport.HeaderProblem(new("CK", null, [R(2, "CK", null, price: null) with { ToWarehouseCode = "K2" }])));
+        Assert.Contains("Mã kho nhận chỉ dùng", TradeImport.HeaderProblem(new("XK", null, [R(2, "XK", null, partner: null, price: null) with { ToWarehouseCode = "K2" }])));
+        Assert.Contains("Lô xuất chỉ dùng", TradeImport.HeaderProblem(new("NK", null, [R(2, "NK", null, partner: null) with { LotNo = "MH-01" }])));
+        Assert.True(TradeImport.TakesLot("TM"));
+        Assert.False(TradeImport.TakesLot("TL"));
+    }
 }

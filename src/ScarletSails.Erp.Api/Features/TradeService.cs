@@ -294,8 +294,10 @@ public sealed class TradeService(Db db)
         var currency = Clean(input.Currency)?.ToUpperInvariant() ?? "VND";
         if (currency != "VND" && !TradeTypes.AllowsForeignCurrency(def.Kind))
             throw new ErpException($"{def.Name} chỉ lập bằng VND.");
-        var decimals = await conn.ExecuteScalarAsync<int?>("select decimals from currencies where code = @currency", new { currency }, tx)
+        var cur = await conn.QuerySingleOrDefaultAsync<(int Decimals, string Kind)?>("select decimals::int, kind from currencies where code = @currency", new { currency }, tx)
             ?? throw new ErpException($"Loại tiền {currency} không có trong danh mục.");
+        if (cur.Kind == "gold") throw new ErpException($"{currency} là vàng tiền tệ — chứng từ mua bán, kho không lập bằng vàng.");
+        var decimals = cur.Decimals;
         var rate = currency == "VND" ? 1m : input.ExchangeRate ?? 0m;
         if (rate <= 0) throw new ErpException("Chưa nhập tỷ giá.");
         if (decimal.Round(rate, 4) != rate) throw new ErpException("Tỷ giá tối đa 4 số lẻ.");

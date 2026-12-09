@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-09 — Nhập Excel: hoá đơn ngoại tệ, hàng trả lại, chuyển kho
+- Nhập hoá đơn, phiếu kho từ Excel thêm 3 loại: **TL hàng bán bị trả lại**, **TM trả lại hàng mua**, **CK phiếu chuyển kho** (ghi mã hoặc chữ
+  "Hàng bán bị trả lại", "Chuyển kho"…).
+- **Ngoại tệ** cho HD / MH / TL / TM: cột Loại tiền + Tỷ giá, đơn giá theo nguyên tệ; trống tỷ giá thì lấy tỷ giá trong danh mục tại ngày chứng từ
+  (chưa có thì báo). Bảng kiểm tra có cột Nguyên tệ, Tỷ giá; số tiền là VND.
+- Hàng trả lại: cột **Chứng từ gốc** (số chứng từ hoặc số hoá đơn gốc) — tự lấy đối tượng, TK công nợ, loại tiền, tỷ giá, đơn giá, thuế suất, kho và giá vốn /
+  giá nhập của hoá đơn gốc; không trả quá số còn lại; số hoá đơn khớp nhiều chứng từ thì báo ghi số chứng từ.
+- Hàng tính giá đích danh khi bán / xuất / trả lại hàng mua / chuyển kho: cột **Lô xuất**; để trống thì tự lấy lô nhập trước còn ở kho (một dòng Excel có thể
+  tách nhiều lô). Kiểm tồn lô theo kho như khi lập tay.
+- Chuyển kho: cột **Mã kho nhận**; giá chuyển là giá vốn tự tính. Menu Kho có thêm "Nhập phiếu kho, chuyển kho từ Excel".
+- Chứng từ mua bán, kho không lập được bằng vàng tiền tệ (cả khi gọi API trực tiếp).
+
 ## 2026-12-09 — Chọn lô hàng đích danh ở lệnh lắp ráp / tháo dỡ
 - Lệnh lắp ráp: dòng linh kiện tính giá đích danh có ô **Lô xuất** (chứng từ nhập / tồn đầu kỳ còn hàng ở đúng kho, kèm số còn); để trống thì khi thực
   hiện **tự chọn lô nhập trước xuất trước**, cần nhiều lô thì tự tách dòng và lưu lại trên lệnh. Lấy từ nhiều lô theo ý muốn: thêm dòng cùng linh kiện.

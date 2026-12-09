@@ -12,6 +12,8 @@ import { openVoucher } from './CashScreens';
 type Item = {
   rows: string; type: string; voucher_no: string | null; date: string | null; partner: string | null; description: string | null; lines: number;
   amount: number; action: 'create' | 'error'; message: string | null; voucher_id: number | null;
+  /** Nhập hoá đơn: chứng từ ngoại tệ (trống = VND). */
+  currency?: string | null; rate?: number | null; amount_fc?: number | null;
 };
 type Result = {
   applied: boolean; posted: boolean; rows: number; vouchers: number; errors: number; warnings: number; amount: number;
@@ -20,7 +22,9 @@ type Result = {
 type Col = { title: string; required: boolean; hint: string | null };
 
 const CASH_TYPES: Record<string, string> = { PT: 'Phiếu thu', PC: 'Phiếu chi', BC: 'Giấy báo có', BN: 'Giấy báo nợ', PK: 'Phiếu kế toán' };
-const TRADE_TYPES: Record<string, string> = { HD: 'Hoá đơn bán hàng', MH: 'Hoá đơn mua hàng', NK: 'Phiếu nhập kho', XK: 'Phiếu xuất kho' };
+const TRADE_TYPES: Record<string, string> = {
+  HD: 'Hoá đơn bán hàng', MH: 'Hoá đơn mua hàng', TL: 'Hàng bán bị trả lại', TM: 'Trả lại hàng mua', NK: 'Phiếu nhập kho', XK: 'Phiếu xuất kho', CK: 'Phiếu chuyển kho',
+};
 
 type Props = {
   endpoint: string; templateFile: string; typeNames: Record<string, string>; storageKey: string; exportName: string;
@@ -55,25 +59,32 @@ function ExcelDocImport({ endpoint, templateFile, typeNames: TYPE_NAME, storageK
   }
 
   const checked = !!result && !result.applied && result.errors === 0;
+  const foreign = (result?.items ?? []).some((i) => i.currency);
   const notes = (result?.items ?? []).filter((i) => i.message).sort((a, b) => (a.action === b.action ? 0 : a.action === 'error' ? -1 : 1));
   const columns = useMemo<Column<Item>[]>(() => [
-    { key: 'rows', title: 'Dòng Excel', width: 90, align: 'right' },
-    { key: 'type', title: 'Loại', width: 120, value: (r) => TYPE_NAME[r.type] ?? r.type },
+    { key: 'rows', title: 'Dòng Excel', width: 84, align: 'right' },
+    { key: 'type', title: 'Loại', width: 150, value: (r) => TYPE_NAME[r.type] ?? r.type },
     {
-      key: 'voucher_no', title: 'Số chứng từ', width: 130,
+      key: 'voucher_no', title: 'Số chứng từ', width: 120,
       render: (r) => (r.voucher_id ? <button type="button" className="link-btn" onClick={() => openVoucher(r.type, r.voucher_id!)}>{r.voucher_no}</button> : r.voucher_no ?? ''),
     },
-    { key: 'date', title: 'Ngày', width: 100, value: (r) => fmtDate(r.date) },
-    { key: 'partner', title: 'Đối tượng', width: 190 },
-    { key: 'description', title: 'Diễn giải', width: 240 },
-    { key: 'lines', title: 'Số dòng', width: 70, align: 'right' },
-    { key: 'amount', title: 'Số tiền', width: 130, align: 'right', value: (r) => r.amount, render: (r) => fmtMoney(r.amount), total: true },
+    { key: 'date', title: 'Ngày', width: 92, value: (r) => fmtDate(r.date) },
+    { key: 'partner', title: 'Đối tượng', width: 180 },
+    { key: 'description', title: 'Diễn giải', width: 200 },
+    { key: 'lines', title: 'Số dòng', width: 72, align: 'right' },
+    ...(foreign ? [{
+      key: 'amount_fc', title: 'Nguyên tệ', width: 120, align: 'right' as const, value: (r: Item) => r.amount_fc ?? null,
+      render: (r: Item) => (r.currency ? `${fmtMoney(r.amount_fc, 2)} ${r.currency}` : ''),
+    }, {
+      key: 'rate', title: 'Tỷ giá', width: 76, align: 'right' as const, value: (r: Item) => r.rate ?? null, render: (r: Item) => (r.rate ? fmtMoney(r.rate) : ''),
+    }] : []),
+    { key: 'amount', title: 'Số tiền (VND)', width: 130, align: 'right', value: (r) => r.amount, render: (r) => fmtMoney(r.amount), total: true },
     {
       key: 'action', title: 'Kết quả', width: 100, value: (r) => (r.action === 'error' ? 'Lỗi' : r.message ? 'Lưu ý' : 'Hợp lệ'),
       render: (r) => <span className={'badge ' + (r.action === 'error' ? 'badge-err' : r.message ? 'badge-warn' : 'badge-ok')}>{r.action === 'error' ? 'Lỗi' : r.message ? 'Lưu ý' : result?.applied ? 'Đã nhập' : 'Hợp lệ'}</span>,
     },
     { key: 'message', title: 'Ghi chú', width: 460, cellClass: (r) => (r.action === 'error' ? 'text-err' : r.message ? 'text-warn' : undefined) },
-  ], [result?.applied, TYPE_NAME]);
+  ], [result?.applied, TYPE_NAME, foreign]);
 
   return (
     <div className="split">
@@ -142,9 +153,12 @@ export function TradeImportScreen() {
   return (
     <ExcelDocImport endpoint="/trade-import" templateFile="Mau_nhap_hoa_don_phieu_kho.xlsx" typeNames={TRADE_TYPES} storageKey="trade-import" exportName="Ket qua nhap hoa don"
       intro={(req) => (<>
-        Nhập hoá đơn bán, hoá đơn mua, phiếu nhập kho, phiếu xuất kho: mỗi dòng Excel là một dòng hàng; các dòng cùng loại và cùng <b>Số chứng từ</b> gộp thành
-        một chứng từ nhiều dòng hàng, để trống số thì mỗi dòng một chứng từ. Mặt hàng, kho, đối tượng ghi theo mã trong danh mục. Cột bắt buộc: {req || 'Loại chứng từ, Ngày chứng từ, Mã hàng, Số lượng'}.
-        Bấm <b>Kiểm tra</b> — phần mềm tính đủ thuế, giá vốn, tồn kho, hạn mức nợ như khi lập tay; chỉ nhập khi không còn lỗi. Hoá đơn đã nhập (trùng ký hiệu + số) bị chặn.
+        Nhập hoá đơn bán, hoá đơn mua, hàng bán bị trả lại, trả lại hàng mua, phiếu nhập / xuất / chuyển kho: mỗi dòng Excel là một dòng hàng; các dòng cùng loại
+        và cùng <b>Số chứng từ</b> gộp thành một chứng từ nhiều dòng hàng, để trống số thì mỗi dòng một chứng từ. Mặt hàng, kho, đối tượng ghi theo mã trong danh mục.
+        Cột bắt buộc: {req || 'Loại chứng từ, Ngày chứng từ, Mã hàng, Số lượng'}. Hoá đơn ngoại tệ: ghi <b>Loại tiền</b>, đơn giá nguyên tệ (trống tỷ giá = tỷ giá
+        trong danh mục). Hàng trả lại: ghi <b>Chứng từ gốc</b> để lấy giá vốn, đơn giá, thuế, đối tượng của hoá đơn gốc. Hàng tính giá đích danh tự lấy lô nhập trước
+        nếu để trống <b>Lô xuất</b>. Bấm <b>Kiểm tra</b> — phần mềm tính đủ thuế, giá vốn, tồn kho, lô, hạn mức nợ như khi lập tay; chỉ nhập khi không còn lỗi.
+        Hoá đơn đã nhập (trùng ký hiệu + số) bị chặn.
       </>)} />
   );
 }

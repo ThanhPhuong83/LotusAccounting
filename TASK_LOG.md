@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: nhập Excel hoá đơn ngoại tệ, hàng trả lại, chuyển kho
+- `Domain/TradeImport`: thêm TL / TM / CK (TypeOf nhận chữ), Row thêm Currency / Rate / ToWarehouseCode / SourceNo / LotNo; HeaderProblem kiểm cùng loại tiền
+  + tỷ giá trong chứng từ, ngoại tệ chỉ HD/MH/TL/TM, tỷ giá chỉ khi ngoại tệ, cột chứng từ gốc chỉ TL/TM, lô chỉ HD/XK/TM/CK, CK cần kho nhận và không đối tượng /
+  đơn giá, hàng trả lại có chứng từ gốc không cần đối tượng / đơn giá. Không migration.
+- `TradeImportEndpoints`: 5 cột mới (Loại tiền, Tỷ giá, Chứng từ gốc, Mã kho nhận, Lô xuất); hàng trả lại tìm dòng gốc (số CT ưu tiên, rồi số HĐ; lọc đối tượng /
+  kho) chia theo số còn trả được, mặc định đơn giá / CK / thuế / kho / đối tượng / TK công nợ / loại tiền / tỷ giá theo gốc; hàng đích danh chia lô FIFO
+  (`TradeEndpoints.LotsAsync`, `Assembly.AllocateLots`) hoặc theo lô ghi; tỷ giá trống → `CashCountEndpoints.DayRate`; gọi `EnsureVoucherLotsAsync` sau khi lập
+  (trước đây nhập Excel không kiểm tồn lô theo kho); lỗi "Dòng n" đổi về dòng Excel qua danh sách dòng hàng (một dòng Excel có thể thành nhiều dòng hàng);
+  kết quả thêm currency / rate / amount_fc; chứng từ ngoại tệ lỗi ước tính 0 VND. Tệp mẫu 9 dòng ví dụ + hướng dẫn.
+- `TradeService`: chặn loại tiền vàng ở chứng từ mua bán / kho.
+- Web `VoucherImportScreen`: tên TL / TM / CK, cột Nguyên tệ + Tỷ giá khi có chứng từ ngoại tệ, cột "Số tiền (VND)", chỉnh độ rộng cột, lời giới thiệu mới;
+  registry thêm `inventory/excel-import` (menu Kho) + icon.
+- Kiểm thử: `dotnet test` 314/314 (+9 TradeImportTests); `npx tsc -b` sạch. t074 (41 kiểm tra): 14 dòng → 13 chứng từ (MH/HD USD tỷ giá danh mục và ghi tay,
+  HĐ chip tự chia lô tồn đầu kỳ + MH-02, CK thường + CK theo lô, TL theo số CT và theo số HĐ ngoại tệ, TM theo số HĐ và TM hàng đích danh, XK lô đã chuyển kho),
+  sổ 131 / tồn kho theo kho / giá vốn đúng; 11 lỗi báo đúng dòng (trả quá, không thấy gốc, thiếu tỷ giá EUR, NK ngoại tệ, CK thiếu kho nhận, vàng, lô sai,
+  thiếu lô, khác loại tiền với gốc, gốc của đối tượng khác, số HĐ khớp 2 chứng từ); API trực tiếp bằng XAU → 400. t062 chạy lại đạt. Ảnh `w75-*.png`. Đã dọn.
+
 ## 2026-12-09 — Claude — ERP: chọn lô đích danh ở lệnh lắp ráp / tháo dỡ
 - Migration `057_assembly_lots.sql`: assembly_order_lines.source_line_id / source_opening_id (lô linh kiện), assembly_orders.source_line_id / source_opening_id
   (lô hàng tháo).
