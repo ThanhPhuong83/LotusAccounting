@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-09 — Chi phí lắp ráp / tháo dỡ thêm
+- Lệnh lắp ráp / tháo dỡ có bảng **Chi phí thêm** (nhân công 3341, thuê gia công 331 theo nhà cung cấp, chi tiền 1111 / 1121…): khi thực hiện lập
+  phiếu kế toán Nợ 154 / Có TK đối ứng, giá trị nhập kho = giá trị xuất + chi phí thêm (lắp ráp: vào giá hàng lắp ráp; tháo dỡ: chia vào linh kiện) — TK 154
+  vẫn về 0. Tính giá xuất kho cuối tháng giữ đúng phần chi phí thêm.
+- Phiếu chi phí do lệnh lập không sửa / xoá / bỏ ghi sổ riêng ở màn chứng từ; huỷ thực hiện hoặc xoá lệnh xoá cả phiếu này.
+- Danh sách lệnh có cột Chi phí thêm và số phiếu chi phí; chi tiết lệnh có bảng chi phí.
+
 ## 2026-12-09 — Email tóm tắt Việc cần làm mỗi sáng
 - Mỗi sáng thứ 2 – thứ 7 (giờ Việt Nam, đặt từ 5 đến 11 giờ, mặc định 7 giờ) chương trình gửi email tóm tắt **Việc cần làm** của đơn vị — đúng danh sách ở
   Tổng quan, chia nhóm Cần xử lý ngay / Cần chú ý / Để biết, kèm số tiền — cho người dùng có email, có quyền lập chứng từ hoặc quản trị. Ngày không có việc

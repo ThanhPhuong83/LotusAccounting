@@ -44,4 +44,21 @@ public class AssemblyTests
         Assert.Contains("trùng với hàng lắp ráp", Assembly.Problem(1, 2, [(1, 1m)]));
         Assert.Contains("3 số lẻ", Assembly.Problem(1, 2, [(2, 1.0001m)]));
     }
+
+    [Fact]
+    public void Extra_costs_are_checked()
+    {
+        Assert.Null(Assembly.CostProblem([("334", 2_000_000m), ("331", 500_000m)]));
+        Assert.Null(Assembly.CostProblem([]));
+        Assert.Contains("chưa chọn TK đối ứng", Assembly.CostProblem([(null, 1_000m)]));
+        Assert.Contains("vật tư phụ có quản lý kho", Assembly.CostProblem([("1521", 1_000m)]));
+        Assert.Contains("vật tư phụ có quản lý kho", Assembly.CostProblem([("154", 1_000m)]));
+        Assert.Contains("lớn hơn 0", Assembly.CostProblem([("334", 0m)]));
+        Assert.Contains("không có số lẻ", Assembly.CostProblem([("334", 1_000.5m)]));
+        Assert.Contains("Tối đa 20", Assembly.CostProblem(Enumerable.Range(0, 21).Select(_ => ((string?)"334", 1m)).ToList()));
+        // Giá trị nhập = xuất + chi phí thêm, chia đơn giá vẫn khớp đồng.
+        var (price, exact) = Assembly.PriceFor(10_000_000 + 2_500_000, 3);
+        Assert.True(exact);
+        Assert.Equal(12_500_000m, decimal.Round(price * 3, 0, MidpointRounding.AwayFromZero));
+    }
 }

@@ -2,7 +2,8 @@ namespace ScarletSails.Erp.Api.Domain;
 
 /// <summary>
 /// Lắp ráp / tháo dỡ hàng hoá. Lắp ráp: xuất linh kiện (Nợ 154 / Có TK kho) rồi nhập hàng lắp ráp (Nợ TK kho / Có 154) đúng bằng giá trị đã xuất.
-/// Tháo dỡ: xuất hàng (Nợ 154) rồi nhập linh kiện, giá trị chia theo tỷ trọng (giá mua × số lượng). TK 154 về 0 sau mỗi lệnh.
+/// Tháo dỡ: xuất hàng (Nợ 154) rồi nhập linh kiện, giá trị chia theo tỷ trọng (giá mua × số lượng). Chi phí thêm (nhân công, gia công…) ghi
+/// Nợ 154 rồi cộng vào giá trị nhập. TK 154 về 0 sau mỗi lệnh.
 /// </summary>
 public static class Assembly
 {
@@ -39,6 +40,26 @@ public static class Assembly
             foreach (var p in k == 0 ? [basePrice] : new[] { basePrice + k * 0.01m, basePrice - k * 0.01m })
                 if (p >= 0 && decimal.Round(quantity * p, 0, MidpointRounding.AwayFromZero) == amount) return (p, true);
         return (basePrice, false);
+    }
+
+    /// <summary>
+    /// Chi phí thêm của lệnh (nhân công, thuê gia công, dịch vụ…): TK đối ứng chi tiết, không phải TK 154 / TK hàng tồn kho 15x (vật tư có quản lý kho
+    /// đưa vào dòng linh kiện), số tiền VND nguyên đồng &gt; 0, tối đa 20 dòng.
+    /// </summary>
+    public static string? CostProblem(IReadOnlyList<(string? Account, decimal Amount)> costs)
+    {
+        if (costs.Count > 20) return "Tối đa 20 dòng chi phí thêm.";
+        for (var k = 0; k < costs.Count; k++)
+        {
+            var (acc, amount) = costs[k];
+            var row = $"Chi phí dòng {k + 1}";
+            if (string.IsNullOrWhiteSpace(acc)) return $"{row}: chưa chọn TK đối ứng (3341 nhân công, 331 thuê gia công, 1111 / 1121 chi tiền…).";
+            if (acc.Trim().StartsWith("15", StringComparison.Ordinal))
+                return $"{row}: TK {acc.Trim()} là hàng tồn kho / chi phí dở dang — vật tư phụ có quản lý kho hãy đưa vào dòng linh kiện.";
+            if (amount <= 0) return $"{row}: số tiền phải lớn hơn 0.";
+            if (decimal.Round(amount, 0) != amount) return $"{row}: số tiền VND không có số lẻ.";
+        }
+        return null;
     }
 
     /// <summary>Kiểm tra lệnh trước khi thực hiện; trả câu lỗi hoặc null.</summary>

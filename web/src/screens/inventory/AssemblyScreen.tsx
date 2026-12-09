@@ -8,6 +8,7 @@ import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openTradeVoucher } from '../trade/tradeTypes';
+import { printVoucher } from '../printVoucher';
 
 // ================================================================ Lắp ráp, tháo dỡ hàng hoá
 
@@ -16,17 +17,33 @@ type OrderRow = {
   id: number; kind: Kind; order_no: string; order_date: string; status: 'draft' | 'done'; quantity: number; description: string | null;
   product_code: string; product_name: string; unit: string; warehouse_code: string; lines: number;
   out_voucher_id: number | null; out_voucher_no: string | null; in_voucher_id: number | null; in_voucher_no: string | null; value: number; done_date: string | null;
+  extra_cost: number; cost_voucher_id: number | null; cost_voucher_no: string | null;
 };
+/** Chi phí thêm của lệnh (nhân công, thuê gia công, dịch vụ…): Nợ 154 / Có TK đối ứng khi thực hiện, cộng vào giá trị nhập kho. */
+type CostLine = { description: string; account: string | null; partner_id: number | null; amount: number | null };
 type DetailLine = { id: number; line_no: number; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; warehouse_id: number; warehouse_code: string; unit_cost: number | null; cost_amount: number | null };
-type Detail = { id: number; kind: Kind; order_no: string; order_date: string; product_id: number; quantity: number; warehouse_id: number; description: string | null; status: string; lines: DetailLine[] };
+type Detail = {
+  id: number; kind: Kind; order_no: string; order_date: string; product_id: number; quantity: number; warehouse_id: number; description: string | null; status: string;
+  lines: DetailLine[]; costs: { description: string | null; account: string; partner_id: number | null; amount: number }[]; cost_voucher_id: number | null; cost_voucher_no: string | null;
+};
 type EditLine = { item_id: number | null; quantity: number | null; warehouse_id: number | null };
-type Edit = { id: number | null; kind: Kind; order_date: string; product_id: number | null; quantity: number | null; warehouse_id: number | null; description: string; lines: EditLine[] };
+type Edit = {
+  id: number | null; kind: Kind; order_date: string; product_id: number | null; quantity: number | null; warehouse_id: number | null; description: string; lines: EditLine[];
+  costs: CostLine[];
+};
+const blankCost = (): CostLine => ({ description: '', account: '3341', partner_id: null, amount: null });
 
 const KIND: Record<Kind, string> = { assemble: 'Lắp ráp', disassemble: 'Tháo dỡ' };
 
 export function AssemblyScreen() {
   const items = useCatalog('items');
   const warehouses = useCatalog('warehouses');
+  const accounts = useCatalog('accounts');
+  const partners = useCatalog('partners');
+  // TK đối ứng chi phí thêm: TK chi tiết, trừ hàng tồn kho / dở dang 15x.
+  const costAccOpts = useMemo<ComboOption[]>(() => accounts.filter((a) => a.is_detail && a.is_active && !a.code.startsWith('15'))
+    .map((a) => ({ value: a.code, code: a.code, label: a.name })), [accounts]);
+  const partnerOpts = useMemo<ComboOption[]>(() => partners.filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
   const itemOpts = useMemo<ComboOption[]>(
     () => items.filter((i) => i.is_active && i.item_type !== 'service').map((i) => ({ value: String(i.id), code: i.code, label: i.name, sub: i.unit })), [items]);
   const whOpts = useMemo<ComboOption[]>(() => warehouses.filter((w) => w.is_active !== false).map((w) => ({ value: String(w.id), code: w.code, label: w.name })), [warehouses]);
@@ -59,7 +76,7 @@ export function AssemblyScreen() {
   const cur = rows.find((r) => r.id === sel) ?? null;
 
   function startNew(kind: Kind) {
-    setEdit({ id: null, kind, order_date: isoToday(), product_id: null, quantity: 1, warehouse_id: whOpts[0] ? Number(whOpts[0].value) : null, description: '', lines: [] });
+    setEdit({ id: null, kind, order_date: isoToday(), product_id: null, quantity: 1, warehouse_id: whOpts[0] ? Number(whOpts[0].value) : null, description: '', lines: [], costs: [] });
   }
   function startEdit() {
     if (!detail) return;
@@ -67,6 +84,7 @@ export function AssemblyScreen() {
       id: detail.id, kind: detail.kind, order_date: detail.order_date.slice(0, 10), product_id: detail.product_id, quantity: detail.quantity,
       warehouse_id: detail.warehouse_id, description: detail.description ?? '',
       lines: detail.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, warehouse_id: l.warehouse_id })),
+      costs: detail.costs.map((c) => ({ description: c.description ?? '', account: c.account, partner_id: c.partner_id, amount: c.amount })),
     });
   }
   async function fillBom(e: Edit) {
@@ -87,6 +105,7 @@ export function AssemblyScreen() {
         kind: edit.kind, order_date: edit.order_date, product_id: edit.product_id, quantity: edit.quantity ?? 0, warehouse_id: edit.warehouse_id,
         description: edit.description || null,
         lines: edit.lines.filter((l) => l.item_id).map((l) => ({ item_id: l.item_id, quantity: l.quantity ?? 0, warehouse_id: l.warehouse_id })),
+        costs: edit.costs.filter((c) => c.amount || c.description.trim()).map((c) => ({ ...c, description: c.description.trim() || null, amount: c.amount ?? 0 })),
       };
       const r = edit.id ? await put<{ id: number }>(`/assembly-orders/${edit.id}`, body) : await post<{ id: number; order_no: string }>('/assembly-orders', body);
       setEdit(null);
@@ -102,10 +121,12 @@ export function AssemblyScreen() {
     if (!exec) return;
     setBusy(true);
     try {
-      const r = await post<{ out_voucher_no: string; in_voucher_no: string; value: number; warning: string | null }>(`/assembly-orders/${exec.id}/execute`,
-        { date: exec.date, post: exec.post && canPost });
+      const r = await post<{ out_voucher_no: string; in_voucher_no: string; cost_voucher_no: string | null; value: number; extra_cost: number; total: number; warning: string | null }>(
+        `/assembly-orders/${exec.id}/execute`, { date: exec.date, post: exec.post && canPost });
       setExec(null);
-      toast(`Đã lập ${r.out_voucher_no} + ${r.in_voucher_no}, giá trị ${fmtMoney(r.value)}.`);
+      toast(r.cost_voucher_no
+        ? `Đã lập ${r.out_voucher_no} + ${r.cost_voucher_no} + ${r.in_voucher_no}: linh kiện ${fmtMoney(r.value)} + chi phí ${fmtMoney(r.extra_cost)} = ${fmtMoney(r.total)}.`
+        : `Đã lập ${r.out_voucher_no} + ${r.in_voucher_no}, giá trị ${fmtMoney(r.value)}.`);
       if (r.warning) toast(r.warning, 'error');
       await load(exec.id);
     } catch (e) {
@@ -115,7 +136,8 @@ export function AssemblyScreen() {
     }
   }
   async function undo() {
-    if (!cur || !(await confirmDialog(`Huỷ thực hiện lệnh ${cur.order_no}? Phiếu ${cur.out_voucher_no} và ${cur.in_voucher_no} sẽ bị xoá.`, { danger: true, okText: 'Huỷ thực hiện' }))) return;
+    if (!cur || !(await confirmDialog(`Huỷ thực hiện lệnh ${cur.order_no}? Phiếu ${[cur.out_voucher_no, cur.cost_voucher_no, cur.in_voucher_no].filter(Boolean).join(', ')} sẽ bị xoá.`,
+      { danger: true, okText: 'Huỷ thực hiện' }))) return;
     try {
       await post(`/assembly-orders/${cur.id}/undo`, {});
       toast('Đã huỷ thực hiện.');
@@ -144,16 +166,18 @@ export function AssemblyScreen() {
     { key: 'quantity', title: 'Số lượng', width: 90, align: 'right', value: (r) => r.quantity, render: (r) => fmtMoney(r.quantity, 3) },
     { key: 'warehouse_code', title: 'Kho', width: 70 },
     { key: 'lines', title: 'Linh kiện', width: 75, align: 'right' },
-    { key: 'value', title: 'Giá trị', width: 120, align: 'right', value: (r) => r.value, render: (r) => (r.status === 'done' ? fmtMoney(r.value) : ''), total: true },
+    { key: 'value', title: 'Giá trị linh kiện', width: 120, align: 'right', value: (r) => r.value, render: (r) => (r.status === 'done' ? fmtMoney(r.value) : ''), total: true },
+    { key: 'extra_cost', title: 'Chi phí thêm', width: 110, align: 'right', value: (r) => r.extra_cost, render: (r) => (r.extra_cost ? fmtMoney(r.extra_cost) : ''), total: true },
     {
       key: 'status', title: 'Trạng thái', width: 105, value: (r) => (r.status === 'done' ? 'Đã thực hiện' : 'Chưa thực hiện'),
       render: (r) => <span className={'badge ' + (r.status === 'done' ? 'badge-ok' : '')}>{r.status === 'done' ? 'Đã thực hiện' : 'Chưa thực hiện'}</span>,
     },
     {
-      key: 'vouchers', title: 'Phiếu xuất / nhập', width: 210, value: (r) => [r.out_voucher_no, r.in_voucher_no].filter(Boolean).join(' / '),
+      key: 'vouchers', title: 'Phiếu xuất / chi phí / nhập', width: 260, value: (r) => [r.out_voucher_no, r.cost_voucher_no, r.in_voucher_no].filter(Boolean).join(' / '),
       render: (r) => (r.status === 'done' ? (
         <span>
           <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); openTradeVoucher('XK', r.out_voucher_id!); }}>{r.out_voucher_no}</button>{' / '}
+          {r.cost_voucher_no && <><button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); printVoucher(r.cost_voucher_id!); }}>{r.cost_voucher_no}</button>{' / '}</>}
           <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); openTradeVoucher('NK', r.in_voucher_id!); }}>{r.in_voucher_no}</button>
         </span>
       ) : ''),
@@ -190,8 +214,8 @@ export function AssemblyScreen() {
             </div>
             <div className="muted small" style={{ marginBottom: 6 }}>
               {detail.kind === 'assemble'
-                ? 'Linh kiện xuất ra (Nợ 154 / Có TK kho), hàng lắp ráp nhập vào (Nợ TK kho / Có 154) bằng tổng giá trị linh kiện.'
-                : 'Hàng tháo dỡ xuất ra (Nợ 154), linh kiện nhập lại (Có 154) chia giá trị theo giá mua × số lượng.'}
+                ? 'Linh kiện xuất ra (Nợ 154 / Có TK kho), chi phí thêm Nợ 154, hàng lắp ráp nhập vào (Nợ TK kho / Có 154) bằng giá trị linh kiện + chi phí thêm.'
+                : 'Hàng tháo dỡ xuất ra (Nợ 154), chi phí thêm Nợ 154, linh kiện nhập lại (Có 154) chia giá trị theo giá mua × số lượng.'}
               {' '}Sau khi Tính giá xuất kho cuối tháng, giá trị phiếu nhập tự cập nhật theo giá xuất.
             </div>
             <table className="plain-table">
@@ -205,6 +229,19 @@ export function AssemblyScreen() {
                 ))}
               </tbody>
             </table>
+            {detail.costs.length > 0 && (<>
+              <div className="section-title" style={{ marginTop: 10 }}>Chi phí thêm{detail.cost_voucher_no ? ` — phiếu ${detail.cost_voucher_no}` : ''}</div>
+              <table className="plain-table">
+                <thead><tr><th>Diễn giải</th><th>TK Có</th><th>Đối tượng</th><th className="r">Số tiền</th></tr></thead>
+                <tbody>
+                  {detail.costs.map((c, k) => (
+                    <tr key={k}><td>{c.description ?? ''}</td><td>{c.account}</td><td>{partners.find((p) => p.id === c.partner_id)?.name ?? ''}</td>
+                      <td className="r">{fmtMoney(c.amount)}</td></tr>
+                  ))}
+                  <tr className="b"><td colSpan={3}>Cộng</td><td className="r">{fmtMoney(detail.costs.reduce((s, c) => s + c.amount, 0))}</td></tr>
+                </tbody>
+              </table>
+            </>)}
           </div>
         )}
       </div>
@@ -249,6 +286,31 @@ export function AssemblyScreen() {
               {edit.lines.length === 0 && <tr><td colSpan={5} className="muted c">Chưa có dòng — bấm "Lấy theo định mức" hoặc "Thêm dòng".</td></tr>}
             </tbody>
           </table>
+          <div className="row-inline" style={{ margin: '12px 0 6px', gap: 8 }}>
+            <b>Chi phí thêm</b>
+            <button className="btn btn-sm" onClick={() => setEdit({ ...edit, costs: [...edit.costs, blankCost()] })}><Plus size={13} /> Thêm chi phí</button>
+            <span className="muted small">Nhân công (3341), thuê gia công (331), chi tiền (111 / 112)… — ghi Nợ 154 khi thực hiện, cộng vào giá trị nhập kho.</span>
+          </div>
+          {edit.costs.length > 0 && (
+            <table className="plain-table">
+              <thead><tr><th>Diễn giải</th><th style={{ width: 130 }}>TK Có</th><th style={{ width: 210 }}>Đối tượng</th><th className="r" style={{ width: 140 }}>Số tiền</th><th style={{ width: 36 }} /></tr></thead>
+              <tbody>
+                {edit.costs.map((c, i) => {
+                  const set = (p: Partial<CostLine>) => setEdit({ ...edit, costs: edit.costs.map((x, k) => (k === i ? { ...x, ...p } : x)) });
+                  return (
+                    <tr key={i}>
+                      <td><input className="inp" value={c.description} placeholder="VD: Công lắp ráp" onChange={(e) => set({ description: e.target.value })} /></td>
+                      <td><Combo value={c.account} options={costAccOpts} showValue dropdownWidth={360} onChange={(v) => set({ account: v })} /></td>
+                      <td><Combo value={c.partner_id ? String(c.partner_id) : null} options={partnerOpts} showValue allowClear dropdownWidth={360} onChange={(v) => set({ partner_id: v ? Number(v) : null })} /></td>
+                      <td><MoneyInput value={c.amount} onChange={(v) => set({ amount: v })} /></td>
+                      <td><button className="icon-btn" title="Bỏ dòng" onClick={() => setEdit({ ...edit, costs: edit.costs.filter((_, k) => k !== i) })}><Trash2 size={13} /></button></td>
+                    </tr>
+                  );
+                })}
+                <tr className="b"><td colSpan={3}>Cộng chi phí thêm</td><td className="r">{fmtMoney(edit.costs.reduce((s, c) => s + (c.amount ?? 0), 0))}</td><td /></tr>
+              </tbody>
+            </table>
+          )}
         </Dialog>
       )}
 
@@ -258,7 +320,8 @@ export function AssemblyScreen() {
             <button className="btn" onClick={() => setExec(null)}>Đóng</button>
             <button className="btn btn-primary" disabled={busy} onClick={execute}><Play size={14} /> Thực hiện</button>
           </>}>
-          <div className="muted small" style={{ marginBottom: 8 }}>Lập phiếu xuất kho và phiếu nhập kho qua TK 154 vào ngày:</div>
+          <div className="muted small" style={{ marginBottom: 8 }}>Lập phiếu xuất kho{(cur?.extra_cost ?? 0) > 0 ? `, phiếu kế toán chi phí thêm ${fmtMoney(cur!.extra_cost)}` : ''} và phiếu nhập
+            kho qua TK 154 vào ngày:</div>
           <div style={{ display: 'grid', gridTemplateColumns: '120px minmax(0, 1fr)', gap: 8, alignItems: 'center' }}>
             <label>Ngày hạch toán</label><DateInput value={exec.date} onChange={(v) => setExec({ ...exec, date: v ?? exec.date })} />
             <span />

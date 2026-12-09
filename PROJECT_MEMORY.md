@@ -258,6 +258,8 @@
   tệ vẫn được đánh giá lại cuối kỳ, khác 1381 / 3381).
 - Chứng từ định kỳ (047): kỳ "đã xong" = có dòng voucher_template_runs (lập hoặc bỏ qua); runs.voucher_id ON DELETE CASCADE nên xoá chứng từ làm kỳ đến
   hạn lại. Ghi sổ khi lập = auto_post của mẫu VÀ quyền voucher.post của người bấm. `VoucherTemplateEndpoints.DueAsync` dùng cho màn Việc cần làm.
+- Chi phí lắp ráp (056): phiếu PK Nợ 154 của lệnh (assembly_orders.cost_voucher_id) bị VoucherService chặn sửa / xoá / ghi sổ riêng; SyncAsync cộng
+  total_amount_vnd của phiếu đó vào giá trị nhập. TK 334 / 111 / 112 của mẫu VN có TK chi tiết — dùng 3341 / 1111 / 1121.
 - Email việc cần làm (055): TodoEndpoints.BuildAsync dùng chung; giờ theo Asia/Ho_Chi_Minh (máy chủ có thể UTC); lượt nền giữ chỗ todo_digest_runs TRƯỚC
   khi gửi (lỗi giữa chừng cũng không gửi lại trong ngày); "Gửi ngay" cộng dồn sent để lượt nền không gửi lại. Test job nền: env TodoDigest__StartDelaySeconds=5
   TodoDigest__IntervalMinutes=1, chạy trước 12h trưa. PUT /mail/settings của client cũ không gửi cờ → mặc định bật.

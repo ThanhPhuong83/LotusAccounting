@@ -7,17 +7,22 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record AssemblyLineInput(int ItemId, decimal Quantity, int? WarehouseId);
-public sealed record AssemblyInput(string Kind, DateTime OrderDate, int ProductId, decimal Quantity, int WarehouseId, string? Description, List<AssemblyLineInput>? Lines);
+/// <summary>Chi phí thêm của lệnh: ghi Nợ 154 / Có <paramref name="Account"/> khi thực hiện, cộng vào giá trị nhập kho.</summary>
+public sealed record AssemblyCostInput(string? Description, string? Account, int? PartnerId, decimal Amount);
+public sealed record AssemblyInput(string Kind, DateTime OrderDate, int ProductId, decimal Quantity, int WarehouseId, string? Description, List<AssemblyLineInput>? Lines,
+    List<AssemblyCostInput>? Costs = null);
 public sealed record AssemblyExecuteInput(DateTime? Date, bool Post);
 
 /// <summary>
 /// Lệnh lắp ráp / tháo dỡ: lập lệnh (linh kiện lấy theo định mức hoặc nhập tay), thực hiện → phiếu xuất kho + phiếu nhập kho qua TK 154,
 /// huỷ thực hiện → xoá hai phiếu. Tính giá xuất kho cuối tháng gọi <see cref="SyncAsync"/> để giá nhập luôn bằng giá xuất.
+/// Chi phí thêm (nhân công, thuê gia công, dịch vụ): thực hiện lập phiếu kế toán Nợ 154 / Có TK đối ứng, giá trị nhập = giá trị xuất + chi phí thêm.
 /// </summary>
 public static class AssemblyEndpoints
 {
     private sealed record OrderRow(int Id, string Kind, string OrderNo, DateTime OrderDate, int ProductId, decimal Quantity, int WarehouseId,
-        string? Description, string Status, long? OutVoucherId, long? InVoucherId);
+        string? Description, string Status, long? OutVoucherId, long? InVoucherId, long? CostVoucherId = null);
+    private sealed record CostRow(string? Description, string Account, int? PartnerId, decimal Amount);
 
     private sealed record LineRow(int Id, int LineNo, int ItemId, decimal Quantity, int WarehouseId, decimal Weight);
 
@@ -35,9 +40,11 @@ public static class AssemblyEndpoints
                        (select count(*) from assembly_order_lines l where l.order_id = o.id)::int as lines,
                        o.out_voucher_id, vo.voucher_no as out_voucher_no, o.in_voucher_id, vi.voucher_no as in_voucher_no,
                        (select coalesce(sum(t.cost_amount), 0) from trade_lines t where t.voucher_id = o.out_voucher_id) as value,
+                       (select coalesce(sum(c.amount), 0) from assembly_order_costs c where c.order_id = o.id) as extra_cost,
+                       o.cost_voucher_id, vc.voucher_no as cost_voucher_no,
                        o.done_date::timestamp as done_date
                 from assembly_orders o join items i on i.id = o.product_id join warehouses w on w.id = o.warehouse_id
-                left join vouchers vo on vo.id = o.out_voucher_id left join vouchers vi on vi.id = o.in_voucher_id
+                left join vouchers vo on vo.id = o.out_voucher_id left join vouchers vi on vi.id = o.in_voucher_id left join vouchers vc on vc.id = o.cost_voucher_id
                 where o.company_id = @companyId and (@from::date is null or o.order_date >= @from::date) and (@to::date is null or o.order_date <= @to::date)
                 order by o.order_date desc, o.id desc
                 """, new { companyId, from, to });
@@ -64,6 +71,9 @@ public static class AssemblyEndpoints
                 id = o.Id, kind = o.Kind, order_no = o.OrderNo, order_date = o.OrderDate, product_id = o.ProductId, quantity = o.Quantity,
                 warehouse_id = o.WarehouseId, description = o.Description, status = o.Status, out_voucher_id = o.OutVoucherId, in_voucher_id = o.InVoucherId,
                 lines,
+                costs = (await Costs(conn, null, id)).Select(c => new { description = c.Description, account = c.Account, partner_id = c.PartnerId, amount = c.Amount }),
+                cost_voucher_id = o.CostVoucherId,
+                cost_voucher_no = o.CostVoucherId is long cv ? await conn.ExecuteScalarAsync<string?>("select voucher_no from vouchers where id = @cv", new { cv }) : null,
             });
         }).RequirePerm(Perm.VoucherView);
 
@@ -87,6 +97,7 @@ public static class AssemblyEndpoints
             await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('assembly:' || @companyId))", new { companyId }, tx);
             var kind = KindOf(i.Kind);
             var lines = await ValidLines(conn, tx, companyId, i);
+            var costs = await ValidCosts(conn, tx, companyId, i);
             var prefix = (kind == "assemble" ? "LR" : "TD") + i.OrderDate.ToString("yyMM");
             var last = await conn.ExecuteScalarAsync<int?>("""
                 select max(substring(order_no from length(@prefix) + 1)::int) from assembly_orders
@@ -98,6 +109,7 @@ public static class AssemblyEndpoints
                 values (@companyId, @kind, @no, @date::date, @ProductId, @Quantity, @WarehouseId, @desc, @uid) returning id
                 """, new { companyId, kind, no, date = i.OrderDate.Date, i.ProductId, i.Quantity, i.WarehouseId, desc = Clean(i.Description), uid = ctx.UserId() }, tx);
             await SaveLines(conn, tx, id, lines);
+            await SaveCosts(conn, tx, id, costs);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "assembly-order", id, no);
             await tx.CommitAsync();
             return Results.Ok(new { id, order_no = no });
@@ -113,12 +125,14 @@ public static class AssemblyEndpoints
             var kind = KindOf(i.Kind);
             if (kind != o.Kind) throw new ErpException("Không đổi được loại lệnh (lắp ráp / tháo dỡ).");
             var lines = await ValidLines(conn, tx, companyId, i);
+            var costs = await ValidCosts(conn, tx, companyId, i);
             await conn.ExecuteAsync("""
                 update assembly_orders set order_date = @date::date, product_id = @ProductId, quantity = @Quantity, warehouse_id = @WarehouseId, description = @desc
                 where id = @id
                 """, new { id, date = i.OrderDate.Date, i.ProductId, i.Quantity, i.WarehouseId, desc = Clean(i.Description) }, tx);
-            await conn.ExecuteAsync("delete from assembly_order_lines where order_id = @id", new { id }, tx);
+            await conn.ExecuteAsync("delete from assembly_order_lines where order_id = @id; delete from assembly_order_costs where order_id = @id", new { id }, tx);
             await SaveLines(conn, tx, id, lines);
+            await SaveCosts(conn, tx, id, costs);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "assembly-order", id, o.OrderNo);
             await tx.CommitAsync();
             return Results.Ok(new { id });
@@ -137,7 +151,7 @@ public static class AssemblyEndpoints
             return Results.Ok();
         }).RequirePerm(Perm.VoucherEdit);
 
-        g.MapPost("/{id:int}/execute", async (HttpContext ctx, Db db, TradeService trade, int id, AssemblyExecuteInput i) =>
+        g.MapPost("/{id:int}/execute", async (HttpContext ctx, Db db, TradeService trade, VoucherService vouchers, int id, AssemblyExecuteInput i) =>
         {
             var companyId = ctx.CompanyId();
             var userId = ctx.UserId();
@@ -162,7 +176,18 @@ public static class AssemblyEndpoints
                 outLines, "VND", 1));
             var cost = await conn.ExecuteScalarAsync<decimal>("select coalesce(sum(cost_amount), 0) from trade_lines where voucher_id = @outId", new { outId }, tx);
 
-            // 2) Phiếu nhập: hàng lắp ráp (lắp ráp) hoặc linh kiện chia theo tỷ trọng (tháo dỡ) → Có 154, đúng bằng giá trị đã xuất.
+            // 1b) Chi phí thêm (nhân công, thuê gia công, dịch vụ…) → phiếu kế toán Nợ 154 / Có TK đối ứng.
+            var extras = await Costs(conn, tx, id);
+            long? costId = null;
+            if (extras.Count > 0)
+            {
+                var desc = $"Chi phí {label} {product.Code} theo lệnh {o.OrderNo}";
+                costId = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, new VoucherInput("PK", null, date, date, null, null, null, null, desc, "VND", 1,
+                    null, null, 0, i.Post, extras.Select(c => new VoucherLineInput(Assembly.WipAccount, c.Account, c.Amount, c.Description ?? desc, c.PartnerId, null)).ToList()));
+            }
+            var extra = extras.Sum(c => c.Amount);
+
+            // 2) Phiếu nhập: hàng lắp ráp (lắp ráp) hoặc linh kiện chia theo tỷ trọng (tháo dỡ) → Có 154, đúng bằng giá trị đã xuất + chi phí thêm.
             if (!assemble)
             {
                 var weights = await Weights(conn, tx, companyId, lines, date);
@@ -170,20 +195,23 @@ public static class AssemblyEndpoints
                     await conn.ExecuteAsync("update assembly_order_lines set weight = @w where id = @id", new { w = weights[k], id = lines[k].Id }, tx);
                 lines = lines.Select((l, k) => l with { Weight = weights[k] }).ToList();
             }
-            var (inLines, exact) = InLines(o, lines, cost);
+            var (inLines, exact) = InLines(o, lines, cost + extra);
             var inId = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput("NK", null, date, date, null, null, null, null,
                 $"Nhập {(assemble ? "hàng " : "linh kiện ")}{label} {product.Code} theo lệnh {o.OrderNo}", Assembly.WipAccount, null, null, null, null, null, 0, i.Post,
                 inLines, "VND", 1));
             await conn.ExecuteAsync("""
-                update assembly_orders set status = 'done', done_date = @date::date, out_voucher_id = @outId, in_voucher_id = @inId where id = @id
-                """, new { id, date, outId, inId }, tx);
-            var nos = await conn.QuerySingleAsync<(string Out, string In)>(
-                "select (select voucher_no from vouchers where id = @outId), (select voucher_no from vouchers where id = @inId)", new { outId, inId }, tx);
-            await Audit.WriteAsync(conn, tx, companyId, userId, "execute", "assembly-order", id, $"{o.OrderNo}: {nos.Out} + {nos.In}");
+                update assembly_orders set status = 'done', done_date = @date::date, out_voucher_id = @outId, in_voucher_id = @inId, cost_voucher_id = @costId
+                where id = @id
+                """, new { id, date, outId, inId, costId }, tx);
+            var nos = await conn.QuerySingleAsync<(string Out, string In, string? Cost)>(
+                "select (select voucher_no from vouchers where id = @outId), (select voucher_no from vouchers where id = @inId), (select voucher_no from vouchers where id = @costId)",
+                new { outId, inId, costId }, tx);
+            await Audit.WriteAsync(conn, tx, companyId, userId, "execute", "assembly-order", id, $"{o.OrderNo}: {nos.Out} + {nos.In}" + (nos.Cost is null ? "" : $" + {nos.Cost}"));
             await tx.CommitAsync();
             return Results.Ok(new
             {
                 out_voucher_id = outId, out_voucher_no = nos.Out, in_voucher_id = inId, in_voucher_no = nos.In, value = cost,
+                cost_voucher_id = costId, cost_voucher_no = nos.Cost, extra_cost = extra, total = cost + extra,
                 warning = exact ? null : "Giá trị nhập lệch vài đồng so với giá trị xuất do làm tròn đơn giá — kiểm tra số dư TK 154.",
             });
         }).RequirePerm(Perm.VoucherEdit);
@@ -213,7 +241,7 @@ public static class AssemblyEndpoints
         var orders = (await conn.QueryAsync<OrderRow>("""
             select o.id as "Id", o.kind as "Kind", o.order_no as "OrderNo", o.order_date::timestamp as "OrderDate", o.product_id as "ProductId",
                    o.quantity as "Quantity", o.warehouse_id as "WarehouseId", o.description as "Description", o.status as "Status",
-                   o.out_voucher_id as "OutVoucherId", o.in_voucher_id as "InVoucherId"
+                   o.out_voucher_id as "OutVoucherId", o.in_voucher_id as "InVoucherId", o.cost_voucher_id as "CostVoucherId"
             from assembly_orders o join vouchers v on v.id = o.in_voucher_id
             where o.company_id = @companyId and o.status = 'done' and o.out_voucher_id is not null
               and v.posting_date between @from::date and @to::date
@@ -223,6 +251,9 @@ public static class AssemblyEndpoints
         foreach (var o in orders)
         {
             var cost = await conn.ExecuteScalarAsync<decimal>("select coalesce(sum(cost_amount), 0) from trade_lines where voucher_id = @id", new { id = o.OutVoucherId }, tx);
+            // + chi phí thêm đã ghi Nợ 154 (phiếu kế toán của lệnh — không sửa riêng được).
+            if (o.CostVoucherId is long cv)
+                cost += await conn.ExecuteScalarAsync<decimal>("select coalesce(total_amount_vnd, 0) from vouchers where id = @cv", new { cv }, tx);
             var lines = (await Lines(conn, tx, o.Id)).ToList();
             var (target, _) = InLines(o, lines, cost);
             var current = (await conn.QueryAsync<(long Id, decimal Price)>(
@@ -283,7 +314,7 @@ public static class AssemblyEndpoints
 
     private static async Task UndoCore(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, OrderRow o)
     {
-        foreach (var vid in new[] { o.InVoucherId, o.OutVoucherId })
+        foreach (var vid in new[] { o.InVoucherId, o.OutVoucherId, o.CostVoucherId })
         {
             if (vid is not long v) continue;
             var date = await conn.ExecuteScalarAsync<DateTime?>("select posting_date::timestamp from vouchers where id = @v", new { v }, tx);
@@ -291,11 +322,13 @@ public static class AssemblyEndpoints
             await VoucherService.EnsurePeriodOpen(conn, tx, companyId, date.Value);
             await EInvoiceService.EnsureVoucherEditable(conn, tx, v, forDelete: true);
         }
-        await conn.ExecuteAsync("update assembly_orders set status = 'draft', done_date = null, out_voucher_id = null, in_voucher_id = null where id = @id",
-            new { id = o.Id }, tx);
+        await conn.ExecuteAsync("""
+            update assembly_orders set status = 'draft', done_date = null, out_voucher_id = null, in_voucher_id = null, cost_voucher_id = null where id = @id
+            """, new { id = o.Id }, tx);
         // Xoá phiếu nhập trước (linh kiện / hàng đã nhập có thể đã xuất tiếp → kiểm tồn âm báo lỗi), rồi phiếu xuất.
         if (o.InVoucherId is long inId) await TradeService.DeleteInTxAsync(conn, tx, companyId, inId);
         if (o.OutVoucherId is long outId) await TradeService.DeleteInTxAsync(conn, tx, companyId, outId);
+        if (o.CostVoucherId is long costId) await conn.ExecuteAsync("delete from vouchers where id = @costId", new { costId }, tx);
     }
 
     private static string KindOf(string? kind) => kind?.Trim().ToLowerInvariant() switch
@@ -329,6 +362,43 @@ public static class AssemblyEndpoints
         return src;
     }
 
+    /// <summary>Chi phí thêm: quy tắc chung + TK chi tiết có trong hệ thống, TK theo dõi đối tượng thì phải chọn đối tượng của đơn vị.</summary>
+    private static async Task<List<CostRow>> ValidCosts(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, AssemblyInput i)
+    {
+        var raw = (i.Costs ?? []).Where(c => !(string.IsNullOrWhiteSpace(c.Account) && c.Amount == 0 && string.IsNullOrWhiteSpace(c.Description))).ToList();
+        if (Assembly.CostProblem(raw.Select(c => (c.Account, c.Amount)).ToList()) is { } p) throw new ErpException(p);
+        var result = new List<CostRow>();
+        for (var k = 0; k < raw.Count; k++)
+        {
+            var acc = raw[k].Account!.Trim();
+            var a = await conn.QuerySingleOrDefaultAsync<(bool Detail, bool TrackPartner)?>("""
+                select not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code), a.track_partner
+                from accounts a where a.company_id = @companyId and a.code = @acc
+                """, new { companyId, acc }, tx) ?? throw new ErpException($"Chi phí dòng {k + 1}: TK {acc} không có trong hệ thống tài khoản.");
+            if (!a.Detail) throw new ErpException($"Chi phí dòng {k + 1}: TK {acc} có TK chi tiết — chọn TK chi tiết.");
+            if (a.TrackPartner && raw[k].PartnerId is null) throw new ErpException($"Chi phí dòng {k + 1}: TK {acc} theo dõi theo đối tượng — chọn đối tượng.");
+            if (raw[k].PartnerId is int pid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from partners where id = @pid and company_id = @companyId)",
+                    new { pid, companyId }, tx))
+                throw new ErpException($"Chi phí dòng {k + 1}: đối tượng không thuộc đơn vị.");
+            result.Add(new CostRow(Clean(raw[k].Description), acc, raw[k].PartnerId, raw[k].Amount));
+        }
+        return result;
+    }
+
+    private static async Task SaveCosts(NpgsqlConnection conn, NpgsqlTransaction tx, int orderId, List<CostRow> costs)
+    {
+        for (var k = 0; k < costs.Count; k++)
+            await conn.ExecuteAsync("""
+                insert into assembly_order_costs(order_id, line_no, description, account, partner_id, amount) values (@orderId, @no, @d, @a, @p, @m)
+                """, new { orderId, no = k + 1, d = costs[k].Description, a = costs[k].Account, p = costs[k].PartnerId, m = costs[k].Amount }, tx);
+    }
+
+    private static async Task<List<CostRow>> Costs(IDbConnection conn, IDbTransaction? tx, int orderId)
+        => (await conn.QueryAsync<CostRow>("""
+            select description as "Description", account as "Account", partner_id as "PartnerId", amount as "Amount"
+            from assembly_order_costs where order_id = @orderId order by line_no
+            """, new { orderId }, tx)).ToList();
+
     private static async Task SaveLines(NpgsqlConnection conn, NpgsqlTransaction tx, int orderId, List<(int ItemId, decimal Quantity, int WarehouseId)> lines)
     {
         for (var k = 0; k < lines.Count; k++)
@@ -351,7 +421,8 @@ public static class AssemblyEndpoints
     private static async Task<OrderRow> Load(IDbConnection conn, IDbTransaction? tx, int companyId, int id, bool forUpdate = false)
         => await conn.QuerySingleOrDefaultAsync<OrderRow>($"""
             select id as "Id", kind as "Kind", order_no as "OrderNo", order_date::timestamp as "OrderDate", product_id as "ProductId", quantity as "Quantity",
-                   warehouse_id as "WarehouseId", description as "Description", status as "Status", out_voucher_id as "OutVoucherId", in_voucher_id as "InVoucherId"
+                   warehouse_id as "WarehouseId", description as "Description", status as "Status", out_voucher_id as "OutVoucherId", in_voucher_id as "InVoucherId",
+                   cost_voucher_id as "CostVoucherId"
             from assembly_orders where id = @id and company_id = @companyId {(forUpdate ? "for update" : "")}
             """, new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy lệnh lắp ráp / tháo dỡ.", 404);
 

@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: chi phí lắp ráp / tháo dỡ thêm
+- Migration `056_assembly_costs.sql`: bảng assembly_order_costs (diễn giải, TK, đối tượng, số tiền) + assembly_orders.cost_voucher_id.
+- `Domain/Assembly.CostProblem` (TK bắt buộc, không 15x, số tiền nguyên đồng > 0, ≤ 20 dòng) + test.
+- `AssemblyEndpoints`: AssemblyCostInput / Costs; ValidCosts (TK chi tiết có trong hệ thống, TK theo dõi đối tượng phải chọn đối tượng của đơn vị); lưu / sửa
+  lệnh kèm chi phí; thực hiện lập PK Nợ 154 / Có TK (VoucherService.SaveInTxAsync, ghi sổ theo lựa chọn) rồi NK = XK + chi phí; SyncAsync (tính lại giá) cộng
+  total_amount_vnd của phiếu chi phí; huỷ thực hiện / xoá lệnh xoá cả phiếu chi phí; danh sách / chi tiết trả extra_cost, cost_voucher.
+- `VoucherService`: EnsureNotAssemblyCost chặn sửa / xoá / ghi – bỏ ghi sổ phiếu chi phí do lệnh lập.
+- Web `inventory/AssemblyScreen`: bảng Chi phí thêm trong hộp thoại lệnh (TK Có, đối tượng, số tiền, cộng), cột Chi phí thêm + phiếu chi phí ở danh sách,
+  bảng chi phí ở chi tiết, thông báo thực hiện "linh kiện + chi phí = tổng".
+- Kiểm thử: `dotnet test` 304/304; `npx tsc -b` sạch. t072 (≈25 kiểm tra): 5 kiểu chi phí sai bị chặn (TK 15x, 331 thiếu đối tượng, số lẻ, TK tổng hợp, TK
+  không có); lắp 2 máy 11tr + công 400.000 (3341) + gia công 600.000 (331 – NCC01) = NK 12tr (6tr / bộ), PK ghi sổ đúng, 154 = 0; xoá / bỏ ghi sổ / sửa PK
+  riêng bị chặn; tính giá lại sau nhập CPU giá cao: NK = XK mới + 1tr, 154 = 0; tháo 1 máy + 200.000 → linh kiện = máy + 200.000; huỷ / xoá lệnh xoá 3 phiếu,
+  154 / 3341 / 331 về 0. t058 (lắp ráp cũ) chạy lại đạt. Ảnh `w73-*.png`. Đã dọn (CSDL về mốc).
+
 ## 2026-12-09 — Claude — ERP: email tóm tắt việc cần làm mỗi sáng
 - Migration `055_todo_digest.sql`: mail_settings.todo_digest (mặc định true) + todo_digest_hour (5–11, mặc định 7); users.todo_digest; bảng todo_digest_runs.
 - `TodoEndpoints.BuildAsync(conn, companyId, today, log)` tách khỏi GET /todo (danh sách không phụ thuộc người xem, đã xếp theo mức độ).

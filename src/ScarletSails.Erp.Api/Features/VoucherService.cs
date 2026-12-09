@@ -44,6 +44,7 @@ public sealed class VoucherService(Db db)
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        await EnsureNotAssemblyCost(conn, tx, id);
         await SaveAsync(conn, tx, companyId, userId, id, input);
         await tx.CommitAsync();
     }
@@ -54,6 +55,7 @@ public sealed class VoucherService(Db db)
         await using var tx = await conn.BeginTransactionAsync();
         var v = await LoadHeaderForUpdate(conn, tx, companyId, id);
         RejectTrade(v.VoucherType);
+        await EnsureNotAssemblyCost(conn, tx, id);
         await EnsurePeriodOpen(conn, tx, companyId, v.PostingDate);
         await conn.ExecuteAsync("delete from vouchers where id = @id", new { id }, tx);
         await Audit.WriteAsync(conn, tx, companyId, userId, "delete", "voucher", id, $"{v.VoucherType} {v.VoucherNo}");
@@ -67,6 +69,7 @@ public sealed class VoucherService(Db db)
         await using var tx = await conn.BeginTransactionAsync();
         var v = await LoadHeaderForUpdate(conn, tx, companyId, id);
         RejectTrade(v.VoucherType);
+        await EnsureNotAssemblyCost(conn, tx, id);
         await EnsurePeriodOpen(conn, tx, companyId, v.PostingDate);
 
         await conn.ExecuteAsync("delete from ledger_entries where voucher_id = @id", new { id }, tx);
@@ -341,6 +344,13 @@ public sealed class VoucherService(Db db)
             throw new ErpException("Đây là chứng từ ghi tăng / ghi giảm / đánh giá lại tài sản — hãy huỷ ở danh mục Tài sản cố định / Công cụ dụng cụ.");
         if (VoucherTypes.All.FirstOrDefault(t => t.Code == type)?.System == true)
             throw new ErpException("Đây là chứng từ cuối kỳ do phần mềm tự lập — hãy chạy lại hoặc huỷ ở màn Thực hiện cuối kỳ.");
+    }
+
+    /// <summary>Phiếu chi phí thêm do lệnh lắp ráp / tháo dỡ lập: giá trị đã cộng vào hàng nhập kho — sửa / xoá / bỏ ghi sổ qua lệnh (huỷ thực hiện).</summary>
+    private static async Task EnsureNotAssemblyCost(IDbConnection conn, IDbTransaction tx, long id)
+    {
+        if (await conn.ExecuteScalarAsync<string?>("select order_no from assembly_orders where cost_voucher_id = @id limit 1", new { id }, tx) is { } no)
+            throw new ErpException($"Phiếu này do lệnh lắp ráp / tháo dỡ {no} lập — hãy huỷ thực hiện ở màn Lắp ráp, tháo dỡ.");
     }
 
     private sealed record PartnerRef(string Name, string? Address);
