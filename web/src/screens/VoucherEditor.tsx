@@ -8,6 +8,7 @@ import { fmtMoney, isoToday } from '../lib/format';
 import { can } from '../lib/session';
 import { amountInWords } from '../lib/amountInWords';
 import { printVoucher } from './printVoucher';
+import { openFxBookRecalc, recalcFrom } from './system/FxBookRecalcDialog';
 import { VOUCHER_TYPES, isLoanLine, isVatLine, type VoucherDetail, type VoucherLine, type VoucherType } from './voucherTypes';
 
 type Head = {
@@ -59,6 +60,9 @@ export function VoucherEditor(props: {
   // Tuỳ chọn đơn vị "tỷ giá ghi sổ": nhắc rằng máy chủ quy đổi lại khi lưu và tự thêm dòng chênh lệch 515 / 635.
   const [bookRate, setBookRate] = useState(false);
   useEffect(() => { get<{ fx_rate_mode?: string }>('/system/settings').then((s) => setBookRate(s.fx_rate_mode === 'book'), () => undefined); }, []);
+  // Sửa chứng từ cũ: sau khi lưu mở hộp tính lại tỷ giá ghi sổ các chứng từ sau (ngày hạch toán gốc để tính từ ngày sớm hơn).
+  const [recalcAfter, setRecalcAfter] = useState(props.id !== null);
+  const [origPosting, setOrigPosting] = useState<string | null>(null);
 
   // Nạp chứng từ (sửa) hoặc bản gốc (sao chép).
   useEffect(() => {
@@ -76,6 +80,7 @@ export function VoucherEditor(props: {
       // Dòng chênh lệch tỷ giá ghi sổ do máy chủ sinh: bỏ khỏi lưới, lưu lại sẽ tính lại theo số dư lúc đó.
       setLines(d.lines.filter((l) => !l.fx_adjust).map((l) => ({ ...l, id: undefined })));
       setStatus(isCopy ? null : h.status);
+      setOrigPosting(isCopy ? null : h.posting_date?.slice(0, 10) ?? null);
       // Sửa chứng từ: giữ tỷ giá đã lưu (trước đây bị thay bằng tỷ giá danh mục khi mở → lưu lại là đổi số VNĐ); sao chép: lấy tỷ giá theo ngày mới.
       setRateTouched(!isCopy);
       setLoaded(true);
@@ -208,6 +213,7 @@ export function VoucherEditor(props: {
       props.onSaved(r.id);
       if (thenPrint) printVoucher(r.id);
       props.onClose();
+      if (isForeign && bookRate && recalcAfter && can('voucher.post')) openFxBookRecalc(recalcFrom(body.posting_date ?? isoToday(), origPosting));
     } catch (e) {
       setErr(errorText(e));
     } finally {
@@ -442,6 +448,12 @@ export function VoucherEditor(props: {
           <div className="muted small" style={{ marginTop: 6 }}>
             Đơn vị dùng tỷ giá ghi sổ: khi lưu, dòng chi tiền ngoại tệ (bình quân di động), thu hồi phải thu, trả nợ phải trả (đích danh theo đối tượng) quy đổi theo tỷ giá ghi sổ;
             chênh lệch với tỷ giá chứng từ tự thêm dòng lãi 515 / lỗ 635.
+            {can('voucher.post') && (
+              <label className="fld-check" style={{ marginTop: 4 }}>
+                <input type="checkbox" checked={recalcAfter} onChange={(e) => setRecalcAfter(e.target.checked)} /> Sau khi lưu, tính lại tỷ giá ghi sổ các chứng từ
+                ngoại tệ từ ngày hạch toán này (chứng từ có ngày cũ làm đổi số dư của các chứng từ sau)
+              </label>
+            )}
           </div>
         )}
       </div>

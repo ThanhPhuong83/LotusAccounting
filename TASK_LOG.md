@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 2026-12-09 — Claude — ERP: tỷ giá ghi sổ cho chứng từ mua / bán + tính lại tỷ giá ghi sổ (066)
+- Migration `066_fx_book_base.sql`: voucher_lines.fx_base_vnd (VND theo tỷ giá chứng từ trước khi quy đổi theo tỷ giá ghi sổ).
+- `VoucherService.ApplyBookRatesAsync` → internal, lưu FxBaseVnd; NormalizedLine thêm FxBaseVnd; insert ghi fx_base_vnd.
+- `TradeService.RebuildAsync`: chứng từ mua / bán ngoại tệ, đơn vị dùng tỷ giá ghi sổ → bút toán qua ApplyBookRatesAsync (mua trả ngay bằng 1122 /
+  1112, trả lại hàng bán trả tiền hoặc trừ 131, trả lại hàng mua trừ 331 → dòng 515 / 635); insert thêm fx_adjust / fx_contra / fx_base_vnd.
+  Giá kho, tổng VNĐ hoá đơn vẫn theo tỷ giá chứng từ.
+- `FxBookEndpoints` (mới) POST /api/fx-book/recalc {from, to, apply}: chạy lần lượt chứng từ ngoại tệ (không chứng từ hệ thống) theo ngày hạch toán,
+  tính lại vế theo tỷ giá ghi sổ + dòng chênh lệch từ VND gốc (FxBookRules.BaseVnd), chỉ ghi lại chứng từ thay đổi (sửa amount_vnd dòng chính, lập lại
+  dòng fx_adjust, ghi lại sổ cái nếu đã ghi sổ, tổng VNĐ chứng từ tiền); bỏ qua bút toán huỷ / chứng từ đã huỷ; kỳ khoá → 400; nhắc chạy lại đánh giá
+  tỷ giá các tháng có TG; xem trước = chạy trong giao dịch rồi huỷ. FxBookRules thêm Touches / BaseVnd / SameAdjusts / Net.
+- Web: hộp "Tính lại tỷ giá ghi sổ" (system/FxBookRecalcDialog.tsx) — nút ở Tuỳ chọn đơn vị › Ngoại tệ; VoucherEditor + TradeEditor: ô "Sau khi lưu,
+  tính lại…" (mặc định bật khi sửa chứng từ cũ) → mở hộp tự xem trước từ ngày hạch toán sớm hơn (cũ / mới); TradeEditor thêm dòng nhắc tỷ giá ghi sổ.
+- Kiểm thử: `dotnet test` 378/378 (+2 FxBookTests); `npx tsc -b` sạch. t084 (≈45 kiểm tra): mua chịu / bán thu ngay / bán chịu không chênh lệch,
+  mua trả ngay 1122 lãi 515 409.091 + 40.909 (tiền giảm đúng 27,6 tr bình quân, giá kho 25,5 tr), trả lại hàng bán Nợ 131 / Có 515, trả lại hàng mua lỗ 635
+  (sổ 1561 khớp tồn kho), nhập lùi ngày → xem trước 3 / 5 chứng từ không đổi dữ liệu, tính lại đúng số (= lưu lại / ghi sổ lại), chạy lại không đổi, tính
+  lại giá vốn giữ dòng chênh lệch, kỳ khoá báo lỗi, bỏ qua bút toán huỷ, nhắc đánh giá tỷ giá 03/2026. Chạy lại t008, t010, t074, t075, t076, t079, t082
+  đạt. Ảnh `w85-*.png`. Đã dọn.
+
 ## 2026-12-09 — Claude — ERP: theo dõi tạm ứng, nhắc hoàn ứng TK 141 (065)
 - Migration `065_advances.sql`: company_settings.advance_days (mặc định 30, 1–365); mail_settings.remind_advance + remind_advance_days (7, 1–90);
   bảng advance_settlements (giấy thanh toán tạm ứng: chứng từ chi phí + chứng từ chênh lệch, on delete cascade theo chứng từ, bản chụp khoản tạm ứng jsonb).

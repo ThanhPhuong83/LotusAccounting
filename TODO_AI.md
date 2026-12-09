@@ -6,7 +6,8 @@
 - [ ] ERP-ADVANCE-NEXT: (a) thuế GTGT trên giấy thanh toán đứng tên nhân viên trên bảng kê mua vào — muốn đúng tên người bán phải nhập hoá đơn mua riêng
       (cần cho phép đối tượng khác nhau theo vế / dòng thuế mang người bán); (b) trừ lương chỉ ghi Nợ 334 / Có 141 ở ERP — chưa gửi khoản khấu trừ sang
       bảng lương HRM (cần API HRM nhận khoản khấu trừ).
-- [ ] ERP-FX-BOOK-NEXT: tỷ giá ghi sổ cho chứng từ mua / bán thanh toán ngay; nút tính lại tỷ giá ghi sổ khi sửa chứng từ cũ.
+- [x] ERP-FX-BOOK-NEXT (09/12/2026): tỷ giá ghi sổ cho chứng từ mua / bán (trả ngay, hàng trả lại trừ công nợ); tính lại tỷ giá ghi sổ từ ngày.
+      Còn: xoá chứng từ ngoại tệ cũ ở danh sách không tự nhắc tính lại (dùng nút ở Tuỳ chọn đơn vị); bút toán huỷ / chứng từ đã huỷ không tính lại.
 - [ ] ERP-T009: kịch bản t009 lỗi ở bước trả lại hàng mua FIFO — lỗi có sẵn (bản 2b5494c cũng lỗi), chưa tìm nguyên nhân.
 - [ ] ERP-CIT-PREPAY: TNDN tạm nộp quý 80% / 75% + tiền chậm nộp phần thiếu — CHỜ người dùng xác nhận quy định đang áp dụng.
 - [ ] ERP-PUSH: nhánh erp-dot1-4 chưa push (người dùng chưa cho phép push).

@@ -49,10 +49,12 @@ public sealed record VoucherLineInput(
     decimal? VatRate = null, decimal? VatBase = null, bool CreditJobSplit = false, int? CreditJobId = null, int? LoanId = null,
     decimal? AmountVnd = null, bool FxAdjust = false, string? FxContra = null);
 
+/// <param name="FxBaseVnd">Tỷ giá ghi sổ: VND theo tỷ giá chứng từ trước khi quy đổi (lưu để tính lại khi sửa chứng từ cũ); null = như AmountVnd.</param>
 public sealed record NormalizedLine(
     int LineNo, string DebitAccount, string CreditAccount, decimal Amount, decimal AmountVnd,
     string? Description, int? PartnerId, int? JobId, decimal? VatRate = null, decimal? VatBaseVnd = null,
-    bool CreditJobSplit = false, int? CreditJobId = null, int? LoanId = null, bool FxAdjust = false, string? FxContra = null);
+    bool CreditJobSplit = false, int? CreditJobId = null, int? LoanId = null, bool FxAdjust = false, string? FxContra = null,
+    decimal? FxBaseVnd = null);
 
 public static class VoucherRules
 {

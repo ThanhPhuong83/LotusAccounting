@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-09 — Tỷ giá ghi sổ: chứng từ mua, bán và nút tính lại
+- Đơn vị dùng **tỷ giá ghi sổ**: hoá đơn mua / bán, hàng trả lại bằng ngoại tệ cũng quy đổi theo tỷ giá ghi sổ như phiếu thu, chi:
+  - **mua hàng trả ngay** bằng tiền ngoại tệ (TK Có 1122 / 1112): tiền giảm theo tỷ giá bình quân của tài khoản, hàng và thuế theo tỷ giá hoá đơn,
+    chênh lệch tự ghi lãi 515 / lỗ 635;
+  - **hàng bán bị trả lại** trừ nợ khách (Có 131) hoặc trả tiền; **trả lại hàng mua** trừ nợ nhà cung cấp (Nợ 331): công nợ giảm theo tỷ giá ghi sổ
+    của đối tượng, chênh lệch 515 / 635;
+  - bán thu tiền ngay, mua / bán chịu: giữ tỷ giá hoá đơn như trước. Giá trị nhập kho luôn theo tỷ giá hoá đơn.
+- **Tính lại tỷ giá ghi sổ** (Tuỳ chọn đơn vị › Ngoại tệ, hoặc ô "Sau khi lưu, tính lại…" trên màn sửa chứng từ ngoại tệ): sửa / thêm chứng từ ngoại tệ
+  có ngày cũ thì tỷ giá ghi sổ của các chứng từ sau đổi theo — chọn từ ngày, **xem trước** các chứng từ sẽ đổi (chênh lệch cũ → mới) rồi tính lại; sổ cái
+  ghi lại theo thứ tự ngày. Không tính lại bút toán huỷ, chứng từ trong kỳ đã khoá sổ; nhắc chạy lại đánh giá tỷ giá cuối kỳ các tháng đã đánh giá.
+
 ## 2026-12-09 — Tạm ứng: theo dõi, nhắc hoàn ứng, giấy thanh toán tạm ứng
 - Màn mới **Tiền › Theo dõi tạm ứng, hoàn ứng** (TK 141): số còn phải hoàn ứng theo từng nhân viên và từng khoản tạm ứng, trong hạn / quá hạn,
   số ngày quá hạn, ngày nhắc gần nhất; lọc chỉ người quá hạn.

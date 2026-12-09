@@ -4,6 +4,7 @@ import { DataGrid, type Column } from '../../components/DataGrid';
 import { DateInput, MoneyInput } from '../../components/inputs';
 import { toast } from '../../components/ui';
 import { download, errorText, get, put } from '../../lib/api';
+import { FxBookRecalcDialog } from './FxBookRecalcDialog';
 import { fmtDateTime, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 
@@ -31,11 +32,14 @@ export function CompanySettingsScreen() {
   const [s, setS] = useState<CompanySettings | null>(null);
   const [holidays, setHolidays] = useState<(string | null)[]>([]);
   const [busy, setBusy] = useState(false);
+  const [recalc, setRecalc] = useState(false);
+  const [savedMode, setSavedMode] = useState<string | undefined>(undefined);
   const canEdit = can('sys.admin');
   const load = useCallback(async () => {
     try {
       const r = await get<CompanySettings>('/system/settings');
       setS(r);
+      setSavedMode(r.fx_rate_mode);
       setHolidays(r.holidays.map((d) => d.slice(0, 10)));
     } catch (e) {
       toast(errorText(e), 'error');
@@ -50,6 +54,7 @@ export function CompanySettingsScreen() {
     try {
       const r = await put<CompanySettings>('/system/settings', { ...s, holidays: holidays.filter(Boolean) });
       setS(r);
+      setSavedMode(r.fx_rate_mode);
       setHolidays(r.holidays.map((d) => d.slice(0, 10)));
       toast('Đã lưu tuỳ chọn đơn vị.');
     } catch (e) {
@@ -94,9 +99,14 @@ export function CompanySettingsScreen() {
                 <option value="book">Tỷ giá ghi sổ (ghi ngay lãi 515 / lỗ 635)</option>
               </select></label>
             <span className="muted small" style={{ alignSelf: 'end' }}>
-              Tỷ giá ghi sổ: tiền theo bình quân di động, công nợ đích danh theo đối tượng. Áp dụng cho chứng từ ngoại tệ lập / sửa từ khi đổi; chứng từ cũ giữ nguyên.
+              Tỷ giá ghi sổ: tiền theo bình quân di động, công nợ đích danh theo đối tượng. Áp dụng cho chứng từ ngoại tệ lập / sửa từ khi đổi; chứng từ cũ giữ nguyên
+              — muốn quy đổi lại từ một ngày thì bấm Tính lại.
             </span>
+            {savedMode === 'book' && can('voucher.post') && (
+              <div><button className="btn" onClick={() => setRecalc(true)}><RefreshCw size={14} /> Tính lại tỷ giá ghi sổ…</button></div>
+            )}
           </div>
+          {recalc && <FxBookRecalcDialog from={`${isoToday().slice(0, 4)}-01-01`} onClose={() => setRecalc(false)} />}
           <div className="panel-title" style={{ marginTop: 12 }}>Tiền lương</div>
           <div className="form-grid">
             <label className="fld"><span>Ngày trả lương hằng tháng (lương tháng trước)</span>

@@ -695,15 +695,20 @@ public sealed class TradeService(Db db)
             var normalized = VoucherRules.NormalizeLines(Journal, null, h.PartnerId, "VND", 1,
                 postings.Select(p => new VoucherLineInput(p.Debit, p.Credit, p.Amount, p.Description, p.PartnerId, p.JobId,
                     p.VatRate, p.VatRate is null ? null : p.VatBase)).ToList(), accounts);
-            foreach (var (n, p) in normalized.Zip(postings))
+            // Cột amount: nguyên tệ (chứng từ VND: = VND). Đơn vị dùng tỷ giá ghi sổ: trả ngay bằng tiền ngoại tệ (mua hàng, trả lại hàng bán),
+            // giảm phải thu (trả lại hàng bán) / giảm phải trả (trả lại hàng mua) theo tỷ giá ghi sổ, chênh lệch thêm dòng 515 / 635 như chứng từ tiền.
+            var vlines = normalized.Zip(postings).Select(x => x.First with { Amount = h.Currency == "VND" ? x.First.AmountVnd : x.Second.AmountFc }).ToList();
+            if (h.Currency != "VND" && (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).FxRateMode == "book")
+                vlines = await VoucherService.ApplyBookRatesAsync(conn, tx, companyId, voucherId, h.Currency, h.PostingDate, vlines);
+            foreach (var n in vlines)
             {
-                var fc = h.Currency == "VND" ? n.AmountVnd : p.AmountFc;
                 await conn.ExecuteAsync("""
                     insert into voucher_lines(voucher_id, line_no, debit_account, credit_account, amount, amount_vnd, description, partner_id, job_id,
-                        vat_rate, vat_base)
-                    values (@voucherId, @LineNo, @DebitAccount, @CreditAccount, @fc, @AmountVnd, @Description, @PartnerId, @JobId, @VatRate, @VatBaseVnd)
-                    """, new { voucherId, n.LineNo, n.DebitAccount, n.CreditAccount, fc, n.AmountVnd, n.Description, n.PartnerId, n.JobId,
-                        n.VatRate, n.VatBaseVnd }, tx);
+                        vat_rate, vat_base, fx_adjust, fx_contra, fx_base_vnd)
+                    values (@voucherId, @LineNo, @DebitAccount, @CreditAccount, @Amount, @AmountVnd, @Description, @PartnerId, @JobId, @VatRate, @VatBaseVnd,
+                        @FxAdjust, @FxContra, @FxBaseVnd)
+                    """, new { voucherId, n.LineNo, n.DebitAccount, n.CreditAccount, n.Amount, n.AmountVnd, n.Description, n.PartnerId, n.JobId,
+                        n.VatRate, n.VatBaseVnd, n.FxAdjust, n.FxContra, n.FxBaseVnd }, tx);
             }
         }
 

@@ -289,6 +289,12 @@
   vouchers.due_date chỉ ghi qua VoucherService (insert / update theo VoucherInput.DueDate) hoặc POST /advances/due. Giấy thanh toán (advance_settlements)
   luôn lập chứng từ ĐÃ GHI SỔ (debt_settlements yêu cầu); chi bù lập trước PK để PK đối trừ được cả khoản chi bù; xoá chứng từ → cascade xoá giấy thanh toán.
   debt_reminders dùng chung cho 131 và 141 (cột account) — mọi truy vấn nhắc nợ / "nhắc gần nhất" phải lọc account. /advances chỉ trả người còn khoản / số dư.
+- Tỷ giá ghi sổ cho chứng từ mua / bán + tính lại (066): TradeService.RebuildAsync đưa bút toán (Amount = nguyên tệ AmountFc, AmountVnd = VND theo tỷ
+  giá chứng từ) qua VoucherService.ApplyBookRatesAsync — quy tắc vế chung FxBookRules, không viết riêng cho mua / bán. voucher_lines.fx_base_vnd = VND gốc
+  của dòng đã qua tỷ giá ghi sổ; tính lại (FxBookEndpoints) lấy VND gốc bằng FxBookRules.BaseVnd (dòng cũ chưa có cột: không có dòng chênh lệch → amount_vnd,
+  có → nguyên tệ × tỷ giá). Tính lại sửa TẠI CHỖ (update amount_vnd dòng chính theo id, xoá / chèn dòng fx_adjust, ghi lại sổ cái) — không qua SaveInTxAsync /
+  RebuildAsync để không đổi giá vốn, số chứng từ. Không tính lại vouchers.reversal_of / chứng từ đã có bút toán huỷ (hai bên phải khớp). Tổng VNĐ chứng từ
+  mua / bán giữ theo dòng hàng.
 - Sao kê MT940: /bank-statements/import phân loại theo đuôi tệp — .xlsx / .xlsm → Excel, còn lại đọc chữ UTF-8 → Mt940 (Domain/Mt940.cs). Ngày giao dịch =
   ngày ghi sổ (MMDD) nếu có. Thêm định dạng mới (camt.053…) thì thêm nhánh trước Mt940.Looks.
 - Báo cáo quản trị (063): công thức đọc bằng MgmtFormula (Domain/MgmtReport.cs) — thêm hàm mới: khai tên ở LedgerFns / TradeFns, cách lấy số ở

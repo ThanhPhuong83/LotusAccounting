@@ -244,11 +244,11 @@ public sealed class VoucherService(Db db)
         {
             await conn.ExecuteAsync("""
                 insert into voucher_lines(voucher_id, line_no, debit_account, credit_account, amount, amount_vnd, description, partner_id, job_id,
-                                          vat_rate, vat_base, credit_job_split, credit_job_id, loan_id, fx_adjust, fx_contra)
+                                          vat_rate, vat_base, credit_job_split, credit_job_id, loan_id, fx_adjust, fx_contra, fx_base_vnd)
                 values (@voucherId, @LineNo, @DebitAccount, @CreditAccount, @Amount, @AmountVnd, @Description, @PartnerId, @JobId,
-                        @VatRate, @VatBaseVnd, @CreditJobSplit, @CreditJobId, @LoanId, @FxAdjust, @FxContra)
+                        @VatRate, @VatBaseVnd, @CreditJobSplit, @CreditJobId, @LoanId, @FxAdjust, @FxContra, @FxBaseVnd)
                 """, new { voucherId, l.LineNo, l.DebitAccount, l.CreditAccount, l.Amount, l.AmountVnd, l.Description, l.PartnerId, l.JobId,
-                    l.VatRate, l.VatBaseVnd, l.CreditJobSplit, l.CreditJobId, l.LoanId, l.FxAdjust, l.FxContra }, tx);
+                    l.VatRate, l.VatBaseVnd, l.CreditJobSplit, l.CreditJobId, l.LoanId, l.FxAdjust, l.FxContra, l.FxBaseVnd }, tx);
         }
 
         if (input.Post)
@@ -379,8 +379,10 @@ public sealed class VoucherService(Db db)
     /// <summary>
     /// Tỷ giá ghi sổ: dòng có bên Nợ phải trả / bên Có tiền ngoại tệ hoặc phải thu lấy VND theo tỷ giá ghi sổ (số dư VND / nguyên tệ cùng loại tiền đến ngày
     /// hạch toán, không tính chính chứng từ đang sửa; tiền: cả TK, công nợ: theo đối tượng); chênh lệch thành dòng tự sinh 515 / 635 (FxBookRules.Split).
+    /// Dòng vào: AmountVnd = VND theo tỷ giá chứng từ (giữ lại ở FxBaseVnd); Amount = nguyên tệ (0 = dòng VND thuần, bỏ qua). Dùng cả cho bút toán chứng từ
+    /// mua, bán (TradeService) và tính lại (FxBookEndpoints).
     /// </summary>
-    private static async Task<List<NormalizedLine>> ApplyBookRatesAsync(IDbConnection conn, IDbTransaction tx, int companyId, long? voucherId, string currency,
+    internal static async Task<List<NormalizedLine>> ApplyBookRatesAsync(IDbConnection conn, IDbTransaction tx, int companyId, long? voucherId, string currency,
         DateTime date, List<NormalizedLine> lines)
     {
         var cache = new Dictionary<(string, int?), decimal?>();
@@ -413,7 +415,7 @@ public sealed class VoucherService(Db db)
             decimal? debitBook = FxBookRules.BookOnDebit(l.DebitAccount) && await RateOf(l.DebitAccount, l.PartnerId) is decimal dr ? R(l.Amount * dr) : null;
             decimal? creditBook = FxBookRules.BookOnCredit(l.CreditAccount) && await RateOf(l.CreditAccount, l.PartnerId) is decimal cr ? R(l.Amount * cr) : null;
             var (main, adj) = FxBookRules.Split(l.DebitAccount, l.CreditAccount, l.AmountVnd, debitBook, creditBook);
-            result.Add(l with { AmountVnd = main });
+            result.Add(l with { AmountVnd = main, FxBaseVnd = l.AmountVnd });
             if (adj is not null)
                 extra.Add(new NormalizedLine(0, adj.Debit, adj.Credit, 0, adj.Vnd, "Chênh lệch tỷ giá ghi sổ", l.PartnerId, l.JobId,
                     LoanId: VoucherRules.IsLoanAccount(l.CreditAccount) ? l.LoanId : null, FxAdjust: true, FxContra: l.DebitAccount));

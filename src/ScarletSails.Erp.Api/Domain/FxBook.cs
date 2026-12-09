@@ -43,4 +43,27 @@ public static class FxBookRules
 
     /// <summary>Tỷ giá ghi sổ từ số dư (VND, nguyên tệ) cùng chiều; nguyên tệ ≤ 0 → không có (dùng tỷ giá giao dịch).</summary>
     public static decimal? Rate(decimal vnd, decimal fc) => fc > 0 && vnd > 0 ? vnd / fc : null;
+
+    /// <summary>Dòng có vế quy đổi theo tỷ giá ghi sổ (Có tiền ngoại tệ / phải thu, Nợ phải trả).</summary>
+    public static bool Touches(string debit, string credit) => BookOnDebit(debit) || BookOnCredit(credit);
+
+    /// <summary>
+    /// Tính lại: VND theo tỷ giá chứng từ của dòng — đã lưu (fx_base_vnd); dòng lưu trước khi có cột này: chứng từ chưa có dòng chênh lệch thì chính
+    /// amount_vnd (chưa quy đổi), có thì nguyên tệ × tỷ giá chứng từ.
+    /// </summary>
+    public static decimal BaseVnd(decimal amountVnd, decimal? fxBase, bool hasAdjust, decimal amount, decimal rate)
+        => fxBase ?? (hasAdjust ? decimal.Round(amount * rate, 0, MidpointRounding.AwayFromZero) : amountVnd);
+
+    public sealed record AdjustLine(string Debit, string Credit, decimal Vnd, int? PartnerId);
+
+    /// <summary>Hai bộ dòng chênh lệch như nhau (không kể thứ tự).</summary>
+    public static bool SameAdjusts(IEnumerable<AdjustLine> a, IEnumerable<AdjustLine> b)
+    {
+        static IEnumerable<AdjustLine> Sort(IEnumerable<AdjustLine> x) => x.OrderBy(l => l.Debit, StringComparer.Ordinal).ThenBy(l => l.Credit, StringComparer.Ordinal)
+            .ThenBy(l => l.Vnd).ThenBy(l => l.PartnerId);
+        return Sort(a).SequenceEqual(Sort(b));
+    }
+
+    /// <summary>Lỗ (+) / lãi (−) ròng của các dòng chênh lệch.</summary>
+    public static decimal Net(IEnumerable<AdjustLine> lines) => lines.Sum(l => l.Debit == Loss ? l.Vnd : l.Credit == Gain ? -l.Vnd : 0);
 }

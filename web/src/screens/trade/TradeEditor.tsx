@@ -11,6 +11,7 @@ import { printTrade } from './printTrade';
 import { TRADE_TYPES, calcImport, calcLine, calcSaleTax, importOverrides, saleTaxOverrides, type TradeCost, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
 import { SourcePicker, type SourceRow } from './SourcePicker';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
+import { openFxBookRecalc, recalcFrom } from '../system/FxBookRecalcDialog';
 
 type Lot = {
   source_line_id: number | null; source_opening_id: number | null; voucher_type: string; voucher_no: string; voucher_date: string;
@@ -108,6 +109,11 @@ export function TradeEditor(props: {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [saleTaxOpen, setSaleTaxOpen] = useState(false);
+  // Tuỳ chọn đơn vị "tỷ giá ghi sổ": trả ngay bằng tiền ngoại tệ / giảm công nợ khi trả lại hàng quy đổi theo tỷ giá ghi sổ (máy chủ, khi lưu).
+  const [bookRate, setBookRate] = useState(false);
+  useEffect(() => { get<{ fx_rate_mode?: string }>('/system/settings').then((s) => setBookRate(s.fx_rate_mode === 'book'), () => undefined); }, []);
+  const [recalcAfter, setRecalcAfter] = useState(props.id !== null);
+  const [origPosting, setOrigPosting] = useState<string | null>(null);
 
   // Kho mặc định = kho đang dùng đầu tiên.
   useEffect(() => {
@@ -138,6 +144,7 @@ export function TradeEditor(props: {
       });
       const customsRate = Number(h.customs_rate ?? h.exchange_rate) || 1;
       setRateTouched(!isCopy);
+      setOrigPosting(isCopy ? null : h.posting_date?.slice(0, 10) ?? null);
       setCosts((d.costs ?? []).map((c) => ({
         description: c.description, account: c.account, partner_id: c.partner_id, amount: Number(c.amount),
         vat_rate: c.vat_rate === null || c.vat_rate === undefined ? null : Number(c.vat_rate),
@@ -454,6 +461,7 @@ export function TradeEditor(props: {
       props.onSaved(r.id);
       if (thenPrint) printTrade(r.id);
       props.onClose();
+      if (isForeign && bookRate && recalcAfter && can('voucher.post')) openFxBookRecalc(recalcFrom(body.posting_date ?? isoToday(), origPosting));
     } catch (e) {
       setErr(errorText(e));
     } finally {
@@ -953,6 +961,18 @@ export function TradeEditor(props: {
             <div title="Đã gồm trong tiền hàng, ghi giảm doanh thu"><span>Trong đó thuế TTĐB, xuất khẩu (VND)</span><b>{fmtMoney(saleTaxTotals.excise + saleTaxTotals.exp)}</b></div>
           )}
           {totals.total > 0 && <div className="words muted small">Bằng chữ: {amountInWords(totals.total, isForeign ? head.currency : 'VND')}</div>}
+        </div>
+      )}
+      {isForeign && bookRate && (
+        <div className="muted small" style={{ margin: '6px 12px' }}>
+          Đơn vị dùng tỷ giá ghi sổ: trả ngay bằng tiền ngoại tệ (mua hàng, trả lại hàng bán) quy đổi theo tỷ giá bình quân của tài khoản tiền; trả lại hàng
+          trừ vào công nợ theo tỷ giá ghi sổ của đối tượng; chênh lệch với tỷ giá chứng từ tự thêm dòng lãi 515 / lỗ 635 khi lưu.
+          {can('voucher.post') && (
+            <label className="fld-check" style={{ marginTop: 4 }}>
+              <input type="checkbox" checked={recalcAfter} onChange={(e) => setRecalcAfter(e.target.checked)} /> Sau khi lưu, tính lại tỷ giá ghi sổ các chứng từ
+              ngoại tệ từ ngày hạch toán này
+            </label>
+          )}
         </div>
       )}
 

@@ -45,4 +45,41 @@ public class FxBookTests
         Assert.Equal((2_500_000m, new FxBookRules.Adjust("635", "1121", 40_000)), FxBookRules.Split("331", "1121", 2_540_000, 2_500_000, null));
         Assert.Equal((2_540_000m, (FxBookRules.Adjust?)null), FxBookRules.Split("6427", "1121", 2_540_000, null, null));
     }
+
+    [Fact]
+    public void Trade_postings_paid_or_settled_at_book_rate()
+    {
+        // Mua hàng trả ngay bằng 1122: hàng nhập kho theo tỷ giá giao dịch 25.400 (2,54 tr), tiền theo bình quân 25.200 → lãi 20.000.
+        Assert.Equal((2_540_000m, new FxBookRules.Adjust("1122", "515", 20_000)), FxBookRules.Split("1561", "1122", 2_540_000, null, 2_520_000));
+        Assert.Equal((254_000m, new FxBookRules.Adjust("1122", "515", 2_000)), FxBookRules.Split("1331", "1122", 254_000, null, 252_000));
+        // Trả lại hàng mua trừ nợ: Nợ 331 theo tỷ giá nợ 25.000, Có 1561 theo giá trị chứng từ 25.400 → hàng giảm đủ, nợ giảm ít hơn: lỗ 40.000.
+        Assert.Equal((2_500_000m, new FxBookRules.Adjust("635", "1561", 40_000)), FxBookRules.Split("331", "1561", 2_540_000, 2_500_000, null));
+        // Hàng bán bị trả lại trừ nợ khách: 5213 theo giao dịch, Có 131 theo tỷ giá ghi sổ của khách.
+        Assert.Equal((2_540_000m, new FxBookRules.Adjust("131", "515", 40_000)), FxBookRules.Split("5213", "131", 2_540_000, null, 2_500_000));
+        // Bán thu ngay / mua chịu: không vế nào theo tỷ giá ghi sổ.
+        Assert.False(FxBookRules.Touches("1122", "5111"));
+        Assert.False(FxBookRules.Touches("1561", "331"));
+        Assert.True(FxBookRules.Touches("1561", "1122"));
+        Assert.True(FxBookRules.Touches("331", "1561"));
+        Assert.True(FxBookRules.Touches("5213", "131"));
+    }
+
+    [Fact]
+    public void Recalc_base_value_and_adjust_comparison()
+    {
+        // Đã lưu VND gốc → dùng luôn.
+        Assert.Equal(2_540_000m, FxBookRules.BaseVnd(2_500_000, 2_540_000, true, 100, 25_400));
+        // Lưu trước khi có cột: chưa có dòng chênh lệch → amount_vnd chưa quy đổi; có → nguyên tệ × tỷ giá.
+        Assert.Equal(2_500_000m, FxBookRules.BaseVnd(2_500_000, null, false, 100, 25_400));
+        Assert.Equal(2_540_000m, FxBookRules.BaseVnd(2_500_000, null, true, 100, 25_400));
+        Assert.Equal(1_270m, FxBookRules.BaseVnd(0, null, true, 0.05m, 25_400));
+
+        var a = new List<FxBookRules.AdjustLine> { new("635", "1122", 200_000, 7), new("1122", "515", 25_714, null) };
+        var b = new List<FxBookRules.AdjustLine> { new("1122", "515", 25_714, null), new("635", "1122", 200_000, 7) };
+        Assert.True(FxBookRules.SameAdjusts(a, b));
+        Assert.False(FxBookRules.SameAdjusts(a, [new("635", "1122", 160_000, 7), new("1122", "515", 25_714, null)]));
+        Assert.False(FxBookRules.SameAdjusts(a, []));
+        Assert.Equal(174_286m, FxBookRules.Net(a));     // lỗ 200.000 − lãi 25.714
+        Assert.Equal(0m, FxBookRules.Net([]));
+    }
 }
