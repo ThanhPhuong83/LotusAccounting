@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Danh sách chứng từ phân trang phía máy chủ
+- `GridQuery`: `DictColumns` (dòng Dapper động: tiền / ngày / số / nhãn), `VoucherStatus`, `Apply(..., focus)` + `GridPage.Page`.
+- `VoucherEndpoints` / `TradeEndpoints` GET "" : có page → đường nhanh SQL (không lọc / sắp xếp / focus: count + sum tiền + offset / limit) hoặc đọc cả tập
+  (≤ 300.000) + `Apply`; `focus` = id chứng từ → trang chứa nó; kiểu cũ giữ 10.000 + X-Truncated.
+- Web: DataGrid remote `reset` (đổi mới về trang đầu) + nhận `page` máy chủ trả; VoucherScreen, TradeScreen dùng remote — `load(selectId)` giữ trang, focus chứng
+  từ vừa lưu / drill `select`; đổi loại / ngày / trạng thái về trang đầu.
+- Kiểm thử: `dotnet test` 550/550; `npx tsc -b` sạch; live `tests/live/t116.py` thêm (ghép trang = kiểu cũ, tổng, lọc nhãn trạng thái, focus) đạt; giao diện
+  `tests/live/ui/erp-122-shot.js` (HĐ bán: sang trang, chọn dòng hiện chi tiết, mở thẳng chứng từ ở trang sau; phiếu thu) đạt; hồi quy t088, t089, t009 đạt.
+  Đo erp_load: docs/KIEM_THU_TAI.md.
+
 ## 2026-12-10 — Claude — Sửa 5 kịch bản live cũ hỏng
 - t061: tháng nhắc khoá sổ tính theo ngày chạy (trước ngày 10: tháng trước nữa), phiếu chi thử đặt trong tháng đó, khoá sau khi lập kỳ định kỳ.
 - t063, t068, t069: "hôm nay" ghi cứng 09/12 (mẫu ngày 9, mốc hôm qua 08/12, hạn +30 = 08/01/2027) → hằng D / TODAY / YDAY / DUE30 theo ngày chạy (chạy trong

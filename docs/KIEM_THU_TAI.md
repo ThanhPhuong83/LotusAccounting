@@ -201,3 +201,9 @@ và API cùng máy). Mỗi người dùng giả lập một luồng bấm liên 
 | Thao tác / giây | 38,9 | 44,0 | 42,1 |
 
   Cả hệ thống 22 → ~42 thao tác / giây (vòng lặp cũ ăn CPU của mọi yêu cầu khác).
+
+## Danh sách chứng từ lấy từng trang (10/12/2026)
+
+Danh sách một loại chứng từ (vd hoá đơn bán cả năm 74.862 chứng từ) trước bị cắt 10.000 dòng. Nay lấy từng trang; lật trang không lọc / sắp xếp đếm,
+cộng tổng và cắt trang bằng SQL (erp_load, nén): HĐ cả năm trang đầu 106 ms (5,5 KB), trang 500: 348 ms; có lọc (đọc cả tập, lọc như lưới) 625 ms;
+phiếu thu cả năm trang đầu 30 ms. Kiểu cũ (10.000 dòng): 223 ms / 509 KB.

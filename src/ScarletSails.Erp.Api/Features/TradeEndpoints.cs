@@ -238,12 +238,14 @@ public static class TradeEndpoints
             has_price = t.HasPrice, has_vat = t.HasVat, allow_service = t.AllowService,
         })));
 
-        g.MapGet("", async (HttpContext ctx, Db db, string? type, DateTime? from, DateTime? to, string? status) =>
+        g.MapGet("", async (HttpContext ctx, Db db, string? type, DateTime? from, DateTime? to, string? status, long? focus) =>
         {
             var types = ParseTypes(type);
             var (fromDate, toDate) = Range(from, to);
             await using var conn = await db.OpenAsync();
-            return RowLimit.Ok(ctx, await conn.QueryAsync("""
+            var q = GridQuery.From(ctx.Request);
+            var limit = q is null ? 10000 : 300_000;
+            var sql = """
                 select v.id, v.voucher_type, v.voucher_no, v.voucher_date, v.posting_date, v.partner_id, p.code as partner_code,
                        coalesce(v.partner_name, p.name) as partner_name, v.description, v.header_account,
                        v.invoice_series, v.invoice_no, v.invoice_date, v.due_date, o.order_no,
@@ -270,9 +272,29 @@ public static class TradeEndpoints
                 where v.company_id = @companyId and v.voucher_type = any(@types)
                   and v.voucher_date between @fromDate::date and @toDate::date
                   and (@status::text is null or v.status = @status)
-                order by v.voucher_date desc, v.voucher_no desc
-                limit 10000
-                """, new { companyId = ctx.CompanyId(), types, fromDate, toDate, status }), 10000);
+                """;
+            var prm = new { companyId = ctx.CompanyId(), types, fromDate, toDate, status, limit };
+            // Lật trang không lọc / sắp xếp / focus (thường gặp nhất): CSDL đếm, cộng tổng và chỉ lấy đúng trang (hoá đơn bán cả năm vài chục nghìn chứng từ).
+            if (q is { Sort: null, Filters.Count: 0 } && focus is null)
+            {
+                var agg = (IDictionary<string, object?>)await conn.QuerySingleAsync($"select count(*)::int as n, coalesce(sum(x.total_goods), 0) as total_goods, coalesce(sum(x.total_discount), 0) as total_discount, coalesce(sum(x.total_vat), 0) as total_vat, coalesce(sum(x.total_cost), 0) as total_cost, coalesce(sum(x.total_amount_vnd), 0) as total_amount_vnd from ({sql}) x", prm);
+                var dp = new DynamicParameters(prm);
+                dp.Add("off", (long)q.Page * q.Size);
+                dp.Add("size", q.Size);
+                var pageRows = await conn.QueryAsync(sql + " order by v.voucher_date desc, v.voucher_no desc offset @off limit @size", dp);
+                return Results.Ok(new { rows = pageRows, total = (int)agg["n"]!, page = q.Page,
+                    totals = new[] { "total_goods", "total_discount", "total_vat", "total_cost", "total_amount_vnd" }.ToDictionary(c => c, c => Convert.ToDecimal(agg[c] ?? 0m)) });
+            }
+            var rows = await conn.QueryAsync(sql + " order by v.voucher_date desc, v.voucher_no desc limit @limit", prm);
+            if (q is null) return RowLimit.Ok(ctx, rows, limit);
+            // Lọc / sắp xếp / focus: như lưới web trên cả tập (giới hạn 300.000 dòng).
+            var list = rows.Cast<IDictionary<string, object?>>().ToList();
+            if (list.Count >= limit) ctx.Response.Headers[RowLimit.Header] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var pg = q.Apply(list, GridQuery.DictColumns(list, ["total_goods", "total_discount", "total_vat", "total_cost", "total_amount_vnd"],
+                ["voucher_date", "posting_date", "invoice_date", "due_date", "created_at"], ["exchange_rate", "total_amount", "file_count"],
+                new Dictionary<string, IReadOnlyDictionary<string, string>> { ["status"] = GridQuery.VoucherStatus }),
+                focus is long fid ? r => Convert.ToInt64(r["id"], System.Globalization.CultureInfo.InvariantCulture) == fid : null);
+            return Results.Ok(new { rows = pg.Rows, total = pg.Total, totals = pg.Totals, page = pg.Page });
         }).RequirePerm(Perm.VoucherView);
 
         g.MapGet("/{id:long}", async (HttpContext ctx, Db db, long id) =>

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Banknote, BookCheck, BookX, Copy, Landmark, Pencil, Plus, Printer, RefreshCw, Trash2 } from 'lucide-react';
-import { DataGrid, type Column } from '../../components/DataGrid';
+import { DataGrid, gridParams, type Column, type GridPageResult, type GridQuery } from '../../components/DataGrid';
 import { AttachmentsDialog, FileCountCell } from '../../components/Attachments';
 import { DateInput } from '../../components/inputs';
 import { confirmDialog, toast } from '../../components/ui';
@@ -31,8 +31,6 @@ export function TradeScreen({ type }: { type: TradeType }) {
   const [from, setFrom] = useState<string | null>(drill?.select ? `${year - 5}-01-01` : isoYearStart());
   const [to, setTo] = useState<string | null>(`${year}-12-31`);
   const [status, setStatus] = useState('');
-  const [rows, setRows] = useState<Row[]>([]);
-  const [loading, setLoading] = useState(false);
   const [sel, setSel] = useState<Row | null>(null);
   const [filesOf, setFilesOf] = useState<Row | null>(null);
   const [detail, setDetail] = useState<TradeDetail | null>(null);
@@ -44,22 +42,22 @@ export function TradeScreen({ type }: { type: TradeType }) {
   const canEdit = can('voucher.edit');
   const canPost = can('voucher.post');
 
-  const load = useCallback(async (selectId?: number) => {
-    setLoading(true);
-    try {
-      const data = await get<Row[]>('/trade-vouchers', { type, from, to, status: status || null });
-      setRows(data);
-      setSel((s) => data.find((r) => r.id === (selectId ?? s?.id)) ?? data[0] ?? null);
-    } catch (e) {
-      toast(errorText(e), 'error');
-    } finally {
-      setLoading(false);
-    }
+  // Danh sách lấy từng trang ở máy chủ (hoá đơn bán cả năm có thể vài chục nghìn chứng từ). want = chứng từ cần chọn (vừa lưu / mở từ màn khác).
+  const want = useRef<number | undefined>(drill?.select);
+  const [ver, setVer] = useState({ v: 0, reset: 0 });
+  const loadPage = useCallback(async (g: GridQuery): Promise<GridPageResult<Row>> => {
+    const r = await get<GridPageResult<Row>>('/trade-vouchers', { type, from, to, status: status || null, focus: want.current, ...gridParams(g) });
+    setSel((s) => r.rows.find((x) => x.id === (want.current ?? s?.id)) ?? r.rows[0] ?? null);
+    want.current = undefined;
+    return r;
   }, [type, from, to, status]);
-
-  useEffect(() => {
-    load(drill?.select);
-  }, [load, drill]);
+  useEffect(() => setVer((x) => ({ v: x.v + 1, reset: x.reset + 1 })), [type, from, to, status]);   // đổi bộ lọc → trang đầu
+  /** Tải lại trang đang xem (sau khi sửa / xoá); selectId: chọn chứng từ đó (máy chủ chuyển tới trang có nó). */
+  const load = (selectId?: number) => {
+    want.current = selectId;
+    setVer((x) => ({ v: x.v + 1, reset: x.reset }));
+  };
+  const remote = useMemo(() => ({ load: loadPage, version: ver.v, reset: ver.reset }), [loadPage, ver]);
 
   useEffect(() => {
     if (!sel) {
@@ -261,7 +259,8 @@ export function TradeScreen({ type }: { type: TradeType }) {
 
       <div className="split-top">
         <DataGrid
-          rows={rows}
+          rows={[]}
+          remote={remote}
           columns={columns}
           rowKey={(r) => r.id}
           selectedKey={sel?.id}
@@ -269,7 +268,6 @@ export function TradeScreen({ type }: { type: TradeType }) {
           onOpen={(r) => canEdit && setEditor({ id: r.id })}
           rowMenu={rowMenu}
           rowClass={(r) => (r.status === 'draft' ? 'row-draft' : undefined)}
-          loading={loading}
           storageKey={'trade.' + type}
           exportName={def.title}
           emptyText={`Chưa có ${def.title.toLowerCase()} trong khoảng ngày đã chọn`}

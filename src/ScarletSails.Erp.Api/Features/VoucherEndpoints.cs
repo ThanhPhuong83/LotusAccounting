@@ -16,7 +16,7 @@ public static class VoucherEndpoints
             default_account = t.DefaultAccount, uses_bank = t.UsesBank, system = t.System,
         })));
 
-        g.MapGet("", async (HttpContext ctx, Db db, string? type, DateTime? from, DateTime? to, string? status) =>
+        g.MapGet("", async (HttpContext ctx, Db db, string? type, DateTime? from, DateTime? to, string? status, long? focus) =>
         {
             var types = string.IsNullOrWhiteSpace(type)
                 ? VoucherTypes.All.Select(t => t.Code).ToArray()
@@ -24,7 +24,9 @@ public static class VoucherEndpoints
             var toDate = (to ?? DateTime.Today).Date;
             var fromDate = (from ?? new DateTime(toDate.Year, 1, 1)).Date;
             await using var conn = await db.OpenAsync();
-            var rows = await conn.QueryAsync("""
+            var q = GridQuery.From(ctx.Request);
+            var limit = q is null ? 10000 : 300_000;
+            var sql = """
                 select v.id, v.voucher_type, v.voucher_no, v.voucher_date, v.posting_date, v.partner_id,
                        p.code as partner_code, coalesce(v.partner_name, p.name) as partner_name, v.contact_person,
                        v.description, v.currency, v.exchange_rate, v.header_account, b.code as bank_code,
@@ -38,10 +40,28 @@ public static class VoucherEndpoints
                 where v.company_id = @companyId and v.voucher_type = any(@types)
                   and v.voucher_date between @fromDate::date and @toDate::date
                   and (@status::text is null or v.status = @status)
-                order by v.voucher_date desc, v.voucher_no desc
-                limit 10000
-                """, new { companyId = ctx.CompanyId(), types, fromDate, toDate, status });
-            return RowLimit.Ok(ctx, rows, 10000);
+                """;
+            var prm = new { companyId = ctx.CompanyId(), types, fromDate, toDate, status, limit };
+            // Lật trang không lọc / sắp xếp / focus (thường gặp nhất): CSDL đếm, cộng tổng và chỉ lấy đúng trang (không đọc cả năm lên API).
+            if (q is { Sort: null, Filters.Count: 0 } && focus is null)
+            {
+                var agg = (IDictionary<string, object?>)await conn.QuerySingleAsync($"select count(*)::int as n, coalesce(sum(x.total_amount_vnd), 0) as total_amount_vnd, coalesce(sum(x.total_amount), 0) as total_amount from ({sql}) x", prm);
+                var dp = new DynamicParameters(prm);
+                dp.Add("off", (long)q.Page * q.Size);
+                dp.Add("size", q.Size);
+                var page = await conn.QueryAsync(sql + " order by v.voucher_date desc, v.voucher_no desc offset @off limit @size", dp);
+                return Results.Ok(new { rows = page, total = (int)agg["n"]!, page = q.Page,
+                    totals = new[] { "total_amount_vnd", "total_amount" }.ToDictionary(c => c, c => Convert.ToDecimal(agg[c] ?? 0m)) });
+            }
+            var rows = await conn.QueryAsync(sql + " order by v.voucher_date desc, v.voucher_no desc limit @limit", prm);
+            if (q is null) return RowLimit.Ok(ctx, rows, limit);
+            // Phân trang phía máy chủ (danh sách một loại chứng từ cả năm có thể vài chục nghìn dòng).
+            var list = rows.Cast<IDictionary<string, object?>>().ToList();
+            if (list.Count >= limit) ctx.Response.Headers[RowLimit.Header] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var pg = q.Apply(list, GridQuery.DictColumns(list, ["total_amount_vnd", "total_amount"], ["voucher_date", "posting_date", "created_at"],
+                ["exchange_rate", "file_count", "attachments_count"], new Dictionary<string, IReadOnlyDictionary<string, string>> { ["status"] = GridQuery.VoucherStatus }),
+                focus is long fid ? r => Convert.ToInt64(r["id"], System.Globalization.CultureInfo.InvariantCulture) == fid : null);
+            return Results.Ok(new { rows = pg.Rows, total = pg.Total, totals = pg.Totals, page = pg.Page });
         }).RequirePerm(Perm.VoucherView);
 
         g.MapGet("/{id:long}", async (HttpContext ctx, Db db, long id) =>

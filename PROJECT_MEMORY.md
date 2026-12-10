@@ -486,7 +486,9 @@
   `q.Apply(rows, GridColumn[])` (lọc giống lưới web: không dấu trên chữ hiển thị, số `> < =`; sắp xếp tự nhiên; tổng cột `Total`) → `{ rows, total, totals }`.
   Khoá cột GridColumn phải trùng `key` cột của màn web. Web: `DataGrid remote={{ load, version }}` + `gridParams(q)`; màn báo cáo dùng `useRemoteGrid`.
   Đã áp: account-ledger (dòng số dư đầu kỳ do máy chủ thêm khi phân trang), voucher-register, general-journal (giới hạn 300.000 dòng khi phân trang),
-  invoice-payments, voucher-anomalies (đếm theo dấu hiệu trên toàn bộ, tham số rule). `useRemoteGrid().run(p)` nhận tham số mới khi vừa setState.
+  invoice-payments, voucher-anomalies (đếm theo dấu hiệu trên toàn bộ, tham số rule), danh sách /vouchers, /trade-vouchers (dòng động → `GridQuery.DictColumns`;
+  `focus=id` → máy chủ trả trang chứa chứng từ, kết quả có `page`; DataGrid remote `reset` tách khỏi `version` để làm tươi giữ trang). Lật trang không lọc /
+  sắp xếp: đường nhanh SQL (count + sum + offset / limit) — account-ledger, /vouchers, /trade-vouchers. `useRemoteGrid().run(p)` nhận tham số mới khi vừa setState.
 
 ## Tệp đính kèm (09/12/2026)
 - Bảng `attachments` (metadata) + `attachment_data` (nội dung) — truy vấn danh sách / đếm không bao giờ join `attachment_data`.

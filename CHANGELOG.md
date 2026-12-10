@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Danh sách chứng từ không còn giới hạn 10.000 dòng
+- Danh sách **chứng từ tiền, tổng hợp, mua bán, kho** lấy từng trang từ máy chủ: xem được hết chứng từ cả năm (trước cắt ở 10.000 dòng), mở nhanh hơn.
+  Lọc, sắp xếp, dòng tổng, xuất Excel như trước; sau khi lưu / sửa chứng từ vẫn ở trang đang xem và chọn đúng chứng từ; mở chứng từ từ màn khác tự sang
+  đúng trang.
+
 ## 2026-12-10 — Tuổi nợ, theo dõi thanh toán hoá đơn nhanh gấp đôi
 - **Tuổi nợ phải thu / phải trả**, **theo dõi thanh toán hoá đơn**, **dự báo dòng tiền**, **việc cần làm** (phần công nợ) nhanh khoảng gấp đôi với đơn vị
   nhiều khách hàng (1.000 khách: tuổi nợ 131 cả năm 0,8 → 0,4 giây); khi nhiều người dùng cùng lúc phần mềm phục vụ được gần gấp đôi số thao tác.

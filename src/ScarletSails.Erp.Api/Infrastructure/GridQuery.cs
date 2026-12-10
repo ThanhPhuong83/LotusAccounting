@@ -7,8 +7,8 @@ namespace ScarletSails.Erp.Api.Infrastructure;
 /// <summary>Một cột của bảng phân trang phía máy chủ — khớp cột của lưới web (DataGrid): khoá, kiểu (text / money / number / date / bool), giá trị, có cộng tổng.</summary>
 public sealed record GridColumn<T>(string Key, string Type, Func<T, object?> Value, bool Total = false, int Decimals = -1);
 
-/// <summary>Kết quả một trang: dòng của trang, số dòng sau lọc, tổng các cột có cộng (trên toàn bộ dòng sau lọc).</summary>
-public sealed record GridPage<T>(List<T> Rows, int Total, Dictionary<string, decimal> Totals);
+/// <summary>Kết quả một trang: dòng của trang, số dòng sau lọc, tổng các cột có cộng (trên toàn bộ dòng sau lọc), số trang thực trả (focus có thể đổi trang).</summary>
+public sealed record GridPage<T>(List<T> Rows, int Total, Dictionary<string, decimal> Totals, int Page = 0);
 
 /// <summary>
 /// Phân trang / lọc / sắp xếp phía máy chủ cho bảng rất lớn (lưới web chế độ "remote" — trình duyệt chỉ giữ một trang).
@@ -43,7 +43,29 @@ public sealed record GridQuery(int Page, int Size, string? Sort, int Dir, Dictio
             filters.Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToDictionary(x => x.Key, x => x.Value));
     }
 
-    public GridPage<T> Apply<T>(IReadOnlyList<T> rows, IReadOnlyList<GridColumn<T>> columns)
+    /// <summary>Nhãn trạng thái chứng từ như web (VOUCHER_STATUS) — lọc theo chữ hiển thị.</summary>
+    public static readonly IReadOnlyDictionary<string, string> VoucherStatus = new Dictionary<string, string> { ["draft"] = "Nháp", ["posted"] = "Đã ghi sổ" };
+
+    /// <summary>
+    /// Cột cho dòng động (Dapper — IDictionary): mọi khoá của dòng đầu; <paramref name="money"/> = tiền (có tổng), <paramref name="dates"/> = ngày, <paramref name="numbers"/>
+    /// = số; <paramref name="labels"/> = khoá → bảng đổi giá trị sang chữ hiển thị (vd trạng thái). Còn lại là chữ.
+    /// </summary>
+    public static List<GridColumn<IDictionary<string, object?>>> DictColumns(IEnumerable<IDictionary<string, object?>> rows, string[] money, string[] dates,
+        string[]? numbers = null, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? labels = null)
+    {
+        var first = rows.FirstOrDefault();
+        if (first is null) return [];
+        return first.Keys.Select(k =>
+        {
+            object? V(IDictionary<string, object?> r) => r.TryGetValue(k, out var v) ? v : null;
+            if (labels?.GetValueOrDefault(k) is { } map) return new GridColumn<IDictionary<string, object?>>(k, "text", r => V(r) is string s ? map.GetValueOrDefault(s, s) : V(r));
+            var type = money.Contains(k) ? "money" : dates.Contains(k) ? "date" : numbers?.Contains(k) == true ? "number" : "text";
+            return new GridColumn<IDictionary<string, object?>>(k, type, V, type == "money");
+        }).ToList();
+    }
+
+    /// <param name="focus">Dòng cần hiện (vd chứng từ vừa mở từ màn khác): có trong tập sau lọc thì trả trang chứa nó thay cho trang xin.</param>
+    public GridPage<T> Apply<T>(IReadOnlyList<T> rows, IReadOnlyList<GridColumn<T>> columns, Func<T, bool>? focus = null)
     {
         IEnumerable<T> list = rows;
         foreach (var (key, f) in Filters)
@@ -62,7 +84,9 @@ public sealed record GridQuery(int Page, int Size, string? Sort, int Dir, Dictio
             filtered = keyed.Select(x => x.r).ToList();
         }
         var totals = columns.Where(c => c.Total).ToDictionary(c => c.Key, c => filtered.Sum(r => Num(c.Value(r))));
-        return new(filtered.Skip(Page * Size).Take(Size).ToList(), filtered.Count, totals);
+        var page = Page;
+        if (focus is not null && filtered.FindIndex(r => focus(r)) is var at && at >= 0) page = at / Size;
+        return new(filtered.Skip(page * Size).Take(Size).ToList(), filtered.Count, totals, page);
     }
 
     private static decimal Num(object? v) => v switch

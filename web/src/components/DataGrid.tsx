@@ -25,7 +25,7 @@ export type Column<T> = {
 /** Yêu cầu một trang gửi máy chủ (chế độ remote): trang từ 0, cỡ trang, cột sắp xếp, chiều, lọc theo cột (như lọc của lưới). */
 export type GridQuery = { page: number; size: number; sort: string | null; dir: 1 | -1; filters: Record<string, string> };
 /** Một trang máy chủ trả: dòng của trang, số dòng sau lọc, tổng các cột có cộng (trên toàn bộ dòng sau lọc). */
-export type GridPageResult<T> = { rows: T[]; total: number; totals?: Record<string, number> };
+export type GridPageResult<T> = { rows: T[]; total: number; totals?: Record<string, number>; /** Trang thực trả (máy chủ chuyển tới dòng focus). */ page?: number };
 /** Tham số dạng query cho API phân trang (Infrastructure/GridQuery.cs). */
 export const gridParams = (q: GridQuery) => ({
   page: q.page, size: q.size, sort: q.sort ?? undefined, dir: q.dir === -1 ? -1 : undefined,
@@ -63,7 +63,7 @@ type Props<T> = {
    * Dữ liệu ở máy chủ (bảng rất lớn): lưới chỉ giữ trang đang xem — mỗi lần đổi trang / lọc / sắp xếp gọi load; rows bỏ qua.
    * version: tăng để tải lại từ trang đầu (0 = chưa tải).
    */
-  remote?: { load: (q: GridQuery) => Promise<GridPageResult<T>>; version: number };
+  remote?: { load: (q: GridQuery) => Promise<GridPageResult<T>>; version: number; /** Đổi thì về trang đầu (không có: theo version). */ reset?: number };
 };
 
 type Prefs = { widths: Record<string, number>; frozen: number; pageSize: number };
@@ -154,9 +154,10 @@ export function DataGrid<T>(p: Props<T>) {
     return () => clearTimeout(t);
   }, [filters, p.remote]);
   const remoteVersion = p.remote?.version ?? 0;
+  const remoteReset = p.remote?.reset ?? remoteVersion;
   useEffect(() => {
     setPage(0);
-  }, [remoteVersion]);
+  }, [remoteReset]);
 
   const setFilter = (key: string, v: string) => {
     const next = { ...filters, [key]: v };
@@ -205,7 +206,10 @@ export function DataGrid<T>(p: Props<T>) {
         if (!alive) return;
         // Trang vượt quá số trang sau khi lọc → quay về trang cuối còn dữ liệu.
         if (r.rows.length === 0 && r.total > 0 && page > 0) setPage(Math.max(0, Math.ceil(r.total / pageSize) - 1));
-        else setRemoteData(r);
+        else {
+          setRemoteData(r);
+          if (r.page !== undefined && r.page !== page) setPage(r.page);   // máy chủ chuyển tới trang có dòng cần hiện
+        }
       })
       .catch((e) => alive && toast(errorText(e), 'error'))
       .finally(() => alive && setRemoteBusy(false));

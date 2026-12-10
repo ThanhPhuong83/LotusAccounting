@@ -118,4 +118,23 @@ r1 = next((s for s in old["summary"] if s["count"] > 0), None)
 if r1:
     p = call("/reports/voucher-anomalies", {**rng, "rule": r1["rule"], "page": 0, "size": 1000})
     check(p["total"] == r1["count"] and p["all"] == len(old["rows"]) and all(x["rule"] == r1["rule"] for x in p["rows"]), f"chọn dấu hiệu {r1['rule']}: {r1['count']} dòng")
+
+# Danh sách chứng từ (tiền / tổng hợp và mua bán): ghép trang = kiểu cũ; tổng; lọc trạng thái theo nhãn; focus → trang có chứng từ đó.
+for path, typ, money in (("/vouchers", "PT,PC,BC,BN,PK", "total_amount_vnd"), ("/trade-vouchers", "HD,MH,TL,XK", "total_amount_vnd")):
+    rng = {"from": "2026-01-01", "to": "2026-12-31", "type": typ}
+    old = call(path, rng)
+    got, page = [], 0
+    while True:
+        p = call(path, {**rng, "page": page, "size": 3})
+        got += p["rows"]
+        if len(got) >= p["total"]:
+            break
+        page += 1
+    check(len(old) > 3 and [r["id"] for r in got] == [r["id"] for r in old] and p["totals"][money] == sum(r[money] for r in old),
+          f"{path}: ghép trang = kiểu cũ ({len(old)} chứng từ), tổng {money}")
+    p = call(path, {**rng, "page": 0, "size": 100, "f": json.dumps({"status": "Đã ghi"})})
+    check(p["total"] == sum(1 for r in old if r["status"] == "posted"), f"{path}: lọc trạng thái theo nhãn 'Đã ghi'")
+    last = old[-1]["id"]
+    p = call(path, {**rng, "page": 0, "size": 2, "focus": last})
+    check(p["page"] == (len(old) - 1) // 2 and any(r["id"] == last for r in p["rows"]), f"{path}: focus chứng từ cuối → trang {p['page']}")
 print("XONG")
