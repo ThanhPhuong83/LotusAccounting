@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Ban, CalendarClock, Check, FilePlus2, FileText, Pencil, Plus, Printer, RefreshCw, Send, Trash2, X } from 'lucide-react';
+import { AttachmentPanel, AttachmentsDialog, FileCountCell, finishPending } from '../../components/Attachments';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -302,6 +303,7 @@ type Req = {
   partner_code: string | null; partner_name: string | null; requester: string | null; account: string; amount: number; reason: string;
   status: 'draft' | 'submitted' | 'approved' | 'rejected' | 'done' | 'cancelled'; decided_at: string | null; decided_by_name: string | null;
   decision_note: string | null; voucher_id: number | null; voucher_no: string | null; voucher_type: string | null; created_by_name: string | null;
+  file_count: number;
 };
 const REQ_STATUS: Record<Req['status'], string> = {
   draft: 'Nháp', submitted: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối', done: 'Đã lập phiếu', cancelled: 'Đã huỷ',
@@ -314,6 +316,7 @@ export function CashRequestScreen() {
   const [status, setStatus] = useState('');
   const [edit, setEdit] = useState<Req | { kind: 'receipt' | 'payment' } | null>(null);
   const [mk, setMk] = useState<Req | null>(null);
+  const [filesOf, setFilesOf] = useState<Req | null>(null);
   const canEdit = can('voucher.edit');
   const canApprove = can('cash.approve');
   const load = async () => {
@@ -368,6 +371,10 @@ export function CashRequestScreen() {
     { key: 'reason', title: 'Lý do', width: 260 },
     { key: 'account', title: 'TK đối ứng', width: 85, align: 'center' },
     { key: 'amount', title: 'Số tiền', type: 'money', width: 130, total: true },
+    {
+      key: 'file_count', title: 'Tệp', width: 56, align: 'center', type: 'number', decimals: 0,
+      render: (r) => <FileCountCell count={Number(r.file_count ?? 0)} onOpen={() => setFilesOf(r)} />,
+    },
     { key: 'status', title: 'Trạng thái', width: 110, value: (r) => REQ_STATUS[r.status] + (r.status === 'done' && !r.voucher_id ? ' (phiếu đã xoá)' : '') },
     { key: 'voucher_no', title: 'Phiếu', width: 110, render: (r) => (r.voucher_no ? <span className="link">{r.voucher_no}</span> : '') },
     { key: 'decided_by_name', title: 'Người duyệt', width: 130 },
@@ -400,6 +407,10 @@ export function CashRequestScreen() {
       </div>
       {edit && <RequestForm init={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
       {mk && <MakeVoucherDialog req={mk} onClose={() => setMk(null)} onDone={() => { setMk(null); load(); }} />}
+      {filesOf && (
+        <AttachmentsDialog voucherId={filesOf.id} owner="cash_request" title={`đề nghị ${filesOf.kind === 'payment' ? 'chi' : 'thu'} ${filesOf.request_no}`}
+          onClose={() => setFilesOf(null)} onChanged={load} />
+      )}
     </div>
   );
 }
@@ -416,9 +427,11 @@ function RequestForm({ init, onClose, onSaved }: { init: Req | { kind: 'receipt'
     amount: r ? Number(r.amount) : null as number | null, reason: r?.reason ?? '',
   });
   const [err, setErr] = useState('');
+  const [pending, setPending] = useState<File[]>([]);
   async function save() {
     try {
-      await post('/cash-requests', { id: r?.id ?? null, ...f, amount: f.amount ?? 0, requester: f.requester || null });
+      const res = await post<{ id: number }>('/cash-requests', { id: r?.id ?? null, ...f, amount: f.amount ?? 0, requester: f.requester || null });
+      await finishPending(res.id, pending, 'cash_request');
       toast('Đã lưu đề nghị.');
       onSaved();
     } catch (e) {
@@ -437,7 +450,8 @@ function RequestForm({ init, onClose, onSaved }: { init: Req | { kind: 'receipt'
         <label className="fld"><span>Số tiền (VND)</span><MoneyInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} /></label>
         <label className="fld span2"><span>Lý do</span><input className="inp" value={f.reason} maxLength={500} onChange={(e) => setF({ ...f, reason: e.target.value })} /></label>
       </div>
-      <p className="muted small">Sau khi lưu, bấm "Gửi duyệt". Người có quyền duyệt đề nghị thu / chi duyệt hoặc từ chối; đề nghị đã duyệt thì lập phiếu {f.kind === 'payment' ? 'chi / giấy báo nợ' : 'thu / giấy báo có'} một bấm.</p>
+      <AttachmentPanel voucherId={r ? r.id : null} owner="cash_request" pending={pending} onPending={setPending} />
+      <p className="muted small">Kèm hoá đơn, báo giá, bảng kê để người duyệt xem; đã gửi duyệt thì không thêm / xoá tệp được nữa. Sau khi lưu, bấm "Gửi duyệt". Người có quyền duyệt đề nghị thu / chi duyệt hoặc từ chối; đề nghị đã duyệt thì lập phiếu {f.kind === 'payment' ? 'chi / giấy báo nợ' : 'thu / giấy báo có'} một bấm.</p>
     </Dialog>
   );
 }

@@ -16,6 +16,8 @@ export type CompanySettings = {
   /** Số ngày hoàn ứng mặc định của khoản tạm ứng (TK 141) không ghi hạn trên chứng từ. */
   advance_days?: number;
   prepay_days?: number;
+  /** Hạn mức tổng dung lượng tệp đính kèm của đơn vị (MB); null = không giới hạn. */
+  attachment_quota_mb?: number | null;
 };
 
 /** Tuỳ chọn đơn vị (dùng làm mặc định ở màn Thuế, Soát xét). */
@@ -53,7 +55,8 @@ export function CompanySettingsScreen() {
     if (!s) return;
     setBusy(true);
     try {
-      const r = await put<CompanySettings>('/system/settings', { ...s, holidays: holidays.filter(Boolean) });
+      // Hạn mức tệp: gửi 0 = không giới hạn (máy chủ hiểu trống là giữ nguyên).
+      const r = await put<CompanySettings>('/system/settings', { ...s, holidays: holidays.filter(Boolean), attachment_quota_mb: s.attachment_quota_mb ?? 0 });
       setS(r);
       setSavedMode(r.fx_rate_mode);
       setHolidays(r.holidays.map((d) => d.slice(0, 10)));
@@ -126,6 +129,16 @@ export function CompanySettingsScreen() {
             <span className="muted small span2" style={{ alignSelf: 'end' }}>
               Số đã trả trước (dư Nợ TK 331) chưa trừ vào hoá đơn, chứng từ trả tiền chưa đặt hạn riêng (đặt ở chi tiết Tuổi nợ phải trả): quá hạn thì báo ở
               Việc cần làm và gửi thư nhắc nhà cung cấp.
+            </span>
+          </div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Tệp đính kèm</div>
+          <div className="form-grid">
+            <label className="fld"><span>Hạn mức dung lượng tệp của đơn vị (MB, để trống = không giới hạn)</span>
+              <MoneyInput value={s.attachment_quota_mb ?? null} decimals={0} disabled={!canEdit}
+                onChange={(v) => set({ attachment_quota_mb: v && v > 0 ? Math.min(1_048_576, Math.round(v)) : null })} /></label>
+            <span className="muted small span2" style={{ alignSelf: 'end' }}>
+              Tệp đính kèm lưu trong CSDL nên bản sao lưu lớn theo. Đạt hạn mức thì không nhận tệp mới (tệp từ gói hoá đơn được bỏ qua, có cảnh báo);
+              xem tệp lớn nhất ở Hệ thống → Dung lượng tệp đính kèm.
             </span>
           </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Ngày lễ, ngày nghỉ (lùi hạn nộp thuế sang ngày làm việc kế tiếp)</div>

@@ -8,15 +8,20 @@ namespace ScarletSails.Erp.Api.Domain;
 public sealed record AttachmentKind(string Extension, string ContentType, string? Preview);
 
 /// <summary>
-/// Chủ của tệp đính kèm (078): chứng từ, đơn hàng / báo giá, tài sản, khế ước vay, đối tượng. Route = đường dẫn API
+/// Chủ của tệp đính kèm (078): chứng từ, đơn hàng / báo giá, tài sản, khế ước vay, đối tượng, đề nghị thu / chi (080). Route = đường dẫn API
 /// (<c>/{Route}/{id}/attachments</c>), Column = cột khoá ngoại ở bảng attachments, NameSql = biểu thức tên hiển thị trên bảng chủ,
 /// {0} = bí danh bảng (khai báo trong mã nên ghép được vào SQL). Xem / thêm theo quyền của màn chủ; chỉ chứng từ bị khoá theo kỳ khoá sổ.
+/// FrozenSql (nếu có) = điều kiện trên bảng chủ khiến bộ tệp bị khoá (chỉ xem), FrozenMessage = lý do báo người dùng.
 /// </summary>
-public sealed record AttachmentOwner(string Kind, string Route, string Column, string Table, string Label, string ViewPerm, string EditPerm, string NameSql)
+public sealed record AttachmentOwner(string Kind, string Route, string Column, string Table, string Label, string ViewPerm, string EditPerm, string NameSql,
+    string? FrozenSql = null, string? FrozenMessage = null)
 {
     public bool PeriodLocked => Kind == "voucher";
 
     public string NameOf(string alias) => string.Format(System.Globalization.CultureInfo.InvariantCulture, NameSql, alias);
+
+    /// <summary>Biểu thức SQL kiểu boolean: bộ tệp đang bị khoá theo trạng thái chủ (không có điều kiện → false).</summary>
+    public string FrozenOf(string alias) => FrozenSql is null ? "false" : string.Format(System.Globalization.CultureInfo.InvariantCulture, FrozenSql, alias);
 }
 
 public static class AttachmentOwners
@@ -31,20 +36,31 @@ public static class AttachmentOwners
         "'Khế ước ' || {0}.code || coalesce(' — ' || {0}.contract_no, '')");
     public static readonly AttachmentOwner Partner = new("partner", "partners", "partner_id", "partners", "đối tượng", Perm.CatView, Perm.CatEdit,
         "{0}.code || ' — ' || {0}.name");
+    /// <summary>Đề nghị thu / chi: tệp là hồ sơ người duyệt xem — chỉ thêm / xoá khi đề nghị còn nháp hoặc bị từ chối (gửi duyệt lại).</summary>
+    public static readonly AttachmentOwner CashRequest = new("cash_request", "cash-requests", "cash_request_id", "cash_requests", "đề nghị thu / chi",
+        Perm.VoucherView, Perm.VoucherEdit,
+        "case {0}.kind when 'receipt' then 'Đề nghị thu ' else 'Đề nghị chi ' end || {0}.request_no",
+        "{0}.status not in ('draft', 'rejected')",
+        "Đề nghị đã gửi duyệt / đã duyệt — chỉ xem tệp; thêm / xoá tệp khi đề nghị còn nháp hoặc bị từ chối.");
 
-    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner];
+    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest];
 
     public static AttachmentOwner ByKind(string kind)
         => All.FirstOrDefault(o => o.Kind == kind) ?? throw new ErpException("Loại chủ tệp đính kèm không hợp lệ.");
 
     /// <summary>Chủ của một tệp theo các cột khoá ngoại (đúng một cột có giá trị — ràng buộc attachments_one_owner).</summary>
-    public static (AttachmentOwner Owner, long Id) Of(long? voucherId, int? orderId, int? assetId, int? loanId, int? partnerId)
+    public static (AttachmentOwner Owner, long Id) Of(long? voucherId, int? orderId, int? assetId, int? loanId, int? partnerId, int? cashRequestId = null)
         => voucherId is long v ? (Voucher, v)
          : orderId is int o ? (Order, o)
          : assetId is int a ? (Asset, a)
          : loanId is int l ? (Loan, l)
          : partnerId is int p ? (Partner, p)
+         : cashRequestId is int c ? (CashRequest, c)
          : throw new ErpException("Tệp đính kèm không có chủ.");
+
+    /// <summary>SQL loại chủ của dòng attachments (bí danh {alias}) — dùng cho thống kê dung lượng.</summary>
+    public static string KindSql(string alias)
+        => "case " + string.Join(" ", All.Select(o => $"when {alias}.{o.Column} is not null then '{o.Kind}'")) + " end";
 
     /// <summary>Xoá tệp: có quyền sửa màn chủ, kỳ chưa khoá, và là người tải lên hoặc người có quyền ghi sổ.</summary>
     public static bool CanDelete(bool locked, bool canEdit, bool isUploader, bool canPost) => !locked && canEdit && (isUploader || canPost);
@@ -59,6 +75,22 @@ public static class AttachmentRules
     public const int MaxBytes = 10 * 1024 * 1024;
     /// <summary>Số tệp tối đa của một chủ (chứng từ, đơn hàng, tài sản…).</summary>
     public const int MaxPerVoucher = 30;
+    public const long Mb = 1024 * 1024;
+
+    /// <summary>
+    /// Hạn mức dung lượng tệp của đơn vị (080, company_settings.attachment_quota_mb; null = không giới hạn): thêm tệp {adding} byte khi đơn vị
+    /// đã dùng {used} byte. Vượt → lý do (tiếng Việt), không vượt → null.
+    /// </summary>
+    public static string? QuotaError(long used, long adding, int? quotaMb)
+    {
+        if (quotaMb is not int q) return null;
+        var limit = q * Mb;
+        if (used + adding <= limit) return null;
+        return $"Đơn vị đã dùng {MbText(used)} / {q:N0} MB dung lượng tệp đính kèm — thêm tệp {MbText(adding)} sẽ vượt hạn mức. "
+             + "Xoá bớt tệp không cần (xem Dung lượng tệp đính kèm) hoặc nhờ quản trị tăng hạn mức ở Tuỳ chọn đơn vị.";
+    }
+
+    private static string MbText(long bytes) => (bytes / (double)Mb).ToString("N1", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + " MB";
     public const int MaxNameLength = 200;
 
     private static readonly Dictionary<string, (string Type, string? Preview, Func<byte[], bool> Sig)> Kinds = new(StringComparer.OrdinalIgnoreCase)

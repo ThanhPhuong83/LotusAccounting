@@ -339,7 +339,7 @@ public static class PurchaseXmlEndpoints
 
     /// <summary>
     /// Chuyển tệp giữ tạm (của chính người dùng, cùng đơn vị) thành tệp đính kèm chứng từ, theo thứ tự token; bỏ tệp trùng nội dung, tối đa số tệp mỗi chứng từ.
-    /// Token hết hạn / đã dùng: cảnh báo, không chặn việc lập hoá đơn.
+    /// Token hết hạn / đã dùng, vượt hạn mức dung lượng tệp của đơn vị: cảnh báo, không chặn việc lập hoá đơn.
     /// </summary>
     private static async Task<int> AttachStagedAsync(IDbConnection conn, IDbTransaction tx, int companyId, int userId, long voucherId, string voucherNo,
         List<Guid>? tokens, List<string> warnings)
@@ -352,12 +352,16 @@ public static class PurchaseXmlEndpoints
             """, new { ids, companyId, userId }, tx)).ToDictionary(r => r.Token);
         var shas = new HashSet<string>();
         var names = new List<string>();
-        int missing = 0, over = 0;
+        int missing = 0, over = 0, overQuota = 0;
+        var quota = await AttachmentEndpoints.QuotaAsync(conn, tx, companyId);
+        var used = quota.Used;
         foreach (var t in ids)
         {
             if (!rows.TryGetValue(t, out var r)) { missing++; continue; }
             if (!shas.Add(r.Sha256)) continue;
             if (names.Count >= AttachmentRules.MaxPerVoucher) { over++; continue; }
+            if (AttachmentRules.QuotaError(used, r.SizeBytes, quota.QuotaMb) is not null) { overQuota++; continue; }
+            used += r.SizeBytes;
             var aid = await conn.ExecuteScalarAsync<long>("""
                 insert into attachments(company_id, voucher_id, file_name, content_type, size_bytes, sha256, uploaded_by)
                 values (@companyId, @voucherId, @name, @type, @size, @sha, @userId) returning id
@@ -372,6 +376,8 @@ public static class PurchaseXmlEndpoints
             warnings.Add($"{missing} tệp đính kèm không còn trong vùng giữ tạm (quá 1 ngày hoặc đã dùng) — mở chứng từ để đính kèm lại.");
         if (over > 0)
             warnings.Add($"Mỗi chứng từ đính kèm tối đa {AttachmentRules.MaxPerVoucher} tệp — {over} tệp còn lại chưa đính kèm.");
+        if (overQuota > 0)
+            warnings.Add($"{overQuota} tệp chưa đính kèm vì vượt hạn mức dung lượng tệp của đơn vị ({quota.QuotaMb:N0} MB) — xoá bớt tệp cũ hoặc nhờ quản trị tăng hạn mức.");
         if (names.Count > 0)
             await Audit.WriteAsync(conn, tx, companyId, userId, "attach", "voucher", voucherId,
                 $"MH {voucherNo}: {names.Count} tệp từ gói hoá đơn — {string.Join(", ", names)}");

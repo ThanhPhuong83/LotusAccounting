@@ -472,6 +472,10 @@
   Chủ tệp (078): `AttachmentOwners` ở `Domain/Attachments.cs` (chứng từ, đơn hàng — quyền chứng từ; tài sản, khế ước vay, đối tượng — quyền danh mục);
   thêm chủ mới = cột khoá ngoại + sửa ràng buộc `attachments_one_owner` (migration mới) + một dòng `AttachmentOwner` + `OWNERS` ở `components/Attachments.tsx`
   + `file_count` ở danh sách. Chỉ chứng từ theo kỳ khoá sổ. Nhật ký: tệp chứng từ entity "voucher", chủ khác theo tên bảng.
+  Đề nghị thu / chi (080): chủ `cash_request`; bộ tệp khoá theo trạng thái chủ qua `FrozenSql` (đã gửi duyệt trở đi chỉ xem — hồ sơ người duyệt đã xem không bị
+  đổi). Thống kê theo loại chủ dùng `AttachmentOwners.KindSql` / vòng lặp `All` — thêm chủ không phải sửa truy vấn dung lượng.
+  Hạn mức dung lượng (080): `company_settings.attachment_quota_mb` (null = không giới hạn; API nhận 0 = bỏ hạn mức, trống = giữ); mọi chỗ ghi `attachments`
+  phải gọi `AttachmentEndpoints.QuotaAsync` + `AttachmentRules.QuotaError` (tải lên: chặn; gói hoá đơn: bỏ tệp + cảnh báo).
   Danh mục dùng `CatalogScreen`: đặt `attachments: '<owner>'` ở spec là có cột Tệp + khung tệp (API danh sách phải trả `file_count`).
 - Loại tệp nhận + chữ ký + kiểu xem: `AttachmentRules` (thêm loại thì thêm ở đó và `EXTENSIONS` của `components/Attachments.tsx`).
   Không bao giờ nhận HTML / SVG; nội dung trả về với loại từ danh sách cho phép + `nosniff` (web xem qua blob URL cùng gốc).

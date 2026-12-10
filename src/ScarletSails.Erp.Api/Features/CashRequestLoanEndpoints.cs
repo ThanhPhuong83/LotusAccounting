@@ -156,7 +156,8 @@ public static class CashRequestLoanEndpoints
             return Results.Ok(await conn.QueryAsync("""
                 select r.id, r.kind, r.request_no, r.request_date, r.due_date, r.partner_id, p.code as partner_code, p.name as partner_name, r.requester,
                        r.account, r.amount, r.reason, r.status, r.decided_at, d.full_name as decided_by_name, r.decision_note, r.voucher_id,
-                       v.voucher_no, v.voucher_type, c.full_name as created_by_name, r.created_at
+                       v.voucher_no, v.voucher_type, c.full_name as created_by_name, r.created_at,
+                       (select count(*) from attachments f where f.cash_request_id = r.id)::int as file_count
                 from cash_requests r left join partners p on p.id = r.partner_id left join users d on d.id = r.decided_by
                 left join users c on c.id = r.created_by left join vouchers v on v.id = r.voucher_id
                 where r.company_id = @companyId and (@kind::text is null or r.kind = @kind) and (@status::text is null or r.status = @status)

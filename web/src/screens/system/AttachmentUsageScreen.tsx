@@ -15,6 +15,8 @@ import { openVoucher } from '../cash/CashScreens';
 
 type Usage = {
   files: number; bytes: number; max_bytes: number; staging_files: number; staging_bytes: number;
+  /** Hạn mức dung lượng tệp của đơn vị (byte); null = không giới hạn (Tuỳ chọn đơn vị). */
+  quota_bytes: number | null;
   by_owner: { kind: AttachOwner; label: string; files: number; bytes: number }[];
   by_voucher_type: { voucher_type: string; files: number; bytes: number }[];
   by_month: { month: string; files: number; bytes: number }[];
@@ -59,7 +61,7 @@ export function AttachmentUsageScreen() {
   const ownerKind = (r: Big) => (r.owner_kind === 'order' && r.order_kind ? ORDER_KIND[r.order_kind] ?? 'đơn hàng' : data?.by_owner.find((o) => o.kind === r.owner_kind)?.label ?? r.owner_kind);
 
   const ownerCols = useMemo<Column<Usage['by_owner'][number]>[]>(() => [
-    { key: 'label', title: 'Gắn vào', width: 110, value: (r) => cap(r.label) },
+    { key: 'label', title: 'Gắn vào', width: 130, value: (r) => cap(r.label) },
     { key: 'files', title: 'Số tệp', type: 'number', decimals: 0, width: 64, total: true },
     sizeCol('bytes', (r) => Number(r.bytes)),
     { key: 'share', title: 'Tỷ trọng', width: 70, align: 'right', value: (r) => share(Number(r.bytes), total) },
@@ -100,8 +102,14 @@ export function AttachmentUsageScreen() {
       <div className="page-pad att-usage">
         <div className="kpi-row">
           <div className="kpi"><div className="muted small">Tệp đính kèm của đơn vị</div><b>{d ? fmtMoney(d.files) : '—'}</b><span className="muted small">tệp</span></div>
-          <div className="kpi"><div className="muted small">Dung lượng</div><b>{d ? fmtSize(d.bytes) : '—'}</b>
-            <span className="muted small">{d && d.files > 0 ? `bình quân ${fmtSize(Math.round(d.bytes / d.files))} / tệp` : ' '}</span></div>
+          {d?.quota_bytes ? (
+            <div className={'kpi' + (d.bytes >= d.quota_bytes * 0.9 ? ' is-warn' : '')}><div className="muted small">Dung lượng / hạn mức của đơn vị</div>
+              <b>{fmtSize(d.bytes)} / {fmtSize(d.quota_bytes)}</b>
+              <span className="muted small">đã dùng {share(d.bytes, d.quota_bytes) || '0%'}, còn {fmtSize(Math.max(0, d.quota_bytes - d.bytes))}</span></div>
+          ) : (
+            <div className="kpi"><div className="muted small">Dung lượng</div><b>{d ? fmtSize(d.bytes) : '—'}</b>
+              <span className="muted small">{d && d.files > 0 ? `bình quân ${fmtSize(Math.round(d.bytes / d.files))} / tệp` : 'không đặt hạn mức'}</span></div>
+          )}
           <div className="kpi"><div className="muted small">Đang giữ tạm (nhập gói hoá đơn chưa lập chứng từ)</div><b>{d ? fmtMoney(d.staging_files) : '—'}</b>
             <span className="muted small">{d ? fmtSize(d.staging_bytes) : ' '}</span></div>
           {d?.all ? (

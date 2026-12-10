@@ -14,6 +14,7 @@ public class AttachmentOwnerTests
         Assert.Equal((AttachmentOwners.Asset, 9L), AttachmentOwners.Of(null, null, 9, null, null));
         Assert.Equal((AttachmentOwners.Loan, 10L), AttachmentOwners.Of(null, null, null, 10, null));
         Assert.Equal((AttachmentOwners.Partner, 11L), AttachmentOwners.Of(null, null, null, null, 11));
+        Assert.Equal((AttachmentOwners.CashRequest, 12L), AttachmentOwners.Of(null, null, null, null, null, 12));
         Assert.Throws<ErpException>(() => AttachmentOwners.Of(null, null, null, null, null));
     }
 
@@ -29,6 +30,38 @@ public class AttachmentOwnerTests
         Assert.Equal(Perm.VoucherEdit, AttachmentOwners.Order.EditPerm);
         Assert.Equal(Perm.CatView, AttachmentOwners.Partner.ViewPerm);
         Assert.Equal(Perm.CatEdit, AttachmentOwners.Asset.EditPerm);
+        Assert.Equal(Perm.VoucherEdit, AttachmentOwners.CashRequest.EditPerm);
+    }
+
+    [Fact]
+    public void Only_cash_requests_freeze_their_files_by_status()
+    {
+        Assert.Equal(["cash_request"], AttachmentOwners.All.Where(o => o.FrozenSql is not null).Select(o => o.Kind));
+        Assert.Equal("r.status not in ('draft', 'rejected')", AttachmentOwners.CashRequest.FrozenOf("r"));
+        Assert.Equal("false", AttachmentOwners.Partner.FrozenOf("r"));
+        Assert.All(AttachmentOwners.All.Where(o => o.FrozenSql is not null), o => Assert.False(string.IsNullOrWhiteSpace(o.FrozenMessage)));
+    }
+
+    [Fact]
+    public void KindSql_names_every_owner_column()
+    {
+        var sql = AttachmentOwners.KindSql("a");
+        foreach (var o in AttachmentOwners.All) Assert.Contains($"when a.{o.Column} is not null then '{o.Kind}'", sql);
+        Assert.StartsWith("case ", sql);
+        Assert.EndsWith(" end", sql);
+    }
+
+    [Theory]
+    [InlineData(0L, 1L, null, false)]                       // không đặt hạn mức
+    [InlineData(0L, 10L * 1024 * 1024, 10, false)]          // vừa khít hạn mức
+    [InlineData(1L, 10L * 1024 * 1024, 10, true)]           // vượt 1 byte
+    [InlineData(500L * 1024 * 1024, 1L, 500, true)]         // đã đầy
+    [InlineData(400L * 1024 * 1024, 5L * 1024 * 1024, 500, false)]
+    public void QuotaError_checks_used_plus_new_file(long used, long adding, int? quotaMb, bool blocked)
+    {
+        var err = AttachmentRules.QuotaError(used, adding, quotaMb);
+        Assert.Equal(blocked, err is not null);
+        if (err is not null) Assert.Contains($"{quotaMb:N0} MB", err);
     }
 
     [Fact]
@@ -41,6 +74,7 @@ public class AttachmentOwnerTests
             var sql = o.NameOf("zz");
             Assert.DoesNotContain("{0}", sql);
             Assert.Contains("zz.", sql);
+            if (o.FrozenSql is not null) Assert.Contains("zz.", o.FrozenOf("zz"));
         }
     }
 

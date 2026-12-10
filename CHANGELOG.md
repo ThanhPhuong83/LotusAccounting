@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-10 — Tệp đính kèm cho đề nghị thu / chi, hạn mức dung lượng tệp
+- **Đề nghị thu chi** đính kèm được hoá đơn, báo giá, bảng kê (cột **Tệp** ở danh sách, khung tệp trong form) để người duyệt xem trước khi duyệt. Đề nghị đã gửi
+  duyệt / đã duyệt thì bộ tệp chỉ xem; bị từ chối thì thêm / xoá tệp lại được.
+- **Tuỳ chọn đơn vị → Tệp đính kèm**: đặt hạn mức tổng dung lượng tệp của đơn vị (MB). Đạt hạn mức thì không nhận tệp mới (gói hoá đơn mua bỏ qua tệp vượt, có
+  cảnh báo). Màn **Dung lượng tệp đính kèm** hiện dung lượng đã dùng / hạn mức.
+
 ## 2026-12-10 — Nhập sao kê camt dạng ZIP
 - **Đối chiếu ngân hàng → Nhập sao kê** nhận tệp ZIP ngân hàng điện tử xuất (nhiều sao kê XML camt.053 từng ngày, kể cả ZIP lồng): tự lấy sao kê của tài khoản
   đang đối chiếu, gộp theo ngày, bỏ báo cáo trong ngày (camt.052) khi đã có sao kê cuối ngày, báo nếu thiếu sao kê ngày giữa.

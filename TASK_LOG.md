@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Tệp đính kèm cho đề nghị thu / chi, hạn mức dung lượng tệp theo đơn vị (C1 còn, 080)
+- CSDL `080_cash_request_files_quota.sql`: `attachments.cash_request_id` (cascade) + ràng buộc `attachments_one_owner` thêm cột mới + chỉ mục;
+  `company_settings.attachment_quota_mb` (MB, null = không giới hạn).
+- `Domain/Attachments.cs`: chủ tệp `CashRequest` (route `cash-requests`, quyền xem / sửa chứng từ, tên "Đề nghị chi / thu + số");
+  `AttachmentOwner.FrozenSql` / `FrozenMessage` / `FrozenOf` — bộ tệp khoá theo trạng thái chủ (đề nghị đã gửi duyệt / đã duyệt / đã lập phiếu / huỷ: chỉ xem;
+  nháp / bị từ chối: thêm, xoá được); `AttachmentOwners.KindSql` (loại chủ cho thống kê, sinh từ danh sách chủ); `AttachmentRules.QuotaError`.
+- `AttachmentEndpoints`: danh sách tệp trả `locked_reason`; thêm / xoá tệp chặn khi bộ tệp bị khoá; thêm tệp kiểm hạn mức (khoá dòng tuỳ chọn đơn vị để hai lần
+  tải cùng lúc không cùng lọt); màn dung lượng: thống kê / tệp lớn nhất sinh truy vấn từ `AttachmentOwners.All` (không còn viết tay từng chủ), trả `quota_bytes`.
+  Gói hoá đơn mua: tệp vượt hạn mức bỏ qua + cảnh báo, hoá đơn vẫn lập. Tuỳ chọn đơn vị: `attachment_quota_mb` (trống = giữ, 0 = không giới hạn), nhật ký ghi hạn mức.
+  Danh sách đề nghị thu / chi trả `file_count`.
+- Web: `Attachments.tsx` thêm chủ `cash_request`, hiện lý do khoá do máy chủ trả; Đề nghị thu chi có cột Tệp (mở hộp tệp — người duyệt xem trước khi duyệt) và
+  khung tệp trong form (tệp chờ khi lập mới); Tuỳ chọn đơn vị → Tệp đính kèm → hạn mức; Dung lượng tệp đính kèm: ô "Dung lượng / hạn mức" (đỏ khi dùng ≥ 90%).
+- Kiểm thử: `dotnet test` 506/506 (+7 `AttachmentOwnerTests`: chủ mới, khoá theo trạng thái, `KindSql`, hạn mức); `npx tsc -b` sạch; live `tests/live/t104.py` mới
+  (tải / tải về / chặn trùng, người duyệt chỉ xem, gửi duyệt → khoá thêm / xoá, từ chối → mở lại, đơn vị khác 404, dung lượng theo chủ mới, xoá đề nghị xoá tệp,
+  hạn mức sai / vượt / gói hoá đơn vượt → cảnh báo, 0 = bỏ hạn mức) đạt; hồi quy t099, t089, t096, t097 đạt; ảnh `tests/live/ui/erp-105-shot.js` đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Nhập sao kê camt nén ZIP (C2 còn)
 - `Domain/Camt053.cs`: `Merge` (gộp sao kê một tài khoản từ nhiều tệp: giao dịch theo ngày, bỏ giao dịch lặp cùng ngày + số tiền + tham chiếu ngân hàng,
   số dư đầu tệp sớm nhất / cuối tệp muộn nhất, cảnh báo số dư không nối — thiếu ngày giữa); `PreferFinal` (bỏ camt.052 / .054 khi đã có camt.053 phủ mọi

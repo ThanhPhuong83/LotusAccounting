@@ -923,7 +923,8 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .att-usage .kpi > b { font-size: 22px; font-variant-numeric: tabular-nums; }
 .att-usage-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .att-usage .card { display: flex; flex-direction: column; min-height: 0; }
-.att-usage-grid .card { height: 400px; }
+.att-usage-grid .card { height: 440px; }
+.att-usage .kpi.is-warn > b { color: var(--err); }
 .att-usage-big { height: 520px; }
 .att-usage-co { height: 360px; }
 .att-name-cell { display: inline-flex; align-items: center; gap: 6px; }

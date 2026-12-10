@@ -7,18 +7,19 @@ import { del, download, errorText, get, getBlob, upload } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { can } from '../lib/session';
 
-// ================================================================ Tệp đính kèm chứng từ, đơn hàng, tài sản, khế ước vay, đối tượng
+// ================================================================ Tệp đính kèm chứng từ, đơn hàng, tài sản, khế ước vay, đối tượng, đề nghị thu / chi
 // Bản ghi đã lưu: tải lên ngay. Bản ghi mới: giữ tệp chờ, lưu xong mới tải (uploadPending).
 // Máy chủ kiểm lại loại / nội dung / dung lượng; chỉ PDF và ảnh xem trực tiếp, XML / văn bản xem dạng chữ.
 
 /** Chủ của tệp (máy chủ: AttachmentOwners) — đường dẫn API, quyền thêm tệp, tên gọi trong thông báo. */
-export type AttachOwner = 'voucher' | 'order' | 'asset' | 'loan' | 'partner';
+export type AttachOwner = 'voucher' | 'order' | 'asset' | 'loan' | 'partner' | 'cash_request';
 const OWNERS: Record<AttachOwner, { path: string; perm: string; label: string }> = {
   voucher: { path: '/vouchers', perm: 'voucher.edit', label: 'chứng từ' },
   order: { path: '/orders', perm: 'voucher.edit', label: 'đơn hàng' },
   asset: { path: '/assets', perm: 'cat.edit', label: 'tài sản' },
   loan: { path: '/loans', perm: 'cat.edit', label: 'khế ước vay' },
   partner: { path: '/partners', perm: 'cat.edit', label: 'đối tượng' },
+  cash_request: { path: '/cash-requests', perm: 'voucher.edit', label: 'đề nghị thu / chi' },
 };
 export const ownerLabel = (o: AttachOwner) => OWNERS[o].label;
 const filesPath = (o: AttachOwner, id: number) => `${OWNERS[o].path}/${id}/attachments`;
@@ -29,7 +30,7 @@ export type Attachment = {
   /** Tệp chưa thành tệp đính kèm (vd đang giữ tạm khi nhập gói hoá đơn): đường dẫn lấy nội dung. */
   content_url?: string;
 };
-type ListResult = { locked: boolean; can_add: boolean; max_bytes: number; max_files: number; files: Attachment[] };
+type ListResult = { locked: boolean; locked_reason?: string | null; can_add: boolean; max_bytes: number; max_files: number; files: Attachment[] };
 
 const EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'heif', 'tif', 'tiff', 'xml', 'txt', 'csv', 'doc', 'xls', 'docx', 'xlsx', 'zip'];
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -172,7 +173,7 @@ export function AttachmentPanel(props: {
         {count > 0 && <span className="badge">{props.title === false ? `${count} tệp` : count}</span>}
         <span className="muted small att-hint">
           {data?.locked
-            ? 'Kỳ đã khoá sổ — chỉ xem, không thêm / xoá tệp.'
+            ? data.locked_reason ?? 'Kỳ đã khoá sổ — chỉ xem, không thêm / xoá tệp.'
             : canAdd
               ? 'Hoá đơn, hợp đồng, ảnh chụp: PDF, ảnh, XML, Word, Excel, ZIP — tối đa 10 MB / tệp, kéo thả vào đây.'
               : ''}

@@ -6,15 +6,21 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 /// <summary>
-/// Tệp đính kèm của chứng từ (mọi loại, cả mua bán / kho), đơn hàng / báo giá, tài sản, khế ước vay, đối tượng (078).
-/// Xem: quyền xem màn chủ (chứng từ / đơn hàng: xem chứng từ; tài sản / khế ước / đối tượng: xem danh mục). Thêm: quyền sửa màn chủ.
-/// Xoá: thêm điều kiện là người tải lên hoặc người có quyền ghi sổ. Chứng từ thuộc kỳ đã khoá sổ không thêm / xoá được (giữ nguyên hồ sơ đã chốt).
+/// Tệp đính kèm của chứng từ (mọi loại, cả mua bán / kho), đơn hàng / báo giá, tài sản, khế ước vay, đối tượng (078), đề nghị thu / chi (080).
+/// Xem: quyền xem màn chủ (chứng từ / đơn hàng / đề nghị: xem chứng từ; tài sản / khế ước / đối tượng: xem danh mục). Thêm: quyền sửa màn chủ.
+/// Xoá: thêm điều kiện là người tải lên hoặc người có quyền ghi sổ. Chứng từ thuộc kỳ đã khoá sổ, đề nghị đã gửi duyệt / đã duyệt không thêm / xoá được
+/// (giữ nguyên hồ sơ đã chốt). Tổng dung lượng tệp của đơn vị không vượt hạn mức ở Tuỳ chọn đơn vị (080).
 /// </summary>
 public static class AttachmentEndpoints
 {
     private sealed record FileRow(long Id, string FileName, string ContentType, int SizeBytes, int? UploadedBy, string? UploadedByName, DateTime UploadedAt);
 
-    private sealed record FileOwnerRow(long? VoucherId, int? OrderId, int? AssetId, int? LoanId, int? PartnerId, string FileName, int? UploadedBy);
+    private sealed record FileOwnerRow(long? VoucherId, int? OrderId, int? AssetId, int? LoanId, int? PartnerId, int? CashRequestId, string FileName, int? UploadedBy)
+    {
+        public (AttachmentOwner Owner, long Id) Owner => AttachmentOwners.Of(VoucherId, OrderId, AssetId, LoanId, PartnerId, CashRequestId);
+    }
+
+    private sealed record OwnerRow(string Label, DateTime? PostingDate, bool Frozen);
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -27,12 +33,14 @@ public static class AttachmentEndpoints
             {
                 var companyId = ctx.CompanyId();
                 await using var conn = await db.OpenAsync();
-                var (_, date) = await OwnerOf(conn, null, o, companyId, id);
-                var locked = date is DateTime d && await PeriodLocked(conn, companyId, d);
+                var (_, date, frozen) = await OwnerOf(conn, null, o, companyId, id);
+                var periodLocked = date is DateTime d && await PeriodLocked(conn, companyId, d);
+                var locked = periodLocked || frozen;
                 var files = await ListAsync(conn, o, id);
                 return Results.Ok(new
                 {
                     locked,
+                    locked_reason = periodLocked ? "Kỳ đã khoá sổ — chỉ xem, không thêm / xoá tệp." : frozen ? o.FrozenMessage : null,
                     can_add = !locked && ctx.User.HasPerm(o.EditPerm),
                     max_bytes = AttachmentRules.MaxBytes, max_files = AttachmentRules.MaxPerVoucher, extensions = AttachmentRules.Extensions,
                     files = files.Select(f => Shape(ctx, o, f, locked)),
@@ -58,14 +66,17 @@ public static class AttachmentEndpoints
                 await using var conn = await db.OpenAsync();
                 await using var tx = await conn.BeginTransactionAsync();
                 // Khoá dòng chủ: hai lần tải cùng lúc không vượt số tệp tối đa / không trùng.
-                var (label, date) = await OwnerOf(conn, tx, o, companyId, id, forUpdate: true);
+                var (label, date, frozen) = await OwnerOf(conn, tx, o, companyId, id, forUpdate: true);
                 if (date is DateTime d) await VoucherService.EnsurePeriodOpen(conn, tx, companyId, d);
+                if (frozen) throw new ErpException(o.FrozenMessage!);
                 var existing = await conn.QuerySingleAsync<(int Count, string? Same)>($"""
                     select count(*)::int, max(file_name) filter (where sha256 = @sha) from attachments where {o.Column} = @id
                     """, new { id, sha }, tx);
                 if (existing.Same is not null) throw new ErpException($"Tệp này đã đính kèm vào {o.Label} (\"{existing.Same}\").");
                 if (existing.Count >= AttachmentRules.MaxPerVoucher)
                     throw new ErpException($"Mỗi {o.Label} đính kèm tối đa {AttachmentRules.MaxPerVoucher} tệp.");
+                var quota = await QuotaAsync(conn, tx, companyId);
+                if (AttachmentRules.QuotaError(quota.Used, content.Length, quota.QuotaMb) is string over) throw new ErpException(over);
 
                 var aid = await conn.ExecuteScalarAsync<long>($"""
                     insert into attachments(company_id, {o.Column}, file_name, content_type, size_bytes, sha256, uploaded_by)
@@ -85,7 +96,7 @@ public static class AttachmentEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             var a = await FileOwnerAsync(conn, null, companyId, id);
-            var (o, _) = AttachmentOwners.Of(a.VoucherId, a.OrderId, a.AssetId, a.LoanId, a.PartnerId);
+            var (o, _) = a.Owner;
             if (!ctx.User.HasPerm(o.ViewPerm)) throw new ErpException($"Bạn không có quyền xem tệp đính kèm của {o.Label}.", 403);
             var f = await conn.QuerySingleAsync<(string Name, string Type, byte[] Content)>("""
                 select a.file_name, a.content_type, d.content
@@ -105,12 +116,13 @@ public static class AttachmentEndpoints
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             var a = await FileOwnerAsync(conn, tx, companyId, id);
-            var (o, ownerId) = AttachmentOwners.Of(a.VoucherId, a.OrderId, a.AssetId, a.LoanId, a.PartnerId);
+            var (o, ownerId) = a.Owner;
             if (!ctx.User.HasPerm(o.EditPerm)) throw new ErpException($"Bạn không có quyền sửa {o.Label} nên không xoá được tệp đính kèm.", 403);
             if (a.UploadedBy != userId && !ctx.User.HasPerm(Perm.VoucherPost))
                 throw new ErpException("Chỉ người tải tệp lên hoặc người có quyền ghi sổ mới xoá được tệp đính kèm.", 403);
-            var (label, date) = await OwnerOf(conn, tx, o, companyId, ownerId);
+            var (label, date, frozen) = await OwnerOf(conn, tx, o, companyId, ownerId, forUpdate: true);
             if (date is DateTime d) await VoucherService.EnsurePeriodOpen(conn, tx, companyId, d);
+            if (frozen) throw new ErpException(o.FrozenMessage!);
             await conn.ExecuteAsync("delete from attachments where id = @id", new { id }, tx);
             await Audit.WriteAsync(conn, tx, companyId, userId, "detach", AuditEntity(o), ownerId, $"{label}: {a.FileName}");
             await tx.CommitAsync();
@@ -123,10 +135,9 @@ public static class AttachmentEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
-            var byOwner = (await conn.QueryAsync<(string Kind, int Files, long Bytes)>("""
-                select case when voucher_id is not null then 'voucher' when order_id is not null then 'order' when asset_id is not null then 'asset'
-                            when loan_id is not null then 'loan' else 'partner' end, count(*)::int, coalesce(sum(size_bytes), 0)::bigint
-                from attachments where company_id = @companyId group by 1
+            var byOwner = (await conn.QueryAsync<(string Kind, int Files, long Bytes)>($"""
+                select {AttachmentOwners.KindSql("a")}, count(*)::int, coalesce(sum(size_bytes), 0)::bigint
+                from attachments a where company_id = @companyId group by 1
                 """, new { companyId })).ToDictionary(x => x.Kind);
             var byVoucherType = await conn.QueryAsync("""
                 select v.voucher_type, count(*)::int as files, sum(a.size_bytes)::bigint as bytes
@@ -140,26 +151,23 @@ public static class AttachmentEndpoints
                 """, new { companyId });
             // Tệp lớn nhất: chỉ các loại chủ người dùng được xem.
             var kinds = AttachmentOwners.All.Where(o => ctx.User.HasPerm(o.ViewPerm)).Select(o => o.Kind).ToArray();
+            // Mỗi loại chủ một bí danh o0, o1…: o0 = chứng từ, o1 = đơn hàng (thứ tự AttachmentOwners.All).
+            var owners = AttachmentOwners.All;
             var largest = await conn.QueryAsync($"""
                 select * from (
                     select a.id, a.file_name, a.content_type, a.size_bytes, a.uploaded_at, u.full_name as uploaded_by_name,
-                           case when a.voucher_id is not null then 'voucher' when a.order_id is not null then 'order' when a.asset_id is not null then 'asset'
-                                when a.loan_id is not null then 'loan' else 'partner' end as owner_kind,
-                           coalesce(a.voucher_id, a.order_id, a.asset_id, a.loan_id, a.partner_id) as owner_id,
-                           coalesce({AttachmentOwners.Voucher.NameOf("v")}, {AttachmentOwners.Order.NameOf("o")}, {AttachmentOwners.Asset.NameOf("fa")},
-                                    {AttachmentOwners.Loan.NameOf("lc")}, {AttachmentOwners.Partner.NameOf("p")}) as owner_name,
-                           v.voucher_type, o.kind as order_kind
+                           {AttachmentOwners.KindSql("a")} as owner_kind,
+                           coalesce({string.Join(", ", owners.Select(o => "a." + o.Column))}) as owner_id,
+                           coalesce({string.Join(", ", owners.Select((o, i) => o.NameOf("o" + i)))}) as owner_name,
+                           o0.voucher_type, o1.kind as order_kind
                     from attachments a
                     left join users u on u.id = a.uploaded_by
-                    left join vouchers v on v.id = a.voucher_id
-                    left join orders o on o.id = a.order_id
-                    left join fixed_assets fa on fa.id = a.asset_id
-                    left join loan_contracts lc on lc.id = a.loan_id
-                    left join partners p on p.id = a.partner_id
+                    {string.Join("\n", owners.Select((o, i) => $"left join {o.Table} o{i} on o{i}.id = a.{o.Column}"))}
                     where a.company_id = @companyId
                 ) x where owner_kind = any(@kinds)
                 order by size_bytes desc, id limit 50
                 """, new { companyId, kinds });
+            var quotaMb = await conn.ExecuteScalarAsync<int?>("select attachment_quota_mb from company_settings where company_id = @companyId", new { companyId });
             var staging = await conn.QuerySingleAsync<(int Files, long Bytes)>(
                 "select count(*)::int, coalesce(sum(size_bytes), 0)::bigint from attachment_staging where company_id = @companyId", new { companyId });
             object? all = null;
@@ -185,7 +193,7 @@ public static class AttachmentEndpoints
                 }),
                 by_voucher_type = byVoucherType, by_month = byMonth, largest,
                 staging_files = staging.Files, staging_bytes = staging.Bytes,
-                max_bytes = AttachmentRules.MaxBytes, all,
+                max_bytes = AttachmentRules.MaxBytes, quota_bytes = quotaMb * AttachmentRules.Mb, all,
             });
         }).RequirePerm(Perm.VoucherView);
     }
@@ -193,21 +201,37 @@ public static class AttachmentEndpoints
     /// <summary>Nhật ký: tệp của chứng từ giữ tên "voucher" như trước; chủ khác theo tên bảng.</summary>
     private static string AuditEntity(AttachmentOwner o) => o.Kind == "voucher" ? "voucher" : o.Table;
 
-    /// <summary>Tên hiển thị + ngày ghi sổ (chỉ chứng từ — để kiểm kỳ khoá) của chủ; không thuộc đơn vị → 404.</summary>
-    private static async Task<(string Label, DateTime? PostingDate)> OwnerOf(IDbConnection conn, IDbTransaction? tx, AttachmentOwner o, int companyId, long id,
-        bool forUpdate = false)
+    /// <summary>
+    /// Tên hiển thị + ngày ghi sổ (chỉ chứng từ — để kiểm kỳ khoá) + bộ tệp đang bị khoá theo trạng thái chủ (đề nghị đã gửi duyệt…);
+    /// không thuộc đơn vị → 404.
+    /// </summary>
+    private static async Task<OwnerRow> OwnerOf(IDbConnection conn, IDbTransaction? tx, AttachmentOwner o, int companyId, long id, bool forUpdate = false)
     {
         var date = o.PeriodLocked ? "t.posting_date::timestamp" : "null::timestamp";
-        var row = await conn.QuerySingleOrDefaultAsync<(string Label, DateTime? PostingDate)?>(
-            $"select {o.NameOf("t")}, {date} from {o.Table} t where t.id = @id and t.company_id = @companyId{(forUpdate ? " for update" : "")}",
+        var row = await conn.QuerySingleOrDefaultAsync<OwnerRow>(
+            $"""select {o.NameOf("t")} as "Label", {date} as "PostingDate", {o.FrozenOf("t")} as "Frozen" from {o.Table} t """
+            + $"where t.id = @id and t.company_id = @companyId{(forUpdate ? " for update" : "")}",
             new { id, companyId }, tx);
         return row ?? throw new ErpException($"Không tìm thấy {o.Label}.", 404);
+    }
+
+    /// <summary>
+    /// Hạn mức (MB, null = không giới hạn) và dung lượng tệp đơn vị đang dùng. Khoá dòng tuỳ chọn đơn vị để hai lần tải cùng lúc không cùng lọt hạn mức.
+    /// </summary>
+    internal static async Task<(int? QuotaMb, long Used)> QuotaAsync(IDbConnection conn, IDbTransaction tx, int companyId)
+    {
+        var quota = await conn.ExecuteScalarAsync<int?>(
+            "select attachment_quota_mb from company_settings where company_id = @companyId for update", new { companyId }, tx);
+        if (quota is null) return (null, 0);
+        var used = await conn.ExecuteScalarAsync<long>(
+            "select coalesce(sum(size_bytes), 0)::bigint from attachments where company_id = @companyId", new { companyId }, tx);
+        return (quota, used);
     }
 
     private static async Task<FileOwnerRow> FileOwnerAsync(IDbConnection conn, IDbTransaction? tx, int companyId, long id)
         => await conn.QuerySingleOrDefaultAsync<FileOwnerRow>("""
                select voucher_id as "VoucherId", order_id as "OrderId", asset_id as "AssetId", loan_id as "LoanId", partner_id as "PartnerId",
-                      file_name as "FileName", uploaded_by as "UploadedBy"
+                      cash_request_id as "CashRequestId", file_name as "FileName", uploaded_by as "UploadedBy"
                from attachments where id = @id and company_id = @companyId
                """, new { id, companyId }, tx)
            ?? throw new ErpException("Không tìm thấy tệp đính kèm.", 404);
