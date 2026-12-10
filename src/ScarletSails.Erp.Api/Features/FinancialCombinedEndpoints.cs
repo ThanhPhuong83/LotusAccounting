@@ -9,6 +9,9 @@ namespace ScarletSails.Erp.Api.Features;
 /// Chưa loại trừ giao dịch nội bộ — liệt kê công nợ / mua bán giữa các đơn vị trong nhóm (đối tượng có mã số thuế trùng mã số thuế một đơn vị được chọn)
 /// để kế toán điều chỉnh khi lập báo cáo hợp nhất.
 /// </summary>
+public sealed record ConsolidationLinkInput(int ParentCompanyId, int SubsidiaryCompanyId, decimal OwnershipPercent, DateTime AcquisitionDate,
+    decimal? InvestmentCost, decimal? EquityAtAcquisition, int GoodwillYears = 10, string? Note = null);
+
 public static class FinancialCombinedEndpoints
 {
     public static readonly string[] Codes = ["B01", "B02", "B03", "B03I"];
@@ -135,8 +138,10 @@ public static class FinancialCombinedEndpoints
         => amount == 0 ? new([], [], []) : new(line, line.Select(x => new Consolidation.Elim("deferred-tax", "", "", x.Key, Math.Abs(x.Value))).Take(1).ToList(), [note]);
 
     /// <summary>Khoản đầu tư (TK 221) vào đơn vị trong nhóm và vốn góp (4111) của đơn vị đó tại ngày.</summary>
+    /// <param name="linked">Cặp (công ty mẹ, công ty con) đã khai báo quan hệ hợp nhất — loại trừ đầy đủ ở EliminateSubsidiary, không loại giản lược ở đây.</param>
+    /// <param name="amounts">Nhận số dư TK 221 theo cặp (nhà đầu tư, đơn vị nhận đầu tư) — giá phí khi quan hệ không ghi giá phí.</param>
     private static async Task<Consolidation.Result> InvestmentsAsync(System.Data.IDbConnection conn, int[] ids, string[] taxCodes, DateTime date,
-        Func<string?, string?> counter)
+        Func<string?, string?> counter, HashSet<(string, string)>? linked = null, Dictionary<(string, string), decimal>? amounts = null)
     {
         const string Bal = """
             from (
@@ -149,6 +154,9 @@ public static class FinancialCombinedEndpoints
             select c.code as "Company", nullif(trim(p.tax_code), '') as "PartnerTax", sum(x.d) as "Amount" {Bal}
             where x.account like '221%' and {Group} group by 1, 2 having sum(x.d) > 0
             """, new { ids, taxCodes, date })).ToList();
+        if (amounts is not null)
+            foreach (var r in inv.Where(r => counter(r.PartnerTax) is not null)) amounts[(r.Company, counter(r.PartnerTax)!)] = r.Amount;
+        if (linked is not null) inv = inv.Where(r => counter(r.PartnerTax) is not string sub || !linked.Contains((r.Company, sub))).ToList();
         if (inv.Count == 0) return new([], [], []);
         var cap = (await conn.QueryAsync<PairAmount>($"""
             select c.code as "Company", nullif(trim(p.tax_code), '') as "PartnerTax", -sum(x.d) as "Amount" {Bal}
@@ -206,8 +214,92 @@ public static class FinancialCombinedEndpoints
         return new(deltas, elims, notes);
     }
 
+    private sealed record LinkRow(int Id, int ParentId, string ParentCode, int SubId, string SubCode, decimal Percent, DateTime Acquired, decimal? Cost,
+        decimal? EquityAtAcq, int GoodwillYears);
+
+    private static async Task<List<LinkRow>> LinksAsync(System.Data.IDbConnection conn, int[] ids)
+        => (await conn.QueryAsync<LinkRow>("""
+            select l.id as "Id", l.parent_company_id as "ParentId", pc.code as "ParentCode", l.subsidiary_company_id as "SubId", sc.code as "SubCode",
+                   l.ownership_percent as "Percent", l.acquisition_date::timestamp as "Acquired", l.investment_cost as "Cost",
+                   l.equity_at_acquisition as "EquityAtAcq", l.goodwill_years as "GoodwillYears"
+            from consolidation_links l join companies pc on pc.id = l.parent_company_id join companies sc on sc.id = l.subsidiary_company_id
+            where l.parent_company_id = any(@ids) and l.subsidiary_company_id = any(@ids)
+            """, new { ids })).ToList();
+
+    /// <summary>Công ty con hợp nhất đầy đủ: giá phí (khai báo hoặc số dư 221), vốn chủ sở hữu tại ngày mua (khai báo hoặc theo sổ công ty con).</summary>
+    private static async Task<List<Consolidation.Subsidiary>> SubsidiariesAsync(Db db, List<LinkRow> links, Dictionary<(string, string), decimal> amounts, List<string> warnings)
+    {
+        var r = new List<Consolidation.Subsidiary>();
+        foreach (var l in links)
+        {
+            var cost = l.Cost ?? amounts.GetValueOrDefault((l.ParentCode, l.SubCode));
+            if (l.Cost is null && cost == 0)
+                warnings.Add($"{l.ParentCode} chưa ghi khoản đầu tư vào {l.SubCode} (TK 221 theo đối tượng có mã số thuế của {l.SubCode}) và quan hệ hợp nhất không ghi giá phí — giá phí coi bằng 0.");
+            var eq = l.EquityAtAcq ?? (await FinancialEndpoints.BuildFinancial(db, l.SubId, "B01", l.Acquired, l.Acquired)).Current.GetValueOrDefault("400");
+            r.Add(new(l.ParentCode, l.SubCode, l.Percent, l.Acquired, cost, eq, l.GoodwillYears));
+        }
+        return r;
+    }
+
     public static void Map(RouteGroupBuilder api)
     {
+        // Quan hệ công ty mẹ – con cho hợp nhất đầy đủ (dữ liệu nhóm, không thuộc một đơn vị): quản trị hệ thống khai báo.
+        var cl = api.MapGroup("/consolidation-links").RequireAuthorization();
+        cl.MapGet("", async (Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select l.id, l.parent_company_id, pc.code as parent_code, pc.name as parent_name, l.subsidiary_company_id, sc.code as subsidiary_code,
+                       sc.name as subsidiary_name, l.ownership_percent, l.acquisition_date, l.investment_cost, l.equity_at_acquisition, l.goodwill_years, l.note
+                from consolidation_links l join companies pc on pc.id = l.parent_company_id join companies sc on sc.id = l.subsidiary_company_id
+                order by pc.code, sc.code
+                """));
+        }).RequirePerm(Perm.ReportView);
+        async Task<IResult> SaveLink(HttpContext ctx, Db db, int? id, ConsolidationLinkInput i)
+        {
+            if (i.ParentCompanyId == i.SubsidiaryCompanyId) throw new ErpException("Công ty mẹ và công ty con phải khác nhau.");
+            if (i.OwnershipPercent is not (> 0 and <= 100)) throw new ErpException("Tỷ lệ sở hữu từ trên 0 đến 100%.");
+            if (i.GoodwillYears is < 1 or > 10) throw new ErpException("Lợi thế thương mại phân bổ tối đa 10 năm.");
+            if (i.InvestmentCost is < 0) throw new ErpException("Giá phí khoản đầu tư không được âm.");
+            await using var conn = await db.OpenAsync();
+            if (await conn.ExecuteScalarAsync<int>("select count(*) from companies where id in (@a, @b)", new { a = i.ParentCompanyId, b = i.SubsidiaryCompanyId }) != 2)
+                throw new ErpException("Không tìm thấy công ty mẹ / công ty con.");
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from consolidation_links where subsidiary_company_id = @p and parent_company_id = @s)",
+                    new { p = i.ParentCompanyId, s = i.SubsidiaryCompanyId }))
+                throw new ErpException("Hai đơn vị đang khai báo theo chiều ngược lại (con là mẹ của mẹ).");
+            var args = new { id, i.ParentCompanyId, i.SubsidiaryCompanyId, i.OwnershipPercent, acq = i.AcquisitionDate.Date, i.InvestmentCost, i.EquityAtAcquisition,
+                i.GoodwillYears, note = string.IsNullOrWhiteSpace(i.Note) ? null : i.Note.Trim(), u = ctx.UserId() };
+            try
+            {
+                var newId = id is null
+                    ? await conn.ExecuteScalarAsync<int>("""
+                        insert into consolidation_links(parent_company_id, subsidiary_company_id, ownership_percent, acquisition_date, investment_cost,
+                            equity_at_acquisition, goodwill_years, note, updated_by)
+                        values (@ParentCompanyId, @SubsidiaryCompanyId, @OwnershipPercent, @acq, @InvestmentCost, @EquityAtAcquisition, @GoodwillYears, @note, @u)
+                        returning id
+                        """, args)
+                    : await conn.ExecuteAsync("""
+                        update consolidation_links set parent_company_id = @ParentCompanyId, subsidiary_company_id = @SubsidiaryCompanyId,
+                            ownership_percent = @OwnershipPercent, acquisition_date = @acq, investment_cost = @InvestmentCost,
+                            equity_at_acquisition = @EquityAtAcquisition, goodwill_years = @GoodwillYears, note = @note, updated_by = @u, updated_at = now()
+                        where id = @id
+                        """, args) == 1 ? id.Value : throw new ErpException("Không tìm thấy quan hệ hợp nhất.", 404);
+                return Results.Ok(new { id = newId });
+            }
+            catch (Npgsql.PostgresException e) when (e.SqlState == "23505")
+            {
+                throw new ErpException("Công ty con này đã có công ty mẹ.", 409);
+            }
+        }
+        cl.MapPost("", (HttpContext ctx, Db db, ConsolidationLinkInput i) => SaveLink(ctx, db, null, i)).RequirePerm(Perm.SysAdmin);
+        cl.MapPut("/{id:int}", (HttpContext ctx, Db db, int id, ConsolidationLinkInput i) => SaveLink(ctx, db, id, i)).RequirePerm(Perm.SysAdmin);
+        cl.MapDelete("/{id:int}", async (Db db, int id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            await conn.ExecuteAsync("delete from consolidation_links where id = @id", new { id });
+            return Results.Ok();
+        }).RequirePerm(Perm.SysAdmin);
+
         // Không qua CompanyScope (một đơn vị): tự kiểm người dùng được vào từng đơn vị chọn.
         var g = api.MapGroup("/reports").RequireAuthorization();
 
@@ -273,7 +365,26 @@ public static class FinancialCombinedEndpoints
                     var dta = Consolidation.DeferredTax(Consolidation.UnrealizedByHolder(u, ap), c => rates.GetValueOrDefault(c, 20));
                     var tax = DeferredTaxResult(new() { ["262"] = dta, ["421b"] = dta }, dta,
                         $"Tài sản thuế TNDN hoãn lại trên lãi nội bộ chưa thực hiện {Consolidation.Fmt(dta)} (lãi còn lại × thuế suất TNDN đơn vị đang giữ hàng / tài sản).");
-                    elim = Consolidation.Merge(bal, inv, Consolidation.EliminateAssetProfits(ap), tax, await InvestmentsAsync(conn, ids, taxCodes, to.Date, Counter));
+                    // Lãi nội bộ chưa thực hiện cuối năm trước (tồn kho + tài sản − thuế hoãn lại) thuộc LNST các năm trước (421a), không phải năm nay.
+                    var prevYe = new DateTime(to.Year, 1, 1).AddDays(-1);
+                    var uPrev = await UnrealizedAsync(conn, ids, taxCodes, prevYe, Counter);
+                    var apPrev = await AssetProfitsAsync(conn, ids, taxCodes, prevYe, Counter);
+                    var prevNet = uPrev.Where(x => x.Profit > 0).Sum(x => x.Profit) + Consolidation.AssetGroups(apPrev).Sum(x => x.Profit - x.Depreciated)
+                                  - Consolidation.DeferredTax(Consolidation.UnrealizedByHolder(uPrev, apPrev), c => rates.GetValueOrDefault(c, 20));
+                    var carry = prevNet == 0 ? new Consolidation.Result([], [], [])
+                        : new Consolidation.Result(new() { ["421a"] = -prevNet, ["421b"] = prevNet }, [new("unrealized-prior", "", "", "421a", prevNet)],
+                            [$"Lãi nội bộ chưa thực hiện còn lại cuối năm {prevYe.Year} (sau thuế hoãn lại) {Consolidation.Fmt(prevNet)} trình bày ở LNST các năm trước (421a)."]);
+                    // Công ty con đã khai báo quan hệ hợp nhất: loại trừ đầy đủ (lợi ích cổ đông không kiểm soát, lợi thế thương mại); còn lại loại giản lược.
+                    var links = await LinksAsync(conn, ids);
+                    var amounts = new Dictionary<(string, string), decimal>();
+                    var simple = await InvestmentsAsync(conn, ids, taxCodes, to.Date, Counter, links.Select(l => (l.ParentCode, l.SubCode)).ToHashSet(), amounts);
+                    var subs = new List<Consolidation.Result>();
+                    foreach (var s in await SubsidiariesAsync(db, links, amounts, warnings))
+                    {
+                        var sr = results[cos.FindIndex(c => c.Code == s.Sub)];
+                        subs.Add(Consolidation.EliminateSubsidiary(s, sr.Current, sr.Previous.GetValueOrDefault("400"), to.Date));
+                    }
+                    elim = Consolidation.Merge([bal, inv, Consolidation.EliminateAssetProfits(ap), tax, carry, simple, .. subs]);
                 }
                 intercompany = new
                 {
@@ -336,7 +447,14 @@ public static class FinancialCombinedEndpoints
                     var tax = DeferredTaxResult(new() { ["52"] = -(dtaEnd - dtaStart) }, dtaEnd - dtaStart,
                         $"Tài sản thuế TNDN hoãn lại trên lãi nội bộ chưa thực hiện: đầu kỳ {Consolidation.Fmt(dtaStart)}, cuối kỳ {Consolidation.Fmt(dtaEnd)} — "
                         + $"chi phí thuế TNDN hoãn lại {(dtaEnd > dtaStart ? "giảm" : "tăng")} {Consolidation.Fmt(Math.Abs(dtaEnd - dtaStart))}.");
-                    elim = Consolidation.Merge(trades, inv, Consolidation.AssetDepreciationInPeriod(apStart, apEnd), tax);
+                    var links = await LinksAsync(conn, ids);
+                    var subs = new List<Consolidation.Result>();
+                    // Giá phí theo số dư TK 221 khi quan hệ không ghi giá phí (chỉ lấy số, không dùng phần loại trừ giản lược).
+                    var amounts = new Dictionary<(string, string), decimal>();
+                    if (links.Any(l => l.Cost is null)) await InvestmentsAsync(conn, ids, taxCodes, to.Date, Counter, null, amounts);
+                    foreach (var s in await SubsidiariesAsync(db, links, amounts, warnings))
+                        subs.Add(Consolidation.SubsidiaryPeriod(s, results[cos.FindIndex(c => c.Code == s.Sub)].Current.GetValueOrDefault("60"), from.Date, to.Date));
+                    elim = Consolidation.Merge([trades, inv, Consolidation.AssetDepreciationInPeriod(apStart, apEnd), tax, .. subs]);
                 }
                 intercompany = new
                 {
@@ -351,9 +469,11 @@ public static class FinancialCombinedEndpoints
 
             if (eliminate == true && code == "B03" && taxCodes.Length >= 2)
                 elim = await IntraCashAsync(conn, ids, taxCodes, from, to, first.Lines.ToArray());
-            var totals = first.Lines.Where(l => l.Code.Length > 0).Select(l => l.Code).Distinct()
+            // Có loại trừ: mẫu hợp nhất (lợi thế thương mại, lợi ích cổ đông không kiểm soát, LNST công ty mẹ / cổ đông không kiểm soát).
+            var tpl = elim is not null && code is "B01" or "B02" ? Consolidation.ConsolidatedTemplate(first.Lines) : first.Lines.ToList();
+            var totals = tpl.Where(l => l.Code.Length > 0).Select(l => l.Code).Distinct()
                 .ToDictionary(c => c, c => results.Sum(r => r.Current.GetValueOrDefault(c)));
-            var consolidated = elim is null ? null : Consolidation.Apply(first.Lines, totals, elim.Deltas);
+            var consolidated = elim is null ? null : Consolidation.Apply(tpl, totals, elim.Deltas);
             if (eliminate == true && code == "B03I") warnings.Add("Lưu chuyển tiền tệ gián tiếp: chưa loại trừ dòng tiền nội bộ (chỉ cộng giản đơn) — xem B03 trực tiếp.");
             return Results.Ok(new
             {
@@ -362,7 +482,7 @@ public static class FinancialCombinedEndpoints
                 eliminations = elim?.Rows.Select(e => new { kind = e.Kind, company = e.From, counterpart = e.To, line = e.Line, amount = e.Amount }),
                 elimination_notes = elim?.Notes ?? [],
                 companies = cos.Select(c => new { id = c.Id, code = c.Code, name = c.Name, tax_code = c.TaxCode }),
-                lines = first.Lines.Select(l => new
+                lines = tpl.Select(l => new
                 {
                     code = l.Code, name = l.Name, level = l.Level, bold = l.Bold, note = l.Note,
                     values = l.Code.Length > 0 ? results.Select(r => r.Current.GetValueOrDefault(l.Code)).ToArray() : null,

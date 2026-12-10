@@ -287,6 +287,27 @@ if step == "run":
     print("   B02 quý 4:", {c: Q[c]["elimination"] for c in ("26", "52")})
     check(Q["26"]["elimination"] == -(dep - dep9) and Q["52"]["elimination"] == -(dta - dta9),
           f"B02 quý 4: chi phí QLDN −{dep - dep9:,.0f} (3 tháng), chi phí thuế hoãn lại +{dta9 - dta:,.0f} (lãi chưa thực hiện giảm dần)")
+
+    # ---------- C7: hợp nhất đầy đủ — ME sở hữu 80% CON (mua 01/04/2026, giá phí = TK 221 400 tr, VCSH tại ngày mua 450 tr → LTTM 40 tr / 10 năm) ----------
+    call("POST", "/consolidation-links", {"parent_company_id": a, "subsidiary_company_id": b, "ownership_percent": 80, "acquisition_date": "2026-04-01",
+                                          "investment_cost": None, "equity_at_acquisition": 450_000_000, "goodwill_years": 10})
+    call("POST", "/consolidation-links", {"parent_company_id": b, "subsidiary_company_id": a, "ownership_percent": 60, "acquisition_date": "2026-04-01",
+                                          "investment_cost": None, "equity_at_acquisition": None, "goodwill_years": 10}, expect=400)
+    r1, L1 = rep("B01")
+    con_eq = L1["400"]["values"][1]
+    amort = round(40e6 * 8 / 120)       # tháng 5–12
+    nci = con_eq - round(con_eq * 0.8)
+    print("   B01 loại trừ:", {c: L1[c]["elimination"] for c in ("251", "269", "411", "421a", "421b", "429") if c in L1})
+    check(L1["251"]["elimination"] == -400e6 and L1["269"]["consolidated"] == 40e6 - amort and L1["429"]["consolidated"] == nci,
+          f"B01: bỏ đầu tư 400 tr, lợi thế thương mại {40e6 - amort:,.0f}, lợi ích CĐKKS {nci:,.0f} (20% VCSH CON {con_eq:,.0f})")
+    check(L1["270"]["consolidated"] == L1["440"]["consolidated"], f"B01 hợp nhất đầy đủ vẫn cân: {L1['270']['consolidated']:,.0f}")
+    check(L1["411"]["consolidated"] == L1["411"]["values"][0], "vốn góp hợp nhất = vốn góp của công ty mẹ")
+    r2, L2 = rep("B02")
+    con60 = L2["60"]["values"][1]
+    check(L2["62"]["consolidated"] == con60 - round(con60 * 0.8) and L2["61"]["consolidated"] == L2["60"]["consolidated"] - L2["62"]["consolidated"],
+          f"B02: LNST cổ đông không kiểm soát = 20% LNST CON ({con60:,.0f}), LNST công ty mẹ = 60 − 62")
+    check(L2["26"]["elimination"] == -dep + amort, f"B02: chi phí QLDN gồm phân bổ lợi thế thương mại {amort:,.0f}")
+    check(any("cổ đông không kiểm soát" in n for n in r1["elimination_notes"]), "ghi chú hợp nhất đầy đủ")
     print("XONG")
 
 elif step == "clean":

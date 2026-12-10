@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Báo cáo hợp nhất đầy đủ
+- Khai báo **công ty mẹ – công ty con** (tỷ lệ sở hữu, ngày mua, giá phí): BCTC tổng hợp có loại trừ tính **lợi thế thương mại** (phân bổ tối đa 10 năm),
+  **lợi ích cổ đông không kiểm soát** trên bảng cân đối và **LNST của công ty mẹ / cổ đông không kiểm soát** trên báo cáo kết quả kinh doanh.
+- Lãi nội bộ chưa thực hiện của các năm trước trình bày ở LNST luỹ kế các năm trước.
+
 ## 2026-12-10 — Chương trình khuyến mại
 - Khai báo **chương trình khuyến mại**: thời gian, nhóm khách, mặt hàng / nhóm hàng, điều kiện số lượng / tiền hàng tối thiểu; ưu đãi chiết khấu %, giảm
   tiền trên hoá đơn hoặc tặng hàng (mua N tặng M).

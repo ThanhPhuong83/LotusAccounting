@@ -374,8 +374,125 @@ public static partial class Consolidation
         return new(deltas, elims, notes);
     }
 
+    /// <summary>Công ty con hợp nhất đầy đủ: tỷ lệ sở hữu (%), ngày mua, giá phí khoản đầu tư, vốn chủ sở hữu tại ngày mua, số năm phân bổ lợi thế thương mại.</summary>
+    public sealed record Subsidiary(string Parent, string Sub, decimal Percent, DateTime Acquired, decimal Cost, decimal EquityAtAcq, int GoodwillYears);
+
+    /// <summary>Chỉ tiêu vốn chủ sở hữu B01 (loại hết của công ty con khi hợp nhất).</summary>
+    public static readonly string[] EquityLines = ["411", "412", "414", "415", "416", "417", "418", "420", "421a", "421b", "422"];
+
+    public static decimal Share(decimal v, decimal percent) => decimal.Round(v * percent / 100m, 0, MidpointRounding.AwayFromZero);
+
+    /// <summary>Lợi thế thương mại = giá phí − phần sở hữu trong vốn chủ sở hữu công ty con tại ngày mua (âm: mua giá rẻ).</summary>
+    public static decimal GoodwillOf(Subsidiary s) => s.Cost - Share(s.EquityAtAcq, s.Percent);
+
+    /// <summary>Lợi thế thương mại đã phân bổ đến ngày: đường thẳng theo tháng, bắt đầu tháng sau tháng mua, tối đa hết giá trị.</summary>
+    public static decimal Amortized(decimal goodwill, DateTime acquired, int years, DateTime date)
+    {
+        if (goodwill <= 0 || date.Date <= acquired.Date) return 0;
+        var months = date.Year * 12 + date.Month - (acquired.Year * 12 + acquired.Month);
+        return months <= 0 ? 0 : decimal.Round(goodwill * Math.Min(1m, months / (years * 12m)), 0, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// B01 hợp nhất đầy đủ một công ty con tại ngày <paramref name="to"/>: bỏ khoản đầu tư (251) và toàn bộ vốn chủ sở hữu công ty con; phần công ty mẹ
+    /// hưởng trong thay đổi vốn chủ sở hữu sau ngày mua vào LNST (trước năm nay 421a, năm nay 421b); lợi ích cổ đông không kiểm soát (429) = phần còn
+    /// lại của vốn chủ sở hữu công ty con; lợi thế thương mại (269) sau phân bổ (phân bổ các năm trước 421a, năm nay 421b); mua giá rẻ: lãi vào LNST năm mua.
+    /// </summary>
+    /// <param name="subNow">Chỉ tiêu B01 của công ty con tại ngày báo cáo (gồm 400).</param>
+    /// <param name="equityPrevYearEnd">Vốn chủ sở hữu công ty con cuối năm trước.</param>
+    public static Result EliminateSubsidiary(Subsidiary s, IReadOnlyDictionary<string, decimal> subNow, decimal equityPrevYearEnd, DateTime to)
+    {
+        var deltas = new Dictionary<string, decimal>();
+        var elims = new List<Elim>();
+        var notes = new List<string>();
+        void Add(string line, decimal v) { if (v != 0) deltas[line] = deltas.GetValueOrDefault(line) + v; }
+        var yearStart = new DateTime(to.Year, 1, 1);
+        var before = s.Acquired.Date < yearStart;
+        var eNow = subNow.GetValueOrDefault("400");
+        var shareNow = Share(eNow, s.Percent);
+        var shareAcq = Share(s.EquityAtAcq, s.Percent);
+        var sharePrev = before ? Share(equityPrevYearEnd, s.Percent) : shareAcq;
+        Add("251", -s.Cost);
+        elims.Add(new("subsidiary-investment", s.Parent, s.Sub, "251", s.Cost));
+        foreach (var line in EquityLines)
+            if (subNow.GetValueOrDefault(line) is var v and not 0)
+            {
+                Add(line, -v);
+                elims.Add(new("subsidiary-equity", s.Sub, s.Parent, line, v));
+            }
+        Add("421a", sharePrev - shareAcq);
+        Add("421b", shareNow - sharePrev);
+        var nci = eNow - shareNow;
+        Add("429", nci);
+        elims.Add(new("nci", s.Sub, s.Parent, "429", nci));
+        var gw = s.Cost - shareAcq;
+        notes.Add($"{s.Sub} là công ty con của {s.Parent} ({s.Percent:0.##}%, mua {s.Acquired:dd'/'MM'/'yyyy}): giá phí {Vnd(s.Cost)}, phần sở hữu vốn chủ sở hữu tại "
+                  + $"ngày mua {Vnd(shareAcq)}; lợi ích cổ đông không kiểm soát {Vnd(nci)}.");
+        if (gw > 0)
+        {
+            var amortTo = Amortized(gw, s.Acquired, s.GoodwillYears, to);
+            var amortPrev = before ? Amortized(gw, s.Acquired, s.GoodwillYears, yearStart.AddDays(-1)) : 0;
+            Add("269", gw - amortTo);
+            Add("421a", -amortPrev);
+            Add("421b", -(amortTo - amortPrev));
+            elims.Add(new("goodwill", s.Parent, s.Sub, "269", gw - amortTo));
+            notes.Add($"Lợi thế thương mại {Vnd(gw)} phân bổ {s.GoodwillYears} năm — đã phân bổ {Vnd(amortTo)} (năm nay {Vnd(amortTo - amortPrev)}).");
+        }
+        else if (gw < 0)
+        {
+            Add(before ? "421a" : "421b", -gw);
+            elims.Add(new("bargain", s.Parent, s.Sub, before ? "421a" : "421b", -gw));
+            notes.Add($"Giá phí thấp hơn phần sở hữu vốn chủ sở hữu tại ngày mua: lãi mua giá rẻ {Vnd(-gw)} ghi vào LNST năm mua.");
+        }
+        return new(deltas, elims, notes);
+    }
+
+    /// <summary>
+    /// B02 hợp nhất trong kỳ: LNST của cổ đông không kiểm soát (62) = phần không sở hữu trong LNST công ty con; phân bổ lợi thế thương mại trong kỳ
+    /// tăng chi phí quản lý (26); lãi mua giá rẻ trong kỳ (mua trong kỳ) vào thu nhập khác (31).
+    /// </summary>
+    public static Result SubsidiaryPeriod(Subsidiary s, decimal subProfitAfterTax, DateTime from, DateTime to)
+    {
+        var deltas = new Dictionary<string, decimal>();
+        var elims = new List<Elim>();
+        var nci = subProfitAfterTax - Share(subProfitAfterTax, s.Percent);
+        if (nci != 0) { deltas["62"] = nci; elims.Add(new("nci", s.Sub, s.Parent, "62", nci)); }
+        var gw = GoodwillOf(s);
+        if (gw > 0 && Amortized(gw, s.Acquired, s.GoodwillYears, to) - Amortized(gw, s.Acquired, s.GoodwillYears, from.AddDays(-1)) is var a and > 0)
+        {
+            deltas["26"] = a;
+            elims.Add(new("goodwill", s.Parent, s.Sub, "26", a));
+        }
+        if (gw < 0 && s.Acquired.Date >= from.Date && s.Acquired.Date <= to.Date)
+        {
+            deltas["31"] = -gw;
+            elims.Add(new("bargain", s.Parent, s.Sub, "31", -gw));
+        }
+        return new(deltas, elims, []);
+    }
+
+    /// <summary>Mẫu báo cáo hợp nhất: B01 thêm lợi thế thương mại (269) vào 260, lợi ích cổ đông không kiểm soát (429) vào 410; B02 thêm 61 / 62.</summary>
+    public static List<FsLine> ConsolidatedTemplate(IReadOnlyList<FsLine> lines)
+    {
+        var r = new List<FsLine>();
+        foreach (var l in lines)
+        {
+            if (l.Code == "260" && l.Formula is string f260 && !f260.Contains("[269]")) r.Add(l with { Formula = f260 + "+[269]" });
+            else if (l.Code == "410" && l.Formula is string f410 && !f410.Contains("[429]")) r.Add(l with { Formula = f410 + "+[429]" });
+            else r.Add(l);
+            if (l.Code == "262") r.Add(new("269", "2. Lợi thế thương mại", null, 2));
+            if (l.Code == "422") r.Add(new("429", "11. Lợi ích cổ đông không kiểm soát", null, 2));
+            if (l.Code == "60")
+            {
+                r.Add(new("61", "17.1 Lợi nhuận sau thuế của công ty mẹ", "[60]-[62]", 1));
+                r.Add(new("62", "17.2 Lợi nhuận sau thuế của cổ đông không kiểm soát", null, 1));
+            }
+        }
+        return r;
+    }
+
     /// <summary>Gộp nhiều kết quả loại trừ (cộng delta theo chỉ tiêu).</summary>
-    public static Result Merge(params Result[] parts)
+    public static Result Merge(params IEnumerable<Result> parts)
     {
         var deltas = new Dictionary<string, decimal>();
         foreach (var p in parts)

@@ -184,4 +184,60 @@ public class ConsolidationTests
         Assert.Equal(50m, DeferredTax(by, c => c == "B" ? 20 : 10));
         Assert.Equal(0m, DeferredTax(new Dictionary<string, decimal> { ["B"] = -10 }, _ => 20));
     }
+
+    // Mẹ M mua 80% công ty con S ngày 15/06/2024 giá 1.000; vốn chủ sở hữu S lúc mua 1.000 → lợi thế thương mại 200, phân bổ 10 năm (120 tháng).
+    private static readonly Subsidiary S80 = new("M", "S", 80, new DateTime(2024, 6, 15), 1_000, 1_000, 10);
+
+    [Fact]
+    public void Goodwill_amortizes_monthly_from_month_after_acquisition()
+    {
+        Assert.Equal(200, GoodwillOf(S80));
+        Assert.Equal(0, Amortized(200, S80.Acquired, 10, new DateTime(2024, 6, 30)));
+        Assert.Equal(10, Amortized(200, S80.Acquired, 10, new DateTime(2024, 12, 31)));   // 6 tháng / 120 × 200
+        Assert.Equal(200, Amortized(200, S80.Acquired, 10, new DateTime(2040, 1, 1)));
+    }
+
+    [Fact]
+    public void Subsidiary_elimination_balances_and_splits_parent_share_nci_goodwill()
+    {
+        // S cuối 2025: vốn góp 1.000, LNST các năm trước 200, năm nay 100 → vốn chủ sở hữu 1.300; cuối 2024 là 1.200.
+        var now = new Dictionary<string, decimal> { ["411"] = 1_000, ["421a"] = 200, ["421b"] = 100, ["400"] = 1_300 };
+        var r = EliminateSubsidiary(S80, now, 1_200, new DateTime(2025, 12, 31));
+        Assert.Equal(-1_000, r.Deltas["251"]);
+        Assert.Equal(-1_000, r.Deltas["411"]);
+        Assert.Equal(260, r.Deltas["429"]);                                   // 20% × 1.300
+        // Lợi thế thương mại 200, phân bổ đến 31/12/2025: 18 tháng = 30 (năm trước 10, năm nay 20).
+        Assert.Equal(170, r.Deltas["269"]);
+        Assert.Equal(-200 + (960 - 800) - 10, r.Deltas["421a"]);              // bỏ 421a của S; phần mẹ 80% × (1.200 − 1.000); phân bổ năm trước
+        Assert.Equal(-100 + (1_040 - 960) - 20, r.Deltas["421b"]);
+        var assets = r.Deltas.GetValueOrDefault("251") + r.Deltas.GetValueOrDefault("269");
+        var equity = EquityLines.Sum(l => r.Deltas.GetValueOrDefault(l)) + r.Deltas["429"];
+        Assert.Equal(assets, equity);                                          // B01 vẫn cân
+    }
+
+    [Fact]
+    public void Bargain_purchase_gain_and_period_nci()
+    {
+        var cheap = S80 with { Cost = 700, Acquired = new DateTime(2025, 3, 1) };   // phần sở hữu 800 → lãi mua rẻ 100 năm 2025
+        var r = EliminateSubsidiary(cheap, new Dictionary<string, decimal> { ["411"] = 1_000, ["421b"] = 50, ["400"] = 1_050 }, 1_000, new DateTime(2025, 12, 31));
+        Assert.False(r.Deltas.ContainsKey("269"));
+        Assert.Equal(-50 + (840 - 800) + 100, r.Deltas["421b"]);
+        Assert.Equal(r.Deltas["251"], EquityLines.Sum(l => r.Deltas.GetValueOrDefault(l)) + r.Deltas["429"]);
+        var p = SubsidiaryPeriod(cheap, 50, new DateTime(2025, 1, 1), new DateTime(2025, 12, 31));
+        Assert.Equal(10, p.Deltas["62"]);                                      // 20% LNST công ty con
+        Assert.Equal(100, p.Deltas["31"]);
+        Assert.Equal(20, SubsidiaryPeriod(S80, 0, new DateTime(2025, 1, 1), new DateTime(2025, 12, 31)).Deltas["26"]);
+    }
+
+    [Fact]
+    public void Consolidated_template_adds_goodwill_nci_and_parent_profit_lines()
+    {
+        var b01 = ConsolidatedTemplate(FinancialReports.BalanceSheet);
+        Assert.EndsWith("+[269]", b01.Single(l => l.Code == "260").Formula);
+        Assert.EndsWith("+[429]", b01.Single(l => l.Code == "410").Formula);
+        var b02 = ConsolidatedTemplate(FinancialReports.IncomeStatement);
+        Assert.Equal("[60]-[62]", b02.Single(l => l.Code == "61").Formula);
+        var v = Apply(b02, new Dictionary<string, decimal> { ["01"] = 100 }, new Dictionary<string, decimal> { ["62"] = 30 });
+        Assert.Equal(70, v["61"]);
+    }
 }

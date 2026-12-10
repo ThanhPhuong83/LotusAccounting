@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — C7: hợp nhất đầy đủ công ty con
+- Người dùng giao làm C7. 092: `consolidation_links` (công ty mẹ, công ty con duy nhất, tỷ lệ sở hữu, ngày mua, giá phí — trống = số dư 221, VCSH tại
+  ngày mua — trống = B01 công ty con tại ngày mua, số năm phân bổ LTTM ≤ 10). API /consolidation-links (xem: report.view; sửa: sys.admin).
+- `Consolidation.EliminateSubsidiary` (B01): bỏ 251 và toàn bộ VCSH công ty con; phần mẹ trong thay đổi VCSH sau ngày mua vào 421a (đến cuối năm trước) /
+  421b (năm nay); lợi ích CĐKKS 429 = VCSH con − phần mẹ; LTTM 269 sau phân bổ (đường thẳng theo tháng từ tháng sau tháng mua; năm trước 421a, năm nay
+  421b); mua giá rẻ: lãi vào LNST năm mua. Làm tròn theo phần mẹ để B01 luôn cân. `SubsidiaryPeriod` (B02): 62 = phần CĐKKS trong LNST con, 26 +
+  phân bổ LTTM trong kỳ, 31 + lãi mua giá rẻ (mua trong kỳ). `ConsolidatedTemplate`: B01 thêm 269 (vào 260), 429 (vào 410); B02 thêm 61 = 60 − 62, 62.
+  Cặp đã khai báo không loại giản lược đầu tư – vốn góp nữa.
+- Lãi nội bộ chưa thực hiện cuối năm trước (tồn kho + tài sản − thuế hoãn lại) chuyển từ 421b sang 421a (trước đây cả vào 421b).
+- Web: Tổng hợp › Công ty mẹ – công ty con (hợp nhất); nhãn loại trừ mới ở BCTC tổng hợp.
+- Kiểm thử: `dotnet test` 582/582 (+4 ConsolidationTests); t118 thêm bước hợp nhất 80% (B01 cân, LTTM, CĐKKS, B02 61 / 62, phân bổ LTTM); hồi quy t049,
+  t054; ui/erp-127-shot.js; `npx tsc -b`.
+
 ## 2026-12-10 — Claude — C6: chương trình khuyến mại
 - Người dùng giao làm C6. 091: `promotions` (ngày, nhóm khách, mặt hàng / nhóm hàng mua, số lượng / tiền tối thiểu, loại: chiết khấu % / giảm tiền /
   tặng hàng mua mỗi N tặng M) + `trade_lines.promotion_id`.

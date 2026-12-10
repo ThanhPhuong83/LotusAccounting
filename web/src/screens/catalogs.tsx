@@ -675,3 +675,35 @@ export const promotionCatalog: CatalogSpec = {
     { key: 'note', label: 'Ghi chú (số văn bản đăng ký khuyến mại…)', type: 'textarea', span: 3 },
   ],
 };
+
+const companyOpts = async () => (await get<{ id: number; code: string; name: string }[]>('/companies')).map((c) => ({ value: String(c.id), code: c.code, label: c.name }));
+
+/** Quan hệ công ty mẹ – con cho BCTC hợp nhất đầy đủ (C7): tỷ lệ sở hữu, ngày mua, giá phí, vốn chủ sở hữu tại ngày mua, phân bổ lợi thế thương mại. */
+export const consolidationLinkCatalog: CatalogSpec = {
+  key: 'consolidation-links',
+  title: 'Công ty mẹ – công ty con (hợp nhất)',
+  endpoint: '/consolidation-links',
+  editPerm: 'sys.admin',
+  defaults: { goodwill_years: 10 },
+  dialogWidth: 720,
+  columns: [
+    { key: 'parent_code', title: 'Công ty mẹ', width: 110 },
+    { key: 'subsidiary_code', title: 'Công ty con', width: 110 },
+    { key: 'subsidiary_name', title: 'Tên công ty con', width: 240 },
+    { key: 'ownership_percent', title: 'Sở hữu (%)', type: 'number', decimals: 2, width: 95 },
+    { key: 'acquisition_date', title: 'Ngày mua', type: 'date', width: 95 },
+    { key: 'investment_cost', title: 'Giá phí', type: 'money', width: 130, value: (r) => (r.investment_cost === null ? 'theo TK 221' : r.investment_cost) },
+    { key: 'equity_at_acquisition', title: 'VCSH tại ngày mua', type: 'money', width: 140, value: (r) => (r.equity_at_acquisition === null ? 'theo sổ' : r.equity_at_acquisition) },
+    { key: 'goodwill_years', title: 'Phân bổ LTTM (năm)', type: 'number', decimals: 0, width: 120 },
+  ],
+  fields: [
+    { key: 'parent_company_id', label: 'Công ty mẹ', type: 'select', required: true, options: companyOpts },
+    { key: 'subsidiary_company_id', label: 'Công ty con', type: 'select', required: true, options: companyOpts },
+    { key: 'ownership_percent', label: 'Tỷ lệ sở hữu (%)', type: 'money', required: true, help: 'Tỷ lệ lợi ích của công ty mẹ — phần còn lại là cổ đông không kiểm soát.' },
+    { key: 'acquisition_date', label: 'Ngày mua (nắm quyền kiểm soát)', type: 'date', required: true },
+    { key: 'investment_cost', label: 'Giá phí khoản đầu tư (đ)', type: 'money', help: 'Trống = số dư TK 221 của công ty mẹ ghi theo đối tượng là công ty con.' },
+    { key: 'equity_at_acquisition', label: 'Vốn chủ sở hữu công ty con tại ngày mua (đ)', type: 'money', help: 'Theo giá trị hợp lý nếu có; trống = theo sổ công ty con tại ngày mua.' },
+    { key: 'goodwill_years', label: 'Số năm phân bổ lợi thế thương mại', type: 'int', help: 'Tối đa 10 năm, phân bổ đều từ tháng sau tháng mua.' },
+    { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
+  ],
+};

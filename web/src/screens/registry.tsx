@@ -8,7 +8,7 @@ import { TodoScreen } from './TodoPanel';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog } from './catalogs';
+import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog } from './catalogs';
 import { PromotionSalesScreen } from './trade/PromotionSalesScreen';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
 import { ActivityScreen, CrmOverviewScreen, PipelineScreen } from './crm/CrmScreens';
@@ -130,6 +130,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'gl/fs-b02', title: 'Kết quả hoạt động kinh doanh (B02)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'lai lo doanh thu loi nhuan bctc', render: () => <FinancialStatementScreen key="B02" code="B02" /> },
   { key: 'gl/fs-b03', title: 'Lưu chuyển tiền tệ trực tiếp (B03)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'dong tien truc tiep bctc', render: () => <FinancialStatementScreen key="B03" code="B03" /> },
   { key: 'gl/fs-b03i', title: 'Lưu chuyển tiền tệ gián tiếp (B03)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'dong tien gian tiep bctc', render: () => <FinancialStatementScreen key="B03I" code="B03I" /> },
+  { key: 'gl/consolidation-links', title: 'Công ty mẹ – công ty con (hợp nhất)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'hop nhat cong ty me con ty le so huu loi the thuong mai co dong khong kiem soat', render: () => <CatalogScreen spec={consolidationLinkCatalog} /> },
   { key: 'gl/fs-combined', title: 'BCTC tổng hợp nhiều đơn vị', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'tong hop hop nhat nhieu don vi cong ty me con tap doan bctc', render: () => <CombinedFinancialScreen /> },
   { key: 'gl/pl-by-job', title: 'Kết quả kinh doanh theo vụ việc / bộ phận', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'b02 theo bo phan du an lai lo', render: () => <PlByJobScreen /> },
   { key: 'gl/mgmt-reports', title: 'Báo cáo quản trị tự thiết kế', module: 'gl', group: 'Báo cáo quản trị', perm: 'report.view', keywords: 'quan tri mau bao cao tu tao chi tieu cong thuc kpi lai gop chi phi theo vu viec thang quy so sanh', render: () => <MgmtReportScreen /> },
@@ -322,7 +323,7 @@ export const SCREENS: ScreenDef[] = [
 export const SUBGROUP: Record<string, string> = {
   'gl/summary-partner': 'Tổng hợp phát sinh', 'gl/summary-job': 'Tổng hợp phát sinh', 'gl/summary-sub': 'Tổng hợp phát sinh',
   'gl/contra-summary': 'Tổng hợp phát sinh', 'gl/account-balances': 'Số dư, bảng kê', 'gl/register': 'Số dư, bảng kê',
-  'gl/trial-balance': 'Số liệu tổng hợp', 'gl/fs-combined': 'Số liệu tổng hợp',
+  'gl/trial-balance': 'Số liệu tổng hợp', 'gl/fs-combined': 'Số liệu tổng hợp', 'gl/consolidation-links': 'Số liệu tổng hợp',
   'gl/fs-b01': 'Bộ báo cáo tài chính', 'gl/fs-b02': 'Bộ báo cáo tài chính', 'gl/fs-b03': 'Bộ báo cáo tài chính',
   'gl/fs-b03i': 'Bộ báo cáo tài chính', 'gl/fs-b09': 'Bộ báo cáo tài chính',
   'gl/pl-by-job': 'Phân tích', 'gl/ratios': 'Phân tích',

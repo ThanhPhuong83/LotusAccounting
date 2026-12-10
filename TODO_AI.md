@@ -48,7 +48,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
       năm~~ (dự báo tính mỗi quý đủ 100% lợi nhuận × thuế suất nên không thiếu 80%; theo dõi nộp thuế có phần thiếu — 087); ~~kỳ đang mở ước tính TNDN theo bình quân (không theo lợi nhuận đến ngày xem)~~ (xong 10/12 — quý đang mở đã qua ≥ 30 ngày: lợi nhuận đến ngày xem quy ra cả quý); đơn vị khai GTGT quý mà lập khấu trừ theo tháng: cả quý coi như đã
       khấu trừ; ~~thuế nhập khẩu / phí (phải nộp ngay) chưa ước tính theo đơn mua đang mở~~ (xong 10/12 — đơn mua của NCC đã có hoá đơn nhập khẩu, thuế suất
       lần nhập khẩu gần nhất của mặt hàng; trị giá chưa gồm cước / bảo hiểm ngoài đơn; ~~GTGT hàng NK được khấu trừ về sau chưa trừ vào GTGT ước tính~~ — xong 10/12: trừ vào GTGT ước tính kỳ hàng về).
-- [ ] C5–C7 (người dùng giao làm 10/12): ~~hạn dùng theo lô (C5)~~ (10/12, 090 — cần tính giá đích danh; mặt hàng bình quân / FIFO chưa theo lô), ~~chương trình khuyến mại (C6)~~ (10/12, 091 — áp ở hoá đơn bán VND; đơn bán / báo giá, ngoại tệ, khuyến mại không điều kiện (641) chưa), loại trừ hợp nhất đầy đủ (C7).
+- [ ] C5–C7 (người dùng giao làm 10/12): ~~hạn dùng theo lô (C5)~~ (10/12, 090 — cần tính giá đích danh; mặt hàng bình quân / FIFO chưa theo lô), ~~chương trình khuyến mại (C6)~~ (10/12, 091 — áp ở hoá đơn bán VND; đơn bán / báo giá, ngoại tệ, khuyến mại không điều kiện (641) chưa), ~~loại trừ hợp nhất đầy đủ (C7)~~ (10/12, 092 — CĐKKS, LTTM, LNST mẹ / CĐKKS; chưa: hợp nhất nhiều cấp, công ty liên kết theo vốn chủ sở hữu, thay đổi tỷ lệ sở hữu, B03 phần CĐKKS).
 
 - [x] ERP-ADVANCE-141 (09/12/2026): theo dõi tạm ứng theo nhân viên, hạn hoàn ứng, cảnh báo quá hạn (Việc cần làm / email),
       giấy thanh toán tạm ứng (hoàn ứng / thu hồi / trừ lương / chi bù), in 04-TT.

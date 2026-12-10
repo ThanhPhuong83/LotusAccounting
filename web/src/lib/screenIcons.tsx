@@ -27,6 +27,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'gl/fs-b03': (s) => <ArrowLeftRight size={s} />,
   'gl/fs-b03i': (s) => <Repeat size={s} />,
   'gl/fs-combined': (s) => <Building2 size={s} />,
+  'gl/consolidation-links': (s) => <Building2 size={s} />,
   'gl/fs-b09': (s) => <ScrollText size={s} />,
   'gl/period-end': (s) => <CalendarCheck size={s} />,
   'gl/periods': (s) => <Lock size={s} />,
