@@ -162,3 +162,30 @@ cả tập và chỉ gửi một trang (`Infrastructure/GridQuery.cs`, lưới w
 
 Mỗi lần đổi trang / lọc máy chủ đọc lại cả tập (không giữ đệm) — đổi lấy trình duyệt nhẹ và không có trạng thái phiên. Kết xuất Excel / PDF / CSV hỏi
 máy chủ cả tập đã lọc (Excel tối đa 500.000 dòng). Danh sách khác (danh sách chứng từ, theo dõi thanh toán HĐ, chứng từ bất thường…) vẫn lấy cả bảng.
+
+## Nhiều người dùng đồng thời (10/12/2026)
+
+`python tests/load/concurrent.py --users 10,25,50 --seconds 60` (API cổng 5192 trỏ `erp_load`, máy dev Ryzen 7 7700 8 nhân / 16 luồng, 32 GB, Postgres
+và API cùng máy). Mỗi người dùng giả lập một luồng bấm liên tục không nghỉ: 55 % xem nhẹ (danh sách chứng từ 1 ngày, sổ quỹ tháng, một trang sổ 131 năm),
+15 % báo cáo nặng (CĐPS năm, B02 năm, tuổi nợ 131), 30 % lưu chứng từ (phiếu thu, hoá đơn bán, phiếu chi có thuế; xoá sau khi đo). p50 / p95 ms:
+
+| Thao tác | 10 người | 25 người | 50 người |
+|---|---:|---:|---:|
+| Danh sách chứng từ 1 ngày | 7 / 22 | 10 / 38 | 1.230 / 2.637 |
+| Sổ quỹ 1111 tháng | 70 / 110 | 83 / 192 | 1.314 / 2.686 |
+| Sổ 131 năm — một trang | 427 / 713 | 1.532 / 3.888 | 2.448 / 4.242 |
+| CĐPS năm | 1.115 / 1.269 | 3.123 / 4.206 | 3.441 / 5.576 |
+| B02 năm | 843 / 1.807 | 3.025 / 4.381 | 3.233 / 5.547 |
+| Tuổi nợ 131 | 5.442 / 7.036 | 6.633 / 8.861 | 8.035 / 10.213 |
+| Lưu phiếu thu | 11 / 23 | 19 / 50 | 1.365 / 2.722 |
+| Lưu hoá đơn bán | 39 / 106 | 84 / 206 | 1.292 / 2.886 |
+| Thao tác / giây | 21,2 | 23,9 | 22,1 |
+
+- Không lỗi, không khoá chết ở mọi mức. Máy bão hoà ở ~22 thao tác / giây (CPU — báo cáo nặng); dùng thật (mỗi người một thao tác / 10–30 giây) thì 50 người
+  chỉ ~2–5 thao tác / giây — dư sức.
+- Đã sửa sau lần đo đầu: một trang sổ chi tiết không lọc / không sắp xếp nay do CSDL tính số dư luỹ kế và cắt trang (trước: đọc cả 190 nghìn dòng lên API) —
+  10 người: 1.157 → 427 ms, 50 người: 8.481 → 2.448 ms; cả hệ thống 14 → 22 thao tác / giây.
+- **Vùng kết nối**: Npgsql mặc định tối đa 100 kết nối — bằng `max_connections` mặc định của Postgres → lần đo đầu (pool 100) làm CSDL hết chỗ, psql / sao
+  lưu không vào được. Cấu hình mẫu nay `Maximum Pool Size=50` (chừa chỗ cho sao lưu, quản trị). Với 50 người bấm liên tục, thao tác nhẹ phải chờ kết nối
+  (~1,3 s) trong khi báo cáo nặng giữ kết nối — chấp nhận được; cần hơn thì tăng `max_connections` và pool cùng lúc.
+- Chậm nhất: tuổi nợ 131 (ghép toàn bộ hoá đơn theo hạn, 1,6 s một người → 8 s khi 50 người) — ứng viên tối ưu tiếp (số liệu dựng sẵn / đệm theo ngày).

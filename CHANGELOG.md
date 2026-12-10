@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Nhiều người dùng cùng lúc: sổ chi tiết nhanh hơn
+- Lật trang **sổ chi tiết tài khoản** (không lọc / sắp xếp) nay chỉ đọc đúng trang cần xem — sổ TK 131 cả năm mỗi trang ~0,4 giây thay vì ~1,2 giây; khi
+  nhiều người dùng cùng lúc nhanh hơn 3 lần. Đo 10 / 25 / 50 người dùng đồng thời không lỗi (docs/KIEM_THU_TAI.md).
+- Cấu hình mẫu máy chủ giới hạn 50 kết nối CSDL để luôn còn chỗ cho sao lưu và quản trị.
+
 ## 2026-12-10 — Theo dõi thanh toán hoá đơn, chứng từ bất thường: lấy từng trang
 - **Theo dõi thanh toán hoá đơn bán / mua** và **Soát xét chứng từ bất thường** lấy từng trang từ máy chủ như sổ chi tiết (lọc, sắp xếp, dòng tổng, xuất
   Excel như trước); nút chọn dấu hiệu bất thường vẫn đếm trên toàn bộ kết quả.

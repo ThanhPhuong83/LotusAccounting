@@ -63,6 +63,48 @@ public static class ReportEndpoints
                       and (@partnerId::int is null or partner_id = @partnerId)
                 ) x
                 """, p);
+            var gq = GridQuery.From(ctx.Request);
+            var accName = await conn.ExecuteScalarAsync<string?>(
+                "select name from accounts where company_id = @companyId and code = @account", new { companyId, account = account.Trim() });
+            // Lật trang không lọc / không sắp xếp (thường gặp nhất): CSDL tính số dư luỹ kế và cắt đúng trang — không đọc cả sổ lên API
+            // (sổ TK 131 cả năm ~190 nghìn dòng; kiểm thử nhiều người dùng: docs/KIEM_THU_TAI.md). Trang đầu có dòng số dư đầu kỳ (chỉ số 0).
+            if (gq is { Sort: null, Filters.Count: 0 })
+            {
+                var agg = await conn.QuerySingleAsync<(int Count, decimal Debit, decimal Credit)>("""
+                    select count(*)::int, coalesce(sum(debit), 0), coalesce(sum(credit), 0) from ledger_entries
+                    where company_id = @companyId and account like @prefix and posting_date between @from::date and @to::date
+                      and (@partnerId::int is null or partner_id = @partnerId)
+                    """, p);
+                var start = (long)gq.Page * gq.Size;
+                var offset = Math.Max(0, start - 1);
+                var limit = gq.Size - (start == 0 ? 1 : 0);
+                var page = (await conn.QueryAsync<LedgerRow>("""
+                    select x.*, @opening + sum(x."Debit" - x."Credit") over (order by x.pd, x.vd, x."VoucherNo", x.id) as "Balance",
+                           (row_number() over (order by x.pd, x.vd, x."VoucherNo", x.id) - 1)::text as "Key"
+                    from (
+                        select l.id, l.posting_date as pd, l.voucher_date as vd,
+                               l.posting_date::timestamp as "PostingDate", l.voucher_date::timestamp as "VoucherDate", l.voucher_type as "VoucherType",
+                               l.voucher_no as "VoucherNo", l.voucher_id as "VoucherId", l.description as "Description",
+                               l.account as "Account", l.contra_account as "ContraAccount", l.debit as "Debit", l.credit as "Credit",
+                               pa.code as "PartnerCode", pa.name as "PartnerName", j.code as "JobCode"
+                        from ledger_entries l
+                        left join partners pa on pa.id = l.partner_id
+                        left join jobs j on j.id = l.job_id
+                        where l.company_id = @companyId and l.account like @prefix
+                          and l.posting_date between @from::date and @to::date
+                          and (@partnerId::int is null or l.partner_id = @partnerId)
+                    ) x
+                    order by x.pd, x.vd, x."VoucherNo", x.id
+                    offset @offset limit @limit
+                    """, new { companyId, prefix, from = from.Date, to = to.Date, partnerId, opening, offset, limit })).ToList();
+                if (start == 0) page.Insert(0, new LedgerRow { Description = "Số dư đầu kỳ", Balance = opening, Opening = true, Key = "open" });
+                return Results.Ok(new
+                {
+                    account = account.Trim(), account_name = accName, opening, total_debit = agg.Debit, total_credit = agg.Credit,
+                    closing = opening + agg.Debit - agg.Credit, rows = page, total = agg.Count + 1,
+                    totals = new Dictionary<string, decimal> { ["debit"] = agg.Debit, ["credit"] = agg.Credit },
+                });
+            }
             var rows = (await conn.QueryAsync<LedgerRow>("""
                 select l.posting_date::timestamp as "PostingDate", l.voucher_date::timestamp as "VoucherDate", l.voucher_type as "VoucherType",
                        l.voucher_no as "VoucherNo", l.voucher_id as "VoucherId", l.description as "Description",
@@ -84,11 +126,9 @@ public static class ReportEndpoints
                 r.Balance = running;
                 r.Key = (k++).ToString(CultureInfo.InvariantCulture);
             }
-            var name = await conn.ExecuteScalarAsync<string?>(
-                "select name from accounts where company_id = @companyId and code = @account", new { companyId, account = account.Trim() });
-            var head = new { account = account.Trim(), account_name = name, opening, total_debit = rows.Sum(r => r.Debit), total_credit = rows.Sum(r => r.Credit), closing = running };
+            var head = new { account = account.Trim(), account_name = accName, opening, total_debit = rows.Sum(r => r.Debit), total_credit = rows.Sum(r => r.Credit), closing = running };
             // Phân trang phía máy chủ (lưới web chế độ remote): dòng số dư đầu kỳ đứng đầu như lưới tự thêm, lọc / sắp xếp / tổng trên cả sổ.
-            if (GridQuery.From(ctx.Request) is { } q)
+            if (gq is { } q)
             {
                 var all = new List<LedgerRow>(rows.Count + 1) { new() { Description = "Số dư đầu kỳ", Balance = opening, Opening = true, Key = "open" } };
                 all.AddRange(rows);

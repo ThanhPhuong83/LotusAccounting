@@ -9,7 +9,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
     gzip (lọt 25 MB nginx), Excel ghi theo luồng (190 nghìn dòng 11 s → 1,7 s, bộ nhớ ~1,5 → ~0,5 GB), giới hạn Excel 500.000 dòng.
     Còn: ~~trình duyệt vẫn giữ cả bảng (phân trang phía máy chủ chưa làm)~~ (10/12: sổ chi tiết TK, bảng kê chứng từ, nhật ký chung phân trang phía máy chủ —
     10/12 thêm theo dõi thanh toán HĐ, chứng từ bất thường; danh sách chứng từ vẫn lấy cả bảng — giới hạn 10.000 dòng, có báo cắt bớt); tính lại giá xuất cả năm một giao dịch
-    ~8 phút; chưa đo nhiều người dùng đồng thời, máy chủ Linux thật, nhiều năm dữ liệu.
+    ~8 phút; ~~chưa đo nhiều người dùng đồng thời~~ (10/12 — 10 / 25 / 50 người, docs/KIEM_THU_TAI.md; tuổi nợ 131 chậm nhất), máy chủ Linux thật, nhiều năm dữ liệu.
 - [x] ERP-CLOSE-CHECK (B2, 09/12/2026): kiểm tra trước khi khoá kỳ — chứng từ nháp, giá xuất chưa tính lại (trigger 069), tồn âm / còn giá trị,
       tồn kho lệch 152/153/155/156, công nợ không gắn đối tượng, nghiệp vụ cuối kỳ chưa làm / đã cũ, giá thành, bất thường, tháng trước chưa khoá;
       hộp thoại trước khi khoá (mức cao phải xác nhận), nhật ký ghi mục chưa đạt.

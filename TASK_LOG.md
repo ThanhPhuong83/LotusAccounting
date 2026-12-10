@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Đo nhiều người dùng đồng thời (B1 còn) + trang sổ chi tiết bằng SQL
+- `tests/load/concurrent.py` mới: N luồng × kết nối riêng, 55 % xem nhẹ / 15 % báo cáo nặng / 30 % lưu chứng từ ("CONC", xoá sau mỗi mức), p50 / p95 / max theo loại,
+  thao tác / giây, lỗi → out/concurrent-<label>.json.
+- Lần đầu (10 / 25 / 50 người): 0 lỗi, ~14 thao tác / giây; trang sổ 131 năm 1,2 / 3,5 / 8,5 s (API đọc cả sổ mỗi trang); pool Npgsql 100 = max_connections →
+  CSDL hết chỗ kết nối.
+- `ReportEndpoints` account-ledger: có page, không lọc / sắp xếp → đếm + tổng bằng SQL, trang bằng `offset / limit` với số dư luỹ kế `sum() over (...)` (cùng thứ tự
+  sắp xếp cũ), dòng đầu kỳ ở trang 0. Lần hai (pool 50): ~22 thao tác / giây, trang sổ 131: 0,43 / 1,5 / 2,4 s. deploy/erp.env.example `Maximum Pool Size=50`.
+- Kiểm thử: `dotnet test` 550/550; live `tests/live/t116.py` (ghép trang = kiểu cũ, số dư luỹ kế) + `tests/live/ui/erp-116-shot.js` đạt. Kết quả đo: docs/KIEM_THU_TAI.md.
+  Đã dọn chứng từ CONC trong erp_load.
+
 ## 2026-12-10 — Claude — Phân trang phía máy chủ: theo dõi thanh toán HĐ, chứng từ bất thường
 - `DebtSettlementEndpoints` /reports/invoice-payments: dòng kiểu `PayRow` (JSON không đổi), `PayColumns` (tình trạng lọc theo nhãn tiếng Việt), có page → trang.
   `AnomalyEndpoints` /reports/voucher-anomalies: tham số `rule`, có page → trang + `all` + `summary` trên toàn bộ.
