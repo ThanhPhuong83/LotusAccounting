@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-10 — Nhập Excel chi phí mua ngoại tệ
+- **Nhập hoá đơn mua từ Excel**: dòng chi phí mua của hoá đơn ngoại tệ ghi được theo loại tiền hoá đơn (cột "Chi phí theo loại tiền HĐ").
+
 ## 2026-12-10 — Lưu chuyển tiền tệ gián tiếp hợp nhất
 - BCTC tổng hợp **B03 gián tiếp** có cột loại trừ / hợp nhất như B03 trực tiếp: lợi nhuận, khấu hao, tồn kho, công nợ và dòng tiền giữa các đơn vị trong nhóm
   được loại trừ, khớp với B03 trực tiếp.

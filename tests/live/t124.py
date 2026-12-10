@@ -125,6 +125,19 @@ if step == "run":
     mh([("Cuoc tau", "331", pid["FW01"], 2_100_000, False)], vid=v)
     fw = sql(f"select sum(credit)||'|'||coalesce(sum(credit_fc), 0)||'|'||min(currency) from ledger_entries where voucher_id = {v} and account like '331%' and partner_id = {pid['FW01']}")
     check(fw.startswith("2100000.00|0") and fw.endswith("|VND"), f"sửa sang VND: công nợ forwarder VND ({fw})")
+    # Nhập Excel hoá đơn mua USD: cước 50,25 USD (cột Chi phí theo loại tiền HĐ = x) + bốc xếp 300.000 VND.
+    COLS = ["Loại chứng từ", "Số chứng từ", "Ngày", "Mã đối tượng", "Mã hàng", "Số lượng", "Đơn giá", "Loại tiền", "Tỷ giá", "Chi phí mua (VND)",
+            "TK Có chi phí", "Đối tượng chi phí", "Chi phí theo loại tiền HĐ"]
+    rows = [["MH", "MHXL1", "06/03/2026", "NCC01", "HANG1", 5, 100, "USD", 25_000, "", "", "", ""],
+            ["MH", "MHXL1", "06/03/2026", "NCC01", "", "", "", "USD", 25_000, 50.25, "331", "FW01", "x"],
+            ["MH", "MHXL1", "06/03/2026", "NCC01", "", "", "", "USD", 25_000, 300_000, "1111", "", ""]]
+    r = call("POST", "/trade-import?apply=true", files=("mh.xlsx", xlsx(COLS, rows), "application/octet-stream"))
+    vx = sql(f"select id from vouchers where company_id = {cid} and voucher_no = 'MHXL1'")
+    c = sql(f"select string_agg(amount||'/'||coalesce(amount_fc::text,'-'), ' ' order by line_no) from trade_costs where voucher_id = {vx or 0}")
+    check(r["applied"] and c == "1256250.00/50.25 300000.00/-", f"nhập Excel: chi phí USD 50,25 × 25.000 = 1.256.250 + VND 300.000 ({c})")
+    rows[1][12] = ""
+    r = call("POST", "/trade-import?apply=false", files=("mh.xlsx", xlsx(COLS, [[*x[:1], "MHXL2", *x[2:]] for x in rows]), "application/octet-stream"))
+    check(r["errors"] == 1, "chi phí VND có số lẻ (50,25) mà không đánh dấu loại tiền hoá đơn: báo lỗi")
     print("XONG")
 
 elif step == "clean":

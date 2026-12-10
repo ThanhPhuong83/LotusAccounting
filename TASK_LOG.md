@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Nhập Excel hoá đơn mua: dòng chi phí theo loại tiền hoá đơn
+- Cột mới "Chi phí theo loại tiền HĐ" (x): dòng chi phí mua của hoá đơn mua ngoại tệ ghi theo nguyên tệ (`TradeImport.Row.CostInCurrency` →
+  `TradeCostInput.InCurrency`); hoá đơn VND đánh dấu → lỗi dòng; chi phí VND vẫn không có số lẻ.
+- Kiểm thử: t124 thêm bước nhập Excel; hồi quy t108, t062, t074; `dotnet test` 583/583.
+
 ## 2026-12-10 — Claude — B03 gián tiếp hợp nhất có loại trừ
 - `FinancialCombinedEndpoints.IndirectAsync`: phần II, III (cùng mã B03 trực tiếp) lấy loại trừ dòng tiền nội bộ của B03 trực tiếp; phần I: 01 bớt thay đổi lãi
   nội bộ chưa thực hiện (tồn kho + tài sản), phân bổ LTTM, cộng lãi mua rẻ; 02 bớt khấu hao trên lãi nội bộ, cộng phân bổ LTTM; 07 phần lãi nội bộ tài sản /

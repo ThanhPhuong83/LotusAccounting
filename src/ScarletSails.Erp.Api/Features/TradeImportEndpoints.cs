@@ -53,6 +53,8 @@ public static class TradeImportEndpoints
         new("cost_amount", "Chi phí mua (VND)", Hint: "chỉ hoá đơn mua: dòng chi phí mua (vận chuyển, bốc xếp… không có hoá đơn riêng) của hoá đơn cùng số — bỏ trống Mã hàng, "
                                                        + "Số lượng, Đơn giá; số tiền VND kể cả hoá đơn ngoại tệ; phân bổ vào giá kho các dòng hàng",
             Aliases: ["Chi phí mua", "Chi phí"]),
+        new("cost_fc", "Chi phí theo loại tiền HĐ", Hint: "x = số tiền Chi phí mua ghi theo loại tiền của hoá đơn mua ngoại tệ (quy đổi theo tỷ giá hoá đơn); trống = VND",
+            Aliases: ["Chi phí ngoại tệ"]),
         new("cost_account", "TK Có chi phí", Hint: "dòng chi phí mua: 1111 trả tiền mặt, 1121 chuyển khoản, 331 nợ đơn vị vận chuyển…", Aliases: ["TK chi phí"]),
         new("cost_partner", "Đối tượng chi phí", Hint: "dòng chi phí mua: mã đối tượng nhận tiền khi TK Có theo dõi theo đối tượng (vd 331 đơn vị vận chuyển); trống = nhà cung cấp của hoá đơn",
             Aliases: ["Mã đối tượng chi phí"]),
@@ -246,7 +248,9 @@ public static class TradeImportEndpoints
                         if (!string.IsNullOrWhiteSpace(r.CostPartnerCode))
                             cp = partners.TryGetValue(r.CostPartnerCode.Trim(), out var p) ? p.Id
                                 : throw new ErpException($"Dòng {r.RowNo}: không có đối tượng chi phí mã \"{r.CostPartnerCode}\".");
-                        costs.Add(new TradeCostInput(r.Description, Clean(r.CostAccount), cp, r.CostAmount!.Value));
+                        if (r.CostInCurrency && grp.Currency is null or "VND")
+                            throw new ErpException($"Dòng {r.RowNo}: chi phí theo loại tiền hoá đơn chỉ dùng cho hoá đơn mua ngoại tệ.");
+                        costs.Add(new TradeCostInput(r.Description, Clean(r.CostAccount), cp, r.CostAmount!.Value, InCurrency: r.CostInCurrency));
                         costRows.Add(r.RowNo);
                     }
 
@@ -369,13 +373,15 @@ public static class TradeImportEndpoints
         var date = ImportRules.Date(c.GetValueOrDefault("date"), "Ngày chứng từ") ?? throw new ErpException("chưa ghi ngày chứng từ.");
         var cost = ImportRules.Number(c.GetValueOrDefault("cost_amount"), "Chi phí mua");
         var costMethod = TradeImport.CostMethodOf(Text(c, "cost_method"));
+        var costFc = ImportRules.Plain(Text(c, "cost_fc") ?? "") is "x" or "co" or "1" or "true" or "yes";
         var item = Text(c, "item");
         var qtyRaw = ImportRules.Number(c.GetValueOrDefault("quantity"), "Số lượng");
         if (cost is decimal ca)
         {
             if (item is not null || qtyRaw is not null)
                 throw new ErpException("dòng chi phí mua bỏ trống Mã hàng, Số lượng (mỗi chi phí một dòng riêng, cùng số chứng từ với hoá đơn mua).");
-            if (ca <= 0 || decimal.Round(ca, 0) != ca) throw new ErpException("chi phí mua phải là số tiền VND lớn hơn 0, không có số lẻ.");
+            if (ca <= 0) throw new ErpException("chi phí mua phải lớn hơn 0.");
+            if (!costFc && decimal.Round(ca, 0) != ca) throw new ErpException("chi phí mua VND không có số lẻ (chi phí theo loại tiền hoá đơn: ghi x ở cột Chi phí theo loại tiền HĐ).");
         }
         else
         {
@@ -389,7 +395,7 @@ public static class TradeImportEndpoints
             ImportRules.Number(c.GetValueOrDefault("unit_price"), "Đơn giá"), ImportRules.Number(c.GetValueOrDefault("discount_rate")?.Text.TrimEnd('%'), "Chiết khấu"),
             ImportRules.Number(c.GetValueOrDefault("vat_rate")?.Text.TrimEnd('%'), "Thuế suất"), Text(c, "description"), Text(c, "job"), Text(c, "account"),
             Text(c, "currency"), ImportRules.Number(c.GetValueOrDefault("rate"), "Tỷ giá"), Text(c, "to_warehouse"), Text(c, "source_no"), Text(c, "lot"),
-            cost, Text(c, "cost_account"), Text(c, "cost_partner"), costMethod, ImportRules.Date(c.GetValueOrDefault("expiry"), "Hạn dùng")?.Date);
+            cost, Text(c, "cost_account"), Text(c, "cost_partner"), costMethod, ImportRules.Date(c.GetValueOrDefault("expiry"), "Hạn dùng")?.Date, costFc);
     }
 
     /// <summary>
