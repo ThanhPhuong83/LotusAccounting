@@ -138,7 +138,8 @@ public class Camt053Tests
     [Fact]
     public void Several_accounts_and_gaps()
     {
-        var two = V08.Replace("<Id>STMT-0301</Id>\n      <Acct><Id><Othr><Id>0011000999888</Id>", "<Id>STMT-0301</Id>\n      <Acct><Id><Othr><Id>0099000777</Id>");
+        // Chuẩn hoá xuống dòng: tệp nguồn có thể CRLF hoặc LF tuỳ cách checkout.
+        var two = V08.ReplaceLineEndings("\n").Replace("<Id>STMT-0301</Id>\n      <Acct><Id><Othr><Id>0011000999888</Id>", "<Id>STMT-0301</Id>\n      <Acct><Id><Othr><Id>0099000777</Id>");
         Assert.NotEqual(V08, two);
         var r = Parse(two);
         Assert.Equal(2, r.Statements.Count);
@@ -223,5 +224,61 @@ public class Camt053Tests
         Assert.Equal(new[] { "B1", null }, kept[0].Lines.Select(l => l.BankReference));
         Assert.Equal("Bỏ camt.052 ngày 01/05/2026 — đã có sao kê cuối ngày camt.053.", Assert.Single(w));
         Assert.Equal(3, Camt053.PreferFinal([("camt.052", intraday), ("camt.054", later), ("camt.052", later)], w).Count);   // không có camt.053: giữ hết
+    }
+
+    // Tài khoản USD: Ntry ghi số EUR (số gốc) kèm số quy đổi USD ở AmtDtls; Ntry gộp hai TxDtls EUR mỗi cái có CntrValAmt USD; Ntry JPY không có số quy đổi.
+    private const string Fx = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02">
+          <BkToCstmrStmt>
+            <GrpHdr><MsgId>FX-1</MsgId></GrpHdr>
+            <Stmt>
+              <Id>FX-0305</Id>
+              <Acct><Id><Othr><Id>0071000123456</Id></Othr></Id><Ccy>USD</Ccy></Acct>
+              <Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="USD">5000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-03-05</Dt></Dt></Bal>
+              <Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="USD">5867.50</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-03-05</Dt></Dt></Bal>
+              <Ntry>
+                <Amt Ccy="EUR">1000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>2026-03-05</Dt></BookgDt><AcctSvcrRef>FX01</AcctSvcrRef>
+                <AmtDtls>
+                  <InstdAmt><Amt Ccy="EUR">1000.00</Amt></InstdAmt>
+                  <TxAmt><Amt Ccy="USD">1085.00</Amt><CcyXchg><SrcCcy>EUR</SrcCcy><TrgtCcy>USD</TrgtCcy><XchgRate>1.085</XchgRate></CcyXchg></TxAmt>
+                </AmtDtls>
+                <NtryDtls><TxDtls><RltdPties><Dbtr><Nm>EURO BUYER GMBH</Nm></Dbtr></RltdPties><RmtInf><Ustrd>INV 77</Ustrd></RmtInf></TxDtls></NtryDtls>
+              </Ntry>
+              <Ntry>
+                <Amt Ccy="USD">217.50</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>2026-03-05</Dt></BookgDt><AcctSvcrRef>FX02</AcctSvcrRef>
+                <NtryDtls>
+                  <TxDtls><Amt Ccy="EUR">100.00</Amt><AmtDtls><CntrValAmt><Amt Ccy="USD">108.75</Amt></CntrValAmt></AmtDtls>
+                    <RltdPties><Cdtr><Nm>SUPPLIER ONE</Nm></Cdtr></RltdPties><RmtInf><Ustrd>PO 1</Ustrd></RmtInf></TxDtls>
+                  <TxDtls><Amt Ccy="EUR">100.00</Amt><AmtDtls><CntrValAmt><Amt Ccy="USD">108.75</Amt></CntrValAmt></AmtDtls>
+                    <RltdPties><Cdtr><Nm>SUPPLIER TWO</Nm></Cdtr></RltdPties><RmtInf><Ustrd>PO 2</Ustrd></RmtInf></TxDtls>
+                </NtryDtls>
+              </Ntry>
+              <Ntry>
+                <Amt Ccy="JPY">5000</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>2026-03-05</Dt></BookgDt>
+              </Ntry>
+            </Stmt>
+          </BkToCstmrStmt>
+        </Document>
+        """;
+
+    [Fact]
+    public void Other_currency_amount_uses_account_currency_from_amount_details()
+    {
+        var st = Assert.Single(Parse(Fx).Statements);
+        Assert.Equal("USD", st.Currency);
+        Assert.Equal([1085m, -108.75m, -108.75m], st.Lines.Select(l => l.Amount));
+        Assert.Equal("INV 77 (1.000 EUR)", st.Lines[0].Description);      // số gốc ghi kèm diễn giải
+        Assert.Equal("EURO BUYER GMBH", st.Lines[0].Counterparty);
+        Assert.Equal(["PO 1 (100 EUR)", "PO 2 (100 EUR)"], st.Lines.Skip(1).Select(l => l.Description));
+        Assert.Equal(["SUPPLIER ONE", "SUPPLIER TWO"], st.Lines.Skip(1).Select(l => l.Counterparty));
+        // Không có số quy đổi → bỏ qua + cảnh báo; số dư đầu + phát sinh = số dư cuối (5000 + 1085 − 217,5 = 5867,5).
+        var w = Assert.Single(st.Warnings);
+        Assert.Contains("bằng JPY", w);
+        Assert.Contains("không ghi số quy đổi theo USD", w);
+
+        // Ntry ngoại tệ không có AmtDtls nhưng mọi TxDtls có số quy đổi → cộng các TxDtls.
+        var summed = Parse(Fx.Replace("<Amt Ccy=\"USD\">217.50</Amt>", "<Amt Ccy=\"EUR\">200.00</Amt>")).Statements[0];
+        Assert.Equal([1085m, -108.75m, -108.75m], summed.Lines.Select(l => l.Amount));
     }
 }

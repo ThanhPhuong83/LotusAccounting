@@ -13,6 +13,8 @@ namespace ScarletSails.Erp.Api.Domain;
 /// <item>Số dư đầu: Bal mã OPBD (không có thì PRCD — số dư cuối kỳ trước); số dư cuối: CLBD. CdtDbtInd DBIT = số âm.</item>
 /// <item>Giao dịch: Ntry đã ghi sổ (Sts = BOOK; PDNG / INFO bỏ qua kèm cảnh báo); CRDT = tiền vào (+), DBIT = tiền ra (−) — kể cả bút toán đảo (RvslInd),
 ///   vì CdtDbtInd đã là chiều thực của bút toán. Ngày = BookgDt (không có thì ValDt).</item>
+/// <item>Số tiền ghi bằng loại tiền khác tài khoản (ngân hàng ghi số giao dịch gốc ở Ntry/Amt): lấy số theo loại tiền tài khoản ở AmtDtls
+///   (TxAmt, CntrValAmt, InstdAmt, AnncdPstngAmt, PrtryAmt) của Ntry hoặc cộng các TxDtls; diễn giải ghi kèm số gốc. Không có số quy đổi → bỏ qua + cảnh báo.</item>
 /// <item>Một Ntry gộp nhiều TxDtls (chuyển lương, thu hộ…): tách mỗi TxDtls một dòng khi các số tiền cùng loại tiền cộng đúng số của Ntry, không thì giữ một dòng.</item>
 /// <item>Diễn giải: RmtInf/Ustrd (gộp), không có thì RmtInf/Strd/CdtrRefInf/Ref, AddtlTxInf, AddtlNtryInf. Đối tác: tiền vào lấy Dbtr, tiền ra lấy Cdtr
 ///   (Nm hoặc Pty/Nm; không có thì UltmtDbtr / UltmtCdtr). Số tham chiếu ngân hàng: AcctSvcrRef; tham chiếu khác: EndToEndId / TxId / NtryRef.</item>
@@ -131,45 +133,85 @@ public static class Camt053
             if (amtEl is null || date is null) { warnings.Add($"{label}: thiếu số tiền hoặc ngày — bỏ qua."); continue; }
             var ccy = Ccy(amtEl);
             currency ??= ccy;
-            if (ccy is not null && currency is not null && ccy != currency)
-            {
-                warnings.Add($"{label}: số tiền bằng {ccy}, khác loại tiền tài khoản {currency} — bỏ qua.");
-                continue;
-            }
             var ind = T(n, "CdtDbtInd");
             if (ind is not ("CRDT" or "DBIT")) { warnings.Add($"{label}: thiếu chiều Nợ / Có (CdtDbtInd) — bỏ qua."); continue; }
-            var amount = Signed(Num(amtEl.Value), ind);
+            var txEls = Kids(n, "NtryDtls").SelectMany(d => Kids(d, "TxDtls")).ToList();
+            var txs = txEls.Select(tx => Tx(tx, ind, currency)).ToList();
+            decimal amount;
+            string? original = null;
+            if (ccy is not null && currency is not null && ccy != currency)
+            {
+                // Số theo loại tiền tài khoản: AmtDtls của Ntry, không có thì cộng các TxDtls (mọi giao dịch đều có số quy đổi).
+                var acct = AcctAmount(n, currency) is decimal na ? Signed(na, ind)
+                    : txs.Count > 0 && txs.All(t => t.Amount is not null) ? txs.Sum(t => t.Amount!.Value) : (decimal?)null;
+                if (acct is not decimal av)
+                {
+                    warnings.Add($"{label}: số tiền bằng {ccy}, khác loại tiền tài khoản {currency}, tệp không ghi số quy đổi theo {currency} — bỏ qua.");
+                    continue;
+                }
+                amount = av;
+                original = $"{Fmt(Num(amtEl.Value))} {ccy}";
+            }
+            else amount = Signed(Num(amtEl.Value), ind);
             var valueDate = DateOf(C(n, "ValDt")) ?? date.Value;
             var bankRef = Clean(T(n, "AcctSvcrRef"));
             var entryRef = Clean(T(n, "NtryRef"));
             var typeCode = TypeCode(n);
             var addtl = Flat(T(n, "AddtlNtryInf"));
-            var txs = Kids(n, "NtryDtls").SelectMany(d => Kids(d, "TxDtls")).Select(tx => Tx(tx, ind, currency)).ToList();
+            // Diễn giải ghi kèm số tiền gốc khi Ntry ghi bằng loại tiền khác, hoặc khi giao dịch quy đổi từ loại tiền khác (từng TxDtls).
+            string? WithOriginal(string? d, string? orig) => orig is null ? d : d is null ? $"({orig})" : $"{d} ({orig})";
 
             if (txs.Count > 1 && txs.All(t => t.Amount is not null) && txs.Sum(t => t.Amount!.Value) == amount)
             {
                 foreach (var t in txs)
-                    lines.Add(new Mt940.Line(date.Value, valueDate, t.Amount!.Value, t.Ref ?? entryRef, t.BankRef ?? bankRef, t.Desc ?? addtl, t.Party, typeCode));
+                    lines.Add(new Mt940.Line(date.Value, valueDate, t.Amount!.Value, t.Ref ?? entryRef, t.BankRef ?? bankRef,
+                        WithOriginal(t.Desc ?? addtl, t.Original), t.Party, typeCode));
                 continue;
             }
             var one = txs.Count == 1 ? txs[0] : null;
             var desc = one?.Desc ?? (txs.Count > 1 ? Join(txs.Select(t => t.Desc).OfType<string>().Distinct(), "; ") ?? addtl : addtl);
-            lines.Add(new Mt940.Line(date.Value, valueDate, amount, one?.Ref ?? entryRef, bankRef ?? one?.BankRef, desc, one?.Party, typeCode));
+            lines.Add(new Mt940.Line(date.Value, valueDate, amount, one?.Ref ?? entryRef, bankRef ?? one?.BankRef,
+                WithOriginal(desc, original ?? one?.Original), one?.Party, typeCode));
         }
         if (opening is decimal o && closing is decimal c && o + lines.Sum(l => l.Amount) != c)
             warnings.Add($"Sao kê{(id is null ? "" : " " + id)}: số dư đầu {Fmt(o)} + phát sinh {Fmt(lines.Sum(l => l.Amount))} ≠ số dư cuối {Fmt(c)}.");
         return new Mt940.Statement(account, currency, opening, openingDate, closing, closingDate, lines, warnings);
     }
 
-    private sealed record TxInfo(decimal? Amount, string? Ref, string? BankRef, string? Desc, string? Party);
+    /// <param name="Original">Số tiền gốc khi giao dịch ghi bằng loại tiền khác tài khoản ("1.000 EUR"), lấy số quy đổi ở AmtDtls.</param>
+    private sealed record TxInfo(decimal? Amount, string? Ref, string? BankRef, string? Desc, string? Party, string? Original = null);
+
+    private static readonly string[] AmountKinds = ["TxAmt", "CntrValAmt", "InstdAmt", "AnncdPstngAmt"];
+
+    /// <summary>
+    /// Số tiền (không dấu) theo loại tiền tài khoản trong AmtDtls của Ntry / TxDtls: TxAmt, CntrValAmt, InstdAmt, AnncdPstngAmt, PrtryAmt — phần tử đầu tiên
+    /// có Amt cùng loại tiền tài khoản. Không có → null.
+    /// </summary>
+    private static decimal? AcctAmount(XElement holder, string currency)
+    {
+        var dtls = C(holder, "AmtDtls");
+        if (dtls is null) return null;
+        var amts = AmountKinds.Select(k => C(dtls, k, "Amt")).Concat(Kids(dtls, "PrtryAmt").Select(p => C(p, "Amt")));
+        foreach (var a in amts)
+            if (a is not null && Ccy(a) == currency && TryNum(a.Value) is decimal v) return v;
+        return null;
+    }
 
     private static TxInfo Tx(XElement tx, string entryInd, string? currency)
     {
         var ind = T(tx, "CdtDbtInd") ?? entryInd;
         // Số tiền của từng giao dịch: TxDtls/Amt (bản .04 trở lên) hoặc AmtDtls/TxAmt/Amt — chỉ dùng khi cùng loại tiền tài khoản.
+        // Khác loại tiền: lấy số quy đổi theo loại tiền tài khoản ở AmtDtls (ghi kèm số gốc vào diễn giải).
         var amtEl = C(tx, "Amt") ?? C(tx, "AmtDtls", "TxAmt", "Amt");
-        decimal? amount = amtEl is not null && (Ccy(amtEl) is null || currency is null || Ccy(amtEl) == currency) && TryNum(amtEl.Value) is decimal a
-            ? Signed(a, ind) : null;
+        decimal? amount = null;
+        string? original = null;
+        if (amtEl is not null && (Ccy(amtEl) is null || currency is null || Ccy(amtEl) == currency))
+            amount = TryNum(amtEl.Value) is decimal a ? Signed(a, ind) : null;
+        else if (currency is not null && AcctAmount(tx, currency) is decimal conv)
+        {
+            amount = Signed(conv, ind);
+            if (amtEl is not null && TryNum(amtEl.Value) is decimal orig) original = $"{Fmt(orig)} {Ccy(amtEl)}";
+        }
         var refs = C(tx, "Refs");
         var reference = Clean(T(refs, "EndToEndId")) ?? Clean(T(refs, "TxId")) ?? Clean(T(refs, "InstrId")) ?? Clean(T(refs, "PmtInfId"));
         var bankRef = Clean(T(refs, "AcctSvcrRef"));
@@ -181,7 +223,7 @@ public static class Camt053
         var party = ind == "CRDT"
             ? Name(C(parties, "Dbtr")) ?? Name(C(parties, "UltmtDbtr"))
             : Name(C(parties, "Cdtr")) ?? Name(C(parties, "UltmtCdtr"));
-        return new TxInfo(amount, reference, bankRef, desc, party);
+        return new TxInfo(amount, reference, bankRef, desc, party, original);
     }
 
     /// <summary>Tên bên liên quan: Nm (bản .02) hoặc Pty/Nm (bản .08 trở lên).</summary>

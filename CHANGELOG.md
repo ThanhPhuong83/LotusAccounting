@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Sao kê camt: giao dịch bằng loại tiền khác tài khoản
+- **Đối chiếu ngân hàng → Nhập sao kê** (camt.053 / .052 / .054): giao dịch ngân hàng ghi bằng loại tiền khác tài khoản (vd khách trả EUR vào tài khoản USD)
+  không còn bị bỏ qua nếu tệp có số quy đổi theo loại tiền tài khoản — phần mềm lấy số quy đổi, diễn giải ghi kèm số gốc "(1.000 EUR)". Tệp không ghi số quy đổi
+  thì vẫn bỏ qua và cảnh báo.
+
 ## 2026-12-10 — Nhập hoá đơn mua từ Excel có chi phí mua
 - **Nhập hoá đơn, phiếu kho từ Excel**: hoá đơn mua ghi được chi phí mua không có hoá đơn riêng (bốc xếp, vận chuyển trả tiền mặt, cước nợ đơn vị vận chuyển):
   thêm dòng cùng số chứng từ, bỏ trống mã hàng, ghi **Chi phí mua (VND)**, **TK Có chi phí**, **Đối tượng chi phí** (trống = nhà cung cấp của hoá đơn),

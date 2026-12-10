@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Sao kê camt: giao dịch khác loại tiền tài khoản (C2 còn)
+- `Domain/Camt053.cs`: Ntry ghi bằng loại tiền khác tài khoản → lấy số theo loại tiền tài khoản ở `AmtDtls` của Ntry (TxAmt, CntrValAmt, InstdAmt,
+  AnncdPstngAmt, PrtryAmt — phần tử đầu cùng loại tiền), không có thì cộng các TxDtls (mỗi TxDtls có số quy đổi); TxDtls khác loại tiền (kể cả khi Ntry đúng loại
+  tiền) cũng lấy số quy đổi → tách được giao dịch gộp; diễn giải ghi kèm số gốc "(1.000 EUR)". Không có số quy đổi → bỏ qua + cảnh báo như cũ.
+- `Camt053Tests.Several_accounts_and_gaps`: chuẩn hoá xuống dòng trước khi thay chuỗi (trước đó hỏng khi tệp nguồn CRLF — hỏng cả trên HEAD).
+- Kiểm thử: `dotnet test` 523/523 (+1: EUR có TxAmt USD, TxDtls EUR có CntrValAmt, JPY không quy đổi, cộng TxDtls khi Ntry ngoại tệ không có AmtDtls); live
+  `tests/live/t109.py` mới (tài khoản USD: 3 dòng USD, số gốc trong diễn giải, JPY bỏ qua + cảnh báo) đạt; hồi quy t095, t103 đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Nhập hoá đơn mua từ Excel có dòng chi phí mua (TK riêng)
 - `Domain/TradeImport.cs`: `Row` thêm `CostAmount / CostAccount / CostPartnerCode / CostMethod` (`IsCost`); `Group.GoodsRows / CostRows / CostMethod / Head` (thông tin
   đầu chứng từ theo dòng hàng đầu tiên — dòng chi phí đứng trước vẫn đúng); `CostMethodOf` (giá trị / số lượng); `HeaderProblem`: chi phí chỉ trên MH, cần ít nhất một
