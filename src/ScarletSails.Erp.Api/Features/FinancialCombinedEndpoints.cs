@@ -214,6 +214,85 @@ public static class FinancialCombinedEndpoints
         return new(deltas, elims, notes);
     }
 
+    /// <summary>Số dư công nợ giữa các đơn vị trong nhóm (131, 331, 136, 336, 1388, 3388 theo đối tượng có mã số thuế đơn vị khác) tại ngày.</summary>
+    private static async Task<List<BalanceRow>> BalanceRowsAsync(System.Data.IDbConnection conn, int[] ids, string[] taxCodes, DateTime to)
+        => (await conn.QueryAsync<BalanceRow>("""
+            select c.code as "CompanyCode", p.code as "PartnerCode", p.name as "PartnerName", nullif(trim(p.tax_code), '') as "PartnerTaxCode",
+                   left(x.account, 3) as "Account", sum(x.d) as "Balance"
+            from (
+                select company_id, account, partner_id, debit - credit as d from opening_balances where company_id = any(@ids)
+                union all
+                select company_id, account, partner_id, debit - credit from ledger_entries where company_id = any(@ids) and posting_date <= @to::date
+            ) x
+            join partners p on p.id = x.partner_id join companies c on c.id = x.company_id
+            where x.account ~ '^(131|331|136|336|1388|3388)' and nullif(trim(p.tax_code), '') = any(@taxCodes)
+              and nullif(trim(p.tax_code), '') is distinct from nullif(trim(c.tax_code), '')
+            group by 1, 2, 3, 4, 5 having sum(x.d) <> 0 order by 1, 2, 5
+            """, new { ids, to, taxCodes })).ToList();
+
+    private static Consolidation.Result BalanceElims(IEnumerable<BalanceRow> rows, Func<string?, string?> counter)
+        => Consolidation.EliminateBalances(rows.Where(r => counter(r.PartnerTaxCode) is not null)
+            .Select(r => new Consolidation.Balance(r.CompanyCode, counter(r.PartnerTaxCode)!, r.Account, Math.Max(r.Balance, 0), Math.Max(-r.Balance, 0))));
+
+    /// <summary>
+    /// B03 gián tiếp hợp nhất: phần II, III (cùng mã với B03 trực tiếp) — loại dòng tiền nội bộ như B03 trực tiếp. Phần I: 01 lợi nhuận trước thuế bớt
+    /// thay đổi lãi nội bộ chưa thực hiện (tồn kho, tài sản), phân bổ lợi thế thương mại, cộng lãi mua rẻ; 02 khấu hao bớt phần trên lãi nội bộ, cộng phân
+    /// bổ lợi thế thương mại; 07 phần lãi nội bộ tài sản / lãi mua rẻ (không bằng tiền); 10 hàng tồn kho; 09 / 11 phải thu / phải trả nội bộ (thay đổi phần
+    /// loại trừ đầu kỳ – cuối kỳ); 16 phần còn lại để lưu chuyển kinh doanh (20) đúng bằng phần loại trừ dòng tiền kinh doanh nội bộ — tiền cuối kỳ không đổi.
+    /// </summary>
+    private static async Task<Consolidation.Result> IndirectAsync(System.Data.IDbConnection conn, Db db, int[] ids, string[] taxCodes, DateTime from, DateTime to,
+        List<Co> cos, List<FinancialEndpoints.FsResult> results, Func<string?, string?> counter, List<string> warnings)
+    {
+        var direct = await IntraCashAsync(conn, ids, taxCodes, from, to, FinancialReports.CashFlow);
+        string[] operating = ["01", "02", "03", "04", "05", "06", "07"];
+        var deltas = direct.Deltas.Where(d => !operating.Contains(d.Key) && d.Key is not "20").ToDictionary(d => d.Key, d => d.Value);
+        var target = direct.Deltas.Where(d => operating.Contains(d.Key)).Sum(d => d.Value);
+        var elims = direct.Rows.Where(r => !operating.Contains(r.Line)).ToList();
+        void Add(string line, decimal v, string kind)
+        {
+            if (v == 0) return;
+            deltas[line] = deltas.GetValueOrDefault(line) + v;
+            elims.Add(new(kind, "", "", line, v));
+        }
+        var start = from.AddDays(-1);
+        var uEnd = (await UnrealizedAsync(conn, ids, taxCodes, to, counter)).Where(x => x.Profit > 0).Sum(x => x.Profit);
+        var uStart = (await UnrealizedAsync(conn, ids, taxCodes, start, counter)).Where(x => x.Profit > 0).Sum(x => x.Profit);
+        var apEnd = await AssetProfitsAsync(conn, ids, taxCodes, to, counter);
+        var apStart = await AssetProfitsAsync(conn, ids, taxCodes, start, counter);
+        var assetNet = Consolidation.AssetGroups(apEnd).Sum(x => x.Profit - x.Depreciated) - Consolidation.AssetGroups(apStart).Sum(x => x.Profit - x.Depreciated);
+        var dep = Consolidation.AssetDepreciationInPeriod(apStart, apEnd).Rows.Where(r => r.Kind == "unrealized-asset-dep").Sum(r => r.Amount);
+        decimal amort = 0, gain = 0;
+        var links = await LinksAsync(conn, ids);
+        if (links.Count > 0)
+        {
+            var amounts = new Dictionary<(string, string), decimal>();
+            if (links.Any(l => l.Cost is null)) await InvestmentsAsync(conn, ids, taxCodes, to, counter, null, amounts);
+            foreach (var s in await SubsidiariesAsync(db, links, amounts, warnings))
+            {
+                var p = Consolidation.SubsidiaryPeriod(s, 0, from, to);
+                amort += p.Deltas.GetValueOrDefault("26");
+                gain += p.Deltas.GetValueOrDefault("31");
+            }
+        }
+        Add("01", -(uEnd - uStart) - assetNet - amort + gain, "unrealized-inventory");
+        Add("02", -dep + amort, "unrealized-asset-dep");
+        Add("07", assetNet + dep - gain, "unrealized-asset");
+        Add("10", uEnd - uStart, "unrealized-inventory");
+        // Công nợ nội bộ: phần loại trừ phải thu (131, 132, 136) / phải trả (311, 312, 319) cuối kỳ − đầu kỳ.
+        static (decimal Recv, decimal Pay) Of(Consolidation.Result r)
+            => (-new[] { "131", "132", "136" }.Sum(c => r.Deltas.GetValueOrDefault(c)), -new[] { "311", "312", "319" }.Sum(c => r.Deltas.GetValueOrDefault(c)));
+        var bEnd = Of(BalanceElims(await BalanceRowsAsync(conn, ids, taxCodes, to), counter));
+        var bStart = Of(BalanceElims(await BalanceRowsAsync(conn, ids, taxCodes, start), counter));
+        Add("09", bEnd.Recv - bStart.Recv, "balance");
+        Add("11", -(bEnd.Pay - bStart.Pay), "balance");
+        var sofar = new[] { "01", "02", "03", "04", "05", "06", "07", "09", "10", "11", "12", "13", "14", "15" }.Sum(c => deltas.GetValueOrDefault(c));
+        Add("16", target - sofar, "cash");
+        var notes = direct.Notes.ToList();
+        notes.Add("Lưu chuyển tiền tệ gián tiếp hợp nhất: lợi nhuận trước thuế bỏ lãi nội bộ chưa thực hiện tăng trong kỳ, điều chỉnh khấu hao / phân bổ lợi thế "
+                  + "thương mại, tồn kho và công nợ nội bộ; chỉ tiêu 16 nhận phần chênh để lưu chuyển kinh doanh khớp loại trừ dòng tiền nội bộ.");
+        return new(deltas, elims, notes);
+    }
+
     private sealed record LinkRow(int Id, int ParentId, string ParentCode, int SubId, string SubCode, decimal Percent, DateTime Acquired, decimal? Cost,
         decimal? EquityAtAcq, int GoodwillYears);
 
@@ -335,23 +414,10 @@ public static class FinancialCombinedEndpoints
             }
             else if (code == "B01")
             {
-                var rows = await conn.QueryAsync<BalanceRow>("""
-                    select c.code as "CompanyCode", p.code as "PartnerCode", p.name as "PartnerName", nullif(trim(p.tax_code), '') as "PartnerTaxCode",
-                           left(x.account, 3) as "Account", sum(x.d) as "Balance"
-                    from (
-                        select company_id, account, partner_id, debit - credit as d from opening_balances where company_id = any(@ids)
-                        union all
-                        select company_id, account, partner_id, debit - credit from ledger_entries where company_id = any(@ids) and posting_date <= @to::date
-                    ) x
-                    join partners p on p.id = x.partner_id join companies c on c.id = x.company_id
-                    where x.account ~ '^(131|331|136|336|1388|3388)' and nullif(trim(p.tax_code), '') = any(@taxCodes)
-                      and nullif(trim(p.tax_code), '') is distinct from nullif(trim(c.tax_code), '')
-                    group by 1, 2, 3, 4, 5 having sum(x.d) <> 0 order by 1, 2, 5
-                    """, new { ids, to = to.Date, taxCodes });
+                var rows = await BalanceRowsAsync(conn, ids, taxCodes, to.Date);
                 if (eliminate == true)
                 {
-                    var bal = Consolidation.EliminateBalances(rows.Where(r => Counter(r.PartnerTaxCode) is not null)
-                        .Select(r => new Consolidation.Balance(r.CompanyCode, Counter(r.PartnerTaxCode)!, r.Account, Math.Max(r.Balance, 0), Math.Max(-r.Balance, 0))));
+                    var bal = BalanceElims(rows, Counter);
                     // Lãi nội bộ chưa thực hiện trong hàng tồn kho cuối kỳ: hàng tồn kho và LNST kỳ này cùng giảm.
                     var u = await UnrealizedAsync(conn, ids, taxCodes, to.Date, Counter);
                     var inv = new Consolidation.Result(
@@ -469,12 +535,13 @@ public static class FinancialCombinedEndpoints
 
             if (eliminate == true && code == "B03" && taxCodes.Length >= 2)
                 elim = await IntraCashAsync(conn, ids, taxCodes, from, to, first.Lines.ToArray());
+            if (eliminate == true && code == "B03I" && taxCodes.Length >= 2)
+                elim = await IndirectAsync(conn, db, ids, taxCodes, from.Date, to.Date, cos, results, Counter, warnings);
             // Có loại trừ: mẫu hợp nhất (lợi thế thương mại, lợi ích cổ đông không kiểm soát, LNST công ty mẹ / cổ đông không kiểm soát).
             var tpl = elim is not null && code is "B01" or "B02" ? Consolidation.ConsolidatedTemplate(first.Lines) : first.Lines.ToList();
             var totals = tpl.Where(l => l.Code.Length > 0).Select(l => l.Code).Distinct()
                 .ToDictionary(c => c, c => results.Sum(r => r.Current.GetValueOrDefault(c)));
             var consolidated = elim is null ? null : Consolidation.Apply(tpl, totals, elim.Deltas);
-            if (eliminate == true && code == "B03I") warnings.Add("Lưu chuyển tiền tệ gián tiếp: chưa loại trừ dòng tiền nội bộ (chỉ cộng giản đơn) — xem B03 trực tiếp.");
             return Results.Ok(new
             {
                 code = first.Code, title = first.Title, current_label = first.CurrentLabel, previous_label = first.PreviousLabel,

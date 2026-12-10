@@ -210,7 +210,8 @@ if step == "run":
     check(r3["eliminated"] is True and all((l["elimination"] or 0) == 0 for l in r3["lines"]) and not any("chưa loại trừ dòng tiền" in w for w in r3["warnings"]),
           "B03: có loại trừ dòng tiền nội bộ — chưa thu / chi giữa A và B nên không đổi")
     r4 = call("GET", f"/reports/financial-combined?code=B03I&from=2026-01-01&to=2026-12-31&companies={a},{b}&eliminate=true")
-    check(any("gián tiếp: chưa loại trừ dòng tiền nội bộ" in w for w in r4["warnings"]), "B03 gián tiếp: vẫn báo chưa loại trừ")
+    L4 = {l["code"]: l for l in r4["lines"] if l["code"]}
+    check(r4["eliminated"] and L4["70"]["consolidated"] == L4["70"]["total"], "B03 gián tiếp: có loại trừ, tiền cuối kỳ không đổi")
 
 elif step == "clean":
     for cid in st.get("cids", []):

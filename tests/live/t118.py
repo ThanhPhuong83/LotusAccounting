@@ -246,6 +246,7 @@ if step == "run":
     check(L2["01"]["elimination"] == -250e6 and L2["11"]["elimination"] == -188e6 and L2["20"]["consolidated"] == 18e6,
           "B02: doanh thu −250 tr, giá vốn −188 tr, lãi gộp hợp nhất 18 tr (= bán ra ngoài 30 tr − giá vốn nhóm 12 tr)")
     check(L2["20"]["elimination"] == -62e6, "B02 lợi nhuận giảm đúng 62 tr = lãi nội bộ trong tồn kho + tài sản")
+    L2_pbt = L2["50"]["elimination"]
     check(L2["52"]["elimination"] == -12.4e6 and L2["60"]["elimination"] == L1["421b"]["elimination"],
           f"B02 chi phí thuế hoãn lại −12,4 tr, LNST giảm {L2['60']['elimination']:,.0f} = B01")
 
@@ -256,6 +257,13 @@ if step == "run":
     check(r3["eliminated"] and len(el) >= 4 and L3["70"]["consolidated"] == L3["70"]["total"] and L3["50"]["elimination"] == 0,
           "B03: các dòng thu / chi nội bộ trừ ra, lưu chuyển thuần và tiền cuối kỳ không đổi")
     check(not any("không khớp" in n for n in r3["elimination_notes"]), "dòng tiền nội bộ hai bên khớp")
+    r4, L4 = rep("B03I")
+    print("   B03I loại trừ:", {c: l["elimination"] for c, l in L4.items() if l["elimination"]})
+    check(r4["eliminated"] and L4["70"]["consolidated"] == L4["70"]["total"] and L4["20"]["consolidated"] == L3["20"]["consolidated"]
+          and L4["30"]["consolidated"] == L3["30"]["consolidated"] and L4["40"]["consolidated"] == L3["40"]["consolidated"],
+          "B03 gián tiếp hợp nhất: lưu chuyển kinh doanh / đầu tư / tài chính khớp B03 trực tiếp, tiền cuối kỳ không đổi")
+    check(L4["01"]["elimination"] == L2_pbt, f"B03 gián tiếp: lợi nhuận trước thuế loại trừ = B02 ({L4['01']['elimination']:,.0f})")
+    check(L4["10"]["elimination"] == 12e6, "B03 gián tiếp: tồn kho cộng lại lãi nội bộ chưa thực hiện tăng trong kỳ 12 tr")
 
     # ---------- CON lập thẻ TSCĐ cho máy (nguyên giá 200 tr, 40 tháng, chi phí 6424) liên kết hoá đơn mua của ME, trích khấu hao tháng 4–12 ----------
     H["X-Company-Id"] = str(b)

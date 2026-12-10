@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — B03 gián tiếp hợp nhất có loại trừ
+- `FinancialCombinedEndpoints.IndirectAsync`: phần II, III (cùng mã B03 trực tiếp) lấy loại trừ dòng tiền nội bộ của B03 trực tiếp; phần I: 01 bớt thay đổi lãi
+  nội bộ chưa thực hiện (tồn kho + tài sản), phân bổ LTTM, cộng lãi mua rẻ; 02 bớt khấu hao trên lãi nội bộ, cộng phân bổ LTTM; 07 phần lãi nội bộ tài sản /
+  lãi mua rẻ; 10 tồn kho; 09 / 11 thay đổi phần loại trừ phải thu / phải trả nội bộ; 16 nhận phần chênh → 20 khớp loại trừ dòng tiền kinh doanh nội bộ.
+  `BalanceRowsAsync` / `BalanceElims` tách ra dùng chung với B01.
+- Kiểm thử: t118 thêm B03I (20 / 30 / 40 khớp B03 trực tiếp, 01 = loại trừ lợi nhuận trước thuế B02, tiền cuối kỳ không đổi); t054 sửa kỳ vọng (trước: báo
+  chưa loại trừ).
+
 ## 2026-12-10 — Claude — Dự báo dòng tiền: thuế ước tính theo mùa vụ / xu hướng
 - `TaxForecast.Estimate`: kỳ đang mở / kỳ sau có số cùng kỳ năm trước và đủ 3 kỳ gần nhất cùng 3 kỳ tương ứng năm trước → cùng kỳ năm trước × xu hướng
   (tổng 3 kỳ gần nhất / tổng năm trước, giới hạn 50–200%); thiếu dữ liệu năm trước → bình quân 3 kỳ như cũ. `LastYear`, `Trend`.

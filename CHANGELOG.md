@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Lưu chuyển tiền tệ gián tiếp hợp nhất
+- BCTC tổng hợp **B03 gián tiếp** có cột loại trừ / hợp nhất như B03 trực tiếp: lợi nhuận, khấu hao, tồn kho, công nợ và dòng tiền giữa các đơn vị trong nhóm
+  được loại trừ, khớp với B03 trực tiếp.
+
 ## 2026-12-10 — Dự báo thuế theo mùa vụ
 - **Dự báo dòng tiền**: thuế kỳ tới ước theo cùng kỳ năm trước nhân xu hướng các kỳ gần nhất (khi có dữ liệu năm trước) thay vì chỉ lấy bình quân —
   sát hơn với doanh nghiệp bán theo mùa.
