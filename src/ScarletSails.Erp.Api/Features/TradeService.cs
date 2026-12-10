@@ -38,7 +38,9 @@ public sealed record TradeInput(
     decimal? CustomsRate = null);
 
 /// <summary>Chi phí mua (VND) phân bổ vào giá kho: của hoá đơn mua (TK riêng), hoặc chứng từ chi phí mua về sau (có thuế suất).</summary>
-public sealed record TradeCostInput(string? Description, string? Account, int? PartnerId, decimal Amount, decimal? VatRate = null);
+/// <param name="InCurrency">Chi phí trên hoá đơn mua ngoại tệ nhập theo loại tiền của hoá đơn (quy đổi theo tỷ giá hoá đơn); false = VND.
+/// Chứng từ chi phí mua (CP) ngoại tệ luôn theo nguyên tệ.</param>
+public sealed record TradeCostInput(string? Description, string? Account, int? PartnerId, decimal Amount, decimal? VatRate = null, bool InCurrency = false);
 
 /// <param name="ChangedFrom">Có chứng từ kho lưu / sửa / xoá trong lúc đang tính (từ ngày này) — kết quả có thể chưa gồm chúng, cần tính lại.</param>
 public sealed record RecalcResult(int Months, int Vouchers, int Items, DateTime? ChangedFrom = null);
@@ -359,7 +361,8 @@ public sealed class TradeService(Db db)
             var c = costs[i];
             if (string.IsNullOrWhiteSpace(c.Account)) throw new ErpException($"Chi phí mua dòng {i + 1}: chưa chọn TK Có.");
             // Chứng từ chi phí mua ngoại tệ: số tiền chi phí theo nguyên tệ của chứng từ; chi phí trên hoá đơn mua luôn VND.
-            var costFc = isCostVoucher && currency != "VND";
+            // Hoá đơn mua ngoại tệ: dòng chi phí chọn theo loại tiền hoá đơn (InCurrency) cũng theo nguyên tệ.
+            var costFc = currency != "VND" && (isCostVoucher || c.InCurrency);
             if (c.Amount <= 0 || decimal.Round(c.Amount, costFc ? decimals : 0) != c.Amount)
                 throw new ErpException(costFc
                     ? $"Chi phí mua dòng {i + 1}: số tiền {currency} phải lớn hơn 0, tối đa {decimals} số lẻ."
@@ -513,7 +516,8 @@ public sealed class TradeService(Db db)
         {
             var c = costs[i];
             // Chi phí ngoại tệ (chứng từ CP lập bằng ngoại tệ): thuế tính trên nguyên tệ, VND = nguyên tệ × tỷ giá chứng từ.
-            var fx = isCostVoucher && currency != "VND";
+            // Dòng chi phí hoá đơn mua chọn theo loại tiền hoá đơn: như chứng từ CP ngoại tệ — bút toán Có TK chi phí mang nguyên tệ.
+            var fx = currency != "VND" && (isCostVoucher || c.InCurrency);
             decimal? amountFc = fx ? c.Amount : null;
             decimal? vatFc = fx ? (c.VatRate is decimal fr ? TradeRules.Money(c.Amount * fr / 100, decimals) : 0m) : null;
             var amountVnd = fx ? TradeRules.Money(c.Amount * rate) : c.Amount;

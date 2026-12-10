@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Chi phí trên hoá đơn mua ngoại tệ nhập theo loại tiền hoá đơn
+- Người dùng giao tự quyết: mỗi dòng chi phí của hoá đơn mua ngoại tệ chọn VND hoặc loại tiền hoá đơn (cước nước ngoài thường USD, bốc xếp trong
+  nước VND). `TradeCostInput.InCurrency`; dòng theo nguyên tệ lưu `trade_costs.amount_fc`, VND = nguyên tệ × tỷ giá hoá đơn, bút toán Có TK chi phí mang
+  nguyên tệ (công nợ 331 của nhà cung cấp dịch vụ theo USD) — dùng lại đường của chứng từ CP ngoại tệ (081). Không cần migration.
+- Web: hoá đơn mua ngoại tệ có cột Loại tiền ở bảng chi phí, gợi ý VND quy đổi, tổng chi phí VND quy đổi.
+- Kiểm thử: t124 (mới); hồi quy t106, t100, t008, t074, t079, t108, t062, t009; `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Lệnh chi ngân hàng pain.001 + tự khớp sao kê theo EndToEndId
 - Người dùng giao tự quyết: chuẩn ISO 20022 pain.001.001.03 (không theo mẫu riêng một ngân hàng).
 - 089: `payment_orders` (MsgId, ngày chi, tổng, XML đã xuất) + `payment_order_items` (chứng từ, EndToEndId = số chứng từ);

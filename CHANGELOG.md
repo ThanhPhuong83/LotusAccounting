@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Chi phí mua trên hoá đơn mua ngoại tệ theo nguyên tệ
+- **Hoá đơn mua ngoại tệ**: từng dòng chi phí mua (cước tàu, bảo hiểm…) chọn nhập bằng VND hoặc bằng loại tiền của hoá đơn; quy đổi theo tỷ giá hoá
+  đơn để tính giá nhập kho, công nợ nhà cung cấp dịch vụ theo nguyên tệ.
+
 ## 2026-12-10 — Lệnh chi gửi ngân hàng (pain.001) và tự khớp sao kê
 - Màn **Lệnh chi ngân hàng**: chọn các giấy báo nợ của một tài khoản → tệp XML chuẩn ISO 20022 (pain.001) để nộp lên ngân hàng điện tử chuyển tiền
   theo lô. Báo trước chứng từ thiếu số tài khoản / ngân hàng người nhận; lưu lịch sử, tải lại được.

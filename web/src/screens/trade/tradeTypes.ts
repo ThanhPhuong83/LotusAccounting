@@ -182,6 +182,8 @@ export type TradeCost = {
   vat_rate?: number | null; vat_amount?: number;
   /** Chứng từ chi phí mua ngoại tệ: số nguyên tệ (amount / vat_amount là VND đã quy đổi). */
   amount_fc?: number | null; vat_amount_fc?: number | null;
+  /** Hoá đơn mua ngoại tệ: dòng chi phí nhập theo loại tiền hoá đơn (false / thiếu = VND). */
+  in_currency?: boolean;
 };
 
 export type TradeDetail = { header: TradeHeader; lines: TradeLine[]; postings: Posting[]; costs?: TradeCost[] };

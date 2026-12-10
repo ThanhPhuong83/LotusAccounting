@@ -152,7 +152,7 @@ export function TradeEditor(props: {
       setCosts((d.costs ?? []).map((c) => ({
         // Chi phí mua ngoại tệ: ô số tiền là nguyên tệ.
         description: c.description, account: c.account, partner_id: c.partner_id, amount: Number(c.amount_fc ?? c.amount),
-        vat_rate: c.vat_rate === null || c.vat_rate === undefined ? null : Number(c.vat_rate),
+        vat_rate: c.vat_rate === null || c.vat_rate === undefined ? null : Number(c.vat_rate), in_currency: c.amount_fc !== null && c.amount_fc !== undefined,
       })));
       setLoaded(true);
       setLines(d.lines.map((l) => ({
@@ -281,9 +281,12 @@ export function TradeEditor(props: {
   const totalQty = lines.reduce((s, l) => s + (l.quantity ?? 0), 0);
   // Quy đổi VND từng dòng như máy chủ (thành tiền sau CK, thuế làm tròn riêng).
   const vnd = calc.reduce((s, c) => ({ net: s.net + Math.round(c.net * rate), vat: s.vat + Math.round(c.vat * rate) }), { net: 0, vat: 0 });
-  const totalCosts = costs.reduce((s, c) => s + (c.amount ?? 0), 0);
   // Chứng từ chi phí mua ngoại tệ: chi phí, thuế theo nguyên tệ (làm tròn theo số lẻ của loại tiền), quy đổi VND như máy chủ.
   const costFx = isCostVoucher && isForeign;
+  /** Dòng chi phí hoá đơn mua ngoại tệ chọn theo loại tiền hoá đơn. */
+  const lineFx = (c: TradeCost) => costFx || (!isCostVoucher && isForeign && !!c.in_currency);
+  // Hoá đơn mua: tổng chi phí VND (dòng ngoại tệ quy đổi theo tỷ giá chứng từ); chứng từ chi phí: theo loại tiền chứng từ.
+  const totalCosts = costs.reduce((s, c) => s + (isCostVoucher || !lineFx(c) ? c.amount ?? 0 : Math.round((c.amount ?? 0) * rate)), 0);
   const roundTo = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d;
   const costVat = (c: TradeCost) => (c.vat_rate ? roundTo(((c.amount ?? 0) * c.vat_rate) / 100, costFx ? decimals : 0) : 0);
   const costVnd = costs.reduce((s, c) => s + Math.round((c.amount ?? 0) * rate) + Math.round(costVat(c) * rate), 0);
@@ -451,7 +454,7 @@ export function TradeEditor(props: {
       customs_rate: isImport ? head.customs_rate : null,
       costs: hasCosts ? cleanCosts.map((c) => ({
         description: c.description || null, account: isCostVoucher ? null : c.account, partner_id: isCostVoucher ? null : c.partner_id,
-        amount: c.amount, vat_rate: isCostVoucher ? c.vat_rate ?? null : null,
+        amount: c.amount, vat_rate: isCostVoucher ? c.vat_rate ?? null : null, in_currency: !isCostVoucher && isForeign && !!c.in_currency,
       })) : null,
       post: postIt,
       lines: clean.map((l) => ({
@@ -949,7 +952,7 @@ export function TradeEditor(props: {
             <b>{isCostVoucher ? 'Chi phí trên hoá đơn' : 'Chi phí mua phân bổ vào giá nhập'}</b>
             <span className="muted small">{isCostVoucher
               ? 'Ghi Có TK và nhà cung cấp dịch vụ ở đầu chứng từ; thuế GTGT lên bảng kê mua vào.'
-              : 'Vận chuyển, bốc xếp, thuế nhập khẩu… (VND) — chia cho các dòng hàng tồn kho'}
+              : `Vận chuyển, bốc xếp, thuế nhập khẩu… — chia cho các dòng hàng tồn kho${isForeign ? `; từng dòng nhập VND hoặc ${head.currency} (quy đổi theo tỷ giá hoá đơn)` : ''}`}
               {costFx && ` Số tiền theo ${head.currency}, quy đổi VND theo tỷ giá chứng từ để phân bổ vào giá kho.`}</span>
             <label className="fld inline">
               <span>Phân bổ</span>
@@ -964,7 +967,8 @@ export function TradeEditor(props: {
                   <th style={{ minWidth: 220 }}>Nội dung chi phí</th>
                   {!isCostVoucher && <th style={{ width: 120 }}>TK Có</th>}
                   {!isCostVoucher && <th style={{ width: 220 }}>Đối tượng (nhà cung cấp dịch vụ)</th>}
-                  <th style={{ width: 150 }} className="num">Số tiền ({costFx ? head.currency : 'VND'})</th>
+                  {!isCostVoucher && isForeign && <th style={{ width: 80 }}>Loại tiền</th>}
+                  <th style={{ width: 150 }} className="num">Số tiền{isCostVoucher || !isForeign ? ` (${costFx ? head.currency : 'VND'})` : ''}</th>
                   {isCostVoucher && <th style={{ width: 90 }}>Thuế suất</th>}
                   {isCostVoucher && <th style={{ width: 120 }} className="num">Tiền thuế</th>}
                   <th style={{ width: 32 }} />
@@ -985,7 +989,16 @@ export function TradeEditor(props: {
                         <Combo value={c.partner_id ? String(c.partner_id) : null} options={supplierOpts} onChange={(v) => setCosts((cs) => cs.map((x, k) => (k === i ? { ...x, partner_id: v ? Number(v) : null } : x)))} allowClear placeholder="Theo chứng từ" dropdownWidth={420} />
                       </td>
                     )}
-                    <td><MoneyInput value={c.amount} decimals={costFx ? decimals : 0} onChange={(v) => setCosts((cs) => cs.map((x, k) => (k === i ? { ...x, amount: v } : x)))} /></td>
+                    {!isCostVoucher && isForeign && (
+                      <td>
+                        <select className="inp" value={c.in_currency ? 'fc' : 'vnd'} aria-label={`Loại tiền chi phí dòng ${i + 1}`}
+                          onChange={(e) => setCosts((cs) => cs.map((x, k) => (k === i ? { ...x, in_currency: e.target.value === 'fc' } : x)))}>
+                          <option value="vnd">VND</option><option value="fc">{head.currency}</option>
+                        </select>
+                      </td>
+                    )}
+                    <td><MoneyInput value={c.amount} decimals={lineFx(c) ? decimals : 0} onChange={(v) => setCosts((cs) => cs.map((x, k) => (k === i ? { ...x, amount: v } : x)))} />
+                      {!isCostVoucher && lineFx(c) && !!c.amount && <div className="acc-hint">≈ {fmtMoney(Math.round(c.amount * rate))} VND</div>}</td>
                     {isCostVoucher && (
                       <td>
                         <Combo value={c.vat_rate === null || c.vat_rate === undefined ? null : String(c.vat_rate)} options={VAT_OPTS}
@@ -1004,7 +1017,7 @@ export function TradeEditor(props: {
           )}
           <div className="trade-costs-foot">
             <button className="btn btn-sm" onClick={() => setCosts((cs) => [...cs, isCostVoucher ? { ...emptyCost(), vat_rate: 10 } : { ...emptyCost(), account: '331' }])}><Plus size={14} /> Thêm chi phí</button>
-            {totalCosts > 0 && <span className="muted small">Tổng chi phí: <b>{fc(totalCosts)}</b>{isCostVoucher && <> · thuế GTGT <b>{fc(totalCostVat)}</b> · tổng thanh toán <b>{fc(totalCosts + totalCostVat)}</b>{costFx && <> {head.currency} · quy đổi <b>{fmtMoney(costVnd)}</b> VND</>}</>} · phân bổ khi lưu</span>}
+            {totalCosts > 0 && <span className="muted small">Tổng chi phí{!isCostVoucher && isForeign ? ' (VND quy đổi)' : ''}: <b>{fc(totalCosts)}</b>{isCostVoucher && <> · thuế GTGT <b>{fc(totalCostVat)}</b> · tổng thanh toán <b>{fc(totalCosts + totalCostVat)}</b>{costFx && <> {head.currency} · quy đổi <b>{fmtMoney(costVnd)}</b> VND</>}</>} · phân bổ khi lưu</span>}
           </div>
         </div>
       )}
