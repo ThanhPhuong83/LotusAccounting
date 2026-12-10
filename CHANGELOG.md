@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Mẫu in song ngữ, 2 liên
+- In phiếu thu / chi, giấy báo, phiếu kế toán theo **mẫu song ngữ Việt – Anh** (có số tiền bằng chữ tiếng Anh) hoặc **in 2 liên**; dùng được cả khi in nhiều
+  chứng từ một lần.
+
 ## 2026-12-10 — Kế hoạch theo khoản mục phí
 - **Kế hoạch, ngân sách** lập được theo khoản mục phí và so sánh thực hiện (gồm khoản mục con); vào thẳng từ phân hệ Tổng hợp › Kế hoạch.
 

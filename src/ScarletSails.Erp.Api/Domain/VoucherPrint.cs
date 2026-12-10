@@ -155,16 +155,55 @@ public static partial class VoucherPrint
         return t;
     }
 
-    public static byte[] Voucher(VoucherPrintDoc d)
+    /// <summary>Số tiền bằng chữ tiếng Anh (mẫu song ngữ): "One million two hundred thousand dong" / "… US dollars and fifty cents".</summary>
+    public static string EnglishAmount(decimal value, string currency = "VND")
+    {
+        static string Words(long n)
+        {
+            string[] ones = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
+                "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+            string[] tens = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+            string Under1000(int x)
+            {
+                var parts = new List<string>();
+                if (x >= 100) { parts.Add(ones[x / 100] + " hundred"); x %= 100; }
+                if (x >= 20) parts.Add(tens[x / 10] + (x % 10 > 0 ? "-" + ones[x % 10] : ""));
+                else if (x > 0) parts.Add(ones[x]);
+                return string.Join(" ", parts);
+            }
+            if (n == 0) return "zero";
+            string[] scale = ["", " thousand", " million", " billion", " trillion", " quadrillion"];
+            var chunks = new List<string>();
+            for (var k = 0; n > 0; k++, n /= 1000)
+                if (n % 1000 is var c and > 0) chunks.Insert(0, Under1000((int)c) + scale[k]);
+            return string.Join(" ", chunks);
+        }
+        var neg = value < 0;
+        value = Math.Abs(value);
+        var whole = (long)decimal.Truncate(value);
+        var cents = (int)decimal.Round((value - whole) * 100, 0, MidpointRounding.AwayFromZero);
+        var (unit, sub) = currency.Trim().ToUpperInvariant() switch
+        {
+            "VND" => ("dong", null), "USD" => ("US dollars", "cents"), "EUR" => ("euros", "cents"), "JPY" => ("yen", null),
+            "GBP" => ("pounds", "pence"), "CNY" => ("yuan", "fen"), _ => (currency, "cents"),
+        };
+        var text = Words(whole) + " " + unit + (cents > 0 && sub is not null ? $" and {Words(cents)} {sub}" : "");
+        text = char.ToUpperInvariant(text[0]) + text[1..];
+        return (neg ? "Minus " + char.ToLowerInvariant(text[0]) + text[1..] : text) + ".";
+    }
+
+    /// <param name="bilingual">Mẫu song ngữ Việt – Anh (tiêu đề, nhãn, chức danh ký, số tiền bằng chữ tiếng Anh).</param>
+    /// <param name="copies">Số liên (1 hoặc 2) — mỗi liên một trang, ghi "Liên 1: Lưu", "Liên 2: Giao …".</param>
+    public static byte[] Voucher(VoucherPrintDoc d, bool bilingual = false, int copies = 1)
     {
         var (title, formNo) = VoucherTitle(d.Type);
         var cash = d.Type is "PT" or "PC";
+        string L(string vi, string en) => bilingual ? $"{vi} / {en}" : vi;
+        var enTitle = d.Type switch { "PT" => "RECEIPT", "PC" => "PAYMENT VOUCHER", "BC" => "CREDIT NOTE", "BN" => "DEBIT NOTE", _ => "JOURNAL VOUCHER" };
         var doc = Pdf.NewDocument($"{title} {d.No}");
-        doc.Styles[StyleNames.Normal]!.Font.Size = cash ? 9.5 : 9;
+        doc.Styles[StyleNames.Normal]!.Font.Size = cash ? (bilingual ? 9 : 9.5) : 9;
         var (w, h) = cash ? (210.0, 148.0) : (210.0, 297.0);
         var width = w - 20;
-        var sec = Page(doc, w, h);
-        Header(sec, d.Company, width, formNo);
         // Vàng tiền tệ: số tiền in bằng VNĐ, ghi kèm khối lượng × đơn giá (nguyên tệ của chứng từ vàng là khối lượng).
         var gold = d.GoldUnit is not null;
         var foreign = d.Currency != "VND" && !gold;
@@ -172,55 +211,77 @@ public static partial class VoucherPrint
         var credits = string.Join(", ", d.Lines.Select(l => l.Credit).Distinct());
         var amount = foreign ? d.Total : d.TotalVnd;
         var goldNote = gold ? $" (vàng {d.Currency}: {Pdf.Money(d.Total, 2)} {d.GoldUnit} × {Pdf.Money(d.ExchangeRate, 2)} đ/{d.GoldUnit})" : "";
-        if (cash)
+        var cur = gold ? "VND" : d.Currency;
+        copies = Math.Clamp(copies, 1, 2);
+        for (var copy = 1; copy <= copies; copy++)
         {
-            TitleRow(sec, width, title, d.Date, ["Quyển số: ........", $"Số: {d.No}", $"Nợ: {debits}", $"Có: {credits}"]);
-            Field(sec, d.Type == "PT" ? "Họ và tên người nộp tiền" : "Họ và tên người nhận tiền", d.Contact ?? d.PartnerName, bold: true);
-            Field(sec, "Địa chỉ", d.PartnerAddress ?? d.PartnerName ?? "");
-            Field(sec, d.Type == "PT" ? "Lý do nộp" : "Lý do chi", d.Description);
-            Field(sec, "Số tiền", $"{Pdf.Money(amount, foreign ? 2 : 0)} {(gold ? "VND" : d.Currency)}"
-                + (foreign ? $" (tỷ giá {Pdf.Money(d.ExchangeRate, 2)} = {Pdf.Money(d.TotalVnd)} VND)" : goldNote), bold: true);
-            Field(sec, "Viết bằng chữ", VnWords.Amount(amount, gold ? "VND" : d.Currency), italic: true);
-            Field(sec, "Kèm theo", $"{(d.Attachments is > 0 ? d.Attachments.Value.ToString(Inv) : "........")} chứng từ gốc.");
-            Signers(sec, width, d.Date,
-            [
-                ("Giám đốc", d.Company.Director), ("Kế toán trưởng", d.Company.ChiefAccountant),
-                (d.Type == "PT" ? "Người nộp tiền" : "Người nhận tiền", d.Contact), ("Người lập phiếu", d.CreatedBy), ("Thủ quỹ", d.Company.Cashier),
-            ]);
-        }
-        else
-        {
-            TitleRow(sec, width, title, d.Date, [$"Số: {d.No}"]);
-            if (!string.IsNullOrWhiteSpace(d.PartnerName)) Field(sec, "Đối tượng", (d.PartnerCode is null ? "" : d.PartnerCode + " - ") + d.PartnerName, bold: true);
-            if (!string.IsNullOrWhiteSpace(d.BankAccount)) Field(sec, "Tài khoản ngân hàng", d.BankAccount);
-            Field(sec, "Diễn giải", d.Description);
-            sec.AddParagraph().Format.SpaceAfter = Unit.FromPoint(3);
-            var showFc = foreign || gold;
-            var cols = new List<(string, double, ParagraphAlignment)> { ("Diễn giải", showFc ? 66 : 86, ParagraphAlignment.Left), ("TK Nợ", 18, ParagraphAlignment.Center), ("TK Có", 18, ParagraphAlignment.Center) };
-            if (showFc) cols.Add((gold ? $"Khối lượng ({d.GoldUnit})" : "Nguyên tệ", 24, ParagraphAlignment.Right));
-            cols.Add(("Số tiền (VND)", 30, ParagraphAlignment.Right));
-            cols.Add(("Đối tượng", 20, ParagraphAlignment.Left));
-            var t = Grid(sec, [.. cols]);
-            foreach (var l in d.Lines)
+            var sec = Page(doc, w, h);
+            Header(sec, d.Company, width, formNo);
+            if (copies > 1)
             {
-                var r = t.AddRow();
-                var i = 0;
-                r.Cells[i++].AddParagraph(l.Description ?? d.Description ?? "");
-                r.Cells[i++].AddParagraph(l.Debit);
-                r.Cells[i++].AddParagraph(l.Credit);
-                if (showFc) r.Cells[i++].AddParagraph(Pdf.Money(l.Amount, 2));
-                r.Cells[i++].AddParagraph(Pdf.Money(l.AmountVnd));
-                r.Cells[i].AddParagraph(l.Partner ?? "");
+                var lp = sec.AddParagraph(copy == 1 ? L("Liên 1: Lưu", "Copy 1: File")
+                    : L(d.Type switch { "PT" => "Liên 2: Giao người nộp tiền", "PC" => "Liên 2: Giao người nhận tiền", _ => "Liên 2: Giao khách hàng" },
+                        d.Type is "PT" or "PC" ? "Copy 2: Customer" : "Copy 2: Counterparty"));
+                lp.Format.Alignment = ParagraphAlignment.Right;
+                lp.Format.Font.Italic = true;
+                lp.Format.Font.Size = 8;
             }
-            var s = t.AddRow();
-            s.Format.Font.Bold = true;
-            s.Cells[0].MergeRight = 2;
-            s.Cells[0].AddParagraph("Cộng");
-            var k = 3;
-            if (showFc) s.Cells[k++].AddParagraph(Pdf.Money(d.Total, 2));
-            s.Cells[k].AddParagraph(Pdf.Money(d.TotalVnd));
-            Field(sec, "Bằng chữ", VnWords.Amount(d.TotalVnd), italic: true);
-            Signers(sec, width, d.Date, [("Người lập", d.CreatedBy), ("Kế toán trưởng", d.Company.ChiefAccountant), ("Giám đốc", d.Company.Director)]);
+            var heading = bilingual ? $"{title} / {enTitle}" : title;
+            if (cash)
+            {
+                TitleRow(sec, width, heading, d.Date, [L("Quyển số", "Book No.") + ": ........", L("Số", "No.") + $": {d.No}", L("Nợ", "Debit") + $": {debits}", L("Có", "Credit") + $": {credits}"]);
+                Field(sec, d.Type == "PT" ? L("Họ và tên người nộp tiền", "Payer") : L("Họ và tên người nhận tiền", "Payee"), d.Contact ?? d.PartnerName, bold: true);
+                Field(sec, L("Địa chỉ", "Address"), d.PartnerAddress ?? d.PartnerName ?? "");
+                Field(sec, d.Type == "PT" ? L("Lý do nộp", "Reason") : L("Lý do chi", "Reason"), d.Description);
+                Field(sec, L("Số tiền", "Amount"), $"{Pdf.Money(amount, foreign ? 2 : 0)} {cur}"
+                    + (foreign ? $" ({L("tỷ giá", "rate")} {Pdf.Money(d.ExchangeRate, 2)} = {Pdf.Money(d.TotalVnd)} VND)" : goldNote), bold: true);
+                Field(sec, L("Viết bằng chữ", "In words"), VnWords.Amount(amount, cur), italic: true);
+                if (bilingual) Field(sec, "In words", EnglishAmount(amount, cur), italic: true);
+                Field(sec, L("Kèm theo", "Attached"), $"{(d.Attachments is > 0 ? d.Attachments.Value.ToString(Inv) : "........")} {L("chứng từ gốc.", "original documents.")}");
+                Signers(sec, width, d.Date,
+                [
+                    (L("Giám đốc", "Director"), d.Company.Director), (L("Kế toán trưởng", "Chief Accountant"), d.Company.ChiefAccountant),
+                    (d.Type == "PT" ? L("Người nộp tiền", "Payer") : L("Người nhận tiền", "Payee"), d.Contact), (L("Người lập phiếu", "Prepared by"), d.CreatedBy),
+                    (L("Thủ quỹ", "Cashier"), d.Company.Cashier),
+                ]);
+            }
+            else
+            {
+                TitleRow(sec, width, heading, d.Date, [L("Số", "No.") + $": {d.No}"]);
+                if (!string.IsNullOrWhiteSpace(d.PartnerName)) Field(sec, L("Đối tượng", "Partner"), (d.PartnerCode is null ? "" : d.PartnerCode + " - ") + d.PartnerName, bold: true);
+                if (!string.IsNullOrWhiteSpace(d.BankAccount)) Field(sec, L("Tài khoản ngân hàng", "Bank account"), d.BankAccount);
+                Field(sec, L("Diễn giải", "Description"), d.Description);
+                sec.AddParagraph().Format.SpaceAfter = Unit.FromPoint(3);
+                var showFc = foreign || gold;
+                var cols = new List<(string, double, ParagraphAlignment)> { (L("Diễn giải", "Description"), showFc ? 66 : 86, ParagraphAlignment.Left),
+                    (L("TK Nợ", "Debit"), 18, ParagraphAlignment.Center), (L("TK Có", "Credit"), 18, ParagraphAlignment.Center) };
+                if (showFc) cols.Add((gold ? $"Khối lượng ({d.GoldUnit})" : L("Nguyên tệ", "Original"), 24, ParagraphAlignment.Right));
+                cols.Add((L("Số tiền (VND)", "Amount (VND)"), 30, ParagraphAlignment.Right));
+                cols.Add((L("Đối tượng", "Partner"), 20, ParagraphAlignment.Left));
+                var t = Grid(sec, [.. cols]);
+                foreach (var l in d.Lines)
+                {
+                    var r = t.AddRow();
+                    var i = 0;
+                    r.Cells[i++].AddParagraph(l.Description ?? d.Description ?? "");
+                    r.Cells[i++].AddParagraph(l.Debit);
+                    r.Cells[i++].AddParagraph(l.Credit);
+                    if (showFc) r.Cells[i++].AddParagraph(Pdf.Money(l.Amount, 2));
+                    r.Cells[i++].AddParagraph(Pdf.Money(l.AmountVnd));
+                    r.Cells[i].AddParagraph(l.Partner ?? "");
+                }
+                var s = t.AddRow();
+                s.Format.Font.Bold = true;
+                s.Cells[0].MergeRight = 2;
+                s.Cells[0].AddParagraph(L("Cộng", "Total"));
+                var k = 3;
+                if (showFc) s.Cells[k++].AddParagraph(Pdf.Money(d.Total, 2));
+                s.Cells[k].AddParagraph(Pdf.Money(d.TotalVnd));
+                Field(sec, L("Bằng chữ", "In words"), VnWords.Amount(d.TotalVnd), italic: true);
+                if (bilingual) Field(sec, "In words", EnglishAmount(d.TotalVnd), italic: true);
+                Signers(sec, width, d.Date, [(L("Người lập", "Prepared by"), d.CreatedBy), (L("Kế toán trưởng", "Chief Accountant"), d.Company.ChiefAccountant),
+                    (L("Giám đốc", "Director"), d.Company.Director)]);
+            }
         }
         return Pdf.Render(doc);
     }

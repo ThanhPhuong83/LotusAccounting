@@ -150,7 +150,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-TODO (08/12/2026): Việc cần làm trên Tổng quan (13 loại việc, mức độ, mở màn xử lý). 09/12 thêm email tóm tắt việc cần làm mỗi sáng (055).
 - [ ] ERP-CIT-XML: xuất XML 03/TNDN (+ 03-1A, 03-2A) cho phần mềm kê khai — chờ lược đồ chính thức; chỉ tiêu BĐS / ưu đãi / miễn giảm / nước ngoài
   đang để 0; bố cục theo mẫu TT80 — rà lại khi có mẫu mới theo Luật thuế TNDN 2025.
-- [ ] ERP-MENU-NEXT (10/12 rà theo ảnh tham khảo): ~~sổ chữ T~~ (10/12); ~~quản trị phí (khoản mục phí)~~ (10/12, 096); ~~ngân sách / kế hoạch cấp đơn vị~~ (đã có; 10/12 thêm khoản mục phí, 097); còn: mẫu in song ngữ / 2 liên.
+- [ ] ERP-MENU-NEXT (10/12 rà theo ảnh tham khảo): ~~sổ chữ T~~ (10/12); ~~quản trị phí (khoản mục phí)~~ (10/12, 096); ~~ngân sách / kế hoạch cấp đơn vị~~ (đã có; 10/12 thêm khoản mục phí, 097); ~~mẫu in song ngữ / 2 liên~~ (10/12). Rà menu theo ảnh tham khảo: hết mục thiếu thuộc ERP (nhân sự / chấm công / tuyển dụng / bảo hiểm thuộc HRM).
 - [x] ERP-CASH-FORECAST (08/12/2026): dự báo dòng tiền theo tuần / tháng; cùng ngày thêm nợ vay, thuế còn nợ, khoản thu chi định kỳ (037).
       08/12 thêm lương, bảo hiểm theo bảng lương + ước tính (041); 09/12 thêm thuế các kỳ chưa phát sinh (C4).
 - [x] ERP-CREDIT (08/12/2026): hạn mức nợ khách hàng — cảnh báo / chặn khi ghi sổ hoá đơn bán, lưu đơn bán; duyệt vượt có quyền + nhật ký (024).

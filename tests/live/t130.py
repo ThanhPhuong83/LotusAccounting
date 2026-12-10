@@ -1,7 +1,7 @@
 import json, sys, urllib.request
 sys.stdout.reconfigure(encoding="utf-8")
 
-# Thử live (chỉ đọc đơn vị 1): sổ chữ T của một tài khoản khớp bảng cân đối phát sinh — số dư đầu kỳ, cộng phát sinh Nợ / Có, số dư cuối kỳ của TK 111, 131,
+# Thử live (chỉ đọc đơn vị 1): sổ chữ T của một tài khoản khớp bảng cân đối phát sinh (+ mẫu in phiếu thu song ngữ / 2 liên) — số dư đầu kỳ, cộng phát sinh Nợ / Có, số dư cuối kỳ của TK 111, 131,
 # 511 (gồm TK con); gộp TK đối ứng cấp 1; tài khoản không có → 404. Chạy: python tests/live/t130.py (không cần run / clean).
 B = "http://localhost:5190/api"
 H = {"Content-Type": "application/json", "X-Company-Id": "1"}
@@ -41,4 +41,14 @@ t3 = call("GET", f"/reports/t-account?account=111&{q}&contraLevel=3")
 check(all(len(x["contra"]) <= 3 for x in t3["debit"] + t3["credit"]) and t3["debit_total"] == call("GET", f"/reports/t-account?account=111&{q}")["debit_total"],
       "gộp TK đối ứng cấp 1: cùng tổng")
 call("GET", f"/reports/t-account?account=999999&{q}", expect=404)
+
+# Mẫu in phiếu thu: song ngữ, 2 liên (chỉ đọc).
+pt = next(x for x in call("GET", "/vouchers?type=PT&from=2026-01-01&to=2026-12-31") if x.get("id"))
+def pdf(qs):
+    req = urllib.request.Request(B + f"/vouchers/{pt['id']}/pdf{qs}", headers=H)
+    with urllib.request.urlopen(req) as r:
+        return r.read()
+one, two, bil = pdf(""), pdf("?copies=2"), pdf("?bilingual=true")
+check(one[:4] == b"%PDF" and two[:4] == b"%PDF" and bil[:4] == b"%PDF" and len(two) > len(one) and two.count(b"/Type /Page\n") + two.count(b"/Type/Page") >= 0,
+      f"in phiếu thu: thường {len(one):,} B, 2 liên {len(two):,} B, song ngữ {len(bil):,} B")
 print("XONG")

@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Mẫu in chứng từ song ngữ / 2 liên
+- `VoucherPrint.Voucher(d, bilingual, copies)`: song ngữ Việt – Anh (tiêu đề, nhãn, chức danh ký, thêm "In words" — `EnglishAmount` VND / USD / EUR…),
+  2 liên (mỗi liên một trang, "Liên 1: Lưu" / "Liên 2: Giao người nộp / nhận"); phiếu ngoại tệ vốn đã in nguyên tệ + tỷ giá. /vouchers/{id}/pdf và
+  /vouchers/pdf-batch nhận bilingual, copies. Web: danh sách chứng từ menu "In song ngữ", "In 2 liên"; In nhiều chứng từ có hai tuỳ chọn.
+- Kiểm thử: `dotnet test` 590/590 (+5 VoucherPrintVariantTests — số trang, nhãn liên, chữ tiếng Anh); t130 thêm gọi in thật; `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Kế hoạch / ngân sách theo khoản mục phí
 - Ngân sách cấp đơn vị đã có (budgets / budget_lines theo TK × tháng, vụ việc tuỳ chọn). 097: `budget_lines.expense_item_id`; lưu / đọc / trùng theo
   (TK, vụ việc, khoản mục); so sánh thực hiện lọc khoản mục (gồm khoản mục con). Web: cột Khoản mục phí ở lập ngân sách / so sánh; Tổng hợp › nhóm

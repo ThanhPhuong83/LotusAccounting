@@ -19,15 +19,16 @@ public static class PrintEndpoints
     public static void Map(RouteGroupBuilder api)
     {
         var vg = api.MapGroup("/vouchers").RequireAuthorization().CompanyScope();
-        vg.MapGet("/{id:long}/pdf", async (HttpContext ctx, Db db, long id) =>
+        // bilingual: mẫu song ngữ Việt – Anh; copies = 2: in 2 liên (mỗi liên một trang).
+        vg.MapGet("/{id:long}/pdf", async (HttpContext ctx, Db db, long id, bool? bilingual, int? copies) =>
         {
             await using var conn = await db.OpenAsync();
             var doc = await VoucherDocAsync(conn, ctx.CompanyId(), id);
-            return Results.File(VoucherPrint.Voucher(doc), Pdf.ContentType, $"{doc.No}.pdf");
+            return Results.File(VoucherPrint.Voucher(doc, bilingual == true, copies ?? 1), Pdf.ContentType, $"{doc.No}.pdf");
         }).RequirePerm(Perm.VoucherView);
 
         // In nhiều chứng từ thu / chi / báo nợ / báo có / phiếu kế toán: một tệp PDF, mỗi chứng từ một (hoặc vài) trang.
-        vg.MapGet("/pdf-batch", async (HttpContext ctx, Db db, string type, DateTime from, DateTime to, string? status, string? ids) =>
+        vg.MapGet("/pdf-batch", async (HttpContext ctx, Db db, string type, DateTime from, DateTime to, string? status, string? ids, bool? bilingual, int? copies) =>
         {
             var companyId = ctx.CompanyId();
             // ids (tuỳ chọn, cách nhau dấu phẩy): chỉ in đúng các chứng từ vừa lập (VD trả tiền hàng loạt).
@@ -44,7 +45,7 @@ public static class PrintEndpoints
             if (found.Count == 0) throw new ErpException("Không có chứng từ nào trong khoảng đã chọn.", 404);
             if (found.Count > 500) throw new ErpException("Tối đa 500 chứng từ một lần in — thu hẹp khoảng ngày.");
             var files = new List<byte[]>();
-            foreach (var id in found) files.Add(VoucherPrint.Voucher(await VoucherDocAsync(conn, companyId, id)));
+            foreach (var id in found) files.Add(VoucherPrint.Voucher(await VoucherDocAsync(conn, companyId, id), bilingual == true, copies ?? 1));
             return Results.File(Pdf.Merge(files), Pdf.ContentType, $"{t}_{from:yyyyMMdd}_{to:yyyyMMdd}.pdf");
         }).RequirePerm(Perm.VoucherView);
 

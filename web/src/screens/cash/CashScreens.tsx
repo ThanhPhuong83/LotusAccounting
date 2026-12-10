@@ -266,12 +266,13 @@ export function CashFromInvoicesScreen({ kind }: { kind: 'receipt' | 'payment' }
 // ================================================================ In nhiều chứng từ
 
 export function CashPrintBatchScreen({ defaultType = 'PT' }: { defaultType?: string }) {
-  const [p, setP] = useState({ type: defaultType, ...presetRange('month'), posted: true });
+  const [p, setP] = useState({ type: defaultType, ...presetRange('month'), posted: true, bilingual: false, copies: 1 });
   const [busy, setBusy] = useState(false);
   async function print() {
     if (!p.from || !p.to) return;
     setBusy(true);
-    const q = new URLSearchParams({ type: p.type, from: p.from, to: p.to, ...(p.posted ? { status: 'posted' } : {}) });
+    const q = new URLSearchParams({ type: p.type, from: p.from, to: p.to, ...(p.posted ? { status: 'posted' } : {}),
+      ...(p.bilingual ? { bilingual: 'true' } : {}), ...(p.copies > 1 ? { copies: String(p.copies) } : {}) });
     await openPdf(`/vouchers/pdf-batch?${q}`, `${p.type}_${p.from}_${p.to}.pdf`).catch((e) => toast(errorText(e), 'error'));
     setBusy(false);
   }
@@ -288,6 +289,8 @@ export function CashPrintBatchScreen({ defaultType = 'PT' }: { defaultType?: str
           <label className="fld"><span>Từ ngày</span><DateInput value={p.from} onChange={(v) => setP({ ...p, from: v })} /></label>
           <label className="fld"><span>Đến ngày</span><DateInput value={p.to} onChange={(v) => setP({ ...p, to: v })} /></label>
           <label className="fld-check"><input type="checkbox" checked={p.posted} onChange={(e) => setP({ ...p, posted: e.target.checked })} /> Chỉ chứng từ đã ghi sổ</label>
+          <label className="fld-check"><input type="checkbox" checked={p.bilingual} onChange={(e) => setP({ ...p, bilingual: e.target.checked })} /> Mẫu song ngữ (Việt – Anh)</label>
+          <label className="fld-check"><input type="checkbox" checked={p.copies === 2} onChange={(e) => setP({ ...p, copies: e.target.checked ? 2 : 1 })} /> In 2 liên</label>
         </div>
         <button className="btn btn-primary" disabled={busy || !p.from || !p.to} onClick={print}><Printer size={15} /> In thành một tệp PDF</button>
         <p className="muted small">Mỗi chứng từ một trang theo mẫu in của loại đó (phiếu thu / chi khổ A5), tối đa 500 chứng từ một lần.</p>

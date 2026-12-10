@@ -106,9 +106,9 @@ export function VoucherScreen({ type }: { type: VoucherType }) {
     }
   }
 
-  async function print(r: Row) {
+  async function print(r: Row, opts?: { bilingual?: boolean; copies?: number }) {
     try {
-      printVoucher(r.id);
+      printVoucher(r.id, opts);
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -164,6 +164,8 @@ export function VoucherScreen({ type }: { type: VoucherType }) {
       ? { label: 'Bỏ ghi sổ', icon: <BookX size={14} />, onClick: () => setPosted(r, false), disabled: !canPost }
       : { label: 'Ghi sổ', icon: <BookCheck size={14} />, onClick: () => setPosted(r, true), disabled: !canPost },
     { label: 'In chứng từ', icon: <Printer size={14} />, onClick: () => print(r) },
+    { label: 'In song ngữ (Việt – Anh)', icon: <Printer size={14} />, onClick: () => print(r, { bilingual: true }) },
+    { label: 'In 2 liên', icon: <Printer size={14} />, onClick: () => print(r, { copies: 2 }) },
   ];
 
   return (
