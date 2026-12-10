@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Dự báo dòng tiền: thuế ước tính theo mùa vụ / xu hướng
+- `TaxForecast.Estimate`: kỳ đang mở / kỳ sau có số cùng kỳ năm trước và đủ 3 kỳ gần nhất cùng 3 kỳ tương ứng năm trước → cùng kỳ năm trước × xu hướng
+  (tổng 3 kỳ gần nhất / tổng năm trước, giới hạn 50–200%); thiếu dữ liệu năm trước → bình quân 3 kỳ như cũ. `LastYear`, `Trend`.
+- Không tách tính lại tỷ giá ghi sổ theo tháng (chỉ chứng từ ngoại tệ — nhanh; xem trước dùng savepoint, xoá dấu theo loại tiền — tách rủi ro, lợi ít).
+- Kiểm thử: `dotnet test` 583/583 (+1 TaxForecastTests); hồi quy dự báo t046, t050, t051, t052, t096, t111, t114.
+
 ## 2026-12-10 — Claude — Tệp đính kèm dự án, vụ việc, hợp đồng
 - 093: `attachments.job_id` (xoá dự án xoá tệp), ràng buộc một chủ thêm job. `AttachmentOwners.Job` (quyền danh mục) — đường dẫn /jobs/{id}/attachments,
   màn dung lượng tệp tự có loại mới; danh sách dự án trả file_count. Web: danh mục Dự án, vụ việc, hợp đồng có cột Tệp + khung tệp.

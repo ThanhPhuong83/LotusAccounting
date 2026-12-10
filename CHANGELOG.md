@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Dự báo thuế theo mùa vụ
+- **Dự báo dòng tiền**: thuế kỳ tới ước theo cùng kỳ năm trước nhân xu hướng các kỳ gần nhất (khi có dữ liệu năm trước) thay vì chỉ lấy bình quân —
+  sát hơn với doanh nghiệp bán theo mùa.
+
 ## 2026-12-10 — Tệp đính kèm hợp đồng
 - Danh mục **Dự án, vụ việc, hợp đồng** đính kèm được tệp (hợp đồng ký, phụ lục, biên bản nghiệm thu…).
 

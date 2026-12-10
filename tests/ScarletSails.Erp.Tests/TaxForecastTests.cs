@@ -159,4 +159,25 @@ public class TaxForecastTests
         Assert.Null(TaxForecast.CitProjected(100_000_000, D(2027, 1, 1), D(2027, 3, 31), D(2026, 11, 15), 20));     // quý sau
         Assert.Equal(0, TaxForecast.CitProjected(-5_000_000, D(2026, 10, 1), D(2026, 12, 31), D(2026, 11, 15), 20));  // lỗ → 0
     }
+
+    [Fact]
+    public void Seasonal_estimate_uses_same_period_last_year_times_trend()
+    {
+        // Thuế GTGT tháng: năm 2025 tháng 9–12 = 100, 100, 100, 300 (mùa cao điểm tháng 12); năm 2026 tháng 9–11 = 120 → xu hướng 120%;
+        // tháng 12/2026 (đang mở) ước 300 × 1,2 = 360 (bình quân chỉ 120).
+        var ps = new List<TaxPeriodIn>();
+        foreach (var (y, m, v) in new[] { (2025, 9, 100m), (2025, 10, 100m), (2025, 11, 100m), (2025, 12, 300m), (2026, 9, 120m), (2026, 10, 120m), (2026, 11, 120m), (2026, 12, 0m) })
+        {
+            var end = new DateTime(y, m, DateTime.DaysInMonth(y, m));
+            ps.Add(new($"Tháng {m:00}/{y}", end, end.AddDays(20), v, v));
+        }
+        var e = Assert.Single(TaxForecast.Estimate(ps, new DateTime(2026, 12, 10), new DateTime(2027, 1, 31), 0, "x"));
+        Assert.Equal(360, e.Amount);
+        Assert.Contains("cùng kỳ năm trước", e.Basis);
+        // Thiếu một kỳ năm trước → bình quân như cũ.
+        Assert.Equal(120, TaxForecast.Estimate(ps.Where(p => p.Period != "Tháng 10/2025").ToList(), new DateTime(2026, 12, 10), new DateTime(2027, 1, 31), 0, "x").Single().Amount);
+        // Xu hướng giới hạn 200%.
+        Assert.Equal(2m, TaxForecast.Trend(ps.Select(p => p.End.Year == 2026 ? p with { Expected = p.Expected * 10 } : p).ToList(),
+            TaxForecast.History(ps.Select(p => p.End.Year == 2026 ? p with { Expected = p.Expected * 10 } : p).ToList(), new DateTime(2026, 12, 10))));
+    }
 }

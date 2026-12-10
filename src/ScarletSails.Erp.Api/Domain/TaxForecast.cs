@@ -52,7 +52,9 @@ public static class TaxForecast
     /// <summary>
     /// Khoản thuế ước tính thêm cho các kỳ có hạn nộp trong [asOf, horizon]:
     /// kỳ đã kết thúc → Expected − số ghi nhận (chỉ TNDN quý chưa ghi nhận có chênh lệch);
-    /// kỳ đang mở / kỳ sau → bình quân Expected của tối đa <see cref="Window"/> kỳ đã kết thúc gần nhất (<see cref="History"/>) − số đã ghi nhận của kỳ đó.
+    /// kỳ đang mở / kỳ sau → bình quân Expected của tối đa <see cref="Window"/> kỳ đã kết thúc gần nhất (<see cref="History"/>) − số đã ghi nhận của kỳ đó;
+    /// có số cùng kỳ năm trước và đủ <see cref="Window"/> kỳ gần nhất cùng các kỳ tương ứng năm trước → theo mùa vụ: cùng kỳ năm trước × xu hướng
+    /// (tổng các kỳ gần nhất / tổng các kỳ đó năm trước, giới hạn 50%–200%).
     /// Số đã nộp trước / nộp thừa của loại thuế (chưa gán vào kỳ nào) trừ dần vào các kỳ sớm nhất. Chưa có lịch sử → không ước tính kỳ mở.
     /// </summary>
     public static List<TaxEstimate> Estimate(IReadOnlyList<TaxPeriodIn> periods, DateTime asOf, DateTime horizon, decimal advance, string closedBasis)
@@ -65,6 +67,7 @@ public static class TaxForecast
             1 => $"số {Lower(last[0].Period)}",
             _ => $"bình quân {Lower(last[0].Period)} – {Lower(last[^1].Period)}",
         };
+        var trend = Trend(periods, last);
         var left = Math.Max(0, advance);
         var list = new List<TaxEstimate>();
         foreach (var p in periods.Where(p => p.Due.Date >= asOf.Date && p.Due.Date <= horizon.Date).OrderBy(p => p.Due).ThenBy(p => p.End))
@@ -73,6 +76,9 @@ public static class TaxForecast
             string basis;
             if (p.End.Date < asOf.Date) (full, basis) = (p.Expected, closedBasis);
             else if (p.Projected is decimal pj) (full, basis) = (Math.Max(0, pj), p.ProjectedBasis ?? "");
+            else if (trend is decimal t && LastYear(periods, p.End) is { Expected: > 0 } ly)
+                (full, basis) = (decimal.Round(ly.Expected * t, 0, MidpointRounding.AwayFromZero),
+                    $"cùng kỳ năm trước ({Lower(ly.Period)}) × xu hướng {t * 100:0}% ({avgBasis.Replace("bình quân ", "")} so với cùng kỳ)");
             else if (avg is decimal a) (full, basis) = (a, avgBasis);
             else continue;
             var credit = p.End.Date < asOf.Date ? 0 : Math.Min(Math.Max(0, p.Credit), full);
@@ -84,6 +90,20 @@ public static class TaxForecast
             if (extra > 0) list.Add(new(p.Period, p.End, p.Due, extra, Math.Max(0, p.Recorded), use, basis, credit));
         }
         return list;
+    }
+
+    /// <summary>Kỳ cùng tháng / quý của năm trước (theo tháng của ngày cuối kỳ).</summary>
+    public static TaxPeriodIn? LastYear(IReadOnlyList<TaxPeriodIn> periods, DateTime end)
+        => periods.FirstOrDefault(x => x.End.Year == end.Year - 1 && x.End.Month == end.Month);
+
+    /// <summary>Tỷ lệ xu hướng: tổng các kỳ gần nhất / tổng các kỳ đó năm trước (đủ <see cref="Window"/> kỳ, mọi kỳ năm trước có số), giới hạn 0,5–2.</summary>
+    public static decimal? Trend(IReadOnlyList<TaxPeriodIn> periods, IReadOnlyList<TaxPeriodIn> recent)
+    {
+        if (recent.Count < Window) return null;
+        var ly = recent.Select(h => LastYear(periods, h.End)).ToList();
+        if (ly.Any(x => x is not { Expected: > 0 })) return null;
+        var t = recent.Sum(h => Math.Max(0, h.Expected)) / ly.Sum(x => x!.Expected);
+        return decimal.Round(Math.Clamp(t, 0.5m, 2m), 4);
     }
 
     /// <summary>
