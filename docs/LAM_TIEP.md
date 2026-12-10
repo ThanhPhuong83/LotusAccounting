@@ -101,13 +101,20 @@ Lưu ý:
 ## 5. Trạng thái (10/12/2026)
 
 - Nhánh `erp-dot1-4`, commit cuối: lãi nội bộ với công ty liên kết (xem `git log -1`). Test 601.
-  Migration đã có tới **086** (kế tiếp 087).
+  Migration đã có tới **100** (kế tiếp 101).
 - Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác
   (nhập khẩu, TTĐB / xuất khẩu, tài nguyên, tách hạn quyết toán TNDN); khế ước lãi quá hạn + ngoại tệ; báo cáo quản trị tự thiết kế;
   sao kê MT940 / camt.053; tỷ giá ghi sổ riêng (cả chứng từ mua / bán, nút tính lại); theo dõi tạm ứng / nhắc hoàn ứng TK 141. Chi tiết từng commit: TASK_LOG.md.
 
 ## 6. Việc tiếp theo
 
+0. **Làm tiếp ngày 11/12/2026** — tham khảo quy trình từng phân hệ + workflow phê duyệt ở phần mềm tham khảo (KHÔNG ghi tên phần mềm vào repo):
+   - Người dùng sẽ cho xem phần mềm tham khảo (Claude in Chrome nếu bản web / Claude Desktop + Computer use nếu bản cài máy, hoặc chụp ảnh bỏ vào
+     `D:\Aplication\ERP`); ghi chép kỳ vọng ở `D:\Aplication\ERP\ghi-chep-tham-khao.md`. Chỉ XEM, không lưu / xoá / ghi sổ / duyệt dữ liệu bên đó.
+   - Hiện ERP chỉ có duyệt 1 cấp ở Đề nghị thu / chi (`CashRequestLoanEndpoints` submit / approve / reject). Hướng dự kiến: bộ phê duyệt dùng chung
+     (nhiều cấp, điều kiện số tiền / loại chứng từ, chặn ghi sổ khi chưa duyệt, màn "chờ tôi duyệt", email) + sơ đồ quy trình ở trang đầu mỗi phân hệ.
+     Đề xuất cho người dùng duyệt trước khi code.
+   - Sau đó (kế hoạch người dùng): kiểm thử toàn bộ các kịch bản live rồi đưa lên máy chủ.
 1. Việc cần người / bên ngoài (xem TODO_AI.md): kế toán trưởng rà TT99, XML tờ khai theo XSD chính thức, nhà cung cấp HĐĐT + ký số,
    khoá Claude cho trợ lý, cài máy chủ thật, push repo; phía HRM (repo khác): gọi
    `GET /api/integrations/payroll-deductions` để tự gán khấu trừ hoàn ứng (hiện nhập tay bằng tệp Excel ERP xuất).

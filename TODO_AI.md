@@ -1,6 +1,9 @@
 # TODO
 
 ## Việc tiếp theo (10/12/2026 — xem docs/LAM_TIEP.md)
+- [ ] ERP-APPROVAL (giao 10/12, làm 11/12): tham khảo quy trình từng phân hệ + workflow phê duyệt của phần mềm tham khảo (ghi chép ở
+      D:\Aplication\ERP\ghi-chep-tham-khao.md hoặc ảnh trong D:\Aplication\ERP) → đề xuất bộ phê duyệt dùng chung nhiều cấp + sơ đồ quy trình phân hệ;
+      chờ người dùng duyệt đề xuất rồi mới code. Sau đó: kiểm thử toàn bộ + đưa lên máy chủ.
 - [x] Kịch bản live cũ hỏng (10/12/2026): t061, t063, t068, t069 ghi cứng "hôm nay = 09/12" → tính theo ngày chạy (vẫn giả định tháng 12/2026);
       t024 kỳ vọng cách tính hạn mức cũ (chỉ phần tăng) → nay đơn đang sửa bỏ khỏi đơn đang mở, tính đủ số mới. Phần mềm không sai.
 Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo thứ tự):
