@@ -207,7 +207,9 @@ if step == "run":
     check((s["outstanding"], s["repaid"], s["overdue_principal"], s["accrued_interest"], s["month_interest"]) == (110e6, 10e6, 10e6, 506_301, 723_288),
           "dư nợ 110 tr, gốc quá hạn 10 tr, lãi đã trích chưa trả 506.301, lãi tạm tính 1–20/3 723.288")
     check(s["next"]["seq"] == 3 and s["next"]["principal"] == 10e6, "kỳ trả tới: kỳ 3")
-    check(len(s["warnings"]) == 1 and "Gốc quá hạn" in s["warnings"][0], "cảnh báo gốc quá hạn (đáo hạn khớp lịch)")
+    # Từ 075: thêm cảnh báo tiền lãi kỳ 2 (hạn 15/03) chưa trả.
+    check(len(s["warnings"]) == 2 and "Gốc quá hạn" in s["warnings"][0] and "Tiền lãi đến hạn theo lịch chưa trả" in s["warnings"][1],
+          "cảnh báo gốc quá hạn + tiền lãi đến hạn chưa trả (đáo hạn khớp lịch)")
     s2 = call("GET", f"/loans/{k2}/schedule?asOf=2026-03-20")
     check([x["principal"] for x in s2["rows"]] == [0, 0, 0, 0, 0, 50e6] and s2["overdue_principal"] == 0 and s2["accrued_interest"] == 0, "K2 trả gốc cuối kỳ, không trích lãi")
     check(any("đáo hạn" not in w for w in s2["warnings"]) or s2["warnings"] == [], "K2 không cảnh báo")

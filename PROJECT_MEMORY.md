@@ -321,8 +321,11 @@
   cấm DTD; trả cùng record Mt940.Statement / Line (một sao kê mỗi tài khoản). Thêm định dạng mới thì thêm nhánh trước Mt940.Looks.
 - Báo cáo quản trị (063): công thức đọc bằng MgmtFormula (Domain/MgmtReport.cs) — thêm hàm mới: khai tên ở LedgerFns / TradeFns, cách lấy số ở
   MgmtReportEndpoints.Source.Value, nạp số liệu ở PrepareAsync. Phát sinh bỏ chứng từ KC như B02; theo vụ việc: số dư đầu kỳ (không vụ việc) vào cột "chưa gắn".
-- Khế ước vay (062): khế ước ngoại tệ theo dõi bằng NGUYÊN TỆ (credit_fc / debit_fc dòng cùng loại tiền, loan_id); đánh giá tỷ giá 341 vẫn gộp theo TK —
-  không gắn loan_id. Lãi quá hạn = gốc quá hạn × (lãi quá hạn − lãi trong hạn) vì lãi trong hạn đã tính trên toàn bộ dư nợ. Bút toán cuối kỳ cần nguyên tệ:
+- Khế ước vay (062): khế ước ngoại tệ theo dõi bằng NGUYÊN TỆ (credit_fc / debit_fc dòng cùng loại tiền, loan_id). Đánh giá tỷ giá (10/12) tách 341 / 335
+  theo khế ước: PeriodEndService.FxBalancesAsync → PeriodEndRules.FxByLoan (số dư đầu kỳ chia theo loan_contracts.opening_balance cùng TK / bên cho vay /
+  loại tiền khi tổng khai ≤ số dư TK; phần chỉ còn VND không khế ước chia theo nguyên tệ), dòng TG mang loan_id. Giá trị ghi sổ VND của khế ước ở mọi
+  báo cáo lấy từ LoanBookVndAsync (cùng cách tách) — đừng tự tính lại bằng tỷ giá bình quân. Số "lãi đã ghi chi phí" / vay / trả của khế ước phải bỏ TG
+  (dòng 635 của TG có loan_id). VoucherService bỏ kiểm loại tiền khế ước với chứng từ hệ thống. Lãi quá hạn = gốc quá hạn × (lãi quá hạn − lãi trong hạn) vì lãi trong hạn đã tính trên toàn bộ dư nợ. Bút toán cuối kỳ cần nguyên tệ:
   GenLine.Currency + AmountFc → TagLedgerCurrency sau khi lập phiếu (chứng từ hệ thống bị khoá nên không bị ghi lại sổ).
 - Quyết toán TNDN (061): chỉ phiếu lập bằng nút "Lập bút toán chênh lệch" (có dòng cit_settlements) mới tách kỳ "Quyết toán năm" hạn 31/03; bút toán 8211
   ghi tay ngày 31/12 vẫn vào tạm nộp quý 4 (hạn 30/01) như cũ.

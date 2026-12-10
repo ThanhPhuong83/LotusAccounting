@@ -46,7 +46,8 @@ public static class CashRequestLoanEndpoints
 
     private sealed record LoanRow(int Id, string Code, string? ContractNo, string? LenderCode, string? LenderName, string Account, string Currency,
         decimal Amount, decimal InterestRate, DateTime? StartDate, DateTime? EndDate, decimal OpeningBalance);
-    private sealed record LoanMove(int? LoanId, decimal Before, decimal Drawn, decimal Repaid, decimal Interest, decimal BeforeFc = 0, decimal DrawnFc = 0, decimal RepaidFc = 0);
+    private sealed record LoanMove(int? LoanId, decimal Before, decimal Drawn, decimal Repaid, decimal Interest, decimal BeforeFc = 0, decimal DrawnFc = 0,
+        decimal RepaidFc = 0, decimal Revalued = 0);
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -54,8 +55,9 @@ public static class CashRequestLoanEndpoints
         SimpleCrud.Map(g, LoanSpec, Perm.CatView, Perm.CatEdit);
 
         // Báo cáo tiền vay: từng khế ước — dư nợ đầu, vay thêm, trả gốc, dư nợ cuối, lãi đã ghi chi phí, lãi ước tính tháng, đáo hạn.
-        // Khế ước ngoại tệ: các số theo nguyên tệ (_fc) + VND: đầu kỳ theo tỷ giá số dư đầu, vay / trả theo sổ, cuối kỳ quy đổi tỷ giá danh mục ngày "đến",
-        // phần chênh là chênh lệch tỷ giá.
+        // Khế ước ngoại tệ: các số theo nguyên tệ (_fc) + VND: đầu kỳ = giá trị ghi sổ của khế ước (số dư đầu kỳ chia theo dư nợ gốc khai trên khế ước,
+        // gồm các lần đánh giá lại cuối kỳ đã ghi cho khế ước), vay / trả theo sổ, đánh giá lại = bút toán đánh giá tỷ giá cuối kỳ trong khoảng (TG),
+        // cuối kỳ quy đổi tỷ giá danh mục ngày "đến", fx_diff = phần chênh lệch chưa đánh giá (cuối kỳ quy đổi − giá trị ghi sổ cuối kỳ).
         g.MapGet("/reports/loans", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
         {
             if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
@@ -70,24 +72,22 @@ public static class CashRequestLoanEndpoints
             var moves = (await conn.QueryAsync<LoanMove>("""
                 select e.loan_id as "LoanId",
                        sum(case when e.account like '341%' and e.posting_date < @from::date then e.credit - e.debit else 0 end) as "Before",
-                       sum(case when e.account like '341%' and e.posting_date >= @from::date then e.credit else 0 end) as "Drawn",
-                       sum(case when e.account like '341%' and e.posting_date >= @from::date then e.debit else 0 end) as "Repaid",
-                       sum(case when e.account like '635%' and e.posting_date >= @from::date then e.debit - e.credit else 0 end) as "Interest",
+                       sum(case when e.account like '341%' and e.posting_date >= @from::date and e.voucher_type <> 'TG' then e.credit else 0 end) as "Drawn",
+                       sum(case when e.account like '341%' and e.posting_date >= @from::date and e.voucher_type <> 'TG' then e.debit else 0 end) as "Repaid",
+                       sum(case when e.account like '635%' and e.posting_date >= @from::date and e.voucher_type <> 'TG' then e.debit - e.credit else 0 end) as "Interest",
                        sum(case when e.account like '341%' and e.posting_date < @from::date and fx.fxon then e.credit_fc - e.debit_fc else 0 end) as "BeforeFc",
                        sum(case when e.account like '341%' and e.posting_date >= @from::date and fx.fxon then e.credit_fc else 0 end) as "DrawnFc",
-                       sum(case when e.account like '341%' and e.posting_date >= @from::date and fx.fxon then e.debit_fc else 0 end) as "RepaidFc"
+                       sum(case when e.account like '341%' and e.posting_date >= @from::date and fx.fxon then e.debit_fc else 0 end) as "RepaidFc",
+                       sum(case when e.account like '341%' and e.posting_date >= @from::date and e.voucher_type = 'TG' then e.credit - e.debit else 0 end) as "Revalued"
                 from ledger_entries e
                 left join loan_contracts lc on lc.id = e.loan_id
                 cross join lateral (select lc.currency is not null and trim(lc.currency) <> 'VND' and trim(e.currency) = trim(lc.currency) as fxon) fx
                 where e.company_id = @companyId and e.posting_date <= @to::date and (e.account like '341%' or (e.account like '635%' and e.loan_id is not null))
                 group by e.loan_id
                 """, new { companyId, from = from.Date, to = to.Date })).ToDictionary(m => m.LoanId ?? 0);
-            // Tỷ giá của số dư đầu kỳ TK vay ngoại tệ (VND / nguyên tệ theo TK + loại tiền) và tỷ giá danh mục ngày "đến".
-            var openRates = (await conn.QueryAsync<(string Account, string Currency, decimal Rate)>("""
-                select account, trim(currency), sum(credit - debit) / nullif(sum(credit_fc - debit_fc), 0) from opening_balances
-                where company_id = @companyId and account like '341%' and trim(currency) <> 'VND' group by 1, 2
-                having sum(credit_fc - debit_fc) <> 0
-                """, new { companyId })).ToDictionary(x => (x.Account, x.Currency), x => x.Rate);
+            // Giá trị ghi sổ VND của khế ước ngoại tệ đầu kỳ (hết ngày trước "từ") và cuối kỳ, tách như bước đánh giá tỷ giá; tỷ giá danh mục ngày "đến".
+            var bookOpen = await PeriodEndService.LoanBookVndAsync(conn, companyId, from.Date.AddDays(-1));
+            var bookClose = await PeriodEndService.LoanBookVndAsync(conn, companyId, to.Date);
             var toRates = new Dictionary<string, decimal?>();
             foreach (var cur in loans.Select(l => l.Currency.Trim()).Where(c => c != "VND").Distinct())
                 toRates[cur] = await CashCountEndpoints.DayRate(conn, null, cur, to.Date);
@@ -99,45 +99,48 @@ public static class CashRequestLoanEndpoints
                 var cur = l.Currency.Trim();
                 var fx = cur != "VND";
                 int? days = l.EndDate is DateTime e ? (e.Date - to.Date).Days : null;
-                decimal openFc = 0, closeFc = 0, open, close, fxDiff = 0;
+                decimal openFc = 0, closeFc = 0, open, close, book, revalued = 0, fxDiff = 0;
                 decimal? rate = null;
                 if (fx)
                 {
                     openFc = l.OpeningBalance + m.BeforeFc;
                     closeFc = openFc + m.DrawnFc - m.RepaidFc;
                     rate = toRates.GetValueOrDefault(cur);
-                    var openRate = openRates.TryGetValue((l.Account, cur), out var r0) ? r0 : rate ?? 0;
-                    open = decimal.Round(l.OpeningBalance * openRate, 0, MidpointRounding.AwayFromZero) + m.Before;
-                    var book = open + m.Drawn - m.Repaid;
+                    open = bookOpen.GetValueOrDefault(l.Id);
+                    book = bookClose.GetValueOrDefault(l.Id);
+                    revalued = book - open - m.Drawn + m.Repaid;
                     close = rate is decimal rt ? decimal.Round(closeFc * rt, 0, MidpointRounding.AwayFromZero) : book;
                     fxDiff = close - book;
                 }
                 else
                 {
                     open = l.OpeningBalance + m.Before;
-                    close = open + m.Drawn - m.Repaid;
+                    close = book = open + m.Drawn - m.Repaid;
                 }
                 var remaining = fx ? closeFc : close;
                 return new
                 {
                     loan_id = (int?)l.Id, code = l.Code, contract_no = l.ContractNo, lender_code = l.LenderCode, lender_name = l.LenderName, account = l.Account,
                     currency = cur, amount = l.Amount, interest_rate = l.InterestRate, start_date = l.StartDate, end_date = l.EndDate,
-                    opening = open, drawn = m.Drawn, repaid = m.Repaid, closing = close, interest = m.Interest,
+                    opening = open, drawn = m.Drawn, repaid = m.Repaid, revalued, book_closing = book, closing = close, interest = m.Interest,
                     monthly_interest = Math.Round(close * l.InterestRate / 100m / 12m, 0), days_to_maturity = days,
                     status = remaining <= 0 ? "settled" : days is < 0 ? "overdue" : days is <= 30 ? "due_soon" : "active",
                     opening_fc = fx ? openFc : (decimal?)null, drawn_fc = fx ? m.DrawnFc : (decimal?)null, repaid_fc = fx ? m.RepaidFc : (decimal?)null,
                     closing_fc = fx ? closeFc : (decimal?)null, rate, fx_diff = fxDiff,
                 };
             }).ToList();
-            // Phần TK 341 chưa ghi khế ước (gồm số dư đầu kỳ chưa chia cho khế ước nào).
+            // Phần TK 341 chưa ghi khế ước (gồm số dư đầu kỳ chưa chia cho khế ước nào) = số dư ghi sổ TK 341 − phần của các khế ước.
             var u = moves.GetValueOrDefault(0) ?? new LoanMove(null, 0, 0, 0, 0);
-            var uOpen = gl341 - loans.Sum(l => l.OpeningBalance) + u.Before;
-            if (uOpen != 0 || u.Drawn != 0 || u.Repaid != 0)
+            var uOpen = gl341 + moves.Values.Sum(x => x.Before) - rows.Sum(x => x.opening);
+            var uClose = gl341 + moves.Values.Sum(x => x.Before + x.Drawn - x.Repaid + x.Revalued) - rows.Sum(x => x.book_closing);
+            var uRevalued = uClose - uOpen - u.Drawn + u.Repaid;
+            if (uOpen != 0 || uClose != 0 || u.Drawn != 0 || u.Repaid != 0)
                 rows.Add(new
                 {
                     loan_id = (int?)null, code = "(chưa ghi khế ước)", contract_no = (string?)null, lender_code = (string?)null, lender_name = (string?)null,
                     account = "341", currency = "VND", amount = 0m, interest_rate = 0m, start_date = (DateTime?)null, end_date = (DateTime?)null,
-                    opening = uOpen, drawn = u.Drawn, repaid = u.Repaid, closing = uOpen + u.Drawn - u.Repaid, interest = u.Interest, monthly_interest = 0m,
+                    opening = uOpen, drawn = u.Drawn, repaid = u.Repaid, revalued = uRevalued, book_closing = uClose, closing = uClose, interest = u.Interest,
+                    monthly_interest = 0m,
                     days_to_maturity = (int?)null, status = "unassigned",
                     opening_fc = (decimal?)null, drawn_fc = (decimal?)null, repaid_fc = (decimal?)null, closing_fc = (decimal?)null, rate = (decimal?)null, fx_diff = 0m,
                 });

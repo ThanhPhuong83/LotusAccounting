@@ -1,5 +1,27 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Đánh giá lại tỷ giá TK 341 tách theo từng khế ước vay (ERP-LOAN-SCHEDULE còn)
+- `Domain/PeriodEnd.cs`: `FxBalance` thêm `LoanId`; bản ghi `FxRow` (số dư trước khi tách: dòng đầu kỳ / dòng sổ có khế ước) + `LoanOpening` (dư nợ gốc đầu
+  kỳ nguyên tệ khai trên khế ước); `PeriodEndRules.FxByLoan`: theo TK + đối tượng + loại tiền, dòng sổ ghi khế ước → phần khế ước đó; số dư đầu kỳ nhập tay
+  chia cho các khế ước khai dư nợ đầu kỳ cùng TK / bên cho vay (khi TK theo dõi đối tượng) / loại tiền theo nguyên tệ (VND theo tỷ lệ, phần lẻ vào khế ước
+  cuối) khi tổng khai không vượt số dư TK; phần chưa chia giữ riêng; phần chỉ còn VND (đánh giá các kỳ trước khi chưa tách) chia cho các khế ước còn dư theo
+  nguyên tệ. `FxRevaluation` mang `LoanId` sang `GenLine` và thêm "— khế ước {mã}" vào diễn giải.
+- `PeriodEndService`: `FxBalancesAsync` (dùng chung cho job "fx" và báo cáo; `loansOnly` = chỉ 341) + `LoanBookVndAsync` (giá trị ghi sổ VND phần 341 của từng
+  khế ước ngoại tệ đến ngày); job "fx" dùng số dư đã tách, ghi chú danh sách khế ước đánh giá riêng. Bút toán TG ghi `loan_id` ở dòng 341 / 335 / 635.
+- `VoucherService`: chứng từ hệ thống không xét "dòng 341 của khế ước ngoại tệ phải lập đúng loại tiền" (TG ghi VND).
+- `LoanScheduleEndpoints`: `InterestExpense` bỏ TG; lịch trả nợ thêm `book_vnd` (dư nợ ghi sổ VND) + `unrealized_fx` (quy đổi tỷ giá ngày xem − ghi sổ).
+- `/reports/loans`: khế ước ngoại tệ — đầu kỳ / cuối kỳ ghi sổ từ `LoanBookVndAsync` (trước đây đầu kỳ = dư nợ khai × tỷ giá bình quân số dư đầu TK), vay /
+  trả / lãi bỏ TG, thêm `revalued` (đánh giá lại trong khoảng) + `book_closing`, `fx_diff` = chênh lệch chưa đánh giá. Dòng "(chưa ghi khế ước)" = số dư TK 341
+  ghi sổ − phần các khế ước (sửa lỗi cũ trừ dư nợ nguyên tệ khỏi tổng VND).
+- Web: Báo cáo tiền vay thêm cột **Đánh giá lại tỷ giá**, **Dư nợ cuối kỳ ghi sổ**, đổi **Chênh lệch chưa đánh giá**; Lịch trả nợ khế ước ngoại tệ thêm thẻ
+  **Dư nợ ghi sổ** + chênh lệch chưa đánh giá.
+- Kiểm thử: `dotnet test` 493/493 (+ `LoanFxTests` 8: chia số dư đầu kỳ theo khế ước, khai vượt không chia, phần chưa khai, phần lẻ, khác bên cho vay / TK /
+  loại tiền, phần chỉ còn VND, TK không có khế ước, dòng đánh giá mang khế ước); `npx tsc -b` sạch; live `tests/live/t101.py` mới (đầu kỳ 150.000 USD chia
+  KA 100.000 / KB 50.000; TG 01 một dòng mỗi khế ước + diễn giải + sổ cái USD có khế ước; lịch trả nợ lãi đã ghi chi phí không gồm TG, ghi sổ khớp; báo cáo 01;
+  tháng 02 KC giải ngân, KA trả gốc → chênh lệch chưa đánh giá −19,5 / −10 / −3 tr; TG 02 đúng từng khế ước, báo cáo hết chênh lệch, tổng = số dư 341; chạy lại
+  không nhân đôi) đạt; hồi quy t008, t025, t045–t050, t053, t054, t064–t066, t079, t082, t084, t093 đạt; t045 sửa kỳ vọng cũ (từ 075 lịch có thêm cảnh báo
+  tiền lãi đến hạn chưa trả). Đã dọn về mốc. Ảnh `tests/live/ui/erp-103-shot.js` (báo cáo tiền vay, lịch trả nợ KA 20/02, tối).
+
 ## 2026-12-10 — Claude — Nhập chứng từ chi phí mua hàng (CP) từ Excel (ERP-TRADE-IMPORT còn)
 - `Domain/CostImport.cs` (mới): dòng Excel = một khoản chi phí (số tiền VND chưa thuế, thuế suất) + chứng từ nhập được cộng chi phí (số chứng từ hoặc số hoá đơn
   của hoá đơn mua / phiếu nhập kho, nhiều số cách nhau , ; xuống dòng) + mã hàng (chỉ dòng mặt hàng đó) + cách phân bổ (giá trị / số lượng, đọc chữ Việt);

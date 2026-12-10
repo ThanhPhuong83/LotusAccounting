@@ -35,6 +35,8 @@ type Data = {
   month_booked: number; overdue_interest: number; overdue_interest_since: string | null; overdue_interest_days: number;
   /** Tiền lãi theo lịch đến hạn tới hết ngày xem còn chưa trả. */
   interest_due: number; overdue_now: number; overdue_since: string | null; overdue_days: number; rate: number | null; outstanding_vnd: number | null;
+  /** Khế ước ngoại tệ: dư nợ gốc ghi sổ VND (gồm đánh giá lại cuối kỳ đã ghi) và chênh lệch chưa đánh giá so với tỷ giá ngày xem. */
+  book_vnd: number | null; unrealized_fx: number | null;
   overdue_principal: number; next: { seq: number; due_date: string; principal: number; interest: number } | null;
   plan_total: { principal: number; interest: number }; rows: Plan[]; warnings: string[];
 };
@@ -89,10 +91,11 @@ export function LoanScheduleScreen() {
     { key: 'principal_left', title: 'Gốc còn phải trả', type: 'money', decimals: dec, width: 130, total: true },
     { key: 'interest_left', title: 'Lãi còn phải trả', type: 'money', decimals: dec, width: 130, total: true },
   ], [dec]);
-  const kpi = (label: string, v: number, hint?: string, err?: boolean) => (
+  /** v là chuỗi: hiện nguyên (số VND của khế ước ngoại tệ). */
+  const kpi = (label: string, v: number | string, hint?: string, err?: boolean) => (
     <div className="kpi" style={{ cursor: 'default' }}>
       <div className="kpi-label muted small">{label}</div>
-      <b className={err ? 'text-err' : undefined} style={{ fontSize: 18 }}>{fm(v)}</b>
+      <b className={err ? 'text-err' : undefined} style={{ fontSize: 18 }}>{typeof v === 'string' ? v : fm(v)}</b>
       {hint && <div className="muted small">{hint}</div>}
     </div>
   );
@@ -128,6 +131,10 @@ export function LoanScheduleScreen() {
             <div className="kpis" style={{ flexShrink: 0, gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
               {kpi('Dư nợ gốc', data.outstanding, `đến ${fmtDate(data.as_of)} · TK ${l.account}`
                 + (fx ? (data.rate ? ` · ≈ ${fmtMoney(data.outstanding_vnd)} VND (tỷ giá ${fmtMoney(data.rate, 2)})` : ' · chưa có tỷ giá') : ''))}
+              {fx && kpi('Dư nợ ghi sổ', `${fmtMoney(data.book_vnd ?? 0)} VND`,
+                data.unrealized_fx == null ? 'chưa có tỷ giá ngày xem'
+                  : data.unrealized_fx === 0 ? 'khớp tỷ giá ngày xem'
+                    : `chưa đánh giá ${fmtMoney(data.unrealized_fx)} VND (${data.unrealized_fx > 0 ? 'lỗ' : 'lãi'} tỷ giá ngày xem)`)}
               {kpi('Gốc quá hạn', data.overdue_principal,
                 data.overdue_since ? `từ ${fmtDate(data.overdue_since)} (${data.overdue_days} ngày) · lãi quá hạn tháng này ${fm(data.month_penalty)}` : undefined,
                 data.overdue_principal > 0)}
@@ -156,7 +163,7 @@ export function LoanScheduleScreen() {
               tính trên dư nợ gốc thực tế từng ngày, cộng lãi quá hạn = gốc quá hạn từng ngày × (lãi suất quá hạn − lãi suất trong hạn) / 365, cộng lãi chậm trả
               trên tiền lãi = tiền lãi theo lịch đến hạn chưa trả từng ngày × lãi suất chậm trả (khai ở khế ước, tối đa 10%/năm) / 365; tiền lãi đã trả là các khoản
               trả lãi ghi đúng khế ước (Nợ 335 / 635). Đã vay {fm(data.drawn)},
-              đã trả gốc {fm(data.repaid)}, lãi đã ghi chi phí {fmtMoney(data.interest_expense)} VND.{fx ? ' Khế ước ngoại tệ: số theo nguyên tệ; chênh lệch tỷ giá ghi ở bước Đánh giá tỷ giá cuối kỳ.' : ''}
+              đã trả gốc {fm(data.repaid)}, lãi đã ghi chi phí {fmtMoney(data.interest_expense)} VND.{fx ? ' Khế ước ngoại tệ: số theo nguyên tệ; chênh lệch tỷ giá ghi ở bước Đánh giá tỷ giá cuối kỳ, đánh giá riêng từng khế ước (bút toán mang mã khế ước).' : ''}
             </div>
           </>
         )}

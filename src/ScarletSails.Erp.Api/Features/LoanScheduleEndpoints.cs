@@ -30,7 +30,7 @@ public static class LoanScheduleEndpoints
         public decimal RepaidBefore => StartDate is DateTime s && s < CompanyStart ? Math.Max(0, Amount - OpeningBalance) : 0;
     }
 
-    /// <summary>Số theo loại tiền khế ước (khế ước VND: VND); InterestExpense luôn VND.</summary>
+    /// <summary>Số theo loại tiền khế ước (khế ước VND: VND); InterestExpense luôn VND, không gồm chênh lệch đánh giá tỷ giá (TG).</summary>
     internal sealed record Position(decimal Outstanding, decimal Drawn, decimal Repaid, decimal InterestExpense, decimal Accrued);
 
     internal static async Task<Loan> LoadAsync(System.Data.IDbConnection conn, int companyId, int id, System.Data.IDbTransaction? tx = null)
@@ -50,7 +50,7 @@ public static class LoanScheduleEndpoints
         var p = await conn.QuerySingleAsync<(decimal Drawn, decimal Repaid, decimal Expense, decimal Accrued)>("""
             select coalesce(sum(case when @fx then credit_fc else credit end) filter (where account like '341%' and (not @fx or trim(currency) = @cur)), 0),
                    coalesce(sum(case when @fx then debit_fc else debit end) filter (where account like '341%' and (not @fx or trim(currency) = @cur)), 0),
-                   coalesce(sum(debit - credit) filter (where account like '635%'), 0),
+                   coalesce(sum(debit - credit) filter (where account like '635%' and voucher_type <> 'TG'), 0),
                    coalesce(sum(case when @fx then credit_fc - debit_fc else credit - debit end) filter (where account like '335%' and (not @fx or trim(currency) = @cur)), 0)
             from ledger_entries where company_id = @companyId and loan_id = @id and posting_date <= @asOf::date
             """, new { companyId, id = l.Id, asOf = asOf.Date, fx = l.Foreign, cur = l.Currency }, tx);
@@ -240,6 +240,9 @@ public static class LoanScheduleEndpoints
             var since = LoanRules.OverdueSince(overdueFn, l.CompanyStart, date);
             var rate = await RateAsync(conn, l, date);
             if (l.Foreign && rate is null) warnings.Add($"Chưa có tỷ giá {l.Currency} đến ngày {date:dd'/'MM'/'yyyy} — số quy đổi VND để trống.");
+            // Khế ước ngoại tệ: giá trị dư nợ gốc ghi sổ VND (gồm các lần đánh giá lại cuối kỳ đã ghi cho khế ước) và phần chênh lệch chưa đánh giá so với tỷ giá ngày xem.
+            decimal? bookVnd = l.Foreign ? (await PeriodEndService.LoanBookVndAsync(conn, companyId, date)).GetValueOrDefault(l.Id) : null;
+            decimal? outstandingVnd = rate is decimal r2 ? decimal.Round(pos.Outstanding * r2, 0, MidpointRounding.AwayFromZero) : null;
 
             return Results.Ok(new
             {
@@ -259,7 +262,8 @@ public static class LoanScheduleEndpoints
                 // Tiền lãi theo lịch đến hạn tới hết ngày xem (kể cả kỳ đến hạn hôm nay) còn chưa trả — gợi ý số lãi khi trả nợ.
                 interest_due = plan.Select((i, k) => i.DueDate <= date ? interestLeft[k] : 0).Sum(),
                 overdue_now = overdueFn(date), overdue_since = since, overdue_days = since is DateTime sd2 ? (date - sd2).Days + 1 : 0,
-                rate, outstanding_vnd = rate is decimal r2 ? decimal.Round(pos.Outstanding * r2, 0, MidpointRounding.AwayFromZero) : (decimal?)null,
+                rate, outstanding_vnd = outstandingVnd, book_vnd = bookVnd,
+                unrealized_fx = l.Foreign && outstandingVnd is decimal ov && bookVnd is decimal bv ? ov - bv : (decimal?)null,
                 next = next is null ? null : new { next.seq, next.due_date, principal = next.principal_left, next.interest },
                 plan_total = new { principal = plan.Sum(i => i.Principal), interest = plan.Sum(i => i.Interest) },
                 rows, warnings,

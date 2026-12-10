@@ -398,33 +398,20 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             }
             case "fx":
             {
-                var fx = (await conn.QueryAsync<FxBalance>("""
-                    select x.account as "Account", case when a.track_partner then x.partner_id end as "PartnerId", x.currency as "Currency",
-                           sum(x.fc) as "Fc", sum(x.vnd) as "Vnd"
-                    from (
-                        select account, partner_id, currency, debit_fc - credit_fc as fc, debit - credit as vnd
-                        from opening_balances where company_id = @companyId and currency <> 'VND'
-                        union all
-                        select account, partner_id, currency, debit_fc - credit_fc, debit - credit
-                        from ledger_entries where company_id = @companyId and currency <> 'VND' and posting_date <= @end::date
-                          and not (voucher_id = any(@exclude))
-                    ) x
-                    join accounts a on a.company_id = @companyId and a.code = x.account
-                    -- 1381 / 3381 (tài sản thiếu / thừa chờ xử lý, kể cả chênh lệch kiểm kê quỹ ngoại tệ) không phải khoản mục tiền tệ: giữ giá trị đã ghi.
-                    -- 1111 / 1121 là tiền Việt: chứng từ mua ngoại tệ / vàng trả bằng VNĐ ghi bên Có 1111 / 1121 kèm nguyên tệ — số VNĐ đó là đúng, không đánh giá lại.
-                    -- 335 ngoại tệ: lãi vay trích theo nguyên tệ của khế ước ngoại tệ (khoản phải trả bằng ngoại tệ).
-                    where x.account ~ '^(111|112|113|128|131|136|138|141|244|331|335|336|338|341|344)' and x.account !~ '^(1381|3381|1111|1121)'
-                    group by x.account, case when a.track_partner then x.partner_id end, x.currency
-                    having sum(x.fc) <> 0 or sum(x.vnd) <> 0
-                    """, new { companyId, end, exclude }, tx)).ToList();
+                var fx = await FxBalancesAsync(conn, tx, companyId, end, exclude);
+                var loanIds = fx.Where(b => b.LoanId is not null).Select(b => b.LoanId!.Value).Distinct().ToArray();
+                var loanCodes = loanIds.Length == 0 ? new Dictionary<int, string>()
+                    : (await conn.QueryAsync<(int Id, string Code)>("select id, code from loan_contracts where id = any(@loanIds)", new { loanIds }, tx))
+                        .ToDictionary(r => r.Id, r => r.Code);
                 var currencies = fx.Select(b => b.Currency).Distinct().ToArray();
                 var rates = (await conn.QueryAsync<(string Currency, decimal Rate)>("""
                     select distinct on (currency) currency, rate from exchange_rates
                     where currency = any(@currencies) and rate_date <= @end::date order by currency, rate_date desc
                     """, new { currencies, end }, tx)).ToDictionary(r => r.Currency.Trim(), r => r.Rate);
                 var missing = new List<string>();
-                lines = PeriodEndRules.FxRevaluation(fx.Select(b => b with { Currency = b.Currency.Trim() }), rates, missing);
+                lines = PeriodEndRules.FxRevaluation(fx, rates, missing, loanCodes: loanCodes);
                 if (fx.Count == 0) notes.Add("Không có số dư ngoại tệ.");
+                if (loanCodes.Count > 0) notes.Add($"Số dư vay / lãi vay ngoại tệ đánh giá riêng từng khế ước: {string.Join(", ", loanCodes.Values.Order(StringComparer.Ordinal))}.");
                 foreach (var r in rates.OrderBy(r => r.Key)) notes.Add($"Tỷ giá {r.Key} cuối kỳ: {r.Value.ToString("#,0.####", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))}.");
                 if (missing.Count > 0) notes.Add($"Chưa có tỷ giá {string.Join(", ", missing)} đến ngày {end.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}: nhập ở Tiền tệ và tỷ giá rồi chạy lại.");
                 var gain = lines.Where(l => l.Credit == "515").Sum(l => l.Amount);
@@ -619,6 +606,46 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
 
     private static Task Lock(IDbConnection conn, IDbTransaction tx, int companyId, string job)
         => conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('period-end:' || @companyId || ':' || @job))", new { companyId, job }, tx);
+
+    /// <summary>
+    /// Số dư các khoản mục tiền tệ ngoại tệ đến hết ngày <paramref name="end"/> (bỏ các chứng từ <paramref name="exclude"/>), số dư TK vay 341 / lãi phải
+    /// trả 335 tách theo từng khế ước (dòng sổ ghi khế ước; số dư đầu kỳ chia theo dư nợ gốc đầu kỳ khai trên khế ước) — dùng cho bút toán đánh giá lại
+    /// tỷ giá cuối kỳ và giá trị ghi sổ VND của khế ước ngoại tệ trên báo cáo. <paramref name="loansOnly"/>: chỉ TK 341.
+    /// </summary>
+    internal static async Task<List<FxBalance>> FxBalancesAsync(IDbConnection conn, IDbTransaction? tx, int companyId, DateTime end, long[] exclude,
+        bool loansOnly = false)
+    {
+        var rows = await conn.QueryAsync<FxRow>("""
+            select x.account as "Account", case when a.track_partner then x.partner_id end as "PartnerId", trim(x.currency) as "Currency",
+                   x.loan_id as "LoanId", x.opening as "Opening", sum(x.fc) as "Fc", sum(x.vnd) as "Vnd"
+            from (
+                select account, partner_id, currency, null::int as loan_id, true as opening, debit_fc - credit_fc as fc, debit - credit as vnd
+                from opening_balances where company_id = @companyId and currency <> 'VND'
+                union all
+                select account, partner_id, currency, loan_id, false, debit_fc - credit_fc, debit - credit
+                from ledger_entries where company_id = @companyId and currency <> 'VND' and posting_date <= @end::date
+                  and not (voucher_id = any(@exclude))
+            ) x
+            join accounts a on a.company_id = @companyId and a.code = x.account
+            -- 1381 / 3381 (tài sản thiếu / thừa chờ xử lý, kể cả chênh lệch kiểm kê quỹ ngoại tệ) không phải khoản mục tiền tệ: giữ giá trị đã ghi.
+            -- 1111 / 1121 là tiền Việt: chứng từ mua ngoại tệ / vàng trả bằng VNĐ ghi bên Có 1111 / 1121 kèm nguyên tệ — số VNĐ đó là đúng, không đánh giá lại.
+            -- 335 ngoại tệ: lãi vay trích theo nguyên tệ của khế ước ngoại tệ (khoản phải trả bằng ngoại tệ).
+            where x.account ~ '^(111|112|113|128|131|136|138|141|244|331|335|336|338|341|344)' and x.account !~ '^(1381|3381|1111|1121)'
+              and (not @loansOnly or x.account like '341%')
+            group by 1, 2, 3, 4, 5
+            having sum(x.fc) <> 0 or sum(x.vnd) <> 0
+            """, new { companyId, end, exclude, loansOnly }, tx);
+        var openings = (await conn.QueryAsync<LoanOpening>("""
+            select id as "LoanId", account as "Account", lender_id as "LenderId", trim(currency) as "Currency", opening_balance as "Fc"
+            from loan_contracts where company_id = @companyId and currency <> 'VND' and opening_balance <> 0
+            """, new { companyId }, tx)).ToList();
+        return PeriodEndRules.FxByLoan(rows, openings);
+    }
+
+    /// <summary>Giá trị ghi sổ VND (dư Có) phần TK 341 của từng khế ước ngoại tệ đến hết ngày, tách như bước đánh giá tỷ giá cuối kỳ.</summary>
+    internal static async Task<Dictionary<int, decimal>> LoanBookVndAsync(IDbConnection conn, int companyId, DateTime asOf, IDbTransaction? tx = null)
+        => (await FxBalancesAsync(conn, tx, companyId, asOf.Date, [], loansOnly: true))
+            .Where(b => b.LoanId is not null).GroupBy(b => b.LoanId!.Value).ToDictionary(g => g.Key, g => -g.Sum(b => b.Vnd));
 
     private static async Task<long[]> RunVoucherIds(IDbConnection conn, IDbTransaction tx, int companyId, string job, int y, int m)
         => (await conn.QueryAsync<long?>("""

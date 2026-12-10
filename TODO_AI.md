@@ -117,7 +117,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
   GTGT hàng NK; loại nộp thuế mới). 09/12 thêm TTĐB đầu ra + thuế xuất khẩu khi bán (059, màn Thuế TTĐB). 09/12 thêm thuế tài nguyên (060, tờ khai tháng → PK
   Nợ chi phí / Có 3336), lịch nộp thuế bỏ môn bài từ 2026. 09/12 khấu trừ TTĐB nguyên liệu tự tính (074, A3). Còn: XML 01/TTĐB, 01/TAIN.
 - [x] ERP-LOAN-SCHEDULE (08/12/2026): lịch trả nợ khế ước, trích lãi vay cuối tháng (LV), trả nợ vay (036); kỳ trả nợ đã vào Dự báo dòng tiền.
-  08/12 thêm lịch theo ngân hàng nhập tay / dán Excel (040). 09/12 thêm lãi quá hạn (062) và khế ước ngoại tệ. 09/12 thêm lãi chậm trả trên tiền lãi (075, A4). Còn: đánh giá tỷ giá TK 341 tách theo từng khế ước (hiện báo cáo quy đổi tỷ giá ngày xem).
+  08/12 thêm lịch theo ngân hàng nhập tay / dán Excel (040). 09/12 thêm lãi quá hạn (062) và khế ước ngoại tệ. 09/12 thêm lãi chậm trả trên tiền lãi (075, A4). ~~Còn: đánh giá tỷ giá TK 341 tách theo từng khế ước~~ — xong 10/12: TG tách 341 / 335 theo khế ước (số dư đầu kỳ chia theo dư nợ khai trên khế ước), báo cáo tiền vay / lịch trả nợ có giá trị ghi sổ + chênh lệch chưa đánh giá.
 - [x] ERP-BANK-RECON (08/12/2026): đối chiếu ngân hàng theo sao kê Excel (043) — tự khớp, khớp tay, lập BC / BN, bảng đối chiếu số dư.
       09/12 thêm nhập sao kê MT940, camt.053 / .052 / .054. Còn: sao kê PDF, kết nối ngân hàng điện tử (API ngân hàng).
 - [x] ERP-PURCHASE-XML (08/12/2026): nhập hoá đơn mua từ tệp XML hoá đơn điện tử (044) — NCC theo MST, ghép mặt hàng ghi nhớ / mã / tên, chặn trùng.

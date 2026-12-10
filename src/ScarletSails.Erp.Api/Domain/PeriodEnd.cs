@@ -14,8 +14,14 @@ public sealed record AccountBalance(string Account, decimal NetDebit);
 public sealed record GenLine(string Debit, string Credit, decimal Amount, string Description, int? JobId = null, int? PartnerId = null,
     string? Currency = null, int? CreditJobId = null, bool CreditJobSplit = false, int? LoanId = null, decimal? AmountFc = null);
 
-/// <summary>Số dư ngoại tệ của một khoản mục tiền tệ: nguyên tệ và VND (dư Nợ dương).</summary>
-public sealed record FxBalance(string Account, int? PartnerId, string Currency, decimal Fc, decimal Vnd);
+/// <summary>Số dư ngoại tệ của một khoản mục tiền tệ: nguyên tệ và VND (dư Nợ dương); LoanId = phần của một khế ước vay (TK 341 / 335).</summary>
+public sealed record FxBalance(string Account, int? PartnerId, string Currency, decimal Fc, decimal Vnd, int? LoanId = null);
+
+/// <summary>Số dư ngoại tệ trước khi tách theo khế ước: Opening = số dư đầu kỳ nhập tay (không gắn khế ước); LoanId = dòng sổ ghi khế ước.</summary>
+public sealed record FxRow(string Account, int? PartnerId, string Currency, int? LoanId, bool Opening, decimal Fc, decimal Vnd);
+
+/// <summary>Dư nợ gốc đầu kỳ (nguyên tệ, số dương) khai trên khế ước ngoại tệ — để chia số dư đầu kỳ TK vay cho từng khế ước.</summary>
+public sealed record LoanOpening(int LoanId, string Account, int? LenderId, string Currency, decimal Fc);
 
 /// <summary>Một lần đánh giá lại tài sản (áp dụng từ ngày 01 tháng Month).</summary>
 /// <param name="AccumulatedAt">Luỹ kế đã trích đến hết tháng trước (không gồm điều chỉnh đánh giá lại).</param>
@@ -196,11 +202,12 @@ public static class PeriodEndRules
     /// VND đúng = nguyên tệ × tỷ giá cuối kỳ; nguyên tệ đã về 0 thì VND còn lại là chênh lệch đã thực hiện (khi thu, trả tiền).
     /// Lãi (số dư Nợ ròng tăng) → Nợ TK / Có 515; lỗ → Nợ 635 / Có TK. Loại tiền thiếu tỷ giá được bỏ qua và báo lại.
     /// </summary>
+    /// <param name="loanCodes">Mã khế ước để ghi vào diễn giải dòng của từng khế ước.</param>
     public static List<GenLine> FxRevaluation(IEnumerable<FxBalance> balances, IReadOnlyDictionary<string, decimal> rates,
-        List<string> missingRates, string gain = "515", string loss = "635")
+        List<string> missingRates, string gain = "515", string loss = "635", IReadOnlyDictionary<int, string>? loanCodes = null)
     {
         var lines = new List<GenLine>();
-        foreach (var b in balances.OrderBy(b => b.Account, StringComparer.Ordinal).ThenBy(b => b.PartnerId).ThenBy(b => b.Currency))
+        foreach (var b in balances.OrderBy(b => b.Account, StringComparer.Ordinal).ThenBy(b => b.PartnerId).ThenBy(b => b.Currency).ThenBy(b => b.LoanId))
         {
             decimal target;
             if (b.Fc == 0) target = 0;
@@ -213,11 +220,85 @@ public static class PeriodEndRules
             var diff = target - b.Vnd;
             if (diff == 0) continue;
             var desc = b.Fc == 0 ? $"Chênh lệch tỷ giá đã thực hiện ({b.Currency})" : $"Đánh giá lại số dư {b.Currency} cuối kỳ";
+            if (b.LoanId is int lid) desc += $" — khế ước {loanCodes?.GetValueOrDefault(lid) ?? lid.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
             lines.Add(diff > 0
-                ? new GenLine(b.Account, gain, diff, desc, null, b.PartnerId, b.Currency)
-                : new GenLine(loss, b.Account, -diff, desc, null, b.PartnerId, b.Currency));
+                ? new GenLine(b.Account, gain, diff, desc, null, b.PartnerId, b.Currency, LoanId: b.LoanId)
+                : new GenLine(loss, b.Account, -diff, desc, null, b.PartnerId, b.Currency, LoanId: b.LoanId));
         }
         return lines;
+    }
+
+    /// <summary>
+    /// Tách số dư ngoại tệ (theo TK, đối tượng, loại tiền) thành phần của từng khế ước vay để đánh giá tỷ giá riêng từng khế ước:
+    /// <list type="bullet">
+    /// <item>dòng sổ ghi khế ước → phần của khế ước đó;</item>
+    /// <item>số dư đầu kỳ nhập tay (không gắn khế ước) chia cho các khế ước khai dư nợ đầu kỳ cùng TK, bên cho vay, loại tiền theo nguyên tệ (VND theo tỷ lệ
+    /// nguyên tệ, phần lẻ làm tròn vào khế ước cuối) — chỉ khi tổng dư nợ đầu kỳ khai trên khế ước không vượt số dư đầu kỳ của TK;</item>
+    /// <item>phần còn lại không gắn khế ước giữ riêng; nếu phần đó chỉ còn VND (nguyên tệ = 0 — chênh lệch đánh giá các kỳ trước khi chưa tách khế ước) thì chia
+    /// cho các khế ước còn dư nguyên tệ theo nguyên tệ, để không vừa ghi lãi vừa ghi lỗ cho cùng một khoản.</item>
+    /// </list>
+    /// TK không có khế ước: một dòng như trước (LoanId = null).
+    /// </summary>
+    public static List<FxBalance> FxByLoan(IEnumerable<FxRow> rows, IReadOnlyList<LoanOpening> openings)
+    {
+        var result = new List<FxBalance>();
+        foreach (var g in rows.GroupBy(r => (r.Account, r.PartnerId, r.Currency)))
+        {
+            var (account, partner, currency) = g.Key;
+            var loans = new SortedDictionary<int, (decimal Fc, decimal Vnd)>();
+            void Add(int id, decimal fc, decimal vnd)
+            {
+                var x = loans.GetValueOrDefault(id);
+                loans[id] = (x.Fc + fc, x.Vnd + vnd);
+            }
+            foreach (var r in g.Where(r => r.LoanId is not null && !r.Opening)) Add(r.LoanId!.Value, r.Fc, r.Vnd);
+            var openFc = g.Where(r => r.Opening).Sum(r => r.Fc);
+            var openVnd = g.Where(r => r.Opening).Sum(r => r.Vnd);
+
+            // Dư nợ đầu kỳ khai trên khế ước là số dương; trên TK vay (dư Có) nguyên tệ là số âm.
+            var cands = openings.Where(o => o.Account == account && o.Currency == currency && o.Fc != 0 && (partner is null || o.LenderId == partner))
+                .OrderBy(o => o.LoanId).ToList();
+            var candFc = cands.Sum(o => -o.Fc);
+            if (cands.Count > 0 && openFc != 0 && Math.Sign(candFc) == Math.Sign(openFc) && Math.Abs(candFc) <= Math.Abs(openFc))
+            {
+                decimal restFc = openFc, restVnd = openVnd;
+                foreach (var o in cands)
+                {
+                    var fc = -o.Fc;
+                    var vnd = decimal.Round(openVnd * fc / openFc, 0, MidpointRounding.AwayFromZero);
+                    Add(o.LoanId, fc, vnd);
+                    restFc -= fc;
+                    restVnd -= vnd;
+                }
+                if (restFc == 0 && restVnd != 0)
+                {
+                    Add(cands[^1].LoanId, 0, restVnd);
+                    restVnd = 0;
+                }
+                (openFc, openVnd) = (restFc, restVnd);
+            }
+
+            var nullFc = openFc + g.Where(r => r.LoanId is null && !r.Opening).Sum(r => r.Fc);
+            var nullVnd = openVnd + g.Where(r => r.LoanId is null && !r.Opening).Sum(r => r.Vnd);
+            var live = loans.Where(x => x.Value.Fc != 0).ToList();
+            if (nullFc == 0 && nullVnd != 0 && live.Count > 0 && live.Select(x => Math.Sign(x.Value.Fc)).Distinct().Count() == 1)
+            {
+                var total = live.Sum(x => x.Value.Fc);
+                var left = nullVnd;
+                for (var i = 0; i < live.Count; i++)
+                {
+                    var share = i == live.Count - 1 ? left : decimal.Round(nullVnd * live[i].Value.Fc / total, 0, MidpointRounding.AwayFromZero);
+                    Add(live[i].Key, 0, share);
+                    left -= share;
+                }
+                nullVnd = 0;
+            }
+
+            foreach (var (id, x) in loans)
+                if (x.Fc != 0 || x.Vnd != 0) result.Add(new FxBalance(account, partner, currency, x.Fc, x.Vnd, id));
+            if (nullFc != 0 || nullVnd != 0) result.Add(new FxBalance(account, partner, currency, nullFc, nullVnd));
+        }
+        return result;
     }
 
     /// <summary>

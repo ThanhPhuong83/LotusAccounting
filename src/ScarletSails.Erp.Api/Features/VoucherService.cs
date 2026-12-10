@@ -165,8 +165,9 @@ public sealed class VoucherService(Db db)
             throw new ErpException(goldProblem);
         await EnsureRefsBelongToCompany(conn, tx, companyId, input.PartnerId, lines);
         await EnsureLineInvoicesUnique(conn, tx, companyId, id, lines);
-        // Khế ước ngoại tệ: giải ngân / trả gốc (dòng TK 341) ghi bằng đúng loại tiền khế ước để theo dõi dư nợ nguyên tệ.
-        var loanLines = lines.Where(l => l.LoanId is not null && (l.DebitAccount.StartsWith("341") || l.CreditAccount.StartsWith("341")))
+        // Khế ước ngoại tệ: giải ngân / trả gốc (dòng TK 341) ghi bằng đúng loại tiền khế ước để theo dõi dư nợ nguyên tệ. Chứng từ hệ thống (đánh giá
+        // lại tỷ giá cuối kỳ từng khế ước) ghi VNĐ, nguyên tệ = 0 nên không xét.
+        var loanLines = def.System ? [] : lines.Where(l => l.LoanId is not null && (l.DebitAccount.StartsWith("341") || l.CreditAccount.StartsWith("341")))
             .Select(l => l.LoanId!.Value).Distinct().ToArray();
         if (loanLines.Length > 0 && await conn.QueryFirstOrDefaultAsync<(string Code, string Currency)?>("""
                 select code, trim(currency) from loan_contracts where id = any(@loanLines) and trim(currency) <> 'VND' and trim(currency) <> @currency limit 1

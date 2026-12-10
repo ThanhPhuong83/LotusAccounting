@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-10 — Đánh giá tỷ giá khoản vay ngoại tệ theo từng khế ước
+- **Đánh giá tỷ giá cuối kỳ** tách số dư vay (TK 341) và lãi vay phải trả (TK 335) ngoại tệ theo từng khế ước: mỗi khế ước một dòng bút toán, diễn giải ghi mã
+  khế ước. Số dư đầu kỳ chưa ghi khế ước được chia theo dư nợ đầu kỳ khai trên từng khế ước.
+- **Báo cáo tiền vay**: khế ước ngoại tệ thêm cột **Đánh giá lại tỷ giá** (số đã ghi trong kỳ), **Dư nợ cuối kỳ ghi sổ** và **Chênh lệch chưa đánh giá** (so với
+  tỷ giá ngày cuối); tiền lãi đã ghi chi phí không còn lẫn chênh lệch tỷ giá; dòng "chưa ghi khế ước" tính đúng khi có khoản vay ngoại tệ.
+- **Lịch trả nợ vay** khế ước ngoại tệ thêm thẻ **Dư nợ ghi sổ** (VND) và phần chênh lệch chưa đánh giá theo tỷ giá ngày xem.
+
 ## 2026-12-10 — Nhập chi phí mua hàng từ Excel
 - Màn mới **Mua hàng → Nhập chi phí mua hàng từ Excel**: nhập hàng loạt chứng từ chi phí vận chuyển, bốc xếp, bảo hiểm… có hoá đơn riêng. Mỗi dòng là một
   khoản chi phí và hoá đơn mua / phiếu nhập kho được cộng chi phí (ghi số chứng từ hoặc số hoá đơn, nhiều số cách nhau dấu phẩy; ghi mã hàng để chỉ cộng vào

@@ -478,8 +478,12 @@ type LoanRow = {
   amount: number; interest_rate: number; start_date: string | null; end_date: string | null; opening: number; drawn: number; repaid: number;
   closing: number; interest: number; monthly_interest: number; days_to_maturity: number | null;
   status: 'active' | 'due_soon' | 'overdue' | 'settled' | 'unassigned';
-  /** Khế ước ngoại tệ: số theo nguyên tệ; VND cuối kỳ quy đổi tỷ giá ngày "đến", chênh lệch tỷ giá = phần chênh với sổ. */
+  /**
+   * Khế ước ngoại tệ: số theo nguyên tệ (_fc); VND đầu kỳ = giá trị ghi sổ của khế ước, revalued = đánh giá lại tỷ giá cuối kỳ đã ghi trong khoảng,
+   * book_closing = giá trị ghi sổ cuối kỳ, closing = quy đổi tỷ giá ngày "đến", fx_diff = chênh lệch chưa đánh giá (closing − book_closing).
+   */
   currency: string; closing_fc: number | null; drawn_fc: number | null; repaid_fc: number | null; rate: number | null; fx_diff: number;
+  revalued: number; book_closing: number;
 };
 const LOAN_STATUS: Record<LoanRow['status'], string> = {
   active: 'Đang vay', due_soon: 'Sắp đáo hạn (≤ 30 ngày)', overdue: 'Quá hạn', settled: 'Đã trả hết', unassigned: 'Chưa ghi khế ước',
@@ -503,9 +507,11 @@ export function LoanReportScreen() {
     { key: 'opening', title: 'Dư nợ đầu kỳ', type: 'money', width: 135, total: true },
     { key: 'drawn', title: 'Vay thêm', type: 'money', width: 125, total: true },
     { key: 'repaid', title: 'Trả gốc', type: 'money', width: 125, total: true },
+    { key: 'revalued', title: 'Đánh giá lại tỷ giá', type: 'money', width: 130, total: true },
+    { key: 'book_closing', title: 'Dư nợ cuối kỳ ghi sổ', type: 'money', width: 145, total: true },
     { key: 'closing', title: 'Dư nợ cuối kỳ (VND)', type: 'money', width: 145, total: true },
     { key: 'closing_fc', title: 'Dư nợ cuối kỳ (nguyên tệ)', type: 'money', decimals: 2, width: 160, value: (r) => r.closing_fc ?? null },
-    { key: 'fx_diff', title: 'Chênh lệch tỷ giá', type: 'money', width: 125, total: true },
+    { key: 'fx_diff', title: 'Chênh lệch chưa đánh giá', type: 'money', width: 135, total: true },
     { key: 'interest', title: 'Lãi đã ghi chi phí', type: 'money', width: 130, total: true },
     { key: 'monthly_interest', title: 'Lãi ước tính / tháng', type: 'money', width: 130, total: true },
     { key: 'end_date', title: 'Đáo hạn', type: 'date', width: 95 },
@@ -516,7 +522,10 @@ export function LoanReportScreen() {
     <ReportFrame screenKey="cash/loans" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}>
       <div className="report-head">
         <h2>BÁO CÁO TIỀN VAY</h2>
-        <div className="muted">Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · Theo khế ước ghi ở dòng hạch toán TK 341 / 635 · Bấm đúp xem sổ chi tiết TK vay</div>
+        <div className="muted">
+          Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · Theo khế ước ghi ở dòng hạch toán TK 341 / 635 · Khế ước ngoại tệ: dư nợ cuối kỳ quy đổi tỷ giá
+          ngày đến, chênh lệch chưa đánh giá = phần chưa ghi ở bước Đánh giá tỷ giá cuối kỳ · Bấm đúp xem sổ chi tiết TK vay
+        </div>
       </div>
       <DataGrid rows={data ?? []} columns={columns} rowKey={(r) => r.loan_id ?? 0} totalsOnTop loading={loading}
         onOpen={(r) => drillTo('gl/account-ledger', { account: r.account, from: params.from, to: params.to })}
