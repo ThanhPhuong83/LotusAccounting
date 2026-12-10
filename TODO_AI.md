@@ -29,8 +29,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [ ] ERP-GAPS (A1–A5): ~~A1 tỷ giá ghi sổ tính lại khi xoá / huỷ~~ (xong 09/12/2026, 072); ~~A2 CP về sau cho dòng FIFO đã trả lại một phần~~ (xong, 073);
       ~~A3 khấu trừ TTĐB nguyên liệu tự lên 01/TTĐB~~ (xong, 074); ~~A4 lãi chậm trả trên tiền lãi~~ (xong, 075); ~~A5 nhắc nợ 1388 / 136 / trả trước 331~~ (xong, 076).
       A5 còn: ~~mẫu thư riêng cho phải thu khác / nội bộ, mẫu thư trả trước tuỳ chỉnh được, đặt hạn giao hàng ngay trên phiếu chi / giấy báo nợ~~
-      (xong 10/12, 079); trả trước của khách (nhận trước 131 — nhắc mình giao hàng / xuất hoá đơn cho khách) chưa làm: là việc nội bộ, cần người dùng xác
-      nhận có cần thư / việc cần làm không.
+      (xong 10/12, 079); ~~trả trước của khách (nhận trước 131) chưa làm~~ (10/12, 088 — việc cần làm / email tóm tắt nội bộ, hạn riêng cho khách, đặt hạn từng khoản).
   - A4 còn: tiền lãi đến hạn lấy theo LỊCH (lãi dự kiến của kỳ), không theo lãi thực tế từng ngày; khoản trả lãi (kể cả trả lãi quá hạn / lãi chậm trả) trừ
     dần vào lãi theo lịch từ kỳ sớm nhất; ~~khế ước không có lịch (chỉ ngày đáo hạn) chưa tính~~ (xong 10/12: kỳ trả lãi theo ngày trả lãi hằng tháng, kỳ cuối
     ngày đáo hạn; không khai ngày trả lãi thì cả lãi đến hạn khi đáo hạn — lãi kỳ tính trên dư nợ thực tế; dự báo dòng tiền có tiền lãi các kỳ này — kỳ tới tính trên dư nợ hiện tại); kỳ có hạn trước ngày dùng phần mềm coi như đã trả lãi; trả lãi

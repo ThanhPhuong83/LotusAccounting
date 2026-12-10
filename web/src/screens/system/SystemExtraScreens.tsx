@@ -18,6 +18,8 @@ export type CompanySettings = {
   prepay_days?: number;
   /** Tỷ lệ tối thiểu (%) TNDN tạm nộp 4 quý so với số quyết toán năm (mặc định 80). */
   cit_prepay_min_percent?: number;
+  /** Số ngày phải giao hàng / xuất hoá đơn cho khoản khách trả trước (dư Có 131). */
+  customer_prepay_days?: number;
   /** Hạn mức tổng dung lượng tệp đính kèm của đơn vị (MB); null = không giới hạn. */
   attachment_quota_mb?: number | null;
 };
@@ -134,6 +136,12 @@ export function CompanySettingsScreen() {
             <span className="muted small span2" style={{ alignSelf: 'end' }}>
               Số đã trả trước (dư Nợ TK 331) chưa trừ vào hoá đơn, chứng từ trả tiền chưa đặt hạn riêng (đặt ở chi tiết Tuổi nợ phải trả): quá hạn thì báo ở
               Việc cần làm và gửi thư nhắc nhà cung cấp.
+            </span>
+            <label className="fld"><span>Hạn giao hàng / xuất hoá đơn cho khoản khách trả trước (ngày kể từ ngày thu)</span>
+              <MoneyInput value={s.customer_prepay_days ?? 30} decimals={0} disabled={!canEdit} onChange={(v) => set({ customer_prepay_days: Math.min(365, Math.max(1, Math.round(v ?? 30))) })} /></label>
+            <span className="muted small span2" style={{ alignSelf: 'end' }}>
+              Số khách đã trả trước (dư Có TK 131) chưa trừ vào hoá đơn bán, chứng từ thu chưa đặt hạn riêng: quá hạn thì báo ở Việc cần làm / email tóm tắt
+              (nhắc nội bộ, không gửi thư cho khách). Dịch vụ thu tiền trước phải lập hoá đơn khi thu tiền.
             </span>
           </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Tệp đính kèm</div>

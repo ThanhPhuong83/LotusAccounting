@@ -55,8 +55,8 @@ public static class PayableEndpoints
             return Results.Ok(new { account = acc, due_by = until, rows, advances });
         }).RequirePerm(Perm.VoucherView);
 
-        // Hạn nhà cung cấp giao hàng / xuất hoá đơn cho khoản trả trước (chứng từ trả tiền ghi Nợ 331), không cần sửa chứng từ đã ghi sổ.
-        // Trống = về hạn mặc định (ngày trả + số ngày trả trước của đơn vị).
+        // Hạn giao hàng / xuất hoá đơn cho khoản trả trước (chứng từ trả tiền ghi Nợ 331) hoặc khách trả trước (chứng từ thu ghi Có 131), không cần sửa
+        // chứng từ đã ghi sổ. Trống = về hạn mặc định (ngày trả + số ngày trả trước / khách trả trước của đơn vị).
         g.MapPost("/prepayment-due", async (HttpContext ctx, Db db, AdvanceDueInput i) =>
         {
             var companyId = ctx.CompanyId();
@@ -64,9 +64,9 @@ public static class PayableEndpoints
             var v = await conn.QuerySingleOrDefaultAsync<(DateTime Date, string Type, string No)?>("""
                 select v.voucher_date::timestamp, v.voucher_type, v.voucher_no from vouchers v
                 where v.id = @VoucherId and v.company_id = @companyId
-                  and exists(select 1 from voucher_lines l where l.voucher_id = v.id and l.debit_account like '331%')
+                  and exists(select 1 from voucher_lines l where l.voucher_id = v.id and (l.debit_account like '331%' or l.credit_account like '131%'))
                 """, new { i.VoucherId, companyId })
-                ?? throw new ErpException("Không tìm thấy chứng từ trả trước (có dòng Nợ TK 331).", 404);
+                ?? throw new ErpException("Không tìm thấy chứng từ trả trước (có dòng Nợ TK 331 hoặc Có TK 131).", 404);
             if (TradeTypes.IsTrade(v.Type)) throw new ErpException("Chứng từ mua, bán, kho — đổi hạn ở màn chứng từ đó.");
             if (i.DueDate is DateTime d && d.Date < v.Date.Date) throw new ErpException("Hạn giao hàng / xuất hoá đơn không được trước ngày trả tiền.");
             await conn.ExecuteAsync("update vouchers set due_date = @due::date, updated_by = @userId, updated_at = now() where id = @VoucherId",

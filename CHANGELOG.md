@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Nhắc khoản khách đã trả trước
+- **Việc cần làm** (và email tóm tắt buổi sáng) báo khách hàng đã trả trước quá hạn mà chưa được giao hàng / xuất hoá đơn. Hạn mặc định đặt ở Hệ thống ›
+  Tuỳ chọn (30 ngày), đặt hạn riêng từng khoản ở chi tiết Tuổi nợ phải thu.
+
 ## 2026-12-10 — TNDN tạm nộp tối thiểu 80%
 - **Theo dõi nộp thuế**: nếu tổng tạm nộp TNDN 4 quý thấp hơn 80% số phải nộp theo quyết toán năm, phần thiếu được tách riêng với hạn như tạm nộp
   quý 4 (30/01) và tính tiền chậm nộp từ đó; phần quyết toán còn lại vẫn hạn 31/03. Tỷ lệ đổi được ở Hệ thống › Tuỳ chọn; tờ khai quyết toán 03/TNDN

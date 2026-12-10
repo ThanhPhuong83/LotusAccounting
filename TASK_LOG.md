@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Nhắc khoản khách trả trước (dư Có 131)
+- Người dùng giao tự quyết: nhắc NỘI BỘ (Việc cần làm + email tóm tắt buổi sáng — dùng chung danh sách việc), không gửi thư cho khách.
+- 088: `company_settings.customer_prepay_days` (mặc định 30) — `CompanySettings.PrepayDaysFor(account)` (131 → hạn khách trả trước, còn lại → trả trước
+  NCC) dùng ở `DebtEndpoints.AgingAsync` (chi tiết nhận trước theo chứng từ thu, gán lần thu mới nhất trước) và `prepay_days` của /reports/debt-aging.
+  Việc cần làm `customer-prepay-overdue` (nhắc dịch vụ thu tiền trước phải lập hoá đơn khi thu). `/ap/prepayment-due` nhận cả chứng từ thu có Có 131.
+- Web: Tuỳ chọn đơn vị thêm ô số ngày; chi tiết tuổi nợ phải thu hiện bảng "Khách đã trả trước chưa giao hàng / xuất hoá đơn" + Đặt hạn.
+- Kiểm thử: t122 (mới); hồi quy t020, t061, t063, t068, t069, t090, t102, t107, t112; `npx tsc -b`.
+
 ## 2026-12-10 — Claude — TNDN tạm nộp tối thiểu 80% (tiền chậm nộp phần thiếu)
 - Người dùng giao tự quyết: áp quy định hiện hành (NĐ 126/2020 sửa bởi NĐ 91/2022) — tổng tạm nộp 4 quý ≥ 80% số quyết toán năm; phần thiếu tính
   tiền chậm nộp từ ngày tiếp theo hạn tạm nộp quý 4 (30/01) đến ngày liền kề trước ngày nộp.

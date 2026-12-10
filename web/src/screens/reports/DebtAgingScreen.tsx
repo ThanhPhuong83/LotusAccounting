@@ -156,7 +156,7 @@ function AgingDetail({ account, date, row, onClose }: { account: string; date: s
 
   return (
     <Dialog title={<>Hoá đơn còn nợ — {row.partner_code} · {row.partner_name}</>} onClose={onClose} width={1000}>
-      <div style={{ height: payable && prepaid.length > 0 ? 300 : 420 }}>
+      <div style={{ height: prepaid.length > 0 ? 300 : 420 }}>
         <DataGrid
           rows={docs ?? []}
           columns={columns}
@@ -169,17 +169,17 @@ function AgingDetail({ account, date, row, onClose }: { account: string; date: s
           emptyText="Không còn hoá đơn nợ"
         />
       </div>
-      {Number(row.advance) > 0 && !(payable && prepaid.length > 0) && (
+      {Number(row.advance) > 0 && prepaid.length === 0 && (
         <div className="muted small pad">Số {payable ? 'trả' : 'nhận'} trước chưa trừ vào hoá đơn: <b>{fmtMoney(row.advance)}</b></div>
       )}
-      {payable && prepaid.length > 0 && (
+      {prepaid.length > 0 && (
         <>
           <div className="small pad" style={{ paddingBottom: 0 }}>
-            <b>Đã trả trước chưa nhận hoá đơn: {fmtMoney(prepaid.reduce((s, d) => s + Number(d.amount), 0))}</b>
-            <span className="muted"> — gán cho lần trả tiền mới nhất trước; hạn giao hàng / hoá đơn mặc định ngày trả + {res?.prepay_days} ngày (Tuỳ chọn đơn vị)</span>
+            <b>{payable ? 'Đã trả trước chưa nhận hoá đơn' : 'Khách đã trả trước chưa giao hàng / xuất hoá đơn'}: {fmtMoney(prepaid.reduce((s, d) => s + Number(d.amount), 0))}</b>
+            <span className="muted"> — gán cho lần {payable ? 'trả' : 'thu'} tiền mới nhất trước; hạn giao hàng / hoá đơn mặc định ngày {payable ? 'trả' : 'thu'} + {res?.prepay_days} ngày (Tuỳ chọn đơn vị)</span>
           </div>
           <table className="plain-table">
-            <thead><tr><th>Chứng từ trả tiền</th><th>Ngày trả</th><th>Hạn giao hàng / hoá đơn</th><th className="num">Số trả trước</th><th className="num">Quá hạn (ngày)</th><th /></tr></thead>
+            <thead><tr><th>Chứng từ {payable ? 'trả' : 'thu'} tiền</th><th>Ngày {payable ? 'trả' : 'thu'}</th><th>Hạn giao hàng / hoá đơn</th><th className="num">Số trả trước</th><th className="num">Quá hạn (ngày)</th><th /></tr></thead>
             <tbody>{prepaid.map((d) => (
               <tr key={`${d.kind}-${d.voucher_id ?? d.doc_no}`} className={d.days_overdue > 0 ? 'row-overdue' : undefined}>
                 <td>{d.voucher_id ? <span className="link" onClick={() => printVoucher(d.voucher_id!)}>{d.doc_no}</span> : d.doc_no}</td>
@@ -195,13 +195,13 @@ function AgingDetail({ account, date, row, onClose }: { account: string; date: s
           </table>
         </>
       )}
-      {due && <PrepayDueDialog doc={due} defaultDays={res?.prepay_days ?? 30} onClose={() => setDue(null)} onDone={() => { setDue(null); setRev(rev + 1); }} />}
+      {due && <PrepayDueDialog doc={due} payable={payable} defaultDays={res?.prepay_days ?? 30} onClose={() => setDue(null)} onDone={() => { setDue(null); setRev(rev + 1); }} />}
     </Dialog>
   );
 }
 
-/** Hạn nhà cung cấp giao hàng / xuất hoá đơn cho một khoản trả trước — đổi cách tính quá hạn, nhắc; không sửa bút toán. */
-function PrepayDueDialog({ doc, defaultDays, onClose, onDone }: { doc: PrepaidDoc; defaultDays: number; onClose: () => void; onDone: () => void }) {
+/** Hạn giao hàng / xuất hoá đơn cho một khoản trả trước (NCC) / khách trả trước — đổi cách tính quá hạn, nhắc; không sửa bút toán. */
+function PrepayDueDialog({ doc, payable, defaultDays, onClose, onDone }: { doc: PrepaidDoc; payable: boolean; defaultDays: number; onClose: () => void; onDone: () => void }) {
   const [due, setDue] = useState<string | null>(doc.due_date.slice(0, 10));
   const [err, setErr] = useState('');
   async function save(value: string | null) {
@@ -219,10 +219,12 @@ function PrepayDueDialog({ doc, defaultDays, onClose, onDone }: { doc: PrepaidDo
         <button className="btn" onClick={() => save(null)} disabled={!doc.due_set}>Về mặc định ({defaultDays} ngày)</button>
         <button className="btn btn-primary" disabled={!due} onClick={() => save(due)}>Lưu</button></>}>
       <div className="form-grid">
-        <label className="fld"><span>Ngày trả tiền</span><div className="inp inp-static">{fmtDate(doc.doc_date)}</div></label>
+        <label className="fld"><span>Ngày {payable ? 'trả' : 'thu'} tiền</span><div className="inp inp-static">{fmtDate(doc.doc_date)}</div></label>
         <label className="fld"><span>Hạn giao hàng / hoá đơn</span><DateInput value={due} onChange={setDue} /></label>
       </div>
-      <p className="muted small">Số trả trước chưa nhận hoá đơn {fmtMoney(doc.amount)}. Quá hạn thì nhắc ở việc cần làm và thư nhắc nhà cung cấp.</p>
+      <p className="muted small">{payable
+        ? <>Số trả trước chưa nhận hoá đơn {fmtMoney(doc.amount)}. Quá hạn thì nhắc ở việc cần làm và thư nhắc nhà cung cấp.</>
+        : <>Khách đã trả trước {fmtMoney(doc.amount)} chưa trừ vào hoá đơn bán. Quá hạn thì nhắc ở việc cần làm (không gửi thư cho khách).</>}</p>
     </Dialog>
   );
 }

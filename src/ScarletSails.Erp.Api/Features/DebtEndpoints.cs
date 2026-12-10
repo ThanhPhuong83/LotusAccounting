@@ -121,12 +121,10 @@ public static class DebtEndpoints
                         p.PartnerId, p.PartnerCode, p.PartnerName, d.Kind, d.VoucherId, d.VoucherType, d.DocNo, d.DocDate, d.DueDate, d.DueSet, d.Amount, d.DaysOverdue,
                     }))
                     : null,
-                prepay_days = await PrepayDaysAsync(conn, ctx.CompanyId()),
+                prepay_days = (await SystemExtraEndpoints.SettingsAsync(conn, ctx.CompanyId())).PrepayDaysFor(account),
             });
         }).RequirePerm(Perm.ReportView);
     }
-
-    private static async Task<int> PrepayDaysAsync(IDbConnection conn, int companyId) => (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).PrepayDays;
 
     public sealed record AgingPartner(int PartnerId, string PartnerCode, string PartnerName, string? Email, decimal Balance, decimal Advance, decimal[] ByBucket,
         int MaxDaysOverdue, DateTime? OldestDue, List<DebtOpenDoc> Docs, List<DebtOpenDoc> AllDocs, List<DebtPrepaid>? Prepaid = null)
@@ -231,7 +229,7 @@ public static class DebtEndpoints
             List<DebtPrepaid> prepaid = [];
             if (advance > 0)
             {
-                prepayDays ??= (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).PrepayDays;
+                prepayDays ??= (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).PrepayDaysFor(account);
                 prepaid = DebtAging.Prepaid(mine.Where(l => l.Net < 0)
                         .Select(l => new DebtPayment(l.VoucherId, l.VoucherType, l.VoucherNo, l.VoucherDate, l.DueDate, payLeft.GetValueOrDefault(l.VoucherId))),
                     advance, start, prepayDays.Value, asOf);

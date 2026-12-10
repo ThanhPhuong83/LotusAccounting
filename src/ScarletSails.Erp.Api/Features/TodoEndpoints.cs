@@ -117,6 +117,21 @@ public static class TodoEndpoints
             }
         });
 
+        await Try("customer-prepay-overdue", async () =>
+        {
+            // Khách đã trả trước (dư Có 131) quá hạn mà mình chưa giao hàng / xuất hoá đơn — nhắc nội bộ (không gửi thư cho khách).
+            var late = (await DebtEndpoints.AgingAsync(conn, companyId, "131", today, null)).Partners
+                .Select(p => (P: p, Docs: p.PrepaidOverdue)).Where(x => x.Docs.Count > 0).ToList();
+            if (late.Count > 0)
+            {
+                var amount = late.Sum(x => x.Docs.Sum(d => d.Amount));
+                var top = late.MaxBy(x => x.Docs.Sum(d => d.Amount));
+                items.Add(new("customer-prepay-overdue", "warn", $"{late.Count} khách hàng đã trả trước nhưng chưa được giao hàng / xuất hoá đơn quá hạn",
+                    $"Tổng {Money(amount)} đ — nhiều nhất {top.P.PartnerName} ({Money(top.Docs.Sum(d => d.Amount))} đ, quá {top.Docs.Max(d => d.DaysOverdue)} ngày). "
+                    + "Dịch vụ thu tiền trước phải lập hoá đơn ngay khi thu tiền. Đặt hạn riêng ở chi tiết Tuổi nợ phải thu.", late.Count, amount, "ar/aging"));
+            }
+        });
+
         await Try("ap-due", async () =>
         {
             var aging = await DebtEndpoints.AgingAsync(conn, companyId, "331", today, null);
