@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-10 — Kế hoạch theo khoản mục phí
+- **Kế hoạch, ngân sách** lập được theo khoản mục phí và so sánh thực hiện (gồm khoản mục con); vào thẳng từ phân hệ Tổng hợp › Kế hoạch.
+
 ## 2026-12-10 — Quản trị phí theo khoản mục phí
 - Danh mục **Khoản mục phí** (nhiều cấp); chọn khoản mục phí ở dòng chi phí của phiếu thu / chi / phiếu kế toán (và nhập Excel); báo cáo **Chi phí theo
   khoản mục phí** theo từng tháng.

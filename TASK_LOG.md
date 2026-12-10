@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Kế hoạch / ngân sách theo khoản mục phí
+- Ngân sách cấp đơn vị đã có (budgets / budget_lines theo TK × tháng, vụ việc tuỳ chọn). 097: `budget_lines.expense_item_id`; lưu / đọc / trùng theo
+  (TK, vụ việc, khoản mục); so sánh thực hiện lọc khoản mục (gồm khoản mục con). Web: cột Khoản mục phí ở lập ngân sách / so sánh; Tổng hợp › nhóm
+  "Kế hoạch" (Kế hoạch, ngân sách; So sánh kế hoạch – thực hiện) — cùng màn với phân hệ Dự án.
+- Kiểm thử: t131 thêm bước kế hoạch theo khoản mục phí (clean xoá ngân sách, chỉ bỏ tệp trạng thái khi đã xoá đơn vị); `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Quản trị phí: khoản mục phí
 - 096: `expense_items` (cây, chặn vòng), `voucher_lines.expense_item_id`, `ledger_entries.expense_item_id` (WriteLedger chép từ dòng). `VoucherLineInput` /
   `NormalizedLine.ExpenseItemId`; kiểm thuộc đơn vị; bút toán huỷ giữ khoản mục; nhập Excel chứng từ cột "Mã khoản mục phí" (cột cuối).

@@ -157,9 +157,9 @@ export function ProjectSummaryScreen() {
 // ================================================================ Ngân sách
 
 type BudgetHead = { id: number; year: number; name: string; is_active: boolean; note: string | null; line_count: number; total_cost: number; total_income: number };
-type BLine = { account: string | null; job_id: number | null; label: string; months: (number | null)[] };
+type BLine = { account: string | null; job_id: number | null; expense_item_id: number | null; label: string; months: (number | null)[] };
 const MONTHS = Array.from({ length: 12 }, (_, i) => i);
-const emptyLine = (): BLine => ({ account: null, job_id: null, label: '', months: MONTHS.map(() => 0) });
+const emptyLine = (): BLine => ({ account: null, job_id: null, expense_item_id: null, label: '', months: MONTHS.map(() => 0) });
 
 export function BudgetScreen() {
   const [rows, setRows] = useState<BudgetHead[]>([]);
@@ -235,12 +235,16 @@ function BudgetEditor({ id, onClose, onSaved }: { id: number | null; onClose: ()
     () => accounts.filter((a) => a.is_active && /^[5-8]/.test(a.code) && !a.code.startsWith('911')).map((a) => ({ value: a.code, code: a.code, label: a.name })),
     [accounts]);
   const jobOpts = useMemo<ComboOption[]>(() => jobs.map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
+  const [items, setItems] = useState<ComboOption[]>([]);
+  useEffect(() => {
+    get<{ id: number; code: string; name: string }[]>('/expense-items').then((r) => setItems(r.map((e) => ({ value: String(e.id), code: e.code, label: e.name }))), () => setItems([]));
+  }, []);
 
   useEffect(() => {
     if (id === null) return;
-    get<{ header: BudgetHead; lines: { account: string; job_id: number | null; label: string | null; months: number[] }[] }>(`/budgets/${id}`).then((d) => {
+    get<{ header: BudgetHead; lines: { account: string; job_id: number | null; expense_item_id: number | null; label: string | null; months: number[] }[] }>(`/budgets/${id}`).then((d) => {
       setHead({ year: d.header.year, name: d.header.name, is_active: d.header.is_active, note: d.header.note ?? '' });
-      setLines(d.lines.map((l) => ({ account: l.account, job_id: l.job_id, label: l.label ?? '', months: l.months.map(Number) })));
+      setLines(d.lines.map((l) => ({ account: l.account, job_id: l.job_id, expense_item_id: l.expense_item_id ?? null, label: l.label ?? '', months: l.months.map(Number) })));
     }, (e) => setErr(errorText(e)));
   }, [id]);
 
@@ -268,7 +272,7 @@ function BudgetEditor({ id, onClose, onSaved }: { id: number | null; onClose: ()
     setErr('');
     const clean = lines.filter((l) => l.account || l.months.some((m) => m));
     if (clean.some((l) => !l.account)) return setErr('Có dòng chưa chọn tài khoản.');
-    const body = { ...head, note: head.note || null, lines: clean.map((l) => ({ account: l.account, job_id: l.job_id, label: l.label || null, months: l.months.map((m) => m ?? 0) })) };
+    const body = { ...head, note: head.note || null, lines: clean.map((l) => ({ account: l.account, job_id: l.job_id, expense_item_id: l.expense_item_id, label: l.label || null, months: l.months.map((m) => m ?? 0) })) };
     setBusy(true);
     try {
       const r = id === null ? await post<{ id: number }>('/budgets', body) : await put<{ id: number }>(`/budgets/${id}`, body);
@@ -302,7 +306,7 @@ function BudgetEditor({ id, onClose, onSaved }: { id: number | null; onClose: ()
         <table className="plain-table">
           <thead>
             <tr>
-              <th className="bg-acc">Tài khoản</th><th className="bg-job">Vụ việc</th><th className="bg-label">Diễn giải</th>
+              <th className="bg-acc">Tài khoản</th><th className="bg-job">Vụ việc</th>{items.length > 0 && <th className="bg-job">Khoản mục phí</th>}<th className="bg-label">Diễn giải</th>
               {MONTHS.map((m) => <th key={m} className="r">T{m + 1}</th>)}<th className="r">Cả năm</th><th />
             </tr>
           </thead>
@@ -311,6 +315,7 @@ function BudgetEditor({ id, onClose, onSaved }: { id: number | null; onClose: ()
               <tr key={i}>
                 <td className="bg-acc"><Combo value={l.account} options={accOpts} onChange={(v) => setLine(i, { account: v })} showValue placeholder="TK" dropdownWidth={360} /></td>
                 <td className="bg-job"><Combo value={l.job_id ? String(l.job_id) : null} options={jobOpts} onChange={(v) => setLine(i, { job_id: v ? Number(v) : null })} showValue allowClear placeholder="—" dropdownWidth={320} /></td>
+                {items.length > 0 && <td className="bg-job"><Combo value={l.expense_item_id ? String(l.expense_item_id) : null} options={items} onChange={(v) => setLine(i, { expense_item_id: v ? Number(v) : null })} showValue allowClear placeholder="—" dropdownWidth={320} /></td>}
                 <td className="bg-label"><input className="inp" value={l.label} onChange={(e) => setLine(i, { label: e.target.value })} /></td>
                 {MONTHS.map((m) => <td key={m} className="bg-m"><MoneyInput value={l.months[m]} onChange={(v) => setMonth(i, m, v)} /></td>)}
                 <td className="r b">{fmtMoney(l.months.reduce<number>((s, v) => s + (v ?? 0), 0))}</td>
@@ -323,7 +328,7 @@ function BudgetEditor({ id, onClose, onSaved }: { id: number | null; onClose: ()
             ))}
           </tbody>
           <tfoot>
-            <tr><td colSpan={3} className="b">Tổng chi (không gồm TK loại 5, 7)</td>{MONTHS.map((m) => <td key={m} className="r b">{fmtMoney(colTotal(m))}</td>)}<td className="r b">{fmtMoney(MONTHS.reduce((s, m) => s + colTotal(m), 0))}</td><td /></tr>
+            <tr><td colSpan={items.length > 0 ? 4 : 3} className="b">Tổng chi (không gồm TK loại 5, 7)</td>{MONTHS.map((m) => <td key={m} className="r b">{fmtMoney(colTotal(m))}</td>)}<td className="r b">{fmtMoney(MONTHS.reduce((s, m) => s + colTotal(m), 0))}</td><td /></tr>
           </tfoot>
         </table>
       </div>
@@ -335,7 +340,7 @@ function BudgetEditor({ id, onClose, onSaved }: { id: number | null; onClose: ()
 // ================================================================ So sánh ngân sách – thực hiện
 
 type CompareRow = {
-  account: string; account_name: string | null; label: string | null; job_code: string | null; income: boolean;
+  account: string; account_name: string | null; label: string | null; job_code: string | null; expense_item_code?: string | null; income: boolean;
   budget: number; actual: number; diff: number; rate: number | null; favorable: boolean; budget_months: number[]; actual_months: number[];
 };
 
@@ -364,6 +369,7 @@ export function BudgetCompareScreen() {
     { key: 'account', title: 'TK', width: 70 },
     { key: 'label', title: 'Chỉ tiêu', width: 240, render: (r) => <>{r.label}{r.income && <span className="badge badge-ok pj-tag">thu</span>}</> },
     { key: 'job_code', title: 'Vụ việc', width: 90 },
+    { key: 'expense_item_code', title: 'Khoản mục phí', width: 110 },
     { key: 'budget', title: 'Ngân sách', type: 'money', width: 140 },
     { key: 'actual', title: 'Thực hiện', type: 'money', width: 140 },
     { key: 'diff', title: 'Chênh lệch', type: 'money', width: 140, cellClass: (r) => (r.favorable ? 'text-ok' : 'text-err') },
@@ -394,7 +400,7 @@ export function BudgetCompareScreen() {
         <button className="btn" disabled={!data} onClick={exportMonthly}><FileSpreadsheet size={14} /> Excel theo tháng</button>
       </div>
       <div className="split-fill">
-        <DataGrid rows={data?.rows ?? []} columns={columns} rowKey={(r) => `${r.account}-${r.job_code}`} loading={loading}
+        <DataGrid rows={data?.rows ?? []} columns={columns} rowKey={(r) => `${r.account}-${r.job_code}-${r.expense_item_code}`} loading={loading}
           storageKey="budget-compare" exportName={`So sanh ngan sach ${data?.year ?? ''} T${m1}-T${m2}`}
           emptyText={budgets.length ? 'Ngân sách chưa có dòng' : 'Chưa có ngân sách — lập ở màn Ngân sách'} />
       </div>

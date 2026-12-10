@@ -5,7 +5,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record BudgetLineInput(string Account, int? JobId, string? Label, decimal[] Months);
+public sealed record BudgetLineInput(string Account, int? JobId, string? Label, decimal[] Months, int? ExpenseItemId = null);
 public sealed record BudgetInput(int Year, string Name, bool IsActive, string? Note, List<BudgetLineInput> Lines);
 
 /// <summary>Dự án (vụ việc có hợp đồng, khách hàng) và ngân sách — thực hiện lấy từ sổ cái theo TK và vụ việc.</summary>
@@ -175,11 +175,11 @@ public static class ProjectBudgetEndpoints
             var head = await conn.QuerySingleOrDefaultAsync("select id, year, name, is_active, note from budgets where id = @id and company_id = @companyId",
                 new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy ngân sách.", 404);
             var lines = (await conn.QueryAsync<BudgetRow>("""
-                select l.account as "Account", l.job_id as "JobId", l.label as "Label",
+                select l.account as "Account", l.job_id as "JobId", l.label as "Label", l.expense_item_id as "ExpenseItemId",
                        l.m1 as "M1", l.m2 as "M2", l.m3 as "M3", l.m4 as "M4", l.m5 as "M5", l.m6 as "M6",
                        l.m7 as "M7", l.m8 as "M8", l.m9 as "M9", l.m10 as "M10", l.m11 as "M11", l.m12 as "M12"
                 from budget_lines l where l.budget_id = @id order by l.line_no
-                """, new { id })).Select(r => new { account = r.Account, job_id = r.JobId, label = r.Label, months = r.Months });
+                """, new { id })).Select(r => new { account = r.Account, job_id = r.JobId, label = r.Label, expense_item_id = r.ExpenseItemId, months = r.Months });
             return Results.Ok(new { header = head, lines });
         }).RequirePerm(Perm.ReportView);
 
@@ -228,27 +228,37 @@ public static class ProjectBudgetEndpoints
                 ?? throw new ErpException("Không tìm thấy ngân sách.", 404);
             var lines = (await conn.QueryAsync<BudgetRow>("""
                 select l.account as "Account", l.job_id as "JobId", l.label as "Label", j.code as "JobCode", a.name as "AccountName",
+                       l.expense_item_id as "ExpenseItemId", (select ei.code from expense_items ei where ei.id = l.expense_item_id) as "ExpenseItemCode",
                        l.m1 as "M1", l.m2 as "M2", l.m3 as "M3", l.m4 as "M4", l.m5 as "M5", l.m6 as "M6",
                        l.m7 as "M7", l.m8 as "M8", l.m9 as "M9", l.m10 as "M10", l.m11 as "M11", l.m12 as "M12"
                 from budget_lines l left join jobs j on j.id = l.job_id
                 left join accounts a on a.company_id = @companyId and a.code = l.account
                 where l.budget_id = @id order by l.line_no
                 """, new { id, companyId })).ToList();
-            var actual = (await conn.QueryAsync<(string Account, int? JobId, int Month, decimal D, decimal C)>("""
-                select account, job_id, extract(month from posting_date)::int, sum(debit), sum(credit) from ledger_entries
+            var actual = (await conn.QueryAsync<(string Account, int? JobId, int? ItemId, int Month, decimal D, decimal C)>("""
+                select account, job_id, expense_item_id, extract(month from posting_date)::int, sum(debit), sum(credit) from ledger_entries
                 where company_id = @companyId and extract(year from posting_date) = @year and voucher_type not in ('KC', 'GT')
-                group by account, job_id, 3
+                group by account, job_id, expense_item_id, 4
                 """, new { companyId, year })).ToList();
+            // Khoản mục phí của dòng ngân sách gồm cả khoản mục con.
+            var parentOf = (await conn.QueryAsync<(int Id, int? Parent)>("select id, parent_id from expense_items where company_id = @companyId", new { companyId }))
+                .ToDictionary(x => x.Id, x => x.Parent);
+            bool Under(int? item, int root)
+            {
+                for (int? c = item, d = 0; c is int x && d < 20; c = parentOf.GetValueOrDefault(x), d++) if (x == root) return true;
+                return false;
+            }
             var rows = lines.Select(l =>
             {
                 var monthsActual = new decimal[12];
-                foreach (var a in actual.Where(a => a.Account.StartsWith(l.Account) && (l.JobId is null || a.JobId == l.JobId)))
+                foreach (var a in actual.Where(a => a.Account.StartsWith(l.Account) && (l.JobId is null || a.JobId == l.JobId)
+                                                    && (l.ExpenseItemId is not int ei || Under(a.ItemId, ei))))
                     monthsActual[a.Month - 1] += BudgetRules.Actual(l.Account, a.D, a.C);
                 var plan = l.Months.Skip(m1 - 1).Take(m2 - m1 + 1).Sum();
                 var act = monthsActual.Skip(m1 - 1).Take(m2 - m1 + 1).Sum();
                 return new
                 {
-                    account = l.Account, account_name = l.AccountName, label = l.Label ?? l.AccountName, job_code = l.JobCode,
+                    account = l.Account, account_name = l.AccountName, label = l.Label ?? l.AccountName, job_code = l.JobCode, expense_item_code = l.ExpenseItemCode,
                     income = BudgetRules.IsIncome(l.Account), budget = plan, actual = act, diff = act - plan,
                     rate = BudgetRules.Rate(plan, act), favorable = BudgetRules.Favorable(l.Account, plan, act),
                     budget_months = l.Months, actual_months = monthsActual,
@@ -268,8 +278,8 @@ public static class ProjectBudgetEndpoints
         if (lines.Count > 2000) throw new ErpException("Tối đa 2.000 dòng.");
         if (lines.Any(l => l.Months is null || l.Months.Length != 12)) throw new ErpException("Mỗi dòng phải có đủ 12 tháng.");
         if (lines.Any(l => l.Months.Any(m => decimal.Round(m, 0) != m))) throw new ErpException("Số tiền VND không có số lẻ.");
-        var dup = lines.GroupBy(l => (l.Account.Trim(), l.JobId)).FirstOrDefault(x => x.Count() > 1);
-        if (dup is not null) throw new ErpException($"TK {dup.Key.Item1} bị nhập trùng (cùng vụ việc) — gộp thành một dòng.");
+        var dup = lines.GroupBy(l => (l.Account.Trim(), l.JobId, l.ExpenseItemId)).FirstOrDefault(x => x.Count() > 1);
+        if (dup is not null) throw new ErpException($"TK {dup.Key.Item1} bị nhập trùng (cùng vụ việc, khoản mục phí) — gộp thành một dòng.");
 
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
@@ -279,6 +289,9 @@ public static class ProjectBudgetEndpoints
         var jobIds = lines.Where(l => l.JobId is not null).Select(l => l.JobId!.Value).Distinct().ToArray();
         if (jobIds.Length > 0 && await conn.ExecuteScalarAsync<int>("select count(*) from jobs where company_id = @companyId and id = any(@jobIds)", new { companyId, jobIds }, tx) != jobIds.Length)
             throw new ErpException("Có vụ việc không thuộc đơn vị đang làm việc.");
+        var itemIds = lines.Select(l => l.ExpenseItemId).OfType<int>().Distinct().ToArray();
+        if (itemIds.Length > 0 && await conn.ExecuteScalarAsync<int>("select count(*) from expense_items where company_id = @companyId and id = any(@itemIds)", new { companyId, itemIds }, tx) != itemIds.Length)
+            throw new ErpException("Có khoản mục phí không thuộc đơn vị đang làm việc.");
         if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from budgets where company_id = @companyId and year = @Year and name = @name and id <> coalesce(@id, 0))",
                 new { companyId, input.Year, name = input.Name.Trim(), id }, tx))
             throw new ErpException($"Năm {input.Year} đã có ngân sách tên \"{input.Name.Trim()}\".", 409);
@@ -302,9 +315,9 @@ public static class ProjectBudgetEndpoints
         {
             var m = l.Months;
             await conn.ExecuteAsync("""
-                insert into budget_lines(budget_id, line_no, account, job_id, label, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12)
-                values (@id, @no, @account, @JobId, @Label, @a1, @a2, @a3, @a4, @a5, @a6, @a7, @a8, @a9, @a10, @a11, @a12)
-                """, new { id, no = ++no, account = l.Account.Trim(), l.JobId, Label = string.IsNullOrWhiteSpace(l.Label) ? null : l.Label.Trim(),
+                insert into budget_lines(budget_id, line_no, account, job_id, label, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, expense_item_id)
+                values (@id, @no, @account, @JobId, @Label, @a1, @a2, @a3, @a4, @a5, @a6, @a7, @a8, @a9, @a10, @a11, @a12, @ExpenseItemId)
+                """, new { id, no = ++no, account = l.Account.Trim(), l.JobId, l.ExpenseItemId, Label = string.IsNullOrWhiteSpace(l.Label) ? null : l.Label.Trim(),
                     a1 = m[0], a2 = m[1], a3 = m[2], a4 = m[3], a5 = m[4], a6 = m[5], a7 = m[6], a8 = m[7], a9 = m[8], a10 = m[9], a11 = m[10], a12 = m[11] }, tx);
         }
         await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "save", "budgets", id, $"{input.Year} {input.Name.Trim()} {lines.Count} dòng");
@@ -324,6 +337,8 @@ public static class ProjectBudgetEndpoints
         public string? Label { get; set; }
         public string? JobCode { get; set; }
         public string? AccountName { get; set; }
+        public int? ExpenseItemId { get; set; }
+        public string? ExpenseItemCode { get; set; }
         public decimal M1 { get; set; } public decimal M2 { get; set; } public decimal M3 { get; set; } public decimal M4 { get; set; }
         public decimal M5 { get; set; } public decimal M6 { get; set; } public decimal M7 { get; set; } public decimal M8 { get; set; }
         public decimal M9 { get; set; } public decimal M10 { get; set; } public decimal M11 { get; set; } public decimal M12 { get; set; }

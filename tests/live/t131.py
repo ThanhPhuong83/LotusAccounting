@@ -110,6 +110,18 @@ if step == "run":
     check(rows["VP"]["total"] == 5_000_000 and rows["VP-DIEN"]["by_month"] == {"2026-01": 3_000_000} and rows["QC"]["total"] == 5_000_000
           and r["unassigned"] == 1_000_000 and r["total"] == 11_000_000 and r["months"] == ["2026-01", "2026-02"],
           "báo cáo: VP = điện 3 tr + nước 2 tr, quảng cáo 5 tr, chưa gắn 1 tr, tổng 11 tr, 2 tháng")
+    # Kế hoạch / ngân sách theo khoản mục phí: VP (gồm điện, nước) 3 tr / tháng, quảng cáo 4 tr tháng 2 → so sánh T1–T2.
+    m = lambda **kw: [kw.get(f"m{i}", 0) for i in range(1, 13)]
+    bid = call("POST", "/budgets", {"year": 2026, "name": "Ke hoach 2026", "is_active": True, "note": None, "lines": [
+        {"account": "642", "job_id": None, "label": "Van phong", "expense_item_id": vp, "months": m(m1=3_000_000, m2=3_000_000)},
+        {"account": "641", "job_id": None, "label": "Quang cao", "expense_item_id": qc, "months": m(m2=4_000_000)}]})["id"]
+    c = {x["expense_item_code"]: x for x in call("GET", f"/budgets/{bid}/compare?fromMonth=1&toMonth=2")["rows"]}
+    check(c["VP"]["budget"] == 6_000_000 and c["VP"]["actual"] == 5_000_000 and c["QC"]["actual"] == 5_000_000 and c["QC"]["diff"] == 1_000_000,
+          "kế hoạch theo khoản mục phí: VP kế hoạch 6 tr / thực hiện 5 tr (gồm khoản mục con), quảng cáo vượt 1 tr")
+    call("POST", "/budgets", {"year": 2026, "name": "Trung", "is_active": False, "note": None, "lines": [
+        {"account": "642", "job_id": None, "label": None, "expense_item_id": vp, "months": m()},
+        {"account": "642", "job_id": None, "label": None, "expense_item_id": vp, "months": m()}]}, expect=400)
+
     # Bút toán huỷ phiếu tiền điện giữ khoản mục → tháng 3 khoản điện −3 tr.
     call("POST", f"/vouchers/{vd}/reverse", {"date": "2026-03-01", "description": None})
     r = call("GET", "/reports/expense-items?from=2026-01-01&to=2026-03-31")
@@ -131,10 +143,10 @@ if step == "run":
 elif step == "clean":
     cid = st.get("cid")
     if cid:
-        print(sql(f"delete from vouchers where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from expense_items where company_id = {cid}; "
+        print(sql(f"delete from vouchers where company_id = {cid}; delete from budgets where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from expense_items where company_id = {cid}; "
                   f"delete from companies where id = {cid}"))
     if st.get("other"):
         print(sql(f"delete from expense_items where id = {st['other']}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from expense_items"))
-    if os.path.exists(SP):
+    if (not cid or sql(f"select count(*) from companies where id = {cid}") == "0") and os.path.exists(SP):
         os.remove(SP)

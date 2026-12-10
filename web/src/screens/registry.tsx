@@ -125,6 +125,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'gl/register', title: 'Bảng kê chứng từ', module: 'gl', group: 'Lọc tìm số liệu', perm: 'report.view', keywords: 'loc tim so lieu', render: () => <RegisterScreen /> },
   { key: 'gl/expense-items', title: 'Khoản mục phí', module: 'gl', group: 'Danh mục', perm: 'cat.view', keywords: 'quan tri phi khoan muc chi phi ma phi', render: () => <CatalogScreen spec={expenseItemCatalog} /> },
   { key: 'gl/expense-report', title: 'Chi phí theo khoản mục phí', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'quan tri phi khoan muc chi phi theo thang', render: () => <ExpenseItemReportScreen /> },
+  { key: 'gl/budgets', title: 'Kế hoạch, ngân sách', module: 'gl', group: 'Kế hoạch', perm: 'report.view', keywords: 'ke hoach ngan sach nam thang khoan muc phi tai khoan', render: () => <BudgetScreen /> },
+  { key: 'gl/budget-compare', title: 'So sánh kế hoạch – thực hiện', module: 'gl', group: 'Kế hoạch', perm: 'report.view', keywords: 'ke hoach ngan sach thuc hien chenh lech khoan muc phi', render: () => <BudgetCompareScreen /> },
   { key: 'gl/t-account', title: 'Sổ chữ T của một tài khoản', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'chu t tong hop doi ung tai khoan no co', render: () => <TAccountScreen /> },
   { key: 'gl/trial-balance', title: 'Bảng cân đối phát sinh các tài khoản', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'cdps can doi so phat sinh', render: () => <TrialBalanceScreen /> },
   { key: 'gl/accounts', title: 'Hệ thống tài khoản', module: 'gl', group: 'Danh mục', perm: 'cat.view', keywords: 'danh muc tai khoan', render: () => <AccountsScreen /> },
