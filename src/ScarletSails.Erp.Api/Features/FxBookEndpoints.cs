@@ -8,13 +8,14 @@ namespace ScarletSails.Erp.Api.Features;
 
 /// <param name="To">null = đến chứng từ cuối cùng.</param>
 /// <param name="Apply">false = xem trước (tính trong giao dịch rồi huỷ).</param>
-public sealed record FxBookRecalcInput(DateTime From, DateTime? To, bool Apply);
+/// <param name="Currency">null = mọi loại tiền; có = chỉ chứng từ loại tiền đó (các loại tiền độc lập — số dư theo tài khoản + loại tiền).</param>
+public sealed record FxBookRecalcInput(DateTime From, DateTime? To, bool Apply, string? Currency = null);
 
 /// <summary>
 /// Tính lại tỷ giá ghi sổ (đơn vị dùng tuỳ chọn "book"): sửa / xoá / thêm chứng từ ngoại tệ cũ làm đổi số dư → tỷ giá ghi sổ của các chứng từ sau nó
 /// không còn đúng. Chạy lần lượt các chứng từ ngoại tệ từ ngày chọn theo thứ tự ngày hạch toán, tính lại VND các vế theo tỷ giá ghi sổ và dòng chênh lệch
 /// 515 / 635 (cùng cách lúc lưu), ghi lại sổ cái chứng từ đã ghi sổ. Chứng từ đã huỷ: tính lại như thường rồi bút toán huỷ sao lại đúng số mới (đảo Nợ / Có).
-/// "Cần tính lại từ ngày" (fx_book_state, trigger 072 / 082 — theo loại tiền) được xoá khi đã tính lại phủ ngày đó.
+/// "Cần tính lại từ ngày" lưu riêng từng loại tiền (fx_book_dirty, 083; fx_book_state.dirty_from = ngày sớm nhất) — xoá khi đã tính lại phủ ngày đó.
 /// </summary>
 public static class FxBookEndpoints
 {
@@ -26,7 +27,8 @@ public static class FxBookEndpoints
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             // Xem trước: phần tính chạy trong savepoint rồi huỷ (trong RecalcAsync); giao dịch vẫn commit để ghi trạng thái "cần tính lại".
-            var r = await RecalcAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), i.From.Date, i.To?.Date, i.Apply);
+            var r = await RecalcAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), i.From.Date, i.To?.Date, i.Apply,
+                string.IsNullOrWhiteSpace(i.Currency) ? null : i.Currency.Trim().ToUpperInvariant());
             await tx.CommitAsync();
             return Results.Ok(r);
         }).RequirePerm(Perm.VoucherPost);
@@ -40,26 +42,54 @@ public static class FxBookEndpoints
                 select f.dirty_from::timestamp, f.recalc_at, u.full_name
                 from fx_book_state f left join users u on u.id = f.recalc_by where f.company_id = @companyId
                 """, new { companyId });
-            return Results.Ok(new { mode, dirty_from = mode == "book" ? s.Dirty : null, recalc_at = s.At, recalc_by_name = s.By });
+            var cur = mode == "book" ? await DirtyAsync(conn, null, companyId) : [];
+            return Results.Ok(new { mode, dirty_from = mode == "book" ? s.Dirty : null, recalc_at = s.At, recalc_by_name = s.By,
+                currencies = cur.Select(c => new { currency = c.Currency, dirty_from = c.DirtyFrom }) });
         }).RequirePerm(Perm.VoucherView);
     }
 
+    /// <summary>Dấu "cần tính lại" từng loại tiền (loại tiền có dấu, theo ngày rồi mã).</summary>
+    public sealed record CurrencyDirty(string Currency, DateTime? DirtyFrom, long Seq);
+
+    internal static async Task<List<CurrencyDirty>> DirtyAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction? tx, int companyId, bool all = false)
+        => (await conn.QueryAsync<CurrencyDirty>($"""
+            select currency as "Currency", dirty_from::timestamp as "DirtyFrom", conc_seq as "Seq" from fx_book_dirty
+            where company_id = @companyId {(all ? "" : "and dirty_from is not null")} order by dirty_from, currency
+            """, new { companyId }, tx)).ToList();
+
     /// <summary>
-    /// Đã tính lại [from .. to] (vẫn giữ khoá phiên tính): dấu "cần tính lại" lúc bắt đầu (<paramref name="seen"/>) nằm trong khoảng thì chuyển sang sau
-    /// khoảng (hoặc xoá). Có chứng từ ngoại tệ đổi trong lúc tính (conc_seq khác <paramref name="seq0"/>) → dấu không muộn hơn ngày đổi sớm nhất.
-    /// Trả ngày đổi sớm nhất đó (null = không có).
+    /// Đã tính lại [from .. to] loại tiền <paramref name="currency"/> (null = mọi loại; vẫn giữ khoá phiên tính): dấu "cần tính lại" lúc bắt đầu
+    /// (<paramref name="seen"/>) của loại tiền đó nằm trong khoảng thì chuyển sang sau khoảng (hoặc xoá). Có chứng từ loại tiền đó đổi trong lúc tính
+    /// (conc_seq khác lúc bắt đầu) → dấu không muộn hơn ngày đổi sớm nhất. Loại tiền khác giữ nguyên. Trả ngày đổi sớm nhất (null = không có).
     /// </summary>
-    private static async Task<DateTime?> ClearDirtyAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, DateTime? seen, long seq0,
-        DateTime from, DateTime? to)
+    private static async Task<DateTime?> ClearDirtyAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, List<CurrencyDirty> seen,
+        string? currency, DateTime from, DateTime? to)
     {
         await conn.ExecuteAsync("insert into fx_book_state(company_id) values (@companyId) on conflict do nothing", new { companyId }, tx);
-        var s = await conn.QuerySingleAsync<(long Seq, DateTime? ConcFrom)>(
-            "select conc_seq, conc_from::timestamp from fx_book_state where company_id = @companyId for update", new { companyId }, tx);
-        var changedFrom = s.Seq != seq0 ? s.ConcFrom : null;
-        var next = CloseCheckRules.WithConcurrent(FxBookRules.DirtyAfterRecalc(seen, from, to), changedFrom);
+        await conn.ExecuteAsync("select 1 from fx_book_state where company_id = @companyId for update", new { companyId }, tx);
+        var now = (await conn.QueryAsync<CurrencyDirty>("""
+            select currency as "Currency", dirty_from::timestamp as "DirtyFrom", conc_seq as "Seq" from fx_book_dirty
+            where company_id = @companyId and (@currency::text is null or currency = @currency) for update
+            """, new { companyId, currency }, tx)).ToList();
+        DateTime? changedFrom = null;
+        foreach (var c in now)
+        {
+            var before = seen.FirstOrDefault(x => x.Currency == c.Currency);
+            var concFrom = await conn.ExecuteScalarAsync<DateTime?>(
+                "select conc_from::timestamp from fx_book_dirty where company_id = @companyId and currency = @cur", new { companyId, cur = c.Currency }, tx);
+            var changed = c.Seq != (before?.Seq ?? 0) ? concFrom : null;
+            if (changed is DateTime cf && (changedFrom is null || cf < changedFrom)) changedFrom = cf;
+            var next = CloseCheckRules.WithConcurrent(FxBookRules.DirtyAfterRecalc(before?.DirtyFrom, from, to), changed);
+            await conn.ExecuteAsync("""
+                update fx_book_dirty set dirty_from = @next::date, conc_from = null where company_id = @companyId and currency = @cur
+                """, new { companyId, cur = c.Currency, next }, tx);
+        }
+        await conn.ExecuteAsync("delete from fx_book_dirty where company_id = @companyId and dirty_from is null", new { companyId }, tx);
         await conn.ExecuteAsync("""
-            update fx_book_state set dirty_from = @next::date, recalc_at = now(), recalc_by = @userId, conc_from = null where company_id = @companyId
-            """, new { companyId, next, userId }, tx);
+            update fx_book_state set dirty_from = (select min(dirty_from) from fx_book_dirty d where d.company_id = @companyId),
+                   recalc_at = now(), recalc_by = @userId, conc_from = null
+            where company_id = @companyId
+            """, new { companyId, userId }, tx);
         return changedFrom;
     }
 
@@ -71,7 +101,7 @@ public static class FxBookEndpoints
     /// <param name="DirtyFrom">"Cần tính lại từ ngày" trước lần tính này.</param>
     /// <param name="ChangedFrom">Có chứng từ ngoại tệ đổi trong lúc đang tính (từ ngày này) — kết quả có thể chưa gồm chúng, dấu "cần tính lại" giữ lại.</param>
     public sealed record Result(DateTime From, DateTime? To, bool Apply, int Checked, List<Change> Changed, List<Skip> Skipped, List<string> Revaluations,
-        DateTime? DirtyFrom, DateTime? ChangedFrom = null);
+        DateTime? DirtyFrom, DateTime? ChangedFrom = null, string? Currency = null);
 
     private sealed record Cand(long Id, string VoucherType, string VoucherNo, DateTime PostingDate, string Currency, decimal ExchangeRate, string Status,
         long? ReversalOf, long? ReversalId);
@@ -80,7 +110,8 @@ public static class FxBookEndpoints
         int? PartnerId, int? JobId, decimal? VatRate, decimal? VatBase, bool CreditJobSplit, int? CreditJobId, int? LoanId, bool FxAdjust, string? FxContra,
         decimal? FxBaseVnd);
 
-    internal static async Task<Result> RecalcAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, DateTime from, DateTime? to, bool apply)
+    internal static async Task<Result> RecalcAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, DateTime from, DateTime? to, bool apply,
+        string? currency = null)
     {
         if ((await SystemExtraEndpoints.SettingsAsync(conn, companyId)).FxRateMode != "book")
             throw new ErpException("Đơn vị đang dùng tỷ giá giao dịch (Tuỳ chọn đơn vị › Ngoại tệ) — không có gì để tính lại.");
@@ -88,8 +119,9 @@ public static class FxBookEndpoints
         // Một phiên tính mỗi đơn vị; chứng từ ngoại tệ lưu trong lúc tính được ghi nhận (077) để không bị xoá dấu "cần tính lại".
         await RecalcLock.AcquireAsync(conn, tx, RecalcLock.FxBook, companyId,
             "Đang có người tính lại tỷ giá ghi sổ của đơn vị này — chờ tính xong rồi thử lại.");
-        var (dirtyFrom, seq0) = await conn.QuerySingleOrDefaultAsync<(DateTime? Dirty, long Seq)>(
-            "select dirty_from::timestamp, conc_seq from fx_book_state where company_id = @companyId", new { companyId }, tx);
+        // Dấu từng loại tiền lúc bắt đầu (cả dòng chỉ còn conc_seq) — so lúc xoá dấu để biết có thay đổi đồng thời.
+        var seen = (await DirtyAsync(conn, tx, companyId, all: true)).Where(c => currency is null || c.Currency == currency).ToList();
+        var dirtyFrom = seen.Where(c => c.DirtyFrom is not null).Min(c => c.DirtyFrom);
         // Xem trước: tính trong savepoint rồi huỷ — khoá phiên tính vẫn giữ đến lúc ghi trạng thái.
         if (!apply) await tx.SaveAsync("fx_preview");
         // Sổ cái ghi lại trong lần tính này không đánh dấu "cần tính lại" (trigger 072); huỷ savepoint thì thiết lập cũng huỷ theo.
@@ -103,8 +135,9 @@ public static class FxBookEndpoints
             from vouchers v
             where v.company_id = @companyId and trim(v.currency) <> 'VND' and v.posting_date >= @from::date
               and (@to::date is null or v.posting_date <= @to::date) and v.voucher_type <> all(@system)
+              and (@currency::text is null or trim(v.currency) = @currency)
             order by v.posting_date, v.voucher_date, v.id
-            """, new { companyId, from, to, system }, tx)).ToList();
+            """, new { companyId, from, to, system, currency }, tx)).ToList();
         var locked = (await conn.QueryAsync<(int Year, int Month)>(
             "select year, month from fiscal_periods where company_id = @companyId and is_locked", new { companyId }, tx)).ToHashSet();
 
@@ -245,15 +278,15 @@ public static class FxBookEndpoints
             """, new { companyId, from, to }, tx)).Select(d => d.ToString("MM'/'yyyy", CultureInfo.InvariantCulture)).ToList();
         if (apply && changed.Count > 0)
             await Audit.WriteAsync(conn, tx, companyId, userId, "fx-book-recalc", "company", companyId,
-                $"Tính lại tỷ giá ghi sổ từ {from:dd'/'MM'/'yyyy}: {changed.Count}/{checkedCount} chứng từ thay đổi");
+                $"Tính lại tỷ giá ghi sổ{(currency is null ? "" : $" {currency}")} từ {from:dd'/'MM'/'yyyy}: {changed.Count}/{checkedCount} chứng từ thay đổi");
         DateTime? changedFrom = null;
-        if (apply) changedFrom = await ClearDirtyAsync(conn, tx, companyId, userId, dirtyFrom, seq0, from, to);
+        if (apply) changedFrom = await ClearDirtyAsync(conn, tx, companyId, userId, seen, currency, from, to);
         else
         {
             await tx.RollbackAsync("fx_preview");
             // Xem trước không có gì thay đổi: các chứng từ đã đúng — bỏ dấu "cần tính lại" (không phải bấm Tính lại khi không có gì để tính).
-            if (changed.Count == 0) changedFrom = await ClearDirtyAsync(conn, tx, companyId, userId, dirtyFrom, seq0, from, to);
+            if (changed.Count == 0) changedFrom = await ClearDirtyAsync(conn, tx, companyId, userId, seen, currency, from, to);
         }
-        return new Result(from, to, apply, checkedCount, changed, skipped, changed.Count > 0 ? reval : [], dirtyFrom, changedFrom);
+        return new Result(from, to, apply, checkedCount, changed, skipped, changed.Count > 0 ? reval : [], dirtyFrom, changedFrom, currency);
     }
 }

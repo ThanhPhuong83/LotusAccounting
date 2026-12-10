@@ -172,7 +172,8 @@ export function PeriodEndScreen() {
                   </div>
                   <div className="pe-state">
                     {fxStale ? (
-                      <div className="text-err small"><AlertTriangle size={12} /> Cần tính lại từ ngày {fmtDate(fxDirty!)}{fxDirty! < monthStart ? ' (tháng trước)' : ''}.</div>
+                      <div className="text-err small"><AlertTriangle size={12} /> Cần tính lại từ ngày {fmtDate(fxDirty!)}{fxDirty! < monthStart ? ' (tháng trước)' : ''}
+                        {(fxBook?.currencies?.length ?? 0) > 1 && <> — {fxBook!.currencies!.map((d) => `${d.currency} từ ${fmtDate(d.dirty_from)}`).join(', ')}</>}.</div>
                     ) : (
                       <div>Đã khớp{fxDirty ? <span className="muted small"> · cần tính lại từ {fmtDate(fxDirty)} (sau tháng này)</span> : ''}</div>
                     )}

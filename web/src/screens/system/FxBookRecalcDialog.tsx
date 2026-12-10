@@ -19,9 +19,13 @@ type Result = {
   from: string; to: string | null; apply: boolean; checked: number; changed: Change[]; skipped: Skip[]; revaluations: string[]; dirty_from: string | null;
   /** Có chứng từ ngoại tệ đổi trong lúc đang tính (từ ngày này) — dấu "cần tính lại" giữ lại. */
   changed_from?: string | null;
+  /** null = mọi loại tiền. */
+  currency?: string | null;
 };
+/** Dấu "cần tính lại từ ngày" của từng loại tiền (các loại tiền độc lập — tính lại riêng được). */
+export type FxDirty = { currency: string; dirty_from: string };
 /** Dấu "cần tính lại từ ngày" (CSDL tự đặt khi bút toán ngoại tệ đổi trước chứng từ ngoại tệ sau) + lần tính lại gần nhất. */
-export type FxBookState = { mode: string; dirty_from: string | null; recalc_at: string | null; recalc_by_name: string | null };
+export type FxBookState = { mode: string; dirty_from: string | null; recalc_at: string | null; recalc_by_name: string | null; currencies?: FxDirty[] };
 
 export const fetchFxBookState = () => get<FxBookState>('/fx-book/state');
 
@@ -32,8 +36,11 @@ const netText = (v: number) => (v === 0 ? '—' : v > 0 ? `lỗ ${fmtMoney(v)}` 
  * Sửa / xoá / thêm chứng từ ngoại tệ cũ làm đổi số dư → tỷ giá ghi sổ của các chứng từ sau không còn đúng: tính lại lần lượt từ ngày chọn.
  * Xem trước (không lưu) rồi mới tính lại thật.
  */
-export function FxBookRecalcDialog({ from: initFrom, autoPreview, onClose, onDone }: { from: string; autoPreview?: boolean; onClose: () => void; onDone?: () => void }) {
+export function FxBookRecalcDialog({ from: initFrom, currency: initCur, autoPreview, onClose, onDone }:
+  { from: string; currency?: string | null; autoPreview?: boolean; onClose: () => void; onDone?: () => void }) {
   const [from, setFrom] = useState<string | null>(initFrom);
+  /** '' = mọi loại tiền. */
+  const [cur, setCur] = useState(initCur ?? '');
   const [to, setTo] = useState<string | null>(null);
   const [res, setRes] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,12 +49,12 @@ export function FxBookRecalcDialog({ from: initFrom, autoPreview, onClose, onDon
 
   async function run(apply: boolean) {
     if (!from) return;
-    if (apply && !(await confirmDialog(<>Tính lại tỷ giá ghi sổ và ghi lại sổ cái <b>{res?.changed.length ?? 0}</b> chứng từ từ ngày <b>{fmtDate(from)}</b>?</>,
+    if (apply && !(await confirmDialog(<>Tính lại tỷ giá ghi sổ và ghi lại sổ cái <b>{res?.changed.length ?? 0}</b> chứng từ{cur ? <> {cur}</> : ''} từ ngày <b>{fmtDate(from)}</b>?</>,
       { okText: 'Tính lại' }))) return;
     setBusy(true);
     setErr('');
     try {
-      const r = await post<Result>('/fx-book/recalc', { from, to, apply });
+      const r = await post<Result>('/fx-book/recalc', { from, to, apply, currency: cur || null });
       setRes(r);
       fetchFxBookState().then(setState, () => {});
       if (apply) {
@@ -69,6 +76,9 @@ export function FxBookRecalcDialog({ from: initFrom, autoPreview, onClose, onDon
   }, []);
 
   const done = res?.apply === true;
+  const dirty = state?.currencies ?? [];
+  const curOptions = [...new Set([...dirty.map((d) => d.currency), ...(initCur ? [initCur] : []), ...(cur ? [cur] : [])])].sort();
+  const pick = (c: string, d: string | null) => { setCur(c); if (d) setFrom(d.slice(0, 10)); setTo(null); setRes(null); };
   return (
     <Dialog title="Tính lại tỷ giá ghi sổ" onClose={onClose} width={860}
       footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{done ? 'Đã tính lại — kết quả bên trên.' : 'Xem trước không thay đổi dữ liệu.'}</span>}
@@ -79,11 +89,24 @@ export function FxBookRecalcDialog({ from: initFrom, autoPreview, onClose, onDon
       <div className="form-grid">
         <label className="fld"><span>Từ ngày hạch toán</span><DateInput value={from} onChange={(v) => { setFrom(v); setRes(null); }} /></label>
         <label className="fld"><span>Đến ngày (trống = đến chứng từ cuối)</span><DateInput value={to} onChange={(v) => { setTo(v); setRes(null); }} /></label>
+        <label className="fld"><span>Loại tiền</span>
+          <select value={cur} onChange={(e) => { setCur(e.target.value); setRes(null); }}>
+            <option value="">Mọi loại tiền</option>
+            {curOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
       </div>
       {state?.dirty_from ? (
         <div className="check-strip warn">
-          <span>Số dư ngoại tệ đã đổi (sửa, xoá, huỷ hoặc ghi lùi ngày chứng từ ngoại tệ) — cần tính lại từ ngày <b>{fmtDate(state.dirty_from)}</b></span>
-          {from !== state.dirty_from.slice(0, 10) && <> · <button className="link-btn" onClick={() => { setFrom(state.dirty_from!.slice(0, 10)); setTo(null); setRes(null); }}>Dùng ngày này</button></>}
+          <span>Số dư ngoại tệ đã đổi (sửa, xoá, huỷ hoặc ghi lùi ngày chứng từ ngoại tệ) — cần tính lại{' '}
+            {dirty.length > 0
+              ? dirty.map((d, k) => (
+                <span key={d.currency}>{k > 0 ? '; ' : ''}<b>{d.currency}</b> từ <b>{fmtDate(d.dirty_from)}</b>
+                  {(cur !== d.currency || from !== d.dirty_from.slice(0, 10)) && <> (<button className="link-btn" onClick={() => pick(d.currency, d.dirty_from)}>chỉ tính {d.currency}</button>)</>}
+                </span>))
+              : <>từ ngày <b>{fmtDate(state.dirty_from)}</b></>}
+          </span>
+          {(cur !== '' || from !== state.dirty_from.slice(0, 10)) && <> · <button className="link-btn" onClick={() => pick('', state.dirty_from)}>Mọi loại tiền từ {fmtDate(state.dirty_from)}</button></>}
         </div>
       ) : state?.mode === 'book' && (
         <div className="check-strip ok">Tỷ giá ghi sổ đã khớp{state.recalc_at ? ` — tính lại lần cuối ${fmtDateTime(state.recalc_at)}${state.recalc_by_name ? `, ${state.recalc_by_name}` : ''}` : ''}.</div>
@@ -102,7 +125,7 @@ export function FxBookRecalcDialog({ from: initFrom, autoPreview, onClose, onDon
       {res && (
         <>
           <div style={{ margin: '8px 0' }}>
-            {done ? 'Đã tính lại' : 'Sẽ tính lại'} <b>{res.changed.length}</b> / {res.checked} chứng từ có vế theo tỷ giá ghi sổ
+            {done ? 'Đã tính lại' : 'Sẽ tính lại'} <b>{res.changed.length}</b> / {res.checked} chứng từ{res.currency ? ` ${res.currency}` : ''} có vế theo tỷ giá ghi sổ
             {res.to ? <> từ {fmtDate(res.from)} đến {fmtDate(res.to)}</> : <> từ {fmtDate(res.from)}</>}.
           </div>
           {res.changed.length > 0 && (
@@ -145,7 +168,7 @@ export function FxBookRecalcDialog({ from: initFrom, autoPreview, onClose, onDon
 }
 
 /** Mở hộp tính lại ngoài cây giao diện hiện tại (dùng sau khi lưu chứng từ — màn sửa chứng từ đã đóng). Tự xem trước. */
-export function openFxBookRecalc(from: string, onClose?: () => void) {
+export function openFxBookRecalc(from: string, onClose?: () => void, currency?: string | null) {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -154,7 +177,7 @@ export function openFxBookRecalc(from: string, onClose?: () => void) {
     host.remove();
     onClose?.();
   };
-  root.render(<FxBookRecalcDialog from={from} autoPreview onClose={close} />);
+  root.render(<FxBookRecalcDialog from={from} currency={currency} autoPreview onClose={close} />);
 }
 
 /**
@@ -171,9 +194,12 @@ export async function promptFxBookRecalc(currency?: string | null) {
     return;
   }
   if (st.mode !== 'book' || !st.dirty_from) return;
-  const from = st.dirty_from.slice(0, 10);
-  if (await confirmDialog(<>Số dư ngoại tệ đã đổi: tỷ giá ghi sổ của các chứng từ ngoại tệ từ ngày <b>{fmtDate(from)}</b> cần tính lại. Xem trước và tính lại ngay?</>,
-    { title: 'Tỷ giá ghi sổ', okText: 'Xem trước', cancelText: 'Để sau' })) openFxBookRecalc(from);
+  // Biết loại tiền của chứng từ vừa đổi: chỉ hỏi khi chính loại tiền đó cần tính lại, tính lại riêng loại tiền đó.
+  const own = currency ? st.currencies?.find((d) => d.currency === currency.trim()) : undefined;
+  if (currency && st.currencies && !own) return;
+  const from = (own?.dirty_from ?? st.dirty_from).slice(0, 10);
+  if (await confirmDialog(<>Số dư ngoại tệ đã đổi: tỷ giá ghi sổ của các chứng từ {own ? own.currency : 'ngoại tệ'} từ ngày <b>{fmtDate(from)}</b> cần tính lại. Xem trước và tính lại ngay?</>,
+    { title: 'Tỷ giá ghi sổ', okText: 'Xem trước', cancelText: 'Để sau' })) openFxBookRecalc(from, undefined, own?.currency);
 }
 
 /** Ngày bắt đầu tính lại sau khi lưu chứng từ: ngày hạch toán sớm hơn giữa bản cũ và bản mới. */

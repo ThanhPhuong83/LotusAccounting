@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Dấu "cần tính lại tỷ giá ghi sổ" riêng từng loại tiền (A1 còn, 083)
+- `Sql/083_fx_book_dirty_per_currency.sql`: bảng `fx_book_dirty(company_id, currency, dirty_from, conc_seq, conc_from)`; dấu cũ chuyển sang mọi loại tiền có
+  chứng từ từ ngày đó; `fx_book_pending.currency`; `mark_fx_book_dirty` / `trg_fx_pending_apply` ghi theo loại tiền + giữ `fx_book_state.dirty_from` = min.
+- `FxBookEndpoints`: `/fx-book/recalc` nhận `currency` (lọc chứng từ, kết quả trả `currency`); `ClearDirtyAsync` xoá / chuyển dấu từng loại tiền đã tính (thay đổi
+  đồng thời so `conc_seq` theo loại tiền), dòng hết dấu bị xoá, `fx_book_state.dirty_from` tính lại = min; `/fx-book/state` trả `currencies`; `DirtyAsync` dùng chung.
+- Kiểm tra trước khoá sổ: số chứng từ cần tính lại đếm theo ngày của từng loại tiền. Việc cần làm: tiêu đề nêu "USD từ …, EUR từ …".
+- Web `FxBookRecalcDialog`: ô Loại tiền, dải nhắc từng loại tiền ("chỉ tính USD"), `openFxBookRecalc(from, onClose, currency)`; `promptFxBookRecalc(currency)` chỉ
+  hỏi khi chính loại tiền đó cần tính lại. Thực hiện cuối kỳ: nêu từng loại tiền khi có nhiều loại.
+- Kiểm thử: `dotnet test` 529/529; `npx tsc -b` sạch; live `tests/live/t112.py` mới (USD 05/03 + EUR 15/03, việc cần làm, khoá sổ đếm 4 thay vì 5, tính lại riêng EUR
+  giữ dấu USD, xem trước không đổi gì không đụng loại khác, tính một khoảng mọi loại tiền chuyển dấu từng loại) đạt; hồi quy t090, t097 (thay đổi đồng thời),
+  t107, t084 đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Dự báo dòng tiền: tiền lãi khế ước không có lịch (A4 còn)
 - `LoanScheduleEndpoints.DuesAsync`: khế ước không có lịch dùng `InterestDues` (thay đổi dư nợ tới ngày xem → kỳ tới tính trên dư nợ hiện tại), lãi còn phải trả
   `InterestLeft` (trừ dần khoản đã trả từ kỳ sớm nhất); gốc còn nợ vào kỳ cuối (ngày đáo hạn); Seq null. Không có ngày đáo hạn / lãi suất 0 → như cũ (chỉ gốc).

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-10 — Tỷ giá ghi sổ: tính lại riêng từng loại tiền
+- Đơn vị dùng **tỷ giá ghi sổ** nhiều loại ngoại tệ: phần mềm nhớ ngày cần tính lại **riêng từng loại tiền** (vd USD từ 05/03, EUR từ 15/03) thay vì một ngày
+  chung. Hộp **Tính lại tỷ giá ghi sổ** có ô **Loại tiền** và nút "chỉ tính USD" / "chỉ tính EUR" — tính lại một loại tiền chỉ chạy chứng từ loại tiền đó,
+  loại tiền khác vẫn giữ nhắc. Sau khi lưu / xoá chứng từ, hộp hỏi tính lại đúng loại tiền của chứng từ.
+- **Kiểm tra trước khi khoá sổ** chỉ đếm chứng từ từ ngày cần tính lại của chính loại tiền đó; **Việc cần làm** và bước Tính lại tỷ giá ghi sổ ở Thực hiện
+  cuối kỳ nêu từng loại tiền.
+
 ## 2026-12-10 — Dự báo dòng tiền: tiền lãi khế ước vay không có lịch
 - **Dự báo dòng tiền** đưa vào tiền lãi của khế ước vay không có lịch trả nợ: từng kỳ trả lãi hằng tháng ("Khế ước L1 trả lãi 25/03"), kỳ cuối cùng gốc khi
   đáo hạn ("Khế ước L1 đáo hạn: gốc … + lãi …"); tiền lãi đến hạn chưa trả vào mục quá hạn. Trước đây chỉ có gốc khi đáo hạn nên dự báo chi thấp hơn thực tế.

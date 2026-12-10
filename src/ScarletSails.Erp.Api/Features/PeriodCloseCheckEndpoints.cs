@@ -128,15 +128,17 @@ public static class PeriodCloseCheckEndpoints
                and not exists(select 1 from fiscal_periods where company_id = @companyId and year = @py and month = @pm and is_locked)
             """, p);
 
-        // Tỷ giá ghi sổ: chứng từ ngoại tệ (không kể chứng từ tự lập cuối kỳ) trong tháng từ ngày "cần tính lại".
+        // Tỷ giá ghi sổ: chứng từ ngoại tệ (không kể chứng từ tự lập cuối kỳ) trong tháng từ ngày "cần tính lại" của chính loại tiền đó (083).
         var fxBook = (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).FxRateMode == "book";
         var fxDirty = fxBook ? await conn.ExecuteScalarAsync<DateTime?>("select dirty_from::timestamp from fx_book_state where company_id = @companyId", p) : null;
         var system = VoucherTypes.All.Where(x => x.System).Select(x => x.Code).ToArray();
         var fxStale = fxDirty is { } fxd && fxd.Date <= to
             ? await conn.ExecuteScalarAsync<int>("""
-                select count(*)::int from vouchers
-                where company_id = @companyId and currency <> 'VND' and posting_date between @start::date and @to::date and voucher_type <> all(@system)
-                """, new { companyId, start = fxd.Date > from ? fxd.Date : from, to, system })
+                select count(*)::int from vouchers v
+                join fx_book_dirty d on d.company_id = v.company_id and d.currency = trim(v.currency) and d.dirty_from is not null
+                where v.company_id = @companyId and v.currency <> 'VND' and v.posting_date between greatest(d.dirty_from, @from::date) and @to::date
+                  and v.voucher_type <> all(@system)
+                """, new { companyId, from, to, system })
             : 0;
 
         var facts = new CloseCheckFacts

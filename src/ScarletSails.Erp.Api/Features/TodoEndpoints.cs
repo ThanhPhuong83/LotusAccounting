@@ -221,8 +221,10 @@ public static class TodoEndpoints
         {
             if ((await SystemExtraEndpoints.SettingsAsync(conn, companyId)).FxRateMode != "book") return;
             var d = await conn.ExecuteScalarAsync<DateTime?>("select dirty_from::timestamp from fx_book_state where company_id = @companyId", new { companyId });
+            var cur = await FxBookEndpoints.DirtyAsync(conn, null, companyId);
             if (d is { } from)
-                items.Add(new("fx-book", "warn", $"Tỷ giá ghi sổ cần tính lại từ ngày {Day(from)}",
+                items.Add(new("fx-book", "warn", $"Tỷ giá ghi sổ cần tính lại từ ngày {Day(from)}"
+                                                 + (cur.Count > 0 ? $" ({string.Join(", ", cur.Select(c => $"{c.Currency} từ {Day(c.DirtyFrom!.Value)}"))})" : ""),
                     "Đã sửa / xoá / thêm lùi ngày, bỏ ghi sổ hoặc huỷ chứng từ ngoại tệ trước các chứng từ ngoại tệ khác — tính lại để VND và chênh lệch 515 / 635 đúng.",
                     1, null, "gl/period-end"));
         });
