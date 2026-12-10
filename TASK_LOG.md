@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Định mức nguyên vật liệu theo thời kỳ (A3 còn, 085)
+- `Sql/085_bom_history.sql`: `item_boms.valid_from`, bảng `item_bom_history` (định mức cũ, valid_from / valid_to).
+- `CostingExtraEndpoints`: `PUT /boms/{id}` nhận `valid_from` — `BomPeriodRules.Plan` (trống / trùng ngày bắt đầu = sửa định mức đang dùng, giữ ngày bắt đầu;
+  ngày mới phải sau ngày bắt đầu đang dùng và sau định mức cũ cuối → định mức đang dùng chuyển vào lịch sử đến ngày trước); `GET /boms` trả `valid_from`;
+  `GET /boms/{id}/history`. `TaxOtherEndpoints.DeductionAsync`: nguyên liệu / thành phẩm gồm cả định mức cũ, nguyên liệu dùng theo định mức có hiệu lực tại
+  ngày bán. Kế hoạch NVL, so sánh NVL thực tế, lắp ráp: vẫn định mức đang dùng.
+- Web màn Định mức: ô "Áp dụng từ", dòng "Định mức đang dùng áp dụng từ…", danh sách định mức cũ.
+- Kiểm thử: `dotnet test` 533/533 (+1 `BomPeriodRules`); `npx tsc -b` sạch; live `tests/live/t092.py` thêm bước định mức từ 01/06 (chặn lùi ngày, tháng 3 / 5 không đổi
+  và không cảnh báo, tháng 6 theo định mức mới, lịch sử, sửa không ngày giữ ngày bắt đầu) đạt; hồi quy t032, t058, t072 đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Khấu trừ TTĐB nguyên liệu: TM không theo dòng gốc (A3 còn)
 - `Domain/ExciseDeduction.cs`: `Return(MaterialId, Date, Quantity)`, `Compute(..., returns)` — trước mỗi lần lấy hàng (tháng trước kỳ / kỳ xem) áp các lần trả lại
   có ngày ≤ mốc: bớt đều các lần nhập còn lại có ngày ≤ ngày trả (tỷ lệ số trả / số còn), TTĐB bớt cùng tỷ lệ (bình quân). `TaxOtherEndpoints.DeductionAsync`:

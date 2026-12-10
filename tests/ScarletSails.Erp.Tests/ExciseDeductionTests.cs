@@ -120,4 +120,22 @@ public class ExciseDeductionTests
         var none = R.Compute(rec, uses, from, to, [new(1, D(1, 15), 500)]);
         Assert.Equal((0m, 150m), (none.Total, none.Materials[0].Shortfall));
     }
+
+    [Fact]
+    public void Bom_period_plan_archives_current_bom_only_when_a_new_start_date_is_given()
+    {
+        var P = ScarletSails.Erp.Api.Features.BomPeriodRules.Plan;
+        // Chưa có ngày: sửa định mức đang dùng, giữ ngày bắt đầu (chưa có → từ đầu / sau định mức cũ cuối cùng).
+        Assert.Equal((false, (DateTime?)null), P(null, true, null, null));
+        Assert.Equal((false, (DateTime?)D(3, 1)), P(null, true, D(3, 1), D(2, 28)));
+        Assert.Equal((false, (DateTime?)D(5, 1)), P(null, false, null, D(4, 30)));
+        Assert.Equal((false, (DateTime?)D(3, 1)), P(D(3, 1), true, D(3, 1), null));   // trùng ngày bắt đầu: vẫn là sửa
+        // Có ngày mới: lưu định mức đang dùng thành định mức cũ đến ngày trước đó.
+        Assert.Equal((true, (DateTime?)D(4, 1)), P(D(4, 1), true, null, null));
+        Assert.Equal((true, (DateTime?)D(4, 1)), P(D(4, 1), true, D(3, 1), D(2, 28)));
+        Assert.Equal((false, (DateTime?)D(6, 1)), P(D(6, 1), false, null, D(4, 30)));   // đã ngừng định mức: không có gì để lưu
+        // Không lùi về trước định mức đang dùng / định mức cũ.
+        Assert.Contains("sau 01/03/2026", Assert.Throws<ErpException>(() => P(D(2, 15), true, D(3, 1), null)).Message);
+        Assert.Contains("cũ đã lưu đến", Assert.Throws<ErpException>(() => P(D(4, 30), false, null, D(4, 30))).Message);
+    }
 }

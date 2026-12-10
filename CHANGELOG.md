@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Định mức nguyên vật liệu theo thời kỳ
+- **Định mức nguyên vật liệu** có ô **Áp dụng từ**: đổi định mức từ một ngày thì định mức đang dùng được giữ lại cho các ngày trước (hiện ở mục "Định mức cũ").
+  **Khấu trừ TTĐB nguyên liệu** tính theo định mức có hiệu lực tại ngày bán — đổi định mức không còn làm số các tháng đã khai tính lại khác và báo lệch
+  bút toán đã lập. Lưu không chọn ngày = sửa định mức đang dùng như trước.
+
 ## 2026-12-10 — Khấu trừ TTĐB nguyên liệu: trả lại người bán không chọn hoá đơn gốc
 - **Thuế TTĐB → khấu trừ nguyên liệu**: phiếu trả lại hàng mua không chọn dòng hoá đơn gốc nay bớt số nguyên liệu và TTĐB đã nộp theo bình quân các lần nhập
   còn lại đến ngày trả (trước đây bị bỏ qua → số được khấu trừ có thể cao hơn thực tế). Trả lại có chọn dòng gốc vẫn bớt đúng lần mua đó.

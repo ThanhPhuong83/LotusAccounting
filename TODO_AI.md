@@ -32,7 +32,8 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
     dần vào lãi theo lịch từ kỳ sớm nhất; ~~khế ước không có lịch (chỉ ngày đáo hạn) chưa tính~~ (xong 10/12: kỳ trả lãi theo ngày trả lãi hằng tháng, kỳ cuối
     ngày đáo hạn; không khai ngày trả lãi thì cả lãi đến hạn khi đáo hạn — lãi kỳ tính trên dư nợ thực tế; dự báo dòng tiền có tiền lãi các kỳ này — kỳ tới tính trên dư nợ hiện tại); kỳ có hạn trước ngày dùng phần mềm coi như đã trả lãi; trả lãi
     không gắn khế ước thì không được tính là đã trả.
-  - A3 còn: dùng định mức HIỆN TẠI (đổi định mức thì số các tháng trước tính lại khác — bút toán đã lập báo lệch); nguyên liệu dùng tính theo hàng BÁN
+  - A3 còn: ~~dùng định mức HIỆN TẠI (đổi định mức thì số các tháng trước tính lại khác — bút toán đã lập báo lệch)~~ (xong 10/12, 085 — định mức theo
+    thời kỳ "Áp dụng từ"; kế hoạch NVL, so sánh NVL thực tế, lắp ráp vẫn dùng định mức đang dùng); nguyên liệu dùng tính theo hàng BÁN
     (không theo phiếu xuất sản xuất); nhập khẩu theo dòng mua (không theo tờ khai riêng); xem nhiều tháng thì tỷ lệ hàng chịu thuế tính chung cả khoảng;
     ~~phiếu trả lại người bán không theo dòng gốc không bớt TTĐB~~ (xong 10/12 — bớt theo bình quân các lần nhập còn lại); chưa có XML 01/TTĐB + phụ lục 01-1/TTĐB.
   - A1 còn: ~~đánh dấu "cần tính lại" cả khi chứng từ khác loại tiền~~ (xong 10/12, 082 — chỉ khi có chứng từ cùng loại tiền về sau); ~~vẫn một ngày cho cả đơn vị~~

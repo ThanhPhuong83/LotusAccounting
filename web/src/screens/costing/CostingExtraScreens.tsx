@@ -6,7 +6,7 @@ import { toast } from '../../components/ui';
 import { errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { drillTo } from '../../lib/drill';
-import { fmtMoney, isoToday } from '../../lib/format';
+import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import type { TradePrefill } from '../trade/TradeEditor';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
@@ -15,7 +15,11 @@ type BomRow = {
   id: number; product_id: number; product_code: string; product_name: string; product_unit: string;
   material_id: number; material_code: string; material_name: string; material_unit: string;
   quantity: number; loss_rate: number; gross_quantity: number; note: string | null;
+  /** Ngày bắt đầu áp dụng (null = từ đầu). */
+  valid_from: string | null;
 };
+/** Dòng định mức cũ (085). */
+type BomOld = { valid_from: string | null; valid_to: string; material_code: string; material_name: string; material_unit: string; quantity: number; loss_rate: number };
 type EditLine = { material_id: number | null; quantity: number | null; loss_rate: number | null; note: string };
 
 function useStockItemOpts() {
@@ -35,6 +39,9 @@ export function BomScreen() {
   const [productId, setProductId] = useState<number | null>(null);
   const [lines, setLines] = useState<EditLine[]>([]);
   const [busy, setBusy] = useState(false);
+  /** Áp dụng từ ngày: trống = sửa định mức đang dùng. */
+  const [validFrom, setValidFrom] = useState<string | null>(null);
+  const [history, setHistory] = useState<BomOld[]>([]);
   const canEdit = can('cat.edit');
 
   async function loadAll() {
@@ -58,6 +65,9 @@ export function BomScreen() {
 
   function pick(id: number | null) {
     setProductId(id);
+    setValidFrom(null);
+    setHistory([]);
+    if (id) get<BomOld[]>(`/boms/${id}/history`).then(setHistory, () => undefined);
     const rows = all.filter((r) => r.product_id === id);
     setLines(rows.length ? rows.map((r) => ({ material_id: r.material_id, quantity: Number(r.quantity), loss_rate: Number(r.loss_rate) || null, note: r.note ?? '' })) : [{ material_id: null, quantity: null, loss_rate: null, note: '' }]);
   }
@@ -69,10 +79,13 @@ export function BomScreen() {
     if (clean.some((l) => !l.material_id || !l.quantity)) return toast('Dòng định mức chưa đủ nguyên vật liệu và số lượng.', 'error');
     setBusy(true);
     try {
-      await put(`/boms/${productId}`, { lines: clean.map((l) => ({ material_id: l.material_id, quantity: l.quantity, loss_rate: l.loss_rate ?? 0, note: l.note.trim() || null })) });
-      toast('Đã lưu định mức.');
+      await put(`/boms/${productId}`, { lines: clean.map((l) => ({ material_id: l.material_id, quantity: l.quantity, loss_rate: l.loss_rate ?? 0, note: l.note.trim() || null })),
+        valid_from: validFrom });
+      toast(validFrom ? `Đã lưu định mức áp dụng từ ${fmtDate(validFrom)} — định mức trước đó giữ cho các ngày trước.` : 'Đã lưu định mức.');
       const fresh = await get<BomRow[]>('/boms');
       setAll(fresh);
+      setValidFrom(null);
+      setHistory(await get<BomOld[]>(`/boms/${productId}/history`));
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -86,6 +99,13 @@ export function BomScreen() {
     { key: 'lines', title: 'Số NVL', type: 'number', width: 70 },
   ], []);
   const prod = products.find((p) => p.id === productId);
+  const currentFrom = all.find((r) => r.product_id === productId)?.valid_from ?? null;
+  /** Định mức cũ gom theo khoảng hiệu lực. */
+  const oldPeriods = useMemo(() => {
+    const m = new Map<string, BomOld[]>();
+    for (const h of history) m.set(`${h.valid_from ?? ''}|${h.valid_to}`, [...(m.get(`${h.valid_from ?? ''}|${h.valid_to}`) ?? []), h]);
+    return [...m.values()];
+  }, [history]);
 
   return (
     <div className="two-pane" style={{ gridTemplateColumns: '400px minmax(0, 1fr)', padding: 0 }}>
@@ -100,6 +120,9 @@ export function BomScreen() {
         <div className="toolbar">
           <b>{prod ? `${prod.code} — ${prod.name} (1 ${prod.unit})` : 'Chọn thành phẩm bên trái'}</b>
           <span className="toolbar-sep" />
+          <label className="tb-field" title="Trống = sửa định mức đang dùng. Có ngày = định mức đang dùng giữ cho các ngày trước (khấu trừ TTĐB nguyên liệu các tháng trước không đổi).">
+            Áp dụng từ <DateInput value={validFrom} onChange={setValidFrom} disabled={!productId || !canEdit} />
+          </label>
           <button className="btn btn-primary" disabled={!productId || busy || !canEdit} onClick={save}><Save size={14} /> Lưu định mức</button>
           <button className="btn" onClick={() => drillTo('costing/material-plan', {})}><Calculator size={14} /> Tính NVL cần xuất</button>
         </div>
@@ -135,7 +158,22 @@ export function BomScreen() {
                   <button className="btn btn-sm" disabled={!canEdit} onClick={() => setLines((ls) => [...ls, { material_id: null, quantity: null, loss_rate: null, note: '' }])}><Plus size={14} /> Thêm nguyên vật liệu</button>
                 </td></tr></tfoot>
               </table>
-              <div className="muted small pad">Định mức tính cho một đơn vị thành phẩm; cần xuất = định mức × (1 + hao hụt). Dùng khi tính NVL cần xuất theo kế hoạch sản xuất và so sánh NVL thực tế với định mức.</div>
+              <div className="muted small pad">
+                Định mức tính cho một đơn vị thành phẩm; cần xuất = định mức × (1 + hao hụt). Dùng khi tính NVL cần xuất theo kế hoạch sản xuất và so sánh NVL thực tế với định mức.
+                {' '}Định mức đang dùng áp dụng {currentFrom ? <>từ <b>{fmtDate(currentFrom)}</b></> : 'từ đầu'}. Đổi định mức từ một ngày: chọn <b>Áp dụng từ</b> rồi lưu —
+                định mức đang dùng được giữ cho các ngày trước, khấu trừ TTĐB nguyên liệu tính theo định mức có hiệu lực tại ngày bán.
+              </div>
+              {oldPeriods.length > 0 && (
+                <div className="pad">
+                  <b>Định mức cũ</b>
+                  {oldPeriods.map((g) => (
+                    <div key={`${g[0].valid_from}|${g[0].valid_to}`} className="small" style={{ marginTop: 4 }}>
+                      {g[0].valid_from ? fmtDate(g[0].valid_from) : 'Từ đầu'} – {fmtDate(g[0].valid_to)}:{' '}
+                      <span className="muted">{g.map((h) => `${h.material_code} ${fmtMoney(Number(h.quantity), 4)} ${h.material_unit}${Number(h.loss_rate) ? ` (hao hụt ${fmtMoney(Number(h.loss_rate), 2)}%)` : ''}`).join('; ')}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
