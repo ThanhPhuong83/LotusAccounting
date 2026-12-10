@@ -30,6 +30,10 @@ public sealed class ErrorMiddleware(RequestDelegate next, ILogger<ErrorMiddlewar
         {
             await Write(ctx, 409, "Dữ liệu đang được sử dụng ở nơi khác nên không thể xoá hoặc đổi.");
         }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            await Write(ctx, 413, "Dữ liệu gửi lên quá lớn — hãy lọc bớt hoặc chia nhỏ rồi thử lại.");
+        }
         catch (BadHttpRequestException ex)
         {
             await Write(ctx, 400, "Dữ liệu gửi lên không hợp lệ: " + ex.Message);

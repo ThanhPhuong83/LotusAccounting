@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-10 — Báo cáo và xuất Excel dữ liệu lớn nhanh hơn
+- Báo cáo nhiều dòng (sổ chi tiết tài khoản cả năm, theo dõi thanh toán hoá đơn, bảng kê chứng từ…) tải về **nhanh hơn nhiều qua mạng**: dữ liệu được nén
+  trước khi gửi (sổ chi tiết TK 131 cả năm của doanh nghiệp ~180 nghìn chứng từ / năm: 63 MB → 4 MB).
+- **Xuất Excel bảng rất lớn** (tới 500.000 dòng) không còn bị lỗi "quá lớn" trên máy chủ và nhanh hơn ~6 lần (sổ 190 nghìn dòng: 11 giây → dưới 2 giây);
+  máy chủ dùng ít bộ nhớ hơn. Tệp Excel in nhiều trang lặp lại dòng đầu cột ở mỗi trang.
+- Khi đang tạo tệp Excel / PDF, cuối bảng hiện **"Đang tạo tệp…"** và khoá nút xuất (tránh bấm nhiều lần). Bảng quá số dòng cho phép (PDF 10.000 dòng,
+  Excel 500.000 dòng) được báo ngay, không phải chờ.
+- Thông báo dễ hiểu hơn khi dữ liệu gửi lên quá lớn, máy chủ đang khởi động lại hoặc xử lý quá lâu.
+
 ## 2026-12-09 — Sửa: lưu chứng từ trong lúc đang tính giá xuất / tỷ giá ghi sổ
 - Trước đây nếu có người lưu, sửa hoặc xoá chứng từ kho (hoặc chứng từ ngoại tệ) có ngày cũ **trong lúc** người khác đang bấm **Tính giá xuất kho**
   (hoặc **Tính lại tỷ giá ghi sổ**), dấu "cần tính lại" có thể bị xoá dù kết quả tính chưa gồm chứng từ đó — kiểm tra trước khi khoá sổ báo đạt sai.

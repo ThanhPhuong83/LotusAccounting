@@ -12,108 +12,18 @@ public sealed record XlsxRequest(string Title, string? Subtitle, List<XlsxColumn
 public static class Excel
 {
     public const string ContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-    public const int MaxRows = 200_000;
+    /// <summary>Sổ chi tiết cả năm của TK tổng hợp có thể tới vài trăm nghìn dòng; một trang tính Excel giữ tối đa 1.048.576 dòng.</summary>
+    public const int MaxRows = 500_000;
 
-    /// <summary>Bảng Excel có tiêu đề, đầu cột, định dạng số tiền #,##0, dòng tổng; cố định dòng đầu cột.</summary>
+    /// <summary>Bảng Excel có tiêu đề, đầu cột, định dạng số tiền #,##0, dòng tổng; cố định dòng đầu cột (ghi theo luồng — xem XlsxTableWriter).</summary>
     public static byte[] Write(XlsxRequest req, string? companyName)
     {
         if (req.Columns is null || req.Columns.Count == 0) throw new ErpException("Không có cột để kết xuất.");
         if (req.Columns.Count > 200) throw new ErpException("Tối đa 200 cột.");
         if ((req.Rows?.Count ?? 0) > MaxRows) throw new ErpException($"Tối đa {MaxRows:N0} dòng mỗi lần kết xuất — hãy lọc bớt.");
-
-        using var wb = new XLWorkbook();
-        var ws = wb.Worksheets.Add(SheetName(req.Title));
-        var row = 1;
-        if (!string.IsNullOrWhiteSpace(companyName))
-            ws.Cell(row++, 1).SetValue(companyName).Style.Font.SetBold();
-        var title = ws.Cell(row, 1);
-        title.SetValue(req.Title.ToUpperInvariant());
-        title.Style.Font.SetBold().Font.SetFontSize(14);
-        ws.Range(row, 1, row, req.Columns.Count).Merge().Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
-        row++;
-        if (!string.IsNullOrWhiteSpace(req.Subtitle))
-        {
-            ws.Cell(row, 1).SetValue(req.Subtitle).Style.Font.SetItalic();
-            ws.Range(row, 1, row, req.Columns.Count).Merge().Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
-            row++;
-        }
-        row++;
-
-        var header = row;
-        for (var c = 0; c < req.Columns.Count; c++)
-        {
-            var cell = ws.Cell(header, c + 1);
-            cell.SetValue(req.Columns[c].Title);
-            cell.Style.Font.SetBold().Fill.SetBackgroundColor(XLColor.FromHtml("#E8EFE4"))
-                .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center).Alignment.SetWrapText(true);
-        }
-        row++;
-        var first = row;
-        foreach (var r in req.Rows ?? [])
-        {
-            for (var c = 0; c < req.Columns.Count && c < r.Count; c++) SetCell(ws.Cell(row, c + 1), req.Columns[c].Type, r[c]);
-            row++;
-        }
-        if (req.Totals is { Count: > 0 } totals)
-        {
-            for (var c = 0; c < req.Columns.Count && c < totals.Count; c++) SetCell(ws.Cell(row, c + 1), req.Columns[c].Type, totals[c]);
-            if (totals[0].ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) ws.Cell(row, 1).SetValue("Tổng cộng");
-            ws.Range(row, 1, row, req.Columns.Count).Style.Font.SetBold().Border.SetTopBorder(XLBorderStyleValues.Thin);
-            row++;
-        }
-        var last = row - 1;
-        if (last >= header)
-        {
-            var range = ws.Range(header, 1, last, req.Columns.Count);
-            range.Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin).Border.SetInsideBorder(XLBorderStyleValues.Hair);
-        }
-        for (var c = 0; c < req.Columns.Count; c++)
-        {
-            var col = req.Columns[c];
-            var fmt = col.Type switch { "money" => "#,##0;(#,##0);\"\"", "number" => "#,##0.###", "date" => "dd/mm/yyyy", _ => null };
-            if (fmt != null && last >= first) ws.Range(first, c + 1, last, c + 1).Style.NumberFormat.Format = fmt;
-            ws.Column(c + 1).Width = Math.Clamp((col.Width ?? 100) / 7.0, 6, 70);
-        }
-        ws.SheetView.FreezeRows(header);
-        ws.PageSetup.SetPageOrientation(req.Columns.Count > 7 ? XLPageOrientation.Landscape : XLPageOrientation.Portrait);
-        ws.PageSetup.FitToPages(1, 0);
-
         using var ms = new MemoryStream();
-        wb.SaveAs(ms);
+        XlsxTableWriter.Write(ms, req, companyName);
         return ms.ToArray();
-    }
-
-    private static void SetCell(IXLCell cell, string? type, JsonElement v)
-    {
-        switch (v.ValueKind)
-        {
-            case JsonValueKind.Number:
-                cell.SetValue(v.GetDecimal());
-                break;
-            case JsonValueKind.True or JsonValueKind.False:
-                cell.SetValue(v.GetBoolean() ? "✓" : "");
-                break;
-            case JsonValueKind.String:
-                var s = v.GetString() ?? "";
-                if (type == "date" && DateTime.TryParse(s.Length >= 10 ? s[..10] : s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
-                    cell.SetValue(d);
-                else if (type is "money" or "number" && decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out var n))
-                    cell.SetValue(n);
-                else
-                {
-                    // Luôn ghi dạng văn bản (không thành công thức); chuỗi mở đầu =+-@ gắn cờ quote prefix
-                    // để Excel không biến thành công thức khi người dùng sửa ô (chặn Excel injection).
-                    cell.SetValue(s);
-                    if (s.Length > 0 && "=+-@".Contains(s[0])) cell.Style.IncludeQuotePrefix = true;
-                }
-                break;
-        }
-    }
-
-    private static string SheetName(string title)
-    {
-        var s = new string(title.Where(ch => !"[]:*?/\\".Contains(ch)).ToArray()).Trim();
-        return s.Length == 0 ? "Du lieu" : s.Length > 31 ? s[..31] : s;
     }
 
     /// <summary>Đọc trang đầu: tìm dòng đầu cột (chứa nhiều tiêu đề nhận ra nhất trong 10 dòng đầu), trả về từng dòng theo khoá.</summary>

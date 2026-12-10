@@ -44,7 +44,7 @@ export async function api<T = unknown>(
   const text = await res.text();
   const data = text ? safeJson(text) : null;
   if (!res.ok) {
-    const msg = (data && typeof data === 'object' && 'message' in data && String((data as { message: unknown }).message)) || `Lỗi ${res.status}`;
+    const msg = (data && typeof data === 'object' && 'message' in data && String((data as { message: unknown }).message)) || statusText(res.status);
     throw new ApiError(msg, res.status);
   }
   // Danh sách / báo cáo chạm giới hạn số dòng của máy chủ: báo người dùng (ToastHost nghe sự kiện này).
@@ -78,10 +78,41 @@ function authHeaders(): Record<string, string> {
   return h;
 }
 
+/** Lỗi không kèm thông điệp JSON (trang lỗi của máy chủ web: quá lớn, máy chủ chưa chạy, quá thời gian). */
+function statusText(status: number) {
+  switch (status) {
+    case 413:
+      return 'Dữ liệu gửi lên quá lớn — hãy lọc bớt hoặc chia nhỏ rồi thử lại.';
+    case 502:
+    case 503:
+      return 'Máy chủ ứng dụng đang khởi động lại hoặc chưa chạy — thử lại sau ít phút.';
+    case 504:
+      return 'Máy chủ xử lý quá lâu — hãy thu hẹp khoảng ngày / lọc bớt rồi thử lại.';
+    default:
+      return `Lỗi ${status}`;
+  }
+}
+
 async function failText(res: Response) {
   const t = await res.text();
   const d = t ? safeJson(t) : null;
-  return (d && typeof d === 'object' && 'message' in d && String((d as { message: unknown }).message)) || `Lỗi ${res.status}`;
+  return (d && typeof d === 'object' && 'message' in d && String((d as { message: unknown }).message)) || statusText(res.status);
+}
+
+/**
+ * Thân JSON lớn (bảng kết xuất cả năm) nén gzip trước khi gửi: lọt giới hạn tải lên của máy chủ web (25 MB) và gửi nhanh hơn
+ * ~8 lần; máy chủ giải nén (giới hạn sau giải nén riêng từng chức năng). Trình duyệt quá cũ không có CompressionStream thì gửi thường.
+ */
+const GZIP_MIN_CHARS = 64 * 1024;
+async function jsonBody(body: unknown): Promise<{ data: BodyInit; gzip: boolean }> {
+  const text = JSON.stringify(body);
+  if (text.length < GZIP_MIN_CHARS || typeof CompressionStream === 'undefined') return { data: text, gzip: false };
+  try {
+    const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+    return { data: await new Response(stream).blob(), gzip: true };
+  } catch {
+    return { data: text, gzip: false };
+  }
 }
 
 /** Gửi tệp (multipart) — vd đọc bảng lương Excel. */
@@ -120,13 +151,19 @@ export async function getBlob(path: string): Promise<Blob> {
   return res.blob();
 }
 
-/** Tải tệp do máy chủ sinh (Excel…): GET khi không có body, POST JSON khi có. */
+/** Tải tệp do máy chủ sinh (Excel…): GET khi không có body, POST JSON khi có (thân lớn nén gzip). */
 export async function download(path: string, fileName: string, body?: unknown) {
   const headers = authHeaders();
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  let payload: BodyInit | undefined;
+  if (body !== undefined) {
+    const b = await jsonBody(body);
+    headers['Content-Type'] = 'application/json';
+    if (b.gzip) headers['Content-Encoding'] = 'gzip';
+    payload = b.data;
+  }
   let res: Response;
   try {
-    res = await fetch('/api' + path, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch('/api' + path, { method: body === undefined ? 'GET' : 'POST', headers, body: payload });
   } catch {
     throw new ApiError('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.', 0);
   }
@@ -169,6 +206,8 @@ export async function openPdf(path: string, fileName: string) {
 }
 
 export type XlsxColumn = { title: string; type?: string; width?: number };
+/** Giới hạn số dòng của máy chủ (Excel.MaxRows / Pdf.MaxRows) — kiểm trước để báo ngay, không gửi bảng lớn đi rồi mới bị từ chối. */
+export const EXPORT_MAX_ROWS = { xlsx: 500_000, pdf: 10_000 } as const;
 /** Kết xuất Excel phía máy chủ (định dạng số tiền, tiêu đề, dòng tổng). */
 export function exportXlsx(fileName: string, title: string, columns: XlsxColumn[], rows: unknown[][], totals?: unknown[] | null, subtitle?: string) {
   return download('/export/xlsx', fileName + '.xlsx', { title, subtitle: subtitle ?? null, columns, rows, totals: totals ?? null, file_name: fileName });

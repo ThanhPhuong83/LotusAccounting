@@ -62,9 +62,12 @@
   (`ssk_` + 48 hex, lưu SHA-256, scope `payroll`); đơn vị lấy theo khoá. Thân như `POST /api/payroll/batches`.
 - **CRM**: thẻ cơ hội gắn đơn đặt hàng qua drill `sales/orders` `{prefill:{partner_id, description, opportunity_id}}`
   → sau khi lưu đơn gọi `/crm/opportunities/{id}/link-order` (stage won). Không xoá cơ hội đã có đơn.
-- **Excel**: `Infrastructure/Excel.cs` (ClosedXML). Ghi chuỗi luôn dạng văn bản + `IncludeQuotePrefix` khi mở đầu
+- **Excel**: `Infrastructure/Excel.cs` (ClosedXML cho đọc / mẫu nhập). Ghi chuỗi luôn dạng văn bản + `IncludeQuotePrefix` khi mở đầu
   `=+-@` (chống chèn công thức); `ReadTable` dò dòng tiêu đề trong 10 dòng đầu, so tên cột bỏ dấu.
   Web: `exportXlsx()` / `download()` / `upload()` trong `lib/api.ts`; DataGrid gửi dòng đang lọc.
+  Từ 10/12: `Excel.Write` (kết xuất lưới) ghi theo luồng bằng `XlsxTableWriter` (zip + XmlWriter, chuỗi inline, không ClosedXML) — đổi bố cục bảng kết
+  xuất thì sửa ở đó. `/export/xlsx` + `/export/pdf` đọc thân bằng `ExportBody` (MỘT JsonDocument, kiểm số dòng trước khi dựng danh sách; giới hạn
+  thân sau giải nén 128 MB qua `RequestSizeLimitAttribute`) — KHÔNG gắn `XlsxRequest` tự động (mỗi ô thành một JsonDocument riêng, > 1 GB với 190 nghìn dòng).
 
 ## Hoá đơn điện tử, trợ lý AI (đợt 4b)
 - **HĐĐT**: một bản còn hiệu lực / chứng từ HD (unique `where status <> 'cancelled'`); số = max + 1 theo (đơn vị, mẫu,
@@ -88,7 +91,7 @@
   đặt một lần qua `Pdf.EnsureFonts()` (PDFsharp không cho đặt lại resolver).
 - Khổ ngang: đặt `PageWidth/PageHeight` trực tiếp; `Orientation.Landscape` của MigraDoc chỉ gắn /Rotate.
 - Ngày / số trong chữ PDF phải định dạng `CultureInfo.InvariantCulture` (máy dev đổi "/" thành "-").
-- `POST /export/pdf` nhận đúng `XlsxRequest` như Excel. Bản thể hiện HĐĐT đọc lại XML đã lưu, trạng thái lấy từ CSDL.
+- `POST /export/pdf` nhận cùng thân như Excel (đọc bằng `ExportBody`, ra `XlsxRequest`). Bản thể hiện HĐĐT đọc lại XML đã lưu, trạng thái lấy từ CSDL.
 - Test đọc PDF bằng PdfPig `ContentOrderTextExtractor.GetText(page)` (page.Text dính dòng). Xem ảnh: pypdfium2 có sẵn.
 
 ## Máy dev
@@ -442,6 +445,10 @@
 - Dữ liệu tải: CSDL `erp_load` (giữ lại trên máy dev), sinh / đo bằng `tests/load/*.py` — xem docs/KIEM_THU_TAI.md. Muốn tìm truy vấn chậm:
   `pg_stat_user_tables.seq_tup_read` + tạm `alter system set log_min_duration_statement` (nhớ `reset`).
 - CSDL máy chủ: locale `builtin C.UTF-8` (PG17) để `account like 'xxx%'` dùng chỉ mục.
+- 10/12: API nén phản hồi (gzip ưu tiên, mức Optimal; trừ `/api/auth`) khi trình duyệt gửi `Accept-Encoding` — kịch bản Python (urllib / http.client)
+  không gửi nên vẫn nhận JSON thường. API nhận thân `Content-Encoding: gzip / br` (`UseRequestDecompression`): giới hạn thân áp cho cả phần sau giải nén
+  (mặc định 30 MB). Web `download()` tự nén gzip thân JSON ≥ 64 KB (CompressionStream). nginx: gzip cho JS / CSS, `gzip off` ở `/api/`.
+  Giới hạn kết xuất: Excel 500.000 dòng, PDF 10.000 dòng (`EXPORT_MAX_ROWS` ở web phải khớp `Excel.MaxRows` / `Pdf.MaxRows`).
 
 ## Kiểm tra trước khi khoá sổ (09/12/2026)
 - Mục kiểm tra mới: thêm số liệu vào `CloseCheckFacts` (đọc ở `PeriodCloseCheckEndpoints.RunAsync`) và quy tắc vào `CloseCheckRules.Evaluate`

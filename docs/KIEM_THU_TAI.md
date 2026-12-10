@@ -103,10 +103,40 @@ Nhận xét:
   → `deploy/README.md` + `restore-db.sh` tạo CSDL với locale `builtin C.UTF-8` (PostgreSQL 17): so sánh theo mã, vẫn đổi hoa / thường
   tiếng Việt đúng (đã thử: `lower('ĐÀ NẴNG')`, `ILIKE`); sắp xếp tên theo mã ký tự chỉ ảnh hưởng 2 truy vấn phụ (bảng trên web tự sắp xếp).
 
+## Báo cáo / kết xuất rất lớn (10/12/2026)
+
+Chỗ nghẽn tìm thêm: (1) JSON không nén — sổ chi tiết TK 131 cả năm 63 MB đi nguyên qua mạng; (2) **xuất Excel bảng đó không được trên máy chủ thật**:
+web gửi cột + dòng về máy chủ (26,6 MB JSON) > giới hạn tải lên 25 MB của nginx → lỗi 413; trên máy dev qua được nhưng mất 11 giây và tiến trình
+API lên ~1,5 GB bộ nhớ (mỗi ô gắn thành một JsonDocument riêng + thư viện Excel dựng mô hình từng ô).
+
+Sửa: API nén phản hồi (gzip mức Optimal khi trình duyệt xin, trừ phản hồi đăng nhập); API nhận thân nén gzip / br (giới hạn áp cả sau giải nén —
+bom nén bị chặn 413); web nén gzip thân kết xuất ≥ 64 KB; `/export/*` đọc thân bằng một JsonDocument, Excel ghi theo luồng (zip + XmlWriter);
+nginx nén JS / CSS. Đo bằng `python tests/load/bench.py --gzip` (cỡ = cỡ truyền đã nén, thời gian gồm cả nén):
+
+| Báo cáo | Cỡ trước | Cỡ nén | ms trước | ms nén |
+|---|---:|---:|---:|---:|
+| Sổ chi tiết TK 131 năm | 62,9 MB | 3,9 MB | 569 | 825 |
+| Theo dõi thanh toán HĐ 131 năm | 26,9 MB | 1,95 MB | 973 | 1.140 |
+| Bảng kê chứng từ tháng 12 | 17,7 MB | 606 KB | 341 | 318 |
+| Chứng từ bất thường năm | 11,0 MB | 567 KB | 461 | 457 |
+| Nhật ký chung tháng 12 | 8,8 MB | 450 KB | 123 | 142 |
+| Danh sách chứng từ năm | 4,6 MB | 320 KB | 83 | 111 |
+| Danh sách HD tháng 12 | 3,0 MB | 216 KB | 34 | 49 |
+| Bảng kê GTGT bán ra tháng 12 | 2,1 MB | 128 KB | 132 | 155 |
+| Sổ chi tiết TK 1111 tháng 12 | 1,8 MB | 125 KB | 37 | 42 |
+| Dự báo dòng tiền | 527 KB | 52 KB | 1.212 | 1.388 |
+
+Nén tốn ~0,25 giây CPU cho 66 MB (gzip Fastest: 6,4 MB; Brotli bị kém vì JSON ghi ra từng đoạn có flush: Fastest 9,6 MB, Optimal 4,45 MB → chọn gzip).
+Qua mạng 20 Mbit/s: 63 MB ~25 giây → 3,9 MB ~1,6 giây.
+
+Xuất Excel sổ chi tiết TK 131 cả năm (189.896 dòng × 11 cột): thân gửi 26,6 MB → **3,4 MB nén** (lọt 25 MB); máy chủ **11,0 giây → 1,6–1,8 giây**,
+tệp 10,6 → 10,5 MB, bộ nhớ đỉnh tiến trình ~1,5 GB → ~0,5 GB (gồm cả lần xem sổ). Giới hạn: Excel 500.000 dòng, PDF 10.000 dòng (web báo ngay, không gửi),
+thân sau giải nén 128 MB. Kịch bản `tests/live/t098.py` (32 kiểm tra) + ảnh `tests/live/ui/erp-100-shot.js`.
+
 ## Còn lại / khuyến nghị
 
-- JSON rất lớn: sổ chi tiết TK 131 cả năm 63 MB, theo dõi thanh toán hoá đơn bán cả năm 27 MB, bảng kê chứng từ một tháng 18 MB — chạy được
-  nhưng tốn bộ nhớ trình duyệt; nên xem theo khách / tháng, hoặc sau này phân trang phía máy chủ / xuất Excel thẳng.
+- Trình duyệt vẫn giữ cả bảng (sổ chi tiết TK 131 cả năm ~190 nghìn dòng): chạy được, tốn vài trăm MB bộ nhớ thẻ trình duyệt; nên xem theo khách /
+  tháng. Phân trang phía máy chủ chưa làm (lưới đang lọc / sắp xếp / cộng tổng ở trình duyệt trên toàn bộ dòng).
 - Tính lại giá xuất cả năm nằm trong một giao dịch ~8 phút (giữ khoá chứng từ mua bán): chạy theo tháng hoặc ngoài giờ.
 - Số chứng từ cấp liên tục (khoá dòng `voucher_sequences` tới khi lưu xong): nhiều người lưu cùng loại chứng từ cùng lúc sẽ xếp hàng
   (~50–90 ms mỗi hoá đơn bán) — đủ cho vài chục người dùng; chưa cần đổi.

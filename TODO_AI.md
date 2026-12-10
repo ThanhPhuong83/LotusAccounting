@@ -1,12 +1,14 @@
 # TODO
 
-## Việc tiếp theo (09/12/2026 — xem docs/LAM_TIEP.md)
+## Việc tiếp theo (10/12/2026 — xem docs/LAM_TIEP.md)
 Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo thứ tự):
 - [x] ERP-LOAD-TEST (B1, 09/12/2026): kiểm thử tải — 183 nghìn chứng từ / 756 nghìn dòng sổ qua API (`tests/load/gen_load.py`, CSDL `erp_load`),
       37 báo cáo (`tests/load/bench.py`); sửa: chỉ mục kho (068), màn dòng gốc trả lại 19,9 s → 0,18 s, tính lại giá xuất bỏ kiểm tồn âm,
       báo danh sách bị cắt (X-Truncated), CSDL máy chủ locale builtin C.UTF-8. Kết quả: docs/KIEM_THU_TAI.md.
-  - Còn: JSON rất lớn (sổ chi tiết 131 cả năm 63 MB, theo dõi thanh toán HĐ 27 MB) → phân trang / xuất Excel phía máy chủ; tính lại giá xuất
-    cả năm một giao dịch ~8 phút; chưa đo nhiều người dùng đồng thời, máy chủ Linux thật, nhiều năm dữ liệu.
+  - ~~Còn: JSON rất lớn (sổ chi tiết 131 cả năm 63 MB, theo dõi thanh toán HĐ 27 MB)~~ → 10/12/2026 nén phản hồi gzip (63 → 3,9 MB), thân kết xuất nén
+    gzip (lọt 25 MB nginx), Excel ghi theo luồng (190 nghìn dòng 11 s → 1,7 s, bộ nhớ ~1,5 → ~0,5 GB), giới hạn Excel 500.000 dòng.
+    Còn: trình duyệt vẫn giữ cả bảng (phân trang phía máy chủ chưa làm — lưới lọc / sắp xếp / cộng ở trình duyệt); tính lại giá xuất cả năm một giao dịch
+    ~8 phút; chưa đo nhiều người dùng đồng thời, máy chủ Linux thật, nhiều năm dữ liệu.
 - [x] ERP-CLOSE-CHECK (B2, 09/12/2026): kiểm tra trước khi khoá kỳ — chứng từ nháp, giá xuất chưa tính lại (trigger 069), tồn âm / còn giá trị,
       tồn kho lệch 152/153/155/156, công nợ không gắn đối tượng, nghiệp vụ cuối kỳ chưa làm / đã cũ, giá thành, bất thường, tháng trước chưa khoá;
       hộp thoại trước khi khoá (mức cao phải xác nhận), nhật ký ghi mục chưa đạt.

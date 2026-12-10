@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as RMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Copy, Download, FileSpreadsheet, FileText, Filter, Lock, Unlock } from 'lucide-react';
-import { errorText, exportPdf, exportXlsx } from '../lib/api';
+import { EXPORT_MAX_ROWS, errorText, exportPdf, exportXlsx } from '../lib/api';
 import { fmtDate, fmtMoney, plain } from '../lib/format';
 import { Spinner, toast } from './ui';
 
@@ -122,6 +122,8 @@ export function DataGrid<T>(p: Props<T>) {
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const [page, setPage] = useState(0);
   const [menu, setMenu] = useState<{ x: number; y: number; row: T; col: Column<T> } | null>(null);
+  /** Đang tạo tệp Excel / PDF ở máy chủ (bảng cả năm mất vài giây): khoá nút, tránh bấm lặp. */
+  const [exporting, setExporting] = useState<'xlsx' | 'pdf' | null>(null);
 
   useEffect(() => {
     if (p.initialFilters) setFilters(p.initialFilters);
@@ -225,6 +227,16 @@ export function DataGrid<T>(p: Props<T>) {
 
   /** Excel phía máy chủ: gửi đúng các dòng đang lọc/sắp xếp; số tiền giữ dạng số để cộng được trong Excel. */
   async function exportServer(kind: 'xlsx' | 'pdf') {
+    if (exporting) return;
+    const max = EXPORT_MAX_ROWS[kind];
+    if (filtered.length > max) {
+      toast(
+        `${kind === 'pdf' ? 'PDF' : 'Excel'} tối đa ${max.toLocaleString('vi-VN')} dòng mỗi lần — bảng đang có ${filtered.length.toLocaleString('vi-VN')} dòng. ` +
+          (kind === 'pdf' ? 'Hãy lọc bớt hoặc xuất Excel.' : 'Hãy lọc bớt / thu hẹp khoảng ngày.'),
+        'error',
+      );
+      return;
+    }
     const raw = (c: Column<T>, r: T) => {
       const v = cellValue(c, r);
       if (c.type === 'money' || c.type === 'number') return v === null || v === undefined || v === '' ? null : Number(v);
@@ -232,6 +244,7 @@ export function DataGrid<T>(p: Props<T>) {
       if (c.type === 'bool') return !!v;
       return cellText(c, r);
     };
+    setExporting(kind);
     try {
       await (kind === 'pdf' ? exportPdf : exportXlsx)(
         p.exportName ?? 'du-lieu',
@@ -242,6 +255,8 @@ export function DataGrid<T>(p: Props<T>) {
       );
     } catch (e) {
       toast(errorText(e), 'error');
+    } finally {
+      setExporting(null);
     }
   }
 
@@ -347,10 +362,15 @@ export function DataGrid<T>(p: Props<T>) {
         </span>
         {p.footerExtra}
         <span className="dg-pager-right">
-          <button className="icon-btn" title="Xuất Excel (.xlsx)" onClick={() => exportServer('xlsx')}>
+          {exporting && (
+            <span className="muted dg-exporting">
+              <Spinner /> Đang tạo tệp {exporting === 'pdf' ? 'PDF' : 'Excel'}…
+            </span>
+          )}
+          <button className="icon-btn" title="Xuất Excel (.xlsx)" disabled={!!exporting} onClick={() => exportServer('xlsx')}>
             <FileSpreadsheet size={15} />
           </button>
-          <button className="icon-btn" title="Xuất PDF" onClick={() => exportServer('pdf')}>
+          <button className="icon-btn" title="Xuất PDF" disabled={!!exporting} onClick={() => exportServer('pdf')}>
             <FileText size={15} />
           </button>
           <button className="icon-btn" title="Kết xuất CSV" onClick={exportCsv}>
@@ -405,8 +425,8 @@ export function DataGrid<T>(p: Props<T>) {
             },
             ...(p.rowMenu ? (['sep', ...p.rowMenu(menu.row)] as MenuItem[]) : []),
             'sep',
-            { label: 'Xuất Excel (.xlsx)', icon: <FileSpreadsheet size={14} />, onClick: () => exportServer('xlsx') },
-            { label: 'Xuất PDF', icon: <FileText size={14} />, onClick: () => exportServer('pdf') },
+            { label: 'Xuất Excel (.xlsx)', icon: <FileSpreadsheet size={14} />, onClick: () => exportServer('xlsx'), disabled: !!exporting },
+            { label: 'Xuất PDF', icon: <FileText size={14} />, onClick: () => exportServer('pdf'), disabled: !!exporting },
             { label: 'Kết xuất CSV', icon: <Download size={14} />, onClick: exportCsv },
           ]}
         />

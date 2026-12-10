@@ -238,6 +238,8 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .dg-pager { display: flex; align-items: center; gap: 10px; padding: 5px 10px; border-top: 1px solid var(--border); background: var(--panel); color: var(--muted-strong); flex-wrap: wrap; }
 .dg-pager-right { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
 .dg-page { min-width: 44px; text-align: center; }
+.dg-exporting { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; }
+.dg-exporting .spinner { width: 14px; height: 14px; border-width: 2px; }
 
 .ctx { position: fixed; z-index: 6000; min-width: 220px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: 4px 0; }
 .ctx-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 12px; border: 0; background: none; text-align: left; cursor: pointer; }

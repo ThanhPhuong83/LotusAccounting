@@ -1,9 +1,10 @@
 """Đo thời gian các báo cáo / thao tác nặng trên dữ liệu tải (ERP-LOAD-TEST).
 
-    python tests/load/bench.py [--label truoc] [--repeat 3] [--only tên1,tên2] [--write]
+    python tests/load/bench.py [--label truoc] [--repeat 3] [--only tên1,tên2] [--write] [--gzip]
 
 Đọc đơn vị + năm từ out/state.json do gen_load.py ghi. Mỗi mục chạy 1 lần làm nóng rồi --repeat lần, lấy trung vị (ms).
 Kết quả in bảng và ghi out/bench-<label>.json. --write: chạy thêm các thao tác ghi (tính lại giá xuất, lưu chứng từ mới, ...).
+--gzip: gửi Accept-Encoding: gzip như trình duyệt — cột KB là cỡ truyền (đã nén), thời gian gồm cả nén phía máy chủ.
 """
 import argparse, http.client, json, os, statistics, sys, time, urllib.parse
 
@@ -20,10 +21,13 @@ ap.add_argument("--label", default="run")
 ap.add_argument("--repeat", type=int, default=3)
 ap.add_argument("--only", default="")
 ap.add_argument("--write", action="store_true")
+ap.add_argument("--gzip", action="store_true")
 args = ap.parse_args()
 Y = args.year
 c = http.client.HTTPConnection(args.host, args.port, timeout=1800)
 H = {"Content-Type": "application/json", "X-Company-Id": str(st["cid"])}
+if args.gzip:
+    H["Accept-Encoding"] = "gzip"
 
 
 def req(method, path, body=None):
@@ -37,7 +41,7 @@ def req(method, path, body=None):
     return out, ms
 
 
-H["Authorization"] = "Bearer " + json.loads(req("POST", "/auth/login", {"username": "admin", "password": "Admin@123"})[0])["token"]
+H["Authorization"] = "Bearer " + json.loads(req("POST", "/auth/login", {"username": "admin", "password": "Admin@123"})[0])["token"]  # đăng nhập không nén
 
 
 def q(path, **p):

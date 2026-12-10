@@ -1,6 +1,8 @@
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.IdentityModel.Tokens;
 using ScarletSails.Erp.Api.Features;
 using ScarletSails.Erp.Api.Infrastructure;
@@ -60,6 +62,20 @@ builder.Services
     });
 builder.Services.AddAuthorization();
 
+// Nén phản hồi JSON (sổ chi tiết TK tổng hợp cả năm ~66 MB → ~4 MB) và nhận thân yêu cầu nén gzip / br (kết xuất bảng lớn).
+// Thân giải nén bị giới hạn theo giới hạn của endpoint (mặc định 30 MB, kết xuất 128 MB) — chặn bom nén.
+// gzip đứng trước (trình duyệt nhận cả hai thì chọn gzip): JSON ghi ra từng đoạn có flush nên br kém hơn (đo: gzip 4,1 MB, br 4,45 MB;
+// mức Fastest: gzip 6,4 MB, br 9,6 MB). Mức Optimal tốn ~0,25 s CPU cho 66 MB — phản hồi thường chỉ vài KB.
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true;
+    o.Providers.Add<GzipCompressionProvider>();
+    o.Providers.Add<BrotliCompressionProvider>();
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
+builder.Services.AddRequestDecompression();
+
 var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     p.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod().WithExposedHeaders(RowLimit.Header, "Content-Disposition")));
@@ -72,6 +88,9 @@ await Seeder.RunAsync(db, app.Configuration, app.Logger, app.Services.GetRequire
     app.Services.GetRequiredService<TradeService>());
 
 app.UseMiddleware<ErrorMiddleware>();
+// Không nén phản hồi đăng nhập (có khoá phiên); phản hồi khác xác thực bằng header nên không bị tấn công dò độ dài nén kiểu BREACH.
+app.UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/api/auth"), b => b.UseResponseCompression());
+app.UseRequestDecompression();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();

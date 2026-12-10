@@ -1,5 +1,31 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Báo cáo / kết xuất bảng rất lớn: nén phản hồi, thân kết xuất nén gzip, Excel ghi theo luồng (B1 còn)
+- Đo trên `erp_load` (một năm, 183 nghìn chứng từ): sổ chi tiết TK 131 cả năm = 189.896 dòng, JSON 66 MB không nén; xuất Excel bảng đó gửi 26,6 MB JSON
+  về máy chủ → vượt `client_max_body_size 25m` của nginx (413 trên máy chủ thật), trên máy dev 11 giây, tiến trình API lên ~1,5 GB (gắn `XlsxRequest` tự
+  động: mỗi ô một JsonDocument riêng; ClosedXML dựng mô hình 2 triệu ô).
+- API (`Program.cs`): `AddResponseCompression` gzip (ưu tiên) + Brotli, mức Optimal, `EnableForHttps`; không nén `/api/auth` (phản hồi có khoá phiên).
+  Đo qua API: gzip Optimal 66 → 4,1 MB (+~0,25 s), Brotli Optimal 4,45 MB, mức Fastest gzip 6,4 / Brotli 9,6 MB (JSON ghi ra từng đoạn có flush).
+  `AddRequestDecompression` + `UseRequestDecompression`: giới hạn thân áp cả sau giải nén (mặc định 30 MB). `ErrorMiddleware`: thân quá lớn → 413
+  "Dữ liệu gửi lên quá lớn…" (trước: 400 kèm thông điệp tiếng Anh).
+- `Infrastructure/ExportBody.cs` (mới): đọc thân kết xuất bằng một `JsonDocument`, kiểm số dòng trước khi dựng danh sách, tên thuộc tính không phân biệt
+  hoa / thường; `/export/xlsx` + `/export/pdf` dùng nó, `RequestSizeLimit` 128 MB (sau giải nén). `Infrastructure/XlsxTableWriter.cs` (mới): ghi .xlsx
+  theo luồng (ZipArchive Create + XmlWriter, chuỗi inline, kiểu ô dựng sẵn theo cột) giữ bố cục cũ (tên đơn vị, tiêu đề gộp ô, phụ đề, đầu cột tô nền,
+  #,##0 / dd/mm/yyyy, dòng tổng, viền ngoài mảnh + trong nét chấm, cố định dòng đầu cột) + lặp dòng đầu cột khi in; bỏ ký tự XML không hợp lệ, cắt
+  32.767 ký tự; chuỗi mở đầu =+-@ vẫn quote prefix. `Excel.Write` gọi bộ ghi mới, `Excel.MaxRows` 200.000 → 500.000.
+- Web: `download()` nén gzip thân JSON ≥ 64 KB (CompressionStream, `Content-Encoding: gzip`); thông điệp riêng cho 413 / 502 / 503 / 504 không kèm JSON
+  (trang lỗi nginx); DataGrid: "Đang tạo tệp Excel / PDF…" + khoá nút khi đang xuất, kiểm số dòng trước (`EXPORT_MAX_ROWS` Excel 500.000 / PDF 10.000).
+- `deploy/nginx-erp.conf`: gzip JS / CSS / SVG, `gzip off` ở `/api/` (ứng dụng tự nén, không nén đăng nhập). `tests/load/bench.py --gzip`.
+- Kết quả (docs/KIEM_THU_TAI.md): sổ chi tiết 131 năm truyền 62,9 → 3,9 MB, theo dõi thanh toán HĐ 26,9 → 1,95 MB, bảng kê chứng từ tháng 17,7 MB → 606 KB;
+  xuất Excel 190 nghìn dòng gửi 3,4 MB nén, 11 s → 1,7 s, tệp 10,5 MB, bộ nhớ đỉnh ~1,5 → ~0,5 GB.
+- Kiểm thử: `dotnet test` 465/465 (+ `ExportTableTests` 6: bố cục / định dạng / viền / cố định / lặp đầu cột in, bảng rộng khổ ngang + tên cột AA…,
+  ký tự lạ + 40.000 ký tự + chặn công thức, 60.000 dòng + vượt giới hạn, ExportBody kiểm số dòng trước / tên thuộc tính / thân hỏng); `npx tsc -b` sạch;
+  live `tests/live/t098.py` mới (32 kiểm tra: JSON nén gzip + Vary, giải nén đúng, đăng nhập không nén; Excel gửi nén — tên trang tính, tiêu đề gộp, phụ đề,
+  đầu cột, cố định A6, lặp $5:$5, khổ ngang, ngày / số tiền / quote prefix, dòng cuối, dòng tổng, viền; không nén cùng nội dung; PDF gửi nén, 10.800 dòng → 400;
+  200.000 dòng thân 27,4 MB gửi nén 3,4 MB → Excel đọc được dòng cuối; 500.001 dòng → 400; bom nén 200 MB → 413, bom 40 MB vào /vouchers → 413, gzip hỏng
+  → 400) đạt; hồi quy t041 (xuất Excel / PDF tờ khai) đạt; đã dọn về mốc. Ảnh `tests/live/ui/erp-100-shot.js` (phản hồi gzip, thân xuất gzip, đang tạo tệp,
+  PDF 11.001 dòng báo ngay không gửi, giao diện tối). Không có migration.
+
 ## 2026-12-09 — Claude — Lưu chứng từ trong lúc đang tính lại giá xuất / tỷ giá ghi sổ không bị mất dấu "cần tính lại" (B2 còn, A1)
 - Lỗi (tái hiện bằng t097 trên bản cũ): "Tính giá xuất kho" là giao dịch dài, đọc dấu `cost_recalc_state.dirty_from` ở cuối rồi chuyển dấu nằm trong khoảng
   vừa tính sang sau khoảng. Phiếu mua lùi ngày 15/01 lưu trong lúc phiên tính 01–03 đang chạy (đã qua tháng 1): trigger bỏ qua vì dấu cũ 06/01 đã sớm hơn
