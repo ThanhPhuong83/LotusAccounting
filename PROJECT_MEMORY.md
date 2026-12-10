@@ -364,6 +364,11 @@
   10/12: lãi nội bộ trong TSCĐ theo thẻ tài sản liên kết chứng từ mua (`increase_voucher_id`), khấu hao phần lãi theo tỷ lệ hao mòn / nguyên giá;
   thuế hoãn lại (262 / 52) = lãi chưa thực hiện × thuế suất TNDN đơn vị đang giữ; B02 lấy chênh cuối kỳ − đầu kỳ (cùng hàm với B01) để hai báo cáo khớp.
   Hợp nhất đầy đủ (092): cặp mẹ – con khai báo ở consolidation_links; mẫu hợp nhất thêm 269 / 429 / 61 / 62 (`Consolidation.ConsolidatedTemplate`) — chỉ khi có loại trừ.
+  Mất quyền kiểm soát (100): `consolidation_link_changes.loses_control` (một lần, là lần cuối; còn giữ ≥ 20% → liên kết, 0 = bán hết). Khi loại trừ,
+  `/reports/financial-combined` tự bỏ công ty con cũ khỏi danh sách cộng (B01 từ ngày thoái vốn, B02/B03 kỳ sau) hoặc cắt kết quả đến ngày đó (`cutAt`),
+  giao dịch với đơn vị đó sau ngày thoái vốn không còn là nội bộ (`cutTax / cutDate` trong SQL mua bán); `ControlLossAsync` thay khoản đầu tư sổ mẹ (221 /
+  222 / 228 theo đối tượng MST) bằng giá trị ghi sổ hợp nhất phần còn giữ, lãi / lỗ thoái vốn hợp nhất thay lãi sổ riêng. `ChangesAsync(upTo)` bỏ lần
+  thay đổi sau ngày báo cáo.
 - BCTC tổng hợp: `/reports/financial-combined` KHÔNG dùng CompanyScope (nhiều đơn vị) → tự kiểm quyền từng đơn vị; danh sách đơn vị ở web lấy từ phiên
   đăng nhập (đơn vị mới tạo phải đăng nhập lại mới thấy). Nội bộ nhận theo MST đối tượng = MST đơn vị khác trong nhóm.
 - Mẫu thư (039, 079): mail_templates.kind = debt-reminder (131) / other-reminder (136, 138) / prepay-reminder (331) (check constraint — thêm loại mới phải

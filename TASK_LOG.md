@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Hợp nhất: thoái vốn mất quyền kiểm soát công ty con
+- 100: `consolidation_link_changes.loses_control` (tỷ lệ còn giữ được = 0 khi bán hết; mỗi quan hệ một lần — chỉ mục duy nhất; API kiểm: lần cuối cùng,
+  tỷ lệ thấp hơn trước, chỉ quan hệ hợp nhất toàn bộ, không ghi thay đổi từ ngày đó trở đi). `Consolidation.ControlLoss`, `ControlLossGain` (tiền thu −
+  phần tài sản thuần bán − LTTM chưa phân bổ tương ứng), `RetainedCarrying` / `RetainedAt` (phần còn giữ: tài sản thuần + LTTM tương ứng; ≥ 20% cộng
+  phần sở hữu thay đổi VCSH sau đó), `ControlLossBalance` (B01: khoản đầu tư sổ mẹ 251 / 252 / 253 → 252 liên kết / 253 đầu tư khác, chênh lệch 421a /
+  421b), `ControlLossPeriod` (B02: lãi sổ riêng → lãi thoái vốn hợp nhất ở 21 / 22, phần lãi liên kết sau ngày thoái vốn ở 24).
+  `/reports/financial-combined` (có loại trừ): B01 từ ngày thoái vốn / B02 kỳ sau — bỏ công ty con cũ khỏi danh sách cộng (cảnh báo); kỳ có ngày thoái vốn —
+  cộng kết quả đến hết ngày đó, CĐKKS / phân bổ LTTM đến ngày đó, giao dịch mua bán với đơn vị đó sau ngày thoái vốn không loại trừ, lãi nội bộ cuối kỳ bỏ
+  đơn vị đó. Web: ô "Mất quyền kiểm soát" ở hộp Thay đổi tỷ lệ sở hữu.
+- Kiểm thử: `dotnet test` 600/600 (+2 `ConsolidationTests`); live `tests/live/t133.py` mới (80% → bán 50% còn 30% liên kết: B01 252 = 360 tr, LNST 260 tr,
+  cân; B02 lãi tài chính 200 → 150 tr, phần lãi liên kết 30 tr, CĐKKS 20 tr; B02 6 tháng cuối; ràng buộc khi ghi); hồi quy t129, t118, t128, t054, t049;
+  `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Nhận dạng chữ trang PDF vector (không có ảnh quét)
 - `OcrService.PageImages`: ảnh quét chỉ lấy thẳng khi phủ ≥ 50% trang; trang không có (PDF vector — chữ đổi thành hình, chỉ có logo nhỏ / chữ ký) →
   `RenderPage` dựng trang thành PNG xám 300 dpi bằng PDFium (gói NuGet PDFtoImage 6.0.0 — MIT; libpdfium + libSkiaSharp bản NoDependencies đi kèm

@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Hợp nhất khi thoái vốn mất quyền kiểm soát
+- Ở **Thay đổi tỷ lệ sở hữu** đánh dấu lần bán **mất quyền kiểm soát** công ty con: từ ngày đó báo cáo hợp nhất không cộng công ty con nữa, lãi / lỗ thoái
+  vốn tính lại theo số hợp nhất; phần còn giữ từ 20% trở lên trình bày như công ty liên kết (phương pháp vốn chủ sở hữu), dưới 20% là đầu tư góp vốn khác.
+
 ## 2026-12-10 — Đọc PDF hoá đơn dạng hình vẽ
 - Nhập gói hoá đơn mua / sao kê PDF: PDF **không có lớp chữ và không có ảnh quét** (chữ đã đổi thành hình vẽ) nay cũng nhận dạng được chữ để ghép
   hoá đơn (máy chủ có cài nhận dạng chữ).

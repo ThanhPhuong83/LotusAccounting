@@ -299,4 +299,47 @@ public class ConsolidationTests
         var p = SubsidiaryPeriodStepped(s, ch, [(new DateTime(2026, 1, 1), 0m), (new DateTime(2026, 5, 1), 0m)], new DateTime(2026, 1, 1), new DateTime(2026, 12, 31));
         Assert.Equal(-100, p.Deltas["21"]);
     }
+
+    [Fact]
+    public void Control_loss_keeping_30_percent_becomes_associate()
+    {
+        // 80% mua 01/2025 giá 800 (VCSH 1.000, không LTTM); VCSH cuối 2025 1.200, ngày thoái vốn 30/06/2026 1.300; bán 50% thu 700, còn 30%.
+        var x = new ControlLoss(new DateTime(2026, 6, 30), 80, 30, 700, 1_300, 0);
+        Assert.True(RetainedAsAssociate(30));
+        Assert.Equal(50, ControlLossGain(x));                            // 700 − 50% × 1.300
+        Assert.Equal(390, RetainedCarrying(x));                           // 30% × 1.300
+        Assert.Equal(390 + 30, RetainedAt(x, 1_400));                     // + 30% × (1.400 − 1.300)
+        // Sổ công ty mẹ: còn giá phí 300 chuyển sang 222; lãi sổ riêng 700 − 500 = 200.
+        // B01 31/12/2026: 421a = 80% × 1.200 − 800 = 160 (đã hợp nhất đến cuối 2025); tổng chênh lệch 420 − 300 = 120 → 421b −40.
+        var b = ControlLossBalance("M", "S", x, new Dictionary<string, decimal> { ["252"] = 300 }, 420, 160);
+        Assert.Equal(120, b.Deltas["252"]);
+        Assert.Equal(160, b.Deltas["421a"]);
+        Assert.Equal(-40, b.Deltas["421b"]);
+        Assert.False(b.Deltas.ContainsKey("429"));
+        // 421b hợp nhất = 200 (sổ riêng) − 40 = 160 = 80% × 100 (LNST con đến ngày thoái vốn) + 50 (lãi thoái vốn hợp nhất) + 30% × 100 (liên kết sau đó).
+        var p = ControlLossPeriod("M", "S", x, lossInPeriod: true, separateGain: 200, profitAfter: 100);
+        Assert.Equal(-200 + 50, p.Deltas["21"]);
+        Assert.Equal(30, p.Deltas["24"]);
+    }
+
+    [Fact]
+    public void Control_loss_with_goodwill_and_small_stake_or_full_sale()
+    {
+        // Trước thoái vốn 60%, LTTM còn 120; còn giữ 10% → đầu tư khác: phần còn giữ = 10% × 1.000 + 120 × 10/60 = 120, không cộng lãi sau đó.
+        var x = new ControlLoss(new DateTime(2026, 3, 31), 60, 10, 650, 1_000, 120);
+        Assert.False(RetainedAsAssociate(10));
+        Assert.Equal(120, RetainedCarrying(x));
+        Assert.Equal(120, RetainedAt(x, 5_000));
+        Assert.Equal(650 - 500 - 100, ControlLossGain(x));               // bán 50% tài sản thuần + 5/6 LTTM
+        var b = ControlLossBalance("M", "S", x, new Dictionary<string, decimal> { ["251"] = 100 }, 120, 0);
+        Assert.Equal(-100, b.Deltas["251"]);
+        Assert.Equal(120, b.Deltas["253"]);
+        Assert.Empty(ControlLossPeriod("M", "S", x, false, 0, 999).Deltas);   // kỳ sau, không phải liên kết: không có gì
+        // Bán hết (còn 0): lãi = tiền thu − toàn bộ phần tài sản thuần − LTTM; lỗ ghi chi phí tài chính.
+        var all = new ControlLoss(new DateTime(2026, 3, 31), 60, 0, 500, 1_000, 120);
+        Assert.Equal(0, RetainedCarrying(all));
+        var pa = ControlLossPeriod("M", "S", all, true, -20, 0);
+        Assert.Equal(-220, ControlLossGain(all));
+        Assert.Equal(-20 + 220, pa.Deltas["22"]);
+    }
 }

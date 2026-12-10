@@ -458,8 +458,11 @@ public static partial class Consolidation
         return new(deltas, elims, notes);
     }
 
-    /// <summary>Thay đổi tỷ lệ sở hữu (vẫn kiểm soát): ngày, tỷ lệ sau thay đổi (%), số tiền mua thêm (tăng tỷ lệ) / thu về (giảm tỷ lệ).</summary>
-    public sealed record OwnershipChange(DateTime Date, decimal Percent, decimal Consideration);
+    /// <summary>
+    /// Thay đổi tỷ lệ sở hữu: ngày, tỷ lệ sau thay đổi (%), số tiền mua thêm (tăng tỷ lệ) / thu về (giảm tỷ lệ); <paramref name="LosesControl"/> — lần thoái
+    /// vốn làm mất quyền kiểm soát (100, luôn là lần cuối).
+    /// </summary>
+    public sealed record OwnershipChange(DateTime Date, decimal Percent, decimal Consideration, bool LosesControl = false);
 
     public static decimal PercentAt(Subsidiary s, IEnumerable<OwnershipChange> changes, DateTime date)
         => changes.Where(c => c.Date.Date <= date.Date).OrderBy(c => c.Date).LastOrDefault()?.Percent ?? s.Percent;
@@ -528,6 +531,90 @@ public static partial class Consolidation
         var notes = new List<string> { $"{s.Sub}: tỷ lệ sở hữu thay đổi ({string.Join(", ", changes.OrderBy(c => c.Date).Select(c => $"{c.Date:dd'/'MM'/'yyyy} → {c.Percent:0.##}%"))}); "
             + $"tại ngày báo cáo {pNow:0.##}% — chênh lệch mua thêm / bán bớt so với phần tài sản thuần ghi vào LNST chưa phân phối; CĐKKS {Vnd(nci)}." };
         return new(deltas, elims, notes);
+    }
+
+    /// <summary>
+    /// Mất quyền kiểm soát (thoái vốn): ngày, tỷ lệ ngay trước, tỷ lệ còn giữ, tiền thu, vốn chủ sở hữu công ty con tại ngày đó, lợi thế thương mại chưa phân
+    /// bổ tại ngày đó (của toàn bộ phần sở hữu trước thoái vốn).
+    /// </summary>
+    public sealed record ControlLoss(DateTime Date, decimal PercentBefore, decimal Retained, decimal Consideration, decimal EquityAtLoss, decimal GoodwillLeft);
+
+    /// <summary>Phần còn giữ từ 20% trở lên: công ty liên kết (phương pháp vốn chủ sở hữu); dưới 20%: khoản đầu tư góp vốn vào đơn vị khác.</summary>
+    public static bool RetainedAsAssociate(decimal retained) => retained >= 20;
+
+    private static decimal GoodwillPart(ControlLoss x, decimal percent)
+        => x.PercentBefore <= 0 ? 0 : decimal.Round(x.GoodwillLeft * percent / x.PercentBefore, 0, MidpointRounding.AwayFromZero);
+
+    /// <summary>Giá trị ghi sổ (hợp nhất) phần còn giữ tại ngày mất kiểm soát = phần tài sản thuần còn giữ + LTTM chưa phân bổ tương ứng.</summary>
+    public static decimal RetainedCarrying(ControlLoss x) => Share(x.EquityAtLoss, x.Retained) + GoodwillPart(x, x.Retained);
+
+    /// <summary>Lãi / lỗ thoái vốn trên báo cáo hợp nhất = tiền thu − (phần tài sản thuần bán + LTTM chưa phân bổ tương ứng phần bán).</summary>
+    public static decimal ControlLossGain(ControlLoss x)
+        => x.Consideration - (Share(x.EquityAtLoss, x.PercentBefore) - Share(x.EquityAtLoss, x.Retained)) - (x.GoodwillLeft - GoodwillPart(x, x.Retained));
+
+    /// <summary>Giá trị ghi sổ phần còn giữ tại ngày (≥ ngày mất kiểm soát): liên kết cộng phần sở hữu trong thay đổi VCSH sau đó; đầu tư khác giữ nguyên.</summary>
+    public static decimal RetainedAt(ControlLoss x, decimal equityAt)
+        => RetainedCarrying(x) + (RetainedAsAssociate(x.Retained) ? Share(equityAt, x.Retained) - Share(x.EquityAtLoss, x.Retained) : 0);
+
+    /// <summary>
+    /// B01 sau khi mất quyền kiểm soát (báo cáo không còn cộng công ty con): khoản đầu tư công ty mẹ đang ghi sổ (<paramref name="book"/>: chỉ tiêu 251 / 252
+    /// / 253 → số dư) thay bằng giá trị ghi sổ hợp nhất phần còn giữ (<paramref name="carryNow"/> — liên kết 252, khác 253); chênh lệch vào LNST: đến cuối
+    /// năm trước <paramref name="plugPrev"/> (421a), phần còn lại 421b.
+    /// </summary>
+    public static Result ControlLossBalance(string parent, string sub, ControlLoss x, IReadOnlyDictionary<string, decimal> book, decimal carryNow, decimal plugPrev,
+        decimal attribution = 1m)
+    {
+        var deltas = new Dictionary<string, decimal>();
+        var elims = new List<Elim>();
+        void Add(string line, decimal v) { if (v != 0) deltas[line] = deltas.GetValueOrDefault(line) + v; }
+        void Parent(string line, decimal v)
+        {
+            var top = decimal.Round(v * attribution, 0, MidpointRounding.AwayFromZero);
+            Add(line, top);
+            Add("429", v - top);
+        }
+        var associate = RetainedAsAssociate(x.Retained);
+        foreach (var (line, v) in book) Add(line, -v);
+        var target = associate ? "252" : "253";
+        Add(target, carryNow);
+        var total = carryNow - book.Values.Sum();
+        if (total != 0 || book.Values.Any(v => v != 0)) elims.Add(new("control-lost", parent, sub, target, carryNow));
+        Parent("421a", plugPrev);
+        Parent("421b", total - plugPrev);
+        var notes = new List<string>
+        {
+            $"{sub} không còn là công ty con của {parent} từ {x.Date:dd'/'MM'/'yyyy} (thoái vốn từ {x.PercentBefore:0.##}% còn {x.Retained:0.##}%, tiền thu "
+            + $"{Vnd(x.Consideration)}): không cộng báo cáo của {sub}; lãi / lỗ thoái vốn hợp nhất {Vnd(ControlLossGain(x))}. "
+            + (x.Retained <= 0 ? "Không còn giữ phần sở hữu."
+                : associate ? $"Phần còn giữ là công ty liên kết (phương pháp vốn chủ sở hữu): giá trị ghi sổ tại ngày thoái vốn {Vnd(RetainedCarrying(x))}, nay {Vnd(carryNow)} (252)."
+                : $"Phần còn giữ là khoản đầu tư góp vốn vào đơn vị khác, ghi theo giá trị ghi sổ tài sản thuần tại ngày thoái vốn {Vnd(carryNow)} (253)."),
+        };
+        return new(deltas, elims, notes);
+    }
+
+    /// <summary>
+    /// B02 kỳ có / sau ngày mất quyền kiểm soát: lãi / lỗ công ty mẹ ghi trên sổ riêng (<paramref name="separateGain"/>, chỉ khi thoái vốn trong kỳ) thay bằng
+    /// lãi / lỗ thoái vốn hợp nhất (doanh thu tài chính 21 / chi phí tài chính 22); phần còn giữ là công ty liên kết: phần lãi / lỗ sau ngày thoái vốn
+    /// (<paramref name="profitAfter"/> × tỷ lệ còn giữ) vào chỉ tiêu 24.
+    /// </summary>
+    public static Result ControlLossPeriod(string parent, string sub, ControlLoss x, bool lossInPeriod, decimal separateGain, decimal profitAfter)
+    {
+        var deltas = new Dictionary<string, decimal>();
+        var elims = new List<Elim>();
+        void Add(string line, decimal v) { if (v != 0) deltas[line] = deltas.GetValueOrDefault(line) + v; }
+        if (lossInPeriod)
+        {
+            Add(separateGain >= 0 ? "21" : "22", -Math.Abs(separateGain));
+            var g = ControlLossGain(x);
+            Add(g >= 0 ? "21" : "22", Math.Abs(g));
+            elims.Add(new("control-lost", parent, sub, g >= 0 ? "21" : "22", g));
+        }
+        if (RetainedAsAssociate(x.Retained) && Share(profitAfter, x.Retained) is var p and not 0)
+        {
+            Add("24", p);
+            elims.Add(new("associate", parent, sub, "24", p));
+        }
+        return new(deltas, elims, []);
     }
 
     /// <summary>
