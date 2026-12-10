@@ -134,8 +134,9 @@ public static class LoanScheduleEndpoints
 
     /// <summary>
     /// Khoản trả nợ vay còn phải trả tính từ ngày asOf (khế ước đang dùng còn dư nợ, VND): theo lịch — gốc còn thiếu của kỳ đã quá hạn, gốc + lãi
-    /// dự kiến của các kỳ tới; khế ước chưa khai cách trả nợ → toàn bộ dư nợ gốc vào ngày đáo hạn. Khế ước ngoại tệ quy đổi theo tỷ giá danh mục
-    /// tại ngày asOf (chưa có tỷ giá → bỏ qua).
+    /// dự kiến của các kỳ tới; khế ước chưa khai cách trả nợ → toàn bộ dư nợ gốc vào ngày đáo hạn, tiền lãi theo kỳ trả lãi (ngày trả lãi hằng tháng,
+    /// kỳ cuối ngày đáo hạn — InterestDues; kỳ tới tính trên dư nợ tại asOf) — Seq null. Khế ước ngoại tệ quy đổi theo tỷ giá danh mục tại ngày asOf
+    /// (chưa có tỷ giá → bỏ qua).
     /// </summary>
     internal static async Task<List<LoanDue>> DuesAsync(System.Data.IDbConnection conn, int companyId, DateTime asOf)
     {
@@ -147,26 +148,29 @@ public static class LoanScheduleEndpoints
             var l = await LoadAsync(conn, companyId, id);
             var pos = await PositionAsync(conn, companyId, l, asOf);
             var plan = await PlanAsync(conn, l);
-            // Đã trả hết gốc: chỉ còn tiền lãi theo lịch quá hạn chưa trả (nếu có).
-            if (pos.Outstanding <= 0 && plan.Count == 0) continue;
+            var unplanned = plan.Count == 0;
+            var dues = unplanned ? InterestDues(l, await ChangesAsync(conn, companyId, l, asOf)) : plan;
+            // Đã trả hết gốc: chỉ còn tiền lãi đến hạn quá hạn chưa trả (nếu có).
+            if (pos.Outstanding <= 0 && dues.Count == 0) continue;
             if (await RateAsync(conn, l, asOf) is not decimal rate) continue;
             decimal V(decimal x) => decimal.Round(x * rate, 0, MidpointRounding.AwayFromZero);
-            if (plan.Count == 0)
+            if (dues.Count == 0)
             {
                 if (l.EndDate is DateTime e) list.Add(new(l.Id, l.Code, l.LenderName, null, e, V(pos.Outstanding), 0, e < asOf.Date));
                 continue;
             }
             var repaid = l.RepaidBefore + pos.Repaid;
-            var interestLeft = LoanRules.InterestLeft(plan, l.CompanyStart, (await InterestPaidAsync(conn, companyId, l, asOf)).Sum(p => p.Amount));
+            var interestLeft = LoanRules.InterestLeft(dues, l.CompanyStart, (await InterestPaidAsync(conn, companyId, l, asOf)).Sum(p => p.Amount));
             decimal cum = 0;
-            for (var k = 0; k < plan.Count; k++)
+            for (var k = 0; k < dues.Count; k++)
             {
-                var i = plan[k];
+                var i = dues[k];
                 cum += i.Principal;
-                var left = Math.Max(0, Math.Min(i.Principal, cum - repaid));
+                // Không có lịch: gốc còn nợ trả cả khi đáo hạn (kỳ cuối).
+                var left = unplanned ? (k == dues.Count - 1 ? Math.Max(0, pos.Outstanding) : 0) : Math.Max(0, Math.Min(i.Principal, cum - repaid));
                 // Kỳ đã quá hạn: gốc + tiền lãi theo lịch còn thiếu (kỳ trước ngày dùng phần mềm: lãi coi như đã trả); kỳ tới: gốc + lãi chưa trả trước.
                 if (left + interestLeft[k] <= 0 || pos.Outstanding <= 0 && i.DueDate >= asOf.Date) continue;
-                list.Add(new(l.Id, l.Code, l.LenderName, i.Seq, i.DueDate, V(left), V(interestLeft[k]), i.DueDate < asOf.Date));
+                list.Add(new(l.Id, l.Code, l.LenderName, unplanned ? null : i.Seq, i.DueDate, V(left), V(interestLeft[k]), i.DueDate < asOf.Date));
             }
         }
         return list;

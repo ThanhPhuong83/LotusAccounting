@@ -5,7 +5,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 # Thử live A4 (còn lại): lãi chậm trả trên tiền lãi cho khế ước vay KHÔNG có lịch trả nợ (chỉ ngày đáo hạn).
 #  L1 vay 10/01, đáo hạn 10/04, trả lãi ngày 25 hằng tháng: kỳ lãi 25/01, 25/02, 25/03, kỳ cuối 10/04 tính trên dư nợ thực tế;
 #  chưa trả lãi kỳ 25/01 → tiền lãi quá hạn, lãi chậm trả trên màn lịch và trong bút trích lãi cuối tháng; trả đủ → hết quá hạn.
-#  L2 không khai ngày trả lãi: cả lãi đến hạn khi đáo hạn. L3 không khai lãi chậm trả → chỉ cảnh báo.
+#  dự báo dòng tiền có tiền lãi các kỳ (quá hạn + kỳ tới). L2 không khai ngày trả lãi: cả lãi đến hạn khi đáo hạn. L3 không khai lãi chậm trả → chỉ cảnh báo.
 
 B = "http://localhost:5190/api"
 H = {"X-Company-Id": "1"}
@@ -149,6 +149,15 @@ if step == "run":
     s = sched(l1, "2026-03-25")
     k3 = i(120_000_000, 4) + i(80_000_000, 24)   # 25/02–28/02 trên 120 tr, 01/03–24/03 trên 80 tr
     check(abs(s["interest_due"] - k3) <= 1 and s["overdue_interest"] == 0, f"25/03: lãi kỳ 3 trên dư nợ thực tế ≈ {k3:,} ({s['interest_due']})")
+
+    # Dự báo dòng tiền từ 26/03: L1 lãi kỳ 25/03 quá hạn + đáo hạn gốc 80 tr + lãi 16 ngày; L2 / L3 đáo hạn gốc + cả lãi 90 ngày.
+    f = call("GET", "/reports/cash-forecast?unit=month&count=2&date=2026-03-26")
+    docs = [x["doc"] for x in f["items"] if x["kind"] == "loan"]
+    print("   dự báo:", docs)
+    v = lambda x: f"{x:,}".replace(",", ".")
+    want = [f"Khế ước L1 trả lãi 25/03 (quá hạn): lãi {v(round(s['interest_due']))}", f"Khế ước L1 đáo hạn: gốc 80.000.000 + lãi {v(i(80_000_000, 16))}",
+            f"Khế ước L2 đáo hạn: gốc 120.000.000 + lãi {v(i(120_000_000, 90))}", f"Khế ước L3 đáo hạn: gốc 60.000.000 + lãi {v(i(60_000_000, 90))}"]
+    check(sorted(docs) == sorted(want), f"dự báo dòng tiền có tiền lãi các kỳ của khế ước không có lịch ({want})")
 
     # L2: cả lãi 90 ngày đến hạn ngày đáo hạn 10/04; 20/04 chưa trả → quá hạn 10 ngày.
     k = i(120_000_000, 90)

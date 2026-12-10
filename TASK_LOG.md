@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Dự báo dòng tiền: tiền lãi khế ước không có lịch (A4 còn)
+- `LoanScheduleEndpoints.DuesAsync`: khế ước không có lịch dùng `InterestDues` (thay đổi dư nợ tới ngày xem → kỳ tới tính trên dư nợ hiện tại), lãi còn phải trả
+  `InterestLeft` (trừ dần khoản đã trả từ kỳ sớm nhất); gốc còn nợ vào kỳ cuối (ngày đáo hạn); Seq null. Không có ngày đáo hạn / lãi suất 0 → như cũ (chỉ gốc).
+  Đã trả hết gốc vẫn còn tiền lãi đến hạn chưa trả.
+- `CashForecastEndpoints.LoanDoc`: diễn giải chung — "kỳ k" (lịch), "đáo hạn" (kỳ cuối có gốc), "trả lãi dd/MM"; "(quá hạn)" cả cho khế ước không lịch.
+- Kiểm thử: `dotnet test` 529/529; live `tests/live/t111.py` thêm bước dự báo từ 26/03 (L1 lãi 25/03 quá hạn + đáo hạn gốc 80 tr + lãi 16 ngày, L2 / L3 gốc + lãi
+  90 ngày) đạt; `tests/live/t046.py` sửa số kỳ vọng (K2 không lịch nay có lãi 100 ngày 1.369.863 khi đáo hạn) đạt; hồi quy t025, t045, t047–t054, t079, t093,
+  t096, t099, t101 đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Lãi chậm trả cho khế ước không có lịch trả nợ (A4 còn)
 - `Domain/Loans.cs`: `LoanRules.InterestDues(start, maturity, paymentDay, opening, changes, rate, decimals)` — kỳ trả lãi ngày `paymentDay` hằng tháng (kể cả
   ngay trong tháng vay nếu sau ngày vay), bỏ kỳ trùng / sau ngày đáo hạn, kỳ cuối = ngày đáo hạn; không có ngày trả lãi → một kỳ ngày đáo hạn; lãi kỳ =

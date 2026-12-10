@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Dự báo dòng tiền: tiền lãi khế ước vay không có lịch
+- **Dự báo dòng tiền** đưa vào tiền lãi của khế ước vay không có lịch trả nợ: từng kỳ trả lãi hằng tháng ("Khế ước L1 trả lãi 25/03"), kỳ cuối cùng gốc khi
+  đáo hạn ("Khế ước L1 đáo hạn: gốc … + lãi …"); tiền lãi đến hạn chưa trả vào mục quá hạn. Trước đây chỉ có gốc khi đáo hạn nên dự báo chi thấp hơn thực tế.
+
 ## 2026-12-10 — Lãi chậm trả cho khế ước vay không có lịch trả nợ
 - **Khế ước vay** không nhập lịch trả nợ (chỉ có ngày đáo hạn) nay cũng tính **lãi chậm trả trên tiền lãi**: tiền lãi đến hạn vào **ngày trả lãi** hằng tháng khai
   trên khế ước (kỳ cuối vào ngày đáo hạn); không khai ngày trả lãi thì cả tiền lãi đến hạn khi đáo hạn. Tiền lãi mỗi kỳ tính trên dư nợ thực tế từng ngày.

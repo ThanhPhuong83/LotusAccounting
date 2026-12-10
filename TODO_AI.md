@@ -30,7 +30,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
       nhận có cần thư / việc cần làm không.
   - A4 còn: tiền lãi đến hạn lấy theo LỊCH (lãi dự kiến của kỳ), không theo lãi thực tế từng ngày; khoản trả lãi (kể cả trả lãi quá hạn / lãi chậm trả) trừ
     dần vào lãi theo lịch từ kỳ sớm nhất; ~~khế ước không có lịch (chỉ ngày đáo hạn) chưa tính~~ (xong 10/12: kỳ trả lãi theo ngày trả lãi hằng tháng, kỳ cuối
-    ngày đáo hạn; không khai ngày trả lãi thì cả lãi đến hạn khi đáo hạn — lãi kỳ tính trên dư nợ thực tế; dự báo dòng tiền chưa có tiền lãi các kỳ này); kỳ có hạn trước ngày dùng phần mềm coi như đã trả lãi; trả lãi
+    ngày đáo hạn; không khai ngày trả lãi thì cả lãi đến hạn khi đáo hạn — lãi kỳ tính trên dư nợ thực tế; dự báo dòng tiền có tiền lãi các kỳ này — kỳ tới tính trên dư nợ hiện tại); kỳ có hạn trước ngày dùng phần mềm coi như đã trả lãi; trả lãi
     không gắn khế ước thì không được tính là đã trả.
   - A3 còn: dùng định mức HIỆN TẠI (đổi định mức thì số các tháng trước tính lại khác — bút toán đã lập báo lệch); nguyên liệu dùng tính theo hàng BÁN
     (không theo phiếu xuất sản xuất); nhập khẩu theo dòng mua (không theo tờ khai riêng); xem nhiều tháng thì tỷ lệ hàng chịu thuế tính chung cả khoảng;

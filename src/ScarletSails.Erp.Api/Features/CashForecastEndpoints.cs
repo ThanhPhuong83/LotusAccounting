@@ -60,11 +60,7 @@ public static class CashForecastEndpoints
             if (includeLoans ?? true)
                 foreach (var d in await LoanScheduleEndpoints.DuesAsync(conn, companyId, asOf))
                     if (overdue || !d.Overdue)
-                        items.Add(new("loan", null, d.Code, d.LenderName, d.Seq is int k
-                            ? $"Khế ước {d.Code} kỳ {k}{(d.Overdue ? " (quá hạn)" : "")}: "
-                              + string.Join(" + ", new[] { d.Principal > 0 ? $"gốc {DebtSettlementEndpoints.Vnd(d.Principal)}" : null,
-                                  d.Interest > 0 ? $"lãi {DebtSettlementEndpoints.Vnd(d.Interest)}" : null }.Where(x => x is not null))
-                            : $"Khế ước {d.Code} đáo hạn: gốc {DebtSettlementEndpoints.Vnd(d.Principal)}", d.Due, d.Principal + d.Interest));
+                        items.Add(new("loan", null, d.Code, d.LenderName, LoanDoc(d), d.Due, d.Principal + d.Interest));
             var warnings = new List<string>();
             if (includeTaxes ?? true)
                 await TaxItemsAsync(conn, companyId, asOf, horizon, overdue, includeTaxEstimates ?? true, items, warnings);
@@ -137,6 +133,15 @@ public static class CashForecastEndpoints
     }
 
     private static string Vnd(decimal v) => DebtSettlementEndpoints.Vnd(v);
+
+    /// <summary>Diễn giải khoản trả nợ vay: kỳ theo lịch "Khế ước K1 kỳ 2: gốc … + lãi …"; khế ước không có lịch: "đáo hạn" (kỳ cuối, có gốc) hoặc "trả lãi dd/MM".</summary>
+    internal static string LoanDoc(LoanScheduleEndpoints.LoanDue d)
+    {
+        var parts = string.Join(" + ", new[] { d.Principal > 0 ? $"gốc {Vnd(d.Principal)}" : null, d.Interest > 0 ? $"lãi {Vnd(d.Interest)}" : null }
+            .Where(x => x is not null));
+        var when = d.Seq is int k ? $"kỳ {k}" : d.Principal > 0 ? "đáo hạn" : $"trả lãi {d.Due:dd'/'MM}";
+        return $"Khế ước {d.Code} {when}{(d.Overdue ? " (quá hạn)" : "")}: {parts}";
+    }
 
     /// <summary>Kỳ khai đều đặn (không phải "Số dư đầu kỳ", khoản phải nộp ngay theo ngày, quyết toán năm).</summary>
     private static bool Regular(string period) => period.StartsWith("Tháng ", StringComparison.Ordinal) || period.StartsWith("Quý ", StringComparison.Ordinal);
