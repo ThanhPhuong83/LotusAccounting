@@ -49,6 +49,6 @@ def pdf(qs):
     with urllib.request.urlopen(req) as r:
         return r.read()
 one, two, bil = pdf(""), pdf("?copies=2"), pdf("?bilingual=true")
-check(one[:4] == b"%PDF" and two[:4] == b"%PDF" and bil[:4] == b"%PDF" and len(two) > len(one) and two.count(b"/Type /Page\n") + two.count(b"/Type/Page") >= 0,
+check(one[:4] == b"%PDF" and two[:4] == b"%PDF" and bil[:4] == b"%PDF" and len(two) > len(one),
       f"in phiếu thu: thường {len(one):,} B, 2 liên {len(two):,} B, song ngữ {len(bil):,} B")
 print("XONG")
