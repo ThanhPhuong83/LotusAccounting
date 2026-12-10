@@ -161,6 +161,12 @@ def trow(vid):
     return sql(f"select voucher_type||'|'||voucher_date||'|'||coalesce(invoice_date::text,'-')||'|'||coalesce(due_date::text,'-')||'|'||trim(currency)||'|'||total_amount_vnd||'|'||status from vouchers where id = {vid}")
 
 
+import datetime as _dt
+D = _dt.date.today().day   # kịch bản viết ngày 09/12/2026: mẫu "ngày 9" = hôm nay → ngày D (chạy trong tháng 12/2026, ngày 6–28)
+TODAY = f"2026-12-{D:02d}"
+TODAY_VN = f"{D:02d}/12/2026"
+DUE30 = (_dt.date(2026, 12, D) + _dt.timedelta(days=30)).isoformat()
+
 if step == "run":
     cid = call("POST", "/companies", {"code": "T069", "name": "Don vi thu hoa don dinh ky", "tax_code": None, "address": None, "phone": None, "email": None,
                                       "director": None, "chief_accountant": None, "cashier": None, "start_date": "2026-01-01", "is_active": True})["id"]
@@ -202,22 +208,22 @@ if step == "run":
 
     # 2. Khách hạn mức 5.000.000, hoá đơn 22.000.000 ghi sổ → vượt hạn mức: tự lập báo lỗi; chuyển để nháp → lập được.
     call("PUT", "/credit/settings", {"mode": "block", "block_overdue": False, "grace_days": 0, "include_orders": False})
-    r = call("POST", "/voucher-templates", inv("Phi dich vu KH02", "HD", P["KH02"], [it(I["DV01"], 1, 20_000_000, 10)], day=9, start="2026-12-01", auto=True))
+    r = call("POST", "/voucher-templates", inv("Phi dich vu KH02", "HD", P["KH02"], [it(I["DV01"], 1, 20_000_000, 10)], day=D, start="2026-12-01", auto=True))
     b = r["id"]
     check(len(r["auto"]) == 1 and not r["auto"][0]["ok"] and "hạn mức" in r["auto"][0]["message"], "vượt hạn mức nợ → kỳ lỗi: " + r["auto"][0]["message"])
     todo = [x for x in call("GET", "/todo")["items"] if x["key"] == "recurring-auto"]
     check(len(todo) == 1, "Việc cần làm báo mẫu không tự lập được")
     check(sql(f"select count(*) from vouchers where company_id = {cid} and partner_id = {P['KH02']}") == "0", "không để lại hoá đơn dở")
-    r = call("PUT", f"/voucher-templates/{b}", inv("Phi dich vu KH02", "HD", P["KH02"], [it(I["DV01"], 1, 20_000_000, 10)], day=9, start="2026-12-01", auto=True, post=False))
+    r = call("PUT", f"/voucher-templates/{b}", inv("Phi dich vu KH02", "HD", P["KH02"], [it(I["DV01"], 1, 20_000_000, 10)], day=D, start="2026-12-01", auto=True, post=False))
     check(len(r["auto"]) == 1 and r["auto"][0]["ok"], "để nháp → tự lập được")
     check(trow(runs(b)["2026-12"]["voucher_id"]).endswith("|22000000.00|draft"), "HD nháp 22.000.000")
 
     # 3. Hoá đơn mua internet ngày 9, tự lập, để nháp: không số HĐ, hạn TT +30, TK chi phí 6427.
-    r = call("POST", "/voucher-templates", inv("Cuoc internet", "MH", P["NCC01"], [it(I["DV02"], 1, 1_000_000, 10)], day=9, start="2026-12-01", auto=True, post=False))
+    r = call("POST", "/voucher-templates", inv("Cuoc internet", "MH", P["NCC01"], [it(I["DV02"], 1, 1_000_000, 10)], day=D, start="2026-12-01", auto=True, post=False))
     c = r["id"]
     check(r["auto"][0]["ok"], "MH tự lập kỳ 12")
     vm = runs(c)["2026-12"]["voucher_id"]
-    check(trow(vm) == "MH|2026-12-09|-|2027-01-08|VND|1100000.00|draft", "MH nháp: không ngày / số HĐ, hạn TT +30, 1.100.000")
+    check(trow(vm) == f"MH|{TODAY}|-|{DUE30}|VND|1100000.00|draft", "MH nháp: không ngày / số HĐ, hạn TT +30, 1.100.000")
     check(sql(f"select string_agg(debit_account||'/'||credit_account||':'||amount_vnd::bigint, ';' order by line_no) from voucher_lines where voucher_id = {vm}")
           == "6427/331:1000000;1331/331:100000", "bút toán dự kiến: Nợ 6427, 1331 / Có 331")
 

@@ -128,6 +128,12 @@ def runs(tid):
     return {r["period"]: r for r in call("GET", f"/voucher-templates/{tid}")["runs"]}
 
 
+import datetime as _dt
+D = _dt.date.today().day   # kịch bản viết ngày 09/12/2026: mẫu "ngày 9" = hôm nay → ngày D (chạy trong tháng 12/2026, ngày 6–28)
+TODAY = f"2026-12-{D:02d}"
+TODAY_VN = f"{D:02d}/12/2026"
+DUE30 = (_dt.date(2026, 12, D) + _dt.timedelta(days=30)).isoformat()
+
 if step == "run":
     check(sql("select count(*) from exchange_rates where currency = 'EUR' or (currency = 'USD' and rate_date <> '2026-01-01')") == "0", "tỷ giá thử chưa có (sẽ dọn sau test)")
     cid = call("POST", "/companies", {"code": "T068", "name": "Don vi thu dinh ky ngoai te", "tax_code": None, "address": None, "phone": None, "email": None,
@@ -162,19 +168,19 @@ if step == "run":
     check((rr["2026-11"]["exchange_rate"], rr["2026-11"]["total_amount_vnd"], rr["2026-11"]["currency"]) == (25_300, 25_300_000, "USD"), "lịch sử kỳ có tỷ giá + VNĐ")
 
     # B. Giấy báo nợ TK USD ngày 9, tỷ giá ghi sổ bình quân, tự lập: lưu xong lập kỳ 12 = 1.200 USD × 25.400 (10.000 USD / 254.000.000).
-    call("POST", "/voucher-templates", tpl("Thue kho tra USD", "BN", [ln("6427", None, 1_200)], "VND", bank=usd, day=9, start="2026-12-01", auto=True), expect=400)
-    r = call("POST", "/voucher-templates", tpl("Thue kho tra USD", "BN", [ln("6427", None, 1_200, "Thue kho {ky}")], "USD", "book", bank=usd, day=9, start="2026-12-01", auto=True))
+    call("POST", "/voucher-templates", tpl("Thue kho tra USD", "BN", [ln("6427", None, 1_200)], "VND", bank=usd, day=D, start="2026-12-01", auto=True), expect=400)
+    r = call("POST", "/voucher-templates", tpl("Thue kho tra USD", "BN", [ln("6427", None, 1_200, "Thue kho {ky}")], "USD", "book", bank=usd, day=D, start="2026-12-01", auto=True))
     b = r["id"]; st["b"] = b; save()
     check(len(r["auto"]) == 1 and r["auto"][0]["ok"] and "25.400" in r["auto"][0]["message"], "B tự lập kỳ 12 khi lưu: " + r["auto"][0]["message"])
     vb = runs(b)["2026-12"]["voucher_id"]
-    check(vrow(vb) == "BN|2026-12-09|USD|25400.0000|1200.00|30480000.00|posted", "BN 1.200 USD × 25.400 = 30.480.000 (ghi sổ bình quân)")
+    check(vrow(vb) == f"BN|{TODAY}|USD|25400.0000|1200.00|30480000.00|posted", "BN 1.200 USD × 25.400 = 30.480.000 (ghi sổ bình quân)")
     check(ledger(vb) == "1122:USD:0.00/1200.00:0.00/30480000.00;6427:USD:1200.00/0.00:30480000.00/0.00", "sổ cái: Có 1122 1.200 USD")
     check(sql(f"select bank_account_id from vouchers where id = {vb}") == str(usd), "gắn tài khoản USD")
 
     # C. Phiếu kế toán EUR tự lập, chưa có tỷ giá EUR → lỗi lên mẫu; thêm tỷ giá → chạy lại lập được, hết lỗi.
-    r = call("POST", "/voucher-templates", tpl("Phi dich vu EUR", "PK", [ln("6428", "3388", 250)], "EUR", "day", day=9, start="2026-12-01", auto=True))
+    r = call("POST", "/voucher-templates", tpl("Phi dich vu EUR", "PK", [ln("6428", "3388", 250)], "EUR", "day", day=D, start="2026-12-01", auto=True))
     c = r["id"]
-    check(len(r["auto"]) == 1 and not r["auto"][0]["ok"] and "Chưa có tỷ giá EUR đến ngày 09/12/2026" in r["auto"][0]["message"], "C: chưa có tỷ giá EUR → kỳ báo lỗi")
+    check(len(r["auto"]) == 1 and not r["auto"][0]["ok"] and f"Chưa có tỷ giá EUR đến ngày {TODAY_VN}" in r["auto"][0]["message"], "C: chưa có tỷ giá EUR → kỳ báo lỗi")
     t = {x["id"]: x for x in call("GET", "/voucher-templates")}[c]
     check(t["auto_error"] and "tỷ giá EUR" in t["auto_error"], "lỗi ghi lên mẫu: " + (t["auto_error"] or ""))
     todo = [x for x in call("GET", "/todo")["items"] if x["key"] == "recurring-auto"]
@@ -182,7 +188,7 @@ if step == "run":
     call("POST", "/exchange-rates", {"currency": "EUR", "rate_date": "2026-12-05", "rate": 27_500})
     r = call("POST", "/voucher-templates/auto-run")
     check(r["created"] == 1, "thêm tỷ giá EUR → tự lập được")
-    check(vrow(runs(c)["2026-12"]["voucher_id"]) == "PK|2026-12-09|EUR|27500.0000|250.00|6875000.00|posted", "250 EUR × 27.500 = 6.875.000")
+    check(vrow(runs(c)["2026-12"]["voucher_id"]) == f"PK|{TODAY}|EUR|27500.0000|250.00|6875000.00|posted", "250 EUR × 27.500 = 6.875.000")
     check({x["id"]: x for x in call("GET", "/voucher-templates")}[c]["auto_error"] is None, "hết lỗi trên mẫu")
 
     # D. Phiếu chi quỹ USD tỷ giá cố định 24.000.

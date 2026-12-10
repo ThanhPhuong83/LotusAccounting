@@ -147,7 +147,9 @@ if step == "run":
     check(True, "sửa đơn đang mở không tăng tiền: không chặn lại")
     call("PUT", f"/orders/{o}", so(pid["KH01"], 60_000_000, dv), expect=409)
     c = call("GET", f"/credit/check?partnerId={pid['KH01']}&amount=60000000&orderId={o}")
-    check(c["adding"] == 10_000_000, "kiểm tra đơn đang sửa chỉ tính phần tăng")
+    # Hạn mức tính cả đơn bán đang mở (5daf4f3): đơn đang sửa bỏ khỏi "đơn đang mở", tính đủ số mới — không tính hai lần.
+    check(c["adding"] == 60_000_000 and c["open_orders"] == 0 and c["after"] == c["balance"] + 60_000_000,
+          "kiểm tra đơn đang sửa: không tính trùng đơn cũ (bỏ khỏi đơn đang mở, tính số mới 60 tr)")
 
     # Không chặn nợ quá hạn + nâng hạn mức
     call("PUT", "/credit/settings", {"mode": "block", "block_overdue": False, "grace_days": 0})

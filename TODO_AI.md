@@ -1,8 +1,8 @@
 # TODO
 
 ## Việc tiếp theo (10/12/2026 — xem docs/LAM_TIEP.md)
-- [ ] Kịch bản live cũ hỏng theo ngày chạy (10/12/2026, hỏng cả trước các thay đổi hôm nay): t024 (kiểm tra hạn mức khi sửa đơn), t061 (việc period-lock),
-      t063 (mốc tự lập = hôm qua), t068 / t069 (tự lập kỳ 12 khi lưu — r["auto"] rỗng). Rà kịch bản hay phần mềm sai.
+- [x] Kịch bản live cũ hỏng (10/12/2026): t061, t063, t068, t069 ghi cứng "hôm nay = 09/12" → tính theo ngày chạy (vẫn giả định tháng 12/2026);
+      t024 kỳ vọng cách tính hạn mức cũ (chỉ phần tăng) → nay đơn đang sửa bỏ khỏi đơn đang mở, tính đủ số mới. Phần mềm không sai.
 Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo thứ tự):
 - [x] ERP-LOAD-TEST (B1, 09/12/2026): kiểm thử tải — 183 nghìn chứng từ / 756 nghìn dòng sổ qua API (`tests/load/gen_load.py`, CSDL `erp_load`),
       37 báo cáo (`tests/load/bench.py`); sửa: chỉ mục kho (068), màn dòng gốc trả lại 19,9 s → 0,18 s, tính lại giá xuất bỏ kiểm tồn âm,

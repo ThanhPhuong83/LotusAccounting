@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Sửa 5 kịch bản live cũ hỏng
+- t061: tháng nhắc khoá sổ tính theo ngày chạy (trước ngày 10: tháng trước nữa), phiếu chi thử đặt trong tháng đó, khoá sau khi lập kỳ định kỳ.
+- t063, t068, t069: "hôm nay" ghi cứng 09/12 (mẫu ngày 9, mốc hôm qua 08/12, hạn +30 = 08/01/2027) → hằng D / TODAY / YDAY / DUE30 theo ngày chạy (chạy trong
+  tháng 12/2026). t024: kỳ vọng `adding` 10 tr (chỉ phần tăng) là của cách tính trước khi hạn mức tính đơn đang mở — nay kiểm không tính trùng (adding 60 tr,
+  open_orders 0, after = dư nợ + 60 tr). Không đổi mã phần mềm. Cả 5 kịch bản đạt.
+
 ## 2026-12-10 — Claude — Tối ưu tuổi nợ (AgingAsync)
 - `DebtEndpoints.AgingAsync`: `ledger.ToLookup(PartnerId)` thay `ledger.Where(l => l.PartnerId == pid)` trong vòng lặp đối tượng (O(đối tượng × chứng từ)).
   Truy vấn gom nhóm giữ nguyên (thử gom theo (đối tượng, chứng từ) rồi nối vouchers: chậm hơn 300 / 210 ms).

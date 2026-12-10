@@ -99,6 +99,10 @@ def tget(tid):
 
 
 ADMIN = H["Authorization"]
+import datetime as _dt
+D = _dt.date.today().day   # mẫu B lập ngày D hằng tháng = hôm nay (kịch bản viết ngày 09/12; chạy trong tháng 12/2026, ngày 2–28)
+TODAY, YDAY = f"2026-12-{D:02d}", f"2026-12-{D - 1:02d}"
+NOV_D, NOV_DM1 = f"2026-11-{D:02d}", f"2026-11-{D - 1:02d}"
 
 if step == "run":
     cid = call("POST", "/companies", {"code": "T063", "name": "Don vi thu tu lap dinh ky", "tax_code": None, "address": None, "phone": None, "email": None,
@@ -118,16 +122,16 @@ if step == "run":
     r = call("POST", "/voucher-templates", tpl("Thue van phong", "PK", [ln("6427", "331", 10_000_000, "Thuê VP {ky}")], partner=ncc, desc="Tiền thuê văn phòng {ky}"))
     a = r["id"]
     check(r["auto"] == [], "mẫu A (cuối tháng): chưa đến ngày 31/12 → không tự lập gì")
-    check(sql(f"select auto_generate||'|'||auto_after||'|'||updated_by from voucher_templates where id = {a}") == f"true|2026-12-08|{admin_id}", "mốc tự lập = hôm qua, người lưu = admin")
+    check(sql(f"select auto_generate||'|'||auto_after||'|'||updated_by from voucher_templates where id = {a}") == f"true|{YDAY}|{admin_id}", "mốc tự lập = hôm qua, người lưu = admin")
     due = call("GET", "/voucher-templates/due")
     check([d["period"] for d in due if d["template_id"] == a] == ["2026-09", "2026-10", "2026-11"], "kỳ 9–11 (trước khi bật) vẫn ở danh sách lập tay")
 
-    r = call("POST", "/voucher-templates", tpl("Phi dich vu", "PK", [ln("6427", "3388", 2_000_000)], day=9, start="2026-10-01", desc="Phí dịch vụ {ky}"))
+    r = call("POST", "/voucher-templates", tpl("Phi dich vu", "PK", [ln("6427", "3388", 2_000_000)], day=D, start="2026-10-01", desc="Phí dịch vụ {ky}"))
     b = r["id"]
     check(len(r["auto"]) == 1 and r["auto"][0]["ok"] and r["auto"][0]["period"] == "2026-12" and r["auto"][0]["period_label"] == "tháng 12/2026"
-          and r["auto"][0]["message"] == "Đã lập và ghi sổ.", "mẫu B (ngày 9): lưu xong tự lập luôn kỳ hôm nay 09/12, ghi sổ")
-    check(vlist(cid, b) == "2026-12-09|posted|true", "kỳ 12 của B: chứng từ 09/12, đã ghi sổ, đánh dấu tự lập")
-    check(sql(f"select auto_after from voucher_templates where id = {b}") == "2026-12-09", "mốc B dời tới 09/12")
+          and r["auto"][0]["message"] == "Đã lập và ghi sổ.", f"mẫu B (ngày {D}): lưu xong tự lập luôn kỳ hôm nay {D:02d}/12, ghi sổ")
+    check(vlist(cid, b) == f"{TODAY}|posted|true", f"kỳ 12 của B: chứng từ {D:02d}/12, đã ghi sổ, đánh dấu tự lập")
+    check(sql(f"select auto_after from voucher_templates where id = {b}") == TODAY, f"mốc B dời tới {D:02d}/12")
     check(sql(f"select description from vouchers where id = (select voucher_id from voucher_template_runs where template_id = {b})") == "Phí dịch vụ tháng 12/2026", "diễn giải theo kỳ")
 
     # 2. Giả lập thời gian trôi: mốc A lùi về 31/08 → lượt chạy lập bù 9, 10, 11 theo thứ tự ngày.
@@ -163,7 +167,7 @@ if step == "run":
     r = call("POST", "/voucher-templates/auto-run")
     check(r["created"] == 1 and r["results"][0]["period"] == "2026-11", "bỏ qua kỳ 10 → lượt sau lập kỳ 11")
     check(tget(b)["auto_error"] is None and "recurring-auto" not in {x["key"] for x in call("GET", "/todo")["items"]}, "hết lỗi: xoá báo lỗi trên mẫu và Việc cần làm")
-    check(sql(f"select auto_after from voucher_templates where id = {b}") == "2026-12-09", "mốc B đuổi kịp kỳ 12 đã lập từ trước (09/12)")
+    check(sql(f"select auto_after from voucher_templates where id = {b}") == TODAY, f"mốc B đuổi kịp kỳ 12 đã lập từ trước ({D:02d}/12)")
     sql(f"delete from fiscal_periods where company_id = {cid}")
 
     # 5. Người lưu mẫu không có quyền ghi sổ → chứng từ tự lập để nháp, đứng tên người đó.
@@ -191,14 +195,14 @@ if step == "run":
     check(tget(a)["auto_error"] is None and sql(f"select updated_by||'|'||auto_after from voucher_templates where id = {a}") == f"{admin_id}|2026-11-30", "hết lỗi, người lưu = admin, mốc đuổi kịp 30/11")
 
     # 6b. Bấm lập tay một kỳ đã qua mốc trước lượt chạy, rồi xoá chứng từ đó → không bị tự lập lại.
-    sql(f"update voucher_templates set auto_after = '2026-11-08' where id = {b}")
+    sql(f"update voucher_templates set auto_after = '{NOV_DM1}' where id = {b}")
     nov_b = sql(f"select voucher_id from voucher_template_runs where template_id = {b} and period = '2026-11'")
     call("DELETE", f"/vouchers/{nov_b}")
     r = call("POST", "/voucher-templates/generate", {"items": [{"template_id": b, "period": "2026-11"}]})
     check(r["created"] == 1, "lập tay kỳ 11 của B (sau mốc 08/11)")
     call("POST", "/voucher-templates/auto-run")
-    check(sql(f"select auto_after from voucher_templates where id = {b}") == "2026-12-09", "lượt chạy: mốc đuổi kịp kỳ đã lập gần nhất")
-    call("DELETE", f"/vouchers/{sql(f'select voucher_id from voucher_template_runs where template_id = {b} and run_date = date {chr(39)}2026-11-09{chr(39)}')}")
+    check(sql(f"select auto_after from voucher_templates where id = {b}") == TODAY, "lượt chạy: mốc đuổi kịp kỳ đã lập gần nhất")
+    call("DELETE", f"/vouchers/{sql(f'select voucher_id from voucher_template_runs where template_id = {b} and run_date = date {chr(39)}{NOV_D}{chr(39)}')}")
     check(call("POST", "/voucher-templates/auto-run")["created"] == 0, "xoá chứng từ kỳ 11 lập tay → không bị tự lập lại")
 
     # 7. Tắt tự lập / ngừng dùng → không xử lý; bật lại → mốc = hôm qua (không lập bù).
@@ -206,8 +210,8 @@ if step == "run":
     check(sql(f"select auto_generate||'|'||coalesce(auto_after::text, '-') from voucher_templates where id = {a}") == "false|-", "tắt tự lập: bỏ mốc")
     check(tget(a)["auto_generate"] is False, "danh sách: cờ tự lập tắt")
     call("PUT", f"/voucher-templates/{a}", {**tpl("Thue van phong", "PK", [ln("6427", "331", 10_000_000, partner=ncc)], partner=ncc)})
-    check(sql(f"select auto_after from voucher_templates where id = {a}") == "2026-12-08", "bật lại: mốc = hôm qua")
-    call("PUT", f"/voucher-templates/{b}", {**tpl("Phi dich vu", "PK", [ln("6427", "3388", 2_000_000)], day=9, start="2026-10-01", active=False)})
+    check(sql(f"select auto_after from voucher_templates where id = {a}") == YDAY, "bật lại: mốc = hôm qua")
+    call("PUT", f"/voucher-templates/{b}", {**tpl("Phi dich vu", "PK", [ln("6427", "3388", 2_000_000)], day=D, start="2026-10-01", active=False)})
     sql(f"update voucher_templates set auto_after = '2026-01-01' where id = {b}")
     check(call("POST", "/voucher-templates/auto-run")["created"] == 0, "mẫu ngừng dùng: không tự lập")
     sql(f"update users set is_active = true where id = {uid}")
