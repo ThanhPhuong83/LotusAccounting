@@ -4,6 +4,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 # Thử live: sửa / xoá đúng chứng từ mà phiên tính lại (giá xuất kho, tỷ giá ghi sổ) đã ghi lại và còn giữ khoá dòng → không treo đến hết phiên tính
 # mà báo 409 sau ~3 giây (lock_timeout); chứng từ khác vẫn sửa bình thường; tính xong sửa được; khi không có phiên tính thì không giới hạn.
+# Tính lại mỗi tháng một giao dịch: chứng từ của tháng đã tính xong (đã commit) sửa được ngay, dấu "cần tính lại" lùi về ngày chứng từ đó.
 # Một phiên psql giữ khoá dòng chứng từ cuối khoảng tính để phiên tính dừng giữa chừng. (Phần trợ giúp chép từ t097.)
 B = "http://localhost:5190/api"
 H = {"X-Company-Id": "1"}
@@ -157,6 +158,7 @@ if step == "run":
     tv("MH", "2026-01-05", "331", ncc, [(it, 100, 100_000)])
     h1 = tv("HD", "2026-01-10", "131", kh, [(it, 10, 150_000)])
     tv("HD", "2026-02-10", "131", kh, [(it, 10, 150_000)])
+    h2b = tv("HD", "2026-03-05", "131", kh, [(it, 5, 150_000)])
     h3 = tv("HD", "2026-03-10", "131", kh, [(it, 10, 150_000)])
     tv("MH", "2026-01-06", "331", ncc, [(it, 10, 120_000)])
     pk = call("POST", "/vouchers", {"voucher_type": "PK", "voucher_no": None, "voucher_date": "2026-01-20", "posting_date": "2026-01-20", "partner_id": None,
@@ -168,11 +170,13 @@ if step == "run":
     time.sleep(0.8)
     th, res = background("/inventory/recalc-cost", {"from": "2026-01-01", "to": "2026-03-31"})
     time.sleep(2)
-    code, out, secs = timed("PUT", f"/trade-vouchers/{h1}", tv_body("HD", "2026-01-10", "131", kh, [(it, 11, 150_000)], 101))
-    print(f"   sửa HĐ 10/01 (phiên tính đã ghi lại, còn giữ khoá): {code} sau {secs:.1f}s {str(out)[:160]}")
+    code, out, secs = timed("PUT", f"/trade-vouchers/{h2b}", tv_body("HD", "2026-03-05", "131", kh, [(it, 6, 150_000)], 102))
+    print(f"   sửa HĐ 05/03 (tháng đang tính, phiên tính đã ghi lại, còn giữ khoá): {code} sau {secs:.1f}s {str(out)[:160]}")
     check(code == 409 and "đang được tính lại" in out["message"] and 2.5 <= secs < 6, "sửa HĐ đang bị phiên tính giữ khoá: 409 sau ~3 giây (không treo đến hết phiên tính)")
-    code, out, secs = timed("DELETE", f"/trade-vouchers/{h1}")
+    code, out, secs = timed("DELETE", f"/trade-vouchers/{h2b}")
     check(code == 409 and secs < 6, f"xoá HĐ đó: 409 ({code}, {secs:.1f}s)")
+    code, out, secs = timed("PUT", f"/trade-vouchers/{h1}", tv_body("HD", "2026-01-10", "131", kh, [(it, 11, 150_000)], 101))
+    check(code == 200 and secs < 2, f"sửa HĐ 10/01 (tháng 01 đã tính xong, đã commit): được ngay ({code}, {secs:.1f}s)")
     body = call("GET", f"/vouchers/{pk}")
     upd = {k: body["header"].get(k) for k in ("voucher_type", "voucher_no", "voucher_date", "posting_date", "partner_id", "partner_name", "partner_address",
                                                "contact_person", "currency", "exchange_rate", "bank_account_id", "header_account", "attachments_count")}
@@ -182,8 +186,10 @@ if step == "run":
     check(code == 200 and secs < 2, f"sửa phiếu kế toán không liên quan trong lúc tính: được ngay ({code}, {secs:.1f}s)")
     th.join(); p.wait()
     check(res["code"] == 200, f"phiên tính vẫn xong ({res['code']}, {res['secs']:.1f}s)")
-    code, out, secs = timed("PUT", f"/trade-vouchers/{h1}", tv_body("HD", "2026-01-10", "131", kh, [(it, 11, 150_000)], 101))
-    check(code == 200, f"tính xong: sửa HĐ 10/01 được ({code} {str(out)[:120]})")
+    check(res["out"].get("changed_from", "")[:10] == "2026-01-10", f"kết quả tính báo có chứng từ đổi trong lúc tính từ 10/01 ({res['out']})")
+    check(cost_dirty() == "2026-01-10", f"dấu cần tính lại lùi về 10/01 (HĐ sửa sau khi tháng 01 đã tính xong): {cost_dirty()}")
+    code, out, secs = timed("PUT", f"/trade-vouchers/{h2b}", tv_body("HD", "2026-03-05", "131", kh, [(it, 6, 150_000)], 102))
+    check(code == 200, f"tính xong: sửa HĐ 05/03 được ({code} {str(out)[:120]})")
 
     # ---------- 2) Không có phiên tính: khoá dòng bởi giao dịch khác vẫn chờ như thường (không giới hạn 3 giây) ----------
     p = hold(h3, 5)
@@ -191,6 +197,16 @@ if step == "run":
     code, out, secs = timed("PUT", f"/trade-vouchers/{h3}", tv_body("HD", "2026-03-10", "131", kh, [(it, 9, 150_000)], 103))
     p.wait()
     check(code == 200 and secs > 3.5, f"không có phiên tính: chờ giao dịch kia xong rồi lưu ({code}, {secs:.1f}s)")
+
+    # ---------- 3) Lỗi giữa chừng (tháng 03 đã khoá sổ): tháng 01, 02 đã commit vẫn giữ, dấu chỉ còn từ 01/03; khoá phiên được mở ----------
+    check(cost_dirty() == "2026-01-10", f"trước khi tính: dấu từ 10/01 ({cost_dirty()})")
+    call("PUT", "/periods/2026/3", {"locked": True})
+    code, out = raw("POST", "/inventory/recalc-cost", {"from": "2026-01-01", "to": "2026-03-31"})
+    check(code == 400, f"tính 01–03 khi tháng 03 khoá sổ: báo lỗi ({code} {str(out)[:120]})")
+    check(cost_dirty() == "2026-03-01", f"tháng 01, 02 tính xong vẫn giữ — dấu còn từ 01/03 ({cost_dirty()})")
+    call("PUT", "/periods/2026/3", {"locked": False})
+    code, out = raw("POST", "/inventory/recalc-cost", {"from": "2026-03-01", "to": "2026-03-31"})
+    check(code == 200 and cost_dirty() == "2026-04-01", f"mở sổ, tính tiếp tháng 03 được ngay (khoá phiên đã mở): {code}, dấu sang {cost_dirty()}")
     print("XONG")
 
 elif step == "clean":

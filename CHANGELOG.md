@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Tính lại giá xuất kho theo từng tháng
+- **Tính giá xuất kho** cho nhiều tháng giờ lưu kết quả xong tháng nào chốt tháng đó: chứng từ của tháng đã tính xong sửa được ngay trong lúc máy còn
+  tính các tháng sau (trước phải chờ hết cả phiên); nếu dừng giữa chừng (ví dụ gặp tháng đã khoá sổ) thì các tháng đã tính vẫn được giữ.
+
 ## 2026-12-10 — Tính lại giá xuất kho nhanh hơn
 - **Tính giá xuất kho** (tính lại) nhanh khoảng gấp đôi khi phần lớn chứng từ không đổi giá vốn: chứng từ có giá vốn giữ nguyên không bị ghi lại sổ cái /
   kho. Kết quả tính đối chiếu giống hệt cách cũ.

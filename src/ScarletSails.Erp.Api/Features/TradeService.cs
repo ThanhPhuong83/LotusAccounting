@@ -176,26 +176,29 @@ public sealed class TradeService(Db db)
         if ((last.Year - first.Year) * 12 + last.Month - first.Month > 23) throw new ErpException("Mỗi lần tính tối đa 24 tháng.");
 
         await using var conn = await db.OpenAsync();
-        await using var tx = await conn.BeginTransactionAsync();
-        // Một phiên tính mỗi đơn vị; chứng từ kho lưu trong lúc tính được ghi nhận (077) để không bị xoá dấu "cần tính lại".
-        await RecalcLock.AcquireAsync(conn, tx, RecalcLock.Cost, companyId,
+        // Một phiên tính mỗi đơn vị: khoá theo phiên kết nối giữ suốt các tháng; MỖI THÁNG MỘT GIAO DỊCH — khoá dòng chứng từ chỉ trong tháng đang tính
+        // (sửa chứng từ tháng đã tính xong không phải chờ cả phiên), lỗi giữa chừng giữ kết quả các tháng đã xong. Chứng từ kho lưu trong lúc tính đi
+        // đường dòng chờ (077) → dấu "cần tính lại" đúng (kể cả chứng từ của tháng đã tính xong).
+        await using var sessionLock = await RecalcLock.AcquireSessionAsync(conn, RecalcLock.Cost, companyId,
             "Đang có người tính giá xuất kho của đơn vị này — chờ tính xong rồi thử lại.");
-        var seq0 = await conn.ExecuteScalarAsync<long?>("select conc_seq from cost_recalc_state where company_id = @companyId", new { companyId }, tx) ?? 0;
-        // Dòng kho ghi lại khi tính giá không đánh dấu "cần tính lại" (trigger 069 bỏ qua trong giao dịch này).
-        await conn.ExecuteAsync("select set_config('erp.cost_recalc', 'on', true)", transaction: tx);
-        var startDate = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }, tx);
+        var startDate = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId });
         if (first < new DateTime(startDate.Year, startDate.Month, 1)) first = new DateTime(startDate.Year, startDate.Month, 1);
 
         int months = 0, vouchers = 0;
         var items = new HashSet<int>();
-        var perWh = await CostByWarehouse(conn, tx, companyId);
+        var perWh = await CostByWarehouse(conn, null, companyId);
         // Tham số không đổi trong phiên tính (cách tính theo kho, tỷ giá ghi sổ, số lẻ loại tiền, mặt hàng) — đọc một lần thay vì mỗi chứng từ.
         var cache = new RecalcCache(perWh, (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).FxRateMode,
-            (await conn.QueryAsync<(string Code, int Decimals)>("select trim(code), decimals from currencies", transaction: tx)).ToDictionary(x => x.Code, x => x.Decimals),
-            await LoadAllItems(conn, tx, companyId));
+            (await conn.QueryAsync<(string Code, int Decimals)>("select trim(code), decimals from currencies")).ToDictionary(x => x.Code, x => x.Decimals),
+            await LoadAllItems(conn, null, companyId));
+        DateTime? changedFrom = null;
         for (var m = first; m <= last; m = m.AddMonths(1))
         {
             var monthEnd = m.AddMonths(1).AddDays(-1);
+            await using var tx = await conn.BeginTransactionAsync();
+            var seq0 = await conn.ExecuteScalarAsync<long?>("select conc_seq from cost_recalc_state where company_id = @companyId", new { companyId }, tx) ?? 0;
+            // Dòng kho ghi lại khi tính giá không đánh dấu "cần tính lại" (trigger 069 bỏ qua trong giao dịch này).
+            await conn.ExecuteAsync("select set_config('erp.cost_recalc', 'on', true)", transaction: tx);
             await VoucherService.EnsurePeriodOpen(conn, tx, companyId, m);
             months++;
 
@@ -245,24 +248,24 @@ public sealed class TradeService(Db db)
                 }
                 if (!await AssemblyEndpoints.SyncAsync(conn, tx, companyId, userId, m, monthEnd)) break;
             }
+            // Trạng thái cho kiểm tra trước khi khoá sổ: tháng vừa tính xong không còn "cần tính lại".
+            // Chứng từ kho đổi trong lúc tính tháng này (conc_seq tăng — dòng chờ 077 đã commit; giao dịch đang áp dòng chờ thì "for update" chờ nó
+            // xong): dấu không được muộn hơn ngày đổi sớm nhất. Giao dịch commit sau tháng này áp dòng chờ lên trạng thái mới.
+            await conn.ExecuteAsync("insert into cost_recalc_state(company_id) values (@companyId) on conflict do nothing", new { companyId }, tx);
+            var s = await conn.QuerySingleAsync<(DateTime? Dirty, long Seq, DateTime? ConcFrom)>(
+                "select dirty_from::timestamp, conc_seq, conc_from::timestamp from cost_recalc_state where company_id = @companyId for update", new { companyId }, tx);
+            var monthChanged = s.Seq != seq0 ? s.ConcFrom : null;
+            if (monthChanged is DateTime mc && (changedFrom is null || mc < changedFrom)) changedFrom = mc;
+            var next = CloseCheckRules.WithConcurrent(CloseCheckRules.DirtyAfterRecalc(s.Dirty, m, monthEnd), monthChanged);
+            await conn.ExecuteAsync("""
+                update cost_recalc_state set dirty_from = @next::date, recalc_at = now(), recalc_by = @userId, recalc_to = @monthEnd::date, conc_from = null
+                where company_id = @companyId
+                """, new { companyId, next, userId, monthEnd }, tx);
+            await tx.CommitAsync();
         }
-        // Trạng thái cho kiểm tra trước khi khoá sổ: các tháng vừa tính xong không còn "cần tính lại".
-        // Chứng từ kho đổi trong lúc tính (conc_seq tăng — dòng chờ 077 đã commit; giao dịch đang áp dòng chờ thì "for update" chờ nó xong):
-        // dấu không được muộn hơn ngày đổi sớm nhất. Giao dịch commit sau phiên này áp dòng chờ lên trạng thái mới.
-        var lastEnd = last.AddMonths(1).AddDays(-1);
-        await conn.ExecuteAsync("insert into cost_recalc_state(company_id) values (@companyId) on conflict do nothing", new { companyId }, tx);
-        var s = await conn.QuerySingleAsync<(DateTime? Dirty, long Seq, DateTime? ConcFrom)>(
-            "select dirty_from::timestamp, conc_seq, conc_from::timestamp from cost_recalc_state where company_id = @companyId for update", new { companyId }, tx);
-        var changedFrom = s.Seq != seq0 ? s.ConcFrom : null;
-        var next = CloseCheckRules.WithConcurrent(CloseCheckRules.DirtyAfterRecalc(s.Dirty, first, lastEnd), changedFrom);
-        await conn.ExecuteAsync("""
-            update cost_recalc_state set dirty_from = @next::date, recalc_at = now(), recalc_by = @userId, recalc_to = @lastEnd::date, conc_from = null
-            where company_id = @companyId
-            """, new { companyId, next, userId, lastEnd }, tx);
-        await Audit.WriteAsync(conn, tx, companyId, userId, "recalc-cost", "inventory", null,
+        await Audit.WriteAsync(conn, null, companyId, userId, "recalc-cost", "inventory", null,
             $"{first:MM'/'yyyy}-{last:MM'/'yyyy}: {vouchers} chứng từ"
             + (changedFrom is DateTime cf ? $"; có chứng từ kho đổi trong lúc tính (từ {cf:dd'/'MM'/'yyyy}) — cần tính lại" : ""));
-        await tx.CommitAsync();
         return new RecalcResult(months, vouchers, items.Count, changedFrom);
     }
 
@@ -1299,7 +1302,7 @@ public sealed class TradeService(Db db)
     /// <summary>Tham số đọc một lần cho cả phiên tính lại giá xuất.</summary>
     private sealed record RecalcCache(bool PerWarehouse, string FxRateMode, Dictionary<string, int> Decimals, Dictionary<int, ItemInfo> Items);
 
-    private static async Task<Dictionary<int, ItemInfo>> LoadAllItems(IDbConnection conn, IDbTransaction tx, int companyId)
+    private static async Task<Dictionary<int, ItemInfo>> LoadAllItems(IDbConnection conn, IDbTransaction? tx, int companyId)
         => (await conn.QueryAsync<ItemInfo>("""
             select id as "Id", code as "Code", name as "Name", unit as "Unit", item_type as "ItemType",
                    inventory_account as "InventoryAccount", revenue_account as "RevenueAccount", cogs_account as "CogsAccount",

@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Tính lại giá xuất mỗi tháng một giao dịch (khoá ngắn lại)
+- `RecalcLock.AcquireSessionAsync`: khoá advisory theo phiên kết nối (`pg_try_advisory_lock`; phiên tính khác đang giữ → 409; chỉ có giao dịch lưu chứng
+  từ giữ khoá chia sẻ → chờ), Dispose mở khoá (cả khi lỗi). `TradeService.RecalcCostAsync`: giữ khoá phiên suốt các tháng, mỗi tháng một giao dịch
+  (đọc `conc_seq`, `erp.cost_recalc`, tính tháng, cập nhật `cost_recalc_state` bằng `DirtyAfterRecalc(dirty, m, monthEnd)` + `WithConcurrent`, commit);
+  `changed_from` trả về = ngày đổi sớm nhất qua các tháng; nhật ký ghi một lần cuối phiên. Khoá dòng chứng từ chỉ giữ trong tháng đang tính; lỗi giữa
+  chừng (kỳ khoá sổ) giữ kết quả các tháng đã xong, dấu "cần tính lại" chỉ còn từ tháng lỗi.
+- t115 sửa kỳ vọng + thêm bước: HĐ tháng đang tính → 409 sau 3 s; HĐ tháng đã tính xong → sửa được ngay, dấu lùi về ngày HĐ đó, kết quả báo `changed_from`;
+  khoá sổ tháng 03 rồi tính 01–03 → lỗi, dấu còn từ 01/03; mở sổ tính tiếp được ngay (khoá phiên đã mở).
+- Đối chiếu erp_load tháng 12/2025: mã băm sổ cái / kho / giá vốn giữ nguyên (46030bab…), 22,7 s.
+- Kiểm thử: `dotnet test` 550/550; hồi quy t009, t010, t013, t058, t072, t084, t087, t091, t097, t115 đạt.
+
 ## 2026-12-10 — Claude — Tính lại giá xuất: bỏ qua chứng từ không đổi + đọc tham số một lần (B1 còn)
 - `TradeService.RebuildAsync` (recalc): chụp giá trị dòng hàng (`LineSnapshot`), savepoint trước khi xoá phần sinh tự động; tính xong mọi giá trị ghi vào dòng
   (tiền hàng, chiết khấu, thuế, đơn giá / giá vốn, TK, VND, chi phí phân bổ, số đã xuất / trả lại / chi phí vào giá vốn) giống hệt → rollback savepoint, bỏ

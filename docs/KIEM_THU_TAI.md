@@ -135,9 +135,10 @@ thân sau giải nén 128 MB. Kịch bản `tests/live/t098.py` (32 kiểm tra) 
 
 ## Còn lại / khuyến nghị
 
-- Trình duyệt vẫn giữ cả bảng (sổ chi tiết TK 131 cả năm ~190 nghìn dòng): chạy được, tốn vài trăm MB bộ nhớ thẻ trình duyệt; nên xem theo khách /
-  tháng. Phân trang phía máy chủ chưa làm (lưới đang lọc / sắp xếp / cộng tổng ở trình duyệt trên toàn bộ dòng).
-- Tính lại giá xuất cả năm nằm trong một giao dịch ~8 phút (giữ khoá chứng từ mua bán): chạy theo tháng hoặc ngoài giờ.
+- ~~Trình duyệt vẫn giữ cả bảng~~ (10/12: sổ chi tiết, bảng kê, nhật ký chung, theo dõi thanh toán HĐ, chứng từ bất thường, danh sách chứng từ phân
+  trang phía máy chủ).
+- Tính lại giá xuất cả năm ~4 phút (10/12: bỏ qua chứng từ không đổi). Mỗi tháng một giao dịch: khoá dòng chứng từ chỉ giữ trong tháng đang tính, tháng
+  đã tính xong sửa được ngay; vẫn nên chạy ngoài giờ khi tính cả năm.
 - Số chứng từ cấp liên tục (khoá dòng `voucher_sequences` tới khi lưu xong): nhiều người lưu cùng loại chứng từ cùng lúc sẽ xếp hàng
   (~50–90 ms mỗi hoá đơn bán) — đủ cho vài chục người dùng; chưa cần đổi.
 - Máy chủ thật: `shared_buffers` ≥ 25% RAM (dev đang 128 MB < CSDL 492 MB), đặt `work_mem` 16–32 MB cho báo cáo lớn.

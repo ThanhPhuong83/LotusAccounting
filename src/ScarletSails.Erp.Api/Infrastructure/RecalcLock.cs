@@ -29,6 +29,33 @@ public static class RecalcLock
         await conn.ExecuteAsync("select pg_advisory_xact_lock(@kind, @companyId)", new { kind, companyId }, tx, commandTimeout: 300);
     }
 
+    /// <summary>
+    /// Khoá riêng theo PHIÊN KẾT NỐI (giữ qua nhiều giao dịch — tính lại mỗi tháng một giao dịch). Cùng ý nghĩa với AcquireAsync: phiên tính khác đang
+    /// chạy → 409; chỉ có giao dịch lưu chứng từ giữ khoá chia sẻ → chờ. Dispose (cả khi lỗi) thì mở khoá.
+    /// </summary>
+    public static async Task<IAsyncDisposable> AcquireSessionAsync(IDbConnection conn, int kind, int companyId, string busy)
+    {
+        if (!await conn.ExecuteScalarAsync<bool>("select pg_try_advisory_lock(@kind, @companyId)", new { kind, companyId }))
+        {
+            var running = await conn.ExecuteScalarAsync<bool>("""
+                select exists(select 1 from pg_locks where locktype = 'advisory' and objsubid = 2 and classid::bigint = @kind and objid::bigint = @companyId
+                              and mode = 'ExclusiveLock' and granted)
+                """, new { kind, companyId });
+            if (running) throw new ErpException(busy, 409);
+            await conn.ExecuteAsync("select pg_advisory_lock(@kind, @companyId)", new { kind, companyId }, commandTimeout: 300);
+        }
+        return new SessionLock(conn, kind, companyId);
+    }
+
+    private sealed class SessionLock(IDbConnection conn, int kind, int companyId) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            try { await conn.ExecuteAsync("select pg_advisory_unlock(@kind, @companyId)", new { kind, companyId }); }
+            catch (Exception) { /* kết nối hỏng: trả về vùng kết nối sẽ DISCARD ALL — khoá phiên cũng được mở */ }
+        }
+    }
+
     /// <summary>Số giây tối đa giao dịch sửa / xoá chứng từ chờ khoá dòng khi đơn vị đang có phiên tính lại.</summary>
     public const int EditWaitSeconds = 3;
 

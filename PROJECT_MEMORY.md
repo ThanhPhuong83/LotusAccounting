@@ -472,6 +472,8 @@
   Sửa / xoá chứng từ: hàm nạp đầu chứng từ "for update" (VoucherService.LoadHeaderForUpdate, TradeService.LoadHeader) gọi trước
   `RecalcLock.FailFastWhileRecalcAsync` — có phiên tính ở kết nối khác (`pid <> pg_backend_pid()`) thì `set local lock_timeout = '3s'`; lỗi 55P03 →
   409 ở ErrorMiddleware. Đường sửa / xoá chứng từ mới cũng gọi hàm này trước khi khoá dòng.
+  Tính giá xuất (10/12) dùng `RecalcLock.AcquireSessionAsync` (khoá theo phiên kết nối, `await using`) và MỖI THÁNG MỘT GIAO DỊCH — mỗi giao dịch đọc
+  conc_seq đầu tháng, cuối tháng cập nhật trạng thái như trên với `DirtyAfterRecalc(dirty, m, monthEnd)`. Tỷ giá ghi sổ vẫn một giao dịch (AcquireAsync).
 - Trạng thái nghiệp vụ cuối kỳ dạng có kiểu: `PeriodEndService.JobStatesAsync`.
 
 ## Nhận dạng chữ ảnh quét (10/12/2026)
