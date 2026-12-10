@@ -125,7 +125,8 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-VOUCHER-IMPORT (08/12/2026): nhập phiếu thu / chi / báo có / báo nợ / phiếu kế toán từ Excel (gộp theo số, kiểm tra trước, ghi sổ luôn).
       Hoá đơn bán / mua, phiếu kho từ Excel: đã làm (ERP-TRADE-IMPORT).
 - [x] ERP-TRADE-IMPORT (08/12/2026): nhập hoá đơn bán / mua, phiếu nhập / xuất kho từ Excel. 09/12 thêm ngoại tệ, chuyển kho, hàng bán trả lại / trả lại
-      hàng mua theo chứng từ gốc, lô đích danh tự chọn. Còn: chi phí mua phân bổ vào giá kho (chứng từ CP) chưa nhập từ Excel.
+      hàng mua theo chứng từ gốc, lô đích danh tự chọn. ~~Còn: chứng từ CP chưa nhập từ Excel~~ → xong 10/12/2026 (`/cost-import`, màn
+      Nhập chi phí mua hàng từ Excel). Còn: chi phí mua bằng ngoại tệ (CP chỉ VND, như lập tay); chưa nhập chi phí mua ngay trên hoá đơn mua (TK riêng) từ Excel.
 - [x] ERP-ASSEMBLY (08/12/2026): lắp ráp / tháo dỡ (045) qua TK 154, giá nhập = giá xuất, tự khớp sau tính giá xuất kho.
       09/12 thêm chi phí lắp ráp / tháo dỡ thêm (056), chọn lô đích danh ở lệnh (057).
 - [x] ERP-CASH-COUNT (08/12/2026): kiểm kê quỹ tiền mặt (046), in 08a-TT, phiếu xử lý chênh lệch 3381 / 1381.

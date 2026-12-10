@@ -162,3 +162,18 @@ export function TradeImportScreen() {
       </>)} />
   );
 }
+
+const COST_TYPES: Record<string, string> = { CP: 'Chi phí mua hàng' };
+
+export function PurchaseCostImportScreen() {
+  return (
+    <ExcelDocImport endpoint="/cost-import" templateFile="Mau_nhap_chi_phi_mua_hang.xlsx" typeNames={COST_TYPES} storageKey="cost-import" exportName="Ket qua nhap chi phi mua"
+      intro={(req) => (<>
+        Nhập chứng từ <b>chi phí mua hàng</b> (vận chuyển, bốc xếp, bảo hiểm… có hoá đơn riêng, về sau hoá đơn mua): mỗi dòng Excel là một khoản chi phí (số tiền chưa
+        thuế, thuế suất) và <b>Chứng từ nhập</b> được cộng chi phí — số chứng từ hoặc số hoá đơn của hoá đơn mua / phiếu nhập kho đã ghi sổ, nhiều số cách nhau dấu phẩy;
+        ghi <b>Mã hàng</b> để chỉ cộng vào mặt hàng đó. Các dòng cùng <b>Số chứng từ</b> gộp thành một chứng từ: các khoản cộng lại, phân bổ chung theo giá trị (mặc định)
+        hoặc số lượng. Cột bắt buộc: {req || 'Ngày chứng từ, Chứng từ nhập, Số tiền'}. Hàng đã xuất trước ngày chi phí: phần chi phí tương ứng vào thẳng giá vốn
+        như khi lập tay. Bấm <b>Kiểm tra</b> để xem trước; hoá đơn chi phí đã nhập (trùng nhà cung cấp + ký hiệu + số) bị chặn.
+      </>)} />
+  );
+}

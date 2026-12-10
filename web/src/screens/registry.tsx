@@ -24,7 +24,7 @@ import { MgmtReportScreen } from './reports/MgmtReportScreen';
 import { LoanScheduleScreen } from './cash/LoanScheduleScreen';
 import { CombinedFinancialScreen } from './period/CombinedFinancialScreen';
 import { BankReconScreen } from './cash/BankReconScreen';
-import { TradeImportScreen, VoucherImportScreen } from './cash/VoucherImportScreen';
+import { PurchaseCostImportScreen, TradeImportScreen, VoucherImportScreen } from './cash/VoucherImportScreen';
 import { CashCountScreen } from './cash/CashCountScreen';
 import { BankConfirmScreen } from './cash/BankConfirmScreen';
 import { RecurringVoucherScreen } from './gl/RecurringVoucherScreen';
@@ -212,6 +212,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'purchase/invoices', title: 'Hoá đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'mh mua hang nhap kho chi phi mua dich vu', render: () => <TradeScreen type="MH" /> },
   { key: 'purchase/excel-import', title: 'Nhập hoá đơn mua, bán, phiếu kho từ Excel', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'nhap excel hang loat hoa don mua hang ban hang phieu nhap xuat kho tra lai ngoai te usd chuyen kho', render: () => <TradeImportScreen /> },
   { key: 'purchase/xml-import', title: 'Nhập hoá đơn mua từ tệp XML', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'xml zip pdf goi hoa don dien tu dau vao nhap tu dong nha cung cap dinh kem', render: () => <PurchaseXmlScreen /> },
+  { key: 'purchase/cost-import', title: 'Nhập chi phí mua hàng từ Excel', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'nhap excel hang loat chi phi mua van chuyen boc xep bao hiem phan bo gia nhap kho cp', render: () => <PurchaseCostImportScreen /> },
   { key: 'purchase/costs', title: 'Chi phí mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'cp chi phi van chuyen boc xep phan bo gia nhap kho ve sau', render: () => <TradeScreen type="CP" /> },
   { key: 'purchase/returns', title: 'Trả lại hàng mua', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'tm tra lai nha cung cap', render: () => <TradeScreen type="TM" /> },
   { key: 'purchase/reorder', title: 'Gợi ý đặt hàng theo tồn kho', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ton toi thieu toi da dat hang bo sung lap don mua', render: () => <ReorderScreen /> },

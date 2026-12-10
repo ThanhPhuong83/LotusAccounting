@@ -347,7 +347,7 @@
 - Hàng nhập khẩu (058): thuế tính lúc LƯU (SaveCore) rồi lưu số cuối ở trade_lines; RebuildAsync chỉ đọc lại (không tính lại). VatAmount (nguyên tệ) = 0,
   VatVnd = GTGT hàng NK — mọi chỗ cộng "tiền hàng + thuế" của MH phải bỏ GTGT NK (v.is_import). Thuế GTGT ĐẦU RA = TK 33311 (không dùng 3331% vì gồm 33312).
   Web: ô thuế để trống = tự tính; lúc nạp, số đã lưu bằng số tự tính thì coi là tự tính (importOverrides).
-- Nhập Excel chứng từ: hai API (`/voucher-import`, `/trade-import`) trả CÙNG một dạng kết quả (items rows / type / voucher_no / … / action / message)
+- Nhập Excel chứng từ: các API (`/voucher-import`, `/trade-import`, `/cost-import`) trả CÙNG một dạng kết quả (items rows / type / voucher_no / … / action / message)
   để web dùng chung `ExcelDocImport`. Thêm loại nhập mới → giữ dạng kết quả đó (trường thêm như currency / rate / amount_fc phải tuỳ chọn).
 - Nhập hoá đơn Excel: một dòng Excel có thể thành NHIỀU dòng hàng (chia lô đích danh / chia dòng hoá đơn gốc) → lỗi "Dòng n" của TradeService đổi về dòng
   Excel bằng danh sách lineRows, không theo chỉ số dòng Excel. Hàng trả lại khớp số chứng từ trước, số hoá đơn sau (số HĐ trùng giữa ký hiệu / NCC → báo).

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-10 — Nhập chi phí mua hàng từ Excel
+- Màn mới **Mua hàng → Nhập chi phí mua hàng từ Excel**: nhập hàng loạt chứng từ chi phí vận chuyển, bốc xếp, bảo hiểm… có hoá đơn riêng. Mỗi dòng là một
+  khoản chi phí và hoá đơn mua / phiếu nhập kho được cộng chi phí (ghi số chứng từ hoặc số hoá đơn, nhiều số cách nhau dấu phẩy; ghi mã hàng để chỉ cộng vào
+  mặt hàng đó). Các dòng cùng số gộp thành một chứng từ, phân bổ theo giá trị hoặc số lượng — giá trị kho, giá vốn hàng đã xuất, thuế được tính như khi lập tay.
+- Bấm **Kiểm tra** để xem trước và danh sách lỗi theo dòng Excel; hoá đơn chi phí đã nhập bị chặn.
+
 ## 2026-12-10 — Tệp đính kèm cho đơn hàng, tài sản, khế ước vay, khách hàng / nhà cung cấp
 - **Đơn đặt hàng, đơn mua hàng, báo giá** đính kèm được hợp đồng, bản vẽ, báo giá đã ký…: cột **Tệp** ở danh sách, khung tệp trong form (chọn tệp ngay
   khi lập đơn mới, lưu xong tự tải lên).

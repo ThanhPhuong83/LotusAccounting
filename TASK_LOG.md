@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Nhập chứng từ chi phí mua hàng (CP) từ Excel (ERP-TRADE-IMPORT còn)
+- `Domain/CostImport.cs` (mới): dòng Excel = một khoản chi phí (số tiền VND chưa thuế, thuế suất) + chứng từ nhập được cộng chi phí (số chứng từ hoặc số hoá đơn
+  của hoá đơn mua / phiếu nhập kho, nhiều số cách nhau , ; xuống dòng) + mã hàng (chỉ dòng mặt hàng đó) + cách phân bổ (giá trị / số lượng, đọc chữ Việt);
+  gộp theo số chứng từ (trống = mỗi dòng một chứng từ); kiểm cùng ngày / NCC / TK công nợ / hoá đơn chi phí / cách phân bổ, cần NCC trừ khi trả ngay 111x / 112x,
+  tối đa 50 khoản.
+- `Features/CostImportEndpoints.cs` (mới) `/cost-import` (template, columns, POST apply / post): tìm dòng hàng tồn kho của chứng từ nhập đã ghi sổ (khớp số
+  chứng từ thì bỏ dòng chỉ khớp số hoá đơn; số hoá đơn khớp nhiều chứng từ → lỗi; bỏ dòng dịch vụ), gộp các dòng nhập của mọi dòng Excel cùng số, lưu qua
+  `TradeService.SaveInTxAsync` loại CP trong savepoint (phân bổ, phần đã xuất vào giá vốn, thuế, kỳ khoá như lập tay); chặn số chứng từ CP trùng, hoá đơn chi phí
+  trùng (NCC + ký hiệu + số); lỗi của dịch vụ "Dòng n" (dòng nhập trong chứng từ) đổi thành dòng Excel; cùng khoá advisory với nhập hoá đơn. Kết quả cùng dạng
+  `/trade-import` (diễn giải nêu số dòng nhập, chứng từ nhập, cách phân bổ). Nhật ký `purchase-costs`.
+- Web: `PurchaseCostImportScreen` (dùng chung `ExcelDocImport`), menu **Mua hàng → Nghiệp vụ → Nhập chi phí mua hàng từ Excel**.
+- Kiểm thử: `dotnet test` 485/485 (+ `CostImportTests` 12: cách phân bổ, tách số chứng từ, gộp, kiểm đầu chứng từ, NCC / trả ngay, 50 khoản); `npx tsc -b` sạch;
+  live `tests/live/t100.py` mới (tệp mẫu + cột bắt buộc; kiểm tra không ghi; 4 dòng → 3 chứng từ: theo giá trị 750.000 / 2.250.000 bỏ dịch vụ, theo số lượng
+  5:10:30 qua phiếu nhập + số hoá đơn, trả ngay Có 1111, chỉ HANG2; sổ cái Nợ 1561 / 1331 – Có 331, giá trị kho tăng 4.350.000; 14 dòng lỗi → 12 chứng từ lỗi đúng
+  thông báo + dòng Excel, không ghi gì; thiếu cột; kỳ khoá) đạt; đã dọn về mốc. Ảnh `tests/live/ui/erp-102-shot.js` (tệp mẫu, kiểm tra tệp đúng / tệp lỗi, tối).
+
 ## 2026-12-10 — Claude — Tệp đính kèm cho đơn hàng / tài sản / khế ước vay / đối tượng (078), giấy thanh toán tạm ứng, màn dung lượng tệp (C1 còn)
 - CSDL `078_attachment_owners.sql`: `attachments.voucher_id` bỏ not null, thêm `order_id` / `asset_id` / `loan_id` / `partner_id` (khoá ngoại cascade),
   ràng buộc `attachments_one_owner` (`num_nonnulls(...) = 1`), chỉ mục từng cột chủ + `(company_id, uploaded_at)`.
