@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-10 — Khuyến mại cho hoá đơn ngoại tệ
+- Nút **Áp khuyến mại** dùng được cho hoá đơn bán, đơn hàng bằng ngoại tệ (điều kiện tiền hàng, số giảm quy đổi theo tỷ giá chứng từ).
+
 ## 2026-12-10 — Hợp nhất công ty liên kết
 - Khai báo quan hệ hợp nhất chọn được **vốn chủ sở hữu** cho công ty liên kết / liên doanh: BCTC tổng hợp có loại trừ điều chỉnh khoản đầu tư theo phần
   lãi / lỗ của công ty liên kết, B02 có chỉ tiêu "Phần lãi hoặc lỗ trong công ty liên doanh, liên kết".

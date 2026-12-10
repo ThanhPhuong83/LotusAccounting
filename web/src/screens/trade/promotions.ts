@@ -19,13 +19,13 @@ type ApplyResult = {
  * gift(...) tạo dòng tặng theo kiểu dòng của màn gọi. Trả dòng mới + câu báo kết quả.
  */
 export async function applyPromotions<T extends PromoLine>(lines: T[], partnerId: number | null, date: string | null,
-  gift: (itemId: number, quantity: number, promotionId: number, code: string) => T): Promise<{ lines: T[]; message: string }> {
+  gift: (itemId: number, quantity: number, promotionId: number, code: string) => T, currency = 'VND', rate = 1): Promise<{ lines: T[]; message: string }> {
   const base = lines
     .filter((l) => !(l.promotion_id && Number(l.unit_price) === 0))
     .map((l) => (l.promotion_id ? { ...l, promotion_id: null, promotion_code: null, discount_rate: null, discount_amount: null } : l));
   const buy = base.filter((l) => l.item_id && Number(l.quantity) > 0);
   const r = await post<ApplyResult>('/promotions/apply', {
-    partner_id: partnerId, date, lines: buy.map((l) => ({ item_id: l.item_id, quantity: Number(l.quantity), unit_price: Number(l.unit_price ?? 0) })),
+    partner_id: partnerId, date, currency, rate, lines: buy.map((l) => ({ item_id: l.item_id, quantity: Number(l.quantity), unit_price: Number(l.unit_price ?? 0) })),
   });
   const code = new Map(r.applied.map((a) => [a.promotion_id, a.code]));
   const next = base.map((l) => {

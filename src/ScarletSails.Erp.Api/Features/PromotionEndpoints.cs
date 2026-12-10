@@ -6,7 +6,8 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record PromoLineInput(int ItemId, decimal Quantity, decimal UnitPrice);
-public sealed record PromoApplyInput(int? PartnerId, DateTime Date, List<PromoLineInput>? Lines);
+/// <param name="Currency">Loại tiền chứng từ (trống = VND); ngoại tệ: đơn giá theo nguyên tệ × Rate để xét điều kiện / giảm tiền (VND), số giảm đổi lại nguyên tệ.</param>
+public sealed record PromoApplyInput(int? PartnerId, DateTime Date, List<PromoLineInput>? Lines, string? Currency = null, decimal? Rate = null);
 
 /// <summary>Chương trình khuyến mại (C6): danh mục, áp vào hoá đơn bán (gợi ý chiết khấu / hàng tặng), báo cáo doanh số theo chương trình.</summary>
 public static class PromotionEndpoints
@@ -75,7 +76,11 @@ public static class PromotionEndpoints
         {
             var companyId = ctx.CompanyId();
             var input = (i.Lines ?? []).ToList();
+            var currency = string.IsNullOrWhiteSpace(i.Currency) ? "VND" : i.Currency.Trim().ToUpperInvariant();
+            var rate = currency == "VND" ? 1m : i.Rate is > 0 ? i.Rate.Value : throw new ErpException("Chưa nhập tỷ giá.");
             await using var conn = await db.OpenAsync();
+            var decimals = currency == "VND" ? 0 : await conn.ExecuteScalarAsync<int?>("select decimals from currencies where code = @currency", new { currency })
+                ?? throw new ErpException($"Không có loại tiền {currency}.");
             var groupId = i.PartnerId is int pid
                 ? await conn.ExecuteScalarAsync<int?>("select group_id from partners where id = @pid and company_id = @companyId", new { pid, companyId }) : null;
             var promos = (await conn.QueryAsync<PromoRow>("""
@@ -90,13 +95,17 @@ public static class PromotionEndpoints
                 new { companyId, ids })).ToDictionary(x => x.Id, x => x.Group);
             var r = PromotionRules.Apply(promos.Select(p => new PromotionRules.Promo(p.Id, p.Code, p.Name, p.Kind, p.ItemId, p.ItemGroupId, p.MinQty, p.MinAmount,
                     p.DiscountRate, p.DiscountAmount, p.GiftItemId, p.GiftQty, p.PerQty)),
-                input.Select((l, k) => new PromotionRules.Line(k, l.ItemId, groups.GetValueOrDefault(l.ItemId), l.Quantity, l.UnitPrice)).ToList());
+                input.Select((l, k) => new PromotionRules.Line(k, l.ItemId, groups.GetValueOrDefault(l.ItemId), l.Quantity, l.UnitPrice * rate)).ToList());
             var giftIds = r.Gifts.Select(x => x.ItemId).Distinct().ToArray();
             var giftItems = (await conn.QueryAsync<(int Id, string Code, string Name, string Unit)>("select id, code, name, unit from items where id = any(@giftIds)",
                 new { giftIds })).ToDictionary(x => x.Id);
             return Results.Ok(new
             {
-                discounts = r.Discounts.Select(d => new { index = d.Index, promotion_id = d.PromotionId, discount_rate = d.Rate, discount_amount = d.Amount }),
+                discounts = r.Discounts.Select(d => new
+                {
+                    index = d.Index, promotion_id = d.PromotionId, discount_rate = d.Rate,
+                    discount_amount = d.Amount is decimal a ? decimal.Round(a / rate, decimals, MidpointRounding.AwayFromZero) : (decimal?)null,
+                }),
                 gifts = r.Gifts.Select(x => new
                 {
                     promotion_id = x.PromotionId, item_id = x.ItemId, item_code = giftItems.GetValueOrDefault(x.ItemId).Code,

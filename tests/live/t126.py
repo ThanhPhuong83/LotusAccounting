@@ -98,6 +98,11 @@ if step == "run":
     check(sorted(d["discount_amount"] for d in r["discounts"]) == [10_000, 40_000] and [a["code"] for a in r["applied"]] == ["AMT", "M4T1"],
           f"khách lẻ: giảm 50k chia theo tiền hàng (40k + 10k) + tặng quà ({r['applied']})")
     check(call("POST", "/promotions/apply", {"partner_id": kle, "date": "2027-01-05", "lines": lines})["available"] == 0, "ngoài thời gian chương trình: không có chương trình")
+    # Ngoại tệ: 4 USD / 2 USD × 25.000 = cùng tiền hàng VND → giảm 50k VND đổi ra USD (1,60 + 0,40).
+    usd = [{"item_id": IA, "quantity": 10, "unit_price": 4}, {"item_id": IB, "quantity": 5, "unit_price": 2}]
+    r = call("POST", "/promotions/apply", {"partner_id": kle, "date": "2026-12-10", "lines": usd, "currency": "USD", "rate": 25_000})
+    check(sorted(d["discount_amount"] for d in r["discounts"]) == [0.4, 1.6], f"hoá đơn USD: giảm 50k VND = 2 USD chia theo tiền hàng ({r['discounts']})")
+    call("POST", "/promotions/apply", {"partner_id": kle, "date": "2026-12-10", "lines": usd, "currency": "USD"}, expect=400)
 
     # Lập hoá đơn bán theo gợi ý khuyến mại cho khách VIP.
     v = hd(kvip, [{**lines[0], "discount_rate": 10, "promotion_id": p10}, lines[1], {"item_id": IG, "quantity": 2, "unit_price": 0, "promotion_id": gift}])["id"]

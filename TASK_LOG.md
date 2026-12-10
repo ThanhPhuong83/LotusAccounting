@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Khuyến mại cho chứng từ ngoại tệ
+- /promotions/apply nhận currency + rate: đơn giá × tỷ giá để xét điều kiện tối thiểu / tính giảm tiền (VND), số giảm đổi lại nguyên tệ theo số lẻ loại tiền.
+  Web: nút Áp khuyến mại cả hoá đơn bán / đơn hàng ngoại tệ (truyền loại tiền, tỷ giá).
+- Kiểm thử: t126 thêm bước USD; `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Hợp nhất: công ty liên kết theo phương pháp vốn chủ sở hữu
 - 095: `consolidation_links.method` ('full' / 'equity'). `Consolidation.EquityPickup` (B01: 252 + phần sở hữu thay đổi VCSH công ty liên kết sau ngày mua,
   421a / 421b theo năm), `EquityPickupPeriod` (B02 chỉ tiêu 24 mới = phần sở hữu × LNST liên kết từ ngày mua); `ConsolidatedTemplate` thêm 24 vào 30.

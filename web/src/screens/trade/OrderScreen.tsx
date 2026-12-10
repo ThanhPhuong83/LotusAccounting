@@ -563,12 +563,12 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
             <tr>
               <td colSpan={4}>
                 <button className="btn btn-sm" disabled={locked} onClick={() => setLines((ls) => [...ls, emptyLine()])}><Plus size={14} /> Thêm dòng</button>
-                {sale && !isForeign && (
+                {sale && (
                   <button className="btn btn-sm" style={{ marginLeft: 6 }} disabled={locked} title="Tính chiết khấu / hàng tặng theo chương trình khuyến mại đang áp dụng"
                     onClick={() => applyPromotions(lines, head.partner_id, head.order_date, (item_id, quantity, promotion_id, code) => ({
                       ...emptyLine(), item_id, quantity, unit_price: 0, auto_price: false, vat_rate: items.find((x) => x.id === item_id)?.vat_rate ?? null,
                       description: `Hàng tặng — ${code}`, promotion_id, promotion_code: code,
-                    })).then((r) => { setLines(r.lines); toast(r.message); }, (e) => toast(errorText(e), 'error'))}>
+                    }), head.currency ?? 'VND', head.exchange_rate ?? 1).then((r) => { setLines(r.lines); toast(r.message); }, (e) => toast(errorText(e), 'error'))}>
                     <BadgePercent size={14} /> Áp khuyến mại
                   </button>
                 )}

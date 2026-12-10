@@ -394,7 +394,7 @@ export function TradeEditor(props: {
       const r = await applyPromotionsTo(lines, head.partner_id, head.voucher_date, (item_id, quantity, promotion_id, code) => ({
         ...emptyLine(defaultWh), item_id, quantity, unit_price: 0, auto_price: false, vat_rate: itemOf(item_id)?.vat_rate ?? null,
         description: `Hàng tặng — ${code}`, promotion_id, promotion_code: code,
-      }));
+      }), head.currency, rate);
       setLines(r.lines);
       toast(r.message);
     } catch (e) {
@@ -802,7 +802,7 @@ export function TradeEditor(props: {
             <tr>
               <td colSpan={isTransfer ? 4 : 3}>
                 {!isCostVoucher && <button className="btn btn-sm" onClick={() => setLines((ls) => [...ls, emptyLine(defaultWh)])}><Plus size={14} /> Thêm dòng</button>}
-                {def.code === 'HD' && !isForeign && <button className="btn btn-sm" style={{ marginLeft: 6 }} title="Tính chiết khấu / hàng tặng theo chương trình khuyến mại đang áp dụng" onClick={applyPromotions}><BadgePercent size={14} /> Áp khuyến mại</button>}
+                {def.code === 'HD' && <button className="btn btn-sm" style={{ marginLeft: 6 }} title="Tính chiết khấu / hàng tặng theo chương trình khuyến mại đang áp dụng" onClick={applyPromotions}><BadgePercent size={14} /> Áp khuyến mại</button>}
                 {def.sourceFrom && (
                   <button className="btn btn-sm" style={{ marginLeft: 6 }} onClick={() => {
                     if (!isCostVoucher && !head.partner_id) return setErr(`Hãy chọn ${partnerLabel.toLowerCase()} trước.`);
