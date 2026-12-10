@@ -89,15 +89,24 @@ public static class TaxPaymentEndpoints
                 .GroupBy(m => m.Date)
                 .Select(g => new Obligation($"{DayPrefix}{g.Key:dd'/'MM'/'yyyy}", g.Key, g.Key, g.Sum(m => m.Due)))
                 .Where(o => o.Amount != 0));
-            obligations.AddRange(moves.Where(m => m.Due != 0 && m.Settle && !k.Immediate)
-                .GroupBy(m => m.Date.Year)
-                .Select(g => new Obligation($"Quyết toán năm {g.Key}", new DateTime(g.Key, 12, 31),
-                    TaxExtraEndpoints.NextWorkingDay(TaxDebtRules.CitSettlementDue(g.Key), off), g.Sum(m => m.Due)))
-                .Where(o => o.Amount != 0));
-            obligations.AddRange(moves.Where(m => m.Due != 0 && !(k.Immediate || m.Now || m.Settle))
+            var periodic = moves.Where(m => m.Due != 0 && !(k.Immediate || m.Now || m.Settle))
                 .GroupBy(m => PeriodOf(m.Date, quarterly, cit, off))
                 .Select(g => new Obligation(g.Key.Label, g.Key.End, g.Key.Due, g.Sum(m => m.Due)))
-                .Where(o => o.Amount != 0));
+                .Where(o => o.Amount != 0).ToList();
+            foreach (var g in moves.Where(m => m.Due != 0 && m.Settle && !k.Immediate).GroupBy(m => m.Date.Year))
+            {
+                var amount = g.Sum(m => m.Due);
+                if (amount == 0) continue;
+                var end = new DateTime(g.Key, 12, 31);
+                // TNDN: tạm nộp 4 quý thấp hơn tỷ lệ tối thiểu số quyết toán → phần thiếu hạn như tạm nộp quý 4 (tính chậm nộp từ sau 30/01).
+                var shortfall = cit ? CitPrepayShortfall(periodic.Where(o => o.PeriodEnd.Year == g.Key).Sum(o => o.Amount), amount, s.CitPrepayMinPercent) : 0;
+                if (shortfall > 0)
+                    obligations.Add(new Obligation($"Quyết toán năm {g.Key} — tạm nộp thiếu (dưới {s.CitPrepayMinPercent:0.##}%)", end,
+                        TaxExtraEndpoints.NextWorkingDay(CitQ4Due(g.Key), off), shortfall));
+                if (amount - shortfall != 0)
+                    obligations.Add(new Obligation($"Quyết toán năm {g.Key}", end, TaxExtraEndpoints.NextWorkingDay(CitSettlementDue(g.Key), off), amount - shortfall));
+            }
+            obligations.AddRange(periodic);
             var payments = moves.Where(m => m.Paid != 0).Select(m => new Payment(m.Date, m.Paid));
             var ledger = opening + moves.Sum(m => m.Due - m.Paid);
             var settled = Settle(obligations, payments, asOf);
@@ -170,7 +179,7 @@ public static class TaxPaymentEndpoints
                 totals = new { unpaid = summary.Sum(x => x.unpaid), overdue = summary.Sum(x => x.overdue), interest = summary.Sum(x => x.interest), advance = summary.Sum(x => x.advance) },
                 note = "Tiền chậm nộp là số ước tính (0,03%/ngày trên số nộp chậm, từ ngày tiếp theo hạn nộp đến ngày liền kề trước ngày nộp) — số chính thức theo "
                     + "thông báo của cơ quan thuế. TNDN theo số ghi nhận từng quý, hạn ngày 30 tháng đầu quý sau; bút toán chênh lệch quyết toán năm (lập ở màn Quyết toán 03/TNDN) "
-                    + "hạn ngày cuối tháng thứ 3 năm sau. "
+                    + "hạn ngày cuối tháng thứ 3 năm sau — riêng phần làm tổng tạm nộp 4 quý thấp hơn tỷ lệ tối thiểu (Hệ thống › Tuỳ chọn, mặc định 80%) hạn như tạm nộp quý 4. "
                     + "Thuế khâu nhập khẩu (GTGT, xuất nhập khẩu, TTĐB, bảo vệ môi trường của hàng nhập khẩu) phải nộp ngay theo tờ khai — không ước tính chậm nộp.",
             });
         }).RequirePerm(Perm.ReportView);

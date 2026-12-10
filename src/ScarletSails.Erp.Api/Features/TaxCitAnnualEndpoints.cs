@@ -124,7 +124,8 @@ public static class TaxCitAnnualEndpoints
         var e = e1;
         var g1 = d1 - e1;
         var g = g1;
-        var h = decimal.Round(d * 20 / 100, 0, MidpointRounding.AwayFromZero);
+        var minPct = (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).CitPrepayMinPercent;
+        var h = decimal.Round(d * (100 - minPct) / 100, 0, MidpointRounding.AwayFromZero);
         var i = g - h;
 
         var lines = new List<FormLine>
@@ -173,8 +174,8 @@ public static class TaxCitAnnualEndpoints
             new("E1", "Thuế thu nhập doanh nghiệp của hoạt động sản xuất, kinh doanh", e1, 1),
             new("G", "Tổng số thuế thu nhập doanh nghiệp còn phải nộp", g, 0, true, "G1+G2+G3"),
             new("G1", "Thuế thu nhập doanh nghiệp của hoạt động sản xuất, kinh doanh", g1, 1, false, "D1−E1"),
-            new("H", "20% số thuế thu nhập doanh nghiệp phải nộp", h, 0, true, "D×20%"),
-            new("I", "Chênh lệch giữa số thuế còn phải nộp với 20% số thuế phải nộp", i, 0, true, "G−H"),
+            new("H", $"{100 - minPct:0.##}% số thuế thu nhập doanh nghiệp phải nộp", h, 0, true, $"D×{100 - minPct:0.##}%"),
+            new("I", $"Chênh lệch giữa số thuế còn phải nộp với {100 - minPct:0.##}% số thuế phải nộp", i, 0, true, "G−H"),
         };
 
         var warnings = new List<string>();
@@ -185,7 +186,7 @@ public static class TaxCitAnnualEndpoints
         if (lossThisYear > 0)
             warnings.Add($"Năm {year} lỗ {DebtSettlementEndpoints.Vnd(lossThisYear)} — ghi vào danh sách lỗ được chuyển cho các năm {year + 1}–{year + CitRules.LossCarryYears}.");
         if (i > 0)
-            warnings.Add($"Số đã tạm nộp {DebtSettlementEndpoints.Vnd(e)} thấp hơn 80% số phải nộp: phần chênh lệch {DebtSettlementEndpoints.Vnd(i)} (chỉ tiêu I) bị tính tiền chậm nộp từ sau hạn tạm nộp quý 4.");
+            warnings.Add($"Số đã tạm nộp {DebtSettlementEndpoints.Vnd(e)} thấp hơn {minPct:0.##}% số phải nộp: phần chênh lệch {DebtSettlementEndpoints.Vnd(i)} (chỉ tiêu I) bị tính tiền chậm nộp từ sau hạn tạm nộp quý 4.");
         if (plan.Recorded != d)
             warnings.Add($"Chi phí thuế TNDN đã hạch toán năm {year} (TK 8211) là {DebtSettlementEndpoints.Vnd(plan.Recorded)}, khác số quyết toán {DebtSettlementEndpoints.Vnd(d)} — "
                          + $"bấm Lập bút toán chênh lệch quyết toán (ngày 31/12/{year}, hạn nộp phần chênh lệch {TaxDebtRules.CitSettlementDue(year):dd'/'MM'/'yyyy}).");

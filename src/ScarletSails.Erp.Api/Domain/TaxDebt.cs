@@ -27,6 +27,21 @@ public static class TaxDebtRules
     /// <summary>Hạn nộp số thuế TNDN còn phải nộp theo quyết toán năm: ngày cuối cùng của tháng thứ 3 kể từ khi kết thúc năm (chưa lùi ngày nghỉ).</summary>
     public static DateTime CitSettlementDue(int year) => new(year + 1, 3, 31);
 
+    /// <summary>Hạn tạm nộp TNDN quý 4 của năm: ngày 30 tháng đầu năm sau (chưa lùi ngày nghỉ).</summary>
+    public static DateTime CitQ4Due(int year) => new(year + 1, 1, 30);
+
+    /// <summary>
+    /// Phần quyết toán TNDN năm thuộc diện tạm nộp thiếu: tổng tạm nộp 4 quý (<paramref name="quarterly"/> — số ghi nhận các quý) phải ít nhất
+    /// <paramref name="minPercent"/>% số phải nộp cả năm (quý + <paramref name="settlement"/> chênh lệch quyết toán); phần thiếu (tối đa bằng số quyết toán
+    /// phải nộp thêm) tính tiền chậm nộp từ ngày tiếp theo hạn tạm nộp quý 4. Số quý chưa nộp đã tự tính chậm nộp theo hạn của quý.
+    /// </summary>
+    public static decimal CitPrepayShortfall(decimal quarterly, decimal settlement, decimal minPercent)
+    {
+        if (settlement <= 0) return 0;
+        var required = decimal.Round((quarterly + settlement) * minPercent / 100m, 0, MidpointRounding.AwayFromZero);
+        return Math.Min(settlement, Math.Max(0, required - quarterly));
+    }
+
     public static Result Settle(IEnumerable<Obligation> obligations, IEnumerable<Payment> payments, DateTime asOf)
     {
         var all = obligations.ToList();

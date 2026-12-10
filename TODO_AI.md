@@ -45,8 +45,8 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-CAMT053 (C2, 09/12/2026): sao kê XML ISO 20022 camt.053 (+ camt.052 / camt.054) ở Đối chiếu ngân hàng. ~~Còn: tệp camt nén ZIP~~ (xong 10/12). ~~Còn: giao dịch
       ngoại tệ khác loại tiền tài khoản~~ (xong 10/12 — lấy số quy đổi ở AmtDtls, không có thì bỏ qua + cảnh báo). Còn: tự khớp theo số tham chiếu EndToEndId với lệnh chi đã lập (chưa có xuất lệnh chi pain.001).
 - [x] ERP-FORECAST-TAX (C4, 09/12/2026): dự báo dòng tiền có thuế ước tính kỳ đang mở / kỳ sau (bình quân 3 kỳ, TNDN quý theo lợi nhuận × thuế suất),
-      GTGT kỳ chưa khấu trừ trừ thuế đầu vào. Còn: không tính mùa vụ / xu hướng (chỉ bình quân); TNDN chưa áp mức tạm nộp tối thiểu 80% / 75% và quyết toán
-      năm; ~~kỳ đang mở ước tính TNDN theo bình quân (không theo lợi nhuận đến ngày xem)~~ (xong 10/12 — quý đang mở đã qua ≥ 30 ngày: lợi nhuận đến ngày xem quy ra cả quý); đơn vị khai GTGT quý mà lập khấu trừ theo tháng: cả quý coi như đã
+      GTGT kỳ chưa khấu trừ trừ thuế đầu vào. Còn: không tính mùa vụ / xu hướng (chỉ bình quân); ~~TNDN chưa áp mức tạm nộp tối thiểu 80% / 75% và quyết toán
+      năm~~ (dự báo tính mỗi quý đủ 100% lợi nhuận × thuế suất nên không thiếu 80%; theo dõi nộp thuế có phần thiếu — 087); ~~kỳ đang mở ước tính TNDN theo bình quân (không theo lợi nhuận đến ngày xem)~~ (xong 10/12 — quý đang mở đã qua ≥ 30 ngày: lợi nhuận đến ngày xem quy ra cả quý); đơn vị khai GTGT quý mà lập khấu trừ theo tháng: cả quý coi như đã
       khấu trừ; ~~thuế nhập khẩu / phí (phải nộp ngay) chưa ước tính theo đơn mua đang mở~~ (xong 10/12 — đơn mua của NCC đã có hoá đơn nhập khẩu, thuế suất
       lần nhập khẩu gần nhất của mặt hàng; trị giá chưa gồm cước / bảo hiểm ngoài đơn; ~~GTGT hàng NK được khấu trừ về sau chưa trừ vào GTGT ước tính~~ — xong 10/12: trừ vào GTGT ước tính kỳ hàng về).
 - [ ] Chỉ làm khi người dùng xác nhận cần: hạn dùng theo lô (C5), chương trình khuyến mại (C6), loại trừ hợp nhất đầy đủ (C7).
@@ -62,7 +62,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
       ~~Còn: xoá chứng từ ngoại tệ cũ không tự nhắc tính lại; bút toán huỷ không tính lại~~ → xong ở ERP-GAPS A1.
 - [x] ERP-T009 (09/12/2026): t009 viết trước quy tắc "trả lại hàng mua FIFO theo dòng gốc chỉ khi lô chưa bị hàng đợi xuất tới" → sửa kịch bản;
       màn chọn dòng gốc của TM báo sai "còn trả" (chỉ trừ số đã trả) → máy chủ tính số còn trả được theo FIFO / đích danh, khoá dòng đã xuất hết.
-- [ ] ERP-CIT-PREPAY: TNDN tạm nộp quý 80% / 75% + tiền chậm nộp phần thiếu — CHỜ người dùng xác nhận quy định đang áp dụng.
+- [x] ERP-CIT-PREPAY (10/12/2026, người dùng giao tự quyết): 80% (tham số, 087) — phần thiếu hạn 30/01, tính chậm nộp; 03/TNDN H / I theo tỷ lệ.
 - [ ] ERP-PUSH: nhánh erp-dot1-4 chưa push (người dùng chưa cho phép push).
 
 - [ ] ERP-TT99: kế toán trưởng rà soát hệ thống TK mẫu theo TT99/2025.
@@ -124,7 +124,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-CIT-DOSSIER (08/12/2026): phụ lục 03-1A + tải cả bộ hồ sơ quyết toán TNDN (Excel 3 trang tính / PDF).
 - [x] ERP-VAT-REDUCTION (08/12/2026): phụ lục giảm thuế GTGT (10% áp dụng 8%) theo mặt hàng / chứng từ + soát lẫn thuế suất.
 - [x] ERP-TAX-PAYMENTS (08/12/2026): nộp thuế & tiền chậm nộp GTGT / TNDN / TNCN + lập chứng từ nộp. 09/12 đã tách hạn phần chênh lệch quyết toán TNDN
-  (061, hạn 31/3). Còn: tiền chậm nộp do tạm nộp < 80% (chờ người dùng chốt quy tắc 80% / 75%). 08/12 đã có ghi nhận + nộp tiền chậm nộp (811 / 3339). 09/12 thêm hàng nhập khẩu (058: thuế NK, TTĐB, BVMT,
+  (061, hạn 31/3). ~~Còn: tiền chậm nộp do tạm nộp < 80%~~ (10/12 — 087). 08/12 đã có ghi nhận + nộp tiền chậm nộp (811 / 3339). 09/12 thêm hàng nhập khẩu (058: thuế NK, TTĐB, BVMT,
   GTGT hàng NK; loại nộp thuế mới). 09/12 thêm TTĐB đầu ra + thuế xuất khẩu khi bán (059, màn Thuế TTĐB). 09/12 thêm thuế tài nguyên (060, tờ khai tháng → PK
   Nợ chi phí / Có 3336), lịch nộp thuế bỏ môn bài từ 2026. 09/12 khấu trừ TTĐB nguyên liệu tự tính (074, A3). ~~Còn: XML 01/TTĐB, 01/TAIN~~ (10/12 — chưa đối chiếu XSD chính thức, như 01/GTGT).
 - [x] ERP-LOAN-SCHEDULE (08/12/2026): lịch trả nợ khế ước, trích lãi vay cuối tháng (LV), trả nợ vay (036); kỳ trả nợ đã vào Dự báo dòng tiền.

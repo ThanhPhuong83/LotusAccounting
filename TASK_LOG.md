@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — TNDN tạm nộp tối thiểu 80% (tiền chậm nộp phần thiếu)
+- Người dùng giao tự quyết: áp quy định hiện hành (NĐ 126/2020 sửa bởi NĐ 91/2022) — tổng tạm nộp 4 quý ≥ 80% số quyết toán năm; phần thiếu tính
+  tiền chậm nộp từ ngày tiếp theo hạn tạm nộp quý 4 (30/01) đến ngày liền kề trước ngày nộp.
+- 087: `company_settings.cit_prepay_min_percent` (mặc định 80, 0–100) — Hệ thống › Tuỳ chọn. `TaxDebtRules.CitPrepayShortfall` (số quý ghi nhận vs
+  tỷ lệ × (quý + chênh lệch quyết toán), tối đa bằng chênh lệch), `CitQ4Due`. Theo dõi nộp thuế: khoản "Quyết toán năm" tách "— tạm nộp thiếu (dưới 80%)"
+  hạn 30/01 (lùi ngày nghỉ) + phần còn lại hạn 31/03. 03/TNDN chỉ tiêu H / I theo (100 − tỷ lệ)%.
+- Kiểm thử: `dotnet test` 563/563 (+7 TaxDebtRulesTests); t121 (mới) — 3 quý × 10 tr, quyết toán +70 tr: thiếu 50 tr hạn 01/02/2027, chậm 57 ngày
+  855.000; đổi 75% → 45 tr, H = 25%; hồi quy t041, t042, t044, t052, t075–t078, t096; `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Hợp nhất: khấu hao trên lãi nội bộ trong TSCĐ, thuế TNDN hoãn lại
 - `Consolidation.AssetProfits`: lãi nội bộ trong tài sản theo từng thẻ TSCĐ liên kết chứng từ mua nội bộ (`fixed_assets.increase_voucher_id`): lãi của
   chứng từ chia theo nguyên giá / giá trị mua; phần đã khấu hao = lãi × hao mòn luỹ kế / nguyên giá (hao mòn đầu + `depreciation_lines` đến tháng);

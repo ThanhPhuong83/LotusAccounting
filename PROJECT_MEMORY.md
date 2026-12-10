@@ -477,6 +477,7 @@
   Tính giá xuất (10/12) dùng `RecalcLock.AcquireSessionAsync` (khoá theo phiên kết nối, `await using`) và MỖI THÁNG MỘT GIAO DỊCH — mỗi giao dịch đọc
   conc_seq đầu tháng, cuối tháng cập nhật trạng thái như trên với `DirtyAfterRecalc(dirty, m, monthEnd)`. Tỷ giá ghi sổ vẫn một giao dịch (AcquireAsync).
 - Trạng thái nghiệp vụ cuối kỳ dạng có kiểu: `PeriodEndService.JobStatesAsync`.
+- TNDN tạm nộp tối thiểu: `CompanySettings.CitPrepayMinPercent` (087, mặc định 80) — dùng ở theo dõi nộp thuế (tách phần thiếu của quyết toán năm, hạn 30/01) và 03/TNDN (H, I).
 
 ## Nhận dạng chữ ảnh quét (10/12/2026)
 - `OcrService` (singleton): Tesseract CLI cài trên máy chủ (`Ocr:Tesseract`, `Ocr:Tessdata`, `Ocr:Languages` = vie+eng); không có → `Available = false`,

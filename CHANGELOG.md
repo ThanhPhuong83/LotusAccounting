@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — TNDN tạm nộp tối thiểu 80%
+- **Theo dõi nộp thuế**: nếu tổng tạm nộp TNDN 4 quý thấp hơn 80% số phải nộp theo quyết toán năm, phần thiếu được tách riêng với hạn như tạm nộp
+  quý 4 (30/01) và tính tiền chậm nộp từ đó; phần quyết toán còn lại vẫn hạn 31/03. Tỷ lệ đổi được ở Hệ thống › Tuỳ chọn; tờ khai quyết toán 03/TNDN
+  (chỉ tiêu H, I) theo tỷ lệ này.
+
 ## 2026-12-10 — Báo cáo hợp nhất: khấu hao và thuế hoãn lại trên lãi nội bộ
 - **BCTC tổng hợp có loại trừ**: tài sản cố định mua của đơn vị trong nhóm — phần lãi nội bộ đã khấu hao được điều chỉnh (hao mòn luỹ kế trên B01, chi
   phí khấu hao trên B02) khi thẻ tài sản đã liên kết hoá đơn mua; bán / thanh lý tài sản thì phần lãi còn lại được ghi nhận. Thêm **tài sản thuế thu nhập

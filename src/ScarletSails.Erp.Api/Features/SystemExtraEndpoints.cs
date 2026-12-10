@@ -11,34 +11,38 @@ namespace ScarletSails.Erp.Api.Features;
 /// <param name="AdvanceDays">Số ngày hoàn ứng mặc định của khoản tạm ứng (TK 141) không ghi hạn trên chứng từ.</param>
 /// <param name="PrepayDays">Số ngày nhà cung cấp phải giao hàng / xuất hoá đơn cho khoản trả trước (dư Nợ 331) không ghi hạn trên chứng từ trả tiền.</param>
 /// <param name="AttachmentQuotaMb">Hạn mức tổng dung lượng tệp đính kèm của đơn vị (MB); null = không giới hạn.</param>
+/// <param name="CitPrepayMinPercent">Tỷ lệ tối thiểu (%) số thuế TNDN tạm nộp 4 quý so với số phải nộp theo quyết toán năm — thiếu thì phần thiếu tính
+/// tiền chậm nộp từ sau hạn tạm nộp quý 4 (mặc định 80%).</param>
 public sealed record CompanySettings(string VatPeriod, decimal CitRate, decimal NoncashThreshold, decimal LargeCashThreshold, int DraftAgeDays, List<DateTime> Holidays,
-    int PayrollPayDay = 10, string FxRateMode = "transaction", int AdvanceDays = 30, int PrepayDays = 30, int? AttachmentQuotaMb = null)
+    int PayrollPayDay = 10, string FxRateMode = "transaction", int AdvanceDays = 30, int PrepayDays = 30, int? AttachmentQuotaMb = null,
+    decimal CitPrepayMinPercent = 80)
 {
     public static readonly CompanySettings Default = new("M", 20, 5_000_000, 20_000_000, 30, []);
 }
 
 public sealed record CompanySettingsInput(string? VatPeriod, decimal? CitRate, decimal? NoncashThreshold, decimal? LargeCashThreshold, int? DraftAgeDays, List<DateTime>? Holidays,
-    int? PayrollPayDay = null, string? FxRateMode = null, int? AdvanceDays = null, int? PrepayDays = null, int? AttachmentQuotaMb = null);
+    int? PayrollPayDay = null, string? FxRateMode = null, int? AdvanceDays = null, int? PrepayDays = null, int? AttachmentQuotaMb = null,
+    decimal? CitPrepayMinPercent = null);
 
 /// <summary>Hệ thống: tuỳ chọn đơn vị, nhật ký hệ thống (thao tác + đăng nhập), sao lưu dữ liệu đơn vị ra Excel.</summary>
 public static class SystemExtraEndpoints
 {
     private sealed record SettingsRow(string VatPeriod, decimal CitRate, decimal NoncashThreshold, decimal LargeCashThreshold, int DraftAgeDays, int PayrollPayDay,
-        string FxRateMode, int AdvanceDays, int PrepayDays, int? AttachmentQuotaMb);
+        string FxRateMode, int AdvanceDays, int PrepayDays, int? AttachmentQuotaMb, decimal CitPrepayMinPercent);
 
     internal static async Task<CompanySettings> SettingsAsync(IDbConnection conn, int companyId)
     {
         var r = await conn.QuerySingleOrDefaultAsync<SettingsRow>("""
             select vat_period as "VatPeriod", cit_rate as "CitRate", noncash_threshold as "NoncashThreshold", large_cash_threshold as "LargeCashThreshold",
                    draft_age_days as "DraftAgeDays", payroll_pay_day as "PayrollPayDay", fx_rate_mode as "FxRateMode", advance_days as "AdvanceDays",
-                   prepay_days as "PrepayDays", attachment_quota_mb as "AttachmentQuotaMb"
+                   prepay_days as "PrepayDays", attachment_quota_mb as "AttachmentQuotaMb", cit_prepay_min_percent as "CitPrepayMinPercent"
             from company_settings where company_id = @companyId
             """, new { companyId });
         if (r is null) return CompanySettings.Default;
         var holidays = (await conn.QueryAsync<DateTime>(
             "select d::timestamp from company_settings, unnest(holidays) d where company_id = @companyId order by d", new { companyId })).ToList();
         return new CompanySettings(r.VatPeriod, r.CitRate, r.NoncashThreshold, r.LargeCashThreshold, r.DraftAgeDays, holidays, r.PayrollPayDay, r.FxRateMode,
-            r.AdvanceDays, r.PrepayDays, r.AttachmentQuotaMb);
+            r.AdvanceDays, r.PrepayDays, r.AttachmentQuotaMb, r.CitPrepayMinPercent);
     }
 
     public static void Map(RouteGroupBuilder api)
@@ -80,18 +84,21 @@ public static class SystemExtraEndpoints
             // Hạn mức dung lượng tệp: trống = giữ, 0 = không giới hạn.
             var quotaMb = i.AttachmentQuotaMb is int q ? (q == 0 ? null : q) : saved.AttachmentQuotaMb;
             if (quotaMb is < 1 or > 1_048_576) throw new ErpException("Hạn mức dung lượng tệp đính kèm từ 1 MB đến 1.048.576 MB (1 TB); 0 = không giới hạn.");
+            var citMin = i.CitPrepayMinPercent ?? saved.CitPrepayMinPercent;
+            if (citMin is < 0 or > 100) throw new ErpException("Tỷ lệ tạm nộp TNDN tối thiểu từ 0 đến 100%.");
             await conn.ExecuteAsync("""
                 insert into company_settings(company_id, vat_period, cit_rate, noncash_threshold, large_cash_threshold, draft_age_days, holidays, payroll_pay_day,
-                    fx_rate_mode, advance_days, prepay_days, attachment_quota_mb, updated_by, updated_at)
-                values (@companyId, @vat, @cit, @noncash, @largeCash, @draft, @holidays::date[], @payDay, @fxMode, @advanceDays, @prepayDays, @quotaMb, @u, now())
+                    fx_rate_mode, advance_days, prepay_days, attachment_quota_mb, cit_prepay_min_percent, updated_by, updated_at)
+                values (@companyId, @vat, @cit, @noncash, @largeCash, @draft, @holidays::date[], @payDay, @fxMode, @advanceDays, @prepayDays, @quotaMb, @citMin, @u, now())
                 on conflict (company_id) do update set vat_period = excluded.vat_period, cit_rate = excluded.cit_rate,
                     noncash_threshold = excluded.noncash_threshold, large_cash_threshold = excluded.large_cash_threshold,
                     draft_age_days = excluded.draft_age_days, holidays = excluded.holidays, payroll_pay_day = excluded.payroll_pay_day,
                     fx_rate_mode = excluded.fx_rate_mode, advance_days = excluded.advance_days, prepay_days = excluded.prepay_days,
-                    attachment_quota_mb = excluded.attachment_quota_mb, updated_by = excluded.updated_by, updated_at = now()
-                """, new { companyId, vat, cit, noncash, largeCash, draft, holidays, payDay, fxMode, advanceDays, prepayDays, quotaMb, u = ctx.UserId() });
+                    attachment_quota_mb = excluded.attachment_quota_mb, cit_prepay_min_percent = excluded.cit_prepay_min_percent,
+                    updated_by = excluded.updated_by, updated_at = now()
+                """, new { companyId, vat, cit, noncash, largeCash, draft, holidays, payDay, fxMode, advanceDays, prepayDays, quotaMb, citMin, u = ctx.UserId() });
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "settings", companyId,
-                $"GTGT {vat}, TNDN {cit}%, ngưỡng {noncash:0} / {largeCash:0}, nháp {draft} ngày, {holidays.Length} ngày lễ, trả lương ngày {payDay}, tỷ giá {fxMode}, hoàn ứng {advanceDays} ngày, trả trước {prepayDays} ngày, hạn mức tệp {(quotaMb is int m ? $"{m} MB" : "không giới hạn")}");
+                $"GTGT {vat}, TNDN {cit}% (tạm nộp tối thiểu {citMin:0.##}%), ngưỡng {noncash:0} / {largeCash:0}, nháp {draft} ngày, {holidays.Length} ngày lễ, trả lương ngày {payDay}, tỷ giá {fxMode}, hoàn ứng {advanceDays} ngày, trả trước {prepayDays} ngày, hạn mức tệp {(quotaMb is int m ? $"{m} MB" : "không giới hạn")}");
             return Results.Ok(await SettingsAsync(conn, companyId));
         }).RequirePerm(Perm.SysAdmin);
 

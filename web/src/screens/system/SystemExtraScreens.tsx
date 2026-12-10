@@ -16,6 +16,8 @@ export type CompanySettings = {
   /** Số ngày hoàn ứng mặc định của khoản tạm ứng (TK 141) không ghi hạn trên chứng từ. */
   advance_days?: number;
   prepay_days?: number;
+  /** Tỷ lệ tối thiểu (%) TNDN tạm nộp 4 quý so với số quyết toán năm (mặc định 80). */
+  cit_prepay_min_percent?: number;
   /** Hạn mức tổng dung lượng tệp đính kèm của đơn vị (MB); null = không giới hạn. */
   attachment_quota_mb?: number | null;
 };
@@ -87,6 +89,9 @@ export function CompanySettingsScreen() {
               </select>
             </label>
             <label className="fld"><span>Thuế suất TNDN (%)</span><MoneyInput value={s.cit_rate} decimals={2} disabled={!canEdit} onChange={(v) => set({ cit_rate: v ?? 20 })} /></label>
+            <label className="fld" title="Tổng tạm nộp TNDN 4 quý thấp hơn tỷ lệ này so với số quyết toán năm: phần thiếu tính tiền chậm nộp từ sau hạn tạm nộp quý 4 (30/01)">
+              <span>TNDN tạm nộp 4 quý tối thiểu (% số quyết toán)</span>
+              <MoneyInput value={s.cit_prepay_min_percent ?? 80} decimals={2} disabled={!canEdit} onChange={(v) => set({ cit_prepay_min_percent: Math.min(100, Math.max(0, v ?? 80)) })} /></label>
             <label className="fld"><span>Hoá đơn mua phải thanh toán không dùng tiền mặt từ (đ)</span>
               <MoneyInput value={s.noncash_threshold} disabled={!canEdit} onChange={(v) => set({ noncash_threshold: v ?? 5_000_000 })} /></label>
           </div>

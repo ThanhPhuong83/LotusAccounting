@@ -63,4 +63,26 @@ public class TaxDebtRulesTests
         Assert.Equal(new DateTime(2027, 3, 31), TaxDebtRules.CitSettlementDue(2026));
         Assert.Equal(new DateTime(2025, 3, 31), TaxDebtRules.CitSettlementDue(2024));
     }
+
+    [Theory]
+    [InlineData(100, 0, 80, 0)]          // không có chênh lệch quyết toán
+    [InlineData(80, 20, 80, 0)]          // tạm nộp 80 / 100 = đủ 80 %
+    [InlineData(60, 40, 80, 20)]         // cần 80, đã tạm nộp 60 → thiếu 20 (hạn như quý 4), 20 còn lại hạn quyết toán
+    [InlineData(0, 100, 80, 80)]         // không tạm nộp quý nào
+    [InlineData(60, 40, 75, 15)]         // tỷ lệ 75 %
+    [InlineData(100, -10, 80, 0)]        // quyết toán giảm
+    public void Cit_prepay_shortfall(decimal quarterly, decimal settlement, decimal min, decimal expected)
+        => Assert.Equal(expected, TaxDebtRules.CitPrepayShortfall(quarterly, settlement, min));
+
+    [Fact]
+    public void Cit_shortfall_accrues_interest_from_q4_deadline()
+    {
+        // Quyết toán 2026 phải nộp thêm 40 tr, trong đó 20 tr là phần tạm nộp thiếu (hạn 30/01/2027), nộp cả 40 tr ngày 31/03/2027.
+        var r = TaxDebtRules.Settle([new("thiếu", new DateTime(2026, 12, 31), TaxDebtRules.CitQ4Due(2026), 20_000_000),
+                                     new("quyết toán", new DateTime(2026, 12, 31), TaxDebtRules.CitSettlementDue(2026), 20_000_000)],
+            [new(new DateTime(2027, 3, 31), 40_000_000)], new DateTime(2027, 4, 1));
+        Assert.Equal(59, r.Rows[0].LateDays);                       // 31/01 → 30/03
+        Assert.Equal(TaxDebtRules.Interest(20_000_000, 59), r.Rows[0].Interest);
+        Assert.Equal(0, r.Rows[1].Interest);
+    }
 }
