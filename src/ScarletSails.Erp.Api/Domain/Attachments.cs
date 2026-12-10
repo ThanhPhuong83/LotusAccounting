@@ -81,16 +81,27 @@ public static class AttachmentRules
     /// Hạn mức dung lượng tệp của đơn vị (080, company_settings.attachment_quota_mb; null = không giới hạn): thêm tệp {adding} byte khi đơn vị
     /// đã dùng {used} byte. Vượt → lý do (tiếng Việt), không vượt → null.
     /// </summary>
-    public static string? QuotaError(long used, long adding, int? quotaMb)
+    /// <param name="used">Đã dùng — tệp đính kèm + tệp gói hoá đơn đang giữ tạm (<paramref name="staged"/> là phần giữ tạm, chỉ để ghi trong thông báo).</param>
+    public static string? QuotaError(long used, long adding, int? quotaMb, long staged = 0)
     {
         if (quotaMb is not int q) return null;
         var limit = q * Mb;
         if (used + adding <= limit) return null;
-        return $"Đơn vị đã dùng {MbText(used)} / {q:N0} MB dung lượng tệp đính kèm — thêm tệp {MbText(adding)} sẽ vượt hạn mức. "
+        return $"Đơn vị đã dùng {MbText(used)} / {q:N0} MB dung lượng tệp đính kèm"
+             + (staged > 0 ? $" (kể cả {MbText(staged)} tệp gói hoá đơn mua đang giữ tạm chờ lập chứng từ)" : "")
+             + $" — thêm tệp {MbText(adding)} sẽ vượt hạn mức. "
              + "Xoá bớt tệp không cần (xem Dung lượng tệp đính kèm) hoặc nhờ quản trị tăng hạn mức ở Tuỳ chọn đơn vị.";
     }
 
-    private static string MbText(long bytes) => (bytes / (double)Mb).ToString("N1", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + " MB";
+    /// <summary>Còn bao nhiêu byte trong hạn mức (null = không giới hạn).</summary>
+    public static long? Room(long used, int? quotaMb) => quotaMb is int q ? Math.Max(0, q * Mb - used) : null;
+
+    /// <summary>Dung lượng dễ đọc: dưới 0,1 MB ghi KB (tệp 30 KB không thành "0,0 MB").</summary>
+    internal static string MbText(long bytes)
+    {
+        var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+        return bytes < Mb / 10 ? Math.Max(1, (long)Math.Ceiling(bytes / 1024.0)).ToString("N0", vi) + " KB" : (bytes / (double)Mb).ToString("N1", vi) + " MB";
+    }
     public const int MaxNameLength = 200;
 
     private static readonly Dictionary<string, (string Type, string? Preview, Func<byte[], bool> Sig)> Kinds = new(StringComparer.OrdinalIgnoreCase)

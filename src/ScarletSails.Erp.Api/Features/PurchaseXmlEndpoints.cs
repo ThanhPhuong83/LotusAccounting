@@ -207,8 +207,21 @@ public static class PurchaseXmlEndpoints
             if (held + adding > StagingMaxBytes)
                 throw new ErpException($"Đang giữ tạm {held / 1024 / 1024} MB tệp hoá đơn chưa lập chứng từ (tối đa {StagingMaxBytes / 1024 / 1024} MB) — lập các hoá đơn đang chờ hoặc đợi sau 1 ngày tệp cũ tự xoá.");
 
-            async Task<object> Stage(BundleFile f, AttachmentKind kind, string sha)
+            // Hạn mức dung lượng tệp của đơn vị: tệp giữ tạm giữ chỗ trong hạn mức; tệp không còn chỗ thì không giữ (hoá đơn vẫn đọc / lập được, không đính kèm).
+            var quota = await AttachmentEndpoints.QuotaAsync(conn, tx, companyId);
+            var room = AttachmentRules.Room(quota.Used, quota.QuotaMb);
+
+            async Task<object?> Stage(BundleFile f, AttachmentKind kind, string sha)
             {
+                if (room is long left)
+                {
+                    if (f.Content.Length > left)
+                    {
+                        skipped.Add(new(f.Path, $"vượt hạn mức dung lượng tệp của đơn vị ({quota.QuotaMb:N0} MB, kể cả tệp đang giữ tạm) — không giữ để đính kèm, hoá đơn vẫn lập được"));
+                        return null;
+                    }
+                    room = left - f.Content.Length;
+                }
                 var token = Guid.NewGuid();
                 await conn.ExecuteAsync("""
                     insert into attachment_staging(token, company_id, user_id, file_name, content_type, size_bytes, sha256, content)
@@ -224,11 +237,11 @@ public static class PurchaseXmlEndpoints
             foreach (var x in xmls)
             {
                 var attachments = new List<object>();
-                if (x.Kind is { } k) attachments.Add(await Stage(x.File, k, x.Sha));
+                if (x.Kind is { } k && await Stage(x.File, k, x.Sha) is { } sx) attachments.Add(sx);
                 foreach (var path in byXml[x.File.Path])
                 {
                     var p = pdfByPath[path];
-                    attachments.Add(await Stage(p.File, p.Kind, p.Sha));
+                    if (await Stage(p.File, p.Kind, p.Sha) is { } sp) attachments.Add(sp);
                 }
                 invoices.Add(new { file = x.File.Path, attachments, data = await lookup.ShapeAsync(x.Xml, x.Inv) });
             }
@@ -236,7 +249,7 @@ public static class PurchaseXmlEndpoints
             foreach (var path in unmatched)
             {
                 var p = pdfByPath[path];
-                loose.Add(await Stage(p.File, p.Kind, p.Sha));
+                if (await Stage(p.File, p.Kind, p.Sha) is { } sl) loose.Add(sl);
             }
             await tx.CommitAsync();
             return Results.Ok(new { invoices, unmatched = loose, failed, skipped = skipped.Select(s => new { path = s.Path, reason = s.Reason }) });
@@ -369,7 +382,8 @@ public static class PurchaseXmlEndpoints
         var names = new List<string>();
         int missing = 0, over = 0, overQuota = 0;
         var quota = await AttachmentEndpoints.QuotaAsync(conn, tx, companyId);
-        var used = quota.Used;
+        // Tệp đang chuyển nằm trong phần giữ tạm đã tính vào hạn mức — chuyển sang tệp đính kèm thì không tính hai lần.
+        var used = quota.Used - rows.Values.Sum(r => (long)r.SizeBytes);
         foreach (var t in ids)
         {
             if (!rows.TryGetValue(t, out var r)) { missing++; continue; }

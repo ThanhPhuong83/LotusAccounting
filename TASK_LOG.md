@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Hạn mức dung lượng tệp tính tệp gói hoá đơn đang giữ tạm (C1 còn)
+- `AttachmentEndpoints.QuotaAsync` → `(QuotaMb, Used, Staged)`: Used = tệp đính kèm + `attachment_staging` của đơn vị (chưa quá 1 ngày). Tải tệp trực tiếp
+  bị chặn cả khi phần còn lại đang được giữ tạm (thông báo nêu phần giữ tạm). `AttachmentRules.Room`, `QuotaError(..., staged)`, `MbText` ghi KB khi < 0,1 MB.
+- `/purchase-xml/parse-batch`: giữ tạm theo thứ tự (XML + PDF ghép, rồi PDF rời) trong phần còn lại của hạn mức; tệp không còn chỗ → không giữ, vào `skipped`
+  ("vượt hạn mức … hoá đơn vẫn lập được"). Lập hoá đơn (`AttachStagedAsync`): trừ phần giữ tạm của chính các tệp đang chuyển (không tính hai lần).
+- `/attachments/usage`: phần giữ tạm chỉ tính tệp chưa quá 1 ngày. Web màn Dung lượng tệp: ô hạn mức = đính kèm + giữ tạm.
+- Kiểm thử: `dotnet test` 524/524 (+1: giữ tạm trong hạn mức, `Room`, KB); `npx tsc -b` sạch; live `tests/live/t104.py` bước 8 viết lại (PDF vượt hạn mức không giữ tạm
+  ngay lúc tải gói; gói vừa đủ chỗ → tải tệp khác bị chặn nêu phần giữ tạm; lập hoá đơn chuyển đủ 2 tệp không tính hai lần) đạt; hồi quy t089, t105 đạt. Đã dọn.
+
 ## 2026-12-10 — Claude — Sao kê camt: giao dịch khác loại tiền tài khoản (C2 còn)
 - `Domain/Camt053.cs`: Ntry ghi bằng loại tiền khác tài khoản → lấy số theo loại tiền tài khoản ở `AmtDtls` của Ntry (TxAmt, CntrValAmt, InstdAmt,
   AnncdPstngAmt, PrtryAmt — phần tử đầu cùng loại tiền), không có thì cộng các TxDtls (mỗi TxDtls có số quy đổi); TxDtls khác loại tiền (kể cả khi Ntry đúng loại

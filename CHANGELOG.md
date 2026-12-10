@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Hạn mức dung lượng tệp tính cả tệp gói hoá đơn đang chờ lập
+- **Hạn mức dung lượng tệp của đơn vị** tính cả tệp của gói hoá đơn mua đã tải lên nhưng chưa lập chứng từ. Khi tải gói, tệp không còn chỗ trong hạn mức được báo
+  ngay ở danh sách bỏ qua (hoá đơn vẫn đọc và lập được, chỉ không đính kèm tệp đó) — không phải đợi đến lúc lập hoá đơn mới biết.
+- Màn **Dung lượng tệp đính kèm**: ô Dung lượng / hạn mức gồm cả phần đang giữ tạm. Thông báo vượt hạn mức ghi KB cho tệp nhỏ.
+
 ## 2026-12-10 — Sao kê camt: giao dịch bằng loại tiền khác tài khoản
 - **Đối chiếu ngân hàng → Nhập sao kê** (camt.053 / .052 / .054): giao dịch ngân hàng ghi bằng loại tiền khác tài khoản (vd khách trả EUR vào tài khoản USD)
   không còn bị bỏ qua nếu tệp có số quy đổi theo loại tiền tài khoản — phần mềm lấy số quy đổi, diễn giải ghi kèm số gốc "(1.000 EUR)". Tệp không ghi số quy đổi

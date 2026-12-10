@@ -19,7 +19,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
   - ~~Còn: tệp cho đơn hàng / hợp đồng / tài sản; giấy thanh toán tạm ứng; báo cáo dung lượng tệp~~ → xong 10/12/2026 (078: đơn hàng / báo giá, tài sản,
     khế ước vay, đối tượng; giấy thanh toán tạm ứng gắn vào phiếu kế toán; màn Dung lượng tệp đính kèm). ~~Còn: hạn mức dung lượng theo đơn vị; đề nghị thu / chi
     chưa đính kèm~~ → xong 10/12/2026 (080). Còn: tệp chưa lưu ngoài CSDL (đĩa / kho đối tượng) khi dung lượng lớn; hợp đồng chưa đính kèm (chưa có màn hợp đồng
-    riêng); hạn mức chưa tính tệp giữ tạm của gói hoá đơn.
+    riêng); ~~hạn mức chưa tính tệp giữ tạm của gói hoá đơn~~ (xong 10/12 — giữ tạm giữ chỗ trong hạn mức).
 - [x] ERP-PINV-ZIP (C3, 09/12/2026): nhập gói hoá đơn mua ZIP / XML + PDF (071 giữ tạm) — giải nén an toàn (ZIP lồng, chặn ZIP bom), ghép PDF ↔ XML,
       PDF chưa ghép tự chọn hoá đơn, XML gốc + PDF thành tệp đính kèm hoá đơn mua khi lập.
   - Còn: gói > 25 MB phải chia nhỏ (giới hạn nginx); ~~chưa đọc PDF để tìm số hoá đơn bên trong~~ (xong 10/12/2026 — đọc chữ PDF, cần MST + ký hiệu + số; PDF ảnh quét chưa nhận dạng chữ); chưa nhận tệp RAR / 7z.

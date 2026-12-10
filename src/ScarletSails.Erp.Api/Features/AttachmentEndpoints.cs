@@ -76,7 +76,7 @@ public static class AttachmentEndpoints
                 if (existing.Count >= AttachmentRules.MaxPerVoucher)
                     throw new ErpException($"Mỗi {o.Label} đính kèm tối đa {AttachmentRules.MaxPerVoucher} tệp.");
                 var quota = await QuotaAsync(conn, tx, companyId);
-                if (AttachmentRules.QuotaError(quota.Used, content.Length, quota.QuotaMb) is string over) throw new ErpException(over);
+                if (AttachmentRules.QuotaError(quota.Used, content.Length, quota.QuotaMb, quota.Staged) is string over) throw new ErpException(over);
 
                 var aid = await conn.ExecuteScalarAsync<long>($"""
                     insert into attachments(company_id, {o.Column}, file_name, content_type, size_bytes, sha256, uploaded_by)
@@ -169,7 +169,8 @@ public static class AttachmentEndpoints
                 """, new { companyId, kinds });
             var quotaMb = await conn.ExecuteScalarAsync<int?>("select attachment_quota_mb from company_settings where company_id = @companyId", new { companyId });
             var staging = await conn.QuerySingleAsync<(int Files, long Bytes)>(
-                "select count(*)::int, coalesce(sum(size_bytes), 0)::bigint from attachment_staging where company_id = @companyId", new { companyId });
+                "select count(*)::int, coalesce(sum(size_bytes), 0)::bigint from attachment_staging where company_id = @companyId and created_at >= now() - interval '1 day'",
+                new { companyId });
             object? all = null;
             if (ctx.User.IsAdmin() || ctx.User.HasPerm(Perm.SysAdmin))
             {
@@ -216,16 +217,19 @@ public static class AttachmentEndpoints
     }
 
     /// <summary>
-    /// Hạn mức (MB, null = không giới hạn) và dung lượng tệp đơn vị đang dùng. Khoá dòng tuỳ chọn đơn vị để hai lần tải cùng lúc không cùng lọt hạn mức.
+    /// Hạn mức (MB, null = không giới hạn) và dung lượng tệp đơn vị đang dùng = tệp đính kèm + tệp gói hoá đơn mua đang giữ tạm (Staged — giữ chỗ cho tệp
+    /// sẽ đính kèm khi lập hoá đơn; quá 1 ngày tự xoá). Khoá dòng tuỳ chọn đơn vị để hai lần tải cùng lúc không cùng lọt hạn mức.
     /// </summary>
-    internal static async Task<(int? QuotaMb, long Used)> QuotaAsync(IDbConnection conn, IDbTransaction tx, int companyId)
+    internal static async Task<(int? QuotaMb, long Used, long Staged)> QuotaAsync(IDbConnection conn, IDbTransaction tx, int companyId)
     {
         var quota = await conn.ExecuteScalarAsync<int?>(
             "select attachment_quota_mb from company_settings where company_id = @companyId for update", new { companyId }, tx);
-        if (quota is null) return (null, 0);
-        var used = await conn.ExecuteScalarAsync<long>(
-            "select coalesce(sum(size_bytes), 0)::bigint from attachments where company_id = @companyId", new { companyId }, tx);
-        return (quota, used);
+        if (quota is null) return (null, 0, 0);
+        var (files, staged) = await conn.QuerySingleAsync<(long Files, long Staged)>("""
+            select (select coalesce(sum(size_bytes), 0)::bigint from attachments where company_id = @companyId),
+                   (select coalesce(sum(size_bytes), 0)::bigint from attachment_staging where company_id = @companyId and created_at >= now() - interval '1 day')
+            """, new { companyId }, tx);
+        return (quota, files + staged, staged);
     }
 
     private static async Task<FileOwnerRow> FileOwnerAsync(IDbConnection conn, IDbTransaction? tx, int companyId, long id)

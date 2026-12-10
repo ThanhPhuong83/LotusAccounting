@@ -103,9 +103,10 @@ export function AttachmentUsageScreen() {
         <div className="kpi-row">
           <div className="kpi"><div className="muted small">Tệp đính kèm của đơn vị</div><b>{d ? fmtMoney(d.files) : '—'}</b><span className="muted small">tệp</span></div>
           {d?.quota_bytes ? (
-            <div className={'kpi' + (d.bytes >= d.quota_bytes * 0.9 ? ' is-warn' : '')}><div className="muted small">Dung lượng / hạn mức của đơn vị</div>
-              <b>{fmtSize(d.bytes)} / {fmtSize(d.quota_bytes)}</b>
-              <span className="muted small">đã dùng {share(d.bytes, d.quota_bytes) || '0%'}, còn {fmtSize(Math.max(0, d.quota_bytes - d.bytes))}</span></div>
+            // Hạn mức tính cả tệp gói hoá đơn đang giữ tạm (giữ chỗ cho tệp sẽ đính kèm khi lập hoá đơn mua).
+            <div className={'kpi' + (d.bytes + d.staging_bytes >= d.quota_bytes * 0.9 ? ' is-warn' : '')}><div className="muted small">Dung lượng / hạn mức của đơn vị</div>
+              <b>{fmtSize(d.bytes + d.staging_bytes)} / {fmtSize(d.quota_bytes)}</b>
+              <span className="muted small">đã dùng {share(d.bytes + d.staging_bytes, d.quota_bytes) || '0%'}{d.staging_bytes > 0 ? ` (kể cả ${fmtSize(d.staging_bytes)} giữ tạm)` : ''}, còn {fmtSize(Math.max(0, d.quota_bytes - d.bytes - d.staging_bytes))}</span></div>
           ) : (
             <div className="kpi"><div className="muted small">Dung lượng</div><b>{d ? fmtSize(d.bytes) : '—'}</b>
               <span className="muted small">{d && d.files > 0 ? `bình quân ${fmtSize(Math.round(d.bytes / d.files))} / tệp` : 'không đặt hạn mức'}</span></div>

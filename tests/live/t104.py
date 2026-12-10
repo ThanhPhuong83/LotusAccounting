@@ -245,15 +245,37 @@ if step == "run":
     u = call("GET", "/attachments/usage")
     check(u["quota_bytes"] == 1024 * 1024 and u["bytes"] < u["quota_bytes"], f"màn dung lượng: hạn mức {u['quota_bytes']}, đã dùng {u['bytes']}")
 
-    # 8) Gói hoá đơn mua: XML nhỏ vẫn đính kèm, PDF lớn vượt hạn mức → bỏ qua + cảnh báo, hoá đơn vẫn lập.
+    # 8) Gói hoá đơn mua: tệp giữ tạm tính vào hạn mức ngay lúc tải gói — XML nhỏ giữ được, PDF lớn vượt hạn mức không giữ (báo ở danh sách bỏ qua),
+    #    hoá đơn vẫn đọc / lập được.
+    def create(x):
+        lines = [{"stt": l["stt"], "item_id": l["item_id"], "new_type": None, "expense_account": None} for l in x["data"]["lines"]]
+        return call("POST", "/purchase-xml/create", {"xml": x["data"]["xml"], "warehouse_id": wh, "header_account": "331", "post": False, "description": None,
+                                                     "lines": lines, "attachment_tokens": [a["token"] for a in x["attachments"]]})
+
     r = batch([("hd501.xml", inv(501)), ("hd501.pdf", big_pdf("501", 600))])
     x = r["invoices"][0]
-    check([a["name"] for a in x["attachments"]] == ["hd501.xml", "hd501.pdf"], "gói: XML + PDF cùng tên")
-    lines = [{"stt": l["stt"], "item_id": l["item_id"], "new_type": None, "expense_account": None} for l in x["data"]["lines"]]
-    c = call("POST", "/purchase-xml/create", {"xml": x["data"]["xml"], "warehouse_id": wh, "header_account": "331", "post": False, "description": None,
-                                              "lines": lines, "attachment_tokens": [a["token"] for a in x["attachments"]]})
-    check(c["attachments_added"] == 1 and any("vượt hạn mức dung lượng" in w for w in c["warnings"]), f"gói vượt hạn mức: 1 tệp + cảnh báo ({c['warnings']})")
+    sk = {k["path"]: k["reason"] for k in r["skipped"]}
+    check([a["name"] for a in x["attachments"]] == ["hd501.xml"] and "vượt hạn mức dung lượng" in sk.get("hd501.pdf", ""),
+          f"gói: PDF vượt hạn mức không giữ tạm, báo bỏ qua ({sk})")
+    c = create(x)
+    check(c["attachments_added"] == 1 and not any("hạn mức" in w for w in c["warnings"]), f"lập hoá đơn: đính kèm XML ({c['warnings']})")
     check([f["file_name"] for f in files("vouchers", c["voucher_id"])["files"]] == ["hd501.xml"], "chỉ XML được đính kèm")
+
+    # Gói vừa đủ chỗ: giữ tạm cả hai tệp → tải tệp khác (vừa chỗ nếu không tính giữ tạm) bị chặn, thông báo nêu phần giữ tạm.
+    u = call("GET", "/attachments/usage")
+    room = u["quota_bytes"] - u["bytes"] - u["staging_bytes"]
+    r = batch([("hd502.xml", inv(502)), ("hd502.pdf", big_pdf("502", room // 1024 - 20))])
+    x = r["invoices"][0]
+    check([a["name"] for a in x["attachments"]] == ["hd502.xml", "hd502.pdf"], f"gói vừa hạn mức: giữ tạm XML + PDF (còn {room} byte trước khi tải)")
+    u = call("GET", "/attachments/usage")
+    check(u["staging_bytes"] > room - 25 * 1024 and u["bytes"] + u["staging_bytes"] <= u["quota_bytes"], f"màn dung lượng: tính phần giữ tạm ({u['staging_bytes']})")
+    e = att("cash-requests", r3, "nho.pdf", big_pdf("n1", 30), "application/pdf", expect=400)
+    check("đang giữ tạm" in json.dumps(e, ensure_ascii=False), f"tải tệp khi phần còn lại đã giữ tạm: chặn, nêu phần giữ tạm ({e})")
+    c = create(x)
+    check(c["attachments_added"] == 2 and not any("hạn mức" in w for w in c["warnings"]),
+          f"lập hoá đơn: chuyển 2 tệp giữ tạm thành đính kèm, không tính hai lần ({c['warnings']})")
+    u = call("GET", "/attachments/usage")
+    check(u["staging_bytes"] == 0 and u["bytes"] <= u["quota_bytes"], "hết giữ tạm, dung lượng vẫn trong hạn mức")
 
     # 9) Bỏ hạn mức (0) → nhận lại tệp.
     s = settings(0)

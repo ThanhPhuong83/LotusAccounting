@@ -478,7 +478,8 @@
   Đề nghị thu / chi (080): chủ `cash_request`; bộ tệp khoá theo trạng thái chủ qua `FrozenSql` (đã gửi duyệt trở đi chỉ xem — hồ sơ người duyệt đã xem không bị
   đổi). Thống kê theo loại chủ dùng `AttachmentOwners.KindSql` / vòng lặp `All` — thêm chủ không phải sửa truy vấn dung lượng.
   Hạn mức dung lượng (080): `company_settings.attachment_quota_mb` (null = không giới hạn; API nhận 0 = bỏ hạn mức, trống = giữ); mọi chỗ ghi `attachments`
-  phải gọi `AttachmentEndpoints.QuotaAsync` + `AttachmentRules.QuotaError` (tải lên: chặn; gói hoá đơn: bỏ tệp + cảnh báo).
+  phải gọi `AttachmentEndpoints.QuotaAsync` + `AttachmentRules.QuotaError` (tải lên: chặn; gói hoá đơn: bỏ tệp + cảnh báo). Used của QuotaAsync gồm cả
+  `attachment_staging` (gói hoá đơn giữ tạm giữ chỗ, chưa quá 1 ngày): chuyển tệp giữ tạm → đính kèm thì trừ phần giữ tạm của chính các tệp đó.
   Danh mục dùng `CatalogScreen`: đặt `attachments: '<owner>'` ở spec là có cột Tệp + khung tệp (API danh sách phải trả `file_count`).
 - Loại tệp nhận + chữ ký + kiểu xem: `AttachmentRules` (thêm loại thì thêm ở đó và `EXTENSIONS` của `components/Attachments.tsx`).
   Không bao giờ nhận HTML / SVG; nội dung trả về với loại từ danh sách cho phép + `nosniff` (web xem qua blob URL cùng gốc).

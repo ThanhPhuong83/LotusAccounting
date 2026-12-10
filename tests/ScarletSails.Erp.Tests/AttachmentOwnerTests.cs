@@ -65,6 +65,21 @@ public class AttachmentOwnerTests
     }
 
     [Fact]
+    public void Quota_counts_staged_bundle_files_and_reports_room()
+    {
+        const long mb = 1024 * 1024;
+        // 90 MB đính kèm + 8 MB giữ tạm (Used = 98 MB) → còn 2 MB; tệp 3 MB vượt, thông báo nêu phần giữ tạm.
+        var err = AttachmentRules.QuotaError(98 * mb, 3 * mb, 100, staged: 8 * mb);
+        Assert.NotNull(err);
+        Assert.Contains("đang giữ tạm", err);
+        Assert.DoesNotContain("giữ tạm", AttachmentRules.QuotaError(98 * mb, 3 * mb, 100)!);
+        Assert.Equal(2 * mb, AttachmentRules.Room(98 * mb, 100));
+        Assert.Equal(0, AttachmentRules.Room(120 * mb, 100));          // đã vượt (giảm hạn mức) → không âm
+        Assert.Null(AttachmentRules.Room(98 * mb, null));               // không giới hạn
+        Assert.Contains("thêm tệp 30 KB", AttachmentRules.QuotaError(100 * mb, 30 * 1024, 100));   // tệp nhỏ không thành "0,0 MB"
+    }
+
+    [Fact]
     public void NameOf_qualifies_every_column_with_the_alias()
     {
         Assert.Equal("v.voucher_type || ' ' || v.voucher_no", AttachmentOwners.Voucher.NameOf("v"));
