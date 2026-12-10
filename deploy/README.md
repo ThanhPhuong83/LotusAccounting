@@ -17,6 +17,7 @@ Máy chặn chạy script PowerShell thì chạy từng bước như trong `buil
 
 ```bash
 sudo apt install -y nginx postgresql-17 aspnetcore-runtime-10.0     # tuỳ nguồn gói của bản phân phối
+sudo apt install -y tesseract-ocr tesseract-ocr-vie                  # nhận dạng chữ PDF hoá đơn ảnh quét (tuỳ chọn)
 sudo -u postgres psql -c "create user erp with password 'MẬT_KHẨU_MẠNH'"
 sudo -u postgres psql -c "create database scarletsails_erp owner erp encoding 'UTF8' locale_provider 'builtin' builtin_locale 'C.UTF-8' template template0"
 ```
@@ -24,6 +25,10 @@ sudo -u postgres psql -c "create database scarletsails_erp owner erp encoding 'U
 Locale `builtin C.UTF-8` (PostgreSQL 17): so sánh chuỗi theo mã như `C` nên các báo cáo lọc tài khoản `like '131%'` dùng được chỉ mục, vẫn đổi chữ hoa /
 thường tiếng Việt đúng. CSDL theo locale mặc định của máy (en_US / vi_VN) vẫn chạy, chỉ chậm hơn ở báo cáo lọc theo tài khoản khi dữ liệu lớn
 (kiểm thử tải: docs/KIEM_THU_TAI.md); muốn đổi thì sao lưu rồi `restore-db.sh` sang CSDL mới (tạo sẵn đúng locale này).
+
+Tesseract: có `tesseract` trên PATH (kèm gói tiếng Việt) thì nhập gói hoá đơn mua tự nhận dạng chữ PDF ảnh quét (không có lớp chữ) để ghép với XML —
+kiểm `tesseract --list-langs` có `vie`. Không cài thì bỏ qua (PDF ảnh quét để người dùng tự chọn hoá đơn). Cấu hình khác trong erp.env: `Ocr__Tesseract`
+(đường dẫn), `Ocr__Tessdata` (thư mục *.traineddata), `Ocr__Languages` (mặc định `vie+eng`), `Ocr__Enabled=false` để tắt.
 
 ## 3. Cài lần đầu
 

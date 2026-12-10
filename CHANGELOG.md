@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Nhận dạng chữ PDF hoá đơn ảnh quét
+- **Nhập hoá đơn mua từ tệp XML / gói hoá đơn**: PDF ảnh quét (máy quét, chụp ảnh — không có lớp chữ) nay được nhận dạng chữ để ghép với đúng hoá đơn
+  theo MST người bán + ký hiệu + số hoá đơn, đánh dấu "nhận dạng ảnh quét" để người dùng kiểm tra lại. Cần cài Tesseract (gói tiếng Việt) trên máy chủ;
+  không cài thì như trước (người dùng tự chọn hoá đơn cho PDF ảnh quét).
+
 ## 2026-12-10 — Xuất XML tờ khai 01/TTĐB và 01/TAIN
 - **Thuế TTĐB**: nút **Xuất XML** (một tháng) — tờ khai 01/TTĐB kèm phụ lục 01-1/TTĐB (nguyên liệu được khấu trừ).
 - **Thuế tài nguyên**: chuột phải tờ khai tháng → **Xuất XML tờ khai 01/TAIN**.

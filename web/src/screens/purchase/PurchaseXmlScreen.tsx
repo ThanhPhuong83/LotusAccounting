@@ -32,6 +32,8 @@ type Staged = {
   token: string; name: string; path: string; size: number; content_type: string; preview: Attachment['preview'];
   /** Ghép nhờ đọc chữ trong PDF (MST người bán + ký hiệu + số hoá đơn) — tên tệp không đủ để ghép, nên soát lại. */
   by_content?: boolean;
+  /** Ghép theo chữ nhận dạng từ ảnh quét (OCR). */
+  by_ocr?: boolean;
 };
 type Batch = {
   invoices: { file: string; attachments: Staged[]; data: Parsed }[];
@@ -355,7 +357,8 @@ export function PurchaseXmlScreen() {
                           <button type="button" className="att-name" onClick={() => setView({ files: c.files, index: k })}><TypeIcon name={f.name} /> <span>{f.name}</span></button>
                         )}
                         <span className="att-size">{fmtSize(f.size)}</span>
-                        {f.by_content && <span className="badge" title="Tên tệp không đủ để ghép: đã đọc chữ trong PDF">theo nội dung</span>}
+                        {f.by_content && <span className="badge" title={f.by_ocr ? 'PDF ảnh quét: đã nhận dạng chữ (OCR) để ghép — kiểm tra lại đúng hoá đơn' : 'Tên tệp không đủ để ghép: đã đọc chữ trong PDF'}>
+                          {f.by_ocr ? 'nhận dạng ảnh quét' : 'theo nội dung'}</span>}
                         {!c.done && (
                           <button type="button" className="icon-btn" title="Bỏ khỏi hoá đơn này" aria-label={`Bỏ ${f.name} khỏi hoá đơn`} onClick={() => detach(i, f.token)}>
                             <X size={13} />

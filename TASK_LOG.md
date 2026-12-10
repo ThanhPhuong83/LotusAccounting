@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — OCR PDF ảnh quét trong gói hoá đơn mua (C3 còn)
+- `Infrastructure/Ocr.cs`: `OcrService` (cấu hình Ocr:*; kiểm `--list-langs`, lọc ngôn ngữ có trên máy; tắt khi không có Tesseract), `PageImages` (PdfPig, ảnh lớn nhất
+  2 trang đầu, JPEG / PNG, ≤ 25 MB), `ReadPdf`, `ReadImage` (tiến trình không shell, tệp tạm, 30 s / trang). Program: singleton.
+- `PurchaseXmlEndpoints.parse-batch`: `TextOf` → OCR khi PDF không có lớp chữ (tối đa 20 tệp, 90 s); `by_ocr` ở tệp ghép. Web: nhãn "nhận dạng ảnh quét".
+- deploy: README (apt tesseract-ocr tesseract-ocr-vie, biến Ocr__*), erp.env.example. Máy dev: cài Tesseract 5.4 (winget UB-Mannheim) + vie.traineddata
+  (tessdata_fast) ở C:/temp/tessdata.
+- Kiểm thử: `dotnet test` 547/547 (+3 `OcrTests`: PDF quét dựng tay không có lớp chữ nhưng lấy được ảnh; không có Tesseract → tắt; có Tesseract → đọc được
+  C26TAB / 0000777 / MST); `npx tsc -b` sạch; live `tests/live/t119.py` mới (API chạy Ocr__Tesseract / Ocr__Tessdata: 4 bản quét tên máy quét, ghép đúng 777 /
+  778 by_ocr, số khác / người bán khác không ghép, lập hoá đơn đính kèm đúng; 1,2 s) đạt; hồi quy (bật OCR) t105, t089, t110, t113, t104 đạt. Đã dọn.
+
 ## 2026-12-10 — Claude — XML tờ khai 01/TTĐB (+ 01-1/TTĐB) và 01/TAIN (A3 còn)
 - `Domain/TaxDeclarationXml.cs`: `Excise` (bảng hàng hoá: tên, ĐVT, sản lượng, doanh số, giá tính thuế, thuế suất, được khấu trừ, phải nộp + tổng; phụ lục
   nguyên liệu), `Resource` (loại tài nguyên, ĐVT, sản lượng, giá tính thuế, thuế suất, thuế + tổng), đầu hồ sơ như 01/GTGT, chỉ một tháng; mã tờ khai / phiên bản

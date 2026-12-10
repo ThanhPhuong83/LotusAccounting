@@ -474,6 +474,13 @@
   409 ở ErrorMiddleware. Đường sửa / xoá chứng từ mới cũng gọi hàm này trước khi khoá dòng.
 - Trạng thái nghiệp vụ cuối kỳ dạng có kiểu: `PeriodEndService.JobStatesAsync`.
 
+## Nhận dạng chữ ảnh quét (10/12/2026)
+- `OcrService` (singleton): Tesseract CLI cài trên máy chủ (`Ocr:Tesseract`, `Ocr:Tessdata`, `Ocr:Languages` = vie+eng); không có → `Available = false`,
+  không lỗi. Ảnh lấy thẳng trong PDF bằng PdfPig (`PageImages`: ảnh lớn nhất / trang, JPEG giữ nguyên, khác → PNG) — không dùng phần mềm dựng trang.
+  Gọi tiến trình bằng ArgumentList (không shell), thư mục tạm riêng, giới hạn 30 s / trang. Gói hoá đơn: OCR chỉ khi `PdfText.Read` null,
+  tối đa `OcrMax` tệp / `OcrBudget`. Máy dev: winget UB-Mannheim.TesseractOCR + vie.traineddata ở C:/temp/tessdata (biến Ocr__Tesseract, Ocr__Tessdata;
+  unit test thật cần ERP_TEST_TESSDATA=C:/temp/tessdata).
+
 ## Phân trang phía máy chủ (10/12/2026)
 - Bảng rất lớn: API nhận `page, size, sort, dir, f` (JSON lọc theo khoá cột) → `GridQuery.From(ctx.Request)` (null = gọi kiểu cũ, trả đủ) +
   `q.Apply(rows, GridColumn[])` (lọc giống lưới web: không dấu trên chữ hiển thị, số `> < =`; sắp xếp tự nhiên; tổng cột `Total`) → `{ rows, total, totals }`.

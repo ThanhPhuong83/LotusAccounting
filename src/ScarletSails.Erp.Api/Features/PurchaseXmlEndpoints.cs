@@ -23,6 +23,9 @@ public static class PurchaseXmlEndpoints
     /// <summary>Đọc chữ tối đa bấy nhiêu PDF mỗi lần tải gói, trong tổng thời gian bấy nhiêu (còn lại để người dùng tự chọn hoá đơn).</summary>
     public const int PdfTextMax = 200;
     public static readonly TimeSpan PdfTextBudget = TimeSpan.FromSeconds(20);
+    /// <summary>PDF ảnh quét (không có lớp chữ): nhận dạng chữ (OCR) tối đa bấy nhiêu tệp mỗi lần tải gói, trong tổng thời gian bấy nhiêu.</summary>
+    public const int OcrMax = 20;
+    public static readonly TimeSpan OcrBudget = TimeSpan.FromSeconds(90);
 
     private sealed record ItemRow(int Id, string Code, string Name, string ItemType);
     private sealed record StagedRow(Guid Token, string FileName, string ContentType, int SizeBytes, string Sha256);
@@ -167,7 +170,7 @@ public static class PurchaseXmlEndpoints
         // Gói hoá đơn: ZIP (kể cả ZIP lồng, thư mục) / nhiều XML + PDF. Trả về từng hoá đơn đọc được kèm các tệp đã ghép (XML gốc đứng đầu),
         // PDF chưa ghép được, XML không đọc được, tệp bỏ qua. Tệp XML / PDF giữ tạm (token) chờ lập hoá đơn.
         // Gói lớn đã gửi từng phần: trường "upload" (mã lần tải) — ghép đủ phần, đọc như tệp gửi thẳng, xoá các phần.
-        g.MapPost("/parse-batch", async (HttpContext ctx, Db db) =>
+        g.MapPost("/parse-batch", async (HttpContext ctx, Db db, OcrService ocr) =>
         {
             var companyId = ctx.CompanyId();
             var userId = ctx.UserId();
@@ -251,11 +254,22 @@ public static class PurchaseXmlEndpoints
             var pdfContent = pdfs.Where(p => p.Kind.ContentType == "application/pdf").ToDictionary(p => p.File.Path, p => p.File.Content);
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var read = 0;
+            var ocrRead = 0;
+            var ocrWatch = new System.Diagnostics.Stopwatch();
+            var byOcr = new HashSet<string>();
             string? TextOf(string path)
             {
-                if (!pdfContent.TryGetValue(path, out var bytes) || read >= PdfTextMax || watch.Elapsed > PdfTextBudget) return null;
+                if (!pdfContent.TryGetValue(path, out var bytes) || read >= PdfTextMax || watch.Elapsed > PdfTextBudget + OcrBudget) return null;
                 read++;
-                return PdfText.Read(bytes);
+                if (PdfText.Read(bytes) is string text) return text;
+                // Không có lớp chữ (ảnh quét): nhận dạng chữ bằng Tesseract nếu máy chủ có.
+                if (!ocr.Available || ocrRead >= OcrMax || ocrWatch.Elapsed > OcrBudget) return null;
+                ocrRead++;
+                ocrWatch.Start();
+                var o = ocr.ReadPdf(bytes);
+                ocrWatch.Stop();
+                if (o is not null) byOcr.Add(path);
+                return o;
             }
             var pairing = InvoiceBundle.Pair(
                 xmls.Select(x => new BundleXml(x.File.Path, x.Inv.Series, x.Inv.Number, x.Inv.SellerTaxCode)).ToList(), pdfs.Select(p => p.File.Path).ToList(), TextOf);
@@ -290,7 +304,7 @@ public static class PurchaseXmlEndpoints
                     values (@token, @companyId, @userId, @name, @type, @size, @sha, @content)
                     """, new { token, companyId, userId, name = f.Name, type = kind.ContentType, size = f.Content.Length, sha, content = f.Content }, tx);
                 return new { token, name = f.Name, path = f.Path, size = f.Content.Length, content_type = kind.ContentType, preview = kind.Preview,
-                    by_content = pairing.ByContent.Contains(f.Path) };
+                    by_content = pairing.ByContent.Contains(f.Path), by_ocr = pairing.ByContent.Contains(f.Path) && byOcr.Contains(f.Path) };
             }
 
             var pdfByPath = pdfs.ToDictionary(p => p.File.Path);
