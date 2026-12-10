@@ -108,6 +108,12 @@ if step == "run":
     hdr = [c.value for c in wb.worksheets[0][1]]
     check(all(h in hdr for h in ["Loại tiền", "Tỷ giá", "Chứng từ gốc", "Mã kho nhận", "Lô xuất"]) and wb.worksheets[0].max_row == 11,
           f"tệp mẫu có 5 cột mới + 10 dòng ví dụ (có TL, TM, CK, HD USD, chi phí mua)")
+    # Dòng ví dụ khớp đúng cột (cột mới thêm sau phải ở cuối — trước đây chèn giữa làm lệch: số lượng rơi vào cột Hạn dùng).
+    ws0 = wb.worksheets[0]
+    col = {h: i for i, h in enumerate(hdr)}
+    r2 = [c.value for c in ws0[2]]
+    check(r2[col["Số lượng"]] == 10 and r2[col["Đơn giá"]] == 150_000 and not r2[col["Hạn dùng"]] and not r2[col["Chi phí theo loại tiền HĐ"]]
+          and [c.value for c in ws0[6]][col["TK Có chi phí"]] == "1111", "tệp mẫu: giá trị ví dụ nằm đúng cột")
 
     good = xlsx(TI, [
         row("MH", "MH-01", "02/03/2026", "NCC01", "C26TBB", "1001", item="H01", wh="K1", qty=100, price=100_000, vat=10, desc="Mua H01"),

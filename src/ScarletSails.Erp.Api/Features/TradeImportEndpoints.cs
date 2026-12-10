@@ -40,8 +40,6 @@ public static class TradeImportEndpoints
         new("to_warehouse", "Mã kho nhận", Hint: "chỉ phiếu chuyển kho (bắt buộc)", Aliases: ["Kho nhận", "Kho đến"]),
         new("lot", "Lô xuất", Hint: "hàng tính giá đích danh: số chứng từ nhập của lô (hoặc số lô tồn đầu kỳ); trống = tự lấy lô nhập trước còn ở kho",
             Aliases: ["Lô", "Số lô"]),
-        new("expiry", "Hạn dùng", Hint: "hoá đơn mua, phiếu nhập kho của mặt hàng theo dõi hạn dùng: hạn dùng của lô (bắt buộc); cột Lô xuất khi đó là số lô nhập",
-            Aliases: ["HSD", "Hạn sử dụng", "Ngày hết hạn"]),
         new("quantity", "Số lượng", true, Aliases: ["SL"]),
         new("unit_price", "Đơn giá", Hint: "theo loại tiền của chứng từ. Bán / mua / nhập kho: bắt buộc; hàng trả lại: trống = đơn giá gốc; xuất, chuyển kho: bỏ trống (giá vốn tự tính)",
             Aliases: ["Giá"]),
@@ -53,12 +51,14 @@ public static class TradeImportEndpoints
         new("cost_amount", "Chi phí mua (VND)", Hint: "chỉ hoá đơn mua: dòng chi phí mua (vận chuyển, bốc xếp… không có hoá đơn riêng) của hoá đơn cùng số — bỏ trống Mã hàng, "
                                                        + "Số lượng, Đơn giá; số tiền VND kể cả hoá đơn ngoại tệ; phân bổ vào giá kho các dòng hàng",
             Aliases: ["Chi phí mua", "Chi phí"]),
-        new("cost_fc", "Chi phí theo loại tiền HĐ", Hint: "x = số tiền Chi phí mua ghi theo loại tiền của hoá đơn mua ngoại tệ (quy đổi theo tỷ giá hoá đơn); trống = VND",
-            Aliases: ["Chi phí ngoại tệ"]),
         new("cost_account", "TK Có chi phí", Hint: "dòng chi phí mua: 1111 trả tiền mặt, 1121 chuyển khoản, 331 nợ đơn vị vận chuyển…", Aliases: ["TK chi phí"]),
         new("cost_partner", "Đối tượng chi phí", Hint: "dòng chi phí mua: mã đối tượng nhận tiền khi TK Có theo dõi theo đối tượng (vd 331 đơn vị vận chuyển); trống = nhà cung cấp của hoá đơn",
             Aliases: ["Mã đối tượng chi phí"]),
         new("cost_method", "Phân bổ chi phí", Hint: "giá trị (trống) hoặc số lượng — ghi ở một dòng của chứng từ", Aliases: ["Cách phân bổ"]),
+        new("expiry", "Hạn dùng", Hint: "hoá đơn mua, phiếu nhập kho của mặt hàng theo dõi hạn dùng: hạn dùng của lô (bắt buộc); cột Lô xuất khi đó là số lô nhập",
+            Aliases: ["HSD", "Hạn sử dụng", "Ngày hết hạn"]),
+        new("cost_fc", "Chi phí theo loại tiền HĐ", Hint: "x = số tiền Chi phí mua ghi theo loại tiền của hoá đơn mua ngoại tệ (quy đổi theo tỷ giá hoá đơn); trống = VND",
+            Aliases: ["Chi phí ngoại tệ"]),
     ];
 
     private static Dictionary<string, string[]> Headers() => Columns.ToDictionary(c => c.Key, c => (string[])[c.Title, c.Key, .. c.Aliases ?? []]);
@@ -427,7 +427,7 @@ public static class TradeImportEndpoints
     private static byte[] Template()
     {
         // type, no, date, partner, invoice_series, invoice_no, invoice_date, header, currency, rate, source_no, item, warehouse, to_warehouse, lot,
-        // quantity, unit_price, discount_rate, vat_rate, description, job, account, cost_amount, cost_account, cost_partner, cost_method
+        // quantity, unit_price, discount_rate, vat_rate, description, job, account, cost_amount, cost_account, cost_partner, cost_method (+ expiry, cost_fc: cột mới thêm cuối — mẫu để trống)
         object[][] samples =
         [
             ["HD", "HD-T3-01", "05/03/2026", "KH01", "C26TAA", "15", "05/03/2026", "", "", "", "", "H01", "", "", "", 10m, 150_000m, "", 10m, "Bán hàng theo đơn số 7", "", ""],
