@@ -12,7 +12,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 079**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 080**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý 80% / 75%: **chưa làm** — chờ người dùng xác nhận quy định đang áp dụng (không tự tính tiền chậm nộp cho phần này).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -35,7 +35,8 @@ Lưu ý:
 
 ## 3. Kiểm thử
 
-1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **493/493** (AdvanceTests.Settlement_pdf_shows_sections thỉnh thoảng hỏng một lần khi chạy cả bộ, chạy lại đạt).
+1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **496/496**. AdvanceTests.Settlement_pdf_shows_sections từng hỏng thất thường ở lần chạy đầu sau
+   build (đo chữ PDF khi nạp font song song); đã thêm `PdfWarmUp` để giảm — nếu còn gặp, chạy lại là đạt.
 2. Web: `cd web && npx tsc -b`.
 3. Kịch bản chạy trên dữ liệu thật: `tests/live/tNNN.py run` rồi `tests/live/tNNN.py clean` (Python 3 + `openpyxl`; vài kịch bản cần `pypdf`).
    - Mỗi kịch bản tạo một đơn vị thử riêng (mã `TNNN`), dừng ngay ở kiểm tra sai (`BAD …`), ghi trạng thái vào `tests/live/stateNNN.json`
@@ -44,7 +45,8 @@ Lưu ý:
    - Kịch bản gửi thư (t014, t015, t070, t071) cần máy nhận thư giả: `python tests/live/smtp_sink.py <thư mục> <cổng>` (2527 / 2528).
    - t017 / t021 / t023 thử liên thông HRM → ERP (gửi lương, chi phí nhân sự): cần thêm CSDL HRM nháp `lotus_erplink_test` cổng 55452
      và API HRM bản có tính năng "Gửi sang ERP" — chỉ chạy khi làm phần liên thông.
-   - Kịch bản gần nhất: t101 (đánh giá tỷ giá TK 341 theo từng khế ước — chia số dư đầu kỳ, TG hai tháng, báo cáo tiền vay / lịch trả nợ ghi sổ + chênh lệch
+   - Kịch bản gần nhất: t102 (mẫu thư riêng theo loại thư nhắc 131 / 136-138 / 331, hạn giao hàng trên giấy báo nợ trả trước; hồi quy: t048, t094 — t094 cần
+     `smtp_sink.py tests/live/mail094 2594`), t101 (đánh giá tỷ giá TK 341 theo từng khế ước — chia số dư đầu kỳ, TG hai tháng, báo cáo tiền vay / lịch trả nợ ghi sổ + chênh lệch
      chưa đánh giá; hồi quy: t079, t064–t066, t082, t084, t008, t025, t045–t054, t093), t100 (nhập chi phí mua hàng CP từ Excel — phân bổ giá trị / số lượng, nhiều chứng từ nhập, lỗi theo dòng Excel, kỳ khoá;
      ghi tệp C:/temp/uicheck/erp/t100-*.xlsx cho ảnh erp-102), t099 (tệp đính kèm đơn hàng / tài sản / khế ước / đối tượng, giấy thanh toán tạm ứng, quyền theo màn chủ, dung lượng tệp;
      tạo người dùng + vai trò thử; hồi quy: t088, t089), t098 (báo cáo / kết xuất bảng lớn — JSON nén gzip, thân xuất Excel / PDF nén gzip, 200.000 dòng, giới hạn dòng, bom nén;
@@ -94,8 +96,8 @@ Lưu ý:
 
 ## 5. Trạng thái (10/12/2026)
 
-- Nhánh `erp-dot1-4`, commit cuối: đánh giá tỷ giá TK 341 tách theo từng khế ước vay (xem `git log -1`). Test 493.
-  Migration đã có tới **078** (kế tiếp 079).
+- Nhánh `erp-dot1-4`, commit cuối: mẫu thư riêng cho nhắc phải thu khác / trả trước (xem `git log -1`). Test 496.
+  Migration đã có tới **079** (kế tiếp 080).
 - Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác
   (nhập khẩu, TTĐB / xuất khẩu, tài nguyên, tách hạn quyết toán TNDN); khế ước lãi quá hạn + ngoại tệ; báo cáo quản trị tự thiết kế;
   sao kê MT940 / camt.053; tỷ giá ghi sổ riêng (cả chứng từ mua / bán, nút tính lại); theo dõi tạm ứng / nhắc hoàn ứng TK 141. Chi tiết từng commit: TASK_LOG.md.
@@ -109,5 +111,6 @@ Lưu ý:
    A1 (tỷ giá ghi sổ khi xoá / huỷ), A2 (CP về sau cho FIFO đã trả lại), A3 (khấu trừ TTĐB nguyên liệu), A4 (lãi chậm trả trên tiền lãi), A5 (nhắc nợ 136 / 138 / trả trước 331), C2 (sao kê camt.053), C4 (dự báo dòng tiền có thuế kỳ tới) **xong** — danh sách lần 2 đã hết;
    C5–C7 (hạn dùng theo lô, khuyến mại, loại trừ hợp nhất) chỉ làm khi người dùng xác nhận; còn lại là các mục "Còn:" trong TODO_AI.md.
 3. 10/12 (người dùng giao "làm tiếp"): đã làm B1 còn — nén phản hồi + xuất Excel bảng rất lớn; C1 còn — tệp đính kèm đơn hàng / tài sản / khế ước /
-   đối tượng, giấy thanh toán tạm ứng, màn dung lượng tệp (078); nhập chứng từ CP chi phí mua từ Excel; đánh giá tỷ giá TK 341 theo từng khế ước.
-   Đang làm tiếp các mục "Còn:" tự làm được (không cần người ngoài): mẫu thư nhắc riêng cho 136 / 138 / trả trước (A5 còn).
+   đối tượng, giấy thanh toán tạm ứng, màn dung lượng tệp (078); nhập chứng từ CP chi phí mua từ Excel; đánh giá tỷ giá TK 341 theo từng khế ước;
+   mẫu thư riêng cho nhắc 136 / 138 / trả trước + hạn giao hàng trên phiếu trả trước (079). Các mục "Còn:" còn lại trong TODO_AI.md phần lớn cần người
+   dùng quyết (vd nhắc khoản khách trả trước 131) hoặc bên ngoài.

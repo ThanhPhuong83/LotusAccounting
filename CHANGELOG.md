@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-10 — Mẫu thư nhắc riêng cho phải thu khác và trả trước nhà cung cấp
+- **Mẫu thư nhắc** có ba loại, soạn riêng từng loại (nhiều mức theo số ngày quá hạn, xem thử với đối tượng thật): nhắc nợ khách hàng (TK 131), nhắc phải thu
+  nội bộ / phải thu khác (TK 136, 138 — trước đây dùng chung thư nhắc nợ khách hàng), nhắc nhà cung cấp giao hàng / xuất hoá đơn cho khoản trả trước (TK 331 —
+  trước đây thư cố định). Chưa soạn thì dùng mẫu mặc định của từng loại.
+- Phiếu chi / giấy báo nợ trả trước nhà cung cấp (Nợ 331) có ô **Hạn giao hàng / hoá đơn** ngay trên chứng từ.
+
 ## 2026-12-10 — Đánh giá tỷ giá khoản vay ngoại tệ theo từng khế ước
 - **Đánh giá tỷ giá cuối kỳ** tách số dư vay (TK 341) và lãi vay phải trả (TK 335) ngoại tệ theo từng khế ước: mỗi khế ước một dòng bút toán, diễn giải ghi mã
   khế ước. Số dư đầu kỳ chưa ghi khế ước được chia theo dư nợ đầu kỳ khai trên từng khế ước.

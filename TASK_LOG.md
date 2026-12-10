@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Mẫu thư riêng cho nhắc phải thu nội bộ / khác (136, 138) và trả trước nhà cung cấp (331), hạn giao hàng trên phiếu trả trước (A5 còn, 079)
+- CSDL `079_reminder_templates.sql`: `mail_templates.kind` nhận thêm `other-reminder`, `prepay-reminder`.
+- `Domain/MailTemplates.cs`: `OtherFields` (tên / mã đối tượng, loại khoản, số hiệu TK, bảng khoản, tài khoản nhận tiền…) + `DefaultOther`; `PrepayFields`
+  (tên / mã NCC, tổng trả trước, bảng trả trước…) + `DefaultPrepay` (nội dung thư cố định cũ thành mẫu); `Kind` / `Kinds` / `KindOf` / `KindOfAccount`
+  (331x → trả trước, 136x / 138x → phải thu khác, còn lại 131) / `OtherLabel`.
+- `DebtReminderService`: `TemplatesAsync` theo loại; thư 136 / 138 dùng mẫu `other-reminder` (bảng không có cột số hoá đơn, "Còn phải thu"), 131 như cũ.
+  `PrepaymentReminders.BuildAsync` dựng theo mẫu `prepay-reminder` (nhiều mức theo số ngày quá hạn, `template_min_days` có giá trị như thư nhắc nợ),
+  nhận mẫu đang soạn để xem thử.
+- `MailTemplateEndpoints`: `GET /mail-templates` (các loại + số mức đã soạn), `GET / PUT /mail-templates/{kind}`, `POST /mail-templates/{kind}/preview`
+  (kèm `account` tuỳ chọn, phải cùng loại thư); URL cũ `debt-reminder` giữ nguyên; nhật ký ghi loại thư.
+- Web: `MailTemplateDialog` theo loại (chọn loại ở đầu hộp khi mở từ màn Thư nhắc nợ đã gửi — chọn sẵn theo TK đang lọc; mở từ hộp thư nhắc của đối tượng thì cố
+  định loại theo TK, xem thử với đúng TK; danh sách xem thử theo khách hàng / mọi đối tượng / nhà cung cấp); hộp thư nhắc 331 có nút Sửa mẫu thư.
+  `VoucherEditor`: chứng từ có dòng Nợ 331 hiện ô **Hạn giao hàng / hoá đơn** (hạn của khoản trả trước); Nợ 1368 hiện Hạn thanh toán.
+- Test đơn vị: `PdfWarmUp` (ModuleInitializer dựng một PDF trước khi chạy song song) — giảm thiểu lỗi thất thường của `AdvanceTests.Settlement_pdf_shows_sections`
+  (chỉ gặp ở lần chạy đầu sau khi build: đo chữ khác nên cụm chữ bị tách dòng; chưa xác minh tận gốc).
+- Kiểm thử: `dotnet test` 496/496 (+3 `MailTemplatesTests`: mẫu mặc định từng loại hợp lệ + trường riêng, loại theo TK, thư trả trước mặc định); `npx tsc -b`
+  sạch; live `tests/live/t102.py` mới (hạn giao hàng trên giấy báo nợ trả trước + chặn hạn trước ngày trả; 3 loại mẫu; thư mặc định 1388 / 136 / 131 / 331;
+  soạn 2 mức phải thu khác, chặn trường của loại khác, chọn mức theo số ngày; mẫu trả trước tuỳ chỉnh, xem thử từng loại, sai TK → 400; trở về mặc định) đạt;
+  hồi quy t048, t094 (sửa kỳ vọng: thư 1388 theo mẫu phải thu khác, thư trả trước có mức mẫu 0) đạt. Đã dọn về mốc. Ảnh `tests/live/ui/erp-104-shot.js`.
+
 ## 2026-12-10 — Claude — Đánh giá lại tỷ giá TK 341 tách theo từng khế ước vay (ERP-LOAN-SCHEDULE còn)
 - `Domain/PeriodEnd.cs`: `FxBalance` thêm `LoanId`; bản ghi `FxRow` (số dư trước khi tách: dòng đầu kỳ / dòng sổ có khế ước) + `LoanOpening` (dư nợ gốc đầu
   kỳ nguyên tệ khai trên khế ước); `PeriodEndRules.FxByLoan`: theo TK + đối tượng + loại tiền, dòng sổ ghi khế ước → phần khế ước đó; số dư đầu kỳ nhập tay

@@ -213,11 +213,13 @@ if step == "run":
     pv = call("GET", f"/debt-reminders/preview?partnerId={pid['DT01']}&account=1388&date={TODAY}")
     check(pv["account"] == "1388" and not pv["prepay"] and pv["invoices"] == 1 and pv["overdue"] == 12_000_000 and pv["to"] == "dt01@test094.vn",
           f"xem trước 1388 DT01: 1 khoản quá hạn 12tr ({pv['invoices']}, {pv['overdue']})")
-    check("Doi tac phai thu khac" in pv["html"] and "12.000.000" in pv["html"] and pv["template_min_days"] == 0, "thư 1388 dùng mẫu thư nhắc nợ")
+    # Từ 079: 136 / 138 dùng mẫu riêng (phải thu nội bộ / phải thu khác).
+    check("Doi tac phai thu khac" in pv["html"] and "12.000.000" in pv["html"] and pv["template_min_days"] == 0 and "phải thu khác" in pv["subject"],
+          "thư 1388 dùng mẫu phải thu khác")
     pv = call("GET", f"/debt-reminders/preview?partnerId={pid['NB01']}&account=136")
     check(pv["invoices"] == 1 and pv["overdue"] == 15_000_000, "xem trước 136 NB01: 15tr")
     pv = call("GET", f"/debt-reminders/preview?partnerId={pid['NCC1']}&account=331")
-    check(pv["prepay"] and pv["invoices"] == 1 and pv["overdue"] == 20_000_000 and pv["template_min_days"] is None and pv["to"] == "ncc1@test094.vn",
+    check(pv["prepay"] and pv["invoices"] == 1 and pv["overdue"] == 20_000_000 and pv["template_min_days"] == 0 and pv["to"] == "ncc1@test094.vn",
           f"xem trước 331 NCC1: 1 khoản trả trước quá hạn 20tr ({pv['invoices']}, {pv['overdue']})")
     check("Tra truoc tien hang hop dong 01" in pv["html"] and "30/09/2026" in pv["html"] and "30.000.000" in pv["html"] and "giao hàng" in pv["subject"],
           "thư trả trước: nội dung chứng từ, hạn 30/09 (15 ngày), tổng trả trước 30tr (gồm chưa đến hạn)")

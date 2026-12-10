@@ -8,7 +8,7 @@ import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
-import { MailTemplateDialog } from '../reports/MailTemplateDialog';
+import { MailTemplateDialog, mailKindOf } from '../reports/MailTemplateDialog';
 
 /** Nhóm đối tượng cho ô lọc. */
 export function usePartnerGroups() {
@@ -308,7 +308,7 @@ export function ReminderLogScreen() {
           {REMINDER_ACCOUNTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
         <button className="btn" onClick={load}><RefreshCw size={14} /> Tải lại</button>
         {can('sys.admin') && <button className="btn btn-primary" onClick={runNow}><Mail size={14} /> Chạy nhắc nợ tự động ngay</button>}
-        <button className="btn" onClick={() => setTpl(true)}><FileText size={14} /> Mẫu thư nhắc nợ</button>
+        <button className="btn" onClick={() => setTpl(true)}><FileText size={14} /> Mẫu thư nhắc</button>
         <span className="toolbar-sep" />
         <span className="muted small">Gửi tay ở Tuổi nợ phải thu / phải thu khác / phải trả (chuột phải một đối tượng). Tự động: bật ở Hệ thống › Cấu hình thư điện tử.</span>
       </div>
@@ -316,7 +316,7 @@ export function ReminderLogScreen() {
         <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading}
           rowClass={(r) => (r.status !== 'sent' ? 'row-overdue' : undefined)} storageKey="debt-reminders" exportName="Thu nhac no" emptyText="Chưa gửi thư nhắc nợ nào" />
       </div>
-      {tpl && <MailTemplateDialog onClose={() => setTpl(false)} />}
+      {tpl && <MailTemplateDialog initialKind={account === '141' ? undefined : mailKindOf(account)} onClose={() => setTpl(false)} />}
     </div>
   );
 }

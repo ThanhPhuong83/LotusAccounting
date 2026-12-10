@@ -54,4 +54,46 @@ public class MailTemplatesTests
         Assert.Equal("gắt", Pick(list, 400, DefaultDebt).Subject);
         Assert.Same(DefaultDebt, Pick([new(30, "vừa", "x")], 10, DefaultDebt));
     }
+    [Fact]
+    public void Each_reminder_kind_has_valid_default_and_own_fields()
+    {
+        Assert.Equal(3, Kinds.Length);
+        foreach (var k in Kinds)
+        {
+            Assert.Null(Validate([k.Default], k.Fields));
+            Assert.Same(k, KindOf(k.Key));
+        }
+        Assert.Null(KindOf("debt"));
+        // Trường của loại này không dùng được ở loại khác.
+        Assert.Contains("{{ten_khach}}", Validate([new(0, "A", "Kính gửi {{ten_khach}}")], OtherFields));
+        Assert.Contains("{{bang_hoa_don}}", Validate([new(0, "A", "{{bang_hoa_don}}")], PrepayFields));
+        Assert.Contains("tiêu đề không dùng được", Validate([new(0, "{{bang_tra_truoc}}", "B")], PrepayFields));
+    }
+
+    [Fact]
+    public void Kind_follows_the_reminder_account()
+    {
+        Assert.Equal(DebtKind, KindOfAccount("131").Key);
+        Assert.Equal(DebtKind, KindOfAccount("1311").Key);
+        Assert.Equal(OtherKind, KindOfAccount("1368").Key);
+        Assert.Equal(OtherKind, KindOfAccount("1388").Key);
+        Assert.Equal(PrepayKind, KindOfAccount("3311").Key);
+        Assert.Equal("phải thu nội bộ", OtherLabel("1368"));
+        Assert.Equal("phải thu khác", OtherLabel("1388"));
+    }
+
+    [Fact]
+    public void Default_prepay_letter_renders_table_block_and_counts()
+    {
+        var v = new Dictionary<string, string>
+        {
+            ["ten_ncc"] = "NCC A", ["ten_don_vi"] = "Công ty X", ["ngay"] = "10/12/2026", ["so_khoan"] = "2", ["tong_qua_han"] = "5.000.000",
+            ["bang_tra_truoc"] = "<table><tr><td>BN01</td></tr></table>", ["chu_ky"] = "<p>Trân trọng</p>",
+        };
+        var html = RenderBody(DefaultPrepay.Body, v, PrepayFields.Where(f => f.Html).Select(f => f.Key).ToHashSet());
+        Assert.Contains("Kính gửi NCC A", html);
+        Assert.Contains("cho Quý công ty 2 khoản", html);
+        Assert.Contains("<div style=\"margin:0 0 12px\"><table><tr><td>BN01</td></tr></table></div>", html);
+        Assert.Equal("Công ty X: đề nghị giao hàng / xuất hoá đơn cho khoản đã trả trước đến ngày 10/12/2026", RenderSubject(DefaultPrepay.Subject, v));
+    }
 }

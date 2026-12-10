@@ -333,7 +333,7 @@
   "phiếu tự sinh" mới thì thêm vào hàm này. Lịch nộp thuế: môn bài chỉ đến 2025 (NQ bãi bỏ từ 01/01/2026).
 - Nhắc nợ theo TK (076, A5): debt_reminders.account ghi TK thật của thư (131 / 1388 / 1368 / 331 / 141); "đã nhắc gần đây" so `account like 'TK%'` theo
   nhóm TK của lượt tự động (131, 136, 138, 331, 141). DebtReminderService.AccountOf chỉ nhận 131x / 136x / 138x / 331x; 331 = thư trả trước
-  (PrepaymentReminders, cố định, không theo mail_templates). Khoản trả trước = AgingPartner.Prepaid (DebtAging.Prepaid: gán cho lần trả MỚI NHẤT trước);
+  (PrepaymentReminders, theo mail_templates loại prepay-reminder từ 079). Khoản trả trước = AgingPartner.Prepaid (DebtAging.Prepaid: gán cho lần trả MỚI NHẤT trước);
   hạn giao hàng = vouchers.due_date của chứng từ trả tiền (POST /ap/prepayment-due), trống = ngày trả + company_settings.prepay_days. Thêm TK nhắc mới
   thì thêm vào ReceivableAccounts / OtherAccounts và danh sách lọc ở màn Thư nhắc nợ đã gửi.
 - Lãi chậm trả trên tiền lãi (075, A4): "tiền lãi đã trả" của khế ước = Nợ 335 / 635 có loan_id với TK đối ứng (contra_account) KHÁC 335 / 635, bỏ TG —
@@ -358,7 +358,9 @@
   mẫu TT200 trong FinancialReports (131, 132, 136, 311, 312, 319, 01, 11, 22, 25, 26, 32) — đổi mẫu thì sửa ánh xạ.
 - BCTC tổng hợp: `/reports/financial-combined` KHÔNG dùng CompanyScope (nhiều đơn vị) → tự kiểm quyền từng đơn vị; danh sách đơn vị ở web lấy từ phiên
   đăng nhập (đơn vị mới tạo phải đăng nhập lại mới thấy). Nội bộ nhận theo MST đối tượng = MST đơn vị khác trong nhóm.
-- Mẫu thư (039): mail_templates.kind hiện chỉ 'debt-reminder' (check constraint — thêm loại mới phải migration). Chữ trong mẫu thoát HTML tối thiểu
+- Mẫu thư (039, 079): mail_templates.kind = debt-reminder (131) / other-reminder (136, 138) / prepay-reminder (331) (check constraint — thêm loại mới phải
+  migration + MailTemplates.Kinds; loại theo TK ở MailTemplates.KindOfAccount). Mỗi loại một bộ trường riêng: dựng thư thì đưa giá trị cho mọi khoá cần,
+  Validate chặn trường của loại khác. Chữ trong mẫu thoát HTML tối thiểu
   (`MailTemplates.Esc`), còn bảng / chữ ký vẫn dùng `Mailer.Esc` (WebUtility → chữ có dấu Latin-1 thành &#NNN;, vẫn hiển thị đúng).
 - Hạn mức chung nhóm (042): partner_groups.credit_limit = mặc định MỖI khách; group_limit = TỔNG cả nhóm (khác nhau). Tổng nhóm tính cả thành viên
   ngừng dùng / không phải khách nếu còn dư 131.

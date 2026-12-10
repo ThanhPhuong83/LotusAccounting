@@ -9,12 +9,15 @@ namespace ScarletSails.Erp.Api.Features;
 /// <summary>
 /// Nhắc nhà cung cấp giao hàng / xuất hoá đơn cho khoản đã trả trước quá hạn: số dư Nợ 331 chưa trừ vào hoá đơn gán cho chứng từ trả tiền mới nhất
 /// trước (<see cref="DebtAging.Prepaid"/>); hạn = hạn ghi trên chứng từ trả tiền, trống thì ngày trả + số ngày trả trước của đơn vị
-/// (company_settings.prepay_days). Thư cố định (không theo mẫu thư nhắc nợ), gửi qua <see cref="DebtReminderService.SendOneAsync"/>
+/// (company_settings.prepay_days). Thư theo mẫu loại "prepay-reminder" (nhiều mức theo số ngày quá hạn, chưa soạn thì mẫu mặc định), gửi qua
+/// <see cref="DebtReminderService.SendOneAsync"/>
 /// (kèm biên bản đối chiếu, ghi debt_reminders với TK 331). Tự động: đơn vị bật gửi thư + "tự nhắc trả trước" (chạy trong lượt nhắc nợ).
 /// </summary>
 public static class PrepaymentReminders
 {
-    public static async Task<DebtReminderService.Message> BuildAsync(IDbConnection conn, int companyId, int partnerId, DateTime asOf, string account)
+    /// <param name="custom">Mẫu đang soạn để xem thử (chưa lưu).</param>
+    public static async Task<DebtReminderService.Message> BuildAsync(IDbConnection conn, int companyId, int partnerId, DateTime asOf, string account,
+        MailTemplates.Template? custom = null)
     {
         var co = await conn.QuerySingleAsync<(string Name, string? TaxCode, string? Address, string? Phone, string? Email)>(
             "select name, tax_code, address, phone, email from companies where id = @companyId", new { companyId });
@@ -32,23 +35,31 @@ public static class PrepaymentReminders
         string Day(DateTime d) => DebtSettlementEndpoints.Day(d);
         string Vnd(decimal v) => DebtSettlementEndpoints.Vnd(v);
 
-        var html = new StringBuilder();
-        html.Append($"<p>Kính gửi <b>{E(p?.PartnerName ?? who.Name)}</b>,</p>");
-        html.Append($"<p>Theo sổ kế toán của {E(co.Name)} đến ngày {Day(asOf)}, chúng tôi đã trả trước cho Quý công ty <b>{overdue.Count}</b> khoản đã quá hạn "
-                    + $"giao hàng / xuất hoá đơn nhưng chưa nhận được hàng hoá, dịch vụ hoặc hoá đơn tương ứng, tổng <b>{Vnd(total)}</b> đồng:</p>");
-        html.Append("<table cellpadding=\"6\" style=\"border-collapse:collapse;font-size:13px\" border=\"1\"><tr><th>Chứng từ</th><th>Ngày trả</th><th>Nội dung</th>" +
-                    "<th>Hạn giao hàng / hoá đơn</th><th>Số trả trước chưa nhận hoá đơn</th><th>Quá hạn (ngày)</th></tr>");
+        var table = new StringBuilder();
+        table.Append("<table cellpadding=\"6\" style=\"border-collapse:collapse;font-size:13px\" border=\"1\"><tr><th>Chứng từ</th><th>Ngày trả</th><th>Nội dung</th>" +
+                     "<th>Hạn giao hàng / hoá đơn</th><th>Số trả trước chưa nhận hoá đơn</th><th>Quá hạn (ngày)</th></tr>");
         foreach (var d in overdue)
-            html.Append($"<tr><td>{E(d.DocNo)}</td><td>{Day(d.DocDate)}</td><td>{E(d.VoucherId is long v ? desc.GetValueOrDefault(v) : null)}</td>" +
-                        $"<td>{Day(d.DueDate)}</td><td align=\"right\">{Vnd(d.Amount)}</td><td align=\"right\">{d.DaysOverdue}</td></tr>");
-        html.Append($"<tr><td colspan=\"4\"><b>Cộng quá hạn</b></td><td align=\"right\"><b>{Vnd(total)}</b></td><td></td></tr></table>");
+            table.Append($"<tr><td>{E(d.DocNo)}</td><td>{Day(d.DocDate)}</td><td>{E(d.VoucherId is long v ? desc.GetValueOrDefault(v) : null)}</td>" +
+                         $"<td>{Day(d.DueDate)}</td><td align=\"right\">{Vnd(d.Amount)}</td><td align=\"right\">{d.DaysOverdue}</td></tr>");
+        table.Append($"<tr><td colspan=\"4\"><b>Cộng quá hạn</b></td><td align=\"right\"><b>{Vnd(total)}</b></td><td></td></tr></table>");
         var balance = all.Sum(d => d.Amount);
-        if (balance > total) html.Append($"<p>Tổng số đã trả trước chưa nhận hoá đơn (gồm khoản chưa đến hạn): <b>{Vnd(balance)}</b> đồng.</p>");
-        html.Append("<p>Đề nghị Quý công ty giao hàng / hoàn thành dịch vụ và xuất hoá đơn cho các khoản trên, hoặc hoàn trả số tiền đã nhận "
-                    + "nếu không thực hiện được.</p>");
-        html.Append("<p>Nếu Quý công ty đã giao hàng và xuất hoá đơn, xin gửi lại số hoá đơn để chúng tôi đối chiếu và bỏ qua thư này.</p>");
-        html.Append(DebtReminderService.Signature(co.Name, co.TaxCode, co.Address, co.Phone, co.Email));
-        return new(partnerId, p?.Email ?? who.Email, $"{co.Name}: đề nghị giao hàng / xuất hoá đơn cho khoản đã trả trước đến ngày {Day(asOf)}",
-            html.ToString(), total, overdue.Count);
+        if (balance > total) table.Append($"<p>Tổng số đã trả trước chưa nhận hoá đơn (gồm khoản chưa đến hạn): <b>{Vnd(balance)}</b> đồng.</p>");
+        var maxDays = overdue.Count == 0 ? 0 : overdue.Max(d => d.DaysOverdue);
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var values = new Dictionary<string, string>
+        {
+            ["ten_ncc"] = p?.PartnerName ?? who.Name, ["ma_ncc"] = who.Code, ["ngay"] = Day(asOf),
+            ["tong_qua_han"] = Vnd(total), ["so_khoan"] = overdue.Count.ToString(inv), ["qua_han_lau_nhat"] = maxDays.ToString(inv),
+            ["tong_tra_truoc"] = Vnd(balance),
+            ["ten_don_vi"] = co.Name, ["ma_so_thue"] = co.TaxCode ?? "", ["dia_chi"] = co.Address ?? "", ["dien_thoai"] = co.Phone ?? "", ["email_don_vi"] = co.Email ?? "",
+            ["bang_tra_truoc"] = table.ToString(), ["chu_ky"] = DebtReminderService.Signature(co.Name, co.TaxCode, co.Address, co.Phone, co.Email),
+        };
+        var tpl = custom ?? MailTemplates.Pick(await DebtReminderService.TemplatesAsync(conn, companyId, MailTemplates.PrepayKind), maxDays, MailTemplates.DefaultPrepay);
+        var htmlKeys = MailTemplates.PrepayFields.Where(f => f.Html).Select(f => f.Key).ToHashSet();
+        return new(partnerId, p?.Email ?? who.Email, MailTemplates.RenderSubject(tpl.Subject, values), MailTemplates.RenderBody(tpl.Body, values, htmlKeys),
+            total, overdue.Count)
+        {
+            TemplateMinDays = custom is null ? tpl.MinDays : null,
+        };
     }
 }

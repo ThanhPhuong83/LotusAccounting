@@ -45,6 +45,93 @@ public static partial class MailTemplates
 
     public static readonly Template DefaultDebt = new(0, DefaultDebtSubject, DefaultDebtBody);
 
+    /// <summary>Trường thư nhắc khoản phải thu nội bộ (136) / phải thu khác (138).</summary>
+    public static readonly Field[] OtherFields =
+    [
+        new("ten_doi_tuong", "Tên đối tượng"), new("ma_doi_tuong", "Mã đối tượng"), new("ngay", "Ngày nhắc"),
+        new("loai_khoan", "Loại khoản (phải thu nội bộ / phải thu khác)"), new("tai_khoan", "Số hiệu TK"),
+        new("tong_qua_han", "Tổng quá hạn"), new("so_khoan", "Số khoản quá hạn"), new("qua_han_lau_nhat", "Số ngày quá hạn lâu nhất"),
+        new("tong_cong_no", "Tổng còn phải thu (gồm chưa đến hạn)"),
+        new("ten_don_vi", "Tên đơn vị"), new("ma_so_thue", "Mã số thuế đơn vị"), new("dia_chi", "Địa chỉ đơn vị"), new("dien_thoai", "Điện thoại đơn vị"),
+        new("email_don_vi", "Email đơn vị"),
+        new("bang_khoan", "Bảng các khoản quá hạn", true), new("tai_khoan_nhan", "Tài khoản ngân hàng nhận tiền", true),
+        new("chu_ky", "Khối ký tên đơn vị", true),
+    ];
+
+    public const string DefaultOtherSubject = "{{ten_don_vi}}: đề nghị thanh toán khoản {{loai_khoan}} quá hạn đến ngày {{ngay}}";
+
+    public const string DefaultOtherBody = """
+        Kính gửi {{ten_doi_tuong}},
+
+        Theo sổ kế toán của {{ten_don_vi}} đến ngày {{ngay}}, các khoản {{loai_khoan}} dưới đây đã quá hạn thanh toán / hoàn trả:
+
+        {{bang_khoan}}
+
+        Kèm theo thư là biên bản đối chiếu (PDF) để Quý vị kiểm tra.
+
+        Đề nghị Quý vị thu xếp thanh toán, hoàn trả hoặc báo lại kế hoạch xử lý các khoản trên. Nếu đã thanh toán, xin bỏ qua thư này và báo lại để chúng tôi đối chiếu.
+
+        {{tai_khoan_nhan}}
+
+        {{chu_ky}}
+        """;
+
+    public static readonly Template DefaultOther = new(0, DefaultOtherSubject, DefaultOtherBody);
+
+    /// <summary>Trường thư nhắc nhà cung cấp giao hàng / xuất hoá đơn cho khoản đã trả trước (dư Nợ 331) quá hạn.</summary>
+    public static readonly Field[] PrepayFields =
+    [
+        new("ten_ncc", "Tên nhà cung cấp"), new("ma_ncc", "Mã nhà cung cấp"), new("ngay", "Ngày nhắc"),
+        new("tong_qua_han", "Tổng trả trước quá hạn"), new("so_khoan", "Số khoản quá hạn"), new("qua_han_lau_nhat", "Số ngày quá hạn lâu nhất"),
+        new("tong_tra_truoc", "Tổng đã trả trước chưa nhận hoá đơn (gồm chưa đến hạn)"),
+        new("ten_don_vi", "Tên đơn vị"), new("ma_so_thue", "Mã số thuế đơn vị"), new("dia_chi", "Địa chỉ đơn vị"), new("dien_thoai", "Điện thoại đơn vị"),
+        new("email_don_vi", "Email đơn vị"),
+        new("bang_tra_truoc", "Bảng các khoản trả trước quá hạn", true), new("chu_ky", "Khối ký tên đơn vị", true),
+    ];
+
+    public const string DefaultPrepaySubject = "{{ten_don_vi}}: đề nghị giao hàng / xuất hoá đơn cho khoản đã trả trước đến ngày {{ngay}}";
+
+    public const string DefaultPrepayBody = """
+        Kính gửi {{ten_ncc}},
+
+        Theo sổ kế toán của {{ten_don_vi}} đến ngày {{ngay}}, chúng tôi đã trả trước cho Quý công ty {{so_khoan}} khoản đã quá hạn giao hàng / xuất hoá đơn nhưng chưa nhận được hàng hoá, dịch vụ hoặc hoá đơn tương ứng, tổng {{tong_qua_han}} đồng:
+
+        {{bang_tra_truoc}}
+
+        Đề nghị Quý công ty giao hàng / hoàn thành dịch vụ và xuất hoá đơn cho các khoản trên, hoặc hoàn trả số tiền đã nhận nếu không thực hiện được.
+
+        Nếu Quý công ty đã giao hàng và xuất hoá đơn, xin gửi lại số hoá đơn để chúng tôi đối chiếu và bỏ qua thư này.
+
+        {{chu_ky}}
+        """;
+
+    public static readonly Template DefaultPrepay = new(0, DefaultPrepaySubject, DefaultPrepayBody);
+
+    /// <summary>Một loại thư nhắc: mã lưu ở mail_templates.kind, tên, trường dùng được, mẫu mặc định của phần mềm.</summary>
+    public sealed record Kind(string Key, string Title, Field[] Fields, Template Default);
+
+    public const string DebtKind = "debt-reminder";
+    public const string OtherKind = "other-reminder";
+    public const string PrepayKind = "prepay-reminder";
+
+    public static readonly Kind[] Kinds =
+    [
+        new(DebtKind, "Thư nhắc nợ khách hàng (TK 131)", DebtFields, DefaultDebt),
+        new(OtherKind, "Thư nhắc phải thu nội bộ / phải thu khác (TK 136, 138)", OtherFields, DefaultOther),
+        new(PrepayKind, "Thư nhắc giao hàng / hoá đơn cho khoản trả trước (TK 331)", PrepayFields, DefaultPrepay),
+    ];
+
+    /// <summary>Loại thư theo mã; mã lạ → null.</summary>
+    public static Kind? KindOf(string? key) => Kinds.FirstOrDefault(k => k.Key == key);
+
+    /// <summary>Loại thư theo TK nhắc: 331x → trả trước, 136x / 138x → phải thu khác, còn lại (131x) → nhắc nợ khách hàng.</summary>
+    public static Kind KindOfAccount(string account)
+        => account.StartsWith("331", StringComparison.Ordinal) ? Kinds[2]
+            : account.StartsWith("136", StringComparison.Ordinal) || account.StartsWith("138", StringComparison.Ordinal) ? Kinds[1] : Kinds[0];
+
+    /// <summary>Tên loại khoản theo TK (thư phải thu khác).</summary>
+    public static string OtherLabel(string account) => account.StartsWith("136", StringComparison.Ordinal) ? "phải thu nội bộ" : "phải thu khác";
+
     /// <summary>Thoát ký tự HTML tối thiểu (giữ nguyên chữ có dấu để thư gọn, dễ đọc).</summary>
     public static string Esc(string? s) => (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;").Replace("'", "&#39;");
 

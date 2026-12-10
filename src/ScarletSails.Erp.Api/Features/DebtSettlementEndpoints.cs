@@ -369,15 +369,16 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
         public int? TemplateMinDays { get; init; }
     }
 
-    public static async Task<List<MailTemplates.Template>> TemplatesAsync(IDbConnection conn, int companyId)
+    /// <summary>Các mức mẫu đơn vị đã soạn cho một loại thư (<see cref="MailTemplates.Kinds"/>); trống = dùng mẫu mặc định của loại đó.</summary>
+    public static async Task<List<MailTemplates.Template>> TemplatesAsync(IDbConnection conn, int companyId, string kind = MailTemplates.DebtKind)
         => (await conn.QueryAsync<MailTemplates.Template>("""
             select min_days as "MinDays", subject as "Subject", body as "Body" from mail_templates
-            where company_id = @companyId and kind = 'debt-reminder' order by min_days
-            """, new { companyId })).ToList();
+            where company_id = @companyId and kind = @kind order by min_days
+            """, new { companyId, kind })).ToList();
 
     /// <summary>
-    /// Dựng thư nhắc nợ theo mẫu của đơn vị (mức theo số ngày quá hạn lâu nhất), chưa có mẫu thì dùng mẫu mặc định.
-    /// <paramref name="custom"/>: mẫu đang soạn để xem thử (chưa lưu).
+    /// Dựng thư nhắc khoản phải thu quá hạn theo mẫu của đơn vị (mức theo số ngày quá hạn lâu nhất), chưa có mẫu thì dùng mẫu mặc định. TK 131 dùng mẫu
+    /// nhắc nợ khách hàng; 136 / 138 dùng mẫu phải thu nội bộ / phải thu khác (bảng không có cột số hoá đơn). <paramref name="custom"/>: mẫu đang soạn để xem thử.
     /// </summary>
     public static async Task<Message> BuildAsync(IDbConnection conn, int companyId, int partnerId, DateTime asOf, MailTemplates.Template? custom = null,
         string account = Account)
@@ -396,16 +397,22 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
         var balance = p?.Balance ?? 0;
         var maxDays = overdue.Count == 0 ? 0 : overdue.Max(d => d.DaysOverdue);
         string E(string? s) => Mailer.Esc(s);
+        var kind = MailTemplates.KindOfAccount(account);
+        var other = kind.Key == MailTemplates.OtherKind;
 
         var table = new StringBuilder();
-        table.Append("<table cellpadding=\"6\" style=\"border-collapse:collapse;font-size:13px\" border=\"1\"><tr><th>Chứng từ</th><th>Số hoá đơn</th><th>Ngày</th>" +
-                     "<th>Hạn thanh toán</th><th>Số tiền</th><th>Còn nợ</th><th>Quá hạn (ngày)</th></tr>");
+        table.Append("<table cellpadding=\"6\" style=\"border-collapse:collapse;font-size:13px\" border=\"1\"><tr><th>Chứng từ</th>"
+                     + (other ? "" : "<th>Số hoá đơn</th>") + "<th>Ngày</th>" +
+                     "<th>Hạn thanh toán</th><th>Số tiền</th><th>" + (other ? "Còn phải thu" : "Còn nợ") + "</th><th>Quá hạn (ngày)</th></tr>");
         foreach (var d in overdue)
-            table.Append($"<tr><td>{E(d.DocNo)}</td><td>{E(d.InvoiceNo)}</td><td>{DebtSettlementEndpoints.Day(d.DocDate)}</td><td>{DebtSettlementEndpoints.Day(d.DueDate)}</td>" +
+            table.Append($"<tr><td>{E(d.DocNo)}</td>" + (other ? "" : $"<td>{E(d.InvoiceNo)}</td>")
+                         + $"<td>{DebtSettlementEndpoints.Day(d.DocDate)}</td><td>{DebtSettlementEndpoints.Day(d.DueDate)}</td>" +
                          $"<td align=\"right\">{DebtSettlementEndpoints.Vnd(d.Amount)}</td><td align=\"right\">{DebtSettlementEndpoints.Vnd(d.Remaining)}</td>" +
                          $"<td align=\"right\">{d.DaysOverdue}</td></tr>");
-        table.Append($"<tr><td colspan=\"5\"><b>Tổng nợ quá hạn</b></td><td align=\"right\"><b>{DebtSettlementEndpoints.Vnd(total)}</b></td><td></td></tr></table>");
-        if (balance > total) table.Append($"<p>Tổng công nợ hiện tại (gồm khoản chưa đến hạn): <b>{DebtSettlementEndpoints.Vnd(balance)}</b> đồng.</p>");
+        table.Append($"<tr><td colspan=\"{(other ? 4 : 5)}\"><b>{(other ? "Tổng quá hạn" : "Tổng nợ quá hạn")}</b></td>"
+                     + $"<td align=\"right\"><b>{DebtSettlementEndpoints.Vnd(total)}</b></td><td></td></tr></table>");
+        if (balance > total)
+            table.Append($"<p>{(other ? "Tổng còn phải thu" : "Tổng công nợ hiện tại")} (gồm khoản chưa đến hạn): <b>{DebtSettlementEndpoints.Vnd(balance)}</b> đồng.</p>");
 
         var banks = (await conn.QueryAsync<(string No, string Bank, string? Branch)>("""
             select account_no, bank_name, branch from bank_accounts where company_id = @companyId and is_active and currency = 'VND' order by code
@@ -415,15 +422,16 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
 
         var values = new Dictionary<string, string>
         {
-            ["ten_khach"] = name, ["ma_khach"] = who.Code, ["ngay"] = DebtSettlementEndpoints.Day(asOf),
+            ["ten_khach"] = name, ["ma_khach"] = who.Code, ["ten_doi_tuong"] = name, ["ma_doi_tuong"] = who.Code, ["ngay"] = DebtSettlementEndpoints.Day(asOf),
+            ["loai_khoan"] = MailTemplates.OtherLabel(account), ["tai_khoan"] = account,
             ["tong_qua_han"] = DebtSettlementEndpoints.Vnd(total), ["so_khoan"] = overdue.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["qua_han_lau_nhat"] = maxDays.ToString(System.Globalization.CultureInfo.InvariantCulture), ["tong_cong_no"] = DebtSettlementEndpoints.Vnd(balance),
             ["ten_don_vi"] = co.Name, ["ma_so_thue"] = co.TaxCode ?? "", ["dia_chi"] = co.Address ?? "", ["dien_thoai"] = co.Phone ?? "",
             ["email_don_vi"] = co.Email ?? "",
-            ["bang_hoa_don"] = table.ToString(), ["tai_khoan_nhan"] = bankHtml, ["chu_ky"] = sign,
+            ["bang_hoa_don"] = table.ToString(), ["bang_khoan"] = table.ToString(), ["tai_khoan_nhan"] = bankHtml, ["chu_ky"] = sign,
         };
-        var tpl = custom ?? MailTemplates.Pick(await TemplatesAsync(conn, companyId), maxDays, MailTemplates.DefaultDebt);
-        var htmlKeys = MailTemplates.DebtFields.Where(f => f.Html).Select(f => f.Key).ToHashSet();
+        var tpl = custom ?? MailTemplates.Pick(await TemplatesAsync(conn, companyId, kind.Key), maxDays, kind.Default);
+        var htmlKeys = kind.Fields.Where(f => f.Html).Select(f => f.Key).ToHashSet();
         return new(partnerId, email, MailTemplates.RenderSubject(tpl.Subject, values), MailTemplates.RenderBody(tpl.Body, values, htmlKeys), total, overdue.Count)
         {
             TemplateMinDays = custom is null ? tpl.MinDays : null,

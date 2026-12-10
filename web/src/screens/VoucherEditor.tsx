@@ -158,10 +158,12 @@ export function VoucherEditor(props: {
   /** TK Nợ / Có thực của dòng (tính cả TK tiền đầu phiếu). */
   const debitOf = (l: VoucherLine) => (def.side === 'debit' ? head.header_account || def.defaultAccount : l.debit_account) ?? '';
   const creditOf = (l: VoucherLine) => (def.side === 'credit' ? head.header_account || def.defaultAccount : l.credit_account) ?? '';
-  // Hạn hoàn ứng (Nợ 141) / hạn thanh toán (Nợ phải thu, Có phải trả) — dùng cho tuổi nợ, nhắc hoàn ứng.
+  // Hạn hoàn ứng (Nợ 141) / hạn giao hàng, hoá đơn của khoản trả trước nhà cung cấp (Nợ 331) / hạn thanh toán (Nợ phải thu, Có phải trả) — dùng cho
+  // tuổi nợ, nhắc hoàn ứng, nhắc nhà cung cấp giao hàng.
   const dueLabel = lines.some((l) => debitOf(l).startsWith('141'))
     ? 'Hạn hoàn ứng'
-    : lines.some((l) => /^(131|1388)/.test(debitOf(l)) || /^(331|3388)/.test(creditOf(l))) ? 'Hạn thanh toán' : null;
+    : lines.some((l) => debitOf(l).startsWith('331')) ? 'Hạn giao hàng / hoá đơn'
+      : lines.some((l) => /^(131|1368|1388)/.test(debitOf(l)) || /^(331|3388)/.test(creditOf(l))) ? 'Hạn thanh toán' : null;
 
   function setLine(i: number, patch: Partial<VoucherLine>) {
     setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
@@ -344,7 +346,9 @@ export function VoucherEditor(props: {
             <DateInput value={head.posting_date} onChange={(v) => setHead({ ...head, posting_date: v })} />
           </label>
           {dueLabel && (
-            <label className="fld" title={dueLabel === 'Hạn hoàn ứng' ? 'Trống = ngày chứng từ + số ngày hoàn ứng mặc định (Tuỳ chọn đơn vị)' : 'Trống = ngày chứng từ + số ngày được nợ của đối tượng'}>
+            <label className="fld" title={dueLabel === 'Hạn hoàn ứng' ? 'Trống = ngày chứng từ + số ngày hoàn ứng mặc định (Tuỳ chọn đơn vị)'
+              : dueLabel === 'Hạn giao hàng / hoá đơn' ? 'Phần trả trước chưa nhận hoá đơn: quá hạn này thì nhắc nhà cung cấp giao hàng / xuất hoá đơn. Trống = ngày chứng từ + số ngày trả trước (Tuỳ chọn đơn vị)'
+                : 'Trống = ngày chứng từ + số ngày được nợ của đối tượng'}>
               <span>{dueLabel}</span>
               <DateInput value={head.due_date} onChange={(v) => setHead({ ...head, due_date: v })} />
             </label>

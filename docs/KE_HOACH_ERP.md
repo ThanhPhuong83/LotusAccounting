@@ -90,6 +90,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Loại trừ hợp nhất (giản lược) | B01 công nợ nội bộ, B02 doanh thu – chi phí mua bán nội bộ, cột Loại trừ / Hợp nhất, báo chênh lệch đối chiếu | **Đã xong (08/12/2026)** — còn: lãi nội bộ tồn kho, đầu tư – vốn, B03 |
 | BCTC tổng hợp nhiều đơn vị | B01 / B02 / B03 cộng nhiều đơn vị (cột từng đơn vị + tổng), giao dịch nội bộ theo mã số thuế, Excel | **Đã xong (08/12/2026)** — còn: bút toán loại trừ hợp nhất |
 | Mẫu thư nhắc nợ | Đơn vị tự soạn thư nhắc nợ (039): trường chèn, bảng hoá đơn, tài khoản nhận tiền, nhiều mức theo số ngày quá hạn, xem thử | **Đã xong (08/12/2026)** |
+| Mẫu thư nhắc theo loại | Mẫu riêng cho nhắc phải thu nội bộ / khác (136, 138) và nhắc nhà cung cấp giao hàng cho khoản trả trước (331) (079), hạn giao hàng ghi trên phiếu chi / giấy báo nợ trả trước | **Đã xong (10/12/2026)** |
 | Hạn mức chung cả nhóm | Tổng nợ mọi khách trong nhóm ≤ hạn mức nhóm (042), chặn / duyệt vượt, bảng tổng theo nhóm | **Đã xong (08/12/2026)** |
 | Hạn mức nợ chặt hơn | Cộng đơn bán đang mở chưa lập HĐ (tuỳ chọn), hạn mức theo nhóm khách (038), tổng hợp tổng nợ tính hạn mức | **Đã xong (08/12/2026)** |
 | Dự báo dòng tiền đầy đủ | Thêm trả nợ vay theo lịch, thuế còn nợ theo hạn, khoản thu chi định kỳ nhập tay (037), bật / tắt từng nguồn | **Đã xong (08/12/2026)** |

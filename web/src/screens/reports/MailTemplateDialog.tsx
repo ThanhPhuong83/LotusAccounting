@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Combo, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -6,20 +6,38 @@ import { errorText, get, post, put } from '../../lib/api';
 import { fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 
-// ================================================================ Mẫu thư nhắc nợ (nhiều mức theo số ngày quá hạn)
+// ================================================================ Mẫu thư nhắc (nhiều mức theo số ngày quá hạn), theo loại thư
 
 type Tpl = { min_days: number; subject: string; body: string };
 type Field = { key: string; label: string; block: boolean };
-type Data = { is_default: boolean; templates: Tpl[]; default: { subject: string; body: string }; fields: Field[] };
+type Data = { kind: MailKind; title: string; is_default: boolean; templates: Tpl[]; default: { subject: string; body: string }; fields: Field[] };
+type PartnerRow = { id: number; code: string; name: string; is_customer: boolean; is_supplier: boolean; is_active: boolean };
+
+/** Loại thư nhắc: nhắc nợ khách hàng (131), phải thu nội bộ / khác (136, 138), trả trước nhà cung cấp (331). */
+export type MailKind = 'debt-reminder' | 'other-reminder' | 'prepay-reminder';
+const KINDS: { key: MailKind; label: string; who: string }[] = [
+  { key: 'debt-reminder', label: 'Nhắc nợ khách hàng (131)', who: 'khách hàng' },
+  { key: 'other-reminder', label: 'Phải thu nội bộ / khác (136, 138)', who: 'đối tượng' },
+  { key: 'prepay-reminder', label: 'Trả trước nhà cung cấp (331)', who: 'nhà cung cấp' },
+];
+/** Loại thư theo TK nhắc. */
+export const mailKindOf = (account: string): MailKind =>
+  account.startsWith('331') ? 'prepay-reminder' : /^(136|138)/.test(account) ? 'other-reminder' : 'debt-reminder';
 
 const levelName = (d: number) => (d === 0 ? 'Mặc định' : `Quá hạn từ ${d} ngày`);
 
-/** Soạn mẫu thư nhắc nợ: văn bản + trường {{...}}; mỗi mức áp dụng khi số ngày quá hạn lâu nhất của khách đạt "từ N ngày". */
-export function MailTemplateDialog({ onClose, partnerId }: { onClose: () => void; partnerId?: number | null }) {
+/**
+ * Soạn mẫu thư nhắc: văn bản + trường {{...}}; mỗi mức áp dụng khi số ngày quá hạn lâu nhất của đối tượng đạt "từ N ngày".
+ * kind: mở sẵn một loại (từ hộp thư nhắc của đối tượng), trống = chọn loại ở đầu hộp (initialKind: loại chọn sẵn). account: TK để xem thử (136 hay 138…).
+ */
+export function MailTemplateDialog({ onClose, partnerId, kind: fixedKind, initialKind, account }: {
+  onClose: () => void; partnerId?: number | null; kind?: MailKind; initialKind?: MailKind; account?: string;
+}) {
+  const [kind, setKind] = useState<MailKind>(fixedKind ?? initialKind ?? 'debt-reminder');
   const [data, setData] = useState<Data | null>(null);
   const [list, setList] = useState<Tpl[]>([]);
   const [cur, setCur] = useState(0);
-  const [customers, setCustomers] = useState<ComboOption[]>([]);
+  const [partners, setPartners] = useState<PartnerRow[]>([]);
   const [pid, setPid] = useState<number | null>(partnerId ?? null);
   const [pv, setPv] = useState<{ subject: string; html: string; overdue: number; invoices: number } | null>(null);
   const [err, setErr] = useState('');
@@ -30,10 +48,24 @@ export function MailTemplateDialog({ onClose, partnerId }: { onClose: () => void
   const canEdit = can('sys.admin');
 
   useEffect(() => {
-    get<Data>('/mail-templates/debt-reminder').then((d) => { setData(d); setList(d.templates); }, (e) => setErr(errorText(e)));
-    get<{ id: number; code: string; name: string; is_customer: boolean; is_active: boolean }[]>('/partners')
-      .then((l) => setCustomers(l.filter((p) => p.is_customer && p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name }))), () => undefined);
+    setData(null);
+    setPv(null);
+    setCur(0);
+    get<Data>(`/mail-templates/${kind}`).then((d) => { setData(d); setList(d.templates); }, (e) => setErr(errorText(e)));
+  }, [kind]);
+  useEffect(() => {
+    get<PartnerRow[]>('/partners').then(setPartners, () => undefined);
   }, []);
+  const who = KINDS.find((k) => k.key === kind)!.who;
+  const options = useMemo<ComboOption[]>(() => partners
+    .filter((p) => p.is_active && (kind === 'debt-reminder' ? p.is_customer : kind === 'prepay-reminder' ? p.is_supplier : true))
+    .map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners, kind]);
+  const dirty = !!data && JSON.stringify(list) !== JSON.stringify(data.templates);
+  async function switchKind(k: MailKind) {
+    if (k === kind) return;
+    if (dirty && !(await confirmDialog(<>Bỏ các thay đổi chưa lưu của mẫu đang soạn?</>, { okText: 'Bỏ thay đổi', danger: true }))) return;
+    setKind(k);
+  }
   const t = list[cur];
   const update = (patch: Partial<Tpl>) => setList(list.map((x, i) => (i === cur ? { ...x, ...patch } : x)));
 
@@ -60,10 +92,11 @@ export function MailTemplateDialog({ onClose, partnerId }: { onClose: () => void
     setCur(list.filter((x) => x.min_days < d).length);
   }
   async function preview() {
-    if (!t || !pid) return setErr('Chọn khách hàng để xem thử.');
+    if (!t || !pid) return setErr(`Chọn ${who} để xem thử.`);
     setErr('');
     try {
-      setPv(await post('/mail-templates/debt-reminder/preview', { partner_id: pid, subject: t.subject, body: t.body }));
+      const acc = account && mailKindOf(account) === kind ? account : null;
+      setPv(await post(`/mail-templates/${kind}/preview`, { partner_id: pid, subject: t.subject, body: t.body, account: acc }));
     } catch (e) {
       setErr(errorText(e));
     }
@@ -73,8 +106,8 @@ export function MailTemplateDialog({ onClose, partnerId }: { onClose: () => void
     setBusy(true);
     setErr('');
     try {
-      await put('/mail-templates/debt-reminder', { templates: reset ? [] : list });
-      toast(reset ? 'Đã trở về mẫu mặc định.' : 'Đã lưu mẫu thư nhắc nợ.');
+      await put(`/mail-templates/${kind}`, { templates: reset ? [] : list });
+      toast(reset ? 'Đã trở về mẫu mặc định.' : 'Đã lưu mẫu thư.');
       onClose();
     } catch (e) {
       setErr(errorText(e));
@@ -84,11 +117,19 @@ export function MailTemplateDialog({ onClose, partnerId }: { onClose: () => void
   }
 
   return (
-    <Dialog title="Mẫu thư nhắc nợ" onClose={onClose} width="min(1180px, 96vw)"
+    <Dialog title={fixedKind ? `Mẫu ${data?.title.charAt(0).toLowerCase() ?? ''}${data?.title.slice(1) ?? ''}` : 'Mẫu thư nhắc'} onClose={onClose} width="min(1180px, 96vw)"
       footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{data?.is_default ? 'Đang dùng mẫu mặc định của phần mềm.' : `${data?.templates.length ?? 0} mức đã lưu.`}</span>}
         {canEdit && <button className="btn" disabled={busy} onClick={() => save(true)}><RotateCcw size={14} /> Dùng mẫu mặc định</button>}
         <button className="btn" onClick={onClose}>Đóng</button>
         {canEdit && <button className="btn btn-primary" disabled={busy || !list.length} onClick={() => save()}>Lưu mẫu</button>}</>}>
+      {!fixedKind && (
+        <div className="toolbar" style={{ padding: 0, marginBottom: 8, border: 0 }}>
+          <span className="muted small">Loại thư</span>
+          <div className="seg">
+            {KINDS.map((k) => <button key={k.key} className={k.key === kind ? 'on' : ''} onClick={() => switchKind(k.key)}>{k.label}</button>)}
+          </div>
+        </div>
+      )}
       <div className="toolbar" style={{ padding: 0, marginBottom: 8, border: 0 }}>
         <div className="seg">
           {list.map((x, i) => <button key={x.min_days} className={i === cur ? 'on' : ''} onClick={() => { setCur(i); setPv(null); }}>{levelName(x.min_days)}</button>)}
@@ -118,8 +159,8 @@ export function MailTemplateDialog({ onClose, partnerId }: { onClose: () => void
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
             <div style={{ display: 'flex', gap: 6, alignItems: 'end' }}>
-              <label className="fld" style={{ flex: 1 }}><span>Xem thử với khách hàng</span>
-                <Combo value={pid ? String(pid) : null} options={customers} showValue dropdownWidth={380} onChange={(v) => setPid(v ? Number(v) : null)} placeholder="Chọn khách hàng" /></label>
+              <label className="fld" style={{ flex: 1 }}><span>Xem thử với {who}{account && mailKindOf(account) === kind ? ` (TK ${account})` : ''}</span>
+                <Combo value={pid ? String(pid) : null} options={options} showValue dropdownWidth={380} onChange={(v) => setPid(v ? Number(v) : null)} placeholder={`Chọn ${who}`} /></label>
               <button className="btn" onClick={preview}><Eye size={14} /> Xem thử</button>
             </div>
             {pv ? (
@@ -127,7 +168,7 @@ export function MailTemplateDialog({ onClose, partnerId }: { onClose: () => void
                 <div className="muted small" style={{ margin: '6px 0' }}>Tiêu đề: <b>{pv.subject}</b> · {pv.invoices} khoản quá hạn · {fmtMoney(pv.overdue)}</div>
                 <iframe title="Xem thử thư" className="mail-preview" sandbox="" srcDoc={pv.html} style={{ flex: 1, minHeight: 360 }} />
               </>
-            ) : <div className="muted small pad">Chọn khách hàng rồi bấm Xem thử để thấy thư thật (với số liệu nợ quá hạn đến hôm nay).</div>}
+            ) : <div className="muted small pad">Chọn {who} rồi bấm Xem thử để thấy thư thật (với số liệu quá hạn đến hôm nay).</div>}
           </div>
         </div>
       )}

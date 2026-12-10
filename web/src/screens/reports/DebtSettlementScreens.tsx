@@ -10,7 +10,7 @@ import { can } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import { ReportFrame, presetRange, useReport, type Range } from './ReportFrame';
-import { MailTemplateDialog } from './MailTemplateDialog';
+import { MailTemplateDialog, mailKindOf } from './MailTemplateDialog';
 
 /** Biên bản đối chiếu công nợ PDF (máy chủ dựng), mở ở thẻ mới. */
 export function printDebtConfirmation(account: string, partnerId: number, from: string, to: string) {
@@ -303,8 +303,8 @@ type Preview = {
 type Reminder = { id: number; to_address: string; overdue_amount: number; invoices: number; status: string; error: string | null; sent_at: string; sent_by_name: string };
 
 /**
- * Xem trước + gửi thư nhắc cho một đối tượng; kèm các lần nhắc trước. account: 131 / 136 / 138 = nhắc khoản phải thu quá hạn (theo mẫu thư nhắc nợ);
- * 331 = nhắc nhà cung cấp giao hàng / xuất hoá đơn cho khoản đã trả trước quá hạn (thư cố định).
+ * Xem trước + gửi thư nhắc cho một đối tượng; kèm các lần nhắc trước. account: 131 = nhắc nợ khách hàng; 136 / 138 = nhắc khoản phải thu nội bộ / khác;
+ * 331 = nhắc nhà cung cấp giao hàng / xuất hoá đơn cho khoản đã trả trước quá hạn — mỗi loại một bộ mẫu thư (MailTemplateDialog).
  */
 export function DebtReminderDialog({ partnerId, partnerName, date, account = '131', onClose }: {
   partnerId: number; partnerName: string; date: string; account?: string; onClose: () => void;
@@ -349,13 +349,13 @@ export function DebtReminderDialog({ partnerId, partnerName, date, account = '13
         <label className="fld-check"><input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} /> Kèm biên bản đối chiếu (PDF)
           {pv && <button type="button" className="link-btn" style={{ marginLeft: 6 }} onClick={() => printDebtConfirmation(account, partnerId, pv.attachment_from.slice(0, 10), date)}>xem</button>}</label>
         <div className="fld span3"><span>Tiêu đề
-          {prepay ? <span className="muted small"> · thư cố định — hạn giao hàng / hoá đơn đặt ở chi tiết tuổi nợ phải trả</span> : <>
-            {pv && <span className="muted small"> · mẫu {pv.template_min_days ? `quá hạn từ ${pv.template_min_days} ngày` : 'mặc định'}</span>}
-            <button type="button" className="link-btn" style={{ marginLeft: 8 }} onClick={() => setTpl(true)}>{can('sys.admin') ? 'Sửa mẫu thư' : 'Xem mẫu thư'}</button></>}</span>
+          {pv && <span className="muted small"> · mẫu {pv.template_min_days ? `quá hạn từ ${pv.template_min_days} ngày` : 'mặc định'}</span>}
+          <button type="button" className="link-btn" style={{ marginLeft: 8 }} onClick={() => setTpl(true)}>{can('sys.admin') ? 'Sửa mẫu thư' : 'Xem mẫu thư'}</button>
+          {prepay && <span className="muted small"> · hạn giao hàng / hoá đơn đặt trên phiếu chi / giấy báo nợ hoặc ở chi tiết tuổi nợ phải trả</span>}</span>
           <div className="inp inp-static" style={{ justifyContent: 'flex-start' }}>{pv?.subject}</div></div>
       </div>
       {pv && <iframe title="Nội dung thư" className="mail-preview" sandbox="" srcDoc={pv.html} />}
-      {tpl && <MailTemplateDialog partnerId={partnerId} onClose={() => { setTpl(false); setRev(rev + 1); }} />}
+      {tpl && <MailTemplateDialog partnerId={partnerId} kind={mailKindOf(account)} account={account} onClose={() => { setTpl(false); setRev(rev + 1); }} />}
       {log.length > 0 && (
         <table className="plain-table" style={{ marginTop: 8 }}>
           <thead><tr><th><Mail size={13} /> Lúc</th><th>Gửi tới</th><th>Người gửi</th><th className="num">Quá hạn</th><th>Kết quả</th></tr></thead>

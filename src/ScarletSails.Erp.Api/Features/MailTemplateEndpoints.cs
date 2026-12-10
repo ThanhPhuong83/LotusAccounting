@@ -6,53 +6,79 @@ namespace ScarletSails.Erp.Api.Features;
 
 public sealed record MailTemplateInput(int MinDays, string Subject, string Body);
 public sealed record MailTemplatesInput(List<MailTemplateInput>? Templates);
-public sealed record MailTemplatePreviewInput(int PartnerId, DateTime? Date, string Subject, string Body);
+/// <param name="Account">TK của thư xem thử: trống = 131 / 138 / 331 theo loại thư; phải cùng loại thư.</param>
+public sealed record MailTemplatePreviewInput(int PartnerId, DateTime? Date, string Subject, string Body, string? Account = null);
 
-/// <summary>Mẫu thư nhắc nợ của đơn vị: xem / lưu (thay cả bộ; danh sách trống = dùng mẫu mặc định) / xem thử cho một khách.</summary>
+/// <summary>
+/// Mẫu thư nhắc của đơn vị theo loại (<see cref="MailTemplates.Kinds"/>: nhắc nợ khách hàng 131, phải thu nội bộ / khác 136 / 138, trả trước 331):
+/// xem / lưu (thay cả bộ của loại đó; danh sách trống = dùng mẫu mặc định) / xem thử cho một đối tượng.
+/// </summary>
 public static class MailTemplateEndpoints
 {
+    private static MailTemplates.Kind KindOf(string kind) => MailTemplates.KindOf(kind) ?? throw new ErpException("Không có loại mẫu thư này.", 404);
+
     public static void Map(RouteGroupBuilder api)
     {
-        var g = api.MapGroup("/mail-templates/debt-reminder").RequireAuthorization().CompanyScope();
+        var g = api.MapGroup("/mail-templates").RequireAuthorization().CompanyScope();
 
+        // Các loại thư + số mức đã soạn.
         g.MapGet("", async (HttpContext ctx, Db db) =>
         {
             await using var conn = await db.OpenAsync();
-            var saved = await DebtReminderService.TemplatesAsync(conn, ctx.CompanyId());
+            var saved = (await conn.QueryAsync<(string Kind, int Levels)>(
+                "select kind, count(*)::int from mail_templates where company_id = @companyId group by kind", new { companyId = ctx.CompanyId() }))
+                .ToDictionary(x => x.Kind, x => x.Levels);
+            return Results.Ok(MailTemplates.Kinds.Select(k => new { key = k.Key, title = k.Title, levels = saved.GetValueOrDefault(k.Key) }));
+        }).RequirePerm(Perm.ReportView);
+
+        g.MapGet("/{kind}", async (HttpContext ctx, Db db, string kind) =>
+        {
+            var k = KindOf(kind);
+            await using var conn = await db.OpenAsync();
+            var saved = await DebtReminderService.TemplatesAsync(conn, ctx.CompanyId(), k.Key);
             return Results.Ok(new
             {
+                kind = k.Key, title = k.Title,
                 is_default = saved.Count == 0,
-                templates = (saved.Count == 0 ? [MailTemplates.DefaultDebt] : saved).Select(t => new { min_days = t.MinDays, subject = t.Subject, body = t.Body }),
-                @default = new { subject = MailTemplates.DefaultDebtSubject, body = MailTemplates.DefaultDebtBody },
-                fields = MailTemplates.DebtFields.Select(f => new { key = f.Key, label = f.Label, block = f.Html }),
+                templates = (saved.Count == 0 ? [k.Default] : saved).Select(t => new { min_days = t.MinDays, subject = t.Subject, body = t.Body }),
+                @default = new { subject = k.Default.Subject, body = k.Default.Body },
+                fields = k.Fields.Select(f => new { key = f.Key, label = f.Label, block = f.Html }),
             });
         }).RequirePerm(Perm.ReportView);
 
-        g.MapPut("", async (HttpContext ctx, Db db, MailTemplatesInput i) =>
+        g.MapPut("/{kind}", async (HttpContext ctx, Db db, string kind, MailTemplatesInput i) =>
         {
+            var k = KindOf(kind);
             var list = (i.Templates ?? []).Select(t => new MailTemplates.Template(t.MinDays, (t.Subject ?? "").Trim(), (t.Body ?? "").Trim())).ToList();
-            if (MailTemplates.Validate(list, MailTemplates.DebtFields) is string err) throw new ErpException(err);
+            if (MailTemplates.Validate(list, k.Fields) is string err) throw new ErpException(err);
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            await conn.ExecuteAsync("delete from mail_templates where company_id = @companyId and kind = 'debt-reminder'", new { companyId }, tx);
+            await conn.ExecuteAsync("delete from mail_templates where company_id = @companyId and kind = @kind", new { companyId, kind = k.Key }, tx);
             foreach (var t in list)
                 await conn.ExecuteAsync("""
                     insert into mail_templates(company_id, kind, min_days, subject, body, updated_by)
-                    values (@companyId, 'debt-reminder', @MinDays, @Subject, @Body, @userId)
-                    """, new { companyId, t.MinDays, t.Subject, t.Body, userId = ctx.UserId() }, tx);
+                    values (@companyId, @kind, @MinDays, @Subject, @Body, @userId)
+                    """, new { companyId, kind = k.Key, t.MinDays, t.Subject, t.Body, userId = ctx.UserId() }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "mail_templates", null,
-                list.Count == 0 ? "debt-reminder: dùng mẫu mặc định" : $"debt-reminder: {list.Count} mức ({string.Join(", ", list.Select(t => t.MinDays))} ngày)");
+                list.Count == 0 ? $"{k.Key}: dùng mẫu mặc định" : $"{k.Key}: {list.Count} mức ({string.Join(", ", list.Select(t => t.MinDays))} ngày)");
             await tx.CommitAsync();
             return Results.Ok(new { count = list.Count });
         }).RequirePerm(Perm.SysAdmin);
 
-        g.MapPost("/preview", async (HttpContext ctx, Db db, MailTemplatePreviewInput i) =>
+        g.MapPost("/{kind}/preview", async (HttpContext ctx, Db db, string kind, MailTemplatePreviewInput i) =>
         {
+            var k = KindOf(kind);
             var t = new MailTemplates.Template(0, (i.Subject ?? "").Trim(), (i.Body ?? "").Trim());
-            if (MailTemplates.Validate([t], MailTemplates.DebtFields) is string err) throw new ErpException(err.Replace("Mẫu mặc định: ", ""));
+            if (MailTemplates.Validate([t], k.Fields) is string err) throw new ErpException(err.Replace("Mẫu mặc định: ", ""));
+            var account = DebtReminderService.AccountOf(string.IsNullOrWhiteSpace(i.Account)
+                ? k.Key switch { MailTemplates.OtherKind => "138", MailTemplates.PrepayKind => "331", _ => "131" } : i.Account);
+            if (MailTemplates.KindOfAccount(account).Key != k.Key) throw new ErpException($"TK {account} không dùng loại thư này.");
             await using var conn = await db.OpenAsync();
-            var m = await DebtReminderService.BuildAsync(conn, ctx.CompanyId(), i.PartnerId, (i.Date ?? DateTime.Today).Date, t);
+            var date = (i.Date ?? DateTime.Today).Date;
+            var m = k.Key == MailTemplates.PrepayKind
+                ? await PrepaymentReminders.BuildAsync(conn, ctx.CompanyId(), i.PartnerId, date, account, t)
+                : await DebtReminderService.BuildAsync(conn, ctx.CompanyId(), i.PartnerId, date, t, account);
             return Results.Ok(new { subject = m.Subject, html = m.Html, overdue = m.Overdue, invoices = m.Invoices });
         }).RequirePerm(Perm.ReportView);
     }
