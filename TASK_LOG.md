@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Hợp nhất: lãi chưa thực hiện trong giao dịch với công ty liên kết
+- `Consolidation.AssociateUnrealized` (B01: phần sở hữu × lãi chưa thực hiện trừ 252, LNST 421a theo cuối năm trước / 421b phần còn lại),
+  `AssociateUnrealizedPeriod` (B02: giảm chỉ tiêu 24 theo phần tăng trong kỳ). `AssociatesAsync`: lãi chưa thực hiện trong hàng còn tồn mua bán giữa
+  công ty liên kết và các đơn vị đang hợp nhất (cả hai chiều, chỉ từ ngày là công ty liên kết) — dùng lại `UnrealizedAsync` (tồn × tỷ lệ lãi gộp người bán).
+  Chưa: TSCĐ mua bán với công ty liên kết, thuế hoãn lại phần này.
+- Kiểm thử: `dotnet test` 601/601 (+1); t128 thêm M bán L 50 hàng lãi 40%, L còn tồn (lãi 20 tr, phần M 6 tr: 252 330 → 324 tr, chỉ tiêu 24 = 24 tr,
+  cân); hồi quy t118, t133.
+
 ## 2026-12-10 — Claude — Hợp nhất: thoái vốn mất quyền kiểm soát công ty con
 - 100: `consolidation_link_changes.loses_control` (tỷ lệ còn giữ được = 0 khi bán hết; mỗi quan hệ một lần — chỉ mục duy nhất; API kiểm: lần cuối cùng,
   tỷ lệ thấp hơn trước, chỉ quan hệ hợp nhất toàn bộ, không ghi thay đổi từ ngày đó trở đi). `Consolidation.ControlLoss`, `ControlLossGain` (tiền thu −

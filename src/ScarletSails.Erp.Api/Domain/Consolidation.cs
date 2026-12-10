@@ -696,6 +696,31 @@ public static partial class Consolidation
              + $"{Vnd(shareNow - shareAcq)} theo phần sở hữu trong thay đổi vốn chủ sở hữu sau ngày mua (giá phí {Vnd(a.Cost)})."]);
     }
 
+    /// <summary>
+    /// Lãi chưa thực hiện trong giao dịch với công ty liên kết (B01): hàng còn tồn mua bán giữa công ty liên kết và đơn vị trong nhóm (cả hai chiều) — phần
+    /// nhà đầu tư sở hữu (tỷ lệ × lãi) trừ khỏi khoản đầu tư (252) và LNST (đến cuối năm trước 421a, năm nay 421b).
+    /// </summary>
+    public static Result AssociateUnrealized(Subsidiary a, decimal profitNow, decimal profitPrevYearEnd)
+    {
+        var now = Share(profitNow, a.Percent);
+        var prev = Share(profitPrevYearEnd, a.Percent);
+        var deltas = new Dictionary<string, decimal>();
+        void Add(string line, decimal v) { if (v != 0) deltas[line] = deltas.GetValueOrDefault(line) + v; }
+        Add("252", -now);
+        Add("421a", -prev);
+        Add("421b", -(now - prev));
+        return new(deltas, now == 0 ? [] : [new("associate-unrealized", a.Parent, a.Sub, "252", now)],
+            now == 0 ? [] : [$"Hàng còn tồn mua bán với công ty liên kết {a.Sub}: lãi chưa thực hiện {Vnd(profitNow)} — phần sở hữu {a.Percent:0.##}% "
+                             + $"({Vnd(now)}) trừ khỏi khoản đầu tư và LNST."]);
+    }
+
+    /// <summary>B02: phần sở hữu trong lãi chưa thực hiện với công ty liên kết tăng trong kỳ (cuối − đầu) giảm phần lãi / lỗ trong công ty liên kết (24).</summary>
+    public static Result AssociateUnrealizedPeriod(Subsidiary a, decimal profitEnd, decimal profitStart)
+    {
+        var v = Share(profitEnd, a.Percent) - Share(profitStart, a.Percent);
+        return v == 0 ? new([], [], []) : new(new() { ["24"] = -v }, [new("associate-unrealized", a.Parent, a.Sub, "24", v)], []);
+    }
+
     /// <summary>B02: phần lãi / lỗ trong công ty liên kết trong kỳ (chỉ tiêu 24) = phần sở hữu × LNST của công ty liên kết.</summary>
     public static Result EquityPickupPeriod(Subsidiary a, decimal profitAfterTax)
     {

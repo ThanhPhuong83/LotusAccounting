@@ -369,6 +369,8 @@
   giao dịch với đơn vị đó sau ngày thoái vốn không còn là nội bộ (`cutTax / cutDate` trong SQL mua bán); `ControlLossAsync` thay khoản đầu tư sổ mẹ (221 /
   222 / 228 theo đối tượng MST) bằng giá trị ghi sổ hợp nhất phần còn giữ, lãi / lỗ thoái vốn hợp nhất thay lãi sổ riêng. `ChangesAsync(upTo)` bỏ lần
   thay đổi sau ngày báo cáo.
+  Lãi chưa thực hiện với công ty liên kết: `AssociatesAsync` gọi lại `UnrealizedAsync` với nhóm đang chọn + công ty liên kết, chỉ lấy cặp có đúng một bên
+  là công ty liên kết; phần sở hữu × lãi trừ 252 / 421 (`AssociateUnrealized`), B02 chỉ tiêu 24 theo chênh cuối − đầu kỳ (`AssociateUnrealizedPeriod`).
 - BCTC tổng hợp: `/reports/financial-combined` KHÔNG dùng CompanyScope (nhiều đơn vị) → tự kiểm quyền từng đơn vị; danh sách đơn vị ở web lấy từ phiên
   đăng nhập (đơn vị mới tạo phải đăng nhập lại mới thấy). Nội bộ nhận theo MST đối tượng = MST đơn vị khác trong nhóm.
 - Mẫu thư (039, 079): mail_templates.kind = debt-reminder (131) / other-reminder (136, 138) / prepay-reminder (331) (check constraint — thêm loại mới phải

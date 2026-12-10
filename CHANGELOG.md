@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Hợp nhất: lãi nội bộ với công ty liên kết
+- Hàng mua bán giữa công ty liên kết và các đơn vị trong nhóm còn tồn cuối kỳ: phần lãi chưa thực hiện tương ứng tỷ lệ sở hữu được trừ khỏi khoản đầu tư
+  vào công ty liên kết và phần lãi trong công ty liên kết trên báo cáo hợp nhất.
+
 ## 2026-12-10 — Hợp nhất khi thoái vốn mất quyền kiểm soát
 - Ở **Thay đổi tỷ lệ sở hữu** đánh dấu lần bán **mất quyền kiểm soát** công ty con: từ ngày đó báo cáo hợp nhất không cộng công ty con nữa, lãi / lỗ thoái
   vốn tính lại theo số hợp nhất; phần còn giữ từ 20% trở lên trình bày như công ty liên kết (phương pháp vốn chủ sở hữu), dưới 20% là đầu tư góp vốn khác.

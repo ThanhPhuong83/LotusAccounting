@@ -323,6 +323,20 @@ public class ConsolidationTests
     }
 
     [Fact]
+    public void Associate_unrealized_profit_reduces_investment_and_share_of_profit()
+    {
+        var a = new Subsidiary("M", "L", 30, new DateTime(2025, 1, 1), 300, 1_000, 10);
+        // Lãi chưa thực hiện cuối năm trước 10, nay 20 → phần nhà đầu tư 3 (421a) và 3 (421b), đầu tư −6.
+        var b = AssociateUnrealized(a, 20, 10);
+        Assert.Equal(-6, b.Deltas["252"]);
+        Assert.Equal(-3, b.Deltas["421a"]);
+        Assert.Equal(-3, b.Deltas["421b"]);
+        Assert.Equal(-3, AssociateUnrealizedPeriod(a, 20, 10).Deltas["24"]);
+        Assert.Equal(3, AssociateUnrealizedPeriod(a, 0, 10).Deltas["24"]);   // hàng đã bán ra ngoài: lãi thực hiện
+        Assert.Empty(AssociateUnrealized(a, 0, 0).Deltas);
+    }
+
+    [Fact]
     public void Control_loss_with_goodwill_and_small_stake_or_full_sale()
     {
         // Trước thoái vốn 60%, LTTM còn 120; còn giữ 10% → đầu tư khác: phần còn giữ = 10% × 1.000 + 120 × 10/60 = 120, không cộng lãi sau đó.

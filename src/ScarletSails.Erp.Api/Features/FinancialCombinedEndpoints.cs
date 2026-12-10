@@ -337,10 +337,21 @@ public static class FinancialCombinedEndpoints
                 """, new { pid = l.ParentId, to, tax = l.SubTax });
             var eqAcq = l.EquityAtAcq ?? (await FinancialEndpoints.BuildFinancial(db, l.SubId, "B01", l.Acquired, l.Acquired)).Current.GetValueOrDefault("400");
             var a = new Consolidation.Subsidiary(l.ParentCode, l.SubCode, l.Percent, l.Acquired, cost, eqAcq, l.GoodwillYears);
+            // Lãi chưa thực hiện: hàng còn tồn mua bán giữa công ty liên kết và các đơn vị đang hợp nhất (cả hai chiều), chỉ từ ngày là công ty liên kết.
+            async Task<decimal> Unrealized(DateTime at)
+            {
+                if (at.Date < l.Acquired.Date || l.SubTax is null) return 0;
+                var gIds = cos.Where(c => c.Id != l.SubId).Select(c => c.Id).Append(l.SubId).ToArray();
+                var gTax = cos.Where(c => c.Id != l.SubId).Select(c => c.TaxCode).OfType<string>().Append(l.SubTax).Distinct().ToArray();
+                string? Ctr(string? t) => t == l.SubTax ? l.SubCode : cos.FirstOrDefault(c => c.TaxCode == t && c.Id != l.SubId)?.Code;
+                return (await UnrealizedAsync(conn, gIds, gTax, at, Ctr)).Where(x => (x.Seller == l.SubCode) != (x.Buyer == l.SubCode) && x.Profit > 0)
+                    .Sum(x => x.Profit);
+            }
             if (code == "B01")
             {
                 var b = await FinancialEndpoints.BuildFinancial(db, l.SubId, "B01", from, to);
                 parts.Add(Consolidation.EquityPickup(a, b.Current.GetValueOrDefault("400"), b.Previous.GetValueOrDefault("400"), to));
+                parts.Add(Consolidation.AssociateUnrealized(a, await Unrealized(to), await Unrealized(new DateTime(to.Year, 1, 1).AddDays(-1))));
             }
             else
             {
@@ -348,6 +359,7 @@ public static class FinancialCombinedEndpoints
                 var start = l.Acquired.Date > from.Date ? l.Acquired.Date : from.Date;
                 var p = await FinancialEndpoints.BuildFinancial(db, l.SubId, "B02", start, to);
                 parts.Add(Consolidation.EquityPickupPeriod(a, p.Current.GetValueOrDefault("60")));
+                parts.Add(Consolidation.AssociateUnrealizedPeriod(a, await Unrealized(to), await Unrealized(from.AddDays(-1))));
             }
         }
         return Consolidation.Merge(parts);
