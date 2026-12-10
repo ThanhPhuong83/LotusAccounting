@@ -42,9 +42,9 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
       ngoại tệ khác loại tiền tài khoản~~ (xong 10/12 — lấy số quy đổi ở AmtDtls, không có thì bỏ qua + cảnh báo). Còn: tự khớp theo số tham chiếu EndToEndId với lệnh chi đã lập (chưa có xuất lệnh chi pain.001).
 - [x] ERP-FORECAST-TAX (C4, 09/12/2026): dự báo dòng tiền có thuế ước tính kỳ đang mở / kỳ sau (bình quân 3 kỳ, TNDN quý theo lợi nhuận × thuế suất),
       GTGT kỳ chưa khấu trừ trừ thuế đầu vào. Còn: không tính mùa vụ / xu hướng (chỉ bình quân); TNDN chưa áp mức tạm nộp tối thiểu 80% / 75% và quyết toán
-      năm; kỳ đang mở ước tính TNDN theo bình quân (không theo lợi nhuận đến ngày xem); đơn vị khai GTGT quý mà lập khấu trừ theo tháng: cả quý coi như đã
+      năm; ~~kỳ đang mở ước tính TNDN theo bình quân (không theo lợi nhuận đến ngày xem)~~ (xong 10/12 — quý đang mở đã qua ≥ 30 ngày: lợi nhuận đến ngày xem quy ra cả quý); đơn vị khai GTGT quý mà lập khấu trừ theo tháng: cả quý coi như đã
       khấu trừ; ~~thuế nhập khẩu / phí (phải nộp ngay) chưa ước tính theo đơn mua đang mở~~ (xong 10/12 — đơn mua của NCC đã có hoá đơn nhập khẩu, thuế suất
-      lần nhập khẩu gần nhất của mặt hàng; trị giá chưa gồm cước / bảo hiểm ngoài đơn; GTGT hàng NK được khấu trừ về sau chưa trừ vào GTGT ước tính).
+      lần nhập khẩu gần nhất của mặt hàng; trị giá chưa gồm cước / bảo hiểm ngoài đơn; ~~GTGT hàng NK được khấu trừ về sau chưa trừ vào GTGT ước tính~~ — xong 10/12: trừ vào GTGT ước tính kỳ hàng về).
 - [ ] Chỉ làm khi người dùng xác nhận cần: hạn dùng theo lô (C5), chương trình khuyến mại (C6), loại trừ hợp nhất đầy đủ (C7).
 
 - [x] ERP-ADVANCE-141 (09/12/2026): theo dõi tạm ứng theo nhân viên, hạn hoàn ứng, cảnh báo quá hạn (Việc cần làm / email),

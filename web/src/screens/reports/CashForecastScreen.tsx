@@ -146,8 +146,9 @@ export function CashForecastScreen() {
               Thu / chi lấy theo hạn thanh toán của hoá đơn còn nợ (đã trừ tiền đã thu / trả); đơn hàng: ngày giao + số ngày được nợ; nợ vay theo lịch
               trả nợ khế ước (khế ước chưa khai lịch: tiền lãi theo ngày trả lãi, gốc + lãi kỳ cuối vào ngày đáo hạn); thuế theo hạn nộp của số còn nợ (GTGT kỳ chưa khấu trừ đã trừ thuế
               đầu vào); thuế ước tính: kỳ đang mở và kỳ sau = bình quân 3 kỳ đã kết thúc gần nhất trừ số đã ghi nhận, TNDN quý chưa ghi nhận = lợi nhuận
-              quý × thuế suất; đơn mua của nhà cung cấp nước ngoài: thuế nhập khẩu, TTĐB, GTGT hàng nhập khẩu nộp khi hàng về (ngày giao) theo thuế suất lần
-              nhập khẩu gần nhất của mặt hàng; khoản định kỳ theo danh mục;
+              quý × thuế suất, TNDN quý đang mở (đã qua từ 30 ngày) = lợi nhuận từ đầu quý đến ngày xem quy ra cả quý × thuế suất; đơn mua của nhà cung cấp
+              nước ngoài: thuế nhập khẩu, TTĐB, GTGT hàng nhập khẩu nộp khi hàng về (ngày giao) theo thuế suất lần nhập khẩu gần nhất của mặt hàng — GTGT
+              hàng nhập khẩu được trừ vào GTGT ước tính của kỳ hàng về; khoản định kỳ theo danh mục;
               lương: phần còn phải trả của bảng lương + ước tính các tháng sau bằng bảng lương gần nhất (ngày trả lương ở Tuỳ chọn đơn vị).
             </div>
           </>

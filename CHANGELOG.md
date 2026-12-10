@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Dự báo dòng tiền: TNDN quý đang mở, GTGT hàng nhập khẩu được khấu trừ
+- **TNDN quý đang mở** (đã qua từ 30 ngày) ước tính theo lợi nhuận từ đầu quý đến ngày xem quy ra cả quý × thuế suất, thay cho bình quân các quý trước
+  (quý mới đầu dưới 30 ngày vẫn theo bình quân). Diễn giải ghi rõ lợi nhuận đến ngày và số ngày.
+- **GTGT hàng nhập khẩu** dự kiến nộp khi hàng về (đơn mua đang mở) được trừ vào GTGT ước tính của kỳ hàng về — vì là thuế đầu vào được khấu trừ.
+
 ## 2026-12-10 — Định mức nguyên vật liệu theo thời kỳ
 - **Định mức nguyên vật liệu** có ô **Áp dụng từ**: đổi định mức từ một ngày thì định mức đang dùng được giữ lại cho các ngày trước (hiện ở mục "Định mức cũ").
   **Khấu trừ TTĐB nguyên liệu** tính theo định mức có hiệu lực tại ngày bán — đổi định mức không còn làm số các tháng đã khai tính lại khác và báo lệch

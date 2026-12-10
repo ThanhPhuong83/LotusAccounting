@@ -62,10 +62,11 @@ public static class CashForecastEndpoints
                     if (overdue || !d.Overdue)
                         items.Add(new("loan", null, d.Code, d.LenderName, LoanDoc(d), d.Due, d.Principal + d.Interest));
             var warnings = new List<string>();
+            // Thuế khâu nhập khẩu của đơn mua trước: GTGT hàng nhập khẩu nộp khi hàng về được trừ vào GTGT ước tính của kỳ đó.
+            var importVat = orders && (includeTaxes ?? true) && (includeTaxEstimates ?? true)
+                ? await ImportTaxItemsAsync(conn, companyId, asOf, overdue, items, warnings) : [];
             if (includeTaxes ?? true)
-                await TaxItemsAsync(conn, companyId, asOf, horizon, overdue, includeTaxEstimates ?? true, items, warnings);
-            if (orders && (includeTaxes ?? true) && (includeTaxEstimates ?? true))
-                await ImportTaxItemsAsync(conn, companyId, asOf, overdue, items, warnings);
+                await TaxItemsAsync(conn, companyId, asOf, horizon, overdue, includeTaxEstimates ?? true, items, warnings, importVat);
             if (includeRecurring ?? true)
             {
                 // Dapper không ghép tuple quá 7 phần tử → đọc vào record.
@@ -153,8 +154,10 @@ public static class CashForecastEndpoints
     /// (ImportTaxRules.Estimate — thuế suất theo lần nhập khẩu gần nhất của mặt hàng), ngày dự kiến = ngày giao hàng của đơn (không có: ngày đơn).
     /// Mặt hàng chưa nhập khẩu lần nào: không ước tính, cảnh báo. Kind taxe (cột thuế ước tính).
     /// </summary>
-    private static async Task ImportTaxItemsAsync(IDbConnection conn, int companyId, DateTime asOf, bool overdue, List<CashItem> items, List<string> warnings)
+    private static async Task<List<(DateTime Date, decimal Vat)>> ImportTaxItemsAsync(IDbConnection conn, int companyId, DateTime asOf, bool overdue,
+        List<CashItem> items, List<string> warnings)
     {
+        var vats = new List<(DateTime, decimal)>();
         var rows = (await conn.QueryAsync<ImportRest>("""
             select o.id as "OrderId", o.order_no as "OrderNo", coalesce(o.delivery_date, o.order_date)::timestamp as "Due", ol.item_id as "ItemId",
                    greatest(ol.quantity - coalesce(inv.q, 0), 0) as "RestQty",
@@ -185,7 +188,9 @@ public static class CashForecastEndpoints
                 vat > 0 ? $"GTGT hàng NK {Vnd(vat)}" : null }.Where(x => x is not null));
             items.Add(new("taxe", null, "3333", "Ngân sách nhà nước (hải quan)", $"Thuế khâu nhập khẩu đơn mua {o.Key.OrderNo} (ước tính theo lần nhập khẩu trước): {parts}",
                 o.Key.Due, imp + exc + env + vat));
+            if (vat > 0) vats.Add((o.Key.Due < asOf ? asOf : o.Key.Due, vat));
         }
+        return vats;
     }
 
     /// <summary>Kỳ khai đều đặn (không phải "Số dư đầu kỳ", khoản phải nộp ngay theo ngày, quyết toán năm).</summary>
@@ -204,7 +209,7 @@ public static class CashForecastEndpoints
     /// Số nộp trước / nộp thừa chưa gán kỳ trừ vào kỳ ước tính sớm nhất.
     /// </summary>
     private static async Task TaxItemsAsync(IDbConnection conn, int companyId, DateTime asOf, DateTime horizon, bool overdue, bool includeEstimates,
-        List<CashItem> items, List<string> warnings)
+        List<CashItem> items, List<string> warnings, IReadOnlyList<(DateTime Date, decimal Vat)> importVat)
     {
         var s = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
         var status = await TaxPaymentEndpoints.StatusAsync(conn, companyId, asOf, s);
@@ -266,18 +271,29 @@ public static class CashForecastEndpoints
                       and account ~ '^(511|515|521|632|635|641|642|711|811)'
                     group by 1
                     """, new { companyId, asOf })).ToDictionary(x => x.Q, x => x.Profit);
+            // GTGT hàng nhập khẩu dự kiến (nộp khi hàng về) theo kỳ GTGT của ngày hàng về.
+            var credits = k.Kind.Code == "vat"
+                ? importVat.GroupBy(x => TaxPaymentEndpoints.PeriodOf(x.Date, quarterly, false, off).Label).ToDictionary(g => g.Key, g => g.Sum(x => x.Vat))
+                : [];
             var periods = TaxForecast.Periods(d => TaxPaymentEndpoints.PeriodOf(d, quarterly, cit, off), first, asOf, horizon)
                 .Select(p =>
                 {
                     var rec = recorded.GetValueOrDefault(p.Label);
                     var expected = rec;
-                    if (cit && rec <= 0)
+                    decimal? projected = null;
+                    string? projectedBasis = null;
+                    if (cit)
                     {
                         var q = new DateTime(p.End.Year, p.End.Month, 1).AddMonths(-2);
                         // Quý đầu tiên dùng sổ có thể không trọn quý (bắt đầu giữa quý) — vẫn lấy lợi nhuận phần đã ghi sổ.
-                        expected = TaxForecast.CitOf(profit!.GetValueOrDefault(q), s.CitRate);
+                        if (rec <= 0) expected = TaxForecast.CitOf(profit!.GetValueOrDefault(q), s.CitRate);
+                        // Quý đang mở: theo lợi nhuận đến ngày xem quy ra cả quý (đủ 30 ngày).
+                        projected = TaxForecast.CitProjected(profit!.GetValueOrDefault(q), q, p.End, asOf, s.CitRate);
+                        if (projected is not null)
+                            projectedBasis = $"lợi nhuận quý đến {asOf:dd'/'MM} ({Vnd(profit!.GetValueOrDefault(q))}, {(asOf - q).Days + 1}/{(p.End - q).Days + 1} ngày) "
+                                             + $"quy ra cả quý × thuế suất {s.CitRate:0.##}%";
                     }
-                    return new TaxPeriodIn(p.Label, p.End, p.Due, rec, expected);
+                    return new TaxPeriodIn(p.Label, p.End, p.Due, rec, expected, credits.GetValueOrDefault(p.Label), projected, projectedBasis);
                 }).ToList();
             var closedBasis = cit ? $"lợi nhuận quý × thuế suất {s.CitRate:0.##}%" : "số ghi nhận";
             // Đã có số phát sinh ở kỳ đang mở nhưng chưa có kỳ nào kết thúc có phát sinh → không có căn cứ ước tính.
@@ -287,6 +303,7 @@ public static class CashForecastEndpoints
             {
                 var doc = $"{k.Kind.Name} {e.Period.ToLowerInvariant()} — ước tính theo {e.Basis}";
                 if (e.Recorded > 0) doc += $", đã ghi nhận {Vnd(e.Recorded)}";
+                if (e.CreditUsed > 0) doc += $", trừ GTGT hàng nhập khẩu dự kiến khấu trừ {Vnd(e.CreditUsed)}";
                 if (e.AdvanceUsed > 0) doc += $", trừ số đã nộp trước {Vnd(e.AdvanceUsed)}";
                 items.Add(new("taxe", null, k.Kind.PayAccount, "Ngân sách nhà nước", doc, e.Due, e.Amount));
             }

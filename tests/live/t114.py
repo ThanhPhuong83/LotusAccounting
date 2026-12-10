@@ -150,6 +150,16 @@ if step == "run":
     check(imp_items(fc(includeTaxEstimates=False)) == [] and imp_items(fc(includeOrders=False)) == [], "tắt thuế ước tính / đơn hàng: không ước tính")
     check(imp_items(fc(date="2026-05-20", includeOverdue=False)) == [] and len(imp_items(fc(date="2026-05-20"))) == 1, "hàng về đã qua ngày: chỉ vào khi tính khoản quá hạn")
 
+    # GTGT hàng nhập khẩu nộp khi hàng về (10/05) là thuế đầu vào tháng 05 → GTGT tháng 05 ước tính trừ 11.150.000.
+    call("POST", "/vouchers", {"voucher_type": "PK", "voucher_date": "2026-03-28", "description": "Doanh thu T3", "currency": "VND", "exchange_rate": 1, "post": True,
+                               "lines": [{"debit_account": "1111", "credit_account": "5111", "amount": 300_000_000},
+                                         {"debit_account": "1111", "credit_account": "33311", "amount": 30_000_000}]})
+    vat5 = lambda f: next(((i["amount"], i["doc"]) for i in f["items"] if i["kind"] == "taxe" and i["doc"].startswith("Thuế GTGT tháng 05/2026")), None)
+    with_po, without = vat5(fc()), vat5(fc(includeOrders=False))
+    print("   GTGT tháng 05:", without, "→", with_po)
+    check(without and with_po and with_po[0] == without[0] - 11_150_000 and "trừ GTGT hàng nhập khẩu dự kiến khấu trừ 11.150.000" in with_po[1],
+          "GTGT tháng 05 ước tính trừ GTGT hàng nhập khẩu dự kiến khấu trừ 11.150.000")
+
     # Lần nhập khẩu mới hơn đổi thuế suất rượu (NK 15%) → ước tính theo lần gần nhất.
     call("POST", "/trade-vouchers", mh([ln(I["RUOU"], 10, 10, import_rate=15, excise_rate=65)], voucher_date="2026-03-15", customs_date="2026-03-14", customs_no="105123456790"))
     it = imp_items(fc())

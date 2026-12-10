@@ -127,4 +127,36 @@ public class TaxForecastTests
         var r = CashForecast.Build(p, 100, [new("tax", null, "33311", null, "GTGT", D(2026, 12, 10), 5), new("taxe", null, "3334", null, "TNDN", D(2026, 12, 11), 7)])[0];
         Assert.Equal((5m, 7m, -12m, 88m), (r.TaxOut, r.TaxEstOut, r.Net, r.Closing));
     }
+
+    [Fact]
+    public void Projected_open_period_and_import_vat_credit_replace_average()
+    {
+        TaxPeriodIn P((string Label, DateTime End, DateTime Due) p, decimal rec, decimal credit = 0, decimal? proj = null) =>
+            new(p.Label, p.End, p.Due, rec, rec, credit, proj, proj is null ? null : "lợi nhuận đến ngày");
+        var raw = TaxForecast.Periods(Month, D(2026, 9, 1), D(2026, 12, 9), D(2027, 2, 28)).ToList();
+        var periods = raw.Select(p => p.Label switch
+        {
+            "Tháng 09/2026" or "Tháng 10/2026" or "Tháng 11/2026" => P(p, 100),
+            "Tháng 12/2026" => P(p, 40, proj: 150),             // kỳ đang mở: theo số dự tính 150 thay bình quân 100
+            "Tháng 01/2027" => P(p, 0, credit: 30),             // GTGT hàng NK dự kiến khấu trừ 30
+            _ => P(p, 0, credit: 500),                          // được trừ nhiều hơn số ước tính → 0
+        }).ToList();
+        var e = TaxForecast.Estimate(periods, D(2026, 12, 9), D(2027, 3, 31), 0, "số ghi nhận");
+        Assert.Equal(["Tháng 12/2026", "Tháng 01/2027"], e.Select(x => x.Period));
+        Assert.Equal((110m, "lợi nhuận đến ngày", 0m), (e[0].Amount, e[0].Basis, e[0].CreditUsed));
+        Assert.Equal((70m, 30m), (e[1].Amount, e[1].CreditUsed));
+        // Kỳ đã kết thúc: không dùng số dự tính / số được trừ.
+        var closed = TaxForecast.Estimate([new("Tháng 11/2026", D(2026, 11, 30), D(2026, 12, 20), 0, 80, 50, 999, "x")], D(2026, 12, 9), D(2027, 1, 31), 0, "ghi");
+        Assert.Equal((80m, "ghi", 0m), (closed[0].Amount, closed[0].Basis, closed[0].CreditUsed));
+    }
+
+    [Fact]
+    public void Open_quarter_cit_is_projected_from_profit_to_date_after_thirty_days()
+    {
+        // Quý 4/2026 (92 ngày), xem 15/11 (46 ngày đã qua): lợi nhuận 100 tr → cả quý 200 tr × 20% = 40 tr.
+        Assert.Equal(40_000_000, TaxForecast.CitProjected(100_000_000, D(2026, 10, 1), D(2026, 12, 31), D(2026, 11, 15), 20));
+        Assert.Null(TaxForecast.CitProjected(100_000_000, D(2026, 10, 1), D(2026, 12, 31), D(2026, 10, 29), 20));   // mới 29 ngày
+        Assert.Null(TaxForecast.CitProjected(100_000_000, D(2027, 1, 1), D(2027, 3, 31), D(2026, 11, 15), 20));     // quý sau
+        Assert.Equal(0, TaxForecast.CitProjected(-5_000_000, D(2026, 10, 1), D(2026, 12, 31), D(2026, 11, 15), 20));  // lỗ → 0
+    }
 }

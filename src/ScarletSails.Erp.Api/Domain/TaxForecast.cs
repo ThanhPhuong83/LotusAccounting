@@ -12,11 +12,15 @@ public sealed record VatNet(string Period, decimal Deduction, decimal Net, decim
 /// <summary>
 /// Một kỳ khai thuế đều đặn (tháng / quý) để ước tính: số đã ghi nhận trên sổ; Expected = số cả kỳ của kỳ đã kết thúc
 /// (TNDN quý chưa ghi nhận: lợi nhuận quý × thuế suất; loại khác: bằng số ghi nhận).
+/// Kỳ đang mở / kỳ sau: Projected (có) thay cho bình quân — vd TNDN quý đang mở theo lợi nhuận đến ngày xem; Credit = số dự kiến được trừ thêm
+/// (GTGT hàng nhập khẩu nộp khi hàng về trong kỳ → thuế đầu vào được khấu trừ).
 /// </summary>
-public sealed record TaxPeriodIn(string Period, DateTime End, DateTime Due, decimal Recorded, decimal Expected);
+public sealed record TaxPeriodIn(string Period, DateTime End, DateTime Due, decimal Recorded, decimal Expected, decimal Credit = 0,
+    decimal? Projected = null, string? ProjectedBasis = null);
 
-/// <summary>Phần thuế ước tính thêm của một kỳ: Amount = số cả kỳ ước tính − số đã ghi nhận − số đã nộp trước (AdvanceUsed).</summary>
-public sealed record TaxEstimate(string Period, DateTime End, DateTime Due, decimal Amount, decimal Recorded, decimal AdvanceUsed, string Basis);
+/// <summary>Phần thuế ước tính thêm của một kỳ: Amount = số cả kỳ ước tính − số dự kiến được trừ (CreditUsed) − số đã ghi nhận − số đã nộp trước (AdvanceUsed).</summary>
+public sealed record TaxEstimate(string Period, DateTime End, DateTime Due, decimal Amount, decimal Recorded, decimal AdvanceUsed, string Basis,
+    decimal CreditUsed = 0);
 
 /// <summary>Dự báo thuế phải nộp cho dự báo dòng tiền: trừ thuế GTGT đầu vào chưa khấu trừ, ước tính các kỳ chưa phát sinh đủ.</summary>
 public static class TaxForecast
@@ -68,13 +72,16 @@ public static class TaxForecast
             decimal full;
             string basis;
             if (p.End.Date < asOf.Date) (full, basis) = (p.Expected, closedBasis);
+            else if (p.Projected is decimal pj) (full, basis) = (Math.Max(0, pj), p.ProjectedBasis ?? "");
             else if (avg is decimal a) (full, basis) = (a, avgBasis);
             else continue;
+            var credit = p.End.Date < asOf.Date ? 0 : Math.Min(Math.Max(0, p.Credit), full);
+            full -= credit;
             var extra = Math.Max(0, full - Math.Max(0, p.Recorded));
             var use = Math.Min(left, extra);
             left -= use;
             extra -= use;
-            if (extra > 0) list.Add(new(p.Period, p.End, p.Due, extra, Math.Max(0, p.Recorded), use, basis));
+            if (extra > 0) list.Add(new(p.Period, p.End, p.Due, extra, Math.Max(0, p.Recorded), use, basis, credit));
         }
         return list;
     }
@@ -109,6 +116,22 @@ public static class TaxForecast
     }
 
     /// <summary>TNDN tạm tính của một quý: lợi nhuận kế toán dương × thuế suất (%), làm tròn đồng.</summary>
+    /// <summary>Số ngày tối thiểu đã qua của quý đang mở để ước tính TNDN theo lợi nhuận đến ngày xem (ít hơn: dùng bình quân các quý trước).</summary>
+    public const int CitProjectMinDays = 30;
+
+    /// <summary>
+    /// TNDN quý đang mở theo lợi nhuận từ đầu quý đến ngày xem quy ra cả quý (× số ngày quý / số ngày đã qua) × thuế suất; null khi quý mới qua dưới
+    /// <see cref="CitProjectMinDays"/> ngày hoặc ngày xem ngoài quý.
+    /// </summary>
+    public static decimal? CitProjected(decimal profitToDate, DateTime quarterStart, DateTime quarterEnd, DateTime asOf, decimal ratePercent)
+    {
+        if (asOf.Date < quarterStart.Date || asOf.Date > quarterEnd.Date) return null;
+        var elapsed = (asOf.Date - quarterStart.Date).Days + 1;
+        if (elapsed < CitProjectMinDays) return null;
+        var total = (quarterEnd.Date - quarterStart.Date).Days + 1;
+        return CitOf(profitToDate * total / elapsed, ratePercent);
+    }
+
     public static decimal CitOf(decimal profit, decimal ratePercent) =>
         decimal.Round(Math.Max(0, profit) * ratePercent / 100m, 0, MidpointRounding.AwayFromZero);
 

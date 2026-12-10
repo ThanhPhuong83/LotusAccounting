@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Dự báo dòng tiền: TNDN quý đang mở theo lợi nhuận đến ngày, trừ GTGT hàng NK (C4 còn)
+- `Domain/TaxForecast.cs`: `TaxPeriodIn` thêm `Credit`, `Projected`, `ProjectedBasis`; `Estimate` — kỳ đang mở / kỳ sau dùng `Projected` (có) thay bình quân, trừ
+  `Credit` (không âm), `TaxEstimate.CreditUsed`; `CitProjected` (quý đang mở, ≥ `CitProjectMinDays` 30 ngày: lợi nhuận × số ngày quý / số ngày đã qua × thuế suất).
+- `CashForecastEndpoints`: thuế khâu nhập khẩu tính trước, trả GTGT hàng NK theo ngày hàng về → `TaxItemsAsync(..., importVat)` gom theo kỳ GTGT làm `Credit`;
+  TNDN quý đang mở `Projected` + diễn giải "lợi nhuận quý đến dd/MM (…, n/N ngày) quy ra cả quý". Web: giải thích.
+- Kiểm thử: `dotnet test` 535/535 (+2 `TaxForecastTests`); `npx tsc -b` sạch; live `tests/live/t114.py` thêm bước GTGT tháng 05 trừ 11.150.000 đạt;
+  `tests/live/t096.py` sửa số kỳ vọng (15/09 có TNDN quý 3 theo lợi nhuận đến ngày 23.896.104; 09/12 TNDN quý 4 68.342.857 thay 20 tr theo quý 3; thêm
+  20/10 dưới 30 ngày vẫn theo quý 3) và `tests/live/t046.py` (TNDN quý 1 29.633.096 hạn 30/04) đạt; hồi quy t050–t052, t093 đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Định mức nguyên vật liệu theo thời kỳ (A3 còn, 085)
 - `Sql/085_bom_history.sql`: `item_boms.valid_from`, bảng `item_bom_history` (định mức cũ, valid_from / valid_to).
 - `CostingExtraEndpoints`: `PUT /boms/{id}` nhận `valid_from` — `BomPeriodRules.Plan` (trống / trùng ngày bắt đầu = sửa định mức đang dùng, giữ ngày bắt đầu;

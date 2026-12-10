@@ -92,9 +92,11 @@ if step == "run":
     pk("2026-09-12", [("632", "1111", 200_000_000), ("1331", "1111", 10_000_000)], "Mua hang T9")
     pk("2026-09-25", [("3341", "3335", 2_000_000)], "TNCN T9")
 
-    # 15/09: tháng 01–08 chỉ có góp vốn (chưa phát sinh thuế) → chưa có lịch sử; GTGT tháng 09 đã có số → cảnh báo; TNDN chưa ghi nhận → không.
+    # 15/09: tháng 01–08 chỉ có góp vốn (chưa phát sinh thuế) → chưa có lịch sử; GTGT tháng 09 đã có số → cảnh báo.
+    # TNDN quý 3 đang mở đã qua 77 / 92 ngày → ước tính theo lợi nhuận đến ngày xem 100 tr quy ra cả quý × 20% = 23,896,104.
     f = fc("2026-09-15", 2)
-    check(not taxes(f, "taxe") and any(w.startswith("Thuế GTGT: chưa có kỳ khai nào đã kết thúc có phát sinh") for w in f["warnings"])
+    check(taxes(f, "taxe") == {"Thuế TNDN quý 3/2026 — ước tính theo lợi nhuận quý đến 15/09 (100.000.000, 77/92 ngày) quy ra cả quý × thuế suất 20%":
+                                (23896104, "2026-10-30", False)} and any(w.startswith("Thuế GTGT: chưa có kỳ khai nào đã kết thúc có phát sinh") for w in f["warnings"])
           and not any(w.startswith("Thuế TNDN") or w.startswith("Thuế TNCN") for w in f["warnings"]), f"15/09: chưa có lịch sử → cảnh báo GTGT ({f['warnings']})")
 
     check(offset(9) is not None, "khấu trừ thuế GTGT tháng 09 (KT)")
@@ -144,12 +146,12 @@ if step == "run":
         "Thuế GTGT tháng 01/2027 — ước tính theo bình quân tháng 09/2026 – tháng 11/2026": (22_666_667, "2027-02-22", False),
         "Thuế TNCN tháng 12/2026 — ước tính theo bình quân tháng 09/2026 – tháng 11/2026, trừ số đã nộp trước 1.000.000": (2_000_000, "2027-01-20", False),
         "Thuế TNCN tháng 01/2027 — ước tính theo bình quân tháng 09/2026 – tháng 11/2026": (3_000_000, "2027-02-22", False),
-        "Thuế TNDN quý 4/2026 — ước tính theo số quý 3/2026": (20_000_000, "2027-02-01", False)},
+        "Thuế TNDN quý 4/2026 — ước tính theo lợi nhuận quý đến 09/12 (260.000.000, 70/92 ngày) quy ra cả quý × thuế suất 20%": (68342857, "2027-02-01", False)},
         "ước tính: GTGT bình quân (20 + 24 + 24) / 3 = 22.666.667 (tháng 12 trừ 11 tr đã ghi nhận), TNCN bình quân 3 tr (tháng 12 trừ 1 tr nộp thừa), "
-        "TNDN quý 4 theo quý 3 = 20 tr hạn 01/02/2027 (30/01 thứ Bảy); tháng 02 hạn 20/03 ngoài khoảng")
+        "TNDN quý 4 theo lợi nhuận quý 4 đến 09/12 quy ra cả quý, hạn 01/02/2027 (30/01 thứ Bảy); tháng 02 hạn 20/03 ngoài khoảng")
     p = f["periods"]
-    check([x["tax_out"] for x in p] == [24_000_000, 11_000_000, 0] and [x["tax_est_out"] for x in p] == [0, 13_666_667, 45_666_667],
-          f"theo kỳ: còn nợ 24 tr / 11 tr / 0; ước tính 0 / 13.666.667 / 45.666.667 ({[x['tax_est_out'] for x in p]})")
+    check([x["tax_out"] for x in p] == [24_000_000, 11_000_000, 0] and [x["tax_est_out"] for x in p] == [0, 13_666_667, 25_666_667 + 68342857],
+          f"theo kỳ: còn nợ 24 tr / 11 tr / 0; ước tính 0 / 13.666.667 / 25.666.667 + TNDN quý 4 ({[x['tax_est_out'] for x in p]})")
     check(all(x["net"] == x["ar_in"] + x["so_in"] + x["rec_in"] - x["ap_out"] - x["po_out"] - x["loan_out"] - x["tax_out"] - x["tax_est_out"]
                          - x["rec_out"] - x["pay_out"] for x in p) and p[1]["opening"] == p[0]["closing"], "tồn cuối kỳ trừ cả thuế ước tính")
     check(not any("chưa có kỳ khai nào" in w for w in f["warnings"]), "đủ lịch sử (bỏ tháng 01–08, quý 1–2 chưa phát sinh) → không cảnh báo")
@@ -157,7 +159,7 @@ if step == "run":
     # Tắt ước tính: chỉ còn số đã ghi nhận; tắt thuế: không có thuế.
     f2 = fc("2026-12-09", includeTaxEstimates=False)
     check(not taxes(f2, "taxe") and sum(x["tax_est_out"] for x in f2["periods"]) == 0 and len(taxes(f2, "tax")) == 2
-          and f2["periods"][2]["closing"] - f["periods"][2]["closing"] == 59_333_334, "tắt thuế kỳ tới: tồn cuối cao hơn đúng 59.333.334 ước tính")
+          and f2["periods"][2]["closing"] - f["periods"][2]["closing"] == 39_333_334 + 68342857, "tắt thuế kỳ tới: tồn cuối cao hơn đúng số ước tính")
     f3 = fc("2026-12-09", includeTaxes=False)
     check(not taxes(f3, "tax") and not taxes(f3, "taxe"), "tắt thuế: không có khoản thuế")
 
@@ -175,8 +177,12 @@ if step == "run":
           "10/10: TNDN quý 3 đã ghi nhận 18 tr → khoản còn nợ, không ước tính")
     f = fc("2026-12-09")
     t, te = taxes(f, "tax"), taxes(f, "taxe")
-    check(t.get("Thuế TNDN quý 3/2026") == (18_000_000, "2026-10-30", True) and te.get("Thuế TNDN quý 4/2026 — ước tính theo số quý 3/2026") == (18_000_000, "2027-02-01", False),
-          "09/12: TNDN quý 3 quá hạn 18 tr; quý 4 ước tính theo số ghi nhận quý 3 = 18 tr")
+    q4doc = "Thuế TNDN quý 4/2026 — ước tính theo lợi nhuận quý đến 09/12 (260.000.000, 70/92 ngày) quy ra cả quý × thuế suất 20%"
+    check(t.get("Thuế TNDN quý 3/2026") == (18_000_000, "2026-10-30", True) and te.get(q4doc) == (68342857, "2027-02-01", False),
+          "09/12: TNDN quý 3 quá hạn 18 tr; quý 4 vẫn theo lợi nhuận quý 4 đến ngày xem")
+    # Xem 20/10 (quý 4 mới qua 20 ngày < 30): quý 4 vẫn lấy theo số quý 3 đã ghi nhận.
+    te = taxes(fc("2026-10-20", 5), "taxe")
+    check(te.get("Thuế TNDN quý 4/2026 — ước tính theo số quý 3/2026") == (18_000_000, "2027-02-01", False), f"20/10: quý 4 mới 20 ngày → theo số quý 3 ({te})")
     print("XONG")
 
 elif step == "clean":
