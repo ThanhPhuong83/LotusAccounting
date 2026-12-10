@@ -15,6 +15,8 @@
     <!-- GHIM CỨNG 6.2.4: bản MIT cuối cùng. Từ 6.5.0 PDFsharp/MigraDoc chuyển sang AGPL-3.0 (buộc công bố mã nguồn
          khi cung cấp qua mạng) — KHÔNG nâng phiên bản nếu chưa mua giấy phép thương mại. -->
     <PackageReference Include="PDFsharp-MigraDoc" Version="[6.2.4]" />
+    <!-- PdfPig (Apache 2.0): chỉ ĐỌC chữ trong PDF (ghép bản thể hiện hoá đơn với XML trong gói hoá đơn mua). Cùng phiên bản với dự án test. -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
   <ItemGroup>
     <!-- Migration SQL nhúng vào dll; Migrator chạy theo thứ tự tên tệp khi API khởi động. -->

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Gói hoá đơn mua: ghép PDF theo nội dung
+- **Nhập hoá đơn mua từ tệp XML**: PDF tên không nói lên hoá đơn nào (ảnh máy quét "scan_0001.pdf", "IMG_…") giờ được ghép tự động nếu trong PDF đọc được
+  mã số thuế người bán, ký hiệu và số hoá đơn khớp với một hoá đơn XML trong gói. Tệp ghép kiểu này có nhãn **theo nội dung** để soát lại; PDF ảnh quét không có
+  lớp chữ vẫn để người dùng tự chọn hoá đơn.
+
 ## 2026-12-10 — Tệp đính kèm cho đề nghị thu / chi, hạn mức dung lượng tệp
 - **Đề nghị thu chi** đính kèm được hoá đơn, báo giá, bảng kê (cột **Tệp** ở danh sách, khung tệp trong form) để người duyệt xem trước khi duyệt. Đề nghị đã gửi
   duyệt / đã duyệt thì bộ tệp chỉ xem; bị từ chối thì thêm / xoá tệp lại được.

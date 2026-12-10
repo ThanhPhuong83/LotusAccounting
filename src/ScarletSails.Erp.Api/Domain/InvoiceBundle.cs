@@ -17,6 +17,12 @@ public sealed record BundleSkip(string Path, string Reason);
 /// <summary>XML hoá đơn đã đọc: dùng để ghép với tệp PDF.</summary>
 public sealed record BundleXml(string Path, string? Series, string? Number, string? SellerTaxCode);
 
+/// <summary>Kết quả ghép: tệp theo từng XML, tệp chưa ghép; ByContent = các tệp ghép nhờ đọc chữ trong PDF (để người dùng soát lại).</summary>
+public sealed record BundlePairing(Dictionary<string, List<string>> ByXml, List<string> Unmatched)
+{
+    public HashSet<string> ByContent { get; init; } = [];
+}
+
 /// <summary>
 /// Gói hoá đơn mua vào: giải nén ZIP (cả ZIP lồng trong ZIP — nhà cung cấp gửi mỗi hoá đơn một ZIP, kế toán gom lại), chặn ZIP bom
 /// (giới hạn số tệp, tổng dung lượng thực giải nén, độ sâu, không tin kích thước khai trong ZIP), bỏ tệp rác hệ điều hành;
@@ -183,14 +189,50 @@ public static class InvoiceBundle
     }
 
     /// <summary>
+    /// Ghép theo chữ đọc được trong PDF (bản thể hiện hoá đơn điện tử luôn in ký hiệu, số hoá đơn, MST người bán): XML khớp khi chữ có đủ
+    /// (a) MST người bán (mọi phần của MST chi nhánh "0100000001-001"), (b) ký hiệu (cho phép số đầu "1C26TAA" ↔ "C26TAA"), (c) số hoá đơn — dạng đệm 0 /
+    /// từ 4 chữ số trở lên đứng riêng, hoặc số ngắn đứng ngay sau nhãn "Số" / "No". XML thiếu MST hoặc ký hiệu thì không ghép theo nội dung.
+    /// </summary>
+    public static List<BundleXml> ByContent(string? text, IEnumerable<BundleXml> xmls)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return [];
+        var up = text.ToUpperInvariant();
+        var tokens = Regex.Split(up, "[^0-9A-Z]+").Where(t => t.Length > 0).ToHashSet();
+        var digitTokens = tokens.Where(t => t.All(char.IsAsciiDigit)).ToList();
+        bool NumberIn(string no)
+        {
+            var n = TrimZeros(no);
+            if (digitTokens.Any(t => TrimZeros(t) == n && t.Length >= 4)) return true;
+            // Số ngắn không đệm (vd "Số: 5"): chỉ nhận khi đứng ngay sau nhãn số hoá đơn — tránh nhầm với số lượng / ngày.
+            return Regex.IsMatch(up, @"(?<![\p{L}\p{N}])(SỐ|NO)(\s+HO[ÁÀ]\s*Đ[ƠO]N|\s+H[ÓO]A\s*Đ[ƠO]N|\s+HĐ)?\.?(\s*\(NO\.?\))?\s*[:.]?\s*0*"
+                + Regex.Escape(n) + "(?![0-9])");
+        }
+        // MST in từng ô ("0 1 0 0 …"): so thêm trên chữ đã bỏ khoảng trắng / gạch.
+        var compact = Regex.Replace(up, @"[\s\-]+", "");
+        bool TaxIn(string mst)
+        {
+            var m = mst.ToUpperInvariant();
+            return m.Split('-', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).All(tokens.Contains)
+                || Regex.Replace(m, @"[\s\-]+", "") is { Length: >= 10 } c && compact.Contains(c, StringComparison.Ordinal);
+        }
+        return xmls.Where(x =>
+            x.Number is { Length: > 0 } no && x.Series is { Length: > 0 } sr && x.SellerTaxCode is { Length: > 0 } mst
+            && TaxIn(mst)
+            && tokens.Any(t => t.EndsWith(sr.ToUpperInvariant(), StringComparison.Ordinal))
+            && NumberIn(no)).ToList();
+    }
+
+    /// <summary>
     /// Ghép từng PDF với một XML hoá đơn, theo thứ tự: (1) cùng thư mục, cùng tên; (2) cùng tên ở thư mục khác (gói tách thư mục xml/ và pdf/);
     /// (3) số hoá đơn trong tên PDF, xét các XML cùng thư mục; (4) thư mục / ZIP chỉ có một XML → PDF trong đó thuộc hoá đơn ấy;
-    /// (5) số hoá đơn trong tên PDF, xét cả gói. Chỉ ghép khi đúng một hoá đơn khớp; còn lại để người dùng tự chọn.
+    /// (5) số hoá đơn trong tên PDF, xét cả gói; (6) chữ trong PDF (textOf — chỉ đọc khi 1–5 không ghép được) có MST người bán + ký hiệu + số hoá đơn.
+    /// Chỉ ghép khi đúng một hoá đơn khớp; còn lại để người dùng tự chọn.
     /// </summary>
-    public static (Dictionary<string, List<string>> ByXml, List<string> Unmatched) Pair(IReadOnlyList<BundleXml> xmls, IReadOnlyList<string> pdfs)
+    public static BundlePairing Pair(IReadOnlyList<BundleXml> xmls, IReadOnlyList<string> pdfs, Func<string, string?>? textOf = null)
     {
         var byXml = xmls.ToDictionary(x => x.Path, _ => new List<string>());
         var unmatched = new List<string>();
+        var byContent = new HashSet<string>();
         foreach (var pdf in pdfs)
         {
             var dir = Dir(pdf);
@@ -202,9 +244,14 @@ public static class InvoiceBundle
             else if (ByNumber(pdf, sameDir) is [var c]) hit = c;
             else if (sameDir is [var d]) hit = d;
             else if (ByNumber(pdf, xmls) is [var e]) hit = e;
+            else if (textOf is not null && xmls.Count > 0 && ByContent(textOf(pdf), xmls) is [var f])
+            {
+                hit = f;
+                byContent.Add(pdf);
+            }
             if (hit is null) unmatched.Add(pdf);
             else byXml[hit.Path].Add(pdf);
         }
-        return (byXml, unmatched);
+        return new BundlePairing(byXml, unmatched) { ByContent = byContent };
     }
 }

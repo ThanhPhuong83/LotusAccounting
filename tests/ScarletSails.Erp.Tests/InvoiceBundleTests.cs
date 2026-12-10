@@ -141,4 +141,74 @@ public class InvoiceBundleTests
         Assert.Equal(2, by["hd.xml"].Count);
         Assert.Empty(un);
     }
+
+    // ------------------------------------------------------------------ ghép theo chữ trong PDF
+
+    private const string Shown = """
+        HÓA ĐƠN GIÁ TRỊ GIA TĂNG (VAT INVOICE)
+        Ký hiệu (Serial): 1C26TAA Số (No.): 00000088
+        Ngày 05 tháng 03 năm 2026
+        Đơn vị bán hàng: CÔNG TY A  Mã số thuế: 0101234567
+        Đơn vị mua hàng: CÔNG TY B  Mã số thuế: 0109999999
+        1 Hàng hoá 5 cái 120.000 600.000
+        """;
+
+    [Fact]
+    public void ByContent_needs_tax_code_series_and_number()
+    {
+        var a = X("a.xml", "88", "C26TAA", "0101234567");
+        Assert.Equal([a], InvoiceBundle.ByContent(Shown, [a]));
+        Assert.Empty(InvoiceBundle.ByContent(Shown, [X("b.xml", "88", "C26TBB", "0101234567")]));   // ký hiệu khác
+        Assert.Empty(InvoiceBundle.ByContent(Shown, [X("c.xml", "88", "C26TAA", "0300000001")]));   // người bán khác
+        Assert.Empty(InvoiceBundle.ByContent(Shown, [X("d.xml", "89", "C26TAA", "0101234567")]));   // số khác
+        // Số ngắn chỉ ở dạng số lượng / đơn giá ("5 cái") không tính là số hoá đơn.
+        Assert.Empty(InvoiceBundle.ByContent(Shown, [X("e.xml", "5", "C26TAA", "0101234567")]));
+        Assert.Empty(InvoiceBundle.ByContent(Shown, [new BundleXml("f.xml", null, "88", "0101234567")]));   // XML thiếu ký hiệu
+        Assert.Empty(InvoiceBundle.ByContent(null, [a]));
+    }
+
+    [Fact]
+    public void ByContent_reads_short_numbers_after_the_label_and_boxed_tax_codes()
+    {
+        const string text = "Ký hiệu: C26TAB  Số: 7  Ngày 01/03/2026  MST người bán: 0 3 0 0 0 0 0 0 0 1 - 0 0 1  Số lượng 12";
+        var x = X("x.xml", "7", "C26TAB", "0300000001-001");
+        Assert.Equal([x], InvoiceBundle.ByContent(text, [x]));
+        Assert.Empty(InvoiceBundle.ByContent(text, [X("y.xml", "12", "C26TAB", "0300000001-001")]));
+        Assert.Single(InvoiceBundle.ByContent("Invoice No.: 7 Serial C26TAB Tax code 0300000001 001", [x]));
+    }
+
+    [Fact]
+    public void Pair_reads_pdf_text_only_for_files_names_cannot_place()
+    {
+        var xmls = new[] { X("g.zip/hd/a.xml", "88", "C26TAA", "0101234567"), X("g.zip/hd/b.xml", "120", "C26TCC", "0300000001") };
+        var read = new List<string>();
+        string? TextOf(string path)
+        {
+            read.Add(path);
+            return path.EndsWith("scan1.pdf") ? Shown : path.EndsWith("scan2.pdf") ? "ảnh quét không có chữ" : null;
+        }
+        var p = InvoiceBundle.Pair(xmls, ["g.zip/pdf/scan1.pdf", "g.zip/pdf/scan2.pdf", "g.zip/pdf/HD_120.pdf"], TextOf);
+        Assert.Equal(["g.zip/pdf/scan1.pdf"], p.ByXml["g.zip/hd/a.xml"]);
+        Assert.Equal(["g.zip/pdf/HD_120.pdf"], p.ByXml["g.zip/hd/b.xml"]);
+        Assert.Equal(["g.zip/pdf/scan2.pdf"], p.Unmatched);
+        Assert.Equal(["g.zip/pdf/scan1.pdf"], p.ByContent);
+        Assert.DoesNotContain("g.zip/pdf/HD_120.pdf", read);   // ghép được theo tên thì không đọc PDF
+    }
+
+    [Fact]
+    public void PdfText_reads_rendered_vietnamese_text_and_ignores_garbage()
+    {
+        var doc = Pdf.NewDocument("hd");
+        var sec = Pdf.AddPage(doc, false);
+        sec.AddParagraph("HÓA ĐƠN GIÁ TRỊ GIA TĂNG");
+        sec.AddParagraph("Ký hiệu (Serial): 1C26TAA Số (No.): 00000088");
+        sec.AddParagraph("Mã số thuế: 0101234567");
+        var text = PdfText.Read(Pdf.Render(doc));
+        Assert.NotNull(text);
+        Assert.Contains("1C26TAA", text);
+        Assert.Contains("00000088", text);
+        Assert.Equal([X("a.xml", "88", "C26TAA", "0101234567")], InvoiceBundle.ByContent(text, [X("a.xml", "88", "C26TAA", "0101234567")]));
+        Assert.Null(PdfText.Read("%PDF-1.4 hỏng"u8.ToArray()));
+        Assert.Null(PdfText.Read([]));
+    }
 }

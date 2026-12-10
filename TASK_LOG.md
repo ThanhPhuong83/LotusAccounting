@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Gói hoá đơn mua: ghép PDF với XML theo chữ trong PDF (C3 còn)
+- API thêm gói `PdfPig` 0.1.16 (Apache 2.0, chỉ đọc PDF; cùng phiên bản dự án test). `Infrastructure/PdfText.Read`: chữ 2 trang đầu, tối đa 20.000 ký tự,
+  PDF hỏng / mật khẩu / ảnh quét → null.
+- `Domain/InvoiceBundle.cs`: `ByContent(text, xmls)` — XML khớp khi chữ PDF có đủ MST người bán (cả MST chi nhánh, MST in từng ô), ký hiệu (cho phép số đầu
+  "1C26TAA"), số hoá đơn (dạng đệm 0 / ≥ 4 chữ số đứng riêng, hoặc số ngắn ngay sau nhãn "Số" / "No" — không nhầm với số lượng); `Pair` thêm bước (6) đọc chữ
+  PDF chỉ khi tên / thư mục không ghép được, trả `BundlePairing` (+ `ByContent`).
+- `/purchase-xml/parse-batch`: đọc tối đa 200 PDF / 20 giây mỗi lần tải; tệp ghép theo nội dung có `by_content`. Web: nhãn "theo nội dung" trên tệp, thông báo
+  số tệp ghép theo nội dung (nên soát lại), hướng dẫn.
+- Kiểm thử: `dotnet test` 510/510 (+4 `InvoiceBundleTests`: đủ ba điều kiện, số ngắn sau nhãn + MST từng ô, chỉ đọc PDF khi tên không đủ, đọc chữ PDF thật dựng
+  bằng MigraDoc + PDF hỏng); `npx tsc -b` sạch; live `tests/live/t105.py` mới (thư mục 3 hoá đơn + PDF tên máy quét: 2 ghép theo nội dung, người bán khác / ký
+  hiệu khác / thiếu thông tin / không có chữ → chưa ghép, lập hoá đơn đính kèm đúng byte, tải rời) đạt; hồi quy t089, t056 đạt; ảnh
+  `tests/live/ui/erp-106-shot.js` đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Tệp đính kèm cho đề nghị thu / chi, hạn mức dung lượng tệp theo đơn vị (C1 còn, 080)
 - CSDL `080_cash_request_files_quota.sql`: `attachments.cash_request_id` (cascade) + ràng buộc `attachments_one_owner` thêm cột mới + chỉ mục;
   `company_settings.attachment_quota_mb` (MB, null = không giới hạn).

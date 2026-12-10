@@ -28,7 +28,11 @@ type Parsed = {
   lines: XLine[]; warnings: string[];
 };
 /** Tệp máy chủ đang giữ tạm (token) chờ đính kèm vào hoá đơn mua. */
-type Staged = { token: string; name: string; path: string; size: number; content_type: string; preview: Attachment['preview'] };
+type Staged = {
+  token: string; name: string; path: string; size: number; content_type: string; preview: Attachment['preview'];
+  /** Ghép nhờ đọc chữ trong PDF (MST người bán + ký hiệu + số hoá đơn) — tên tệp không đủ để ghép, nên soát lại. */
+  by_content?: boolean;
+};
 type Batch = {
   invoices: { file: string; attachments: Staged[]; data: Parsed }[];
   unmatched: Staged[];
@@ -154,8 +158,9 @@ export function PurchaseXmlScreen() {
     setProblems((p) => [...found, ...p]);
     if (fileRef.current) fileRef.current.value = '';
     const pdfs = added.reduce((s, c) => s + c.files.filter((f) => extOf(f.name) === 'pdf').length, 0);
+    const byText = added.reduce((s, c) => s + c.files.filter((f) => f.by_content).length, 0);
     toast(
-      `Đọc được ${read} hoá đơn${pdfs ? `, ghép ${pdfs} tệp PDF` : ''}` +
+      `Đọc được ${read} hoá đơn${pdfs ? `, ghép ${pdfs} tệp PDF${byText ? ` (${byText} theo nội dung PDF — nên soát lại)` : ''}` : ''}` +
         (looseAdd.length ? `; ${looseAdd.length} PDF chưa gắn hoá đơn` : '') +
         (found.length ? `; ${found.length} tệp bỏ qua / có vấn đề` : '') + '.',
       found.length || looseAdd.length ? 'warn' : 'ok',
@@ -245,7 +250,7 @@ export function PurchaseXmlScreen() {
             Chọn hoặc <b>kéo thả</b> vào đây các tệp hoá đơn nhà cung cấp gửi: tệp <b>XML</b> hoá đơn điện tử, kèm bản <b>PDF</b> nếu có, hoặc cả gói <b>ZIP</b>{' '}
             (tải từ email / cổng tra cứu hoá đơn — ZIP trong ZIP, chia thư mục đều được). Phần mềm đọc người bán, số hoá đơn, từng dòng hàng, thuế suất, tự nhận nhà cung cấp
             theo mã số thuế (chưa có thì tạo mới), ghép mặt hàng theo lần nhập trước / mã hàng / tên hàng, báo hoá đơn đã nhập, rồi lập hoá đơn mua.
-            <br />Tệp XML gốc và PDF cùng hoá đơn (cùng tên, có số hoá đơn trong tên, hoặc cùng thư mục) tự <b>đính kèm vào chứng từ</b>; PDF chưa rõ thuộc hoá đơn nào thì bạn chọn.
+            <br />Tệp XML gốc và PDF cùng hoá đơn (cùng tên, có số hoá đơn trong tên, cùng thư mục, hoặc trong PDF có MST người bán + ký hiệu + số hoá đơn) tự <b>đính kèm vào chứng từ</b>; PDF chưa rõ thuộc hoá đơn nào thì bạn chọn.
           </div>
         )}
         {problems.length > 0 && (
@@ -309,13 +314,15 @@ export function PurchaseXmlScreen() {
                 {c.files.length > 0 && (
                   <ul className="att-list">
                     {c.files.map((f, k) => (
-                      <li key={f.token} className={'att-chip' + (c.done ? ' is-done' : '')} title={f.path}>
+                      <li key={f.token} className={'att-chip' + (c.done ? ' is-done' : '')}
+                        title={f.by_content ? `${f.path} — ghép theo nội dung PDF (MST người bán, ký hiệu, số hoá đơn đọc được trong tệp)` : f.path}>
                         {c.done ? (
                           <span className="att-name"><TypeIcon name={f.name} /> <span>{f.name}</span></span>
                         ) : (
                           <button type="button" className="att-name" onClick={() => setView({ files: c.files, index: k })}><TypeIcon name={f.name} /> <span>{f.name}</span></button>
                         )}
                         <span className="att-size">{fmtSize(f.size)}</span>
+                        {f.by_content && <span className="badge" title="Tên tệp không đủ để ghép: đã đọc chữ trong PDF">theo nội dung</span>}
                         {!c.done && (
                           <button type="button" className="icon-btn" title="Bỏ khỏi hoá đơn này" aria-label={`Bỏ ${f.name} khỏi hoá đơn`} onClick={() => detach(i, f.token)}>
                             <X size={13} />

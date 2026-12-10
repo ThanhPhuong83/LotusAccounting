@@ -20,6 +20,9 @@ public static class PurchaseXmlEndpoints
 {
     /// <summary>Tổng dung lượng giữ tạm tối đa của một đơn vị (chặn tải gói liên tục không lập chứng từ).</summary>
     public const long StagingMaxBytes = 1024L * 1024 * 1024;
+    /// <summary>Đọc chữ tối đa bấy nhiêu PDF mỗi lần tải gói, trong tổng thời gian bấy nhiêu (còn lại để người dùng tự chọn hoá đơn).</summary>
+    public const int PdfTextMax = 200;
+    public static readonly TimeSpan PdfTextBudget = TimeSpan.FromSeconds(20);
 
     private sealed record ItemRow(int Id, string Code, string Name, string ItemType);
     private sealed record StagedRow(Guid Token, string FileName, string ContentType, int SizeBytes, string Sha256);
@@ -182,8 +185,19 @@ public static class PurchaseXmlEndpoints
                     catch (ErpException ex) { skipped.Add(new(f.Path, ex.Message)); }
                 }
             }
-            var (byXml, unmatched) = InvoiceBundle.Pair(
-                xmls.Select(x => new BundleXml(x.File.Path, x.Inv.Series, x.Inv.Number, x.Inv.SellerTaxCode)).ToList(), pdfs.Select(p => p.File.Path).ToList());
+            // Ghép theo chữ trong PDF chỉ khi tên / thư mục không đủ: đọc tối đa PdfTextMax tệp, dừng khi quá PdfTextBudget (gói lớn không treo yêu cầu).
+            var pdfContent = pdfs.Where(p => p.Kind.ContentType == "application/pdf").ToDictionary(p => p.File.Path, p => p.File.Content);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var read = 0;
+            string? TextOf(string path)
+            {
+                if (!pdfContent.TryGetValue(path, out var bytes) || read >= PdfTextMax || watch.Elapsed > PdfTextBudget) return null;
+                read++;
+                return PdfText.Read(bytes);
+            }
+            var pairing = InvoiceBundle.Pair(
+                xmls.Select(x => new BundleXml(x.File.Path, x.Inv.Series, x.Inv.Number, x.Inv.SellerTaxCode)).ToList(), pdfs.Select(p => p.File.Path).ToList(), TextOf);
+            var (byXml, unmatched) = pairing;
 
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
@@ -200,7 +214,8 @@ public static class PurchaseXmlEndpoints
                     insert into attachment_staging(token, company_id, user_id, file_name, content_type, size_bytes, sha256, content)
                     values (@token, @companyId, @userId, @name, @type, @size, @sha, @content)
                     """, new { token, companyId, userId, name = f.Name, type = kind.ContentType, size = f.Content.Length, sha, content = f.Content }, tx);
-                return new { token, name = f.Name, path = f.Path, size = f.Content.Length, content_type = kind.ContentType, preview = kind.Preview };
+                return new { token, name = f.Name, path = f.Path, size = f.Content.Length, content_type = kind.ContentType, preview = kind.Preview,
+                    by_content = pairing.ByContent.Contains(f.Path) };
             }
 
             var pdfByPath = pdfs.ToDictionary(p => p.File.Path);

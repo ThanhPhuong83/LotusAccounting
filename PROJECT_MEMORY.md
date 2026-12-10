@@ -482,6 +482,8 @@
 - Form chứng từ mới: tệp chọn trước khi lưu giữ ở state rồi `finishPending(id, files)` sau khi lưu.
 - Tệp tải lên trước khi có chứng từ (gói hoá đơn mua): giữ ở `attachment_staging` theo token (người tải + đơn vị), chuyển sang `attachments`
   trong giao dịch lập chứng từ rồi xoá token; tự dọn sau 1 ngày. Giải nén / ghép tệp hoá đơn: `Domain/InvoiceBundle.cs` (không ghi ra đĩa).
+  Ghép theo chữ trong PDF (bước cuối, chỉ khi tên / thư mục không đủ): `InvoiceBundle.ByContent` cần đủ MST người bán + ký hiệu + số hoá đơn; đọc chữ bằng
+  `Infrastructure/PdfText` (PdfPig — chỉ đọc; tạo PDF vẫn là PDFsharp-MigraDoc 6.2.4). Giới hạn đọc mỗi lần tải: `PurchaseXmlEndpoints.PdfTextMax` / `PdfTextBudget`.
 
 ## Menu trái (09/12/2026)
 - Chức năng mới: thêm vào `SCREENS` (registry.tsx) với `group` = nhóm cấp 1; muốn đặt vào nhóm con cấp 2 thì thêm mã vào `SUBGROUP`
