@@ -22,7 +22,7 @@ type Inter = {
     account?: string; debit?: number; credit?: number; kind?: 'sale' | 'purchase'; amount?: number;
   }[];
 };
-type ElimKind = 'balance' | 'trade-cost' | 'trade-revenue' | 'trade-asset-cost' | 'unrealized-inventory' | 'unrealized-asset' | 'unrealized-asset-dep' | 'unrealized-asset-disposal' | 'deferred-tax' | 'unrealized-prior' | 'subsidiary-investment' | 'subsidiary-equity' | 'nci' | 'goodwill' | 'bargain' | 'investment' | 'investment-capital' | 'cash';
+type ElimKind = 'balance' | 'trade-cost' | 'trade-revenue' | 'trade-asset-cost' | 'unrealized-inventory' | 'unrealized-asset' | 'unrealized-asset-dep' | 'unrealized-asset-disposal' | 'deferred-tax' | 'unrealized-prior' | 'subsidiary-investment' | 'subsidiary-equity' | 'nci' | 'goodwill' | 'bargain' | 'associate' | 'investment' | 'investment-capital' | 'cash';
 type Elim = { kind: ElimKind; company: string; counterpart: string; line: string; amount: number };
 type Data = {
   code: Code; title: string; current_label: string; previous_label: string; companies: Co[]; lines: Line[]; warnings: string[]; intercompany: Inter; note: string;
@@ -40,7 +40,7 @@ const ELIM: Record<ElimKind, string> = {
   'unrealized-asset-dep': 'Khấu hao trên lãi nội bộ trong tài sản', 'unrealized-asset-disposal': 'Lãi nội bộ thực hiện khi giảm tài sản',
   'deferred-tax': 'Thuế TNDN hoãn lại trên lãi nội bộ', 'unrealized-prior': 'Lãi nội bộ chưa thực hiện các năm trước (421a)',
   'subsidiary-investment': 'Khoản đầu tư vào công ty con', 'subsidiary-equity': 'Vốn chủ sở hữu công ty con', nci: 'Lợi ích cổ đông không kiểm soát',
-  goodwill: 'Lợi thế thương mại', bargain: 'Lãi mua giá rẻ', investment: 'Đầu tư vào đơn vị trong nhóm',
+  goodwill: 'Lợi thế thương mại', bargain: 'Lãi mua giá rẻ', associate: 'Phần lãi / lỗ công ty liên kết', investment: 'Đầu tư vào đơn vị trong nhóm',
   'investment-capital': 'Vốn góp của đơn vị trong nhóm', cash: 'Dòng tiền nội bộ',
 };
 

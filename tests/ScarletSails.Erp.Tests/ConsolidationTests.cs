@@ -240,4 +240,19 @@ public class ConsolidationTests
         var v = Apply(b02, new Dictionary<string, decimal> { ["01"] = 100 }, new Dictionary<string, decimal> { ["62"] = 30 });
         Assert.Equal(70, v["61"]);
     }
+
+    [Fact]
+    public void Equity_method_adjusts_investment_and_retained_earnings()
+    {
+        // Liên kết 30%, mua 01/07/2025 khi VCSH 1.000; cuối 2025: 1.100; cuối 2026: 1.300 → 252 +90, 421a +30, 421b +60.
+        var a = new Subsidiary("M", "L", 30, new DateTime(2025, 7, 1), 300, 1_000, 10);
+        var r = EquityPickup(a, 1_300, 1_100, new DateTime(2026, 12, 31));
+        Assert.Equal(90, r.Deltas["252"]);
+        Assert.Equal(30, r.Deltas["421a"]);
+        Assert.Equal(60, r.Deltas["421b"]);
+        Assert.Equal(60, EquityPickupPeriod(a, 200).Deltas["24"]);
+        var b02 = ConsolidatedTemplate(FinancialReports.IncomeStatement);
+        Assert.EndsWith("+[24]", b02.Single(l => l.Code == "30").Formula);
+        Assert.Equal(60, Apply(b02, new Dictionary<string, decimal>(), new Dictionary<string, decimal> { ["24"] = 60 })["60"]);
+    }
 }

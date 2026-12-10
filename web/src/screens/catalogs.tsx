@@ -685,12 +685,13 @@ export const consolidationLinkCatalog: CatalogSpec = {
   title: 'Công ty mẹ – công ty con (hợp nhất)',
   endpoint: '/consolidation-links',
   editPerm: 'sys.admin',
-  defaults: { goodwill_years: 10 },
+  defaults: { goodwill_years: 10, method: 'full' },
   dialogWidth: 720,
   columns: [
     { key: 'parent_code', title: 'Công ty mẹ', width: 110 },
     { key: 'subsidiary_code', title: 'Công ty con', width: 110 },
     { key: 'subsidiary_name', title: 'Tên công ty con', width: 240 },
+    { key: 'method', title: 'Cách hợp nhất', width: 130, value: (r) => (r.method === 'equity' ? 'Vốn chủ sở hữu (liên kết)' : 'Toàn bộ (công ty con)') },
     { key: 'ownership_percent', title: 'Sở hữu (%)', type: 'number', decimals: 2, width: 95 },
     { key: 'acquisition_date', title: 'Ngày mua', type: 'date', width: 95 },
     { key: 'investment_cost', title: 'Giá phí', type: 'money', width: 130, value: (r) => (r.investment_cost === null ? 'theo TK 221' : r.investment_cost) },
@@ -699,7 +700,12 @@ export const consolidationLinkCatalog: CatalogSpec = {
   ],
   fields: [
     { key: 'parent_company_id', label: 'Công ty mẹ', type: 'select', required: true, options: companyOpts },
-    { key: 'subsidiary_company_id', label: 'Công ty con', type: 'select', required: true, options: companyOpts },
+    { key: 'subsidiary_company_id', label: 'Công ty con / công ty liên kết', type: 'select', required: true, options: companyOpts },
+    {
+      key: 'method', label: 'Cách hợp nhất', type: 'select', required: true,
+      options: async () => [{ value: 'full', label: 'Hợp nhất toàn bộ — công ty con' }, { value: 'equity', label: 'Vốn chủ sở hữu — công ty liên kết, liên doanh' }],
+      help: 'Công ty liên kết: không cộng báo cáo, chỉ điều chỉnh khoản đầu tư (TK 222) theo phần lãi / lỗ — bỏ chọn công ty liên kết ở BCTC tổng hợp.',
+    },
     { key: 'ownership_percent', label: 'Tỷ lệ sở hữu (%)', type: 'money', required: true, help: 'Tỷ lệ lợi ích của công ty mẹ — phần còn lại là cổ đông không kiểm soát.' },
     { key: 'acquisition_date', label: 'Ngày mua (nắm quyền kiểm soát)', type: 'date', required: true },
     { key: 'investment_cost', label: 'Giá phí khoản đầu tư (đ)', type: 'money', help: 'Trống = số dư TK 221 của công ty mẹ ghi theo đối tượng là công ty con.' },

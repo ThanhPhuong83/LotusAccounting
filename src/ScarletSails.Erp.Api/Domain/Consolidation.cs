@@ -471,6 +471,33 @@ public static partial class Consolidation
         return new(deltas, elims, []);
     }
 
+    /// <summary>
+    /// Công ty liên kết theo phương pháp vốn chủ sở hữu (B01): khoản đầu tư (252) cộng phần sở hữu trong thay đổi vốn chủ sở hữu của công ty liên kết sau
+    /// ngày mua; LNST tương ứng (đến cuối năm trước 421a, năm nay 421b). Giá phí vẫn nằm trong 252 của công ty mẹ (TK 222), không loại trừ.
+    /// </summary>
+    public static Result EquityPickup(Subsidiary a, decimal equityNow, decimal equityPrevYearEnd, DateTime to)
+    {
+        var deltas = new Dictionary<string, decimal>();
+        void Add(string line, decimal v) { if (v != 0) deltas[line] = deltas.GetValueOrDefault(line) + v; }
+        var before = a.Acquired.Date < new DateTime(to.Year, 1, 1);
+        var shareNow = Share(equityNow, a.Percent);
+        var shareAcq = Share(a.EquityAtAcq, a.Percent);
+        var sharePrev = before ? Share(equityPrevYearEnd, a.Percent) : shareAcq;
+        Add("252", shareNow - shareAcq);
+        Add("421a", sharePrev - shareAcq);
+        Add("421b", shareNow - sharePrev);
+        return new(deltas, shareNow == shareAcq ? [] : [new("associate", a.Parent, a.Sub, "252", shareNow - shareAcq)],
+            [$"{a.Sub} là công ty liên kết của {a.Parent} ({a.Percent:0.##}%, phương pháp vốn chủ sở hữu): khoản đầu tư điều chỉnh "
+             + $"{Vnd(shareNow - shareAcq)} theo phần sở hữu trong thay đổi vốn chủ sở hữu sau ngày mua (giá phí {Vnd(a.Cost)})."]);
+    }
+
+    /// <summary>B02: phần lãi / lỗ trong công ty liên kết trong kỳ (chỉ tiêu 24) = phần sở hữu × LNST của công ty liên kết.</summary>
+    public static Result EquityPickupPeriod(Subsidiary a, decimal profitAfterTax)
+    {
+        var v = Share(profitAfterTax, a.Percent);
+        return v == 0 ? new([], [], []) : new(new() { ["24"] = v }, [new("associate", a.Parent, a.Sub, "24", v)], []);
+    }
+
     /// <summary>Mẫu báo cáo hợp nhất: B01 thêm lợi thế thương mại (269) vào 260, lợi ích cổ đông không kiểm soát (429) vào 410; B02 thêm 61 / 62.</summary>
     public static List<FsLine> ConsolidatedTemplate(IReadOnlyList<FsLine> lines)
     {
@@ -479,9 +506,12 @@ public static partial class Consolidation
         {
             if (l.Code == "260" && l.Formula is string f260 && !f260.Contains("[269]")) r.Add(l with { Formula = f260 + "+[269]" });
             else if (l.Code == "410" && l.Formula is string f410 && !f410.Contains("[429]")) r.Add(l with { Formula = f410 + "+[429]" });
+            else if (l.Code == "30" && l.Formula is string f30 && f30.Contains("[25]") && !f30.Contains("[24]")) r.Add(l with { Formula = f30 + "+[24]" });
             else r.Add(l);
             if (l.Code == "262") r.Add(new("269", "2. Lợi thế thương mại", null, 2));
             if (l.Code == "422") r.Add(new("429", "11. Lợi ích cổ đông không kiểm soát", null, 2));
+            if (l.Code == "23" && lines.Any(x => x.Code == "30" && x.Formula?.Contains("[25]") == true))
+                r.Add(new("24", "8a. Phần lãi hoặc lỗ trong công ty liên doanh, liên kết", null, 0));
             if (l.Code == "60")
             {
                 r.Add(new("61", "17.1 Lợi nhuận sau thuế của công ty mẹ", "[60]-[62]", 1));

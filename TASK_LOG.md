@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Hợp nhất: công ty liên kết theo phương pháp vốn chủ sở hữu
+- 095: `consolidation_links.method` ('full' / 'equity'). `Consolidation.EquityPickup` (B01: 252 + phần sở hữu thay đổi VCSH công ty liên kết sau ngày mua,
+  421a / 421b theo năm), `EquityPickupPeriod` (B02 chỉ tiêu 24 mới = phần sở hữu × LNST liên kết từ ngày mua); `ConsolidatedTemplate` thêm 24 vào 30.
+  `FinancialCombinedEndpoints.AssociatesAsync`: chỉ cần chọn công ty mẹ (công ty liên kết đọc thẳng sổ, chọn cả liên kết → cảnh báo), giá phí: khai báo hoặc
+  TK 222 theo đối tượng có MST công ty liên kết; `LinksAsync` (hợp nhất toàn bộ) chỉ lấy method = 'full'. Web: ô / cột Cách hợp nhất.
+- Kiểm thử: `dotnet test` 584/584 (+1; AdvanceTests.Settlement_pdf_shows_sections chập chờn lần đầu — chạy lại đạt); t128 (mới); hồi quy t118, t054, t049;
+  ui/erp-127-shot.js; `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Khuyến mại trên đơn đặt hàng / báo giá
 - 094: `order_lines.promotion_id`. `OrderLineInput.PromotionId` (đơn bán / báo giá; kiểm thuộc đơn vị), đọc lại có promotion_code. Web: hàm dùng chung
   `trade/promotions.ts` (hoá đơn bán + đơn hàng), nút Áp khuyến mại ở đơn đặt hàng / báo giá VND; báo giá → đơn và đơn → hoá đơn bán mang theo chương trình.

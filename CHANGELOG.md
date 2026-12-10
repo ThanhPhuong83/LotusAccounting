@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Hợp nhất công ty liên kết
+- Khai báo quan hệ hợp nhất chọn được **vốn chủ sở hữu** cho công ty liên kết / liên doanh: BCTC tổng hợp có loại trừ điều chỉnh khoản đầu tư theo phần
+  lãi / lỗ của công ty liên kết, B02 có chỉ tiêu "Phần lãi hoặc lỗ trong công ty liên doanh, liên kết".
+
 ## 2026-12-10 — Khuyến mại trên đơn đặt hàng, báo giá
 - **Đơn đặt hàng / báo giá** có nút Áp khuyến mại; lập đơn từ báo giá, lập hoá đơn từ đơn giữ nguyên chương trình khuyến mại của từng dòng.
 
