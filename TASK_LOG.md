@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Hợp nhất nhiều cấp (mẹ → con → cháu)
+- `Consolidation.EliminateSubsidiary(..., attribution)` / `SubsidiaryPeriod(..., attribution)`: phần LNST công ty mẹ trực tiếp hưởng (sau ngày mua, phân bổ LTTM, lãi mua
+  rẻ) chia: công ty mẹ cao nhất = × tích tỷ lệ sở hữu các cấp trên (421), phần còn lại vào CĐKKS (429); B02 62 theo tỷ lệ sở hữu hiệu quả.
+  `FinancialCombinedEndpoints.Attributions` đi ngược chuỗi quan hệ hợp nhất toàn bộ (tối đa 10 cấp, chặn vòng).
+- Kiểm thử: `dotnet test` 585/585 (+1); t129 (mới — A 80% B, B 60% C: LNST mẹ 48 tr, CĐKKS 272 tr, B02 62 = 52 tr, cân); hồi quy t118, t128, t054.
+
 ## 2026-12-10 — Claude — Chạy lại toàn bộ kịch bản live
 - 122 kịch bản: 107 đạt ngay; 8 bỏ qua có chủ đích lúc đầu (thư, lưu ra thư mục, t009_old cổng cũ, t116 cách chạy khác) — chạy riêng sau: thư t014, t015,
   t022, t027, t070, t071, t083, t094 đạt (máy nhận thư cần thư mục có sẵn; t014 cần API chạy với ERP_TEST_SMTP_PW), t117 đạt (API lưu ra thư mục).

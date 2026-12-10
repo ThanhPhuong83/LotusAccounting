@@ -351,6 +351,28 @@ public static class FinancialCombinedEndpoints
         return Consolidation.Merge(parts);
     }
 
+    /// <summary>
+    /// Hợp nhất nhiều cấp: phần công ty mẹ cao nhất hưởng trong công ty mẹ trực tiếp của từng công ty con = tích tỷ lệ sở hữu đi ngược lên các cấp
+    /// (quan hệ hợp nhất toàn bộ giữa các đơn vị được chọn; tối đa 10 cấp, vòng lặp → dừng).
+    /// </summary>
+    private static Dictionary<string, decimal> Attributions(List<LinkRow> links)
+    {
+        var parentOf = links.ToDictionary(l => l.SubCode, l => (l.ParentCode, l.Percent));
+        var r = new Dictionary<string, decimal>();
+        foreach (var l in links)
+        {
+            decimal attr = 1;
+            var cur = l.ParentCode;
+            for (var depth = 0; depth < 10 && parentOf.TryGetValue(cur, out var up) && up.ParentCode != l.SubCode; depth++)
+            {
+                attr *= up.Percent / 100m;
+                cur = up.ParentCode;
+            }
+            r[l.SubCode] = attr;
+        }
+        return r;
+    }
+
     /// <summary>Công ty con hợp nhất đầy đủ: giá phí (khai báo hoặc số dư 221), vốn chủ sở hữu tại ngày mua (khai báo hoặc theo sổ công ty con).</summary>
     private static async Task<List<Consolidation.Subsidiary>> SubsidiariesAsync(Db db, List<LinkRow> links, Dictionary<(string, string), decimal> amounts, List<string> warnings)
     {
@@ -493,10 +515,11 @@ public static class FinancialCombinedEndpoints
                     var amounts = new Dictionary<(string, string), decimal>();
                     var simple = await InvestmentsAsync(conn, ids, taxCodes, to.Date, Counter, links.Select(l => (l.ParentCode, l.SubCode)).ToHashSet(), amounts);
                     var subs = new List<Consolidation.Result>();
+                    var attr = Attributions(links);
                     foreach (var s in await SubsidiariesAsync(db, links, amounts, warnings))
                     {
                         var sr = results[cos.FindIndex(c => c.Code == s.Sub)];
-                        subs.Add(Consolidation.EliminateSubsidiary(s, sr.Current, sr.Previous.GetValueOrDefault("400"), to.Date));
+                        subs.Add(Consolidation.EliminateSubsidiary(s, sr.Current, sr.Previous.GetValueOrDefault("400"), to.Date, attr.GetValueOrDefault(s.Sub, 1)));
                     }
                     elim = Consolidation.Merge([bal, inv, Consolidation.EliminateAssetProfits(ap), tax, carry, simple, .. subs]);
                 }
@@ -566,8 +589,10 @@ public static class FinancialCombinedEndpoints
                     // Giá phí theo số dư TK 221 khi quan hệ không ghi giá phí (chỉ lấy số, không dùng phần loại trừ giản lược).
                     var amounts = new Dictionary<(string, string), decimal>();
                     if (links.Any(l => l.Cost is null)) await InvestmentsAsync(conn, ids, taxCodes, to.Date, Counter, null, amounts);
+                    var attr = Attributions(links);
                     foreach (var s in await SubsidiariesAsync(db, links, amounts, warnings))
-                        subs.Add(Consolidation.SubsidiaryPeriod(s, results[cos.FindIndex(c => c.Code == s.Sub)].Current.GetValueOrDefault("60"), from.Date, to.Date));
+                        subs.Add(Consolidation.SubsidiaryPeriod(s, results[cos.FindIndex(c => c.Code == s.Sub)].Current.GetValueOrDefault("60"), from.Date, to.Date,
+                            attr.GetValueOrDefault(s.Sub, 1)));
                     elim = Consolidation.Merge([trades, inv, Consolidation.AssetDepreciationInPeriod(apStart, apEnd), tax, .. subs]);
                 }
                 intercompany = new

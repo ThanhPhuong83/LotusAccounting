@@ -400,12 +400,22 @@ public static partial class Consolidation
     /// </summary>
     /// <param name="subNow">Chỉ tiêu B01 của công ty con tại ngày báo cáo (gồm 400).</param>
     /// <param name="equityPrevYearEnd">Vốn chủ sở hữu công ty con cuối năm trước.</param>
-    public static Result EliminateSubsidiary(Subsidiary s, IReadOnlyDictionary<string, decimal> subNow, decimal equityPrevYearEnd, DateTime to)
+    /// <param name="attribution">Hợp nhất nhiều cấp: phần công ty mẹ cao nhất hưởng trong công ty mẹ trực tiếp (tích tỷ lệ sở hữu các cấp trên, 1 = công ty mẹ
+    /// trực tiếp là công ty mẹ cao nhất) — phần LNST công ty mẹ trực tiếp hưởng (sau ngày mua, LTTM, lãi mua rẻ) chỉ phần này vào 421, còn lại vào 429.</param>
+    public static Result EliminateSubsidiary(Subsidiary s, IReadOnlyDictionary<string, decimal> subNow, decimal equityPrevYearEnd, DateTime to,
+        decimal attribution = 1m)
     {
         var deltas = new Dictionary<string, decimal>();
         var elims = new List<Elim>();
         var notes = new List<string>();
         void Add(string line, decimal v) { if (v != 0) deltas[line] = deltas.GetValueOrDefault(line) + v; }
+        // Phần LNST công ty mẹ trực tiếp hưởng: chia cho công ty mẹ cao nhất (421) và cổ đông không kiểm soát của các cấp trên (429).
+        void Parent(string line, decimal v)
+        {
+            var top = decimal.Round(v * attribution, 0, MidpointRounding.AwayFromZero);
+            Add(line, top);
+            Add("429", v - top);
+        }
         var yearStart = new DateTime(to.Year, 1, 1);
         var before = s.Acquired.Date < yearStart;
         var eNow = subNow.GetValueOrDefault("400");
@@ -420,27 +430,28 @@ public static partial class Consolidation
                 Add(line, -v);
                 elims.Add(new("subsidiary-equity", s.Sub, s.Parent, line, v));
             }
-        Add("421a", sharePrev - shareAcq);
-        Add("421b", shareNow - sharePrev);
+        Parent("421a", sharePrev - shareAcq);
+        Parent("421b", shareNow - sharePrev);
         var nci = eNow - shareNow;
         Add("429", nci);
         elims.Add(new("nci", s.Sub, s.Parent, "429", nci));
         var gw = s.Cost - shareAcq;
         notes.Add($"{s.Sub} là công ty con của {s.Parent} ({s.Percent:0.##}%, mua {s.Acquired:dd'/'MM'/'yyyy}): giá phí {Vnd(s.Cost)}, phần sở hữu vốn chủ sở hữu tại "
-                  + $"ngày mua {Vnd(shareAcq)}; lợi ích cổ đông không kiểm soát {Vnd(nci)}.");
+                  + $"ngày mua {Vnd(shareAcq)}; lợi ích cổ đông không kiểm soát {Vnd(nci)}"
+                  + (attribution < 1 ? $"; hợp nhất nhiều cấp — công ty mẹ cao nhất hưởng {attribution * s.Percent:0.##}% (gián tiếp)." : "."));
         if (gw > 0)
         {
             var amortTo = Amortized(gw, s.Acquired, s.GoodwillYears, to);
             var amortPrev = before ? Amortized(gw, s.Acquired, s.GoodwillYears, yearStart.AddDays(-1)) : 0;
             Add("269", gw - amortTo);
-            Add("421a", -amortPrev);
-            Add("421b", -(amortTo - amortPrev));
+            Parent("421a", -amortPrev);
+            Parent("421b", -(amortTo - amortPrev));
             elims.Add(new("goodwill", s.Parent, s.Sub, "269", gw - amortTo));
             notes.Add($"Lợi thế thương mại {Vnd(gw)} phân bổ {s.GoodwillYears} năm — đã phân bổ {Vnd(amortTo)} (năm nay {Vnd(amortTo - amortPrev)}).");
         }
         else if (gw < 0)
         {
-            Add(before ? "421a" : "421b", -gw);
+            Parent(before ? "421a" : "421b", -gw);
             elims.Add(new("bargain", s.Parent, s.Sub, before ? "421a" : "421b", -gw));
             notes.Add($"Giá phí thấp hơn phần sở hữu vốn chủ sở hữu tại ngày mua: lãi mua giá rẻ {Vnd(-gw)} ghi vào LNST năm mua.");
         }
@@ -451,22 +462,29 @@ public static partial class Consolidation
     /// B02 hợp nhất trong kỳ: LNST của cổ đông không kiểm soát (62) = phần không sở hữu trong LNST công ty con; phân bổ lợi thế thương mại trong kỳ
     /// tăng chi phí quản lý (26); lãi mua giá rẻ trong kỳ (mua trong kỳ) vào thu nhập khác (31).
     /// </summary>
-    public static Result SubsidiaryPeriod(Subsidiary s, decimal subProfitAfterTax, DateTime from, DateTime to)
+    /// <param name="attribution">Như <see cref="EliminateSubsidiary"/> — LNST cổ đông không kiểm soát theo tỷ lệ sở hữu hiệu quả của công ty mẹ cao nhất.</param>
+    public static Result SubsidiaryPeriod(Subsidiary s, decimal subProfitAfterTax, DateTime from, DateTime to, decimal attribution = 1m)
     {
         var deltas = new Dictionary<string, decimal>();
         var elims = new List<Elim>();
-        var nci = subProfitAfterTax - Share(subProfitAfterTax, s.Percent);
+        var parentShare = Share(subProfitAfterTax, s.Percent);
+        var nci = subProfitAfterTax - decimal.Round(parentShare * attribution, 0, MidpointRounding.AwayFromZero);
         if (nci != 0) { deltas["62"] = nci; elims.Add(new("nci", s.Sub, s.Parent, "62", nci)); }
         var gw = GoodwillOf(s);
         if (gw > 0 && Amortized(gw, s.Acquired, s.GoodwillYears, to) - Amortized(gw, s.Acquired, s.GoodwillYears, from.AddDays(-1)) is var a and > 0)
         {
             deltas["26"] = a;
             elims.Add(new("goodwill", s.Parent, s.Sub, "26", a));
+            // Cổ đông không kiểm soát cấp trên chịu phần phân bổ của họ.
+            var nciPart = a - decimal.Round(a * attribution, 0, MidpointRounding.AwayFromZero);
+            if (nciPart != 0) deltas["62"] = deltas.GetValueOrDefault("62") - nciPart;
         }
         if (gw < 0 && s.Acquired.Date >= from.Date && s.Acquired.Date <= to.Date)
         {
             deltas["31"] = -gw;
             elims.Add(new("bargain", s.Parent, s.Sub, "31", -gw));
+            var nciPart = -gw - decimal.Round(-gw * attribution, 0, MidpointRounding.AwayFromZero);
+            if (nciPart != 0) deltas["62"] = deltas.GetValueOrDefault("62") + nciPart;
         }
         return new(deltas, elims, []);
     }

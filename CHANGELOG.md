@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Hợp nhất nhiều cấp
+- BCTC tổng hợp có loại trừ hợp nhất được **công ty cháu** (mẹ → con → cháu): lợi nhuận của công ty cháu chia đúng cho công ty mẹ theo tỷ lệ sở hữu gián tiếp,
+  phần còn lại cho cổ đông không kiểm soát của các cấp.
+
 ## 2026-12-10 — Khuyến mại cho hoá đơn ngoại tệ
 - Nút **Áp khuyến mại** dùng được cho hoá đơn bán, đơn hàng bằng ngoại tệ (điều kiện tiền hàng, số giảm quy đổi theo tỷ giá chứng từ).
 

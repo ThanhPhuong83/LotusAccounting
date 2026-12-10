@@ -255,4 +255,16 @@ public class ConsolidationTests
         Assert.EndsWith("+[24]", b02.Single(l => l.Code == "30").Formula);
         Assert.Equal(60, Apply(b02, new Dictionary<string, decimal>(), new Dictionary<string, decimal> { ["24"] = 60 })["60"]);
     }
+
+    [Fact]
+    public void Multi_level_splits_post_acquisition_share_with_upper_nci()
+    {
+        // B sở hữu 60% C (mua khi VCSH 300, giá phí 180); A sở hữu 80% B → phần lãi sau ngày mua C (100): B hưởng 60, A hưởng 48, CĐKKS B 12.
+        var c = new Subsidiary("B", "C", 60, new DateTime(2026, 1, 1), 180, 300, 10);
+        var r = EliminateSubsidiary(c, new Dictionary<string, decimal> { ["411"] = 300, ["421b"] = 100, ["400"] = 400 }, 300, new DateTime(2026, 12, 31), 0.8m);
+        Assert.Equal(-100 + 48, r.Deltas["421b"]);
+        Assert.Equal(160 + 12, r.Deltas["429"]);
+        Assert.Equal(r.Deltas["251"], EquityLines.Sum(l => r.Deltas.GetValueOrDefault(l)) + r.Deltas["429"]);
+        Assert.Equal(52, SubsidiaryPeriod(c, 100, new DateTime(2026, 1, 1), new DateTime(2026, 12, 31), 0.8m).Deltas["62"]);
+    }
 }
