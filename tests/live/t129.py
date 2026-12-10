@@ -123,6 +123,23 @@ if step == "run":
     B2 = {x["code"]: x for x in r["lines"] if x["code"]}
     check(B2["60"]["consolidated"] == 100_000_000 and B2["62"]["consolidated"] == 52_000_000 and B2["61"]["consolidated"] == 48_000_000,
           "B02: LNST 100 tr — công ty mẹ 48 tr, CĐKKS 52 tr (khớp B01)")
+
+    # Thay đổi tỷ lệ: 01/07 B mua thêm 20% C giá 90 tr (VCSH C lúc đó 400 tr → phần tài sản thuần 80 tr, chênh −10 tr vào LNST chưa phân phối).
+    bc = next(x["id"] for x in call("GET", "/consolidation-links") if x["parent_company_id"] == b and x["subsidiary_company_id"] == c)
+    H["X-Company-Id"] = str(b)
+    pk("2026-07-01", "221", "1111", 90_000_000, "Mua them C", int(sql(f"select id from partners where company_id = {b} and code = 'CTC'")))
+    H.pop("X-Company-Id", None)
+    call("POST", f"/consolidation-links/{bc}/changes", {"change_date": "2026-07-01", "ownership_percent": 80, "consideration": 90_000_000})
+    call("POST", f"/consolidation-links/{bc}/changes", {"change_date": "2025-12-01", "ownership_percent": 70, "consideration": 0}, expect=400)
+    r = call("GET", f"/reports/financial-combined?code=B01&from=2026-01-01&to=2026-12-31&companies={ids}&eliminate=true")
+    B1 = {x["code"]: x for x in r["lines"] if x["code"]}
+    print("   B01 sau mua thêm:", {k: B1[k]["consolidated"] for k in ("251", "421b", "429", "270", "440")})
+    check(B1["251"]["consolidated"] == 0 and B1["421b"]["consolidated"] == 40_000_000 and B1["429"]["consolidated"] == 100_000_000 + 80_000_000 + 10_000_000
+          and B1["270"]["consolidated"] == B1["440"]["consolidated"] == 2_230_000_000,
+          "B01 sau mua thêm: LNST mẹ 48 − 8 (80% chênh lệch 10 tr) = 40 tr; CĐKKS 100 + 80 (20% C) + 10 tr; cân")
+    r = call("GET", f"/reports/financial-combined?code=B02&from=2026-01-01&to=2026-12-31&companies={ids}&eliminate=true")
+    B2 = {x["code"]: x for x in r["lines"] if x["code"]}
+    check(B2["62"]["consolidated"] == 52_000_000, "B02: lãi C phát sinh khi còn 60% → CĐKKS vẫn 52 tr (chênh lệch mua thêm không qua kết quả kinh doanh)")
     print("XONG")
 
 elif step == "clean":

@@ -267,4 +267,36 @@ public class ConsolidationTests
         Assert.Equal(r.Deltas["251"], EquityLines.Sum(l => r.Deltas.GetValueOrDefault(l)) + r.Deltas["429"]);
         Assert.Equal(52, SubsidiaryPeriod(c, 100, new DateTime(2026, 1, 1), new DateTime(2026, 12, 31), 0.8m).Deltas["62"]);
     }
+
+    [Fact]
+    public void Step_purchase_moves_difference_to_retained_earnings_and_balances()
+    {
+        // 60% mua 01/01/2025 giá 600 khi VCSH 1.000 (LTTM 0); 01/07/2026 mua thêm 20% giá 250 (VCSH lúc đó 1.100 → phần tài sản thuần 220, chênh −30).
+        var s = new Subsidiary("M", "S", 60, new DateTime(2025, 1, 1), 600, 1_000, 10);
+        OwnershipChange[] ch = [new(new DateTime(2026, 7, 1), 80, 250)];
+        Assert.Equal(80, PercentAt(s, ch, new DateTime(2026, 12, 31)));
+        Assert.Equal(850, CostAt(s, ch, new DateTime(2026, 12, 31)).Cost);
+        var now = new Dictionary<string, decimal> { ["411"] = 1_000, ["421a"] = 50, ["421b"] = 150, ["400"] = 1_200 };
+        var r = EliminateSubsidiaryStepped(s, ch, now, 1_050, new DateTime(2026, 12, 31), 850, 600);
+        Assert.Equal(-850, r.Deltas["251"]);
+        Assert.Equal(240, r.Deltas["429"]);                              // 20% × 1.200
+        Assert.Equal(-50 + 30, r.Deltas["421a"]);                        // 60% × (1.050 − 1.000)
+        Assert.Equal(-150 + 80, r.Deltas["421b"]);                       // 30 (60% × 50) + 80 (80% × 100) − 30 chênh lệch mua thêm
+        Assert.Equal(r.Deltas["251"], EquityLines.Sum(l => r.Deltas.GetValueOrDefault(l)) + r.Deltas["429"]);
+        var p = SubsidiaryPeriodStepped(s, ch, [(new DateTime(2026, 1, 1), 50m), (new DateTime(2026, 7, 1), 100m)], new DateTime(2026, 1, 1), new DateTime(2026, 12, 31));
+        Assert.Equal(20 + 20, p.Deltas["62"]);                           // 40% × 50 + 20% × 100
+    }
+
+    [Fact]
+    public void Step_disposal_removes_parent_gain_from_profit()
+    {
+        // 80% giá 800; bán bớt 20% (còn 60%) thu 300 → giá phí phần bán 200, lãi sổ riêng 100 bị loại khỏi doanh thu tài chính.
+        var s = new Subsidiary("M", "S", 80, new DateTime(2025, 1, 1), 800, 1_000, 10);
+        OwnershipChange[] ch = [new(new DateTime(2026, 5, 1), 60, 300)];
+        var (cost, gains) = CostAt(s, ch, new DateTime(2026, 12, 31));
+        Assert.Equal(600, cost);
+        Assert.Equal((new DateTime(2026, 5, 1), 100m), Assert.Single(gains));
+        var p = SubsidiaryPeriodStepped(s, ch, [(new DateTime(2026, 1, 1), 0m), (new DateTime(2026, 5, 1), 0m)], new DateTime(2026, 1, 1), new DateTime(2026, 12, 31));
+        Assert.Equal(-100, p.Deltas["21"]);
+    }
 }

@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Hợp nhất: thay đổi tỷ lệ sở hữu (mua thêm / bán bớt, vẫn kiểm soát)
+- 098: `consolidation_link_changes` (ngày, tỷ lệ sau, số tiền mua thêm / thu về). `Consolidation.PercentAt`, `CostAt` (giá phí sổ công ty mẹ + lãi / lỗ
+  sổ riêng mỗi lần bán bớt), `EliminateSubsidiaryStepped` (B01: bỏ giá phí hiện tại + VCSH con, CĐKKS theo tỷ lệ tại ngày, LTTM giữ từ lần mua kiểm
+  soát, LNST nhận phần để cân — gồm chênh lệch mua thêm / bán bớt; 421a / 421b theo cuối năm trước), `SubsidiaryPeriodStepped` (B02: CĐKKS theo từng đoạn
+  giữa các lần thay đổi, loại lãi / lỗ sổ riêng công ty mẹ khi bán bớt khỏi 21 / 22). Giá phí: TK 221 tại ngày (hoặc khai báo + các lần thay đổi);
+  `Attributions` theo tỷ lệ tại ngày báo cáo. API /consolidation-links/{id}/changes. Web: nút Thay đổi tỷ lệ sở hữu ở danh mục quan hệ hợp nhất.
+- Kiểm thử: `dotnet test` 593/593 (+2); t129 thêm mua thêm 20% C (LNST mẹ 40 tr, CĐKKS 190 tr, cân, B02 62 không đổi); hồi quy t118, t128, t054;
+  ui/erp-127-shot.js; `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Hạn dùng theo lô cho mặt hàng không đích danh
 - Bỏ ràng buộc "theo dõi hạn dùng cần đích danh". Mặt hàng nhập trước xuất trước / bình quân: nhập vẫn ghi số lô + hạn dùng; lô còn tồn suy theo nhập trước
   xuất trước trên toàn đơn vị (`Domain/LotExpiryRules.FifoRemaining` — tồn hiện có gán cho các lần nhập mới nhất trở về trước), cột kho "Mọi kho", lọc theo

@@ -458,6 +458,106 @@ public static partial class Consolidation
         return new(deltas, elims, notes);
     }
 
+    /// <summary>Thay đổi tỷ lệ sở hữu (vẫn kiểm soát): ngày, tỷ lệ sau thay đổi (%), số tiền mua thêm (tăng tỷ lệ) / thu về (giảm tỷ lệ).</summary>
+    public sealed record OwnershipChange(DateTime Date, decimal Percent, decimal Consideration);
+
+    public static decimal PercentAt(Subsidiary s, IEnumerable<OwnershipChange> changes, DateTime date)
+        => changes.Where(c => c.Date.Date <= date.Date).OrderBy(c => c.Date).LastOrDefault()?.Percent ?? s.Percent;
+
+    /// <summary>
+    /// Giá phí khoản đầu tư trên sổ công ty mẹ tại ngày (khi không lấy được số dư TK 221): mua thêm cộng số tiền mua; bán bớt trừ giá phí phần bán
+    /// (giá phí trước × tỷ lệ bán / tỷ lệ trước). Trả kèm lãi / lỗ công ty mẹ ghi trên sổ riêng của từng lần bán bớt (tiền thu − giá phí phần bán).
+    /// </summary>
+    public static (decimal Cost, List<(DateTime Date, decimal Gain)> Disposals) CostAt(Subsidiary s, IEnumerable<OwnershipChange> changes, DateTime date)
+    {
+        decimal cost = s.Cost, pct = s.Percent;
+        var gains = new List<(DateTime, decimal)>();
+        foreach (var c in changes.Where(c => c.Date.Date <= date.Date).OrderBy(c => c.Date))
+        {
+            if (c.Percent > pct) cost += c.Consideration;
+            else if (c.Percent < pct)
+            {
+                var sold = decimal.Round(cost * (pct - c.Percent) / pct, 0, MidpointRounding.AwayFromZero);
+                cost -= sold;
+                gains.Add((c.Date, c.Consideration - sold));
+            }
+            pct = c.Percent;
+        }
+        return (cost, gains);
+    }
+
+    /// <summary>
+    /// B01 khi tỷ lệ sở hữu đã thay đổi (mua thêm / bán bớt, vẫn kiểm soát): bỏ khoản đầu tư (giá phí hiện tại) và VCSH công ty con; CĐKKS theo tỷ lệ tại
+    /// ngày báo cáo; lợi thế thương mại giữ từ lần mua nắm quyền kiểm soát (phân bổ như cũ); LNST nhận phần còn lại để bảng cân (gồm phần lãi sau ngày
+    /// mua, chênh lệch mua thêm / bán bớt so với phần tài sản thuần, loại lãi / lỗ sổ riêng công ty mẹ) — đến cuối năm trước 421a, năm nay 421b.
+    /// </summary>
+    public static Result EliminateSubsidiaryStepped(Subsidiary s, IReadOnlyList<OwnershipChange> changes, IReadOnlyDictionary<string, decimal> subNow,
+        decimal equityPrevYearEnd, DateTime to, decimal costNow, decimal costPrevYearEnd, decimal attribution = 1m)
+    {
+        var deltas = new Dictionary<string, decimal>();
+        var elims = new List<Elim>();
+        void Add(string line, decimal v) { if (v != 0) deltas[line] = deltas.GetValueOrDefault(line) + v; }
+        void Parent(string line, decimal v)
+        {
+            var top = decimal.Round(v * attribution, 0, MidpointRounding.AwayFromZero);
+            Add(line, top);
+            Add("429", v - top);
+        }
+        var yearStart = new DateTime(to.Year, 1, 1);
+        var prevEnd = yearStart.AddDays(-1);
+        var before = s.Acquired.Date < yearStart;
+        var eNow = subNow.GetValueOrDefault("400");
+        var pNow = PercentAt(s, changes, to);
+        var pPrev = PercentAt(s, changes, prevEnd);
+        Add("251", -costNow);
+        elims.Add(new("subsidiary-investment", s.Parent, s.Sub, "251", costNow));
+        foreach (var line in EquityLines)
+            if (subNow.GetValueOrDefault(line) is var v and not 0) { Add(line, -v); elims.Add(new("subsidiary-equity", s.Sub, s.Parent, line, v)); }
+        var nci = eNow - Share(eNow, pNow);
+        Add("429", nci);
+        elims.Add(new("nci", s.Sub, s.Parent, "429", nci));
+        var gw = GoodwillOf(s);
+        var gwTo = gw > 0 ? gw - Amortized(gw, s.Acquired, s.GoodwillYears, to) : 0;
+        var gwPrev = gw > 0 ? gw - Amortized(gw, s.Acquired, s.GoodwillYears, prevEnd) : 0;
+        if (gwTo > 0) { Add("269", gwTo); elims.Add(new("goodwill", s.Parent, s.Sub, "269", gwTo)); }
+        // Phần LNST để bảng cân: tài sản thay đổi = −giá phí + LTTM còn lại; VCSH = −VCSH con + CĐKKS + phần này.
+        var plugNow = Share(eNow, pNow) - costNow + gwTo;
+        var plugPrev = before ? Share(equityPrevYearEnd, pPrev) - costPrevYearEnd + gwPrev : 0;
+        Parent("421a", plugPrev);
+        Parent("421b", plugNow - plugPrev);
+        var notes = new List<string> { $"{s.Sub}: tỷ lệ sở hữu thay đổi ({string.Join(", ", changes.OrderBy(c => c.Date).Select(c => $"{c.Date:dd'/'MM'/'yyyy} → {c.Percent:0.##}%"))}); "
+            + $"tại ngày báo cáo {pNow:0.##}% — chênh lệch mua thêm / bán bớt so với phần tài sản thuần ghi vào LNST chưa phân phối; CĐKKS {Vnd(nci)}." };
+        return new(deltas, elims, notes);
+    }
+
+    /// <summary>
+    /// B02 khi tỷ lệ thay đổi trong kỳ: LNST CĐKKS theo từng đoạn (LNST con của đoạn × phần không sở hữu của đoạn); lãi / lỗ công ty mẹ ghi trên sổ riêng
+    /// khi bán bớt trong kỳ (doanh thu tài chính 21 / chi phí tài chính 22) loại khỏi kết quả hợp nhất (đã ghi vào LNST chưa phân phối ở B01).
+    /// </summary>
+    public static Result SubsidiaryPeriodStepped(Subsidiary s, IReadOnlyList<OwnershipChange> changes, IReadOnlyList<(DateTime From, decimal Profit)> segments,
+        DateTime from, DateTime to, decimal attribution = 1m)
+    {
+        var deltas = new Dictionary<string, decimal>();
+        var elims = new List<Elim>();
+        decimal nci = 0;
+        foreach (var (start, profit) in segments)
+            nci += profit - decimal.Round(Share(profit, PercentAt(s, changes, start)) * attribution, 0, MidpointRounding.AwayFromZero);
+        if (nci != 0) { deltas["62"] = nci; elims.Add(new("nci", s.Sub, s.Parent, "62", nci)); }
+        var gw = GoodwillOf(s);
+        if (gw > 0 && Amortized(gw, s.Acquired, s.GoodwillYears, to) - Amortized(gw, s.Acquired, s.GoodwillYears, from.AddDays(-1)) is var a and > 0)
+        {
+            deltas["26"] = a;
+            elims.Add(new("goodwill", s.Parent, s.Sub, "26", a));
+        }
+        foreach (var (date, gain) in CostAt(s, changes, to).Disposals.Where(d => d.Date.Date >= from.Date && d.Date.Date <= to.Date))
+        {
+            var line = gain >= 0 ? "21" : "22";
+            deltas[line] = deltas.GetValueOrDefault(line) - Math.Abs(gain);
+            elims.Add(new("ownership-change", s.Parent, s.Sub, line, Math.Abs(gain)));
+        }
+        return new(deltas, elims, []);
+    }
+
     /// <summary>
     /// B02 hợp nhất trong kỳ: LNST của cổ đông không kiểm soát (62) = phần không sở hữu trong LNST công ty con; phân bổ lợi thế thương mại trong kỳ
     /// tăng chi phí quản lý (26); lãi mua giá rẻ trong kỳ (mua trong kỳ) vào thu nhập khác (31).

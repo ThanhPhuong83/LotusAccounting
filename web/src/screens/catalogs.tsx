@@ -1,5 +1,6 @@
 import { get } from '../lib/api';
 import { AssetActions } from './period/AssetActions';
+import { OwnershipChangesButton } from './period/OwnershipChanges';
 import { fmtDateTime } from '../lib/format';
 import { loadCatalog } from '../lib/catalog';
 import { getSession, setSession, type Company } from '../lib/session';
@@ -687,6 +688,7 @@ export const consolidationLinkCatalog: CatalogSpec = {
   editPerm: 'sys.admin',
   defaults: { goodwill_years: 10, method: 'full' },
   dialogWidth: 720,
+  toolbar: (sel) => <OwnershipChangesButton sel={sel} />,
   columns: [
     { key: 'parent_code', title: 'Công ty mẹ', width: 110 },
     { key: 'subsidiary_code', title: 'Công ty con', width: 110 },

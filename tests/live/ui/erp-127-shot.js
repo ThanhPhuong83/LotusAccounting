@@ -20,8 +20,9 @@ const { chromium } = require('playwright');
   const cols = (await p.locator('.dg-table thead th').allInnerTexts()).join(',');
   await p.locator('.toolbar button', { hasText: 'Thêm' }).first().click(); await p.waitForTimeout(800);
   const dlg = (await p.locator('.dlg').first().innerText()).replace(/\s+/g, ' ');
-  console.log('quan hệ mẹ – con:', cols.slice(0, 100), '|', dlg.includes('Tỷ lệ sở hữu') && dlg.includes('lợi thế thương mại') && dlg.includes('Cách hợp nhất') ? 'form đủ ô' : 'THIẾU',
-    errs.length === 0 && cols.includes('Sở hữu') ? 'OK' : 'BAD');
+  const btnOwn = await p.locator('button', { hasText: 'Thay đổi tỷ lệ sở hữu' }).count();
+  console.log('quan hệ mẹ – con:', cols.slice(0, 100), '| nút thay đổi tỷ lệ:', btnOwn, '|', dlg.includes('Tỷ lệ sở hữu') && dlg.includes('lợi thế thương mại') && dlg.includes('Cách hợp nhất') ? 'form đủ ô' : 'THIẾU',
+    errs.length === 0 && cols.includes('Sở hữu') && btnOwn === 1 ? 'OK' : 'BAD');
   await p.screenshot({ path: `erp/${name}.png` });
   if (errs.length) console.log('LỖI', errs);
   await browser.close();

@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Hợp nhất khi thay đổi tỷ lệ sở hữu
+- Khai báo các lần **mua thêm / bán bớt cổ phần công ty con** (vẫn kiểm soát): BCTC hợp nhất tính lợi ích cổ đông không kiểm soát theo tỷ lệ từng thời
+  điểm, chênh lệch ghi vào lợi nhuận chưa phân phối, lãi bán bớt trên sổ công ty mẹ không tính vào kết quả hợp nhất.
+
 ## 2026-12-10 — Hạn dùng cho mọi cách tính giá
 - Mặt hàng tính giá bình quân / nhập trước xuất trước cũng **theo dõi hạn dùng** được: lô còn tồn suy theo nhập trước xuất trước để báo lô sắp / đã hết hạn.
 
