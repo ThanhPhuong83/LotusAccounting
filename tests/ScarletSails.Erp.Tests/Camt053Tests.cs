@@ -180,4 +180,48 @@ public class Camt053Tests
         Assert.Throws<ErpException>(() => Parse("<Document><BkToCstmrStmt><GrpHdr/></BkToCstmrStmt></Document>"));   // không có Stmt
         Assert.Throws<ErpException>(() => Parse("<Document><BkToCstmrStmt>"));                                          // XML hỏng
     }
+    private static Mt940.Line L(int day, decimal amount, string? bankRef)
+        => new(new DateTime(2026, 5, day), new DateTime(2026, 5, day), amount, null, bankRef, "x", null, null);
+
+    private static Mt940.Statement S(int day, decimal open, decimal close, params Mt940.Line[] lines)
+        => new("0011000999", "VND", open, new DateTime(2026, 5, day), close, new DateTime(2026, 5, day), [.. lines], []);
+
+    [Fact]
+    public void Merge_daily_statements_orders_days_and_keeps_first_opening_last_closing()
+    {
+        // Tệp trong ZIP không theo thứ tự ngày.
+        var m = Camt053.Merge([S(3, 1_300, 1_100, L(3, -200, "B3")), S(1, 1_000, 1_500, L(1, 500, "B1")), S(2, 1_500, 1_300, L(2, -200, "B2"))]);
+        Assert.Equal(1_000, m.Opening);
+        Assert.Equal(new DateTime(2026, 5, 1), m.OpeningDate);
+        Assert.Equal(1_100, m.Closing);
+        Assert.Equal(new DateTime(2026, 5, 3), m.ClosingDate);
+        Assert.Equal(new[] { "B1", "B2", "B3" }, m.Lines.Select(l => l.BankReference));
+        Assert.Empty(m.Warnings);
+    }
+
+    [Fact]
+    public void Merge_drops_repeated_transactions_and_warns_about_gaps()
+    {
+        // camt.052 trong ngày 01 + camt.053 cuối ngày 01 lặp giao dịch B1; thiếu sao kê ngày 02 (số dư không nối).
+        var intraday = S(1, 1_000, 1_500, L(1, 500, "B1"));
+        var day1 = S(1, 1_000, 1_400, L(1, 500, "B1"), L(1, -100, "B1b"), L(1, -50, null), L(1, -50, null));
+        var day3 = S(3, 1_300, 1_100, L(3, -200, "B3"));
+        var m = Camt053.Merge([day1, intraday, day3]);
+        Assert.Equal(5, m.Lines.Count);                     // không có tham chiếu ngân hàng thì giữ (hai dòng −50)
+        Assert.Contains(m.Warnings, w => w.Contains("Bỏ 1 giao dịch lặp"));
+        Assert.Contains(m.Warnings, w => w.Contains("Số dư cuối") && w.Contains("thiếu sao kê"));
+        Assert.Same(day1, Camt053.Merge([day1]));
+    }
+    [Fact]
+    public void Intraday_report_is_dropped_when_end_of_day_statement_covers_it()
+    {
+        var w = new List<string>();
+        var intraday = new Mt940.Statement("0011000999", "VND", null, null, 1_450, new DateTime(2026, 5, 1), [L(1, 500, "B1"), L(1, -50, null)], []);
+        var later = new Mt940.Statement("0011000999", "VND", null, null, null, null, [L(4, 70, "B4")], []);
+        var kept = Camt053.PreferFinal([("camt.052", intraday), ("camt.053", S(1, 1_000, 1_450, L(1, 500, "B1"), L(1, -50, null))), ("camt.052", later)], w);
+        Assert.Equal(2, kept.Count);                                  // camt.053 ngày 01 + camt.052 ngày 04 (chưa có sao kê cuối ngày)
+        Assert.Equal(new[] { "B1", null }, kept[0].Lines.Select(l => l.BankReference));
+        Assert.Equal("Bỏ camt.052 ngày 01/05/2026 — đã có sao kê cuối ngày camt.053.", Assert.Single(w));
+        Assert.Equal(3, Camt053.PreferFinal([("camt.052", intraday), ("camt.054", later), ("camt.052", later)], w).Count);   // không có camt.053: giữ hết
+    }
 }

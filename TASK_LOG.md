@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Nhập sao kê camt nén ZIP (C2 còn)
+- `Domain/Camt053.cs`: `Merge` (gộp sao kê một tài khoản từ nhiều tệp: giao dịch theo ngày, bỏ giao dịch lặp cùng ngày + số tiền + tham chiếu ngân hàng,
+  số dư đầu tệp sớm nhất / cuối tệp muộn nhất, cảnh báo số dư không nối — thiếu ngày giữa); `PreferFinal` (bỏ camt.052 / .054 khi đã có camt.053 phủ mọi
+  ngày của nó — tránh nhập trùng phí / lãi không có tham chiếu).
+- `BankReconEndpoints` `/bank-statements/import`: tệp .zip (hoặc nội dung bắt đầu PK) tối đa 25 MB → `CamtZip`: giải nén an toàn bằng `InvoiceBundle.Expand`
+  (ZIP lồng, chặn ZIP bom, bỏ tệp rác hệ điều hành), đọc mọi XML camt, lấy sao kê của tài khoản đang nhập (tệp một sao kê không ghi số tài khoản cũng nhận),
+  cảnh báo tài khoản khác / tệp không phải camt / giao dịch chờ (kèm tên tệp); ZIP hỏng / không có camt / không có tài khoản → 400. `format` =
+  "camt.053 (ZIP n sao kê)". Web: nhận .zip, hướng dẫn.
+- Kiểm thử: `dotnet test` 499/499 (+3 `Camt053Tests`: gộp theo ngày, bỏ lặp + cảnh báo thiếu ngày, bỏ báo cáo trong ngày); `npx tsc -b` sạch; live
+  `tests/live/t103.py` mới (ZIP 3 ngày lẫn camt.052, tài khoản khác, ZIP lồng, tệp rác → 5 giao dịch, phí không lặp, tự khớp 2; nhập lại 409; cùng ZIP cho
+  tài khoản khác; không có tài khoản / không có camt / ZIP hỏng → 400; thiếu ngày giữa → cảnh báo) đạt; hồi quy t095 đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Mẫu thư riêng cho nhắc phải thu nội bộ / khác (136, 138) và trả trước nhà cung cấp (331), hạn giao hàng trên phiếu trả trước (A5 còn, 079)
 - CSDL `079_reminder_templates.sql`: `mail_templates.kind` nhận thêm `other-reminder`, `prepay-reminder`.
 - `Domain/MailTemplates.cs`: `OtherFields` (tên / mã đối tượng, loại khoản, số hiệu TK, bảng khoản, tài khoản nhận tiền…) + `DefaultOther`; `PrepayFields`

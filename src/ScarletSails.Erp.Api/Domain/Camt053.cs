@@ -231,6 +231,61 @@ public static class Camt053
         return DateTime.TryParseExact(s[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
     }
 
+    /// <summary>
+    /// Gộp sao kê một tài khoản từ nhiều tệp (ZIP sao kê từng ngày, có thể lẫn camt.052 trong ngày và camt.053 cuối ngày): giao dịch theo thứ tự ngày, bỏ
+    /// giao dịch lặp (cùng ngày, số tiền, số tham chiếu ngân hàng) ở tệp sau; số dư đầu = tệp sớm nhất, số dư cuối = tệp muộn nhất; báo khi số dư cuối một
+    /// tệp khác số dư đầu tệp kế tiếp (thiếu sao kê ngày giữa).
+    /// </summary>
+    public static Mt940.Statement Merge(IReadOnlyList<Mt940.Statement> parts)
+    {
+        if (parts.Count == 1) return parts[0];
+        static DateTime Start(Mt940.Statement s) => s.OpeningDate ?? (s.Lines.Count > 0 ? s.Lines.Min(l => l.Date) : s.ClosingDate ?? DateTime.MaxValue);
+        static DateTime End(Mt940.Statement s) => s.ClosingDate ?? (s.Lines.Count > 0 ? s.Lines.Max(l => l.Date) : s.OpeningDate ?? DateTime.MinValue);
+        var ordered = parts.OrderBy(Start).ThenBy(End).ToList();
+        var warnings = ordered.SelectMany(p => p.Warnings).Distinct().ToList();
+        var seen = new HashSet<(DateTime, decimal, string)>();
+        var lines = new List<Mt940.Line>();
+        var dups = 0;
+        foreach (var p in ordered)
+            foreach (var l in p.Lines)
+            {
+                if (l.BankReference is { Length: > 0 } br && !seen.Add((l.Date.Date, l.Amount, br))) { dups++; continue; }
+                lines.Add(l);
+            }
+        if (dups > 0) warnings.Add($"Bỏ {dups} giao dịch lặp giữa các tệp (cùng ngày, số tiền, số tham chiếu ngân hàng).");
+        for (var i = 1; i < ordered.Count; i++)
+            if (ordered[i - 1].Closing is decimal c && ordered[i].Opening is decimal o && c != o)
+                warnings.Add($"Số dư cuối {Day(ordered[i - 1].ClosingDate)} ({Fmt(c)}) khác số dư đầu {Day(ordered[i].OpeningDate)} ({Fmt(o)}) — có thể thiếu sao kê ngày giữa.");
+        var first = ordered[0];
+        var last = ordered[^1];
+        return new Mt940.Statement(first.Account ?? ordered.Select(p => p.Account).FirstOrDefault(a => a is not null),
+            ordered.Select(p => p.Currency).FirstOrDefault(c => c is not null), first.Opening, first.OpeningDate, last.Closing, last.ClosingDate,
+            lines.OrderBy(l => l.Date).ToList(), warnings);
+    }
+
+    /// <summary>
+    /// Bỏ báo cáo trong ngày (camt.052) / báo nợ có (camt.054) khi đã có sao kê cuối ngày camt.053 phủ mọi ngày giao dịch của nó — tránh ghi trùng các
+    /// giao dịch không có số tham chiếu ngân hàng (phí, lãi) khi ZIP chứa cả hai loại.
+    /// </summary>
+    public static List<Mt940.Statement> PreferFinal(IReadOnlyList<(string Type, Mt940.Statement Statement)> parts, List<string> warnings)
+    {
+        var finals = parts.Where(p => p.Type == "camt.053").Select(p => p.Statement).ToList();
+        bool Covered(DateTime d) => finals.Any(f => (f.OpeningDate ?? f.Lines.Select(l => l.Date).DefaultIfEmpty(DateTime.MaxValue).Min()).Date <= d.Date
+                                                  && d.Date <= (f.ClosingDate ?? f.Lines.Select(l => l.Date).DefaultIfEmpty(DateTime.MinValue).Max()).Date);
+        var keep = new List<Mt940.Statement>();
+        foreach (var (type, st) in parts)
+        {
+            var days = st.Lines.Select(l => l.Date.Date).Concat(st.ClosingDate is DateTime c ? [c.Date] : []).Distinct().ToList();
+            if (type != "camt.053" && finals.Count > 0 && days.Count > 0 && days.All(Covered))
+            {
+                warnings.Add($"Bỏ {type} ngày {string.Join(", ", days.Order().Select(d => Day(d)))} — đã có sao kê cuối ngày camt.053.");
+                continue;
+            }
+            keep.Add(st);
+        }
+        return keep;
+    }
+
     private static decimal? TryNum(string s)
         => decimal.TryParse(s.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var v) ? v : null;
 

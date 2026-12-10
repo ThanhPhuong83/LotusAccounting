@@ -35,7 +35,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
     phiếu trả lại người bán không theo dòng gốc không bớt TTĐB; chưa có XML 01/TTĐB + phụ lục 01-1/TTĐB.
   - A1 còn: dấu "cần tính lại" theo cả đơn vị (không theo từng tài khoản / loại tiền) — hai chứng từ ngoại tệ cùng ngày vẫn đánh dấu dù không liên quan
     (xem trước không đổi gì thì tự xoá dấu); bút toán huỷ đã sửa tay phải kiểm tra tay.
-- [x] ERP-CAMT053 (C2, 09/12/2026): sao kê XML ISO 20022 camt.053 (+ camt.052 / camt.054) ở Đối chiếu ngân hàng. Còn: tệp camt nén ZIP, giao dịch
+- [x] ERP-CAMT053 (C2, 09/12/2026): sao kê XML ISO 20022 camt.053 (+ camt.052 / camt.054) ở Đối chiếu ngân hàng. ~~Còn: tệp camt nén ZIP~~ (xong 10/12). Còn: giao dịch
       ngoại tệ khác loại tiền tài khoản (bỏ qua + cảnh báo), tự khớp theo số tham chiếu EndToEndId với lệnh chi đã lập (chưa có xuất lệnh chi pain.001).
 - [x] ERP-FORECAST-TAX (C4, 09/12/2026): dự báo dòng tiền có thuế ước tính kỳ đang mở / kỳ sau (bình quân 3 kỳ, TNDN quý theo lợi nhuận × thuế suất),
       GTGT kỳ chưa khấu trừ trừ thuế đầu vào. Còn: không tính mùa vụ / xu hướng (chỉ bình quân); TNDN chưa áp mức tạm nộp tối thiểu 80% / 75% và quyết toán

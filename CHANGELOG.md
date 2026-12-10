@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Nhập sao kê camt dạng ZIP
+- **Đối chiếu ngân hàng → Nhập sao kê** nhận tệp ZIP ngân hàng điện tử xuất (nhiều sao kê XML camt.053 từng ngày, kể cả ZIP lồng): tự lấy sao kê của tài khoản
+  đang đối chiếu, gộp theo ngày, bỏ báo cáo trong ngày (camt.052) khi đã có sao kê cuối ngày, báo nếu thiếu sao kê ngày giữa.
+
 ## 2026-12-10 — Mẫu thư nhắc riêng cho phải thu khác và trả trước nhà cung cấp
 - **Mẫu thư nhắc** có ba loại, soạn riêng từng loại (nhiều mức theo số ngày quá hạn, xem thử với đối tượng thật): nhắc nợ khách hàng (TK 131), nhắc phải thu
   nội bộ / phải thu khác (TK 136, 138 — trước đây dùng chung thư nhắc nợ khách hàng), nhắc nhà cung cấp giao hàng / xuất hoá đơn cho khoản trả trước (TK 331 —

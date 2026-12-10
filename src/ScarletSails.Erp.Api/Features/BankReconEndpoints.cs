@@ -157,14 +157,20 @@ public static class BankReconEndpoints
             var lower = (file.FileName ?? "").ToLowerInvariant();
             if (!lower.EndsWith(".xlsx") && !lower.EndsWith(".xlsm"))
             {
-                // Tệp chữ: sao kê XML ISO 20022 (camt.053 / .052 / .054, .xml) hoặc MT940 (.sta, .mt940, .940, .txt…).
-                if (file.Length > 10 * 1024 * 1024) throw new ErpException("Tệp tối đa 10 MB.");
+                // Tệp chữ: sao kê XML ISO 20022 (camt.053 / .052 / .054, .xml) hoặc MT940 (.sta, .mt940, .940, .txt…); ZIP gồm nhiều tệp camt (sao kê từng ngày).
+                var zip = lower.EndsWith(".zip");
+                if (file.Length > (zip ? InvoiceBundle.MaxZipBytes : 10 * 1024 * 1024)) throw new ErpException(zip ? "Tệp ZIP tối đa 25 MB." : "Tệp tối đa 10 MB.");
                 using var ms = new MemoryStream();
                 await stream.CopyToAsync(ms);
                 var bytes = ms.ToArray();
                 var head = System.Text.Encoding.UTF8.GetString(bytes, 0, Math.Min(bytes.Length, 4096));
+                zip |= bytes.Length > 4 && bytes[0] == 'P' && bytes[1] == 'K' && bytes[2] == 3 && bytes[3] == 4;
                 Mt940.Statement st;
-                if (Camt053.Looks(head))
+                if (zip)
+                {
+                    (st, format) = CamtZip(file.FileName ?? "sao-ke.zip", bytes, bank, warnings);
+                }
+                else if (Camt053.Looks(head))
                 {
                     var cm = Camt053.Parse(bytes);
                     format = cm.MessageType;
@@ -431,6 +437,50 @@ public static class BankReconEndpoints
     private static string? Trim(string? s, int max) => s is null ? null : s.Length > max ? s[..max] : s;
 
     /// <summary>Số tài khoản trên sao kê (có thể kèm mã ngân hàng, IBAN, dấu gạch) và số tài khoản khai báo: so phần chữ số, chứa nhau là cùng.</summary>
+    /// <summary>
+    /// ZIP sao kê camt (thường một tệp mỗi ngày): giải nén an toàn (ZIP lồng, chặn ZIP bom), đọc mọi tệp XML camt, lấy sao kê của tài khoản đang nhập
+    /// (tệp chỉ một sao kê không ghi số tài khoản cũng nhận), gộp theo ngày. Tệp khác / tài khoản khác bỏ qua kèm cảnh báo.
+    /// </summary>
+    private static (Mt940.Statement Statement, string Format) CamtZip(string name, byte[] bytes, Bank bank, List<string> warnings)
+    {
+        var (files, skipped) = InvoiceBundle.Expand(name.ToLowerInvariant().EndsWith(".zip") ? name : name + ".zip", bytes);
+        var zipName = name.ToLowerInvariant().EndsWith(".zip") ? name : name + ".zip";
+        if (files.Count == 0 && skipped.FirstOrDefault(x => x.Path == AttachmentRules.SafeName(zipName)) is { } bad)
+            throw new ErpException($"Tệp {name}: {bad.Reason}.");
+        var parts = new List<(string Type, Mt940.Statement Statement)>();
+        var other = new SortedSet<string>(StringComparer.Ordinal);
+        var ignored = skipped.Select(x => x.Path).ToList();
+        foreach (var f in files)
+        {
+            var head = System.Text.Encoding.UTF8.GetString(f.Content, 0, Math.Min(f.Content.Length, 4096));
+            if (f.Extension != "xml" || !Camt053.Looks(head)) { ignored.Add(f.Path); continue; }
+            Camt053.Parsed cm;
+            try
+            {
+                cm = Camt053.Parse(f.Content);
+            }
+            catch (ErpException ex)
+            {
+                throw new ErpException($"{f.Name}: {ex.Message}");
+            }
+            warnings.AddRange(cm.Warnings.Select(w => $"{f.Name}: {w}"));
+            foreach (var s in cm.Statements)
+                if (s.Account is null ? cm.Statements.Count == 1 : SameAccount(s.Account, bank.AccountNo)) parts.Add((cm.MessageType, s));
+                else other.Add(s.Account ?? "?");
+        }
+        if (parts.Count == 0)
+            throw new ErpException(other.Count > 0
+                ? $"Tệp ZIP không có sao kê của tài khoản {bank.Code} ({bank.AccountNo}) — chỉ có tài khoản {string.Join(", ", other)}."
+                : "Tệp ZIP không có tệp sao kê XML ISO 20022 (camt.053 / .052 / .054) nào.");
+        if (other.Count > 0) warnings.Add($"Bỏ qua sao kê của tài khoản khác: {string.Join(", ", other)}.");
+        if (ignored.Count > 0)
+            warnings.Add($"Bỏ qua {ignored.Count} tệp không phải sao kê camt: {string.Join(", ", ignored.Take(5).Select(p => p[(p.LastIndexOf('/') + 1)..]))}"
+                         + (ignored.Count > 5 ? "…" : "") + ".");
+        var kept = Camt053.PreferFinal(parts, warnings);
+        var types = parts.Where(p => kept.Any(k => ReferenceEquals(k, p.Statement))).Select(p => p.Type).Distinct().Order(StringComparer.Ordinal);
+        return (Camt053.Merge(kept), $"{string.Join(" + ", types)} (ZIP {kept.Count} sao kê)");
+    }
+
     internal static bool SameAccount(string statement, string? declared)
     {
         static string Digits(string? x) => new((x ?? "").Where(char.IsDigit).ToArray());

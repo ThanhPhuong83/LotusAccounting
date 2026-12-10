@@ -35,7 +35,7 @@ Lưu ý:
 
 ## 3. Kiểm thử
 
-1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **496/496**. AdvanceTests.Settlement_pdf_shows_sections từng hỏng thất thường ở lần chạy đầu sau
+1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **499/499**. AdvanceTests.Settlement_pdf_shows_sections từng hỏng thất thường ở lần chạy đầu sau
    build (đo chữ PDF khi nạp font song song); đã thêm `PdfWarmUp` để giảm — nếu còn gặp, chạy lại là đạt.
 2. Web: `cd web && npx tsc -b`.
 3. Kịch bản chạy trên dữ liệu thật: `tests/live/tNNN.py run` rồi `tests/live/tNNN.py clean` (Python 3 + `openpyxl`; vài kịch bản cần `pypdf`).
@@ -45,7 +45,7 @@ Lưu ý:
    - Kịch bản gửi thư (t014, t015, t070, t071) cần máy nhận thư giả: `python tests/live/smtp_sink.py <thư mục> <cổng>` (2527 / 2528).
    - t017 / t021 / t023 thử liên thông HRM → ERP (gửi lương, chi phí nhân sự): cần thêm CSDL HRM nháp `lotus_erplink_test` cổng 55452
      và API HRM bản có tính năng "Gửi sang ERP" — chỉ chạy khi làm phần liên thông.
-   - Kịch bản gần nhất: t102 (mẫu thư riêng theo loại thư nhắc 131 / 136-138 / 331, hạn giao hàng trên giấy báo nợ trả trước; hồi quy: t048, t094 — t094 cần
+   - Kịch bản gần nhất: t103 (sao kê camt nén ZIP — nhiều ngày, camt.052 lẫn camt.053, tài khoản khác, ZIP lồng / hỏng; hồi quy: t095), t102 (mẫu thư riêng theo loại thư nhắc 131 / 136-138 / 331, hạn giao hàng trên giấy báo nợ trả trước; hồi quy: t048, t094 — t094 cần
      `smtp_sink.py tests/live/mail094 2594`), t101 (đánh giá tỷ giá TK 341 theo từng khế ước — chia số dư đầu kỳ, TG hai tháng, báo cáo tiền vay / lịch trả nợ ghi sổ + chênh lệch
      chưa đánh giá; hồi quy: t079, t064–t066, t082, t084, t008, t025, t045–t054, t093), t100 (nhập chi phí mua hàng CP từ Excel — phân bổ giá trị / số lượng, nhiều chứng từ nhập, lỗi theo dòng Excel, kỳ khoá;
      ghi tệp C:/temp/uicheck/erp/t100-*.xlsx cho ảnh erp-102), t099 (tệp đính kèm đơn hàng / tài sản / khế ước / đối tượng, giấy thanh toán tạm ứng, quyền theo màn chủ, dung lượng tệp;
@@ -96,7 +96,7 @@ Lưu ý:
 
 ## 5. Trạng thái (10/12/2026)
 
-- Nhánh `erp-dot1-4`, commit cuối: mẫu thư riêng cho nhắc phải thu khác / trả trước (xem `git log -1`). Test 496.
+- Nhánh `erp-dot1-4`, commit cuối: nhập sao kê camt nén ZIP (xem `git log -1`). Test 499.
   Migration đã có tới **079** (kế tiếp 080).
 - Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác
   (nhập khẩu, TTĐB / xuất khẩu, tài nguyên, tách hạn quyết toán TNDN); khế ước lãi quá hạn + ngoại tệ; báo cáo quản trị tự thiết kế;
@@ -112,5 +112,5 @@ Lưu ý:
    C5–C7 (hạn dùng theo lô, khuyến mại, loại trừ hợp nhất) chỉ làm khi người dùng xác nhận; còn lại là các mục "Còn:" trong TODO_AI.md.
 3. 10/12 (người dùng giao "làm tiếp"): đã làm B1 còn — nén phản hồi + xuất Excel bảng rất lớn; C1 còn — tệp đính kèm đơn hàng / tài sản / khế ước /
    đối tượng, giấy thanh toán tạm ứng, màn dung lượng tệp (078); nhập chứng từ CP chi phí mua từ Excel; đánh giá tỷ giá TK 341 theo từng khế ước;
-   mẫu thư riêng cho nhắc 136 / 138 / trả trước + hạn giao hàng trên phiếu trả trước (079). Các mục "Còn:" còn lại trong TODO_AI.md phần lớn cần người
+   mẫu thư riêng cho nhắc 136 / 138 / trả trước + hạn giao hàng trên phiếu trả trước (079); sao kê camt nén ZIP. Các mục "Còn:" còn lại trong TODO_AI.md phần lớn cần người
    dùng quyết (vd nhắc khoản khách trả trước 131) hoặc bên ngoài.
