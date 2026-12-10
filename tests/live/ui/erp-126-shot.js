@@ -1,4 +1,4 @@
-// Ảnh + kiểm tra danh mục Chương trình khuyến mại (C6: cột, form thêm mới) và nút Áp khuyến mại trên hoá đơn bán mới, đơn vị 1 (không lưu gì)
+// Ảnh + kiểm tra danh mục Chương trình khuyến mại (C6: cột, form thêm mới) và nút Áp khuyến mại trên hoá đơn bán / đơn đặt hàng mới, đơn vị 1 (không lưu gì)
 // — không lỗi trang / API. Tham số: <tên ảnh>.
 const { chromium } = require('playwright');
 (async () => {
@@ -25,8 +25,12 @@ const { chromium } = require('playwright');
   await p.goto(E + '/#/sales/invoices'); await p.waitForTimeout(2000);
   await p.locator('button.btn-primary', { hasText: 'Mới' }).first().click(); await p.waitForTimeout(1500);
   const btn = await p.getByRole('button', { name: /Áp khuyến mại/ }).count();
-  console.log('danh mục KM:', cols.slice(0, 80), '| form:', dlg.includes('Loại ưu đãi') && dlg.includes('Hàng tặng') ? 'có ô ưu đãi' : 'THIẾU', '| HĐ bán nút Áp khuyến mại:', btn,
-    errs.length === 0 && cols.includes('Ưu đãi') && btn === 1 ? 'OK' : 'BAD');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  await p.goto(E + '/#/sales/orders'); await p.waitForTimeout(2000);
+  await p.locator('button.btn-primary', { hasText: 'Mới' }).first().click(); await p.waitForTimeout(1500);
+  const btnSo = await p.getByRole('button', { name: /Áp khuyến mại/ }).count();
+  console.log('danh mục KM:', cols.slice(0, 80), '| form:', dlg.includes('Loại ưu đãi') && dlg.includes('Hàng tặng') ? 'có ô ưu đãi' : 'THIẾU', '| HĐ bán nút Áp khuyến mại:', btn, '| đơn đặt hàng:', btnSo,
+    errs.length === 0 && cols.includes('Ưu đãi') && btn === 1 && btnSo === 1 ? 'OK' : 'BAD');
   await p.screenshot({ path: `erp/${name}.png` });
   if (errs.length) console.log('LỖI', errs);
   await browser.close();

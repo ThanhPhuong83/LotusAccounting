@@ -9,6 +9,7 @@ import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { amountInWords } from '../../lib/amountInWords';
 import { printTrade } from './printTrade';
+import { applyPromotions as applyPromotionsTo } from './promotions';
 import { TRADE_TYPES, calcImport, calcLine, calcMaterialTax, calcSaleTax, importOverrides, materialTaxOverrides, saleTaxOverrides, type TradeCost, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
 import { SourcePicker, sourceQty, type SourceRow } from './SourcePicker';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
@@ -389,30 +390,13 @@ export function TradeEditor(props: {
    * và thêm dòng hàng tặng giá 0 (thuế suất theo mặt hàng, tiền thuế 0).
    */
   async function applyPromotions() {
-    const base = lines
-      .filter((l) => !(l.promotion_id && Number(l.unit_price) === 0))
-      .map((l) => (l.promotion_id ? { ...l, promotion_id: null, promotion_code: null, discount_rate: null, discount_amount: null } : l));
-    const buy = base.filter((l) => l.item_id && Number(l.quantity) > 0);
     try {
-      const r = await post<{
-        discounts: { index: number; promotion_id: number; discount_rate: number | null; discount_amount: number | null }[];
-        gifts: { promotion_id: number; item_id: number; item_code: string; quantity: number }[];
-        applied: { promotion_id: number; code: string; name: string; kind: string; value: number; gift_qty: number }[]; available: number;
-      }>('/promotions/apply', { partner_id: head.partner_id, date: head.voucher_date, lines: buy.map((l) => ({ item_id: l.item_id, quantity: Number(l.quantity), unit_price: Number(l.unit_price ?? 0) })) });
-      const code = new Map(r.applied.map((a) => [a.promotion_id, a.code]));
-      const next = base.map((l) => {
-        const k = buy.indexOf(l);
-        const d = k >= 0 ? r.discounts.find((x) => x.index === k) : undefined;
-        return d ? { ...l, promotion_id: d.promotion_id, promotion_code: code.get(d.promotion_id) ?? null, discount_rate: d.discount_rate, discount_amount: d.discount_amount } : l;
-      });
-      for (const g of r.gifts) {
-        const it = itemOf(g.item_id);
-        next.push({ ...emptyLine(defaultWh), item_id: g.item_id, quantity: g.quantity, unit_price: 0, auto_price: false, vat_rate: it?.vat_rate ?? null,
-          description: `Hàng tặng — ${code.get(g.promotion_id) ?? ''}`, promotion_id: g.promotion_id, promotion_code: code.get(g.promotion_id) ?? null });
-      }
-      setLines(next);
-      toast(r.applied.length === 0 ? (r.available === 0 ? 'Không có chương trình khuyến mại đang áp dụng cho khách / ngày này.' : 'Chưa đủ điều kiện chương trình khuyến mại nào.')
-        : `Đã áp: ${r.applied.map((a) => `${a.code} (${a.kind === 'gift' ? `tặng ${fmtMoney(a.gift_qty, 3)}` : `giảm ${fmtMoney(a.value)}`})`).join(', ')}.`);
+      const r = await applyPromotionsTo(lines, head.partner_id, head.voucher_date, (item_id, quantity, promotion_id, code) => ({
+        ...emptyLine(defaultWh), item_id, quantity, unit_price: 0, auto_price: false, vat_rate: itemOf(item_id)?.vat_rate ?? null,
+        description: `Hàng tặng — ${code}`, promotion_id, promotion_code: code,
+      }));
+      setLines(r.lines);
+      toast(r.message);
     } catch (e) {
       toast(errorText(e), 'error');
     }

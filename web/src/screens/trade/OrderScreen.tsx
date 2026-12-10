@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ClipboardList, FileCheck2, Paperclip, Pencil, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { BadgePercent, ClipboardList, FileCheck2, Paperclip, Pencil, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -9,6 +9,7 @@ import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday, isoYearStart } from '../../lib/format';
 import { can } from '../../lib/session';
 import { TRADE_TYPES, calcLine } from './tradeTypes';
+import { applyPromotions } from './promotions';
 import type { TradePrefill } from './TradeEditor';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
 import { AttachmentPanel, AttachmentsDialog, FileCountCell, finishPending } from '../../components/Attachments';
@@ -32,6 +33,8 @@ type Line = {
   id?: number; item_id: number | null; item_code?: string; item_name?: string; unit?: string; item_type?: string; description: string | null;
   quantity: number | null; unit_price: number | null; amount?: number; discount_rate: number | null; discount_amount: number | null;
   vat_rate: number | null; vat_amount?: number; invoiced_qty?: number;
+  /** Đơn bán / báo giá: chương trình khuyến mại của dòng (chiết khấu / hàng tặng giá 0). */
+  promotion_id?: number | null; promotion_code?: string | null;
   /** Chỉ trên form: giá lấy từ bảng giá. */
   auto_price?: boolean; price_list_code?: string | null;
 };
@@ -127,6 +130,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
           item_id: l.item_id, quantity: Number(l.quantity) - Number(l.invoiced_qty ?? 0), unit_price: Number(l.unit_price),
           discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
           vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), description: l.description, order_line_id: l.id ?? null,
+          ...(sale ? { promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null } : {}),
         })),
       };
       drillTo(TRADE_TYPES[type].screen, { prefill });
@@ -147,7 +151,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
         lines: d.lines.map((l) => ({
           item_id: l.item_id, description: l.description, quantity: Number(l.quantity), unit_price: Number(l.unit_price),
           discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
-          vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), auto_price: false,
+          vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), auto_price: false, promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null,
         })),
       };
       drillTo('sales/orders', { prefill });
@@ -404,6 +408,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
       lines: clean.map((l) => ({
         item_id: l.item_id, description: l.description || null, quantity: l.quantity ?? 0, unit_price: l.unit_price ?? 0,
         discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount, vat_rate: l.vat_rate,
+        promotion_id: sale ? l.promotion_id ?? null : null,
       })),
     };
     setBusy(true);
@@ -531,7 +536,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
                         applyPrices(lines.map((q, k) => (k === i ? { ...q, ...patch } : q)), [i]);
                       }}
                     />
-                    <div className="acc-hint">{it ? `${it.name} · ${it.unit}` : ''}</div>
+                    <div className="acc-hint">{it ? `${it.name} · ${it.unit}` : ''}{l.promotion_code ? <b> · KM {l.promotion_code}</b> : null}</div>
                   </td>
                   <td><MoneyInput value={l.quantity} decimals={3} disabled={locked} onChange={(v) => {
                     const next = lines.map((q, k) => (k === i ? { ...q, quantity: v } : q));
@@ -558,6 +563,15 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
             <tr>
               <td colSpan={4}>
                 <button className="btn btn-sm" disabled={locked} onClick={() => setLines((ls) => [...ls, emptyLine()])}><Plus size={14} /> Thêm dòng</button>
+                {sale && !isForeign && (
+                  <button className="btn btn-sm" style={{ marginLeft: 6 }} disabled={locked} title="Tính chiết khấu / hàng tặng theo chương trình khuyến mại đang áp dụng"
+                    onClick={() => applyPromotions(lines, head.partner_id, head.order_date, (item_id, quantity, promotion_id, code) => ({
+                      ...emptyLine(), item_id, quantity, unit_price: 0, auto_price: false, vat_rate: items.find((x) => x.id === item_id)?.vat_rate ?? null,
+                      description: `Hàng tặng — ${code}`, promotion_id, promotion_code: code,
+                    })).then((r) => { setLines(r.lines); toast(r.message); }, (e) => toast(errorText(e), 'error'))}>
+                    <BadgePercent size={14} /> Áp khuyến mại
+                  </button>
+                )}
               </td>
               <td className="num"><b>{fm(calc.reduce((s, c) => s + c.amount, 0))}</b></td>
               <td />

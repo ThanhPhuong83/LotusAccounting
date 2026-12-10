@@ -109,12 +109,21 @@ if step == "run":
     check(rep["P10"]["invoices"] == 1 and rep["P10"]["discount"] == 100_000 and rep["M4T1"]["gift_qty"] == 2 and rep["M4T1"]["gift_cost"] == 40_000
           and rep["AMT"]["invoices"] == 0, "báo cáo doanh số theo chương trình")
     e = hd(kvip, [{**lines[1], "promotion_id": 999999}], expect=400)
+
+    # Đơn đặt hàng: lưu dòng khuyến mại (chiết khấu + hàng tặng), đọc lại có mã chương trình; chương trình lạ → chặn.
+    so = lambda ls, expect=200: call("POST", "/orders", {"kind": "SO", "order_no": None, "order_date": "2026-12-10", "delivery_date": None, "partner_id": kvip,
+                                                         "description": "SO KM", "status": "open", "lines": ls}, expect=expect)
+    oid = so([{"item_id": IA, "description": None, "quantity": 10, "unit_price": 100_000, "discount_rate": 10, "discount_amount": None, "vat_rate": 10, "promotion_id": p10},
+              {"item_id": IG, "description": "Hang tang", "quantity": 2, "unit_price": 0, "discount_rate": None, "discount_amount": None, "vat_rate": 10, "promotion_id": gift}])["id"]
+    d = call("GET", f"/orders/{oid}")
+    check([(l["promotion_id"], l["promotion_code"]) for l in d["lines"]] == [(p10, "P10"), (gift, "M4T1")], "đơn đặt hàng lưu dòng khuyến mại")
+    so([{"item_id": IA, "description": None, "quantity": 1, "unit_price": 100_000, "discount_rate": None, "discount_amount": None, "vat_rate": 10, "promotion_id": 999999}], expect=400)
     print("XONG")
 
 elif step == "clean":
     cid = st.get("cid")
     if cid:
-        print(sql(f"delete from vouchers where company_id = {cid}; delete from promotions where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
+        print(sql(f"delete from vouchers where company_id = {cid}; delete from orders where company_id = {cid}; delete from promotions where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from items"))
     if cid and sql(f"select count(*) from companies where id = {cid}") == "0" and os.path.exists(SP):
         os.remove(SP)

@@ -9,7 +9,7 @@ public sealed record OpeningStockInput(int ItemId, int WarehouseId, decimal Quan
     DateTime? ExpiryDate = null);
 public sealed record RecalcInput(DateTime From, DateTime To);
 public sealed record OrderLineInput(int ItemId, string? Description, decimal Quantity, decimal? UnitPrice,
-    decimal? DiscountRate, decimal? DiscountAmount, decimal? VatRate);
+    decimal? DiscountRate, decimal? DiscountAmount, decimal? VatRate, int? PromotionId = null);
 public sealed record OrderInput(string Kind, string? OrderNo, DateTime OrderDate, DateTime? DeliveryDate, int PartnerId,
     string? Description, string? Status, List<OrderLineInput> Lines, string? Currency = null, decimal? ExchangeRate = null, bool CreditOverride = false,
     DateTime? ValidUntil = null, int? SalespersonId = null, int? SourceOrderId = null);
@@ -543,7 +543,7 @@ public static class TradeEndpoints
                 where o.id = @id and o.company_id = @companyId
                 """, new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy đơn hàng.", 404);
             var lines = await conn.QueryAsync("""
-                select ol.*, i.code as item_code, i.name as item_name, i.unit, i.item_type,
+                select ol.*, i.code as item_code, i.name as item_name, i.unit, i.item_type, (select pr.code from promotions pr where pr.id = ol.promotion_id) as promotion_code,
                        (select coalesce(sum(t.quantity), 0) from trade_lines t where t.order_line_id = ol.id) as invoiced_qty
                 from order_lines ol join items i on i.id = ol.item_id where ol.order_id = @id order by ol.line_no
                 """, new { id });
@@ -640,6 +640,10 @@ public static class TradeEndpoints
         var lines = input.Lines.Select((l, i) => TradeRules.ComputeLine(OrderPricing, i + 1,
             new TradeLineInput(l.ItemId, 0, null, l.Description, l.Quantity, l.UnitPrice, l.DiscountRate, l.DiscountAmount, l.VatRate,
                 null, null, null), items[l.ItemId], 0, decimals)).ToList();
+        var promoIds = input.Lines.Select(l => l.PromotionId).OfType<int>().Distinct().ToArray();
+        if (kind != "PO" && promoIds.Length > 0 && await conn.ExecuteScalarAsync<int>(
+                "select count(*) from promotions where company_id = @companyId and id = any(@promoIds)", new { companyId, promoIds }, tx) != promoIds.Length)
+            throw new ErpException("Chương trình khuyến mại không thuộc đơn vị đang làm việc.");
         var partnerOk = await conn.ExecuteScalarAsync<bool>(
             $"select exists(select 1 from partners where id = @p and company_id = @companyId and {(kind == "PO" ? "is_supplier" : "is_customer")})",
             new { p = input.PartnerId, companyId }, tx);
@@ -743,10 +747,10 @@ public static class TradeEndpoints
         {
             await conn.ExecuteAsync("""
                 insert into order_lines(order_id, line_no, item_id, description, quantity, unit_price, amount, discount_rate,
-                    discount_amount, vat_rate, vat_amount)
-                values (@orderId, @LineNo, @ItemId, @Description, @Quantity, @UnitPrice, @Amount, @DiscountRate, @DiscountAmount, @VatRate, @VatAmount)
+                    discount_amount, vat_rate, vat_amount, promotion_id)
+                values (@orderId, @LineNo, @ItemId, @Description, @Quantity, @UnitPrice, @Amount, @DiscountRate, @DiscountAmount, @VatRate, @VatAmount, @promotionId)
                 """, new { orderId, l.LineNo, ItemId = l.Item.Id, l.Description, l.Quantity, l.UnitPrice, l.Amount, l.DiscountRate,
-                    l.DiscountAmount, l.VatRate, l.VatAmount }, tx);
+                    l.DiscountAmount, l.VatRate, l.VatAmount, promotionId = kind == "PO" ? null : input.Lines[l.LineNo - 1].PromotionId }, tx);
         }
         if (kind == "SO" && status == "open")
         {

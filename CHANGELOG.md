@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-10 — Khuyến mại trên đơn đặt hàng, báo giá
+- **Đơn đặt hàng / báo giá** có nút Áp khuyến mại; lập đơn từ báo giá, lập hoá đơn từ đơn giữ nguyên chương trình khuyến mại của từng dòng.
+
 ## 2026-12-10 — Nhập Excel chi phí mua ngoại tệ
 - **Nhập hoá đơn mua từ Excel**: dòng chi phí mua của hoá đơn ngoại tệ ghi được theo loại tiền hoá đơn (cột "Chi phí theo loại tiền HĐ").
 

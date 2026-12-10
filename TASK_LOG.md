@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Khuyến mại trên đơn đặt hàng / báo giá
+- 094: `order_lines.promotion_id`. `OrderLineInput.PromotionId` (đơn bán / báo giá; kiểm thuộc đơn vị), đọc lại có promotion_code. Web: hàm dùng chung
+  `trade/promotions.ts` (hoá đơn bán + đơn hàng), nút Áp khuyến mại ở đơn đặt hàng / báo giá VND; báo giá → đơn và đơn → hoá đơn bán mang theo chương trình.
+- Kiểm thử: t126 thêm bước đơn đặt hàng (và clean xoá đơn hàng); hồi quy 9 kịch bản đơn hàng (t009_old cổng 5191 cũ); ui/erp-126-shot.js thêm đơn hàng;
+  `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Nhập Excel hoá đơn mua: dòng chi phí theo loại tiền hoá đơn
 - Cột mới "Chi phí theo loại tiền HĐ" (x): dòng chi phí mua của hoá đơn mua ngoại tệ ghi theo nguyên tệ (`TradeImport.Row.CostInCurrency` →
   `TradeCostInput.InCurrency`); hoá đơn VND đánh dấu → lỗi dòng; chi phí VND vẫn không có số lẻ.
