@@ -144,7 +144,7 @@ public static class BankReconEndpoints
                 """, new { companyId = ctx.CompanyId(), bankAccountId }));
         }).RequirePerm(Perm.VoucherView);
 
-        g.MapPost("/import", async (HttpContext ctx, Db db, int bankAccountId, IFormFile file) =>
+        g.MapPost("/import", async (HttpContext ctx, Db db, OcrService ocr, int bankAccountId, IFormFile file) =>
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
@@ -170,6 +170,28 @@ public static class BankReconEndpoints
                 {
                     (st, format) = CamtZip(file.FileName ?? "sao-ke.zip", bytes, bank, warnings);
                 }
+                else if (lower.EndsWith(".pdf") || head.StartsWith("%PDF", StringComparison.Ordinal))
+                {
+                    // Sao kê PDF: bộ đọc chung theo cột số dư (PdfStatement); PDF ảnh quét → nhận dạng chữ (Tesseract trên máy chủ).
+                    var lines = PdfText.Lines(bytes);
+                    var scanned = false;
+                    if (lines.Count == 0 && ocr.ReadPdf(bytes, 20) is string text)
+                    {
+                        lines = text.Split('\n').ToList();
+                        scanned = true;
+                    }
+                    if (lines.Count == 0)
+                        throw new ErpException(ocr.Available
+                            ? "Không đọc được chữ trong tệp PDF (hỏng / có mật khẩu / ảnh quét mờ)."
+                            : "Tệp PDF là ảnh quét (không có lớp chữ) — máy chủ chưa cài nhận dạng chữ (Tesseract); tải sao kê dạng Excel / XML / PDF bản điện tử.");
+                    st = PdfStatement.Parse(lines);
+                    if (st.Lines.Count == 0)
+                        throw new ErpException("Không nhận ra dòng giao dịch nào trong sao kê PDF (cần dòng bắt đầu bằng ngày và có cột số dư) — "
+                                               + "tải sao kê dạng Excel / XML từ ngân hàng điện tử.");
+                    format = "pdf";
+                    warnings.Add("Sao kê PDF đọc theo bố cục chung (ngày, số tiền theo chênh lệch số dư)" + (scanned ? " từ ảnh quét đã nhận dạng chữ" : "")
+                                 + " — đối chiếu số dư đầu / cuối kỳ và vài giao dịch với bản PDF trước khi đối chiếu.");
+                }
                 else if (Camt053.Looks(head))
                 {
                     var cm = Camt053.Parse(bytes);
@@ -185,11 +207,11 @@ public static class BankReconEndpoints
                     using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
                     var text = await reader.ReadToEndAsync();
                     if (!Mt940.Looks(text))
-                        throw new ErpException("Tệp không phải sao kê Excel (.xlsx), XML ISO 20022 (camt.053 .xml) hay MT940 (.sta / .mt940 / .txt có các trường :20:, :61:…).");
+                        throw new ErpException("Tệp không phải sao kê Excel (.xlsx), PDF, XML ISO 20022 (camt.053 .xml) hay MT940 (.sta / .mt940 / .txt có các trường :20:, :61:…).");
                     st = Mt940.Parse(text);
                     format = "mt940";
                 }
-                var label = format == "mt940" ? "MT940" : format;
+                var label = format == "mt940" ? "MT940" : format == "pdf" ? "PDF" : format;
                 var bankCur = bank.Currency.Trim();
                 if (st.Currency is string sc && sc != bankCur)
                     throw new ErpException($"Sao kê {label} bằng {sc}, tài khoản ngân hàng {bank.Code} theo dõi {bankCur} — chọn đúng tài khoản.");

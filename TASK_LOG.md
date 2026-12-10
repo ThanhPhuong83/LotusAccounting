@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Nhập sao kê ngân hàng PDF (bộ đọc chung)
+- `Domain/PdfStatement.cs`: dòng giao dịch = ngày đầu dòng (sau STT, kèm giờ); số cuối = số dư, số tiền = chênh lệch số dư (kiểm có in trên dòng, không thì cảnh báo);
+  chưa có số dư trước → thứ tự cột Nợ / Có theo tiêu đề (mặc định Nợ trước), suy ra số dư đầu kỳ; số phải có dấu nhóm nghìn / thập phân (1.234.567 /
+  1,234,567.89 / 1.234.567,89); diễn giải xuống dòng nối vào giao dịch trước (bỏ tiêu đề / trang / tổng); số tài khoản, loại tiền, số dư đầu / cuối kỳ;
+  cảnh báo số dư cuối kỳ không khớp. Trả `Mt940.Statement` như các định dạng khác.
+- `PdfText.Lines` (chữ cùng hàng theo toạ độ → dòng); `OcrService.ReadPdf(bytes, maxPages)`. `BankReconEndpoints` /import: .pdf / %PDF → Lines, không có lớp chữ →
+  OCR 20 trang; không có giao dịch → 400; cảnh báo "đọc theo bố cục chung". Web: nhận .pdf, chữ hướng dẫn.
+- Kiểm thử: `dotnet test` 550/550 (+3 `PdfStatementTests`: bố cục Việt Nam Nợ trước + xuống dòng + tiêu đề trang lặp, bố cục quốc tế Có trước không có số dư
+  đầu, sai lệch / thiếu số / số dư cuối không khớp); live `tests/live/t120.py` mới (PDF bảng dựng bằng /export/pdf: 3 giao dịch, đầu / cuối kỳ, diễn giải xuống dòng;
+  PDF ảnh quét qua OCR: 2 giao dịch; PDF không phải sao kê → 400) đạt; hồi quy t095, t103, t109, t055, t067, t081 đạt. CHƯA thử với sao kê PDF thật của ngân hàng.
+
 ## 2026-12-10 — Claude — OCR PDF ảnh quét trong gói hoá đơn mua (C3 còn)
 - `Infrastructure/Ocr.cs`: `OcrService` (cấu hình Ocr:*; kiểm `--list-langs`, lọc ngôn ngữ có trên máy; tắt khi không có Tesseract), `PageImages` (PdfPig, ảnh lớn nhất
   2 trang đầu, JPEG / PNG, ≤ 25 MB), `ReadPdf`, `ReadImage` (tiến trình không shell, tệp tạm, 30 s / trang). Program: singleton.

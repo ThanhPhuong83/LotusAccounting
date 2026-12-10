@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Nhập sao kê ngân hàng dạng PDF
+- **Đối chiếu ngân hàng → Nhập sao kê** nhận tệp **PDF** (bản tải từ ngân hàng điện tử; bản quét nếu máy chủ có nhận dạng chữ): phần mềm đọc từng dòng
+  giao dịch (dòng bắt đầu bằng ngày), số tiền và chiều thu / chi theo chênh lệch số dư, số dư đầu / cuối kỳ, diễn giải nhiều dòng; báo khi số tiền không
+  khớp chênh lệch số dư hoặc số dư cuối kỳ không khớp. Bộ đọc dùng chung cho các ngân hàng — đối chiếu lại vài giao dịch với bản PDF.
+
 ## 2026-12-10 — Nhận dạng chữ PDF hoá đơn ảnh quét
 - **Nhập hoá đơn mua từ tệp XML / gói hoá đơn**: PDF ảnh quét (máy quét, chụp ảnh — không có lớp chữ) nay được nhận dạng chữ để ghép với đúng hoá đơn
   theo MST người bán + ký hiệu + số hoá đơn, đánh dấu "nhận dạng ảnh quét" để người dùng kiểm tra lại. Cần cài Tesseract (gói tiếng Việt) trên máy chủ;

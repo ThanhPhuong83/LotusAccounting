@@ -80,16 +80,16 @@ public sealed class OcrService
     }
 
     /// <summary>Chữ nhận dạng từ ảnh các trang đầu của PDF; OCR tắt / không có ảnh / lỗi → null.</summary>
-    public string? ReadPdf(byte[] pdf)
+    public string? ReadPdf(byte[] pdf, int maxPages = MaxPages)
     {
         if (!Available) return null;
-        var images = PageImages(pdf);
+        var images = PageImages(pdf, maxPages);
         if (images.Count == 0) return null;
         var sb = new StringBuilder();
         foreach (var img in images)
             if (ReadImage(img) is string t) sb.Append(t).Append('\n');
         var text = sb.ToString().Trim();
-        return text.Length == 0 ? null : text[..Math.Min(text.Length, PdfText.MaxChars)];
+        return text.Length == 0 ? null : maxPages > MaxPages ? text : text[..Math.Min(text.Length, PdfText.MaxChars)];
     }
 
     /// <summary>Chữ nhận dạng của một ảnh (JPEG / PNG / TIFF).</summary>

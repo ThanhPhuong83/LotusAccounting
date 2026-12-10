@@ -127,7 +127,8 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-LOAN-SCHEDULE (08/12/2026): lịch trả nợ khế ước, trích lãi vay cuối tháng (LV), trả nợ vay (036); kỳ trả nợ đã vào Dự báo dòng tiền.
   08/12 thêm lịch theo ngân hàng nhập tay / dán Excel (040). 09/12 thêm lãi quá hạn (062) và khế ước ngoại tệ. 09/12 thêm lãi chậm trả trên tiền lãi (075, A4). ~~Còn: đánh giá tỷ giá TK 341 tách theo từng khế ước~~ — xong 10/12: TG tách 341 / 335 theo khế ước (số dư đầu kỳ chia theo dư nợ khai trên khế ước), báo cáo tiền vay / lịch trả nợ có giá trị ghi sổ + chênh lệch chưa đánh giá.
 - [x] ERP-BANK-RECON (08/12/2026): đối chiếu ngân hàng theo sao kê Excel (043) — tự khớp, khớp tay, lập BC / BN, bảng đối chiếu số dư.
-      09/12 thêm nhập sao kê MT940, camt.053 / .052 / .054. Còn: sao kê PDF, kết nối ngân hàng điện tử (API ngân hàng).
+      09/12 thêm nhập sao kê MT940, camt.053 / .052 / .054. Còn: ~~sao kê PDF~~ (10/12 — bộ đọc chung theo cột số dư, cả ảnh quét qua OCR; CHƯA thử với sao kê PDF thật của ngân hàng — cần tệp mẫu), kết nối ngân hàng
+      điện tử (API ngân hàng).
 - [x] ERP-PURCHASE-XML (08/12/2026): nhập hoá đơn mua từ tệp XML hoá đơn điện tử (044) — NCC theo MST, ghép mặt hàng ghi nhớ / mã / tên, chặn trùng.
       Còn: tải hoá đơn đầu vào tự động từ cổng hoá đơn điện tử của cơ quan thuế (cần tài khoản), đọc tệp PDF / ZIP, hoá đơn ngoại tệ chưa thử thật.
 - [x] ERP-VOUCHER-IMPORT (08/12/2026): nhập phiếu thu / chi / báo có / báo nợ / phiếu kế toán từ Excel (gộp theo số, kiểm tra trước, ghi sổ luôn).

@@ -35,4 +35,35 @@ public static class PdfText
             return null;   // PDF hỏng / có mật khẩu / cấu trúc lạ: coi như không đọc được chữ.
         }
     }
+
+    /// <summary>
+    /// Các dòng chữ theo bố cục trang (sao kê dạng bảng): chữ cùng hàng (đáy chữ lệch không quá nửa chiều cao) ghép thành một dòng theo thứ tự trái → phải,
+    /// các dòng từ trên xuống, lần lượt các trang. PDF không có lớp chữ / hỏng → rỗng.
+    /// </summary>
+    public static List<string> Lines(byte[] content, int maxPages = 50)
+    {
+        var lines = new List<string>();
+        try
+        {
+            using var doc = PdfDocument.Open(content, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
+            for (var i = 1; i <= Math.Min(maxPages, doc.NumberOfPages); i++)
+            {
+                var rows = new List<(double Bottom, double Height, List<UglyToad.PdfPig.Content.Word> Words)>();
+                foreach (var w in doc.GetPage(i).GetWords().OrderByDescending(w => w.BoundingBox.Bottom))
+                {
+                    var h = Math.Max(1, w.BoundingBox.Height);
+                    var row = rows.FirstOrDefault(r => Math.Abs(r.Bottom - w.BoundingBox.Bottom) <= Math.Max(r.Height, h) / 2);
+                    if (row.Words is null) rows.Add((w.BoundingBox.Bottom, h, [w]));
+                    else row.Words.Add(w);
+                }
+                foreach (var r in rows.OrderByDescending(r => r.Bottom))
+                    lines.Add(string.Join(' ', r.Words.OrderBy(w => w.BoundingBox.Left).Select(w => w.Text)));
+            }
+        }
+        catch (Exception)
+        {
+            lines.Clear();
+        }
+        return lines;
+    }
 }
