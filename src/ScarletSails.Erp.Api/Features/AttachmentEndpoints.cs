@@ -130,14 +130,17 @@ public static class AttachmentEndpoints
         // Dung lượng tệp đính kèm của đơn vị: theo loại chủ, theo tháng tải lên, tệp lớn nhất, tệp giữ tạm (gói hoá đơn);
         // quản trị xem thêm mọi đơn vị + dung lượng CSDL (tệp nằm trong CSDL nên sao lưu lớn theo).
         // Chuyển dần tệp cũ đang lưu trong CSDL ra thư mục (khi đã cấu hình lưu ra thư mục) — quản trị hệ thống, mỗi lần tối đa batch tệp.
-        g.MapPost("/attachments/storage/move-to-disk", async (HttpContext ctx, Db db, AttachmentStore store, int? batch) =>
+        async Task<IResult> Move(HttpContext ctx, Db db, AttachmentStore store, int? batch)
         {
             if (!(ctx.User.IsAdmin() || ctx.User.HasPerm(Perm.SysAdmin))) throw new ErpException("Chỉ quản trị hệ thống chuyển nơi lưu tệp.", 403);
-            var (moved, left) = await store.MoveToDiskAsync(db, Math.Clamp(batch ?? 200, 1, 2000));
+            var (moved, left) = await store.MoveToStoreAsync(db, Math.Clamp(batch ?? 200, 1, 2000));
             await using var conn = await db.OpenAsync();
-            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "attach-move", "attachment", 0, $"Chuyển {moved} tệp ra thư mục, còn {left}");
-            return Results.Ok(new { moved, left });
-        });
+            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "attach-move", "attachment", 0,
+                $"Chuyển {moved} tệp ra {(store.Mode == "s3" ? "kho S3" : "thư mục")}, còn {left}");
+            return Results.Ok(new { moved, left, store = store.Mode });
+        }
+        g.MapPost("/attachments/storage/move-to-disk", Move);
+        g.MapPost("/attachments/storage/move-to-store", Move);
 
         // Dọn ngay tệp không còn dùng trong thư mục lưu (việc nền tự chạy mỗi 6 giờ) — tệp cũ hơn 1 ngày.
         g.MapPost("/attachments/storage/sweep", async (HttpContext ctx, Db db, AttachmentStore store) =>
@@ -198,14 +201,14 @@ public static class AttachmentEndpoints
                     select pg_database_size(current_database()), pg_total_relation_size('attachment_data')
                     """);
                 var disk = await conn.QuerySingleAsync<(int Files, long Bytes, int DbFiles)>("""
-                    select count(*) filter (where storage = 'disk')::int, coalesce(sum(size_bytes) filter (where storage = 'disk'), 0)::bigint,
+                    select count(*) filter (where storage <> 'db')::int, coalesce(sum(size_bytes) filter (where storage <> 'db'), 0)::bigint,
                            count(*) filter (where storage = 'db')::int
                     from attachments
                     """);
                 all = new
                 {
                     companies, database_bytes = sizes.Database, attachment_data_bytes = sizes.Data,
-                    store = store.OnDisk ? "disk" : "db", disk_files = disk.Files, disk_bytes = disk.Bytes, db_files = disk.DbFiles,
+                    store = store.Mode, disk_files = disk.Files, disk_bytes = disk.Bytes, db_files = disk.DbFiles,
                 };
             }
             return Results.Ok(new

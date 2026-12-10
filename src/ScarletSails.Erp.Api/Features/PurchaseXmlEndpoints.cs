@@ -471,7 +471,7 @@ public static class PurchaseXmlEndpoints
                 insert into attachments(company_id, voucher_id, file_name, content_type, size_bytes, sha256, uploaded_by)
                 values (@companyId, @voucherId, @name, @type, @size, @sha, @userId) returning id
                 """, new { companyId, voucherId, name = r.FileName, type = r.ContentType, size = r.SizeBytes, sha = r.Sha256, userId }, tx);
-            if (store.OnDisk)
+            if (store.External)
                 await store.SaveAsync(conn, tx, companyId, aid, r.Sha256,
                     await conn.QuerySingleAsync<byte[]>("select content from attachment_staging where token = @t", new { t }, tx));
             else

@@ -504,6 +504,9 @@
 - Bảng `attachments` (metadata) + `attachment_data` (nội dung) — truy vấn danh sách / đếm không bao giờ join `attachment_data`.
 - Nơi lưu nội dung (086): `attachments.storage` 'db' | 'disk'. Ghi / đọc nội dung CHỈ qua `AttachmentStore` (SaveAsync / ReadAsync — kiểm SHA-256);
   không insert / select `attachment_data` trực tiếp ở chỗ mới. Không xoá tệp trên đĩa trong giao dịch — `SweepAsync` dọn tệp mồ côi sau 1 ngày.
+- 099 thêm 's3': `AttachmentStore.Mode` db / disk / s3, `External` (= ngoài CSDL, dùng thay `OnDisk` khi chỉ cần biết "không ở CSDL"). `S3Client` tự ký
+  SigV4 (không SDK) — đổi phần ký phải chạy `S3SignerTests` (ví dụ của tài liệu AWS). Khoá S3 = `KeyOf` {đơn vị}/{sha[:2]}/{sha}; dọn kho chỉ xoá khoá
+  đúng dạng đó (bucket có thể dùng chung). Khoá truy cập chỉ từ biến môi trường. Thử live: `tests/live/fake_s3.py` + t132.
   Gắn tệp cho đối tượng khác chứng từ: thêm cột khoá ngoại mới (cascade) vào `attachments`, không dùng cặp entity / id chung.
   Chủ tệp (078): `AttachmentOwners` ở `Domain/Attachments.cs` (chứng từ, đơn hàng — quyền chứng từ; tài sản, khế ước vay, đối tượng — quyền danh mục);
   thêm chủ mới = cột khoá ngoại + sửa ràng buộc `attachments_one_owner` (migration mới) + một dòng `AttachmentOwner` + `OWNERS` ở `components/Attachments.tsx`

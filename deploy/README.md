@@ -70,6 +70,10 @@ kiểm `/health`; không chạy được thì tự quay lại bản trước. Gi
   tệp cũ chuyển ra bằng nút "Chuyển … tệp cũ ra thư mục" ở màn Dung lượng tệp đính kèm (quản trị). `backup-db.sh` tự nén thư mục đó kèm bản sao lưu CSDL
   — khôi phục cả hai cùng thời điểm. Tệp không còn dùng (đã xoá) được dọn sau 1 ngày. Đã lưu ra thư mục thì không quay lại CSDL được (đổi lại cấu hình
   sẽ không đọc được tệp trong thư mục).
+- Hoặc lưu lên **kho đối tượng S3 / tương thích S3**: `Attachments__Store=s3` + `Attachments__S3__Bucket`, `__Region`, `__AccessKey`, `__SecretKey`
+  (`__ServiceUrl` cho MinIO / Wasabi / R2..., mặc định đường dẫn kiểu path-style) trong erp.env — xem erp.env.example. Khoá {đơn vị}/{2 ký tự SHA}/{SHA-256};
+  tệp cũ trong CSDL (và trong thư mục nếu còn `Attachments__Path`) chuyển lên bằng nút ở màn Dung lượng tệp đính kèm; tệp trong thư mục cũ không tự xoá.
+  Sao lưu: bật versioning / sao chép của kho (backup-db.sh chỉ chép thư mục). Việc dọn chỉ xoá khoá đúng dạng trên của ERP, đã cũ hơn 1 ngày.
 - Khôi phục vào CSDL mới (không ghi đè CSDL đang chạy):
   ```bash
   sudo ENV_FILE=/etc/scarletsails-erp/erp.env ./restore-db.sh /var/backups/scarletsails-erp/scarletsails_erp_<…>.dump scarletsails_erp_khoiphuc

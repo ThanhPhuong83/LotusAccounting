@@ -24,7 +24,7 @@ type Usage = {
   all: {
     database_bytes: number; attachment_data_bytes: number; companies: { id: number; code: string; name: string; files: number; bytes: number }[];
     /** Nơi lưu tệp mới (086): db = trong CSDL, disk = thư mục trên máy chủ; số tệp ở thư mục / còn trong CSDL. */
-    store: 'db' | 'disk'; disk_files: number; disk_bytes: number; db_files: number;
+    store: 'db' | 'disk' | 's3'; disk_files: number; disk_bytes: number; db_files: number;
   } | null;
 };
 type Big = {
@@ -123,11 +123,12 @@ export function AttachmentUsageScreen() {
     <div className="split">
       <div className="toolbar">
         <span className="muted small grow">
-          Tệp đính kèm lưu {d?.all?.store === 'disk' ? 'trong thư mục trên máy chủ (cấu hình Attachments__Path — sao lưu cùng CSDL)' : 'trong CSDL'};
+          Tệp đính kèm lưu {d?.all?.store === 'disk' ? 'trong thư mục trên máy chủ (cấu hình Attachments__Path — sao lưu cùng CSDL)'
+            : d?.all?.store === 's3' ? 'trên kho đối tượng S3 (cấu hình Attachments__S3 — bật lưu phiên bản / sao lưu ở kho)' : 'trong CSDL'};
           mỗi tệp tối đa {d ? fmtSize(d.max_bytes) : '10 MB'}. Tệp lớn: nén PDF / giảm độ phân giải ảnh trước khi đính kèm.
         </span>
-        {d?.all?.store === 'disk' && d.all.db_files > 0 && (
-          <button className="btn btn-sm" disabled={moving} onClick={moveToDisk}><FolderOpen size={14} /> Chuyển {fmtMoney(d.all.db_files)} tệp cũ ra thư mục</button>
+        {(d?.all?.store === 'disk' || d?.all?.store === 's3') && d.all.db_files > 0 && (
+          <button className="btn btn-sm" disabled={moving} onClick={moveToDisk}><FolderOpen size={14} /> Chuyển {fmtMoney(d.all.db_files)} tệp cũ ra {d.all.store === 's3' ? 'kho S3' : 'thư mục'}</button>
         )}
         <button className="icon-btn" onClick={load} title="Làm tươi"><RefreshCw size={16} /></button>
       </div>

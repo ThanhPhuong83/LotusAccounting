@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Tệp đính kèm lưu trên kho S3
+- Ngoài CSDL / thư mục, máy chủ có thể lưu tệp đính kèm lên **kho đối tượng S3 hoặc tương thích S3** (MinIO, Wasabi, R2...). Tệp cũ chuyển lên bằng nút
+  ở màn **Dung lượng tệp đính kèm**.
+
 ## 2026-12-10 — Hợp nhất khi thay đổi tỷ lệ sở hữu
 - Khai báo các lần **mua thêm / bán bớt cổ phần công ty con** (vẫn kiểm soát): BCTC hợp nhất tính lợi ích cổ đông không kiểm soát theo tỷ lệ từng thời
   điểm, chênh lệch ghi vào lợi nhuận chưa phân phối, lãi bán bớt trên sổ công ty mẹ không tính vào kết quả hợp nhất.

@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Tệp đính kèm lưu trên kho đối tượng S3
+- 099: `attachments.storage` thêm 's3'. `S3Client` (Infrastructure/S3Client.cs): PUT / GET / DELETE / ListObjectsV2, ký AWS SigV4 tự viết (không thêm SDK),
+  path-style cho kho tương thích S3, virtual-host cho AWS. `AttachmentStore`: `Mode` db / disk / s3, `External`; khoá {đơn vị}/{sha[:2]}/{sha}; đọc kiểm SHA-256;
+  dọn kho liệt kê cả bucket nhưng chỉ xoá khoá đúng dạng của ERP, cũ hơn 1 ngày, không còn dòng attachments; `MoveToStoreAsync` chuyển tệp trong CSDL
+  (và trong thư mục khi còn `Attachments:Path`) lên S3. API thêm `/attachments/storage/move-to-store` (giữ `move-to-disk`). Web: màn Dung lượng hiện nơi lưu S3.
+  Cấu hình `Attachments__S3__Bucket / Region / AccessKey / SecretKey / ServiceUrl / PathStyle` (deploy/erp.env.example, deploy/README.md).
+- Kiểm thử: `dotnet test` 596/596 (+3 `S3SignerTests` theo ví dụ chữ ký của tài liệu AWS); live `tests/live/t132.py` mới với `tests/live/fake_s3.py`
+  (máy S3 giả lập kiểm Authorization SigV4 + x-amz-content-sha256: tải lên / về, một bản, hoá đơn mua từ gói, dọn có thời gian chờ + không đụng khoá lạ,
+  chuyển tệp từ CSDL và thư mục, đối tượng bị sửa / mất); hồi quy t117 (thư mục), t088, t089, t104, t110, t113, t127 (CSDL); `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Hợp nhất: thay đổi tỷ lệ sở hữu (mua thêm / bán bớt, vẫn kiểm soát)
 - 098: `consolidation_link_changes` (ngày, tỷ lệ sau, số tiền mua thêm / thu về). `Consolidation.PercentAt`, `CostAt` (giá phí sổ công ty mẹ + lãi / lỗ
   sổ riêng mỗi lần bán bớt), `EliminateSubsidiaryStepped` (B01: bỏ giá phí hiện tại + VCSH con, CĐKKS theo tỷ lệ tại ngày, LTTM giữ từ lần mua kiểm
