@@ -211,4 +211,104 @@ public class InvoiceBundleTests
         Assert.Null(PdfText.Read("%PDF-1.4 hỏng"u8.ToArray()));
         Assert.Null(PdfText.Read([]));
     }
+
+    // ------------------------------------------------------------------ RAR / 7z
+
+    /// <summary>
+    /// 7z (tạo bằng bsdtar --format 7zip, LZMA2): "NCC A/1C26TAA_88.xml" (&lt;HDon/&gt;), "NCC A/1C26TAA_88.pdf" (%PDF-1.4 x), "__MACOSX/._1C26TAA_88.pdf",
+    /// "ghi chu.txt", "con.zip" (ZIP chứa b.xml = &lt;HDon2/&gt;).
+    /// </summary>
+    private static readonly byte[] SevenZ = Convert.FromBase64String("N3q8ryccAAMHMpZrbAEAAAAAAAAjAAAAAAAAAH4ReDEAEpQEhHCtpMcnhYzQjcaPtb+HSGyATgfIAfrsxrwGNzOx/TV9ZH5YPbcvsbnQpTLSyTlnAxfCefEQPcxs+YtDxrRxs+dm1NqL2hU1UM0Bf8gFMFa9sICjIsihxyJgQ5IfDoLVu19cGawSrcCB2pNe693raZhIfD9laBynwZCnE+N96DUjBnEADs9P//sH2AAAAIEzB64P1TACNRZsKR9IK0EyaMbATNNHFj3JzRu9yyuYUhMmYb7SPE5+Fv0V1XcB6Yc8Pty6tOq2DrBZthyII6YeTvhrqkJ5Lj1gJheLrh7Mwrtg4xsE120QWUvZp3B9ZXnpn6g1YOhNB2FpezvCDXYJwZ1s3VLkvbKb+ibiG6c4r6cTezdsd+TB5FrnGVdjNrVDLzrrCIBzULqC34dTkHQWFJD8jssO0tnZjbaYENUgXOev+0O9pxf8kt/mqNMb4szjoL36TG/ldIzNWYH0yeO/924YHf/+nnwAFwaAkAEJgNwABwsBAAEjAwEBBV0AAIAADIHpCgGZi8FhAAA=");
+
+    private static uint Crc32(byte[] data)
+    {
+        var crc = 0xFFFFFFFFu;
+        foreach (var x in data)
+        {
+            crc ^= x;
+            for (var k = 0; k < 8; k++) crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+        }
+        return ~crc;
+    }
+
+    /// <summary>RAR 4 không nén (method store) — dựng tay theo định dạng (khối đánh dấu, đầu lưu trữ, mỗi tệp một khối, khối kết thúc).</summary>
+    private static byte[] Rar(params (string Name, byte[] Content)[] entries)
+    {
+        using var ms = new MemoryStream();
+        void Block(byte[] body)   // body = từ HEAD_TYPE đến hết đầu khối; HEAD_CRC = 16 bit thấp CRC32 của body
+        {
+            ms.Write(BitConverter.GetBytes((ushort)(Crc32(body) & 0xFFFF)));
+            ms.Write(body);
+        }
+        ms.Write([0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]);
+        Block([0x73, 0x00, 0x00, 13, 0, 0, 0, 0, 0, 0, 0]);
+        foreach (var (name, content) in entries)
+        {
+            var n = Encoding.ASCII.GetBytes(name.Replace('/', '\\'));
+            var h = new List<byte> { 0x74 };
+            h.AddRange(BitConverter.GetBytes((ushort)0x8000));
+            h.AddRange(BitConverter.GetBytes((ushort)(32 + n.Length)));
+            h.AddRange(BitConverter.GetBytes((uint)content.Length));     // PACK_SIZE
+            h.AddRange(BitConverter.GetBytes((uint)content.Length));     // UNP_SIZE
+            h.Add(2);                                                    // HOST_OS = Windows
+            h.AddRange(BitConverter.GetBytes(Crc32(content)));
+            h.AddRange(BitConverter.GetBytes(0x5C8A0000u));              // FTIME (DOS)
+            h.Add(20);                                                   // UNP_VER 2.0
+            h.Add(0x30);                                                 // METHOD store
+            h.AddRange(BitConverter.GetBytes((ushort)n.Length));
+            h.AddRange(BitConverter.GetBytes(0x20u));                    // ATTR
+            h.AddRange(n);
+            Block([.. h]);
+            ms.Write(content);
+        }
+        ms.Write([0xC4, 0x3D, 0x7B, 0x00, 0x40, 0x07, 0x00]);
+        return ms.ToArray();
+    }
+
+    [Fact]
+    public void Expands_7z_with_folders_nested_zip_and_drops_os_junk()
+    {
+        var (files, skipped) = InvoiceBundle.Expand("thang 12.7z", SevenZ);
+        Assert.Equal(["thang 12.7z/NCC A/1C26TAA_88.pdf", "thang 12.7z/NCC A/1C26TAA_88.xml", "thang 12.7z/con.zip/b.xml"], files.Select(f => f.Path));
+        Assert.Equal("<HDon/>", Encoding.UTF8.GetString(files[1].Content));
+        Assert.Equal("<HDon2/>", Encoding.UTF8.GetString(files[2].Content));
+        Assert.Equal("thang 12.7z/ghi chu.txt", Assert.Single(skipped).Path);
+    }
+
+    [Fact]
+    public void Expands_rar_and_rar_inside_zip()
+    {
+        var rar = Rar(("NCC B/hd99.xml", T("<HDon/>")), ("NCC B/hd99.pdf", T("%PDF-1.7")), ("bang ke.xlsx", T("PK")));
+        var (files, skipped) = InvoiceBundle.Expand("ncc.rar", rar);
+        Assert.Equal(["ncc.rar/NCC B/hd99.xml", "ncc.rar/NCC B/hd99.pdf"], files.Select(f => f.Path));
+        Assert.Equal("%PDF-1.7", Encoding.UTF8.GetString(files[1].Content));
+        Assert.Equal("ncc.rar/bang ke.xlsx", Assert.Single(skipped).Path);
+
+        var (inZip, _) = InvoiceBundle.Expand("goi.zip", Zip(("ncc.rar", rar), ("ncc.7z", SevenZ)));
+        Assert.Contains("goi.zip/ncc.rar/NCC B/hd99.xml", inZip.Select(f => f.Path));
+        Assert.Contains("goi.zip/ncc.7z/con.zip/b.xml", inZip.Select(f => f.Path));
+    }
+
+    [Fact]
+    public void Broken_rar_or_7z_is_skipped_with_reason()
+    {
+        var (files, skipped) = InvoiceBundle.Expand([("hong.rar", T("Rar!\u001a\u0007\u0000 hong")), ("hong.7z", SevenZ[..40]), ("khong-phai.7z", T("<xml/>"))]);
+        Assert.Empty(files);
+        Assert.Equal(["hong.rar", "hong.7z", "khong-phai.7z"], skipped.Select(x => x.Path));
+        Assert.Contains("RAR", skipped[0].Reason);
+        Assert.Contains("7z", skipped[2].Reason);
+    }
+
+    [Fact]
+    public void Archive_entries_respect_per_file_cap_and_entry_limit()
+    {
+        var big = new byte[InvoiceBundle.MaxXmlBytes + 1];
+        var (files, skipped) = InvoiceBundle.Expand("lon.rar", Rar(("lon.xml", big), ("nho.xml", T("<a/>"))));
+        Assert.Equal(["lon.rar/nho.xml"], files.Select(f => f.Path));
+        Assert.Contains("lớn hơn", Assert.Single(skipped).Reason);
+        var many = Rar([.. Enumerable.Range(0, InvoiceBundle.MaxEntries + 1).Select(i => ($"{i}.xml", T("<a/>")))]);
+        Assert.Throws<ErpException>(() => InvoiceBundle.Expand("nhieu.rar", many));
+        Assert.Equal(25 * 1024 * 1024, InvoiceBundle.CapOf("rar"));
+        Assert.Equal(25 * 1024 * 1024, InvoiceBundle.CapOf("7z"));
+    }
 }

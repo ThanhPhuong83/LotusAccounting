@@ -22,7 +22,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
     riêng); ~~hạn mức chưa tính tệp giữ tạm của gói hoá đơn~~ (xong 10/12 — giữ tạm giữ chỗ trong hạn mức).
 - [x] ERP-PINV-ZIP (C3, 09/12/2026): nhập gói hoá đơn mua ZIP / XML + PDF (071 giữ tạm) — giải nén an toàn (ZIP lồng, chặn ZIP bom), ghép PDF ↔ XML,
       PDF chưa ghép tự chọn hoá đơn, XML gốc + PDF thành tệp đính kèm hoá đơn mua khi lập.
-  - Còn: gói > 25 MB phải chia nhỏ (giới hạn nginx); ~~chưa đọc PDF để tìm số hoá đơn bên trong~~ (xong 10/12/2026 — đọc chữ PDF, cần MST + ký hiệu + số; PDF ảnh quét chưa nhận dạng chữ); chưa nhận tệp RAR / 7z.
+  - Còn: gói > 25 MB phải chia nhỏ (giới hạn nginx); ~~chưa đọc PDF để tìm số hoá đơn bên trong~~ (xong 10/12/2026 — đọc chữ PDF, cần MST + ký hiệu + số; PDF ảnh quét chưa nhận dạng chữ); ~~chưa nhận tệp RAR / 7z~~ (xong 10/12 — SharpCompress; RAR / 7z có mật khẩu, chia nhiều phần: bỏ qua + lý do).
 - [ ] ERP-GAPS (A1–A5): ~~A1 tỷ giá ghi sổ tính lại khi xoá / huỷ~~ (xong 09/12/2026, 072); ~~A2 CP về sau cho dòng FIFO đã trả lại một phần~~ (xong, 073);
       ~~A3 khấu trừ TTĐB nguyên liệu tự lên 01/TTĐB~~ (xong, 074); ~~A4 lãi chậm trả trên tiền lãi~~ (xong, 075); ~~A5 nhắc nợ 1388 / 136 / trả trước 331~~ (xong, 076).
       A5 còn: ~~mẫu thư riêng cho phải thu khác / nội bộ, mẫu thư trả trước tuỳ chỉnh được, đặt hạn giao hàng ngay trên phiếu chi / giấy báo nợ~~

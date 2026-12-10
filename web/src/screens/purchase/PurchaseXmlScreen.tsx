@@ -9,7 +9,7 @@ import { can } from '../../lib/session';
 import { openTradeVoucher } from '../trade/tradeTypes';
 
 // ================================================================ Nhập hoá đơn mua vào từ tệp XML hoá đơn điện tử / gói ZIP
-// Máy chủ giải nén ZIP (cả ZIP lồng), đọc từng XML, ghép PDF với XML, giữ tạm tệp; lập hoá đơn mua thì XML gốc + PDF thành tệp đính kèm chứng từ.
+// Máy chủ giải nén ZIP / RAR / 7z (cả tệp nén lồng nhau), đọc từng XML, ghép PDF với XML, giữ tạm tệp; lập hoá đơn mua thì XML gốc + PDF thành tệp đính kèm chứng từ.
 
 type XLine = {
   stt: number; code: string | null; name: string; unit: string | null; quantity: number; unit_price: number; discount: number; amount: number;
@@ -46,22 +46,23 @@ type Problem = { path: string; reason: string };
 
 const MATCHED: Record<string, string> = { remembered: 'theo lần trước', code: 'theo mã hàng', name: 'theo tên hàng' };
 const MB = 1024 * 1024;
-const CAP: Record<string, number> = { zip: 25 * MB, xml: 5 * MB, pdf: 10 * MB };
+const CAP: Record<string, number> = { zip: 25 * MB, rar: 25 * MB, '7z': 25 * MB, xml: 5 * MB, pdf: 10 * MB };
+const ARCHIVES = ['zip', 'rar', '7z'];
 const BATCH_BYTES = 20 * MB;
 const extOf = (n: string) => (n.includes('.') ? n.slice(n.lastIndexOf('.') + 1).toLowerCase() : '');
 const stemOf = (n: string) => (n.includes('.') ? n.slice(0, n.lastIndexOf('.')) : n).toLowerCase();
 const keyOf = (p: Parsed) => `${p.invoice.seller_tax_code ?? ''}|${p.invoice.series ?? ''}|${(p.invoice.number ?? '').replace(/^0+/, '')}`;
 
-/** Chia tệp thành các lần gửi: mỗi ZIP một lần; tệp rời gom theo tên (XML + PDF cùng tên đi cùng nhau), mỗi lần ≤ 20 MB. */
+/** Chia tệp thành các lần gửi: mỗi tệp nén (ZIP / RAR / 7z) một lần; tệp rời gom theo tên (XML + PDF cùng tên đi cùng nhau), mỗi lần ≤ 20 MB. */
 function planBatches(list: File[], problems: Problem[]): File[][] {
   const zips: File[][] = [];
   const groups = new globalThis.Map<string, File[]>();
   for (const f of list) {
     const e = extOf(f.name);
     const cap = CAP[e];
-    if (!cap) problems.push({ path: f.name, reason: 'chỉ nhận tệp ZIP, XML, PDF' });
+    if (!cap) problems.push({ path: f.name, reason: 'chỉ nhận tệp ZIP, RAR, 7z, XML, PDF' });
     else if (f.size > cap) problems.push({ path: f.name, reason: `lớn hơn ${cap / MB} MB` });
-    else if (e === 'zip') zips.push([f]);
+    else if (ARCHIVES.includes(e)) zips.push([f]);
     else groups.set(stemOf(f.name), [...(groups.get(stemOf(f.name)) ?? []), f]);
   }
   const loose: File[][] = [];
@@ -226,9 +227,9 @@ export function PurchaseXmlScreen() {
   return (
     <div className="split">
       <div className="toolbar">
-        <input ref={fileRef} type="file" accept=".xml,.zip,.pdf" multiple style={{ display: 'none' }} onChange={(e) => onFiles(Array.from(e.target.files ?? []))} />
+        <input ref={fileRef} type="file" accept=".xml,.zip,.rar,.7z,.pdf" multiple style={{ display: 'none' }} onChange={(e) => onFiles(Array.from(e.target.files ?? []))} />
         <button className="btn btn-primary" disabled={!canEdit || !!loading} onClick={() => fileRef.current?.click()}
-          title="Tệp XML hoá đơn điện tử, PDF đi kèm, hoặc cả gói ZIP — chọn nhiều tệp hoặc kéo thả vào trang">
+          title="Tệp XML hoá đơn điện tử, PDF đi kèm, hoặc cả gói ZIP / RAR / 7z — chọn nhiều tệp hoặc kéo thả vào trang">
           <FileCode2 size={14} /> Chọn tệp hoá đơn</button>
         {loading && <span className="muted small"><Spinner /> {loading}</span>}
         <span className="toolbar-sep" />
@@ -247,7 +248,7 @@ export function PurchaseXmlScreen() {
       <div className={'split-fill page-pad pinv-body' + (drag ? ' is-drag' : '')} {...dropProps}>
         {!cards.length && !loose.length && (
           <div className="muted pad" style={{ maxWidth: 860 }}>
-            Chọn hoặc <b>kéo thả</b> vào đây các tệp hoá đơn nhà cung cấp gửi: tệp <b>XML</b> hoá đơn điện tử, kèm bản <b>PDF</b> nếu có, hoặc cả gói <b>ZIP</b>{' '}
+            Chọn hoặc <b>kéo thả</b> vào đây các tệp hoá đơn nhà cung cấp gửi: tệp <b>XML</b> hoá đơn điện tử, kèm bản <b>PDF</b> nếu có, hoặc cả gói <b>ZIP</b> / <b>RAR</b> / <b>7z</b>{' '}
             (tải từ email / cổng tra cứu hoá đơn — ZIP trong ZIP, chia thư mục đều được). Phần mềm đọc người bán, số hoá đơn, từng dòng hàng, thuế suất, tự nhận nhà cung cấp
             theo mã số thuế (chưa có thì tạo mới), ghép mặt hàng theo lần nhập trước / mã hàng / tên hàng, báo hoá đơn đã nhập, rồi lập hoá đơn mua.
             <br />Tệp XML gốc và PDF cùng hoá đơn (cùng tên, có số hoá đơn trong tên, cùng thư mục, hoặc trong PDF có MST người bán + ký hiệu + số hoá đơn) tự <b>đính kèm vào chứng từ</b>; PDF chưa rõ thuộc hoá đơn nào thì bạn chọn.

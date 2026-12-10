@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Text.RegularExpressions;
 using ScarletSails.Erp.Api.Infrastructure;
+using SharpCompress.Archives;
+using SharpCompress.Readers;
 
 namespace ScarletSails.Erp.Api.Domain;
 
@@ -24,7 +26,7 @@ public sealed record BundlePairing(Dictionary<string, List<string>> ByXml, List<
 }
 
 /// <summary>
-/// Gói hoá đơn mua vào: giải nén ZIP (cả ZIP lồng trong ZIP — nhà cung cấp gửi mỗi hoá đơn một ZIP, kế toán gom lại), chặn ZIP bom
+/// Gói hoá đơn mua vào: giải nén ZIP, RAR, 7z (cả tệp nén lồng nhau — nhà cung cấp gửi mỗi hoá đơn một ZIP, kế toán gom lại), chặn ZIP bom
 /// (giới hạn số tệp, tổng dung lượng thực giải nén, độ sâu, không tin kích thước khai trong ZIP), bỏ tệp rác hệ điều hành;
 /// ghép tệp PDF (bản thể hiện, biên bản…) với XML hoá đơn.
 /// </summary>
@@ -36,6 +38,9 @@ public static class InvoiceBundle
     public const int MaxXmlBytes = 5 * 1024 * 1024;
     public const int MaxZipBytes = 25 * 1024 * 1024;
 
+    /// <summary>Loại tệp nén nhận được (RAR / 7z đọc bằng SharpCompress, chỉ đọc — không ghi ra đĩa).</summary>
+    public static bool IsArchive(string ext) => ext is "zip" or "rar" or "7z";
+
     public static string ExtOf(string path) => System.IO.Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
 
     /// <summary>Dung lượng tối đa theo loại tệp; 0 = loại không nhận.</summary>
@@ -43,7 +48,7 @@ public static class InvoiceBundle
     {
         "xml" => MaxXmlBytes,
         "pdf" => AttachmentRules.MaxBytes,
-        "zip" => MaxZipBytes,
+        "zip" or "rar" or "7z" => MaxZipBytes,
         _ => 0,
     };
 
@@ -91,10 +96,11 @@ public static class InvoiceBundle
     private static void Add(string path, byte[] content, int depth, State s)
     {
         var ext = ExtOf(path);
-        if (ext == "zip")
+        if (IsArchive(ext))
         {
-            if (depth >= MaxDepth) { s.Skipped.Add(new(path, "ZIP lồng quá nhiều lớp")); return; }
-            ExpandZip(path, content, depth + 1, s);
+            if (depth >= MaxDepth) { s.Skipped.Add(new(path, "tệp nén lồng quá nhiều lớp")); return; }
+            if (ext == "zip") ExpandZip(path, content, depth + 1, s);
+            else ExpandOther(path, ext, content, depth + 1, s);
             return;
         }
         if (ext is "xml" or "pdf") s.Files.Add(new BundleFile(s.Unique(path), content));
@@ -119,11 +125,7 @@ public static class InvoiceBundle
             {
                 var raw = e.FullName.Replace('\\', '/');
                 if (raw.EndsWith('/') || IsJunk(raw)) continue;   // thư mục, tệp rác hệ điều hành (xét tên gốc: SafeName bỏ dấu chấm đầu)
-                // Đường dẫn trong ZIP chỉ để hiện / ghép tên — không ghi ra đĩa; vẫn bỏ "." / ".." và ký tự lạ.
-                var inner = path + "/" + string.Join('/', raw.Split('/', StringSplitOptions.RemoveEmptyEntries)
-                    .Where(p => p is not ("." or "..")).Select(AttachmentRules.SafeName));
-                if (++s.Entries > MaxEntries)
-                    throw new ErpException($"Gói có quá nhiều tệp (tối đa {MaxEntries}) — chia nhỏ rồi nhập từng phần.");
+                var inner = Inner(path, raw, s);
                 var ext = ExtOf(inner);
                 var cap = CapOf(ext);
                 if (cap == 0) { s.Skipped.Add(new(inner, "không phải tệp XML / PDF hoá đơn")); continue; }
@@ -131,7 +133,8 @@ public static class InvoiceBundle
                 byte[] data;
                 try
                 {
-                    data = ReadCapped(e, cap, s);
+                    using var src = e.Open();
+                    data = ReadCapped(src, cap, s);
                 }
                 catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
                 {
@@ -144,10 +147,72 @@ public static class InvoiceBundle
         }
     }
 
-    /// <summary>Đọc tối đa cap + 1 byte (không tin kích thước khai trong ZIP); cộng vào tổng đã giải nén để chặn ZIP bom.</summary>
-    private static byte[] ReadCapped(ZipArchiveEntry e, int cap, State s)
+    /// <summary>Đường dẫn tệp trong gói: chỉ để hiện / ghép tên — không ghi ra đĩa; vẫn bỏ "." / ".." và ký tự lạ. Đếm số tệp (chặn gói quá nhiều tệp).</summary>
+    private static string Inner(string path, string raw, State s)
     {
-        using var src = e.Open();
+        if (++s.Entries > MaxEntries)
+            throw new ErpException($"Gói có quá nhiều tệp (tối đa {MaxEntries}) — chia nhỏ rồi nhập từng phần.");
+        return path + "/" + string.Join('/', raw.Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Where(p => p is not ("." or "..")).Select(AttachmentRules.SafeName));
+    }
+
+    /// <summary>
+    /// RAR (RAR4 / RAR5) và 7z: đọc lần lượt từng tệp (7z nén liền khối cũng chỉ giải nén một lượt), cùng giới hạn như ZIP — số tệp, dung lượng thực
+    /// giải nén từng tệp và cả gói, độ sâu lồng nhau. Có mật khẩu, chia nhiều phần, hỏng → bỏ qua kèm lý do.
+    /// </summary>
+    private static void ExpandOther(string path, string ext, byte[] content, int depth, State s)
+    {
+        var kind = ext == "rar" ? "RAR" : "7z";
+        IArchive archive;
+        try
+        {
+            archive = ArchiveFactory.OpenArchive(new MemoryStream(content, writable: false), new ReaderOptions());
+        }
+        catch (Exception ex) when (ex is not ErpException)
+        {
+            s.Skipped.Add(new(path, $"không phải tệp {kind} hợp lệ (hỏng hoặc tải về chưa xong)"));
+            return;
+        }
+        using (archive)
+        {
+            try
+            {
+                if (!archive.IsComplete) { s.Skipped.Add(new(path, $"tệp {kind} chia nhiều phần — nén lại thành một tệp")); return; }
+                if (archive.IsEncrypted) { s.Skipped.Add(new(path, $"tệp {kind} có mật khẩu — giải nén rồi tải lên")); return; }
+                void One(SharpCompress.Common.IEntry e, Func<Stream> open)
+                {
+                    var raw = (e.Key ?? "").Replace('\\', '/');
+                    if (e.IsDirectory || raw.Length == 0 || raw.EndsWith('/') || IsJunk(raw)) return;
+                    var inner = Inner(path, raw, s);
+                    var innerExt = ExtOf(inner);
+                    var cap = CapOf(innerExt);
+                    if (cap == 0) { s.Skipped.Add(new(inner, "không phải tệp XML / PDF hoá đơn")); return; }
+                    if (e.IsEncrypted) { s.Skipped.Add(new(inner, "có mật khẩu")); return; }
+                    if (e.Size > cap) { s.Skipped.Add(new(inner, TooLarge(innerExt))); return; }
+                    byte[] data;
+                    using (var src = open()) data = ReadCapped(src, cap, s);
+                    if (data.Length > cap) { s.Skipped.Add(new(inner, TooLarge(innerExt))); return; }
+                    Add(inner, data, depth, s);
+                }
+                // 7z / nén liền khối: đọc tuần tự một lượt (giải nén từng mục riêng lẻ sẽ giải lại khối từ đầu); RAR thường: từng mục.
+                if (archive.IsSolid || archive.Type == SharpCompress.Common.ArchiveType.SevenZip)
+                {
+                    using var reader = archive.ExtractAllEntries();
+                    while (reader.MoveToNextEntry()) One(reader.Entry, reader.OpenEntryStream);
+                }
+                else
+                    foreach (var e in archive.Entries) One(e, e.OpenEntryStream);
+            }
+            catch (Exception ex) when (ex is not ErpException)
+            {
+                s.Skipped.Add(new(path, $"không đọc hết được tệp {kind} (có mật khẩu, hỏng hoặc nén kiểu lạ) — các tệp đã đọc trước đó vẫn giữ"));
+            }
+        }
+    }
+
+    /// <summary>Đọc tối đa cap + 1 byte (không tin kích thước khai trong tệp nén); cộng vào tổng đã giải nén để chặn ZIP bom.</summary>
+    private static byte[] ReadCapped(Stream src, int cap, State s)
+    {
         using var ms = new MemoryStream();
         var buf = new byte[81920];
         int n;

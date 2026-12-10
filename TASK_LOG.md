@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Gói hoá đơn mua dạng RAR / 7z (C3 còn)
+- API thêm gói `SharpCompress` 0.50.12 (MIT; chỉ đọc). `Domain/InvoiceBundle.cs`: `IsArchive` (zip / rar / 7z), `CapOf` rar / 7z = 25 MB, `ExpandOther`: mở bằng
+  `ArchiveFactory.OpenArchive`, 7z / nén liền khối đọc tuần tự (`ExtractAllEntries`), RAR thường đọc từng mục (`ExtractAllEntries` chỉ cho liền khối / 7z);
+  cùng giới hạn như ZIP (số tệp, dung lượng thực giải nén từng tệp + cả gói, độ sâu lồng, tên tệp làm sạch, bỏ tệp rác); chia nhiều phần / có mật khẩu / hỏng →
+  bỏ qua kèm lý do. `Inner` + `ReadCapped(Stream)` dùng chung với ZIP.
+- `/purchase-xml/parse-batch`: báo "chỉ nhận tệp ZIP, RAR, 7z, XML, PDF". Web: chọn tệp `.rar` / `.7z`, mỗi tệp nén một lần gửi, hướng dẫn.
+- Kiểm thử: `dotnet test` 528/528 (+4 `InvoiceBundleTests`: 7z thật (bsdtar, LZMA2) có thư mục + ZIP lồng + rác, RAR 4 dựng tay + RAR / 7z trong ZIP, tệp hỏng,
+  giới hạn cỡ / số tệp); `npx tsc -b` sạch; live `tests/live/t110.py` mới (7z tạo bằng tar.exe của Windows, RAR dựng tay; lập hoá đơn đính kèm PDF từ 7z đúng byte,
+  RAR trong ZIP, tệp hỏng) đạt; hồi quy t089, t105 đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Hạn mức dung lượng tệp tính tệp gói hoá đơn đang giữ tạm (C1 còn)
 - `AttachmentEndpoints.QuotaAsync` → `(QuotaMb, Used, Staged)`: Used = tệp đính kèm + `attachment_staging` của đơn vị (chưa quá 1 ngày). Tải tệp trực tiếp
   bị chặn cả khi phần còn lại đang được giữ tạm (thông báo nêu phần giữ tạm). `AttachmentRules.Room`, `QuotaError(..., staged)`, `MbText` ghi KB khi < 0,1 MB.

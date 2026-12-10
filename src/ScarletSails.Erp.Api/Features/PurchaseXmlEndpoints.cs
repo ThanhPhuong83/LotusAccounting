@@ -142,7 +142,7 @@ public static class PurchaseXmlEndpoints
             {
                 var name = AttachmentRules.SafeName(f.FileName);
                 var ext = InvoiceBundle.ExtOf(name);
-                if (InvoiceBundle.CapOf(ext) == 0) { skipped.Add(new(name, "chỉ nhận tệp ZIP, XML, PDF")); continue; }
+                if (InvoiceBundle.CapOf(ext) == 0) { skipped.Add(new(name, "chỉ nhận tệp ZIP, RAR, 7z, XML, PDF")); continue; }
                 if (f.Length > InvoiceBundle.CapOf(ext)) { skipped.Add(new(name, InvoiceBundle.TooLarge(ext))); continue; }
                 using var ms = new MemoryStream((int)f.Length);
                 await f.CopyToAsync(ms);

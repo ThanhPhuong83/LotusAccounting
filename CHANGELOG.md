@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Gói hoá đơn mua dạng RAR / 7z
+- **Nhập hoá đơn mua từ tệp XML** nhận thêm gói **RAR** và **7z** (cả RAR / 7z nằm trong ZIP và ngược lại), đọc thư mục, ghép PDF với XML như gói ZIP.
+  Tệp nén có mật khẩu, chia nhiều phần hoặc hỏng được bỏ qua kèm lý do.
+
 ## 2026-12-10 — Hạn mức dung lượng tệp tính cả tệp gói hoá đơn đang chờ lập
 - **Hạn mức dung lượng tệp của đơn vị** tính cả tệp của gói hoá đơn mua đã tải lên nhưng chưa lập chứng từ. Khi tải gói, tệp không còn chỗ trong hạn mức được báo
   ngay ở danh sách bỏ qua (hoá đơn vẫn đọc và lập được, chỉ không đính kèm tệp đó) — không phải đợi đến lúc lập hoá đơn mới biết.
