@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Sổ chữ T của một tài khoản
+- Rà menu theo ảnh tham khảo (người dùng muốn đủ chức năng trước khi thử toàn bộ / đưa lên): thiếu sổ chữ T, quản trị phí (khoản mục phí), ngân sách cấp
+  đơn vị, mẫu in song ngữ / 2 liên; lưu mẫu điều kiện lọc đã có; tờ khai TNCN 05/KK, 05/QTT thuộc HRM (thu nhập theo người lao động).
+- `/reports/t-account` (TK gồm TK con): số dư đầu, bên Nợ / Có gộp theo TK đối ứng (chi tiết / cấp 3 / 4 số), số chứng từ, đánh dấu đối ứng nội bộ; số dư cuối.
+  Web: Tổng hợp › Sổ chữ T của một tài khoản; bảng cân đối phát sinh có menu "Xem sổ chữ T".
+- Kiểm thử: t130 (mới, chỉ đọc đơn vị 1 — khớp bảng cân đối phát sinh TK 111 / 131 / 511); ui/erp-130-shot.js; `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Hợp nhất nhiều cấp (mẹ → con → cháu)
 - `Consolidation.EliminateSubsidiary(..., attribution)` / `SubsidiaryPeriod(..., attribution)`: phần LNST công ty mẹ trực tiếp hưởng (sau ngày mua, phân bổ LTTM, lãi mua
   rẻ) chia: công ty mẹ cao nhất = × tích tỷ lệ sở hữu các cấp trên (421), phần còn lại vào CĐKKS (429); B02 62 theo tỷ lệ sở hữu hiệu quả.

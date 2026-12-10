@@ -45,6 +45,47 @@ public static class ReportEndpoints
         });
 
         // Sổ chi tiết tài khoản / sổ quỹ / sổ tiền gửi / sổ chi tiết công nợ một đối tượng
+        // Sổ chữ T của một tài khoản (gồm TK con): số dư đầu kỳ, phát sinh Nợ / Có gộp theo TK đối ứng (chi tiết hoặc cấp contraLevel số đầu), số dư cuối.
+        g.MapGet("/t-account", async (HttpContext ctx, Db db, string account, DateTime from, DateTime to, int? contraLevel) =>
+        {
+            var companyId = ctx.CompanyId();
+            CheckRange(from, to);
+            if (string.IsNullOrWhiteSpace(account)) throw new ErpException("Chưa chọn tài khoản.");
+            var acc = account.Trim();
+            var len = contraLevel is >= 1 and <= 8 ? contraLevel.Value : 0;   // 0 = TK đối ứng chi tiết
+            await using var conn = await db.OpenAsync();
+            var name = await conn.ExecuteScalarAsync<string?>("select name from accounts where company_id = @companyId and code = @acc", new { companyId, acc })
+                ?? throw new ErpException($"Không có tài khoản {acc}.", 404);
+            var p = new { companyId, prefix = acc + "%", from = from.Date, to = to.Date, len };
+            var opening = await conn.ExecuteScalarAsync<decimal>("""
+                select coalesce(sum(d), 0) from (
+                    select debit - credit as d from opening_balances where company_id = @companyId and account like @prefix
+                    union all
+                    select debit - credit from ledger_entries where company_id = @companyId and account like @prefix and posting_date < @from::date
+                ) x
+                """, p);
+            var sides = (await conn.QueryAsync<(string Side, string Contra, string? ContraName, decimal Amount, int Vouchers)>("""
+                select s.side, s.contra, a.name, s.amount, s.vouchers from (
+                    select case when debit <> 0 then 'debit' else 'credit' end as side,
+                           case when @len = 0 then coalesce(contra_account, '') else left(coalesce(contra_account, ''), @len) end as contra,
+                           sum(debit + credit) as amount, count(distinct voucher_id)::int as vouchers
+                    from ledger_entries
+                    where company_id = @companyId and account like @prefix and posting_date between @from::date and @to::date and (debit <> 0 or credit <> 0)
+                    group by 1, 2
+                ) s left join accounts a on a.company_id = @companyId and a.code = s.contra
+                order by s.side, s.contra
+                """, p)).ToList();
+            object Rows(string side) => sides.Where(x => x.Side == side)
+                .Select(x => new { contra = x.Contra, contra_name = x.ContraName, amount = x.Amount, vouchers = x.Vouchers, inside = x.Contra.StartsWith(acc) });
+            var dr = sides.Where(x => x.Side == "debit").Sum(x => x.Amount);
+            var cr = sides.Where(x => x.Side == "credit").Sum(x => x.Amount);
+            return Results.Ok(new
+            {
+                account = acc, name, from = from.Date, to = to.Date, opening, debit_total = dr, credit_total = cr, closing = opening + dr - cr,
+                debit = Rows("debit"), credit = Rows("credit"),
+            });
+        }).RequirePerm(Perm.ReportView);
+
         g.MapGet("/account-ledger", async (HttpContext ctx, Db db, string account, DateTime from, DateTime to, int? partnerId) =>
         {
             var companyId = ctx.CompanyId();

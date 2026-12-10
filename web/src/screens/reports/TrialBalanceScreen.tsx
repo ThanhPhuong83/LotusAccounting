@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpenText } from 'lucide-react';
+import { BookOpenText, Columns2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { get } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
@@ -83,7 +83,8 @@ export function TrialBalanceScreen() {
         totalsOnTop
         loading={loading}
         onOpen={openLedger}
-        rowMenu={(r) => [{ label: `Xem sổ chi tiết TK ${r.code}`, icon: <BookOpenText size={14} />, onClick: () => openLedger(r) }]}
+        rowMenu={(r) => [{ label: `Xem sổ chi tiết TK ${r.code}`, icon: <BookOpenText size={14} />, onClick: () => openLedger(r) },
+          { label: `Xem sổ chữ T của TK ${r.code}`, icon: <Columns2 size={14} />, onClick: () => drillTo('gl/t-account', { account: r.code, from: params.from, to: params.to }) }]}
         rowClass={(r) => (r.level === 1 ? 'row-level1' : undefined)}
         storageKey="trial-balance"
         exportName={`Bang can doi phat sinh ${params.from}_${params.to}`}

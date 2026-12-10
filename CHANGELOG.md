@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-10 — Sổ chữ T
+- **Sổ chữ T của một tài khoản**: số dư đầu, phát sinh Nợ / Có theo tài khoản đối ứng, số dư cuối; mở nhanh từ bảng cân đối phát sinh.
+
 ## 2026-12-10 — Hợp nhất nhiều cấp
 - BCTC tổng hợp có loại trừ hợp nhất được **công ty cháu** (mẹ → con → cháu): lợi nhuận của công ty cháu chia đúng cho công ty mẹ theo tỷ lệ sở hữu gián tiếp,
   phần còn lại cho cổ đông không kiểm soát của các cấp.

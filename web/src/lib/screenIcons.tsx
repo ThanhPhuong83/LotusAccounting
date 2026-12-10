@@ -18,6 +18,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'gl/account-ledger': (s) => <BookOpenText size={s} />,
   'gl/register': (s) => <ListOrdered size={s} />,
   'gl/trial-balance': (s) => <Scale size={s} />,
+  'gl/t-account': (s) => <Scale size={s} />,
   'gl/accounts': (s) => <ListTree size={s} />,
   'gl/opening': (s) => <FileInput size={s} />,
   'gl/jobs': (s) => <Briefcase size={s} />,

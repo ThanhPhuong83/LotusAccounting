@@ -24,6 +24,7 @@ import { ExciseScreen, ResourceTaxScreen } from './tax/TaxOtherScreens';
 import { MgmtReportScreen } from './reports/MgmtReportScreen';
 import { LoanScheduleScreen } from './cash/LoanScheduleScreen';
 import { CombinedFinancialScreen } from './period/CombinedFinancialScreen';
+import { TAccountScreen } from './reports/TAccountScreen';
 import { BankReconScreen } from './cash/BankReconScreen';
 import { PaymentOrderScreen } from './cash/PaymentOrderScreen';
 import { PurchaseCostImportScreen, TradeImportScreen, VoucherImportScreen } from './cash/VoucherImportScreen';
@@ -121,6 +122,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'gl/general-journal', title: 'Sổ nhật ký chung', module: 'gl', group: 'Sổ sách', perm: 'report.view', render: () => <JournalScreen /> },
   { key: 'gl/account-ledger', title: 'Sổ chi tiết tài khoản', module: 'gl', group: 'Sổ sách', perm: 'report.view', keywords: 'so cai chu t', render: () => <LedgerScreen screenKey="gl/account-ledger" defaultAccount="1111" /> },
   { key: 'gl/register', title: 'Bảng kê chứng từ', module: 'gl', group: 'Lọc tìm số liệu', perm: 'report.view', keywords: 'loc tim so lieu', render: () => <RegisterScreen /> },
+  { key: 'gl/t-account', title: 'Sổ chữ T của một tài khoản', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'chu t tong hop doi ung tai khoan no co', render: () => <TAccountScreen /> },
   { key: 'gl/trial-balance', title: 'Bảng cân đối phát sinh các tài khoản', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'cdps can doi so phat sinh', render: () => <TrialBalanceScreen /> },
   { key: 'gl/accounts', title: 'Hệ thống tài khoản', module: 'gl', group: 'Danh mục', perm: 'cat.view', keywords: 'danh muc tai khoan', render: () => <AccountsScreen /> },
   { key: 'gl/opening', title: 'Số dư đầu kỳ', module: 'gl', group: 'Danh mục', perm: 'cat.view', render: () => <OpeningBalanceScreen /> },
@@ -323,7 +325,7 @@ export const SCREENS: ScreenDef[] = [
 export const SUBGROUP: Record<string, string> = {
   'gl/summary-partner': 'Tổng hợp phát sinh', 'gl/summary-job': 'Tổng hợp phát sinh', 'gl/summary-sub': 'Tổng hợp phát sinh',
   'gl/contra-summary': 'Tổng hợp phát sinh', 'gl/account-balances': 'Số dư, bảng kê', 'gl/register': 'Số dư, bảng kê',
-  'gl/trial-balance': 'Số liệu tổng hợp', 'gl/fs-combined': 'Số liệu tổng hợp', 'gl/consolidation-links': 'Số liệu tổng hợp',
+  'gl/trial-balance': 'Số liệu tổng hợp', 'gl/t-account': 'Số liệu tổng hợp', 'gl/fs-combined': 'Số liệu tổng hợp', 'gl/consolidation-links': 'Số liệu tổng hợp',
   'gl/fs-b01': 'Bộ báo cáo tài chính', 'gl/fs-b02': 'Bộ báo cáo tài chính', 'gl/fs-b03': 'Bộ báo cáo tài chính',
   'gl/fs-b03i': 'Bộ báo cáo tài chính', 'gl/fs-b09': 'Bộ báo cáo tài chính',
   'gl/pl-by-job': 'Phân tích', 'gl/ratios': 'Phân tích',
