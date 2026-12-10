@@ -61,8 +61,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-T009 (09/12/2026): t009 viết trước quy tắc "trả lại hàng mua FIFO theo dòng gốc chỉ khi lô chưa bị hàng đợi xuất tới" → sửa kịch bản;
       màn chọn dòng gốc của TM báo sai "còn trả" (chỉ trừ số đã trả) → máy chủ tính số còn trả được theo FIFO / đích danh, khoá dòng đã xuất hết.
 - [x] ERP-CIT-PREPAY (10/12/2026, người dùng giao tự quyết): 80% (tham số, 087) — phần thiếu hạn 30/01, tính chậm nộp; 03/TNDN H / I theo tỷ lệ.
-- [ ] ERP-PUSH: nhánh erp-dot1-4 chưa push — 10/12 người dùng giao tự quyết, nhưng lệnh push bị chặn bởi quyền của công cụ; người dùng tự chạy
-      `git push -u origin erp-dot1-4` (hoặc cho phép lệnh push).
+- [x] ERP-PUSH (10/12/2026): người dùng tự push nhánh erp-dot1-4 lên origin (đến commit eadd8a5); chưa tạo pull request, main chưa có commit.
 
 - [ ] ERP-TT99: kế toán trưởng rà soát hệ thống TK mẫu theo TT99/2025.
 - [x] ERP-DOT2: Bán hàng, Mua hàng, Tồn kho (07/12/2026).

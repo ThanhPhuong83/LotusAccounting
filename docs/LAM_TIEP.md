@@ -8,7 +8,8 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 
 - Trả lời người dùng bằng **tiếng Việt** (kể cả báo cáo cuối).
 - Người dùng giao "làm tiếp" → tự làm trọn, không hỏi lại; chỉ hỏi khi thật sự cần người dùng quyết.
-- Mỗi tính năng **một commit**; **không push** (nhánh `erp-dot1-4`, remote `origin` chưa push lần nào, `main` chưa có commit).
+- Mỗi tính năng **một commit**; **không tự push** — chỉ push khi người dùng cho phép (10/12/2026 người dùng đã push nhánh `erp-dot1-4` lên `origin`,
+  đến commit eadd8a5; các commit sau chưa push; `main` chưa có commit).
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
