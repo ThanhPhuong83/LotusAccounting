@@ -142,3 +142,23 @@ thân sau giải nén 128 MB. Kịch bản `tests/live/t098.py` (32 kiểm tra) 
   (~50–90 ms mỗi hoá đơn bán) — đủ cho vài chục người dùng; chưa cần đổi.
 - Máy chủ thật: `shared_buffers` ≥ 25% RAM (dev đang 128 MB < CSDL 492 MB), đặt `work_mem` 16–32 MB cho báo cáo lớn.
 - Chưa đo: nhiều người dùng đồng thời trên giao diện, máy chủ Linux thật, dữ liệu nhiều năm (chạy `gen_load.py` thêm năm với `--year`).
+
+## Phân trang phía máy chủ (10/12/2026)
+
+Trình duyệt trước đây nhận cả bảng rồi tự lọc / sắp xếp / chia trang (sổ chi tiết TK 131 cả năm ~190 nghìn dòng, 4,5 MB nén / 63 MB JSON giữ trong bộ
+nhớ trang). Nay sổ chi tiết tài khoản, bảng kê chứng từ, sổ nhật ký chung lấy từng trang: máy chủ lọc (cùng cách lọc của lưới), sắp xếp, cộng tổng trên
+cả tập và chỉ gửi một trang (`Infrastructure/GridQuery.cs`, lưới web `remote`). Đo trên `erp_load` (nén gzip, trung vị 3 lần):
+
+| Báo cáo | ms | Cỡ |
+|---|---:|---:|
+| Sổ chi tiết TK 131 năm — cả sổ (kiểu cũ) | 795 | 4,5 MB |
+| Sổ chi tiết TK 131 năm — một trang 100 dòng | 430 | 3 KB |
+| Sổ chi tiết TK 131 năm — trang + lọc diễn giải | 499 | 0,2 KB |
+| Sổ chi tiết TK 131 năm — trang, sắp xếp PS Nợ | 589 | 4 KB |
+| Bảng kê chứng từ tháng 12 — cả bảng (kiểu cũ) | 293 | 626 KB |
+| Bảng kê chứng từ tháng 12 — một trang | 279 | 2 KB |
+| Bảng kê chứng từ cả năm — một trang (giới hạn 300.000 dòng) | 1.174 | 2 KB |
+| Nhật ký chung tháng 12 — một trang | 86 | 3 KB |
+
+Mỗi lần đổi trang / lọc máy chủ đọc lại cả tập (không giữ đệm) — đổi lấy trình duyệt nhẹ và không có trạng thái phiên. Kết xuất Excel / PDF / CSV hỏi
+máy chủ cả tập đã lọc (Excel tối đa 500.000 dòng). Danh sách khác (danh sách chứng từ, theo dõi thanh toán HĐ, chứng từ bất thường…) vẫn lấy cả bảng.

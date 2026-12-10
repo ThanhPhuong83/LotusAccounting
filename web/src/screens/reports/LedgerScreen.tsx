@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Printer } from 'lucide-react';
-import { DataGrid, type Column } from '../../components/DataGrid';
+import { DataGrid, gridParams, type Column, type GridQuery } from '../../components/DataGrid';
 import { Combo } from '../../components/inputs';
 import { toast } from '../../components/ui';
 import { errorText, get } from '../../lib/api';
@@ -9,14 +9,16 @@ import { takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { printVoucher } from '../printVoucher';
 import { openTradeVoucher } from '../trade/tradeTypes';
-import { ReportFrame, presetRange, useReport, type Range } from './ReportFrame';
+import { ReportFrame, presetRange, type Range } from './ReportFrame';
 
 type Row = {
   key: string; posting_date: string | null; voucher_date: string | null; voucher_type: string; voucher_no: string; voucher_id: number;
   description: string | null; account: string; contra_account: string; debit: number; credit: number;
   partner_code: string | null; partner_name: string | null; job_code: string | null; balance: number; opening?: boolean;
 };
-type Result = { account: string; account_name: string | null; opening: number; total_debit: number; total_credit: number; closing: number; rows: Row[] };
+type Head = { account: string; account_name: string | null; opening: number; total_debit: number; total_credit: number; closing: number };
+/** Một trang sổ (phân trang phía máy chủ — sổ TK 131 cả năm có thể vài trăm nghìn dòng): dòng đầu kỳ do máy chủ thêm. */
+type Page = Head & { rows: Row[]; total: number; totals: Record<string, number> };
 type Params = Range & { account: string | null; partner_id: number | null };
 
 /**
@@ -30,13 +32,19 @@ export function LedgerScreen(props: { screenKey: string; defaultAccount: string;
     ...presetRange('year'), account: props.defaultAccount, partner_id: null,
     ...(takeDrill<Partial<Params>>(props.screenKey) ?? {}),
   }));
-  const { data, loading, ranAt, run } = useReport(() =>
-    get<Result>('/reports/account-ledger', { account: params.account, from: params.from, to: params.to, partnerId: params.partner_id }),
-  );
-  useEffect(() => {
-    if (params.account) run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Lưới lấy từng trang ở máy chủ; "Xem" = tải lại từ trang đầu với tham số đang chọn.
+  const [query, setQuery] = useState<{ v: number; account: string | null; from: string | null; to: string | null; partner_id: number | null }>(
+    () => ({ v: params.account ? 1 : 0, account: params.account, from: params.from, to: params.to, partner_id: params.partner_id }));
+  const [data, setData] = useState<Head | null>(null);
+  const [ranAt, setRanAt] = useState<Date | null>(null);
+  const run = () => setQuery((q) => ({ v: q.v + 1, account: params.account, from: params.from, to: params.to, partner_id: params.partner_id }));
+  const load = useCallback(async (g: GridQuery) => {
+    const r = await get<Page>('/reports/account-ledger', { account: query.account, from: query.from, to: query.to, partnerId: query.partner_id, ...gridParams(g) });
+    setData(r);
+    setRanAt(new Date());
+    return { rows: r.rows, total: r.total, totals: r.totals };
+  }, [query]);
+  const remote = useMemo(() => ({ load, version: query.account ? query.v : 0 }), [load, query]);
 
   const accountOpts = useMemo(
     () => accounts.filter((a) => !props.lockAccountPrefix || a.code.startsWith(props.lockAccountPrefix)).map((a) => ({ value: a.code, label: a.name })),
@@ -46,15 +54,6 @@ export function LedgerScreen(props: { screenKey: string; defaultAccount: string;
     () => partners.filter((p) => !props.partnerRole || p[`is_${props.partnerRole}`]).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
     [partners, props.partnerRole],
   );
-
-  const rows = useMemo<Row[]>(() => {
-    if (!data) return [];
-    const open: Row = {
-      key: 'open', posting_date: null, voucher_date: null, voucher_type: '', voucher_no: '', voucher_id: 0, description: 'Số dư đầu kỳ',
-      account: '', contra_account: '', debit: 0, credit: 0, partner_code: null, partner_name: null, job_code: null, balance: data.opening, opening: true,
-    };
-    return [open, ...data.rows.map((r, i) => ({ ...r, key: String(i) }))];
-  }, [data]);
 
   const columns = useMemo<Column<Row>[]>(() => {
     const c: Column<Row>[] = [
@@ -99,7 +98,7 @@ export function LedgerScreen(props: { screenKey: string; defaultAccount: string;
       params={params}
       setParams={setParams}
       onRun={run}
-      loading={loading}
+      loading={false}
       ranAt={ranAt}
       extra={
         <>
@@ -130,11 +129,11 @@ export function LedgerScreen(props: { screenKey: string; defaultAccount: string;
         )}
       </div>
       <DataGrid
-        rows={rows}
+        rows={[]}
+        remote={remote}
         columns={columns}
         rowKey={(r) => r.key}
         rowClass={(r) => (r.opening ? 'row-level1' : undefined)}
-        loading={loading}
         onOpen={print}
         rowMenu={(r) => (r.voucher_id ? [{ label: `In chứng từ ${r.voucher_no}`, icon: <Printer size={14} />, onClick: () => print(r) }] : [])}
         storageKey={'ledger.' + props.screenKey}

@@ -22,6 +22,16 @@ export type Column<T> = {
   cellClass?: (row: T) => string | undefined;
 };
 
+/** Yêu cầu một trang gửi máy chủ (chế độ remote): trang từ 0, cỡ trang, cột sắp xếp, chiều, lọc theo cột (như lọc của lưới). */
+export type GridQuery = { page: number; size: number; sort: string | null; dir: 1 | -1; filters: Record<string, string> };
+/** Một trang máy chủ trả: dòng của trang, số dòng sau lọc, tổng các cột có cộng (trên toàn bộ dòng sau lọc). */
+export type GridPageResult<T> = { rows: T[]; total: number; totals?: Record<string, number> };
+/** Tham số dạng query cho API phân trang (Infrastructure/GridQuery.cs). */
+export const gridParams = (q: GridQuery) => ({
+  page: q.page, size: q.size, sort: q.sort ?? undefined, dir: q.dir === -1 ? -1 : undefined,
+  f: Object.keys(q.filters).length ? JSON.stringify(q.filters) : undefined,
+});
+
 export type MenuItem = { label: string; icon?: ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean } | 'sep';
 
 type Props<T> = {
@@ -49,6 +59,11 @@ type Props<T> = {
   onFilteredChange?: (rows: T[]) => void;
   initialFilters?: Record<string, string>;
   onFiltersChange?: (f: Record<string, string>) => void;
+  /**
+   * Dữ liệu ở máy chủ (bảng rất lớn): lưới chỉ giữ trang đang xem — mỗi lần đổi trang / lọc / sắp xếp gọi load; rows bỏ qua.
+   * version: tăng để tải lại từ trang đầu (0 = chưa tải).
+   */
+  remote?: { load: (q: GridQuery) => Promise<GridPageResult<T>>; version: number };
 };
 
 type Prefs = { widths: Record<string, number>; frozen: number; pageSize: number };
@@ -129,6 +144,20 @@ export function DataGrid<T>(p: Props<T>) {
     if (p.initialFilters) setFilters(p.initialFilters);
   }, [p.initialFilters]);
 
+  /* ----- chế độ remote: trang hiện tại do máy chủ trả ----- */
+  const [remoteData, setRemoteData] = useState<GridPageResult<T> | null>(null);
+  const [remoteBusy, setRemoteBusy] = useState(false);
+  const [remoteFilters, setRemoteFilters] = useState(filters);
+  useEffect(() => {
+    if (!p.remote) return;
+    const t = setTimeout(() => setRemoteFilters(filters), 350);   // gõ lọc xong mới hỏi máy chủ
+    return () => clearTimeout(t);
+  }, [filters, p.remote]);
+  const remoteVersion = p.remote?.version ?? 0;
+  useEffect(() => {
+    setPage(0);
+  }, [remoteVersion]);
+
   const setFilter = (key: string, v: string) => {
     const next = { ...filters, [key]: v };
     if (!v) delete next[key];
@@ -161,17 +190,46 @@ export function DataGrid<T>(p: Props<T>) {
   }, [filtered, onFilteredChange]);
 
   const pageSize = prefs.pageSize;
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const count = p.remote ? remoteData?.total ?? 0 : filtered.length;
+  const pageCount = Math.max(1, Math.ceil(count / pageSize));
   const curPage = Math.min(page, pageCount - 1);
-  const pageRows = filtered.slice(curPage * pageSize, curPage * pageSize + pageSize);
+  const pageRows = p.remote ? remoteData?.rows ?? [] : filtered.slice(curPage * pageSize, curPage * pageSize + pageSize);
+
+  const remoteLoad = p.remote?.load;
+  useEffect(() => {
+    if (!remoteLoad || !remoteVersion) return;
+    let alive = true;
+    setRemoteBusy(true);
+    remoteLoad({ page, size: pageSize, sort: sort?.key ?? null, dir: sort?.dir ?? 1, filters: remoteFilters })
+      .then((r) => {
+        if (!alive) return;
+        // Trang vượt quá số trang sau khi lọc → quay về trang cuối còn dữ liệu.
+        if (r.rows.length === 0 && r.total > 0 && page > 0) setPage(Math.max(0, Math.ceil(r.total / pageSize) - 1));
+        else setRemoteData(r);
+      })
+      .catch((e) => alive && toast(errorText(e), 'error'))
+      .finally(() => alive && setRemoteBusy(false));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [remoteVersion, page, pageSize, sort, remoteFilters]);
+
+  /** Mọi dòng đang lọc / sắp xếp (kết xuất): remote thì hỏi máy chủ cả bảng (tối đa max + 1 dòng để biết vượt giới hạn). */
+  async function allRows(max: number): Promise<{ rows: T[]; total: number }> {
+    if (!p.remote) return { rows: filtered, total: filtered.length };
+    const r = await p.remote.load({ page: 0, size: max + 1, sort: sort?.key ?? null, dir: sort?.dir ?? 1, filters });
+    return { rows: r.rows, total: r.total };
+  }
 
   const totals = useMemo(() => {
     if (p.externalTotals) return p.externalTotals;
+    if (p.remote) return remoteData?.totals ?? {};
     const t: Record<string, number> = {};
     for (const c of p.columns)
       if (c.total) t[c.key] = filtered.reduce((s, r) => s + Number(cellValue(c, r) ?? 0), 0);
     return t;
-  }, [filtered, p.columns, p.externalTotals]);
+  }, [filtered, p.columns, p.externalTotals, p.remote, remoteData]);
   const hasTotals = p.columns.some((c) => c.total);
 
   const widthOf = (c: Column<T>) => prefs.widths[c.key] ?? c.width ?? 120;
@@ -207,7 +265,14 @@ export function DataGrid<T>(p: Props<T>) {
     window.addEventListener('mouseup', up);
   }
 
-  function exportCsv() {
+  async function exportCsv() {
+    let data: T[];
+    try {
+      data = (await allRows(EXPORT_MAX_ROWS.xlsx)).rows;
+    } catch (e) {
+      toast(errorText(e), 'error');
+      return;
+    }
     const esc = (s: string) => (/[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
     const raw = (c: Column<T>, r: T) => {
       const v = cellValue(c, r);
@@ -215,7 +280,7 @@ export function DataGrid<T>(p: Props<T>) {
       return cellText(c, r);
     };
     const lines = [p.columns.map((c) => esc(c.title)).join(',')];
-    for (const r of filtered) lines.push(p.columns.map((c) => esc(raw(c, r))).join(','));
+    for (const r of data) lines.push(p.columns.map((c) => esc(raw(c, r))).join(','));
     if (hasTotals) lines.push(p.columns.map((c, i) => (c.total ? String(totals[c.key]) : i === 0 ? 'Tổng cộng' : '')).join(','));
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -229,14 +294,12 @@ export function DataGrid<T>(p: Props<T>) {
   async function exportServer(kind: 'xlsx' | 'pdf') {
     if (exporting) return;
     const max = EXPORT_MAX_ROWS[kind];
-    if (filtered.length > max) {
-      toast(
-        `${kind === 'pdf' ? 'PDF' : 'Excel'} tối đa ${max.toLocaleString('vi-VN')} dòng mỗi lần — bảng đang có ${filtered.length.toLocaleString('vi-VN')} dòng. ` +
-          (kind === 'pdf' ? 'Hãy lọc bớt hoặc xuất Excel.' : 'Hãy lọc bớt / thu hẹp khoảng ngày.'),
-        'error',
-      );
-      return;
-    }
+    const tooMany = (n: number) => toast(
+      `${kind === 'pdf' ? 'PDF' : 'Excel'} tối đa ${max.toLocaleString('vi-VN')} dòng mỗi lần — bảng đang có ${n.toLocaleString('vi-VN')} dòng. ` +
+        (kind === 'pdf' ? 'Hãy lọc bớt hoặc xuất Excel.' : 'Hãy lọc bớt / thu hẹp khoảng ngày.'),
+      'error',
+    );
+    if (count > max) return tooMany(count);
     const raw = (c: Column<T>, r: T) => {
       const v = cellValue(c, r);
       if (c.type === 'money' || c.type === 'number') return v === null || v === undefined || v === '' ? null : Number(v);
@@ -246,11 +309,13 @@ export function DataGrid<T>(p: Props<T>) {
     };
     setExporting(kind);
     try {
+      const all = await allRows(max);
+      if (all.total > max) return tooMany(all.total);
       await (kind === 'pdf' ? exportPdf : exportXlsx)(
         p.exportName ?? 'du-lieu',
         p.exportName ?? 'Dữ liệu',
         p.columns.map((c) => ({ title: c.title, type: c.type ?? 'text', width: prefs.widths[c.key] ?? c.width })),
-        filtered.map((r) => p.columns.map((c) => raw(c, r))),
+        all.rows.map((r) => p.columns.map((c) => raw(c, r))),
         hasTotals ? p.columns.map((c) => (c.total ? Number(totals[c.key] ?? 0) : null)) : null,
       );
     } catch (e) {
@@ -294,7 +359,10 @@ export function DataGrid<T>(p: Props<T>) {
                   key={c.key}
                   style={{ ...stickyStyle(i), textAlign: alignOf(c) }}
                   className={i === prefs.frozen - 1 ? 'dg-frozen-edge' : undefined}
-                  onClick={() => setSort((s) => (s?.key === c.key ? (s.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 }))}
+                  onClick={() => {
+                    setSort((s) => (s?.key === c.key ? (s.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 }));
+                    if (p.remote) setPage(0);
+                  }}
                   title="Bấm để sắp xếp"
                 >
                   <span className="dg-th">
@@ -346,19 +414,19 @@ export function DataGrid<T>(p: Props<T>) {
           </tbody>
           {!p.totalsOnTop && hasTotals && <tfoot>{totalRow}</tfoot>}
         </table>
-        {p.loading && (
+        {(p.loading || remoteBusy) && (
           <div className="dg-overlay">
             <Spinner />
           </div>
         )}
-        {!p.loading && filtered.length === 0 && <div className="dg-empty">{p.emptyText ?? 'Không có dữ liệu'}</div>}
+        {!p.loading && !remoteBusy && count === 0 && <div className="dg-empty">{p.emptyText ?? 'Không có dữ liệu'}</div>}
       </div>
 
       <div className="dg-pager">
         <span>
-          Hiển thị <b>{filtered.length ? curPage * pageSize + 1 : 0}–{Math.min(filtered.length, (curPage + 1) * pageSize)}</b> /{' '}
-          <b>{filtered.length}</b> bản ghi
-          {filtered.length !== p.rows.length && <span className="muted"> (lọc từ {p.rows.length})</span>}
+          Hiển thị <b>{count ? curPage * pageSize + 1 : 0}–{Math.min(count, (curPage + 1) * pageSize)}</b> /{' '}
+          <b>{count.toLocaleString('vi-VN')}</b> bản ghi
+          {!p.remote && filtered.length !== p.rows.length && <span className="muted"> (lọc từ {p.rows.length})</span>}
         </span>
         {p.footerExtra}
         <span className="dg-pager-right">

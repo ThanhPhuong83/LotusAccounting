@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Phân trang phía máy chủ (B1 còn)
+- `Infrastructure/GridQuery.cs`: `GridQuery.From` (page / size / sort / dir / f), `Apply` (lọc như lưới web — `Plain` không dấu, chữ hiển thị tiền / số kiểu vi-VN,
+  ngày dd/MM/yyyy, toán tử số; sắp xếp tự nhiên ổn định; tổng cột), `GridColumn`, `GridPage`.
+- `ReportEndpoints`: account-ledger (có page → thêm dòng số dư đầu kỳ, lọc / tổng trên cả sổ; `LedgerRow` ngày nullable + `Opening`, `Key`), voucher-register,
+  general-journal (dòng có kiểu `RegisterRow` / `JournalRow`; phân trang giới hạn 300.000 dòng, kiểu cũ 50.000; `Paged` gắn X-Truncated).
+- Web: `DataGrid` chế độ `remote` (tải trang theo trang / cỡ / sắp xếp / lọc — lọc chờ 350 ms; tổng từ máy chủ; kết xuất hỏi cả tập đã lọc), `gridParams`;
+  `ReportFrame.useRemoteGrid`; LedgerScreen, RegisterScreen, JournalScreen dùng remote.
+- Kiểm thử: `dotnet test` 537/537 (+2 `GridQueryTests`); `npx tsc -b` sạch; live `tests/live/t116.py` mới (chỉ đọc đơn vị 1: ghép trang = kiểu cũ, dòng đầu kỳ,
+  tổng, lọc không dấu / toán tử số, sắp xếp, trang vượt quá, lọc hỏng → 400; bảng kê, nhật ký chung) đạt; hồi quy t026, t098 đạt; đo trên `erp_load` ghi ở
+  docs/KIEM_THU_TAI.md. Chưa bấm thử giao diện trên trình duyệt (chỉ typecheck + API).
+
 ## 2026-12-10 — Claude — Sửa / xoá chứng từ không treo khi phiên tính lại giữ khoá (B2 còn)
 - `Infrastructure/RecalcLock.cs`: `RunningAsync` (khoá riêng 77001 / 77002 của đơn vị ở kết nối khác — bỏ chính phiên tính, vì phiên tính giá ghi lại chứng từ qua
   `TradeService.RebuildAsync` → `LoadHeader`), `FailFastWhileRecalcAsync` (`set local lock_timeout = '3s'`). Gọi ở `VoucherService.LoadHeaderForUpdate` và

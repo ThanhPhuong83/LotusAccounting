@@ -474,6 +474,12 @@
   409 ở ErrorMiddleware. Đường sửa / xoá chứng từ mới cũng gọi hàm này trước khi khoá dòng.
 - Trạng thái nghiệp vụ cuối kỳ dạng có kiểu: `PeriodEndService.JobStatesAsync`.
 
+## Phân trang phía máy chủ (10/12/2026)
+- Bảng rất lớn: API nhận `page, size, sort, dir, f` (JSON lọc theo khoá cột) → `GridQuery.From(ctx.Request)` (null = gọi kiểu cũ, trả đủ) +
+  `q.Apply(rows, GridColumn[])` (lọc giống lưới web: không dấu trên chữ hiển thị, số `> < =`; sắp xếp tự nhiên; tổng cột `Total`) → `{ rows, total, totals }`.
+  Khoá cột GridColumn phải trùng `key` cột của màn web. Web: `DataGrid remote={{ load, version }}` + `gridParams(q)`; màn báo cáo dùng `useRemoteGrid`.
+  Đã áp: account-ledger (dòng số dư đầu kỳ do máy chủ thêm khi phân trang), voucher-register, general-journal (giới hạn 300.000 dòng khi phân trang).
+
 ## Tệp đính kèm (09/12/2026)
 - Bảng `attachments` (metadata) + `attachment_data` (nội dung) — truy vấn danh sách / đếm không bao giờ join `attachment_data`.
   Gắn tệp cho đối tượng khác chứng từ: thêm cột khoá ngoại mới (cascade) vào `attachments`, không dùng cặp entity / id chung.

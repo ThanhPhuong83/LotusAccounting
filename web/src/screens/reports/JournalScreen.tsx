@@ -1,21 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
-import { DataGrid, type Column } from '../../components/DataGrid';
+import { useMemo, useState } from 'react';
+import { DataGrid, gridParams, type Column, type GridPageResult } from '../../components/DataGrid';
 import { get } from '../../lib/api';
 import { fmtDate } from '../../lib/format';
-import { ReportFrame, presetRange, useReport, type Range } from './ReportFrame';
+import { ReportFrame, presetRange, useRemoteGrid, type Range } from './ReportFrame';
 
 type Row = {
-  posting_date: string; voucher_date: string; voucher_type: string; voucher_no: string; voucher_id: number;
+  key: string; posting_date: string; voucher_date: string; voucher_type: string; voucher_no: string; voucher_id: number;
   description: string | null; debit_account: string; credit_account: string; amount: number; partner_code: string | null;
 };
 
 export function JournalScreen() {
   const [params, setParams] = useState<Range>(presetRange('month'));
-  const { data, loading, ranAt, run } = useReport(() => get<Row[]>('/reports/general-journal', { from: params.from, to: params.to }));
-  useEffect(() => {
-    run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Phân trang phía máy chủ (một năm có thể vài trăm nghìn dòng).
+  const { remote, run, ranAt, ran } = useRemoteGrid(params, (p, g) =>
+    get<GridPageResult<Row>>('/reports/general-journal', { from: p.from, to: p.to, ...gridParams(g) }));
 
   const columns = useMemo<Column<Row>[]>(
     () => [
@@ -32,18 +30,18 @@ export function JournalScreen() {
   );
 
   return (
-    <ReportFrame screenKey="gl/general-journal" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}>
+    <ReportFrame screenKey="gl/general-journal" params={params} setParams={setParams} onRun={run} loading={false} ranAt={ranAt}>
       <div className="report-head">
         <h2>SỔ NHẬT KÝ CHUNG</h2>
-        <div className="muted">Từ ngày {fmtDate(params.from)} đến ngày {fmtDate(params.to)}</div>
+        <div className="muted">Từ ngày {fmtDate(ran.from)} đến ngày {fmtDate(ran.to)}</div>
       </div>
       <DataGrid
-        rows={data ?? []}
+        rows={[]}
+        remote={remote}
         columns={columns}
-        rowKey={(r) => `${r.voucher_id}-${r.debit_account}-${r.credit_account}-${r.amount}-${r.description}`}
-        loading={loading}
+        rowKey={(r) => r.key}
         storageKey="journal"
-        exportName={`So nhat ky chung ${params.from}_${params.to}`}
+        exportName={`So nhat ky chung ${ran.from}_${ran.to}`}
         defaultPageSize={100}
       />
     </ReportFrame>

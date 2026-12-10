@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Bookmark, Clock, Play, Trash2 } from 'lucide-react';
+import type { GridPageResult, GridQuery } from '../../components/DataGrid';
 import { DateInput } from '../../components/inputs';
 import { toast } from '../../components/ui';
 import { del, errorText, get, post } from '../../lib/api';
@@ -159,4 +160,23 @@ export function useReport<T>(fetcher: () => Promise<T>) {
     }
   };
   return { data, loading, ranAt, run };
+}
+
+/**
+ * Báo cáo bảng lớn phân trang phía máy chủ (DataGrid remote): "Xem" chốt tham số đang chọn và tải lại từ trang đầu; lưới tự hỏi từng trang.
+ * fetchPage nhận tham số đã chốt (không phải tham số đang sửa trên thanh công cụ).
+ */
+export function useRemoteGrid<T, P>(params: P, fetchPage: (p: P, g: GridQuery) => Promise<GridPageResult<T>>, autoRun = true) {
+  const [query, setQuery] = useState<{ v: number; p: P }>(() => ({ v: autoRun ? 1 : 0, p: params }));
+  const [ranAt, setRanAt] = useState<Date | null>(null);
+  const fetchRef = useRef(fetchPage);
+  fetchRef.current = fetchPage;
+  const run = () => setQuery((q) => ({ v: q.v + 1, p: params }));
+  const load = useCallback(async (g: GridQuery) => {
+    const r = await fetchRef.current(query.p, g);
+    setRanAt(new Date());
+    return r;
+  }, [query]);
+  const remote = useMemo(() => ({ load, version: query.v }), [load, query.v]);
+  return { remote, run, ranAt, ran: query.p };
 }

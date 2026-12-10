@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Sổ chi tiết, bảng kê chứng từ, nhật ký chung: lấy từng trang
+- **Sổ chi tiết tài khoản** (cả sổ quỹ, sổ tiền gửi, sổ công nợ), **Bảng kê chứng từ**, **Sổ nhật ký chung** không còn tải cả bảng về máy: mỗi trang, mỗi lần
+  lọc / sắp xếp lấy từ máy chủ — sổ TK 131 cả năm mở nhanh, trình duyệt không bị nặng. Lọc, sắp xếp, dòng tổng, xuất Excel / PDF / CSV như trước (xuất lấy
+  toàn bộ dòng đang lọc). Bảng kê / nhật ký chung xem được đến 300.000 dòng (trước 50.000).
+
 ## 2026-12-10 — Sửa chứng từ trong lúc đang tính lại không bị treo
 - Trong lúc có người đang **Tính giá xuất kho** / **Tính lại tỷ giá ghi sổ** (có thể vài phút với dữ liệu lớn), sửa hoặc xoá đúng chứng từ mà phiên tính vừa
   ghi lại không còn bị treo đến khi tính xong: sau khoảng 3 giây phần mềm báo "Chứng từ đang được tính lại — thử lại sau khi tính xong". Chứng từ khác vẫn

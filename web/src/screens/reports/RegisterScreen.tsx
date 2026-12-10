@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Printer } from 'lucide-react';
-import { DataGrid, type Column } from '../../components/DataGrid';
+import { DataGrid, gridParams, type Column, type GridPageResult } from '../../components/DataGrid';
 import { Combo, type ComboOption } from '../../components/inputs';
 import { useCatalog } from '../../lib/catalog';
 import { takeDrill } from '../../lib/drill';
@@ -10,10 +10,10 @@ import { fmtDate } from '../../lib/format';
 import { printVoucher } from '../printVoucher';
 import { openTradeVoucher, TRADE_TYPES } from '../trade/tradeTypes';
 import { SYSTEM_VOUCHER_TYPES, VOUCHER_TYPES } from '../voucherTypes';
-import { ReportFrame, presetRange, useReport, type Range } from './ReportFrame';
+import { ReportFrame, presetRange, useRemoteGrid, type Range } from './ReportFrame';
 
 type Row = {
-  voucher_date: string; posting_date: string; voucher_type: string; voucher_no: string; voucher_id: number;
+  key: string; voucher_date: string; posting_date: string; voucher_type: string; voucher_no: string; voucher_id: number;
   partner_code: string | null; partner_name: string | null; description: string | null; account: string; contra_account: string;
   debit: number; credit: number; currency: string; job_code: string | null;
 };
@@ -28,16 +28,12 @@ export function RegisterScreen() {
   const jobs = useCatalog('jobs');
   const partnerOpts = useMemo<ComboOption[]>(() => partners.map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
   const jobOpts = useMemo<ComboOption[]>(() => jobs.map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
-  const { data, loading, ranAt, run } = useReport(() =>
-    get<Row[]>('/reports/voucher-register', {
-      from: params.from, to: params.to, account: params.account, contra: params.contra, type: params.type,
-      partnerId: params.partner_id ?? undefined, jobId: params.job_id ?? undefined,
-    }),
-  );
-  useEffect(() => {
-    run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Phân trang phía máy chủ (bảng kê cả năm có thể vài trăm nghìn dòng).
+  const { remote, run, ranAt, ran } = useRemoteGrid(params, (p, g) =>
+    get<GridPageResult<Row>>('/reports/voucher-register', {
+      from: p.from, to: p.to, account: p.account, contra: p.contra, type: p.type,
+      partnerId: p.partner_id ?? undefined, jobId: p.job_id ?? undefined, ...gridParams(g),
+    }));
 
   const columns = useMemo<Column<Row>[]>(
     () => [
@@ -72,7 +68,7 @@ export function RegisterScreen() {
       params={params}
       setParams={setParams}
       onRun={run}
-      loading={loading}
+      loading={false}
       ranAt={ranAt}
       extra={
         <>
@@ -91,18 +87,18 @@ export function RegisterScreen() {
     >
       <div className="report-head">
         <h2>BẢNG KÊ CHỨNG TỪ</h2>
-        <div className="muted">Từ ngày {fmtDate(params.from)} đến ngày {fmtDate(params.to)} · chỉ gồm chứng từ đã ghi sổ</div>
+        <div className="muted">Từ ngày {fmtDate(ran.from)} đến ngày {fmtDate(ran.to)} · chỉ gồm chứng từ đã ghi sổ</div>
       </div>
       <DataGrid
-        rows={data ?? []}
+        rows={[]}
+        remote={remote}
         columns={columns}
-        rowKey={(r) => `${r.voucher_id}-${r.account}-${r.contra_account}-${r.debit}-${r.credit}-${r.description}`}
+        rowKey={(r) => r.key}
         totalsOnTop
-        loading={loading}
         onOpen={print}
         rowMenu={(r) => [{ label: `In chứng từ ${r.voucher_no}`, icon: <Printer size={14} />, onClick: () => print(r) }]}
         storageKey="register"
-        exportName={`Bang ke chung tu ${params.from}_${params.to}`}
+        exportName={`Bang ke chung tu ${ran.from}_${ran.to}`}
       />
     </ReportFrame>
   );

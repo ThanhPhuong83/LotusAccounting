@@ -1,3 +1,4 @@
+using System.Globalization;
 using Dapper;
 using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
@@ -76,18 +77,29 @@ public static class ReportEndpoints
                 order by l.posting_date, l.voucher_date, l.voucher_no, l.id
                 """, p)).ToList();
             var running = opening;
+            var k = 0;
             foreach (var r in rows)
             {
                 running += r.Debit - r.Credit;
                 r.Balance = running;
+                r.Key = (k++).ToString(CultureInfo.InvariantCulture);
             }
             var name = await conn.ExecuteScalarAsync<string?>(
                 "select name from accounts where company_id = @companyId and code = @account", new { companyId, account = account.Trim() });
-            return Results.Ok(new
+            var head = new { account = account.Trim(), account_name = name, opening, total_debit = rows.Sum(r => r.Debit), total_credit = rows.Sum(r => r.Credit), closing = running };
+            // Phân trang phía máy chủ (lưới web chế độ remote): dòng số dư đầu kỳ đứng đầu như lưới tự thêm, lọc / sắp xếp / tổng trên cả sổ.
+            if (GridQuery.From(ctx.Request) is { } q)
             {
-                account = account.Trim(), account_name = name, opening,
-                total_debit = rows.Sum(r => r.Debit), total_credit = rows.Sum(r => r.Credit), closing = running, rows,
-            });
+                var all = new List<LedgerRow>(rows.Count + 1) { new() { Description = "Số dư đầu kỳ", Balance = opening, Opening = true, Key = "open" } };
+                all.AddRange(rows);
+                var pg = q.Apply(all, LedgerColumns);
+                return Results.Ok(new
+                {
+                    head.account, head.account_name, head.opening, head.total_debit, head.total_credit, head.closing,
+                    rows = pg.Rows, total = pg.Total, totals = pg.Totals,
+                });
+            }
+            return Results.Ok(new { head.account, head.account_name, head.opening, head.total_debit, head.total_credit, head.closing, rows });
         });
 
         // Bảng kê chứng từ (từ sổ cái)
@@ -95,10 +107,13 @@ public static class ReportEndpoints
         {
             CheckRange(from, to);
             await using var conn = await db.OpenAsync();
-            var rows = await conn.QueryAsync("""
-                select l.voucher_date, l.posting_date, l.voucher_type, l.voucher_no, l.voucher_id, p.code as partner_code,
-                       p.name as partner_name, l.description, l.account, l.contra_account, l.debit, l.credit,
-                       l.currency, l.debit_fc, l.credit_fc, j.code as job_code, j.name as job_name
+            var q = GridQuery.From(ctx.Request);
+            var limit = q is null ? 50000 : PagedLimit;
+            var rows = (await conn.QueryAsync<RegisterRow>("""
+                select l.voucher_date::timestamp as "VoucherDate", l.posting_date::timestamp as "PostingDate", l.voucher_type as "VoucherType",
+                       l.voucher_no as "VoucherNo", l.voucher_id as "VoucherId", p.code as "PartnerCode", p.name as "PartnerName",
+                       l.description as "Description", l.account as "Account", l.contra_account as "ContraAccount", l.debit as "Debit", l.credit as "Credit",
+                       l.currency as "Currency", l.debit_fc as "DebitFc", l.credit_fc as "CreditFc", j.code as "JobCode", j.name as "JobName"
                 from ledger_entries l
                 left join partners p on p.id = l.partner_id
                 left join jobs j on j.id = l.job_id
@@ -109,9 +124,12 @@ public static class ReportEndpoints
                   and (@partnerId::int is null or l.partner_id = @partnerId)
                   and (@jobId::int is null or l.job_id = @jobId)
                 order by l.posting_date, l.voucher_no, l.id
-                limit 50000
-                """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date, account = Blank(account), contra = Blank(contra), type = Blank(type), partnerId, jobId });
-            return RowLimit.Ok(ctx, rows, 50000);
+                limit @limit
+                """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date, account = Blank(account), contra = Blank(contra), type = Blank(type), partnerId, jobId,
+                       limit })).ToList();
+            if (q is null) return RowLimit.Ok(ctx, rows, limit);
+            for (var k = 0; k < rows.Count; k++) rows[k].Key = k.ToString(CultureInfo.InvariantCulture);
+            return Paged(ctx, q, rows, RegisterColumns, limit);
         });
 
         // Sổ nhật ký chung
@@ -119,19 +137,24 @@ public static class ReportEndpoints
         {
             CheckRange(from, to);
             await using var conn = await db.OpenAsync();
-            var rows = await conn.QueryAsync("""
-                select v.posting_date, v.voucher_date, v.voucher_type, v.voucher_no, v.id as voucher_id,
-                       coalesce(l.description, v.description) as description, l.debit_account, l.credit_account,
-                       l.amount_vnd as amount, p.code as partner_code, p.name as partner_name
+            var q = GridQuery.From(ctx.Request);
+            var limit = q is null ? 50000 : PagedLimit;
+            var rows = (await conn.QueryAsync<JournalRow>("""
+                select v.posting_date::timestamp as "PostingDate", v.voucher_date::timestamp as "VoucherDate", v.voucher_type as "VoucherType",
+                       v.voucher_no as "VoucherNo", v.id as "VoucherId", coalesce(l.description, v.description) as "Description",
+                       l.debit_account as "DebitAccount", l.credit_account as "CreditAccount", l.amount_vnd as "Amount",
+                       p.code as "PartnerCode", p.name as "PartnerName"
                 from voucher_lines l
                 join vouchers v on v.id = l.voucher_id
                 left join partners p on p.id = coalesce(l.partner_id, v.partner_id)
                 where v.company_id = @companyId and v.status = 'posted'
                   and v.posting_date between @from::date and @to::date
                 order by v.posting_date, v.voucher_no, l.line_no
-                limit 50000
-                """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date });
-            return RowLimit.Ok(ctx, rows, 50000);
+                limit @limit
+                """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date, limit })).ToList();
+            if (q is null) return RowLimit.Ok(ctx, rows, limit);
+            for (var k = 0; k < rows.Count; k++) rows[k].Key = k.ToString(CultureInfo.InvariantCulture);
+            return Paged(ctx, q, rows, JournalColumns, limit);
         });
 
         // Tổng hợp công nợ theo đối tượng (131 phải thu, 331 phải trả…)
@@ -219,8 +242,8 @@ public static class ReportEndpoints
 
     public sealed class LedgerRow
     {
-        public DateTime PostingDate { get; set; }
-        public DateTime VoucherDate { get; set; }
+        public DateTime? PostingDate { get; set; }
+        public DateTime? VoucherDate { get; set; }
         public string VoucherType { get; set; } = "";
         public string VoucherNo { get; set; } = "";
         public long VoucherId { get; set; }
@@ -233,7 +256,87 @@ public static class ReportEndpoints
         public string? PartnerName { get; set; }
         public string? JobCode { get; set; }
         public decimal Balance { get; set; }
+        /// <summary>Dòng "Số dư đầu kỳ" (chỉ có khi phân trang phía máy chủ — lưới web tự thêm khi lấy đủ dòng).</summary>
+        public bool Opening { get; set; }
+        /// <summary>Khoá dòng trong lưới (thứ tự gốc).</summary>
+        public string Key { get; set; } = "";
     }
+
+    /// <summary>Giới hạn dòng khi phân trang phía máy chủ (gọi kiểu cũ: 50.000) — chạm giới hạn vẫn báo X-Truncated.</summary>
+    private const int PagedLimit = 300_000;
+
+    /// <summary>Trả một trang (lọc / sắp xếp / tổng trên cả tập) + báo cắt bớt nếu chạm giới hạn.</summary>
+    private static IResult Paged<T>(HttpContext ctx, GridQuery q, List<T> rows, IReadOnlyList<GridColumn<T>> columns, int limit)
+    {
+        if (rows.Count >= limit) ctx.Response.Headers[RowLimit.Header] = limit.ToString(CultureInfo.InvariantCulture);
+        var pg = q.Apply(rows, columns);
+        return Results.Ok(new { rows = pg.Rows, total = pg.Total, totals = pg.Totals });
+    }
+
+    public sealed class RegisterRow
+    {
+        public string Key { get; set; } = "";
+        public DateTime VoucherDate { get; set; }
+        public DateTime PostingDate { get; set; }
+        public string VoucherType { get; set; } = "";
+        public string VoucherNo { get; set; } = "";
+        public long VoucherId { get; set; }
+        public string? PartnerCode { get; set; }
+        public string? PartnerName { get; set; }
+        public string? Description { get; set; }
+        public string Account { get; set; } = "";
+        public string ContraAccount { get; set; } = "";
+        public decimal Debit { get; set; }
+        public decimal Credit { get; set; }
+        public string Currency { get; set; } = "";
+        public decimal DebitFc { get; set; }
+        public decimal CreditFc { get; set; }
+        public string? JobCode { get; set; }
+        public string? JobName { get; set; }
+    }
+
+    /// <summary>Cột bảng kê chứng từ (RegisterScreen).</summary>
+    private static readonly GridColumn<RegisterRow>[] RegisterColumns =
+    [
+        new("voucher_date", "date", r => r.VoucherDate), new("voucher_type", "text", r => r.VoucherType), new("voucher_no", "text", r => r.VoucherNo),
+        new("partner_code", "text", r => r.PartnerCode), new("partner_name", "text", r => r.PartnerName), new("description", "text", r => r.Description),
+        new("account", "text", r => r.Account), new("contra_account", "text", r => r.ContraAccount), new("debit", "money", r => r.Debit, true),
+        new("credit", "money", r => r.Credit, true), new("job_code", "text", r => r.JobCode), new("posting_date", "date", r => r.PostingDate),
+    ];
+
+    public sealed class JournalRow
+    {
+        public string Key { get; set; } = "";
+        public DateTime PostingDate { get; set; }
+        public DateTime VoucherDate { get; set; }
+        public string VoucherType { get; set; } = "";
+        public string VoucherNo { get; set; } = "";
+        public long VoucherId { get; set; }
+        public string? Description { get; set; }
+        public string DebitAccount { get; set; } = "";
+        public string CreditAccount { get; set; } = "";
+        public decimal Amount { get; set; }
+        public string? PartnerCode { get; set; }
+        public string? PartnerName { get; set; }
+    }
+
+    /// <summary>Cột sổ nhật ký chung (JournalScreen).</summary>
+    private static readonly GridColumn<JournalRow>[] JournalColumns =
+    [
+        new("posting_date", "date", r => r.PostingDate), new("voucher_no", "text", r => r.VoucherNo), new("voucher_date", "date", r => r.VoucherDate),
+        new("description", "text", r => r.Description), new("debit_account", "text", r => r.DebitAccount), new("credit_account", "text", r => r.CreditAccount),
+        new("amount", "money", r => r.Amount, true), new("partner_code", "text", r => r.PartnerCode),
+    ];
+
+    /// <summary>Cột sổ chi tiết tài khoản cho phân trang phía máy chủ — khớp cột LedgerScreen (web).</summary>
+    private static readonly GridColumn<LedgerRow>[] LedgerColumns =
+    [
+        new("posting_date", "date", r => r.PostingDate), new("voucher_no", "text", r => r.VoucherNo), new("voucher_date", "date", r => r.VoucherDate),
+        new("description", "text", r => r.Description), new("account", "text", r => r.Account), new("contra_account", "text", r => r.ContraAccount),
+        new("debit", "money", r => r.Debit, true), new("credit", "money", r => r.Credit, true), new("balance", "money", r => r.Balance),
+        new("bal_d", "money", r => r.Balance > 0 ? r.Balance : null), new("bal_c", "money", r => r.Balance < 0 ? -r.Balance : null),
+        new("partner_code", "text", r => r.PartnerCode), new("partner_name", "text", r => r.PartnerName), new("job_code", "text", r => r.JobCode),
+    ];
 
     public sealed class PartnerBalanceRow
     {
