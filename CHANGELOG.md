@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-10 — Lệnh chi gửi ngân hàng (pain.001) và tự khớp sao kê
+- Màn **Lệnh chi ngân hàng**: chọn các giấy báo nợ của một tài khoản → tệp XML chuẩn ISO 20022 (pain.001) để nộp lên ngân hàng điện tử chuyển tiền
+  theo lô. Báo trước chứng từ thiếu số tài khoản / ngân hàng người nhận; lưu lịch sử, tải lại được.
+- **Đối chiếu ngân hàng**: nhập sao kê camt.053 thì giao dịch mang số tham chiếu của lệnh chi tự khớp đúng giấy báo nợ, kể cả ngân hàng chi muộn
+  hay nhiều khoản cùng số tiền.
+
 ## 2026-12-10 — Nhắc khoản khách đã trả trước
 - **Việc cần làm** (và email tóm tắt buổi sáng) báo khách hàng đã trả trước quá hạn mà chưa được giao hàng / xuất hoá đơn. Hạn mặc định đặt ở Hệ thống ›
   Tuỳ chọn (30 ngày), đặt hạn riêng từng khoản ở chi tiết Tuổi nợ phải thu.

@@ -106,14 +106,21 @@ public static class BankReconEndpoints
             "select bank_account_id, from_date::timestamp, to_date::timestamp from bank_statements where id = @statementId", new { statementId }, tx);
         var bank = await BankAsync(conn, companyId, s.BankId, tx);
         var lines = (await conn.QueryAsync<BankRecon.StatementLine>("""
-            select id as "Id", txn_date::timestamp as "Date", amount as "Amount", description as "Description", reference as "Reference"
+            select id as "Id", txn_date::timestamp as "Date", amount as "Amount", description as "Description", reference as "Reference",
+                   client_reference as "ClientReference"
             from bank_statement_lines where statement_id = @statementId and voucher_id is null
             """, new { statementId }, tx)).ToList();
         if (lines.Count == 0) return 0;
         var used = await MatchedVouchersAsync(conn, s.BankId, tx);
-        var book = (await BookAsync(conn, companyId, bank, s.From.AddDays(-BankRecon.MaxDayGap), s.To.AddDays(BankRecon.MaxDayGap), tx))
+        // Chứng từ đã xuất lệnh chi (pain.001) có thể ghi ngày sớm hơn ngày ngân hàng thực hiện → lấy rộng hơn để khớp theo EndToEndId.
+        var book = (await BookAsync(conn, companyId, bank, s.From.AddDays(-BankRecon.RefDayGap), s.To.AddDays(BankRecon.MaxDayGap), tx))
             .Where(b => !used.Contains(b.VoucherId)).ToList();
-        var matches = BankRecon.AutoMatch(lines, book);
+        var ids = book.Select(b => b.VoucherId).ToArray();
+        var refs = (await conn.QueryAsync<(long VoucherId, string Ref)>("""
+            select distinct on (i.voucher_id) i.voucher_id, i.end_to_end_id from payment_order_items i join payment_orders o on o.id = i.order_id
+            where i.voucher_id = any(@ids) and o.bank_account_id = @bankId order by i.voucher_id, o.id desc
+            """, new { ids, bankId = s.BankId }, tx)).ToDictionary(x => x.VoucherId, x => x.Ref);
+        var matches = BankRecon.AutoMatch(lines, book, refs: refs);
         foreach (var m in matches)
             await conn.ExecuteAsync("update bank_statement_lines set voucher_id = @VoucherId, match_kind = 'auto' where id = @LineId",
                 new { m.VoucherId, m.LineId }, tx);
@@ -150,7 +157,7 @@ public static class BankReconEndpoints
             await using var conn = await db.OpenAsync();
             var bank = await BankAsync(conn, companyId, bankAccountId);
             using var stream = file.OpenReadStream();
-            var parsed = new List<(DateTime Date, string? Desc, string? Ref, string? Cp, decimal Amount, decimal? Balance)>();
+            var parsed = new List<(DateTime Date, string? Desc, string? Ref, string? Cp, decimal Amount, decimal? Balance, string? ClientRef)>();
             var warnings = new List<string>();
             decimal? opening = null, closing = null;
             var format = "excel";
@@ -219,7 +226,7 @@ public static class BankReconEndpoints
                     warnings.Add($"Số tài khoản trên sao kê ({acc}) khác tài khoản {bank.Code} ({bank.AccountNo}) — kiểm tra đã chọn đúng tài khoản chưa.");
                 warnings.AddRange(st.Warnings);
                 parsed.AddRange(st.Lines.Where(l => l.Amount != 0).Select(l => (l.Date.Date, Trim(l.Description, 500), Trim(l.BankReference ?? l.Reference, 100),
-                    Trim(l.Counterparty, 200), decimal.Round(l.Amount, 2), (decimal?)null)));
+                    Trim(l.Counterparty, 200), decimal.Round(l.Amount, 2), (decimal?)null, Trim(l.Reference, 100))));
                 opening = st.Opening;
                 closing = st.Closing;
             }
@@ -238,7 +245,7 @@ public static class BankReconEndpoints
                     if (date is null) continue;                                // dòng cộng cuối sao kê
                     if (amount == 0) continue;
                     string? T(string key) => c.TryGetValue(key, out var v) && v.Text.Length > 0 ? v.Text : null;
-                    parsed.Add((date.Value, Trim(T("description"), 500), Trim(T("reference"), 100), Trim(T("counterparty"), 200), decimal.Round(amount, 2), Num("balance")));
+                    parsed.Add((date.Value, Trim(T("description"), 500), Trim(T("reference"), 100), Trim(T("counterparty"), 200), decimal.Round(amount, 2), Num("balance"), Trim(T("reference"), 100)));
                 }
                 if (parsed.Count > 0)
                 {
@@ -264,9 +271,9 @@ public static class BankReconEndpoints
             var n = 0;
             foreach (var p in parsed)
                 await conn.ExecuteAsync("""
-                    insert into bank_statement_lines(statement_id, line_no, txn_date, description, reference, counterparty, amount, balance)
-                    values (@sid, @n, @Date, @Desc, @Ref, @Cp, @Amount, @Balance)
-                    """, new { sid, n = ++n, p.Date, p.Desc, p.Ref, p.Cp, p.Amount, p.Balance }, tx);
+                    insert into bank_statement_lines(statement_id, line_no, txn_date, description, reference, counterparty, amount, balance, client_reference)
+                    values (@sid, @n, @Date, @Desc, @Ref, @Cp, @Amount, @Balance, @ClientRef)
+                    """, new { sid, n = ++n, p.Date, p.Desc, p.Ref, p.Cp, p.Amount, p.Balance, p.ClientRef }, tx);
             var matched = await AutoMatchAsync(conn, tx, companyId, sid);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "import", "bank-statement", sid, $"{bank.Code}: {parsed.Count} dòng, tự khớp {matched}");
             await tx.CommitAsync();

@@ -10,7 +10,8 @@ namespace ScarletSails.Erp.Api.Domain;
 public static class BankRecon
 {
     /// <param name="Amount">+ tiền vào tài khoản, − tiền ra.</param>
-    public sealed record StatementLine(long Id, DateTime Date, decimal Amount, string? Description, string? Reference);
+    /// <param name="ClientReference">Số tham chiếu của khách hàng (camt EndToEndId / MT940 :61: tham chiếu khách hàng / cột Số tham chiếu của Excel).</param>
+    public sealed record StatementLine(long Id, DateTime Date, decimal Amount, string? Description, string? Reference, string? ClientReference = null);
 
     /// <param name="Amount">Phát sinh của chứng từ trên TK tiền gửi: + Nợ (tiền vào), − Có.</param>
     public sealed record BookEntry(long VoucherId, DateTime Date, decimal Amount, string VoucherNo, string? Description, string? PartnerName);
@@ -18,6 +19,11 @@ public static class BankRecon
     public sealed record Match(long LineId, long VoucherId, int DayGap);
 
     public const int MaxDayGap = 5;
+
+    /// <summary>Khớp theo EndToEndId của lệnh chi: ngân hàng có thể thực hiện muộn hơn ngày chứng từ — xét chứng từ trong khoảng này.</summary>
+    public const int RefDayGap = 60;
+
+    private static string RefKey(string? s) => new((s ?? "").Where(char.IsAsciiLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
 
     /// <summary>Chữ thường, bỏ dấu, chỉ giữ chữ và số (để so diễn giải ngân hàng với số chứng từ / tên đối tượng).</summary>
     public static string Norm(string? s)
@@ -52,13 +58,30 @@ public static class BankRecon
     /// Khớp tự động: cùng số tiền (cùng chiều); xét lần lượt độ lệch ngày 0, 1, … maxDays — dòng nào có ứng viên ở độ lệch nhỏ hơn được khớp trước;
     /// nhiều ứng viên thì ưu tiên diễn giải giống hơn, rồi ngày sớm hơn. Mỗi chứng từ chỉ khớp một dòng.
     /// </summary>
-    public static List<Match> AutoMatch(IEnumerable<StatementLine> lines, IEnumerable<BookEntry> book, int maxDays = MaxDayGap)
+    /// <param name="refs">EndToEndId của chứng từ đã xuất lệnh chi (pain.001): khớp trước theo số tham chiếu + cùng số tiền (lệch ngày tối đa RefDayGap).</param>
+    public static List<Match> AutoMatch(IEnumerable<StatementLine> lines, IEnumerable<BookEntry> book, int maxDays = MaxDayGap,
+        IReadOnlyDictionary<long, string>? refs = null)
     {
         var pending = lines.OrderBy(l => l.Date).ThenBy(l => l.Id).ToList();
         var entries = book.ToList();
         var used = new HashSet<long>();
         var done = new HashSet<long>();
         var result = new List<Match>();
+        if (refs is { Count: > 0 })
+        {
+            var byRef = entries.Where(b => refs.TryGetValue(b.VoucherId, out var r) && RefKey(r).Length > 0).ToLookup(b => RefKey(refs[b.VoucherId]));
+            foreach (var l in pending)
+            {
+                var keys = new[] { RefKey(l.ClientReference), RefKey(l.Reference) }.Where(k => k.Length > 0).Distinct();
+                var pick = keys.SelectMany(k => byRef[k])
+                    .Where(b => !used.Contains(b.VoucherId) && b.Amount == l.Amount && Math.Abs((b.Date.Date - l.Date.Date).Days) <= RefDayGap)
+                    .OrderBy(b => Math.Abs((b.Date.Date - l.Date.Date).Days)).FirstOrDefault();
+                if (pick is null) continue;
+                used.Add(pick.VoucherId);
+                done.Add(l.Id);
+                result.Add(new(l.Id, pick.VoucherId, Math.Abs((pick.Date.Date - l.Date.Date).Days)));
+            }
+        }
         for (var gap = 0; gap <= maxDays; gap++)
             foreach (var l in pending.Where(l => !done.Contains(l.Id)))
             {

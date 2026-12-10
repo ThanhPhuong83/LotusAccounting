@@ -198,7 +198,7 @@ function PaidDialog({ paid, onClose }: { paid: { date: string; type: string; row
   }
   return (
     <Dialog title={`Đã lập ${paid.rows.length} chứng từ — ${fmtMoney(total)}`} onClose={onClose} width={1000}
-      footer={<><span className="grow muted small">Bảng kê dùng để chuyển khoản: nút Xuất trên lưới ra Excel.</span>
+      footer={<><span className="grow muted small">Bảng kê dùng để chuyển khoản: nút Xuất trên lưới ra Excel; tệp lệnh chi cho ngân hàng điện tử: Tiền › Lệnh chi ngân hàng (pain.001).</span>
         <button className="btn" onClick={print}><Printer size={14} /> In chứng từ</button><button className="btn btn-primary" onClick={onClose}>Đóng</button></>}>
       <div style={{ height: 360 }}>
         <DataGrid rows={paid.rows} columns={columns} rowKey={(r) => r.voucher_id} onOpen={(r) => openVoucher(r.voucher_type, r.voucher_id)}

@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Lệnh chi ngân hàng pain.001 + tự khớp sao kê theo EndToEndId
+- Người dùng giao tự quyết: chuẩn ISO 20022 pain.001.001.03 (không theo mẫu riêng một ngân hàng).
+- 089: `payment_orders` (MsgId, ngày chi, tổng, XML đã xuất) + `payment_order_items` (chứng từ, EndToEndId = số chứng từ);
+  `bank_statement_lines.client_reference` (camt EndToEndId / MT940 tham chiếu khách hàng / cột Số tham chiếu Excel — trước đây mất khi có AcctSvcrRef).
+- `Domain/Pain001`: XML đúng thứ tự phần tử theo lược đồ, tên / nội dung bỏ dấu + bộ ký tự SWIFT, số tài khoản chỉ chữ số, số lẻ theo loại tiền,
+  `Problem` chặn (thiếu số TK / ngân hàng người nhận, số lẻ). `PaymentOrderEndpoints`: /payment-orders/candidates (chứng từ ghi tài khoản ngân hàng,
+  Có TK tiền gửi, cùng loại tiền), /export (lưu + trả tệp), danh sách (số giao dịch đã khớp sao kê), /{id}/xml tải lại.
+- `BankRecon.AutoMatch(..., refs)`: lượt đầu khớp EndToEndId + cùng số tiền (lệch ngày ≤ 60), rồi mới theo ngày; sổ lấy rộng 60 ngày trước sao kê.
+- Web: Tiền › Lệnh chi ngân hàng (tệp pain.001) — chọn chứng từ, cột Kiểm tra, hỏi khi xuất lại, lịch sử + tải lại.
+- Kiểm thử: `dotnet test` 570/570 (+7 Pain001Tests); t123 (mới); hồi quy t055, t067, t081, t095, t103, t109, t120; ui/erp-123-shot.js; `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Nhắc khoản khách trả trước (dư Có 131)
 - Người dùng giao tự quyết: nhắc NỘI BỘ (Việc cần làm + email tóm tắt buổi sáng — dùng chung danh sách việc), không gửi thư cho khách.
 - 088: `company_settings.customer_prepay_days` (mặc định 30) — `CompanySettings.PrepayDaysFor(account)` (131 → hạn khách trả trước, còn lại → trả trước

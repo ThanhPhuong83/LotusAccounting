@@ -150,6 +150,7 @@ CashRecurringEndpoints.Map(api);
 MailTemplateEndpoints.Map(api);
 FinancialCombinedEndpoints.Map(api);
 BankReconEndpoints.Map(api);
+PaymentOrderEndpoints.Map(api);
 PurchaseXmlEndpoints.Map(api);
 VoucherImportEndpoints.Map(api);
 AssemblyEndpoints.Map(api);
