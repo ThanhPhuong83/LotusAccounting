@@ -166,4 +166,32 @@ public class LoanRulesTests
         Assert.Null(LoanRules.ValidateRows([new(D(3, 1), 1_000.5m, 12.25m)], 2));
         Assert.Contains("số lẻ", LoanRules.ValidateRows([new(D(3, 1), 1_000.5m, 0)]));
     }
+
+    [Fact]
+    public void Unscheduled_loan_interest_falls_due_monthly_on_payment_day_or_at_maturity()
+    {
+        const decimal b = 1_200_000_000m;   // vay 10/01, đáo hạn 10/04, 12%/năm, không có lịch trả nợ
+        List<(DateTime Date, decimal Change)> none = [];
+        // Trả lãi ngày 25 hằng tháng: 25/01 (15 ngày), 25/02 (31), 25/03 (28), kỳ cuối 10/04 (16 ngày) — lãi = dư nợ × 12% × ngày / 365.
+        var monthly = LoanRules.InterestDues(D(1, 10), D(4, 10), 25, b, none, 12);
+        Assert.Equal([D(1, 25), D(2, 25), D(3, 25), D(4, 10)], monthly.Select(i => i.DueDate));
+        Assert.Equal([5_917_808m, 12_230_137m, 11_046_575m, 6_312_329m], monthly.Select(i => i.Interest));
+        Assert.All(monthly, i => Assert.Equal(0, i.Principal));
+        // Trả bớt gốc 01/03: kỳ 25/02–24/03 tính trên dư nợ thực tế từng ngày.
+        List<(DateTime Date, decimal Change)> repaid = [(D(3, 1), -200_000_000m)];
+        Assert.Equal(LoanRules.Interest(b, repaid, D(2, 25), D(3, 24), 12), LoanRules.InterestDues(D(1, 10), D(4, 10), 25, b, repaid, 12)[2].Interest);
+        Assert.Equal(9_468_493m, LoanRules.InterestDues(D(1, 10), D(4, 10), 25, b, repaid, 12)[2].Interest);
+
+        // Không khai ngày trả lãi: cả lãi đến hạn khi đáo hạn (90 ngày); quá hạn chưa trả → lãi chậm trả 10%/năm từ 11/04.
+        var once = Assert.Single(LoanRules.InterestDues(D(1, 10), D(4, 10), null, b, none, 12));
+        Assert.Equal((D(4, 10), 35_506_849m), (once.DueDate, once.Interest));
+        Func<DateTime, decimal> fn = d => LoanRules.OverdueInterestOn(d, [once], D(1, 1), []);
+        Assert.Equal(0, fn(D(4, 10)));
+        Assert.Equal(D(4, 11), LoanRules.OverdueSince(fn, D(1, 1), D(4, 20)));
+        Assert.Equal(97_279, LoanRules.PenaltyInterest(fn, D(4, 1), D(4, 20), LoanRules.MaxLateInterestRate));
+
+        // Không có ngày đáo hạn / lãi suất 0 → không có kỳ trả lãi.
+        Assert.Empty(LoanRules.InterestDues(D(1, 10), null, 25, b, none, 12));
+        Assert.Empty(LoanRules.InterestDues(D(1, 10), D(4, 10), 25, b, none, 0));
+    }
 }

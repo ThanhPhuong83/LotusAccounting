@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-10 — Lãi chậm trả cho khế ước vay không có lịch trả nợ
+- **Khế ước vay** không nhập lịch trả nợ (chỉ có ngày đáo hạn) nay cũng tính **lãi chậm trả trên tiền lãi**: tiền lãi đến hạn vào **ngày trả lãi** hằng tháng khai
+  trên khế ước (kỳ cuối vào ngày đáo hạn); không khai ngày trả lãi thì cả tiền lãi đến hạn khi đáo hạn. Tiền lãi mỗi kỳ tính trên dư nợ thực tế từng ngày.
+- Lãi đến hạn chưa trả hiện ở **Lịch trả nợ** (tiền lãi quá hạn, số ngày, cảnh báo), được gợi ý khi ghi trả nợ, và lãi chậm trả được cộng vào bút **trích lãi
+  vay cuối tháng** như khế ước có lịch.
+
 ## 2026-12-10 — Gói hoá đơn mua dạng RAR / 7z
 - **Nhập hoá đơn mua từ tệp XML** nhận thêm gói **RAR** và **7z** (cả RAR / 7z nằm trong ZIP và ngược lại), đọc thư mục, ghép PDF với XML như gói ZIP.
   Tệp nén có mật khẩu, chia nhiều phần hoặc hỏng được bỏ qua kèm lý do.

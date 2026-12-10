@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Lãi chậm trả cho khế ước không có lịch trả nợ (A4 còn)
+- `Domain/Loans.cs`: `LoanRules.InterestDues(start, maturity, paymentDay, opening, changes, rate, decimals)` — kỳ trả lãi ngày `paymentDay` hằng tháng (kể cả
+  ngay trong tháng vay nếu sau ngày vay), bỏ kỳ trùng / sau ngày đáo hạn, kỳ cuối = ngày đáo hạn; không có ngày trả lãi → một kỳ ngày đáo hạn; lãi kỳ =
+  `Interest` trên dư nợ thực tế [kỳ trước, kỳ này − 1]. Không có ngày đáo hạn / lãi suất 0 → rỗng.
+- `LoanScheduleEndpoints`: khế ước không có lịch dùng `InterestDues` thay lịch cho tiền lãi quá hạn (`OverdueInterestOn`), lãi chậm trả màn lịch + trích lãi
+  cuối tháng (`InterestAsync`), `interest_due` (gợi ý khi trả nợ); cảnh báo nêu cách tính kỳ ("trả lãi ngày N hằng tháng, kỳ cuối ngày đáo hạn" / "trả cả lãi
+  khi đáo hạn"). Không đổi CSDL. Dự báo dòng tiền chưa đưa tiền lãi các kỳ này vào.
+- Kiểm thử: `dotnet test` 529/529 (+1 `LoanRulesTests`: kỳ ngày 25 + kỳ cuối, dư nợ thực tế khi trả bớt gốc, một kỳ khi đáo hạn + lãi chậm trả, không ngày
+  đáo hạn / lãi 0); live `tests/live/t111.py` mới (L1 trả lãi ngày 25, L2 trả khi đáo hạn, L3 không khai lãi chậm trả: quá hạn, lãi chậm trả màn lịch + LV,
+  trả đủ hết quá hạn, lãi kỳ trên dư nợ thực tế) đạt; hồi quy t093, t025, t045–t050, t053, t054, t079, t099 đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Gói hoá đơn mua dạng RAR / 7z (C3 còn)
 - API thêm gói `SharpCompress` 0.50.12 (MIT; chỉ đọc). `Domain/InvoiceBundle.cs`: `IsArchive` (zip / rar / 7z), `CapOf` rar / 7z = 25 MB, `ExpandOther`: mở bằng
   `ArchiveFactory.OpenArchive`, 7z / nén liền khối đọc tuần tự (`ExtractAllEntries`), RAR thường đọc từng mục (`ExtractAllEntries` chỉ cho liền khối / 7z);

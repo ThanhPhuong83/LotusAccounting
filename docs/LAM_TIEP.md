@@ -35,7 +35,7 @@ Lưu ý:
 
 ## 3. Kiểm thử
 
-1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **528/528**. AdvanceTests.Settlement_pdf_shows_sections từng hỏng thất thường ở lần chạy đầu sau
+1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **529/529**. AdvanceTests.Settlement_pdf_shows_sections từng hỏng thất thường ở lần chạy đầu sau
    build (đo chữ PDF khi nạp font song song); đã thêm `PdfWarmUp` để giảm — nếu còn gặp, chạy lại là đạt.
 2. Web: `cd web && npx tsc -b`.
 3. Kịch bản chạy trên dữ liệu thật: `tests/live/tNNN.py run` rồi `tests/live/tNNN.py clean` (Python 3 + `openpyxl`; vài kịch bản cần `pypdf`).
@@ -45,7 +45,7 @@ Lưu ý:
    - Kịch bản gửi thư (t014, t015, t070, t071) cần máy nhận thư giả: `python tests/live/smtp_sink.py <thư mục> <cổng>` (2527 / 2528).
    - t017 / t021 / t023 thử liên thông HRM → ERP (gửi lương, chi phí nhân sự): cần thêm CSDL HRM nháp `lotus_erplink_test` cổng 55452
      và API HRM bản có tính năng "Gửi sang ERP" — chỉ chạy khi làm phần liên thông.
-   - Kịch bản gần nhất: t110 (gói hoá đơn RAR / 7z — 7z tạo bằng C:/Windows/System32/tar.exe, RAR dựng tay; hồi quy: t089, t105), t104 viết lại bước 8 (hạn mức tính tệp gói hoá đơn giữ tạm; hồi quy: t089, t105), t109 (sao kê camt tài khoản USD có giao dịch EUR / JPY — số quy đổi AmtDtls; hồi quy: t095, t103), t108 (nhập hoá đơn mua từ Excel có dòng chi phí mua — phân bổ, lỗi theo dòng Excel; hồi quy: t062, t074), t107 (dấu cần tính lại tỷ giá ghi sổ theo loại tiền — USD + EUR, số dư đầu kỳ; hồi quy: t090, t097, t084), t106 (chi phí mua hàng CP bằng ngoại tệ — lập tay, sửa tỷ giá, nhập Excel có loại tiền; hồi quy: t100, t008, t074, t079), t105 (gói hoá đơn mua: PDF tên máy quét ghép theo chữ trong PDF; hồi quy: t089, t056), t104 (tệp đề nghị thu / chi — khoá khi gửi duyệt, người duyệt chỉ xem; hạn mức dung lượng, gói hoá đơn vượt hạn mức; hồi quy: t099, t089,
+   - Kịch bản gần nhất: t111 (lãi chậm trả khế ước không có lịch — trả lãi ngày 25 / khi đáo hạn; hồi quy: t093, t045–t050, t079, t099), t110 (gói hoá đơn RAR / 7z — 7z tạo bằng C:/Windows/System32/tar.exe, RAR dựng tay; hồi quy: t089, t105), t104 viết lại bước 8 (hạn mức tính tệp gói hoá đơn giữ tạm; hồi quy: t089, t105), t109 (sao kê camt tài khoản USD có giao dịch EUR / JPY — số quy đổi AmtDtls; hồi quy: t095, t103), t108 (nhập hoá đơn mua từ Excel có dòng chi phí mua — phân bổ, lỗi theo dòng Excel; hồi quy: t062, t074), t107 (dấu cần tính lại tỷ giá ghi sổ theo loại tiền — USD + EUR, số dư đầu kỳ; hồi quy: t090, t097, t084), t106 (chi phí mua hàng CP bằng ngoại tệ — lập tay, sửa tỷ giá, nhập Excel có loại tiền; hồi quy: t100, t008, t074, t079), t105 (gói hoá đơn mua: PDF tên máy quét ghép theo chữ trong PDF; hồi quy: t089, t056), t104 (tệp đề nghị thu / chi — khoá khi gửi duyệt, người duyệt chỉ xem; hạn mức dung lượng, gói hoá đơn vượt hạn mức; hồi quy: t099, t089,
      t096, t097), t103 (sao kê camt nén ZIP — nhiều ngày, camt.052 lẫn camt.053, tài khoản khác, ZIP lồng / hỏng; hồi quy: t095), t102 (mẫu thư riêng theo loại thư nhắc 131 / 136-138 / 331, hạn giao hàng trên giấy báo nợ trả trước; hồi quy: t048, t094 — t094 cần
      `smtp_sink.py tests/live/mail094 2594`), t101 (đánh giá tỷ giá TK 341 theo từng khế ước — chia số dư đầu kỳ, TG hai tháng, báo cáo tiền vay / lịch trả nợ ghi sổ + chênh lệch
      chưa đánh giá; hồi quy: t079, t064–t066, t082, t084, t008, t025, t045–t054, t093), t100 (nhập chi phí mua hàng CP từ Excel — phân bổ giá trị / số lượng, nhiều chứng từ nhập, lỗi theo dòng Excel, kỳ khoá;
@@ -97,7 +97,7 @@ Lưu ý:
 
 ## 5. Trạng thái (10/12/2026)
 
-- Nhánh `erp-dot1-4`, commit cuối: gói hoá đơn mua dạng RAR / 7z (xem `git log -1`). Test 528.
+- Nhánh `erp-dot1-4`, commit cuối: lãi chậm trả cho khế ước không có lịch trả nợ (xem `git log -1`). Test 529.
   Migration đã có tới **082** (kế tiếp 083).
 - Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác
   (nhập khẩu, TTĐB / xuất khẩu, tài nguyên, tách hạn quyết toán TNDN); khế ước lãi quá hạn + ngoại tệ; báo cáo quản trị tự thiết kế;
@@ -114,5 +114,5 @@ Lưu ý:
 3. 10/12 (người dùng giao "làm tiếp"): đã làm B1 còn — nén phản hồi + xuất Excel bảng rất lớn; C1 còn — tệp đính kèm đơn hàng / tài sản / khế ước /
    đối tượng, giấy thanh toán tạm ứng, màn dung lượng tệp (078); nhập chứng từ CP chi phí mua từ Excel; đánh giá tỷ giá TK 341 theo từng khế ước;
    mẫu thư riêng cho nhắc 136 / 138 / trả trước + hạn giao hàng trên phiếu trả trước (079); sao kê camt nén ZIP; tệp đính kèm đề nghị thu / chi + hạn mức
-   dung lượng tệp theo đơn vị (080); ghép PDF theo chữ trong PDF ở gói hoá đơn mua (PdfPig); chi phí mua hàng CP bằng ngoại tệ (081); dấu cần tính lại tỷ giá ghi sổ theo loại tiền (082); nhập hoá đơn mua từ Excel có dòng chi phí mua; sao kê camt giao dịch khác loại tiền (số quy đổi AmtDtls); hạn mức tệp tính phần giữ tạm của gói hoá đơn; gói hoá đơn RAR / 7z (SharpCompress). Các mục "Còn:" còn lại trong TODO_AI.md phần lớn cần người
+   dung lượng tệp theo đơn vị (080); ghép PDF theo chữ trong PDF ở gói hoá đơn mua (PdfPig); chi phí mua hàng CP bằng ngoại tệ (081); dấu cần tính lại tỷ giá ghi sổ theo loại tiền (082); nhập hoá đơn mua từ Excel có dòng chi phí mua; sao kê camt giao dịch khác loại tiền (số quy đổi AmtDtls); hạn mức tệp tính phần giữ tạm của gói hoá đơn; gói hoá đơn RAR / 7z (SharpCompress); lãi chậm trả khế ước không có lịch (kỳ trả lãi theo ngày trả lãi / đáo hạn). Các mục "Còn:" còn lại trong TODO_AI.md phần lớn cần người
    dùng quyết (vd nhắc khoản khách trả trước 131) hoặc bên ngoài.

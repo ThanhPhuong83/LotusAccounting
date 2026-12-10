@@ -176,6 +176,36 @@ public static class LoanRules
         return Math.Max(0, due - paid.Where(p => p.Date.Date <= d.Date).Sum(p => p.Amount));
     }
 
+    /// <summary>
+    /// Kỳ trả lãi của khế ước KHÔNG có lịch trả nợ (chỉ ngày đáo hạn) — để tính tiền lãi đến hạn chưa trả / lãi chậm trả trên tiền lãi:
+    /// có ngày trả lãi → hằng tháng vào ngày đó (kỳ [ngày trả trước, ngày trả) ), kỳ cuối đến hạn ngày đáo hạn; không có → một kỳ, đến hạn ngày đáo hạn.
+    /// Tiền lãi của kỳ = lãi trên dư nợ gốc thực tế từng ngày (Interest). Gốc của các kỳ = 0 (gốc quá hạn sau đáo hạn tính ở OverdueFunc).
+    /// Không có ngày đáo hạn hoặc lãi suất 0 → rỗng.
+    /// </summary>
+    public static List<Installment> InterestDues(DateTime start, DateTime? maturity, int? paymentDay, decimal openingBalance,
+        IReadOnlyList<(DateTime Date, decimal Change)> changes, decimal ratePct, int decimals = 0)
+    {
+        if (maturity is not DateTime end || ratePct <= 0 || end.Date <= start.Date) return [];
+        var dues = new List<DateTime>();
+        if (paymentDay is int)
+            for (var k = 0; k <= 1200; k++)   // k = 0: ngày trả lãi ngay trong tháng vay (vay 10/01, trả lãi ngày 25 → 25/01)
+            {
+                var d = DueDate(start, k, paymentDay);
+                if (d <= start.Date) continue;
+                if (d >= end.Date) break;
+                dues.Add(d);
+            }
+        dues.Add(end.Date);
+        var list = new List<Installment>();
+        var prev = start.Date;
+        foreach (var d in dues)
+        {
+            list.Add(new Installment(list.Count + 1, d, 0, 0, Interest(openingBalance, changes, prev, d.AddDays(-1), ratePct, decimals), 0));
+            prev = d;
+        }
+        return list;
+    }
+
     /// <summary>Lịch nhập tay → các kỳ (dư nợ đầu / cuối kỳ tính từ số tiền vay trừ gốc luỹ kế).</summary>
     public static List<Installment> FromRows(decimal amount, IEnumerable<ScheduleRow> rows)
     {

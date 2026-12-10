@@ -99,13 +99,18 @@ public static class LoanScheduleEndpoints
             ? LoanRules.PenaltyInterest(LoanRules.OverdueFunc(plan, l.EndDate, l.OpeningBalance, l.RepaidBefore, changes), from, to, surcharge, l.Decimals)
             : 0;
         decimal late = 0;
-        if (lateRate > 0 && plan.Count > 0)
+        var dues = plan.Count > 0 ? plan : InterestDues(l, changes);
+        if (lateRate > 0 && dues.Count > 0)
         {
             var paid = await InterestPaidAsync(conn, companyId, l, to, tx);
-            late = LoanRules.PenaltyInterest(d => LoanRules.OverdueInterestOn(d, plan, l.CompanyStart, paid), from, to, lateRate, l.Decimals);
+            late = LoanRules.PenaltyInterest(d => LoanRules.OverdueInterestOn(d, dues, l.CompanyStart, paid), from, to, lateRate, l.Decimals);
         }
         return new(normal, penalty, late);
     }
+
+    /// <summary>Khế ước không có lịch trả nợ: kỳ trả lãi theo ngày trả lãi / ngày đáo hạn (LoanRules.InterestDues), tính từ ngày vay (không có: ngày dùng phần mềm).</summary>
+    internal static List<LoanRules.Installment> InterestDues(Loan l, IReadOnlyList<(DateTime Date, decimal Change)> changes)
+        => LoanRules.InterestDues(l.StartDate ?? l.CompanyStart, l.EndDate, l.PaymentDay, l.OpeningBalance, changes, l.InterestRate, l.Decimals);
 
     /// <summary>Tỷ giá trong danh mục tại ngày (khế ước VND: 1).</summary>
     internal static async Task<decimal?> RateAsync(System.Data.IDbConnection conn, Loan l, DateTime date, System.Data.IDbTransaction? tx = null)
@@ -211,12 +216,16 @@ public static class LoanScheduleEndpoints
             var overdue = LoanRules.OverduePrincipal(plan, repaid, date);
             if (overdue > 0) warnings.Add($"Gốc quá hạn theo lịch: {Money(overdue)} — kiểm tra đã ghi trả nợ đúng khế ước chưa; gốc quá hạn chịu lãi quá hạn "
                                           + $"{LoanRules.OverdueRate(l.InterestRate, l.OverdueRate):0.##}%/năm.");
-            // Tiền lãi đến hạn theo lịch chưa trả (lãi chậm trả trên tiền lãi nếu khế ước có khai).
-            Func<DateTime, decimal> overdueInterestFn = d => LoanRules.OverdueInterestOn(d, plan, l.CompanyStart, interestPaid);
+            // Tiền lãi đến hạn theo lịch chưa trả (lãi chậm trả trên tiền lãi nếu khế ước có khai). Không có lịch: kỳ trả lãi theo ngày trả lãi / đáo hạn.
+            var changes = await ChangesAsync(conn, companyId, l, date);
+            var dues = plan.Count > 0 ? plan : InterestDues(l, changes);
+            var duesLeft = plan.Count > 0 ? interestLeft : LoanRules.InterestLeft(dues, l.CompanyStart, interestPaid.Sum(p => p.Amount));
+            Func<DateTime, decimal> overdueInterestFn = d => LoanRules.OverdueInterestOn(d, dues, l.CompanyStart, interestPaid);
             var overdueInterest = overdueInterestFn(date);
             var interestSince = LoanRules.OverdueSince(overdueInterestFn, l.CompanyStart, date);
             if (overdueInterest > 0)
-                warnings.Add($"Tiền lãi đến hạn theo lịch chưa trả: {Money(overdueInterest)}" + (interestSince is DateTime isd ? $" (từ {isd:dd'/'MM'/'yyyy})" : "")
+                warnings.Add($"Tiền lãi đến hạn {(plan.Count > 0 ? "theo lịch" : l.PaymentDay is int pd ? $"(trả lãi ngày {pd} hằng tháng, kỳ cuối ngày đáo hạn)" : "(trả cả lãi khi đáo hạn)")} chưa trả: "
+                             + Money(overdueInterest) + (interestSince is DateTime isd ? $" (từ {isd:dd'/'MM'/'yyyy})" : "")
                              + " — kiểm tra đã ghi trả lãi đúng khế ước chưa; "
                              + (l.LateRate is > 0 ? $"tiền lãi chậm trả chịu lãi {l.LateRate:0.##}%/năm." : "khế ước chưa khai lãi chậm trả trên tiền lãi (tối đa 10%/năm)."));
             var next = rows.FirstOrDefault(r => r.status is "upcoming" or "partial");
@@ -235,7 +244,6 @@ public static class LoanScheduleEndpoints
                 where company_id = @companyId and loan_id = @id and account like '635%' and voucher_type <> 'TG'
                   and posting_date between @from::date and @date::date and (not @fx or trim(currency) = @cur)
                 """, new { companyId, id = l.Id, from, date, fx = l.Foreign, cur = l.Currency });
-            var changes = await ChangesAsync(conn, companyId, l, date);
             var overdueFn = LoanRules.OverdueFunc(plan, l.EndDate, l.OpeningBalance, l.RepaidBefore, changes);
             var since = LoanRules.OverdueSince(overdueFn, l.CompanyStart, date);
             var rate = await RateAsync(conn, l, date);
@@ -260,7 +268,7 @@ public static class LoanScheduleEndpoints
                 overdue_interest = overdueInterest, overdue_interest_since = interestSince,
                 overdue_interest_days = interestSince is DateTime isd2 ? (date - isd2).Days + 1 : 0,
                 // Tiền lãi theo lịch đến hạn tới hết ngày xem (kể cả kỳ đến hạn hôm nay) còn chưa trả — gợi ý số lãi khi trả nợ.
-                interest_due = plan.Select((i, k) => i.DueDate <= date ? interestLeft[k] : 0).Sum(),
+                interest_due = dues.Select((i, k) => i.DueDate <= date ? duesLeft[k] : 0).Sum(),
                 overdue_now = overdueFn(date), overdue_since = since, overdue_days = since is DateTime sd2 ? (date - sd2).Days + 1 : 0,
                 rate, outstanding_vnd = outstandingVnd, book_vnd = bookVnd,
                 unrealized_fx = l.Foreign && outstandingVnd is decimal ov && bookVnd is decimal bv ? ov - bv : (decimal?)null,
