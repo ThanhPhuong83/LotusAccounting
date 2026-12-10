@@ -469,7 +469,7 @@ export const itemCatalog: CatalogSpec = {
     },
     {
       key: 'track_expiry', label: 'Theo dõi hạn dùng theo lô', type: 'bool',
-      help: 'Dược phẩm, thực phẩm…: nhập hàng ghi số lô + hạn dùng; xuất tự gợi ý lô hết hạn sớm nhất; không bán lô đã hết hạn. Cần tính giá đích danh.',
+      help: 'Dược phẩm, thực phẩm…: nhập hàng ghi số lô + hạn dùng. Tính giá đích danh: xuất chọn lô (gợi ý hết hạn sớm nhất), không bán lô hết hạn. Cách tính khác: lô còn tồn suy theo nhập trước xuất trước.',
     },
     { key: 'barcode', label: 'Mã vạch' },
     { key: 'inventory_account', label: 'TK kho (để trống = theo loại)', type: 'select', options: detailAccounts(['15']) },

@@ -590,7 +590,7 @@ export function LotExpiryScreen() {
       </div>
       <div className="muted small pad">
         {data ? <>Ngày {fmtDate(data.today)}: <b className={expired.length ? 'text-err' : ''}>{expired.length} lô đã hết hạn</b> ({fmtMoney(expired.reduce((s, r) => s + Number(r.value), 0))} đ),{' '}
-          <b>{soon.length} lô sắp hết hạn</b> trong {data.warn_days} ngày. Tồn theo lô gồm cả chứng từ xuất chưa ghi sổ (đang giữ chỗ). Lô hết hạn: xuất huỷ bằng phiếu xuất
+          <b>{soon.length} lô sắp hết hạn</b> trong {data.warn_days} ngày. Tồn theo lô gồm cả chứng từ xuất chưa ghi sổ (đang giữ chỗ); mặt hàng không tính giá đích danh: lô còn tồn suy theo nhập trước xuất trước (cột kho "Mọi kho", không lọc theo kho). Lô hết hạn: xuất huỷ bằng phiếu xuất
           kho hoặc trả lại nhà cung cấp — hoá đơn bán không xuất được lô đã hết hạn.</> : 'Đang tải…'}
       </div>
       <div className="split-fill">

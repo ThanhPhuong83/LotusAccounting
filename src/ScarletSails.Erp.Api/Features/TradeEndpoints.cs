@@ -200,8 +200,6 @@ public static class TradeEndpoints
             throw new ErpException("Tính giá xuất phải là bình quân, nhập trước xuất trước hoặc đích danh.");
         v["cost_method"] = type == "service" ? "average" : method;
         if (type == "service") v["track_expiry"] = false;
-        if (v["track_expiry"] is true && method != "specific")
-            throw new ErpException("Theo dõi hạn dùng theo lô cần tính giá xuất đích danh (mỗi lần xuất chọn lô).");
         foreach (var k in new[] { "sale_price", "purchase_price", "min_stock", "max_stock" })
         {
             if (v[k] is decimal d && d < 0) throw new ErpException("Giá, tồn tối thiểu, tồn tối đa không được âm.");
@@ -827,8 +825,11 @@ public static class TradeEndpoints
     /// Tồn theo lô × kho hiện tại (nhập lô, chuyển kho mang lô − xuất / chuyển đi, kể cả chứng từ xuất chưa ghi sổ — đang giữ chỗ) của mặt hàng theo dõi
     /// hạn dùng; giá trị theo giá nhập lô × số còn.
     /// </summary>
+    /// <remarks>Mặt hàng không đích danh: lô còn tồn suy theo nhập trước xuất trước trên toàn đơn vị (<see cref="LotExpiryRules"/>), cột kho "Mọi kho";
+    /// lọc theo kho thì chỉ còn mặt hàng đích danh.</remarks>
     internal static async Task<List<ExpiryLot>> ExpiryLotsAsync(IDbConnection conn, int companyId, int? warehouseId = null)
-        => (await conn.QueryAsync<ExpiryLot>("""
+    {
+        var lots = (await conn.QueryAsync<ExpiryLot>("""
             with lot as (
                 select t.id as lid, null::int as oid, t.item_id, coalesce(t.lot_no, v.voucher_no) as lot, v.voucher_date as received, t.expiry_date,
                        t.quantity, t.cost_amount as value
@@ -849,9 +850,35 @@ public static class TradeEndpoints
             from lot
             join wh on wh.lot_line_id is not distinct from lot.lid and wh.lot_opening_id is not distinct from lot.oid
             join items i on i.id = lot.item_id join warehouses w on w.id = wh.warehouse_id
-            where (i.track_expiry or lot.expiry_date is not null) and (@warehouseId::int is null or wh.warehouse_id = @warehouseId)
-            order by lot.expiry_date nulls last, i.code, w.code
+            where i.cost_method = 'specific' and (i.track_expiry or lot.expiry_date is not null) and (@warehouseId::int is null or wh.warehouse_id = @warehouseId)
             """, new { companyId, warehouseId, lotTypes = TradeTypes.LotTypes })).ToList();
+        if (warehouseId is null)
+        {
+            var items = (await conn.QueryAsync<(int Id, string Code, string Name, string Unit, decimal OnHand)>("""
+                select i.id, i.code, i.name, i.unit,
+                       coalesce((select sum(quantity) from item_openings o where o.item_id = i.id), 0)
+                     + coalesce((select sum(qty_in - qty_out) from stock_entries s where s.item_id = i.id), 0)
+                from items i where i.company_id = @companyId and i.track_expiry and i.cost_method <> 'specific' and i.item_type <> 'service'
+                """, new { companyId })).Where(x => x.OnHand > 0).ToList();
+            if (items.Count > 0)
+            {
+                var ids = items.Select(x => x.Id).ToArray();
+                var layers = (await conn.QueryAsync<(int ItemId, long? LineId, int? OpeningId, string Lot, DateTime Received, DateTime? Expiry, decimal Quantity, decimal Value)>("""
+                    select t.item_id, t.id, null::int, coalesce(t.lot_no, v.voucher_no), v.posting_date::timestamp, t.expiry_date::timestamp, t.quantity, t.cost_amount
+                    from trade_lines t join vouchers v on v.id = t.voucher_id
+                    where v.company_id = @companyId and v.status = 'posted' and v.voucher_type = any(@lotTypes) and t.item_id = any(@ids)
+                    union all
+                    select o.item_id, null, o.id, coalesce(o.lot_no, 'Tồn đầu kỳ'), coalesce(o.lot_date, c.start_date)::timestamp, o.expiry_date::timestamp, o.quantity, o.value
+                    from item_openings o join companies c on c.id = o.company_id where o.company_id = @companyId and o.item_id = any(@ids) and o.quantity > 0
+                    """, new { companyId, ids, lotTypes = TradeTypes.LotTypes })).ToLookup(x => x.ItemId);
+                foreach (var it in items)
+                    foreach (var (l, q, val) in LotExpiryRules.FifoRemaining(
+                                 layers[it.Id].Select(x => new LotExpiryRules.Layer(x.LineId, x.OpeningId, x.Lot, x.Received, x.Expiry, x.Quantity, x.Value)), it.OnHand))
+                        lots.Add(new ExpiryLot(it.Id, it.Code, it.Name, it.Unit, "Mọi kho", l.Lot, l.Received, l.Expiry, q, val, l.LineId, l.OpeningId));
+            }
+        }
+        return lots.OrderBy(l => l.ExpiryDate ?? DateTime.MaxValue).ThenBy(l => l.ItemCode, StringComparer.Ordinal).ThenBy(l => l.WarehouseCode, StringComparer.Ordinal).ToList();
+    }
 
     private static void MapInventory(RouteGroupBuilder g)
     {

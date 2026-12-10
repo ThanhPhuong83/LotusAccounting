@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-10 — Hạn dùng cho mọi cách tính giá
+- Mặt hàng tính giá bình quân / nhập trước xuất trước cũng **theo dõi hạn dùng** được: lô còn tồn suy theo nhập trước xuất trước để báo lô sắp / đã hết hạn.
+
 ## 2026-12-10 — Mẫu in song ngữ, 2 liên
 - In phiếu thu / chi, giấy báo, phiếu kế toán theo **mẫu song ngữ Việt – Anh** (có số tiền bằng chữ tiếng Anh) hoặc **in 2 liên**; dùng được cả khi in nhiều
   chứng từ một lần.

@@ -102,9 +102,10 @@ if step == "run":
     imp("partners", xlsx(["Mã đối tượng", "Tên đối tượng", "Nhà cung cấp", "Khách hàng"], [["NCC01", "Nha thuoc si", "x", ""], ["KH01", "Khach le", "", "x"]]))
     pid = {r.split("|")[0]: int(r.split("|")[1]) for r in sql(f"select code||'|'||id from partners where company_id = {cid}").splitlines()}
     item = {"code": "THUOC", "name": "Thuoc A", "unit": "Hộp", "item_type": "goods", "vat_rate": 5, "is_active": True, "track_expiry": True}
-    e = call("POST", "/items", {**item, "cost_method": "average"}, expect=400)
-    check("đích danh" in json.dumps(e, ensure_ascii=False), "theo dõi hạn dùng mà tính bình quân: chặn (cần đích danh)")
     st["item"] = call("POST", "/items", {**item, "cost_method": "specific"})["id"]; save()
+    # Mặt hàng bình quân cũng theo dõi hạn dùng được: lô còn tồn suy theo nhập trước xuất trước (mọi kho).
+    avg = call("POST", "/items", {**item, "code": "THUOCBQ", "cost_method": "average"})["id"]
+    st["avg"] = avg; save()
 
     # Hoá đơn mua: thiếu hạn dùng → chặn; 3 lô: A1 đã hết hạn (5 ngày trước), B1 còn xa, C1 sắp hết hạn (15 ngày nữa).
     tv("MH", "2026-11-01", pid["NCC01"], [{"quantity": 10, "unit_price": 100_000}], expect=400)
@@ -130,6 +131,18 @@ if step == "run":
     check(todo is not None and todo["severity"] == "warn" and todo["count"] == 1, "sau khi huỷ lô hết hạn: còn nhắc lô sắp hết hạn")
     s = call("GET", "/system/settings"); s["expiry_warn_days"] = 10; call("PUT", "/system/settings", s)
     check(all(t["key"] != "lot-expiry" for t in call("GET", "/todo")["items"]), "báo trước 10 ngày: C1 (15 ngày) chưa nhắc")
+
+    # Bình quân: nhập P1 (hạn −3 ngày) 10, P2 (hạn +100) 10, bán 12 → còn 8 suy thuộc lô P2 mới nhất; P1 coi như đã xuất hết.
+    tv2 = lambda t, d, lines, header=None, partner=None: call("POST", "/trade-vouchers", {"voucher_type": t, "voucher_no": None, "voucher_date": d, "posting_date": d,
+        "partner_id": partner, "partner_name": None, "partner_address": None, "contact_person": None, "description": "bq", "header_account": header,
+        "invoice_series": None, "invoice_no": None, "invoice_date": None, "due_date": None, "order_id": None, "attachments_count": 0, "post": True,
+        "currency": "VND", "exchange_rate": 1, "lines": [{"item_id": st["avg"], "warehouse_id": None, "to_warehouse_id": None, "description": None, "vat_rate": None,
+        "discount_rate": None, "discount_amount": None, "account": None, "job_id": None, "order_line_id": None, **x} for x in lines]})
+    tv2("MH", "2026-11-02", [{"quantity": 10, "unit_price": 50_000, "lot_no": "P1", "expiry_date": D(-3)}], "331", pid["NCC01"])
+    tv2("MH", "2026-11-06", [{"quantity": 10, "unit_price": 60_000, "lot_no": "P2", "expiry_date": D(100)}], "331", pid["NCC01"])
+    tv2("HD", today.isoformat(), [{"quantity": 12, "unit_price": 90_000}], "131", pid["KH01"])
+    bq = [(x["lot"], x["quantity"], x["warehouse_code"], x["status"]) for x in call("GET", "/inventory/lot-expiry")["rows"] if x["item_code"] == "THUOCBQ"]
+    check(bq == [("P2", 8, "Mọi kho", "ok")], f"bình quân: còn 8 thuộc lô P2 (nhập trước xuất trước), P1 hết hạn đã xuất hết ({bq})")
 
     # Hàng bán trả lại không ghi hạn → lấy theo lô đã bán (C1).
     hd_line = int(sql(f"select id from trade_lines where voucher_id = {hd}"))

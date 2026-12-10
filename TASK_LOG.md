@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Hạn dùng theo lô cho mặt hàng không đích danh
+- Bỏ ràng buộc "theo dõi hạn dùng cần đích danh". Mặt hàng nhập trước xuất trước / bình quân: nhập vẫn ghi số lô + hạn dùng; lô còn tồn suy theo nhập trước
+  xuất trước trên toàn đơn vị (`Domain/LotExpiryRules.FifoRemaining` — tồn hiện có gán cho các lần nhập mới nhất trở về trước), cột kho "Mọi kho", lọc theo
+  kho chỉ còn mặt hàng đích danh. Báo cáo tồn theo lô / hạn dùng + việc cần làm dùng chung (`ExpiryLotsAsync`). Chọn lô / chặn bán lô hết hạn: chỉ đích danh.
+- Kiểm thử: `dotnet test` 591/591 (+1 LotExpiryTests); t125 sửa (bình quân nay được phép) + bước mặt hàng bình quân (còn 8 thuộc lô mới nhất).
+
 ## 2026-12-10 — Claude — Mẫu in chứng từ song ngữ / 2 liên
 - `VoucherPrint.Voucher(d, bilingual, copies)`: song ngữ Việt – Anh (tiêu đề, nhãn, chức danh ký, thêm "In words" — `EnglishAmount` VND / USD / EUR…),
   2 liên (mỗi liên một trang, "Liên 1: Lưu" / "Liên 2: Giao người nộp / nhận"); phiếu ngoại tệ vốn đã in nguyên tệ + tỷ giá. /vouchers/{id}/pdf và
