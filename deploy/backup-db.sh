@@ -3,6 +3,7 @@
 #   ENV_FILE=/etc/scarletsails-erp/erp.env KEEP_DAYS=14 ./backup-db.sh
 #   PGURI='postgresql://erp:...@127.0.0.1:5432/scarletsails_erp' BACKUP_DIR=/tmp/bk ./backup-db.sh
 # Chuỗi kết nối lấy từ ConnectionStrings__Erp trong ENV_FILE (dạng Host=...;Port=...;Database=...;Username=...;Password=...).
+# Tệp đính kèm lưu ra thư mục (Attachments__Store=disk, Attachments__Path trong ENV_FILE, hoặc ATTACH_DIR=...): nén thư mục đó cùng lúc (.tar.gz).
 set -euo pipefail
 
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/scarletsails-erp}"
@@ -32,3 +33,16 @@ mv "$file.part" "$file"
 echo "$(date '+%F %T') sao lưu $file ($(du -h "$file" | cut -f1))"
 
 find "$BACKUP_DIR" -maxdepth 1 -name "${db}_*.dump" -mtime "+$KEEP_DAYS" -print -delete
+
+# Thư mục tệp đính kèm (086) — khôi phục: giải nén về đúng Attachments__Path rồi khôi phục CSDL cùng thời điểm.
+if [ -z "${ATTACH_DIR:-}" ] && [ -n "${ENV_FILE:-}" ] && [ -f "$ENV_FILE" ] && grep -qiE '^Attachments__Store=disk' "$ENV_FILE"; then
+  ATTACH_DIR="$(grep -E '^Attachments__Path=' "$ENV_FILE" | head -1 | cut -d= -f2-)"
+fi
+if [ -n "${ATTACH_DIR:-}" ] && [ -d "$ATTACH_DIR" ]; then
+  afile="$BACKUP_DIR/${db}_attachments_$(date +%Y%m%d_%H%M%S).tar.gz"
+  tar -czf "$afile.part" -C "$ATTACH_DIR" .
+  tar -tzf "$afile.part" > /dev/null
+  mv "$afile.part" "$afile"
+  echo "$(date '+%F %T') sao lưu tệp đính kèm $afile ($(du -h "$afile" | cut -f1))"
+  find "$BACKUP_DIR" -maxdepth 1 -name "${db}_attachments_*.tar.gz" -mtime "+$KEEP_DAYS" -print -delete
+fi

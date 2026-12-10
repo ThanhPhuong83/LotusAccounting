@@ -60,6 +60,11 @@ kiểm `/health`; không chạy được thì tự quay lại bản trước. Gi
   nginx `client_max_body_size 25m` đã đủ cho một tệp 10 MB và một gói hoá đơn ZIP ≤ 25 MB; gói 25–100 MB web tự gửi từng phần 8 MB (`upload_parts`, phần bỏ dở tự xoá sau 1 ngày). Xuất Excel bảng lớn:
   web nén gzip dữ liệu gửi lên (190 nghìn dòng ~3,4 MB) nên không cần nâng giới hạn này.
   Tệp gói hoá đơn chưa lập chứng từ giữ tạm ở `attachment_staging` (tự xoá sau 1 ngày, tối đa 1 GB / đơn vị).
+- Dung lượng tệp lớn (CSDL nặng, sao lưu lâu): đặt `Attachments__Store=disk` + `Attachments__Path=/var/lib/scarletsails-erp/attachments` trong erp.env
+  (tạo thư mục, chủ là người dùng chạy dịch vụ, quyền 700), khởi động lại dịch vụ → tệp MỚI lưu ra thư mục ({đơn vị}/{2 ký tự đầu SHA-256}/{SHA-256});
+  tệp cũ chuyển ra bằng nút "Chuyển … tệp cũ ra thư mục" ở màn Dung lượng tệp đính kèm (quản trị). `backup-db.sh` tự nén thư mục đó kèm bản sao lưu CSDL
+  — khôi phục cả hai cùng thời điểm. Tệp không còn dùng (đã xoá) được dọn sau 1 ngày. Đã lưu ra thư mục thì không quay lại CSDL được (đổi lại cấu hình
+  sẽ không đọc được tệp trong thư mục).
 - Khôi phục vào CSDL mới (không ghi đè CSDL đang chạy):
   ```bash
   sudo ENV_FILE=/etc/scarletsails-erp/erp.env ./restore-db.sh /var/backups/scarletsails-erp/scarletsails_erp_<…>.dump scarletsails_erp_khoiphuc

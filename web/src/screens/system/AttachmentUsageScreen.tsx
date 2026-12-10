@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileText, FolderOpen, RefreshCw } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { AttachmentsDialog, TypeIcon, fmtSize, type AttachOwner } from '../../components/Attachments';
-import { toast } from '../../components/ui';
-import { errorText, get } from '../../lib/api';
+import { confirmDialog, toast } from '../../components/ui';
+import { errorText, get, post } from '../../lib/api';
 import { fmtDateTime, fmtMoney } from '../../lib/format';
 import { SYSTEM_VOUCHER_TYPES, VOUCHER_TYPES } from '../voucherTypes';
 import { TRADE_TYPES, isTradeType } from '../trade/tradeTypes';
@@ -21,7 +21,11 @@ type Usage = {
   by_voucher_type: { voucher_type: string; files: number; bytes: number }[];
   by_month: { month: string; files: number; bytes: number }[];
   largest: Big[];
-  all: { database_bytes: number; attachment_data_bytes: number; companies: { id: number; code: string; name: string; files: number; bytes: number }[] } | null;
+  all: {
+    database_bytes: number; attachment_data_bytes: number; companies: { id: number; code: string; name: string; files: number; bytes: number }[];
+    /** Nơi lưu tệp mới (086): db = trong CSDL, disk = thư mục trên máy chủ; số tệp ở thư mục / còn trong CSDL. */
+    store: 'db' | 'disk'; disk_files: number; disk_bytes: number; db_files: number;
+  } | null;
 };
 type Big = {
   id: number; file_name: string; content_type: string; size_bytes: number; uploaded_at: string; uploaded_by_name: string | null;
@@ -56,6 +60,28 @@ export function AttachmentUsageScreen() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const [moving, setMoving] = useState(false);
+  /** Chuyển dần tệp cũ trong CSDL ra thư mục (mỗi lần 200 tệp, lặp đến hết). */
+  async function moveToDisk() {
+    if (!data?.all || !(await confirmDialog(<>Chuyển <b>{fmtMoney(data.all.db_files)}</b> tệp đang lưu trong CSDL ra thư mục trên máy chủ? Nhớ sao lưu cả thư mục đó.</>,
+      { okText: 'Chuyển' }))) return;
+    setMoving(true);
+    try {
+      let moved = 0;
+      for (;;) {
+        const r = await post<{ moved: number; left: number }>('/attachments/storage/move-to-disk?batch=200', {});
+        moved += r.moved;
+        if (r.left === 0 || r.moved === 0) break;
+      }
+      toast(`Đã chuyển ${fmtMoney(moved)} tệp ra thư mục.`);
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setMoving(false);
+    }
+  }
 
   const total = data?.bytes ?? 0;
   const ownerKind = (r: Big) => (r.owner_kind === 'order' && r.order_kind ? ORDER_KIND[r.order_kind] ?? 'đơn hàng' : data?.by_owner.find((o) => o.kind === r.owner_kind)?.label ?? r.owner_kind);
@@ -96,7 +122,13 @@ export function AttachmentUsageScreen() {
   return (
     <div className="split">
       <div className="toolbar">
-        <span className="muted small grow">Tệp đính kèm lưu trong CSDL; mỗi tệp tối đa {d ? fmtSize(d.max_bytes) : '10 MB'}. Tệp lớn: nén PDF / giảm độ phân giải ảnh trước khi đính kèm.</span>
+        <span className="muted small grow">
+          Tệp đính kèm lưu {d?.all?.store === 'disk' ? 'trong thư mục trên máy chủ (cấu hình Attachments__Path — sao lưu cùng CSDL)' : 'trong CSDL'};
+          mỗi tệp tối đa {d ? fmtSize(d.max_bytes) : '10 MB'}. Tệp lớn: nén PDF / giảm độ phân giải ảnh trước khi đính kèm.
+        </span>
+        {d?.all?.store === 'disk' && d.all.db_files > 0 && (
+          <button className="btn btn-sm" disabled={moving} onClick={moveToDisk}><FolderOpen size={14} /> Chuyển {fmtMoney(d.all.db_files)} tệp cũ ra thư mục</button>
+        )}
         <button className="icon-btn" onClick={load} title="Làm tươi"><RefreshCw size={16} /></button>
       </div>
       <div className="page-pad att-usage">
@@ -115,7 +147,8 @@ export function AttachmentUsageScreen() {
             <span className="muted small">{d ? fmtSize(d.staging_bytes) : ' '}</span></div>
           {d?.all ? (
             <div className="kpi"><div className="muted small">Cỡ CSDL (mọi đơn vị)</div><b>{fmtSize(d.all.database_bytes)}</b>
-              <span className="muted small">tệp đính kèm chiếm {fmtSize(d.all.attachment_data_bytes)} ({share(d.all.attachment_data_bytes, d.all.database_bytes)})</span></div>
+              <span className="muted small">tệp đính kèm chiếm {fmtSize(d.all.attachment_data_bytes)} ({share(d.all.attachment_data_bytes, d.all.database_bytes)})
+                {d.all.disk_files > 0 && <> · thư mục: {fmtMoney(d.all.disk_files)} tệp, {fmtSize(d.all.disk_bytes)}</>}</span></div>
           ) : (
             <div className="kpi"><div className="muted small">Gắn vào chứng từ</div><b>{d ? share(Number(d.by_owner.find((o) => o.kind === 'voucher')?.bytes ?? 0), d.bytes) || '—' : '—'}</b>
               <span className="muted small">dung lượng</span></div>

@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Tệp đính kèm lưu ra thư mục (C1 còn, 086)
+- `Sql/086_attachment_storage.sql`: `attachments.storage` ('db' / 'disk'). `Infrastructure/AttachmentStore.cs`: cấu hình `Attachments:Store` / `Attachments:Path`;
+  `SaveAsync` (db: attachment_data; disk: ghi {đơn vị}/{sha[:2]}/{sha} qua tệp tạm + đổi tên, cùng nội dung một bản), `ReadAsync` (kiểm SHA-256, mất / hỏng → lỗi
+  rõ), `SweepAsync` (xoá tệp không còn dòng dùng + tệp tạm, cũ hơn 1 ngày), `MoveToDiskAsync`; `AttachmentSweepWorker` mỗi 6 giờ.
+- `AttachmentEndpoints`: tải lên / tải về qua store; `POST /attachments/storage/move-to-disk`, `/attachments/storage/sweep` (quản trị); usage trả `store`,
+  `disk_files`, `disk_bytes`, `db_files`. `PurchaseXmlEndpoints.AttachStagedAsync`: tệp giữ tạm → store. Web màn Dung lượng: nơi lưu, nút chuyển tệp cũ.
+- deploy: erp.env.example, backup-db.sh (nén thư mục tệp kèm bản sao lưu), README.
+- Kiểm thử: `dotnet test` 538/538 (+1 `AttachmentStoreTests`); `npx tsc -b` sạch; live `tests/live/t117.py` mới (API chạy Attachments__Store=disk
+  Attachments__Path=C:/temp/erp-attach: tải lên / về, một bản cho cùng nội dung, hoá đơn mua từ gói, xoá + dọn có thời gian chờ, chuyển tệp cũ, tệp bị sửa)
+  đạt; hồi quy (API chế độ mặc định) t088, t089, t104, t105, t110, t113 đạt. Đã dọn.
+
 ## 2026-12-10 — Claude — Phân trang phía máy chủ (B1 còn)
 - `Infrastructure/GridQuery.cs`: `GridQuery.From` (page / size / sort / dir / f), `Apply` (lọc như lưới web — `Plain` không dấu, chữ hiển thị tiền / số kiểu vi-VN,
   ngày dd/MM/yyyy, toán tử số; sắp xếp tự nhiên ổn định; tổng cột), `GridColumn`, `GridPage`.

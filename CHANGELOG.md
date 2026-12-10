@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Tệp đính kèm lưu ra thư mục trên máy chủ (tuỳ chọn)
+- Máy chủ có nhiều tệp đính kèm có thể cấu hình lưu tệp ra **thư mục** thay vì trong CSDL (CSDL nhẹ, sao lưu nhanh): `Attachments__Store=disk`,
+  `Attachments__Path`. Tệp cũ chuyển ra bằng nút ở màn **Dung lượng tệp đính kèm** (quản trị). Script sao lưu tự nén thư mục tệp kèm bản sao lưu CSDL.
+  Tệp bị mất / sửa trên đĩa được phát hiện khi mở (báo quản trị khôi phục). Mặc định vẫn lưu trong CSDL như trước.
+
 ## 2026-12-10 — Sổ chi tiết, bảng kê chứng từ, nhật ký chung: lấy từng trang
 - **Sổ chi tiết tài khoản** (cả sổ quỹ, sổ tiền gửi, sổ công nợ), **Bảng kê chứng từ**, **Sổ nhật ký chung** không còn tải cả bảng về máy: mỗi trang, mỗi lần
   lọc / sắp xếp lấy từ máy chủ — sổ TK 131 cả năm mở nhanh, trình duyệt không bị nặng. Lọc, sắp xếp, dòng tổng, xuất Excel / PDF / CSV như trước (xuất lấy

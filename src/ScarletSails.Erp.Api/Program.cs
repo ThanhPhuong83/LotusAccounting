@@ -35,6 +35,8 @@ builder.Services.AddSingleton<RecurringVoucherService>();
 builder.Services.AddSingleton<TodoDigestService>();
 builder.Services.AddHostedService<TodoDigestWorker>();
 builder.Services.AddHostedService<RecurringVoucherWorker>();
+builder.Services.AddSingleton<AttachmentStore>();
+builder.Services.AddHostedService<AttachmentSweepWorker>();
 
 // API trả/nhận JSON snake_case — trùng tên cột CSDL, dòng Dapper động trả thẳng ra được.
 builder.Services.ConfigureHttpJsonOptions(o =>

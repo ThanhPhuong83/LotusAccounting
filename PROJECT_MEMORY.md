@@ -482,6 +482,8 @@
 
 ## Tệp đính kèm (09/12/2026)
 - Bảng `attachments` (metadata) + `attachment_data` (nội dung) — truy vấn danh sách / đếm không bao giờ join `attachment_data`.
+- Nơi lưu nội dung (086): `attachments.storage` 'db' | 'disk'. Ghi / đọc nội dung CHỈ qua `AttachmentStore` (SaveAsync / ReadAsync — kiểm SHA-256);
+  không insert / select `attachment_data` trực tiếp ở chỗ mới. Không xoá tệp trên đĩa trong giao dịch — `SweepAsync` dọn tệp mồ côi sau 1 ngày.
   Gắn tệp cho đối tượng khác chứng từ: thêm cột khoá ngoại mới (cascade) vào `attachments`, không dùng cặp entity / id chung.
   Chủ tệp (078): `AttachmentOwners` ở `Domain/Attachments.cs` (chứng từ, đơn hàng — quyền chứng từ; tài sản, khế ước vay, đối tượng — quyền danh mục);
   thêm chủ mới = cột khoá ngoại + sửa ràng buộc `attachments_one_owner` (migration mới) + một dòng `AttachmentOwner` + `OWNERS` ở `components/Attachments.tsx`

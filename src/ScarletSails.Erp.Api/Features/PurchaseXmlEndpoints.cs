@@ -330,7 +330,7 @@ public static class PurchaseXmlEndpoints
             return Results.File(f.Content, f.Type, f.Name);
         }).RequirePerm(Perm.VoucherEdit);
 
-        g.MapPost("/create", async (HttpContext ctx, Db db, TradeService trade, PurchaseXmlCreateInput i) =>
+        g.MapPost("/create", async (HttpContext ctx, Db db, TradeService trade, AttachmentStore store, PurchaseXmlCreateInput i) =>
         {
             var companyId = ctx.CompanyId();
             if (i.Post && !ctx.User.HasPerm(Perm.VoucherPost)) throw new ErpException("Bạn không có quyền ghi sổ chứng từ.", 403);
@@ -420,7 +420,7 @@ public static class PurchaseXmlEndpoints
             if (Math.Abs(v.Net - inv.TotalNet) > lines.Count) warnings.Add($"Tiền hàng trên chứng từ {DebtSettlementEndpoints.Vnd(v.Net)} lệch hoá đơn {DebtSettlementEndpoints.Vnd(inv.TotalNet)} — kiểm tra đơn giá.");
             if (Math.Abs(v.Vat - inv.TotalVat) > lines.Count) warnings.Add($"Thuế GTGT trên chứng từ {DebtSettlementEndpoints.Vnd(v.Vat)} lệch hoá đơn {DebtSettlementEndpoints.Vnd(inv.TotalVat)} (làm tròn của người bán) — sửa dòng thuế nếu cần.");
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "purchase-xml", vid, $"HĐ {inv.Series}-{inv.Number} MST {inv.SellerTaxCode}");
-            var attached = await AttachStagedAsync(conn, tx, companyId, ctx.UserId(), vid, v.No, i.AttachmentTokens, warnings);
+            var attached = await AttachStagedAsync(conn, tx, store, companyId, ctx.UserId(), vid, v.No, i.AttachmentTokens, warnings);
             await tx.CommitAsync();
             return Results.Ok(new { voucher_id = vid, voucher_no = v.No, partner_id = partnerId, partner_created = partnerCreated, items_created = itemsCreated,
                 attachments_added = attached, warnings });
@@ -431,7 +431,7 @@ public static class PurchaseXmlEndpoints
     /// Chuyển tệp giữ tạm (của chính người dùng, cùng đơn vị) thành tệp đính kèm chứng từ, theo thứ tự token; bỏ tệp trùng nội dung, tối đa số tệp mỗi chứng từ.
     /// Token hết hạn / đã dùng, vượt hạn mức dung lượng tệp của đơn vị: cảnh báo, không chặn việc lập hoá đơn.
     /// </summary>
-    private static async Task<int> AttachStagedAsync(IDbConnection conn, IDbTransaction tx, int companyId, int userId, long voucherId, string voucherNo,
+    private static async Task<int> AttachStagedAsync(IDbConnection conn, IDbTransaction tx, AttachmentStore store, int companyId, int userId, long voucherId, string voucherNo,
         List<Guid>? tokens, List<string> warnings)
     {
         if (tokens is not { Count: > 0 }) return 0;
@@ -457,8 +457,12 @@ public static class PurchaseXmlEndpoints
                 insert into attachments(company_id, voucher_id, file_name, content_type, size_bytes, sha256, uploaded_by)
                 values (@companyId, @voucherId, @name, @type, @size, @sha, @userId) returning id
                 """, new { companyId, voucherId, name = r.FileName, type = r.ContentType, size = r.SizeBytes, sha = r.Sha256, userId }, tx);
-            await conn.ExecuteAsync("insert into attachment_data(attachment_id, content) select @aid, content from attachment_staging where token = @t",
-                new { aid, t }, tx);
+            if (store.OnDisk)
+                await store.SaveAsync(conn, tx, companyId, aid, r.Sha256,
+                    await conn.QuerySingleAsync<byte[]>("select content from attachment_staging where token = @t", new { t }, tx));
+            else
+                await conn.ExecuteAsync("insert into attachment_data(attachment_id, content) select @aid, content from attachment_staging where token = @t",
+                    new { aid, t }, tx);
             names.Add(r.FileName);
         }
         await conn.ExecuteAsync("delete from attachment_staging where token = any(@ids) and company_id = @companyId and user_id = @userId",

@@ -47,7 +47,7 @@ public static class AttachmentEndpoints
                 });
             }).RequirePerm(o.ViewPerm);
 
-            g.MapPost($"/{o.Route}/{{id:long}}/attachments", async (HttpContext ctx, Db db, long id, IFormFile file) =>
+            g.MapPost($"/{o.Route}/{{id:long}}/attachments", async (HttpContext ctx, Db db, AttachmentStore store, long id, IFormFile file) =>
             {
                 var companyId = ctx.CompanyId();
                 var userId = ctx.UserId();
@@ -82,7 +82,7 @@ public static class AttachmentEndpoints
                     insert into attachments(company_id, {o.Column}, file_name, content_type, size_bytes, sha256, uploaded_by)
                     values (@companyId, @id, @name, @type, @size, @sha, @userId) returning id
                     """, new { companyId, id, name, type = kind.ContentType, size = content.Length, sha, userId }, tx);
-                await conn.ExecuteAsync("insert into attachment_data(attachment_id, content) values (@aid, @content)", new { aid, content }, tx);
+                await store.SaveAsync(conn, tx, companyId, aid, sha, content);
                 await Audit.WriteAsync(conn, tx, companyId, userId, "attach", AuditEntity(o), id, $"{label}: {name} ({content.Length:N0} byte)");
                 await tx.CommitAsync();
                 var row = (await ListAsync(conn, o, id)).Single(f => f.Id == aid);
@@ -91,22 +91,20 @@ public static class AttachmentEndpoints
         }
 
         // Nội dung tệp: quyền xem theo chủ của tệp.
-        g.MapGet("/attachments/{id:long}/content", async (HttpContext ctx, Db db, long id) =>
+        g.MapGet("/attachments/{id:long}/content", async (HttpContext ctx, Db db, AttachmentStore store, long id) =>
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             var a = await FileOwnerAsync(conn, null, companyId, id);
             var (o, _) = a.Owner;
             if (!ctx.User.HasPerm(o.ViewPerm)) throw new ErpException($"Bạn không có quyền xem tệp đính kèm của {o.Label}.", 403);
-            var f = await conn.QuerySingleAsync<(string Name, string Type, byte[] Content)>("""
-                select a.file_name, a.content_type, d.content
-                from attachments a join attachment_data d on d.attachment_id = a.id
-                where a.id = @id
-                """, new { id });
+            var f = await conn.QuerySingleAsync<(string Name, string Type, string Storage, string Sha)>(
+                "select file_name, content_type, storage, sha256 from attachments where id = @id", new { id });
+            var content = await store.ReadAsync(conn, id, companyId, f.Storage, f.Sha);
             // Loại tệp lấy từ danh sách cho phép (không theo trình duyệt gửi lên); trình duyệt không được đoán lại loại.
             ctx.Response.Headers.XContentTypeOptions = "nosniff";
             ctx.Response.Headers.CacheControl = "private, no-store";
-            return Results.File(f.Content, f.Type, f.Name);
+            return Results.File(content, f.Type, f.Name);
         });
 
         g.MapDelete("/attachments/{id:long}", async (HttpContext ctx, Db db, long id) =>
@@ -131,7 +129,24 @@ public static class AttachmentEndpoints
 
         // Dung lượng tệp đính kèm của đơn vị: theo loại chủ, theo tháng tải lên, tệp lớn nhất, tệp giữ tạm (gói hoá đơn);
         // quản trị xem thêm mọi đơn vị + dung lượng CSDL (tệp nằm trong CSDL nên sao lưu lớn theo).
-        g.MapGet("/attachments/usage", async (HttpContext ctx, Db db) =>
+        // Chuyển dần tệp cũ đang lưu trong CSDL ra thư mục (khi đã cấu hình lưu ra thư mục) — quản trị hệ thống, mỗi lần tối đa batch tệp.
+        g.MapPost("/attachments/storage/move-to-disk", async (HttpContext ctx, Db db, AttachmentStore store, int? batch) =>
+        {
+            if (!(ctx.User.IsAdmin() || ctx.User.HasPerm(Perm.SysAdmin))) throw new ErpException("Chỉ quản trị hệ thống chuyển nơi lưu tệp.", 403);
+            var (moved, left) = await store.MoveToDiskAsync(db, Math.Clamp(batch ?? 200, 1, 2000));
+            await using var conn = await db.OpenAsync();
+            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "attach-move", "attachment", 0, $"Chuyển {moved} tệp ra thư mục, còn {left}");
+            return Results.Ok(new { moved, left });
+        });
+
+        // Dọn ngay tệp không còn dùng trong thư mục lưu (việc nền tự chạy mỗi 6 giờ) — tệp cũ hơn 1 ngày.
+        g.MapPost("/attachments/storage/sweep", async (HttpContext ctx, Db db, AttachmentStore store) =>
+        {
+            if (!(ctx.User.IsAdmin() || ctx.User.HasPerm(Perm.SysAdmin))) throw new ErpException("Chỉ quản trị hệ thống dọn thư mục tệp.", 403);
+            return Results.Ok(new { removed = await store.SweepAsync(db, TimeSpan.FromDays(1)) });
+        });
+
+        g.MapGet("/attachments/usage", async (HttpContext ctx, Db db, AttachmentStore store) =>
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
@@ -182,7 +197,16 @@ public static class AttachmentEndpoints
                 var sizes = await conn.QuerySingleAsync<(long Database, long Data)>("""
                     select pg_database_size(current_database()), pg_total_relation_size('attachment_data')
                     """);
-                all = new { companies, database_bytes = sizes.Database, attachment_data_bytes = sizes.Data };
+                var disk = await conn.QuerySingleAsync<(int Files, long Bytes, int DbFiles)>("""
+                    select count(*) filter (where storage = 'disk')::int, coalesce(sum(size_bytes) filter (where storage = 'disk'), 0)::bigint,
+                           count(*) filter (where storage = 'db')::int
+                    from attachments
+                    """);
+                all = new
+                {
+                    companies, database_bytes = sizes.Database, attachment_data_bytes = sizes.Data,
+                    store = store.OnDisk ? "disk" : "db", disk_files = disk.Files, disk_bytes = disk.Bytes, db_files = disk.DbFiles,
+                };
             }
             return Results.Ok(new
             {
