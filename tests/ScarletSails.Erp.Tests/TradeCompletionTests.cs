@@ -81,6 +81,38 @@ public class TradeCompletionTests
     }
 
     [Fact]
+    public void Foreign_cost_voucher_splits_fc_across_postings_exactly()
+    {
+        var cp = TradeTypes.Get("CP");
+        var a = TradeRules.ComputeLine(cp, 1, new TradeLineInput(1, 1, null, null, 10, null, null, null, null, "1561", null, null, 101), Goods, null);
+        var b = TradeRules.ComputeLine(cp, 2, new TradeLineInput(2, 1, null, null, 30, null, null, null, null, "1521", null, null, 102), Wood, null);
+        // Cước tàu 1.000,01 USD × 25.400 = 25.400.254 VND; thuế 10% = 100,00 USD = 2.540.000 VND.
+        TradeCost[] costs = [new(1, "Cước tàu", "331", 9, 25_400_254, 10, 2_540_000, 1_000.01m, 100m)];
+        var alloc = TradeRules.AllocateCosts([a, b], costs, "value", [1_000_000m, 2_000_000m]);
+        var exp = TradeRules.ExpensedPart(alloc, [0.5m, 0m]);   // dòng a đã bán một nửa
+        var p = TradeRules.BuildPostings(cp, "331", [a, b], costs, alloc, exp, 2);
+        var toPayable = p.Where(x => x.Credit == "331").ToList();
+        Assert.Equal(1_100.01m, toPayable.Sum(x => x.AmountFc));                 // công nợ nguyên tệ = hoá đơn (chi phí + thuế)
+        Assert.Equal(25_400_254 + 2_540_000, toPayable.Sum(x => x.Amount));
+        Assert.Contains(p, x => x is { Debit: "1331", AmountFc: 100m, Amount: 2_540_000 });
+        // Nguyên tệ theo tỷ lệ VND: 1561 kho 1/6, 632 1/6, 1521 2/3.
+        Assert.Equal(166.67m, p.Single(x => x.Debit == "1561").AmountFc);
+        Assert.Equal(166.67m, p.Single(x => x.Debit == "632").AmountFc);
+        Assert.Equal(666.67m, p.Single(x => x.Debit == "1521").AmountFc);
+        // Chứng từ VND / chi phí trên hoá đơn mua: không có nguyên tệ.
+        Assert.All(TradeRules.BuildPostings(cp, "331", [a, b], [new(1, "Cước", "331", 9, 3_000_000)],
+            TradeRules.AllocateCosts([a, b], [new(1, "Cước", "331", 9, 3_000_000)], "value", [1m, 2m])), x => Assert.Equal(0, x.AmountFc));
+    }
+
+    [Theory]
+    [InlineData(100, new[] { 1.0, 1.0, 1.0 }, new[] { 33.33, 33.33, 33.34 })]
+    [InlineData(10, new[] { 0.0, 5.0, 0.0, 5.0 }, new[] { 0.0, 5.0, 0.0, 5.0 })]
+    [InlineData(0, new[] { 1.0, 2.0 }, new[] { 0.0, 0.0 })]
+    [InlineData(7, new[] { 0.0, 0.0 }, new[] { 0.0, 0.0 })]
+    public void SplitFc_sums_exactly_and_skips_zero_parts(double fc, double[] parts, double[] expected)
+        => Assert.Equal(expected.Select(x => (decimal)x), TradeRules.SplitFc((decimal)fc, parts.Select(x => (decimal)x).ToList(), 2));
+
+    [Fact]
     public void Late_cost_goes_to_cogs_for_units_sold_before_it()
     {
         var cp = TradeTypes.Get("CP");
@@ -140,6 +172,6 @@ public class TradeCompletionTests
         Assert.Equal(["MH"], TradeTypes.SourceTypes(TradeTypes.Get("TM").Kind));
         Assert.Equal(["MH", "NK"], TradeTypes.SourceTypes(TradeTypes.Get("CP").Kind));
         Assert.Empty(TradeTypes.SourceTypes(TradeTypes.Get("HD").Kind));
-        Assert.False(TradeTypes.AllowsForeignCurrency(TradeTypes.Get("CP").Kind));
+        Assert.True(TradeTypes.AllowsForeignCurrency(TradeTypes.Get("CP").Kind));   // 081: hoá đơn chi phí ngoại tệ
     }
 }

@@ -322,7 +322,7 @@ public static class TradeEndpoints
                 """, new { id });
             var costs = await conn.QueryAsync("""
                 select c.line_no, c.description, c.account, c.partner_id, p.code as partner_code, p.name as partner_name, c.amount,
-                       c.vat_rate, c.vat_amount
+                       c.vat_rate, c.vat_amount, c.amount_fc, c.vat_amount_fc
                 from trade_costs c left join partners p on p.id = c.partner_id
                 where c.voucher_id = @id order by c.line_no
                 """, new { id });

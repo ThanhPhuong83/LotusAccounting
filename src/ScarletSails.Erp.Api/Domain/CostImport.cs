@@ -15,7 +15,7 @@ public static class CostImport
     /// <param name="Method">"value" | "quantity" | null (theo giá trị).</param>
     public sealed record Row(
         int RowNo, string? No, DateTime Date, string? PartnerCode, string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate, string? HeaderAccount,
-        string SourceNos, string? ItemCode, string? Description, decimal Amount, decimal? VatRate, string? Method);
+        string SourceNos, string? ItemCode, string? Description, decimal Amount, decimal? VatRate, string? Method, string? Currency = null, decimal? Rate = null);
 
     public sealed record Group(string? No, List<Row> Rows)
     {
@@ -27,6 +27,9 @@ public static class CostImport
         public string? InvoiceSeries => Rows.Select(r => r.InvoiceSeries).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
         public DateTime? InvoiceDate => Rows.Select(r => r.InvoiceDate).FirstOrDefault(x => x is not null);
         public string? HeaderAccount => Rows.Select(r => r.HeaderAccount).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
+        /// <summary>Loại tiền của chứng từ (trống = VND) — chi phí ngoại tệ: số tiền theo nguyên tệ (081).</summary>
+        public string Currency => Rows.Select(r => r.Currency).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim().ToUpperInvariant() ?? "VND";
+        public decimal? Rate => Rows.Select(r => r.Rate).FirstOrDefault(x => x is not null);
     }
 
     /// <summary>Cách phân bổ ghi trong Excel → "value" / "quantity"; trống → null (theo giá trị); chữ lạ → lỗi.</summary>
@@ -79,7 +82,12 @@ public static class CostImport
                 return $"Các dòng cùng số chứng từ {g.No} phải cùng ký hiệu, số, ngày hoá đơn chi phí (dòng {r.RowNo}).";
             if (r.Method is not null && g.Method is not null && r.Method != g.Method)
                 return $"Các dòng cùng số chứng từ {g.No} phải cùng cách phân bổ (dòng {r.RowNo}).";
+            if ((string.IsNullOrWhiteSpace(r.Currency) ? "VND" : r.Currency.Trim().ToUpperInvariant()) != g.Currency)
+                return $"Các dòng cùng số chứng từ {g.No} phải cùng loại tiền (dòng {r.RowNo}).";
+            if (r.Rate is not null && g.Rate is not null && r.Rate != g.Rate) return $"Các dòng cùng số chứng từ {g.No} phải cùng tỷ giá (dòng {r.RowNo}).";
         }
+        if (g.Rate is decimal rate && (rate <= 0 || g.Currency == "VND" && rate != 1))
+            return $"Dòng {f.RowNo}: tỷ giá {(rate <= 0 ? "phải lớn hơn 0" : "chỉ ghi khi loại tiền khác VND")}.";
         if (g.Rows.Count > 50) return $"Chứng từ {g.No}: tối đa 50 khoản chi phí (đang có {g.Rows.Count} dòng).";
         var payNow = g.HeaderAccount is { } h && h.StartsWith("11", StringComparison.Ordinal);
         if (g.Partner is null && !payNow)

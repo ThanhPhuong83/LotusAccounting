@@ -64,7 +64,7 @@ export const TRADE_TYPES: Record<TradeType, TradeTypeDef> = {
     hasPrice: false, hasVat: false, allowService: false, printTitle: 'PHIẾU XUẤT KHO KIÊM VẬN CHUYỂN NỘI BỘ',
   },
   CP: {
-    code: 'CP', title: 'Chi phí mua hàng', screen: 'purchase/costs', side: 'purchase', move: 'none',
+    code: 'CP', allowFx: true, title: 'Chi phí mua hàng', screen: 'purchase/costs', side: 'purchase', move: 'none',
     headerLabel: 'TK Có (phải trả / tiền)', headerDefault: '331', headerPrefixes: ['331', '111', '112', '141'],
     hasPrice: false, hasVat: true, allowService: false, printTitle: 'CHỨNG TỪ CHI PHÍ MUA HÀNG',
     sourceFrom: 'hoá đơn mua, phiếu nhập kho', costVoucher: true,
@@ -180,6 +180,8 @@ export type TradeCost = {
   line_no?: number; description: string | null; account: string | null; partner_id: number | null;
   partner_code?: string | null; partner_name?: string | null; amount: number | null;
   vat_rate?: number | null; vat_amount?: number;
+  /** Chứng từ chi phí mua ngoại tệ: số nguyên tệ (amount / vat_amount là VND đã quy đổi). */
+  amount_fc?: number | null; vat_amount_fc?: number | null;
 };
 
 export type TradeDetail = { header: TradeHeader; lines: TradeLine[]; postings: Posting[]; costs?: TradeCost[] };

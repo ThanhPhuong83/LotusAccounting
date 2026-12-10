@@ -121,7 +121,7 @@ if step == "run":
     # 1) Tệp mẫu + danh sách cột.
     tpl = openpyxl.load_workbook(io.BytesIO(call("GET", "/cost-import/template", raw=True)))
     heads = [c.value for c in tpl.worksheets[0][1]]
-    check(heads == COLS and tpl.sheetnames == ["Chi phi mua", "Huong dan"], f"tệp mẫu: cột + trang hướng dẫn ({heads})")
+    check(heads == COLS + ["Loại tiền", "Tỷ giá"] and tpl.sheetnames == ["Chi phi mua", "Huong dan"], f"tệp mẫu: cột + trang hướng dẫn ({heads})")
     cols = call("GET", "/cost-import/columns")
     check([c["title"] for c in cols if c["required"]] == ["Ngày chứng từ", "Chứng từ nhập", "Số tiền"], "cột bắt buộc: ngày, chứng từ nhập, số tiền")
 

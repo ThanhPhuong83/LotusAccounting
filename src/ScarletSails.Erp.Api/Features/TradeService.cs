@@ -351,7 +351,12 @@ public sealed class TradeService(Db db)
         {
             var c = costs[i];
             if (string.IsNullOrWhiteSpace(c.Account)) throw new ErpException($"Chi phí mua dòng {i + 1}: chưa chọn TK Có.");
-            if (c.Amount <= 0 || decimal.Round(c.Amount, 0) != c.Amount) throw new ErpException($"Chi phí mua dòng {i + 1}: số tiền VND phải lớn hơn 0, không có số lẻ.");
+            // Chứng từ chi phí mua ngoại tệ: số tiền chi phí theo nguyên tệ của chứng từ; chi phí trên hoá đơn mua luôn VND.
+            var costFc = isCostVoucher && currency != "VND";
+            if (c.Amount <= 0 || decimal.Round(c.Amount, costFc ? decimals : 0) != c.Amount)
+                throw new ErpException(costFc
+                    ? $"Chi phí mua dòng {i + 1}: số tiền {currency} phải lớn hơn 0, tối đa {decimals} số lẻ."
+                    : $"Chi phí mua dòng {i + 1}: số tiền VND phải lớn hơn 0, không có số lẻ.");
             if (c.VatRate is decimal vr)
             {
                 if (!isCostVoucher) throw new ErpException($"Chi phí mua dòng {i + 1}: thuế GTGT của chi phí ghi ở chứng từ Chi phí mua hàng (hoá đơn riêng của chi phí).");
@@ -500,11 +505,17 @@ public sealed class TradeService(Db db)
         for (var i = 0; i < costs.Count; i++)
         {
             var c = costs[i];
+            // Chi phí ngoại tệ (chứng từ CP lập bằng ngoại tệ): thuế tính trên nguyên tệ, VND = nguyên tệ × tỷ giá chứng từ.
+            var fx = isCostVoucher && currency != "VND";
+            decimal? amountFc = fx ? c.Amount : null;
+            decimal? vatFc = fx ? (c.VatRate is decimal fr ? TradeRules.Money(c.Amount * fr / 100, decimals) : 0m) : null;
+            var amountVnd = fx ? TradeRules.Money(c.Amount * rate) : c.Amount;
+            var vatVnd = fx ? TradeRules.Money(vatFc!.Value * rate) : c.VatRate is decimal vr ? TradeRules.Money(c.Amount * vr / 100) : 0m;
             await conn.ExecuteAsync("""
-                insert into trade_costs(voucher_id, line_no, description, account, partner_id, amount, vat_rate, vat_amount)
-                values (@voucherId, @lineNo, @description, @account, @partnerId, @amount, @vatRate, @vatAmount)
+                insert into trade_costs(voucher_id, line_no, description, account, partner_id, amount, vat_rate, vat_amount, amount_fc, vat_amount_fc)
+                values (@voucherId, @lineNo, @description, @account, @partnerId, @amount, @vatRate, @vatAmount, @amountFc, @vatFc)
                 """, new { voucherId, lineNo = i + 1, description = Clean(c.Description), account = c.Account!.Trim(), partnerId = c.PartnerId,
-                    amount = c.Amount, vatRate = c.VatRate, vatAmount = c.VatRate is decimal vr ? TradeRules.Money(c.Amount * vr / 100) : 0m }, tx);
+                    amount = amountVnd, vatRate = c.VatRate, vatAmount = vatVnd, amountFc, vatFc }, tx);
         }
 
         await RebuildAsync(conn, tx, companyId, userId, voucherId, input.Post, null, replacedPairs);
@@ -561,7 +572,7 @@ public sealed class TradeService(Db db)
                     l.SalesTax = new SalesTaxRules.Taxes(r.ExciseRate, r.ExciseTax, r.ExportRate, r.ExportTax);
         var costs = (await conn.QueryAsync<TradeCost>("""
             select line_no as "LineNo", description as "Description", account as "Account", partner_id as "PartnerId", amount as "Amount",
-                   vat_rate as "VatRate", vat_amount as "VatAmount"
+                   vat_rate as "VatRate", vat_amount as "VatAmount", coalesce(amount_fc, 0) as "AmountFc", coalesce(vat_amount_fc, 0) as "VatAmountFc"
             from trade_costs where voucher_id = @voucherId order by line_no
             """, new { voucherId }, tx)).ToList();
         // Chi phí mua về sau phân bổ theo giá trị nhập của dòng nguồn.
@@ -719,7 +730,7 @@ public sealed class TradeService(Db db)
 
         // ---- Bút toán ----
         // Số tiền bút toán là VND; cột nguyên tệ (amount) chỉ có ở bút toán công nợ / doanh thu / thuế của chứng từ ngoại tệ.
-        var postings = TradeRules.BuildPostings(def, h.HeaderAccount ?? def.HeaderDefault, lines, costs, allocation, expensed)
+        var postings = TradeRules.BuildPostings(def, h.HeaderAccount ?? def.HeaderDefault, lines, costs, allocation, expensed, decimals)
             .Where(p => p.Amount > 0).ToList();
         if (postings.Count > 0)
         {
@@ -770,12 +781,15 @@ public sealed class TradeService(Db db)
         }
 
         decimal goods = lines.Sum(l => l.Amount), disc = lines.Sum(l => l.DiscountAmount), vat = lines.Sum(l => l.VatAmount);
-        if (def.Kind == TradeKind.PurchaseCost) { goods = costs.Sum(c => c.Amount); vat = costs.Sum(c => c.VatAmount); }
+        // Tiền hàng / thuế ở đầu chứng từ theo nguyên tệ (như hoá đơn mua ngoại tệ).
+        if (def.Kind == TradeKind.PurchaseCost)
+            (goods, vat) = h.Currency == "VND" ? (costs.Sum(c => c.Amount), costs.Sum(c => c.VatAmount)) : (costs.Sum(c => c.AmountFc), costs.Sum(c => c.VatAmountFc));
         decimal cost = lines.Sum(l => l.CostAmount);
         decimal costTotal = costs.Sum(c => c.Amount + c.VatAmount);
         var total = def.Kind switch
         {
-            TradeKind.PurchaseCost => costTotal,
+            // Chi phí mua ngoại tệ: tổng nguyên tệ (VND ở total_amount_vnd).
+            TradeKind.PurchaseCost => h.Currency == "VND" ? costTotal : costs.Sum(c => c.AmountFc + c.VatAmountFc),
             TradeKind.StockIn => goods,
             TradeKind.StockOut or TradeKind.Transfer => cost,
             _ => goods - disc + vat,

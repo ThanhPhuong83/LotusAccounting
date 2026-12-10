@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Chứng từ chi phí mua hàng (CP) bằng ngoại tệ, nhập Excel có loại tiền (081)
+- CSDL `081_purchase_cost_fx.sql`: `trade_costs.amount_fc`, `vat_amount_fc` (nguyên tệ của chi phí; `amount` / `vat_amount` vẫn VND để phân bổ / báo cáo).
+- `Domain/Trade.cs`: CP được lập bằng ngoại tệ (`AllowsForeignCurrency`); `TradeCost.AmountFc / VatAmountFc`; `TradeRules.SplitFc` (chia nguyên tệ theo tỷ lệ VND,
+  phần khác 0 cuối nhận số lẻ); `BuildPostings` gán nguyên tệ cho từng bút toán chi phí (kho / giá vốn hàng đã bán) và thuế → Có 331 theo nguyên tệ đúng bằng
+  hoá đơn chi phí. Chi phí trên hoá đơn mua vẫn nhập VND như cũ.
+- `TradeService`: chứng từ CP ngoại tệ — số tiền chi phí theo nguyên tệ (số lẻ theo loại tiền), thuế tính trên nguyên tệ, VND = nguyên tệ × tỷ giá;
+  tiền hàng / thuế / tổng ở đầu chứng từ theo nguyên tệ, `total_amount_vnd` VND. `GET /trade-vouchers/{id}` trả `amount_fc`, `vat_amount_fc`.
+- Nhập Excel chi phí mua: cột **Loại tiền**, **Tỷ giá** (trống = tỷ giá danh mục tại ngày chứng từ; chưa có → lỗi; cùng số phải cùng loại tiền / tỷ giá),
+  kết quả có nguyên tệ + tỷ giá; tệp mẫu thêm dòng ví dụ USD, hướng dẫn.
+- Web: form Chi phí mua hàng có Loại tiền / Tỷ giá; bảng chi phí "Số tiền (USD)", thuế theo nguyên tệ, tổng + quy đổi VND.
+- Kiểm thử: `dotnet test` 516/516 (+6: chia nguyên tệ khớp tổng, `SplitFc`, nhóm Excel cùng loại tiền / tỷ giá; sửa test cũ "CP chỉ VND"); `npx tsc -b` sạch;
+  live `tests/live/t106.py` mới (CP USD có / không thuế, công nợ 331 nguyên tệ = hoá đơn, kho + 632 = VND, số lẻ, sửa tỷ giá, nhập Excel tỷ giá danh mục / ghi tay /
+  thiếu tỷ giá / khác loại tiền, nhập + ghi sổ) đạt; hồi quy t100 (sửa kỳ vọng cột mẫu), t008, t074, t079 đạt; ảnh `tests/live/ui/erp-107-shot.js` đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Gói hoá đơn mua: ghép PDF với XML theo chữ trong PDF (C3 còn)
 - API thêm gói `PdfPig` 0.1.16 (Apache 2.0, chỉ đọc PDF; cùng phiên bản dự án test). `Infrastructure/PdfText.Read`: chữ 2 trang đầu, tối đa 20.000 ký tự,
   PDF hỏng / mật khẩu / ảnh quét → null.

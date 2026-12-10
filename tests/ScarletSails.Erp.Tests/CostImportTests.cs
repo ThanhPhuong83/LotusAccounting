@@ -68,4 +68,19 @@ public class CostImportTests
         var many = CostImport.GroupRows(Enumerable.Range(2, 51).Select(i => R(i, "CP9")))[0];
         Assert.Contains("tối đa 50", CostImport.HeaderProblem(many));
     }
+
+    [Fact]
+    public void Foreign_cost_rows_share_currency_and_rate()
+    {
+        var usd = R(2, "CP1") with { Currency = "usd", Rate = 25_400 };
+        var g = CostImport.GroupRows([usd, R(3, "CP1") with { Currency = "USD" }])[0];
+        Assert.Null(CostImport.HeaderProblem(g));
+        Assert.Equal("USD", g.Currency);
+        Assert.Equal(25_400, g.Rate);
+        Assert.Equal("VND", CostImport.GroupRows([R(2, "CP2")])[0].Currency);
+        Assert.Contains("cùng loại tiền", CostImport.HeaderProblem(CostImport.GroupRows([usd, R(3, "CP1")])[0]));
+        Assert.Contains("cùng tỷ giá", CostImport.HeaderProblem(CostImport.GroupRows([usd, usd with { RowNo = 3, Rate = 25_000 }])[0]));
+        Assert.Contains("chỉ ghi khi loại tiền khác VND", CostImport.HeaderProblem(CostImport.GroupRows([R(2, null) with { Rate = 25_000 }])[0]));
+        Assert.Contains("phải lớn hơn 0", CostImport.HeaderProblem(CostImport.GroupRows([usd with { Rate = 0 }])[0]));
+    }
 }

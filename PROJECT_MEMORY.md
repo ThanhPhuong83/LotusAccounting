@@ -104,7 +104,9 @@
 - `Posting.AmountFc` = 0 với giá vốn, chi phí mua → khi ghi sổ dòng `amount = 0` trong chứng từ ngoại tệ có
   `ledger_entries.currency = 'VND'` (VoucherService). Đừng bỏ: bước đánh giá tỷ giá coi số dư nguyên tệ 0 mà VND ≠ 0 là
   chênh lệch đã thực hiện.
-- Chi phí mua `trade_costs` (chỉ MH, VND) phân bổ bằng `TradeRules.AllocateCosts` vào `extra_cost`; giá nhập = net_vnd + extra_cost.
+- Chi phí mua `trade_costs` (MH, CP) phân bổ bằng `TradeRules.AllocateCosts` vào `extra_cost`; giá nhập = net_vnd + extra_cost. `amount` / `vat_amount` luôn VND.
+  Chứng từ CP ngoại tệ (081): `amount_fc` / `vat_amount_fc` = nguyên tệ (API nhận `amount` theo nguyên tệ), VND = nguyên tệ × tỷ giá; nguyên tệ của bút toán chia
+  bằng `TradeRules.SplitFc`. Chi phí trên hoá đơn mua (kể cả hoá đơn ngoại tệ) vẫn nhập VND, `amount_fc` null.
 - Việc cuối kỳ `fx` (chứng từ TG, VND): nhóm theo TK × đối tượng (nếu TK theo dõi đối tượng) × loại tiền; sau khi chạy gắn
   `ledger_entries.currency` theo nhóm (`TagLedgerCurrency`) để lần sau đọc đúng số dư VND đã điều chỉnh. Danh sách TK trong
   regex ở `PeriodEndService` (111/112/113/128/131/136/138/141/244/331/336/338/341/344).

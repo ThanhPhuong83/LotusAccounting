@@ -48,9 +48,9 @@ public static class TradeTypes
         => All.FirstOrDefault(t => t.Code == code?.Trim().ToUpperInvariant())
            ?? throw new ErpException($"Loại chứng từ hàng hoá '{code}' không hợp lệ.");
 
-    /// <summary>Chứng từ có công nợ với khách / nhà cung cấp: lập được bằng ngoại tệ.</summary>
+    /// <summary>Chứng từ có công nợ với khách / nhà cung cấp (cả chi phí mua về sau — 081): lập được bằng ngoại tệ.</summary>
     public static bool AllowsForeignCurrency(TradeKind kind) =>
-        kind is TradeKind.Sale or TradeKind.SaleReturn or TradeKind.Purchase or TradeKind.PurchaseReturn;
+        kind is TradeKind.Sale or TradeKind.SaleReturn or TradeKind.Purchase or TradeKind.PurchaseReturn or TradeKind.PurchaseCost;
 
     /// <summary>Giá vốn của dòng do phần mềm tính (bình quân), không phải giá người dùng nhập.</summary>
     public static bool CostDriven(TradeKind kind) =>
@@ -167,9 +167,12 @@ public sealed record TradeLine(
 public sealed record Posting(string Debit, string Credit, decimal Amount, string Description, int? JobId, decimal AmountFc = 0, int? PartnerId = null,
     decimal? VatRate = null, decimal VatBase = 0);
 
-/// <summary>Chi phí mua phân bổ vào giá kho (VND).</summary>
+/// <summary>
+/// Chi phí mua phân bổ vào giá kho (Amount, VatAmount: VND). Chứng từ chi phí mua lập bằng ngoại tệ (081): AmountFc / VatAmountFc = nguyên tệ theo hoá đơn
+/// của chi phí (Amount = AmountFc × tỷ giá); chứng từ VND / chi phí trên hoá đơn mua: 0.
+/// </summary>
 public sealed record TradeCost(int LineNo, string? Description, string Account, int? PartnerId, decimal Amount,
-    decimal? VatRate = null, decimal VatAmount = 0);
+    decimal? VatRate = null, decimal VatAmount = 0, decimal AmountFc = 0, decimal VatAmountFc = 0);
 
 /// <summary>Lớp hàng nhập (lô) theo thứ tự nhập: số lượng và giá trị VND (đã cộng chi phí mua về sau).</summary>
 public sealed record CostLayer(decimal Quantity, decimal Value);
@@ -298,12 +301,34 @@ public static class TradeRules
     }
 
     /// <summary>
+    /// Chia số nguyên tệ <paramref name="fc"/> theo tỷ lệ các phần VND; phần khác 0 cuối cùng nhận số lẻ còn lại (tổng đúng bằng fc).
+    /// fc = 0 hoặc không có phần nào khác 0 → toàn 0.
+    /// </summary>
+    public static decimal[] SplitFc(decimal fc, IReadOnlyList<decimal> vndParts, int decimals)
+    {
+        var result = new decimal[vndParts.Count];
+        var total = vndParts.Sum();
+        if (fc == 0 || total == 0) return result;
+        var last = -1;
+        for (var i = 0; i < vndParts.Count; i++) if (vndParts[i] != 0) last = i;
+        decimal used = 0;
+        for (var i = 0; i < vndParts.Count; i++)
+        {
+            if (vndParts[i] == 0) continue;
+            result[i] = i == last ? fc - used : Money(fc * vndParts[i] / total, decimals);
+            used += result[i];
+        }
+        return result;
+    }
+
+    /// <summary>
     /// Sinh bút toán từ dòng hàng (giá vốn đã điền). Gộp theo cặp TK + vụ việc, bỏ dòng 0 đồng.
     /// header: TK công nợ/tiền (bán, mua) hoặc TK đối ứng (nhập/xuất kho khác).
     /// </summary>
     /// <param name="expensed">Phần của từng chi phí × dòng vào thẳng giá vốn (hàng đã xuất trước khi có chi phí mua về sau).</param>
+    /// <param name="fcDecimals">Số lẻ của nguyên tệ (chia nguyên tệ chi phí mua ngoại tệ).</param>
     public static List<Posting> BuildPostings(TradeTypeDef type, string header, IEnumerable<TradeLine> lines,
-        IReadOnlyList<TradeCost>? costs = null, decimal[][]? allocation = null, decimal[][]? expensed = null)
+        IReadOnlyList<TradeCost>? costs = null, decimal[][]? allocation = null, decimal[][]? expensed = null, int fcDecimals = 2)
     {
         var list = lines.ToList();
         var raw = new List<Posting>();
@@ -366,20 +391,31 @@ public static class TradeRules
             }
         }
 
-        // Chi phí mua: Nợ TK kho của dòng / Có TK chi phí (đối tượng riêng của chi phí).
+        // Chi phí mua: Nợ TK kho của dòng / Có TK chi phí (đối tượng riêng của chi phí). Chi phí ngoại tệ: nguyên tệ chia theo phần VND từng bút toán
+        // (cộng đúng bằng nguyên tệ của chi phí — công nợ nhà cung cấp theo nguyên tệ khớp hoá đơn).
         if (costs is not null && allocation is not null)
             for (var c = 0; c < costs.Count; c++)
+            {
+                var parts = new List<decimal>();
+                for (var i = 0; i < list.Count; i++)
+                {
+                    var e = expensed?[c][i] ?? 0;
+                    parts.Add(allocation[c][i] - e);
+                    parts.Add(e);
+                }
+                var fc = SplitFc(costs[c].AmountFc, parts, fcDecimals);
                 for (var i = 0; i < list.Count; i++)
                 {
                     var e = expensed?[c][i] ?? 0;
                     var desc = costs[c].Description ?? "Chi phí mua hàng";
-                    raw.Add(new(list[i].Account, costs[c].Account, allocation[c][i] - e, desc, list[i].JobId, 0, costs[c].PartnerId));
-                    if (e != 0) raw.Add(new(list[i].Item.CogsAcc, costs[c].Account, e, desc + " (hàng đã bán)", list[i].JobId, 0, costs[c].PartnerId));
+                    raw.Add(new(list[i].Account, costs[c].Account, allocation[c][i] - e, desc, list[i].JobId, fc[2 * i], costs[c].PartnerId));
+                    if (e != 0) raw.Add(new(list[i].Item.CogsAcc, costs[c].Account, e, desc + " (hàng đã bán)", list[i].JobId, fc[2 * i + 1], costs[c].PartnerId));
                 }
+            }
         // Thuế GTGT đầu vào của chi phí mua (hoá đơn riêng của chi phí): Nợ 1331 / Có TK của chi phí, kèm thuế suất + giá chưa thuế.
         if (costs is not null)
             foreach (var c in costs.Where(c => c.VatAmount > 0))
-                raw.Add(new(TradeTypes.VatInput, c.Account, c.VatAmount, "Thuế GTGT của chi phí mua", null, 0, c.PartnerId, c.VatRate, c.Amount));
+                raw.Add(new(TradeTypes.VatInput, c.Account, c.VatAmount, "Thuế GTGT của chi phí mua", null, c.VatAmountFc, c.PartnerId, c.VatRate, c.Amount));
 
         return raw
             .Where(p => (p.Amount != 0 || p.AmountFc != 0) && p.Debit != p.Credit)

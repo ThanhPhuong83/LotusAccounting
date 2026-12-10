@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Chi phí mua hàng bằng ngoại tệ
+- **Chi phí mua hàng** (vận chuyển, bảo hiểm, giám định… có hoá đơn riêng) lập được bằng ngoại tệ — vd cước tàu biển quốc tế người bán nước ngoài lập hoá đơn USD:
+  nhập số tiền theo USD, phần mềm quy đổi VND theo tỷ giá để cộng vào giá kho (phần hàng đã bán vào giá vốn), công nợ nhà cung cấp theo USD đúng bằng hoá đơn.
+- **Nhập chi phí mua hàng từ Excel** thêm cột Loại tiền, Tỷ giá (để trống tỷ giá thì lấy tỷ giá trong danh mục tại ngày chứng từ).
+
 ## 2026-12-10 — Gói hoá đơn mua: ghép PDF theo nội dung
 - **Nhập hoá đơn mua từ tệp XML**: PDF tên không nói lên hoá đơn nào (ảnh máy quét "scan_0001.pdf", "IMG_…") giờ được ghép tự động nếu trong PDF đọc được
   mã số thuế người bán, ký hiệu và số hoá đơn khớp với một hoá đơn XML trong gói. Tệp ghép kiểu này có nhãn **theo nội dung** để soát lại; PDF ảnh quét không có

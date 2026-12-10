@@ -31,9 +31,11 @@ public static class CostImportEndpoints
         new("item", "Mã hàng", Hint: "chỉ cộng chi phí vào dòng của mặt hàng này trên chứng từ nhập; trống = mọi dòng hàng tồn kho của chứng từ",
             Aliases: ["Mã vật tư", "Mã hàng hoá"]),
         new("description", "Nội dung chi phí", Hint: "vd Cước vận chuyển, Bốc xếp", Aliases: ["Diễn giải", "Nội dung"]),
-        new("amount", "Số tiền", true, "VND, chưa thuế GTGT", ["Số tiền chưa thuế", "Tiền chi phí", "Thành tiền"]),
+        new("amount", "Số tiền", true, "chưa thuế GTGT, theo loại tiền (VND: không có số lẻ)", ["Số tiền chưa thuế", "Tiền chi phí", "Thành tiền"]),
         new("vat_rate", "Thuế suất GTGT", Hint: "0, 5, 8, 10; trống = không chịu thuế", Aliases: ["Thuế suất"]),
         new("method", "Phân bổ theo", Hint: "giá trị (mặc định) hoặc số lượng", Aliases: ["Cách phân bổ", "Phân bổ"]),
+        new("currency", "Loại tiền", Hint: "trống = VND; hoá đơn chi phí ngoại tệ (cước vận tải quốc tế…): USD, EUR…", Aliases: ["Tiền tệ", "Mã tiền"]),
+        new("rate", "Tỷ giá", Hint: "trống = tỷ giá trong danh mục tại ngày chứng từ", Aliases: ["Tỷ giá quy đổi"]),
     ];
 
     private static Dictionary<string, string[]> Headers() => Columns.ToDictionary(c => c.Key, c => (string[])[c.Title, c.Key, .. c.Aliases ?? []]);
@@ -69,6 +71,7 @@ public static class CostImportEndpoints
                 .ToDictionary(x => x.Code.Trim(), x => (x.Id, x.Name), StringComparer.OrdinalIgnoreCase);
 
             var result = new List<VoucherImportEndpoints.ResultItem>();
+            var fcOf = new Dictionary<VoucherImportEndpoints.ResultItem, (string Currency, decimal Rate, decimal Amount)>(ReferenceEqualityComparer.Instance);
             var rows = new List<CostImport.Row>();
             foreach (var (rowNo, c) in cells)
             {
@@ -83,7 +86,7 @@ public static class CostImportEndpoints
             foreach (var grp in CostImport.GroupRows(rows))
             {
                 var f = grp.First;
-                var amount = grp.Rows.Sum(r => r.Amount + decimal.Round(r.Amount * (r.VatRate ?? 0) / 100, 0));
+                var amount = grp.Currency != "VND" ? 0 : grp.Rows.Sum(r => r.Amount + decimal.Round(r.Amount * (r.VatRate ?? 0) / 100, 0));
                 string? partnerLabel = grp.Partner;
                 VoucherImportEndpoints.ResultItem Fail(string msg) => new(grp.RowsLabel, f.RowNo, "CP", grp.No, f.Date, partnerLabel, f.Description, grp.Rows.Count,
                     amount, "error", msg, null);
@@ -135,13 +138,23 @@ public static class CostImportEndpoints
                     }
                     if (targets.Count > 500) { result.Add(Fail($"Dòng {f.RowNo}: một chứng từ chi phí cộng vào tối đa 500 dòng nhập (đang {targets.Count}).")); continue; }
 
+                    // Chi phí ngoại tệ: tỷ giá ghi ở tệp, trống = tỷ giá trong danh mục tại ngày chứng từ.
+                    var currency = grp.Currency;
+                    decimal rate = 1;
+                    if (currency != "VND")
+                    {
+                        if (grp.Rate is decimal gr) rate = gr;
+                        else if (await CashCountEndpoints.DayRate(conn, tx, currency, f.Date) is decimal dr) rate = dr;
+                        else { result.Add(Fail($"Dòng {f.RowNo}: chưa có tỷ giá {currency} đến ngày {f.Date:dd'/'MM'/'yyyy} — ghi cột Tỷ giá hoặc khai ở danh mục Tỷ giá.")); continue; }
+                    }
+
                     var sourceList = string.Join(", ", targets.Select(t => t.VoucherNo).Distinct());
                     var description = f.Description is { } d && grp.Rows.Count == 1 ? d : $"Chi phí mua hàng — {sourceList}";
                     if (description.Length > 500) description = description[..500];
                     var costs = grp.Rows.Select(r => new TradeCostInput(r.Description ?? "Chi phí mua hàng", null, partnerId, r.Amount, r.VatRate)).ToList();
                     var lines = targets.Select(t => new TradeLineInput(0, null, null, null, 0, null, null, null, null, null, null, null, t.Id)).ToList();
                     var input = new TradeInput("CP", grp.No, f.Date, f.Date, partnerId, null, null, null, description, grp.HeaderAccount, grp.InvoiceSeries, grp.InvoiceNo,
-                        grp.InvoiceNo is null ? null : grp.InvoiceDate ?? f.Date, null, null, 0, post == true, lines, "VND", 1, grp.Method ?? "value", costs);
+                        grp.InvoiceNo is null ? null : grp.InvoiceDate ?? f.Date, null, null, 0, post == true, lines, currency, rate, grp.Method ?? "value", costs);
 
                     await tx.SaveAsync("c");
                     long vid;
@@ -149,10 +162,13 @@ public static class CostImportEndpoints
                     catch (ErpException e) { await tx.RollbackAsync("c"); result.Add(Fail(CostRow(e.Message, grp))); continue; }
                     catch (PostgresException e) { await tx.RollbackAsync("c"); result.Add(Fail($"Không lưu được: {e.MessageText}")); continue; }
                     await tx.ReleaseAsync("c");
-                    var v = await conn.QuerySingleAsync<(string No, decimal Total)>("select voucher_no, total_amount_vnd from vouchers where id = @vid", new { vid }, tx);
+                    var v = await conn.QuerySingleAsync<(string No, decimal Total, decimal TotalFc)>(
+                        "select voucher_no, total_amount_vnd, total_amount from vouchers where id = @vid", new { vid }, tx);
                     var how = (grp.Method ?? "value") == "quantity" ? "theo số lượng" : "theo giá trị";
-                    result.Add(new(grp.RowsLabel, f.RowNo, "CP", v.No, f.Date, partnerLabel, $"{description} → {targets.Count} dòng nhập ({sourceList}), {how}",
-                        targets.Count, v.Total, "create", null, vid));
+                    var made = new VoucherImportEndpoints.ResultItem(grp.RowsLabel, f.RowNo, "CP", v.No, f.Date, partnerLabel,
+                        $"{description} → {targets.Count} dòng nhập ({sourceList}), {how}", targets.Count, v.Total, "create", null, vid);
+                    result.Add(made);
+                    if (currency != "VND") fcOf[made] = (currency, rate, v.TotalFc);
                 }
                 catch (ErpException e) { result.Add(Fail(e.Message)); }
             }
@@ -176,6 +192,8 @@ public static class CostImportEndpoints
                 {
                     rows = i.Rows, type = i.Type, voucher_no = i.VoucherNo, date = i.Date, partner = i.Partner, description = i.Description, lines = i.Lines,
                     amount = i.Amount, action = i.Action, message = i.Message, voucher_id = applied ? i.VoucherId : null,
+                    currency = fcOf.TryGetValue(i, out var x) ? x.Currency : null, rate = fcOf.TryGetValue(i, out var y) ? y.Rate : (decimal?)null,
+                    amount_fc = fcOf.TryGetValue(i, out var z) ? z.Amount : (decimal?)null,
                 }),
             });
         }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery();
@@ -215,12 +233,15 @@ public static class CostImportEndpoints
         var date = ImportRules.Date(c.GetValueOrDefault("date"), "Ngày chứng từ") ?? throw new ErpException("chưa ghi ngày chứng từ.");
         var src = Text(c, "source_no") ?? throw new ErpException("chưa ghi chứng từ nhập được cộng chi phí.");
         var amount = ImportRules.Number(c.GetValueOrDefault("amount"), "Số tiền") ?? throw new ErpException("chưa ghi số tiền.");
-        if (amount <= 0 || decimal.Round(amount, 0) != amount) throw new ErpException("số tiền chi phí (VND) phải lớn hơn 0, không có số lẻ.");
+        var currency = Text(c, "currency")?.ToUpperInvariant();
+        var foreign = currency is not null && currency != "VND";
+        // Ngoại tệ: số lẻ theo loại tiền kiểm khi lưu chứng từ.
+        if (amount <= 0 || !foreign && decimal.Round(amount, 0) != amount) throw new ErpException("số tiền chi phí (VND) phải lớn hơn 0, không có số lẻ.");
         var vat = ImportRules.Number(c.GetValueOrDefault("vat_rate")?.Text.TrimEnd('%'), "Thuế suất");
         if (vat is decimal vr && !VoucherRules.VatRates.Contains(vr)) throw new ErpException("thuế suất GTGT phải là 0, 5, 8 hoặc 10 (trống = không chịu thuế).");
         return new CostImport.Row(rowNo, Text(c, "no"), date.Date, Text(c, "partner"), Text(c, "invoice_series"), Text(c, "invoice_no"),
             ImportRules.Date(c.GetValueOrDefault("invoice_date"), "Ngày hoá đơn")?.Date, Text(c, "header"), src, Text(c, "item"), Text(c, "description"),
-            amount, vat, CostImport.MethodOf(Text(c, "method")));
+            amount, vat, CostImport.MethodOf(Text(c, "method")), currency, ImportRules.Number(c.GetValueOrDefault("rate"), "Tỷ giá"));
     }
 
     private static string? Text(Dictionary<string, Excel.Cell> c, string key)
@@ -233,13 +254,14 @@ public static class CostImportEndpoints
 
     private static byte[] Template()
     {
-        // no, date, partner, invoice_series, invoice_no, invoice_date, header, source_no, item, description, amount, vat_rate, method
+        // no, date, partner, invoice_series, invoice_no, invoice_date, header, source_no, item, description, amount, vat_rate, method, currency, rate
         object[][] samples =
         [
             ["CP-T3-01", "12/03/2026", "VT01", "C26TVV", "456", "12/03/2026", "", "MH00015", "", "Cước vận chuyển lô hàng tháng 3", 2_400_000m, 8m, "giá trị"],
             ["CP-T3-01", "12/03/2026", "VT01", "C26TVV", "456", "12/03/2026", "", "MH00015", "", "Bốc xếp", 600_000m, 8m, "giá trị"],
             ["", "15/03/2026", "", "", "", "", "1111", "NK00008, NK00009", "", "Phí kiểm định", 1_000_000m, "", "số lượng"],
             ["", "20/03/2026", "BH01", "C26TBH", "78", "20/03/2026", "331", "1234", "VT05", "Bảo hiểm hàng hoá — chỉ mặt hàng VT05", 350_000m, 0m, ""],
+            ["", "22/03/2026", "FW01", "", "INV-2026-031", "21/03/2026", "331", "MH00015", "", "Cước tàu biển quốc tế (USD)", 1_250.50m, "", "giá trị", "USD", 25_400m],
         ];
         var bytes = Excel.Template("Chi phi mua", Columns.Select(c => c.Title).ToArray(), samples);
         using var ms = new MemoryStream(bytes);
@@ -248,7 +270,7 @@ public static class CostImportEndpoints
         for (var i = 0; i < Columns.Length; i++)
         {
             if (Columns[i].Required) ws.Cell(1, i + 1).Style.Fill.SetBackgroundColor(ClosedXML.Excel.XLColor.FromHtml("#D9E4C7"));
-            if (Columns[i].Key is "no" or "partner" or "invoice_series" or "invoice_no" or "header" or "source_no" or "item")
+            if (Columns[i].Key is "no" or "partner" or "invoice_series" or "invoice_no" or "header" or "source_no" or "item" or "currency")
                 ws.Column(i + 1).Style.NumberFormat.Format = "@";
         }
         var guide = wb.Worksheets.Add("Huong dan");
@@ -258,15 +280,17 @@ public static class CostImportEndpoints
                                   + "các khoản cộng lại rồi phân bổ chung cho mọi dòng nhập đã ghi — theo giá trị nhập (mặc định) hoặc theo số lượng.");
         guide.Cell(3, 1).SetValue("Ghi Mã hàng để chỉ cộng vào dòng của mặt hàng đó. Hàng của dòng nhập đã xuất trước ngày chi phí: phần chi phí tương ứng vào thẳng giá vốn "
                                   + "(TK 632), phần còn tồn vào giá trị kho — như khi lập tay. Ngày chứng từ chi phí không được trước ngày nhập hàng. Xoá các dòng ví dụ trước khi nhập.");
-        guide.Cell(4, 1).SetValue("Bấm Kiểm tra để xem trước: phần mềm lưu thử đủ như lập tay (phân bổ, thuế, kỳ khoá sổ, hoá đơn chi phí trùng) rồi huỷ; chỉ nhập khi không còn lỗi.");
-        guide.Cell(6, 1).SetValue("Cột").Style.Font.SetBold();
-        guide.Cell(6, 2).SetValue("Bắt buộc").Style.Font.SetBold();
-        guide.Cell(6, 3).SetValue("Ghi chú").Style.Font.SetBold();
+        guide.Cell(4, 1).SetValue("Hoá đơn chi phí bằng ngoại tệ (cước vận tải quốc tế, phí giám định của người bán nước ngoài…): ghi Loại tiền và số tiền theo nguyên tệ; "
+                                  + "Tỷ giá trống = tỷ giá trong danh mục tại ngày chứng từ. Công nợ nhà cung cấp theo nguyên tệ, giá trị phân bổ vào kho theo VND quy đổi.");
+        guide.Cell(5, 1).SetValue("Bấm Kiểm tra để xem trước: phần mềm lưu thử đủ như lập tay (phân bổ, thuế, kỳ khoá sổ, hoá đơn chi phí trùng) rồi huỷ; chỉ nhập khi không còn lỗi.");
+        guide.Cell(7, 1).SetValue("Cột").Style.Font.SetBold();
+        guide.Cell(7, 2).SetValue("Bắt buộc").Style.Font.SetBold();
+        guide.Cell(7, 3).SetValue("Ghi chú").Style.Font.SetBold();
         for (var i = 0; i < Columns.Length; i++)
         {
-            guide.Cell(7 + i, 1).SetValue(Columns[i].Title);
-            guide.Cell(7 + i, 2).SetValue(Columns[i].Required ? "x" : "");
-            guide.Cell(7 + i, 3).SetValue(Columns[i].Hint ?? "");
+            guide.Cell(8 + i, 1).SetValue(Columns[i].Title);
+            guide.Cell(8 + i, 2).SetValue(Columns[i].Required ? "x" : "");
+            guide.Cell(8 + i, 3).SetValue(Columns[i].Hint ?? "");
         }
         guide.Column(1).Width = 26;
         guide.Column(2).Width = 10;
