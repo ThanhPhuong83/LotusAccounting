@@ -96,7 +96,8 @@ public static class PeriodEndEndpoints
                        a.original_cost - a.accumulated_opening - coalesce(x.amount, 0) - coalesce(ra.adj, 0) as residual,
                        a.increase_linked, rv.month::timestamp as revalued_month, tr.month::timestamp as transferred_month,
                        coalesce(x.months, 0) as months_run, x.last_period,
-                       (select count(*) from depreciation_lines dl where dl.asset_id = a.id) as line_count
+                       (select count(*) from depreciation_lines dl where dl.asset_id = a.id) as line_count,
+                       (select count(*) from attachments f where f.asset_id = a.id)::int as file_count
                 from fixed_assets a
                 left join jobs j on j.id = a.job_id
                 left join vouchers iv on iv.id = a.increase_voucher_id

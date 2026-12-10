@@ -464,6 +464,10 @@
 ## Tệp đính kèm (09/12/2026)
 - Bảng `attachments` (metadata) + `attachment_data` (nội dung) — truy vấn danh sách / đếm không bao giờ join `attachment_data`.
   Gắn tệp cho đối tượng khác chứng từ: thêm cột khoá ngoại mới (cascade) vào `attachments`, không dùng cặp entity / id chung.
+  Chủ tệp (078): `AttachmentOwners` ở `Domain/Attachments.cs` (chứng từ, đơn hàng — quyền chứng từ; tài sản, khế ước vay, đối tượng — quyền danh mục);
+  thêm chủ mới = cột khoá ngoại + sửa ràng buộc `attachments_one_owner` (migration mới) + một dòng `AttachmentOwner` + `OWNERS` ở `components/Attachments.tsx`
+  + `file_count` ở danh sách. Chỉ chứng từ theo kỳ khoá sổ. Nhật ký: tệp chứng từ entity "voucher", chủ khác theo tên bảng.
+  Danh mục dùng `CatalogScreen`: đặt `attachments: '<owner>'` ở spec là có cột Tệp + khung tệp (API danh sách phải trả `file_count`).
 - Loại tệp nhận + chữ ký + kiểu xem: `AttachmentRules` (thêm loại thì thêm ở đó và `EXTENSIONS` của `components/Attachments.tsx`).
   Không bao giờ nhận HTML / SVG; nội dung trả về với loại từ danh sách cho phép + `nosniff` (web xem qua blob URL cùng gốc).
 - Form chứng từ mới: tệp chọn trước khi lưu giữ ở state rồi `finishPending(id, files)` sau khi lưu.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Paperclip, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { AttachmentPanel, AttachmentsDialog, FileCountCell, finishPending, type AttachOwner } from '../components/Attachments';
 import { DataGrid, type Column } from '../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../components/inputs';
 import { Dialog, confirmDialog, toast } from '../components/ui';
@@ -37,6 +38,8 @@ export type CatalogSpec = {
   onSaved?: () => Promise<void> | void;
   /** Nút nghiệp vụ thêm trên thanh công cụ (theo dòng đang chọn). */
   toolbar?: (sel: Row | null, reload: () => void) => ReactNode;
+  /** Có tệp đính kèm (hợp đồng, giấy tờ…): cột "Tệp" (máy chủ trả file_count), khung tệp trong hộp thoại sửa. */
+  attachments?: AttachOwner;
 };
 
 export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
@@ -44,7 +47,22 @@ export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
   const [loading, setLoading] = useState(false);
   const [sel, setSel] = useState<Row | null>(null);
   const [editing, setEditing] = useState<Row | 'new' | null>(null);
+  const [filesOf, setFilesOf] = useState<Row | null>(null);
   const canEdit = can(spec.editPerm);
+  const rowName = (r: Row) => String(r.code ?? r.username ?? r.name ?? r.id);
+  const columns = useMemo<Column<Row>[]>(
+    () =>
+      spec.attachments
+        ? [
+            ...spec.columns,
+            {
+              key: 'file_count', title: 'Tệp', width: 56, align: 'center', type: 'number', decimals: 0,
+              render: (r) => <FileCountCell count={Number(r.file_count ?? 0)} onOpen={() => setFilesOf(r)} />,
+            },
+          ]
+        : spec.columns,
+    [spec],
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -98,7 +116,7 @@ export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
       <div className="split-fill">
         <DataGrid
           rows={rows}
-          columns={spec.columns}
+          columns={columns}
           rowKey={(r) => r.id}
           selectedKey={sel?.id}
           onSelect={setSel}
@@ -106,6 +124,7 @@ export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
           rowMenu={(r) => [
             { label: 'Sửa', icon: <Pencil size={14} />, onClick: () => setEditing(r), disabled: !canEdit },
             ...(spec.canDelete !== false ? [{ label: 'Xoá', icon: <Trash2 size={14} />, onClick: () => remove(r), disabled: !canEdit, danger: true }] : []),
+            ...(spec.attachments ? [{ label: 'Tệp đính kèm…', icon: <Paperclip size={14} />, onClick: () => setFilesOf(r) }] : []),
           ]}
           rowClass={(r) => (r.is_active === false ? 'row-inactive' : undefined)}
           loading={loading}
@@ -126,6 +145,10 @@ export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
           }}
         />
       )}
+      {filesOf && spec.attachments && (
+        <AttachmentsDialog voucherId={filesOf.id} owner={spec.attachments} title={`${spec.title} ${rowName(filesOf)}`}
+          onClose={() => setFilesOf(null)} onChanged={load} />
+      )}
     </div>
   );
 }
@@ -138,6 +161,8 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
   });
   const [options, setOptions] = useState<Record<string, ComboOption[]>>({});
   const [err, setErr] = useState('');
+  /** Tệp chọn khi đang thêm mới: tải lên sau khi lưu (cần id). */
+  const [pending, setPending] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -157,7 +182,10 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
     setBusy(true);
     try {
       if (row) await put(`${spec.endpoint}/${row.id}`, values);
-      else await post(spec.endpoint, values);
+      else {
+        const r = await post<{ id: number }>(spec.endpoint, values);
+        if (spec.attachments && r?.id) await finishPending(r.id, pending, spec.attachments);
+      }
       toast('Đã lưu.');
       onSaved();
     } catch (e) {
@@ -279,6 +307,11 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
           }
         })}
       </div>
+      {spec.attachments && (
+        <div className="cat-files">
+          <AttachmentPanel voucherId={row ? row.id : null} owner={spec.attachments} pending={pending} onPending={setPending} />
+        </div>
+      )}
     </Dialog>
   );
 }

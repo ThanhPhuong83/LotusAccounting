@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-10 — Tệp đính kèm cho đơn hàng, tài sản, khế ước vay, khách hàng / nhà cung cấp
+- **Đơn đặt hàng, đơn mua hàng, báo giá** đính kèm được hợp đồng, bản vẽ, báo giá đã ký…: cột **Tệp** ở danh sách, khung tệp trong form (chọn tệp ngay
+  khi lập đơn mới, lưu xong tự tải lên).
+- **Khách hàng, nhà cung cấp, nhân viên, tài sản cố định / CCDC, khế ước vay**: cột **Tệp** và khung tệp trong form sửa (giấy phép kinh doanh, hợp đồng,
+  biên bản bàn giao, khế ước nhận nợ…). Người chỉ có quyền xem danh mục xem / tải được tệp, không thêm / xoá; người không có quyền danh mục không xem được.
+- **Giấy thanh toán tạm ứng**: đính kèm vé, hoá đơn, chứng từ gốc ngay khi lập (số "Kèm theo … chứng từ gốc" tự tăng theo số tệp); tệp gắn vào phiếu kế toán
+  của giấy, danh sách giấy thanh toán có cột **Tệp**.
+- Màn mới **Hệ thống → Dung lượng tệp đính kèm**: số tệp, dung lượng theo nơi gắn / loại chứng từ / tháng, 50 tệp lớn nhất (bấm đúp để xem, tải, xoá);
+  quản trị hệ thống xem thêm dung lượng từng đơn vị và cỡ cơ sở dữ liệu.
+- Xoá đơn hàng, tài sản, khế ước hoặc đối tượng thì xoá luôn tệp đính kèm của nó.
+
 ## 2026-12-10 — Báo cáo và xuất Excel dữ liệu lớn nhanh hơn
 - Báo cáo nhiều dòng (sổ chi tiết tài khoản cả năm, theo dõi thanh toán hoá đơn, bảng kê chứng từ…) tải về **nhanh hơn nhiều qua mạng**: dữ liệu được nén
   trước khi gửi (sổ chi tiết TK 131 cả năm của doanh nghiệp ~180 nghìn chứng từ / năm: 63 MB → 4 MB).

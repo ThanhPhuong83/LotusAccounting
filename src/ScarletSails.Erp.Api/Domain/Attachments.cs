@@ -8,12 +8,56 @@ namespace ScarletSails.Erp.Api.Domain;
 public sealed record AttachmentKind(string Extension, string ContentType, string? Preview);
 
 /// <summary>
+/// Chủ của tệp đính kèm (078): chứng từ, đơn hàng / báo giá, tài sản, khế ước vay, đối tượng. Route = đường dẫn API
+/// (<c>/{Route}/{id}/attachments</c>), Column = cột khoá ngoại ở bảng attachments, NameSql = biểu thức tên hiển thị trên bảng chủ,
+/// {0} = bí danh bảng (khai báo trong mã nên ghép được vào SQL). Xem / thêm theo quyền của màn chủ; chỉ chứng từ bị khoá theo kỳ khoá sổ.
+/// </summary>
+public sealed record AttachmentOwner(string Kind, string Route, string Column, string Table, string Label, string ViewPerm, string EditPerm, string NameSql)
+{
+    public bool PeriodLocked => Kind == "voucher";
+
+    public string NameOf(string alias) => string.Format(System.Globalization.CultureInfo.InvariantCulture, NameSql, alias);
+}
+
+public static class AttachmentOwners
+{
+    public static readonly AttachmentOwner Voucher = new("voucher", "vouchers", "voucher_id", "vouchers", "chứng từ", Perm.VoucherView, Perm.VoucherEdit,
+        "{0}.voucher_type || ' ' || {0}.voucher_no");
+    public static readonly AttachmentOwner Order = new("order", "orders", "order_id", "orders", "đơn hàng", Perm.VoucherView, Perm.VoucherEdit,
+        "case {0}.kind when 'QT' then 'Báo giá ' when 'PO' then 'Đơn mua hàng ' else 'Đơn đặt hàng ' end || {0}.order_no");
+    public static readonly AttachmentOwner Asset = new("asset", "assets", "asset_id", "fixed_assets", "tài sản", Perm.CatView, Perm.CatEdit,
+        "case {0}.kind when 'tool' then 'CCDC ' else 'TSCĐ ' end || {0}.code || ' — ' || {0}.name");
+    public static readonly AttachmentOwner Loan = new("loan", "loans", "loan_id", "loan_contracts", "khế ước vay", Perm.CatView, Perm.CatEdit,
+        "'Khế ước ' || {0}.code || coalesce(' — ' || {0}.contract_no, '')");
+    public static readonly AttachmentOwner Partner = new("partner", "partners", "partner_id", "partners", "đối tượng", Perm.CatView, Perm.CatEdit,
+        "{0}.code || ' — ' || {0}.name");
+
+    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner];
+
+    public static AttachmentOwner ByKind(string kind)
+        => All.FirstOrDefault(o => o.Kind == kind) ?? throw new ErpException("Loại chủ tệp đính kèm không hợp lệ.");
+
+    /// <summary>Chủ của một tệp theo các cột khoá ngoại (đúng một cột có giá trị — ràng buộc attachments_one_owner).</summary>
+    public static (AttachmentOwner Owner, long Id) Of(long? voucherId, int? orderId, int? assetId, int? loanId, int? partnerId)
+        => voucherId is long v ? (Voucher, v)
+         : orderId is int o ? (Order, o)
+         : assetId is int a ? (Asset, a)
+         : loanId is int l ? (Loan, l)
+         : partnerId is int p ? (Partner, p)
+         : throw new ErpException("Tệp đính kèm không có chủ.");
+
+    /// <summary>Xoá tệp: có quyền sửa màn chủ, kỳ chưa khoá, và là người tải lên hoặc người có quyền ghi sổ.</summary>
+    public static bool CanDelete(bool locked, bool canEdit, bool isUploader, bool canPost) => !locked && canEdit && (isUploader || canPost);
+}
+
+/// <summary>
 /// Quy tắc tệp đính kèm chứng từ: chỉ nhận loại trong danh sách, kiểm "chữ ký" đầu tệp khớp đuôi tệp (không tin loại do trình duyệt gửi),
 /// không nhận HTML / SVG / tệp chạy được. Chỉ PDF và ảnh thông dụng được xem trực tiếp; XML / văn bản xem dạng chữ thường.
 /// </summary>
 public static class AttachmentRules
 {
     public const int MaxBytes = 10 * 1024 * 1024;
+    /// <summary>Số tệp tối đa của một chủ (chứng từ, đơn hàng, tài sản…).</summary>
     public const int MaxPerVoucher = 30;
     public const int MaxNameLength = 200;
 

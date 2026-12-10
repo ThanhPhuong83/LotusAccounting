@@ -19,6 +19,7 @@ export function partnerCatalog(role: Role): CatalogSpec {
     filter: (r) => !!r['is_' + role],
     editPerm: 'cat.edit',
     invalidates: 'partners',
+    attachments: 'partner',
     defaults: { is_customer: role === 'customer', is_supplier: role === 'supplier', is_employee: role === 'employee', is_active: true },
     columns: [
       { key: 'code', title: 'Mã', width: 110 },
@@ -193,6 +194,7 @@ export const loanCatalog: CatalogSpec = {
   title: 'Khế ước vay',
   endpoint: '/loans',
   editPerm: 'cat.edit',
+  attachments: 'loan',
   defaults: { account: '3411', currency: 'VND', is_active: true, accrue_interest: true, repayment_method: 'none' },
   dialogWidth: 680,
   columns: [
@@ -530,6 +532,7 @@ export function assetCatalog(kind: 'fixed' | 'tool'): CatalogSpec {
     endpoint: '/assets',
     filter: (r) => r.kind === kind,
     editPerm: 'cat.edit',
+    attachments: 'asset',
     dialogWidth: 820,
     defaults: fixed
       ? { kind, asset_account: '2112', dep_account: '2141', expense_account: '6424', months: 60, accumulated_opening: 0, prorate_by_day: true }

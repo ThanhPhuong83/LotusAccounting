@@ -38,7 +38,8 @@ public static class CashRequestLoanEndpoints
     ],
     """
     select l.id, l.code, l.contract_no, l.lender_id, p.code as lender_code, p.name as lender_name, l.account, l.currency, l.amount, l.interest_rate, l.overdue_rate,
-           l.late_interest_rate, l.start_date, l.end_date, l.opening_balance, l.repayment_method, l.term_months, l.payment_day, l.accrue_interest, l.note, l.is_active
+           l.late_interest_rate, l.start_date, l.end_date, l.opening_balance, l.repayment_method, l.term_months, l.payment_day, l.accrue_interest, l.note, l.is_active,
+           (select count(*) from attachments f where f.loan_id = l.id)::int as file_count
     from loan_contracts l left join partners p on p.id = l.lender_id
     where l.company_id = @company_id order by l.code
     """, ValidateLoan);

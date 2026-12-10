@@ -237,7 +237,9 @@ public static class AdvanceEndpoints
             return Results.Ok(await conn.QueryAsync("""
                 select s.id, s.settle_date, s.partner_id, p.code as partner_code, p.name as partner_name, s.account, s.description, s.diff_kind,
                        s.advance_total, s.spent, s.advance_total - s.spent as diff, s.voucher_id, v.voucher_no, v.voucher_type,
-                       s.diff_voucher_id, dv.voucher_no as diff_voucher_no, dv.voucher_type as diff_voucher_type, u.full_name as created_by_name, s.created_at
+                       s.diff_voucher_id, dv.voucher_no as diff_voucher_no, dv.voucher_type as diff_voucher_type, u.full_name as created_by_name, s.created_at,
+                       coalesce(s.voucher_id, s.diff_voucher_id) as attach_voucher_id,
+                       (select count(*) from attachments a where a.voucher_id = coalesce(s.voucher_id, s.diff_voucher_id))::int as file_count
                 from advance_settlements s join partners p on p.id = s.partner_id
                 left join vouchers v on v.id = s.voucher_id left join vouchers dv on dv.id = s.diff_voucher_id left join users u on u.id = s.created_by
                 where s.company_id = @companyId and s.settle_date between @fromDate::date and @toDate::date and (@partnerId::int is null or s.partner_id = @partnerId)

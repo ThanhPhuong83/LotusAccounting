@@ -1,5 +1,28 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Tệp đính kèm cho đơn hàng / tài sản / khế ước vay / đối tượng (078), giấy thanh toán tạm ứng, màn dung lượng tệp (C1 còn)
+- CSDL `078_attachment_owners.sql`: `attachments.voucher_id` bỏ not null, thêm `order_id` / `asset_id` / `loan_id` / `partner_id` (khoá ngoại cascade),
+  ràng buộc `attachments_one_owner` (`num_nonnulls(...) = 1`), chỉ mục từng cột chủ + `(company_id, uploaded_at)`.
+- `Domain/Attachments.cs`: `AttachmentOwner` (Kind, Route, Column, Table, Label, quyền xem / sửa, NameSql có bí danh {0}) + `AttachmentOwners`
+  (chứng từ, đơn hàng — quyền chứng từ; tài sản, khế ước vay, đối tượng — quyền danh mục; chỉ chứng từ theo kỳ khoá sổ), `Of`, `ByKind`, `CanDelete`.
+- `AttachmentEndpoints.cs` viết lại theo chủ: GET / POST `/{vouchers|orders|assets|loans|partners}/{id}/attachments` (khoá dòng chủ khi thêm, chặn trùng
+  sha256 theo chủ, tối đa 30 tệp / chủ); `/attachments/{id}/content` + DELETE kiểm quyền theo màn chủ của tệp (403 "không có quyền xem tệp của …").
+  Nhật ký: tệp chứng từ giữ entity "voucher", chủ khác theo tên bảng. `GET /attachments/usage` (mới): tổng tệp / dung lượng, theo chủ, theo loại chứng từ,
+  theo tháng tải lên (24 tháng, giờ VN), 50 tệp lớn nhất (chỉ loại chủ người dùng được xem, kèm tên chủ), tệp giữ tạm; quản trị: từng đơn vị + cỡ CSDL.
+- `file_count` ở danh sách / chi tiết đơn hàng, danh sách tài sản, khế ước vay, đối tượng; `/advances/settlements` thêm `attach_voucher_id`
+  (phiếu kế toán chi phí, không có thì chứng từ chênh lệch) + `file_count`.
+- Web: `components/Attachments.tsx` thêm `owner` (AttachOwner) cho khung tệp / hộp thoại / tệp chờ; đơn đặt hàng, đơn mua, báo giá: cột Tệp, menu
+  "Tệp đính kèm…", khung tệp trong form (tệp chờ khi lập mới); danh mục có `attachments` (đối tượng, tài sản / CCDC, khế ước vay): cột Tệp + khung tệp
+  trong form sửa; giấy thanh toán tạm ứng: khung tệp chờ (tự nâng "Kèm theo … chứng từ gốc"), lưu xong gắn vào phiếu kế toán / chứng từ chênh lệch,
+  danh sách giấy có cột Tệp; màn mới **Hệ thống → Dữ liệu → Dung lượng tệp đính kèm** (`system/AttachmentUsageScreen.tsx`, quyền xem chứng từ).
+- Kiểm thử: `dotnet test` 473/473 (+ `AttachmentOwnerTests` 8: Of / ByKind / route + cột không trùng / NameOf có bí danh / quyền xoá); `npx tsc -b` sạch;
+  live `tests/live/t099.py` mới (đơn / báo giá / tài sản / khế ước / đối tượng tải lên – liệt kê – tải về – chặn trùng theo chủ, file_count ở
+  danh sách, kỳ khoá không áp cho đơn hàng, ràng buộc một chủ ở CSDL, đơn vị khác 404, quyền: kế toán chứng từ không xem tệp danh mục, chỉ xem danh mục
+  không thêm / không xem đơn, sửa danh mục chỉ xoá tệp mình; giấy thanh toán tạm ứng gắn phiếu kế toán / phiếu thu; màn dung lượng khớp CSDL + lọc theo
+  quyền + quản trị thấy từng đơn vị; nhật ký theo bảng chủ; xoá đơn / đối tượng / khế ước / tài sản xoá luôn tệp) đạt; hồi quy t088, t089 đạt; đã dọn về mốc.
+  Ảnh `tests/live/ui/erp-101-shot.js` (đơn: cột Tệp + hộp thoại + tệp chờ đơn mới; khách hàng: cột + form; tài sản / khế ước có cột; tạm ứng: danh sách
+  giấy + tệp chờ; dung lượng tệp sáng / tối, bấm đúp mở tệp của nơi gắn).
+
 ## 2026-12-10 — Claude — Báo cáo / kết xuất bảng rất lớn: nén phản hồi, thân kết xuất nén gzip, Excel ghi theo luồng (B1 còn)
 - Đo trên `erp_load` (một năm, 183 nghìn chứng từ): sổ chi tiết TK 131 cả năm = 189.896 dòng, JSON 66 MB không nén; xuất Excel bảng đó gửi 26,6 MB JSON
   về máy chủ → vượt `client_max_body_size 25m` của nginx (413 trên máy chủ thật), trên máy dev 11 giây, tiến trình API lên ~1,5 GB (gắn `XlsxRequest` tự

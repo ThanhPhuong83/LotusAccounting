@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ClipboardList, FileCheck2, Pencil, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { ClipboardList, FileCheck2, Paperclip, Pencil, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -11,6 +11,7 @@ import { can } from '../../lib/session';
 import { TRADE_TYPES, calcLine } from './tradeTypes';
 import type { TradePrefill } from './TradeEditor';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
+import { AttachmentPanel, AttachmentsDialog, FileCountCell, finishPending } from '../../components/Attachments';
 
 type Kind = 'SO' | 'PO' | 'QT';
 type Status = 'draft' | 'open' | 'done' | 'cancelled';
@@ -25,7 +26,7 @@ type Row = {
   description: string | null; status: Status; total_goods: number; total_discount: number; total_vat: number; total_amount: number;
   ordered_qty: number; invoiced_qty: number; vouchers: string | null; currency: string; exchange_rate: number;
   valid_until: string | null; salesperson_id: number | null; salesperson_code?: string | null; salesperson_name?: string | null;
-  source_order_no: string | null; converted_order_no: string | null;
+  source_order_no: string | null; converted_order_no: string | null; file_count: number;
 };
 type Line = {
   id?: number; item_id: number | null; item_code?: string; item_name?: string; unit?: string; item_type?: string; description: string | null;
@@ -58,6 +59,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
   const [drill] = useState(() => takeDrill<{ prefill?: OrderPrefill }>(SCREEN[kind]));
   const [editor, setEditor] = useState<{ id: number | null; prefill?: OrderPrefill } | null>(drill?.prefill ? { id: null, prefill: drill.prefill } : null);
   const canEdit = can('voucher.edit');
+  const [filesOf, setFilesOf] = useState<Row | null>(null);
 
   const load = useCallback(async (selectId?: number) => {
     setLoading(true);
@@ -156,6 +158,10 @@ export function OrderScreen({ kind }: { kind: Kind }) {
 
   const columns = useMemo<Column<Row>[]>(() => {
     const today = isoToday();
+    const fileCol: Column<Row> = {
+      key: 'file_count', title: 'Tệp', width: 56, align: 'center', type: 'number', decimals: 0,
+      render: (r) => <FileCountCell count={Number(r.file_count ?? 0)} onOpen={() => setFilesOf(r)} />,
+    };
     const head: Column<Row>[] = [
     { key: 'order_date', title: quote ? 'Ngày báo giá' : 'Ngày đặt', type: 'date', width: 92 },
     { key: 'order_no', title: quote ? 'Số báo giá' : 'Số đơn', width: 112, render: (r) => <span className="link">{r.order_no}</span> },
@@ -177,6 +183,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
           key: 'status', title: 'Trạng thái', width: 120, align: 'center', value: (r) => STATUS[r.status],
           render: (r) => <span className={'badge ' + STATUS_CLASS[r.status]}>{STATUS[r.status]}</span>,
         },
+        fileCol,
       ];
     }
     return [...head,
@@ -197,6 +204,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
       key: 'status', title: 'Trạng thái', width: 120, align: 'center', value: (r) => STATUS[r.status],
       render: (r) => <span className={'badge ' + STATUS_CLASS[r.status]}>{STATUS[r.status]}</span>,
     },
+    fileCol,
     ];
   }, [sale, quote, STATUS]);
 
@@ -255,6 +263,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
             quote
               ? { label: 'Lập đơn đặt hàng', icon: <ClipboardList size={14} />, onClick: () => makeOrder(r), disabled: !canEdit || !!r.converted_order_no }
               : { label: sale ? 'Lập hoá đơn bán' : 'Lập hoá đơn mua', icon: <FileCheck2 size={14} />, onClick: () => makeInvoice(r), disabled: !canEdit },
+            { label: 'Tệp đính kèm…', icon: <Paperclip size={14} />, onClick: () => setFilesOf(r) },
             { label: 'Xoá', icon: <Trash2 size={14} />, onClick: () => remove(r), disabled: !canEdit, danger: true },
           ]}
           rowClass={(r) => (r.status === 'cancelled' ? 'row-inactive' : undefined)}
@@ -279,6 +288,10 @@ export function OrderScreen({ kind }: { kind: Kind }) {
         />
       </div>
       {editor && <OrderEditor kind={kind} id={editor.id} prefill={editor.prefill} onClose={() => setEditor(null)} onSaved={(id) => load(id)} />}
+      {filesOf && (
+        <AttachmentsDialog voucherId={filesOf.id} owner="order" title={`${quote ? 'báo giá' : 'đơn'} ${filesOf.order_no} · ${filesOf.partner_name}`}
+          onClose={() => setFilesOf(null)} onChanged={() => load(filesOf.id)} />
+      )}
     </div>
   );
 }
@@ -304,6 +317,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
   const [nextNo, setNextNo] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<File[]>([]);
 
   useEffect(() => {
     if (id === null) return;
@@ -399,6 +413,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
         return id === null ? post<{ id: number }>('/orders', b) : put<{ id: number }>(`/orders/${id}`, b);
       });
       if (id === null && prefill?.opportunity_id) await post(`/crm/opportunities/${prefill.opportunity_id}/link-order`, { order_id: r.id });
+      await finishPending(r.id, pending, 'order');
       toast(prefill?.opportunity_id ? (quote ? 'Đã lưu báo giá và gắn vào cơ hội bán hàng.' : 'Đã lưu đơn và gắn vào cơ hội bán hàng.') : prefill?.source_order_no ? `Đã lập đơn từ báo giá ${prefill.source_order_no}.` : quote ? 'Đã lưu báo giá.' : 'Đã lưu đơn.');
       onSaved(r.id);
       onClose();
@@ -553,6 +568,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
           </tfoot>
         </table>
       </div>
+      <AttachmentPanel voucherId={id} owner="order" pending={pending} onPending={setPending} />
     </Dialog>
   );
 }

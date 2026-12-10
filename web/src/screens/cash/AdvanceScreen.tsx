@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { CalendarClock, FileDown, FilePlus2, FileText, HandCoins, Mail, Play, Plus, Printer, ReceiptText, Send, Trash2, Undo2 } from 'lucide-react';
+import { CalendarClock, FileDown, FilePlus2, FileText, HandCoins, Mail, Paperclip, Play, Plus, Printer, ReceiptText, Send, Trash2, Undo2 } from 'lucide-react';
+import { AttachmentPanel, AttachmentsDialog, FileCountCell, finishPending } from '../../components/Attachments';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -30,6 +31,8 @@ type Settlement = {
   diff_kind: 'none' | 'refund' | 'payroll' | 'pay'; advance_total: number; spent: number; diff: number;
   voucher_id: number | null; voucher_no: string | null; voucher_type: string | null;
   diff_voucher_id: number | null; diff_voucher_no: string | null; diff_voucher_type: string | null; created_by_name: string | null;
+  /** Chứng từ giữ tệp đính kèm của giấy thanh toán: phiếu kế toán chi phí, không có thì chứng từ chênh lệch. */
+  attach_voucher_id: number | null; file_count: number;
 };
 type DiffAction = 'keep' | 'refund' | 'payroll' | 'pay';
 
@@ -64,6 +67,7 @@ export function AdvanceScreen() {
   const [remind, setRemind] = useState<Row | null>(null);
   const [due, setDue] = useState<Doc | null>(null);
   const [pick, setPick] = useState(false);
+  const [filesOf, setFilesOf] = useState<Settlement | null>(null);
   const canPost = can('voucher.post');
   const canEdit = can('voucher.edit');
 
@@ -132,6 +136,10 @@ export function AdvanceScreen() {
     { key: 'diff_kind', title: 'Xử lý chênh lệch', width: 140, value: (r) => (r.diff === 0 ? '' : DIFF_LABEL[r.diff_kind]) },
     { key: 'diff_voucher_no', title: 'Chứng từ chênh lệch', width: 140, render: (r) => (r.diff_voucher_no ? <span className="link">{r.diff_voucher_no}</span> : '') },
     { key: 'created_by_name', title: 'Người lập', width: 130 },
+    {
+      key: 'file_count', title: 'Tệp', width: 56, align: 'center', type: 'number', decimals: 0,
+      render: (r) => (r.attach_voucher_id ? <FileCountCell count={Number(r.file_count ?? 0)} onOpen={() => setFilesOf(r)} /> : ''),
+    },
   ], []);
 
   async function removeSettlement(s: Settlement) {
@@ -206,6 +214,7 @@ export function AdvanceScreen() {
               { label: 'In giấy thanh toán tạm ứng (04-TT)', icon: <Printer size={14} />, onClick: () => printAdvanceSettlement(r.id, r.voucher_no ?? r.diff_voucher_no) },
               { label: 'Xem phiếu kế toán chi phí', icon: <FileText size={14} />, onClick: () => openVoucher(r.voucher_type, r.voucher_id), disabled: !r.voucher_id },
               { label: 'Xem chứng từ chênh lệch', icon: <FileText size={14} />, onClick: () => openVoucher(r.diff_voucher_type, r.diff_voucher_id), disabled: !r.diff_voucher_id },
+              { label: 'Tệp đính kèm (hoá đơn, chứng từ gốc)…', icon: <Paperclip size={14} />, onClick: () => setFilesOf(r), disabled: !r.attach_voucher_id },
               'sep',
               { label: 'Huỷ giấy thanh toán (xoá chứng từ)', icon: <Trash2 size={14} />, onClick: () => removeSettlement(r), disabled: !canEdit, danger: true },
             ]}
@@ -216,6 +225,11 @@ export function AdvanceScreen() {
         <SettleDialog row={settle.row} mode={settle.mode} date={date} onClose={() => setSettle(null)} onDone={() => { run(); setTab('settlements'); }} />
       )}
       {remind && date && <AdvanceReminderDialog row={remind} date={date} onClose={() => { setRemind(null); run(); }} />}
+      {filesOf?.attach_voucher_id && (
+        <AttachmentsDialog voucherId={filesOf.attach_voucher_id}
+          title={`giấy thanh toán tạm ứng ${filesOf.voucher_no ?? filesOf.diff_voucher_no ?? ''} · ${filesOf.partner_name}`}
+          onClose={() => setFilesOf(null)} onChanged={run} />
+      )}
       {pick && <PickEmployeeDialog onClose={() => setPick(false)} onPick={(row) => { setPick(false); setSettle({ row, mode: 'expense' }); }} />}
       {hrm && <HrmDeductionDialog date={date ?? isoToday()} onClose={() => setHrm(false)} />}
       {due && <DueDialog doc={due} defaultDays={data?.advance_days ?? 30} onClose={() => setDue(null)} onDone={() => { setDue(null); run(); }} />}
@@ -242,6 +256,8 @@ function SettleDialog({ row, mode, date: initDate, onClose, onDone }: { row: Row
   const [lines, setLines] = useState<Line[]>(mode === 'expense' ? [emptyLine()] : []);
   const [description, setDescription] = useState(mode === 'expense' ? `Thanh toán tạm ứng — ${row.partner_name}` : '');
   const [attachments, setAttachments] = useState<number | null>(0);
+  const [pending, setPending] = useState<File[]>([]);
+  const [filed, setFiled] = useState(0);
   const [action, setAction] = useState<DiffAction | 'auto'>(mode === 'recover' ? 'refund' : 'auto');
   const [cash, setCash] = useState<string | null>('1111');
   const [bankId, setBankId] = useState<number | null>(null);
@@ -299,6 +315,12 @@ function SettleDialog({ row, mode, date: initDate, onClose, onDone }: { row: Row
         diff_action: effective, cash_account: needCash ? cash : null, bank_account_id: needCash && isBank ? bankId : null,
         payroll_account: effective === 'payroll' ? payroll : null, attachments: attachments ?? 0,
       });
+      // Tệp (hoá đơn, vé, chứng từ gốc) gắn vào phiếu kế toán chi phí; giấy chỉ có chứng từ chênh lệch thì gắn vào chứng từ đó.
+      const holder = r.voucher_id ?? r.diff_voucher_id;
+      if (holder && pending.length) {
+        await finishPending(holder, pending);
+        setFiled(pending.length);
+      }
       setDone(r);
       onDone();
     } catch (e) {
@@ -314,7 +336,7 @@ function SettleDialog({ row, mode, date: initDate, onClose, onDone }: { row: Row
       <Dialog title={<>Đã lập giấy thanh toán tạm ứng — {row.partner_name}</>} onClose={onClose} width={560}
         footer={<><span className="grow" /><button className="btn" onClick={onClose}>Đóng</button>
           <button className="btn btn-primary" onClick={() => printAdvanceSettlement(done.id, done.voucher_no ?? done.diff_voucher_no)}><Printer size={14} /> In giấy thanh toán (04-TT)</button></>}>
-        <p>Đã lập và ghi sổ: <b>{nos}</b>.</p>
+        <p>Đã lập và ghi sổ: <b>{nos}</b>.{filed > 0 && <> Đính kèm {filed} tệp vào {done.voucher_no ?? done.diff_voucher_no}.</>}</p>
         <table className="plain-table">
           <tbody>
             <tr><td>Số tạm ứng được thanh toán</td><td className="num">{fmtMoney(done.target)}</td></tr>
@@ -428,6 +450,8 @@ function SettleDialog({ row, mode, date: initDate, onClose, onDone }: { row: Row
           {effective === 'payroll' && <span className="muted small span2" style={{ alignSelf: 'end' }}>Nếu bảng lương lập ở HRM, nhớ ghi khoản trừ tạm ứng vào bảng lương của nhân viên để số thực lĩnh khớp.</span>}
         </div>
       )}
+      <AttachmentPanel voucherId={null} pending={pending}
+        onPending={(f) => { setPending(f); if (mode === 'expense' && (attachments ?? 0) < f.length) setAttachments(f.length); }} />
     </Dialog>
   );
 }

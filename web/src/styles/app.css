@@ -238,6 +238,8 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .dg-pager { display: flex; align-items: center; gap: 10px; padding: 5px 10px; border-top: 1px solid var(--border); background: var(--panel); color: var(--muted-strong); flex-wrap: wrap; }
 .dg-pager-right { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
 .dg-page { min-width: 44px; text-align: center; }
+.cat-files { margin-top: 12px; }
+.cat-files .att-panel { margin: 0; }
 .dg-exporting { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; }
 .dg-exporting .spinner { width: 14px; height: 14px; border-width: 2px; }
 
@@ -868,7 +870,8 @@ td.cell-done { background: var(--ok-bg) !important; }
 .att-panel.is-drag { border-color: var(--primary); background: var(--primary-soft); }
 .dlg-body > .att-panel:only-child { margin: 0; }
 .att-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
-.att-head > svg { color: var(--primary); }
+.att-head > svg { color: var(--primary); flex-shrink: 0; }
+.att-head > b { white-space: nowrap; }
 .att-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .att-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .att-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 4px 2px 8px; border: 1px solid var(--border-light);
@@ -912,3 +915,17 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .pinv-problems summary { cursor: pointer; display: flex; align-items: center; gap: 6px; color: var(--warn); }
 .pinv-problems ul { margin: 6px 0 2px; padding-left: 22px; max-height: 180px; overflow: auto; }
 .pinv-path { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; word-break: break-all; }
+
+/* Dung lượng tệp đính kèm */
+.att-usage { padding: 12px 14px; }
+.att-usage > * { flex-shrink: 0; }
+.att-usage .kpi { cursor: default; display: flex; flex-direction: column; gap: 4px; }
+.att-usage .kpi > b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.att-usage-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.att-usage .card { display: flex; flex-direction: column; min-height: 0; }
+.att-usage-grid .card { height: 400px; }
+.att-usage-big { height: 520px; }
+.att-usage-co { height: 360px; }
+.att-name-cell { display: inline-flex; align-items: center; gap: 6px; }
+.att-name-cell > svg { color: var(--primary); flex-shrink: 0; }
+@media (max-width: 1100px) { .att-usage-grid { grid-template-columns: minmax(0, 1fr); } }

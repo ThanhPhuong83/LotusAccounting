@@ -7,9 +7,21 @@ import { del, download, errorText, get, getBlob, upload } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { can } from '../lib/session';
 
-// ================================================================ Tệp đính kèm chứng từ
-// Chứng từ đã lưu: tải lên ngay. Chứng từ mới: giữ tệp chờ, lưu chứng từ xong mới tải (uploadPending).
+// ================================================================ Tệp đính kèm chứng từ, đơn hàng, tài sản, khế ước vay, đối tượng
+// Bản ghi đã lưu: tải lên ngay. Bản ghi mới: giữ tệp chờ, lưu xong mới tải (uploadPending).
 // Máy chủ kiểm lại loại / nội dung / dung lượng; chỉ PDF và ảnh xem trực tiếp, XML / văn bản xem dạng chữ.
+
+/** Chủ của tệp (máy chủ: AttachmentOwners) — đường dẫn API, quyền thêm tệp, tên gọi trong thông báo. */
+export type AttachOwner = 'voucher' | 'order' | 'asset' | 'loan' | 'partner';
+const OWNERS: Record<AttachOwner, { path: string; perm: string; label: string }> = {
+  voucher: { path: '/vouchers', perm: 'voucher.edit', label: 'chứng từ' },
+  order: { path: '/orders', perm: 'voucher.edit', label: 'đơn hàng' },
+  asset: { path: '/assets', perm: 'cat.edit', label: 'tài sản' },
+  loan: { path: '/loans', perm: 'cat.edit', label: 'khế ước vay' },
+  partner: { path: '/partners', perm: 'cat.edit', label: 'đối tượng' },
+};
+export const ownerLabel = (o: AttachOwner) => OWNERS[o].label;
+const filesPath = (o: AttachOwner, id: number) => `${OWNERS[o].path}/${id}/attachments`;
 
 export type Attachment = {
   id: number; file_name: string; content_type: string; size_bytes: number; preview: 'image' | 'pdf' | 'text' | null;
@@ -49,12 +61,12 @@ function precheck(f: File): string | null {
   return null;
 }
 
-/** Tải các tệp chờ lên chứng từ vừa lưu. Trả về lỗi từng tệp (chứng từ vẫn đã lưu). */
-export async function uploadPending(voucherId: number, files: File[]): Promise<string[]> {
+/** Tải các tệp chờ lên bản ghi vừa lưu. Trả về lỗi từng tệp (bản ghi vẫn đã lưu). */
+export async function uploadPending(ownerId: number, files: File[], owner: AttachOwner = 'voucher'): Promise<string[]> {
   const errs: string[] = [];
   for (const f of files) {
     try {
-      await upload(`/vouchers/${voucherId}/attachments`, f);
+      await upload(filesPath(owner, ownerId), f);
     } catch (e) {
       errs.push(errorText(e));
     }
@@ -62,19 +74,22 @@ export async function uploadPending(voucherId: number, files: File[]): Promise<s
   return errs;
 }
 
-/** Sau khi lưu chứng từ: tải tệp chờ, báo nếu có tệp lỗi. */
-export async function finishPending(voucherId: number, files: File[]) {
+/** Sau khi lưu (chứng từ, đơn hàng…): tải tệp chờ, báo nếu có tệp lỗi. */
+export async function finishPending(ownerId: number, files: File[], owner: AttachOwner = 'voucher') {
   if (files.length === 0) return;
-  const errs = await uploadPending(voucherId, files);
-  if (errs.length) toast('Đã lưu chứng từ nhưng chưa đính kèm được: ' + errs.join(' '), 'warn');
+  const errs = await uploadPending(ownerId, files, owner);
+  if (errs.length) toast(`Đã lưu ${OWNERS[owner].label} nhưng chưa đính kèm được: ` + errs.join(' '), 'warn');
 }
 
 /**
- * Khung tệp đính kèm trong form chứng từ / hộp thoại: danh sách tệp, kéo thả, nút đính kèm.
- * voucherId = null: chứng từ chưa lưu — tệp giữ ở `pending` (onPending) để tải sau khi lưu.
+ * Khung tệp đính kèm trong form chứng từ / đơn hàng / danh mục hoặc hộp thoại: danh sách tệp, kéo thả, nút đính kèm.
+ * voucherId (= id của chủ, mặc định chủ là chứng từ) = null: bản ghi chưa lưu — tệp giữ ở `pending` (onPending) để tải sau khi lưu.
  */
-export function AttachmentPanel(props: { voucherId: number | null; pending?: File[]; onPending?: (f: File[]) => void; onChanged?: () => void; title?: boolean }) {
+export function AttachmentPanel(props: {
+  voucherId: number | null; owner?: AttachOwner; pending?: File[]; onPending?: (f: File[]) => void; onChanged?: () => void; title?: boolean;
+}) {
   const { voucherId } = props;
+  const owner = props.owner ?? 'voucher';
   const pending = props.pending ?? [];
   const [data, setData] = useState<ListResult | null>(null);
   const [busy, setBusy] = useState<string[]>([]);
@@ -84,12 +99,12 @@ export function AttachmentPanel(props: { voucherId: number | null; pending?: Fil
 
   const load = useCallback(() => {
     if (voucherId === null) return;
-    get<ListResult>(`/vouchers/${voucherId}/attachments`).then(setData, (e) => toast(errorText(e), 'error'));
-  }, [voucherId]);
+    get<ListResult>(filesPath(owner, voucherId)).then(setData, (e) => toast(errorText(e), 'error'));
+  }, [voucherId, owner]);
   useEffect(load, [load]);
 
   const files = data?.files ?? [];
-  const canAdd = voucherId === null ? can('voucher.edit') && !!props.onPending : !!data?.can_add;
+  const canAdd = voucherId === null ? can(OWNERS[owner].perm) && !!props.onPending : !!data?.can_add;
   const count = files.length + pending.length;
 
   async function add(list: FileList | File[]) {
@@ -107,7 +122,7 @@ export function AttachmentPanel(props: { voucherId: number | null; pending?: Fil
     for (const f of ok) {
       setBusy((b) => [...b, f.name]);
       try {
-        await upload(`/vouchers/${voucherId}/attachments`, f);
+        await upload(filesPath(owner, voucherId), f);
       } catch (e) {
         errs.push(errorText(e));
       } finally {
@@ -196,7 +211,7 @@ export function AttachmentPanel(props: { voucherId: number | null; pending?: Fil
             </li>
           ))}
           {pending.map((f, i) => (
-            <li key={'p' + i} className="att-chip is-pending" title="Tải lên khi lưu chứng từ">
+            <li key={'p' + i} className="att-chip is-pending" title={`Tải lên khi lưu ${OWNERS[owner].label}`}>
               <span className="att-name"><TypeIcon name={f.name} /> <span>{f.name}</span></span>
               <span className="att-size">{fmtSize(f.size)} · chờ lưu</span>
               <button type="button" className="icon-btn" title="Bỏ tệp" aria-label={`Bỏ ${f.name}`}
@@ -303,12 +318,12 @@ export function AttachmentViewer(props: { files: Attachment[]; index: number; on
   );
 }
 
-/** Hộp thoại tệp đính kèm của một chứng từ (mở từ danh sách chứng từ). */
-export function AttachmentsDialog(props: { voucherId: number; title: string; onClose: () => void; onChanged?: () => void }) {
+/** Hộp thoại tệp đính kèm của một chứng từ / đơn hàng / tài sản… (mở từ danh sách). */
+export function AttachmentsDialog(props: { voucherId: number; owner?: AttachOwner; title: string; onClose: () => void; onChanged?: () => void }) {
   return (
     <Dialog title={<><Paperclip size={17} /> Tệp đính kèm — {props.title}</>} onClose={props.onClose} width={760}
       footer={<button className="btn" onClick={props.onClose}>Đóng</button>}>
-      <AttachmentPanel voucherId={props.voucherId} onChanged={props.onChanged} title={false} />
+      <AttachmentPanel voucherId={props.voucherId} owner={props.owner} onChanged={props.onChanged} title={false} />
     </Dialog>
   );
 }
