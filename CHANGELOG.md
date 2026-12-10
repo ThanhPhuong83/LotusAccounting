@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Tỷ giá ghi sổ: nhắc tính lại đúng loại tiền
+- Đơn vị dùng **tỷ giá ghi sổ** có nhiều loại ngoại tệ: lưu / sửa / xoá chứng từ một loại tiền (vd EUR) lùi ngày chỉ nhắc **Tính lại tỷ giá ghi sổ** khi về sau
+  có chứng từ cùng loại tiền đó — không còn nhắc thừa vì chứng từ USD không liên quan. Số dư đầu kỳ ngoại tệ đổi thì nhắc từ chứng từ đầu tiên của loại tiền đó.
+
 ## 2026-12-10 — Chi phí mua hàng bằng ngoại tệ
 - **Chi phí mua hàng** (vận chuyển, bảo hiểm, giám định… có hoá đơn riêng) lập được bằng ngoại tệ — vd cước tàu biển quốc tế người bán nước ngoài lập hoá đơn USD:
   nhập số tiền theo USD, phần mềm quy đổi VND theo tỷ giá để cộng vào giá kho (phần hàng đã bán vào giá vốn), công nợ nhà cung cấp theo USD đúng bằng hoá đơn.

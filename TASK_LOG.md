@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Dấu "cần tính lại tỷ giá ghi sổ" theo loại tiền (A1 còn, 082)
+- CSDL `082_fx_book_dirty_by_currency.sql`: `mark_fx_book_dirty(company, ngày, chứng từ, loại tiền)` — chỉ đánh dấu khi có chứng từ khác (không kể chứng từ tự lập)
+  cùng loại tiền từ ngày đó; trigger sổ cái gom theo đơn vị + loại tiền; số dư đầu kỳ đánh dấu từ chứng từ đầu tiên cùng loại tiền (đổi loại tiền của dòng → xét cả
+  loại cũ và loại mới). Giữ khoá phiên tính / dòng chờ như 077. Xoá hàm 3 tham số cũ. Không thu hẹp theo tài khoản (chuyển tiền giữa hai TK lan VND).
+- Kiểm thử: `dotnet test` 516/516 (không đổi C#); live `tests/live/t107.py` mới (USD + EUR: EUR lùi ngày trước phiếu USD không đánh dấu, EUR trước phiếu EUR có,
+  xem trước chỉ đổi đúng loại tiền, xoá chứng từ EUR cuối không đánh dấu, số dư đầu kỳ EUR / JPY / đổi sang USD) đạt; hồi quy t090, t097, t084 đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Chứng từ chi phí mua hàng (CP) bằng ngoại tệ, nhập Excel có loại tiền (081)
 - CSDL `081_purchase_cost_fx.sql`: `trade_costs.amount_fc`, `vat_amount_fc` (nguyên tệ của chi phí; `amount` / `vat_amount` vẫn VND để phân bổ / báo cáo).
 - `Domain/Trade.cs`: CP được lập bằng ngoại tệ (`AllowsForeignCurrency`); `TradeCost.AmountFc / VatAmountFc`; `TradeRules.SplitFc` (chia nguyên tệ theo tỷ lệ VND,

@@ -14,7 +14,7 @@ public sealed record FxBookRecalcInput(DateTime From, DateTime? To, bool Apply);
 /// Tính lại tỷ giá ghi sổ (đơn vị dùng tuỳ chọn "book"): sửa / xoá / thêm chứng từ ngoại tệ cũ làm đổi số dư → tỷ giá ghi sổ của các chứng từ sau nó
 /// không còn đúng. Chạy lần lượt các chứng từ ngoại tệ từ ngày chọn theo thứ tự ngày hạch toán, tính lại VND các vế theo tỷ giá ghi sổ và dòng chênh lệch
 /// 515 / 635 (cùng cách lúc lưu), ghi lại sổ cái chứng từ đã ghi sổ. Chứng từ đã huỷ: tính lại như thường rồi bút toán huỷ sao lại đúng số mới (đảo Nợ / Có).
-/// "Cần tính lại từ ngày" (fx_book_state, trigger 072) được xoá khi đã tính lại phủ ngày đó.
+/// "Cần tính lại từ ngày" (fx_book_state, trigger 072 / 082 — theo loại tiền) được xoá khi đã tính lại phủ ngày đó.
 /// </summary>
 public static class FxBookEndpoints
 {

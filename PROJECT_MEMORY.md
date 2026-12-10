@@ -314,8 +314,9 @@
   RebuildAsync để không đổi giá vốn, số chứng từ. Bút toán huỷ (vouchers.reversal_of) không tính độc lập mà sao lại chứng từ gốc ngay sau khi tính gốc
   (MirrorAsync: dòng chính đảo Nợ / Có theo thứ tự, VND gốc + dòng chênh lệch gốc đảo) — dòng không khớp → bỏ qua + báo. Tổng VNĐ chứng từ
   mua / bán giữ theo dòng hàng.
-- Dấu cần tính lại tỷ giá ghi sổ (072): trigger trên ledger_entries (dòng currency <> 'VND') / opening_balances ngoại tệ gọi mark_fx_book_dirty → fx_book_state.
-  dirty_from (giữ ngày nhỏ nhất). Mã tự ghi lại sổ cái ngoại tệ mà không làm đổi số dư (như /fx-book/recalc) đặt set_config('erp.fx_recalc', 'on', true)
+- Dấu cần tính lại tỷ giá ghi sổ (072): trigger trên ledger_entries (dòng currency <> 'VND') / opening_balances ngoại tệ gọi mark_fx_book_dirty(company, ngày, chứng từ, loại tiền) → fx_book_state.
+  dirty_from (giữ ngày nhỏ nhất). Từ 082 chỉ đánh dấu khi có chứng từ khác CÙNG LOẠI TIỀN từ ngày đó (số dư tỷ giá ghi sổ theo TK + loại tiền);
+  không thu hẹp theo TK — chuyển tiền giữa hai TK ngoại tệ lấy VND bên Có cho bên Nợ nên sai số lan sang TK khác. Dấu vẫn một ngày cho cả đơn vị. Mã tự ghi lại sổ cái ngoại tệ mà không làm đổi số dư (như /fx-book/recalc) đặt set_config('erp.fx_recalc', 'on', true)
   trong giao dịch. Xoá dấu CHỈ ở /fx-book/recalc (thật, hoặc xem trước không có gì đổi — xem trước tính trong savepoint, ghi dấu khi còn giữ khoá)
   qua ClearDirtyAsync — không xoá dấu ở chỗ khác. Thay đổi đồng thời: xem mục khoá phiên tính lại (077) dưới đây. Số dư tỷ giá ghi sổ không tính bút toán huỷ của chính chứng từ (ApplyBookRatesAsync).
 - Sao kê MT940: /bank-statements/import phân loại theo đuôi tệp — .xlsx / .xlsm → Excel, còn lại đọc chữ UTF-8 → Mt940 (Domain/Mt940.cs). Ngày giao dịch =
