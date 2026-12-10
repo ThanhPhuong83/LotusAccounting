@@ -128,7 +128,8 @@ public sealed record TradeLineInput(
     decimal? ExportRate = null,
     decimal? ExportTax = null,
     string? LotNo = null,
-    DateTime? ExpiryDate = null);
+    DateTime? ExpiryDate = null,
+    int? PromotionId = null);
 
 /// <summary>Dòng hàng đã tính tiền. UnitCost/CostAmount điền sau (giá vốn) với dòng tính theo giá vốn.</summary>
 public sealed record TradeLine(

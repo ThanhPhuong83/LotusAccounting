@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — C6: chương trình khuyến mại
+- Người dùng giao làm C6. 091: `promotions` (ngày, nhóm khách, mặt hàng / nhóm hàng mua, số lượng / tiền tối thiểu, loại: chiết khấu % / giảm tiền /
+  tặng hàng mua mỗi N tặng M) + `trade_lines.promotion_id`.
+- `Domain/PromotionRules.Apply`: chương trình giảm lợi nhất trước (bằng nhau: phạm vi hẹp trước), mỗi dòng một chương trình giảm, giảm tiền chia theo tiền
+  hàng; tặng hàng cộng dồn; dòng giá 0 không xét. `PromotionEndpoints`: danh mục (SimpleCrud, kiểm khai báo), /promotions/apply, /reports/promotion-sales.
+  Hoá đơn bán lưu promotion_id (kiểm thuộc đơn vị); hàng tặng là dòng giá 0 → không doanh thu / thuế, giá vốn vào 632 (khuyến mại có điều kiện mua).
+- Web: Bán hàng › Chương trình khuyến mại, Doanh số theo chương trình khuyến mại; hoá đơn bán VND nút Áp khuyến mại (bỏ ưu đãi cũ, điền chiết khấu, thêm
+  dòng tặng), dòng có ghi chú KM.
+- Kiểm thử: `dotnet test` 578/578 (+8 PromotionTests); t126 (mới); hồi quy t009, t010, t024, t032, t058, t059, t092, t114, t125; ui/erp-126-shot.js
+  (erp-125 sửa mô tả); `npx tsc -b`.
+
 ## 2026-12-10 — Claude — C5: hạn dùng theo lô
 - Người dùng giao làm C5. 090: `items.track_expiry`, `trade_lines.lot_no / expiry_date`, `item_openings.expiry_date`, `company_settings.expiry_warn_days`.
 - Mặt hàng theo dõi hạn dùng bắt buộc tính giá đích danh (lô = dòng nhập, xuất chọn lô). `TradeService.LotExpiryAsync`: MH / NK bắt buộc hạn dùng

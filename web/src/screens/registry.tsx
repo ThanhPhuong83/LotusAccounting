@@ -8,7 +8,8 @@ import { TodoScreen } from './TodoPanel';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, partnerGroupCatalog, cashRecurringCatalog } from './catalogs';
+import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog } from './catalogs';
+import { PromotionSalesScreen } from './trade/PromotionSalesScreen';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
 import { ActivityScreen, CrmOverviewScreen, PipelineScreen } from './crm/CrmScreens';
 import { ApiKeyScreen, HrCostBatchScreen, PayrollBatchScreen } from './payroll/PayrollScreens';
@@ -205,6 +206,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/einvoice-settings', title: 'Cấu hình hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'sys.admin', keywords: 'hddt ky hieu mau so nha cung cap', render: () => <EInvoiceSettingsScreen /> },
   { key: 'sales/order-progress', title: 'Tình hình thực hiện đơn đặt hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'don hang da giao con lai tre han', render: () => <OrderProgressScreen kind="SO" /> },
   { key: 'sales/register', title: 'Sổ chi tiết bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'doanh so lai gop bang ke hoa don ban ra', render: () => <TradeRegisterScreen side="sale" /> },
+  { key: 'sales/promotions', title: 'Chương trình khuyến mại', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'khuyen mai chiet khau tang hang mua x tang y giam gia', render: () => <CatalogScreen spec={promotionCatalog} /> },
+  { key: 'sales/promotion-sales', title: 'Doanh số theo chương trình khuyến mại', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'khuyen mai chiet khau hang tang', render: () => <PromotionSalesScreen /> },
   { key: 'sales/price-lists', title: 'Bảng giá bán', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'bang gia khach hang so luong chiet khau', render: () => <PriceListScreen side="sale" /> },
   { key: 'sales/customers', title: 'Khách hàng', module: 'sales', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={partnerCatalog('customer')} /> },
   { key: 'sales/items', title: 'Mặt hàng, giá bán', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'bang gia', render: () => <CatalogScreen spec={itemCatalog} /> },

@@ -620,3 +620,58 @@ export const cashRecurringCatalog: CatalogSpec = {
 };
 
 const RECUR_FREQ: Record<string, string> = { monthly: 'Hằng tháng', quarterly: 'Hằng quý', yearly: 'Hằng năm' };
+
+const PROMO_KIND: Record<string, string> = { percent: 'Chiết khấu %', amount: 'Giảm tiền trên hoá đơn', gift: 'Tặng hàng' };
+
+/** Chương trình khuyến mại bán hàng (C6): áp ở hoá đơn bán bằng nút "Áp khuyến mại". */
+export const promotionCatalog: CatalogSpec = {
+  key: 'promotions',
+  title: 'Chương trình khuyến mại',
+  endpoint: '/promotions',
+  editPerm: 'cat.edit',
+  defaults: { is_active: true, kind: 'percent', min_qty: 0, min_amount: 0 },
+  dialogWidth: 760,
+  columns: [
+    { key: 'code', title: 'Mã', width: 100 },
+    { key: 'name', title: 'Tên chương trình', width: 260 },
+    { key: 'valid_from', title: 'Từ ngày', type: 'date', width: 95 },
+    { key: 'valid_to', title: 'Đến ngày', type: 'date', width: 95 },
+    { key: 'kind', title: 'Ưu đãi', width: 160, value: (r) => PROMO_KIND[String(r.kind)] ?? String(r.kind) },
+    { key: 'benefit', title: 'Mức', width: 170, value: (r) => r.kind === 'percent' ? `${Number(r.discount_rate)}%` : r.kind === 'amount' ? `${Number(r.discount_amount).toLocaleString('vi-VN')} đ`
+      : `tặng ${Number(r.gift_qty)} ${String(r.gift_item_code ?? '')}${Number(r.per_qty) > 0 ? ` / mỗi ${Number(r.per_qty)}` : ''}` },
+    { key: 'scope', title: 'Hàng mua', width: 160, value: (r) => String(r.item_code ?? r.item_group_name ?? 'Mọi hàng') },
+    { key: 'partner_group_name', title: 'Nhóm khách', width: 140, value: (r) => String(r.partner_group_name ?? 'Mọi khách') },
+    { key: 'is_active', title: 'Đang áp dụng', type: 'bool', width: 90 },
+  ],
+  fields: [
+    { key: 'code', label: 'Mã chương trình', required: true },
+    { key: 'name', label: 'Tên chương trình', required: true, span: 2 },
+    { key: 'valid_from', label: 'Từ ngày', type: 'date', required: true },
+    { key: 'valid_to', label: 'Đến ngày', type: 'date', required: true },
+    { key: 'is_active', label: 'Đang áp dụng', type: 'bool' },
+    {
+      key: 'partner_group_id', label: 'Nhóm khách (trống = mọi khách)', type: 'select',
+      options: async () => (await get<{ id: number; code: string; name: string }[]>('/partner-groups')).map((g) => ({ value: String(g.id), code: g.code, label: g.name })),
+    },
+    {
+      key: 'item_id', label: 'Mặt hàng mua (trống = theo nhóm / mọi hàng)', type: 'select',
+      options: async () => (await loadCatalog('items')).filter((i) => i.is_active).map((i) => ({ value: String(i.id), code: i.code, label: i.name })),
+    },
+    {
+      key: 'item_group_id', label: 'Nhóm hàng mua', type: 'select',
+      options: async () => (await loadCatalog('item-groups')).map((g) => ({ value: String(g.id), code: g.code, label: g.name })),
+    },
+    { key: 'min_qty', label: 'Số lượng mua tối thiểu', type: 'money' },
+    { key: 'min_amount', label: 'Tiền hàng tối thiểu (đ)', type: 'money' },
+    { key: 'kind', label: 'Loại ưu đãi', type: 'select', required: true, options: async () => Object.entries(PROMO_KIND).map(([value, label]) => ({ value, label })) },
+    { key: 'discount_rate', label: 'Chiết khấu (%) — loại chiết khấu %', type: 'money' },
+    { key: 'discount_amount', label: 'Số tiền giảm (đ) — loại giảm tiền', type: 'money' },
+    {
+      key: 'gift_item_id', label: 'Hàng tặng — loại tặng hàng', type: 'select',
+      options: async () => (await loadCatalog('items')).filter((i) => i.is_active && i.item_type !== 'service').map((i) => ({ value: String(i.id), code: i.code, label: i.name })),
+    },
+    { key: 'gift_qty', label: 'Số lượng tặng', type: 'money' },
+    { key: 'per_qty', label: 'Mua mỗi (số lượng) — trống = tặng một lần', type: 'money', help: 'VD mua 10 tặng 1: Mua mỗi 10, Số lượng tặng 1.' },
+    { key: 'note', label: 'Ghi chú (số văn bản đăng ký khuyến mại…)', type: 'textarea', span: 3 },
+  ],
+};

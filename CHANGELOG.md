@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Chương trình khuyến mại
+- Khai báo **chương trình khuyến mại**: thời gian, nhóm khách, mặt hàng / nhóm hàng, điều kiện số lượng / tiền hàng tối thiểu; ưu đãi chiết khấu %, giảm
+  tiền trên hoá đơn hoặc tặng hàng (mua N tặng M).
+- Hoá đơn bán có nút **Áp khuyến mại**: tự điền chiết khấu, thêm dòng hàng tặng (giá 0); báo cáo doanh số theo chương trình.
+
 ## 2026-12-10 — Hạn dùng theo lô
 - Mặt hàng **theo dõi hạn dùng** (dược phẩm, thực phẩm…): nhập hàng ghi số lô + hạn dùng; khi xuất, lô hết hạn sớm nhất được gợi ý trước; hoá đơn bán
   không xuất được lô đã hết hạn (xuất huỷ / trả lại nhà cung cấp vẫn được).

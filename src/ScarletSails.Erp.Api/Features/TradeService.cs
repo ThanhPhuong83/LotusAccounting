@@ -428,6 +428,12 @@ public sealed class TradeService(Db db)
         }
         await ValidateSources(conn, tx, companyId, id, def, input.PartnerId, postingDate, lines);
         var lotInfo = await LotExpiryAsync(conn, tx, def, postingDate, lines, inputLines);
+        // Khuyến mại (091): chỉ hoá đơn bán; chương trình phải thuộc đơn vị.
+        var promos = inputLines.Select(l => def.Kind == TradeKind.Sale ? l.PromotionId : null).ToArray();
+        var promoIds = promos.OfType<int>().Distinct().ToArray();
+        if (promoIds.Length > 0 && await conn.ExecuteScalarAsync<int>("select count(*) from promotions where company_id = @companyId and id = any(@promoIds)",
+                new { companyId, promoIds }, tx) != promoIds.Length)
+            throw new ErpException("Chương trình khuyến mại không thuộc đơn vị đang làm việc.");
 
         var headerAccount = def.Kind == TradeKind.Transfer ? null : Clean(input.HeaderAccount) ?? def.HeaderDefault;
         // Sửa chứng từ mà để trống số → giữ số cũ (không cấp số mới).
@@ -503,11 +509,11 @@ public sealed class TradeService(Db db)
             await conn.ExecuteAsync("""
                 insert into trade_lines(voucher_id, line_no, item_id, warehouse_id, to_warehouse_id, description, quantity, unit_price,
                     amount, discount_rate, discount_amount, vat_rate, vat_amount, account, job_id, order_line_id, source_line_id, source_opening_id,
-                    customs_value, import_rate, import_tax, excise_rate, excise_tax, env_tax, import_vat, export_rate, export_tax, lot_no, expiry_date)
+                    customs_value, import_rate, import_tax, excise_rate, excise_tax, env_tax, import_vat, export_rate, export_tax, lot_no, expiry_date, promotion_id)
                 values (@voucherId, @LineNo, @ItemId, @WarehouseId, @ToWarehouseId, @Description, @Quantity, @UnitPrice,
                     @Amount, @DiscountRate, @DiscountAmount, @VatRate, @VatAmount, @Account, @JobId, @OrderLineId, @SourceLineId, @SourceOpeningId,
-                    @customsValue, @importRate, @importTax, @exciseRate, @exciseTax, @envTax, @importVat, @exportRate, @exportTax, @lotNo, @expiryDate::date)
-                """, new { voucherId, lotNo = lot.LotNo, expiryDate = lot.Expiry, l.LineNo, ItemId = l.Item.Id, l.WarehouseId, l.ToWarehouseId, l.Description, l.Quantity,
+                    @customsValue, @importRate, @importTax, @exciseRate, @exciseTax, @envTax, @importVat, @exportRate, @exportTax, @lotNo, @expiryDate::date, @promotionId)
+                """, new { voucherId, lotNo = lot.LotNo, expiryDate = lot.Expiry, promotionId = promos[l.LineNo - 1], l.LineNo, ItemId = l.Item.Id, l.WarehouseId, l.ToWarehouseId, l.Description, l.Quantity,
                     l.UnitPrice, l.Amount, l.DiscountRate, l.DiscountAmount, l.VatRate, l.VatAmount, l.Account, l.JobId, l.OrderLineId,
                     l.SourceLineId, l.SourceOpeningId, customsValue = im?.CustomsValue, importRate = im?.ImportRate, importTax = im?.ImportTax ?? 0,
                     exciseRate = im?.ExciseRate ?? st?.ExciseRate ?? mx?.Rate, exciseTax = im?.ExciseTax ?? st?.Excise ?? mx?.Excise ?? 0, envTax = im?.EnvTax ?? 0,

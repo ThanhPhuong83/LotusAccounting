@@ -63,6 +63,8 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'cash/loan-schedule': (s) => <CalendarClock size={s} />,
   'cash/bank-reconcile': (s) => <Scale size={s} />,
   'cash/payment-orders': (s) => <FileCode2 size={s} />,
+  'sales/promotions': (s) => <BadgePercent size={s} />,
+  'sales/promotion-sales': (s) => <BarChart3 size={s} />,
   'cash/voucher-import': (s) => <FileSpreadsheet size={s} />,
   'sales/excel-import': (s) => <FileSpreadsheet size={s} />,
   'purchase/excel-import': (s) => <FileSpreadsheet size={s} />,

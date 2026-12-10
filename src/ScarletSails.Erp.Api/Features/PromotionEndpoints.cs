@@ -1,0 +1,130 @@
+using System.Data;
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record PromoLineInput(int ItemId, decimal Quantity, decimal UnitPrice);
+public sealed record PromoApplyInput(int? PartnerId, DateTime Date, List<PromoLineInput>? Lines);
+
+/// <summary>Chương trình khuyến mại (C6): danh mục, áp vào hoá đơn bán (gợi ý chiết khấu / hàng tặng), báo cáo doanh số theo chương trình.</summary>
+public static class PromotionEndpoints
+{
+    internal static readonly CrudSpec Spec = new("/promotions", "promotions", "chương trình khuyến mại",
+        [
+            new("code", "Mã chương trình", Required: true, MaxLength: 30),
+            new("name", "Tên chương trình", Required: true, MaxLength: 200),
+            new("valid_from", "Từ ngày", FieldType.Date, Required: true),
+            new("valid_to", "Đến ngày", FieldType.Date, Required: true),
+            new("partner_group_id", "Nhóm khách", FieldType.Int),
+            new("item_id", "Mặt hàng mua", FieldType.Int),
+            new("item_group_id", "Nhóm hàng mua", FieldType.Int),
+            new("min_qty", "Số lượng mua tối thiểu", FieldType.Decimal),
+            new("min_amount", "Tiền hàng tối thiểu", FieldType.Decimal),
+            new("kind", "Loại ưu đãi", Required: true, MaxLength: 10),
+            new("discount_rate", "Chiết khấu (%)", FieldType.Decimal),
+            new("discount_amount", "Số tiền giảm", FieldType.Decimal),
+            new("gift_item_id", "Hàng tặng", FieldType.Int),
+            new("gift_qty", "Số lượng tặng", FieldType.Decimal),
+            new("per_qty", "Mua mỗi (số lượng)", FieldType.Decimal),
+            new("note", "Ghi chú", MaxLength: 1000),
+            new("is_active", "Đang áp dụng", FieldType.Bool),
+        ],
+        """
+        select p.id, p.code, p.name, p.valid_from, p.valid_to, p.partner_group_id, pg.name as partner_group_name, p.item_id, i.code as item_code,
+               p.item_group_id, ig.name as item_group_name, p.min_qty, p.min_amount, p.kind, p.discount_rate, p.discount_amount, p.gift_item_id,
+               gi.code as gift_item_code, gi.name as gift_item_name, p.gift_qty, p.per_qty, p.note, p.is_active
+        from promotions p left join partner_groups pg on pg.id = p.partner_group_id left join items i on i.id = p.item_id
+        left join item_groups ig on ig.id = p.item_group_id left join items gi on gi.id = p.gift_item_id
+        where p.company_id = @company_id order by p.valid_from desc, p.code
+        """, Validate);
+
+    private static async Task Validate(IDbConnection conn, int companyId, Dictionary<string, object?> v)
+    {
+        if (v["valid_to"] is DateTime to && v["valid_from"] is DateTime from && to < from) throw new ErpException("Đến ngày phải sau hoặc bằng từ ngày.");
+        v["min_qty"] ??= 0m;
+        v["min_amount"] ??= 0m;
+        if ((decimal)v["min_qty"]! < 0 || (decimal)v["min_amount"]! < 0) throw new ErpException("Điều kiện tối thiểu không được âm.");
+        var kind = ((string)v["kind"]!).Trim();
+        v["kind"] = kind;
+        if (PromotionRules.Problem(kind, v["discount_rate"] as decimal?, v["discount_amount"] as decimal?, v["gift_item_id"] as int?, v["gift_qty"] as decimal?,
+                v["per_qty"] as decimal?, v["item_id"] as int?, v["item_group_id"] as int?) is string p)
+            throw new ErpException(p);
+        // Chỉ giữ thông số của loại ưu đãi đã chọn.
+        if (kind != "percent") v["discount_rate"] = null;
+        if (kind != "amount") v["discount_amount"] = null;
+        if (kind != "gift") { v["gift_item_id"] = null; v["gift_qty"] = null; v["per_qty"] = null; }
+        foreach (var (key, table) in new[] { ("partner_group_id", "partner_groups"), ("item_id", "items"), ("item_group_id", "item_groups"), ("gift_item_id", "items") })
+            if (v[key] is int id && !await conn.ExecuteScalarAsync<bool>($"select exists(select 1 from {table} where id = @id and company_id = @companyId)", new { id, companyId }))
+                throw new ErpException("Nhóm khách / mặt hàng / nhóm hàng không thuộc đơn vị đang làm việc.");
+        if (v["gift_item_id"] is int gid && await conn.ExecuteScalarAsync<string>("select item_type from items where id = @gid", new { gid }) == "service")
+            throw new ErpException("Hàng tặng phải là hàng có tồn kho (không phải dịch vụ).");
+    }
+
+    private sealed record PromoRow(int Id, string Code, string Name, string Kind, int? ItemId, int? ItemGroupId, decimal MinQty, decimal MinAmount,
+        decimal? DiscountRate, decimal? DiscountAmount, int? GiftItemId, decimal? GiftQty, decimal? PerQty);
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("").RequireAuthorization().CompanyScope();
+        SimpleCrud.Map(g, Spec, Perm.CatView, Perm.CatEdit);
+
+        // Áp khuyến mại cho các dòng hàng của hoá đơn bán (VND): chiết khấu theo dòng + hàng tặng — màn chứng từ điền vào dòng, người dùng vẫn sửa được.
+        g.MapPost("/promotions/apply", async (HttpContext ctx, Db db, PromoApplyInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            var input = (i.Lines ?? []).ToList();
+            await using var conn = await db.OpenAsync();
+            var groupId = i.PartnerId is int pid
+                ? await conn.ExecuteScalarAsync<int?>("select group_id from partners where id = @pid and company_id = @companyId", new { pid, companyId }) : null;
+            var promos = (await conn.QueryAsync<PromoRow>("""
+                select id as "Id", code as "Code", name as "Name", kind as "Kind", item_id as "ItemId", item_group_id as "ItemGroupId", min_qty as "MinQty",
+                       min_amount as "MinAmount", discount_rate as "DiscountRate", discount_amount as "DiscountAmount", gift_item_id as "GiftItemId",
+                       gift_qty as "GiftQty", per_qty as "PerQty"
+                from promotions where company_id = @companyId and is_active and @d::date between valid_from and valid_to
+                  and (partner_group_id is null or partner_group_id = @groupId)
+                """, new { companyId, d = i.Date.Date, groupId })).ToList();
+            var ids = input.Select(l => l.ItemId).Distinct().ToArray();
+            var groups = (await conn.QueryAsync<(int Id, int? Group)>("select id, group_id from items where company_id = @companyId and id = any(@ids)",
+                new { companyId, ids })).ToDictionary(x => x.Id, x => x.Group);
+            var r = PromotionRules.Apply(promos.Select(p => new PromotionRules.Promo(p.Id, p.Code, p.Name, p.Kind, p.ItemId, p.ItemGroupId, p.MinQty, p.MinAmount,
+                    p.DiscountRate, p.DiscountAmount, p.GiftItemId, p.GiftQty, p.PerQty)),
+                input.Select((l, k) => new PromotionRules.Line(k, l.ItemId, groups.GetValueOrDefault(l.ItemId), l.Quantity, l.UnitPrice)).ToList());
+            var giftIds = r.Gifts.Select(x => x.ItemId).Distinct().ToArray();
+            var giftItems = (await conn.QueryAsync<(int Id, string Code, string Name, string Unit)>("select id, code, name, unit from items where id = any(@giftIds)",
+                new { giftIds })).ToDictionary(x => x.Id);
+            return Results.Ok(new
+            {
+                discounts = r.Discounts.Select(d => new { index = d.Index, promotion_id = d.PromotionId, discount_rate = d.Rate, discount_amount = d.Amount }),
+                gifts = r.Gifts.Select(x => new
+                {
+                    promotion_id = x.PromotionId, item_id = x.ItemId, item_code = giftItems.GetValueOrDefault(x.ItemId).Code,
+                    item_name = giftItems.GetValueOrDefault(x.ItemId).Name, quantity = x.Quantity,
+                }),
+                applied = r.Applied.Select(a => new { promotion_id = a.PromotionId, code = a.Code, name = a.Name, kind = a.Kind, value = a.Value, gift_qty = a.GiftQty }),
+                available = promos.Count,
+            });
+        }).RequirePerm(Perm.VoucherView);
+
+        // Doanh số theo chương trình khuyến mại (hoá đơn bán đã ghi sổ trừ hàng bán trả lại theo dòng gốc không tính).
+        g.MapGet("/reports/promotion-sales", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select p.id, p.code, p.name, p.kind, p.valid_from, p.valid_to,
+                       count(distinct v.id) as invoices,
+                       coalesce(sum(t.amount) filter (where t.unit_price > 0), 0) as goods,
+                       coalesce(sum(t.discount_amount) filter (where t.unit_price > 0), 0) as discount,
+                       coalesce(sum(t.quantity) filter (where t.unit_price = 0), 0) as gift_qty,
+                       coalesce(sum(t.cost_amount) filter (where t.unit_price = 0), 0) as gift_cost
+                from promotions p
+                left join trade_lines t on t.promotion_id = p.id
+                left join vouchers v on v.id = t.voucher_id and v.voucher_type = 'HD' and v.status = 'posted' and v.posting_date between @from::date and @to::date
+                where p.company_id = @companyId and (v.id is not null or (p.valid_from <= @to::date and p.valid_to >= @from::date))
+                  and (t.id is null or v.id is not null)
+                group by p.id order by p.valid_from desc, p.code
+                """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date }));
+        }).RequirePerm(Perm.ReportView);
+    }
+}

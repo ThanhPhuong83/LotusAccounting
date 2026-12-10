@@ -1,0 +1,59 @@
+using ScarletSails.Erp.Api.Domain;
+using Xunit;
+using static ScarletSails.Erp.Api.Domain.PromotionRules;
+
+namespace ScarletSails.Erp.Tests;
+
+public class PromotionTests
+{
+    private static Promo Pct(int id, decimal rate, int? item = null, int? group = null, decimal minQty = 0, decimal minAmount = 0)
+        => new(id, $"P{id}", $"Giam {rate}%", "percent", item, group, minQty, minAmount, rate, null, null, null, null);
+    private static Promo Amt(int id, decimal amount, decimal minAmount = 0) => new(id, $"A{id}", "Giam tien", "amount", null, null, 0, minAmount, null, amount, null, null, null);
+    private static Promo GiftP(int id, int item, decimal qty, decimal? per, int? buyItem = null, decimal minQty = 0)
+        => new(id, $"G{id}", "Tang hang", "gift", buyItem, null, minQty, 0, null, null, item, qty, per);
+
+    private static readonly Line[] Lines = [new(0, 1, 10, 10, 100_000), new(1, 2, 20, 5, 200_000), new(2, 3, 10, 1, 0)];   // dòng 2 giá 0: không xét
+
+    [Fact]
+    public void Percent_applies_to_lines_in_scope_when_minimum_met()
+    {
+        var r = Apply([Pct(1, 10, group: 10, minQty: 10)], Lines);
+        Assert.Equal([new LineDiscount(0, 1, 10, null)], r.Discounts);
+        Assert.Equal(100_000, Assert.Single(r.Applied).Value);
+        Assert.Empty(Apply([Pct(1, 10, group: 10, minQty: 11)], Lines).Discounts);   // chưa đủ 11
+    }
+
+    [Fact]
+    public void Better_discount_wins_and_lines_are_not_stacked()
+    {
+        // 5% mọi hàng = 100.000; 10% nhóm 10 = 100.000 trên dòng 0; giảm 150.000 cho hoá đơn ≥ 1.500.000 → lợi nhất, lấy hết các dòng.
+        var r = Apply([Pct(1, 5), Pct(2, 10, group: 10), Amt(3, 150_000, minAmount: 1_500_000)], Lines);
+        Assert.Equal([3], r.Applied.Select(a => a.PromotionId));
+        Assert.Equal(150_000, r.Discounts.Sum(d => d.Amount));
+        Assert.Equal(75_000, r.Discounts.Single(d => d.Index == 0).Amount);   // chia theo tiền hàng 1.000.000 / 2.000.000
+        // Không có chương trình giảm tiền: 10% nhóm 10 (dòng 0, 100.000) và 5% còn lại cho dòng 1 (50.000).
+        var r2 = Apply([Pct(1, 5), Pct(2, 10, group: 10)], Lines);
+        Assert.Equal([new LineDiscount(0, 2, 10, null), new LineDiscount(1, 1, 5, null)], r2.Discounts.OrderBy(d => d.Index));
+    }
+
+    [Fact]
+    public void Gift_per_quantity_stacks_with_discount()
+    {
+        var r = Apply([Pct(1, 5), GiftP(9, 3, 1, per: 4, buyItem: 1)], Lines);   // mua 10 hộp mặt hàng 1, mỗi 4 tặng 1 → 2
+        Assert.Equal(new Gift(9, 3, 2), Assert.Single(r.Gifts));
+        Assert.Equal(2, r.Discounts.Count);
+        Assert.Equal(new Gift(9, 3, 1), Assert.Single(Apply([GiftP(9, 3, 1, per: null, minQty: 5)], Lines).Gifts));   // tặng một lần
+        Assert.Empty(Apply([GiftP(9, 3, 1, per: 20, buyItem: 1)], Lines).Gifts);
+    }
+
+    [Theory]
+    [InlineData("percent", 0.0, null, null, null, null, "Chiết khấu")]
+    [InlineData("amount", null, 100.5, null, null, null, "số lẻ")]
+    [InlineData("gift", null, null, null, 1.0, null, "hàng tặng")]
+    [InlineData("other", null, null, null, null, null, "Loại ưu đãi")]
+    public void Invalid_setups(string kind, double? rate, double? amount, int? gift, double? giftQty, double? per, string msg)
+        => Assert.Contains(msg, Problem(kind, (decimal?)rate, (decimal?)amount, gift, (decimal?)giftQty, (decimal?)per, null, null));
+
+    [Fact]
+    public void Item_and_group_scope_are_exclusive() => Assert.NotNull(Problem("percent", 5, null, null, null, null, 1, 2));
+}

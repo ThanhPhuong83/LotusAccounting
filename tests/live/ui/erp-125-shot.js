@@ -1,4 +1,4 @@
-// Ảnh + kiểm tra màn Tồn kho theo lô, hạn dùng (C5) và form mặt hàng có ô Theo dõi hạn dùng trên đơn vị 1 (chỉ đọc)
+// Ảnh + kiểm tra màn Tồn kho theo lô, hạn dùng (C5) trên đơn vị 1 (chỉ đọc)
 // — không lỗi trang / API. Tham số: <tên ảnh>.
 const { chromium } = require('playwright');
 (async () => {
