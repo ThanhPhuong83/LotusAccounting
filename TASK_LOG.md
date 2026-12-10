@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — XML tờ khai 01/TTĐB (+ 01-1/TTĐB) và 01/TAIN (A3 còn)
+- `Domain/TaxDeclarationXml.cs`: `Excise` (bảng hàng hoá: tên, ĐVT, sản lượng, doanh số, giá tính thuế, thuế suất, được khấu trừ, phải nộp + tổng; phụ lục
+  nguyên liệu), `Resource` (loại tài nguyên, ĐVT, sản lượng, giá tính thuế, thuế suất, thuế + tổng), đầu hồ sơ như 01/GTGT, chỉ một tháng; mã tờ khai / phiên bản
+  ở hằng số (CHƯA đối chiếu XSD).
+- `TaxOtherEndpoints`: `GET /tax/excise/xml`; bảng nguyên liệu thành kiểu `ExciseMaterial` (JSON không đổi). `ResourceTaxEndpoints`: `GET /resource-tax/{id}/xml`.
+  Web: nút Xuất XML màn Thuế TTĐB, menu chuột phải màn Thuế tài nguyên.
+- Kiểm thử: `dotnet test` 544/544 (+2 `TaxDeclarationXmlTests`); `npx tsc -b` sạch; live `tests/live/t092.py` (XML tháng 3: thiếu MST / không trọn tháng → 400,
+  dòng / tổng / phụ lục khớp màn hình) và `tests/live/t077.py` (XML 01/TAIN khớp tờ khai) đạt. Đã dọn.
+
 ## 2026-12-10 — Claude — Hợp nhất: lãi nội bộ tồn kho / tài sản, đầu tư – vốn góp, dòng tiền nội bộ (ERP-MENU-GL còn)
 - `Domain/Consolidation.cs`: `UnrealizedInventory` (tồn từ nội bộ = min(tồn, đã mua) × đơn giá mua bình quân × tỷ lệ lãi gộp người bán theo mã hàng, không có: cả
   cặp; chỉ lãi), `UnrealizedAssets`, `EliminateInvestments` (251 / 411 phần khớp, vốn góp theo đối tượng hoặc tối đa tổng 4111), `EliminateTrades(..., margin)`

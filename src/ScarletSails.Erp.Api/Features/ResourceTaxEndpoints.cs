@@ -49,6 +49,26 @@ public static class ResourceTaxEndpoints
             return Results.Ok(new { header = h, lines });
         }).RequirePerm(Perm.VoucherView);
 
+        // Tệp XML tờ khai 01/TAIN của tờ khai đã lưu (CHƯA đối chiếu XSD chính thức — xem TaxDeclarationXml).
+        g.MapGet("/{id:int}/xml", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var start = await conn.ExecuteScalarAsync<DateTime?>(
+                "select period_start::timestamp from resource_tax_returns where id = @id and company_id = @companyId", new { id, companyId })
+                ?? throw new ErpException("Không tìm thấy tờ khai.", 404);
+            var rows = (await conn.QueryAsync<ResourceReturnRow>("""
+                select resource as "Resource", unit as "Unit", quantity as "Quantity", price as "Price", rate as "Rate", tax as "Tax"
+                from resource_tax_lines where return_id = @id order by line_no
+                """, new { id })).ToList();
+            var c = await conn.QuerySingleAsync<(string? Name, string? Address, string? TaxCode)>(
+                "select name, address, tax_code from companies where id = @companyId", new { companyId });
+            var end = start.AddMonths(1).AddDays(-1);
+            var xml = TaxDeclarationXml.Resource(new VatTaxpayer(c.TaxCode ?? "", c.Name ?? "", c.Address), start, end, rows, DateTime.Now);
+            return Results.File(System.Text.Encoding.UTF8.GetBytes(xml), "application/xml",
+                $"01TAIN-{c.TaxCode?.Trim()}-T{start:MM}-{start:yyyy}.xml");
+        }).RequirePerm(Perm.VoucherView);
+
         g.MapPost("", async (HttpContext ctx, Db db, VoucherService vouchers, ResourceTaxInput i) =>
             Results.Ok(await SaveAsync(ctx, db, vouchers, null, i))).RequirePerm(Perm.VoucherPost);
         g.MapPut("/{id:int}", async (HttpContext ctx, Db db, VoucherService vouchers, int id, ResourceTaxInput i) =>

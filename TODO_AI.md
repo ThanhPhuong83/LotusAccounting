@@ -36,7 +36,8 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
   - A3 còn: ~~dùng định mức HIỆN TẠI (đổi định mức thì số các tháng trước tính lại khác — bút toán đã lập báo lệch)~~ (xong 10/12, 085 — định mức theo
     thời kỳ "Áp dụng từ"; kế hoạch NVL, so sánh NVL thực tế, lắp ráp vẫn dùng định mức đang dùng); nguyên liệu dùng tính theo hàng BÁN
     (không theo phiếu xuất sản xuất); nhập khẩu theo dòng mua (không theo tờ khai riêng); xem nhiều tháng thì tỷ lệ hàng chịu thuế tính chung cả khoảng;
-    ~~phiếu trả lại người bán không theo dòng gốc không bớt TTĐB~~ (xong 10/12 — bớt theo bình quân các lần nhập còn lại); chưa có XML 01/TTĐB + phụ lục 01-1/TTĐB.
+    ~~phiếu trả lại người bán không theo dòng gốc không bớt TTĐB~~ (xong 10/12 — bớt theo bình quân các lần nhập còn lại); ~~chưa có XML 01/TTĐB + phụ lục 01-1/TTĐB~~
+    (10/12 — tệp XML theo cấu trúc hồ sơ khai thuế điện tử, CHƯA đối chiếu XSD: mã tờ khai / tên thẻ dòng bảng cần sửa theo lược đồ chính thức).
   - A1 còn: ~~đánh dấu "cần tính lại" cả khi chứng từ khác loại tiền~~ (xong 10/12, 082 — chỉ khi có chứng từ cùng loại tiền về sau); ~~vẫn một ngày cho cả đơn vị~~
     (xong 10/12, 083 — dấu riêng từng loại tiền, tính lại riêng một loại tiền); không theo tài khoản (cùng loại tiền khác TK vẫn đánh dấu — xem trước không đổi gì thì tự xoá dấu); bút toán huỷ đã sửa tay phải kiểm tra tay.
 - [x] ERP-CAMT053 (C2, 09/12/2026): sao kê XML ISO 20022 camt.053 (+ camt.052 / camt.054) ở Đối chiếu ngân hàng. ~~Còn: tệp camt nén ZIP~~ (xong 10/12). ~~Còn: giao dịch
@@ -122,7 +123,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-TAX-PAYMENTS (08/12/2026): nộp thuế & tiền chậm nộp GTGT / TNDN / TNCN + lập chứng từ nộp. 09/12 đã tách hạn phần chênh lệch quyết toán TNDN
   (061, hạn 31/3). Còn: tiền chậm nộp do tạm nộp < 80% (chờ người dùng chốt quy tắc 80% / 75%). 08/12 đã có ghi nhận + nộp tiền chậm nộp (811 / 3339). 09/12 thêm hàng nhập khẩu (058: thuế NK, TTĐB, BVMT,
   GTGT hàng NK; loại nộp thuế mới). 09/12 thêm TTĐB đầu ra + thuế xuất khẩu khi bán (059, màn Thuế TTĐB). 09/12 thêm thuế tài nguyên (060, tờ khai tháng → PK
-  Nợ chi phí / Có 3336), lịch nộp thuế bỏ môn bài từ 2026. 09/12 khấu trừ TTĐB nguyên liệu tự tính (074, A3). Còn: XML 01/TTĐB, 01/TAIN.
+  Nợ chi phí / Có 3336), lịch nộp thuế bỏ môn bài từ 2026. 09/12 khấu trừ TTĐB nguyên liệu tự tính (074, A3). ~~Còn: XML 01/TTĐB, 01/TAIN~~ (10/12 — chưa đối chiếu XSD chính thức, như 01/GTGT).
 - [x] ERP-LOAN-SCHEDULE (08/12/2026): lịch trả nợ khế ước, trích lãi vay cuối tháng (LV), trả nợ vay (036); kỳ trả nợ đã vào Dự báo dòng tiền.
   08/12 thêm lịch theo ngân hàng nhập tay / dán Excel (040). 09/12 thêm lãi quá hạn (062) và khế ước ngoại tệ. 09/12 thêm lãi chậm trả trên tiền lãi (075, A4). ~~Còn: đánh giá tỷ giá TK 341 tách theo từng khế ước~~ — xong 10/12: TG tách 341 / 335 theo khế ước (số dư đầu kỳ chia theo dư nợ khai trên khế ước), báo cáo tiền vay / lịch trả nợ có giá trị ghi sổ + chênh lệch chưa đánh giá.
 - [x] ERP-BANK-RECON (08/12/2026): đối chiếu ngân hàng theo sao kê Excel (043) — tự khớp, khớp tay, lập BC / BN, bảng đối chiếu số dư.

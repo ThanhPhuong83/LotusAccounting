@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Xuất XML tờ khai 01/TTĐB và 01/TAIN
+- **Thuế TTĐB**: nút **Xuất XML** (một tháng) — tờ khai 01/TTĐB kèm phụ lục 01-1/TTĐB (nguyên liệu được khấu trừ).
+- **Thuế tài nguyên**: chuột phải tờ khai tháng → **Xuất XML tờ khai 01/TAIN**.
+- Như tệp XML 01/GTGT: theo cấu trúc hồ sơ khai thuế điện tử nhưng chưa đối chiếu lược đồ chính thức — thử nhập vào phần mềm kê khai trước khi nộp.
+
 ## 2026-12-10 — Báo cáo tổng hợp nhiều đơn vị: loại trừ thêm lãi nội bộ, đầu tư – vốn góp, dòng tiền nội bộ
 - **BCTC tổng hợp nhiều đơn vị → Loại trừ giao dịch nội bộ** thêm:
   - lãi nội bộ chưa thực hiện trong **hàng tồn kho** (hàng mua của đơn vị trong nhóm còn tồn × tỷ lệ lãi gộp bên bán): B01 giảm hàng tồn kho và LNST,

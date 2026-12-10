@@ -22,7 +22,11 @@ public static class TaxOtherEndpoints
     internal sealed record ExciseItem(int ItemId, string ItemCode, string ItemName, string Unit, decimal? Rate, decimal Quantity, decimal Sales, decimal Taxable,
         decimal Excise, decimal Deductible, decimal Payable);
 
-    private sealed record ExciseData(List<ExciseLine> Lines, List<ExciseItem> Items, List<object> Materials, decimal TotalExcise, decimal TotalDeductible,
+    /// <summary>Dòng bảng nguyên liệu được khấu trừ (màn TTĐB, phụ lục 01-1/TTĐB).</summary>
+    internal sealed record ExciseMaterial(string ItemCode, string ItemName, string Unit, string Products, decimal PaidQty, decimal PaidExcise, decimal UsedQty,
+        decimal TaxedQty, decimal CoveredQty, decimal Deductible, decimal UnitExcise, decimal RemainingQty, decimal RemainingExcise, decimal ShortfallQty);
+
+    private sealed record ExciseData(List<ExciseLine> Lines, List<ExciseItem> Items, List<ExciseMaterial> Materials, decimal TotalExcise, decimal TotalDeductible,
         List<string> Warnings);
 
     private sealed record DeductionRow(int Id, DateTime PeriodStart, decimal Amount, string Account, long? VoucherId, string? VoucherNo);
@@ -86,6 +90,24 @@ public static class TaxOtherEndpoints
                        + "đã trả khi mua trực tiếp của cơ sở sản xuất (ghi ở hoá đơn mua) của nguyên liệu tương ứng với hàng bán ra: số hàng bán × định mức nguyên liệu "
                        + "(gồm hao hụt), lấy theo nhập trước xuất trước; tồn đầu kỳ, nguyên liệu mua không có TTĐB không được khấu trừ. Thuế xuất khẩu khai trên tờ khai hải quan.",
             });
+        });
+
+        // Tệp XML tờ khai 01/TTĐB + phụ lục 01-1/TTĐB của một tháng (CHƯA đối chiếu XSD chính thức — xem TaxDeclarationXml).
+        t.MapGet("/excise/xml", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
+        {
+            var period = TaxDeclarationXml.MonthOf(from.Date, to.Date);
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var d = await ExciseAsync(conn, null, companyId, from.Date, to.Date);
+            if (d.Items.Count == 0) throw new ErpException($"Tháng {period} không có hàng hoá chịu thuế TTĐB bán ra.");
+            var c = await conn.QuerySingleAsync<(string? Name, string? Address, string? TaxCode)>(
+                "select name, address, tax_code from companies where id = @companyId", new { companyId });
+            var xml = TaxDeclarationXml.Excise(new VatTaxpayer(c.TaxCode ?? "", c.Name ?? "", c.Address), from.Date, to.Date,
+                d.Items.Select(i => new ExciseReturnRow(i.ItemName, i.Unit, i.Quantity, i.Sales, i.Taxable, i.Rate, i.Deductible, i.Payable)).ToList(),
+                d.Materials.Where(m => m.Deductible != 0 || m.UsedQty != 0)
+                    .Select(m => new ExciseMaterialRow(m.ItemName, m.Unit, m.Products, m.PaidQty, m.PaidExcise, m.UsedQty, m.Deductible)).ToList(),
+                DateTime.Now);
+            return Results.File(System.Text.Encoding.UTF8.GetBytes(xml), "application/xml", $"01TTDB-{c.TaxCode?.Trim()}-T{period.Replace('/', '-')}.xml");
         });
 
         // Bút toán khấu trừ của tháng: Nợ 3332 / Có TK giá vốn (mặc định 632), ngày cuối tháng — lập lại thay phiếu cũ; số khấu trừ 0 thì gỡ phiếu.
@@ -229,14 +251,10 @@ public static class TaxOtherEndpoints
             }
         }
         var codes = mats.ToDictionary(m => m.Id);
-        var materials = ded.Materials.Select(m => (object)new
-        {
-            item_code = codes[m.MaterialId].Code, item_name = codes[m.MaterialId].Name, unit = codes[m.MaterialId].Unit,
-            products = string.Join(", ", productsOf.GetValueOrDefault(m.MaterialId) ?? []),
-            paid_qty = m.PaidQty, paid_excise = m.PaidExcise, used_qty = m.UsedQty, taxed_qty = m.TaxedQty, covered_qty = m.CoveredQty,
-            deductible = m.Deductible, unit_excise = m.TaxedQty > 0 && m.CoveredQty > 0 ? decimal.Round(m.Deductible / Math.Min(m.TaxedQty, m.CoveredQty), 2) : 0,
-            remaining_qty = m.RemainingQty, remaining_excise = m.RemainingExcise, shortfall_qty = m.Shortfall,
-        }).ToList();
+        var materials = ded.Materials.Select(m => new ExciseMaterial(codes[m.MaterialId].Code, codes[m.MaterialId].Name, codes[m.MaterialId].Unit,
+            string.Join(", ", productsOf.GetValueOrDefault(m.MaterialId) ?? []), m.PaidQty, m.PaidExcise, m.UsedQty, m.TaxedQty, m.CoveredQty, m.Deductible,
+            m.TaxedQty > 0 && m.CoveredQty > 0 ? decimal.Round(m.Deductible / Math.Min(m.TaxedQty, m.CoveredQty), 2) : 0,
+            m.RemainingQty, m.RemainingExcise, m.Shortfall)).ToList();
         foreach (var m in ded.Materials.Where(m => m.Shortfall > 0))
             warnings.Add($"Nguyên liệu {codes[m.MaterialId].Code}: dùng theo định mức {m.CoveredQty + m.Shortfall:#,0.###} nhưng chỉ có {m.CoveredQty:#,0.###} "
                          + "trong số đã nhập — phần thiếu không được khấu trừ (kiểm tra hoá đơn mua / tồn đầu kỳ / định mức).");

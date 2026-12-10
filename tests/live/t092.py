@@ -250,6 +250,27 @@ if step == "run":
     check(call("GET", f"/boms?productId={sp}")[0]["valid_from"].startswith("2026-06-01") and len(call("GET", f"/boms/{sp}/history")) == 1
           and f(excise("2026-05-01", "2026-05-31")["total_deductible"]) == 1000000 and f(excise("2026-06-01", "2026-06-30")["materials"][0]["used_qty"]) == 7.5,
           "sửa định mức đang dùng: giữ từ 01/06, tháng 6 theo số mới 7,5 lít, tháng 5 không đổi")
+
+    # Tệp XML 01/TTĐB + phụ lục 01-1/TTĐB tháng 3 (chưa đối chiếu XSD chính thức).
+    e = call("GET", "/tax/excise/xml?from=2026-03-01&to=2026-03-31", expect=400)
+    check("mã số thuế" in e["message"], f"chưa có mã số thuế: không xuất ({e['message']})")
+    sql(f"update companies set tax_code = '0101092092' where id = {cid}")
+    call("GET", "/tax/excise/xml?from=2026-03-01&to=2026-04-30", expect=400)
+    import xml.etree.ElementTree as ET
+    req = urllib.request.Request(B + "/tax/excise/xml?from=2026-03-01&to=2026-03-31", headers=H)
+    with urllib.request.urlopen(req) as r:
+        disp, body = r.headers.get("Content-Disposition", ""), r.read()
+    ns = {"t": "http://kekhaithue.gdt.gov.vn/TKhaiThue"}
+    root = ET.fromstring(body)
+    e3 = excise("2026-03-01", "2026-03-31")
+    rows = root.findall(".//t:ChiTietHHDVu", ns)
+    tot = root.find(".//t:CTieuTKhaiChinh/t:tongCong", ns)
+    mats = root.findall(".//t:ChiTietNLieu", ns)
+    print("   XML:", disp, len(rows), "dòng,", len(mats), "nguyên liệu, phải nộp", tot.find("t:ct9", ns).text)
+    check("01TTDB-0101092092-T03-2026.xml" in disp and root.find(".//t:mst", ns).text == "0101092092" and root.find(".//t:kyKKhai", ns).text == "03/2026"
+          and len(rows) == len(e3["items"]) and int(tot.find("t:ct9", ns).text) == round(f(e3["total_payable"]))
+          and int(tot.find("t:ct8", ns).text) == round(f(e3["total_deductible"])) and len(mats) == 1 and mats[0].find("t:ct2", ns).text == "Con thuc pham",
+          "XML 01/TTĐB tháng 3: đầu hồ sơ, dòng hàng, tổng phải nộp / khấu trừ khớp màn hình, phụ lục nguyên liệu")
     print("XONG")
 
 elif step == "clean":

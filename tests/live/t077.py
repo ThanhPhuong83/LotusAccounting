@@ -119,6 +119,17 @@ if step == "run":
     lst = call("GET", "/resource-tax?year=2026")
     check(len(lst) == 1 and lst[0]["total_tax"] == 22_549_000 and lst[0]["line_count"] == 2 and lst[0]["resources"] == "Đá xây dựng, Nước mặt", "danh sách năm 2026")
     d = call("GET", f"/resource-tax/{rid}")
+    # Tệp XML 01/TAIN (chưa đối chiếu XSD chính thức): cần mã số thuế đơn vị.
+    call("GET", f"/resource-tax/{rid}/xml", expect=400)
+    sql(f"update companies set tax_code = '0101077077' where id = {cid}")
+    import xml.etree.ElementTree as ET
+    with urllib.request.urlopen(urllib.request.Request(B + f"/resource-tax/{rid}/xml", headers=H)) as rr:
+        root = ET.fromstring(rr.read())
+    ns = {"t": "http://kekhaithue.gdt.gov.vn/TKhaiThue"}
+    xr = root.findall(".//t:ChiTietTaiNguyen", ns)
+    print("   XML 01/TAIN:", [(x.find("t:ct2", ns).text, x.find("t:ct7", ns).text) for x in xr], root.find(".//t:tongCong/t:ct7", ns).text)
+    check(len(xr) == len(d["lines"]) and root.find(".//t:kyKKhai", ns).text == "03/2026"
+          and int(root.find(".//t:tongCong/t:ct7", ns).text) == round(sum(float(l["tax"]) for l in d["lines"])), "XML 01/TAIN: dòng tài nguyên + tổng thuế khớp tờ khai")
     check(d["header"]["description"] == "Thue tai nguyen T3 (dieu chinh)" and float(d["lines"][1]["tax"]) == 40_000, "chi tiết tờ khai")
 
     s = call("GET", "/tax/payment-status?asOf=2026-04-30")

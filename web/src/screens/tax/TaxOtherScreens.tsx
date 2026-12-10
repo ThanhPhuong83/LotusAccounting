@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, FilePlus2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, Download, FilePlus2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
-import { del, errorText, get, post, put } from '../../lib/api';
+import { del, download, errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { can } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
@@ -113,7 +113,14 @@ export function ExciseScreen() {
     { key: 'export', title: 'Thuế xuất khẩu', type: 'money', width: 120, total: true },
   ], []);
   return (
-    <ReportFrame screenKey="tax/excise" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}>
+    <ReportFrame screenKey="tax/excise" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
+      actions={
+        <button className="btn" disabled={!data?.month || !data.items.length}
+          title="Tệp XML tờ khai 01/TTĐB + phụ lục 01-1/TTĐB (chỉ cho đúng một tháng) — chưa đối chiếu lược đồ chính thức, thử nhập vào phần mềm kê khai trước khi nộp"
+          onClick={() => download(`/tax/excise/xml?from=${params.from}&to=${params.to}`, `01TTDB_${params.from}_${params.to}.xml`).catch((e) => toast(errorText(e), 'error'))}>
+          <Download size={14} /> Xuất XML
+        </button>
+      }>
       {/* Cuộn cả vùng báo cáo: tờ khai + bảng nguyên liệu + bảng kê không bị ép mất dòng trên màn nhỏ. */}
       <div className="split-fill" style={{ overflow: 'auto', gap: 8 }}>
       <div className="report-head">
@@ -256,6 +263,9 @@ export function ResourceTaxScreen() {
           rowMenu={(r) => [
             { label: 'Sửa tờ khai', icon: <Pencil size={14} />, onClick: () => setEdit(r.id), disabled: !canPost },
             { label: 'Xoá tờ khai', icon: <Trash2 size={14} />, onClick: () => remove(r), disabled: !canPost },
+            'sep',
+            { label: 'Xuất XML tờ khai 01/TAIN', icon: <Download size={14} />,
+              onClick: () => download(`/resource-tax/${r.id}/xml`, `01TAIN_${r.period_start.slice(0, 7)}.xml`).catch((e) => toast(errorText(e), 'error')) },
           ]}
           exportName={`Thue tai nguyen ${year}`} emptyText="Chưa có tờ khai thuế tài nguyên trong năm" />
       </div>
