@@ -132,6 +132,15 @@ export function VoucherEditor(props: {
   useEffect(() => {
     get<typeof loans>('/loans').then(setLoans, () => setLoans([]));
   }, []);
+  // Khoản mục phí (quản trị phí): hiện ô chọn ở dòng có TK chi phí (6xx, 8xx) hoặc dòng đã có khoản mục.
+  const [expenseItems, setExpenseItems] = useState<{ id: number; code: string; name: string; is_active: boolean }[]>([]);
+  useEffect(() => {
+    get<typeof expenseItems>('/expense-items').then(setExpenseItems, () => setExpenseItems([]));
+  }, []);
+  const expenseOpts = useMemo<ComboOption[]>(() => expenseItems.filter((e) => e.is_active).map((e) => ({ value: String(e.id), code: e.code, label: e.name })), [expenseItems]);
+  const expenseOf = (l: VoucherLine) => expenseOpts.length > 0 && (!!l.expense_item_id
+    || [def.side === 'debit' ? head.header_account || def.defaultAccount : l.debit_account, def.side === 'credit' ? head.header_account || def.defaultAccount : l.credit_account]
+      .some((a) => !!a && /^[68]/.test(a)));
   const loanOpts = useMemo<ComboOption[]>(() => loans.filter((l) => l.is_active).map((l) => ({ value: String(l.id), code: l.code, label: [l.code, l.contract_no, l.lender_name].filter(Boolean).join(' · ') })), [loans]);
   const loanOf = (l: VoucherLine) =>
     isLoanLine(def.side === 'debit' ? head.header_account || def.defaultAccount : l.debit_account, def.side === 'credit' ? head.header_account || def.defaultAccount : l.credit_account);
@@ -210,6 +219,7 @@ export function VoucherEditor(props: {
         partner_id: l.partner_id,
         job_id: l.job_id,
         loan_id: loanOf(l) ? l.loan_id ?? null : null,
+        expense_item_id: l.expense_item_id ?? null,
         ...(vatOf(l) ? { vat_rate: l.vat_rate ?? null, vat_base: l.vat_base ?? null, ...invoicePayload(l) } : {}),
       })),
     };
@@ -410,6 +420,11 @@ export function VoucherEditor(props: {
                 </td>
                 <td>
                   <Combo value={l.job_id ? String(l.job_id) : null} options={jobOpts} onChange={(v) => setLine(i, { job_id: v ? Number(v) : null })} allowClear dropdownWidth={360} />
+                  {expenseOf(l) && (
+                    <div className="loan-inline">
+                      <Combo value={l.expense_item_id ? String(l.expense_item_id) : null} options={expenseOpts} placeholder="Khoản mục phí" onChange={(v) => setLine(i, { expense_item_id: v ? Number(v) : null })} allowClear dropdownWidth={360} />
+                    </div>
+                  )}
                   {loanOf(l) && (
                     <div className="loan-inline">
                       <Combo value={l.loan_id ? String(l.loan_id) : null} options={loanOpts} placeholder="Khế ước vay" onChange={(v) => setLine(i, { loan_id: v ? Number(v) : null })} allowClear dropdownWidth={360} />

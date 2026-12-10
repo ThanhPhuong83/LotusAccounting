@@ -479,6 +479,8 @@
   conc_seq đầu tháng, cuối tháng cập nhật trạng thái như trên với `DirtyAfterRecalc(dirty, m, monthEnd)`. Tỷ giá ghi sổ vẫn một giao dịch (AcquireAsync).
 - Trạng thái nghiệp vụ cuối kỳ dạng có kiểu: `PeriodEndService.JobStatesAsync`.
 - Hạn dùng theo lô (090): chỉ mặt hàng đích danh (`items.track_expiry` ⇒ cost_method = specific); `TradeEndpoints.LotsAsync` xếp FEFO — mọi chỗ tự chọn lô (nhập Excel, lắp ráp) theo hạn dùng; TL là lô mới mang hạn của lô đã bán.
+- Nhập Excel: dòng ví dụ của tệp mẫu dựng THEO VỊ TRÍ cột — cột mới luôn thêm CUỐI danh sách Columns (chèn giữa làm lệch ví dụ; t057 / t074 kiểm).
+- Khoản mục phí (096) đi theo dòng chứng từ như vụ việc: voucher_lines → ledger_entries (WriteLedger), bút toán huỷ chép lại.
 - Lệnh chi (089): EndToEndId = số chứng từ (ổn định qua các lần xuất); khớp sao kê dùng `bank_statement_lines.client_reference` (camt EndToEndId) ∪ reference.
 - TNDN tạm nộp tối thiểu: `CompanySettings.CitPrepayMinPercent` (087, mặc định 80) — dùng ở theo dõi nộp thuế (tách phần thiếu của quyết toán năm, hạn 30/01) và 03/TNDN (H, I).
 

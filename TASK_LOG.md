@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Quản trị phí: khoản mục phí
+- 096: `expense_items` (cây, chặn vòng), `voucher_lines.expense_item_id`, `ledger_entries.expense_item_id` (WriteLedger chép từ dòng). `VoucherLineInput` /
+  `NormalizedLine.ExpenseItemId`; kiểm thuộc đơn vị; bút toán huỷ giữ khoản mục; nhập Excel chứng từ cột "Mã khoản mục phí" (cột cuối).
+  `ExpenseItemEndpoints`: danh mục (SimpleCrud) + /reports/expense-items (phát sinh Nợ − Có TK 6, 8 theo khoản mục × tháng, cha cộng con, chưa gắn).
+- Web: Tổng hợp › Khoản mục phí, Chi phí theo khoản mục phí; dòng chứng từ thu / chi / phiếu kế toán có ô Khoản mục phí ở dòng TK chi phí (6xx / 8xx).
+- Sửa kèm (commit riêng): tệp mẫu nhập hoá đơn / phiếu kho Excel lệch cột từ C5 (chèn cột giữa) → cột mới xuống cuối; t074 kiểm dòng ví dụ đúng cột.
+  Nhập chứng từ thu / chi: cột Mã khoản mục phí đặt cuối từ đầu (t057 bắt được lần chèn giữa).
+- Kiểm thử: t131 (mới); hồi quy t057, t082, t084, t085, t090, t101, t107, t112, t062, t074, t108, t124, t125; ui/erp-131-shot.js; `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Sổ chữ T của một tài khoản
 - Rà menu theo ảnh tham khảo (người dùng muốn đủ chức năng trước khi thử toàn bộ / đưa lên): thiếu sổ chữ T, quản trị phí (khoản mục phí), ngân sách cấp
   đơn vị, mẫu in song ngữ / 2 liên; lưu mẫu điều kiện lọc đã có; tờ khai TNCN 05/KK, 05/QTT thuộc HRM (thu nhập theo người lao động).

@@ -50,7 +50,8 @@ public sealed record VoucherLineInput(
     string? DebitAccount, string? CreditAccount, decimal Amount, string? Description, int? PartnerId, int? JobId,
     decimal? VatRate = null, decimal? VatBase = null, bool CreditJobSplit = false, int? CreditJobId = null, int? LoanId = null,
     decimal? AmountVnd = null, bool FxAdjust = false, string? FxContra = null,
-    string? InvoiceSeries = null, string? InvoiceNo = null, DateTime? InvoiceDate = null, string? InvoicePartnerName = null, string? InvoiceTaxCode = null);
+    string? InvoiceSeries = null, string? InvoiceNo = null, DateTime? InvoiceDate = null, string? InvoicePartnerName = null, string? InvoiceTaxCode = null,
+    int? ExpenseItemId = null);
 
 /// <summary>Hoá đơn riêng của dòng thuế GTGT ghi tay (đã chuẩn hoá).</summary>
 public sealed record LineInvoice(string? Series, string? No, DateTime? Date, string? PartnerName, string? TaxCode);
@@ -60,7 +61,7 @@ public sealed record NormalizedLine(
     int LineNo, string DebitAccount, string CreditAccount, decimal Amount, decimal AmountVnd,
     string? Description, int? PartnerId, int? JobId, decimal? VatRate = null, decimal? VatBaseVnd = null,
     bool CreditJobSplit = false, int? CreditJobId = null, int? LoanId = null, bool FxAdjust = false, string? FxContra = null,
-    decimal? FxBaseVnd = null, LineInvoice? Invoice = null);
+    decimal? FxBaseVnd = null, LineInvoice? Invoice = null, int? ExpenseItemId = null);
 
 public static class VoucherRules
 {
@@ -121,7 +122,7 @@ public static class VoucherRules
             result.Add(new NormalizedLine(row, debit, credit, l.Amount, vnd,
                 string.IsNullOrWhiteSpace(l.Description) ? null : l.Description.Trim(), partner, l.JobId, vatRate, vatBase,
                 l.CreditJobSplit, l.CreditJobSplit ? l.CreditJobId : null, LoanOf(row, debit, credit, l.LoanId), l.FxAdjust, l.FxAdjust ? l.FxContra : null,
-                Invoice: InvoiceOf(row, debit, credit, l)));
+                Invoice: InvoiceOf(row, debit, credit, l), ExpenseItemId: l.ExpenseItemId));
         }
         return result;
     }

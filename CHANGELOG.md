@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Quản trị phí theo khoản mục phí
+- Danh mục **Khoản mục phí** (nhiều cấp); chọn khoản mục phí ở dòng chi phí của phiếu thu / chi / phiếu kế toán (và nhập Excel); báo cáo **Chi phí theo
+  khoản mục phí** theo từng tháng.
+- Sửa tệp mẫu nhập hoá đơn / phiếu kho từ Excel bị lệch cột.
+
 ## 2026-12-10 — Sổ chữ T
 - **Sổ chữ T của một tài khoản**: số dư đầu, phát sinh Nợ / Có theo tài khoản đối ứng, số dư cuối; mở nhanh từ bảng cân đối phát sinh.
 

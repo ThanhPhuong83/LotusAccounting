@@ -35,6 +35,7 @@ public static class VoucherImportEndpoints
         new("rate", "Tỷ giá", Hint: "bắt buộc khi loại tiền khác VND"),
         new("vat_rate", "Thuế suất GTGT", Hint: "chỉ ở dòng thuế Nợ 133 / Có 3331: 0, 5, 8, 10", Aliases: ["Thuế suất"]),
         new("vat_base", "Giá trị chưa thuế", Hint: "dòng thuế: giá trị hàng hoá, dịch vụ chưa thuế để lên bảng kê"),
+        new("expense_item", "Mã khoản mục phí", Hint: "quản trị phí — danh mục Khoản mục phí", Aliases: ["Khoản mục phí", "Mã phí"]),
     ];
 
     private static Dictionary<string, string[]> Headers() => Columns.ToDictionary(c => c.Key, c => (string[])[c.Title, c.Key, .. c.Aliases ?? []]);
@@ -70,6 +71,8 @@ public static class VoucherImportEndpoints
                 "select code, id, name from partners where company_id = @companyId", new { companyId }, tx))
                 .ToDictionary(x => x.Code.Trim(), x => (x.Id, x.Name), StringComparer.OrdinalIgnoreCase);
             var jobs = (await conn.QueryAsync<(string Code, int Id)>("select code, id from jobs where company_id = @companyId", new { companyId }, tx))
+                .ToDictionary(x => x.Code.Trim(), x => x.Id, StringComparer.OrdinalIgnoreCase);
+            var expenseItems = (await conn.QueryAsync<(string Code, int Id)>("select code, id from expense_items where company_id = @companyId", new { companyId }, tx))
                 .ToDictionary(x => x.Code.Trim(), x => x.Id, StringComparer.OrdinalIgnoreCase);
             var banks = (await conn.QueryAsync<(int Id, string Code, string AccountNo, string Gl)>(
                 "select id, code, account_no, gl_account from bank_accounts where company_id = @companyId and is_active", new { companyId }, tx)).ToList();
@@ -116,6 +119,11 @@ public static class VoucherImportEndpoints
                         if (string.IsNullOrWhiteSpace(code)) return null;
                         return jobs.TryGetValue(code.Trim(), out var id) ? id : throw new ErpException($"Dòng {rowNo}: không có vụ việc mã \"{code}\".");
                     }
+                    int? ExpenseItem(string? code, int rowNo)
+                    {
+                        if (string.IsNullOrWhiteSpace(code)) return null;
+                        return expenseItems.TryGetValue(code.Trim(), out var id) ? id : throw new ErpException($"Dòng {rowNo}: không có khoản mục phí mã \"{code}\".");
+                    }
 
                     var headerPartnerCode = grp.Rows.Select(r => r.PartnerCode).FirstOrDefault(p => !string.IsNullOrWhiteSpace(p));
                     var headerPartner = Partner(headerPartnerCode, f.RowNo);
@@ -126,7 +134,7 @@ public static class VoucherImportEndpoints
 
                     var lines = grp.Rows.Select(r => new VoucherLineInput(
                         grp.Type is "PT" or "BC" ? null : r.Debit?.Trim(), grp.Type is "PC" or "BN" ? null : r.Credit?.Trim(), r.Amount, r.Description,
-                        Partner(r.PartnerCode, r.RowNo), Job(r.JobCode, r.RowNo), r.VatRate, r.VatBase)).ToList();
+                        Partner(r.PartnerCode, r.RowNo), Job(r.JobCode, r.RowNo), r.VatRate, r.VatBase, ExpenseItemId: ExpenseItem(r.ExpenseItemCode, r.RowNo))).ToList();
                     var currency = string.IsNullOrWhiteSpace(f.Currency) ? "VND" : f.Currency.Trim().ToUpperInvariant();
                     if (currency != "VND" && f.Rate is null) { items.Add(Fail($"Dòng {f.RowNo}: loại tiền {currency} cần tỷ giá.")); continue; }
 
@@ -190,7 +198,7 @@ public static class VoucherImportEndpoints
         return new VoucherImport.Row(rowNo, type, Text(c, "no"), date.Date, ImportRules.Date(c.GetValueOrDefault("posting_date"), "Ngày hạch toán")?.Date,
             Text(c, "partner"), Text(c, "contact"), Text(c, "description"), Text(c, "debit"), Text(c, "credit"), amount, Text(c, "bank"), Text(c, "job"),
             Text(c, "currency"), ImportRules.Number(c.GetValueOrDefault("rate"), "Tỷ giá"), ImportRules.Number(c.GetValueOrDefault("vat_rate")?.Text.TrimEnd('%'), "Thuế suất"),
-            ImportRules.Number(c.GetValueOrDefault("vat_base"), "Giá trị chưa thuế"));
+            ImportRules.Number(c.GetValueOrDefault("vat_base"), "Giá trị chưa thuế"), Text(c, "expense_item"));
     }
 
     /// <summary>Lỗi lưu chứng từ ghi "Dòng N" theo thứ tự trong chứng từ → đổi thành số dòng Excel.</summary>

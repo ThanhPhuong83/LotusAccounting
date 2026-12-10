@@ -82,6 +82,7 @@ public static class VoucherEndpoints
                 select l.id, l.line_no, l.debit_account, da.name as debit_account_name, l.credit_account, ca.name as credit_account_name,
                        l.amount, l.amount_vnd, l.description, l.partner_id, p.code as partner_code, p.name as partner_name,
                        l.job_id, j.code as job_code, j.name as job_name, l.vat_rate, l.loan_id, lc.code as loan_code, l.fx_adjust,
+                       l.expense_item_id, (select ei.code from expense_items ei where ei.id = l.expense_item_id) as expense_item_code,
                        l.invoice_series, l.invoice_no, l.invoice_date::timestamp as invoice_date, l.invoice_partner_name, l.invoice_tax_code,
                        case when v.exchange_rate > 0 and v.currency <> 'VND' then round(l.vat_base / v.exchange_rate, 2) else l.vat_base end as vat_base
                 from voucher_lines l

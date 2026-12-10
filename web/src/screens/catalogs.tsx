@@ -714,3 +714,30 @@ export const consolidationLinkCatalog: CatalogSpec = {
     { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
   ],
 };
+
+/** Quản trị phí: khoản mục phí (cây — khoản mục cha gom báo cáo), chọn ở dòng chứng từ có TK chi phí. */
+export const expenseItemCatalog: CatalogSpec = {
+  key: 'expense-items',
+  title: 'Khoản mục phí',
+  endpoint: '/expense-items',
+  editPerm: 'cat.edit',
+  defaults: { is_active: true },
+  dialogWidth: 620,
+  columns: [
+    { key: 'code', title: 'Mã', width: 110 },
+    { key: 'name', title: 'Tên khoản mục phí', width: 300 },
+    { key: 'parent_code', title: 'Khoản mục cha', width: 120 },
+    { key: 'used', title: 'Số dòng chứng từ', type: 'number', decimals: 0, width: 120 },
+    { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
+  ],
+  fields: [
+    { key: 'code', label: 'Mã khoản mục phí', required: true },
+    { key: 'name', label: 'Tên khoản mục phí', required: true, span: 2 },
+    {
+      key: 'parent_id', label: 'Khoản mục cha (trống = cấp cao nhất)', type: 'select',
+      options: async () => (await get<{ id: number; code: string; name: string }[]>('/expense-items')).map((e) => ({ value: String(e.id), code: e.code, label: e.name })),
+    },
+    { key: 'is_active', label: 'Đang dùng', type: 'bool' },
+    { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
+  ],
+};

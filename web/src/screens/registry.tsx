@@ -8,7 +8,8 @@ import { TodoScreen } from './TodoPanel';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog } from './catalogs';
+import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog } from './catalogs';
+import { ExpenseItemReportScreen } from './reports/ExpenseItemReportScreen';
 import { PromotionSalesScreen } from './trade/PromotionSalesScreen';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
 import { ActivityScreen, CrmOverviewScreen, PipelineScreen } from './crm/CrmScreens';
@@ -122,6 +123,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'gl/general-journal', title: 'Sổ nhật ký chung', module: 'gl', group: 'Sổ sách', perm: 'report.view', render: () => <JournalScreen /> },
   { key: 'gl/account-ledger', title: 'Sổ chi tiết tài khoản', module: 'gl', group: 'Sổ sách', perm: 'report.view', keywords: 'so cai chu t', render: () => <LedgerScreen screenKey="gl/account-ledger" defaultAccount="1111" /> },
   { key: 'gl/register', title: 'Bảng kê chứng từ', module: 'gl', group: 'Lọc tìm số liệu', perm: 'report.view', keywords: 'loc tim so lieu', render: () => <RegisterScreen /> },
+  { key: 'gl/expense-items', title: 'Khoản mục phí', module: 'gl', group: 'Danh mục', perm: 'cat.view', keywords: 'quan tri phi khoan muc chi phi ma phi', render: () => <CatalogScreen spec={expenseItemCatalog} /> },
+  { key: 'gl/expense-report', title: 'Chi phí theo khoản mục phí', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'quan tri phi khoan muc chi phi theo thang', render: () => <ExpenseItemReportScreen /> },
   { key: 'gl/t-account', title: 'Sổ chữ T của một tài khoản', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'chu t tong hop doi ung tai khoan no co', render: () => <TAccountScreen /> },
   { key: 'gl/trial-balance', title: 'Bảng cân đối phát sinh các tài khoản', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'cdps can doi so phat sinh', render: () => <TrialBalanceScreen /> },
   { key: 'gl/accounts', title: 'Hệ thống tài khoản', module: 'gl', group: 'Danh mục', perm: 'cat.view', keywords: 'danh muc tai khoan', render: () => <AccountsScreen /> },
@@ -325,7 +328,7 @@ export const SCREENS: ScreenDef[] = [
 export const SUBGROUP: Record<string, string> = {
   'gl/summary-partner': 'Tổng hợp phát sinh', 'gl/summary-job': 'Tổng hợp phát sinh', 'gl/summary-sub': 'Tổng hợp phát sinh',
   'gl/contra-summary': 'Tổng hợp phát sinh', 'gl/account-balances': 'Số dư, bảng kê', 'gl/register': 'Số dư, bảng kê',
-  'gl/trial-balance': 'Số liệu tổng hợp', 'gl/t-account': 'Số liệu tổng hợp', 'gl/fs-combined': 'Số liệu tổng hợp', 'gl/consolidation-links': 'Số liệu tổng hợp',
+  'gl/trial-balance': 'Số liệu tổng hợp', 'gl/t-account': 'Số liệu tổng hợp', 'gl/expense-report': 'Quản trị phí', 'gl/expense-items': 'Quản trị phí', 'gl/fs-combined': 'Số liệu tổng hợp', 'gl/consolidation-links': 'Số liệu tổng hợp',
   'gl/fs-b01': 'Bộ báo cáo tài chính', 'gl/fs-b02': 'Bộ báo cáo tài chính', 'gl/fs-b03': 'Bộ báo cáo tài chính',
   'gl/fs-b03i': 'Bộ báo cáo tài chính', 'gl/fs-b09': 'Bộ báo cáo tài chính',
   'gl/pl-by-job': 'Phân tích', 'gl/ratios': 'Phân tích',
