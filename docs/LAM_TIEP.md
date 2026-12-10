@@ -97,7 +97,7 @@ Lưu ý:
 
 ## 5. Trạng thái (10/12/2026)
 
-- Nhánh `erp-dot1-4`, commit cuối: danh sách chứng từ phân trang phía máy chủ (xem `git log -1`). Test 550.
+- Nhánh `erp-dot1-4`, commit cuối: tính lại giá xuất nhanh hơn (xem `git log -1`). Test 550.
   Migration đã có tới **086** (kế tiếp 087).
 - Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác
   (nhập khẩu, TTĐB / xuất khẩu, tài nguyên, tách hạn quyết toán TNDN); khế ước lãi quá hạn + ngoại tệ; báo cáo quản trị tự thiết kế;

@@ -207,3 +207,18 @@ và API cùng máy). Mỗi người dùng giả lập một luồng bấm liên 
 Danh sách một loại chứng từ (vd hoá đơn bán cả năm 74.862 chứng từ) trước bị cắt 10.000 dòng. Nay lấy từng trang; lật trang không lọc / sắp xếp đếm,
 cộng tổng và cắt trang bằng SQL (erp_load, nén): HĐ cả năm trang đầu 106 ms (5,5 KB), trang 500: 348 ms; có lọc (đọc cả tập, lọc như lưới) 625 ms;
 phiếu thu cả năm trang đầu 30 ms. Kiểu cũ (10.000 dòng): 223 ms / 509 KB.
+
+## Tính lại giá xuất nhanh hơn (10/12/2026)
+
+Tháng 12/2025 của erp_load (6.480 chứng từ xuất / nhập lại). Mỗi chứng từ trước ghi lại toàn bộ (xoá + ghi kho, bút toán, sổ cái) dù giá vốn không đổi, và
+hỏi CSDL ~15 lượt (cách tính theo kho, tuỳ chọn, số lẻ loại tiền, mặt hàng, kiểm khoá phiên tính… mỗi chứng từ một lần). Nay: tham số đọc một lần cho cả
+phiên; tính trong điểm lưu (savepoint), mọi giá trị ghi vào dòng hàng không đổi thì quay về điểm lưu, bỏ qua ghi lại (chứng từ ngoại tệ khi dùng tỷ giá ghi
+sổ luôn ghi lại).
+
+| Tháng 12 | Trước | Sau |
+|---|---:|---:|
+| Tính lại khi không có gì đổi | 42 s | 22 s |
+| Sau một hoá đơn mua lùi ngày 01/12 (40 mặt hàng) | 44 s | 33 s |
+
+Đối chiếu kết quả: mã băm sổ cái + kho + giá vốn từ 01/11 giống hệt giữa bản cũ và bản mới ở cả hai trường hợp (không đổi; sau hoá đơn lùi ngày — bản cũ
+tính lại cùng dữ liệu). Cả năm ước ~4–6 phút (trước ~8 phút).

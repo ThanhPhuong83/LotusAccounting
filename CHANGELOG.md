@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Tính lại giá xuất kho nhanh hơn
+- **Tính giá xuất kho** (tính lại) nhanh khoảng gấp đôi khi phần lớn chứng từ không đổi giá vốn: chứng từ có giá vốn giữ nguyên không bị ghi lại sổ cái /
+  kho. Kết quả tính đối chiếu giống hệt cách cũ.
+
 ## 2026-12-10 — Danh sách chứng từ không còn giới hạn 10.000 dòng
 - Danh sách **chứng từ tiền, tổng hợp, mua bán, kho** lấy từng trang từ máy chủ: xem được hết chứng từ cả năm (trước cắt ở 10.000 dòng), mở nhanh hơn.
   Lọc, sắp xếp, dòng tổng, xuất Excel như trước; sau khi lưu / sửa chứng từ vẫn ở trang đang xem và chọn đúng chứng từ; mở chứng từ từ màn khác tự sang

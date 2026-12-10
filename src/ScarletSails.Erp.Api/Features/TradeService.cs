@@ -189,6 +189,10 @@ public sealed class TradeService(Db db)
         int months = 0, vouchers = 0;
         var items = new HashSet<int>();
         var perWh = await CostByWarehouse(conn, tx, companyId);
+        // Tham số không đổi trong phiên tính (cách tính theo kho, tỷ giá ghi sổ, số lẻ loại tiền, mặt hàng) — đọc một lần thay vì mỗi chứng từ.
+        var cache = new RecalcCache(perWh, (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).FxRateMode,
+            (await conn.QueryAsync<(string Code, int Decimals)>("select trim(code), decimals from currencies", transaction: tx)).ToDictionary(x => x.Code, x => x.Decimals),
+            await LoadAllItems(conn, tx, companyId));
         for (var m = first; m <= last; m = m.AddMonths(1))
         {
             var monthEnd = m.AddMonths(1).AddDays(-1);
@@ -204,7 +208,7 @@ public sealed class TradeService(Db db)
                 """, new { companyId, m, monthEnd }, tx)).ToList();
             foreach (var vid in cps)
             {
-                await RebuildAsync(conn, tx, companyId, userId, vid, true, null, recalc: true);
+                await RebuildAsync(conn, tx, companyId, userId, vid, true, null, recalc: true, cache: cache);
                 vouchers++;
             }
 
@@ -235,7 +239,7 @@ public sealed class TradeService(Db db)
                     """, new { companyId, m, monthEnd }, tx)).ToList();
                 foreach (var vid in ids)
                 {
-                    var touched = await RebuildAsync(conn, tx, companyId, userId, vid, true, avg, recalc: true);
+                    var touched = await RebuildAsync(conn, tx, companyId, userId, vid, true, avg, recalc: true, cache: cache);
                     foreach (var i in touched) items.Add(i);
                     if (pass == 0) vouchers++;
                 }
@@ -531,13 +535,13 @@ public sealed class TradeService(Db db)
     /// </summary>
     private static async Task<HashSet<int>> RebuildAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId,
         long voucherId, bool post, IReadOnlyDictionary<(int Item, int Wh), decimal>? fixedAvg, IEnumerable<(int, int)>? replacedPairs = null,
-        bool recalc = false)
+        bool recalc = false, RecalcCache? cache = null)
     {
-        var perWh = await CostByWarehouse(conn, tx, companyId);
+        var perWh = cache?.PerWarehouse ?? await CostByWarehouse(conn, tx, companyId);
         // Khoá tính giá: (mặt hàng, kho) khi tính theo từng kho, (mặt hàng, 0) khi tính chung toàn đơn vị.
         (int, int) K(int item, int? wh) => (item, perWh ? wh ?? 0 : 0);
         int? QWh(int? wh) => perWh ? wh : null;
-        var h = await LoadHeader(conn, tx, companyId, voucherId);
+        var h = await LoadHeader(conn, tx, companyId, voucherId, failFast: cache is null);
         var def = TradeTypes.Get(h.VoucherType);
         var rows = (await conn.QueryAsync<StoredLine>("""
             select id as "Id", line_no as "LineNo", item_id as "ItemId", warehouse_id as "WarehouseId", to_warehouse_id as "ToWarehouseId",
@@ -548,8 +552,11 @@ public sealed class TradeService(Db db)
                    excise_tax as "ExciseTax", env_tax as "EnvTax", import_vat as "ImportVat", export_rate as "ExportRate", export_tax as "ExportTax"
             from trade_lines where voucher_id = @voucherId order by line_no
             """, new { voucherId }, tx)).ToList();
-        var items = await LoadItems(conn, tx, companyId, rows.Select(r => r.ItemId));
-        var decimals = await conn.ExecuteScalarAsync<int>("select decimals from currencies where code = @c", new { c = h.Currency }, tx);
+        var items = cache is not null && rows.All(r => cache.Items.ContainsKey(r.ItemId))
+            ? rows.Select(r => r.ItemId).Distinct().ToDictionary(i => i, i => cache.Items[i])
+            : await LoadItems(conn, tx, companyId, rows.Select(r => r.ItemId));
+        var decimals = cache?.Decimals.GetValueOrDefault(h.Currency.Trim()) is int cd && cache.Decimals.ContainsKey(h.Currency.Trim())
+            ? cd : await conn.ExecuteScalarAsync<int>("select decimals from currencies where code = @c", new { c = h.Currency }, tx);
         var lines = rows.Select(r => TradeRules.ComputeLine(def, r.LineNo,
             new TradeLineInput(r.ItemId, r.WarehouseId, r.ToWarehouseId, r.Description, r.Quantity, r.UnitPrice,
                 r.DiscountRate, r.DiscountRate > 0 ? null : r.DiscountAmount, r.VatRate, r.Account, r.JobId, r.OrderLineId,
@@ -599,8 +606,24 @@ public sealed class TradeService(Db db)
             for (var i = 0; i < lines.Count; i++) lines[i].ExpensedCost = expensed.Sum(r => r[i]);
         }
 
+        // Tính lại giá xuất: giá trị đang lưu của từng dòng + điểm lưu — tính xong mà mọi giá trị ghi vào dòng không đổi thì quay về điểm lưu, bỏ qua
+        // ghi lại kho / bút toán / sổ cái (kiểm thử tải: phần lớn chứng từ của lần tính lại không đổi). Chứng từ ngoại tệ khi dùng tỷ giá ghi sổ luôn ghi
+        // lại (bút toán còn phụ thuộc số dư ngoại tệ trước nó).
+        Dictionary<long, LineSnapshot>? before = null;
+        if (recalc && (h.Currency == "VND" || (cache?.FxRateMode ?? (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).FxRateMode) != "book"))
+        {
+            before = (await conn.QueryAsync<LineSnapshot>("""
+                select id as "Id", amount as "Amount", discount_amount as "DiscountAmount", vat_amount as "VatAmount", unit_cost as "UnitCost",
+                       cost_amount as "CostAmount", account as "Account", net_vnd as "NetVnd", vat_vnd as "VatVnd", extra_cost as "ExtraCost",
+                       sold_qty as "SoldQty", expensed_cost as "ExpensedCost", returned_qty as "ReturnedQty"
+                from trade_lines where voucher_id = @voucherId
+                """, new { voucherId }, tx)).ToDictionary(x => x.Id);
+            await tx.SaveAsync("recalc_line");
+        }
+
         // Xoá phần sinh tự động cũ trước khi tính giá vốn (để không tự đếm chính mình).
-        var oldPairs = (await StockPairs(conn, tx, voucherId)).Concat(replacedPairs ?? []).ToList();
+        // Cặp (mặt hàng, kho) cũ chỉ cần để kiểm tồn âm khi lưu (tính lại không đổi số lượng — không kiểm).
+        var oldPairs = recalc ? [] : (await StockPairs(conn, tx, voucherId)).Concat(replacedPairs ?? []).ToList();
         await conn.ExecuteAsync("delete from stock_entries where voucher_id = @voucherId", new { voucherId }, tx);
         await conn.ExecuteAsync("delete from ledger_entries where voucher_id = @voucherId", new { voucherId }, tx);
         await conn.ExecuteAsync("delete from voucher_lines where voucher_id = @voucherId", new { voucherId }, tx);
@@ -716,6 +739,17 @@ public sealed class TradeService(Db db)
             }
         }
 
+        if (before is not null)
+        {
+            var same = lines.Zip(rows).All(x => before.TryGetValue(x.Second.Id, out var o) && o.Matches(x.First));
+            if (same)
+            {
+                await tx.RollbackAsync("recalc_line");   // trả lại kho / bút toán / sổ cái đã xoá — giữ nguyên như đang có
+                return costItems;
+            }
+            await tx.ReleaseAsync("recalc_line");
+        }
+
         foreach (var (l, r) in lines.Zip(rows))
         {
             await conn.ExecuteAsync("""
@@ -812,6 +846,15 @@ public sealed class TradeService(Db db)
             where id = @voucherId
             """, new { goods, disc, vat, cost, total, totalVnd, post, userId, voucherId }, tx);
         return costItems;
+    }
+
+    /// <summary>Giá trị đang lưu của một dòng hàng — so với kết quả tính lại (giống hệt thì không ghi lại chứng từ).</summary>
+    private sealed record LineSnapshot(long Id, decimal? Amount, decimal? DiscountAmount, decimal? VatAmount, decimal? UnitCost, decimal? CostAmount, string? Account,
+        decimal? NetVnd, decimal? VatVnd, decimal? ExtraCost, decimal? SoldQty, decimal? ExpensedCost, decimal? ReturnedQty)
+    {
+        public bool Matches(TradeLine l) => Amount == l.Amount && DiscountAmount == l.DiscountAmount && VatAmount == l.VatAmount && UnitCost == l.UnitCost
+            && CostAmount == l.CostAmount && Account == l.Account && NetVnd == l.NetVnd && VatVnd == l.VatVnd && ExtraCost == l.ExtraCost
+            && SoldQty == l.SoldQty && ExpensedCost == l.ExpensedCost && ReturnedQty == l.ReturnedQty;
     }
 
     // ------------------------------------------------------------------ dòng nguồn, lô, nhập trước xuất trước
@@ -1253,6 +1296,18 @@ public sealed class TradeService(Db db)
         }
     }
 
+    /// <summary>Tham số đọc một lần cho cả phiên tính lại giá xuất.</summary>
+    private sealed record RecalcCache(bool PerWarehouse, string FxRateMode, Dictionary<string, int> Decimals, Dictionary<int, ItemInfo> Items);
+
+    private static async Task<Dictionary<int, ItemInfo>> LoadAllItems(IDbConnection conn, IDbTransaction tx, int companyId)
+        => (await conn.QueryAsync<ItemInfo>("""
+            select id as "Id", code as "Code", name as "Name", unit as "Unit", item_type as "ItemType",
+                   inventory_account as "InventoryAccount", revenue_account as "RevenueAccount", cogs_account as "CogsAccount",
+                   expense_account as "ExpenseAccount", purchase_price as "PurchasePrice", is_active as "IsActive",
+                   cost_method as "CostMethod", excise_rate as "ExciseRate"
+            from items where company_id = @companyId
+            """, new { companyId }, tx)).ToDictionary(r => r.Id);
+
     internal static async Task<Dictionary<int, ItemInfo>> LoadItems(IDbConnection conn, IDbTransaction? tx, int companyId, IEnumerable<int> ids)
     {
         var arr = ids.Distinct().ToArray();
@@ -1289,9 +1344,10 @@ public sealed class TradeService(Db db)
     private sealed record TradeHeader(long Id, string VoucherType, string VoucherNo, DateTime PostingDate, int? PartnerId, string? HeaderAccount,
         string Currency, decimal ExchangeRate, string? CostMethod, bool IsImport);
 
-    private static async Task<TradeHeader> LoadHeader(IDbConnection conn, IDbTransaction tx, int companyId, long id)
+    private static async Task<TradeHeader> LoadHeader(IDbConnection conn, IDbTransaction tx, int companyId, long id, bool failFast = true)
     {
-        await RecalcLock.FailFastWhileRecalcAsync(conn, tx, companyId);
+        // Chính phiên tính lại ghi lại chứng từ: không cần kiểm (RunningAsync bỏ khoá của chính phiên — chỉ tốn một lượt hỏi CSDL).
+        if (failFast) await RecalcLock.FailFastWhileRecalcAsync(conn, tx, companyId);
         var h = await conn.QuerySingleOrDefaultAsync<TradeHeader>("""
             select id as "Id", voucher_type as "VoucherType", voucher_no as "VoucherNo", posting_date::timestamp as "PostingDate",
                    partner_id as "PartnerId", header_account as "HeaderAccount", currency as "Currency", exchange_rate as "ExchangeRate",

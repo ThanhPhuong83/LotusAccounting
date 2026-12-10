@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Tính lại giá xuất: bỏ qua chứng từ không đổi + đọc tham số một lần (B1 còn)
+- `TradeService.RebuildAsync` (recalc): chụp giá trị dòng hàng (`LineSnapshot`), savepoint trước khi xoá phần sinh tự động; tính xong mọi giá trị ghi vào dòng
+  (tiền hàng, chiết khấu, thuế, đơn giá / giá vốn, TK, VND, chi phí phân bổ, số đã xuất / trả lại / chi phí vào giá vốn) giống hệt → rollback savepoint, bỏ
+  qua ghi lại; chứng từ ngoại tệ khi dùng tỷ giá ghi sổ luôn ghi lại. `RecalcCache` (cách tính theo kho, chế độ tỷ giá, số lẻ loại tiền, mọi mặt hàng) đọc một
+  lần ở `RecalcCostAsync`; `LoadHeader(failFast: false)` khi tính lại (bỏ lượt kiểm khoá); không đọc cặp kho cũ khi tính lại.
+- Đối chiếu erp_load tháng 12/2025 (script tạm: bản cũ / mới build riêng, mã băm sổ cái + kho + giá vốn từ 01/11): không đổi A = B; thêm hoá đơn mua lùi ngày
+  01/12 (40 mặt hàng): bản mới = bản cũ; xoá hoá đơn thử → về A. Thời gian 42 → 22 s (không đổi), 44 → 33 s (có đổi). docs/KIEM_THU_TAI.md.
+- Kiểm thử: `dotnet test` 550/550; hồi quy t009, t010, t013, t058, t072, t084, t087, t091, t097, t115 đạt (t009_old gọi cổng 5191 cũ — không dùng).
+
 ## 2026-12-10 — Claude — Danh sách chứng từ phân trang phía máy chủ
 - `GridQuery`: `DictColumns` (dòng Dapper động: tiền / ngày / số / nhãn), `VoucherStatus`, `Apply(..., focus)` + `GridPage.Page`.
 - `VoucherEndpoints` / `TradeEndpoints` GET "" : có page → đường nhanh SQL (không lọc / sắp xếp / focus: count + sum tiền + offset / limit) hoặc đọc cả tập
