@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Đọc PDF hoá đơn dạng hình vẽ
+- Nhập gói hoá đơn mua / sao kê PDF: PDF **không có lớp chữ và không có ảnh quét** (chữ đã đổi thành hình vẽ) nay cũng nhận dạng được chữ để ghép
+  hoá đơn (máy chủ có cài nhận dạng chữ).
+
 ## 2026-12-10 — Tệp đính kèm lưu trên kho S3
 - Ngoài CSDL / thư mục, máy chủ có thể lưu tệp đính kèm lên **kho đối tượng S3 hoặc tương thích S3** (MinIO, Wasabi, R2...). Tệp cũ chuyển lên bằng nút
   ở màn **Dung lượng tệp đính kèm**.

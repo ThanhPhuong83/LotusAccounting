@@ -17,6 +17,7 @@
     <PackageReference Include="PDFsharp-MigraDoc" Version="[6.2.4]" />
     <!-- PdfPig (Apache 2.0): chỉ ĐỌC chữ trong PDF (ghép bản thể hiện hoá đơn với XML trong gói hoá đơn mua). Cùng phiên bản với dự án test. -->
     <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="PDFtoImage" Version="6.0.0" />
     <PackageReference Include="SharpCompress" Version="0.50.12" />
   </ItemGroup>
   <ItemGroup>

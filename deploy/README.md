@@ -29,6 +29,8 @@ thường tiếng Việt đúng. CSDL theo locale mặc định của máy (en_U
 Tesseract: có `tesseract` trên PATH (kèm gói tiếng Việt) thì nhập gói hoá đơn mua tự nhận dạng chữ PDF ảnh quét (không có lớp chữ) để ghép với XML —
 kiểm `tesseract --list-langs` có `vie`. Không cài thì bỏ qua (PDF ảnh quét để người dùng tự chọn hoá đơn). Cấu hình khác trong erp.env: `Ocr__Tesseract`
 (đường dẫn), `Ocr__Tessdata` (thư mục *.traineddata), `Ocr__Languages` (mặc định `vie+eng`), `Ocr__Enabled=false` để tắt.
+PDF không có ảnh quét lẫn lớp chữ (chữ đổi thành hình vẽ) được dựng trang thành ảnh bằng PDFium — thư viện đi kèm gói (libpdfium.so, libSkiaSharp.so trong
+thư mục api), không cần cài thêm.
 
 ## 3. Cài lần đầu
 

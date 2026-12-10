@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Nhận dạng chữ trang PDF vector (không có ảnh quét)
+- `OcrService.PageImages`: ảnh quét chỉ lấy thẳng khi phủ ≥ 50% trang; trang không có (PDF vector — chữ đổi thành hình, chỉ có logo nhỏ / chữ ký) →
+  `RenderPage` dựng trang thành PNG xám 300 dpi bằng PDFium (gói NuGet PDFtoImage 6.0.0 — MIT; libpdfium + libSkiaSharp bản NoDependencies đi kèm
+  publish linux-x64, đã kiểm), trang khổ lớn hạ dpi (≤ 12 triệu điểm ảnh), khoá đơn luồng, thiếu thư viện gốc / PDF hỏng → bỏ trang. Dùng chung cho gói
+  hoá đơn mua và sao kê PDF ảnh quét.
+- Kiểm thử: `dotnet test` 598/598 (+2 `OcrTests`: PDF dựng tại chỗ từ đường viền glyph SkiaSharp — không lớp chữ / không ảnh, có / không logo; trang khổ
+  lớn; bài Tesseract đọc được "Ký hiệu: C26TAB Số: 0000777 / Mã số thuế" từ PDF vector); t119 thêm PDF vector (chữ Pillow thành hình chữ nhật) ghép đúng
+  hoá đơn 779, số khác không ghép; hồi quy t120 (OCR), t105, t089, t113 (API bình thường).
+
 ## 2026-12-10 — Claude — Tệp đính kèm lưu trên kho đối tượng S3
 - 099: `attachments.storage` thêm 's3'. `S3Client` (Infrastructure/S3Client.cs): PUT / GET / DELETE / ListObjectsV2, ký AWS SigV4 tự viết (không thêm SDK),
   path-style cho kho tương thích S3, virtual-host cho AWS. `AttachmentStore`: `Mode` db / disk / s3, `External`; khoá {đơn vị}/{sha[:2]}/{sha}; đọc kiểm SHA-256;

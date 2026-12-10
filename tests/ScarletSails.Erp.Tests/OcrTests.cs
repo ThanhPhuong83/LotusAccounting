@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text;
 using ScarletSails.Erp.Api.Infrastructure;
+using SkiaSharp;
 using Xunit;
 
 namespace ScarletSails.Erp.Tests;
@@ -144,6 +146,95 @@ public class OcrTests
         return ms.ToArray();
     }
 
+    /// <summary>
+    /// PDF một trang 900×220 chỉ có chữ vẽ bằng đường nét (đường viền glyph Arial chuyển thành lệnh path PDF — không có lớp chữ, không có ảnh), như hoá đơn
+    /// in ra PDF đã "đổi chữ thành hình"; <paramref name="logo"/> thêm một ảnh nhỏ 40×40 ở góc (logo) — không được coi là ảnh quét.
+    /// </summary>
+    private static byte[] VectorPdf(bool logo = false)
+    {
+        const int w = 900, h = 220;
+        var sb = new StringBuilder("0 g\n");
+        using var font = new SKFont(SKTypeface.FromFamilyName("Arial"), 40);
+        string F(float v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+        void Text(string s, float y)
+        {
+            using var path = font.GetTextPath(s, new SKPoint(20, y));
+            using var it = path.CreateRawIterator();
+            var pts = new SKPoint[4];
+            SKPathVerb verb;
+            string P(SKPoint q) => $"{F(q.X)} {F(h - q.Y)}";
+            while ((verb = it.Next(pts)) != SKPathVerb.Done)
+                sb.Append(verb switch
+                {
+                    SKPathVerb.Move => $"{P(pts[0])} m\n",
+                    SKPathVerb.Line => $"{P(pts[1])} l\n",
+                    // Bậc hai → bậc ba: điểm điều khiển = đầu + 2/3 (giữa − đầu), cuối + 2/3 (giữa − cuối).
+                    SKPathVerb.Quad or SKPathVerb.Conic => $"{P(pts[0] + new SKPoint((pts[1].X - pts[0].X) * 2 / 3, (pts[1].Y - pts[0].Y) * 2 / 3))} " +
+                        $"{P(pts[2] + new SKPoint((pts[1].X - pts[2].X) * 2 / 3, (pts[1].Y - pts[2].Y) * 2 / 3))} {P(pts[2])} c\n",
+                    SKPathVerb.Cubic => $"{P(pts[1])} {P(pts[2])} {P(pts[3])} c\n",
+                    SKPathVerb.Close => "h\n",
+                    _ => "",
+                });
+            sb.Append("f\n");
+        }
+        Text("Ký hiệu: C26TAB   Số: 0000777", 80);
+        Text("Mã số thuế: 0109876543", 160);
+        if (logo) sb.Append($"q 40 0 0 40 {w - 60} {h - 60} cm /Im0 Do Q\n");
+        var content = sb.ToString();
+
+        var ms = new MemoryStream();
+        var offsets = new List<long>();
+        void W(string s) => ms.Write(Encoding.ASCII.GetBytes(s));
+        void Obj(string body) { offsets.Add(ms.Position); W(body); }
+        W("%PDF-1.4\n");
+        Obj("1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n");
+        Obj("2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n");
+        Obj($"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 {w} {h}]/Resources<<{(logo ? "/XObject<</Im0 5 0 R>>" : "")}>>/Contents 4 0 R>>endobj\n");
+        Obj($"4 0 obj<</Length {content.Length}>>stream\n{content}\nendstream endobj\n");
+        if (logo)
+        {
+            var px = new string('\x80', 40 * 40);   // ảnh xám 40×40 không nén
+            Obj($"5 0 obj<</Type/XObject/Subtype/Image/Width 40/Height 40/ColorSpace/DeviceGray/BitsPerComponent 8/Length {px.Length}>>stream\n");
+            ms.Write(Enumerable.Repeat((byte)0x80, px.Length).ToArray());
+            W("\nendstream endobj\n");
+        }
+        var xref = ms.Position;
+        W($"xref\n0 {offsets.Count + 1}\n0000000000 65535 f \n");
+        foreach (var o in offsets) W($"{o:D10} 00000 n \n");
+        W($"trailer<</Size {offsets.Count + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n");
+        return ms.ToArray();
+    }
+
+    private static bool IsPng(byte[] b) => b.Length > 8 && b[0] == 0x89 && b[1] == (byte)'P' && b[2] == (byte)'N' && b[3] == (byte)'G';
+
+    [Fact]
+    public void Vector_pdf_without_images_is_rendered_to_a_page_image()
+    {
+        foreach (var logo in new[] { false, true })
+        {
+            var pdf = VectorPdf(logo);
+            Assert.Null(PdfText.Read(pdf));
+            var img = Assert.Single(OcrService.PageImages(pdf));
+            Assert.True(IsPng(img), "trang dựng thành PNG");
+            using var bmp = SKBitmap.Decode(img);
+            Assert.InRange(bmp.Width, 900 * OcrService.RenderDpi / 72 - 2, 900 * OcrService.RenderDpi / 72 + 2);   // 300 dpi, không phải logo 40×40
+            // Có nét chữ (điểm tối) trên nền trắng.
+            var dark = 0;
+            for (var y = 0; y < bmp.Height; y += 4)
+                for (var x = 0; x < bmp.Width; x += 4)
+                    if (bmp.GetPixel(x, y).Red < 100) dark++;
+            Assert.InRange(dark, 200, bmp.Width * bmp.Height / 16 / 3);
+        }
+    }
+
+    [Fact]
+    public void Huge_page_is_rendered_at_lower_dpi()
+    {
+        var img = OcrService.RenderPage(VectorPdf(), 0, 900 * 10, 220 * 10);   // khổ giả lập 10 lần → hạ dpi
+        Assert.NotNull(img);
+        Assert.Null(OcrService.RenderPage("%PDF-1.4 hong"u8.ToArray(), 0, 600, 800));
+    }
+
     [Fact]
     public void Scanned_pdf_has_no_text_layer_but_its_page_image_is_extracted()
     {
@@ -175,5 +266,11 @@ public class OcrTests
         Assert.Contains("C26TAB", text);
         Assert.Contains("0000777", text);
         Assert.Contains("0109876543", text);
+        // PDF vector (chữ vẽ bằng đường nét): dựng trang rồi nhận dạng.
+        var vtext = ocr.ReadPdf(VectorPdf(logo: true));
+        Assert.NotNull(vtext);
+        Assert.Contains("C26TAB", vtext);
+        Assert.Contains("0000777", vtext);
+        Assert.Contains("0109876543", vtext);
     }
 }

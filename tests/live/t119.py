@@ -4,7 +4,8 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 # Thử live: gói hoá đơn mua có PDF ẢNH QUÉT (không có lớp chữ) — máy chủ nhận dạng chữ bằng Tesseract (API chạy với Ocr__Tesseract, Ocr__Tessdata —
 # xem docs/LAM_TIEP.md) để ghép PDF với XML theo MST người bán + ký hiệu + số hoá đơn; đánh dấu by_ocr; ảnh quét số khác / người bán khác → không ghép;
-# lập hoá đơn đính kèm đúng PDF. PDF ảnh quét dựng bằng Pillow (chữ Arial). (Phần trợ giúp chép từ t110.)
+# lập hoá đơn đính kèm đúng PDF. PDF ảnh quét dựng bằng Pillow (chữ Arial). PDF vector (chữ thành hình, không có ảnh, không có lớp chữ): máy chủ dựng
+# trang thành ảnh rồi nhận dạng. (Phần trợ giúp chép từ t110.)
 B = "http://localhost:5190/api"
 H = {"X-Company-Id": "1"}
 SP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state119.json")
@@ -135,6 +136,38 @@ def scan(no, seller="0109876543", series="C26TAB"):
     return b.getvalue()
 
 
+def vector(no, seller="0109876543", series="C26TAB"):
+    """PDF chỉ có hình vẽ (mỗi đoạn điểm tối của chữ Pillow thành một hình chữ nhật `re`) — không có ảnh, không có lớp chữ, như PDF "đổi chữ thành hình"."""
+    W, Hh, k = 827, 300, 2   # trang 827×300 pt, vẽ chữ ở độ phân giải gấp 2
+    img = Image.new("L", (W * k, Hh * k), 255)
+    d = ImageDraw.Draw(img)
+    f = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", 34)
+    y = 60
+    for line in [f"Ký hiệu: {series}          Số: {no:07d}", "Đơn vị bán hàng: CÔNG TY TNHH NHÀ CUNG CẤP A", f"Mã số thuế: {seller}"]:
+        d.text((120, y), line, font=f, fill=0); y += 80
+    px = img.load(); ops = ["0 g"]
+    for yy in range(Hh * k):
+        x = 0
+        while x < W * k:
+            if px[x, yy] < 128:
+                x0 = x
+                while x < W * k and px[x, yy] < 128: x += 1
+                ops.append(f"{x0 / k:g} {(Hh * k - yy - 1) / k:g} {(x - x0) / k:g} {1 / k:g} re")
+            x += 1
+    ops.append("f")
+    content = "\n".join(ops).encode()
+    objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Count 1/Kids[3 0 R]>>",
+            f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {W} {Hh}]/Resources<<>>/Contents 4 0 R>>".encode(),
+            f"<</Length {len(content)}>>stream\n".encode() + content + b"\nendstream"]
+    out = b"%PDF-1.4\n"; offs = []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out)); out += f"{i} 0 obj".encode() + o + b"endobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + b"".join(f"{o:010d} 00000 n \n".encode() for o in offs)
+    out += f"trailer<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return out
+
+
 def create(x, wh):
     lines = [{"stt": l["stt"], "item_id": l["item_id"], "new_type": None, "expense_account": None} for l in x["data"]["lines"]]
     return call("POST", "/purchase-xml/create", {"xml": x["data"]["xml"], "warehouse_id": wh, "header_account": "331", "post": False, "description": None,
@@ -169,6 +202,15 @@ if step == "run":
     f = call("GET", f"/vouchers/{c['voucher_id']}/attachments")["files"]
     code, body, _ = raw("GET", f"/attachments/{f[1]['id']}/content")
     check(c["attachments_added"] == 2 and f[1]["file_name"] == "SCAN_0001.pdf" and body == s777, "lập hoá đơn 777: đính kèm đúng bản quét")
+
+    # PDF vector (không có ảnh, không có lớp chữ) → dựng trang thành ảnh rồi nhận dạng; số khác → không ghép.
+    v779 = vector(779)
+    check(b"/Image" not in v779 and b"/Font" not in v779, f"PDF vector {len(v779) // 1024} KB: không ảnh, không phông chữ")
+    r = batch([("goi2.zip", zipped([("hd779.xml", inv(779)), ("in/HD_A.pdf", v779), ("in/HD_B.pdf", vector(780))]))])
+    by = {x["data"]["invoice"]["number"]: x for x in r["invoices"]}
+    a779 = [(a["name"], a.get("by_content"), a.get("by_ocr")) for a in by["779"]["attachments"]]
+    check(a779 == [("hd779.xml", False, False), ("HD_A.pdf", True, True)] and [u["name"] for u in r["unmatched"]] == ["HD_B.pdf"],
+          f"PDF vector ghép đúng hoá đơn 779 nhờ dựng trang + nhận dạng chữ ({a779}, {[u['name'] for u in r['unmatched']]})")
     print("DONE")
 
 elif step == "clean":

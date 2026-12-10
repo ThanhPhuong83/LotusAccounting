@@ -486,7 +486,9 @@
 
 ## Nhận dạng chữ ảnh quét (10/12/2026)
 - `OcrService` (singleton): Tesseract CLI cài trên máy chủ (`Ocr:Tesseract`, `Ocr:Tessdata`, `Ocr:Languages` = vie+eng); không có → `Available = false`,
-  không lỗi. Ảnh lấy thẳng trong PDF bằng PdfPig (`PageImages`: ảnh lớn nhất / trang, JPEG giữ nguyên, khác → PNG) — không dùng phần mềm dựng trang.
+  không lỗi. Ảnh lấy thẳng trong PDF bằng PdfPig (`PageImages`: ảnh lớn nhất / trang, JPEG giữ nguyên, khác → PNG) khi phủ
+  ≥ `ScanCoverage` (50%) trang; trang không có ảnh như vậy (PDF vector, chữ đổi thành hình, chỉ có logo) → `RenderPage` dựng bằng PDFium (gói PDFtoImage,
+  PNG xám 300 dpi, tối đa 12 triệu điểm ảnh, khoá `RenderLock` — PDFium không an toàn đa luồng; thiếu thư viện gốc → null, không lỗi).
   Gọi tiến trình bằng ArgumentList (không shell), thư mục tạm riêng, giới hạn 30 s / trang. Gói hoá đơn: OCR chỉ khi `PdfText.Read` null,
   tối đa `OcrMax` tệp / `OcrBudget`. Máy dev: winget UB-Mannheim.TesseractOCR + vie.traineddata ở C:/temp/tessdata (biến Ocr__Tesseract, Ocr__Tessdata;
   unit test thật cần ERP_TEST_TESSDATA=C:/temp/tessdata).

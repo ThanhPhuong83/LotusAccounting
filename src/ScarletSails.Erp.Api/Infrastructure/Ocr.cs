@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Text;
+using PDFtoImage;
+using SkiaSharp;
 using UglyToad.PdfPig;
 
 namespace ScarletSails.Erp.Api.Infrastructure;
@@ -8,7 +10,8 @@ namespace ScarletSails.Erp.Api.Infrastructure;
 /// Nhận dạng chữ (OCR) cho PDF ảnh quét không có lớp chữ — dùng Tesseract cài trên máy chủ (gói tesseract-ocr + tesseract-ocr-vie; Windows: bản
 /// UB-Mannheim + vie.traineddata). Cấu hình: <c>Ocr__Tesseract</c> (đường dẫn, mặc định "tesseract" trên PATH), <c>Ocr__Tessdata</c> (thư mục
 /// *.traineddata, tuỳ chọn), <c>Ocr__Languages</c> (mặc định "vie+eng"), <c>Ocr__Enabled=false</c> để tắt. Không có Tesseract / thiếu mọi ngôn ngữ → tắt,
-/// không lỗi. Ảnh lấy thẳng từ PDF (ảnh quét nằm trong trang: JPEG / ảnh nén giải ra PNG) — không cần phần mềm dựng trang PDF thành ảnh.
+/// không lỗi. Trang quét: ảnh lấy thẳng từ PDF (JPEG / ảnh nén giải ra PNG). Trang không có ảnh quét (chữ vẽ bằng đường nét — PDF vector, chữ đã đổi
+/// thành hình, chỉ có logo nhỏ): dựng trang thành ảnh bằng PDFium (gói PDFtoImage, thư viện gốc đi kèm bản publish linux-x64 / win-x64).
 /// Gọi tiến trình không qua shell (danh sách tham số), tệp tạm riêng mỗi lần, giới hạn thời gian từng trang.
 /// </summary>
 public sealed class OcrService
@@ -16,6 +19,12 @@ public sealed class OcrService
     public const int MaxPages = 2;
     public const int MaxImageBytes = 25 * 1024 * 1024;
     public static readonly TimeSpan PageTimeout = TimeSpan.FromSeconds(30);
+    /// <summary>Ảnh quét phủ ít nhất tỷ lệ này của trang mới lấy thẳng; nhỏ hơn (logo, chữ ký, mã QR) → dựng cả trang.</summary>
+    public const double ScanCoverage = 0.5;
+    public const int RenderDpi = 300;
+    /// <summary>Trang khổ lớn: hạ dpi để ảnh dựng không quá số điểm ảnh này (A4 300 dpi ≈ 8,7 triệu).</summary>
+    public const long MaxRenderPixels = 12_000_000;
+    private static readonly Lock RenderLock = new();
 
     private readonly string exe;
     private readonly string? tessdata;
@@ -49,7 +58,10 @@ public sealed class OcrService
         Languages = string.Join('+', use);
     }
 
-    /// <summary>Ảnh lớn nhất của từng trang đầu (tối đa <see cref="MaxPages"/>) — JPEG giữ nguyên, ảnh khác giải ra PNG; không lấy được → bỏ trang đó.</summary>
+    /// <summary>
+    /// Ảnh từng trang đầu (tối đa <see cref="MaxPages"/>): ảnh quét lớn nhất của trang nếu phủ ≥ <see cref="ScanCoverage"/> trang (JPEG giữ nguyên, ảnh khác
+    /// giải ra PNG), nếu không dựng cả trang thành PNG xám <see cref="RenderDpi"/> dpi. Không lấy được → bỏ trang đó. PDF hỏng / mã hoá → rỗng.
+    /// </summary>
     public static List<byte[]> PageImages(byte[] pdf, int maxPages = MaxPages)
     {
         var list = new List<byte[]>();
@@ -58,9 +70,11 @@ public sealed class OcrService
             using var doc = PdfDocument.Open(pdf, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
             for (var i = 1; i <= Math.Min(maxPages, doc.NumberOfPages); i++)
             {
+                var page = doc.GetPage(i);
                 byte[]? best = null;
                 var bestArea = 0L;
-                foreach (var img in doc.GetPage(i).GetImages())
+                var bestCover = 0.0;
+                foreach (var img in page.GetImages())
                 {
                     var area = (long)img.WidthInSamples * img.HeightInSamples;
                     if (area <= bestArea) continue;
@@ -68,8 +82,12 @@ public sealed class OcrService
                     byte[]? bytes = raw.Length > 2 && raw[0] == 0xFF && raw[1] == 0xD8 ? raw : img.TryGetPng(out var png) ? png : null;
                     if (bytes is null || bytes.Length > MaxImageBytes) continue;
                     (best, bestArea) = (bytes, area);
+                    var pageArea = page.Width * page.Height;
+                    bestCover = pageArea > 0 ? Math.Abs(img.Bounds.Width * img.Bounds.Height) / pageArea : 1;
                 }
-                if (best is not null) list.Add(best);
+                if (best is not null && bestCover >= ScanCoverage) list.Add(best);
+                else if (RenderPage(pdf, i - 1, page.Width, page.Height) is byte[] r) list.Add(r);
+                else if (best is not null) list.Add(best);
             }
         }
         catch (Exception)
@@ -77,6 +95,26 @@ public sealed class OcrService
             // PDF hỏng / mã hoá: không có ảnh.
         }
         return list;
+    }
+
+    /// <summary>Dựng một trang (đếm từ 0) thành PNG xám nền trắng bằng PDFium; thư viện gốc không có / lỗi → null.</summary>
+    public static byte[]? RenderPage(byte[] pdf, int pageIndex, double widthPt, double heightPt)
+    {
+        if (!(OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())) return null;
+        var dpi = RenderDpi;
+        var pixels = widthPt / 72 * dpi * (heightPt / 72 * dpi);
+        if (pixels > MaxRenderPixels) dpi = Math.Max(72, (int)(dpi * Math.Sqrt(MaxRenderPixels / pixels)));
+        try
+        {
+            using var ms = new MemoryStream();
+            lock (RenderLock)   // PDFium không an toàn đa luồng
+                Conversion.SavePng(ms, pdf, pageIndex, null, new RenderOptions { Dpi = dpi, WithAnnotations = true, BackgroundColor = SKColors.White, Grayscale = true });
+            return ms.Length is > 0 and <= MaxImageBytes ? ms.ToArray() : null;
+        }
+        catch (Exception)
+        {
+            return null;   // thiếu thư viện gốc PDFium / Skia, PDF hỏng / có mật khẩu
+        }
     }
 
     /// <summary>Chữ nhận dạng từ ảnh các trang đầu của PDF; OCR tắt / không có ảnh / lỗi → null.</summary>
