@@ -102,8 +102,9 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-CASH-MENU (08/12/2026): bổ sung menu Tiền theo ảnh tham khảo (025). Tỷ giá ghi sổ riêng: 09/12 (064) — còn: áp cho chứng từ mua / bán thanh toán ngay
       (trade voucher), nút "tính lại tỷ giá ghi sổ" khi sửa chứng từ cũ làm đổi số dư các chứng từ sau. Mẫu báo cáo tự tạo: 09/12 (063, báo cáo quản trị tự thiết kế).
 - [x] ERP-MENU-GL (08/12/2026): menu Tổng hợp theo ảnh tham khảo (026); BCTC tổng hợp nhiều đơn vị + giao dịch nội bộ + loại trừ giản lược (B01, B02).
-      Còn: ~~lãi nội bộ trong tồn kho / tài sản, đầu tư – vốn góp, dòng tiền nội bộ (B03)~~ (10/12 — giản lược: chưa thuế TNDN hoãn lại, khấu hao trên
-      lãi nội bộ, lợi ích cổ đông không kiểm soát, lợi thế thương mại, B03 gián tiếp); quản trị phí. 09/12 đã có báo cáo quản trị tự thiết kế (063).
+      Còn: ~~lãi nội bộ trong tồn kho / tài sản, đầu tư – vốn góp, dòng tiền nội bộ (B03)~~ (10/12 — giản lược: ~~chưa thuế TNDN hoãn lại, khấu hao trên
+      lãi nội bộ~~ (10/12 — khấu hao theo thẻ TSCĐ liên kết hoá đơn mua, thuế hoãn lại theo thuế suất đơn vị giữ tài sản; lãi các kỳ trước vẫn ở 421b),
+      lợi ích cổ đông không kiểm soát, lợi thế thương mại, B03 gián tiếp); quản trị phí. 09/12 đã có báo cáo quản trị tự thiết kế (063).
 - [x] ERP-MENU-AR (08/12/2026): Phải thu — bù trừ công nợ, dự phòng phải thu khó đòi, biên bản đối chiếu hàng loạt, nhóm đối tượng, nhật ký nhắc nợ.
 - [x] ERP-MENU-AP (08/12/2026): Phải trả — đề xuất thanh toán theo hạn + trả hàng loạt, bù trừ, biên bản đối chiếu NCC, nhóm đối tượng.
 - [x] ERP-MENU-SALES (08/12/2026): Bán hàng — báo giá (027), NV bán hàng, doanh số theo NV, tình hình thực hiện đơn.

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Báo cáo hợp nhất: khấu hao và thuế hoãn lại trên lãi nội bộ
+- **BCTC tổng hợp có loại trừ**: tài sản cố định mua của đơn vị trong nhóm — phần lãi nội bộ đã khấu hao được điều chỉnh (hao mòn luỹ kế trên B01, chi
+  phí khấu hao trên B02) khi thẻ tài sản đã liên kết hoá đơn mua; bán / thanh lý tài sản thì phần lãi còn lại được ghi nhận. Thêm **tài sản thuế thu nhập
+  hoãn lại** trên lãi nội bộ chưa thực hiện (hàng tồn kho, tài sản) theo thuế suất TNDN của từng đơn vị.
+
 ## 2026-12-10 — Tính lại giá xuất kho theo từng tháng
 - **Tính giá xuất kho** cho nhiều tháng giờ lưu kết quả xong tháng nào chốt tháng đó: chứng từ của tháng đã tính xong sửa được ngay trong lúc máy còn
   tính các tháng sau (trước phải chờ hết cả phiên); nếu dừng giữa chừng (ví dụ gặp tháng đã khoá sổ) thì các tháng đã tính vẫn được giữ.

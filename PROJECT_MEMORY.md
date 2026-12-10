@@ -361,6 +361,8 @@
   Excel bằng danh sách lineRows, không theo chỉ số dòng Excel. Hàng trả lại khớp số chứng từ trước, số hoá đơn sau (số HĐ trùng giữa ký hiệu / NCC → báo).
 - Loại trừ hợp nhất (`Domain/Consolidation`): chỉ B01 công nợ và B02 doanh thu – chi phí (giản lược, lợi nhuận không đổi); mã chỉ tiêu B01/B02 cứng theo
   mẫu TT200 trong FinancialReports (131, 132, 136, 311, 312, 319, 01, 11, 22, 25, 26, 32) — đổi mẫu thì sửa ánh xạ.
+  10/12: lãi nội bộ trong TSCĐ theo thẻ tài sản liên kết chứng từ mua (`increase_voucher_id`), khấu hao phần lãi theo tỷ lệ hao mòn / nguyên giá;
+  thuế hoãn lại (262 / 52) = lãi chưa thực hiện × thuế suất TNDN đơn vị đang giữ; B02 lấy chênh cuối kỳ − đầu kỳ (cùng hàm với B01) để hai báo cáo khớp.
 - BCTC tổng hợp: `/reports/financial-combined` KHÔNG dùng CompanyScope (nhiều đơn vị) → tự kiểm quyền từng đơn vị; danh sách đơn vị ở web lấy từ phiên
   đăng nhập (đơn vị mới tạo phải đăng nhập lại mới thấy). Nội bộ nhận theo MST đối tượng = MST đơn vị khác trong nhóm.
 - Mẫu thư (039, 079): mail_templates.kind = debt-reminder (131) / other-reminder (136, 138) / prepay-reminder (331) (check constraint — thêm loại mới phải

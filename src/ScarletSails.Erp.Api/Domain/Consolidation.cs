@@ -202,6 +202,148 @@ public static partial class Consolidation
             .Where(x => x.Item3 > 0).ToList();
     }
 
+    /// <summary>Dòng hàng mua của đơn vị trong nhóm ghi TSCĐ / XDCB theo chứng từ (Account = 3 số đầu TK ghi Nợ; trả lại TM âm).</summary>
+    public sealed record AssetPurchase(long VoucherId, string Seller, string Buyer, string ItemKey, string Account, decimal Amount);
+
+    /// <summary>
+    /// Tài sản liên kết chứng từ ghi tăng (increase_voucher_id): TK nguyên giá, nguyên giá, hao mòn luỹ kế tại ngày (cả hao mòn đầu kỳ), đã giảm đến ngày,
+    /// TK chi phí khấu hao.
+    /// </summary>
+    public sealed record LinkedAsset(long VoucherId, string Code, string Account, decimal OriginalCost, decimal Accumulated, bool Disposed, string? ExpenseAccount);
+
+    /// <summary>Lãi nội bộ trong một tài sản (Asset null = phần chưa liên kết tài sản nào — không có khấu hao), phần đã khấu hao, tài sản đã giảm.</summary>
+    public sealed record AssetProfit(string Seller, string Buyer, long VoucherId, string? Asset, string Account, string? ExpenseAccount,
+        decimal Profit, decimal Depreciated, bool Disposed);
+
+    private static decimal? PairRate(List<IntraMargin> mg, string s, string b, string item)
+    {
+        var exact = mg.Where(x => x.Seller == s && x.Buyer == b && x.ItemKey == item).ToList();
+        var pick = exact.Count > 0 ? exact : mg.Where(x => x.Seller == s && x.Buyer == b).ToList();
+        return MarginOf(pick.Sum(x => x.Revenue), pick.Sum(x => x.Cost));
+    }
+
+    /// <summary>
+    /// Lãi nội bộ trong tài sản theo từng tài sản: lãi mỗi dòng = giá trị × tỷ lệ lãi gộp người bán (mặt hàng, không có: cả cặp; trả lại âm); lãi của
+    /// chứng từ chia cho tài sản liên kết chứng từ đó (cùng TK) theo nguyên giá / giá trị mua (tối đa hết lãi); phần đã khấu hao = lãi × hao mòn luỹ kế /
+    /// nguyên giá (khấu hao đường thẳng trên nguyên giá có lãi nội bộ). Phần lãi chưa chia (chưa liên kết tài sản, XDCB) không có khấu hao.
+    /// </summary>
+    public static List<AssetProfit> AssetProfits(IEnumerable<AssetPurchase> lines, IEnumerable<LinkedAsset> assets, IEnumerable<IntraMargin> margins)
+    {
+        var mg = margins.ToList();
+        var byVoucher = assets.ToLookup(a => a.VoucherId);
+        var result = new List<AssetProfit>();
+        foreach (var g in lines.GroupBy(l => (l.VoucherId, l.Seller, l.Buyer, l.Account)).OrderBy(g => g.Key.VoucherId).ThenBy(g => g.Key.Account))
+        {
+            var amount = g.Sum(l => l.Amount);
+            var profit = g.Sum(l => decimal.Round(l.Amount * Math.Max(0, PairRate(mg, l.Seller, l.Buyer, l.ItemKey) ?? 0), 0, MidpointRounding.AwayFromZero));
+            var left = profit;
+            if (amount > 0 && profit > 0)
+                foreach (var a in byVoucher[g.Key.VoucherId].Where(a => a.Account.StartsWith(g.Key.Account) && a.OriginalCost > 0).OrderBy(a => a.Code))
+                {
+                    var share = Math.Min(left, decimal.Round(profit * Math.Min(1, a.OriginalCost / amount), 0, MidpointRounding.AwayFromZero));
+                    if (share <= 0) continue;
+                    left -= share;
+                    var dep = decimal.Round(share * Math.Min(1, Math.Max(0, a.Accumulated) / a.OriginalCost), 0, MidpointRounding.AwayFromZero);
+                    result.Add(new(g.Key.Seller, g.Key.Buyer, g.Key.VoucherId, a.Code, g.Key.Account, a.ExpenseAccount, share, dep, a.Disposed));
+                }
+            if (left != 0) result.Add(new(g.Key.Seller, g.Key.Buyer, g.Key.VoucherId, null, g.Key.Account, null, left, 0, false));
+        }
+        return result;
+    }
+
+    /// <summary>Chỉ tiêu B01 nguyên giá / hao mòn theo TK tài sản (XDCB không có hao mòn).</summary>
+    public static (string Cost, string? Dep)? AssetBalanceLines(string acc) => acc switch
+    {
+        "211" => ("222", "223"), "213" => ("228", "229"), "217" => ("231", "232"), "241" => ("242", null), _ => null,
+    };
+
+    /// <summary>Lãi nội bộ còn trong tài sản tại ngày theo (bán, mua, TK): bỏ tài sản đã giảm (lãi đã thực hiện); chỉ nhóm có lãi dương.</summary>
+    public static List<(string Seller, string Buyer, string Account, decimal Profit, decimal Depreciated)> AssetGroups(IEnumerable<AssetProfit> rows)
+        => rows.Where(r => !r.Disposed).GroupBy(r => (r.Seller, r.Buyer, r.Account)).OrderBy(g => g.Key.Seller).ThenBy(g => g.Key.Buyer).ThenBy(g => g.Key.Account)
+            .Select(g => (g.Key.Seller, g.Key.Buyer, g.Key.Account, g.Sum(r => r.Profit), Math.Min(g.Sum(r => r.Profit), g.Sum(r => r.Depreciated))))
+            .Where(x => x.Item4 > 0).ToList();
+
+    /// <summary>
+    /// B01 tại ngày: lãi nội bộ trong tài sản giảm nguyên giá; phần lãi đã khấu hao giảm hao mòn luỹ kế (chỉ tiêu hao mòn số âm → cộng); LNST giảm phần còn lại.
+    /// </summary>
+    public static Result EliminateAssetProfits(IEnumerable<AssetProfit> rows)
+    {
+        var list = rows.ToList();
+        var deltas = new Dictionary<string, decimal>();
+        var elims = new List<Elim>();
+        var notes = new List<string>();
+        foreach (var (seller, buyer, account, profit, dep) in AssetGroups(list))
+        {
+            if (AssetBalanceLines(account) is not var (costLine, depLine)) continue;
+            deltas[costLine] = deltas.GetValueOrDefault(costLine) - profit;
+            elims.Add(new("unrealized-asset", seller, buyer, costLine, profit));
+            if (dep > 0 && depLine is not null)
+            {
+                deltas[depLine] = deltas.GetValueOrDefault(depLine) + dep;
+                elims.Add(new("unrealized-asset-dep", buyer, seller, depLine, dep));
+            }
+            deltas["421b"] = deltas.GetValueOrDefault("421b") - (profit - dep);
+            notes.Add($"{buyer} mua tài sản (TK {account}) của {seller}: lãi nội bộ {Vnd(profit)} trừ vào nguyên giá"
+                      + (dep > 0 ? $", phần đã khấu hao {Vnd(dep)} trừ vào hao mòn luỹ kế" : "") + ".");
+        }
+        var unlinked = list.Where(r => r.Asset is null && r.Account != "241" && !r.Disposed).GroupBy(r => (r.Seller, r.Buyer)).Select(g => (g.Key, g.Sum(r => r.Profit)))
+            .Where(x => x.Item2 > 0).ToList();
+        foreach (var ((seller, buyer), p) in unlinked)
+            notes.Add($"{buyer}: lãi nội bộ {Vnd(p)} trong tài sản mua của {seller} chưa liên kết thẻ tài sản (Tài sản › Liên kết chứng từ ghi tăng) — chưa điều chỉnh khấu hao phần này.");
+        return new(deltas, elims, notes);
+    }
+
+    /// <summary>
+    /// B02 trong kỳ: khấu hao trên phần lãi nội bộ (hao mòn phần lãi cuối kỳ − đầu kỳ) giảm chi phí theo TK chi phí khấu hao của tài sản (giá vốn / bán hàng /
+    /// quản lý; không rõ: quản lý); tài sản giảm trong kỳ: phần lãi chưa khấu hao còn lại giảm chi phí khác (giá trị còn lại hợp nhất thấp hơn).
+    /// </summary>
+    public static Result AssetDepreciationInPeriod(IEnumerable<AssetProfit> start, IEnumerable<AssetProfit> end)
+    {
+        var before = start.Where(r => r.Asset is not null).GroupBy(r => (r.VoucherId, r.Asset)).ToDictionary(g => g.Key, g => g.First());
+        var deltas = new Dictionary<string, decimal>();
+        var elims = new List<Elim>();
+        var notes = new List<string>();
+        foreach (var r in end.Where(r => r.Asset is not null).OrderBy(r => r.Buyer).ThenBy(r => r.Asset))
+        {
+            var b = before.GetValueOrDefault((r.VoucherId, r.Asset));
+            if (b is { Disposed: true }) continue;
+            var dep = r.Depreciated - (b?.Depreciated ?? 0);
+            if (dep > 0)
+            {
+                var cl = CostLine((r.ExpenseAccount ?? "").Length >= 3 ? r.ExpenseAccount![..3] : "");
+                var line = cl is "11" or "25" or "26" ? cl : "26";
+                deltas[line] = deltas.GetValueOrDefault(line) - dep;
+                elims.Add(new("unrealized-asset-dep", r.Buyer, r.Seller, line, dep));
+            }
+            if (r.Disposed && r.Profit - r.Depreciated is var rest and > 0)
+            {
+                deltas["32"] = deltas.GetValueOrDefault("32") - rest;
+                elims.Add(new("unrealized-asset-disposal", r.Buyer, r.Seller, "32", rest));
+                notes.Add($"{r.Buyer} giảm tài sản {r.Asset} (mua của {r.Seller}): lãi nội bộ chưa khấu hao {Vnd(rest)} đã thực hiện — chi phí khác hợp nhất giảm.");
+            }
+        }
+        var total = elims.Where(e => e.Kind == "unrealized-asset-dep").Sum(e => e.Amount);
+        if (total > 0) notes.Add($"Khấu hao trên phần lãi nội bộ trong tài sản trong kỳ {Vnd(total)} — chi phí hợp nhất giảm.");
+        return new(deltas, elims, notes);
+    }
+
+    /// <summary>Lãi nội bộ chưa thực hiện theo đơn vị đang giữ tài sản (người mua): hàng tồn kho + tài sản (trừ phần đã khấu hao).</summary>
+    public static Dictionary<string, decimal> UnrealizedByHolder(IEnumerable<(string Seller, string Buyer, decimal Stock, decimal Profit)> inventory,
+        IEnumerable<AssetProfit> assets)
+    {
+        var d = new Dictionary<string, decimal>();
+        foreach (var x in inventory.Where(x => x.Profit > 0)) d[x.Buyer] = d.GetValueOrDefault(x.Buyer) + x.Profit;
+        foreach (var x in AssetGroups(assets)) d[x.Buyer] = d.GetValueOrDefault(x.Buyer) + x.Profit - x.Depreciated;
+        return d;
+    }
+
+    /// <summary>
+    /// Tài sản thuế TNDN hoãn lại trên lãi nội bộ chưa thực hiện: phần lãi mỗi đơn vị đang giữ × thuế suất TNDN (%) của đơn vị đó (chênh lệch tạm thời
+    /// được khấu trừ — giá trị ghi sổ hợp nhất thấp hơn cơ sở tính thuế của đơn vị).
+    /// </summary>
+    public static decimal DeferredTax(IReadOnlyDictionary<string, decimal> byHolder, Func<string, decimal> ratePercent)
+        => byHolder.Where(x => x.Value > 0).Sum(x => decimal.Round(x.Value * ratePercent(x.Key) / 100m, 0, MidpointRounding.AwayFromZero));
+
     /// <summary>Khoản đầu tư (TK 221) của Investor vào Investee và vốn góp (4111) của Investee ghi theo Investor (null = không theo dõi theo đối tượng).</summary>
     public sealed record Investment(string Investor, string Investee, decimal Amount, decimal? CapitalFromInvestor, decimal CapitalTotal);
 

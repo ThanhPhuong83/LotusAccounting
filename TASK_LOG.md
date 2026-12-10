@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Hợp nhất: khấu hao trên lãi nội bộ trong TSCĐ, thuế TNDN hoãn lại
+- `Consolidation.AssetProfits`: lãi nội bộ trong tài sản theo từng thẻ TSCĐ liên kết chứng từ mua nội bộ (`fixed_assets.increase_voucher_id`): lãi của
+  chứng từ chia theo nguyên giá / giá trị mua; phần đã khấu hao = lãi × hao mòn luỹ kế / nguyên giá (hao mòn đầu + `depreciation_lines` đến tháng);
+  tài sản đã giảm → lãi đã thực hiện; phần chưa liên kết thẻ / XDCB không khấu hao (ghi chú). `EliminateAssetProfits` (B01: nguyên giá theo TK — 211 222,
+  213 228, 217 231, 241 242; hao mòn 223 / 229 / 232 +; LNST − phần còn lại — trước luôn ghi 222, không trừ khấu hao), `AssetDepreciationInPeriod`
+  (B02: khấu hao phần lãi trong kỳ giảm chi phí theo TK chi phí khấu hao 627 → 11, 641 → 25, 642 / khác → 26; tài sản giảm trong kỳ: phần lãi còn lại
+  giảm 32), `UnrealizedByHolder` + `DeferredTax` (thuế suất TNDN của đơn vị đang giữ hàng / tài sản — Tham số): B01 262 +, 421b +; B02 52 − (tăng trong kỳ).
+- Web: nhãn loại trừ mới (khấu hao trên lãi nội bộ, lãi thực hiện khi giảm tài sản, thuế hoãn lại).
+- Kiểm thử: `dotnet test` 556/556 (+6 ConsolidationTests); t118 sửa số theo thuế hoãn lại + thêm bước thẻ TSCĐ liên kết hoá đơn mua, khấu hao tháng 4–12:
+  B01 hao mòn +11,25 tr, thuế hoãn lại 10,15 tr, cân; B02 cả năm / quý 4, LNST B02 = B01; hồi quy t049, t054; `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Tính lại giá xuất mỗi tháng một giao dịch (khoá ngắn lại)
 - `RecalcLock.AcquireSessionAsync`: khoá advisory theo phiên kết nối (`pg_try_advisory_lock`; phiên tính khác đang giữ → 409; chỉ có giao dịch lưu chứng
   từ giữ khoá chia sẻ → chờ), Dispose mở khoá (cả khi lỗi). `TradeService.RecalcCostAsync`: giữ khoá phiên suốt các tháng, mỗi tháng một giao dịch

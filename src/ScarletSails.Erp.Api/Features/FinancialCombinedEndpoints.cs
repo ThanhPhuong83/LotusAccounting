@@ -73,44 +73,66 @@ public static class FinancialCombinedEndpoints
     private static Func<string, string, decimal?> AssetMargin(List<(string Seller, string Buyer, decimal Amount, decimal Profit)> rows)
         => (s, b) => rows.FirstOrDefault(r => r.Seller == s && r.Buyer == b) is { Amount: > 0 } r ? r.Profit / r.Amount : null;
 
-    private sealed record AssetRow(string Buyer, string? SellerTax, string Item, decimal Amount);
+    private sealed record AssetLineRow(long VoucherId, DateTime PostingDate, string Buyer, string? SellerTax, string Item, string Account, decimal Amount);
+    private sealed record LinkedRow(long VoucherId, string Code, string Account, decimal OriginalCost, decimal Accumulated, bool Disposed, string? ExpenseAccount);
 
-    /// <summary>Hàng mua của đơn vị trong nhóm ghi vào TSCĐ / XDCB (dòng hàng TK 211 / 213 / 217 / 241) trong khoảng → lãi nội bộ theo cặp.</summary>
-    private static async Task<List<(string Seller, string Buyer, decimal Amount, decimal Profit)>> AssetBuysAsync(System.Data.IDbConnection conn, int[] ids,
-        string[] taxCodes, DateTime? from, DateTime to, Func<string?, string?> counter)
-    {
-        var rows = (await conn.QueryAsync<AssetRow>($"""
-            select c.code as "Buyer", nullif(trim(p.tax_code), '') as "SellerTax", coalesce(i.code, '') as "Item",
+    /// <summary>Dòng hàng mua của đơn vị trong nhóm ghi vào TSCĐ / XDCB (TK 211 / 213 / 217 / 241) đến ngày, theo chứng từ + TK (trả lại TM âm).</summary>
+    private static async Task<List<AssetLineRow>> AssetLinesAsync(System.Data.IDbConnection conn, int[] ids, string[] taxCodes, DateTime to,
+        Func<string?, string?> counter)
+        => (await conn.QueryAsync<AssetLineRow>($"""
+            select v.id as "VoucherId", v.posting_date::timestamp as "PostingDate", c.code as "Buyer", nullif(trim(p.tax_code), '') as "SellerTax",
+                   coalesce(i.code, '') as "Item", left(l.account, 3) as "Account",
                    sum(l.net_vnd * case when v.voucher_type = 'TM' then -1 else 1 end) as "Amount"
             from vouchers v join trade_lines l on l.voucher_id = v.id join partners p on p.id = v.partner_id join companies c on c.id = v.company_id
             left join items i on i.id = l.item_id
             where v.company_id = any(@ids) and v.status = 'posted' and v.voucher_type in ('MH', 'TM') and {Group}
-              and (@from::date is null or v.posting_date >= @from::date) and v.posting_date <= @to::date and left(l.account, 3) in ('211', '213', '217', '241')
-            group by 1, 2, 3
-            """, new { ids, taxCodes, from, to })).ToList();
+              and v.posting_date <= @to::date and left(l.account, 3) in ('211', '213', '217', '241')
+            group by 1, 2, 3, 4, 5, 6
+            """, new { ids, taxCodes, to })).Where(r => counter(r.SellerTax) is not null).ToList();
+
+    /// <summary>Hàng mua của đơn vị trong nhóm ghi vào TSCĐ / XDCB trong khoảng → lãi nội bộ theo cặp.</summary>
+    private static async Task<List<(string Seller, string Buyer, decimal Amount, decimal Profit)>> AssetBuysAsync(System.Data.IDbConnection conn, int[] ids,
+        string[] taxCodes, DateTime? from, DateTime to, Func<string?, string?> counter)
+    {
+        var rows = (await AssetLinesAsync(conn, ids, taxCodes, to, counter)).Where(r => from is null || r.PostingDate >= from).ToList();
         if (rows.Count == 0) return [];
-        return Consolidation.UnrealizedAssets(rows.Where(r => counter(r.SellerTax) is not null)
-            .Select(r => new Consolidation.AssetBuy(counter(r.SellerTax)!, r.Buyer, r.Item, r.Amount)), await MarginsAsync(conn, ids, taxCodes, null, to, counter));
+        return Consolidation.UnrealizedAssets(rows.Select(r => new Consolidation.AssetBuy(counter(r.SellerTax)!, r.Buyer, r.Item, r.Amount)),
+            await MarginsAsync(conn, ids, taxCodes, null, to, counter));
     }
 
-    /// <summary>Lãi nội bộ trong TSCĐ tại ngày (hàng mua của đơn vị trong nhóm ghi vào tài sản, đến ngày): nguyên giá và LNST cùng giảm.</summary>
-    private static async Task<Consolidation.Result> UnrealizedAssetsAsync(System.Data.IDbConnection conn, int[] ids, string[] taxCodes, DateTime date,
+    /// <summary>
+    /// Lãi nội bộ trong từng tài sản tại ngày: tài sản liên kết chứng từ mua nội bộ (Tài sản › Liên kết chứng từ ghi tăng) — hao mòn luỹ kế = hao mòn đầu
+    /// + các tháng đã trích đến tháng của ngày; tài sản giảm đến ngày thì lãi đã thực hiện.
+    /// </summary>
+    private static async Task<List<Consolidation.AssetProfit>> AssetProfitsAsync(System.Data.IDbConnection conn, int[] ids, string[] taxCodes, DateTime date,
         Func<string?, string?> counter)
     {
-        var deltas = new Dictionary<string, decimal>();
-        var elims = new List<Consolidation.Elim>();
-        var notes = new List<string>();
-        foreach (var r in await AssetBuysAsync(conn, ids, taxCodes, null, date, counter))
-        {
-            var (seller, profit) = (r.Seller, r.Profit);
-            if (profit <= 0) continue;
-            deltas["222"] = deltas.GetValueOrDefault("222") - profit;
-            deltas["421b"] = deltas.GetValueOrDefault("421b") - profit;
-            elims.Add(new("unrealized-asset", seller, r.Buyer, "222", profit));
-            notes.Add($"{r.Buyer} mua tài sản của {seller} {Consolidation.Fmt(r.Amount)}: lãi nội bộ {Consolidation.Fmt(profit)} trừ vào nguyên giá — chưa điều chỉnh khấu hao trên phần này.");
-        }
-        return new(deltas, elims, notes);
+        var rows = await AssetLinesAsync(conn, ids, taxCodes, date, counter);
+        if (rows.Count == 0) return [];
+        var vids = rows.Select(r => r.VoucherId).Distinct().ToArray();
+        var assets = await conn.QueryAsync<LinkedRow>("""
+            select f.increase_voucher_id as "VoucherId", f.code as "Code", f.asset_account as "Account", f.original_cost as "OriginalCost",
+                   coalesce(f.accumulated_opening, 0) + coalesce((select sum(d.amount) from depreciation_lines d
+                                                                  where d.asset_id = f.id and d.year * 12 + d.month <= @ym), 0) as "Accumulated",
+                   (f.disposal_date is not null and f.disposal_date <= @date::date) as "Disposed", f.expense_account as "ExpenseAccount"
+            from fixed_assets f
+            where f.increase_voucher_id = any(@vids) and f.increase_linked and f.company_id = any(@ids) and left(f.asset_account, 3) in ('211', '213', '217')
+            """, new { vids, ids, ym = date.Year * 12 + date.Month, date });
+        return Consolidation.AssetProfits(rows.Select(r => new Consolidation.AssetPurchase(r.VoucherId, counter(r.SellerTax)!, r.Buyer, r.Item, r.Account, r.Amount)),
+            assets.Select(a => new Consolidation.LinkedAsset(a.VoucherId, a.Code, a.Account, a.OriginalCost, a.Accumulated, a.Disposed, a.ExpenseAccount)),
+            await MarginsAsync(conn, ids, taxCodes, null, date, counter));
     }
+
+    /// <summary>Thuế suất TNDN (%) từng đơn vị (Hệ thống › Tham số) theo mã đơn vị.</summary>
+    private static async Task<Dictionary<string, decimal>> CitRatesAsync(System.Data.IDbConnection conn, IEnumerable<Co> cos)
+    {
+        var d = new Dictionary<string, decimal>();
+        foreach (var c in cos) d[c.Code] = (await SystemExtraEndpoints.SettingsAsync(conn, c.Id)).CitRate;
+        return d;
+    }
+
+    private static Consolidation.Result DeferredTaxResult(Dictionary<string, decimal> line, decimal amount, string note)
+        => amount == 0 ? new([], [], []) : new(line, line.Select(x => new Consolidation.Elim("deferred-tax", "", "", x.Key, Math.Abs(x.Value))).Take(1).ToList(), [note]);
 
     /// <summary>Khoản đầu tư (TK 221) vào đơn vị trong nhóm và vốn góp (4111) của đơn vị đó tại ngày.</summary>
     private static async Task<Consolidation.Result> InvestmentsAsync(System.Data.IDbConnection conn, int[] ids, string[] taxCodes, DateTime date,
@@ -244,9 +266,14 @@ public static class FinancialCombinedEndpoints
                         u.Sum(x => x.Profit) is var up and > 0 ? new() { ["141"] = -up, ["421b"] = -up } : [],
                         u.Where(x => x.Profit > 0).Select(x => new Consolidation.Elim("unrealized-inventory", x.Seller, x.Buyer, "141", x.Profit)).ToList(),
                         u.Where(x => x.Profit > 0).Select(x => $"{x.Buyer} còn tồn {Consolidation.Fmt(x.Stock)} hàng mua của {x.Seller}: lãi nội bộ chưa thực hiện "
-                                                              + $"{Consolidation.Fmt(x.Profit)} trừ khỏi hàng tồn kho và LNST (chưa tính thuế TNDN hoãn lại).").ToList());
-                    elim = Consolidation.Merge(bal, inv, await UnrealizedAssetsAsync(conn, ids, taxCodes, to.Date, Counter),
-                        await InvestmentsAsync(conn, ids, taxCodes, to.Date, Counter));
+                                                              + $"{Consolidation.Fmt(x.Profit)} trừ khỏi hàng tồn kho và LNST.").ToList());
+                    var ap = await AssetProfitsAsync(conn, ids, taxCodes, to.Date, Counter);
+                    // Thuế TNDN hoãn lại: lãi nội bộ chưa thực hiện (tồn kho + tài sản còn lại) × thuế suất của đơn vị đang giữ → tài sản thuế hoãn lại, LNST tăng.
+                    var rates = await CitRatesAsync(conn, cos);
+                    var dta = Consolidation.DeferredTax(Consolidation.UnrealizedByHolder(u, ap), c => rates.GetValueOrDefault(c, 20));
+                    var tax = DeferredTaxResult(new() { ["262"] = dta, ["421b"] = dta }, dta,
+                        $"Tài sản thuế TNDN hoãn lại trên lãi nội bộ chưa thực hiện {Consolidation.Fmt(dta)} (lãi còn lại × thuế suất TNDN đơn vị đang giữ hàng / tài sản).");
+                    elim = Consolidation.Merge(bal, inv, Consolidation.EliminateAssetProfits(ap), tax, await InvestmentsAsync(conn, ids, taxCodes, to.Date, Counter));
                 }
                 intercompany = new
                 {
@@ -299,7 +326,17 @@ public static class FinancialCombinedEndpoints
                         du != 0 ? [new("unrealized-inventory", "", "", "11", du)] : [],
                         du != 0 ? [$"Lãi nội bộ chưa thực hiện trong hàng tồn kho: đầu kỳ {Consolidation.Fmt(uStart.Sum(x => x.Profit))}, cuối kỳ "
                                    + $"{Consolidation.Fmt(uEnd.Sum(x => x.Profit))} — giá vốn hợp nhất {(du > 0 ? "tăng" : "giảm")} {Consolidation.Fmt(Math.Abs(du))}."] : []);
-                    elim = Consolidation.Merge(trades, inv);
+                    // Khấu hao trên phần lãi nội bộ trong tài sản, tài sản giảm trong kỳ; thuế TNDN hoãn lại tăng trong kỳ → chi phí thuế hoãn lại giảm.
+                    var apEnd = await AssetProfitsAsync(conn, ids, taxCodes, to.Date, Counter);
+                    var apStart = await AssetProfitsAsync(conn, ids, taxCodes, from.Date.AddDays(-1), Counter);
+                    var rates = await CitRatesAsync(conn, cos);
+                    decimal Rate(string c) => rates.GetValueOrDefault(c, 20);
+                    var dtaEnd = Consolidation.DeferredTax(Consolidation.UnrealizedByHolder(uEnd, apEnd), Rate);
+                    var dtaStart = Consolidation.DeferredTax(Consolidation.UnrealizedByHolder(uStart, apStart), Rate);
+                    var tax = DeferredTaxResult(new() { ["52"] = -(dtaEnd - dtaStart) }, dtaEnd - dtaStart,
+                        $"Tài sản thuế TNDN hoãn lại trên lãi nội bộ chưa thực hiện: đầu kỳ {Consolidation.Fmt(dtaStart)}, cuối kỳ {Consolidation.Fmt(dtaEnd)} — "
+                        + $"chi phí thuế TNDN hoãn lại {(dtaEnd > dtaStart ? "giảm" : "tăng")} {Consolidation.Fmt(Math.Abs(dtaEnd - dtaStart))}.");
+                    elim = Consolidation.Merge(trades, inv, Consolidation.AssetDepreciationInPeriod(apStart, apEnd), tax);
                 }
                 intercompany = new
                 {
@@ -337,8 +374,8 @@ public static class FinancialCombinedEndpoints
                 warnings, intercompany,
                 note = consolidated is not null
                     ? "Cột Hợp nhất = tổng cộng − loại trừ giao dịch nội bộ (công nợ đối ứng, doanh thu – chi phí mua bán nội bộ, lãi nội bộ chưa thực hiện trong "
-                      + "hàng tồn kho / tài sản cố định, đầu tư – vốn góp, dòng tiền nội bộ). Bản giản lược: chưa tính thuế TNDN hoãn lại, khấu hao trên lãi nội bộ, "
-                      + "lợi ích cổ đông không kiểm soát, lợi thế thương mại. Kế toán rà soát trước khi lập báo cáo hợp nhất chính thức."
+                      + "hàng tồn kho / tài sản cố định và khấu hao trên phần lãi đó, thuế TNDN hoãn lại, đầu tư – vốn góp, dòng tiền nội bộ). Bản giản lược: lãi nội bộ các kỳ "
+                      + "trước vẫn trình bày ở LNST kỳ này; chưa tính lợi ích cổ đông không kiểm soát, lợi thế thương mại. Kế toán rà soát trước khi lập báo cáo hợp nhất chính thức."
                     : "Số tổng hợp là cộng giản đơn các đơn vị, chưa loại trừ giao dịch nội bộ (xem bảng giao dịch nội bộ) — không thay báo cáo tài chính hợp nhất.",
             });
         }).RequirePerm(Perm.ReportView);

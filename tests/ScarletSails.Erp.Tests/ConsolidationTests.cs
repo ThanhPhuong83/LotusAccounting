@@ -118,4 +118,70 @@ public class ConsolidationTests
         var r = Assert.Single(UnrealizedAssets([new("A", "B", "MAY", 200), new("A", "B", "XE", 100)], m));
         Assert.Equal(("A", "B", 300m, 50m + 28m), r);   // MAY 25 %; XE không có giá bán riêng → cả cặp 70 / 250 = 28 %
     }
+
+    // A bán máy cho B giá 1.200 (giá vốn 900 → lãi 25 %): lãi nội bộ 300; B ghi hai tài sản từ chứng từ 7: TS1 nguyên giá 800, TS2 400.
+    private static readonly IntraMargin[] AssetMargin = [new("A", "B", "MAY", 1200, 900)];
+    private static readonly AssetPurchase[] Bought = [new(7, "A", "B", "MAY", "211", 1200)];
+
+    [Fact]
+    public void Asset_profit_is_split_by_linked_assets_and_depreciated_in_proportion()
+    {
+        var r = AssetProfits(Bought, [new(7, "TS1", "2111", 800, 200, false, "6424"), new(7, "TS2", "2111", 400, 0, false, "6274")], AssetMargin);
+        Assert.Equal(2, r.Count);
+        Assert.Equal(("TS1", 200m, 50m), (r[0].Asset, r[0].Profit, r[0].Depreciated));   // 300 × 800 / 1.200; đã khấu hao 200 / 800 = 1/4
+        Assert.Equal(("TS2", 100m, 0m), (r[1].Asset, r[1].Profit, r[1].Depreciated));
+    }
+
+    [Fact]
+    public void Unlinked_asset_profit_has_no_depreciation_and_gets_a_note()
+    {
+        var r = AssetProfits(Bought, [new(7, "TS1", "2111", 600, 600, false, "6424")], AssetMargin);
+        Assert.Equal((150m, 150m), (r[0].Profit, r[0].Depreciated));
+        Assert.Equal((null, 150m, 0m), (r[1].Asset, r[1].Profit, r[1].Depreciated));
+        var e = EliminateAssetProfits(r);
+        Assert.Equal(-300m, e.Deltas["222"]);
+        Assert.Equal(150m, e.Deltas["223"]);          // hao mòn luỹ kế (số âm) giảm
+        Assert.Equal(-150m, e.Deltas["421b"]);
+        Assert.Contains(e.Notes, n => n.Contains("chưa liên kết thẻ tài sản"));
+    }
+
+    [Fact]
+    public void Disposed_asset_profit_is_realized()
+    {
+        var r = AssetProfits([new(7, "A", "B", "MAY", "213", 1200)], [new(7, "TS1", "2131", 1200, 300, true, "6424")], AssetMargin);
+        Assert.True(Assert.Single(r).Disposed);
+        Assert.Empty(EliminateAssetProfits(r).Deltas);
+        Assert.Empty(UnrealizedByHolder([], r));
+    }
+
+    [Fact]
+    public void Depreciation_on_intra_profit_in_period_reduces_expense_line_by_expense_account()
+    {
+        LinkedAsset[] start = [new(7, "TS1", "2111", 800, 200, false, "6424"), new(7, "TS2", "2111", 400, 100, false, "6274")];
+        LinkedAsset[] end = [new(7, "TS1", "2111", 800, 400, false, "6424"), new(7, "TS2", "2111", 400, 200, false, "6274")];
+        var r = AssetDepreciationInPeriod(AssetProfits(Bought, start, AssetMargin), AssetProfits(Bought, end, AssetMargin));
+        Assert.Equal(-50m, r.Deltas["26"]);   // TS1: lãi 200 × (400 − 200) / 800
+        Assert.Equal(-25m, r.Deltas["11"]);   // TS2: lãi 100 × (200 − 100) / 400, TK chi phí 627 → giá vốn
+    }
+
+    [Fact]
+    public void Disposal_in_period_releases_remaining_profit_to_other_expenses()
+    {
+        LinkedAsset[] start = [new(7, "TS1", "2111", 1200, 600, false, "6414")];
+        LinkedAsset[] end = [new(7, "TS1", "2111", 1200, 800, true, "6414")];
+        var r = AssetDepreciationInPeriod(AssetProfits(Bought, start, AssetMargin), AssetProfits(Bought, end, AssetMargin));
+        Assert.Equal(-50m, r.Deltas["25"]);   // 300 × (800 − 600) / 1.200
+        Assert.Equal(-100m, r.Deltas["32"]);  // còn 300 − 200 chưa khấu hao
+    }
+
+    [Fact]
+    public void Deferred_tax_uses_rate_of_the_holder()
+    {
+        var by = UnrealizedByHolder([("A", "B", 1000m, 100m), ("B", "A", 500m, 0m)],
+            AssetProfits(Bought, [new(7, "TS1", "2111", 1200, 600, false, "6424")], AssetMargin));
+        Assert.Equal(100m + 150m, by["B"]);
+        Assert.False(by.ContainsKey("A"));
+        Assert.Equal(50m, DeferredTax(by, c => c == "B" ? 20 : 10));
+        Assert.Equal(0m, DeferredTax(new Dictionary<string, decimal> { ["B"] = -10 }, _ => 20));
+    }
 }
