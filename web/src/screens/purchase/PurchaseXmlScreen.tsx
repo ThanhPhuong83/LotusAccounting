@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, FileCode2, FilePlus2, Paperclip, Trash2, X
 import { AttachmentViewer, fmtSize, TypeIcon, type Attachment } from '../../components/Attachments';
 import { Combo, type ComboOption } from '../../components/inputs';
 import { Spinner, toast } from '../../components/ui';
-import { errorText, get, post, uploadMany } from '../../lib/api';
+import { errorText, get, post, postForm, uploadMany } from '../../lib/api';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openTradeVoucher } from '../trade/tradeTypes';
@@ -49,11 +49,40 @@ const MB = 1024 * 1024;
 const CAP: Record<string, number> = { zip: 25 * MB, rar: 25 * MB, '7z': 25 * MB, xml: 5 * MB, pdf: 10 * MB };
 const ARCHIVES = ['zip', 'rar', '7z'];
 const BATCH_BYTES = 20 * MB;
+/** Tệp nén lớn hơn một lần gửi (25 MB): chia phần 8 MB gửi lần lượt, máy chủ ghép lại — cả gói tối đa 100 MB. */
+const PART = 8 * MB;
+const BIG = 100 * MB;
+const isBig = (f: File) => ARCHIVES.includes(extOf(f.name)) && f.size > CAP[extOf(f.name)];
+
+/** Gửi tệp nén lớn từng phần rồi đọc như gói thường. */
+async function parseBig(f: File, progress: (pct: number) => void): Promise<Batch> {
+  // randomUUID chỉ có ở trang https / localhost — máy chủ nội bộ chạy http thì tự dựng từ getRandomValues.
+  const upload = typeof crypto.randomUUID === 'function' ? crypto.randomUUID()
+    : [...crypto.getRandomValues(new Uint8Array(16))].map((x, i) => (i === 6 ? (x & 0x0f) | 0x40 : i === 8 ? (x & 0x3f) | 0x80 : x).toString(16).padStart(2, '0'))
+      .join('').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+  const total = Math.ceil(f.size / PART);
+  for (let k = 0; k < total; k++) {
+    const fd = new FormData();
+    fd.append('upload', upload);
+    fd.append('part', String(k));
+    fd.append('total', String(total));
+    fd.append('name', f.name);
+    fd.append('file', f.slice(k * PART, Math.min(f.size, (k + 1) * PART)), f.name);
+    await postForm('/purchase-xml/upload-part', fd);
+    progress(Math.round(((k + 1) * 100) / total));
+  }
+  const fd = new FormData();
+  fd.append('upload', upload);
+  return postForm<Batch>('/purchase-xml/parse-batch', fd);
+}
 const extOf = (n: string) => (n.includes('.') ? n.slice(n.lastIndexOf('.') + 1).toLowerCase() : '');
 const stemOf = (n: string) => (n.includes('.') ? n.slice(0, n.lastIndexOf('.')) : n).toLowerCase();
 const keyOf = (p: Parsed) => `${p.invoice.seller_tax_code ?? ''}|${p.invoice.series ?? ''}|${(p.invoice.number ?? '').replace(/^0+/, '')}`;
 
-/** Chia tệp thành các lần gửi: mỗi tệp nén (ZIP / RAR / 7z) một lần; tệp rời gom theo tên (XML + PDF cùng tên đi cùng nhau), mỗi lần ≤ 20 MB. */
+/**
+ * Chia tệp thành các lần gửi: mỗi tệp nén (ZIP / RAR / 7z) một lần (lớn hơn 25 MB: gửi từng phần — parseBig); tệp rời gom theo tên
+ * (XML + PDF cùng tên đi cùng nhau), mỗi lần ≤ 20 MB.
+ */
 function planBatches(list: File[], problems: Problem[]): File[][] {
   const zips: File[][] = [];
   const groups = new globalThis.Map<string, File[]>();
@@ -61,7 +90,7 @@ function planBatches(list: File[], problems: Problem[]): File[][] {
     const e = extOf(f.name);
     const cap = CAP[e];
     if (!cap) problems.push({ path: f.name, reason: 'chỉ nhận tệp ZIP, RAR, 7z, XML, PDF' });
-    else if (f.size > cap) problems.push({ path: f.name, reason: `lớn hơn ${cap / MB} MB` });
+    else if (f.size > (ARCHIVES.includes(e) ? BIG : cap)) problems.push({ path: f.name, reason: `lớn hơn ${(ARCHIVES.includes(e) ? BIG : cap) / MB} MB` });
     else if (ARCHIVES.includes(e)) zips.push([f]);
     else groups.set(stemOf(f.name), [...(groups.get(stemOf(f.name)) ?? []), f]);
   }
@@ -125,7 +154,10 @@ export function PurchaseXmlScreen() {
       const label = b.length === 1 ? b[0].name : `${b.length} tệp`;
       setLoading(batches.length > 1 ? `Đang đọc ${label} (${k + 1}/${batches.length})…` : `Đang đọc ${label}…`);
       try {
-        const r = await uploadMany<Batch>('/purchase-xml/parse-batch', b);
+        const r = b.length === 1 && isBig(b[0])
+          ? await parseBig(b[0], (pct) => setLoading(pct < 100 ? `Đang gửi ${label} — ${pct}%${batches.length > 1 ? ` (${k + 1}/${batches.length})` : ''}…`
+            : `Đang đọc ${label}${batches.length > 1 ? ` (${k + 1}/${batches.length})` : ''}…`))
+          : await uploadMany<Batch>('/purchase-xml/parse-batch', b);
         for (const x of r.invoices) {
           read++;
           const key = keyOf(x.data);
@@ -249,7 +281,7 @@ export function PurchaseXmlScreen() {
         {!cards.length && !loose.length && (
           <div className="muted pad" style={{ maxWidth: 860 }}>
             Chọn hoặc <b>kéo thả</b> vào đây các tệp hoá đơn nhà cung cấp gửi: tệp <b>XML</b> hoá đơn điện tử, kèm bản <b>PDF</b> nếu có, hoặc cả gói <b>ZIP</b> / <b>RAR</b> / <b>7z</b>{' '}
-            (tải từ email / cổng tra cứu hoá đơn — ZIP trong ZIP, chia thư mục đều được). Phần mềm đọc người bán, số hoá đơn, từng dòng hàng, thuế suất, tự nhận nhà cung cấp
+            (tải từ email / cổng tra cứu hoá đơn — ZIP trong ZIP, chia thư mục đều được; tệp nén tối đa 100 MB). Phần mềm đọc người bán, số hoá đơn, từng dòng hàng, thuế suất, tự nhận nhà cung cấp
             theo mã số thuế (chưa có thì tạo mới), ghép mặt hàng theo lần nhập trước / mã hàng / tên hàng, báo hoá đơn đã nhập, rồi lập hoá đơn mua.
             <br />Tệp XML gốc và PDF cùng hoá đơn (cùng tên, có số hoá đơn trong tên, cùng thư mục, hoặc trong PDF có MST người bán + ký hiệu + số hoá đơn) tự <b>đính kèm vào chứng từ</b>; PDF chưa rõ thuộc hoá đơn nào thì bạn chọn.
           </div>

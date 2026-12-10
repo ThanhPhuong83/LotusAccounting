@@ -57,7 +57,7 @@ kiểm `/health`; không chạy được thì tự quay lại bản trước. Gi
 - **Nên chép thư mục sao lưu ra máy khác** (rsync / ổ mạng) — sao lưu cùng máy không chống được hỏng ổ đĩa.
 - Tệp đính kèm chứng từ (PDF / ảnh hoá đơn, hợp đồng, tối đa 10 MB / tệp) nằm trong CSDL (bảng `attachment_data`) nên có sẵn trong bản sao lưu —
   dung lượng CSDL và bản sao lưu tăng theo số tệp; xem nhanh: `select pg_size_pretty(sum(size_bytes)) from attachments;`.
-  nginx `client_max_body_size 25m` đã đủ cho một tệp 10 MB và một gói hoá đơn ZIP ≤ 25 MB (gói lớn hơn: người dùng chia nhỏ). Xuất Excel bảng lớn:
+  nginx `client_max_body_size 25m` đã đủ cho một tệp 10 MB và một gói hoá đơn ZIP ≤ 25 MB; gói 25–100 MB web tự gửi từng phần 8 MB (`upload_parts`, phần bỏ dở tự xoá sau 1 ngày). Xuất Excel bảng lớn:
   web nén gzip dữ liệu gửi lên (190 nghìn dòng ~3,4 MB) nên không cần nâng giới hạn này.
   Tệp gói hoá đơn chưa lập chứng từ giữ tạm ở `attachment_staging` (tự xoá sau 1 ngày, tối đa 1 GB / đơn vị).
 - Khôi phục vào CSDL mới (không ghi đè CSDL đang chạy):

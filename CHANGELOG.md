@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Gói hoá đơn mua lớn đến 100 MB
+- **Nhập hoá đơn mua từ tệp XML**: gói ZIP / RAR / 7z lớn hơn 25 MB (nhiều bản quét PDF) không còn phải chia nhỏ bằng tay — phần mềm tự gửi từng phần,
+  hiện tiến độ "Đang gửi … 50%", rồi đọc như gói thường. Gói tối đa 100 MB.
+
 ## 2026-12-10 — Tỷ giá ghi sổ: tính lại riêng từng loại tiền
 - Đơn vị dùng **tỷ giá ghi sổ** nhiều loại ngoại tệ: phần mềm nhớ ngày cần tính lại **riêng từng loại tiền** (vd USD từ 05/03, EUR từ 15/03) thay vì một ngày
   chung. Hộp **Tính lại tỷ giá ghi sổ** có ô **Loại tiền** và nút "chỉ tính USD" / "chỉ tính EUR" — tính lại một loại tiền chỉ chạy chứng từ loại tiền đó,

@@ -311,4 +311,26 @@ public class InvoiceBundleTests
         Assert.Equal(25 * 1024 * 1024, InvoiceBundle.CapOf("rar"));
         Assert.Equal(25 * 1024 * 1024, InvoiceBundle.CapOf("7z"));
     }
+
+    [Fact]
+    public void Large_bundle_parts_are_checked_before_and_after_upload()
+    {
+        const int P = InvoiceBundle.PartBytes;
+        Assert.Equal(13, InvoiceBundle.MaxParts);   // 100 MB / 8 MB
+        Assert.Null(InvoiceBundle.PartProblem("goi.zip", 0, 5, P));
+        Assert.Null(InvoiceBundle.PartProblem("goi.7z", 4, 5, 123));          // phần cuối được nhỏ hơn
+        Assert.Contains("tệp nén", InvoiceBundle.PartProblem("hd.xml", 0, 2, P));
+        Assert.Contains("100 MB", InvoiceBundle.PartProblem("goi.zip", 0, 14, P));
+        Assert.Contains("số thứ tự", InvoiceBundle.PartProblem("goi.zip", 5, 5, P));
+        Assert.Contains("8 MB", InvoiceBundle.PartProblem("goi.rar", 4, 5, P + 1));
+        Assert.Contains("đủ cỡ", InvoiceBundle.PartProblem("goi.zip", 1, 5, P - 1));
+
+        Assert.Null(InvoiceBundle.AssembleProblem([(0, 3, "a.zip", P), (1, 3, "a.zip", P), (2, 3, "a.zip", 10)]));
+        Assert.Contains("không tìm thấy", InvoiceBundle.AssembleProblem([]));
+        Assert.Contains("đã nhận 2/3", InvoiceBundle.AssembleProblem([(0, 3, "a.zip", P), (2, 3, "a.zip", 10)]));
+        Assert.Contains("không cùng", InvoiceBundle.AssembleProblem([(0, 2, "a.zip", P), (1, 2, "b.zip", 10)]));
+        Assert.Contains("không cùng", InvoiceBundle.AssembleProblem([(0, 2, "a.zip", P), (1, 3, "a.zip", 10)]));
+        Assert.Contains("100 MB", InvoiceBundle.AssembleProblem(
+            Enumerable.Range(0, 13).Select(k => (k, 13, "a.zip", (long)P)).ToList()));   // 13 × 8 = 104 MB
+    }
 }

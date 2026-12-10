@@ -129,15 +129,77 @@ public static class PurchaseXmlEndpoints
             return Results.Ok(await new ParseLookup(conn, companyId).ShapeAsync(xml, inv));
         }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery();
 
-        // Gói hoá đơn: ZIP (kể cả ZIP lồng, thư mục) / nhiều XML + PDF. Trả về từng hoá đơn đọc được kèm các tệp đã ghép (XML gốc đứng đầu),
-        // PDF chưa ghép được, XML không đọc được, tệp bỏ qua. Tệp XML / PDF giữ tạm (token) chờ lập hoá đơn.
-        g.MapPost("/parse-batch", async (HttpContext ctx, Db db, IFormFileCollection files) =>
+        // Gói lớn hơn một lần gửi (084): web chia tệp nén thành phần ≤ 8 MB, gửi lần lượt cùng mã lần tải; parse-batch nhận mã đó (trường "upload").
+        g.MapPost("/upload-part", async (HttpContext ctx, Db db) =>
         {
             var companyId = ctx.CompanyId();
             var userId = ctx.UserId();
-            if (files.Count == 0) throw new ErpException("Chưa chọn tệp.");
+            var form = await ctx.Request.ReadFormAsync();
+            var file = form.Files.Count == 1 ? form.Files[0] : throw new ErpException("Gửi đúng một phần tệp mỗi lần.");
+            if (!Guid.TryParse(form["upload"], out var upload) || !int.TryParse(form["part"], out var part) || !int.TryParse(form["total"], out var total))
+                throw new ErpException("Thiếu mã lần tải / số thứ tự phần.");
+            var name = AttachmentRules.SafeName(form["name"].ToString() is { Length: > 0 } n ? n : file.FileName);
+            if (InvoiceBundle.PartProblem(name, part, total, file.Length) is string why) throw new ErpException($"{name}: {why}.");
+            using var ms = new MemoryStream((int)file.Length);
+            await file.CopyToAsync(ms);
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await conn.ExecuteAsync("delete from upload_parts where created_at < now() - interval '1 day'", transaction: tx);
+            // Cùng mã lần tải chỉ của đúng người dùng / đơn vị / tệp này.
+            var other = await conn.ExecuteScalarAsync<bool>("""
+                select exists(select 1 from upload_parts where upload_id = @upload
+                              and (company_id <> @companyId or user_id <> @userId or total <> @total or file_name <> @name))
+                """, new { upload, companyId, userId, total, name }, tx);
+            if (other) throw new ErpException("Mã lần tải không khớp — chọn lại tệp.");
+            var pending = await conn.ExecuteScalarAsync<long>(
+                "select coalesce(sum(length(data)), 0) from upload_parts where company_id = @companyId and upload_id <> @upload", new { companyId, upload }, tx);
+            if (pending + file.Length > InvoiceBundle.MaxPendingPartBytes)
+                throw new ErpException("Đang có nhiều gói lớn gửi dở của đơn vị — đợi đọc xong (hoặc sau 1 ngày phần bỏ dở tự xoá) rồi thử lại.");
+            await conn.ExecuteAsync("""
+                insert into upload_parts(upload_id, part, company_id, user_id, total, file_name, data) values (@upload, @part, @companyId, @userId, @total, @name, @data)
+                on conflict (upload_id, part) do update set data = excluded.data, created_at = now()
+                """, new { upload, part, companyId, userId, total, name, data = ms.ToArray() }, tx);
+            var received = await conn.ExecuteScalarAsync<int>("select count(*)::int from upload_parts where upload_id = @upload", new { upload }, tx);
+            await tx.CommitAsync();
+            return Results.Ok(new { upload, received, total });
+        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery();
+
+        // Gói hoá đơn: ZIP (kể cả ZIP lồng, thư mục) / nhiều XML + PDF. Trả về từng hoá đơn đọc được kèm các tệp đã ghép (XML gốc đứng đầu),
+        // PDF chưa ghép được, XML không đọc được, tệp bỏ qua. Tệp XML / PDF giữ tạm (token) chờ lập hoá đơn.
+        // Gói lớn đã gửi từng phần: trường "upload" (mã lần tải) — ghép đủ phần, đọc như tệp gửi thẳng, xoá các phần.
+        g.MapPost("/parse-batch", async (HttpContext ctx, Db db) =>
+        {
+            var companyId = ctx.CompanyId();
+            var userId = ctx.UserId();
+            var form = await ctx.Request.ReadFormAsync();
+            var files = form.Files;
+            var uploads = form["upload"].Select(x => Guid.TryParse(x, out var u) ? u : throw new ErpException("Mã lần tải không hợp lệ.")).Distinct().ToList();
+            if (files.Count == 0 && uploads.Count == 0) throw new ErpException("Chưa chọn tệp.");
             var skipped = new List<BundleSkip>();
             var inputs = new List<(string Name, byte[] Content)>();
+            if (uploads.Count > 0)
+            {
+                await using var pc = await db.OpenAsync();
+                foreach (var upload in uploads)
+                {
+                    var parts = (await pc.QueryAsync<(int Part, int Total, string Name, byte[] Data)>("""
+                        select part, total, file_name, data from upload_parts
+                        where upload_id = @upload and company_id = @companyId and user_id = @userId order by part
+                        """, new { upload, companyId, userId })).ToList();
+                    var name = parts.Count > 0 ? parts[0].Name : "gói gửi từng phần";
+                    if (InvoiceBundle.AssembleProblem(parts.Select(p => (p.Part, p.Total, p.Name, (long)p.Data.Length)).ToList()) is string why)
+                        skipped.Add(new(name, why));
+                    else
+                    {
+                        var whole = new byte[parts.Sum(p => p.Data.Length)];
+                        var at = 0;
+                        foreach (var p in parts) { p.Data.CopyTo(whole, at); at += p.Data.Length; }
+                        inputs.Add((name, whole));
+                    }
+                    await pc.ExecuteAsync("delete from upload_parts where upload_id = @upload and company_id = @companyId and user_id = @userId",
+                        new { upload, companyId, userId });
+                }
+            }
             foreach (var f in files)
             {
                 var name = AttachmentRules.SafeName(f.FileName);

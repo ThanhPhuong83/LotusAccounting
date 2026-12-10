@@ -139,6 +139,19 @@ export async function uploadMany<T>(path: string, files: File[], field = 'files'
   return (await res.json()) as T;
 }
 
+/** Gửi biểu mẫu multipart tự dựng (trường + tệp) — vd từng phần của gói lớn. */
+export async function postForm<T>(path: string, fd: FormData): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch('/api' + path, { method: 'POST', headers: authHeaders(), body: fd });
+  } catch {
+    throw new ApiError('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.', 0);
+  }
+  if (res.status === 413) throw new ApiError('Gửi lên quá lớn.', 413);
+  if (!res.ok) throw new ApiError(await failText(res), res.status);
+  return (await res.json()) as T;
+}
+
 /** Lấy nội dung tệp (xem trước tệp đính kèm…) kèm khoá đăng nhập. */
 export async function getBlob(path: string): Promise<Blob> {
   let res: Response;

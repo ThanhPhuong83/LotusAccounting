@@ -54,6 +54,35 @@ public static class InvoiceBundle
 
     public static string TooLarge(string ext) => $"lớn hơn {CapOf(ext) / 1024 / 1024} MB";
 
+    /// <summary>Gói lớn hơn một lần gửi: chia phần ≤ <see cref="PartBytes"/>, cả gói ≤ <see cref="MaxLargeBytes"/> (084).</summary>
+    public const int PartBytes = 8 * 1024 * 1024;
+    public const int MaxLargeBytes = 100 * 1024 * 1024;
+    public const int MaxParts = (MaxLargeBytes + PartBytes - 1) / PartBytes;
+    /// <summary>Tổng các phần đang gửi dở của một đơn vị.</summary>
+    public const long MaxPendingPartBytes = 300L * 1024 * 1024;
+
+    /// <summary>Kiểm một phần gửi lên (null = hợp lệ): chỉ tệp nén, số phần trong giới hạn, phần không quá cỡ, phần chưa cuối đúng bằng cỡ phần.</summary>
+    public static string? PartProblem(string name, int part, int total, long bytes)
+    {
+        if (!IsArchive(ExtOf(name))) return "chỉ chia phần tệp nén ZIP, RAR, 7z";
+        if (total < 1 || total > MaxParts) return $"gói tối đa {MaxLargeBytes / 1024 / 1024} MB";
+        if (part < 0 || part >= total) return "số thứ tự phần không hợp lệ";
+        if (bytes < 1 || bytes > PartBytes) return $"mỗi phần tối đa {PartBytes / 1024 / 1024} MB";
+        if (part < total - 1 && bytes != PartBytes) return "phần giữa gói phải đủ cỡ phần";
+        return null;
+    }
+
+    /// <summary>Đủ phần để ghép (null = đủ): đúng các phần 0..total−1, cùng tổng số phần, cùng tên tệp, cả gói không quá cỡ.</summary>
+    public static string? AssembleProblem(IReadOnlyList<(int Part, int Total, string Name, long Bytes)> parts)
+    {
+        if (parts.Count == 0) return "không tìm thấy các phần đã gửi (quá 1 ngày hoặc đã đọc)";
+        var total = parts[0].Total;
+        if (parts.Any(p => p.Total != total || p.Name != parts[0].Name)) return "các phần không cùng một tệp";
+        if (parts.Count != total || parts.Select(p => p.Part).Order().Where((p, k) => p != k).Any()) return $"thiếu phần (đã nhận {parts.Count}/{total}) — gửi lại tệp";
+        if (parts.Sum(p => p.Bytes) > MaxLargeBytes) return $"lớn hơn {MaxLargeBytes / 1024 / 1024} MB";
+        return null;
+    }
+
     /// <summary>Giải nén các tệp tải lên (ZIP / XML / PDF) thành danh sách tệp XML / PDF; tệp khác ghi vào danh sách bỏ qua. Hạn mức tính chung cho cả lần tải.</summary>
     public static (List<BundleFile> Files, List<BundleSkip> Skipped) Expand(IEnumerable<(string Name, byte[] Content)> inputs)
     {

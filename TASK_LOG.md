@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Gói hoá đơn mua > 25 MB gửi từng phần (C3 còn, 084)
+- `Sql/084_upload_parts.sql`: bảng `upload_parts(upload_id, part, company_id, user_id, total, file_name, data)`.
+- `Domain/InvoiceBundle.cs`: `PartBytes` 8 MB, `MaxLargeBytes` 100 MB (`MaxParts` 13), `MaxPendingPartBytes` 300 MB / đơn vị; `PartProblem` (chỉ tệp nén, số phần,
+  phần ≤ 8 MB, phần giữa đủ cỡ), `AssembleProblem` (đủ phần 0..n−1, cùng tệp, cả gói ≤ 100 MB).
+- `PurchaseXmlEndpoints`: `POST /purchase-xml/upload-part` (form: upload, part, total, name, file; xoá phần quá 1 ngày; mã lần tải chỉ của đúng người dùng /
+  đơn vị / tệp; ghi đè phần gửi lại); `/parse-batch` đọc form tự (không gắn `IFormFileCollection`), nhận thêm trường `upload` — ghép đủ phần thành tệp đầu vào
+  (thiếu / không tìm thấy → `skipped` kèm lý do), xoá các phần.
+- Web: `postForm` (lib/api); `PurchaseXmlScreen` tệp nén 25–100 MB → `parseBig` gửi phần 8 MB + tiến độ %, mã lần tải `randomUUID` (trang http: dựng từ
+  `getRandomValues`). deploy/README: ghi chú giới hạn.
+- Kiểm thử: `dotnet test` 530/530 (+1 `InvoiceBundleTests`: kiểm phần / ghép); `npx tsc -b` sạch; live `tests/live/t113.py` mới (ZIP 27 MB: gửi thẳng bị bỏ qua, gửi 4
+  phần → hoá đơn + 3 bản quét 9 MB, lập hoá đơn đính kèm đúng byte, đọc lại mã đã dùng, thiếu phần, phần sai → 400, mã lần tải khác tệp, phần bỏ dở quá 1 ngày)
+  đạt; hồi quy t089, t104, t105, t110 đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Dấu "cần tính lại tỷ giá ghi sổ" riêng từng loại tiền (A1 còn, 083)
 - `Sql/083_fx_book_dirty_per_currency.sql`: bảng `fx_book_dirty(company_id, currency, dirty_from, conc_seq, conc_from)`; dấu cũ chuyển sang mọi loại tiền có
   chứng từ từ ngày đó; `fx_book_pending.currency`; `mark_fx_book_dirty` / `trg_fx_pending_apply` ghi theo loại tiền + giữ `fx_book_state.dirty_from` = min.
