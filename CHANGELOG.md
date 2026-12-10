@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Dự báo dòng tiền: thuế nhập khẩu khi hàng về
+- **Dự báo dòng tiền** ước tính thuế khâu nhập khẩu (thuế nhập khẩu, TTĐB, BVMT, GTGT hàng nhập khẩu) phải nộp khi hàng về của các **đơn mua đang mở** từ
+  nhà cung cấp nước ngoài (đã có hoá đơn nhập khẩu), vào ngày giao hàng của đơn. Thuế suất lấy theo lần nhập khẩu gần nhất của từng mặt hàng; mặt hàng chưa
+  nhập khẩu lần nào thì có cảnh báo. Nằm ở cột Nộp thuế ước tính.
+
 ## 2026-12-10 — Gói hoá đơn mua lớn đến 100 MB
 - **Nhập hoá đơn mua từ tệp XML**: gói ZIP / RAR / 7z lớn hơn 25 MB (nhiều bản quét PDF) không còn phải chia nhỏ bằng tay — phần mềm tự gửi từng phần,
   hiện tiến độ "Đang gửi … 50%", rồi đọc như gói thường. Gói tối đa 100 MB.

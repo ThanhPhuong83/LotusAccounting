@@ -64,6 +64,8 @@ public static class CashForecastEndpoints
             var warnings = new List<string>();
             if (includeTaxes ?? true)
                 await TaxItemsAsync(conn, companyId, asOf, horizon, overdue, includeTaxEstimates ?? true, items, warnings);
+            if (orders && (includeTaxes ?? true) && (includeTaxEstimates ?? true))
+                await ImportTaxItemsAsync(conn, companyId, asOf, overdue, items, warnings);
             if (includeRecurring ?? true)
             {
                 // Dapper không ghép tuple quá 7 phần tử → đọc vào record.
@@ -141,6 +143,49 @@ public static class CashForecastEndpoints
             .Where(x => x is not null));
         var when = d.Seq is int k ? $"kỳ {k}" : d.Principal > 0 ? "đáo hạn" : $"trả lãi {d.Due:dd'/'MM}";
         return $"Khế ước {d.Code} {when}{(d.Overdue ? " (quá hạn)" : "")}: {parts}";
+    }
+
+    private sealed record ImportRest(int OrderId, string OrderNo, DateTime Due, int ItemId, decimal RestQty, decimal RestVnd, bool Known,
+        decimal? ImportRate, decimal? ExciseRate, decimal? VatRate, decimal EnvPerUnit);
+
+    /// <summary>
+    /// Thuế khâu nhập khẩu (NK, TTĐB, BVMT, GTGT hàng nhập khẩu) phải nộp khi hàng về của đơn mua đang mở từ nhà cung cấp đã có hoá đơn hàng nhập khẩu
+    /// (ImportTaxRules.Estimate — thuế suất theo lần nhập khẩu gần nhất của mặt hàng), ngày dự kiến = ngày giao hàng của đơn (không có: ngày đơn).
+    /// Mặt hàng chưa nhập khẩu lần nào: không ước tính, cảnh báo. Kind taxe (cột thuế ước tính).
+    /// </summary>
+    private static async Task ImportTaxItemsAsync(IDbConnection conn, int companyId, DateTime asOf, bool overdue, List<CashItem> items, List<string> warnings)
+    {
+        var rows = (await conn.QueryAsync<ImportRest>("""
+            select o.id as "OrderId", o.order_no as "OrderNo", coalesce(o.delivery_date, o.order_date)::timestamp as "Due", ol.item_id as "ItemId",
+                   greatest(ol.quantity - coalesce(inv.q, 0), 0) as "RestQty",
+                   (ol.amount - ol.discount_amount) * greatest(ol.quantity - coalesce(inv.q, 0), 0) / nullif(ol.quantity, 0) * o.exchange_rate as "RestVnd",
+                   last.item_id is not null as "Known", last.import_rate as "ImportRate", last.excise_rate as "ExciseRate", last.vat_rate as "VatRate",
+                   coalesce(last.env_unit, 0) as "EnvPerUnit"
+            from orders o join order_lines ol on ol.order_id = o.id
+            left join lateral (select sum(t.quantity) as q from trade_lines t where t.order_line_id = ol.id) inv on true
+            left join lateral (
+                select t.item_id, t.import_rate, t.excise_rate, t.vat_rate, t.env_tax / nullif(t.quantity, 0) as env_unit
+                from trade_lines t join vouchers v on v.id = t.voucher_id
+                where v.company_id = @companyId and v.is_import and v.status = 'posted' and v.reversal_of is null and t.item_id = ol.item_id
+                order by v.posting_date desc, v.id desc, t.line_no limit 1) last on true
+            where o.company_id = @companyId and o.status = 'open' and o.kind = 'PO' and ol.item_id is not null
+              and exists (select 1 from vouchers v where v.company_id = @companyId and v.is_import and v.status = 'posted' and v.partner_id = o.partner_id)
+            order by o.order_no, ol.line_no
+            """, new { companyId })).Where(r => r.RestQty > 0 && r.RestVnd > 0 && (overdue || r.Due >= asOf)).ToList();
+        foreach (var o in rows.GroupBy(r => (r.OrderId, r.OrderNo, r.Due)))
+        {
+            var t = o.Where(r => r.Known)
+                .Select(r => ImportTaxRules.Estimate(r.RestVnd, r.RestQty, new(r.ImportRate, r.ExciseRate, r.VatRate, r.EnvPerUnit))).ToList();
+            var (imp, exc, env, vat) = (t.Sum(x => x.ImportTax), t.Sum(x => x.ExciseTax), t.Sum(x => x.EnvTax), t.Sum(x => x.Vat));
+            var unknown = o.Count(r => !r.Known);
+            if (unknown > 0)
+                warnings.Add($"Đơn mua {o.Key.OrderNo}: {unknown} mặt hàng chưa nhập khẩu lần nào — chưa ước tính thuế khâu nhập khẩu của các mặt hàng này.");
+            if (imp + exc + env + vat <= 0) continue;
+            var parts = string.Join(", ", new[] { imp > 0 ? $"NK {Vnd(imp)}" : null, exc > 0 ? $"TTĐB {Vnd(exc)}" : null, env > 0 ? $"BVMT {Vnd(env)}" : null,
+                vat > 0 ? $"GTGT hàng NK {Vnd(vat)}" : null }.Where(x => x is not null));
+            items.Add(new("taxe", null, "3333", "Ngân sách nhà nước (hải quan)", $"Thuế khâu nhập khẩu đơn mua {o.Key.OrderNo} (ước tính theo lần nhập khẩu trước): {parts}",
+                o.Key.Due, imp + exc + env + vat));
+        }
     }
 
     /// <summary>Kỳ khai đều đặn (không phải "Số dư đầu kỳ", khoản phải nộp ngay theo ngày, quyết toán năm).</summary>

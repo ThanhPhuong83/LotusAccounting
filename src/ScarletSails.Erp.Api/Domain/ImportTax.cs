@@ -25,6 +25,18 @@ public static class ImportTaxRules
 
     public static readonly Taxes None = new(0, null, 0, null, 0, 0, 0, 0);
 
+    /// <summary>Thuế suất của lần nhập khẩu gần nhất một mặt hàng (dòng hoá đơn mua hàng nhập khẩu đã ghi sổ); BVMT tính theo đơn vị hàng.</summary>
+    public sealed record LastImport(decimal? ImportRate, decimal? ExciseRate, decimal? VatRate, decimal EnvPerUnit);
+
+    /// <summary>
+    /// Ước tính thuế khâu nhập khẩu phải nộp khi hàng về (dự báo dòng tiền — đơn mua chưa nhận hàng): trị giá tính thuế = tiền hàng còn lại × tỷ giá đơn
+    /// (chưa gồm phí vận chuyển / bảo hiểm ngoài hoá đơn), thuế suất NK / TTĐB / GTGT và BVMT / đơn vị theo lần nhập khẩu gần nhất của mặt hàng.
+    /// </summary>
+    public static Taxes Estimate(decimal customsVnd, decimal quantity, LastImport last)
+        => Compute("Ước tính thuế nhập khẩu", 0, 0, last.VatRate,
+            new Input(decimal.Round(customsVnd, 0, MidpointRounding.AwayFromZero), last.ImportRate, null, last.ExciseRate, null,
+                decimal.Round(last.EnvPerUnit * quantity, 0, MidpointRounding.AwayFromZero), null));
+
     public static Taxes Compute(string row, decimal netFc, decimal customsRate, decimal? vatRate, Input i)
     {
         static decimal M(decimal v) => decimal.Round(v, 0, MidpointRounding.AwayFromZero);

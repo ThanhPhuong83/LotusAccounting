@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Dự báo dòng tiền: thuế khâu nhập khẩu của đơn mua đang mở (C4 còn)
+- `Domain/ImportTax.cs`: `ImportTaxRules.LastImport`, `Estimate(customsVnd, qty, last)` — dùng `Compute` với trị giá tính thuế = tiền hàng còn lại × tỷ giá đơn,
+  thuế suất NK / TTĐB / GTGT + BVMT theo đơn vị của lần nhập khẩu gần nhất.
+- `CashForecastEndpoints.ImportTaxItemsAsync`: đơn mua đang mở (PO) của NCC đã có hoá đơn nhập khẩu ghi sổ; phần chưa nhận (như cột đơn mua); dòng hoá đơn nhập
+  khẩu gần nhất của mặt hàng (ghi sổ, không phải bút toán huỷ); một khoản `taxe` / đơn, ngày = ngày giao (không có: ngày đơn), diễn giải NK / TTĐB / BVMT /
+  GTGT hàng NK; mặt hàng chưa nhập khẩu → cảnh báo. Chỉ khi bật đơn hàng + thuế + thuế ước tính. Web: nhãn cột, giải thích (kèm khế ước không lịch).
+- Kiểm thử: `dotnet test` 531/531 (+1 `ImportTaxTests`); `npx tsc -b` sạch; live `tests/live/t114.py` mới (chưa từng nhập khẩu, đơn 200 chai + 1 máy → 60,15 tr ngày
+  10/05, mặt hàng mới cảnh báo, đơn trong nước không ước tính, tắt tuỳ chọn, quá ngày giao, lần nhập khẩu mới hơn đổi thuế suất) đạt; hồi quy t075, t046, t096,
+  t050–t052 đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Gói hoá đơn mua > 25 MB gửi từng phần (C3 còn, 084)
 - `Sql/084_upload_parts.sql`: bảng `upload_parts(upload_id, part, company_id, user_id, total, file_name, data)`.
 - `Domain/InvoiceBundle.cs`: `PartBytes` 8 MB, `MaxLargeBytes` 100 MB (`MaxParts` 13), `MaxPendingPartBytes` 300 MB / đơn vị; `PartProblem` (chỉ tệp nén, số phần,

@@ -115,4 +115,17 @@ public class ImportTaxTests
         Assert.Equal(200_000, q.Single(x => x.Debit == "5212").Amount);
         Assert.Equal(130_000, q.Single(x => x.Debit == "3332" && x.Credit == "131").Amount);
     }
+
+    [Fact]
+    public void Open_purchase_order_import_taxes_are_estimated_from_last_import()
+    {
+        // 1.000 USD × 25.400 còn chưa nhận, 100 chai; lần nhập trước: NK 20%, TTĐB 65%, GTGT 10%, BVMT 2.000 đ / chai.
+        var t = ImportTaxRules.Estimate(25_400_000.4m, 100, new(20, 65, 10, 2_000));
+        Assert.Equal((25_400_000m, 5_080_000m, 19_812_000m, 200_000m), (t.CustomsValue, t.ImportTax, t.ExciseTax, t.EnvTax));
+        Assert.Equal(5_049_200, t.Vat);   // (25,4 + 5,08 + 19,812 + 0,2) tr × 10%
+        // Lần trước không thuế NK / TTĐB (máy móc), hàng KCT: chỉ còn GTGT / không có gì.
+        Assert.Equal((0m, 0m, 1_250_000m), (ImportTaxRules.Estimate(12_500_000, 1, new(null, null, 10, 0)).ImportTax,
+            ImportTaxRules.Estimate(12_500_000, 1, new(null, null, 10, 0)).ExciseTax, ImportTaxRules.Estimate(12_500_000, 1, new(null, null, 10, 0)).Vat));
+        Assert.Equal(0, ImportTaxRules.Estimate(12_500_000, 1, new(null, null, null, 0)).Vat);
+    }
 }
