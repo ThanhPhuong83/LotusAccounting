@@ -120,12 +120,12 @@ if step == "run":
     check(s["vat_period"] == "Q" and [h[:10] for h in s["holidays"]] == ["2026-04-30", "2026-05-01", "2027-02-01"], "lưu: quý, 3 ngày lễ (bỏ trùng, sắp xếp)")
 
     cal = call("GET", "/tax/calendar?year=2026")
-    check(len(cal) == 10, "lịch theo quý (mặc định theo tuỳ chọn)")
+    check(len(cal) == 9, "lịch theo quý (mặc định theo tuỳ chọn) — từ 2026 không còn lệ phí môn bài")
     vat_q1 = [x for x in cal if "GTGT, TNCN quý 1" in x["title"]][0]
     cit_q4 = [x for x in cal if "TNDN quý 4" in x["title"]][0]
     check(vat_q1["due_date"].startswith("2026-05-04") and cit_q4["due_date"].startswith("2027-02-02"),
           "hạn 30/4 (lễ) → 1/5 (lễ) → 2–3/5 (cuối tuần) → 04/05; 30/01/2027 thứ Bảy → 01/02 lễ → 02/02")
-    check(len(call("GET", "/tax/calendar?year=2026&period=M")) == 18, "chọn tay theo tháng vẫn được")
+    check(len(call("GET", "/tax/calendar?year=2026&period=M")) == 17, "chọn tay theo tháng vẫn được")
     check(call("GET", "/tax/cit?year=2026&quarter=1")["rate"] == 15, "TNDN dùng thuế suất 15% từ tuỳ chọn")
     check(call("GET", "/tax/cit?year=2026&quarter=1&rate=20")["rate"] == 20, "nhập tay thuế suất vẫn được")
     check(call("GET", "/tax/noncash-payments?from=2026-01-01&to=2026-03-31")["threshold"] == 10e6, "ngưỡng hoá đơn mua 10tr từ tuỳ chọn")
