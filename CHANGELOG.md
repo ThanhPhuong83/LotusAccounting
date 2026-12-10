@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Tuổi nợ, theo dõi thanh toán hoá đơn nhanh gấp đôi
+- **Tuổi nợ phải thu / phải trả**, **theo dõi thanh toán hoá đơn**, **dự báo dòng tiền**, **việc cần làm** (phần công nợ) nhanh khoảng gấp đôi với đơn vị
+  nhiều khách hàng (1.000 khách: tuổi nợ 131 cả năm 0,8 → 0,4 giây); khi nhiều người dùng cùng lúc phần mềm phục vụ được gần gấp đôi số thao tác.
+
 ## 2026-12-10 — Nhiều người dùng cùng lúc: sổ chi tiết nhanh hơn
 - Lật trang **sổ chi tiết tài khoản** (không lọc / sắp xếp) nay chỉ đọc đúng trang cần xem — sổ TK 131 cả năm mỗi trang ~0,4 giây thay vì ~1,2 giây; khi
   nhiều người dùng cùng lúc nhanh hơn 3 lần. Đo 10 / 25 / 50 người dùng đồng thời không lỗi (docs/KIEM_THU_TAI.md).

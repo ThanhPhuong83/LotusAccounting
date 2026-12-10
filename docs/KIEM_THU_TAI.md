@@ -188,4 +188,16 @@ và API cùng máy). Mỗi người dùng giả lập một luồng bấm liên 
 - **Vùng kết nối**: Npgsql mặc định tối đa 100 kết nối — bằng `max_connections` mặc định của Postgres → lần đo đầu (pool 100) làm CSDL hết chỗ, psql / sao
   lưu không vào được. Cấu hình mẫu nay `Maximum Pool Size=50` (chừa chỗ cho sao lưu, quản trị). Với 50 người bấm liên tục, thao tác nhẹ phải chờ kết nối
   (~1,3 s) trong khi báo cáo nặng giữ kết nối — chấp nhận được; cần hơn thì tăng `max_connections` và pool cùng lúc.
-- Chậm nhất: tuổi nợ 131 (ghép toàn bộ hoá đơn theo hạn, 1,6 s một người → 8 s khi 50 người) — ứng viên tối ưu tiếp (số liệu dựng sẵn / đệm theo ngày).
+- Tuổi nợ (DebtEndpoints.AgingAsync — dùng chung cho tuổi nợ, theo dõi thanh toán HĐ, dự báo dòng tiền, việc cần làm, hạn mức nợ, tạm ứng…): vòng lặp từng
+  đối tượng lọc lại cả danh sách chứng từ công nợ (1.000 khách × ~115 nghìn chứng từ) → nhóm sẵn theo đối tượng. Một người: tuổi nợ 131 817 → 427 ms, theo dõi
+  thanh toán HĐ 1.140 → 514 ms (nén). Đo lại nhiều người dùng (p50 / p95 ms):
+
+| Thao tác | 10 người | 25 người | 50 người |
+|---|---:|---:|---:|
+| Tuổi nợ 131 | 653 / 1.078 | 1.493 / 1.807 | 1.914 / 2.505 |
+| CĐPS năm | 906 / 990 | 1.953 / 2.370 | 2.312 / 2.825 |
+| Sổ 131 năm — một trang | 410 / 685 | 1.274 / 1.763 | 1.594 / 2.196 |
+| Lưu hoá đơn bán | 37 / 82 | 84 / 215 | 826 / 1.257 |
+| Thao tác / giây | 38,9 | 44,0 | 42,1 |
+
+  Cả hệ thống 22 → ~42 thao tác / giây (vòng lặp cũ ăn CPU của mọi yêu cầu khác).

@@ -189,11 +189,13 @@ public static class DebtEndpoints
             """, new { companyId, prefix, partnerId })).ToLookup(x => x.PartnerId);
 
         var result = new List<AgingPartner>();
+        // Nhóm sẵn theo đối tượng (trước đây lọc cả sổ cho từng đối tượng: 1.000 khách × ~150 nghìn chứng từ — docs/KIEM_THU_TAI.md).
+        var byPartner = ledger.ToLookup(l => l.PartnerId);
         var ids = ledger.Select(l => l.PartnerId).Concat(openings.Keys).Concat(invoices.Select(i => i.Key)).Distinct();
         foreach (var pid in ids)
         {
             if (!partners.TryGetValue(pid, out var p)) continue;
-            var mine = ledger.Where(l => l.PartnerId == pid).ToList();
+            var mine = byPartner[pid].ToList();
             // Số giảm còn đối trừ được của từng chứng từ thanh toán; số tăng của từng hoá đơn (khoá "v{id}" / "o{id}").
             var payLeft = mine.Where(l => l.Net < 0).ToDictionary(l => l.VoucherId, l => -l.Net);
             var docLeft = mine.Where(l => l.Net > 0).ToDictionary(l => $"v{l.VoucherId}", l => l.Net);

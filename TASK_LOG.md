@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Tối ưu tuổi nợ (AgingAsync)
+- `DebtEndpoints.AgingAsync`: `ledger.ToLookup(PartnerId)` thay `ledger.Where(l => l.PartnerId == pid)` trong vòng lặp đối tượng (O(đối tượng × chứng từ)).
+  Truy vấn gom nhóm giữ nguyên (thử gom theo (đối tượng, chứng từ) rồi nối vouchers: chậm hơn 300 / 210 ms).
+- Đo (erp_load): tuổi nợ 131 817 → 427 ms, theo dõi thanh toán HĐ 1.140 → 514 ms; nhiều người dùng 22 → 42 thao tác / giây, tuổi nợ khi 50 người 8 → 1,9 s
+  (docs/KIEM_THU_TAI.md).
+- Hồi quy (các màn dùng AgingAsync): t020, t029, t046, t047, t050–t053, t085, t086, t090, t093, t096, t099, t102, t107, t111, t112, t114 đạt. t027, t071, t083,
+  t094 cần máy nhận thư giả. t024, t061, t063, t068, t069 hỏng cả khi bỏ thay đổi này (đã thử) — phụ thuộc ngày chạy, cần rà riêng (ghi TODO_AI).
+
 ## 2026-12-10 — Claude — Đo nhiều người dùng đồng thời (B1 còn) + trang sổ chi tiết bằng SQL
 - `tests/load/concurrent.py` mới: N luồng × kết nối riêng, 55 % xem nhẹ / 15 % báo cáo nặng / 30 % lưu chứng từ ("CONC", xoá sau mỗi mức), p50 / p95 / max theo loại,
   thao tác / giây, lỗi → out/concurrent-<label>.json.
