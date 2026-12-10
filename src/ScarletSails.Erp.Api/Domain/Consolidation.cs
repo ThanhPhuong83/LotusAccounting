@@ -7,12 +7,20 @@ namespace ScarletSails.Erp.Api.Domain;
 /// Loại trừ giao dịch nội bộ khi tổng hợp báo cáo nhiều đơn vị (bản giản lược):
 /// B01 — công nợ phải thu của đơn vị X với Y đối ứng công nợ phải trả của Y với X, loại trừ phần khớp;
 /// B02 — doanh thu X bán cho Y đối ứng chi phí Y mua của X (theo TK ghi Nợ ở hoá đơn mua: giá vốn / bán hàng / quản lý / tài chính / khác),
-/// lợi nhuận không đổi. Chưa loại trừ lãi nội bộ trong hàng tồn kho, tài sản cuối kỳ; phần mua ghi vào tài sản không loại trừ.
+/// lợi nhuận không đổi; phần Y ghi vào tài sản cố định: bỏ doanh thu + giá vốn của X (lãi nội bộ trong tài sản).
+/// Lãi nội bộ chưa thực hiện (<see cref="UnrealizedInventory"/>): hàng Y mua của X còn tồn × tỷ lệ lãi gộp X bán cho Y — B01 giảm hàng tồn kho / LNST,
+/// B02 tăng giá vốn phần tăng trong kỳ. Đầu tư – vốn góp (<see cref="EliminateInvestments"/>): TK 221 của công ty mẹ với Y ↔ vốn góp (4111) của Y.
+/// B03: dòng tiền giữa các đơn vị trong nhóm (tính như B03 trên các bút toán tiền có đối tượng là đơn vị trong nhóm) trừ ra.
+/// Giản lược: chưa tính thuế TNDN hoãn lại, khấu hao trên phần lãi nội bộ của tài sản, lợi ích cổ đông không kiểm soát, lợi thế thương mại.
 /// </summary>
 public static partial class Consolidation
 {
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
     private static string Vnd(decimal v) => v.ToString("#,0", Vi);
+    public static string Fmt(decimal v) => Vnd(v);
+
+    /// <summary>Công thức chỉ tiêu tổng ([mã] ± [mã]) — loại trừ không ghi vào, tính lại từ chỉ tiêu con.</summary>
+    public static bool IsSum(string? formula) => formula is not null && PureSum().IsMatch(formula);
 
     /// <summary>Số dư của đơn vị Company với đơn vị Counterpart trên TK (3 ký tự đầu): dư Nợ / dư Có.</summary>
     public sealed record Balance(string Company, string Counterpart, string Account, decimal Debit, decimal Credit);
@@ -85,7 +93,12 @@ public static partial class Consolidation
         return new(deltas, elims, notes);
     }
 
-    public static Result EliminateTrades(IEnumerable<Trade> sales, IEnumerable<Trade> purchases, IEnumerable<PurchaseMix> mix)
+    /// <summary>TK người mua ghi Nợ là tài sản cố định / XDCB (lãi nội bộ trong tài sản).</summary>
+    public static bool FixedAssetAccount(string acc) => acc is "211" or "213" or "217" or "241";
+
+    /// <param name="margin">Tỷ lệ lãi gộp (0–1) người bán bán cho người mua — có thì phần người mua ghi vào TSCĐ cũng loại trừ (doanh thu + giá vốn người bán).</param>
+    public static Result EliminateTrades(IEnumerable<Trade> sales, IEnumerable<Trade> purchases, IEnumerable<PurchaseMix> mix,
+        Func<string, string, decimal?>? margin = null)
     {
         var deltas = new Dictionary<string, decimal>();
         var elims = new List<Elim>();
@@ -112,7 +125,18 @@ public static partial class Consolidation
                 elims.Add(new("trade-cost", key.Buyer, key.Seller, line!, take));
                 revenue += take;
             }
-            var capital = parts.Where(x => x.Line is null).Sum(x => x.Amount);
+            var capital = decimal.Round(matched * parts.Where(x => x.Line is null).Sum(x => x.Amount) / total, 0, MidpointRounding.AwayFromZero);
+            var fixedPart = decimal.Round(matched * m.Where(x => x.Buyer == key.Buyer && x.Seller == key.Seller && FixedAssetAccount(x.Account)).Sum(x => x.Amount) / total,
+                0, MidpointRounding.AwayFromZero);
+            if (fixedPart > 0 && margin?.Invoke(key.Seller, key.Buyer) is decimal mg)
+            {
+                // Bán TSCĐ / hàng cho đơn vị trong nhóm ghi vào TSCĐ: bỏ doanh thu và giá vốn bên bán; lãi nội bộ (fixedPart × tỷ lệ lãi) giảm nguyên giá ở B01.
+                var cost = fixedPart - decimal.Round(fixedPart * mg, 0, MidpointRounding.AwayFromZero);
+                deltas["11"] = deltas.GetValueOrDefault("11") - cost;
+                elims.Add(new("trade-asset-cost", key.Seller, key.Buyer, "11", cost));
+                revenue += fixedPart;
+                capital -= fixedPart;
+            }
             if (capital > 0)
                 notes.Add($"{key.Buyer} mua của {key.Seller} {Vnd(capital)} ghi vào tài sản (không phải chi phí) — phần này chưa loại trừ.");
             if (revenue > 0)
@@ -122,6 +146,100 @@ public static partial class Consolidation
             }
         }
         return new(deltas, elims, notes);
+    }
+
+    /// <summary>Hàng người mua (Buyer) đã mua của người bán (Seller) theo mặt hàng (khoá = mã hàng): số lượng / giá trị mua (trừ trả lại) đến ngày, tồn cuối ngày.</summary>
+    public sealed record IntraStock(string Seller, string Buyer, string ItemKey, decimal BoughtQty, decimal BoughtValue, decimal OnHandQty);
+
+    /// <summary>Doanh thu / giá vốn người bán bán cho người mua đến ngày; ItemKey null = cả cặp (dùng khi không ghép được mặt hàng).</summary>
+    public sealed record IntraMargin(string Seller, string Buyer, string? ItemKey, decimal Revenue, decimal Cost);
+
+    /// <summary>Tỷ lệ lãi gộp (0–1) theo doanh thu − giá vốn; null khi không có doanh thu.</summary>
+    public static decimal? MarginOf(decimal revenue, decimal cost) => revenue > 0 ? (revenue - cost) / revenue : null;
+
+    /// <summary>
+    /// Lãi nội bộ chưa thực hiện trong hàng tồn kho theo từng cặp (người bán, người mua): mỗi mặt hàng, phần còn tồn coi như hàng mua của người bán
+    /// trước (tối đa số đã mua), trị giá theo đơn giá mua bình quân, × tỷ lệ lãi gộp của người bán với mặt hàng đó (không có: cả cặp). Chỉ lãi (tỷ lệ &gt; 0).
+    /// Trả (người bán, người mua, trị giá tồn từ nội bộ, lãi chưa thực hiện).
+    /// </summary>
+    public static List<(string Seller, string Buyer, decimal Stock, decimal Profit)> UnrealizedInventory(IEnumerable<IntraStock> stocks, IEnumerable<IntraMargin> margins)
+    {
+        var mg = margins.ToList();
+        decimal? Rate(string s, string b, string? item)
+        {
+            var exact = mg.Where(x => x.Seller == s && x.Buyer == b && x.ItemKey == item && item is not null).ToList();
+            var pick = exact.Count > 0 ? exact : mg.Where(x => x.Seller == s && x.Buyer == b).ToList();
+            return MarginOf(pick.Sum(x => x.Revenue), pick.Sum(x => x.Cost));
+        }
+        return stocks.Where(x => x.BoughtQty > 0 && x.OnHandQty > 0 && x.BoughtValue > 0)
+            .Select(x =>
+            {
+                var qty = Math.Min(x.OnHandQty, x.BoughtQty);
+                var value = decimal.Round(x.BoughtValue * qty / x.BoughtQty, 0, MidpointRounding.AwayFromZero);
+                var rate = Rate(x.Seller, x.Buyer, x.ItemKey) ?? 0;
+                return (x.Seller, x.Buyer, Value: value, Profit: rate > 0 ? decimal.Round(value * rate, 0, MidpointRounding.AwayFromZero) : 0m);
+            })
+            .GroupBy(x => (x.Seller, x.Buyer)).OrderBy(g => g.Key.Seller).ThenBy(g => g.Key.Buyer)
+            .Select(g => (g.Key.Seller, g.Key.Buyer, g.Sum(x => x.Value), g.Sum(x => x.Profit))).Where(x => x.Item3 > 0).ToList();
+    }
+
+    /// <summary>Hàng người mua ghi vào TSCĐ / XDCB khi mua của người bán trong nhóm (theo mã hàng; trả lại âm).</summary>
+    public sealed record AssetBuy(string Seller, string Buyer, string ItemKey, decimal Amount);
+
+    /// <summary>Lãi nội bộ trong tài sản theo cặp: giá trị × tỷ lệ lãi gộp người bán với mặt hàng (không có: cả cặp); chỉ lãi. Trả (bán, mua, giá trị, lãi).</summary>
+    public static List<(string Seller, string Buyer, decimal Amount, decimal Profit)> UnrealizedAssets(IEnumerable<AssetBuy> buys, IEnumerable<IntraMargin> margins)
+    {
+        var mg = margins.ToList();
+        decimal Rate(string s, string b, string item)
+        {
+            var exact = mg.Where(x => x.Seller == s && x.Buyer == b && x.ItemKey == item).ToList();
+            var pick = exact.Count > 0 ? exact : mg.Where(x => x.Seller == s && x.Buyer == b).ToList();
+            return Math.Max(0, MarginOf(pick.Sum(x => x.Revenue), pick.Sum(x => x.Cost)) ?? 0);
+        }
+        return buys.GroupBy(x => (x.Seller, x.Buyer)).OrderBy(g => g.Key.Seller).ThenBy(g => g.Key.Buyer)
+            .Select(g => (g.Key.Seller, g.Key.Buyer, g.Sum(x => x.Amount),
+                g.Sum(x => x.Amount > 0 ? decimal.Round(x.Amount * Rate(x.Seller, x.Buyer, x.ItemKey), 0, MidpointRounding.AwayFromZero) : 0)))
+            .Where(x => x.Item3 > 0).ToList();
+    }
+
+    /// <summary>Khoản đầu tư (TK 221) của Investor vào Investee và vốn góp (4111) của Investee ghi theo Investor (null = không theo dõi theo đối tượng).</summary>
+    public sealed record Investment(string Investor, string Investee, decimal Amount, decimal? CapitalFromInvestor, decimal CapitalTotal);
+
+    /// <summary>
+    /// Loại trừ khoản đầu tư vào đơn vị trong nhóm với vốn góp tương ứng: B01 251 (đầu tư vào công ty con) và 411 (vốn góp) cùng giảm phần khớp
+    /// (vốn góp ghi theo nhà đầu tư; không theo dõi theo đối tượng thì tối đa tổng vốn góp). Chênh lệch (lợi thế thương mại / lợi ích cổ đông không kiểm soát) ghi chú.
+    /// </summary>
+    public static Result EliminateInvestments(IEnumerable<Investment> rows)
+    {
+        var deltas = new Dictionary<string, decimal>();
+        var elims = new List<Elim>();
+        var notes = new List<string>();
+        foreach (var r in rows.Where(r => r.Amount > 0).OrderBy(r => r.Investor).ThenBy(r => r.Investee))
+        {
+            var capital = r.CapitalFromInvestor ?? r.CapitalTotal;
+            var matched = Math.Min(r.Amount, Math.Max(0, capital));
+            if (r.CapitalFromInvestor is null)
+                notes.Add($"{r.Investee}: vốn góp (4111) chưa theo dõi theo đối tượng — coi khoản đầu tư của {r.Investor} tương ứng vốn góp (tối đa {Vnd(r.CapitalTotal)}).");
+            if (r.Amount != matched)
+                notes.Add($"{r.Investor} đầu tư vào {r.Investee} {Vnd(r.Amount)}, vốn góp tương ứng {Vnd(Math.Max(0, capital))} — chênh {Vnd(r.Amount - matched)} "
+                          + "(lợi thế thương mại / chênh lệch đánh giá) chưa xử lý.");
+            if (matched <= 0) continue;
+            deltas["251"] = deltas.GetValueOrDefault("251") - matched;
+            deltas["411"] = deltas.GetValueOrDefault("411") - matched;
+            elims.Add(new("investment", r.Investor, r.Investee, "251", matched));
+            elims.Add(new("investment-capital", r.Investee, r.Investor, "411", matched));
+        }
+        return new(deltas, elims, notes);
+    }
+
+    /// <summary>Gộp nhiều kết quả loại trừ (cộng delta theo chỉ tiêu).</summary>
+    public static Result Merge(params Result[] parts)
+    {
+        var deltas = new Dictionary<string, decimal>();
+        foreach (var p in parts)
+            foreach (var (k, v) in p.Deltas)
+                deltas[k] = deltas.GetValueOrDefault(k) + v;
+        return new(deltas, parts.SelectMany(p => p.Rows).ToList(), parts.SelectMany(p => p.Notes).ToList());
     }
 
     [GeneratedRegex(@"^\s*\[[^\]]+\](\s*[+-]\s*\[[^\]]+\])*\s*$")]

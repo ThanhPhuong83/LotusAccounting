@@ -18,6 +18,171 @@ public static class FinancialCombinedEndpoints
     private sealed record BalanceRow(string CompanyCode, string PartnerCode, string PartnerName, string? PartnerTaxCode, string Account, decimal Balance);
     private sealed record TradeRow(string CompanyCode, string Kind, string PartnerCode, string PartnerName, string? PartnerTaxCode, decimal Amount);
     private sealed record MixRow(string CompanyCode, string? PartnerTaxCode, string Account, decimal Amount);
+    private sealed record StockRow(string Buyer, string? SellerTax, string Item, decimal Qty, decimal Value);
+    private sealed record OnHandRow(string Company, string Item, decimal Qty);
+    private sealed record MarginRow(string Seller, string? BuyerTax, string Item, decimal Revenue, decimal Cost);
+    private sealed record PairAmount(string Company, string? PartnerTax, decimal Amount);
+
+    /// <summary>Điều kiện "đối tượng là đơn vị khác trong nhóm" (theo mã số thuế) cho truy vấn có bí danh p (đối tượng), c (đơn vị).</summary>
+    private const string Group = "nullif(trim(p.tax_code), '') = any(@taxCodes) and nullif(trim(p.tax_code), '') is distinct from nullif(trim(c.tax_code), '')";
+
+    /// <summary>Doanh thu / giá vốn đơn vị bán cho đơn vị trong nhóm (HD, trả lại TL âm) theo mã hàng, trong khoảng [from, to] (from null = từ đầu).</summary>
+    private static async Task<List<Consolidation.IntraMargin>> MarginsAsync(System.Data.IDbConnection conn, int[] ids, string[] taxCodes, DateTime? from, DateTime to,
+        Func<string?, string?> counter)
+        => (await conn.QueryAsync<MarginRow>($"""
+            select c.code as "Seller", nullif(trim(p.tax_code), '') as "BuyerTax", i.code as "Item",
+                   sum(l.net_vnd * s.k) as "Revenue", sum(coalesce(l.cost_amount, 0) * s.k) as "Cost"
+            from vouchers v join trade_lines l on l.voucher_id = v.id join partners p on p.id = v.partner_id join companies c on c.id = v.company_id
+            join items i on i.id = l.item_id cross join lateral (select case when v.voucher_type = 'TL' then -1 else 1 end as k) s
+            where v.company_id = any(@ids) and v.status = 'posted' and v.voucher_type in ('HD', 'TL') and {Group}
+              and (@from::date is null or v.posting_date >= @from::date) and v.posting_date <= @to::date
+            group by 1, 2, 3
+            """, new { ids, taxCodes, from, to })).Where(r => counter(r.BuyerTax) is not null)
+            .Select(r => new Consolidation.IntraMargin(r.Seller, counter(r.BuyerTax)!, r.Item, r.Revenue, r.Cost)).ToList();
+
+    /// <summary>Lãi nội bộ chưa thực hiện trong hàng tồn kho tại ngày (hàng mua của đơn vị trong nhóm còn tồn × tỷ lệ lãi gộp người bán).</summary>
+    private static async Task<List<(string Seller, string Buyer, decimal Stock, decimal Profit)>> UnrealizedAsync(System.Data.IDbConnection conn, int[] ids,
+        string[] taxCodes, DateTime date, Func<string?, string?> counter)
+    {
+        var bought = (await conn.QueryAsync<StockRow>($"""
+            select c.code as "Buyer", nullif(trim(p.tax_code), '') as "SellerTax", i.code as "Item",
+                   sum(l.quantity * s.k) as "Qty", sum(l.net_vnd * s.k) as "Value"
+            from vouchers v join trade_lines l on l.voucher_id = v.id join partners p on p.id = v.partner_id join companies c on c.id = v.company_id
+            join items i on i.id = l.item_id cross join lateral (select case when v.voucher_type = 'TM' then -1 else 1 end as k) s
+            where v.company_id = any(@ids) and v.status = 'posted' and v.voucher_type in ('MH', 'TM') and i.item_type <> 'service' and {Group}
+              and v.posting_date <= @date::date and left(coalesce(l.account, '15'), 2) = '15'   -- chỉ hàng ghi vào TK hàng tồn kho (không phải TSCĐ / chi phí)
+            group by 1, 2, 3
+            """, new { ids, taxCodes, date })).ToList();
+        if (bought.Count == 0) return [];
+        var onHand = (await conn.QueryAsync<OnHandRow>("""
+            select c.code as "Company", i.code as "Item", sum(x.q) as "Qty" from (
+                select company_id, item_id, quantity as q from item_openings where company_id = any(@ids)
+                union all
+                select company_id, item_id, qty_in - qty_out from stock_entries where company_id = any(@ids) and posting_date <= @date::date
+            ) x join items i on i.id = x.item_id join companies c on c.id = x.company_id
+            group by 1, 2
+            """, new { ids, date })).ToDictionary(r => (r.Company, r.Item), r => r.Qty);
+        var margins = await MarginsAsync(conn, ids, taxCodes, null, date, counter);
+        return Consolidation.UnrealizedInventory(
+            bought.Where(b => counter(b.SellerTax) is not null)
+                .Select(b => new Consolidation.IntraStock(counter(b.SellerTax)!, b.Buyer, b.Item, b.Qty, b.Value, onHand.GetValueOrDefault((b.Buyer, b.Item)))),
+            margins);
+    }
+
+    /// <summary>Tỷ lệ lãi nội bộ trong tài sản mua trong kỳ theo cặp (lãi / giá trị) — cho phần loại trừ doanh thu + giá vốn ở B02.</summary>
+    private static Func<string, string, decimal?> AssetMargin(List<(string Seller, string Buyer, decimal Amount, decimal Profit)> rows)
+        => (s, b) => rows.FirstOrDefault(r => r.Seller == s && r.Buyer == b) is { Amount: > 0 } r ? r.Profit / r.Amount : null;
+
+    private sealed record AssetRow(string Buyer, string? SellerTax, string Item, decimal Amount);
+
+    /// <summary>Hàng mua của đơn vị trong nhóm ghi vào TSCĐ / XDCB (dòng hàng TK 211 / 213 / 217 / 241) trong khoảng → lãi nội bộ theo cặp.</summary>
+    private static async Task<List<(string Seller, string Buyer, decimal Amount, decimal Profit)>> AssetBuysAsync(System.Data.IDbConnection conn, int[] ids,
+        string[] taxCodes, DateTime? from, DateTime to, Func<string?, string?> counter)
+    {
+        var rows = (await conn.QueryAsync<AssetRow>($"""
+            select c.code as "Buyer", nullif(trim(p.tax_code), '') as "SellerTax", coalesce(i.code, '') as "Item",
+                   sum(l.net_vnd * case when v.voucher_type = 'TM' then -1 else 1 end) as "Amount"
+            from vouchers v join trade_lines l on l.voucher_id = v.id join partners p on p.id = v.partner_id join companies c on c.id = v.company_id
+            left join items i on i.id = l.item_id
+            where v.company_id = any(@ids) and v.status = 'posted' and v.voucher_type in ('MH', 'TM') and {Group}
+              and (@from::date is null or v.posting_date >= @from::date) and v.posting_date <= @to::date and left(l.account, 3) in ('211', '213', '217', '241')
+            group by 1, 2, 3
+            """, new { ids, taxCodes, from, to })).ToList();
+        if (rows.Count == 0) return [];
+        return Consolidation.UnrealizedAssets(rows.Where(r => counter(r.SellerTax) is not null)
+            .Select(r => new Consolidation.AssetBuy(counter(r.SellerTax)!, r.Buyer, r.Item, r.Amount)), await MarginsAsync(conn, ids, taxCodes, null, to, counter));
+    }
+
+    /// <summary>Lãi nội bộ trong TSCĐ tại ngày (hàng mua của đơn vị trong nhóm ghi vào tài sản, đến ngày): nguyên giá và LNST cùng giảm.</summary>
+    private static async Task<Consolidation.Result> UnrealizedAssetsAsync(System.Data.IDbConnection conn, int[] ids, string[] taxCodes, DateTime date,
+        Func<string?, string?> counter)
+    {
+        var deltas = new Dictionary<string, decimal>();
+        var elims = new List<Consolidation.Elim>();
+        var notes = new List<string>();
+        foreach (var r in await AssetBuysAsync(conn, ids, taxCodes, null, date, counter))
+        {
+            var (seller, profit) = (r.Seller, r.Profit);
+            if (profit <= 0) continue;
+            deltas["222"] = deltas.GetValueOrDefault("222") - profit;
+            deltas["421b"] = deltas.GetValueOrDefault("421b") - profit;
+            elims.Add(new("unrealized-asset", seller, r.Buyer, "222", profit));
+            notes.Add($"{r.Buyer} mua tài sản của {seller} {Consolidation.Fmt(r.Amount)}: lãi nội bộ {Consolidation.Fmt(profit)} trừ vào nguyên giá — chưa điều chỉnh khấu hao trên phần này.");
+        }
+        return new(deltas, elims, notes);
+    }
+
+    /// <summary>Khoản đầu tư (TK 221) vào đơn vị trong nhóm và vốn góp (4111) của đơn vị đó tại ngày.</summary>
+    private static async Task<Consolidation.Result> InvestmentsAsync(System.Data.IDbConnection conn, int[] ids, string[] taxCodes, DateTime date,
+        Func<string?, string?> counter)
+    {
+        const string Bal = """
+            from (
+                select company_id, account, partner_id, debit - credit as d from opening_balances where company_id = any(@ids)
+                union all
+                select company_id, account, partner_id, debit - credit from ledger_entries where company_id = any(@ids) and posting_date <= @date::date
+            ) x join companies c on c.id = x.company_id left join partners p on p.id = x.partner_id
+            """;
+        var inv = (await conn.QueryAsync<PairAmount>($"""
+            select c.code as "Company", nullif(trim(p.tax_code), '') as "PartnerTax", sum(x.d) as "Amount" {Bal}
+            where x.account like '221%' and {Group} group by 1, 2 having sum(x.d) > 0
+            """, new { ids, taxCodes, date })).ToList();
+        if (inv.Count == 0) return new([], [], []);
+        var cap = (await conn.QueryAsync<PairAmount>($"""
+            select c.code as "Company", nullif(trim(p.tax_code), '') as "PartnerTax", -sum(x.d) as "Amount" {Bal}
+            where x.account like '4111%' group by 1, 2
+            """, new { ids, taxCodes, date })).ToList();
+        return Consolidation.EliminateInvestments(inv.Where(r => counter(r.PartnerTax) is not null).Select(r =>
+        {
+            var investee = counter(r.PartnerTax)!;
+            var investorTax = taxCodes.FirstOrDefault(t => counter(t) == r.Company);
+            var own = cap.Where(x => x.Company == investee).ToList();
+            var fromInvestor = own.Where(x => x.PartnerTax is not null && x.PartnerTax == investorTax).Sum(x => x.Amount);
+            var tracked = own.Any(x => x.PartnerTax is not null);
+            return new Consolidation.Investment(r.Company, investee, r.Amount, tracked ? fromInvestor : null, own.Sum(x => x.Amount));
+        }));
+    }
+
+    /// <summary>
+    /// Dòng tiền giữa các đơn vị trong nhóm (B03 trực tiếp): tính các chỉ tiêu B03 trên riêng các bút toán của chứng từ có đối tượng là đơn vị khác
+    /// trong nhóm (đối tượng dòng sổ, không có thì đối tượng chứng từ), cộng các đơn vị → trừ ra (chỉ tiêu tổng tính lại).
+    /// </summary>
+    private static async Task<Consolidation.Result> IntraCashAsync(System.Data.IDbConnection conn, int[] ids, string[] taxCodes, DateTime from, DateTime to,
+        FsLine[] lines)
+    {
+        var movs = (await conn.QueryAsync<(string Company, string Account, string Contra, decimal Debit, decimal Credit)>($"""
+            select c.code, le.account,
+                   case when le.voucher_type = 'TG' then '#FX'
+                        when vl.fx_contra is null then le.contra_account
+                        when le.account like '515%' or le.account like '635%' then '#FX'
+                        else vl.fx_contra end,
+                   sum(case when fx.cash then 0 else le.debit end), sum(case when fx.cash then le.credit - le.debit else le.credit end)
+            from ledger_entries le left join voucher_lines vl on vl.id = le.line_id join vouchers v on v.id = le.voucher_id
+            join companies c on c.id = le.company_id join partners p on p.id = coalesce(le.partner_id, v.partner_id)
+            cross join lateral (select vl.fx_contra is not null and le.account ~ '^11[123]' as cash) fx
+            where le.company_id = any(@ids) and le.posting_date between @from::date and @to::date and le.voucher_type <> 'KC' and {Group}
+            group by 1, 2, 3
+            """, new { ids, taxCodes, from = from.Date, to = to.Date })).ToList();
+        var deltas = new Dictionary<string, decimal>();
+        var elims = new List<Consolidation.Elim>();
+        foreach (var g in movs.GroupBy(m => m.Company))
+        {
+            var v = FinancialReports.Evaluate(lines, new FsData([], g.Select(m => new FsMovement(m.Account, m.Contra, m.Debit, m.Credit)).ToList()));
+            foreach (var l in lines.Where(l => l.Code.Length > 0 && !Consolidation.IsSum(l.Formula)))
+            {
+                var x = v.GetValueOrDefault(l.Code);
+                if (x == 0) continue;
+                deltas[l.Code] = deltas.GetValueOrDefault(l.Code) - x;
+                elims.Add(new("cash", g.Key, "", l.Code, x));
+            }
+        }
+        var notes = new List<string>();
+        var net = -deltas.Where(d => lines.Any(l => l.Code == d.Key && !Consolidation.IsSum(l.Formula) && l.Code is not "60" and not "61")).Sum(d => d.Value);
+        if (net != 0)
+            notes.Add($"Dòng tiền nội bộ hai bên không khớp (chênh {Consolidation.Fmt(net)}): một đơn vị đã ghi thu / chi mà đơn vị kia chưa ghi — tiền cuối kỳ hợp nhất "
+                      + "lệch số dư tiền tương ứng, cần đối chiếu.");
+        return new(deltas, elims, notes);
+    }
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -70,8 +235,19 @@ public static class FinancialCombinedEndpoints
                     group by 1, 2, 3, 4, 5 having sum(x.d) <> 0 order by 1, 2, 5
                     """, new { ids, to = to.Date, taxCodes });
                 if (eliminate == true)
-                    elim = Consolidation.EliminateBalances(rows.Where(r => Counter(r.PartnerTaxCode) is not null)
+                {
+                    var bal = Consolidation.EliminateBalances(rows.Where(r => Counter(r.PartnerTaxCode) is not null)
                         .Select(r => new Consolidation.Balance(r.CompanyCode, Counter(r.PartnerTaxCode)!, r.Account, Math.Max(r.Balance, 0), Math.Max(-r.Balance, 0))));
+                    // Lãi nội bộ chưa thực hiện trong hàng tồn kho cuối kỳ: hàng tồn kho và LNST kỳ này cùng giảm.
+                    var u = await UnrealizedAsync(conn, ids, taxCodes, to.Date, Counter);
+                    var inv = new Consolidation.Result(
+                        u.Sum(x => x.Profit) is var up and > 0 ? new() { ["141"] = -up, ["421b"] = -up } : [],
+                        u.Where(x => x.Profit > 0).Select(x => new Consolidation.Elim("unrealized-inventory", x.Seller, x.Buyer, "141", x.Profit)).ToList(),
+                        u.Where(x => x.Profit > 0).Select(x => $"{x.Buyer} còn tồn {Consolidation.Fmt(x.Stock)} hàng mua của {x.Seller}: lãi nội bộ chưa thực hiện "
+                                                              + $"{Consolidation.Fmt(x.Profit)} trừ khỏi hàng tồn kho và LNST (chưa tính thuế TNDN hoãn lại).").ToList());
+                    elim = Consolidation.Merge(bal, inv, await UnrealizedAssetsAsync(conn, ids, taxCodes, to.Date, Counter),
+                        await InvestmentsAsync(conn, ids, taxCodes, to.Date, Counter));
+                }
                 intercompany = new
                 {
                     kind = "balances",
@@ -110,10 +286,20 @@ public static class FinancialCombinedEndpoints
                           and (case when v.voucher_type = 'TM' then l.debit_account else l.credit_account end) not like '133%'
                         group by 1, 2, 3
                         """, new { ids, from = from.Date, to = to.Date, taxCodes });
-                    elim = Consolidation.EliminateTrades(
+                    var trades = Consolidation.EliminateTrades(
                         rows.Where(r => r.Kind == "sale" && Counter(r.PartnerTaxCode) is not null).Select(r => new Consolidation.Trade(r.CompanyCode, Counter(r.PartnerTaxCode)!, r.Amount)),
                         rows.Where(r => r.Kind == "purchase" && Counter(r.PartnerTaxCode) is not null).Select(r => new Consolidation.Trade(Counter(r.PartnerTaxCode)!, r.CompanyCode, r.Amount)),
-                        mix.Where(x => Counter(x.PartnerTaxCode) is not null).Select(x => new Consolidation.PurchaseMix(x.CompanyCode, Counter(x.PartnerTaxCode)!, x.Account, x.Amount)));
+                        mix.Where(x => Counter(x.PartnerTaxCode) is not null).Select(x => new Consolidation.PurchaseMix(x.CompanyCode, Counter(x.PartnerTaxCode)!, x.Account, x.Amount)),
+                        AssetMargin(await AssetBuysAsync(conn, ids, taxCodes, from.Date, to.Date, Counter)));
+                    // Lãi nội bộ chưa thực hiện tăng trong kỳ (cuối kỳ − đầu kỳ) → giá vốn tăng.
+                    var uEnd = await UnrealizedAsync(conn, ids, taxCodes, to.Date, Counter);
+                    var uStart = await UnrealizedAsync(conn, ids, taxCodes, from.Date.AddDays(-1), Counter);
+                    var du = uEnd.Sum(x => x.Profit) - uStart.Sum(x => x.Profit);
+                    var inv = new Consolidation.Result(du != 0 ? new() { ["11"] = du } : [],
+                        du != 0 ? [new("unrealized-inventory", "", "", "11", du)] : [],
+                        du != 0 ? [$"Lãi nội bộ chưa thực hiện trong hàng tồn kho: đầu kỳ {Consolidation.Fmt(uStart.Sum(x => x.Profit))}, cuối kỳ "
+                                   + $"{Consolidation.Fmt(uEnd.Sum(x => x.Profit))} — giá vốn hợp nhất {(du > 0 ? "tăng" : "giảm")} {Consolidation.Fmt(Math.Abs(du))}."] : []);
+                    elim = Consolidation.Merge(trades, inv);
                 }
                 intercompany = new
                 {
@@ -126,10 +312,12 @@ public static class FinancialCombinedEndpoints
                 };
             }
 
+            if (eliminate == true && code == "B03" && taxCodes.Length >= 2)
+                elim = await IntraCashAsync(conn, ids, taxCodes, from, to, first.Lines.ToArray());
             var totals = first.Lines.Where(l => l.Code.Length > 0).Select(l => l.Code).Distinct()
                 .ToDictionary(c => c, c => results.Sum(r => r.Current.GetValueOrDefault(c)));
             var consolidated = elim is null ? null : Consolidation.Apply(first.Lines, totals, elim.Deltas);
-            if (eliminate == true && code is "B03" or "B03I") warnings.Add("Lưu chuyển tiền tệ: chưa loại trừ dòng tiền nội bộ (chỉ cộng giản đơn).");
+            if (eliminate == true && code == "B03I") warnings.Add("Lưu chuyển tiền tệ gián tiếp: chưa loại trừ dòng tiền nội bộ (chỉ cộng giản đơn) — xem B03 trực tiếp.");
             return Results.Ok(new
             {
                 code = first.Code, title = first.Title, current_label = first.CurrentLabel, previous_label = first.PreviousLabel,
@@ -148,8 +336,9 @@ public static class FinancialCombinedEndpoints
                 }),
                 warnings, intercompany,
                 note = consolidated is not null
-                    ? "Cột Hợp nhất = tổng cộng − loại trừ giao dịch nội bộ (công nợ đối ứng / doanh thu – chi phí mua bán nội bộ, bản giản lược: chưa loại trừ lãi nội bộ trong "
-                      + "hàng tồn kho, tài sản; chưa loại trừ khoản đầu tư – vốn góp). Kế toán rà soát trước khi lập báo cáo hợp nhất chính thức."
+                    ? "Cột Hợp nhất = tổng cộng − loại trừ giao dịch nội bộ (công nợ đối ứng, doanh thu – chi phí mua bán nội bộ, lãi nội bộ chưa thực hiện trong "
+                      + "hàng tồn kho / tài sản cố định, đầu tư – vốn góp, dòng tiền nội bộ). Bản giản lược: chưa tính thuế TNDN hoãn lại, khấu hao trên lãi nội bộ, "
+                      + "lợi ích cổ đông không kiểm soát, lợi thế thương mại. Kế toán rà soát trước khi lập báo cáo hợp nhất chính thức."
                     : "Số tổng hợp là cộng giản đơn các đơn vị, chưa loại trừ giao dịch nội bộ (xem bảng giao dịch nội bộ) — không thay báo cáo tài chính hợp nhất.",
             });
         }).RequirePerm(Perm.ReportView);

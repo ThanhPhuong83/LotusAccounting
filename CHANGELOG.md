@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-10 — Báo cáo tổng hợp nhiều đơn vị: loại trừ thêm lãi nội bộ, đầu tư – vốn góp, dòng tiền nội bộ
+- **BCTC tổng hợp nhiều đơn vị → Loại trừ giao dịch nội bộ** thêm:
+  - lãi nội bộ chưa thực hiện trong **hàng tồn kho** (hàng mua của đơn vị trong nhóm còn tồn × tỷ lệ lãi gộp bên bán): B01 giảm hàng tồn kho và LNST,
+    B02 tăng giá vốn phần tăng trong kỳ;
+  - lãi nội bộ trong **tài sản cố định** mua của đơn vị trong nhóm: B02 bỏ doanh thu và giá vốn bên bán, B01 giảm nguyên giá phần lãi;
+  - **đầu tư – vốn góp**: khoản đầu tư vào đơn vị trong nhóm (TK 221) trừ với vốn góp tương ứng của đơn vị đó;
+  - **dòng tiền nội bộ** ở B03 (trực tiếp): thu / chi giữa các đơn vị trong nhóm trừ ra, báo khi hai bên ghi không khớp.
+  Bảng loại trừ ghi rõ từng loại; ghi chú các phần chưa tính (thuế TNDN hoãn lại, khấu hao trên phần lãi nội bộ, lợi ích cổ đông không kiểm soát, lợi thế thương mại).
+
 ## 2026-12-10 — Tệp đính kèm lưu ra thư mục trên máy chủ (tuỳ chọn)
 - Máy chủ có nhiều tệp đính kèm có thể cấu hình lưu tệp ra **thư mục** thay vì trong CSDL (CSDL nhẹ, sao lưu nhanh): `Attachments__Store=disk`,
   `Attachments__Path`. Tệp cũ chuyển ra bằng nút ở màn **Dung lượng tệp đính kèm** (quản trị). Script sao lưu tự nén thư mục tệp kèm bản sao lưu CSDL.

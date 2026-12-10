@@ -22,7 +22,8 @@ type Inter = {
     account?: string; debit?: number; credit?: number; kind?: 'sale' | 'purchase'; amount?: number;
   }[];
 };
-type Elim = { kind: 'balance' | 'trade-cost' | 'trade-revenue'; company: string; counterpart: string; line: string; amount: number };
+type ElimKind = 'balance' | 'trade-cost' | 'trade-revenue' | 'trade-asset-cost' | 'unrealized-inventory' | 'unrealized-asset' | 'investment' | 'investment-capital' | 'cash';
+type Elim = { kind: ElimKind; company: string; counterpart: string; line: string; amount: number };
 type Data = {
   code: Code; title: string; current_label: string; previous_label: string; companies: Co[]; lines: Line[]; warnings: string[]; intercompany: Inter; note: string;
   eliminated: boolean; eliminations: Elim[] | null; elimination_notes: string[];
@@ -33,7 +34,11 @@ const CODES: Record<Code, string> = {
   B01: 'B01 — Tình hình tài chính', B02: 'B02 — Kết quả kinh doanh', B03: 'B03 — Lưu chuyển tiền tệ (trực tiếp)', B03I: 'B03 — Lưu chuyển tiền tệ (gián tiếp)',
 };
 const KEY = 'erp.combined.companies';
-const ELIM: Record<Elim['kind'], string> = { balance: 'Công nợ nội bộ', 'trade-cost': 'Chi phí mua nội bộ', 'trade-revenue': 'Doanh thu bán nội bộ' };
+const ELIM: Record<ElimKind, string> = {
+  balance: 'Công nợ nội bộ', 'trade-cost': 'Chi phí mua nội bộ', 'trade-revenue': 'Doanh thu bán nội bộ', 'trade-asset-cost': 'Giá vốn tài sản bán nội bộ',
+  'unrealized-inventory': 'Lãi nội bộ trong hàng tồn kho', 'unrealized-asset': 'Lãi nội bộ trong tài sản', investment: 'Đầu tư vào đơn vị trong nhóm',
+  'investment-capital': 'Vốn góp của đơn vị trong nhóm', cash: 'Dòng tiền nội bộ',
+};
 
 export function CombinedFinancialScreen() {
   const all = getSession()?.companies ?? [];
@@ -63,7 +68,7 @@ export function CombinedFinancialScreen() {
       ...(data.eliminated ? [l.elimination, l.consolidated] : []), l.previous]);
     try {
       await exportXlsx(`${data.code} tong hop ${params.from}_${params.to}`, `${data.title} — tổng hợp ${data.companies.length} đơn vị`, cols, rows, null,
-        `${data.current_label} · ${data.companies.map((c) => c.code).join(', ')} · chưa loại trừ giao dịch nội bộ`);
+        `${data.current_label} · ${data.companies.map((c) => c.code).join(', ')} · ${data.eliminated ? 'có cột hợp nhất (loại trừ giao dịch nội bộ, giản lược)' : 'chưa loại trừ giao dịch nội bộ'}`);
     } catch (e) {
       toast(errorText(e), 'error');
     }

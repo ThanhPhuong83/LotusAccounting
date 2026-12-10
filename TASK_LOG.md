@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Hợp nhất: lãi nội bộ tồn kho / tài sản, đầu tư – vốn góp, dòng tiền nội bộ (ERP-MENU-GL còn)
+- `Domain/Consolidation.cs`: `UnrealizedInventory` (tồn từ nội bộ = min(tồn, đã mua) × đơn giá mua bình quân × tỷ lệ lãi gộp người bán theo mã hàng, không có: cả
+  cặp; chỉ lãi), `UnrealizedAssets`, `EliminateInvestments` (251 / 411 phần khớp, vốn góp theo đối tượng hoặc tối đa tổng 4111), `EliminateTrades(..., margin)`
+  (phần ghi 211 / 213 / 217 / 241: bỏ doanh thu + giá vốn người bán), `Merge`, `IsSum`, `Fmt`.
+- `FinancialCombinedEndpoints`: B01 = công nợ + lãi nội bộ tồn kho (141 / 421b, chỉ dòng mua ghi TK 15x) + tài sản (222 / 421b) + đầu tư (251 / 411);
+  B02 = mua bán + giá vốn tăng (lãi chưa thực hiện cuối − đầu kỳ) + phần TSCĐ; B03 = `IntraCashAsync` (tính B03 trên bút toán có đối tượng là đơn vị
+  trong nhóm, trừ chỉ tiêu chi tiết, báo hai bên không khớp); B03I vẫn cảnh báo. Web: nhãn loại loại trừ mới; tiêu đề phụ Excel ghi đúng có / chưa loại trừ.
+- Kiểm thử: `dotnet test` 542/542 (+4 `ConsolidationTests`); `npx tsc -b` sạch; live `tests/live/t118.py` mới (ME bán CON 50 HANG + MAY ghi TSCĐ, góp vốn
+  400 tr, CON trả 100 tr, CON bán 20 HANG ra ngoài: B01 141 −12 tr, 222 −50 tr, 421b −62 tr, 251 / 411 −400 tr, công nợ −175 tr, cân; B02 lãi gộp hợp nhất
+  18 tr = 30 − 12; B03 tiền cuối kỳ không đổi) đạt; `tests/live/t054.py` sửa kỳ vọng B03 (nay có loại trừ) + B03I đạt; hồi quy t049 đạt. Đã dọn.
+
 ## 2026-12-10 — Claude — Tệp đính kèm lưu ra thư mục (C1 còn, 086)
 - `Sql/086_attachment_storage.sql`: `attachments.storage` ('db' / 'disk'). `Infrastructure/AttachmentStore.cs`: cấu hình `Attachments:Store` / `Attachments:Path`;
   `SaveAsync` (db: attachment_data; disk: ghi {đơn vị}/{sha[:2]}/{sha} qua tệp tạm + đổi tên, cùng nội dung một bản), `ReadAsync` (kiểm SHA-256, mất / hỏng → lỗi
