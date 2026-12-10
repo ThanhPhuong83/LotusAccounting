@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Nhập hoá đơn mua từ Excel có dòng chi phí mua (TK riêng)
+- `Domain/TradeImport.cs`: `Row` thêm `CostAmount / CostAccount / CostPartnerCode / CostMethod` (`IsCost`); `Group.GoodsRows / CostRows / CostMethod / Head` (thông tin
+  đầu chứng từ theo dòng hàng đầu tiên — dòng chi phí đứng trước vẫn đúng); `CostMethodOf` (giá trị / số lượng); `HeaderProblem`: chi phí chỉ trên MH, cần ít nhất một
+  dòng hàng, cần TK Có, dòng chi phí không ghi đơn giá / thuế / kho / lô, TK / đối tượng chi phí không có số tiền, cùng cách phân bổ, ghi phân bổ mà không có chi phí.
+- `/trade-import`: cột **Chi phí mua (VND)**, **TK Có chi phí**, **Đối tượng chi phí**, **Phân bổ chi phí**; dòng chi phí bỏ trống mã hàng / số lượng (số tiền VND
+  nguyên, kể cả hoá đơn ngoại tệ); TK Có kiểm tra ngay theo dòng Excel (có, đang dùng, chi tiết); lỗi "Chi phí mua dòng n" của TradeService đổi ra dòng Excel; tệp
+  mẫu thêm dòng ví dụ chi phí, hướng dẫn. Web: lời giới thiệu màn nhập.
+- Kiểm thử: `dotnet test` 522/522 (+6 `TradeImportTests`); `npx tsc -b` sạch; live `tests/live/t108.py` mới (dòng chi phí trước / sau dòng hàng, hai chi phí 1111 /
+  331 đơn vị vận chuyển, phân bổ giá trị / số lượng, hoá đơn USD chi phí VND, giá kho + sổ cái; lỗi: hoá đơn bán, thiếu TK, TK không có / tổng hợp đúng dòng Excel,
+  đối tượng không có, có mã hàng, số lẻ; 331 trống đối tượng = nhà cung cấp hoá đơn) đạt; hồi quy t062, t074 (sửa kỳ vọng số dòng mẫu 11) đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Dấu "cần tính lại tỷ giá ghi sổ" theo loại tiền (A1 còn, 082)
 - CSDL `082_fx_book_dirty_by_currency.sql`: `mark_fx_book_dirty(company, ngày, chứng từ, loại tiền)` — chỉ đánh dấu khi có chứng từ khác (không kể chứng từ tự lập)
   cùng loại tiền từ ngày đó; trigger sổ cái gom theo đơn vị + loại tiền; số dư đầu kỳ đánh dấu từ chứng từ đầu tiên cùng loại tiền (đổi loại tiền của dòng → xét cả

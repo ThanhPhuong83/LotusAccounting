@@ -87,4 +87,39 @@ public class TradeImportTests
         Assert.True(TradeImport.TakesLot("TM"));
         Assert.False(TradeImport.TakesLot("TL"));
     }
+
+    /// <summary>Dòng chi phí mua của hoá đơn mua: không mã hàng / số lượng / đơn giá / thuế.</summary>
+    private static TradeImport.Row C(int row, string type, string? no, decimal amount = 500_000, string? account = "1111", string? method = null)
+        => new(row, type, no, new DateTime(2026, 3, 5), null, null, null, null, null, "", null, 0, null, null, null, "Boc xep", null, null,
+            CostAmount: amount, CostAccount: account, CostMethod: method);
+
+    [Fact]
+    public void Purchase_invoice_cost_rows()
+    {
+        // Dòng chi phí đứng trước dòng hàng: thông tin đầu chứng từ lấy theo dòng hàng (TK thanh toán 1111 → không cần đối tượng).
+        var g = new TradeImport.Group("MH", "M1", [C(2, "MH", "M1", method: "quantity"), R(3, "MH", "M1", partner: null, header: "1111"), C(4, "MH", "M1", 200_000, "331")]);
+        Assert.Null(TradeImport.HeaderProblem(g));
+        Assert.Equal(3, g.Head.RowNo);
+        Assert.Equal([3], g.GoodsRows.Select(r => r.RowNo));
+        Assert.Equal([2, 4], g.CostRows.Select(r => r.RowNo));
+        Assert.Equal("quantity", g.CostMethod);
+
+        Assert.Contains("chỉ ghi trên hoá đơn mua", TradeImport.HeaderProblem(new("HD", "A", [R(2, "HD", "A"), C(3, "HD", "A")])));
+        Assert.Contains("cần ít nhất một dòng hàng", TradeImport.HeaderProblem(new("MH", null, [C(2, "MH", null)])));
+        Assert.Contains("cần TK Có chi phí", TradeImport.HeaderProblem(new("MH", "A", [R(2, "MH", "A"), C(3, "MH", "A", account: null)])));
+        Assert.Contains("không ghi đơn giá, thuế, kho", TradeImport.HeaderProblem(new("MH", "A", [R(2, "MH", "A"), C(3, "MH", "A") with { VatRate = 10 }])));
+        Assert.Contains("chưa ghi số tiền Chi phí mua", TradeImport.HeaderProblem(new("MH", null, [R(2, "MH", null) with { CostAccount = "1111" }])));
+        Assert.Contains("cùng cách phân bổ", TradeImport.HeaderProblem(new("MH", "A", [R(2, "MH", "A") with { CostMethod = "value" }, C(3, "MH", "A", method: "quantity")])));
+        Assert.Contains("không có dòng chi phí", TradeImport.HeaderProblem(new("MH", null, [R(2, "MH", null) with { CostMethod = "value" }])));
+    }
+
+    [Theory]
+    [InlineData("giá trị", "value")]
+    [InlineData("Theo số lượng", "quantity")]
+    [InlineData("SL", "quantity")]
+    [InlineData("", null)]
+    public void Cost_method_from_text(string raw, string? expected) => Assert.Equal(expected, TradeImport.CostMethodOf(raw));
+
+    [Fact]
+    public void Cost_method_rejects_unknown_text() => Assert.Throws<ScarletSails.Erp.Api.Infrastructure.ErpException>(() => TradeImport.CostMethodOf("trọng lượng"));
 }

@@ -1,8 +1,11 @@
+using ScarletSails.Erp.Api.Infrastructure;
+
 namespace ScarletSails.Erp.Api.Domain;
 
 /// <summary>
 /// Nhập hoá đơn bán, hoá đơn mua, hàng bán trả lại, trả lại hàng mua, phiếu nhập / xuất / chuyển kho từ Excel: mỗi dòng Excel là một dòng hàng; các dòng cùng
 /// loại + cùng số chứng từ gộp thành một chứng từ nhiều dòng hàng, dòng để trống số là một chứng từ riêng (số tự cấp).
+/// Hoá đơn mua: dòng ghi "Chi phí mua" (không mã hàng) là chi phí mua của hoá đơn cùng số (TK Có riêng, VND) — phân bổ vào giá kho như lập tay.
 /// </summary>
 public static class TradeImport
 {
@@ -10,18 +13,41 @@ public static class TradeImport
 
     /// <param name="SourceNo">Hàng trả lại: số chứng từ / số hoá đơn gốc (hoá đơn bán với TL, hoá đơn mua với TM).</param>
     /// <param name="LotNo">Hàng tính giá đích danh: lô xuất / chuyển (số chứng từ nhập hoặc số lô tồn đầu kỳ); trống = nhập trước xuất trước.</param>
+    /// <param name="CostAmount">Dòng chi phí mua (VND) của hoá đơn mua — khi có thì dòng không có mã hàng / số lượng (ItemCode = "").</param>
+    /// <param name="CostMethod">Cách phân bổ chi phí mua: "value" / "quantity" (ghi ở dòng nào của chứng từ cũng được).</param>
     public sealed record Row(
         int RowNo, string Type, string? No, DateTime Date, string? PartnerCode, string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate,
         string? HeaderAccount, string ItemCode, string? WarehouseCode, decimal Quantity, decimal? UnitPrice, decimal? DiscountRate, decimal? VatRate,
         string? Description, string? JobCode, string? Account, string? Currency = null, decimal? Rate = null, string? ToWarehouseCode = null,
-        string? SourceNo = null, string? LotNo = null);
+        string? SourceNo = null, string? LotNo = null, decimal? CostAmount = null, string? CostAccount = null, string? CostPartnerCode = null,
+        string? CostMethod = null)
+    {
+        public bool IsCost => CostAmount is not null;
+    }
 
     public sealed record Group(string Type, string? No, List<Row> Rows)
     {
         public Row First => Rows[0];
+        /// <summary>Dòng lấy thông tin đầu chứng từ (ngày, TK công nợ, diễn giải…): dòng hàng đầu tiên (dòng chi phí mua có thể đứng trước).</summary>
+        public Row Head => Rows.FirstOrDefault(r => !r.IsCost) ?? Rows[0];
         public string RowsLabel => Rows.Count == 1 ? $"{First.RowNo}" : $"{First.RowNo}–{Rows[^1].RowNo}";
         public string? Currency => Rows.Select(r => r.Currency).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c))?.Trim().ToUpperInvariant();
         public decimal? Rate => Rows.Select(r => r.Rate).FirstOrDefault(r => r is not null);
+        public List<Row> GoodsRows => Rows.Where(r => !r.IsCost).ToList();
+        public List<Row> CostRows => Rows.Where(r => r.IsCost).ToList();
+        public string? CostMethod => Rows.Select(r => r.CostMethod).FirstOrDefault(m => m is not null);
+    }
+
+    /// <summary>Cách phân bổ chi phí mua ghi trong Excel → "value" / "quantity"; trống → null; chữ khác → lỗi.</summary>
+    public static string? CostMethodOf(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        return ImportRules.Plain(raw).Replace("theo ", "").Trim() switch
+        {
+            "gia tri" or "value" or "gia" or "tien" => "value",
+            "so luong" or "quantity" or "sl" or "luong" => "quantity",
+            _ => throw new ErpException($"cách phân bổ chi phí \"{raw.Trim()}\" không hợp lệ (ghi \"giá trị\" hoặc \"số lượng\")."),
+        };
     }
 
     public static string? TypeOf(string? raw)
@@ -80,11 +106,11 @@ public static class TradeImport
     /// </summary>
     public static string? HeaderProblem(Group g)
     {
-        var f = g.First;
+        var f = g.Head;
         var name = TypeName(g.Type).ToLowerInvariant();
         static bool Same(string? a, string? b) => string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)
             || string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
-        foreach (var r in g.Rows.Skip(1))
+        foreach (var r in g.Rows.Where(r => !ReferenceEquals(r, f)))
         {
             if (r.Date != f.Date) return $"Các dòng cùng số chứng từ {g.No} phải cùng ngày chứng từ (dòng {r.RowNo} khác dòng {f.RowNo}).";
             if (!Same(r.PartnerCode, f.PartnerCode)) return $"Các dòng cùng số chứng từ {g.No} phải cùng một đối tượng (dòng {r.RowNo}).";
@@ -94,6 +120,27 @@ public static class TradeImport
             if (!Same(r.Currency, g.Currency)) return $"Các dòng cùng số chứng từ {g.No} phải cùng loại tiền (dòng {r.RowNo}).";
             if (r.Rate is not null && g.Rate is not null && r.Rate != g.Rate) return $"Các dòng cùng số chứng từ {g.No} phải cùng tỷ giá (dòng {r.RowNo}).";
         }
+        if (g.CostRows.Count > 0)
+        {
+            var c0 = g.CostRows[0];
+            if (g.Type != "MH")
+                return $"Dòng {c0.RowNo}: chi phí mua chỉ ghi trên hoá đơn mua (MH) — chi phí có hoá đơn riêng nhập ở màn Nhập chi phí mua hàng.";
+            if (g.GoodsRows.Count == 0)
+                return $"Dòng {c0.RowNo}: hoá đơn mua chỉ có dòng chi phí — cần ít nhất một dòng hàng cùng số chứng từ.";
+            if (g.CostRows.FirstOrDefault(r => string.IsNullOrWhiteSpace(r.CostAccount)) is { } noAcc)
+                return $"Dòng {noAcc.RowNo}: chi phí mua cần TK Có chi phí (vd 1111 trả tiền mặt, 331 nợ đơn vị vận chuyển).";
+            if (g.CostRows.FirstOrDefault(r => r.UnitPrice is not null || r.VatRate is not null || r.DiscountRate is not null
+                                               || !string.IsNullOrWhiteSpace(r.WarehouseCode) || !string.IsNullOrWhiteSpace(r.LotNo)) is { } extra)
+                return $"Dòng {extra.RowNo}: dòng chi phí mua chỉ ghi số tiền, TK Có, đối tượng chi phí, diễn giải — không ghi đơn giá, thuế, kho "
+                       + "(thuế GTGT của chi phí có hoá đơn riêng lập ở chứng từ Chi phí mua hàng).";
+        }
+        else if (g.Rows.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.CostAccount) || !string.IsNullOrWhiteSpace(r.CostPartnerCode)) is { } stray)
+            return $"Dòng {stray.RowNo}: có TK Có / đối tượng chi phí nhưng chưa ghi số tiền Chi phí mua.";
+        if (g.Rows.Where(r => r.CostMethod is not null).Select(r => r.CostMethod).Distinct().Count() > 1)
+            return $"Các dòng cùng số chứng từ {g.No} phải cùng cách phân bổ chi phí.";
+        if (g.CostMethod is not null && g.CostRows.Count == 0)
+            return $"Dòng {g.Rows.First(r => r.CostMethod is not null).RowNo}: ghi cách phân bổ chi phí nhưng chứng từ không có dòng chi phí mua.";
+
         var foreign = g.Currency is { } cur && cur != "VND";
         if (foreign && !IsInvoice(g.Type)) return $"Dòng {f.RowNo}: {name} chỉ lập bằng VND (ngoại tệ dùng cho hoá đơn bán, mua và hàng trả lại).";
         if (g.Rate is decimal rate && (rate <= 0 || (!foreign && rate != 1)))
@@ -119,7 +166,7 @@ public static class TradeImport
         if (IsInvoice(g.Type) && !hasPartner && !payNow && !fromSource)
             return $"Dòng {f.RowNo}: {name} cần mã đối tượng (hoặc ghi TK thanh toán tiền mặt / ngân hàng 111x, 112x"
                    + (IsReturn(g.Type) ? ", hoặc chứng từ gốc" : "") + ").";
-        if (NeedsPrice(g.Type) && g.Rows.FirstOrDefault(r => r.UnitPrice is null && !(IsReturn(g.Type) && !string.IsNullOrWhiteSpace(r.SourceNo))) is { } np)
+        if (NeedsPrice(g.Type) && g.GoodsRows.FirstOrDefault(r => r.UnitPrice is null && !(IsReturn(g.Type) && !string.IsNullOrWhiteSpace(r.SourceNo))) is { } np)
             return $"Dòng {np.RowNo}: {name} cần đơn giá" + (IsReturn(g.Type) ? " (hoặc ghi chứng từ gốc để lấy đơn giá gốc)." : ".");
         return null;
     }

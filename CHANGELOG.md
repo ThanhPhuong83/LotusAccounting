@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Nhập hoá đơn mua từ Excel có chi phí mua
+- **Nhập hoá đơn, phiếu kho từ Excel**: hoá đơn mua ghi được chi phí mua không có hoá đơn riêng (bốc xếp, vận chuyển trả tiền mặt, cước nợ đơn vị vận chuyển):
+  thêm dòng cùng số chứng từ, bỏ trống mã hàng, ghi **Chi phí mua (VND)**, **TK Có chi phí**, **Đối tượng chi phí** (trống = nhà cung cấp của hoá đơn),
+  **Phân bổ chi phí** (giá trị / số lượng) — phần mềm phân bổ vào giá kho như khi lập tay. Tệp mẫu có dòng ví dụ.
+
 ## 2026-12-10 — Tỷ giá ghi sổ: nhắc tính lại đúng loại tiền
 - Đơn vị dùng **tỷ giá ghi sổ** có nhiều loại ngoại tệ: lưu / sửa / xoá chứng từ một loại tiền (vd EUR) lùi ngày chỉ nhắc **Tính lại tỷ giá ghi sổ** khi về sau
   có chứng từ cùng loại tiền đó — không còn nhắc thừa vì chứng từ USD không liên quan. Số dư đầu kỳ ngoại tệ đổi thì nhắc từ chứng từ đầu tiên của loại tiền đó.

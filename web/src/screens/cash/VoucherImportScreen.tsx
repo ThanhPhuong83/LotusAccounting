@@ -157,7 +157,8 @@ export function TradeImportScreen() {
         và cùng <b>Số chứng từ</b> gộp thành một chứng từ nhiều dòng hàng, để trống số thì mỗi dòng một chứng từ. Mặt hàng, kho, đối tượng ghi theo mã trong danh mục.
         Cột bắt buộc: {req || 'Loại chứng từ, Ngày chứng từ, Mã hàng, Số lượng'}. Hoá đơn ngoại tệ: ghi <b>Loại tiền</b>, đơn giá nguyên tệ (trống tỷ giá = tỷ giá
         trong danh mục). Hàng trả lại: ghi <b>Chứng từ gốc</b> để lấy giá vốn, đơn giá, thuế, đối tượng của hoá đơn gốc. Hàng tính giá đích danh tự lấy lô nhập trước
-        nếu để trống <b>Lô xuất</b>. Bấm <b>Kiểm tra</b> — phần mềm tính đủ thuế, giá vốn, tồn kho, lô, hạn mức nợ như khi lập tay; chỉ nhập khi không còn lỗi.
+        nếu để trống <b>Lô xuất</b>. Hoá đơn mua có chi phí mua không có hoá đơn riêng (bốc xếp, vận chuyển trả ngay): thêm dòng cùng số chứng từ, bỏ trống mã hàng,
+        ghi <b>Chi phí mua (VND)</b> + <b>TK Có chi phí</b> — phân bổ vào giá kho theo giá trị hoặc số lượng. Bấm <b>Kiểm tra</b> — phần mềm tính đủ thuế, giá vốn, tồn kho, lô, hạn mức nợ như khi lập tay; chỉ nhập khi không còn lỗi.
         Hoá đơn đã nhập (trùng ký hiệu + số) bị chặn.
       </>)} />
   );

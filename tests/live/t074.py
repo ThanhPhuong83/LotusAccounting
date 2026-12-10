@@ -106,8 +106,8 @@ if step == "run":
     code, data = raw_get("/trade-import/template")
     wb = openpyxl.load_workbook(io.BytesIO(data))
     hdr = [c.value for c in wb.worksheets[0][1]]
-    check(all(h in hdr for h in ["Loại tiền", "Tỷ giá", "Chứng từ gốc", "Mã kho nhận", "Lô xuất"]) and wb.worksheets[0].max_row == 10,
-          f"tệp mẫu có 5 cột mới + 9 dòng ví dụ (có TL, TM, CK, HD USD)")
+    check(all(h in hdr for h in ["Loại tiền", "Tỷ giá", "Chứng từ gốc", "Mã kho nhận", "Lô xuất"]) and wb.worksheets[0].max_row == 11,
+          f"tệp mẫu có 5 cột mới + 10 dòng ví dụ (có TL, TM, CK, HD USD, chi phí mua)")
 
     good = xlsx(TI, [
         row("MH", "MH-01", "02/03/2026", "NCC01", "C26TBB", "1001", item="H01", wh="K1", qty=100, price=100_000, vat=10, desc="Mua H01"),
