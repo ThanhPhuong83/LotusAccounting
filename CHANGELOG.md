@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-10 — Sửa chứng từ trong lúc đang tính lại không bị treo
+- Trong lúc có người đang **Tính giá xuất kho** / **Tính lại tỷ giá ghi sổ** (có thể vài phút với dữ liệu lớn), sửa hoặc xoá đúng chứng từ mà phiên tính vừa
+  ghi lại không còn bị treo đến khi tính xong: sau khoảng 3 giây phần mềm báo "Chứng từ đang được tính lại — thử lại sau khi tính xong". Chứng từ khác vẫn
+  sửa bình thường.
+
 ## 2026-12-10 — Dự báo dòng tiền: TNDN quý đang mở, GTGT hàng nhập khẩu được khấu trừ
 - **TNDN quý đang mở** (đã qua từ 30 ngày) ước tính theo lợi nhuận từ đầu quý đến ngày xem quy ra cả quý × thuế suất, thay cho bình quân các quý trước
   (quý mới đầu dưới 30 ngày vẫn theo bình quân). Diễn giải ghi rõ lợi nhuận đến ngày và số ngày.

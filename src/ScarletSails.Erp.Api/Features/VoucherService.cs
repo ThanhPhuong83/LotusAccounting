@@ -474,12 +474,15 @@ public sealed class VoucherService(Db db)
     private sealed record HeaderRow(long Id, string VoucherType, string VoucherNo, DateTime PostingDate, string Status);
 
     private static async Task<HeaderRow> LoadHeaderForUpdate(IDbConnection conn, IDbTransaction tx, int companyId, long id)
-        => await conn.QuerySingleOrDefaultAsync<HeaderRow>("""
-               select id as "Id", voucher_type as "VoucherType", voucher_no as "VoucherNo",
-                      posting_date::timestamp as "PostingDate", status as "Status" from vouchers
-               where id = @id and company_id = @companyId for update
-               """, new { id, companyId }, tx)
-           ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
+    {
+        await RecalcLock.FailFastWhileRecalcAsync(conn, tx, companyId);
+        return await conn.QuerySingleOrDefaultAsync<HeaderRow>("""
+                   select id as "Id", voucher_type as "VoucherType", voucher_no as "VoucherNo",
+                          posting_date::timestamp as "PostingDate", status as "Status" from vouchers
+                   where id = @id and company_id = @companyId for update
+                   """, new { id, companyId }, tx)
+               ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
+    }
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 }

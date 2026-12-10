@@ -469,6 +469,9 @@
   77002 tỷ giá ghi sổ — số phải khớp hàm SQL) NGAY đầu giao dịch, đọc `conc_seq`; cuối phiên `insert … on conflict do nothing` + `select … for update`,
   conc_seq đổi → `CloseCheckRules.WithConcurrent(next, conc_from)`, đặt conc_from = null. Hàm mark_* lấy khoá chia sẻ: không được → ghi *_pending,
   constraint trigger hoãn áp lúc commit (không giữ khoá dòng trạng thái lâu — tránh deadlock). Thêm loại "cần tính lại" mới thì làm cùng mẫu này.
+  Sửa / xoá chứng từ: hàm nạp đầu chứng từ "for update" (VoucherService.LoadHeaderForUpdate, TradeService.LoadHeader) gọi trước
+  `RecalcLock.FailFastWhileRecalcAsync` — có phiên tính ở kết nối khác (`pid <> pg_backend_pid()`) thì `set local lock_timeout = '3s'`; lỗi 55P03 →
+  409 ở ErrorMiddleware. Đường sửa / xoá chứng từ mới cũng gọi hàm này trước khi khoá dòng.
 - Trạng thái nghiệp vụ cuối kỳ dạng có kiểu: `PeriodEndService.JobStatesAsync`.
 
 ## Tệp đính kèm (09/12/2026)

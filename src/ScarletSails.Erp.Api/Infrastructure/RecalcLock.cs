@@ -28,4 +28,25 @@ public static class RecalcLock
         if (running) throw new ErpException(busy, 409);
         await conn.ExecuteAsync("select pg_advisory_xact_lock(@kind, @companyId)", new { kind, companyId }, tx, commandTimeout: 300);
     }
+
+    /// <summary>Số giây tối đa giao dịch sửa / xoá chứng từ chờ khoá dòng khi đơn vị đang có phiên tính lại.</summary>
+    public const int EditWaitSeconds = 3;
+
+    /// <summary>Đơn vị đang có phiên "Tính giá xuất kho" hoặc "Tính lại tỷ giá ghi sổ" ở phiên kết nối KHÁC (khoá riêng đang giữ) — chính phiên tính
+    /// (ghi lại chứng từ qua cùng hàm lưu) không tính.</summary>
+    public static Task<bool> RunningAsync(IDbConnection conn, IDbTransaction? tx, int companyId)
+        => conn.ExecuteScalarAsync<bool>("""
+            select exists(select 1 from pg_locks where locktype = 'advisory' and objsubid = 2 and classid::bigint in (@cost, @fx)
+                          and objid::bigint = @companyId and mode = 'ExclusiveLock' and granted and pid <> pg_backend_pid())
+            """, new { cost = Cost, fx = FxBook, companyId }, tx);
+
+    /// <summary>
+    /// Sửa / xoá chứng từ trong lúc đang có phiên tính lại: phiên tính giữ khoá dòng các chứng từ đã ghi lại đến hết phiên (có thể vài phút) →
+    /// không chờ quá <see cref="EditWaitSeconds"/> giây (lock_timeout của giao dịch; ErrorMiddleware đổi lỗi 55P03 thành 409 dễ hiểu).
+    /// </summary>
+    public static async Task FailFastWhileRecalcAsync(IDbConnection conn, IDbTransaction tx, int companyId)
+    {
+        if (await RunningAsync(conn, tx, companyId))
+            await conn.ExecuteAsync($"set local lock_timeout = '{EditWaitSeconds}s'", transaction: tx);
+    }
 }

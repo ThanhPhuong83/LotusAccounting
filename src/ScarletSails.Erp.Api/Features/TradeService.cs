@@ -1291,6 +1291,7 @@ public sealed class TradeService(Db db)
 
     private static async Task<TradeHeader> LoadHeader(IDbConnection conn, IDbTransaction tx, int companyId, long id)
     {
+        await RecalcLock.FailFastWhileRecalcAsync(conn, tx, companyId);
         var h = await conn.QuerySingleOrDefaultAsync<TradeHeader>("""
             select id as "Id", voucher_type as "VoucherType", voucher_no as "VoucherNo", posting_date::timestamp as "PostingDate",
                    partner_id as "PartnerId", header_account as "HeaderAccount", currency as "Currency", exchange_rate as "ExchangeRate",

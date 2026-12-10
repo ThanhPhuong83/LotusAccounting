@@ -30,6 +30,11 @@ public sealed class ErrorMiddleware(RequestDelegate next, ILogger<ErrorMiddlewar
         {
             await Write(ctx, 409, "Dữ liệu đang được sử dụng ở nơi khác nên không thể xoá hoặc đổi.");
         }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.LockNotAvailable)
+        {
+            // RecalcLock.FailFastWhileRecalcAsync: chứng từ đang được phiên tính lại ghi lại.
+            await Write(ctx, 409, "Chứng từ đang được tính lại (giá xuất kho / tỷ giá ghi sổ) — thử lại sau khi tính xong (xem Thực hiện cuối kỳ).");
+        }
         catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
             await Write(ctx, 413, "Dữ liệu gửi lên quá lớn — hãy lọc bớt hoặc chia nhỏ rồi thử lại.");

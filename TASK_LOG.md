@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Sửa / xoá chứng từ không treo khi phiên tính lại giữ khoá (B2 còn)
+- `Infrastructure/RecalcLock.cs`: `RunningAsync` (khoá riêng 77001 / 77002 của đơn vị ở kết nối khác — bỏ chính phiên tính, vì phiên tính giá ghi lại chứng từ qua
+  `TradeService.RebuildAsync` → `LoadHeader`), `FailFastWhileRecalcAsync` (`set local lock_timeout = '3s'`). Gọi ở `VoucherService.LoadHeaderForUpdate` và
+  `TradeService.LoadHeader`. `Errors.cs`: 55P03 (lock_not_available) → 409 "Chứng từ đang được tính lại …".
+- Kiểm thử: `dotnet test` 535/535; live `tests/live/t115.py` mới (psql giữ khoá HĐ tháng 3 để phiên tính giá dừng: sửa / xoá HĐ tháng 1 đã ghi lại → 409 sau
+  3,1 s; sửa phiếu kế toán khác ngay; tính xong sửa được; không có phiên tính thì vẫn chờ khoá như thường) đạt; hồi quy t097, t087, t084, t090, t112, t009 đạt. Đã dọn.
+
 ## 2026-12-10 — Claude — Dự báo dòng tiền: TNDN quý đang mở theo lợi nhuận đến ngày, trừ GTGT hàng NK (C4 còn)
 - `Domain/TaxForecast.cs`: `TaxPeriodIn` thêm `Credit`, `Projected`, `ProjectedBasis`; `Estimate` — kỳ đang mở / kỳ sau dùng `Projected` (có) thay bình quân, trừ
   `Credit` (không âm), `TaxEstimate.CreditUsed`; `CitProjected` (quý đang mở, ≥ `CitProjectMinDays` 30 ngày: lợi nhuận × số ngày quý / số ngày đã qua × thuế suất).
