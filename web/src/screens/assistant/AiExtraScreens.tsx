@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Copy, Database, Sparkles } from 'lucide-react';
-import { DataGrid, type Column } from '../../components/DataGrid';
+import { DataGrid, gridParams, type Column, type GridPageResult } from '../../components/DataGrid';
 import { toast } from '../../components/ui';
 import { errorText, get, post } from '../../lib/api';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { printVoucher } from '../printVoucher';
 import { openTradeVoucher } from '../trade/tradeTypes';
-import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
+import { ReportFrame, presetRange, useRemoteGrid, type Range } from '../reports/ReportFrame';
 import { renderMarkdown } from './AssistantScreen';
 
 // ================================================================ Soát xét chứng từ bất thường
@@ -29,14 +29,18 @@ function openAny(type: string | null, id: number | null) {
 }
 
 export function AnomalyScreen() {
-  const [params, setParams] = useState<Range>(presetRange('month'));
-  const [rule, setRule] = useState('');
-  const { data, loading, ranAt, run } = useReport(() => get<{ rows: AnoRow[]; summary: AnoSummary[] }>('/reports/voucher-anomalies', { from: params.from, to: params.to }));
-  useEffect(() => {
-    run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const rows = (data?.rows ?? []).filter((r) => !rule || r.rule === rule);
+  const [params, setParams] = useState<Range & { rule: string }>({ ...presetRange('month'), rule: '' });
+  /** Đếm theo dấu hiệu (trên toàn bộ kết quả) — máy chủ trả kèm mỗi trang. */
+  const [data, setData] = useState<{ all: number; summary: AnoSummary[] } | null>(null);
+  // Phân trang phía máy chủ (cả năm có thể hàng chục nghìn dòng); chọn dấu hiệu = tải lại theo dấu hiệu đó.
+  const { remote, run, ranAt, ran } = useRemoteGrid<AnoRow, typeof params>(params, async (p, g) => {
+    const r = await get<GridPageResult<AnoRow> & { all: number; summary: AnoSummary[] }>('/reports/voucher-anomalies',
+      { from: p.from, to: p.to, rule: p.rule || undefined, ...gridParams(g) });
+    setData({ all: r.all, summary: r.summary });
+    return r;
+  });
+  const rule = ran.rule;
+  const pick = (r: string) => { const p = { ...params, rule: r }; setParams(p); run(p); };
   const columns = useMemo<Column<AnoRow>[]>(() => [
     {
       key: 'severity', title: 'Mức', width: 100, value: (r) => SEV[r.severity].label,
@@ -50,22 +54,22 @@ export function AnomalyScreen() {
     { key: 'detail', title: 'Chi tiết', width: 360 },
   ], []);
   return (
-    <ReportFrame screenKey="ai/anomalies" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}>
+    <ReportFrame screenKey="ai/anomalies" params={params} setParams={setParams} onRun={() => run()} loading={false} ranAt={ranAt}>
       <div className="report-head">
         <h2>SOÁT XÉT CHỨNG TỪ BẤT THƯỜNG</h2>
-        <div className="muted">Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · kiểm theo quy tắc trên sổ sách; bấm đúp để mở chứng từ</div>
+        <div className="muted">Từ {fmtDate(ran.from)} đến {fmtDate(ran.to)} · kiểm theo quy tắc trên sổ sách; bấm đúp để mở chứng từ</div>
       </div>
       <div className="toolbar" style={{ flexWrap: 'wrap', rowGap: 6, padding: '0 0 6px' }}>
-        <button className={'btn btn-sm' + (rule === '' ? ' btn-primary' : '')} onClick={() => setRule('')}>Tất cả {data?.rows.length ?? 0}</button>
+        <button className={'btn btn-sm' + (rule === '' ? ' btn-primary' : '')} onClick={() => pick('')}>Tất cả {data?.all ?? 0}</button>
         {(data?.summary ?? []).map((s) => (
-          <button key={s.rule} className={'btn btn-sm' + (rule === s.rule ? ' btn-primary' : '')} disabled={s.count === 0} onClick={() => setRule(s.rule)}>
+          <button key={s.rule} className={'btn btn-sm' + (rule === s.rule ? ' btn-primary' : '')} disabled={s.count === 0} onClick={() => pick(s.rule)}>
             <span className={'badge ' + SEV[s.severity].cls} style={{ marginRight: 4 }}>{SEV[s.severity].label}</span>{s.name} {s.count}
           </button>
         ))}
       </div>
-      <DataGrid rows={rows} columns={columns} rowKey={(r) => `${r.rule}-${r.voucher_id ?? r.voucher_no}`} loading={loading} onOpen={(r) => openAny(r.voucher_type, r.voucher_id)}
+      <DataGrid rows={[]} remote={remote} columns={columns} rowKey={(r) => `${r.rule}-${r.voucher_id ?? r.voucher_no}-${r.detail}`} onOpen={(r) => openAny(r.voucher_type, r.voucher_id)}
         rowClass={(r) => (r.severity === 'high' ? 'row-overdue' : undefined)}
-        storageKey="ai/anomalies" exportName={`Chung tu bat thuong ${params.from}_${params.to}`} emptyText="Không phát hiện chứng từ bất thường" />
+        storageKey="ai/anomalies" exportName={`Chung tu bat thuong ${ran.from}_${ran.to}`} emptyText="Không phát hiện chứng từ bất thường" />
     </ReportFrame>
   );
 }

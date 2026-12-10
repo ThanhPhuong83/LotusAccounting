@@ -26,18 +26,32 @@ public static class AnomalyEndpoints
 
     public static void Map(RouteGroupBuilder api)
     {
-        api.MapGroup("/reports").RequireAuthorization().CompanyScope().MapGet("/voucher-anomalies", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
+        api.MapGroup("/reports").RequireAuthorization().CompanyScope().MapGet("/voucher-anomalies", async (HttpContext ctx, Db db, DateTime from, DateTime to,
+            string? rule) =>
         {
             if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
             await using var conn = await db.OpenAsync();
             var rows = await FindAsync(conn, ctx.CompanyId(), from.Date, to.Date);
-            return Results.Ok(new
+            var summary = Rules.Select(r => new { rule = r.Key, name = r.Value.Name, severity = r.Value.Severity, count = rows.Count(x => x.Rule == r.Key) });
+            // Phân trang phía máy chủ: đếm theo dấu hiệu trên toàn bộ; trang theo dấu hiệu đang chọn (rule) + lọc / sắp xếp như lưới web.
+            if (GridQuery.From(ctx.Request) is { } q)
             {
-                rows,
-                summary = Rules.Select(r => new { rule = r.Key, name = r.Value.Name, severity = r.Value.Severity, count = rows.Count(x => x.Rule == r.Key) }),
-            });
+                var pg = q.Apply(string.IsNullOrEmpty(rule) ? rows : rows.Where(r => r.Rule == rule).ToList(), Columns);
+                return Results.Ok(new { rows = pg.Rows, total = pg.Total, totals = pg.Totals, all = rows.Count, summary });
+            }
+            return Results.Ok(new { rows, summary });
         }).RequirePerm(Perm.ReportView);
     }
+
+    private static readonly Dictionary<string, string> SeverityLabel = new() { ["high"] = "Cao", ["medium"] = "Trung bình", ["low"] = "Thấp" };
+
+    /// <summary>Cột màn Soát xét chứng từ bất thường (AnomalyScreen) cho phân trang phía máy chủ.</summary>
+    private static readonly GridColumn<Anomaly>[] Columns =
+    [
+        new("severity", "text", r => SeverityLabel.GetValueOrDefault(r.Severity, r.Severity)), new("rule_name", "text", r => r.RuleName),
+        new("voucher_date", "date", r => r.VoucherDate), new("voucher_no", "text", r => r.VoucherNo), new("partner_name", "text", r => r.PartnerName),
+        new("amount", "money", r => r.Amount), new("detail", "text", r => r.Detail),
+    ];
 
     private sealed record Row(long? VoucherId, string? VoucherType, string? VoucherNo, DateTime? VoucherDate, string? PartnerName, decimal Amount, string Detail);
 

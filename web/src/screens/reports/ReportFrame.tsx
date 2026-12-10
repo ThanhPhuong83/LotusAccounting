@@ -171,7 +171,8 @@ export function useRemoteGrid<T, P>(params: P, fetchPage: (p: P, g: GridQuery) =
   const [ranAt, setRanAt] = useState<Date | null>(null);
   const fetchRef = useRef(fetchPage);
   fetchRef.current = fetchPage;
-  const run = () => setQuery((q) => ({ v: q.v + 1, p: params }));
+  /** Tải lại từ trang đầu với tham số đang chọn (hoặc tham số truyền vào — khi vừa đổi state mà chưa render lại). */
+  const run = (p?: P) => setQuery((q) => ({ v: q.v + 1, p: p ?? params }));
   const load = useCallback(async (g: GridQuery) => {
     const r = await fetchRef.current(query.p, g);
     setRanAt(new Date());

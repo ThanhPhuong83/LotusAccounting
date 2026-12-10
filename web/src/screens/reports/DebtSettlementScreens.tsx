@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link2, Mail, RefreshCw, Send, Trash2, Wand2 } from 'lucide-react';
-import { DataGrid, type Column } from '../../components/DataGrid';
+import { DataGrid, gridParams, type Column, type GridPageResult } from '../../components/DataGrid';
 import { Combo, MoneyInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, openPdf, post } from '../../lib/api';
@@ -9,7 +9,7 @@ import { fmtDate, fmtDateTime, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
 import { openTradeVoucher } from '../trade/tradeTypes';
-import { ReportFrame, presetRange, useReport, type Range } from './ReportFrame';
+import { ReportFrame, presetRange, useRemoteGrid, type Range } from './ReportFrame';
 import { MailTemplateDialog, mailKindOf } from './MailTemplateDialog';
 
 /** Biên bản đối chiếu công nợ PDF (máy chủ dựng), mở ở thẻ mới. */
@@ -251,11 +251,8 @@ const STATUS: Record<string, string> = { paid: 'Đã trả hết', partial: 'Tr�
 /** Từng hoá đơn trong kỳ: đã trả đích danh, tự trừ theo hạn, còn lại, quá hạn. */
 export function InvoicePaymentScreen({ screenKey, account }: { screenKey: string; account: string }) {
   const [params, setParams] = useState<Range & { account: string; status: string }>({ ...presetRange('year'), account, status: 'all' });
-  const { data, loading, ranAt, run } = useReport(() => get<PayRow[]>('/reports/invoice-payments', params));
-  useEffect(() => {
-    run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Phân trang phía máy chủ (TK 131 cả năm vài chục nghìn hoá đơn).
+  const { remote, run, ranAt, ran } = useRemoteGrid(params, (p, g) => get<GridPageResult<PayRow>>('/reports/invoice-payments', { ...p, ...gridParams(g) }));
   const columns = useMemo<Column<PayRow>[]>(() => [
     { key: 'partner_code', title: 'Mã đối tượng', width: 100 },
     { key: 'partner_name', title: 'Tên đối tượng', width: 200 },
@@ -272,7 +269,7 @@ export function InvoicePaymentScreen({ screenKey, account }: { screenKey: string
     { key: 'payments', title: 'Chứng từ thanh toán đích danh', width: 300 },
   ], []);
   return (
-    <ReportFrame screenKey={screenKey} params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
+    <ReportFrame screenKey={screenKey} params={params} setParams={setParams} onRun={() => run()} loading={false} ranAt={ranAt}
       extra={<>
         <label className="tb-field">Tài khoản <input className="inp w-80" value={params.account} onChange={(e) => setParams({ ...params, account: e.target.value.trim() })} /></label>
         <label className="tb-field">Tình trạng
@@ -284,12 +281,12 @@ export function InvoicePaymentScreen({ screenKey, account }: { screenKey: string
       </>}>
       <div className="report-head">
         <h2>SỔ THEO DÕI THANH TOÁN HOÁ ĐƠN {account.startsWith('3') ? 'PHẢI TRẢ' : 'PHẢI THU'}</h2>
-        <div className="muted">Tài khoản {params.account} · Hoá đơn từ {fmtDate(params.from)} đến {fmtDate(params.to)} · Số đã trả tính đến {fmtDate(params.to)}</div>
+        <div className="muted">Tài khoản {ran.account} · Hoá đơn từ {fmtDate(ran.from)} đến {fmtDate(ran.to)} · Số đã trả tính đến {fmtDate(ran.to)}</div>
       </div>
-      <DataGrid rows={data ?? []} columns={columns} rowKey={(r) => `${r.partner_id}-${r.kind}-${r.voucher_id ?? r.doc_no}`} totalsOnTop loading={loading}
+      <DataGrid rows={[]} remote={remote} columns={columns} rowKey={(r) => `${r.partner_id}-${r.kind}-${r.voucher_id ?? r.doc_no}`} totalsOnTop
         onOpen={(r) => openVoucher(r.voucher_type, r.voucher_id)}
         rowClass={(r) => (r.status === 'overdue' ? 'row-overdue' : undefined)}
-        storageKey={'invoice-payments.' + screenKey} exportName={`Theo doi thanh toan ${params.account} ${params.from}_${params.to}`} emptyText="Không có hoá đơn" />
+        storageKey={'invoice-payments.' + screenKey} exportName={`Theo doi thanh toan ${ran.account} ${ran.from}_${ran.to}`} emptyText="Không có hoá đơn" />
     </ReportFrame>
   );
 }

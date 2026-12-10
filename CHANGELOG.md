@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Theo dõi thanh toán hoá đơn, chứng từ bất thường: lấy từng trang
+- **Theo dõi thanh toán hoá đơn bán / mua** và **Soát xét chứng từ bất thường** lấy từng trang từ máy chủ như sổ chi tiết (lọc, sắp xếp, dòng tổng, xuất
+  Excel như trước); nút chọn dấu hiệu bất thường vẫn đếm trên toàn bộ kết quả.
+
 ## 2026-12-10 — Nhập sao kê ngân hàng dạng PDF
 - **Đối chiếu ngân hàng → Nhập sao kê** nhận tệp **PDF** (bản tải từ ngân hàng điện tử; bản quét nếu máy chủ có nhận dạng chữ): phần mềm đọc từng dòng
   giao dịch (dòng bắt đầu bằng ngày), số tiền và chiều thu / chi theo chênh lệch số dư, số dư đầu / cuối kỳ, diễn giải nhiều dòng; báo khi số tiền không

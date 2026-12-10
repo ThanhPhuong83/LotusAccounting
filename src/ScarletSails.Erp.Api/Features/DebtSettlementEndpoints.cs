@@ -24,6 +24,23 @@ public static class DebtSettlementEndpoints
     internal static string Vnd(decimal v) => v.ToString("#,0", Vi);
     internal static string Day(DateTime d) => d.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture);
 
+    /// <summary>Một hoá đơn trong sổ theo dõi thanh toán (JSON snake_case như trước).</summary>
+    internal sealed record PayRow(int PartnerId, string PartnerCode, string PartnerName, string Kind, long? VoucherId, string? VoucherType, string DocNo,
+        string? InvoiceNo, DateTime DocDate, DateTime DueDate, decimal Amount, decimal Settled, decimal AutoPaid, decimal Paid, decimal Remaining, int DaysOverdue,
+        string Status, string Payments);
+
+    private static readonly Dictionary<string, string> PayStatus = new() { ["paid"] = "Đã trả hết", ["partial"] = "Trả một phần", ["open"] = "Chưa đến hạn", ["overdue"] = "Quá hạn" };
+
+    /// <summary>Cột sổ theo dõi thanh toán (InvoicePaymentScreen) cho phân trang phía máy chủ.</summary>
+    private static readonly GridColumn<PayRow>[] PayColumns =
+    [
+        new("partner_code", "text", r => r.PartnerCode), new("partner_name", "text", r => r.PartnerName), new("doc_no", "text", r => r.DocNo),
+        new("invoice_no", "text", r => r.InvoiceNo), new("doc_date", "date", r => r.DocDate), new("due_date", "date", r => r.DueDate),
+        new("amount", "money", r => r.Amount, true), new("settled", "money", r => r.Settled, true), new("auto_paid", "money", r => r.AutoPaid, true),
+        new("remaining", "money", r => r.Remaining, true), new("days_overdue", "number", r => r.DaysOverdue),
+        new("status", "text", r => PayStatus.GetValueOrDefault(r.Status, r.Status)), new("payments", "text", r => r.Payments),
+    ];
+
     public static void Map(RouteGroupBuilder api)
     {
         var g = api.MapGroup("").RequireAuthorization().CompanyScope();
@@ -122,17 +139,19 @@ public static class DebtSettlementEndpoints
                     var d = x.d;
                     var key = d.VoucherId is long v ? $"v{v}" : $"o{d.OpeningId}";
                     var st = d.Remaining <= 0 ? "paid" : d.DaysOverdue > 0 ? "overdue" : d.Paid > 0 ? "partial" : "open";
-                    return new
-                    {
-                        partner_id = x.p.PartnerId, partner_code = x.p.PartnerCode, partner_name = x.p.PartnerName, kind = d.Kind, voucher_id = d.VoucherId,
-                        voucher_type = d.VoucherType, doc_no = d.DocNo, invoice_no = d.InvoiceNo, doc_date = d.DocDate, due_date = d.DueDate, amount = d.Amount,
-                        settled = d.Settled, auto_paid = d.AutoPaid, paid = d.Paid, remaining = d.Remaining, days_overdue = d.DaysOverdue, status = st,
-                        payments = string.Join("; ", detail[key].Select(s => $"{s.PaymentNo} {Day(s.PaymentDate)}: {Vnd(s.Amount)}")),
-                    };
+                    return new PayRow(x.p.PartnerId, x.p.PartnerCode, x.p.PartnerName, d.Kind, d.VoucherId, d.VoucherType, d.DocNo, d.InvoiceNo, d.DocDate,
+                        d.DueDate, d.Amount, d.Settled, d.AutoPaid, d.Paid, d.Remaining, d.DaysOverdue, st,
+                        string.Join("; ", detail[key].Select(s => $"{s.PaymentNo} {Day(s.PaymentDate)}: {Vnd(s.Amount)}")));
                 })
-                .Where(r => string.IsNullOrEmpty(status) || status == "all" || r.status == status || (status == "unpaid" && r.status != "paid"))
-                .OrderBy(r => r.partner_code, StringComparer.Ordinal).ThenBy(r => r.doc_date).ThenBy(r => r.doc_no, StringComparer.Ordinal)
+                .Where(r => string.IsNullOrEmpty(status) || status == "all" || r.Status == status || (status == "unpaid" && r.Status != "paid"))
+                .OrderBy(r => r.PartnerCode, StringComparer.Ordinal).ThenBy(r => r.DocDate).ThenBy(r => r.DocNo, StringComparer.Ordinal)
                 .ToList();
+            // Phân trang phía máy chủ (TK 131 cả năm vài chục nghìn hoá đơn): lọc / sắp xếp / tổng như lưới web.
+            if (GridQuery.From(ctx.Request) is { } q)
+            {
+                var pg = q.Apply(rows, PayColumns);
+                return Results.Ok(new { rows = pg.Rows, total = pg.Total, totals = pg.Totals });
+            }
             return Results.Ok(rows);
         }).RequirePerm(Perm.ReportView);
 

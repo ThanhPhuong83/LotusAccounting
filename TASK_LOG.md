@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Phân trang phía máy chủ: theo dõi thanh toán HĐ, chứng từ bất thường
+- `DebtSettlementEndpoints` /reports/invoice-payments: dòng kiểu `PayRow` (JSON không đổi), `PayColumns` (tình trạng lọc theo nhãn tiếng Việt), có page → trang.
+  `AnomalyEndpoints` /reports/voucher-anomalies: tham số `rule`, có page → trang + `all` + `summary` trên toàn bộ.
+- Web: `useRemoteGrid().run(p?)`; InvoicePaymentScreen, AnomalyScreen dùng remote (chọn dấu hiệu = tải lại theo rule).
+- Kiểm thử: `dotnet test` 550/550; `npx tsc -b` sạch; live `tests/live/t116.py` thêm (ghép trang = kiểu cũ, tổng còn nợ, lọc nhãn tình trạng, đếm dấu hiệu, chọn
+  dấu hiệu) đạt; giao diện `tests/live/ui/erp-121-shot.js` (cỡ trang 2: trang 2, tổng giữ nguyên; chọn dấu hiệu) đạt; hồi quy t038 đạt. t022 cần máy nhận thư
+  giả (không chạy); t039 hỏng ở "lịch theo quý" đếm 10 mục — lịch thuế nay nhiều mục hơn (các loại thuế thêm sau ngày viết kịch bản), không liên quan.
+
 ## 2026-12-10 — Claude — Nhập sao kê ngân hàng PDF (bộ đọc chung)
 - `Domain/PdfStatement.cs`: dòng giao dịch = ngày đầu dòng (sau STT, kèm giờ); số cuối = số dư, số tiền = chênh lệch số dư (kiểm có in trên dòng, không thì cảnh báo);
   chưa có số dư trước → thứ tự cột Nợ / Có theo tiêu đề (mặc định Nợ trước), suy ra số dư đầu kỳ; số phải có dấu nhóm nghìn / thập phân (1.234.567 /

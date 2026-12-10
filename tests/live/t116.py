@@ -94,4 +94,28 @@ for path, money in (("/reports/voucher-register", ("debit", "credit")), ("/repor
     check(p["total"] == sum(1 for r in old if vt.lower() in r["voucher_no"].lower()), f"{path}: lọc số chứng từ '{vt.lower()}'")
     p = call(path, {**rng, "page": 0, "size": 1000, "sort": money[0], "dir": -1})
     check([r[money[0]] for r in p["rows"]] == sorted((r[money[0]] for r in old), reverse=True), f"{path}: sắp xếp {money[0]} giảm dần")
+
+# Theo dõi thanh toán hoá đơn 131 + soát xét chứng từ bất thường: ghép trang = kiểu cũ; tổng; lọc tình trạng (nhãn tiếng Việt); dấu hiệu (rule).
+rng = {"from": "2026-01-01", "to": "2026-12-31"}
+old = call("/reports/invoice-payments", {**rng, "account": "131"})
+got, page = [], 0
+while True:
+    p = call("/reports/invoice-payments", {**rng, "account": "131", "page": page, "size": 2})
+    got += p["rows"]
+    if len(got) >= p["total"]:
+        break
+    page += 1
+check(len(old) > 0 and [(r["doc_no"], r["remaining"]) for r in got] == [(r["doc_no"], r["remaining"]) for r in old]
+      and p["totals"]["remaining"] == sum(r["remaining"] for r in old), f"theo dõi thanh toán: ghép trang = kiểu cũ ({len(old)} hoá đơn), tổng còn nợ")
+lbl = {"paid": "Đã trả hết", "partial": "Trả một phần", "open": "Chưa đến hạn", "overdue": "Quá hạn"}
+st0 = old[0]["status"]
+p = call("/reports/invoice-payments", {**rng, "account": "131", "page": 0, "size": 100, "f": json.dumps({"status": lbl[st0][:6]})})
+check(p["total"] == sum(1 for r in old if lbl[r["status"]].startswith(lbl[st0][:6])), f"lọc tình trạng theo nhãn '{lbl[st0][:6]}'")
+old = call("/reports/voucher-anomalies", rng)
+p = call("/reports/voucher-anomalies", {**rng, "page": 0, "size": 1000})
+check(p["total"] == len(old["rows"]) == p["all"] and [s["count"] for s in p["summary"]] == [s["count"] for s in old["summary"]], f"bất thường: {p['total']} dòng, đếm theo dấu hiệu như cũ")
+r1 = next((s for s in old["summary"] if s["count"] > 0), None)
+if r1:
+    p = call("/reports/voucher-anomalies", {**rng, "rule": r1["rule"], "page": 0, "size": 1000})
+    check(p["total"] == r1["count"] and p["all"] == len(old["rows"]) and all(x["rule"] == r1["rule"] for x in p["rows"]), f"chọn dấu hiệu {r1['rule']}: {r1['count']} dòng")
 print("XONG")
