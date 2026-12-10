@@ -9,7 +9,8 @@
   `ReportFrame.useRemoteGrid`; LedgerScreen, RegisterScreen, JournalScreen dùng remote.
 - Kiểm thử: `dotnet test` 537/537 (+2 `GridQueryTests`); `npx tsc -b` sạch; live `tests/live/t116.py` mới (chỉ đọc đơn vị 1: ghép trang = kiểu cũ, dòng đầu kỳ,
   tổng, lọc không dấu / toán tử số, sắp xếp, trang vượt quá, lọc hỏng → 400; bảng kê, nhật ký chung) đạt; hồi quy t026, t098 đạt; đo trên `erp_load` ghi ở
-  docs/KIEM_THU_TAI.md. Chưa bấm thử giao diện trên trình duyệt (chỉ typecheck + API).
+  docs/KIEM_THU_TAI.md. Giao diện: `tests/live/ui/erp-116-shot.js` (Playwright, đơn vị 1, cỡ trang 5: trang 1 có dòng đầu kỳ, trang 2, tổng giữ nguyên,
+  lọc "thu" không dấu, sắp xếp PS Nợ, bảng kê) đạt, không lỗi trang.
 
 ## 2026-12-10 — Claude — Sửa / xoá chứng từ không treo khi phiên tính lại giữ khoá (B2 còn)
 - `Infrastructure/RecalcLock.cs`: `RunningAsync` (khoá riêng 77001 / 77002 của đơn vị ở kết nối khác — bỏ chính phiên tính, vì phiên tính giá ghi lại chứng từ qua
