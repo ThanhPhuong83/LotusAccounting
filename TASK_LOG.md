@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Khấu trừ TTĐB nguyên liệu: TM không theo dòng gốc (A3 còn)
+- `Domain/ExciseDeduction.cs`: `Return(MaterialId, Date, Quantity)`, `Compute(..., returns)` — trước mỗi lần lấy hàng (tháng trước kỳ / kỳ xem) áp các lần trả lại
+  có ngày ≤ mốc: bớt đều các lần nhập còn lại có ngày ≤ ngày trả (tỷ lệ số trả / số còn), TTĐB bớt cùng tỷ lệ (bình quân). `TaxOtherEndpoints.DeductionAsync`:
+  đọc dòng TM ghi sổ `source_line_id is null` của nguyên liệu.
+- Kiểm thử: `dotnet test` 532/532 (+1 `ExciseDeductionTests`); live `tests/live/t092.py` thêm bước tháng 5 (TM 20 lít không dòng gốc: còn lại 60 → 40 lít,
+  6 → 4 tr) đạt. Đã dọn về mốc.
+
 ## 2026-12-10 — Claude — Dự báo dòng tiền: thuế khâu nhập khẩu của đơn mua đang mở (C4 còn)
 - `Domain/ImportTax.cs`: `ImportTaxRules.LastImport`, `Estimate(customsVnd, qty, last)` — dùng `Compute` với trị giá tính thuế = tiền hàng còn lại × tỷ giá đơn,
   thuế suất NK / TTĐB / GTGT + BVMT theo đơn vị của lần nhập khẩu gần nhất.

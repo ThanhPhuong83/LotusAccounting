@@ -34,7 +34,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
     không gắn khế ước thì không được tính là đã trả.
   - A3 còn: dùng định mức HIỆN TẠI (đổi định mức thì số các tháng trước tính lại khác — bút toán đã lập báo lệch); nguyên liệu dùng tính theo hàng BÁN
     (không theo phiếu xuất sản xuất); nhập khẩu theo dòng mua (không theo tờ khai riêng); xem nhiều tháng thì tỷ lệ hàng chịu thuế tính chung cả khoảng;
-    phiếu trả lại người bán không theo dòng gốc không bớt TTĐB; chưa có XML 01/TTĐB + phụ lục 01-1/TTĐB.
+    ~~phiếu trả lại người bán không theo dòng gốc không bớt TTĐB~~ (xong 10/12 — bớt theo bình quân các lần nhập còn lại); chưa có XML 01/TTĐB + phụ lục 01-1/TTĐB.
   - A1 còn: ~~đánh dấu "cần tính lại" cả khi chứng từ khác loại tiền~~ (xong 10/12, 082 — chỉ khi có chứng từ cùng loại tiền về sau); ~~vẫn một ngày cho cả đơn vị~~
     (xong 10/12, 083 — dấu riêng từng loại tiền, tính lại riêng một loại tiền); không theo tài khoản (cùng loại tiền khác TK vẫn đánh dấu — xem trước không đổi gì thì tự xoá dấu); bút toán huỷ đã sửa tay phải kiểm tra tay.
 - [x] ERP-CAMT053 (C2, 09/12/2026): sao kê XML ISO 20022 camt.053 (+ camt.052 / camt.054) ở Đối chiếu ngân hàng. ~~Còn: tệp camt nén ZIP~~ (xong 10/12). ~~Còn: giao dịch

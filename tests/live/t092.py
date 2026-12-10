@@ -219,6 +219,17 @@ if step == "run":
     s3332 = sql(f"select sum(debit - credit)::bigint from ledger_entries where company_id = {cid} and account like '3332%'")
     check(s3332 == str(-78000000 + 6500000 - 6500000 - 65000000 - 10000000 + 1800000),
           f"sổ cái 3332 = − TTĐB bán − TTĐB nhập khẩu chưa nộp + khấu trừ tháng 3 ({s3332})")
+
+    # Tháng 5: trả lại người bán 20 lít NL không chọn dòng hoá đơn gốc → bớt 20 lít + TTĐB bình quân các lần nhập còn lại (trước đây: bỏ qua).
+    tv("HD", "2026-05-20", kh, [ln(sp, 20, 1650000)], "131")
+    e5 = excise("2026-05-01", "2026-05-31")["materials"][0]
+    tv("TM", "2026-05-02", nn, [ln(nl, 20, 200000, vat=0)], "331")
+    e5b = excise("2026-05-01", "2026-05-31")["materials"][0]
+    unit = f(e5["remaining_excise"]) / f(e5["remaining_qty"]) if f(e5["remaining_qty"]) else 0
+    print("   tháng 5:", {k: e5[k] for k in ("remaining_qty", "remaining_excise", "deductible")}, "→", {k: e5b[k] for k in ("remaining_qty", "remaining_excise", "deductible")})
+    check(f(e5b["remaining_qty"]) == f(e5["remaining_qty"]) - 20 and abs(f(e5b["remaining_excise"]) - (f(e5["remaining_excise"]) - 20 * unit)) <= 1
+          and f(e5b["deductible"]) == f(e5["deductible"]),
+          "trả lại không theo dòng gốc: còn lại bớt 20 lít + TTĐB bình quân (lô còn lại cùng đơn giá TTĐB → số khấu trừ tháng 5 không đổi)")
     print("XONG")
 
 elif step == "clean":

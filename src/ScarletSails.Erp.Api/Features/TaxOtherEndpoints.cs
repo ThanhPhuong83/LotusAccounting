@@ -281,10 +281,17 @@ public static class TaxOtherEndpoints
             join item_boms b on b.product_id = l.item_id and b.company_id = @companyId and b.material_id = any(@ids)
             where v.company_id = @companyId and v.status = 'posted' and v.voucher_type in ('HD', 'TL') and v.posting_date <= @to::date
             """, new { companyId, ids, to }, tx)).Select(u => new ExciseDeductionRules.Use(u.MaterialId, u.ProductId, u.Date, u.Quantity, u.Taxed)).ToList();
+        // Trả lại người bán không chọn dòng hoá đơn gốc: bớt theo bình quân các lần nhập (ExciseDeductionRules.Return).
+        var returns = (await conn.QueryAsync<(int MaterialId, DateTime Date, decimal Quantity)>("""
+            select l.item_id, v.posting_date::timestamp, l.quantity
+            from trade_lines l join vouchers v on v.id = l.voucher_id
+            where v.company_id = @companyId and v.voucher_type = 'TM' and v.status = 'posted' and l.source_line_id is null and l.item_id = any(@ids)
+              and l.quantity > 0 and v.posting_date <= @to::date
+            """, new { companyId, ids, to }, tx)).Select(r => new ExciseDeductionRules.Return(r.MaterialId, r.Date, r.Quantity)).ToList();
         var productsOf = (await conn.QueryAsync<(int MaterialId, string Code)>("""
             select b.material_id, i.code from item_boms b join items i on i.id = b.product_id
             where b.company_id = @companyId and b.material_id = any(@ids) order by i.code
             """, new { companyId, ids }, tx)).GroupBy(x => x.MaterialId).ToDictionary(g => g.Key, g => g.Select(x => x.Code).ToList());
-        return (ExciseDeductionRules.Compute(receipts, uses, from, to), mats, productsOf);
+        return (ExciseDeductionRules.Compute(receipts, uses, from, to, returns), mats, productsOf);
     }
 }

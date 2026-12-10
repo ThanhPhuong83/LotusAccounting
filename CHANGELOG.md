@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-10 — Khấu trừ TTĐB nguyên liệu: trả lại người bán không chọn hoá đơn gốc
+- **Thuế TTĐB → khấu trừ nguyên liệu**: phiếu trả lại hàng mua không chọn dòng hoá đơn gốc nay bớt số nguyên liệu và TTĐB đã nộp theo bình quân các lần nhập
+  còn lại đến ngày trả (trước đây bị bỏ qua → số được khấu trừ có thể cao hơn thực tế). Trả lại có chọn dòng gốc vẫn bớt đúng lần mua đó.
+
 ## 2026-12-10 — Dự báo dòng tiền: thuế nhập khẩu khi hàng về
 - **Dự báo dòng tiền** ước tính thuế khâu nhập khẩu (thuế nhập khẩu, TTĐB, BVMT, GTGT hàng nhập khẩu) phải nộp khi hàng về của các **đơn mua đang mở** từ
   nhà cung cấp nước ngoài (đã có hoá đơn nhập khẩu), vào ngày giao hàng của đơn. Thuế suất lấy theo lần nhập khẩu gần nhất của từng mặt hàng; mặt hàng chưa

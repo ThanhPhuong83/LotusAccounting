@@ -94,4 +94,30 @@ public class ExciseDeductionTests
         Assert.Throws<ErpException>(() => SalesTaxRules.Material("Dòng 1", 100, null, 200));
         Assert.Throws<ErpException>(() => SalesTaxRules.Material("Dòng 1", 1_000, 10, 12.5m));
     }
+
+    [Fact]
+    public void Supplier_return_without_original_line_removes_average_excise()
+    {
+        // Mua 02/01: 100 đơn vị TTĐB 100.000 (1.000 / đv); 10/01: 100 đơn vị TTĐB 300.000 (3.000 / đv) → bình quân 2.000 / đv.
+        R.Receipt[] rec = [new(1, D(1, 2), 100, 100_000), new(1, D(1, 10), 100, 300_000)];
+        // 15/01 trả lại 50 đv không chọn dòng gốc: bớt đều 25 % mỗi lần nhập → còn 75 × 1.000 + 75 × 3.000.
+        R.Return[] ret = [new(1, D(1, 15), 50)];
+        R.Use[] uses = [new(1, 10, D(1, 20), 150, true)];
+        var (from, to) = Month(1);
+        var r = R.Compute(rec, uses, from, to, ret);
+        var m = Assert.Single(r.Materials);
+        Assert.Equal(75_000 + 75 * 3_000, r.Total);   // dùng 150 = cả phần còn lại
+        Assert.Equal((0m, 0m, 0m), (m.RemainingQty, m.RemainingExcise, m.Shortfall));
+        // Không trả lại: dùng 150 theo nhập trước xuất trước = 100 × 1.000 + 50 × 3.000.
+        Assert.Equal(250_000, R.Compute(rec, uses, from, to).Total);
+        // Trả lại trước ngày lần nhập thứ hai chỉ bớt lần nhập đầu; trả lại tháng sau không ảnh hưởng tháng 1.
+        Assert.Equal(50 * 1_000 + 100 * 3_000, R.Compute(rec, uses, from, to, [new(1, D(1, 5), 50)]).Total);
+        Assert.Equal(250_000, R.Compute(rec, uses, from, to, [new(1, D(2, 5), 50)]).Total);
+        // Tháng 2: trả lại 10 đv sau khi tháng 1 đã dùng 150 → bớt từ 50 đv còn lại (3.000 / đv); tháng 2 dùng 40 → 40 × 3.000.
+        var (f2, t2) = Month(2);
+        Assert.Equal(120_000, R.Compute(rec, [.. uses, new(1, 10, D(2, 20), 40, true)], f2, t2, [new(1, D(2, 5), 10)]).Total);
+        // Trả lại nhiều hơn số còn: hết hàng nhập, phần dùng sau đó thiếu.
+        var none = R.Compute(rec, uses, from, to, [new(1, D(1, 15), 500)]);
+        Assert.Equal((0m, 150m), (none.Total, none.Materials[0].Shortfall));
+    }
 }

@@ -7,6 +7,7 @@ namespace ScarletSails.Erp.Api.Domain;
 /// đã trả lại người bán bị bớt), mỗi lần nhập mang số TTĐB đã nộp / đã trả của nó (0 nếu không có). Tính lần lượt từng tháng từ đầu: tháng trước kỳ dùng
 /// hàng nhập đến cuối tháng đó (như lúc khai tháng đó), kỳ đang xem dùng hàng nhập đến cuối kỳ. Thiếu hàng nhập → phần thiếu không được khấu trừ.
 /// Hàng bán không chịu TTĐB (xuất khẩu…) vẫn dùng nguyên liệu nhưng không được khấu trừ; hàng bán bị trả lại trừ vào số dùng (âm thì chuyển kỳ sau).
+/// Trả lại người bán không theo dòng gốc: bớt số lượng + TTĐB theo bình quân các lần nhập còn lại đến ngày trả (theo dòng gốc thì đã bớt ở chính lần nhập).
 /// </summary>
 public static class ExciseDeductionRules
 {
@@ -27,10 +28,15 @@ public static class ExciseDeductionRules
 
     private static decimal Money(decimal v) => decimal.Round(v, 0, MidpointRounding.AwayFromZero);
 
-    public static Result Compute(IEnumerable<Receipt> receipts, IEnumerable<Use> uses, DateTime from, DateTime to)
+    /// <summary>Trả lại người bán không chọn dòng hoá đơn gốc (số lượng dương).</summary>
+    public sealed record Return(int MaterialId, DateTime Date, decimal Quantity);
+
+    public static Result Compute(IEnumerable<Receipt> receipts, IEnumerable<Use> uses, DateTime from, DateTime to, IEnumerable<Return>? returns = null)
     {
         from = from.Date;
         to = to.Date;
+        var retByMat = (returns ?? []).Where(r => r.Date.Date <= to && r.Quantity > 0).GroupBy(r => r.MaterialId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(r => r.Date).ToList());
         var byMat = receipts.Where(r => r.Date.Date <= to && r.Quantity > 0).GroupBy(r => r.MaterialId).ToDictionary(g => g.Key, g => g.ToList());
         var useByMat = uses.Where(u => u.Date.Date <= to && u.Quantity != 0).GroupBy(u => u.MaterialId).ToDictionary(g => g.Key, g => g.ToList());
         var materials = new List<MaterialResult>();
@@ -61,6 +67,29 @@ public static class ExciseDeductionRules
                 return (got, excise);
             }
 
+            // Trả lại không theo dòng gốc có ngày ≤ until (chưa áp): bớt đều các lần nhập còn lại đến ngày trả — TTĐB bớt theo bình quân.
+            var rets = retByMat.GetValueOrDefault(mat) ?? [];
+            var nextRet = 0;
+            void Returns(DateTime until)
+            {
+                for (; nextRet < rets.Count && rets[nextRet].Date.Date <= until; nextRet++)
+                {
+                    var r = rets[nextRet];
+                    var open = Enumerable.Range(head, queue.Count - head).Where(k => dates[k] <= r.Date.Date && queue[k][0] > 0).ToList();
+                    var avail = open.Sum(k => queue[k][0]);
+                    if (avail <= 0) continue;
+                    var f = Math.Min(1, r.Quantity / avail);
+                    foreach (var k in open)
+                    {
+                        var q = queue[k];
+                        var e = f == 1 ? q[1] : Money(q[1] * f);
+                        q[0] -= f == 1 ? q[0] : q[0] * f;
+                        q[1] -= e;
+                    }
+                    while (head < queue.Count && queue[head][0] <= 0) head++;
+                }
+            }
+
             var all = useByMat.GetValueOrDefault(mat) ?? [];
             // Các tháng trước kỳ: như lúc khai tháng đó (hàng nhập đến cuối tháng, không quá ngày trước kỳ).
             foreach (var month in all.Where(u => u.Date.Date < from).GroupBy(u => new DateTime(u.Date.Year, u.Date.Month, 1)).OrderBy(g => g.Key))
@@ -69,6 +98,7 @@ public static class ExciseDeductionRules
                 carry = Math.Min(net, 0);
                 if (net <= 0) continue;
                 var until = month.Key.AddMonths(1).AddDays(-1);
+                Returns(until < from ? until : from.AddDays(-1));
                 Take(net, until < from ? until : from.AddDays(-1));
             }
 
@@ -78,6 +108,7 @@ public static class ExciseDeductionRules
             var taxed = taxedUses.Sum(u => u.Quantity);
             var netUse = used + carry;
             decimal covered = 0, deductible = 0, shortfall = 0;
+            Returns(to);
             if (netUse > 0)
             {
                 var (got, excise) = Take(netUse, to);
