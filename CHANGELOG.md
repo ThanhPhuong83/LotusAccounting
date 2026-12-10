@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-10 — Tệp đính kèm hợp đồng
+- Danh mục **Dự án, vụ việc, hợp đồng** đính kèm được tệp (hợp đồng ký, phụ lục, biên bản nghiệm thu…).
+
 ## 2026-12-10 — Báo cáo hợp nhất đầy đủ
 - Khai báo **công ty mẹ – công ty con** (tỷ lệ sở hữu, ngày mua, giá phí): BCTC tổng hợp có loại trừ tính **lợi thế thương mại** (phân bổ tối đa 10 năm),
   **lợi ích cổ đông không kiểm soát** trên bảng cân đối và **LNST của công ty mẹ / cổ đông không kiểm soát** trên báo cáo kết quả kinh doanh.

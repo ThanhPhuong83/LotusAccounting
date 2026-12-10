@@ -12,7 +12,7 @@ import { can } from '../lib/session';
 // Máy chủ kiểm lại loại / nội dung / dung lượng; chỉ PDF và ảnh xem trực tiếp, XML / văn bản xem dạng chữ.
 
 /** Chủ của tệp (máy chủ: AttachmentOwners) — đường dẫn API, quyền thêm tệp, tên gọi trong thông báo. */
-export type AttachOwner = 'voucher' | 'order' | 'asset' | 'loan' | 'partner' | 'cash_request';
+export type AttachOwner = 'voucher' | 'order' | 'asset' | 'loan' | 'partner' | 'cash_request' | 'job';
 const OWNERS: Record<AttachOwner, { path: string; perm: string; label: string }> = {
   voucher: { path: '/vouchers', perm: 'voucher.edit', label: 'chứng từ' },
   order: { path: '/orders', perm: 'voucher.edit', label: 'đơn hàng' },
@@ -20,6 +20,7 @@ const OWNERS: Record<AttachOwner, { path: string; perm: string; label: string }>
   loan: { path: '/loans', perm: 'cat.edit', label: 'khế ước vay' },
   partner: { path: '/partners', perm: 'cat.edit', label: 'đối tượng' },
   cash_request: { path: '/cash-requests', perm: 'voucher.edit', label: 'đề nghị thu / chi' },
+  job: { path: '/jobs', perm: 'cat.edit', label: 'dự án, hợp đồng' },
 };
 export const ownerLabel = (o: AttachOwner) => OWNERS[o].label;
 const filesPath = (o: AttachOwner, id: number) => `${OWNERS[o].path}/${id}/attachments`;

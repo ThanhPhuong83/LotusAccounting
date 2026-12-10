@@ -43,19 +43,25 @@ public static class AttachmentOwners
         "{0}.status not in ('draft', 'rejected')",
         "Đề nghị đã gửi duyệt / đã duyệt — chỉ xem tệp; thêm / xoá tệp khi đề nghị còn nháp hoặc bị từ chối.");
 
-    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest];
+    /// <summary>Dự án, vụ việc, hợp đồng (093): hợp đồng ký, phụ lục, biên bản nghiệm thu.</summary>
+    public static readonly AttachmentOwner Job = new("job", "jobs", "job_id", "jobs", "dự án, hợp đồng", Perm.CatView, Perm.CatEdit,
+        "{0}.code || ' — ' || {0}.name");
+
+    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job];
 
     public static AttachmentOwner ByKind(string kind)
         => All.FirstOrDefault(o => o.Kind == kind) ?? throw new ErpException("Loại chủ tệp đính kèm không hợp lệ.");
 
     /// <summary>Chủ của một tệp theo các cột khoá ngoại (đúng một cột có giá trị — ràng buộc attachments_one_owner).</summary>
-    public static (AttachmentOwner Owner, long Id) Of(long? voucherId, int? orderId, int? assetId, int? loanId, int? partnerId, int? cashRequestId = null)
+    public static (AttachmentOwner Owner, long Id) Of(long? voucherId, int? orderId, int? assetId, int? loanId, int? partnerId, int? cashRequestId = null,
+        int? jobId = null)
         => voucherId is long v ? (Voucher, v)
          : orderId is int o ? (Order, o)
          : assetId is int a ? (Asset, a)
          : loanId is int l ? (Loan, l)
          : partnerId is int p ? (Partner, p)
          : cashRequestId is int c ? (CashRequest, c)
+         : jobId is int j ? (Job, j)
          : throw new ErpException("Tệp đính kèm không có chủ.");
 
     /// <summary>SQL loại chủ của dòng attachments (bí danh {alias}) — dùng cho thống kê dung lượng.</summary>

@@ -122,6 +122,7 @@ export const jobCatalog: CatalogSpec = {
   endpoint: '/jobs',
   editPerm: 'cat.edit',
   invalidates: 'jobs',
+  attachments: 'job',
   defaults: { is_active: true, status: 'active', contract_value: 0 },
   dialogWidth: 760,
   columns: [

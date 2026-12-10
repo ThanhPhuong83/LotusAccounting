@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Tệp đính kèm dự án, vụ việc, hợp đồng
+- 093: `attachments.job_id` (xoá dự án xoá tệp), ràng buộc một chủ thêm job. `AttachmentOwners.Job` (quyền danh mục) — đường dẫn /jobs/{id}/attachments,
+  màn dung lượng tệp tự có loại mới; danh sách dự án trả file_count. Web: danh mục Dự án, vụ việc, hợp đồng có cột Tệp + khung tệp.
+- Kiểm thử: t127 (mới); hồi quy t088, t104, t117 (API chạy lưu ra thư mục); `npx tsc -b`.
+
 ## 2026-12-10 — Claude — C7: hợp nhất đầy đủ công ty con
 - Người dùng giao làm C7. 092: `consolidation_links` (công ty mẹ, công ty con duy nhất, tỷ lệ sở hữu, ngày mua, giá phí — trống = số dư 221, VCSH tại
   ngày mua — trống = B01 công ty con tại ngày mua, số năm phân bổ LTTM ≤ 10). API /consolidation-links (xem: report.view; sửa: sys.admin).

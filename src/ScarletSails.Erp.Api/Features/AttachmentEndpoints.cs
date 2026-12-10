@@ -15,9 +15,9 @@ public static class AttachmentEndpoints
 {
     private sealed record FileRow(long Id, string FileName, string ContentType, int SizeBytes, int? UploadedBy, string? UploadedByName, DateTime UploadedAt);
 
-    private sealed record FileOwnerRow(long? VoucherId, int? OrderId, int? AssetId, int? LoanId, int? PartnerId, int? CashRequestId, string FileName, int? UploadedBy)
+    private sealed record FileOwnerRow(long? VoucherId, int? OrderId, int? AssetId, int? LoanId, int? PartnerId, int? CashRequestId, int? JobId, string FileName, int? UploadedBy)
     {
-        public (AttachmentOwner Owner, long Id) Owner => AttachmentOwners.Of(VoucherId, OrderId, AssetId, LoanId, PartnerId, CashRequestId);
+        public (AttachmentOwner Owner, long Id) Owner => AttachmentOwners.Of(VoucherId, OrderId, AssetId, LoanId, PartnerId, CashRequestId, JobId);
     }
 
     private sealed record OwnerRow(string Label, DateTime? PostingDate, bool Frozen);
@@ -259,7 +259,7 @@ public static class AttachmentEndpoints
     private static async Task<FileOwnerRow> FileOwnerAsync(IDbConnection conn, IDbTransaction? tx, int companyId, long id)
         => await conn.QuerySingleOrDefaultAsync<FileOwnerRow>("""
                select voucher_id as "VoucherId", order_id as "OrderId", asset_id as "AssetId", loan_id as "LoanId", partner_id as "PartnerId",
-                      cash_request_id as "CashRequestId", file_name as "FileName", uploaded_by as "UploadedBy"
+                      cash_request_id as "CashRequestId", job_id as "JobId", file_name as "FileName", uploaded_by as "UploadedBy"
                from attachments where id = @id and company_id = @companyId
                """, new { id, companyId }, tx)
            ?? throw new ErpException("Không tìm thấy tệp đính kèm.", 404);

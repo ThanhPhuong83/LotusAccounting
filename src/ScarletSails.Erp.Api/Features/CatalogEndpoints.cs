@@ -216,7 +216,7 @@ public static class CatalogEndpoints
         ],
         """
         select j.id, j.code, j.name, j.start_date, j.end_date, j.is_active, j.partner_id, p.code as partner_code, p.name as partner_name,
-               j.manager, j.contract_value, j.status, j.note
+               j.manager, j.contract_value, j.status, j.note, (select count(*) from attachments f where f.job_id = j.id)::int as file_count
         from jobs j left join partners p on p.id = j.partner_id where j.company_id = @company_id order by j.code
         """, async (conn, companyId, v) =>
         {
