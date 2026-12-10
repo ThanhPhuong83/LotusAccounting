@@ -1,5 +1,6 @@
 import json, os, subprocess, sys, urllib.request, urllib.error
 sys.stdout.reconfigure(encoding="utf-8")
+# Cần: máy nhận thư `python tests/live/smtp_sink.py tests/live/smtp 2525` (tạo thư mục trước) và API chạy với biến ERP_TEST_SMTP_PW=<bất kỳ>.
 
 B = "http://localhost:5190/api"
 H = {"Content-Type": "application/json", "X-Company-Id": "1"}

@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — Chạy lại toàn bộ kịch bản live
+- 122 kịch bản: 107 đạt ngay; 8 bỏ qua có chủ đích lúc đầu (thư, lưu ra thư mục, t009_old cổng cũ, t116 cách chạy khác) — chạy riêng sau: thư t014, t015,
+  t022, t027, t070, t071, t083, t094 đạt (máy nhận thư cần thư mục có sẵn; t014 cần API chạy với ERP_TEST_SMTP_PW), t117 đạt (API lưu ra thư mục).
+- Sửa kịch bản cũ: t071 ghi cứng ngày 09/12 → ngày chạy; bước "job nền tự gửi" chỉ thử trong khung 5–12 giờ (đúng thiết kế gửi buổi sáng), ngoài khung in SKIP.
+  t014 thêm ghi chú cách chạy.
+- Không chạy được trên máy này: t017, t021, t023 (gọi API HRM — repo khác, không chạy ở đây).
+
 ## 2026-12-10 — Claude — Khuyến mại cho chứng từ ngoại tệ
 - /promotions/apply nhận currency + rate: đơn giá × tỷ giá để xét điều kiện tối thiểu / tính giảm tiền (VND), số giảm đổi lại nguyên tệ theo số lẻ loại tiền.
   Web: nút Áp khuyến mại cả hoá đơn bán / đơn hàng ngoại tệ (truyền loại tiền, tỷ giá).

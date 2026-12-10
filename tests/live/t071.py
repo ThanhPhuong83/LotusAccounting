@@ -212,7 +212,8 @@ if step == "run":
     m = mails()
     check(r["sent"] == 1 and len(m) == 1 and m[0]["to"] == "<thu071@test071.vn>", "gửi thử: 1 thư tới địa chỉ thử")
     n = len(todo)
-    check(m[0]["subject"].startswith("Việc cần làm 09/12 — Don vi thu viec can lam: ") and f"{n} việc" in m[0]["subject"], "tiêu đề: " + m[0]["subject"])
+    import datetime
+    check(m[0]["subject"].startswith(f"Việc cần làm {datetime.date.today():%d/%m} — Don vi thu viec can lam: ") and f"{n} việc" in m[0]["subject"], "tiêu đề: " + m[0]["subject"])
     for s_ in ["Chào bạn", "chứng từ chưa ghi sổ", "Cần chú ý", "Để biết", "Tổng quan › Việc cần làm", "Nhận email việc cần làm mỗi sáng"]:
         check(s_ in m[0]["html"], f"nội dung có: {s_}")
     check(sql(f"select count(*) from todo_digest_runs where company_id = {cid}") == "0", "gửi thử không ghi ngày đã gửi")
@@ -223,24 +224,30 @@ if step == "run":
     tos = sorted(x["to"] for x in m[1:])
     check((r["recipients"], r["sent"]) == (2, 2) and tos == ["<kt071@test071.vn>", "<qt071@test071.vn>"], f"gửi ngay: kế toán + quản trị ({tos})")
     check("Chào T071KT" in [x for x in m if x["to"] == "<kt071@test071.vn>"][0]["html"], "thư gọi đúng tên người nhận")
-    check(sql(f"select run_date||'|'||sent from todo_digest_runs where company_id = {cid}") == "2026-12-09|2", "ghi ngày đã gửi: 09/12, 2 thư")
+    TODAY = datetime.date.today().isoformat()   # thư tóm tắt gửi theo ngày chạy (trước ghi cứng 09/12)
+    check(sql(f"select run_date||'|'||sent from todo_digest_runs where company_id = {cid}") == f"{TODAY}|2", "ghi ngày đã gửi: hôm nay, 2 thư")
     check(sql(f"select count(*) from mail_log where company_id = {cid} and kind = 'todo-digest' and status = 'sent'") == "3", "nhật ký: 3 thư việc cần làm")
-    check(call("GET", "/mail/settings")["todo_digest_last"].startswith("2026-12-09"), "cấu hình hiện ngày gửi gần nhất")
+    check(call("GET", "/mail/settings")["todo_digest_last"].startswith(TODAY), "cấu hình hiện ngày gửi gần nhất")
 
     # Job nền: hôm nay đã gửi (Gửi ngay) → bật tóm tắt cũng không gửi lại.
     mail_settings(digest=True, hour=5)
     time.sleep(75)
     check(len(mails()) == 3, "job nền: hôm nay đã gửi → không gửi lại")
-    # Xoá ngày đã gửi → job nền gửi (đã tới 5 giờ, trước 12 giờ, thứ 4), đúng một lần.
-    sql(f"delete from todo_digest_runs where company_id = {cid}")
-    deadline = time.time() + 90
-    while time.time() < deadline and len(mails()) < 5:
-        time.sleep(5)
-    m = mails()
-    check(len(m) == 5 and sorted(x["to"] for x in m[3:]) == ["<kt071@test071.vn>", "<qt071@test071.vn>"], f"job nền tự gửi 2 thư ({len(m)})")
-    check(sql(f"select sent from todo_digest_runs where company_id = {cid} and run_date = '2026-12-09'") == "2", "job nền ghi ngày đã gửi")
-    time.sleep(70)
-    check(len(mails()) == 5, "lượt sau trong ngày: không gửi lại")
+    # Xoá ngày đã gửi → job nền gửi (đã tới 5 giờ, trước 12 giờ, không phải Chủ nhật), đúng một lần. Ngoài khung giờ đó job nền không gửi (đúng thiết kế)
+    # → bỏ qua bước này (chạy lại buổi sáng để thử).
+    now = datetime.datetime.now()
+    if 5 <= now.hour < 12 and now.weekday() != 6:
+        sql(f"delete from todo_digest_runs where company_id = {cid}")
+        deadline = time.time() + 90
+        while time.time() < deadline and len(mails()) < 5:
+            time.sleep(5)
+        m = mails()
+        check(len(m) == 5 and sorted(x["to"] for x in m[3:]) == ["<kt071@test071.vn>", "<qt071@test071.vn>"], f"job nền tự gửi 2 thư ({len(m)})")
+        check(sql(f"select sent from todo_digest_runs where company_id = {cid} and run_date = '{TODAY}'") == "2", "job nền ghi ngày đã gửi")
+        time.sleep(70)
+        check(len(mails()) == 5, "lượt sau trong ngày: không gửi lại")
+    else:
+        print(f"SKIP job nền tự gửi: {now:%H:%M} ngoài khung 5–12 giờ (chạy lại buổi sáng để thử bước này)")
 
     # Tắt gửi thư: Gửi ngay báo lỗi cấu hình.
     mail_settings(digest=True, enabled=False)
