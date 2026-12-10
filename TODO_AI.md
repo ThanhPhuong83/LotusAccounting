@@ -21,7 +21,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
       kéo thả, tệp chờ khi lập mới, cột Tệp ở danh sách, quyền xoá (người tải / người ghi sổ), kỳ khoá chỉ xem, nằm trong CSDL → có trong sao lưu.
   - ~~Còn: tệp cho đơn hàng / hợp đồng / tài sản; giấy thanh toán tạm ứng; báo cáo dung lượng tệp~~ → xong 10/12/2026 (078: đơn hàng / báo giá, tài sản,
     khế ước vay, đối tượng; giấy thanh toán tạm ứng gắn vào phiếu kế toán; màn Dung lượng tệp đính kèm). ~~Còn: hạn mức dung lượng theo đơn vị; đề nghị thu / chi
-    chưa đính kèm~~ → xong 10/12/2026 (080). Còn: ~~tệp chưa lưu ngoài CSDL (đĩa / kho đối tượng) khi dung lượng lớn~~ (10/12, 086 — lưu ra thư mục; kho đối tượng S3 chưa); ~~hợp đồng chưa đính kèm~~ (10/12, 093 — tệp ở danh mục Dự án, vụ việc, hợp đồng); ~~hạn mức chưa tính tệp giữ tạm của gói hoá đơn~~ (xong 10/12 — giữ tạm giữ chỗ trong hạn mức).
+    chưa đính kèm~~ → xong 10/12/2026 (080). Còn: ~~tệp chưa lưu ngoài CSDL (đĩa / kho đối tượng) khi dung lượng lớn~~ (10/12, 086 — lưu ra thư mục; kho đối tượng S3 chưa — cần máy chủ lưu trữ + khoá để thử thật, chưa làm); ~~hợp đồng chưa đính kèm~~ (10/12, 093 — tệp ở danh mục Dự án, vụ việc, hợp đồng); ~~hạn mức chưa tính tệp giữ tạm của gói hoá đơn~~ (xong 10/12 — giữ tạm giữ chỗ trong hạn mức).
 - [x] ERP-PINV-ZIP (C3, 09/12/2026): nhập gói hoá đơn mua ZIP / XML + PDF (071 giữ tạm) — giải nén an toàn (ZIP lồng, chặn ZIP bom), ghép PDF ↔ XML,
       PDF chưa ghép tự chọn hoá đơn, XML gốc + PDF thành tệp đính kèm hoá đơn mua khi lập.
   - Còn: ~~gói > 25 MB phải chia nhỏ (giới hạn nginx)~~ (xong 10/12, 084 — web gửi từng phần 8 MB, tối đa 100 MB); ~~chưa đọc PDF để tìm số hoá đơn bên trong~~ (xong 10/12/2026 — đọc chữ PDF, cần MST + ký hiệu + số; ~~PDF ảnh quét chưa nhận dạng chữ~~ (10/12 — Tesseract trên máy chủ, ảnh lấy thẳng trong PDF; PDF ảnh vector / trang dựng không có ảnh chưa đọc)); ~~chưa nhận tệp RAR / 7z~~ (xong 10/12 — SharpCompress; RAR / 7z có mật khẩu, chia nhiều phần: bỏ qua + lý do).
@@ -61,7 +61,8 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-T009 (09/12/2026): t009 viết trước quy tắc "trả lại hàng mua FIFO theo dòng gốc chỉ khi lô chưa bị hàng đợi xuất tới" → sửa kịch bản;
       màn chọn dòng gốc của TM báo sai "còn trả" (chỉ trừ số đã trả) → máy chủ tính số còn trả được theo FIFO / đích danh, khoá dòng đã xuất hết.
 - [x] ERP-CIT-PREPAY (10/12/2026, người dùng giao tự quyết): 80% (tham số, 087) — phần thiếu hạn 30/01, tính chậm nộp; 03/TNDN H / I theo tỷ lệ.
-- [ ] ERP-PUSH: nhánh erp-dot1-4 chưa push (người dùng chưa cho phép push).
+- [ ] ERP-PUSH: nhánh erp-dot1-4 chưa push — 10/12 người dùng giao tự quyết, nhưng lệnh push bị chặn bởi quyền của công cụ; người dùng tự chạy
+      `git push -u origin erp-dot1-4` (hoặc cho phép lệnh push).
 
 - [ ] ERP-TT99: kế toán trưởng rà soát hệ thống TK mẫu theo TT99/2025.
 - [x] ERP-DOT2: Bán hàng, Mua hàng, Tồn kho (07/12/2026).
@@ -101,7 +102,7 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
       (trade voucher), nút "tính lại tỷ giá ghi sổ" khi sửa chứng từ cũ làm đổi số dư các chứng từ sau. Mẫu báo cáo tự tạo: 09/12 (063, báo cáo quản trị tự thiết kế).
 - [x] ERP-MENU-GL (08/12/2026): menu Tổng hợp theo ảnh tham khảo (026); BCTC tổng hợp nhiều đơn vị + giao dịch nội bộ + loại trừ giản lược (B01, B02).
       Còn: ~~lãi nội bộ trong tồn kho / tài sản, đầu tư – vốn góp, dòng tiền nội bộ (B03)~~ (10/12 — giản lược: ~~chưa thuế TNDN hoãn lại, khấu hao trên
-      lãi nội bộ~~ (10/12 — khấu hao theo thẻ TSCĐ liên kết hoá đơn mua, thuế hoãn lại theo thuế suất đơn vị giữ tài sản; lãi các kỳ trước vẫn ở 421b),
+      lãi nội bộ~~ (10/12 — khấu hao theo thẻ TSCĐ liên kết hoá đơn mua, thuế hoãn lại theo thuế suất đơn vị giữ tài sản; ~~lãi các kỳ trước vẫn ở 421b~~ — 10/12 sang 421a),
       ~~lợi ích cổ đông không kiểm soát, lợi thế thương mại~~ (C7), ~~B03 gián tiếp~~ (10/12)); quản trị phí. 09/12 đã có báo cáo quản trị tự thiết kế (063).
 - [x] ERP-MENU-AR (08/12/2026): Phải thu — bù trừ công nợ, dự phòng phải thu khó đòi, biên bản đối chiếu hàng loạt, nhóm đối tượng, nhật ký nhắc nợ.
 - [x] ERP-MENU-AP (08/12/2026): Phải trả — đề xuất thanh toán theo hạn + trả hàng loạt, bù trừ, biên bản đối chiếu NCC, nhóm đối tượng.
