@@ -343,6 +343,7 @@ export function TradeRegisterScreen({ side }: { side: 'sale' | 'purchase' }) {
 type OpeningRow = {
   id: number; item_id: number; item_code: string; item_name: string; unit: string; warehouse_id: number; warehouse_code: string;
   warehouse_name: string; lot_no: string | null; lot_date: string | null; quantity: number; value: number; unit_cost: number; account: string;
+  expiry_date: string | null; track_expiry: boolean;
 };
 type OpeningCheck = { account: string; account_name: string | null; stock_value: number; gl_value: number };
 
@@ -387,6 +388,7 @@ export function OpeningStockScreen() {
     { key: 'unit', title: 'ĐVT', width: 60 },
     { key: 'lot_no', title: 'Số lô', width: 100 },
     { key: 'lot_date', title: 'Ngày nhập lô', type: 'date', width: 100 },
+    { key: 'expiry_date', title: 'Hạn dùng', type: 'date', width: 95 },
     { key: 'account', title: 'TK kho', width: 70, align: 'center' },
     { key: 'quantity', title: 'Số lượng', type: 'number', decimals: 3, width: 100, total: true },
     { key: 'unit_cost', title: 'Đơn giá', type: 'money', decimals: 2, width: 120 },
@@ -441,7 +443,9 @@ function OpeningForm({ row, onClose, onSaved }: { row: OpeningRow | null; onClos
     item_id: row?.item_id ?? null as number | null, warehouse_id: row?.warehouse_id ?? (whOpts[0] ? Number(whOpts[0].value) : null) as number | null,
     quantity: row ? Number(row.quantity) : null as number | null, value: row ? Number(row.value) : null as number | null,
     lot_no: row?.lot_no ?? '', lot_date: row?.lot_date ? String(row.lot_date).slice(0, 10) : null as string | null,
+    expiry_date: row?.expiry_date ? String(row.expiry_date).slice(0, 10) : null as string | null,
   });
+  const tracks = !!items.find((i) => i.id === v.item_id)?.track_expiry;
   const [err, setErr] = useState('');
   async function save() {
     if (!v.item_id || !v.warehouse_id) return setErr('Chưa chọn mặt hàng và kho.');
@@ -449,7 +453,7 @@ function OpeningForm({ row, onClose, onSaved }: { row: OpeningRow | null; onClos
       const lotNo = v.lot_no.trim();
       await post('/item-openings', {
         item_id: v.item_id, warehouse_id: v.warehouse_id, quantity: v.quantity ?? 0, value: v.value ?? 0,
-        lot_no: lotNo || null, lot_date: lotNo ? v.lot_date : null,
+        lot_no: lotNo || null, lot_date: lotNo ? v.lot_date : null, expiry_date: v.expiry_date,
       });
       toast('Đã lưu.');
       onSaved();
@@ -470,6 +474,7 @@ function OpeningForm({ row, onClose, onSaved }: { row: OpeningRow | null; onClos
         <label className="fld"><span>Kho</span><Combo value={v.warehouse_id ? String(v.warehouse_id) : null} options={whOpts} disabled={!!row} onChange={(x) => setV({ ...v, warehouse_id: x ? Number(x) : null })} /></label>
         <label className="fld"><span>Số lô</span><input className="inp" value={v.lot_no} maxLength={60} disabled={!!row} placeholder="trống = không theo lô" onChange={(e) => setV({ ...v, lot_no: e.target.value })} /></label>
         <label className="fld"><span>Ngày nhập lô</span><DateInput value={v.lot_date} disabled={!v.lot_no.trim()} onChange={(x) => setV({ ...v, lot_date: x })} /></label>
+        <label className="fld"><span>Hạn dùng{tracks ? ' (bắt buộc)' : ''}</span><DateInput value={v.expiry_date} onChange={(x) => setV({ ...v, expiry_date: x })} /></label>
         <label className="fld"><span>Số lượng</span><MoneyInput value={v.quantity} decimals={3} onChange={(x) => setV({ ...v, quantity: x })} /></label>
         <label className="fld"><span>Giá trị (VND)</span><MoneyInput value={v.value} onChange={(x) => setV({ ...v, value: x })} /></label>
         <div className="fld"><span>Đơn giá bình quân</span><div className="inp inp-static num">{fmtMoney(price, 2)}</div></div>
@@ -540,3 +545,59 @@ export function RecalcCostScreen() {
   );
 }
 
+
+// ================================================================ Tồn kho theo lô, hạn dùng
+
+type ExpiryRow = {
+  item_id: number; item_code: string; item_name: string; unit: string; warehouse_code: string; lot: string; received_date: string;
+  expiry_date: string | null; days_left: number | null; quantity: number; value: number; status: 'expired' | 'soon' | 'ok' | 'none';
+};
+const EXPIRY_STATUS: Record<ExpiryRow['status'], string> = { expired: 'Đã hết hạn', soon: 'Sắp hết hạn', ok: 'Còn hạn', none: 'Chưa ghi hạn' };
+
+/** Lô còn tồn của mặt hàng theo dõi hạn dùng, xếp theo hạn sớm nhất — đã hết hạn / sắp hết hạn (số ngày báo trước của đơn vị) / còn hạn. */
+export function LotExpiryScreen() {
+  const whOpts = useWarehouseOpts();
+  const [wh, setWh] = useState<string | null>(null);
+  const [days, setDays] = useState<number | null>(null);
+  const [data, setData] = useState<{ today: string; warn_days: number; rows: ExpiryRow[] } | null>(null);
+  const [only, setOnly] = useState(false);
+  useEffect(() => {
+    get<{ today: string; warn_days: number; rows: ExpiryRow[] }>('/inventory/lot-expiry', { warehouseId: wh ? Number(wh) : undefined, days: days ?? undefined })
+      .then((r) => { setData(r); if (days === null) setDays(r.warn_days); }, (e) => toast(errorText(e), 'error'));
+  }, [wh, days]);
+  const rows = (data?.rows ?? []).filter((r) => !only || r.status === 'expired' || r.status === 'soon');
+  const columns = useMemo<Column<ExpiryRow>[]>(() => [
+    { key: 'item_code', title: 'Mã hàng', width: 100 },
+    { key: 'item_name', title: 'Tên hàng', width: 240 },
+    { key: 'unit', title: 'ĐVT', width: 60 },
+    { key: 'warehouse_code', title: 'Kho', width: 80 },
+    { key: 'lot', title: 'Số lô', width: 140 },
+    { key: 'received_date', title: 'Ngày nhập', type: 'date', width: 95 },
+    { key: 'expiry_date', title: 'Hạn dùng', type: 'date', width: 95 },
+    { key: 'days_left', title: 'Còn (ngày)', type: 'number', decimals: 0, width: 90 },
+    { key: 'status', title: 'Tình trạng', width: 110, value: (r) => EXPIRY_STATUS[r.status] },
+    { key: 'quantity', title: 'Số lượng', type: 'number', decimals: 3, width: 100, total: true },
+    { key: 'value', title: 'Giá trị', type: 'money', width: 130, total: true },
+  ], []);
+  const expired = (data?.rows ?? []).filter((r) => r.status === 'expired');
+  const soon = (data?.rows ?? []).filter((r) => r.status === 'soon');
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <label className="tb-field">Kho <span style={{ width: 200 }}><Combo value={wh} options={whOpts} allowClear placeholder="Tất cả kho" onChange={setWh} /></span></label>
+        <label className="tb-field">Báo trước <span style={{ width: 70 }}><MoneyInput value={days} decimals={0} onChange={(v) => setDays(v === null ? null : Math.max(1, Math.round(v)))} /></span> ngày</label>
+        <label className="fld-check"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Chỉ lô hết hạn / sắp hết hạn</label>
+      </div>
+      <div className="muted small pad">
+        {data ? <>Ngày {fmtDate(data.today)}: <b className={expired.length ? 'text-err' : ''}>{expired.length} lô đã hết hạn</b> ({fmtMoney(expired.reduce((s, r) => s + Number(r.value), 0))} đ),{' '}
+          <b>{soon.length} lô sắp hết hạn</b> trong {data.warn_days} ngày. Tồn theo lô gồm cả chứng từ xuất chưa ghi sổ (đang giữ chỗ). Lô hết hạn: xuất huỷ bằng phiếu xuất
+          kho hoặc trả lại nhà cung cấp — hoá đơn bán không xuất được lô đã hết hạn.</> : 'Đang tải…'}
+      </div>
+      <div className="split-fill">
+        <DataGrid rows={rows} columns={columns} rowKey={(r) => `${r.item_id}-${r.lot}-${r.warehouse_code}`} loading={!data} storageKey="lot-expiry"
+          rowClass={(r) => (r.status === 'expired' ? 'row-overdue' : r.status === 'soon' ? 'row-warn' : undefined)}
+          exportName="Ton kho theo lo han dung" emptyText="Không có lô hàng theo dõi hạn dùng còn tồn" />
+      </div>
+    </div>
+  );
+}

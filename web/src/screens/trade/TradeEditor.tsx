@@ -19,6 +19,7 @@ type Lot = {
   warehouse_id: number; warehouse_code: string | null; quantity: number; value: number; remaining: number;
   /** Còn ở kho này (lô đích danh đi theo chuyển kho). */
   warehouse_remaining: number;
+  lot_no: string | null; expiry_date: string | null;
 };
 type PriceHit = { item_id: number; quantity: number; price: number; discount_rate: number; price_list_code: string } | null;
 
@@ -249,6 +250,9 @@ export function TradeEditor(props: {
   // Bảng giá: hoá đơn bán / mua (trả lại lấy giá hoá đơn gốc).
   const priceSide = def.code === 'HD' ? 'sale' : def.code === 'MH' ? 'purchase' : null;
   // Hàng đích danh: xuất, trả lại hàng mua, chuyển kho đều chỉ ra lô.
+  // Chứng từ nhập tạo lô mới (mua, nhập khác, hàng bán trả lại): số lô + hạn dùng cho mặt hàng theo dõi hạn dùng (TL trống = theo lô đã bán).
+  const receivesLot = def.code === 'MH' || def.code === 'NK' || def.code === 'TL';
+  const takesExpiry = def.code === 'MH' || def.code === 'NK';
   const needsLot = (it?: { cost_method?: string }) => (def.move === 'out' || def.move === 'transfer') && it?.cost_method === 'specific';
   const accName = (code: string | null) => accounts.find((a) => a.code === code)?.name ?? '';
 
@@ -342,10 +346,11 @@ export function TradeEditor(props: {
       const value = t.source_line_id ? `L${t.source_line_id}` : `O${t.source_opening_id}`;
       if (seen.has(value)) return [];
       seen.add(value);
+      const expired = !!t.expiry_date && t.expiry_date.slice(0, 10) < (head.posting_date ?? head.voucher_date ?? '');
       return [{
         value,
-        code: t.voucher_no,
-        label: `${t.warehouse_code ?? ''} · còn ${fmtMoney(t.warehouse_remaining, 3)} · đơn giá ${fmtMoney(t.quantity ? t.value / t.quantity : 0)}`,
+        code: t.lot_no && t.voucher_type !== 'DK' ? `${t.lot_no} (${t.voucher_no})` : t.voucher_no,
+        label: `${t.expiry_date ? `HSD ${fmtDate(t.expiry_date)}${expired ? ' — HẾT HẠN' : ''} · ` : ''}${t.warehouse_code ?? ''} · còn ${fmtMoney(t.warehouse_remaining, 3)} · đơn giá ${fmtMoney(t.quantity ? t.value / t.quantity : 0)}`,
         sub: t.voucher_type === 'DK' ? `nhập ${fmtDate(t.voucher_date)}` : undefined,
       }];
     });
@@ -422,6 +427,8 @@ export function TradeEditor(props: {
     if (missing >= 0) return setErr(`Dòng ${missing + 1}: chưa chọn mặt hàng.`);
     const noLot = clean.findIndex((l) => needsLot(itemOf(l.item_id)) && !lotKey(l));
     if (noLot >= 0) return setErr(`Dòng ${noLot + 1}: mặt hàng tính giá đích danh — hãy chọn lô xuất.`);
+    const noExp = takesExpiry ? clean.findIndex((l) => itemOf(l.item_id)?.track_expiry && !l.expiry_date) : -1;
+    if (noExp >= 0) return setErr(`Dòng ${noExp + 1}: mặt hàng theo dõi hạn dùng — nhập hạn dùng của lô.`);
     if (isForeign && !(rate > 0)) return setErr('Chưa nhập tỷ giá.');
     const cleanCosts = hasCosts ? costs.filter((c) => c.account || c.amount || c.description) : [];
     const badCost = cleanCosts.findIndex((c) => (!isCostVoucher && !c.account) || !(Number(c.amount) > 0));
@@ -463,6 +470,7 @@ export function TradeEditor(props: {
         discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount,
         vat_rate: def.hasVat ? l.vat_rate : null, account: l.account || null, job_id: l.job_id, order_line_id: l.order_line_id,
         source_line_id: l.source_line_id ?? null, source_opening_id: l.source_opening_id ?? null,
+        ...(receivesLot && itemOf(l.item_id)?.track_expiry ? { lot_no: l.lot_no || null, expiry_date: l.expiry_date || null } : {}),
         ...(hasSaleTax ? { excise_rate: l.excise_rate ?? null, excise_tax: l.excise_tax ?? null, export_rate: l.export_rate ?? null, export_tax: l.export_tax ?? null } : {}),
         ...(hasMatTax ? { excise_rate: l.excise_rate ?? null, excise_tax: l.excise_tax ?? null } : {}),
         ...(isImport ? {
@@ -685,6 +693,14 @@ export function TradeEditor(props: {
                     <Combo value={l.item_id ? String(l.item_id) : null} options={itemOpts} onChange={(v) => pickItem(i, v)} placeholder="Mã hoặc tên hàng…" dropdownWidth={460} showValue disabled={isCostVoucher} />
                     <div className="acc-hint" title={it?.name}>{it ? `${it.name} · ${it.unit}` : ''}</div>
                     {l.source_line_id && !needsLot(it) && <div className="acc-hint src-hint">Từ {l.source_voucher_no ?? 'chứng từ gốc'}</div>}
+                    {receivesLot && it?.track_expiry && (
+                      <div className="lot-pick" style={{ display: 'flex', gap: 4 }}>
+                        <input className="inp" style={{ width: 110 }} value={l.lot_no ?? ''} maxLength={60} placeholder="Số lô" aria-label={`Số lô dòng ${i + 1}`}
+                          onChange={(e) => setLine(i, { lot_no: e.target.value })} />
+                        <span style={{ width: 130 }} title="Hạn dùng của lô"><DateInput value={l.expiry_date ? l.expiry_date.slice(0, 10) : null} onChange={(v) => setLine(i, { expiry_date: v })} /></span>
+                      </div>
+                    )}
+                    {needsLot(it) && l.source_expiry_date && <div className={'acc-hint' + (l.source_expiry_date.slice(0, 10) < (head.posting_date ?? head.voucher_date ?? '') ? ' text-err' : '')}>HSD lô {fmtDate(l.source_expiry_date)}</div>}
                     {needsLot(it) && (
                       <div className="lot-pick">
                         <Combo value={lotKey(l)} options={lotOpts(l.item_id, wh, l)} placeholder={isTransfer ? 'Chọn lô chuyển…' : 'Chọn lô xuất…'} dropdownWidth={420} showValue
@@ -692,6 +708,7 @@ export function TradeEditor(props: {
                             source_line_id: v?.startsWith('L') ? Number(v.slice(1)) : null,
                             source_opening_id: v?.startsWith('O') ? Number(v.slice(1)) : null,
                             source_voucher_no: v ? lotOpts(l.item_id, wh).find((o) => o.value === v)?.code ?? null : null,
+                            source_expiry_date: v ? (lots.get(l.item_id ?? 0) ?? []).find((t) => (t.source_line_id ? `L${t.source_line_id}` : `O${t.source_opening_id}`) === v)?.expiry_date ?? null : null,
                           })} />
                       </div>
                     )}

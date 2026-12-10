@@ -75,7 +75,7 @@ public static class TradeTypes
 public sealed record ItemInfo(
     int Id, string Code, string Name, string Unit, string ItemType,
     string? InventoryAccount, string? RevenueAccount, string? CogsAccount, string? ExpenseAccount,
-    decimal PurchasePrice, bool IsActive, string CostMethod = "average", decimal? ExciseRate = null)
+    decimal PurchasePrice, bool IsActive, string CostMethod = "average", decimal? ExciseRate = null, bool TrackExpiry = false)
 {
     public bool IsStock => ItemType != "service";
     public bool IsFifo => CostMethod == "fifo";
@@ -126,7 +126,9 @@ public sealed record TradeLineInput(
     decimal? EnvTax = null,
     decimal? ImportVat = null,
     decimal? ExportRate = null,
-    decimal? ExportTax = null);
+    decimal? ExportTax = null,
+    string? LotNo = null,
+    DateTime? ExpiryDate = null);
 
 /// <summary>Dòng hàng đã tính tiền. UnitCost/CostAmount điền sau (giá vốn) với dòng tính theo giá vốn.</summary>
 public sealed record TradeLine(

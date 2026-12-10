@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-10 — Claude — C5: hạn dùng theo lô
+- Người dùng giao làm C5. 090: `items.track_expiry`, `trade_lines.lot_no / expiry_date`, `item_openings.expiry_date`, `company_settings.expiry_warn_days`.
+- Mặt hàng theo dõi hạn dùng bắt buộc tính giá đích danh (lô = dòng nhập, xuất chọn lô). `TradeService.LotExpiryAsync`: MH / NK bắt buộc hạn dùng
+  (số lô tuỳ chọn); TL không ghi thì lấy theo lô đã bán; HD không xuất lô hết hạn tại ngày ghi sổ (XK huỷ, TM, CK vẫn được). `LotsAsync` xếp theo hạn
+  dùng sớm nhất (FEFO) → gợi ý lô trên chứng từ, tự chia lô khi nhập Excel / lệnh lắp ráp theo FEFO. Tồn đầu kỳ (tay + Excel) có Hạn dùng (bắt buộc với
+  mặt hàng theo dõi). Nhập Excel chứng từ: MH / NK cột Lô = số lô nhập, cột Hạn dùng mới; danh mục mặt hàng cột Theo dõi hạn dùng.
+- Báo cáo `/inventory/lot-expiry` (`ExpiryLotsAsync`: tồn theo lô × kho, giá trị theo giá nhập lô) + Việc cần làm `lot-expiry` (hết hạn: mức cao).
+- Web: form mặt hàng ô Theo dõi hạn dùng; chứng từ nhập ô Số lô + Hạn dùng, chọn lô xuất hiện HSD / HẾT HẠN; Kho › Tồn kho theo lô, hạn dùng;
+  tồn đầu kỳ cột / ô Hạn dùng; Tuỳ chọn: số ngày báo trước.
+- Kiểm thử: `dotnet test` 570/570 (TradeImportTests sửa theo quy tắc mới: NK được ghi số lô); t125 (mới); hồi quy 26 kịch bản lô đích danh /
+  tồn đầu kỳ / nhập Excel (t009_old cổng 5191 cũ — không dùng); ui/erp-125-shot.js; `npx tsc -b`.
+
 ## 2026-12-10 — Claude — Chi phí trên hoá đơn mua ngoại tệ nhập theo loại tiền hoá đơn
 - Người dùng giao tự quyết: mỗi dòng chi phí của hoá đơn mua ngoại tệ chọn VND hoặc loại tiền hoá đơn (cước nước ngoài thường USD, bốc xếp trong
   nước VND). `TradeCostInput.InCurrency`; dòng theo nguyên tệ lưu `trade_costs.amount_fc`, VND = nguyên tệ × tỷ giá hoá đơn, bút toán Có TK chi phí mang

@@ -50,6 +50,7 @@ public static class ImportEndpoints
             new("excise_rate", "Thuế suất TTĐB", Hint: "% thuế tiêu thụ đặc biệt khi bán (rượu, bia, thuốc lá, ô tô…); trống = không chịu"),
             new("sale_price", "Giá bán"), new("purchase_price", "Giá mua"), new("min_stock", "Tồn tối thiểu"), new("max_stock", "Tồn tối đa"),
             new("cost_method", "Tính giá xuất", Hint: "bình quân (mặc định) / nhập trước xuất trước / đích danh"),
+            new("track_expiry", "Theo dõi hạn dùng", Hint: "x = theo dõi hạn dùng theo lô (cần tính giá xuất đích danh); trống = giữ nguyên"),
             new("barcode", "Mã vạch"), new("note", "Ghi chú"), new("is_active", "Đang dùng"),
         ], "Mã hàng"),
         new("bank-accounts", "Tài khoản ngân hàng", "Ghép theo mã. TK kế toán là TK 112x chi tiết.",
@@ -71,6 +72,7 @@ public static class ImportEndpoints
             new("value", "Giá trị", Hint: "trống thì = số lượng × đơn giá"), new("unit_cost", "Đơn giá"),
             new("lot_no", "Số lô", Hint: "trống = một dòng gộp cho mặt hàng × kho"),
             new("lot_date", "Ngày nhập lô", Hint: "nhập trước xuất trước lấy lô cũ trước; trống = ngày bắt đầu"),
+            new("expiry_date", "Hạn dùng", Hint: "mặt hàng theo dõi hạn dùng: bắt buộc (hạn dùng của lô)"),
         ], "Mã hàng / kho / lô", true),
         new("opening-invoices", "Công nợ đầu kỳ theo hoá đơn",
             "Hoá đơn còn nợ tại ngày bắt đầu dùng phần mềm (chi tiết số dư đầu kỳ TK 131, 331…) để theo dõi tuổi nợ, quá hạn. " +
@@ -511,8 +513,8 @@ public static class ImportEndpoints
             foreach (var pr in await conn.QueryAsync<(int, int)>("delete from item_openings where company_id = @companyId returning item_id, warehouse_id", new { companyId }, tx))
                 touched.Add(pr);
         }
-        var items = (await conn.QueryAsync<(string Code, int Id, string Type)>("select code, id, item_type from items where company_id = @companyId", new { companyId }, tx))
-            .ToDictionary(i => i.Code, i => (i.Id, i.Type), StringComparer.OrdinalIgnoreCase);
+        var items = (await conn.QueryAsync<(string Code, int Id, string Type, bool Track)>("select code, id, item_type, track_expiry from items where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(i => i.Code, i => (i.Id, i.Type, i.Track), StringComparer.OrdinalIgnoreCase);
         var whs = (await conn.QueryAsync<(string Code, int Id)>("select code, id from warehouses where company_id = @companyId", new { companyId }, tx))
             .ToDictionary(w => w.Code, w => w.Id, StringComparer.OrdinalIgnoreCase);
         var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -529,8 +531,10 @@ public static class ImportEndpoints
                 if (lotNo is { Length: > 60 }) throw new ErpException("Số lô tối đa 60 ký tự.");
                 var lotDate = ImportRules.Date(cells.GetValueOrDefault("lot_date"), "Ngày nhập lô");
                 if (lotDate is not null && lotNo is null) throw new ErpException("Có ngày nhập lô thì ghi số lô.");
+                var expiry = ImportRules.Date(cells.GetValueOrDefault("expiry_date"), "Hạn dùng")?.Date;
                 if (!items.TryGetValue(icode, out var item)) throw new ErpException(icode.Length == 0 ? "Thiếu mã hàng." : $"Chưa có mặt hàng mã {icode} — nhập danh mục mặt hàng trước.");
                 if (item.Type == "service") throw new ErpException($"{icode} là dịch vụ — không có tồn kho.");
+                if (item.Track && expiry is null) throw new ErpException($"{icode} theo dõi hạn dùng — ghi cột Hạn dùng của lô.");
                 if (!whs.TryGetValue(wcode, out var wid)) throw new ErpException(wcode.Length == 0 ? "Thiếu mã kho." : $"Chưa có kho mã {wcode}.");
                 if (seen.TryGetValue(key, out var first)) throw new ErpException($"Trùng với dòng {first} trong tệp — gộp thành một dòng.");
                 seen[key] = row;
@@ -561,11 +565,11 @@ public static class ImportEndpoints
                 else
                 {
                     await conn.ExecuteAsync("""
-                        insert into item_openings(company_id, item_id, warehouse_id, quantity, value, lot_no, lot_date)
-                        values (@companyId, @iid, @wid, @qty, @val, @lotNo, @lotDate)
+                        insert into item_openings(company_id, item_id, warehouse_id, quantity, value, lot_no, lot_date, expiry_date)
+                        values (@companyId, @iid, @wid, @qty, @val, @lotNo, @lotDate, @expiry)
                         on conflict (company_id, item_id, warehouse_id, (coalesce(lot_no, ''))) do update
-                            set quantity = excluded.quantity, value = excluded.value, lot_date = excluded.lot_date
-                        """, new { companyId, iid = item.Id, wid, qty, val, lotNo, lotDate }, tx);
+                            set quantity = excluded.quantity, value = excluded.value, lot_date = excluded.lot_date, expiry_date = excluded.expiry_date
+                        """, new { companyId, iid = item.Id, wid, qty, val, lotNo, lotDate, expiry }, tx);
                     result.Add(new(row, key, existed ? "update" : "create", null));
                 }
                 touched.Add((item.Id, wid));

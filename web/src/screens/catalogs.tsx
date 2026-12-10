@@ -466,6 +466,10 @@ export const itemCatalog: CatalogSpec = {
       help: 'Đích danh: khi xuất phải chọn lô nhập. Đổi cách tính thì chạy lại Tính giá xuất kho các tháng chưa khoá.',
       options: async () => Object.entries(COST_METHOD_LABEL).map(([value, label]) => ({ value, label })),
     },
+    {
+      key: 'track_expiry', label: 'Theo dõi hạn dùng theo lô', type: 'bool',
+      help: 'Dược phẩm, thực phẩm…: nhập hàng ghi số lô + hạn dùng; xuất tự gợi ý lô hết hạn sớm nhất; không bán lô đã hết hạn. Cần tính giá đích danh.',
+    },
     { key: 'barcode', label: 'Mã vạch' },
     { key: 'inventory_account', label: 'TK kho (để trống = theo loại)', type: 'select', options: detailAccounts(['15']) },
     { key: 'revenue_account', label: 'TK doanh thu', type: 'select', options: detailAccounts(['511', '711']) },

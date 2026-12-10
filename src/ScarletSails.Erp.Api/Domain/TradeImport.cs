@@ -20,7 +20,7 @@ public static class TradeImport
         string? HeaderAccount, string ItemCode, string? WarehouseCode, decimal Quantity, decimal? UnitPrice, decimal? DiscountRate, decimal? VatRate,
         string? Description, string? JobCode, string? Account, string? Currency = null, decimal? Rate = null, string? ToWarehouseCode = null,
         string? SourceNo = null, string? LotNo = null, decimal? CostAmount = null, string? CostAccount = null, string? CostPartnerCode = null,
-        string? CostMethod = null)
+        string? CostMethod = null, DateTime? ExpiryDate = null)
     {
         public bool IsCost => CostAmount is not null;
     }
@@ -81,6 +81,9 @@ public static class TradeImport
 
     /// <summary>Đưa hàng ra khỏi kho (hàng đích danh cần lô): bán, xuất kho, trả lại hàng mua, chuyển kho.</summary>
     public static bool TakesLot(string type) => type is "HD" or "XK" or "TM" or "CK";
+
+    /// <summary>Chứng từ nhập tạo lô mới: cột Lô = số lô, cột Hạn dùng = hạn dùng của lô (mặt hàng theo dõi hạn dùng).</summary>
+    public static bool ReceivesLot(string type) => type is "MH" or "NK";
 
     /// <summary>Loại chứng từ gốc của hàng trả lại.</summary>
     public static string SourceType(string type) => type == "TL" ? "HD" : "MH";
@@ -148,8 +151,10 @@ public static class TradeImport
 
         if (!IsReturn(g.Type) && g.Rows.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.SourceNo)) is { } src)
             return $"Dòng {src.RowNo}: cột Chứng từ gốc chỉ dùng cho hàng bán trả lại (TL) và trả lại hàng mua (TM).";
-        if (!TakesLot(g.Type) && g.Rows.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.LotNo)) is { } lot)
+        if (!TakesLot(g.Type) && !ReceivesLot(g.Type) && g.Rows.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.LotNo)) is { } lot)
             return $"Dòng {lot.RowNo}: cột Lô xuất chỉ dùng khi bán, xuất kho, trả lại hàng mua, chuyển kho.";
+        if (!ReceivesLot(g.Type) && g.Rows.FirstOrDefault(r => r.ExpiryDate is not null) is { } ex)
+            return $"Dòng {ex.RowNo}: cột Hạn dùng chỉ dùng cho hoá đơn mua, phiếu nhập kho.";
         if (g.Type != "CK" && g.Rows.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.ToWarehouseCode)) is { } to)
             return $"Dòng {to.RowNo}: cột Mã kho nhận chỉ dùng cho phiếu chuyển kho.";
         if (g.Type == "CK")

@@ -47,7 +47,7 @@ import { AnomalyScreen, InsightScreen } from './assistant/AiExtraScreens';
 import { AuditLogScreen, BackupScreen, CompanySettingsScreen } from './system/SystemExtraScreens';
 import { AttachmentUsageScreen } from './system/AttachmentUsageScreen';
 import { PriceListScreen } from './trade/PriceListScreen';
-import { ItemLedgerScreen, OpeningStockScreen, RecalcCostScreen, StockSummaryScreen, TradeRegisterScreen } from './trade/InventoryScreens';
+import { ItemLedgerScreen, LotExpiryScreen, OpeningStockScreen, RecalcCostScreen, StockSummaryScreen, TradeRegisterScreen } from './trade/InventoryScreens';
 import { OpeningBalanceScreen } from './OpeningBalanceScreen';
 import { CurrencyScreen } from './CurrencyScreen';
 import { PeriodsScreen } from './PeriodsScreen';
@@ -231,6 +231,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/excel-import', title: 'Nhập phiếu kho, chuyển kho từ Excel', module: 'inventory', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'nhap excel hang loat phieu nhap xuat chuyen kho lo dich danh', render: () => <TradeImportScreen /> },
   { key: 'inventory/stocktakes', title: 'Kiểm kê kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem ke bien ban thua thieu 1381 3381 chenh lech', render: () => <StocktakeScreen /> },
   { key: 'inventory/assembly', title: 'Lắp ráp, tháo dỡ', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lap rap thao do linh kien bo phan dinh muc 154 gop hang tach hang', render: () => <AssemblyScreen /> },
+  { key: 'inventory/lot-expiry', title: 'Tồn kho theo lô, hạn dùng', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'han dung hsd het han lo fefo duoc pham thuc pham', render: () => <LotExpiryScreen /> },
   { key: 'inventory/stock-summary', title: 'Tổng hợp nhập xuất tồn', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'nxt ton kho', render: () => <StockSummaryScreen /> },
   { key: 'inventory/item-ledger', title: 'Thẻ kho', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'so chi tiet vat tu hang hoa', render: () => <ItemLedgerScreen /> },
   { key: 'inventory/by-warehouse', title: 'Tồn kho theo kho', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'ton tung kho nhieu kho', render: () => <StockByWarehouseScreen /> },

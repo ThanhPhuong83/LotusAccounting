@@ -5,7 +5,8 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record OpeningStockInput(int ItemId, int WarehouseId, decimal Quantity, decimal Value, string? LotNo = null, DateTime? LotDate = null);
+public sealed record OpeningStockInput(int ItemId, int WarehouseId, decimal Quantity, decimal Value, string? LotNo = null, DateTime? LotDate = null,
+    DateTime? ExpiryDate = null);
 public sealed record RecalcInput(DateTime From, DateTime To);
 public sealed record OrderLineInput(int ItemId, string? Description, decimal Quantity, decimal? UnitPrice,
     decimal? DiscountRate, decimal? DiscountAmount, decimal? VatRate);
@@ -37,6 +38,7 @@ public static class TradeEndpoints
             new("max_stock", "Tồn tối đa", FieldType.Decimal),
             new("supplier_id", "Nhà cung cấp thường mua", FieldType.Int),
             new("cost_method", "Tính giá xuất", MaxLength: 10),
+            new("track_expiry", "Theo dõi hạn dùng theo lô", FieldType.Bool),
             new("barcode", "Mã vạch", MaxLength: 60),
             new("note", "Ghi chú", MaxLength: 1000),
             new("is_active", "Đang dùng", FieldType.Bool),
@@ -45,7 +47,7 @@ public static class TradeEndpoints
         select i.id, i.code, i.name, i.unit, i.item_type, i.group_id, g.code as group_code, g.name as group_name,
                i.inventory_account, i.revenue_account, i.cogs_account, i.expense_account, i.vat_rate, i.excise_rate,
                i.sale_price, i.purchase_price, i.min_stock, i.cost_method, i.barcode, i.note, i.is_active,
-               i.max_stock, i.supplier_id, sp.code as supplier_code, sp.name as supplier_name
+               i.max_stock, i.supplier_id, sp.code as supplier_code, sp.name as supplier_name, i.track_expiry
         from items i left join item_groups g on g.id = i.group_id left join partners sp on sp.id = i.supplier_id
         where i.company_id = @company_id order by i.code
         """, ValidateItem);
@@ -101,7 +103,7 @@ public static class TradeEndpoints
             await using var conn = await db.OpenAsync();
             var rows = await conn.QueryAsync("""
                 select o.id, o.item_id, i.code as item_code, i.name as item_name, i.unit, o.warehouse_id, w.code as warehouse_code,
-                       w.name as warehouse_name, o.lot_no, o.lot_date, o.quantity, o.value,
+                       w.name as warehouse_name, o.lot_no, o.lot_date, o.expiry_date, i.track_expiry, o.quantity, o.value,
                        case when o.quantity > 0 then round(o.value / o.quantity, 2) else 0 end as unit_cost,
                        coalesce(nullif(i.inventory_account, ''), case i.item_type when 'material' then '152' when 'tool' then '153'
                            when 'finished' then '155' else '1561' end) as account
@@ -145,6 +147,9 @@ public static class TradeEndpoints
             var lotNo = string.IsNullOrWhiteSpace(input.LotNo) ? null : input.LotNo.Trim();
             if (lotNo is { Length: > 60 }) throw new ErpException("Số lô tối đa 60 ký tự.");
             var lotDate = lotNo is null ? null : input.LotDate?.Date;
+            var expiry = input.ExpiryDate?.Date;
+            if (items[input.ItemId].TrackExpiry && input.Quantity > 0 && expiry is null)
+                throw new ErpException($"{items[input.ItemId].Code} theo dõi hạn dùng — nhập hạn dùng của lô tồn đầu kỳ.");
             var lotUsed = await conn.ExecuteScalarAsync<decimal>("""
                 select coalesce(sum(t.quantity), 0) from trade_lines t join item_openings o on o.id = t.source_opening_id
                 where o.company_id = @companyId and o.item_id = @ItemId and o.warehouse_id = @WarehouseId
@@ -153,12 +158,12 @@ public static class TradeEndpoints
             if (input.Quantity < lotUsed)
                 throw new ErpException($"Đã xuất đích danh {lotUsed:#,0.###} từ lô tồn đầu kỳ này — số lượng không được nhỏ hơn.");
             var id = await conn.ExecuteScalarAsync<int>("""
-                insert into item_openings(company_id, item_id, warehouse_id, quantity, value, lot_no, lot_date)
-                values (@companyId, @ItemId, @WarehouseId, @Quantity, @Value, @lotNo, @lotDate)
+                insert into item_openings(company_id, item_id, warehouse_id, quantity, value, lot_no, lot_date, expiry_date)
+                values (@companyId, @ItemId, @WarehouseId, @Quantity, @Value, @lotNo, @lotDate, @expiry)
                 on conflict (company_id, item_id, warehouse_id, (coalesce(lot_no, ''))) do update
-                    set quantity = excluded.quantity, value = excluded.value, lot_date = excluded.lot_date
+                    set quantity = excluded.quantity, value = excluded.value, lot_date = excluded.lot_date, expiry_date = excluded.expiry_date
                 returning id
-                """, new { companyId, input.ItemId, input.WarehouseId, input.Quantity, input.Value, lotNo, lotDate }, tx);
+                """, new { companyId, input.ItemId, input.WarehouseId, input.Quantity, input.Value, lotNo, lotDate, expiry }, tx);
             await TradeService.EnsureNoNegativeStock(conn, tx, companyId, [(input.ItemId, input.WarehouseId)]);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "upsert", "item_openings", id,
                 $"{input.Quantity} / {input.Value}{(lotNo is null ? "" : $" / lô {lotNo}")}");
@@ -194,6 +199,9 @@ public static class TradeEndpoints
         if (method is not ("average" or "fifo" or "specific"))
             throw new ErpException("Tính giá xuất phải là bình quân, nhập trước xuất trước hoặc đích danh.");
         v["cost_method"] = type == "service" ? "average" : method;
+        if (type == "service") v["track_expiry"] = false;
+        if (v["track_expiry"] is true && method != "specific")
+            throw new ErpException("Theo dõi hạn dùng theo lô cần tính giá xuất đích danh (mỗi lần xuất chọn lô).");
         foreach (var k in new[] { "sale_price", "purchase_price", "min_stock", "max_stock" })
         {
             if (v[k] is decimal d && d < 0) throw new ErpException("Giá, tồn tối thiểu, tồn tối đa không được âm.");
@@ -318,6 +326,8 @@ public static class TradeEndpoints
                        t.description, t.quantity, t.unit_price, t.amount, t.discount_rate, t.discount_amount, t.vat_rate, t.vat_amount,
                        t.unit_cost, t.cost_amount, t.account, t.job_id, j.code as job_code, t.order_line_id,
                        t.net_vnd, t.vat_vnd, t.extra_cost, t.sold_qty, t.returned_qty, t.expensed_cost, i.cost_method, t.source_line_id, t.source_opening_id,
+                       t.lot_no, t.expiry_date, i.track_expiry,
+                       coalesce(st.expiry_date, (select so.expiry_date from item_openings so where so.id = t.source_opening_id)) as source_expiry_date,
                        t.customs_value, t.import_rate, t.import_tax, t.excise_rate, t.excise_tax, t.env_tax, t.import_vat, t.export_rate, t.export_tax,
                        sv.voucher_no as source_voucher_no, sv.voucher_type as source_voucher_type, st.quantity as source_quantity,
                        case when t.source_opening_id is not null then 'Tồn đầu kỳ' ||
@@ -760,14 +770,14 @@ public static class TradeEndpoints
 
     /// <summary>Lô còn hàng của mặt hàng đích danh theo kho (remaining: cả lô; WarehouseRemaining: ở kho đó), xếp theo ngày nhập (nhập trước trước).</summary>
     internal sealed record LotRow(long? SourceLineId, int? SourceOpeningId, string VoucherType, string VoucherNo, DateTime VoucherDate, decimal Quantity, decimal Value,
-        decimal Remaining, int WarehouseId, string WarehouseCode, decimal WarehouseRemaining);
+        decimal Remaining, int WarehouseId, string WarehouseCode, decimal WarehouseRemaining, string? LotNo, DateTime? ExpiryDate);
 
     /// <param name="voucherId">Chứng từ đang sửa — không tính phần chính chứng từ này đã xuất.</param>
     internal static async Task<List<LotRow>> LotsAsync(IDbConnection conn, int companyId, int itemId, DateTime d, long? voucherId, IDbTransaction? tx = null)
         => (await conn.QueryAsync<LotRow>("""
                 with lot as (
                     select t.id as source_line_id, null::int as source_opening_id, v.voucher_type, v.voucher_no, v.voucher_date,
-                           t.quantity,
+                           t.lot_no, t.expiry_date, t.quantity,
                            t.cost_amount + coalesce((select sum(se.value_in) from stock_entries se join trade_lines cl on cl.id = se.trade_line_id
                                                      where se.voucher_type = 'CP' and cl.source_line_id = t.id), 0) as value,
                            t.quantity - coalesce((select sum(r.quantity) from trade_lines r join vouchers rv on rv.id = r.voucher_id
@@ -777,7 +787,8 @@ public static class TradeEndpoints
                     where v.company_id = @companyId and v.status = 'posted' and v.voucher_type = any(@lotTypes)
                       and t.item_id = @itemId and v.posting_date <= @d::date
                     union all
-                    select null, o.id, 'DK', 'Tồn đầu kỳ' || coalesce(' — lô ' || o.lot_no, ''), coalesce(o.lot_date, c.start_date), o.quantity, o.value,
+                    select null, o.id, 'DK', 'Tồn đầu kỳ' || coalesce(' — lô ' || o.lot_no, ''), coalesce(o.lot_date, c.start_date), o.lot_no, o.expiry_date,
+                           o.quantity, o.value,
                            o.quantity - coalesce((select sum(r.quantity) from trade_lines r join vouchers rv on rv.id = r.voucher_id
                                                   where r.source_opening_id = o.id and rv.voucher_type = any(@consume)
                                                     and r.voucher_id <> coalesce(@voucherId, 0)), 0)
@@ -791,16 +802,75 @@ public static class TradeEndpoints
                 )
                 select lot.source_line_id as "SourceLineId", lot.source_opening_id as "SourceOpeningId", lot.voucher_type as "VoucherType",
                        lot.voucher_no as "VoucherNo", lot.voucher_date::timestamp as "VoucherDate", lot.quantity as "Quantity", lot.value as "Value",
-                       lot.remaining as "Remaining", wh.warehouse_id as "WarehouseId", w.code as "WarehouseCode", wh.q as "WarehouseRemaining"
+                       lot.remaining as "Remaining", wh.warehouse_id as "WarehouseId", w.code as "WarehouseCode", wh.q as "WarehouseRemaining",
+                       lot.lot_no as "LotNo", lot.expiry_date::timestamp as "ExpiryDate"
                 from lot
                 join wh on wh.lot_line_id is not distinct from lot.source_line_id and wh.lot_opening_id is not distinct from lot.source_opening_id
                 join warehouses w on w.id = wh.warehouse_id
                 where lot.remaining > 0 and wh.q > 0
-                order by lot.voucher_date, lot.voucher_no, w.code
+                order by lot.expiry_date nulls last, lot.voucher_date, lot.voucher_no, w.code   -- hạn dùng sớm trước (FEFO), rồi nhập trước
                 """, new { companyId, itemId, d = d.Date, voucherId, consume = TradeTypes.ConsumeTypes, lotTypes = TradeTypes.LotTypes }, tx)).ToList();
+
+    /// <summary>Lô còn tồn (theo kho) của mặt hàng theo dõi hạn dùng / lô có hạn dùng, kèm số ngày còn lại tại ngày xem.</summary>
+    internal sealed record ExpiryLot(int ItemId, string ItemCode, string ItemName, string Unit, string WarehouseCode, string Lot, DateTime ReceivedDate,
+        DateTime? ExpiryDate, decimal Quantity, decimal Value, long? SourceLineId, int? SourceOpeningId)
+    {
+        public int? DaysLeft(DateTime today) => ExpiryDate is DateTime e ? (e.Date - today.Date).Days : null;
+        public string Status(DateTime today, int warnDays) => DaysLeft(today) switch { null => "none", < 0 => "expired", var d when d <= warnDays => "soon", _ => "ok" };
+    }
+
+    /// <summary>
+    /// Tồn theo lô × kho hiện tại (nhập lô, chuyển kho mang lô − xuất / chuyển đi, kể cả chứng từ xuất chưa ghi sổ — đang giữ chỗ) của mặt hàng theo dõi
+    /// hạn dùng; giá trị theo giá nhập lô × số còn.
+    /// </summary>
+    internal static async Task<List<ExpiryLot>> ExpiryLotsAsync(IDbConnection conn, int companyId, int? warehouseId = null)
+        => (await conn.QueryAsync<ExpiryLot>("""
+            with lot as (
+                select t.id as lid, null::int as oid, t.item_id, coalesce(t.lot_no, v.voucher_no) as lot, v.voucher_date as received, t.expiry_date,
+                       t.quantity, t.cost_amount as value
+                from trade_lines t join vouchers v on v.id = t.voucher_id
+                where v.company_id = @companyId and v.status = 'posted' and v.voucher_type = any(@lotTypes)
+                union all
+                select null, o.id, o.item_id, coalesce(o.lot_no, 'Tồn đầu kỳ'), coalesce(o.lot_date, c.start_date), o.expiry_date, o.quantity, o.value
+                from item_openings o join companies c on c.id = o.company_id
+                where o.company_id = @companyId and o.quantity > 0
+            ), wh as (
+                select m.lot_line_id, m.lot_opening_id, m.warehouse_id, sum(m.quantity) as q from lot_moves m
+                where m.company_id = @companyId group by 1, 2, 3 having sum(m.quantity) > 0
+            )
+            select i.id as "ItemId", i.code as "ItemCode", i.name as "ItemName", i.unit as "Unit", w.code as "WarehouseCode", lot.lot as "Lot",
+                   lot.received::timestamp as "ReceivedDate", lot.expiry_date::timestamp as "ExpiryDate", wh.q as "Quantity",
+                   case when lot.quantity > 0 then round(lot.value * wh.q / lot.quantity, 0) else 0 end as "Value",
+                   lot.lid as "SourceLineId", lot.oid as "SourceOpeningId"
+            from lot
+            join wh on wh.lot_line_id is not distinct from lot.lid and wh.lot_opening_id is not distinct from lot.oid
+            join items i on i.id = lot.item_id join warehouses w on w.id = wh.warehouse_id
+            where (i.track_expiry or lot.expiry_date is not null) and (@warehouseId::int is null or wh.warehouse_id = @warehouseId)
+            order by lot.expiry_date nulls last, i.code, w.code
+            """, new { companyId, warehouseId, lotTypes = TradeTypes.LotTypes })).ToList();
 
     private static void MapInventory(RouteGroupBuilder g)
     {
+        // Tồn kho theo lô, hạn dùng: lô đã hết hạn / sắp hết hạn (trong số ngày báo trước của đơn vị) / còn hạn.
+        g.MapGet("/lot-expiry", async (HttpContext ctx, Db db, int? warehouseId, int? days) =>
+        {
+            var companyId = ctx.CompanyId();
+            var today = DateTime.Today;
+            await using var conn = await db.OpenAsync();
+            var warn = days ?? (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).ExpiryWarnDays;
+            var rows = await ExpiryLotsAsync(conn, companyId, warehouseId);
+            return Results.Ok(new
+            {
+                today, warn_days = warn,
+                rows = rows.Select(r => new
+                {
+                    item_id = r.ItemId, item_code = r.ItemCode, item_name = r.ItemName, unit = r.Unit, warehouse_code = r.WarehouseCode, lot = r.Lot,
+                    received_date = r.ReceivedDate, expiry_date = r.ExpiryDate, days_left = r.DaysLeft(today), quantity = r.Quantity, value = r.Value,
+                    status = r.Status(today, warn),
+                }),
+            });
+        }).RequirePerm(Perm.ReportView);
+
         // Lô còn hàng của mặt hàng tính giá đích danh: dòng nhập (mua, nhập khác, hàng bán trả lại) đã ghi sổ + tồn đầu kỳ.
         // Lô còn hàng của mặt hàng đích danh, tách theo kho đang giữ lô (nhập + chuyển kho mang lô − xuất / chuyển đi).
         // remaining: còn của cả lô; warehouse_remaining: còn ở kho của dòng (loại chính chứng từ đang sửa).

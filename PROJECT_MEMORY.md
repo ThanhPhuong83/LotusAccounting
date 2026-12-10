@@ -477,6 +477,7 @@
   Tính giá xuất (10/12) dùng `RecalcLock.AcquireSessionAsync` (khoá theo phiên kết nối, `await using`) và MỖI THÁNG MỘT GIAO DỊCH — mỗi giao dịch đọc
   conc_seq đầu tháng, cuối tháng cập nhật trạng thái như trên với `DirtyAfterRecalc(dirty, m, monthEnd)`. Tỷ giá ghi sổ vẫn một giao dịch (AcquireAsync).
 - Trạng thái nghiệp vụ cuối kỳ dạng có kiểu: `PeriodEndService.JobStatesAsync`.
+- Hạn dùng theo lô (090): chỉ mặt hàng đích danh (`items.track_expiry` ⇒ cost_method = specific); `TradeEndpoints.LotsAsync` xếp FEFO — mọi chỗ tự chọn lô (nhập Excel, lắp ráp) theo hạn dùng; TL là lô mới mang hạn của lô đã bán.
 - Lệnh chi (089): EndToEndId = số chứng từ (ổn định qua các lần xuất); khớp sao kê dùng `bank_statement_lines.client_reference` (camt EndToEndId) ∪ reference.
 - TNDN tạm nộp tối thiểu: `CompanySettings.CitPrepayMinPercent` (087, mặc định 80) — dùng ở theo dõi nộp thuế (tách phần thiếu của quyết toán năm, hạn 30/01) và 03/TNDN (H, I).
 

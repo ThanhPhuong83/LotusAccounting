@@ -132,6 +132,24 @@ public static class TodoEndpoints
             }
         });
 
+        await Try("lot-expiry", async () =>
+        {
+            // Lô hàng theo dõi hạn dùng còn tồn đã hết hạn / sắp hết hạn (số ngày báo trước: tuỳ chọn đơn vị).
+            var warn = (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).ExpiryWarnDays;
+            var lots = (await TradeEndpoints.ExpiryLotsAsync(conn, companyId)).Where(l => l.Status(today, warn) is "expired" or "soon").ToList();
+            if (lots.Count > 0)
+            {
+                var expired = lots.Where(l => l.Status(today, warn) == "expired").ToList();
+                var first = lots.OrderBy(l => l.ExpiryDate).First();
+                items.Add(new("lot-expiry", expired.Count > 0 ? "high" : "warn",
+                    expired.Count > 0 ? $"{expired.Count} lô hàng đã hết hạn dùng còn tồn" + (lots.Count > expired.Count ? $", {lots.Count - expired.Count} lô sắp hết hạn" : "")
+                                      : $"{lots.Count} lô hàng sắp hết hạn dùng trong {warn} ngày",
+                    $"Sớm nhất: {first.ItemCode} lô {first.Lot} ở kho {first.WarehouseCode} — hạn {first.ExpiryDate:dd'/'MM'/'yyyy}, còn {first.Quantity:#,0.###} {first.Unit}. "
+                    + "Ưu tiên xuất bán lô sắp hết hạn; lô hết hạn xử lý bằng phiếu xuất kho (huỷ) hoặc trả lại nhà cung cấp.",
+                    lots.Count, lots.Sum(l => l.Value), "inventory/lot-expiry"));
+            }
+        });
+
         await Try("ap-due", async () =>
         {
             var aging = await DebtEndpoints.AgingAsync(conn, companyId, "331", today, null);

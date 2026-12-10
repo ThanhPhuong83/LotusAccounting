@@ -40,6 +40,8 @@ public static class TradeImportEndpoints
         new("to_warehouse", "Mã kho nhận", Hint: "chỉ phiếu chuyển kho (bắt buộc)", Aliases: ["Kho nhận", "Kho đến"]),
         new("lot", "Lô xuất", Hint: "hàng tính giá đích danh: số chứng từ nhập của lô (hoặc số lô tồn đầu kỳ); trống = tự lấy lô nhập trước còn ở kho",
             Aliases: ["Lô", "Số lô"]),
+        new("expiry", "Hạn dùng", Hint: "hoá đơn mua, phiếu nhập kho của mặt hàng theo dõi hạn dùng: hạn dùng của lô (bắt buộc); cột Lô xuất khi đó là số lô nhập",
+            Aliases: ["HSD", "Hạn sử dụng", "Ngày hết hạn"]),
         new("quantity", "Số lượng", true, Aliases: ["SL"]),
         new("unit_price", "Đơn giá", Hint: "theo loại tiền của chứng từ. Bán / mua / nhập kho: bắt buộc; hàng trả lại: trống = đơn giá gốc; xuất, chuyển kho: bỏ trống (giá vốn tự tính)",
             Aliases: ["Giá"]),
@@ -226,7 +228,7 @@ public static class TradeImportEndpoints
                             continue;
                         }
                         lines.Add(new TradeLineInput(it.Id, it.Type == "service" ? null : wh, toWh, r.Description, r.Quantity, price, r.DiscountRate, null, vat,
-                            Clean(r.Account), job, null));
+                            Clean(r.Account), job, null, LotNo: TradeImport.ReceivesLot(grp.Type) ? Clean(r.LotNo) : null, ExpiryDate: r.ExpiryDate));
                         lineRows.Add(r.RowNo);
                     }
 
@@ -353,7 +355,7 @@ public static class TradeImportEndpoints
     /// <summary>Lô ghi trong Excel: số chứng từ nhập của lô, số lô tồn đầu kỳ, hoặc "ĐK" / "Tồn đầu kỳ" (mọi lô tồn đầu kỳ).</summary>
     private static bool LotMatches(TradeEndpoints.LotRow lot, string text)
     {
-        if (string.Equals(lot.VoucherNo, text, StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.Equals(lot.VoucherNo, text, StringComparison.OrdinalIgnoreCase) || string.Equals(lot.LotNo, text, StringComparison.OrdinalIgnoreCase)) return true;
         if (lot.SourceOpeningId is null) return false;
         var plain = ImportRules.Plain(text);
         return plain is "dk" or "ton dau ky" || lot.VoucherNo.EndsWith("— lô " + text, StringComparison.OrdinalIgnoreCase);
@@ -387,7 +389,7 @@ public static class TradeImportEndpoints
             ImportRules.Number(c.GetValueOrDefault("unit_price"), "Đơn giá"), ImportRules.Number(c.GetValueOrDefault("discount_rate")?.Text.TrimEnd('%'), "Chiết khấu"),
             ImportRules.Number(c.GetValueOrDefault("vat_rate")?.Text.TrimEnd('%'), "Thuế suất"), Text(c, "description"), Text(c, "job"), Text(c, "account"),
             Text(c, "currency"), ImportRules.Number(c.GetValueOrDefault("rate"), "Tỷ giá"), Text(c, "to_warehouse"), Text(c, "source_no"), Text(c, "lot"),
-            cost, Text(c, "cost_account"), Text(c, "cost_partner"), costMethod);
+            cost, Text(c, "cost_account"), Text(c, "cost_partner"), costMethod, ImportRules.Date(c.GetValueOrDefault("expiry"), "Hạn dùng")?.Date);
     }
 
     /// <summary>

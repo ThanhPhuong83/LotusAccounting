@@ -427,6 +427,7 @@ public sealed class TradeService(Db db)
             if (orderCurrency != currency) throw new ErpException($"Đơn hàng lập bằng {orderCurrency}, chứng từ phải cùng loại tiền.");
         }
         await ValidateSources(conn, tx, companyId, id, def, input.PartnerId, postingDate, lines);
+        var lotInfo = await LotExpiryAsync(conn, tx, def, postingDate, lines, inputLines);
 
         var headerAccount = def.Kind == TradeKind.Transfer ? null : Clean(input.HeaderAccount) ?? def.HeaderDefault;
         // Sửa chứng từ mà để trống số → giữ số cũ (không cấp số mới).
@@ -498,14 +499,15 @@ public sealed class TradeService(Db db)
 
         foreach (var ((l, im, st), mx) in lines.Zip(importTaxes, salesTaxes).Zip(materialTaxes))
         {
+            var lot = lotInfo[l.LineNo - 1];
             await conn.ExecuteAsync("""
                 insert into trade_lines(voucher_id, line_no, item_id, warehouse_id, to_warehouse_id, description, quantity, unit_price,
                     amount, discount_rate, discount_amount, vat_rate, vat_amount, account, job_id, order_line_id, source_line_id, source_opening_id,
-                    customs_value, import_rate, import_tax, excise_rate, excise_tax, env_tax, import_vat, export_rate, export_tax)
+                    customs_value, import_rate, import_tax, excise_rate, excise_tax, env_tax, import_vat, export_rate, export_tax, lot_no, expiry_date)
                 values (@voucherId, @LineNo, @ItemId, @WarehouseId, @ToWarehouseId, @Description, @Quantity, @UnitPrice,
                     @Amount, @DiscountRate, @DiscountAmount, @VatRate, @VatAmount, @Account, @JobId, @OrderLineId, @SourceLineId, @SourceOpeningId,
-                    @customsValue, @importRate, @importTax, @exciseRate, @exciseTax, @envTax, @importVat, @exportRate, @exportTax)
-                """, new { voucherId, l.LineNo, ItemId = l.Item.Id, l.WarehouseId, l.ToWarehouseId, l.Description, l.Quantity,
+                    @customsValue, @importRate, @importTax, @exciseRate, @exciseTax, @envTax, @importVat, @exportRate, @exportTax, @lotNo, @expiryDate::date)
+                """, new { voucherId, lotNo = lot.LotNo, expiryDate = lot.Expiry, l.LineNo, ItemId = l.Item.Id, l.WarehouseId, l.ToWarehouseId, l.Description, l.Quantity,
                     l.UnitPrice, l.Amount, l.DiscountRate, l.DiscountAmount, l.VatRate, l.VatAmount, l.Account, l.JobId, l.OrderLineId,
                     l.SourceLineId, l.SourceOpeningId, customsValue = im?.CustomsValue, importRate = im?.ImportRate, importTax = im?.ImportTax ?? 0,
                     exciseRate = im?.ExciseRate ?? st?.ExciseRate ?? mx?.Rate, exciseTax = im?.ExciseTax ?? st?.Excise ?? mx?.Excise ?? 0, envTax = im?.EnvTax ?? 0,
@@ -1306,12 +1308,58 @@ public sealed class TradeService(Db db)
     /// <summary>Tham số đọc một lần cho cả phiên tính lại giá xuất.</summary>
     private sealed record RecalcCache(bool PerWarehouse, string FxRateMode, Dictionary<string, int> Decimals, Dictionary<int, ItemInfo> Items);
 
+    /// <summary>
+    /// Hạn dùng theo lô (090) — mặt hàng theo dõi hạn dùng: dòng nhập (MH, NK) phải có hạn dùng (số lô tuỳ chọn); hàng bán trả lại (TL) không ghi thì lấy
+    /// theo lô đã bán; hoá đơn bán không xuất lô đã hết hạn tại ngày ghi sổ (xuất huỷ, trả lại nhà cung cấp, chuyển kho vẫn được). Trả số lô / hạn từng dòng.
+    /// </summary>
+    private static async Task<(string? LotNo, DateTime? Expiry)[]> LotExpiryAsync(IDbConnection conn, IDbTransaction tx, TradeTypeDef def, DateTime postingDate,
+        List<TradeLine> lines, IReadOnlyList<TradeLineInput> inputs)
+    {
+        var result = new (string? LotNo, DateTime? Expiry)[lines.Count];
+        var receipt = def.Code is "MH" or "NK" or "TL";
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var l = lines[i];
+            if (!l.Item.TrackExpiry || !l.Item.IsStock) continue;
+            if (receipt)
+            {
+                var no = Clean(inputs[i].LotNo);
+                if (no is { Length: > 60 }) throw new ErpException($"Dòng {l.LineNo}: số lô tối đa 60 ký tự.");
+                var exp = inputs[i].ExpiryDate?.Date;
+                if (exp is null && def.Code == "TL" && l.SourceLineId is long sold)
+                {
+                    var src = await conn.QuerySingleOrDefaultAsync<(string? No, DateTime? Exp)>("""
+                        select coalesce(lt.lot_no, lo.lot_no), coalesce(lt.expiry_date, lo.expiry_date)::timestamp
+                        from trade_lines h left join trade_lines lt on lt.id = h.source_line_id left join item_openings lo on lo.id = h.source_opening_id
+                        where h.id = @sold
+                        """, new { sold }, tx);
+                    (no, exp) = (no ?? src.No, src.Exp);
+                }
+                if (exp is null && def.Code != "TL")
+                    throw new ErpException($"Dòng {l.LineNo}: {l.Item.Code} theo dõi hạn dùng — nhập hạn dùng của lô.");
+                result[i] = (no, exp);
+            }
+            else if (def.Kind == TradeKind.Sale && (l.SourceLineId is not null || l.SourceOpeningId is not null))
+            {
+                var lot = await conn.QuerySingleOrDefaultAsync<(string? No, DateTime? Exp)>("""
+                    select coalesce(t.lot_no, o.lot_no, v.voucher_no), coalesce(t.expiry_date, o.expiry_date)::timestamp
+                    from (select 1) x left join trade_lines t on t.id = @line left join vouchers v on v.id = t.voucher_id
+                    left join item_openings o on o.id = @opening
+                    """, new { line = l.SourceLineId, opening = l.SourceOpeningId }, tx);
+                if (lot.Exp is DateTime e && e.Date < postingDate.Date)
+                    throw new ErpException($"Dòng {l.LineNo}: lô {lot.No} của {l.Item.Code} đã hết hạn dùng ngày {e:dd'/'MM'/'yyyy} — không bán được "
+                                           + "(xuất huỷ bằng phiếu xuất kho hoặc trả lại nhà cung cấp).");
+            }
+        }
+        return result;
+    }
+
     private static async Task<Dictionary<int, ItemInfo>> LoadAllItems(IDbConnection conn, IDbTransaction? tx, int companyId)
         => (await conn.QueryAsync<ItemInfo>("""
             select id as "Id", code as "Code", name as "Name", unit as "Unit", item_type as "ItemType",
                    inventory_account as "InventoryAccount", revenue_account as "RevenueAccount", cogs_account as "CogsAccount",
                    expense_account as "ExpenseAccount", purchase_price as "PurchasePrice", is_active as "IsActive",
-                   cost_method as "CostMethod", excise_rate as "ExciseRate"
+                   cost_method as "CostMethod", excise_rate as "ExciseRate", track_expiry as "TrackExpiry"
             from items where company_id = @companyId
             """, new { companyId }, tx)).ToDictionary(r => r.Id);
 
@@ -1322,7 +1370,7 @@ public sealed class TradeService(Db db)
             select id as "Id", code as "Code", name as "Name", unit as "Unit", item_type as "ItemType",
                    inventory_account as "InventoryAccount", revenue_account as "RevenueAccount", cogs_account as "CogsAccount",
                    expense_account as "ExpenseAccount", purchase_price as "PurchasePrice", is_active as "IsActive",
-                   cost_method as "CostMethod", excise_rate as "ExciseRate"
+                   cost_method as "CostMethod", excise_rate as "ExciseRate", track_expiry as "TrackExpiry"
             from items where company_id = @companyId and id = any(@arr)
             """, new { companyId, arr }, tx);
         var dict = rows.ToDictionary(r => r.Id);

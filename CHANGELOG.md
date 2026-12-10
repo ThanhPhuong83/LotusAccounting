@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-10 — Hạn dùng theo lô
+- Mặt hàng **theo dõi hạn dùng** (dược phẩm, thực phẩm…): nhập hàng ghi số lô + hạn dùng; khi xuất, lô hết hạn sớm nhất được gợi ý trước; hoá đơn bán
+  không xuất được lô đã hết hạn (xuất huỷ / trả lại nhà cung cấp vẫn được).
+- Báo cáo **Tồn kho theo lô, hạn dùng** và nhắc ở Việc cần làm khi có lô đã / sắp hết hạn (số ngày báo trước đặt ở Tuỳ chọn). Nhập Excel hoá đơn mua,
+  tồn đầu kỳ có cột Hạn dùng.
+
 ## 2026-12-10 — Chi phí mua trên hoá đơn mua ngoại tệ theo nguyên tệ
 - **Hoá đơn mua ngoại tệ**: từng dòng chi phí mua (cước tàu, bảo hiểm…) chọn nhập bằng VND hoặc bằng loại tiền của hoá đơn; quy đổi theo tỷ giá hoá
   đơn để tính giá nhập kho, công nợ nhà cung cấp dịch vụ theo nguyên tệ.

@@ -474,6 +474,7 @@ td.cell-done { background: var(--ok-bg) !important; }
 .nowrap { white-space: nowrap; }
 .text-ok { color: var(--ok) !important; font-weight: 500; }
 .row-overdue td { background: var(--err-bg); }
+.row-warn td { background: var(--warn-bg, #fff7e0); }
 .toolbar-flat { border: 0; padding: 0 0 10px; background: none; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
 .seg button { border: 0; background: var(--panel); padding: 5px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; color: var(--muted-strong); font: inherit; }

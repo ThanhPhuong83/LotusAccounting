@@ -21,6 +21,8 @@ export type Item = {
   cost_method?: 'average' | 'fifo' | 'specific';
   /** Thuế suất TTĐB khi bán (giá bán đã gồm TTĐB); trống = không chịu TTĐB. */
   excise_rate?: number | null;
+  /** Theo dõi hạn dùng theo lô (tính giá đích danh). */
+  track_expiry?: boolean;
 };
 export type Warehouse = { id: number; code: string; name: string; address: string | null; keeper: string | null; is_active: boolean };
 export type ItemGroup = { id: number; code: string; name: string; is_active: boolean };

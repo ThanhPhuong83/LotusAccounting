@@ -83,7 +83,10 @@ public class TradeImportTests
         Assert.Contains("cần Mã kho nhận", TradeImport.HeaderProblem(new("CK", null, [R(2, "CK", null, partner: null, price: null)])));
         Assert.Contains("không ghi đối tượng, đơn giá", TradeImport.HeaderProblem(new("CK", null, [R(2, "CK", null, price: null) with { ToWarehouseCode = "K2" }])));
         Assert.Contains("Mã kho nhận chỉ dùng", TradeImport.HeaderProblem(new("XK", null, [R(2, "XK", null, partner: null, price: null) with { ToWarehouseCode = "K2" }])));
-        Assert.Contains("Lô xuất chỉ dùng", TradeImport.HeaderProblem(new("NK", null, [R(2, "NK", null, partner: null) with { LotNo = "MH-01" }])));
+        // Phiếu nhập kho / hoá đơn mua: cột Lô = số lô nhập (hạn dùng theo lô); hàng bán trả lại không ghi lô.
+        Assert.Null(TradeImport.HeaderProblem(new("NK", null, [R(2, "NK", null, partner: null) with { LotNo = "L-01", ExpiryDate = new DateTime(2027, 1, 1) }])));
+        Assert.Contains("Lô xuất chỉ dùng", TradeImport.HeaderProblem(new("TL", null, [R(2, "TL", null) with { LotNo = "MH-01" }])));
+        Assert.Contains("Hạn dùng chỉ dùng", TradeImport.HeaderProblem(new("HD", null, [R(2, "HD", null) with { ExpiryDate = new DateTime(2027, 1, 1) }])));
         Assert.True(TradeImport.TakesLot("TM"));
         Assert.False(TradeImport.TakesLot("TL"));
     }
