@@ -170,6 +170,106 @@ export function AssetRegisterScreen() {
   );
 }
 
+// ================================================================ Sổ theo dõi TSCĐ, CCDC tại nơi sử dụng (S22-DN)
+
+type UsageDept = {
+  department: string; open_count: number; open_cost: number; increase_count: number; increase_cost: number;
+  decrease_count: number; decrease_cost: number; close_count: number; close_cost: number;
+};
+type UsageRow = {
+  department: string; asset_id: number; kind: Kind; code: string; name: string; increase: boolean; event_kind: string;
+  doc_no: string | null; doc_date: string; reason: string; quantity: number; unit_price: number; amount: number;
+};
+type UsageData = { year: number; departments: UsageDept[]; rows: UsageRow[] };
+type UsageLine = {
+  key: string; group?: boolean; name: string; kind?: Kind; inc_no?: string | null; inc_date?: string | null; inc_qty?: number | null; inc_price?: number | null;
+  inc_amount?: number | null; dec_no?: string | null; dec_date?: string | null; dec_reason?: string | null; dec_qty?: number | null; dec_amount?: number | null;
+  inc_reason?: string | null;
+};
+
+/** Sổ theo dõi TSCĐ và công cụ dụng cụ tại nơi sử dụng (S22-DN): theo bộ phận — ghi tăng (đưa vào sử dụng, nhận điều chuyển), ghi giảm (điều chuyển đi, thanh lý). */
+export function AssetUsageScreen() {
+  const [year, setYear] = useState(new Date().getFullYear());
+  const [kind, setKind] = useState<'' | Kind>('');
+  const [dept, setDept] = useState<UsageDept | null>(null);
+  const { data, loading, ranAt, run } = useReport(() => get<UsageData>('/reports/asset-usage', { year, kind: kind || undefined }));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const depts = data?.departments ?? [];
+  const lines = useMemo<UsageLine[]>(() => {
+    const out: UsageLine[] = [];
+    for (const d of depts) {
+      if (dept && d.department !== dept.department) continue;
+      const mine = (data?.rows ?? []).filter((r) => r.department === d.department);
+      out.push({ key: `g:${d.department}`, group: true, name: `Bộ phận: ${d.department}`,
+        inc_qty: d.increase_count || null, inc_amount: d.increase_cost || null, dec_qty: d.decrease_count || null, dec_amount: d.decrease_cost || null });
+      for (const r of mine)
+        out.push(r.increase
+          ? { key: `${r.asset_id}:${r.event_kind}:${r.doc_date}:i`, name: `${r.code} - ${r.name}`, kind: r.kind, inc_no: r.doc_no, inc_date: r.doc_date,
+              inc_reason: r.reason, inc_qty: r.quantity, inc_price: r.unit_price, inc_amount: r.amount }
+          : { key: `${r.asset_id}:${r.event_kind}:${r.doc_date}:d`, name: `${r.code} - ${r.name}`, kind: r.kind, dec_no: r.doc_no, dec_date: r.doc_date,
+              dec_reason: r.reason, dec_qty: r.quantity, dec_amount: r.amount });
+    }
+    return out;
+  }, [data, depts, dept]);
+  const b = (r: UsageLine) => (r.group ? 'b' : undefined);
+  const deptCols = useMemo<Column<UsageDept>[]>(() => [
+    { key: 'department', title: 'Bộ phận sử dụng', width: 200 },
+    { key: 'open_count', title: 'Đầu năm (SL)', type: 'number', width: 90, total: true },
+    { key: 'open_cost', title: 'Đầu năm (tiền)', type: 'money', width: 130, total: true },
+    { key: 'increase_count', title: 'Tăng (SL)', type: 'number', width: 80, total: true },
+    { key: 'increase_cost', title: 'Tăng (tiền)', type: 'money', width: 130, total: true },
+    { key: 'decrease_count', title: 'Giảm (SL)', type: 'number', width: 80, total: true },
+    { key: 'decrease_cost', title: 'Giảm (tiền)', type: 'money', width: 130, total: true },
+    { key: 'close_count', title: 'Cuối năm (SL)', type: 'number', width: 90, total: true },
+    { key: 'close_cost', title: 'Cuối năm (tiền)', type: 'money', width: 130, total: true },
+  ], []);
+  const cols = useMemo<Column<UsageLine>[]>(() => [
+    { key: 'inc_no', title: 'Tăng: số CT', width: 100 },
+    { key: 'inc_date', title: 'Tăng: ngày', type: 'date', width: 90 },
+    { key: 'name', title: 'Tên TSCĐ, công cụ dụng cụ', width: 280, cellClass: b },
+    { key: 'kind', title: 'Loại', width: 60, value: (r) => (r.kind === 'tool' ? 'CCDC' : r.kind ? 'TSCĐ' : '') },
+    { key: 'inc_reason', title: 'Nội dung tăng', width: 170 },
+    { key: 'inc_qty', title: 'Tăng: SL', type: 'number', width: 70, cellClass: b },
+    { key: 'inc_price', title: 'Đơn giá', type: 'money', width: 120 },
+    { key: 'inc_amount', title: 'Tăng: thành tiền', type: 'money', width: 128, cellClass: b },
+    { key: 'dec_no', title: 'Giảm: số CT', width: 100 },
+    { key: 'dec_date', title: 'Giảm: ngày', type: 'date', width: 90 },
+    { key: 'dec_reason', title: 'Lý do giảm', width: 200 },
+    { key: 'dec_qty', title: 'Giảm: SL', type: 'number', width: 70, cellClass: b },
+    { key: 'dec_amount', title: 'Giảm: thành tiền', type: 'money', width: 128, cellClass: b },
+  ], []);
+  return (
+    <div className="split">
+      <div className="toolbar report-params">
+        <label className="tb-field">Năm <input className="inp" type="number" min={1990} max={2100} style={{ width: 80 }} value={year}
+          onChange={(e) => setYear(Number(e.target.value) || new Date().getFullYear())} /></label>
+        <label className="tb-field">Loại <select className="inp" value={kind} onChange={(e) => setKind(e.target.value as '' | Kind)}>
+          <option value="">TSCĐ và CCDC</option><option value="fixed">Tài sản cố định</option><option value="tool">Công cụ dụng cụ</option>
+        </select></label>
+        <button className="btn btn-primary" onClick={() => { setDept(null); run(); }} disabled={loading}><RefreshCw size={14} /> Xem</button>
+        <span className="toolbar-sep" />
+        {ranAt && <span className="muted small">Số liệu tại lúc {ranAt.toLocaleString('vi-VN')}</span>}
+      </div>
+      <div className="report-head">
+        <h2>SỔ THEO DÕI TSCĐ VÀ CÔNG CỤ, DỤNG CỤ TẠI NƠI SỬ DỤNG</h2>
+        <div className="muted">Năm {year} · mẫu S22-DN · bộ phận theo lịch sử điều chuyển · số tiền = nguyên giá (giá trị công cụ) tại ngày phát sinh
+          {dept && <> · đang xem <b>{dept.department}</b> <button className="btn btn-sm" onClick={() => setDept(null)}>Tất cả bộ phận</button></>}</div>
+      </div>
+      <div className="split-top" style={{ flex: 2 }}>
+        <DataGrid rows={depts} columns={deptCols} rowKey={(r) => r.department} loading={loading} totalsOnTop selectedKey={dept?.department ?? null}
+          onSelect={(r) => setDept(r ?? null)} storageKey="assets/usage-depts" exportName={`Tai san theo bo phan ${year}`} emptyText="Không có tài sản dùng trong năm" />
+      </div>
+      <div className="split-bottom" style={{ flex: 3 }}>
+        <DataGrid rows={lines} columns={cols} rowKey={(r) => r.key} loading={loading} rowClass={(r) => (r.group ? 'row-group' : undefined)}
+          storageKey="assets/usage" exportName={`So theo doi TS tai noi su dung ${year}`} emptyText="Không có ghi tăng / ghi giảm trong năm" />
+      </div>
+    </div>
+  );
+}
+
 // ================================================================ Khấu hao theo bộ phận
 
 type DepRow = { asset_id: number; code: string; name: string; kind: Kind; period: string; amount: number; department: string | null; expense_account: string; job_code: string | null };

@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Sổ theo dõi tài sản tại nơi sử dụng (S22-DN)
+- Sổ mới trong phân hệ Tài sản: **Sổ theo dõi TSCĐ và công cụ dụng cụ tại nơi sử dụng (S22-DN)** theo từng bộ phận — đầu năm, ghi tăng (đưa vào sử dụng,
+  nhận điều chuyển), ghi giảm (điều chuyển đi, thanh lý), cuối năm; lọc riêng TSCĐ hoặc công cụ dụng cụ, xuất Excel.
+
 ## 2026-12-11 — Thu / chi tiền theo hợp đồng
 - Phiếu thu, phiếu chi, giấy báo có / nợ chọn được **hợp đồng**; tiền đặt cọc, ứng trước theo hợp đồng hiện ở cột **Ứng trước chưa trừ** và tính vào đã thu / trả.
 - Màn hợp đồng có nút **Thu tiền / Trả tiền** lập phiếu điền sẵn hợp đồng và số còn phải thu / trả.

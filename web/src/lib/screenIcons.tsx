@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import {
+  MapPin,
   FileSignature,
   Activity, Archive, Globe, ListChecks, FileCode2, BadgePercent, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
   UserCheck, Calculator, CircleDollarSign, ClipboardCheck, ClipboardList, Coins, Factory, FileChartColumn, FileCheck2, FileClock, FileInput, FileOutput,
@@ -167,6 +168,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'assets/counts': (s) => <ClipboardCheck size={s} />,
   'assets/movement': (s) => <ArrowLeftRight size={s} />,
   'assets/register': (s) => <BookOpen size={s} />,
+  'assets/usage': (s) => <MapPin size={s} />,
   'assets/by-department': (s) => <Building2 size={s} />,
   'assets/fixed': (s) => <Building2 size={s} />,
   'assets/tools': (s) => <Wrench size={s} />,

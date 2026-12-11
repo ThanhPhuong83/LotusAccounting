@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Sổ theo dõi TSCĐ và CCDC tại nơi sử dụng (S22-DN)
+- `Domain/AssetUsage.cs`: bộ phận của tài sản tại một ngày theo lịch sử điều chuyển (trước lần đầu = bộ phận cũ của lần đó); các lần ghi tăng (đưa vào
+  sử dụng, nhận điều chuyển) / ghi giảm (điều chuyển đi, ghi giảm) trong năm. Điều chuyển cùng bộ phận bỏ qua.
+- `GET /reports/asset-usage?year&kind=fixed|tool`: theo bộ phận — đầu năm / tăng / giảm / cuối năm (số lượng, nguyên giá tại ngày phát sinh, có đánh giá
+  lại); dòng chi tiết: số / ngày chứng từ ghi tăng (TS) / ghi giảm (GG, lý do = diễn giải), điều chuyển (nhận từ / chuyển sang + lý do). Không đổi CSDL.
+- Web: Tài sản › Báo cáo › Sổ theo dõi TSCĐ, CCDC tại nơi sử dụng (S22-DN) — bảng bộ phận ở trên, chọn bộ phận xem chi tiết ở dưới; lọc TSCĐ / CCDC.
+- Kiểm thử: `dotnet test` 628/628 (`AssetUsageTests` mới); `npx tsc -b`; live `tests/live/t148.py` mới — đạt; `ui/erp-148-shot.js` — đạt; hồi quy t142,
+  t033, t118.
+
 ## 2026-12-11 — Claude — Phiếu thu / chi theo hợp đồng (tiền ứng trước, đặt cọc)
 - `VoucherInput.ContractId`: phiếu thu / chi tiền mặt, giấy báo có / nợ (PT / PC / BC / BN) gắn hợp đồng bán hoặc mua của cùng đối tượng
   (`EnsureLinkAsync(anyKind)`); loại khác (PK…) bị chặn. Không đổi CSDL (cột `vouchers.contract_id` có từ 109).

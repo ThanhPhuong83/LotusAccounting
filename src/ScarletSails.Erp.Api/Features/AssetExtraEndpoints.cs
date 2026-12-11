@@ -16,6 +16,8 @@ public static class AssetExtraEndpoints
 {
     private sealed record Asset(int Id, string Kind, string Code, string Name, string? Category, string? Department, string AssetAccount,
         decimal OriginalCost, DateTime StartDate, int Months, decimal AccumulatedOpening, DateTime? DisposalDate);
+    private sealed record UsageAsset(int Id, string Kind, string Code, string Name, string? Department, decimal OriginalCost, DateTime StartDate,
+        decimal AccumulatedOpening, DateTime? DisposalDate, string? IncNo, DateTime? IncDate, string? DisNo, DateTime? DisDate, string? DisReason);
     private sealed record Reval(int AssetId, DateTime Month, decimal OldCost, decimal NewCost, decimal BookAccumulated, decimal NewAccumulated);
     private sealed record Dep(int AssetId, DateTime Period, decimal Amount);
     private sealed record RegRow(int Id, string Code, string Name, string Category, string? Department, string AssetAccount, decimal OriginalCost,
@@ -143,6 +145,88 @@ public static class AssetExtraEndpoints
                     disposal_reason = disposedInYear ? a.DisReason : null,
                 };
             }));
+        }).RequirePerm(Perm.ReportView);
+
+        // Sổ theo dõi TSCĐ và công cụ dụng cụ tại nơi sử dụng (S22-DN) của một năm: theo bộ phận — đầu năm, ghi tăng (đưa vào sử dụng, nhận điều chuyển),
+        // ghi giảm (điều chuyển đi, ghi giảm / thanh lý), cuối năm; số tiền = nguyên giá (giá trị công cụ) tại ngày phát sinh, số lượng 1 mỗi tài sản.
+        r.MapGet("/asset-usage", async (HttpContext ctx, Db db, int? year, string? kind) =>
+        {
+            var y = year ?? DateTime.Today.Year;
+            if (y is < 1990 or > 2100) throw new ErpException("Năm không hợp lệ.");
+            var k = kind is "fixed" or "tool" ? kind : null;
+            var from = new DateTime(y, 1, 1);
+            var to = new DateTime(y, 12, 31);
+            await using var conn = await db.OpenAsync();
+            var assets = (await conn.QueryAsync<UsageAsset>("""
+                select f.id as "Id", f.kind as "Kind", f.code as "Code", f.name as "Name", f.department as "Department", f.original_cost as "OriginalCost",
+                       f.start_date::timestamp as "StartDate", f.accumulated_opening as "AccumulatedOpening", f.disposal_date::timestamp as "DisposalDate",
+                       iv.voucher_no as "IncNo", iv.voucher_date::timestamp as "IncDate", dv.voucher_no as "DisNo", dv.voucher_date::timestamp as "DisDate",
+                       dv.description as "DisReason"
+                from fixed_assets f left join vouchers iv on iv.id = f.increase_voucher_id left join vouchers dv on dv.id = f.disposal_voucher_id
+                where f.company_id = @companyId and (@k::text is null or f.kind = @k) and f.start_date <= @to::date
+                  and (f.disposal_date is null or f.disposal_date >= @from::date)
+                order by f.code
+                """, new { companyId = ctx.CompanyId(), k, from, to })).ToList();
+            var ids = assets.Select(a => a.Id).ToArray();
+            var transfers = (await conn.QueryAsync<(int AssetId, DateTime Date, string? From, string? To, string? Reason)>("""
+                select asset_id, transfer_date::timestamp, old_department, new_department, reason from asset_transfers where asset_id = any(@ids)
+                order by transfer_date, id
+                """, new { ids })).ToLookup(x => x.AssetId, x => new UsageTransfer(x.Date, x.From, x.To, x.Reason));
+            var revals = (await conn.QueryAsync<Reval>("""
+                select asset_id as "AssetId", month::timestamp as "Month", old_cost as "OldCost", new_cost as "NewCost",
+                       book_accumulated as "BookAccumulated", new_accumulated as "NewAccumulated"
+                from asset_revaluations where asset_id = any(@ids) order by month
+                """, new { ids })).ToLookup(x => x.AssetId);
+            var noDeps = Array.Empty<Dep>().ToLookup(x => x.AssetId);
+            decimal CostAt(UsageAsset a, DateTime d) => ValueAt(a.Id, a.StartDate, a.OriginalCost, a.AccumulatedOpening, a.DisposalDate, revals, noDeps,
+                d < a.StartDate ? a.StartDate : d, ignoreDisposal: true).Cost;
+            const string None = "(Chưa ghi bộ phận)";
+            var rows = new List<object>();
+            var sums = new Dictionary<string, decimal[]>();   // [đầu năm SL, tiền, tăng SL, tiền, giảm SL, tiền, cuối năm SL, tiền]
+            decimal[] Sum(string? dept) => sums.TryGetValue(dept ?? None, out var v) ? v : sums[dept ?? None] = new decimal[8];
+            foreach (var a in assets)
+            {
+                var tr = transfers[a.Id].ToList();
+                var inUseAtStart = a.StartDate < from && (a.DisposalDate is null || a.DisposalDate >= from);
+                if (inUseAtStart)
+                {
+                    var s0 = Sum(AssetUsage.DepartmentAt(a.Department, tr, from.AddDays(-1)));
+                    s0[0]++; s0[1] += CostAt(a, from.AddDays(-1));
+                }
+                if (a.DisposalDate is null || a.DisposalDate > to)
+                {
+                    var s1 = Sum(AssetUsage.DepartmentAt(a.Department, tr, to));
+                    s1[6]++; s1[7] += CostAt(a, to);
+                }
+                foreach (var e in AssetUsage.Events(a.StartDate, a.DisposalDate, a.Department, tr, from, to))
+                {
+                    var cost = CostAt(a, e.Date);
+                    var sm = Sum(e.Department);
+                    if (e.Increase) { sm[2]++; sm[3] += cost; } else { sm[4]++; sm[5] += cost; }
+                    var (no, date, reason) = e.Kind switch
+                    {
+                        "start" => (a.IncNo, a.IncDate ?? a.StartDate, "Đưa vào sử dụng"),
+                        "disposal" => (a.DisNo, a.DisDate ?? a.DisposalDate!.Value, a.DisReason ?? "Ghi giảm"),
+                        "transfer_in" => ((string?)null, e.Date, $"Nhận điều chuyển từ {e.Other ?? None}" + (string.IsNullOrWhiteSpace(e.Reason) ? "" : $" — {e.Reason}")),
+                        _ => ((string?)null, e.Date, $"Điều chuyển sang {e.Other ?? None}" + (string.IsNullOrWhiteSpace(e.Reason) ? "" : $" — {e.Reason}")),
+                    };
+                    rows.Add(new
+                    {
+                        department = e.Department ?? None, asset_id = a.Id, kind = a.Kind, code = a.Code, name = a.Name, increase = e.Increase, event_kind = e.Kind,
+                        doc_no = no, doc_date = date, reason, quantity = 1, unit_price = cost, amount = cost,
+                    });
+                }
+            }
+            return Results.Ok(new
+            {
+                year = y,
+                departments = sums.OrderBy(x => x.Key == None ? 1 : 0).ThenBy(x => x.Key, StringComparer.CurrentCulture).Select(x => new
+                {
+                    department = x.Key, open_count = x.Value[0], open_cost = x.Value[1], increase_count = x.Value[2], increase_cost = x.Value[3],
+                    decrease_count = x.Value[4], decrease_cost = x.Value[5], close_count = x.Value[6], close_cost = x.Value[7],
+                }),
+                rows,
+            });
         }).RequirePerm(Perm.ReportView);
 
         // Thẻ tài sản cố định (S23-DN) — PDF.

@@ -119,7 +119,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Khấu hao, phân bổ', hint: 'Hằng tháng', nodes: ['assets/period-end'] },
       { title: 'Kiểm kê', nodes: ['assets/counts'] },
     ],
-    reports: ['assets/register', 'assets/schedule', 'assets/movement', 'assets/by-department'],
+    reports: ['assets/register', 'assets/usage', 'assets/schedule', 'assets/movement', 'assets/by-department'],
   },
   tax: {
     intro: 'Bảng kê hoá đơn bán ra / mua vào → đối chiếu với sổ cái → khấu trừ thuế cuối kỳ → lập tờ khai → nộp thuế.',
