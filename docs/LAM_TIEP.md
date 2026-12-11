@@ -98,9 +98,9 @@ Lưu ý:
   nhận JSON thường. Kết xuất `/export/*` đọc thân bằng `ExportBody` (không gắn kiểu tự động) — thêm trường mới vào yêu cầu kết xuất thì sửa `ExportBody.Parse`.
 - Trợ lý AI chưa thử với khoá Claude thật (máy dev không có khoá); trước đây thử bằng máy giả lập Messages API cổng 5199 (script giả lập không còn).
 
-## 5. Trạng thái (10/12/2026)
+## 5. Trạng thái (11/12/2026, cuối ngày)
 
-- Nhánh `erp-dot1-4`, commit cuối: lãi nội bộ với công ty liên kết (xem `git log -1`). Test 601.
+- Nhánh `erp-dot1-4`, commit cuối: dịch vụ sau bán 146 (xem `git log -1`), chưa push. `dotnet test` 799/799. Kịch bản live mới nhất t189.
   Migration đã có tới **146** (kế tiếp 147).
 - Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác
   (nhập khẩu, TTĐB / xuất khẩu, tài nguyên, tách hạn quyết toán TNDN); khế ước lãi quá hạn + ngoại tệ; báo cáo quản trị tự thiết kế;
@@ -108,6 +108,14 @@ Lưu ý:
 
 ## 6. Việc tiếp theo
 
+000. **Làm tiếp từ 12/12/2026** (người dùng: "lưu lại mai làm tiếp"). Ngày 11/12 đã xong theo đề xuất đối chiếu SAP (TODO_AI.md ERP-SAP-GAPS):
+   đơn vị quy đổi 140, phiếu giao hàng 141, đề nghị mua → báo giá NCC → đơn mua 142, doanh thu chưa thực hiện 143, lãi lỗ theo mã thống kê (báo cáo),
+   rồi theo yêu cầu từng mục: serial + bảo hành 144, hoa hồng 145, dịch vụ sau bán 146.
+   - Còn trong nhóm "chỉ làm khi người dùng yêu cầu": **MRP** (hoạch định nhu cầu vật tư), **vị trí kho** (ngăn / kệ). Hỏi người dùng muốn làm mục nào.
+   - Các phần "còn có thể" của từng mục trên ghi trong TODO_AI.md (ERP-SAP-GAPS).
+   - Email / hotline hỗ trợ: footer đang hiện 0985 72.36.72, support@canhbuomdo.com — có vẻ người dùng đã tự đặt ở Hệ thống › Thông tin hỗ trợ (khác mặc định
+     1900 6868). Không ghi đè; t181 lưu rồi khôi phục giá trị đang có.
+   - API (5190) và web dev (5180) có thể đang chạy từ phiên trước; nếu không: xem mục 2 để khởi động.
 00. **11/12/2026**: đã làm sơ đồ quy trình đầu mỗi phân hệ (ảnh: `tests/live/ui/erp-132-shot.js`, chỉ đọc đơn vị 1). Phiên này KHÔNG mở được phần mềm
    tham khảo (không cài trên máy, không có công cụ điều khiển màn hình / trình duyệt) — muốn xem thật cần chạy trong Claude Desktop có Computer use /
    Claude in Chrome, hoặc chụp ảnh bỏ vào `D:\Aplication\ERP`. Chờ người dùng duyệt: phê duyệt nhiều cấp, mã thống kê, đánh lại số chứng từ (TODO_AI.md ERP-GAPS-3).
