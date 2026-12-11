@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-11 — Mã thống kê trên đơn hàng, báo giá
+- Báo giá, đơn đặt hàng, đơn mua hàng có cột Mã thống kê từng dòng; lập đơn từ báo giá, lập hoá đơn từ đơn tự mang mã sang.
+
 ## 2026-12-11 — Hợp nhất: lãi chưa thực hiện với công ty liên kết
 - Bán hàng / tài sản cho công ty liên kết: phần lãi chưa thực hiện loại trước thuế và ghi tài sản thuế thu nhập hoãn lại (B01 chỉ tiêu 262, B02 chỉ tiêu 52).
 - Công ty liên kết bán cho nhóm: chỉ loại phần lãi sau thuế (thuế đã nộp ở công ty liên kết).

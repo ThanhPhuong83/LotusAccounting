@@ -35,6 +35,8 @@ type Line = {
   vat_rate: number | null; vat_amount?: number; invoiced_qty?: number;
   /** Đơn bán / báo giá: chương trình khuyến mại của dòng (chiết khấu / hàng tặng giá 0). */
   promotion_id?: number | null; promotion_code?: string | null;
+  /** Mã thống kê của dòng — chuyển sang hoá đơn / đơn lập từ báo giá. */
+  stat_code_id?: number | null; stat_code_code?: string | null;
   /** Chỉ trên form: giá lấy từ bảng giá. */
   auto_price?: boolean; price_list_code?: string | null;
 };
@@ -129,7 +131,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
         lines: remaining.map((l) => ({
           item_id: l.item_id, quantity: Number(l.quantity) - Number(l.invoiced_qty ?? 0), unit_price: Number(l.unit_price),
           discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
-          vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), description: l.description, order_line_id: l.id ?? null,
+          vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), description: l.description, order_line_id: l.id ?? null, stat_code_id: l.stat_code_id ?? null,
           ...(sale ? { promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null } : {}),
         })),
       };
@@ -152,6 +154,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
           item_id: l.item_id, description: l.description, quantity: Number(l.quantity), unit_price: Number(l.unit_price),
           discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
           vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), auto_price: false, promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null,
+          stat_code_id: l.stat_code_id ?? null,
         })),
       };
       drillTo('sales/orders', { prefill });
@@ -358,6 +361,12 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
   const total = calc.reduce((s, c) => s + c.total, 0);
   const fm = (v: number) => fmtMoney(v, decimals);
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  const [statCodes, setStatCodes] = useState<{ id: number; code: string; name: string; is_active: boolean }[]>([]);
+  useEffect(() => {
+    get<typeof statCodes>('/stat-codes').then(setStatCodes, () => setStatCodes([]));
+  }, []);
+  const statOpts = useMemo<ComboOption[]>(() => statCodes.filter((e) => e.is_active).map((e) => ({ value: String(e.id), code: e.code, label: e.name })), [statCodes]);
+  const showStat = statOpts.length > 0 || lines.some((l) => !!l.stat_code_id);
 
   /** Hỏi bảng giá cho các dòng chưa sửa tay đơn giá. */
   async function applyPrices(target: Line[], only?: number[], h = head) {
@@ -408,7 +417,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
       lines: clean.map((l) => ({
         item_id: l.item_id, description: l.description || null, quantity: l.quantity ?? 0, unit_price: l.unit_price ?? 0,
         discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount, vat_rate: l.vat_rate,
-        promotion_id: sale ? l.promotion_id ?? null : null,
+        promotion_id: sale ? l.promotion_id ?? null : null, stat_code_id: l.stat_code_id ?? null,
       })),
     };
     setBusy(true);
@@ -433,7 +442,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
     <Dialog
       title={`${id === null ? 'Thêm' : 'Sửa'} ${quote ? 'báo giá' : sale ? 'đơn đặt hàng' : 'đơn mua hàng'}${prefill?.source_order_no ? ` — từ báo giá ${prefill.source_order_no}` : ''}`}
       onClose={onClose}
-      width="min(1100px, 96vw)"
+      width={showStat ? "min(1240px, 96vw)" : "min(1100px, 96vw)"}
       bodyClass="voucher-body"
       footer={
         <>
@@ -513,6 +522,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
               <th style={{ width: 70 }} className="num">CK %</th>
               <th style={{ width: 84 }}>Thuế</th>
               <th style={{ width: 110 }} className="num">Tiền thuế</th>
+              {showStat && <th style={{ width: 130 }}>Mã thống kê</th>}
               <th>Ghi chú</th>
               <th style={{ width: 32 }} />
             </tr>
@@ -551,6 +561,9 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
                   <td><MoneyInput value={l.discount_rate} decimals={2} disabled={locked} onChange={(v) => setLine(i, { discount_rate: v })} /></td>
                   <td><Combo value={l.vat_rate === null ? null : String(l.vat_rate)} options={VAT_OPTS} allowClear placeholder="KCT" disabled={locked} onChange={(v) => setLine(i, { vat_rate: v === null ? null : Number(v) })} dropdownWidth={140} /></td>
                   <td className="num cell-calc">{fm(calc[i].vat)}</td>
+                  {showStat && (
+                    <td><Combo value={l.stat_code_id ? String(l.stat_code_id) : null} options={statOpts} onChange={(v) => setLine(i, { stat_code_id: v ? Number(v) : null })} allowClear dropdownWidth={360} showValue /></td>
+                  )}
                   <td><input className="inp" value={l.description ?? ''} disabled={locked} onChange={(e) => setLine(i, { description: e.target.value })} /></td>
                   <td>
                     <button className="icon-btn" title="Xoá dòng" disabled={locked || lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}><Trash2 size={15} /></button>
@@ -577,7 +590,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
               <td />
               <td />
               <td className="num"><b>{fm(calc.reduce((s, c) => s + c.vat, 0))}</b></td>
-              <td colSpan={2} className="muted">Tổng: <b>{fm(total)}</b>{isForeign && ` ${head.currency} ≈ ${fmtMoney(Math.round(total * (head.exchange_rate ?? 0)))} VND`}{head.delivery_date && ` · giao ${fmtDate(head.delivery_date)}`}</td>
+              <td colSpan={showStat ? 3 : 2} className="muted">Tổng: <b>{fm(total)}</b>{isForeign && ` ${head.currency} ≈ ${fmtMoney(Math.round(total * (head.exchange_rate ?? 0)))} VND`}{head.delivery_date && ` · giao ${fmtDate(head.delivery_date)}`}</td>
             </tr>
           </tfoot>
         </table>

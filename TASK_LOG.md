@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Mã thống kê trên đơn đặt hàng / báo giá / đơn mua (105)
+- 105: `order_lines.stat_code_id`. `OrderLineInput.StatCodeId`; lưu đơn kiểm mã thuộc đơn vị, ghi mã từng dòng; đơn đã lập hoá đơn (dòng khoá) vẫn đổi
+  được mã; chi tiết đơn trả `stat_code_id` / `stat_code_code`.
+- Web: form báo giá / đơn bán / đơn mua có cột Mã thống kê (khi đơn vị có mã; hộp thoại rộng hơn); lập đơn từ báo giá và lập hoá đơn từ đơn chép mã của dòng.
+- Kiểm thử: `dotnet test` 602/602; `npx tsc -b`; live `tests/live/t140.py` mới — đạt; `ui/erp-140-shot.js` — đạt; hồi quy t009, t024, t029, t030,
+  t037, t047, t053, t099, t114, t126, t137.
+
 ## 2026-12-11 — Claude — Lãi chưa thực hiện với công ty liên kết: thuế hoãn lại, TSCĐ (người dùng duyệt đề xuất)
 - `Consolidation.AssociateProfit(Upstream, Profit, Rate)` + `AssociateShare`: chiều xuôi (nhóm bán cho công ty liên kết) loại phần sở hữu × lãi trước thuế,
   tài sản thuế hoãn lại = phần đó × thuế suất đơn vị bán; chiều ngược (công ty liên kết bán cho nhóm) loại phần sở hữu × lãi × (1 − thuế suất công ty liên
