@@ -150,6 +150,8 @@ public sealed class EInvoiceService(Db db)
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         var live = await Current(conn, tx, voucherId);
+        if (live is null && await conn.ExecuteScalarAsync<bool>("select invoice_external from vouchers where id = @voucherId", new { voucherId }, tx))
+            throw new ErpException("Hoá đơn này đã xuất ngoài phần mềm (nhập từ tệp XML hoá đơn điện tử) — không phát hành lại.", 409);
         long id;
         if (live is { } l)
         {
@@ -472,7 +474,10 @@ public static class EInvoiceEndpoints
                 select v.id as voucher_id, v.voucher_no, v.voucher_date::timestamp as voucher_date, v.status as voucher_status,
                        coalesce(v.partner_name, p.name) as customer, p.tax_code as customer_tax_code,
                        v.total_goods - v.total_discount + v.total_vat as total_payment,
-                       e.id, coalesce(e.status, 'none') as status, e.template_code, e.serial, e.invoice_no, e.issue_date::timestamp as issue_date,
+                       e.id, case when e.id is null and v.invoice_external then 'external' else coalesce(e.status, 'none') end as status,
+                       e.template_code, coalesce(e.serial, case when v.invoice_external then v.invoice_series end) as serial,
+                       coalesce(e.invoice_no, case when v.invoice_external and v.invoice_no ~ '^[0-9]{1,9}$' then v.invoice_no::int end) as invoice_no,
+                       coalesce(e.issue_date, case when v.invoice_external then v.invoice_date end)::timestamp as issue_date,
                        e.lookup_code, e.tax_auth_code, e.provider, e.environment, e.error, e.cancel_reason, e.updated_at,
                        v.voucher_type, v.partner_id, e.kind, e.related_id, e.emailed_at,
                        case when r.id is not null then r.template_code || r.serial || ' số ' || lpad(r.invoice_no::text, 8, '0') end as related_label,
@@ -483,7 +488,7 @@ public static class EInvoiceEndpoints
                                    order by (x.status in ('cancelled','replaced')), (x.kind = 'replace' and x.status in ('draft','error')), x.id desc limit 1) e on true
                 left join einvoices r on r.id = e.related_id
                 where v.company_id = @companyId and v.voucher_type in ('HD', 'TL') and v.voucher_date between @from and @to
-                  and (@status::text is null or coalesce(e.status, 'none') = @status)
+                  and (@status::text is null or (case when e.id is null and v.invoice_external then 'external' else coalesce(e.status, 'none') end) = @status)
                 order by v.voucher_date, v.voucher_no
                 """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date, status = Blank(status) }));
         }).RequirePerm(Perm.VoucherView);

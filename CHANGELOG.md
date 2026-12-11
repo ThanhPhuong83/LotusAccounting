@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Nhập hoá đơn bán từ XML
+- **Bán hàng › Nhập hoá đơn bán từ tệp XML**: hoá đơn điện tử đơn vị đã xuất trên cổng nhà cung cấp hoá đơn (không qua phần mềm) tự thành hoá đơn bán — khách hàng
+  theo mã số thuế (tự tạo nếu chưa có) hoặc khách lẻ, mặt hàng ghép theo mã / tên / lần trước, xuất kho và giá vốn như lập tay; chặn nhập trùng.
+- Màn Hoá đơn điện tử hiện các hoá đơn này là **Xuất ngoài phần mềm** và không cho phát hành lại.
+
 ## 2026-12-11 — Tính giá bán
 - **Bán hàng › Tính giá bán**: tính giá bán hàng loạt từ giá vốn bình quân, giá mua gần nhất hoặc giá mua khai báo cộng tỷ lệ lãi (trên giá vốn / trên giá bán) hoặc
   số tiền, làm tròn lên; xem trước chênh lệch và tỷ suất lãi, sửa từng giá, rồi cập nhật vào giá bán mặt hàng hoặc một bảng giá bán.

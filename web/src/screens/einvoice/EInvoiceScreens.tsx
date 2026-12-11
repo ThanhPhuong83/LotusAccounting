@@ -17,9 +17,13 @@ export const EINV_STATUS: Record<string, { label: string; cls: string }> = {
   error: { label: 'Lỗi', cls: 'badge-err' },
   cancelled: { label: 'Đã huỷ', cls: 'badge-err' },
   replaced: { label: 'Đã bị thay thế', cls: 'badge-err' },
+  external: { label: 'Xuất ngoài phần mềm', cls: 'badge-ok' },
 };
 const KIND_LABEL: Record<string, string> = { original: 'Gốc', replace: 'Thay thế', adjust: 'Điều chỉnh' };
-const LIVE = ['sent', 'issued', 'accepted'];
+/** Đã có hoá đơn hiệu lực (gồm hoá đơn xuất ngoài phần mềm, nhập từ XML) — không lập / phát hành lại. */
+const LIVE = ['sent', 'issued', 'accepted', 'external'];
+/** Hoá đơn điện tử do phần mềm phát hành (huỷ, thay thế, cập nhật trạng thái, gửi email). */
+const OWN = ['sent', 'issued', 'accepted'];
 
 type Row = {
   voucher_id: number; voucher_no: string; voucher_date: string; voucher_status: string; customer: string | null; customer_tax_code: string | null;
@@ -154,29 +158,29 @@ export function EInvoiceScreen() {
   ], []);
 
   const posted = sel?.voucher_status === 'posted';
-  const live = !!sel && LIVE.includes(sel.status);
+  const live = !!sel && OWN.includes(sel.status);
   const draft = !!sel && (sel.status === 'draft' || sel.status === 'error');
 
   const menu = (r: Row): MenuItem[] => [
     { label: 'Lập / cập nhật XML', icon: <FileCode2 size={14} />, onClick: () => prepare(r), disabled: !canIssue || r.voucher_status !== 'posted' || LIVE.includes(r.status) || (r.voucher_type === 'TL' && r.status === 'none') },
     { label: 'Phát hành', icon: <Send size={14} />, onClick: () => issue(r), disabled: !canIssue || r.voucher_status !== 'posted' || LIVE.includes(r.status) || (r.voucher_type === 'TL' && r.status === 'none') },
-    { label: 'Cập nhật trạng thái', icon: <RefreshCw size={14} />, onClick: () => refresh(r), disabled: !canIssue || !LIVE.includes(r.status) },
+    { label: 'Cập nhật trạng thái', icon: <RefreshCw size={14} />, onClick: () => refresh(r), disabled: !canIssue || !OWN.includes(r.status) },
     'sep',
     { label: 'Xem chi tiết', icon: <Eye size={14} />, onClick: () => r.id && setDetail(r.id), disabled: !r.id },
     { label: 'Tải bản thể hiện PDF', icon: <FileText size={14} />, onClick: () => pdf(r), disabled: !r.id },
     { label: 'Tải tệp XML', icon: <FileCode2 size={14} />, onClick: () => xml(r), disabled: !r.id },
     { label: 'Mở chứng từ', onClick: () => drillTo('sales/invoices', { select: r.voucher_id }) },
     'sep',
-    LIVE.includes(r.status)
+    OWN.includes(r.status)
       ? { label: 'Huỷ hoá đơn…', icon: <Ban size={14} />, onClick: () => setCancel(r), disabled: !canIssue || !!r.pending_replace_id || r.kind === 'replace', danger: true }
       : { label: 'Bỏ bản nháp', icon: <Ban size={14} />, onClick: () => removeDraft(r), disabled: !canIssue || !(r.status === 'draft' || r.status === 'error'), danger: true },
     'sep',
     r.pending_replace_id
       ? { label: 'Phát hành hoá đơn thay thế', icon: <Replace size={14} />, onClick: () => setIssuing({ row: r, replace: true }), disabled: !canIssue }
-      : { label: 'Lập hoá đơn thay thế', icon: <Replace size={14} />, onClick: () => makeReplace(r), disabled: !canIssue || !LIVE.includes(r.status) || r.kind === 'adjust' },
+      : { label: 'Lập hoá đơn thay thế', icon: <Replace size={14} />, onClick: () => makeReplace(r), disabled: !canIssue || !OWN.includes(r.status) || r.kind === 'adjust' },
     { label: 'Bỏ bản thay thế', icon: <Ban size={14} />, onClick: () => dropReplace(r), disabled: !canIssue || !r.pending_replace_id },
     { label: 'Lập hoá đơn điều chỉnh…', icon: <SlidersHorizontal size={14} />, onClick: () => setAdjusting(r), disabled: !canIssue || r.voucher_status !== 'posted' || r.status !== 'none' },
-    { label: 'Gửi email người mua…', icon: <Mail size={14} />, onClick: () => email(r), disabled: !canIssue || !LIVE.includes(r.status) },
+    { label: 'Gửi email người mua…', icon: <Mail size={14} />, onClick: () => email(r), disabled: !canIssue || !OWN.includes(r.status) },
   ];
 
   const prov = settings ? providers.find((p) => p.code === settings.provider) : undefined;

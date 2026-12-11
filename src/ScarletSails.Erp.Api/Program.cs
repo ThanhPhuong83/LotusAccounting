@@ -161,6 +161,7 @@ InvoiceReceiptEndpoints.Map(api);
 TradeDashboardEndpoints.Map(api);
 InputInvoiceEndpoints.Map(api);
 SalePricingEndpoints.Map(api);
+SalesXmlEndpoints.Map(api);
 ContractEndpoints.Map(api);
 CostBookEndpoints.Map(api);
 ProductionOrderEndpoints.Map(api);

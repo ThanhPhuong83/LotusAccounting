@@ -45,6 +45,7 @@ import { InvoiceReceiptScreen } from './trade/InvoiceReceiptScreen';
 import { PurchaseDashboard, SalesDashboard } from './trade/TradeDashboard';
 import { InputInvoiceScreen } from './trade/InputInvoiceScreen';
 import { SalePricingScreen } from './trade/SalePricingScreen';
+import { SalesXmlScreen } from './trade/SalesXmlScreen';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
@@ -239,6 +240,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/returns', title: 'Hàng bán bị trả lại', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'tl tra lai 5212', render: () => <TradeScreen type="TL" /> },
   { key: 'sales/allowances', title: 'Giảm giá hàng bán', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'giam gia hang ban chiet khau sau ban hoa don dieu chinh giam 5213', render: () => <TradeScreen type="TL" allowance /> },
   { key: 'sales/collect', title: 'Thu nợ khách hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'thu no thu tien khach hang theo hoa don 131', render: () => <CashFromInvoicesScreen kind="receipt" /> },
+  { key: 'sales/xml-import', title: 'Nhập hoá đơn bán từ tệp XML', module: 'sales', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'xml hoa don dien tu da xuat ngoai phan mem tu dong hach toan hoa don ban', render: () => <SalesXmlScreen /> },
   { key: 'sales/excel-import', title: 'Nhập hoá đơn bán, mua, phiếu kho từ Excel', module: 'sales', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'nhap excel hang loat hoa don ban hang mua hang phieu nhap xuat kho tra lai ngoai te usd chuyen kho', render: () => <TradeImportScreen /> },
   { key: 'sales/einvoices', title: 'Hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt phat hanh xml huy ma cqt tra cuu', render: () => <EInvoiceScreen /> },
   { key: 'sales/einvoice-settings', title: 'Cấu hình hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'sys.admin', keywords: 'hddt ky hieu mau so nha cung cap', render: () => <EInvoiceSettingsScreen /> },

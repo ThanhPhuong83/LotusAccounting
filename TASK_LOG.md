@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Nhập hoá đơn bán từ tệp XML (120)
+- 120: `vouchers.invoice_external` — hoá đơn bán đã xuất ngoài phần mềm.
+- `SalesXmlEndpoints`: `POST /sales-xml/parse` (nhiều tệp; chỉ hoá đơn MST người bán = MST đơn vị — chưa khai MST thì 400; khách theo MST người mua; ghép dòng: nhớ lần
+  trước (`purchase_xml_maps`, khoá "S:"+MST đơn vị) → mã hàng → tên hàng; trùng ký hiệu + số với hoá đơn bán), `POST /sales-xml/create` (khách theo MST, chưa có thì tạo
+  mã = MST; không MST → khách lẻ bắt buộc; hàng hoá phải là mặt hàng có sẵn, dịch vụ tạo mới được; kho / 131 hoặc 1111; lập HD theo số / ngày hoá đơn, đánh dấu
+  `invoice_external`, nhớ ghép, cảnh báo lệch tổng).
+- Hoá đơn điện tử: chứng từ `invoice_external` chưa có bản phần mềm lập → trạng thái **external** "Xuất ngoài phần mềm" (ký hiệu / số / ngày theo chứng từ); lập XML /
+  phát hành bị chặn (409); thao tác huỷ / thay thế / email chỉ cho hoá đơn phần mềm phát hành.
+- Web **Bán hàng › Nhập hoá đơn bán từ tệp XML** (kho xuất, thu tiền, khách lẻ, ghi sổ ngay, thẻ từng hoá đơn, ghép mặt hàng / tạo dịch vụ, Lập tất cả).
+- Kiểm thử: `dotnet test` 683/683; `npx tsc -b`; t164 (mới) — đạt; `ui/erp-164-shot.js` — đạt, đã xem ảnh; hồi quy t010, t056, t161, t009, t024 (t015 cần máy nhận
+  thư `tests/live/smtp` cổng 2525 + `ERP_TEST_SMTP_PW` — môi trường; đã dọn phần nó để lại ở đơn vị 1).
+
 ## 2026-12-11 — Claude — Tính giá bán
 - `SalePricingEndpoints`: `POST /sale-pricing/preview` (giá gốc: bình quân tồn kho gồm tồn đầu kỳ / giá nhập lần mua gần nhất gồm chi phí mua / giá mua khai báo —
   dịch vụ chỉ theo khai báo; cách tính `SalePricing.Price`: % lãi trên giá vốn, % lãi trên giá bán, cộng tiền; làm tròn lên bội số; lọc nhóm hàng, tìm; giá hiện tại

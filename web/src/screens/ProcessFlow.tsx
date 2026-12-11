@@ -73,7 +73,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     stages: [
       { title: 'Báo giá', nodes: ['sales/quotes'] },
       { title: 'Hợp đồng, đơn đặt hàng', hint: 'Kiểm tra hạn mức nợ, tồn kho', nodes: ['sales/contracts', 'sales/orders'] },
-      { title: 'Hoá đơn bán', hint: 'Xuất kho, hoá đơn điện tử', nodes: ['sales/invoices', 'sales/einvoices'] },
+      { title: 'Hoá đơn bán', hint: 'Xuất kho, hoá đơn điện tử; hoá đơn xuất ngoài phần mềm → nhập từ XML', nodes: ['sales/invoices', 'sales/einvoices', 'sales/xml-import'] },
       { title: 'Trả lại, giảm giá', nodes: ['sales/returns', 'sales/allowances'] },
       { title: 'Thu tiền', nodes: ['sales/collect', 'ar/settlements'] },
     ],
