@@ -24,6 +24,8 @@
   đã duyệt ở thanh duyệt. Lưu chứng từ có ghi sổ đi qua `SaveWithAutoSubmitAsync` (bắt ER001 + HINT quy trình) — thêm đường lưu mới có ghi sổ thì dùng nó.
   Lập chứng từ trong giao dịch khác (mẫu định kỳ…) phải tự xử lý: cần duyệt → lập nháp, đừng để trigger hỏng commit. Tự qua cấp chỉ khi người gửi là
   người duyệt trực tiếp (không theo uỷ quyền).
+- (117) Hoá đơn mua `invoice_later`: thuế GTGT không nằm trên MH mà ở chứng từ NH của lần nhận (`invoice_receipts`); báo cáo thuế đọc MH phải bỏ
+  `invoice_later` (bảng kê, 01/TNDN). MH đã nhận (invoice_receipt_id) bị khoá sửa / xoá — xoá lần nhận trước.
 - (107) Bảng kê 01/TNDN lấy (đã ghi sổ): MH không số hoá đơn, không nhập khẩu (dòng hàng + chi phí cùng người bán); CP không số hoá đơn; PC / BN / PK ghi Nợ 15x / 21x / 24x / 6xx / 811 cho đối tượng có số CCCD, chứng từ không kê hoá đơn ở dòng nào; người bán: tên / địa chỉ trên chứng từ trước, danh mục sau; `partners.id_card_no` trước MST.
 - (111) Lệnh sản xuất không tự nhập kho thành phẩm — thành phẩm nhập kho ở bước tính giá thành (lấy SL hoàn thành trong tháng); báo hoàn thành bị chặn ở tháng đã tính giá thành / khoá sổ; định mức chụp lúc lập lệnh (`production_order_materials`).
 - (110) Giá thành theo khoản mục: `costing_elements` gắn `period_jobs` (cascade). Đầu kỳ theo tỷ lệ cuối kỳ lần tính trước gần nhất (không có → 621); cuối kỳ chia theo đúng thành phần của cách đánh giá dở dang; phân bước: bán thành phẩm vào 621. Mọi chỗ ghi `period_jobs` dùng `SaveRun` (trả id).

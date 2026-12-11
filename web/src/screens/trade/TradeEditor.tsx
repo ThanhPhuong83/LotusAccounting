@@ -57,6 +57,10 @@ type Head = {
   cost_method: 'value' | 'quantity';
   /** Hoá đơn mua hàng nhập khẩu: tờ khai hải quan; tỷ giá tính thuế trống = tỷ giá chứng từ. */
   is_import: boolean;
+  /** Hoá đơn mua: hàng về trước, chưa nhận hoá đơn (117) — không số hoá đơn, không thuế; thuế ghi ở Nhận hoá đơn. */
+  invoice_later: boolean;
+  /** Đã nhận hoá đơn: "ký hiệu-số ngày …" (chỉ đọc). */
+  receipt_label: string | null;
   customs_no: string;
   customs_date: string | null;
   customs_rate: number | null;
@@ -108,7 +112,7 @@ export function TradeEditor(props: {
     voucher_no: '', voucher_date: isoToday(), posting_date: isoToday(), partner_id: null, partner_name: '', partner_address: '',
     contact_person: '', description: '', header_account: def.headerDefault ?? null, invoice_series: '', invoice_no: '',
     invoice_date: def.hasVat ? isoToday() : null, due_date: null, order_id: null, order_no: null, salesperson_id: null, contract_id: null, production_order_id: null, price_only: false, attachments_count: 0,
-    currency: 'VND', exchange_rate: 1, cost_method: 'value', is_import: false, customs_no: '', customs_date: null, customs_rate: null,
+    currency: 'VND', exchange_rate: 1, cost_method: 'value', is_import: false, invoice_later: false, receipt_label: null, customs_no: '', customs_date: null, customs_rate: null,
   });
   const [costs, setCosts] = useState<TradeCost[]>([]);
   const [picker, setPicker] = useState(false);
@@ -156,6 +160,8 @@ export function TradeEditor(props: {
         order_id: isCopy ? null : h.order_id, order_no: isCopy ? null : h.order_no ?? null, salesperson_id: h.salesperson_id ?? null, contract_id: h.contract_id ?? null, production_order_id: h.production_order_id ?? null, price_only: !!h.price_only, attachments_count: h.attachments_count,
         currency: h.currency ?? 'VND', exchange_rate: Number(h.exchange_rate) || 1, cost_method: h.cost_method === 'quantity' ? 'quantity' : 'value',
         is_import: !!h.is_import, customs_no: isCopy ? '' : h.customs_no ?? '', customs_date: isCopy ? null : h.customs_date ?? null,
+        invoice_later: !!h.invoice_later,
+        receipt_label: !isCopy && h.invoice_receipt_id ? `${h.invoice_series ? h.invoice_series + '-' : ''}${h.invoice_no} ngày ${fmtDate(h.invoice_date)}` : null,
         // Tỷ giá tính thuế bằng tỷ giá chứng từ → để trống (đi theo tỷ giá chứng từ khi sửa).
         customs_rate: h.customs_rate === null || h.customs_rate === undefined || Number(h.customs_rate) === Number(h.exchange_rate) ? null : Number(h.customs_rate),
       });
@@ -282,9 +288,11 @@ export function TradeEditor(props: {
   const isImport = def.code === 'MH' && head.is_import;
   const priceOnly = def.code === 'TL' && head.price_only;
   const purchaseAllowance = def.code === 'CP' && head.price_only;
+  // Hàng về chưa có hoá đơn: không thuế GTGT trên hoá đơn mua (ghi khi nhận hoá đơn).
+  const invoiceLater = def.code === 'MH' && !head.is_import && head.invoice_later;
   const calc = lines.map((l) => {
     const c = calcLine(l, def, decimals);
-    return isImport ? { ...c, vat: 0, total: c.net } : c;
+    return isImport || invoiceLater ? { ...c, vat: 0, total: c.net } : c;
   });
   const customsRate = head.customs_rate ?? rate;
   const imports = lines.map((l, i) => (isImport && l.item_id ? calcImport(l, calc[i].net, customsRate) : null));
@@ -482,9 +490,10 @@ export function TradeEditor(props: {
       contact_person: head.contact_person || null,
       description: head.description || null,
       header_account: head.header_account,
-      invoice_series: head.invoice_series || null,
-      invoice_no: head.invoice_no || null,
-      invoice_date: head.invoice_date,
+      invoice_series: invoiceLater ? null : head.invoice_series || null,
+      invoice_no: invoiceLater ? null : head.invoice_no || null,
+      invoice_date: invoiceLater ? null : head.invoice_date,
+      invoice_later: invoiceLater,
       due_date: head.due_date,
       order_id: head.order_id,
       salesperson_id: def.side === 'sale' ? head.salesperson_id : null,
@@ -612,7 +621,15 @@ export function TradeEditor(props: {
               <small className="muted">{accName(head.header_account)}</small>
             </label>
           )}
-          {def.hasVat && (
+          {invoiceLater && (
+            <div className="fld span2">
+              <span>Hoá đơn</span>
+              {head.receipt_label
+                ? <b className="badge badge-ok" title="Sửa / xoá hoá đơn mua này: xoá lần nhận hoá đơn ở Mua hàng › Nhận hoá đơn trước">Đã nhận hoá đơn {head.receipt_label}</b>
+                : <span className="badge badge-warn" title="Khi hoá đơn về: Mua hàng › Nhận hoá đơn — ghi số hoá đơn và thuế GTGT">Chưa nhận hoá đơn — thuế GTGT ghi khi nhận</span>}
+            </div>
+          )}
+          {def.hasVat && !invoiceLater && (
             <>
               <label className="fld">
                 <span>Ký hiệu hoá đơn</span>
@@ -709,6 +726,17 @@ export function TradeEditor(props: {
           {def.code === 'MH' && (
             <label className="fld fld-check" title="Hàng nhập khẩu theo tờ khai hải quan: thuế nhập khẩu, TTĐB, bảo vệ môi trường vào giá kho; thuế GTGT hàng nhập khẩu Nợ 1331 / Có 33312">
               <input type="checkbox" checked={head.is_import} onChange={(e) => setHead({ ...head, is_import: e.target.checked })} /> Hàng nhập khẩu (tờ khai hải quan)
+            </label>
+          )}
+          {def.code === 'MH' && !head.is_import && (
+            <label className="fld fld-check" title="Hàng về trước, hoá đơn về sau: ghi kho / công nợ tiền hàng, chưa thuế GTGT. Khi hoá đơn về: Mua hàng › Nhận hoá đơn (ghi số hoá đơn, thuế GTGT đầu vào đúng kỳ)">
+              <input type="checkbox" checked={head.invoice_later} disabled={!!head.receipt_label}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setHead({ ...head, invoice_later: on, currency: on ? 'VND' : head.currency, exchange_rate: on ? 1 : head.exchange_rate });
+                  // Bỏ đánh dấu: thuế suất lấy lại theo mặt hàng.
+                  if (!on) setLines((ls) => ls.map((l) => (l.item_id && (l.vat_rate === null || l.vat_rate === undefined) ? { ...l, vat_rate: itemOf(l.item_id)?.vat_rate ?? null } : l)));
+                }} /> Hàng về chưa có hoá đơn
             </label>
           )}
           <label className="fld">
@@ -823,7 +851,9 @@ export function TradeEditor(props: {
                   )}
                   {def.hasVat && (
                     <td>
-                      <Combo value={l.vat_rate === null || l.vat_rate === undefined ? null : String(Number(l.vat_rate))} options={VAT_OPTS} onChange={(v) => setLine(i, { vat_rate: v === null ? null : Number(v) })} allowClear placeholder="KCT" dropdownWidth={140} />
+                      {invoiceLater
+                        ? <span className="muted small" title="Thuế GTGT ghi khi nhận hoá đơn">khi nhận HĐ</span>
+                        : <Combo value={l.vat_rate === null || l.vat_rate === undefined ? null : String(Number(l.vat_rate))} options={VAT_OPTS} onChange={(v) => setLine(i, { vat_rate: v === null ? null : Number(v) })} allowClear placeholder="KCT" dropdownWidth={140} />}
                     </td>
                   )}
                   {def.hasVat && <td className="num cell-calc">{fm(c.vat)}</td>}

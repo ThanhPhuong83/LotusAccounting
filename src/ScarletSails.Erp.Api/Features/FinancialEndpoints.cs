@@ -402,6 +402,7 @@ public static class FinancialEndpoints
             left join partners p on p.id = v.partner_id
             where v.company_id = @companyId and v.status = 'posted' and v.voucher_type in (@plus, @minus)
               and v.posting_date between @from::date and @to::date
+              and not v.invoice_later -- hàng về trước hoá đơn: kê theo chứng từ nhận hoá đơn (NH)
             group by v.id, p.name, p.tax_code, l.vat_rate
             order by v.posting_date, v.voucher_no
             """, new { companyId, plus, minus, from = from.Date, to = to.Date });

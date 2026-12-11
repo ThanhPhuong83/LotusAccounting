@@ -172,6 +172,8 @@ export type TradeHeader = {
   exchange_rate: number;
   cost_method: 'value' | 'quantity' | null;
   is_import?: boolean;
+  invoice_later?: boolean;
+  invoice_receipt_id?: number | null;
   customs_no?: string | null;
   customs_date?: string | null;
   customs_rate?: number | null;

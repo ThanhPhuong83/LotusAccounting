@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Nhận hoá đơn: hàng về trước, hoá đơn về sau (117)
+- 117: `vouchers.invoice_later` (hoá đơn mua chưa nhận hoá đơn), bảng `invoice_receipts` (lần nhận: người bán, ngày nhận, ký hiệu / số / ngày hoá đơn, tiền hàng,
+  thuế, chứng từ NH), `vouchers.invoice_receipt_id`. Loại chứng từ hệ thống **NH** "Nhận hoá đơn mua hàng".
+- Hoá đơn mua `invoice_later`: chỉ MH, VND, không nhập khẩu; bỏ số hoá đơn, thuế suất dòng hàng (và thuế chi phí của chính người bán) → Nợ kho / Có 331 tiền hàng.
+  Không lên bảng kê mua vào (`VatRows` bỏ `invoice_later`), không lên 01/TNDN.
+- `InvoiceReceiptEndpoints`: `GET /invoice-receipts/pending` (hoá đơn mua đã ghi sổ chờ hoá đơn + nhóm thuế mặc định theo thuế suất mặt hàng, chi phí của người
+  bán vào nhóm lớn nhất — `InvoiceReceipts.DefaultGroups`), `GET /invoice-receipts`, `POST` (kiểm: cùng người bán, ngày hoá đơn ≤ ngày nhận ≥ ngày hạch toán hoá đơn
+  mua, tiền hàng khớp số đã ghi, thuế suất 0/5/8/10/KCT, thuế lệch ≤ 1% (tối thiểu 10 đ), trùng ký hiệu + số hoá đơn; tạo NH Nợ 1331 / Có 331 từng hoá đơn mua ×
+  thuế suất kèm hoá đơn — lên bảng kê kỳ nhận; chép số hoá đơn về hoá đơn mua), `DELETE` (xoá NH, hoá đơn mua chờ lại). Hoá đơn mua đã nhận không sửa / bỏ ghi
+  sổ / xoá được (`EnsureNotReferenced`).
+- Web: ô **Hàng về chưa có hoá đơn** trên hoá đơn mua (cột thuế "khi nhận HĐ", nhãn đã nhận / chưa nhận); màn **Mua hàng › Nhận hoá đơn** (tab Chờ hoá đơn — số
+  ngày chờ, cảnh báo quá 30 ngày; tab Đã nhận; hộp thoại nhận nhiều hoá đơn mua, nhiều thuế suất); sơ đồ quy trình mua hàng.
+- Kiểm thử: `dotnet test` 673/673 (`InvoiceReceiptTests`); `npx tsc -b`; t158 (mới) — đạt; `ui/erp-158-shot.js` (sau run, trước clean) — đạt, đã xem ảnh;
+  hồi quy t155, t154, t143, t106, t009, t024, t025, t104, t062, t074, t089, t153, t146, t147, t090, t125, t100, t008.
+
 ## 2026-12-11 — Claude — Tạo quy trình phê duyệt mẫu
 - Màn Quy trình phê duyệt: nút **Tạo quy trình mẫu** (`SampleRulesDialog`, chỉ web, không đổi API / CSDL). 5 mẫu: Chi tiền PC / BN (KTT ≤ 20tr → GĐ, đủ tuỳ chọn
   tự động), Đề nghị chi, tạm ứng (KTT ≤ 10tr → GĐ, tự gửi), Đơn mua hàng (KTT ≤ 50tr → GĐ), Báo giá, đơn bán từ 100tr (GĐ), Phiếu kế toán (KTT, tự ghi sổ).

@@ -120,6 +120,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Hàng gửi bán đại lý | Kho có TK kho riêng 157 (113), chuyển kho khác TK có bút toán, giá vốn từ kho đại lý, đối chiếu S11 / khoá sổ | **Đã xong (11/12/2026)** |
 | Giảm giá hàng bán | TL đánh dấu chỉ giảm giá (114): Nợ 5213, giảm thuế đầu ra, không kho / giá vốn | **Đã xong (11/12/2026)** |
 | Giảm giá hàng mua | CP đánh dấu giảm giá: giảm giá trị kho / giá vốn theo phần còn tồn / đã bán, giảm thuế đầu vào | **Đã xong (11/12/2026)** |
+| Nhận hoá đơn (hàng về trước, hoá đơn về sau) | Hoá đơn mua "chưa có hoá đơn" ghi tiền hàng; lần nhận hoá đơn ghi Nợ 1331 / Có 331, bảng kê kỳ nhận, khoá hoá đơn mua đã nhận (117) | **Đã xong (11/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

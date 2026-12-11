@@ -37,6 +37,7 @@ public static class TaxExtraEndpoints
                 left join items i on i.id = t.item_id
                 left join partners p on p.id = v.partner_id
                 where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and not coalesce(v.is_import, false)
+                  and not v.invoice_later -- hàng về trước, hoá đơn về sau: có hoá đơn
                   and coalesce(trim(v.invoice_no), '') = '' and v.voucher_date between @from and @to
                 union all
                 -- Chi phí mua: trên hoá đơn MH không số hoá đơn (cùng người bán) và chứng từ CP không số hoá đơn.
@@ -49,7 +50,7 @@ public static class TaxExtraEndpoints
                 join trade_costs c on c.voucher_id = v.id
                 left join partners p on p.id = v.partner_id
                 where v.company_id = @companyId and v.status = 'posted' and coalesce(trim(v.invoice_no), '') = '' and v.voucher_date between @from and @to
-                  and ((v.voucher_type = 'CP') or (v.voucher_type = 'MH' and not coalesce(v.is_import, false)
+                  and ((v.voucher_type = 'CP') or (v.voucher_type = 'MH' and not coalesce(v.is_import, false) and not v.invoice_later
                        and (c.partner_id is null or c.partner_id = v.partner_id)))
                 union all
                 -- Trả thẳng cho cá nhân (đối tượng có số CCCD) không có hoá đơn.

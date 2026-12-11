@@ -84,7 +84,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     stages: [
       { title: 'Lên nhu cầu', nodes: ['purchase/reorder'] },
       { title: 'Hợp đồng, đơn mua hàng', nodes: ['purchase/contracts', 'purchase/orders'] },
-      { title: 'Hoá đơn mua', hint: 'Nhập kho, nhập từ tệp XML / Excel', nodes: ['purchase/invoices', 'purchase/xml-import', 'purchase/excel-import', 'purchase/returns'] },
+      { title: 'Hoá đơn mua', hint: 'Nhập kho, nhập từ tệp XML / Excel; hàng về trước → nhận hoá đơn sau', nodes: ['purchase/invoices', 'purchase/invoice-receipts', 'purchase/xml-import', 'purchase/excel-import', 'purchase/returns'] },
       { title: 'Chi phí mua', hint: 'Vận chuyển, bốc xếp phân bổ vào giá', nodes: ['purchase/costs', 'purchase/cost-import'] },
       { title: 'Trả tiền', nodes: ['ap/payment-proposal', 'cash/payment-from-invoices'] },
     ],

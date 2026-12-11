@@ -27,6 +27,7 @@ const sys = (code: string, title: string): VoucherTypeDef =>
 export const SYSTEM_VOUCHER_TYPES: Record<string, VoucherTypeDef> = {
   KH: sys('KH', 'Khấu hao TSCĐ'),
   NT: sys('NT', 'Thuế nhà thầu nước ngoài'),
+  NH: sys('NH', 'Nhận hoá đơn mua hàng'),
   PB: sys('PB', 'Phân bổ CCDC, chi phí trả trước'),
   GT: sys('GT', 'Kết chuyển chi phí sản xuất'),
   KT: sys('KT', 'Khấu trừ thuế GTGT'),

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Nhận hoá đơn (hàng về trước, hoá đơn về sau)
+- Hoá đơn mua có ô **Hàng về chưa có hoá đơn**: nhập kho, ghi công nợ tiền hàng, chưa thuế GTGT.
+- Màn **Mua hàng › Nhận hoá đơn**: xem hàng đang chờ hoá đơn (chờ bao nhiêu ngày); khi hoá đơn về chọn các hoá đơn mua, nhập ký hiệu / số / ngày hoá đơn — thuế
+  GTGT tự tính theo mặt hàng, sửa được — ghi Nợ 1331 / Có 331, lên bảng kê mua vào đúng kỳ nhận hoá đơn. Xoá lần nhận để sửa hoá đơn mua.
+
 ## 2026-12-11 — Quy trình phê duyệt mẫu
 - Màn **Quy trình phê duyệt** có nút **Tạo quy trình mẫu**: tạo nhanh 5 quy trình thường dùng (chi tiền, đề nghị chi / tạm ứng, đơn mua hàng, báo giá / đơn bán
   lớn, phiếu kế toán) với hạn mức kế toán trưởng / giám đốc; chọn ai là kế toán trưởng, giám đốc; tạo ở trạng thái chưa dùng để xem lại rồi bật.
