@@ -152,12 +152,49 @@ if step == "run":
     H.pop("X-Company-Id", None)
     r1, B1 = rep("B01", m)
     print("   B01 loại trừ:", {c: x["elimination"] for c, x in B1.items() if x["elimination"]})
-    check(B1["252"]["consolidated"] == 324e6 and B1["421b"]["elimination"] == 24e6 and B1["270"]["consolidated"] == B1["440"]["consolidated"],
-          "B01: lãi chưa thực hiện 20 tr với công ty liên kết — phần M 6 tr trừ khỏi đầu tư (330 → 324 tr) và LNST, cân")
+    check(B1["252"]["consolidated"] == 324e6 and B1["262"]["elimination"] == 1.2e6 and B1["421b"]["elimination"] == 25.2e6
+          and B1["270"]["consolidated"] == B1["440"]["consolidated"],
+          "B01: lãi chưa thực hiện 20 tr với công ty liên kết — phần M 6 tr trừ khỏi đầu tư (330 → 324 tr), thuế hoãn lại 6 × 20 % = 1,2 tr, LNST +25,2 tr, cân")
     check(any("lãi chưa thực hiện 20.000.000" in n for n in r1["elimination_notes"]), "ghi chú lãi chưa thực hiện với công ty liên kết")
     r2, B2 = rep("B02", m)
-    check(B2["24"]["consolidated"] == 24e6 and B2["60"]["consolidated"] == 20e6 + 24e6,
-          f"B02: chỉ tiêu 24 = 30 − 6 = 24 tr; LNST hợp nhất = lãi bán hàng M 20 tr + 24 tr ({B2['60']['consolidated']:,.0f})")
+    check(B2["24"]["consolidated"] == 24e6 and B2["52"]["elimination"] == -1.2e6 and B2["60"]["consolidated"] == 20e6 + 24e6 + 1.2e6,
+          f"B02: chỉ tiêu 24 = 30 − 6 = 24 tr; thuế hoãn lại −1,2 tr; LNST hợp nhất = 20 + 24 + 1,2 tr ({B2['60']['consolidated']:,.0f})")
+
+    # Chiều ngược + TSCĐ: L (thuế suất 15 %) mua 10 HANG2 × 500 nghìn bán M × 800 nghìn (M còn giữ, lãi 3 tr); M mua MAY 3 tr bán L 5 tr, L ghi TSCĐ 2112
+    # (lãi 2 tr, chưa lập thẻ → chưa khấu hao). Phần M: xuôi 6 + 0,6 tr (thuế hoãn lại 1,2 + 0,12 tr); ngược 0,9 tr × (1 − 15 %) = 0,765 tr.
+    items2 = [["HANG2", "Hang hoa 2", "Cái", "Hàng hoá", 10], ["MAY", "May mooc", "Cái", "Hàng hoá", 10]]
+    H["X-Company-Id"] = str(m)
+    imp("partners", xlsx(["Mã đối tượng", "Tên đối tượng", "Nhà cung cấp", "Mã số thuế"], [["NCCL", "Cong ty lien ket L", "x", "0101000032"]]))
+    imp("items", xlsx(["Mã hàng", "Tên hàng", "Đơn vị tính", "Loại", "Thuế suất GTGT"], items2))
+    mi = {c: int(sql(f"select id from items where company_id = {m} and code = '{c}'")) for c in ("HANG2", "MAY")}
+    ncc9 = int(sql(f"select id from partners where company_id = {m} and code = 'NCC9'"))
+    call("POST", "/trade-vouchers", tv("MH", "2026-04-01", ncc9, [ln(mi["MAY"], 1, 3_000_000)], "331"))
+    call("POST", "/trade-vouchers", tv("HD", "2026-04-10", ctl, [ln(mi["MAY"], 1, 5_000_000)], "131"))
+    H["X-Company-Id"] = str(l)
+    call("PUT", "/system/settings", {"cit_rate": 15})
+    imp("partners", xlsx(["Mã đối tượng", "Tên đối tượng", "Khách hàng", "Nhà cung cấp", "Mã số thuế"],
+                         [["KHM", "Cong ty dau tu M", "x", "", "0101000031"], ["NCCX", "NCC ngoai X", "", "x", "0109999992"]]))
+    imp("items", xlsx(["Mã hàng", "Tên hàng", "Đơn vị tính", "Loại", "Thuế suất GTGT"], items2))
+    li = {c: int(sql(f"select id from items where company_id = {l} and code = '{c}'")) for c in ("HANG2", "MAY")}
+    pl = {c: int(sql(f"select id from partners where company_id = {l} and code = '{c}'")) for c in ("KHM", "NCCX", "NCCM")}
+    call("POST", "/trade-vouchers", tv("MH", "2026-04-12", pl["NCCM"], [dict(ln(li["MAY"], 1, 5_000_000), account="2112")], "331"))
+    call("POST", "/trade-vouchers", tv("MH", "2026-05-01", pl["NCCX"], [ln(li["HANG2"], 10, 500_000)], "331"))
+    call("POST", "/trade-vouchers", tv("HD", "2026-05-10", pl["KHM"], [ln(li["HANG2"], 10, 800_000)], "131"))
+    H["X-Company-Id"] = str(m)
+    call("POST", "/trade-vouchers", tv("MH", "2026-05-12", int(sql(f"select id from partners where company_id = {m} and code = 'NCCL'")),
+                                       [ln(mi["HANG2"], 10, 800_000)], "331"))
+    H.pop("X-Company-Id", None)
+    r1, B1 = rep("B01", m)
+    print("   B01 loại trừ:", {c: x["elimination"] for c, x in B1.items() if x["elimination"]})
+    print("  ", r1["elimination_notes"])
+    check(B1["252"]["consolidated"] == 323_535_000 and B1["262"]["elimination"] == 1_320_000 and B1["421b"]["elimination"] == 24_855_000
+          and B1["270"]["consolidated"] == B1["440"]["consolidated"],
+          "B01: đầu tư 300 + 30,9 − (6 + 0,6 + 0,765) = 323,535 tr; thuế hoãn lại 1,32 tr (chỉ chiều xuôi); LNST +24,855 tr; cân")
+    check(any("tài sản thuế TNDN hoãn lại 1.320.000" in n and "sau thuế TNDN của T128L" in n for n in r1["elimination_notes"]),
+          "ghi chú: hai chiều, chiều L bán tính sau thuế, thuế hoãn lại")
+    r2, B2 = rep("B02", m)
+    check(B2["24"]["consolidated"] == 23_535_000 and B2["52"]["elimination"] == -1_320_000 and B2["60"]["consolidated"] == 22e6 + 23_535_000 + 1_320_000,
+          f"B02: chỉ tiêu 24 = 30,9 − 7,365 = 23,535 tr; thuế hoãn lại −1,32 tr; LNST = 22 + 23,535 + 1,32 tr ({B2['60']['consolidated']:,.0f})")
     print("XONG")
 
 elif step == "clean":

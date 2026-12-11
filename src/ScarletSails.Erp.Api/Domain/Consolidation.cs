@@ -697,28 +697,69 @@ public static partial class Consolidation
     }
 
     /// <summary>
-    /// Lãi chưa thực hiện trong giao dịch với công ty liên kết (B01): hàng còn tồn mua bán giữa công ty liên kết và đơn vị trong nhóm (cả hai chiều) — phần
-    /// nhà đầu tư sở hữu (tỷ lệ × lãi) trừ khỏi khoản đầu tư (252) và LNST (đến cuối năm trước 421a, năm nay 421b).
+    /// Lãi chưa thực hiện với công ty liên kết của một cặp (hàng còn tồn / tài sản còn lại sau khấu hao): Upstream = công ty liên kết bán cho đơn vị trong
+    /// nhóm; Rate = thuế suất TNDN (%) — chiều ngược: của công ty liên kết, chiều xuôi: của đơn vị bán trong nhóm.
     /// </summary>
-    public static Result AssociateUnrealized(Subsidiary a, decimal profitNow, decimal profitPrevYearEnd)
+    public sealed record AssociateProfit(bool Upstream, decimal Profit, decimal Rate);
+
+    /// <summary>
+    /// Phần nhà đầu tư trong lãi chưa thực hiện với công ty liên kết: chiều xuôi (nhóm bán) loại lãi trước thuế và ghi tài sản thuế hoãn lại = phần sở hữu ×
+    /// thuế suất đơn vị bán; chiều ngược (công ty liên kết bán) loại lãi sau thuế (thuế đã nộp ở công ty liên kết), không có thuế hoãn lại.
+    /// </summary>
+    public static (decimal Elim, decimal Tax) AssociateShare(Subsidiary a, IEnumerable<AssociateProfit> rows)
     {
-        var now = Share(profitNow, a.Percent);
-        var prev = Share(profitPrevYearEnd, a.Percent);
-        var deltas = new Dictionary<string, decimal>();
-        void Add(string line, decimal v) { if (v != 0) deltas[line] = deltas.GetValueOrDefault(line) + v; }
-        Add("252", -now);
-        Add("421a", -prev);
-        Add("421b", -(now - prev));
-        return new(deltas, now == 0 ? [] : [new("associate-unrealized", a.Parent, a.Sub, "252", now)],
-            now == 0 ? [] : [$"Hàng còn tồn mua bán với công ty liên kết {a.Sub}: lãi chưa thực hiện {Vnd(profitNow)} — phần sở hữu {a.Percent:0.##}% "
-                             + $"({Vnd(now)}) trừ khỏi khoản đầu tư và LNST."]);
+        decimal e = 0, t = 0;
+        foreach (var r in rows.Where(r => r.Profit > 0))
+        {
+            var s = Share(r.Profit, a.Percent);
+            var tax = decimal.Round(s * r.Rate / 100m, 0, MidpointRounding.AwayFromZero);
+            if (r.Upstream) e += s - tax;
+            else { e += s; t += tax; }
+        }
+        return (e, t);
     }
 
-    /// <summary>B02: phần sở hữu trong lãi chưa thực hiện với công ty liên kết tăng trong kỳ (cuối − đầu) giảm phần lãi / lỗ trong công ty liên kết (24).</summary>
-    public static Result AssociateUnrealizedPeriod(Subsidiary a, decimal profitEnd, decimal profitStart)
+    /// <summary>
+    /// Lãi chưa thực hiện trong giao dịch với công ty liên kết (B01): phần loại trừ (AssociateShare) trừ khỏi khoản đầu tư (252), tài sản thuế hoãn lại
+    /// chiều xuôi cộng 262; LNST giảm phần thuần (đến cuối năm trước 421a, năm nay 421b).
+    /// </summary>
+    public static Result AssociateUnrealized(Subsidiary a, IReadOnlyList<AssociateProfit> now, IReadOnlyList<AssociateProfit> prevYearEnd)
     {
-        var v = Share(profitEnd, a.Percent) - Share(profitStart, a.Percent);
-        return v == 0 ? new([], [], []) : new(new() { ["24"] = -v }, [new("associate-unrealized", a.Parent, a.Sub, "24", v)], []);
+        var (eNow, tNow) = AssociateShare(a, now);
+        var (ePrev, tPrev) = AssociateShare(a, prevYearEnd);
+        var deltas = new Dictionary<string, decimal>();
+        void Add(string line, decimal v) { if (v != 0) deltas[line] = deltas.GetValueOrDefault(line) + v; }
+        Add("252", -eNow);
+        Add("262", tNow);
+        Add("421a", -(ePrev - tPrev));
+        Add("421b", -((eNow - tNow) - (ePrev - tPrev)));
+        var rows = new List<Elim>();
+        if (eNow != 0) rows.Add(new("associate-unrealized", a.Parent, a.Sub, "252", eNow));
+        if (tNow != 0) rows.Add(new("deferred-tax", a.Parent, a.Sub, "262", tNow));
+        var notes = new List<string>();
+        var down = now.Where(r => !r.Upstream && r.Profit > 0).Sum(r => r.Profit);
+        var up = now.Where(r => r.Upstream && r.Profit > 0).Sum(r => r.Profit);
+        if (eNow != 0)
+            notes.Add($"Hàng / tài sản còn giữ mua bán với công ty liên kết {a.Sub}: lãi chưa thực hiện {Vnd(down + up)}"
+                      + (down > 0 && up > 0 ? $" (nhóm bán {Vnd(down)}, {a.Sub} bán {Vnd(up)})" : up > 0 ? $" ({a.Sub} bán cho nhóm)" : "")
+                      + $" — phần sở hữu {a.Percent:0.##}% ({Vnd(eNow)}{(up > 0 ? $", chiều {a.Sub} bán tính sau thuế TNDN của {a.Sub}" : "")}) trừ khỏi khoản đầu tư"
+                      + (tNow != 0 ? $"; tài sản thuế TNDN hoãn lại {Vnd(tNow)} (phần nhóm bán × thuế suất đơn vị bán)." : " và LNST."));
+        return new(deltas, rows, notes);
+    }
+
+    /// <summary>
+    /// B02: phần loại trừ tăng trong kỳ (cuối − đầu) giảm phần lãi / lỗ trong công ty liên kết (24); tài sản thuế hoãn lại chiều xuôi tăng trong kỳ giảm chi
+    /// phí thuế TNDN hoãn lại (52).
+    /// </summary>
+    public static Result AssociateUnrealizedPeriod(Subsidiary a, IReadOnlyList<AssociateProfit> end, IReadOnlyList<AssociateProfit> start)
+    {
+        var (eEnd, tEnd) = AssociateShare(a, end);
+        var (eStart, tStart) = AssociateShare(a, start);
+        var deltas = new Dictionary<string, decimal>();
+        var rows = new List<Elim>();
+        if (eEnd - eStart != 0) { deltas["24"] = -(eEnd - eStart); rows.Add(new("associate-unrealized", a.Parent, a.Sub, "24", eEnd - eStart)); }
+        if (tEnd - tStart != 0) { deltas["52"] = -(tEnd - tStart); rows.Add(new("deferred-tax", a.Parent, a.Sub, "52", Math.Abs(tEnd - tStart))); }
+        return new(deltas, rows, []);
     }
 
     /// <summary>B02: phần lãi / lỗ trong công ty liên kết trong kỳ (chỉ tiêu 24) = phần sở hữu × LNST của công ty liên kết.</summary>

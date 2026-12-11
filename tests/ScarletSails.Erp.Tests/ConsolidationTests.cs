@@ -327,13 +327,34 @@ public class ConsolidationTests
     {
         var a = new Subsidiary("M", "L", 30, new DateTime(2025, 1, 1), 300, 1_000, 10);
         // Lãi chưa thực hiện cuối năm trước 10, nay 20 → phần nhà đầu tư 3 (421a) và 3 (421b), đầu tư −6.
-        var b = AssociateUnrealized(a, 20, 10);
+        AssociateProfit[] P(decimal v) => v == 0 ? [] : [new(false, v, 0)];
+        var b = AssociateUnrealized(a, P(20), P(10));
         Assert.Equal(-6, b.Deltas["252"]);
         Assert.Equal(-3, b.Deltas["421a"]);
         Assert.Equal(-3, b.Deltas["421b"]);
-        Assert.Equal(-3, AssociateUnrealizedPeriod(a, 20, 10).Deltas["24"]);
-        Assert.Equal(3, AssociateUnrealizedPeriod(a, 0, 10).Deltas["24"]);   // hàng đã bán ra ngoài: lãi thực hiện
-        Assert.Empty(AssociateUnrealized(a, 0, 0).Deltas);
+        Assert.Equal(-3, AssociateUnrealizedPeriod(a, P(20), P(10)).Deltas["24"]);
+        Assert.Equal(3, AssociateUnrealizedPeriod(a, P(0), P(10)).Deltas["24"]);   // hàng đã bán ra ngoài: lãi thực hiện
+        Assert.Empty(AssociateUnrealized(a, P(0), P(0)).Deltas);
+    }
+
+    [Fact]
+    public void Associate_unrealized_profit_downstream_deferred_tax_upstream_after_tax()
+    {
+        var a = new Subsidiary("M", "L", 30, new DateTime(2025, 1, 1), 300_000_000, 1_000_000_000, 10);
+        // Nay: nhóm bán L còn lãi 20 tr (thuế suất M 20 %), L bán nhóm còn lãi 10 tr (thuế suất L 15 %); cuối năm trước: nhóm bán L 10 tr.
+        AssociateProfit[] now = [new(false, 20_000_000, 20), new(true, 10_000_000, 15)];
+        AssociateProfit[] prev = [new(false, 10_000_000, 20)];
+        // Chiều xuôi: loại 6 tr trước thuế, thuế hoãn lại 1,2 tr; chiều ngược: 3 tr × (1 − 15 %) = 2,55 tr, không thuế hoãn lại.
+        Assert.Equal((8_550_000m, 1_200_000m), AssociateShare(a, now));
+        var b = AssociateUnrealized(a, now, prev);
+        Assert.Equal(-8_550_000, b.Deltas["252"]);
+        Assert.Equal(1_200_000, b.Deltas["262"]);
+        Assert.Equal(-2_400_000, b.Deltas["421a"]);
+        Assert.Equal(-4_950_000, b.Deltas["421b"]);
+        Assert.Equal(b.Deltas["252"] + b.Deltas["262"], b.Deltas["421a"] + b.Deltas["421b"]);   // B01 vẫn cân
+        var p = AssociateUnrealizedPeriod(a, now, prev);
+        Assert.Equal(-5_550_000, p.Deltas["24"]);
+        Assert.Equal(-600_000, p.Deltas["52"]);
     }
 
     [Fact]

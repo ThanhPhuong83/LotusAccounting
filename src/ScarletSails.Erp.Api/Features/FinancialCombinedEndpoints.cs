@@ -330,6 +330,7 @@ public static class FinancialCombinedEndpoints
             """, new { ids, to })).ToList();
         if (links.Count == 0) return null;
         var parts = new List<Consolidation.Result>();
+        var rates = await CitRatesAsync(conn, cos);
         foreach (var l in links)
         {
             if (cos.Any(c => c.Id == l.SubId))
@@ -342,15 +343,22 @@ public static class FinancialCombinedEndpoints
                 """, new { pid = l.ParentId, to, tax = l.SubTax });
             var eqAcq = l.EquityAtAcq ?? (await FinancialEndpoints.BuildFinancial(db, l.SubId, "B01", l.Acquired, l.Acquired)).Current.GetValueOrDefault("400");
             var a = new Consolidation.Subsidiary(l.ParentCode, l.SubCode, l.Percent, l.Acquired, cost, eqAcq, l.GoodwillYears);
-            // Lãi chưa thực hiện: hàng còn tồn mua bán giữa công ty liên kết và các đơn vị đang hợp nhất (cả hai chiều), chỉ từ ngày là công ty liên kết.
-            async Task<decimal> Unrealized(DateTime at)
+            // Lãi chưa thực hiện: hàng còn tồn / TSCĐ còn lại (trừ phần đã khấu hao) mua bán giữa công ty liên kết và các đơn vị đang hợp nhất (cả hai
+            // chiều), chỉ từ ngày là công ty liên kết; kèm thuế suất — chiều ngược của công ty liên kết, chiều xuôi của đơn vị bán.
+            var assocRate = (await SystemExtraEndpoints.SettingsAsync(conn, l.SubId)).CitRate;
+            async Task<List<Consolidation.AssociateProfit>> Unrealized(DateTime at)
             {
-                if (at.Date < l.Acquired.Date || l.SubTax is null) return 0;
+                if (at.Date < l.Acquired.Date || l.SubTax is null) return [];
                 var gIds = cos.Where(c => c.Id != l.SubId).Select(c => c.Id).Append(l.SubId).ToArray();
                 var gTax = cos.Where(c => c.Id != l.SubId).Select(c => c.TaxCode).OfType<string>().Append(l.SubTax).Distinct().ToArray();
                 string? Ctr(string? t) => t == l.SubTax ? l.SubCode : cos.FirstOrDefault(c => c.TaxCode == t && c.Id != l.SubId)?.Code;
-                return (await UnrealizedAsync(conn, gIds, gTax, at, Ctr)).Where(x => (x.Seller == l.SubCode) != (x.Buyer == l.SubCode) && x.Profit > 0)
-                    .Sum(x => x.Profit);
+                bool Cross(string seller, string buyer) => (seller == l.SubCode) != (buyer == l.SubCode);
+                var inv = (await UnrealizedAsync(conn, gIds, gTax, at, Ctr)).Where(x => Cross(x.Seller, x.Buyer)).Select(x => (x.Seller, x.Profit));
+                var fa = Consolidation.AssetGroups(await AssetProfitsAsync(conn, gIds, gTax, at, Ctr)).Where(x => Cross(x.Seller, x.Buyer))
+                    .Select(x => (x.Seller, Profit: x.Profit - x.Depreciated));
+                return inv.Concat(fa).Where(x => x.Profit > 0)
+                    .Select(x => new Consolidation.AssociateProfit(x.Seller == l.SubCode, x.Profit,
+                        x.Seller == l.SubCode ? assocRate : rates.GetValueOrDefault(x.Seller, 20))).ToList();
             }
             if (code == "B01")
             {

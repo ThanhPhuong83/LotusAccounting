@@ -19,6 +19,10 @@
 - (104) Ai được duyệt cấp nào: luôn hỏi hàm SQL `approval_actor_for(request, level, user, ngày)` (người / nhiều người / vai trò của cấp + uỷ quyền còn hiệu
   lực) — không tự join `user_id` / `role_id`. Tên người duyệt hiển thị: `approval_approver_names`. Tự ghi sổ chạy SAU commit việc duyệt.
 
+## Hợp nhất — lãi chưa thực hiện với công ty liên kết (11/12/2026, người dùng chốt)
+- Chiều nhóm bán cho công ty liên kết: loại phần sở hữu × lãi TRƯỚC thuế + tài sản thuế hoãn lại theo thuế suất đơn vị bán (262 / B02 52).
+- Chiều công ty liên kết bán cho nhóm: loại phần sở hữu × lãi SAU thuế (thuế suất công ty liên kết), không thuế hoãn lại. Gồm hàng tồn kho + TSCĐ.
+
 ## Sơ đồ quy trình (11/12/2026)
 - `web/src/screens/ProcessFlow.tsx` → `FLOWS[phân hệ]` khai các bước bằng MÃ MÀN registry; thêm / đổi mã màn nhớ sửa sơ đồ (mã mất bị bỏ qua + cảnh báo
   console; `tests/live/ui/erp-132-shot.js` bắt cảnh báo đó). Màn sơ đồ: `<phân hệ>/flow`, sơ đồ tổng thể `overview/flow`.

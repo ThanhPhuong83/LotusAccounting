@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Hợp nhất: lãi chưa thực hiện với công ty liên kết
+- Bán hàng / tài sản cho công ty liên kết: phần lãi chưa thực hiện loại trước thuế và ghi tài sản thuế thu nhập hoãn lại (B01 chỉ tiêu 262, B02 chỉ tiêu 52).
+- Công ty liên kết bán cho nhóm: chỉ loại phần lãi sau thuế (thuế đã nộp ở công ty liên kết).
+- Tính cả TSCĐ mua bán với công ty liên kết (phần lãi còn lại sau khấu hao), không chỉ hàng tồn kho.
+
 ## 2026-12-11 — Lưu chuyển tiền tệ hợp nhất khi thoái vốn
 - Kỳ có công ty con thoái vốn mất quyền kiểm soát: tiền của công ty con tại ngày thoái vốn trừ vào chỉ tiêu 26, giao dịch với công ty đó sau ngày thoái vốn
   không còn bị loại trừ — tiền cuối kỳ hợp nhất khớp tiền thực có của nhóm (B03 trực tiếp và gián tiếp).

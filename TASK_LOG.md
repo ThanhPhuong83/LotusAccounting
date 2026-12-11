@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Lãi chưa thực hiện với công ty liên kết: thuế hoãn lại, TSCĐ (người dùng duyệt đề xuất)
+- `Consolidation.AssociateProfit(Upstream, Profit, Rate)` + `AssociateShare`: chiều xuôi (nhóm bán cho công ty liên kết) loại phần sở hữu × lãi trước thuế,
+  tài sản thuế hoãn lại = phần đó × thuế suất đơn vị bán; chiều ngược (công ty liên kết bán cho nhóm) loại phần sở hữu × lãi × (1 − thuế suất công ty liên
+  kết), không thuế hoãn lại. `AssociateUnrealized`: 252 −, 262 +, 421a / 421b phần thuần; `AssociateUnrealizedPeriod`: 24 −, 52 −.
+- `AssociatesAsync`: lãi chưa thực hiện gồm hàng còn tồn + TSCĐ / XDCB mua bán với công ty liên kết (lãi còn lại sau khấu hao theo thẻ TSCĐ liên kết
+  hoá đơn mua, như trong nhóm); thuế suất từ Tham số từng đơn vị (mặc định 20 %).
+- Kiểm thử: `dotnet test` 602/602 (thêm test hai chiều + thuế); live t128 sửa kỳ vọng phần hàng tồn kho (thêm thuế hoãn lại 1,2 tr) + bước mới chiều ngược
+  (thuế suất 15 %) + TSCĐ — đạt; hồi quy t118, t129, t133, t139, t049, t054.
+
 ## 2026-12-11 — Claude — B03 hợp nhất kỳ có thoái vốn mất quyền kiểm soát
 - `FinancialCombinedEndpoints`: `IntraCashAsync` (B03 trực tiếp, phần II / III của B03I) nhận `cutTax` / `cutDate` — bút toán của công ty con đã thoái vốn
   hoặc với nó sau ngày thoái vốn không còn loại trừ như dòng tiền nội bộ. Tiền của công ty con tại ngày thoái vốn (chỉ tiêu 70 của nó, cộng đến ngày đó)
