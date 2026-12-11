@@ -58,9 +58,15 @@ public static class CashForecastEndpoints
             var periods = CashForecast.Periods(asOf, u, n);
             var horizon = periods[^1].To;
             if (includeLoans ?? true)
+            {
                 foreach (var d in await LoanScheduleEndpoints.DuesAsync(conn, companyId, asOf))
                     if (overdue || !d.Overdue)
                         items.Add(new("loan", null, d.Code, d.LenderName, LoanDoc(d), d.Due, d.Principal + d.Interest));
+                // Khế ước cho vay (121): kỳ thu nợ gốc + lãi theo lịch là khoản thu.
+                foreach (var d in await LoanScheduleEndpoints.DuesAsync(conn, companyId, asOf, lend: true))
+                    if (overdue || !d.Overdue)
+                        items.Add(new("lend", null, d.Code, d.LenderName, LoanDoc(d), d.Due, d.Principal + d.Interest));
+            }
             var warnings = new List<string>();
             // Thuế khâu nhập khẩu của đơn mua trước: GTGT hàng nhập khẩu nộp khi hàng về được trừ vào GTGT ước tính của kỳ đó.
             var importVat = orders && (includeTaxes ?? true) && (includeTaxEstimates ?? true)
@@ -119,7 +125,7 @@ public static class CashForecastEndpoints
                 periods = rows.Select(r => new
                 {
                     index = r.Period.Index, label = r.Period.Label, from = r.Period.From, to = r.Period.To, opening = r.Opening,
-                    ar_in = r.ArIn, so_in = r.SoIn, rec_in = r.RecIn, ap_out = r.ApOut, po_out = r.PoOut, loan_out = r.LoanOut, tax_out = r.TaxOut,
+                    ar_in = r.ArIn, so_in = r.SoIn, rec_in = r.RecIn, lend_in = r.LendIn, ap_out = r.ApOut, po_out = r.PoOut, loan_out = r.LoanOut, tax_out = r.TaxOut,
                     tax_est_out = r.TaxEstOut, rec_out = r.RecOut, pay_out = r.PayOut, net = r.Net, closing = r.Closing,
                 }),
                 beyond_in = beyond.Where(i => CashForecast.IsInflow(i.Kind)).Sum(i => i.Amount),

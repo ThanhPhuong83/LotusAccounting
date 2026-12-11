@@ -148,11 +148,12 @@ public static class LoanScheduleEndpoints
     /// kỳ cuối ngày đáo hạn — InterestDues; kỳ tới tính trên dư nợ tại asOf) — Seq null. Khế ước ngoại tệ quy đổi theo tỷ giá danh mục tại ngày asOf
     /// (chưa có tỷ giá → bỏ qua).
     /// </summary>
-    internal static async Task<List<LoanDue>> DuesAsync(System.Data.IDbConnection conn, int companyId, DateTime asOf)
+    /// <param name="lend">Khế ước cho vay (121): kỳ thu nợ — khoản thu của dự báo dòng tiền.</param>
+    internal static async Task<List<LoanDue>> DuesAsync(System.Data.IDbConnection conn, int companyId, DateTime asOf, bool lend = false)
     {
         var list = new List<LoanDue>();
         var ids = await conn.QueryAsync<int>(
-            "select id from loan_contracts where company_id = @companyId and is_active and direction = 'borrow' order by code", new { companyId });   // cho vay: khoản thu, chưa đưa vào dự báo
+            "select id from loan_contracts where company_id = @companyId and is_active and direction = @dir order by code", new { companyId, dir = lend ? "lend" : "borrow" });
         foreach (var id in ids)
         {
             var l = await LoadAsync(conn, companyId, id);

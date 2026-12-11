@@ -7,17 +7,17 @@ import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtMoney } from '../../lib/format';
 
 type Period = {
-  index: number; label: string; from: string; to: string; opening: number; ar_in: number; so_in: number; rec_in: number; ap_out: number; po_out: number;
+  index: number; label: string; from: string; to: string; opening: number; ar_in: number; so_in: number; rec_in: number; lend_in: number; ap_out: number; po_out: number;
   loan_out: number; tax_out: number; tax_est_out: number; rec_out: number; pay_out: number; net: number; closing: number;
 };
-type Item = { kind: 'ar' | 'so' | 'rin' | 'ap' | 'po' | 'loan' | 'tax' | 'taxe' | 'rout' | 'pay'; partner_code: string | null; partner_name: string | null; doc: string; date: string; amount: number; overdue: boolean; period: number };
+type Item = { kind: 'ar' | 'so' | 'rin' | 'lend' | 'ap' | 'po' | 'loan' | 'tax' | 'taxe' | 'rout' | 'pay'; partner_code: string | null; partner_name: string | null; doc: string; date: string; amount: number; overdue: boolean; period: number };
 type Data = {
   as_of: string; unit: 'week' | 'month'; opening: number; warnings: string[]; periods: Period[]; beyond_in: number; beyond_out: number; lowest: number;
   first_negative: string | null; items: Item[];
 };
 
 const KIND: Record<Item['kind'], string> = {
-  ar: 'Thu — hoá đơn bán', so: 'Thu — đơn bán chưa lập HĐ', rin: 'Thu — định kỳ', ap: 'Chi — hoá đơn mua', po: 'Chi — đơn mua chưa lập HĐ',
+  ar: 'Thu — hoá đơn bán', so: 'Thu — đơn bán chưa lập HĐ', rin: 'Thu — định kỳ', lend: 'Thu — thu nợ cho vay', ap: 'Chi — hoá đơn mua', po: 'Chi — đơn mua chưa lập HĐ',
   loan: 'Chi — trả nợ vay', tax: 'Chi — nộp thuế', taxe: 'Chi — thuế ước tính', rout: 'Chi — định kỳ', pay: 'Chi — lương, bảo hiểm',
 };
 const ROWS: { key: keyof Period; title: string; sign?: 1 | -1; bold?: boolean }[] = [
@@ -25,6 +25,7 @@ const ROWS: { key: keyof Period; title: string; sign?: 1 | -1; bold?: boolean }[
   { key: 'ar_in', title: 'Thu theo hạn hoá đơn bán', sign: 1 },
   { key: 'so_in', title: 'Thu từ đơn bán chưa lập hoá đơn', sign: 1 },
   { key: 'rec_in', title: 'Thu định kỳ', sign: 1 },
+  { key: 'lend_in', title: 'Thu nợ cho vay (gốc + lãi theo lịch)', sign: 1 },
   { key: 'ap_out', title: 'Chi theo hạn hoá đơn mua', sign: -1 },
   { key: 'po_out', title: 'Chi cho đơn mua chưa lập hoá đơn', sign: -1 },
   { key: 'loan_out', title: 'Trả nợ vay (gốc + lãi theo lịch)', sign: -1 },
@@ -91,7 +92,7 @@ export function CashForecastScreen() {
         <label className="tb-field"><input type="checkbox" checked={p.includeOverdue} onChange={(e) => setP({ ...p, includeOverdue: e.target.checked })} /> Gồm khoản đã quá hạn (dồn vào kỳ đầu)</label>
         <span className="tb-field">Gồm
           <label><input type="checkbox" checked={p.includeOrders} onChange={(e) => setP({ ...p, includeOrders: e.target.checked })} /> đơn hàng mở</label>
-          <label><input type="checkbox" checked={p.includeLoans} onChange={(e) => setP({ ...p, includeLoans: e.target.checked })} /> nợ vay</label>
+          <label><input type="checkbox" checked={p.includeLoans} onChange={(e) => setP({ ...p, includeLoans: e.target.checked })} /> nợ vay, cho vay</label>
           <label><input type="checkbox" checked={p.includeTaxes} onChange={(e) => setP({ ...p, includeTaxes: e.target.checked })} /> thuế</label>
           <label title="Kỳ đang mở và các kỳ sau: bình quân 3 kỳ đã kết thúc gần nhất; TNDN quý chưa ghi nhận theo lợi nhuận × thuế suất">
             <input type="checkbox" checked={p.includeTaxes && p.includeTaxEstimates} disabled={!p.includeTaxes}

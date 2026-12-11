@@ -135,6 +135,10 @@ if step == "run":
     check([(l["debit"], l["credit"], l["amount"]) for l in pv2["lines"]] == [("1388", "515", 252_329)] and "đã ghi doanh thu 480.822" in " ".join(pv2["notes"]),
           f"trích T2: lãi tháng (100tr 9 ngày + 70tr 19 ngày) × 12% / 365 = 733.151 − đã ghi 515 trong tháng 480.822 = 252.329 ({pv2['notes']})")
     call("POST", "/vouchers", pk("2026-02-15", "1111", "3411", 1_000_000, "Sai chieu", loan_id=l1), expect=400)      # khế ước cho vay trên dòng 341
+    fc = call("GET", "/reports/cash-forecast?unit=month&count=3")
+    li = [i for i in fc["items"] if i["kind"] == "lend"]
+    check(len(li) == 1 and "CV1" in li[0]["doc"] and li[0]["amount"] >= 70_000_000 and sum(x["lend_in"] for x in fc["periods"]) == li[0]["amount"],
+          f"dự báo dòng tiền: thu nợ cho vay CV1 (gốc 70tr + lãi) là khoản thu ({li})")
     print("XONG")
 elif step == "clean":
     cid = st.get("cid")

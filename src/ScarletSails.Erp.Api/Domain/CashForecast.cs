@@ -5,7 +5,7 @@ namespace ScarletSails.Erp.Api.Domain;
 /// <summary>
 /// Một khoản dự kiến thu / chi. Kind: ar = hoá đơn phải thu, so = đơn bán chưa lập HĐ, rin = thu định kỳ (thu);
 /// ap = hoá đơn phải trả, po = đơn mua chưa lập HĐ, loan = trả nợ vay (gốc + lãi), tax = nộp thuế đã ghi nhận còn nợ, taxe = thuế ước tính
-/// (kỳ chưa phát sinh đủ), rout = chi định kỳ, pay = trả lương, nộp bảo hiểm, KPCĐ (chi).
+/// (kỳ chưa phát sinh đủ), rout = chi định kỳ, pay = trả lương, nộp bảo hiểm, KPCĐ (chi), lend = thu nợ khế ước cho vay (gốc + lãi, thu — 121).
 /// </summary>
 public sealed record CashItem(string Kind, int? PartnerId, string? PartnerCode, string? PartnerName, string Doc, DateTime Date, decimal Amount);
 
@@ -18,9 +18,9 @@ public sealed record CashRecurringRule(string Name, string Direction, decimal Am
 public sealed record CashPeriod(int Index, DateTime From, DateTime To, string Label);
 
 public sealed record CashRow(CashPeriod Period, decimal Opening, decimal ArIn, decimal SoIn, decimal ApOut, decimal PoOut, decimal Closing,
-    decimal LoanOut = 0, decimal TaxOut = 0, decimal RecIn = 0, decimal RecOut = 0, decimal PayOut = 0, decimal TaxEstOut = 0)
+    decimal LoanOut = 0, decimal TaxOut = 0, decimal RecIn = 0, decimal RecOut = 0, decimal PayOut = 0, decimal TaxEstOut = 0, decimal LendIn = 0)
 {
-    public decimal Net => ArIn + SoIn + RecIn - ApOut - PoOut - LoanOut - TaxOut - RecOut - PayOut - TaxEstOut;
+    public decimal Net => ArIn + SoIn + RecIn + LendIn - ApOut - PoOut - LoanOut - TaxOut - RecOut - PayOut - TaxEstOut;
 }
 
 /// <summary>Dự báo dòng tiền: chia kỳ (tuần / tháng từ ngày bắt đầu), xếp khoản vào kỳ theo ngày dự kiến; khoản đã quá ngày vào kỳ đầu.</summary>
@@ -29,9 +29,9 @@ public static class CashForecast
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     /// <summary>Thứ tự cột cộng dồn trong <see cref="Build"/>.</summary>
-    public static readonly string[] Kinds = ["ar", "so", "ap", "po", "loan", "tax", "rin", "rout", "pay", "taxe"];
+    public static readonly string[] Kinds = ["ar", "so", "ap", "po", "loan", "tax", "rin", "rout", "pay", "taxe", "lend"];
 
-    public static bool IsInflow(string kind) => kind is "ar" or "so" or "rin";
+    public static bool IsInflow(string kind) => kind is "ar" or "so" or "rin" or "lend";
 
     /// <summary>Lương tháng M trả ngày payDay của tháng M + 1 (tháng ngắn lấy ngày cuối).</summary>
     public static DateTime SalaryDue(int year, int month, int payDay)
@@ -144,8 +144,8 @@ public static class CashForecast
         foreach (var per in periods)
         {
             var s = sums[per.Index];
-            var close = bal + s[0] + s[1] + s[6] - s[2] - s[3] - s[4] - s[5] - s[7] - s[8] - s[9];
-            rows.Add(new(per, bal, s[0], s[1], s[2], s[3], close, s[4], s[5], s[6], s[7], s[8], s[9]));
+            var close = bal + s[0] + s[1] + s[6] + s[10] - s[2] - s[3] - s[4] - s[5] - s[7] - s[8] - s[9];
+            rows.Add(new(per, bal, s[0], s[1], s[2], s[3], close, s[4], s[5], s[6], s[7], s[8], s[9], s[10]));
             bal = close;
         }
         return rows;

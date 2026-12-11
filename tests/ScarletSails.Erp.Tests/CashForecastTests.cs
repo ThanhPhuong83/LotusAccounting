@@ -42,6 +42,15 @@ public class CashForecastTests
         Assert.Equal((-50m, 50m, 20m, -20m), (rows[1].Opening, rows[1].SoIn, rows[1].PoOut, rows[1].Closing));
         Assert.Equal(-1, CashForecast.PeriodOf(p, D(2027, 3, 1)));
     }
+
+    [Fact]
+    public void Thu_no_cho_vay_la_khoan_thu()
+    {
+        var p = CashForecast.Periods(D(2026, 12, 8), "week", 1);
+        var r = CashForecast.Build(p, 100, [new("lend", null, "CV1", "B", "Khế ước CV1 kỳ 1", D(2026, 12, 10), 40), new("loan", null, "K1", "NH", "Khế ước K1", D(2026, 12, 11), 30)])[0];
+        Assert.Equal((40m, 30m, 10m, 110m), (r.LendIn, r.LoanOut, r.Net, r.Closing));
+        Assert.True(CashForecast.IsInflow("lend"));
+    }
     [Fact]
     public void Recurring_items_repeat_monthly_quarterly_yearly_within_range()
     {
