@@ -17,7 +17,7 @@ public static class GeneralExtraEndpoints
     private sealed record CtgsLine(DateTime Month, string VoucherType, string Debit, string Credit, decimal Amount, int Vouchers);
     private sealed record PlRow(int? JobId, decimal Rev, decimal Ded, decimal Cogs, decimal FinIn, decimal FinExp, decimal Sell, decimal Admin,
         decimal OtherIn, decimal OtherExp);
-    private sealed record OrigLine(string DebitAccount, string CreditAccount, decimal Amount, string? Description, int? PartnerId, int? JobId, int? LoanId, decimal AmountVnd = 0, bool FxAdjust = false, string? FxContra = null, int? ExpenseItemId = null);
+    private sealed record OrigLine(string DebitAccount, string CreditAccount, decimal Amount, string? Description, int? PartnerId, int? JobId, int? LoanId, decimal AmountVnd = 0, bool FxAdjust = false, string? FxContra = null, int? ExpenseItemId = null, int? StatCodeId = null);
     private sealed record OrigHead(string VoucherType, string VoucherNo, string Status, int? PartnerId, string? Description, string Currency,
         decimal ExchangeRate, long? ReversalOf);
 
@@ -37,7 +37,7 @@ public static class GeneralExtraEndpoints
         r.MapGet("/account-summary", async (HttpContext ctx, Db db, string? account, string groupBy, DateTime from, DateTime to, bool? showZero) =>
         {
             CheckRange(from, to);
-            var by = groupBy is "partner" or "job" or "loan" ? groupBy : "account";
+            var by = groupBy is "partner" or "job" or "loan" or "stat" ? groupBy : "account";
             var acc = (account ?? "").Trim();
             if (by != "account" && acc.Length == 0) throw new ErpException("Chọn tài khoản.");
             var companyId = ctx.CompanyId();
@@ -46,6 +46,7 @@ public static class GeneralExtraEndpoints
                 "partner" => ("partner_id::text", "partner_id::text"),
                 "job" => ("null::text", "job_id::text"),
                 "loan" => ("null::text", "loan_id::text"),
+                "stat" => ("null::text", "stat_code_id::text"),
                 _ => ("account", "account"),
             };
             await using var conn = await db.OpenAsync();
@@ -71,9 +72,10 @@ public static class GeneralExtraEndpoints
                 "job" => await conn.QueryAsync<(string Id, string Code, string Name)>("select id::text, code, name from jobs where company_id = @companyId", new { companyId }),
                 "loan" => await conn.QueryAsync<(string Id, string Code, string Name)>(
                     "select id::text, code, coalesce(contract_no, code) from loan_contracts where company_id = @companyId", new { companyId }),
+                "stat" => await conn.QueryAsync<(string Id, string Code, string Name)>("select id::text, code, name from stat_codes where company_id = @companyId", new { companyId }),
                 _ => await conn.QueryAsync<(string Id, string Code, string Name)>("select code, code, name from accounts where company_id = @companyId", new { companyId }),
             }).ToDictionary(x => x.Id, x => (x.Code, x.Name));
-            var empty = by switch { "partner" => "(không đối tượng)", "job" => "(không vụ việc)", "loan" => "(chưa ghi khế ước)", _ => "" };
+            var empty = by switch { "partner" => "(không đối tượng)", "job" => "(không vụ việc)", "loan" => "(chưa ghi khế ước)", "stat" => "(không mã thống kê)", _ => "" };
             var rows = sums.Select(s =>
             {
                 var (code, name) = s.K is { } k && names.TryGetValue(k, out var n) ? n : (s.K ?? "", empty);
@@ -264,7 +266,7 @@ public static class GeneralExtraEndpoints
             var lines = (await conn.QueryAsync<OrigLine>("""
                 select debit_account as "DebitAccount", credit_account as "CreditAccount", amount as "Amount", description as "Description",
                        partner_id as "PartnerId", job_id as "JobId", loan_id as "LoanId", amount_vnd as "AmountVnd", fx_adjust as "FxAdjust", fx_contra as "FxContra",
-                       expense_item_id as "ExpenseItemId"
+                       expense_item_id as "ExpenseItemId", stat_code_id as "StatCodeId"
                 from voucher_lines where voucher_id = @id order by line_no
                 """, new { id }, tx)).ToList();
             var desc = string.IsNullOrWhiteSpace(input.Description) ? $"Huỷ bút toán {h.VoucherNo}{(h.Description is { Length: > 0 } d ? ": " + d : "")}" : input.Description.Trim();
@@ -272,7 +274,7 @@ public static class GeneralExtraEndpoints
                 desc.Length > 500 ? desc[..500] : desc, h.Currency, h.Currency == "VND" ? 1 : h.ExchangeRate, null, null, 0, true,
                 // Sao lại đúng VND từng dòng gốc (kể cả dòng chênh lệch tỷ giá ghi sổ) để huỷ trọn bút toán.
                 lines.Select(l => new VoucherLineInput(l.CreditAccount, l.DebitAccount, l.Amount, l.Description, l.PartnerId, l.JobId, LoanId: l.LoanId,
-                    AmountVnd: h.Currency == "VND" ? null : l.AmountVnd, FxAdjust: l.FxAdjust, FxContra: l.FxContra, ExpenseItemId: l.ExpenseItemId)).ToList()));
+                    AmountVnd: h.Currency == "VND" ? null : l.AmountVnd, FxAdjust: l.FxAdjust, FxContra: l.FxContra, ExpenseItemId: l.ExpenseItemId, StatCodeId: l.StatCodeId)).ToList()));
             await conn.ExecuteAsync("update vouchers set reversal_of = @id where id = @rid", new { id, rid }, tx);
             var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @rid", new { rid }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "reverse", "voucher", id, $"{h.VoucherNo} → {no}");

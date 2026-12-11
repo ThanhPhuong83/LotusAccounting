@@ -10,7 +10,7 @@ public static class VoucherImport
 
     public sealed record Row(
         int RowNo, string Type, string? No, DateTime Date, DateTime? PostingDate, string? PartnerCode, string? Contact, string? Description,
-        string? Debit, string? Credit, decimal Amount, string? Bank, string? JobCode, string? Currency, decimal? Rate, decimal? VatRate, decimal? VatBase, string? ExpenseItemCode = null);
+        string? Debit, string? Credit, decimal Amount, string? Bank, string? JobCode, string? Currency, decimal? Rate, decimal? VatRate, decimal? VatBase, string? ExpenseItemCode = null, string? StatCode = null);
 
     public sealed record Group(string Type, string? No, List<Row> Rows)
     {

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Mã thống kê
+- **Tổng hợp › Mã thống kê**: tự đặt mã theo dõi riêng (kênh bán, khu vực, hạng mục…); chọn ở cột Mã thống kê từng dòng phiếu thu, chi, giấy báo,
+  phiếu kế toán (và cột Mã thống kê khi nhập chứng từ từ Excel).
+- Báo cáo **Tổng hợp phát sinh theo mã thống kê** của một tài khoản: đầu kỳ, phát sinh, cuối kỳ từng mã.
+
 ## 2026-12-11 — Phê duyệt nhiều cấp
 - **Hệ thống › Quy trình phê duyệt**: khai quy trình cho từng loại chứng từ (phiếu chi, giấy báo nợ, hoá đơn mua…) hoặc đề nghị thu / chi, số tiền từ
   bao nhiêu, các cấp duyệt lần lượt (mỗi cấp là một người hoặc một vai trò).

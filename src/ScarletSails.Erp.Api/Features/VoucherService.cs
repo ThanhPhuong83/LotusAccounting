@@ -247,11 +247,11 @@ public sealed class VoucherService(Db db)
             await conn.ExecuteAsync("""
                 insert into voucher_lines(voucher_id, line_no, debit_account, credit_account, amount, amount_vnd, description, partner_id, job_id,
                                           vat_rate, vat_base, credit_job_split, credit_job_id, loan_id, fx_adjust, fx_contra, fx_base_vnd,
-                                          invoice_series, invoice_no, invoice_date, invoice_partner_name, invoice_tax_code, expense_item_id)
+                                          invoice_series, invoice_no, invoice_date, invoice_partner_name, invoice_tax_code, expense_item_id, stat_code_id)
                 values (@voucherId, @LineNo, @DebitAccount, @CreditAccount, @Amount, @AmountVnd, @Description, @PartnerId, @JobId,
                         @VatRate, @VatBaseVnd, @CreditJobSplit, @CreditJobId, @LoanId, @FxAdjust, @FxContra, @FxBaseVnd,
-                        @InvSeries, @InvNo, @InvDate::date, @InvName, @InvTaxCode, @ExpenseItemId)
-                """, new { voucherId, l.LineNo, l.DebitAccount, l.CreditAccount, l.Amount, l.AmountVnd, l.Description, l.PartnerId, l.JobId, l.ExpenseItemId,
+                        @InvSeries, @InvNo, @InvDate::date, @InvName, @InvTaxCode, @ExpenseItemId, @StatCodeId)
+                """, new { voucherId, l.LineNo, l.DebitAccount, l.CreditAccount, l.Amount, l.AmountVnd, l.Description, l.PartnerId, l.JobId, l.ExpenseItemId, l.StatCodeId,
                     l.VatRate, l.VatBaseVnd, l.CreditJobSplit, l.CreditJobId, l.LoanId, l.FxAdjust, l.FxContra, l.FxBaseVnd,
                     InvSeries = l.Invoice?.Series, InvNo = l.Invoice?.No, InvDate = l.Invoice?.Date, InvName = l.Invoice?.PartnerName,
                     InvTaxCode = l.Invoice?.TaxCode }, tx);
@@ -279,7 +279,7 @@ public sealed class VoucherService(Db db)
     internal static Task WriteLedger(IDbConnection conn, IDbTransaction tx, long voucherId)
         => conn.ExecuteAsync("""
             insert into ledger_entries(company_id, voucher_id, line_id, voucher_type, voucher_no, voucher_date, posting_date,
-                account, contra_account, debit, credit, debit_fc, credit_fc, currency, partner_id, job_id, description, loan_id, expense_item_id)
+                account, contra_account, debit, credit, debit_fc, credit_fc, currency, partner_id, job_id, description, loan_id, expense_item_id, stat_code_id)
             select v.company_id, v.id, l.id, v.voucher_type, v.voucher_no, v.voucher_date, v.posting_date,
                    s.account, s.contra, s.debit, s.credit, s.debit_fc, s.credit_fc,
                    -- Dòng không có nguyên tệ trong chứng từ ngoại tệ (chi phí mua VND, giá vốn) là số VND thuần:
@@ -292,7 +292,7 @@ public sealed class VoucherService(Db db)
                    coalesce(l.description, v.description),
                    -- Khế ước chỉ ghi ở bên TK vay / lãi vay.
                    case when s.account like '341%' or s.account like '635%' or s.account like '335%' then l.loan_id end,
-                   l.expense_item_id
+                   l.expense_item_id, l.stat_code_id
             from vouchers v
             join voucher_lines l on l.voucher_id = v.id
             cross join lateral (values
@@ -381,6 +381,10 @@ public sealed class VoucherService(Db db)
         if (itemIds.Length > 0 && await conn.ExecuteScalarAsync<int>(
                 "select count(*) from expense_items where company_id = @companyId and id = any(@itemIds)", new { companyId, itemIds }, tx) != itemIds.Length)
             throw new ErpException("Có khoản mục phí không thuộc đơn vị đang làm việc.");
+        var statIds = lines.Select(l => l.StatCodeId).OfType<int>().Distinct().ToArray();
+        if (statIds.Length > 0 && await conn.ExecuteScalarAsync<int>(
+                "select count(*) from stat_codes where company_id = @companyId and id = any(@statIds)", new { companyId, statIds }, tx) != statIds.Length)
+            throw new ErpException("Có mã thống kê không thuộc đơn vị đang làm việc.");
         var jobIds = lines.Select(l => l.JobId).OfType<int>().Distinct().ToArray();
         if (jobIds.Length > 0)
         {

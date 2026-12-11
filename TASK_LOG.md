@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Mã thống kê
+- 102: `stat_codes` (cây, mã cha để xếp nhóm), `voucher_lines.stat_code_id`, `ledger_entries.stat_code_id` (+ chỉ mục). `StatCodeEndpoints` (danh mục, chặn vòng,
+  số dòng đang dùng); `VoucherLineInput` / `NormalizedLine.StatCodeId` → dòng chứng từ, sổ cái (cả hai bên), chi tiết chứng từ, bút toán huỷ, nhập Excel
+  chứng từ (cột "Mã thống kê"), kiểm mã thuộc đơn vị. Báo cáo `/reports/account-summary?groupBy=stat` (dòng "(không mã thống kê)").
+- Web: danh mục Tổng hợp › Mã thống kê, báo cáo Tổng hợp phát sinh theo mã thống kê, cột Mã thống kê ở bảng dòng phiếu thu / chi / báo có / báo nợ /
+  phiếu kế toán (chỉ hiện khi đơn vị có mã), sơ đồ quy trình Tổng hợp.
+- Chưa: chứng từ mua bán / kho chưa có mã thống kê; báo cáo không cộng mã cha từ mã con.
+- Kiểm thử: `dotnet test` 601/601; `npx tsc -b`; live `tests/live/t135.py` mới — đạt; `tests/live/ui/erp-135-shot.js` — đạt; hồi quy t131, t134.
+
 ## 2026-12-11 — Claude — Phê duyệt nhiều cấp dùng chung
 - 101: `approval_rules` (đối tượng chứng từ / đề nghị thu chi, loại, ngưỡng số tiền, đang dùng) + `approval_steps` (cấp: một người dùng HOẶC một vai trò);
   `approval_requests` (một lần gửi; `voucher_id` / `cash_request_id`, số tiền gửi, cấp hiện tại / số cấp, chờ / đã duyệt / từ chối / thu hồi) +

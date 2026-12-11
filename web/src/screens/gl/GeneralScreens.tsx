@@ -190,14 +190,14 @@ function ReverseDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
 
 type SumRow = { key: string | null; code: string; name: string; opening_debit: number; opening_credit: number; debit: number; credit: number; closing_debit: number; closing_credit: number };
 
-export function AccountSummaryScreen(props: { screenKey: string; title: string; groupBy: 'partner' | 'job' | 'account' | 'loan'; defaultAccount: string; requireAccount?: boolean; closingOnly?: boolean }) {
+export function AccountSummaryScreen(props: { screenKey: string; title: string; groupBy: 'partner' | 'job' | 'account' | 'loan' | 'stat'; defaultAccount: string; requireAccount?: boolean; closingOnly?: boolean }) {
   const [params, setParams] = useState<Range & { account: string }>({ ...presetRange('year'), account: props.defaultAccount });
   const { data, loading, ranAt, run } = useReport(() => get<SumRow[]>('/reports/account-summary', { ...params, groupBy: props.groupBy }));
   useEffect(() => {
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const label = { partner: 'Đối tượng', job: 'Vụ việc', account: 'Tài khoản', loan: 'Khế ước' }[props.groupBy];
+  const label = { partner: 'Đối tượng', job: 'Vụ việc', account: 'Tài khoản', loan: 'Khế ước', stat: 'Mã thống kê' }[props.groupBy];
   const columns = useMemo<Column<SumRow>[]>(() => {
     const c: Column<SumRow>[] = [
       { key: 'code', title: `Mã ${label.toLowerCase()}`, width: 110, render: (r) => <span className="link">{r.code}</span> },

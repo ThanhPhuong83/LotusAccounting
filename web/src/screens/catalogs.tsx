@@ -743,3 +743,30 @@ export const expenseItemCatalog: CatalogSpec = {
     { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
   ],
 };
+
+/** Mã thống kê: tiêu chí theo dõi riêng của đơn vị (kênh bán, khu vực…), chọn ở cột Mã thống kê của dòng chứng từ tiền / phiếu kế toán. */
+export const statCodeCatalog: CatalogSpec = {
+  key: 'stat-codes',
+  title: 'Mã thống kê',
+  endpoint: '/stat-codes',
+  editPerm: 'cat.edit',
+  defaults: { is_active: true },
+  dialogWidth: 620,
+  columns: [
+    { key: 'code', title: 'Mã', width: 110 },
+    { key: 'name', title: 'Tên mã thống kê', width: 300 },
+    { key: 'parent_code', title: 'Mã cha', width: 120 },
+    { key: 'used', title: 'Số dòng chứng từ', type: 'number', decimals: 0, width: 120 },
+    { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
+  ],
+  fields: [
+    { key: 'code', label: 'Mã thống kê', required: true },
+    { key: 'name', label: 'Tên mã thống kê', required: true, span: 2 },
+    {
+      key: 'parent_id', label: 'Mã cha (trống = cấp cao nhất)', type: 'select',
+      options: async () => (await get<{ id: number; code: string; name: string }[]>('/stat-codes')).map((e) => ({ value: String(e.id), code: e.code, label: e.name })),
+    },
+    { key: 'is_active', label: 'Đang dùng', type: 'bool' },
+    { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
+  ],
+};

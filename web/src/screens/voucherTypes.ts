@@ -93,6 +93,9 @@ export type VoucherLine = {
   /** Quản trị phí: khoản mục phí của dòng (thường dòng có TK chi phí 6xx / 8xx). */
   expense_item_id?: number | null;
   expense_item_code?: string | null;
+  /** Mã thống kê của dòng (102). */
+  stat_code_id?: number | null;
+  stat_code_code?: string | null;
   loan_code?: string | null;
   /** Dòng thuế GTGT ghi tay (Nợ 133 / Có 3331): thuế suất % và giá trị chưa thuế. */
   vat_rate?: number | null;

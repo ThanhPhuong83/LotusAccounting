@@ -32,8 +32,8 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Cuối kỳ', hint: 'Kết chuyển, kiểm tra rồi khoá kỳ', nodes: ['gl/period-end', 'gl/periods'] },
       { title: 'Báo cáo tài chính', nodes: ['gl/trial-balance', 'gl/fs-b01', 'gl/fs-b02', 'gl/fs-b03', 'gl/fs-b09'] },
     ],
-    reports: ['gl/general-journal', 'gl/account-ledger', 'gl/register', 'gl/t-account', 'gl/budget-compare', 'gl/ratios', 'gl/mgmt-reports'],
-    catalogs: ['gl/employees', 'gl/budgets'],
+    reports: ['gl/general-journal', 'gl/account-ledger', 'gl/register', 'gl/t-account', 'gl/summary-stat', 'gl/budget-compare', 'gl/ratios', 'gl/mgmt-reports'],
+    catalogs: ['gl/employees', 'gl/stat-codes', 'gl/budgets'],
   },
   cash: {
     intro: 'Nhân viên lập đề nghị thu / chi hoặc tạm ứng; kế toán lập phiếu thu, chi, giấy báo; định kỳ đối chiếu sao kê, kiểm kê quỹ và xem số dư.',

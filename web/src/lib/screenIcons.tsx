@@ -25,6 +25,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'gl/budgets': (s) => <Target size={s} />,
   'gl/budget-compare': (s) => <BarChart3 size={s} />,
   'gl/expense-items': (s) => <Tags size={s} />,
+  'gl/stat-codes': (s) => <Tags size={s} />,
   'gl/expense-report': (s) => <BarChart3 size={s} />,
   'gl/accounts': (s) => <ListTree size={s} />,
   'gl/opening': (s) => <FileInput size={s} />,

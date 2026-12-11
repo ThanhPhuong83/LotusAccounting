@@ -142,6 +142,12 @@ export function VoucherEditor(props: {
   const expenseOf = (l: VoucherLine) => expenseOpts.length > 0 && (!!l.expense_item_id
     || [def.side === 'debit' ? head.header_account || def.defaultAccount : l.debit_account, def.side === 'credit' ? head.header_account || def.defaultAccount : l.credit_account]
       .some((a) => !!a && /^[68]/.test(a)));
+  // Mã thống kê (102): cột riêng ở bảng dòng khi đơn vị có khai mã thống kê (hoặc chứng từ đã có dòng gắn mã).
+  const [statCodes, setStatCodes] = useState<{ id: number; code: string; name: string; is_active: boolean }[]>([]);
+  useEffect(() => {
+    get<typeof statCodes>('/stat-codes').then(setStatCodes, () => setStatCodes([]));
+  }, []);
+  const statOpts = useMemo<ComboOption[]>(() => statCodes.filter((e) => e.is_active).map((e) => ({ value: String(e.id), code: e.code, label: e.name })), [statCodes]);
   const loanOpts = useMemo<ComboOption[]>(() => loans.filter((l) => l.is_active).map((l) => ({ value: String(l.id), code: l.code, label: [l.code, l.contract_no, l.lender_name].filter(Boolean).join(' · ') })), [loans]);
   const loanOf = (l: VoucherLine) =>
     isLoanLine(def.side === 'debit' ? head.header_account || def.defaultAccount : l.debit_account, def.side === 'credit' ? head.header_account || def.defaultAccount : l.credit_account);
@@ -221,6 +227,7 @@ export function VoucherEditor(props: {
         job_id: l.job_id,
         loan_id: loanOf(l) ? l.loan_id ?? null : null,
         expense_item_id: l.expense_item_id ?? null,
+        stat_code_id: l.stat_code_id ?? null,
         ...(vatOf(l) ? { vat_rate: l.vat_rate ?? null, vat_base: l.vat_base ?? null, ...invoicePayload(l) } : {}),
       })),
     };
@@ -255,7 +262,8 @@ export function VoucherEditor(props: {
   const showDebit = def.side !== 'debit';
   const showCredit = def.side !== 'credit';
   /** Số cột của bảng dòng (dòng phụ thuế GTGT trải hết). */
-  const colCount = 6 + (showDebit ? 1 : 0) + (showCredit ? 1 : 0) + (isForeign ? 1 : 0);
+  const showStat = statOpts.length > 0 || lines.some((l) => !!l.stat_code_id);
+  const colCount = 6 + (showDebit ? 1 : 0) + (showCredit ? 1 : 0) + (isForeign ? 1 : 0) + (showStat ? 1 : 0);
   const title = `${props.id === null ? 'Thêm' : 'Sửa'} ${def.title.toLowerCase()}`;
 
   return (
@@ -389,6 +397,7 @@ export function VoucherEditor(props: {
               <th>Diễn giải</th>
               <th style={{ width: 190 }}>Đối tượng</th>
               <th style={{ width: 150 }}>Vụ việc</th>
+              {showStat && <th style={{ width: 160 }}>Mã thống kê</th>}
               <th style={{ width: 36 }} />
             </tr>
           </thead>
@@ -432,6 +441,11 @@ export function VoucherEditor(props: {
                     </div>
                   )}
                 </td>
+                {showStat && (
+                  <td>
+                    <Combo value={l.stat_code_id ? String(l.stat_code_id) : null} options={statOpts} onChange={(v) => setLine(i, { stat_code_id: v ? Number(v) : null })} allowClear dropdownWidth={360} />
+                  </td>
+                )}
                 <td>
                   <button className="icon-btn" title="Xoá dòng" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}>
                     <Trash2 size={15} />
