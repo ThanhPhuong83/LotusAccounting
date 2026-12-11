@@ -8,7 +8,7 @@ import { TodoScreen } from './TodoPanel';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog, riskyTaxpayerCatalog, wipOpeningCatalog, einvoiceSeriesCatalog, standardCostCatalog } from './catalogs';
+import { commissionRuleCatalog, partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog, riskyTaxpayerCatalog, wipOpeningCatalog, einvoiceSeriesCatalog, standardCostCatalog } from './catalogs';
 import { ExpenseItemReportScreen } from './reports/ExpenseItemReportScreen';
 import { PromotionSalesScreen } from './trade/PromotionSalesScreen';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
@@ -40,6 +40,7 @@ import { PurchaseXmlScreen } from './purchase/PurchaseXmlScreen';
 import { DeferredRevenueScreen } from './period/DeferredRevenueScreen';
 import { SegmentProfitScreen } from './reports/SegmentProfitScreen';
 import { SerialScreen, WarrantyScreen } from './trade/SerialScreens';
+import { CommissionScreen } from './trade/CommissionScreen';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
@@ -280,6 +281,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/charts', title: 'Biểu đồ bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'bieu do phan tich doanh thu lai gop khach hang mat hang tuoi no phai thu', render: () => <SalesDashboard /> },
   { key: 'sales/register', title: 'Sổ chi tiết bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'doanh so lai gop bang ke hoa don ban ra', render: () => <TradeRegisterScreen side="sale" /> },
   { key: 'sales/order-profit', title: 'Lãi lỗ theo đơn đặt hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'lai lo don hang doanh thu gia von lai gop theo don', render: () => <TradeRegisterScreen side="sale" mode="order" screen="sales/order-profit" /> },
+  { key: 'sales/commission-rules', title: 'Chính sách hoa hồng', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'hoa hong nhan vien ban hang ty le doanh so lai gop', render: () => <CatalogScreen spec={commissionRuleCatalog} /> },
+  { key: 'sales/commissions', title: 'Tính, hạch toán hoa hồng', module: 'sales', group: 'Nghiệp vụ', perm: 'report.view', keywords: 'hoa hong nhan vien ban hang doanh so da thu tien hach toan 6411 334', render: () => <CommissionScreen /> },
   { key: 'sales/promotions', title: 'Chương trình khuyến mại', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'khuyen mai chiet khau tang hang mua x tang y giam gia', render: () => <CatalogScreen spec={promotionCatalog} /> },
   { key: 'sales/promotion-sales', title: 'Doanh số theo chương trình khuyến mại', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'khuyen mai chiet khau hang tang', render: () => <PromotionSalesScreen /> },
   { key: 'sales/price-lists', title: 'Bảng giá bán', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'bang gia khach hang so luong chiet khau', render: () => <PriceListScreen side="sale" /> },

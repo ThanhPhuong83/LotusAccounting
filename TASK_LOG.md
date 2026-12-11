@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Hoa hồng nhân viên bán hàng (145)
+- Người dùng yêu cầu làm tiếp "hoa hồng". 145: `commission_rules` (NV / nhóm hàng / mặt hàng, căn cứ doanh thu thuần hoặc lãi gộp, tỷ lệ %, hiệu lực), `commission_postings`
+  (lần hạch toán — phiếu kế toán, xoá phiếu xoá theo), `commission_posted_lines` (đã hạch toán theo hoá đơn × NV, invoice_id không khoá ngoại).
+- `Domain/CommissionRules`: chính sách cụ thể nhất (NV 4 + mặt hàng 2 / nhóm 1; bằng nhau → hiệu lực muộn hơn, lập sau), hoa hồng dòng = căn cứ × tỷ lệ (làm tròn đồng,
+  trả lại âm), phần được hưởng theo tỷ lệ đã thu.
+- `CommissionEndpoints`: `/commission-rules` (SimpleCrud); `GET /commissions?from&to&mode=invoiced|collected&asOf` — hoá đơn bán / hàng bán trả lại đã ghi sổ trong kỳ
+  có NV (trả lại lấy NV hoá đơn gốc), tỷ lệ đã thu từ tuổi nợ 131 (`DebtEndpoints.AgingAsync`, hoá đơn không qua 131 = đã thu), đã hạch toán, cần hạch toán; hoá đơn
+  đã hạch toán nay bị xoá / bỏ ghi sổ / đổi NV → dòng ghi giảm. `POST /commissions/post` (phiếu kế toán PK: mỗi NV một dòng Nợ 6411 / Có 3341, âm ghi ngược), `GET/DELETE
+  /commission-postings` (chỉ huỷ lần gần nhất).
+- Web: Bán hàng › Danh mục › **Chính sách hoa hồng**; Bán hàng › Nghiệp vụ › **Tính, hạch toán hoa hồng** (theo NV + chi tiết hoá đơn, ghi nhận khi xuất hoá đơn / theo tiền
+  đã thu, Hạch toán, Các lần hạch toán).
+- Kiểm thử: `dotnet test` 798/798 (`CommissionTests`); `npx tsc --noEmit`; t188 (mới; bước `ui`) — đạt; `ui/erp-188-shot.js` — đạt, đã xem ảnh; hồi quy t009, t024, t037,
+  t099, t126, t140, t147, t183, t187.
+
 ## 2026-12-11 — Claude — Serial và bảo hành (144)
 - Người dùng yêu cầu làm tiếp "serial + bảo hành" (nhóm chỉ làm khi được yêu cầu). 144: `items.track_serial`, `items.warranty_months`; `serials` (số serial theo
   mặt hàng), `trade_line_serials` (serial trên dòng chứng từ hàng, xoá theo dòng; `warranty_months` chụp lúc bán / giao hàng), `opening_serials` (serial tồn đầu

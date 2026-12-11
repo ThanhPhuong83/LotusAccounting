@@ -213,6 +213,8 @@
   bỏ ghi sổ / xoá chứng từ hàng phải gọi `SerialStore.EnsureAsync` (cũ ∪ mới) như `EnsureLotBalances`. `TradeLineInput.Serials`; đường nào dựng lại input từ
   bảng rồi lưu qua SaveCoreAsync phải mang serial theo (tính lại giá chỉ dùng RebuildAsync — không xoá dòng nên không mất serial). Chứng từ lập qua
   `SaveInTxAsync` (giá thành, lắp ráp) không kiểm / không ghi serial.
+- **Hoa hồng (145)**: số cần hạch toán = được hưởng (tính lại mỗi lần từ chứng từ hiện tại) − đã hạch toán (`commission_posted_lines` theo hoá đơn × NV) — không có
+  trạng thái "đã tính"; huỷ chỉ lần hạch toán gần nhất. Đổi cách ghi nhận giữa các lần (khi xuất hoá đơn / theo tiền thu) vẫn đúng vì chỉ hạch toán phần chênh.
 - **Thông tin hỗ trợ (136)**: `support_settings` một dòng dùng chung mọi đơn vị (không có company_id); GET công khai (trang đăng nhập), PUT chỉ `is_admin`.
   Mặc định (137, 138): 1900 6868 (8h–17h30, T2–T6), https://huongdan.scarletsails.vn. Test live lưu rồi khôi phục giá trị đang có (không ghi đè số thật).
 - **Footer / phiên bản web**: số phiên bản lấy từ `web/package.json` qua `define` của Vite (`__APP_VERSION__`, khai báo ở `src/globals.d.ts`) — tăng version trong

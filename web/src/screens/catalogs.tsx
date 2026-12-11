@@ -1036,3 +1036,49 @@ export const wipOpeningCatalog: CatalogSpec = {
     { key: 'note', label: 'Ghi chú', span: 2 },
   ],
 };
+
+const COMMISSION_BASIS: Record<string, string> = { revenue: 'Doanh thu thuần', gross: 'Lãi gộp' };
+
+/** Chính sách hoa hồng nhân viên bán hàng (145): dòng hoá đơn lấy chính sách khớp cụ thể nhất (NV + mặt hàng > NV + nhóm > NV > mặt hàng > nhóm > chung). */
+export const commissionRuleCatalog: CatalogSpec = {
+  key: 'commission-rules',
+  title: 'Chính sách hoa hồng',
+  endpoint: '/commission-rules',
+  editPerm: 'cat.edit',
+  defaults: { is_active: true, basis: 'revenue' },
+  dialogWidth: 720,
+  columns: [
+    { key: 'name', title: 'Tên chính sách', width: 240 },
+    { key: 'salesperson_name', title: 'Nhân viên', width: 170, value: (r) => String(r.salesperson_name ?? 'Mọi nhân viên') },
+    { key: 'scope', title: 'Hàng', width: 170, value: (r) => String(r.item_code ? `${r.item_code} – ${r.item_name}` : r.item_group_name ?? 'Mọi hàng') },
+    { key: 'basis', title: 'Căn cứ', width: 120, value: (r) => COMMISSION_BASIS[String(r.basis)] ?? '' },
+    { key: 'rate', title: 'Tỷ lệ %', type: 'number', decimals: 3, width: 80 },
+    { key: 'from_date', title: 'Từ ngày', type: 'date', width: 95 },
+    { key: 'to_date', title: 'Đến ngày', type: 'date', width: 95 },
+    { key: 'is_active', title: 'Đang áp dụng', type: 'bool', width: 90 },
+  ],
+  fields: [
+    { key: 'name', label: 'Tên chính sách', required: true, span: 2 },
+    { key: 'is_active', label: 'Đang áp dụng', type: 'bool' },
+    {
+      key: 'salesperson_id', label: 'Nhân viên bán hàng (trống = mọi NV)', type: 'select',
+      options: async () => (await loadCatalog('partners')).filter((p) => p.is_active && p.is_employee).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
+    },
+    {
+      key: 'item_id', label: 'Mặt hàng (trống = theo nhóm / mọi hàng)', type: 'select',
+      options: async () => (await loadCatalog('items')).filter((i) => i.is_active).map((i) => ({ value: String(i.id), code: i.code, label: i.name })),
+    },
+    {
+      key: 'item_group_id', label: 'Nhóm hàng', type: 'select',
+      options: async () => (await loadCatalog('item-groups')).map((g) => ({ value: String(g.id), code: g.code, label: g.name })),
+    },
+    {
+      key: 'basis', label: 'Căn cứ tính', type: 'select', required: true, options: async () => Object.entries(COMMISSION_BASIS).map(([value, label]) => ({ value, label })),
+      help: 'Doanh thu thuần = tiền hàng sau chiết khấu, chưa thuế. Lãi gộp = doanh thu thuần − giá vốn (cần tính giá xuất kho trước khi tính hoa hồng).',
+    },
+    { key: 'rate', label: 'Tỷ lệ hoa hồng (%)', type: 'money', required: true },
+    { key: 'from_date', label: 'Hiệu lực từ ngày', type: 'date' },
+    { key: 'to_date', label: 'Đến ngày', type: 'date' },
+    { key: 'note', label: 'Ghi chú', type: 'textarea', span: 2 },
+  ],
+};

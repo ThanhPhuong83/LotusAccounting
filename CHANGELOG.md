@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Hoa hồng nhân viên bán hàng
+- **Chính sách hoa hồng**: theo nhân viên, nhóm hàng hoặc mặt hàng; tính trên doanh thu hoặc lãi gộp; có thời gian hiệu lực.
+- **Tính, hạch toán hoa hồng**: hoa hồng từng nhân viên theo hoá đơn trong kỳ, trừ hàng bán bị trả lại; chọn ghi nhận khi xuất hoá đơn hoặc chỉ khi khách đã trả
+  tiền; hạch toán một lần thành phiếu kế toán (Nợ 6411 / Có 3341 theo từng nhân viên), lần sau chỉ hạch toán phần phát sinh thêm.
+
 ## 2026-12-11 — Số serial và bảo hành
 - Mặt hàng có thể **theo dõi số serial** và khai **thời hạn bảo hành**. Mua, bán, nhập / xuất / chuyển kho, trả lại ghi serial từng chiếc (dán danh sách, tạo dãy
   số, chọn serial đang trong kho); phần mềm chặn bán trùng serial, bán serial chưa nhập hoặc ở kho khác.
