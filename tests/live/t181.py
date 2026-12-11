@@ -3,7 +3,8 @@ import openpyxl
 sys.stdout.reconfigure(encoding="utf-8")
 
 # Thử live (136): thông tin hỗ trợ dùng chung (hotline, link hướng dẫn) — đọc không cần đăng nhập, kiểm tra dữ liệu, chỉ quản trị hệ thống sửa.
-# BẢNG DÙNG CHUNG: run tự trả về trống; `ui` để lại số thử cho ui/erp-181-shot.js rồi PHẢI chạy clean. Chạy: python -I tests/live/t181.py run | ui | clean.
+# BẢNG DÙNG CHUNG (mặc định 137: 1900 6868, https://huongdan.scarletsails.vn): run lưu giá trị đang có rồi khôi phục; `ui` lưu vào state rồi đặt số thử cho
+# ui/erp-181-shot.js — PHẢI chạy clean để khôi phục. Chạy: python -I tests/live/t181.py run | ui | clean.
 B = "http://localhost:5190/api"
 H = {"X-Company-Id": "1"}
 SP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state181.json")
@@ -72,6 +73,7 @@ def imp(kind, content):
 H["Authorization"] = "Bearer " + call("POST", "/auth/login", {"username": "admin", "password": "Admin@123"})["token"]
 step = sys.argv[1]
 EMPTY = {"hotline": None, "hotline_note": None, "guide_url": None, "guide_label": None}
+KEYS = ("hotline", "hotline_note", "guide_url", "guide_label")
 
 
 def anon_support():
@@ -79,8 +81,13 @@ def anon_support():
         return json.loads(r.read().decode("utf-8"))
 
 
+def current():
+    a = anon_support()
+    return {k: a[k] for k in KEYS}
+
+
 if step == "run":
-    check(sql("select count(*) from support_settings where hotline is not null or guide_url is not null") == "0", "trước khi thử: chưa thiết lập (không ghi đè số thật)")
+    saved = current()
     call("PUT", "/support", dict(EMPTY, hotline="abc"), expect=400)
     call("PUT", "/support", dict(EMPTY, hotline="12"), expect=400)
     call("PUT", "/support", dict(EMPTY, guide_url="javascript:alert(1)"), expect=400)
@@ -91,11 +98,17 @@ if step == "run":
           and a["hotline_note"] == "8h-17h30", f"đọc không cần đăng nhập ({a})")
     check(sql("select count(*) from audit_log where entity = 'support_settings' and company_id is null") != "0", "ghi nhật ký (không thuộc đơn vị)")
     call("PUT", "/support", EMPTY)
-    check(anon_support()["hotline"] is None, "trả về trống")
+    check(anon_support()["hotline"] is None and anon_support()["guide_label"] is None, "để trống: không hiện")
+    call("PUT", "/support", saved)
+    check(current() == saved, f"khôi phục giá trị trước khi thử ({saved['hotline']})")
     print("XONG")
 elif step == "ui":
+    st["saved"] = current(); save()
     call("PUT", "/support", {"hotline": "1900 1234", "hotline_note": "8h-17h30, T2-T6", "guide_url": "https://example.com/huong-dan", "guide_label": "Hướng dẫn sử dụng"})
     print("UI: đã đặt hotline thử — chạy ui/erp-181-shot.js rồi `t181.py clean`")
 elif step == "clean":
-    call("PUT", "/support", EMPTY)
+    if "saved" in st:
+        call("PUT", "/support", st["saved"])
+    if os.path.exists(SP):
+        os.remove(SP)
     print(sql("select coalesce(hotline, '-') || '/' || coalesce(guide_url, '-') from support_settings"))

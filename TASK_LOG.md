@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Thông tin hỗ trợ mặc định (137)
+- 137: hotline **1900 6868**, link hướng dẫn **https://huongdan.scarletsails.vn** ("Hướng dẫn sử dụng") — chỉ điền khi chưa có dòng hoặc dòng đang trống cả hotline lẫn
+  link (không ghi đè thiết lập của quản trị); thử ba trường hợp trong giao dịch rollback. Máy dev nhập qua `PUT /api/support`.
+- t181: không đòi bảng trống nữa — `run` lưu giá trị đang có rồi khôi phục; `ui` lưu vào state, `clean` khôi phục.
+- Kiểm thử: t181 — đạt, giữ nguyên 1900 6868; `ui/erp-181-shot.js` với số thật — đạt, đã xem ảnh trang đăng nhập.
+
 ## 2026-12-11 — Claude — Footer: hotline và link hướng dẫn (136)
 - 136: `support_settings` (một dòng dùng chung: hotline, ghi chú giờ hỗ trợ, link hướng dẫn, tên link). `Domain/SupportInfo.cs` (kiểm tra hotline: số và + ( ) . - khoảng
   trắng, ≥ 3 chữ số; link http(s) đầy đủ — chặn javascript:; `Dial` cho tel:). `SupportEndpoints`: `GET /api/support` không cần đăng nhập, `PUT /api/support` chỉ

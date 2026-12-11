@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-11 — Hotline 1900 6868, hướng dẫn sử dụng
+- Footer và trang đăng nhập hiện hotline **1900 6868** và link **Hướng dẫn sử dụng** (https://huongdan.scarletsails.vn); quản trị đổi được ở Hệ thống › Thông tin hỗ trợ.
+
 ## 2026-12-11 — Hotline, hướng dẫn sử dụng ở footer
 - **Hệ thống › Thông tin hỗ trợ**: nhập hotline (giờ hỗ trợ) và link trang hướng dẫn sử dụng, dùng chung mọi đơn vị.
 - Footer và trang đăng nhập hiện hotline (bấm để gọi) và link hướng dẫn (mở thẻ mới).
