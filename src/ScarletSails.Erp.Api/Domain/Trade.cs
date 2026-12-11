@@ -47,8 +47,13 @@ public static class TradeTypes
     public static bool IsTrade(string? code) => All.Any(t => t.Code == code);
 
     /// <summary>Hàng bán bị trả lại đánh dấu chỉ giảm giá (114): giảm giá hàng bán — không theo kho, ghi Nợ 5213.</summary>
-    public static TradeTypeDef Effective(TradeTypeDef def, bool priceOnly)
-        => priceOnly && def.Code == "TL" ? def with { Name = "Giảm giá hàng bán", Kind = TradeKind.SaleAllowance, Move = StockMove.None } : def;
+    /// Chi phí mua hàng đánh dấu giảm giá (115): giảm giá hàng mua — như chi phí mua về sau nhưng số âm (giảm giá trị kho / giá vốn, thuế đầu vào).
+    public static TradeTypeDef Effective(TradeTypeDef def, bool priceOnly) => (priceOnly, def.Code) switch
+    {
+        (true, "TL") => def with { Name = "Giảm giá hàng bán", Kind = TradeKind.SaleAllowance, Move = StockMove.None },
+        (true, "CP") => def with { Name = "Giảm giá hàng mua" },
+        _ => def,
+    };
 
     public static TradeTypeDef Get(string? code)
         => All.FirstOrDefault(t => t.Code == code?.Trim().ToUpperInvariant())
@@ -451,9 +456,13 @@ public static class TradeRules
             }
         // Thuế GTGT đầu vào của chi phí mua (hoá đơn riêng của chi phí): Nợ 1331 / Có TK của chi phí, kèm thuế suất + giá chưa thuế.
         if (costs is not null)
-            foreach (var c in costs.Where(c => c.VatAmount > 0))
+            foreach (var c in costs.Where(c => c.VatAmount != 0))
                 raw.Add(new(TradeTypes.VatInput, c.Account, c.VatAmount, "Thuế GTGT của chi phí mua", null, c.VatAmountFc, c.PartnerId, c.VatRate, c.Amount));
 
+        // Bút toán số âm (giảm giá hàng mua — chi phí mua âm) ghi đảo chiều với số dương.
+        raw = raw.Select(p => p.Amount < 0 || (p.Amount == 0 && p.AmountFc < 0)
+            ? p with { Debit = p.Credit, Credit = p.Debit, Amount = -p.Amount, AmountFc = -p.AmountFc, VatBase = -p.VatBase }
+            : p).ToList();
         return raw
             .Where(p => (p.Amount != 0 || p.AmountFc != 0) && p.Debit != p.Credit)
             .GroupBy(p => (p.Debit, p.Credit, p.JobId, p.PartnerId, p.VatRate, p.StatCodeId))

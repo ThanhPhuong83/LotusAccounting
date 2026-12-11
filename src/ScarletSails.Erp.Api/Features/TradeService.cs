@@ -311,9 +311,10 @@ public sealed class TradeService(Db db)
     {
         var def = TradeTypes.Get(input.VoucherType);
         // Giảm giá hàng bán (114): hàng bán bị trả lại đánh dấu chỉ giảm giá — không kho, không dòng hoá đơn gốc.
-        if (input.PriceOnly && def.Code != "TL") throw new ErpException("Chỉ chứng từ hàng bán bị trả lại mới đánh dấu giảm giá (không trả hàng) được.");
+        if (input.PriceOnly && def.Code is not ("TL" or "CP"))
+            throw new ErpException("Chỉ chứng từ hàng bán bị trả lại (giảm giá hàng bán) hoặc chi phí mua hàng (giảm giá hàng mua) mới đánh dấu giảm giá được.");
         def = TradeTypes.Effective(def, input.PriceOnly);
-        if (input.PriceOnly)
+        if (input.PriceOnly && def.Code == "TL")
             input = input with { Lines = (input.Lines ?? []).Select(l => l with { WarehouseId = null, ToWarehouseId = null, SourceLineId = null, SourceOpeningId = null }).ToList() };
         var voucherDate = input.VoucherDate.Date;
         var postingDate = (input.PostingDate ?? input.VoucherDate).Date;
@@ -486,7 +487,7 @@ public sealed class TradeService(Db db)
             dueDate = input.DueDate?.Date,
             orderId = input.OrderId,
             salespersonId = def.Kind is TradeKind.Sale or TradeKind.SaleReturn or TradeKind.SaleAllowance ? input.SalespersonId : null,
-            priceOnly = def.Kind == TradeKind.SaleAllowance,
+            priceOnly = def.Kind == TradeKind.SaleAllowance || (def.Kind == TradeKind.PurchaseCost && input.PriceOnly),
             contractId,
             productionOrderId = input.ProductionOrderId,
             attachmentsCount = Math.Max(0, input.AttachmentsCount ?? 0),
@@ -633,6 +634,9 @@ public sealed class TradeService(Db db)
                    vat_rate as "VatRate", vat_amount as "VatAmount", coalesce(amount_fc, 0) as "AmountFc", coalesce(vat_amount_fc, 0) as "VatAmountFc"
             from trade_costs where voucher_id = @voucherId order by line_no
             """, new { voucherId }, tx)).ToList();
+        // Giảm giá hàng mua (115): số giảm lưu dương, tính như chi phí mua âm — giảm giá trị kho phần còn tồn, giảm giá vốn phần đã bán, giảm thuế đầu vào.
+        if (h.PriceOnly && def.Kind == TradeKind.PurchaseCost)
+            costs = costs.Select(c => c with { Amount = -c.Amount, VatAmount = -c.VatAmount, AmountFc = -c.AmountFc, VatAmountFc = -c.VatAmountFc }).ToList();
         // Chi phí mua về sau phân bổ theo giá trị nhập của dòng nguồn.
         IReadOnlyList<decimal>? basis = null;
         if (def.Kind == TradeKind.PurchaseCost)
@@ -855,7 +859,7 @@ public sealed class TradeService(Db db)
                 if (inWh is int iw) await InsertStock(conn, tx, companyId, h, r.Id, l, iw, l.Quantity, 0, l.CostAmount, 0);
                 // Chi phí mua về sau: chỉ tăng giá trị hàng ở kho của dòng nhập nguồn.
                 if (def.Kind == TradeKind.PurchaseCost && l.WarehouseId is int cw && l.CostAmount != 0)
-                    await InsertStock(conn, tx, companyId, h, r.Id, l, cw, 0, 0, l.CostAmount, 0);
+                    await InsertStock(conn, tx, companyId, h, r.Id, l, cw, 0, 0, Math.Max(l.CostAmount, 0), Math.Max(-l.CostAmount, 0));
             }
             await VoucherService.WriteLedger(conn, tx, voucherId);
         }

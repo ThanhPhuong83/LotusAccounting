@@ -119,6 +119,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Sổ nguồn vốn kinh doanh (S44-DN), chi phí đầu tư xây dựng (S45-DN) | 411 theo TK chi tiết / người góp vốn; 241 theo khoản mục phí / công trình | **Đã xong (11/12/2026)** |
 | Hàng gửi bán đại lý | Kho có TK kho riêng 157 (113), chuyển kho khác TK có bút toán, giá vốn từ kho đại lý, đối chiếu S11 / khoá sổ | **Đã xong (11/12/2026)** |
 | Giảm giá hàng bán | TL đánh dấu chỉ giảm giá (114): Nợ 5213, giảm thuế đầu ra, không kho / giá vốn | **Đã xong (11/12/2026)** |
+| Giảm giá hàng mua | CP đánh dấu giảm giá: giảm giá trị kho / giá vốn theo phần còn tồn / đã bán, giảm thuế đầu vào | **Đã xong (11/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

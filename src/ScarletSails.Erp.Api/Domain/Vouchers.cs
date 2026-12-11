@@ -143,12 +143,16 @@ public static class VoucherRules
     public static readonly decimal[] VatRates = [0m, 5m, 8m, 10m];
 
     /// <summary>
-    /// Dòng thuế GTGT ghi tay: Nợ 133 (đầu vào — kể cả Nợ 1331 / Có 33312 thuế GTGT hàng nhập khẩu) hoặc Có 33311 (đầu ra),
-    /// không phải bút toán khấu trừ 33311 / 133.
+    /// Dòng thuế GTGT ghi tay: Nợ 133 (đầu vào — kể cả Nợ 1331 / Có 33312 thuế GTGT hàng nhập khẩu) hoặc Có 33311 (đầu ra); điều chỉnh giảm (hoá đơn điều chỉnh
+    /// giảm, giảm giá hàng mua / bán): Có 133 hoặc Nợ 33311 — kê âm trên bảng kê. Không phải bút toán khấu trừ 33311 / 133.
     /// </summary>
     public static bool IsVatLine(string debit, string credit)
-        => (debit.StartsWith("133", StringComparison.Ordinal) && !credit.StartsWith("33311", StringComparison.Ordinal))
-           || (credit.StartsWith("33311", StringComparison.Ordinal) && !debit.StartsWith("133", StringComparison.Ordinal));
+    {
+        bool In(string a) => a.StartsWith("133", StringComparison.Ordinal);
+        bool Out(string a) => a.StartsWith("33311", StringComparison.Ordinal);
+        if ((Out(debit) && In(credit)) || (In(debit) && Out(credit))) return false;   // khấu trừ thuế
+        return In(debit) || Out(credit) || In(credit) || Out(debit);
+    }
 
     private static (decimal? Rate, decimal? BaseVnd) VatInfo(int row, string debit, string credit, VoucherLineInput l, decimal rate)
     {

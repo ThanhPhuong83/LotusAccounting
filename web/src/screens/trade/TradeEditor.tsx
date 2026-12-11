@@ -281,6 +281,7 @@ export function TradeEditor(props: {
   // Hàng nhập khẩu: thuế GTGT nộp hải quan (bảng thuế khâu nhập khẩu), hoá đơn người bán không có thuế.
   const isImport = def.code === 'MH' && head.is_import;
   const priceOnly = def.code === 'TL' && head.price_only;
+  const purchaseAllowance = def.code === 'CP' && head.price_only;
   const calc = lines.map((l) => {
     const c = calcLine(l, def, decimals);
     return isImport ? { ...c, vat: 0, total: c.net } : c;
@@ -489,7 +490,7 @@ export function TradeEditor(props: {
       salesperson_id: def.side === 'sale' ? head.salesperson_id : null,
       contract_id: contractKind ? head.contract_id : null,
       production_order_id: props.type === 'XK' || props.type === 'NK' ? head.production_order_id : null,
-      price_only: props.type === 'TL' && head.price_only,
+      price_only: (props.type === 'TL' || props.type === 'CP') && head.price_only,
       attachments_count: head.attachments_count ?? 0,
       currency: def.allowFx ? head.currency : 'VND',
       exchange_rate: rate,
@@ -700,6 +701,11 @@ export function TradeEditor(props: {
               <input type="checkbox" checked={head.price_only} onChange={(e) => setHead({ ...head, price_only: e.target.checked })} /> Chỉ giảm giá (không trả hàng)
             </label>
           )}
+          {def.code === 'CP' && (
+            <label className="fld fld-check" title="Hoá đơn điều chỉnh giảm giá của nhà cung cấp cho hàng đã nhập: giảm giá trị kho phần còn tồn, giảm giá vốn phần đã bán; Nợ 331, giảm thuế GTGT đầu vào">
+              <input type="checkbox" checked={head.price_only} onChange={(e) => setHead({ ...head, price_only: e.target.checked })} /> Giảm giá hàng mua (nhà cung cấp giảm giá)
+            </label>
+          )}
           {def.code === 'MH' && (
             <label className="fld fld-check" title="Hàng nhập khẩu theo tờ khai hải quan: thuế nhập khẩu, TTĐB, bảo vệ môi trường vào giá kho; thuế GTGT hàng nhập khẩu Nợ 1331 / Có 33312">
               <input type="checkbox" checked={head.is_import} onChange={(e) => setHead({ ...head, is_import: e.target.checked })} /> Hàng nhập khẩu (tờ khai hải quan)
@@ -721,7 +727,7 @@ export function TradeEditor(props: {
               <th style={{ width: 110 }}>{isTransfer ? 'Kho xuất' : 'Kho'}</th>
               {isTransfer && <th style={{ width: 110 }}>Kho nhận</th>}
               <th style={{ width: 96 }} className="num">Số lượng</th>
-              {isCostVoucher && <th style={{ width: 124 }} className="num" title="Phân bổ khi lưu">Chi phí phân bổ</th>}
+              {isCostVoucher && <th style={{ width: 124 }} className="num" title="Phân bổ khi lưu">{purchaseAllowance ? 'Giảm giá phân bổ' : 'Chi phí phân bổ'}</th>}
               {def.hasPrice && <th style={{ width: 118 }} className="num">Đơn giá{isForeign ? ` (${head.currency})` : ''}</th>}
               {def.hasPrice && <th style={{ width: 124 }} className="num">Thành tiền{isForeign ? ` (${head.currency})` : ''}</th>}
               {def.hasPrice && def.code !== 'NK' && <th style={{ width: 64 }} className="num">CK %</th>}
@@ -1029,9 +1035,11 @@ export function TradeEditor(props: {
       {hasCosts && (
         <div className="trade-costs">
           <div className="trade-costs-head">
-            <b>{isCostVoucher ? 'Chi phí trên hoá đơn' : 'Chi phí mua phân bổ vào giá nhập'}</b>
+            <b>{purchaseAllowance ? 'Số tiền giảm giá trên hoá đơn điều chỉnh' : isCostVoucher ? 'Chi phí trên hoá đơn' : 'Chi phí mua phân bổ vào giá nhập'}</b>
             <span className="muted small">{isCostVoucher
-              ? 'Ghi Có TK và nhà cung cấp dịch vụ ở đầu chứng từ; thuế GTGT lên bảng kê mua vào.'
+              ? (purchaseAllowance
+                ? 'Ghi Nợ TK phải trả của nhà cung cấp ở đầu chứng từ; phần hàng còn tồn giảm giá trị kho, phần đã bán giảm giá vốn; thuế GTGT kê âm trên bảng kê mua vào.'
+                : 'Ghi Có TK và nhà cung cấp dịch vụ ở đầu chứng từ; thuế GTGT lên bảng kê mua vào.')
               : `Vận chuyển, bốc xếp, thuế nhập khẩu… — chia cho các dòng hàng tồn kho${isForeign ? `; từng dòng nhập VND hoặc ${head.currency} (quy đổi theo tỷ giá hoá đơn)` : ''}`}
               {costFx && ` Số tiền theo ${head.currency}, quy đổi VND theo tỷ giá chứng từ để phân bổ vào giá kho.`}</span>
             <label className="fld inline">

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Giảm giá hàng mua
+- Chứng từ **Chi phí mua hàng** có ô **Giảm giá hàng mua** cho hoá đơn điều chỉnh giảm của nhà cung cấp: chọn hoá đơn mua gốc, nhập số giảm và thuế — phần
+  hàng còn tồn giảm giá trị kho, phần đã bán giảm giá vốn, giảm phải trả và thuế GTGT đầu vào (bảng kê mua vào kê âm).
+- Phiếu kế toán ghi được dòng thuế điều chỉnh giảm (Có 1331 / Nợ 33311) kèm hoá đơn, lên bảng kê với số âm.
+
 ## 2026-12-11 — Sửa giá vốn hàng trả lại khi kho đã hết
 - Hàng bán bị trả lại không chọn hoá đơn gốc mà kho đã hết hàng nay nhập lại theo giá vốn gần nhất của mặt hàng (trước đây có thể ra 0).
 

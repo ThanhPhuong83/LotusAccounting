@@ -415,7 +415,8 @@ public static class FinancialEndpoints
                    case when i.own and l.invoice_partner_name is not null then l.invoice_partner_name else coalesce(v.partner_name, p.name) end as "PartnerName",
                    case when i.own and l.invoice_partner_name is not null then l.invoice_tax_code else p.tax_code end as "TaxCode",
                    coalesce(l.description, v.description) as "Description",
-                   l.vat_rate as "VatRate", coalesce(sum(l.vat_base), 0) * i.sign as "Net", sum(l.amount_vnd) * i.sign as "Vat", true as "Manual",
+                   l.vat_rate as "VatRate", coalesce(sum(l.vat_base * case when l.{accSide} like @acc then 1 else -1 end), 0) * i.sign as "Net",
+                   sum(l.amount_vnd * case when l.{accSide} like @acc then 1 else -1 end) * i.sign as "Vat", true as "Manual",
                    bool_or(l.credit_account like '33312%') as "Imported"
             from vouchers d
             join vouchers v on v.id = coalesce(d.reversal_of, d.id)
@@ -425,7 +426,9 @@ public static class FinancialEndpoints
             left join partners p on p.id = coalesce(l.partner_id, v.partner_id)
             where d.company_id = @companyId and d.status = 'posted'
               and v.voucher_type not in ('HD', 'TL', 'MH', 'TM', 'KT', 'KC'{(side == "out" ? ", 'NT'" : "")})
-              and l.{accSide} like @acc and l.{otherSide} not like @acc
+              and ((l.{accSide} like @acc and l.{otherSide} not like @acc)
+                   -- Ghi giảm thuế có thuế suất (giảm giá hàng mua: Có 1331) — kê âm.
+                   or (l.vat_rate is not null and l.{otherSide} like @acc and l.{accSide} not like @acc))
               and d.posting_date between @from::date and @to::date
             group by d.id, v.id, p.name, p.tax_code, coalesce(l.description, v.description), l.vat_rate, i.own, i.sign,
                      l.invoice_series, l.invoice_no, l.invoice_date, l.invoice_partner_name, l.invoice_tax_code

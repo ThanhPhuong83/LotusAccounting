@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Giảm giá hàng mua; dòng thuế điều chỉnh giảm
+- Chứng từ **Chi phí mua hàng (CP) đánh dấu giảm giá** (`price_only`, cột có từ 114): `TradeTypes.Effective` → "Giảm giá hàng mua"; số giảm lưu dương, khi tính
+  là chi phí mua âm (phân bổ theo dòng hoá đơn mua nguồn như CP) → phần hàng còn tồn: Nợ 331 / Có TK kho + giảm giá trị kho (stock `value_out`), phần đã
+  bán trước chứng từ: Nợ 331 / Có 632, thuế: Nợ 331 / Có 1331 (kê âm). `BuildPostings` ghi bút toán số âm đảo chiều; thuế của chi phí số âm không bị bỏ.
+- `VoucherRules.IsVatLine` (và `isVatLine` web) nhận thêm dòng **điều chỉnh giảm**: Có 133 / Nợ 33311 (trừ bút toán khấu trừ 33311 / 133) — phiếu kế toán ghi được
+  hoá đơn điều chỉnh giảm; bảng kê (dòng ghi tay) kê âm các dòng này.
+- Web: form Chi phí mua hàng có ô **Giảm giá hàng mua (nhà cung cấp giảm giá)**, đổi tên khối số tiền và hướng dẫn.
+- Kiểm thử: `dotnet test` 656/656 (`VatLineRuleTests`, đảo chiều chi phí âm); `npx tsc -b`; live `tests/live/t155.py` mới — đạt (giảm 200.000 cho lô 10 đã bán 4:
+  Có 1561 120.000 / Có 632 80.000 / Có 1331 20.000; bán 6 sau giá vốn 80.000 / cái; bảng kê, 01/GTGT, đối chiếu, S11, tính lại giá xuất; PK điều chỉnh giảm);
+  `ui/erp-155-shot.js` — đạt; hồi quy t154, t009, t106, t108, t124, t062, t074, t079, t100, t025, t104, t143, t146, t090, t126, t075, t041, t044, t147, t153, t024,
+  t030, t125, t114, t134, t138 — đạt.
+
 ## 2026-12-11 — Claude — Sửa giá vốn hàng bán bị trả lại khi kho đã hết
 - Hàng bán bị trả lại không chỉ dòng hoá đơn gốc, nhập lại lúc tồn kho ≤ 0: trước đây lấy giá mua khai báo (thường 0) → nhập kho giá trị 0, giá vốn không
   giảm. Nay lấy **đơn giá vốn gần nhất** của mặt hàng (`TradeService.LastUnitCostAsync`: bút toán kho gần nhất có số lượng và giá trị đến ngày, trừ chính chứng
