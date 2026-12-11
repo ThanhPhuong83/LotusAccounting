@@ -23,6 +23,16 @@ public class LoanFxTests
     }
 
     [Fact]
+    public void Lending_opening_debit_balance_is_split_by_contract()
+    {
+        // Khế ước cho vay (121): TK 1283 dư Nợ — số dư đầu kỳ dương chia theo dư nợ đầu kỳ khai trên khế ước.
+        var rows = new[] { Open("1283", null, 10_000, 250_000_000), Led("1283", null, 3, -2_000, -50_000_000) };
+        var res = PeriodEndRules.FxByLoan(rows, [new(3, "1283", 9, "USD", 7_000), new(4, "1283", 9, "USD", 3_000)]);
+        Assert.Equal(new FxBalance("1283", null, "USD", 5_000, 125_000_000, 3), res[0]);
+        Assert.Equal(new FxBalance("1283", null, "USD", 3_000, 75_000_000, 4), res[1]);
+    }
+
+    [Fact]
     public void Loan_openings_over_account_opening_are_not_split()
     {
         var rows = new[] { Open("3411", null, -10_000, -240_000_000) };

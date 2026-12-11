@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Khế ước cho vay: dự báo dòng tiền, đánh giá tỷ giá theo khế ước
+- Dự báo dòng tiền: loại khoản mới `lend` (thu) — kỳ thu nợ gốc + lãi khế ước cho vay (`LoanScheduleEndpoints.DuesAsync(lend: true)`); `CashRow.LendIn`; web dòng "Thu nợ cho
+  vay", ô "nợ vay, cho vay".
+- Đánh giá tỷ giá cuối kỳ: số dư TK 1283 ngoại tệ tách theo khế ước (sổ cái đã ghi khế ước); `PeriodEndRules.FxByLoan` chia số dư đầu kỳ theo khế ước cho TK dư Nợ
+  128x / 228x (trước chỉ đúng TK vay dư Có).
+- Kiểm thử: `dotnet test` 685/685 (`CashForecastTests`, `LoanFxTests`); t167 thêm dự báo + khế ước cho vay USD đánh giá tỷ giá (thêm / xoá tỷ giá USD 01/10, 31/10/2026) —
+  đạt; hồi quy t046, t050, t096, t111, t114, t008, t090, t107, t112, t079, t049, t151.
+
 ## 2026-12-11 — Claude — Khế ước cho vay (121)
 - Đối chiếu menu Tiền gửi: đã có thu / chi ngân hàng, hạch toán từ sao kê, đối chiếu ngân hàng, dự báo dòng tiền, khế ước đi vay; thiếu khế ước cho vay.
 - 121: `loan_contracts.direction` ('borrow' / 'lend'). `LoanScheduleEndpoints.Loan` có `Lend`, `PAcc` (341% / 128% / 228%), `IAcc` (635% / 515%), `AAcc` (335% / 1388%), dấu `S`

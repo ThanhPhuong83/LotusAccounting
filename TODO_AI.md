@@ -1,8 +1,8 @@
 # TODO
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
-- [ ] ERP-LENDING (121, để sau): dự báo dòng tiền đưa khoản thu nợ / lãi khế ước cho vay (loại dòng thu mới); đánh giá tỷ giá riêng từng khế ước cho vay ngoại tệ
-      (như khế ước vay — hiện đánh giá chung theo TK 128x); ngân hàng điện tử (kết nối trực tiếp ngân hàng) — cần kết nối bên ngoài.
+- [x] ERP-LENDING (121): ~~dự báo dòng tiền thu nợ cho vay~~ (11/12); ~~đánh giá tỷ giá riêng từng khế ước cho vay ngoại tệ~~ (11/12). Còn: ngân hàng điện tử
+      (kết nối trực tiếp ngân hàng) — cần kết nối bên ngoài.
 - [ ] ERP-SALES-GAPS (11/12, đối chiếu menu Bán hàng của phần mềm tham khảo — đã làm: giảm giá hàng bán / thu nợ trên menu, biểu đồ bán hàng, lãi lỗ theo đơn
       đặt hàng, tính giá bán, nhập hoá đơn bán từ XML 120; sửa giá vốn dòng giảm giá trong báo cáo). **Để làm sau:**
       (a) lập **một hoá đơn điện tử cho nhiều chứng từ bán** (bán chưa xuất hoá đơn → xuất gộp) — gắn với phân hệ hoá đơn điện tử / nhà cung cấp;

@@ -256,16 +256,17 @@ public static class PeriodEndRules
             var openFc = g.Where(r => r.Opening).Sum(r => r.Fc);
             var openVnd = g.Where(r => r.Opening).Sum(r => r.Vnd);
 
-            // Dư nợ đầu kỳ khai trên khế ước là số dương; trên TK vay (dư Có) nguyên tệ là số âm.
+            // Dư nợ đầu kỳ khai trên khế ước là số dương; trên TK vay (dư Có) nguyên tệ là số âm, TK cho vay 128x / 228x (dư Nợ, 121) là số dương.
+            var sign = account.StartsWith("128") || account.StartsWith("228") ? 1 : -1;
             var cands = openings.Where(o => o.Account == account && o.Currency == currency && o.Fc != 0 && (partner is null || o.LenderId == partner))
                 .OrderBy(o => o.LoanId).ToList();
-            var candFc = cands.Sum(o => -o.Fc);
+            var candFc = cands.Sum(o => sign * o.Fc);
             if (cands.Count > 0 && openFc != 0 && Math.Sign(candFc) == Math.Sign(openFc) && Math.Abs(candFc) <= Math.Abs(openFc))
             {
                 decimal restFc = openFc, restVnd = openVnd;
                 foreach (var o in cands)
                 {
-                    var fc = -o.Fc;
+                    var fc = sign * o.Fc;
                     var vnd = decimal.Round(openVnd * fc / openFc, 0, MidpointRounding.AwayFromZero);
                     Add(o.LoanId, fc, vnd);
                     restFc -= fc;

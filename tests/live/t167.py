@@ -139,12 +139,32 @@ if step == "run":
     li = [i for i in fc["items"] if i["kind"] == "lend"]
     check(len(li) == 1 and "CV1" in li[0]["doc"] and li[0]["amount"] >= 70_000_000 and sum(x["lend_in"] for x in fc["periods"]) == li[0]["amount"],
           f"dự báo dòng tiền: thu nợ cho vay CV1 (gốc 70tr + lãi) là khoản thu ({li})")
+    # Khế ước cho vay USD: đánh giá tỷ giá cuối tháng tách riêng khế ước (dòng TK 1283 mang mã khế ước).
+    check(sql("select count(*) from exchange_rates where currency = 'USD' and rate_date in ('2026-10-01', '2026-10-31')") == "0", "tháng 10/2026 chưa có tỷ giá USD")
+    st["rates"] = True; save()
+    for dte, rt in (("2026-10-01", 25_000), ("2026-10-31", 25_500)):
+        call("POST", "/exchange-rates", {"currency": "USD", "rate_date": dte, "rate": rt})
+    l2 = call("POST", "/lendings", {"code": "CV2", "contract_no": "HDCV-CV2", "lender_id": b, "account": "1283", "currency": "USD", "amount": 10_000, "interest_rate": 0,
+                                    "start_date": "2026-10-01", "end_date": "2027-09-30", "opening_balance": 0, "repayment_method": "none", "term_months": None,
+                                    "payment_day": None, "accrue_interest": False, "note": None, "is_active": True})["id"]
+    def usd(debit, credit, amount, loan=None):
+        return {"voucher_type": "PK", "voucher_date": "2026-10-01", "description": "USD", "currency": "USD", "exchange_rate": 25_000, "post": True,
+                "lines": [{"debit_account": debit, "credit_account": credit, "amount": amount, "description": "x", "partner_id": None, "loan_id": loan}]}
+    call("POST", "/vouchers", usd("1122", "4111", 20_000))
+    call("POST", "/vouchers", usd("1283", "1122", 10_000, l2))
+    fx = call("GET", "/period-end/preview?job=fx&year=2026&month=10")
+    lend_lines = [l for l in fx["lines"] if "1283" in (l["debit"], l["credit"])]
+    check(len(lend_lines) == 1 and lend_lines[0]["loan_id"] == l2 and lend_lines[0]["amount"] == 5_000_000,
+          f"đánh giá tỷ giá 31/10: 10.000 USD × (25.500 − 25.000) = 5tr trên 1283, gắn khế ước CV2 ({lend_lines})")
     print("XONG")
 elif step == "clean":
     cid = st.get("cid")
     if cid:
         print(sql(f"delete from vouchers where company_id = {cid}; delete from period_jobs where company_id = {cid}; delete from loan_contracts where company_id = {cid}; "
                   f"delete from partners where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
-    print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from partners"))
+    if st.get("rates"):
+        sql("delete from exchange_rates where currency = 'USD' and rate_date in ('2026-10-01', '2026-10-31')")
+    print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from partners"),
+          sql("select count(*) from exchange_rates where currency = 'USD'"))
     if (not cid or sql(f"select count(*) from companies where id = {cid}") == "0") and os.path.exists(SP):
         os.remove(SP)

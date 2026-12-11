@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Khế ước cho vay (bổ sung)
+- Dự báo dòng tiền có dòng **Thu nợ cho vay** (gốc + lãi theo lịch thu nợ).
+- Khế ước cho vay bằng ngoại tệ được đánh giá lại tỷ giá cuối kỳ riêng từng khế ước.
+
 ## 2026-12-11 — Khế ước cho vay
 - **Tiền › Khế ước cho vay**: theo dõi khoản đơn vị cho bên khác vay (TK 1283 / 2288) — lãi suất, lịch thu nợ, lãi quá hạn như khế ước đi vay.
 - Cuối tháng tự **trích lãi dự thu** (Nợ 1388 / Có 515); **Thu nợ cho vay** lập phiếu thu / giấy báo có (thu gốc, lãi trừ vào phần dự thu).
