@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Sổ theo dõi ngoại tệ
+- **Sổ chi tiết thanh toán với người mua / người bán bằng ngoại tệ (S32-DN)** và **Sổ theo dõi thanh toán bằng ngoại tệ (S33-DN)**: tỷ giá, phát sinh và số
+  dư theo nguyên tệ và quy đổi VNĐ, gồm cả bút toán đánh giá lại tỷ giá cuối kỳ; tổng hợp theo đối tượng, chọn đối tượng xem chi tiết; dùng được cho tiền mặt,
+  tiền gửi ngoại tệ (1112, 1122) và các TK khác.
+
 ## 2026-12-11 — Lệnh sản xuất
 - Màn **Lệnh sản xuất** (Giá thành): lập lệnh theo thành phẩm, định mức NVL tự tính và giữ nguyên theo lúc lập lệnh; **Xuất NVL** theo lệnh (phiếu xuất
   điền sẵn số còn phải xuất), **Báo hoàn thành** theo ngày; theo dõi % hoàn thành, NVL đã xuất so với định mức, cảnh báo lệnh trễ hạn.

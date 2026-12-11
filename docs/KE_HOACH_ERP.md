@@ -115,6 +115,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Sổ theo dõi TSCĐ, CCDC tại nơi sử dụng (S22-DN) | Theo bộ phận, theo lịch sử điều chuyển; đầu năm / tăng / giảm / cuối năm | **Đã xong (11/12/2026)** |
 | Thẻ tính giá thành (S37-DN), sổ chi phí SXKD (S36-DN) | Dở dang / giá thành theo khoản mục 621–627 (110), sổ chi phí chia cột theo khoản mục / TK chi tiết | **Đã xong (11/12/2026)** |
 | Lệnh sản xuất | Lệnh (111) — định mức chụp lúc lập, xuất NVL theo lệnh, báo hoàn thành, tiến độ NVL / thành phẩm, lấy SL hoàn thành vào tính giá thành | **Đã xong (11/12/2026)** |
+| Sổ theo dõi ngoại tệ (S32-DN, S33-DN) | Theo nguyên tệ và VNĐ, tỷ giá, đánh giá lại; tổng hợp theo đối tượng | **Đã xong (11/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

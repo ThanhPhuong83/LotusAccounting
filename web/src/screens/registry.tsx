@@ -38,6 +38,7 @@ import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStat
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
 import { CostCardScreen, ProductionCostLedgerScreen } from './costing/CostBookScreens';
+import { FxLedgerScreen } from './reports/FxLedgerScreen';
 import { ProductionOrderScreen } from './costing/ProductionOrderScreen';
 import { ContractScreen } from './trade/ContractScreen';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
@@ -139,6 +140,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'gl/account-balances', title: 'Báo cáo số dư tài khoản', module: 'gl', group: 'Lọc tìm số liệu', perm: 'report.view', keywords: 'so du cuoi ky tai ngay', render: () => <AccountSummaryScreen screenKey="gl/account-balances" title="Báo cáo số dư tài khoản" groupBy="account" defaultAccount="" closingOnly /> },
   { key: 'gl/general-journal', title: 'Sổ nhật ký chung', module: 'gl', group: 'Sổ sách', perm: 'report.view', render: () => <JournalScreen /> },
   { key: 'gl/account-ledger', title: 'Sổ chi tiết tài khoản', module: 'gl', group: 'Sổ sách', perm: 'report.view', keywords: 'so cai chu t', render: () => <LedgerScreen screenKey="gl/account-ledger" defaultAccount="1111" /> },
+  { key: 'gl/fx-ledger', title: 'Sổ theo dõi thanh toán bằng ngoại tệ (S33-DN)', module: 'gl', group: 'Sổ sách', perm: 'report.view', keywords: 's33 ngoai te nguyen te ty gia usd 1122 1112', render: () => <FxLedgerScreen screenKey="gl/fx-ledger" defaultAccount="1122" title="SỔ THEO DÕI THANH TOÁN BẰNG NGOẠI TỆ" form="S33-DN" /> },
   { key: 'gl/register', title: 'Bảng kê chứng từ', module: 'gl', group: 'Lọc tìm số liệu', perm: 'report.view', keywords: 'loc tim so lieu', render: () => <RegisterScreen /> },
   { key: 'gl/expense-items', title: 'Khoản mục phí', module: 'gl', group: 'Danh mục', perm: 'cat.view', keywords: 'quan tri phi khoan muc chi phi ma phi', render: () => <CatalogScreen spec={expenseItemCatalog} /> },
   { key: 'gl/stat-codes', title: 'Mã thống kê', module: 'gl', group: 'Danh mục', perm: 'cat.view', keywords: 'ma thong ke kenh ban khu vuc tieu chi rieng danh muc', render: () => <CatalogScreen spec={statCodeCatalog} /> },
@@ -197,6 +199,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'ar/customers', title: 'Khách hàng', module: 'ar', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={partnerCatalog('customer')} /> },
   { key: 'ar/balances', title: 'Tổng hợp công nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 cong no khach hang', render: () => <PartnerBalanceScreen screenKey="ar/balances" account="131" /> },
   { key: 'ar/ledger', title: 'Sổ chi tiết công nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131', render: () => <LedgerScreen screenKey="ar/ledger" defaultAccount="131" lockAccountPrefix="13" partnerRole="customer" /> },
+  { key: 'ar/fx-ledger', title: 'Sổ chi tiết thanh toán với người mua bằng ngoại tệ (S32-DN)', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: 's32 131 ngoai te nguyen te usd', render: () => <FxLedgerScreen screenKey="ar/fx-ledger" defaultAccount="131" title="SỔ CHI TIẾT THANH TOÁN VỚI NGƯỜI MUA BẰNG NGOẠI TỆ" form="S32-DN" /> },
   { key: 'ar/aging', title: 'Tuổi nợ phải thu', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 qua han no xau han thanh toan', render: () => <DebtAgingScreen account="131" /> },
   { key: 'ar/aging-other', title: 'Tuổi nợ phải thu khác', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '1388 136 138 phai thu khac noi bo qua han nhac no', render: () => <DebtAgingScreen account="138" title="TUỔI NỢ PHẢI THU KHÁC / NỘI BỘ" /> },
   { key: 'ar/credit', title: 'Hạn mức nợ khách hàng', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 han muc no vuot no xau qua han', render: () => <CreditScreen /> },
@@ -213,6 +216,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'ap/suppliers', title: 'Nhà cung cấp', module: 'ap', group: 'Danh mục', perm: 'cat.view', keywords: 'ncc', render: () => <CatalogScreen spec={partnerCatalog('supplier')} /> },
   { key: 'ap/balances', title: 'Tổng hợp công nợ phải trả', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331 cong no nha cung cap', render: () => <PartnerBalanceScreen screenKey="ap/balances" account="331" /> },
   { key: 'ap/ledger', title: 'Sổ chi tiết công nợ phải trả', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331', render: () => <LedgerScreen screenKey="ap/ledger" defaultAccount="331" lockAccountPrefix="33" partnerRole="supplier" /> },
+  { key: 'ap/fx-ledger', title: 'Sổ chi tiết thanh toán với người bán bằng ngoại tệ (S32-DN)', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: 's32 331 ngoai te nguyen te usd', render: () => <FxLedgerScreen screenKey="ap/fx-ledger" defaultAccount="331" title="SỔ CHI TIẾT THANH TOÁN VỚI NGƯỜI BÁN BẰNG NGOẠI TỆ" form="S32-DN" /> },
   { key: 'ap/aging', title: 'Tuổi nợ phải trả', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331 qua han han thanh toan', render: () => <DebtAgingScreen account="331" /> },
   { key: 'ap/settlements', title: 'Đối trừ chi tiền với hoá đơn', module: 'ap', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: '331 doi tru phieu chi hoa don thanh toan', render: () => <DebtSettlementScreen account="331" /> },
   { key: 'ap/invoice-payments', title: 'Theo dõi thanh toán hoá đơn mua', module: 'ap', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '331 da tra con no hoa don', render: () => <InvoicePaymentScreen screenKey="ap/invoice-payments" account="331" /> },
@@ -369,7 +373,7 @@ export const SUBGROUP: Record<string, string> = {
   'cash/print-batch': 'Thu, chi', 'cash/voucher-import': 'Thu, chi',
   'cash/bank-reconcile': 'Quỹ, ngân hàng', 'cash/payment-orders': 'Quỹ, ngân hàng', 'cash/cash-count': 'Quỹ, ngân hàng', 'cash/bank-confirm': 'Quỹ, ngân hàng',
   'cash/balances': 'Tiền', 'cash/forecast': 'Tiền', 'cash/loans': 'Tiền vay', 'cash/loan-schedule': 'Tiền vay',
-  'ar/balances': 'Công nợ', 'ar/ledger': 'Công nợ', 'ar/aging': 'Công nợ', 'ar/aging-other': 'Công nợ', 'ar/invoice-payments': 'Công nợ',
+  'ar/balances': 'Công nợ', 'ar/ledger': 'Công nợ', 'ar/fx-ledger': 'Công nợ', 'ar/aging': 'Công nợ', 'ar/aging-other': 'Công nợ', 'ar/invoice-payments': 'Công nợ',
   'ar/credit': 'Kiểm soát, nhắc nợ', 'ar/confirmations': 'Kiểm soát, nhắc nợ', 'ar/reminders': 'Kiểm soát, nhắc nợ',
   'tax/vat-out': 'Bảng kê, tờ khai', 'tax/vat-in': 'Bảng kê, tờ khai', 'tax/vat-return': 'Bảng kê, tờ khai', 'tax/vat-reduction': 'Bảng kê, tờ khai',
   'tax/vat-reconcile': 'Đối chiếu, kiểm soát', 'tax/noncash': 'Đối chiếu, kiểm soát',

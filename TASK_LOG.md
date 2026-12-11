@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Sổ theo nguyên tệ (S32-DN, S33-DN)
+- `GET /reports/fx-ledger?account&currency&from&to&partnerId`: bút toán TK (gồm TK con) ghi loại tiền đó — tỷ giá (VNĐ / nguyên tệ; trống ở dòng chỉ
+  VNĐ: chênh lệch tỷ giá ghi sổ, đánh giá lại cuối kỳ — các dòng này mang loại tiền của số dư nên nằm trong sổ), Nợ / Có nguyên tệ và VNĐ, số dư luỹ kế;
+  đầu kỳ từ số dư ban đầu + phát sinh trước kỳ; tổng hợp theo đối tượng. `GET /reports/fx-ledger/currencies?account`: loại tiền có trên TK. Không đổi CSDL.
+- Web: Phải thu › Sổ chi tiết thanh toán với người mua bằng ngoại tệ (S32-DN, 131), Phải trả › … người bán (S32-DN, 331), Tổng hợp › Sổ sách › Sổ theo
+  dõi thanh toán bằng ngoại tệ (S33-DN, TK bất kỳ — mặc định 1122): bảng đối tượng ở trên, chọn đối tượng lọc chi tiết; loại tiền tự chọn theo TK.
+- t061: bỏ qua việc "hạn nộp thuế" (phụ thuộc ngày chạy) khi kiểm đơn vị trống.
+- Kiểm thử: `dotnet test` 641/641; `npx tsc -b`; live `tests/live/t151.py` mới — đạt (cuối kỳ khớp sổ cái, đánh giá lại 85.000 / 25.000); `ui/erp-151-shot.js`
+  — đạt; hồi quy t061, t090, t107, t106, t112, t025.
+
 ## 2026-12-11 — Claude — Lệnh sản xuất (111)
 - 111: `production_orders` (số, ngày, hoàn thành dự kiến, vụ việc = đối tượng tính giá, kho NVL, kho thành phẩm, trạng thái), `production_order_lines`
   (thành phẩm, SL), `production_order_materials` (định mức chụp lúc lập lệnh: SL / 1 thành phẩm gồm hao hụt), `production_completions` (báo hoàn thành

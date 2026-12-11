@@ -32,7 +32,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Cuối kỳ', hint: 'Kết chuyển, đánh lại số, kiểm tra rồi khoá kỳ', nodes: ['gl/period-end', 'gl/renumber', 'gl/periods'] },
       { title: 'Báo cáo tài chính', nodes: ['gl/trial-balance', 'gl/fs-b01', 'gl/fs-b02', 'gl/fs-b03', 'gl/fs-b09'] },
     ],
-    reports: ['gl/general-journal', 'gl/account-ledger', 'gl/register', 'gl/t-account', 'gl/summary-stat', 'gl/budget-compare', 'gl/ratios', 'gl/mgmt-reports'],
+    reports: ['gl/general-journal', 'gl/account-ledger', 'gl/fx-ledger', 'gl/register', 'gl/t-account', 'gl/summary-stat', 'gl/budget-compare', 'gl/ratios', 'gl/mgmt-reports'],
     catalogs: ['gl/employees', 'gl/stat-codes', 'gl/budgets'],
   },
   cash: {
@@ -54,7 +54,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Kiểm soát, nhắc nợ', nodes: ['ar/credit', 'ar/aging', 'ar/reminders'] },
       { title: 'Cuối kỳ', hint: 'Đối chiếu, dự phòng nợ khó đòi', nodes: ['ar/confirmations', 'ar/provision'] },
     ],
-    reports: ['ar/balances', 'ar/ledger', 'ar/invoice-payments', 'ar/aging-other'],
+    reports: ['ar/balances', 'ar/ledger', 'ar/fx-ledger', 'ar/invoice-payments', 'ar/aging-other'],
     catalogs: ['ar/customers', 'ar/partner-groups', 'ar/opening-invoices'],
   },
   ap: {
@@ -65,7 +65,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Trả tiền, đối trừ', nodes: ['cash/payment-from-invoices', 'cash/payment-orders', 'ap/settlements', 'ap/offset'] },
       { title: 'Đối chiếu', nodes: ['ap/confirmations'] },
     ],
-    reports: ['ap/balances', 'ap/ledger', 'ap/aging', 'ap/invoice-payments'],
+    reports: ['ap/balances', 'ap/ledger', 'ap/fx-ledger', 'ap/aging', 'ap/invoice-payments'],
     catalogs: ['ap/suppliers', 'ap/partner-groups', 'ap/opening-invoices'],
   },
   sales: {
