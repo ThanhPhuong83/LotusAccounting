@@ -18,6 +18,9 @@ public sealed record CashFromInvoicesInput(string Kind, int PartnerId, string? D
 /// </summary>
 public static class CashReportEndpoints
 {
+    private sealed record TradeJournalRow(DateTime PostingDate, DateTime VoucherDate, long VoucherId, string VoucherType, string VoucherNo, string? InvoiceNo,
+        string? Description, string? PartnerCode, string? PartnerName, string ContraAccount, decimal Amount);
+
     private sealed record BalRow(string Account, int? BankId, string Currency, decimal Op, decimal Dr, decimal Cr, decimal OpFc, decimal DrFc, decimal CrFc);
     private sealed record DayRow(DateTime Date, decimal Debit, decimal Credit, int Vouchers);
 
@@ -146,6 +149,54 @@ public static class CashReportEndpoints
                 .Select(g => new { account = g.Key.Item1, name = g.Key.Item2, amount = g.Sum(x => (decimal)x.amount), lines = g.Count() })
                 .OrderByDescending(x => x.amount).ToList();
             return Results.Ok(new { rows, by_contra = byContra, total = rows.Sum(x => (decimal)x.amount) });
+        });
+
+        // Sổ nhật ký mua hàng (S03a3-DN): mua chịu — Có TK phải trả người bán (331), cột Nợ hàng hoá 156 / nguyên liệu, vật liệu 152 / TK khác.
+        // Sổ nhật ký bán hàng (S03a4-DN): bán chịu — Nợ TK phải thu người mua (131), cột Có doanh thu hàng hoá 5111 / thành phẩm 5112 / dịch vụ 5113 / TK khác.
+        // Không ghi: thanh toán (đối ứng TK tiền 11x), bù trừ trong chính TK công nợ, chênh lệch tỷ giá (413, 515, 635). Một dòng = một chứng từ × một TK đối ứng.
+        r.MapGet("/trade-journal", async (HttpContext ctx, Db db, string kind, string? account, DateTime from, DateTime to) =>
+        {
+            if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            var sale = kind == "sale";
+            if (!sale && kind != "purchase") throw new ErpException("Loại sổ phải là sale hoặc purchase.");
+            var acc = string.IsNullOrWhiteSpace(account) ? (sale ? "131" : "331") : account.Trim();
+            if (!acc.StartsWith(sale ? "131" : "331"))
+                throw new ErpException(sale ? "Sổ nhật ký bán hàng dùng TK phải thu người mua (131…)." : "Sổ nhật ký mua hàng dùng TK phải trả người bán (331…).");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var rows = (await conn.QueryAsync<TradeJournalRow>("""
+                select min(l.posting_date)::timestamp as "PostingDate", min(l.voucher_date)::timestamp as "VoucherDate", l.voucher_id as "VoucherId",
+                       min(l.voucher_type) as "VoucherType", min(l.voucher_no) as "VoucherNo", min(v.invoice_no) as "InvoiceNo",
+                       coalesce(min(v.description), min(l.description)) as "Description", min(p.code) as "PartnerCode",
+                       coalesce(min(nullif(trim(v.partner_name), '')), min(p.name)) as "PartnerName", l.contra_account as "ContraAccount",
+                       sum(case when @sale then l.debit else l.credit end) as "Amount"
+                from ledger_entries l join vouchers v on v.id = l.voucher_id left join partners p on p.id = l.partner_id
+                where l.company_id = @companyId and l.account like @prefix and l.posting_date between @from::date and @to::date
+                  and (case when @sale then l.debit else l.credit end) <> 0
+                  and l.contra_account not like '11%' and l.contra_account not like @self and l.contra_account not like '413%'
+                  and l.contra_account not like '515%' and l.contra_account not like '635%'
+                group by l.voucher_id, l.contra_account
+                order by 1, 5, 10
+                """, new { companyId, prefix = acc + "%", self = (sale ? "131" : "331") + "%", sale, from = from.Date, to = to.Date })).ToList();
+            string Col(string c) => sale
+                ? c.StartsWith("5111") ? "goods" : c.StartsWith("5112") ? "finished" : c.StartsWith("5113") ? "service" : "other"
+                : c.StartsWith("156") ? "goods" : c.StartsWith("152") ? "material" : "other";
+            var list = rows.OrderBy(x => x.PostingDate).ThenBy(x => x.VoucherNo).ThenBy(x => Col(x.ContraAccount) == "other" ? 1 : 0).ThenBy(x => x.ContraAccount)
+                .Select(x =>
+            {
+                var col = Col(x.ContraAccount);
+                return new
+                {
+                    posting_date = x.PostingDate, voucher_date = x.VoucherDate, voucher_id = x.VoucherId, voucher_type = x.VoucherType, voucher_no = x.VoucherNo,
+                    invoice_no = x.InvoiceNo, description = x.Description, partner_code = x.PartnerCode, partner_name = x.PartnerName,
+                    contra_account = x.ContraAccount, amount = x.Amount,
+                    goods = col == "goods" ? x.Amount : 0, material = col == "material" ? x.Amount : 0, finished = col == "finished" ? x.Amount : 0,
+                    service = col == "service" ? x.Amount : 0, other_account = col == "other" ? x.ContraAccount : null, other_amount = col == "other" ? x.Amount : 0,
+                };
+            }).ToList();
+            var byContra = rows.GroupBy(x => x.ContraAccount).Select(g => new { account = g.Key, amount = g.Sum(x => x.Amount) })
+                .OrderBy(x => x.account).ToList();
+            return Results.Ok(new { account = acc, rows = list, by_contra = byContra, total = rows.Sum(x => x.Amount) });
         });
 
         // ---- Lập phiếu thu / chi từ hoá đơn ----

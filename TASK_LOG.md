@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Sổ nhật ký mua hàng (S03a3-DN), sổ nhật ký bán hàng (S03a4-DN)
+- `GET /reports/trade-journal?kind=purchase|sale&account&from&to` (`CashReportEndpoints`): từ sổ cái — mua chịu (Có 331…) / bán chịu (Nợ 131…), một dòng
+  = chứng từ × TK đối ứng; cột mua: Hàng hoá 156 / Nguyên liệu, vật liệu 152 / TK khác (số hiệu, số tiền) / Phải trả người bán; cột bán: Phải thu người mua /
+  doanh thu hàng hoá 5111 / thành phẩm 5112 / dịch vụ 5113 / TK khác. Bỏ đối ứng tiền 11x, chính TK công nợ, chênh lệch tỷ giá 413 / 515 / 635.
+- Web: Mua hàng › Báo cáo › Sổ nhật ký mua hàng; Bán hàng › Báo cáo › Sổ nhật ký bán hàng (dải tổng theo TK đối ứng, bấm đúp mở chứng từ); sơ đồ quy trình.
+- Kiểm thử: `npx tsc -b`; live `tests/live/t144.py` mới — đạt (tổng khớp sổ cái); `ui/erp-144-shot.js` — đạt; hồi quy t025.
+
 ## 2026-12-11 — Claude — Bảng kê thu mua hàng hoá, dịch vụ mua vào không có hoá đơn (01/TNDN) (107)
 - 107: `partners.id_card_no` (số CCCD / CMND người bán là cá nhân) — danh mục đối tượng (form, nhập Excel cột "Số CCCD / CMND").
 - `GET /tax/no-invoice-purchases?from&to`: dòng hàng của hoá đơn mua hàng (MH) đã ghi sổ, không có số hoá đơn, không phải hàng nhập khẩu — người bán theo

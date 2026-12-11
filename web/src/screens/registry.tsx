@@ -70,6 +70,7 @@ import { AccountDailyScreen, CashBalanceScreen, CashFromInvoicesScreen, CashJour
 import { AdvanceScreen } from './cash/AdvanceScreen';
 import { FLOWS, ProcessFlowScreen } from './ProcessFlow';
 import { ApprovalDelegationScreen, ApprovalRuleScreen, ApprovalScreen } from './system/ApprovalScreens';
+import { TradeJournalScreen } from './trade/TradeJournalScreen';
 
 export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'ai';
 
@@ -226,6 +227,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/einvoices', title: 'Hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt phat hanh xml huy ma cqt tra cuu', render: () => <EInvoiceScreen /> },
   { key: 'sales/einvoice-settings', title: 'Cấu hình hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'sys.admin', keywords: 'hddt ky hieu mau so nha cung cap', render: () => <EInvoiceSettingsScreen /> },
   { key: 'sales/order-progress', title: 'Tình hình thực hiện đơn đặt hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'don hang da giao con lai tre han', render: () => <OrderProgressScreen kind="SO" /> },
+  { key: 'sales/journal', title: 'Sổ nhật ký bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 's03a4 nhat ky ban hang ban chiu 131', render: () => <TradeJournalScreen kind="sale" /> },
   { key: 'sales/register', title: 'Sổ chi tiết bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'doanh so lai gop bang ke hoa don ban ra', render: () => <TradeRegisterScreen side="sale" /> },
   { key: 'sales/promotions', title: 'Chương trình khuyến mại', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'khuyen mai chiet khau tang hang mua x tang y giam gia', render: () => <CatalogScreen spec={promotionCatalog} /> },
   { key: 'sales/promotion-sales', title: 'Doanh số theo chương trình khuyến mại', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'khuyen mai chiet khau hang tang', render: () => <PromotionSalesScreen /> },
@@ -244,6 +246,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'purchase/reorder', title: 'Gợi ý đặt hàng theo tồn kho', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ton toi thieu toi da dat hang bo sung lap don mua', render: () => <ReorderScreen /> },
   { key: 'purchase/order-progress', title: 'Tình hình thực hiện đơn mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'don mua da nhan con lai tre han', render: () => <OrderProgressScreen kind="PO" /> },
   { key: 'purchase/prices', title: 'Phân tích giá mua', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'so sanh gia nha cung cap lich su gia mua re nhat', render: () => <PurchasePriceScreen /> },
+  { key: 'purchase/journal', title: 'Sổ nhật ký mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 's03a3 nhat ky mua hang mua chiu 331', render: () => <TradeJournalScreen kind="purchase" /> },
   { key: 'purchase/register', title: 'Bảng kê hàng hoá mua vào', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'hoa don mua vao', render: () => <TradeRegisterScreen side="purchase" /> },
   { key: 'purchase/price-lists', title: 'Bảng giá mua', module: 'purchase', group: 'Danh mục', perm: 'cat.view', keywords: 'bang gia nha cung cap', render: () => <PriceListScreen side="purchase" /> },
   { key: 'purchase/suppliers', title: 'Nhà cung cấp', module: 'purchase', group: 'Danh mục', perm: 'cat.view', keywords: 'ncc', render: () => <CatalogScreen spec={partnerCatalog('supplier')} /> },

@@ -108,6 +108,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Phụ lục giảm thuế GTGT | Hàng hoá, dịch vụ 10% áp dụng 8%: phụ lục theo mặt hàng / chứng từ, thuế được giảm, soát lẫn thuế suất / lệch 8% / hết chính sách, liên kết 01/GTGT | **Đã xong (08/12/2026)** — còn: phụ lục trong XML 01/GTGT (chờ XSD) |
 | Quyết toán TNDN | Bản nháp tờ khai 03/TNDN (A → I) + phụ lục 03-1A (kết quả kinh doanh) + 03-2A (chuyển lỗ), chuyển lỗ chính xác theo năm, ghi lỗ năm quyết toán, tải cả bộ hồ sơ Excel / PDF | **Đã xong (08/12/2026)** — còn: XML (chờ lược đồ) |
 | Bảng kê 01/TNDN | Bảng kê thu mua hàng hoá, dịch vụ mua vào không có hoá đơn (hoá đơn mua MH không số hoá đơn), số CCCD người bán (107), bản in mẫu | **Đã xong (11/12/2026)** |
+| Sổ nhật ký mua / bán hàng | S03a3-DN (mua chịu, Có 331) / S03a4-DN (bán chịu, Nợ 131) từ sổ cái, chia cột theo mẫu | **Đã xong (11/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

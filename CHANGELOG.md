@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Sổ nhật ký mua hàng, bán hàng
+- **Sổ nhật ký mua hàng (S03a3-DN)** và **Sổ nhật ký bán hàng (S03a4-DN)** theo mẫu: nghiệp vụ mua chịu / bán chịu, chia cột hàng hoá, nguyên liệu, doanh thu
+  hàng hoá / thành phẩm / dịch vụ và TK khác; mua / bán trả tiền ngay xem ở sổ nhật ký chi / thu tiền.
+
 ## 2026-12-11 — Bảng kê mua vào không có hoá đơn (01/TNDN)
 - **Bảng kê thu mua hàng hoá, dịch vụ mua vào không có hoá đơn (mẫu 01/TNDN)** trong phân hệ Thuế: tự lấy hoá đơn mua hàng không có số hoá đơn trong kỳ,
   in theo mẫu (nơi thu mua, người phụ trách thu mua, chữ ký), xuất Excel.

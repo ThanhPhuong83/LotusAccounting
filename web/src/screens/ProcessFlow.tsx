@@ -76,7 +76,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Hoá đơn bán', hint: 'Xuất kho, hoá đơn điện tử', nodes: ['sales/invoices', 'sales/einvoices', 'sales/returns'] },
       { title: 'Thu tiền', nodes: ['cash/receipt-from-invoices', 'ar/settlements'] },
     ],
-    reports: ['sales/register', 'sales/order-progress', 'sales/promotion-sales', 'ar/balances', 'ar/invoice-payments'],
+    reports: ['sales/register', 'sales/journal', 'sales/order-progress', 'sales/promotion-sales', 'ar/balances', 'ar/invoice-payments'],
     catalogs: ['sales/customers', 'sales/items', 'sales/price-lists', 'sales/promotions', 'sales/einvoice-settings'],
   },
   purchase: {
@@ -88,7 +88,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Chi phí mua', hint: 'Vận chuyển, bốc xếp phân bổ vào giá', nodes: ['purchase/costs', 'purchase/cost-import'] },
       { title: 'Trả tiền', nodes: ['ap/payment-proposal', 'cash/payment-from-invoices'] },
     ],
-    reports: ['purchase/register', 'purchase/order-progress', 'purchase/prices', 'ap/balances'],
+    reports: ['purchase/register', 'purchase/journal', 'purchase/order-progress', 'purchase/prices', 'ap/balances'],
     catalogs: ['purchase/suppliers', 'purchase/price-lists', 'inventory/items'],
   },
   inventory: {
