@@ -754,7 +754,8 @@ public sealed class TradeService(Db db)
             }
             if (fixedAvg is not null)
             {
-                var a = fixedAvg.TryGetValue(K(l.Item.Id, l.WarehouseId), out var v) ? v : l.Item.PurchasePrice;
+                var a = fixedAvg.TryGetValue(K(l.Item.Id, l.WarehouseId), out var v) ? v
+                    : def.Kind == TradeKind.SaleReturn ? await LastUnitCostAsync(conn, tx, companyId, l.Item, QWh(l.WarehouseId), h.PostingDate, voucherId) : l.Item.PurchasePrice;
                 l.UnitCost = a;
                 l.CostAmount = TradeRules.Money(l.Quantity * a);
                 continue;
@@ -773,7 +774,9 @@ public sealed class TradeService(Db db)
                                      and (@wh::int is null or warehouse_id = @wh) and posting_date <= @d::date), 0)
                     """, new { companyId, itemId = l.Item.Id, wh = QWh(l.WarehouseId), d = h.PostingDate }, tx);
             }
-            var avg = TradeRules.AverageCost(st.Qty, st.Value, l.Item.PurchasePrice);
+            // Hàng bán bị trả lại không chỉ dòng hoá đơn gốc khi kho đã hết: giá vốn đơn vị gần nhất của mặt hàng (không có mới lấy giá mua khai báo).
+            var avg = TradeRules.AverageCost(st.Qty, st.Value, def.Kind == TradeKind.SaleReturn && st.Qty <= 0
+                ? await LastUnitCostAsync(conn, tx, companyId, l.Item, QWh(l.WarehouseId), h.PostingDate, voucherId) : l.Item.PurchasePrice);
             l.UnitCost = avg;
             if (def.Kind == TradeKind.SaleReturn)
             {
@@ -1463,4 +1466,19 @@ public sealed class TradeService(Db db)
     }
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    /// <summary>
+    /// Đơn giá vốn gần nhất của mặt hàng đến ngày (bút toán kho có số lượng và giá trị gần nhất, trừ chính chứng từ; không có thì tồn đầu kỳ) — dùng khi kho
+    /// đã hết mà phải định giá hàng nhập lại; không có gì thì giá mua khai báo.
+    /// </summary>
+    private static async Task<decimal> LastUnitCostAsync(IDbConnection conn, IDbTransaction tx, int companyId, ItemInfo item, int? wh, DateTime date, long voucherId)
+        => await conn.ExecuteScalarAsync<decimal?>("""
+            select coalesce(
+                (select round((value_in + value_out) / (qty_in + qty_out), 4) from stock_entries
+                 where company_id = @companyId and item_id = @itemId and (@wh::int is null or warehouse_id = @wh) and posting_date <= @date::date
+                   and voucher_id <> @voucherId and qty_in + qty_out > 0 and value_in + value_out > 0
+                 order by posting_date desc, id desc limit 1),
+                (select round(sum(value) / sum(quantity), 4) from item_openings
+                 where company_id = @companyId and item_id = @itemId and (@wh::int is null or warehouse_id = @wh) having sum(quantity) > 0))
+            """, new { companyId, itemId = item.Id, wh, date, voucherId }, tx) ?? item.PurchasePrice;
 }

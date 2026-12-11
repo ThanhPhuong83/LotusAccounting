@@ -120,6 +120,12 @@ if step == "run":
     d = call("GET", f"/trade-vouchers/{gb}")
     check(d["header"]["price_only"] and d["lines"][0]["warehouse_id"] is None, "chi tiết: đánh dấu giảm giá, dòng không kho")
 
+    # Trả hàng không chỉ hoá đơn gốc khi kho đã hết: giá vốn theo đơn giá gần nhất (100.000), không phải 0; tính lại giá xuất giữ nguyên.
+    t2 = trade("TL", "2026-02-16", [(1, 200_000, wh)], partner=pid["KH01"], header="131")
+    check("1561/632:100000" in gl(t2), f"trả hàng khi hết kho: giá vốn đơn giá gần nhất ({gl(t2)})")
+    call("POST", "/inventory/recalc-cost", {"from": "2026-02-01", "to": "2026-02-28"})
+    check("1561/632:100000" in gl(t2), f"sau tính lại giá xuất: {gl(t2)}")
+
     # Đổi thành trả hàng thật theo hoá đơn gốc (bỏ đánh dấu): nhập lại kho, đảo giá vốn.
     src = call("GET", f"/trade-vouchers/{hd}")["lines"][0]["id"]
     trade("TL", "2026-02-15", [(2, 200_000, wh)], partner=pid["KH01"], header="131", vid=gb, src=src)

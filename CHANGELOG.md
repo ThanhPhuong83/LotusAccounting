@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-11 — Sửa giá vốn hàng trả lại khi kho đã hết
+- Hàng bán bị trả lại không chọn hoá đơn gốc mà kho đã hết hàng nay nhập lại theo giá vốn gần nhất của mặt hàng (trước đây có thể ra 0).
+
 ## 2026-12-11 — Giảm giá hàng bán
 - Chứng từ **Hàng bán bị trả lại** có ô **Chỉ giảm giá (không trả hàng)** cho hoá đơn điều chỉnh giảm giá / chiết khấu sau khi bán: ghi Nợ 5213 và giảm thuế
   GTGT đầu ra, không nhập lại kho, không đổi giá vốn, không cần chọn kho; bảng kê bán ra và tờ khai 01/GTGT tự giảm.

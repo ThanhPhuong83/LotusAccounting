@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Sửa giá vốn hàng bán bị trả lại khi kho đã hết
+- Hàng bán bị trả lại không chỉ dòng hoá đơn gốc, nhập lại lúc tồn kho ≤ 0: trước đây lấy giá mua khai báo (thường 0) → nhập kho giá trị 0, giá vốn không
+  giảm. Nay lấy **đơn giá vốn gần nhất** của mặt hàng (`TradeService.LastUnitCostAsync`: bút toán kho gần nhất có số lượng và giá trị đến ngày, trừ chính chứng
+  từ; không có thì tồn đầu kỳ; cuối cùng mới giá mua khai báo) — cả lúc lưu (bình quân tức thời) và lúc tính lại giá xuất khi tháng không có giá bình quân.
+- Kiểm thử: t154 thêm trả 1 cái khi hết kho → Nợ 1561 / Có 632 100.000, giữ nguyên sau tính lại giá xuất — đạt; hồi quy t009, t024, t125, t097, t087, t115,
+  t112, t084, t030, t106, t062, t008, t100, t153, t147, t126 — đạt.
+
 ## 2026-12-11 — Claude — Giảm giá hàng bán (114)
 - 114: `vouchers.price_only` — chứng từ hàng bán bị trả lại (TL) đánh dấu **chỉ giảm giá** (hoá đơn điều chỉnh giảm, chiết khấu sau bán).
 - `TradeKind.SaleAllowance`, `TradeTypes.Effective(def, priceOnly)` (TL → "Giảm giá hàng bán", không theo kho); bút toán Nợ 5213 / Có 131, Nợ 33311 / Có 131;
