@@ -59,6 +59,8 @@ public static class PeriodEndEndpoints
 
     // ================================================================ tài sản
 
+    internal static IReadOnlyList<FieldSpec> AssetFields => AssetSpec.Fields;
+
     private static readonly CrudSpec AssetSpec = new("/assets", "fixed_assets", "tài sản",
     [
         new("kind", "Loại", Required: true, MaxLength: 10),
@@ -340,7 +342,7 @@ public static class PeriodEndEndpoints
     private sealed record ScheduleAsset(int Id, string Code, string Name, string? Department, string ExpenseAccount, decimal Cost,
         int Months, DateTime StartDate, DateTime? DisposalDate, bool ByDay, decimal AccumulatedBefore);
 
-    private static async Task ValidateAsset(IDbConnection conn, int companyId, Dictionary<string, object?> v, int? id)
+    internal static async Task ValidateAsset(IDbConnection conn, int companyId, Dictionary<string, object?> v, int? id)
     {
         var kind = (string)v["kind"]!;
         if (kind is not ("fixed" or "tool")) throw new ErpException("Loại tài sản không hợp lệ.");

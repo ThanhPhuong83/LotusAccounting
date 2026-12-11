@@ -84,6 +84,24 @@ public static class ImportEndpoints
             new("due_date", "Hạn thanh toán", Hint: "trống = ngày hoá đơn + số ngày được nợ của đối tượng"),
             new("amount", "Số còn nợ", true, "số chưa thu / chưa trả tại ngày bắt đầu; 0 = bỏ hoá đơn đã nhập"), new("note", "Ghi chú"),
         ], "TK / đối tượng / hoá đơn", true),
+        new("assets", "TSCĐ, CCDC đầu kỳ",
+            "Tài sản cố định, công cụ dụng cụ / chi phí trả trước đang theo dõi (khai báo đầu kỳ, hoặc thêm nhiều tài sản một lúc). Ghép theo loại + mã. " +
+            "Tài sản đã phát sinh nghiệp vụ (ghi tăng, khấu hao / phân bổ, đánh giá lại, điều chuyển…) không cập nhật được — sửa ở danh mục. " +
+            "Không ghi sổ: nguyên giá, hao mòn đầu kỳ vẫn nhập ở \"Số dư đầu kỳ tài khoản\" (211, 214, 242); màn đối chiếu so hai bên.",
+        [
+            new("kind", "Loại", true, "TSCĐ hoặc CCDC (gồm chi phí trả trước)"), new("code", "Mã tài sản", true), new("name", "Tên tài sản", true),
+            new("category", "Nhóm"), new("department", "Bộ phận sử dụng"),
+            new("original_cost", "Nguyên giá", true, "CCDC: giá trị cần phân bổ"),
+            new("start_date", "Ngày bắt đầu tính", true, "ngày bắt đầu khấu hao / phân bổ (có thể trước ngày bắt đầu dùng phần mềm)"),
+            new("months", "Số tháng", true, "tổng thời gian khấu hao / số kỳ phân bổ, tính từ ngày bắt đầu"),
+            new("accumulated_opening", "Hao mòn luỹ kế đầu kỳ", Hint: "đã khấu hao / phân bổ trước ngày bắt đầu dùng phần mềm; trống = 0",
+                Aliases: ["Đã phân bổ đầu kỳ"]),
+            new("asset_account", "TK nguyên giá", Hint: "trống: TSCĐ 2112, CCDC 242"), new("dep_account", "TK hao mòn", Hint: "TSCĐ; trống = 2141"),
+            new("expense_account", "TK chi phí", Hint: "trống: TSCĐ 6424, CCDC 6423"),
+            new("quantity", "Số lượng", Hint: "CCDC; trống = 1"), new("unit", "Đơn vị tính"),
+            new("prorate_by_day", "Tính theo ngày", Hint: "x = tính theo số ngày sử dụng tháng đầu / tháng ghi giảm; trống: TSCĐ có, CCDC không"),
+            new("note", "Ghi chú"),
+        ], "Loại / mã tài sản"),
     ];
 
     private static Kind KindOf(string code) => Kinds.FirstOrDefault(k => k.Code == code) ?? throw new ErpException($"Không có loại dữ liệu \"{code}\".", 404);
@@ -126,6 +144,7 @@ public static class ImportEndpoints
                 "opening-balances" => await OpeningBalances(conn, tx, companyId, rows, doReplace),
                 "item-openings" => await ItemOpenings(conn, tx, companyId, rows, doReplace),
                 "opening-invoices" => await OpeningInvoices(conn, tx, companyId, rows, doReplace),
+                "assets" => await Assets(conn, tx, companyId, rows, columns),
                 _ => await Catalog(conn, tx, companyId, k, rows, columns),
             };
             var errors = result.Count(r => r.Action == "error");
@@ -171,8 +190,32 @@ public static class ImportEndpoints
                        (select count(*) from item_openings where company_id = @companyId)::int
                 """, new { companyId });
             var start = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId });
+            // TSCĐ, CCDC đang theo dõi tại ngày bắt đầu: TK nguyên giá dư Nợ = nguyên giá, TK hao mòn dư Có = hao mòn đầu kỳ (CCDC: 242 = giá trị − đã phân bổ).
+            var assets = await conn.QueryAsync("""
+                with f as (
+                    select a.asset_account, coalesce(a.dep_account, a.asset_account) as dep_account, a.accumulated_opening,
+                           coalesce((select r.old_cost from asset_revaluations r where r.asset_id = a.id order by r.month, r.id limit 1), a.original_cost)
+                             + coalesce((select sum(c.original_cost) from fixed_assets c where c.split_from_id = a.id and c.start_date = a.start_date), 0) as cost
+                    from fixed_assets a
+                    where a.company_id = @companyId and a.start_date < @start::date and (a.disposal_date is null or a.disposal_date >= @start::date)
+                      and not (a.split_from_id is not null and a.start_date = (select p.start_date from fixed_assets p where p.id = a.split_from_id))
+                ), s as (
+                    select asset_account as account, sum(cost) as v, count(*) as n from f group by 1
+                    union all select dep_account, -sum(accumulated_opening), 0 from f group by 1
+                ), t as (select account, sum(v) as asset_value, sum(n)::int as assets from s group by account),
+                b as (
+                    select account, sum(debit - credit) as gl_value from opening_balances
+                    where company_id = @companyId and (account ~ '^21[1-4]' or account like '242%') group by account
+                )
+                select coalesce(t.account, b.account) as account, a.name as account_name, coalesce(t.assets, 0) as assets,
+                       coalesce(t.asset_value, 0) as asset_value, coalesce(b.gl_value, 0) as gl_value, coalesce(t.asset_value, 0) = coalesce(b.gl_value, 0) as matched
+                from t full join b on b.account = t.account left join accounts a on a.company_id = @companyId and a.code = coalesce(t.account, b.account)
+                where coalesce(t.asset_value, 0) <> 0 or coalesce(b.gl_value, 0) <> 0
+                order by 1
+                """, new { companyId, start });
             return Results.Ok(new
             {
+                assets,
                 start_date = start, debit = totals.Debit, credit = totals.Credit, balanced = totals.Debit == totals.Credit, opening_rows = totals.Rows,
                 stock, partners = counts.Partners, items = counts.Items, warehouses = counts.Warehouses, bank_accounts = counts.Banks, stock_rows = counts.Stock,
             });
@@ -332,6 +375,80 @@ public static class ImportEndpoints
                         new { companyId, gcode }, tx);
             }
         }
+    }
+
+    // ================================================================ TSCĐ, CCDC đầu kỳ
+
+    private static async Task<List<ImportRowResult>> Assets(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId,
+        List<(int Row, Dictionary<string, Excel.Cell> Cells)> rows, HashSet<string> columns)
+    {
+        var labels = Kinds.First(k => k.Code == "assets").Columns.ToDictionary(c => c.Key, c => c.Title);
+        string[] fields = ["name", "category", "department", "asset_account", "dep_account", "expense_account", "original_cost", "start_date", "months",
+            "accumulated_opening", "quantity", "unit", "prorate_by_day", "note"];
+        var specFields = PeriodEndEndpoints.AssetFields.ToDictionary(f => f.Name);
+        var result = new List<ImportRowResult>();
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (row, cells) in rows)
+        {
+            var codeCell = cells.GetValueOrDefault("code");
+            var code = (codeCell?.Number is decimal cn && cn == decimal.Truncate(cn) ? ((long)cn).ToString(System.Globalization.CultureInfo.InvariantCulture) : codeCell?.Text ?? "").Trim();
+            var key = code;
+            await tx.SaveAsync("r");
+            try
+            {
+                var kind = ImportRules.AssetKind(cells.GetValueOrDefault("kind")?.Text) ?? throw new ErpException("Thiếu loại (TSCĐ / CCDC).");
+                if (code.Length == 0) throw new ErpException("Thiếu mã tài sản.");
+                key = $"{(kind == "fixed" ? "TSCĐ" : "CCDC")} {code}";
+                if (seen.TryGetValue(key, out var first)) throw new ErpException($"Trùng với dòng {first} trong tệp.");
+                seen[key] = row;
+                var existing = (IDictionary<string, object?>?)await conn.QueryFirstOrDefaultAsync("""
+                    select a.*, a.increase_voucher_id is not null or a.disposal_voucher_id is not null or a.split_from_id is not null
+                             or exists(select 1 from depreciation_lines d where d.asset_id = a.id) or exists(select 1 from asset_revaluations r where r.asset_id = a.id)
+                             or exists(select 1 from asset_transfers t where t.asset_id = a.id) or exists(select 1 from fixed_assets c where c.split_from_id = a.id) as busy
+                    from fixed_assets a where a.company_id = @companyId and a.kind = @kind and a.code = @code
+                    """, new { companyId, kind, code }, tx);
+                if (existing is not null && (bool)existing["busy"]!)
+                    throw new ErpException("Tài sản đã phát sinh nghiệp vụ (ghi tăng, khấu hao / phân bổ, đánh giá lại, điều chuyển, tách…) — sửa ở danh mục.");
+                var v = new Dictionary<string, object?> { ["kind"] = kind, ["code"] = code, ["job_id"] = existing?["job_id"], ["disposal_date"] = null };
+                foreach (var f in fields)
+                {
+                    object? val = existing?.TryGetValue(f, out var ev) == true ? ev is DateOnly dd ? dd.ToDateTime(TimeOnly.MinValue) : ev : null;
+                    if (columns.Contains(f) && !string.IsNullOrWhiteSpace(cells.GetValueOrDefault(f)?.Text))
+                        val = ReadField(specFields[f], cells.GetValueOrDefault(f), labels[f]);
+                    v[f] = val;
+                }
+                if (existing is null)
+                {
+                    v["asset_account"] ??= kind == "fixed" ? "2112" : "242";
+                    v["dep_account"] ??= kind == "fixed" ? "2141" : null;
+                    v["expense_account"] ??= kind == "fixed" ? "6424" : "6423";
+                    if (!(columns.Contains("prorate_by_day") && !string.IsNullOrWhiteSpace(cells.GetValueOrDefault("prorate_by_day")?.Text)))
+                        v["prorate_by_day"] = kind == "fixed";
+                }
+                foreach (var f in new[] { "name", "original_cost", "start_date", "months" })
+                    if (v[f] is null or string { Length: 0 }) throw new ErpException($"Thiếu {labels[f]}.");
+                if (v["quantity"] is decimal q && kind == "fixed" && q != 1) throw new ErpException("TSCĐ theo dõi từng tài sản (số lượng 1).");
+                var id = existing is null ? (int?)null : (int)existing["id"]!;
+                await PeriodEndEndpoints.ValidateAsset(conn, companyId, v, id);
+                var p = new DynamicParameters(v);
+                p.Add("company_id", companyId);
+                if (id is null)
+                    await conn.ExecuteAsync($"insert into fixed_assets(company_id, {string.Join(", ", v.Keys)}) values (@company_id, {string.Join(", ", v.Keys.Select(c => "@" + c))})", p, tx);
+                else
+                {
+                    p.Add("id", id);
+                    await conn.ExecuteAsync($"update fixed_assets set {string.Join(", ", v.Keys.Select(c => $"{c} = @{c}"))} where id = @id and company_id = @company_id", p, tx);
+                }
+                await tx.ReleaseAsync("r");
+                result.Add(new(row, key, id is null ? "create" : "update", null));
+            }
+            catch (Exception e) when (e is ErpException or PostgresException)
+            {
+                await tx.RollbackAsync("r");
+                result.Add(new(row, key, "error", e is PostgresException pg ? Friendly(pg) : e.Message));
+            }
+        }
+        return result;
     }
 
     private static string Friendly(PostgresException e) => e.SqlState switch

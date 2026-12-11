@@ -41,6 +41,12 @@ public class ImportRulesTests
         Assert.Equal("fifo", ImportRules.CostMethod("Nhập trước xuất trước"));
         Assert.Equal("specific", ImportRules.CostMethod("đích danh"));
         Assert.Throws<ErpException>(() => ImportRules.ItemType("xe máy"));
+        Assert.Equal("fixed", ImportRules.AssetKind("TSCĐ"));
+        Assert.Equal("fixed", ImportRules.AssetKind("Tài sản cố định"));
+        Assert.Equal("tool", ImportRules.AssetKind("ccdc"));
+        Assert.Equal("tool", ImportRules.AssetKind("Chi phí trả trước"));
+        Assert.Null(ImportRules.AssetKind(""));
+        Assert.Throws<ErpException>(() => ImportRules.AssetKind("nhà"));
         Assert.Equal(new DateTime(2026, 1, 31), ImportRules.Date("31/01/2026", "d"));
     }
 }

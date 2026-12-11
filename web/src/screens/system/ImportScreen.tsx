@@ -13,6 +13,7 @@ type Result = { kind: string; applied: boolean; replace: boolean; total: number;
 type Check = {
   start_date: string; debit: number; credit: number; balanced: boolean; opening_rows: number;
   stock: { account: string; account_name: string | null; stock_value: number; gl_value: number; matched: boolean }[];
+  assets: { account: string; account_name: string | null; assets: number; asset_value: number; gl_value: number; matched: boolean }[];
   partners: number; items: number; warehouses: number; bank_accounts: number; stock_rows: number;
 };
 
@@ -24,9 +25,9 @@ const ACTION: Record<RowResult['action'], { label: string; cls: string }> = {
 };
 
 /** Nhập dữ liệu ban đầu từ Excel: tải mẫu → chọn tệp → kiểm tra (xem trước từng dòng) → nhập (chỉ khi không có lỗi). */
-export function ImportScreen() {
+export function ImportScreen({ initial = 'partners' }: { initial?: string }) {
   const [kinds, setKinds] = useState<Kind[]>([]);
-  const [sel, setSel] = useState<string>('partners');
+  const [sel, setSel] = useState<string>(initial);
   const [file, setFile] = useState<File | null>(null);
   const [replace, setReplace] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
@@ -156,6 +157,21 @@ export function ImportScreen() {
                   {check.stock.length === 0 && <tr><td colSpan={3} className="muted c">Chưa có tồn kho / số dư TK hàng.</td></tr>}
                 </tbody>
               </table>
+              <div className="section-title">TSCĐ, CCDC ↔ số dư TK 211, 212, 213, 214, 242</div>
+              <table className="plain-table">
+                <thead><tr><th>TK</th><th className="r">Theo danh mục tài sản</th><th className="r">Theo số dư</th></tr></thead>
+                <tbody>
+                  {check.assets.map((s) => (
+                    <tr key={s.account} className={s.matched ? undefined : 'text-err'}>
+                      <td title={`${s.account_name ?? ''}${s.assets ? ` — ${s.assets} tài sản` : ''}`}>{s.account}</td>
+                      <td className="r">{fmtMoney(s.asset_value)}</td><td className="r">{fmtMoney(s.gl_value)}</td>
+                    </tr>
+                  ))}
+                  {check.assets.length === 0 && <tr><td colSpan={3} className="muted c">Chưa có tài sản đầu kỳ / số dư TK tài sản.</td></tr>}
+                </tbody>
+              </table>
+              <div className="muted small">Tài sản bắt đầu trước ngày dùng phần mềm: TK nguyên giá dư Nợ = nguyên giá; TK hao mòn dư Có = hao mòn đầu kỳ
+                (CCDC: 242 = giá trị − đã phân bổ). Số âm = dư Có.</div>
               <div className="muted small">
                 Đã có: {check.partners} đối tượng · {check.items} mặt hàng · {check.warehouses} kho · {check.bank_accounts} TK ngân hàng ·
                 {' '}{check.opening_rows} dòng số dư · {check.stock_rows} dòng tồn kho.

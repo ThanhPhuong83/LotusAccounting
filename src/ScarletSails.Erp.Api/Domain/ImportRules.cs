@@ -78,6 +78,18 @@ public static class ImportRules
         };
     }
 
+    /// <summary>Loại tài sản: TSCĐ (fixed) hoặc CCDC / chi phí trả trước (tool).</summary>
+    public static string? AssetKind(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        return Plain(raw) switch
+        {
+            "fixed" or "tscd" or "tai san co dinh" or "ts" => "fixed",
+            "tool" or "ccdc" or "cong cu" or "cong cu dung cu" or "chi phi tra truoc" or "cptt" => "tool",
+            _ => throw new ErpException($"Loại \"{raw}\" không hợp lệ — TSCĐ hoặc CCDC."),
+        };
+    }
+
     /// <summary>Cách tính giá xuất: mã hoặc tên tiếng Việt.</summary>
     public static string? CostMethod(string? raw)
     {
