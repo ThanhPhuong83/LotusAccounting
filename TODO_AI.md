@@ -105,8 +105,8 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
       theo lô (019) và công nợ đầu kỳ theo hoá đơn + báo cáo tuổi nợ (020).
 - [x] ERP-HR-COSTS (08/12/2026): nhận chi phí nhà ăn / thuê ngoài / xe đưa đón từ HRM (021, chứng từ NS). Còn: thuế GTGT đầu vào của các
       hoá đơn này vẫn nhập bằng chứng từ mua dịch vụ (HRM không gửi thuế). 08/12: đã chia theo bộ phận / trung tâm chi phí (023).
-- [x] ERP-CASH-MENU (08/12/2026): bổ sung menu Tiền theo ảnh tham khảo (025). Tỷ giá ghi sổ riêng: 09/12 (064) — còn: áp cho chứng từ mua / bán thanh toán ngay
-      (trade voucher), nút "tính lại tỷ giá ghi sổ" khi sửa chứng từ cũ làm đổi số dư các chứng từ sau. Mẫu báo cáo tự tạo: 09/12 (063, báo cáo quản trị tự thiết kế).
+- [x] ERP-CASH-MENU (08/12/2026): bổ sung menu Tiền theo ảnh tham khảo (025). Tỷ giá ghi sổ riêng: 09/12 (064); ~~áp cho chứng từ mua / bán thanh toán ngay
+      (trade voucher), nút "tính lại tỷ giá ghi sổ" khi sửa chứng từ cũ làm đổi số dư các chứng từ sau~~ (đã làm 09/12, 066 — rà lại 11/12). Mẫu báo cáo tự tạo: 09/12 (063, báo cáo quản trị tự thiết kế).
 - [x] ERP-MENU-GL (08/12/2026): menu Tổng hợp theo ảnh tham khảo (026); BCTC tổng hợp nhiều đơn vị + giao dịch nội bộ + loại trừ giản lược (B01, B02).
       Còn: ~~lãi nội bộ trong tồn kho / tài sản, đầu tư – vốn góp, dòng tiền nội bộ (B03)~~ (10/12 — giản lược: ~~chưa thuế TNDN hoãn lại, khấu hao trên
       lãi nội bộ~~ (10/12 — khấu hao theo thẻ TSCĐ liên kết hoá đơn mua, thuế hoãn lại theo thuế suất đơn vị giữ tài sản; ~~lãi các kỳ trước vẫn ở 421b~~ — 10/12 sang 421a),
