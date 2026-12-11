@@ -71,6 +71,7 @@ import { AdvanceScreen } from './cash/AdvanceScreen';
 import { FLOWS, ProcessFlowScreen } from './ProcessFlow';
 import { ApprovalDelegationScreen, ApprovalRuleScreen, ApprovalScreen } from './system/ApprovalScreens';
 import { TradeJournalScreen } from './trade/TradeJournalScreen';
+import { ContractorTaxScreen } from './tax/ContractorTaxScreen';
 
 export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'ai';
 
@@ -300,6 +301,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'tax/cit-annual', title: 'Quyết toán thuế TNDN (03/TNDN)', module: 'tax', group: 'Thuế TNDN', perm: 'report.view', keywords: 'quyet toan tndn 03 to khai nam chuyen lo 03-2a', render: () => <CitAnnualScreen /> },
   { key: 'tax/excise', title: 'Thuế tiêu thụ đặc biệt, thuế xuất khẩu', module: 'tax', group: 'Thuế khác', perm: 'report.view', keywords: 'ttdb 3332 01/ttdb ruou bia thuoc la o to xuat khau 3333', render: () => <ExciseScreen /> },
   { key: 'tax/resource', title: 'Thuế tài nguyên', module: 'tax', group: 'Thuế khác', perm: 'voucher.view', keywords: 'tai nguyen 3336 01/tain khai thac dat da cat nuoc khoang san', render: () => <ResourceTaxScreen /> },
+  { key: 'tax/contractor', title: 'Thuế nhà thầu nước ngoài', module: 'tax', group: 'Thuế khác', perm: 'voucher.view', keywords: 'nha thau nuoc ngoai fct 01 ntnn khau tru nop thay gtgt tndn 3334', render: () => <ContractorTaxScreen /> },
   { key: 'tax/payments', title: 'Nộp thuế & tiền chậm nộp', module: 'tax', group: 'Báo cáo', perm: 'report.view', keywords: 'nop thue no thue cham nop qua han 3331 3334 3335 33312 3332 3333 3338 nhap khau giay bao no', render: () => <TaxPaymentScreen /> },
   { key: 'tax/calendar', title: 'Lịch nộp thuế', module: 'tax', group: 'Báo cáo', perm: 'report.view', keywords: 'han nop to khai thue mon bai quyet toan', render: () => <TaxCalendarScreen /> },
   { key: 'tax/period-end', title: 'Khấu trừ thuế GTGT cuối kỳ', module: 'tax', group: 'Cuối kỳ', perm: 'voucher.view', keywords: '33311 1331', render: () => <PeriodEndScreen /> },

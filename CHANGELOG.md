@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Thuế nhà thầu nước ngoài
+- Màn **Thuế nhà thầu nước ngoài**: nhập khoản thanh toán cho nhà thầu (giá đã gồm thuế hoặc giá nhà thầu thực nhận), tỷ lệ % theo ngành nghề tự điền,
+  xem trước thuế GTGT / TNDN và số còn trả nhà thầu, lập chứng từ ghi sổ ngay; in **tờ khai 01/NTNN** (bản nháp) theo kỳ.
+- Thuế GTGT nộp thay không bị kê nhầm vào thuế đầu ra của tờ khai 01/GTGT; phần được khấu trừ lên bảng kê mua vào.
+
 ## 2026-12-11 — Tổng hợp chi tiết vật tư, hàng hoá theo tài khoản (S11-DN)
 - **Bảng tổng hợp chi tiết vật liệu, dụng cụ, sản phẩm, hàng hoá (S11-DN)** theo từng TK kho, **tự đối chiếu với sổ cái** và báo TK lệch (hay gặp khi
   hạch toán tay vào TK kho hoặc mặt hàng khai sai TK).

@@ -30,6 +30,7 @@ public static class VoucherTypes
         new("TS", "Ghi tăng tài sản", HeaderSide.None, "", false, true),
         new("GG", "Ghi giảm tài sản", HeaderSide.None, "", false, true),
         new("DL", "Đánh giá lại tài sản", HeaderSide.None, "", false, true),
+        new("NT", "Thuế nhà thầu nước ngoài", HeaderSide.None, "", false, true),
     ];
 
     public static VoucherTypeDef Get(string? code)

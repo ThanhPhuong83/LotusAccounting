@@ -26,6 +26,7 @@ const sys = (code: string, title: string): VoucherTypeDef =>
   ({ code: code as VoucherType, title, side: 'none', defaultAccount: '', bank: false, reasonLabel: 'Diễn giải', printTitle: 'PHIẾU KẾ TOÁN' });
 export const SYSTEM_VOUCHER_TYPES: Record<string, VoucherTypeDef> = {
   KH: sys('KH', 'Khấu hao TSCĐ'),
+  NT: sys('NT', 'Thuế nhà thầu nước ngoài'),
   PB: sys('PB', 'Phân bổ CCDC, chi phí trả trước'),
   GT: sys('GT', 'Kết chuyển chi phí sản xuất'),
   KT: sys('KT', 'Khấu trừ thuế GTGT'),

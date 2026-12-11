@@ -130,7 +130,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Tờ khai', nodes: ['tax/vat-return', 'tax/vat-reduction', 'tax/cit', 'tax/cit-annual'] },
       { title: 'Nộp thuế', nodes: ['tax/payments'] },
     ],
-    reports: ['tax/calendar', 'tax/no-invoice', 'tax/excise', 'tax/resource'],
+    reports: ['tax/calendar', 'tax/no-invoice', 'tax/contractor', 'tax/excise', 'tax/resource'],
   },
   payroll: {
     intro: 'Khai bộ phận → tài khoản chi phí; nhận bảng lương, chi phí nhân sự từ HRM và hạch toán; trả lương, nộp bảo hiểm, thuế TNCN.',

@@ -30,7 +30,7 @@ public static class TaxVatReductionEndpoints
                    coalesce(nullif(l.description, ''), nullif(v.description, ''), 'Dòng thuế ghi tay') as "Name", null::text as "Unit", l.vat_rate as "Rate",
                    coalesce(sum(l.vat_base), 0) as "Net", sum(l.amount_vnd) as "Vat", v.id::bigint as "VoucherId", v.posting_date::timestamp as "Date"
             from vouchers v join voucher_lines l on l.voucher_id = v.id
-            where v.company_id = @companyId and v.status = 'posted' and v.voucher_type not in ('HD', 'TL', 'MH', 'TM', 'KT', 'KC')
+            where v.company_id = @companyId and v.status = 'posted' and v.voucher_type not in ('HD', 'TL', 'MH', 'TM', 'KT', 'KC', 'NT')
               and l.credit_account like '33311%' and l.debit_account not like '33311%'
               and v.posting_date between @from::date and @to::date
             group by v.id, l.description, v.description, l.vat_rate

@@ -55,7 +55,7 @@ public static class TaxExtraEndpoints
                     select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.posting_date::timestamp as "VoucherDate",
                            v.description as "Description", sum(case when {sign} else 0 end) as "Vat"
                     from vouchers v join voucher_lines l on l.voucher_id = v.id
-                    where v.company_id = @companyId and v.status = 'posted' and v.voucher_type not in ('KT', 'KC')
+                    where v.company_id = @companyId and v.status = 'posted' and v.voucher_type not in ('KT', 'KC'{(side == "out" ? ", 'NT'" : "")})
                       and v.posting_date between @from::date and @to::date and (l.debit_account like @acc or l.credit_account like @acc)
                     group by v.id having sum(case when {sign} else 0 end) <> 0
                     """, new { companyId, acc, from = from.Date, to = to.Date })).ToList();

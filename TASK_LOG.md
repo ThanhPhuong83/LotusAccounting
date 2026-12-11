@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Thuế nhà thầu nước ngoài (108)
+- 108: `contractor_taxes` (khoản thanh toán cho nhà thầu: ngành nghề, cách tính gross / net, tỷ lệ %, doanh thu tính thuế, thuế GTGT / TNDN, TK, chứng từ).
+- `Domain/ContractorTax.cs`: tỷ lệ % theo ngành nghề (sửa được); gross — DT GTGT = số tiền, DT TNDN = số tiền − GTGT; net — DT TNDN = thực nhận / (1 − TNDN%),
+  DT GTGT = DT TNDN / (1 − GTGT%); bút toán: Nợ chi phí (giá chưa GTGT) + Nợ 1331 (GTGT nộp thay, nếu khấu trừ; không thì vào chi phí) / Có 331;
+  Nợ 331 / Có 33311 GTGT, Có 3334 TNDN. Tờ khai 01/NTNN bản nháp (PDF).
+- Loại chứng từ hệ thống `NT`. Thuế GTGT nộp thay không phải thuế đầu ra: bỏ NT khỏi phía bán ra của bảng kê / tờ khai 01/GTGT, kiểm tra sổ cái 3331 của tờ
+  khai, đối chiếu GTGT sổ cái – bảng kê, phụ lục giảm thuế; phần Nợ 1331 vẫn lên bảng kê mua vào (chứng từ = số hợp đồng, không có thì theo đầu chứng từ).
+- `/contractor-taxes`: types, preview, danh sách theo kỳ, lập (chứng từ NT ghi sổ), xoá (xoá chứng từ, kỳ chưa khoá), declaration-pdf.
+- Web: Thuế › Thuế khác › Thuế nhà thầu nước ngoài — hộp thoại chọn nhà thầu, ngành nghề (tự điền tỷ lệ), gross / net, xem trước thuế và bút toán.
+- Giới hạn: số tiền VND (ngoại tệ quy đổi trước khi nhập); thuế GTGT nộp thay ghi Nợ 1331 ngay khi lập (thực tế khấu trừ khi có chứng từ nộp thuế).
+- Kiểm thử: `dotnet test` 612/612 (`ContractorTaxTests` mới); `npx tsc -b`; live `tests/live/t146.py` mới — đạt; `ui/erp-146-shot.js` — đạt (bắt được lỗi
+  thiếu số hợp đồng → đã sửa); hồi quy t007, t011, t034, t043, t075, t025, t104, t126, t054.
+
 ## 2026-12-11 — Claude — Bảng tổng hợp chi tiết vật tư, hàng hoá theo TK (S11-DN), đối chiếu sổ cái; đơn giá trên thẻ kho
 - `GET /inventory/stock-by-account?from&to&account`: theo TK kho của mặt hàng (TK khai trên mặt hàng, không có thì theo loại 152 / 153 / 155 / 1561 — như
   khi ghi sổ) — từng mặt hàng tồn đầu / nhập / xuất / tồn cuối (SL, giá trị); mỗi TK đối chiếu sổ cái (số dư đầu năm + phát sinh): đầu kỳ, Nợ, Có, cuối

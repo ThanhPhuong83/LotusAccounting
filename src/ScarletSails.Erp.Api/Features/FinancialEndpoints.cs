@@ -97,7 +97,7 @@ public static class FinancialEndpoints
         if (inNoBase.Count > 0)
             warnings.Add($"Thuế đầu vào ghi tay chưa nhập giá trị chưa thuế ({Few(inNoBase)}): chỉ tiêu [23] thiếu phần này.");
         var ledger = await conn.QuerySingleAsync<(decimal Out, decimal In)>("""
-            select coalesce(sum(credit - debit) filter (where account like '33311%'), 0),
+            select coalesce(sum(credit - debit) filter (where account like '33311%' and voucher_type <> 'NT'), 0),
                    coalesce(sum(debit - credit) filter (where account like '133%'), 0)
             from ledger_entries where company_id = @companyId and posting_date between @from::date and @to::date
               and voucher_type not in ('KT', 'KC')
@@ -379,7 +379,8 @@ public static class FinancialEndpoints
     /// <summary>
     /// Bảng kê hoá đơn: chứng từ bán (HD, trả lại TL ghi âm) / mua (MH, trả lại TM ghi âm) đã ghi sổ, gộp theo hoá đơn × thuế suất;
     /// cộng các dòng hạch toán tay Có 33311 / Nợ 133 ở chứng từ khác (trừ bút toán khấu trừ, kết chuyển) — theo hoá đơn riêng của dòng nếu có;
-    /// bút toán huỷ trừ lại các dòng thuế của chứng từ gốc.
+    /// bút toán huỷ trừ lại các dòng thuế của chứng từ gốc. Thuế GTGT nộp thay nhà thầu nước ngoài (chứng từ NT) không phải thuế đầu ra — kê ở 01/NTNN;
+    /// phần được khấu trừ (Nợ 133) vẫn lên bảng kê mua vào.
     /// Hoá đơn mua hàng nhập khẩu kê theo tờ khai hải quan: giá trị = trị giá tính thuế + thuế nhập khẩu + TTĐB + bảo vệ môi trường.
     /// </summary>
     internal static async Task<List<VatRow>> VatRows(IDbConnection conn, int companyId, string side, DateTime from, DateTime to)
@@ -423,7 +424,7 @@ public static class FinancialEndpoints
                                        case when d.reversal_of is null then 1 else -1 end as sign) i
             left join partners p on p.id = coalesce(l.partner_id, v.partner_id)
             where d.company_id = @companyId and d.status = 'posted'
-              and v.voucher_type not in ('HD', 'TL', 'MH', 'TM', 'KT', 'KC')
+              and v.voucher_type not in ('HD', 'TL', 'MH', 'TM', 'KT', 'KC'{(side == "out" ? ", 'NT'" : "")})
               and l.{accSide} like @acc and l.{otherSide} not like @acc
               and d.posting_date between @from::date and @to::date
             group by d.id, v.id, p.name, p.tax_code, coalesce(l.description, v.description), l.vat_rate, i.own, i.sign,
