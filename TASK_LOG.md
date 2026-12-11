@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Menu Mua hàng: Giảm giá hàng mua, Hàng hoá dịch vụ
+- `GET /trade-vouchers?priceOnly=` lọc chứng từ đánh dấu giảm giá; danh sách trả thêm `price_only`, `invoice_later`.
+- Màn **Mua hàng › Giảm giá hàng mua** (`TradeScreen type="CP" allowance`): chỉ chứng từ chi phí mua đánh dấu giảm giá, Mới → form đã tích "Giảm giá hàng mua".
+  **Mua hàng › Hàng hoá, dịch vụ** (danh mục mặt hàng). Sơ đồ quy trình mua hàng thêm bước giảm giá.
+- Kiểm thử: `npx tsc -b`; `ui/erp-160-shot.js` (dữ liệu t155) — đạt; `ui/erp-132-shot.js` (liên kết sơ đồ quy trình) — đạt.
+
 ## 2026-12-11 — Claude — Đối trừ nhiều đối tượng, bỏ đối trừ hàng loạt
 - `POST /debt-settlements/auto-batch {account, partner_ids?, apply}`: gợi ý đối trừ tự động (dùng chung `SuggestAsync` với đối trừ một đối tượng — theo hạn,
   cùng hợp đồng trước) cho nhiều / mọi đối tượng có phát sinh trên TK; xem trước từng đối tượng, áp dụng một giao dịch (khoá từng đối tượng), nhật ký.

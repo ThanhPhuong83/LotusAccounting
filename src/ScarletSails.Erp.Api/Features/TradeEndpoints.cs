@@ -279,7 +279,7 @@ public static class TradeEndpoints
             has_price = t.HasPrice, has_vat = t.HasVat, allow_service = t.AllowService,
         })));
 
-        g.MapGet("", async (HttpContext ctx, Db db, string? type, DateTime? from, DateTime? to, string? status, long? focus) =>
+        g.MapGet("", async (HttpContext ctx, Db db, string? type, DateTime? from, DateTime? to, string? status, long? focus, bool? priceOnly) =>
         {
             var types = ParseTypes(type);
             var (fromDate, toDate) = Range(from, to);
@@ -295,7 +295,7 @@ public static class TradeEndpoints
                        -- Hàng nhập khẩu: thuế GTGT nộp hải quan (không trong tổng phải trả người bán) → cột thuế của danh sách = 0.
                        v.total_amount_vnd - fx.vat + fx.disc as total_goods, fx.disc as total_discount, fx.vat as total_vat,
                        v.total_cost, v.total_amount_vnd, v.status,
-                       v.currency, v.exchange_rate, v.total_amount,
+                       v.currency, v.exchange_rate, v.total_amount, v.price_only, v.invoice_later,
                        cu.username as created_by_name, v.created_at,
                        (select string_agg(distinct w.code, ', ') from trade_lines t join warehouses w on w.id = t.warehouse_id where t.voucher_id = v.id) as warehouses,
                        (select count(*) from attachments a where a.voucher_id = v.id)::int as file_count
@@ -313,8 +313,9 @@ public static class TradeEndpoints
                 where v.company_id = @companyId and v.voucher_type = any(@types)
                   and v.voucher_date between @fromDate::date and @toDate::date
                   and (@status::text is null or v.status = @status)
+                  and (@priceOnly::bool is null or v.price_only = @priceOnly)
                 """;
-            var prm = new { companyId = ctx.CompanyId(), types, fromDate, toDate, status, limit };
+            var prm = new { companyId = ctx.CompanyId(), types, fromDate, toDate, status, limit, priceOnly };
             // Lật trang không lọc / sắp xếp / focus (thường gặp nhất): CSDL đếm, cộng tổng và chỉ lấy đúng trang (hoá đơn bán cả năm vài chục nghìn chứng từ).
             if (q is { Sort: null, Filters.Count: 0 } && focus is null)
             {

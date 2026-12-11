@@ -24,7 +24,8 @@ type Row = {
 
 type Drill = { select?: number; prefill?: TradePrefill };
 
-export function TradeScreen({ type }: { type: TradeType }) {
+/** allowance: màn Giảm giá hàng mua — chứng từ chi phí mua đánh dấu giảm giá (lọc + lập mới đã tích sẵn). */
+export function TradeScreen({ type, allowance = false }: { type: TradeType; allowance?: boolean }) {
   const def = TRADE_TYPES[type];
   const [drill] = useState(() => takeDrill<Drill>(def.screen));
   const year = new Date().getFullYear();
@@ -46,7 +47,7 @@ export function TradeScreen({ type }: { type: TradeType }) {
   const want = useRef<number | undefined>(drill?.select);
   const [ver, setVer] = useState({ v: 0, reset: 0 });
   const loadPage = useCallback(async (g: GridQuery): Promise<GridPageResult<Row>> => {
-    const r = await get<GridPageResult<Row>>('/trade-vouchers', { type, from, to, status: status || null, focus: want.current, ...gridParams(g) });
+    const r = await get<GridPageResult<Row>>('/trade-vouchers', { type, from, to, status: status || null, focus: want.current, priceOnly: allowance ? true : null, ...gridParams(g) });
     setSel((s) => r.rows.find((x) => x.id === (want.current ?? s?.id)) ?? r.rows[0] ?? null);
     want.current = undefined;
     return r;
@@ -231,7 +232,7 @@ export function TradeScreen({ type }: { type: TradeType }) {
   return (
     <div className="split">
       <div className="toolbar">
-        <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditor({ id: null })}><Plus size={15} /> Mới</button>
+        <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditor(allowance ? { id: null, prefill: { head: { price_only: true }, lines: [] } } : { id: null })}><Plus size={15} /> Mới</button>
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && setEditor({ id: sel.id })}><Pencil size={15} /> Sửa</button>
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && remove(sel)}><Trash2 size={15} /> Xoá</button>
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && withDetail(sel, (d) => setEditor({ id: null, copyFrom: d }))}><Copy size={15} /> Sao chép</button>

@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-11 — Menu Mua hàng
+- Thêm **Giảm giá hàng mua** (danh sách riêng, lập mới đã chọn sẵn giảm giá) và **Hàng hoá, dịch vụ** vào phân hệ Mua hàng.
+
 ## 2026-12-11 — Đối trừ hàng loạt
 - Màn đối trừ thu / chi tiền với hoá đơn có **Đối trừ nhiều đối tượng** (xem trước từng khách hàng / nhà cung cấp, chọn rồi đối trừ một lần) và **Bỏ đối trừ
   hàng loạt** theo khoảng ngày chứng từ thanh toán.

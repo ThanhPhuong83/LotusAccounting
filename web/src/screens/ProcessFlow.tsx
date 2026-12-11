@@ -85,11 +85,11 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Lên nhu cầu', nodes: ['purchase/reorder'] },
       { title: 'Hợp đồng, đơn mua hàng', nodes: ['purchase/contracts', 'purchase/orders'] },
       { title: 'Hoá đơn mua', hint: 'Nhập kho, nhập từ tệp XML / Excel; hàng về trước → nhận hoá đơn sau', nodes: ['purchase/invoices', 'purchase/invoice-receipts', 'purchase/xml-import', 'purchase/excel-import', 'purchase/returns'] },
-      { title: 'Chi phí mua', hint: 'Vận chuyển, bốc xếp phân bổ vào giá', nodes: ['purchase/costs', 'purchase/cost-import'] },
+      { title: 'Chi phí mua, giảm giá', hint: 'Vận chuyển, bốc xếp phân bổ vào giá; nhà cung cấp giảm giá', nodes: ['purchase/costs', 'purchase/allowances', 'purchase/cost-import'] },
       { title: 'Trả tiền', nodes: ['ap/payment-proposal', 'cash/payment-from-invoices'] },
     ],
     reports: ['purchase/register', 'purchase/journal', 'purchase/order-progress', 'purchase/prices', 'ap/balances'],
-    catalogs: ['purchase/suppliers', 'purchase/price-lists', 'inventory/items'],
+    catalogs: ['purchase/suppliers', 'purchase/price-lists', 'purchase/items'],
   },
   inventory: {
     intro: 'Nhập kho, xuất kho, chuyển kho; định kỳ kiểm kê; cuối kỳ tính giá xuất kho rồi xem tổng hợp nhập xuất tồn.',
