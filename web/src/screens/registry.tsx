@@ -15,6 +15,7 @@ import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './proje
 import { ActivityScreen, CrmOverviewScreen, PipelineScreen } from './crm/CrmScreens';
 import { ApiKeyScreen, HrCostBatchScreen, PayrollBatchScreen } from './payroll/PayrollScreens';
 import { EInvoiceScreen, EInvoiceSettingsScreen } from './einvoice/EInvoiceScreens';
+import { EInvoiceRegistrationScreen } from './einvoice/EInvoiceRegistrationScreen';
 import { MailSettingsScreen } from './system/MailSettingsScreen';
 import { ImportScreen } from './system/ImportScreen';
 import { AssistantScreen } from './assistant/AssistantScreen';
@@ -255,6 +256,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/excel-import', title: 'Nhập hoá đơn bán, mua, phiếu kho từ Excel', module: 'sales', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'nhap excel hang loat hoa don ban hang mua hang phieu nhap xuat kho tra lai ngoai te usd chuyen kho', render: () => <TradeImportScreen /> },
   { key: 'sales/einvoices', title: 'Hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt phat hanh xml huy ma cqt tra cuu', render: () => <EInvoiceScreen /> },
   { key: 'sales/einvoice-series', title: 'Mẫu số, ký hiệu hoá đơn', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt khoi tao mau ky hieu mau so nam co ma khong ma', render: () => <CatalogScreen key="einv-series" spec={einvoiceSeriesCatalog} /> },
+  { key: 'sales/einvoice-registration', title: 'Đăng ký sử dụng hoá đơn điện tử (01/ĐKTĐ-HĐĐT)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt dang ky thay doi thong tin su dung 01 dktd chung thu so co quan thue chap nhan', render: () => <EInvoiceRegistrationScreen /> },
   { key: 'sales/einvoice-settings', title: 'Cấu hình hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'sys.admin', keywords: 'hddt ky hieu mau so nha cung cap', render: () => <EInvoiceSettingsScreen /> },
   { key: 'sales/order-progress', title: 'Tình hình thực hiện đơn đặt hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'don hang da giao con lai tre han', render: () => <OrderProgressScreen kind="SO" /> },
   { key: 'sales/journal', title: 'Sổ nhật ký bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 's03a4 nhat ky ban hang ban chiu 131', render: () => <TradeJournalScreen kind="sale" /> },

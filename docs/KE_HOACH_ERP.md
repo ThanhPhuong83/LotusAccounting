@@ -113,6 +113,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Thuế nhà thầu nước ngoài | Gross / net theo tỷ lệ ngành nghề, chứng từ NT (108), hợp đồng ngoại tệ (112), tờ khai 01/NTNN bản nháp, không lẫn vào đầu ra 01/GTGT | **Đã xong (11/12/2026)** |
 | Hợp đồng mua / bán | Hợp đồng (109) gắn đơn hàng, chứng từ mua bán, phiếu thu / chi (ứng trước, đặt cọc); đã đặt / đã xuất HĐ / đã thu / còn lại, cảnh báo hết hạn, vượt giá trị | **Đã xong (11/12/2026)** |
 | Sổ theo dõi TSCĐ, CCDC tại nơi sử dụng (S22-DN) | Theo bộ phận, theo lịch sử điều chuyển; đầu năm / tăng / giảm / cuối năm | **Đã xong (11/12/2026)** |
+| Đăng ký sử dụng HĐĐT 01/ĐKTĐ-HĐĐT (131) | Lập tờ khai mới / thay đổi, kiểm tra, XML, ghi nhận gửi / kết quả, cảnh báo lệch ký hiệu | **Đã xong (11/12/2026)** |
 | Mẫu số / ký hiệu hoá đơn điện tử (130) | Nhiều ký hiệu theo năm / loại, mặc định, ngừng dùng, chọn khi phát hành, số riêng từng ký hiệu | **Đã xong (11/12/2026)** |
 | Giá thành theo đơn hàng (129) + gợi ý phương pháp | Đơn bán là đối tượng THCP (tạo / gắn vụ việc, chứng từ theo đơn ghi vụ việc), lập lệnh SX từ đơn, báo cáo chi phí – giá thành – lãi gộp theo đơn; gợi ý phương pháp tính giá thành | **Đã xong (11/12/2026)** |
 | Dở dang đầu kỳ theo đối tượng tập hợp chi phí (128) | Khai 154 đầu kỳ theo vụ việc × khoản mục, đối chiếu số dư, dùng trong giá thành / dự án | **Đã xong (11/12/2026)** |

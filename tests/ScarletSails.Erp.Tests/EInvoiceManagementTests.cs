@@ -25,4 +25,56 @@ public class EInvoiceManagementTests
         Assert.Equal(2026, EInvoiceRules.SeriesYear("C26TAA"));
         Assert.Equal(2031, EInvoiceRules.SeriesYear("K31TBB"));
     }
+
+    private static EInvoiceRegistrationDoc Reg(bool withCode = true, bool withoutCode = false, string? send = null, string? mode = null,
+        string[]? types = null, EInvoiceCertificate[]? certs = null) => new(
+        "new", new DateTime(2026, 3, 10), "Công ty A", "0101112224", "10113", "Chi cục Thuế Ba Đình", "Nguyễn Văn A", "1 Đường Thử", "kt@example.com",
+        "0241234567", "Hà Nội", "Nguyễn Văn A", withCode, withoutCode, false, send, mode, types ?? ["vat"],
+        certs ?? [new EInvoiceCertificate("CA thử", "5404FFFE", new DateTime(2026, 1, 1), new DateTime(2027, 12, 31))]);
+
+    [Fact]
+    public void Registration_valid_and_xml_flags()
+    {
+        var d = Reg(withoutCode: true, send: "provider", mode: "summary", types: ["vat", "sales"]);
+        Assert.Empty(EInvoiceRegistrationRules.Validate(d));
+        var x = EInvoiceRules.ToText(EInvoiceRegistrationRules.BuildXml(d));
+        Assert.Contains("<CMa>1</CMa>", x);
+        Assert.Contains("<KCMa>1</KCMa>", x);
+        Assert.Contains("<CDLQTCTN>1</CDLQTCTN>", x);
+        Assert.Contains("<CDLTTDCQT>0</CDLTTDCQT>", x);
+        Assert.Contains("<CBTHop>1</CBTHop>", x);
+        Assert.Contains("<HDBHang>1</HDBHang>", x);
+        Assert.Contains("<HDBTSCong>0</HDBTSCong>", x);
+        Assert.Contains("<TNgay>2026-01-01</TNgay>", x);
+        Assert.Contains("<HThuc>1</HThuc>", x);
+    }
+
+    [Fact]
+    public void Registration_collects_errors()
+    {
+        var errs = EInvoiceRegistrationRules.Validate(Reg(withCode: false, withoutCode: true, types: [], certs: []) with { ContactEmail = "x", TaxOfficeName = null });
+        Assert.Contains(errs, e => e.Contains("cách gửi dữ liệu"));
+        Assert.Contains(errs, e => e.Contains("phương thức chuyển"));
+        Assert.Contains(errs, e => e.Contains("loại hoá đơn"));
+        Assert.Contains(errs, e => e.Contains("chứng thư số"));
+        Assert.Contains(errs, e => e.Contains("Thư điện tử"));
+        Assert.Contains(errs, e => e.Contains("cơ quan thuế"));
+        Assert.Contains(EInvoiceRegistrationRules.Validate(Reg(withCode: false)), e => e.Contains("hình thức hoá đơn"));
+        var dup = new EInvoiceCertificate("CA", "AB", new DateTime(2026, 1, 1), new DateTime(2026, 2, 1));
+        var e2 = EInvoiceRegistrationRules.Validate(Reg(certs: [dup, dup with { Action = "stop" }]));
+        Assert.Contains(e2, e => e.Contains("đã hết hạn"));
+        Assert.Contains(e2, e => e.Contains("trùng số sê-ri"));
+    }
+
+    [Fact]
+    public void Registration_series_warnings()
+    {
+        Assert.Contains(EInvoiceRegistrationRules.SeriesWarnings(null, [("1", "C26TAA")]), w => w.Contains("Chưa có tờ khai"));
+        Assert.Empty(EInvoiceRegistrationRules.SeriesWarnings(null, []));
+        var acc = Reg();
+        Assert.Empty(EInvoiceRegistrationRules.SeriesWarnings(acc, [("1", "C26TAA")]));
+        var w = EInvoiceRegistrationRules.SeriesWarnings(acc, [("2", "K26TBB")]);
+        Assert.Contains(w, x => x.Contains("không mã"));
+        Assert.Contains(w, x => x.Contains("hoá đơn bán hàng"));
+    }
 }

@@ -1,0 +1,32 @@
+-- 131: tờ khai đăng ký / thay đổi thông tin sử dụng hoá đơn điện tử (mẫu 01/ĐKTĐ-HĐĐT) — hình thức hoá đơn (có mã / không mã / máy tính tiền),
+-- cách chuyển dữ liệu hoá đơn không mã, loại hoá đơn sử dụng, chứng thư số; trạng thái nháp → đã gửi (ngày, mã giao dịch) → được chấp nhận / không chấp nhận.
+create table if not exists einvoice_registrations (
+    id              serial primary key,
+    company_id      int           not null references companies(id) on delete cascade,
+    kind            varchar(10)   not null check (kind in ('new', 'change')),
+    reg_date        date          not null,
+    status          varchar(10)   not null default 'draft' check (status in ('draft', 'sent', 'accepted', 'rejected')),
+    with_code       boolean       not null default false,
+    without_code    boolean       not null default false,
+    cash_register   boolean       not null default false,
+    send_method     varchar(10)   check (send_method in ('direct', 'provider')),
+    data_mode       varchar(10)   check (data_mode in ('full', 'summary')),
+    invoice_types   text[]        not null default '{}',
+    contact_name    varchar(150),
+    contact_address varchar(400),
+    contact_email   varchar(150),
+    contact_phone   varchar(30),
+    place           varchar(100),
+    signer          varchar(150),
+    certificates    jsonb         not null default '[]',
+    sent_date       date,
+    transaction_no  varchar(60),
+    accepted_date   date,
+    notice_no       varchar(60),
+    reject_reason   varchar(1000),
+    note            varchar(1000),
+    created_by      int,
+    created_at      timestamptz   not null default now(),
+    updated_at      timestamptz
+);
+create index if not exists ix_einvoice_registrations_company on einvoice_registrations (company_id, reg_date desc);

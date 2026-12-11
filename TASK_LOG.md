@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Hoá đơn điện tử: tờ khai đăng ký / thay đổi thông tin sử dụng 01/ĐKTĐ-HĐĐT (131)
+- 131: `einvoice_registrations` (đăng ký mới / thay đổi; hình thức có mã / không mã / máy tính tiền; hoá đơn không mã: gửi trực tiếp / qua nhà cung cấp, đầy đủ /
+  bảng tổng hợp; loại hoá đơn `text[]`; liên hệ, địa danh, người ký; chứng thư số jsonb; nháp → đã gửi (ngày, mã giao dịch) → chấp nhận (số thông báo) /
+  không chấp nhận (lý do)). `Domain/EInvoiceRegistration.cs`: `Validate` (gom lỗi), `SeriesWarnings` (ký hiệu C/K, mẫu 1/2 chưa đăng ký), `BuildXml`
+  (TKhai / DLTKhai / TTChung / NDTKhai — phải đối chiếu tài liệu kỹ thuật trước khi nộp thật).
+- `EInvoiceRegistrationEndpoints` `/einvoice/registrations`: danh sách / chi tiết (kèm `errors` khi nháp), `/defaults` (điền sẵn từ đơn vị, ký hiệu đang dùng,
+  tờ khai đã chấp nhận), `/status`, CRUD (sửa / xoá chỉ nháp), `/{id}/xml`, `/submit` (kiểm tra đầy đủ; đăng ký mới chỉ khi chưa có tờ khai được chấp nhận,
+  thay đổi phải có), `/accept`, `/reject`, `/reopen`.
+- Web: **Bán hàng › Hoá đơn điện tử › Đăng ký sử dụng hoá đơn điện tử (01/ĐKTĐ-HĐĐT)** — danh sách, dải tình trạng + cảnh báo, hộp lập / sửa (hình thức, loại
+  hoá đơn, chứng thư số), ghi nhận gửi / kết quả, tải XML.
+- Kiểm thử: `dotnet test` 736/736; `npx tsc --noEmit`; t177 thêm bước 4 — đạt; `ui/erp-177-shot.js` thêm bước 3 — đạt, đã xem ảnh.
+
 ## 2026-12-11 — Claude — Hoá đơn điện tử: danh mục mẫu số / ký hiệu (130)
 - Đối chiếu menu Quản lý hoá đơn của phần mềm tham khảo: đã có phát hành / huỷ / thay thế / điều chỉnh / gửi email / gộp; thiếu nhiều ký hiệu, đăng ký sử dụng
   (01/ĐKTĐ-HĐĐT), thông báo sai sót (04/SS-HĐĐT), màn hoá đơn không hợp lệ + lịch sử truyền nhận, mẫu email; ký số / nối nhà cung cấp thật cần bên ngoài.

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Đăng ký sử dụng hoá đơn điện tử (01/ĐKTĐ-HĐĐT)
+- **Bán hàng › Đăng ký sử dụng hoá đơn điện tử**: lập tờ khai đăng ký mới / thay đổi thông tin (điền sẵn từ thông tin đơn vị, cơ quan thuế, ký hiệu đang dùng),
+  hình thức hoá đơn, cách chuyển dữ liệu hoá đơn không mã, loại hoá đơn, chứng thư số; báo các mục còn thiếu; tải XML để ký và nộp.
+- Ghi nhận đã gửi (mã giao dịch) và kết quả của cơ quan thuế (chấp nhận / không chấp nhận); cảnh báo khi ký hiệu đang dùng chưa khớp thông tin đã đăng ký.
+
 ## 2026-12-11 — Hoá đơn điện tử: nhiều mẫu số / ký hiệu
 - **Bán hàng › Mẫu số, ký hiệu hoá đơn**: khai nhiều ký hiệu (theo năm, có mã / không mã CQT, hoá đơn GTGT / bán hàng, theo cửa hàng), chọn ký hiệu mặc định,
   ngừng dùng ký hiệu cũ; xem số đã cấp, số cuối của từng ký hiệu.

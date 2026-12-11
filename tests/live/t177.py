@@ -1,4 +1,4 @@
-# Thử live: quản lý hoá đơn điện tử — danh mục mẫu số / ký hiệu (130), chọn ký hiệu khi lập / phát hành.
+# Thử live: quản lý hoá đơn điện tử — danh mục mẫu số / ký hiệu (130), chọn ký hiệu khi lập / phát hành; tờ khai đăng ký sử dụng 01/ĐKTĐ-HĐĐT (131).
 # Chạy: python -I tests/live/t177.py run | ui | clean.
 import io, json, os, subprocess, sys, urllib.request, urllib.error, uuid
 import openpyxl
@@ -109,6 +109,8 @@ if step in ("run", "ui"):
     h2 = hd("2026-03-05", kh, 2, 500_000)
     if step == "ui":
         ser("1", "K26TBB", "Khong ma - cua hang")
+        df = call("GET", "/einvoice/registrations/defaults")
+        call("POST", "/einvoice/registrations", dict(df, reg_date="2026-03-10", note=None))
         print("cid", cid)
         sys.exit(0)
     # 1) Danh mục ký hiệu: ký hiệu cấu hình là mặc định; thêm, kiểm tra, đổi mặc định.
@@ -153,6 +155,60 @@ if step in ("run", "ui"):
     call("DELETE", f"/einvoice/series/{c27}")
     call("DELETE", f"/einvoice/series/{tc}")
     check(sorted(series()) == ["1C26TAA", "1K26TBB"], "xoá ký hiệu chưa dùng")
+    # 4) Tờ khai 01/ĐKTĐ-HĐĐT: điền sẵn, lưu nháp thiếu thông tin, kiểm tra khi gửi, XML, chấp nhận / không chấp nhận, cảnh báo ký hiệu.
+    rs = call("GET", "/einvoice/registrations/status")
+    check(rs["accepted"] is None and any("Chưa có tờ khai" in w for w in rs["warnings"]), "chưa đăng ký: cảnh báo")
+    df = call("GET", "/einvoice/registrations/defaults")
+    check(df["kind"] == "new" and df["with_code"] and not df["without_code"] and df["invoice_types"] == ["vat"] and df["signer"] == "Nguyen Van A"
+          and df["contact_name"] == "Nguyen Van A", f"điền sẵn từ đơn vị, ký hiệu ({df['kind']}, {df['invoice_types']}, {df['signer']})")
+    df["reg_date"] = "2026-03-10"; df["note"] = None
+    r1 = call("POST", "/einvoice/registrations", df)["id"]
+    d1 = call("GET", f"/einvoice/registrations/{r1}")
+    check(any("cơ quan thuế" in e for e in d1["errors"]) and any("chứng thư" in e for e in d1["errors"]) and any("Thư điện tử" in e for e in d1["errors"]),
+          f"nháp thiếu: {len(d1['errors'])} lỗi")
+    call("POST", f"/einvoice/registrations/{r1}/submit", {"date": "2026-03-11", "reference": None}, expect=400)
+    call("PUT", "/tax-filings/settings", {"tax_office_code": "10113", "tax_office_name": "Chi cuc Thue quan Ba Dinh", "tax_agent_tax_code": None,
+                                          "tax_agent_name": None, "tax_agent_contract": None, "tax_signer": None})
+    full = dict(df, contact_email="ketoan@example.com", contact_phone="0241234567", place="Ha Noi",
+                certificates=[{"issuer": "CA thu", "serial": "5404FFFE", "from": "2026-01-01", "to": "2027-12-31", "action": "add"}])
+    call("PUT", f"/einvoice/registrations/{r1}", dict(full, certificates=[dict(full["certificates"][0], to="2026-02-01")]))
+    check(any("hết hạn" in e for e in call("GET", f"/einvoice/registrations/{r1}")["errors"]), "chứng thư hết hạn")
+    call("PUT", f"/einvoice/registrations/{r1}", full)
+    check(call("GET", f"/einvoice/registrations/{r1}")["errors"] == [], "đủ thông tin")
+    x = call("GET", f"/einvoice/registrations/{r1}/xml", raw=True).decode("utf-8")
+    check("<MSo>01/ĐKTĐ-HĐĐT</MSo>" in x and "<HThuc>1</HThuc>" in x and "<CMa>1</CMa>" in x and "<KCMa>0</KCMa>" in x and "<HDGTGT>1</HDGTGT>" in x
+          and "<Seri>5404FFFE</Seri>" in x and "<MCQTQLy>10113</MCQTQLy>" in x and "<MST>0101112224</MST>" in x, "XML tờ khai")
+    call("POST", f"/einvoice/registrations/{r1}/submit", {"date": "2026-03-09", "reference": None}, expect=400)   # trước ngày lập
+    call("POST", f"/einvoice/registrations/{r1}/submit", {"date": "2026-03-11", "reference": "GD-0001"})
+    call("PUT", f"/einvoice/registrations/{r1}", full, expect=409)
+    call("DELETE", f"/einvoice/registrations/{r1}", expect=409)
+    call("POST", f"/einvoice/registrations/{r1}/accept", {"date": "2026-03-10", "reference": None}, expect=400)  # trước ngày gửi
+    call("POST", f"/einvoice/registrations/{r1}/accept", {"date": "2026-03-12", "reference": "TB-01"})
+    rs = call("GET", "/einvoice/registrations/status")
+    check(rs["accepted"]["notice_no"] == "TB-01" and rs["warnings"] == [], "được chấp nhận, ký hiệu khớp")
+    # Đăng ký mới lần nữa → 409; thay đổi thông tin; ký hiệu không mã chưa đăng ký → cảnh báo.
+    r2 = call("POST", "/einvoice/registrations", full)["id"]
+    call("POST", f"/einvoice/registrations/{r2}/submit", {"date": None, "reference": None}, expect=409)
+    call("DELETE", f"/einvoice/registrations/{r2}")
+    check(call("GET", "/einvoice/registrations/defaults")["kind"] == "change", "đã đăng ký → điền sẵn thay đổi thông tin")
+    ser("1", "K26TBB", active=True, sid=kb)
+    rs = call("GET", "/einvoice/registrations/status")
+    check(any("K26TBB" in w and "không mã" in w for w in rs["warnings"]), f"ký hiệu không mã chưa đăng ký ({rs['warnings']})")
+    r3 = call("POST", "/einvoice/registrations", dict(full, kind="change", without_code=True))["id"]
+    check(any("Hoá đơn không mã" in e for e in call("GET", f"/einvoice/registrations/{r3}")["errors"]), "không mã: phải chọn cách gửi")
+    call("PUT", f"/einvoice/registrations/{r3}", dict(full, kind="change", without_code=True, send_method="provider", data_mode="full"))
+    call("POST", f"/einvoice/registrations/{r3}/submit", {"date": None, "reference": "GD-0002"})
+    call("POST", f"/einvoice/registrations/{r3}/reject", {"date": None, "reason": "sai"}, expect=400)
+    call("POST", f"/einvoice/registrations/{r3}/reject", {"date": None, "reason": "Sai so se-ri chung thu"})
+    call("POST", f"/einvoice/registrations/{r3}/reopen")
+    call("POST", f"/einvoice/registrations/{r3}/accept", {"date": None, "reference": "TB-02"})
+    rs = call("GET", "/einvoice/registrations/status")
+    check(rs["accepted"]["id"] == r3 and rs["warnings"] == [], "thay đổi được chấp nhận: hết cảnh báo không mã")
+    call("POST", f"/einvoice/registrations/{r3}/reopen")
+    call("POST", f"/einvoice/registrations/{r3}/reopen")
+    call("POST", f"/einvoice/registrations/{r3}/reopen", expect=409)
+    call("DELETE", f"/einvoice/registrations/{r3}")
+    check(len(call("GET", "/einvoice/registrations")) == 1, "danh sách tờ khai")
     print("XONG")
 elif step == "clean":
     cid = st.get("cid")
