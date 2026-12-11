@@ -113,6 +113,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Thuế nhà thầu nước ngoài | Gross / net theo tỷ lệ ngành nghề, chứng từ NT (108), hợp đồng ngoại tệ (112), tờ khai 01/NTNN bản nháp, không lẫn vào đầu ra 01/GTGT | **Đã xong (11/12/2026)** |
 | Hợp đồng mua / bán | Hợp đồng (109) gắn đơn hàng, chứng từ mua bán, phiếu thu / chi (ứng trước, đặt cọc); đã đặt / đã xuất HĐ / đã thu / còn lại, cảnh báo hết hạn, vượt giá trị | **Đã xong (11/12/2026)** |
 | Sổ theo dõi TSCĐ, CCDC tại nơi sử dụng (S22-DN) | Theo bộ phận, theo lịch sử điều chuyển; đầu năm / tăng / giảm / cuối năm | **Đã xong (11/12/2026)** |
+| Dở dang đầu kỳ theo đối tượng tập hợp chi phí (128) | Khai 154 đầu kỳ theo vụ việc × khoản mục, đối chiếu số dư, dùng trong giá thành / dự án | **Đã xong (11/12/2026)** |
 | Danh sách NCC có rủi ro về thuế (127) | Danh mục + nhập Excel, cảnh báo trên chứng từ / đơn mua, cờ ở hộp HĐ đầu vào, báo cáo HĐ mua vào, việc cần làm | **Đã xong (11/12/2026)** |
 | Khai thuế (126) | Lưu tờ khai 01/GTGT, 05/KK-TNCN theo kỳ, bổ sung lần n, trạng thái nộp, mã giao dịch, XML; [22] từ tờ khai kỳ trước; cơ quan thuế / đại lý | **Đã xong (11/12/2026)** |
 | Lương chi tiết nhân viên, khấu trừ thuế TNCN (125) | Bảng lương kèm chi tiết NV (Excel / API); bảng thanh toán tiền lương, tổng hợp lương NV, số liệu tờ khai khấu trừ TNCN, in chứng từ khấu trừ | **Đã xong (11/12/2026)** |

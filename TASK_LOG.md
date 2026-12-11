@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Giá thành: chi phí dở dang đầu kỳ theo đối tượng và khoản mục (128)
+- Đối chiếu menu Giá thành của phần mềm tham khảo: đã có giản đơn, hệ số / tỷ lệ (định mức), phân bước, theo vụ việc (công trình; hợp đồng gắn vụ việc),
+  kết chuyển giá vốn công trình 154 → 632, khoản mục chi phí, NVL theo định mức, lệnh sản xuất. Thiếu bước "khai báo chi phí dở dang đầu kỳ" theo đối tượng:
+  số dư đầu kỳ 154 không có vụ việc nên tính theo vụ việc / phân bước bỏ sót dở dang đầu kỳ của đối tượng, lần tính đầu dồn hết vào 621.
+- 128: `wip_openings` (đối tượng — vụ việc hoặc trống, TK 154x, NVL / nhân công / máy thi công / sản xuất chung). `WipOpeningEndpoints` `/wip-openings` (CRUD; khoá
+  khi đã có lần tính giá thành; `/check` đối chiếu tổng theo TK với số dư đầu kỳ 154x — cũng ở `/import/opening-check` `wip`).
+- `PeriodEndService.CostEntries`: có khai báo thì dùng thay số dư đầu kỳ TK 154 (theo vụ việc); `PlanCosting.PrevOf`: chưa có lần tính trước cho đối tượng →
+  chia đầu kỳ theo khoản mục đã khai. Dự án: tiến độ (`wip`) và kết chuyển giá vốn (`wip154`) cộng phần dở dang đầu kỳ của dự án.
+- Web: **Giá thành › Danh mục › Chi phí dở dang đầu kỳ** (dải đối chiếu với số dư 154); màn Nhập dữ liệu từ Excel có bảng đối chiếu dở dang theo đối tượng.
+- Kiểm thử: `dotnet test` 715/715; `npx tsc -b`; t175 (mới; bước `ui`) — đạt; `ui/erp-175-shot.js` — đạt, đã xem ảnh; hồi quy t149, t150, t032, t036, t011 costing +
+  steps, t016.
+
 ## 2026-12-11 — Claude — Danh sách NCC có rủi ro về thuế (127)
 - 127: `risky_taxpayers` (MST, tên, loại: rủi ro cao / bỏ địa chỉ KD / ngừng hoạt động / ngừng sử dụng hoá đơn / khác, ngày thông báo, nguồn, còn trong danh sách,
   ngày gỡ); hàm SQL `erp_tax_match` (MST 10 số khớp cả đơn vị phụ thuộc 10 số-3 số). `Domain/RiskyTaxpayers.cs` (chuẩn hoá MST, loại, so khớp, sau ngày thông báo).

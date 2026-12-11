@@ -14,6 +14,7 @@ type Check = {
   start_date: string; debit: number; credit: number; balanced: boolean; opening_rows: number;
   stock: { account: string; account_name: string | null; stock_value: number; gl_value: number; matched: boolean }[];
   assets: { account: string; account_name: string | null; assets: number; asset_value: number; gl_value: number; matched: boolean }[];
+  wip: { account: string; objects: number; declared: number; balance: number; matched: boolean }[];
   partners: number; items: number; warehouses: number; bank_accounts: number; stock_rows: number;
 };
 
@@ -170,6 +171,21 @@ export function ImportScreen({ initial = 'partners' }: { initial?: string }) {
                   {check.assets.length === 0 && <tr><td colSpan={3} className="muted c">Chưa có tài sản đầu kỳ / số dư TK tài sản.</td></tr>}
                 </tbody>
               </table>
+              {check.wip.length > 0 && (
+                <>
+                  <div className="section-title">Dở dang đầu kỳ theo đối tượng ↔ số dư TK 154</div>
+                  <table className="plain-table">
+                    <thead><tr><th>TK</th><th className="r">Đã khai theo đối tượng</th><th className="r">Theo số dư</th></tr></thead>
+                    <tbody>
+                      {check.wip.map((w) => (
+                        <tr key={w.account} className={w.matched ? undefined : 'text-err'}>
+                          <td title={`${w.objects} dòng khai báo`}>{w.account}</td><td className="r">{fmtMoney(w.declared)}</td><td className="r">{fmtMoney(w.balance)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              )}
               <div className="muted small">Tài sản bắt đầu trước ngày dùng phần mềm: TK nguyên giá dư Nợ = nguyên giá; TK hao mòn dư Có = hao mòn đầu kỳ
                 (CCDC: 242 = giá trị − đã phân bổ). Số âm = dư Có.</div>
               <div className="muted small">

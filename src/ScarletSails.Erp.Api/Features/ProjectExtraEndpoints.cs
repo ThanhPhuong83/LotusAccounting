@@ -118,8 +118,12 @@ public static class ProjectExtraEndpoints
                 """, new { companyId })).ToLookup(x => x.JobId);
             var moves = (await MovesAsync(conn, companyId, d, null)).ToLookup(m => m.JobId);
             var wip = (await conn.QueryAsync<(int JobId, decimal Wip)>("""
-                select job_id, sum(debit - credit) from ledger_entries
-                where company_id = @companyId and job_id is not null and account ~ '^(154|62)' and posting_date <= @d::date group by job_id
+                select job_id, sum(v) from (
+                    select job_id, debit - credit as v from ledger_entries
+                    where company_id = @companyId and job_id is not null and account ~ '^(154|62)' and posting_date <= @d::date
+                    union all
+                    select job_id, material + labor + machine + overhead from wip_openings where company_id = @companyId and job_id is not null
+                ) x group by job_id
                 """, new { companyId, d })).ToDictionary(x => x.JobId, x => x.Wip);
             return Results.Ok(jobs.Select(j =>
             {
@@ -167,7 +171,9 @@ public static class ProjectExtraEndpoints
         var moves = await MovesAsync(conn, companyId, d, id);
         var revenue = moves.Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.Account, Revenue)).Sum(x => x.C - x.D);
         var wip154 = await conn.ExecuteScalarAsync<decimal>("""
-            select coalesce(sum(debit - credit), 0) from ledger_entries where company_id = @companyId and job_id = @id and account like '154%' and posting_date <= @d::date
+            select coalesce((select sum(debit - credit) from ledger_entries
+                             where company_id = @companyId and job_id = @id and account like '154%' and posting_date <= @d::date), 0)
+                 + coalesce((select sum(material + labor + machine + overhead) from wip_openings where company_id = @companyId and job_id = @id), 0)
             """, new { companyId, id, d });
         var recognized = moves.Where(IsCogs).Sum(x => x.D - x.C);
         var estimate = (await EstimatesAsync(conn, companyId, id)).Sum(x => x.Amount);

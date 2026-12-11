@@ -224,9 +224,10 @@ public static class ImportEndpoints
                 where coalesce(t.asset_value, 0) <> 0 or coalesce(b.gl_value, 0) <> 0
                 order by 1
                 """, new { companyId, start });
+            var wip = await WipOpeningEndpoints.CheckAsync(conn, companyId);
             return Results.Ok(new
             {
-                assets,
+                assets, wip,
                 start_date = start, debit = totals.Debit, credit = totals.Credit, balanced = totals.Debit == totals.Credit, opening_rows = totals.Rows,
                 stock, partners = counts.Partners, items = counts.Items, warehouses = counts.Warehouses, bank_accounts = counts.Banks, stock_rows = counts.Stock,
             });

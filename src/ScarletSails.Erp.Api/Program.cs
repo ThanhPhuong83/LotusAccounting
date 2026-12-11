@@ -115,6 +115,7 @@ PayrollEndpoints.Map(api);
 PayrollEmployeeEndpoints.Map(api);
 TaxFilingEndpoints.Map(api);
 RiskyTaxpayerEndpoints.Map(api);
+WipOpeningEndpoints.Map(api);
 ExportEndpoints.Map(api);
 EInvoiceEndpoints.Map(api);
 AssistantEndpoints.Map(api);

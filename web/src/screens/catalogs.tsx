@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react';
 import { get } from '../lib/api';
 import { AssetActions } from './period/AssetActions';
 import { OwnershipChangesButton } from './period/OwnershipChanges';
-import { fmtDateTime } from '../lib/format';
+import { fmtDateTime, fmtMoney } from '../lib/format';
 import { loadCatalog } from '../lib/catalog';
 import { getSession, setSession, type Company } from '../lib/session';
 import type { CatalogSpec, Row } from './CatalogScreen';
@@ -892,5 +893,62 @@ export const riskyTaxpayerCatalog: CatalogSpec = {
     { key: 'is_active', label: 'Còn trong danh sách', type: 'bool' },
     { key: 'removed_date', label: 'Ngày gỡ khỏi danh sách', type: 'date', help: 'Khi cơ quan thuế thông báo khôi phục / gỡ: bỏ chọn "Còn trong danh sách".' },
     { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
+  ],
+};
+
+// ================================================================ Chi phí dở dang đầu kỳ theo đối tượng (128)
+
+type WipCheck = { rows: { account: string; objects: number; declared: number; balance: number; matched: boolean }[]; locked: boolean };
+
+/** Dải đối chiếu tổng dở dang đầu kỳ đã khai với số dư đầu kỳ TK 154x. */
+function WipCheckStrip({ version }: { version: unknown }) {
+  const [c, setC] = useState<WipCheck | null>(null);
+  useEffect(() => {
+    get<WipCheck>('/wip-openings/check').then(setC, () => setC(null));
+  }, [version]);
+  if (!c) return null;
+  const bad = c.rows.filter((r) => !r.matched);
+  return (
+    <span className={'small ' + (bad.length ? 'text-err' : 'muted')}>
+      {c.rows.length === 0 ? 'Chưa khai báo — tính giá thành dùng số dư đầu kỳ TK 154 (không theo đối tượng, dồn vào 621).'
+        : bad.length ? `Lệch số dư đầu kỳ: ${bad.map((r) => `TK ${r.account} khai ${fmtMoney(r.declared)} ≠ số dư ${fmtMoney(r.balance)}`).join('; ')}`
+          : `Khớp số dư đầu kỳ ${c.rows.map((r) => `TK ${r.account} ${fmtMoney(r.balance)}`).join(', ')}.`}
+      {c.locked ? ' Đã tính giá thành — không sửa được.' : ''}
+    </span>
+  );
+}
+
+/** Chi phí SXKD dở dang đầu kỳ (số dư 154 ngày bắt đầu dùng phần mềm) theo đối tượng tập hợp chi phí và khoản mục. */
+export const wipOpeningCatalog: CatalogSpec = {
+  key: 'wip-openings',
+  title: 'Chi phí dở dang đầu kỳ',
+  endpoint: '/wip-openings',
+  editPerm: 'cat.edit',
+  defaults: { account: '154', material: 0, labor: 0, machine: 0, overhead: 0 },
+  dialogWidth: 680,
+  toolbar: (sel) => <WipCheckStrip version={sel} />,
+  columns: [
+    { key: 'job_code', title: 'Đối tượng THCP', width: 110, value: (r) => String(r.job_code ?? '(Không theo đối tượng)') },
+    { key: 'job_name', title: 'Tên đối tượng', width: 220 },
+    { key: 'account', title: 'TK', width: 70, align: 'center' },
+    { key: 'material', title: 'NVL trực tiếp (621)', type: 'money', width: 130, total: true },
+    { key: 'labor', title: 'Nhân công (622)', type: 'money', width: 120, total: true },
+    { key: 'machine', title: 'Máy thi công (623)', type: 'money', width: 120, total: true },
+    { key: 'overhead', title: 'Sản xuất chung (627)', type: 'money', width: 130, total: true },
+    { key: 'total', title: 'Cộng', type: 'money', width: 130, total: true },
+    { key: 'note', title: 'Ghi chú', width: 200 },
+  ],
+  fields: [
+    {
+      key: 'job_id', label: 'Đối tượng tập hợp chi phí (vụ việc, công trình, hợp đồng, đơn hàng)', type: 'select', span: 2,
+      options: async () => (await loadCatalog('jobs')).filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })),
+      help: 'Trống = không theo đối tượng (tính giá thành giản đơn).',
+    },
+    { key: 'account', label: 'TK dở dang', type: 'select', required: true, options: detailAccounts(['154']) },
+    { key: 'material', label: 'NVL trực tiếp (621)', type: 'money' },
+    { key: 'labor', label: 'Nhân công trực tiếp (622)', type: 'money' },
+    { key: 'machine', label: 'Máy thi công (623)', type: 'money' },
+    { key: 'overhead', label: 'Sản xuất chung (627)', type: 'money' },
+    { key: 'note', label: 'Ghi chú', span: 2 },
   ],
 };

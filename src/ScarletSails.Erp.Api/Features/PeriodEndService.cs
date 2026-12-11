@@ -297,8 +297,16 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             where period_job_id = (select id from period_jobs where company_id = @companyId and job = 'costing' and (year < @y or (year = @y and month < @m))
                                    order by year desc, month desc limit 1)
             """, new { companyId, y, m }, tx)).ToList();
-        decimal[] PrevOf(int? jobId) => CostElements.Keys.Select(k => prevClose
-            .Where(p => p.Element == k && (!byJob || p.JobId == jobId)).Sum(p => p.WipClose)).ToArray();
+        // Chưa có lần tính trước cho đối tượng: chia theo khoản mục của dở dang đầu kỳ đã khai báo (128).
+        var openEl = (await conn.QueryAsync<(int? JobId, decimal M, decimal L, decimal Mc, decimal O)>(
+            "select job_id, material, labor, machine, overhead from wip_openings where company_id = @companyId", new { companyId }, tx)).ToList();
+        decimal[] PrevOf(int? jobId)
+        {
+            var prev = CostElements.Keys.Select(k => prevClose.Where(p => p.Element == k && (!byJob || p.JobId == jobId)).Sum(p => p.WipClose)).ToArray();
+            if (prev.Sum() > 0) return prev;
+            var o = openEl.Where(x => !byJob || x.JobId == jobId).ToList();
+            return [o.Sum(x => x.M), o.Sum(x => x.L), o.Sum(x => x.Mc), o.Sum(x => x.O)];
+        }
         var splits = pools.Select(r => (r.JobId, Split: CostElements.Split(CostElements.Opening(PrevOf(r.JobId), r.WipOpen),
             r.ElementCost ?? new decimal[CostElements.Keys.Length], r.TransferIn, r.WipClosing, wipMethod))).ToList();
 
@@ -364,6 +372,10 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             select account, job_id, sum(d) from (
                 select account, null::int as job_id, debit - credit as d from opening_balances
                 where company_id = @companyId and (account like '154%' or account like '621%' or account like '622%' or account like '623%' or account like '627%')
+                  -- Có khai báo dở dang đầu kỳ theo đối tượng (128) thì dùng số đó thay số dư đầu kỳ TK 154.
+                  and not (account like '154%' and exists(select 1 from wip_openings w where w.company_id = @companyId))
+                union all
+                select account, job_id, material + labor + machine + overhead from wip_openings where company_id = @companyId
                 union all
                 select account, job_id, debit - credit from ledger_entries
                 where company_id = @companyId and posting_date <= @end::date and not (voucher_id = any(@exclude))

@@ -3,6 +3,8 @@
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
 - [x] ERP-LENDING (121): ~~dự báo dòng tiền thu nợ cho vay~~ (11/12); ~~đánh giá tỷ giá riêng từng khế ước cho vay ngoại tệ~~ (11/12). Còn: ngân hàng điện tử
       (kết nối trực tiếp ngân hàng) — cần kết nối bên ngoài.
+- [ ] ERP-COSTING-GAPS (11/12, đối chiếu menu Giá thành — đã làm: dở dang đầu kỳ theo đối tượng 128). **Để làm sau:** gắn đơn đặt hàng bán với đối tượng
+      tập hợp chi phí (orders.job_id, tạo vụ việc từ đơn hàng) để tính giá thành theo đơn hàng không cần tạo vụ việc tay; gợi ý phương pháp tính giá thành.
 - [ ] ERP-TAX-GAPS (11/12, đối chiếu menu Thuế — đã làm: khai thuế 126, danh sách NCC có rủi ro 127 — còn: tự cập nhật danh sách / tra cứu trạng thái MST
       từ cổng cơ quan thuế, cần kết nối). **Để làm sau:** (b) nộp tờ khai / giấy nộp tiền điện tử, đối chiếu dữ liệu
       tờ khai với cơ quan thuế — cần kết nối cổng thuế; (c) thêm mẫu tờ khai vào Khai thuế (01/TNDN tạm tính không còn bắt buộc, 03/TNDN, 01/TTĐB, 01/TAIN…).

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-11 — Giá thành: dở dang đầu kỳ theo đối tượng
+- **Giá thành › Chi phí dở dang đầu kỳ**: khai số dư TK 154 lúc bắt đầu dùng phần mềm theo từng đối tượng tập hợp chi phí (công trình, hợp đồng, đơn hàng —
+  vụ việc) và khoản mục (NVL, nhân công, máy thi công, sản xuất chung); đối chiếu với số dư đầu kỳ.
+- Tính giá thành theo vụ việc / phân bước lấy đúng dở dang đầu kỳ của từng đối tượng theo khoản mục; tiến độ dự án và kết chuyển giá vốn công trình tính cả
+  phần dở dang đầu kỳ.
+
 ## 2026-12-11 — Danh sách NCC có rủi ro về thuế
 - **Thuế › Danh sách NCC có rủi ro**: nhập tay hoặc từ Excel các MST bị cơ quan thuế cảnh báo (rủi ro cao, bỏ địa chỉ kinh doanh, ngừng hoạt động, ngừng sử dụng
   hoá đơn), ngày thông báo, nguồn; gỡ khỏi danh sách khi được khôi phục.

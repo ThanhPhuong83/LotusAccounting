@@ -8,7 +8,7 @@ import { TodoScreen } from './TodoPanel';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog, riskyTaxpayerCatalog } from './catalogs';
+import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog, riskyTaxpayerCatalog, wipOpeningCatalog } from './catalogs';
 import { ExpenseItemReportScreen } from './reports/ExpenseItemReportScreen';
 import { PromotionSalesScreen } from './trade/PromotionSalesScreen';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
@@ -319,6 +319,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'costing/history', title: 'Giá thành sản phẩm qua các kỳ', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 'gia thanh don vi theo thang 621 622 627 do dang', render: () => <CostHistoryScreen /> },
   { key: 'costing/cost-card', title: 'Thẻ tính giá thành sản phẩm, dịch vụ (S37-DN)', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 's37 the tinh gia thanh khoan muc 621 622 627 do dang', render: () => <CostCardScreen /> },
   { key: 'costing/cost-ledger', title: 'Sổ chi phí sản xuất, kinh doanh (S36-DN)', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 's36 so chi phi san xuat kinh doanh 154 621 622 627 641 642', render: () => <ProductionCostLedgerScreen /> },
+  { key: 'costing/wip-openings', title: 'Chi phí dở dang đầu kỳ', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'do dang dau ky 154 doi tuong tap hop chi phi cong trinh don hang hop dong khoan muc 621 622 623 627 so du ban dau', render: () => <CatalogScreen key="wip" spec={wipOpeningCatalog} /> },
   { key: 'costing/boms', title: 'Định mức nguyên vật liệu', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'bom dinh muc vat tu thanh pham hao hut', render: () => <BomScreen /> },
   { key: 'costing/period-end', title: 'Thực hiện cuối kỳ', module: 'costing', group: 'Cuối kỳ', perm: 'voucher.view', render: () => <PeriodEndScreen /> },
 
