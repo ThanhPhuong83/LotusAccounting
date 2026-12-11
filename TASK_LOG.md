@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Bán hàng: menu, biểu đồ bán hàng, lãi lỗ theo đơn đặt hàng
+- Đối chiếu menu Bán hàng của phần mềm tham khảo (ảnh người dùng gửi): đã có gần hết; thêm **Giảm giá hàng bán** (`TradeScreen type="TL" allowance`), **Thu nợ khách
+  hàng** (màn thu tiền theo hoá đơn) trên menu Bán hàng, sơ đồ quy trình bán hàng thêm bước trả lại / giảm giá.
+- `TradeDashboardEndpoints` (thay `PurchaseDashboardEndpoints`): `/reports/purchase-dashboard` + `/reports/sales-dashboard` dùng chung; bán: doanh thu thuần (HD − TL,
+  giảm giá trừ doanh thu không giá vốn / số lượng), giá vốn, lãi gộp, khách hàng / mặt hàng, phải thu 131 theo tuổi nợ. Trả về tên chung (`partners`, `balance`…).
+  Web `TradeDashboard` (side sale / purchase): **Bán hàng › Báo cáo › Biểu đồ bán hàng** (KPI doanh thu, lãi gộp + tỷ suất, phải thu, quá hạn; tooltip / bảng có lãi gộp).
+- `/trade-vouchers/lines` thêm đơn đặt hàng của dòng (dòng đơn → đơn của chứng từ; hàng trả lại theo dòng hoá đơn gốc); sổ chi tiết bán hàng thêm cách xem **Lãi lỗ
+  theo đơn đặt hàng**, mục báo cáo riêng `sales/order-profit`.
+- Sửa: dòng chứng từ chỉ giảm giá hàng bán lưu giá vốn bằng số giảm → sổ chi tiết bán hàng, báo cáo quản trị, trợ lý, lãi nội bộ hợp nhất tính lãi gộp sai; nay giá vốn 0.
+- Kiểm thử: `dotnet test` 676/676; `npx tsc -b`; t162 (mới) — đạt; `ui/erp-162-shot.js` — đạt, đã xem ảnh; t160 sửa theo tên trường mới; hồi quy t154, t126, t140, t141,
+  t009, t024, t147, t118, t061, t038, t039, t080.
+
 ## 2026-12-11 — Claude — Hộp hoá đơn đầu vào, nhận hoá đơn từ XML (119)
 - 119: bảng `input_invoices` (MST người bán + ký hiệu + số duy nhất; tiền hàng / thuế / tổng VND, nhóm thuế suất, XML gốc, nguồn upload / xml-import, bỏ qua, ghi chú).
 - `InputInvoiceEndpoints`: `POST /input-invoices/upload` (nhiều tệp .xml, trùng bỏ qua, lỗi từng tệp; ghi chú MST người mua khác đơn vị / không mã CQT), `GET`

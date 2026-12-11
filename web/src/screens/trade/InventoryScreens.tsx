@@ -277,15 +277,17 @@ type RegLine = {
   quantity: number; unit_price: number; amount: number; discount_amount: number; net_amount: number; vat_rate: number | null; vat_amount: number;
   total_amount: number; cost_amount: number; gross_profit: number | null;
   salesperson_id: number | null; salesperson_code: string | null; salesperson_name: string | null;
+  order_id: number | null; order_no: string | null; order_date: string | null;
 };
-type RegMode = 'detail' | 'item' | 'partner' | 'group' | 'salesperson' | 'month';
+type RegMode = 'detail' | 'item' | 'partner' | 'group' | 'salesperson' | 'month' | 'order';
 type RegParams = Range & { mode: RegMode; includeReturns: boolean };
 type AggRow = RegLine & { key: string };
 
-export function TradeRegisterScreen({ side }: { side: 'sale' | 'purchase' }) {
+/** mode: cách xem mở sẵn (báo cáo lãi lỗ theo đơn hàng = 'order'). */
+export function TradeRegisterScreen({ side, mode = 'detail', screen }: { side: 'sale' | 'purchase'; mode?: RegMode; screen?: string }) {
   const sale = side === 'sale';
-  const screenKey = sale ? 'sales/register' : 'purchase/register';
-  const [params, setParams] = useState<RegParams>({ ...presetRange('month'), mode: 'detail', includeReturns: true });
+  const screenKey = screen ?? (sale ? 'sales/register' : 'purchase/register');
+  const [params, setParams] = useState<RegParams>({ ...presetRange(mode === 'order' ? 'year' : 'month'), mode, includeReturns: true });
   const types = sale ? (params.includeReturns ? 'HD,TL' : 'HD') : params.includeReturns ? 'MH,TM' : 'MH';
   const { data, loading, ranAt, run } = useReport(() => get<RegLine[]>('/trade-vouchers/lines', { type: types, from: params.from, to: params.to }));
   useEffect(() => {
@@ -308,7 +310,8 @@ export function TradeRegisterScreen({ side }: { side: 'sale' | 'purchase' }) {
     const map = new Map<string, AggRow>();
     for (const r of signed) {
       const k = params.mode === 'item' ? `i${r.item_id}` : params.mode === 'partner' ? `p${r.partner_id ?? 0}`
-        : params.mode === 'group' ? `g${r.group_name ?? ''}` : params.mode === 'salesperson' ? `s${r.salesperson_id ?? 0}` : `m${r.voucher_date.slice(0, 7)}`;
+        : params.mode === 'group' ? `g${r.group_name ?? ''}` : params.mode === 'salesperson' ? `s${r.salesperson_id ?? 0}`
+        : params.mode === 'order' ? `o${r.order_id ?? 0}` : `m${r.voucher_date.slice(0, 7)}`;
       const a = map.get(k);
       if (!a) {
         map.set(k, { ...r, key: k });
@@ -339,6 +342,13 @@ export function TradeRegisterScreen({ side }: { side: 'sale' | 'purchase' }) {
       );
     }
     if (params.mode === 'month') cols.push({ key: 'month', title: 'Tháng', width: 90, value: (r) => `${r.voucher_date.slice(5, 7)}/${r.voucher_date.slice(0, 4)}` });
+    if (params.mode === 'order') {
+      cols.push(
+        { key: 'order_no', title: 'Đơn đặt hàng', width: 130, value: (r) => r.order_no ?? '(Bán không theo đơn)' },
+        { key: 'order_date', title: 'Ngày đơn', type: 'date', width: 90 },
+        { key: 'partner_name', title: 'Khách hàng', width: 220 },
+      );
+    }
     if (params.mode === 'detail' && sale) cols.push({ key: 'salesperson_name', title: 'NV bán hàng', width: 150 });
     if (params.mode === 'detail' || params.mode === 'partner') {
       cols.push(
@@ -393,6 +403,7 @@ export function TradeRegisterScreen({ side }: { side: 'sale' | 'purchase' }) {
             <option value="partner">{sale ? 'Tổng hợp theo khách hàng' : 'Tổng hợp theo nhà cung cấp'}</option>
             <option value="group">Tổng hợp theo nhóm hàng</option>
             {sale && <option value="salesperson">Doanh số theo nhân viên bán hàng</option>}
+            {sale && <option value="order">Lãi lỗ theo đơn đặt hàng</option>}
             <option value="month">Tổng hợp theo tháng</option>
           </select>
           <label className="tb-field"><input type="checkbox" checked={params.includeReturns} onChange={(e) => setParams({ ...params, includeReturns: e.target.checked })} /> Trừ hàng trả lại</label>

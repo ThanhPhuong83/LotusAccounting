@@ -42,7 +42,7 @@ import { FxLedgerScreen } from './reports/FxLedgerScreen';
 import { ProductionOrderScreen } from './costing/ProductionOrderScreen';
 import { ContractScreen } from './trade/ContractScreen';
 import { InvoiceReceiptScreen } from './trade/InvoiceReceiptScreen';
-import { PurchaseDashboard } from './trade/PurchaseDashboard';
+import { PurchaseDashboard, SalesDashboard } from './trade/TradeDashboard';
 import { InputInvoiceScreen } from './trade/InputInvoiceScreen';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
@@ -236,12 +236,16 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/orders', title: 'Đơn đặt hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'so don ban bao gia', render: () => <OrderScreen kind="SO" /> },
   { key: 'sales/invoices', title: 'Hoá đơn bán hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'hd ban hang xuat hoa don doanh thu', render: () => <TradeScreen type="HD" /> },
   { key: 'sales/returns', title: 'Hàng bán bị trả lại', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'tl tra lai 5212', render: () => <TradeScreen type="TL" /> },
+  { key: 'sales/allowances', title: 'Giảm giá hàng bán', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'giam gia hang ban chiet khau sau ban hoa don dieu chinh giam 5213', render: () => <TradeScreen type="TL" allowance /> },
+  { key: 'sales/collect', title: 'Thu nợ khách hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'thu no thu tien khach hang theo hoa don 131', render: () => <CashFromInvoicesScreen kind="receipt" /> },
   { key: 'sales/excel-import', title: 'Nhập hoá đơn bán, mua, phiếu kho từ Excel', module: 'sales', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'nhap excel hang loat hoa don ban hang mua hang phieu nhap xuat kho tra lai ngoai te usd chuyen kho', render: () => <TradeImportScreen /> },
   { key: 'sales/einvoices', title: 'Hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt phat hanh xml huy ma cqt tra cuu', render: () => <EInvoiceScreen /> },
   { key: 'sales/einvoice-settings', title: 'Cấu hình hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'sys.admin', keywords: 'hddt ky hieu mau so nha cung cap', render: () => <EInvoiceSettingsScreen /> },
   { key: 'sales/order-progress', title: 'Tình hình thực hiện đơn đặt hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'don hang da giao con lai tre han', render: () => <OrderProgressScreen kind="SO" /> },
   { key: 'sales/journal', title: 'Sổ nhật ký bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 's03a4 nhat ky ban hang ban chiu 131', render: () => <TradeJournalScreen kind="sale" /> },
+  { key: 'sales/charts', title: 'Biểu đồ bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'bieu do phan tich doanh thu lai gop khach hang mat hang tuoi no phai thu', render: () => <SalesDashboard /> },
   { key: 'sales/register', title: 'Sổ chi tiết bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'doanh so lai gop bang ke hoa don ban ra', render: () => <TradeRegisterScreen side="sale" /> },
+  { key: 'sales/order-profit', title: 'Lãi lỗ theo đơn đặt hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'lai lo don hang doanh thu gia von lai gop theo don', render: () => <TradeRegisterScreen side="sale" mode="order" screen="sales/order-profit" /> },
   { key: 'sales/promotions', title: 'Chương trình khuyến mại', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'khuyen mai chiet khau tang hang mua x tang y giam gia', render: () => <CatalogScreen spec={promotionCatalog} /> },
   { key: 'sales/promotion-sales', title: 'Doanh số theo chương trình khuyến mại', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'khuyen mai chiet khau hang tang', render: () => <PromotionSalesScreen /> },
   { key: 'sales/price-lists', title: 'Bảng giá bán', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'bang gia khach hang so luong chiet khau', render: () => <PriceListScreen side="sale" /> },

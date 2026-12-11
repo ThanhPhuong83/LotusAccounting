@@ -123,13 +123,13 @@ if step == "run":
         "lines": [{"item_id": st["B"], "warehouse_id": st["wh"], "to_warehouse_id": None, "description": None, "vat_rate": 10, "discount_rate": None,
                    "discount_amount": None, "account": None, "job_id": None, "quantity": 2, "unit_price": 500_000, "order_line_id": None}]})
     d = call("GET", "/reports/purchase-dashboard?from=2026-01-01&to=2026-03-31")
-    check(d["kpi"]["net"] == 2_500_000 and d["kpi"]["invoices"] == 3 and d["kpi"]["suppliers"] == 2, f"KPI: mua 1tr + 2tr + 0,5tr − trả 1tr = 2,5tr, 3 hoá đơn, 2 NCC ({d['kpi']})")
+    check(d["kpi"]["net"] == 2_500_000 and d["kpi"]["invoices"] == 3 and d["kpi"]["partners"] == 2, f"KPI: mua 1tr + 2tr + 0,5tr − trả 1tr = 2,5tr, 3 hoá đơn, 2 NCC ({d['kpi']})")
     m = {x["month"]: x["net"] for x in d["months"]}
     check(len(d["months"]) == 2 and m == {"2026-01": 1_000_000, "2026-02": 1_500_000}, f"theo tháng: T1 1tr, T2 2tr + 0,5tr − 1tr ({m})")
-    check([(s["code"], s["net"], s["invoices"]) for s in d["suppliers"]] == [("NCC01", 1_500_000, 2), ("NCC02", 1_000_000, 1)], f"nhà cung cấp ({d['suppliers']})")
+    check([(s["code"], s["net"], s["invoices"]) for s in d["partners"]] == [("NCC01", 1_500_000, 2), ("NCC02", 1_000_000, 1)], f"nhà cung cấp ({d["partners"]})")
     check([(i["code"], i["qty"], i["net"]) for i in d["items"]] == [("A160", 15, 1_500_000), ("B160", 2, 1_000_000)], f"mặt hàng ({d['items']})")
     # 331: 1,1tr + 2,2tr + 0,5tr − 1,1tr = 2,7tr (hạn = ngày chứng từ → quá hạn tại 31/03).
-    check(d["payable"] == 2_700_000 and d["overdue"] == 2_700_000 and sum(a["amount"] for a in d["aging"]) == 2_700_000, f"phải trả 2,7tr, quá hạn ({d['payable']}, {d['overdue']})")
+    check(d["balance"] == 2_700_000 and d["overdue"] == 2_700_000 and sum(a["amount"] for a in d["aging"]) == 2_700_000, f"phải trả 2,7tr, quá hạn ({d["balance"]}, {d['overdue']})")
     check(d["pending_invoices"] == 1 and d["pending_net"] == 500_000, "hàng chờ hoá đơn: 1 hoá đơn mua 500.000")
     d2 = call("GET", "/reports/purchase-dashboard?from=2026-02-01&to=2026-02-28")
     check(d2["kpi"]["net"] == 1_500_000 and len(d2["months"]) == 2, "kỳ tháng 2: 1,5tr; biểu đồ tháng vẫn 12 tháng đến T2")

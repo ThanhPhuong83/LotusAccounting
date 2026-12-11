@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-11 — Bán hàng
+- **Biểu đồ bán hàng**: doanh thu thuần, lãi gộp và tỷ suất, phải thu, quá hạn; doanh thu 12 tháng; khách hàng và mặt hàng bán nhiều nhất (kèm tỷ suất lãi); phải thu
+  theo tuổi nợ.
+- **Lãi lỗ theo đơn đặt hàng** (doanh số, giá vốn, lãi gộp từng đơn; hàng trả lại tính về đúng đơn).
+- Menu Bán hàng thêm **Giảm giá hàng bán** và **Thu nợ khách hàng**.
+- Sửa: giảm giá hàng bán làm lãi gộp ở sổ chi tiết bán hàng, báo cáo quản trị bị tính cao hơn thực tế.
+
 ## 2026-12-11 — Hộp hoá đơn đầu vào
 - Màn **Mua hàng › Hoá đơn đầu vào**: tải (hoặc kéo thả) nhiều tệp XML hoá đơn điện tử người bán gửi; hệ thống tự đối chiếu với sổ — **đã hạch toán, lệch tiền /
   thuế, hạch toán trùng, chưa hạch toán, có hàng chờ hoá đơn** — và liệt kê chứng từ mua có số hoá đơn nhưng chưa có tệp hoá đơn.

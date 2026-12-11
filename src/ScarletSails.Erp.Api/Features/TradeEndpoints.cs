@@ -501,14 +501,23 @@ public static class TradeEndpoints
                        w.code as warehouse_code, case when v.price_only then 0 else t.quantity end as quantity, t.unit_price, t.amount, t.discount_amount,
                        v.currency, v.exchange_rate, v.price_only,
                        t.net_vnd as net_amount, t.vat_rate, t.vat_vnd as vat_amount,
-                       t.net_vnd + case when v.is_import then 0 else t.vat_vnd end as total_amount, t.cost_amount, t.extra_cost,
-                       case when v.voucher_type in ('HD','TL') then t.net_vnd - t.excise_tax - t.export_tax - t.cost_amount end as gross_profit,
+                       t.net_vnd + case when v.is_import then 0 else t.vat_vnd end as total_amount,
+                       -- Chứng từ chỉ giảm giá (114): không giá vốn — giảm thẳng lãi gộp.
+                       case when v.price_only then 0 else t.cost_amount end as cost_amount, t.extra_cost,
+                       case when v.voucher_type in ('HD','TL') then t.net_vnd - t.excise_tax - t.export_tax - case when v.price_only then 0 else t.cost_amount end end as gross_profit,
                        case when v.voucher_type in ('HD','TL') then t.excise_tax end as excise_tax,
                        case when v.voucher_type in ('HD','TL') then t.export_tax end as export_tax,
-                       v.salesperson_id, sp.code as salesperson_code, sp.name as salesperson_name
+                       v.salesperson_id, sp.code as salesperson_code, sp.name as salesperson_name,
+                       od.id as order_id, od.order_no, od.order_date
                 from trade_lines t
                 join vouchers v on v.id = t.voucher_id
                 left join partners sp on sp.id = v.salesperson_id
+                -- Đơn đặt hàng của dòng: dòng đơn → đơn của chứng từ; hàng trả lại theo dòng hoá đơn gốc (lãi lỗ theo đơn hàng).
+                left join order_lines ol on ol.id = t.order_line_id
+                left join trade_lines st on st.id = t.source_line_id
+                left join vouchers sv on sv.id = st.voucher_id
+                left join order_lines sol on sol.id = st.order_line_id
+                left join orders od on od.id = coalesce(ol.order_id, v.order_id, sol.order_id, sv.order_id)
                 join items i on i.id = t.item_id
                 left join item_groups g on g.id = i.group_id
                 left join partners p on p.id = v.partner_id
