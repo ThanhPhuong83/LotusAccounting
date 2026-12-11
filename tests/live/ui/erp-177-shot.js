@@ -26,7 +26,7 @@ const { chromium } = require('playwright');
   await p.screenshot({ path: `erp/${name}-series.png` });
   // 2) Phát hành: chọn ký hiệu.
   await p.goto(E + '/#/sales/einvoices'); await p.waitForTimeout(1500);
-  await p.locator('.dg-table tbody tr', { hasText: 'Chưa lập' }).first().click(); await p.waitForTimeout(300);
+  await p.locator('.dg-table tbody tr', { hasText: 'Lỗi' }).first().click(); await p.waitForTimeout(300);
   await p.locator('.toolbar button', { hasText: 'Phát hành' }).first().click(); await p.waitForTimeout(800);
   const sel = p.locator('[data-testid=issue-series]');
   const opts = await sel.locator('option').allInnerTexts();
@@ -64,6 +64,15 @@ const { chromium } = require('playwright');
   say(p.url().includes('einvoice-error-notices') && ndt.includes('04/SS-HĐĐT') && ndt.includes('Hoá đơn trên thông báo (1)'), 'lập thông báo từ hoá đơn: điền sẵn');
   await p.screenshot({ path: `erp/${name}-notice-form.png` });
   await nd.locator('button', { hasText: 'Huỷ' }).click(); await p.waitForTimeout(300);
+  // 5) Hoá đơn cần xử lý, lịch sử truyền nhận.
+  await p.goto(E + '/#/sales/einvoice-problems'); await p.waitForTimeout(1500);
+  const pg = await p.locator('.dg-table').first().innerText();
+  say(pg.includes('Lỗi khi phát hành') && pg.includes('Ma so thue nguoi mua khong ton tai'), 'hoá đơn cần xử lý');
+  await p.screenshot({ path: `erp/${name}-problems.png` });
+  await p.locator('.seg button', { hasText: 'Lịch sử truyền nhận' }).click(); await p.waitForTimeout(1200);
+  const eg = await p.locator('.dg-table').first().innerText();
+  say(eg.includes('Phát hành') && eg.includes('Lập XML'), 'lịch sử truyền nhận');
+  await p.screenshot({ path: `erp/${name}-events.png` });
   console.log(ok && errs.length === 0 ? 'TẤT CẢ OK' : 'CÓ LỖI');
   if (errs.length) console.log('LỖI', errs);
   await browser.close();

@@ -1,5 +1,5 @@
 # Thử live: quản lý hoá đơn điện tử — danh mục mẫu số / ký hiệu (130), chọn ký hiệu khi lập / phát hành; tờ khai đăng ký sử dụng 01/ĐKTĐ-HĐĐT (131);
-# thông báo hoá đơn có sai sót 04/SS-HĐĐT (132).
+# thông báo hoá đơn có sai sót 04/SS-HĐĐT (132); hoá đơn cần xử lý, lịch sử truyền nhận.
 # Chạy: python -I tests/live/t177.py run | ui | clean.
 import io, json, os, subprocess, sys, urllib.request, urllib.error, uuid
 import openpyxl
@@ -120,6 +120,8 @@ if step in ("run", "ui"):
         call("POST", f"/einvoices/{e1}/issue", {"issue_date": "2026-03-02"})
         call("POST", "/einvoice/error-notices", {"kind": 1, "notice_date": "2026-03-15", "place": None, "tax_notice_no": None, "tax_notice_date": None,
                                                  "note": None, "lines": [{"einvoice_id": e1, "nature": "explain", "reason": "ab"}]})
+        e2 = call("POST", "/einvoices/prepare", {"voucher_id": h2})["id"]
+        sql(f"update einvoices set status = 'error', error = 'Ma so thue nguoi mua khong ton tai' where id = {e2}")
         print("cid", cid)
         sys.exit(0)
     # 1) Danh mục ký hiệu: ký hiệu cấu hình là mặc định; thêm, kiểm tra, đổi mặc định.
@@ -254,6 +256,32 @@ if step in ("run", "ui"):
     call("DELETE", f"/einvoice/error-notices/{n2}")
     call("DELETE", f"/einvoice/error-notices/{n1}", expect=409)
     check(len(call("GET", "/einvoice/error-notices?from=2026-01-01&to=2026-12-31")) == 1, "danh sách thông báo")
+    # 6) Hoá đơn cần xử lý + lịch sử truyền nhận.
+    sql(f"update einvoices set created_at = now() - interval '4 days' where id = {e3}")
+    h4, h5, h6 = hd("2026-03-20", kh, 1, 100_000), hd("2026-03-21", kh, 1, 150_000), hd("2026-03-22", kh, 1, 170_000)
+    e4 = call("POST", "/einvoices/prepare", {"voucher_id": h4})["id"]
+    sql(f"update einvoices set status = 'error', error = 'Ma so thue nguoi mua khong ton tai' where id = {e4}")
+    e5 = call("POST", "/einvoices/prepare", {"voucher_id": h5})["id"]
+    call("POST", f"/einvoices/{e5}/issue", {"issue_date": "2026-03-21"})
+    call("POST", f"/einvoices/{e5}/cancel", {"reason": "Khach huy don hang"})
+    e6 = call("POST", "/einvoices/prepare", {"voucher_id": h6})["id"]
+    call("POST", f"/einvoices/{e6}/issue", {"issue_date": "2026-03-22"})
+    sql(f"update einvoices set status = 'sent', updated_at = now() - interval '2 days' where id = {e6}; update einvoices set tax_auth_code = null where id = {e2}")
+    pr = call("GET", "/einvoices/problems")
+    codes = {x["id"]: x["code"] for x in pr}
+    check(codes == {e3: "stale_draft", e4: "error", e5: "cancel_notice", e6: "pending", e2: "no_code"} and pr[0]["id"] == e4
+          and pr[0]["error"] == "Ma so thue nguoi mua khong ton tai", f"phân loại hoá đơn cần xử lý ({codes})")
+    td = [i for i in call("GET", "/todo")["items"] if i["key"] == "einvoice"]
+    check(len(td) == 1 and td[0]["count"] == 5 and td[0]["route"] == "sales/einvoice-problems" and td[0]["severity"] == "high", f"việc cần làm ({td})")
+    rf = call("POST", "/einvoices/refresh-pending")
+    check(rf["checked_count"] == 2 and rf["changed"] == 0, f"cập nhật hàng loạt ({rf})")
+    ev = call("GET", f"/einvoices/events?from=2026-01-01&to=2026-12-31")
+    acts = {x["action"] for x in ev}
+    check({"prepare", "issue", "cancel", "refresh"} <= acts and ev[0]["id"] > ev[-1]["id"], f"lịch sử truyền nhận ({sorted(acts)})")
+    cn = call("GET", "/einvoices/events?from=2026-01-01&to=2026-12-31&action=cancel")
+    check(len(cn) == 1 and cn[0]["einvoice_id"] == e5 and cn[0]["message"] == "Khach huy don hang", "lọc thao tác huỷ")
+    call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e5, "nature": "cancel", "reason": "Khach huy don hang"}], date="2026-03-22"))
+    check(e5 not in {x["id"] for x in call("GET", "/einvoices/problems")}, "đã lập thông báo: hết nhắc")
     print("XONG")
 elif step == "clean":
     cid = st.get("cid")

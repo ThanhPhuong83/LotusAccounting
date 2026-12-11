@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Hoá đơn điện tử: hoá đơn cần xử lý (không hợp lệ) + lịch sử truyền nhận
+- `Domain/EInvoiceProblems.cs` `Classify`: lỗi phát hành / CQT không cấp mã (high), đã gửi ≥ 24 giờ chưa có kết quả, hoá đơn ký hiệu C chưa có mã CQT (warn),
+  hoá đơn ký hiệu C đã huỷ chưa có thông báo 04/SS (không tính thông báo bị từ chối), bản nháp ≥ 3 ngày (info).
+- `EInvoiceMonitorEndpoints`: `GET /einvoices/problems`, `POST /einvoices/refresh-pending` (hỏi nhà cung cấp mọi hoá đơn đang chờ / chưa có mã),
+  `GET /einvoices/events` (lịch sử truyền nhận cả đơn vị, lọc ngày / thao tác, tối đa 5000 dòng). Việc cần làm `einvoice` dùng cùng phân loại, dẫn sang màn mới.
+- Sửa `RefreshAsync`: nhà cung cấp trả cùng trạng thái nhưng có số / mã CQT thì vẫn cập nhật (trước chỉ khi đổi trạng thái — mất mã CQT); ghi sự kiện cả lần
+  hỏi không đổi.
+- Web: **Hoá đơn điện tử cần xử lý (không hợp lệ)** và **Lịch sử truyền nhận hoá đơn điện tử** (`EInvoiceMonitorScreen`, hai thẻ).
+- Kiểm thử: `dotnet test` 739/739; `npx tsc --noEmit`; t177 thêm bước 6 — đạt; `ui/erp-177-shot.js` thêm bước 5 — đạt, đã xem ảnh; hồi quy t170.
+
 ## 2026-12-11 — Claude — Hoá đơn điện tử: thông báo hoá đơn có sai sót 04/SS-HĐĐT (132)
 - 132: `einvoice_error_notices` (loại 1 tự phát hiện / 2 theo thông báo CQT — số, ngày; ngày lập, địa danh; nháp → đã gửi → tiếp nhận / không tiếp nhận) +
   `einvoice_error_notice_lines` (hoá đơn đã cấp số, tính chất huỷ / điều chỉnh / thay thế / giải trình, lý do). `Domain/EInvoiceErrorNotice.cs`: `Validate`, `BuildXml`

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-11 — Hoá đơn điện tử cần xử lý, lịch sử truyền nhận
+- **Bán hàng › Hoá đơn điện tử cần xử lý**: gom hoá đơn lỗi / bị cơ quan thuế từ chối cấp mã (kèm nội dung lỗi), gửi lâu chưa có kết quả, chưa nhận mã, đã huỷ
+  chưa lập thông báo 04/SS, bản nháp để lâu; cập nhật trạng thái hàng loạt; lập thông báo 04/SS ngay từ đây. Việc cần làm nhắc số hoá đơn cần xử lý.
+- **Lịch sử truyền nhận hoá đơn điện tử**: mọi lần lập, phát hành, hỏi trạng thái, huỷ, gửi email của cả đơn vị, lọc theo ngày và thao tác.
+- Sửa: cập nhật trạng thái hoá đơn có mã nay lưu được mã của cơ quan thuế khi nhà cung cấp trả mã mà trạng thái không đổi.
+
 ## 2026-12-11 — Thông báo hoá đơn điện tử có sai sót (04/SS-HĐĐT)
 - **Bán hàng › Thông báo hoá đơn có sai sót**: chọn hoá đơn đã phát hành, ghi tính chất (huỷ, điều chỉnh, thay thế, giải trình) và lý do; người bán tự phát hiện hoặc
   theo thông báo rà soát của cơ quan thuế; báo mục còn thiếu; tải XML; ghi nhận đã gửi và kết quả tiếp nhận.

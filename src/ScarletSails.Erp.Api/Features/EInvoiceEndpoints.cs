@@ -401,7 +401,8 @@ public sealed class EInvoiceService(Db db)
         if (!LiveIssued.Contains(inv.Status)) return new { status = inv.Status };
         var s = await Settings(conn, null, companyId);
         var r = await EInvoiceProviders.Get(inv.Provider).GetStatusAsync(inv.ProviderRef, Connection(s), ct);
-        if (r.Status is "sent" or "issued" or "accepted" && r.Status != inv.Status)
+        // Trạng thái đổi, hoặc cùng trạng thái nhưng nhà cung cấp trả thêm số / mã cơ quan thuế → cập nhật.
+        if (r.Status is "sent" or "issued" or "accepted" && (r.Status != inv.Status || r.TaxAuthCode is not null || r.InvoiceNo is not null))
         {
             await conn.ExecuteAsync("""
                 update einvoices set status = @Status, invoice_no = coalesce(@InvoiceNo, invoice_no), lookup_code = coalesce(@LookupCode, lookup_code),
@@ -410,6 +411,8 @@ public sealed class EInvoiceService(Db db)
             await Event(conn, null, id, "refresh", r.Status, r.Message, userId);
             return new { status = r.Status, message = r.Message };
         }
+        // Lịch sử truyền nhận ghi cả lần hỏi không đổi trạng thái.
+        await Event(conn, null, id, "refresh", inv.Status, r.Message, userId);
         return new { status = inv.Status, message = r.Message };
     }
 

@@ -252,16 +252,18 @@ public static class TodoEndpoints
                     $"6 tháng gần đây, thuế GTGT đầu vào {Money(r.Vat)} đ — kiểm tra hồ sơ trước khi kê khai khấu trừ.", r.Count, r.Vat, "tax/risky-purchases"));
         });
 
+        static string Lower(string t) => t.Length == 0 ? t : char.ToLowerInvariant(t[0]) + t[1..];
         await Try("einvoice", async () =>
         {
-            var r = await conn.QuerySingleAsync<(int Errors, int Drafts)>("""
-                select count(*) filter (where status = 'error')::int, count(*) filter (where status in ('draft', 'sent'))::int
-                from einvoices where company_id = @companyId
-                """, new { companyId });
-            if (r.Errors + r.Drafts > 0)
-                items.Add(new("einvoice", r.Errors > 0 ? "high" : "info", $"{r.Errors + r.Drafts} hoá đơn điện tử chưa phát hành xong",
-                    (r.Errors > 0 ? $"{r.Errors} hoá đơn bị lỗi khi gửi. " : "") + (r.Drafts > 0 ? $"{r.Drafts} hoá đơn đang nháp / chờ cấp mã." : ""),
-                    r.Errors + r.Drafts, null, "sales/einvoices"));
+            // Hoá đơn điện tử không hợp lệ / cần xử lý (lỗi, chờ kết quả lâu, chưa có mã, huỷ chưa thông báo 04/SS, nháp để lâu).
+            var p = await EInvoiceMonitorEndpoints.ProblemsAsync(conn, companyId, DateTime.Now);
+            if (p.Count > 0)
+            {
+                var errors = p.Count(x => x.Problem.Severity == "high");
+                items.Add(new("einvoice", errors > 0 ? "high" : "info", $"{p.Count} hoá đơn điện tử cần xử lý",
+                    string.Join("; ", p.GroupBy(x => x.Problem.Code).Select(g => $"{g.Count()} {Lower(g.First().Problem.Label.Split(" — ")[0])}")) + ".",
+                    p.Count, null, "sales/einvoice-problems"));
+            }
         });
 
         await Try("orders", async () =>

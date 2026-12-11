@@ -111,4 +111,25 @@ public class EInvoiceManagementTests
         Assert.Contains(e, x => x.Contains("trùng"));
         Assert.Contains(e, x => x.Contains("cơ quan thuế quản lý"));
     }
+
+    [Fact]
+    public void Problems_classify()
+    {
+        var now = new DateTime(2026, 3, 20, 12, 0, 0);
+        EInvoiceProblem? C(string status, string serial = "C26TAA", string? code = null, double hours = 1, bool notice = false)
+            => EInvoiceProblems.Classify(new EInvoiceState(status, serial, code, now.AddHours(-hours), now.AddHours(-hours), notice), now);
+        Assert.Equal("error", C("error")!.Code);
+        Assert.Equal("high", C("error")!.Severity);
+        Assert.Null(C("sent", hours: 23));
+        Assert.Equal("refresh", C("sent", hours: 25)!.Action);
+        Assert.Equal("no_code", C("accepted")!.Code);
+        Assert.Null(C("accepted", code: "M1"));
+        Assert.Null(C("issued", serial: "K26TAA"));
+        Assert.Equal("notice", C("cancelled")!.Action);
+        Assert.Null(C("cancelled", notice: true));
+        Assert.Null(C("cancelled", serial: "K26TAA"));
+        Assert.Null(C("draft", hours: 48));
+        Assert.Equal("stale_draft", C("draft", hours: 73)!.Code);
+        Assert.Null(C("replaced"));
+    }
 }

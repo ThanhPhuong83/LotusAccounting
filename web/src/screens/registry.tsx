@@ -17,6 +17,7 @@ import { ApiKeyScreen, HrCostBatchScreen, PayrollBatchScreen } from './payroll/P
 import { EInvoiceScreen, EInvoiceSettingsScreen } from './einvoice/EInvoiceScreens';
 import { EInvoiceRegistrationScreen } from './einvoice/EInvoiceRegistrationScreen';
 import { EInvoiceErrorNoticeScreen } from './einvoice/EInvoiceErrorNoticeScreen';
+import { EInvoiceMonitorScreen } from './einvoice/EInvoiceMonitorScreen';
 import { MailSettingsScreen } from './system/MailSettingsScreen';
 import { ImportScreen } from './system/ImportScreen';
 import { AssistantScreen } from './assistant/AssistantScreen';
@@ -259,6 +260,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/einvoice-series', title: 'Mẫu số, ký hiệu hoá đơn', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt khoi tao mau ky hieu mau so nam co ma khong ma', render: () => <CatalogScreen key="einv-series" spec={einvoiceSeriesCatalog} /> },
   { key: 'sales/einvoice-registration', title: 'Đăng ký sử dụng hoá đơn điện tử (01/ĐKTĐ-HĐĐT)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt dang ky thay doi thong tin su dung 01 dktd chung thu so co quan thue chap nhan', render: () => <EInvoiceRegistrationScreen /> },
   { key: 'sales/einvoice-error-notices', title: 'Thông báo hoá đơn có sai sót (04/SS-HĐĐT)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt thong bao hoa don lap sai sai sot 04 ss huy dieu chinh thay the giai trinh', render: () => <EInvoiceErrorNoticeScreen /> },
+  { key: 'sales/einvoice-problems', title: 'Hoá đơn điện tử cần xử lý (không hợp lệ)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt hoa don khong hop le loi tu choi cap ma cho ket qua chua co ma huy chua thong bao nhap', render: () => <EInvoiceMonitorScreen key="p" tab="problems" /> },
+  { key: 'sales/einvoice-events', title: 'Lịch sử truyền nhận hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt lich su truyen nhan co quan thue nha cung cap gui phat hanh huy', render: () => <EInvoiceMonitorScreen key="e" tab="events" /> },
   { key: 'sales/einvoice-settings', title: 'Cấu hình hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'sys.admin', keywords: 'hddt ky hieu mau so nha cung cap', render: () => <EInvoiceSettingsScreen /> },
   { key: 'sales/order-progress', title: 'Tình hình thực hiện đơn đặt hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'don hang da giao con lai tre han', render: () => <OrderProgressScreen kind="SO" /> },
   { key: 'sales/journal', title: 'Sổ nhật ký bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 's03a4 nhat ky ban hang ban chiu 131', render: () => <TradeJournalScreen kind="sale" /> },
