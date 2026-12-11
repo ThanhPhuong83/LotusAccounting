@@ -37,6 +37,8 @@ type Row = {
 };
 type LiveInvoice = { id: number; template_code: string; serial: string; invoice_no: number; issue_date: string; total_payment: number; kind: string; voucher_no: string };
 type Provider = { code: string; name: string; test_only: boolean };
+/** Mẫu số / ký hiệu trong danh mục (130). */
+type Series = { id: number; template_code: string; serial: string; code: string; name: string | null; is_default: boolean; year: number; last_no: number | null };
 type SettingsForm = {
   provider: string; environment: string; template_code: string; serial: string; api_url: string; username: string; secret_env: string; payment_method: string;
 };
@@ -258,13 +260,25 @@ function IssueDialog({ row, replace, serial, testOnly, onClose, onDone }: {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const late = date !== null && date !== vdate;
+  // Ký hiệu: bản nháp đang có → ký hiệu của bản nháp; chưa có → mặc định. Chọn khác để phát hành bằng ký hiệu khác.
+  const [series, setSeries] = useState<Series[]>([]);
+  const [seriesId, setSeriesId] = useState<number | null>(null);
+  useEffect(() => {
+    get<Series[]>('/einvoice/series', { active: true }).then((list) => {
+      setSeries(list);
+      const cur = row.id && row.serial && !replace ? list.find((x) => x.template_code === row.template_code && x.serial === row.serial) : undefined;
+      setSeriesId((cur ?? list.find((x) => x.is_default) ?? list[0])?.id ?? null);
+    }, () => setSeries([]));
+  }, [row, replace]);
+  const chosen = series.find((x) => x.id === seriesId);
+  const year = date ? Number(date.slice(0, 4)) : null;
   async function submit() {
     if (!date) return setErr('Chọn ngày lập hoá đơn.');
     setErr('');
     setBusy(true);
     try {
       // Lập lại XML từ chứng từ hiện tại (bản nháp / bản thay thế / bản điều chỉnh đang có), rồi phát hành.
-      const { id } = await post<{ id: number }>('/einvoices/prepare', { voucher_id: row.voucher_id });
+      const { id } = await post<{ id: number }>('/einvoices/prepare', { voucher_id: row.voucher_id, series_id: seriesId });
       const r = await post<{ invoice_no: number | null }>(`/einvoices/${id}/issue`, { issue_date: date });
       toast(`Đã phát hành hoá đơn${r.invoice_no ? ' số ' + r.invoice_no : ''} cho ${row.voucher_no}.`);
       onDone();
@@ -289,7 +303,19 @@ function IssueDialog({ row, replace, serial, testOnly, onClose, onDone }: {
         {replace && <p>Thay thế cho hoá đơn <b>{row.template_code}{row.serial} số {row.invoice_no}</b> — phát hành xong, hoá đơn này hết hiệu lực.</p>}
         {row.related_label && !replace && <p>Điều chỉnh cho hoá đơn <b>{row.related_label}</b>.</p>}
         <label className="fld">Ngày lập hoá đơn <DateInput value={date} onChange={setDate} /></label>
-        <p className="muted small">Cấp số tiếp theo của ký hiệu {serial}. Ngày lập không sau hôm nay và không trước hoá đơn đã cấp số gần nhất của ký hiệu.</p>
+        {series.length > 0 && (
+          <label className="fld">Mẫu số, ký hiệu
+            <select className="inp" value={seriesId ?? ''} onChange={(e) => setSeriesId(e.target.value ? Number(e.target.value) : null)} data-testid="issue-series">
+              {series.map((x) => (
+                <option key={x.id} value={x.id}>{x.code}{x.name ? ` — ${x.name}` : ''}{x.is_default ? ' (mặc định)' : ''}{x.last_no ? ` · số cuối ${x.last_no}` : ''}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {chosen && year && chosen.year !== year && (
+          <p className="einv-warn"><AlertTriangle size={14} /> Ký hiệu {chosen.code} dùng cho năm {chosen.year}, ngày lập thuộc năm {year} — chọn / thêm ký hiệu của năm {year}.</p>
+        )}
+        <p className="muted small">Cấp số tiếp theo của ký hiệu {chosen?.code ?? serial}. Ngày lập không sau hôm nay và không trước hoá đơn đã cấp số gần nhất của ký hiệu.</p>
         {late && (
           <p className="einv-warn"><AlertTriangle size={14} /> Ngày chứng từ là {fmtDate(vdate)}, khác ngày lập hoá đơn. Thời điểm lập hoá đơn bán hàng là thời điểm
             chuyển giao quyền sở hữu hàng hoá / hoàn thành dịch vụ — kiểm tra lại trước khi phát hành.</p>
@@ -605,6 +631,8 @@ export function EInvoiceSettingsScreen() {
           <li>Mật khẩu không lưu trong phần mềm: đặt nó vào biến môi trường trên máy chủ rồi ghi tên biến ở đây.</li>
           <li>Nhà cung cấp <b>Giả lập</b> chỉ để thử quy trình — cấp số và mã tra cứu giả, không gửi cơ quan thuế. Kết nối nhà cung cấp thật sẽ bổ sung sau.</li>
           <li>Thông tin người bán (tên, mã số thuế, địa chỉ) lấy từ danh mục <b>Đơn vị</b>.</li>
+          <li>Mẫu số / ký hiệu ở đây là <b>ký hiệu mặc định</b>. Dùng nhiều ký hiệu (theo năm, theo cửa hàng, có mã / không mã): khai ở{' '}
+            <a className="link" href="#/sales/einvoice-series">Mẫu số, ký hiệu hoá đơn</a> và chọn ký hiệu khi phát hành.</li>
         </ul>
         {err && <div className="form-error">{err}</div>}
         <div className="einv-actions">

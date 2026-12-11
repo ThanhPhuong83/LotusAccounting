@@ -1,0 +1,165 @@
+# Thử live: quản lý hoá đơn điện tử — danh mục mẫu số / ký hiệu (130), chọn ký hiệu khi lập / phát hành.
+# Chạy: python -I tests/live/t177.py run | ui | clean.
+import io, json, os, subprocess, sys, urllib.request, urllib.error, uuid
+import openpyxl
+sys.stdout.reconfigure(encoding="utf-8")
+
+B = "http://localhost:5190/api"
+H = {"X-Company-Id": "1"}
+SP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state177.json")
+PSQL = "C:/Program Files/PostgreSQL/17/bin/psql.exe"
+OUT = "C:/temp/uicheck/erp"
+st = json.load(open(SP)) if os.path.exists(SP) else {"cid": None}
+
+
+def save():
+    json.dump(st, open(SP, "w"))
+
+
+def sql(q):
+    return subprocess.run([PSQL, "-h", "localhost", "-p", "55700", "-U", "postgres", "-d", "erp_dev", "-Atc", q],
+                          capture_output=True, text=True, encoding="utf-8").stdout.strip()
+
+
+def call(method, path, body=None, expect=200, files=None, raw=False):
+    data, headers = None, dict(H)
+    if files is not None:
+        boundary = uuid.uuid4().hex
+        name, content, ctype = files
+        data = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: {ctype}\r\n\r\n".encode()
+                + content + f"\r\n--{boundary}--\r\n".encode())
+        headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+    elif body is not None:
+        data = json.dumps(body).encode()
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(B + path, method=method, headers=headers, data=data)
+    try:
+        with urllib.request.urlopen(req) as r:
+            code, out = r.status, r.read()
+    except urllib.error.HTTPError as e:
+        code, out = e.code, e.read()
+    txt = out.decode("utf-8", "replace") if not raw or code >= 400 else ""
+    ok = code == expect if isinstance(expect, int) else code in expect
+    print(f"{'OK ' if ok else 'BAD'} {method} {path} -> {code} {txt[:300] if not ok or code >= 400 else ''}")
+    if not ok:
+        save(); sys.exit(1)
+    if raw:
+        return out
+    return json.loads(txt) if txt and txt[0] in "[{" else None
+
+
+def check(cond, msg):
+    print(("OK  " if cond else "BAD ") + msg)
+    if not cond:
+        save(); sys.exit(1)
+
+
+def xlsx(headers, rows):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(headers)
+    for r in rows:
+        ws.append(r)
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
+def imp(kind, content):
+    return call("POST", f"/import/{kind}?apply=true&replace=false", files=(f"{kind}.xlsx", content, "application/octet-stream"))
+
+
+H["Authorization"] = "Bearer " + call("POST", "/auth/login", {"username": "admin", "password": "Admin@123"})["token"]
+step = sys.argv[1]
+
+
+def hd(date, partner, qty, price, post=True):
+    b = {"voucher_type": "HD", "voucher_no": None, "voucher_date": date, "posting_date": date, "partner_id": partner, "partner_name": None,
+         "partner_address": None, "contact_person": None, "description": f"Ban dich vu {date}", "header_account": "131", "invoice_series": None,
+         "invoice_no": None, "invoice_date": None, "due_date": None, "order_id": None, "attachments_count": 0, "post": post, "currency": "VND",
+         "exchange_rate": 1, "cost_method": "value", "costs": None,
+         "lines": [{"item_id": st["dv"], "warehouse_id": None, "to_warehouse_id": None, "description": None, "vat_rate": 10, "discount_rate": None,
+                    "discount_amount": None, "account": None, "job_id": None, "quantity": qty, "unit_price": price, "order_line_id": None}]}
+    return call("POST", "/trade-vouchers", b)["id"]
+
+
+def ser(t, s, name=None, default=False, active=True, expect=200, sid=None):
+    body = {"template_code": t, "serial": s, "name": name, "is_default": default, "is_active": active, "note": None}
+    return call("PUT" if sid else "POST", f"/einvoice/series/{sid}" if sid else "/einvoice/series", body, expect)
+
+
+def series():
+    return {x["code"]: x for x in call("GET", "/einvoice/series")}
+
+
+if step in ("run", "ui"):
+    cid = call("POST", "/companies", {"code": "T177", "name": "Don vi thu quan ly hoa don", "tax_code": "0101112224", "address": "1 Duong Thu, Ha Noi",
+                                      "phone": None, "email": None, "director": "Nguyen Van A", "chief_accountant": None, "cashier": None,
+                                      "start_date": "2026-01-01", "is_active": True})["id"]
+    st["cid"] = cid; save()
+    H["X-Company-Id"] = str(cid)
+    imp("partners", xlsx(["Mã đối tượng", "Tên đối tượng", "Nhà cung cấp", "Khách hàng", "Mã số thuế", "Địa chỉ", "Email"],
+                         [["KH01", "Khach mot", "", "x", "0300000001", "2 Duong Mua", "kh01@example.com"]]))
+    kh = int(sql(f"select id from partners where company_id = {cid} and code = 'KH01'"))
+    st["dv"] = call("POST", "/items", {"code": "DV177", "name": "Dich vu bao tri", "unit": "Lan", "item_type": "service", "vat_rate": 10, "is_active": True,
+                                       "cost_method": "average"})["id"]; save()
+    call("PUT", "/einvoice/settings", {"provider": "sandbox", "environment": "test", "template_code": "1", "serial": "C26TAA",
+                                       "api_url": None, "username": None, "secret_env": None, "payment_method": "TM/CK"})
+    h1 = hd("2026-03-02", kh, 1, 1_000_000)
+    h2 = hd("2026-03-05", kh, 2, 500_000)
+    if step == "ui":
+        ser("1", "K26TBB", "Khong ma - cua hang")
+        print("cid", cid)
+        sys.exit(0)
+    # 1) Danh mục ký hiệu: ký hiệu cấu hình là mặc định; thêm, kiểm tra, đổi mặc định.
+    s = series()
+    check(list(s) == ["1C26TAA"] and s["1C26TAA"]["is_default"] and s["1C26TAA"]["with_code"] and s["1C26TAA"]["year"] == 2026, "cấu hình → ký hiệu mặc định")
+    ser("1", "C26XAA", expect=400)
+    ser("3", "C26TAA", expect=400)
+    ser("1", "c26taa", expect=409)
+    kb = ser("1", "K26TBB", "Khong ma - cua hang")["id"]
+    tc = ser("2", "C26TCC", "Ban hang", default=True)["id"]
+    stg = call("GET", "/einvoice/settings")
+    check(stg["template_code"] == "2" and stg["serial"] == "C26TCC" and not series()["1C26TAA"]["is_default"], "đổi mặc định → cấu hình theo")
+    ser("2", "C26TCC", default=False, sid=tc, expect=400)                       # bỏ mặc định của ký hiệu đang mặc định
+    ser("2", "C26TCC", default=True, active=False, sid=tc, expect=400)
+    aa = series()["1C26TAA"]["id"]
+    ser("1", "C26TAA", default=True, sid=aa)
+    check(call("GET", "/einvoice/settings")["serial"] == "C26TAA", "mặc định lại C26TAA")
+    # 2) Lập / phát hành theo ký hiệu chọn; số hoá đơn riêng từng ký hiệu.
+    e1 = call("POST", "/einvoices/prepare", {"voucher_id": h1, "series_id": kb})["id"]
+    check(sql(f"select template_code || serial from einvoices where id = {e1}") == "1K26TBB", "bản nháp theo ký hiệu chọn")
+    call("POST", "/einvoices/prepare", {"voucher_id": h1})
+    check(sql(f"select serial from einvoices where id = {e1}") == "K26TBB", "lập lại giữ ký hiệu của bản nháp")
+    i1 = call("POST", f"/einvoices/{e1}/issue", {"issue_date": "2026-03-02"})
+    e2 = call("POST", "/einvoices/prepare", {"voucher_id": h2})["id"]
+    i2 = call("POST", f"/einvoices/{e2}/issue", {"issue_date": "2026-03-05"})
+    check(i1["invoice_no"] == 1 and i1["serial"] == "K26TBB" and i2["invoice_no"] == 1 and i2["serial"] == "C26TAA", "mỗi ký hiệu cấp số từ 1")
+    check(sql(f"select string_agg(invoice_series || '/' || invoice_no, ',' order by id) from vouchers where id in ({h1}, {h2})") == "1K26TBB/00000001,1C26TAA/00000001",
+          "chứng từ ghi đúng ký hiệu")
+    s = series()
+    check(s["1K26TBB"]["issued"] == 1 and s["1K26TBB"]["last_no"] == 1 and s["2C26TCC"]["issued"] == 0, "danh mục: số đã cấp, số cuối")
+    # 3) Ký hiệu đã dùng: không đổi, không xoá; ngừng dùng thì không chọn được; xoá ký hiệu chưa dùng.
+    ser("1", "K26TBD", sid=kb, expect=409)
+    ser("1", "K26TBB", "Doi ten", sid=kb)
+    call("DELETE", f"/einvoice/series/{kb}", expect=409)
+    call("DELETE", f"/einvoice/series/{aa}", expect=409)                         # mặc định
+    ser("1", "K26TBB", active=False, sid=kb)
+    check(len(call("GET", "/einvoice/series?active=true")) == 2, "lọc ký hiệu đang dùng")
+    h3 = hd("2026-03-09", kh, 1, 200_000)
+    call("POST", "/einvoices/prepare", {"voucher_id": h3, "series_id": kb}, expect=400)
+    c27 = ser("1", "C27TAA")["id"]
+    call("POST", "/einvoices/prepare", {"voucher_id": h3, "series_id": c27}, expect=400)   # ký hiệu năm 2027, lập năm 2026
+    call("DELETE", f"/einvoice/series/{c27}")
+    call("DELETE", f"/einvoice/series/{tc}")
+    check(sorted(series()) == ["1C26TAA", "1K26TBB"], "xoá ký hiệu chưa dùng")
+    print("XONG")
+elif step == "clean":
+    cid = st.get("cid")
+    if cid:
+        print(sql(f"delete from einvoices where company_id = {cid}; delete from einvoice_settings where company_id = {cid}; "
+                  f"delete from vouchers where company_id = {cid}; delete from items where company_id = {cid}; "
+                  f"delete from partners where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
+    print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from partners"))
+    if (not cid or sql(f"select count(*) from companies where id = {cid}") == "0") and os.path.exists(SP):
+        os.remove(SP)

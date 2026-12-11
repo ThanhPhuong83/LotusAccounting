@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Hoá đơn điện tử: danh mục mẫu số / ký hiệu (130)
+- Đối chiếu menu Quản lý hoá đơn của phần mềm tham khảo: đã có phát hành / huỷ / thay thế / điều chỉnh / gửi email / gộp; thiếu nhiều ký hiệu, đăng ký sử dụng
+  (01/ĐKTĐ-HĐĐT), thông báo sai sót (04/SS-HĐĐT), màn hoá đơn không hợp lệ + lịch sử truyền nhận, mẫu email; ký số / nối nhà cung cấp thật cần bên ngoài.
+- 130: `einvoice_series` (mẫu số 1/2, ký hiệu, tên, mặc định — chỉ mục duy nhất, đang dùng); chép ký hiệu cấu hình (mặc định) và ký hiệu đã dùng trên hoá đơn.
+  `EInvoiceSeriesEndpoints` `/einvoice/series` (CRUD; đã cấp số: không đổi ký hiệu, không xoá; mặc định phải đang dùng, không bỏ mặc định trực tiếp; danh sách kèm
+  số đã cấp / số cuối / ngày cuối / bản nháp; `?active=true`). `EInvoiceRules.SeriesError`, `SeriesYear`.
+- `EInvoiceService`: cấu hình lấy mẫu số / ký hiệu từ ký hiệu mặc định; `PrepareInput.SeriesId`, `IssueInput.SeriesId` — bản nháp giữ ký hiệu đã chọn, phát hành
+  cấp số theo ký hiệu của bản nháp. Lưu cấu hình → ký hiệu thành mặc định; đổi mặc định ở danh mục → cấu hình theo.
+- Web: **Bán hàng › Hoá đơn điện tử › Mẫu số, ký hiệu hoá đơn** (danh mục); hộp Phát hành có ô chọn ký hiệu (cảnh báo ký hiệu khác năm ngày lập); màn cấu hình
+  dẫn sang danh mục.
+- Kiểm thử: `dotnet test` 733/733 (`EInvoiceManagementTests`); `npx tsc --noEmit`; t177 (mới; bước `ui`) — đạt; `ui/erp-177-shot.js` — đạt, đã xem ảnh; hồi quy t170,
+  t164 (t015 cần SMTP giả — không chạy).
+
 ## 2026-12-11 — Claude — Giá thành theo đơn hàng (129) + gợi ý phương pháp tính giá thành
 - 129: `orders.job_id` (đơn đặt hàng bán là đối tượng tập hợp chi phí; mỗi vụ việc thuộc tối đa một đơn — chỉ mục duy nhất). `Domain/OrderCosting.cs`:
   `OrderCosting` (mã / tên vụ việc từ đơn, `Summarize` chi phí đã tập hợp = dở dang + giá thành đã ra khỏi 154 — chuyển 62x → 154 cùng đối tượng tự triệt tiêu,

@@ -48,6 +48,17 @@ public static class EInvoiceRules
 
     public static bool HasTaxAuthorityCode(string serial) => serial.StartsWith('C');
 
+    /// <summary>Kiểm tra mẫu số / ký hiệu khi khai danh mục ký hiệu (130). Trả lỗi đầu tiên hoặc null.</summary>
+    public static string? SeriesError(string? templateCode, string? serial)
+    {
+        if (templateCode is not ("1" or "2")) return "Mẫu số phải là 1 (HĐ GTGT) hoặc 2 (HĐ bán hàng).";
+        if (serial is null || !Serial.IsMatch(serial)) return $"Ký hiệu hoá đơn \"{serial}\" không đúng dạng (VD: C26TAA — C/K, 2 số năm, loại, 2 chữ in hoa).";
+        return null;
+    }
+
+    /// <summary>Năm của ký hiệu (2 số sau chữ C/K).</summary>
+    public static int SeriesYear(string serial) => 2000 + int.Parse(serial.Substring(1, 2), CultureInfo.InvariantCulture);
+
     /// <summary>Trả về danh sách lỗi (rỗng = hợp lệ). Gom đủ lỗi để người dùng sửa một lần.</summary>
     public static List<string> Validate(EInvoiceDoc d)
     {

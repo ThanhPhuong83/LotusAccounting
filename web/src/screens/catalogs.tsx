@@ -896,6 +896,42 @@ export const riskyTaxpayerCatalog: CatalogSpec = {
   ],
 };
 
+// ================================================================ Mẫu số, ký hiệu hoá đơn điện tử (130)
+
+export const einvoiceSeriesCatalog: CatalogSpec = {
+  key: 'einvoice-series',
+  title: 'Mẫu số, ký hiệu hoá đơn điện tử',
+  endpoint: '/einvoice/series',
+  editPerm: 'sys.admin',
+  defaults: { template_code: '1', serial: `C${String(new Date().getFullYear()).slice(2)}TAA`, is_active: true, is_default: false },
+  dialogWidth: 640,
+  toolbar: () => <button className="btn" onClick={() => (window.location.hash = '#/sales/einvoice-settings')}>Cấu hình kết nối</button>,
+  columns: [
+    { key: 'code', title: 'Mẫu số + ký hiệu', width: 120 },
+    { key: 'template_code', title: 'Loại hoá đơn', width: 150, value: (r) => (r.template_code === '2' ? 'Hoá đơn bán hàng' : 'Hoá đơn GTGT') },
+    { key: 'with_code', title: 'Có mã CQT', type: 'bool', width: 90 },
+    { key: 'year', title: 'Năm', width: 64, align: 'center' },
+    { key: 'name', title: 'Tên gọi', width: 200 },
+    { key: 'is_default', title: 'Mặc định', type: 'bool', width: 80 },
+    { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 80 },
+    { key: 'issued', title: 'Đã cấp số', type: 'number', width: 90 },
+    { key: 'last_no', title: 'Số cuối', type: 'number', width: 80 },
+    { key: 'last_date', title: 'Ngày HĐ cuối', type: 'date', width: 100 },
+    { key: 'drafts', title: 'Bản nháp', type: 'number', width: 80 },
+    { key: 'note', title: 'Ghi chú', width: 200 },
+  ],
+  fields: [
+    { key: 'template_code', label: 'Mẫu số', type: 'select', required: true,
+      options: async () => [{ value: '1', label: '1 — Hoá đơn giá trị gia tăng' }, { value: '2', label: '2 — Hoá đơn bán hàng' }] },
+    { key: 'serial', label: 'Ký hiệu', required: true, placeholder: 'C26TAA',
+      help: 'C/K (có / không mã CQT) · 2 số cuối năm · loại (T = đã đăng ký với CQT) · 2 chữ tự đặt. Ký hiệu đã cấp số không đổi được.' },
+    { key: 'name', label: 'Tên gọi', placeholder: 'VD: Hoá đơn bán lẻ cửa hàng 1' },
+    { key: 'is_default', label: 'Mặc định khi lập hoá đơn', type: 'bool' },
+    { key: 'is_active', label: 'Đang dùng', type: 'bool' },
+    { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
+  ],
+};
+
 // ================================================================ Chi phí dở dang đầu kỳ theo đối tượng (128)
 
 type WipCheck = { rows: { account: string; objects: number; declared: number; balance: number; matched: boolean }[]; locked: boolean };

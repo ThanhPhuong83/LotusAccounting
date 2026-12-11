@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Hoá đơn điện tử: nhiều mẫu số / ký hiệu
+- **Bán hàng › Mẫu số, ký hiệu hoá đơn**: khai nhiều ký hiệu (theo năm, có mã / không mã CQT, hoá đơn GTGT / bán hàng, theo cửa hàng), chọn ký hiệu mặc định,
+  ngừng dùng ký hiệu cũ; xem số đã cấp, số cuối của từng ký hiệu.
+- Khi phát hành chọn ký hiệu; mỗi ký hiệu cấp số riêng từ 1.
+
 ## 2026-12-11 — Giá thành theo đơn hàng, gợi ý phương pháp tính giá thành
 - **Đơn đặt hàng › Đối tượng THCP**: tạo vụ việc từ đơn (mã = số đơn, khách hàng, giá trị đơn, ngày giao) hoặc gắn vụ việc có sẵn; hoá đơn, phiếu xuất lập theo đơn
   tự ghi vụ việc của đơn nên doanh thu, giá vốn, chi phí đi đúng đơn hàng; xem nhanh chi phí đã tập hợp, dở dang, lãi gộp của đơn.

@@ -8,7 +8,7 @@ import { TodoScreen } from './TodoPanel';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog, riskyTaxpayerCatalog, wipOpeningCatalog } from './catalogs';
+import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog, riskyTaxpayerCatalog, wipOpeningCatalog, einvoiceSeriesCatalog } from './catalogs';
 import { ExpenseItemReportScreen } from './reports/ExpenseItemReportScreen';
 import { PromotionSalesScreen } from './trade/PromotionSalesScreen';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
@@ -254,6 +254,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/xml-import', title: 'Nhập hoá đơn bán từ tệp XML', module: 'sales', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'xml hoa don dien tu da xuat ngoai phan mem tu dong hach toan hoa don ban', render: () => <SalesXmlScreen /> },
   { key: 'sales/excel-import', title: 'Nhập hoá đơn bán, mua, phiếu kho từ Excel', module: 'sales', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'nhap excel hang loat hoa don ban hang mua hang phieu nhap xuat kho tra lai ngoai te usd chuyen kho', render: () => <TradeImportScreen /> },
   { key: 'sales/einvoices', title: 'Hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt phat hanh xml huy ma cqt tra cuu', render: () => <EInvoiceScreen /> },
+  { key: 'sales/einvoice-series', title: 'Mẫu số, ký hiệu hoá đơn', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt khoi tao mau ky hieu mau so nam co ma khong ma', render: () => <CatalogScreen key="einv-series" spec={einvoiceSeriesCatalog} /> },
   { key: 'sales/einvoice-settings', title: 'Cấu hình hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'sys.admin', keywords: 'hddt ky hieu mau so nha cung cap', render: () => <EInvoiceSettingsScreen /> },
   { key: 'sales/order-progress', title: 'Tình hình thực hiện đơn đặt hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'don hang da giao con lai tre han', render: () => <OrderProgressScreen kind="SO" /> },
   { key: 'sales/journal', title: 'Sổ nhật ký bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 's03a4 nhat ky ban hang ban chiu 131', render: () => <TradeJournalScreen kind="sale" /> },

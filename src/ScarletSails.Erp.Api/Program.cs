@@ -117,6 +117,7 @@ TaxFilingEndpoints.Map(api);
 RiskyTaxpayerEndpoints.Map(api);
 WipOpeningEndpoints.Map(api);
 OrderCostingEndpoints.Map(api);
+EInvoiceSeriesEndpoints.Map(api);
 ExportEndpoints.Map(api);
 EInvoiceEndpoints.Map(api);
 AssistantEndpoints.Map(api);
