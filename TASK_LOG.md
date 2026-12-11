@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — CCDC theo số lượng (122)
+- 122: `fixed_assets.quantity` (mặc định 1), `unit`, `split_from_id`, `split_date`; `asset_revaluations.split_asset_id` (bỏ unique (asset_id, month) — nhiều lần tách
+  cùng tháng xếp theo id); `asset_count_lines.book_quantity`, `actual_quantity`.
+- Điều chuyển / ghi giảm CCDC một phần số lượng = **tách** phần đó thành CCDC mới (`AssetService.SplitAsync`; mã mặc định `<mã gốc>-n`, cùng chứng từ ghi tăng, liên kết):
+  tháng bắt đầu phân bổ (chưa phân bổ) chia thẳng giá trị / đã phân bổ trước, cùng ngày bắt đầu, số tháng; sau đó (phải phân bổ đủ các tháng trước, chưa phân bổ từ tháng
+  tách) CCDC gốc và CCDC tách mỗi bên một dòng `asset_revaluations` (split_asset_id) từ tháng tách: giá trị, số đã phân bổ chia theo tỷ lệ số lượng, cùng số kỳ còn lại
+  (mô phỏng lịch phân bổ hiện tại). Không chứng từ (cùng TK 242); ghi giảm một phần lập GG cho CCDC tách. `POST /assets/{id}/transfer` thêm `quantity`, `new_code`, trả
+  `split_id`; `POST /assets/{id}/disposal[/preview]` thêm `quantity` (xem trước tách thử rồi rollback).
+- `DELETE /assets/{id}/split` (id = CCDC tách): gộp lại, xoá chứng từ ghi giảm nếu có; chặn khi CCDC tách đã phân bổ / điều chuyển / điều chỉnh / tách tiếp / kiểm kê / có
+  tệp, CCDC gốc đã ghi giảm, đã phân bổ từ tháng tách hoặc có thay đổi sau lần tách. Chặn thêm: huỷ "đánh giá lại" là lần tách, xoá CCDC gốc / tách ở danh mục, huỷ ghi
+  tăng dùng chung, sửa số lượng / giá trị / đã phân bổ trước ở danh mục.
+- Báo cáo: S22 theo số lượng (trước ngày tách phần tách tính ở CCDC gốc; tách sang bộ phận khác = điều chuyển); tăng giảm CCDC: CCDC tách sau tháng bắt đầu không tính
+  tăng mới, chênh lệch ở cột "Tách theo SL" bù trừ về 0; kiểm kê có SL sổ (gồm phần tách sau ngày kiểm kê) / SL thực tế / chênh lệch, danh sách có cột Thiếu SL.
+- Web: danh mục CCDC có Số lượng, ĐVT, Tách từ; hộp Điều chuyển / Ghi giảm có ô số lượng (một phần → ghi chú tách, mã CCDC tách, lịch sử tách); nút **Huỷ tách**.
+- Kiểm thử: `dotnet test` 685/685; `npx tsc -b`; t169 (mới; bước `ui` cho ảnh) — đạt; `ui/erp-169-shot.js` — đạt, đã xem ảnh; hồi quy t168, t142, t148, t033, t007
+  asset + cleanup, t011 asset + clean, t026, t099, t118.
+
 ## 2026-12-11 — Claude — Điều chỉnh CCDC
 - Đối chiếu phân hệ Công cụ dụng cụ (chức năng thông dụng): đã có ghi tăng, ghi giảm, điều chuyển, phân bổ, kiểm kê, sổ theo dõi tại nơi sử dụng, bảng phân bổ; thiếu
   điều chỉnh CCDC.

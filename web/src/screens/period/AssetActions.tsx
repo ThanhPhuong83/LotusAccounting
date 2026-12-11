@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDownToLine, ArrowRightLeft, ArrowUpFromLine, Printer, Scale, Undo2 } from 'lucide-react';
+import { ArrowDownToLine, ArrowRightLeft, ArrowUpFromLine, Merge, Printer, Scale, Undo2 } from 'lucide-react';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, openPdf, post } from '../../lib/api';
@@ -14,6 +14,7 @@ type AssetRow = Record<string, unknown> & {
   disposal_voucher_id?: number | null; disposal_voucher_no?: string | null; disposal_date?: string | null;
   increase_linked?: boolean; revalued_month?: string | null; transferred_month?: string | null;
   accumulated?: number; residual?: number; months?: number; months_run?: number;
+  quantity?: number; unit?: string | null; split_from_id?: number | null; split_from_code?: string | null; split_count?: number;
 };
 type SourceVoucher = {
   voucher_id: number; voucher_type: string; voucher_no: string; voucher_date: string; description: string | null;
@@ -24,7 +25,10 @@ type History = {
     new_accumulated: number; remaining_months: number; reason: string | null; voucher_no: string | null }[];
   transfers: { id: number; month: string; transfer_date: string; old_department: string | null; old_expense_account: string;
     old_job_code: string | null; new_department: string | null; new_expense_account: string; new_job_code: string | null; reason: string | null }[];
+  splits?: { id: number; code: string; quantity: number; unit: string | null; split_date: string; department: string | null; original_cost: number;
+    disposal_date: string | null }[];
 };
+const qtyText = (q: number | null | undefined, unit?: string | null) => `${fmtMoney(Number(q ?? 0), 3)}${unit ? ' ' + unit : ''}`;
 const monthText = (iso?: string | null) => (iso ? `${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
 type GenLine = { debit: string; credit: string; amount: number; description: string };
 type DisposalPreview = { lines: GenLine[]; accumulated: number; residual: number; last_month: number; notes: string[] };
@@ -75,6 +79,19 @@ export function AssetActions({ sel, kind, reload }: { sel: AssetRow | null; kind
     }
   }
 
+  async function undoSplit() {
+    if (!sel?.split_from_id) return;
+    const msg = <>Gộp <b>{sel.code}</b> ({qtyText(sel.quantity, sel.unit)}) trở lại <b>{sel.split_from_code}</b>?{sel.disposal_voucher_no ? <> Chứng từ ghi giảm {sel.disposal_voucher_no} sẽ bị xoá.</> : null}</>;
+    if (!(await confirmDialog(msg, { danger: true, okText: 'Huỷ tách' }))) return;
+    try {
+      await del(`/assets/${sel.id}/split`);
+      toast('Đã gộp lại.');
+      done();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
   const increased = !!sel?.increase_voucher_id;
   const disposed = !!sel?.disposal_date;
   return (
@@ -106,6 +123,9 @@ export function AssetActions({ sel, kind, reload }: { sel: AssetRow | null; kind
       <button className="btn" disabled={!sel || disposed || !canPost} onClick={() => setDialog('transfer')} title="Đổi bộ phận sử dụng / TK chi phí / vụ việc">
         <ArrowRightLeft size={15} /> Điều chuyển
       </button>
+      {kind === 'tool' && sel?.split_from_id && (
+        <button className="btn" disabled={!canPost} onClick={undoSplit} title={`Gộp trở lại CCDC ${sel.split_from_code}`}><Merge size={15} /> Huỷ tách</button>
+      )}
       {kind === 'fixed' && (
         <button className="btn" disabled={!sel} title="Thẻ tài sản cố định (mẫu S23-DN): nguyên giá, hao mòn từng năm, ghi giảm"
           onClick={() => sel && openPdf(`/assets/${sel.id}/card-pdf`, `The_TSCD_${sel.code ?? sel.id}.pdf`)}>
@@ -255,6 +275,9 @@ function IncreaseDialog({ asset, kind, onClose, onDone }: { asset: AssetRow; kin
 function DisposeDialog({ asset, kind, onClose, onDone }: { asset: AssetRow; kind: 'fixed' | 'tool'; onClose: () => void; onDone: () => void }) {
   const [date, setDate] = useState<string | null>(isoToday());
   const [loss, setLoss] = useState<string | null>(kind === 'fixed' ? '811' : String(asset.expense_account ?? ''));
+  const total = Number(asset.quantity ?? 1);
+  const [qty, setQty] = useState<number | null>(total);
+  const partial = kind === 'tool' && qty !== null && qty !== total;
   const [preview, setPreview] = useState<DisposalPreview | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -263,18 +286,19 @@ function DisposeDialog({ asset, kind, onClose, onDone }: { asset: AssetRow; kind
   useEffect(() => {
     setPreview(null);
     setErr('');
-    if (!date || !loss) return;
+    if (!date || !loss || !qty) return;
     const t = setTimeout(() => {
-      post<DisposalPreview>(`/assets/${asset.id}/disposal/preview`, { date, loss_account: loss }).then(setPreview, (e) => setErr(errorText(e)));
+      post<DisposalPreview>(`/assets/${asset.id}/disposal/preview`, { date, loss_account: loss, quantity: partial ? qty : null })
+        .then(setPreview, (e) => setErr(errorText(e)));
     }, 250);
     return () => clearTimeout(t);
-  }, [asset.id, date, loss]);
+  }, [asset.id, date, loss, qty, partial]);
 
   async function save() {
     if (!date || !loss) return;
     setBusy(true);
     try {
-      const r = await post<{ voucher_id: number | null }>(`/assets/${asset.id}/disposal`, { date, loss_account: loss });
+      const r = await post<{ voucher_id: number | null }>(`/assets/${asset.id}/disposal`, { date, loss_account: loss, quantity: partial ? qty : null });
       toast(r.voucher_id ? 'Đã lập chứng từ ghi giảm.' : 'Đã ghi giảm.');
       onDone();
       openVoucher(r.voucher_id);
@@ -299,12 +323,25 @@ function DisposeDialog({ asset, kind, onClose, onDone }: { asset: AssetRow; kind
           <Combo value={loss} options={lossOpts} onChange={setLoss} showValue />
           <small className="muted">{kind === 'fixed' ? 'Thanh lý, nhượng bán: 811. Thiếu chờ xử lý: 1381.' : 'Thường là TK chi phí của công cụ.'}</small>
         </label>
+        {kind === 'tool' && (
+          <label className="fld">
+            <span>Số lượng ghi giảm (có {qtyText(total, asset.unit)})</span>
+            <MoneyInput value={qty} onChange={setQty} decimals={0} />
+          </label>
+        )}
       </div>
+      {partial && (
+        <div className="muted small">
+          Ghi giảm một phần: {qtyText(qty, asset.unit)} được tách thành CCDC mới (giá trị, số đã phân bổ chia theo tỷ lệ số lượng) rồi ghi giảm;
+          {' '}{asset.code} còn {qtyText(total - (qty ?? 0), asset.unit)} tiếp tục phân bổ. Huỷ bằng nút Huỷ tách ở CCDC mới.
+        </div>
+      )}
       {preview && (
         <>
           <table className="plain-table">
             <tbody>
-              <tr><td>{kind === 'fixed' ? 'Nguyên giá' : 'Giá trị'}</td><td className="r">{fmtMoney(asset.original_cost ?? 0)}</td></tr>
+              <tr><td>{kind === 'fixed' ? 'Nguyên giá' : 'Giá trị'}{partial ? ` phần ghi giảm` : ''}</td>
+                <td className="r">{fmtMoney(partial ? preview.accumulated + preview.residual : asset.original_cost ?? 0)}</td></tr>
               <tr><td>{kind === 'fixed' ? 'Hao mòn luỹ kế đến ngày ghi giảm' : 'Đã phân bổ'}</td><td className="r">{fmtMoney(preview.accumulated)}</td></tr>
               <tr className="b"><td>Giá trị còn lại</td><td className="r">{fmtMoney(preview.residual)}</td></tr>
             </tbody>
@@ -509,6 +546,11 @@ function TransferDialog({ asset, onClose, onDone }: { asset: AssetRow; onClose: 
   const [reason, setReason] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const tool = asset.kind === 'tool';
+  const total = Number(asset.quantity ?? 1);
+  const [qty, setQty] = useState<number | null>(total);
+  const [newCode, setNewCode] = useState('');
+  const partial = tool && qty !== null && qty !== total;
   const expOpts = useAccountOptions(['154', '241', '62', '63', '64', '811']);
   const jobs = useCatalog('jobs');
   const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
@@ -518,8 +560,11 @@ function TransferDialog({ asset, onClose, onDone }: { asset: AssetRow; onClose: 
     if (!date || !exp) return setErr('Nhập ngày và TK chi phí.');
     setBusy(true);
     try {
-      await post(`/assets/${asset.id}/transfer`, { date, department: dept || null, expense_account: exp, job_id: job ? Number(job) : null, reason: reason || null });
-      toast('Đã điều chuyển.');
+      const r = await post<{ split_id: number | null }>(`/assets/${asset.id}/transfer`, {
+        date, department: dept || null, expense_account: exp, job_id: job ? Number(job) : null, reason: reason || null,
+        quantity: partial ? qty : null, new_code: partial && newCode.trim() ? newCode.trim() : null,
+      });
+      toast(r.split_id ? `Đã tách ${qtyText(qty, asset.unit)} sang CCDC mới.` : 'Đã điều chuyển.');
       onDone();
     } catch (e) {
       setErr(errorText(e));
@@ -557,7 +602,34 @@ function TransferDialog({ asset, onClose, onDone }: { asset: AssetRow; onClose: 
         <label className="fld"><span>TK chi phí<i className="req">*</i></span><Combo value={exp} options={expOpts} onChange={setExp} showValue /></label>
         <label className="fld"><span>Vụ việc</span><Combo value={job} options={jobOpts} onChange={setJob} allowClear /></label>
         <label className="fld"><span>Lý do</span><input className="inp" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+        {tool && (
+          <label className="fld"><span>Số lượng điều chuyển (có {qtyText(total, asset.unit)})</span><MoneyInput value={qty} onChange={setQty} decimals={0} /></label>
+        )}
+        {partial && (
+          <label className="fld"><span>Mã CCDC tách</span><input className="inp" value={newCode} placeholder={`${asset.code}-1, -2…`} onChange={(e) => setNewCode(e.target.value)} /></label>
+        )}
       </div>
+      {partial && (
+        <div className="muted small">
+          Điều chuyển một phần: {qtyText(qty, asset.unit)} được tách thành CCDC mới ở bộ phận mới, giá trị và số đã phân bổ chia theo tỷ lệ số lượng,
+          hai bên phân bổ tiếp trong cùng số kỳ còn lại. Trong tháng bắt đầu phân bổ thì chia thẳng giá trị. Không lập chứng từ.
+        </div>
+      )}
+      {!!h?.splits?.length && (
+        <>
+          <div className="section-title">Các lần tách theo số lượng</div>
+          <table className="plain-table">
+            <thead><tr><th>Ngày</th><th>CCDC tách</th><th className="r">Số lượng</th><th>Bộ phận</th><th className="r">Giá trị</th><th>Ghi giảm</th></tr></thead>
+            <tbody>
+              {h.splits.map((x) => (
+                <tr key={x.id}><td>{fmtDate(x.split_date)}</td><td>{x.code}</td><td className="r">{qtyText(x.quantity, x.unit)}</td><td>{x.department ?? '—'}</td>
+                  <td className="r">{fmtMoney(x.original_cost)}</td><td>{x.disposal_date ? fmtDate(x.disposal_date) : ''}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="muted small">Huỷ tách: chọn CCDC tách trong danh mục, bấm Huỷ tách.</div>
+        </>
+      )}
       {!!h?.transfers.length && (
         <>
           <div className="section-title">Các lần điều chuyển</div>

@@ -113,6 +113,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Thuế nhà thầu nước ngoài | Gross / net theo tỷ lệ ngành nghề, chứng từ NT (108), hợp đồng ngoại tệ (112), tờ khai 01/NTNN bản nháp, không lẫn vào đầu ra 01/GTGT | **Đã xong (11/12/2026)** |
 | Hợp đồng mua / bán | Hợp đồng (109) gắn đơn hàng, chứng từ mua bán, phiếu thu / chi (ứng trước, đặt cọc); đã đặt / đã xuất HĐ / đã thu / còn lại, cảnh báo hết hạn, vượt giá trị | **Đã xong (11/12/2026)** |
 | Sổ theo dõi TSCĐ, CCDC tại nơi sử dụng (S22-DN) | Theo bộ phận, theo lịch sử điều chuyển; đầu năm / tăng / giảm / cuối năm | **Đã xong (11/12/2026)** |
+| CCDC theo số lượng (122) | Số lượng, ĐVT; điều chuyển / ghi giảm một phần số lượng tách CCDC mới (chia giá trị, đã phân bổ theo tỷ lệ), huỷ tách; S22 và kiểm kê theo số lượng | **Đã xong (11/12/2026)** |
 | Thẻ tính giá thành (S37-DN), sổ chi phí SXKD (S36-DN) | Dở dang / giá thành theo khoản mục 621–627 (110), sổ chi phí chia cột theo khoản mục / TK chi tiết | **Đã xong (11/12/2026)** |
 | Lệnh sản xuất | Lệnh (111) — định mức chụp lúc lập, xuất NVL theo lệnh, báo hoàn thành, tiến độ NVL / thành phẩm, lấy SL hoàn thành vào tính giá thành | **Đã xong (11/12/2026)** |
 | Sổ theo dõi ngoại tệ (S32-DN, S33-DN) | Theo nguyên tệ và VNĐ, tỷ giá, đánh giá lại; tổng hợp theo đối tượng | **Đã xong (11/12/2026)** |

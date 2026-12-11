@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCheck, ClipboardCheck, Pencil, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
-import { DateInput } from '../../components/inputs';
+import { DateInput, MoneyInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
 import { fmtDate, fmtMoney, isoToday, isoYearStart } from '../../lib/format';
@@ -66,7 +66,7 @@ export function AssetMovementScreen() {
     cols.push(
       { key: 'open_cost', title: 'Nguyên giá đầu kỳ', type: 'money', width: 124, total: true },
       { key: 'increase_cost', title: 'Tăng', type: 'money', width: 110, total: true },
-      { key: 'reval_cost', title: 'Đánh giá lại', type: 'money', width: 104, total: true },
+      { key: 'reval_cost', title: tool ? 'Tách theo SL' : 'Đánh giá lại', type: 'money', width: 104, total: true },
       { key: 'decrease_cost', title: 'Giảm', type: 'money', width: 110, total: true },
       { key: 'close_cost', title: 'Nguyên giá cuối kỳ', type: 'money', width: 126, total: true },
       { key: 'open_acc', title: `${acc} đầu kỳ`, type: 'money', width: 120, total: true },
@@ -327,11 +327,12 @@ type Status = 'ok' | 'damaged' | 'unused' | 'missing';
 const STATUS: Record<Status, string> = { ok: 'Đang dùng tốt', damaged: 'Hỏng', unused: 'Không dùng', missing: 'Mất' };
 type CountRow = {
   id: number; count_no: string; count_date: string; kind: Kind; department: string | null; description: string | null; members: string | null;
-  status: 'draft' | 'done'; lines: number; checked: number; ok: number; damaged: number; unused: number; missing: number;
+  status: 'draft' | 'done'; lines: number; checked: number; ok: number; damaged: number; unused: number; missing: number; short: number;
 };
 type CountLine = {
   asset_id: number; code: string; name: string; category: string | null; department: string | null; original_cost: number; start_date: string;
   status: Status | null; location: string | null; note: string | null;
+  unit: string | null; book_quantity: number | null; actual_quantity: number | null;
 };
 
 export function AssetCountScreen() {
@@ -382,6 +383,7 @@ export function AssetCountScreen() {
     { key: 'damaged', title: 'Hỏng', type: 'number', width: 60, cellClass: (r) => (r.damaged > 0 ? 'text-err' : undefined) },
     { key: 'unused', title: 'Không dùng', type: 'number', width: 86 },
     { key: 'missing', title: 'Mất', type: 'number', width: 60, cellClass: (r) => (r.missing > 0 ? 'text-err' : undefined) },
+    { key: 'short', title: 'Thiếu SL', type: 'number', width: 70, cellClass: (r) => (r.short > 0 ? 'text-err' : undefined) },
     {
       key: 'status', title: 'Trạng thái', width: 110, align: 'center', value: (r) => (r.status === 'done' ? 'Đã chốt' : 'Đang kiểm'),
       render: (r) => <span className={'badge ' + (r.status === 'done' ? 'badge-ok' : 'badge-warn')}>{r.status === 'done' ? 'Đã chốt' : 'Đang kiểm'}</span>,
@@ -472,7 +474,7 @@ function AssetCountEditor({ id, onClose, onChanged }: { id: number; onClose: () 
   async function save(silent = false) {
     await put(`/asset-counts/${id}`, {
       description: desc.trim() || null, members: members.trim() || null,
-      lines: lines.map((l) => ({ asset_id: l.asset_id, status: l.status, location: l.location || null, note: l.note || null })),
+      lines: lines.map((l) => ({ asset_id: l.asset_id, status: l.status, location: l.location || null, note: l.note || null, actual_quantity: l.actual_quantity })),
     });
     if (!silent) toast('Đã lưu.');
     onChanged();
@@ -526,12 +528,21 @@ function AssetCountEditor({ id, onClose, onChanged }: { id: number; onClose: () 
         <table className="lines-table">
           <thead><tr>
             <th style={{ width: 80 }}>Mã</th><th>Tên tài sản</th><th style={{ width: 120 }}>Nhóm</th><th style={{ width: 120 }}>Bộ phận</th>
-            <th className="num" style={{ width: 120 }}>Nguyên giá</th><th style={{ width: 150 }}>Tình trạng</th><th style={{ width: 160 }}>Vị trí</th><th style={{ width: 180 }}>Ghi chú</th>
+            <th className="num" style={{ width: 120 }}>Nguyên giá</th>
+            <th className="num" style={{ width: 70 }}>SL sổ</th><th className="num" style={{ width: 84 }}>SL thực tế</th><th className="num" style={{ width: 70 }}>Chênh lệch</th>
+            <th style={{ width: 150 }}>Tình trạng</th><th style={{ width: 160 }}>Vị trí</th><th style={{ width: 180 }}>Ghi chú</th>
           </tr></thead>
           <tbody>
             {shown.map((l) => (
               <tr key={l.asset_id} className={l.status && l.status !== 'ok' ? 'row-overdue' : ''}>
                 <td>{l.code}</td><td>{l.name}</td><td>{l.category}</td><td>{l.department}</td><td className="num">{fmtMoney(l.original_cost)}</td>
+                <td className="num">{fmtMoney(Number(l.book_quantity ?? 1), 0)}</td>
+                <td className="num">{done ? (l.actual_quantity === null ? '' : fmtMoney(Number(l.actual_quantity), 0)) : (
+                  <MoneyInput value={l.actual_quantity === null ? null : Number(l.actual_quantity)} decimals={0}
+                    onChange={(v) => setLine(l.asset_id, { actual_quantity: v })} />
+                )}</td>
+                <td className={'num' + (l.actual_quantity !== null && Number(l.actual_quantity) < Number(l.book_quantity ?? 1) ? ' text-err' : '')}>
+                  {l.actual_quantity === null ? '' : fmtMoney(Number(l.actual_quantity) - Number(l.book_quantity ?? 1), 0)}</td>
                 <td>{done ? (l.status ? STATUS[l.status] : '') : (
                   <select className="inp" value={l.status ?? ''} onChange={(e) => setLine(l.asset_id, { status: (e.target.value || null) as Status | null })}>
                     <option value="">— chưa kiểm —</option>
@@ -542,7 +553,7 @@ function AssetCountEditor({ id, onClose, onChanged }: { id: number; onClose: () 
                 <td>{done ? l.note : <input className="inp" value={l.note ?? ''} onChange={(e) => setLine(l.asset_id, { note: e.target.value })} />}</td>
               </tr>
             ))}
-            {shown.length === 0 && <tr><td colSpan={8} className="muted center pad">{head ? 'Không có dòng.' : 'Đang tải…'}</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={11} className="muted center pad">{head ? 'Không có dòng.' : 'Đang tải…'}</td></tr>}
           </tbody>
         </table>
       </div>

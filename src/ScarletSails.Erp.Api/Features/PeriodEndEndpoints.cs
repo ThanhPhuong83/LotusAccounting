@@ -77,6 +77,8 @@ public static class PeriodEndEndpoints
         new("disposal_date", "Ngày ghi giảm", FieldType.Date),
         new("prorate_by_day", "Tính theo ngày", FieldType.Bool),
         new("note", "Ghi chú", MaxLength: 1000),
+        new("quantity", "Số lượng", FieldType.Decimal),
+        new("unit", "Đơn vị tính", MaxLength: 30),
     ], "");
 
     private static void MapAssets(RouteGroupBuilder g)
@@ -95,6 +97,8 @@ public static class PeriodEndEndpoints
                        a.accumulated_opening + coalesce(x.amount, 0) + coalesce(ra.adj, 0) as accumulated,
                        a.original_cost - a.accumulated_opening - coalesce(x.amount, 0) - coalesce(ra.adj, 0) as residual,
                        a.increase_linked, rv.month::timestamp as revalued_month, tr.month::timestamp as transferred_month,
+                       a.quantity, a.unit, a.split_from_id, sp.code as split_from_code, a.split_date::timestamp as split_date,
+                       (select count(*)::int from fixed_assets c where c.split_from_id = a.id) as split_count,
                        coalesce(x.months, 0) as months_run, x.last_period,
                        (select count(*) from depreciation_lines dl where dl.asset_id = a.id) as line_count,
                        (select count(*) from attachments f where f.asset_id = a.id)::int as file_count
@@ -102,7 +106,8 @@ public static class PeriodEndEndpoints
                 left join jobs j on j.id = a.job_id
                 left join vouchers iv on iv.id = a.increase_voucher_id
                 left join vouchers dv on dv.id = a.disposal_voucher_id
-                left join lateral (select * from asset_revaluations r where r.asset_id = a.id order by r.month desc limit 1) rv on true
+                left join fixed_assets sp on sp.id = a.split_from_id
+                left join lateral (select * from asset_revaluations r where r.asset_id = a.id order by r.month desc, r.id desc limit 1) rv on true
                 left join lateral (select sum(r.new_accumulated - r.book_accumulated) as adj from asset_revaluations r
                                    where r.asset_id = a.id and r.month <= @d::date) ra on true
                 left join lateral (select t.month from asset_transfers t where t.asset_id = a.id order by t.month desc limit 1) tr on true
@@ -154,6 +159,11 @@ public static class PeriodEndEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
+            var split = await conn.QuerySingleOrDefaultAsync<(int? From, string? Child)>(
+                "select split_from_id, (select code from fixed_assets c where c.split_from_id = a.id order by c.id limit 1) from fixed_assets a where id = @id",
+                new { id });
+            if (split.From is not null) throw new ErpException("CCDC tách từ CCDC khác: dùng Huỷ tách để gộp lại (không xoá).", 409);
+            if (split.Child is not null) throw new ErpException($"Đã tách CCDC {split.Child} từ tài sản này: huỷ tách trước khi xoá.", 409);
             if (await conn.ExecuteScalarAsync<bool>(
                     "select exists(select 1 from fixed_assets where id = @id and (increase_voucher_id is not null or disposal_voucher_id is not null)) or exists(select 1 from asset_revaluations where asset_id = @id)", new { id }))
                 throw new ErpException("Tài sản đã có chứng từ ghi tăng / ghi giảm / đánh giá lại: huỷ các chứng từ đó trước khi xoá.", 409);
@@ -186,8 +196,14 @@ public static class PeriodEndEndpoints
                 throw new ErpException("Không tìm thấy tài sản.", 404);
             var revaluations = await conn.QueryAsync("""
                 select r.id, r.month::timestamp as month, r.voucher_date::timestamp as voucher_date, r.old_cost, r.book_accumulated,
-                       r.new_cost, r.new_accumulated, r.remaining_months, r.reason, r.voucher_id, v.voucher_no
-                from asset_revaluations r left join vouchers v on v.id = r.voucher_id where r.asset_id = @id order by r.month
+                       r.new_cost, r.new_accumulated, r.remaining_months, r.reason, r.voucher_id, v.voucher_no, r.split_asset_id, s.code as split_code
+                from asset_revaluations r left join vouchers v on v.id = r.voucher_id left join fixed_assets s on s.id = r.split_asset_id
+                where r.asset_id = @id order by r.month, r.id
+                """, new { id });
+            var splits = await conn.QueryAsync("""
+                select c.id, c.code, c.quantity, c.unit, c.split_date::timestamp as split_date, c.department, c.original_cost,
+                       c.disposal_date::timestamp as disposal_date
+                from fixed_assets c where c.split_from_id = @id order by c.split_date, c.id
                 """, new { id });
             var transfers = await conn.QueryAsync("""
                 select t.id, t.month::timestamp as month, t.transfer_date::timestamp as transfer_date, t.old_department, t.old_expense_account,
@@ -195,7 +211,7 @@ public static class PeriodEndEndpoints
                 from asset_transfers t left join jobs oj on oj.id = t.old_job_id left join jobs nj on nj.id = t.new_job_id
                 where t.asset_id = @id order by t.month
                 """, new { id });
-            return Results.Ok(new { revaluations, transfers });
+            return Results.Ok(new { revaluations, transfers, splits });
         }).RequirePerm(Perm.CatView);
         g.MapPost("/{id:int}/revalue", async (HttpContext ctx, AssetService s, int id, AssetRevalueInput input)
             => Results.Ok(new { voucher_id = await s.RevalueAsync(ctx.CompanyId(), ctx.UserId(), id, input) })).RequirePerm(Perm.VoucherPost);
@@ -209,9 +225,12 @@ public static class PeriodEndEndpoints
             await s.UndoRevalueAsync(ctx.CompanyId(), ctx.UserId(), id);
             return Results.Ok();
         }).RequirePerm(Perm.VoucherPost);
-        g.MapPost("/{id:int}/transfer", async (HttpContext ctx, AssetService s, int id, AssetTransferInput input) =>
+        g.MapPost("/{id:int}/transfer", async (HttpContext ctx, AssetService s, int id, AssetTransferInput input)
+            => Results.Ok(new { split_id = await s.TransferAsync(ctx.CompanyId(), ctx.UserId(), id, input) })).RequirePerm(Perm.VoucherPost);
+        // Huỷ tách CCDC (id = CCDC tách): gộp lại vào CCDC gốc, huỷ cả ghi giảm của phần tách nếu có.
+        g.MapDelete("/{id:int}/split", async (HttpContext ctx, AssetService s, int id) =>
         {
-            await s.TransferAsync(ctx.CompanyId(), ctx.UserId(), id, input);
+            await s.UndoSplitAsync(ctx.CompanyId(), ctx.UserId(), id);
             return Results.Ok();
         }).RequirePerm(Perm.VoucherPost);
         g.MapDelete("/{id:int}/transfer", async (HttpContext ctx, AssetService s, int id) =>
@@ -289,6 +308,17 @@ public static class PeriodEndEndpoints
     /// </summary>
     private static async Task EnsureHistoryFieldsKept(IDbConnection conn, int id, Dictionary<string, object?> v)
     {
+        // CCDC đã tách / tách ra: giá trị, số lượng, số đã phân bổ trước gắn với lần tách — không sửa ở danh mục.
+        var sp = await conn.QuerySingleOrDefaultAsync<(decimal Qty, decimal Cost, decimal Opening, bool Linked)>("""
+            select quantity, original_cost, accumulated_opening,
+                   split_from_id is not null or exists(select 1 from fixed_assets c where c.split_from_id = a.id)
+            from fixed_assets a where id = @id
+            """, new { id });
+        static string N(object? o) => o is null ? "" : Convert.ToDecimal(o).ToString("0.###");
+        if (sp.Linked && ((v.TryGetValue("quantity", out var q) && q is not null && N(q) != N(sp.Qty))
+                || (v.TryGetValue("original_cost", out var c) && N(c) != N(sp.Cost))
+                || (v.TryGetValue("accumulated_opening", out var o) && N(o ?? 0m) != N(sp.Opening))))
+            throw new ErpException("CCDC đã tách theo số lượng: không sửa số lượng, giá trị, số đã phân bổ trước ở danh mục — dùng Huỷ tách nếu cần.", 409);
         var cur = await conn.QuerySingleOrDefaultAsync<(decimal Cost, int Months, DateTime Start, decimal Opening, bool ByDay,
             string? Dept, string Exp, int? Job, bool Revalued, bool Moved)>("""
             select original_cost, months, start_date::timestamp, accumulated_opening, prorate_by_day, department, expense_account, job_id,
@@ -325,6 +355,13 @@ public static class PeriodEndEndpoints
         if (v["disposal_date"] is DateTime dd && dd < (DateTime)v["start_date"]!) throw new ErpException("Ngày ghi giảm phải sau ngày bắt đầu tính.");
         if (kind == "fixed" && v["dep_account"] is null) throw new ErpException("TSCĐ phải có TK hao mòn (214x).");
         if (kind == "tool") v["dep_account"] = null;
+        if (v["quantity"] is decimal qty)
+        {
+            if (qty <= 0 || decimal.Round(qty, 3) != qty) throw new ErpException("Số lượng phải lớn hơn 0, tối đa 3 chữ số lẻ.");
+        }
+        else if (id is null) v["quantity"] = 1m;
+        else v.Remove("quantity");
+        if (v["unit"] is string u) v["unit"] = u.Trim() is { Length: > 0 } t ? t : null;
         v["prorate_by_day"] = v["prorate_by_day"] as bool? ?? false;
 
         foreach (var (k, label) in new[] { ("asset_account", "TK nguyên giá"), ("dep_account", "TK hao mòn"), ("expense_account", "TK chi phí") })

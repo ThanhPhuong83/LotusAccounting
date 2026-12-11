@@ -612,13 +612,17 @@ export function assetCatalog(kind: 'fixed' | 'tool'): CatalogSpec {
     dialogWidth: 820,
     defaults: fixed
       ? { kind, asset_account: '2112', dep_account: '2141', expense_account: '6424', months: 60, accumulated_opening: 0, prorate_by_day: true }
-      : { kind, asset_account: '242', dep_account: null, expense_account: '6423', months: 12, accumulated_opening: 0, prorate_by_day: false },
+      : { kind, asset_account: '242', dep_account: null, expense_account: '6423', months: 12, accumulated_opening: 0, prorate_by_day: false, quantity: 1 },
     toolbar: (sel, reload) => <AssetActions sel={sel} kind={kind} reload={reload} />,
     columns: [
       { key: 'code', title: fixed ? 'Mã TSCĐ' : 'Mã CCDC', width: 96 },
       { key: 'name', title: fixed ? 'Tên tài sản' : 'Tên công cụ, khoản chi phí', width: 250 },
       { key: 'category', title: 'Nhóm', width: 120 },
       { key: 'department', title: 'Bộ phận sử dụng', width: 130 },
+      ...(fixed ? [] : [
+        { key: 'quantity', title: 'Số lượng', type: 'number' as const, decimals: 0, width: 76, total: true },
+        { key: 'unit', title: 'ĐVT', width: 56 },
+      ]),
       { key: 'original_cost', title: fixed ? 'Nguyên giá' : 'Giá trị', type: 'money', width: 125, total: true },
       { key: 'start_date', title: 'Bắt đầu tính', type: 'date', width: 96 },
       { key: 'months', title: 'Số tháng', type: 'number', decimals: 0, width: 72 },
@@ -631,6 +635,7 @@ export function assetCatalog(kind: 'fixed' | 'tool'): CatalogSpec {
       { key: 'prorate_by_day', title: 'Theo ngày', type: 'bool', width: 72 },
       { key: 'increase_voucher_no', title: 'CT ghi tăng', width: 104 },
       { key: 'disposal_voucher_no', title: 'CT ghi giảm', width: 104 },
+      ...(fixed ? [] : [{ key: 'split_from_code', title: 'Tách từ', width: 90 }]),
     ],
     fields: [
       { key: 'code', label: fixed ? 'Mã TSCĐ' : 'Mã CCDC', required: true, placeholder: fixed ? 'VD: TS001' : 'VD: CC001' },
@@ -641,6 +646,10 @@ export function assetCatalog(kind: 'fixed' | 'tool'): CatalogSpec {
         key: 'job_id', label: 'Vụ việc, hợp đồng', type: 'select',
         options: async () => (await loadCatalog('jobs')).filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })),
       },
+      ...(fixed ? [] : [
+        { key: 'quantity', label: 'Số lượng', type: 'int' as const, help: 'Điều chuyển / ghi giảm một phần số lượng thì phần đó được tách thành CCDC mới.' },
+        { key: 'unit', label: 'Đơn vị tính', placeholder: 'cái, bộ…' },
+      ]),
       { key: 'original_cost', label: fixed ? 'Nguyên giá' : 'Giá trị cần phân bổ', type: 'money', required: true },
       { key: 'start_date', label: fixed ? 'Ngày bắt đầu khấu hao' : 'Ngày bắt đầu phân bổ', type: 'date', required: true, lockOnEdit: true },
       { key: 'months', label: fixed ? 'Thời gian khấu hao (tháng)' : 'Số tháng phân bổ', type: 'int', required: true },

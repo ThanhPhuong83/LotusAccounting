@@ -13,7 +13,8 @@ public sealed record AssetIncreaseInput(DateTime Date, string? CreditAccount, in
     string? Description);
 
 /// <param name="LossAccount">TK nhận giá trị còn lại: TSCĐ mặc định 811, CCDC mặc định TK chi phí của công cụ.</param>
-public sealed record AssetDisposalInput(DateTime Date, string? LossAccount, string? Description);
+/// <param name="Quantity">CCDC: số lượng ghi giảm — nhỏ hơn số lượng hiện có thì tách phần đó thành CCDC mới rồi ghi giảm CCDC mới.</param>
+public sealed record AssetDisposalInput(DateTime Date, string? LossAccount, string? Description, decimal? Quantity = null);
 
 /// <summary>Ghi tăng bằng chứng từ đã có (đã hạch toán Nợ TK nguyên giá).</summary>
 public sealed record AssetLinkInput(long VoucherId);
@@ -26,7 +27,10 @@ public sealed record AssetRevalueInput(DateTime Date, decimal NewCost, decimal N
     string? SurplusAccount = null);
 
 /// <summary>Điều chuyển bộ phận sử dụng / TK chi phí / vụ việc từ tháng của Date.</summary>
-public sealed record AssetTransferInput(DateTime Date, string? Department, string? ExpenseAccount, int? JobId, string? Reason);
+/// <param name="Quantity">CCDC: số lượng điều chuyển — nhỏ hơn số lượng hiện có thì tách phần đó thành CCDC mới ở bộ phận mới.</param>
+/// <param name="NewCode">Mã CCDC tách (bỏ trống: mã gốc + "-n").</param>
+public sealed record AssetTransferInput(DateTime Date, string? Department, string? ExpenseAccount, int? JobId, string? Reason,
+    decimal? Quantity = null, string? NewCode = null);
 
 /// <summary>
 /// Chứng từ ghi tăng (TS) / ghi giảm (GG) tài sản. Cả hai là chứng từ hệ thống: chỉ lập / huỷ ở đây, /vouchers không sửa được.
@@ -37,7 +41,8 @@ public sealed class AssetService(Db db, VoucherService vouchers)
 {
     private sealed record AssetRow(int Id, string Kind, string Code, string Name, string AssetAccount, string? DepAccount, string ExpenseAccount,
         decimal Cost, int Months, decimal AccumulatedOpening, DateTime StartDate, DateTime? DisposalDate, bool ByDay, int? JobId,
-        long? IncreaseVoucherId, long? DisposalVoucherId, bool IncreaseLinked, string? Department);
+        long? IncreaseVoucherId, long? DisposalVoucherId, bool IncreaseLinked, string? Department, decimal Quantity, string? Unit, int? SplitFromId,
+        DateTime? SplitDate);
 
     private static async Task<AssetRow> LoadForUpdate(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int id)
         => await conn.QuerySingleOrDefaultAsync<AssetRow>("""
@@ -45,7 +50,8 @@ public sealed class AssetService(Db db, VoucherService vouchers)
                       expense_account as "ExpenseAccount", original_cost as "Cost", months as "Months", accumulated_opening as "AccumulatedOpening",
                       start_date::timestamp as "StartDate", disposal_date::timestamp as "DisposalDate", prorate_by_day as "ByDay", job_id as "JobId",
                       increase_voucher_id as "IncreaseVoucherId", disposal_voucher_id as "DisposalVoucherId",
-                      increase_linked as "IncreaseLinked", department as "Department"
+                      increase_linked as "IncreaseLinked", department as "Department", quantity as "Quantity", unit as "Unit",
+                      split_from_id as "SplitFromId", split_date::timestamp as "SplitDate"
                from fixed_assets where id = @id and company_id = @companyId for update
                """, new { id, companyId }, tx)
            ?? throw new ErpException("Không tìm thấy tài sản.", 404);
@@ -85,6 +91,12 @@ public sealed class AssetService(Db db, VoucherService vouchers)
         await using var tx = await conn.BeginTransactionAsync();
         var a = await LoadForUpdate(conn, tx, companyId, id);
         if (a.IncreaseVoucherId is not long vid) throw new ErpException("Tài sản chưa có chứng từ ghi tăng.", 404);
+        if (a.SplitFromId is int pid && await conn.ExecuteScalarAsync<bool>(
+                "select exists(select 1 from fixed_assets where id = @pid and increase_voucher_id = @vid)", new { pid, vid }, tx))
+            throw new ErpException($"CCDC {a.Code} tách từ CCDC khác, ghi tăng theo chứng từ của CCDC gốc: không huỷ riêng được.", 409);
+        var child = await conn.ExecuteScalarAsync<string?>(
+            "select code from fixed_assets where split_from_id = @id and increase_voucher_id = @vid order by id limit 1", new { id, vid }, tx);
+        if (child is not null) throw new ErpException($"Đã tách CCDC {child} từ {a.Code}: huỷ tách trước khi huỷ ghi tăng.", 409);
         // Chứng từ mua liên kết: chỉ gỡ liên kết, chứng từ vẫn giữ nguyên.
         if (!a.IncreaseLinked) await DeleteVoucher(conn, tx, companyId, vid);
         await conn.ExecuteAsync("update fixed_assets set increase_voucher_id = null, increase_linked = false where id = @id", new { id }, tx);
@@ -154,7 +166,7 @@ public sealed class AssetService(Db db, VoucherService vouchers)
         => (await conn.QueryAsync<(int AssetId, DateTime Month, decimal OldCost, int OldMonths, decimal AccumulatedAt, decimal BookAccumulated,
                 decimal NewCost, decimal NewAccumulated, int RemainingMonths)>("""
             select asset_id, month::timestamp, old_cost, old_months, accumulated_at, book_accumulated, new_cost, new_accumulated, remaining_months
-            from asset_revaluations where asset_id = any(@assetIds) order by asset_id, month
+            from asset_revaluations where asset_id = any(@assetIds) order by asset_id, month, id
             """, new { assetIds }, tx))
             .ToLookup(r => r.AssetId, r => new AssetRevaluation(r.Month, r.OldCost, r.OldMonths, r.AccumulatedAt, r.BookAccumulated,
                 r.NewCost, r.NewAccumulated, r.RemainingMonths));
@@ -253,9 +265,17 @@ public sealed class AssetService(Db db, VoucherService vouchers)
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         var a = await LoadForUpdate(conn, tx, companyId, id);
-        var last = await conn.QuerySingleOrDefaultAsync<(long Id, DateTime Month, decimal OldCost, long? VoucherId)>(
-            "select id, month::timestamp, old_cost, voucher_id from asset_revaluations where asset_id = @id order by month desc limit 1", new { id }, tx);
+        var last = await conn.QuerySingleOrDefaultAsync<(long Id, DateTime Month, decimal OldCost, long? VoucherId, int? SplitAssetId)>(
+            "select id, month::timestamp, old_cost, voucher_id, split_asset_id from asset_revaluations where asset_id = @id order by month desc, id desc limit 1",
+            new { id }, tx);
         if (last.Id == 0) throw new ErpException("Tài sản chưa đánh giá lại.", 404);
+        if (last.SplitAssetId is int sid)
+        {
+            var code = await conn.ExecuteScalarAsync<string>("select code from fixed_assets where id = @sid", new { sid }, tx);
+            throw new ErpException(sid == id
+                ? $"CCDC {a.Code} được tách từ CCDC khác: dùng Huỷ tách để gộp lại."
+                : $"Lần gần nhất là tách CCDC {code} từ {a.Code}: dùng Huỷ tách ở CCDC {code}.", 409);
+        }
         if (a.DisposalDate is not null) throw new ErpException("Tài sản đã ghi giảm: huỷ ghi giảm trước.", 409);
         await EnsureNoDepreciationFrom(conn, tx, a, last.Month, "huỷ đánh giá lại");
         if (last.VoucherId is long vid) await DeleteVoucher(conn, tx, companyId, vid);
@@ -267,12 +287,19 @@ public sealed class AssetService(Db db, VoucherService vouchers)
 
     // ------------------------------------------------------------------ điều chuyển
 
-    public async Task TransferAsync(int companyId, int userId, int id, AssetTransferInput input)
+    /// <returns>Id CCDC tách (điều chuyển một phần số lượng), null nếu điều chuyển cả tài sản.</returns>
+    public async Task<int?> TransferAsync(int companyId, int userId, int id, AssetTransferInput input)
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         var a = await LoadForUpdate(conn, tx, companyId, id);
         if (a.DisposalDate is not null) throw new ErpException($"{Label(a)} {a.Code} đã ghi giảm.", 409);
+        if (input.Quantity is decimal q && q != a.Quantity)
+        {
+            var splitId = await SplitTransferAsync(conn, tx, companyId, userId, a, input, q);
+            await tx.CommitAsync();
+            return splitId;
+        }
         var month = new DateTime(input.Date.Year, input.Date.Month, 1);
         var dept = string.IsNullOrWhiteSpace(input.Department) ? null : input.Department.Trim();
         var exp = string.IsNullOrWhiteSpace(input.ExpenseAccount) ? a.ExpenseAccount : input.ExpenseAccount.Trim();
@@ -300,6 +327,7 @@ public sealed class AssetService(Db db, VoucherService vouchers)
             new { dept, exp, job = input.JobId, id }, tx);
         await Audit.WriteAsync(conn, tx, companyId, userId, "transfer", "fixed_assets", id, $"{a.Code} {Month(month)}: {a.Department} → {dept}");
         await tx.CommitAsync();
+        return null;
     }
 
     public async Task UndoTransferAsync(int companyId, int userId, int id)
@@ -353,6 +381,8 @@ public sealed class AssetService(Db db, VoucherService vouchers)
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         var a = await LoadForUpdate(conn, tx, companyId, id);
+        // Ghi giảm một phần số lượng: tách thử trong giao dịch (rồi huỷ) để tính đúng phần giá trị ghi giảm.
+        if (await PartialDisposalTarget(conn, tx, companyId, 0, a, input) is { } b) a = b;
         var plan = await Plan(conn, tx, companyId, a, input);
         await tx.RollbackAsync();
         return plan;
@@ -363,18 +393,20 @@ public sealed class AssetService(Db db, VoucherService vouchers)
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         var a = await LoadForUpdate(conn, tx, companyId, id);
+        if (await PartialDisposalTarget(conn, tx, companyId, userId, a, input) is { } b) a = b;
         var plan = await Plan(conn, tx, companyId, a, input);
         long? voucherId = null;
         if (plan.Lines.Count > 0)
         {
-            var desc = string.IsNullOrWhiteSpace(input.Description) ? $"Ghi giảm {Label(a)} {a.Code} - {a.Name}" : input.Description.Trim();
+            var qtyText = a.SplitFromId is not null ? $" ({Qty(a.Quantity)}{(a.Unit is null ? "" : " " + a.Unit)})" : "";
+            var desc = string.IsNullOrWhiteSpace(input.Description) ? $"Ghi giảm {Label(a)} {a.Code}{qtyText} - {a.Name}" : input.Description.Trim();
             voucherId = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, new VoucherInput(
                 "GG", null, input.Date.Date, null, null, null, null, null, desc, "VND", 1, null, null, 0, true,
                 plan.Lines.Select(l => new VoucherLineInput(l.Debit, l.Credit, l.Amount, l.Description, null, a.JobId)).ToList()));
         }
         await conn.ExecuteAsync("update fixed_assets set disposal_date = @date::date, disposal_voucher_id = @voucherId where id = @id",
-            new { date = input.Date.Date, voucherId, id }, tx);
-        await Audit.WriteAsync(conn, tx, companyId, userId, "dispose", "fixed_assets", id, $"{a.Code} {input.Date:yyyy-MM-dd}");
+            new { date = input.Date.Date, voucherId, id = a.Id }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "dispose", "fixed_assets", a.Id, $"{a.Code} {input.Date:yyyy-MM-dd}");
         await tx.CommitAsync();
         return voucherId;
     }
@@ -433,6 +465,207 @@ public sealed class AssetService(Db db, VoucherService vouchers)
         if (a.Kind == "fixed") notes.Add("Tiền thu thanh lý, nhượng bán (Nợ 111/112/131 / Có 711, 33311) và chi phí thanh lý lập bằng phiếu thu / hoá đơn như thường.");
         return new DisposalPlan(lines, acc, residual, last, notes);
     }
+
+    // ------------------------------------------------------------------ tách CCDC theo số lượng
+
+    private async Task<int> SplitTransferAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, AssetRow a,
+        AssetTransferInput input, decimal qty)
+    {
+        var dept = string.IsNullOrWhiteSpace(input.Department) ? null : input.Department.Trim();
+        var exp = string.IsNullOrWhiteSpace(input.ExpenseAccount) ? a.ExpenseAccount : input.ExpenseAccount.Trim();
+        if (dept is { Length: > 150 }) throw new ErpException("Bộ phận tối đa 150 ký tự.");
+        if (dept == a.Department && exp == a.ExpenseAccount && input.JobId == a.JobId) throw new ErpException("Bộ phận, TK chi phí, vụ việc không đổi.");
+        if (!await conn.ExecuteScalarAsync<bool>("""
+                select exists(select 1 from accounts x where x.company_id = @companyId and x.code = @exp and x.is_active
+                              and not exists(select 1 from accounts c where c.company_id = x.company_id and c.parent_code = x.code))
+                """, new { companyId, exp }, tx))
+            throw new ErpException($"TK chi phí {exp} không có hoặc không phải TK chi tiết.");
+        if (input.JobId is int jid && !await conn.ExecuteScalarAsync<bool>(
+                "select exists(select 1 from jobs where id = @jid and company_id = @companyId)", new { jid, companyId }, tx))
+            throw new ErpException("Vụ việc không thuộc đơn vị đang làm việc.");
+        var reason = string.IsNullOrWhiteSpace(input.Reason) ? $"Điều chuyển {Qty(qty)}{(a.Unit is null ? "" : " " + a.Unit)} sang {dept ?? "(không ghi bộ phận)"}" : input.Reason.Trim();
+        return await SplitAsync(conn, tx, companyId, userId, a, input.Date.Date, qty, input.NewCode, dept, exp, input.JobId, reason, "điều chuyển");
+    }
+
+    /// <summary>Ghi giảm CCDC một phần số lượng: tách phần đó thành CCDC mới (cùng bộ phận, TK chi phí) và trả về CCDC mới để ghi giảm; null nếu ghi giảm cả.</summary>
+    private async Task<AssetRow?> PartialDisposalTarget(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, AssetRow a,
+        AssetDisposalInput input)
+    {
+        if (input.Quantity is not decimal q || q == a.Quantity) return null;
+        if (a.DisposalDate is not null) throw new ErpException($"{Label(a)} {a.Code} đã ghi giảm ngày {Fmt(a.DisposalDate.Value)}.", 409);
+        var reason = $"Ghi giảm {Qty(q)}{(a.Unit is null ? "" : " " + a.Unit)}";
+        var id = await SplitAsync(conn, tx, companyId, userId, a, input.Date.Date, q, null, a.Department, a.ExpenseAccount, a.JobId, reason, "ghi giảm");
+        return await LoadForUpdate(conn, tx, companyId, id);
+    }
+
+    /// <summary>
+    /// Tách <paramref name="qty"/> đơn vị của CCDC thành CCDC mới từ ngày <paramref name="date"/>: giá trị, số đã phân bổ chia theo tỷ lệ số lượng.
+    /// Tháng bắt đầu phân bổ (chưa phân bổ tháng nào): CCDC mới cùng ngày bắt đầu, số tháng, giá trị / đã phân bổ trước chia thẳng.
+    /// Sau đó: phải phân bổ đủ các tháng trước và chưa phân bổ từ tháng tách; từ tháng tách hai bên phân bổ phần chưa phân bổ của mình trong cùng số kỳ
+    /// còn lại (ghi như một lần điều chỉnh, huỷ bằng Huỷ tách). Cùng TK chờ phân bổ nên không lập chứng từ.
+    /// </summary>
+    private static async Task<int> SplitAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, AssetRow a, DateTime date,
+        decimal qty, string? newCode, string? dept, string expense, int? jobId, string reason, string action)
+    {
+        if (a.Kind != "tool") throw new ErpException("Chỉ công cụ dụng cụ mới tách theo số lượng (TSCĐ điều chuyển, ghi giảm cả tài sản).");
+        if (a.DisposalDate is not null) throw new ErpException($"CCDC {a.Code} đã ghi giảm.", 409);
+        if (qty <= 0 || qty >= a.Quantity || decimal.Round(qty, 3) != qty)
+            throw new ErpException($"Số lượng {action} phải lớn hơn 0 và nhỏ hơn số lượng hiện có ({Qty(a.Quantity)}); {action} cả thì để trống số lượng.");
+        if (date < a.StartDate) throw new ErpException($"Ngày {action} phải từ ngày bắt đầu phân bổ ({Fmt(a.StartDate)}).");
+        var companyStart = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }, tx);
+        if (date < companyStart) throw new ErpException($"Ngày {action} trước ngày bắt đầu dùng phần mềm ({Fmt(companyStart)}).");
+        await VoucherService.EnsurePeriodOpen(conn, tx, companyId, date);
+        var month = new DateTime(date.Year, date.Month, 1);
+        await EnsureNoDepreciationFrom(conn, tx, a, month, action);
+        var revs = (await Revaluations(conn, tx, [a.Id]))[a.Id].ToList();
+        if (revs.Count > 0 && revs.Max(r => r.Month) > month) throw new ErpException($"CCDC {a.Code} đã có điều chỉnh sau tháng {action}.");
+
+        var code = string.IsNullOrWhiteSpace(newCode) ? null : newCode.Trim();
+        if (code is { Length: > 40 }) throw new ErpException("Mã CCDC tối đa 40 ký tự.");
+        if (code is null)
+        {
+            for (var n = 1; code is null; n++)
+            {
+                var c = $"{a.Code}-{n}";
+                if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from fixed_assets where company_id = @companyId and kind = 'tool' and code = @c)",
+                        new { companyId, c }, tx)) code = c;
+            }
+        }
+        else if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from fixed_assets where company_id = @companyId and kind = 'tool' and code = @code)",
+                     new { companyId, code }, tx))
+            throw new ErpException($"Mã tài sản {code} đã có.", 409);
+
+        var initial = month <= new DateTime(a.StartDate.Year, a.StartDate.Month, 1);
+        decimal acc, book, costB, bookB;
+        int rem = 0;
+        if (initial)
+        {
+            // Chưa phân bổ tháng nào: chia thẳng giá trị và số đã phân bổ trước khi dùng phần mềm.
+            acc = book = a.AccumulatedOpening;
+            costB = decimal.Round(a.Cost * qty / a.Quantity, 0, MidpointRounding.AwayFromZero);
+            bookB = decimal.Round(book * qty / a.Quantity, 0, MidpointRounding.AwayFromZero);
+        }
+        else
+        {
+            acc = await AccumulatedThrough(conn, tx, companyStart, a, month, revs, action);
+            book = acc + PeriodEndRules.RevaluationAdjustment(revs);
+            // Số kỳ còn lại theo lịch phân bổ hiện tại (từ tháng tách đến khi hết giá trị).
+            var sim = acc;
+            for (var cursor = month; rem < 1200; cursor = cursor.AddMonths(1))
+            {
+                var amt = PeriodEndRules.AssetDepreciation(a.Cost, a.Months, sim, a.StartDate, null, cursor.Year, cursor.Month, a.ByDay, revs);
+                if (amt <= 0) break;
+                sim += amt;
+                rem++;
+            }
+            if (rem == 0) rem = 1;
+            costB = decimal.Round(a.Cost * qty / a.Quantity, 0, MidpointRounding.AwayFromZero);
+            bookB = decimal.Round(book * qty / a.Quantity, 0, MidpointRounding.AwayFromZero);
+        }
+        if (costB <= 0 || costB >= a.Cost) throw new ErpException($"Giá trị phần {action} ({FinancialReports.Fmt(costB)}) không hợp lệ: kiểm tra số lượng.");
+        if (bookB > costB) bookB = costB;
+
+        var bId = await conn.ExecuteScalarAsync<int>("""
+            insert into fixed_assets(company_id, kind, code, name, category, asset_account, dep_account, expense_account, department, job_id,
+                original_cost, start_date, months, accumulated_opening, prorate_by_day, note, quantity, unit, split_from_id, split_date,
+                increase_voucher_id, increase_linked)
+            select company_id, kind, @code, name, category, asset_account, dep_account, @expense, @dept, @jobId,
+                   @costB, @start::date, @months, @bookB, prorate_by_day, note, @qty, unit, id, @date::date,
+                   increase_voucher_id, increase_voucher_id is not null
+            from fixed_assets where id = @id
+            returning id
+            """, new { code, expense, dept, jobId, costB, start = initial ? a.StartDate : month, months = initial ? a.Months : rem, bookB, qty, date, id = a.Id }, tx);
+        if (initial)
+        {
+            await conn.ExecuteAsync("""
+                update fixed_assets set original_cost = original_cost - @costB, accumulated_opening = accumulated_opening - @bookB, quantity = quantity - @qty
+                where id = @id
+                """, new { costB, bookB, qty, id = a.Id }, tx);
+        }
+        else
+        {
+            const string ins = """
+                insert into asset_revaluations(asset_id, month, voucher_date, old_cost, old_months, accumulated_at, book_accumulated,
+                    new_cost, new_accumulated, remaining_months, reason, voucher_id, created_by, split_asset_id)
+                values (@assetId, @month::date, @date::date, @oldCost, @oldMonths, @accAt, @book, @newCost, @newAcc, @rem, @reason, null, @userId, @bId)
+                """;
+            var oldMonths = revs.Count > 0 ? revs[^1].RemainingMonths : a.Months;
+            await conn.ExecuteAsync(ins, new { assetId = a.Id, month, date, oldCost = a.Cost, oldMonths, accAt = acc, book,
+                newCost = a.Cost - costB, newAcc = book - bookB, rem, reason, userId, bId }, tx);
+            await conn.ExecuteAsync(ins, new { assetId = bId, month, date, oldCost = costB, oldMonths = rem, accAt = bookB, book = bookB,
+                newCost = costB, newAcc = bookB, rem, reason, userId, bId }, tx);
+            await conn.ExecuteAsync("update fixed_assets set original_cost = original_cost - @costB, quantity = quantity - @qty where id = @id",
+                new { costB, qty, id = a.Id }, tx);
+        }
+        await Audit.WriteAsync(conn, tx, companyId, userId, "split", "fixed_assets", a.Id,
+            $"{a.Code} {Fmt(date)}: tách {Qty(qty)} → {code} ({FinancialReports.Fmt(costB)}, đã phân bổ {FinancialReports.Fmt(bookB)}) — {reason}");
+        return bId;
+    }
+
+    /// <summary>
+    /// Huỷ tách: gộp CCDC tách trở lại CCDC gốc (huỷ luôn ghi giảm của CCDC tách nếu có — xoá chứng từ ghi giảm).
+    /// Điều kiện: CCDC tách chưa phân bổ, chưa điều chuyển / điều chỉnh / tách tiếp, chưa kiểm kê, không có tệp đính kèm;
+    /// CCDC gốc chưa ghi giảm, chưa phân bổ từ tháng tách và lần tách này là thay đổi gần nhất.
+    /// </summary>
+    public async Task UndoSplitAsync(int companyId, int userId, int id)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var b = await LoadForUpdate(conn, tx, companyId, id);
+        if (b.SplitFromId is not int pid) throw new ErpException($"{Label(b)} {b.Code} không phải CCDC tách từ CCDC khác.", 404);
+        var a = await LoadForUpdate(conn, tx, companyId, pid);
+        if (a.DisposalDate is not null) throw new ErpException($"CCDC gốc {a.Code} đã ghi giảm: huỷ ghi giảm của {a.Code} trước.", 409);
+        var blocker = await conn.QuerySingleAsync<(string? Child, bool Moved, int OtherRevs, bool Lines, bool Counted, bool Files)>("""
+            select (select code from fixed_assets where split_from_id = @id order by id limit 1),
+                   exists(select 1 from asset_transfers where asset_id = @id),
+                   (select count(*)::int from asset_revaluations where asset_id = @id and split_asset_id is distinct from @id),
+                   exists(select 1 from depreciation_lines where asset_id = @id),
+                   exists(select 1 from asset_count_lines where asset_id = @id),
+                   exists(select 1 from attachments where asset_id = @id)
+            """, new { id }, tx);
+        if (blocker.Child is not null) throw new ErpException($"Đã tách tiếp CCDC {blocker.Child} từ {b.Code}: huỷ tách đó trước.", 409);
+        if (blocker.Moved) throw new ErpException($"CCDC {b.Code} đã điều chuyển: huỷ điều chuyển trước.", 409);
+        if (blocker.OtherRevs > 0) throw new ErpException($"CCDC {b.Code} đã điều chỉnh: huỷ điều chỉnh trước.", 409);
+        if (blocker.Lines) throw new ErpException($"Đã phân bổ CCDC {b.Code}: hãy huỷ các tháng đó ở màn Thực hiện cuối kỳ trước.", 409);
+        if (blocker.Counted) throw new ErpException($"CCDC {b.Code} đã có trong biên bản kiểm kê: xoá biên bản (nháp) đó trước.", 409);
+        if (blocker.Files) throw new ErpException($"CCDC {b.Code} có tệp đính kèm: xoá tệp trước.", 409);
+
+        var splitMonth = new DateTime(b.SplitDate!.Value.Year, b.SplitDate.Value.Month, 1);
+        var rev = await conn.QuerySingleOrDefaultAsync<(long Id, decimal OldCost)>(
+            "select id, old_cost from asset_revaluations where asset_id = @pid and split_asset_id = @id", new { pid, id }, tx);
+        if (rev.Id != 0)
+        {
+            var lastId = await conn.ExecuteScalarAsync<long>(
+                "select id from asset_revaluations where asset_id = @pid order by month desc, id desc limit 1", new { pid }, tx);
+            if (lastId != rev.Id) throw new ErpException($"CCDC gốc {a.Code} đã có điều chỉnh / tách sau lần tách {b.Code}: huỷ các lần đó trước.", 409);
+        }
+        else if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from asset_revaluations where asset_id = @pid)", new { pid }, tx))
+            throw new ErpException($"CCDC gốc {a.Code} đã có điều chỉnh: huỷ điều chỉnh trước.", 409);
+        await EnsureNoDepreciationFrom(conn, tx, a, rev.Id != 0 ? splitMonth : new DateTime(a.StartDate.Year, a.StartDate.Month, 1), "huỷ tách");
+
+        if (b.DisposalVoucherId is long dvid) await DeleteVoucher(conn, tx, companyId, dvid);
+        else if (b.DisposalDate is DateTime dd) await VoucherService.EnsurePeriodOpen(conn, tx, companyId, dd);
+        await VoucherService.EnsurePeriodOpen(conn, tx, companyId, b.SplitDate.Value);
+
+        if (rev.Id != 0)
+        {
+            await conn.ExecuteAsync("delete from asset_revaluations where split_asset_id = @id", new { id }, tx);
+            await conn.ExecuteAsync("update fixed_assets set original_cost = @OldCost, quantity = quantity + @q where id = @pid",
+                new { rev.OldCost, q = b.Quantity, pid }, tx);
+        }
+        else
+        {
+            await conn.ExecuteAsync("""
+                update fixed_assets set original_cost = original_cost + @c, accumulated_opening = accumulated_opening + @o, quantity = quantity + @q
+                where id = @pid
+                """, new { c = b.Cost, o = b.AccumulatedOpening, q = b.Quantity, pid }, tx);
+        }
+        await conn.ExecuteAsync("delete from fixed_assets where id = @id", new { id }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "undo-split", "fixed_assets", pid, $"{a.Code} ← {b.Code} ({Qty(b.Quantity)})");
+        await tx.CommitAsync();
+    }
+
+    private static string Qty(decimal q) => q.ToString("#,##0.###", CultureInfo.GetCultureInfo("vi-VN"));
 
     private static async Task EnsureNoDepreciationFrom(NpgsqlConnection conn, NpgsqlTransaction tx, AssetRow a, DateTime date, string action)
     {

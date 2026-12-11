@@ -196,6 +196,10 @@
 - **Đánh giá lại** (DL): áp dụng từ ngày 01 của tháng; yêu cầu KH đủ các tháng trước, chưa có dòng KH từ tháng đó.
   `AssetDepreciation` dùng lần đánh giá lại gần nhất ≤ tháng; luỹ kế trên sổ cộng `RevaluationAdjustment`. **Điều chuyển**:
   `AssignmentFor` — tháng trước lần điều chuyển dùng giá trị cũ. Chỉ huỷ lần gần nhất.
+- **CCDC theo số lượng (122)**: một phần số lượng không theo dõi chung một bản ghi mà **tách** bản ghi mới (`split_from_id`, `split_date`). Sau tháng bắt đầu, tách =
+  hai dòng `asset_revaluations` (`split_asset_id` = CCDC tách) cùng tháng tách, cùng số kỳ còn lại; CCDC tách bắt đầu từ ngày 01 tháng tách, `accumulated_opening` =
+  phần đã phân bổ. Tháng bắt đầu: chia thẳng `original_cost` / `accumulated_opening`, không dòng đánh giá lại. Dòng đánh giá lại cùng tháng xếp theo id (mọi truy vấn
+  `order by month, id`). Báo cáo theo ngày (S22) dùng `voucher_date` (ngày tách) của dòng tách; trước ngày tách số lượng / giá trị phần tách thuộc CCDC gốc.
 - **B09**: `FinancialNotes.TextParts` (I–IV trước bảng, VI sau), nội dung lưu `fs_note_texts` theo năm của Đến ngày, trống = gợi ý.
   Mục 8 = `EquityChanges` (cột theo `EquityColumns`, 411 không chi tiết vào cột vốn góp; chuyển trong cùng cột không tính).
   `FinancialNotesExport` Excel/PDF; PDF bảng > 4 cột in khổ ngang.

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Công cụ dụng cụ theo số lượng
+- CCDC có **Số lượng**, **Đơn vị tính**. Điều chuyển hoặc ghi giảm một phần (VD 4 / 10 cái sang bộ phận khác) tự tách phần đó thành CCDC mới, giá trị và số đã phân bổ
+  chia theo tỷ lệ số lượng, tiếp tục phân bổ đúng tổng; **Huỷ tách** để gộp lại.
+- Sổ theo dõi tại nơi sử dụng (S22) tính theo số lượng; biên bản kiểm kê có số lượng sổ sách / thực tế / chênh lệch.
+
 ## 2026-12-11 — Điều chỉnh CCDC
 - Màn Công cụ dụng cụ có **Điều chỉnh**: đổi số kỳ phân bổ còn lại từ một tháng — phần chưa phân bổ chia lại cho số kỳ mới; huỷ được lần điều chỉnh gần nhất.
 
