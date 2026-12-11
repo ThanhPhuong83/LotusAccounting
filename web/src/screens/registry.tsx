@@ -69,7 +69,7 @@ import { AccountSummaryScreen, ContraSummaryScreen, CtgsScreen, PlByJobScreen, P
 import { AccountDailyScreen, CashBalanceScreen, CashFromInvoicesScreen, CashJournalScreen, CashPrintBatchScreen, CashRequestScreen, LoanReportScreen } from './cash/CashScreens';
 import { AdvanceScreen } from './cash/AdvanceScreen';
 import { FLOWS, ProcessFlowScreen } from './ProcessFlow';
-import { ApprovalRuleScreen, ApprovalScreen } from './system/ApprovalScreens';
+import { ApprovalDelegationScreen, ApprovalRuleScreen, ApprovalScreen } from './system/ApprovalScreens';
 
 export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'ai';
 
@@ -110,6 +110,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'overview', title: 'Tổng quan', module: 'overview', group: 'Tổng quan', perm: 'report.view', keywords: 'dashboard', render: () => <Overview /> },
   { key: 'overview/todo', title: 'Việc cần làm', module: 'overview', group: 'Tổng quan', perm: 'voucher.view', keywords: 'viec can lam nhac viec den han qua han ton dong hom nay', render: () => <TodoScreen /> },
   { key: 'overview/approvals', title: 'Phê duyệt chứng từ', module: 'overview', group: 'Tổng quan', perm: 'voucher.view', keywords: 'phe duyet duyet chung tu cho toi duyet gui duyet tu choi thu hoi nhieu cap workflow', render: () => <ApprovalScreen /> },
+  { key: 'overview/approval-delegations', title: 'Uỷ quyền phê duyệt', module: 'overview', group: 'Tổng quan', perm: 'voucher.view', keywords: 'uy quyen duyet thay vang nghi phep cong tac phe duyet', render: () => <ApprovalDelegationScreen /> },
   { key: 'overview/flow', title: 'Sơ đồ quy trình tổng thể', module: 'overview', group: 'Tổng quan', keywords: 'so do quy trinh nghiep vu luong chung tu huong dan', render: () => <ProcessFlowScreen module="overview" /> },
   // Sơ đồ quy trình ở đầu mỗi phân hệ (nhóm "Quy trình" đứng đầu menu trái).
   ...(Object.keys(FLOWS) as ModuleKey[]).filter((m) => m !== 'overview').map((m): ScreenDef => ({

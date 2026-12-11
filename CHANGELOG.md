@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-11 — Phê duyệt: nhiều người một cấp, uỷ quyền, duyệt hàng loạt
+- Mỗi cấp duyệt chọn được nhiều người (một trong số đó duyệt là đủ), có thể kèm vai trò.
+- **Tổng quan › Uỷ quyền phê duyệt**: khi vắng, giao người khác duyệt thay trong khoảng ngày; người nhận thấy chứng từ ở "Chờ tôi duyệt", lịch sử ghi "thay cho".
+- Màn Phê duyệt chứng từ: tích chọn nhiều mục rồi Duyệt / Từ chối một lần.
+- Quy trình chứng từ có ô **Tự ghi sổ khi duyệt xong**: duyệt cấp cuối là chứng từ được ghi sổ luôn.
+
 ## 2026-12-11 — Mã thống kê trên hoá đơn, phiếu kho; báo cáo dạng cây
 - Chọn Mã thống kê từng dòng hàng ở hoá đơn bán / mua, hàng trả lại, phiếu nhập / xuất / chuyển kho, chi phí mua (và cột Mã thống kê khi nhập từ Excel):
   doanh thu, giá vốn, thuế, công nợ của dòng đều mang mã.

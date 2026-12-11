@@ -15,7 +15,7 @@ export type ApprovalDoc = {
   approved: boolean; can_submit: boolean; can_act: boolean; can_recall: boolean;
 };
 
-type Decision = { action: 'approve' | 'reject'; by: string | null; at: string; note: string | null };
+type Decision = { action: 'approve' | 'reject'; by: string | null; at: string; note: string | null; on_behalf_of?: string | null };
 
 /** Hỏi lý do / ý kiến (bắt buộc khi từ chối). null = bỏ. */
 export function askNote(reject: boolean): string | null {
@@ -48,8 +48,9 @@ export function ApprovalPanel(props: { voucherId: number | null; onChanged?: () 
   async function run(path: string, body: object, msg: string) {
     setBusy(true);
     try {
-      await post(path, body);
-      toast(msg);
+      const res = await post<{ posted?: boolean; post_error?: string | null } | null>(path, body);
+      if (res?.post_error) toast(res.post_error, 'error');
+      else toast(res?.posted ? msg + ' Chứng từ đã ghi sổ.' : msg);
       load();
       props.onChanged?.();
     } catch (e) {
@@ -115,7 +116,7 @@ export function ApprovalSteps({ steps, current }: { steps: ApprovalStep[]; curre
             <span className="apv-no">{dec?.action === 'approve' ? <Check size={12} /> : dec?.action === 'reject' ? <X size={12} /> : s.level}</span>
             <span>
               <b>{s.name}</b> <span className="muted">· {s.approver}</span>
-              {dec && <small className="muted"> — {dec.by}, {new Date(dec.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</small>}
+              {dec && <small className="muted"> — {dec.by}{dec.on_behalf_of ? ` (thay cho ${dec.on_behalf_of})` : ''}, {new Date(dec.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</small>}
             </span>
           </li>
         );

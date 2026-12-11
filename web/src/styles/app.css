@@ -969,6 +969,9 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .apv-ok .apv-title { color: var(--ok); }
 .apv-wait .apv-title { color: var(--warn); }
 .apv-bad .apv-title { color: var(--err); }
+.apv-users { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.apv-users > :last-child { flex: 1 1 140px; min-width: 140px; }
+.apv-chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 8px; border-radius: 10px; background: var(--primary-soft, rgba(0, 0, 0, 0.06)); font-size: 12px; }
 .apv-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0 0; padding: 0; }
 .apv-step { display: inline-flex; align-items: center; gap: 6px; }
 .apv-no { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 11px; font-weight: 600; border: 1px solid var(--border-strong); color: var(--muted-strong); background: var(--panel); flex: none; }

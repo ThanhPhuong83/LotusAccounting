@@ -160,14 +160,13 @@ public static class CashRequestLoanEndpoints
                        (select count(*) from attachments f where f.cash_request_id = r.id)::int as file_count,
                        -- Duyệt nhiều cấp (101): lần duyệt đang chờ, cấp hiện tại, người duyệt, tôi có được duyệt cấp này không.
                        ap.id as approval_id, ap.current_level as approval_level, ap.levels as approval_levels, aps.name as approval_step,
-                       coalesce(apu.full_name, apr.name) as approval_approver,
+                       approval_approver_names(aps.user_id, aps.user_ids, aps.role_id) as approval_approver,
                        (ap.id is not null and ap.submitted_by is distinct from @userId
-                           and (aps.user_id = @userId or (aps.role_id is not null and aps.role_id = (select role_id from users where id = @userId)))) as approval_can_act
+                           and approval_actor_for(ap.id, ap.current_level, @userId, current_date) is not null) as approval_can_act
                 from cash_requests r left join partners p on p.id = r.partner_id left join users d on d.id = r.decided_by
                 left join users c on c.id = r.created_by left join vouchers v on v.id = r.voucher_id
                 left join approval_requests ap on ap.cash_request_id = r.id and ap.status = 'pending'
                 left join approval_request_steps aps on aps.request_id = ap.id and aps.level = ap.current_level
-                left join users apu on apu.id = aps.user_id left join roles apr on apr.id = aps.role_id
                 where r.company_id = @companyId and (@kind::text is null or r.kind = @kind) and (@status::text is null or r.status = @status)
                   and r.request_date between coalesce(@from::date, date '1900-01-01') and coalesce(@to::date, date '2999-12-31')
                 order by r.request_date desc, r.request_no desc

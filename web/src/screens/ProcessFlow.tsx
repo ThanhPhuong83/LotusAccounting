@@ -21,7 +21,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Tiền và công nợ', hint: 'Thu khách hàng, trả nhà cung cấp', nodes: ['cash/flow', 'ar/flow', 'ap/flow'] },
       { title: 'Cuối kỳ', hint: 'Khấu hao, giá thành, thuế, khoá sổ', nodes: ['assets/flow', 'costing/flow', 'tax/flow', 'gl/flow'] },
     ],
-    reports: ['gl/fs-b01', 'gl/fs-b02', 'gl/fs-b03', 'gl/trial-balance', 'overview/todo', 'overview/approvals'],
+    reports: ['gl/fs-b01', 'gl/fs-b02', 'gl/fs-b03', 'gl/trial-balance', 'overview/todo', 'overview/approvals', 'overview/approval-delegations'],
     catalogs: ['sys/approval-rules'],
   },
   gl: {

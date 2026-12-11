@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Mở rộng phê duyệt: nhiều người một cấp, uỷ quyền, duyệt hàng loạt, tự ghi sổ
+- 104: `approval_steps.user_ids` / `approval_request_steps.user_ids` (một cấp được nhiều người — ai trong số đó duyệt cũng được; có thể kèm vai trò),
+  `approval_rules.auto_post` / `approval_requests.auto_post`, `approval_actions.on_behalf_of`, bảng `approval_delegations` (người uỷ quyền, người nhận,
+  từ ngày – đến ngày). Hàm `approval_actor_for(request, level, user, ngày)` (null = không được duyệt, 0 = tự duyệt, > 0 = duyệt thay người đó; người được
+  uỷ quyền không duyệt thay cho chính người gửi), `approval_approver_names`, `approval_step_matches`.
+- `ApprovalEndpoints`: quyền duyệt / danh sách "chờ tôi" / thư báo dùng `approval_actor_for`; ghi `on_behalf_of` + nhật ký "thay cho"; quy trình chứng từ
+  có "Tự ghi sổ khi duyệt xong" → duyệt cấp cuối thì ghi sổ ngay (lỗi ghi sổ không làm hỏng việc duyệt, trả `post_error`); `POST /approvals/batch`
+  (duyệt / từ chối nhiều mục, lỗi từng mục); `GET/POST/DELETE /approval-delegations` (người dùng tự uỷ quyền, quản trị uỷ quyền thay; chặn trùng khoảng,
+  quá 366 ngày, ngày đã qua). Đề nghị thu / chi dùng cùng hàm.
+- Web: form quy trình chọn nhiều người mỗi cấp (thẻ) + vai trò, ô Tự ghi sổ; màn Phê duyệt chứng từ có chọn nhiều + Duyệt / Từ chối N mục, cột Tự ghi sổ,
+  "bạn duyệt thay X"; màn mới Tổng quan › Uỷ quyền phê duyệt; thanh duyệt trên form hiện "(thay cho X)".
+- Chưa: đơn đặt hàng / báo giá chưa theo quy trình duyệt.
+- Kiểm thử: `dotnet test` 601/601; `npx tsc -b`; live `tests/live/t138.py` mới (run + ui) — đạt; `ui/erp-138-shot.js` — đạt; hồi quy t134 (sửa kỳ vọng:
+  một cấp có cả người lẫn vai trò giờ hợp lệ), t025, t104.
+
 ## 2026-12-11 — Claude — Mã thống kê trên chứng từ mua / bán / kho + báo cáo dạng cây
 - 103: `trade_lines.stat_code_id`. `TradeLineInput.StatCodeId`, `TradeLine.StatCodeId`, `Posting.StatCodeId` — `BuildPostings` gắn mã của dòng cho mọi bút toán
   sinh từ dòng (doanh thu, thuế, giá vốn, kho, công nợ, chi phí mua phân bổ), gộp bút toán theo cả mã; `TradeService` lưu / đọc lại mã (tính lại giá xuất giữ mã),

@@ -16,6 +16,8 @@
   mà chưa duyệt sẽ làm hỏng commit). Lỗi SQLSTATE `ER001` → 400.
 - Lần gửi chụp lại các cấp (`approval_request_steps`); sửa / xoá quy trình không đổi lần đang chờ. Người gửi không tự duyệt.
 - Đề nghị thu / chi: có quy trình khớp → đi qua `ApprovalEndpoints.SubmitAsync / DecideAsync / RecallAsync` (đồng bộ `cash_requests.status`); không → một cấp như cũ.
+- (104) Ai được duyệt cấp nào: luôn hỏi hàm SQL `approval_actor_for(request, level, user, ngày)` (người / nhiều người / vai trò của cấp + uỷ quyền còn hiệu
+  lực) — không tự join `user_id` / `role_id`. Tên người duyệt hiển thị: `approval_approver_names`. Tự ghi sổ chạy SAU commit việc duyệt.
 
 ## Sơ đồ quy trình (11/12/2026)
 - `web/src/screens/ProcessFlow.tsx` → `FLOWS[phân hệ]` khai các bước bằng MÃ MÀN registry; thêm / đổi mã màn nhớ sửa sơ đồ (mã mất bị bỏ qua + cảnh báo

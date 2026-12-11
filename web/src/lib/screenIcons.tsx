@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   Activity, Archive, ListChecks, FileCode2, BadgePercent, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
-  Calculator, CircleDollarSign, ClipboardCheck, ClipboardList, Coins, Factory, FileChartColumn, FileCheck2, FileClock, FileInput, FileOutput,
+  UserCheck, Calculator, CircleDollarSign, ClipboardCheck, ClipboardList, Coins, Factory, FileChartColumn, FileCheck2, FileClock, FileInput, FileOutput,
   FileSpreadsheet, FileText, FolderKanban, Gauge, HandCoins, Handshake, HardHat, IdCard, KeyRound, Landmark, LayoutDashboard, Layers, Link2,
   ArrowDown01, ListOrdered, ListTree, CalendarDays, Printer, BookCheck, Lock, Mail, Package, PackageMinus, PackageOpen, PackagePlus, Percent, PieChart, Receipt, ReceiptText, Repeat, Scale,
   ScrollText, Settings2, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, Table2, Tags, Target, TrendingUp, Truck, Undo2, Upload,
@@ -15,6 +15,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   overview: (s) => <LayoutDashboard size={s} />,
   'overview/flow': (s) => <Route size={s} />,
   'overview/approvals': (s) => <FileCheck2 size={s} />,
+  'overview/approval-delegations': (s) => <UserCheck size={s} />,
   'sys/approval-rules': (s) => <ListChecks size={s} />,
   'gl/journal-vouchers': (s) => <FileText size={s} />,
   'gl/general-journal': (s) => <BookOpen size={s} />,

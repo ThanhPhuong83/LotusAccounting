@@ -2,6 +2,7 @@ using System.Data;
 using System.Globalization;
 using Dapper;
 using Npgsql;
+using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
@@ -13,15 +14,22 @@ namespace ScarletSails.Erp.Api.Features;
 /// </summary>
 public static class ApprovalEndpoints
 {
-    public sealed record StepInput(string Name, int? UserId, int? RoleId);
-    public sealed record RuleInput(int? Id, string Name, string DocKind, List<string> DocTypes, decimal MinAmount, bool IsActive, string? Note, List<StepInput> Steps);
+    /// <param name="UserIds">Nhiều người duyệt cùng cấp (một trong các người duyệt là xong cấp) — dùng thay / cùng <paramref name="UserId"/>.</param>
+    public sealed record StepInput(string Name, int? UserId, int? RoleId, List<int>? UserIds = null);
+    public sealed record RuleInput(int? Id, string Name, string DocKind, List<string> DocTypes, decimal MinAmount, bool IsActive, string? Note, List<StepInput> Steps,
+        bool AutoPost = false);
     public sealed record SubmitInput(long? VoucherId, int? CashRequestId, string? Note);
     public sealed record DecisionInput(string? Note);
+    public sealed record BatchInput(List<long> Ids, bool Approve, string? Note);
+    public sealed record DelegationInput(int? UserId, int DelegateId, DateTime FromDate, DateTime ToDate, string? Note);
+
+    /// <summary>Kết quả một lần duyệt / từ chối: xong cả quy trình (Final) và chứng từ cần tự ghi sổ.</summary>
+    internal sealed record Decision(bool Final, bool Approved, long? VoucherId, bool AutoPost, string? DocNo);
 
     internal sealed record Doc(string Kind, long Id, string Type, string No, decimal Amount, string Status);
     private sealed record Req(long Id, long? VoucherId, int? CashRequestId, string DocType, string? DocNo, decimal Amount, int Levels, int CurrentLevel,
-        string Status, int? SubmittedBy, string RuleName);
-    private sealed record Step(int Level, string Name, int? UserId, int? RoleId);
+        string Status, int? SubmittedBy, string RuleName, bool AutoPost = false);
+    private sealed record Step(int Level, string Name);
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -32,20 +40,22 @@ public static class ApprovalEndpoints
         {
             await using var conn = await db.OpenAsync();
             var rules = (await conn.QueryAsync("""
-                select r.id, r.name, r.doc_kind, r.doc_types, r.min_amount, r.is_active, r.note,
+                select r.id, r.name, r.doc_kind, r.doc_types, r.min_amount, r.is_active, r.note, r.auto_post,
                        (select count(*) from approval_requests a where a.rule_id = r.id and a.status = 'pending')::int as pending
                 from approval_rules r where r.company_id = @companyId order by r.doc_kind, r.min_amount, r.name
                 """, new { companyId = ctx.CompanyId() })).ToList();
             var steps = (await conn.QueryAsync("""
-                select s.rule_id, s.level, s.name, s.user_id, u.full_name as user_name, s.role_id, ro.name as role_name
+                select s.rule_id, s.level, s.name, s.user_id, s.role_id, ro.name as role_name,
+                       case when s.user_id is not null then array[s.user_id] || s.user_ids else s.user_ids end as user_ids,
+                       approval_approver_names(s.user_id, s.user_ids, s.role_id) as approver
                 from approval_steps s join approval_rules r on r.id = s.rule_id
-                left join users u on u.id = s.user_id left join roles ro on ro.id = s.role_id
+                left join roles ro on ro.id = s.role_id
                 where r.company_id = @companyId order by s.rule_id, s.level
                 """, new { companyId = ctx.CompanyId() })).ToList();
             return Results.Ok(rules.Select(r => new
             {
-                r.id, r.name, r.doc_kind, r.doc_types, r.min_amount, r.is_active, r.note, r.pending,
-                steps = steps.Where(s => s.rule_id == r.id).Select(s => new { s.level, s.name, s.user_id, s.user_name, s.role_id, s.role_name }),
+                r.id, r.name, r.doc_kind, r.doc_types, r.min_amount, r.is_active, r.note, r.auto_post, r.pending,
+                steps = steps.Where(s => s.rule_id == r.id).Select(s => new { s.level, s.name, s.user_ids, s.role_id, s.role_name, s.approver }),
             }));
         }).RequirePerm(Perm.VoucherView);
 
@@ -66,11 +76,12 @@ public static class ApprovalEndpoints
             {
                 var s = steps[k];
                 if (string.IsNullOrWhiteSpace(s.Name)) throw new ErpException($"Cấp {k + 1}: nhập tên cấp duyệt.");
-                if ((s.UserId is null) == (s.RoleId is null)) throw new ErpException($"Cấp {k + 1}: chọn MỘT người duyệt hoặc MỘT vai trò.");
+                if (s.UserId is null && s.RoleId is null && (s.UserIds ?? []).Count == 0) throw new ErpException($"Cấp {k + 1}: chọn người duyệt hoặc vai trò.");
+                if (StepUsers(s).Count > 20) throw new ErpException($"Cấp {k + 1}: tối đa 20 người duyệt.");
             }
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            var userIds = steps.Select(s => s.UserId).OfType<int>().Distinct().ToArray();
+            var userIds = steps.SelectMany(StepUsers).Distinct().ToArray();
             if (userIds.Length > 0 && await conn.ExecuteScalarAsync<int>("""
                     select count(*) from users u where u.id = any(@userIds) and u.is_active
                       and (u.is_admin or exists(select 1 from user_companies uc where uc.user_id = u.id and uc.company_id = @companyId))
@@ -80,11 +91,12 @@ public static class ApprovalEndpoints
             if (roleIds.Length > 0 && await conn.ExecuteScalarAsync<int>("select count(*) from roles where id = any(@roleIds)", new { roleIds }, tx) != roleIds.Length)
                 throw new ErpException("Có vai trò không tồn tại.");
             int id;
-            var args = new { companyId, name, kind = i.DocKind, types, min = i.MinAmount, i.IsActive, note = Cut(i.Note, 1000), i.Id };
+            var args = new { companyId, name, kind = i.DocKind, types, min = i.MinAmount, i.IsActive, note = Cut(i.Note, 1000), i.Id, i.AutoPost };
             if (i.Id is int existing)
             {
                 var n = await conn.ExecuteAsync("""
-                    update approval_rules set name = @name, doc_kind = @kind, doc_types = @types, min_amount = @min, is_active = @IsActive, note = @note
+                    update approval_rules set name = @name, doc_kind = @kind, doc_types = @types, min_amount = @min, is_active = @IsActive, note = @note,
+                        auto_post = @AutoPost
                     where id = @Id and company_id = @companyId
                     """, args, tx);
                 if (n == 0) throw new ErpException("Không tìm thấy quy trình.", 404);
@@ -93,12 +105,17 @@ public static class ApprovalEndpoints
             }
             else
                 id = await conn.ExecuteScalarAsync<int>("""
-                    insert into approval_rules(company_id, name, doc_kind, doc_types, min_amount, is_active, note)
-                    values (@companyId, @name, @kind, @types, @min, @IsActive, @note) returning id
+                    insert into approval_rules(company_id, name, doc_kind, doc_types, min_amount, is_active, note, auto_post)
+                    values (@companyId, @name, @kind, @types, @min, @IsActive, @note, @AutoPost) returning id
                     """, args, tx);
             for (var k = 0; k < steps.Count; k++)
-                await conn.ExecuteAsync("insert into approval_steps(rule_id, level, name, user_id, role_id) values (@id, @level, @name, @UserId, @RoleId)",
-                    new { id, level = k + 1, name = Cut(steps[k].Name, 100), steps[k].UserId, steps[k].RoleId }, tx);
+            {
+                // Một người: user_id (như trước); nhiều người: user_ids.
+                var users = StepUsers(steps[k]);
+                await conn.ExecuteAsync("insert into approval_steps(rule_id, level, name, user_id, role_id, user_ids) values (@id, @level, @name, @one, @RoleId, @many)",
+                    new { id, level = k + 1, name = Cut(steps[k].Name, 100), one = users.Count == 1 ? users[0] : (int?)null, steps[k].RoleId,
+                          many = users.Count > 1 ? users.ToArray() : [] }, tx);
+            }
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), i.Id is null ? "create" : "update", "approval_rules", id,
                 $"{name}: {i.DocKind} {string.Join(",", types)} ≥ {i.MinAmount:0}, {steps.Count} cấp");
             await tx.CommitAsync();
@@ -122,7 +139,6 @@ public static class ApprovalEndpoints
             var userId = ctx.UserId();
             await using var conn = await db.OpenAsync();
             var rows = await conn.QueryAsync($"""
-                with me as (select id, role_id from users where id = @userId)
                 select a.id, a.voucher_id, a.cash_request_id, case when a.voucher_id is not null then 'voucher' else 'cash_request' end as doc_kind,
                        a.doc_type, a.doc_no, a.amount, a.rule_name, a.levels, a.current_level, a.status, a.submitted_at, a.decided_at, a.submit_note,
                        su.full_name as submitted_by_name,
@@ -131,13 +147,13 @@ public static class ApprovalEndpoints
                        coalesce(v.description, cr.reason) as description,
                        coalesce(v.total_amount_vnd, cr.amount) as current_amount,
                        v.status as voucher_status, cr.status as request_status,
-                       s.name as step_name, coalesce(u.full_name, ro.name) as approver,
+                       s.name as step_name, approval_approver_names(s.user_id, s.user_ids, s.role_id) as approver, a.auto_post,
                        (a.status = 'pending' and a.submitted_by is distinct from @userId
-                            and (s.user_id = @userId or (s.role_id is not null and s.role_id = (select role_id from me)))) as can_act,
+                            and approval_actor_for(a.id, a.current_level, @userId, current_date) is not null) as can_act,
+                       (select du.full_name from users du where a.status = 'pending' and du.id = nullif(approval_actor_for(a.id, a.current_level, @userId, current_date), 0)) as acting_for,
                        (select x.note from approval_actions x where x.request_id = a.id and x.action = 'reject' order by x.id desc limit 1) as reject_note
                 from approval_requests a
                 join approval_request_steps s on s.request_id = a.id and s.level = a.current_level
-                left join users u on u.id = s.user_id left join roles ro on ro.id = s.role_id
                 left join users su on su.id = a.submitted_by
                 left join vouchers v on v.id = a.voucher_id
                 left join cash_requests cr on cr.id = a.cash_request_id left join partners p on p.id = cr.partner_id
@@ -145,7 +161,7 @@ public static class ApprovalEndpoints
                   and (@status::text is null or a.status = @status)
                   {scope switch
                   {
-                      "mine" => "and a.status = 'pending' and a.submitted_by is distinct from @userId and (s.user_id = @userId or (s.role_id is not null and s.role_id = (select role_id from me)))",
+                      "mine" => "and a.status = 'pending' and a.submitted_by is distinct from @userId and approval_actor_for(a.id, a.current_level, @userId, current_date) is not null",
                       "sent" => "and a.submitted_by = @userId",
                       _ => "",
                   }}
@@ -163,11 +179,11 @@ public static class ApprovalEndpoints
             await using var conn = await db.OpenAsync();
             var d = await LoadDocAsync(conn, null, companyId, voucherId, cashRequestId);
             var ruleId = await RuleForAsync(conn, null, companyId, d);
-            var rule = ruleId is int rid ? await conn.QuerySingleAsync<(string Name, decimal Min)>(
-                "select name as \"Name\", min_amount as \"Min\" from approval_rules where id = @rid", new { rid }) : default;
+            var rule = ruleId is int rid ? await conn.QuerySingleAsync<(string Name, decimal Min, bool AutoPost)>(
+                "select name as \"Name\", min_amount as \"Min\", auto_post as \"AutoPost\" from approval_rules where id = @rid", new { rid }) : default;
             var ruleSteps = ruleId is int rid2 ? (await conn.QueryAsync("""
-                select s.level, s.name, coalesce(u.full_name, ro.name) as approver from approval_steps s
-                left join users u on u.id = s.user_id left join roles ro on ro.id = s.role_id where s.rule_id = @rid2 order by s.level
+                select s.level, s.name, approval_approver_names(s.user_id, s.user_ids, s.role_id) as approver from approval_steps s
+                where s.rule_id = @rid2 order by s.level
                 """, new { rid2 })).ToList() : [];
             var req = await LatestAsync(conn, null, d);
             object? request = null;
@@ -175,18 +191,19 @@ public static class ApprovalEndpoints
             if (req is not null)
             {
                 var steps = (await conn.QueryAsync("""
-                    select s.level, s.name, coalesce(u.full_name, ro.name) as approver,
-                           (select json_build_object('action', x.action, 'by', xu.full_name, 'at', x.at, 'note', x.note) from approval_actions x
-                              left join users xu on xu.id = x.user_id
+                    select s.level, s.name, approval_approver_names(s.user_id, s.user_ids, s.role_id) as approver,
+                           (select json_build_object('action', x.action, 'by', xu.full_name, 'at', x.at, 'note', x.note, 'on_behalf_of', bu.full_name) from approval_actions x
+                              left join users xu on xu.id = x.user_id left join users bu on bu.id = x.on_behalf_of
                               where x.request_id = s.request_id and x.level = s.level and x.action in ('approve', 'reject') order by x.id desc limit 1)::text as decision
-                    from approval_request_steps s left join users u on u.id = s.user_id left join roles ro on ro.id = s.role_id
+                    from approval_request_steps s
                     where s.request_id = @id order by s.level
                     """, new { req.Id })).ToList();
                 var actions = await conn.QueryAsync("""
-                    select x.action, x.level, x.note, x.at, u.full_name as by from approval_actions x left join users u on u.id = x.user_id
+                    select x.action, x.level, x.note, x.at, u.full_name as by, bu.full_name as on_behalf_of from approval_actions x
+                    left join users u on u.id = x.user_id left join users bu on bu.id = x.on_behalf_of
                     where x.request_id = @id order by x.id
                     """, new { req.Id });
-                canAct = req.Status == "pending" && req.SubmittedBy != userId && await CanActAsync(conn, null, req.Id, req.CurrentLevel, userId);
+                canAct = req.Status == "pending" && req.SubmittedBy != userId && await ActorAsync(conn, null, req.Id, req.CurrentLevel, userId) is not null;
                 request = new
                 {
                     id = req.Id, req.Status, rule_name = req.RuleName, req.Levels, current_level = req.CurrentLevel, amount = req.Amount,
@@ -198,7 +215,7 @@ public static class ApprovalEndpoints
             return Results.Ok(new
             {
                 doc = new { kind = d.Kind, id = d.Id, type = d.Type, no = d.No, amount = d.Amount, status = d.Status },
-                rule = ruleId is null ? null : new { id = ruleId, name = rule.Name, min_amount = rule.Min, steps = ruleSteps },
+                rule = ruleId is null ? null : new { id = ruleId, name = rule.Name, min_amount = rule.Min, auto_post = rule.AutoPost, steps = ruleSteps },
                 request,
                 approved = approvedOk,
                 can_submit = ruleId is not null && !hasPending && !approvedOk && SubmittableStatus(d) && ctx.User.HasPerm(Perm.VoucherEdit),
@@ -222,10 +239,96 @@ public static class ApprovalEndpoints
             return Results.Ok(new { id = reqId });
         }).RequirePerm(Perm.VoucherEdit);
 
-        g.MapPost("/approvals/{id:long}/approve", (HttpContext ctx, Db db, ILoggerFactory logs, long id, DecisionInput d)
-            => Decide(ctx, db, logs, id, true, d.Note)).RequirePerm(Perm.VoucherView);
-        g.MapPost("/approvals/{id:long}/reject", (HttpContext ctx, Db db, ILoggerFactory logs, long id, DecisionInput d)
-            => Decide(ctx, db, logs, id, false, d.Note)).RequirePerm(Perm.VoucherView);
+        g.MapPost("/approvals/{id:long}/approve", async (HttpContext ctx, Db db, VoucherService vs, TradeService ts, ILoggerFactory logs, long id, DecisionInput d)
+            => Results.Ok(await Decide(ctx, db, vs, ts, logs, id, true, d.Note))).RequirePerm(Perm.VoucherView);
+        g.MapPost("/approvals/{id:long}/reject", async (HttpContext ctx, Db db, VoucherService vs, TradeService ts, ILoggerFactory logs, long id, DecisionInput d)
+            => Results.Ok(await Decide(ctx, db, vs, ts, logs, id, false, d.Note))).RequirePerm(Perm.VoucherView);
+
+        // Duyệt / từ chối hàng loạt: từng lần duyệt một giao dịch — lỗi lần nào ghi lý do, lần khác vẫn làm tiếp.
+        g.MapPost("/approvals/batch", async (HttpContext ctx, Db db, VoucherService vs, TradeService ts, ILoggerFactory logs, BatchInput i) =>
+        {
+            var ids = (i.Ids ?? []).Distinct().ToList();
+            if (ids.Count is 0 or > 500) throw new ErpException("Chọn từ 1 đến 500 lần gửi duyệt.");
+            if (!i.Approve && Cut(i.Note, 500) is null) throw new ErpException("Ghi lý do từ chối.");
+            var results = new List<object>();
+            foreach (var id in ids)
+            {
+                try
+                {
+                    var r = await Decide(ctx, db, vs, ts, logs, id, i.Approve, i.Note);
+                    results.Add(new { id, ok = true, error = (string?)null, r.posted, r.post_error, r.final });
+                }
+                catch (ErpException e) { results.Add(new { id, ok = false, error = (string?)e.Message, posted = false, post_error = (string?)null, final = false }); }
+            }
+            return Results.Ok(results);
+        }).RequirePerm(Perm.VoucherView);
+
+        // ---------- Uỷ quyền duyệt khi vắng ----------
+        g.MapGet("/approval-delegations", async (HttpContext ctx, Db db) =>
+        {
+            var userId = ctx.UserId();
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select d.id, d.user_id, u.full_name as user_name, d.delegate_id, g.full_name as delegate_name, d.from_date::timestamp as from_date,
+                       d.to_date::timestamp as to_date, d.note, cu.full_name as created_by_name, d.created_at,
+                       (current_date between d.from_date and d.to_date) as active, (d.to_date < current_date) as expired
+                from approval_delegations d join users u on u.id = d.user_id join users g on g.id = d.delegate_id left join users cu on cu.id = d.created_by
+                where d.company_id = @companyId and (@admin or d.user_id = @userId or d.delegate_id = @userId)
+                order by d.to_date < current_date, d.from_date desc, d.id desc
+                """, new { companyId = ctx.CompanyId(), userId, admin = ctx.User.HasPerm(Perm.SysAdmin) }));
+        }).RequirePerm(Perm.VoucherView);
+
+        // Người dùng vào được đơn vị (chọn người được uỷ quyền — không cần quyền quản trị như danh sách người dùng).
+        g.MapGet("/approval-delegations/users", async (HttpContext ctx, Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select u.id, u.full_name, u.username from users u
+                where u.is_active and (u.is_admin or exists(select 1 from user_companies uc where uc.user_id = u.id and uc.company_id = @companyId))
+                order by u.full_name
+                """, new { companyId = ctx.CompanyId() }));
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapPost("/approval-delegations", async (HttpContext ctx, Db db, DelegationInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            var me = ctx.UserId();
+            var owner = i.UserId ?? me;
+            if (owner != me && !ctx.User.HasPerm(Perm.SysAdmin)) throw new ErpException("Chỉ quản trị lập uỷ quyền thay cho người khác.", 403);
+            if (owner == i.DelegateId) throw new ErpException("Không tự uỷ quyền cho chính mình.");
+            if (i.ToDate.Date < i.FromDate.Date) throw new ErpException("Ngày kết thúc phải sau ngày bắt đầu.");
+            if ((i.ToDate.Date - i.FromDate.Date).TotalDays > 366) throw new ErpException("Uỷ quyền tối đa một năm.");
+            if (i.ToDate.Date < DateTime.Today) throw new ErpException("Khoảng uỷ quyền đã qua.");
+            await using var conn = await db.OpenAsync();
+            var ok = await conn.ExecuteScalarAsync<int>("""
+                select count(*) from users u where u.id = any(@ids) and u.is_active
+                  and (u.is_admin or exists(select 1 from user_companies uc where uc.user_id = u.id and uc.company_id = @companyId))
+                """, new { ids = new[] { owner, i.DelegateId }, companyId });
+            if (ok != 2) throw new ErpException("Người uỷ quyền / người được uỷ quyền đã ngừng dùng hoặc không được vào đơn vị này.");
+            if (await conn.ExecuteScalarAsync<bool>("""
+                    select exists(select 1 from approval_delegations where company_id = @companyId and user_id = @owner and delegate_id = @DelegateId
+                                  and from_date <= @to and to_date >= @from)
+                    """, new { companyId, owner, i.DelegateId, from = i.FromDate.Date, to = i.ToDate.Date }))
+                throw new ErpException("Đã có uỷ quyền cho người này trùng khoảng ngày.");
+            var id = await conn.ExecuteScalarAsync<int>("""
+                insert into approval_delegations(company_id, user_id, delegate_id, from_date, to_date, note, created_by)
+                values (@companyId, @owner, @DelegateId, @from, @to, @note, @me) returning id
+                """, new { companyId, owner, i.DelegateId, from = i.FromDate.Date, to = i.ToDate.Date, note = Cut(i.Note, 500), me });
+            await Audit.WriteAsync(conn, null, companyId, me, "create", "approval_delegation", id,
+                $"{owner} → {i.DelegateId} {i.FromDate:dd'/'MM'/'yyyy}–{i.ToDate:dd'/'MM'/'yyyy}");
+            return Results.Ok(new { id });
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapDelete("/approval-delegations/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var owner = await conn.ExecuteScalarAsync<int?>("select user_id from approval_delegations where id = @id and company_id = @companyId",
+                new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy uỷ quyền.", 404);
+            if (owner != ctx.UserId() && !ctx.User.HasPerm(Perm.SysAdmin)) throw new ErpException("Chỉ người uỷ quyền (hoặc quản trị) huỷ được.", 403);
+            await conn.ExecuteAsync("delete from approval_delegations where id = @id", new { id });
+            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "delete", "approval_delegation", id);
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherView);
 
         g.MapPost("/approvals/{id:long}/recall", async (HttpContext ctx, Db db, long id) =>
         {
@@ -237,22 +340,44 @@ public static class ApprovalEndpoints
         }).RequirePerm(Perm.VoucherEdit);
     }
 
-    private static async Task<IResult> Decide(HttpContext ctx, Db db, ILoggerFactory logs, long id, bool approve, string? note)
+    private sealed record DecideResult(bool final, bool posted, string? post_error);
+
+    /// <summary>Duyệt / từ chối rồi (duyệt xong cấp cuối + quy trình tự ghi sổ + chứng từ còn nháp) ghi sổ chứng từ — lỗi ghi sổ không huỷ lần duyệt.</summary>
+    private static async Task<DecideResult> Decide(HttpContext ctx, Db db, VoucherService vs, TradeService ts, ILoggerFactory logs, long id, bool approve, string? note)
     {
         var companyId = ctx.CompanyId();
+        var userId = ctx.UserId();
+        Decision r;
         await using (var conn = await db.OpenAsync())
         {
             await using var tx = await conn.BeginTransactionAsync();
-            await DecideAsync(conn, tx, companyId, ctx.UserId(), id, approve, note);
+            r = await DecideAsync(conn, tx, companyId, userId, id, approve, note);
             await tx.CommitAsync();
         }
         await NotifyAsync(db, companyId, id, logs.CreateLogger("Approval"));
-        return Results.Ok();
+        if (!(r.Final && r.Approved && r.AutoPost && r.VoucherId is long vid)) return new(r.Final, false, null);
+        string? type;
+        await using (var conn = await db.OpenAsync())
+            type = await conn.ExecuteScalarAsync<string?>("select voucher_type from vouchers where id = @vid and status = 'draft'", new { vid });
+        if (type is null) return new(true, false, null);
+        try
+        {
+            if (TradeTypes.IsTrade(type)) await ts.SetPostedAsync(companyId, userId, vid, true);
+            else await vs.SetPostedAsync(companyId, userId, vid, true);
+            return new(true, true, null);
+        }
+        catch (ErpException e)
+        {
+            logs.CreateLogger("Approval").LogWarning("Tự ghi sổ {No} sau khi duyệt lỗi: {Msg}", r.DocNo, e.Message);
+            return new(true, false, $"Đã duyệt nhưng chưa ghi sổ được {r.DocNo}: {e.Message}");
+        }
     }
 
     // ------------------------------------------------------------------ nghiệp vụ (dùng chung với đề nghị thu / chi)
 
     private static bool VoucherTypeOk(string t) => t.Length is > 0 and <= 4 && t.All(char.IsAsciiLetterOrDigit);
+
+    private static List<int> StepUsers(StepInput s) => (s.UserIds ?? []).Concat(s.UserId is int u ? [u] : []).Distinct().ToList();
 
     private static bool SubmittableStatus(Doc d) => d.Kind == "voucher" ? d.Status == "draft" : d.Status is "draft" or "rejected";
 
@@ -278,7 +403,8 @@ public static class ApprovalEndpoints
     private static Task<Req?> LatestAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Doc d, bool forUpdate = false)
         => conn.QuerySingleOrDefaultAsync<Req>($"""
             select id as "Id", voucher_id as "VoucherId", cash_request_id as "CashRequestId", doc_type as "DocType", doc_no as "DocNo", amount as "Amount",
-                   levels as "Levels", current_level as "CurrentLevel", status as "Status", submitted_by as "SubmittedBy", rule_name as "RuleName"
+                   levels as "Levels", current_level as "CurrentLevel", status as "Status", submitted_by as "SubmittedBy", rule_name as "RuleName",
+                   auto_post as "AutoPost"
             from approval_requests where {(d.Kind == "voucher" ? "voucher_id" : "cash_request_id")} = @Id
             order by id desc limit 1{(forUpdate ? " for update" : "")}
             """, new { d.Id }, tx);
@@ -302,12 +428,15 @@ public static class ApprovalEndpoints
         var ruleName = await conn.ExecuteScalarAsync<string>("select name from approval_rules where id = @ruleId", new { ruleId }, tx);
         var levels = await conn.ExecuteScalarAsync<int>("select count(*) from approval_steps where rule_id = @ruleId", new { ruleId }, tx);
         var id = await conn.ExecuteScalarAsync<long>("""
-            insert into approval_requests(company_id, voucher_id, cash_request_id, doc_type, doc_no, amount, rule_id, rule_name, levels, status, submitted_by, submit_note)
-            values (@companyId, @vid, @cid, @Type, @No, @Amount, @ruleId, @ruleName, @levels, 'pending', @userId, @note) returning id
+            insert into approval_requests(company_id, voucher_id, cash_request_id, doc_type, doc_no, amount, rule_id, rule_name, levels, status, submitted_by, submit_note,
+                auto_post)
+            values (@companyId, @vid, @cid, @Type, @No, @Amount, @ruleId, @ruleName, @levels, 'pending', @userId, @note,
+                (select auto_post from approval_rules where id = @ruleId) and @vid::bigint is not null) returning id
             """, new { companyId, vid = d.Kind == "voucher" ? d.Id : (long?)null, cid = d.Kind == "cash_request" ? (int?)d.Id : null, d.Type, d.No, d.Amount,
                 ruleId, ruleName, levels, userId, note = Cut(note, 500) }, tx);
         await conn.ExecuteAsync("""
-            insert into approval_request_steps(request_id, level, name, user_id, role_id) select @id, level, name, user_id, role_id from approval_steps where rule_id = @ruleId
+            insert into approval_request_steps(request_id, level, name, user_id, role_id, user_ids)
+            select @id, level, name, user_id, role_id, user_ids from approval_steps where rule_id = @ruleId
             """, new { id, ruleId }, tx);
         await conn.ExecuteAsync("insert into approval_actions(request_id, level, user_id, action, note) values (@id, null, @userId, 'submit', @note)",
             new { id, userId, note = Cut(note, 500) }, tx);
@@ -318,26 +447,26 @@ public static class ApprovalEndpoints
         return id;
     }
 
-    private static async Task<bool> CanActAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, long requestId, int level, int userId)
-        => await conn.ExecuteScalarAsync<bool>("""
-            select exists(select 1 from approval_request_steps s where s.request_id = @requestId and s.level = @level
-                and (s.user_id = @userId or (s.role_id is not null and s.role_id = (select role_id from users where id = @userId))))
-            """, new { requestId, level, userId }, tx);
+    /// <summary>null = không được duyệt cấp này; 0 = duyệt trực tiếp; &gt; 0 = duyệt thay (uỷ quyền) cho người dùng id đó.</summary>
+    private static Task<int?> ActorAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, long requestId, int level, int userId)
+        => conn.ExecuteScalarAsync<int?>("select approval_actor_for(@requestId, @level, @userId, current_date)", new { requestId, level, userId }, tx);
 
-    internal static async Task DecideAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long requestId, bool approve, string? note)
+    internal static async Task<Decision> DecideAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long requestId, bool approve, string? note)
     {
         var r = await conn.QuerySingleOrDefaultAsync<Req>("""
             select id as "Id", voucher_id as "VoucherId", cash_request_id as "CashRequestId", doc_type as "DocType", doc_no as "DocNo", amount as "Amount",
-                   levels as "Levels", current_level as "CurrentLevel", status as "Status", submitted_by as "SubmittedBy", rule_name as "RuleName"
+                   levels as "Levels", current_level as "CurrentLevel", status as "Status", submitted_by as "SubmittedBy", rule_name as "RuleName",
+                   auto_post as "AutoPost"
             from approval_requests where id = @requestId and company_id = @companyId for update
             """, new { requestId, companyId }, tx) ?? throw new ErpException("Không tìm thấy lần gửi duyệt.", 404);
         if (r.Status != "pending") throw new ErpException($"{r.DocNo} không còn chờ duyệt.");
         if (r.SubmittedBy == userId) throw new ErpException("Người gửi duyệt không tự duyệt / từ chối chứng từ của mình.", 403);
         var step = await conn.QuerySingleAsync<Step>("""
-            select level as "Level", name as "Name", user_id as "UserId", role_id as "RoleId" from approval_request_steps where request_id = @requestId and level = @CurrentLevel
+            select level as "Level", name as "Name" from approval_request_steps where request_id = @requestId and level = @CurrentLevel
             """, new { requestId, r.CurrentLevel }, tx);
-        if (!await CanActAsync(conn, tx, requestId, r.CurrentLevel, userId))
-            throw new ErpException($"Bạn không phải người duyệt cấp {r.CurrentLevel} ({step.Name}) của {r.DocNo}.", 403);
+        var actor = await ActorAsync(conn, tx, requestId, r.CurrentLevel, userId)
+            ?? throw new ErpException($"Bạn không phải người duyệt cấp {r.CurrentLevel} ({step.Name}) của {r.DocNo}.", 403);
+        int? onBehalf = actor > 0 ? actor : null;
         var cleanNote = Cut(note, 500);
         if (!approve && cleanNote is null) throw new ErpException("Ghi lý do từ chối.");
         if (approve)
@@ -349,8 +478,9 @@ public static class ApprovalEndpoints
             if (now is decimal cur && cur > r.Amount)
                 throw new ErpException($"{r.DocNo} đã sửa tăng số tiền sau khi gửi duyệt ({cur.ToString("N0", Vi)} > {r.Amount.ToString("N0", Vi)}) — người lập thu hồi rồi gửi duyệt lại.");
         }
-        await conn.ExecuteAsync("insert into approval_actions(request_id, level, user_id, action, note) values (@requestId, @CurrentLevel, @userId, @action, @cleanNote)",
-            new { requestId, r.CurrentLevel, userId, action = approve ? "approve" : "reject", cleanNote }, tx);
+        await conn.ExecuteAsync("""
+            insert into approval_actions(request_id, level, user_id, action, note, on_behalf_of) values (@requestId, @CurrentLevel, @userId, @action, @cleanNote, @onBehalf)
+            """, new { requestId, r.CurrentLevel, userId, action = approve ? "approve" : "reject", cleanNote, onBehalf }, tx);
         var final = !approve || r.CurrentLevel >= r.Levels;
         if (final)
             await conn.ExecuteAsync("update approval_requests set status = @st, decided_at = now() where id = @requestId",
@@ -363,7 +493,8 @@ public static class ApprovalEndpoints
                 where id = @crid and status = 'submitted'
                 """, new { crid, st = approve ? "approved" : "rejected", userId, cleanNote }, tx);
         await Audit.WriteAsync(conn, tx, companyId, userId, approve ? "approve" : "reject", "approval", requestId,
-            $"{r.DocNo} cấp {r.CurrentLevel}/{r.Levels}{(cleanNote is null ? "" : ": " + cleanNote)}");
+            $"{r.DocNo} cấp {r.CurrentLevel}/{r.Levels}{(onBehalf is null ? "" : $" (thay cho người dùng {onBehalf})")}{(cleanNote is null ? "" : ": " + cleanNote)}");
+        return new Decision(final, approve, r.VoucherId, r.AutoPost, r.DocNo);
     }
 
     internal static async Task RecallAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, bool isAdmin, long requestId, string cashStatus = "draft")
@@ -402,9 +533,9 @@ public static class ApprovalEndpoints
             if (x.Status == "pending")
             {
                 to = (await conn.QueryAsync<string>("""
-                    select distinct u.email from approval_request_steps s
-                    join users u on (u.id = s.user_id or (s.role_id is not null and u.role_id = s.role_id))
-                    where s.request_id = @requestId and s.level = @Level and u.is_active and coalesce(u.email, '') <> '' and u.id is distinct from @SubmittedBy
+                    select distinct u.email from users u
+                    where u.is_active and coalesce(u.email, '') <> '' and u.id is distinct from @SubmittedBy
+                      and approval_actor_for(@requestId, @Level, u.id, current_date) is not null
                       and (u.is_admin or exists(select 1 from user_companies uc where uc.user_id = u.id and uc.company_id = @companyId))
                     """, new { requestId, x.Level, x.SubmittedBy, companyId })).ToList();
                 subject = $"[ERP] {x.DocNo} chờ bạn duyệt (cấp {x.Level}/{x.Levels})";

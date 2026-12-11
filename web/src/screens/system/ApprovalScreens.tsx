@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, ExternalLink, Pencil, Plus, RefreshCw, Trash2, Undo2, X } from 'lucide-react';
+import { Check, CheckCheck, ExternalLink, Pencil, Plus, RefreshCw, Trash2, Undo2, UserCheck, X } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
-import { Combo, MoneyInput } from '../../components/inputs';
+import { Combo, DateInput, MoneyInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { askNote } from '../../components/ApprovalPanel';
 import { del, errorText, get, post } from '../../lib/api';
@@ -19,7 +19,10 @@ type Row = {
   status: 'pending' | 'approved' | 'rejected' | 'recalled'; submitted_at: string; decided_at: string | null; submit_note: string | null;
   submitted_by_name: string | null; doc_date: string | null; partner_name: string | null; description: string | null;
   voucher_status: string | null; request_status: string | null; step_name: string; approver: string | null; can_act: boolean; reject_note: string | null;
+  acting_for: string | null; auto_post: boolean;
 };
+type DecideResult = { final: boolean; posted: boolean; post_error: string | null };
+type BatchResult = DecideResult & { id: number; ok: boolean; error: string | null };
 const STATUS: Record<Row['status'], string> = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối', recalled: 'Đã thu hồi' };
 
 /** Tên loại chứng từ / đề nghị. */
@@ -42,12 +45,15 @@ export function ApprovalScreen() {
   const [rows, setRows] = useState<Row[]>([]);
   const [sel, setSel] = useState<Row | null>(null);
   const [loading, setLoading] = useState(false);
+  const [pick, setPick] = useState<Set<number>>(new Set());
+  const [busy, setBusy] = useState(false);
   const me = getSession()?.user;
   const load = async () => {
     setLoading(true);
     try {
       const r = await get<Row[]>('/approvals', { scope });
       setRows(r);
+      setPick(new Set());
       setSel((s) => (s ? r.find((x) => x.id === s.id) ?? r[0] ?? null : r[0] ?? null));
     } catch (e) {
       toast(errorText(e), 'error');
@@ -61,11 +67,31 @@ export function ApprovalScreen() {
     const note = askNote(!approve);
     if (note === null) return;
     try {
-      await post(`/approvals/${r.id}/${approve ? 'approve' : 'reject'}`, { note: note || null });
-      toast(approve ? (r.current_level < r.levels ? `Đã duyệt cấp ${r.current_level} — chuyển cấp ${r.current_level + 1}.` : 'Đã duyệt xong.') : 'Đã từ chối.');
+      const res = await post<DecideResult>(`/approvals/${r.id}/${approve ? 'approve' : 'reject'}`, { note: note || null });
+      if (res.post_error) toast(res.post_error, 'error');
+      else toast(approve ? (r.current_level < r.levels ? `Đã duyệt cấp ${r.current_level} — chuyển cấp ${r.current_level + 1}.` : res.posted ? 'Đã duyệt xong và ghi sổ chứng từ.' : 'Đã duyệt xong.') : 'Đã từ chối.');
       load();
     } catch (e) {
       toast(errorText(e), 'error');
+    }
+  }
+  async function decideMany(approve: boolean) {
+    const ids = rows.filter((r) => pick.has(r.id) && r.can_act).map((r) => r.id);
+    if (ids.length === 0) return;
+    const note = askNote(!approve);
+    if (note === null) return;
+    if (!(await confirmDialog(<>{approve ? 'Duyệt' : 'Từ chối'} <b>{ids.length}</b> lần gửi duyệt đã chọn?</>, { okText: approve ? 'Duyệt' : 'Từ chối', danger: !approve }))) return;
+    setBusy(true);
+    try {
+      const res = await post<BatchResult[]>('/approvals/batch', { ids, approve, note: note || null });
+      const ok = res.filter((x) => x.ok).length;
+      const bad = res.filter((x) => !x.ok || x.post_error);
+      toast(`${approve ? 'Đã duyệt' : 'Đã từ chối'} ${ok} / ${res.length}.` + (bad.length ? ' ' + bad.map((x) => x.error ?? x.post_error).join(' · ') : ''), bad.length ? 'error' : 'ok');
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
     }
   }
   async function recall(r: Row) {
@@ -80,6 +106,12 @@ export function ApprovalScreen() {
   }
 
   const columns = useMemo<Column<Row>[]>(() => [
+    ...(scope === 'mine' ? [{
+      key: 'pick', title: '', width: 36, align: 'center' as const, render: (r: Row) => (
+        <input type="checkbox" checked={pick.has(r.id)} disabled={!r.can_act || busy} onClick={(e) => e.stopPropagation()}
+          onChange={(e) => { const x = new Set(pick); if (e.target.checked) x.add(r.id); else x.delete(r.id); setPick(x); }} />
+      ),
+    }] : []),
     { key: 'doc_no', title: 'Số', width: 120, render: (r) => <span className="link">{r.doc_no}</span> },
     { key: 'doc_type', title: 'Loại', width: 150, value: (r) => docTypeTitle(r.doc_kind, r.doc_type) },
     { key: 'doc_date', title: 'Ngày', type: 'date', width: 95 },
@@ -93,13 +125,15 @@ export function ApprovalScreen() {
     { key: 'status', title: 'Trạng thái', width: 100, value: (r) => STATUS[r.status] },
     {
       key: 'step_name', title: 'Cấp đang chờ', width: 210,
-      value: (r) => (r.status === 'pending' ? `${r.current_level}/${r.levels} · ${r.step_name} (${r.approver})` : ''),
+      value: (r) => (r.status === 'pending' ? `${r.current_level}/${r.levels} · ${r.step_name} (${r.approver})${r.acting_for ? ` — bạn duyệt thay ${r.acting_for}` : ''}` : ''),
     },
     { key: 'rule_name', title: 'Quy trình', width: 170 },
     { key: 'submitted_by_name', title: 'Người gửi', width: 140 },
     { key: 'submitted_at', title: 'Gửi lúc', type: 'date', width: 95 },
     { key: 'reject_note', title: 'Lý do từ chối', width: 180 },
-  ], []);
+    { key: 'auto_post', title: 'Tự ghi sổ', width: 80, align: 'center', value: (r) => (r.auto_post ? '✓' : '') },
+  ], [scope, pick, busy]);
+  const pickable = rows.filter((r) => r.can_act);
 
   const canRecall = sel?.status === 'pending' && (sel.submitted_by_name === me?.full_name || me?.is_admin) && can('voucher.edit');
   return (
@@ -112,6 +146,14 @@ export function ApprovalScreen() {
         </div>
         <button className="btn btn-primary" disabled={!sel?.can_act} onClick={() => sel && decide(sel, true)}><Check size={14} /> Duyệt</button>
         <button className="btn" disabled={!sel?.can_act} onClick={() => sel && decide(sel, false)}><X size={14} /> Từ chối</button>
+        {scope === 'mine' && (
+          <>
+            <label className="fld-check" title="Chọn / bỏ chọn tất cả"><input type="checkbox" checked={pickable.length > 0 && pickable.every((r) => pick.has(r.id))}
+              onChange={(e) => setPick(e.target.checked ? new Set(pickable.map((r) => r.id)) : new Set())} /> Tất cả</label>
+            <button className="btn" disabled={busy || pick.size === 0} onClick={() => decideMany(true)}><CheckCheck size={14} /> Duyệt {pick.size} mục</button>
+            <button className="btn" disabled={busy || pick.size === 0} onClick={() => decideMany(false)}><X size={14} /> Từ chối {pick.size} mục</button>
+          </>
+        )}
         <button className="btn" disabled={!canRecall} onClick={() => sel && recall(sel)}><Undo2 size={14} /> Thu hồi</button>
         <button className="btn" disabled={!sel} onClick={() => sel && openApprovalDoc(sel)}><ExternalLink size={14} /> Mở chứng từ</button>
         <button className="btn" onClick={load}><RefreshCw size={14} /></button>
@@ -128,10 +170,11 @@ export function ApprovalScreen() {
 
 // ================================================================ Quy trình phê duyệt (khai báo)
 
-type Step = { name: string; user_id: number | null; role_id: number | null; user_name?: string | null; role_name?: string | null };
+/** Một cấp duyệt: các người dùng (một người duyệt là xong cấp) và / hoặc một vai trò. */
+type Step = { name: string; user_ids: number[]; role_id: number | null; approver?: string | null };
 type Rule = {
   id: number; name: string; doc_kind: 'voucher' | 'cash_request'; doc_types: string[]; min_amount: number; is_active: boolean; note: string | null;
-  pending: number; steps: (Step & { level: number })[];
+  auto_post: boolean; pending: number; steps: (Step & { level: number })[];
 };
 type Pick = { id: number; name: string };
 
@@ -171,7 +214,8 @@ export function ApprovalRuleScreen() {
       value: (r) => r.doc_types.map((t) => (r.doc_kind === 'voucher' ? t : REQ_TYPES.find((x) => x.code === t)?.title ?? t)).join(', '),
     },
     { key: 'min_amount', title: 'Số tiền từ', type: 'money', width: 120 },
-    { key: 'steps', title: 'Các cấp duyệt', width: 380, value: (r) => r.steps.map((s) => `${s.level}. ${s.name} (${s.user_name ?? 'vai trò ' + s.role_name})`).join(' → ') },
+    { key: 'steps', title: 'Các cấp duyệt', width: 380, value: (r) => r.steps.map((s) => `${s.level}. ${s.name} (${s.approver ?? ''})`).join(' → ') },
+    { key: 'auto_post', title: 'Tự ghi sổ', width: 80, align: 'center', value: (r) => (r.auto_post ? '✓' : '') },
     { key: 'is_active', title: 'Đang dùng', width: 85, align: 'center', value: (r) => (r.is_active ? '✓' : '') },
     { key: 'pending', title: 'Đang chờ', width: 80, type: 'number', decimals: 0 },
   ], []);
@@ -198,8 +242,10 @@ function RuleForm({ init, onClose, onSaved }: { init: Rule | null; onClose: () =
   const [f, setF] = useState({
     name: init?.name ?? '', doc_kind: init?.doc_kind ?? 'voucher' as Rule['doc_kind'], doc_types: init?.doc_types ?? ['PC', 'BN'],
     min_amount: init ? Number(init.min_amount) : 0 as number | null, is_active: init?.is_active ?? true, note: init?.note ?? '',
+    auto_post: init?.auto_post ?? false,
   });
-  const [steps, setSteps] = useState<Step[]>(init?.steps.map((s) => ({ name: s.name, user_id: s.user_id, role_id: s.role_id })) ?? [{ name: 'Kế toán trưởng', user_id: null, role_id: null }]);
+  const [steps, setSteps] = useState<Step[]>(init?.steps.map((s) => ({ name: s.name, user_ids: s.user_ids ?? [], role_id: s.role_id })) ?? [{ name: 'Kế toán trưởng', user_ids: [], role_id: null }]);
+  const setStep = (i: number, patch: Partial<Step>) => setSteps(steps.map((x, k) => (k === i ? { ...x, ...patch } : x)));
   const [users, setUsers] = useState<Pick[]>([]);
   const [roles, setRoles] = useState<Pick[]>([]);
   const [err, setErr] = useState('');
@@ -208,10 +254,9 @@ function RuleForm({ init, onClose, onSaved }: { init: Rule | null; onClose: () =
     get<{ id: number; name: string }[]>('/roles').then((r) => setRoles(r.map((x) => ({ id: x.id, name: x.name }))), () => {});
   }, []);
   const types = f.doc_kind === 'voucher' ? DOC_TYPES : REQ_TYPES;
-  const who = useMemo(() => [
-    ...users.map((u) => ({ value: 'u' + u.id, label: u.name, sub: 'Người dùng' })),
-    ...roles.map((r) => ({ value: 'r' + r.id, label: 'Vai trò: ' + r.name, sub: 'Mọi người có vai trò này' })),
-  ], [users, roles]);
+  const userOpts = useMemo(() => users.map((u) => ({ value: String(u.id), label: u.name })), [users]);
+  const roleOpts = useMemo(() => roles.map((r) => ({ value: String(r.id), label: r.name })), [roles]);
+  const userName = (id: number) => users.find((u) => u.id === id)?.name ?? `#${id}`;
 
   function setKind(k: Rule['doc_kind']) {
     setF({ ...f, doc_kind: k, doc_types: k === 'voucher' ? ['PC', 'BN'] : ['payment'] });
@@ -222,7 +267,8 @@ function RuleForm({ init, onClose, onSaved }: { init: Rule | null; onClose: () =
   async function save() {
     setErr('');
     try {
-      await post('/approval-rules', { id: init?.id ?? null, ...f, min_amount: f.min_amount ?? 0, note: f.note || null, steps });
+      await post('/approval-rules', { id: init?.id ?? null, ...f, min_amount: f.min_amount ?? 0, note: f.note || null,
+        steps: steps.map((s) => ({ name: s.name, user_ids: s.user_ids, role_id: s.role_id })) });
       toast('Đã lưu quy trình.');
       onSaved();
     } catch (e) {
@@ -242,6 +288,11 @@ function RuleForm({ init, onClose, onSaved }: { init: Rule | null; onClose: () =
         </label>
         <label className="fld"><span>Số tiền từ (VND)</span><MoneyInput value={f.min_amount} onChange={(v) => setF({ ...f, min_amount: v })} /></label>
         <label className="fld-check"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Đang dùng</label>
+        {f.doc_kind === 'voucher' && (
+          <label className="fld-check span2" title="Duyệt xong cấp cuối thì chứng từ (đang nháp) ghi sổ luôn — không phải mở lại chứng từ để ghi sổ">
+            <input type="checkbox" checked={f.auto_post} onChange={(e) => setF({ ...f, auto_post: e.target.checked })} /> Tự ghi sổ khi duyệt xong
+          </label>
+        )}
       </div>
       <div className="fld" style={{ marginTop: 8 }}>
         <span>Loại {f.doc_kind === 'voucher' ? 'chứng từ' : 'đề nghị'} cần duyệt</span>
@@ -252,29 +303,134 @@ function RuleForm({ init, onClose, onSaved }: { init: Rule | null; onClose: () =
         </div>
       </div>
       <div className="fld" style={{ marginTop: 8 }}>
-        <span>Các cấp duyệt (duyệt lần lượt từ cấp 1; người gửi không tự duyệt)</span>
+        <span>Các cấp duyệt (duyệt lần lượt từ cấp 1; một cấp có nhiều người / vai trò thì một người duyệt là xong cấp; người gửi không tự duyệt)</span>
         <table className="plain-table">
-          <thead><tr><th style={{ width: 40 }}>Cấp</th><th>Tên cấp</th><th>Người duyệt / vai trò</th><th style={{ width: 36 }} /></tr></thead>
+          <thead><tr><th style={{ width: 40 }}>Cấp</th><th style={{ width: 150 }}>Tên cấp</th><th>Người duyệt</th><th style={{ width: 170 }}>hoặc vai trò</th><th style={{ width: 36 }} /></tr></thead>
           <tbody>
             {steps.map((s, i) => (
               <tr key={i}>
                 <td className="center">{i + 1}</td>
-                <td><input className="inp" value={s.name} onChange={(e) => setSteps(steps.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)))} /></td>
+                <td><input className="inp" value={s.name} onChange={(e) => setStep(i, { name: e.target.value })} /></td>
                 <td>
-                  <Combo value={s.user_id ? 'u' + s.user_id : s.role_id ? 'r' + s.role_id : null} options={who} dropdownWidth={360}
-                    onChange={(v) => setSteps(steps.map((x, k) => (k === i ? { ...x, user_id: v?.startsWith('u') ? Number(v.slice(1)) : null, role_id: v?.startsWith('r') ? Number(v.slice(1)) : null } : x)))} />
+                  <div className="apv-users">
+                    {s.user_ids.map((u) => (
+                      <span key={u} className="apv-chip">{userName(u)}
+                        <button className="icon-btn" title="Bỏ người này" onClick={() => setStep(i, { user_ids: s.user_ids.filter((x) => x !== u) })}><X size={12} /></button>
+                      </span>
+                    ))}
+                    <Combo value={null} placeholder={s.user_ids.length ? '+ thêm người' : 'Chọn người duyệt'} dropdownWidth={340}
+                      options={userOpts.filter((o) => !s.user_ids.includes(Number(o.value)))}
+                      onChange={(v) => v && setStep(i, { user_ids: [...s.user_ids, Number(v)] })} />
+                  </div>
+                </td>
+                <td>
+                  <Combo value={s.role_id ? String(s.role_id) : null} options={roleOpts} allowClear placeholder="(không)" dropdownWidth={260}
+                    onChange={(v) => setStep(i, { role_id: v ? Number(v) : null })} />
                 </td>
                 <td><button className="icon-btn" title="Bỏ cấp này" disabled={steps.length === 1} onClick={() => setSteps(steps.filter((_, k) => k !== i))}><Trash2 size={14} /></button></td>
               </tr>
             ))}
           </tbody>
         </table>
-        <button className="btn btn-sm" style={{ marginTop: 6 }} disabled={steps.length >= 9} onClick={() => setSteps([...steps, { name: `Cấp ${steps.length + 1}`, user_id: null, role_id: null }])}>
+        <button className="btn btn-sm" style={{ marginTop: 6 }} disabled={steps.length >= 9} onClick={() => setSteps([...steps, { name: `Cấp ${steps.length + 1}`, user_ids: [], role_id: null }])}>
           <Plus size={14} /> Thêm cấp
         </button>
       </div>
       <label className="fld" style={{ marginTop: 8 }}><span>Ghi chú</span><input className="inp" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
       <p className="muted small">Ví dụ: chi tiền từ 10 triệu: Trưởng phòng → Kế toán trưởng; từ 100 triệu thêm quy trình riêng có cấp Giám đốc.</p>
+    </Dialog>
+  );
+}
+
+// ================================================================ Uỷ quyền phê duyệt (khi vắng)
+
+type Delegation = {
+  id: number; user_id: number; user_name: string; delegate_id: number; delegate_name: string; from_date: string; to_date: string;
+  note: string | null; created_by_name: string | null; active: boolean; expired: boolean;
+};
+
+export function ApprovalDelegationScreen() {
+  const [rows, setRows] = useState<Delegation[]>([]);
+  const [sel, setSel] = useState<Delegation | null>(null);
+  const [open, setOpen] = useState(false);
+  const me = getSession()?.user;
+  const admin = can('sys.admin');
+  const load = () => get<Delegation[]>('/approval-delegations').then((r) => {
+    setRows(r);
+    setSel((s) => (s ? r.find((x) => x.id === s.id) ?? null : null));
+  }, (e) => toast(errorText(e), 'error'));
+  useEffect(() => { load(); }, []);
+  async function remove(d: Delegation) {
+    if (!(await confirmDialog(<>Huỷ uỷ quyền của <b>{d.user_name}</b> cho <b>{d.delegate_name}</b>?</>, { danger: true, okText: 'Huỷ uỷ quyền' }))) return;
+    try {
+      await del(`/approval-delegations/${d.id}`);
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  const columns = useMemo<Column<Delegation>[]>(() => [
+    { key: 'user_name', title: 'Người uỷ quyền (vắng)', width: 200 },
+    { key: 'delegate_name', title: 'Người duyệt thay', width: 200 },
+    { key: 'from_date', title: 'Từ ngày', type: 'date', width: 100 },
+    { key: 'to_date', title: 'Đến ngày', type: 'date', width: 100 },
+    { key: 'state', title: 'Trạng thái', width: 110, value: (r) => (r.active ? 'Đang hiệu lực' : r.expired ? 'Đã hết hạn' : 'Sắp tới') },
+    { key: 'note', title: 'Ghi chú', width: 260 },
+    { key: 'created_by_name', title: 'Người lập', width: 140 },
+  ], []);
+  const canRemove = !!sel && (sel.user_id === me?.id || admin);
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <button className="btn btn-primary" onClick={() => setOpen(true)}><UserCheck size={14} /> Uỷ quyền duyệt</button>
+        <button className="btn" disabled={!canRemove} onClick={() => sel && remove(sel)}><Trash2 size={14} /> Huỷ uỷ quyền</button>
+        <button className="btn" onClick={load}><RefreshCw size={14} /></button>
+        <span className="muted small">Trong khoảng ngày uỷ quyền, người duyệt thay duyệt / từ chối được các cấp mà người uỷ quyền được duyệt (kể cả qua vai trò); nhật ký ghi "thay cho".</span>
+      </div>
+      <div className="split-fill">
+        <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} selectedKey={sel?.id ?? null} onSelect={setSel}
+          rowClass={(r) => (r.expired ? 'row-inactive' : undefined)} storageKey="approval-delegations" exportName="Uy quyen phe duyet"
+          emptyText="Chưa có uỷ quyền nào" />
+      </div>
+      {open && <DelegationForm admin={admin} meId={me?.id ?? 0} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); load(); }} />}
+    </div>
+  );
+}
+
+function DelegationForm({ admin, meId, onClose, onSaved }: { admin: boolean; meId: number; onClose: () => void; onSaved: () => void }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [f, setF] = useState({ user_id: meId, delegate_id: null as number | null, from_date: today as string | null, to_date: today as string | null, note: '' });
+  const [users, setUsers] = useState<{ id: number; full_name: string; username: string }[]>([]);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    get<typeof users>('/approval-delegations/users').then(setUsers, (e) => setErr(errorText(e)));
+  }, []);
+  const opts = useMemo(() => users.map((u) => ({ value: String(u.id), label: `${u.full_name} (${u.username})` })), [users]);
+  async function save() {
+    setErr('');
+    try {
+      await post('/approval-delegations', { ...f, note: f.note || null });
+      toast('Đã lưu uỷ quyền.');
+      onSaved();
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  }
+  return (
+    <Dialog title="Uỷ quyền phê duyệt" onClose={onClose} width="min(560px, 96vw)"
+      footer={<>{err && <div className="form-error grow">{err}</div>}<button className="btn" onClick={onClose}>Đóng</button><button className="btn btn-primary" onClick={save}>Lưu</button></>}>
+      <div className="form-grid">
+        <label className="fld span2"><span>Người uỷ quyền (vắng)</span>
+          <Combo value={String(f.user_id)} options={opts} disabled={!admin} onChange={(v) => v && setF({ ...f, user_id: Number(v) })} dropdownWidth={360} />
+        </label>
+        <label className="fld span2"><span>Người duyệt thay</span>
+          <Combo value={f.delegate_id ? String(f.delegate_id) : null} options={opts.filter((o) => Number(o.value) !== f.user_id)}
+            onChange={(v) => setF({ ...f, delegate_id: v ? Number(v) : null })} dropdownWidth={360} autoFocus />
+        </label>
+        <label className="fld"><span>Từ ngày</span><DateInput value={f.from_date} onChange={(v) => setF({ ...f, from_date: v })} /></label>
+        <label className="fld"><span>Đến ngày</span><DateInput value={f.to_date} onChange={(v) => setF({ ...f, to_date: v })} /></label>
+        <label className="fld span2"><span>Ghi chú</span><input className="inp" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Ví dụ: nghỉ phép, đi công tác" /></label>
+      </div>
     </Dialog>
   );
 }

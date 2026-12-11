@@ -99,7 +99,7 @@ if step == "run":
 
     # 1) Khai quy trình: kiểm dữ liệu; quy trình chi tiền ≥ 10 tr (TP → vai trò GD), quy trình chi lớn ≥ 100 tr (chỉ GD).
     bad = {"name": "Sai", "doc_kind": "voucher", "doc_types": ["PC"], "min_amount": 0, "is_active": True, "note": None,
-           "steps": [{"name": "Cap 1", "user_id": tp, "role_id": r_gd}]}
+           "steps": [{"name": "Cap 1"}]}  # cấp không có người duyệt / vai trò (104: một cấp được có cả người lẫn vai trò)
     call("POST", "/approval-rules", bad, expect=400)
     call("POST", "/approval-rules", {**bad, "steps": []}, expect=400)
     call("POST", "/approval-rules", {**bad, "doc_types": []}, expect=400)
