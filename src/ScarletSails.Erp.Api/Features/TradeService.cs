@@ -40,7 +40,8 @@ public sealed record TradeInput(
     int? ProductionOrderId = null,
     bool PriceOnly = false,
     bool InvoiceLater = false,
-    bool Delivery = false);
+    bool Delivery = false,
+    int? ServiceTicketId = null);
 
 /// <summary>Chi phí mua (VND) phân bổ vào giá kho: của hoá đơn mua (TK riêng), hoặc chứng từ chi phí mua về sau (có thuế suất).</summary>
 /// <param name="InCurrency">Chi phí trên hoá đơn mua ngoại tệ nhập theo loại tiền của hoá đơn (quy đổi theo tỷ giá hoá đơn); false = VND.
@@ -612,6 +613,15 @@ public sealed class TradeService(Db db)
                     exciseRate = im?.ExciseRate ?? st?.ExciseRate ?? mx?.Rate, exciseTax = im?.ExciseTax ?? st?.Excise ?? mx?.Excise ?? 0, envTax = im?.EnvTax ?? 0,
                     importVat = im?.Vat ?? 0, exportRate = st?.ExportRate, exportTax = st?.Export ?? 0 }, tx);
         }
+
+        // Phiếu dịch vụ (146): phiếu xuất linh kiện / hoá đơn tính phí theo phiếu dịch vụ.
+        if (input.ServiceTicketId is int ticketId)
+        {
+            if (def.Code is not ("XK" or "HD")) throw new ErpException("Chỉ phiếu xuất kho (linh kiện) hoặc hoá đơn bán mới gắn phiếu dịch vụ.");
+            if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warranty_claims where id = @ticketId and company_id = @companyId)", new { ticketId, companyId }, tx))
+                throw new ErpException("Phiếu dịch vụ không thuộc đơn vị đang làm việc.");
+        }
+        await conn.ExecuteAsync("update vouchers set service_ticket_id = @st where id = @voucherId", new { st = input.ServiceTicketId, voucherId }, tx);
 
         // Serial của dòng (144): dòng cũ đã xoá cùng serial — ghi lại theo dữ liệu gửi lên.
         await SerialStore.SaveLinesAsync(conn, tx, companyId, voucherId, def, input.Delivery, inputLines);

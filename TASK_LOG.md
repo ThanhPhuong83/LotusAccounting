@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Dịch vụ sau bán (146)
+- Người dùng yêu cầu làm tiếp "dịch vụ sau bán". 146: `warranty_claims` mở rộng thành phiếu dịch vụ — `kind` (bảo hành / sửa chữa / bảo trì / lắp đặt), thiết bị theo
+  serial hoặc `item_id` (hoặc chỉ hợp đồng), `technician_id` (nhân viên), `priority`, `due_date`, `contract_id`, `planned_date` (kỳ bảo trì, duy nhất theo hợp đồng),
+  `labor_amount`, `coverage`; `service_contracts` (khách, thời hạn, phí, chu kỳ bảo trì tháng) + `service_contract_serials`; `vouchers.service_ticket_id`.
+- Diện chi trả xét khi lưu theo ngày nhận: phiếu bảo trì theo hợp đồng còn hiệu lực → hợp đồng; còn bảo hành (lần bán gần nhất) → bảo hành; thiết bị thuộc hợp đồng còn
+  hiệu lực (tự tìm theo serial) → hợp đồng; còn lại → tính phí. Khách mặc định: khách đã mua / khách của hợp đồng.
+- `ServiceContractEndpoints`: danh sách (số thiết bị, số phiếu, đang hiệu lực), chi tiết (thiết bị, phiếu, các kỳ), `/schedule` (kỳ = bắt đầu + k × chu kỳ tới hết hạn —
+  `Domain/ServiceContractRules.Visits`; đã làm / đang làm / quá hạn / sắp đến hạn 7 ngày / kế hoạch), thêm / sửa (serial theo số, trùng mã nhiều hàng ghi MÃHÀNG/SERIAL;
+  đã có phiếu theo kỳ → không đổi ngày bắt đầu / chu kỳ) / xoá (có phiếu → 409).
+- Chứng từ hàng: `TradeInput.ServiceTicketId` (chỉ XK linh kiện, HD tính phí); danh sách phiếu có giá vốn linh kiện, doanh thu, chứng từ, quá hạn xử lý; xoá phiếu đã có
+  chứng từ → 409.
+- Web: Bán hàng › Dịch vụ sau bán — **Phiếu dịch vụ, bảo hành** (loại, chi trả, KTV, ưu tiên, hạn xử lý, linh kiện / doanh thu; nút Xuất linh kiện — XK Nợ 6415 gắn
+  phiếu, Lập hoá đơn — HD gắn phiếu), **Hợp đồng dịch vụ, bảo trì** (+ các kỳ bảo trì, lập phiếu theo kỳ), **Lịch bảo trì**; chứng từ hiện "theo phiếu dịch vụ …".
+- Kiểm thử: `dotnet test` 799/799 (`ServiceContractTests`); `npx tsc --noEmit`; t189 (mới; bước `ui`) — đạt; `ui/erp-189-shot.js` — đạt, đã xem ảnh; hồi quy t187
+  (+ ui/erp-187-shot.js), t188, t183, t009, t106, t147, t153.
+
 ## 2026-12-11 — Claude — Hoa hồng nhân viên bán hàng (145)
 - Người dùng yêu cầu làm tiếp "hoa hồng". 145: `commission_rules` (NV / nhóm hàng / mặt hàng, căn cứ doanh thu thuần hoặc lãi gộp, tỷ lệ %, hiệu lực), `commission_postings`
   (lần hạch toán — phiếu kế toán, xoá phiếu xoá theo), `commission_posted_lines` (đã hạch toán theo hoá đơn × NV, invoice_id không khoá ngoại).

@@ -165,6 +165,7 @@ export type TradeHeader = {
   price_only?: boolean;
   /** Phiếu xuất kho là phiếu giao hàng (141). */
   is_delivery?: boolean;
+  service_ticket_id?: number | null; service_ticket_no?: string | null;
   description: string | null;
   header_account: string | null;
   invoice_series: string | null;

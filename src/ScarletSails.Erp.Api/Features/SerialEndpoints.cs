@@ -5,13 +5,17 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record OpeningSerialsInput(List<string> Serials);
-public sealed record WarrantyClaimInput(string? ClaimNo, DateTime ReceivedDate, long SerialId, int? PartnerId, string? Contact, string Issue,
-    string? Status, string? Resolution, DateTime? ReturnedDate, decimal Cost, string? Note);
+/// <summary>Phiếu dịch vụ (144, mở rộng 146): thiết bị theo serial hoặc mặt hàng (hoặc theo hợp đồng), loại, kỹ thuật viên, ưu tiên, hạn xử lý, tiền công.</summary>
+public sealed record WarrantyClaimInput(string? ClaimNo, DateTime ReceivedDate, long? SerialId, int? PartnerId, string? Contact, string Issue,
+    string? Status, string? Resolution, DateTime? ReturnedDate, decimal Cost, string? Note, string? Kind = null, int? ItemId = null, int? TechnicianId = null,
+    string? Priority = null, DateTime? DueDate = null, int? ContractId = null, DateTime? PlannedDate = null, decimal LaborAmount = 0);
 
 /// <summary>Serial và bảo hành (144): tra cứu serial (tình trạng, lịch sử, hạn bảo hành), serial chọn được khi xuất / trả lại, serial tồn đầu kỳ, phiếu bảo hành.</summary>
 public static class SerialEndpoints
 {
     private static readonly string[] ClaimStatuses = ["received", "repairing", "done", "returned", "rejected"];
+    private static readonly string[] ClaimKinds = ["warranty", "repair", "maintenance", "install"];
+    private static readonly string[] Priorities = ["low", "normal", "high", "urgent"];
 
     private sealed record SerialRow(long Id, string SerialNo, int ItemId, string ItemCode, string ItemName, int WarrantyMonths);
 
@@ -150,16 +154,26 @@ public static class SerialEndpoints
         }).RequirePerm(Perm.CatEdit);
 
         // ---- Phiếu bảo hành ----
-        g.MapGet("/warranty-claims", async (HttpContext ctx, Db db, DateTime? from, DateTime? to, string? status) =>
+        g.MapGet("/warranty-claims", async (HttpContext ctx, Db db, DateTime? from, DateTime? to, string? status, string? kind) =>
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
-                select c.*, s.serial_no, i.id as item_id, i.code as item_code, i.name as item_name, p.code as partner_code, p.name as partner_name
-                from warranty_claims c join serials s on s.id = c.serial_id join items i on i.id = s.item_id left join partners p on p.id = c.partner_id
+                select c.*, s.serial_no, i.code as item_code, i.name as item_name, p.code as partner_code, p.name as partner_name,
+                       t.code as technician_code, t.name as technician_name, sc.code as contract_code,
+                       -- Linh kiện xuất (giá vốn phiếu xuất kho) và doanh thu hoá đơn tính phí lập theo phiếu (146).
+                       coalesce((select sum(tl.cost_amount) from vouchers v join trade_lines tl on tl.voucher_id = v.id
+                                 where v.service_ticket_id = c.id and v.voucher_type = 'XK' and v.status = 'posted'), 0) as parts_cost,
+                       coalesce((select sum(tl.net_vnd) from vouchers v join trade_lines tl on tl.voucher_id = v.id
+                                 where v.service_ticket_id = c.id and v.voucher_type = 'HD' and v.status = 'posted'), 0) as revenue,
+                       (select string_agg(v.voucher_no, ', ' order by v.voucher_no) from vouchers v where v.service_ticket_id = c.id) as vouchers,
+                       c.status not in ('done', 'returned', 'rejected') and c.due_date < current_date as overdue
+                from warranty_claims c left join serials s on s.id = c.serial_id left join items i on i.id = coalesce(s.item_id, c.item_id)
+                left join partners p on p.id = c.partner_id left join partners t on t.id = c.technician_id left join service_contracts sc on sc.id = c.contract_id
                 where c.company_id = @companyId and (@from::date is null or c.received_date >= @from::date) and (@to::date is null or c.received_date <= @to::date)
-                  and (@status::text is null or c.status = @status)
-                order by c.received_date desc, c.claim_no desc
-                """, new { companyId = ctx.CompanyId(), from = from?.Date, to = to?.Date, status = string.IsNullOrWhiteSpace(status) ? null : status }));
+                  and (@status::text is null or c.status = @status) and (@kind::text is null or c.kind = @kind)
+                order by received_date desc, claim_no desc
+                """, new { companyId = ctx.CompanyId(), from = from?.Date, to = to?.Date, status = string.IsNullOrWhiteSpace(status) ? null : status,
+                    kind = string.IsNullOrWhiteSpace(kind) ? null : kind }));
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPost("/warranty-claims", async (HttpContext ctx, Db db, WarrantyClaimInput input) =>
@@ -169,6 +183,8 @@ public static class SerialEndpoints
         g.MapDelete("/warranty-claims/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            if (await conn.ExecuteScalarAsync<string?>("select string_agg(voucher_no, ', ') from vouchers where service_ticket_id = @id", new { id }) is string vs)
+                throw new ErpException($"Phiếu dịch vụ đã có chứng từ {vs} — xoá chứng từ (hoặc bỏ gắn phiếu) trước.", 409);
             var n = await conn.ExecuteAsync("delete from warranty_claims where id = @id and company_id = @companyId", new { id, companyId = ctx.CompanyId() });
             if (n == 0) throw new ErpException("Không tìm thấy phiếu bảo hành.", 404);
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "delete", "warranty-claim", id);
@@ -177,29 +193,72 @@ public static class SerialEndpoints
     }
 
     /// <summary>
-    /// Phiếu bảo hành: serial của đơn vị; còn bảo hành hay không xét theo ngày nhận với hạn bảo hành của lần bán gần nhất (lưu lại lúc lập / sửa);
-    /// khách hàng mặc định là khách đã mua.
+    /// Phiếu dịch vụ: thiết bị theo serial (hoặc mặt hàng / hợp đồng). Diện chi trả theo ngày nhận: còn bảo hành (lần bán gần nhất) → bảo hành; thiết bị thuộc hợp đồng
+    /// dịch vụ còn hiệu lực (hoặc phiếu bảo trì theo hợp đồng) → theo hợp đồng; còn lại → tính phí. Khách hàng mặc định là khách đã mua / khách của hợp đồng.
     /// </summary>
     private static async Task<int> SaveClaimAsync(Db db, int companyId, int userId, int? id, WarrantyClaimInput i)
     {
-        if (string.IsNullOrWhiteSpace(i.Issue)) throw new ErpException("Chưa nhập tình trạng / lỗi khách báo.");
+        if (string.IsNullOrWhiteSpace(i.Issue)) throw new ErpException("Chưa nhập tình trạng / yêu cầu của khách.");
         var status = string.IsNullOrWhiteSpace(i.Status) ? "received" : i.Status.Trim();
-        if (!ClaimStatuses.Contains(status)) throw new ErpException("Trạng thái phiếu bảo hành không hợp lệ.");
-        if (i.Cost < 0) throw new ErpException("Chi phí không được âm.");
+        if (!ClaimStatuses.Contains(status)) throw new ErpException("Trạng thái phiếu dịch vụ không hợp lệ.");
+        var kind = string.IsNullOrWhiteSpace(i.Kind) ? "warranty" : i.Kind.Trim();
+        if (!ClaimKinds.Contains(kind)) throw new ErpException("Loại phiếu dịch vụ không hợp lệ.");
+        var priority = string.IsNullOrWhiteSpace(i.Priority) ? "normal" : i.Priority.Trim();
+        if (!Priorities.Contains(priority)) throw new ErpException("Mức ưu tiên không hợp lệ.");
+        if (i.Cost < 0 || i.LaborAmount < 0) throw new ErpException("Chi phí, tiền công không được âm.");
         if (i.ReturnedDate is DateTime rd && rd.Date < i.ReceivedDate.Date) throw new ErpException("Ngày trả khách không được trước ngày nhận.");
+        if (i.DueDate is DateTime dd && dd.Date < i.ReceivedDate.Date) throw new ErpException("Hạn xử lý không được trước ngày nhận.");
+        if (i.SerialId is null && i.ItemId is null && i.ContractId is null) throw new ErpException("Chọn serial, mặt hàng hoặc hợp đồng dịch vụ của phiếu.");
+        if (kind == "warranty" && i.SerialId is null) throw new ErpException("Phiếu bảo hành cần serial của thiết bị.");
+        if (i.PlannedDate is not null && (kind != "maintenance" || i.ContractId is null)) throw new ErpException("Kỳ bảo trì chỉ ghi ở phiếu bảo trì theo hợp đồng.");
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
-        var serial = await conn.QuerySingleOrDefaultAsync<SerialRow>("""
-            select s.id, s.serial_no, i.id as item_id, i.code as item_code, i.name as item_name, i.warranty_months
-            from serials s join items i on i.id = s.item_id where s.id = @sid and s.company_id = @companyId
-            """, new { sid = i.SerialId, companyId }, tx) ?? throw new ErpException("Serial không thuộc đơn vị đang làm việc.");
-        var moves = await SerialStore.MovesAsync(conn, tx, [serial.Id]);
-        var (_, st) = SerialRules.Walk(serial.SerialNo, (moves.GetValueOrDefault(serial.Id) ?? []).Where(m => m.Date <= i.ReceivedDate.Date));
-        var until = SerialRules.WarrantyUntil(st.LastSale);
+        SerialRow? serial = null;
+        DateTime? until = null;
+        int? buyer = null;
+        if (i.SerialId is long sidIn)
+        {
+            serial = await conn.QuerySingleOrDefaultAsync<SerialRow>("""
+                select s.id, s.serial_no, i.id as item_id, i.code as item_code, i.name as item_name, i.warranty_months
+                from serials s join items i on i.id = s.item_id where s.id = @sid and s.company_id = @companyId
+                """, new { sid = sidIn, companyId }, tx) ?? throw new ErpException("Serial không thuộc đơn vị đang làm việc.");
+            var moves = await SerialStore.MovesAsync(conn, tx, [serial.Id]);
+            var (_, st) = SerialRules.Walk(serial.SerialNo, (moves.GetValueOrDefault(serial.Id) ?? []).Where(m => m.Date <= i.ReceivedDate.Date));
+            until = SerialRules.WarrantyUntil(st.LastSale);
+            buyer = st.LastSale?.PartnerId;
+        }
+        var itemId = serial?.ItemId ?? i.ItemId;
+        if (serial is null && i.ItemId is int iid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from items where id = @iid and company_id = @companyId)", new { iid, companyId }, tx))
+            throw new ErpException("Mặt hàng không thuộc đơn vị đang làm việc.");
+        // Hợp đồng: chọn trên phiếu, hoặc tự tìm hợp đồng còn hiệu lực có serial này.
+        var contractId = i.ContractId ?? (serial is null ? null : await conn.ExecuteScalarAsync<int?>("""
+            select c.id from service_contracts c join service_contract_serials x on x.contract_id = c.id
+            where x.serial_id = @sid and c.company_id = @companyId and c.is_active and @d::date between c.start_date and c.end_date order by c.start_date desc limit 1
+            """, new { sid = serial.Id, companyId, d = i.ReceivedDate.Date }, tx));
+        int? contractPartner = null;
+        var contractActive = false;
+        if (contractId is int cid)
+        {
+            var c = await conn.QuerySingleOrDefaultAsync<(int PartnerId, DateTime Start, DateTime End, bool Active)>(
+                "select partner_id, start_date::timestamp, end_date::timestamp, is_active from service_contracts where id = @cid and company_id = @companyId",
+                new { cid, companyId }, tx);
+            if (c.PartnerId == 0) throw new ErpException("Hợp đồng dịch vụ không thuộc đơn vị đang làm việc.");
+            contractPartner = c.PartnerId;
+            var day = (i.PlannedDate ?? i.ReceivedDate).Date;
+            contractActive = c.Active && day >= c.Start && day <= c.End;
+            if (i.ContractId is not null && serial is not null && !await conn.ExecuteScalarAsync<bool>(
+                    "select exists(select 1 from service_contract_serials where contract_id = @cid and serial_id = @sid)", new { cid, sid = serial.Id }, tx)
+                && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from service_contract_serials where contract_id = @cid)", new { cid }, tx))
+                throw new ErpException($"Serial {serial.SerialNo} không thuộc hợp đồng dịch vụ đã chọn.");
+        }
         var inWarranty = until is DateTime u && u >= i.ReceivedDate.Date;
-        var partner = i.PartnerId ?? st.LastSale?.PartnerId;
+        var coverage = kind == "maintenance" && contractActive ? "contract" : inWarranty ? "warranty" : contractActive ? "contract" : "paid";
+        var partner = i.PartnerId ?? buyer ?? contractPartner;
         if (partner is int pid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from partners where id = @pid and company_id = @companyId)", new { pid, companyId }, tx))
             throw new ErpException("Khách hàng không thuộc đơn vị đang làm việc.");
+        if (i.TechnicianId is int tid && !await conn.ExecuteScalarAsync<bool>(
+                "select exists(select 1 from partners where id = @tid and company_id = @companyId and is_employee)", new { tid, companyId }, tx))
+            throw new ErpException("Kỹ thuật viên phải là đối tượng được đánh dấu nhân viên.");
         var no = i.ClaimNo?.Trim();
         if (string.IsNullOrEmpty(no) && id is null)
         {
@@ -209,35 +268,42 @@ public static class SerialEndpoints
                 """, new { companyId, p = i.ReceivedDate.ToString("yyMM") }, tx);
             no = VoucherRules.FormatNumber("BH", i.ReceivedDate, seq);
         }
-        if (string.IsNullOrEmpty(no)) throw new ErpException("Chưa nhập số phiếu bảo hành.");
+        if (string.IsNullOrEmpty(no)) throw new ErpException("Chưa nhập số phiếu.");
         if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warranty_claims where company_id = @companyId and claim_no = @no and id <> coalesce(@id, 0))",
                 new { companyId, no, id }, tx))
             throw new ErpException($"Số phiếu {no} đã có.");
+        if (i.PlannedDate is DateTime pd && await conn.ExecuteScalarAsync<string?>(
+                "select claim_no from warranty_claims where contract_id = @contractId and planned_date = @pd::date and id <> coalesce(@id, 0)",
+                new { contractId, pd = pd.Date, id }, tx) is string dup)
+            throw new ErpException($"Kỳ bảo trì {pd.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)} của hợp đồng đã có phiếu {dup}.");
         var p = new
         {
-            companyId, userId, id, no, received = i.ReceivedDate.Date, sid = serial.Id, partner, contact = Clean(i.Contact), issue = i.Issue.Trim(), status,
-            inWarranty, until, resolution = Clean(i.Resolution), returned = i.ReturnedDate?.Date, i.Cost, note = Clean(i.Note),
+            companyId, userId, id, no, received = i.ReceivedDate.Date, sid = serial?.Id, itemId = serial is null ? itemId : null, partner, contact = Clean(i.Contact),
+            issue = i.Issue.Trim(), status, inWarranty, until, resolution = Clean(i.Resolution), returned = i.ReturnedDate?.Date, i.Cost, note = Clean(i.Note),
+            kind, tech = i.TechnicianId, priority, due = i.DueDate?.Date, contractId, planned = i.PlannedDate?.Date, labor = i.LaborAmount, coverage,
         };
         int rid;
         if (id is int eid)
         {
             var n = await conn.ExecuteAsync("""
-                update warranty_claims set claim_no = @no, received_date = @received, serial_id = @sid, partner_id = @partner, contact = @contact, issue = @issue,
-                    status = @status, in_warranty = @inWarranty, warranty_until = @until, resolution = @resolution, returned_date = @returned, cost = @Cost,
-                    note = @note, updated_by = @userId, updated_at = now()
+                update warranty_claims set claim_no = @no, received_date = @received, serial_id = @sid, item_id = @itemId, partner_id = @partner, contact = @contact,
+                    issue = @issue, status = @status, in_warranty = @inWarranty, warranty_until = @until, resolution = @resolution, returned_date = @returned,
+                    cost = @Cost, note = @note, kind = @kind, technician_id = @tech, priority = @priority, due_date = @due, contract_id = @contractId,
+                    planned_date = @planned, labor_amount = @labor, coverage = @coverage, updated_by = @userId, updated_at = now()
                 where id = @id and company_id = @companyId
                 """, p, tx);
-            if (n == 0) throw new ErpException("Không tìm thấy phiếu bảo hành.", 404);
+            if (n == 0) throw new ErpException("Không tìm thấy phiếu dịch vụ.", 404);
             rid = eid;
         }
         else
             rid = await conn.ExecuteScalarAsync<int>("""
-                insert into warranty_claims(company_id, claim_no, received_date, serial_id, partner_id, contact, issue, status, in_warranty, warranty_until,
-                    resolution, returned_date, cost, note, created_by)
-                values (@companyId, @no, @received, @sid, @partner, @contact, @issue, @status, @inWarranty, @until, @resolution, @returned, @Cost, @note, @userId)
+                insert into warranty_claims(company_id, claim_no, received_date, serial_id, item_id, partner_id, contact, issue, status, in_warranty, warranty_until,
+                    resolution, returned_date, cost, note, kind, technician_id, priority, due_date, contract_id, planned_date, labor_amount, coverage, created_by)
+                values (@companyId, @no, @received, @sid, @itemId, @partner, @contact, @issue, @status, @inWarranty, @until, @resolution, @returned, @Cost, @note,
+                    @kind, @tech, @priority, @due, @contractId, @planned, @labor, @coverage, @userId)
                 returning id
                 """, p, tx);
-        await Audit.WriteAsync(conn, tx, companyId, userId, id is null ? "create" : "update", "warranty-claim", rid, $"{no} {serial.SerialNo} {status}");
+        await Audit.WriteAsync(conn, tx, companyId, userId, id is null ? "create" : "update", "warranty-claim", rid, $"{no} {kind} {serial?.SerialNo} {status}");
         await tx.CommitAsync();
         return rid;
     }

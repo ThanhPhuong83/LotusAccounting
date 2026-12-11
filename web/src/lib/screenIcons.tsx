@@ -34,6 +34,8 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'inventory/serials': (s) => <ScanLine size={s} />,
   'sales/serials': (s) => <ScanLine size={s} />,
   'sales/warranty': (s) => <ShieldCheck size={s} />,
+  'sales/service-contracts': (s) => <FileSignature size={s} />,
+  'sales/maintenance-schedule': (s) => <CalendarClock size={s} />,
   'sales/commissions': (s) => <BadgePercent size={s} />,
   'sales/commission-rules': (s) => <Percent size={s} />,
   'gl/t-account': (s) => <Scale size={s} />,

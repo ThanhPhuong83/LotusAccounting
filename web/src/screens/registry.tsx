@@ -41,6 +41,7 @@ import { DeferredRevenueScreen } from './period/DeferredRevenueScreen';
 import { SegmentProfitScreen } from './reports/SegmentProfitScreen';
 import { SerialScreen, WarrantyScreen } from './trade/SerialScreens';
 import { CommissionScreen } from './trade/CommissionScreen';
+import { MaintenanceScheduleScreen, ServiceContractScreen } from './trade/ServiceContractScreens';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
@@ -274,8 +275,10 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/einvoice-problems', title: 'Hoá đơn điện tử cần xử lý (không hợp lệ)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt hoa don khong hop le loi tu choi cap ma cho ket qua chua co ma huy chua thong bao nhap', render: () => <EInvoiceMonitorScreen key="p" tab="problems" /> },
   { key: 'sales/einvoice-events', title: 'Lịch sử truyền nhận hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt lich su truyen nhan co quan thue nha cung cap gui phat hanh huy', render: () => <EInvoiceMonitorScreen key="e" tab="events" /> },
   { key: 'sales/einvoice-settings', title: 'Cấu hình hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'sys.admin', keywords: 'hddt ky hieu mau so nha cung cap', render: () => <EInvoiceSettingsScreen /> },
-  { key: 'sales/warranty', title: 'Phiếu bảo hành', module: 'sales', group: 'Bảo hành', perm: 'voucher.view', keywords: 'bao hanh serial tiep nhan sua chua tra khach het han con han', render: () => <WarrantyScreen /> },
-  { key: 'sales/serials', title: 'Tra cứu serial, bảo hành', module: 'sales', group: 'Bảo hành', perm: 'voucher.view', keywords: 'serial so may imei khach mua han bao hanh', render: () => <SerialScreen /> },
+  { key: 'sales/warranty', title: 'Phiếu dịch vụ, bảo hành', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'bao hanh sua chua bao tri lap dat dich vu sau ban serial tiep nhan ky thuat vien tra khach het han con han linh kien', render: () => <WarrantyScreen /> },
+  { key: 'sales/service-contracts', title: 'Hợp đồng dịch vụ, bảo trì', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'hop dong dich vu bao tri dinh ky thiet bi serial chu ky', render: () => <ServiceContractScreen /> },
+  { key: 'sales/maintenance-schedule', title: 'Lịch bảo trì', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'lich bao tri dinh ky den han qua han hop dong dich vu', render: () => <MaintenanceScheduleScreen /> },
+  { key: 'sales/serials', title: 'Tra cứu serial, bảo hành', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'serial so may imei khach mua han bao hanh', render: () => <SerialScreen /> },
   { key: 'sales/order-progress', title: 'Tình hình thực hiện đơn đặt hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'don hang da giao con lai tre han', render: () => <OrderProgressScreen kind="SO" /> },
   { key: 'sales/journal', title: 'Sổ nhật ký bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 's03a4 nhat ky ban hang ban chiu 131', render: () => <TradeJournalScreen kind="sale" /> },
   { key: 'sales/charts', title: 'Biểu đồ bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'bieu do phan tich doanh thu lai gop khach hang mat hang tuoi no phai thu', render: () => <SalesDashboard /> },

@@ -367,6 +367,7 @@ public static class TradeEndpoints
             await using var conn = await db.OpenAsync();
             var header = await conn.QuerySingleOrDefaultAsync("""
                 select v.*, p.code as partner_code, p.tax_code as partner_tax_code, o.order_no,
+                       (select c.claim_no from warranty_claims c where c.id = v.service_ticket_id) as service_ticket_no,
                        cu.full_name as created_by_name, pu.full_name as posted_by_name
                 from vouchers v
                 left join partners p on p.id = v.partner_id

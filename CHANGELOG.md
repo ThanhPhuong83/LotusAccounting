@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-11 — Dịch vụ sau bán
+- **Phiếu dịch vụ** (thay phiếu bảo hành): bảo hành, sửa chữa, bảo trì, lắp đặt; kỹ thuật viên, mức ưu tiên, hạn xử lý (báo quá hạn); phần mềm tự xác định còn bảo hành,
+  theo hợp đồng hay tính phí. Lập phiếu xuất linh kiện, hoá đơn thu phí ngay từ phiếu — xem được chi phí linh kiện và doanh thu từng phiếu.
+- **Hợp đồng dịch vụ, bảo trì**: khách hàng, thời hạn, phí, danh sách thiết bị (serial), chu kỳ bảo trì định kỳ.
+- **Lịch bảo trì**: các kỳ bảo trì đến hạn / quá hạn theo hợp đồng, lập phiếu bảo trì cho kỳ.
+
 ## 2026-12-11 — Hoa hồng nhân viên bán hàng
 - **Chính sách hoa hồng**: theo nhân viên, nhóm hàng hoặc mặt hàng; tính trên doanh thu hoặc lãi gộp; có thời gian hiệu lực.
 - **Tính, hạch toán hoa hồng**: hoa hồng từng nhân viên theo hoá đơn trong kỳ, trừ hàng bán bị trả lại; chọn ghi nhận khi xuất hoá đơn hoặc chỉ khi khách đã trả
