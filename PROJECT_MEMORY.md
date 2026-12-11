@@ -10,6 +10,10 @@
 - Đa đơn vị: header `X-Company-Id`, nhóm endpoint `.CompanyScope()` kiểm quyền vào đơn vị.
 - Quyền: mã quyền trong `roles.permissions` → claim `perm` trong JWT; `.RequirePerm(...)`. `is_admin` có mọi quyền.
 
+## Sơ đồ quy trình (11/12/2026)
+- `web/src/screens/ProcessFlow.tsx` → `FLOWS[phân hệ]` khai các bước bằng MÃ MÀN registry; thêm / đổi mã màn nhớ sửa sơ đồ (mã mất bị bỏ qua + cảnh báo
+  console; `tests/live/ui/erp-132-shot.js` bắt cảnh báo đó). Màn sơ đồ: `<phân hệ>/flow`, sơ đồ tổng thể `overview/flow`.
+
 ## Kế toán
 - Số dư tại ngày D = `opening_balances` (tại `companies.start_date`) + `ledger_entries` trước D.
   Không có bút toán chuyển số dư năm.

@@ -108,6 +108,9 @@ Lưu ý:
 
 ## 6. Việc tiếp theo
 
+00. **11/12/2026**: đã làm sơ đồ quy trình đầu mỗi phân hệ (ảnh: `tests/live/ui/erp-132-shot.js`, chỉ đọc đơn vị 1). Phiên này KHÔNG mở được phần mềm
+   tham khảo (không cài trên máy, không có công cụ điều khiển màn hình / trình duyệt) — muốn xem thật cần chạy trong Claude Desktop có Computer use /
+   Claude in Chrome, hoặc chụp ảnh bỏ vào `D:\Aplication\ERP`. Chờ người dùng duyệt: phê duyệt nhiều cấp, mã thống kê, đánh lại số chứng từ (TODO_AI.md ERP-GAPS-3).
 0. **Làm tiếp ngày 11/12/2026** — tham khảo quy trình từng phân hệ + workflow phê duyệt ở phần mềm tham khảo (KHÔNG ghi tên phần mềm vào repo):
    - Người dùng sẽ cho xem phần mềm tham khảo (Claude in Chrome nếu bản web / Claude Desktop + Computer use nếu bản cài máy, hoặc chụp ảnh bỏ vào
      `D:\Aplication\ERP`); ghi chép kỳ vọng ở `D:\Aplication\ERP\ghi-chep-tham-khao.md`. Chỉ XEM, không lưu / xoá / ghi sổ / duyệt dữ liệu bên đó.

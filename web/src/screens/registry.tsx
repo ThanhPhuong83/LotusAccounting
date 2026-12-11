@@ -68,6 +68,7 @@ import { PaymentProposalScreen } from './ap/PayableScreens';
 import { AccountSummaryScreen, ContraSummaryScreen, CtgsScreen, PlByJobScreen, PostBatchScreen, RatioScreen, ReversalScreen } from './gl/GeneralScreens';
 import { AccountDailyScreen, CashBalanceScreen, CashFromInvoicesScreen, CashJournalScreen, CashPrintBatchScreen, CashRequestScreen, LoanReportScreen } from './cash/CashScreens';
 import { AdvanceScreen } from './cash/AdvanceScreen';
+import { FLOWS, ProcessFlowScreen } from './ProcessFlow';
 
 export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'ai';
 
@@ -107,6 +108,12 @@ export const MODULES: ModuleDef[] = [
 export const SCREENS: ScreenDef[] = [
   { key: 'overview', title: 'Tổng quan', module: 'overview', group: 'Tổng quan', perm: 'report.view', keywords: 'dashboard', render: () => <Overview /> },
   { key: 'overview/todo', title: 'Việc cần làm', module: 'overview', group: 'Tổng quan', perm: 'voucher.view', keywords: 'viec can lam nhac viec den han qua han ton dong hom nay', render: () => <TodoScreen /> },
+  { key: 'overview/flow', title: 'Sơ đồ quy trình tổng thể', module: 'overview', group: 'Tổng quan', keywords: 'so do quy trinh nghiep vu luong chung tu huong dan', render: () => <ProcessFlowScreen module="overview" /> },
+  // Sơ đồ quy trình ở đầu mỗi phân hệ (nhóm "Quy trình" đứng đầu menu trái).
+  ...(Object.keys(FLOWS) as ModuleKey[]).filter((m) => m !== 'overview').map((m): ScreenDef => ({
+    key: `${m}/flow`, title: `Quy trình ${moduleOf(m).title}`, module: m, group: 'Quy trình', keywords: 'so do quy trinh nghiep vu huong dan buoc',
+    render: () => <ProcessFlowScreen module={m} />,
+  })),
 
   // ---- Tổng hợp
   { key: 'gl/journal-vouchers', title: 'Phiếu kế toán', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'pk but toan', render: () => <VoucherScreen type="PK" /> },

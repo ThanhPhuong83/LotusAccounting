@@ -5,7 +5,7 @@ import {
   FileSpreadsheet, FileText, FolderKanban, Gauge, HandCoins, Handshake, HardHat, IdCard, KeyRound, Landmark, LayoutDashboard, Layers, Link2,
   ListOrdered, ListTree, CalendarDays, Printer, BookCheck, Lock, Mail, Package, PackageMinus, PackageOpen, PackagePlus, Percent, PieChart, Receipt, ReceiptText, Repeat, Scale,
   ScrollText, Settings2, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, Table2, Tags, Target, TrendingUp, Truck, Undo2, Upload,
-  UserCog, Users, Wallet, Warehouse, Wine, Wrench, Mountain, LayoutTemplate, Paperclip,
+  UserCog, Users, Wallet, Warehouse, Wine, Wrench, Mountain, LayoutTemplate, Paperclip, Route,
 } from 'lucide-react';
 
 const S = 15;
@@ -13,6 +13,7 @@ const S = 15;
 /** Biểu tượng riêng của từng chức năng (menu trái, Hay dùng, ô tìm). Chưa khai thì lấy theo nhóm. */
 const BY_KEY: Record<string, (s: number) => ReactNode> = {
   overview: (s) => <LayoutDashboard size={s} />,
+  'overview/flow': (s) => <Route size={s} />,
   'gl/journal-vouchers': (s) => <FileText size={s} />,
   'gl/general-journal': (s) => <BookOpen size={s} />,
   'gl/account-ledger': (s) => <BookOpenText size={s} />,
@@ -208,6 +209,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
 };
 
 const BY_GROUP: Record<string, (s: number) => ReactNode> = {
+  'Quy trình': (s) => <Route size={s} />,
   'Danh mục': (s) => <Archive size={s} />,
   'Chứng từ': (s) => <FileText size={s} />,
   'Nghiệp vụ': (s) => <Factory size={s} />,

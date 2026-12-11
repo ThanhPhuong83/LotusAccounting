@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Sơ đồ quy trình nghiệp vụ
+- Mỗi phân hệ (Tổng hợp, Tiền, Phải thu, Phải trả, Bán hàng, Mua hàng, Tồn kho, Giá thành, Tài sản, Thuế, Tiền lương, Dự án) có mục **Quy trình** đứng
+  đầu menu: sơ đồ các bước nghiệp vụ nối bằng mũi tên, bấm vào bước để mở đúng chức năng; kèm báo cáo và danh mục liên quan.
+- **Tổng quan → Sơ đồ quy trình tổng thể**: mua hàng → kho → bán hàng → tiền, công nợ → cuối kỳ, dẫn sang sơ đồ từng phân hệ.
+
 ## 2026-12-10 — Hợp nhất: lãi nội bộ với công ty liên kết
 - Hàng mua bán giữa công ty liên kết và các đơn vị trong nhóm còn tồn cuối kỳ: phần lãi chưa thực hiện tương ứng tỷ lệ sở hữu được trừ khỏi khoản đầu tư
   vào công ty liên kết và phần lãi trong công ty liên kết trên báo cáo hợp nhất.

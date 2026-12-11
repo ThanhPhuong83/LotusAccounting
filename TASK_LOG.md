@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Sơ đồ quy trình nghiệp vụ ở đầu mỗi phân hệ
+- Người dùng giao xem phần mềm tham khảo rồi bổ sung chức năng. Phiên này không mở được phần mềm đó (máy không cài, không có công cụ điều khiển
+  màn hình / trình duyệt) → đối chiếu danh mục chức năng hiện có với hiểu biết chung về phần mềm kế toán phổ biến; làm trước phần không đổi CSDL.
+- Web: `screens/ProcessFlow.tsx` — `FLOWS` (12 phân hệ + sơ đồ tổng thể): các bước (tiêu đề, gợi ý, các màn), báo cáo, danh mục; ô bấm mở màn,
+  màn không có quyền thì mờ; mã màn không còn → bỏ qua + cảnh báo console. Registry: `overview/flow` (Sơ đồ quy trình tổng thể) + `<phân hệ>/flow`
+  ("Quy trình <tên phân hệ>", nhóm "Quy trình" đứng đầu menu trái). Biểu tượng `Route`; CSS `.pf-*` (ngang, màn ≤ 900 px xếp dọc).
+- Kiểm thử: `npx tsc -b` sạch; `dotnet test` 601/601 (không đổi máy chủ); kiểm 167 mã màn trong sơ đồ đều có trong registry;
+  `tests/live/ui/erp-132-shot.js` (12 phân hệ có nhóm Quy trình đứng đầu, đủ bước / ô; bấm ô mở đúng màn; sơ đồ tổng thể dẫn sang sơ đồ phân hệ;
+  màn hẹp xếp dọc; không lỗi trang / API) — TẤT CẢ OK.
+- Chưa làm (chờ người dùng duyệt vì đổi CSDL / luồng ghi sổ): bộ phê duyệt nhiều cấp dùng chung, mã thống kê trên dòng chứng từ, đánh lại số chứng từ.
+
 ## 2026-12-10 — Claude — Hợp nhất: lãi chưa thực hiện trong giao dịch với công ty liên kết
 - `Consolidation.AssociateUnrealized` (B01: phần sở hữu × lãi chưa thực hiện trừ 252, LNST 421a theo cuối năm trước / 421b phần còn lại),
   `AssociateUnrealizedPeriod` (B02: giảm chỉ tiêu 24 theo phần tăng trong kỳ). `AssociatesAsync`: lãi chưa thực hiện trong hàng còn tồn mua bán giữa

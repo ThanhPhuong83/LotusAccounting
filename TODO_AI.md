@@ -1,6 +1,9 @@
 # TODO
 
-## Việc tiếp theo (10/12/2026 — xem docs/LAM_TIEP.md)
+## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
+- [x] ERP-FLOW (11/12/2026): sơ đồ quy trình nghiệp vụ đầu mỗi phân hệ + sơ đồ tổng thể (chỉ web).
+- [ ] ERP-GAPS-3 (11/12, chờ người dùng duyệt — đổi CSDL): (1) bộ phê duyệt nhiều cấp dùng chung (xem ERP-APPROVAL); (2) mã thống kê trên dòng
+      chứng từ + báo cáo theo mã thống kê; (3) đánh lại số chứng từ theo ngày trong kỳ chưa khoá.
 - [ ] ERP-APPROVAL (giao 10/12, làm 11/12): tham khảo quy trình từng phân hệ + workflow phê duyệt của phần mềm tham khảo (ghi chép ở
       D:\Aplication\ERP\ghi-chep-tham-khao.md hoặc ảnh trong D:\Aplication\ERP) → đề xuất bộ phê duyệt dùng chung nhiều cấp + sơ đồ quy trình phân hệ;
       chờ người dùng duyệt đề xuất rồi mới code. Sau đó: kiểm thử toàn bộ + đưa lên máy chủ.
