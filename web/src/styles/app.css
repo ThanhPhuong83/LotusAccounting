@@ -980,5 +980,7 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .apv-done .apv-no { background: var(--ok); border-color: var(--ok); color: #fff; }
 .apv-bad .apv-no, .apv-step.apv-bad .apv-no { background: var(--err); border-color: var(--err); color: #fff; }
 .apv-now .apv-no { background: var(--warn); border-color: var(--warn); color: #fff; }
+.apv-skip { opacity: 0.55; }
+.apv-skip .apv-no { border-style: dashed; }
 .apv-types { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; }
 .apv-types label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }

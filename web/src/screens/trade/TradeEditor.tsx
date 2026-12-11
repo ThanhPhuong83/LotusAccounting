@@ -3,7 +3,7 @@ import { BadgePercent, BookCheck, FileInput, Plus, Printer, Save, Trash2 } from 
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
 import { AttachmentPanel, finishPending } from '../../components/Attachments';
-import { ApprovalPanel } from '../../components/ApprovalPanel';
+import { ApprovalPanel, type SavedWithApproval } from '../../components/ApprovalPanel';
 import { errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
@@ -524,9 +524,9 @@ export function TradeEditor(props: {
     try {
       const r = await saveWithCreditOverride((credit_override) => {
         const b = { ...body, credit_override };
-        return props.id === null ? post<{ id: number }>('/trade-vouchers', b) : put<{ id: number }>(`/trade-vouchers/${props.id}`, b);
+        return props.id === null ? post<SavedWithApproval>('/trade-vouchers', b) : put<SavedWithApproval>(`/trade-vouchers/${props.id}`, b);
       });
-      toast(postIt ? 'Đã lưu và ghi sổ.' : 'Đã lưu nháp.');
+      toast(r.approval?.message ?? (postIt ? 'Đã lưu và ghi sổ.' : 'Đã lưu nháp.'));
       await finishPending(r.id, newFiles);
       props.onSaved(r.id);
       if (thenPrint) printTrade(r.id);

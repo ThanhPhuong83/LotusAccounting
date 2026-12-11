@@ -173,7 +173,7 @@ public static class CashRequestLoanEndpoints
                 """, new { companyId = ctx.CompanyId(), userId = ctx.UserId(), kind, status, from = from?.Date, to = to?.Date }));
         }).RequirePerm(Perm.VoucherView);
 
-        r.MapPost("", async (HttpContext ctx, Db db, CashRequestInput i) =>
+        r.MapPost("", async (HttpContext ctx, Db db, ILoggerFactory logs, CashRequestInput i) =>
         {
             var companyId = ctx.CompanyId();
             if (i.Kind is not ("receipt" or "payment")) throw new ErpException("Loại đề nghị không hợp lệ.");
@@ -223,8 +223,16 @@ public static class CashRequestLoanEndpoints
                         args.requester, args.account, args.Amount, args.reason, args.userId }, tx);
             }
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), i.Id is null ? "create" : "update", "cash_requests", id, $"{i.Kind} {i.Amount:0}");
+            // Phê duyệt (116): quy trình bật tự gửi duyệt → đề nghị gửi duyệt ngay khi lưu.
+            long? reqId = null;
+            var d = await ApprovalEndpoints.LoadDocAsync(conn, tx, companyId, null, id, forUpdate: true);
+            if (await ApprovalEndpoints.RuleForAsync(conn, tx, companyId, d) is int rid
+                && await conn.ExecuteScalarAsync<bool>("select auto_submit from approval_rules where id = @rid", new { rid }, tx))
+                reqId = await ApprovalEndpoints.SubmitAsync(conn, tx, companyId, ctx.UserId(), d, "Tự gửi duyệt khi lưu");
+            var approved = reqId is long r0 && await conn.ExecuteScalarAsync<string>("select status from approval_requests where id = @r0", new { r0 }, tx) == "approved";
             await tx.CommitAsync();
-            return Results.Ok(new { id });
+            if (reqId is long rq && !approved) await ApprovalEndpoints.NotifyAsync(db, companyId, rq, logs.CreateLogger("Approval"));
+            return Results.Ok(new { id, submitted = reqId is not null, approved });
         }).RequirePerm(Perm.VoucherEdit);
 
         // Đề nghị khớp quy trình duyệt nhiều cấp (101) → gửi / duyệt / từ chối theo quy trình; không khớp → duyệt một cấp (quyền cash.approve) như cũ.

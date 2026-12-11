@@ -296,19 +296,36 @@ public static class VoucherTemplateEndpoints
         try
         {
             var rate = await RateAsync(conn, tx, companyId, t, d.Date);
-            long vid;
-            if (IsTrade(t.VoucherType))
+            async Task<long> Save(bool p)
             {
-                vid = await trades.SaveInTxAsync(conn, tx, companyId, userId, await TradeInputAsync(conn, tx, companyId, t, await Items(conn, tx, t.Id), d.Date, post, rate));
+                if (!IsTrade(t.VoucherType)) return await vouchers.SaveInTxAsync(conn, tx, companyId, userId, Input(t, await Lines(conn, tx, t.Id), d.Date, p, rate));
+                var id = await trades.SaveInTxAsync(conn, tx, companyId, userId, await TradeInputAsync(conn, tx, companyId, t, await Items(conn, tx, t.Id), d.Date, p, rate));
                 // Hoá đơn bán ghi sổ: kiểm hạn mức nợ như lập tay (vượt → lỗi kỳ; không ai được vượt thay khi lập theo mẫu).
-                if (post && t.VoucherType == "HD") await CreditEndpoints.EnforceInvoiceAsync(conn, tx, companyId, userId, false, false, vid);
+                if (p && t.VoucherType == "HD") await CreditEndpoints.EnforceInvoiceAsync(conn, tx, companyId, userId, false, false, id);
+                return id;
             }
-            else vid = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, Input(t, await Lines(conn, tx, t.Id), d.Date, post, rate));
+            await tx.SaveAsync("v");
+            var vid = await Save(post);
+            // Phê duyệt (116): quy trình bật tự duyệt khoản định kỳ → chứng từ đúng số tiền mẫu được duyệt luôn;
+            // cần duyệt mà mẫu tự ghi sổ → lập nháp (ghi sổ thì lúc commit bị chặn cả lượt), quy trình tự gửi duyệt thì gửi luôn.
+            string? approval = null;
+            if (await ApprovalEndpoints.AutoApproveRecurringAsync(conn, tx, companyId, userId, vid, t.Name) == "needs")
+            {
+                if (post)
+                {
+                    await tx.RollbackAsync("v");
+                    post = false;
+                    vid = await Save(false);
+                }
+                approval = await ApprovalEndpoints.SubmitRecurringAsync(conn, tx, companyId, userId, vid, t.Name) is not null
+                    ? " Chứng từ cần duyệt — đã gửi duyệt." : " Chứng từ cần duyệt — gửi duyệt rồi mới ghi sổ được.";
+            }
             await conn.ExecuteAsync("insert into voucher_template_runs(template_id, period, run_date, voucher_id, auto) values (@tid, @p, @d::date, @vid, @auto)",
                 new { tid = t.Id, p = d.Period, d = d.Date, vid, auto }, tx);
             await tx.ReleaseAsync("g");
             var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
-            var msg = post ? "Đã lập và ghi sổ." : t.AutoPost ? "Đã lập, chưa ghi sổ (người lập không có quyền ghi sổ)." : "Đã lập (chưa ghi sổ).";
+            var msg = post ? "Đã lập và ghi sổ." : approval is not null ? "Đã lập (nháp)." + approval
+                : t.AutoPost ? "Đã lập, chưa ghi sổ (người lập không có quyền ghi sổ)." : "Đã lập (chưa ghi sổ).";
             if (t.Currency != "VND") msg += $" Tỷ giá {t.Currency} {rate.ToString("#,##0.####", Pdf.Vn)}.";
             return new GenResult(t.Id, d.Period, true, msg, no, d.PeriodLabel);
         }

@@ -442,9 +442,9 @@ function RequestForm({ init, onClose, onSaved }: { init: Req | { kind: 'receipt'
   const [pending, setPending] = useState<File[]>([]);
   async function save() {
     try {
-      const res = await post<{ id: number }>('/cash-requests', { id: r?.id ?? null, ...f, amount: f.amount ?? 0, requester: f.requester || null });
+      const res = await post<{ id: number; submitted?: boolean; approved?: boolean }>('/cash-requests', { id: r?.id ?? null, ...f, amount: f.amount ?? 0, requester: f.requester || null });
       await finishPending(res.id, pending, 'cash_request');
-      toast('Đã lưu đề nghị.');
+      toast(res.approved ? 'Đã lưu đề nghị — tự duyệt (người lập là người duyệt).' : res.submitted ? 'Đã lưu đề nghị và gửi duyệt.' : 'Đã lưu đề nghị.');
       onSaved();
     } catch (e) {
       setErr(errorText(e));

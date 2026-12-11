@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-11 — Phê duyệt tự động
+- **Hạn mức từng cấp**: ví dụ trưởng phòng duyệt đến 50 triệu, trên 50 triệu thêm giám đốc — khoản nhỏ duyệt xong ở cấp thấp, không phải qua đủ các cấp.
+- **Tự gửi duyệt khi lưu**: bấm Lưu & ghi sổ chứng từ cần duyệt → tự lưu nháp và gửi duyệt, báo đang chờ ai; đề nghị thu / chi lưu là gửi duyệt.
+- **Cấp mà người lập là người duyệt thì tự qua**; qua hết các cấp thì chứng từ ghi sổ luôn (khi quy trình tự ghi sổ).
+- **Tự duyệt chứng từ định kỳ** lập từ mẫu (thuê nhà, điện nước…); không bật thì chứng từ định kỳ cần duyệt được lập nháp (và gửi duyệt nếu bật tự gửi).
+- Thanh phê duyệt hiện cấp "tự duyệt" và cấp "không cần" (trong hạn mức cấp trước).
+
 ## 2026-12-11 — Đối trừ công nợ theo hợp đồng
 - **Đối trừ tự động** ưu tiên khớp phiếu thu / chi gắn hợp đồng với hoá đơn cùng hợp đồng, sau đó mới theo hạn sớm nhất — số đã thu / còn phải thu của hợp đồng đúng hơn.
 

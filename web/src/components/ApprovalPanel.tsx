@@ -15,7 +15,10 @@ export type ApprovalDoc = {
   approved: boolean; can_submit: boolean; can_act: boolean; can_recall: boolean;
 };
 
-type Decision = { action: 'approve' | 'reject'; by: string | null; at: string; note: string | null; on_behalf_of?: string | null };
+/** Kết quả lưu chứng từ (116): approval khác null khi chứng từ bị chặn ghi sổ vì cần duyệt và quy trình tự gửi duyệt. */
+export type SavedWithApproval = { id: number; approval: { request_id: number; status: string; posted: boolean; message: string } | null };
+
+type Decision = { action: 'approve' | 'reject' | 'auto'; by: string | null; at: string; note: string | null; on_behalf_of?: string | null };
 
 /** Hỏi lý do / ý kiến (bắt buộc khi từ chối). null = bỏ. */
 export function askNote(reject: boolean): string | null {
@@ -49,9 +52,9 @@ export function ApprovalPanel(props: { voucherId?: number | null; orderId?: numb
   async function run(path: string, body: object, msg: string) {
     setBusy(true);
     try {
-      const res = await post<{ posted?: boolean; post_error?: string | null } | null>(path, body);
+      const res = await post<{ posted?: boolean; approved?: boolean; post_error?: string | null } | null>(path, body);
       if (res?.post_error) toast(res.post_error, 'error');
-      else toast(res?.posted ? msg + ' Chứng từ đã ghi sổ.' : msg);
+      else toast((res?.approved ? 'Đã duyệt tự động (người gửi là người duyệt).' : msg) + (res?.posted ? ' Chứng từ đã ghi sổ.' : ''));
       load();
       props.onChanged?.();
     } catch (e) {
@@ -101,24 +104,28 @@ export function ApprovalPanel(props: { voucherId?: number | null; orderId?: numb
         {d.can_act && <button className="btn btn-sm" disabled={busy} onClick={() => decide(false)}><X size={14} /> Từ chối</button>}
         {d.can_recall && <button className="btn btn-sm" disabled={busy} onClick={recall}><Undo2 size={14} /> Thu hồi</button>}
       </div>
-      <ApprovalSteps steps={steps} current={r?.status === 'pending' ? r.current_level : null} />
+      <ApprovalSteps steps={steps} current={r?.status === 'pending' ? r.current_level : null} levels={r?.levels ?? null} />
     </div>
   );
 }
 
 /** Dải các cấp duyệt: đã duyệt / từ chối (ai, khi nào) / đang chờ / chưa tới. */
-export function ApprovalSteps({ steps, current }: { steps: ApprovalStep[]; current: number | null }) {
+export function ApprovalSteps({ steps, current, levels = null }: { steps: ApprovalStep[]; current: number | null; levels?: number | null }) {
   return (
     <ol className="apv-steps">
       {steps.map((s) => {
         const dec: Decision | null = s.decision ? JSON.parse(s.decision) : null;
-        const st = dec?.action === 'approve' ? 'done' : dec?.action === 'reject' ? 'bad' : s.level === current ? 'now' : 'todo';
+        // Cấp sau số cấp cần duyệt của lần gửi (số tiền trong hạn mức cấp trước) → không cần duyệt.
+        const skip = !dec && levels !== null && s.level > levels;
+        const ok = dec?.action === 'approve' || dec?.action === 'auto';
+        const st = ok ? 'done' : dec?.action === 'reject' ? 'bad' : skip ? 'skip' : s.level === current ? 'now' : 'todo';
         return (
           <li key={s.level} className={'apv-step apv-' + st} title={dec?.note ?? undefined}>
-            <span className="apv-no">{dec?.action === 'approve' ? <Check size={12} /> : dec?.action === 'reject' ? <X size={12} /> : s.level}</span>
+            <span className="apv-no">{ok ? <Check size={12} /> : dec?.action === 'reject' ? <X size={12} /> : s.level}</span>
             <span>
               <b>{s.name}</b> <span className="muted">· {s.approver}</span>
-              {dec && <small className="muted"> — {dec.by}{dec.on_behalf_of ? ` (thay cho ${dec.on_behalf_of})` : ''}, {new Date(dec.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</small>}
+              {skip && <small className="muted"> — không cần (trong hạn mức cấp trước)</small>}
+              {dec && <small className="muted"> — {dec.action === 'auto' ? 'tự duyệt' : ''}{dec.action === 'auto' && dec.by ? ' · ' : ''}{dec.by}{dec.on_behalf_of ? ` (thay cho ${dec.on_behalf_of})` : ''}, {new Date(dec.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</small>}
             </span>
           </li>
         );

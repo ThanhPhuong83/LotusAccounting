@@ -449,16 +449,23 @@ public static class TradeEndpoints
             => Results.Ok(new { voucher_no = await svc.PeekNextNumberAsync(ctx.CompanyId(), type, (date ?? DateTime.Today).Date) }))
             .RequirePerm(Perm.VoucherView);
 
-        g.MapPost("", async (HttpContext ctx, TradeService svc, TradeInput input) =>
+        // Lưu có ghi sổ mà chứng từ cần duyệt: quy trình bật tự gửi duyệt (116) → lưu nháp + gửi duyệt, trả approval.
+        g.MapPost("", async (HttpContext ctx, Db db, TradeService svc, ILoggerFactory logs, TradeInput input) =>
         {
             RequirePostPerm(ctx, input.Post);
-            return Results.Ok(new { id = await svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), null, input, CreditCheck(ctx, input)) });
+            var r = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, ctx.CompanyId(), ctx.UserId(), input.Post,
+                post => svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), null, input with { Post = post }, CreditCheck(ctx, input)),
+                id => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, true), logs.CreateLogger("Approval"));
+            return Results.Ok(new { id = r.Id, approval = r.RequestId is null ? null : new { request_id = r.RequestId, status = r.Status, posted = r.Posted, message = r.Message } });
         }).RequirePerm(Perm.VoucherEdit);
 
-        g.MapPut("/{id:long}", async (HttpContext ctx, TradeService svc, long id, TradeInput input) =>
+        g.MapPut("/{id:long}", async (HttpContext ctx, Db db, TradeService svc, ILoggerFactory logs, long id, TradeInput input) =>
         {
             RequirePostPerm(ctx, input.Post);
-            return Results.Ok(new { id = await svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), id, input, CreditCheck(ctx, input)) });
+            var r = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, ctx.CompanyId(), ctx.UserId(), input.Post,
+                post => svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), id, input with { Post = post }, CreditCheck(ctx, input)),
+                vid => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), vid, true), logs.CreateLogger("Approval"));
+            return Results.Ok(new { id = r.Id, approval = r.RequestId is null ? null : new { request_id = r.RequestId, status = r.Status, posted = r.Posted, message = r.Message } });
         }).RequirePerm(Perm.VoucherEdit);
 
         g.MapDelete("/{id:long}", async (HttpContext ctx, TradeService svc, long id) =>

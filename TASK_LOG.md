@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Phê duyệt tự động (116)
+- 116: `approval_steps.max_amount` / `approval_request_steps.max_amount` (hạn mức từng cấp); `approval_rules.auto_submit`, `skip_submitter`, `auto_recurring`;
+  hành động `'auto'`; trigger `vouchers_approval_check` thêm HINT `approval_rule:<id>:voucher:<id>` để API biết quy trình chặn.
+- **Hạn mức từng cấp**: `ApprovalRules.LevelsNeeded` — lần gửi chỉ cần tới cấp đầu tiên có hạn mức ≥ số tiền (`approval_requests.levels`); kiểm dữ liệu: không âm,
+  số nguyên, cấp cuối không hạn mức, tăng dần.
+- **Tự gửi duyệt khi lưu**: `ApprovalEndpoints.SaveWithAutoSubmitAsync` (POST / PUT `/vouchers`, `/trade-vouchers`) — lưu & ghi sổ bị ER001 mà quy trình bật →
+  lưu nháp, gửi duyệt (hoặc dùng lần đang chờ), báo người duyệt; trả `{ id, approval: { request_id, status, posted, message } }`. Đề nghị thu / chi: lưu là gửi.
+- **Tự qua cấp người lập** (`AutoPassSubmitterAsync`): các cấp liên tiếp mà người gửi là người duyệt trực tiếp (không tính uỷ quyền) tự qua, ghi `'auto'`;
+  qua hết → duyệt xong, quy trình tự ghi sổ thì ghi sổ (cả khi gửi duyệt tay — `/approvals/submit` trả `approved / posted / post_error`).
+- **Chứng từ định kỳ**: `AutoApproveRecurringAsync` — quy trình bật → lần duyệt đã duyệt, mỗi cấp một `'auto'`; cần duyệt mà mẫu tự ghi sổ → lập nháp (trước đây
+  hỏng cả lượt lập lúc commit), quy trình tự gửi thì gửi duyệt (`SubmitRecurringAsync`).
+- Web: form quy trình 3 ô tự động + cột **Hạn mức (≤)** (cấp cuối "cấp cuối"); danh sách cột Tự động, hạn mức trong cột cấp; thanh duyệt hiện "tự duyệt", cấp sau
+  hạn mức mờ "không cần"; form chứng từ / mua bán báo kết quả gửi duyệt; đề nghị thu chi báo đã gửi / tự duyệt.
+- Kiểm thử: `dotnet test` 666/666 (`ApprovalRulesTests`); `npx tsc -b`; t156 (mới) — đạt; `ui/erp-156-shot.js` (sau `t156.py ui`, trước clean) — đạt, đã xem ảnh;
+  hồi quy t134, t138, t141, t104, t025, t099, t060, t061, t063, t009, t024, t147, t155.
+
 ## 2026-12-11 — Claude — Đối trừ công nợ tự động ưu tiên cùng hợp đồng
 - `DebtAging.Suggest(..., paymentGroups, invoiceGroups)`: lượt 1 — chứng từ thanh toán gắn hợp đồng trả hoá đơn cùng hợp đồng (theo thứ tự hạn); lượt 2 — phần
   còn lại như cũ (thanh toán theo ngày trả hoá đơn hạn sớm nhất). `/debt-settlements/auto` lấy hợp đồng của chứng từ thanh toán / hoá đơn. Không hợp đồng: như cũ.

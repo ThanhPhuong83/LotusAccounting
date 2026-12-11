@@ -3,7 +3,7 @@ import { Plus, Printer, Save, Trash2, BookCheck } from 'lucide-react';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../components/inputs';
 import { Dialog, toast } from '../components/ui';
 import { AttachmentPanel, finishPending } from '../components/Attachments';
-import { ApprovalPanel } from '../components/ApprovalPanel';
+import { ApprovalPanel, type SavedWithApproval } from '../components/ApprovalPanel';
 import { errorText, get, post, put } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { fmtMoney, isoToday } from '../lib/format';
@@ -236,8 +236,8 @@ export function VoucherEditor(props: {
     };
     setBusy(true);
     try {
-      const r = props.id === null ? await post<{ id: number }>('/vouchers', body) : await put<{ id: number }>(`/vouchers/${props.id}`, body);
-      toast(postIt ? 'Đã lưu và ghi sổ.' : 'Đã lưu nháp.');
+      const r = props.id === null ? await post<SavedWithApproval>('/vouchers', body) : await put<SavedWithApproval>(`/vouchers/${props.id}`, body);
+      toast(r.approval?.message ?? (postIt ? 'Đã lưu và ghi sổ.' : 'Đã lưu nháp.'));
       await finishPending(r.id, newFiles);
       props.onSaved(r.id);
       if (thenPrint) printVoucher(r.id);

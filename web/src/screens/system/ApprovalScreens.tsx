@@ -5,6 +5,7 @@ import { Combo, DateInput, MoneyInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { askNote } from '../../components/ApprovalPanel';
 import { del, errorText, get, post } from '../../lib/api';
+import { fmtMoney } from '../../lib/format';
 import { can, getSession } from '../../lib/session';
 import { drillTo } from '../../lib/drill';
 import { VOUCHER_TYPES, voucherDef } from '../voucherTypes';
@@ -178,10 +179,10 @@ export function ApprovalScreen() {
 // ================================================================ Quy trình phê duyệt (khai báo)
 
 /** Một cấp duyệt: các người dùng (một người duyệt là xong cấp) và / hoặc một vai trò. */
-type Step = { name: string; user_ids: number[]; role_id: number | null; approver?: string | null };
+type Step = { name: string; user_ids: number[]; role_id: number | null; max_amount: number | null; approver?: string | null };
 type Rule = {
   id: number; name: string; doc_kind: 'voucher' | 'cash_request' | 'order'; doc_types: string[]; min_amount: number; is_active: boolean; note: string | null;
-  auto_post: boolean; pending: number; steps: (Step & { level: number })[];
+  auto_post: boolean; auto_submit: boolean; skip_submitter: boolean; auto_recurring: boolean; pending: number; steps: (Step & { level: number })[];
 };
 type Pick = { id: number; name: string };
 
@@ -227,8 +228,15 @@ export function ApprovalRuleScreen() {
       value: (r) => r.doc_types.map((t) => (r.doc_kind === 'voucher' ? t : [...REQ_TYPES, ...ORDER_TYPES].find((x) => x.code === t)?.title ?? t)).join(', '),
     },
     { key: 'min_amount', title: 'Số tiền từ', type: 'money', width: 120 },
-    { key: 'steps', title: 'Các cấp duyệt', width: 380, value: (r) => r.steps.map((s) => `${s.level}. ${s.name} (${s.approver ?? ''})`).join(' → ') },
+    {
+      key: 'steps', title: 'Các cấp duyệt', width: 380,
+      value: (r) => r.steps.map((s) => `${s.level}. ${s.name} (${s.approver ?? ''})${s.max_amount != null ? ` ≤ ${fmtMoney(s.max_amount)}` : ''}`).join(' → '),
+    },
     { key: 'auto_post', title: 'Tự ghi sổ', width: 80, align: 'center', value: (r) => (r.auto_post ? '✓' : '') },
+    {
+      key: 'auto', title: 'Tự động', width: 160,
+      value: (r) => [r.auto_submit && 'gửi duyệt khi lưu', r.skip_submitter && 'qua cấp người lập', r.auto_recurring && 'duyệt định kỳ'].filter(Boolean).join(', '),
+    },
     { key: 'is_active', title: 'Đang dùng', width: 85, align: 'center', value: (r) => (r.is_active ? '✓' : '') },
     { key: 'pending', title: 'Đang chờ', width: 80, type: 'number', decimals: 0 },
   ], []);
@@ -255,9 +263,11 @@ function RuleForm({ init, onClose, onSaved }: { init: Rule | null; onClose: () =
   const [f, setF] = useState({
     name: init?.name ?? '', doc_kind: init?.doc_kind ?? 'voucher' as Rule['doc_kind'], doc_types: init?.doc_types ?? ['PC', 'BN'],
     min_amount: init ? Number(init.min_amount) : 0 as number | null, is_active: init?.is_active ?? true, note: init?.note ?? '',
-    auto_post: init?.auto_post ?? false,
+    auto_post: init?.auto_post ?? false, auto_submit: init?.auto_submit ?? false, skip_submitter: init?.skip_submitter ?? false,
+    auto_recurring: init?.auto_recurring ?? false,
   });
-  const [steps, setSteps] = useState<Step[]>(init?.steps.map((s) => ({ name: s.name, user_ids: s.user_ids ?? [], role_id: s.role_id })) ?? [{ name: 'Kế toán trưởng', user_ids: [], role_id: null }]);
+  const [steps, setSteps] = useState<Step[]>(init?.steps.map((s) => ({ name: s.name, user_ids: s.user_ids ?? [], role_id: s.role_id, max_amount: s.max_amount == null ? null : Number(s.max_amount) }))
+    ?? [{ name: 'Kế toán trưởng', user_ids: [], role_id: null, max_amount: null }]);
   const setStep = (i: number, patch: Partial<Step>) => setSteps(steps.map((x, k) => (k === i ? { ...x, ...patch } : x)));
   const [users, setUsers] = useState<Pick[]>([]);
   const [roles, setRoles] = useState<Pick[]>([]);
@@ -281,7 +291,7 @@ function RuleForm({ init, onClose, onSaved }: { init: Rule | null; onClose: () =
     setErr('');
     try {
       await post('/approval-rules', { id: init?.id ?? null, ...f, min_amount: f.min_amount ?? 0, note: f.note || null,
-        steps: steps.map((s) => ({ name: s.name, user_ids: s.user_ids, role_id: s.role_id })) });
+        steps: steps.map((s, i) => ({ name: s.name, user_ids: s.user_ids, role_id: s.role_id, max_amount: i < steps.length - 1 ? s.max_amount : null })) });
       toast('Đã lưu quy trình.');
       onSaved();
     } catch (e) {
@@ -306,6 +316,19 @@ function RuleForm({ init, onClose, onSaved }: { init: Rule | null; onClose: () =
             <input type="checkbox" checked={f.auto_post} onChange={(e) => setF({ ...f, auto_post: e.target.checked })} /> Tự ghi sổ khi duyệt xong
           </label>
         )}
+        {f.doc_kind !== 'order' && (
+          <label className="fld-check span2" title="Bấm Lưu / Ghi sổ chứng từ (hoặc lưu đề nghị) thuộc quy trình → tự lưu nháp và gửi duyệt, không phải bấm Gửi duyệt">
+            <input type="checkbox" checked={f.auto_submit} onChange={(e) => setF({ ...f, auto_submit: e.target.checked })} /> Tự gửi duyệt khi lưu
+          </label>
+        )}
+        <label className="fld-check span2" title="Người lập (gửi duyệt) có tên ở cấp nào thì cấp đó tự qua — ví dụ kế toán trưởng tự lập phiếu chi không phải tự bấm duyệt cấp của mình">
+          <input type="checkbox" checked={f.skip_submitter} onChange={(e) => setF({ ...f, skip_submitter: e.target.checked })} /> Cấp mà người lập là người duyệt thì tự qua
+        </label>
+        {f.doc_kind === 'voucher' && (
+          <label className="fld-check span2" title="Chứng từ lập từ chứng từ định kỳ (thuê nhà, điện nước…) — số tiền đúng như mẫu đã khai — được duyệt tự động">
+            <input type="checkbox" checked={f.auto_recurring} onChange={(e) => setF({ ...f, auto_recurring: e.target.checked })} /> Tự duyệt chứng từ định kỳ (lập từ mẫu)
+          </label>
+        )}
       </div>
       <div className="fld" style={{ marginTop: 8 }}>
         <span>Loại {f.doc_kind === 'voucher' ? 'chứng từ' : f.doc_kind === 'order' ? 'đơn' : 'đề nghị'} cần duyệt</span>
@@ -316,9 +339,9 @@ function RuleForm({ init, onClose, onSaved }: { init: Rule | null; onClose: () =
         </div>
       </div>
       <div className="fld" style={{ marginTop: 8 }}>
-        <span>Các cấp duyệt (duyệt lần lượt từ cấp 1; một cấp có nhiều người / vai trò thì một người duyệt là xong cấp; người gửi không tự duyệt)</span>
+        <span>Các cấp duyệt (duyệt lần lượt từ cấp 1; một cấp có nhiều người / vai trò thì một người duyệt là xong cấp; hạn mức: khoản không quá hạn mức của cấp thì duyệt xong ở cấp đó)</span>
         <table className="plain-table">
-          <thead><tr><th style={{ width: 40 }}>Cấp</th><th style={{ width: 150 }}>Tên cấp</th><th>Người duyệt</th><th style={{ width: 170 }}>hoặc vai trò</th><th style={{ width: 36 }} /></tr></thead>
+          <thead><tr><th style={{ width: 40 }}>Cấp</th><th style={{ width: 150 }}>Tên cấp</th><th>Người duyệt</th><th style={{ width: 170 }}>hoặc vai trò</th><th style={{ width: 130 }} title="Khoản không quá hạn mức → duyệt xong ở cấp này, không qua các cấp sau. Để trống = không hạn mức">Hạn mức (≤)</th><th style={{ width: 36 }} /></tr></thead>
           <tbody>
             {steps.map((s, i) => (
               <tr key={i}>
@@ -340,12 +363,17 @@ function RuleForm({ init, onClose, onSaved }: { init: Rule | null; onClose: () =
                   <Combo value={s.role_id ? String(s.role_id) : null} options={roleOpts} allowClear placeholder="(không)" dropdownWidth={260}
                     onChange={(v) => setStep(i, { role_id: v ? Number(v) : null })} />
                 </td>
+                <td>
+                  {i < steps.length - 1
+                    ? <MoneyInput value={s.max_amount} onChange={(v) => setStep(i, { max_amount: v })} />
+                    : <span className="muted small">cấp cuối</span>}
+                </td>
                 <td><button className="icon-btn" title="Bỏ cấp này" disabled={steps.length === 1} onClick={() => setSteps(steps.filter((_, k) => k !== i))}><Trash2 size={14} /></button></td>
               </tr>
             ))}
           </tbody>
         </table>
-        <button className="btn btn-sm" style={{ marginTop: 6 }} disabled={steps.length >= 9} onClick={() => setSteps([...steps, { name: `Cấp ${steps.length + 1}`, user_ids: [], role_id: null }])}>
+        <button className="btn btn-sm" style={{ marginTop: 6 }} disabled={steps.length >= 9} onClick={() => setSteps([...steps, { name: `Cấp ${steps.length + 1}`, user_ids: [], role_id: null, max_amount: null }])}>
           <Plus size={14} /> Thêm cấp
         </button>
       </div>

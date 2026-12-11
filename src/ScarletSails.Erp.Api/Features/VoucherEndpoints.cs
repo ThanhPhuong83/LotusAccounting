@@ -102,24 +102,29 @@ public static class VoucherEndpoints
             => Results.Ok(new { voucher_no = await svc.PeekNextNumberAsync(ctx.CompanyId(), type, (date ?? DateTime.Today).Date) }))
             .RequirePerm(Perm.VoucherView);
 
-        g.MapPost("", async (HttpContext ctx, VoucherService svc, VoucherInput input) =>
+        // Lưu có ghi sổ mà chứng từ cần duyệt: quy trình bật tự gửi duyệt (116) → lưu nháp + gửi duyệt, trả approval.
+        g.MapPost("", async (HttpContext ctx, Db db, VoucherService svc, ILoggerFactory logs, VoucherInput input) =>
         {
             if (input.Post && !ctx.User.HasPerm(Perm.VoucherPost))
                 throw new ErpException("Bạn không có quyền ghi sổ chứng từ. Hãy lưu nháp.", 403);
             if (VoucherTypes.Get(input.VoucherType).System)
                 throw new ErpException("Chứng từ cuối kỳ do phần mềm tự lập, không lập tay được.");
-            var id = await svc.CreateAsync(ctx.CompanyId(), ctx.UserId(), input);
-            return Results.Ok(new { id });
+            var r = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, ctx.CompanyId(), ctx.UserId(), input.Post,
+                post => svc.CreateAsync(ctx.CompanyId(), ctx.UserId(), input with { Post = post }),
+                id => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, true), logs.CreateLogger("Approval"));
+            return Results.Ok(new { id = r.Id, approval = r.RequestId is null ? null : new { request_id = r.RequestId, status = r.Status, posted = r.Posted, message = r.Message } });
         }).RequirePerm(Perm.VoucherEdit);
 
-        g.MapPut("/{id:long}", async (HttpContext ctx, VoucherService svc, long id, VoucherInput input) =>
+        g.MapPut("/{id:long}", async (HttpContext ctx, Db db, VoucherService svc, ILoggerFactory logs, long id, VoucherInput input) =>
         {
             if (input.Post && !ctx.User.HasPerm(Perm.VoucherPost))
                 throw new ErpException("Bạn không có quyền ghi sổ chứng từ. Hãy lưu nháp.", 403);
             if (VoucherTypes.Get(input.VoucherType).System)
                 throw new ErpException("Chứng từ cuối kỳ do phần mềm tự lập, không lập tay được.");
-            await svc.UpdateAsync(ctx.CompanyId(), ctx.UserId(), id, input);
-            return Results.Ok(new { id });
+            var r = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, ctx.CompanyId(), ctx.UserId(), input.Post,
+                async post => { await svc.UpdateAsync(ctx.CompanyId(), ctx.UserId(), id, input with { Post = post }); return id; },
+                vid => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), vid, true), logs.CreateLogger("Approval"));
+            return Results.Ok(new { id, approval = r.RequestId is null ? null : new { request_id = r.RequestId, status = r.Status, posted = r.Posted, message = r.Message } });
         }).RequirePerm(Perm.VoucherEdit);
 
         g.MapDelete("/{id:long}", async (HttpContext ctx, VoucherService svc, long id) =>

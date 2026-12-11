@@ -16,9 +16,13 @@ namespace ScarletSails.Erp.Api.Features;
 public static class ApprovalEndpoints
 {
     /// <param name="UserIds">Nhiều người duyệt cùng cấp (một trong các người duyệt là xong cấp) — dùng thay / cùng <paramref name="UserId"/>.</param>
-    public sealed record StepInput(string Name, int? UserId, int? RoleId, List<int>? UserIds = null);
+    /// <param name="MaxAmount">Hạn mức của cấp (116): khoản ≤ hạn mức duyệt xong ở cấp này, không cần các cấp sau; null = không hạn mức.</param>
+    public sealed record StepInput(string Name, int? UserId, int? RoleId, List<int>? UserIds = null, decimal? MaxAmount = null);
+    /// <param name="AutoSubmit">Tự gửi duyệt khi lưu (116).</param>
+    /// <param name="SkipSubmitter">Cấp mà người gửi là người duyệt tự qua (116).</param>
+    /// <param name="AutoRecurring">Chứng từ lập từ chứng từ định kỳ đúng số tiền mẫu tự duyệt (116).</param>
     public sealed record RuleInput(int? Id, string Name, string DocKind, List<string> DocTypes, decimal MinAmount, bool IsActive, string? Note, List<StepInput> Steps,
-        bool AutoPost = false);
+        bool AutoPost = false, bool AutoSubmit = false, bool SkipSubmitter = false, bool AutoRecurring = false);
     public sealed record SubmitInput(long? VoucherId, int? CashRequestId, string? Note, int? OrderId = null);
     public sealed record DecisionInput(string? Note);
     public sealed record BatchInput(List<long> Ids, bool Approve, string? Note);
@@ -47,12 +51,12 @@ public static class ApprovalEndpoints
         {
             await using var conn = await db.OpenAsync();
             var rules = (await conn.QueryAsync("""
-                select r.id, r.name, r.doc_kind, r.doc_types, r.min_amount, r.is_active, r.note, r.auto_post,
+                select r.id, r.name, r.doc_kind, r.doc_types, r.min_amount, r.is_active, r.note, r.auto_post, r.auto_submit, r.skip_submitter, r.auto_recurring,
                        (select count(*) from approval_requests a where a.rule_id = r.id and a.status = 'pending')::int as pending
                 from approval_rules r where r.company_id = @companyId order by r.doc_kind, r.min_amount, r.name
                 """, new { companyId = ctx.CompanyId() })).ToList();
             var steps = (await conn.QueryAsync("""
-                select s.rule_id, s.level, s.name, s.user_id, s.role_id, ro.name as role_name,
+                select s.rule_id, s.level, s.name, s.user_id, s.role_id, ro.name as role_name, s.max_amount,
                        case when s.user_id is not null then array[s.user_id] || s.user_ids else s.user_ids end as user_ids,
                        approval_approver_names(s.user_id, s.user_ids, s.role_id) as approver
                 from approval_steps s join approval_rules r on r.id = s.rule_id
@@ -61,8 +65,8 @@ public static class ApprovalEndpoints
                 """, new { companyId = ctx.CompanyId() })).ToList();
             return Results.Ok(rules.Select(r => new
             {
-                r.id, r.name, r.doc_kind, r.doc_types, r.min_amount, r.is_active, r.note, r.auto_post, r.pending,
-                steps = steps.Where(s => s.rule_id == r.id).Select(s => new { s.level, s.name, s.user_ids, s.role_id, s.role_name, s.approver }),
+                r.id, r.name, r.doc_kind, r.doc_types, r.min_amount, r.is_active, r.note, r.auto_post, r.auto_submit, r.skip_submitter, r.auto_recurring, r.pending,
+                steps = steps.Where(s => s.rule_id == r.id).Select(s => new { s.level, s.name, s.user_ids, s.role_id, s.role_name, s.approver, s.max_amount }),
             }));
         }).RequirePerm(Perm.VoucherView);
 
@@ -86,6 +90,13 @@ public static class ApprovalEndpoints
                 if (string.IsNullOrWhiteSpace(s.Name)) throw new ErpException($"Cấp {k + 1}: nhập tên cấp duyệt.");
                 if (s.UserId is null && s.RoleId is null && (s.UserIds ?? []).Count == 0) throw new ErpException($"Cấp {k + 1}: chọn người duyệt hoặc vai trò.");
                 if (StepUsers(s).Count > 20) throw new ErpException($"Cấp {k + 1}: tối đa 20 người duyệt.");
+                if (s.MaxAmount is decimal mx)
+                {
+                    if (mx < 0 || decimal.Round(mx, 0) != mx) throw new ErpException($"Cấp {k + 1}: hạn mức phải ≥ 0, không có số lẻ.");
+                    if (k == steps.Count - 1) throw new ErpException($"Cấp {k + 1}: cấp cuối không cần hạn mức (duyệt xong mọi khoản).");
+                    if (steps.Take(k).Any(p => p.MaxAmount is decimal pm && pm >= mx))
+                        throw new ErpException($"Cấp {k + 1}: hạn mức phải lớn hơn hạn mức các cấp trước.");
+                }
             }
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
@@ -99,12 +110,13 @@ public static class ApprovalEndpoints
             if (roleIds.Length > 0 && await conn.ExecuteScalarAsync<int>("select count(*) from roles where id = any(@roleIds)", new { roleIds }, tx) != roleIds.Length)
                 throw new ErpException("Có vai trò không tồn tại.");
             int id;
-            var args = new { companyId, name, kind = i.DocKind, types, min = i.MinAmount, i.IsActive, note = Cut(i.Note, 1000), i.Id, AutoPost = i.AutoPost && i.DocKind == "voucher" };
+            var args = new { companyId, name, kind = i.DocKind, types, min = i.MinAmount, i.IsActive, note = Cut(i.Note, 1000), i.Id, AutoPost = i.AutoPost && i.DocKind == "voucher",
+                AutoSubmit = i.AutoSubmit && i.DocKind is "voucher" or "cash_request", i.SkipSubmitter, AutoRecurring = i.AutoRecurring && i.DocKind == "voucher" };
             if (i.Id is int existing)
             {
                 var n = await conn.ExecuteAsync("""
                     update approval_rules set name = @name, doc_kind = @kind, doc_types = @types, min_amount = @min, is_active = @IsActive, note = @note,
-                        auto_post = @AutoPost
+                        auto_post = @AutoPost, auto_submit = @AutoSubmit, skip_submitter = @SkipSubmitter, auto_recurring = @AutoRecurring
                     where id = @Id and company_id = @companyId
                     """, args, tx);
                 if (n == 0) throw new ErpException("Không tìm thấy quy trình.", 404);
@@ -113,16 +125,17 @@ public static class ApprovalEndpoints
             }
             else
                 id = await conn.ExecuteScalarAsync<int>("""
-                    insert into approval_rules(company_id, name, doc_kind, doc_types, min_amount, is_active, note, auto_post)
-                    values (@companyId, @name, @kind, @types, @min, @IsActive, @note, @AutoPost) returning id
+                    insert into approval_rules(company_id, name, doc_kind, doc_types, min_amount, is_active, note, auto_post, auto_submit, skip_submitter, auto_recurring)
+                    values (@companyId, @name, @kind, @types, @min, @IsActive, @note, @AutoPost, @AutoSubmit, @SkipSubmitter, @AutoRecurring) returning id
                     """, args, tx);
             for (var k = 0; k < steps.Count; k++)
             {
                 // Một người: user_id (như trước); nhiều người: user_ids.
                 var users = StepUsers(steps[k]);
-                await conn.ExecuteAsync("insert into approval_steps(rule_id, level, name, user_id, role_id, user_ids) values (@id, @level, @name, @one, @RoleId, @many)",
-                    new { id, level = k + 1, name = Cut(steps[k].Name, 100), one = users.Count == 1 ? users[0] : (int?)null, steps[k].RoleId,
-                          many = users.Count > 1 ? users.ToArray() : [] }, tx);
+                await conn.ExecuteAsync("""
+                    insert into approval_steps(rule_id, level, name, user_id, role_id, user_ids, max_amount) values (@id, @level, @name, @one, @RoleId, @many, @MaxAmount)
+                    """, new { id, level = k + 1, name = Cut(steps[k].Name, 100), one = users.Count == 1 ? users[0] : (int?)null, steps[k].RoleId,
+                          many = users.Count > 1 ? users.ToArray() : [], steps[k].MaxAmount }, tx);
             }
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), i.Id is null ? "create" : "update", "approval_rules", id,
                 $"{name}: {i.DocKind} {string.Join(",", types)} ≥ {i.MinAmount:0}, {steps.Count} cấp");
@@ -204,7 +217,7 @@ public static class ApprovalEndpoints
                     select s.level, s.name, approval_approver_names(s.user_id, s.user_ids, s.role_id) as approver,
                            (select json_build_object('action', x.action, 'by', xu.full_name, 'at', x.at, 'note', x.note, 'on_behalf_of', bu.full_name) from approval_actions x
                               left join users xu on xu.id = x.user_id left join users bu on bu.id = x.on_behalf_of
-                              where x.request_id = s.request_id and x.level = s.level and x.action in ('approve', 'reject') order by x.id desc limit 1)::text as decision
+                              where x.request_id = s.request_id and x.level = s.level and x.action in ('approve', 'reject', 'auto') order by x.id desc limit 1)::text as decision
                     from approval_request_steps s
                     where s.request_id = @id order by s.level
                     """, new { req.Id })).ToList();
@@ -234,19 +247,28 @@ public static class ApprovalEndpoints
             });
         }).RequirePerm(Perm.VoucherView);
 
-        g.MapPost("/approvals/submit", async (HttpContext ctx, Db db, ILoggerFactory logs, SubmitInput i) =>
+        g.MapPost("/approvals/submit", async (HttpContext ctx, Db db, VoucherService vs, TradeService ts, ILoggerFactory logs, SubmitInput i) =>
         {
             var companyId = ctx.CompanyId();
             long reqId;
+            (string Status, bool AutoPost, string DocNo) st;
             await using (var conn = await db.OpenAsync())
             {
                 await using var tx = await conn.BeginTransactionAsync();
                 var d = await LoadDocAsync(conn, tx, companyId, i.VoucherId, i.CashRequestId, forUpdate: true, orderId: i.OrderId);
                 reqId = await SubmitAsync(conn, tx, companyId, ctx.UserId(), d, i.Note);
+                st = await conn.QuerySingleAsync<(string, bool, string)>("select status, auto_post, doc_no from approval_requests where id = @reqId", new { reqId }, tx);
                 await tx.CommitAsync();
             }
-            await NotifyAsync(db, companyId, reqId, logs.CreateLogger("Approval"));
-            return Results.Ok(new { id = reqId });
+            if (st.Status != "approved")
+            {
+                await NotifyAsync(db, companyId, reqId, logs.CreateLogger("Approval"));
+                return Results.Ok(new { id = reqId, approved = false, posted = false, post_error = (string?)null });
+            }
+            // Mọi cấp tự qua (người gửi là người duyệt, 116) → duyệt xong ngay; quy trình tự ghi sổ thì ghi sổ luôn.
+            var (posted, err) = st.AutoPost && i.VoucherId is long vid
+                ? await AutoPostAsync(db, vs, ts, logs, companyId, ctx.UserId(), vid, st.DocNo) : (false, null);
+            return Results.Ok(new { id = reqId, approved = true, posted, post_error = err });
         }).RequirePerm(Perm.VoucherEdit);
 
         g.MapPost("/approvals/{id:long}/approve", async (HttpContext ctx, Db db, VoucherService vs, TradeService ts, ILoggerFactory logs, long id, DecisionInput d)
@@ -366,20 +388,28 @@ public static class ApprovalEndpoints
         }
         await NotifyAsync(db, companyId, id, logs.CreateLogger("Approval"));
         if (!(r.Final && r.Approved && r.AutoPost && r.VoucherId is long vid)) return new(r.Final, false, null);
+        var (posted, err) = await AutoPostAsync(db, vs, ts, logs, companyId, userId, vid, r.DocNo);
+        return new(true, posted, err);
+    }
+
+    /// <summary>Ghi sổ chứng từ nháp vừa duyệt xong (quy trình tự ghi sổ). Lỗi ghi sổ không huỷ việc duyệt — trả lý do.</summary>
+    private static async Task<(bool Posted, string? Error)> AutoPostAsync(Db db, VoucherService vs, TradeService ts, ILoggerFactory logs, int companyId, int userId,
+        long vid, string docNo)
+    {
         string? type;
         await using (var conn = await db.OpenAsync())
             type = await conn.ExecuteScalarAsync<string?>("select voucher_type from vouchers where id = @vid and status = 'draft'", new { vid });
-        if (type is null) return new(true, false, null);
+        if (type is null) return (false, null);
         try
         {
             if (TradeTypes.IsTrade(type)) await ts.SetPostedAsync(companyId, userId, vid, true);
             else await vs.SetPostedAsync(companyId, userId, vid, true);
-            return new(true, true, null);
+            return (true, null);
         }
         catch (ErpException e)
         {
-            logs.CreateLogger("Approval").LogWarning("Tự ghi sổ {No} sau khi duyệt lỗi: {Msg}", r.DocNo, e.Message);
-            return new(true, false, $"Đã duyệt nhưng chưa ghi sổ được {r.DocNo}: {e.Message}");
+            logs.CreateLogger("Approval").LogWarning("Tự ghi sổ {No} sau khi duyệt lỗi: {Msg}", docNo, e.Message);
+            return (false, $"Đã duyệt nhưng chưa ghi sổ được {docNo}: {e.Message}");
         }
     }
 
@@ -455,7 +485,10 @@ public static class ApprovalEndpoints
                 """, new { d.Id }, tx))
             throw new ErpException($"{d.No} đang chờ duyệt.");
         var ruleName = await conn.ExecuteScalarAsync<string>("select name from approval_rules where id = @ruleId", new { ruleId }, tx);
-        var levels = await conn.ExecuteScalarAsync<int>("select count(*) from approval_steps where rule_id = @ruleId", new { ruleId }, tx);
+        // Hạn mức từng cấp (116): khoản ≤ hạn mức của một cấp thì duyệt xong ở cấp đó.
+        var stepMax = (await conn.QueryAsync<(int Level, decimal? Max)>("select level, max_amount from approval_steps where rule_id = @ruleId order by level",
+            new { ruleId }, tx)).ToList();
+        var levels = ApprovalRules.LevelsNeeded(d.Amount, stepMax.Select(x => x.Max).ToList());
         var id = await conn.ExecuteScalarAsync<long>("""
             insert into approval_requests(company_id, voucher_id, cash_request_id, order_id, doc_type, doc_no, amount, rule_id, rule_name, levels, status, submitted_by,
                 submit_note, auto_post)
@@ -464,8 +497,8 @@ public static class ApprovalEndpoints
             """, new { companyId, vid = d.Kind == "voucher" ? d.Id : (long?)null, cid = d.Kind == "cash_request" ? (int?)d.Id : null,
                 oid = d.Kind == "order" ? (int?)d.Id : null, d.Type, d.No, d.Amount, ruleId, ruleName, levels, userId, note = Cut(note, 500) }, tx);
         await conn.ExecuteAsync("""
-            insert into approval_request_steps(request_id, level, name, user_id, role_id, user_ids)
-            select @id, level, name, user_id, role_id, user_ids from approval_steps where rule_id = @ruleId
+            insert into approval_request_steps(request_id, level, name, user_id, role_id, user_ids, max_amount)
+            select @id, level, name, user_id, role_id, user_ids, max_amount from approval_steps where rule_id = @ruleId
             """, new { id, ruleId }, tx);
         await conn.ExecuteAsync("insert into approval_actions(request_id, level, user_id, action, note) values (@id, null, @userId, 'submit', @note)",
             new { id, userId, note = Cut(note, 500) }, tx);
@@ -473,8 +506,125 @@ public static class ApprovalEndpoints
             await conn.ExecuteAsync("update cash_requests set status = 'submitted', decided_by = null, decided_at = null, decision_note = null, updated_at = now() where id = @Id",
                 new { d.Id }, tx);
         await Audit.WriteAsync(conn, tx, companyId, userId, "submit", "approval", id, $"{d.No} {d.Amount:0} — {ruleName}");
+        // Cấp mà người gửi là người duyệt (trực tiếp) tự qua (116).
+        if (await conn.ExecuteScalarAsync<bool>("select skip_submitter from approval_rules where id = @ruleId", new { ruleId }, tx))
+            await AutoPassSubmitterAsync(conn, tx, companyId, userId, id);
         return id;
     }
+
+    /// <summary>Tự qua các cấp liên tiếp (từ cấp hiện tại) mà người gửi là người duyệt; qua hết thì lần duyệt xong (đề nghị thu / chi: đã duyệt).</summary>
+    private static async Task AutoPassSubmitterAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long requestId)
+    {
+        while (true)
+        {
+            var r = await conn.QuerySingleAsync<(int Level, int Levels, string Status, int? CashRequestId, string? DocNo)>(
+                "select current_level, levels, status, cash_request_id, doc_no from approval_requests where id = @requestId", new { requestId }, tx);
+            if (r.Status != "pending") return;
+            var match = await conn.ExecuteScalarAsync<bool>("""
+                select approval_step_matches(s, @userId) from approval_request_steps s where s.request_id = @requestId and s.level = @Level
+                """, new { requestId, userId, r.Level }, tx);
+            if (!match) return;
+            await conn.ExecuteAsync("insert into approval_actions(request_id, level, user_id, action, note) values (@requestId, @Level, @userId, 'auto', @note)",
+                new { requestId, r.Level, userId, note = "Tự duyệt: người lập là người duyệt cấp này" }, tx);
+            if (r.Level >= r.Levels)
+            {
+                await conn.ExecuteAsync("update approval_requests set status = 'approved', decided_at = now() where id = @requestId", new { requestId }, tx);
+                if (r.CashRequestId is int crid)
+                    await conn.ExecuteAsync("""
+                        update cash_requests set status = 'approved', decided_by = @userId, decided_at = now(), decision_note = 'Tự duyệt', updated_at = now()
+                        where id = @crid and status = 'submitted'
+                        """, new { crid, userId }, tx);
+                await Audit.WriteAsync(conn, tx, companyId, userId, "auto-approve", "approval", requestId, $"{r.DocNo}: người lập là người duyệt");
+                return;
+            }
+            await conn.ExecuteAsync("update approval_requests set current_level = current_level + 1 where id = @requestId", new { requestId }, tx);
+        }
+    }
+
+    /// <summary>
+    /// Chứng từ lập từ chứng từ định kỳ (116): quy trình bật tự duyệt khoản định kỳ → ghi lần duyệt đã duyệt (số tiền = số đã lập theo mẫu, mọi cấp tự qua).
+    /// Gọi trong giao dịch lập chứng từ (trigger chặn ghi sổ kiểm lúc commit). Trả: null = không thuộc quy trình; "approved" = đã tự duyệt;
+    /// "needs" = cần duyệt (quy trình không bật tự duyệt định kỳ) — người gọi lập nháp rồi gọi <see cref="SubmitRecurringAsync"/>.
+    /// </summary>
+    internal static async Task<string?> AutoApproveRecurringAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long voucherId, string templateName)
+    {
+        var d = await LoadDocAsync(conn, tx, companyId, voucherId, null);
+        if (await RuleForAsync(conn, tx, companyId, d) is not int ruleId) return null;
+        var rule = await conn.QuerySingleAsync<(string Name, bool AutoRecurring)>("select name, auto_recurring from approval_rules where id = @ruleId", new { ruleId }, tx);
+        if (!rule.AutoRecurring) return "needs";
+        var levels = await conn.ExecuteScalarAsync<int>("select count(*) from approval_steps where rule_id = @ruleId", new { ruleId }, tx);
+        var id = await conn.ExecuteScalarAsync<long>("""
+            insert into approval_requests(company_id, voucher_id, doc_type, doc_no, amount, rule_id, rule_name, levels, current_level, status, submitted_by, submit_note,
+                decided_at)
+            values (@companyId, @voucherId, @Type, @No, @Amount, @ruleId, @Name, @levels, @levels, 'approved', @userId, @note, now()) returning id
+            """, new { companyId, voucherId, d.Type, d.No, d.Amount, ruleId, rule.Name, levels, userId, note = $"Chứng từ định kỳ: {templateName}" }, tx);
+        await conn.ExecuteAsync("""
+            insert into approval_request_steps(request_id, level, name, user_id, role_id, user_ids, max_amount)
+            select @id, level, name, user_id, role_id, user_ids, max_amount from approval_steps where rule_id = @ruleId
+            """, new { id, ruleId }, tx);
+        await conn.ExecuteAsync("""
+            insert into approval_actions(request_id, level, user_id, action, note)
+            select @id, s.level, @userId, 'auto', @note from approval_request_steps s where s.request_id = @id order by s.level
+            """, new { id, userId, note = $"Tự duyệt: chứng từ định kỳ \"{templateName}\"" }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "auto-approve", "approval", id, $"{d.No} {d.Amount:0}: chứng từ định kỳ {templateName}");
+        return "approved";
+    }
+
+    /// <summary>Chứng từ định kỳ cần duyệt, đã lập nháp: quy trình bật tự gửi duyệt → gửi duyệt (trả lần gửi), không thì null.</summary>
+    internal static async Task<long?> SubmitRecurringAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long voucherId, string templateName)
+    {
+        var d = await LoadDocAsync(conn, tx, companyId, voucherId, null, forUpdate: true);
+        if (await RuleForAsync(conn, tx, companyId, d) is not int ruleId) return null;
+        if (!await conn.ExecuteScalarAsync<bool>("select auto_submit from approval_rules where id = @ruleId", new { ruleId }, tx)) return null;
+        return await SubmitAsync(conn, tx, companyId, userId, d, $"Chứng từ định kỳ: {templateName}");
+    }
+
+    /// <summary>Kết quả lưu chứng từ có tự gửi duyệt: chứng từ, lần gửi duyệt (null = ghi sổ bình thường), trạng thái lần duyệt, đã ghi sổ chưa.</summary>
+    internal sealed record AutoSubmitResult(long Id, long? RequestId, string? Status, bool Posted, string? Message);
+
+    /// <summary>
+    /// Lưu chứng từ có ghi sổ (116): bị chặn vì cần duyệt (ER001) mà quy trình bật tự gửi duyệt → lưu nháp, gửi duyệt (kèm tự qua cấp của người lập);
+    /// duyệt xong ngay thì ghi sổ luôn. Quy trình không bật tự gửi duyệt → lỗi như cũ.
+    /// </summary>
+    internal static async Task<AutoSubmitResult> SaveWithAutoSubmitAsync(Db db, int companyId, int userId, bool post, Func<bool, Task<long>> save,
+        Func<long, Task> postSaved, ILogger log)
+    {
+        try { return new(await save(post), null, null, post, null); }
+        catch (PostgresException e) when (e.SqlState == "ER001" && post && RuleOfHint(e.Hint) is int ruleId)
+        {
+            await using (var c0 = await db.OpenAsync())
+                if (!await c0.ExecuteScalarAsync<bool>("select auto_submit from approval_rules where id = @ruleId and company_id = @companyId", new { ruleId, companyId }))
+                    throw;
+            var id = await save(false);
+            long reqId;
+            string status;
+            await using (var conn = await db.OpenAsync())
+            {
+                await using var tx = await conn.BeginTransactionAsync();
+                var d = await LoadDocAsync(conn, tx, companyId, id, null, forUpdate: true);
+                var pending = await conn.ExecuteScalarAsync<long?>("select id from approval_requests where voucher_id = @id and status = 'pending'", new { id }, tx);
+                reqId = pending ?? await SubmitAsync(conn, tx, companyId, userId, d, "Tự gửi duyệt khi lưu");
+                status = await conn.ExecuteScalarAsync<string>("select status from approval_requests where id = @reqId", new { reqId }, tx);
+                await tx.CommitAsync();
+            }
+            if (status != "approved") await NotifyAsync(db, companyId, reqId, log);
+            if (status == "approved")
+            {
+                await postSaved(id);
+                return new(id, reqId, status, true, "Đã duyệt tự động (người lập là người duyệt) và ghi sổ.");
+            }
+            await using var c1 = await db.OpenAsync();
+            var step = await c1.QuerySingleOrDefaultAsync<(int Level, int Levels, string Name, string? Approver)>("""
+                select a.current_level, a.levels, s.name, approval_approver_names(s.user_id, s.user_ids, s.role_id)
+                from approval_requests a join approval_request_steps s on s.request_id = a.id and s.level = a.current_level where a.id = @reqId
+                """, new { reqId });
+            return new(id, reqId, status, false,
+                $"Chứng từ cần duyệt — đã lưu nháp và gửi duyệt (cấp {step.Level}/{step.Levels}: {step.Name}{(step.Approver is null ? "" : " — " + step.Approver)}).");
+        }
+    }
+
+    private static int? RuleOfHint(string? hint)
+        => hint is not null && hint.StartsWith("approval_rule:", StringComparison.Ordinal) && int.TryParse(hint.Split(':')[1], out var r) ? r : null;
 
     /// <summary>null = không được duyệt cấp này; 0 = duyệt trực tiếp; &gt; 0 = duyệt thay (uỷ quyền) cho người dùng id đó.</summary>
     private static Task<int?> ActorAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, long requestId, int level, int userId)
