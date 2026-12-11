@@ -160,6 +160,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'costing/period-end': (s) => <CalendarCheck size={s} />,
   'assets/counts': (s) => <ClipboardCheck size={s} />,
   'assets/movement': (s) => <ArrowLeftRight size={s} />,
+  'assets/register': (s) => <BookOpen size={s} />,
   'assets/by-department': (s) => <Building2 size={s} />,
   'assets/fixed': (s) => <Building2 size={s} />,
   'assets/tools': (s) => <Wrench size={s} />,

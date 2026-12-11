@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Sổ tài sản cố định (S21-DN), thẻ TSCĐ (S23-DN)
+- `GET /reports/asset-register?year=`: TSCĐ dùng trong năm (bắt đầu ≤ 31/12, chưa ghi giảm trước 01/01), theo nhóm — chứng từ / ngày ghi tăng
+  (không có chứng từ → ngày bắt đầu theo dõi), tháng năm đưa vào sử dụng, nguyên giá cuối năm (hoặc tại ngày ghi giảm), tỷ lệ %/năm = 1200 / số tháng,
+  khấu hao trong năm, hao mòn đến khi ghi giảm, chứng từ / ngày / lý do ghi giảm (diễn giải chứng từ ghi giảm).
+- `GET /assets/{id}/card-pdf`: thẻ TSCĐ (mẫu S23-DN) — `Domain/AssetCard.cs` (dòng nguyên giá: ghi tăng + từng lần đánh giá lại; hao mòn theo năm cộng
+  dồn từ hao mòn trước khi theo dõi, gồm điều chỉnh hao mòn khi đánh giá lại; mục ghi giảm).
+- Sửa lỗi: đánh giá lại ghi đè `fixed_assets.original_cost` nên báo cáo Tình hình tăng giảm tài sản ở kỳ trước lần đánh giá lại đầu tiên lấy nhầm nguyên
+  giá mới (cả cột Tăng). Nay nguyên giá trước lần đầu = `old_cost` của lần đánh giá lại đầu tiên (`AssetExtraEndpoints.ValueAt`, dùng chung).
+- Web: màn Tài sản › Báo cáo › Sổ tài sản cố định (S21-DN) (dòng cộng nhóm); danh mục TSCĐ có nút In thẻ TSCĐ; sơ đồ quy trình Tài sản thêm báo cáo này.
+- Kiểm thử: `dotnet test` 605/605 (`AssetCardTests` mới); `npx tsc -b`; live `tests/live/t142.py` mới — đạt; `ui/erp-142-shot.js` — đạt; hồi quy t033,
+  t011 (asset, reports), t007 (asset + cleanup), t118.
+
 ## 2026-12-11 — Claude — Đơn hàng / báo giá theo quy trình phê duyệt (106)
 - 106: `approval_rules.doc_kind` thêm `order` (loại SO / PO / QT); `approval_requests.order_id` (xoá đơn xoá luôn lần gửi duyệt; ràng buộc đúng một đối tượng);
   hàm `approval_order_ok(order)` (không thuộc quy trình hoặc đã duyệt với số tiền ≥ tổng tiền VND hiện tại); trigger trên `vouchers.order_id` (khi gắn đơn mới —

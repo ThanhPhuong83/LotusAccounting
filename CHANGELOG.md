@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Sổ tài sản cố định, thẻ tài sản cố định
+- **Sổ tài sản cố định (S21-DN)** theo năm, nhóm theo loại: ghi tăng, nguyên giá, tỷ lệ và mức khấu hao năm, hao mòn đến khi ghi giảm, chứng từ và lý do ghi giảm.
+- **In thẻ TSCĐ (S23-DN)** ngay ở danh mục Tài sản cố định: nguyên giá qua các lần đánh giá lại, hao mòn từng năm cộng dồn, ghi giảm.
+- Sửa: Tình hình tăng giảm tài sản ở kỳ trước khi đánh giá lại nay lấy đúng nguyên giá cũ.
+
 ## 2026-12-11 — Phê duyệt đơn hàng, báo giá
 - **Quy trình phê duyệt** áp được cho Đơn đặt hàng, Báo giá, Đơn mua hàng (theo số tiền). Đơn / báo giá thuộc quy trình phải được duyệt mới lập được
   hoá đơn / đơn đặt hàng; sửa tăng tiền sau khi duyệt phải duyệt lại. Gửi duyệt, duyệt, thu hồi ngay trên form đơn.

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDownToLine, ArrowRightLeft, ArrowUpFromLine, Scale, Undo2 } from 'lucide-react';
+import { ArrowDownToLine, ArrowRightLeft, ArrowUpFromLine, Printer, Scale, Undo2 } from 'lucide-react';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
-import { del, errorText, get, post } from '../../lib/api';
+import { del, errorText, get, openPdf, post } from '../../lib/api';
 import { invalidate, useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
@@ -101,6 +101,12 @@ export function AssetActions({ sel, kind, reload }: { sel: AssetRow | null; kind
       <button className="btn" disabled={!sel || disposed || !canPost} onClick={() => setDialog('transfer')} title="Đổi bộ phận sử dụng / TK chi phí / vụ việc">
         <ArrowRightLeft size={15} /> Điều chuyển
       </button>
+      {kind === 'fixed' && (
+        <button className="btn" disabled={!sel} title="Thẻ tài sản cố định (mẫu S23-DN): nguyên giá, hao mòn từng năm, ghi giảm"
+          onClick={() => sel && openPdf(`/assets/${sel.id}/card-pdf`, `The_TSCD_${sel.code ?? sel.id}.pdf`)}>
+          <Printer size={15} /> In thẻ TSCĐ
+        </button>
+      )}
       {dialog === 'increase' && sel && <IncreaseDialog asset={sel} kind={kind} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'revalue' && sel && <RevalueDialog asset={sel} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'transfer' && sel && <TransferDialog asset={sel} onClose={() => setDialog(null)} onDone={done} />}

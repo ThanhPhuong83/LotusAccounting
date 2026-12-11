@@ -18,6 +18,24 @@ public static class AssetExtraEndpoints
         decimal OriginalCost, DateTime StartDate, int Months, decimal AccumulatedOpening, DateTime? DisposalDate);
     private sealed record Reval(int AssetId, DateTime Month, decimal OldCost, decimal NewCost, decimal BookAccumulated, decimal NewAccumulated);
     private sealed record Dep(int AssetId, DateTime Period, decimal Amount);
+    private sealed record RegRow(int Id, string Code, string Name, string Category, string? Department, string AssetAccount, decimal OriginalCost,
+        DateTime StartDate, int Months, decimal AccumulatedOpening, DateTime? DisposalDate, string? IncNo, DateTime? IncDate, string? DisNo, string? DisReason,
+        string? Note);
+
+    /// <summary>
+    /// Giá trị tại cuối ngày d (bỏ qua ghi giảm nếu ignoreDisposal): nguyên giá theo lần đánh giá lại gần nhất (trước lần đầu: nguyên giá cũ của lần đầu,
+    /// vì đánh giá lại ghi đè fixed_assets.original_cost), hao mòn = luỹ kế ban đầu + khấu hao các kỳ đến tháng chứa d + điều chỉnh hao mòn khi đánh giá lại.
+    /// </summary>
+    private static (decimal Cost, decimal Acc) ValueAt(int id, DateTime start, decimal originalCost, decimal accOpening, DateTime? disposal,
+        ILookup<int, Reval> revals, ILookup<int, Dep> deps, DateTime d, bool ignoreDisposal = false)
+    {
+        if (start > d || (!ignoreDisposal && disposal is DateTime dd && dd <= d)) return (0, 0);
+        var rv = revals[id].LastOrDefault(x => x.Month <= d);
+        var cost = rv?.NewCost ?? revals[id].FirstOrDefault()?.OldCost ?? originalCost;
+        var acc = accOpening + deps[id].Where(x => x.Period <= d).Sum(x => x.Amount)
+            + revals[id].Where(x => x.Month <= d).Sum(x => x.NewAccumulated - x.BookAccumulated);
+        return (cost, acc);
+    }
 
     private static readonly string[] CountStatuses = ["ok", "damaged", "unused", "missing"];
 
@@ -52,17 +70,8 @@ public static class AssetExtraEndpoints
                 from depreciation_lines where asset_id = any(@ids)
                 """, new { ids })).ToLookup(x => x.AssetId);
 
-            // Giá trị tại cuối ngày d (bỏ qua ghi giảm nếu ignoreDisposal): nguyên giá theo lần đánh giá lại gần nhất, hao mòn = luỹ kế ban đầu
-            // + khấu hao các kỳ đến tháng chứa d + điều chỉnh hao mòn khi đánh giá lại.
             (decimal Cost, decimal Acc) At(Asset a, DateTime d, bool ignoreDisposal = false)
-            {
-                if (a.StartDate > d || (!ignoreDisposal && a.DisposalDate is DateTime dd && dd <= d)) return (0, 0);
-                var rv = revals[a.Id].LastOrDefault(x => x.Month <= d);
-                var cost = rv?.NewCost ?? a.OriginalCost;
-                var acc = a.AccumulatedOpening + deps[a.Id].Where(x => x.Period <= d).Sum(x => x.Amount)
-                    + revals[a.Id].Where(x => x.Month <= d).Sum(x => x.NewAccumulated - x.BookAccumulated);
-                return (cost, acc);
-            }
+                => ValueAt(a.Id, a.StartDate, a.OriginalCost, a.AccumulatedOpening, a.DisposalDate, revals, deps, d, ignoreDisposal);
             var before = fromDate.AddDays(-1);
             var rows = assets.Select(a =>
             {
@@ -71,7 +80,7 @@ public static class AssetExtraEndpoints
                 var isNew = a.StartDate >= fromDate;
                 var disposed = a.DisposalDate is DateTime d && d >= fromDate && d <= toDate;
                 var disp = disposed ? At(a, toDate, true) : (0m, 0m);
-                var incCost = isNew ? a.OriginalCost : 0;
+                var incCost = isNew ? revals[a.Id].FirstOrDefault()?.OldCost ?? a.OriginalCost : 0;
                 var incAcc = isNew ? a.AccumulatedOpening : 0;
                 var dep = deps[a.Id].Where(x => x.Period >= new DateTime(fromDate.Year, fromDate.Month, 1) && x.Period <= toDate).Sum(x => x.Amount);
                 var revalCost = close.Cost + disp.Item1 - open.Cost - incCost;
@@ -88,6 +97,85 @@ public static class AssetExtraEndpoints
             }).ToList();
             return Results.Ok(rows);
         }).RequirePerm(Perm.ReportView);
+
+        // Sổ tài sản cố định (mẫu S21-DN) của một năm: tài sản dùng trong năm theo nhóm — ghi tăng (chứng từ, ngày, tháng năm đưa vào sử dụng, nguyên giá),
+        // khấu hao (tỷ lệ %/năm, mức khấu hao trong năm, đã tính đến khi ghi giảm), ghi giảm (chứng từ, ngày, lý do = diễn giải chứng từ ghi giảm).
+        r.MapGet("/asset-register", async (HttpContext ctx, Db db, int? year) =>
+        {
+            var y = year ?? DateTime.Today.Year;
+            if (y is < 1990 or > 2100) throw new ErpException("Năm không hợp lệ.");
+            var from = new DateTime(y, 1, 1);
+            var to = new DateTime(y, 12, 31);
+            await using var conn = await db.OpenAsync();
+            var assets = (await conn.QueryAsync<RegRow>("""
+                select f.id as "Id", f.code as "Code", f.name as "Name", coalesce(nullif(trim(f.category), ''), '(Chưa phân nhóm)') as "Category",
+                       f.department as "Department", f.asset_account as "AssetAccount", f.original_cost as "OriginalCost", f.start_date::timestamp as "StartDate",
+                       f.months as "Months", f.accumulated_opening as "AccumulatedOpening", f.disposal_date::timestamp as "DisposalDate",
+                       iv.voucher_no as "IncNo", iv.voucher_date::timestamp as "IncDate", dv.voucher_no as "DisNo", dv.description as "DisReason", f.note as "Note"
+                from fixed_assets f left join vouchers iv on iv.id = f.increase_voucher_id left join vouchers dv on dv.id = f.disposal_voucher_id
+                where f.company_id = @companyId and f.kind = 'fixed' and f.start_date <= @to::date and (f.disposal_date is null or f.disposal_date >= @from::date)
+                order by 4, f.start_date, f.code
+                """, new { companyId = ctx.CompanyId(), from, to })).ToList();
+            var ids = assets.Select(a => a.Id).ToArray();
+            var revals = (await conn.QueryAsync<Reval>("""
+                select asset_id as "AssetId", month::timestamp as "Month", old_cost as "OldCost", new_cost as "NewCost",
+                       book_accumulated as "BookAccumulated", new_accumulated as "NewAccumulated"
+                from asset_revaluations where asset_id = any(@ids) order by month
+                """, new { ids })).ToLookup(x => x.AssetId);
+            var deps = (await conn.QueryAsync<Dep>("""
+                select asset_id as "AssetId", make_date(year, month, 1)::timestamp as "Period", amount as "Amount"
+                from depreciation_lines where asset_id = any(@ids)
+                """, new { ids })).ToLookup(x => x.AssetId);
+            return Results.Ok(assets.Select(a =>
+            {
+                var disposedInYear = a.DisposalDate is DateTime dd && dd <= to;
+                var end = disposedInYear ? a.DisposalDate!.Value : to;
+                var v = ValueAt(a.Id, a.StartDate, a.OriginalCost, a.AccumulatedOpening, a.DisposalDate, revals, deps, end, ignoreDisposal: true);
+                return new
+                {
+                    id = a.Id, category = a.Category, code = a.Code, name = a.Name, department = a.Department, asset_account = a.AssetAccount,
+                    increase_no = a.IncNo, increase_date = a.IncDate ?? a.StartDate, start_date = a.StartDate, original_cost = v.Cost,
+                    rate = a.Months > 0 ? decimal.Round(1200m / a.Months, 2) : 0,
+                    depreciation = deps[a.Id].Where(x => x.Period.Year == y).Sum(x => x.Amount),
+                    accumulated = v.Acc, residual = v.Cost - v.Acc,
+                    accumulated_at_disposal = disposedInYear ? v.Acc : (decimal?)null,
+                    disposal_no = disposedInYear ? a.DisNo : null, disposal_date = disposedInYear ? a.DisposalDate : null,
+                    disposal_reason = disposedInYear ? a.DisReason : null,
+                };
+            }));
+        }).RequirePerm(Perm.ReportView);
+
+        // Thẻ tài sản cố định (S23-DN) — PDF.
+        api.MapGroup("/assets").RequireAuthorization().CompanyScope().MapGet("/{id:int}/card-pdf", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var a = await conn.QuerySingleOrDefaultAsync<RegRow>("""
+                select f.id as "Id", f.code as "Code", f.name as "Name", coalesce(nullif(trim(f.category), ''), '') as "Category",
+                       f.department as "Department", f.asset_account as "AssetAccount", f.original_cost as "OriginalCost", f.start_date::timestamp as "StartDate",
+                       f.months as "Months", f.accumulated_opening as "AccumulatedOpening", f.disposal_date::timestamp as "DisposalDate",
+                       iv.voucher_no as "IncNo", iv.voucher_date::timestamp as "IncDate", dv.voucher_no as "DisNo", dv.description as "DisReason", f.note as "Note"
+                from fixed_assets f left join vouchers iv on iv.id = f.increase_voucher_id left join vouchers dv on dv.id = f.disposal_voucher_id
+                where f.id = @id and f.company_id = @companyId and f.kind = 'fixed'
+                """, new { id, companyId }) ?? throw new ErpException("Không tìm thấy tài sản cố định.", 404);
+            var rows = (await conn.QueryAsync<(DateTime Date, string? VoucherNo, string? Reason, decimal OldCost, decimal NewCost, decimal AccAdjust)>("""
+                select coalesce(r.voucher_date, r.month)::timestamp, v.voucher_no, r.reason, r.old_cost, r.new_cost, r.new_accumulated - r.book_accumulated
+                from asset_revaluations r left join vouchers v on v.id = r.voucher_id where r.asset_id = @id order by r.month
+                """, new { id })).ToList();
+            var revals = rows.Select(x => new AssetCard.Reval(x.Date, x.VoucherNo, x.Reason, x.NewCost, x.AccAdjust)).ToList();
+            // Đánh giá lại ghi đè fixed_assets.original_cost → nguyên giá lúc ghi tăng là nguyên giá cũ của lần đánh giá lại đầu tiên.
+            var initialCost = rows.Count > 0 ? rows[0].OldCost : a.OriginalCost;
+            var deps = await conn.QueryAsync<(int Year, decimal Amount)>(
+                "select year, sum(amount) from depreciation_lines where asset_id = @id group by year order by year", new { id });
+            var company = await conn.QuerySingleAsync<PrintCompany>("""
+                select name as "Name", address as "Address", tax_code as "TaxCode", director as "Director", chief_accountant as "ChiefAccountant",
+                       cashier as "Cashier" from companies where id = @companyId
+                """, new { companyId });
+            var pdf = VoucherPrint.AssetCardSheet(new AssetCardDoc(company, a.Code, a.Name, a.Category, a.Department, a.AssetAccount, a.StartDate, a.Months,
+                AssetCard.Costs(a.Name, initialCost, a.StartDate, a.IncNo, a.IncDate, revals), AssetCard.Years(a.AccumulatedOpening, deps, revals),
+                a.DisposalDate, a.DisNo, a.DisReason, a.Note));
+            return Results.File(pdf, Pdf.ContentType, $"The_TSCD_{a.Code}.pdf");
+        }).RequirePerm(Perm.CatView);
 
         // Khấu hao / phân bổ theo bộ phận, TK chi phí, vụ việc áp dụng ở từng tháng (điều chuyển: tháng trước ngày điều chuyển dùng nơi cũ).
         r.MapGet("/depreciation-by-department", async (HttpContext ctx, Db db, string? kind, DateTime? from, DateTime? to) =>

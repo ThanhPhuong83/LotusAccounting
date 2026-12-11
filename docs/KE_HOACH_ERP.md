@@ -27,7 +27,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Menu Mua hàng | Gợi ý đặt hàng theo tồn tối thiểu / tối đa → lập đơn mua theo NCC (028), phân tích giá mua theo NCC, tình hình thực hiện đơn mua | **Đã xong (08/12/2026)** |
 | Menu Kho | Kiểm kê kho → phiếu nhập thừa / xuất thiếu (029), tồn kho theo kho, hàng chậm luân chuyển | **Đã xong (08/12/2026)** |
 | Menu Giá thành | Định mức NVL (030), tính NVL cần xuất theo kế hoạch, so sánh NVL thực tế – định mức, giá thành qua các kỳ | **Đã xong (08/12/2026)** |
-| Menu Tài sản | Tình hình tăng giảm tài sản, khấu hao theo bộ phận (theo điều chuyển), kiểm kê tài sản (031) | **Đã xong (08/12/2026)** |
+| Menu Tài sản | Tình hình tăng giảm tài sản, khấu hao theo bộ phận (theo điều chuyển), kiểm kê tài sản (031); Sổ TSCĐ S21-DN, thẻ TSCĐ S23-DN (11/12) | **Đã xong (08/12/2026)** |
 | Menu Thuế | Đối chiếu GTGT sổ cái – bảng kê, hoá đơn mua phải thanh toán không dùng tiền mặt, TNDN tạm tính quý, lịch nộp thuế | **Đã xong (08/12/2026)** |
 | Menu Tiền lương | Trả lương, nộp BHXH / BHYT / BHTN / KPCĐ / TNCN theo kỳ (032), tổng hợp tiền lương theo bộ phận | **Đã xong (08/12/2026)** |
 | Menu Dự án | Dự toán chi phí dự án (033), tình hình thực hiện dự án, kết chuyển giá vốn dự án 154 → 632 | **Đã xong (08/12/2026)** |

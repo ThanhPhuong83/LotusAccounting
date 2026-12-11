@@ -41,7 +41,7 @@ import { OrderProgressScreen } from './trade/OrderProgressScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
 import { BomScreen, CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen } from './costing/CostingExtraScreens';
-import { AssetCountScreen, AssetMovementScreen, DepreciationByDepartmentScreen } from './assets/AssetExtraScreens';
+import { AssetCountScreen, AssetMovementScreen, AssetRegisterScreen, DepreciationByDepartmentScreen } from './assets/AssetExtraScreens';
 import { CitScreen, NonCashPaymentScreen, TaxCalendarScreen, VatReconcileScreen } from './tax/TaxExtraScreens';
 import { PayrollPaymentScreen, PayrollSummaryScreen } from './payroll/PayrollPaymentScreens';
 import { ProjectEstimateScreen, ProjectProgressScreen } from './project/ProjectExtraScreens';
@@ -281,6 +281,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'assets/schedule', title: 'Bảng tính khấu hao, phân bổ', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'lich khau hao', render: () => <AssetScheduleScreen /> },
   { key: 'assets/counts', title: 'Kiểm kê tài sản', module: 'assets', group: 'Nghiệp vụ', perm: 'cat.view', keywords: 'kiem ke tscd ccdc hong mat bien ban', render: () => <AssetCountScreen /> },
   { key: 'assets/movement', title: 'Tình hình tăng giảm tài sản', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'so tscd tang giam nguyen gia hao mon con lai het khau hao', render: () => <AssetMovementScreen /> },
+  { key: 'assets/register', title: 'Sổ tài sản cố định (S21-DN)', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'so tscd s21 ghi tang ghi giam ty le khau hao the tscd s23', render: () => <AssetRegisterScreen /> },
   { key: 'assets/by-department', title: 'Khấu hao theo bộ phận', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'khau hao phan bo bo phan tk chi phi vu viec dieu chuyen', render: () => <DepreciationByDepartmentScreen /> },
   { key: 'assets/period-end', title: 'Tính khấu hao, phân bổ', module: 'assets', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'kh pb cuoi thang', render: () => <PeriodEndScreen /> },
 

@@ -97,6 +97,79 @@ export function AssetMovementScreen() {
   );
 }
 
+// ================================================================ Sổ tài sản cố định (S21-DN)
+type RegRow = {
+  id: number; key?: string; category: string; code: string; name: string; department: string | null; asset_account: string;
+  increase_no: string | null; increase_date: string; start_date: string; original_cost: number; rate: number; depreciation: number;
+  accumulated: number; residual: number; accumulated_at_disposal: number | null;
+  disposal_no: string | null; disposal_date: string | null; disposal_reason: string | null; group?: boolean;
+};
+
+/** Sổ TSCĐ theo năm (mẫu S21-DN): ghi tăng, khấu hao, ghi giảm từng tài sản, nhóm theo loại có dòng cộng nhóm. */
+export function AssetRegisterScreen() {
+  const [year, setYear] = useState(new Date().getFullYear());
+  const { data, loading, ranAt, run } = useReport(() => get<RegRow[]>('/reports/asset-register', { year }));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const rows = useMemo<RegRow[]>(() => {
+    const out: RegRow[] = [];
+    let cur: RegRow | null = null;
+    for (const r of data ?? []) {
+      if (!cur || cur.category !== r.category) {
+        cur = { ...r, key: `g:${r.category}`, group: true, code: '', name: `Nhóm: ${r.category}`, department: null, asset_account: '', increase_no: null,
+          increase_date: '', start_date: '', original_cost: 0, rate: 0, depreciation: 0, accumulated: 0, residual: 0, accumulated_at_disposal: null,
+          disposal_no: null, disposal_date: null, disposal_reason: null };
+        out.push(cur);
+      }
+      cur.original_cost += r.original_cost;
+      cur.depreciation += r.depreciation;
+      if (r.accumulated_at_disposal != null) cur.accumulated_at_disposal = (cur.accumulated_at_disposal ?? 0) + r.accumulated_at_disposal;
+      out.push({ ...r, key: String(r.id) });
+    }
+    return out;
+  }, [data]);
+  const sum = (k: 'original_cost' | 'depreciation' | 'accumulated_at_disposal') => rows.filter((r) => !r.group).reduce((a, r) => a + Number(r[k] ?? 0), 0);
+  const columns = useMemo<Column<RegRow>[]>(() => [
+    { key: 'increase_no', title: 'Số CT ghi tăng', width: 104 },
+    { key: 'increase_date', title: 'Ngày ghi tăng', type: 'date', width: 96 },
+    { key: 'code', title: 'Mã', width: 80 },
+    { key: 'name', title: 'Tên, đặc điểm, ký hiệu TSCĐ', width: 220, cellClass: (r) => (r.group ? 'b' : undefined) },
+    { key: 'department', title: 'Bộ phận sử dụng', width: 120 },
+    { key: 'start_date', title: 'Tháng năm đưa vào SD', width: 104, value: (r) => (r.start_date ? r.start_date.slice(5, 7) + '/' + r.start_date.slice(0, 4) : '') },
+    { key: 'original_cost', title: 'Nguyên giá', type: 'money', width: 128, cellClass: (r) => (r.group ? 'b' : undefined) },
+    { key: 'rate', title: 'Tỷ lệ KH (%/năm)', type: 'number', width: 86, value: (r) => (r.group ? '' : r.rate) },
+    { key: 'depreciation', title: `Khấu hao năm ${year}`, type: 'money', width: 120, cellClass: (r) => (r.group ? 'b' : undefined) },
+    { key: 'accumulated_at_disposal', title: 'KH đã tính đến khi ghi giảm', type: 'money', width: 124 },
+    { key: 'disposal_no', title: 'Số CT ghi giảm', width: 104 },
+    { key: 'disposal_date', title: 'Ngày ghi giảm', type: 'date', width: 96 },
+    { key: 'disposal_reason', title: 'Lý do giảm', width: 180 },
+  ], [year]);
+  return (
+    <div className="split">
+      <div className="toolbar report-params">
+        <label className="tb-field">Năm <input className="inp" type="number" min={1990} max={2100} style={{ width: 80 }} value={year}
+          onChange={(e) => setYear(Number(e.target.value) || new Date().getFullYear())} /></label>
+        <button className="btn btn-primary" onClick={run} disabled={loading}><RefreshCw size={14} /> Xem</button>
+        <span className="toolbar-sep" />
+        {ranAt && <span className="muted small">Số liệu tại lúc {ranAt.toLocaleString('vi-VN')}</span>}
+      </div>
+      <div className="split-fill">
+        <div className="report-head">
+          <h2>SỔ TÀI SẢN CỐ ĐỊNH</h2>
+          <div className="muted">Năm {year} · mẫu S21-DN · tài sản dùng trong năm, nhóm theo loại · nguyên giá cuối năm (hoặc tại ngày ghi giảm)</div>
+          <div className="muted small">
+            Cộng: nguyên giá {fmtMoney(sum('original_cost'))} · khấu hao năm {fmtMoney(sum('depreciation'))} · KH đến khi ghi giảm {fmtMoney(sum('accumulated_at_disposal'))}
+          </div>
+        </div>
+        <DataGrid rows={rows} columns={columns} rowKey={(r) => r.key ?? String(r.id)} loading={loading}
+          storageKey="assets/register" exportName={`So TSCD ${year}`} emptyText="Không có tài sản cố định dùng trong năm" />
+      </div>
+    </div>
+  );
+}
+
 // ================================================================ Khấu hao theo bộ phận
 
 type DepRow = { asset_id: number; code: string; name: string; kind: Kind; period: string; amount: number; department: string | null; expense_account: string; job_code: string | null };
