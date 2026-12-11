@@ -84,6 +84,16 @@ public static class ImportEndpoints
             new("due_date", "Hạn thanh toán", Hint: "trống = ngày hoá đơn + số ngày được nợ của đối tượng"),
             new("amount", "Số còn nợ", true, "số chưa thu / chưa trả tại ngày bắt đầu; 0 = bỏ hoá đơn đã nhập"), new("note", "Ghi chú"),
         ], "TK / đối tượng / hoá đơn", true),
+        new("risky-taxpayers", "Danh sách NCC có rủi ro về thuế",
+            "Doanh nghiệp rủi ro cao về thuế, bỏ địa chỉ kinh doanh, ngừng hoạt động, ngừng sử dụng hoá đơn… theo thông báo của cơ quan thuế. Ghép theo MST; " +
+            "\"Thay toàn bộ\" xoá danh sách cũ trước khi nhập. Dùng để cảnh báo khi lập chứng từ mua và báo cáo hoá đơn mua vào của các NCC này.",
+        [
+            new("tax_code", "Mã số thuế", true, "10 số, 10 số-3 số hoặc 12 số; MST 10 số khớp cả đơn vị phụ thuộc", Aliases: ["MST"]),
+            new("name", "Tên doanh nghiệp", Aliases: ["Tên người nộp thuế", "Tên NNT"]),
+            new("risk_kind", "Loại rủi ro", Hint: "rủi ro cao / bỏ địa chỉ kinh doanh / ngừng hoạt động / ngừng sử dụng hoá đơn / khác; trống = rủi ro cao"),
+            new("effective_date", "Ngày thông báo", Hint: "hoá đơn từ ngày này trở đi được đánh dấu; trống = mọi hoá đơn"),
+            new("source", "Nguồn / số văn bản", Aliases: ["Số văn bản", "Nguồn"]), new("note", "Ghi chú"),
+        ], "Mã số thuế", true),
         new("assets", "TSCĐ, CCDC đầu kỳ",
             "Tài sản cố định, công cụ dụng cụ / chi phí trả trước đang theo dõi (khai báo đầu kỳ, hoặc thêm nhiều tài sản một lúc). Ghép theo loại + mã. " +
             "Tài sản đã phát sinh nghiệp vụ (ghi tăng, khấu hao / phân bổ, đánh giá lại, điều chuyển…) không cập nhật được — sửa ở danh mục. " +
@@ -145,6 +155,7 @@ public static class ImportEndpoints
                 "item-openings" => await ItemOpenings(conn, tx, companyId, rows, doReplace),
                 "opening-invoices" => await OpeningInvoices(conn, tx, companyId, rows, doReplace),
                 "assets" => await Assets(conn, tx, companyId, rows, columns),
+                "risky-taxpayers" => await RiskyTaxpayers(conn, tx, companyId, rows, doReplace),
                 _ => await Catalog(conn, tx, companyId, k, rows, columns),
             };
             var errors = result.Count(r => r.Action == "error");
@@ -375,6 +386,52 @@ public static class ImportEndpoints
                         new { companyId, gcode }, tx);
             }
         }
+    }
+
+    // ================================================================ NCC có rủi ro về thuế
+
+    private static async Task<List<ImportRowResult>> RiskyTaxpayers(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId,
+        List<(int Row, Dictionary<string, Excel.Cell> Cells)> rows, bool replace)
+    {
+        if (replace) await conn.ExecuteAsync("delete from risky_taxpayers where company_id = @companyId", new { companyId }, tx);
+        var result = new List<ImportRowResult>();
+        var seen = new Dictionary<string, int>();
+        foreach (var (row, cells) in rows)
+        {
+            var raw = cells.GetValueOrDefault("tax_code") is { } c ? (c.Number is decimal n && n == decimal.Truncate(n) ? ((long)n).ToString("0000000000") : c.Text) : "";
+            var key = raw.Trim();
+            try
+            {
+                var tc = Domain.RiskyTaxpayers.Normalize(raw);
+                key = tc;
+                if (seen.TryGetValue(tc, out var first)) throw new ErpException($"Trùng với dòng {first} trong tệp.");
+                seen[tc] = row;
+                var kind = Domain.RiskyTaxpayers.Kind(cells.GetValueOrDefault("risk_kind")?.Text);
+                var date = ImportRules.Date(cells.GetValueOrDefault("effective_date"), "Ngày thông báo");
+                string? T(string k, int max)
+                {
+                    var t = cells.GetValueOrDefault(k)?.Text.Trim();
+                    if (string.IsNullOrEmpty(t)) return null;
+                    return t.Length > max ? throw new ErpException($"Cột {k} tối đa {max} ký tự.") : t;
+                }
+                var existed = await conn.ExecuteScalarAsync<bool>(
+                    "select exists(select 1 from risky_taxpayers where company_id = @companyId and tax_code = @tc)", new { companyId, tc }, tx);
+                await conn.ExecuteAsync("""
+                    insert into risky_taxpayers(company_id, tax_code, name, risk_kind, effective_date, source, note)
+                    values (@companyId, @tc, @name, @kind, @date::date, @source, @note)
+                    on conflict (company_id, tax_code) do update set name = coalesce(excluded.name, risky_taxpayers.name), risk_kind = excluded.risk_kind,
+                        effective_date = coalesce(excluded.effective_date, risky_taxpayers.effective_date),
+                        source = coalesce(excluded.source, risky_taxpayers.source), note = coalesce(excluded.note, risky_taxpayers.note),
+                        is_active = true, removed_date = null
+                    """, new { companyId, tc, name = T("name", 300), kind, date, source = T("source", 200), note = T("note", 2000) }, tx);
+                result.Add(new(row, tc, existed ? "update" : "create", null));
+            }
+            catch (ErpException e)
+            {
+                result.Add(new(row, key, "error", e.Message));
+            }
+        }
+        return result;
     }
 
     // ================================================================ TSCĐ, CCDC đầu kỳ

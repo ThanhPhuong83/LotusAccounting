@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-11 — Danh sách NCC có rủi ro về thuế
+- **Thuế › Danh sách NCC có rủi ro**: nhập tay hoặc từ Excel các MST bị cơ quan thuế cảnh báo (rủi ro cao, bỏ địa chỉ kinh doanh, ngừng hoạt động, ngừng sử dụng
+  hoá đơn), ngày thông báo, nguồn; gỡ khỏi danh sách khi được khôi phục.
+- Hoá đơn mua hàng, chi phí mua, đơn mua hàng của NCC trong danh sách hiện cảnh báo; hộp hoá đơn đầu vào có cột "Rủi ro thuế"; việc cần làm nhắc hoá đơn mua
+  của các NCC này.
+- Báo cáo **Hoá đơn mua vào của NCC có rủi ro**: hoá đơn trước / từ ngày thông báo, thuế GTGT đầu vào cần kiểm tra trước khi khấu trừ.
+
 ## 2026-12-11 — Khai thuế
 - **Thuế › Khai thuế**: lưu tờ khai 01/GTGT và 05/KK-TNCN theo kỳ — lần đầu, bổ sung lần n (bảng chênh lệch với lần trước), chưa nộp / đã nộp, ngày nộp,
   mã giao dịch điện tử; báo khi số liệu sổ sách đổi sau khi nộp để lập tờ khai bổ sung; tải tệp XML (ghi lần bổ sung, cơ quan thuế, đại lý thuế).

@@ -196,6 +196,8 @@
 - **Đánh giá lại** (DL): áp dụng từ ngày 01 của tháng; yêu cầu KH đủ các tháng trước, chưa có dòng KH từ tháng đó.
   `AssetDepreciation` dùng lần đánh giá lại gần nhất ≤ tháng; luỹ kế trên sổ cộng `RevaluationAdjustment`. **Điều chuyển**:
   `AssignmentFor` — tháng trước lần điều chuyển dùng giá trị cũ. Chỉ huỷ lần gần nhất.
+- **NCC có rủi ro (127)**: so MST bằng `erp_tax_match` (SQL) / `RiskyTaxpayers.Matches` (C#) — mục 10 số khớp cả chi nhánh 10 số-3 số; mục có -xxx chỉ khớp đúng.
+  Chỉ mục `is_active` được dùng để cảnh báo; hoá đơn "sau ngày thông báo" = ngày hoá đơn ≥ effective_date (trống = mọi hoá đơn). Danh sách theo từng đơn vị.
 - **Khai thuế (126)**: tờ khai là ẢNH CHỤP số liệu (values jsonb) — đã nộp thì không cập nhật, chỉ lập bổ sung (version + 1) khi lần sau cùng đã nộp; tối đa
   một bản nháp mỗi kỳ. [22] tờ khai GTGT (cả màn tức thời `FinancialEndpoints.VatReturnDataEx`) lấy [43] tờ khai đã nộp của kỳ kết thúc ngày from − 1.
 - **Lương chi tiết nhân viên (125)**: chấm công / tính lương vẫn ở HRM. Bảng lương có `employees` thì bảng bộ phận LUÔN cộng từ chi tiết (gửi kèm

@@ -156,6 +156,7 @@ public static class InputInvoiceEndpoints
             var partners = (await conn.QueryAsync<(string Tax, int Id)>("""
                 select trim(tax_code), min(id) from partners where company_id = @companyId and trim(tax_code) = any(@taxes) group by 1
                 """, new { companyId, taxes })).ToDictionary(x => x.Tax, x => x.Id);
+            var risky = await RiskyTaxpayerEndpoints.ActiveAsync(conn, companyId);
             return Results.Ok(rows.Select(r =>
             {
                 var b = booked[Key(r.SellerTaxCode, r.InvoiceSeries, r.InvoiceNo)].ToList();
@@ -167,6 +168,7 @@ public static class InputInvoiceEndpoints
                     net_amount = r.NetAmount, vat_amount = r.VatAmount, total_amount = r.TotalAmount, source = r.Source, note = r.Note, file_name = r.FileName,
                     status = st, booked = b.Select(x => new { voucher_id = x.VoucherId, voucher_type = x.VoucherType, voucher_no = x.VoucherNo, net = x.Net, vat = x.Vat }),
                     booked_net = b.Sum(x => x.Net), booked_vat = b.Sum(x => x.Vat),
+                    risk = RiskyTaxpayers.Find(risky, r.SellerTaxCode) is { } h && RiskyTaxpayers.AfterNotice(h, r.InvoiceDate ?? r.CreatedAt.Date) ? h.Label : null,
                 };
             }));
         }).RequirePerm(Perm.VoucherView);

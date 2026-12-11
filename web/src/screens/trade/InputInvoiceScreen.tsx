@@ -17,6 +17,8 @@ type Row = {
   id: number; seller_tax_code: string; seller_name: string; partner_id: number | null; invoice_series: string; invoice_no: string; invoice_date: string | null;
   currency: string; net_amount: number; vat_amount: number; total_amount: number; source: string; note: string | null; file_name: string | null;
   status: Status; booked: Booked[]; booked_net: number; booked_vat: number;
+  /** Người bán nằm trong danh sách NCC có rủi ro về thuế (hoá đơn từ ngày thông báo). */
+  risk: string | null;
 };
 type Missing = {
   voucher_id: number; voucher_type: string; voucher_no: string; posting_date: string; invoice_series: string | null; invoice_no: string; invoice_date: string | null;
@@ -136,6 +138,7 @@ export function InputInvoiceScreen() {
     { key: 'invoice_no', title: 'Ký hiệu - số', width: 140, value: (r) => `${r.invoice_series ? r.invoice_series + '-' : ''}${r.invoice_no}` },
     { key: 'seller_name', title: 'Người bán', width: 240 },
     { key: 'seller_tax_code', title: 'MST', width: 105 },
+    { key: 'risk', title: 'Rủi ro thuế', width: 150, cellClass: (r) => (r.risk ? 'text-err' : undefined) },
     { key: 'net_amount', title: 'Tiền hàng', type: 'money', width: 120, total: true },
     { key: 'vat_amount', title: 'Thuế GTGT', type: 'money', width: 105, total: true },
     { key: 'total_amount', title: 'Tổng thanh toán', type: 'money', width: 125, total: true },

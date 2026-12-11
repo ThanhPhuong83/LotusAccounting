@@ -12,6 +12,7 @@ import { TRADE_TYPES, calcLine } from './tradeTypes';
 import { applyPromotions } from './promotions';
 import type { TradePrefill } from './TradeEditor';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
+import { RiskNotice } from './RiskNotice';
 import { AttachmentPanel, AttachmentsDialog, FileCountCell, finishPending } from '../../components/Attachments';
 import { ApprovalPanel, type ApprovalDoc } from '../../components/ApprovalPanel';
 import { ContractCombo } from './ContractScreen';
@@ -469,6 +470,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
         </>
       }
     >
+      {kind === 'PO' && <RiskNotice partnerId={head.partner_id} />}
       {kind === 'SO' && head.status === 'open' && <CreditNotice partnerId={head.partner_id} amount={total * (isForeign ? head.exchange_rate ?? 0 : 1)} orderId={id} />}
       <div className="voucher-head">
         <div className="form-grid">

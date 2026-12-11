@@ -849,3 +849,48 @@ export const statCodeCatalog: CatalogSpec = {
     { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
   ],
 };
+
+// ================================================================ NCC có rủi ro về thuế
+
+const RISK_KINDS = [
+  { value: 'high_risk', label: 'Rủi ro cao về thuế' }, { value: 'abandoned', label: 'Bỏ địa chỉ kinh doanh' },
+  { value: 'closed', label: 'Ngừng hoạt động / chấm dứt MST' }, { value: 'invoice_stopped', label: 'Ngừng sử dụng hoá đơn' }, { value: 'other', label: 'Rủi ro khác' },
+];
+
+/** Danh sách NCC có rủi ro về thuế (theo thông báo của cơ quan thuế) — cảnh báo khi lập chứng từ mua, báo cáo hoá đơn mua vào. */
+export const riskyTaxpayerCatalog: CatalogSpec = {
+  key: 'risky-taxpayers',
+  title: 'Danh sách NCC có rủi ro về thuế',
+  endpoint: '/risky-taxpayers',
+  editPerm: 'cat.edit',
+  defaults: { risk_kind: 'high_risk', is_active: true },
+  dialogWidth: 680,
+  toolbar: () => (
+    <>
+      <button className="btn" onClick={() => (window.location.hash = '#/tax/risky-import')}>Nhập từ Excel</button>
+      <button className="btn" onClick={() => (window.location.hash = '#/tax/risky-purchases')}>Hoá đơn mua của NCC rủi ro</button>
+    </>
+  ),
+  columns: [
+    { key: 'tax_code', title: 'Mã số thuế', width: 120 },
+    { key: 'name', title: 'Tên doanh nghiệp', width: 260 },
+    { key: 'risk_kind', title: 'Loại rủi ro', width: 190, value: (r) => RISK_KINDS.find((k) => k.value === r.risk_kind)?.label ?? String(r.risk_kind ?? '') },
+    { key: 'effective_date', title: 'Ngày thông báo', type: 'date', width: 105 },
+    { key: 'source', title: 'Nguồn / số văn bản', width: 180 },
+    { key: 'is_active', title: 'Còn trong DS', type: 'bool', width: 90 },
+    { key: 'removed_date', title: 'Ngày gỡ', type: 'date', width: 95 },
+    { key: 'partner_codes', title: 'Đối tượng trùng MST', width: 150 },
+    { key: 'purchases_after', title: 'HĐ mua từ ngày TB', type: 'number', width: 115 },
+    { key: 'note', title: 'Ghi chú', width: 200 },
+  ],
+  fields: [
+    { key: 'tax_code', label: 'Mã số thuế', required: true, placeholder: '10 số, 10 số-3 số hoặc 12 số', help: 'MST 10 số khớp cả đơn vị phụ thuộc (10 số-3 số).' },
+    { key: 'name', label: 'Tên doanh nghiệp', span: 2 },
+    { key: 'risk_kind', label: 'Loại rủi ro', type: 'select', required: true, options: async () => RISK_KINDS },
+    { key: 'effective_date', label: 'Ngày thông báo', type: 'date', help: 'Hoá đơn từ ngày này trở đi được cảnh báo; trống = mọi hoá đơn.' },
+    { key: 'source', label: 'Nguồn / số văn bản' },
+    { key: 'is_active', label: 'Còn trong danh sách', type: 'bool' },
+    { key: 'removed_date', label: 'Ngày gỡ khỏi danh sách', type: 'date', help: 'Khi cơ quan thuế thông báo khôi phục / gỡ: bỏ chọn "Còn trong danh sách".' },
+    { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
+  ],
+};

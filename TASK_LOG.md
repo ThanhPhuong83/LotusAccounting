@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Danh sách NCC có rủi ro về thuế (127)
+- 127: `risky_taxpayers` (MST, tên, loại: rủi ro cao / bỏ địa chỉ KD / ngừng hoạt động / ngừng sử dụng hoá đơn / khác, ngày thông báo, nguồn, còn trong danh sách,
+  ngày gỡ); hàm SQL `erp_tax_match` (MST 10 số khớp cả đơn vị phụ thuộc 10 số-3 số). `Domain/RiskyTaxpayers.cs` (chuẩn hoá MST, loại, so khớp, sau ngày thông báo).
+- `RiskyTaxpayerEndpoints`: CRUD `/risky-taxpayers` (danh sách kèm đối tượng trùng MST, số HĐ mua từ ngày thông báo), `GET /risky-taxpayers/check?partnerId|taxCode`,
+  `GET /reports/risky-purchases` (bảng kê thuế GTGT đầu vào lọc theo danh sách, trước / từ ngày thông báo, thuế GTGT có rủi ro). Nhập Excel loại `risky-taxpayers`
+  (ghép MST, thay toàn bộ). Việc cần làm `risky-purchases` (HĐ mua 6 tháng gần đây). Hộp hoá đơn đầu vào: trường `risk`.
+- Web: **Thuế › Danh sách NCC có rủi ro** (danh mục, nút nhập Excel / báo cáo), **Nhập danh sách NCC có rủi ro từ Excel**, **Hoá đơn mua vào của NCC có rủi ro**;
+  dải cảnh báo `RiskNotice` trên hoá đơn mua hàng, chi phí mua, đơn mua hàng; cột "Rủi ro thuế" ở hộp hoá đơn đầu vào.
+- Kiểm thử: `dotnet test` 715/715 (`RiskyTaxpayersTests`); `npx tsc -b`; t174 (mới; bước `ui`) — đạt; `ui/erp-174-shot.js` — đạt, đã xem ảnh; hồi quy t161, t020, t160,
+  t009, t061, t063.
+
 ## 2026-12-11 — Claude — Khai thuế: lưu tờ khai, bổ sung lần n, thông tin cơ quan thuế (126)
 - Đối chiếu menu Thuế của phần mềm tham khảo: đã có khấu trừ thuế GTGT, nộp thuế, ước tính TNDN tạm nộp, bảng kê / tờ khai; thiếu danh sách tờ khai đã lập theo kỳ
   (lần đầu / bổ sung, trạng thái nộp, mã giao dịch) và thiết lập cơ quan thuế / đại lý thuế. Giấy nộp tiền điện tử, đối chiếu với cơ quan thuế cần kết nối ngoài.

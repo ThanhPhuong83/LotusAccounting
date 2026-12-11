@@ -14,6 +14,7 @@ import { applyPromotions as applyPromotionsTo } from './promotions';
 import { TRADE_TYPES, calcImport, calcLine, calcMaterialTax, calcSaleTax, importOverrides, materialTaxOverrides, saleTaxOverrides, type TradeCost, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
 import { SourcePicker, sourceQty, type SourceRow } from './SourcePicker';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
+import { RiskNotice } from './RiskNotice';
 import { openFxBookRecalc, recalcFrom } from '../system/FxBookRecalcDialog';
 import { ContractCombo, type ContractKind } from './ContractScreen';
 import { ProductionOrderCombo } from '../costing/ProductionOrderScreen';
@@ -592,6 +593,7 @@ export function TradeEditor(props: {
       }
     >
       {props.type === 'HD' && <CreditNotice partnerId={head.partner_id} amount={vnd.net + vnd.vat} voucherId={props.id} sourceOrderId={head.order_id} />}
+      {(def.code === 'MH' || isCostVoucher) && <RiskNotice partnerId={head.partner_id} />}
       <div className="voucher-head">
         <div className="form-grid">
           <label className="fld">

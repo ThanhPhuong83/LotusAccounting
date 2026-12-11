@@ -3,8 +3,8 @@
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
 - [x] ERP-LENDING (121): ~~dự báo dòng tiền thu nợ cho vay~~ (11/12); ~~đánh giá tỷ giá riêng từng khế ước cho vay ngoại tệ~~ (11/12). Còn: ngân hàng điện tử
       (kết nối trực tiếp ngân hàng) — cần kết nối bên ngoài.
-- [ ] ERP-TAX-GAPS (11/12, đối chiếu menu Thuế — đã làm: khai thuế 126). **Để làm sau:** (a) danh sách NCC có rủi ro (MST bị cơ quan thuế cảnh báo /
-      ngừng hoạt động — nhập danh sách, cảnh báo khi lập hoá đơn mua, báo cáo hoá đơn của NCC rủi ro); (b) nộp tờ khai / giấy nộp tiền điện tử, đối chiếu dữ liệu
+- [ ] ERP-TAX-GAPS (11/12, đối chiếu menu Thuế — đã làm: khai thuế 126, danh sách NCC có rủi ro 127 — còn: tự cập nhật danh sách / tra cứu trạng thái MST
+      từ cổng cơ quan thuế, cần kết nối). **Để làm sau:** (b) nộp tờ khai / giấy nộp tiền điện tử, đối chiếu dữ liệu
       tờ khai với cơ quan thuế — cần kết nối cổng thuế; (c) thêm mẫu tờ khai vào Khai thuế (01/TNDN tạm tính không còn bắt buộc, 03/TNDN, 01/TTĐB, 01/TAIN…).
 - [ ] ERP-PAYROLL-EMPLOYEES (11/12): ERP đã nhận chi tiết lương theo nhân viên (125, trường `employees` của `/integrations/payroll`). **Còn:** HRM gửi kèm
       `employees` khi đẩy bảng lương (việc của repo HRM — không sửa ở đây); kế toán trưởng đối chiếu số liệu màn Khấu trừ thuế TNCN với mẫu tờ khai khấu trừ /

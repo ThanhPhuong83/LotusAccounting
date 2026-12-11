@@ -8,7 +8,7 @@ import { TodoScreen } from './TodoPanel';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog } from './catalogs';
+import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog, riskyTaxpayerCatalog } from './catalogs';
 import { ExpenseItemReportScreen } from './reports/ExpenseItemReportScreen';
 import { PromotionSalesScreen } from './trade/PromotionSalesScreen';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
@@ -56,6 +56,7 @@ import { CitScreen, NoInvoicePurchaseScreen, NonCashPaymentScreen, TaxCalendarSc
 import { PayrollPaymentScreen, PayrollSummaryScreen } from './payroll/PayrollPaymentScreens';
 import { EmployeeSummaryScreen, PayslipSheetScreen, PitWithholdingScreen } from './payroll/PayrollEmployeeScreens';
 import { TaxFilingScreen } from './tax/TaxFilingScreen';
+import { RiskyPurchasesScreen } from './tax/RiskyPurchasesScreen';
 import { ProjectEstimateScreen, ProjectProgressScreen } from './project/ProjectExtraScreens';
 import { CustomerSegmentScreen, SalesPerformanceScreen } from './crm/CrmExtraScreens';
 import { AnomalyScreen, InsightScreen } from './assistant/AiExtraScreens';
@@ -334,6 +335,9 @@ export const SCREENS: ScreenDef[] = [
   { key: 'assets/period-end', title: 'Tính khấu hao, phân bổ', module: 'assets', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'kh pb cuoi thang', render: () => <PeriodEndScreen /> },
 
   { key: 'tax/filings', title: 'Khai thuế', module: 'tax', group: 'Nghiệp vụ', perm: 'report.view', keywords: 'khai thue to khai lan dau bo sung nop to khai ma giao dich 01/gtgt 05/kk tncn co quan thue dai ly thue', render: () => <TaxFilingScreen /> },
+  { key: 'tax/risky-suppliers', title: 'Danh sách NCC có rủi ro', module: 'tax', group: 'Nghiệp vụ', perm: 'cat.view', keywords: 'nha cung cap rui ro thue bo dia chi kinh doanh ngung hoat dong hoa don mst canh bao', render: () => <CatalogScreen key="risky" spec={riskyTaxpayerCatalog} /> },
+  { key: 'tax/risky-import', title: 'Nhập danh sách NCC có rủi ro từ Excel', module: 'tax', group: 'Nghiệp vụ', perm: 'cat.edit', keywords: 'nhap excel ncc rui ro thue', render: () => <ImportScreen key="risky" initial="risky-taxpayers" /> },
+  { key: 'tax/risky-purchases', title: 'Hoá đơn mua vào của NCC có rủi ro', module: 'tax', group: 'Báo cáo', perm: 'report.view', keywords: 'hoa don mua ncc rui ro thue gtgt dau vao khau tru', render: () => <RiskyPurchasesScreen /> },
   { key: 'tax/vat-out', title: 'Bảng kê hoá đơn bán ra', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'gtgt dau ra 3331', render: () => <VatListScreen key="out" side="out" /> },
   { key: 'tax/vat-in', title: 'Bảng kê hoá đơn mua vào', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'gtgt dau vao 133', render: () => <VatListScreen key="in" side="in" /> },
   { key: 'tax/vat-return', title: 'Tờ khai thuế GTGT (01/GTGT)', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'to khai khau tru', render: () => <VatReturnScreen /> },

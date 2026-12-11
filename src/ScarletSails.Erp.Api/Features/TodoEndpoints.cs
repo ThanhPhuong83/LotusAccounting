@@ -238,6 +238,20 @@ public static class TodoEndpoints
                 items.Add(new("cash-requests", "info", $"{r.Count} đề nghị thu / chi chờ duyệt hoặc chờ lập phiếu", $"Tổng {Money(r.Amount)} đ.", r.Count, r.Amount, "cash/requests"));
         });
 
+        await Try("risky-purchases", async () =>
+        {
+            // Hoá đơn mua (MH) 6 tháng gần đây của NCC nằm trong danh sách rủi ro, lập từ ngày thông báo.
+            var r = await conn.QuerySingleAsync<(int Count, decimal Vat)>("""
+                select count(distinct v.id)::int, coalesce(sum(v.total_vat), 0) from vouchers v join partners p on p.id = v.partner_id
+                where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and v.voucher_date >= @today::date - 183
+                  and exists(select 1 from risky_taxpayers k where k.company_id = v.company_id and k.is_active and erp_tax_match(k.tax_code, p.tax_code)
+                             and coalesce(v.invoice_date, v.voucher_date) >= coalesce(k.effective_date, '1900-01-01'))
+                """, new { companyId, today });
+            if (r.Count > 0)
+                items.Add(new("risky-purchases", "warn", $"{r.Count} hoá đơn mua của NCC có rủi ro về thuế",
+                    $"6 tháng gần đây, thuế GTGT đầu vào {Money(r.Vat)} đ — kiểm tra hồ sơ trước khi kê khai khấu trừ.", r.Count, r.Vat, "tax/risky-purchases"));
+        });
+
         await Try("einvoice", async () =>
         {
             var r = await conn.QuerySingleAsync<(int Errors, int Drafts)>("""
