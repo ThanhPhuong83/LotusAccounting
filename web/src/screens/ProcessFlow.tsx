@@ -21,7 +21,8 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Tiền và công nợ', hint: 'Thu khách hàng, trả nhà cung cấp', nodes: ['cash/flow', 'ar/flow', 'ap/flow'] },
       { title: 'Cuối kỳ', hint: 'Khấu hao, giá thành, thuế, khoá sổ', nodes: ['assets/flow', 'costing/flow', 'tax/flow', 'gl/flow'] },
     ],
-    reports: ['gl/fs-b01', 'gl/fs-b02', 'gl/fs-b03', 'gl/trial-balance', 'overview/todo'],
+    reports: ['gl/fs-b01', 'gl/fs-b02', 'gl/fs-b03', 'gl/trial-balance', 'overview/todo', 'overview/approvals'],
+    catalogs: ['sys/approval-rules'],
   },
   gl: {
     intro: 'Khai báo hệ thống tài khoản và số dư đầu kỳ, ghi phiếu kế toán, thực hiện bút toán cuối kỳ rồi khoá sổ và lập báo cáo tài chính.',
@@ -37,7 +38,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
   cash: {
     intro: 'Nhân viên lập đề nghị thu / chi hoặc tạm ứng; kế toán lập phiếu thu, chi, giấy báo; định kỳ đối chiếu sao kê, kiểm kê quỹ và xem số dư.',
     stages: [
-      { title: 'Đề nghị', hint: 'Đề nghị thu chi, tạm ứng — gửi duyệt', nodes: ['cash/requests', 'cash/advances'] },
+      { title: 'Đề nghị, phê duyệt', hint: 'Đề nghị thu chi, tạm ứng — gửi duyệt nhiều cấp', nodes: ['cash/requests', 'cash/advances', 'overview/approvals'] },
       { title: 'Thu, chi tiền', hint: 'Tiền mặt và ngân hàng', nodes: ['cash/receipts', 'cash/payments', 'cash/bank-credit', 'cash/bank-debit', 'cash/payment-orders'] },
       { title: 'Đối chiếu, kiểm kê', hint: 'Sao kê ngân hàng, kiểm kê quỹ', nodes: ['cash/bank-reconcile', 'cash/cash-count', 'cash/bank-confirm'] },
       { title: 'Sổ, số dư', nodes: ['cash/cash-book', 'cash/bank-book', 'cash/balances', 'cash/forecast'] },

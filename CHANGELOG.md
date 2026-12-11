@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-11 — Phê duyệt nhiều cấp
+- **Hệ thống › Quy trình phê duyệt**: khai quy trình cho từng loại chứng từ (phiếu chi, giấy báo nợ, hoá đơn mua…) hoặc đề nghị thu / chi, số tiền từ
+  bao nhiêu, các cấp duyệt lần lượt (mỗi cấp là một người hoặc một vai trò).
+- Chứng từ thuộc quy trình phải **gửi duyệt** và được duyệt đủ các cấp mới ghi sổ được; sửa tăng số tiền sau khi duyệt phải duyệt lại.
+  Trên form chứng từ có thanh phê duyệt (gửi duyệt, duyệt, từ chối kèm lý do, thu hồi, ai đã duyệt cấp nào).
+- **Tổng quan › Phê duyệt chứng từ**: danh sách chờ tôi duyệt / tôi đã gửi / tất cả; Việc cần làm báo số chứng từ đang chờ; thư báo người duyệt khi bật gửi thư.
+- Đề nghị thu / chi theo quy trình nhiều cấp; phiếu lập từ đề nghị đã duyệt không phải duyệt lại.
+
 ## 2026-12-11 — Sơ đồ quy trình nghiệp vụ
 - Mỗi phân hệ (Tổng hợp, Tiền, Phải thu, Phải trả, Bán hàng, Mua hàng, Tồn kho, Giá thành, Tài sản, Thuế, Tiền lương, Dự án) có mục **Quy trình** đứng
   đầu menu: sơ đồ các bước nghiệp vụ nối bằng mũi tên, bấm vào bước để mở đúng chức năng; kèm báo cáo và danh mục liên quan.

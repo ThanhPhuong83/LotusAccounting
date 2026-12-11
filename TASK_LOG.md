@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Phê duyệt nhiều cấp dùng chung
+- 101: `approval_rules` (đối tượng chứng từ / đề nghị thu chi, loại, ngưỡng số tiền, đang dùng) + `approval_steps` (cấp: một người dùng HOẶC một vai trò);
+  `approval_requests` (một lần gửi; `voucher_id` / `cash_request_id`, số tiền gửi, cấp hiện tại / số cấp, chờ / đã duyệt / từ chối / thu hồi) +
+  `approval_request_steps` (chụp các cấp lúc gửi) + `approval_actions` (nhật ký). Hàm `approval_rule_for` (khớp loại + số tiền, ngưỡng cao nhất thắng).
+  Trigger ràng buộc hoãn tới commit `vouchers_approval_check` (insert / update status, total_amount_vnd): chứng từ khớp quy trình ở trạng thái đã ghi sổ
+  phải có lần duyệt xong với số tiền ≥ tổng tiền (hoặc là phiếu lập từ đề nghị thu chi đã duyệt); bỏ qua phiên tính lại giá xuất / tỷ giá ghi sổ;
+  lỗi SQLSTATE ER001 → 400 (ErrorMiddleware).
+- `ApprovalEndpoints`: `/approval-rules` (quản trị khai), `/approvals?scope=mine|sent|all`, `/approvals/doc`, gửi / duyệt / từ chối (bắt buộc lý do) /
+  thu hồi; người gửi không tự duyệt; chỉ người / vai trò của cấp hiện tại duyệt; chứng từ sửa tăng tiền sau khi gửi → không duyệt được; thư báo người duyệt
+  cấp kế / người gửi khi xong (khi bật gửi thư; lỗi gửi không chặn). Đề nghị thu / chi: gửi / duyệt / từ chối / huỷ đi theo quy trình khi khớp, không khớp
+  → một cấp `cash.approve` như cũ; danh sách đề nghị có cấp đang chờ. Việc cần làm: "N chứng từ / đề nghị đang chờ duyệt".
+- Web: `components/ApprovalPanel.tsx` (thanh duyệt trên form chứng từ thường + chứng từ mua bán), `screens/system/ApprovalScreens.tsx`
+  (Tổng quan › Phê duyệt chứng từ; Hệ thống › Quy trình phê duyệt), màn chứng từ nhận `drillTo(..., { open: id })`, cột "Đang chờ duyệt" ở Đề nghị thu chi.
+- Kiểm thử: `dotnet test` 601/601; `npx tsc -b` sạch; live `tests/live/t134.py` mới (run / ui / clean) — đạt; `tests/live/ui/erp-134-shot.js` (người duyệt cấp 2
+  thấy chứng từ, thanh duyệt, quy trình, đề nghị) — đạt; hồi quy t025, t104.
+- Lưu ý: vai trò người duyệt cần thêm quyền xem danh mục (`cat.view`) để mở form chứng từ đầy đủ (quyền sẵn có).
+
 ## 2026-12-11 — Claude — Sơ đồ quy trình nghiệp vụ ở đầu mỗi phân hệ
 - Người dùng giao xem phần mềm tham khảo rồi bổ sung chức năng. Phiên này không mở được phần mềm đó (máy không cài, không có công cụ điều khiển
   màn hình / trình duyệt) → đối chiếu danh mục chức năng hiện có với hiểu biết chung về phần mềm kế toán phổ biến; làm trước phần không đổi CSDL.

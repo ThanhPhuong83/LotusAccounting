@@ -22,6 +22,11 @@ public sealed class ErrorMiddleware(RequestDelegate next, ILogger<ErrorMiddlewar
         {
             await Write(ctx, ex.Status, ex.Message);
         }
+        catch (PostgresException ex) when (ex.SqlState == "ER001")
+        {
+            // 101: chứng từ khớp quy trình duyệt mà chưa duyệt xong — trigger chặn ghi sổ.
+            await Write(ctx, 400, ex.MessageText);
+        }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
         {
             await Write(ctx, 409, "Mã hoặc số chứng từ đã tồn tại.");

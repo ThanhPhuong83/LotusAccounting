@@ -307,6 +307,9 @@ type Req = {
   status: 'draft' | 'submitted' | 'approved' | 'rejected' | 'done' | 'cancelled'; decided_at: string | null; decided_by_name: string | null;
   decision_note: string | null; voucher_id: number | null; voucher_no: string | null; voucher_type: string | null; created_by_name: string | null;
   file_count: number;
+  /** Duyệt nhiều cấp: lần duyệt đang chờ, cấp hiện tại / số cấp, tên cấp, người / vai trò duyệt, tôi duyệt được cấp này không. */
+  approval_id: number | null; approval_level: number | null; approval_levels: number | null; approval_step: string | null;
+  approval_approver: string | null; approval_can_act: boolean | null;
 };
 const REQ_STATUS: Record<Req['status'], string> = {
   draft: 'Nháp', submitted: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối', done: 'Đã lập phiếu', cancelled: 'Đã huỷ',
@@ -380,10 +383,16 @@ export function CashRequestScreen() {
     },
     { key: 'status', title: 'Trạng thái', width: 110, value: (r) => REQ_STATUS[r.status] + (r.status === 'done' && !r.voucher_id ? ' (phiếu đã xoá)' : '') },
     { key: 'voucher_no', title: 'Phiếu', width: 110, render: (r) => (r.voucher_no ? <span className="link">{r.voucher_no}</span> : '') },
+    {
+      key: 'approval_step', title: 'Đang chờ duyệt', width: 190,
+      value: (r) => (r.approval_id ? `Cấp ${r.approval_level}/${r.approval_levels} · ${r.approval_step} (${r.approval_approver})` : ''),
+    },
     { key: 'decided_by_name', title: 'Người duyệt', width: 130 },
     { key: 'decision_note', title: 'Ý kiến duyệt', width: 200 },
   ], []);
   const s = sel?.status;
+  /** Đề nghị theo quy trình duyệt nhiều cấp: chỉ người duyệt cấp hiện tại; không theo quy trình: quyền duyệt đề nghị thu chi như cũ. */
+  const mayDecide = (r: Req) => (r.approval_id ? !!r.approval_can_act : canApprove);
   return (
     <div className="split">
       <div className="toolbar">
@@ -391,8 +400,8 @@ export function CashRequestScreen() {
         <button className="btn" disabled={!canEdit} onClick={() => setEdit({ kind: 'receipt' })}><Plus size={14} /> Đề nghị thu</button>
         <button className="btn" disabled={!sel || !canEdit || (s !== 'draft' && s !== 'rejected')} onClick={() => sel && setEdit(sel)}><Pencil size={14} /> Sửa</button>
         <button className="btn" disabled={!sel || !canEdit || (s !== 'draft' && s !== 'rejected')} onClick={() => sel && act(sel, 'submit')}><Send size={14} /> Gửi duyệt</button>
-        <button className="btn" disabled={!sel || !canApprove || s !== 'submitted'} onClick={() => sel && act(sel, 'approve')}><Check size={14} /> Duyệt</button>
-        <button className="btn" disabled={!sel || !canApprove || (s !== 'submitted' && s !== 'approved')} onClick={() => sel && act(sel, 'reject')}><X size={14} /> Từ chối</button>
+        <button className="btn" disabled={!sel || s !== 'submitted' || !mayDecide(sel)} onClick={() => sel && act(sel, 'approve')}><Check size={14} /> Duyệt</button>
+        <button className="btn" disabled={!sel || !((s === 'submitted' && mayDecide(sel)) || (s === 'approved' && canApprove))} onClick={() => sel && act(sel, 'reject')}><X size={14} /> Từ chối</button>
         <button className="btn" disabled={!sel || !can('voucher.post') || !(s === 'approved' || (s === 'done' && !sel.voucher_id))} onClick={() => sel && setMk(sel)}><FilePlus2 size={14} /> Lập phiếu</button>
         <button className="btn" disabled={!sel || !canEdit || s === 'done' || s === 'cancelled'} onClick={() => sel && act(sel, 'cancel')}><Ban size={14} /> Huỷ</button>
         <button className="btn" disabled={!sel || !canEdit || (s !== 'draft' && s !== 'cancelled')} onClick={() => sel && remove(sel)}><Trash2 size={14} /> Xoá</button>

@@ -20,14 +20,15 @@ type Row = {
   total_amount: number; total_amount_vnd: number; status: 'draft' | 'posted'; created_by_name: string | null; file_count: number;
 };
 
-const SCREEN_OF: Record<VoucherType, string> = {
+export const SCREEN_OF: Record<VoucherType, string> = {
   PT: 'cash/receipts', PC: 'cash/payments', BC: 'cash/bank-credit', BN: 'cash/bank-debit', PK: 'gl/journal-vouchers',
 };
 
 export function VoucherScreen({ type }: { type: VoucherType }) {
   const def = VOUCHER_TYPES[type];
   // Lập từ màn khác (vd thu tiền theo hoá đơn bán): mở sẵn form với dữ liệu điền trước.
-  const [drill] = useState(() => takeDrill<{ prefill?: VoucherDetail }>(SCREEN_OF[type]));
+  // open: mở sẵn form sửa chứng từ đó (vd từ màn Phê duyệt chứng từ).
+  const [drill] = useState(() => takeDrill<{ prefill?: VoucherDetail; open?: number }>(SCREEN_OF[type]));
   const year = new Date().getFullYear();
   const [from, setFrom] = useState<string | null>(isoYearStart());
   const [to, setTo] = useState<string | null>(`${year}-12-31`);
@@ -36,14 +37,14 @@ export function VoucherScreen({ type }: { type: VoucherType }) {
   const [filesOf, setFilesOf] = useState<Row | null>(null);
   const [detail, setDetail] = useState<VoucherDetail | null>(null);
   const [editor, setEditor] = useState<{ id: number | null; copyFrom?: VoucherDetail } | null>(
-    drill?.prefill ? { id: null, copyFrom: drill.prefill } : null,
+    drill?.prefill ? { id: null, copyFrom: drill.prefill } : drill?.open ? { id: drill.open } : null,
   );
 
   const canEdit = can('voucher.edit');
   const canPost = can('voucher.post');
 
   // Danh sách lấy từng trang ở máy chủ (một loại chứng từ cả năm có thể vài chục nghìn dòng). want = chứng từ cần chọn (vừa lưu / mở từ màn khác).
-  const want = useRef<number | undefined>(undefined);
+  const want = useRef<number | undefined>(drill?.open);
   const [ver, setVer] = useState({ v: 0, reset: 0 });
   const loadPage = useCallback(async (g: GridQuery): Promise<GridPageResult<Row>> => {
     const r = await get<GridPageResult<Row>>('/vouchers', { type, from, to, status: status || null, focus: want.current, ...gridParams(g) });

@@ -69,6 +69,7 @@ import { AccountSummaryScreen, ContraSummaryScreen, CtgsScreen, PlByJobScreen, P
 import { AccountDailyScreen, CashBalanceScreen, CashFromInvoicesScreen, CashJournalScreen, CashPrintBatchScreen, CashRequestScreen, LoanReportScreen } from './cash/CashScreens';
 import { AdvanceScreen } from './cash/AdvanceScreen';
 import { FLOWS, ProcessFlowScreen } from './ProcessFlow';
+import { ApprovalRuleScreen, ApprovalScreen } from './system/ApprovalScreens';
 
 export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'ai';
 
@@ -108,6 +109,7 @@ export const MODULES: ModuleDef[] = [
 export const SCREENS: ScreenDef[] = [
   { key: 'overview', title: 'Tổng quan', module: 'overview', group: 'Tổng quan', perm: 'report.view', keywords: 'dashboard', render: () => <Overview /> },
   { key: 'overview/todo', title: 'Việc cần làm', module: 'overview', group: 'Tổng quan', perm: 'voucher.view', keywords: 'viec can lam nhac viec den han qua han ton dong hom nay', render: () => <TodoScreen /> },
+  { key: 'overview/approvals', title: 'Phê duyệt chứng từ', module: 'overview', group: 'Tổng quan', perm: 'voucher.view', keywords: 'phe duyet duyet chung tu cho toi duyet gui duyet tu choi thu hoi nhieu cap workflow', render: () => <ApprovalScreen /> },
   { key: 'overview/flow', title: 'Sơ đồ quy trình tổng thể', module: 'overview', group: 'Tổng quan', keywords: 'so do quy trinh nghiep vu luong chung tu huong dan', render: () => <ProcessFlowScreen module="overview" /> },
   // Sơ đồ quy trình ở đầu mỗi phân hệ (nhóm "Quy trình" đứng đầu menu trái).
   ...(Object.keys(FLOWS) as ModuleKey[]).filter((m) => m !== 'overview').map((m): ScreenDef => ({
@@ -322,6 +324,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sys/users', title: 'Người dùng', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tai khoan dang nhap', render: () => <CatalogScreen spec={userCatalog} /> },
   { key: 'sys/roles', title: 'Vai trò và quyền', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'phan quyen', render: () => <CatalogScreen spec={roleCatalog} /> },
   { key: 'sys/import', title: 'Nhập dữ liệu từ Excel', module: 'sys', group: 'Dữ liệu', perm: 'cat.edit', keywords: 'nhap excel so du dau ky ton kho danh muc khach hang mat hang', render: () => <ImportScreen /> },
+  { key: 'sys/approval-rules', title: 'Quy trình phê duyệt', module: 'sys', group: 'Quản trị', perm: 'voucher.view', keywords: 'phe duyet nhieu cap cap duyet nguong so tien workflow truong phong giam doc', render: () => <ApprovalRuleScreen /> },
   { key: 'sys/mail', title: 'Cấu hình thư điện tử', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'email smtp gui thu nhac viec', render: () => <MailSettingsScreen /> },
   { key: 'sys/api-keys', title: 'Khoá API tích hợp', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'hrm ket noi', render: () => <ApiKeyScreen /> },
   { key: 'sys/settings', title: 'Tuỳ chọn đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tham so ky ke khai gtgt quy thang thue suat tndn ngay le nguong tien mat ty gia ghi so ngoai te binh quan dich danh', render: () => <CompanySettingsScreen /> },
@@ -349,7 +352,7 @@ export const SUBGROUP: Record<string, string> = {
   'ar/credit': 'Kiểm soát, nhắc nợ', 'ar/confirmations': 'Kiểm soát, nhắc nợ', 'ar/reminders': 'Kiểm soát, nhắc nợ',
   'tax/vat-out': 'Bảng kê, tờ khai', 'tax/vat-in': 'Bảng kê, tờ khai', 'tax/vat-return': 'Bảng kê, tờ khai', 'tax/vat-reduction': 'Bảng kê, tờ khai',
   'tax/vat-reconcile': 'Đối chiếu, kiểm soát', 'tax/noncash': 'Đối chiếu, kiểm soát',
-  'sys/companies': 'Đơn vị, cấu hình', 'sys/settings': 'Đơn vị, cấu hình', 'sys/mail': 'Đơn vị, cấu hình',
+  'sys/companies': 'Đơn vị, cấu hình', 'sys/settings': 'Đơn vị, cấu hình', 'sys/mail': 'Đơn vị, cấu hình', 'sys/approval-rules': 'Đơn vị, cấu hình',
   'sys/users': 'Người dùng, bảo mật', 'sys/roles': 'Người dùng, bảo mật', 'sys/api-keys': 'Người dùng, bảo mật', 'sys/audit': 'Người dùng, bảo mật',
 };
 

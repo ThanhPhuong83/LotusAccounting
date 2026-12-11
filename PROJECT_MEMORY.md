@@ -10,6 +10,13 @@
 - Đa đơn vị: header `X-Company-Id`, nhóm endpoint `.CompanyScope()` kiểm quyền vào đơn vị.
 - Quyền: mã quyền trong `roles.permissions` → claim `perm` trong JWT; `.RequirePerm(...)`. `is_admin` có mọi quyền.
 
+## Phê duyệt nhiều cấp (11/12/2026, 101)
+- Chặn ghi sổ nằm ở trigger CSDL hoãn tới commit (`vouchers_approval_check`) — mọi đường ghi sổ đều bị kiểm; mã mới set `vouchers.status = 'posted'`
+  không cần tự kiểm. Phiên tính lại cần sửa tổng tiền chứng từ đã ghi sổ phải đặt `erp.cost_recalc` / `erp.fx_recalc` (nếu không, chứng từ khớp quy trình
+  mà chưa duyệt sẽ làm hỏng commit). Lỗi SQLSTATE `ER001` → 400.
+- Lần gửi chụp lại các cấp (`approval_request_steps`); sửa / xoá quy trình không đổi lần đang chờ. Người gửi không tự duyệt.
+- Đề nghị thu / chi: có quy trình khớp → đi qua `ApprovalEndpoints.SubmitAsync / DecideAsync / RecallAsync` (đồng bộ `cash_requests.status`); không → một cấp như cũ.
+
 ## Sơ đồ quy trình (11/12/2026)
 - `web/src/screens/ProcessFlow.tsx` → `FLOWS[phân hệ]` khai các bước bằng MÃ MÀN registry; thêm / đổi mã màn nhớ sửa sơ đồ (mã mất bị bỏ qua + cảnh báo
   console; `tests/live/ui/erp-132-shot.js` bắt cảnh báo đó). Màn sơ đồ: `<phân hệ>/flow`, sơ đồ tổng thể `overview/flow`.

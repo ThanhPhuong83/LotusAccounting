@@ -157,13 +157,21 @@ public static class CashRequestLoanEndpoints
                 select r.id, r.kind, r.request_no, r.request_date, r.due_date, r.partner_id, p.code as partner_code, p.name as partner_name, r.requester,
                        r.account, r.amount, r.reason, r.status, r.decided_at, d.full_name as decided_by_name, r.decision_note, r.voucher_id,
                        v.voucher_no, v.voucher_type, c.full_name as created_by_name, r.created_at,
-                       (select count(*) from attachments f where f.cash_request_id = r.id)::int as file_count
+                       (select count(*) from attachments f where f.cash_request_id = r.id)::int as file_count,
+                       -- Duyệt nhiều cấp (101): lần duyệt đang chờ, cấp hiện tại, người duyệt, tôi có được duyệt cấp này không.
+                       ap.id as approval_id, ap.current_level as approval_level, ap.levels as approval_levels, aps.name as approval_step,
+                       coalesce(apu.full_name, apr.name) as approval_approver,
+                       (ap.id is not null and ap.submitted_by is distinct from @userId
+                           and (aps.user_id = @userId or (aps.role_id is not null and aps.role_id = (select role_id from users where id = @userId)))) as approval_can_act
                 from cash_requests r left join partners p on p.id = r.partner_id left join users d on d.id = r.decided_by
                 left join users c on c.id = r.created_by left join vouchers v on v.id = r.voucher_id
+                left join approval_requests ap on ap.cash_request_id = r.id and ap.status = 'pending'
+                left join approval_request_steps aps on aps.request_id = ap.id and aps.level = ap.current_level
+                left join users apu on apu.id = aps.user_id left join roles apr on apr.id = aps.role_id
                 where r.company_id = @companyId and (@kind::text is null or r.kind = @kind) and (@status::text is null or r.status = @status)
                   and r.request_date between coalesce(@from::date, date '1900-01-01') and coalesce(@to::date, date '2999-12-31')
                 order by r.request_date desc, r.request_no desc
-                """, new { companyId = ctx.CompanyId(), kind, status, from = from?.Date, to = to?.Date }));
+                """, new { companyId = ctx.CompanyId(), userId = ctx.UserId(), kind, status, from = from?.Date, to = to?.Date }));
         }).RequirePerm(Perm.VoucherView);
 
         r.MapPost("", async (HttpContext ctx, Db db, CashRequestInput i) =>
@@ -220,17 +228,48 @@ public static class CashRequestLoanEndpoints
             return Results.Ok(new { id });
         }).RequirePerm(Perm.VoucherEdit);
 
-        r.MapPost("/{id:int}/submit", (HttpContext ctx, Db db, int id) => Move(ctx, db, id, ["draft", "rejected"], "submitted", null, "gửi duyệt"))
-            .RequirePerm(Perm.VoucherEdit);
-        r.MapPost("/{id:int}/approve", (HttpContext ctx, Db db, int id, CashRequestDecision d) => Move(ctx, db, id, ["submitted"], "approved", d.Note, "duyệt"))
-            .RequirePerm(Perm.CashApprove);
-        r.MapPost("/{id:int}/reject", (HttpContext ctx, Db db, int id, CashRequestDecision d) =>
+        // Đề nghị khớp quy trình duyệt nhiều cấp (101) → gửi / duyệt / từ chối theo quy trình; không khớp → duyệt một cấp (quyền cash.approve) như cũ.
+        r.MapPost("/{id:int}/submit", async (HttpContext ctx, Db db, ILoggerFactory logs, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            long? reqId = null;
+            await using (var conn = await db.OpenAsync())
+            {
+                await using var tx = await conn.BeginTransactionAsync();
+                var d = await ApprovalEndpoints.LoadDocAsync(conn, tx, companyId, null, id, forUpdate: true);
+                if (await ApprovalEndpoints.RuleForAsync(conn, tx, companyId, d) is not null)
+                    reqId = await ApprovalEndpoints.SubmitAsync(conn, tx, companyId, ctx.UserId(), d, null);
+                await tx.CommitAsync();
+            }
+            if (reqId is long rq)
+            {
+                await ApprovalEndpoints.NotifyAsync(db, companyId, rq, logs.CreateLogger("Approval"));
+                return Results.Ok();
+            }
+            return await Move(ctx, db, id, ["draft", "rejected"], "submitted", null, "gửi duyệt");
+        }).RequirePerm(Perm.VoucherEdit);
+        r.MapPost("/{id:int}/approve", (HttpContext ctx, Db db, ILoggerFactory logs, int id, CashRequestDecision d) => Decide(ctx, db, logs, id, true, d.Note))
+            .RequirePerm(Perm.VoucherView);
+        r.MapPost("/{id:int}/reject", (HttpContext ctx, Db db, ILoggerFactory logs, int id, CashRequestDecision d) =>
         {
             if (string.IsNullOrWhiteSpace(d.Note)) throw new ErpException("Ghi lý do từ chối.");
-            return Move(ctx, db, id, ["submitted", "approved"], "rejected", d.Note, "từ chối");
-        }).RequirePerm(Perm.CashApprove);
-        r.MapPost("/{id:int}/cancel", (HttpContext ctx, Db db, int id) => Move(ctx, db, id, ["draft", "submitted", "approved", "rejected"], "cancelled", null, "huỷ"))
-            .RequirePerm(Perm.VoucherEdit);
+            return Decide(ctx, db, logs, id, false, d.Note);
+        }).RequirePerm(Perm.VoucherView);
+        r.MapPost("/{id:int}/cancel", async (HttpContext ctx, Db db, int id) =>
+        {
+            await using (var conn = await db.OpenAsync())
+            {
+                await using var tx = await conn.BeginTransactionAsync();
+                if (await ApprovalEndpoints.PendingForCashRequestAsync(conn, tx, id) is long pending)
+                {
+                    // Huỷ đề nghị đang chờ duyệt nhiều cấp: thu hồi lần duyệt (người có quyền sửa chứng từ huỷ được như trước).
+                    await ApprovalEndpoints.RecallAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), true, pending, "cancelled");
+                    await tx.CommitAsync();
+                    return Results.Ok();
+                }
+            }
+            return await Move(ctx, db, id, ["draft", "submitted", "approved", "rejected"], "cancelled", null, "huỷ");
+        }).RequirePerm(Perm.VoucherEdit);
 
         r.MapDelete("/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
@@ -268,6 +307,31 @@ public static class CashRequestLoanEndpoints
             await tx.CommitAsync();
             return Results.Ok(new { voucher_id = vid, voucher_no = no, voucher_type = type });
         }).RequirePerm(Perm.VoucherPost);
+    }
+
+    private static async Task<IResult> Decide(HttpContext ctx, Db db, ILoggerFactory logs, int id, bool approve, string? note)
+    {
+        var companyId = ctx.CompanyId();
+        long? pending;
+        await using (var conn = await db.OpenAsync())
+        {
+            await using var tx = await conn.BeginTransactionAsync();
+            pending = await ApprovalEndpoints.PendingForCashRequestAsync(conn, tx, id);
+            if (pending is long p)
+            {
+                await ApprovalEndpoints.DecideAsync(conn, tx, companyId, ctx.UserId(), p, approve, note);
+                await tx.CommitAsync();
+            }
+        }
+        if (pending is long done)
+        {
+            await ApprovalEndpoints.NotifyAsync(db, companyId, done, logs.CreateLogger("Approval"));
+            return Results.Ok();
+        }
+        if (!ctx.User.HasPerm(Perm.CashApprove)) throw new ErpException("Bạn không có quyền thực hiện thao tác này.", 403);
+        return approve
+            ? await Move(ctx, db, id, ["submitted"], "approved", note, "duyệt")
+            : await Move(ctx, db, id, ["submitted", "approved"], "rejected", note, "từ chối");
     }
 
     private static async Task<IResult> Move(HttpContext ctx, Db db, int id, string[] from, string to, string? note, string label)

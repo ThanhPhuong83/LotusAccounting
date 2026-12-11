@@ -3,6 +3,7 @@ import { Plus, Printer, Save, Trash2, BookCheck } from 'lucide-react';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../components/inputs';
 import { Dialog, toast } from '../components/ui';
 import { AttachmentPanel, finishPending } from '../components/Attachments';
+import { ApprovalPanel } from '../components/ApprovalPanel';
 import { errorText, get, post, put } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { fmtMoney, isoToday } from '../lib/format';
@@ -495,6 +496,7 @@ export function VoucherEditor(props: {
           </div>
         )}
       </div>
+      <ApprovalPanel voucherId={props.id} />
       <AttachmentPanel voucherId={props.id} pending={newFiles} onPending={setNewFiles} onChanged={() => props.id !== null && props.onSaved(props.id)} />
     </Dialog>
   );

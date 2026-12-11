@@ -14,6 +14,8 @@ const S = 15;
 const BY_KEY: Record<string, (s: number) => ReactNode> = {
   overview: (s) => <LayoutDashboard size={s} />,
   'overview/flow': (s) => <Route size={s} />,
+  'overview/approvals': (s) => <FileCheck2 size={s} />,
+  'sys/approval-rules': (s) => <ListChecks size={s} />,
   'gl/journal-vouchers': (s) => <FileText size={s} />,
   'gl/general-journal': (s) => <BookOpen size={s} />,
   'gl/account-ledger': (s) => <BookOpenText size={s} />,

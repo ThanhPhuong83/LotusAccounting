@@ -3,6 +3,7 @@ import { BadgePercent, BookCheck, FileInput, Plus, Printer, Save, Trash2 } from 
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
 import { AttachmentPanel, finishPending } from '../../components/Attachments';
+import { ApprovalPanel } from '../../components/ApprovalPanel';
 import { errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
@@ -1098,6 +1099,7 @@ export function TradeEditor(props: {
         </div>
       )}
 
+      <ApprovalPanel voucherId={props.id} />
       <AttachmentPanel voucherId={props.id} pending={newFiles} onPending={setNewFiles} onChanged={() => props.id !== null && props.onSaved(props.id)} />
 
       {picker && (

@@ -52,6 +52,17 @@ public static class TodoEndpoints
                     d.Count, null, "gl/post-batch"));
         });
 
+        // Phê duyệt nhiều cấp (101): lần gửi duyệt đang chờ (cũ nhất trước 3 ngày → cần xử lý ngay).
+        await Try("approvals", async () =>
+        {
+            var a = await conn.QuerySingleAsync<(int Count, decimal Amount, DateTime? Oldest)>("""
+                select count(*)::int, coalesce(sum(amount), 0), min(submitted_at)::timestamp from approval_requests where company_id = @companyId and status = 'pending'
+                """, new { companyId });
+            if (a.Count > 0)
+                items.Add(new("approvals", a.Oldest < today.AddDays(-3) ? "high" : "warn", $"{a.Count} chứng từ / đề nghị đang chờ duyệt",
+                    $"Gửi duyệt sớm nhất ngày {Day(a.Oldest!.Value)} — người duyệt xem ở Phê duyệt chứng từ.", a.Count, a.Amount, "overview/approvals"));
+        });
+
         await Try("recurring", async () =>
         {
             var due = await VoucherTemplateEndpoints.DueAsync(conn, companyId, today);

@@ -153,6 +153,7 @@ BankReconEndpoints.Map(api);
 PaymentOrderEndpoints.Map(api);
 PromotionEndpoints.Map(api);
 ExpenseItemEndpoints.Map(api);
+ApprovalEndpoints.Map(api);
 PurchaseXmlEndpoints.Map(api);
 VoucherImportEndpoints.Map(api);
 AssemblyEndpoints.Map(api);
