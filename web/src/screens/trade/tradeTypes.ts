@@ -102,6 +102,9 @@ export type TradeLine = {
   account: string | null;
   job_id: number | null;
   job_code?: string | null;
+  /** Mã thống kê của dòng (mang xuống mọi bút toán của dòng). */
+  stat_code_id?: number | null;
+  stat_code_code?: string | null;
   order_line_id: number | null;
   /** Dòng nguồn: dòng hoá đơn gốc (trả lại), dòng nhập được cộng chi phí (CP) hoặc lô xuất đích danh. */
   source_line_id?: number | null;

@@ -17,7 +17,8 @@ public static class StatCodeEndpoints
         ],
         """
         select e.id, e.code, e.name, e.parent_id, p.code as parent_code, p.name as parent_name, e.note, e.is_active,
-               (select count(*) from voucher_lines l where l.stat_code_id = e.id)::int as used
+               (select count(*) from (select l.voucher_id from voucher_lines l where l.stat_code_id = e.id
+                                      union select t.voucher_id from trade_lines t where t.stat_code_id = e.id) u)::int as used
         from stat_codes e left join stat_codes p on p.id = e.parent_id
         where e.company_id = @company_id order by e.code
         """, Validate);

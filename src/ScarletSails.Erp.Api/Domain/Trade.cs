@@ -129,7 +129,8 @@ public sealed record TradeLineInput(
     decimal? ExportTax = null,
     string? LotNo = null,
     DateTime? ExpiryDate = null,
-    int? PromotionId = null);
+    int? PromotionId = null,
+    int? StatCodeId = null);
 
 /// <summary>Dòng hàng đã tính tiền. UnitCost/CostAmount điền sau (giá vốn) với dòng tính theo giá vốn.</summary>
 public sealed record TradeLine(
@@ -151,6 +152,8 @@ public sealed record TradeLine(
     public decimal ExpensedCost { get; set; }
     /// <summary>Dòng nguồn: dòng hoá đơn gốc (trả lại), dòng nhập được cộng chi phí (CP) hoặc lô xuất đích danh.</summary>
     public long? SourceLineId { get; init; }
+    /// <summary>Mã thống kê của dòng (102) — mang xuống mọi bút toán của dòng.</summary>
+    public int? StatCodeId { get; init; }
     public int? SourceOpeningId { get; init; }
     /// <summary>Hoá đơn mua hàng nhập khẩu: thuế khâu nhập khẩu của dòng (VND). VatVnd là thuế GTGT hàng nhập khẩu, VatAmount = 0 (không trả người bán).</summary>
     public ImportTaxRules.Taxes? Import { get; set; }
@@ -168,7 +171,7 @@ public sealed record TradeLine(
 /// <param name="PartnerId">Đối tượng riêng của bút toán (chi phí mua trả cho nhà cung cấp khác); null = đối tượng đầu chứng từ.</param>
 /// <param name="VatRate">Thuế suất của bút toán thuế ghi theo chi phí mua (lên bảng kê qua dòng thuế của bút toán).</param>
 public sealed record Posting(string Debit, string Credit, decimal Amount, string Description, int? JobId, decimal AmountFc = 0, int? PartnerId = null,
-    decimal? VatRate = null, decimal VatBase = 0);
+    decimal? VatRate = null, decimal VatBase = 0, int? StatCodeId = null);
 
 /// <summary>
 /// Chi phí mua phân bổ vào giá kho (Amount, VatAmount: VND). Chứng từ chi phí mua lập bằng ngoại tệ (081): AmountFc / VatAmountFc = nguyên tệ theo hoá đơn
@@ -255,6 +258,7 @@ public static class TradeRules
         {
             SourceLineId = input.SourceLineId,
             SourceOpeningId = input.SourceOpeningId,
+            StatCodeId = input.StatCodeId,
         };
         line.NetVnd = line.Net;
         line.VatVnd = vat;
@@ -337,6 +341,7 @@ public static class TradeRules
         var raw = new List<Posting>();
         foreach (var l in list)
         {
+            var first = raw.Count;
             switch (type.Kind)
             {
                 case TradeKind.Sale:
@@ -392,6 +397,8 @@ public static class TradeRules
                 case TradeKind.PurchaseCost:
                     break; // chuyển kho: không hạch toán; chi phí mua về sau: hạch toán theo chi phí bên dưới
             }
+            if (l.StatCodeId is not null)
+                for (var k = first; k < raw.Count; k++) raw[k] = raw[k] with { StatCodeId = l.StatCodeId };
         }
 
         // Chi phí mua: Nợ TK kho của dòng / Có TK chi phí (đối tượng riêng của chi phí). Chi phí ngoại tệ: nguyên tệ chia theo phần VND từng bút toán
@@ -411,8 +418,8 @@ public static class TradeRules
                 {
                     var e = expensed?[c][i] ?? 0;
                     var desc = costs[c].Description ?? "Chi phí mua hàng";
-                    raw.Add(new(list[i].Account, costs[c].Account, allocation[c][i] - e, desc, list[i].JobId, fc[2 * i], costs[c].PartnerId));
-                    if (e != 0) raw.Add(new(list[i].Item.CogsAcc, costs[c].Account, e, desc + " (hàng đã bán)", list[i].JobId, fc[2 * i + 1], costs[c].PartnerId));
+                    raw.Add(new(list[i].Account, costs[c].Account, allocation[c][i] - e, desc, list[i].JobId, fc[2 * i], costs[c].PartnerId, StatCodeId: list[i].StatCodeId));
+                    if (e != 0) raw.Add(new(list[i].Item.CogsAcc, costs[c].Account, e, desc + " (hàng đã bán)", list[i].JobId, fc[2 * i + 1], costs[c].PartnerId, StatCodeId: list[i].StatCodeId));
                 }
             }
         // Thuế GTGT đầu vào của chi phí mua (hoá đơn riêng của chi phí): Nợ 1331 / Có TK của chi phí, kèm thuế suất + giá chưa thuế.
@@ -422,9 +429,9 @@ public static class TradeRules
 
         return raw
             .Where(p => (p.Amount != 0 || p.AmountFc != 0) && p.Debit != p.Credit)
-            .GroupBy(p => (p.Debit, p.Credit, p.JobId, p.PartnerId, p.VatRate))
+            .GroupBy(p => (p.Debit, p.Credit, p.JobId, p.PartnerId, p.VatRate, p.StatCodeId))
             .Select(g => new Posting(g.Key.Debit, g.Key.Credit, g.Sum(p => p.Amount), g.First().Description, g.Key.JobId,
-                g.Sum(p => p.AmountFc), g.Key.PartnerId, g.Key.VatRate, g.Sum(p => p.VatBase)))
+                g.Sum(p => p.AmountFc), g.Key.PartnerId, g.Key.VatRate, g.Sum(p => p.VatBase), g.Key.StatCodeId))
             .ToList();
     }
 

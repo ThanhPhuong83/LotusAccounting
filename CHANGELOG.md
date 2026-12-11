@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Mã thống kê trên hoá đơn, phiếu kho; báo cáo dạng cây
+- Chọn Mã thống kê từng dòng hàng ở hoá đơn bán / mua, hàng trả lại, phiếu nhập / xuất / chuyển kho, chi phí mua (và cột Mã thống kê khi nhập từ Excel):
+  doanh thu, giá vốn, thuế, công nợ của dòng đều mang mã.
+- Báo cáo theo mã thống kê hiện dạng cây: mã cha cộng cả các mã con.
+
 ## 2026-12-11 — Đánh lại số nhiều tháng
 - Đánh lại số chứng từ chọn được từ tháng – đến tháng (tối đa 12 tháng), mỗi tháng đánh lại từ số 1.
 

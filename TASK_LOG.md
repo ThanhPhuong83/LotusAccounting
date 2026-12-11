@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Mã thống kê trên chứng từ mua / bán / kho + báo cáo dạng cây
+- 103: `trade_lines.stat_code_id`. `TradeLineInput.StatCodeId`, `TradeLine.StatCodeId`, `Posting.StatCodeId` — `BuildPostings` gắn mã của dòng cho mọi bút toán
+  sinh từ dòng (doanh thu, thuế, giá vốn, kho, công nợ, chi phí mua phân bổ), gộp bút toán theo cả mã; `TradeService` lưu / đọc lại mã (tính lại giá xuất giữ mã),
+  ghi `voucher_lines.stat_code_id`, kiểm mã thuộc đơn vị; chi tiết chứng từ hàng trả `stat_code_id` / `stat_code_code`; nhập Excel chứng từ hàng cột "Mã thống kê".
+- Báo cáo `/reports/account-summary?groupBy=stat&tree=true`: mã cha có mã con phát sinh → dòng nhóm (`is_group`, cộng cả mã con), số hạch toán thẳng vào mã cha
+  thành dòng riêng ngay dưới, `level` theo độ sâu. Danh mục: cột "Số chứng từ" (đếm chứng từ, cả chứng từ hàng) thay "Số dòng chứng từ".
+- Web: cột Mã thống kê ở bảng dòng hàng (bán, mua, trả lại, kho, chi phí mua) khi đơn vị có mã; báo cáo theo mã thống kê hiện dạng cây (mã cha đậm, mã con
+  thụt vào, Tổng cộng chỉ cộng dòng không phải nhóm); sửa tiêu đề cột "Mã mã thống kê".
+- Chưa: đơn đặt hàng / báo giá chưa có mã (chuyển sang hoá đơn thì chọn lại).
+- Kiểm thử: `dotnet test` 601/601; `npx tsc -b`; live `tests/live/t137.py` mới — đạt; `ui/erp-137-shot.js` — đạt; hồi quy t135, t009, t106, t125, t126.
+
 ## 2026-12-11 — Claude — Đánh lại số nhiều tháng một lần
 - `POST /voucher-renumber` thêm `to_year` / `to_month` (tối đa 12 tháng): mỗi tháng đánh riêng từ 1, mọi tháng trong khoảng phải chưa khoá; số "đã có" chỉ tính
   chứng từ ngoài khoảng (chứng từ tháng sau mang số tháng trước được đổi trong cùng lần → số đó dùng lại được ngay); bộ đếm từng tháng = số cuối.

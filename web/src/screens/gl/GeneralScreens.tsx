@@ -188,11 +188,13 @@ function ReverseDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
 
 // ================================================================ Tổng hợp phát sinh theo đối tượng / vụ việc / tiểu khoản; số dư tài khoản
 
-type SumRow = { key: string | null; code: string; name: string; opening_debit: number; opening_credit: number; debit: number; credit: number; closing_debit: number; closing_credit: number };
+type SumRow = { key: string | null; code: string; name: string; level?: number; is_group?: boolean; opening_debit: number; opening_credit: number; debit: number; credit: number; closing_debit: number; closing_credit: number };
 
 export function AccountSummaryScreen(props: { screenKey: string; title: string; groupBy: 'partner' | 'job' | 'account' | 'loan' | 'stat'; defaultAccount: string; requireAccount?: boolean; closingOnly?: boolean }) {
   const [params, setParams] = useState<Range & { account: string }>({ ...presetRange('year'), account: props.defaultAccount });
-  const { data, loading, ranAt, run } = useReport(() => get<SumRow[]>('/reports/account-summary', { ...params, groupBy: props.groupBy }));
+  // Mã thống kê: dạng cây — mã cha có mã con thành dòng nhóm (cộng cả mã con), dòng tổng cộng chỉ cộng dòng không phải nhóm.
+  const tree = props.groupBy === 'stat';
+  const { data, loading, ranAt, run } = useReport(() => get<SumRow[]>('/reports/account-summary', { ...params, groupBy: props.groupBy, ...(tree ? { tree: true } : {}) }));
   useEffect(() => {
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -200,8 +202,10 @@ export function AccountSummaryScreen(props: { screenKey: string; title: string; 
   const label = { partner: 'Đối tượng', job: 'Vụ việc', account: 'Tài khoản', loan: 'Khế ước', stat: 'Mã thống kê' }[props.groupBy];
   const columns = useMemo<Column<SumRow>[]>(() => {
     const c: Column<SumRow>[] = [
-      { key: 'code', title: `Mã ${label.toLowerCase()}`, width: 110, render: (r) => <span className="link">{r.code}</span> },
-      { key: 'name', title: `Tên ${label.toLowerCase()}`, width: 280 },
+      { key: 'code', title: props.groupBy === 'stat' ? label : `Mã ${label.toLowerCase()}`, width: 110,
+        render: (r) => <span className={r.is_group ? 'b' : 'link'} style={r.level ? { paddingLeft: r.level * 14 } : undefined}>{r.code}</span> },
+      { key: 'name', title: `Tên ${label.toLowerCase()}`, width: 280,
+        render: (r) => <span className={r.is_group ? 'b' : undefined} style={r.level ? { paddingLeft: r.level * 14 } : undefined}>{r.name}</span> },
     ];
     if (!props.closingOnly) c.push(
       { key: 'opening_debit', title: 'Dư Nợ đầu kỳ', type: 'money', width: 130, total: true },
@@ -211,8 +215,16 @@ export function AccountSummaryScreen(props: { screenKey: string; title: string; 
     );
     c.push({ key: 'closing_debit', title: props.closingOnly ? 'Dư Nợ' : 'Dư Nợ cuối kỳ', type: 'money', width: 140, total: true },
       { key: 'closing_credit', title: props.closingOnly ? 'Dư Có' : 'Dư Có cuối kỳ', type: 'money', width: 140, total: true });
+    for (const x of c) if (x.type === 'money') x.cellClass = (r) => (r.is_group ? 'b' : undefined);
     return c;
   }, [label, props.closingOnly]);
+  const groupTotals = useMemo(() => {
+    if (!tree || !data) return undefined;
+    const t: Record<string, number> = {};
+    for (const k of ['opening_debit', 'opening_credit', 'debit', 'credit', 'closing_debit', 'closing_credit'])
+      t[k] = data.filter((r) => !r.is_group).reduce((s, r) => s + Number((r as Record<string, unknown>)[k] ?? 0), 0);
+    return t;
+  }, [tree, data]);
   function open(r: SumRow) {
     if (props.groupBy === 'account') drillTo('gl/account-ledger', { account: r.code, from: params.from, to: params.to });
     else if (props.groupBy === 'partner' && r.key) drillTo('gl/account-ledger', { account: params.account, partner_id: Number(r.key), from: params.from, to: params.to });
@@ -224,7 +236,7 @@ export function AccountSummaryScreen(props: { screenKey: string; title: string; 
         <h2>{props.title.toUpperCase()}</h2>
         <div className="muted">{params.account ? `Tài khoản ${params.account}` : 'Mọi tài khoản'} · {props.closingOnly ? `Tại ngày ${fmtDate(params.to)}` : `Từ ${fmtDate(params.from)} đến ${fmtDate(params.to)}`} · Bấm đúp xem sổ chi tiết</div>
       </div>
-      <DataGrid rows={data ?? []} columns={columns} rowKey={(r) => r.key ?? '-'} totalsOnTop loading={loading} onOpen={open}
+      <DataGrid rows={data ?? []} columns={columns} rowKey={(r) => r.key ?? '-'} totalsOnTop loading={loading} onOpen={open} externalTotals={groupTotals}
         storageKey={'acc-summary.' + props.screenKey} exportName={`${props.title} ${params.account} ${params.to}`} emptyText="Không có số liệu" />
     </ReportFrame>
   );

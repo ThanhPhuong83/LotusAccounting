@@ -29,12 +29,49 @@ public static class GeneralExtraEndpoints
 
     private static (decimal D, decimal C) Split(decimal net) => net >= 0 ? (net, 0) : (0, -net);
 
+    /// <summary>
+    /// Tổng hợp theo mã thống kê dạng cây: mã cha có mã con phát sinh thành dòng nhóm (is_group, cộng cả mã con — không vào dòng tổng cộng), số hạch toán
+    /// thẳng vào mã cha thành dòng riêng ngay dưới; mã không con là dòng thường. level = độ sâu (0 = gốc). Dòng không mã ở cuối.
+    /// </summary>
+    private static async Task<List<object>> StatTreeAsync(System.Data.IDbConnection conn, int companyId, List<(string? K, decimal Op, decimal Dr, decimal Cr)> sums,
+        bool showZero, string empty)
+    {
+        var codes = (await conn.QueryAsync<(int Id, string Code, string Name, int? ParentId)>(
+            "select id, code, name, parent_id from stat_codes where company_id = @companyId", new { companyId })).ToList();
+        var own = sums.Where(s => s.K is not null).ToDictionary(s => s.K!, s => (s.Op, s.Dr, s.Cr));
+        var kids = codes.ToLookup(c => c.ParentId);
+        object Row(string? key, string code, string name, int level, bool group, decimal op, decimal dr, decimal cr)
+        {
+            var (od, oc) = Split(op);
+            var (cd, cc) = Split(op + dr - cr);
+            return new { key, code, name, level, is_group = group, opening_debit = od, opening_credit = oc, debit = dr, credit = cr, closing_debit = cd, closing_credit = cc };
+        }
+        bool Shown(decimal op, decimal dr, decimal cr) => showZero || op != 0 || dr != 0 || cr != 0;
+        (List<object> Rows, decimal Op, decimal Dr, decimal Cr) Walk((int Id, string Code, string Name, int? ParentId) c, int level)
+        {
+            var (op, dr, cr) = own.GetValueOrDefault(c.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var sub = level < 20 ? kids[c.Id].OrderBy(k => k.Code, StringComparer.Ordinal).Select(k => Walk(k, level + 1)).Where(w => w.Rows.Count > 0).ToList() : [];
+            var key = c.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (sub.Count == 0)
+                return (Shown(op, dr, cr) ? [Row(key, c.Code, c.Name, level, false, op, dr, cr)] : [], op, dr, cr);
+            var (gop, gdr, gcr) = (op + sub.Sum(w => w.Op), dr + sub.Sum(w => w.Dr), cr + sub.Sum(w => w.Cr));
+            var rows = new List<object> { Row("g" + key, c.Code, c.Name, level, true, gop, gdr, gcr) };
+            if (op != 0 || dr != 0 || cr != 0) rows.Add(Row(key, c.Code, c.Name + " (hạch toán thẳng vào mã này)", level + 1, false, op, dr, cr));
+            foreach (var w in sub) rows.AddRange(w.Rows);
+            return (rows, gop, gdr, gcr);
+        }
+        var result = kids[null].OrderBy(k => k.Code, StringComparer.Ordinal).SelectMany(c => Walk(c, 0).Rows).ToList();
+        var none = sums.FirstOrDefault(s => s.K is null);
+        if (sums.Any(s => s.K is null) && Shown(none.Op, none.Dr, none.Cr)) result.Add(Row(null, "", empty, 0, false, none.Op, none.Dr, none.Cr));
+        return result;
+    }
+
     public static void Map(RouteGroupBuilder api)
     {
         var r = api.MapGroup("/reports").RequireAuthorization().CompanyScope().RequirePerm(Perm.ReportView);
 
         // Tổng hợp phát sinh theo đối tượng / vụ việc / tiểu khoản / khế ước của một TK (tiền tố). Nhóm theo tiểu khoản + bỏ trống TK = số dư mọi TK.
-        r.MapGet("/account-summary", async (HttpContext ctx, Db db, string? account, string groupBy, DateTime from, DateTime to, bool? showZero) =>
+        r.MapGet("/account-summary", async (HttpContext ctx, Db db, string? account, string groupBy, DateTime from, DateTime to, bool? showZero, bool? tree) =>
         {
             CheckRange(from, to);
             var by = groupBy is "partner" or "job" or "loan" or "stat" ? groupBy : "account";
@@ -76,6 +113,7 @@ public static class GeneralExtraEndpoints
                 _ => await conn.QueryAsync<(string Id, string Code, string Name)>("select code, code, name from accounts where company_id = @companyId", new { companyId }),
             }).ToDictionary(x => x.Id, x => (x.Code, x.Name));
             var empty = by switch { "partner" => "(không đối tượng)", "job" => "(không vụ việc)", "loan" => "(chưa ghi khế ước)", "stat" => "(không mã thống kê)", _ => "" };
+            if (by == "stat" && tree == true) return Results.Ok(await StatTreeAsync(conn, companyId, sums.Select(s => (s.K, s.Op, s.Dr, s.Cr)).ToList(), showZero == true, empty));
             var rows = sums.Select(s =>
             {
                 var (code, name) = s.K is { } k && names.TryGetValue(k, out var n) ? n : (s.K ?? "", empty);

@@ -59,6 +59,7 @@ public static class TradeImportEndpoints
             Aliases: ["HSD", "Hạn sử dụng", "Ngày hết hạn"]),
         new("cost_fc", "Chi phí theo loại tiền HĐ", Hint: "x = số tiền Chi phí mua ghi theo loại tiền của hoá đơn mua ngoại tệ (quy đổi theo tỷ giá hoá đơn); trống = VND",
             Aliases: ["Chi phí ngoại tệ"]),
+        new("stat_code", "Mã thống kê", Hint: "mã trong danh mục Mã thống kê — mang xuống mọi bút toán của dòng hàng; trống = không mã", Aliases: ["Thống kê"]),
     ];
 
     private static Dictionary<string, string[]> Headers() => Columns.ToDictionary(c => c.Key, c => (string[])[c.Title, c.Key, .. c.Aliases ?? []]);
@@ -107,6 +108,8 @@ public static class TradeImportEndpoints
             var whCode = whs.ToDictionary(w => w.Id, w => w.Code.Trim());
             var onlyWh = whs.Count(w => w.Active) == 1 ? whs.Single(w => w.Active).Id : (int?)null;
             var jobs = (await conn.QueryAsync<(string Code, int Id)>("select code, id from jobs where company_id = @companyId", new { companyId }, tx))
+                .ToDictionary(x => x.Code.Trim(), x => x.Id, StringComparer.OrdinalIgnoreCase);
+            var statCodes = (await conn.QueryAsync<(string Code, int Id)>("select code, id from stat_codes where company_id = @companyId", new { companyId }, tx))
                 .ToDictionary(x => x.Code.Trim(), x => x.Id, StringComparer.OrdinalIgnoreCase);
             var accounts = (await conn.QueryAsync<(string Code, bool Active, bool Detail)>("""
                     select code, is_active, not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code)
@@ -175,6 +178,9 @@ public static class TradeImportEndpoints
                         int? job = null;
                         if (!string.IsNullOrWhiteSpace(r.JobCode))
                             job = jobs.TryGetValue(r.JobCode.Trim(), out var j) ? j : throw new ErpException($"Dòng {r.RowNo}: không có vụ việc mã \"{r.JobCode}\".");
+                        int? stat = null;
+                        if (!string.IsNullOrWhiteSpace(r.StatCode))
+                            stat = statCodes.TryGetValue(r.StatCode.Trim(), out var sc) ? sc : throw new ErpException($"Dòng {r.RowNo}: không có mã thống kê \"{r.StatCode}\".");
                         var price = TradeImport.NeedsPrice(grp.Type) ? r.UnitPrice : null;
                         var vat = TradeImport.IsInvoice(grp.Type) ? r.VatRate : null;
 
@@ -197,7 +203,7 @@ public static class TradeImportEndpoints
                                 usedSource[src.Id] = usedSource.GetValueOrDefault(src.Id) + q;
                                 sources.Add(src);
                                 lines.Add(new TradeLineInput(it.Id, wh ?? src.WarehouseId, null, r.Description, q, price ?? src.UnitPrice,
-                                    r.DiscountRate ?? (price is null ? src.DiscountRate : null), null, vat ?? src.VatRate, Clean(r.Account), job, null, src.Id));
+                                    r.DiscountRate ?? (price is null ? src.DiscountRate : null), null, vat ?? src.VatRate, Clean(r.Account), job, null, src.Id, StatCodeId: stat));
                                 lineRows.Add(r.RowNo);
                             }
                             continue;
@@ -224,13 +230,13 @@ public static class TradeImportEndpoints
                             {
                                 usedLot[Key(lot)] = usedLot.GetValueOrDefault(Key(lot)) + q;
                                 lines.Add(new TradeLineInput(it.Id, wh, toWh, r.Description, q, price, r.DiscountRate, null, vat, Clean(r.Account), job, null,
-                                    lot.SourceLineId, lot.SourceOpeningId));
+                                    lot.SourceLineId, lot.SourceOpeningId, StatCodeId: stat));
                                 lineRows.Add(r.RowNo);
                             }
                             continue;
                         }
                         lines.Add(new TradeLineInput(it.Id, it.Type == "service" ? null : wh, toWh, r.Description, r.Quantity, price, r.DiscountRate, null, vat,
-                            Clean(r.Account), job, null, LotNo: TradeImport.ReceivesLot(grp.Type) ? Clean(r.LotNo) : null, ExpiryDate: r.ExpiryDate));
+                            Clean(r.Account), job, null, LotNo: TradeImport.ReceivesLot(grp.Type) ? Clean(r.LotNo) : null, ExpiryDate: r.ExpiryDate, StatCodeId: stat));
                         lineRows.Add(r.RowNo);
                     }
 
@@ -395,7 +401,8 @@ public static class TradeImportEndpoints
             ImportRules.Number(c.GetValueOrDefault("unit_price"), "Đơn giá"), ImportRules.Number(c.GetValueOrDefault("discount_rate")?.Text.TrimEnd('%'), "Chiết khấu"),
             ImportRules.Number(c.GetValueOrDefault("vat_rate")?.Text.TrimEnd('%'), "Thuế suất"), Text(c, "description"), Text(c, "job"), Text(c, "account"),
             Text(c, "currency"), ImportRules.Number(c.GetValueOrDefault("rate"), "Tỷ giá"), Text(c, "to_warehouse"), Text(c, "source_no"), Text(c, "lot"),
-            cost, Text(c, "cost_account"), Text(c, "cost_partner"), costMethod, ImportRules.Date(c.GetValueOrDefault("expiry"), "Hạn dùng")?.Date, costFc);
+            cost, Text(c, "cost_account"), Text(c, "cost_partner"), costMethod, ImportRules.Date(c.GetValueOrDefault("expiry"), "Hạn dùng")?.Date, costFc,
+            Text(c, "stat_code"));
     }
 
     /// <summary>
@@ -449,7 +456,7 @@ public static class TradeImportEndpoints
         {
             if (Columns[i].Required) ws.Cell(1, i + 1).Style.Fill.SetBackgroundColor(ClosedXML.Excel.XLColor.FromHtml("#D9E4C7"));
             if (Columns[i].Key is "no" or "partner" or "invoice_series" or "invoice_no" or "header" or "currency" or "source_no" or "item" or "warehouse"
-                or "to_warehouse" or "lot" or "job" or "account" or "cost_account" or "cost_partner")
+                or "to_warehouse" or "lot" or "job" or "account" or "cost_account" or "cost_partner" or "stat_code")
                 ws.Column(i + 1).Style.NumberFormat.Format = "@";
         }
         var guide = wb.Worksheets.Add("Huong dan");

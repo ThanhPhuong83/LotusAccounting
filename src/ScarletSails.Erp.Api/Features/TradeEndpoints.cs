@@ -323,6 +323,7 @@ public static class TradeEndpoints
                        t.warehouse_id, w.code as warehouse_code, t.to_warehouse_id, w2.code as to_warehouse_code,
                        t.description, t.quantity, t.unit_price, t.amount, t.discount_rate, t.discount_amount, t.vat_rate, t.vat_amount,
                        t.unit_cost, t.cost_amount, t.account, t.job_id, j.code as job_code, t.order_line_id,
+                       t.stat_code_id, (select sc.code from stat_codes sc where sc.id = t.stat_code_id) as stat_code_code,
                        t.net_vnd, t.vat_vnd, t.extra_cost, t.sold_qty, t.returned_qty, t.expensed_cost, i.cost_method, t.source_line_id, t.source_opening_id,
                        t.lot_no, t.expiry_date, i.track_expiry, t.promotion_id, (select pr.code from promotions pr where pr.id = t.promotion_id) as promotion_code,
                        coalesce(st.expiry_date, (select so.expiry_date from item_openings so where so.id = t.source_opening_id)) as source_expiry_date,

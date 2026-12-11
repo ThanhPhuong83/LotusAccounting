@@ -247,6 +247,12 @@ export function TradeEditor(props: {
     [partners],
   );
   const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
+  const [statCodes, setStatCodes] = useState<{ id: number; code: string; name: string; is_active: boolean }[]>([]);
+  useEffect(() => {
+    get<typeof statCodes>('/stat-codes').then(setStatCodes, () => setStatCodes([]));
+  }, []);
+  const statOpts = useMemo<ComboOption[]>(() => statCodes.filter((e) => e.is_active).map((e) => ({ value: String(e.id), code: e.code, label: e.name })), [statCodes]);
+  const showStat = statOpts.length > 0 || lines.some((l) => !!l.stat_code_id);
   const itemOf = (id: number | null) => items.find((i) => i.id === id);
   const isCostVoucher = !!def.costVoucher;
   // Bảng giá: hoá đơn bán / mua (trả lại lấy giá hoá đơn gốc).
@@ -487,7 +493,7 @@ export function TradeEditor(props: {
         item_id: l.item_id, warehouse_id: itemOf(l.item_id)?.item_type === 'service' ? null : l.warehouse_id ?? defaultWh, to_warehouse_id: def.move === 'transfer' ? l.to_warehouse_id : null,
         description: l.description || null, quantity: l.quantity ?? 0, unit_price: def.hasPrice ? l.unit_price ?? 0 : null,
         discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount,
-        vat_rate: def.hasVat ? l.vat_rate : null, account: l.account || null, job_id: l.job_id, order_line_id: l.order_line_id,
+        vat_rate: def.hasVat ? l.vat_rate : null, account: l.account || null, job_id: l.job_id, stat_code_id: l.stat_code_id ?? null, order_line_id: l.order_line_id,
         source_line_id: l.source_line_id ?? null, source_opening_id: l.source_opening_id ?? null,
         ...(receivesLot && itemOf(l.item_id)?.track_expiry ? { lot_no: l.lot_no || null, expiry_date: l.expiry_date || null } : {}),
         ...(def.code === 'HD' ? { promotion_id: l.promotion_id ?? null } : {}),
@@ -695,6 +701,7 @@ export function TradeEditor(props: {
               {showAcc && <th style={{ width: 96 }}>{def.side === 'sale' ? 'TK doanh thu' : 'TK Nợ'}</th>}
               <th style={{ minWidth: 170 }}>Diễn giải</th>
               <th style={{ width: 110 }}>Vụ việc</th>
+              {showStat && <th style={{ width: 130 }}>Mã thống kê</th>}
               <th style={{ width: 32 }} />
             </tr>
           </thead>
@@ -790,6 +797,9 @@ export function TradeEditor(props: {
                   )}
                   <td><input className="inp" value={l.description ?? ''} placeholder={head.description || 'Diễn giải'} onChange={(e) => setLine(i, { description: e.target.value })} /></td>
                   <td><Combo value={l.job_id ? String(l.job_id) : null} options={jobOpts} onChange={(v) => setLine(i, { job_id: v ? Number(v) : null })} allowClear dropdownWidth={360} showValue /></td>
+                  {showStat && (
+                    <td><Combo value={l.stat_code_id ? String(l.stat_code_id) : null} options={statOpts} onChange={(v) => setLine(i, { stat_code_id: v ? Number(v) : null })} allowClear dropdownWidth={360} showValue /></td>
+                  )}
                   <td>
                     <button className="icon-btn" title="Xoá dòng" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}>
                       <Trash2 size={15} />
@@ -820,7 +830,7 @@ export function TradeEditor(props: {
               {def.hasVat && <td />}
               {def.hasVat && <td className="num"><b>{fm(totals.vat)}</b></td>}
               {isCostVoucher && <td className="num"><b>{fmtMoney(lines.reduce((s, l) => s + (l.extra_cost ?? 0), 0))}</b></td>}
-              <td colSpan={(def.hasPrice || isCostVoucher ? 0 : 1) + (showAcc ? 1 : 0) + 3} />
+              <td colSpan={(def.hasPrice || isCostVoucher ? 0 : 1) + (showAcc ? 1 : 0) + (showStat ? 1 : 0) + 3} />
             </tr>
           </tfoot>
         </table>

@@ -756,7 +756,7 @@ export const statCodeCatalog: CatalogSpec = {
     { key: 'code', title: 'Mã', width: 110 },
     { key: 'name', title: 'Tên mã thống kê', width: 300 },
     { key: 'parent_code', title: 'Mã cha', width: 120 },
-    { key: 'used', title: 'Số dòng chứng từ', type: 'number', decimals: 0, width: 120 },
+    { key: 'used', title: 'Số chứng từ', type: 'number', decimals: 0, width: 110 },
     { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
   ],
   fields: [
