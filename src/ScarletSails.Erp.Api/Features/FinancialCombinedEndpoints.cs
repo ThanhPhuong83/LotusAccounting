@@ -36,7 +36,7 @@ public static class FinancialCombinedEndpoints
         Func<string?, string?> counter)
         => (await conn.QueryAsync<MarginRow>($"""
             select c.code as "Seller", nullif(trim(p.tax_code), '') as "BuyerTax", i.code as "Item",
-                   sum(l.net_vnd * s.k) as "Revenue", sum(coalesce(l.cost_amount, 0) * s.k) as "Cost"
+                   sum(l.net_vnd * s.k) as "Revenue", sum(case when v.price_only then 0 else coalesce(l.cost_amount, 0) end * s.k) as "Cost"
             from vouchers v join trade_lines l on l.voucher_id = v.id join partners p on p.id = v.partner_id join companies c on c.id = v.company_id
             join items i on i.id = l.item_id cross join lateral (select case when v.voucher_type = 'TL' then -1 else 1 end as k) s
             where v.company_id = any(@ids) and v.status = 'posted' and v.voucher_type in ('HD', 'TL') and {Group}

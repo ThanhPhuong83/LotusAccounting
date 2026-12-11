@@ -242,7 +242,7 @@ public static partial class AssistantTools
                 var rows = (await c.QueryAsync<SalesRow>($"""
                     select {key},
                            sum(tl.net_vnd * s.sign) as revenue, sum(tl.vat_vnd * s.sign) as vat,
-                           sum(tl.cost_amount * s.sign) as cost, sum(case when v.price_only then 0 else tl.quantity end * s.sign) as quantity,
+                           sum(case when v.price_only then 0 else tl.cost_amount end * s.sign) as cost, sum(case when v.price_only then 0 else tl.quantity end * s.sign) as quantity,
                            count(distinct v.id) filter (where v.voucher_type = 'HD') as invoices
                     from vouchers v
                     join lateral (select case when v.voucher_type = 'TL' then -1 else 1 end as sign) s on true
