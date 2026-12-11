@@ -36,6 +36,22 @@ public class VatReturnXmlTests
     }
 
     [Fact]
+    public void Supplementary_xml_marks_version_office_and_agent()
+    {
+        var values = PeriodEndRules.VatReturn(0, 0, 0, [(10m, 10_000m, 1_000m)]);
+        var payer = new VatTaxpayer("0101234567", "Công ty Thử", "Hà Nội");
+        XNamespace ns = VatReturnXml.Namespace;
+        var first = XDocument.Parse(VatReturnXml.Build(payer, new DateTime(2026, 7, 1), new DateTime(2026, 9, 30), values, new DateTime(2026, 10, 20)));
+        Assert.Equal("C", first.Descendants(ns + "loaiTKhai").Single().Value);
+        Assert.Equal("0", first.Descendants(ns + "soLan").Single().Value);
+        Assert.Empty(first.Descendants(ns + "DLyThue"));
+        var bs = XDocument.Parse(VatReturnXml.Build(payer, new DateTime(2026, 7, 1), new DateTime(2026, 9, 30), values, new DateTime(2026, 11, 2), 2,
+            new TaxOfficeInfo("10101", "Chi cục Thuế khu vực I", "0109999999", "Đại lý Thuế A", "HĐ 01/2026", "Nguyễn Văn Ký")));
+        string V(string name) => bs.Descendants(ns + name).Single().Value;
+        Assert.Equal(("B", "2", "10101", "0109999999", "Nguyễn Văn Ký"), (V("loaiTKhai"), V("soLan"), V("maCQTNoiNop"), V("mstDLyThue"), V("nguoiKy")));
+    }
+
+    [Fact]
     public void Xml_requires_tax_code()
     {
         Assert.Throws<ErpException>(() => VatReturnXml.Build(new VatTaxpayer(" ", "A", null), new DateTime(2026, 5, 1), new DateTime(2026, 5, 31),

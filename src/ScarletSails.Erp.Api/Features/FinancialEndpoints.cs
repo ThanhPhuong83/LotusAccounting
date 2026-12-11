@@ -49,8 +49,8 @@ public static class FinancialEndpoints
         {
             CheckRange(from, to);
             await using var conn = await db.OpenAsync();
-            var (values, warnings) = await VatReturnData(conn, ctx.CompanyId(), from, to);
-            return Results.Ok(new { values, warnings, note = "Tờ khai nháp để đối chiếu. Tệp XML cần thử nhập vào phần mềm hỗ trợ kê khai và đối chiếu trước khi nộp." });
+            var (values, warnings, carrySource) = await VatReturnDataEx(conn, ctx.CompanyId(), from, to);
+            return Results.Ok(new { values, warnings, carry_source = carrySource, note = "Tờ khai nháp để đối chiếu. Tệp XML cần thử nhập vào phần mềm hỗ trợ kê khai và đối chiếu trước khi nộp." });
         });
 
         // Tệp XML để nhập vào phần mềm hỗ trợ kê khai (cần thử nhập trước khi dùng thật — xem VatReturnXml).
@@ -70,12 +70,24 @@ public static class FinancialEndpoints
         });
     }
 
-    private static async Task<(Dictionary<string, decimal> Values, List<string> Warnings)> VatReturnData(IDbConnection conn, int companyId, DateTime from, DateTime to)
+    /// <summary>
+    /// Số liệu tờ khai 01/GTGT của kỳ. [22] = [43] của tờ khai kỳ ngay trước đã nộp (lần khai sau cùng đã nộp, kỳ kết thúc ngày from − 1);
+    /// chưa có thì = dư Nợ TK 133 trước kỳ. Nguồn [22] ghi ở CarrySource.
+    /// </summary>
+    internal static async Task<(Dictionary<string, decimal> Values, List<string> Warnings)> VatReturnData(IDbConnection conn, int companyId, DateTime from, DateTime to)
+    {
+        var (v, w, _) = await VatReturnDataEx(conn, companyId, from, to);
+        return (v, w);
+    }
+
+    internal static async Task<(Dictionary<string, decimal> Values, List<string> Warnings, string CarrySource)> VatReturnDataEx(IDbConnection conn,
+        int companyId, DateTime from, DateTime to)
     {
         var outRows = await VatRows(conn, companyId, "out", from, to);
         var inRows = await VatRows(conn, companyId, "in", from, to);
-        // Số thuế còn được khấu trừ kỳ trước chuyển sang = dư Nợ TK 133 trước kỳ.
-        var carry = await conn.ExecuteScalarAsync<decimal>("""
+        var prior = await PriorVatFiling(conn, companyId, from);
+        // Số thuế còn được khấu trừ kỳ trước chuyển sang = [43] tờ khai kỳ trước đã nộp; chưa có thì dư Nợ TK 133 trước kỳ.
+        var carry = prior?.Carry ?? await conn.ExecuteScalarAsync<decimal>("""
             select greatest(0, coalesce(sum(d), 0)) from (
                 select debit - credit as d from opening_balances where company_id = @companyId and account like '133%'
                 union all
@@ -86,6 +98,7 @@ public static class FinancialEndpoints
         // Dòng thuế ghi tay chưa nhập thuế suất: tạm tính vào nhóm 8%, 10%.
         var outByRate = outRows.Select(x => (x.Manual && x.VatRate is null ? 10m : x.VatRate, x.Net, x.Vat));
         var values = PeriodEndRules.VatReturn(carry, inRows.Sum(x => x.Net), inRows.Sum(x => x.Vat), outByRate);
+        var carrySource = prior is { } pf ? $"[22] lấy từ [43] tờ khai {pf.Label} ({pf.Version}) đã nộp" : "[22] lấy theo dư Nợ TK 133 trước kỳ (chưa có tờ khai kỳ trước đã nộp)";
         // Trong đó hàng hoá nhập khẩu (tờ khai hải quan).
         values["23a"] = inRows.Where(x => x.Imported).Sum(x => x.Net);
         values["24a"] = inRows.Where(x => x.Imported).Sum(x => x.Vat);
@@ -104,7 +117,25 @@ public static class FinancialEndpoints
             """, new { companyId, from = from.Date, to = to.Date });
         if (ledger.Out != values["28"]) warnings.Add($"Thuế đầu ra trên sổ TK 3331 ({FinancialReports.Fmt(ledger.Out)}) khác tờ khai [28] ({FinancialReports.Fmt(values["28"])}).");
         if (ledger.In != values["25"]) warnings.Add($"Thuế đầu vào trên sổ TK 133 ({FinancialReports.Fmt(ledger.In)}) khác tờ khai [25] ({FinancialReports.Fmt(values["25"])}).");
-        return (values, warnings);
+        return (values, warnings, carrySource);
+    }
+
+    /// <summary>Tờ khai 01/GTGT đã nộp của kỳ kết thúc ngay trước <paramref name="from"/> (lần khai sau cùng đã nộp): [43] chuyển sang kỳ này.</summary>
+    private static async Task<(decimal Carry, string Label, string Version)?> PriorVatFiling(IDbConnection conn, int companyId, DateTime from)
+    {
+        var rows = await conn.QueryAsync<(string Kind, int Year, int Period, int Version, string Values)>("""
+            select period_kind, year, period, version, values::text from tax_filings
+            where company_id = @companyId and form = '01/GTGT' and status = 'filed'
+            order by version desc
+            """, new { companyId });
+        foreach (var r in rows)
+        {
+            var (_, to) = TaxFilingRules.Range(r.Kind, r.Year, r.Period);
+            if (to != from.Date.AddDays(-1)) continue;
+            var v = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, decimal>>(r.Values) ?? [];
+            return (v.GetValueOrDefault("43"), TaxFilingRules.Label(r.Kind, r.Year, r.Period), TaxFilingRules.VersionLabel(r.Version));
+        }
+        return null;
     }
 
     private static string Few(List<string> nos) => string.Join(", ", nos.Take(5)) + (nos.Count > 5 ? $" và {nos.Count - 5} chứng từ khác" : "");

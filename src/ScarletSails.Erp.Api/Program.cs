@@ -113,6 +113,7 @@ ProjectBudgetEndpoints.Map(api);
 CrmEndpoints.Map(api);
 PayrollEndpoints.Map(api);
 PayrollEmployeeEndpoints.Map(api);
+TaxFilingEndpoints.Map(api);
 ExportEndpoints.Map(api);
 EInvoiceEndpoints.Map(api);
 AssistantEndpoints.Map(api);

@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Khai thuế: lưu tờ khai, bổ sung lần n, thông tin cơ quan thuế (126)
+- Đối chiếu menu Thuế của phần mềm tham khảo: đã có khấu trừ thuế GTGT, nộp thuế, ước tính TNDN tạm nộp, bảng kê / tờ khai; thiếu danh sách tờ khai đã lập theo kỳ
+  (lần đầu / bổ sung, trạng thái nộp, mã giao dịch) và thiết lập cơ quan thuế / đại lý thuế. Giấy nộp tiền điện tử, đối chiếu với cơ quan thuế cần kết nối ngoài.
+- 126: `tax_filings` (mẫu 01/GTGT, 05/KK-TNCN; kỳ tháng / quý; version 0 = lần đầu, n = bổ sung; values jsonb chụp số liệu; draft / filed, ngày nộp, mã giao dịch);
+  `companies.tax_office_code/name, tax_agent_tax_code/name/contract, tax_signer`.
+- `TaxFilingEndpoints` `/tax-filings`: danh sách năm, chi tiết (chênh lệch với lần trước `diff`, chênh lệch với sổ hiện tại `live_diff`), lập (lần đầu, hoặc bổ sung khi
+  lần sau cùng đã nộp; một loại kỳ mỗi năm mỗi mẫu), cập nhật số liệu (nháp), đánh dấu đã nộp (ngày sau cuối kỳ, không sau hôm nay), huỷ đã nộp (lần sau cùng),
+  xoá (nháp), XML (01/GTGT: loaiTKhai C/B, soLan, maCQTNoiNop, DLyThue, người ký), `GET/PUT /settings`. `Domain/TaxFilings.cs` (`TaxFilingRules`).
+- Tờ khai 01/GTGT (cả màn tờ khai tức thời): [22] = [43] của tờ khai kỳ ngay trước đã nộp (lần sau cùng đã nộp); chưa có thì dư Nợ 133 như cũ — nguồn ghi ở
+  `carry_source`. 05/KK-TNCN lấy từ lương chi tiết nhân viên (`PayrollEmployees.Declare`).
+- Web: **Thuế › Khai thuế** (danh sách, lập, xem chỉ tiêu, bảng chênh lệch, báo sổ đổi, cập nhật, đánh dấu / huỷ nộp, lập bổ sung, tải XML, thông tin cơ quan
+  thuế / đại lý thuế / người ký); màn tờ khai GTGT ghi nguồn [22] và liên kết sang Khai thuế.
+- Kiểm thử: `dotnet test` 699/699 (`TaxFilingRulesTests`, `VatReturnXmlTests` thêm bổ sung); `npx tsc -b`; t173 (mới; bước `ui`) — đạt; `ui/erp-173-shot.js` — đạt,
+  đã xem ảnh; hồi quy t043, t075, t146, t154, t155, t158, t007 vat.
+
 ## 2026-12-11 — Claude — Tiền lương: chi tiết theo nhân viên, khấu trừ thuế TNCN (125)
 - Đối chiếu menu Tiền lương của phần mềm tham khảo: chấm công, tổng hợp chấm công, tính lương, biểu thuế / quy định lương làm ở HRM (giữ nguyên, ERP không làm
   lại); hạch toán chi phí, trả lương, nộp bảo hiểm đã có. Thiếu: báo cáo theo nhân viên và khấu trừ thuế TNCN — ERP chỉ nhận bảng theo bộ phận.

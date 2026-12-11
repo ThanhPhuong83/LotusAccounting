@@ -8,6 +8,9 @@ namespace ScarletSails.Erp.Api.Domain;
 
 public sealed record VatTaxpayer(string TaxCode, string Name, string? Address);
 
+/// <summary>Cơ quan thuế nơi nộp, đại lý thuế (nếu có), người ký tờ khai.</summary>
+public sealed record TaxOfficeInfo(string? OfficeCode, string? OfficeName, string? AgentTaxCode, string? AgentName, string? AgentContract, string? Signer);
+
 /// <summary>
 /// Tệp XML tờ khai thuế GTGT khấu trừ (mẫu 01/GTGT) để nhập vào phần mềm hỗ trợ kê khai của cơ quan thuế.
 /// Bố cục theo cấu trúc hồ sơ khai thuế điện tử (thông tin chung + chỉ tiêu tờ khai chính ctNN).
@@ -35,7 +38,9 @@ public static class VatReturnXml
         throw new ErpException("Tệp XML tờ khai chỉ lập cho đúng một tháng hoặc một quý (từ ngày 01 đến ngày cuối kỳ).");
     }
 
-    public static string Build(VatTaxpayer payer, DateTime from, DateTime to, IReadOnlyDictionary<string, decimal> values, DateTime now)
+    /// <param name="version">0 = tờ khai lần đầu (loaiTKhai C); n = bổ sung lần n (loaiTKhai B, soLan n).</param>
+    public static string Build(VatTaxpayer payer, DateTime from, DateTime to, IReadOnlyDictionary<string, decimal> values, DateTime now,
+        int version = 0, TaxOfficeInfo? office = null)
     {
         if (string.IsNullOrWhiteSpace(payer.TaxCode)) throw new ErpException("Đơn vị chưa có mã số thuế — khai ở Thông tin đơn vị trước khi xuất tờ khai.");
         var (kind, period) = PeriodOf(from, to);
@@ -59,18 +64,26 @@ public static class VatReturnXml
                                 new XElement(ns + "maTKhai", FormCode),
                                 new XElement(ns + "tenTKhai", FormName),
                                 new XElement(ns + "pbanTKhaiXML", SchemaVersion),
-                                new XElement(ns + "loaiTKhai", "C"),
-                                new XElement(ns + "soLan", "0"),
+                                new XElement(ns + "loaiTKhai", version == 0 ? "C" : "B"),
+                                new XElement(ns + "soLan", version.ToString(CultureInfo.InvariantCulture)),
                                 new XElement(ns + "KyKKhaiThue",
                                     new XElement(ns + "kieuKy", kind),
                                     new XElement(ns + "kyKKhai", period),
                                     new XElement(ns + "kyKKhaiTuNgay", D(from)),
                                     new XElement(ns + "kyKKhaiDenNgay", D(to))),
-                                new XElement(ns + "ngayLapTKhai", now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))),
+                                new XElement(ns + "maCQTNoiNop", office?.OfficeCode ?? ""),
+                                new XElement(ns + "tenCQTNoiNop", office?.OfficeName ?? ""),
+                                new XElement(ns + "ngayLapTKhai", now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                                new XElement(ns + "nguoiKy", office?.Signer ?? ""),
+                                new XElement(ns + "ngayKy", now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))),
                             new XElement(ns + "NNT",
                                 new XElement(ns + "mst", payer.TaxCode.Trim()),
                                 new XElement(ns + "tenNNT", payer.Name),
-                                new XElement(ns + "dchiNNT", payer.Address ?? "")))),
+                                new XElement(ns + "dchiNNT", payer.Address ?? "")),
+                            string.IsNullOrWhiteSpace(office?.AgentTaxCode) ? null : new XElement(ns + "DLyThue",
+                                new XElement(ns + "mstDLyThue", office!.AgentTaxCode!.Trim()),
+                                new XElement(ns + "tenDLyThue", office.AgentName ?? ""),
+                                new XElement(ns + "soHDongDLyThue", office.AgentContract ?? "")))),
                     main)));
 
         var sb = new StringBuilder();

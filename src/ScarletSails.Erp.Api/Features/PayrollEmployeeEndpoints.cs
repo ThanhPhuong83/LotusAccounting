@@ -11,14 +11,14 @@ namespace ScarletSails.Erp.Api.Features;
 /// </summary>
 public static class PayrollEmployeeEndpoints
 {
-    private sealed record EmpRow(int Month, string EmployeeCode, string EmployeeName, string? TaxCode, string? IdCardNo, string Department, string Residency,
+    internal sealed record EmpRow(int Month, string EmployeeCode, string EmployeeName, string? TaxCode, string? IdCardNo, string Department, string Residency,
         decimal? WorkDays, decimal BaseSalary, decimal Gross, decimal Taxable, decimal EmpSi, decimal EmpHi, decimal EmpUi, decimal EmpUnion, int Dependents,
         decimal FamilyDeduction, decimal Assessable, decimal Pit, decimal OtherDeduct, decimal Net, decimal CoSi, decimal CoHi, decimal CoUi, decimal CoUnion)
     {
         public decimal Insurance => EmpSi + EmpHi + EmpUi;
     }
 
-    private static async Task<(List<EmpRow> Rows, List<int> Missing)> Load(Db db, int companyId, int year, int from, int to)
+    internal static async Task<(List<EmpRow> Rows, List<int> Missing)> Load(Db db, int companyId, int year, int from, int to)
     {
         if (year is < 2000 or > 2100 || from is < 1 or > 12 || to is < 1 or > 12 || from > to) throw new ErpException("Kỳ không hợp lệ.");
         await using var conn = await db.OpenAsync();

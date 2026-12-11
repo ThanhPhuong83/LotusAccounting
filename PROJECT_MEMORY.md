@@ -196,6 +196,8 @@
 - **Đánh giá lại** (DL): áp dụng từ ngày 01 của tháng; yêu cầu KH đủ các tháng trước, chưa có dòng KH từ tháng đó.
   `AssetDepreciation` dùng lần đánh giá lại gần nhất ≤ tháng; luỹ kế trên sổ cộng `RevaluationAdjustment`. **Điều chuyển**:
   `AssignmentFor` — tháng trước lần điều chuyển dùng giá trị cũ. Chỉ huỷ lần gần nhất.
+- **Khai thuế (126)**: tờ khai là ẢNH CHỤP số liệu (values jsonb) — đã nộp thì không cập nhật, chỉ lập bổ sung (version + 1) khi lần sau cùng đã nộp; tối đa
+  một bản nháp mỗi kỳ. [22] tờ khai GTGT (cả màn tức thời `FinancialEndpoints.VatReturnDataEx`) lấy [43] tờ khai đã nộp của kỳ kết thúc ngày from − 1.
 - **Lương chi tiết nhân viên (125)**: chấm công / tính lương vẫn ở HRM. Bảng lương có `employees` thì bảng bộ phận LUÔN cộng từ chi tiết (gửi kèm
   `lines` phải khớp); hạch toán lại tháng không kèm chi tiết = mất chi tiết tháng đó (báo cáo báo `months_without_detail`). Tờ khai TNCN: một người đếm
   một lần trong kỳ, loại cư trú theo tháng gần nhất; MST / CCCD lấy giá trị gần nhất có.

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-11 — Khai thuế
+- **Thuế › Khai thuế**: lưu tờ khai 01/GTGT và 05/KK-TNCN theo kỳ — lần đầu, bổ sung lần n (bảng chênh lệch với lần trước), chưa nộp / đã nộp, ngày nộp,
+  mã giao dịch điện tử; báo khi số liệu sổ sách đổi sau khi nộp để lập tờ khai bổ sung; tải tệp XML (ghi lần bổ sung, cơ quan thuế, đại lý thuế).
+- Tờ khai GTGT lấy chỉ tiêu [22] từ [43] của tờ khai kỳ trước đã nộp.
+- Thiết lập thông tin cơ quan thuế quản lý, đại lý thuế, người ký tờ khai.
+
 ## 2026-12-11 — Tiền lương theo nhân viên, khấu trừ thuế TNCN
 - Bảng lương nhận thêm **chi tiết từng nhân viên** (tệp mẫu theo nhân viên hoặc HRM gửi kèm); vẫn tự cộng theo bộ phận để hạch toán.
 - Màn mới: **Bảng thanh toán tiền lương** (tháng), **Tổng hợp lương nhân viên** (cả năm), **Khấu trừ thuế TNCN** — số liệu lập tờ khai khấu trừ theo tháng / quý /

@@ -55,6 +55,7 @@ import { AssetCountScreen, AssetMovementScreen, AssetRegisterScreen, AssetUsageS
 import { CitScreen, NoInvoicePurchaseScreen, NonCashPaymentScreen, TaxCalendarScreen, VatReconcileScreen } from './tax/TaxExtraScreens';
 import { PayrollPaymentScreen, PayrollSummaryScreen } from './payroll/PayrollPaymentScreens';
 import { EmployeeSummaryScreen, PayslipSheetScreen, PitWithholdingScreen } from './payroll/PayrollEmployeeScreens';
+import { TaxFilingScreen } from './tax/TaxFilingScreen';
 import { ProjectEstimateScreen, ProjectProgressScreen } from './project/ProjectExtraScreens';
 import { CustomerSegmentScreen, SalesPerformanceScreen } from './crm/CrmExtraScreens';
 import { AnomalyScreen, InsightScreen } from './assistant/AiExtraScreens';
@@ -332,6 +333,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'assets/by-department', title: 'Khấu hao theo bộ phận', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'khau hao phan bo bo phan tk chi phi vu viec dieu chuyen', render: () => <DepreciationByDepartmentScreen /> },
   { key: 'assets/period-end', title: 'Tính khấu hao, phân bổ', module: 'assets', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'kh pb cuoi thang', render: () => <PeriodEndScreen /> },
 
+  { key: 'tax/filings', title: 'Khai thuế', module: 'tax', group: 'Nghiệp vụ', perm: 'report.view', keywords: 'khai thue to khai lan dau bo sung nop to khai ma giao dich 01/gtgt 05/kk tncn co quan thue dai ly thue', render: () => <TaxFilingScreen /> },
   { key: 'tax/vat-out', title: 'Bảng kê hoá đơn bán ra', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'gtgt dau ra 3331', render: () => <VatListScreen key="out" side="out" /> },
   { key: 'tax/vat-in', title: 'Bảng kê hoá đơn mua vào', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'gtgt dau vao 133', render: () => <VatListScreen key="in" side="in" /> },
   { key: 'tax/vat-return', title: 'Tờ khai thuế GTGT (01/GTGT)', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'to khai khau tru', render: () => <VatReturnScreen /> },

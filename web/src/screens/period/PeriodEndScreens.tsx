@@ -948,7 +948,7 @@ export function VatListScreen({ side }: { side: 'out' | 'in' }) {
   );
 }
 
-const VAT_LINES: { code: string; name: string; bold?: boolean; level?: number }[] = [
+export const VAT_LINES: { code: string; name: string; bold?: boolean; level?: number }[] = [
   { code: '22', name: 'Thuế GTGT còn được khấu trừ kỳ trước chuyển sang' },
   { code: '', name: 'Kê khai thuế GTGT phải nộp ngân sách nhà nước', bold: true },
   { code: '', name: 'I. Hàng hoá, dịch vụ mua vào trong kỳ', bold: true },
@@ -979,7 +979,7 @@ const VAT_LINES: { code: string; name: string; bold?: boolean; level?: number }[
 export function VatReturnScreen() {
   const [params, setParams] = useState<Range>(() => takeDrill<Range>('tax/vat-return') ?? presetRange('month'));
   const { data, loading, ranAt, run } = useReport(() =>
-    get<{ values: Record<string, number>; warnings: string[]; note: string }>('/tax/vat-return', { from: params.from, to: params.to }),
+    get<{ values: Record<string, number>; warnings: string[]; note: string; carry_source?: string }>('/tax/vat-return', { from: params.from, to: params.to }),
   );
   useEffect(() => {
     run();
@@ -1002,7 +1002,8 @@ export function VatReturnScreen() {
       <div className="page-pad fs-page">
         <div className="report-head">
           <h2>TỜ KHAI THUẾ GIÁ TRỊ GIA TĂNG (mẫu 01/GTGT — bản nháp)</h2>
-          <div className="muted">Kỳ tính thuế từ {fmtDate(params.from)} đến {fmtDate(params.to)} · phương pháp khấu trừ</div>
+          <div className="muted">Kỳ tính thuế từ {fmtDate(params.from)} đến {fmtDate(params.to)} · phương pháp khấu trừ
+            {data?.carry_source && <> · {data.carry_source}</>} · lưu, nộp, bổ sung ở <a className="link" onClick={() => drillTo('tax/filings', {})}>Khai thuế</a></div>
         </div>
         {data?.warnings.map((w) => <div key={w} className="check-strip err"><AlertTriangle size={14} /> {w}</div>)}
         {data && (
