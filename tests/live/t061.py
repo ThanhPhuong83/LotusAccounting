@@ -83,7 +83,8 @@ if step == "run":
     st["cid"] = cid; save()
     H["X-Company-Id"] = str(cid)
     r = call("GET", "/todo")
-    check(r["items"] == [], "đơn vị trống: không có việc")
+    # Hạn nộp thuế (lịch thuế) phụ thuộc ngày chạy — không tính.
+    check([i for i in r["items"] if i["key"] != "tax"] == [], "đơn vị trống: không có việc (trừ hạn nộp thuế theo lịch)")
     imp("partners", xlsx(["Mã đối tượng", "Tên đối tượng", "Khách hàng", "Nhà cung cấp"], [["KH01", "Cong ty A", "x", ""], ["NCC01", "Nha cung cap B", "", "x"]]))
     imp("items", xlsx(["Mã hàng", "Tên hàng", "Đơn vị tính", "Loại", "Tồn tối thiểu"], [["A1", "Hang A", "Cái", "Hàng hoá", 10], ["A2", "Hang B", "Cái", "Hàng hoá", ""]]))
     imp("opening-balances", xlsx(["Tài khoản", "Mã đối tượng", "Dư Nợ", "Dư Có"],
