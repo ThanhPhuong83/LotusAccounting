@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Thuế nhà thầu: khấu trừ GTGT khi đã nộp thuế (115)
+- 115: `contractor_taxes.deduct_when` ('now' / 'paid'), `deduct_voucher_id`, `deduct_date`, `tax_receipt_no`.
+- `ContractorTax.Lines / ForeignLines(deferVat)`: khấu trừ khi đã nộp thuế — chứng từ NT chưa ghi Nợ 1331 (chi phí theo giá chưa thuế vẫn như cũ).
+  `POST /contractor-taxes/{id}/deduct {date, receipt_no}`: chứng từ NT Nợ 1331 / Có 331 ngày nộp (ngoại tệ: nguyên tệ thuế, VNĐ cố định), số chứng từ nộp thuế
+  làm số hoá đơn trên bảng kê mua vào kỳ nộp; `DELETE …/deduct` bỏ khấu trừ; xoá khoản thuế xoá cả chứng từ khấu trừ. Danh sách trả `deduct_status`
+  (none / now / pending / done), ngày, số chứng từ nộp thuế.
+- Web: hộp thoại chọn **Thời điểm khấu trừ** (ngay khi lập / khi đã nộp thuế); cột Khấu trừ GTGT; nút **Ghi khấu trừ** (ngày nộp, số chứng từ nộp thuế), **Bỏ khấu trừ**.
+- Kiểm thử: `dotnet test` 657/657; `npx tsc -b`; t146 thêm khấu trừ khi nộp thuế (VNĐ, USD, không được khấu trừ, bỏ / ghi lại, xoá) — đạt; `ui/erp-146-shot.js` thêm
+  ô thời điểm khấu trừ, nút Ghi khấu trừ — đạt; hồi quy t025, t104, t151, t090, t143, t155.
+
 ## 2026-12-11 — Claude — Giảm giá hàng mua; dòng thuế điều chỉnh giảm
 - Chứng từ **Chi phí mua hàng (CP) đánh dấu giảm giá** (`price_only`, cột có từ 114): `TradeTypes.Effective` → "Giảm giá hàng mua"; số giảm lưu dương, khi tính
   là chi phí mua âm (phân bổ theo dòng hoá đơn mua nguồn như CP) → phần hàng còn tồn: Nợ 331 / Có TK kho + giảm giá trị kho (stock `value_out`), phần đã

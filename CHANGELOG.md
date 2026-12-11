@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Thuế nhà thầu: khấu trừ khi đã nộp thuế
+- Khoản thuế nhà thầu chọn được **khấu trừ thuế GTGT khi đã nộp thuế**: lúc lập chưa ghi Nợ 1331; sau khi nộp, bấm **Ghi khấu trừ** nhập ngày và số chứng từ nộp
+  thuế — ghi Nợ 1331 / Có 331, lên bảng kê mua vào kỳ nộp (đúng căn cứ khấu trừ). Cách cũ (khấu trừ ngay khi lập) vẫn dùng được.
+
 ## 2026-12-11 — Giảm giá hàng mua
 - Chứng từ **Chi phí mua hàng** có ô **Giảm giá hàng mua** cho hoá đơn điều chỉnh giảm của nhà cung cấp: chọn hoá đơn mua gốc, nhập số giảm và thuế — phần
   hàng còn tồn giảm giá trị kho, phần đã bán giảm giá vốn, giảm phải trả và thuế GTGT đầu vào (bảng kê mua vào kê âm).

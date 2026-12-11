@@ -86,4 +86,16 @@ public class ContractorTaxTests
         Assert.Equal(1_234.56m, l.Where(x => x.Credit == "331").Sum(x => x.AmountFc) - l.Where(x => x.Debit == "331").Sum(x => x.AmountFc));
         Assert.Equal(r.VatRevenue, l[0].AmountVnd);
     }
+
+    [Fact]
+    public void Deferred_deduction_omits_input_vat_line()
+    {
+        var r = ContractorTax.Compute("gross", 100_000_000m, 5, 5);
+        var a = new ContractorTax.Accounts("6427", "331", "33311", "3334", "1331");
+        var l = ContractorTax.Lines(r, a, deferVat: true);
+        Assert.Equal([("6427", "331", 95_000_000m), ("331", "33311", 5_000_000m), ("331", "3334", 4_750_000m)], l.Select(x => (x.Debit, x.Credit, x.Amount)).ToArray());
+        var fc = ContractorTax.ForeignLines("gross", 4_000m, 25_000m, r, a, deferVat: true);
+        // Chi phí 3.800 USD; khấu trừ sau 200 USD (Nợ 1331 / Có 331) → còn phải trả 3.800 + 200 − 200 − 190 = 3.610 USD.
+        Assert.Equal([3_800m, 200m, 190m], fc.Select(x => x.AmountFc).ToArray());
+    }
 }

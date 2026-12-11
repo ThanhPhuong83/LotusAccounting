@@ -57,10 +57,12 @@ const { chromium } = require('playwright');
   const pv2 = (await p.locator('.dlg .mini-table').innerText().catch(() => '')).replace(/\s+/g, ' ');
   say(pv2.includes('25.400.000') && pv2.includes('USD'), `xem trước USD: ${pv2.slice(-160)}`);
   await p.screenshot({ path: `erp/${name}-usd.png` });
+  say((await p.locator('.dlg').innerText()).includes('Khi đã nộp thuế'), 'hộp thoại: chọn thời điểm khấu trừ (khi lập / khi đã nộp thuế)');
   await p.getByRole('button', { name: 'Lập chứng từ' }).click(); await p.waitForTimeout(1500);
   if (await p.locator('.dlg').count()) { say(false, 'hộp thoại USD chưa đóng: ' + (await p.locator('.dlg .form-error').innerText().catch(() => '?'))); await p.keyboard.press('Escape'); }
   await march();
   const usdRow = (await p.locator('.dg-table tbody tr').allInnerTexts()).find((t) => t.includes('USD')) ?? '';
+  say((await p.getByRole('button', { name: 'Ghi khấu trừ' }).count()) === 1, 'thanh công cụ: nút Ghi khấu trừ');
   say((await p.locator('.dg-table tbody tr').count()) === 4 && usdRow.includes('902,5') || usdRow.includes('902.5'), `dòng USD: ${usdRow.replace(/\s+/g, ' ').slice(0, 200)}`);
   const [res] = await Promise.all([
     p.waitForResponse((r) => r.url().includes('/declaration-pdf'), { timeout: 15000 }),

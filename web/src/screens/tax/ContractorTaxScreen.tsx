@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Printer, Trash2 } from 'lucide-react';
+import { BadgeCheck, Plus, Printer, Trash2, Undo2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -16,6 +16,7 @@ type CtRow = {
   description: string | null; business_name: string; method: 'gross' | 'net'; amount: number; vat_rate: number; cit_rate: number; vat_revenue: number;
   vat: number; cit_revenue: number; cit: number; net_payable: number; expense_account: string; deduct_vat: boolean;
   currency: string; exchange_rate: number; amount_fc: number | null; net_payable_fc: number | null;
+  deduct_status: 'none' | 'now' | 'pending' | 'done'; deduct_date: string | null; tax_receipt_no: string | null; deduct_voucher_no: string | null;
 };
 type Preview = { vat_revenue: number; vat: number; cit_revenue: number; cit: number; net_payable: number; total_tax: number;
   currency: string; exchange_rate: number; amount_vnd: number; net_payable_fc: number | null };
@@ -28,6 +29,7 @@ export function ContractorTaxScreen() {
   const [params, setParams] = useState<Range>(presetRange('month'));
   const [adding, setAdding] = useState(false);
   const [sel, setSel] = useState<CtRow | null>(null);
+  const [deducting, setDeducting] = useState(false);
   const { data, loading, ranAt, run } = useReport(() => get<CtRow[]>('/contractor-taxes', { from: params.from, to: params.to }));
   useEffect(() => {
     run();
@@ -50,6 +52,9 @@ export function ContractorTaxScreen() {
     { key: 'net_payable_fc', title: 'Trả nhà thầu (nguyên tệ)', width: 150, align: 'right',
       value: (r) => (r.net_payable_fc != null ? `${fmtMoney(r.net_payable_fc, 2)} ${r.currency}` : '') },
     { key: 'exchange_rate', title: 'Tỷ giá', width: 90, align: 'right', value: (r) => (r.currency !== 'VND' ? fmtMoney(r.exchange_rate, 2) : '') },
+    { key: 'deduct_status', title: 'Khấu trừ GTGT', width: 190, value: (r) => ({ none: 'Không khấu trừ', now: 'Khi lập chứng từ',
+      pending: 'Chờ nộp thuế', done: `Đã khấu trừ ${fmtDate(r.deduct_date)} (${r.tax_receipt_no ?? ''})` })[r.deduct_status],
+      cellClass: (r) => (r.deduct_status === 'pending' ? 'text-warn' : undefined) },
     { key: 'expense_account', title: 'TK chi phí', width: 80, align: 'center' },
   ], []);
   async function remove() {
@@ -64,12 +69,26 @@ export function ContractorTaxScreen() {
       toast(errorText(e), 'error');
     }
   }
+  async function undeduct() {
+    if (!sel || !(await confirmDialog(`Bỏ khấu trừ thuế GTGT của ${sel.partner_name} (chứng từ ${sel.deduct_voucher_no ?? ''})?`))) return;
+    try {
+      await del(`/contractor-taxes/${sel.id}/deduct`);
+      toast('Đã bỏ khấu trừ.');
+      setSel(null);
+      run();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
   const total = rows.reduce((s, r) => s + r.vat + r.cit, 0);
   return (
     <ReportFrame screenKey="tax/contractor" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
       actions={<>
         <button className="btn btn-primary" disabled={!canPost} onClick={() => setAdding(true)}><Plus size={14} /> Thêm</button>
         <button className="btn" disabled={!canPost || !sel} onClick={remove}><Trash2 size={14} /> Xoá</button>
+        <button className="btn" disabled={!canPost || sel?.deduct_status !== 'pending'} onClick={() => setDeducting(true)}
+          title="Đã nộp thuế GTGT thay nhà thầu: ghi Nợ 1331 / Có 331 theo chứng từ nộp thuế"><BadgeCheck size={14} /> Ghi khấu trừ</button>
+        <button className="btn" disabled={!canPost || sel?.deduct_status !== 'done'} onClick={undeduct}><Undo2 size={14} /> Bỏ khấu trừ</button>
         <button className="btn" disabled={!params.from || !params.to}
           onClick={() => openPdf(`/contractor-taxes/declaration-pdf?from=${params.from}&to=${params.to}`, `To_khai_01NTNN_${params.from}_${params.to}.pdf`)}>
           <Printer size={14} /> Tờ khai 01/NTNN
@@ -86,6 +105,7 @@ export function ContractorTaxScreen() {
         onOpen={(r) => r.voucher_id && printVoucher(r.voucher_id)}
         storageKey="tax/contractor" exportName={`Thue nha thau ${params.from}_${params.to}`} emptyText="Chưa có khoản thuế nhà thầu trong kỳ" />
       {adding && <ContractorTaxDialog onClose={() => setAdding(false)} onDone={() => { setAdding(false); run(); }} />}
+      {deducting && sel && <DeductDialog row={sel} onClose={() => setDeducting(false)} onDone={() => { setDeducting(false); setSel(null); run(); }} />}
     </ReportFrame>
   );
 }
@@ -108,6 +128,7 @@ function ContractorTaxDialog({ onClose, onDone }: { onClose: () => void; onDone:
   const [citRate, setCitRate] = useState<number | null>(5);
   const [expense, setExpense] = useState<string | null>('6427');
   const [deduct, setDeduct] = useState(true);
+  const [deductWhen, setDeductWhen] = useState<'now' | 'paid'>('now');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -146,7 +167,7 @@ function ContractorTaxDialog({ onClose, onDone }: { onClose: () => void; onDone:
     try {
       const r = await post<{ id: number; voucher_id: number }>('/contractor-taxes', {
         date, partner_id: Number(partnerId), contract_no: contract || null, description: desc || null, business_type: type, method, amount,
-        vat_rate: vatRate ?? 0, cit_rate: citRate ?? 0, expense_account: expense, deduct_vat: deduct, currency, exchange_rate: foreign ? rate : 1,
+        vat_rate: vatRate ?? 0, cit_rate: citRate ?? 0, expense_account: expense, deduct_vat: deduct, deduct_when: deductWhen, currency, exchange_rate: foreign ? rate : 1,
       });
       toast('Đã lập chứng từ thuế nhà thầu.');
       onDone();
@@ -194,6 +215,14 @@ function ContractorTaxDialog({ onClose, onDone }: { onClose: () => void; onDone:
           <Combo value={expense} options={accOpts} onChange={setExpense} showValue dropdownWidth={360} /></label>
         <label className="fld span2"><span>&nbsp;</span>
           <span><input type="checkbox" checked={deduct} onChange={(e) => setDeduct(e.target.checked)} /> Thuế GTGT nộp thay được khấu trừ (Nợ 1331)</span></label>
+        {deduct && (
+          <label className="fld span3"><span>Thời điểm khấu trừ</span>
+            <span className="seg-row">
+              <label><input type="radio" checked={deductWhen === 'now'} onChange={() => setDeductWhen('now')} /> Ngay khi lập chứng từ</label>
+              <label title="Đúng căn cứ khấu trừ: chứng từ nộp thuế. Chứng từ này chưa ghi Nợ 1331; sau khi nộp thuế bấm Ghi khấu trừ">
+                <input type="radio" checked={deductWhen === 'paid'} onChange={() => setDeductWhen('paid')} /> Khi đã nộp thuế (ghi khấu trừ sau theo chứng từ nộp thuế)</label>
+            </span></label>
+        )}
       </div>
       {preview && (
         <table className="mini-table">
@@ -213,6 +242,41 @@ function ContractorTaxDialog({ onClose, onDone }: { onClose: () => void; onDone:
           </tbody>
         </table>
       )}
+    </Dialog>
+  );
+}
+
+/** Ghi khấu trừ thuế GTGT nộp thay khi đã nộp thuế: ngày nộp + số chứng từ nộp thuế (lên bảng kê mua vào kỳ nộp). */
+function DeductDialog({ row, onClose, onDone }: { row: CtRow; onClose: () => void; onDone: () => void }) {
+  const [date, setDate] = useState<string | null>(isoToday());
+  const [receipt, setReceipt] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function save() {
+    if (!date || !receipt.trim()) return setErr('Nhập ngày nộp thuế và số chứng từ nộp thuế.');
+    setBusy(true);
+    try {
+      await post(`/contractor-taxes/${row.id}/deduct`, { date, receipt_no: receipt.trim() });
+      toast('Đã ghi khấu trừ thuế GTGT nộp thay.');
+      onDone();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title={`Ghi khấu trừ thuế GTGT nộp thay — ${row.partner_name}`} onClose={onClose} width={560}
+      footer={<>
+        {err ? <div className="form-error grow">{err}</div> : <span className="muted small grow">Nợ 1331 / Có 331: {fmtMoney(row.vat)} — lên bảng kê mua vào kỳ của ngày nộp.</span>}
+        <button className="btn" onClick={onClose}>Huỷ</button>
+        <button className="btn btn-primary" disabled={busy} onClick={save}>Ghi khấu trừ</button>
+      </>}>
+      <div className="form-grid">
+        <label className="fld"><span>Ngày nộp thuế<i className="req">*</i></span><DateInput value={date} onChange={setDate} /></label>
+        <label className="fld span2"><span>Số chứng từ nộp thuế (giấy nộp tiền vào NSNN)<i className="req">*</i></span>
+          <input className="inp" value={receipt} maxLength={50} onChange={(e) => setReceipt(e.target.value)} /></label>
+      </div>
     </Dialog>
   );
 }

@@ -74,10 +74,11 @@ H["Authorization"] = "Bearer " + call("POST", "/auth/login", {"username": "admin
 step = sys.argv[1]
 
 
-def ct(date, partner, amount, method="gross", btype="service", vat=5, cit=5, expense="6427", deduct=True, contract="HD-01", expect=200, cur=None, rate=None):
+def ct(date, partner, amount, method="gross", btype="service", vat=5, cit=5, expense="6427", deduct=True, contract="HD-01", expect=200, cur=None, rate=None,
+       when=None):
     return call("POST", "/contractor-taxes", {"date": date, "partner_id": partner, "contract_no": contract, "description": None, "business_type": btype,
                                               "method": method, "amount": amount, "vat_rate": vat, "cit_rate": cit, "expense_account": expense,
-                                              "deduct_vat": deduct, "currency": cur, "exchange_rate": rate}, expect=expect)
+                                              "deduct_vat": deduct, "currency": cur, "exchange_rate": rate, "deduct_when": when}, expect=expect)
 
 
 def led(vid):
@@ -170,6 +171,39 @@ if step == "run":
     us = [r for r in call("GET", "/contractor-taxes?from=2026-04-01&to=2026-04-30")]
     check([(r["currency"], r["exchange_rate"], r["amount_fc"], r["net_payable_fc"], r["amount"]) for r in us]
           == [("USD", 25_000, 10_000, 9_025, 250_000_000), ("USD", 25_000, 9_025, 9_025, 225_625_000)], "danh sách: nguyên tệ, tỷ giá, trả nhà thầu USD")
+
+    # Khấu trừ thuế GTGT khi đã nộp thuế (115): chứng từ thuế nhà thầu chưa ghi Nợ 1331; ghi khấu trừ theo chứng từ nộp thuế ở kỳ nộp.
+    vl = lambda vid: sql(f"select string_agg(debit_account||'/'||credit_account||':'||amount::numeric(18,2), ' ' order by line_no) from voucher_lines where voucher_id = {vid}")
+    d1 = ct("2026-05-10", pid["FC01"], 100_000_000, when="paid", contract="HD-05")
+    check(vl(d1["voucher_id"]) == "6427/331:95000000.00 331/33311:5000000.00 331/3334:4750000.00", f"chờ nộp thuế: chưa Nợ 1331 ({vl(d1['voucher_id'])})")
+    row = lambda i: next(r for r in call("GET", "/contractor-taxes?from=2026-05-01&to=2026-05-31") if r["id"] == i)
+    check(row(d1["id"])["deduct_status"] == "pending", "trạng thái: chờ nộp thuế")
+    check(not [r for r in call("GET", "/tax/vat-list?side=in&from=2026-05-01&to=2026-05-31")["rows"] if r["voucher_no"].startswith("NT")], "tháng 5: chưa lên bảng kê mua vào")
+    call("POST", f"/contractor-taxes/{d1['id']}/deduct", {"date": "2026-05-01", "receipt_no": "GNT-001"}, expect=400)
+    call("POST", f"/contractor-taxes/{d1['id']}/deduct", {"date": "2026-06-05", "receipt_no": ""}, expect=400)
+    k1 = call("POST", f"/contractor-taxes/{d1['id']}/deduct", {"date": "2026-06-05", "receipt_no": "GNT-001"})
+    check(vl(k1["voucher_id"]) == "1331/331:5000000.00", "ghi khấu trừ: Nợ 1331 / Có 331 5tr")
+    call("POST", f"/contractor-taxes/{d1['id']}/deduct", {"date": "2026-06-06", "receipt_no": "GNT-002"}, expect=400)
+    vin6 = [r for r in call("GET", "/tax/vat-list?side=in&from=2026-06-01&to=2026-06-30")["rows"] if r["voucher_no"].startswith("NT")]
+    check([(r["invoice_no"], r["net"], r["vat"]) for r in vin6] == [("GNT-001", 95_000_000, 5_000_000)], "tháng 6: bảng kê mua vào theo chứng từ nộp thuế")
+    check(not [x for x in call("GET", "/tax/vat-reconcile?from=2026-06-01&to=2026-06-30")["issues"] if str(x.get("voucher_no", "")).startswith("NT")], "đối chiếu GTGT tháng 6 không lệch")
+    p331 = sql(f"select sum(credit - debit)::bigint from ledger_entries where company_id = {cid} and account = '331' and voucher_id in ({d1['voucher_id']}, {k1['voucher_id']})")
+    check(p331 == "90250000", f"phải trả nhà thầu sau khấu trừ: 90.250.000 ({p331})")
+    call("DELETE", f"/contractor-taxes/{d1['id']}/deduct")
+    check(sql(f"select count(*) from vouchers where id = {k1['voucher_id']}") == "0" and row(d1["id"])["deduct_status"] == "pending", "bỏ khấu trừ: xoá chứng từ khấu trừ")
+    k2 = call("POST", f"/contractor-taxes/{d1['id']}/deduct", {"date": "2026-06-05", "receipt_no": "GNT-001"})
+    call("DELETE", f"/contractor-taxes/{d1['id']}")
+    check(sql(f"select count(*) from vouchers where id in ({d1['voucher_id']}, {k2['voucher_id']})") == "0", "xoá khoản thuế: xoá cả chứng từ khấu trừ")
+    # USD chờ nộp thuế: chi phí 9.500 USD, khấu trừ sau 500 USD = 12,5tr.
+    u3 = ct("2026-05-12", pid["FC02"], 10_000, cur="USD", rate=25_000, contract="USD-05", when="paid")
+    lines = sql(f"select string_agg(debit_account||'/'||credit_account||':'||amount::numeric(18,2)||':'||amount_vnd::bigint, ' ' order by line_no) from voucher_lines where voucher_id = {u3['voucher_id']}")
+    check(lines == "6427/331:9500.00:237500000 331/33311:500.00:12500000 331/3334:475.00:11875000", f"USD chờ nộp thuế: {lines}")
+    k3 = call("POST", f"/contractor-taxes/{u3['id']}/deduct", {"date": "2026-06-10", "receipt_no": "GNT-003"})
+    lines = sql(f"select string_agg(debit_account||'/'||credit_account||':'||amount::numeric(18,2)||':'||amount_vnd::bigint, ' ') from voucher_lines where voucher_id = {k3['voucher_id']}")
+    check(lines == "1331/331:500.00:12500000", f"khấu trừ USD: {lines}")
+    n4 = ct("2026-05-15", pid["FC02"], 10_000_000, deduct=False, when="paid", contract="ND-05")
+    check(row(n4["id"])["deduct_status"] == "none", "không được khấu trừ: không chờ")
+    call("POST", f"/contractor-taxes/{n4['id']}/deduct", {"date": "2026-06-10", "receipt_no": "GNT-004"}, expect=400)
 
     H["X-Company-Id"] = "1"
     call("DELETE", f"/contractor-taxes/{a['id']}", expect=404)

@@ -63,10 +63,10 @@ public static class ContractorTax
     /// phần còn lại để phải trả nhà thầu đúng nguyên tệ — giá gồm thuế: ghi Có 331 đúng số hợp đồng, còn phải trả = hợp đồng − thuế; giá thực nhận: còn phải
     /// trả đúng số nhà thầu thực nhận.
     /// </summary>
-    public static List<FcLine> ForeignLines(string method, decimal amountFc, decimal rate, Result r, Accounts a)
+    public static List<FcLine> ForeignLines(string method, decimal amountFc, decimal rate, Result r, Accounts a, bool deferVat = false)
     {
         decimal Fc(decimal vnd) => decimal.Round(vnd / rate, 2, MidpointRounding.AwayFromZero);
-        var vnd = Lines(r, a);
+        var vnd = Lines(r, a, deferVat);
         var vatFc = r.Vat > 0 ? Fc(r.Vat) : 0;
         var citFc = r.Cit > 0 ? Fc(r.Cit) : 0;
         var creditFc = method == "gross" ? amountFc : amountFc + vatFc + citFc;   // tổng ghi Có 331
@@ -82,14 +82,15 @@ public static class ContractorTax
     }
 
     /// <summary>Bút toán (VND): chi phí / tài sản theo giá chưa thuế GTGT (thuế GTGT nộp thay vào Nợ 133 nếu được khấu trừ, không thì vào chi phí)
-    /// đối ứng phải trả nhà thầu; khấu trừ thuế GTGT, TNDN từ phải trả.</summary>
-    public static List<(string Debit, string Credit, decimal Amount, string Description, bool IsVat)> Lines(Result r, Accounts a)
+    /// đối ứng phải trả nhà thầu; khấu trừ thuế GTGT, TNDN từ phải trả. <paramref name="deferVat"/> (115): khấu trừ khi đã nộp thuế — chưa ghi dòng Nợ 133
+    /// (lập sau bằng chứng từ khấu trừ Nợ 133 / Có 331 khi có chứng từ nộp thuế).</summary>
+    public static List<(string Debit, string Credit, decimal Amount, string Description, bool IsVat)> Lines(Result r, Accounts a, bool deferVat = false)
     {
         var list = new List<(string, string, decimal, string, bool)>();
         if (a.InputVat is not null && r.Vat > 0)
         {
             list.Add((a.Expense, a.Payable, r.VatRevenue - r.Vat, "Giá trị hợp đồng nhà thầu (chưa gồm thuế GTGT)", false));
-            list.Add((a.InputVat, a.Payable, r.Vat, "Thuế GTGT nộp thay nhà thầu được khấu trừ", true));
+            if (!deferVat) list.Add((a.InputVat, a.Payable, r.Vat, "Thuế GTGT nộp thay nhà thầu được khấu trừ", true));
         }
         else list.Add((a.Expense, a.Payable, r.VatRevenue, "Giá trị hợp đồng nhà thầu", false));
         if (r.Vat > 0) list.Add((a.Payable, a.Vat, r.Vat, "Thuế GTGT nhà thầu nước ngoài phải nộp thay", false));

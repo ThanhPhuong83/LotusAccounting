@@ -7,7 +7,9 @@ namespace ScarletSails.Erp.Api.Features;
 public sealed record ContractorTaxPreviewInput(string Method, decimal Amount, decimal VatRate, decimal CitRate, string? Currency = null, decimal? ExchangeRate = null);
 public sealed record ContractorTaxInput(DateTime Date, int PartnerId, string? ContractNo, string? Description, string BusinessType, string Method,
     decimal Amount, decimal VatRate, decimal CitRate, string? ExpenseAccount, bool DeductVat = true, string? PayableAccount = null,
-    string? VatAccount = null, string? CitAccount = null, string? InputVatAccount = null, int? JobId = null, string? Currency = null, decimal? ExchangeRate = null);
+    string? VatAccount = null, string? CitAccount = null, string? InputVatAccount = null, int? JobId = null, string? Currency = null, decimal? ExchangeRate = null,
+    string? DeductWhen = null);
+public sealed record ContractorDeductInput(DateTime Date, string? ReceiptNo);
 
 /// <summary>
 /// Thuế nhà thầu nước ngoài (phương pháp trực tiếp): lập khoản thanh toán cho nhà thầu → chứng từ NT đã ghi sổ (xem <see cref="ContractorTax"/>);
@@ -18,7 +20,8 @@ public static class ContractorTaxEndpoints
     private sealed record Row(int Id, DateTime DocDate, long? VoucherId, string? VoucherNo, int PartnerId, string PartnerCode, string PartnerName,
         string? TaxCode, string? ContractNo, string? Description, string BusinessType, string Method, decimal Amount, decimal VatRate, decimal CitRate,
         decimal VatRevenue, decimal Vat, decimal CitRevenue, decimal Cit, decimal NetPayable, string ExpenseAccount, string? InputVatAccount,
-        string Currency, decimal ExchangeRate, decimal? AmountFc, decimal? NetPayableFc);
+        string Currency, decimal ExchangeRate, decimal? AmountFc, decimal? NetPayableFc, string DeductWhen, long? DeductVoucherId, string? DeductVoucherNo,
+        DateTime? DeductDate, string? TaxReceiptNo);
 
     private const string Select = """
         select c.id as "Id", c.doc_date::timestamp as "DocDate", c.voucher_id as "VoucherId", v.voucher_no as "VoucherNo", c.partner_id as "PartnerId",
@@ -26,8 +29,9 @@ public static class ContractorTaxEndpoints
                c.business_type as "BusinessType", c.method as "Method", c.amount as "Amount", c.vat_rate as "VatRate", c.cit_rate as "CitRate",
                c.vat_revenue as "VatRevenue", c.vat as "Vat", c.cit_revenue as "CitRevenue", c.cit as "Cit", c.net_payable as "NetPayable",
                c.expense_account as "ExpenseAccount", c.input_vat_account as "InputVatAccount", c.currency as "Currency", c.exchange_rate as "ExchangeRate",
-               c.amount_fc as "AmountFc", c.net_payable_fc as "NetPayableFc"
-        from contractor_taxes c join partners p on p.id = c.partner_id left join vouchers v on v.id = c.voucher_id
+               c.amount_fc as "AmountFc", c.net_payable_fc as "NetPayableFc", c.deduct_when as "DeductWhen", c.deduct_voucher_id as "DeductVoucherId",
+               dv.voucher_no as "DeductVoucherNo", c.deduct_date::timestamp as "DeductDate", c.tax_receipt_no as "TaxReceiptNo"
+        from contractor_taxes c join partners p on p.id = c.partner_id left join vouchers v on v.id = c.voucher_id left join vouchers dv on dv.id = c.deduct_voucher_id
         """;
 
     private static object Out(Row r) => new
@@ -38,6 +42,10 @@ public static class ContractorTaxEndpoints
         vat_rate = r.VatRate, cit_rate = r.CitRate, vat_revenue = r.VatRevenue, vat = r.Vat, cit_revenue = r.CitRevenue, cit = r.Cit,
         net_payable = r.NetPayable, expense_account = r.ExpenseAccount, deduct_vat = r.InputVatAccount is not null,
         currency = r.Currency, exchange_rate = r.ExchangeRate, amount_fc = r.AmountFc, net_payable_fc = r.NetPayableFc,
+        deduct_when = r.DeductWhen, deduct_voucher_id = r.DeductVoucherId, deduct_voucher_no = r.DeductVoucherNo, deduct_date = r.DeductDate,
+        tax_receipt_no = r.TaxReceiptNo,
+        // Trạng thái khấu trừ: none (không khấu trừ), now (khấu trừ khi lập), pending (chờ nộp thuế), done (đã ghi khấu trừ).
+        deduct_status = r.InputVatAccount is null || r.Vat == 0 ? "none" : r.DeductWhen == "now" ? "now" : r.DeductVoucherId is null ? "pending" : "done",
     };
 
     /// <summary>Loại tiền / tỷ giá của khoản thanh toán: VND tỷ giá 1; ngoại tệ (không phải vàng) phải có tỷ giá dương, tối đa 4 số lẻ.</summary>
@@ -100,9 +108,11 @@ public static class ContractorTaxEndpoints
             var contract = string.IsNullOrWhiteSpace(i.ContractNo) ? null : i.ContractNo.Trim();
             var desc = string.IsNullOrWhiteSpace(i.Description) ? $"Thuế nhà thầu nước ngoài - {p.Name}" + (contract is null ? "" : $" - HĐ {contract}") : i.Description.Trim();
             // Ngoại tệ: chứng từ theo loại tiền của hợp đồng, VNĐ từng dòng cố định theo thuế tính trên VNĐ quy đổi (xem ContractorTax.ForeignLines).
+            var deferVat = i.DeductWhen == "paid" && a.InputVat is not null && r.Vat > 0;
+            if (i.DeductWhen is not (null or "now" or "paid")) throw new ErpException("Thời điểm khấu trừ thuế GTGT phải là khi lập hoặc khi đã nộp thuế.");
             var fcLines = amountFc is decimal af
-                ? ContractorTax.ForeignLines(i.Method, af, rate, r, a)
-                : ContractorTax.Lines(r, a).Select(l => new ContractorTax.FcLine(l.Debit, l.Credit, l.Amount, l.Amount, l.Description, l.IsVat)).ToList();
+                ? ContractorTax.ForeignLines(i.Method, af, rate, r, a, deferVat)
+                : ContractorTax.Lines(r, a, deferVat).Select(l => new ContractorTax.FcLine(l.Debit, l.Credit, l.Amount, l.Amount, l.Description, l.IsVat)).ToList();
             if (fcLines.Any(l => l.AmountFc <= 0)) throw new ErpException("Số tiền quá nhỏ so với tỷ giá — thuế quy ra nguyên tệ bằng 0.");
             var lines = fcLines.Select(l => new VoucherLineInput(l.Debit, l.Credit, l.AmountFc, l.Description, i.PartnerId,
                 l.Debit == a.Expense ? i.JobId : null,
@@ -117,14 +127,14 @@ public static class ContractorTaxEndpoints
             var id = await conn.ExecuteScalarAsync<int>("""
                 insert into contractor_taxes(company_id, voucher_id, doc_date, partner_id, contract_no, description, business_type, method, amount, vat_rate, cit_rate,
                     vat_revenue, vat, cit_revenue, cit, net_payable, expense_account, payable_account, vat_account, cit_account, input_vat_account, created_by,
-                    currency, exchange_rate, amount_fc, net_payable_fc)
+                    currency, exchange_rate, amount_fc, net_payable_fc, deduct_when)
                 values (@companyId, @voucherId, @date::date, @PartnerId, @contract, @desc, @code, @Method, @amount, @VatRate, @CitRate,
                     @VatRevenue, @Vat, @CitRevenue, @Cit, @NetPayable, @Expense, @Payable, @VatAcc, @CitAcc, @InputVat, @userId,
-                    @cur, @rate, @amountFc, @netFc)
+                    @cur, @rate, @amountFc, @netFc, @deductWhen)
                 returning id
                 """, new { companyId, voucherId, date = i.Date.Date, i.PartnerId, contract, desc, code = type.Code, i.Method, amount = decimal.Round(i.Amount * rate, 0, MidpointRounding.AwayFromZero),
                     i.VatRate, i.CitRate, r.VatRevenue, r.Vat, r.CitRevenue, r.Cit, r.NetPayable, a.Expense, a.Payable, VatAcc = a.Vat, CitAcc = a.Cit,
-                    a.InputVat, userId = ctx.UserId(), cur, rate, amountFc, netFc }, tx);
+                    a.InputVat, userId = ctx.UserId(), cur, rate, amountFc, netFc, deductWhen = deferVat ? "paid" : "now" }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "contractor_taxes", id,
                 $"{p.Name}: GTGT {FinancialReports.Fmt(r.Vat)}, TNDN {FinancialReports.Fmt(r.Cit)}");
             await tx.CommitAsync();
@@ -136,10 +146,10 @@ public static class ContractorTaxEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            var row = await conn.QuerySingleOrDefaultAsync<(int Id, long? VoucherId)>(
-                "select id, voucher_id from contractor_taxes where id = @id and company_id = @companyId for update", new { id, companyId }, tx);
+            var row = await conn.QuerySingleOrDefaultAsync<(int Id, long? VoucherId, long? DeductVoucherId)>(
+                "select id, voucher_id, deduct_voucher_id from contractor_taxes where id = @id and company_id = @companyId for update", new { id, companyId }, tx);
             if (row.Id == 0) throw new ErpException("Không tìm thấy khoản thuế nhà thầu.", 404);
-            if (row.VoucherId is long vid)
+            foreach (var vid in new[] { row.DeductVoucherId, row.VoucherId }.OfType<long>())
             {
                 var date = await conn.ExecuteScalarAsync<DateTime>("select posting_date::timestamp from vouchers where id = @vid", new { vid }, tx);
                 await VoucherService.EnsurePeriodOpen(conn, tx, companyId, date);
@@ -147,6 +157,57 @@ public static class ContractorTaxEndpoints
             }
             await conn.ExecuteAsync("delete from contractor_taxes where id = @id", new { id }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "delete", "contractor_taxes", id, null);
+            await tx.CommitAsync();
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherPost);
+
+        // Khấu trừ thuế GTGT nộp thay khi đã nộp thuế (115): chứng từ NT Nợ 1331 / Có 331 ngày nộp, số chứng từ nộp thuế lên bảng kê mua vào.
+        g.MapPost("/{id:int}/deduct", async (HttpContext ctx, Db db, VoucherService vouchers, int id, ContractorDeductInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            var receipt = string.IsNullOrWhiteSpace(i.ReceiptNo) ? null : i.ReceiptNo.Trim();
+            if (receipt is null) throw new ErpException("Nhập số chứng từ nộp thuế (giấy nộp tiền vào NSNN).");
+            if (receipt.Length > 50) throw new ErpException("Số chứng từ nộp thuế tối đa 50 ký tự.");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var c = await conn.QuerySingleOrDefaultAsync<(int Id, DateTime DocDate, int PartnerId, string DeductWhen, long? DeductVoucherId, string? InputVat,
+                string Payable, decimal Vat, decimal VatRevenue, string Currency, decimal Rate, string? ContractNo)>("""
+                select id, doc_date::timestamp, partner_id, deduct_when, deduct_voucher_id, input_vat_account, payable_account, vat, vat_revenue, currency,
+                       exchange_rate, contract_no
+                from contractor_taxes where id = @id and company_id = @companyId for update
+                """, new { id, companyId }, tx);
+            if (c.Id == 0) throw new ErpException("Không tìm thấy khoản thuế nhà thầu.", 404);
+            if (c.InputVat is null || c.Vat == 0 || c.DeductWhen != "paid") throw new ErpException("Khoản này không chờ khấu trừ thuế GTGT khi nộp thuế.");
+            if (c.DeductVoucherId is not null) throw new ErpException("Đã ghi khấu trừ — bỏ khấu trừ trước nếu cần ghi lại.");
+            if (i.Date.Date < c.DocDate) throw new ErpException("Ngày nộp thuế không được trước ngày lập khoản thuế nhà thầu.");
+            var p = await conn.QuerySingleAsync<(string Name, string? TaxCode)>("select name, tax_code from partners where id = @pid", new { pid = c.PartnerId }, tx);
+            var fx = c.Currency != "VND";
+            var line = new VoucherLineInput(c.InputVat, c.Payable, fx ? decimal.Round(c.Vat / c.Rate, 2, MidpointRounding.AwayFromZero) : c.Vat,
+                "Khấu trừ thuế GTGT nộp thay nhà thầu (đã nộp thuế)", c.PartnerId, null,
+                VatBase: (c.VatRevenue - c.Vat) / c.Rate, AmountVnd: fx ? c.Vat : null, InvoiceNo: receipt, InvoiceDate: i.Date.Date,
+                InvoicePartnerName: p.Name, InvoiceTaxCode: p.TaxCode);
+            var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput(
+                "NT", null, i.Date.Date, null, c.PartnerId, null, null, null,
+                $"Khấu trừ thuế GTGT nộp thay nhà thầu - {p.Name}" + (c.ContractNo is null ? "" : $" - HĐ {c.ContractNo}"), c.Currency, c.Rate, null, null, 0, true, [line]));
+            await conn.ExecuteAsync("update contractor_taxes set deduct_voucher_id = @vid, deduct_date = @d::date, tax_receipt_no = @receipt where id = @id",
+                new { vid, d = i.Date.Date, receipt, id }, tx);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "deduct", "contractor_taxes", id, $"{receipt} {i.Date:dd'/'MM'/'yyyy}");
+            await tx.CommitAsync();
+            return Results.Ok(new { voucher_id = vid });
+        }).RequirePerm(Perm.VoucherPost);
+
+        g.MapDelete("/{id:int}/deduct", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var vid = await conn.ExecuteScalarAsync<long?>("select deduct_voucher_id from contractor_taxes where id = @id and company_id = @companyId for update",
+                new { id, companyId }, tx) ?? throw new ErpException("Khoản này chưa ghi khấu trừ.", 404);
+            var date = await conn.ExecuteScalarAsync<DateTime>("select posting_date::timestamp from vouchers where id = @vid", new { vid }, tx);
+            await VoucherService.EnsurePeriodOpen(conn, tx, companyId, date);
+            await conn.ExecuteAsync("update contractor_taxes set deduct_voucher_id = null, deduct_date = null, tax_receipt_no = null where id = @id", new { id }, tx);
+            await conn.ExecuteAsync("delete from vouchers where id = @vid and company_id = @companyId", new { vid, companyId }, tx);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "undeduct", "contractor_taxes", id, null);
             await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.VoucherPost);
