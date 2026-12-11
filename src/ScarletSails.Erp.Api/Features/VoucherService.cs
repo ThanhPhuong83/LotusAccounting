@@ -24,7 +24,8 @@ public sealed record VoucherInput(
     int? AttachmentsCount,
     bool Post,
     List<VoucherLineInput> Lines,
-    DateTime? DueDate = null);
+    DateTime? DueDate = null,
+    int? ContractId = null);
 
 public sealed class VoucherService(Db db)
 {
@@ -184,6 +185,13 @@ public sealed class VoucherService(Db db)
                 "select name as \"Name\", address as \"Address\" from partners where id = @pid and company_id = @companyId",
                 new { pid, companyId }, tx)
             : null;
+        // Hợp đồng (109): phiếu thu / chi, báo có / báo nợ của đối tượng hợp đồng — tiền ứng trước / thanh toán theo hợp đồng.
+        if (input.ContractId is not null)
+        {
+            if (!Contracts.PaymentTypes.Contains(def.Code)) throw new ErpException($"{def.Name} không gắn hợp đồng.");
+            var previousContract = id is long pc ? await conn.ExecuteScalarAsync<int?>("select contract_id from vouchers where id = @pc", new { pc }, tx) : null;
+            await ContractEndpoints.EnsureLinkAsync(conn, tx, companyId, input.ContractId, null, input.PartnerId, previousContract, anyKind: true);
+        }
 
         // Sửa chứng từ mà để trống số → giữ số cũ (không cấp số mới).
         var voucherNo = input.VoucherNo?.Trim();
@@ -207,6 +215,7 @@ public sealed class VoucherService(Db db)
             totalAmountVnd = lines.Where(l => !l.FxAdjust).Sum(l => l.AmountVnd),
             attachmentsCount = Math.Max(0, input.AttachmentsCount ?? 0),
             dueDate,
+            contractId = input.ContractId,
             userId,
         };
 
@@ -220,12 +229,12 @@ public sealed class VoucherService(Db db)
                     contact_person = @contactPerson, description = @description, currency = @currency,
                     exchange_rate = @exchangeRate, bank_account_id = @bankAccountId, header_account = @headerAccount,
                     total_amount = @totalAmount, total_amount_vnd = @totalAmountVnd, attachments_count = @attachmentsCount,
-                    due_date = @dueDate::date, updated_by = @userId, updated_at = now()
+                    due_date = @dueDate::date, contract_id = @contractId, updated_by = @userId, updated_at = now()
                 where id = @id
                 """, new { header.voucherNo, header.voucherDate, header.postingDate, header.partnerId, header.partnerName,
                     header.partnerAddress, header.contactPerson, header.description, header.currency, header.exchangeRate,
                     header.bankAccountId, header.headerAccount, header.totalAmount, header.totalAmountVnd,
-                    header.attachmentsCount, header.dueDate, userId, id = updateId }, tx);
+                    header.attachmentsCount, header.dueDate, header.contractId, userId, id = updateId }, tx);
             await conn.ExecuteAsync("delete from ledger_entries where voucher_id = @id", new { id = updateId }, tx);
             await conn.ExecuteAsync("delete from voucher_lines where voucher_id = @id", new { id = updateId }, tx);
         }
@@ -234,10 +243,10 @@ public sealed class VoucherService(Db db)
             voucherId = await conn.ExecuteScalarAsync<long>("""
                 insert into vouchers(company_id, voucher_type, voucher_no, voucher_date, posting_date, partner_id, partner_name,
                     partner_address, contact_person, description, currency, exchange_rate, bank_account_id, header_account,
-                    total_amount, total_amount_vnd, attachments_count, due_date, status, created_by)
+                    total_amount, total_amount_vnd, attachments_count, due_date, contract_id, status, created_by)
                 values (@companyId, @voucherType, @voucherNo, @voucherDate::date, @postingDate::date, @partnerId, @partnerName,
                     @partnerAddress, @contactPerson, @description, @currency, @exchangeRate, @bankAccountId, @headerAccount,
-                    @totalAmount, @totalAmountVnd, @attachmentsCount, @dueDate::date, 'draft', @userId)
+                    @totalAmount, @totalAmountVnd, @attachmentsCount, @dueDate::date, @contractId, 'draft', @userId)
                 returning id
                 """, header, tx);
         }

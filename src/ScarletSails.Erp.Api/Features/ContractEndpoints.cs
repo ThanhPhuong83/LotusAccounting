@@ -19,7 +19,12 @@ public static class ContractEndpoints
         string? PaymentTerms, string? Note);
 
     private sealed record DocRow(long Id, int ContractId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? InvoiceNo,
-        string? HeaderAccount, int? PartnerId, string Status, string? Description, decimal Amount);
+        string? HeaderAccount, int? PartnerId, string Status, string? Description, decimal Amount, bool IsPayment, string Kind)
+    {
+        /// <summary>TK công nợ dùng tính tuổi nợ: hoá đơn — TK đầu chứng từ (không tính nếu thu / chi tiền ngay); phiếu thu / chi — 131 / 331.</summary>
+        public string? DebtAccount => IsPayment ? (Kind == "sale" ? "131" : "331")
+            : !string.IsNullOrEmpty(HeaderAccount) && !HeaderAccount.StartsWith("11") ? HeaderAccount : null;
+    }
 
     private sealed record OrderRow(int Id, int ContractId, string Kind, string OrderNo, DateTime OrderDate, string Status, string? Description, decimal Amount);
 
@@ -79,9 +84,10 @@ public static class ContractEndpoints
                 vouchers = docs.Where(d => d.ContractId == id).Select(d => new
                 {
                     id = d.Id, voucher_type = d.VoucherType, voucher_no = d.VoucherNo, voucher_date = d.VoucherDate, invoice_no = d.InvoiceNo,
-                    status = d.Status, description = d.Description, amount = d.Amount,
-                    remaining = d.Amount > 0 ? open.GetValueOrDefault(d.Id) : 0m,
-                    paid = d.Amount - (d.Amount > 0 ? open.GetValueOrDefault(d.Id) : 0m),
+                    status = d.Status, description = d.Description, amount = d.Amount, is_payment = d.IsPayment,
+                    remaining = d.IsPayment ? (decimal?)null : d.Amount > 0 ? open.GetValueOrDefault(d.Id) : 0m,
+                    paid = d.IsPayment ? (decimal?)null : d.Amount - (d.Amount > 0 ? open.GetValueOrDefault(d.Id) : 0m),
+                    advance_left = d.IsPayment && d.Amount > 0 ? open.GetValueOrDefault(d.Id) : (decimal?)null,
                 }),
             });
         }).RequirePerm(Perm.VoucherView);
@@ -145,14 +151,14 @@ public static class ContractEndpoints
     /// Kiểm hợp đồng gắn vào chứng từ / đơn hàng: cùng đơn vị, đúng loại (bán / mua), cùng đối tượng; hợp đồng đã thanh lý / huỷ chỉ giữ liên kết cũ.
     /// </summary>
     internal static async Task EnsureLinkAsync(IDbConnection conn, IDbTransaction tx, int companyId, int? contractId, string? kind, int? partnerId,
-        int? previousContractId)
+        int? previousContractId, bool anyKind = false)
     {
         if (contractId is not int cid) return;
-        if (kind is null) throw new ErpException("Loại chứng từ này không gắn hợp đồng.");
+        if (kind is null && !anyKind) throw new ErpException("Loại chứng từ này không gắn hợp đồng.");
         var c = await conn.QuerySingleOrDefaultAsync<(string Kind, int PartnerId, string Status, string Code)>(
             "select kind, partner_id, status, code from contracts where id = @cid and company_id = @companyId", new { cid, companyId }, tx);
         if (c.Code is null) throw new ErpException("Hợp đồng không thuộc đơn vị đang làm việc.");
-        if (c.Kind != kind) throw new ErpException(kind == "sale" ? $"Hợp đồng {c.Code} là hợp đồng mua — chứng từ bán chỉ gắn hợp đồng bán."
+        if (!anyKind && c.Kind != kind) throw new ErpException(kind == "sale" ? $"Hợp đồng {c.Code} là hợp đồng mua — chứng từ bán chỉ gắn hợp đồng bán."
             : $"Hợp đồng {c.Code} là hợp đồng bán — chứng từ mua chỉ gắn hợp đồng mua.");
         if (partnerId != c.PartnerId) throw new ErpException($"Hợp đồng {c.Code} ký với đối tượng khác — chọn đúng đối tượng của hợp đồng.");
         if (c.Status != "active" && previousContractId != cid)
@@ -232,13 +238,21 @@ public static class ContractEndpoints
             select v.id as "Id", v.contract_id as "ContractId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo",
                    v.voucher_date::timestamp as "VoucherDate", nullif(v.invoice_no, '') as "InvoiceNo", v.header_account as "HeaderAccount",
                    v.partner_id as "PartnerId", v.status as "Status", v.description as "Description",
-                   coalesce((select sum(case when v.voucher_type in ('HD', 'TL') then l.debit - l.credit else l.credit - l.debit end)
-                             from ledger_entries l
-                             where l.voucher_id = v.id and l.account = v.header_account and l.posting_date <= @asOf::date), 0) as "Amount"
-            from vouchers v
+                   case when v.voucher_type = any(@payTypes) then
+                       coalesce((select sum(case when c.kind = 'sale' then l.credit - l.debit else l.debit - l.credit end)
+                                 from ledger_entries l
+                                 where l.voucher_id = v.id and l.partner_id = v.partner_id and l.posting_date <= @asOf::date
+                                   and l.account like case when c.kind = 'sale' then '131%' else '331%' end), 0)
+                   else
+                       coalesce((select sum(case when v.voucher_type in ('HD', 'TL') then l.debit - l.credit else l.credit - l.debit end)
+                                 from ledger_entries l
+                                 where l.voucher_id = v.id and l.account = v.header_account and l.posting_date <= @asOf::date), 0)
+                   end as "Amount",
+                   v.voucher_type = any(@payTypes) as "IsPayment", c.kind as "Kind"
+            from vouchers v join contracts c on c.id = v.contract_id
             where v.company_id = @companyId and v.contract_id = any(@ids)
             order by v.voucher_date, v.voucher_no
-            """, new { companyId, ids, asOf })).ToList();
+            """, new { companyId, ids, asOf, payTypes = Contracts.PaymentTypes })).ToList();
         var orders = (await conn.QueryAsync<OrderRow>("""
             select o.id as "Id", o.contract_id as "ContractId", o.kind as "Kind", o.order_no as "OrderNo", o.order_date::timestamp as "OrderDate",
                    o.status as "Status", o.description as "Description", round(o.total_amount * o.exchange_rate, 0) as "Amount"
@@ -246,13 +260,15 @@ public static class ContractEndpoints
             order by o.order_date, o.order_no
             """, new { companyId, ids })).ToList();
         var open = new Dictionary<long, decimal>();
-        foreach (var grp in docs.Where(d => d.Amount > 0 && d.PartnerId is not null && !string.IsNullOrEmpty(d.HeaderAccount) && !d.HeaderAccount!.StartsWith("11"))
-                     .GroupBy(d => (d.HeaderAccount!, d.PartnerId!.Value)))
+        // Hoá đơn: phần còn nợ; phiếu thu / chi: phần chưa trừ vào hoá đơn (ứng trước) — cùng một lần tính tuổi nợ của đối tượng trên TK.
+        foreach (var grp in docs.Where(d => d.Amount > 0 && d.PartnerId is not null && d.DebtAccount is not null).GroupBy(d => (d.DebtAccount!, d.PartnerId!.Value)))
         {
             var aging = await DebtEndpoints.AgingAsync(conn, companyId, grp.Key.Item1, asOf, grp.Key.Item2);
             var remaining = aging.Partners.SelectMany(p => p.AllDocs).Where(d => d.VoucherId is not null)
                 .GroupBy(d => d.VoucherId!.Value).ToDictionary(x => x.Key, x => x.Sum(d => d.Remaining));
-            foreach (var d in grp) open[d.Id] = Math.Min(d.Amount, remaining.GetValueOrDefault(d.Id));
+            var prepaid = aging.Partners.SelectMany(p => p.Prepaid ?? []).Where(d => d.VoucherId is not null)
+                .GroupBy(d => d.VoucherId!.Value).ToDictionary(x => x.Key, x => x.Sum(d => d.Amount));
+            foreach (var d in grp) open[d.Id] = Math.Min(d.Amount, (d.IsPayment ? prepaid : remaining).GetValueOrDefault(d.Id));
         }
         return (docs, orders, open);
     }
@@ -262,14 +278,14 @@ public static class ContractEndpoints
         var mine = docs.Where(d => d.ContractId == r.Id).ToList();
         var ordered = orders.Where(o => o.ContractId == r.Id && o.Status != "cancelled").Sum(o => o.Amount);
         var p = Contracts.Progress(r.Value, r.PriorInvoiced, r.PriorPaid, r.Status, r.EndDate, asOf, ordered,
-            mine.Select(d => new ContractDoc(d.Id, d.Amount, d.Amount > 0 ? open.GetValueOrDefault(d.Id) : 0)));
+            mine.Select(d => new ContractDoc(d.Id, d.Amount, d.Amount > 0 ? open.GetValueOrDefault(d.Id) : 0, d.IsPayment)));
         return new
         {
             id = r.Id, kind = r.Kind, code = r.Code, name = r.Name, partner_id = r.PartnerId, partner_code = r.PartnerCode, partner_name = r.PartnerName,
             sign_date = r.SignDate, start_date = r.StartDate, end_date = r.EndDate, value = r.Value, prior_invoiced = r.PriorInvoiced, prior_paid = r.PriorPaid,
             status = r.Status, job_id = r.JobId, job_code = r.JobCode, payment_terms = r.PaymentTerms, note = r.Note,
             ordered = p.Ordered, invoiced = p.Invoiced, paid = p.Paid, outstanding = p.Outstanding, remaining_value = p.RemainingValue,
-            percent = p.Percent, days_left = p.DaysLeft, alert = p.Alert,
+            percent = p.Percent, days_left = p.DaysLeft, alert = p.Alert, advance = p.Advance,
             voucher_count = mine.Count, order_count = orders.Count(o => o.ContractId == r.Id),
         };
     }

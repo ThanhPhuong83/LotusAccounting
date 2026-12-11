@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Thu / chi tiền theo hợp đồng
+- Phiếu thu, phiếu chi, giấy báo có / nợ chọn được **hợp đồng**; tiền đặt cọc, ứng trước theo hợp đồng hiện ở cột **Ứng trước chưa trừ** và tính vào đã thu / trả.
+- Màn hợp đồng có nút **Thu tiền / Trả tiền** lập phiếu điền sẵn hợp đồng và số còn phải thu / trả.
+
 ## 2026-12-11 — Hợp đồng mua / bán
 - Màn **Hợp đồng bán** (Bán hàng) và **Hợp đồng mua** (Mua hàng): số hợp đồng tự cấp, giá trị, thời hạn, điều khoản thanh toán, số đã thực hiện trước khi dùng
   phần mềm; theo dõi **đã đặt hàng, đã xuất / nhận hoá đơn, đã thu / trả, còn phải thu / trả, giá trị còn lại, % thực hiện**; cảnh báo **quá hạn, sắp hết

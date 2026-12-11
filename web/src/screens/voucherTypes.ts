@@ -69,6 +69,8 @@ export type VoucherHeader = {
   attachments_count: number;
   /** Hạn thanh toán / hạn hoàn ứng tạm ứng (trống = theo số ngày được nợ của đối tượng / số ngày hoàn ứng của đơn vị). */
   due_date?: string | null;
+  /** Hợp đồng (109): phiếu thu / chi, báo có / báo nợ theo hợp đồng. */
+  contract_id?: number | null;
   status: 'draft' | 'posted';
   created_by_name?: string | null;
   posted_by_name?: string | null;

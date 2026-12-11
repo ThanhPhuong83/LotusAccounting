@@ -4,7 +4,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 # Thử live (109): hợp đồng mua / bán — số tự cấp, đơn hàng và chứng từ gắn hợp đồng (hoá đơn lập từ đơn tự thuộc hợp đồng của đơn),
 # đã đặt hàng / đã xuất HĐ / đã thu (đối trừ công nợ, bán thu tiền ngay, trả lại) / còn phải thu / còn lại, số trước khi dùng phần mềm,
-# cảnh báo quá hạn / sắp hết hạn, các trường hợp bị chặn (khác đối tượng, khác loại, hợp đồng đã thanh lý, đổi hợp đồng của đơn đã lập HĐ, xoá khi đã gắn).
+# phiếu thu / chi theo hợp đồng (tiền ứng trước, đặt cọc trước khi có hoá đơn), cảnh báo quá hạn / sắp hết hạn, các trường hợp bị chặn (khác đối tượng, khác loại, hợp đồng đã thanh lý, đổi hợp đồng của đơn đã lập HĐ, xoá khi đã gắn).
 # Chạy: python -I tests/live/t147.py run | clean.
 B = "http://localhost:5190/api"
 H = {"X-Company-Id": "1"}
@@ -182,6 +182,38 @@ if step == "run":
     check(sorted(x["code"] for x in lst) == ["HDB26-001", "HDB26-002"], "danh sách hợp đồng bán đang thực hiện")
     check(len(call("GET", "/contracts/options?kind=purchase")) == 1, "ô chọn hợp đồng mua")
 
+    # Phiếu chi / thu theo hợp đồng (tiền ứng trước): chi 8tr cho hợp đồng mua còn phải trả 6tr → trả trước chưa trừ 2tr.
+    pc = call("POST", "/vouchers", {"voucher_type": "PC", "voucher_no": None, "voucher_date": "2026-03-01", "posting_date": "2026-03-01",
+                                    "partner_id": pid["NCC01"], "partner_name": None, "partner_address": None, "contact_person": None,
+                                    "description": "Tra tien HD mua", "currency": "VND", "exchange_rate": 1, "bank_account_id": None,
+                                    "header_account": None, "attachments_count": 0, "post": True, "contract_id": c2,
+                                    "lines": [{"debit_account": "331", "credit_account": None, "amount": 8_000_000, "description": None,
+                                               "partner_id": None, "job_id": None}]})["id"]
+    d2 = get_c(c2)
+    c = d2["contract"]
+    check((c["invoiced"], c["outstanding"], c["advance"], c["paid"]) == (11_000_000, 0, 2_000_000, 13_000_000),
+          f"hợp đồng mua: còn phải trả 0, trả trước chưa trừ 2tr, đã trả 13tr ({c['outstanding']}, {c['advance']}, {c['paid']})")
+    pv = next(v for v in d2["vouchers"] if v["id"] == pc)
+    check(pv["is_payment"] and pv["amount"] == 8_000_000 and pv["advance_left"] == 2_000_000, "chi tiết: phiếu chi 8tr, còn 2tr chưa trừ")
+    # Đặt cọc trước khi có hoá đơn: hợp đồng bán KH02 nhận cọc 6tr → đã thu 6tr; xuất HĐ 5,5tr → cọc trừ vào HĐ, còn 0,5tr ứng trước.
+    c4 = contract("sale", pid["KH02"], "Hop dong coc", 20_000_000)["id"]
+    def receipt(partner, amount, contract_id, vtype="PT", expect=200):
+        return call("POST", "/vouchers", {"voucher_type": vtype, "voucher_no": None, "voucher_date": "2026-03-05", "posting_date": "2026-03-05",
+                                          "partner_id": partner, "partner_name": None, "partner_address": None, "contact_person": None,
+                                          "description": "Thu coc", "currency": "VND", "exchange_rate": 1, "bank_account_id": None,
+                                          "header_account": None, "attachments_count": 0, "post": True, "contract_id": contract_id,
+                                          "lines": [{"debit_account": "1111" if vtype == "PK" else None, "credit_account": "131", "amount": amount,
+                                                     "description": None, "partner_id": partner if vtype == "PK" else None, "job_id": None}]}, expect=expect)
+    receipt(pid["KH01"], 1_000_000, c4, expect=400)
+    receipt(pid["KH02"], 1_000_000, c4, vtype="PK", expect=400)
+    receipt(pid["KH02"], 6_000_000, c4)
+    c = get_c(c4)["contract"]
+    check((c["invoiced"], c["advance"], c["paid"]) == (0, 6_000_000, 6_000_000), f"nhận cọc 6tr chưa có hoá đơn → đã thu 6tr ({c['advance']}, {c['paid']})")
+    trade("HD", "2026-03-06", pid["KH02"], [(5, 1_000_000, None)], contract=c4)
+    c = get_c(c4)["contract"]
+    check((c["invoiced"], c["outstanding"], c["advance"], c["paid"]) == (5_500_000, 0, 500_000, 6_000_000),
+          f"xuất HĐ 5,5tr: cọc trừ vào HĐ, còn ứng trước 0,5tr, đã thu 6tr ({c['outstanding']}, {c['advance']}, {c['paid']})")
+
     # Đổi đối tượng của hợp đồng đã gắn chứng từ bị chặn; xoá hợp đồng đã gắn bị chặn.
     contract("sale", pid["KH02"], "Ban hang nam 2026", 33_000_000, code="HDB26-001", cid=c1, expect=400)
     call("DELETE", f"/contracts/{c1}", expect=409)
@@ -192,8 +224,8 @@ if step == "run":
     trade("HD", "2026-02-12", pid["KH01"], [(10, 300_000, None)], contract=c1, header="1111", vid=hd2)
     check(get_c(c1)["contract"]["alert"] is None, "hợp đồng đã thanh lý: không cảnh báo hạn")
     call("DELETE", f"/contracts/{c3}")
-    check(sql(f"select count(*) from contracts where company_id = {cid}") == "2", "xoá hợp đồng chưa gắn chứng từ")
-    check(sql(f"select count(*) from audit_log where company_id = {cid} and entity = 'contracts'") == "5", "nhật ký: thêm 3, sửa 1, xoá 1")
+    check(sql(f"select count(*) from contracts where company_id = {cid}") == "3", "xoá hợp đồng chưa gắn chứng từ")
+    check(sql(f"select count(*) from audit_log where company_id = {cid} and entity = 'contracts'") == "6", "nhật ký: thêm 4, sửa 1, xoá 1")
     print("XONG t147")
 
 elif step == "clean":

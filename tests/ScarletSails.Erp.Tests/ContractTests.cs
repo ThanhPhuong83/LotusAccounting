@@ -21,6 +21,20 @@ public class ContractTests
         Assert.Equal("expiring", p.Alert);
     }
 
+    [Fact]
+    public void Linked_payments_count_only_unapplied_part_as_advance()
+    {
+        // Cọc 6tr gắn hợp đồng, HĐ 5,5tr đã trừ hết vào cọc → còn ứng trước 0,5tr; đã thu = 5,5 − 0 + 0,5 = 6tr.
+        var p = Contracts.Progress(20_000_000, 0, 0, "active", null, AsOf, 0, [new(1, 5_500_000, 0), new(2, 6_000_000, 500_000, IsPayment: true)]);
+        Assert.Equal(5_500_000, p.Invoiced);
+        Assert.Equal(0, p.Outstanding);
+        Assert.Equal(500_000, p.Advance);
+        Assert.Equal(6_000_000, p.Paid);
+        // Chưa có hoá đơn: toàn bộ cọc là ứng trước, giá trị còn lại vẫn đủ.
+        var q = Contracts.Progress(20_000_000, 0, 0, "active", null, AsOf, 0, [new(2, 6_000_000, 6_000_000, IsPayment: true)]);
+        Assert.Equal((0m, 6_000_000m, 6_000_000m, 20_000_000m), (q.Invoiced, q.Advance, q.Paid, q.RemainingValue));
+    }
+
     [Theory]
     [InlineData("active", 2026, 12, 10, 1_000_000, "expired")]
     [InlineData("active", 2027, 6, 30, 1_000_000, null)]

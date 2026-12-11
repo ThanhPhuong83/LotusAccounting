@@ -13,6 +13,7 @@ import { printVoucher } from './printVoucher';
 import { openFxBookRecalc, recalcFrom } from './system/FxBookRecalcDialog';
 import { VOUCHER_TYPES, isLoanLine, isVatLine, type VoucherDetail, type VoucherLine, type VoucherType } from './voucherTypes';
 import { LineInvoiceInputs, clearInvoice, invoicePayload } from './LineInvoiceInputs';
+import { ContractCombo } from './trade/ContractScreen';
 
 type Head = {
   voucher_no: string;
@@ -29,6 +30,7 @@ type Head = {
   header_account: string | null;
   attachments_count: number | null;
   due_date: string | null;
+  contract_id: number | null;
 };
 
 const emptyLine = (): VoucherLine => ({ debit_account: null, credit_account: null, amount: null, description: null, partner_id: null, job_id: null });
@@ -50,7 +52,7 @@ export function VoucherEditor(props: {
   const [head, setHead] = useState<Head>({
     voucher_no: '', voucher_date: isoToday(), posting_date: isoToday(), partner_id: null, partner_name: '', partner_address: '',
     contact_person: '', description: '', currency: 'VND', exchange_rate: 1, bank_account_id: null,
-    header_account: def.side === 'none' ? null : def.defaultAccount, attachments_count: 0, due_date: null,
+    header_account: def.side === 'none' ? null : def.defaultAccount, attachments_count: 0, due_date: null, contract_id: null,
   });
   const [lines, setLines] = useState<VoucherLine[]>([emptyLine()]);
   const [status, setStatus] = useState<'draft' | 'posted' | null>(null);
@@ -80,7 +82,7 @@ export function VoucherEditor(props: {
         partner_id: h.partner_id, partner_name: h.partner_name ?? '', partner_address: h.partner_address ?? '',
         contact_person: h.contact_person ?? '', description: h.description ?? '', currency: h.currency,
         exchange_rate: h.exchange_rate, bank_account_id: h.bank_account_id ?? null, header_account: h.header_account,
-        attachments_count: h.attachments_count, due_date: isCopy ? null : h.due_date?.slice(0, 10) ?? null,
+        attachments_count: h.attachments_count, due_date: isCopy ? null : h.due_date?.slice(0, 10) ?? null, contract_id: h.contract_id ?? null,
       });
       // Dòng chênh lệch tỷ giá ghi sổ do máy chủ sinh: bỏ khỏi lưới, lưu lại sẽ tính lại theo số dư lúc đó.
       // Sao chép: bỏ hoá đơn riêng của dòng thuế (một hoá đơn không kê hai lần).
@@ -217,6 +219,7 @@ export function VoucherEditor(props: {
       header_account: def.bank ? null : head.header_account,
       attachments_count: head.attachments_count ?? 0,
       due_date: dueLabel ? head.due_date : null,
+      contract_id: def.side !== 'none' ? head.contract_id : null,
       post: postIt,
       lines: clean.map((l) => ({
         debit_account: def.side === 'debit' ? null : l.debit_account,
@@ -334,6 +337,12 @@ export function VoucherEditor(props: {
                     setHead({ ...head, bank_account_id: Number(v), currency: bank.currency });
                   } else setHead({ ...head, bank_account_id: v ? Number(v) : null });
                 }} />
+            </label>
+          )}
+          {def.side !== 'none' && (
+            <label className="fld" title="Thu / chi theo hợp đồng của đối tượng: số chưa trừ vào hoá đơn là tiền ứng trước của hợp đồng">
+              <span>Hợp đồng</span>
+              <ContractCombo partnerId={head.partner_id} value={head.contract_id} onChange={(v) => setHead((h) => ({ ...h, contract_id: v }))} />
             </label>
           )}
           {def.side !== 'none' && !def.bank && (

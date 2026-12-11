@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Phiếu thu / chi theo hợp đồng (tiền ứng trước, đặt cọc)
+- `VoucherInput.ContractId`: phiếu thu / chi tiền mặt, giấy báo có / nợ (PT / PC / BC / BN) gắn hợp đồng bán hoặc mua của cùng đối tượng
+  (`EnsureLinkAsync(anyKind)`); loại khác (PK…) bị chặn. Không đổi CSDL (cột `vouchers.contract_id` có từ 109).
+- Hợp đồng: số của phiếu = ghi giảm 131 (bán) / 331 (mua) của đối tượng; phần chưa trừ vào hoá đơn = trả trước theo tuổi nợ (`Prepaid` của
+  `AgingAsync`) → cột **Ứng trước / Trả trước chưa trừ**; đã thu (trả) = đã xuất HĐ − HĐ còn phải thu + ứng trước. Đặt cọc trước khi có hoá đơn tính
+  ngay vào đã thu.
+- Web: ô Hợp đồng trên phiếu thu / chi, báo có / nợ (hợp đồng bán và mua của đối tượng); màn hợp đồng thêm nút **Thu tiền / Trả tiền** (phiếu điền sẵn
+  đối tượng, hợp đồng, TK 131 / 331, số còn phải thu), cột ứng trước, mở phiếu từ khung chứng từ. Sửa hộp thoại hợp đồng: các ô cập nhật theo trạng thái mới
+  nhất (trước đây chọn khách hàng chậm có thể xoá giá trị / ngày hết hạn vừa gõ).
+- Kiểm thử: `dotnet test` 625/625; `npx tsc -b`; t147 thêm bước chi trước / nhận cọc — đạt; `ui/erp-147-shot.js` thêm Trả tiền — đạt; hồi quy t025, t104,
+  t099, t020, t055, t067, t090, t107, t122, t130, t134, t138, t140, t141, t009, t024 — đạt; t061 báo 1 lỗi do ngày chạy (đơn vị trống có hạn nộp thuế
+  21/12 trong 10 ngày tới), không liên quan.
+
 ## 2026-12-11 — Claude — Hợp đồng mua / bán (109)
 - 109: `contracts` (loại bán / mua, số, nội dung, đối tượng, ngày ký / hiệu lực / hết hạn, giá trị VND gồm GTGT, số đã xuất HĐ / đã thanh toán trước khi dùng
   phần mềm, trạng thái đang thực hiện / đã thanh lý / huỷ, dự án, điều khoản thanh toán); `vouchers.contract_id`, `orders.contract_id`.

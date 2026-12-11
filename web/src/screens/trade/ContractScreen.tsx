@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, FilePlus2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Banknote, ClipboardList, FilePlus2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -9,6 +9,7 @@ import { drillTo } from '../../lib/drill';
 import { fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { TRADE_TYPES, openTradeVoucher } from './tradeTypes';
+import { voucherDef } from '../voucherTypes';
 
 export type ContractKind = 'sale' | 'purchase';
 type Status = 'active' | 'done' | 'cancelled';
@@ -19,27 +20,30 @@ type ContractRow = {
   id: number; kind: ContractKind; code: string; name: string; partner_id: number; partner_code: string; partner_name: string;
   sign_date: string; start_date: string | null; end_date: string | null; value: number; prior_invoiced: number; prior_paid: number;
   status: Status; job_id: number | null; job_code: string | null; payment_terms: string | null; note: string | null;
-  ordered: number; invoiced: number; paid: number; outstanding: number; remaining_value: number; percent: number | null;
+  ordered: number; invoiced: number; paid: number; outstanding: number; remaining_value: number; percent: number | null; advance: number;
   days_left: number | null; alert: string | null; voucher_count: number; order_count: number;
 };
 type DocRow = {
   key: string; kind: 'order' | 'voucher'; id: number; type: string; no: string; date: string; invoice_no: string | null; status: string;
-  description: string | null; amount: number; paid: number | null; remaining: number | null;
+  description: string | null; amount: number; paid: number | null; remaining: number | null; advance_left: number | null;
 };
 type Detail = {
   contract: ContractRow;
   orders: { id: number; kind: string; order_no: string; order_date: string; status: string; description: string | null; amount: number }[];
   vouchers: { id: number; voucher_type: string; voucher_no: string; voucher_date: string; invoice_no: string | null; status: string; description: string | null;
-    amount: number; paid: number; remaining: number }[];
+    amount: number; paid: number | null; remaining: number | null; is_payment: boolean; advance_left: number | null }[];
 };
 export type ContractOption = { id: number; kind: ContractKind; code: string; name: string; partner_id: number; status: Status; value: number; end_date: string | null };
 
 const ORDER_SCREEN: Record<string, string> = { SO: 'sales/orders', PO: 'purchase/orders' };
+/** Phiếu thu / chi, báo có / báo nợ gắn hợp đồng. */
+const CASH_SCREEN: Record<string, string> = { PT: 'cash/receipts', PC: 'cash/payments', BC: 'cash/bank-credit', BN: 'cash/bank-debit' };
 const ORDER_STATUS: Record<string, string> = { open: 'Đang thực hiện', done: 'Hoàn thành', cancelled: 'Huỷ' };
 
 /** Ô chọn hợp đồng trên chứng từ / đơn hàng: hợp đồng cùng loại, cùng đối tượng, đang thực hiện (giữ hợp đồng đã chọn dù đã thanh lý). */
 export function ContractCombo({ kind, partnerId, value, onChange, disabled }: {
-  kind: ContractKind; partnerId: number | null; value: number | null; onChange: (v: number | null) => void; disabled?: boolean;
+  /** Trống: hợp đồng bán và mua (phiếu thu / chi). */
+  kind?: ContractKind; partnerId: number | null; value: number | null; onChange: (v: number | null) => void; disabled?: boolean;
 }) {
   const [all, setAll] = useState<ContractOption[]>([]);
   useEffect(() => {
@@ -48,7 +52,8 @@ export function ContractCombo({ kind, partnerId, value, onChange, disabled }: {
   }, [kind]);
   const opts = useMemo<ComboOption[]>(() => all
     .filter((c) => c.partner_id === partnerId && (c.status === 'active' || c.id === value))
-    .map((c) => ({ value: String(c.id), code: c.code, label: c.name + (c.status !== 'active' ? ` (${STATUS[c.status].toLowerCase()})` : '') })), [all, partnerId, value]);
+    .map((c) => ({ value: String(c.id), code: c.code,
+      label: (kind ? '' : c.kind === 'sale' ? 'Bán: ' : 'Mua: ') + c.name + (c.status !== 'active' ? ` (${STATUS[c.status].toLowerCase()})` : '') })), [all, partnerId, value, kind]);
   // Đổi đối tượng → bỏ hợp đồng không còn khớp.
   useEffect(() => {
     if (value && all.length > 0 && !all.some((c) => c.id === value && c.partner_id === partnerId)) onChange(null);
@@ -106,7 +111,8 @@ export function ContractScreen({ kind }: { kind: ContractKind }) {
     { key: 'ordered', title: 'Đã đặt hàng', type: 'money', width: 116, total: true },
     { key: 'invoiced', title: sale ? 'Đã xuất HĐ' : 'Đã nhận HĐ', type: 'money', width: 116, total: true },
     { key: 'paid', title: sale ? 'Đã thu' : 'Đã trả', type: 'money', width: 116, total: true },
-    { key: 'outstanding', title: sale ? 'Còn phải thu' : 'Còn phải trả', type: 'money', width: 116, total: true },
+    { key: 'outstanding', title: sale ? 'HĐ còn phải thu' : 'HĐ còn phải trả', type: 'money', width: 120, total: true },
+    { key: 'advance', title: sale ? 'Ứng trước chưa trừ' : 'Trả trước chưa trừ', type: 'money', width: 120, total: true },
     { key: 'remaining_value', title: 'Còn lại chưa thực hiện', type: 'money', width: 130, total: true },
     { key: 'percent', title: '% thực hiện', width: 80, align: 'right', value: (r) => (r.percent == null ? '' : `${r.percent.toLocaleString('vi-VN')}%`) },
     { key: 'end_date', title: 'Hết hạn', type: 'date', width: 88 },
@@ -121,11 +127,12 @@ export function ContractScreen({ kind }: { kind: ContractKind }) {
     if (!detail) return [];
     return [
       ...detail.orders.map((o) => ({ key: `o${o.id}`, kind: 'order' as const, id: o.id, type: o.kind === 'SO' ? 'Đơn đặt hàng' : 'Đơn mua hàng', no: o.order_no,
-        date: o.order_date, invoice_no: null, status: ORDER_STATUS[o.status] ?? o.status, description: o.description, amount: o.amount, paid: null, remaining: null })),
+        date: o.order_date, invoice_no: null, status: ORDER_STATUS[o.status] ?? o.status, description: o.description, amount: o.amount, paid: null, remaining: null,
+        advance_left: null })),
       ...detail.vouchers.map((v) => ({ key: `v${v.id}`, kind: 'voucher' as const, id: v.id,
-        type: (TRADE_TYPES as Record<string, { title: string }>)[v.voucher_type]?.title ?? v.voucher_type, no: v.voucher_no, date: v.voucher_date,
-        invoice_no: v.invoice_no, status: v.status === 'posted' ? 'Đã ghi sổ' : 'Chưa ghi sổ', description: v.description, amount: v.amount,
-        paid: v.paid, remaining: v.remaining })),
+        type: (TRADE_TYPES as Record<string, { title: string }>)[v.voucher_type]?.title ?? voucherDef(v.voucher_type).title, no: v.voucher_no,
+        date: v.voucher_date, invoice_no: v.invoice_no, status: v.status === 'posted' ? 'Đã ghi sổ' : 'Chưa ghi sổ', description: v.description, amount: v.amount,
+        paid: v.paid, remaining: v.remaining, advance_left: v.advance_left })),
     ];
   }, [detail]);
   const docCols = useMemo<Column<DocRow>[]>(() => [
@@ -137,6 +144,7 @@ export function ContractScreen({ kind }: { kind: ContractKind }) {
     { key: 'amount', title: 'Số tiền (gồm thuế)', type: 'money', width: 128 },
     { key: 'paid', title: sale ? 'Đã thu' : 'Đã trả', type: 'money', width: 116, total: true },
     { key: 'remaining', title: 'Còn nợ', type: 'money', width: 116, total: true },
+    { key: 'advance_left', title: sale ? 'Ứng trước chưa trừ' : 'Trả trước chưa trừ', type: 'money', width: 124, total: true },
     { key: 'status', title: 'Trạng thái', width: 110 },
   ], [sale]);
 
@@ -147,7 +155,27 @@ export function ContractScreen({ kind }: { kind: ContractKind }) {
       return;
     }
     const t = detail?.vouchers.find((v) => v.id === r.id)?.voucher_type;
-    if (t) openTradeVoucher(t, r.id);
+    if (!t) return;
+    if (CASH_SCREEN[t]) drillTo(CASH_SCREEN[t], { open: r.id });
+    else openTradeVoucher(t, r.id);
+  }
+
+  /** Thu / trả tiền theo hợp đồng: phiếu thu (bán) / phiếu chi (mua) điền sẵn đối tượng, hợp đồng, TK công nợ và số còn phải thu / trả. */
+  function makePayment() {
+    if (!sel) return;
+    const left = Math.max(0, sel.outstanding - sel.advance);
+    const prefill = {
+      header: {
+        partner_id: sel.partner_id, partner_name: sel.partner_name, partner_address: null, contact_person: null,
+        description: `${sale ? 'Thu tiền' : 'Trả tiền'} theo hợp đồng ${sel.code}`, currency: 'VND', exchange_rate: 1, bank_account_id: null,
+        header_account: '1111', attachments_count: 0, due_date: null, contract_id: sel.id,
+      },
+      lines: [{
+        debit_account: sale ? null : '331', credit_account: sale ? '131' : null, amount: left || null,
+        description: `${sale ? 'Thu tiền' : 'Trả tiền'} theo hợp đồng ${sel.code}`, partner_id: null, job_id: sel.job_id,
+      }],
+    };
+    drillTo(sale ? 'cash/receipts' : 'cash/payments', { prefill });
   }
 
   async function remove() {
@@ -197,6 +225,9 @@ export function ContractScreen({ kind }: { kind: ContractKind }) {
         </button>
         <button className="btn" disabled={!can('voucher.edit') || sel?.status !== 'active'} onClick={makeInvoice}>
           <FilePlus2 size={14} /> {sale ? 'Lập hoá đơn bán' : 'Lập chứng từ mua'}
+        </button>
+        <button className="btn" disabled={!can('voucher.edit') || sel?.status !== 'active'} onClick={makePayment}>
+          <Banknote size={14} /> {sale ? 'Thu tiền' : 'Trả tiền'}
         </button>
         <button className="btn" onClick={() => void load()} title="Tải lại"><RefreshCw size={14} /></button>
       </div>
@@ -279,34 +310,34 @@ function ContractDialog({ kind, row, onClose, onDone }: { kind: ContractKind; ro
       </>}>
       <div className="form-grid">
         <label className="fld"><span>Số hợp đồng</span>
-          <input className="inp" value={f.code} placeholder="Để trống: tự cấp" onChange={(e) => setF({ ...f, code: e.target.value })} /></label>
-        <label className="fld"><span>Ngày ký<i className="req">*</i></span><DateInput value={f.sign_date} onChange={(v) => setF({ ...f, sign_date: v })} /></label>
+          <input className="inp" value={f.code} placeholder="Để trống: tự cấp" onChange={(e) => setF((x) => ({ ...x, code: e.target.value }))} /></label>
+        <label className="fld"><span>Ngày ký<i className="req">*</i></span><DateInput value={f.sign_date} onChange={(v) => setF((x) => ({ ...x, sign_date: v }))} /></label>
         <label className="fld"><span>Trạng thái</span>
-          <select className="inp" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as Status })}>
+          <select className="inp" value={f.status} onChange={(e) => setF((x) => ({ ...x, status: e.target.value as Status }))}>
             {(Object.keys(STATUS) as Status[]).map((s) => <option key={s} value={s}>{STATUS[s]}</option>)}
           </select></label>
         <label className="fld span3"><span>{sale ? 'Khách hàng' : 'Nhà cung cấp'}<i className="req">*</i></span>
           <Combo value={f.partner_id ? String(f.partner_id) : null} options={partnerOpts} disabled={linked} dropdownWidth={460} autoFocus={!row}
-            onChange={(v) => setF({ ...f, partner_id: v ? Number(v) : null })} placeholder="Gõ mã hoặc tên…" /></label>
+            onChange={(v) => setF((x) => ({ ...x, partner_id: v ? Number(v) : null }))} placeholder="Gõ mã hoặc tên…" /></label>
         <label className="fld span3"><span>Nội dung hợp đồng<i className="req">*</i></span>
-          <input className="inp" value={f.name} maxLength={300} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
-        <label className="fld"><span>Giá trị hợp đồng (VND, gồm thuế GTGT)</span><MoneyInput value={f.value} onChange={(v) => setF({ ...f, value: v })} /></label>
-        <label className="fld"><span>Ngày hiệu lực</span><DateInput value={f.start_date} onChange={(v) => setF({ ...f, start_date: v })} /></label>
-        <label className="fld"><span>Ngày hết hạn</span><DateInput value={f.end_date} onChange={(v) => setF({ ...f, end_date: v })} /></label>
+          <input className="inp" value={f.name} maxLength={300} onChange={(e) => setF((x) => ({ ...x, name: e.target.value }))} /></label>
+        <label className="fld"><span>Giá trị hợp đồng (VND, gồm thuế GTGT)</span><MoneyInput value={f.value} onChange={(v) => setF((x) => ({ ...x, value: v }))} /></label>
+        <label className="fld"><span>Ngày hiệu lực</span><DateInput value={f.start_date} onChange={(v) => setF((x) => ({ ...x, start_date: v }))} /></label>
+        <label className="fld"><span>Ngày hết hạn</span><DateInput value={f.end_date} onChange={(v) => setF((x) => ({ ...x, end_date: v }))} /></label>
         <label className="fld span2"><span>Điều khoản thanh toán</span>
           <input className="inp" value={f.payment_terms} maxLength={500} placeholder="vd. Tạm ứng 30%, thanh toán phần còn lại trong 30 ngày sau nghiệm thu"
-            onChange={(e) => setF({ ...f, payment_terms: e.target.value })} /></label>
+            onChange={(e) => setF((x) => ({ ...x, payment_terms: e.target.value }))} /></label>
         <label className="fld"><span>Dự án, vụ việc</span>
-          <Combo value={f.job_id ? String(f.job_id) : null} options={jobOpts} allowClear dropdownWidth={360} onChange={(v) => setF({ ...f, job_id: v ? Number(v) : null })} /></label>
-        <label className="fld span3"><span>Ghi chú</span><input className="inp" value={f.note} maxLength={1000} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
+          <Combo value={f.job_id ? String(f.job_id) : null} options={jobOpts} allowClear dropdownWidth={360} onChange={(v) => setF((x) => ({ ...x, job_id: v ? Number(v) : null }))} /></label>
+        <label className="fld span3"><span>Ghi chú</span><input className="inp" value={f.note} maxLength={1000} onChange={(e) => setF((x) => ({ ...x, note: e.target.value }))} /></label>
       </div>
       <label className="fld-check" style={{ margin: '10px 0 4px' }}>
         <input type="checkbox" checked={showPrior} onChange={(e) => setShowPrior(e.target.checked)} /> Hợp đồng đã thực hiện một phần trước khi dùng phần mềm
       </label>
       {showPrior && (
         <div className="form-grid">
-          <label className="fld"><span>{sale ? 'Đã xuất hoá đơn' : 'Đã nhận hoá đơn'}</span><MoneyInput value={f.prior_invoiced} onChange={(v) => setF({ ...f, prior_invoiced: v })} /></label>
-          <label className="fld"><span>{sale ? 'Đã thu' : 'Đã trả'}</span><MoneyInput value={f.prior_paid} onChange={(v) => setF({ ...f, prior_paid: v })} /></label>
+          <label className="fld"><span>{sale ? 'Đã xuất hoá đơn' : 'Đã nhận hoá đơn'}</span><MoneyInput value={f.prior_invoiced} onChange={(v) => setF((x) => ({ ...x, prior_invoiced: v }))} /></label>
+          <label className="fld"><span>{sale ? 'Đã thu' : 'Đã trả'}</span><MoneyInput value={f.prior_paid} onChange={(v) => setF((x) => ({ ...x, prior_paid: v }))} /></label>
           <span className="muted small span1" style={{ alignSelf: 'end' }}>Số tiền gồm thuế, tính đến ngày bắt đầu dùng phần mềm.</span>
         </div>
       )}
