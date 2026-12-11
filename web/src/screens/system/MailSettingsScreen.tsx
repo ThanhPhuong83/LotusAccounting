@@ -16,7 +16,7 @@ type LogRow = { id: number; kind: string; to_address: string; subject: string; s
 const KIND: Record<string, string> = {
   test: 'Thư thử', 'crm-reminder': 'Nhắc việc CRM', 'debt-reminder': 'Nhắc nợ quá hạn', 'debt-confirm': 'Đối chiếu công nợ', einvoice: 'Hoá đơn điện tử',
   'recurring-error': 'Lỗi chứng từ định kỳ', 'todo-digest': 'Việc cần làm mỗi sáng', 'advance-reminder': 'Nhắc hoàn ứng tạm ứng',
-  'prepay-reminder': 'Nhắc giao hàng khoản trả trước',
+  'prepay-reminder': 'Nhắc giao hàng khoản trả trước', 'invoice-request': 'Đề nghị gửi hoá đơn',
 };
 type DigestResult = { items: number; recipients: number; sent: number; note: string | null };
 

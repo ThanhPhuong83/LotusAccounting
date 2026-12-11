@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FileCheck2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { FileCheck2, FileText, Mail, Plus, RefreshCw, Send, Trash2, X } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -7,6 +7,7 @@ import { del, errorText, get, post } from '../../lib/api';
 import { fmtDate, fmtMoney, isoToday, isoYearStart } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openTradeVoucher } from './tradeTypes';
+import { MailTemplateDialog } from '../reports/MailTemplateDialog';
 
 /** Một nhóm thuế suất của hoá đơn mua khi nhận hoá đơn (rate null = không chịu thuế). */
 type Group = { rate: number | null; base: number; vat: number };
@@ -36,6 +37,8 @@ export function InvoiceReceiptScreen() {
   const [selP, setSelP] = useState<Pending | null>(null);
   const [selR, setSelR] = useState<Receipt | null>(null);
   const [dialog, setDialog] = useState<{ partnerId: number | null; ids: number[] } | null>(null);
+  const [mail, setMail] = useState<Pending | null>(null);
+  const [tpl, setTpl] = useState(false);
   const [loading, setLoading] = useState(false);
   const canPost = can('voucher.post');
 
@@ -101,6 +104,12 @@ export function InvoiceReceiptScreen() {
         </div>
         <button className="btn btn-primary" disabled={!canPost || pending.length === 0}
           onClick={() => setDialog({ partnerId: selP?.partner_id ?? null, ids: selP ? [selP.id] : [] })}><FileCheck2 size={14} /> Nhận hoá đơn</button>
+        {tab === 'pending' && (
+          <>
+            <button className="btn" disabled={!selP || !can('voucher.edit')} onClick={() => selP && setMail(selP)} title="Gửi thư đề nghị nhà cung cấp xuất hoá đơn cho mọi lần nhận hàng chưa có hoá đơn"><Mail size={14} /> Gửi thư đề nghị hoá đơn</button>
+            <button className="btn" onClick={() => setTpl(true)} title="Soạn mẫu thư đề nghị gửi hoá đơn"><FileText size={14} /> Mẫu thư</button>
+          </>
+        )}
         {tab === 'done' && (
           <>
             <button className="btn" disabled={!canPost || !selR} onClick={() => selR && remove(selR)}><Trash2 size={14} /> Xoá lần nhận</button>
@@ -122,6 +131,8 @@ export function InvoiceReceiptScreen() {
           : <DataGrid rows={receipts} columns={rCols} rowKey={(r) => r.id} loading={loading} selectedKey={selR?.id ?? null} onSelect={(r) => setSelR(r ?? null)}
             storageKey="purchase/invoice-receipts" exportName="Nhan hoa don" emptyText="Chưa nhận hoá đơn nào trong kỳ" />}
       </div>
+      {mail && <RequestDialog partnerId={mail.partner_id} partnerName={mail.partner_name ?? ''} onClose={() => setMail(null)} />}
+      {tpl && <MailTemplateDialog kind="invoice-request" partnerId={selP?.partner_id ?? null} onClose={() => setTpl(false)} />}
       {dialog && <ReceiptDialog pending={pending} init={dialog} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setTab('done'); void load(); }} />}
     </div>
   );
@@ -239,6 +250,42 @@ function ReceiptDialog({ pending, init, onClose, onDone }: {
         Thuế suất mặc định theo mặt hàng; tiền hàng từng hoá đơn mua phải bằng số đã ghi (giá trên hoá đơn khác → sửa hoá đơn mua trước, hoặc ghi giảm giá hàng mua sau).
         Sửa thuế khi hoá đơn làm tròn khác. Hạch toán: Nợ 1331 / Có 331 — lên bảng kê mua vào kỳ của ngày nhận.
       </p>
+    </Dialog>
+  );
+}
+
+/** Thư đề nghị nhà cung cấp xuất hoá đơn: xem trước (theo mẫu thư của đơn vị), sửa địa chỉ nhận, gửi. */
+function RequestDialog({ partnerId, partnerName, onClose }: { partnerId: number; partnerName: string; onClose: () => void }) {
+  const [pv, setPv] = useState<{ to: string | null; subject: string; html: string; total: number; count: number } | null>(null);
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    get<NonNullable<typeof pv>>('/invoice-receipts/request', { partnerId }).then((r) => { setPv(r); setTo(r.to ?? ''); }, (e) => setErr(errorText(e)));
+  }, [partnerId]);
+  async function send() {
+    setErr('');
+    setBusy(true);
+    try {
+      const r = await post<{ to: string; count: number }>('/invoice-receipts/request', { partner_id: partnerId, to: to.trim() || null });
+      toast(`Đã gửi thư đề nghị hoá đơn tới ${r.to}.`);
+      onClose();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title={`Thư đề nghị gửi hoá đơn — ${partnerName}`} onClose={onClose} width="min(820px, 96vw)"
+      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{pv ? `${pv.count} lần nhận hàng, tiền hàng ${fmtMoney(pv.total)}` : ''}</span>}
+        <button className="btn" onClick={onClose}>Đóng</button>
+        <button className="btn btn-primary" disabled={busy || !pv || !pv.count} onClick={send}><Send size={14} /> Gửi thư</button></>}>
+      <div className="form-grid">
+        <label className="fld span2"><span>Gửi tới</span><input className="inp" value={to} placeholder="Email nhà cung cấp" onChange={(e) => setTo(e.target.value)} /></label>
+        <div className="fld span2"><span>Tiêu đề</span><b>{pv?.subject ?? '…'}</b></div>
+      </div>
+      {pv && <iframe title="Xem thử thư" className="mail-preview" sandbox="" srcDoc={pv.html} style={{ width: '100%', minHeight: 380, marginTop: 8 }} />}
     </Dialog>
   );
 }

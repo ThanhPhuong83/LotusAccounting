@@ -185,6 +185,23 @@ if step == "run":
     r2 = receipt([(m2, None, 600_000, 0)], no="0000777")
     check(r2["voucher_id"] is None and sql(f"select invoice_no from vouchers where id = {m2}") == "0000777", "không chịu thuế: không chứng từ thuế, ghi số hoá đơn")
     receipt([(m2, None, 600_000, 1)], no="0000778", expect=400)
+
+    # 6) Việc cần làm + thư đề nghị nhà cung cấp gửi hoá đơn (MH1 chờ từ 02/03 — quá 30 ngày).
+    todo = {t["key"]: t for t in call("GET", "/todo")["items"]}
+    check("invoice-pending" in todo and todo["invoice-pending"]["count"] == 1 and todo["invoice-pending"]["amount"] == 1_250_000
+          and todo["invoice-pending"]["route"] == "purchase/invoice-receipts", f"việc cần làm: 1 lần nhận hàng chưa có hoá đơn quá 30 ngày ({todo.get('invoice-pending')})")
+    rq = call("GET", f"/invoice-receipts/request?partnerId={st['ncc']}")
+    check(rq["count"] == 1 and rq["total"] == 1_250_000 and "MH26030001" in rq["html"] and "đề nghị xuất hoá đơn" in rq["subject"],
+          f"thư đề nghị: 1 hoá đơn mua, 1.250.000 (gồm chi phí của người bán) ({rq['subject']})")
+    call("POST", "/invoice-receipts/request", {"partner_id": st["ncc2"], "to": "b@test.local"}, expect=400)   # NCC2 không có hàng chờ
+    call("POST", "/invoice-receipts/request", {"partner_id": st["ncc"], "to": "khong-hop-le"}, expect=400)
+    pv = call("POST", "/mail-templates/invoice-request/preview", {"partner_id": st["ncc"], "subject": "HĐ {{ten_ncc}}", "body": "{{bang_hang}} {{cho_lau_nhat}}", "account": None})
+    check(pv["subject"] == "HĐ Cong ty cung cap A" and pv["invoices"] == 1, "mẫu thư đề nghị hoá đơn: xem thử theo nhà cung cấp")
+    if os.environ.get("SMTP_SINK"):
+        call("PUT", "/mail/settings", {"enabled": True, "host": "127.0.0.1", "port": 2525, "use_tls": False, "username": None, "password_env": None,
+                                       "from_address": "erp@test.local", "from_name": "Thu ERP", "remind_overdue": False})
+        r = call("POST", "/invoice-receipts/request", {"partner_id": st["ncc"], "to": "ncc1@test.local"})
+        check(r["to"] == "ncc1@test.local", "gửi thư đề nghị hoá đơn qua máy nhận thư thử")
     print("XONG")
 elif step == "ui":
     # Cho ui/erp-158-shot.js: MH1 còn chờ (nhận trên web), MH2 đã nhận.
@@ -193,7 +210,7 @@ elif step == "clean":
     cid = st.get("cid")
     if cid:
         print(sql(f"delete from stock_entries where company_id = {cid}; update vouchers set invoice_receipt_id = null where company_id = {cid}; "
-                  f"delete from invoice_receipts where company_id = {cid}; delete from vouchers where company_id = {cid}; delete from items where company_id = {cid}; "
+                  f"delete from invoice_receipts where company_id = {cid}; delete from mail_settings where company_id = {cid}; delete from mail_log where company_id = {cid}; delete from vouchers where company_id = {cid}; delete from items where company_id = {cid}; "
                   f"delete from partners where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from partners"))
     if (not cid or sql(f"select count(*) from companies where id = {cid}") == "0") and os.path.exists(SP):

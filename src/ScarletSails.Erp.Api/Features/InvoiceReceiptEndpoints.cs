@@ -6,6 +6,7 @@ namespace ScarletSails.Erp.Api.Features;
 
 /// <param name="Rate">Thuế suất (%); null = không chịu thuế.</param>
 public sealed record InvoiceReceiptGroupInput(long PurchaseId, decimal? Rate, decimal Base, decimal Vat);
+public sealed record InvoiceRequestInput(int PartnerId, string? To);
 public sealed record InvoiceReceiptInput(int PartnerId, DateTime Date, string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate, string? Description,
     List<InvoiceReceiptGroupInput>? Items);
 
@@ -132,6 +133,29 @@ public static class InvoiceReceiptEndpoints
             return Results.Ok(new { id = rid, voucher_id = vid });
         }).RequirePerm(Perm.VoucherPost);
 
+        // Thư đề nghị nhà cung cấp gửi hoá đơn: xem trước / gửi (mẫu thư loại "invoice-request").
+        g.MapGet("/request", async (HttpContext ctx, Db db, int partnerId) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var m = await BuildRequestAsync(conn, ctx.CompanyId(), partnerId, DateTime.Today);
+            return Results.Ok(new { to = m.To, subject = m.Subject, html = m.Html, total = m.Overdue, count = m.Invoices });
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapPost("/request", async (HttpContext ctx, Db db, InvoiceRequestInput i, CancellationToken ct) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var m = await BuildRequestAsync(conn, companyId, i.PartnerId, DateTime.Today);
+            if (m.Invoices == 0) throw new ErpException("Nhà cung cấp không có hàng đã nhận chưa có hoá đơn.");
+            var to = Clean(i.To) ?? m.To;
+            if (!MailEndpoints.IsEmail(to)) throw new ErpException("Nhà cung cấp chưa có email hợp lệ — ghi email ở danh mục hoặc nhập địa chỉ nhận.");
+            var s = await Mailer.LoadAsync(conn, companyId);
+            Mailer.EnsureReady(s);
+            await Mailer.SendAsync(conn, companyId, s!, MailTemplates.InvoiceKind, to!, m.Subject, m.Html, ct);
+            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "send", "invoice-request", i.PartnerId, $"{to}: {m.Invoices} hoá đơn mua, {m.Overdue:0}");
+            return Results.Ok(new { to, count = m.Invoices });
+        }).RequirePerm(Perm.VoucherEdit);
+
         // Xoá lần nhận: xoá chứng từ NH (kỳ chưa khoá), hoá đơn mua trở lại chờ hoá đơn.
         g.MapDelete("/{id:long}", async (HttpContext ctx, Db db, long id) =>
         {
@@ -155,4 +179,49 @@ public static class InvoiceReceiptEndpoints
     }
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    /// <summary>Số ngày chờ hoá đơn thì nhắc (việc cần làm).</summary>
+    public const int RemindDays = 30;
+
+    /// <summary>
+    /// Thư đề nghị nhà cung cấp xuất hoá đơn: các hoá đơn mua đã ghi sổ chưa nhận hoá đơn của người bán (mọi số ngày chờ), theo mẫu loại "invoice-request"
+    /// (nhiều mức theo số ngày chờ lâu nhất). Overdue = tổng tiền hàng, Invoices = số hoá đơn mua.
+    /// </summary>
+    internal static async Task<DebtReminderService.Message> BuildRequestAsync(System.Data.IDbConnection conn, int companyId, int partnerId, DateTime asOf,
+        MailTemplates.Template? custom = null)
+    {
+        var co = await conn.QuerySingleAsync<(string Name, string? TaxCode, string? Address, string? Phone, string? Email)>(
+            "select name, tax_code, address, phone, email from companies where id = @companyId", new { companyId });
+        var who = await conn.QuerySingleOrDefaultAsync<(string Code, string Name, string? Email)?>(
+            "select code, name, nullif(trim(email), '') from partners where id = @partnerId and company_id = @companyId", new { partnerId, companyId })
+            ?? throw new ErpException("Đối tượng không thuộc đơn vị đang làm việc.", 404);
+        var rows = (await conn.QueryAsync<Pending>(PendingSql + " and v.partner_id = @partnerId order by v.voucher_date, v.voucher_no", new { companyId, partnerId })).ToList();
+        string E(string? x) => Mailer.Esc(x);
+        string Day(DateTime d) => DebtSettlementEndpoints.Day(d);
+        string Vnd(decimal v) => DebtSettlementEndpoints.Vnd(v);
+        int Wait(Pending r) => (asOf.Date - r.VoucherDate.Date).Days;
+        var table = new System.Text.StringBuilder();
+        table.Append("<table cellpadding=\"6\" style=\"border-collapse:collapse;font-size:13px\" border=\"1\"><tr><th>Ngày nhận hàng</th><th>Chứng từ của chúng tôi</th>" +
+                     "<th>Nội dung</th><th>Tiền hàng (chưa thuế)</th><th>Số ngày chờ</th></tr>");
+        foreach (var r in rows)
+            table.Append($"<tr><td>{Day(r.VoucherDate)}</td><td>{E(r.VoucherNo)}</td><td>{E(r.Description)}</td><td align=\"right\">{Vnd(r.Net + r.SellerCosts)}</td>" +
+                         $"<td align=\"right\">{Wait(r)}</td></tr>");
+        var total = rows.Sum(r => r.Net + r.SellerCosts);
+        table.Append($"<tr><td colspan=\"3\"><b>Cộng</b></td><td align=\"right\"><b>{Vnd(total)}</b></td><td></td></tr></table>");
+        var maxDays = rows.Count == 0 ? 0 : rows.Max(Wait);
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var values = new Dictionary<string, string>
+        {
+            ["ten_ncc"] = who.Name, ["ma_ncc"] = who.Code, ["ngay"] = Day(asOf), ["so_khoan"] = rows.Count.ToString(inv), ["tong_tien_hang"] = Vnd(total),
+            ["cho_lau_nhat"] = maxDays.ToString(inv),
+            ["ten_don_vi"] = co.Name, ["ma_so_thue"] = co.TaxCode ?? "", ["dia_chi"] = co.Address ?? "", ["dien_thoai"] = co.Phone ?? "", ["email_don_vi"] = co.Email ?? "",
+            ["bang_hang"] = table.ToString(), ["chu_ky"] = DebtReminderService.Signature(co.Name, co.TaxCode, co.Address, co.Phone, co.Email),
+        };
+        var tpl = custom ?? MailTemplates.Pick(await DebtReminderService.TemplatesAsync(conn, companyId, MailTemplates.InvoiceKind), maxDays, MailTemplates.DefaultInvoice);
+        var htmlKeys = MailTemplates.InvoiceFields.Where(f => f.Html).Select(f => f.Key).ToHashSet();
+        return new(partnerId, who.Email, MailTemplates.RenderSubject(tpl.Subject, values), MailTemplates.RenderBody(tpl.Body, values, htmlKeys), total, rows.Count)
+        {
+            TemplateMinDays = custom is null ? tpl.MinDays : null,
+        };
+    }
 }

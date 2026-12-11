@@ -161,6 +161,24 @@ public static class TodoEndpoints
             }
         });
 
+        await Try("invoice-pending", async () =>
+        {
+            // Hàng về chưa có hoá đơn chờ quá 30 ngày (117): đòi hoá đơn người bán để kịp kê khai thuế đầu vào.
+            var r = await conn.QuerySingleAsync<(int N, int Partners, decimal Net, DateTime? Oldest)>("""
+                select count(*)::int, count(distinct v.partner_id)::int,
+                       coalesce(sum((select coalesce(sum(t.net_vnd), 0) from trade_lines t where t.voucher_id = v.id)
+                                    + (select coalesce(sum(c.amount), 0) from trade_costs c where c.voucher_id = v.id and (c.partner_id is null or c.partner_id = v.partner_id))), 0),
+                       min(v.voucher_date)::timestamp
+                from vouchers v where v.company_id = @companyId and v.voucher_type = 'MH' and v.invoice_later and v.invoice_receipt_id is null
+                  and v.status = 'posted' and v.voucher_date < @limit::date
+                """, new { companyId, limit = today.AddDays(-InvoiceReceiptEndpoints.RemindDays) });
+            if (r.N > 0)
+                items.Add(new("invoice-pending", r.Oldest < today.AddDays(-60) ? "high" : "warn",
+                    $"{r.N} lần nhận hàng chưa có hoá đơn quá {InvoiceReceiptEndpoints.RemindDays} ngày",
+                    $"{r.Partners} nhà cung cấp, tiền hàng {Money(r.Net)} đ — lâu nhất từ {Day(r.Oldest!.Value)}. Gửi thư đề nghị xuất hoá đơn ở Nhận hoá đơn.",
+                    r.N, r.Net, "purchase/invoice-receipts"));
+        });
+
         await Try("ap-due", async () =>
         {
             var aging = await DebtEndpoints.AgingAsync(conn, companyId, "331", today, null);

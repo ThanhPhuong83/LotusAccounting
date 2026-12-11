@@ -71,6 +71,12 @@ public static class MailTemplateEndpoints
             var k = KindOf(kind);
             var t = new MailTemplates.Template(0, (i.Subject ?? "").Trim(), (i.Body ?? "").Trim());
             if (MailTemplates.Validate([t], k.Fields) is string err) throw new ErpException(err.Replace("Mẫu mặc định: ", ""));
+            if (k.Key == MailTemplates.InvoiceKind)
+            {
+                await using var c0 = await db.OpenAsync();
+                var r = await InvoiceReceiptEndpoints.BuildRequestAsync(c0, ctx.CompanyId(), i.PartnerId, (i.Date ?? DateTime.Today).Date, t);
+                return Results.Ok(new { subject = r.Subject, html = r.Html, overdue = r.Overdue, invoices = r.Invoices });
+            }
             var account = DebtReminderService.AccountOf(string.IsNullOrWhiteSpace(i.Account)
                 ? k.Key switch { MailTemplates.OtherKind => "138", MailTemplates.PrepayKind => "331", _ => "131" } : i.Account);
             if (MailTemplates.KindOfAccount(account).Key != k.Key) throw new ErpException($"TK {account} không dùng loại thư này.");

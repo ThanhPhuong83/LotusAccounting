@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Nhắc hàng về chưa có hoá đơn
+- Việc cần làm `invoice-pending`: hoá đơn mua chưa nhận hoá đơn quá 30 ngày (`InvoiceReceiptEndpoints.RemindDays`; mức cao khi quá 60 ngày), tiền hàng gồm chi phí
+  của chính người bán (khớp thư và biểu đồ mua hàng).
+- Mẫu thư loại mới **invoice-request** "Thư đề nghị gửi hoá đơn" (`MailTemplates.InvoiceFields`, mẫu mặc định, nhiều mức theo số ngày chờ lâu nhất; không gắn TK
+  nhắc nợ). `GET/POST /invoice-receipts/request` (xem trước / gửi, nhật ký), xem thử ở hộp mẫu thư.
+- Web màn Nhận hoá đơn: nút **Gửi thư đề nghị hoá đơn** (xem trước, sửa địa chỉ nhận), **Mẫu thư**; nhật ký thư có loại "Đề nghị gửi hoá đơn".
+- Kiểm thử: `dotnet test` 673/673 (`MailTemplatesTests` cập nhật 4 loại thư); t158 thêm bước 6 — đạt (gửi thật qua `smtp_sink.py` cổng 2525 khi đặt `SMTP_SINK=1`);
+  `ui/erp-158b-shot.js` — đạt, đã xem ảnh; hồi quy t061, t063, t160, t022 (cần `smtp_sink.py tests/live/smtp22 2526`).
+
 ## 2026-12-11 — Claude — Biểu đồ mua hàng
 - `GET /reports/purchase-dashboard?from&to` (`PurchaseDashboardEndpoints`): giá trị mua = tiền hàng chưa thuế hoá đơn mua đã ghi sổ − trả lại hàng mua (không
   nháp, không chứng từ chỉ giảm giá), theo tháng (12 tháng đến tháng cuối kỳ), KPI (giá trị, số hoá đơn, số nhà cung cấp), top 10 nhà cung cấp / mặt hàng + phần

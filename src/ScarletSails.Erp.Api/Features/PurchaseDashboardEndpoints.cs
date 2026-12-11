@@ -48,7 +48,8 @@ public static class PurchaseDashboardEndpoints
             var aging = await DebtEndpoints.AgingAsync(conn, companyId, "331", to.Date, null);
             var buckets = Enumerable.Range(0, 6).Select(b => aging.Partners.Sum(p => p.ByBucket[b])).ToArray();
             var pending = await conn.QuerySingleAsync<(int N, decimal Net)>("""
-                select count(*)::int, coalesce(sum((select sum(t.net_vnd) from trade_lines t where t.voucher_id = v.id)), 0)
+                select count(*)::int, coalesce(sum((select coalesce(sum(t.net_vnd), 0) from trade_lines t where t.voucher_id = v.id)
+                    + (select coalesce(sum(c.amount), 0) from trade_costs c where c.voucher_id = v.id and (c.partner_id is null or c.partner_id = v.partner_id))), 0)
                 from vouchers v where v.company_id = @companyId and v.voucher_type = 'MH' and v.invoice_later and v.invoice_receipt_id is null and v.status = 'posted'
                 """, new { companyId });
             const int Top = 10;

@@ -107,18 +107,46 @@ public static partial class MailTemplates
 
     public static readonly Template DefaultPrepay = new(0, DefaultPrepaySubject, DefaultPrepayBody);
 
+    /// <summary>Trường thư đề nghị nhà cung cấp gửi hoá đơn cho hàng đã nhận chưa có hoá đơn (117).</summary>
+    public static readonly Field[] InvoiceFields =
+    [
+        new("ten_ncc", "Tên nhà cung cấp"), new("ma_ncc", "Mã nhà cung cấp"), new("ngay", "Ngày gửi"),
+        new("so_khoan", "Số lần nhận hàng chưa có hoá đơn"), new("tong_tien_hang", "Tổng tiền hàng chưa có hoá đơn"), new("cho_lau_nhat", "Số ngày chờ lâu nhất"),
+        new("ten_don_vi", "Tên đơn vị"), new("ma_so_thue", "Mã số thuế đơn vị"), new("dia_chi", "Địa chỉ đơn vị"), new("dien_thoai", "Điện thoại đơn vị"),
+        new("email_don_vi", "Email đơn vị"),
+        new("bang_hang", "Bảng hàng đã nhận chưa có hoá đơn", true), new("chu_ky", "Khối ký tên đơn vị", true),
+    ];
+
+    public const string DefaultInvoiceSubject = "{{ten_don_vi}}: đề nghị xuất hoá đơn cho hàng hoá, dịch vụ đã giao";
+
+    public const string DefaultInvoiceBody = """
+        Kính gửi {{ten_ncc}},
+
+        {{ten_don_vi}} đã nhận hàng hoá, dịch vụ của Quý công ty nhưng đến ngày {{ngay}} chưa nhận được hoá đơn cho {{so_khoan}} lần giao hàng sau, tổng tiền hàng {{tong_tien_hang}} đồng (chưa thuế):
+
+        {{bang_hang}}
+
+        Đề nghị Quý công ty xuất hoá đơn và gửi cho chúng tôi để kịp kê khai thuế. Nếu đã xuất, xin gửi lại số hoá đơn để chúng tôi đối chiếu.
+
+        {{chu_ky}}
+        """;
+
+    public static readonly Template DefaultInvoice = new(0, DefaultInvoiceSubject, DefaultInvoiceBody);
+
     /// <summary>Một loại thư nhắc: mã lưu ở mail_templates.kind, tên, trường dùng được, mẫu mặc định của phần mềm.</summary>
     public sealed record Kind(string Key, string Title, Field[] Fields, Template Default);
 
     public const string DebtKind = "debt-reminder";
     public const string OtherKind = "other-reminder";
     public const string PrepayKind = "prepay-reminder";
+    public const string InvoiceKind = "invoice-request";
 
     public static readonly Kind[] Kinds =
     [
         new(DebtKind, "Thư nhắc nợ khách hàng (TK 131)", DebtFields, DefaultDebt),
         new(OtherKind, "Thư nhắc phải thu nội bộ / phải thu khác (TK 136, 138)", OtherFields, DefaultOther),
         new(PrepayKind, "Thư nhắc giao hàng / hoá đơn cho khoản trả trước (TK 331)", PrepayFields, DefaultPrepay),
+        new(InvoiceKind, "Thư đề nghị gửi hoá đơn (hàng về chưa có hoá đơn)", InvoiceFields, DefaultInvoice),
     ];
 
     /// <summary>Loại thư theo mã; mã lạ → null.</summary>

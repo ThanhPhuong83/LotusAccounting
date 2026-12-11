@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Nhắc hàng chưa có hoá đơn
+- Việc cần làm nhắc **hàng đã nhận quá 30 ngày chưa có hoá đơn**.
+- Màn Nhận hoá đơn có **Gửi thư đề nghị hoá đơn** cho nhà cung cấp (liệt kê các lần giao hàng chưa có hoá đơn) và mẫu thư sửa được như các thư nhắc khác.
+
 ## 2026-12-11 — Biểu đồ mua hàng
 - **Mua hàng › Báo cáo › Biểu đồ mua hàng**: giá trị mua trong kỳ, phải trả, quá hạn, hàng chờ hoá đơn; giá trị mua 12 tháng; nhà cung cấp và mặt hàng mua nhiều
   nhất; công nợ phải trả theo tuổi nợ. Mỗi biểu đồ xem được dạng bảng.
