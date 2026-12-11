@@ -29,16 +29,17 @@ export function askNote(reject: boolean): string | null {
 }
 
 /**
- * Thanh phê duyệt trên form chứng từ: chứng từ thuộc quy trình duyệt → trạng thái từng cấp, Gửi duyệt / Duyệt / Từ chối / Thu hồi.
+ * Thanh phê duyệt trên form chứng từ / đơn hàng: thuộc quy trình duyệt → trạng thái từng cấp, Gửi duyệt / Duyệt / Từ chối / Thu hồi.
  * Không thuộc quy trình nào và chưa từng gửi duyệt → không hiện gì.
  */
-export function ApprovalPanel(props: { voucherId: number | null; onChanged?: () => void }) {
+export function ApprovalPanel(props: { voucherId?: number | null; orderId?: number | null; onChanged?: () => void }) {
   const [d, setD] = useState<ApprovalDoc | null>(null);
   const [busy, setBusy] = useState(false);
+  const { voucherId = null, orderId = null } = props;
   const load = useCallback(() => {
-    if (props.voucherId === null) return setD(null);
-    get<ApprovalDoc>('/approvals/doc', { voucherId: props.voucherId }).then(setD, () => setD(null));
-  }, [props.voucherId]);
+    if (voucherId === null && orderId === null) return setD(null);
+    get<ApprovalDoc>('/approvals/doc', voucherId !== null ? { voucherId } : { orderId }).then(setD, () => setD(null));
+  }, [voucherId, orderId]);
   useEffect(load, [load]);
 
   if (!d || (!d.rule && !d.request)) return null;
@@ -59,7 +60,8 @@ export function ApprovalPanel(props: { voucherId: number | null; onChanged?: () 
       setBusy(false);
     }
   }
-  const submit = () => run('/approvals/submit', { voucher_id: d.doc.id, note: null }, 'Đã gửi duyệt.');
+  const isOrder = d.doc.kind === 'order';
+  const submit = () => run('/approvals/submit', isOrder ? { order_id: d.doc.id, note: null } : { voucher_id: d.doc.id, note: null }, 'Đã gửi duyệt.');
   const decide = (approve: boolean) => {
     const note = askNote(!approve);
     if (note === null) return;
@@ -72,7 +74,7 @@ export function ApprovalPanel(props: { voucherId: number | null; onChanged?: () 
   let head: React.ReactNode;
   let cls = 'apv-info';
   if (d.approved) {
-    head = <><CheckCircle2 size={15} /> Đã duyệt đủ {r!.levels} cấp — ghi sổ được</>;
+    head = <><CheckCircle2 size={15} /> Đã duyệt đủ {r!.levels} cấp — {isOrder ? (d.doc.type === 'QT' ? 'lập đơn đặt hàng được' : 'lập hoá đơn được') : 'ghi sổ được'}</>;
     cls = 'apv-ok';
   } else if (r?.status === 'pending') {
     head = <><Clock size={15} /> Đang chờ duyệt cấp {r.current_level}/{r.levels}</>;
@@ -82,10 +84,10 @@ export function ApprovalPanel(props: { voucherId: number | null; onChanged?: () 
     head = <><XCircle size={15} /> Bị từ chối{why?.note ? `: ${why.note}` : ''} — sửa rồi gửi duyệt lại</>;
     cls = 'apv-bad';
   } else if (r?.status === 'approved') {
-    head = <><Clock size={15} /> Đã duyệt {fmtMoney(r.amount)} nhưng chứng từ đã sửa tăng tiền — gửi duyệt lại</>;
+    head = <><Clock size={15} /> Đã duyệt {fmtMoney(r.amount)} nhưng {isOrder ? 'đơn' : 'chứng từ'} đã sửa tăng tiền — gửi duyệt lại</>;
     cls = 'apv-wait';
   } else {
-    head = <><Clock size={15} /> Cần duyệt trước khi ghi sổ</>;
+    head = <><Clock size={15} /> Cần duyệt trước khi {isOrder ? (d.doc.type === 'QT' ? 'lập đơn đặt hàng' : 'lập hoá đơn') : 'ghi sổ'}</>;
   }
 
   return (

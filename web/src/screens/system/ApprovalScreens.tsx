@@ -14,7 +14,8 @@ import { SCREEN_OF } from '../VoucherScreen';
 // ================================================================ Phê duyệt chứng từ (danh sách lần gửi duyệt)
 
 type Row = {
-  id: number; voucher_id: number | null; cash_request_id: number | null; doc_kind: 'voucher' | 'cash_request'; doc_type: string; doc_no: string | null;
+  id: number; voucher_id: number | null; cash_request_id: number | null; order_id: number | null; doc_kind: 'voucher' | 'cash_request' | 'order';
+  doc_type: string; doc_no: string | null;
   amount: number; current_amount: number | null; rule_name: string; levels: number; current_level: number;
   status: 'pending' | 'approved' | 'rejected' | 'recalled'; submitted_at: string; decided_at: string | null; submit_note: string | null;
   submitted_by_name: string | null; doc_date: string | null; partner_name: string | null; description: string | null;
@@ -28,12 +29,18 @@ const STATUS: Record<Row['status'], string> = { pending: 'Chờ duyệt', approv
 /** Tên loại chứng từ / đề nghị. */
 export function docTypeTitle(kind: string, type: string) {
   if (kind === 'cash_request') return type === 'payment' ? 'Đề nghị chi' : 'Đề nghị thu';
+  if (kind === 'order') return ORDER_TYPES.find((t) => t.code === type)?.title ?? type;
   return (TRADE_TYPES as Record<string, { title: string }>)[type]?.title ?? voucherDef(type).title;
 }
 
 /** Mở chứng từ / đề nghị ở đúng màn. */
-export function openApprovalDoc(r: { doc_kind: string; doc_type: string; voucher_id: number | null }) {
+export function openApprovalDoc(r: { doc_kind: string; doc_type: string; voucher_id: number | null; order_id?: number | null }) {
   if (r.doc_kind === 'cash_request') return void (window.location.hash = '#/cash/requests');
+  if (r.doc_kind === 'order') {
+    const screen = ORDER_TYPES.find((t) => t.code === r.doc_type)?.screen;
+    if (screen && r.order_id) drillTo(screen, { open: r.order_id });
+    return;
+  }
   if (!r.voucher_id) return;
   if (openTradeVoucher(r.doc_type, r.voucher_id)) return;
   const screen = (SCREEN_OF as Record<string, string>)[r.doc_type];
@@ -173,7 +180,7 @@ export function ApprovalScreen() {
 /** Một cấp duyệt: các người dùng (một người duyệt là xong cấp) và / hoặc một vai trò. */
 type Step = { name: string; user_ids: number[]; role_id: number | null; approver?: string | null };
 type Rule = {
-  id: number; name: string; doc_kind: 'voucher' | 'cash_request'; doc_types: string[]; min_amount: number; is_active: boolean; note: string | null;
+  id: number; name: string; doc_kind: 'voucher' | 'cash_request' | 'order'; doc_types: string[]; min_amount: number; is_active: boolean; note: string | null;
   auto_post: boolean; pending: number; steps: (Step & { level: number })[];
 };
 type Pick = { id: number; name: string };
@@ -184,6 +191,12 @@ const DOC_TYPES: { code: string; title: string }[] = [
   ...Object.entries(TRADE_TYPES).map(([code, t]) => ({ code, title: (t as { title: string }).title })),
 ];
 const REQ_TYPES = [{ code: 'payment', title: 'Đề nghị chi' }, { code: 'receipt', title: 'Đề nghị thu' }];
+/** Đơn hàng duyệt được (106) + màn mở đơn. */
+const ORDER_TYPES = [
+  { code: 'SO', title: 'Đơn đặt hàng', screen: 'sales/orders' }, { code: 'QT', title: 'Báo giá', screen: 'sales/quotes' },
+  { code: 'PO', title: 'Đơn mua hàng', screen: 'purchase/orders' },
+];
+const KIND_TITLE: Record<Rule['doc_kind'], string> = { voucher: 'Chứng từ', cash_request: 'Đề nghị thu, chi', order: 'Đơn hàng, báo giá' };
 
 export function ApprovalRuleScreen() {
   const [rows, setRows] = useState<Rule[]>([]);
@@ -208,10 +221,10 @@ export function ApprovalRuleScreen() {
 
   const columns = useMemo<Column<Rule>[]>(() => [
     { key: 'name', title: 'Tên quy trình', width: 220 },
-    { key: 'doc_kind', title: 'Áp dụng cho', width: 110, value: (r) => (r.doc_kind === 'voucher' ? 'Chứng từ' : 'Đề nghị thu, chi') },
+    { key: 'doc_kind', title: 'Áp dụng cho', width: 120, value: (r) => KIND_TITLE[r.doc_kind] ?? r.doc_kind },
     {
       key: 'doc_types', title: 'Loại', width: 230,
-      value: (r) => r.doc_types.map((t) => (r.doc_kind === 'voucher' ? t : REQ_TYPES.find((x) => x.code === t)?.title ?? t)).join(', '),
+      value: (r) => r.doc_types.map((t) => (r.doc_kind === 'voucher' ? t : [...REQ_TYPES, ...ORDER_TYPES].find((x) => x.code === t)?.title ?? t)).join(', '),
     },
     { key: 'min_amount', title: 'Số tiền từ', type: 'money', width: 120 },
     { key: 'steps', title: 'Các cấp duyệt', width: 380, value: (r) => r.steps.map((s) => `${s.level}. ${s.name} (${s.approver ?? ''})`).join(' → ') },
@@ -253,13 +266,13 @@ function RuleForm({ init, onClose, onSaved }: { init: Rule | null; onClose: () =
     get<{ id: number; full_name: string; username: string; is_active: boolean }[]>('/users').then((u) => setUsers(u.filter((x) => x.is_active).map((x) => ({ id: x.id, name: `${x.full_name} (${x.username})` }))), () => {});
     get<{ id: number; name: string }[]>('/roles').then((r) => setRoles(r.map((x) => ({ id: x.id, name: x.name }))), () => {});
   }, []);
-  const types = f.doc_kind === 'voucher' ? DOC_TYPES : REQ_TYPES;
+  const types = f.doc_kind === 'voucher' ? DOC_TYPES : f.doc_kind === 'order' ? ORDER_TYPES : REQ_TYPES;
   const userOpts = useMemo(() => users.map((u) => ({ value: String(u.id), label: u.name })), [users]);
   const roleOpts = useMemo(() => roles.map((r) => ({ value: String(r.id), label: r.name })), [roles]);
   const userName = (id: number) => users.find((u) => u.id === id)?.name ?? `#${id}`;
 
   function setKind(k: Rule['doc_kind']) {
-    setF({ ...f, doc_kind: k, doc_types: k === 'voucher' ? ['PC', 'BN'] : ['payment'] });
+    setF({ ...f, doc_kind: k, doc_types: k === 'voucher' ? ['PC', 'BN'] : k === 'order' ? ['SO'] : ['payment'] });
   }
   function toggle(code: string) {
     setF({ ...f, doc_types: f.doc_types.includes(code) ? f.doc_types.filter((x) => x !== code) : [...f.doc_types, code] });
@@ -283,7 +296,7 @@ function RuleForm({ init, onClose, onSaved }: { init: Rule | null; onClose: () =
         <label className="fld span2"><span>Tên quy trình</span><input className="inp" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus /></label>
         <label className="fld"><span>Áp dụng cho</span>
           <select className="inp" value={f.doc_kind} onChange={(e) => setKind(e.target.value as Rule['doc_kind'])}>
-            <option value="voucher">Chứng từ</option><option value="cash_request">Đề nghị thu, chi</option>
+            <option value="voucher">Chứng từ</option><option value="cash_request">Đề nghị thu, chi</option><option value="order">Đơn hàng, báo giá</option>
           </select>
         </label>
         <label className="fld"><span>Số tiền từ (VND)</span><MoneyInput value={f.min_amount} onChange={(v) => setF({ ...f, min_amount: v })} /></label>
@@ -295,7 +308,7 @@ function RuleForm({ init, onClose, onSaved }: { init: Rule | null; onClose: () =
         )}
       </div>
       <div className="fld" style={{ marginTop: 8 }}>
-        <span>Loại {f.doc_kind === 'voucher' ? 'chứng từ' : 'đề nghị'} cần duyệt</span>
+        <span>Loại {f.doc_kind === 'voucher' ? 'chứng từ' : f.doc_kind === 'order' ? 'đơn' : 'đề nghị'} cần duyệt</span>
         <div className="apv-types">
           {types.map((t) => (
             <label key={t.code}><input type="checkbox" checked={f.doc_types.includes(t.code)} onChange={() => toggle(t.code)} /> {t.title}</label>

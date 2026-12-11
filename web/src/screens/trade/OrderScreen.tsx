@@ -13,6 +13,7 @@ import { applyPromotions } from './promotions';
 import type { TradePrefill } from './TradeEditor';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
 import { AttachmentPanel, AttachmentsDialog, FileCountCell, finishPending } from '../../components/Attachments';
+import { ApprovalPanel, type ApprovalDoc } from '../../components/ApprovalPanel';
 
 type Kind = 'SO' | 'PO' | 'QT';
 type Status = 'draft' | 'open' | 'done' | 'cancelled';
@@ -61,8 +62,9 @@ export function OrderScreen({ kind }: { kind: Kind }) {
   const [loading, setLoading] = useState(false);
   const [sel, setSel] = useState<Row | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [drill] = useState(() => takeDrill<{ prefill?: OrderPrefill }>(SCREEN[kind]));
-  const [editor, setEditor] = useState<{ id: number | null; prefill?: OrderPrefill } | null>(drill?.prefill ? { id: null, prefill: drill.prefill } : null);
+  const [drill] = useState(() => takeDrill<{ prefill?: OrderPrefill; open?: number }>(SCREEN[kind]));
+  const [editor, setEditor] = useState<{ id: number | null; prefill?: OrderPrefill } | null>(
+    drill?.open ? { id: drill.open } : drill?.prefill ? { id: null, prefill: drill.prefill } : null);
   const canEdit = can('voucher.edit');
   const [filesOf, setFilesOf] = useState<Row | null>(null);
 
@@ -115,8 +117,17 @@ export function OrderScreen({ kind }: { kind: Kind }) {
   }
 
   /** Lập hoá đơn bán/mua cho phần còn lại của đơn. */
+  /** Đơn / báo giá thuộc quy trình phê duyệt mà chưa duyệt xong → báo, không lập tiếp (máy chủ cũng chặn). */
+  async function approvedOrWarn(r: Row) {
+    const a = await get<ApprovalDoc>('/approvals/doc', { orderId: r.id });
+    if (!a.rule || a.approved) return true;
+    toast(`${quote ? 'Báo giá' : 'Đơn'} ${r.order_no} cần được duyệt theo quy trình "${a.rule.name}" trước — mở ${quote ? 'báo giá' : 'đơn'}, bấm Gửi duyệt.`, 'error');
+    return false;
+  }
+
   async function makeInvoice(r: Row) {
     try {
+      if (!(await approvedOrWarn(r))) return;
       const d = await get<Detail>(`/orders/${r.id}`);
       const remaining = d.lines.filter((l) => (l.quantity ?? 0) - (l.invoiced_qty ?? 0) > 0);
       if (remaining.length === 0) return toast('Đơn đã lập hoá đơn đủ số lượng.', 'error');
@@ -145,6 +156,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
   async function makeOrder(r: Row) {
     if (r.converted_order_no) return toast(`Báo giá đã lập đơn ${r.converted_order_no}.`, 'error');
     try {
+      if (!(await approvedOrWarn(r))) return;
       const d = await get<Detail>(`/orders/${r.id}`);
       const prefill: OrderPrefill = {
         partner_id: d.header.partner_id, description: d.header.description || `Theo báo giá ${d.header.order_no}`,
@@ -595,6 +607,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
           </tfoot>
         </table>
       </div>
+      <ApprovalPanel orderId={id} />
       <AttachmentPanel voucherId={id} owner="order" pending={pending} onPending={setPending} />
     </Dialog>
   );

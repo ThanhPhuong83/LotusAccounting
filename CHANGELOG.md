@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Phê duyệt đơn hàng, báo giá
+- **Quy trình phê duyệt** áp được cho Đơn đặt hàng, Báo giá, Đơn mua hàng (theo số tiền). Đơn / báo giá thuộc quy trình phải được duyệt mới lập được
+  hoá đơn / đơn đặt hàng; sửa tăng tiền sau khi duyệt phải duyệt lại. Gửi duyệt, duyệt, thu hồi ngay trên form đơn.
+
 ## 2026-12-11 — Mã thống kê trên đơn hàng, báo giá
 - Báo giá, đơn đặt hàng, đơn mua hàng có cột Mã thống kê từng dòng; lập đơn từ báo giá, lập hoá đơn từ đơn tự mang mã sang.
 

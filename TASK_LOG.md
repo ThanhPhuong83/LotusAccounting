@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Đơn hàng / báo giá theo quy trình phê duyệt (106)
+- 106: `approval_rules.doc_kind` thêm `order` (loại SO / PO / QT); `approval_requests.order_id` (xoá đơn xoá luôn lần gửi duyệt; ràng buộc đúng một đối tượng);
+  hàm `approval_order_ok(order)` (không thuộc quy trình hoặc đã duyệt với số tiền ≥ tổng tiền VND hiện tại); trigger trên `vouchers.order_id` (khi gắn đơn mới —
+  sửa hoá đơn cũ không bị chặn) chặn lập hoá đơn từ đơn chưa duyệt (ER001 → 400).
+- `ApprovalEndpoints`: `/approvals/doc?orderId=`, gửi duyệt `order_id`, danh sách có đơn (ngày, khách, diễn giải, số tiền hiện tại, trạng thái đơn); đơn
+  gửi duyệt được khi nháp / đang thực hiện; duyệt kiểm sửa tăng tiền như chứng từ; quy trình đơn không có tự ghi sổ. Lập đơn từ báo giá chưa duyệt → 400.
+- Web: quy trình chọn "Đơn hàng, báo giá" (Đơn đặt hàng / Báo giá / Đơn mua hàng); form đơn / báo giá có thanh phê duyệt; Lập hoá đơn / Lập đơn đặt hàng
+  từ đơn chưa duyệt → báo ngay; màn Phê duyệt chứng từ mở đúng form đơn (drill `open`).
+- Kiểm thử: `dotnet test` 602/602; `npx tsc -b`; live `tests/live/t141.py` mới — đạt; `ui/erp-141-shot.js` — đạt; hồi quy t134, t138, t025, t104,
+  t140, t126, t009, t099, t024, t030.
+
 ## 2026-12-11 — Claude — Mã thống kê trên đơn đặt hàng / báo giá / đơn mua (105)
 - 105: `order_lines.stat_code_id`. `OrderLineInput.StatCodeId`; lưu đơn kiểm mã thuộc đơn vị, ghi mã từng dòng; đơn đã lập hoá đơn (dòng khoá) vẫn đổi
   được mã; chi tiết đơn trả `stat_code_id` / `stat_code_code`.

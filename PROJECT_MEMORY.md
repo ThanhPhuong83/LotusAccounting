@@ -18,6 +18,8 @@
 - Đề nghị thu / chi: có quy trình khớp → đi qua `ApprovalEndpoints.SubmitAsync / DecideAsync / RecallAsync` (đồng bộ `cash_requests.status`); không → một cấp như cũ.
 - (104) Ai được duyệt cấp nào: luôn hỏi hàm SQL `approval_actor_for(request, level, user, ngày)` (người / nhiều người / vai trò của cấp + uỷ quyền còn hiệu
   lực) — không tự join `user_id` / `role_id`. Tên người duyệt hiển thị: `approval_approver_names`. Tự ghi sổ chạy SAU commit việc duyệt.
+- (106) Đối tượng duyệt: voucher / cash_request / order — cột `approval_requests` theo `Col(kind)`; đơn chặn ở trigger `vouchers.order_id` (lập hoá đơn) và
+  `SaveOrderInTx` (lập đơn từ báo giá) qua `approval_order_ok`. Thêm đối tượng mới: sửa ràng buộc `approval_requests_doc_check`, `LoadDocAsync`, danh sách.
 
 ## Hợp nhất — lãi chưa thực hiện với công ty liên kết (11/12/2026, người dùng chốt)
 - Chiều nhóm bán cho công ty liên kết: loại phần sở hữu × lãi TRƯỚC thuế + tài sản thuế hoãn lại theo thuế suất đơn vị bán (262 / B02 52).

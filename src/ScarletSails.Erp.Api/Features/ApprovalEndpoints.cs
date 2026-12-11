@@ -11,6 +11,7 @@ namespace ScarletSails.Erp.Api.Features;
 /// Bộ phê duyệt nhiều cấp dùng chung (101): quy trình duyệt theo loại chứng từ / đề nghị thu chi + ngưỡng số tiền, mỗi cấp là một người dùng
 /// hoặc một vai trò; gửi duyệt → duyệt lần lượt từng cấp → xong. Chứng từ khớp quy trình không ghi sổ được khi chưa duyệt (trigger CSDL).
 /// Đề nghị thu / chi khớp quy trình: trạng thái đề nghị đi theo lần duyệt (chờ duyệt → đã duyệt / từ chối).
+/// Đơn đặt hàng / đơn mua / báo giá (106): chưa duyệt thì không lập hoá đơn từ đơn (trigger CSDL), báo giá chưa duyệt không lập đơn đặt hàng.
 /// </summary>
 public static class ApprovalEndpoints
 {
@@ -18,7 +19,7 @@ public static class ApprovalEndpoints
     public sealed record StepInput(string Name, int? UserId, int? RoleId, List<int>? UserIds = null);
     public sealed record RuleInput(int? Id, string Name, string DocKind, List<string> DocTypes, decimal MinAmount, bool IsActive, string? Note, List<StepInput> Steps,
         bool AutoPost = false);
-    public sealed record SubmitInput(long? VoucherId, int? CashRequestId, string? Note);
+    public sealed record SubmitInput(long? VoucherId, int? CashRequestId, string? Note, int? OrderId = null);
     public sealed record DecisionInput(string? Note);
     public sealed record BatchInput(List<long> Ids, bool Approve, string? Note);
     public sealed record DelegationInput(int? UserId, int DelegateId, DateTime FromDate, DateTime ToDate, string? Note);
@@ -28,7 +29,13 @@ public static class ApprovalEndpoints
 
     internal sealed record Doc(string Kind, long Id, string Type, string No, decimal Amount, string Status);
     private sealed record Req(long Id, long? VoucherId, int? CashRequestId, string DocType, string? DocNo, decimal Amount, int Levels, int CurrentLevel,
-        string Status, int? SubmittedBy, string RuleName, bool AutoPost = false);
+        string Status, int? SubmittedBy, string RuleName, bool AutoPost = false, int? OrderId = null);
+
+    /// <summary>Loại đơn hàng duyệt được: đơn đặt hàng, đơn mua hàng, báo giá.</summary>
+    private static readonly string[] OrderTypes = ["SO", "PO", "QT"];
+
+    /// <summary>Cột của approval_requests trỏ tới đối tượng duyệt.</summary>
+    private static string Col(string kind) => kind switch { "voucher" => "voucher_id", "order" => "order_id", _ => "cash_request_id" };
     private sealed record Step(int Level, string Name);
 
     public static void Map(RouteGroupBuilder api)
@@ -64,11 +71,12 @@ public static class ApprovalEndpoints
             var companyId = ctx.CompanyId();
             var name = (i.Name ?? "").Trim();
             if (name.Length is 0 or > 150) throw new ErpException("Nhập tên quy trình (tối đa 150 ký tự).");
-            if (i.DocKind is not ("voucher" or "cash_request")) throw new ErpException("Đối tượng duyệt không hợp lệ.");
+            if (i.DocKind is not ("voucher" or "cash_request" or "order")) throw new ErpException("Đối tượng duyệt không hợp lệ.");
             var types = (i.DocTypes ?? []).Select(t => t.Trim()).Where(t => t.Length > 0).Distinct().ToArray();
             if (types.Length == 0) throw new ErpException("Chọn ít nhất một loại chứng từ / đề nghị.");
             if (i.DocKind == "cash_request" && types.Any(t => t is not ("receipt" or "payment"))) throw new ErpException("Đề nghị chỉ có loại thu (receipt) / chi (payment).");
             if (i.DocKind == "voucher" && types.Any(t => !VoucherTypeOk(t))) throw new ErpException("Có loại chứng từ không hợp lệ.");
+            if (i.DocKind == "order" && types.Any(t => !OrderTypes.Contains(t))) throw new ErpException("Đơn hàng chỉ có loại SO (đơn đặt hàng), PO (đơn mua), QT (báo giá).");
             if (i.MinAmount < 0 || decimal.Round(i.MinAmount, 0) != i.MinAmount) throw new ErpException("Số tiền từ phải ≥ 0, không có số lẻ.");
             var steps = i.Steps ?? [];
             if (steps.Count is 0 or > 9) throw new ErpException("Quy trình có từ 1 đến 9 cấp duyệt.");
@@ -91,7 +99,7 @@ public static class ApprovalEndpoints
             if (roleIds.Length > 0 && await conn.ExecuteScalarAsync<int>("select count(*) from roles where id = any(@roleIds)", new { roleIds }, tx) != roleIds.Length)
                 throw new ErpException("Có vai trò không tồn tại.");
             int id;
-            var args = new { companyId, name, kind = i.DocKind, types, min = i.MinAmount, i.IsActive, note = Cut(i.Note, 1000), i.Id, i.AutoPost };
+            var args = new { companyId, name, kind = i.DocKind, types, min = i.MinAmount, i.IsActive, note = Cut(i.Note, 1000), i.Id, AutoPost = i.AutoPost && i.DocKind == "voucher" };
             if (i.Id is int existing)
             {
                 var n = await conn.ExecuteAsync("""
@@ -139,14 +147,15 @@ public static class ApprovalEndpoints
             var userId = ctx.UserId();
             await using var conn = await db.OpenAsync();
             var rows = await conn.QueryAsync($"""
-                select a.id, a.voucher_id, a.cash_request_id, case when a.voucher_id is not null then 'voucher' else 'cash_request' end as doc_kind,
+                select a.id, a.voucher_id, a.cash_request_id, a.order_id,
+                       case when a.voucher_id is not null then 'voucher' when a.order_id is not null then 'order' else 'cash_request' end as doc_kind,
                        a.doc_type, a.doc_no, a.amount, a.rule_name, a.levels, a.current_level, a.status, a.submitted_at, a.decided_at, a.submit_note,
                        su.full_name as submitted_by_name,
-                       coalesce(v.voucher_date, cr.request_date)::timestamp as doc_date,
-                       coalesce(v.partner_name, p.name) as partner_name,
-                       coalesce(v.description, cr.reason) as description,
-                       coalesce(v.total_amount_vnd, cr.amount) as current_amount,
-                       v.status as voucher_status, cr.status as request_status,
+                       coalesce(v.voucher_date, cr.request_date, o.order_date)::timestamp as doc_date,
+                       coalesce(v.partner_name, p.name, op.name) as partner_name,
+                       coalesce(v.description, cr.reason, o.description) as description,
+                       coalesce(v.total_amount_vnd, cr.amount, round(o.total_amount * o.exchange_rate)) as current_amount,
+                       v.status as voucher_status, coalesce(cr.status, o.status) as request_status,
                        s.name as step_name, approval_approver_names(s.user_id, s.user_ids, s.role_id) as approver, a.auto_post,
                        (a.status = 'pending' and a.submitted_by is distinct from @userId
                             and approval_actor_for(a.id, a.current_level, @userId, current_date) is not null) as can_act,
@@ -157,6 +166,7 @@ public static class ApprovalEndpoints
                 left join users su on su.id = a.submitted_by
                 left join vouchers v on v.id = a.voucher_id
                 left join cash_requests cr on cr.id = a.cash_request_id left join partners p on p.id = cr.partner_id
+                left join orders o on o.id = a.order_id left join partners op on op.id = o.partner_id
                 where a.company_id = @companyId
                   and (@status::text is null or a.status = @status)
                   {scope switch
@@ -172,12 +182,12 @@ public static class ApprovalEndpoints
         }).RequirePerm(Perm.VoucherView);
 
         // Trạng thái duyệt của một chứng từ / đề nghị (thanh phê duyệt trên form).
-        g.MapGet("/approvals/doc", async (HttpContext ctx, Db db, long? voucherId, int? cashRequestId) =>
+        g.MapGet("/approvals/doc", async (HttpContext ctx, Db db, long? voucherId, int? cashRequestId, int? orderId) =>
         {
             var companyId = ctx.CompanyId();
             var userId = ctx.UserId();
             await using var conn = await db.OpenAsync();
-            var d = await LoadDocAsync(conn, null, companyId, voucherId, cashRequestId);
+            var d = await LoadDocAsync(conn, null, companyId, voucherId, cashRequestId, orderId: orderId);
             var ruleId = await RuleForAsync(conn, null, companyId, d);
             var rule = ruleId is int rid ? await conn.QuerySingleAsync<(string Name, decimal Min, bool AutoPost)>(
                 "select name as \"Name\", min_amount as \"Min\", auto_post as \"AutoPost\" from approval_rules where id = @rid", new { rid }) : default;
@@ -231,7 +241,7 @@ public static class ApprovalEndpoints
             await using (var conn = await db.OpenAsync())
             {
                 await using var tx = await conn.BeginTransactionAsync();
-                var d = await LoadDocAsync(conn, tx, companyId, i.VoucherId, i.CashRequestId, forUpdate: true);
+                var d = await LoadDocAsync(conn, tx, companyId, i.VoucherId, i.CashRequestId, forUpdate: true, orderId: i.OrderId);
                 reqId = await SubmitAsync(conn, tx, companyId, ctx.UserId(), d, i.Note);
                 await tx.CommitAsync();
             }
@@ -379,12 +389,23 @@ public static class ApprovalEndpoints
 
     private static List<int> StepUsers(StepInput s) => (s.UserIds ?? []).Concat(s.UserId is int u ? [u] : []).Distinct().ToList();
 
-    private static bool SubmittableStatus(Doc d) => d.Kind == "voucher" ? d.Status == "draft" : d.Status is "draft" or "rejected";
-
-    internal static async Task<Doc> LoadDocAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, long? voucherId, int? cashRequestId, bool forUpdate = false)
+    private static bool SubmittableStatus(Doc d) => d.Kind switch
     {
-        if ((voucherId is null) == (cashRequestId is null)) throw new ErpException("Chọn một chứng từ hoặc một đề nghị.");
+        "voucher" => d.Status == "draft",
+        "order" => d.Status is "draft" or "open",
+        _ => d.Status is "draft" or "rejected",
+    };
+
+    internal static async Task<Doc> LoadDocAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, long? voucherId, int? cashRequestId, bool forUpdate = false,
+        int? orderId = null)
+    {
+        if (new object?[] { voucherId, cashRequestId, orderId }.Count(x => x is not null) != 1) throw new ErpException("Chọn một chứng từ, đề nghị hoặc đơn hàng.");
         var lockSql = forUpdate ? " for update" : "";
+        if (orderId is int oid)
+            return await conn.QuerySingleOrDefaultAsync<Doc>($"""
+                select 'order' as "Kind", id::bigint as "Id", kind as "Type", order_no as "No", round(total_amount * exchange_rate) as "Amount", status as "Status"
+                from orders where id = @oid and company_id = @companyId{lockSql}
+                """, new { oid, companyId }, tx) ?? throw new ErpException("Không tìm thấy đơn hàng.", 404);
         var d = voucherId is long vid
             ? await conn.QuerySingleOrDefaultAsync<Doc>($"""
                 select 'voucher' as "Kind", id as "Id", voucher_type as "Type", voucher_no as "No", total_amount_vnd as "Amount", status as "Status"
@@ -404,8 +425,8 @@ public static class ApprovalEndpoints
         => conn.QuerySingleOrDefaultAsync<Req>($"""
             select id as "Id", voucher_id as "VoucherId", cash_request_id as "CashRequestId", doc_type as "DocType", doc_no as "DocNo", amount as "Amount",
                    levels as "Levels", current_level as "CurrentLevel", status as "Status", submitted_by as "SubmittedBy", rule_name as "RuleName",
-                   auto_post as "AutoPost"
-            from approval_requests where {(d.Kind == "voucher" ? "voucher_id" : "cash_request_id")} = @Id
+                   auto_post as "AutoPost", order_id as "OrderId"
+            from approval_requests where {Col(d.Kind)} = @Id
             order by id desc limit 1{(forUpdate ? " for update" : "")}
             """, new { d.Id }, tx);
 
@@ -416,24 +437,32 @@ public static class ApprovalEndpoints
     internal static async Task<long> SubmitAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, Doc d, string? note)
     {
         var ruleId = await RuleForAsync(conn, tx, companyId, d)
-            ?? throw new ErpException(d.Kind == "voucher"
-                ? $"Chứng từ {d.No} không thuộc quy trình duyệt nào — ghi sổ trực tiếp."
-                : $"Đề nghị {d.No} không thuộc quy trình duyệt nhiều cấp nào.");
+            ?? throw new ErpException(d.Kind switch
+            {
+                "voucher" => $"Chứng từ {d.No} không thuộc quy trình duyệt nào — ghi sổ trực tiếp.",
+                "order" => $"Đơn {d.No} không thuộc quy trình duyệt nào.",
+                _ => $"Đề nghị {d.No} không thuộc quy trình duyệt nhiều cấp nào.",
+            });
         if (!SubmittableStatus(d))
-            throw new ErpException(d.Kind == "voucher" ? $"Chứng từ {d.No} đã ghi sổ — bỏ ghi sổ trước khi gửi duyệt." : $"Đề nghị {d.No} không ở trạng thái gửi duyệt được.");
+            throw new ErpException(d.Kind switch
+            {
+                "voucher" => $"Chứng từ {d.No} đã ghi sổ — bỏ ghi sổ trước khi gửi duyệt.",
+                "order" => $"Đơn {d.No} đã hoàn thành / huỷ, không gửi duyệt được.",
+                _ => $"Đề nghị {d.No} không ở trạng thái gửi duyệt được.",
+            });
         if (await conn.ExecuteScalarAsync<bool>($"""
-                select exists(select 1 from approval_requests where {(d.Kind == "voucher" ? "voucher_id" : "cash_request_id")} = @Id and status = 'pending')
+                select exists(select 1 from approval_requests where {Col(d.Kind)} = @Id and status = 'pending')
                 """, new { d.Id }, tx))
             throw new ErpException($"{d.No} đang chờ duyệt.");
         var ruleName = await conn.ExecuteScalarAsync<string>("select name from approval_rules where id = @ruleId", new { ruleId }, tx);
         var levels = await conn.ExecuteScalarAsync<int>("select count(*) from approval_steps where rule_id = @ruleId", new { ruleId }, tx);
         var id = await conn.ExecuteScalarAsync<long>("""
-            insert into approval_requests(company_id, voucher_id, cash_request_id, doc_type, doc_no, amount, rule_id, rule_name, levels, status, submitted_by, submit_note,
-                auto_post)
-            values (@companyId, @vid, @cid, @Type, @No, @Amount, @ruleId, @ruleName, @levels, 'pending', @userId, @note,
+            insert into approval_requests(company_id, voucher_id, cash_request_id, order_id, doc_type, doc_no, amount, rule_id, rule_name, levels, status, submitted_by,
+                submit_note, auto_post)
+            values (@companyId, @vid, @cid, @oid, @Type, @No, @Amount, @ruleId, @ruleName, @levels, 'pending', @userId, @note,
                 (select auto_post from approval_rules where id = @ruleId) and @vid::bigint is not null) returning id
-            """, new { companyId, vid = d.Kind == "voucher" ? d.Id : (long?)null, cid = d.Kind == "cash_request" ? (int?)d.Id : null, d.Type, d.No, d.Amount,
-                ruleId, ruleName, levels, userId, note = Cut(note, 500) }, tx);
+            """, new { companyId, vid = d.Kind == "voucher" ? d.Id : (long?)null, cid = d.Kind == "cash_request" ? (int?)d.Id : null,
+                oid = d.Kind == "order" ? (int?)d.Id : null, d.Type, d.No, d.Amount, ruleId, ruleName, levels, userId, note = Cut(note, 500) }, tx);
         await conn.ExecuteAsync("""
             insert into approval_request_steps(request_id, level, name, user_id, role_id, user_ids)
             select @id, level, name, user_id, role_id, user_ids from approval_steps where rule_id = @ruleId
@@ -456,7 +485,7 @@ public static class ApprovalEndpoints
         var r = await conn.QuerySingleOrDefaultAsync<Req>("""
             select id as "Id", voucher_id as "VoucherId", cash_request_id as "CashRequestId", doc_type as "DocType", doc_no as "DocNo", amount as "Amount",
                    levels as "Levels", current_level as "CurrentLevel", status as "Status", submitted_by as "SubmittedBy", rule_name as "RuleName",
-                   auto_post as "AutoPost"
+                   auto_post as "AutoPost", order_id as "OrderId"
             from approval_requests where id = @requestId and company_id = @companyId for update
             """, new { requestId, companyId }, tx) ?? throw new ErpException("Không tìm thấy lần gửi duyệt.", 404);
         if (r.Status != "pending") throw new ErpException($"{r.DocNo} không còn chờ duyệt.");
@@ -474,7 +503,9 @@ public static class ApprovalEndpoints
             // Chứng từ sửa tăng tiền sau khi gửi → phải gửi lại (người duyệt chỉ duyệt đúng số đã gửi).
             var now = r.VoucherId is long vid
                 ? await conn.ExecuteScalarAsync<decimal?>("select total_amount_vnd from vouchers where id = @vid", new { vid }, tx)
-                : await conn.ExecuteScalarAsync<decimal?>("select amount from cash_requests where id = @cid", new { cid = r.CashRequestId }, tx);
+                : r.OrderId is int oid
+                    ? await conn.ExecuteScalarAsync<decimal?>("select round(total_amount * exchange_rate) from orders where id = @oid", new { oid }, tx)
+                    : await conn.ExecuteScalarAsync<decimal?>("select amount from cash_requests where id = @cid", new { cid = r.CashRequestId }, tx);
             if (now is decimal cur && cur > r.Amount)
                 throw new ErpException($"{r.DocNo} đã sửa tăng số tiền sau khi gửi duyệt ({cur.ToString("N0", Vi)} > {r.Amount.ToString("N0", Vi)}) — người lập thu hồi rồi gửi duyệt lại.");
         }
@@ -547,7 +578,7 @@ public static class ApprovalEndpoints
                 to = (await conn.QueryAsync<string>("select email from users where id = @SubmittedBy and coalesce(email, '') <> ''", new { x.SubmittedBy })).ToList();
                 var note = await conn.ExecuteScalarAsync<string?>("select note from approval_actions where request_id = @requestId order by id desc limit 1", new { requestId });
                 subject = $"[ERP] {x.DocNo} {(x.Status == "approved" ? "đã được duyệt" : "bị từ chối")}";
-                body = $"<p><b>{Mailer.Esc(x.DocNo)}</b> — {money} đ {(x.Status == "approved" ? "đã duyệt đủ các cấp, có thể ghi sổ / lập phiếu." : "bị từ chối.")}</p>" +
+                body = $"<p><b>{Mailer.Esc(x.DocNo)}</b> — {money} đ {(x.Status == "approved" ? "đã duyệt đủ các cấp, có thể ghi sổ / lập phiếu / lập hoá đơn." : "bị từ chối.")}</p>" +
                        (string.IsNullOrWhiteSpace(note) ? "" : $"<p>Ghi chú: {Mailer.Esc(note)}</p>");
             }
             else return;

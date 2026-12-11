@@ -664,6 +664,9 @@ public static class TradeEndpoints
             if (q.PartnerId != input.PartnerId) throw new ErpException("Đơn lập từ báo giá phải cùng khách hàng.");
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where source_order_id = @src)", new { src }, tx))
                 throw new ErpException("Báo giá này đã lập đơn đặt hàng.", 409);
+            // Báo giá thuộc quy trình phê duyệt (106): phải duyệt xong mới chốt thành đơn.
+            if (!await conn.ExecuteScalarAsync<bool>("select coalesce(approval_order_ok(@src), true)", new { src }, tx))
+                throw new ErpException("Báo giá cần được duyệt theo quy trình trước khi lập đơn đặt hàng — mở báo giá, bấm Gửi duyệt.");
         }
 
         var orderNo = input.OrderNo?.Trim();
