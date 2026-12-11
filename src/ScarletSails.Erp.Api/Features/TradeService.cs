@@ -440,6 +440,10 @@ public sealed class TradeService(Db db)
             ? SalesTaxRules.Material($"Dòng {l.LineNo}", TradeRules.Money(l.Net * rate), inputLines[i].ExciseRate, inputLines[i].ExciseTax)
             : null).ToList();
 
+        // Đơn đặt hàng bán là đối tượng tập hợp chi phí (129): dòng chưa ghi vụ việc nhận vụ việc của đơn.
+        if (input.OrderId is int joid && await conn.ExecuteScalarAsync<int?>(
+                "select job_id from orders where id = @joid and company_id = @companyId and kind = 'SO'", new { joid, companyId }, tx) is int orderJob)
+            lines = lines.Select(l => l.JobId is null ? l with { JobId = orderJob } : l).ToList();
         var jobIds = lines.Select(l => l.JobId).OfType<int>().Distinct().ToArray();
         if (jobIds.Length > 0 && await conn.ExecuteScalarAsync<int>(
                 "select count(*) from jobs where company_id = @companyId and id = any(@jobIds)", new { companyId, jobIds }, tx) != jobIds.Length)

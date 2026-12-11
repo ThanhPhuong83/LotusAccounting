@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Giá thành theo đơn hàng (129) + gợi ý phương pháp tính giá thành
+- 129: `orders.job_id` (đơn đặt hàng bán là đối tượng tập hợp chi phí; mỗi vụ việc thuộc tối đa một đơn — chỉ mục duy nhất). `Domain/OrderCosting.cs`:
+  `OrderCosting` (mã / tên vụ việc từ đơn, `Summarize` chi phí đã tập hợp = dở dang + giá thành đã ra khỏi 154 — chuyển 62x → 154 cùng đối tượng tự triệt tiêu,
+  chi phí chung phân bổ được tính; doanh thu 511 / 521, giá vốn 632, lãi gộp) và `CostingAdvisor.Suggest` (giản đơn / theo đối tượng / phân bước, hệ số / định mức,
+  dở dang theo NVL khi NVL ≥ 70%, căn cứ phân bổ chi phí chung; cảnh báo đổi phương pháp so với kỳ trước; tháng không có số liệu → giữ phương pháp kỳ trước).
+- `OrderCostingEndpoints`: `POST /orders/{id}/job` (job_id trống = tạo vụ việc từ đơn: mã = số đơn, khách, giá trị trước thuế quy VND, ngày đặt / giao),
+  `DELETE /orders/{id}/job`, `GET /reports/order-costing` (luỹ kế đến ngày, lọc trạng thái / đơn), `GET /costing/suggest?year&month` (số liệu tháng: chi phí
+  621–627 theo vụ việc / chung, vụ việc gắn đơn / hợp đồng, thành phẩm hoàn thành từ lệnh sản xuất, bán thành phẩm, lần tính trước).
+- `TradeService`: chứng từ lập theo đơn bán có vụ việc → dòng chưa ghi vụ việc nhận vụ việc của đơn (doanh thu, giá vốn theo đơn). Danh sách / chi tiết đơn trả
+  `job_code`, `job_name`.
+- Web: **Đơn đặt hàng** — nút / menu dòng "Đối tượng THCP" (`OrderJobDialog`: tạo vụ việc từ đơn, gắn / đổi / bỏ gắn, tóm tắt chi phí – lãi gộp), "Lập lệnh sản
+  xuất" (điền sẵn vụ việc, thành phẩm còn phải giao — `ProductionOrderScreen` nhận drill `prefill`), cột Đối tượng THCP; **Giá thành › Báo cáo › Chi phí, giá
+  thành theo đơn hàng** (`OrderCostingScreen`); **Tính giá thành**: dải gợi ý phương pháp (lý do, cảnh báo, "Áp dụng gợi ý"). Không thêm vào menu Bán hàng vì đã có
+  "Lãi lỗ theo đơn đặt hàng" (doanh thu – giá vốn theo hoá đơn).
+- Kiểm thử: `dotnet test` 726/726 (`OrderCostingTests`); `npx tsc --noEmit`; t176 (mới; bước `ui`) — đạt; `ui/erp-176-shot.js` — đạt, đã xem ảnh; hồi quy t175,
+  t149, t150, t099, t032, t036, t016, t118, t100, t011 costing + steps.
+
 ## 2026-12-11 — Claude — Giá thành: chi phí dở dang đầu kỳ theo đối tượng và khoản mục (128)
 - Đối chiếu menu Giá thành của phần mềm tham khảo: đã có giản đơn, hệ số / tỷ lệ (định mức), phân bước, theo vụ việc (công trình; hợp đồng gắn vụ việc),
   kết chuyển giá vốn công trình 154 → 632, khoản mục chi phí, NVL theo định mức, lệnh sản xuất. Thiếu bước "khai báo chi phí dở dang đầu kỳ" theo đối tượng:

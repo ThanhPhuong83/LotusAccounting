@@ -568,9 +568,11 @@ public static class TradeEndpoints
                        (select string_agg(v.voucher_no, ', ' order by v.voucher_no) from vouchers v where v.order_id = o.id) as vouchers,
                        o.valid_until, o.salesperson_id, sp.code as salesperson_code, sp.name as salesperson_name,
                        src.order_no as source_order_no, (select d.order_no from orders d where d.source_order_id = o.id) as converted_order_no,
-                       (select count(*) from attachments a where a.order_id = o.id)::int as file_count
+                       (select count(*) from attachments a where a.order_id = o.id)::int as file_count,
+                       o.job_id, jb.code as job_code, jb.name as job_name
                 from orders o
                 join partners p on p.id = o.partner_id
+                left join jobs jb on jb.id = o.job_id
                 left join partners sp on sp.id = o.salesperson_id
                 left join orders src on src.id = o.source_order_id
                 left join lateral (
@@ -590,8 +592,10 @@ public static class TradeEndpoints
             var header = await conn.QuerySingleOrDefaultAsync("""
                 select o.*, p.code as partner_code, p.name as partner_name, p.address as partner_address,
                        src.order_no as source_order_no, (select d.order_no from orders d where d.source_order_id = o.id) as converted_order_no,
-                       (select count(*) from attachments a where a.order_id = o.id)::int as file_count
+                       (select count(*) from attachments a where a.order_id = o.id)::int as file_count,
+                       jb.code as job_code, jb.name as job_name
                 from orders o join partners p on p.id = o.partner_id left join orders src on src.id = o.source_order_id
+                left join jobs jb on jb.id = o.job_id
                 where o.id = @id and o.company_id = @companyId
                 """, new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy đơn hàng.", 404);
             var lines = await conn.QueryAsync("""

@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-11 — Giá thành theo đơn hàng, gợi ý phương pháp tính giá thành
+- **Đơn đặt hàng › Đối tượng THCP**: tạo vụ việc từ đơn (mã = số đơn, khách hàng, giá trị đơn, ngày giao) hoặc gắn vụ việc có sẵn; hoá đơn, phiếu xuất lập theo đơn
+  tự ghi vụ việc của đơn nên doanh thu, giá vốn, chi phí đi đúng đơn hàng; xem nhanh chi phí đã tập hợp, dở dang, lãi gộp của đơn.
+- **Đơn đặt hàng › Lập lệnh sản xuất**: lệnh sản xuất điền sẵn vụ việc của đơn và thành phẩm còn phải giao.
+- **Giá thành › Chi phí, giá thành theo đơn hàng**: giá trị đơn, % đã giao, chi phí đã tập hợp (gồm chi phí chung đã phân bổ), dở dang, giá thành đã nhập kho,
+  doanh thu, giá vốn, lãi gộp, giá trị đơn còn lại sau chi phí.
+- **Tính giá thành**: gợi ý phương pháp theo số liệu tháng (giản đơn / theo đối tượng / phân bước, hệ số / định mức, đánh giá dở dang, căn cứ phân bổ chi phí
+  chung) kèm lý do; cảnh báo khi đổi phương pháp so với kỳ trước; một bấm áp dụng.
+
 ## 2026-12-11 — Giá thành: dở dang đầu kỳ theo đối tượng
 - **Giá thành › Chi phí dở dang đầu kỳ**: khai số dư TK 154 lúc bắt đầu dùng phần mềm theo từng đối tượng tập hợp chi phí (công trình, hợp đồng, đơn hàng —
   vụ việc) và khoản mục (NVL, nhân công, máy thi công, sản xuất chung); đối chiếu với số dư đầu kỳ.

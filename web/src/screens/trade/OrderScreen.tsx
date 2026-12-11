@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BadgePercent, ClipboardList, FileCheck2, Paperclip, Pencil, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { BadgePercent, ClipboardList, Factory, FileCheck2, Paperclip, Pencil, Plus, RefreshCw, Save, Target, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -16,6 +16,8 @@ import { RiskNotice } from './RiskNotice';
 import { AttachmentPanel, AttachmentsDialog, FileCountCell, finishPending } from '../../components/Attachments';
 import { ApprovalPanel, type ApprovalDoc } from '../../components/ApprovalPanel';
 import { ContractCombo } from './ContractScreen';
+import { OrderJobDialog, createOrderJob } from './OrderJobDialog';
+import type { ProductionPrefill } from '../costing/ProductionOrderScreen';
 
 type Kind = 'SO' | 'PO' | 'QT';
 type Status = 'draft' | 'open' | 'done' | 'cancelled';
@@ -31,6 +33,8 @@ type Row = {
   ordered_qty: number; invoiced_qty: number; vouchers: string | null; currency: string; exchange_rate: number;
   valid_until: string | null; salesperson_id: number | null; salesperson_code?: string | null; salesperson_name?: string | null; contract_id?: number | null;
   source_order_no: string | null; converted_order_no: string | null; file_count: number;
+  /** Đơn bán: vụ việc (đối tượng tập hợp chi phí) của đơn (129). */
+  job_id?: number | null; job_code?: string | null; job_name?: string | null;
 };
 type Line = {
   id?: number; item_id: number | null; item_code?: string; item_name?: string; unit?: string; item_type?: string; description: string | null;
@@ -71,6 +75,8 @@ export function OrderScreen({ kind }: { kind: Kind }) {
     drill?.open ? { id: drill.open } : drill?.prefill ? { id: null, prefill: drill.prefill } : null);
   const canEdit = can('voucher.edit');
   const [filesOf, setFilesOf] = useState<Row | null>(null);
+  const [jobOf, setJobOf] = useState<Row | null>(null);
+  const so = kind === 'SO';
 
   const load = useCallback(async (selectId?: number) => {
     setLoading(true);
@@ -180,6 +186,32 @@ export function OrderScreen({ kind }: { kind: Kind }) {
     }
   }
 
+  /** Đơn bán → lệnh sản xuất: thành phẩm còn phải giao, vụ việc của đơn (tạo vụ việc nếu đơn chưa có). */
+  async function makeProduction(r: Row) {
+    try {
+      if (!(await approvedOrWarn(r))) return;
+      const d = await get<Detail>(`/orders/${r.id}`);
+      const lines = d.lines.filter((l) => l.item_type === 'finished' && l.item_id && Number(l.quantity) - Number(l.invoiced_qty ?? 0) > 0)
+        .map((l) => ({ item_id: l.item_id as number, quantity: Number(l.quantity) - Number(l.invoiced_qty ?? 0) }));
+      if (lines.length === 0) return toast('Đơn không còn thành phẩm (loại Thành phẩm) phải giao để sản xuất.', 'error');
+      let jobId = d.header.job_id ?? null;
+      if (!jobId) {
+        if (!(await confirmDialog(<>Đơn <b>{r.order_no}</b> chưa là đối tượng tập hợp chi phí. Tạo vụ việc từ đơn để xuất NVL, tính giá thành theo đơn?</>,
+          { okText: 'Tạo vụ việc và lập lệnh' }))) return;
+        jobId = (await createOrderJob(r.id)).id;
+        load(r.id);
+      }
+      const today = isoToday();
+      const prefill: ProductionPrefill = {
+        job_id: jobId, description: `Sản xuất theo đơn ${d.header.order_no} – ${d.header.partner_name}`,
+        due_date: d.header.delivery_date && d.header.delivery_date.slice(0, 10) >= today ? d.header.delivery_date.slice(0, 10) : null, lines,
+      };
+      drillTo('costing/production-orders', { prefill });
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
   const columns = useMemo<Column<Row>[]>(() => {
     const today = isoToday();
     const fileCol: Column<Row> = {
@@ -212,6 +244,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
     }
     return [...head,
     ...(sale ? [{ key: 'source_order_no', title: 'Từ báo giá', width: 110 } as Column<Row>] : []),
+    ...(sale ? [{ key: 'job_code', title: 'Đối tượng THCP', width: 110, render: (r) => (r.job_code ? <span title={r.job_name ?? ''}>{r.job_code}</span> : '') } as Column<Row>] : []),
     { key: 'delivery_date', title: 'Ngày giao', type: 'date', width: 92 },
     { key: 'total_amount', title: 'Tổng tiền', type: 'money', decimals: 2, width: 130 },
     { key: 'currency', title: 'Tiền', width: 56, align: 'center' },
@@ -262,6 +295,16 @@ export function OrderScreen({ kind }: { kind: Kind }) {
             <FileCheck2 size={15} /> {sale ? 'Lập hoá đơn bán' : 'Lập hoá đơn mua'}
           </button>
         )}
+        {so && (
+          <>
+            <button className="btn" disabled={!sel} onClick={() => sel && setJobOf(sel)} title="Tạo / gắn vụ việc cho đơn để tập hợp chi phí, tính giá thành, lãi gộp theo đơn hàng">
+              <Target size={15} /> Đối tượng THCP
+            </button>
+            <button className="btn" disabled={!sel || !canEdit || sel.status === 'cancelled' || sel.status === 'done'} onClick={() => sel && makeProduction(sel)}>
+              <Factory size={15} /> Lập lệnh sản xuất
+            </button>
+          </>
+        )}
         <select className="inp tb-select" disabled={!sel || !canEdit} value={sel?.status ?? ''} onChange={(e) => sel && changeStatus(sel, e.target.value as Status)} aria-label="Đổi trạng thái đơn">
           {(Object.keys(STATUS) as Status[]).map((s) => <option key={s} value={s}>{STATUS[s]}</option>)}
         </select>
@@ -287,6 +330,10 @@ export function OrderScreen({ kind }: { kind: Kind }) {
             quote
               ? { label: 'Lập đơn đặt hàng', icon: <ClipboardList size={14} />, onClick: () => makeOrder(r), disabled: !canEdit || !!r.converted_order_no }
               : { label: sale ? 'Lập hoá đơn bán' : 'Lập hoá đơn mua', icon: <FileCheck2 size={14} />, onClick: () => makeInvoice(r), disabled: !canEdit },
+            ...(so ? [
+              { label: 'Đối tượng tập hợp chi phí…', icon: <Target size={14} />, onClick: () => setJobOf(r) },
+              { label: 'Lập lệnh sản xuất', icon: <Factory size={14} />, onClick: () => makeProduction(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' },
+            ] : []),
             { label: 'Tệp đính kèm…', icon: <Paperclip size={14} />, onClick: () => setFilesOf(r) },
             { label: 'Xoá', icon: <Trash2 size={14} />, onClick: () => remove(r), disabled: !canEdit, danger: true },
           ]}
@@ -312,6 +359,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
         />
       </div>
       {editor && <OrderEditor kind={kind} id={editor.id} prefill={editor.prefill} onClose={() => setEditor(null)} onSaved={(id) => load(id)} />}
+      {jobOf && <OrderJobDialog order={rows.find((x) => x.id === jobOf.id) ?? jobOf} onClose={() => setJobOf(null)} onChanged={() => void load(jobOf.id)} />}
       {filesOf && (
         <AttachmentsDialog voucherId={filesOf.id} owner="order" title={`${quote ? 'báo giá' : 'đơn'} ${filesOf.order_no} · ${filesOf.partner_name}`}
           onClose={() => setFilesOf(null)} onChanged={() => load(filesOf.id)} />

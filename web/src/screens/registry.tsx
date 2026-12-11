@@ -40,6 +40,7 @@ import { OrderScreen } from './trade/OrderScreen';
 import { CostCardScreen, ProductionCostLedgerScreen } from './costing/CostBookScreens';
 import { FxLedgerScreen } from './reports/FxLedgerScreen';
 import { ProductionOrderScreen } from './costing/ProductionOrderScreen';
+import { OrderCostingScreen } from './costing/OrderCostingScreen';
 import { ContractScreen } from './trade/ContractScreen';
 import { InvoiceReceiptScreen } from './trade/InvoiceReceiptScreen';
 import { PurchaseDashboard, SalesDashboard } from './trade/TradeDashboard';
@@ -317,6 +318,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'costing/material-plan', title: 'Tính NVL cần xuất theo định mức', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ke hoach san xuat dinh muc bom xuat nvl 621', render: () => <MaterialPlanScreen /> },
   { key: 'costing/material-usage', title: 'So sánh NVL thực tế với định mức', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 'vuot dinh muc hao hut nguyen vat lieu 621', render: () => <MaterialUsageScreen /> },
   { key: 'costing/history', title: 'Giá thành sản phẩm qua các kỳ', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 'gia thanh don vi theo thang 621 622 627 do dang', render: () => <CostHistoryScreen /> },
+  { key: 'costing/order-costing', title: 'Chi phí, giá thành theo đơn hàng', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 'don dat hang doi tuong tap hop chi phi vu viec gia thanh lai gop do dang', render: () => <OrderCostingScreen /> },
   { key: 'costing/cost-card', title: 'Thẻ tính giá thành sản phẩm, dịch vụ (S37-DN)', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 's37 the tinh gia thanh khoan muc 621 622 627 do dang', render: () => <CostCardScreen /> },
   { key: 'costing/cost-ledger', title: 'Sổ chi phí sản xuất, kinh doanh (S36-DN)', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 's36 so chi phi san xuat kinh doanh 154 621 622 627 641 642', render: () => <ProductionCostLedgerScreen /> },
   { key: 'costing/wip-openings', title: 'Chi phí dở dang đầu kỳ', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'do dang dau ky 154 doi tuong tap hop chi phi cong trinh don hang hop dong khoan muc 621 622 623 627 so du ban dau', render: () => <CatalogScreen key="wip" spec={wipOpeningCatalog} /> },

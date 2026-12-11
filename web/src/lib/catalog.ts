@@ -10,7 +10,7 @@ export type Partner = {
   id: number; code: string; name: string; tax_code?: string | null; address?: string | null; contact_person?: string | null;
   is_customer: boolean; is_supplier: boolean; is_employee: boolean; is_active: boolean;
 };
-export type Job = { id: number; code: string; name: string; is_active: boolean; contract_value?: number; end_date?: string | null; status?: string };
+export type Job = { id: number; code: string; name: string; is_active: boolean; contract_value?: number; end_date?: string | null; status?: string; partner_id?: number | null };
 export type BankAccount = { id: number; code: string; account_no: string; bank_name: string; gl_account: string; currency: string; is_active: boolean };
 export type Currency = { code: string; name: string; decimals: number; kind: 'currency' | 'gold'; unit: string | null; last_rate: number | null };
 export type ItemType = 'goods' | 'material' | 'finished' | 'tool' | 'service';

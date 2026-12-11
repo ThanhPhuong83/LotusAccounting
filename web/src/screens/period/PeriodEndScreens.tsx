@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Calculator, CheckCircle2, ClipboardList, Download, Eye, FileText, Play, Plus, Printer, RotateCcw, Trash2 } from 'lucide-react';
+import { AlertTriangle, Calculator, CheckCircle2, ClipboardList, Download, Eye, FileText, Lightbulb, Play, Plus, Printer, RotateCcw, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -308,6 +308,12 @@ type CostingInfo = {
 type ProductRow = { item_id: string | null; warehouse_id: string | null; quantity: number | null; coefficient: number | null; norm_cost: number | null };
 type PoolRow = { job_id: string | null; wip_closing: number | null; wip_quantity: number | null; output_quantity?: number | null; products: ProductRow[] };
 type CostMode = 'simple' | 'job' | 'step';
+/** Gợi ý phương pháp tính giá thành theo số liệu tháng (/costing/suggest). */
+type CostingSuggest = {
+  mode: CostMode; alloc_method: 'coefficient' | 'norm'; wip_method: 'manual' | 'material'; shared_basis: string; reasons: string[]; warnings: string[];
+};
+const MODE_LABEL: Record<CostMode, string> = { simple: 'Giản đơn', job: 'Theo đối tượng (vụ việc / đơn hàng / công trình)', step: 'Phân bước' };
+const BASIS_LABEL: Record<string, string> = { direct: 'chi phí trực tiếp', '621': 'NVL trực tiếp', '622': 'nhân công trực tiếp' };
 
 const emptyProduct = (): ProductRow => ({ item_id: null, warehouse_id: null, quantity: null, coefficient: 1, norm_cost: null });
 const emptyPool = (job: string | null = null): PoolRow => ({ job_id: job, wip_closing: 0, wip_quantity: 0, products: [emptyProduct()] });
@@ -340,6 +346,11 @@ export function CostingScreen() {
   const [plan, setPlan] = useState<CostingPlan | null>(null);
   const [planErr, setPlanErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [suggest, setSuggest] = useState<CostingSuggest | null>(null);
+  const [whyOpen, setWhyOpen] = useState(false);
+  useEffect(() => {
+    get<CostingSuggest>('/costing/suggest', { year, month }).then(setSuggest, () => setSuggest(null));
+  }, [year, month]);
   const items = useCatalog('items');
   const warehouses = useCatalog('warehouses');
   const jobs = useCatalog('jobs');
@@ -470,6 +481,15 @@ export function CostingScreen() {
       setPools(ids.length ? ids.map((j) => emptyPool(String(j))) : [emptyPool()]);
     }
   }
+  function applySuggest(s: CostingSuggest) {
+    if (s.mode !== mode) changeMode(s.mode);
+    setAllocMethod(s.alloc_method);
+    setWipMethod(s.wip_method);
+    setBasis(s.shared_basis);
+    toast('Đã áp dụng phương pháp gợi ý — kiểm tra lại đối tượng, thành phẩm, dở dang trước khi tính.');
+  }
+  const suggestSame = !!suggest && suggest.mode === mode && suggest.alloc_method === allocMethod && suggest.wip_method === wipMethod
+    && (mode === 'simple' || suggest.shared_basis === basis);
   const setPool = (i: number, patch: Partial<PoolRow>) => setPools(pools.map((p, k) => (k === i ? { ...p, ...patch } : p)));
   const setProd = (i: number, j: number, patch: Partial<ProductRow>) =>
     setPool(i, { products: pools[i].products.map((p, k) => (k === j ? { ...p, ...patch } : p)) });
@@ -528,6 +548,25 @@ export function CostingScreen() {
         )}
       </div>
       <div className="split-fill page-pad">
+        {!off && suggest && (
+          <div className={'check-strip ' + (suggest.warnings.length ? 'warn' : 'ok')} style={{ marginBottom: 10 }} data-testid="costing-suggest">
+            <Lightbulb size={14} />
+            <span>
+              Gợi ý: <b>{MODE_LABEL[suggest.mode]}</b> · chia giá thành {suggest.alloc_method === 'norm' ? 'theo định mức' : 'theo hệ số'}
+              {' '}· dở dang {suggest.wip_method === 'material' ? 'theo NVL trực tiếp' : 'nhập số tiền'}
+              {suggest.mode !== 'simple' && <> · chi phí chung theo {BASIS_LABEL[suggest.shared_basis] ?? suggest.shared_basis}</>}
+              {suggestSame && <span className="muted"> (đang dùng)</span>}
+            </span>
+            <button className="link-btn" onClick={() => setWhyOpen((v) => !v)}>{whyOpen ? 'Ẩn lý do' : 'Vì sao?'}</button>
+            {!suggestSame && <button className="btn btn-sm" onClick={() => applySuggest(suggest)}>Áp dụng gợi ý</button>}
+            {(whyOpen || suggest.warnings.length > 0) && (
+              <ul style={{ flexBasis: '100%', margin: '2px 0 0 18px', padding: 0 }}>
+                {whyOpen && suggest.reasons.map((r, i) => <li key={'r' + i}>{r}</li>)}
+                {suggest.warnings.map((w, i) => <li key={'w' + i}><AlertTriangle size={12} /> {w}</li>)}
+              </ul>
+            )}
+          </div>
+        )}
         <div className="costing-grid">
           <div className="card">
             <div className="card-title"><Calculator size={16} /> Chi phí sản xuất tháng {String(month).padStart(2, '0')}/{year}</div>

@@ -5,7 +5,7 @@ import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
-import { drillTo } from '../../lib/drill';
+import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openTradeVoucher } from '../trade/tradeTypes';
@@ -29,6 +29,8 @@ type Detail = Omit<OrderRow, 'products' | 'planned' | 'completed' | 'overdue' | 
   lines: Line[]; materials: Material[]; completions: Completion[]; vouchers: LinkedVoucher[];
 };
 type Tab = 'lines' | 'materials' | 'completions' | 'vouchers';
+/** Lập lệnh từ đơn đặt hàng bán (129): vụ việc của đơn, thành phẩm còn phải giao. */
+export type ProductionPrefill = { job_id: number | null; description: string; due_date: string | null; lines: { item_id: number; quantity: number }[] };
 
 /**
  * Lệnh sản xuất: thành phẩm cần sản xuất, định mức NVL chụp lại lúc lập lệnh; xuất NVL theo lệnh (phiếu xuất kho Nợ 621, vụ việc của lệnh), báo cáo
@@ -41,7 +43,8 @@ export function ProductionOrderScreen() {
   const [sel, setSel] = useState<OrderRow | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [tab, setTab] = useState<Tab>('lines');
-  const [editing, setEditing] = useState<Detail | 'new' | null>(null);
+  const [prefill] = useState(() => takeDrill<{ prefill?: ProductionPrefill }>('costing/production-orders')?.prefill ?? null);
+  const [editing, setEditing] = useState<Detail | 'new' | null>(prefill ? 'new' : null);
   const [completing, setCompleting] = useState(false);
   const [selComp, setSelComp] = useState<Completion | null>(null);
   const canEdit = can('voucher.edit');
@@ -212,7 +215,7 @@ export function ProductionOrderScreen() {
         {tab === 'vouchers' && <DataGrid rows={detail?.vouchers ?? []} columns={vCols} rowKey={(r) => r.id} storageKey="costing/production-orders/vouchers"
           onOpen={(r) => openTradeVoucher(r.voucher_type, r.id)} emptyText={sel ? 'Chưa có phiếu kho gắn lệnh' : ''} />}
       </div>
-      {editing && <OrderDialog row={editing === 'new' ? null : editing} onClose={() => setEditing(null)}
+      {editing && <OrderDialog row={editing === 'new' ? null : editing} prefill={editing === 'new' ? prefill : null} onClose={() => setEditing(null)}
         onDone={async (id) => { setEditing(null); await load(); setSel((s) => (s?.id === id ? { ...s } : s)); if (sel?.id === id) await loadDetail(id); }} />}
       {completing && detail && <CompletionDialog order={detail} onClose={() => setCompleting(false)}
         onDone={async () => { setCompleting(false); await refresh(); setTab('completions'); }} />}
@@ -222,16 +225,18 @@ export function ProductionOrderScreen() {
 
 type EditLine = { item_id: number | null; quantity: number | null; note: string };
 
-function OrderDialog({ row, onClose, onDone }: { row: Detail | null; onClose: () => void; onDone: (id: number) => void }) {
+function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; prefill?: ProductionPrefill | null; onClose: () => void; onDone: (id: number) => void }) {
   const items = useCatalog('items');
   const jobs = useCatalog('jobs');
   const warehouses = useCatalog('warehouses');
   const [f, setF] = useState({
-    code: row?.code ?? '', order_date: (row?.order_date?.slice(0, 10) ?? isoToday()) as string | null, due_date: (row?.due_date?.slice(0, 10) ?? null) as string | null,
-    job_id: row?.job_id ?? null as number | null, warehouse_id: row?.warehouse_id ?? null as number | null,
-    finished_warehouse_id: row?.finished_warehouse_id ?? null as number | null, description: row?.description ?? '',
+    code: row?.code ?? '', order_date: (row?.order_date?.slice(0, 10) ?? isoToday()) as string | null,
+    due_date: (row?.due_date?.slice(0, 10) ?? prefill?.due_date ?? null) as string | null,
+    job_id: row?.job_id ?? prefill?.job_id ?? null as number | null, warehouse_id: row?.warehouse_id ?? null as number | null,
+    finished_warehouse_id: row?.finished_warehouse_id ?? null as number | null, description: row?.description ?? prefill?.description ?? '',
   });
-  const [lines, setLines] = useState<EditLine[]>(row?.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, note: l.note ?? '' })) ?? [{ item_id: null, quantity: null, note: '' }]);
+  const [lines, setLines] = useState<EditLine[]>(row?.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, note: l.note ?? '' }))
+    ?? prefill?.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, note: '' })) ?? [{ item_id: null, quantity: null, note: '' }]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const started = !!row && row.completions.length > 0;
