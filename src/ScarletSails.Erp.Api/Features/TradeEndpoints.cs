@@ -59,9 +59,14 @@ public static class TradeEndpoints
             new("name", "Tên kho", Required: true, MaxLength: 200),
             new("address", "Địa chỉ", MaxLength: 500),
             new("keeper", "Thủ kho", MaxLength: 150),
+            new("inventory_account", "TK kho riêng (hàng gửi bán 157…)", MaxLength: 20),
+            new("partner_id", "Đại lý nhận bán", FieldType.Int),
             new("is_active", "Đang dùng", FieldType.Bool),
         ],
-        "select id, code, name, address, keeper, is_active from warehouses where company_id = @company_id order by code");
+        """
+        select w.id, w.code, w.name, w.address, w.keeper, w.is_active, w.inventory_account, w.partner_id, p.code as partner_code, p.name as partner_name
+        from warehouses w left join partners p on p.id = w.partner_id where w.company_id = @company_id order by w.code
+        """, ValidateWarehouse);
 
     /// <summary>Khai báo danh mục dùng chung cho màn nhập tay và nhập Excel.</summary>
     internal static readonly CrudSpec ItemGroupSpec = new CrudSpec("/item-groups", "item_groups", "nhóm hàng",
@@ -105,17 +110,16 @@ public static class TradeEndpoints
                 select o.id, o.item_id, i.code as item_code, i.name as item_name, i.unit, o.warehouse_id, w.code as warehouse_code,
                        w.name as warehouse_name, o.lot_no, o.lot_date, o.expiry_date, i.track_expiry, o.quantity, o.value,
                        case when o.quantity > 0 then round(o.value / o.quantity, 2) else 0 end as unit_cost,
-                       coalesce(nullif(i.inventory_account, ''), case i.item_type when 'material' then '152' when 'tool' then '153'
-                           when 'finished' then '155' else '1561' end) as account
+                       coalesce(nullif(trim(w.inventory_account), ''), nullif(trim(i.inventory_account), ''), case i.item_type when 'material' then '152' when 'tool' then '153' when 'finished' then '155' else '1561' end) as account
                 from item_openings o join items i on i.id = o.item_id join warehouses w on w.id = o.warehouse_id
                 where o.company_id = @companyId order by w.code, i.code, o.lot_date nulls first, o.lot_no nulls first
                 """, new { companyId });
             // Đối chiếu giá trị tồn kho đầu kỳ với số dư đầu kỳ của TK hàng trên sổ.
             var check = await conn.QueryAsync("""
                 with s as (
-                    select coalesce(nullif(i.inventory_account, ''), case i.item_type when 'material' then '152' when 'tool' then '153'
-                               when 'finished' then '155' else '1561' end) as account, sum(o.value) as stock_value
-                    from item_openings o join items i on i.id = o.item_id where o.company_id = @companyId group by 1
+                    select coalesce(nullif(trim(w.inventory_account), ''), nullif(trim(i.inventory_account), ''), case i.item_type when 'material' then '152' when 'tool' then '153' when 'finished' then '155' else '1561' end) as account, sum(o.value) as stock_value
+                    from item_openings o join items i on i.id = o.item_id left join warehouses w on w.id = o.warehouse_id
+                    where o.company_id = @companyId group by 1
                 ), b as (
                     select account, sum(debit - credit) as gl_value from opening_balances
                     where company_id = @companyId and (account like '15%') group by account
@@ -187,6 +191,37 @@ public static class TradeEndpoints
             await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.CatEdit);
+    }
+
+    /// <summary>
+    /// Kho có TK kho riêng (113): TK chi tiết đầu 15 (151 hàng đi đường, 157 hàng gửi bán…); đơn vị phải tính giá xuất theo từng kho (giá trị hàng ở kho này
+    /// khớp TK riêng); đã có phát sinh kho thì không đổi TK được (bút toán cũ đã ghi theo TK cũ). Đại lý phải là đối tượng của đơn vị.
+    /// </summary>
+    private static async Task ValidateWarehouse(IDbConnection conn, int companyId, Dictionary<string, object?> v)
+    {
+        var acc = (v["inventory_account"] as string)?.Trim();
+        v["inventory_account"] = string.IsNullOrEmpty(acc) ? null : acc;
+        if (acc is { Length: > 0 })
+        {
+            if (!acc.StartsWith("15", StringComparison.Ordinal)) throw new ErpException("TK kho riêng phải là TK hàng tồn kho (đầu 15, vd 157 hàng gửi đi bán).");
+            var ok = await conn.QuerySingleOrDefaultAsync<(bool Exists, bool Detail)>("""
+                select true, not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code)
+                from accounts a where a.company_id = @companyId and a.code = @acc
+                """, new { companyId, acc });
+            if (!ok.Exists) throw new ErpException($"TK {acc} không có trong hệ thống tài khoản.");
+            if (!ok.Detail) throw new ErpException($"TK {acc} có TK chi tiết — hãy chọn TK chi tiết.");
+            if (!await conn.ExecuteScalarAsync<bool>("select cost_by_warehouse from companies where id = @companyId", new { companyId }))
+                throw new ErpException("Kho có TK kho riêng cần bật \"Tính giá xuất theo từng kho\" ở thông tin đơn vị — để giá trị hàng ở kho này khớp TK riêng.");
+        }
+        if (v.TryGetValue("id", out var idv) && idv is int id)
+        {
+            var old = await conn.ExecuteScalarAsync<string?>("select nullif(trim(inventory_account), '') from warehouses where id = @id and company_id = @companyId", new { id, companyId });
+            if (old != (string.IsNullOrEmpty(acc) ? null : acc) && await conn.ExecuteScalarAsync<bool>(
+                    "select exists(select 1 from stock_entries where warehouse_id = @id) or exists(select 1 from item_openings where warehouse_id = @id)", new { id }))
+                throw new ErpException("Kho đã có phát sinh / tồn đầu kỳ — không đổi TK kho riêng được (bút toán cũ đã ghi theo TK cũ). Hãy lập kho mới.");
+        }
+        if (v["partner_id"] is int pid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from partners where id = @pid and company_id = @companyId)", new { pid, companyId }))
+            throw new ErpException("Đại lý không thuộc đơn vị đang làm việc.");
     }
 
     private static async Task ValidateItem(IDbConnection conn, int companyId, Dictionary<string, object?> v)
@@ -992,27 +1027,29 @@ public static class TradeEndpoints
             var acc = string.IsNullOrWhiteSpace(account) ? null : account.Trim();
             await using var conn = await db.OpenAsync();
             var items = (await conn.QueryAsync<StockAccRow>("""
-                with a as (
-                    select i.id, i.code, i.name, i.unit, coalesce(nullif(trim(i.inventory_account), ''),
-                           case i.item_type when 'material' then '152' when 'tool' then '153' when 'finished' then '155' else '1561' end) as account
-                    from items i where i.company_id = @companyId and i.item_type <> 'service'
-                ), e as (
-                    select item_id,
-                        sum(case when posting_date < @fromDate::date then qty_in - qty_out else 0 end) as oq,
-                        sum(case when posting_date < @fromDate::date then value_in - value_out else 0 end) as ov,
-                        sum(case when posting_date >= @fromDate::date then qty_in else 0 end) as iq,
-                        sum(case when posting_date >= @fromDate::date then value_in else 0 end) as iv,
-                        sum(case when posting_date >= @fromDate::date then qty_out else 0 end) as xq,
-                        sum(case when posting_date >= @fromDate::date then value_out else 0 end) as xv
-                    from stock_entries where company_id = @companyId and posting_date <= @toDate::date group by item_id
-                ), o as (
-                    select item_id, sum(quantity) as q, sum(value) as v from item_openings where company_id = @companyId group by item_id
+                with x as (
+                    select item_id, warehouse_id, quantity as oq, value as ov, 0::numeric as iq, 0::numeric as iv, 0::numeric as xq, 0::numeric as xv
+                    from item_openings where company_id = @companyId
+                    union all
+                    select item_id, warehouse_id,
+                        case when posting_date < @fromDate::date then qty_in - qty_out else 0 end,
+                        case when posting_date < @fromDate::date then value_in - value_out else 0 end,
+                        case when posting_date >= @fromDate::date then qty_in else 0 end,
+                        case when posting_date >= @fromDate::date then value_in else 0 end,
+                        case when posting_date >= @fromDate::date then qty_out else 0 end,
+                        case when posting_date >= @fromDate::date then value_out else 0 end
+                    from stock_entries where company_id = @companyId and posting_date <= @toDate::date
+                ), y as (
+                    -- TK kho theo kho (113: kho có TK riêng, vd hàng gửi bán 157) rồi theo mặt hàng.
+                    select coalesce(nullif(trim(w.inventory_account), ''), nullif(trim(i.inventory_account), ''), case i.item_type when 'material' then '152' when 'tool' then '153' when 'finished' then '155' else '1561' end) as account, i.id, i.code, i.name, i.unit, x.*
+                    from x join items i on i.id = x.item_id left join warehouses w on w.id = x.warehouse_id
+                    where i.item_type <> 'service'
                 )
-                select a.account as "Account", a.id as "ItemId", a.code as "Code", a.name as "Name", a.unit as "Unit",
-                       coalesce(o.q, 0) + coalesce(e.oq, 0) as "OpenQty", coalesce(o.v, 0) + coalesce(e.ov, 0) as "OpenValue",
-                       coalesce(e.iq, 0) as "InQty", coalesce(e.iv, 0) as "InValue", coalesce(e.xq, 0) as "OutQty", coalesce(e.xv, 0) as "OutValue"
-                from a left join o on o.item_id = a.id left join e on e.item_id = a.id
-                where (@acc::text is null or a.account like @acc || '%')
+                select account as "Account", id as "ItemId", code as "Code", name as "Name", unit as "Unit",
+                       sum(oq) as "OpenQty", sum(ov) as "OpenValue", sum(iq) as "InQty", sum(iv) as "InValue", sum(xq) as "OutQty", sum(xv) as "OutValue"
+                from y
+                where (@acc::text is null or account like @acc || '%')
+                group by account, id, code, name, unit
                 order by 1, 3
                 """, new { companyId, fromDate, toDate, acc })).Where(x => x.OpenQty != 0 || x.OpenValue != 0 || x.InQty != 0 || x.InValue != 0
                                                                      || x.OutQty != 0 || x.OutValue != 0).ToList();
@@ -1026,7 +1063,7 @@ public static class TradeEndpoints
                 )
                 select b.account, min(ac.name), sum(b.open), sum(b.debit), sum(b.credit)
                 from b left join accounts ac on ac.company_id = @companyId and ac.code = b.account
-                where (b.account = any(@codes) or b.account ~ '^15[2356]') and (@acc::text is null or b.account like @acc || '%')
+                where (b.account = any(@codes) or b.account ~ '^15[1235678]') and (@acc::text is null or b.account like @acc || '%')
                 group by b.account having sum(b.open) <> 0 or sum(b.debit) <> 0 or sum(b.credit) <> 0
                 """, new { companyId, fromDate, toDate, acc, codes = items.Select(x => x.Account).Distinct().ToArray() })).ToDictionary(x => x.Account);
             var names = (await conn.QueryAsync<(string Code, string Name)>("select code, name from accounts where company_id = @companyId", new { companyId }))

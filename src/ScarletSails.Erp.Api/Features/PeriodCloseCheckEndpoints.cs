@@ -96,12 +96,11 @@ public static class PeriodCloseCheckEndpoints
         // Giá trị tồn kho theo TK hàng tồn kho của mặt hàng so với số dư sổ cái (1562 chi phí thu mua không có trên thẻ kho).
         var stockGaps = (await conn.QueryAsync<(string Account, decimal Stock, decimal Gl)>("""
             with s as (
-                select coalesce(nullif(i.inventory_account, ''), case i.item_type when 'material' then '152' when 'tool' then '153'
-                           when 'finished' then '155' else '1561' end) as account, sum(x.v) as v
-                from (select item_id, value as v from item_openings where company_id = @companyId
+                select coalesce(nullif(trim(w.inventory_account), ''), nullif(trim(i.inventory_account), ''), case i.item_type when 'material' then '152' when 'tool' then '153' when 'finished' then '155' else '1561' end) as account, sum(x.v) as v
+                from (select item_id, warehouse_id, value as v from item_openings where company_id = @companyId
                       union all
-                      select item_id, value_in - value_out from stock_entries where company_id = @companyId and posting_date <= @to::date) x
-                join items i on i.id = x.item_id
+                      select item_id, warehouse_id, value_in - value_out from stock_entries where company_id = @companyId and posting_date <= @to::date) x
+                join items i on i.id = x.item_id left join warehouses w on w.id = x.warehouse_id
                 group by 1
             ), b as (
                 select account, sum(debit - credit) as v from (
@@ -112,7 +111,7 @@ public static class PeriodCloseCheckEndpoints
             )
             select coalesce(s.account, b.account), coalesce(s.v, 0), coalesce(b.v, 0)
             from s full join b on b.account = s.account
-            where coalesce(s.account, b.account) ~ '^15[2356]' and coalesce(s.account, b.account) !~ '^1562'
+            where coalesce(s.account, b.account) ~ '^15[1235678]' and coalesce(s.account, b.account) !~ '^1562'
               and (coalesce(s.v, 0) <> 0 or coalesce(b.v, 0) <> 0)
             order by 1
             """, p)).Select(r => new CloseCheckGap(r.Account, r.Stock, r.Gl)).ToList();

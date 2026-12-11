@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Hàng gửi bán đại lý: kho có TK kho riêng (113)
+- 113: `warehouses.inventory_account` (TK kho riêng, vd 157 hàng gửi đi bán, 151 hàng đi đường), `warehouses.partner_id` (đại lý nhận bán).
+- `TradeLine.WarehouseAccount / ToWarehouseAccount`, `InvAcc / ToInvAcc` (= TK riêng của kho, không có thì TK kho của mặt hàng); `ComputeLine` nhận danh sách
+  TK kho riêng; mọi bút toán kho (mua nhập kho, giá vốn bán, trả lại, nhập / xuất kho, chi phí mua phân bổ) dùng TK của dòng; **chuyển kho giữa hai kho khác
+  TK** ghi Nợ TK kho nhận / Có TK kho xuất theo giá xuất (cùng TK: không hạch toán như cũ). Lưu, tính lại chứng từ và tính lại giá xuất (cache) đều nạp TK kho riêng.
+- Danh mục kho: TK kho riêng (TK chi tiết đầu 15), bắt buộc đơn vị **tính giá xuất theo từng kho** (giá trị hàng ở kho TK riêng khớp TK đó), không đổi TK khi
+  kho đã có phát sinh / tồn đầu kỳ; đại lý thuộc đơn vị. Danh sách có cột TK kho riêng, đại lý.
+- Đối chiếu kho – sổ cái theo TK kho của kho: S11 (tổng hợp chi tiết theo TK), kiểm tra trước khoá sổ, đối chiếu tồn đầu kỳ (màn và nhập Excel) — lọc TK
+  151 / 152 / 153 / 155 / 156 / 157 / 158 (bỏ 154, 1562).
+- Kiểm thử: `dotnet test` 646/646 (`WarehouseAccountTests` mới); `npx tsc -b`; live `tests/live/t153.py` mới — đạt (chuyển 40 → Nợ 157 4tr, bán 30 → Có 157
+  3tr, nhận lại 5 → 0,5tr, dư 157 = 500.000 khớp S11 và kiểm tra khoá sổ, tính lại giá xuất giữ nguyên); `ui/erp-153-shot.js` — đạt; hồi quy 26 kịch bản kho /
+  mua bán / tính giá xuất (t009, t024, t030, t106, t125, t145, t147, t150, t140, t141, t100, t008, t074, t079, t062, t084, t087, t097, t112, t115, t032, t058,
+  t072, t092, t108, t124) và t016, t019, t029, t031, t037, t038, t090, t107 — đạt.
+
 ## 2026-12-11 — Claude — Sổ nguồn vốn kinh doanh (S44-DN), sổ chi phí đầu tư xây dựng (S45-DN)
 - `/reports/production-cost-ledger` tổng quát: `by` = contra (154 mặc định) / sub (TK chi tiết, mặc định) / item (khoản mục phí, mặc định cho 241); TK dư Có
   (`accounts.nature = 'C'`, vd 411) lấy bên Có là phát sinh tăng, số dư dư Có dương; lọc `partnerId` (người góp vốn) ngoài `jobId`. Số dư / bên giảm chỉ chia

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Hàng gửi bán đại lý
+- Danh mục **Kho** có thêm **TK kho riêng** và **đại lý nhận bán**: khai kho của đại lý với TK 157 thì chuyển hàng sang đại lý ghi Nợ 157 / Có 156, đại lý bán
+  (hoá đơn bán từ kho đó) giá vốn ghi Có 157, nhận lại hàng ghi ngược lại; tồn kho đại lý theo dõi theo từng mặt hàng như các kho khác.
+- Dùng kho TK riêng cần bật tính giá xuất theo từng kho ở thông tin đơn vị. Báo cáo tổng hợp theo TK (S11) và kiểm tra trước khoá sổ đối chiếu cả TK 157.
+
 ## 2026-12-11 — Sổ nguồn vốn kinh doanh, sổ chi phí đầu tư xây dựng
 - **Sổ theo dõi chi tiết nguồn vốn kinh doanh (S44-DN)**: vốn góp, thặng dư vốn, vốn khác (4111 / 4112 / 4118), tăng / giảm / số dư, lọc theo người góp vốn.
 - **Sổ chi phí đầu tư xây dựng (S45-DN)**: chi phí XDCB dở dang (241) chia theo khoản mục phí, lọc theo công trình, ghi Có khi bàn giao, số dư.

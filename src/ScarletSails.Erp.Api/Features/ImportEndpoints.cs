@@ -154,11 +154,11 @@ public static class ImportEndpoints
                 "select coalesce(sum(debit), 0), coalesce(sum(credit), 0), count(*)::int from opening_balances where company_id = @companyId", new { companyId });
             var stock = await conn.QueryAsync("""
                 with s as (
-                    select coalesce(nullif(i.inventory_account, ''), case i.item_type when 'material' then '152' when 'tool' then '153'
-                               when 'finished' then '155' else '1561' end) as account, sum(o.value) as stock_value
-                    from item_openings o join items i on i.id = o.item_id where o.company_id = @companyId group by 1
+                    select coalesce(nullif(trim(w.inventory_account), ''), nullif(trim(i.inventory_account), ''), case i.item_type when 'material' then '152' when 'tool' then '153' when 'finished' then '155' else '1561' end) as account, sum(o.value) as stock_value
+                    from item_openings o join items i on i.id = o.item_id left join warehouses w on w.id = o.warehouse_id
+                    where o.company_id = @companyId group by 1
                 ), b as (
-                    select account, sum(debit - credit) as gl_value from opening_balances where company_id = @companyId and account ~ '^15[2-6]' group by account
+                    select account, sum(debit - credit) as gl_value from opening_balances where company_id = @companyId and account ~ '^15[1235678]' group by account
                 )
                 select coalesce(s.account, b.account) as account, a.name as account_name, coalesce(s.stock_value, 0) as stock_value,
                        coalesce(b.gl_value, 0) as gl_value, coalesce(s.stock_value, 0) = coalesce(b.gl_value, 0) as matched

@@ -517,6 +517,8 @@ export const warehouseCatalog: CatalogSpec = {
     { key: 'name', title: 'Tên kho', width: 260 },
     { key: 'address', title: 'Địa chỉ', width: 300 },
     { key: 'keeper', title: 'Thủ kho', width: 160 },
+    { key: 'inventory_account', title: 'TK kho riêng', width: 96, align: 'center' },
+    { key: 'partner_name', title: 'Đại lý nhận bán', width: 180 },
     { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
   ],
   fields: [
@@ -524,6 +526,14 @@ export const warehouseCatalog: CatalogSpec = {
     { key: 'name', label: 'Tên kho', required: true, span: 2 },
     { key: 'address', label: 'Địa chỉ', span: 2 },
     { key: 'keeper', label: 'Thủ kho' },
+    {
+      key: 'inventory_account', label: 'TK kho riêng (để trống = theo mặt hàng)', type: 'select', options: detailAccounts(['15']),
+      help: 'Kho hàng gửi bán đại lý: chọn 157 — chuyển kho sang đây ghi Nợ 157 / Có 156, bán từ kho này giá vốn ghi Có 157. Cần bật tính giá xuất theo từng kho.',
+    },
+    {
+      key: 'partner_id', label: 'Đại lý nhận bán', type: 'select',
+      options: async () => (await loadCatalog('partners')).filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
+    },
     { key: 'is_active', label: 'Đang sử dụng', type: 'bool' },
   ],
 };

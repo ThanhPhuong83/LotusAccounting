@@ -194,7 +194,7 @@ public sealed class TradeService(Db db)
         // Tham số không đổi trong phiên tính (cách tính theo kho, tỷ giá ghi sổ, số lẻ loại tiền, mặt hàng) — đọc một lần thay vì mỗi chứng từ.
         var cache = new RecalcCache(perWh, (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).FxRateMode,
             (await conn.QueryAsync<(string Code, int Decimals)>("select trim(code), decimals from currencies")).ToDictionary(x => x.Code, x => x.Decimals),
-            await LoadAllItems(conn, null, companyId));
+            await LoadAllItems(conn, null, companyId), await WarehouseAccountsAsync(conn, null, companyId));
         DateTime? changedFrom = null;
         for (var m = first; m <= last; m = m.AddMonths(1))
         {
@@ -390,8 +390,9 @@ public sealed class TradeService(Db db)
         await EnsureWarehouses(conn, tx, companyId, inputLines);
         var defaultWh = await conn.ExecuteScalarAsync<int?>(
             "select id from warehouses where company_id = @companyId and is_active order by code limit 1", new { companyId }, tx);
+        var whAccounts = await WarehouseAccountsAsync(conn, tx, companyId);
         var lines = inputLines.Select((l, i) => TradeRules.ComputeLine(def, i + 1,
-            l, items.TryGetValue(l.ItemId, out var it) ? it : throw new ErpException($"Dòng {i + 1}: chưa chọn mặt hàng."), defaultWh, decimals)).ToList();
+            l, items.TryGetValue(l.ItemId, out var it) ? it : throw new ErpException($"Dòng {i + 1}: chưa chọn mặt hàng."), defaultWh, decimals, whAccounts)).ToList();
         // Thuế khâu nhập khẩu từng dòng (VND, theo tỷ giá tính thuế); thuế GTGT hàng nhập khẩu không trả người bán → thuế trên hoá đơn = 0.
         var importTaxes = lines.Select((l, i) => isImport
             ? ImportTaxRules.Compute($"Dòng {l.LineNo}", l.Net, customsRate!.Value, l.VatRate, new(inputLines[i].CustomsValue, inputLines[i].ImportRate,
@@ -599,11 +600,12 @@ public sealed class TradeService(Db db)
             : await LoadItems(conn, tx, companyId, rows.Select(r => r.ItemId));
         var decimals = cache?.Decimals.GetValueOrDefault(h.Currency.Trim()) is int cd && cache.Decimals.ContainsKey(h.Currency.Trim())
             ? cd : await conn.ExecuteScalarAsync<int>("select decimals from currencies where code = @c", new { c = h.Currency }, tx);
+        var whAccounts = cache?.WarehouseAccounts ?? await WarehouseAccountsAsync(conn, tx, companyId);
         var lines = rows.Select(r => TradeRules.ComputeLine(def, r.LineNo,
             new TradeLineInput(r.ItemId, r.WarehouseId, r.ToWarehouseId, r.Description, r.Quantity, r.UnitPrice,
                 r.DiscountRate, r.DiscountRate > 0 ? null : r.DiscountAmount, r.VatRate, r.Account, r.JobId, r.OrderLineId,
                 r.SourceLineId, r.SourceOpeningId, StatCodeId: r.StatCodeId),
-            items[r.ItemId], null, decimals)).ToList();
+            items[r.ItemId], null, decimals, whAccounts)).ToList();
         TradeRules.Convert(lines, h.Currency == "VND" ? 1 : h.ExchangeRate);
         if (h.IsImport)
             lines = lines.Zip(rows).Select(p =>
@@ -1339,7 +1341,14 @@ public sealed class TradeService(Db db)
     }
 
     /// <summary>Tham số đọc một lần cho cả phiên tính lại giá xuất.</summary>
-    private sealed record RecalcCache(bool PerWarehouse, string FxRateMode, Dictionary<string, int> Decimals, Dictionary<int, ItemInfo> Items);
+    private sealed record RecalcCache(bool PerWarehouse, string FxRateMode, Dictionary<string, int> Decimals, Dictionary<int, ItemInfo> Items,
+        Dictionary<int, string> WarehouseAccounts);
+
+    /// <summary>TK kho riêng của các kho (113): kho hàng gửi bán đại lý 157…</summary>
+    internal static async Task<Dictionary<int, string>> WarehouseAccountsAsync(IDbConnection conn, IDbTransaction? tx, int companyId)
+        => (await conn.QueryAsync<(int Id, string Acc)>(
+                "select id, trim(inventory_account) from warehouses where company_id = @companyId and coalesce(trim(inventory_account), '') <> ''", new { companyId }, tx))
+            .ToDictionary(x => x.Id, x => x.Acc);
 
     /// <summary>
     /// Hạn dùng theo lô (090) — mặt hàng theo dõi hạn dùng: dòng nhập (MH, NK) phải có hạn dùng (số lô tuỳ chọn); hàng bán trả lại (TL) không ghi thì lấy

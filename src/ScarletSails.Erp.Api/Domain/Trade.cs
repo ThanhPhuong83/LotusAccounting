@@ -164,6 +164,12 @@ public sealed record TradeLine(
     public decimal SalesTaxTotal => SalesTax?.Total ?? 0;
     public decimal Net => Amount - DiscountAmount;
     public bool IsStock => Item.IsStock;
+    /// <summary>TK kho riêng của kho xuất / nhập (113, vd 157 hàng gửi bán) — null: theo TK kho của mặt hàng.</summary>
+    public string? WarehouseAccount { get; init; }
+    public string? ToWarehouseAccount { get; init; }
+    /// <summary>TK kho của dòng: TK riêng của kho, không có thì TK kho của mặt hàng.</summary>
+    public string InvAcc => WarehouseAccount ?? Item.InventoryAcc;
+    public string ToInvAcc => ToWarehouseAccount ?? Item.InventoryAcc;
 }
 
 /// <param name="Amount">Số tiền VND.</param>
@@ -194,7 +200,8 @@ public static class TradeRules
     /// Kiểm và tính tiền một dòng hàng (thành tiền, chiết khấu, thuế, TK dòng).
     /// decimals: số lẻ của tiền theo loại tiền chứng từ (VND 0, USD 2…). Số quy đổi VND điền sau bằng <see cref="Convert"/>.
     /// </summary>
-    public static TradeLine ComputeLine(TradeTypeDef type, int lineNo, TradeLineInput input, ItemInfo item, int? defaultWarehouse, int decimals = 0)
+    public static TradeLine ComputeLine(TradeTypeDef type, int lineNo, TradeLineInput input, ItemInfo item, int? defaultWarehouse, int decimals = 0,
+        IReadOnlyDictionary<int, string>? warehouseAccounts = null)
     {
         decimal M(decimal v) => Money(v, decimals);
         var row = $"Dòng {lineNo}";
@@ -244,13 +251,16 @@ public static class TradeRules
             }
         }
 
+        string? whAcc = wh is int w1 && warehouseAccounts?.TryGetValue(w1, out var a1) == true ? a1 : null;
+        string? toWhAcc = toWh is int w2 && warehouseAccounts?.TryGetValue(w2, out var a2) == true ? a2 : null;
+        var invAcc = whAcc ?? item.InventoryAcc;
         var account = type.Kind switch
         {
             TradeKind.Sale or TradeKind.SaleReturn => Pick(input.Account) ?? item.RevenueAcc,
-            TradeKind.Purchase => Pick(input.Account) ?? (item.IsStock ? item.InventoryAcc : item.ExpenseAcc)
+            TradeKind.Purchase => Pick(input.Account) ?? (item.IsStock ? invAcc : item.ExpenseAcc)
                 ?? throw new ErpException($"{row}: dịch vụ {item.Code} chưa khai báo TK chi phí, hãy nhập TK ở dòng."),
-            TradeKind.PurchaseCost => Pick(input.Account) ?? item.InventoryAcc,
-            _ => item.InventoryAcc,
+            TradeKind.PurchaseCost => Pick(input.Account) ?? invAcc,
+            _ => invAcc,
         };
 
         var line = new TradeLine(lineNo, item, wh, toWh, Pick(input.Description), input.Quantity, price, amount,
@@ -259,6 +269,8 @@ public static class TradeRules
             SourceLineId = input.SourceLineId,
             SourceOpeningId = input.SourceOpeningId,
             StatCodeId = input.StatCodeId,
+            WarehouseAccount = whAcc,
+            ToWarehouseAccount = toWhAcc,
         };
         line.NetVnd = line.Net;
         line.VatVnd = vat;
@@ -353,7 +365,7 @@ public static class TradeRules
                         raw.Add(new(header, TradeTypes.ImportExportDuty, st.Export, "Thuế xuất khẩu phải nộp", l.JobId));
                     }
                     raw.Add(new(header, TradeTypes.VatOutput, l.VatVnd, "Thuế GTGT đầu ra", l.JobId, l.VatAmount));
-                    if (l.IsStock) raw.Add(new(l.Item.CogsAcc, l.Item.InventoryAcc, l.CostAmount, "Giá vốn hàng bán", l.JobId));
+                    if (l.IsStock) raw.Add(new(l.Item.CogsAcc, l.InvAcc, l.CostAmount, "Giá vốn hàng bán", l.JobId));
                     break;
                 case TradeKind.SaleReturn:
                     raw.Add(new(TradeTypes.SalesReturn, header, l.NetVnd - l.SalesTaxTotal, "Hàng bán bị trả lại", l.JobId, l.Net));
@@ -363,7 +375,7 @@ public static class TradeRules
                         raw.Add(new(TradeTypes.ImportExportDuty, header, rt.Export, "Giảm thuế xuất khẩu hàng bán bị trả lại", l.JobId));
                     }
                     raw.Add(new(TradeTypes.VatOutput, header, l.VatVnd, "Giảm thuế GTGT đầu ra", l.JobId, l.VatAmount));
-                    if (l.IsStock) raw.Add(new(l.Item.InventoryAcc, l.Item.CogsAcc, l.CostAmount, "Nhập lại kho hàng bán trả lại", l.JobId));
+                    if (l.IsStock) raw.Add(new(l.InvAcc, l.Item.CogsAcc, l.CostAmount, "Nhập lại kho hàng bán trả lại", l.JobId));
                     break;
                 case TradeKind.Purchase:
                     raw.Add(new(l.Account, header, l.NetVnd, l.IsStock ? "Mua hàng nhập kho" : "Mua dịch vụ", l.JobId, l.Net));
@@ -378,24 +390,28 @@ public static class TradeRules
                     else raw.Add(new(TradeTypes.VatInput, header, l.VatVnd, "Thuế GTGT được khấu trừ", l.JobId, l.VatAmount));
                     break;
                 case TradeKind.PurchaseReturn:
-                    raw.Add(new(header, l.Item.InventoryAcc, l.NetVnd, "Trả lại hàng mua", l.JobId, l.Net));
+                    raw.Add(new(header, l.InvAcc, l.NetVnd, "Trả lại hàng mua", l.JobId, l.Net));
                     raw.Add(new(header, TradeTypes.VatInput, l.VatVnd, "Giảm thuế GTGT được khấu trừ", l.JobId, l.VatAmount));
                     // Giá trị kho xuất trả (giá nhập thực tế: lô, nhập trước xuất trước, dòng hoá đơn gốc) khác tiền được giảm nợ:
                     // chênh lệch vào giá vốn.
                     if (l.IsStock && l.CostAmount != l.NetVnd)
                         raw.Add(l.CostAmount > l.NetVnd
-                            ? new(l.Item.CogsAcc, l.Item.InventoryAcc, l.CostAmount - l.NetVnd, "Chênh lệch giá trị hàng trả lại", l.JobId)
-                            : new(l.Item.InventoryAcc, l.Item.CogsAcc, l.NetVnd - l.CostAmount, "Chênh lệch giá trị hàng trả lại", l.JobId));
+                            ? new(l.Item.CogsAcc, l.InvAcc, l.CostAmount - l.NetVnd, "Chênh lệch giá trị hàng trả lại", l.JobId)
+                            : new(l.InvAcc, l.Item.CogsAcc, l.NetVnd - l.CostAmount, "Chênh lệch giá trị hàng trả lại", l.JobId));
                     break;
                 case TradeKind.StockIn:
-                    raw.Add(new(l.Item.InventoryAcc, header, l.Amount, "Nhập kho", l.JobId, l.Amount));
+                    raw.Add(new(l.InvAcc, header, l.Amount, "Nhập kho", l.JobId, l.Amount));
                     break;
                 case TradeKind.StockOut:
-                    raw.Add(new(header, l.Item.InventoryAcc, l.CostAmount, "Xuất kho", l.JobId));
+                    raw.Add(new(header, l.InvAcc, l.CostAmount, "Xuất kho", l.JobId));
                     break;
                 case TradeKind.Transfer:
+                    // Chuyển kho cùng TK: không hạch toán; khác TK (gửi hàng cho đại lý 157, nhận lại…): Nợ TK kho nhận / Có TK kho xuất theo giá xuất.
+                    if (l.IsStock && l.InvAcc != l.ToInvAcc)
+                        raw.Add(new(l.ToInvAcc, l.InvAcc, l.CostAmount, l.ToWarehouseAccount is not null ? "Chuyển hàng gửi bán" : "Nhận lại hàng gửi bán", l.JobId));
+                    break;
                 case TradeKind.PurchaseCost:
-                    break; // chuyển kho: không hạch toán; chi phí mua về sau: hạch toán theo chi phí bên dưới
+                    break; // chi phí mua về sau: hạch toán theo chi phí bên dưới
             }
             if (l.StatCodeId is not null)
                 for (var k = first; k < raw.Count; k++) raw[k] = raw[k] with { StatCodeId = l.StatCodeId };

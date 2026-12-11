@@ -117,6 +117,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Lệnh sản xuất | Lệnh (111) — định mức chụp lúc lập, xuất NVL theo lệnh, báo hoàn thành, tiến độ NVL / thành phẩm, lấy SL hoàn thành vào tính giá thành | **Đã xong (11/12/2026)** |
 | Sổ theo dõi ngoại tệ (S32-DN, S33-DN) | Theo nguyên tệ và VNĐ, tỷ giá, đánh giá lại; tổng hợp theo đối tượng | **Đã xong (11/12/2026)** |
 | Sổ nguồn vốn kinh doanh (S44-DN), chi phí đầu tư xây dựng (S45-DN) | 411 theo TK chi tiết / người góp vốn; 241 theo khoản mục phí / công trình | **Đã xong (11/12/2026)** |
+| Hàng gửi bán đại lý | Kho có TK kho riêng 157 (113), chuyển kho khác TK có bút toán, giá vốn từ kho đại lý, đối chiếu S11 / khoá sổ | **Đã xong (11/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 
