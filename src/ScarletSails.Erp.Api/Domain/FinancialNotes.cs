@@ -12,6 +12,8 @@ public sealed record NoteSection(string No, string Title, string[] Columns, List
 /// <param name="PrevMovements">Phát sinh cùng kỳ năm trước (cột so sánh của phần kết quả kinh doanh).</param>
 /// <param name="PrevStart">Số dư đầu cùng kỳ năm trước (bảng biến động vốn chủ sở hữu); null = không lập phần năm trước.</param>
 /// <param name="PrevEnd">Số dư cuối cùng kỳ năm trước.</param>
+/// <param name="LoansStart">Khế ước đi vay còn dư nợ đầu kỳ (phân kỳ hạn — mục 7.1, 7.2); null = không lập.</param>
+/// <param name="LoansEnd">Khế ước đi vay còn dư nợ cuối kỳ.</param>
 public sealed record NoteInput(
     IReadOnlyDictionary<string, string> AccountNames,
     IReadOnlyDictionary<int, string> PartnerNames,
@@ -20,7 +22,9 @@ public sealed record NoteInput(
     IReadOnlyList<NoteMovement> Movements,
     IReadOnlyList<NoteMovement> PrevMovements,
     IReadOnlyList<FsBalance>? PrevStart = null,
-    IReadOnlyList<FsBalance>? PrevEnd = null);
+    IReadOnlyList<FsBalance>? PrevEnd = null,
+    IReadOnlyList<LoanTermRow>? LoansStart = null,
+    IReadOnlyList<LoanTermRow>? LoansEnd = null);
 
 /// <summary>
 /// Thuyết minh báo cáo tài chính (B09) — các bảng số liệu chi tiết lập được từ sổ sách.
@@ -132,6 +136,8 @@ public static class FinancialNotes
         sections.Add(Roll("6", "Thuế và các khoản phải nộp Nhà nước", ["333"], ["Đầu kỳ", "Số phải nộp trong kỳ", "Số đã nộp, khấu trừ", "Cuối kỳ"],
             "Số âm: nộp thừa / còn được khấu trừ."));
         sections.Add(Roll("7", "Vay và nợ thuê tài chính", ["341"], roll));
+        if (d.LoansEnd is not null && d.LoansStart is not null && (Bal(d.Start, "341") != 0 || Bal(d.End, "341") != 0))
+            sections.AddRange(LoanSections(d.Start, d.End, d.LoansStart, d.LoansEnd));
         sections.Add(EquityChanges(d));
 
         // 9. Doanh thu
@@ -194,6 +200,38 @@ public static class FinancialNotes
     }
 
     /// <summary>Các cột của bảng đối chiếu biến động vốn chủ sở hữu (TK 411 không chi tiết tính vào cột vốn góp).</summary>
+    /// <summary>
+    /// 7.1 vay theo kỳ hạn (cuối kỳ / đầu kỳ, khớp B01 [320] / [338]) và 7.2 chi tiết khế ước cuối kỳ (lãi suất, dư nợ, ngắn hạn, dài hạn; dư nợ không gắn
+    /// khế ước một dòng riêng).
+    /// </summary>
+    public static List<NoteSection> LoanSections(IReadOnlyList<FsBalance> start, IReadOnlyList<FsBalance> end, IReadOnlyList<LoanTermRow> loansStart,
+        IReadOnlyList<LoanTermRow> loansEnd)
+    {
+        var e = LoanTerms.Split(end, loansEnd);
+        var b = LoanTerms.Split(start, loansStart);
+        var byTerm = new NoteSection("7.1", "Vay và nợ thuê tài chính theo kỳ hạn", ["Cuối kỳ", "Đầu kỳ"],
+        [
+            new("a) Vay và nợ thuê tài chính ngắn hạn", [e.Short, b.Short], true),
+            new("Vay ngắn hạn", [e.Short - e.CurrentPortion, b.Short - b.CurrentPortion], false, 1),
+            new("Nợ vay dài hạn đến hạn trả (trong 12 tháng tới)", [e.CurrentPortion, b.CurrentPortion], false, 1),
+            new("b) Vay và nợ thuê tài chính dài hạn", [e.Long, b.Long], true),
+            new("Cộng", [e.Total, b.Total], true),
+        ], "Theo khế ước vay: gốc đến hạn trả sau 12 tháng kể từ ngày lập báo cáo là dài hạn (khớp B01 mã 338), còn lại ngắn hạn (mã 320). "
+           + "Dư nợ không gắn khế ước, khế ước chưa có lịch trả nợ / ngày đáo hạn xếp ngắn hạn.");
+        string D(DateTime? d) => d is DateTime x ? x.ToString("dd'/'MM'/'yyyy", System.Globalization.CultureInfo.InvariantCulture) : "chưa có";
+        string Rate(decimal r) => r.ToString("0.####", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
+        var rows = loansEnd.Select(l => new NoteRow(
+            $"{l.Code}{(string.IsNullOrWhiteSpace(l.Lender) ? "" : " – " + l.Lender)} ({l.Currency}, lãi suất {Rate(l.InterestRate)}%/năm, đáo hạn {D(l.Maturity)})"
+            + (l.LongTermVnd is null ? " *" : ""),
+            [l.OutstandingVnd, l.ShortTermVnd, l.LongTermVnd ?? 0])).ToList();
+        var unlinked = e.Total - loansEnd.Sum(l => l.OutstandingVnd);
+        if (unlinked != 0) rows.Add(new NoteRow("Dư nợ không gắn khế ước vay", [unlinked, unlinked, 0]));
+        rows.Add(new NoteRow("Cộng", [rows.Sum(r => r.Values[0] ?? 0), rows.Sum(r => r.Values[1] ?? 0), rows.Sum(r => r.Values[2] ?? 0)], true));
+        var detail = new NoteSection("7.2", "Chi tiết khế ước vay cuối kỳ", ["Dư nợ cuối kỳ", "Trong đó: ngắn hạn", "Trong đó: dài hạn"], rows,
+            loansEnd.Any(l => l.LongTermVnd is null) ? "* Chưa có lịch trả nợ / ngày đáo hạn — xếp ngắn hạn." : null);
+        return [byTerm, detail];
+    }
+
     public static readonly (string Prefix, string Title)[] EquityColumns =
     [
         ("4111", "Vốn góp của chủ sở hữu"),

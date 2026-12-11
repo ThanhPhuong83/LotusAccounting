@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Thuyết minh B09: vay ngắn hạn / dài hạn
+- `Domain/LoanTerms.cs`: `LoanTermRow` (khế ước đi vay còn dư nợ: dư nợ VND, phần dài hạn hoặc null, khế ước dài hạn = kỳ hạn gốc > 12 tháng), `ByAccount`,
+  `Split` (ngắn hạn / nợ dài hạn đến hạn trả / dài hạn / cộng — khớp B01 vì dùng cùng `SplitLongTermLoans`).
+- `FinancialEndpoints.LoanTermsAsync` tách khỏi `SplitLoansAsync` (B01 và B09 dùng chung); `NoteInput.LoansStart / LoansEnd`.
+- `FinancialNotes.LoanSections`: **7.1 Vay và nợ thuê tài chính theo kỳ hạn** (cuối kỳ / đầu kỳ: a) ngắn hạn — vay ngắn hạn, nợ vay dài hạn đến hạn trả; b) dài hạn;
+  cộng) và **7.2 Chi tiết khế ước vay cuối kỳ** (khế ước – bên cho vay, loại tiền, lãi suất, đáo hạn; dư nợ, ngắn hạn, dài hạn; dư nợ không gắn khế ước; * chưa
+  xác định kỳ hạn). Chỉ lập khi TK 341 có số dư; bảng 7 theo tài khoản giữ nguyên. PDF / Excel thuyết minh dùng chung.
+- Kiểm thử: `dotnet test` 747/747; t180 thêm bước 4 (B09, tải PDF / Excel) — đạt; ảnh B09 đã xem; hồi quy t045, t011 reports; B01 / B09 đơn vị 1 không đổi.
+
 ## 2026-12-11 — Claude — B01: tách vay và nợ thuê tài chính dài hạn [338]
 - Mẫu B01: thêm chỉ tiêu **338 Vay và nợ thuê tài chính dài hạn** (`C(L341)`), [330] = [338] + [341] + [343] (đánh lại số thứ tự dòng con). TK 341 vẫn vào [320]
   phần ngắn hạn.

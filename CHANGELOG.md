@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Thuyết minh B09: vay theo kỳ hạn
+- Thuyết minh báo cáo tài chính thêm **7.1 Vay và nợ thuê tài chính theo kỳ hạn** (ngắn hạn, trong đó nợ vay dài hạn đến hạn trả; dài hạn — khớp B01) và
+  **7.2 Chi tiết khế ước vay cuối kỳ** (bên cho vay, lãi suất, đáo hạn, phần ngắn hạn / dài hạn từng khế ước).
+
 ## 2026-12-11 — B01: vay dài hạn
 - Báo cáo tình hình tài chính (B01) tách **Vay và nợ thuê tài chính dài hạn** (mã 338) khỏi vay ngắn hạn (320) theo khế ước vay: phần gốc đến hạn sau 12 tháng
   (theo lịch trả nợ, hoặc ngày đáo hạn) là dài hạn; khoản vay chưa khai khế ước / chưa có kỳ hạn vẫn xếp ngắn hạn kèm cảnh báo.

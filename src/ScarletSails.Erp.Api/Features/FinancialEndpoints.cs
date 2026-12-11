@@ -315,7 +315,9 @@ public static class FinancialEndpoints
             await NoteMovements(conn, companyId, from, to),
             await NoteMovements(conn, companyId, from.AddYears(-1), to.AddYears(-1)),
             hasPrev ? await BalancesAt(conn, companyId, from.AddYears(-1).AddDays(-1)) : null,
-            hasPrev ? await BalancesAt(conn, companyId, to.AddYears(-1)) : null);
+            hasPrev ? await BalancesAt(conn, companyId, to.AddYears(-1)) : null,
+            (await LoanTermsAsync(conn, companyId, from.AddDays(-1))).Rows,
+            (await LoanTermsAsync(conn, companyId, to)).Rows);
         var saved = (await conn.QueryAsync<(string Part, string Content)>(
             "select part, content from fs_note_texts where company_id = @companyId and year = @year", new { companyId, year = to.Year }))
             .ToDictionary(x => x.Part, x => x.Content);
@@ -372,43 +374,52 @@ public static class FinancialEndpoints
         => b.Where(x => x.Account.StartsWith("111") || x.Account.StartsWith("112") || x.Account.StartsWith("113")).Sum(x => x.NetDebit);
 
     /// <summary>
-    /// Tách số dư TK 341 thành ngắn hạn / dài hạn theo khế ước đi vay còn dư nợ tại ngày (LoanRules.LongTermPortion; ngoại tệ quy đổi theo tỷ giá danh mục
-    /// tại ngày). Khế ước không xác định được kỳ hạn, dư nợ không gắn khế ước → ngắn hạn, kèm cảnh báo (warnings null = không ghi cảnh báo).
+    /// Khế ước đi vay TK 341x còn dư nợ tại ngày: dư nợ quy VND (ngoại tệ theo tỷ giá danh mục tại ngày) và phần dài hạn (LoanRules.LongTermPortion;
+    /// null = không xác định kỳ hạn). Unknown: khế ước không xác định kỳ hạn / thiếu tỷ giá.
     /// </summary>
-    private static async Task<List<FsBalance>> SplitLoansAsync(IDbConnection conn, int companyId, DateTime date, List<FsBalance> balances, List<string>? warnings)
+    internal static async Task<(List<LoanTermRow> Rows, List<string> Unknown)> LoanTermsAsync(IDbConnection conn, int companyId, DateTime date)
     {
-        var book = -balances.Where(b => b.Account.StartsWith("341", StringComparison.Ordinal)).Sum(b => b.NetDebit);
-        if (book <= 0) return balances;
+        var rows = new List<LoanTermRow>();
+        var unknown = new List<string>();
         var ids = await conn.QueryAsync<int>(
             "select id from loan_contracts where company_id = @companyId and direction = 'borrow' and account like '341%' order by code", new { companyId });
-        var longTerm = new Dictionary<string, decimal>();
-        var unknown = new List<string>();
-        decimal linked = 0;
         foreach (var id in ids)
         {
             var l = await LoanScheduleEndpoints.LoadAsync(conn, companyId, id);
             var pos = await LoanScheduleEndpoints.PositionAsync(conn, companyId, l, date);
             if (pos.Outstanding <= 0) continue;
-            var rate = await LoanScheduleEndpoints.RateAsync(conn, l, date);
-            if (rate is not decimal r)
+            if (await LoanScheduleEndpoints.RateAsync(conn, l, date) is not decimal r)
             {
                 unknown.Add($"{l.Code} (chưa có tỷ giá {l.Currency})");
                 continue;
             }
-            linked += decimal.Round(pos.Outstanding * r, 0);
-            var lt = LoanRules.LongTermPortion(pos.Outstanding, await LoanScheduleEndpoints.PlanAsync(conn, l), l.EndDate, date);
-            if (lt is null)
-            {
-                unknown.Add(l.Code);
-                continue;
-            }
-            if (lt > 0) longTerm[l.Account] = longTerm.GetValueOrDefault(l.Account) + decimal.Round(lt.Value * r, 0);
+            var plan = await LoanScheduleEndpoints.PlanAsync(conn, l);
+            var lt = LoanRules.LongTermPortion(pos.Outstanding, plan, l.EndDate, date);
+            if (lt is null) unknown.Add(l.Code);
+            // Khế ước dài hạn: kỳ hạn gốc (từ ngày vay tới kỳ trả cuối / ngày đáo hạn) trên 12 tháng.
+            var last = plan.Count > 0 ? plan[^1].DueDate : l.EndDate;
+            var longContract = l.StartDate is DateTime sd && last is DateTime ld && ld.Date > sd.Date.AddMonths(12);
+            rows.Add(new LoanTermRow(l.Code, l.LenderName, l.Account, l.Currency, l.InterestRate, last, decimal.Round(pos.Outstanding * r, 0),
+                lt is decimal v ? decimal.Round(v * r, 0) : null, longContract));
         }
-        var (split, _) = FinancialReports.SplitLongTermLoans(balances, longTerm);
+        return (rows, unknown);
+    }
+
+    /// <summary>
+    /// Tách số dư TK 341 thành ngắn hạn / dài hạn theo khế ước đi vay (LoanTermsAsync). Khế ước không xác định kỳ hạn, dư nợ không gắn khế ước → ngắn hạn,
+    /// kèm cảnh báo (warnings null = không ghi cảnh báo).
+    /// </summary>
+    private static async Task<List<FsBalance>> SplitLoansAsync(IDbConnection conn, int companyId, DateTime date, List<FsBalance> balances, List<string>? warnings)
+    {
+        var book = -balances.Where(b => b.Account.StartsWith("341", StringComparison.Ordinal)).Sum(b => b.NetDebit);
+        if (book <= 0) return balances;
+        var (rows, unknown) = await LoanTermsAsync(conn, companyId, date);
+        var (split, _) = FinancialReports.SplitLongTermLoans(balances, LoanTerms.ByAccount(rows));
         if (warnings is not null)
         {
             if (unknown.Count > 0)
                 warnings.Add($"Khế ước vay {string.Join(", ", unknown)} chưa có lịch trả nợ / ngày đáo hạn: dư nợ xếp vào vay ngắn hạn [320].");
+            var linked = rows.Sum(x => x.OutstandingVnd);
             if (book - linked >= 1 && (book - linked) >= book * 0.005m)
                 warnings.Add($"{FinancialReports.Fmt(book - linked)} dư nợ TK 341 không thuộc khế ước vay nào: xếp vào vay ngắn hạn [320] (khai khế ước để tách dài hạn).");
         }

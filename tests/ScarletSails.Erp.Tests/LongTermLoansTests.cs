@@ -35,4 +35,29 @@ public class LongTermLoansTests
         Assert.Equal(800m, v["330"]);
         Assert.Empty(FinancialReports.UnmappedAccounts(FinancialReports.Template("B01"), split));
     }
+
+    [Fact]
+    public void Notes_split_by_term_and_detail()
+    {
+        var end = new List<FsBalance> { new("3411", null, -2_300) };
+        var loans = new List<LoanTermRow>
+        {
+            new("KU1", "Ngân hàng A", "3411", "VND", 9.5m, new DateTime(2029, 6, 1), 1_200, 600, true),
+            new("KU3", null, "3411", "VND", 9, null, 200, null, false),
+            new("KU4", null, "3411", "VND", 9, new DateTime(2027, 6, 30), 300, 0, true),
+        };
+        var sp = LoanTerms.Split(end, loans);
+        Assert.Equal((1_700m, 900m, 600m, 2_300m), sp);                 // đến hạn trả: KU1 600 + KU4 300
+        var secs = FinancialNotes.LoanSections([], end, [], loans);
+        Assert.Equal(["7.1", "7.2"], secs.Select(x => x.No));
+        var t1 = secs[0].Rows.ToDictionary(r => r.Label, r => r.Values);
+        Assert.Equal(800m, t1["Vay ngắn hạn"][0]);
+        Assert.Equal(0m, t1["Vay ngắn hạn"][1]);
+        var t2 = secs[1].Rows;
+        Assert.Contains("lãi suất 9,5%/năm", t2[0].Label);
+        Assert.EndsWith("*", t2[1].Label);
+        Assert.Equal("Dư nợ không gắn khế ước vay", t2[3].Label);
+        Assert.Equal([2_300m, 1_700m, 600m], t2[^1].Values);
+        Assert.NotNull(secs[1].Note);
+    }
 }

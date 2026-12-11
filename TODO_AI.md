@@ -11,7 +11,7 @@
 - [ ] ERP-PAYROLL-EMPLOYEES (11/12): ERP đã nhận chi tiết lương theo nhân viên (125, trường `employees` của `/integrations/payroll`). **Còn:** HRM gửi kèm
       `employees` khi đẩy bảng lương (việc của repo HRM — không sửa ở đây); kế toán trưởng đối chiếu số liệu màn Khấu trừ thuế TNCN với mẫu tờ khai khấu trừ /
       quyết toán đang dùng; chứng từ khấu trừ điện tử (ký số, gửi cơ quan thuế) cần dịch vụ chứng từ điện tử.
-- [x] ERP-B01-LONG-LOANS (11/12): B01 tách vay dài hạn [338] theo khế ước vay (lịch trả nợ / ngày đáo hạn). Còn: thuyết minh B09 mục vay chưa tách ngắn / dài hạn.
+- [x] ERP-B01-LONG-LOANS (11/12): B01 tách vay dài hạn [338] theo khế ước vay (lịch trả nợ / ngày đáo hạn). Thuyết minh B09 mục 7.1 / 7.2 tách theo kỳ hạn (xong).
 - [ ] ERP-EINVOICE-MGMT (11/12, đối chiếu menu Quản lý hoá đơn — đã làm: nhiều ký hiệu 130, 01/ĐKTĐ-HĐĐT 131, 04/SS-HĐĐT 132, hoá đơn cần xử lý + lịch sử
       truyền nhận, email gửi hoá đơn 133; kèm giá thành định mức / kế hoạch 134). **Còn (cần bên ngoài):** nối nhà cung cấp thật (gửi 01/ĐKTĐ, 04/SS, nhận kết quả
       tự động thay ghi nhận tay), chữ ký số (token / ký từ xa); kế toán trưởng đối chiếu XML 01/ĐKTĐ, 04/SS với tài liệu kỹ thuật hiện hành trước khi nộp thật.

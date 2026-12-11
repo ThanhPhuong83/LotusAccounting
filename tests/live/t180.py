@@ -3,7 +3,7 @@ import openpyxl
 sys.stdout.reconfigure(encoding="utf-8")
 
 # Thử live: B01 tách vay dài hạn [338] khỏi vay ngắn hạn [320] theo khế ước vay — lịch trả nợ (gốc đến hạn sau 12 tháng), ngày đáo hạn, khế ước không
-# xác định kỳ hạn và dư nợ không gắn khế ước (ngắn hạn + cảnh báo); hệ số nợ dài hạn. Chạy: python -I tests/live/t180.py run | clean.
+# xác định kỳ hạn và dư nợ không gắn khế ước (ngắn hạn + cảnh báo); hệ số nợ dài hạn; thuyết minh B09 mục 7.1, 7.2. Chạy: python -I tests/live/t180.py run | clean.
 B = "http://localhost:5190/api"
 H = {"X-Company-Id": "1"}
 SP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state180.json")
@@ -159,6 +159,19 @@ if step == "run":
     # 3) Đầu năm (cột so sánh) không có vay; hệ số nợ dài hạn.
     fr = {y["code"]: y for y in call("GET", "/reports/financial-ratios?from=2026-12-01&to=2026-12-31&compare=period")["rows"]}
     check(fr["long_debt_assets"]["current"] == round(1_100_000_006 / 2_300_000_000 * 100, 2), f"hệ số nợ dài hạn ({fr['long_debt_assets']['current']})")
+    # 4) Thuyết minh B09: 7.1 theo kỳ hạn (khớp B01), 7.2 chi tiết khế ước.
+    nt = {x["no"]: x for x in call("GET", "/reports/financial-notes?from=2026-01-01&to=2026-12-31")["sections"]}
+    t71 = {r["label"]: r["values"] for r in nt["7.1"]["rows"]}
+    check(t71["a) Vay và nợ thuê tài chính ngắn hạn"] == [1_199_999_994, 0] and t71["b) Vay và nợ thuê tài chính dài hạn"] == [1_100_000_006, 0]
+          and t71["Nợ vay dài hạn đến hạn trả (trong 12 tháng tới)"][0] == 899_999_994 and t71["Vay ngắn hạn"][0] == 300_000_000
+          and t71["Cộng"][0] == 2_300_000_000, f"7.1 theo kỳ hạn ({t71})")
+    t72 = nt["7.2"]["rows"]
+    lab = {r["label"].split(" ")[0]: r for r in t72}
+    check(len(t72) == 6 and lab["KU1"]["values"] == [1_200_000_000, 599_999_994, 600_000_006] and "lãi suất 9%/năm" in lab["KU1"]["label"]
+          and lab["KU3"]["label"].endswith("*") and t72[-2]["label"] == "Dư nợ không gắn khế ước vay" and t72[-1]["values"] == [2_300_000_000, 1_199_999_994, 1_100_000_006],
+          f"7.2 chi tiết khế ước ({[r['label'][:30] for r in t72]})")
+    check(len(call("GET", "/reports/financial-notes/pdf?from=2026-01-01&to=2026-12-31", raw=True)) > 1000
+          and len(call("GET", "/reports/financial-notes/xlsx?from=2026-01-01&to=2026-12-31", raw=True)) > 1000, "tải thuyết minh PDF, Excel")
     print("XONG")
 elif step == "clean":
     cid = st.get("cid")
