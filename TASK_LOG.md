@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Lãi lỗ theo hợp đồng bán
+- `ContractEndpoints.ProfitAsync`: hợp đồng bán đến ngày — doanh thu (511 trừ 521) và giá vốn (632) trên chứng từ gắn hợp đồng; chi phí khác = 632 / 635 / 641 /
+  642 / 811 ghi vụ việc của hợp đồng trên chứng từ không gắn hợp đồng; lãi gộp, lãi (lỗ). Danh sách / chi tiết trả `revenue`, `cogs`, `gross_profit`,
+  `other_costs`, `profit` (hợp đồng mua: null). Không đổi CSDL.
+- Web: Hợp đồng bán thêm cột Doanh thu, Giá vốn, Lãi gộp, CP khác (vụ việc), Lãi (lỗ) (lỗ tô đỏ) và dòng tóm tắt lãi lỗ của hợp đồng đang chọn ở khung chứng từ.
+- Giới hạn: vụ việc dùng chung nhiều hợp đồng thì mỗi hợp đồng đều thấy toàn bộ chi phí của vụ việc.
+- Kiểm thử: `dotnet test` 643/643; `npx tsc -b`; t147 thêm lãi lỗ (11,4tr / 3,8tr / 0,5tr → 7,1tr) — đạt; `ui/erp-147-shot.js` thêm tóm tắt lãi lỗ — đạt (một lần
+  chạy ngay sau khi dựng lại API bị lỗi ở bước lưu hợp đồng mới, chạy lại trên dữ liệu sạch đạt); hồi quy t140, t141, t009, t024.
+
 ## 2026-12-11 — Claude — Thuế nhà thầu nước ngoài theo ngoại tệ (112)
 - 112: `contractor_taxes.currency`, `exchange_rate`, `amount_fc`, `net_payable_fc` (cột VNĐ giữ nguyên ý nghĩa; `amount` = VNĐ quy đổi).
 - `ContractorTax.ForeignLines`: VNĐ từng dòng như cũ trên số quy đổi (thuế tính trên VNĐ); nguyên tệ dòng thuế = VNĐ / tỷ giá (2 số lẻ), dòng chi phí nhận

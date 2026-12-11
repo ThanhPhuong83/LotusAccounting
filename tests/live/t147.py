@@ -103,9 +103,9 @@ def order(kind, partner, lines, contract=None, expect=200, oid=None):
     return call("PUT" if oid else "POST", f"/orders/{oid}" if oid else "/orders", b, expect=expect)
 
 
-def contract(kind, partner, name, value, code=None, sign="2026-02-01", end=None, prior_inv=0, prior_paid=0, status="active", expect=200, cid=None):
+def contract(kind, partner, name, value, code=None, sign="2026-02-01", end=None, prior_inv=0, prior_paid=0, status="active", expect=200, cid=None, job=None):
     b = {"kind": kind, "code": code, "name": name, "partner_id": partner, "sign_date": sign, "start_date": None, "end_date": end, "value": value,
-         "prior_invoiced": prior_inv, "prior_paid": prior_paid, "status": status, "job_id": None, "payment_terms": "Thanh toan 30 ngay", "note": None}
+         "prior_invoiced": prior_inv, "prior_paid": prior_paid, "status": status, "job_id": job, "payment_terms": "Thanh toan 30 ngay", "note": None}
     return call("PUT" if cid else "POST", f"/contracts/{cid}" if cid else "/contracts", b, expect=expect)
 
 
@@ -177,6 +177,18 @@ if step == "run":
     c_feb = get_c(c1, "2026-02-28")["contract"]
     check(c_feb["outstanding"] == 12_540_000 and c_feb["paid"] == 5_500_000, f"đến 28/02: còn phải thu 12,54tr, đã thu 5,5tr ({c_feb['outstanding']})")
 
+    # Lãi lỗ hợp đồng bán: doanh thu 9 + 3 − 0,6 = 11,4tr; giá vốn (100.000 / cái) 3 + 1 − 0,2 = 3,8tr; chi phí bán hàng ghi vụ việc của hợp đồng 0,5tr.
+    job = call("POST", "/jobs", {"code": "J147", "name": "Hop dong ban 2026", "is_active": True})["id"]
+    contract("sale", pid["KH01"], "Ban hang nam 2026", 33_000_000, code="HDB26-001", end="2026-12-31", prior_inv=5_500_000, prior_paid=2_200_000, cid=c1, job=job)
+    call("POST", "/vouchers", {"voucher_type": "PK", "voucher_no": None, "voucher_date": "2026-02-25", "posting_date": "2026-02-25", "partner_id": None,
+                               "partner_name": None, "partner_address": None, "contact_person": None, "description": "Chi phi ban hang HD", "currency": "VND",
+                               "exchange_rate": 1, "bank_account_id": None, "header_account": None, "attachments_count": 0, "post": True,
+                               "lines": [{"debit_account": "6417", "credit_account": "1111", "amount": 500_000, "description": None, "partner_id": None, "job_id": job}]})
+    c = get_c(c1)["contract"]
+    got = tuple(c[k] for k in ("revenue", "cogs", "gross_profit", "other_costs", "profit"))
+    check(got == (11_400_000, 3_800_000, 7_600_000, 500_000, 7_100_000), f"lãi lỗ hợp đồng bán: {got}")
+    check(get_c(c2)["contract"]["revenue"] is None, "hợp đồng mua: không tính lãi lỗ")
+
     # Danh sách theo loại / trạng thái.
     lst = call("GET", "/contracts?kind=sale&status=active")
     check(sorted(x["code"] for x in lst) == ["HDB26-001", "HDB26-002"], "danh sách hợp đồng bán đang thực hiện")
@@ -219,20 +231,20 @@ if step == "run":
     call("DELETE", f"/contracts/{c1}", expect=409)
     # Thanh lý hợp đồng: không gắn thêm chứng từ, chứng từ cũ vẫn sửa được (giữ liên kết).
     contract("sale", pid["KH01"], "Ban hang nam 2026", 33_000_000, code="HDB26-001", end="2026-12-31", prior_inv=5_500_000, prior_paid=2_200_000,
-             status="done", cid=c1)
+             status="done", cid=c1, job=job)
     trade("HD", "2026-02-25", pid["KH01"], [(1, 300_000, None)], contract=c1, expect=400)
     trade("HD", "2026-02-12", pid["KH01"], [(10, 300_000, None)], contract=c1, header="1111", vid=hd2)
     check(get_c(c1)["contract"]["alert"] is None, "hợp đồng đã thanh lý: không cảnh báo hạn")
     call("DELETE", f"/contracts/{c3}")
     check(sql(f"select count(*) from contracts where company_id = {cid}") == "3", "xoá hợp đồng chưa gắn chứng từ")
-    check(sql(f"select count(*) from audit_log where company_id = {cid} and entity = 'contracts'") == "6", "nhật ký: thêm 4, sửa 1, xoá 1")
+    check(sql(f"select count(*) from audit_log where company_id = {cid} and entity = 'contracts'") == "7", "nhật ký: thêm 4, sửa 2, xoá 1")
     print("XONG t147")
 
 elif step == "clean":
     cid = st.get("cid")
     if cid:
         print(sql(f"delete from vouchers where company_id = {cid}; delete from orders where company_id = {cid}; delete from contracts where company_id = {cid}; "
-                  f"delete from items where company_id = {cid}; delete from partners where company_id = {cid}; "
+                  f"delete from items where company_id = {cid}; delete from partners where company_id = {cid}; delete from jobs where company_id = {cid}; "
                   f"delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from partners"))
     if (not cid or sql(f"select count(*) from companies where id = {cid}") == "0") and os.path.exists(SP):

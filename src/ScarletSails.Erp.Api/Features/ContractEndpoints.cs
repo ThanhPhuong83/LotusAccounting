@@ -51,8 +51,10 @@ public static class ContractEndpoints
                    and (@partnerId::int is null or c.partner_id = @partnerId)
                  order by c.sign_date desc, c.code desc
                 """, new { companyId, kind = Kind(kind, true), status = Status(status, true), partnerId })).ToList();
-            var (docs, orders, open) = await LinkedAsync(conn, companyId, rows.Select(r => r.Id).ToArray(), date);
-            return Results.Ok(rows.Select(r => Out(r, date, docs, orders, open)));
+            var ids = rows.Select(r => r.Id).ToArray();
+            var (docs, orders, open) = await LinkedAsync(conn, companyId, ids, date);
+            var profit = await ProfitAsync(conn, ids, date);
+            return Results.Ok(rows.Select(r => Out(r, date, docs, orders, open, profit)));
         }).RequirePerm(Perm.VoucherView);
 
         // Hợp đồng cho ô chọn trên chứng từ / đơn hàng (nhẹ, không tính tình hình thực hiện).
@@ -74,9 +76,10 @@ public static class ContractEndpoints
             var r = await conn.QuerySingleOrDefaultAsync<Row>(Select + " where c.id = @id and c.company_id = @companyId", new { id, companyId })
                 ?? throw new ErpException("Không tìm thấy hợp đồng.", 404);
             var (docs, orders, open) = await LinkedAsync(conn, companyId, [id], date);
+            var profit = await ProfitAsync(conn, [id], date);
             return Results.Ok(new
             {
-                contract = Out(r, date, docs, orders, open),
+                contract = Out(r, date, docs, orders, open, profit),
                 orders = orders.Where(o => o.ContractId == id).Select(o => new
                 {
                     id = o.Id, kind = o.Kind, order_no = o.OrderNo, order_date = o.OrderDate, status = o.Status, description = o.Description, amount = o.Amount,
@@ -273,8 +276,39 @@ public static class ContractEndpoints
         return (docs, orders, open);
     }
 
-    private static object Out(Row r, DateTime asOf, List<DocRow> docs, List<OrderRow> orders, Dictionary<long, decimal> open)
+    /// <summary>
+    /// Lãi lỗ hợp đồng bán đến ngày: doanh thu (511 trừ 521) và giá vốn (632) của chứng từ gắn hợp đồng; chi phí khác = 632 / 635 / 641 / 642 / 811 ghi vụ việc
+    /// của hợp đồng trên chứng từ không gắn hợp đồng (vụ việc dùng chung nhiều hợp đồng thì mỗi hợp đồng đều thấy toàn bộ chi phí đó).
+    /// </summary>
+    private static async Task<Dictionary<int, (decimal Revenue, decimal Cogs, decimal Other)>> ProfitAsync(IDbConnection conn, int[] ids, DateTime asOf)
     {
+        if (ids.Length == 0) return [];
+        var own = (await conn.QueryAsync<(int Id, decimal Revenue, decimal Cogs)>("""
+            select v.contract_id,
+                   coalesce(sum(case when l.account like '511%' or l.account like '521%' then l.credit - l.debit end), 0),
+                   coalesce(sum(case when l.account like '632%' then l.debit - l.credit end), 0)
+            from ledger_entries l join vouchers v on v.id = l.voucher_id
+            where v.contract_id = any(@ids) and l.posting_date <= @asOf::date
+            group by v.contract_id
+            """, new { ids, asOf })).ToDictionary(x => x.Id, x => (x.Revenue, x.Cogs));
+        var other = (await conn.QueryAsync<(int Id, decimal Amount)>("""
+            select c.id, coalesce(sum(l.debit - l.credit), 0)
+            from contracts c join ledger_entries l on l.company_id = c.company_id and l.job_id = c.job_id
+            where c.id = any(@ids) and c.kind = 'sale' and l.posting_date <= @asOf::date and l.account ~ '^(632|635|641|642|811)'
+              and not exists (select 1 from vouchers v where v.id = l.voucher_id and v.contract_id = c.id)
+            group by c.id
+            """, new { ids, asOf })).ToDictionary(x => x.Id, x => x.Amount);
+        return ids.ToDictionary(id => id, id =>
+        {
+            var o = own.GetValueOrDefault(id);
+            return (o.Revenue, o.Cogs, other.GetValueOrDefault(id));
+        });
+    }
+
+    private static object Out(Row r, DateTime asOf, List<DocRow> docs, List<OrderRow> orders, Dictionary<long, decimal> open,
+        Dictionary<int, (decimal Revenue, decimal Cogs, decimal Other)> profit)
+    {
+        var pr = r.Kind == "sale" ? profit.GetValueOrDefault(r.Id) : default;
         var mine = docs.Where(d => d.ContractId == r.Id).ToList();
         var ordered = orders.Where(o => o.ContractId == r.Id && o.Status != "cancelled").Sum(o => o.Amount);
         var p = Contracts.Progress(r.Value, r.PriorInvoiced, r.PriorPaid, r.Status, r.EndDate, asOf, ordered,
@@ -286,6 +320,9 @@ public static class ContractEndpoints
             status = r.Status, job_id = r.JobId, job_code = r.JobCode, payment_terms = r.PaymentTerms, note = r.Note,
             ordered = p.Ordered, invoiced = p.Invoiced, paid = p.Paid, outstanding = p.Outstanding, remaining_value = p.RemainingValue,
             percent = p.Percent, days_left = p.DaysLeft, alert = p.Alert, advance = p.Advance,
+            revenue = r.Kind == "sale" ? pr.Revenue : (decimal?)null, cogs = r.Kind == "sale" ? pr.Cogs : (decimal?)null,
+            gross_profit = r.Kind == "sale" ? pr.Revenue - pr.Cogs : (decimal?)null, other_costs = r.Kind == "sale" ? pr.Other : (decimal?)null,
+            profit = r.Kind == "sale" ? pr.Revenue - pr.Cogs - pr.Other : (decimal?)null,
             voucher_count = mine.Count, order_count = orders.Count(o => o.ContractId == r.Id),
         };
     }

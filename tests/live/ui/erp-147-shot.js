@@ -33,6 +33,7 @@ const { chromium } = require('playwright');
   const docText = (await p.locator('.split-bottom').innerText()).replace(/\s+/g, ' ');
   say(docs === 4 && docText.includes('Đơn đặt hàng') && docText.includes('-660.000'), `chi tiết: ${docs} dòng (1 đơn + 3 chứng từ, trả lại -660.000)`);
   say(docText.includes('5.500.000') && docText.includes('2.200.000'), 'hiện số đã thực hiện trước khi dùng phần mềm');
+  say(docText.includes('Doanh thu 11.400.000') && docText.includes('lãi (lỗ) 7.100.000'), 'tóm tắt lãi lỗ hợp đồng đang chọn');
   await p.screenshot({ path: `erp/${name}-sale.png` });
 
   // Thêm hợp đồng mới cho KH02.

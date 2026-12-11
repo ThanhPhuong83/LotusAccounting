@@ -21,6 +21,7 @@ type ContractRow = {
   sign_date: string; start_date: string | null; end_date: string | null; value: number; prior_invoiced: number; prior_paid: number;
   status: Status; job_id: number | null; job_code: string | null; payment_terms: string | null; note: string | null;
   ordered: number; invoiced: number; paid: number; outstanding: number; remaining_value: number; percent: number | null; advance: number;
+  revenue: number | null; cogs: number | null; gross_profit: number | null; other_costs: number | null; profit: number | null;
   days_left: number | null; alert: string | null; voucher_count: number; order_count: number;
 };
 type DocRow = {
@@ -114,6 +115,13 @@ export function ContractScreen({ kind }: { kind: ContractKind }) {
     { key: 'outstanding', title: sale ? 'HĐ còn phải thu' : 'HĐ còn phải trả', type: 'money', width: 120, total: true },
     { key: 'advance', title: sale ? 'Ứng trước chưa trừ' : 'Trả trước chưa trừ', type: 'money', width: 120, total: true },
     { key: 'remaining_value', title: 'Còn lại chưa thực hiện', type: 'money', width: 130, total: true },
+    ...(sale ? [
+      { key: 'revenue', title: 'Doanh thu', type: 'money', width: 120, total: true },
+      { key: 'cogs', title: 'Giá vốn', type: 'money', width: 116, total: true },
+      { key: 'gross_profit', title: 'Lãi gộp', type: 'money', width: 116, total: true },
+      { key: 'other_costs', title: 'CP khác (vụ việc)', type: 'money', width: 120, total: true },
+      { key: 'profit', title: 'Lãi (lỗ)', type: 'money', width: 120, total: true, cellClass: (r: ContractRow) => ((r.profit ?? 0) < 0 ? 'text-err' : undefined) },
+    ] as Column<ContractRow>[] : []),
     { key: 'percent', title: '% thực hiện', width: 80, align: 'right', value: (r) => (r.percent == null ? '' : `${r.percent.toLocaleString('vi-VN')}%`) },
     { key: 'end_date', title: 'Hết hạn', type: 'date', width: 88 },
     { key: 'days_left', title: 'Còn (ngày)', width: 74, align: 'right', value: (r) => (r.status === 'active' && r.days_left != null ? String(r.days_left) : '') },
@@ -250,6 +258,10 @@ export function ContractScreen({ kind }: { kind: ContractKind }) {
             <span className="muted small">Trước khi dùng phần mềm: {sale ? 'đã xuất HĐ' : 'đã nhận HĐ'} {fmtMoney(sel.prior_invoiced)}, {sale ? 'đã thu' : 'đã trả'} {fmtMoney(sel.prior_paid)}</span>
           )}
           {sel?.payment_terms && <span className="muted small">Thanh toán: {sel.payment_terms}</span>}
+          {sale && sel && sel.revenue != null && (
+            <span className="small">Doanh thu {fmtMoney(sel.revenue)} · giá vốn {fmtMoney(sel.cogs)} · lãi gộp {fmtMoney(sel.gross_profit)}
+              {(sel.other_costs ?? 0) !== 0 && <> · CP khác {fmtMoney(sel.other_costs)}</>} · <b className={(sel.profit ?? 0) < 0 ? 'text-err' : undefined}>lãi (lỗ) {fmtMoney(sel.profit)}</b></span>
+          )}
         </div>
         <DataGrid rows={docs} columns={docCols} rowKey={(r) => r.key} onOpen={openDoc} storageKey={`contracts/${kind}/docs`}
           emptyText={sel ? 'Chưa có đơn hàng, chứng từ gắn hợp đồng này' : ''} />

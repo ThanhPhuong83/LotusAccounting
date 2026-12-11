@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Lãi lỗ theo hợp đồng
+- Màn **Hợp đồng bán** có thêm doanh thu, giá vốn, lãi gộp, chi phí khác theo vụ việc của hợp đồng và **lãi (lỗ)** từng hợp đồng; chọn hợp đồng xem tóm tắt
+  lãi lỗ ngay trên khung chứng từ.
+
 ## 2026-12-11 — Thuế nhà thầu nước ngoài bằng ngoại tệ
 - Khoản thanh toán cho nhà thầu nước ngoài nhập được theo **loại tiền của hợp đồng** (USD…): tỷ giá tự lấy theo ngày, thuế GTGT / TNDN tính trên VNĐ quy đổi;
   khoản còn phải trả nhà thầu theo dõi bằng nguyên tệ (trả bằng USD, sổ ngoại tệ, đánh giá lại tỷ giá cuối kỳ khớp).
