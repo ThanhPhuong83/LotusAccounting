@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — B03 hợp nhất kỳ có thoái vốn mất quyền kiểm soát
+- `FinancialCombinedEndpoints`: `IntraCashAsync` (B03 trực tiếp, phần II / III của B03I) nhận `cutTax` / `cutDate` — bút toán của công ty con đã thoái vốn
+  hoặc với nó sau ngày thoái vốn không còn loại trừ như dòng tiền nội bộ. Tiền của công ty con tại ngày thoái vốn (chỉ tiêu 70 của nó, cộng đến ngày đó)
+  trừ vào chỉ tiêu 26 (loại `disposed-cash`, kèm ghi chú) → tiền cuối kỳ hợp nhất chỉ còn tiền các đơn vị vẫn trong nhóm. Bỏ cảnh báo "chưa tách".
+- Web: nhãn các loại loại trừ còn thiếu (lãi chưa thực hiện với công ty liên kết, thay đổi tỷ lệ sở hữu, thoái vốn mất quyền kiểm soát, tiền của công ty con
+  tại ngày thoái vốn).
+- Kiểm thử: `dotnet test` 601/601; `npx tsc -b`; live `tests/live/t139.py` mới — đạt; hồi quy t133, t118, t129, t128, t054, t049.
+
 ## 2026-12-11 — Claude — Mở rộng phê duyệt: nhiều người một cấp, uỷ quyền, duyệt hàng loạt, tự ghi sổ
 - 104: `approval_steps.user_ids` / `approval_request_steps.user_ids` (một cấp được nhiều người — ai trong số đó duyệt cũng được; có thể kèm vai trò),
   `approval_rules.auto_post` / `approval_requests.auto_post`, `approval_actions.on_behalf_of`, bảng `approval_delegations` (người uỷ quyền, người nhận,

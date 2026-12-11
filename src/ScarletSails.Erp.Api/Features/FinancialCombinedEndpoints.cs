@@ -177,11 +177,14 @@ public static class FinancialCombinedEndpoints
 
     /// <summary>
     /// Dòng tiền giữa các đơn vị trong nhóm (B03 trực tiếp): tính các chỉ tiêu B03 trên riêng các bút toán của chứng từ có đối tượng là đơn vị khác
-    /// trong nhóm (đối tượng dòng sổ, không có thì đối tượng chứng từ), cộng các đơn vị → trừ ra (chỉ tiêu tổng tính lại).
+    /// trong nhóm (đối tượng dòng sổ, không có thì đối tượng chứng từ), cộng các đơn vị → trừ ra (chỉ tiêu tổng tính lại). Công ty con thoái vốn mất quyền
+    /// kiểm soát trong kỳ (cutTax / cutDate): bút toán của nó hoặc với nó sau ngày thoái vốn không còn là nội bộ.
     /// </summary>
     private static async Task<Consolidation.Result> IntraCashAsync(System.Data.IDbConnection conn, int[] ids, string[] taxCodes, DateTime from, DateTime to,
-        FsLine[] lines)
+        FsLine[] lines, string[]? cutTax = null, DateTime[]? cutDate = null)
     {
+        cutTax ??= [];
+        cutDate ??= [];
         var movs = (await conn.QueryAsync<(string Company, string Account, string Contra, decimal Debit, decimal Credit)>($"""
             select c.code, le.account,
                    case when le.voucher_type = 'TG' then '#FX'
@@ -193,8 +196,10 @@ public static class FinancialCombinedEndpoints
             join companies c on c.id = le.company_id join partners p on p.id = coalesce(le.partner_id, v.partner_id)
             cross join lateral (select vl.fx_contra is not null and le.account ~ '^11[123]' as cash) fx
             where le.company_id = any(@ids) and le.posting_date between @from::date and @to::date and le.voucher_type <> 'KC' and {Group}
+              and not exists(select 1 from unnest(@cutTax::text[], @cutDate::date[]) k(tax, d)
+                             where le.posting_date > k.d and k.tax in (nullif(trim(c.tax_code), ''), nullif(trim(p.tax_code), '')))
             group by 1, 2, 3
-            """, new { ids, taxCodes, from = from.Date, to = to.Date })).ToList();
+            """, new { ids, taxCodes, from = from.Date, to = to.Date, cutTax, cutDate })).ToList();
         var deltas = new Dictionary<string, decimal>();
         var elims = new List<Consolidation.Elim>();
         foreach (var g in movs.GroupBy(m => m.Company))
@@ -243,9 +248,9 @@ public static class FinancialCombinedEndpoints
     /// loại trừ đầu kỳ – cuối kỳ); 16 phần còn lại để lưu chuyển kinh doanh (20) đúng bằng phần loại trừ dòng tiền kinh doanh nội bộ — tiền cuối kỳ không đổi.
     /// </summary>
     private static async Task<Consolidation.Result> IndirectAsync(System.Data.IDbConnection conn, Db db, int[] ids, string[] taxCodes, DateTime from, DateTime to,
-        List<Co> cos, List<FinancialEndpoints.FsResult> results, Func<string?, string?> counter, List<string> warnings)
+        List<Co> cos, List<FinancialEndpoints.FsResult> results, Func<string?, string?> counter, List<string> warnings, string[] cutTax, DateTime[] cutDate)
     {
-        var direct = await IntraCashAsync(conn, ids, taxCodes, from, to, FinancialReports.CashFlow);
+        var direct = await IntraCashAsync(conn, ids, taxCodes, from, to, FinancialReports.CashFlow, cutTax, cutDate);
         string[] operating = ["01", "02", "03", "04", "05", "06", "07"];
         var deltas = direct.Deltas.Where(d => !operating.Contains(d.Key) && d.Key is not "20").ToDictionary(d => d.Key, d => d.Value);
         var target = direct.Deltas.Where(d => operating.Contains(d.Key)).Sum(d => d.Value);
@@ -659,11 +664,8 @@ public static class FinancialCombinedEndpoints
                 else if (code != "B01" && loss.Date.Date <= to.Date) cutAt[l.SubId] = loss.Date.Date;
             }
             ids = cos.Select(c => c.Id).ToArray();
-            var cutTax = cutAt.Select(k => cos.First(c => c.Id == k.Key).TaxCode ?? "").ToArray();
+            var cutTax = cutAt.Select(k => (cos.First(c => c.Id == k.Key).TaxCode ?? "").Trim()).ToArray();
             var cutDate = cutAt.Values.ToArray();
-            if (code is "B03" or "B03I" && cutAt.Count > 0)
-                preWarnings.Add("Kỳ có công ty con thoái vốn mất quyền kiểm soát: dòng tiền cộng đến ngày thoái vốn; tiền của công ty con tại ngày đó chưa trình bày "
-                                + "thành dòng riêng ở hoạt động đầu tư, dòng tiền nội bộ sau ngày đó chưa tách — kế toán rà soát.");
 
             var results = new List<FinancialEndpoints.FsResult>();
             foreach (var c in cos) results.Add(await FinancialEndpoints.BuildFinancial(db, c.Id, code, from, cutAt.TryGetValue(c.Id, out var cut) ? cut : to));
@@ -862,9 +864,32 @@ public static class FinancialCombinedEndpoints
             }
 
             if (eliminate == true && code == "B03" && taxCodes.Length >= 2)
-                elim = await IntraCashAsync(conn, ids, taxCodes, from, to, first.Lines.ToArray());
+                elim = await IntraCashAsync(conn, ids, taxCodes, from, to, first.Lines.ToArray(), cutTax, cutDate);
             if (eliminate == true && code == "B03I" && taxCodes.Length >= 2)
-                elim = await IndirectAsync(conn, db, ids, taxCodes, from.Date, to.Date, cos, results, Counter, warnings);
+                elim = await IndirectAsync(conn, db, ids, taxCodes, from.Date, to.Date, cos, results, Counter, warnings, cutTax, cutDate);
+            // Thoái vốn mất quyền kiểm soát trong kỳ: dòng tiền công ty con chỉ cộng đến ngày thoái vốn; tiền của nó tại ngày đó rời nhóm → trừ vào chỉ tiêu 26
+            // (tiền thu thanh lý công ty con, thuần sau khi trừ tiền của công ty con) để tiền cuối kỳ hợp nhất chỉ còn tiền các đơn vị vẫn trong nhóm.
+            if (eliminate == true && code is "B03" or "B03I" && cutAt.Count > 0)
+            {
+                var gone = new Dictionary<string, decimal>();
+                var goneRows = new List<Consolidation.Elim>();
+                var goneNotes = new List<string>();
+                foreach (var (subId, date) in cutAt)
+                {
+                    var i = cos.FindIndex(c => c.Id == subId);
+                    var cash = results[i].Current.GetValueOrDefault("70");
+                    if (cash == 0) continue;
+                    gone["26"] = gone.GetValueOrDefault("26") - cash;
+                    goneRows.Add(new("disposed-cash", cos[i].Code, "", "26", cash));
+                    goneNotes.Add($"{cos[i].Code} thôi là công ty con từ {date:dd'/'MM'/'yyyy}: dòng tiền cộng đến ngày đó; tiền của {cos[i].Code} tại ngày thoái vốn "
+                                  + $"{Consolidation.Fmt(cash)} trừ vào chỉ tiêu 26 (tiền thu thanh lý công ty con thuần), giao dịch với {cos[i].Code} sau ngày đó không loại trừ.");
+                }
+                if (gone.Count > 0)
+                {
+                    var adj = new Consolidation.Result(gone, goneRows, goneNotes);
+                    elim = elim is null ? adj : Consolidation.Merge([elim, adj]);
+                }
+            }
             // Có loại trừ: mẫu hợp nhất (lợi thế thương mại, lợi ích cổ đông không kiểm soát, LNST công ty mẹ / cổ đông không kiểm soát).
             if (eliminate == true && code is "B01" or "B02" && await AssociatesAsync(conn, db, ids, cos, code, from.Date, to.Date, warnings) is { } assoc)
                 elim = elim is null ? assoc : Consolidation.Merge([elim, assoc]);

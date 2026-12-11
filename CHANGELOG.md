@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Lưu chuyển tiền tệ hợp nhất khi thoái vốn
+- Kỳ có công ty con thoái vốn mất quyền kiểm soát: tiền của công ty con tại ngày thoái vốn trừ vào chỉ tiêu 26, giao dịch với công ty đó sau ngày thoái vốn
+  không còn bị loại trừ — tiền cuối kỳ hợp nhất khớp tiền thực có của nhóm (B03 trực tiếp và gián tiếp).
+
 ## 2026-12-11 — Phê duyệt: nhiều người một cấp, uỷ quyền, duyệt hàng loạt
 - Mỗi cấp duyệt chọn được nhiều người (một trong số đó duyệt là đủ), có thể kèm vai trò.
 - **Tổng quan › Uỷ quyền phê duyệt**: khi vắng, giao người khác duyệt thay trong khoảng ngày; người nhận thấy chứng từ ở "Chờ tôi duyệt", lịch sử ghi "thay cho".
