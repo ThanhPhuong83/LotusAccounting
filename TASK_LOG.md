@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Đơn vị tính quy đổi (140)
+- Người dùng chọn làm theo thứ tự đề xuất sau khi đối chiếu SAP (Business One / S/4HANA): (1) đơn vị quy đổi, (2) phiếu giao hàng tách hoá đơn, (3) đề nghị mua
+  → báo giá NCC → đơn mua, (4) doanh thu chưa thực hiện 3387, rồi (6) lãi lỗ theo bộ phận / kênh.
+- 140: `item_units` (đơn vị, hệ số = số đơn vị cơ bản / 1 đơn vị, mặc định bán / mua — một mỗi loại, mã vạch); `trade_lines` / `order_lines` thêm `uom`, `uom_factor`,
+  `uom_qty`, `uom_price`. quantity / unit_price vẫn theo đơn vị cơ bản (kho, giá vốn, trả lại, báo cáo kho không đổi).
+- `TradeRules.ComputeLine`: dòng có đơn vị quy đổi → số lượng kho = SL × hệ số (≤ 3 số lẻ), **thành tiền = SL × đơn giá đã nhập** (không lệch do làm tròn đơn giá
+  cơ bản), đơn giá cơ bản = đơn giá / hệ số (tham khảo). `TradeService.ResolveUnitsAsync`: hệ số lấy theo danh mục (không tin giao diện), đơn vị cơ bản → bỏ quy đổi,
+  đơn vị lạ → lỗi; quy ước: dòng có `uom` gửi số lượng / đơn giá theo đơn vị đó. Tính lại giá vốn dựng lại dòng từ cột uom đã lưu (hệ số lúc lập).
+- Đơn hàng (SO / PO / báo giá) cùng quy tắc; `SameLines` so cả thành tiền. Hoá đơn điện tử (cả gộp) và bản in PDF chứng từ hàng theo đơn vị đã nhập.
+  `ItemUnitEndpoints`: `GET /item-units`, `GET / PUT /items/{id}/units` (thay cả bộ; chứng từ cũ giữ đơn vị / hệ số lúc lập). `Domain/ItemUnits.Validate`.
+- Web: danh mục mặt hàng nút **Đơn vị quy đổi**; hoá đơn bán / mua, phiếu kho, đơn hàng: ô chọn đơn vị dưới số lượng (mặc định theo chiều bán / mua, đổi đơn vị
+  quy lại đơn giá, bảng giá × hệ số, kiểm tồn theo đơn vị cơ bản, chú thích "kho ghi …"); dòng theo dòng nguồn (trả lại, lô, chi phí mua) giữ đơn vị cơ bản;
+  lập hoá đơn từ đơn mang đơn vị và phần còn lại quy theo đơn vị đó; không hiện tổng số lượng khi có dòng khác đơn vị.
+- Kiểm thử: `dotnet test` 768/768 (`ItemUnitsTests`); `npx tsc --noEmit`; t182 (mới; bước `ui`) — đạt; `ui/erp-182-shot.js` — đạt, đã xem ảnh; hồi quy t009, t024,
+  t030, t099, t106, t125, t126, t137, t140, t147, t153, t154, t164, t170, t176.
+
 ## 2026-12-11 — Claude — Email hỗ trợ ở footer (139)
 - 139: `support_settings.support_email`. `SupportInfo.Error` kiểm tra email (≤ 150 ký tự, đúng dạng); lưu chữ thường. `/api/support` trả `support_email`.
 - Web: footer / trang đăng nhập có email (mailto:, giữa hotline và link hướng dẫn); màn Thông tin hỗ trợ thêm ô Email hỗ trợ; lời nhắc quản trị khi chưa thiết lập gì.

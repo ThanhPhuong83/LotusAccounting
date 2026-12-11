@@ -76,8 +76,8 @@ public sealed class EInvoiceService(Db db)
                                           : "Chỉ lập hoá đơn điện tử cho hoá đơn bán hàng (HD).");
         if (h.Status != "posted") throw new ErpException($"Chứng từ {h.VoucherNo} chưa ghi sổ.");
         var lines = (await conn.QueryAsync<LineRow>("""
-            select tl.line_no as "LineNo", i.code as "Code", coalesce(nullif(tl.description, ''), i.name) as "Name", i.unit as "Unit",
-                   tl.quantity as "Quantity", tl.unit_price as "UnitPrice", tl.amount as "Amount", tl.discount_rate as "DiscountRate",
+            select tl.line_no as "LineNo", i.code as "Code", coalesce(nullif(tl.description, ''), i.name) as "Name", coalesce(tl.uom, i.unit) as "Unit",
+                   coalesce(tl.uom_qty, tl.quantity) as "Quantity", coalesce(tl.uom_price, tl.unit_price) as "UnitPrice", tl.amount as "Amount", tl.discount_rate as "DiscountRate",
                    tl.discount_amount as "DiscountAmount", tl.vat_rate as "VatRate", tl.vat_amount as "VatAmount"
             from trade_lines tl join items i on i.id = tl.item_id where tl.voucher_id = @voucherId order by tl.line_no
             """, new { voucherId }, tx)).ToList();
@@ -100,8 +100,8 @@ public sealed class EInvoiceService(Db db)
                 if (e.PartnerId != main.PartnerId) throw new ErpException($"Chứng từ {e.No} khác khách hàng — chỉ gộp chứng từ cùng khách hàng.");
                 if (e.Currency != main.Currency || e.Rate != main.Rate) throw new ErpException($"Chứng từ {e.No} khác loại tiền / tỷ giá — chỉ gộp chứng từ cùng loại tiền, tỷ giá.");
                 lines.AddRange(await conn.QueryAsync<LineRow>("""
-                    select tl.line_no as "LineNo", i.code as "Code", coalesce(nullif(tl.description, ''), i.name) as "Name", i.unit as "Unit",
-                           tl.quantity as "Quantity", tl.unit_price as "UnitPrice", tl.amount as "Amount", tl.discount_rate as "DiscountRate",
+                    select tl.line_no as "LineNo", i.code as "Code", coalesce(nullif(tl.description, ''), i.name) as "Name", coalesce(tl.uom, i.unit) as "Unit",
+                           coalesce(tl.uom_qty, tl.quantity) as "Quantity", coalesce(tl.uom_price, tl.unit_price) as "UnitPrice", tl.amount as "Amount", tl.discount_rate as "DiscountRate",
                            tl.discount_amount as "DiscountAmount", tl.vat_rate as "VatRate", tl.vat_amount as "VatAmount"
                     from trade_lines tl join items i on i.id = tl.item_id where tl.voucher_id = @x order by tl.line_no
                     """, new { x }, tx));

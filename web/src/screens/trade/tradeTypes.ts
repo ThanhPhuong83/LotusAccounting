@@ -79,6 +79,11 @@ export type TradeLine = {
   lot_no?: string | null; expiry_date?: string | null; source_expiry_date?: string | null;
   /** Hoá đơn bán: chương trình khuyến mại của dòng (chiết khấu / hàng tặng giá 0). */
   promotion_id?: number | null; promotion_code?: string | null;
+  /**
+   * Đơn vị quy đổi (140). Trên form: có uom thì quantity / unit_price là theo đơn vị này (uom_factor = số đơn vị cơ bản / 1 đơn vị);
+   * máy chủ trả thêm uom_qty / uom_price (số đã nhập), quantity / unit_price theo đơn vị cơ bản.
+   */
+  uom?: string | null; uom_factor?: number | null; uom_qty?: number | null; uom_price?: number | null;
   line_no?: number;
   item_id: number | null;
   item_code?: string;

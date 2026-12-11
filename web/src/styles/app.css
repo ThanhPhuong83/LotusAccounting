@@ -165,6 +165,7 @@ kbd { font-family: inherit; font-size: 11px; padding: 1px 5px; border: 1px solid
 .login-side { position: relative; }
 .login-foot { position: absolute; left: 56px; bottom: 24px; font-size: 12px; color: rgba(255, 255, 255, 0.6); }
 .login-foot .foot-credit { color: inherit; }
+.inp-uom { width: 100%; height: 24px; margin-top: 3px; padding: 0 4px; font-size: 12px; }
 .app-footer .foot-note { color: var(--muted); font-weight: 400; }
 .login-foot { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; right: 56px; }
 .login-foot .login-foot-item { display: inline-flex; align-items: center; gap: 5px; color: rgba(255, 255, 255, 0.85); text-decoration: none; }

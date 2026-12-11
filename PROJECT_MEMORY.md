@@ -198,6 +198,8 @@
   `AssignmentFor` — tháng trước lần điều chuyển dùng giá trị cũ. Chỉ huỷ lần gần nhất.
 - **Dở dang đầu kỳ theo đối tượng (128)**: có dòng `wip_openings` nào thì số dư đầu kỳ TK 154 trong `opening_balances` bị BỎ QUA khi tính giá thành (dùng
   `wip_openings` theo job) — tổng phải khớp (màn đối chiếu báo lệch). Khoá sửa khi đã có `period_jobs` costing. Dự án cộng phần đầu kỳ vào dở dang / kết chuyển.
+- **Đơn vị quy đổi (140)**: trade_lines / order_lines.quantity, unit_price luôn theo đơn vị cơ bản; uom_qty × uom_price là thành tiền khi có uom. API: dòng có `uom`
+  thì `quantity` / `unit_price` gửi lên là theo đơn vị đó (ResolveUnitsAsync chuyển). Mọi chỗ dựng lại dòng từ bảng (tính lại giá…) phải truyền uom / uom_factor đã lưu.
 - **Thông tin hỗ trợ (136)**: `support_settings` một dòng dùng chung mọi đơn vị (không có company_id); GET công khai (trang đăng nhập), PUT chỉ `is_admin`.
   Mặc định (137, 138): 1900 6868 (8h–17h30, T2–T6), https://huongdan.scarletsails.vn. Test live lưu rồi khôi phục giá trị đang có (không ghi đè số thật).
 - **Footer / phiên bản web**: số phiên bản lấy từ `web/package.json` qua `define` của Vite (`__APP_VERSION__`, khai báo ở `src/globals.d.ts`) — tăng version trong

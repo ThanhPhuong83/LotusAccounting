@@ -106,6 +106,7 @@ export function TradeEditor(props: {
   );
   const jobs = useCatalog('jobs');
   const items = useCatalog('items');
+  const itemUnits = useCatalog('item-units');
   const warehouses = useCatalog('warehouses');
   const currencies = useCatalog('currencies');
 
@@ -177,6 +178,8 @@ export function TradeEditor(props: {
       setLoaded(true);
       setLines(d.lines.map((l) => ({
         ...l, id: undefined, order_line_id: isCopy ? null : l.order_line_id,
+        // Đơn vị quy đổi: ô số lượng / đơn giá theo đơn vị đã nhập.
+        ...(l.uom ? { quantity: Number(l.uom_qty), unit_price: Number(l.uom_price), uom_factor: Number(l.uom_factor) } : {}),
         source_line_id: isCopy && !def.costVoucher ? null : l.source_line_id ?? null,
         source_opening_id: isCopy ? null : l.source_opening_id ?? null,
         source_voucher_no: isCopy && !def.costVoucher ? null : l.source_voucher_no ?? l.source_opening_label ?? null,
@@ -271,6 +274,10 @@ export function TradeEditor(props: {
   const statOpts = useMemo<ComboOption[]>(() => statCodes.filter((e) => e.is_active).map((e) => ({ value: String(e.id), code: e.code, label: e.name })), [statCodes]);
   const showStat = statOpts.length > 0 || lines.some((l) => !!l.stat_code_id);
   const itemOf = (id: number | null) => items.find((i) => i.id === id);
+  /** Đơn vị quy đổi của mặt hàng (140); đơn vị mặc định theo chiều bán / mua. */
+  const unitsOf = (id: number | null) => itemUnits.filter((u) => u.item_id === id);
+  const defaultUnit = (id: number | null) => unitsOf(id).find((u) => (def.side === 'sale' ? u.is_sale_default : def.side === 'purchase' ? u.is_purchase_default : false)) ?? null;
+  const baseQty = (l: TradeLine) => (l.quantity ?? 0) * (l.uom ? Number(l.uom_factor) || 1 : 1);
   const isCostVoucher = !!def.costVoucher;
   // Bảng giá: hoá đơn bán / mua (trả lại lấy giá hoá đơn gốc).
   const priceSide = def.code === 'HD' ? 'sale' : def.code === 'MH' ? 'purchase' : null;
@@ -312,6 +319,8 @@ export function TradeEditor(props: {
   const setImport = (i: number, patch: Partial<TradeLine>) => setLines((ls) => ls.map((x, k) => (k === i ? { ...x, ...patch } : x)));
   const totals = calc.reduce((s, c) => ({ amount: s.amount + c.amount, discount: s.discount + c.discount, vat: s.vat + c.vat, total: s.total + c.total }), { amount: 0, discount: 0, vat: 0, total: 0 });
   const totalQty = lines.reduce((s, l) => s + (l.quantity ?? 0), 0);
+  // Có dòng theo đơn vị quy đổi: cộng số lượng các đơn vị khác nhau không có nghĩa — không hiện tổng.
+  const mixedUnits = lines.some((l) => l.item_id && l.uom);
   // Quy đổi VND từng dòng như máy chủ (thành tiền sau CK, thuế làm tròn riêng).
   const vnd = calc.reduce((s, c) => ({ net: s.net + Math.round(c.net * rate), vat: s.vat + Math.round(c.vat * rate) }), { net: 0, vat: 0 });
   // Chứng từ chi phí mua ngoại tệ: chi phí, thuế theo nguyên tệ (làm tròn theo số lẻ của loại tiền), quy đổi VND như máy chủ.
@@ -336,15 +345,17 @@ export function TradeEditor(props: {
     try {
       const hits = await post<PriceHit[]>('/prices/lookup', {
         side: priceSide, partner_id: h.partner_id, date: h.voucher_date, currency: def.allowFx ? h.currency : 'VND',
-        lines: idx.map((i) => ({ item_id: target[i].item_id, quantity: target[i].quantity || 1 })),
+        lines: idx.map((i) => ({ item_id: target[i].item_id, quantity: baseQty({ ...target[i], quantity: target[i].quantity || 1 }) })),
       });
       setLines((ls) => ls.map((l, k) => {
         const j = idx.indexOf(k);
         if (j < 0 || l.item_id !== target[k].item_id) return l;
         const hit = hits[j];
         if (!hit) return l.auto_price ? { ...l, price_list_code: null } : l;
+        // Bảng giá theo đơn vị cơ bản → nhân hệ số của đơn vị đang chọn.
+        const f = l.uom ? Number(l.uom_factor) || 1 : 1;
         return {
-          ...l, unit_price: hit.price, auto_price: true, price_list_code: hit.price_list_code,
+          ...l, unit_price: Math.round(hit.price * f * 100) / 100, auto_price: true, price_list_code: hit.price_list_code,
           discount_rate: hit.discount_rate > 0 ? hit.discount_rate : l.price_list_code ? null : l.discount_rate,
           discount_amount: hit.discount_rate > 0 ? null : l.discount_amount,
         };
@@ -437,9 +448,11 @@ export function TradeEditor(props: {
   function pickItem(i: number, v: string | null) {
     const it = items.find((x) => String(x.id) === v);
     const price = it ? (def.side === 'sale' ? it.sale_price : it.purchase_price) : null;
+    const du = it && !isCostVoucher ? defaultUnit(it.id) : null;
     const patch: Partial<TradeLine> = {
       item_id: it?.id ?? null,
-      unit_price: def.hasPrice ? (Number(price) || null) : null,
+      uom: du?.unit ?? null, uom_factor: du ? Number(du.factor) : null,
+      unit_price: def.hasPrice ? (Number(price) ? Math.round(Number(price) * (du ? Number(du.factor) : 1) * 100) / 100 : null) : null,
       vat_rate: def.hasVat && it ? it.vat_rate : null,
       excise_rate: null, excise_tax: null, export_rate: null, export_tax: null,
       account: null,
@@ -449,6 +462,20 @@ export function TradeEditor(props: {
     };
     setLine(i, patch);
     applyPrices(lines.map((l, k) => (k === i ? { ...l, ...patch } : l)), [i]);
+  }
+
+  /** Đổi đơn vị của dòng: đơn giá quy theo hệ số (giữ nguyên số lượng đã gõ); giá theo bảng giá thì hỏi lại. */
+  function setUom(i: number, unit: string | null) {
+    const l = lines[i];
+    const u = unit ? unitsOf(l.item_id).find((x) => x.unit === unit) : null;
+    const oldF = l.uom ? Number(l.uom_factor) || 1 : 1;
+    const newF = u ? Number(u.factor) : 1;
+    const next = lines.map((x, k) => (k === i ? {
+      ...x, uom: u?.unit ?? null, uom_factor: u ? newF : null,
+      unit_price: x.unit_price === null ? null : Math.round((x.unit_price / oldF) * newF * 100) / 100,
+    } : x));
+    setLines(next);
+    if (next[i].auto_price) applyPrices(next, [i]);
   }
 
   function setQty(i: number, v: number | null) {
@@ -516,7 +543,7 @@ export function TradeEditor(props: {
       post: postIt,
       lines: clean.map((l) => ({
         item_id: l.item_id, warehouse_id: itemOf(l.item_id)?.item_type === 'service' ? null : l.warehouse_id ?? defaultWh, to_warehouse_id: def.move === 'transfer' ? l.to_warehouse_id : null,
-        description: l.description || null, quantity: l.quantity ?? 0, unit_price: def.hasPrice ? l.unit_price ?? 0 : null,
+        description: l.description || null, quantity: l.quantity ?? 0, unit_price: def.hasPrice ? l.unit_price ?? 0 : null, uom: l.uom ?? null,
         discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount,
         vat_rate: def.hasVat ? l.vat_rate : null, account: l.account || null, job_id: l.job_id, stat_code_id: l.stat_code_id ?? null, order_line_id: l.order_line_id,
         source_line_id: l.source_line_id ?? null, source_opening_id: l.source_opening_id ?? null,
@@ -778,7 +805,10 @@ export function TradeEditor(props: {
               const isService = it?.item_type === 'service';
               const wh = isService ? null : l.warehouse_id ?? defaultWh;
               const stock = l.item_id && wh ? onHand.get(`${l.item_id}:${wh}`) ?? 0 : null;
-              const short = (def.move === 'out' || def.move === 'transfer') && stock !== null && (l.quantity ?? 0) > stock && status !== 'posted';
+              const short = (def.move === 'out' || def.move === 'transfer') && stock !== null && baseQty(l) > stock && status !== 'posted';
+              const units = unitsOf(l.item_id);
+              // Dòng theo dòng nguồn (trả lại, lô đích danh, chi phí mua về sau) giữ đơn vị cơ bản.
+              const canUom = units.length > 0 && !isCostVoucher && !l.source_line_id && !l.source_opening_id;
               const c = calc[i];
               return (
                 <tr key={i}>
@@ -823,7 +853,15 @@ export function TradeEditor(props: {
                   )}
                   <td>{isCostVoucher
                     ? <div className="num cell-calc">{fmtMoney(l.quantity, 3)}</div>
-                    : <MoneyInput value={l.quantity} decimals={3} onChange={(v) => setQty(i, v)} />}</td>
+                    : <MoneyInput value={l.quantity} decimals={3} onChange={(v) => setQty(i, v)} />}
+                    {canUom && it && (
+                      <select className="inp inp-uom" value={l.uom ?? ''} aria-label={`Đơn vị tính dòng ${i + 1}`} onChange={(e) => setUom(i, e.target.value || null)}
+                        title={l.uom ? `1 ${l.uom} = ${fmtMoney(Number(l.uom_factor), 6)} ${it.unit} — kho ghi ${fmtMoney(baseQty(l), 3)} ${it.unit}` : 'Đơn vị cơ bản'}>
+                        <option value="">{it.unit}</option>
+                        {units.map((u) => <option key={u.unit} value={u.unit} title={`1 ${u.unit} = ${fmtMoney(Number(u.factor), 6)} ${it.unit}`}>{u.unit}</option>)}
+                      </select>
+                    )}
+                    {!canUom && l.uom && <div className="acc-hint">{l.uom}</div>}</td>
                   {def.hasPrice && (
                     <td>
                       <MoneyInput value={l.unit_price} decimals={2} onChange={(v) => setLine(i, { unit_price: v, auto_price: false, price_list_code: null })} />
@@ -892,7 +930,7 @@ export function TradeEditor(props: {
                   }}><FileInput size={14} /> Lấy từ {def.sourceFrom}</button>
                 )}
               </td>
-              <td className="num"><b>{fmtMoney(totalQty, Number.isInteger(totalQty) ? 0 : 3)}</b></td>
+              <td className="num"><b>{mixedUnits ? '' : fmtMoney(totalQty, Number.isInteger(totalQty) ? 0 : 3)}</b></td>
               {def.hasPrice && <td />}
               {def.hasPrice && <td className="num"><b>{fm(totals.amount)}</b></td>}
               {def.hasPrice && def.code !== 'NK' && <td />}

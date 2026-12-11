@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Đơn vị tính quy đổi
+- **Mặt hàng › Đơn vị quy đổi**: khai thùng / hộp / lốc… bằng bao nhiêu đơn vị cơ bản, đơn vị mặc định khi bán, khi mua.
+- Hoá đơn bán / mua, phiếu nhập / xuất, đơn hàng, báo giá chọn được đơn vị: nhập số lượng và đơn giá theo thùng, kho tự ghi theo đơn vị cơ bản; thành tiền đúng
+  theo số đã nhập; hoá đơn điện tử và bản in hiện theo đơn vị đã chọn.
+
 ## 2026-12-11 — Email hỗ trợ
 - Hệ thống › Thông tin hỗ trợ có thêm **Email hỗ trợ**; footer và trang đăng nhập hiện email (bấm để soạn thư).
 

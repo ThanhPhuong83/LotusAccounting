@@ -63,8 +63,10 @@ public static class PrintEndpoints
                 where v.id = @id and v.company_id = @companyId
                 """, new { id, companyId }) ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
             var lines = (await conn.QueryAsync<TLine>("""
-                select i.code as "ItemCode", i.name as "ItemName", i.unit as "Unit", t.description as "Description", t.quantity as "Quantity",
-                       t.unit_price as "UnitPrice", t.amount as "Amount", t.unit_cost as "UnitCost", t.cost_amount as "CostAmount",
+                -- Đơn vị quy đổi (140): in theo đơn vị đã nhập (số lượng, đơn giá, giá vốn đơn vị quy theo đơn vị đó).
+                select i.code as "ItemCode", i.name as "ItemName", coalesce(t.uom, i.unit) as "Unit", t.description as "Description",
+                       coalesce(t.uom_qty, t.quantity) as "Quantity", coalesce(t.uom_price, t.unit_price) as "UnitPrice", t.amount as "Amount",
+                       case when t.uom_qty > 0 then round(t.cost_amount / t.uom_qty, 2) else t.unit_cost end as "UnitCost", t.cost_amount as "CostAmount",
                        t.discount_amount as "DiscountAmount", t.vat_rate as "VatRate", t.vat_amount as "VatAmount", w.code as "FromWh", w2.code as "ToWh"
                 from trade_lines t join items i on i.id = t.item_id left join warehouses w on w.id = t.warehouse_id left join warehouses w2 on w2.id = t.to_warehouse_id
                 where t.voucher_id = @id order by t.line_no

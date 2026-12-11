@@ -418,6 +418,7 @@ public sealed class TradeService(Db db)
 
         // Kiểm sớm dòng hàng (mặt hàng, kho thuộc đơn vị, số lượng, giá) trước khi ghi.
         var items = await LoadItems(conn, tx, companyId, inputLines.Select(l => l.ItemId));
+        inputLines = await ResolveUnitsAsync(conn, tx, companyId, inputLines, items);
         await EnsureWarehouses(conn, tx, companyId, inputLines);
         var defaultWh = await conn.ExecuteScalarAsync<int?>(
             "select id from warehouses where company_id = @companyId and is_active order by code limit 1", new { companyId }, tx);
@@ -572,11 +573,13 @@ public sealed class TradeService(Db db)
             await conn.ExecuteAsync("""
                 insert into trade_lines(voucher_id, line_no, item_id, warehouse_id, to_warehouse_id, description, quantity, unit_price,
                     amount, discount_rate, discount_amount, vat_rate, vat_amount, account, job_id, order_line_id, source_line_id, source_opening_id,
-                    customs_value, import_rate, import_tax, excise_rate, excise_tax, env_tax, import_vat, export_rate, export_tax, lot_no, expiry_date, promotion_id, stat_code_id)
+                    customs_value, import_rate, import_tax, excise_rate, excise_tax, env_tax, import_vat, export_rate, export_tax, lot_no, expiry_date, promotion_id, stat_code_id,
+                    uom, uom_factor, uom_qty, uom_price)
                 values (@voucherId, @LineNo, @ItemId, @WarehouseId, @ToWarehouseId, @Description, @Quantity, @UnitPrice,
                     @Amount, @DiscountRate, @DiscountAmount, @VatRate, @VatAmount, @Account, @JobId, @OrderLineId, @SourceLineId, @SourceOpeningId,
-                    @customsValue, @importRate, @importTax, @exciseRate, @exciseTax, @envTax, @importVat, @exportRate, @exportTax, @lotNo, @expiryDate::date, @promotionId, @StatCodeId)
-                """, new { voucherId, lotNo = lot.LotNo, expiryDate = lot.Expiry, promotionId = promos[l.LineNo - 1], l.StatCodeId, l.LineNo, ItemId = l.Item.Id, l.WarehouseId, l.ToWarehouseId, l.Description, l.Quantity,
+                    @customsValue, @importRate, @importTax, @exciseRate, @exciseTax, @envTax, @importVat, @exportRate, @exportTax, @lotNo, @expiryDate::date, @promotionId, @StatCodeId,
+                    @Uom, @UomFactor, @UomQuantity, @UomPrice)
+                """, new { voucherId, l.Uom, l.UomFactor, l.UomQuantity, l.UomPrice, lotNo = lot.LotNo, expiryDate = lot.Expiry, promotionId = promos[l.LineNo - 1], l.StatCodeId, l.LineNo, ItemId = l.Item.Id, l.WarehouseId, l.ToWarehouseId, l.Description, l.Quantity,
                     l.UnitPrice, l.Amount, l.DiscountRate, l.DiscountAmount, l.VatRate, l.VatAmount, l.Account, l.JobId, l.OrderLineId,
                     l.SourceLineId, l.SourceOpeningId, customsValue = im?.CustomsValue, importRate = im?.ImportRate, importTax = im?.ImportTax ?? 0,
                     exciseRate = im?.ExciseRate ?? st?.ExciseRate ?? mx?.Rate, exciseTax = im?.ExciseTax ?? st?.Excise ?? mx?.Excise ?? 0, envTax = im?.EnvTax ?? 0,
@@ -628,7 +631,7 @@ public sealed class TradeService(Db db)
                    order_line_id as "OrderLineId", source_line_id as "SourceLineId", source_opening_id as "SourceOpeningId",
                    customs_value as "CustomsValue", import_rate as "ImportRate", import_tax as "ImportTax", excise_rate as "ExciseRate",
                    excise_tax as "ExciseTax", env_tax as "EnvTax", import_vat as "ImportVat", export_rate as "ExportRate", export_tax as "ExportTax",
-                   stat_code_id as "StatCodeId"
+                   stat_code_id as "StatCodeId", uom as "Uom", uom_factor as "UomFactor", uom_qty as "UomQty", uom_price as "UomPrice"
             from trade_lines where voucher_id = @voucherId order by line_no
             """, new { voucherId }, tx)).ToList();
         var items = cache is not null && rows.All(r => cache.Items.ContainsKey(r.ItemId))
@@ -640,7 +643,7 @@ public sealed class TradeService(Db db)
         var lines = rows.Select(r => TradeRules.ComputeLine(def, r.LineNo,
             new TradeLineInput(r.ItemId, r.WarehouseId, r.ToWarehouseId, r.Description, r.Quantity, r.UnitPrice,
                 r.DiscountRate, r.DiscountRate > 0 ? null : r.DiscountAmount, r.VatRate, r.Account, r.JobId, r.OrderLineId,
-                r.SourceLineId, r.SourceOpeningId, StatCodeId: r.StatCodeId),
+                r.SourceLineId, r.SourceOpeningId, StatCodeId: r.StatCodeId, Uom: r.Uom, UomQuantity: r.UomQty, UomPrice: r.UomPrice, UomFactor: r.UomFactor),
             items[r.ItemId], null, decimals, whAccounts)).ToList();
         TradeRules.Convert(lines, h.Currency == "VND" ? 1 : h.ExchangeRate);
         if (h.IsImport)
@@ -1475,10 +1478,37 @@ public sealed class TradeService(Db db)
 
     private sealed record NegativeStock(DateTime Date, decimal Balance, string Item, string Wh);
 
+    /// <summary>
+    /// Đơn vị quy đổi của dòng nhập (140): hệ số lấy theo danh mục đơn vị của mặt hàng (không tin hệ số gửi lên); đơn vị cơ bản → bỏ quy đổi;
+    /// đơn vị lạ → lỗi. Dòng không chọn đơn vị giữ nguyên. Số lượng / đơn giá của dòng có đơn vị quy đổi là theo đơn vị đó.
+    /// </summary>
+    internal static async Task<List<TradeLineInput>> ResolveUnitsAsync(IDbConnection conn, IDbTransaction tx, int companyId, IReadOnlyList<TradeLineInput> lines,
+        IReadOnlyDictionary<int, ItemInfo> items)
+    {
+        var withUom = lines.Where(l => !string.IsNullOrWhiteSpace(l.Uom)).Select(l => l.ItemId).Distinct().ToArray();
+        if (withUom.Length == 0) return lines.ToList();
+        var units = (await conn.QueryAsync<(int ItemId, string Unit, decimal Factor)>(
+            "select item_id, unit, factor from item_units where company_id = @companyId and item_id = any(@withUom)", new { companyId, withUom }, tx))
+            .ToDictionary(x => (x.ItemId, x.Unit.ToLowerInvariant()), x => x.Factor);
+        return lines.Select((l, i) =>
+        {
+            if (string.IsNullOrWhiteSpace(l.Uom)) return l with { UomFactor = null, UomQuantity = null, UomPrice = null };
+            var u = l.Uom.Trim();
+            var it = items.TryGetValue(l.ItemId, out var x) ? x : null;
+            if (it is not null && string.Equals(u, it.Unit, StringComparison.OrdinalIgnoreCase))
+                return l with { Uom = null, UomFactor = null, Quantity = l.UomQuantity ?? l.Quantity, UnitPrice = l.UomPrice ?? l.UnitPrice, UomQuantity = null, UomPrice = null };
+            if (!units.TryGetValue((l.ItemId, u.ToLowerInvariant()), out var f))
+                throw new ErpException($"Dòng {i + 1}: mặt hàng {it?.Code} không có đơn vị tính \"{u}\" (khai ở danh mục mặt hàng › Đơn vị quy đổi).");
+            // Quy ước: dòng có đơn vị quy đổi gửi số lượng / đơn giá theo đơn vị đó (ô quantity / unit_price) nếu không gửi riêng uom_quantity / uom_price.
+            return l with { Uom = u, UomFactor = f, UomQuantity = l.UomQuantity ?? l.Quantity, UomPrice = l.UomPrice ?? l.UnitPrice };
+        }).ToList();
+    }
+
     private sealed record StoredLine(long Id, int LineNo, int ItemId, int? WarehouseId, int? ToWarehouseId, string? Description,
         decimal Quantity, decimal UnitPrice, decimal DiscountRate, decimal DiscountAmount, decimal? VatRate, string? Account,
         int? JobId, long? OrderLineId, long? SourceLineId, int? SourceOpeningId, decimal? CustomsValue, decimal? ImportRate, decimal ImportTax,
-        decimal? ExciseRate, decimal ExciseTax, decimal EnvTax, decimal ImportVat, decimal? ExportRate, decimal ExportTax, int? StatCodeId);
+        decimal? ExciseRate, decimal ExciseTax, decimal EnvTax, decimal ImportVat, decimal? ExportRate, decimal ExportTax, int? StatCodeId,
+        string? Uom, decimal? UomFactor, decimal? UomQty, decimal? UomPrice);
 
     private sealed record TradeHeader(long Id, string VoucherType, string VoucherNo, DateTime PostingDate, int? PartnerId, string? HeaderAccount,
         string Currency, decimal ExchangeRate, string? CostMethod, bool IsImport, bool PriceOnly = false);

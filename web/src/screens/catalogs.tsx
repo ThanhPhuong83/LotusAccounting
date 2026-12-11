@@ -7,6 +7,7 @@ import { loadCatalog } from '../lib/catalog';
 import { getSession, setSession, type Company } from '../lib/session';
 import type { CatalogSpec, Row } from './CatalogScreen';
 import { REPAYMENT_METHODS } from './cash/loanTypes';
+import { ItemUnitsButton } from './inventory/ItemUnitsDialog';
 
 const yes = (r: Row, k: string) => (r[k] ? 'Có' : '');
 
@@ -476,6 +477,7 @@ export const itemCatalog: CatalogSpec = {
   editPerm: 'cat.edit',
   invalidates: 'items',
   dialogWidth: 820,
+  toolbar: (sel) => <ItemUnitsButton sel={sel} />,
   defaults: {
     unit: 'Cái', item_type: 'goods', group_id: null, vat_rate: 10, sale_price: 0, purchase_price: 0, min_stock: 0, max_stock: 0, supplier_id: null, is_active: true, cost_method: 'average',
     inventory_account: '', revenue_account: '', cogs_account: '', expense_account: '',

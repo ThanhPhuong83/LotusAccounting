@@ -8,8 +8,10 @@ namespace ScarletSails.Erp.Api.Features;
 public sealed record OpeningStockInput(int ItemId, int WarehouseId, decimal Quantity, decimal Value, string? LotNo = null, DateTime? LotDate = null,
     DateTime? ExpiryDate = null);
 public sealed record RecalcInput(DateTime From, DateTime To);
+/// <param name="Uom">Đơn vị quy đổi (140); Quantity / UnitPrice khi đó là UomQuantity / UomPrice theo đơn vị này.</param>
 public sealed record OrderLineInput(int ItemId, string? Description, decimal Quantity, decimal? UnitPrice,
-    decimal? DiscountRate, decimal? DiscountAmount, decimal? VatRate, int? PromotionId = null, int? StatCodeId = null);
+    decimal? DiscountRate, decimal? DiscountAmount, decimal? VatRate, int? PromotionId = null, int? StatCodeId = null,
+    string? Uom = null, decimal? UomQuantity = null, decimal? UomPrice = null);
 public sealed record OrderInput(string Kind, string? OrderNo, DateTime OrderDate, DateTime? DeliveryDate, int PartnerId,
     string? Description, string? Status, List<OrderLineInput> Lines, string? Currency = null, decimal? ExchangeRate = null, bool CreditOverride = false,
     DateTime? ValidUntil = null, int? SalespersonId = null, int? SourceOrderId = null, int? ContractId = null);
@@ -360,6 +362,7 @@ public static class TradeEndpoints
                        t.description, t.quantity, t.unit_price, t.amount, t.discount_rate, t.discount_amount, t.vat_rate, t.vat_amount,
                        t.unit_cost, t.cost_amount, t.account, t.job_id, j.code as job_code, t.order_line_id,
                        t.stat_code_id, (select sc.code from stat_codes sc where sc.id = t.stat_code_id) as stat_code_code,
+                       t.uom, t.uom_factor, t.uom_qty, t.uom_price,
                        t.net_vnd, t.vat_vnd, t.extra_cost, t.sold_qty, t.returned_qty, t.expensed_cost, i.cost_method, t.source_line_id, t.source_opening_id,
                        t.lot_no, t.expiry_date, i.track_expiry, t.promotion_id, (select pr.code from promotions pr where pr.id = t.promotion_id) as promotion_code,
                        coalesce(st.expiry_date, (select so.expiry_date from item_openings so where so.id = t.source_opening_id)) as source_expiry_date,
@@ -698,9 +701,11 @@ public static class TradeEndpoints
         if (rate <= 0) throw new ErpException("Chưa nhập tỷ giá.");
         if (decimal.Round(rate, 4) != rate) throw new ErpException("Tỷ giá tối đa 4 số lẻ.");
         var items = await TradeService.LoadItems(conn, tx, companyId, input.Lines.Select(l => l.ItemId));
-        var lines = input.Lines.Select((l, i) => TradeRules.ComputeLine(OrderPricing, i + 1,
+        var lineInputs = await TradeService.ResolveUnitsAsync(conn, tx, companyId, input.Lines.Select(l =>
             new TradeLineInput(l.ItemId, 0, null, l.Description, l.Quantity, l.UnitPrice, l.DiscountRate, l.DiscountAmount, l.VatRate,
-                null, null, null), items[l.ItemId], 0, decimals)).ToList();
+                null, null, null, Uom: l.Uom, UomQuantity: l.UomQuantity, UomPrice: l.UomPrice)).ToList(),
+            items);
+        var lines = lineInputs.Select((l, i) => TradeRules.ComputeLine(OrderPricing, i + 1, l, items[l.ItemId], 0, decimals)).ToList();
         var promoIds = input.Lines.Select(l => l.PromotionId).OfType<int>().Distinct().ToArray();
         if (kind != "PO" && promoIds.Length > 0 && await conn.ExecuteScalarAsync<int>(
                 "select count(*) from promotions where company_id = @companyId and id = any(@promoIds)", new { companyId, promoIds }, tx) != promoIds.Length)
@@ -819,10 +824,10 @@ public static class TradeEndpoints
         {
             await conn.ExecuteAsync("""
                 insert into order_lines(order_id, line_no, item_id, description, quantity, unit_price, amount, discount_rate,
-                    discount_amount, vat_rate, vat_amount, promotion_id, stat_code_id)
+                    discount_amount, vat_rate, vat_amount, promotion_id, stat_code_id, uom, uom_factor, uom_qty, uom_price)
                 values (@orderId, @LineNo, @ItemId, @Description, @Quantity, @UnitPrice, @Amount, @DiscountRate, @DiscountAmount, @VatRate, @VatAmount, @promotionId,
-                    @statCodeId)
-                """, new { orderId, l.LineNo, ItemId = l.Item.Id, l.Description, l.Quantity, l.UnitPrice, l.Amount, l.DiscountRate,
+                    @statCodeId, @Uom, @UomFactor, @UomQuantity, @UomPrice)
+                """, new { orderId, l.LineNo, l.Uom, l.UomFactor, l.UomQuantity, l.UomPrice, ItemId = l.Item.Id, l.Description, l.Quantity, l.UnitPrice, l.Amount, l.DiscountRate,
                     l.DiscountAmount, l.VatRate, l.VatAmount, promotionId = kind == "PO" ? null : input.Lines[l.LineNo - 1].PromotionId,
                     statCodeId = input.Lines[l.LineNo - 1].StatCodeId }, tx);
         }
@@ -840,8 +845,9 @@ public static class TradeEndpoints
     {
         var old = (await conn.QueryAsync<(int ItemId, decimal Qty, decimal Price, decimal Amount)>(
             "select item_id, quantity, unit_price, amount from order_lines where order_id = @orderId order by line_no", new { orderId }, tx)).ToList();
+        // Đơn vị quy đổi (140): so cả thành tiền (đơn giá theo đơn vị cơ bản đã làm tròn).
         return old.Count == lines.Count && old.Zip(lines).All(p =>
-            p.First.ItemId == p.Second.Item.Id && p.First.Qty == p.Second.Quantity && p.First.Price == p.Second.UnitPrice);
+            p.First.ItemId == p.Second.Item.Id && p.First.Qty == p.Second.Quantity && p.First.Price == p.Second.UnitPrice && p.First.Amount == p.Second.Amount);
     }
 
     // ================================================================ kho

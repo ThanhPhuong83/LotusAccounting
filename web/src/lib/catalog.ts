@@ -26,10 +26,12 @@ export type Item = {
 };
 export type Warehouse = { id: number; code: string; name: string; address: string | null; keeper: string | null; is_active: boolean };
 export type ItemGroup = { id: number; code: string; name: string; is_active: boolean };
+/** Đơn vị tính quy đổi (140): factor = số đơn vị cơ bản trong 1 đơn vị này. */
+export type ItemUnit = { id: number; item_id: number; unit: string; factor: number; is_sale_default: boolean; is_purchase_default: boolean; barcode: string | null };
 
 type Kinds = {
   accounts: Account[]; partners: Partner[]; jobs: Job[]; 'bank-accounts': BankAccount[]; currencies: Currency[];
-  items: Item[]; warehouses: Warehouse[]; 'item-groups': ItemGroup[];
+  items: Item[]; warehouses: Warehouse[]; 'item-groups': ItemGroup[]; 'item-units': ItemUnit[];
 };
 export type Kind = keyof Kinds;
 

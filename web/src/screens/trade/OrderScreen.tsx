@@ -44,6 +44,8 @@ type Line = {
   promotion_id?: number | null; promotion_code?: string | null;
   /** Mã thống kê của dòng — chuyển sang hoá đơn / đơn lập từ báo giá. */
   stat_code_id?: number | null; stat_code_code?: string | null;
+  /** Đơn vị quy đổi (140): trên form quantity / unit_price theo đơn vị này; máy chủ trả uom_qty / uom_price, quantity / invoiced_qty theo đơn vị cơ bản. */
+  uom?: string | null; uom_factor?: number | null; uom_qty?: number | null; uom_price?: number | null;
   /** Chỉ trên form: giá lấy từ bảng giá. */
   auto_price?: boolean; price_list_code?: string | null;
 };
@@ -57,6 +59,15 @@ export type OrderPrefill = {
   /** Lập đơn từ hợp đồng (109). */
   contract_id?: number | null;
 };
+
+/** Phần còn lại của dòng đơn theo đơn vị quy đổi (nếu số lượng quy ra đơn vị đó có tối đa 3 số lẻ). */
+function uomRemaining(l: Line): Partial<Line> {
+  if (!l.uom) return {};
+  const f = Number(l.uom_factor) || 1;
+  const left = (Number(l.quantity) - Number(l.invoiced_qty ?? 0)) / f;
+  if (Math.abs(left * 1000 - Math.round(left * 1000)) > 1e-6) return {};
+  return { uom: l.uom, uom_factor: f, quantity: Math.round(left * 1000) / 1000, unit_price: Number(l.uom_price) };
+}
 
 export function OrderScreen({ kind }: { kind: Kind }) {
   const sale = kind !== 'PO';
@@ -152,6 +163,8 @@ export function OrderScreen({ kind }: { kind: Kind }) {
         },
         lines: remaining.map((l) => ({
           item_id: l.item_id, quantity: Number(l.quantity) - Number(l.invoiced_qty ?? 0), unit_price: Number(l.unit_price),
+          // Đơn theo đơn vị quy đổi: còn lại quy ra đơn vị đó nếu chia hết tới 3 số lẻ, không thì theo đơn vị cơ bản.
+          ...uomRemaining(l),
           discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
           vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), description: l.description, order_line_id: l.id ?? null, stat_code_id: l.stat_code_id ?? null,
           ...(sale ? { promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null } : {}),
@@ -175,6 +188,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
         currency: d.header.currency ?? 'VND', exchange_rate: Number(d.header.exchange_rate) || 1,
         lines: d.lines.map((l) => ({
           item_id: l.item_id, description: l.description, quantity: Number(l.quantity), unit_price: Number(l.unit_price),
+          ...(l.uom ? { uom: l.uom, uom_factor: Number(l.uom_factor), quantity: Number(l.uom_qty), unit_price: Number(l.uom_price) } : {}),
           discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
           vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), auto_price: false, promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null,
           stat_code_id: l.stat_code_id ?? null,
@@ -270,6 +284,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
     { key: 'item_name', title: 'Tên hàng', width: 260 },
     { key: 'unit', title: 'ĐVT', width: 60 },
     { key: 'quantity', title: 'SL đặt', type: 'number', decimals: 3, width: 90, total: true },
+    { key: 'uom', title: 'Theo đơn vị nhập', width: 120, value: (l) => (l.uom ? `${fmtMoney(Number(l.uom_qty), 3)} ${l.uom}` : '') },
     ...(quote ? [] : [
       { key: 'invoiced_qty', title: 'Đã lập HĐ', type: 'number', decimals: 3, width: 96, total: true },
       { key: 'remaining', title: 'Còn lại', type: 'number', decimals: 3, width: 90, total: true, value: (l) => Number(l.quantity) - Number(l.invoiced_qty ?? 0) },
@@ -378,6 +393,9 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
   const def = TRADE_TYPES[sale ? 'HD' : 'MH'];
   const partners = useCatalog('partners');
   const items = useCatalog('items');
+  const itemUnits = useCatalog('item-units');
+  const unitsOf = (id: number | null) => itemUnits.filter((u) => u.item_id === id);
+  const defaultUnit = (id: number | null) => unitsOf(id).find((u) => (sale ? u.is_sale_default : u.is_purchase_default)) ?? null;
   const currencies = useCatalog('currencies');
   const [head, setHead] = useState({
     order_no: '', order_date: isoToday() as string | null, delivery_date: null as string | null, partner_id: (prefill?.partner_id ?? null) as number | null,
@@ -401,7 +419,8 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
         status: h.status, currency: h.currency ?? 'VND', exchange_rate: Number(h.exchange_rate) || 1,
         valid_until: h.valid_until ?? null, salesperson_id: h.salesperson_id ?? null, contract_id: h.contract_id ?? null,
       });
-      setLines(d.lines.map((l) => ({ ...l, quantity: Number(l.quantity), unit_price: Number(l.unit_price), discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_amount) || null, vat_rate: l.vat_rate === null ? null : Number(l.vat_rate) })));
+      setLines(d.lines.map((l) => ({ ...l, quantity: Number(l.uom ? l.uom_qty : l.quantity), unit_price: Number(l.uom ? l.uom_price : l.unit_price),
+        uom_factor: l.uom ? Number(l.uom_factor) : null, discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_amount) || null, vat_rate: l.vat_rate === null ? null : Number(l.vat_rate) })));
       setLocked(d.lines.some((l) => Number(l.invoiced_qty ?? 0) > 0));
     }, (e) => setErr(errorText(e)));
   }, [id]);
@@ -441,14 +460,15 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
     try {
       const hits = await post<PriceHit[]>('/prices/lookup', {
         side: sale ? 'sale' : 'purchase', partner_id: h.partner_id, date: h.order_date, currency: h.currency,
-        lines: idx.map((i) => ({ item_id: target[i].item_id, quantity: target[i].quantity || 1 })),
+        lines: idx.map((i) => ({ item_id: target[i].item_id, quantity: (target[i].quantity || 1) * (target[i].uom ? Number(target[i].uom_factor) || 1 : 1) })),
       });
       setLines((ls) => ls.map((l, k) => {
         const j = idx.indexOf(k);
         if (j < 0 || l.item_id !== target[k].item_id) return l;
         const hit = hits[j];
         if (!hit) return l.auto_price ? { ...l, price_list_code: null } : l;
-        return { ...l, unit_price: hit.price, discount_rate: hit.discount_rate > 0 ? hit.discount_rate : null, auto_price: true, price_list_code: hit.price_list_code };
+        const f = l.uom ? Number(l.uom_factor) || 1 : 1;
+        return { ...l, unit_price: Math.round(hit.price * f * 100) / 100, discount_rate: hit.discount_rate > 0 ? hit.discount_rate : null, auto_price: true, price_list_code: hit.price_list_code };
       }));
     } catch {
       /* bảng giá chỉ là gợi ý */
@@ -481,7 +501,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
       valid_until: quote ? head.valid_until : null, salesperson_id: sale ? head.salesperson_id : null, contract_id: quote ? null : head.contract_id,
       source_order_id: id === null ? prefill?.source_order_id ?? null : null,
       lines: clean.map((l) => ({
-        item_id: l.item_id, description: l.description || null, quantity: l.quantity ?? 0, unit_price: l.unit_price ?? 0,
+        item_id: l.item_id, description: l.description || null, quantity: l.quantity ?? 0, unit_price: l.unit_price ?? 0, uom: l.uom ?? null,
         discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount, vat_rate: l.vat_rate,
         promotion_id: sale ? l.promotion_id ?? null : null, stat_code_id: l.stat_code_id ?? null,
       })),
@@ -612,8 +632,11 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
                       value={l.item_id ? String(l.item_id) : null} options={itemOpts} showValue dropdownWidth={440} disabled={locked}
                       onChange={(v) => {
                         const x = items.find((k) => String(k.id) === v);
+                        const du = x ? defaultUnit(x.id) : null;
+                        const f = du ? Number(du.factor) : 1;
+                        const p0 = x && !isForeign ? Number(sale ? x.sale_price : x.purchase_price) || null : null;
                         const patch: Partial<Line> = {
-                          item_id: x?.id ?? null, unit_price: x && !isForeign ? Number(sale ? x.sale_price : x.purchase_price) || null : null,
+                          item_id: x?.id ?? null, unit_price: p0 === null ? null : Math.round(p0 * f * 100) / 100, uom: du?.unit ?? null, uom_factor: du ? f : null,
                           vat_rate: x?.vat_rate ?? null, auto_price: undefined, price_list_code: null, discount_rate: null,
                         };
                         setLine(i, patch);
@@ -626,7 +649,22 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
                     const next = lines.map((q, k) => (k === i ? { ...q, quantity: v } : q));
                     setLines(next);
                     if (next[i].auto_price) applyPrices(next, [i]);
-                  }} /></td>
+                  }} />
+                  {it && unitsOf(it.id).length > 0 && (
+                    <select className="inp inp-uom" value={l.uom ?? ''} disabled={locked} aria-label={`Đơn vị tính dòng ${i + 1}`}
+                      title={l.uom ? `1 ${l.uom} = ${fmtMoney(Number(l.uom_factor), 6)} ${it.unit}` : 'Đơn vị cơ bản'} onChange={(e) => {
+                      const u = unitsOf(it.id).find((x) => x.unit === e.target.value) ?? null;
+                      const oldF = l.uom ? Number(l.uom_factor) || 1 : 1;
+                      const newF = u ? Number(u.factor) : 1;
+                      const next = lines.map((q, k) => (k === i ? { ...q, uom: u?.unit ?? null, uom_factor: u ? newF : null,
+                        unit_price: q.unit_price === null ? null : Math.round((q.unit_price / oldF) * newF * 100) / 100 } : q));
+                      setLines(next);
+                      if (next[i].auto_price) applyPrices(next, [i]);
+                    }}>
+                      <option value="">{it.unit}</option>
+                      {unitsOf(it.id).map((u) => <option key={u.unit} value={u.unit} title={`1 ${u.unit} = ${fmtMoney(Number(u.factor), 6)} ${it.unit}`}>{u.unit}</option>)}
+                    </select>
+                  )}</td>
                   <td>
                     <MoneyInput value={l.unit_price} decimals={2} disabled={locked} onChange={(v) => setLine(i, { unit_price: v, auto_price: false, price_list_code: null })} />
                     {l.price_list_code && <div className="acc-hint">Bảng giá {l.price_list_code}</div>}

@@ -141,7 +141,11 @@ public sealed record TradeLineInput(
     string? LotNo = null,
     DateTime? ExpiryDate = null,
     int? PromotionId = null,
-    int? StatCodeId = null);
+    int? StatCodeId = null,
+    string? Uom = null,
+    decimal? UomQuantity = null,
+    decimal? UomPrice = null,
+    decimal? UomFactor = null);
 
 /// <summary>Dòng hàng đã tính tiền. UnitCost/CostAmount điền sau (giá vốn) với dòng tính theo giá vốn.</summary>
 public sealed record TradeLine(
@@ -165,6 +169,11 @@ public sealed record TradeLine(
     public long? SourceLineId { get; init; }
     /// <summary>Mã thống kê của dòng (102) — mang xuống mọi bút toán của dòng.</summary>
     public int? StatCodeId { get; init; }
+    /// <summary>Đơn vị tính quy đổi đã nhập (140): đơn vị, hệ số ra đơn vị cơ bản, số lượng và đơn giá theo đơn vị đó; null = nhập theo đơn vị cơ bản.</summary>
+    public string? Uom { get; init; }
+    public decimal? UomFactor { get; init; }
+    public decimal? UomQuantity { get; init; }
+    public decimal? UomPrice { get; init; }
     public int? SourceOpeningId { get; init; }
     /// <summary>Hoá đơn mua hàng nhập khẩu: thuế khâu nhập khẩu của dòng (VND). VatVnd là thuế GTGT hàng nhập khẩu, VatAmount = 0 (không trả người bán).</summary>
     public ImportTaxRules.Taxes? Import { get; set; }
@@ -219,6 +228,22 @@ public static class TradeRules
         if (!item.IsActive) throw new ErpException($"{row}: mặt hàng {item.Code} đã ngừng sử dụng.");
         if (!item.IsStock && !type.AllowService)
             throw new ErpException($"{row}: {item.Code} là dịch vụ, không dùng được cho {type.Name.ToLowerInvariant()}.");
+        // Đơn vị quy đổi (140): số lượng / đơn giá nhập theo đơn vị đó; số lượng kho = số lượng × hệ số; thành tiền = số lượng × đơn giá đã nhập.
+        var uom = string.IsNullOrWhiteSpace(input.Uom) || input.UomFactor is not decimal uf || uf == 1 && input.Uom!.Trim() == item.Unit ? null : input.Uom.Trim();
+        decimal uomQty = 0, uomPrice = 0, factor = 1;
+        if (uom is not null)
+        {
+            factor = input.UomFactor!.Value;
+            if (factor <= 0) throw new ErpException($"{row}: hệ số quy đổi của đơn vị {uom} không hợp lệ.");
+            uomQty = input.UomQuantity ?? 0;
+            if (uomQty <= 0) throw new ErpException($"{row}: số lượng phải lớn hơn 0.");
+            if (decimal.Round(uomQty, 3) != uomQty) throw new ErpException($"{row}: số lượng tối đa 3 số lẻ.");
+            var baseQty = uomQty * factor;
+            if (decimal.Round(baseQty, 3) != baseQty)
+                throw new ErpException($"{row}: {uomQty:0.###} {uom} = {baseQty:0.######} {item.Unit} — số lượng quy đổi quá 3 số lẻ, nhập theo {item.Unit}.");
+            input = input with { Quantity = baseQty };
+            uomPrice = input.UomPrice ?? 0;
+        }
         if (input.Quantity <= 0) throw new ErpException($"{row}: số lượng phải lớn hơn 0.");
         if (decimal.Round(input.Quantity, 3) != input.Quantity) throw new ErpException($"{row}: số lượng tối đa 3 số lẻ.");
 
@@ -237,10 +262,20 @@ public static class TradeRules
         decimal? vatRate = null;
         if (type.HasPrice)
         {
-            price = input.UnitPrice ?? 0;
-            if (price < 0) throw new ErpException($"{row}: đơn giá không được âm.");
-            if (decimal.Round(price, 2) != price) throw new ErpException($"{row}: đơn giá tối đa 2 số lẻ.");
-            amount = M(input.Quantity * price);
+            if (uom is not null)
+            {
+                if (uomPrice < 0) throw new ErpException($"{row}: đơn giá không được âm.");
+                if (decimal.Round(uomPrice, 2) != uomPrice) throw new ErpException($"{row}: đơn giá tối đa 2 số lẻ.");
+                amount = M(uomQty * uomPrice);
+                price = decimal.Round(uomPrice / factor, 2, MidpointRounding.AwayFromZero);   // đơn giá theo đơn vị cơ bản (tham khảo)
+            }
+            else
+            {
+                price = input.UnitPrice ?? 0;
+                if (price < 0) throw new ErpException($"{row}: đơn giá không được âm.");
+                if (decimal.Round(price, 2) != price) throw new ErpException($"{row}: đơn giá tối đa 2 số lẻ.");
+                amount = M(input.Quantity * price);
+            }
 
             if (type.Kind != TradeKind.StockIn)
             {
@@ -280,6 +315,10 @@ public static class TradeRules
             SourceLineId = input.SourceLineId,
             SourceOpeningId = input.SourceOpeningId,
             StatCodeId = input.StatCodeId,
+            Uom = uom,
+            UomFactor = uom is null ? null : factor,
+            UomQuantity = uom is null ? null : uomQty,
+            UomPrice = uom is null ? null : (type.HasPrice ? uomPrice : 0),
             WarehouseAccount = whAcc,
             ToWarehouseAccount = toWhAcc,
         };
