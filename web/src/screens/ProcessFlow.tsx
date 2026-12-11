@@ -17,7 +17,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     stages: [
       { title: 'Mua hàng', hint: 'Đặt hàng, nhận hoá đơn, nhập kho', nodes: ['purchase/flow', 'purchase/orders', 'purchase/invoices'] },
       { title: 'Kho', hint: 'Nhập, xuất, kiểm kê, tính giá', nodes: ['inventory/flow', 'inventory/stock-summary'] },
-      { title: 'Bán hàng', hint: 'Báo giá, đơn hàng, hoá đơn', nodes: ['sales/flow', 'sales/orders', 'sales/invoices'] },
+      { title: 'Bán hàng', hint: 'Báo giá, đơn hàng, giao hàng, hoá đơn', nodes: ['sales/flow', 'sales/orders', 'sales/deliveries', 'sales/invoices'] },
       { title: 'Tiền và công nợ', hint: 'Thu khách hàng, trả nhà cung cấp', nodes: ['cash/flow', 'ar/flow', 'ap/flow'] },
       { title: 'Cuối kỳ', hint: 'Khấu hao, giá thành, thuế, khoá sổ', nodes: ['assets/flow', 'costing/flow', 'tax/flow', 'gl/flow'] },
     ],

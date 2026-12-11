@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Phiếu giao hàng
+- **Bán hàng › Phiếu giao hàng**: xuất kho giao cho khách trước (hàng gửi đi bán 157), lập hoá đơn sau — một phiếu giao lập được nhiều hoá đơn, một hoá đơn
+  gộp được nhiều phiếu giao; giá vốn ghi khi lập hoá đơn.
+- Đơn đặt hàng có nút **Lập phiếu giao hàng** và cột **Đã giao**; hoá đơn bán có nút **Lấy từ phiếu giao**.
+
 ## 2026-12-11 — Đơn vị tính quy đổi
 - **Mặt hàng › Đơn vị quy đổi**: khai thùng / hộp / lốc… bằng bao nhiêu đơn vị cơ bản, đơn vị mặc định khi bán, khi mua.
 - Hoá đơn bán / mua, phiếu nhập / xuất, đơn hàng, báo giá chọn được đơn vị: nhập số lượng và đơn giá theo thùng, kho tự ghi theo đơn vị cơ bản; thành tiền đúng

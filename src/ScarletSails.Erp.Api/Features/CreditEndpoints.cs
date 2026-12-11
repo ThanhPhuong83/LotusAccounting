@@ -142,7 +142,7 @@ public static class CreditEndpoints
                 select o.partner_id, round(sum((ol.amount - ol.discount_amount + ol.vat_amount)
                                                * greatest(ol.quantity - coalesce(inv.q, 0), 0) / nullif(ol.quantity, 0)) * o.exchange_rate, 0) as rest
                 from orders o join order_lines ol on ol.order_id = o.id
-                left join lateral (select sum(t.quantity) as q from trade_lines t where t.order_line_id = ol.id) inv on true
+                left join lateral (select sum(t.quantity) as q from trade_lines t join vouchers tv on tv.id = t.voucher_id where t.order_line_id = ol.id and not tv.is_delivery) inv on true
                 where o.company_id = @companyId and o.kind = 'SO' and o.status = 'open'
                   and (@partnerId::int is null or o.partner_id = @partnerId) and o.id <> coalesce(@excludeOrderId, 0)
                   and (@onlyOrderId::int is null or o.id = @onlyOrderId)

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BadgePercent, BookCheck, FileInput, Plus, Printer, Save, Trash2 } from 'lucide-react';
+import { BadgePercent, BookCheck, FileInput, Plus, Printer, Save, Trash2, Truck } from 'lucide-react';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
 import { AttachmentPanel, finishPending } from '../../components/Attachments';
@@ -18,6 +18,8 @@ import { RiskNotice } from './RiskNotice';
 import { openFxBookRecalc, recalcFrom } from '../system/FxBookRecalcDialog';
 import { ContractCombo, type ContractKind } from './ContractScreen';
 import { ProductionOrderCombo } from '../costing/ProductionOrderScreen';
+import { DeliveryPickDialog } from './DeliveryPickDialog';
+import { lineFromDelivery } from './deliveries';
 
 /** Chứng từ gắn được hợp đồng (109): bán, trả lại hàng bán → hợp đồng bán; mua, trả lại hàng mua, chi phí mua → hợp đồng mua. */
 const CONTRACT_KIND: Partial<Record<TradeType, ContractKind>> = { HD: 'sale', TL: 'sale', MH: 'purchase', TM: 'purchase', CP: 'purchase' };
@@ -60,6 +62,8 @@ type Head = {
   is_import: boolean;
   /** Hoá đơn mua: hàng về trước, chưa nhận hoá đơn (117) — không số hoá đơn, không thuế; thuế ghi ở Nhận hoá đơn. */
   invoice_later: boolean;
+  /** Phiếu xuất kho là phiếu giao hàng cho khách (141): Nợ 157, chờ xuất hoá đơn. */
+  delivery: boolean;
   /** Đã nhận hoá đơn: "ký hiệu-số ngày …" (chỉ đọc). */
   receipt_label: string | null;
   customs_no: string;
@@ -114,7 +118,7 @@ export function TradeEditor(props: {
     voucher_no: '', voucher_date: isoToday(), posting_date: isoToday(), partner_id: null, partner_name: '', partner_address: '',
     contact_person: '', description: '', header_account: def.headerDefault ?? null, invoice_series: '', invoice_no: '',
     invoice_date: def.hasVat ? isoToday() : null, due_date: null, order_id: null, order_no: null, salesperson_id: null, contract_id: null, production_order_id: null, price_only: false, attachments_count: 0,
-    currency: 'VND', exchange_rate: 1, cost_method: 'value', is_import: false, invoice_later: false, receipt_label: null, customs_no: '', customs_date: null, customs_rate: null,
+    currency: 'VND', exchange_rate: 1, cost_method: 'value', is_import: false, invoice_later: false, delivery: false, receipt_label: null, customs_no: '', customs_date: null, customs_rate: null,
   });
   const [costs, setCosts] = useState<TradeCost[]>([]);
   const [picker, setPicker] = useState(false);
@@ -163,6 +167,7 @@ export function TradeEditor(props: {
         currency: h.currency ?? 'VND', exchange_rate: Number(h.exchange_rate) || 1, cost_method: h.cost_method === 'quantity' ? 'quantity' : 'value',
         is_import: !!h.is_import, customs_no: isCopy ? '' : h.customs_no ?? '', customs_date: isCopy ? null : h.customs_date ?? null,
         invoice_later: !!h.invoice_later,
+        delivery: !!h.is_delivery,
         receipt_label: !isCopy && h.invoice_receipt_id ? `${h.invoice_series ? h.invoice_series + '-' : ''}${h.invoice_no} ngày ${fmtDate(h.invoice_date)}` : null,
         // Tỷ giá tính thuế bằng tỷ giá chứng từ → để trống (đi theo tỷ giá chứng từ khi sửa).
         customs_rate: h.customs_rate === null || h.customs_rate === undefined || Number(h.customs_rate) === Number(h.exchange_rate) ? null : Number(h.customs_rate),
@@ -182,6 +187,7 @@ export function TradeEditor(props: {
         ...(l.uom ? { quantity: Number(l.uom_qty), unit_price: Number(l.uom_price), uom_factor: Number(l.uom_factor) } : {}),
         source_line_id: isCopy && !def.costVoucher ? null : l.source_line_id ?? null,
         source_opening_id: isCopy ? null : l.source_opening_id ?? null,
+        delivery_line_id: isCopy ? null : l.delivery_line_id ?? null, delivery_voucher_no: isCopy ? null : l.delivery_voucher_no ?? null,
         source_voucher_no: isCopy && !def.costVoucher ? null : l.source_voucher_no ?? l.source_opening_label ?? null,
         extra_cost: isCopy ? 0 : l.extra_cost,
         expensed_cost: isCopy ? 0 : l.expensed_cost,
@@ -234,7 +240,7 @@ export function TradeEditor(props: {
   /* ----- danh sách chọn ----- */
   const partnerOpts = useMemo<ComboOption[]>(
     () => partners
-      .filter((p) => p.is_active && (def.side === 'sale' ? p.is_customer : def.side === 'purchase' ? p.is_supplier : true))
+      .filter((p) => p.is_active && (def.side === 'sale' || (def.code === 'XK' && head.delivery) ? p.is_customer : def.side === 'purchase' ? p.is_supplier : true))
       .map((p) => ({ value: String(p.id), code: p.code, label: p.name, sub: p.tax_code ? `MST ${p.tax_code}` : undefined })),
     [partners, def.side],
   );
@@ -298,6 +304,8 @@ export function TradeEditor(props: {
   const purchaseAllowance = def.code === 'CP' && head.price_only;
   // Hàng về chưa có hoá đơn: không thuế GTGT trên hoá đơn mua (ghi khi nhận hoá đơn).
   const invoiceLater = def.code === 'MH' && !head.is_import && head.invoice_later;
+  const isDelivery = def.code === 'XK' && head.delivery;
+  const [deliveryPick, setDeliveryPick] = useState(false);
   const calc = lines.map((l) => {
     const c = calcLine(l, def, decimals);
     return isImport || invoiceLater ? { ...c, vat: 0, total: c.net } : c;
@@ -522,11 +530,12 @@ export function TradeEditor(props: {
       invoice_no: invoiceLater ? null : head.invoice_no || null,
       invoice_date: invoiceLater ? null : head.invoice_date,
       invoice_later: invoiceLater,
+      delivery: isDelivery,
       due_date: head.due_date,
       order_id: head.order_id,
       salesperson_id: def.side === 'sale' ? head.salesperson_id : null,
       contract_id: contractKind ? head.contract_id : null,
-      production_order_id: props.type === 'XK' || props.type === 'NK' ? head.production_order_id : null,
+      production_order_id: (props.type === 'XK' && !isDelivery) || props.type === 'NK' ? head.production_order_id : null,
       price_only: (props.type === 'TL' || props.type === 'CP') && head.price_only,
       attachments_count: head.attachments_count ?? 0,
       currency: def.allowFx ? head.currency : 'VND',
@@ -547,6 +556,7 @@ export function TradeEditor(props: {
         discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount,
         vat_rate: def.hasVat ? l.vat_rate : null, account: l.account || null, job_id: l.job_id, stat_code_id: l.stat_code_id ?? null, order_line_id: l.order_line_id,
         source_line_id: l.source_line_id ?? null, source_opening_id: l.source_opening_id ?? null,
+        ...(def.code === 'HD' && l.delivery_line_id ? { delivery_line_id: l.delivery_line_id } : {}),
         ...(receivesLot && itemOf(l.item_id)?.track_expiry ? { lot_no: l.lot_no || null, expiry_date: l.expiry_date || null } : {}),
         ...(def.code === 'HD' ? { promotion_id: l.promotion_id ?? null } : {}),
         ...(hasSaleTax ? { excise_rate: l.excise_rate ?? null, excise_tax: l.excise_tax ?? null, export_rate: l.export_rate ?? null, export_tax: l.export_tax ?? null } : {}),
@@ -589,8 +599,8 @@ export function TradeEditor(props: {
 
   const isTransfer = def.move === 'transfer';
   const showAcc = def.side !== 'stock';
-  const title = `${props.id === null ? 'Thêm' : 'Sửa'} ${def.title.toLowerCase()}`;
-  const partnerLabel = isCostVoucher ? 'Nhà cung cấp dịch vụ' : def.side === 'sale' ? 'Khách hàng' : def.side === 'purchase' ? 'Nhà cung cấp' : 'Đối tượng';
+  const title = `${props.id === null ? 'Thêm' : 'Sửa'} ${isDelivery ? 'phiếu giao hàng' : def.title.toLowerCase()}`;
+  const partnerLabel = isCostVoucher ? 'Nhà cung cấp dịch vụ' : def.side === 'sale' || isDelivery ? 'Khách hàng' : def.side === 'purchase' ? 'Nhà cung cấp' : 'Đối tượng';
 
   return (
     <Dialog
@@ -697,7 +707,7 @@ export function TradeEditor(props: {
                 onChange={(v) => setHead({ ...head, salesperson_id: v ? Number(v) : null })} />
             </label>
           )}
-          {(props.type === 'XK' || props.type === 'NK') && (
+          {(props.type === 'XK' && !isDelivery || props.type === 'NK') && (
             <label className="fld" title="Phiếu xuất NVL / nhập lại NVL thừa theo lệnh sản xuất: theo dõi NVL đã xuất so với định mức của lệnh">
               <span>Lệnh sản xuất</span>
               <ProductionOrderCombo value={head.production_order_id} onChange={(v) => setHead((h) => ({ ...h, production_order_id: v }))} />
@@ -805,7 +815,7 @@ export function TradeEditor(props: {
               const isService = it?.item_type === 'service';
               const wh = isService ? null : l.warehouse_id ?? defaultWh;
               const stock = l.item_id && wh ? onHand.get(`${l.item_id}:${wh}`) ?? 0 : null;
-              const short = (def.move === 'out' || def.move === 'transfer') && stock !== null && baseQty(l) > stock && status !== 'posted';
+              const short = (def.move === 'out' || def.move === 'transfer') && stock !== null && baseQty(l) > stock && status !== 'posted' && !l.delivery_line_id;
               const units = unitsOf(l.item_id);
               // Dòng theo dòng nguồn (trả lại, lô đích danh, chi phí mua về sau) giữ đơn vị cơ bản.
               const canUom = units.length > 0 && !isCostVoucher && !l.source_line_id && !l.source_opening_id;
@@ -817,6 +827,7 @@ export function TradeEditor(props: {
                     <Combo value={l.item_id ? String(l.item_id) : null} options={itemOpts} onChange={(v) => pickItem(i, v)} placeholder="Mã hoặc tên hàng…" dropdownWidth={460} showValue disabled={isCostVoucher} />
                     <div className="acc-hint" title={it?.name}>{it ? `${it.name} · ${it.unit}` : ''}{l.promotion_code ? <b> · KM {l.promotion_code}</b> : null}</div>
                     {l.source_line_id && !needsLot(it) && <div className="acc-hint src-hint">Từ {l.source_voucher_no ?? 'chứng từ gốc'}</div>}
+                    {l.delivery_line_id && <div className="acc-hint src-hint" title="Hàng đã xuất ở phiếu giao — hoá đơn không xuất kho lại, giá vốn ghi Có 157">Từ phiếu giao {l.delivery_voucher_no ?? ''}</div>}
                     {receivesLot && it?.track_expiry && (
                       <div className="lot-pick" style={{ display: 'flex', gap: 4 }}>
                         <input className="inp" style={{ width: 110 }} value={l.lot_no ?? ''} maxLength={60} placeholder="Số lô" aria-label={`Số lô dòng ${i + 1}`}
@@ -841,7 +852,7 @@ export function TradeEditor(props: {
                     {isService ? <span className="muted small">Dịch vụ</span> : (
                       <>
                         <Combo value={wh && !priceOnly ? String(wh) : null} options={whOpts} onChange={(v) => setLine(i, { warehouse_id: v ? Number(v) : null })} showValue dropdownWidth={300}
-                          disabled={isCostVoucher || priceOnly} placeholder={priceOnly ? 'Không theo kho' : undefined} />
+                          disabled={isCostVoucher || priceOnly || !!l.delivery_line_id} placeholder={priceOnly ? 'Không theo kho' : undefined} />
                         {stock !== null && <div className={'acc-hint' + (short ? ' text-err' : '')}>Tồn: {fmtMoney(stock, Number.isInteger(stock) ? 0 : 3)}</div>}
                       </>
                     )}
@@ -922,6 +933,13 @@ export function TradeEditor(props: {
               <td colSpan={isTransfer ? 4 : 3}>
                 {!isCostVoucher && <button className="btn btn-sm" onClick={() => setLines((ls) => [...ls, emptyLine(defaultWh)])}><Plus size={14} /> Thêm dòng</button>}
                 {def.code === 'HD' && <button className="btn btn-sm" style={{ marginLeft: 6 }} title="Tính chiết khấu / hàng tặng theo chương trình khuyến mại đang áp dụng" onClick={applyPromotions}><BadgePercent size={14} /> Áp khuyến mại</button>}
+                {def.code === 'HD' && (
+                  <button className="btn btn-sm" style={{ marginLeft: 6 }} title="Hàng đã giao (phiếu giao hàng) chưa xuất hoá đơn của khách hàng" onClick={() => {
+                    if (!head.partner_id) return setErr('Hãy chọn khách hàng trước.');
+                    setErr('');
+                    setDeliveryPick(true);
+                  }}><Truck size={14} /> Lấy từ phiếu giao</button>
+                )}
                 {def.sourceFrom && (
                   <button className="btn btn-sm" style={{ marginLeft: 6 }} onClick={() => {
                     if (!isCostVoucher && !head.partner_id) return setErr(`Hãy chọn ${partnerLabel.toLowerCase()} trước.`);
@@ -1222,6 +1240,16 @@ export function TradeEditor(props: {
       <ApprovalPanel voucherId={props.id} />
       <AttachmentPanel voucherId={props.id} pending={newFiles} onPending={setNewFiles} onChanged={() => props.id !== null && props.onSaved(props.id)} />
 
+      {deliveryPick && head.partner_id && (
+        <DeliveryPickDialog partnerId={head.partner_id} voucherId={props.id} taken={lines.map((l) => l.delivery_line_id).filter((x): x is number => !!x)}
+          onClose={() => setDeliveryPick(false)}
+          onPick={(rows) => {
+            setDeliveryPick(false);
+            const added = rows.map((d) => ({ ...emptyLine(d.warehouse_id), ...lineFromDelivery(d, itemOf(d.item_id)?.sale_price ?? null, itemOf(d.item_id)?.vat_rate ?? null) }));
+            setLines((ls) => [...ls.filter((l) => l.item_id || l.quantity), ...added]);
+            if (!head.order_id && rows[0]?.order_no) setHead((h) => ({ ...h, description: h.description || `Bán hàng theo phiếu giao ${[...new Set(rows.map((r) => r.voucher_no))].join(', ')}` }));
+          }} />
+      )}
       {picker && (
         <SourcePicker type={props.type} partnerId={head.partner_id} date={head.voucher_date} postingDate={head.posting_date} voucherId={props.id}
           exclude={isCostVoucher ? lines.map((l) => l.source_line_id ?? 0) : []}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Banknote, BookCheck, BookX, Copy, Landmark, Pencil, Plus, Printer, RefreshCw, Trash2 } from 'lucide-react';
+import { Banknote, BookCheck, BookX, Copy, FileCheck2, Landmark, Pencil, Plus, Printer, RefreshCw, Trash2 } from 'lucide-react';
 import { DataGrid, gridParams, type Column, type GridPageResult, type GridQuery } from '../../components/DataGrid';
 import { AttachmentsDialog, FileCountCell } from '../../components/Attachments';
 import { DateInput } from '../../components/inputs';
@@ -8,6 +8,8 @@ import { del, errorText, get, post } from '../../lib/api';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoYearStart, VOUCHER_STATUS } from '../../lib/format';
 import { can } from '../../lib/session';
+import { loadCatalog } from '../../lib/catalog';
+import { lineFromDelivery, loadPendingDeliveries } from './deliveries';
 import { TradeEditor, type TradePrefill } from './TradeEditor';
 import { printTrade } from './printTrade';
 import { promptFxBookRecalc } from '../system/FxBookRecalcDialog';
@@ -16,7 +18,8 @@ import { TRADE_TYPES, type Posting, type TradeDetail, type TradeLine, type Trade
 type Row = {
   id: number; voucher_type: TradeType; voucher_no: string; voucher_date: string; posting_date: string;
   partner_id: number | null; partner_code: string | null; partner_name: string | null; description: string | null; header_account: string | null;
-  invoice_series: string | null; invoice_no: string | null; invoice_date: string | null; due_date: string | null; order_no: string | null;
+  invoice_series: string | null; invoice_no: string | null; invoice_date: string | null; due_date: string | null; order_no: string | null; order_id?: number | null;
+  is_delivery?: boolean;
   total_goods: number; total_discount: number; total_vat: number; total_cost: number; total_amount_vnd: number;
   currency: string; exchange_rate: number; total_amount: number;
   status: 'draft' | 'posted'; created_by_name: string | null; warehouses: string | null; file_count: number;
@@ -25,9 +28,11 @@ type Row = {
 type Drill = { select?: number; prefill?: TradePrefill };
 
 /** allowance: màn Giảm giá hàng mua — chứng từ chi phí mua đánh dấu giảm giá (lọc + lập mới đã tích sẵn). */
-export function TradeScreen({ type, allowance = false }: { type: TradeType; allowance?: boolean }) {
+/** delivery: màn Phiếu giao hàng — phiếu xuất kho đánh dấu giao hàng (141), lọc + lập mới đã đánh dấu, lập hoá đơn từ phiếu đang chọn. */
+export function TradeScreen({ type, allowance = false, delivery = false }: { type: TradeType; allowance?: boolean; delivery?: boolean }) {
   const def = TRADE_TYPES[type];
-  const [drill] = useState(() => takeDrill<Drill>(def.screen));
+  const screenKey = delivery ? 'sales/deliveries' : def.screen;
+  const [drill] = useState(() => takeDrill<Drill>(screenKey));
   const year = new Date().getFullYear();
   const [from, setFrom] = useState<string | null>(drill?.select ? `${year - 5}-01-01` : isoYearStart());
   const [to, setTo] = useState<string | null>(`${year}-12-31`);
@@ -47,7 +52,7 @@ export function TradeScreen({ type, allowance = false }: { type: TradeType; allo
   const want = useRef<number | undefined>(drill?.select);
   const [ver, setVer] = useState({ v: 0, reset: 0 });
   const loadPage = useCallback(async (g: GridQuery): Promise<GridPageResult<Row>> => {
-    const r = await get<GridPageResult<Row>>('/trade-vouchers', { type, from, to, status: status || null, focus: want.current, priceOnly: allowance ? true : null, ...gridParams(g) });
+    const r = await get<GridPageResult<Row>>('/trade-vouchers', { type, from, to, status: status || null, focus: want.current, priceOnly: allowance ? true : null, delivery: delivery ? true : null, ...gridParams(g) });
     setSel((s) => r.rows.find((x) => x.id === (want.current ?? s?.id)) ?? r.rows[0] ?? null);
     want.current = undefined;
     return r;
@@ -99,6 +104,28 @@ export function TradeScreen({ type, allowance = false }: { type: TradeType; allo
   async function withDetail(r: Row, fn: (d: TradeDetail) => void) {
     try {
       fn(await get<TradeDetail>(`/trade-vouchers/${r.id}`));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  /** Phiếu giao hàng → hoá đơn bán: các dòng của phiếu còn chưa lập hoá đơn, giá theo đơn hàng (141). */
+  async function invoiceFromDelivery(r: Row) {
+    try {
+      const [pend, items] = await Promise.all([loadPendingDeliveries(r.partner_id), loadCatalog('items')]);
+      const mine = pend.filter((p) => p.voucher_id === r.id);
+      if (mine.length === 0) return toast(`Phiếu giao ${r.voucher_no} đã lập hoá đơn đủ.`, 'error');
+      const prefill: TradePrefill = {
+        head: {
+          partner_id: r.partner_id, partner_name: r.partner_name ?? '', description: `Bán hàng theo phiếu giao ${r.voucher_no}`,
+          ...(r.order_id ? { order_id: r.order_id, order_no: r.order_no } : {}),
+        },
+        lines: mine.map((d) => {
+          const it = items.find((x) => x.id === d.item_id);
+          return lineFromDelivery(d, it ? Number(it.sale_price) || null : null, it?.vat_rate ?? null);
+        }),
+      };
+      drillTo(TRADE_TYPES.HD.screen, { prefill });
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -232,7 +259,8 @@ export function TradeScreen({ type, allowance = false }: { type: TradeType; allo
   return (
     <div className="split">
       <div className="toolbar">
-        <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditor(allowance ? { id: null, prefill: { head: { price_only: true }, lines: [] } } : { id: null })}><Plus size={15} /> Mới</button>
+        <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditor(allowance ? { id: null, prefill: { head: { price_only: true }, lines: [] } }
+          : delivery ? { id: null, prefill: { head: { delivery: true, header_account: '157', description: 'Giao hàng cho khách' }, lines: [] } } : { id: null })}><Plus size={15} /> Mới</button>
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && setEditor({ id: sel.id })}><Pencil size={15} /> Sửa</button>
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && remove(sel)}><Trash2 size={15} /> Xoá</button>
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && withDetail(sel, (d) => setEditor({ id: null, copyFrom: d }))}><Copy size={15} /> Sao chép</button>
@@ -242,6 +270,10 @@ export function TradeScreen({ type, allowance = false }: { type: TradeType; allo
           <button className="btn" disabled={!sel || !canPost} onClick={() => sel && setPosted(sel, true)}><BookCheck size={15} /> Ghi sổ</button>
         )}
         <button className="btn" disabled={!sel} onClick={() => sel && printTrade(sel.id)}><Printer size={15} /> In</button>
+        {delivery && (
+          <button className="btn" disabled={!sel || !canEdit || sel.status !== 'posted'} onClick={() => sel && invoiceFromDelivery(sel)}
+            title="Lập hoá đơn bán cho phần hàng của phiếu giao này chưa xuất hoá đơn"><FileCheck2 size={15} /> Lập hoá đơn</button>
+        )}
         {(type === 'HD' || type === 'MH' || type === 'CP') && (
           <button className="btn" disabled={!sel || !canEdit || sel.header_account?.startsWith('11')} onClick={() => sel && settle(sel, false)} title={sel?.header_account?.startsWith('11') ? 'Hoá đơn đã thu/chi tiền ngay' : undefined}>
             <Banknote size={15} /> {type === 'HD' ? 'Thu tiền' : 'Trả tiền'}

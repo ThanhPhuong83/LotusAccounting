@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BadgePercent, ClipboardList, Factory, FileCheck2, Paperclip, Pencil, Plus, RefreshCw, Save, Target, Trash2 } from 'lucide-react';
+import { BadgePercent, ClipboardList, Factory, FileCheck2, Paperclip, Pencil, Plus, RefreshCw, Save, Target, Trash2, Truck } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -10,6 +10,7 @@ import { fmtDate, fmtMoney, isoToday, isoYearStart } from '../../lib/format';
 import { can } from '../../lib/session';
 import { TRADE_TYPES, calcLine } from './tradeTypes';
 import { applyPromotions } from './promotions';
+import { lineFromDelivery, loadPendingDeliveries } from './deliveries';
 import type { TradePrefill } from './TradeEditor';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
 import { RiskNotice } from './RiskNotice';
@@ -30,7 +31,7 @@ const STATUS_CLASS: Record<Status, string> = { draft: 'badge-warn', open: 'badge
 type Row = {
   id: number; order_no: string; order_date: string; delivery_date: string | null; partner_id: number; partner_code: string; partner_name: string;
   description: string | null; status: Status; total_goods: number; total_discount: number; total_vat: number; total_amount: number;
-  ordered_qty: number; invoiced_qty: number; vouchers: string | null; currency: string; exchange_rate: number;
+  ordered_qty: number; invoiced_qty: number; delivered_qty?: number; vouchers: string | null; currency: string; exchange_rate: number;
   valid_until: string | null; salesperson_id: number | null; salesperson_code?: string | null; salesperson_name?: string | null; contract_id?: number | null;
   source_order_no: string | null; converted_order_no: string | null; file_count: number;
   /** Đơn bán: vụ việc (đối tượng tập hợp chi phí) của đơn (129). */
@@ -40,6 +41,8 @@ type Line = {
   id?: number; item_id: number | null; item_code?: string; item_name?: string; unit?: string; item_type?: string; description: string | null;
   quantity: number | null; unit_price: number | null; amount?: number; discount_rate: number | null; discount_amount: number | null;
   vat_rate: number | null; vat_amount?: number; invoiced_qty?: number;
+  /** Đơn bán: số đã xuất kho cho khách (phiếu giao hàng + hoá đơn xuất thẳng, 141). */
+  delivered_qty?: number;
   /** Đơn bán / báo giá: chương trình khuyến mại của dòng (chiết khấu / hàng tặng giá 0). */
   promotion_id?: number | null; promotion_code?: string | null;
   /** Mã thống kê của dòng — chuyển sang hoá đơn / đơn lập từ báo giá. */
@@ -60,11 +63,11 @@ export type OrderPrefill = {
   contract_id?: number | null;
 };
 
-/** Phần còn lại của dòng đơn theo đơn vị quy đổi (nếu số lượng quy ra đơn vị đó có tối đa 3 số lẻ). */
-function uomRemaining(l: Line): Partial<Line> {
+/** Phần còn lại của dòng đơn (đặt − done, theo đơn vị cơ bản) quy theo đơn vị quy đổi (nếu số lượng quy ra đơn vị đó có tối đa 3 số lẻ). */
+function uomRemaining(l: Line, done = Number(l.invoiced_qty ?? 0)): Partial<Line> {
   if (!l.uom) return {};
   const f = Number(l.uom_factor) || 1;
-  const left = (Number(l.quantity) - Number(l.invoiced_qty ?? 0)) / f;
+  const left = (Number(l.quantity) - done) / f;
   if (Math.abs(left * 1000 - Math.round(left * 1000)) > 1e-6) return {};
   return { uom: l.uom, uom_factor: f, quantity: Math.round(left * 1000) / 1000, unit_price: Number(l.uom_price) };
 }
@@ -150,8 +153,12 @@ export function OrderScreen({ kind }: { kind: Kind }) {
     try {
       if (!(await approvedOrWarn(r))) return;
       const d = await get<Detail>(`/orders/${r.id}`);
-      const remaining = d.lines.filter((l) => (l.quantity ?? 0) - (l.invoiced_qty ?? 0) > 0);
-      if (remaining.length === 0) return toast('Đơn đã lập hoá đơn đủ số lượng.', 'error');
+      if (!d.lines.some((l) => (l.quantity ?? 0) - (l.invoiced_qty ?? 0) > 0)) return toast('Đơn đã lập hoá đơn đủ số lượng.', 'error');
+      // Đơn bán: phần đã giao bằng phiếu giao hàng chưa lập hoá đơn → lấy từ phiếu giao (không xuất kho lại); phần chưa giao → xuất thẳng trên hoá đơn (141).
+      const ids = new Set(d.lines.map((l) => l.id));
+      const pend = sale ? (await loadPendingDeliveries(d.header.partner_id)).filter((p) => p.order_line_id && ids.has(p.order_line_id)) : [];
+      const done = (l: Line) => Number(sale ? l.delivered_qty ?? l.invoiced_qty ?? 0 : l.invoiced_qty ?? 0);
+      const remaining = d.lines.filter((l) => (l.quantity ?? 0) - done(l) > 0);
       const type = sale ? 'HD' : 'MH';
       const prefill: TradePrefill = {
         head: {
@@ -161,16 +168,43 @@ export function OrderScreen({ kind }: { kind: Kind }) {
           ...(sale ? { salesperson_id: d.header.salesperson_id ?? null } : {}),
           contract_id: d.header.contract_id ?? null,
         },
-        lines: remaining.map((l) => ({
-          item_id: l.item_id, quantity: Number(l.quantity) - Number(l.invoiced_qty ?? 0), unit_price: Number(l.unit_price),
+        lines: [...pend.map((p) => {
+          const ol = d.lines.find((l) => l.id === p.order_line_id);
+          return { ...lineFromDelivery(p, null, null), ...(ol ? { stat_code_id: ol.stat_code_id ?? null, promotion_id: ol.promotion_id ?? null, promotion_code: ol.promotion_code ?? null } : {}) };
+        }), ...remaining.map((l) => ({
+          item_id: l.item_id, quantity: Number(l.quantity) - done(l), unit_price: Number(l.unit_price),
           // Đơn theo đơn vị quy đổi: còn lại quy ra đơn vị đó nếu chia hết tới 3 số lẻ, không thì theo đơn vị cơ bản.
-          ...uomRemaining(l),
+          ...uomRemaining(l, done(l)),
           discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
           vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), description: l.description, order_line_id: l.id ?? null, stat_code_id: l.stat_code_id ?? null,
           ...(sale ? { promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null } : {}),
-        })),
+        }))],
       };
       drillTo(TRADE_TYPES[type].screen, { prefill });
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  /** Đơn bán → phiếu giao hàng cho phần chưa giao (141): xuất kho trước, lập hoá đơn sau từ phiếu giao. */
+  async function makeDelivery(r: Row) {
+    try {
+      if (!(await approvedOrWarn(r))) return;
+      const d = await get<Detail>(`/orders/${r.id}`);
+      const done = (l: Line) => Number(l.delivered_qty ?? 0);
+      const remaining = d.lines.filter((l) => l.item_id && (l.quantity ?? 0) - done(l) > 0);
+      if (remaining.length === 0) return toast('Đơn đã giao đủ số lượng.', 'error');
+      const prefill: TradePrefill = {
+        head: {
+          delivery: true, header_account: '157', partner_id: d.header.partner_id, partner_name: d.header.partner_name, partner_address: d.header.partner_address ?? '',
+          description: `Giao hàng theo đơn ${d.header.order_no}`, order_id: d.header.id, order_no: d.header.order_no,
+        },
+        lines: remaining.map((l) => ({
+          item_id: l.item_id, quantity: Number(l.quantity) - done(l), ...uomRemaining(l, done(l)), unit_price: null,
+          description: l.description, order_line_id: l.id ?? null,
+        })),
+      };
+      drillTo('sales/deliveries', { prefill });
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -285,6 +319,9 @@ export function OrderScreen({ kind }: { kind: Kind }) {
     { key: 'unit', title: 'ĐVT', width: 60 },
     { key: 'quantity', title: 'SL đặt', type: 'number', decimals: 3, width: 90, total: true },
     { key: 'uom', title: 'Theo đơn vị nhập', width: 120, value: (l) => (l.uom ? `${fmtMoney(Number(l.uom_qty), 3)} ${l.uom}` : '') },
+    ...(so ? [
+      { key: 'delivered_qty', title: 'Đã giao', type: 'number', decimals: 3, width: 90, total: true },
+    ] as Column<Line>[] : []),
     ...(quote ? [] : [
       { key: 'invoiced_qty', title: 'Đã lập HĐ', type: 'number', decimals: 3, width: 96, total: true },
       { key: 'remaining', title: 'Còn lại', type: 'number', decimals: 3, width: 90, total: true, value: (l) => Number(l.quantity) - Number(l.invoiced_qty ?? 0) },
@@ -293,7 +330,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
     { key: 'amount', title: 'Thành tiền', type: 'money', width: 120, total: true },
     { key: 'discount_amount', title: 'Chiết khấu', type: 'money', width: 104, total: true },
     { key: 'vat_amount', title: 'Thuế GTGT', type: 'money', width: 104, total: true },
-  ], [quote]);
+  ], [quote, so]);
 
   return (
     <div className="split">
@@ -312,6 +349,9 @@ export function OrderScreen({ kind }: { kind: Kind }) {
         )}
         {so && (
           <>
+            <button className="btn" disabled={!sel || !canEdit || sel.status === 'cancelled' || sel.status === 'done'} onClick={() => sel && makeDelivery(sel)} title="Xuất kho giao hàng cho phần chưa giao (Nợ 157), lập hoá đơn sau từ phiếu giao">
+              <Truck size={15} /> Lập phiếu giao hàng
+            </button>
             <button className="btn" disabled={!sel} onClick={() => sel && setJobOf(sel)} title="Tạo / gắn vụ việc cho đơn để tập hợp chi phí, tính giá thành, lãi gộp theo đơn hàng">
               <Target size={15} /> Đối tượng THCP
             </button>
@@ -346,6 +386,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
               ? { label: 'Lập đơn đặt hàng', icon: <ClipboardList size={14} />, onClick: () => makeOrder(r), disabled: !canEdit || !!r.converted_order_no }
               : { label: sale ? 'Lập hoá đơn bán' : 'Lập hoá đơn mua', icon: <FileCheck2 size={14} />, onClick: () => makeInvoice(r), disabled: !canEdit },
             ...(so ? [
+              { label: 'Lập phiếu giao hàng', icon: <Truck size={14} />, onClick: () => makeDelivery(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' },
               { label: 'Đối tượng tập hợp chi phí…', icon: <Target size={14} />, onClick: () => setJobOf(r) },
               { label: 'Lập lệnh sản xuất', icon: <Factory size={14} />, onClick: () => makeProduction(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' },
             ] : []),

@@ -145,7 +145,8 @@ public sealed record TradeLineInput(
     string? Uom = null,
     decimal? UomQuantity = null,
     decimal? UomPrice = null,
-    decimal? UomFactor = null);
+    decimal? UomFactor = null,
+    long? DeliveryLineId = null);
 
 /// <summary>Dòng hàng đã tính tiền. UnitCost/CostAmount điền sau (giá vốn) với dòng tính theo giá vốn.</summary>
 public sealed record TradeLine(
@@ -174,6 +175,8 @@ public sealed record TradeLine(
     public decimal? UomFactor { get; init; }
     public decimal? UomQuantity { get; init; }
     public decimal? UomPrice { get; init; }
+    /// <summary>Hoá đơn bán lập từ phiếu giao hàng (141): dòng phiếu giao — không xuất kho, giá vốn theo giá trị phiếu giao, ghi Có TK của phiếu giao (157).</summary>
+    public long? DeliveryLineId { get; init; }
     public int? SourceOpeningId { get; init; }
     /// <summary>Hoá đơn mua hàng nhập khẩu: thuế khâu nhập khẩu của dòng (VND). VatVnd là thuế GTGT hàng nhập khẩu, VatAmount = 0 (không trả người bán).</summary>
     public ImportTaxRules.Taxes? Import { get; set; }
@@ -215,6 +218,13 @@ public sealed record PriceCandidate(int ListId, string ListCode, int? PartnerId,
 public static class TradeRules
 {
     public static decimal Money(decimal v, int decimals = 0) => decimal.Round(v, decimals, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// Giá vốn của dòng hoá đơn lập từ phiếu giao hàng (141): phần giá trị còn lại của dòng phiếu giao chia theo số lượng;
+    /// lấy hết số còn lại thì nhận toàn bộ giá trị còn lại (không lệch làm tròn, TK 157 về 0).
+    /// </summary>
+    public static decimal DeliveryCost(decimal leftQty, decimal leftCost, decimal quantity)
+        => leftQty <= 0 ? 0 : quantity >= leftQty ? leftCost : Money(leftCost * quantity / leftQty);
 
     /// <summary>
     /// Kiểm và tính tiền một dòng hàng (thành tiền, chiết khấu, thuế, TK dòng).
@@ -315,6 +325,7 @@ public static class TradeRules
             SourceLineId = input.SourceLineId,
             SourceOpeningId = input.SourceOpeningId,
             StatCodeId = input.StatCodeId,
+            DeliveryLineId = type.Kind == TradeKind.Sale ? input.DeliveryLineId : null,
             Uom = uom,
             UomFactor = uom is null ? null : factor,
             UomQuantity = uom is null ? null : uomQty,

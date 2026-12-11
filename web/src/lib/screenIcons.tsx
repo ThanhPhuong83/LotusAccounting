@@ -126,6 +126,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'sales/orders': (s) => <ClipboardList size={s} />,
   'sales/order-progress': (s) => <ListOrdered size={s} />,
   'sales/invoices': (s) => <ReceiptText size={s} />,
+  'sales/deliveries': (s) => <Truck size={s} />,
   'sales/returns': (s) => <Undo2 size={s} />,
   'sales/einvoices': (s) => <FileCheck2 size={s} />,
   'sales/einvoice-settings': (s) => <Settings2 size={s} />,

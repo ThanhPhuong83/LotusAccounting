@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Phiếu giao hàng tách hoá đơn (141)
+- Việc (2) trong thứ tự đề xuất. 141: `vouchers.is_delivery`, `trade_lines.delivery_line_id` (→ dòng phiếu giao).
+- Phiếu giao hàng = phiếu xuất kho (XK) đánh dấu giao hàng, bắt buộc khách hàng, TK đối ứng mặc định **157** (Nợ 157 / Có 156); không gắn lệnh sản xuất.
+- Hoá đơn bán (HD) có dòng `delivery_line_id`: không xuất kho lại; giá vốn Nợ 632 / Có TK đối ứng của phiếu giao (157) = phần giá trị còn lại của dòng phiếu giao
+  chia theo số lượng (`TradeRules.DeliveryCost`, lần lấy hết nhận toàn bộ phần còn lại → 157 về 0); tính lại giá vốn đi theo. Kiểm tra: phiếu giao đã ghi sổ,
+  cùng khách, cùng mặt hàng, không vượt số còn lại; dòng có lô không lấy được. Phiếu giao đã lập hoá đơn không xoá / bỏ ghi sổ được (409).
+- Đơn bán: `delivered_qty` (phiếu giao + hoá đơn xuất thẳng), `invoiced_qty` không tính phiếu giao. Dự báo dòng tiền, hạn mức nợ: phần đơn chưa lập hoá đơn
+  không trừ phiếu giao. `GET /deliveries/pending` (dòng phiếu giao chờ lập hoá đơn, kèm giá / CK / thuế của dòng đơn). Danh sách chứng từ lọc `delivery`.
+- Web: màn **Bán hàng › Phiếu giao hàng** (lập mới đã đánh dấu, nút Lập hoá đơn từ phiếu đang chọn); hoá đơn bán nút **Lấy từ phiếu giao** (chọn dòng chờ, dòng ghi
+  "Từ phiếu giao …", khoá kho); đơn bán nút **Lập phiếu giao hàng** (phần chưa giao), cột Đã giao; Lập hoá đơn bán từ đơn gộp phần đã giao (từ phiếu giao)
+  + phần chưa giao (xuất thẳng) — không xuất kho hai lần.
+- Kiểm thử: `dotnet test` 770/770 (`DeliveryTests`); `npx tsc --noEmit`; t183 (mới; bước `ui`) — đạt; `ui/erp-183-shot.js` — đạt, đã xem ảnh; hồi quy t009, t024,
+  t025, t029, t030, t046, t047, t050–t053, t069, t093, t096, t099, t104, t106, t111, t114, t125, t126, t137, t140, t147, t153, t154, t164, t167, t170, t176, t182.
+
 ## 2026-12-11 — Claude — Đơn vị tính quy đổi (140)
 - Người dùng chọn làm theo thứ tự đề xuất sau khi đối chiếu SAP (Business One / S/4HANA): (1) đơn vị quy đổi, (2) phiếu giao hàng tách hoá đơn, (3) đề nghị mua
   → báo giá NCC → đơn mua, (4) doanh thu chưa thực hiện 3387, rồi (6) lãi lỗ theo bộ phận / kênh.

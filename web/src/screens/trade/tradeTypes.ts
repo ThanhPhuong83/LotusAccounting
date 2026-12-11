@@ -84,6 +84,8 @@ export type TradeLine = {
    * máy chủ trả thêm uom_qty / uom_price (số đã nhập), quantity / unit_price theo đơn vị cơ bản.
    */
   uom?: string | null; uom_factor?: number | null; uom_qty?: number | null; uom_price?: number | null;
+  /** Hoá đơn bán lập từ phiếu giao hàng (141): dòng phiếu giao — không xuất kho lại. */
+  delivery_line_id?: number | null; delivery_voucher_no?: string | null;
   line_no?: number;
   item_id: number | null;
   item_code?: string;
@@ -159,6 +161,8 @@ export type TradeHeader = {
   contract_id?: number | null;
   production_order_id?: number | null;
   price_only?: boolean;
+  /** Phiếu xuất kho là phiếu giao hàng (141). */
+  is_delivery?: boolean;
   description: string | null;
   header_account: string | null;
   invoice_series: string | null;

@@ -254,6 +254,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/contracts', title: 'Hợp đồng bán', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'hop dong ban khach hang gia tri thuc hien thanh ly het han da thu con lai', render: () => <ContractScreen kind="sale" /> },
   { key: 'sales/quotes', title: 'Báo giá', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'bao gia khach hang hieu luc chot don', render: () => <OrderScreen kind="QT" /> },
   { key: 'sales/orders', title: 'Đơn đặt hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'so don ban bao gia', render: () => <OrderScreen kind="SO" /> },
+  { key: 'sales/deliveries', title: 'Phiếu giao hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'giao hang xuat kho giao cho khach chua xuat hoa don hang gui di ban 157 lap hoa don sau', render: () => <TradeScreen type="XK" delivery /> },
   { key: 'sales/invoices', title: 'Hoá đơn bán hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'hd ban hang xuat hoa don doanh thu', render: () => <TradeScreen type="HD" /> },
   { key: 'sales/returns', title: 'Hàng bán bị trả lại', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'tl tra lai 5212', render: () => <TradeScreen type="TL" /> },
   { key: 'sales/allowances', title: 'Giảm giá hàng bán', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'giam gia hang ban chiet khau sau ban hoa don dieu chinh giam 5213', render: () => <TradeScreen type="TL" allowance /> },

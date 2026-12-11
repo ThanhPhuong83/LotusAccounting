@@ -281,7 +281,7 @@ public static class TradeEndpoints
             has_price = t.HasPrice, has_vat = t.HasVat, allow_service = t.AllowService,
         })));
 
-        g.MapGet("", async (HttpContext ctx, Db db, string? type, DateTime? from, DateTime? to, string? status, long? focus, bool? priceOnly) =>
+        g.MapGet("", async (HttpContext ctx, Db db, string? type, DateTime? from, DateTime? to, string? status, long? focus, bool? priceOnly, bool? delivery) =>
         {
             var types = ParseTypes(type);
             var (fromDate, toDate) = Range(from, to);
@@ -291,13 +291,13 @@ public static class TradeEndpoints
             var sql = """
                 select v.id, v.voucher_type, v.voucher_no, v.voucher_date, v.posting_date, v.partner_id, p.code as partner_code,
                        coalesce(v.partner_name, p.name) as partner_name, v.description, v.header_account,
-                       v.invoice_series, v.invoice_no, v.invoice_date, v.due_date, o.order_no,
+                       v.invoice_series, v.invoice_no, v.invoice_date, v.due_date, o.order_no, v.order_id,
                        -- Cột tiền của danh sách luôn là VND (chứng từ ngoại tệ quy đổi) để cộng dồn được;
                        -- nguyên tệ ở total_amount. Tiền hàng = tổng VND − thuế + chiết khấu cho khớp tổng.
                        -- Hàng nhập khẩu: thuế GTGT nộp hải quan (không trong tổng phải trả người bán) → cột thuế của danh sách = 0.
                        v.total_amount_vnd - fx.vat + fx.disc as total_goods, fx.disc as total_discount, fx.vat as total_vat,
                        v.total_cost, v.total_amount_vnd, v.status,
-                       v.currency, v.exchange_rate, v.total_amount, v.price_only, v.invoice_later,
+                       v.currency, v.exchange_rate, v.total_amount, v.price_only, v.invoice_later, v.is_delivery,
                        cu.username as created_by_name, v.created_at,
                        (select string_agg(distinct w.code, ', ') from trade_lines t join warehouses w on w.id = t.warehouse_id where t.voucher_id = v.id) as warehouses,
                        (select count(*) from attachments a where a.voucher_id = v.id)::int as file_count
@@ -316,8 +316,9 @@ public static class TradeEndpoints
                   and v.voucher_date between @fromDate::date and @toDate::date
                   and (@status::text is null or v.status = @status)
                   and (@priceOnly::bool is null or v.price_only = @priceOnly)
+                  and (@delivery::bool is null or v.is_delivery = @delivery)
                 """;
-            var prm = new { companyId = ctx.CompanyId(), types, fromDate, toDate, status, limit, priceOnly };
+            var prm = new { companyId = ctx.CompanyId(), types, fromDate, toDate, status, limit, priceOnly, delivery };
             // Lật trang không lọc / sắp xếp / focus (thường gặp nhất): CSDL đếm, cộng tổng và chỉ lấy đúng trang (hoá đơn bán cả năm vài chục nghìn chứng từ).
             if (q is { Sort: null, Filters.Count: 0 } && focus is null)
             {
@@ -362,7 +363,8 @@ public static class TradeEndpoints
                        t.description, t.quantity, t.unit_price, t.amount, t.discount_rate, t.discount_amount, t.vat_rate, t.vat_amount,
                        t.unit_cost, t.cost_amount, t.account, t.job_id, j.code as job_code, t.order_line_id,
                        t.stat_code_id, (select sc.code from stat_codes sc where sc.id = t.stat_code_id) as stat_code_code,
-                       t.uom, t.uom_factor, t.uom_qty, t.uom_price,
+                       t.uom, t.uom_factor, t.uom_qty, t.uom_price, t.delivery_line_id,
+                       (select dv.voucher_no from trade_lines dl join vouchers dv on dv.id = dl.voucher_id where dl.id = t.delivery_line_id) as delivery_voucher_no,
                        t.net_vnd, t.vat_vnd, t.extra_cost, t.sold_qty, t.returned_qty, t.expensed_cost, i.cost_method, t.source_line_id, t.source_opening_id,
                        t.lot_no, t.expiry_date, i.track_expiry, t.promotion_id, (select pr.code from promotions pr where pr.id = t.promotion_id) as promotion_code,
                        coalesce(st.expiry_date, (select so.expiry_date from item_openings so where so.id = t.source_opening_id)) as source_expiry_date,
@@ -567,7 +569,7 @@ public static class TradeEndpoints
             return Results.Ok(await conn.QueryAsync("""
                 select o.id, o.kind, o.order_no, o.order_date, o.delivery_date, o.partner_id, p.code as partner_code, p.name as partner_name,
                        o.description, o.status, o.total_goods, o.total_discount, o.total_vat, o.total_amount, o.currency, o.exchange_rate,
-                       coalesce(q.ordered, 0) as ordered_qty, coalesce(q.invoiced, 0) as invoiced_qty,
+                       coalesce(q.ordered, 0) as ordered_qty, coalesce(q.invoiced, 0) as invoiced_qty, coalesce(q.delivered, 0) as delivered_qty,
                        (select string_agg(v.voucher_no, ', ' order by v.voucher_no) from vouchers v where v.order_id = o.id) as vouchers,
                        o.valid_until, o.salesperson_id, sp.code as salesperson_code, sp.name as salesperson_name,
                        src.order_no as source_order_no, (select d.order_no from orders d where d.source_order_id = o.id) as converted_order_no,
@@ -579,8 +581,11 @@ public static class TradeEndpoints
                 left join partners sp on sp.id = o.salesperson_id
                 left join orders src on src.id = o.source_order_id
                 left join lateral (
+                    -- Đã lập hoá đơn: dòng của chứng từ không phải phiếu giao; đã giao: mọi dòng trừ dòng hoá đơn lập từ phiếu giao (141).
                     select sum(ol.quantity) as ordered,
-                           sum((select coalesce(sum(t.quantity), 0) from trade_lines t where t.order_line_id = ol.id)) as invoiced
+                           sum((select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
+                                where t.order_line_id = ol.id and not v.is_delivery)) as invoiced,
+                           sum((select coalesce(sum(t.quantity), 0) from trade_lines t where t.order_line_id = ol.id and t.delivery_line_id is null)) as delivered
                     from order_lines ol where ol.order_id = o.id
                 ) q on true
                 where o.company_id = @companyId and o.kind = @kind and o.order_date between @fromDate::date and @toDate::date
@@ -604,7 +609,9 @@ public static class TradeEndpoints
             var lines = await conn.QueryAsync("""
                 select ol.*, i.code as item_code, i.name as item_name, i.unit, i.item_type, (select pr.code from promotions pr where pr.id = ol.promotion_id) as promotion_code,
                        (select sc.code from stat_codes sc where sc.id = ol.stat_code_id) as stat_code_code,
-                       (select coalesce(sum(t.quantity), 0) from trade_lines t where t.order_line_id = ol.id) as invoiced_qty
+                       (select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
+                        where t.order_line_id = ol.id and not v.is_delivery) as invoiced_qty,
+                       (select coalesce(sum(t.quantity), 0) from trade_lines t where t.order_line_id = ol.id and t.delivery_line_id is null) as delivered_qty
                 from order_lines ol join items i on i.id = ol.item_id where ol.order_id = @id order by ol.line_no
                 """, new { id });
             return Results.Ok(new { header, lines });

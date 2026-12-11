@@ -39,7 +39,8 @@ public sealed record TradeInput(
     int? ContractId = null,
     int? ProductionOrderId = null,
     bool PriceOnly = false,
-    bool InvoiceLater = false);
+    bool InvoiceLater = false,
+    bool Delivery = false);
 
 /// <summary>Chi phí mua (VND) phân bổ vào giá kho: của hoá đơn mua (TK riêng), hoặc chứng từ chi phí mua về sau (có thuế suất).</summary>
 /// <param name="InCurrency">Chi phí trên hoá đơn mua ngoại tệ nhập theo loại tiền của hoá đơn (quy đổi theo tỷ giá hoá đơn); false = VND.
@@ -153,6 +154,13 @@ public sealed class TradeService(Db db)
             """, new { voucherId }, tx);
         if (receipt is not null)
             throw new ErpException($"Không {action} được: hoá đơn mua này đã nhận hoá đơn {receipt} — xoá lần nhận hoá đơn (Mua hàng › Nhận hoá đơn) trước.");
+        var billed = (await conn.QueryAsync<string>("""
+            select distinct v.voucher_no from trade_lines t join trade_lines s on s.id = t.delivery_line_id join vouchers v on v.id = t.voucher_id
+            where s.voucher_id = @voucherId and t.voucher_id <> @voucherId order by 1
+            """, new { voucherId }, tx)).ToList();
+        if (billed.Count > 0)
+            throw new ErpException($"Không {action} được: phiếu giao hàng đã lập hoá đơn {string.Join(", ", billed.Take(5))}" +
+                                   $"{(billed.Count > 5 ? $" và {billed.Count - 5} hoá đơn khác" : "")} — xoá hoá đơn (hoặc bỏ dòng lập từ phiếu giao) trước.", 409);
         var refs = (await conn.QueryAsync<string>("""
             select distinct v.voucher_no from trade_lines t
             join trade_lines s on s.id = t.source_line_id
@@ -340,6 +348,15 @@ public sealed class TradeService(Db db)
                 Costs = input.Costs?.Select(c => c.PartnerId is null || c.PartnerId == input.PartnerId ? c with { VatRate = null } : c).ToList(),
             };
         }
+        // Phiếu giao hàng (141): phiếu xuất kho cho khách hàng, chờ xuất hoá đơn — mặc định ghi Nợ 157.
+        if (input.Delivery)
+        {
+            if (def.Code != "XK") throw new ErpException("Chỉ phiếu xuất kho đánh dấu phiếu giao hàng được.");
+            if (input.PartnerId is null) throw new ErpException("Phiếu giao hàng phải chọn khách hàng.");
+            if (input.ProductionOrderId is not null) throw new ErpException("Phiếu giao hàng không gắn lệnh sản xuất.");
+        }
+        if ((input.Lines ?? []).Any(l => l.DeliveryLineId is not null) && def.Code != "HD")
+            throw new ErpException("Chỉ hoá đơn bán hàng lập từ phiếu giao hàng.");
         var voucherDate = input.VoucherDate.Date;
         var postingDate = (input.PostingDate ?? input.VoucherDate).Date;
         if (input.Lines is null || input.Lines.Count == 0) throw new ErpException("Chứng từ phải có ít nhất một dòng hàng.");
@@ -445,6 +462,8 @@ public sealed class TradeService(Db db)
         if (input.OrderId is int joid && await conn.ExecuteScalarAsync<int?>(
                 "select job_id from orders where id = @joid and company_id = @companyId and kind = 'SO'", new { joid, companyId }, tx) is int orderJob)
             lines = lines.Select(l => l.JobId is null ? l with { JobId = orderJob } : l).ToList();
+        if (lines.Any(l => l.DeliveryLineId is not null))
+            lines = await DeliveryLinesAsync(conn, tx, companyId, id, input.PartnerId, lines);
         var jobIds = lines.Select(l => l.JobId).OfType<int>().Distinct().ToArray();
         if (jobIds.Length > 0 && await conn.ExecuteScalarAsync<int>(
                 "select count(*) from jobs where company_id = @companyId and id = any(@jobIds)", new { companyId, jobIds }, tx) != jobIds.Length)
@@ -496,7 +515,7 @@ public sealed class TradeService(Db db)
                 new { companyId, promoIds }, tx) != promoIds.Length)
             throw new ErpException("Chương trình khuyến mại không thuộc đơn vị đang làm việc.");
 
-        var headerAccount = def.Kind == TradeKind.Transfer ? null : Clean(input.HeaderAccount) ?? def.HeaderDefault;
+        var headerAccount = def.Kind == TradeKind.Transfer ? null : Clean(input.HeaderAccount) ?? (input.Delivery ? "157" : def.HeaderDefault);
         // Sửa chứng từ mà để trống số → giữ số cũ (không cấp số mới).
         var voucherNo = Clean(input.VoucherNo)
             ?? (id is long keep ? await conn.ExecuteScalarAsync<string?>("select voucher_no from vouchers where id = @keep", new { keep }, tx) : null)
@@ -515,6 +534,7 @@ public sealed class TradeService(Db db)
             invoiceDate = def.HasVat ? input.InvoiceDate?.Date : null,
             dueDate = input.DueDate?.Date,
             orderId = input.OrderId,
+            delivery = input.Delivery,
             salespersonId = def.Kind is TradeKind.Sale or TradeKind.SaleReturn or TradeKind.SaleAllowance ? input.SalespersonId : null,
             priceOnly = def.Kind == TradeKind.SaleAllowance || (def.Kind == TradeKind.PurchaseCost && input.PriceOnly),
             contractId,
@@ -537,12 +557,12 @@ public sealed class TradeService(Db db)
                     invoice_date = @invoiceDate::date, due_date = @dueDate::date, order_id = @orderId, salesperson_id = @salespersonId, contract_id = @contractId, production_order_id = @productionOrderId, price_only = @priceOnly,
                     attachments_count = @attachmentsCount, currency = @currency, exchange_rate = @rate, cost_method = @costMethod,
                     is_import = @isImport, customs_no = @customsNo, customs_date = @customsDate::date, customs_rate = @customsRate, invoice_later = @invoiceLater,
-                    updated_by = @userId, updated_at = now()
+                    is_delivery = @delivery, updated_by = @userId, updated_at = now()
                 where id = @id
                 """, new { header.voucherNo, header.voucherDate, header.postingDate, header.partnerId, header.partnerName,
                     header.partnerAddress, header.contactPerson, header.description, header.headerAccount, header.invoiceSeries,
                     header.invoiceNo, header.invoiceDate, header.dueDate, header.orderId, header.salespersonId, header.contractId, header.productionOrderId, header.priceOnly, header.attachmentsCount,
-                    currency, rate, costMethod, header.isImport, header.customsNo, header.customsDate, header.customsRate, invoiceLater, userId, id = updateId }, tx);
+                    currency, rate, costMethod, header.isImport, header.customsNo, header.customsDate, header.customsRate, invoiceLater, delivery = input.Delivery, userId, id = updateId }, tx);
             // Kho thay đổi (bớt dòng, đổi kho) phải kiểm lại cả cặp hàng–kho cũ.
             var oldPairs = await StockPairs(conn, tx, updateId);
             await conn.ExecuteAsync("delete from stock_entries where voucher_id = @id", new { id = updateId }, tx);
@@ -558,11 +578,11 @@ public sealed class TradeService(Db db)
                 insert into vouchers(company_id, voucher_type, voucher_no, voucher_date, posting_date, partner_id, partner_name,
                     partner_address, contact_person, description, currency, exchange_rate, header_account, contra_account,
                     invoice_series, invoice_no, invoice_date, due_date, order_id, salesperson_id, contract_id, production_order_id, price_only, attachments_count, cost_method,
-                    is_import, customs_no, customs_date, customs_rate, invoice_later, status, created_by)
+                    is_import, customs_no, customs_date, customs_rate, invoice_later, is_delivery, status, created_by)
                 values (@companyId, @voucherType, @voucherNo, @voucherDate::date, @postingDate::date, @partnerId, @partnerName,
                     @partnerAddress, @contactPerson, @description, @currency, @rate, @headerAccount, @headerAccount,
                     @invoiceSeries, @invoiceNo, @invoiceDate::date, @dueDate::date, @orderId, @salespersonId, @contractId, @productionOrderId, @priceOnly, @attachmentsCount, @costMethod,
-                    @isImport, @customsNo, @customsDate::date, @customsRate, @invoiceLater, 'draft', @userId)
+                    @isImport, @customsNo, @customsDate::date, @customsRate, @invoiceLater, @delivery, 'draft', @userId)
                 returning id
                 """, header, tx);
         }
@@ -574,12 +594,12 @@ public sealed class TradeService(Db db)
                 insert into trade_lines(voucher_id, line_no, item_id, warehouse_id, to_warehouse_id, description, quantity, unit_price,
                     amount, discount_rate, discount_amount, vat_rate, vat_amount, account, job_id, order_line_id, source_line_id, source_opening_id,
                     customs_value, import_rate, import_tax, excise_rate, excise_tax, env_tax, import_vat, export_rate, export_tax, lot_no, expiry_date, promotion_id, stat_code_id,
-                    uom, uom_factor, uom_qty, uom_price)
+                    uom, uom_factor, uom_qty, uom_price, delivery_line_id)
                 values (@voucherId, @LineNo, @ItemId, @WarehouseId, @ToWarehouseId, @Description, @Quantity, @UnitPrice,
                     @Amount, @DiscountRate, @DiscountAmount, @VatRate, @VatAmount, @Account, @JobId, @OrderLineId, @SourceLineId, @SourceOpeningId,
                     @customsValue, @importRate, @importTax, @exciseRate, @exciseTax, @envTax, @importVat, @exportRate, @exportTax, @lotNo, @expiryDate::date, @promotionId, @StatCodeId,
-                    @Uom, @UomFactor, @UomQuantity, @UomPrice)
-                """, new { voucherId, l.Uom, l.UomFactor, l.UomQuantity, l.UomPrice, lotNo = lot.LotNo, expiryDate = lot.Expiry, promotionId = promos[l.LineNo - 1], l.StatCodeId, l.LineNo, ItemId = l.Item.Id, l.WarehouseId, l.ToWarehouseId, l.Description, l.Quantity,
+                    @Uom, @UomFactor, @UomQuantity, @UomPrice, @DeliveryLineId)
+                """, new { voucherId, l.Uom, l.UomFactor, l.UomQuantity, l.UomPrice, l.DeliveryLineId, lotNo = lot.LotNo, expiryDate = lot.Expiry, promotionId = promos[l.LineNo - 1], l.StatCodeId, l.LineNo, ItemId = l.Item.Id, l.WarehouseId, l.ToWarehouseId, l.Description, l.Quantity,
                     l.UnitPrice, l.Amount, l.DiscountRate, l.DiscountAmount, l.VatRate, l.VatAmount, l.Account, l.JobId, l.OrderLineId,
                     l.SourceLineId, l.SourceOpeningId, customsValue = im?.CustomsValue, importRate = im?.ImportRate, importTax = im?.ImportTax ?? 0,
                     exciseRate = im?.ExciseRate ?? st?.ExciseRate ?? mx?.Rate, exciseTax = im?.ExciseTax ?? st?.Excise ?? mx?.Excise ?? 0, envTax = im?.EnvTax ?? 0,
@@ -631,7 +651,8 @@ public sealed class TradeService(Db db)
                    order_line_id as "OrderLineId", source_line_id as "SourceLineId", source_opening_id as "SourceOpeningId",
                    customs_value as "CustomsValue", import_rate as "ImportRate", import_tax as "ImportTax", excise_rate as "ExciseRate",
                    excise_tax as "ExciseTax", env_tax as "EnvTax", import_vat as "ImportVat", export_rate as "ExportRate", export_tax as "ExportTax",
-                   stat_code_id as "StatCodeId", uom as "Uom", uom_factor as "UomFactor", uom_qty as "UomQty", uom_price as "UomPrice"
+                   stat_code_id as "StatCodeId", uom as "Uom", uom_factor as "UomFactor", uom_qty as "UomQty", uom_price as "UomPrice",
+                   delivery_line_id as "DeliveryLineId"
             from trade_lines where voucher_id = @voucherId order by line_no
             """, new { voucherId }, tx)).ToList();
         var items = cache is not null && rows.All(r => cache.Items.ContainsKey(r.ItemId))
@@ -643,8 +664,18 @@ public sealed class TradeService(Db db)
         var lines = rows.Select(r => TradeRules.ComputeLine(def, r.LineNo,
             new TradeLineInput(r.ItemId, r.WarehouseId, r.ToWarehouseId, r.Description, r.Quantity, r.UnitPrice,
                 r.DiscountRate, r.DiscountRate > 0 ? null : r.DiscountAmount, r.VatRate, r.Account, r.JobId, r.OrderLineId,
-                r.SourceLineId, r.SourceOpeningId, StatCodeId: r.StatCodeId, Uom: r.Uom, UomQuantity: r.UomQty, UomPrice: r.UomPrice, UomFactor: r.UomFactor),
+                r.SourceLineId, r.SourceOpeningId, StatCodeId: r.StatCodeId, Uom: r.Uom, UomQuantity: r.UomQty, UomPrice: r.UomPrice, UomFactor: r.UomFactor,
+                DeliveryLineId: r.DeliveryLineId),
             items[r.ItemId], null, decimals, whAccounts)).ToList();
+        // Hoá đơn lập từ phiếu giao hàng (141): giá vốn ghi Có TK của phiếu giao (157).
+        if (lines.Any(l => l.DeliveryLineId is not null))
+        {
+            var dlIds = lines.Select(l => l.DeliveryLineId).OfType<long>().Distinct().ToArray();
+            var accs = (await conn.QueryAsync<(long Id, string Acc)>("""
+                select t.id, coalesce(v.header_account, '157') from trade_lines t join vouchers v on v.id = t.voucher_id where t.id = any(@dlIds)
+                """, new { dlIds }, tx)).ToDictionary(x => x.Id, x => x.Acc);
+            lines = lines.Select(l => l.DeliveryLineId is long d && accs.TryGetValue(d, out var a) ? l with { WarehouseAccount = a } : l).ToList();
+        }
         TradeRules.Convert(lines, h.Currency == "VND" ? 1 : h.ExchangeRate);
         if (h.IsImport)
             lines = lines.Zip(rows).Select(p =>
@@ -719,9 +750,29 @@ public sealed class TradeService(Db db)
         var running = new Dictionary<(int, int), (decimal Qty, decimal Value)>();
         var fifoUsed = new Dictionary<(int, int), decimal>();  // đã xuất trong chính chứng từ (nhập trước xuất trước)
         var lotUsed = new Dictionary<string, decimal>();       // đã xuất trong chính chứng từ theo lô (đích danh)
+        var deliveredHere = new Dictionary<long, (decimal Qty, decimal Cost)>();   // đã lập hoá đơn trong chính chứng từ theo dòng phiếu giao
         foreach (var l in lines)
         {
             if (!l.IsStock) continue;
+            // Hoá đơn lập từ phiếu giao hàng (141): giá vốn = phần giá trị còn lại của dòng phiếu giao theo số lượng (lần cuối nhận hết phần còn lại).
+            if (l.DeliveryLineId is long dlId)
+            {
+                var d = await conn.QuerySingleAsync<(decimal Qty, decimal Cost, decimal UsedQty, decimal UsedCost)>("""
+                    select t.quantity, t.cost_amount,
+                           coalesce((select sum(o.quantity) from trade_lines o join vouchers ov on ov.id = o.voucher_id
+                                     where o.delivery_line_id = t.id and o.voucher_id <> @voucherId and ov.status = 'posted'), 0),
+                           coalesce((select sum(o.cost_amount) from trade_lines o join vouchers ov on ov.id = o.voucher_id
+                                     where o.delivery_line_id = t.id and o.voucher_id <> @voucherId and ov.status = 'posted'), 0)
+                    from trade_lines t where t.id = @dlId
+                    """, new { dlId, voucherId }, tx);
+                var inVoucher = deliveredHere.GetValueOrDefault(dlId);
+                var leftQty = d.Qty - d.UsedQty - inVoucher.Qty;
+                var leftCost = d.Cost - d.UsedCost - inVoucher.Cost;
+                l.CostAmount = TradeRules.DeliveryCost(leftQty, leftCost, l.Quantity);
+                l.UnitCost = decimal.Round(l.CostAmount / l.Quantity, 4, MidpointRounding.AwayFromZero);
+                deliveredHere[dlId] = (inVoucher.Qty + l.Quantity, inVoucher.Cost + l.CostAmount);
+                continue;
+            }
             // Trả lại hàng mua: xuất kho theo giá nhập thực tế — lô đích danh, nhập trước xuất trước, dòng hoá đơn mua gốc;
             // không có gốc (hàng bình quân) thì theo tiền hàng trên chứng từ.
             if (def.Kind == TradeKind.PurchaseReturn)
@@ -883,7 +934,7 @@ public sealed class TradeService(Db db)
         {
             foreach (var (l, r) in lines.Zip(rows))
             {
-                if (!l.IsStock) continue;
+                if (!l.IsStock || l.DeliveryLineId is not null) continue;   // hoá đơn từ phiếu giao: hàng đã xuất ở phiếu giao
                 var outWh = def.Move is StockMove.Out or StockMove.Transfer ? l.WarehouseId : null;
                 var inWh = def.Move == StockMove.In ? l.WarehouseId : def.Move == StockMove.Transfer ? l.ToWarehouseId : null;
                 if (outWh is int ow) await InsertStock(conn, tx, companyId, h, r.Id, l, ow, 0, l.Quantity, 0, l.CostAmount);
@@ -995,7 +1046,8 @@ public sealed class TradeService(Db db)
         foreach (var l in lines)
         {
             var row = $"Dòng {l.LineNo}";
-            var lotNeeded = (consumeKind || def.Kind == TradeKind.Transfer) && l.Item.IsSpecific;
+            // Hoá đơn lập từ phiếu giao hàng (141): lô đã chọn ở phiếu giao.
+            var lotNeeded = (consumeKind || def.Kind == TradeKind.Transfer) && l.Item.IsSpecific && l.DeliveryLineId is null;
             if (l.SourceLineId is not null && l.SourceOpeningId is not null) throw new ErpException($"{row}: chỉ chọn một lô xuất.");
             if (lotNeeded && l.SourceLineId is null && l.SourceOpeningId is null)
                 throw new ErpException($"{row}: {l.Item.Code} tính giá đích danh — hãy chọn lô {(def.Kind == TradeKind.Transfer ? "chuyển" : "xuất")} (dòng nhập hoặc tồn đầu kỳ).");
@@ -1479,6 +1531,36 @@ public sealed class TradeService(Db db)
     private sealed record NegativeStock(DateTime Date, decimal Balance, string Item, string Wh);
 
     /// <summary>
+    /// Hoá đơn bán lập từ phiếu giao hàng (141): dòng phiếu giao phải thuộc phiếu giao đã ghi sổ của cùng khách hàng, cùng mặt hàng, chưa lập hoá đơn hết;
+    /// dòng hoá đơn lấy kho của dòng phiếu giao (không xuất kho lại).
+    /// </summary>
+    private static async Task<List<TradeLine>> DeliveryLinesAsync(IDbConnection conn, IDbTransaction tx, int companyId, long? voucherId, int? partnerId,
+        List<TradeLine> lines)
+    {
+        var ids = lines.Select(l => l.DeliveryLineId).OfType<long>().Distinct().ToArray();
+        var dls = (await conn.QueryAsync<(long Id, int ItemId, int? WarehouseId, decimal Qty, decimal Used, string No, string Status, bool IsDelivery, int? PartnerId)>("""
+            select t.id, t.item_id, t.warehouse_id, t.quantity,
+                   coalesce((select sum(o.quantity) from trade_lines o where o.delivery_line_id = t.id and o.voucher_id <> coalesce(@voucherId, 0)), 0),
+                   v.voucher_no, v.status, v.is_delivery, v.partner_id
+            from trade_lines t join vouchers v on v.id = t.voucher_id where t.id = any(@ids) and v.company_id = @companyId
+            """, new { ids, companyId, voucherId }, tx)).ToDictionary(x => x.Id);
+        foreach (var g in lines.Where(l => l.DeliveryLineId is not null).GroupBy(l => l.DeliveryLineId!.Value))
+        {
+            var row = $"Dòng {g.First().LineNo}";
+            if (!dls.TryGetValue(g.Key, out var d) || !d.IsDelivery) throw new ErpException($"{row}: không tìm thấy dòng phiếu giao hàng.");
+            if (d.Status != "posted") throw new ErpException($"{row}: phiếu giao hàng {d.No} chưa ghi sổ.");
+            if (d.PartnerId != partnerId) throw new ErpException($"{row}: phiếu giao hàng {d.No} giao cho khách hàng khác.");
+            if (g.Any(l => l.Item.Id != d.ItemId)) throw new ErpException($"{row}: mặt hàng khác mặt hàng trên phiếu giao hàng {d.No}.");
+            if (g.Any(l => l.SourceLineId is not null || l.SourceOpeningId is not null))
+                throw new ErpException($"{row}: dòng lập từ phiếu giao hàng không chọn lô (lô đã chọn ở phiếu giao).");
+            var qty = g.Sum(l => l.Quantity);
+            if (qty > d.Qty - d.Used)
+                throw new ErpException($"{row}: phiếu giao hàng {d.No} còn {d.Qty - d.Used:0.###} chưa lập hoá đơn — không lập quá số đã giao.");
+        }
+        return lines.Select(l => l.DeliveryLineId is long id ? l with { WarehouseId = dls[id].WarehouseId } : l).ToList();
+    }
+
+    /// <summary>
     /// Đơn vị quy đổi của dòng nhập (140): hệ số lấy theo danh mục đơn vị của mặt hàng (không tin hệ số gửi lên); đơn vị cơ bản → bỏ quy đổi;
     /// đơn vị lạ → lỗi. Dòng không chọn đơn vị giữ nguyên. Số lượng / đơn giá của dòng có đơn vị quy đổi là theo đơn vị đó.
     /// </summary>
@@ -1508,7 +1590,7 @@ public sealed class TradeService(Db db)
         decimal Quantity, decimal UnitPrice, decimal DiscountRate, decimal DiscountAmount, decimal? VatRate, string? Account,
         int? JobId, long? OrderLineId, long? SourceLineId, int? SourceOpeningId, decimal? CustomsValue, decimal? ImportRate, decimal ImportTax,
         decimal? ExciseRate, decimal ExciseTax, decimal EnvTax, decimal ImportVat, decimal? ExportRate, decimal ExportTax, int? StatCodeId,
-        string? Uom, decimal? UomFactor, decimal? UomQty, decimal? UomPrice);
+        string? Uom, decimal? UomFactor, decimal? UomQty, decimal? UomPrice, long? DeliveryLineId);
 
     private sealed record TradeHeader(long Id, string VoucherType, string VoucherNo, DateTime PostingDate, int? PartnerId, string? HeaderAccount,
         string Currency, decimal ExchangeRate, string? CostMethod, bool IsImport, bool PriceOnly = false);
