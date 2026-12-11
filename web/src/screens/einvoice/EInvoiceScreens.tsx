@@ -34,6 +34,8 @@ type Row = {
   pending_replace_id: number | null; emailed_at: string | null;
   /** Hoá đơn gộp nhiều chứng từ: số các chứng từ của hoá đơn và tổng thanh toán của cả hoá đơn. */
   combined_nos: string | null; invoice_total: number | null;
+  /** Thông báo sai sót 04/SS gần nhất có hoá đơn này (trạng thái · tính chất). */
+  error_notice: string | null;
 };
 type LiveInvoice = { id: number; template_code: string; serial: string; invoice_no: number; issue_date: string; total_payment: number; kind: string; voucher_no: string };
 type Provider = { code: string; name: string; test_only: boolean };
@@ -158,6 +160,7 @@ export function EInvoiceScreen() {
     { key: 'invoice_no', title: 'Số HĐ', width: 76, align: 'right', value: (r) => (r.invoice_no && r.status !== 'cancelled' ? r.invoice_no : r.invoice_no ? `(${r.invoice_no})` : '') },
     { key: 'issue_date', title: 'Ngày lập HĐ', type: 'date', width: 92 },
     { key: 'lookup_code', title: 'Mã tra cứu', width: 120 },
+    { key: 'error_notice', title: 'Thông báo sai sót', width: 170 },
     { key: 'emailed_at', title: 'Đã gửi email', width: 120, value: (r) => (r.emailed_at ? fmtDateTime(r.emailed_at) : '') },
     { key: 'note', title: 'Ghi chú', width: 260, value: (r) => r.error ?? (r.status === 'cancelled' ? `Huỷ: ${r.cancel_reason ?? ''}` : r.voucher_status !== 'posted' ? 'Chứng từ chưa ghi sổ' : ''),
       cellClass: (r) => (r.error ? 'text-err' : undefined) },
@@ -187,6 +190,8 @@ export function EInvoiceScreen() {
     { label: 'Bỏ bản thay thế', icon: <Ban size={14} />, onClick: () => dropReplace(r), disabled: !canIssue || !r.pending_replace_id },
     { label: 'Lập hoá đơn điều chỉnh…', icon: <SlidersHorizontal size={14} />, onClick: () => setAdjusting(r), disabled: !canIssue || r.voucher_status !== 'posted' || r.status !== 'none' },
     { label: 'Gửi email người mua…', icon: <Mail size={14} />, onClick: () => email(r), disabled: !canIssue || !OWN.includes(r.status) },
+    { label: 'Lập thông báo sai sót (04/SS)…', icon: <AlertTriangle size={14} />, disabled: !canIssue || !r.id || !r.invoice_no || r.status === 'external',
+      onClick: () => r.id && drillTo('sales/einvoice-error-notices', { prefill: { einvoice_ids: [r.id] } }) },
   ];
 
   const prov = settings ? providers.find((p) => p.code === settings.provider) : undefined;

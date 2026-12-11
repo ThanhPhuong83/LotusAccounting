@@ -157,7 +157,10 @@ export function EInvoiceRegistrationScreen() {
         )}
       </div>
       {editing && <RegDialog id={editing.id} initial={editing.form} onClose={() => setEditing(null)} onSaved={(id) => { setEditing(null); void load(id); }} />}
-      {step && sel && <StepDialog reg={sel} step={step} onClose={() => setStep(null)} onDone={() => { setStep(null); void load(sel.id); }} />}
+      {step && sel && (
+        <StepDialog url={`/einvoice/registrations/${sel.id}`} step={step} what="tờ khai" acceptLabel="Số thông báo chấp nhận (01/TB-ĐKĐT)"
+          onClose={() => setStep(null)} onDone={() => { setStep(null); void load(sel.id); }} />
+      )}
     </div>
   );
 }
@@ -253,17 +256,20 @@ function RegDialog({ id, initial, onClose, onSaved }: { id: number | null; initi
   );
 }
 
-function StepDialog({ reg, step, onClose, onDone }: { reg: Reg; step: 'submit' | 'accept' | 'reject'; onClose: () => void; onDone: () => void }) {
+/** Ghi nhận đã gửi / kết quả của cơ quan thuế cho tờ khai, thông báo gửi cơ quan thuế (POST {url}/submit | accept | reject). */
+export function StepDialog({ url, step, what, acceptLabel, onClose, onDone }: {
+  url: string; step: 'submit' | 'accept' | 'reject'; what: string; acceptLabel: string; onClose: () => void; onDone: () => void;
+}) {
   const [date, setDate] = useState<string | null>(isoToday());
   const [ref, setRef] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const title = step === 'submit' ? 'Ghi nhận đã gửi tờ khai' : step === 'accept' ? 'Cơ quan thuế chấp nhận tờ khai' : 'Cơ quan thuế không chấp nhận tờ khai';
+  const title = step === 'submit' ? `Ghi nhận đã gửi ${what}` : step === 'accept' ? `Cơ quan thuế chấp nhận / tiếp nhận ${what}` : `Cơ quan thuế không chấp nhận ${what}`;
   async function submit() {
     setBusy(true);
     setErr('');
     try {
-      await post(`/einvoice/registrations/${reg.id}/${step}`, step === 'reject' ? { date, reason: ref } : { date, reference: ref || null });
+      await post(`${url}/${step}`, step === 'reject' ? { date, reason: ref } : { date, reference: ref || null });
       toast('Đã ghi nhận.');
       onDone();
     } catch (e) {
@@ -280,7 +286,7 @@ function StepDialog({ reg, step, onClose, onDone }: { reg: Reg; step: 'submit' |
       <div className="form-grid two">
         {step !== 'reject' && <label className="fld"><span>{step === 'submit' ? 'Ngày gửi' : 'Ngày chấp nhận'}</span><DateInput value={date} onChange={setDate} /></label>}
         <label className={'fld' + (step === 'reject' ? ' span2' : '')}>
-          <span>{step === 'submit' ? 'Mã giao dịch điện tử' : step === 'accept' ? 'Số thông báo chấp nhận (01/TB-ĐKĐT)' : 'Lý do không chấp nhận'}</span>
+          <span>{step === 'submit' ? 'Mã giao dịch điện tử' : step === 'accept' ? acceptLabel : 'Lý do không chấp nhận'}</span>
           <input className="inp" value={ref} onChange={(e) => setRef(e.target.value)} /></label>
       </div>
     </Dialog>

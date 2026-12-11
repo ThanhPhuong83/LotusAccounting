@@ -588,6 +588,10 @@ public static class EInvoiceEndpoints
                        case when r.id is not null then r.template_code || r.serial || ' số ' || lpad(r.invoice_no::text, 8, '0') end as related_label,
                        (select x.id from einvoices x where x.related_id = e.id and x.kind = 'replace' and x.status in ('draft','error') limit 1) as pending_replace_id,
                        e.total_payment as invoice_total,
+                       (select case n.status when 'draft' then 'Nháp' when 'sent' then 'Đã gửi' when 'accepted' then 'CQT đã tiếp nhận' else 'Không tiếp nhận' end
+                               || ' · ' || case l.nature when 'cancel' then 'huỷ' when 'adjust' then 'điều chỉnh' when 'replace' then 'thay thế' else 'giải trình' end
+                        from einvoice_error_notice_lines l join einvoice_error_notices n on n.id = l.notice_id
+                        where l.einvoice_id = e.id order by n.id desc limit 1) as error_notice,
                        case when exists(select 1 from einvoice_vouchers g where g.einvoice_id = e.id) then
                          (select string_agg(c.voucher_no, ', ' order by c.voucher_date, c.voucher_no) from vouchers c
                           where c.id = e.voucher_id or c.id in (select g.voucher_id from einvoice_vouchers g where g.einvoice_id = e.id)) end as combined_nos

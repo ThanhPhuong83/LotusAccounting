@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Thông báo hoá đơn điện tử có sai sót (04/SS-HĐĐT)
+- **Bán hàng › Thông báo hoá đơn có sai sót**: chọn hoá đơn đã phát hành, ghi tính chất (huỷ, điều chỉnh, thay thế, giải trình) và lý do; người bán tự phát hiện hoặc
+  theo thông báo rà soát của cơ quan thuế; báo mục còn thiếu; tải XML; ghi nhận đã gửi và kết quả tiếp nhận.
+- Màn Hoá đơn điện tử hiện thông báo sai sót của từng hoá đơn, lập thông báo ngay từ menu dòng.
+
 ## 2026-12-11 — Đăng ký sử dụng hoá đơn điện tử (01/ĐKTĐ-HĐĐT)
 - **Bán hàng › Đăng ký sử dụng hoá đơn điện tử**: lập tờ khai đăng ký mới / thay đổi thông tin (điền sẵn từ thông tin đơn vị, cơ quan thuế, ký hiệu đang dùng),
   hình thức hoá đơn, cách chuyển dữ liệu hoá đơn không mã, loại hoá đơn, chứng thư số; báo các mục còn thiếu; tải XML để ký và nộp.

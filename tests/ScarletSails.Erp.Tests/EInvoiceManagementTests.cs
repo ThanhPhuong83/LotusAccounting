@@ -77,4 +77,38 @@ public class EInvoiceManagementTests
         Assert.Contains(w, x => x.Contains("không mã"));
         Assert.Contains(w, x => x.Contains("hoá đơn bán hàng"));
     }
+
+    private static ErrorNoticeDoc Notice(int kind = 1, params ErrorNoticeLine[] lines) => new(kind, new DateTime(2026, 3, 15), "Hà Nội",
+        kind == 2 ? "123/TB" : null, kind == 2 ? new DateTime(2026, 3, 14) : null, "10113", "Chi cục Thuế", "Công ty A", "0101112224", lines);
+
+    private static ErrorNoticeLine NLine(string nature = "cancel", string reason = "Sai tên người mua", int no = 1, int day = 2)
+        => new("1", "C26TAA", no, new DateTime(2026, 3, day), null, nature, reason);
+
+    [Fact]
+    public void ErrorNotice_xml_and_valid()
+    {
+        var d = Notice(2, NLine(), NLine("explain", "Giải trình sai địa chỉ", 2));
+        Assert.Empty(ErrorNoticeRules.Validate(d));
+        var x = EInvoiceRules.ToText(ErrorNoticeRules.BuildXml(d));
+        Assert.Contains("<Loai>2</Loai>", x);
+        Assert.Contains("<So>123/TB</So>", x);
+        Assert.Contains("<NTBCCQT>2026-03-14</NTBCCQT>", x);
+        Assert.Contains("<TCTBao>1</TCTBao>", x);
+        Assert.Contains("<TCTBao>4</TCTBao>", x);
+        Assert.Contains("<SHDon>2</SHDon>", x);
+        Assert.DoesNotContain("<So>", EInvoiceRules.ToText(ErrorNoticeRules.BuildXml(Notice(1, NLine()))));
+    }
+
+    [Fact]
+    public void ErrorNotice_errors()
+    {
+        Assert.Contains(ErrorNoticeRules.Validate(Notice(1)), e => e.Contains("ít nhất một hoá đơn"));
+        var e = ErrorNoticeRules.Validate(Notice(2, NLine(reason: "ab"), NLine(day: 20), NLine("x")) with { TaxNoticeNo = null, TaxOfficeName = null });
+        Assert.Contains(e, x => x.Contains("số thông báo của cơ quan thuế"));
+        Assert.Contains(e, x => x.Contains("lý do"));
+        Assert.Contains(e, x => x.Contains("sau ngày thông báo"));
+        Assert.Contains(e, x => x.Contains("tính chất"));
+        Assert.Contains(e, x => x.Contains("trùng"));
+        Assert.Contains(e, x => x.Contains("cơ quan thuế quản lý"));
+    }
 }

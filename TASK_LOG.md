@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Hoá đơn điện tử: thông báo hoá đơn có sai sót 04/SS-HĐĐT (132)
+- 132: `einvoice_error_notices` (loại 1 tự phát hiện / 2 theo thông báo CQT — số, ngày; ngày lập, địa danh; nháp → đã gửi → tiếp nhận / không tiếp nhận) +
+  `einvoice_error_notice_lines` (hoá đơn đã cấp số, tính chất huỷ / điều chỉnh / thay thế / giải trình, lý do). `Domain/EInvoiceErrorNotice.cs`: `Validate`, `BuildXml`
+  (TBao / DLTBao / DSHDon / HDon — đối chiếu tài liệu kỹ thuật trước khi nộp thật).
+- `EInvoiceErrorNoticeEndpoints` `/einvoice/error-notices`: danh sách (lọc ngày), chi tiết kèm `errors`, `/candidates` (hoá đơn đã cấp số + thông báo đã có), CRUD
+  (nháp), `/xml`, `/submit` (kiểm tra đầy đủ), `/accept`, `/reject`, `/reopen`. Danh sách hoá đơn điện tử thêm `error_notice` (trạng thái · tính chất gần nhất).
+- Web: **Bán hàng › Hoá đơn điện tử › Thông báo hoá đơn có sai sót (04/SS-HĐĐT)** (danh sách, dòng hoá đơn, hộp lập: chọn hoá đơn theo ngày, tính chất, lý do);
+  màn Hoá đơn điện tử: cột "Thông báo sai sót", menu dòng "Lập thông báo sai sót (04/SS)…". `StepDialog` dùng chung với màn tờ khai 01/ĐKTĐ.
+- Kiểm thử: `dotnet test` 738/738; `npx tsc --noEmit`; t177 thêm bước 5 — đạt; `ui/erp-177-shot.js` thêm bước 4 — đạt, đã xem ảnh.
+
 ## 2026-12-11 — Claude — Hoá đơn điện tử: tờ khai đăng ký / thay đổi thông tin sử dụng 01/ĐKTĐ-HĐĐT (131)
 - 131: `einvoice_registrations` (đăng ký mới / thay đổi; hình thức có mã / không mã / máy tính tiền; hoá đơn không mã: gửi trực tiếp / qua nhà cung cấp, đầy đủ /
   bảng tổng hợp; loại hoá đơn `text[]`; liên hệ, địa danh, người ký; chứng thư số jsonb; nháp → đã gửi (ngày, mã giao dịch) → chấp nhận (số thông báo) /

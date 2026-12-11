@@ -1,4 +1,5 @@
-# Thử live: quản lý hoá đơn điện tử — danh mục mẫu số / ký hiệu (130), chọn ký hiệu khi lập / phát hành; tờ khai đăng ký sử dụng 01/ĐKTĐ-HĐĐT (131).
+# Thử live: quản lý hoá đơn điện tử — danh mục mẫu số / ký hiệu (130), chọn ký hiệu khi lập / phát hành; tờ khai đăng ký sử dụng 01/ĐKTĐ-HĐĐT (131);
+# thông báo hoá đơn có sai sót 04/SS-HĐĐT (132).
 # Chạy: python -I tests/live/t177.py run | ui | clean.
 import io, json, os, subprocess, sys, urllib.request, urllib.error, uuid
 import openpyxl
@@ -88,6 +89,10 @@ def ser(t, s, name=None, default=False, active=True, expect=200, sid=None):
     return call("PUT" if sid else "POST", f"/einvoice/series/{sid}" if sid else "/einvoice/series", body, expect)
 
 
+def rows():
+    return {x["voucher_id"]: x for x in call("GET", "/einvoices?from=2026-01-01&to=2026-12-31")}
+
+
 def series():
     return {x["code"]: x for x in call("GET", "/einvoice/series")}
 
@@ -111,6 +116,10 @@ if step in ("run", "ui"):
         ser("1", "K26TBB", "Khong ma - cua hang")
         df = call("GET", "/einvoice/registrations/defaults")
         call("POST", "/einvoice/registrations", dict(df, reg_date="2026-03-10", note=None))
+        e1 = call("POST", "/einvoices/prepare", {"voucher_id": h1})["id"]
+        call("POST", f"/einvoices/{e1}/issue", {"issue_date": "2026-03-02"})
+        call("POST", "/einvoice/error-notices", {"kind": 1, "notice_date": "2026-03-15", "place": None, "tax_notice_no": None, "tax_notice_date": None,
+                                                 "note": None, "lines": [{"einvoice_id": e1, "nature": "explain", "reason": "ab"}]})
         print("cid", cid)
         sys.exit(0)
     # 1) Danh mục ký hiệu: ký hiệu cấu hình là mặc định; thêm, kiểm tra, đổi mặc định.
@@ -209,11 +218,47 @@ if step in ("run", "ui"):
     call("POST", f"/einvoice/registrations/{r3}/reopen", expect=409)
     call("DELETE", f"/einvoice/registrations/{r3}")
     check(len(call("GET", "/einvoice/registrations")) == 1, "danh sách tờ khai")
+    # 5) Thông báo sai sót 04/SS-HĐĐT.
+    cands = {c["id"]: c for c in call("GET", "/einvoice/error-notices/candidates?from=2026-01-01&to=2026-12-31")}
+    check(sorted(cands) == sorted([e1, e2]), "hoá đơn đã cấp số để chọn")
+    nb = lambda lines, kind=1, date="2026-03-15", tno=None, tdate=None: {"kind": kind, "notice_date": date, "place": "Ha Noi", "tax_notice_no": tno,
+                                                                         "tax_notice_date": tdate, "note": None, "lines": lines}
+    e3 = call("POST", "/einvoices/prepare", {"voucher_id": h3})["id"]
+    call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e3, "nature": "cancel", "reason": "Lap nham"}]), expect=400)        # chưa cấp số
+    call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e1, "nature": "x", "reason": "Lap nham"}]), expect=400)
+    call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e1, "nature": "cancel", "reason": "a"}] * 2), expect=400)
+    n1 = call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e1, "nature": "cancel", "reason": "Sai ten nguoi mua"},
+                                                    {"einvoice_id": e2, "nature": "explain", "reason": "abc"}], kind=2, date="2026-03-03"))["id"]
+    errs = call("GET", f"/einvoice/error-notices/{n1}")["errors"]
+    check(any("lý do" in e for e in errs) and any("số thông báo của cơ quan thuế" in e for e in errs) and any("sau ngày thông báo" in e for e in errs),
+          f"nháp thiếu: {errs}")
+    call("POST", f"/einvoice/error-notices/{n1}/submit", {"date": None, "reference": None}, expect=400)
+    call("PUT", f"/einvoice/error-notices/{n1}", nb([{"einvoice_id": e1, "nature": "cancel", "reason": "Sai ten nguoi mua"},
+                                                    {"einvoice_id": e2, "nature": "explain", "reason": "Sai dia chi, da giai trinh"}], kind=2,
+                                                   tno="123/TB-CCT", tdate="2026-03-14"))
+    check(call("GET", f"/einvoice/error-notices/{n1}")["errors"] == [], "đủ thông tin")
+    x = call("GET", f"/einvoice/error-notices/{n1}/xml", raw=True).decode("utf-8")
+    check("<MSo>04/SS-HĐĐT</MSo>" in x and "<Loai>2</Loai>" in x and "<So>123/TB-CCT</So>" in x and "<KHHDon>K26TBB</KHHDon>" in x
+          and "<TCTBao>1</TCTBao>" in x and "<TCTBao>4</TCTBao>" in x and "<TCQT>Chi cuc Thue quan Ba Dinh</TCQT>" in x and x.count("<HDon>") == 2, "XML thông báo")
+    call("POST", f"/einvoice/error-notices/{n1}/submit", {"date": "2026-03-16", "reference": "GD-SS-1"})
+    call("PUT", f"/einvoice/error-notices/{n1}", nb([]), expect=409)
+    check(rows()[h1]["error_notice"] == "Đã gửi · huỷ", f"màn hoá đơn: cột thông báo sai sót ({rows()[h1]['error_notice']})")
+    call("POST", f"/einvoice/error-notices/{n1}/accept", {"date": "2026-03-17", "reference": "TB-SS-1"})
+    check(rows()[h2]["error_notice"] == "CQT đã tiếp nhận · giải trình", "tiếp nhận")
+    check(call("GET", "/einvoice/error-notices/candidates?from=2026-01-01&to=2026-12-31")[0]["notices"] == str(n1), "hoá đơn đã có thông báo")
+    n2 = call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e2, "nature": "adjust", "reason": "Sai don gia"}]))["id"]
+    call("POST", f"/einvoice/error-notices/{n2}/submit", {"date": None, "reference": None})
+    call("POST", f"/einvoice/error-notices/{n2}/reject", {"date": None, "reason": "Khong dung mau"})
+    call("POST", f"/einvoice/error-notices/{n2}/reopen")
+    call("POST", f"/einvoice/error-notices/{n2}/reopen")
+    call("DELETE", f"/einvoice/error-notices/{n2}")
+    call("DELETE", f"/einvoice/error-notices/{n1}", expect=409)
+    check(len(call("GET", "/einvoice/error-notices?from=2026-01-01&to=2026-12-31")) == 1, "danh sách thông báo")
     print("XONG")
 elif step == "clean":
     cid = st.get("cid")
     if cid:
-        print(sql(f"delete from einvoices where company_id = {cid}; delete from einvoice_settings where company_id = {cid}; "
+        print(sql(f"delete from einvoice_error_notices where company_id = {cid}; delete from einvoices where company_id = {cid}; delete from einvoice_settings where company_id = {cid}; "
                   f"delete from vouchers where company_id = {cid}; delete from items where company_id = {cid}; "
                   f"delete from partners where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from partners"))

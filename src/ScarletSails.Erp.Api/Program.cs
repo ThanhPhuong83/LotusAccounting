@@ -119,6 +119,7 @@ WipOpeningEndpoints.Map(api);
 OrderCostingEndpoints.Map(api);
 EInvoiceSeriesEndpoints.Map(api);
 EInvoiceRegistrationEndpoints.Map(api);
+EInvoiceErrorNoticeEndpoints.Map(api);
 ExportEndpoints.Map(api);
 EInvoiceEndpoints.Map(api);
 AssistantEndpoints.Map(api);
