@@ -153,6 +153,7 @@ export type TradeHeader = {
   salesperson_id?: number | null;
   contract_id?: number | null;
   production_order_id?: number | null;
+  price_only?: boolean;
   description: string | null;
   header_account: string | null;
   invoice_series: string | null;

@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Giảm giá hàng bán
+- Chứng từ **Hàng bán bị trả lại** có ô **Chỉ giảm giá (không trả hàng)** cho hoá đơn điều chỉnh giảm giá / chiết khấu sau khi bán: ghi Nợ 5213 và giảm thuế
+  GTGT đầu ra, không nhập lại kho, không đổi giá vốn, không cần chọn kho; bảng kê bán ra và tờ khai 01/GTGT tự giảm.
+
 ## 2026-12-11 — Hàng gửi bán đại lý
 - Danh mục **Kho** có thêm **TK kho riêng** và **đại lý nhận bán**: khai kho của đại lý với TK 157 thì chuyển hàng sang đại lý ghi Nợ 157 / Có 156, đại lý bán
   (hoá đơn bán từ kho đó) giá vốn ghi Có 157, nhận lại hàng ghi ngược lại; tồn kho đại lý theo dõi theo từng mặt hàng như các kho khác.

@@ -6,7 +6,8 @@ namespace ScarletSails.Erp.Api.Domain;
 public enum StockMove { None, In, Out, Transfer }
 
 /// <summary>Nhóm nghiệp vụ, quyết định cách sinh bút toán.</summary>
-public enum TradeKind { Sale, SaleReturn, Purchase, PurchaseReturn, StockIn, StockOut, Transfer, PurchaseCost }
+/// <remarks>SaleAllowance: giảm giá hàng bán (114) — chứng từ TL đánh dấu chỉ giảm giá: không nhập lại kho, không đảo giá vốn, Nợ 5213.</remarks>
+public enum TradeKind { Sale, SaleReturn, Purchase, PurchaseReturn, StockIn, StockOut, Transfer, PurchaseCost, SaleAllowance }
 
 /// <param name="HeaderDefault">TK công nợ/tiền ở đầu chứng từ (bán, mua) hoặc TK đối ứng mặc định (nhập/xuất khác).</param>
 /// <param name="HasPrice">Dòng có đơn giá người dùng nhập (không phải giá vốn tự tính).</param>
@@ -21,6 +22,7 @@ public static class TradeTypes
     public const string VatOutput = "33311";
     public const string VatInput = "1331";
     public const string SalesReturn = "5212";
+    public const string SalesAllowance = "5213";
     /// <summary>Thuế GTGT hàng nhập khẩu (phải nộp khi nhập khẩu, được khấu trừ qua 1331).</summary>
     public const string ImportVat = "33312";
     public const string Excise = "3332";
@@ -44,13 +46,17 @@ public static class TradeTypes
 
     public static bool IsTrade(string? code) => All.Any(t => t.Code == code);
 
+    /// <summary>Hàng bán bị trả lại đánh dấu chỉ giảm giá (114): giảm giá hàng bán — không theo kho, ghi Nợ 5213.</summary>
+    public static TradeTypeDef Effective(TradeTypeDef def, bool priceOnly)
+        => priceOnly && def.Code == "TL" ? def with { Name = "Giảm giá hàng bán", Kind = TradeKind.SaleAllowance, Move = StockMove.None } : def;
+
     public static TradeTypeDef Get(string? code)
         => All.FirstOrDefault(t => t.Code == code?.Trim().ToUpperInvariant())
            ?? throw new ErpException($"Loại chứng từ hàng hoá '{code}' không hợp lệ.");
 
     /// <summary>Chứng từ có công nợ với khách / nhà cung cấp (cả chi phí mua về sau — 081): lập được bằng ngoại tệ.</summary>
     public static bool AllowsForeignCurrency(TradeKind kind) =>
-        kind is TradeKind.Sale or TradeKind.SaleReturn or TradeKind.Purchase or TradeKind.PurchaseReturn or TradeKind.PurchaseCost;
+        kind is TradeKind.Sale or TradeKind.SaleReturn or TradeKind.SaleAllowance or TradeKind.Purchase or TradeKind.PurchaseReturn or TradeKind.PurchaseCost;
 
     /// <summary>Giá vốn của dòng do phần mềm tính (bình quân), không phải giá người dùng nhập.</summary>
     public static bool CostDriven(TradeKind kind) =>
@@ -212,7 +218,7 @@ public static class TradeRules
         if (decimal.Round(input.Quantity, 3) != input.Quantity) throw new ErpException($"{row}: số lượng tối đa 3 số lẻ.");
 
         int? wh = null, toWh = null;
-        if (item.IsStock)
+        if (item.IsStock && type.Kind != TradeKind.SaleAllowance)
         {
             wh = input.WarehouseId ?? defaultWarehouse ?? throw new ErpException($"{row}: chưa chọn kho.");
             if (type.Kind == TradeKind.Transfer)
@@ -256,7 +262,7 @@ public static class TradeRules
         var invAcc = whAcc ?? item.InventoryAcc;
         var account = type.Kind switch
         {
-            TradeKind.Sale or TradeKind.SaleReturn => Pick(input.Account) ?? item.RevenueAcc,
+            TradeKind.Sale or TradeKind.SaleReturn or TradeKind.SaleAllowance => Pick(input.Account) ?? item.RevenueAcc,
             TradeKind.Purchase => Pick(input.Account) ?? (item.IsStock ? invAcc : item.ExpenseAcc)
                 ?? throw new ErpException($"{row}: dịch vụ {item.Code} chưa khai báo TK chi phí, hãy nhập TK ở dòng."),
             TradeKind.PurchaseCost => Pick(input.Account) ?? invAcc,
@@ -376,6 +382,11 @@ public static class TradeRules
                     }
                     raw.Add(new(TradeTypes.VatOutput, header, l.VatVnd, "Giảm thuế GTGT đầu ra", l.JobId, l.VatAmount));
                     if (l.IsStock) raw.Add(new(l.InvAcc, l.Item.CogsAcc, l.CostAmount, "Nhập lại kho hàng bán trả lại", l.JobId));
+                    break;
+                case TradeKind.SaleAllowance:
+                    // Giảm giá hàng bán (hoá đơn điều chỉnh giảm): giảm doanh thu và thuế GTGT đầu ra, không ảnh hưởng kho / giá vốn.
+                    raw.Add(new(TradeTypes.SalesAllowance, header, l.NetVnd, "Giảm giá hàng bán", l.JobId, l.Net));
+                    raw.Add(new(TradeTypes.VatOutput, header, l.VatVnd, "Giảm thuế GTGT đầu ra", l.JobId, l.VatAmount));
                     break;
                 case TradeKind.Purchase:
                     raw.Add(new(l.Account, header, l.NetVnd, l.IsStock ? "Mua hàng nhập kho" : "Mua dịch vụ", l.JobId, l.Net));

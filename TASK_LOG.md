@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Giảm giá hàng bán (114)
+- 114: `vouchers.price_only` — chứng từ hàng bán bị trả lại (TL) đánh dấu **chỉ giảm giá** (hoá đơn điều chỉnh giảm, chiết khấu sau bán).
+- `TradeKind.SaleAllowance`, `TradeTypes.Effective(def, priceOnly)` (TL → "Giảm giá hàng bán", không theo kho); bút toán Nợ 5213 / Có 131, Nợ 33311 / Có 131;
+  không nhập lại kho, không đảo giá vốn, không cần kho / dòng hoá đơn gốc (bỏ khi lưu); chỉ TL đánh dấu được. Lưu và tính lại chứng từ đọc cờ từ đầu chứng từ.
+- Báo cáo theo số lượng không trừ số lượng của chứng từ giảm giá: sổ chi tiết bán hàng (`/trade-vouchers/lines` trả `quantity` 0, `price_only`), khấu trừ TTĐB
+  nguyên liệu theo định mức, trợ lý (mặt hàng bán chạy), báo cáo quản trị. Doanh thu / thuế (bảng kê bán ra, 01/GTGT, sổ cái) tự giảm như hàng trả lại.
+- Web: form Hàng bán bị trả lại có ô **Chỉ giảm giá (không trả hàng)** (cột kho thành "Không theo kho").
+- Kiểm thử: `dotnet test` 648/648 (`SalesAllowanceTests` mới); `npx tsc -b`; live `tests/live/t154.py` mới — đạt; `ui/erp-154-shot.js` — đạt; hồi quy t009, t024,
+  t125, t126, t092, t097, t114, t140, t147, t153, t025, t104, t090, t106, t143, t146, t032, t058, t072, t124, t030 — đạt.
+
 ## 2026-12-11 — Claude — Hàng gửi bán đại lý: kho có TK kho riêng (113)
 - 113: `warehouses.inventory_account` (TK kho riêng, vd 157 hàng gửi đi bán, 151 hàng đi đường), `warehouses.partner_id` (đại lý nhận bán).
 - `TradeLine.WarehouseAccount / ToWarehouseAccount`, `InvAcc / ToInvAcc` (= TK riêng của kho, không có thì TK kho của mặt hàng); `ComputeLine` nhận danh sách

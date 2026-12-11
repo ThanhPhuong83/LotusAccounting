@@ -262,7 +262,7 @@ public static class MgmtReportEndpoints
             if (calls.Any(c => c.IsTrade) && !_sales.ContainsKey((from, to)))
                 _sales[(from, to)] = (await conn.QueryAsync<Sale>("""
                     select v.voucher_type as "Type", l.item_id as "ItemId", v.partner_id as "PartnerId", l.job_id as "JobId",
-                           sum(l.quantity) as "Qty", sum(l.net_vnd) as "Net", sum(l.cost_amount) as "Cost"
+                           sum(case when v.price_only then 0 else l.quantity end) as "Qty", sum(l.net_vnd) as "Net", sum(l.cost_amount) as "Cost"
                     from trade_lines l join vouchers v on v.id = l.voucher_id
                     where v.company_id = @companyId and v.status = 'posted' and v.voucher_type in ('HD', 'TL') and v.posting_date between @from::date and @to::date
                     group by 1, 2, 3, 4

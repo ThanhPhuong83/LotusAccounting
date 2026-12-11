@@ -49,6 +49,8 @@ type Head = {
   salesperson_id: number | null;
   contract_id: number | null;
   production_order_id: number | null;
+  /** Hàng bán bị trả lại: chỉ giảm giá, không trả hàng (114). */
+  price_only: boolean;
   attachments_count: number | null;
   currency: string;
   exchange_rate: number | null;
@@ -105,7 +107,7 @@ export function TradeEditor(props: {
   const [head, setHead] = useState<Head>({
     voucher_no: '', voucher_date: isoToday(), posting_date: isoToday(), partner_id: null, partner_name: '', partner_address: '',
     contact_person: '', description: '', header_account: def.headerDefault ?? null, invoice_series: '', invoice_no: '',
-    invoice_date: def.hasVat ? isoToday() : null, due_date: null, order_id: null, order_no: null, salesperson_id: null, contract_id: null, production_order_id: null, attachments_count: 0,
+    invoice_date: def.hasVat ? isoToday() : null, due_date: null, order_id: null, order_no: null, salesperson_id: null, contract_id: null, production_order_id: null, price_only: false, attachments_count: 0,
     currency: 'VND', exchange_rate: 1, cost_method: 'value', is_import: false, customs_no: '', customs_date: null, customs_rate: null,
   });
   const [costs, setCosts] = useState<TradeCost[]>([]);
@@ -151,7 +153,7 @@ export function TradeEditor(props: {
         contact_person: h.contact_person ?? '', description: h.description ?? '', header_account: h.header_account,
         invoice_series: h.invoice_series ?? '', invoice_no: isCopy ? '' : h.invoice_no ?? '',
         invoice_date: isCopy ? (def.hasVat ? isoToday() : null) : h.invoice_date, due_date: isCopy ? null : h.due_date,
-        order_id: isCopy ? null : h.order_id, order_no: isCopy ? null : h.order_no ?? null, salesperson_id: h.salesperson_id ?? null, contract_id: h.contract_id ?? null, production_order_id: h.production_order_id ?? null, attachments_count: h.attachments_count,
+        order_id: isCopy ? null : h.order_id, order_no: isCopy ? null : h.order_no ?? null, salesperson_id: h.salesperson_id ?? null, contract_id: h.contract_id ?? null, production_order_id: h.production_order_id ?? null, price_only: !!h.price_only, attachments_count: h.attachments_count,
         currency: h.currency ?? 'VND', exchange_rate: Number(h.exchange_rate) || 1, cost_method: h.cost_method === 'quantity' ? 'quantity' : 'value',
         is_import: !!h.is_import, customs_no: isCopy ? '' : h.customs_no ?? '', customs_date: isCopy ? null : h.customs_date ?? null,
         // Tỷ giá tính thuế bằng tỷ giá chứng từ → để trống (đi theo tỷ giá chứng từ khi sửa).
@@ -278,6 +280,7 @@ export function TradeEditor(props: {
   const hasCosts = def.code === 'MH' || isCostVoucher;
   // Hàng nhập khẩu: thuế GTGT nộp hải quan (bảng thuế khâu nhập khẩu), hoá đơn người bán không có thuế.
   const isImport = def.code === 'MH' && head.is_import;
+  const priceOnly = def.code === 'TL' && head.price_only;
   const calc = lines.map((l) => {
     const c = calcLine(l, def, decimals);
     return isImport ? { ...c, vat: 0, total: c.net } : c;
@@ -486,6 +489,7 @@ export function TradeEditor(props: {
       salesperson_id: def.side === 'sale' ? head.salesperson_id : null,
       contract_id: contractKind ? head.contract_id : null,
       production_order_id: props.type === 'XK' || props.type === 'NK' ? head.production_order_id : null,
+      price_only: props.type === 'TL' && head.price_only,
       attachments_count: head.attachments_count ?? 0,
       currency: def.allowFx ? head.currency : 'VND',
       exchange_rate: rate,
@@ -691,6 +695,11 @@ export function TradeEditor(props: {
               </label>
             </div>
           )}
+          {def.code === 'TL' && (
+            <label className="fld fld-check" title="Hoá đơn điều chỉnh giảm giá / chiết khấu sau bán: không nhập lại kho, không đảo giá vốn; ghi Nợ 5213, giảm thuế GTGT đầu ra">
+              <input type="checkbox" checked={head.price_only} onChange={(e) => setHead({ ...head, price_only: e.target.checked })} /> Chỉ giảm giá (không trả hàng)
+            </label>
+          )}
           {def.code === 'MH' && (
             <label className="fld fld-check" title="Hàng nhập khẩu theo tờ khai hải quan: thuế nhập khẩu, TTĐB, bảo vệ môi trường vào giá kho; thuế GTGT hàng nhập khẩu Nợ 1331 / Có 33312">
               <input type="checkbox" checked={head.is_import} onChange={(e) => setHead({ ...head, is_import: e.target.checked })} /> Hàng nhập khẩu (tờ khai hải quan)
@@ -765,7 +774,8 @@ export function TradeEditor(props: {
                   <td>
                     {isService ? <span className="muted small">Dịch vụ</span> : (
                       <>
-                        <Combo value={wh ? String(wh) : null} options={whOpts} onChange={(v) => setLine(i, { warehouse_id: v ? Number(v) : null })} showValue dropdownWidth={300} disabled={isCostVoucher} />
+                        <Combo value={wh && !priceOnly ? String(wh) : null} options={whOpts} onChange={(v) => setLine(i, { warehouse_id: v ? Number(v) : null })} showValue dropdownWidth={300}
+                          disabled={isCostVoucher || priceOnly} placeholder={priceOnly ? 'Không theo kho' : undefined} />
                         {stock !== null && <div className={'acc-hint' + (short ? ' text-err' : '')}>Tồn: {fmtMoney(stock, Number.isInteger(stock) ? 0 : 3)}</div>}
                       </>
                     )}

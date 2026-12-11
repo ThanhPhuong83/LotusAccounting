@@ -37,7 +37,8 @@ public sealed record TradeInput(
     DateTime? CustomsDate = null,
     decimal? CustomsRate = null,
     int? ContractId = null,
-    int? ProductionOrderId = null);
+    int? ProductionOrderId = null,
+    bool PriceOnly = false);
 
 /// <summary>Chi phí mua (VND) phân bổ vào giá kho: của hoá đơn mua (TK riêng), hoặc chứng từ chi phí mua về sau (có thuế suất).</summary>
 /// <param name="InCurrency">Chi phí trên hoá đơn mua ngoại tệ nhập theo loại tiền của hoá đơn (quy đổi theo tỷ giá hoá đơn); false = VND.
@@ -309,6 +310,11 @@ public sealed class TradeService(Db db)
     private async Task<long> SaveCoreAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long? id, TradeInput input)
     {
         var def = TradeTypes.Get(input.VoucherType);
+        // Giảm giá hàng bán (114): hàng bán bị trả lại đánh dấu chỉ giảm giá — không kho, không dòng hoá đơn gốc.
+        if (input.PriceOnly && def.Code != "TL") throw new ErpException("Chỉ chứng từ hàng bán bị trả lại mới đánh dấu giảm giá (không trả hàng) được.");
+        def = TradeTypes.Effective(def, input.PriceOnly);
+        if (input.PriceOnly)
+            input = input with { Lines = (input.Lines ?? []).Select(l => l with { WarehouseId = null, ToWarehouseId = null, SourceLineId = null, SourceOpeningId = null }).ToList() };
         var voucherDate = input.VoucherDate.Date;
         var postingDate = (input.PostingDate ?? input.VoucherDate).Date;
         if (input.Lines is null || input.Lines.Count == 0) throw new ErpException("Chứng từ phải có ít nhất một dòng hàng.");
@@ -423,7 +429,7 @@ public sealed class TradeService(Db db)
                   "select name as \"Name\", address as \"Address\" from partners where id = @pid and company_id = @companyId", new { pid, companyId }, tx)
               ?? throw new ErpException("Đối tượng không thuộc đơn vị đang làm việc.")
             : null;
-        if (input.SalespersonId is int spId && (def.Kind is TradeKind.Sale or TradeKind.SaleReturn) && !await conn.ExecuteScalarAsync<bool>(
+        if (input.SalespersonId is int spId && (def.Kind is TradeKind.Sale or TradeKind.SaleReturn or TradeKind.SaleAllowance) && !await conn.ExecuteScalarAsync<bool>(
                 "select exists(select 1 from partners where id = @spId and company_id = @companyId and is_employee)", new { spId, companyId }, tx))
             throw new ErpException("Nhân viên bán hàng phải là đối tượng được đánh dấu nhân viên.");
         // Hợp đồng (109): hoá đơn theo đơn hàng thuộc hợp đồng thì thuộc hợp đồng đó.
@@ -479,7 +485,8 @@ public sealed class TradeService(Db db)
             invoiceDate = def.HasVat ? input.InvoiceDate?.Date : null,
             dueDate = input.DueDate?.Date,
             orderId = input.OrderId,
-            salespersonId = def.Kind is TradeKind.Sale or TradeKind.SaleReturn ? input.SalespersonId : null,
+            salespersonId = def.Kind is TradeKind.Sale or TradeKind.SaleReturn or TradeKind.SaleAllowance ? input.SalespersonId : null,
+            priceOnly = def.Kind == TradeKind.SaleAllowance,
             contractId,
             productionOrderId = input.ProductionOrderId,
             attachmentsCount = Math.Max(0, input.AttachmentsCount ?? 0),
@@ -497,14 +504,14 @@ public sealed class TradeService(Db db)
                     partner_id = @partnerId, partner_name = @partnerName, partner_address = @partnerAddress,
                     contact_person = @contactPerson, description = @description, header_account = @headerAccount,
                     contra_account = @headerAccount, invoice_series = @invoiceSeries, invoice_no = @invoiceNo,
-                    invoice_date = @invoiceDate::date, due_date = @dueDate::date, order_id = @orderId, salesperson_id = @salespersonId, contract_id = @contractId, production_order_id = @productionOrderId,
+                    invoice_date = @invoiceDate::date, due_date = @dueDate::date, order_id = @orderId, salesperson_id = @salespersonId, contract_id = @contractId, production_order_id = @productionOrderId, price_only = @priceOnly,
                     attachments_count = @attachmentsCount, currency = @currency, exchange_rate = @rate, cost_method = @costMethod,
                     is_import = @isImport, customs_no = @customsNo, customs_date = @customsDate::date, customs_rate = @customsRate,
                     updated_by = @userId, updated_at = now()
                 where id = @id
                 """, new { header.voucherNo, header.voucherDate, header.postingDate, header.partnerId, header.partnerName,
                     header.partnerAddress, header.contactPerson, header.description, header.headerAccount, header.invoiceSeries,
-                    header.invoiceNo, header.invoiceDate, header.dueDate, header.orderId, header.salespersonId, header.contractId, header.productionOrderId, header.attachmentsCount,
+                    header.invoiceNo, header.invoiceDate, header.dueDate, header.orderId, header.salespersonId, header.contractId, header.productionOrderId, header.priceOnly, header.attachmentsCount,
                     currency, rate, costMethod, header.isImport, header.customsNo, header.customsDate, header.customsRate, userId, id = updateId }, tx);
             // Kho thay đổi (bớt dòng, đổi kho) phải kiểm lại cả cặp hàng–kho cũ.
             var oldPairs = await StockPairs(conn, tx, updateId);
@@ -520,11 +527,11 @@ public sealed class TradeService(Db db)
             voucherId = await conn.ExecuteScalarAsync<long>("""
                 insert into vouchers(company_id, voucher_type, voucher_no, voucher_date, posting_date, partner_id, partner_name,
                     partner_address, contact_person, description, currency, exchange_rate, header_account, contra_account,
-                    invoice_series, invoice_no, invoice_date, due_date, order_id, salesperson_id, contract_id, production_order_id, attachments_count, cost_method,
+                    invoice_series, invoice_no, invoice_date, due_date, order_id, salesperson_id, contract_id, production_order_id, price_only, attachments_count, cost_method,
                     is_import, customs_no, customs_date, customs_rate, status, created_by)
                 values (@companyId, @voucherType, @voucherNo, @voucherDate::date, @postingDate::date, @partnerId, @partnerName,
                     @partnerAddress, @contactPerson, @description, @currency, @rate, @headerAccount, @headerAccount,
-                    @invoiceSeries, @invoiceNo, @invoiceDate::date, @dueDate::date, @orderId, @salespersonId, @contractId, @productionOrderId, @attachmentsCount, @costMethod,
+                    @invoiceSeries, @invoiceNo, @invoiceDate::date, @dueDate::date, @orderId, @salespersonId, @contractId, @productionOrderId, @priceOnly, @attachmentsCount, @costMethod,
                     @isImport, @customsNo, @customsDate::date, @customsRate, 'draft', @userId)
                 returning id
                 """, header, tx);
@@ -584,7 +591,7 @@ public sealed class TradeService(Db db)
         (int, int) K(int item, int? wh) => (item, perWh ? wh ?? 0 : 0);
         int? QWh(int? wh) => perWh ? wh : null;
         var h = await LoadHeader(conn, tx, companyId, voucherId, failFast: cache is null);
-        var def = TradeTypes.Get(h.VoucherType);
+        var def = TradeTypes.Effective(TradeTypes.Get(h.VoucherType), h.PriceOnly);
         var rows = (await conn.QueryAsync<StoredLine>("""
             select id as "Id", line_no as "LineNo", item_id as "ItemId", warehouse_id as "WarehouseId", to_warehouse_id as "ToWarehouseId",
                    description as "Description", quantity as "Quantity", unit_price as "UnitPrice", discount_rate as "DiscountRate",
@@ -1439,7 +1446,7 @@ public sealed class TradeService(Db db)
         decimal? ExciseRate, decimal ExciseTax, decimal EnvTax, decimal ImportVat, decimal? ExportRate, decimal ExportTax, int? StatCodeId);
 
     private sealed record TradeHeader(long Id, string VoucherType, string VoucherNo, DateTime PostingDate, int? PartnerId, string? HeaderAccount,
-        string Currency, decimal ExchangeRate, string? CostMethod, bool IsImport);
+        string Currency, decimal ExchangeRate, string? CostMethod, bool IsImport, bool PriceOnly = false);
 
     private static async Task<TradeHeader> LoadHeader(IDbConnection conn, IDbTransaction tx, int companyId, long id, bool failFast = true)
     {
@@ -1448,7 +1455,7 @@ public sealed class TradeService(Db db)
         var h = await conn.QuerySingleOrDefaultAsync<TradeHeader>("""
             select id as "Id", voucher_type as "VoucherType", voucher_no as "VoucherNo", posting_date::timestamp as "PostingDate",
                    partner_id as "PartnerId", header_account as "HeaderAccount", currency as "Currency", exchange_rate as "ExchangeRate",
-                   cost_method as "CostMethod", is_import as "IsImport"
+                   cost_method as "CostMethod", is_import as "IsImport", price_only as "PriceOnly"
             from vouchers where id = @id and company_id = @companyId for update
             """, new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
         if (!TradeTypes.IsTrade(h.VoucherType)) throw new ErpException("Đây không phải chứng từ mua, bán, kho.");

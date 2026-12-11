@@ -294,7 +294,7 @@ public static class TaxOtherEndpoints
             """, new { companyId, ids, to }, tx)).Select(r => new ExciseDeductionRules.Receipt(r.MaterialId, r.Date, r.Quantity, r.Excise)).ToList();
         var uses = (await conn.QueryAsync<(int MaterialId, int ProductId, DateTime Date, decimal Quantity, bool Taxed)>("""
             select b.material_id, l.item_id, v.posting_date::timestamp,
-                   round(l.quantity * (case when v.voucher_type = 'TL' then -1 else 1 end) * b.quantity * (1 + b.loss_rate / 100), 6),
+                   round(l.quantity * (case when v.price_only then 0 when v.voucher_type = 'TL' then -1 else 1 end) * b.quantity * (1 + b.loss_rate / 100), 6),
                    l.excise_tax <> 0
             from trade_lines l join vouchers v on v.id = l.voucher_id
             -- Định mức có hiệu lực tại ngày bán (085: định mức đang dùng từ valid_from + các định mức cũ).
