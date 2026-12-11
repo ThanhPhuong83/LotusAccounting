@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Hoá đơn điện tử gộp
+- **Bán hàng › Hoá đơn điện tử › Lập HĐ gộp**: xuất một hoá đơn cho nhiều hoá đơn bán hàng chưa xuất hoá đơn của cùng khách hàng (bán nhiều lần, xuất hoá đơn cuối
+  kỳ). Số hoá đơn ghi lên mọi chứng từ được gộp; huỷ, thay thế, gửi email như hoá đơn thường.
+
 ## 2026-12-11 — Công cụ dụng cụ theo số lượng
 - CCDC có **Số lượng**, **Đơn vị tính**. Điều chuyển hoặc ghi giảm một phần (VD 4 / 10 cái sang bộ phận khác) tự tách phần đó thành CCDC mới, giá trị và số đã phân bổ
   chia theo tỷ lệ số lượng, tiếp tục phân bổ đúng tổng; **Huỷ tách** để gộp lại.

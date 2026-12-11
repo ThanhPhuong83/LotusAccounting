@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Ban, Eye, FileCode2, FileText, Mail, RefreshCw, Replace, Save, Send, Settings, SlidersHorizontal } from 'lucide-react';
+import { AlertTriangle, Ban, Combine, Eye, FileCode2, FileText, Mail, RefreshCw, Replace, Save, Send, Settings, SlidersHorizontal } from 'lucide-react';
 import { DataGrid, type Column, type MenuItem } from '../../components/DataGrid';
 import { DateInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -32,6 +32,8 @@ type Row = {
   error: string | null; cancel_reason: string | null;
   voucher_type: 'HD' | 'TL'; partner_id: number | null; kind: string | null; related_id: number | null; related_label: string | null;
   pending_replace_id: number | null; emailed_at: string | null;
+  /** Hoá đơn gộp nhiều chứng từ: số các chứng từ của hoá đơn và tổng thanh toán của cả hoá đơn. */
+  combined_nos: string | null; invoice_total: number | null;
 };
 type LiveInvoice = { id: number; template_code: string; serial: string; invoice_no: number; issue_date: string; total_payment: number; kind: string; voucher_no: string };
 type Provider = { code: string; name: string; test_only: boolean };
@@ -73,6 +75,7 @@ export function EInvoiceScreen() {
   const [cancel, setCancel] = useState<Row | null>(null);
   const [issuing, setIssuing] = useState<{ row: Row; replace: boolean } | null>(null);
   const [adjusting, setAdjusting] = useState<Row | null>(null);
+  const [combining, setCombining] = useState(false);
   const { providers, settings } = useEInvoiceSetup();
   const canIssue = can('einvoice.issue');
 
@@ -147,6 +150,7 @@ export function EInvoiceScreen() {
     { key: 'total_payment', title: 'Tổng thanh toán', type: 'money', width: 130, total: true },
     { key: 'voucher_type', title: 'Loại CT', width: 64, align: 'center' },
     { key: 'status', title: 'Trạng thái HĐĐT', width: 122, value: (r) => EINV_STATUS[r.status]?.label ?? r.status, render: (r) => <StatusBadge s={r.status} /> },
+    { key: 'combined_nos', title: 'Hoá đơn gộp', width: 190, value: (r) => (r.combined_nos ? `${r.combined_nos} · ${fmtMoney(r.invoice_total ?? 0)}` : '') },
     { key: 'kind', title: 'Loại HĐ', width: 160, value: (r) => (r.kind ? KIND_LABEL[r.kind] + (r.related_label ? ` · ${r.related_label}` : '') : '') + (r.pending_replace_id ? ' · đang lập thay thế' : '') },
     { key: 'serial', title: 'Ký hiệu', width: 86, value: (r) => (r.serial ? `${r.template_code}${r.serial}` : '') },
     { key: 'invoice_no', title: 'Số HĐ', width: 76, align: 'right', value: (r) => (r.invoice_no && r.status !== 'cancelled' ? r.invoice_no : r.invoice_no ? `(${r.invoice_no})` : '') },
@@ -199,6 +203,8 @@ export function EInvoiceScreen() {
       )}
       <div className="toolbar">
         <button className="btn" disabled={!canIssue || !sel || !posted || live || busy} onClick={() => sel && prepare(sel)}><FileCode2 size={14} /> Lập XML</button>
+        <button className="btn" disabled={!canIssue || busy} onClick={() => setCombining(true)} title="Một hoá đơn cho nhiều chứng từ bán hàng cùng khách hàng">
+          <Combine size={14} /> Lập HĐ gộp</button>
         <button className="btn btn-primary" disabled={!canIssue || !sel || !posted || live || busy || (sel.voucher_type === 'TL' && sel.status === 'none')} onClick={() => sel && issue(sel)}><Send size={14} /> Phát hành</button>
         <button className="btn" disabled={!canIssue || !live || busy} onClick={() => sel && refresh(sel)}><RefreshCw size={14} /> Cập nhật trạng thái</button>
         <button className="btn" disabled={!sel?.id} onClick={() => sel?.id && setDetail(sel.id)}><Eye size={14} /> Chi tiết</button>
@@ -231,6 +237,8 @@ export function EInvoiceScreen() {
       {issuing && <IssueDialog row={issuing.row} replace={issuing.replace} serial={settings ? settings.template_code + settings.serial : ''}
         testOnly={!!(settings && providers.find((p) => p.code === settings.provider)?.test_only)}
         onClose={() => setIssuing(null)} onDone={() => { setIssuing(null); load(); }} />}
+      {combining && <CombineDialog rows={rows} start={sel} onClose={() => setCombining(false)}
+        onDone={(id, first) => { setCombining(false); load(); setIssuing({ row: { ...first, id, status: 'draft' }, replace: false }); }} />}
       {adjusting && <AdjustDialog row={adjusting} onClose={() => setAdjusting(null)} onDone={(id) => { setAdjusting(null); load(); setIssuing({ row: { ...adjusting, id, status: 'draft' }, replace: false }); }} />}
     </div>
   );
@@ -275,7 +283,9 @@ function IssueDialog({ row, replace, serial, testOnly, onClose, onDone }: {
         <button className="btn btn-primary" disabled={busy} onClick={submit}><Send size={14} /> Phát hành</button>
       </>}>
       <div className="einv-confirm">
-        <p>Chứng từ <b>{row.voucher_no}</b> — {row.customer}, tổng thanh toán <b>{fmtMoney(row.total_payment)}</b>.</p>
+        {row.combined_nos
+          ? <p>Hoá đơn gộp các chứng từ <b>{row.combined_nos}</b> — {row.customer}, tổng thanh toán <b>{fmtMoney(row.invoice_total ?? 0)}</b>.</p>
+          : <p>Chứng từ <b>{row.voucher_no}</b> — {row.customer}, tổng thanh toán <b>{fmtMoney(row.total_payment)}</b>.</p>}
         {replace && <p>Thay thế cho hoá đơn <b>{row.template_code}{row.serial} số {row.invoice_no}</b> — phát hành xong, hoá đơn này hết hiệu lực.</p>}
         {row.related_label && !replace && <p>Điều chỉnh cho hoá đơn <b>{row.related_label}</b>.</p>}
         <label className="fld">Ngày lập hoá đơn <DateInput value={date} onChange={setDate} /></label>
@@ -286,6 +296,87 @@ function IssueDialog({ row, replace, serial, testOnly, onClose, onDone }: {
         )}
         {testOnly && <p className="muted small">Đang dùng nhà cung cấp giả lập: số hoá đơn chỉ để thử, không gửi cơ quan thuế.</p>}
       </div>
+    </Dialog>
+  );
+}
+
+/**
+ * Lập một hoá đơn cho nhiều chứng từ bán hàng (HD) đã ghi sổ, chưa có hoá đơn, cùng khách hàng — chọn khách, tích các chứng từ trong kỳ đang xem.
+ * Lập xong mở hộp phát hành; huỷ / thay thế / lập lại từ bất kỳ dòng chứng từ nào của hoá đơn.
+ */
+function CombineDialog({ rows, start, onClose, onDone }: { rows: Row[]; start: Row | null; onClose: () => void; onDone: (id: number, first: Row) => void }) {
+  const free = useMemo(() => rows.filter((r) => r.voucher_type === 'HD' && r.voucher_status === 'posted' && (r.status === 'none' || r.status === 'cancelled') && r.partner_id),
+    [rows]);
+  const customers = useMemo(() => {
+    const m = new Map<number, { id: number; name: string; count: number }>();
+    for (const r of free) {
+      const c = m.get(r.partner_id!) ?? { id: r.partner_id!, name: r.customer ?? '', count: 0 };
+      c.count++;
+      m.set(r.partner_id!, c);
+    }
+    return [...m.values()].filter((c) => c.count > 1).sort((a, b) => a.name.localeCompare(b.name));
+  }, [free]);
+  const [partner, setPartner] = useState<number | null>(() =>
+    start?.partner_id && customers.some((c) => c.id === start.partner_id) ? start.partner_id : customers[0]?.id ?? null);
+  const list = free.filter((r) => r.partner_id === partner);
+  const [picked, setPicked] = useState<Set<number>>(() => new Set(list.map((r) => r.voucher_id)));
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const choose = (id: number | null) => {
+    setPartner(id);
+    setPicked(new Set(free.filter((r) => r.partner_id === id).map((r) => r.voucher_id)));
+  };
+  const toggle = (id: number) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const chosen = list.filter((r) => picked.has(r.voucher_id));
+  const total = chosen.reduce((a, r) => a + Number(r.total_payment), 0);
+  async function submit() {
+    if (chosen.length < 2) return setErr('Chọn ít nhất hai chứng từ.');
+    setErr('');
+    setBusy(true);
+    try {
+      const { id } = await post<{ id: number }>('/einvoices/prepare-combined', { voucher_ids: chosen.map((r) => r.voucher_id) });
+      toast(`Đã lập XML hoá đơn gộp ${chosen.length} chứng từ.`);
+      const first = [...chosen].sort((a, b) => a.voucher_date.localeCompare(b.voucher_date) || a.voucher_no.localeCompare(b.voucher_no))[0];
+      onDone(id, { ...first, combined_nos: chosen.map((r) => r.voucher_no).join(', '), invoice_total: total });
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title="Lập một hoá đơn cho nhiều chứng từ bán hàng" onClose={onClose} width={720}
+      footer={<>
+        {err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{chosen.length} chứng từ · tổng thanh toán {fmtMoney(total)}</span>}
+        <button className="btn" onClick={onClose}>Đóng</button>
+        <button className="btn btn-primary" disabled={busy || chosen.length < 2} onClick={submit}><Combine size={14} /> Lập XML gộp</button>
+      </>}>
+      <p className="muted small">Hoá đơn bán hàng đã ghi sổ, chưa xuất hoá đơn, cùng khách hàng, cùng loại tiền trong kỳ đang xem. Các dòng hàng nối tiếp theo thứ tự chứng từ;
+        phát hành xong số hoá đơn ghi lên mọi chứng từ được gộp.</p>
+      {customers.length === 0 ? <p className="muted">Không có khách hàng nào có từ hai hoá đơn bán hàng chưa xuất hoá đơn trong kỳ đang xem.</p> : (
+        <>
+          <label className="fld">Khách hàng
+            <select className="inp" value={partner ?? ''} onChange={(e) => choose(e.target.value ? Number(e.target.value) : null)}>
+              {customers.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.count} chứng từ)</option>)}
+            </select>
+          </label>
+          <div className="picker-table">
+            <table className="plain-table">
+              <thead><tr><th style={{ width: 30 }} /><th>Số chứng từ</th><th>Ngày</th><th className="r">Tổng thanh toán</th><th>Hoá đơn trước</th></tr></thead>
+              <tbody>
+                {list.map((r) => (
+                  <tr key={r.voucher_id} className={picked.has(r.voucher_id) ? 'row-picked' : undefined} onClick={() => toggle(r.voucher_id)}>
+                    <td className="c"><input type="checkbox" aria-label={`Chọn ${r.voucher_no}`} checked={picked.has(r.voucher_id)} onChange={() => toggle(r.voucher_id)}
+                      onClick={(e) => e.stopPropagation()} /></td>
+                    <td>{r.voucher_no}</td><td>{fmtDate(r.voucher_date)}</td><td className="r">{fmtMoney(r.total_payment)}</td>
+                    <td className="muted">{r.status === 'cancelled' ? `Đã huỷ số ${r.invoice_no ?? ''}` : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </Dialog>
   );
 }

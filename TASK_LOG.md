@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Hoá đơn điện tử gộp nhiều chứng từ bán (123)
+- 123: `einvoice_vouchers(einvoice_id, voucher_id)` — các chứng từ gộp thêm; `einvoices.voucher_id` vẫn là chứng từ chính (sớm nhất).
+- `EInvoiceService.PrepareCombinedAsync` + `POST /einvoices/prepare-combined {voucher_ids}`: ≥ 2 HD đã ghi sổ, cùng khách hàng, loại tiền, tỷ giá, chưa có hoá đơn (nháp /
+  đã phát hành / xuất ngoài). `LoadDoc(extra)`: dòng nối tiếp theo thứ tự chứng từ, đánh số lại, ghi chú "Theo chứng từ A, B". Phát hành / huỷ ghi / xoá số hoá đơn trên
+  mọi chứng từ; thay thế chép chứng từ gộp sang bản thay thế; `Current`, khoá sửa / xoá (`EnsureVoucherEditable`), tìm hoá đơn gốc khi điều chỉnh từ TL đều tính chứng
+  từ gộp; lập lại từ chứng từ gộp = lập lại cả hoá đơn; xoá chứng từ bỏ cả bản nháp gộp. Danh sách `/einvoices`: `combined_nos`, `invoice_total`.
+- Web Hoá đơn điện tử: nút **Lập HĐ gộp** (chọn khách có ≥ 2 HD chưa xuất trong kỳ, tích chứng từ, tổng) → mở hộp Phát hành; cột "Hoá đơn gộp"; hộp phát hành ghi các
+  chứng từ gộp và tổng cả hoá đơn.
+- Kiểm thử: `dotnet test` 685/685; `npx tsc -b`; t170 (mới; bước `ui`) — đạt; `ui/erp-170-shot.js` — đạt, đã xem ảnh; hồi quy t164, t010 run + einv + clean.
+
 ## 2026-12-11 — Claude — CCDC theo số lượng (122)
 - 122: `fixed_assets.quantity` (mặc định 1), `unit`, `split_from_id`, `split_date`; `asset_revaluations.split_asset_id` (bỏ unique (asset_id, month) — nhiều lần tách
   cùng tháng xếp theo id); `asset_count_lines.book_quantity`, `actual_quantity`.

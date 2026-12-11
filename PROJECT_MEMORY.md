@@ -196,6 +196,8 @@
 - **Đánh giá lại** (DL): áp dụng từ ngày 01 của tháng; yêu cầu KH đủ các tháng trước, chưa có dòng KH từ tháng đó.
   `AssetDepreciation` dùng lần đánh giá lại gần nhất ≤ tháng; luỹ kế trên sổ cộng `RevaluationAdjustment`. **Điều chuyển**:
   `AssignmentFor` — tháng trước lần điều chuyển dùng giá trị cũ. Chỉ huỷ lần gần nhất.
+- **Hoá đơn điện tử gộp (123)**: `einvoices.voucher_id` = chứng từ chính, chứng từ gộp thêm ở `einvoice_vouchers`. Truy vấn "hoá đơn của chứng từ" phải gồm
+  `voucher_id = v or id in (select einvoice_id from einvoice_vouchers where voucher_id = v)`; `EInvoiceService.Extras` lấy danh sách. Số hoá đơn ghi lên mọi chứng từ.
 - **CCDC theo số lượng (122)**: một phần số lượng không theo dõi chung một bản ghi mà **tách** bản ghi mới (`split_from_id`, `split_date`). Sau tháng bắt đầu, tách =
   hai dòng `asset_revaluations` (`split_asset_id` = CCDC tách) cùng tháng tách, cùng số kỳ còn lại; CCDC tách bắt đầu từ ngày 01 tháng tách, `accumulated_opening` =
   phần đã phân bổ. Tháng bắt đầu: chia thẳng `original_cost` / `accumulated_opening`, không dòng đánh giá lại. Dòng đánh giá lại cùng tháng xếp theo id (mọi truy vấn
