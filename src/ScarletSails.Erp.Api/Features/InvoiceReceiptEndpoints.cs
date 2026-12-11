@@ -119,6 +119,16 @@ public static class InvoiceReceiptEndpoints
                 .ToList();
             long? vid = vatLines.Count == 0 ? null : await vouchers.SaveInTxAsync(conn, tx, companyId, userId,
                 new VoucherInput("NH", null, date, null, i.PartnerId, null, null, null, desc, "VND", 1, null, null, 0, true, vatLines));
+            // Phần thuế ghi Có 331 là công nợ của hoá đơn mua gốc (tuổi nợ, đối trừ — 118): dòng thứ k của NH ứng với hoá đơn mua thứ k.
+            if (vid is long nh)
+            {
+                var order = items.Where(x => x.Vat > 0).OrderBy(x => rows[x.PurchaseId].VoucherNo).ThenBy(x => x.Rate).Select(x => x.PurchaseId).ToList();
+                for (var k = 0; k < order.Count; k++)
+                    await conn.ExecuteAsync("update voucher_lines set debt_voucher_id = @mh where voucher_id = @nh and line_no = @n",
+                        new { mh = order[k], nh, n = k + 1 }, tx);
+                var linked = await conn.ExecuteScalarAsync<int>("select count(*) from voucher_lines where voucher_id = @nh and debt_voucher_id is not null", new { nh }, tx);
+                if (linked != order.Count) throw new InvalidOperationException("Không ghép được dòng thuế với hoá đơn mua.");
+            }
             var rid = await conn.ExecuteScalarAsync<long>("""
                 insert into invoice_receipts(company_id, partner_id, receipt_date, invoice_series, invoice_no, invoice_date, description, net_amount, vat_amount,
                     voucher_id, created_by)

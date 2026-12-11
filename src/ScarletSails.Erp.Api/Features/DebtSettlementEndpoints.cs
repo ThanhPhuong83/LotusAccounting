@@ -351,7 +351,9 @@ public static class DebtSettlementEndpoints
             select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
                    nullif(v.invoice_no, '') as "InvoiceNo", v.due_date::timestamp as "DueDate", v.description as "Description",
                    sum(case when @credit then l.credit - l.debit else l.debit - l.credit end) as "Net"
-            from ledger_entries l join vouchers v on v.id = l.voucher_id
+            -- Thuế của lần nhận hoá đơn cộng vào hoá đơn mua gốc (118).
+            from ledger_entries l left join voucher_lines dl on dl.id = l.line_id
+            join vouchers v on v.id = coalesce(dl.debt_voucher_id, l.voucher_id)
             where l.company_id = @companyId and l.account = @account and l.partner_id = @partnerId
             group by 1, 2, 3, 4, 5, 6, 7
             """, new { companyId, account, partnerId, credit }, tx)).ToList();

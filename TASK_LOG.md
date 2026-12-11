@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Thuế lần nhận hoá đơn gộp vào công nợ hoá đơn mua gốc (118)
+- 118: `voucher_lines.debt_voucher_id` — dòng cộng công nợ vào chứng từ khác. Lần nhận hoá đơn gán dòng thuế NH (Có 331) với hoá đơn mua của dòng; ghép dữ liệu
+  cũ theo diễn giải; dòng đối trừ đang trỏ NH (lần nhận một hoá đơn mua) chuyển về hoá đơn mua.
+- Tuổi nợ (`DebtEndpoints.AgingAsync` — kéo theo sổ theo dõi thanh toán, đề xuất thanh toán, thư nhắc, việc cần làm) và màn đối trừ (`WorkspaceAsync`) gom theo
+  `coalesce(debt_voucher_id, voucher_id)`: hoá đơn mua gồm cả thuế nhận sau, không còn dòng NH riêng. Biên bản đối chiếu công nợ vẫn liệt kê NH theo ngày (đúng sổ).
+- Kiểm thử: `dotnet test` 673/673; t158 thêm kiểm tuổi nợ / đối trừ — đạt; hồi quy t024, t159, t020, t122, t147, t104, t146, t025, t160, t022 (kèm máy nhận thư).
+
 ## 2026-12-11 — Claude — Nhắc hàng về chưa có hoá đơn
 - Việc cần làm `invoice-pending`: hoá đơn mua chưa nhận hoá đơn quá 30 ngày (`InvoiceReceiptEndpoints.RemindDays`; mức cao khi quá 60 ngày), tiền hàng gồm chi phí
   của chính người bán (khớp thư và biểu đồ mua hàng).

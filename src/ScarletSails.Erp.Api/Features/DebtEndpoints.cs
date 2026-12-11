@@ -160,10 +160,12 @@ public static class DebtEndpoints
         var advanceDays = await AdvanceEndpoints.TermsOverrideAsync(conn, companyId, account);
         int? prepayDays = null;   // hạn giao hàng / hoá đơn của số trả trước — chỉ đọc khi có số dư ngược chiều
         var ledger = (await conn.QueryAsync<LedgerDoc>("""
-            select l.partner_id as "PartnerId", l.voucher_id as "VoucherId", l.voucher_type as "VoucherType", l.voucher_no as "VoucherNo",
-                   l.voucher_date::timestamp as "VoucherDate", nullif(v.invoice_no, '') as "InvoiceNo", v.due_date::timestamp as "DueDate",
+            select l.partner_id as "PartnerId", v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo",
+                   v.voucher_date::timestamp as "VoucherDate", nullif(v.invoice_no, '') as "InvoiceNo", v.due_date::timestamp as "DueDate",
                    sum(case when @credit then l.credit - l.debit else l.debit - l.credit end) as "Net"
-            from ledger_entries l join vouchers v on v.id = l.voucher_id
+            -- Dòng cộng công nợ vào chứng từ khác (thuế của lần nhận hoá đơn → hoá đơn mua gốc, 118).
+            from ledger_entries l left join voucher_lines dl on dl.id = l.line_id
+            join vouchers v on v.id = coalesce(dl.debt_voucher_id, l.voucher_id)
             where l.company_id = @companyId and l.account like @prefix and l.posting_date <= @asOf::date and l.partner_id is not null
               and (@partnerId::int is null or l.partner_id = @partnerId)
             group by 1, 2, 3, 4, 5, 6, 7

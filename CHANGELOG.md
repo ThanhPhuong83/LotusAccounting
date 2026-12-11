@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-11 — Công nợ hàng nhận hoá đơn sau
+- Tuổi nợ phải trả, đối trừ, đề xuất thanh toán: tiền thuế ghi khi nhận hoá đơn được cộng vào đúng hoá đơn mua gốc, không còn hiện thành một khoản phải trả riêng.
+
 ## 2026-12-11 — Nhắc hàng chưa có hoá đơn
 - Việc cần làm nhắc **hàng đã nhận quá 30 ngày chưa có hoá đơn**.
 - Màn Nhận hoá đơn có **Gửi thư đề nghị hoá đơn** cho nhà cung cấp (liệt kê các lần giao hàng chưa có hoá đơn) và mẫu thư sửa được như các thư nhắc khác.

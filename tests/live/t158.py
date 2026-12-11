@@ -167,6 +167,15 @@ if step == "run":
     check(call("GET", "/tax/vat-return?from=2026-04-01&to=2026-04-30")["values"]["25"] == 175_001, "01/GTGT tháng 4: thuế đầu vào 175.001")
     check(bal("331") == -(1_250_000 + 600_000 + 100_000 + 1 + 175_001), f"331 = tiền hàng + thuế ({bal('331')})")
     check(call("GET", "/invoice-receipts/pending") == [], "hết hoá đơn chờ")
+    # Tuổi nợ / đối trừ: thuế của lần nhận cộng vào hoá đơn mua gốc, không thành khoản phải trả riêng (118).
+    ag = call("GET", f"/reports/debt-aging?account=331&date=2026-12-31&partnerId={st['ncc']}&detail=true")
+    docs = {d["doc_no"]: d["amount"] for d in ag["docs"]}
+    mh1, mh2 = (sql(f"select voucher_no from vouchers where id = {x}") for x in (m1, m2))
+    check(not any(k.startswith("NH") for k in docs) and docs[mh1] == 1_250_000 + 115_001 and docs[mh2] == 600_000 + 60_000,
+          f"tuổi nợ 331: MH1 1.365.001, MH2 660.000, không có dòng NH ({docs})")
+    ws = call("GET", f"/debt-settlements/workspace?account=331&partnerId={st['ncc']}")
+    check(not any(i["doc_no"].startswith("NH") for i in ws["invoices"]) and any(i["doc_no"] == mh1 and i["amount"] == 1_365_001 for i in ws["invoices"]),
+          "đối trừ: hoá đơn MH1 gồm cả thuế nhận sau")
     L = call("GET", "/invoice-receipts?from=2026-01-01&to=2026-12-31")
     check(len(L) == 1 and L[0]["purchases"] and L[0]["vat_amount"] == 175_001 and L[0]["net_amount"] == 1_850_000, "danh sách đã nhận")
 
