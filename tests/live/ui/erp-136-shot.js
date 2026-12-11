@@ -1,4 +1,4 @@
-// Ảnh + kiểm tra đánh lại số chứng từ (sau `python tests/live/t136.py run`, trước clean): tháng 01/2026 phiếu thu — xem trước 6 phiếu, 3 đổi số,
+// Ảnh + kiểm tra đánh lại số chứng từ (sau `python tests/live/t136.py run` rồi `t136.py ui`, trước clean): tháng 01/2026 phiếu thu — xem trước 7 phiếu, 6 đổi số,
 // 1 số gõ tay giữ nguyên; bấm Đánh lại số → xác nhận → đã đổi; xem trước lại không còn gì đổi; mục có trong sơ đồ quy trình Tổng hợp.
 // Không lỗi trang / API. Tham số: <company_id> [tiền tố tên ảnh].
 const { chromium } = require('playwright');
@@ -22,19 +22,20 @@ const { chromium } = require('playwright');
   await p.reload(); await p.waitForTimeout(1200);
 
   await p.goto(E + '/#/gl/renumber'); await p.waitForTimeout(1500);
-  await p.fill('input[type=month]', '2026-01');
+  await p.locator('input[type=month]').first().fill('2026-01');
+  await p.locator('input[type=month]').nth(1).fill('2026-01');
   await p.locator('.toolbar select').selectOption('PT');
   await p.locator('button', { hasText: 'Xem trước' }).click(); await p.waitForTimeout(1200);
   const rows = await p.locator('.dg-table tbody tr').count();
   const info = await p.locator('.toolbar .muted.small').innerText();
-  say(rows === 6 && info.includes('3 sẽ đổi số') && info.includes('1 số gõ tay'), `xem trước: 6 phiếu, 3 đổi, 1 gõ tay (${rows}; ${info})`);
+  say(rows === 7 && info.includes('6 sẽ đổi số') && info.includes('1 số gõ tay'), `xem trước: 7 phiếu, 6 đổi, 1 gõ tay (${rows}; ${info})`);
   const tbl = await p.locator('.dg-table tbody').innerText();
   say(tbl.includes('PT-TAY-01') && tbl.includes('Số gõ tay — giữ nguyên'), 'số gõ tay hiện "giữ nguyên"');
   await p.screenshot({ path: `erp/${name}-preview.png` });
-  await p.locator('.toolbar button', { hasText: 'Đánh lại số 3 chứng từ' }).click(); await p.waitForTimeout(500);
+  await p.locator('.toolbar button', { hasText: 'Đánh lại số 6 chứng từ' }).click(); await p.waitForTimeout(500);
   await p.locator('.dlg button', { hasText: 'Đánh lại số' }).click(); await p.waitForTimeout(1500);
   const done = await p.locator('.toolbar .muted.small').innerText();
-  say(done.includes('3 đã đổi số'), `đã đánh lại: ${done}`);
+  say(done.includes('6 đã đổi số'), `đã đánh lại: ${done}`);
   await p.screenshot({ path: `erp/${name}-done.png` });
   await p.locator('button', { hasText: 'Xem trước' }).click(); await p.waitForTimeout(1200);
   const again = await p.locator('.toolbar .muted.small').innerText();

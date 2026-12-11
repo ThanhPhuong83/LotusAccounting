@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Đánh lại số nhiều tháng một lần
+- `POST /voucher-renumber` thêm `to_year` / `to_month` (tối đa 12 tháng): mỗi tháng đánh riêng từ 1, mọi tháng trong khoảng phải chưa khoá; số "đã có" chỉ tính
+  chứng từ ngoài khoảng (chứng từ tháng sau mang số tháng trước được đổi trong cùng lần → số đó dùng lại được ngay); bộ đếm từng tháng = số cuối.
+- Web: màn Đánh lại số chứng từ có Từ tháng / đến.
+- Kiểm thử: `npx tsc -b`; live t136 (thêm bước hai tháng, khoá tháng 2, khoảng sai; bước `ui` chuẩn bị ảnh) — đạt; ui/erp-136-shot.js — đạt.
+
 ## 2026-12-11 — Claude — Đánh lại số chứng từ
 - `VoucherRenumberEndpoints`: `POST /voucher-renumber` {year, month, types[], include_manual, apply} (quyền ghi sổ), `GET /voucher-renumber/types`.
   Chứng từ của tháng (theo ngày chứng từ), từng loại: xếp ngày chứng từ → số cũ → id, cấp lại tiền tố + yyMM + số thứ tự từ 1; bỏ qua số đã có ở chứng từ

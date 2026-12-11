@@ -410,6 +410,7 @@ const RENUM_STATE: Record<RenumRow['state'], string> = { changed: 'Đổi số',
 
 export function RenumberScreen() {
   const [month, setMonth] = useState(isoToday().slice(0, 7));
+  const [toMonth, setToMonth] = useState(isoToday().slice(0, 7));
   const [type, setType] = useState('');
   const [includeManual, setIncludeManual] = useState(false);
   const [types, setTypes] = useState<{ code: string; name: string }[]>([]);
@@ -419,7 +420,7 @@ export function RenumberScreen() {
     get<{ code: string; name: string }[]>('/voucher-renumber/types').then(setTypes).catch((e) => toast(errorText(e), 'error'));
   }, []);
   const body = (apply: boolean) => ({
-    year: Number(month.slice(0, 4)), month: Number(month.slice(5, 7)), types: type ? [type] : [], include_manual: includeManual, apply,
+    year: Number(month.slice(0, 4)), month: Number(month.slice(5, 7)), to_year: Number(toMonth.slice(0, 4)), to_month: Number(toMonth.slice(5, 7)), types: type ? [type] : [], include_manual: includeManual, apply,
   });
   async function preview() {
     setBusy(true);
@@ -432,9 +433,11 @@ export function RenumberScreen() {
       setBusy(false);
     }
   }
+  const ym = (m: string) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
+  const range = toMonth && toMonth !== month ? `tháng ${ym(month)} – ${ym(toMonth)}` : `tháng ${ym(month)}`;
   async function apply() {
     if (!data || data.changed === 0) return;
-    if (!(await confirmDialog(<>Đánh lại số <b>{data.changed}</b> chứng từ tháng {month.slice(5, 7)}/{month.slice(0, 4)}?<br />
+    if (!(await confirmDialog(<>Đánh lại số <b>{data.changed}</b> chứng từ {range}?<br />
       Số mới thay ở chứng từ, sổ cái, sổ kho; bản in / tệp đã gửi đi trước đây vẫn mang số cũ.</>, { okText: 'Đánh lại số' }))) return;
     setBusy(true);
     try {
@@ -461,7 +464,9 @@ export function RenumberScreen() {
   return (
     <div className="split">
       <div className="toolbar">
-        <label className="tb-field">Tháng <input className="inp" type="month" value={month} onChange={(e) => { setMonth(e.target.value); setData(null); }} /></label>
+        <label className="tb-field">Từ tháng <input className="inp" type="month" value={month}
+          onChange={(e) => { setMonth(e.target.value); if (!toMonth || toMonth < e.target.value) setToMonth(e.target.value); setData(null); }} /></label>
+        <label className="tb-field">đến <input className="inp" type="month" value={toMonth} min={month} onChange={(e) => { setToMonth(e.target.value); setData(null); }} /></label>
         <label className="tb-field">Loại chứng từ
           <select className="inp" value={type} onChange={(e) => { setType(e.target.value); setData(null); }}>
             <option value="">Tất cả loại</option>
@@ -469,7 +474,7 @@ export function RenumberScreen() {
           </select>
         </label>
         <label className="fld-check"><input type="checkbox" checked={includeManual} onChange={(e) => { setIncludeManual(e.target.checked); setData(null); }} /> Cả số gõ tay</label>
-        <button className="btn" onClick={preview} disabled={busy || !month}><Search size={14} /> Xem trước</button>
+        <button className="btn" onClick={preview} disabled={busy || !month || !toMonth}><Search size={14} /> Xem trước</button>
         <button className="btn btn-primary" onClick={apply} disabled={busy || !data || data.applied || data.changed === 0 || !can('voucher.post')}>
           <ArrowDown01 size={14} /> Đánh lại số{data && !data.applied ? ` ${data.changed} chứng từ` : ''}
         </button>
@@ -477,7 +482,7 @@ export function RenumberScreen() {
         <span className="muted small">
           {data
             ? `${data.total} chứng từ, ${data.changed} ${data.applied ? 'đã đổi số' : 'sẽ đổi số'}${data.skipped_manual ? `, ${data.skipped_manual} số gõ tay giữ nguyên` : ''}.`
-            : 'Xếp theo ngày chứng từ rồi số hiện tại, cấp lại số liền mạch từ 1 trong tháng (tiền tố loại + năm tháng + số thứ tự). Chỉ tháng chưa khoá sổ.'}
+            : 'Xếp theo ngày chứng từ rồi số hiện tại, cấp lại số liền mạch từ 1 trong từng tháng (tiền tố loại + năm tháng + số thứ tự), tối đa 12 tháng. Chỉ tháng chưa khoá sổ.'}
         </span>
       </div>
       <div className="split-fill">

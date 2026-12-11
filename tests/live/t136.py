@@ -92,8 +92,11 @@ def nk(date):
                                                        "quantity": 1, "unit_price": 100_000}]})["id"]
 
 
-def renum(year, month, types=None, manual=False, apply=False, expect=200):
-    return call("POST", "/voucher-renumber", {"year": year, "month": month, "types": types or [], "include_manual": manual, "apply": apply}, expect=expect)
+def renum(year, month, types=None, manual=False, apply=False, expect=200, to=None):
+    body = {"year": year, "month": month, "types": types or [], "include_manual": manual, "apply": apply}
+    if to:
+        body["to_year"], body["to_month"] = to
+    return call("POST", "/voucher-renumber", body, expect=expect)
 
 
 def nos(ids):
@@ -160,13 +163,24 @@ if step == "run":
     again = renum(2026, 1, ["PT", "NK", "PK"])
     check(again["changed"] == 0, "xem trước lần nữa: không còn gì đổi")
 
-    # 4) Tháng 2: phiếu mang số tháng 1 → PT26020001; số 0003 tháng 1 được giải phóng.
-    r = renum(2026, 2, ["PT"], apply=True)
-    check(nos([feb]) == ["PT26020001"], "phiếu tháng 2 đổi thành PT26020001")
-    check(renum(2026, 1, ["PT"])["changed"] == 3, "tháng 1 xem lại: 15→3, 20→4, 31→5 (lấp số trống)")
+    # 4) Tháng 1 – 2 một lần: phiếu tháng 2 mang số tháng 1 → PT26020001, số 0003 tháng 1 được dùng lại ngay (15→3, 20→4, 31→5).
+    call("PUT", "/periods/2026/2", {"locked": True})
+    renum(2026, 1, ["PT"], to=(2026, 2), apply=True, expect=400)
+    call("PUT", "/periods/2026/2", {"locked": False})
+    r = renum(2026, 1, ["PT"], to=(2026, 2), apply=True)
+    check(r["changed"] == 4 and nos([feb, p15, p20]) == ["PT26020001", "PT26010003", "PT26010004"], "hai tháng: tháng 2 → PT26020001, tháng 1 lấp số 0003")
+    check(sql(f"select voucher_type||period||':'||last_no from voucher_sequences where company_id = {cid} and voucher_type = 'PT' order by 1") == "PT2601:5\nPT2602:1",
+          "bộ đếm từng tháng = số cuối")
+    check(renum(2026, 1, to=(2026, 12))["changed"] == 0, "xem trước cả năm: không còn gì đổi")
+    renum(2026, 3, to=(2026, 2), expect=400)
+    renum(2026, 1, to=(2027, 1), expect=400)
     renum(2026, 13, expect=400)
     renum(2026, 1, ["XX"], expect=400)
     print("XONG")
+elif step == "ui":
+    # Chuẩn bị cho ui/erp-136-shot.js: thêm phiếu thu 02/01 (số PT26010006) → tháng 1 có 6 phiếu phải đổi số + 1 số gõ tay.
+    H["X-Company-Id"] = str(st["cid"])
+    check(nos([v("PT", "2026-01-02")]) == ["PT26010006"], "phiếu thu 02/01 → PT26010006")
 elif step == "clean":
     cid = st.get("cid")
     if cid:

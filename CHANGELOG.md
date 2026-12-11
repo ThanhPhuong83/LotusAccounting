@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-11 — Đánh lại số nhiều tháng
+- Đánh lại số chứng từ chọn được từ tháng – đến tháng (tối đa 12 tháng), mỗi tháng đánh lại từ số 1.
+
 ## 2026-12-11 — Đánh lại số chứng từ
 - **Tổng hợp › Đánh lại số chứng từ**: chọn tháng và loại chứng từ, xem trước số hiện tại → số mới (xếp theo ngày, liền mạch từ 1), bấm Đánh lại số.
   Số gõ tay giữ nguyên trừ khi chọn "Cả số gõ tay"; tháng đã khoá sổ không đánh lại được. Sổ cái, sổ kho, phê duyệt mang số mới.
