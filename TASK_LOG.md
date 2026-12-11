@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Lãi lỗ theo bộ phận / kênh / khu vực (báo cáo, không đổi CSDL)
+- Việc (6) trong thứ tự đề xuất — dùng mã thống kê (đã mang xuống mọi bút toán doanh thu / giá vốn / chi phí từ 102, 103) làm bộ phận / kênh / khu vực
+  (trung tâm lợi nhuận, trung tâm chi phí).
+- `Domain/SegmentProfitRules`: khoản mục như B02 (511, 521, 632, 515, 635, 641, 642, 711, 811) theo từng mã + cột chưa gắn mã + tổng; lợi nhuận trực tiếp; chi phí
+  chung = phần chưa gắn mã của nhóm TK chọn (mặc định 641, 642) phân bổ theo doanh thu thuần / lợi nhuận gộp / giá vốn / chia đều (làm tròn đồng, lệch vào mã
+  trọng số lớn nhất); cột chưa gắn mã trừ đúng phần đã phân bổ → tổng không đổi. `GET /reports/segment-profit?from&to&level=leaf|top&basis&common`
+  (top = gộp lên mã cấp 1 của cây; bỏ chứng từ kết chuyển KC).
+- Web: Tổng hợp › Báo cáo tài chính › **Lãi lỗ theo bộ phận, kênh, khu vực** (cột theo mã, chọn tiêu thức, chọn TK chi phí chung, gộp cấp 1, xuất Excel).
+- Kiểm thử: `dotnet test` 791/791 (`SegmentProfitTests`); `npx tsc --noEmit`; t186 (mới; bước `ui`) — đạt, tổng khớp lãi lỗ trên sổ, kết chuyển KC không đổi số;
+  `ui/erp-186-shot.js` — đạt, đã xem ảnh; hồi quy t135, t137, t185.
+
 ## 2026-12-11 — Claude — Doanh thu chưa thực hiện 3387 phân bổ nhiều kỳ (143)
 - Việc (4) trong thứ tự đề xuất. 143: `deferred_revenues` (mã, nội dung, khách hàng, chứng từ gốc ghi Có 3387, tháng bắt đầu, số tháng, số tiền, đã phân bổ trước khi
   dùng phần mềm, TK 3387 / TK doanh thu, vụ việc, đang theo dõi), `deferred_revenue_lines` (số phân bổ từng tháng, thuộc chứng từ — xoá chứng từ xoá theo).

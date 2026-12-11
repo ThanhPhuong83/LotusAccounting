@@ -38,6 +38,7 @@ import { RecurringVoucherScreen } from './gl/RecurringVoucherScreen';
 import { AssemblyScreen } from './inventory/AssemblyScreen';
 import { PurchaseXmlScreen } from './purchase/PurchaseXmlScreen';
 import { DeferredRevenueScreen } from './period/DeferredRevenueScreen';
+import { SegmentProfitScreen } from './reports/SegmentProfitScreen';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
@@ -164,6 +165,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'gl/register', title: 'Bảng kê chứng từ', module: 'gl', group: 'Lọc tìm số liệu', perm: 'report.view', keywords: 'loc tim so lieu', render: () => <RegisterScreen /> },
   { key: 'gl/expense-items', title: 'Khoản mục phí', module: 'gl', group: 'Danh mục', perm: 'cat.view', keywords: 'quan tri phi khoan muc chi phi ma phi', render: () => <CatalogScreen spec={expenseItemCatalog} /> },
   { key: 'gl/stat-codes', title: 'Mã thống kê', module: 'gl', group: 'Danh mục', perm: 'cat.view', keywords: 'ma thong ke kenh ban khu vuc tieu chi rieng danh muc', render: () => <CatalogScreen spec={statCodeCatalog} /> },
+  { key: 'gl/segment-profit', title: 'Lãi lỗ theo bộ phận, kênh, khu vực', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'lai lo bo phan kenh ban khu vuc chi nhanh trung tam loi nhuan trung tam chi phi ma thong ke phan bo chi phi chung quan tri', render: () => <SegmentProfitScreen /> },
   { key: 'gl/expense-report', title: 'Chi phí theo khoản mục phí', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'quan tri phi khoan muc chi phi theo thang', render: () => <ExpenseItemReportScreen /> },
   { key: 'gl/budgets', title: 'Kế hoạch, ngân sách', module: 'gl', group: 'Kế hoạch', perm: 'report.view', keywords: 'ke hoach ngan sach nam thang khoan muc phi tai khoan', render: () => <BudgetScreen /> },
   { key: 'gl/budget-compare', title: 'So sánh kế hoạch – thực hiện', module: 'gl', group: 'Kế hoạch', perm: 'report.view', keywords: 'ke hoach ngan sach thuc hien chenh lech khoan muc phi', render: () => <BudgetCompareScreen /> },

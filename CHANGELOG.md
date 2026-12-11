@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Lãi lỗ theo bộ phận, kênh, khu vực
+- **Tổng hợp › Lãi lỗ theo bộ phận, kênh, khu vực**: doanh thu, giá vốn, chi phí, lợi nhuận theo từng mã thống kê (bộ phận, kênh bán, khu vực, chi nhánh…)
+  hoặc gộp theo nhóm; chi phí chung chưa gắn mã (bán hàng, quản lý…) phân bổ theo doanh thu, lợi nhuận gộp, giá vốn hoặc chia đều. Cột tổng khớp báo cáo kết
+  quả kinh doanh.
+
 ## 2026-12-11 — Doanh thu chưa thực hiện phân bổ nhiều kỳ
 - **Tổng hợp › Doanh thu chưa thực hiện**: khai các khoản nhận trước nhiều kỳ (tiền thuê, dịch vụ trả trước, lãi nhận trước…) — số tiền, số tháng, tháng bắt
   đầu, TK doanh thu; lập nhanh từ chứng từ đã ghi Có 3387; xem lịch phân bổ từng tháng.
