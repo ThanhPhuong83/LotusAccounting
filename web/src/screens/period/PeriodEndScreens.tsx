@@ -645,7 +645,8 @@ export function CostingScreen() {
                             <td className="r"><MoneyInput value={p.quantity} decimals={3} onChange={(v) => setProd(i, j, { quantity: v })} disabled={off} /></td>
                             <td className="r">
                               {allocMethod === 'norm'
-                                ? <MoneyInput value={p.norm_cost} decimals={2} onChange={(v) => setProd(i, j, { norm_cost: v })} disabled={off} />
+                                ? <MoneyInput value={p.norm_cost} decimals={2} onChange={(v) => setProd(i, j, { norm_cost: v })} disabled={off}
+                                    placeholder={r?.norm_cost ? `${fmtMoney(r.norm_cost, 2)} (danh mục)` : 'Theo danh mục'} />
                                 : <MoneyInput value={p.coefficient} decimals={2} onChange={(v) => setProd(i, j, { coefficient: v })} disabled={off} />}
                             </td>
                             <td className="r">{r ? fmtMoney(r.amount) : ''}</td>

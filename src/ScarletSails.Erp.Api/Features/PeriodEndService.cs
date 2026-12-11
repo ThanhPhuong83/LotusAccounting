@@ -278,6 +278,16 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         var groups = mode == "simple"
             ? [new CostingPool(0, input.WipClosing, input.WipQuantity, input.Products ?? [])]
             : input.Pools ?? [];
+        // Giá thành định mức để trống → lấy theo danh mục giá thành định mức / kế hoạch còn hiệu lực cuối tháng (134).
+        var norms = StandardCosts.Effective(await conn.QueryAsync<StandardCost>("""
+            select item_id as "ItemId", effective_from::timestamp as "EffectiveFrom", material as "Material", labor as "Labor", machine as "Machine",
+                   overhead as "Overhead"
+            from standard_costs where company_id = @companyId
+            """, new { companyId }, tx), new DateTime(y, m, 1).AddMonths(1).AddDays(-1));
+        groups = groups.Select(g => g with
+        {
+            Products = (g.Products ?? []).Select(p => (p.NormCost ?? 0) > 0 || !norms.TryGetValue(p.ItemId, out var n) ? p : p with { NormCost = n.Total }).ToList(),
+        }).ToList();
         if (byJob)
         {
             if (groups.Count == 0) throw new ErpException(steps ? "Chưa khai các bước (vụ việc) để tính giá thành phân bước." : "Chưa chọn vụ việc để tính giá thành.");

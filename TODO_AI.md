@@ -11,8 +11,9 @@
 - [ ] ERP-PAYROLL-EMPLOYEES (11/12): ERP đã nhận chi tiết lương theo nhân viên (125, trường `employees` của `/integrations/payroll`). **Còn:** HRM gửi kèm
       `employees` khi đẩy bảng lương (việc của repo HRM — không sửa ở đây); kế toán trưởng đối chiếu số liệu màn Khấu trừ thuế TNCN với mẫu tờ khai khấu trừ /
       quyết toán đang dùng; chứng từ khấu trừ điện tử (ký số, gửi cơ quan thuế) cần dịch vụ chứng từ điện tử.
-- [ ] ERP-EINVOICE-MGMT (11/12, đối chiếu menu Quản lý hoá đơn — đang làm: (1) nhiều ký hiệu 130 ✔; (2) 01/ĐKTĐ-HĐĐT 131 ✔; (3) 04/SS-HĐĐT 132 ✔; (4) hoá đơn không hợp lệ +
-      lịch sử truyền nhận ✔; (5) mẫu email gửi hoá đơn 133 ✔; (6) giá thành định mức / kế hoạch). **Cần bên ngoài:** nối nhà cung cấp thật, chữ ký số (token / ký từ xa).
+- [ ] ERP-EINVOICE-MGMT (11/12, đối chiếu menu Quản lý hoá đơn — đã làm: nhiều ký hiệu 130, 01/ĐKTĐ-HĐĐT 131, 04/SS-HĐĐT 132, hoá đơn cần xử lý + lịch sử
+      truyền nhận, email gửi hoá đơn 133; kèm giá thành định mức / kế hoạch 134). **Còn (cần bên ngoài):** nối nhà cung cấp thật (gửi 01/ĐKTĐ, 04/SS, nhận kết quả
+      tự động thay ghi nhận tay), chữ ký số (token / ký từ xa); kế toán trưởng đối chiếu XML 01/ĐKTĐ, 04/SS với tài liệu kỹ thuật hiện hành trước khi nộp thật.
 - [ ] ERP-SALES-GAPS (11/12, đối chiếu menu Bán hàng của phần mềm tham khảo — đã làm: giảm giá hàng bán / thu nợ trên menu, biểu đồ bán hàng, lãi lỗ theo đơn
       đặt hàng, tính giá bán, nhập hoá đơn bán từ XML 120; sửa giá vốn dòng giảm giá trong báo cáo). **Để làm sau:**
       ~~(a) lập **một hoá đơn điện tử cho nhiều chứng từ bán** (bán chưa xuất hoá đơn → xuất gộp)~~ (xong 11/12, 123);

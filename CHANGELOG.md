@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Giá thành định mức / kế hoạch
+- **Giá thành › Giá thành định mức / kế hoạch**: khai giá thành một sản phẩm theo khoản mục (NVL, nhân công, máy thi công, sản xuất chung), áp dụng từ ngày, giữ lịch sử.
+- Tính giá thành theo tỷ lệ định mức tự lấy giá định mức đang áp dụng, không phải nhập lại mỗi tháng.
+- Báo cáo **So sánh giá thành thực tế với định mức** theo tháng, từng sản phẩm: chênh lệch, tỷ lệ vượt / tiết kiệm.
+
 ## 2026-12-11 — Thiết lập email gửi hoá đơn điện tử
 - **Cấu hình hoá đơn điện tử › Email gửi hoá đơn**: soạn mẫu thư gửi hoá đơn (tiêu đề, nội dung, chèn số / ký hiệu / mã tra cứu / tổng tiền…), gửi kèm bản sao (CC),
   tự gửi email hoá đơn cho người mua ngay khi phát hành.

@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Giá thành: định mức / kế hoạch theo sản phẩm (134)
+- 134: `standard_costs` (sản phẩm, áp dụng từ ngày, NVL / nhân công / máy thi công / sản xuất chung cho 1 SP, 2 số lẻ; duy nhất theo sản phẩm + ngày).
+  `Domain/StandardCosts.cs`: `Effective` (bản có ngày áp dụng lớn nhất ≤ ngày), `Variance` (thực tế − SL × định mức, %).
+- `StandardCostEndpoints`: CRUD `/standard-costs` (chỉ thành phẩm / hàng hoá; danh sách kèm `is_current`), `GET /reports/cost-variance?year&month` (từ kết quả
+  các tháng đã tính giá thành, định mức còn hiệu lực cuối tháng).
+- `PeriodEndService.PlanCosting`: sản phẩm để trống giá định mức → lấy theo danh mục còn hiệu lực cuối tháng (nhập tay vẫn ghi đè); chi tiết kết quả lưu giá đã dùng.
+- Web: **Giá thành › Danh mục › Giá thành định mức / kế hoạch**, **Báo cáo › So sánh giá thành thực tế với định mức**; màn Tính giá thành (chia theo định mức)
+  hiện giá lấy từ danh mục trong ô trống. Ô số danh mục nhận `decimals`.
+- Kiểm thử: `dotnet test` 742/742 (`StandardCostsTests`); `npx tsc --noEmit`; t178 (mới; bước `ui`) — đạt; `ui/erp-178-shot.js` — đạt, đã xem ảnh; hồi quy t175,
+  t176, t149, t150, t032, t011 costing + steps.
+
 ## 2026-12-11 — Claude — Hoá đơn điện tử: thiết lập email gửi hoá đơn (133)
 - 133: ràng buộc `mail_templates.kind` thêm `einvoice` và **sửa thiếu `invoice-request`** (thư đề nghị NCC gửi hoá đơn 117 — lưu mẫu trước đây lỗi ràng buộc);
   `einvoice_settings.email_cc`, `auto_email`.

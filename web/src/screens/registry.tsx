@@ -8,7 +8,7 @@ import { TodoScreen } from './TodoPanel';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog, riskyTaxpayerCatalog, wipOpeningCatalog, einvoiceSeriesCatalog } from './catalogs';
+import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog, riskyTaxpayerCatalog, wipOpeningCatalog, einvoiceSeriesCatalog, standardCostCatalog } from './catalogs';
 import { ExpenseItemReportScreen } from './reports/ExpenseItemReportScreen';
 import { PromotionSalesScreen } from './trade/PromotionSalesScreen';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
@@ -44,6 +44,7 @@ import { CostCardScreen, ProductionCostLedgerScreen } from './costing/CostBookSc
 import { FxLedgerScreen } from './reports/FxLedgerScreen';
 import { ProductionOrderScreen } from './costing/ProductionOrderScreen';
 import { OrderCostingScreen } from './costing/OrderCostingScreen';
+import { CostVarianceScreen } from './costing/CostVarianceScreen';
 import { ContractScreen } from './trade/ContractScreen';
 import { InvoiceReceiptScreen } from './trade/InvoiceReceiptScreen';
 import { PurchaseDashboard, SalesDashboard } from './trade/TradeDashboard';
@@ -330,6 +331,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'costing/cost-card', title: 'Thẻ tính giá thành sản phẩm, dịch vụ (S37-DN)', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 's37 the tinh gia thanh khoan muc 621 622 627 do dang', render: () => <CostCardScreen /> },
   { key: 'costing/cost-ledger', title: 'Sổ chi phí sản xuất, kinh doanh (S36-DN)', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 's36 so chi phi san xuat kinh doanh 154 621 622 627 641 642', render: () => <ProductionCostLedgerScreen /> },
   { key: 'costing/wip-openings', title: 'Chi phí dở dang đầu kỳ', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'do dang dau ky 154 doi tuong tap hop chi phi cong trinh don hang hop dong khoan muc 621 622 623 627 so du ban dau', render: () => <CatalogScreen key="wip" spec={wipOpeningCatalog} /> },
+  { key: 'costing/standard-costs', title: 'Giá thành định mức / kế hoạch', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'gia thanh dinh muc ke hoach ty le san pham khoan muc nvl nhan cong san xuat chung', render: () => <CatalogScreen key="stdcost" spec={standardCostCatalog} /> },
+  { key: 'costing/cost-variance', title: 'So sánh giá thành thực tế với định mức', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 'chenh lech gia thanh thuc te dinh muc ke hoach vuot', render: () => <CostVarianceScreen /> },
   { key: 'costing/boms', title: 'Định mức nguyên vật liệu', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'bom dinh muc vat tu thanh pham hao hut', render: () => <BomScreen /> },
   { key: 'costing/period-end', title: 'Thực hiện cuối kỳ', module: 'costing', group: 'Cuối kỳ', perm: 'voucher.view', render: () => <PeriodEndScreen /> },
 

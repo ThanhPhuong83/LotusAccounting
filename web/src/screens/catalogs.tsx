@@ -896,6 +896,44 @@ export const riskyTaxpayerCatalog: CatalogSpec = {
   ],
 };
 
+// ================================================================ Giá thành định mức / kế hoạch (134)
+
+export const standardCostCatalog: CatalogSpec = {
+  key: 'standard-costs',
+  title: 'Giá thành định mức / kế hoạch',
+  endpoint: '/standard-costs',
+  editPerm: 'cat.edit',
+  defaults: { effective_from: `${new Date().getFullYear()}-01-01`, material: 0, labor: 0, machine: 0, overhead: 0 },
+  dialogWidth: 680,
+  toolbar: () => <button className="btn" onClick={() => (window.location.hash = '#/costing/cost-variance')}>So sánh thực tế với định mức</button>,
+  columns: [
+    { key: 'item_code', title: 'Mã sản phẩm', width: 110 },
+    { key: 'item_name', title: 'Tên sản phẩm', width: 230 },
+    { key: 'unit', title: 'ĐVT', width: 60 },
+    { key: 'effective_from', title: 'Áp dụng từ', type: 'date', width: 96 },
+    { key: 'is_current', title: 'Đang áp dụng', type: 'bool', width: 96 },
+    { key: 'material', title: 'NVL trực tiếp', type: 'money', decimals: 2, width: 120 },
+    { key: 'labor', title: 'Nhân công', type: 'money', decimals: 2, width: 110 },
+    { key: 'machine', title: 'Máy thi công', type: 'money', decimals: 2, width: 110 },
+    { key: 'overhead', title: 'Sản xuất chung', type: 'money', decimals: 2, width: 120 },
+    { key: 'total', title: 'Giá thành định mức / SP', type: 'money', decimals: 2, width: 150 },
+    { key: 'note', title: 'Ghi chú', width: 200 },
+  ],
+  fields: [
+    {
+      key: 'item_id', label: 'Sản phẩm', type: 'select', required: true, span: 2,
+      options: async () => (await loadCatalog('items')).filter((i) => i.is_active && (i.item_type === 'finished' || i.item_type === 'goods'))
+        .map((i) => ({ value: String(i.id), code: i.code, label: i.name })),
+    },
+    { key: 'effective_from', label: 'Áp dụng từ ngày', type: 'date', required: true, help: 'Định mức mới từ ngày khác thì thêm dòng mới — giữ lịch sử.' },
+    { key: 'material', label: 'NVL trực tiếp / 1 SP', type: 'money', decimals: 2 },
+    { key: 'labor', label: 'Nhân công trực tiếp / 1 SP', type: 'money', decimals: 2 },
+    { key: 'machine', label: 'Máy thi công / 1 SP', type: 'money', decimals: 2 },
+    { key: 'overhead', label: 'Sản xuất chung / 1 SP', type: 'money', decimals: 2 },
+    { key: 'note', label: 'Ghi chú', span: 2 },
+  ],
+};
+
 // ================================================================ Mẫu số, ký hiệu hoá đơn điện tử (130)
 
 export const einvoiceSeriesCatalog: CatalogSpec = {

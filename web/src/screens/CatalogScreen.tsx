@@ -19,6 +19,8 @@ export type FieldDef = {
   lockOnEdit?: boolean;
   placeholder?: string;
   help?: string;
+  /** Ô số (money): số chữ số lẻ. */
+  decimals?: number;
 };
 
 export type Row = Record<string, unknown> & { id: number };
@@ -241,7 +243,7 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
               return (
                 <label key={f.key} className={cls}>
                   {label}
-                  <MoneyInput value={v as number | null} onChange={(x) => set(f.key, x)} />
+                  <MoneyInput value={v as number | null} decimals={f.decimals} onChange={(x) => set(f.key, x)} />
                 </label>
               );
             case 'date':
