@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Tính giá bán
+- `SalePricingEndpoints`: `POST /sale-pricing/preview` (giá gốc: bình quân tồn kho gồm tồn đầu kỳ / giá nhập lần mua gần nhất gồm chi phí mua / giá mua khai báo —
+  dịch vụ chỉ theo khai báo; cách tính `SalePricing.Price`: % lãi trên giá vốn, % lãi trên giá bán, cộng tiền; làm tròn lên bội số; lọc nhóm hàng, tìm; giá hiện tại
+  theo mặt hàng hoặc theo bảng giá), `POST /sale-pricing/apply` (ghi `items.sale_price` hoặc thêm / sửa dòng bảng giá bán min_qty 0, giữ chiết khấu dòng có sẵn).
+- Web **Bán hàng › Danh mục › Tính giá bán**: tham số trên một thanh, bảng xem trước (giá gốc, giá hiện tại, giá mới sửa được, chênh %, tỷ suất lãi), chọn sẵn mặt
+  hàng có giá đổi, Cập nhật giá (n).
+- Kiểm thử: `dotnet test` 683/683 (`SalePricingTests`); `npx tsc -b`; t163 (mới) — đạt; `ui/erp-163-shot.js` — đạt, đã xem ảnh; hồi quy t009, t126.
+
 ## 2026-12-11 — Claude — Bán hàng: menu, biểu đồ bán hàng, lãi lỗ theo đơn đặt hàng
 - Đối chiếu menu Bán hàng của phần mềm tham khảo (ảnh người dùng gửi): đã có gần hết; thêm **Giảm giá hàng bán** (`TradeScreen type="TL" allowance`), **Thu nợ khách
   hàng** (màn thu tiền theo hoá đơn) trên menu Bán hàng, sơ đồ quy trình bán hàng thêm bước trả lại / giảm giá.

@@ -160,6 +160,7 @@ ContractorTaxEndpoints.Map(api);
 InvoiceReceiptEndpoints.Map(api);
 TradeDashboardEndpoints.Map(api);
 InputInvoiceEndpoints.Map(api);
+SalePricingEndpoints.Map(api);
 ContractEndpoints.Map(api);
 CostBookEndpoints.Map(api);
 ProductionOrderEndpoints.Map(api);

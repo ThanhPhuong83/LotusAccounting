@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Tính giá bán
+- **Bán hàng › Tính giá bán**: tính giá bán hàng loạt từ giá vốn bình quân, giá mua gần nhất hoặc giá mua khai báo cộng tỷ lệ lãi (trên giá vốn / trên giá bán) hoặc
+  số tiền, làm tròn lên; xem trước chênh lệch và tỷ suất lãi, sửa từng giá, rồi cập nhật vào giá bán mặt hàng hoặc một bảng giá bán.
+
 ## 2026-12-11 — Bán hàng
 - **Biểu đồ bán hàng**: doanh thu thuần, lãi gộp và tỷ suất, phải thu, quá hạn; doanh thu 12 tháng; khách hàng và mặt hàng bán nhiều nhất (kèm tỷ suất lãi); phải thu
   theo tuổi nợ.

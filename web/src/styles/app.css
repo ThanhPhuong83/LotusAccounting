@@ -990,3 +990,4 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .apv-skip .apv-no { border-style: dashed; }
 .apv-types { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; }
 .apv-types label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.plain-table td.neg { color: var(--err); }

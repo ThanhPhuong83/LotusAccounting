@@ -44,6 +44,7 @@ import { ContractScreen } from './trade/ContractScreen';
 import { InvoiceReceiptScreen } from './trade/InvoiceReceiptScreen';
 import { PurchaseDashboard, SalesDashboard } from './trade/TradeDashboard';
 import { InputInvoiceScreen } from './trade/InputInvoiceScreen';
+import { SalePricingScreen } from './trade/SalePricingScreen';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
@@ -249,6 +250,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/promotions', title: 'Chương trình khuyến mại', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'khuyen mai chiet khau tang hang mua x tang y giam gia', render: () => <CatalogScreen spec={promotionCatalog} /> },
   { key: 'sales/promotion-sales', title: 'Doanh số theo chương trình khuyến mại', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'khuyen mai chiet khau hang tang', render: () => <PromotionSalesScreen /> },
   { key: 'sales/price-lists', title: 'Bảng giá bán', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'bang gia khach hang so luong chiet khau', render: () => <PriceListScreen side="sale" /> },
+  { key: 'sales/pricing', title: 'Tính giá bán', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'tinh gia ban ty le lai gia von markup bang gia cap nhat gia hang loat', render: () => <SalePricingScreen /> },
   { key: 'sales/customers', title: 'Khách hàng', module: 'sales', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={partnerCatalog('customer')} /> },
   { key: 'sales/items', title: 'Mặt hàng, giá bán', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'bang gia', render: () => <CatalogScreen spec={itemCatalog} /> },
 
