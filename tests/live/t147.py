@@ -238,6 +238,17 @@ if step == "run":
     call("DELETE", f"/contracts/{c3}")
     check(sql(f"select count(*) from contracts where company_id = {cid}") == "3", "xoá hợp đồng chưa gắn chứng từ")
     check(sql(f"select count(*) from audit_log where company_id = {cid} and entity = 'contracts'") == "7", "nhật ký: thêm 4, sửa 2, xoá 1")
+    # Đối trừ tự động ưu tiên cùng hợp đồng: KH02 có HĐ bán lẻ (hạn sớm hơn) và HĐ theo hợp đồng mới; phiếu thu gắn hợp đồng → hoá đơn cùng hợp đồng.
+    c5 = contract("sale", pid["KH02"], "Hop dong thu 5", 5_000_000)["id"]
+    ha = trade("HD", "2026-03-01", pid["KH02"], [(1, 1_000_000, None)])
+    hb = trade("HD", "2026-03-02", pid["KH02"], [(1, 1_000_000, None)], contract=c5)
+    pt5 = receipt(pid["KH02"], 1_100_000, c5)["id"]
+    auto = call("POST", "/debt-settlements/auto", {"account": "131", "partner_id": pid["KH02"], "apply": True})
+    mine = [(i["payment_voucher_id"], i["invoice_voucher_id"], i["amount"]) for i in auto["items"] if i["payment_voucher_id"] == pt5]
+    check(mine == [(pt5, hb, 1_100_000)], f"phiếu thu theo hợp đồng trả hoá đơn cùng hợp đồng ({mine})")
+    check(not [i for i in auto["items"] if i["invoice_voucher_id"] == ha and i["payment_voucher_id"] == pt5], "không trả hoá đơn ngoài hợp đồng dù hạn sớm hơn")
+    c = get_c(c5)["contract"]
+    check((c["invoiced"], c["outstanding"], c["paid"]) == (1_100_000, 0, 1_100_000), f"hợp đồng 5: đã thu đủ ({c['outstanding']})")
     print("XONG t147")
 
 elif step == "clean":

@@ -101,6 +101,32 @@ public static class DebtAging
     /// Gợi ý đối trừ tự động: tiền còn chưa đối trừ của từng chứng từ thanh toán (theo ngày) trả cho hoá đơn còn lại hạn sớm nhất trước.
     /// Trả về (chỉ số thanh toán, chỉ số hoá đơn, số tiền).
     /// </summary>
+    /// <summary>
+    /// Đối trừ tự động ưu tiên cùng hợp đồng: lượt 1 — chứng từ thanh toán gắn hợp đồng trả các hoá đơn cùng hợp đồng (theo thứ tự hạn); lượt 2 — phần còn lại
+    /// như <see cref="Suggest(IReadOnlyList{decimal}, IReadOnlyList{decimal})"/>. Nhóm null = không gắn hợp đồng.
+    /// </summary>
+    public static List<(int Payment, int Invoice, decimal Amount)> Suggest(IReadOnlyList<decimal> paymentsAvailable, IReadOnlyList<decimal> invoicesRemaining,
+        IReadOnlyList<int?> paymentGroups, IReadOnlyList<int?> invoiceGroups)
+    {
+        var pay = paymentsAvailable.ToArray();
+        var inv = invoicesRemaining.ToArray();
+        var result = new List<(int Payment, int Invoice, decimal Amount)>();
+        for (var i = 0; i < pay.Length; i++)
+        {
+            if (paymentGroups[i] is not int g) continue;
+            for (var j = 0; j < inv.Length && pay[i] > 0; j++)
+            {
+                if (invoiceGroups[j] != g || inv[j] <= 0) continue;
+                var a = Math.Min(pay[i], inv[j]);
+                result.Add((i, j, a));
+                pay[i] -= a;
+                inv[j] -= a;
+            }
+        }
+        result.AddRange(Suggest(pay, inv));
+        return result.GroupBy(x => (x.Payment, x.Invoice)).Select(g => (g.Key.Payment, g.Key.Invoice, g.Sum(x => x.Amount))).ToList();
+    }
+
     public static List<(int Payment, int Invoice, decimal Amount)> Suggest(IReadOnlyList<decimal> paymentsAvailable, IReadOnlyList<decimal> invoicesRemaining)
     {
         var inv = invoicesRemaining.ToArray();

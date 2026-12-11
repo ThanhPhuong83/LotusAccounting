@@ -1,5 +1,5 @@
 // Ảnh + kiểm tra màn hợp đồng (sau `python tests/live/t147.py run`, trước clean): hợp đồng bán HDB26-001 đã thanh lý, HDB26-003 đặt cọc — lọc Tất cả, chọn → 1 đơn + 3 chứng từ;
-// Thêm hợp đồng bán cho KH02 (hết hạn 31/12/2026, số HDB26-004) → danh sách Đang thực hiện có cảnh báo Sắp hết hạn; Lập hoá đơn bán → form hoá đơn điền sẵn hợp đồng;
+// Thêm hợp đồng bán cho KH02 (hết hạn 31/12/2026, số HDB26-005; t147 đã có HDB26-004 theo hợp đồng thu đủ) → danh sách Đang thực hiện có cảnh báo Sắp hết hạn; Lập hoá đơn bán → form hoá đơn điền sẵn hợp đồng;
 // hợp đồng mua quá hạn có cảnh báo; Trả tiền → phiếu chi điền sẵn hợp đồng. Không lỗi trang / API. Tham số: <company_id> [tiền tố tên ảnh].
 const { chromium } = require('playwright');
 (async () => {
@@ -25,9 +25,10 @@ const { chromium } = require('playwright');
   const top = p.locator('.split-top .dg-table tbody tr');
   const bottom = p.locator('.split-bottom .dg-table tbody tr');
   await p.goto(E + '/#/sales/contracts'); await p.waitForTimeout(1500);
-  say((await top.count()) === 1 && (await top.first().innerText()).includes('HDB26-003'), 'đang thực hiện: chỉ HDB26-003 (HDB26-001 đã thanh lý)');
+  say((await top.count()) === 2 && (await top.allInnerTexts()).some((t) => t.includes('HDB26-003')) && !(await top.allInnerTexts()).some((t) => t.includes('HDB26-001')),
+    'đang thực hiện: HDB26-003, HDB26-004 (HDB26-001 đã thanh lý)');
   await p.getByRole('button', { name: 'Tất cả', exact: true }).click(); await p.waitForTimeout(1200);
-  say((await top.count()) === 2, 'tất cả: 2 hợp đồng');
+  say((await top.count()) === 3, 'tất cả: 3 hợp đồng');
   await top.filter({ hasText: 'HDB26-001' }).first().click(); await p.waitForTimeout(1200);
   const docs = await bottom.count();
   const docText = (await p.locator('.split-bottom').innerText()).replace(/\s+/g, ' ');
@@ -50,17 +51,17 @@ const { chromium } = require('playwright');
   await p.locator('.dlg').getByRole('button', { name: 'Lưu', exact: true }).click(); await p.waitForTimeout(1500);
   if (await p.locator('.dlg').count()) { say(false, 'hộp thoại chưa đóng: ' + (await p.locator('.dlg .form-error').innerText().catch(() => '?'))); await p.keyboard.press('Escape'); }
   await p.getByRole('button', { name: 'Đang thực hiện', exact: true }).click(); await p.waitForTimeout(1200);
-  const row = (await top.filter({ hasText: 'HDB26-004' }).first().innerText().catch(() => '')).replace(/\s+/g, ' ');
-  say((await top.count()) === 2 && row.includes('HDB26-004') && row.includes('50.000.000') && row.includes('Sắp hết hạn'), `hợp đồng mới: ${row.slice(0, 160)}`);
+  const row = (await top.filter({ hasText: 'HDB26-005' }).first().innerText().catch(() => '')).replace(/\s+/g, ' ');
+  say((await top.count()) === 3 && row.includes('HDB26-005') && row.includes('50.000.000') && row.includes('Sắp hết hạn'), `hợp đồng mới: ${row.slice(0, 160)}`);
   say((await p.locator('.check-strip').innerText()).includes('1 hợp đồng sắp hết hạn'), 'dải cảnh báo sắp hết hạn');
 
   // Lập hoá đơn bán từ hợp đồng: form điền sẵn khách + hợp đồng.
-  await top.filter({ hasText: 'HDB26-004' }).first().click(); await p.waitForTimeout(500);
+  await top.filter({ hasText: 'HDB26-005' }).first().click(); await p.waitForTimeout(500);
   await p.getByRole('button', { name: 'Lập hoá đơn bán' }).click(); await p.waitForTimeout(2000);
   const head = (await p.locator('.dlg input').evaluateAll((els) => els.map((e) => e.value).join(' ')).catch(() => '')).replace(/\s+/g, ' ');
   const hdField = (await p.locator('.dlg label:has-text("Hợp đồng")').innerText().catch(() => '')) +
     (await p.locator('.dlg label:has-text("Hợp đồng") input').first().inputValue().catch(() => ''));
-  say(hdField.includes('HDB26-004') || hdField.includes('Cung cap hang quy 4'), `form hoá đơn có hợp đồng: ${hdField.replace(/\s+/g, ' ').slice(0, 80)}`);
+  say(hdField.includes('HDB26-005') || hdField.includes('Cung cap hang quy 4'), `form hoá đơn có hợp đồng: ${hdField.replace(/\s+/g, ' ').slice(0, 80)}`);
   say(head.includes('Khach 2') || head.includes('KH02'), 'form hoá đơn điền sẵn khách KH02');
   await p.screenshot({ path: `erp/${name}-invoice.png` });
   await p.keyboard.press('Escape'); await p.waitForTimeout(500);

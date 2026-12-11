@@ -76,7 +76,8 @@ public static class DebtSettlementEndpoints
             return Results.Ok(new { saved = n, total = input.Items.Sum(i => i.Amount) });
         }).RequirePerm(Perm.VoucherPost);
 
-        // Đối trừ tự động: tiền chưa đối trừ của chứng từ thanh toán (theo ngày) trả hoá đơn còn lại hạn sớm nhất trước. Apply = false: chỉ xem.
+        // Đối trừ tự động: tiền chưa đối trừ của chứng từ thanh toán (theo ngày) trả hoá đơn còn lại hạn sớm nhất trước — chứng từ thanh toán gắn hợp đồng
+        // trả hoá đơn cùng hợp đồng trước. Apply = false: chỉ xem.
         g.MapPost("/debt-settlements/auto", async (HttpContext ctx, Db db, SettlementAutoInput input) =>
         {
             var companyId = ctx.CompanyId();
@@ -87,7 +88,13 @@ public static class DebtSettlementEndpoints
             var w = await WorkspaceAsync(conn, tx, companyId, account, input.PartnerId);
             var pays = w.Payments.Where(p => p.Available > 0).ToList();
             var invs = w.Invoices.Where(i => i.Remaining > 0).ToList();
-            var items = DebtAging.Suggest(pays.Select(p => p.Available).ToList(), invs.Select(i => i.Remaining).ToList())
+            // Hợp đồng (109): phiếu thu / chi gắn hợp đồng trả hoá đơn cùng hợp đồng trước.
+            var vids = pays.Select(p => p.VoucherId).Concat(invs.Select(i => i.VoucherId ?? 0)).ToArray();
+            var contractOf = (await conn.QueryAsync<(long Id, int? ContractId)>("select id, contract_id from vouchers where id = any(@vids)", new { vids }, tx))
+                .ToDictionary(x => x.Id, x => x.ContractId);
+            var items = DebtAging.Suggest(pays.Select(p => p.Available).ToList(), invs.Select(i => i.Remaining).ToList(),
+                    pays.Select(p => contractOf.GetValueOrDefault(p.VoucherId)).ToList(),
+                    invs.Select(i => i.VoucherId is long v ? contractOf.GetValueOrDefault(v) : null).ToList())
                 .Select(x => new SettlementItem(pays[x.Payment].VoucherId, invs[x.Invoice].VoucherId, invs[x.Invoice].OpeningInvoiceId, x.Amount)).ToList();
             if (input.Apply && items.Count > 0)
             {

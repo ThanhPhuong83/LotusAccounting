@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Đối trừ công nợ tự động ưu tiên cùng hợp đồng
+- `DebtAging.Suggest(..., paymentGroups, invoiceGroups)`: lượt 1 — chứng từ thanh toán gắn hợp đồng trả hoá đơn cùng hợp đồng (theo thứ tự hạn); lượt 2 — phần
+  còn lại như cũ (thanh toán theo ngày trả hoá đơn hạn sớm nhất). `/debt-settlements/auto` lấy hợp đồng của chứng từ thanh toán / hoá đơn. Không hợp đồng: như cũ.
+- Kiểm thử: `dotnet test` 659/659 (`ContractSettlementTests`); t147 thêm phiếu thu theo hợp đồng trả hoá đơn cùng hợp đồng dù hoá đơn ngoài hợp đồng hạn sớm hơn — đạt;
+  `ui/erp-147-shot.js` cập nhật số hợp đồng — đạt; hồi quy t024, t122; t022 các bước đối trừ đạt (bước gửi thư cần máy nhận thư thử `smtp_sink.py`).
+
 ## 2026-12-11 — Claude — Thuế nhà thầu: khấu trừ GTGT khi đã nộp thuế (115)
 - 115: `contractor_taxes.deduct_when` ('now' / 'paid'), `deduct_voucher_id`, `deduct_date`, `tax_receipt_no`.
 - `ContractorTax.Lines / ForeignLines(deferVat)`: khấu trừ khi đã nộp thuế — chứng từ NT chưa ghi Nợ 1331 (chi phí theo giá chưa thuế vẫn như cũ).

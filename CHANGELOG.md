@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-11 — Đối trừ công nợ theo hợp đồng
+- **Đối trừ tự động** ưu tiên khớp phiếu thu / chi gắn hợp đồng với hoá đơn cùng hợp đồng, sau đó mới theo hạn sớm nhất — số đã thu / còn phải thu của hợp đồng đúng hơn.
+
 ## 2026-12-11 — Thuế nhà thầu: khấu trừ khi đã nộp thuế
 - Khoản thuế nhà thầu chọn được **khấu trừ thuế GTGT khi đã nộp thuế**: lúc lập chưa ghi Nợ 1331; sau khi nộp, bấm **Ghi khấu trừ** nhập ngày và số chứng từ nộp
   thuế — ghi Nợ 1331 / Có 331, lên bảng kê mua vào kỳ nộp (đúng căn cứ khấu trừ). Cách cũ (khấu trừ ngay khi lập) vẫn dùng được.

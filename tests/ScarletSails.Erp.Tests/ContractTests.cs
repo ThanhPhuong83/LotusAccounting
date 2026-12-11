@@ -71,3 +71,21 @@ public class ContractTests
     [InlineData("NK", null)]
     public void Voucher_kinds(string type, string? kind) => Assert.Equal(kind, Contracts.KindOfVoucher(type));
 }
+
+public class ContractSettlementTests
+{
+    [Fact]
+    public void Contract_payments_settle_same_contract_invoices_first()
+    {
+        // Thanh toán: P0 hợp đồng 7 (6tr), P1 hợp đồng 9 (1,1tr). Hoá đơn theo hạn: H0 không hợp đồng (1,1tr), H1 hợp đồng 7 (5,5tr), H2 hợp đồng 9 (1,1tr).
+        var r = ScarletSails.Erp.Api.Domain.DebtAging.Suggest([6_000_000m, 1_100_000m], [1_100_000m, 5_500_000m, 1_100_000m], [7, 9], [null, 7, 9]);
+        Assert.Equal([(0, 1, 5_500_000m), (1, 2, 1_100_000m), (0, 0, 500_000m)], r.ToArray());
+    }
+
+    [Fact]
+    public void Without_contracts_same_as_due_order()
+    {
+        var a = ScarletSails.Erp.Api.Domain.DebtAging.Suggest([3m, 4m], [2m, 5m], [null, null], [null, null]);
+        Assert.Equal(ScarletSails.Erp.Api.Domain.DebtAging.Suggest([3m, 4m], [2m, 5m]), a);
+    }
+}
