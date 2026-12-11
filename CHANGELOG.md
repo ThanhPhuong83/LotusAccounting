@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Thanh trạng thái cuối màn hình
+- Footer hiện đơn vị đang làm việc, ngày bắt đầu dùng phần mềm, tình trạng khoá sổ năm nay (bấm để mở Khoá sổ), người đăng nhập, trạng thái kết nối máy chủ
+  (báo đỏ khi mất kết nối), phím tắt tìm nhanh, phiên bản; trang đăng nhập có dòng bản quyền / phiên bản.
+
 ## 2026-12-11 — Thuyết minh B09: vay theo kỳ hạn
 - Thuyết minh báo cáo tài chính thêm **7.1 Vay và nợ thuê tài chính theo kỳ hạn** (ngắn hạn, trong đó nợ vay dài hạn đến hạn trả; dài hạn — khớp B01) và
   **7.2 Chi tiết khế ước vay cuối kỳ** (bên cho vay, lãi suất, đáo hạn, phần ngắn hạn / dài hạn từng khế ước).

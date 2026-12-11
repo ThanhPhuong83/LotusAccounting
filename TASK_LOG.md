@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Web: thanh trạng thái (footer)
+- `components/AppFooter.tsx`: footer 26px cuối khung ứng dụng — đơn vị (mã, tên, MST), ngày bắt đầu dùng, khoá sổ năm nay (từ `/periods`, bấm mở Khoá sổ kỳ kế
+  toán, làm tươi 5 phút / khi đổi đơn vị), người đăng nhập; kết nối máy chủ (`/api/ping` mỗi phút + sự kiện online / offline, báo đỏ khi mất kết nối), Ctrl K,
+  `AppCredit` (© năm · phiên bản). Màn < 1100px ẩn mục phụ; không in. Trang đăng nhập có dòng bản quyền / phiên bản.
+- API: `GET /api/ping` (không cần đăng nhập — trạng thái, giờ máy chủ). `vite.config.ts` `define` `__APP_VERSION__` (npm_package_version) và `__BUILD_TIME__`;
+  `src/globals.d.ts`.
+- Kiểm thử: `npx tsc --noEmit`; `npm run build` (ra thư mục tạm, có số phiên bản); `ui/erp-181-shot.js` (đơn vị 1, chỉ đọc) — đạt: đăng nhập, footer, mất mạng /
+  có mạng lại, màn hẹp; đã xem ảnh.
+
 ## 2026-12-11 — Claude — Thuyết minh B09: vay ngắn hạn / dài hạn
 - `Domain/LoanTerms.cs`: `LoanTermRow` (khế ước đi vay còn dư nợ: dư nợ VND, phần dài hạn hoặc null, khế ước dài hạn = kỳ hạn gốc > 12 tháng), `ByAccount`,
   `Split` (ngắn hạn / nợ dài hạn đến hạn trả / dài hạn / cộng — khớp B01 vì dùng cùng `SplitLongTermLoans`).

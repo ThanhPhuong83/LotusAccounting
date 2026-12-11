@@ -101,6 +101,8 @@ app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 var api = app.MapGroup("/api");
+// Kiểm tra kết nối cho thanh trạng thái (footer) của web — không cần đăng nhập, không lộ thông tin đơn vị.
+api.MapGet("/ping", () => Results.Ok(new { status = "ok", server_time = DateTime.Now }));
 SystemEndpoints.Map(api);
 CatalogEndpoints.Map(api);
 VoucherEndpoints.Map(api);

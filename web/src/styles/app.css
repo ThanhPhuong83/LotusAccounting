@@ -147,6 +147,22 @@ kbd { font-family: inherit; font-size: 11px; padding: 1px 5px; border: 1px solid
 .saved-item { padding: 3px 6px 3px 12px; }
 
 .main { flex: 1; display: flex; min-height: 0; }
+/* Thanh trạng thái cuối màn hình (footer) */
+.app-footer { flex: 0 0 auto; height: 26px; display: flex; align-items: center; gap: 16px; padding: 0 12px; border-top: 1px solid var(--border);
+  background: var(--panel); color: var(--muted-strong); font-size: 11.5px; white-space: nowrap; overflow: hidden; }
+.app-footer .foot-item { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app-footer .foot-item svg { flex: 0 0 auto; opacity: 0.8; }
+.app-footer .foot-link { color: inherit; text-decoration: none; }
+.app-footer .foot-link:hover { color: var(--primary); text-decoration: underline; }
+.app-footer .foot-ok { color: var(--ok); }
+.app-footer .foot-err { color: var(--err); font-weight: 600; }
+.app-footer kbd { font: inherit; font-size: 10.5px; padding: 0 4px; border: 1px solid var(--border); border-radius: 3px; background: var(--panel-soft); }
+.app-footer .foot-credit { color: var(--muted); }
+@media (max-width: 1100px) { .app-footer .foot-wide { display: none; } }
+@media print { .app-footer { display: none; } }
+.login-side { position: relative; }
+.login-foot { position: absolute; left: 56px; bottom: 24px; font-size: 12px; color: rgba(255, 255, 255, 0.6); }
+.login-foot .foot-credit { color: inherit; }
 .rail { width: 78px; flex: none; background: var(--top-nav); display: flex; flex-direction: column; padding: 6px 0; overflow-y: auto; }
 .rail-btn {
   display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px; margin: 1px 6px; border: 0; border-radius: 8px;

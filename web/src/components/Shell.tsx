@@ -4,6 +4,7 @@ import { errorText, get, put } from '../lib/api';
 import { toast } from './ui';
 import { MODULES, SCREENS, SUBGROUP, moduleOf, screenByKey, type ModuleKey, type ScreenDef } from '../screens/registry';
 import { can, getSession, setSession, currentCompany } from '../lib/session';
+import { AppFooter } from './AppFooter';
 import { invalidate } from '../lib/catalog';
 import { CommandPalette } from './CommandPalette';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
@@ -283,6 +284,7 @@ export function Shell() {
           </div>
         </section>
       </div>
+      <AppFooter companyVer={companyVer} />
       {paletteOpen && <CommandPalette screens={screens} onClose={() => setPaletteOpen(false)} />}
     </div>
   );
