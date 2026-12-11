@@ -14,6 +14,7 @@ import type { TradePrefill } from './TradeEditor';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
 import { AttachmentPanel, AttachmentsDialog, FileCountCell, finishPending } from '../../components/Attachments';
 import { ApprovalPanel, type ApprovalDoc } from '../../components/ApprovalPanel';
+import { ContractCombo } from './ContractScreen';
 
 type Kind = 'SO' | 'PO' | 'QT';
 type Status = 'draft' | 'open' | 'done' | 'cancelled';
@@ -27,7 +28,7 @@ type Row = {
   id: number; order_no: string; order_date: string; delivery_date: string | null; partner_id: number; partner_code: string; partner_name: string;
   description: string | null; status: Status; total_goods: number; total_discount: number; total_vat: number; total_amount: number;
   ordered_qty: number; invoiced_qty: number; vouchers: string | null; currency: string; exchange_rate: number;
-  valid_until: string | null; salesperson_id: number | null; salesperson_code?: string | null; salesperson_name?: string | null;
+  valid_until: string | null; salesperson_id: number | null; salesperson_code?: string | null; salesperson_name?: string | null; contract_id?: number | null;
   source_order_no: string | null; converted_order_no: string | null; file_count: number;
 };
 type Line = {
@@ -48,6 +49,8 @@ export type OrderPrefill = {
   partner_id: number | null; description: string; opportunity_id?: number;
   /** Lập đơn từ báo giá: chép dòng hàng, NV bán hàng, loại tiền; lưu xong báo giá chuyển "Đã chốt đơn". */
   source_order_id?: number; source_order_no?: string; salesperson_id?: number | null; currency?: string; exchange_rate?: number; lines?: Line[];
+  /** Lập đơn từ hợp đồng (109). */
+  contract_id?: number | null;
 };
 
 export function OrderScreen({ kind }: { kind: Kind }) {
@@ -138,6 +141,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
           description: `${sale ? 'Bán hàng' : 'Mua hàng'} theo đơn ${d.header.order_no}`, order_id: d.header.id, order_no: d.header.order_no,
           currency: d.header.currency ?? 'VND', exchange_rate: Number(d.header.exchange_rate) || 1,
           ...(sale ? { salesperson_id: d.header.salesperson_id ?? null } : {}),
+          contract_id: d.header.contract_id ?? null,
         },
         lines: remaining.map((l) => ({
           item_id: l.item_id, quantity: Number(l.quantity) - Number(l.invoiced_qty ?? 0), unit_price: Number(l.unit_price),
@@ -330,6 +334,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
     order_no: '', order_date: isoToday() as string | null, delivery_date: null as string | null, partner_id: (prefill?.partner_id ?? null) as number | null,
     description: prefill?.description ?? '', status: 'open' as Status, currency: prefill?.currency ?? 'VND', exchange_rate: (prefill?.exchange_rate ?? 1) as number | null,
     valid_until: null as string | null, salesperson_id: (prefill?.salesperson_id ?? null) as number | null,
+    contract_id: (prefill?.contract_id ?? null) as number | null,
   });
   const [lines, setLines] = useState<Line[]>(prefill?.lines?.length ? prefill.lines : [emptyLine()]);
   const [locked, setLocked] = useState(false);
@@ -345,7 +350,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
       setHead({
         order_no: h.order_no, order_date: h.order_date, delivery_date: h.delivery_date, partner_id: h.partner_id, description: h.description ?? '',
         status: h.status, currency: h.currency ?? 'VND', exchange_rate: Number(h.exchange_rate) || 1,
-        valid_until: h.valid_until ?? null, salesperson_id: h.salesperson_id ?? null,
+        valid_until: h.valid_until ?? null, salesperson_id: h.salesperson_id ?? null, contract_id: h.contract_id ?? null,
       });
       setLines(d.lines.map((l) => ({ ...l, quantity: Number(l.quantity), unit_price: Number(l.unit_price), discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_amount) || null, vat_rate: l.vat_rate === null ? null : Number(l.vat_rate) })));
       setLocked(d.lines.some((l) => Number(l.invoiced_qty ?? 0) > 0));
@@ -424,7 +429,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
     const body = {
       kind, order_no: head.order_no.trim() || null, order_date: head.order_date, delivery_date: head.delivery_date, partner_id: head.partner_id,
       description: head.description || null, status: head.status, currency: head.currency, exchange_rate: isForeign ? head.exchange_rate : 1,
-      valid_until: quote ? head.valid_until : null, salesperson_id: sale ? head.salesperson_id : null,
+      valid_until: quote ? head.valid_until : null, salesperson_id: sale ? head.salesperson_id : null, contract_id: quote ? null : head.contract_id,
       source_order_id: id === null ? prefill?.source_order_id ?? null : null,
       lines: clean.map((l) => ({
         item_id: l.item_id, description: l.description || null, quantity: l.quantity ?? 0, unit_price: l.unit_price ?? 0,
@@ -487,6 +492,13 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
               <span>NV bán hàng</span>
               <Combo value={head.salesperson_id ? String(head.salesperson_id) : null} options={staffOpts} allowClear dropdownWidth={360}
                 onChange={(v) => setHead({ ...head, salesperson_id: v ? Number(v) : null })} />
+            </label>
+          )}
+          {!quote && (
+            <label className="fld" title="Đơn thuộc hợp đồng: hoá đơn lập từ đơn tự thuộc hợp đồng đó">
+              <span>Hợp đồng</span>
+              <ContractCombo kind={sale ? 'sale' : 'purchase'} partnerId={head.partner_id} value={head.contract_id} disabled={locked}
+                onChange={(v) => setHead((h) => ({ ...h, contract_id: v }))} />
             </label>
           )}
         </div>

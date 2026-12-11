@@ -21,6 +21,7 @@
 - (106) Đối tượng duyệt: voucher / cash_request / order — cột `approval_requests` theo `Col(kind)`; đơn chặn ở trigger `vouchers.order_id` (lập hoá đơn) và
   `SaveOrderInTx` (lập đơn từ báo giá) qua `approval_order_ok`. Thêm đối tượng mới: sửa ràng buộc `approval_requests_doc_check`, `LoadDocAsync`, danh sách.
 - (107) Bảng kê 01/TNDN chỉ lấy hoá đơn mua hàng MH đã ghi sổ, số hoá đơn trống, không nhập khẩu; người bán: tên / địa chỉ trên chứng từ trước, danh mục sau; `partners.id_card_no` trước MST.
+- (109) Hợp đồng: `vouchers.contract_id` / `orders.contract_id` kiểm bằng `ContractEndpoints.EnsureLinkAsync` (cùng đối tượng, đúng loại, hợp đồng đang thực hiện trừ liên kết cũ); hoá đơn theo đơn thuộc hợp đồng của đơn. Đã thu / còn nợ tính từ tuổi nợ (`DebtEndpoints.AgingAsync`) — không lưu số riêng.
 - (108) Thuế nhà thầu: chứng từ hệ thống `NT` ghi Có 33311 nhưng KHÔNG phải thuế đầu ra — mọi truy vấn thuế đầu ra từ dòng ghi tay (bảng kê / 01/GTGT, đối chiếu, giảm thuế) phải loại `NT`; Nợ 1331 của NT vẫn là đầu vào.
 
 ## Hợp nhất — lãi chưa thực hiện với công ty liên kết (11/12/2026, người dùng chốt)

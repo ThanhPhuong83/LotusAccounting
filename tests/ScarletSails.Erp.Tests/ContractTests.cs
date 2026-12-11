@@ -1,0 +1,59 @@
+using ScarletSails.Erp.Api.Domain;
+
+namespace ScarletSails.Erp.Tests;
+
+public class ContractTests
+{
+    private static readonly DateTime AsOf = new(2026, 12, 11);
+
+    [Fact]
+    public void Progress_counts_prior_returns_and_open_invoices()
+    {
+        // Trước khi dùng phần mềm: xuất 5,5tr, thu 2,2tr; HĐ1 9,9tr còn nợ 5,24tr; HĐ2 thu ngay 3,3tr; trả lại 0,66tr.
+        var p = Contracts.Progress(33_000_000, 5_500_000, 2_200_000, "active", new DateTime(2026, 12, 31), AsOf, 16_500_000,
+            [new(1, 9_900_000, 5_240_000), new(2, 3_300_000, 0), new(3, -660_000, 0)]);
+        Assert.Equal(18_040_000, p.Invoiced);
+        Assert.Equal(8_540_000, p.Outstanding);
+        Assert.Equal(9_500_000, p.Paid);
+        Assert.Equal(14_960_000, p.RemainingValue);
+        Assert.Equal(54.7m, p.Percent);
+        Assert.Equal(20, p.DaysLeft);
+        Assert.Equal("expiring", p.Alert);
+    }
+
+    [Theory]
+    [InlineData("active", 2026, 12, 10, 1_000_000, "expired")]
+    [InlineData("active", 2027, 6, 30, 1_000_000, null)]
+    [InlineData("active", 2027, 6, 30, 500_000, "over")]
+    [InlineData("done", 2026, 1, 1, 500_000, null)]
+    public void Alerts(string status, int y, int m, int d, decimal value, string? alert)
+    {
+        var p = Contracts.Progress(value, 0, 0, status, new DateTime(y, m, d), AsOf, 0, [new(1, 600_000, 0)]);
+        Assert.Equal(alert, p.Alert);
+    }
+
+    [Fact]
+    public void No_value_no_percent_no_end_date_no_alert()
+    {
+        var p = Contracts.Progress(0, 0, 0, "active", null, AsOf, 0, []);
+        Assert.Null(p.Percent);
+        Assert.Null(p.DaysLeft);
+        Assert.Null(p.Alert);
+    }
+
+    [Fact]
+    public void Next_code_per_kind_and_year()
+    {
+        Assert.Equal("HDB26-001", Contracts.NextCode("sale", new DateTime(2026, 2, 1), []));
+        Assert.Equal("HDB26-004", Contracts.NextCode("sale", new DateTime(2026, 2, 1), ["HDB26-003", "HDB25-009", "HDM26-007", "HDB26-X"]));
+        Assert.Equal("HDM27-001", Contracts.NextCode("purchase", new DateTime(2027, 1, 5), ["HDM26-007"]));
+    }
+
+    [Theory]
+    [InlineData("HD", "sale")]
+    [InlineData("TL", "sale")]
+    [InlineData("MH", "purchase")]
+    [InlineData("CP", "purchase")]
+    [InlineData("NK", null)]
+    public void Voucher_kinds(string type, string? kind) => Assert.Equal(kind, Contracts.KindOfVoucher(type));
+}

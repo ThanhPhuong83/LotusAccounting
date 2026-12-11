@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-11 — Hợp đồng mua / bán
+- Màn **Hợp đồng bán** (Bán hàng) và **Hợp đồng mua** (Mua hàng): số hợp đồng tự cấp, giá trị, thời hạn, điều khoản thanh toán, số đã thực hiện trước khi dùng
+  phần mềm; theo dõi **đã đặt hàng, đã xuất / nhận hoá đơn, đã thu / trả, còn phải thu / trả, giá trị còn lại, % thực hiện**; cảnh báo **quá hạn, sắp hết
+  hạn, vượt giá trị**; xem đơn hàng, chứng từ của từng hợp đồng; lập đơn hàng / hoá đơn từ hợp đồng.
+- Form hoá đơn, chứng từ mua bán và đơn hàng có ô **Hợp đồng**; hoá đơn lập từ đơn hàng tự thuộc hợp đồng của đơn.
+
 ## 2026-12-11 — Thuế nhà thầu nước ngoài
 - Màn **Thuế nhà thầu nước ngoài**: nhập khoản thanh toán cho nhà thầu (giá đã gồm thuế hoặc giá nhà thầu thực nhận), tỷ lệ % theo ngành nghề tự điền,
   xem trước thuế GTGT / TNDN và số còn trả nhà thầu, lập chứng từ ghi sổ ngay; in **tờ khai 01/NTNN** (bản nháp) theo kỳ.

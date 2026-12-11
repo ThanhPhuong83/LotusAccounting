@@ -35,7 +35,8 @@ public sealed record TradeInput(
     bool IsImport = false,
     string? CustomsNo = null,
     DateTime? CustomsDate = null,
-    decimal? CustomsRate = null);
+    decimal? CustomsRate = null,
+    int? ContractId = null);
 
 /// <summary>Chi phí mua (VND) phân bổ vào giá kho: của hoá đơn mua (TK riêng), hoặc chứng từ chi phí mua về sau (có thuế suất).</summary>
 /// <param name="InCurrency">Chi phí trên hoá đơn mua ngoại tệ nhập theo loại tiền của hoá đơn (quy đổi theo tỷ giá hoá đơn); false = VND.
@@ -423,6 +424,20 @@ public sealed class TradeService(Db db)
         if (input.SalespersonId is int spId && (def.Kind is TradeKind.Sale or TradeKind.SaleReturn) && !await conn.ExecuteScalarAsync<bool>(
                 "select exists(select 1 from partners where id = @spId and company_id = @companyId and is_employee)", new { spId, companyId }, tx))
             throw new ErpException("Nhân viên bán hàng phải là đối tượng được đánh dấu nhân viên.");
+        // Hợp đồng (109): hoá đơn theo đơn hàng thuộc hợp đồng thì thuộc hợp đồng đó.
+        var contractId = input.ContractId;
+        if (input.OrderId is int coid)
+        {
+            var orderContract = await conn.ExecuteScalarAsync<int?>("select contract_id from orders where id = @coid and company_id = @companyId", new { coid, companyId }, tx);
+            if (orderContract is int oc)
+            {
+                if (contractId is int ic && ic != oc) throw new ErpException("Chứng từ lập theo đơn hàng phải cùng hợp đồng với đơn hàng.");
+                contractId = oc;
+            }
+        }
+        var previousContract = id is long pid0
+            ? await conn.ExecuteScalarAsync<int?>("select contract_id from vouchers where id = @pid0", new { pid0 }, tx) : null;
+        await ContractEndpoints.EnsureLinkAsync(conn, tx, companyId, contractId, Contracts.KindOfVoucher(def.Code), input.PartnerId, previousContract);
         if (input.OrderId is int oid)
         {
             var orderCurrency = await conn.ExecuteScalarAsync<string?>(
@@ -459,6 +474,7 @@ public sealed class TradeService(Db db)
             dueDate = input.DueDate?.Date,
             orderId = input.OrderId,
             salespersonId = def.Kind is TradeKind.Sale or TradeKind.SaleReturn ? input.SalespersonId : null,
+            contractId,
             attachmentsCount = Math.Max(0, input.AttachmentsCount ?? 0),
             userId, currency, rate, costMethod,
             isImport, customsNo, customsDate = isImport ? input.CustomsDate?.Date : null, customsRate,
@@ -474,14 +490,14 @@ public sealed class TradeService(Db db)
                     partner_id = @partnerId, partner_name = @partnerName, partner_address = @partnerAddress,
                     contact_person = @contactPerson, description = @description, header_account = @headerAccount,
                     contra_account = @headerAccount, invoice_series = @invoiceSeries, invoice_no = @invoiceNo,
-                    invoice_date = @invoiceDate::date, due_date = @dueDate::date, order_id = @orderId, salesperson_id = @salespersonId,
+                    invoice_date = @invoiceDate::date, due_date = @dueDate::date, order_id = @orderId, salesperson_id = @salespersonId, contract_id = @contractId,
                     attachments_count = @attachmentsCount, currency = @currency, exchange_rate = @rate, cost_method = @costMethod,
                     is_import = @isImport, customs_no = @customsNo, customs_date = @customsDate::date, customs_rate = @customsRate,
                     updated_by = @userId, updated_at = now()
                 where id = @id
                 """, new { header.voucherNo, header.voucherDate, header.postingDate, header.partnerId, header.partnerName,
                     header.partnerAddress, header.contactPerson, header.description, header.headerAccount, header.invoiceSeries,
-                    header.invoiceNo, header.invoiceDate, header.dueDate, header.orderId, header.salespersonId, header.attachmentsCount,
+                    header.invoiceNo, header.invoiceDate, header.dueDate, header.orderId, header.salespersonId, header.contractId, header.attachmentsCount,
                     currency, rate, costMethod, header.isImport, header.customsNo, header.customsDate, header.customsRate, userId, id = updateId }, tx);
             // Kho thay đổi (bớt dòng, đổi kho) phải kiểm lại cả cặp hàng–kho cũ.
             var oldPairs = await StockPairs(conn, tx, updateId);
@@ -497,11 +513,11 @@ public sealed class TradeService(Db db)
             voucherId = await conn.ExecuteScalarAsync<long>("""
                 insert into vouchers(company_id, voucher_type, voucher_no, voucher_date, posting_date, partner_id, partner_name,
                     partner_address, contact_person, description, currency, exchange_rate, header_account, contra_account,
-                    invoice_series, invoice_no, invoice_date, due_date, order_id, salesperson_id, attachments_count, cost_method,
+                    invoice_series, invoice_no, invoice_date, due_date, order_id, salesperson_id, contract_id, attachments_count, cost_method,
                     is_import, customs_no, customs_date, customs_rate, status, created_by)
                 values (@companyId, @voucherType, @voucherNo, @voucherDate::date, @postingDate::date, @partnerId, @partnerName,
                     @partnerAddress, @contactPerson, @description, @currency, @rate, @headerAccount, @headerAccount,
-                    @invoiceSeries, @invoiceNo, @invoiceDate::date, @dueDate::date, @orderId, @salespersonId, @attachmentsCount, @costMethod,
+                    @invoiceSeries, @invoiceNo, @invoiceDate::date, @dueDate::date, @orderId, @salespersonId, @contractId, @attachmentsCount, @costMethod,
                     @isImport, @customsNo, @customsDate::date, @customsRate, 'draft', @userId)
                 returning id
                 """, header, tx);

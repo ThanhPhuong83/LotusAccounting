@@ -37,6 +37,7 @@ import { PurchaseXmlScreen } from './purchase/PurchaseXmlScreen';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
+import { ContractScreen } from './trade/ContractScreen';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
@@ -220,6 +221,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'ap/partner-groups', title: 'Nhóm khách hàng, nhà cung cấp', module: 'ap', group: 'Danh mục', perm: 'cat.view', keywords: 'phan nhom nha cung cap', render: () => <CatalogScreen spec={partnerGroupCatalog} /> },
 
   // ---- Bán hàng
+  { key: 'sales/contracts', title: 'Hợp đồng bán', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'hop dong ban khach hang gia tri thuc hien thanh ly het han da thu con lai', render: () => <ContractScreen kind="sale" /> },
   { key: 'sales/quotes', title: 'Báo giá', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'bao gia khach hang hieu luc chot don', render: () => <OrderScreen kind="QT" /> },
   { key: 'sales/orders', title: 'Đơn đặt hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'so don ban bao gia', render: () => <OrderScreen kind="SO" /> },
   { key: 'sales/invoices', title: 'Hoá đơn bán hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'hd ban hang xuat hoa don doanh thu', render: () => <TradeScreen type="HD" /> },
@@ -237,6 +239,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/items', title: 'Mặt hàng, giá bán', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'bang gia', render: () => <CatalogScreen spec={itemCatalog} /> },
 
   // ---- Mua hàng
+  { key: 'purchase/contracts', title: 'Hợp đồng mua', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'hop dong mua nha cung cap gia tri thuc hien thanh ly het han da tra con lai', render: () => <ContractScreen kind="purchase" /> },
   { key: 'purchase/orders', title: 'Đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'po dat mua', render: () => <OrderScreen kind="PO" /> },
   { key: 'purchase/invoices', title: 'Hoá đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'mh mua hang nhap kho chi phi mua dich vu', render: () => <TradeScreen type="MH" /> },
   { key: 'purchase/excel-import', title: 'Nhập hoá đơn mua, bán, phiếu kho từ Excel', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'nhap excel hang loat hoa don mua hang ban hang phieu nhap xuat kho tra lai ngoai te usd chuyen kho', render: () => <TradeImportScreen /> },

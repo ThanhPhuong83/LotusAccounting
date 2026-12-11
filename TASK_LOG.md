@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Hợp đồng mua / bán (109)
+- 109: `contracts` (loại bán / mua, số, nội dung, đối tượng, ngày ký / hiệu lực / hết hạn, giá trị VND gồm GTGT, số đã xuất HĐ / đã thanh toán trước khi dùng
+  phần mềm, trạng thái đang thực hiện / đã thanh lý / huỷ, dự án, điều khoản thanh toán); `vouchers.contract_id`, `orders.contract_id`.
+- `Domain/Contracts.cs`: đã xuất (nhận) HĐ = số trước khi dùng + phát sinh trên TK đầu chứng từ (công nợ / tiền) của chứng từ đã ghi sổ (trả lại ghi âm);
+  còn phải thu (trả) = phần còn nợ của hoá đơn theo tuổi nợ (đối trừ đích danh, còn lại theo hạn sớm nhất) + phần trước khi dùng chưa thu; đã thu = đã xuất −
+  còn phải thu; cảnh báo quá hạn / sắp hết hạn (≤ 30 ngày) / vượt giá trị (chỉ hợp đồng đang thực hiện). Số tự cấp HDB / HDM + năm + "-NNN".
+- `/contracts`: danh sách kèm tình hình thực hiện (đến ngày), options (ô chọn), chi tiết (đơn + chứng từ, đã thu / còn nợ từng hoá đơn), thêm / sửa / xoá
+  (chặn xoá, đổi đối tượng / loại khi đã gắn chứng từ). Gắn hợp đồng: HD / TL → bán, MH / TM / CP → mua, SO → bán, PO → mua; cùng đơn vị, cùng đối tượng;
+  hợp đồng đã thanh lý / huỷ chỉ giữ liên kết cũ. Hoá đơn lập từ đơn thuộc hợp đồng tự thuộc hợp đồng đó (chọn hợp đồng khác bị chặn); đơn đã lập HĐ không đổi
+  hợp đồng.
+- Web: Bán hàng › Hợp đồng bán, Mua hàng › Hợp đồng mua (lọc trạng thái, đến ngày, dải cảnh báo, chứng từ của hợp đồng ở khung dưới, Lập đơn / Lập hoá đơn
+  điền sẵn hợp đồng); ô Hợp đồng trên form chứng từ mua bán và đơn hàng (lọc theo đối tượng); lập hoá đơn từ đơn chép hợp đồng; sơ đồ quy trình.
+- Giới hạn: tiền ứng trước chưa đối trừ vào hoá đơn của hợp đồng không tính vào đã thu / trả (xem ở công nợ — trả trước); giá trị hợp đồng VND.
+- Kiểm thử: `dotnet test` 624/624 (`ContractTests` mới); `npx tsc -b`; live `tests/live/t147.py` mới — đạt; `ui/erp-147-shot.js` — đạt; hồi quy t140, t141
+  (+ ui erp-140, erp-141), t009, t024, t030, t099, t106, t025, t053, t114, t126, t145, t146.
+
 ## 2026-12-11 — Claude — Thuế nhà thầu nước ngoài (108)
 - 108: `contractor_taxes` (khoản thanh toán cho nhà thầu: ngành nghề, cách tính gross / net, tỷ lệ %, doanh thu tính thuế, thuế GTGT / TNDN, TK, chứng từ).
 - `Domain/ContractorTax.cs`: tỷ lệ % theo ngành nghề (sửa được); gross — DT GTGT = số tiền, DT TNDN = số tiền − GTGT; net — DT TNDN = thực nhận / (1 − TNDN%),

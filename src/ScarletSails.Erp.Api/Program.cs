@@ -157,6 +157,7 @@ ApprovalEndpoints.Map(api);
 StatCodeEndpoints.Map(api);
 VoucherRenumberEndpoints.Map(api);
 ContractorTaxEndpoints.Map(api);
+ContractEndpoints.Map(api);
 PurchaseXmlEndpoints.Map(api);
 VoucherImportEndpoints.Map(api);
 AssemblyEndpoints.Map(api);

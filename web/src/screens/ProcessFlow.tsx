@@ -69,10 +69,10 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     catalogs: ['ap/suppliers', 'ap/partner-groups', 'ap/opening-invoices'],
   },
   sales: {
-    intro: 'Báo giá → đơn đặt hàng → hoá đơn bán (xuất kho, phát hành hoá đơn điện tử) → thu tiền. Hàng bị trả lại lập theo hoá đơn gốc.',
+    intro: 'Báo giá → hợp đồng / đơn đặt hàng → hoá đơn bán (xuất kho, phát hành hoá đơn điện tử) → thu tiền. Hàng bị trả lại lập theo hoá đơn gốc. Đơn, hoá đơn gắn hợp đồng để theo dõi giá trị đã thực hiện.',
     stages: [
       { title: 'Báo giá', nodes: ['sales/quotes'] },
-      { title: 'Đơn đặt hàng', hint: 'Kiểm tra hạn mức nợ, tồn kho', nodes: ['sales/orders'] },
+      { title: 'Hợp đồng, đơn đặt hàng', hint: 'Kiểm tra hạn mức nợ, tồn kho', nodes: ['sales/contracts', 'sales/orders'] },
       { title: 'Hoá đơn bán', hint: 'Xuất kho, hoá đơn điện tử', nodes: ['sales/invoices', 'sales/einvoices', 'sales/returns'] },
       { title: 'Thu tiền', nodes: ['cash/receipt-from-invoices', 'ar/settlements'] },
     ],
@@ -83,7 +83,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     intro: 'Gợi ý đặt hàng theo tồn kho → đơn mua → hoá đơn mua (nhập kho, nhập từ XML) → chi phí mua phân bổ vào giá kho → trả tiền.',
     stages: [
       { title: 'Lên nhu cầu', nodes: ['purchase/reorder'] },
-      { title: 'Đơn mua hàng', nodes: ['purchase/orders'] },
+      { title: 'Hợp đồng, đơn mua hàng', nodes: ['purchase/contracts', 'purchase/orders'] },
       { title: 'Hoá đơn mua', hint: 'Nhập kho, nhập từ tệp XML / Excel', nodes: ['purchase/invoices', 'purchase/xml-import', 'purchase/excel-import', 'purchase/returns'] },
       { title: 'Chi phí mua', hint: 'Vận chuyển, bốc xếp phân bổ vào giá', nodes: ['purchase/costs', 'purchase/cost-import'] },
       { title: 'Trả tiền', nodes: ['ap/payment-proposal', 'cash/payment-from-invoices'] },

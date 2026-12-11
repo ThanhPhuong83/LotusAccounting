@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import {
+  FileSignature,
   Activity, Archive, Globe, ListChecks, FileCode2, BadgePercent, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
   UserCheck, Calculator, CircleDollarSign, ClipboardCheck, ClipboardList, Coins, Factory, FileChartColumn, FileCheck2, FileClock, FileInput, FileOutput,
   FileSpreadsheet, FileText, FolderKanban, Gauge, HandCoins, Handshake, HardHat, IdCard, KeyRound, Landmark, LayoutDashboard, Layers, Link2,
@@ -124,6 +125,8 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'sales/einvoice-settings': (s) => <Settings2 size={s} />,
   'sales/register': (s) => <Table2 size={s} />,
   'sales/journal': (s) => <BookOpen size={s} />,
+  'sales/contracts': (s) => <FileSignature size={s} />,
+  'purchase/contracts': (s) => <FileSignature size={s} />,
   'sales/price-lists': (s) => <Tags size={s} />,
   'sales/customers': (s) => <Users size={s} />,
   'sales/items': (s) => <Package size={s} />,

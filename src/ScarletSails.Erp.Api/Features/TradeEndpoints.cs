@@ -12,7 +12,7 @@ public sealed record OrderLineInput(int ItemId, string? Description, decimal Qua
     decimal? DiscountRate, decimal? DiscountAmount, decimal? VatRate, int? PromotionId = null, int? StatCodeId = null);
 public sealed record OrderInput(string Kind, string? OrderNo, DateTime OrderDate, DateTime? DeliveryDate, int PartnerId,
     string? Description, string? Status, List<OrderLineInput> Lines, string? Currency = null, decimal? ExchangeRate = null, bool CreditOverride = false,
-    DateTime? ValidUntil = null, int? SalespersonId = null, int? SourceOrderId = null);
+    DateTime? ValidUntil = null, int? SalespersonId = null, int? SourceOrderId = null, int? ContractId = null);
 public sealed record OrderStatusInput(string Status);
 
 /// <summary>Bán hàng, mua hàng, kho: danh mục hàng/kho, tồn đầu kỳ, chứng từ hàng hoá, đơn hàng, báo cáo kho.</summary>
@@ -628,6 +628,10 @@ public static class TradeEndpoints
         var validUntil = kind == "QT" ? input.ValidUntil?.Date : null;
         if (validUntil is DateTime vu && vu < input.OrderDate.Date) throw new ErpException("Hạn hiệu lực báo giá không được trước ngày báo giá.");
         var salesperson = kind == "PO" ? null : input.SalespersonId;
+        var contractId = kind == "QT" ? null : input.ContractId;
+        var previousContract = id is int pc
+            ? await conn.ExecuteScalarAsync<int?>("select contract_id from orders where id = @pc and company_id = @companyId", new { pc, companyId }, tx) : null;
+        await ContractEndpoints.EnsureLinkAsync(conn, tx, companyId, contractId, Contracts.KindOfOrder(kind), input.PartnerId, previousContract);
         if (input.SourceOrderId is not null && (kind != "SO" || id is not null)) throw new ErpException("Chỉ lập đơn đặt hàng mới từ báo giá.");
 
         var currency = string.IsNullOrWhiteSpace(input.Currency) ? "VND" : input.Currency.Trim().ToUpperInvariant();
@@ -710,37 +714,38 @@ public static class TradeEndpoints
                 var same = await SameLines(conn, tx, oid, lines);
                 if (!same || existing.Currency != currency)
                     throw new ErpException("Đơn đã lập hoá đơn, không sửa dòng hàng, loại tiền được (chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê).");
+                if (previousContract != contractId) throw new ErpException("Đơn đã lập hoá đơn, không đổi hợp đồng được.");
                 foreach (var l in lines)
                     await conn.ExecuteAsync("update order_lines set stat_code_id = @s where order_id = @oid and line_no = @n",
                         new { s = input.Lines[l.LineNo - 1].StatCodeId, oid, n = l.LineNo }, tx);
                 await conn.ExecuteAsync("""
                     update orders set order_no = @orderNo, order_date = @d::date, delivery_date = @dd::date, partner_id = @p,
-                        description = @desc, status = @status, salesperson_id = @salesperson, updated_by = @userId, updated_at = now() where id = @oid
+                        description = @desc, status = @status, salesperson_id = @salesperson, contract_id = @contractId, updated_by = @userId, updated_at = now() where id = @oid
                     """, new { orderNo, d = input.OrderDate.Date, dd = input.DeliveryDate?.Date, p = input.PartnerId,
-                        desc = input.Description?.Trim(), status, salesperson, userId, oid }, tx);
+                        desc = input.Description?.Trim(), status, salesperson, contractId, userId, oid }, tx);
                 return oid;
             }
             await conn.ExecuteAsync("""
                 update orders set order_no = @orderNo, order_date = @d::date, delivery_date = @dd::date, partner_id = @p, description = @desc,
                     status = @status, total_goods = @goods, total_discount = @disc, total_vat = @vat, total_amount = @goods - @disc + @vat,
                     currency = @currency, exchange_rate = @rate, valid_until = @validUntil::date, salesperson_id = @salesperson,
-                    updated_by = @userId, updated_at = now()
+                    contract_id = @contractId, updated_by = @userId, updated_at = now()
                 where id = @oid
                 """, new { orderNo, d = input.OrderDate.Date, dd = input.DeliveryDate?.Date, p = input.PartnerId,
-                    desc = input.Description?.Trim(), status, totals.goods, totals.disc, totals.vat, currency, rate, validUntil, salesperson, userId, oid }, tx);
+                    desc = input.Description?.Trim(), status, totals.goods, totals.disc, totals.vat, currency, rate, validUntil, salesperson, contractId, userId, oid }, tx);
             await conn.ExecuteAsync("delete from order_lines where order_id = @oid", new { oid }, tx);
         }
         else
         {
             orderId = await conn.ExecuteScalarAsync<int>("""
                 insert into orders(company_id, kind, order_no, order_date, delivery_date, partner_id, description, status,
-                    total_goods, total_discount, total_vat, total_amount, currency, exchange_rate, created_by, valid_until, salesperson_id, source_order_id)
+                    total_goods, total_discount, total_vat, total_amount, currency, exchange_rate, created_by, valid_until, salesperson_id, source_order_id, contract_id)
                 values (@companyId, @kind, @orderNo, @d::date, @dd::date, @p, @desc, @status, @goods, @disc, @vat, @goods - @disc + @vat,
-                    @currency, @rate, @userId, @validUntil::date, @salesperson, @src)
+                    @currency, @rate, @userId, @validUntil::date, @salesperson, @src, @contractId)
                 returning id
                 """, new { companyId, kind, orderNo, d = input.OrderDate.Date, dd = input.DeliveryDate?.Date, p = input.PartnerId,
                     desc = input.Description?.Trim(), status, totals.goods, totals.disc, totals.vat, currency, rate, userId, validUntil, salesperson,
-                    src = input.SourceOrderId }, tx);
+                    src = input.SourceOrderId, contractId }, tx);
             // Báo giá đã chốt thành đơn.
             if (input.SourceOrderId is int srcId)
             {
