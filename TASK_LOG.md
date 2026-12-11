@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Thuế nhà thầu nước ngoài theo ngoại tệ (112)
+- 112: `contractor_taxes.currency`, `exchange_rate`, `amount_fc`, `net_payable_fc` (cột VNĐ giữ nguyên ý nghĩa; `amount` = VNĐ quy đổi).
+- `ContractorTax.ForeignLines`: VNĐ từng dòng như cũ trên số quy đổi (thuế tính trên VNĐ); nguyên tệ dòng thuế = VNĐ / tỷ giá (2 số lẻ), dòng chi phí nhận
+  phần còn lại — giá gồm thuế: Có 331 đúng số hợp đồng; giá thực nhận: còn phải trả đúng số thực nhận. Chứng từ NT lập theo loại tiền hợp đồng, VNĐ từng dòng
+  cố định (`AmountVnd`), giá trị chưa thuế của dòng 1331 quy đúng VNĐ → 331 theo dõi nguyên tệ (sổ S32 / S33, đánh giá lại cuối kỳ); TK thuế không bị đánh
+  giá lại (ngoài danh sách khoản mục tiền tệ).
+- `/contractor-taxes/preview` và lập: `currency`, `exchange_rate` (thiếu tỷ giá → 400); xem trước trả `amount_vnd`, `net_payable_fc`.
+- Web: hộp thoại có Loại tiền hợp đồng, Tỷ giá (tự lấy theo ngày, sửa được), số tiền theo nguyên tệ, dòng quy đổi; danh sách có cột trả nhà thầu nguyên tệ, tỷ giá.
+- Kiểm thử: `dotnet test` 643/643 (2 test ngoại tệ); `npx tsc -b`; t146 thêm hợp đồng USD giá gồm thuế / thực nhận (bút toán, 331 USD, sổ ngoại tệ, bảng kê
+  mua vào, đối chiếu GTGT, 01/GTGT) — đạt; `ui/erp-146-shot.js` thêm hợp đồng USD — đạt; hồi quy t151, t090, t025, t104, t126, t143.
+
 ## 2026-12-11 — Claude — Bảng kê 01/TNDN đủ nguồn: chi phí mua, chi thẳng cho cá nhân
 - `TaxExtraEndpoints.NoInvoiceAsync` thêm: chi phí mua không có số hoá đơn — trên hoá đơn MH không số hoá đơn (dòng chi phí của cùng người bán; chi phí
   của người khác không kê) và chứng từ CP không số hoá đơn; phiếu chi / giấy báo nợ / phiếu kế toán ghi Nợ 15x, 21x, 24x, 6xx, 811 cho đối tượng có số CCCD

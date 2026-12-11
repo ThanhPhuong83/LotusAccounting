@@ -55,6 +55,32 @@ public static class ContractorTax
 
     public sealed record Accounts(string Expense, string Payable, string Vat, string Cit, string? InputVat);
 
+    /// <summary>Dòng bút toán theo nguyên tệ: số nguyên tệ và VNĐ cố định (thuế tính trên VNĐ quy đổi).</summary>
+    public sealed record FcLine(string Debit, string Credit, decimal AmountFc, decimal AmountVnd, string Description, bool IsVat);
+
+    /// <summary>
+    /// Hợp đồng bằng ngoại tệ: VNĐ từng dòng như <see cref="Lines"/> (trên số VNĐ quy đổi); nguyên tệ dòng thuế = VNĐ / tỷ giá (2 số lẻ), dòng chi phí nhận
+    /// phần còn lại để phải trả nhà thầu đúng nguyên tệ — giá gồm thuế: ghi Có 331 đúng số hợp đồng, còn phải trả = hợp đồng − thuế; giá thực nhận: còn phải
+    /// trả đúng số nhà thầu thực nhận.
+    /// </summary>
+    public static List<FcLine> ForeignLines(string method, decimal amountFc, decimal rate, Result r, Accounts a)
+    {
+        decimal Fc(decimal vnd) => decimal.Round(vnd / rate, 2, MidpointRounding.AwayFromZero);
+        var vnd = Lines(r, a);
+        var vatFc = r.Vat > 0 ? Fc(r.Vat) : 0;
+        var citFc = r.Cit > 0 ? Fc(r.Cit) : 0;
+        var creditFc = method == "gross" ? amountFc : amountFc + vatFc + citFc;   // tổng ghi Có 331
+        var inputVatFc = a.InputVat is not null && r.Vat > 0 ? vatFc : 0;
+        return vnd.Select((l, i) =>
+        {
+            var fc = i == 0 ? creditFc - inputVatFc
+                : l.IsVat ? inputVatFc
+                : l.Credit == a.Vat ? vatFc
+                : citFc;
+            return new FcLine(l.Debit, l.Credit, fc, l.Amount, l.Description, l.IsVat);
+        }).ToList();
+    }
+
     /// <summary>Bút toán (VND): chi phí / tài sản theo giá chưa thuế GTGT (thuế GTGT nộp thay vào Nợ 133 nếu được khấu trừ, không thì vào chi phí)
     /// đối ứng phải trả nhà thầu; khấu trừ thuế GTGT, TNDN từ phải trả.</summary>
     public static List<(string Debit, string Credit, decimal Amount, string Description, bool IsVat)> Lines(Result r, Accounts a)

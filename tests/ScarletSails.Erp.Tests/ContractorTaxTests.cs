@@ -65,4 +65,25 @@ public class ContractorTaxTests
             [new("ABC Ltd", null, "HD-01", "Dịch vụ", 100_000_000m, 5, 5_000_000m, 95_000_000m, 5, 4_750_000m)]);
         Assert.True(pdf.Length > 1000 && System.Text.Encoding.ASCII.GetString(pdf, 0, 4) == "%PDF");
     }
+
+    [Fact]
+    public void Foreign_gross_payable_in_currency()
+    {
+        var r = ContractorTax.Compute("gross", 250_000_000m, 5, 5);
+        var a = new ContractorTax.Accounts("6427", "331", "33311", "3334", "1331");
+        var l = ContractorTax.ForeignLines("gross", 10_000m, 25_000m, r, a);
+        Assert.Equal([9_500m, 500m, 500m, 475m], l.Select(x => x.AmountFc).ToArray());
+        Assert.Equal([237_500_000m, 12_500_000m, 12_500_000m, 11_875_000m], l.Select(x => x.AmountVnd).ToArray());
+        Assert.Equal(9_025m, l.Where(x => x.Credit == "331").Sum(x => x.AmountFc) - l.Where(x => x.Debit == "331").Sum(x => x.AmountFc));
+    }
+
+    [Fact]
+    public void Foreign_net_contractor_receives_exact_amount()
+    {
+        // 1.234,56 USD thực nhận, tỷ giá lẻ: thuế quy nguyên tệ làm tròn, phải trả vẫn đúng số thực nhận.
+        var r = ContractorTax.Compute("net", decimal.Round(1_234.56m * 25_431.5m, 0), 5, 5);
+        var l = ContractorTax.ForeignLines("net", 1_234.56m, 25_431.5m, r, new ContractorTax.Accounts("6427", "331", "33311", "3334", null));
+        Assert.Equal(1_234.56m, l.Where(x => x.Credit == "331").Sum(x => x.AmountFc) - l.Where(x => x.Debit == "331").Sum(x => x.AmountFc));
+        Assert.Equal(r.VatRevenue, l[0].AmountVnd);
+    }
 }

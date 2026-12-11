@@ -15,8 +15,10 @@ type CtRow = {
   id: number; doc_date: string; voucher_id: number | null; voucher_no: string | null; partner_name: string; tax_code: string | null; contract_no: string | null;
   description: string | null; business_name: string; method: 'gross' | 'net'; amount: number; vat_rate: number; cit_rate: number; vat_revenue: number;
   vat: number; cit_revenue: number; cit: number; net_payable: number; expense_account: string; deduct_vat: boolean;
+  currency: string; exchange_rate: number; amount_fc: number | null; net_payable_fc: number | null;
 };
-type Preview = { vat_revenue: number; vat: number; cit_revenue: number; cit: number; net_payable: number; total_tax: number };
+type Preview = { vat_revenue: number; vat: number; cit_revenue: number; cit: number; net_payable: number; total_tax: number;
+  currency: string; exchange_rate: number; amount_vnd: number; net_payable_fc: number | null };
 
 /**
  * Thuế nhà thầu nước ngoài (bên Việt Nam khấu trừ, nộp thay): lập khoản thanh toán cho nhà thầu → chứng từ NT ghi sổ ngay
@@ -44,7 +46,10 @@ export function ContractorTaxScreen() {
     { key: 'vat', title: 'Thuế GTGT', type: 'money', width: 112, total: true },
     { key: 'cit_revenue', title: 'Doanh thu tính TNDN', type: 'money', width: 128, total: true },
     { key: 'cit', title: 'Thuế TNDN', type: 'money', width: 112, total: true },
-    { key: 'net_payable', title: 'Trả nhà thầu', type: 'money', width: 124, total: true },
+    { key: 'net_payable', title: 'Trả nhà thầu (VNĐ)', type: 'money', width: 128, total: true },
+    { key: 'net_payable_fc', title: 'Trả nhà thầu (nguyên tệ)', width: 150, align: 'right',
+      value: (r) => (r.net_payable_fc != null ? `${fmtMoney(r.net_payable_fc, 2)} ${r.currency}` : '') },
+    { key: 'exchange_rate', title: 'Tỷ giá', width: 90, align: 'right', value: (r) => (r.currency !== 'VND' ? fmtMoney(r.exchange_rate, 2) : '') },
     { key: 'expense_account', title: 'TK chi phí', width: 80, align: 'center' },
   ], []);
   async function remove() {
@@ -88,6 +93,9 @@ export function ContractorTaxScreen() {
 function ContractorTaxDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const partners = useCatalog('partners');
   const accounts = useCatalog('accounts');
+  const currencies = useCatalog('currencies');
+  const [currency, setCurrency] = useState<string | null>('VND');
+  const [rate, setRate] = useState<number | null>(1);
   const [types, setTypes] = useState<BizType[]>([]);
   const [date, setDate] = useState<string | null>(isoToday());
   const [partnerId, setPartnerId] = useState<string | null>(null);
@@ -111,14 +119,22 @@ function ContractorTaxDialog({ onClose, onDone }: { onClose: () => void; onDone:
   const accOpts = useMemo<ComboOption[]>(
     () => accounts.filter((a) => a.is_active && a.is_detail && /^(15|2|6|8)/.test(a.code)).map((a) => ({ value: a.code, code: a.code, label: a.name })), [accounts]);
   const biz = types.find((t) => t.code === type);
+  const foreign = !!currency && currency !== 'VND';
+  const curOpts = useMemo<ComboOption[]>(() => currencies.filter((c) => c.kind !== 'gold').map((c) => ({ value: c.code.trim(), code: c.code.trim(), label: c.name })),
+    [currencies]);
+  // Tỷ giá theo ngày của loại tiền (sửa được).
   useEffect(() => {
-    if (!amount || amount <= 0 || vatRate == null || citRate == null) { setPreview(null); return; }
+    if (!foreign || !date) { setRate(1); return; }
+    get<{ rate: number | null }>('/exchange-rates/at', { currency, date }).then((r) => setRate(r.rate ?? null), () => undefined);
+  }, [currency, date, foreign]);
+  useEffect(() => {
+    if (!amount || amount <= 0 || vatRate == null || citRate == null || (foreign && !rate)) { setPreview(null); return; }
     const t = setTimeout(() => {
-      post<Preview>('/contractor-taxes/preview', { method, amount, vat_rate: vatRate, cit_rate: citRate }).then((p) => { setPreview(p); setErr(''); },
-        (e) => { setPreview(null); setErr(errorText(e)); });
+      post<Preview>('/contractor-taxes/preview', { method, amount, vat_rate: vatRate, cit_rate: citRate, currency, exchange_rate: foreign ? rate : 1 })
+        .then((p) => { setPreview(p); setErr(''); }, (e) => { setPreview(null); setErr(errorText(e)); });
     }, 250);
     return () => clearTimeout(t);
-  }, [method, amount, vatRate, citRate]);
+  }, [method, amount, vatRate, citRate, currency, rate, foreign]);
   function pickType(code: string) {
     setType(code);
     const t = types.find((x) => x.code === code);
@@ -130,7 +146,7 @@ function ContractorTaxDialog({ onClose, onDone }: { onClose: () => void; onDone:
     try {
       const r = await post<{ id: number; voucher_id: number }>('/contractor-taxes', {
         date, partner_id: Number(partnerId), contract_no: contract || null, description: desc || null, business_type: type, method, amount,
-        vat_rate: vatRate ?? 0, cit_rate: citRate ?? 0, expense_account: expense, deduct_vat: deduct,
+        vat_rate: vatRate ?? 0, cit_rate: citRate ?? 0, expense_account: expense, deduct_vat: deduct, currency, exchange_rate: foreign ? rate : 1,
       });
       toast('Đã lập chứng từ thuế nhà thầu.');
       onDone();
@@ -167,8 +183,11 @@ function ContractorTaxDialog({ onClose, onDone }: { onClose: () => void; onDone:
         <label><input type="radio" checked={method === 'net'} onChange={() => setMethod('net')} /> Giá nhà thầu thực nhận (bên Việt Nam chịu thuế)</label>
       </div>
       <div className="form-grid">
-        <label className="fld"><span>{method === 'gross' ? 'Giá trị hợp đồng (VND)' : 'Số nhà thầu thực nhận (VND)'}<i className="req">*</i></span>
-          <MoneyInput value={amount} onChange={setAmount} /></label>
+        <label className="fld"><span>Loại tiền hợp đồng</span>
+          <Combo value={currency} options={curOpts} showValue dropdownWidth={260} onChange={(v) => setCurrency(v ?? 'VND')} /></label>
+        {foreign && <label className="fld"><span>Tỷ giá quy đổi<i className="req">*</i></span><MoneyInput value={rate} decimals={2} onChange={setRate} /></label>}
+        <label className="fld"><span>{method === 'gross' ? `Giá trị hợp đồng (${currency ?? 'VND'})` : `Số nhà thầu thực nhận (${currency ?? 'VND'})`}<i className="req">*</i></span>
+          <MoneyInput value={amount} decimals={foreign ? 2 : 0} onChange={setAmount} /></label>
         <label className="fld"><span>Tỷ lệ % GTGT trên doanh thu</span><MoneyInput value={vatRate} onChange={setVatRate} decimals={3} /></label>
         <label className="fld"><span>Tỷ lệ % TNDN</span><MoneyInput value={citRate} onChange={setCitRate} decimals={3} /></label>
         <label className="fld"><span>TK chi phí / tài sản<i className="req">*</i></span>
@@ -184,8 +203,13 @@ function ContractorTaxDialog({ onClose, onDone }: { onClose: () => void; onDone:
             <tr>
               <td>{deduct && preview.vat > 0 ? `Chi phí Nợ ${expense ?? ''}` : `Chi phí Nợ ${expense ?? ''} (gồm thuế GTGT)`}</td>
               <td className="num">{fmtMoney(deduct ? preview.vat_revenue - preview.vat : preview.vat_revenue)}</td>
-              <td>Còn phải trả nhà thầu (331)</td><td className="num b">{fmtMoney(preview.net_payable)}</td>
+              <td>Còn phải trả nhà thầu (331)</td><td className="num b">{fmtMoney(preview.net_payable)}
+                {preview.net_payable_fc != null && <div className="muted small">= {fmtMoney(preview.net_payable_fc, 2)} {preview.currency}</div>}</td>
             </tr>
+            {foreign && (
+              <tr className="muted"><td colSpan={4}>Quy đổi {fmtMoney(amount ?? 0, 2)} {currency} × {fmtMoney(rate ?? 0, 2)} = {fmtMoney(preview.amount_vnd)} VNĐ; thuế tính trên
+                VNĐ quy đổi; phải trả nhà thầu theo dõi bằng {currency} (đánh giá lại cuối kỳ).</td></tr>
+            )}
           </tbody>
         </table>
       )}

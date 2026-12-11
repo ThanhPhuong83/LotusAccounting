@@ -110,7 +110,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Bảng kê 01/TNDN | Bảng kê thu mua hàng hoá, dịch vụ mua vào không có hoá đơn (hoá đơn mua MH không số hoá đơn), số CCCD người bán (107), bản in mẫu | **Đã xong (11/12/2026)** |
 | Sổ nhật ký mua / bán hàng | S03a3-DN (mua chịu, Có 331) / S03a4-DN (bán chịu, Nợ 131) từ sổ cái, chia cột theo mẫu | **Đã xong (11/12/2026)** |
 | Sổ kho theo mẫu | S11-DN tổng hợp chi tiết theo TK kho + đối chiếu sổ cái; thẻ kho (S10-DN) có đơn giá | **Đã xong (11/12/2026)** |
-| Thuế nhà thầu nước ngoài | Gross / net theo tỷ lệ ngành nghề, chứng từ NT (108), tờ khai 01/NTNN bản nháp, không lẫn vào đầu ra 01/GTGT | **Đã xong (11/12/2026)** |
+| Thuế nhà thầu nước ngoài | Gross / net theo tỷ lệ ngành nghề, chứng từ NT (108), hợp đồng ngoại tệ (112), tờ khai 01/NTNN bản nháp, không lẫn vào đầu ra 01/GTGT | **Đã xong (11/12/2026)** |
 | Hợp đồng mua / bán | Hợp đồng (109) gắn đơn hàng, chứng từ mua bán, phiếu thu / chi (ứng trước, đặt cọc); đã đặt / đã xuất HĐ / đã thu / còn lại, cảnh báo hết hạn, vượt giá trị | **Đã xong (11/12/2026)** |
 | Sổ theo dõi TSCĐ, CCDC tại nơi sử dụng (S22-DN) | Theo bộ phận, theo lịch sử điều chuyển; đầu năm / tăng / giảm / cuối năm | **Đã xong (11/12/2026)** |
 | Thẻ tính giá thành (S37-DN), sổ chi phí SXKD (S36-DN) | Dở dang / giá thành theo khoản mục 621–627 (110), sổ chi phí chia cột theo khoản mục / TK chi tiết | **Đã xong (11/12/2026)** |

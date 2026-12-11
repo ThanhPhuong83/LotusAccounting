@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Thuế nhà thầu nước ngoài bằng ngoại tệ
+- Khoản thanh toán cho nhà thầu nước ngoài nhập được theo **loại tiền của hợp đồng** (USD…): tỷ giá tự lấy theo ngày, thuế GTGT / TNDN tính trên VNĐ quy đổi;
+  khoản còn phải trả nhà thầu theo dõi bằng nguyên tệ (trả bằng USD, sổ ngoại tệ, đánh giá lại tỷ giá cuối kỳ khớp).
+
 ## 2026-12-11 — Bảng kê 01/TNDN đầy đủ hơn
 - Bảng kê hàng hoá, dịch vụ mua vào không có hoá đơn (01/TNDN) lấy thêm chi phí mua không có hoá đơn và các khoản trả thẳng bằng phiếu chi / báo nợ /
   phiếu kế toán cho cá nhân (đối tượng có số CCCD) không kèm hoá đơn.

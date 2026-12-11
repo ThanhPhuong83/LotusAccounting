@@ -4,10 +4,10 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record ContractorTaxPreviewInput(string Method, decimal Amount, decimal VatRate, decimal CitRate);
+public sealed record ContractorTaxPreviewInput(string Method, decimal Amount, decimal VatRate, decimal CitRate, string? Currency = null, decimal? ExchangeRate = null);
 public sealed record ContractorTaxInput(DateTime Date, int PartnerId, string? ContractNo, string? Description, string BusinessType, string Method,
     decimal Amount, decimal VatRate, decimal CitRate, string? ExpenseAccount, bool DeductVat = true, string? PayableAccount = null,
-    string? VatAccount = null, string? CitAccount = null, string? InputVatAccount = null, int? JobId = null);
+    string? VatAccount = null, string? CitAccount = null, string? InputVatAccount = null, int? JobId = null, string? Currency = null, decimal? ExchangeRate = null);
 
 /// <summary>
 /// Thuế nhà thầu nước ngoài (phương pháp trực tiếp): lập khoản thanh toán cho nhà thầu → chứng từ NT đã ghi sổ (xem <see cref="ContractorTax"/>);
@@ -17,14 +17,16 @@ public static class ContractorTaxEndpoints
 {
     private sealed record Row(int Id, DateTime DocDate, long? VoucherId, string? VoucherNo, int PartnerId, string PartnerCode, string PartnerName,
         string? TaxCode, string? ContractNo, string? Description, string BusinessType, string Method, decimal Amount, decimal VatRate, decimal CitRate,
-        decimal VatRevenue, decimal Vat, decimal CitRevenue, decimal Cit, decimal NetPayable, string ExpenseAccount, string? InputVatAccount);
+        decimal VatRevenue, decimal Vat, decimal CitRevenue, decimal Cit, decimal NetPayable, string ExpenseAccount, string? InputVatAccount,
+        string Currency, decimal ExchangeRate, decimal? AmountFc, decimal? NetPayableFc);
 
     private const string Select = """
         select c.id as "Id", c.doc_date::timestamp as "DocDate", c.voucher_id as "VoucherId", v.voucher_no as "VoucherNo", c.partner_id as "PartnerId",
                p.code as "PartnerCode", p.name as "PartnerName", p.tax_code as "TaxCode", c.contract_no as "ContractNo", c.description as "Description",
                c.business_type as "BusinessType", c.method as "Method", c.amount as "Amount", c.vat_rate as "VatRate", c.cit_rate as "CitRate",
                c.vat_revenue as "VatRevenue", c.vat as "Vat", c.cit_revenue as "CitRevenue", c.cit as "Cit", c.net_payable as "NetPayable",
-               c.expense_account as "ExpenseAccount", c.input_vat_account as "InputVatAccount"
+               c.expense_account as "ExpenseAccount", c.input_vat_account as "InputVatAccount", c.currency as "Currency", c.exchange_rate as "ExchangeRate",
+               c.amount_fc as "AmountFc", c.net_payable_fc as "NetPayableFc"
         from contractor_taxes c join partners p on p.id = c.partner_id left join vouchers v on v.id = c.voucher_id
         """;
 
@@ -35,7 +37,18 @@ public static class ContractorTaxEndpoints
         business_name = ContractorTax.Types.FirstOrDefault(t => t.Code == r.BusinessType)?.Name ?? r.BusinessType, method = r.Method, amount = r.Amount,
         vat_rate = r.VatRate, cit_rate = r.CitRate, vat_revenue = r.VatRevenue, vat = r.Vat, cit_revenue = r.CitRevenue, cit = r.Cit,
         net_payable = r.NetPayable, expense_account = r.ExpenseAccount, deduct_vat = r.InputVatAccount is not null,
+        currency = r.Currency, exchange_rate = r.ExchangeRate, amount_fc = r.AmountFc, net_payable_fc = r.NetPayableFc,
     };
+
+    /// <summary>Loại tiền / tỷ giá của khoản thanh toán: VND tỷ giá 1; ngoại tệ (không phải vàng) phải có tỷ giá dương, tối đa 4 số lẻ.</summary>
+    private static (string Currency, decimal Rate) Fx(string? currency, decimal? rate)
+    {
+        var cur = string.IsNullOrWhiteSpace(currency) ? "VND" : currency.Trim().ToUpperInvariant();
+        if (cur == "VND") return (cur, 1);
+        if (rate is not > 0) throw new ErpException("Nhập tỷ giá quy đổi của hợp đồng ngoại tệ.");
+        if (decimal.Round(rate.Value, 4) != rate.Value) throw new ErpException("Tỷ giá tối đa 4 số lẻ.");
+        return (cur, rate.Value);
+    }
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -46,8 +59,17 @@ public static class ContractorTaxEndpoints
 
         g.MapPost("/preview", (ContractorTaxPreviewInput i) =>
         {
-            var r = ContractorTax.Compute(i.Method, i.Amount, i.VatRate, i.CitRate);
-            return Results.Ok(new { vat_revenue = r.VatRevenue, vat = r.Vat, cit_revenue = r.CitRevenue, cit = r.Cit, net_payable = r.NetPayable, total_tax = r.Vat + r.Cit });
+            var (cur, rate) = Fx(i.Currency, i.ExchangeRate);
+            var amountVnd = decimal.Round(i.Amount * rate, 0, MidpointRounding.AwayFromZero);
+            var r = ContractorTax.Compute(i.Method, amountVnd, i.VatRate, i.CitRate);
+            decimal? netFc = null;
+            if (cur != "VND")
+            {
+                var fl = ContractorTax.ForeignLines(i.Method, decimal.Round(i.Amount, 2), rate, r, new ContractorTax.Accounts("6", "331", "33311", "3334", null));
+                netFc = fl.Where(l => l.Credit == "331").Sum(l => l.AmountFc) - fl.Where(l => l.Debit == "331").Sum(l => l.AmountFc);
+            }
+            return Results.Ok(new { vat_revenue = r.VatRevenue, vat = r.Vat, cit_revenue = r.CitRevenue, cit = r.Cit, net_payable = r.NetPayable, total_tax = r.Vat + r.Cit,
+                currency = cur, exchange_rate = rate, amount_vnd = amountVnd, net_payable_fc = netFc });
         }).RequirePerm(Perm.VoucherView);
 
         g.MapGet("", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
@@ -63,7 +85,9 @@ public static class ContractorTaxEndpoints
         {
             var companyId = ctx.CompanyId();
             var type = ContractorTax.Types.FirstOrDefault(t => t.Code == i.BusinessType) ?? throw new ErpException("Chọn ngành nghề tính thuế.");
-            var r = ContractorTax.Compute(i.Method, i.Amount, i.VatRate, i.CitRate);
+            var (cur, rate) = Fx(i.Currency, i.ExchangeRate);
+            var amountFc = cur == "VND" ? (decimal?)null : decimal.Round(i.Amount, 2);
+            var r = ContractorTax.Compute(i.Method, decimal.Round(i.Amount * rate, 0, MidpointRounding.AwayFromZero), i.VatRate, i.CitRate);
             static string Acc(string? v, string def) => string.IsNullOrWhiteSpace(v) ? def : v.Trim();
             var a = new ContractorTax.Accounts(Acc(i.ExpenseAccount, ""), Acc(i.PayableAccount, "331"), Acc(i.VatAccount, "33311"), Acc(i.CitAccount, "3334"),
                 i.DeductVat ? Acc(i.InputVatAccount, "1331") : null);
@@ -75,22 +99,32 @@ public static class ContractorTaxEndpoints
             if (p.Name is null) throw new ErpException("Chọn nhà thầu (nhà cung cấp trong danh mục).");
             var contract = string.IsNullOrWhiteSpace(i.ContractNo) ? null : i.ContractNo.Trim();
             var desc = string.IsNullOrWhiteSpace(i.Description) ? $"Thuế nhà thầu nước ngoài - {p.Name}" + (contract is null ? "" : $" - HĐ {contract}") : i.Description.Trim();
-            var lines = ContractorTax.Lines(r, a).Select(l => new VoucherLineInput(l.Debit, l.Credit, l.Amount, l.Description, i.PartnerId,
+            // Ngoại tệ: chứng từ theo loại tiền của hợp đồng, VNĐ từng dòng cố định theo thuế tính trên VNĐ quy đổi (xem ContractorTax.ForeignLines).
+            var fcLines = amountFc is decimal af
+                ? ContractorTax.ForeignLines(i.Method, af, rate, r, a)
+                : ContractorTax.Lines(r, a).Select(l => new ContractorTax.FcLine(l.Debit, l.Credit, l.Amount, l.Amount, l.Description, l.IsVat)).ToList();
+            if (fcLines.Any(l => l.AmountFc <= 0)) throw new ErpException("Số tiền quá nhỏ so với tỷ giá — thuế quy ra nguyên tệ bằng 0.");
+            var lines = fcLines.Select(l => new VoucherLineInput(l.Debit, l.Credit, l.AmountFc, l.Description, i.PartnerId,
                 l.Debit == a.Expense ? i.JobId : null,
                 // Dòng thuế được khấu trừ lên bảng kê mua vào: chứng từ = số hợp đồng (nếu có), không có thì theo đầu chứng từ (nhà thầu).
-                VatBase: l.IsVat ? r.VatRevenue - r.Vat : null, InvoiceNo: l.IsVat ? contract : null, InvoiceDate: l.IsVat && contract is not null ? i.Date.Date : null,
+                VatBase: l.IsVat ? (r.VatRevenue - r.Vat) / rate : null, AmountVnd: amountFc is null ? null : l.AmountVnd,
+                InvoiceNo: l.IsVat ? contract : null, InvoiceDate: l.IsVat && contract is not null ? i.Date.Date : null,
                 InvoicePartnerName: l.IsVat && contract is not null ? p.Name : null, InvoiceTaxCode: l.IsVat && contract is not null ? p.TaxCode : null)).ToList();
+            var netFc = amountFc is null ? (decimal?)null
+                : fcLines.Where(l => l.Credit == a.Payable).Sum(l => l.AmountFc) - fcLines.Where(l => l.Debit == a.Payable).Sum(l => l.AmountFc);
             var voucherId = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput(
-                "NT", null, i.Date.Date, null, i.PartnerId, null, null, null, desc, "VND", 1, null, null, 0, true, lines));
+                "NT", null, i.Date.Date, null, i.PartnerId, null, null, null, desc, cur, rate, null, null, 0, true, lines));
             var id = await conn.ExecuteScalarAsync<int>("""
                 insert into contractor_taxes(company_id, voucher_id, doc_date, partner_id, contract_no, description, business_type, method, amount, vat_rate, cit_rate,
-                    vat_revenue, vat, cit_revenue, cit, net_payable, expense_account, payable_account, vat_account, cit_account, input_vat_account, created_by)
+                    vat_revenue, vat, cit_revenue, cit, net_payable, expense_account, payable_account, vat_account, cit_account, input_vat_account, created_by,
+                    currency, exchange_rate, amount_fc, net_payable_fc)
                 values (@companyId, @voucherId, @date::date, @PartnerId, @contract, @desc, @code, @Method, @amount, @VatRate, @CitRate,
-                    @VatRevenue, @Vat, @CitRevenue, @Cit, @NetPayable, @Expense, @Payable, @VatAcc, @CitAcc, @InputVat, @userId)
+                    @VatRevenue, @Vat, @CitRevenue, @Cit, @NetPayable, @Expense, @Payable, @VatAcc, @CitAcc, @InputVat, @userId,
+                    @cur, @rate, @amountFc, @netFc)
                 returning id
-                """, new { companyId, voucherId, date = i.Date.Date, i.PartnerId, contract, desc, code = type.Code, i.Method, amount = decimal.Round(i.Amount, 0),
+                """, new { companyId, voucherId, date = i.Date.Date, i.PartnerId, contract, desc, code = type.Code, i.Method, amount = decimal.Round(i.Amount * rate, 0, MidpointRounding.AwayFromZero),
                     i.VatRate, i.CitRate, r.VatRevenue, r.Vat, r.CitRevenue, r.Cit, r.NetPayable, a.Expense, a.Payable, VatAcc = a.Vat, CitAcc = a.Cit,
-                    a.InputVat, userId = ctx.UserId() }, tx);
+                    a.InputVat, userId = ctx.UserId(), cur, rate, amountFc, netFc }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "contractor_taxes", id,
                 $"{p.Name}: GTGT {FinancialReports.Fmt(r.Vat)}, TNDN {FinancialReports.Fmt(r.Cit)}");
             await tx.CommitAsync();

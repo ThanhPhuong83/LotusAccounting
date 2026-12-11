@@ -74,10 +74,10 @@ H["Authorization"] = "Bearer " + call("POST", "/auth/login", {"username": "admin
 step = sys.argv[1]
 
 
-def ct(date, partner, amount, method="gross", btype="service", vat=5, cit=5, expense="6427", deduct=True, contract="HD-01", expect=200):
+def ct(date, partner, amount, method="gross", btype="service", vat=5, cit=5, expense="6427", deduct=True, contract="HD-01", expect=200, cur=None, rate=None):
     return call("POST", "/contractor-taxes", {"date": date, "partner_id": partner, "contract_no": contract, "description": None, "business_type": btype,
                                               "method": method, "amount": amount, "vat_rate": vat, "cit_rate": cit, "expense_account": expense,
-                                              "deduct_vat": deduct}, expect=expect)
+                                              "deduct_vat": deduct, "currency": cur, "exchange_rate": rate}, expect=expect)
 
 
 def led(vid):
@@ -145,6 +145,32 @@ if step == "run":
     check(sql(f"select count(*) from vouchers where id = {c['voucher_id']}") == "0" and len(call("GET", "/contractor-taxes?from=2026-03-01&to=2026-03-31")) == 2,
           "xoá khoản thuế → xoá chứng từ NT")
     call("DELETE", f"/contractor-taxes/{c['id']}", expect=404)
+
+    # Hợp đồng USD (112): thuế tính trên VNĐ quy đổi; phải trả nhà thầu theo dõi bằng USD (giá gồm thuế và giá thực nhận cùng ra 9.025 USD).
+    pv = call("POST", "/contractor-taxes/preview", {"method": "gross", "amount": 10_000, "vat_rate": 5, "cit_rate": 5, "currency": "USD", "exchange_rate": 25_000})
+    check((pv["amount_vnd"], pv["vat"], pv["cit"], pv["net_payable"], pv["net_payable_fc"]) == (250_000_000, 12_500_000, 11_875_000, 225_625_000, 9_025),
+          f"xem trước USD: 10.000 × 25.000 = 250tr, GTGT 12,5tr, TNDN 11,875tr, trả 9.025 USD ({pv['net_payable_fc']})")
+    ct("2026-04-10", pid["FC02"], 10_000, cur="USD", expect=400)          # thiếu tỷ giá
+    u1 = ct("2026-04-10", pid["FC02"], 10_000, cur="USD", rate=25_000, contract="USD-01")
+    u2 = ct("2026-04-12", pid["FC02"], 9_025, method="net", cur="USD", rate=25_000, contract="USD-02")
+    lines = sql(f"select string_agg(debit_account||'/'||credit_account||':'||amount::numeric(18,2)||':'||amount_vnd::bigint, ' ' order by line_no) from voucher_lines where voucher_id = {u1['voucher_id']}")
+    check(lines == "6427/331:9500.00:237500000 1331/331:500.00:12500000 331/33311:500.00:12500000 331/3334:475.00:11875000", f"bút toán USD: {lines}")
+    bal = sql(f"select sum(credit_fc - debit_fc)::numeric(18,2)||'|'||sum(credit - debit)::bigint from ledger_entries where company_id = {cid} and account = '331' "
+              f"and partner_id = {pid['FC02']} and trim(currency) = 'USD'")
+    check(bal == "18050.00|451250000", f"331 FC02 theo USD: 2 × 9.025 USD = 451.250.000 ({bal})")
+    fx = call("GET", f"/reports/fx-ledger?account=331&currency=USD&from=2026-04-01&to=2026-04-30&partnerId={pid['FC02']}")
+    check(fx["closing"] == {"fc": -18050, "vnd": -451_250_000}, "sổ ngoại tệ 331: dư Có 18.050 USD")
+    vin = [r for r in call("GET", "/tax/vat-list?side=in&from=2026-04-01&to=2026-04-30")["rows"] if r["voucher_no"].startswith("NT")]
+    check(sorted((r["net"], r["vat"]) for r in vin) == [(237_500_000, 12_500_000)] * 2, "bảng kê mua vào: giá trị 237,5tr / thuế 12,5tr đúng VNĐ")
+    rec = call("GET", "/tax/vat-reconcile?from=2026-04-01&to=2026-04-30")
+    check(not [i for i in rec["issues"] if str(i.get("voucher_no", "")).startswith("NT")], "đối chiếu GTGT tháng 4: chứng từ NT USD không lệch")
+    vr4 = call("GET", "/tax/vat-return?from=2026-04-01&to=2026-04-30")
+    check(vr4["values"]["28"] == 0 and vr4["values"]["25"] == 25_000_000 and not any("3331" in w or "133" in w for w in vr4["warnings"]),
+          "01/GTGT tháng 4: đầu ra 0, đầu vào 25tr, không báo lệch sổ cái")
+    us = [r for r in call("GET", "/contractor-taxes?from=2026-04-01&to=2026-04-30")]
+    check([(r["currency"], r["exchange_rate"], r["amount_fc"], r["net_payable_fc"], r["amount"]) for r in us]
+          == [("USD", 25_000, 10_000, 9_025, 250_000_000), ("USD", 25_000, 9_025, 9_025, 225_625_000)], "danh sách: nguyên tệ, tỷ giá, trả nhà thầu USD")
+
     H["X-Company-Id"] = "1"
     call("DELETE", f"/contractor-taxes/{a['id']}", expect=404)
     print("XONG t146")

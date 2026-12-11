@@ -33,7 +33,7 @@ const { chromium } = require('playwright');
   const partner = p.locator('.dlg .combo input, .dlg [role=combobox]').first();
   await partner.click(); await partner.fill('FC02'); await p.waitForTimeout(400); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
   await p.locator('.dlg input[type=radio]').nth(1).check();
-  const money = p.locator('.dlg .form-grid').nth(1).locator('input').first();
+  const money = p.locator('.dlg label:has-text("Số nhà thầu thực nhận (VND)") input').first();
   await money.fill('90250000'); await money.press('Tab'); await p.waitForTimeout(1200);
   const pv = (await p.locator('.dlg .mini-table').innerText()).replace(/\s+/g, ' ');
   say(pv.includes('100.000.000') && pv.includes('5.000.000') && pv.includes('4.750.000') && pv.includes('90.250.000'), `xem trước: ${pv.slice(0, 140)}`);
@@ -43,6 +43,25 @@ const { chromium } = require('playwright');
   await march();
   say((await p.locator('.dg-table tbody tr').count()) === 3, 'sau khi lập: 3 khoản');
   await p.screenshot({ path: `erp/${name}-list.png` });
+  // Hợp đồng USD: tỷ giá tự lấy theo ngày, xem trước VNĐ quy đổi và số USD còn phải trả.
+  await p.getByRole('button', { name: 'Thêm', exact: true }).click(); await p.waitForTimeout(800);
+  await p.locator('.dlg input:not(.date-native)').first().fill('26/03/2026'); await p.keyboard.press('Tab');
+  const partner2 = p.locator('.dlg .combo input, .dlg [role=combobox]').first();
+  await partner2.click(); await partner2.fill('FC01'); await p.waitForTimeout(400); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+  const curBox = p.locator('.dlg label:has-text("Loại tiền hợp đồng") input').first();
+  await curBox.click(); await curBox.fill('USD'); await p.waitForTimeout(400); await p.keyboard.press('Enter'); await p.waitForTimeout(1200);
+  const rateVal = await p.locator('.dlg label:has-text("Tỷ giá quy đổi") input').first().inputValue().catch(() => '');
+  say(rateVal.replace(/\D/g, '').startsWith('25400'), `tỷ giá tự lấy theo ngày: ${rateVal}`);
+  const amt = p.locator('.dlg label:has-text("Giá trị hợp đồng (USD)") input').first();
+  await amt.fill('1000'); await amt.press('Tab'); await p.waitForTimeout(1200);
+  const pv2 = (await p.locator('.dlg .mini-table').innerText().catch(() => '')).replace(/\s+/g, ' ');
+  say(pv2.includes('25.400.000') && pv2.includes('USD'), `xem trước USD: ${pv2.slice(-160)}`);
+  await p.screenshot({ path: `erp/${name}-usd.png` });
+  await p.getByRole('button', { name: 'Lập chứng từ' }).click(); await p.waitForTimeout(1500);
+  if (await p.locator('.dlg').count()) { say(false, 'hộp thoại USD chưa đóng: ' + (await p.locator('.dlg .form-error').innerText().catch(() => '?'))); await p.keyboard.press('Escape'); }
+  await march();
+  const usdRow = (await p.locator('.dg-table tbody tr').allInnerTexts()).find((t) => t.includes('USD')) ?? '';
+  say((await p.locator('.dg-table tbody tr').count()) === 4 && usdRow.includes('902,5') || usdRow.includes('902.5'), `dòng USD: ${usdRow.replace(/\s+/g, ' ').slice(0, 200)}`);
   const [res] = await Promise.all([
     p.waitForResponse((r) => r.url().includes('/declaration-pdf'), { timeout: 15000 }),
     p.getByRole('button', { name: /Tờ khai 01\/NTNN/ }).click(),
