@@ -96,11 +96,11 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     intro: 'Nhập kho, xuất kho, chuyển kho; định kỳ kiểm kê; cuối kỳ tính giá xuất kho rồi xem tổng hợp nhập xuất tồn.',
     stages: [
       { title: 'Nhập kho', nodes: ['inventory/receipts', 'inventory/opening'] },
-      { title: 'Xuất, chuyển kho', nodes: ['inventory/issues', 'inventory/transfers', 'inventory/assembly'] },
+      { title: 'Xuất, chuyển kho', hint: 'Xuất NVL theo lệnh sản xuất', nodes: ['inventory/issues', 'inventory/transfers', 'inventory/production-orders', 'inventory/assembly'] },
       { title: 'Kiểm kê', nodes: ['inventory/stocktakes'] },
       { title: 'Tính giá xuất', hint: 'Bình quân, FIFO, đích danh', nodes: ['inventory/recalc-cost'] },
     ],
-    reports: ['inventory/stock-summary', 'inventory/stock-by-account', 'inventory/item-ledger', 'inventory/by-warehouse', 'inventory/lot-expiry', 'inventory/slow-moving'],
+    reports: ['inventory/charts', 'inventory/stock-summary', 'inventory/stock-by-account', 'inventory/item-ledger', 'inventory/by-warehouse', 'inventory/lot-expiry', 'inventory/slow-moving'],
     catalogs: ['inventory/items', 'inventory/item-groups', 'inventory/warehouses', 'inventory/excel-import'],
   },
   costing: {

@@ -46,6 +46,7 @@ import { PurchaseDashboard, SalesDashboard } from './trade/TradeDashboard';
 import { InputInvoiceScreen } from './trade/InputInvoiceScreen';
 import { SalePricingScreen } from './trade/SalePricingScreen';
 import { SalesXmlScreen } from './trade/SalesXmlScreen';
+import { InventoryDashboard } from './trade/InventoryDashboard';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
@@ -285,7 +286,9 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/excel-import', title: 'Nhập phiếu kho, chuyển kho từ Excel', module: 'inventory', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'nhap excel hang loat phieu nhap xuat chuyen kho lo dich danh', render: () => <TradeImportScreen /> },
   { key: 'inventory/stocktakes', title: 'Kiểm kê kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem ke bien ban thua thieu 1381 3381 chenh lech', render: () => <StocktakeScreen /> },
   { key: 'inventory/assembly', title: 'Lắp ráp, tháo dỡ', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lap rap thao do linh kien bo phan dinh muc 154 gop hang tach hang', render: () => <AssemblyScreen /> },
+  { key: 'inventory/production-orders', title: 'Lệnh sản xuất', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lenh san xuat xuat nvl thanh pham', render: () => <ProductionOrderScreen /> },
   { key: 'inventory/lot-expiry', title: 'Tồn kho theo lô, hạn dùng', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'han dung hsd het han lo fefo duoc pham thuc pham', render: () => <LotExpiryScreen /> },
+  { key: 'inventory/charts', title: 'Biểu đồ kho', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'bieu do ton kho nhap xuat cham luan chuyen gia tri ton', render: () => <InventoryDashboard /> },
   { key: 'inventory/stock-summary', title: 'Tổng hợp nhập xuất tồn', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'nxt ton kho', render: () => <StockSummaryScreen /> },
   { key: 'inventory/stock-by-account', title: 'Tổng hợp chi tiết vật tư, hàng hoá theo TK (S11-DN)', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 's11 tong hop chi tiet doi chieu so cai 152 153 155 156 ton kho', render: () => <StockByAccountScreen /> },
   { key: 'inventory/item-ledger', title: 'Thẻ kho', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'so chi tiet vat tu hang hoa s10 s12 don gia', render: () => <ItemLedgerScreen /> },

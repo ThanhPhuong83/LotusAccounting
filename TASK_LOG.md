@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Kho: biểu đồ kho, lệnh sản xuất trên menu Kho
+- Đối chiếu menu Kho của phần mềm tham khảo: đã có nhập / xuất / chuyển kho, lắp ráp, kiểm kê, tính giá xuất, hàng hoá. "Sắp xếp thứ tự chứng từ nhập xuất" không cần:
+  kiểm tồn âm theo số dư cuối ngày, giá nhập trước xuất trước lấy cả hàng nhập cùng ngày (`FifoBaseLayers` posting_date ≤ ngày) — thứ tự nhập liệu trong ngày không
+  làm sai. "Cập nhật giá nhập kho thành phẩm": bước tính giá thành tự nhập kho theo giá thành. Đồng bộ tồn kho lên sàn TMĐT: cần kết nối ngoài.
+- `GET /reports/inventory-dashboard?from&to` (`TradeDashboardEndpoints.InventoryAsync`): giá trị tồn tại cuối kỳ (tồn đầu kỳ + sổ kho), nhập / xuất trong kỳ và 12 tháng (bỏ
+  chuyển kho), tồn theo kho, top 10 mặt hàng tồn, hàng chậm luân chuyển ≥ 90 ngày (như báo cáo Hàng chậm luân chuyển), số mặt hàng dưới tồn tối thiểu.
+- Web **Tồn kho › Báo cáo › Biểu đồ kho** (`InventoryDashboard`, dùng lại Kpi / HBars của TradeDashboard; cột nhóm nhập — xuất có chú giải, tooltip, dạng bảng);
+  **Tồn kho › Nghiệp vụ › Lệnh sản xuất** (lối tắt); sơ đồ quy trình kho cập nhật.
+- Kiểm thử: `npx tsc -b`; t165 (mới) — đạt; `ui/erp-165-shot.js` — đạt, đã xem ảnh sáng / tối; hồi quy t160, t162, t153, t007.
+
 ## 2026-12-11 — Claude — Nhập hoá đơn bán từ tệp XML (120)
 - 120: `vouchers.invoice_external` — hoá đơn bán đã xuất ngoài phần mềm.
 - `SalesXmlEndpoints`: `POST /sales-xml/parse` (nhiều tệp; chỉ hoá đơn MST người bán = MST đơn vị — chưa khai MST thì 400; khách theo MST người mua; ghép dòng: nhớ lần

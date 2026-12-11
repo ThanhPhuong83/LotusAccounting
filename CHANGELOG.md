@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Biểu đồ kho
+- **Tồn kho › Biểu đồ kho**: giá trị tồn kho, nhập / xuất trong kỳ, hàng chậm luân chuyển, số mặt hàng dưới tồn tối thiểu; nhập — xuất 12 tháng; tồn theo kho; mặt
+  hàng tồn giá trị lớn nhất; hàng chậm luân chuyển. Menu Kho có thêm **Lệnh sản xuất**.
+
 ## 2026-12-11 — Nhập hoá đơn bán từ XML
 - **Bán hàng › Nhập hoá đơn bán từ tệp XML**: hoá đơn điện tử đơn vị đã xuất trên cổng nhà cung cấp hoá đơn (không qua phần mềm) tự thành hoá đơn bán — khách hàng
   theo mã số thuế (tự tạo nếu chưa có) hoặc khách lẻ, mặt hàng ghép theo mã / tên / lần trước, xuất kho và giá vốn như lập tay; chặn nhập trùng.

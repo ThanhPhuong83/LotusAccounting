@@ -94,7 +94,7 @@ function TradeDashboard({ side }: { side: 'sale' | 'purchase' }) {
   );
 }
 
-function Kpi({ icon, label, value, unit, sub, onClick }: { icon: React.ReactNode; label: string; value: number | undefined; unit: string; sub?: string; onClick: () => void }) {
+export function Kpi({ icon, label, value, unit, sub, onClick }: { icon: React.ReactNode; label: string; value: number | undefined; unit: string; sub?: string; onClick: () => void }) {
   return (
     <button className="kpi" onClick={onClick} title="Xem chi tiết">
       <div className="kpi-label">{icon} {label}</div>
@@ -104,7 +104,7 @@ function Kpi({ icon, label, value, unit, sub, onClick }: { icon: React.ReactNode
   );
 }
 
-function TableToggle({ table, setTable }: { table: boolean; setTable: (v: boolean) => void }) {
+export function TableToggle({ table, setTable }: { table: boolean; setTable: (v: boolean) => void }) {
   return (
     <button className="icon-btn" onClick={() => setTable(!table)} title={table ? 'Xem biểu đồ' : 'Xem dạng bảng'}>
       {table ? <BarChart3 size={15} /> : <Table2 size={15} />}
@@ -112,7 +112,7 @@ function TableToggle({ table, setTable }: { table: boolean; setTable: (v: boolea
   );
 }
 
-function monthLabel(m: string) {
+export function monthLabel(m: string) {
   const [y, mm] = m.split('-');
   return `T${Number(mm)}/${y.slice(2)}`;
 }
@@ -190,7 +190,7 @@ function MonthChart({ months, to, label, gross, color }: { months: Dash['months'
 type HRow = { key: string; label: string; sub?: string; value: number };
 
 /** Thanh ngang xếp theo giá trị, nhãn tên bên trái, số tiền ở cuối thanh (danh sách ngắn — ghi số từng thanh). */
-function HBars({ title, icon, rows, other, empty, color }: { title: string; icon: React.ReactNode; rows: HRow[]; other?: { label: string; value: number }; empty: string; color: string }) {
+export function HBars({ title, icon, rows, other, empty, color }: { title: string; icon: React.ReactNode; rows: HRow[]; other?: { label: string; value: number }; empty: string; color: string }) {
   const [table, setTable] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const max = Math.max(1, ...rows.map((r) => r.value));
@@ -229,18 +229,18 @@ function HBars({ title, icon, rows, other, empty, color }: { title: string; icon
 
 const pct = (v: number, t: number) => (t ? `${((v / t) * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%` : '');
 
-function roundTop(x: number, y: number, w: number, h: number, r: number) {
+export function roundTop(x: number, y: number, w: number, h: number, r: number) {
   if (h <= 0) return '';
   return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
 }
 
-function niceMax(v: number) {
+export function niceMax(v: number) {
   const p = Math.pow(10, Math.floor(Math.log10(v)));
   for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p;
   return 10 * p;
 }
 
-function shortMoney(v: number) {
+export function shortMoney(v: number) {
   const a = Math.abs(v);
   if (a === 0) return '0';
   if (a >= 1e9) return fmtMoney(v / 1e9, 1) + ' tỷ';

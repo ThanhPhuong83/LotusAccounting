@@ -15,6 +15,73 @@ public static class TradeDashboardEndpoints
         var g = api.MapGroup("/reports").RequireAuthorization().CompanyScope();
         g.MapGet("/purchase-dashboard", (HttpContext ctx, Db db, DateTime from, DateTime to) => DashboardAsync(ctx, db, false, from, to)).RequirePerm(Perm.ReportView);
         g.MapGet("/sales-dashboard", (HttpContext ctx, Db db, DateTime from, DateTime to) => DashboardAsync(ctx, db, true, from, to)).RequirePerm(Perm.ReportView);
+        g.MapGet("/inventory-dashboard", InventoryAsync).RequirePerm(Perm.ReportView);
+    }
+
+    /// <summary>
+    /// Biểu đồ kho: giá trị tồn cuối kỳ (tồn đầu kỳ + nhập − xuất đến ngày cuối kỳ), nhập / xuất trong kỳ và 12 tháng (không tính chuyển kho), tồn theo kho, mặt hàng tồn
+    /// lớn nhất, hàng chậm luân chuyển (≥ 90 ngày không xuất — như báo cáo Hàng chậm luân chuyển), số mặt hàng dưới tồn tối thiểu.
+    /// </summary>
+    private static async Task<IResult> InventoryAsync(HttpContext ctx, Db db, DateTime from, DateTime to)
+    {
+        if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+        var companyId = ctx.CompanyId();
+        await using var conn = await db.OpenAsync();
+        var d = to.Date;
+        const string Stock = """
+            select item_id, warehouse_id, sum(q) as q, sum(v) as v from (
+                select item_id, warehouse_id, quantity as q, value as v from item_openings where company_id = @companyId
+                union all
+                select item_id, warehouse_id, qty_in - qty_out, value_in - value_out from stock_entries where company_id = @companyId and posting_date <= @d::date
+            ) x group by item_id, warehouse_id
+            """;
+        var args = new { companyId, d, from = from.Date };
+        var kpi = await conn.QuerySingleAsync<(decimal Value, int Items)>($"""
+            with s as ({Stock}), it as (select item_id, sum(q) as q, sum(v) as v from s group by item_id)
+            select coalesce(sum(v), 0), (count(*) filter (where q > 0))::int from it
+            """, args);
+        var below = await conn.ExecuteScalarAsync<int>($"""
+            with s as ({Stock})
+            select count(*)::int from items i left join (select item_id, sum(q) as q from s group by item_id) t on t.item_id = i.id
+            where i.company_id = @companyId and i.is_active and i.item_type <> 'service' and i.min_stock > 0 and coalesce(t.q, 0) < i.min_stock
+            """, args);
+        var flow = await conn.QuerySingleAsync<(decimal In, decimal Out)>("""
+            select coalesce(sum(value_in), 0), coalesce(sum(value_out), 0) from stock_entries
+            where company_id = @companyId and voucher_type <> 'CK' and posting_date between @from::date and @d::date
+            """, args);
+        var monthFrom = new DateTime(d.Year, d.Month, 1).AddMonths(-11);
+        var months = await conn.QueryAsync("""
+            select to_char(posting_date, 'YYYY-MM') as month, sum(value_in) as value_in, sum(value_out) as value_out from stock_entries
+            where company_id = @companyId and voucher_type <> 'CK' and posting_date between @monthFrom::date and @d::date group by 1 order by 1
+            """, new { companyId, monthFrom, d });
+        var warehouses = await conn.QueryAsync($"""
+            with s as ({Stock})
+            select w.id as warehouse_id, w.code, w.name, sum(s.v) as value from s join warehouses w on w.id = s.warehouse_id
+            group by w.id, w.code, w.name having sum(s.v) <> 0 order by 4 desc
+            """, args);
+        var items = (await conn.QueryAsync<(int ItemId, string Code, string Name, string? Unit, decimal Qty, decimal Value)>($"""
+            with s as ({Stock})
+            select i.id, i.code, i.name, i.unit, sum(s.q), sum(s.v) from s join items i on i.id = s.item_id
+            group by i.id, i.code, i.name, i.unit having sum(s.q) > 0 order by 6 desc
+            """, args)).ToList();
+        var slow = (await conn.QueryAsync<(int ItemId, string Code, string Name, decimal Value, int Idle)>($"""
+            with s as ({Stock}), st as (select item_id, sum(q) as q, sum(v) as v from s group by item_id having sum(q) > 0),
+            m as (select item_id, max(posting_date) filter (where qty_out > 0) as last_out, max(posting_date) filter (where qty_in > 0) as last_in
+                  from stock_entries where company_id = @companyId and posting_date <= @d::date and voucher_type <> 'CK' group by item_id)
+            select i.id, i.code, i.name, st.v, (@d::date - coalesce(m.last_out, m.last_in, c.start_date))::int
+            from st join items i on i.id = st.item_id join companies c on c.id = i.company_id left join m on m.item_id = st.item_id
+            where (@d::date - coalesce(m.last_out, m.last_in, c.start_date)) >= 90 order by st.v desc
+            """, args)).ToList();
+        const int Top = 10;
+        return Results.Ok(new
+        {
+            from = from.Date, to = d, stock_value = kpi.Value, items_in_stock = kpi.Items, below_min = below, value_in = flow.In, value_out = flow.Out,
+            months, warehouses,
+            items = items.Take(Top).Select(x => new { item_id = x.ItemId, code = x.Code, name = x.Name, unit = x.Unit, qty = x.Qty, value = x.Value }),
+            items_other = items.Skip(Top).Sum(x => x.Value), items_count = items.Count,
+            slow = slow.Take(Top).Select(x => new { item_id = x.ItemId, code = x.Code, name = x.Name, value = x.Value, idle_days = x.Idle }),
+            slow_count = slow.Count, slow_value = slow.Sum(x => x.Value),
+        });
     }
 
     private static async Task<IResult> DashboardAsync(HttpContext ctx, Db db, bool sale, DateTime from, DateTime to)
