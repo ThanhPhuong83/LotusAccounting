@@ -1,10 +1,31 @@
 import { useEffect, useState } from 'react';
-import { Building, CalendarCheck, Lock, Search, User, Wifi, WifiOff } from 'lucide-react';
+import { BookOpen, Building, CalendarCheck, Lock, Phone, Search, User, Wifi, WifiOff } from 'lucide-react';
 import { get } from '../lib/api';
 import { fmtDate } from '../lib/format';
 import { can, currentCompany, getSession } from '../lib/session';
+import { useSupport, type SupportInfo } from '../lib/support';
 
 type Period = { month: number; is_locked: boolean };
+
+/** Hotline (bấm để gọi) và link hướng dẫn sử dụng (mở thẻ mới) — dùng ở footer và trang đăng nhập; chưa thiết lập thì không hiện. */
+export function SupportLinks({ info, className = 'foot-item foot-keep', showNote = false }: { info: SupportInfo | null; className?: string; showNote?: boolean }) {
+  if (!info) return null;
+  return (
+    <>
+      {info.hotline && (
+        <a className={className + ' foot-link'} href={`tel:${info.hotline_dial ?? info.hotline}`} data-testid="foot-hotline"
+          title={info.hotline_note ? `Hotline hỗ trợ — ${info.hotline_note}` : 'Hotline hỗ trợ'}>
+          <Phone size={12} /> Hotline <b>{info.hotline}</b>{showNote && info.hotline_note ? <span className="foot-note"> ({info.hotline_note})</span> : null}
+        </a>
+      )}
+      {info.guide_url && (
+        <a className={className + ' foot-link'} href={info.guide_url} target="_blank" rel="noopener noreferrer" data-testid="foot-guide" title={info.guide_url}>
+          <BookOpen size={12} /> {info.guide_label ?? 'Hướng dẫn sử dụng'}
+        </a>
+      )}
+    </>
+  );
+}
 
 /** Phiên bản + năm bản quyền (dùng cả ở trang đăng nhập). */
 export function AppCredit() {
@@ -26,6 +47,8 @@ export function AppFooter({ companyVer }: { companyVer: number }) {
   const year = new Date().getFullYear();
   const [lockedTo, setLockedTo] = useState<number | null | undefined>(undefined);
   const [online, setOnline] = useState(true);
+  const support = useSupport();
+  const noSupport = !!support && !support.hotline && !support.guide_url;
 
   useEffect(() => {
     if (!company || !can('voucher.view')) return setLockedTo(undefined);
@@ -72,7 +95,7 @@ export function AppFooter({ companyVer }: { companyVer: number }) {
         </span>
       )}
       {company && (
-        <span className="foot-item foot-wide" title="Ngày bắt đầu dùng phần mềm (số dư đầu kỳ)">
+        <span className="foot-item foot-xwide" title="Ngày bắt đầu dùng phần mềm (số dư đầu kỳ)">
           <CalendarCheck size={12} /> Bắt đầu dùng {fmtDate(company.start_date)}
         </span>
       )}
@@ -87,11 +110,17 @@ export function AppFooter({ companyVer }: { companyVer: number }) {
         </span>
       )}
       <span className="grow" />
-      <span className={'foot-item ' + (online ? 'foot-ok' : 'foot-err')} role="status" data-testid="foot-conn"
+      <SupportLinks info={support} />
+      {noSupport && s?.user.is_admin && (
+        <a className="foot-item foot-link foot-note" href="#/sys/support" title="Chưa có hotline / link hướng dẫn — bấm để thiết lập (chỉ quản trị thấy dòng này)">
+          <Phone size={12} /> Thiết lập hotline, hướng dẫn
+        </a>
+      )}
+      <span className={'foot-item foot-keep ' + (online ? 'foot-ok' : 'foot-err')} role="status" data-testid="foot-conn"
         title={online ? 'Đang kết nối máy chủ' : 'Không kết nối được máy chủ — số liệu chưa lưu có thể bị mất, kiểm tra mạng'}>
         {online ? <Wifi size={12} /> : <WifiOff size={12} />} {online ? 'Đã kết nối' : 'Mất kết nối máy chủ'}
       </span>
-      <span className="foot-item foot-wide"><Search size={12} /> <kbd>Ctrl K</kbd> tìm chức năng</span>
+      <span className="foot-item foot-wide foot-keep" title="Ctrl K: tìm nhanh chức năng, báo cáo"><Search size={12} /> <kbd>Ctrl K</kbd></span>
       <AppCredit />
     </footer>
   );

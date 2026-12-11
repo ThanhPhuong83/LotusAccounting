@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { LogIn } from 'lucide-react';
 import { errorText, post } from '../lib/api';
 import { setSession, type Company, type User } from '../lib/session';
-import { AppCredit } from '../components/AppFooter';
+import { AppCredit, SupportLinks } from '../components/AppFooter';
+import { useSupport } from '../lib/support';
 
 type LoginResult = { token: string; expires: string; user: User; companies: Company[] };
 
 export function Login() {
+  const support = useSupport();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
@@ -37,7 +39,7 @@ export function Login() {
         </div>
         <h1>Kế toán – tài chính doanh nghiệp</h1>
         <p>Chứng từ thu chi, ngân hàng, công nợ, sổ sách và báo cáo tài chính trên một hệ thống, nhiều đơn vị.</p>
-        <div className="login-foot"><AppCredit /></div>
+        <div className="login-foot"><SupportLinks info={support} className="login-foot-item" showNote /><AppCredit /></div>
       </div>
       <form className="login-card" onSubmit={submit}>
         <h2>Đăng nhập</h2>

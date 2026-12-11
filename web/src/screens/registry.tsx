@@ -92,6 +92,7 @@ import { FLOWS, ProcessFlowScreen } from './ProcessFlow';
 import { ApprovalDelegationScreen, ApprovalRuleScreen, ApprovalScreen } from './system/ApprovalScreens';
 import { TradeJournalScreen } from './trade/TradeJournalScreen';
 import { ContractorTaxScreen } from './tax/ContractorTaxScreen';
+import { SupportSettingsScreen } from './system/SupportSettingsScreen';
 
 export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'analysis' | 'ai';
 
@@ -413,6 +414,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sys/mail', title: 'Cấu hình thư điện tử', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'email smtp gui thu nhac viec', render: () => <MailSettingsScreen /> },
   { key: 'sys/api-keys', title: 'Khoá API tích hợp', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'hrm ket noi', render: () => <ApiKeyScreen /> },
   { key: 'sys/settings', title: 'Tuỳ chọn đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tham so ky ke khai gtgt quy thang thue suat tndn ngay le nguong tien mat ty gia ghi so ngoai te binh quan dich danh', render: () => <CompanySettingsScreen /> },
+  { key: 'sys/support', title: 'Thông tin hỗ trợ (hotline, hướng dẫn)', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'hotline ho tro huong dan su dung lien he footer', render: () => <SupportSettingsScreen /> },
   { key: 'sys/audit', title: 'Nhật ký hệ thống', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'lich su thao tac dang nhap ai sua xoa audit', render: () => <AuditLogScreen /> },
   { key: 'sys/attachments', title: 'Dung lượng tệp đính kèm', module: 'sys', group: 'Dữ liệu', perm: 'voucher.view', keywords: 'tep dinh kem file dung luong luu tru hoa don pdf anh lon nhat', render: () => <AttachmentUsageScreen /> },
   { key: 'sys/backup', title: 'Sao lưu dữ liệu đơn vị', module: 'sys', group: 'Dữ liệu', perm: 'sys.admin', keywords: 'xuat excel toan bo du lieu luu tru', render: () => <BackupScreen /> },

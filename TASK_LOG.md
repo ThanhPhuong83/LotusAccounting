@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Footer: hotline và link hướng dẫn (136)
+- 136: `support_settings` (một dòng dùng chung: hotline, ghi chú giờ hỗ trợ, link hướng dẫn, tên link). `Domain/SupportInfo.cs` (kiểm tra hotline: số và + ( ) . - khoảng
+  trắng, ≥ 3 chữ số; link http(s) đầy đủ — chặn javascript:; `Dial` cho tel:). `SupportEndpoints`: `GET /api/support` không cần đăng nhập, `PUT /api/support` chỉ
+  quản trị hệ thống (`is_admin`), ghi nhật ký không gắn đơn vị.
+- Web: `lib/support.ts` (`useSupport`, `supportChanged`); footer và trang đăng nhập có hotline (tel:) + link hướng dẫn (thẻ mới); chưa thiết lập → quản trị thấy
+  "Thiết lập hotline, hướng dẫn". Màn **Hệ thống › Thông tin hỗ trợ (hotline, hướng dẫn)**. Footer sắp lại: kết nối / hotline / hướng dẫn / phiên bản không co,
+  ngày bắt đầu dùng ẩn dưới 1500px, phím tắt chỉ "Ctrl K".
+- Không đặt sẵn số hotline / link — người dùng nhập ở màn thiết lập.
+- Kiểm thử: `dotnet test` (`SupportInfoTests`); `npx tsc --noEmit`; t181 (mới — bảng dùng chung, run tự trả về trống, `ui` phải clean) — đạt; `ui/erp-181-shot.js`
+  chưa thiết lập + đã thiết lập — đạt, đã xem ảnh 1440 / 1920px.
+
 ## 2026-12-11 — Claude — Web: thanh trạng thái (footer)
 - `components/AppFooter.tsx`: footer 26px cuối khung ứng dụng — đơn vị (mã, tên, MST), ngày bắt đầu dùng, khoá sổ năm nay (từ `/periods`, bấm mở Khoá sổ kỳ kế
   toán, làm tươi 5 phút / khi đổi đơn vị), người đăng nhập; kết nối máy chủ (`/api/ping` mỗi phút + sự kiện online / offline, báo đỏ khi mất kết nối), Ctrl K,

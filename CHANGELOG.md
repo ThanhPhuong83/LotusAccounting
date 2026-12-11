@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Hotline, hướng dẫn sử dụng ở footer
+- **Hệ thống › Thông tin hỗ trợ**: nhập hotline (giờ hỗ trợ) và link trang hướng dẫn sử dụng, dùng chung mọi đơn vị.
+- Footer và trang đăng nhập hiện hotline (bấm để gọi) và link hướng dẫn (mở thẻ mới).
+
 ## 2026-12-11 — Thanh trạng thái cuối màn hình
 - Footer hiện đơn vị đang làm việc, ngày bắt đầu dùng phần mềm, tình trạng khoá sổ năm nay (bấm để mở Khoá sổ), người đăng nhập, trạng thái kết nối máy chủ
   (báo đỏ khi mất kết nối), phím tắt tìm nhanh, phiên bản; trang đăng nhập có dòng bản quyền / phiên bản.
