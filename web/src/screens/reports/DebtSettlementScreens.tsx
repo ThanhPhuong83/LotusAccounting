@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link2, Mail, RefreshCw, Send, Trash2, Wand2 } from 'lucide-react';
+import { Link2, Mail, RefreshCw, Send, Trash2, Unlink, Users, Wand2 } from 'lucide-react';
 import { DataGrid, gridParams, type Column, type GridPageResult } from '../../components/DataGrid';
-import { Combo, MoneyInput } from '../../components/inputs';
+import { Combo, DateInput, MoneyInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, openPdf, post } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
-import { fmtDate, fmtDateTime, fmtMoney } from '../../lib/format';
+import { fmtDate, fmtDateTime, fmtMoney, isoMonthEnd, isoMonthStart } from '../../lib/format';
 import { can } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
 import { openTradeVoucher } from '../trade/tradeTypes';
@@ -55,6 +55,7 @@ export function DebtSettlementScreen({ account: defAccount }: { account: string 
   const [pay, setPay] = useState<WsPayment | null>(null);
   const [alloc, setAlloc] = useState<WsPayment | null>(null);
   const [auto, setAuto] = useState<AutoItem[] | null>(null);
+  const [batch, setBatch] = useState<'settle' | 'undo' | null>(null);
   const canPost = can('voucher.post');
 
   const load = async (pid = partnerId) => {
@@ -147,6 +148,9 @@ export function DebtSettlementScreen({ account: defAccount }: { account: string 
         <button className="btn btn-primary" disabled={!ws || !canPost} onClick={suggest}><Wand2 size={14} /> Đối trừ tự động</button>
         <button className="btn" disabled={!pay || !canPost || Number(pay.available) <= 0} onClick={() => pay && setAlloc(pay)}><Link2 size={14} /> Phân bổ chứng từ đã chọn</button>
         <span className="toolbar-sep" />
+        <button className="btn" disabled={!canPost || !account} onClick={() => setBatch('settle')} title="Đối trừ tự động cho nhiều / mọi đối tượng một lần"><Users size={14} /> Đối trừ nhiều đối tượng</button>
+        <button className="btn" disabled={!canPost || !account} onClick={() => setBatch('undo')} title="Bỏ đối trừ các chứng từ thanh toán trong khoảng ngày, nhiều đối tượng"><Unlink size={14} /> Bỏ đối trừ hàng loạt</button>
+        <span className="toolbar-sep" />
         <span className="muted small">Chọn chứng từ thanh toán bên phải rồi phân bổ vào hoá đơn. Phần chưa đối trừ, báo cáo tuổi nợ tự trừ vào hoá đơn hạn sớm nhất.</span>
       </div>
       <div className="split-fill">
@@ -170,6 +174,7 @@ export function DebtSettlementScreen({ account: defAccount }: { account: string 
           </div>
         )}
       </div>
+      {batch && <BatchSettleDialog mode={batch} account={account} payable={payable} onClose={() => setBatch(null)} onDone={() => { setBatch(null); if (partnerId) load(); }} />}
       {alloc && ws && partnerId && (
         <AllocateDialog account={account} partnerId={partnerId} payment={alloc} invoices={ws.invoices.filter((i) => Number(i.remaining) > 0)}
           onClose={() => setAlloc(null)} onSaved={() => { setAlloc(null); load(); }} />
@@ -186,6 +191,99 @@ export function DebtSettlementScreen({ account: defAccount }: { account: string 
         </Dialog>
       )}
     </div>
+  );
+}
+
+type BatchRow = { partner_id: number; partner_code: string; partner_name: string; count: number; total: number };
+
+/** Đối trừ tự động nhiều đối tượng / bỏ đối trừ hàng loạt: xem trước từng đối tượng → tích chọn → áp dụng. */
+function BatchSettleDialog({ mode, account, payable, onClose, onDone }: {
+  mode: 'settle' | 'undo'; account: string; payable: boolean; onClose: () => void; onDone: () => void;
+}) {
+  const undo = mode === 'undo';
+  const [from, setFrom] = useState<string | null>(isoMonthStart());
+  const [to, setTo] = useState<string | null>(isoMonthEnd());
+  const [rows, setRows] = useState<BatchRow[] | null>(null);
+  const [picked, setPicked] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const url = undo ? '/debt-settlements/undo-batch' : '/debt-settlements/auto-batch';
+  const body = (apply: boolean, ids: number[] | null) => (undo ? { account, from, to, partner_ids: ids, apply } : { account, partner_ids: ids, apply });
+
+  async function preview() {
+    setErr('');
+    setBusy(true);
+    try {
+      const r = await post<{ partners: BatchRow[] }>(url, body(false, null));
+      setRows(r.partners);
+      setPicked(r.partners.map((x) => x.partner_id));
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => { if (!undo) void preview(); }, []);
+
+  async function apply() {
+    if (!picked.length) return setErr('Chọn ít nhất một đối tượng.');
+    const sel = (rows ?? []).filter((x) => picked.includes(x.partner_id));
+    const sum = sel.reduce((a, x) => a + Number(x.total), 0);
+    if (undo && !(await confirmDialog(<>Bỏ đối trừ <b>{sel.reduce((a, x) => a + x.count, 0)}</b> dòng ({fmtMoney(sum)}) của <b>{sel.length}</b> đối tượng?</>,
+      { danger: true, okText: 'Bỏ đối trừ' }))) return;
+    setBusy(true);
+    try {
+      const r = await post<{ total: number; partners: BatchRow[] }>(url, body(true, picked));
+      toast(`${undo ? 'Đã bỏ đối trừ' : 'Đã đối trừ'} ${fmtMoney(r.total)} — ${r.partners.length} đối tượng.`);
+      onDone();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const all = rows !== null && rows.length > 0 && picked.length === rows.length;
+  const chosen = (rows ?? []).filter((x) => picked.includes(x.partner_id));
+  const who = payable ? 'nhà cung cấp' : 'khách hàng';
+  return (
+    <Dialog title={undo ? `Bỏ đối trừ hàng loạt — TK ${account}` : `Đối trừ tự động nhiều ${who} — TK ${account}`} onClose={onClose} width={720}
+      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{rows ? `Chọn ${chosen.length}/${rows.length} — ${fmtMoney(chosen.reduce((a, x) => a + Number(x.total), 0))}` : ''}</span>}
+        <button className="btn" onClick={onClose}>Đóng</button>
+        <button className={'btn ' + (undo ? 'btn-danger' : 'btn-primary')} disabled={busy || !rows || !picked.length} onClick={apply}>
+          {undo ? <><Unlink size={14} /> Bỏ đối trừ</> : <><Wand2 size={14} /> Đối trừ</>} {picked.length} đối tượng</button></>}>
+      <p className="muted small">
+        {undo
+          ? 'Bỏ các dòng đối trừ của chứng từ thanh toán có ngày trong khoảng — hoá đơn trở lại chưa đối trừ (báo cáo tuổi nợ tự trừ theo hạn). Không đổi sổ cái.'
+          : `Mỗi ${who}: tiền chưa đối trừ của chứng từ thanh toán (cũ trước) trả hoá đơn còn lại hạn sớm nhất; chứng từ gắn hợp đồng trả hoá đơn cùng hợp đồng trước.`}
+      </p>
+      {undo && (
+        <div className="toolbar" style={{ padding: 0 }}>
+          <span className="muted small">Chứng từ thanh toán từ</span><DateInput value={from} onChange={setFrom} /><span className="muted small">đến</span><DateInput value={to} onChange={setTo} />
+          <button className="btn" disabled={busy || !from || !to} onClick={preview}><RefreshCw size={14} /> Xem</button>
+        </div>
+      )}
+      {rows === null
+        ? <div className="muted pad">{busy ? 'Đang tính…' : 'Chọn khoảng ngày rồi bấm Xem.'}</div>
+        : rows.length === 0
+          ? <div className="muted pad">{undo ? 'Không có dòng đối trừ nào trong khoảng.' : `Không ${who} nào còn chứng từ thanh toán và hoá đơn để đối trừ.`}</div>
+          : (
+            <div style={{ maxHeight: 380, overflow: 'auto' }}>
+              <table className="plain-table">
+                <thead><tr>
+                  <th style={{ width: 30 }}><input type="checkbox" checked={all} onChange={() => setPicked(all ? [] : rows.map((x) => x.partner_id))} /></th>
+                  <th style={{ width: 100 }}>Mã</th><th>Tên</th><th className="num" style={{ width: 70 }}>Số dòng</th><th className="num" style={{ width: 130 }}>Số tiền</th>
+                </tr></thead>
+                <tbody>{rows.map((x) => (
+                  <tr key={x.partner_id}>
+                    <td className="center"><input type="checkbox" checked={picked.includes(x.partner_id)}
+                      onChange={() => setPicked(picked.includes(x.partner_id) ? picked.filter((k) => k !== x.partner_id) : [...picked, x.partner_id])} /></td>
+                    <td>{x.partner_code}</td><td>{x.partner_name}</td><td className="num">{x.count}</td><td className="num">{fmtMoney(x.total)}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+    </Dialog>
   );
 }
 

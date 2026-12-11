@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Đối trừ nhiều đối tượng, bỏ đối trừ hàng loạt
+- `POST /debt-settlements/auto-batch {account, partner_ids?, apply}`: gợi ý đối trừ tự động (dùng chung `SuggestAsync` với đối trừ một đối tượng — theo hạn,
+  cùng hợp đồng trước) cho nhiều / mọi đối tượng có phát sinh trên TK; xem trước từng đối tượng, áp dụng một giao dịch (khoá từng đối tượng), nhật ký.
+- `POST /debt-settlements/undo-batch {account, from, to, partner_ids?, apply}`: bỏ các dòng đối trừ của chứng từ thanh toán có ngày trong khoảng.
+- Web (màn Đối trừ thu / chi tiền với hoá đơn — 131 và 331): nút **Đối trừ nhiều đối tượng**, **Bỏ đối trừ hàng loạt** (hộp thoại xem trước, tích chọn đối tượng).
+- Kiểm thử: `npx tsc -b`; t159 (mới) — đạt; `ui/erp-159-shot.js` — đạt, đã xem ảnh; hồi quy t024, t147, t122, t025, t020.
+
 ## 2026-12-11 — Claude — Nhận hoá đơn: hàng về trước, hoá đơn về sau (117)
 - 117: `vouchers.invoice_later` (hoá đơn mua chưa nhận hoá đơn), bảng `invoice_receipts` (lần nhận: người bán, ngày nhận, ký hiệu / số / ngày hoá đơn, tiền hàng,
   thuế, chứng từ NH), `vouchers.invoice_receipt_id`. Loại chứng từ hệ thống **NH** "Nhận hoá đơn mua hàng".

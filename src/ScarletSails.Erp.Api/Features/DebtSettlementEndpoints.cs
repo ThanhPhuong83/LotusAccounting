@@ -11,6 +11,9 @@ namespace ScarletSails.Erp.Api.Features;
 public sealed record SettlementItem(long PaymentVoucherId, long? InvoiceVoucherId, int? OpeningInvoiceId, decimal Amount);
 public sealed record SettlementInput(string Account, int PartnerId, List<SettlementItem> Items);
 public sealed record SettlementAutoInput(string Account, int PartnerId, bool Apply);
+/// <param name="PartnerIds">null / rỗng = mọi đối tượng có phát sinh trên tài khoản.</param>
+public sealed record SettlementBatchInput(string Account, List<int>? PartnerIds, bool Apply);
+public sealed record SettlementUndoInput(string Account, DateTime From, DateTime To, List<int>? PartnerIds, bool Apply);
 /// <param name="Account">131 (mặc định) / 136x / 138x: nhắc khoản phải thu quá hạn; 331x: nhắc nhà cung cấp giao hàng cho khoản trả trước quá hạn.</param>
 public sealed record DebtReminderInput(int PartnerId, string? To, bool Attach = true, string? Account = null);
 
@@ -85,17 +88,7 @@ public static class DebtSettlementEndpoints
             await using var tx = await conn.BeginTransactionAsync();
             var account = await CheckAccount(conn, tx, companyId, input.Account);
             await Lock(conn, tx, companyId, input.PartnerId);
-            var w = await WorkspaceAsync(conn, tx, companyId, account, input.PartnerId);
-            var pays = w.Payments.Where(p => p.Available > 0).ToList();
-            var invs = w.Invoices.Where(i => i.Remaining > 0).ToList();
-            // Hợp đồng (109): phiếu thu / chi gắn hợp đồng trả hoá đơn cùng hợp đồng trước.
-            var vids = pays.Select(p => p.VoucherId).Concat(invs.Select(i => i.VoucherId ?? 0)).ToArray();
-            var contractOf = (await conn.QueryAsync<(long Id, int? ContractId)>("select id, contract_id from vouchers where id = any(@vids)", new { vids }, tx))
-                .ToDictionary(x => x.Id, x => x.ContractId);
-            var items = DebtAging.Suggest(pays.Select(p => p.Available).ToList(), invs.Select(i => i.Remaining).ToList(),
-                    pays.Select(p => contractOf.GetValueOrDefault(p.VoucherId)).ToList(),
-                    invs.Select(i => i.VoucherId is long v ? contractOf.GetValueOrDefault(v) : null).ToList())
-                .Select(x => new SettlementItem(pays[x.Payment].VoucherId, invs[x.Invoice].VoucherId, invs[x.Invoice].OpeningInvoiceId, x.Amount)).ToList();
+            var (items, pays, invs) = await SuggestAsync(conn, tx, companyId, account, input.PartnerId);
             if (input.Apply && items.Count > 0)
             {
                 await SaveItemsAsync(conn, tx, companyId, ctx.UserId(), account, input.PartnerId, items);
@@ -110,6 +103,74 @@ public static class DebtSettlementEndpoints
                     invoice_voucher_id = i.InvoiceVoucherId, opening_invoice_id = i.OpeningInvoiceId,
                     invoice_doc_no = invs.First(v => v.VoucherId == i.InvoiceVoucherId && v.OpeningInvoiceId == i.OpeningInvoiceId).DocNo, amount = i.Amount,
                 }),
+            });
+        }).RequirePerm(Perm.VoucherPost);
+
+        // Đối trừ tự động nhiều đối tượng: xem trước từng đối tượng (số dòng, số tiền) → áp dụng cho các đối tượng chọn, một giao dịch.
+        // PartnerIds null = mọi đối tượng có phát sinh trên tài khoản.
+        g.MapPost("/debt-settlements/auto-batch", async (HttpContext ctx, Db db, SettlementBatchInput input) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var account = await CheckAccount(conn, tx, companyId, input.Account);
+            var ids = input.PartnerIds is { Count: > 0 } l ? l.Distinct().Order().ToList()
+                : (await conn.QueryAsync<int>("""
+                    select distinct partner_id from ledger_entries where company_id = @companyId and partner_id is not null and account = @account order by 1
+                    """, new { companyId, account }, tx)).ToList();
+            if (ids.Count > 2000) throw new ErpException("Quá nhiều đối tượng (tối đa 2.000 một lần) — chọn bớt.");
+            var rows = new List<object>();
+            decimal total = 0;
+            foreach (var pid in ids)
+            {
+                if (input.Apply) await Lock(conn, tx, companyId, pid);
+                var (items, _, _) = await SuggestAsync(conn, tx, companyId, account, pid);
+                if (items.Count == 0) continue;
+                if (input.Apply) await SaveItemsAsync(conn, tx, companyId, ctx.UserId(), account, pid, items);
+                var p = await conn.QuerySingleAsync<(string Code, string Name)>("select code, name from partners where id = @pid", new { pid }, tx);
+                rows.Add(new { partner_id = pid, partner_code = p.Code, partner_name = p.Name, count = items.Count, total = items.Sum(i => i.Amount) });
+                total += items.Sum(i => i.Amount);
+            }
+            if (input.Apply && rows.Count > 0)
+            {
+                await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "auto-batch", "debt_settlements", null, $"{account}: {rows.Count} đối tượng, {Vnd(total)}");
+                await tx.CommitAsync();
+            }
+            return Results.Ok(new { applied = input.Apply && rows.Count > 0, total, partners = rows });
+        }).RequirePerm(Perm.VoucherPost);
+
+        // Bỏ đối trừ hàng loạt: các dòng đối trừ của chứng từ thanh toán có ngày trong khoảng (một / nhiều / mọi đối tượng). Apply = false: xem trước.
+        g.MapPost("/debt-settlements/undo-batch", async (HttpContext ctx, Db db, SettlementUndoInput input) =>
+        {
+            var companyId = ctx.CompanyId();
+            if (input.From.Date > input.To.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var account = await CheckAccount(conn, tx, companyId, input.Account);
+            var ids = input.PartnerIds is { Count: > 0 } l ? l.Distinct().ToArray() : null;
+            var args = new { companyId, account, from = input.From.Date, to = input.To.Date, ids };
+            var rows = (await conn.QueryAsync<(int PartnerId, string Code, string Name, int Count, decimal Total)>("""
+                select s.partner_id, p.code, p.name, count(*)::int, sum(s.amount)
+                from debt_settlements s join vouchers pv on pv.id = s.payment_voucher_id join partners p on p.id = s.partner_id
+                where s.company_id = @companyId and s.account = @account and pv.voucher_date between @from::date and @to::date
+                  and (@ids::int[] is null or s.partner_id = any(@ids))
+                group by s.partner_id, p.code, p.name order by p.code
+                """, args, tx)).ToList();
+            if (input.Apply && rows.Count > 0)
+            {
+                var n = await conn.ExecuteAsync("""
+                    delete from debt_settlements s using vouchers pv
+                    where pv.id = s.payment_voucher_id and s.company_id = @companyId and s.account = @account and pv.voucher_date between @from::date and @to::date
+                      and (@ids::int[] is null or s.partner_id = any(@ids))
+                    """, args, tx);
+                await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "undo-batch", "debt_settlements", null,
+                    $"{account} {Day(input.From)}–{Day(input.To)}: {rows.Count} đối tượng, {n} dòng, {Vnd(rows.Sum(r => r.Total))}");
+                await tx.CommitAsync();
+            }
+            return Results.Ok(new
+            {
+                applied = input.Apply && rows.Count > 0, total = rows.Sum(r => r.Total),
+                partners = rows.Select(r => new { partner_id = r.PartnerId, partner_code = r.Code, partner_name = r.Name, count = r.Count, total = r.Total }),
             });
         }).RequirePerm(Perm.VoucherPost);
 
@@ -257,6 +318,24 @@ public static class DebtSettlementEndpoints
 
     private sealed record NetRow(long VoucherId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? InvoiceNo, DateTime? DueDate,
         string? Description, decimal Net);
+
+    /// <summary>Gợi ý đối trừ tự động của một đối tượng: tiền chưa đối trừ (theo ngày) trả hoá đơn hạn sớm nhất — cùng hợp đồng trước (109).</summary>
+    private static async Task<(List<SettlementItem> Items, List<WsPayment> Pays, List<WsInvoice> Invs)> SuggestAsync(NpgsqlConnection conn, NpgsqlTransaction tx,
+        int companyId, string account, int partnerId)
+    {
+        var w = await WorkspaceAsync(conn, tx, companyId, account, partnerId);
+        var pays = w.Payments.Where(p => p.Available > 0).ToList();
+        var invs = w.Invoices.Where(i => i.Remaining > 0).ToList();
+        if (pays.Count == 0 || invs.Count == 0) return ([], pays, invs);
+        var vids = pays.Select(p => p.VoucherId).Concat(invs.Select(i => i.VoucherId ?? 0)).ToArray();
+        var contractOf = (await conn.QueryAsync<(long Id, int? ContractId)>("select id, contract_id from vouchers where id = any(@vids)", new { vids }, tx))
+            .ToDictionary(x => x.Id, x => x.ContractId);
+        var items = DebtAging.Suggest(pays.Select(p => p.Available).ToList(), invs.Select(i => i.Remaining).ToList(),
+                pays.Select(p => contractOf.GetValueOrDefault(p.VoucherId)).ToList(),
+                invs.Select(i => i.VoucherId is long v ? contractOf.GetValueOrDefault(v) : null).ToList())
+            .Select(x => new SettlementItem(pays[x.Payment].VoucherId, invs[x.Invoice].VoucherId, invs[x.Invoice].OpeningInvoiceId, x.Amount)).ToList();
+        return (items, pays, invs);
+    }
 
     /// <summary>
     /// Hoá đơn (chứng từ ghi tăng + hoá đơn đầu kỳ) và chứng từ thanh toán (ghi giảm) của TK chi tiết × đối tượng, đã ghi sổ, kèm số đã đối trừ.
