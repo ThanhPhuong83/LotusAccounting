@@ -103,9 +103,10 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     catalogs: ['inventory/items', 'inventory/item-groups', 'inventory/warehouses', 'inventory/excel-import'],
   },
   costing: {
-    intro: 'Khai định mức nguyên vật liệu, xuất NVL cho sản xuất, nhập kho thành phẩm; cuối kỳ tập hợp chi phí và tính giá thành.',
+    intro: 'Khai định mức nguyên vật liệu, lập lệnh sản xuất, xuất NVL theo lệnh, báo hoàn thành; cuối kỳ tập hợp chi phí, tính giá thành và nhập kho thành phẩm theo SL hoàn thành.',
     stages: [
       { title: 'Định mức', nodes: ['costing/boms', 'costing/material-plan'] },
+      { title: 'Lệnh sản xuất', hint: 'Định mức NVL, báo hoàn thành', nodes: ['costing/production-orders'] },
       { title: 'Xuất NVL', nodes: ['costing/issues'] },
       { title: 'Nhập thành phẩm', nodes: ['costing/receipts'] },
       { title: 'Tính giá thành', hint: 'Kết chuyển chi phí, đánh giá dở dang', nodes: ['costing/period-end', 'costing/run'] },

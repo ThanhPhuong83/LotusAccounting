@@ -1,0 +1,380 @@
+using System.Data;
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record ProductionLineInput(int ItemId, decimal Quantity, string? Note);
+public sealed record ProductionOrderInput(string? Code, DateTime OrderDate, DateTime? DueDate, int? JobId, int? WarehouseId, int? FinishedWarehouseId,
+    string? Description, List<ProductionLineInput> Lines);
+public sealed record ProductionStatusInput(string Status);
+public sealed record CompletionLineInput(int LineId, decimal Quantity, string? Note);
+public sealed record CompletionInput(DateTime Date, List<CompletionLineInput> Lines);
+
+/// <summary>
+/// Lệnh sản xuất (111): thành phẩm cần sản xuất, định mức NVL chụp lại lúc lập lệnh, phiếu xuất NVL gắn lệnh, báo cáo hoàn thành theo ngày; tiến độ thành
+/// phẩm và NVL (định mức, đã xuất, còn phải xuất, vượt định mức). Cuối kỳ màn tính giá thành lấy SL hoàn thành trong tháng (xem <see cref="ProductionOrders"/>).
+/// </summary>
+public static class ProductionOrderEndpoints
+{
+    private sealed record Header(int Id, string Code, DateTime OrderDate, DateTime? DueDate, int? JobId, string? JobCode, string? JobName, int? WarehouseId,
+        int? FinishedWarehouseId, string Status, string? Description);
+    private sealed record LineRow(int Id, int OrderId, int LineNo, int ItemId, string ItemCode, string ItemName, string Unit, decimal Quantity, string? Note,
+        decimal Completed);
+
+    private const string HeaderSql = """
+        select o.id as "Id", o.code as "Code", o.order_date::timestamp as "OrderDate", o.due_date::timestamp as "DueDate", o.job_id as "JobId",
+               j.code as "JobCode", j.name as "JobName", o.warehouse_id as "WarehouseId", o.finished_warehouse_id as "FinishedWarehouseId",
+               o.status as "Status", o.description as "Description"
+        from production_orders o left join jobs j on j.id = o.job_id
+        """;
+
+    private const string LinesSql = """
+        select l.id as "Id", l.order_id as "OrderId", l.line_no as "LineNo", l.item_id as "ItemId", i.code as "ItemCode", i.name as "ItemName", i.unit as "Unit",
+               l.quantity as "Quantity", l.note as "Note",
+               coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0) as "Completed"
+        from production_order_lines l join items i on i.id = l.item_id
+        where l.order_id = any(@ids) order by l.order_id, l.line_no
+        """;
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("/production-orders").RequireAuthorization().CompanyScope();
+
+        g.MapGet("", async (HttpContext ctx, Db db, string? status, DateTime? from, DateTime? to) =>
+        {
+            var companyId = ctx.CompanyId();
+            var st = string.IsNullOrWhiteSpace(status) ? null : status.Trim();
+            await using var conn = await db.OpenAsync();
+            var heads = (await conn.QueryAsync<Header>(HeaderSql + """
+                 where o.company_id = @companyId and (@st::text is null or o.status = @st)
+                   and (@from::date is null or o.order_date >= @from::date) and (@to::date is null or o.order_date <= @to::date)
+                 order by o.order_date desc, o.code desc
+                """, new { companyId, st, from = from?.Date, to = to?.Date })).ToList();
+            var ids = heads.Select(h => h.Id).ToArray();
+            var lines = (await conn.QueryAsync<LineRow>(LinesSql, new { ids })).ToLookup(l => l.OrderId);
+            var vouchers = (await conn.QueryAsync<(int OrderId, int Count)>(
+                "select production_order_id, count(*)::int from vouchers where production_order_id = any(@ids) group by 1", new { ids })).ToDictionary(x => x.OrderId, x => x.Count);
+            var today = DateTime.Today;
+            return Results.Ok(heads.Select(h =>
+            {
+                var ls = lines[h.Id].ToList();
+                var qty = ls.Select(l => new OrderLineQty(l.Id, l.ItemId, l.Quantity, l.Completed)).ToList();
+                return new
+                {
+                    id = h.Id, code = h.Code, order_date = h.OrderDate, due_date = h.DueDate, job_id = h.JobId, job_code = h.JobCode, job_name = h.JobName,
+                    warehouse_id = h.WarehouseId, finished_warehouse_id = h.FinishedWarehouseId, status = h.Status, description = h.Description,
+                    products = string.Join(", ", ls.Select(l => $"{l.ItemCode} × {l.Quantity:0.###}")),
+                    planned = ls.Sum(l => l.Quantity), completed = ls.Sum(l => l.Completed), percent = ProductionOrders.Percent(qty),
+                    overdue = h.Status == "open" && h.DueDate is DateTime d && d < today && ProductionOrders.Percent(qty) < 100,
+                    voucher_count = vouchers.GetValueOrDefault(h.Id),
+                };
+            }));
+        }).RequirePerm(Perm.VoucherView);
+
+        // Lệnh đang thực hiện cho ô chọn trên phiếu xuất / nhập kho.
+        g.MapGet("/options", async (HttpContext ctx, Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select o.id, o.code, o.status, o.job_id, o.description,
+                       (select string_agg(i.code || ' × ' || trim(to_char(l.quantity, 'FM999999999990.###')), ', ' order by l.line_no)
+                        from production_order_lines l join items i on i.id = l.item_id where l.order_id = o.id) as products
+                from production_orders o where o.company_id = @companyId order by o.order_date desc, o.code desc
+                """, new { companyId = ctx.CompanyId() }));
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapGet("/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await DetailAsync(conn, companyId, id));
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapPost("", async (HttpContext ctx, Db db, ProductionOrderInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var code = await ValidateAsync(conn, tx, companyId, null, i);
+            var id = await conn.ExecuteScalarAsync<int>("""
+                insert into production_orders(company_id, code, order_date, due_date, job_id, warehouse_id, finished_warehouse_id, description, created_by)
+                values (@companyId, @code, @d::date, @due::date, @JobId, @WarehouseId, @FinishedWarehouseId, @desc, @userId)
+                returning id
+                """, new { companyId, code, d = i.OrderDate.Date, due = i.DueDate?.Date, i.JobId, i.WarehouseId, i.FinishedWarehouseId,
+                    desc = Clean(i.Description), userId = ctx.UserId() }, tx);
+            await SaveLinesAsync(conn, tx, companyId, id, i.Lines);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "production_orders", id, code);
+            await tx.CommitAsync();
+            return Results.Ok(new { id, code });
+        }).RequirePerm(Perm.VoucherEdit);
+
+        g.MapPut("/{id:int}", async (HttpContext ctx, Db db, int id, ProductionOrderInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var code = await ValidateAsync(conn, tx, companyId, id, i);
+            await conn.ExecuteAsync("""
+                update production_orders set code = @code, order_date = @d::date, due_date = @due::date, job_id = @JobId, warehouse_id = @WarehouseId,
+                    finished_warehouse_id = @FinishedWarehouseId, description = @desc, updated_by = @userId, updated_at = now()
+                where id = @id
+                """, new { id, code, d = i.OrderDate.Date, due = i.DueDate?.Date, i.JobId, i.WarehouseId, i.FinishedWarehouseId,
+                    desc = Clean(i.Description), userId = ctx.UserId() }, tx);
+            // Cùng thành phẩm, cùng thứ tự: sửa SL / ghi chú tại chỗ (giữ định mức đã chụp, báo hoàn thành theo dòng); SL không nhỏ hơn SL đã hoàn thành.
+            // Đổi / bỏ thành phẩm: chỉ khi chưa báo hoàn thành (lập lại dòng, chụp lại định mức hiện hành).
+            var oldLines = (await conn.QueryAsync<(int Id, int ItemId, string Code, decimal Completed)>("""
+                select l.id, l.item_id, i.code, coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0)
+                from production_order_lines l join items i on i.id = l.item_id where l.order_id = @id order by l.line_no
+                """, new { id }, tx)).ToList();
+            var sameItems = oldLines.Count == i.Lines.Count && oldLines.Zip(i.Lines).All(x => x.First.ItemId == x.Second.ItemId);
+            if (sameItems)
+                foreach (var (old, l) in oldLines.Zip(i.Lines))
+                {
+                    if (l.Quantity < old.Completed)
+                        throw new ErpException($"{old.Code}: số lượng không được nhỏ hơn số đã báo hoàn thành ({old.Completed:0.###}).");
+                    await conn.ExecuteAsync("update production_order_lines set quantity = @q, note = @note where id = @lid",
+                        new { q = decimal.Round(l.Quantity, 3), note = Clean(l.Note), lid = old.Id }, tx);
+                }
+            else
+            {
+                if (oldLines.Any(x => x.Completed > 0))
+                    throw new ErpException("Lệnh đã báo hoàn thành: không đổi / bỏ thành phẩm được (chỉ sửa số lượng; muốn đổi hãy xoá các lần báo hoàn thành trước).");
+                await conn.ExecuteAsync("delete from production_order_lines where order_id = @id", new { id }, tx);
+                await SaveLinesAsync(conn, tx, companyId, id, i.Lines);
+            }
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "production_orders", id, code);
+            await tx.CommitAsync();
+            return Results.Ok(new { id, code });
+        }).RequirePerm(Perm.VoucherEdit);
+
+        g.MapDelete("/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var code = await conn.ExecuteScalarAsync<string?>("select code from production_orders where id = @id and company_id = @companyId for update", new { id, companyId }, tx)
+                ?? throw new ErpException("Không tìm thấy lệnh sản xuất.", 404);
+            var used = await conn.ExecuteScalarAsync<int>("""
+                select (select count(*) from vouchers where production_order_id = @id) + (select count(*) from production_completions where order_id = @id)
+                """, new { id }, tx);
+            if (used > 0) throw new ErpException($"Lệnh {code} đã có phiếu xuất NVL / báo hoàn thành — không xoá được, hãy chuyển sang Huỷ hoặc Hoàn thành.", 409);
+            await conn.ExecuteAsync("delete from production_orders where id = @id", new { id }, tx);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "delete", "production_orders", id, code);
+            await tx.CommitAsync();
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+
+        g.MapPost("/{id:int}/status", async (HttpContext ctx, Db db, int id, ProductionStatusInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            if (i.Status is not ("open" or "done" or "cancelled")) throw new ErpException("Trạng thái lệnh không hợp lệ.");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var code = await conn.ExecuteScalarAsync<string?>("select code from production_orders where id = @id and company_id = @companyId for update", new { id, companyId }, tx)
+                ?? throw new ErpException("Không tìm thấy lệnh sản xuất.", 404);
+            if (i.Status == "cancelled" && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from production_completions where order_id = @id)", new { id }, tx))
+                throw new ErpException($"Lệnh {code} đã báo hoàn thành — không huỷ được; hãy chuyển sang Hoàn thành.");
+            await conn.ExecuteAsync("update production_orders set status = @s, updated_by = @userId, updated_at = now() where id = @id",
+                new { s = i.Status, userId = ctx.UserId(), id }, tx);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "status", "production_orders", id, $"{code}: {i.Status}");
+            await tx.CommitAsync();
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+
+        // Báo cáo hoàn thành: ngày + SL từng thành phẩm. Tháng đã tính giá thành / đã khoá sổ thì không thêm, không xoá được.
+        g.MapPost("/{id:int}/completions", async (HttpContext ctx, Db db, int id, CompletionInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            var lines = (i.Lines ?? []).Where(l => l.Quantity != 0).ToList();
+            if (lines.Count == 0) throw new ErpException("Nhập số lượng hoàn thành.");
+            if (lines.Any(l => l.Quantity < 0)) throw new ErpException("Số lượng hoàn thành phải lớn hơn 0.");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var o = await conn.QuerySingleOrDefaultAsync<(string Code, string Status, DateTime OrderDate)>(
+                "select code, status, order_date::timestamp from production_orders where id = @id and company_id = @companyId for update", new { id, companyId }, tx);
+            if (o.Code is null) throw new ErpException("Không tìm thấy lệnh sản xuất.", 404);
+            if (o.Status != "open") throw new ErpException($"Lệnh {o.Code} không còn đang thực hiện — mở lại lệnh trước khi báo hoàn thành.");
+            if (i.Date.Date < o.OrderDate) throw new ErpException("Ngày hoàn thành không được trước ngày lập lệnh.");
+            await EnsureMonthOpenAsync(conn, tx, companyId, i.Date.Date);
+            var valid = (await conn.QueryAsync<(int Id, string Code, decimal Planned, decimal Completed)>("""
+                select l.id, i.code, l.quantity, coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0)
+                from production_order_lines l join items i on i.id = l.item_id where l.order_id = @id
+                """, new { id }, tx)).ToDictionary(x => x.Id);
+            if (lines.Any(l => !valid.ContainsKey(l.LineId))) throw new ErpException("Dòng thành phẩm không thuộc lệnh.");
+            // Không vượt SL kế hoạch (tránh báo trùng); sản xuất thêm thì sửa lệnh tăng SL trước.
+            foreach (var g in lines.GroupBy(l => l.LineId))
+            {
+                var v = valid[g.Key];
+                if (v.Completed + g.Sum(l => l.Quantity) > v.Planned)
+                    throw new ErpException($"{v.Code}: vượt số lượng kế hoạch (còn {Math.Max(0, v.Planned - v.Completed):0.###}) — sản xuất thêm thì sửa lệnh tăng số lượng trước.");
+            }
+            foreach (var l in lines)
+                await conn.ExecuteAsync("""
+                    insert into production_completions(order_id, line_id, completion_date, quantity, note, created_by)
+                    values (@id, @LineId, @d::date, @q, @note, @userId)
+                    """, new { id, l.LineId, d = i.Date.Date, q = decimal.Round(l.Quantity, 3), note = Clean(l.Note), userId = ctx.UserId() }, tx);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "complete", "production_orders", id, $"{o.Code} {i.Date:dd'/'MM'/'yyyy}");
+            await tx.CommitAsync();
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+
+        g.MapDelete("/completions/{cid:int}", async (HttpContext ctx, Db db, int cid) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var c = await conn.QuerySingleOrDefaultAsync<(int OrderId, DateTime Date)>("""
+                select c.order_id, c.completion_date::timestamp from production_completions c join production_orders o on o.id = c.order_id
+                where c.id = @cid and o.company_id = @companyId
+                """, new { cid, companyId }, tx);
+            if (c.OrderId == 0) throw new ErpException("Không tìm thấy lần báo hoàn thành.", 404);
+            await EnsureMonthOpenAsync(conn, tx, companyId, c.Date);
+            await conn.ExecuteAsync("delete from production_completions where id = @cid", new { cid }, tx);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "uncomplete", "production_orders", c.OrderId, $"{c.Date:dd'/'MM'/'yyyy}");
+            await tx.CommitAsync();
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+
+        // SL hoàn thành trong tháng theo vụ việc của lệnh × thành phẩm × kho thành phẩm — để điền vào màn tính giá thành.
+        g.MapGet("/completions", async (HttpContext ctx, Db db, int year, int month) =>
+        {
+            if (month is < 1 or > 12) throw new ErpException("Tháng không hợp lệ.");
+            var from = new DateTime(year, month, 1);
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select o.job_id, l.item_id, o.finished_warehouse_id as warehouse_id, sum(c.quantity) as quantity,
+                       string_agg(distinct o.code, ', ') as orders
+                from production_completions c join production_order_lines l on l.id = c.line_id join production_orders o on o.id = c.order_id
+                where o.company_id = @companyId and c.completion_date between @from::date and @to::date
+                group by o.job_id, l.item_id, o.finished_warehouse_id
+                order by o.job_id nulls first, l.item_id
+                """, new { companyId = ctx.CompanyId(), from, to = from.AddMonths(1).AddDays(-1) }));
+        }).RequirePerm(Perm.VoucherView);
+    }
+
+    private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    /// <summary>Báo hoàn thành tháng đã tính giá thành sẽ không vào giá thành — phải huỷ kết quả tính giá thành tháng đó trước; tháng khoá sổ thì chặn.</summary>
+    private static async Task EnsureMonthOpenAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, DateTime date)
+    {
+        await VoucherService.EnsurePeriodOpen(conn, tx, companyId, date);
+        if (await conn.ExecuteScalarAsync<bool>(
+                "select exists(select 1 from period_jobs where company_id = @companyId and job = 'costing' and year = @y and month = @m)",
+                new { companyId, y = date.Year, m = date.Month }, tx))
+            throw new ErpException($"Tháng {date:MM'/'yyyy} đã tính giá thành — huỷ kết quả tính giá thành tháng đó trước khi thêm / xoá báo hoàn thành.");
+    }
+
+    private static async Task<string> ValidateAsync(IDbConnection conn, IDbTransaction tx, int companyId, int? id, ProductionOrderInput i)
+    {
+        if (i.Lines is null || i.Lines.Count == 0) throw new ErpException("Lệnh sản xuất phải có ít nhất một thành phẩm.");
+        if (i.Lines.Any(l => l.Quantity <= 0)) throw new ErpException("Số lượng thành phẩm phải lớn hơn 0.");
+        if (i.Lines.GroupBy(l => l.ItemId).Any(x => x.Count() > 1)) throw new ErpException("Một thành phẩm chỉ nhập một dòng.");
+        if (i.DueDate is DateTime due && due.Date < i.OrderDate.Date) throw new ErpException("Ngày hoàn thành dự kiến không được trước ngày lập lệnh.");
+        var ids = i.Lines.Select(l => l.ItemId).ToArray();
+        if (await conn.ExecuteScalarAsync<int>("select count(*) from items where company_id = @companyId and id = any(@ids) and item_type in ('finished', 'goods')",
+                new { companyId, ids }, tx) != ids.Length)
+            throw new ErpException("Thành phẩm phải là mặt hàng loại thành phẩm / hàng hoá của đơn vị.");
+        if (i.JobId is int jid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from jobs where id = @jid and company_id = @companyId)", new { jid, companyId }, tx))
+            throw new ErpException("Vụ việc không thuộc đơn vị đang làm việc.");
+        foreach (var wh in new[] { i.WarehouseId, i.FinishedWarehouseId }.OfType<int>())
+            if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @wh and company_id = @companyId)", new { wh, companyId }, tx))
+                throw new ErpException("Kho không thuộc đơn vị đang làm việc.");
+        if (id is int oid)
+        {
+            var status = await conn.ExecuteScalarAsync<string?>("select status from production_orders where id = @oid and company_id = @companyId for update", new { oid, companyId }, tx)
+                ?? throw new ErpException("Không tìm thấy lệnh sản xuất.", 404);
+            if (status == "cancelled") throw new ErpException("Lệnh đã huỷ — mở lại lệnh trước khi sửa.");
+        }
+        var code = Clean(i.Code);
+        // Sửa lệnh để trống số: giữ số cũ.
+        if (code is null && id is int keep)
+            code = await conn.ExecuteScalarAsync<string>("select code from production_orders where id = @keep", new { keep }, tx);
+        if (code is null)
+            code = ProductionOrders.NextCode(i.OrderDate, await conn.QueryAsync<string>("select code from production_orders where company_id = @companyId", new { companyId }, tx));
+        if (code.Length > 30) throw new ErpException("Số lệnh tối đa 30 ký tự.");
+        if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from production_orders where company_id = @companyId and code = @code and id <> coalesce(@id, 0))",
+                new { companyId, code, id }, tx))
+            throw new ErpException($"Số lệnh {code} đã có.", 409);
+        return code;
+    }
+
+    /// <summary>Lưu thành phẩm và chụp định mức NVL hiện hành (SL × (1 + hao hụt)).</summary>
+    private static async Task SaveLinesAsync(IDbConnection conn, IDbTransaction tx, int companyId, int orderId, List<ProductionLineInput> lines)
+    {
+        var n = 0;
+        foreach (var l in lines)
+        {
+            var lineId = await conn.ExecuteScalarAsync<int>("""
+                insert into production_order_lines(order_id, line_no, item_id, quantity, note) values (@orderId, @n, @ItemId, @q, @note) returning id
+                """, new { orderId, n = ++n, l.ItemId, q = decimal.Round(l.Quantity, 3), note = Clean(l.Note) }, tx);
+            var bom = await conn.QueryAsync<(int MaterialId, decimal Quantity, decimal LossRate)>(
+                "select material_id, quantity, loss_rate from item_boms where company_id = @companyId and product_id = @ItemId", new { companyId, l.ItemId }, tx);
+            foreach (var b in bom)
+                await conn.ExecuteAsync("insert into production_order_materials(order_id, line_id, material_id, per_unit) values (@orderId, @lineId, @m, @p)",
+                    new { orderId, lineId, m = b.MaterialId, p = ProductionOrders.PerUnit(b.Quantity, b.LossRate) }, tx);
+        }
+    }
+
+    /// <summary>Kiểm lệnh gắn vào phiếu xuất / nhập kho: cùng đơn vị, đang thực hiện (lệnh đã hoàn thành / huỷ chỉ giữ liên kết cũ).</summary>
+    internal static async Task EnsureLinkAsync(IDbConnection conn, IDbTransaction tx, int companyId, int? orderId, string voucherType, int? previous)
+    {
+        if (orderId is not int oid) return;
+        if (voucherType is not ("XK" or "NK")) throw new ErpException("Chỉ phiếu xuất kho / nhập kho gắn được lệnh sản xuất.");
+        var o = await conn.QuerySingleOrDefaultAsync<(string Code, string Status)>(
+            "select code, status from production_orders where id = @oid and company_id = @companyId", new { oid, companyId }, tx);
+        if (o.Code is null) throw new ErpException("Lệnh sản xuất không thuộc đơn vị đang làm việc.");
+        if (o.Status != "open" && previous != oid)
+            throw new ErpException($"Lệnh {o.Code} đã {(o.Status == "done" ? "hoàn thành" : "huỷ")} — không gắn thêm phiếu.");
+    }
+
+    private static async Task<object> DetailAsync(IDbConnection conn, int companyId, int id)
+    {
+        var h = await conn.QuerySingleOrDefaultAsync<Header>(HeaderSql + " where o.id = @id and o.company_id = @companyId", new { id, companyId })
+            ?? throw new ErpException("Không tìm thấy lệnh sản xuất.", 404);
+        var lines = (await conn.QueryAsync<LineRow>(LinesSql, new { ids = new[] { id } })).ToList();
+        var norms = (await conn.QueryAsync<OrderNorm>(
+            "select line_id as \"LineId\", material_id as \"MaterialId\", per_unit as \"PerUnit\" from production_order_materials where order_id = @id", new { id })).ToList();
+        // Đã xuất = phiếu xuất kho đã ghi sổ − phiếu nhập lại NVL (nhập kho ghi Có 621) gắn lệnh.
+        var issued = (await conn.QueryAsync<(int ItemId, decimal Qty)>("""
+            select t.item_id, sum(case when v.voucher_type = 'XK' then t.quantity else -t.quantity end)
+            from trade_lines t join vouchers v on v.id = t.voucher_id
+            where v.production_order_id = @id and v.status = 'posted' and (v.voucher_type = 'XK' or (v.voucher_type = 'NK' and v.header_account like '621%'))
+            group by t.item_id
+            """, new { id })).ToDictionary(x => x.ItemId, x => x.Qty);
+        var qty = lines.Select(l => new OrderLineQty(l.Id, l.ItemId, l.Quantity, l.Completed)).ToList();
+        var mats = ProductionOrders.Materials(qty, norms, issued);
+        var itemIds = mats.Select(m => m.MaterialId).ToArray();
+        var items = (await conn.QueryAsync<(int Id, string Code, string Name, string Unit)>("select id, code, name, unit from items where id = any(@itemIds)", new { itemIds }))
+            .ToDictionary(x => x.Id);
+        var completions = await conn.QueryAsync("""
+            select c.id, c.line_id, c.completion_date, c.quantity, c.note, i.code as item_code, i.name as item_name, i.unit, u.full_name as created_by_name
+            from production_completions c join production_order_lines l on l.id = c.line_id join items i on i.id = l.item_id left join users u on u.id = c.created_by
+            where c.order_id = @id order by c.completion_date, c.id
+            """, new { id });
+        var vouchers = await conn.QueryAsync("""
+            select v.id, v.voucher_type, v.voucher_no, v.voucher_date, v.description, v.status, v.header_account,
+                   (select sum(t.cost_amount) from trade_lines t where t.voucher_id = v.id) as amount
+            from vouchers v where v.production_order_id = @id order by v.voucher_date, v.voucher_no
+            """, new { id });
+        return new
+        {
+            id = h.Id, code = h.Code, order_date = h.OrderDate, due_date = h.DueDate, job_id = h.JobId, job_code = h.JobCode, job_name = h.JobName,
+            warehouse_id = h.WarehouseId, finished_warehouse_id = h.FinishedWarehouseId, status = h.Status, description = h.Description,
+            percent = ProductionOrders.Percent(qty),
+            lines = lines.Select(l => new
+            {
+                id = l.Id, line_no = l.LineNo, item_id = l.ItemId, item_code = l.ItemCode, item_name = l.ItemName, unit = l.Unit, quantity = l.Quantity, note = l.Note,
+                completed = l.Completed, remaining = Math.Max(0, l.Quantity - l.Completed), has_norm = norms.Any(n => n.LineId == l.Id),
+            }),
+            materials = mats.Select(m => new
+            {
+                item_id = m.MaterialId, item_code = items[m.MaterialId].Code, item_name = items[m.MaterialId].Name, unit = items[m.MaterialId].Unit,
+                norm_planned = m.NormPlanned, norm_completed = m.NormCompleted, issued = m.Issued, to_issue = m.ToIssue, over_norm = m.OverNorm,
+                in_norm = norms.Any(n => n.MaterialId == m.MaterialId),
+            }).OrderBy(m => m.item_code),
+            completions, vouchers,
+        };
+    }
+}

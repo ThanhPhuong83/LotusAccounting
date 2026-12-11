@@ -16,6 +16,7 @@ import { SourcePicker, sourceQty, type SourceRow } from './SourcePicker';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
 import { openFxBookRecalc, recalcFrom } from '../system/FxBookRecalcDialog';
 import { ContractCombo, type ContractKind } from './ContractScreen';
+import { ProductionOrderCombo } from '../costing/ProductionOrderScreen';
 
 /** Chứng từ gắn được hợp đồng (109): bán, trả lại hàng bán → hợp đồng bán; mua, trả lại hàng mua, chi phí mua → hợp đồng mua. */
 const CONTRACT_KIND: Partial<Record<TradeType, ContractKind>> = { HD: 'sale', TL: 'sale', MH: 'purchase', TM: 'purchase', CP: 'purchase' };
@@ -47,6 +48,7 @@ type Head = {
   order_no: string | null;
   salesperson_id: number | null;
   contract_id: number | null;
+  production_order_id: number | null;
   attachments_count: number | null;
   currency: string;
   exchange_rate: number | null;
@@ -103,7 +105,7 @@ export function TradeEditor(props: {
   const [head, setHead] = useState<Head>({
     voucher_no: '', voucher_date: isoToday(), posting_date: isoToday(), partner_id: null, partner_name: '', partner_address: '',
     contact_person: '', description: '', header_account: def.headerDefault ?? null, invoice_series: '', invoice_no: '',
-    invoice_date: def.hasVat ? isoToday() : null, due_date: null, order_id: null, order_no: null, salesperson_id: null, contract_id: null, attachments_count: 0,
+    invoice_date: def.hasVat ? isoToday() : null, due_date: null, order_id: null, order_no: null, salesperson_id: null, contract_id: null, production_order_id: null, attachments_count: 0,
     currency: 'VND', exchange_rate: 1, cost_method: 'value', is_import: false, customs_no: '', customs_date: null, customs_rate: null,
   });
   const [costs, setCosts] = useState<TradeCost[]>([]);
@@ -149,7 +151,7 @@ export function TradeEditor(props: {
         contact_person: h.contact_person ?? '', description: h.description ?? '', header_account: h.header_account,
         invoice_series: h.invoice_series ?? '', invoice_no: isCopy ? '' : h.invoice_no ?? '',
         invoice_date: isCopy ? (def.hasVat ? isoToday() : null) : h.invoice_date, due_date: isCopy ? null : h.due_date,
-        order_id: isCopy ? null : h.order_id, order_no: isCopy ? null : h.order_no ?? null, salesperson_id: h.salesperson_id ?? null, contract_id: h.contract_id ?? null, attachments_count: h.attachments_count,
+        order_id: isCopy ? null : h.order_id, order_no: isCopy ? null : h.order_no ?? null, salesperson_id: h.salesperson_id ?? null, contract_id: h.contract_id ?? null, production_order_id: h.production_order_id ?? null, attachments_count: h.attachments_count,
         currency: h.currency ?? 'VND', exchange_rate: Number(h.exchange_rate) || 1, cost_method: h.cost_method === 'quantity' ? 'quantity' : 'value',
         is_import: !!h.is_import, customs_no: isCopy ? '' : h.customs_no ?? '', customs_date: isCopy ? null : h.customs_date ?? null,
         // Tỷ giá tính thuế bằng tỷ giá chứng từ → để trống (đi theo tỷ giá chứng từ khi sửa).
@@ -483,6 +485,7 @@ export function TradeEditor(props: {
       order_id: head.order_id,
       salesperson_id: def.side === 'sale' ? head.salesperson_id : null,
       contract_id: contractKind ? head.contract_id : null,
+      production_order_id: props.type === 'XK' || props.type === 'NK' ? head.production_order_id : null,
       attachments_count: head.attachments_count ?? 0,
       currency: def.allowFx ? head.currency : 'VND',
       exchange_rate: rate,
@@ -641,6 +644,12 @@ export function TradeEditor(props: {
               <span>NV bán hàng</span>
               <Combo value={head.salesperson_id ? String(head.salesperson_id) : null} options={staffOpts} allowClear dropdownWidth={360}
                 onChange={(v) => setHead({ ...head, salesperson_id: v ? Number(v) : null })} />
+            </label>
+          )}
+          {(props.type === 'XK' || props.type === 'NK') && (
+            <label className="fld" title="Phiếu xuất NVL / nhập lại NVL thừa theo lệnh sản xuất: theo dõi NVL đã xuất so với định mức của lệnh">
+              <span>Lệnh sản xuất</span>
+              <ProductionOrderCombo value={head.production_order_id} onChange={(v) => setHead((h) => ({ ...h, production_order_id: v }))} />
             </label>
           )}
           {contractKind && (

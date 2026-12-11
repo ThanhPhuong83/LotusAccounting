@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Lệnh sản xuất
+- Màn **Lệnh sản xuất** (Giá thành): lập lệnh theo thành phẩm, định mức NVL tự tính và giữ nguyên theo lúc lập lệnh; **Xuất NVL** theo lệnh (phiếu xuất
+  điền sẵn số còn phải xuất), **Báo hoàn thành** theo ngày; theo dõi % hoàn thành, NVL đã xuất so với định mức, cảnh báo lệnh trễ hạn.
+- Màn **Tính giá thành** có nút lấy số lượng hoàn thành trong tháng từ các lệnh sản xuất.
+
 ## 2026-12-11 — Thẻ tính giá thành, sổ chi phí sản xuất kinh doanh
 - **Thẻ tính giá thành sản phẩm, dịch vụ (S37-DN)**: dở dang đầu kỳ, chi phí phát sinh, giá thành, dở dang cuối kỳ theo khoản mục (NVL trực tiếp, nhân công
   trực tiếp, máy thi công, sản xuất chung); giá thành tổng và đơn vị từng sản phẩm theo khoản mục; xuất Excel.

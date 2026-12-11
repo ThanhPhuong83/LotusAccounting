@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Lệnh sản xuất (111)
+- 111: `production_orders` (số, ngày, hoàn thành dự kiến, vụ việc = đối tượng tính giá, kho NVL, kho thành phẩm, trạng thái), `production_order_lines`
+  (thành phẩm, SL), `production_order_materials` (định mức chụp lúc lập lệnh: SL / 1 thành phẩm gồm hao hụt), `production_completions` (báo hoàn thành
+  theo ngày), `vouchers.production_order_id`.
+- `/production-orders`: danh sách (% hoàn thành, trễ hạn), options, chi tiết (thành phẩm kế hoạch / hoàn thành / còn lại; NVL định mức theo kế hoạch /
+  đã xuất = XK − NK ghi Có 621 / còn phải xuất / định mức theo SL hoàn thành / chênh lệch), thêm / sửa (cùng thành phẩm: sửa SL tại chỗ, không nhỏ hơn
+  SL đã hoàn thành; đổi thành phẩm: chỉ khi chưa báo hoàn thành), xoá (chặn khi đã có phiếu / hoàn thành), trạng thái (huỷ chặn khi đã hoàn thành),
+  báo / xoá hoàn thành (không vượt SL kế hoạch; chặn tháng khoá sổ hoặc đã tính giá thành), `completions?year&month` cho màn tính giá thành.
+- Phiếu xuất / nhập kho (XK / NK) gắn lệnh (`TradeInput.ProductionOrderId`, lệnh đang thực hiện; lệnh kết thúc / huỷ chỉ giữ liên kết cũ); loại khác bị chặn.
+- Web: Giá thành › Nghiệp vụ › Lệnh sản xuất (tab thành phẩm / NVL / báo hoàn thành / phiếu kho; Xuất NVL → phiếu xuất kho điền sẵn NVL còn phải xuất,
+  Nợ 621, vụ việc, lệnh; Báo hoàn thành; Kết thúc / Huỷ / Mở lại); ô Lệnh sản xuất trên phiếu xuất / nhập kho; màn Tính giá thành có nút **Lấy SL hoàn
+  thành từ lệnh sản xuất** (giản đơn: một nhóm; theo vụ việc / phân bước: vào nhóm vụ việc của lệnh). Thành phẩm vẫn nhập kho ở bước tính giá thành.
+- Kiểm thử: `dotnet test` 641/641 (`ProductionOrderTests` mới); `npx tsc -b`; live `tests/live/t150.py` mới — đạt; `ui/erp-150-shot.js` — đạt; hồi quy
+  t149, t147, t145, t140, t141, t009, t024, t106, t030, t032, t125, t011 costing / steps.
+
 ## 2026-12-11 — Claude — Giá thành theo khoản mục (110): thẻ tính giá thành S37-DN, sổ chi phí SXKD S36-DN
 - 110: `costing_elements` (theo lần tính giá thành × nhóm giá thành × khoản mục 621 / 622 / 623 / 627: dở dang đầu kỳ, phát sinh, bán thành phẩm bước
   trước, dở dang cuối kỳ, giá thành); xoá theo `period_jobs` (huỷ / tính lại tháng).

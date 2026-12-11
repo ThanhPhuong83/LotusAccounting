@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Calculator, CheckCircle2, Download, Eye, FileText, Play, Plus, Printer, RotateCcw, Trash2 } from 'lucide-react';
+import { AlertTriangle, Calculator, CheckCircle2, ClipboardList, Download, Eye, FileText, Play, Plus, Printer, RotateCcw, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -394,6 +394,37 @@ export function CostingScreen() {
     }));
   }
 
+  /** SL hoàn thành trong tháng từ lệnh sản xuất: giản đơn — một nhóm; theo vụ việc / phân bước — vào nhóm của vụ việc của lệnh (thêm nhóm nếu chưa có). */
+  async function fromOrders() {
+    try {
+      const rows = await get<{ job_id: number | null; item_id: number; warehouse_id: number | null; quantity: number; orders: string }[]>(
+        '/production-orders/completions', { year, month });
+      if (rows.length === 0) return toast('Tháng này chưa có lệnh sản xuất báo hoàn thành.', 'error');
+      const toRow = (r: (typeof rows)[number]): ProductRow => ({ item_id: String(r.item_id), warehouse_id: r.warehouse_id ? String(r.warehouse_id) : null,
+        quantity: Number(r.quantity), coefficient: 1, norm_cost: null });
+      const orders = [...new Set(rows.flatMap((r) => r.orders.split(', ')))].join(', ');
+      if (!byJob) {
+        setPools((cur) => [{ ...(cur[0] ?? emptyPool()), products: rows.map(toRow) }]);
+        return toast(`Đã lấy SL hoàn thành từ lệnh ${orders}.`);
+      }
+      const noJob = rows.filter((r) => r.job_id == null);
+      setPools((cur) => {
+        const next = cur.filter((p) => p.job_id).map((p) => ({ ...p }));
+        for (const job of [...new Set(rows.filter((r) => r.job_id != null).map((r) => String(r.job_id)))]) {
+          const list = rows.filter((r) => String(r.job_id) === job).map(toRow);
+          const k = next.findIndex((p) => p.job_id === job);
+          if (k >= 0) next[k] = { ...next[k], products: list };
+          else next.push({ ...emptyPool(job), products: list });
+        }
+        return next.length ? next : [emptyPool()];
+      });
+      toast(noJob.length ? `Đã lấy SL từ lệnh ${orders}; ${noJob.length} dòng của lệnh không gắn vụ việc bị bỏ qua (tính theo vụ việc).` : `Đã lấy SL hoàn thành từ lệnh ${orders}.`,
+        noJob.length ? 'error' : 'ok');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
   // Xem trước: máy chủ tính đúng như khi chạy (tập hợp, phân bổ chi phí chung, dở dang, chia giá thành).
   const key = JSON.stringify(body());
   useEffect(() => {
@@ -489,6 +520,11 @@ export function CostingScreen() {
               <option value="622">Nhân công trực tiếp (622)</option>
             </select>
           </label>
+        )}
+        {!off && (
+          <button className="btn" onClick={() => void fromOrders()} title="Điền thành phẩm hoàn thành trong tháng từ báo cáo hoàn thành của lệnh sản xuất">
+            <ClipboardList size={14} /> Lấy SL hoàn thành từ lệnh sản xuất
+          </button>
         )}
       </div>
       <div className="split-fill page-pad">

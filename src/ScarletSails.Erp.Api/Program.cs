@@ -159,6 +159,7 @@ VoucherRenumberEndpoints.Map(api);
 ContractorTaxEndpoints.Map(api);
 ContractEndpoints.Map(api);
 CostBookEndpoints.Map(api);
+ProductionOrderEndpoints.Map(api);
 PurchaseXmlEndpoints.Map(api);
 VoucherImportEndpoints.Map(api);
 AssemblyEndpoints.Map(api);
