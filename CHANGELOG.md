@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Quy trình phê duyệt mẫu
+- Màn **Quy trình phê duyệt** có nút **Tạo quy trình mẫu**: tạo nhanh 5 quy trình thường dùng (chi tiền, đề nghị chi / tạm ứng, đơn mua hàng, báo giá / đơn bán
+  lớn, phiếu kế toán) với hạn mức kế toán trưởng / giám đốc; chọn ai là kế toán trưởng, giám đốc; tạo ở trạng thái chưa dùng để xem lại rồi bật.
+
 ## 2026-12-11 — Phê duyệt tự động
 - **Hạn mức từng cấp**: ví dụ trưởng phòng duyệt đến 50 triệu, trên 50 triệu thêm giám đốc — khoản nhỏ duyệt xong ở cấp thấp, không phải qua đủ các cấp.
 - **Tự gửi duyệt khi lưu**: bấm Lưu & ghi sổ chứng từ cần duyệt → tự lưu nháp và gửi duyệt, báo đang chờ ai; đề nghị thu / chi lưu là gửi duyệt.

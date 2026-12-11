@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, CheckCheck, ExternalLink, Pencil, Plus, RefreshCw, Trash2, Undo2, UserCheck, X } from 'lucide-react';
+import { Check, CheckCheck, ExternalLink, Pencil, Plus, RefreshCw, Trash2, Undo2, UserCheck, Wand2, X } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -203,6 +203,7 @@ export function ApprovalRuleScreen() {
   const [rows, setRows] = useState<Rule[]>([]);
   const [sel, setSel] = useState<Rule | null>(null);
   const [edit, setEdit] = useState<Rule | 'new' | null>(null);
+  const [samples, setSamples] = useState(false);
   const admin = can('sys.admin');
   const load = () => get<Rule[]>('/approval-rules').then((r) => {
     setRows(r);
@@ -247,6 +248,7 @@ export function ApprovalRuleScreen() {
         <button className="btn btn-primary" disabled={!admin} onClick={() => setEdit('new')}><Plus size={14} /> Thêm quy trình</button>
         <button className="btn" disabled={!admin || !sel} onClick={() => sel && setEdit(sel)}><Pencil size={14} /> Sửa</button>
         <button className="btn" disabled={!admin || !sel} onClick={() => sel && remove(sel)}><Trash2 size={14} /> Xoá</button>
+        <button className="btn" disabled={!admin} onClick={() => setSamples(true)}><Wand2 size={14} /> Tạo quy trình mẫu</button>
         <button className="btn" onClick={load}><RefreshCw size={14} /></button>
         <span className="muted small">Chứng từ khớp quy trình (loại + số tiền từ ngưỡng) phải duyệt đủ các cấp mới ghi sổ được; nhiều quy trình cùng khớp → lấy quy trình có ngưỡng cao nhất.</span>
       </div>
@@ -255,7 +257,160 @@ export function ApprovalRuleScreen() {
           onOpen={(r) => admin && setEdit(r)} storageKey="approval-rules" exportName="Quy trinh phe duyet" emptyText="Chưa khai quy trình phê duyệt — chứng từ ghi sổ không cần duyệt" />
       </div>
       {edit && <RuleForm init={edit === 'new' ? null : edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
+      {samples && <SampleRulesDialog existing={rows.map((r) => r.name)} onClose={() => setSamples(false)} onDone={() => { setSamples(false); load(); }} />}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- Quy trình mẫu
+
+/** Chức danh duyệt dùng trong mẫu. */
+type Who = 'ktt' | 'gd';
+type SampleStep = { who: Who; max?: number };
+type Sample = {
+  key: string; name: string; doc_kind: Rule['doc_kind']; doc_types: string[]; min_amount: number; steps: SampleStep[]; why: string;
+  auto_post?: boolean; auto_submit?: boolean; skip_submitter?: boolean; auto_recurring?: boolean;
+};
+const WHO_TITLE: Record<Who, string> = { ktt: 'Kế toán trưởng', gd: 'Giám đốc' };
+
+/** Bộ quy trình mẫu theo thông lệ doanh nghiệp vừa và nhỏ: kế toán trưởng duyệt khoản nhỏ, giám đốc duyệt khoản lớn. Sửa ngưỡng / hạn mức sau khi tạo. */
+const SAMPLES: Sample[] = [
+  {
+    key: 'pay', name: 'Chi tiền (phiếu chi, giấy báo nợ)', doc_kind: 'voucher', doc_types: ['PC', 'BN'], min_amount: 0,
+    steps: [{ who: 'ktt', max: 20_000_000 }, { who: 'gd' }], auto_post: true, auto_submit: true, skip_submitter: true, auto_recurring: true,
+    why: 'Mọi khoản chi tiền: kế toán trưởng duyệt đến 20 triệu, trên 20 triệu thêm giám đốc. Lưu là gửi duyệt, duyệt xong tự ghi sổ; chi định kỳ theo mẫu tự duyệt.',
+  },
+  {
+    key: 'req', name: 'Đề nghị chi, tạm ứng', doc_kind: 'cash_request', doc_types: ['payment'], min_amount: 0,
+    steps: [{ who: 'ktt', max: 10_000_000 }, { who: 'gd' }], auto_submit: true, skip_submitter: true,
+    why: 'Đề nghị chi / tạm ứng của các bộ phận: kế toán trưởng duyệt đến 10 triệu, trên 10 triệu thêm giám đốc. Lưu đề nghị là gửi duyệt.',
+  },
+  {
+    key: 'po', name: 'Đơn mua hàng', doc_kind: 'order', doc_types: ['PO'], min_amount: 0,
+    steps: [{ who: 'ktt', max: 50_000_000 }, { who: 'gd' }], skip_submitter: true,
+    why: 'Đơn mua hàng phải duyệt trước khi nhận hoá đơn: kế toán trưởng duyệt đến 50 triệu, trên 50 triệu thêm giám đốc.',
+  },
+  {
+    key: 'so', name: 'Báo giá, đơn bán giá trị lớn', doc_kind: 'order', doc_types: ['QT', 'SO'], min_amount: 100_000_000,
+    steps: [{ who: 'gd' }], skip_submitter: true,
+    why: 'Báo giá / đơn đặt hàng từ 100 triệu: giám đốc duyệt trước khi lập đơn, xuất hoá đơn (kiểm giá, chiết khấu, điều khoản).',
+  },
+  {
+    key: 'pk', name: 'Phiếu kế toán (bút toán điều chỉnh)', doc_kind: 'voucher', doc_types: ['PK'], min_amount: 0,
+    steps: [{ who: 'ktt' }], auto_post: true, auto_submit: true, skip_submitter: true, auto_recurring: true,
+    why: 'Bút toán điều chỉnh, kết chuyển tay do kế toán viên lập: kế toán trưởng duyệt rồi tự ghi sổ. Kế toán trưởng tự lập thì tự qua.',
+  },
+];
+
+/** Tạo nhanh bộ quy trình mẫu: chọn người / vai trò cho từng chức danh, chọn mẫu; tạo ở trạng thái chưa dùng (mặc định) để xem lại rồi bật. */
+function SampleRulesDialog({ existing, onClose, onDone }: { existing: string[]; onClose: () => void; onDone: () => void }) {
+  type RoleRow = { id: number; code: string; name: string; user_count: number };
+  const [roles, setRoles] = useState<RoleRow[] | null>(null);
+  const [users, setUsers] = useState<Pick[]>([]);
+  const [who, setWho] = useState<Record<Who, string | null>>({ ktt: null, gd: null });
+  const [picked, setPicked] = useState<string[]>(SAMPLES.filter((x) => !existing.includes(x.name)).map((x) => x.key));
+  const [active, setActive] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    get<RoleRow[]>('/roles').then((r) => {
+      setRoles(r);
+      const find = (code: string, name: string) => r.find((x) => x.code === code || x.name.toLowerCase().includes(name));
+      setWho({ ktt: find('KTT', 'kế toán trưởng') ? `r:${find('KTT', 'kế toán trưởng')!.id}` : null, gd: find('GIAMDOC', 'giám đốc') ? `r:${find('GIAMDOC', 'giám đốc')!.id}` : 'new' });
+    }, (e) => setErr(errorText(e)));
+    get<{ id: number; full_name: string; username: string; is_active: boolean }[]>('/users')
+      .then((u) => setUsers(u.filter((x) => x.is_active).map((x) => ({ id: x.id, name: `${x.full_name} (${x.username})` }))), () => {});
+  }, []);
+  const opts = useMemo(() => [
+    ...(roles ?? []).map((r) => ({ value: `r:${r.id}`, label: `Vai trò: ${r.name} (${r.user_count} người)` })),
+    ...users.map((u) => ({ value: `u:${u.id}`, label: `Người: ${u.name}` })),
+  ], [roles, users]);
+  const gdOpts = useMemo(() => [{ value: 'new', label: '+ Tạo vai trò "Giám đốc" (chỉ xem, duyệt)' }, ...opts], [opts]);
+  const needed = new Set(SAMPLES.filter((x) => picked.includes(x.key)).flatMap((x) => x.steps.map((st) => st.who)));
+  /** Vai trò được chọn mà chưa có người → quy trình đang dùng sẽ không ai duyệt được. */
+  const empty = (w: Who) => {
+    const v = who[w];
+    if (v === 'new') return true;
+    return v?.startsWith('r:') ? (roles ?? []).find((r) => `r:${r.id}` === v)?.user_count === 0 : false;
+  };
+  const warn = [...needed].filter(empty).map((w) => WHO_TITLE[w]);
+  const label = (w: Who) => (who[w] === 'new' ? 'Vai trò Giám đốc (sẽ tạo)' : opts.find((o) => o.value === who[w])?.label.replace(/^(Vai trò|Người): /, '') ?? '?');
+
+  async function create() {
+    setErr('');
+    const missing = [...needed].filter((w) => !who[w]);
+    if (missing.length) return setErr(`Chọn người hoặc vai trò cho: ${missing.map((w) => WHO_TITLE[w]).join(', ')}.`);
+    if (!picked.length) return setErr('Chọn ít nhất một quy trình mẫu.');
+    setBusy(true);
+    try {
+      const ref: Record<Who, string | null> = { ...who };
+      if (needed.has('gd') && ref.gd === 'new') {
+        const r = (roles ?? []).find((x) => x.code === 'GIAMDOC');
+        ref.gd = r ? `r:${r.id}` : `r:${(await post<{ id: number }>('/roles', { code: 'GIAMDOC', name: 'Giám đốc', permissions: ['voucher.view', 'cat.view', 'report.view'] })).id}`;
+      }
+      const step = (st: SampleStep, last: boolean) => {
+        const v = ref[st.who]!;
+        const id = Number(v.slice(2));
+        return { name: WHO_TITLE[st.who], user_ids: v.startsWith('u:') ? [id] : [], role_id: v.startsWith('r:') ? id : null, max_amount: last ? null : st.max ?? null };
+      };
+      let n = 0;
+      for (const x of SAMPLES.filter((y) => picked.includes(y.key))) {
+        await post('/approval-rules', {
+          id: null, name: x.name, doc_kind: x.doc_kind, doc_types: x.doc_types, min_amount: x.min_amount, is_active: active, note: x.why,
+          auto_post: !!x.auto_post, auto_submit: !!x.auto_submit, skip_submitter: !!x.skip_submitter, auto_recurring: !!x.auto_recurring,
+          steps: x.steps.map((st, i) => step(st, i === x.steps.length - 1)),
+        });
+        n++;
+      }
+      toast(`Đã tạo ${n} quy trình mẫu${active ? '' : ' (chưa dùng — xem lại rồi tích "Đang dùng")'}.`);
+      onDone();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title="Tạo quy trình phê duyệt mẫu" onClose={onClose} width="min(860px, 96vw)"
+      footer={<>{err && <div className="form-error grow">{err}</div>}<button className="btn" onClick={onClose}>Đóng</button>
+        <button className="btn btn-primary" disabled={busy || !roles} onClick={create}><Wand2 size={14} /> Tạo {picked.length} quy trình</button></>}>
+      <div className="form-grid">
+        {(['ktt', 'gd'] as Who[]).map((w) => (
+          <label key={w} className="fld span2"><span>{WHO_TITLE[w]} là</span>
+            <Combo value={who[w]} options={w === 'gd' ? gdOpts : opts} placeholder="Chọn vai trò hoặc người" dropdownWidth={380} onChange={(v) => setWho({ ...who, [w]: v })} />
+          </label>
+        ))}
+      </div>
+      <table className="plain-table" style={{ marginTop: 10 }}>
+        <thead><tr><th style={{ width: 30 }} /><th style={{ width: 210 }}>Quy trình</th><th>Các cấp duyệt</th><th style={{ width: 300 }}>Nội dung</th></tr></thead>
+        <tbody>
+          {SAMPLES.map((x) => {
+            const has = existing.includes(x.name);
+            return (
+              <tr key={x.key} className={has ? 'muted' : undefined}>
+                <td className="center">
+                  <input type="checkbox" disabled={has} checked={picked.includes(x.key)}
+                    onChange={() => setPicked(picked.includes(x.key) ? picked.filter((k) => k !== x.key) : [...picked, x.key])} />
+                </td>
+                <td><b>{x.name}</b>{has && <div className="small">đã có quy trình cùng tên</div>}
+                  {x.min_amount > 0 && <div className="small muted">từ {fmtMoney(x.min_amount)}</div>}</td>
+                <td className="small">{x.steps.map((st, i) => `${i + 1}. ${label(st.who)}${st.max && i < x.steps.length - 1 ? ` ≤ ${fmtMoney(st.max)}` : ''}`).join(' → ')}</td>
+                <td className="small">{x.why}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <label className="fld-check" style={{ marginTop: 10 }}>
+        <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Dùng ngay (bỏ tích: tạo ở trạng thái chưa dùng để xem lại, sửa ngưỡng rồi bật)
+      </label>
+      {warn.length > 0 && (
+        <div className="form-error" style={{ marginTop: 8 }}>
+          {warn.join(', ')}: vai trò chưa có người dùng nào — gán người vào vai trò (Hệ thống › Người dùng) trước khi bật quy trình, nếu không chứng từ không ai duyệt được.
+        </div>
+      )}
+    </Dialog>
   );
 }
 

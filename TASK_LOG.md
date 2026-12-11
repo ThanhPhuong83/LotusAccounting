@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Tạo quy trình phê duyệt mẫu
+- Màn Quy trình phê duyệt: nút **Tạo quy trình mẫu** (`SampleRulesDialog`, chỉ web, không đổi API / CSDL). 5 mẫu: Chi tiền PC / BN (KTT ≤ 20tr → GĐ, đủ tuỳ chọn
+  tự động), Đề nghị chi, tạm ứng (KTT ≤ 10tr → GĐ, tự gửi), Đơn mua hàng (KTT ≤ 50tr → GĐ), Báo giá, đơn bán từ 100tr (GĐ), Phiếu kế toán (KTT, tự ghi sổ).
+  Chọn vai trò / người cho Kế toán trưởng, Giám đốc (mặc định vai trò KTT có sẵn; chưa có vai trò Giám đốc → tạo vai trò GIAMDOC chỉ xem); mẫu trùng tên bị khoá;
+  mặc định tạo ở trạng thái chưa dùng; cảnh báo vai trò chưa có người. Mô tả mẫu lưu vào Ghi chú của quy trình.
+- Kiểm thử: `npx tsc -b`; t157 (run → ui/erp-157-shot.js → check → clean) — đạt, đã xem ảnh. Đã tạo bộ mẫu (chưa dùng) cho đơn vị 01 trên CSDL dev + vai trò Giám đốc.
+
 ## 2026-12-11 — Claude — Phê duyệt tự động (116)
 - 116: `approval_steps.max_amount` / `approval_request_steps.max_amount` (hạn mức từng cấp); `approval_rules.auto_submit`, `skip_submitter`, `auto_recurring`;
   hành động `'auto'`; trigger `vouchers_approval_check` thêm HINT `approval_rule:<id>:voucher:<id>` để API biết quy trình chặn.
