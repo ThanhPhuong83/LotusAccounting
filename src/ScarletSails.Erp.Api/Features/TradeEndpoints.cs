@@ -977,6 +977,78 @@ public static class TradeEndpoints
                 """, new { companyId = ctx.CompanyId(), fromDate, toDate, warehouseId, groupId }));
         }).RequirePerm(Perm.ReportView);
 
+        // Bảng tổng hợp chi tiết vật liệu, dụng cụ, sản phẩm, hàng hoá (S11-DN): theo TK kho của mặt hàng (TK khai trên mặt hàng, không có thì theo loại:
+        // 152 / 153 / 155 / 1561 — đúng TK phần mềm ghi sổ), mỗi TK: từng mặt hàng tồn đầu / nhập / xuất / tồn cuối và đối chiếu với sổ cái TK đó
+        // (số dư đầu năm + phát sinh). TK 152 / 153 / 155 / 156… có số trên sổ cái mà không có mặt hàng nào cũng hiện để thấy chênh lệch.
+        g.MapGet("/stock-by-account", async (HttpContext ctx, Db db, DateTime? from, DateTime? to, string? account) =>
+        {
+            var (fromDate, toDate) = Range(from, to);
+            var companyId = ctx.CompanyId();
+            var acc = string.IsNullOrWhiteSpace(account) ? null : account.Trim();
+            await using var conn = await db.OpenAsync();
+            var items = (await conn.QueryAsync<StockAccRow>("""
+                with a as (
+                    select i.id, i.code, i.name, i.unit, coalesce(nullif(trim(i.inventory_account), ''),
+                           case i.item_type when 'material' then '152' when 'tool' then '153' when 'finished' then '155' else '1561' end) as account
+                    from items i where i.company_id = @companyId and i.item_type <> 'service'
+                ), e as (
+                    select item_id,
+                        sum(case when posting_date < @fromDate::date then qty_in - qty_out else 0 end) as oq,
+                        sum(case when posting_date < @fromDate::date then value_in - value_out else 0 end) as ov,
+                        sum(case when posting_date >= @fromDate::date then qty_in else 0 end) as iq,
+                        sum(case when posting_date >= @fromDate::date then value_in else 0 end) as iv,
+                        sum(case when posting_date >= @fromDate::date then qty_out else 0 end) as xq,
+                        sum(case when posting_date >= @fromDate::date then value_out else 0 end) as xv
+                    from stock_entries where company_id = @companyId and posting_date <= @toDate::date group by item_id
+                ), o as (
+                    select item_id, sum(quantity) as q, sum(value) as v from item_openings where company_id = @companyId group by item_id
+                )
+                select a.account as "Account", a.id as "ItemId", a.code as "Code", a.name as "Name", a.unit as "Unit",
+                       coalesce(o.q, 0) + coalesce(e.oq, 0) as "OpenQty", coalesce(o.v, 0) + coalesce(e.ov, 0) as "OpenValue",
+                       coalesce(e.iq, 0) as "InQty", coalesce(e.iv, 0) as "InValue", coalesce(e.xq, 0) as "OutQty", coalesce(e.xv, 0) as "OutValue"
+                from a left join o on o.item_id = a.id left join e on e.item_id = a.id
+                where (@acc::text is null or a.account like @acc || '%')
+                order by 1, 3
+                """, new { companyId, fromDate, toDate, acc })).Where(x => x.OpenQty != 0 || x.OpenValue != 0 || x.InQty != 0 || x.InValue != 0
+                                                                     || x.OutQty != 0 || x.OutValue != 0).ToList();
+            var gl = (await conn.QueryAsync<(string Account, string? Name, decimal Open, decimal Debit, decimal Credit)>("""
+                with b as (
+                    select account, debit - credit as open, 0::numeric as debit, 0::numeric as credit from opening_balances where company_id = @companyId
+                    union all
+                    select account, case when posting_date < @fromDate::date then debit - credit else 0 end,
+                           case when posting_date >= @fromDate::date then debit else 0 end, case when posting_date >= @fromDate::date then credit else 0 end
+                    from ledger_entries where company_id = @companyId and posting_date <= @toDate::date
+                )
+                select b.account, min(ac.name), sum(b.open), sum(b.debit), sum(b.credit)
+                from b left join accounts ac on ac.company_id = @companyId and ac.code = b.account
+                where (b.account = any(@codes) or b.account ~ '^15[2356]') and (@acc::text is null or b.account like @acc || '%')
+                group by b.account having sum(b.open) <> 0 or sum(b.debit) <> 0 or sum(b.credit) <> 0
+                """, new { companyId, fromDate, toDate, acc, codes = items.Select(x => x.Account).Distinct().ToArray() })).ToDictionary(x => x.Account);
+            var names = (await conn.QueryAsync<(string Code, string Name)>("select code, name from accounts where company_id = @companyId", new { companyId }))
+                .ToDictionary(x => x.Code, x => x.Name);
+            var accounts = items.Select(x => x.Account).Union(gl.Keys).Distinct().Order().Select(code =>
+            {
+                var list = items.Where(x => x.Account == code).ToList();
+                var g = gl.GetValueOrDefault(code);
+                decimal open = list.Sum(x => x.OpenValue), inV = list.Sum(x => x.InValue), outV = list.Sum(x => x.OutValue), close = open + inV - outV;
+                decimal glClose = g.Open + g.Debit - g.Credit;
+                return new
+                {
+                    account = code, name = names.GetValueOrDefault(code),
+                    items = list.Select(x => new
+                    {
+                        item_id = x.ItemId, code = x.Code, name = x.Name, unit = x.Unit, open_qty = x.OpenQty, open_value = x.OpenValue, in_qty = x.InQty,
+                        in_value = x.InValue, out_qty = x.OutQty, out_value = x.OutValue, close_qty = x.OpenQty + x.InQty - x.OutQty,
+                        close_value = x.OpenValue + x.InValue - x.OutValue,
+                    }),
+                    open_value = open, in_value = inV, out_value = outV, close_value = close,
+                    gl_open = g.Open, gl_debit = g.Debit, gl_credit = g.Credit, gl_close = glClose,
+                    diff_open = open - g.Open, diff_close = close - glClose,
+                };
+            }).ToList();
+            return Results.Ok(new { from = fromDate, to = toDate, accounts });
+        }).RequirePerm(Perm.ReportView);
+
         // Thẻ kho / sổ chi tiết vật tư của 1 mặt hàng.
         g.MapGet("/item-ledger", async (HttpContext ctx, Db db, int itemId, DateTime? from, DateTime? to, int? warehouseId) =>
         {
@@ -1025,6 +1097,9 @@ public static class TradeEndpoints
             => Results.Ok(await svc.RecalcCostAsync(ctx.CompanyId(), ctx.UserId(), input.From.Date, input.To.Date)))
             .RequirePerm(Perm.VoucherPost);
     }
+
+    private sealed record StockAccRow(string Account, int ItemId, string Code, string Name, string Unit, decimal OpenQty, decimal OpenValue,
+        decimal InQty, decimal InValue, decimal OutQty, decimal OutValue);
 
     private sealed class ItemLedgerRow
     {

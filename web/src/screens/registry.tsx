@@ -50,7 +50,7 @@ import { AnomalyScreen, InsightScreen } from './assistant/AiExtraScreens';
 import { AuditLogScreen, BackupScreen, CompanySettingsScreen } from './system/SystemExtraScreens';
 import { AttachmentUsageScreen } from './system/AttachmentUsageScreen';
 import { PriceListScreen } from './trade/PriceListScreen';
-import { ItemLedgerScreen, LotExpiryScreen, OpeningStockScreen, RecalcCostScreen, StockSummaryScreen, TradeRegisterScreen } from './trade/InventoryScreens';
+import { ItemLedgerScreen, LotExpiryScreen, OpeningStockScreen, RecalcCostScreen, StockByAccountScreen, StockSummaryScreen, TradeRegisterScreen } from './trade/InventoryScreens';
 import { OpeningBalanceScreen } from './OpeningBalanceScreen';
 import { CurrencyScreen } from './CurrencyScreen';
 import { PeriodsScreen } from './PeriodsScreen';
@@ -260,7 +260,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/assembly', title: 'Lắp ráp, tháo dỡ', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lap rap thao do linh kien bo phan dinh muc 154 gop hang tach hang', render: () => <AssemblyScreen /> },
   { key: 'inventory/lot-expiry', title: 'Tồn kho theo lô, hạn dùng', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'han dung hsd het han lo fefo duoc pham thuc pham', render: () => <LotExpiryScreen /> },
   { key: 'inventory/stock-summary', title: 'Tổng hợp nhập xuất tồn', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'nxt ton kho', render: () => <StockSummaryScreen /> },
-  { key: 'inventory/item-ledger', title: 'Thẻ kho', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'so chi tiet vat tu hang hoa', render: () => <ItemLedgerScreen /> },
+  { key: 'inventory/stock-by-account', title: 'Tổng hợp chi tiết vật tư, hàng hoá theo TK (S11-DN)', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 's11 tong hop chi tiet doi chieu so cai 152 153 155 156 ton kho', render: () => <StockByAccountScreen /> },
+  { key: 'inventory/item-ledger', title: 'Thẻ kho', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'so chi tiet vat tu hang hoa s10 s12 don gia', render: () => <ItemLedgerScreen /> },
   { key: 'inventory/by-warehouse', title: 'Tồn kho theo kho', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'ton tung kho nhieu kho', render: () => <StockByWarehouseScreen /> },
   { key: 'inventory/slow-moving', title: 'Hàng chậm luân chuyển', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'ton lau khong xuat ton dong', render: () => <SlowMovingScreen /> },
   { key: 'inventory/recalc-cost', title: 'Tính giá xuất kho', module: 'inventory', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'binh quan gia von', render: () => <RecalcCostScreen /> },

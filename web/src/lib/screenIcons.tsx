@@ -145,6 +145,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'inventory/issues': (s) => <PackageMinus size={s} />,
   'inventory/transfers': (s) => <ArrowLeftRight size={s} />,
   'inventory/stock-summary': (s) => <BarChart3 size={s} />,
+  'inventory/stock-by-account': (s) => <Scale size={s} />,
   'inventory/lot-expiry': (s) => <CalendarClock size={s} />,
   'inventory/item-ledger': (s) => <BookOpenText size={s} />,
   'inventory/recalc-cost': (s) => <Calculator size={s} />,

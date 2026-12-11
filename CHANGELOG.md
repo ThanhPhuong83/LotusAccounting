@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Tổng hợp chi tiết vật tư, hàng hoá theo tài khoản (S11-DN)
+- **Bảng tổng hợp chi tiết vật liệu, dụng cụ, sản phẩm, hàng hoá (S11-DN)** theo từng TK kho, **tự đối chiếu với sổ cái** và báo TK lệch (hay gặp khi
+  hạch toán tay vào TK kho hoặc mặt hàng khai sai TK).
+- Thẻ kho có thêm cột **Đơn giá**.
+
 ## 2026-12-11 — Sổ nhật ký mua hàng, bán hàng
 - **Sổ nhật ký mua hàng (S03a3-DN)** và **Sổ nhật ký bán hàng (S03a4-DN)** theo mẫu: nghiệp vụ mua chịu / bán chịu, chia cột hàng hoá, nguyên liệu, doanh thu
   hàng hoá / thành phẩm / dịch vụ và TK khác; mua / bán trả tiền ngay xem ở sổ nhật ký chi / thu tiền.

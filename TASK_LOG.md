@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Bảng tổng hợp chi tiết vật tư, hàng hoá theo TK (S11-DN), đối chiếu sổ cái; đơn giá trên thẻ kho
+- `GET /inventory/stock-by-account?from&to&account`: theo TK kho của mặt hàng (TK khai trên mặt hàng, không có thì theo loại 152 / 153 / 155 / 1561 — như
+  khi ghi sổ) — từng mặt hàng tồn đầu / nhập / xuất / tồn cuối (SL, giá trị); mỗi TK đối chiếu sổ cái (số dư đầu năm + phát sinh): đầu kỳ, Nợ, Có, cuối
+  kỳ, lệch đầu / cuối kỳ. TK 152 / 153 / 155 / 156… có số trên sổ cái mà không có mặt hàng cũng hiện.
+- Web: Tồn kho › Báo cáo › Tổng hợp chi tiết vật tư, hàng hoá theo TK (S11-DN) — dòng nhóm theo TK, dải đối chiếu sổ cái (lệch đỏ, khớp xanh), bấm đúp
+  mặt hàng mở thẻ kho; Thẻ kho thêm cột Đơn giá (S10-DN).
+- Kiểm thử: `npx tsc -b`; live `tests/live/t145.py` mới — đạt (bút toán tay vào 1561 → lệch −50.000); `ui/erp-145-shot.js` — đạt; hồi quy t009, t030, t106.
+
 ## 2026-12-11 — Claude — Sổ nhật ký mua hàng (S03a3-DN), sổ nhật ký bán hàng (S03a4-DN)
 - `GET /reports/trade-journal?kind=purchase|sale&account&from&to` (`CashReportEndpoints`): từ sổ cái — mua chịu (Có 331…) / bán chịu (Nợ 131…), một dòng
   = chứng từ × TK đối ứng; cột mua: Hàng hoá 156 / Nguyên liệu, vật liệu 152 / TK khác (số hiệu, số tiền) / Phải trả người bán; cột bán: Phải thu người mua /

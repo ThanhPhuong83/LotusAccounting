@@ -101,6 +101,81 @@ export function StockSummaryScreen() {
   );
 }
 
+// ================================================================ Tổng hợp chi tiết theo TK kho (S11-DN)
+
+type AccItem = {
+  item_id: number; code: string; name: string; unit: string; open_qty: number; open_value: number; in_qty: number; in_value: number;
+  out_qty: number; out_value: number; close_qty: number; close_value: number;
+};
+type AccGroup = {
+  account: string; name: string | null; items: AccItem[]; open_value: number; in_value: number; out_value: number; close_value: number;
+  gl_open: number; gl_debit: number; gl_credit: number; gl_close: number; diff_open: number; diff_close: number;
+};
+type AccRow = Partial<AccItem> & { key: string; account: string; head?: boolean; open_value: number; in_value: number; out_value: number; close_value: number };
+
+/**
+ * Bảng tổng hợp chi tiết vật liệu, dụng cụ, sản phẩm, hàng hoá (S11-DN): tồn đầu / nhập / xuất / tồn cuối theo từng TK kho và mặt hàng,
+ * đối chiếu tổng mỗi TK với sổ cái — lệch tô đỏ (thường do bút toán tay vào TK kho, hoặc mặt hàng khai sai TK kho).
+ */
+export function StockByAccountScreen() {
+  const [params, setParams] = useState<Range & { account: string }>({ ...presetRange('month'), account: '' });
+  const { data, loading, ranAt, run } = useReport(() =>
+    get<{ accounts: AccGroup[] }>('/inventory/stock-by-account', { from: params.from, to: params.to, account: params.account || null }));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const groups = data?.accounts ?? [];
+  const rows = useMemo<AccRow[]>(() => groups.flatMap((g) => [
+    { key: `a:${g.account}`, account: g.account, head: true, name: `TK ${g.account}${g.name ? ` – ${g.name}` : ''}`,
+      open_value: g.open_value, in_value: g.in_value, out_value: g.out_value, close_value: g.close_value },
+    ...g.items.map((i) => ({ ...i, key: `i:${g.account}:${i.item_id}`, account: g.account })),
+  ]), [groups]);
+  const bold = (r: AccRow) => (r.head ? 'b' : undefined);
+  const columns = useMemo<Column<AccRow>[]>(() => [
+    { key: 'code', title: 'Mã hàng', width: 96, render: (r) => (r.head ? '' : <span className="link">{r.code}</span>) },
+    { key: 'name', title: 'Tên, quy cách vật tư, hàng hoá', width: 250, cellClass: bold },
+    { key: 'unit', title: 'ĐVT', width: 56 },
+    { key: 'open_qty', title: 'Tồn đầu SL', type: 'number', decimals: 3, width: 90 },
+    { key: 'open_value', title: 'Tồn đầu kỳ', type: 'money', width: 124, cellClass: bold },
+    { key: 'in_qty', title: 'Nhập SL', type: 'number', decimals: 3, width: 84 },
+    { key: 'in_value', title: 'Nhập trong kỳ', type: 'money', width: 124, cellClass: bold },
+    { key: 'out_qty', title: 'Xuất SL', type: 'number', decimals: 3, width: 84 },
+    { key: 'out_value', title: 'Xuất trong kỳ', type: 'money', width: 124, cellClass: bold },
+    { key: 'close_qty', title: 'Tồn cuối SL', type: 'number', decimals: 3, width: 92 },
+    { key: 'close_value', title: 'Tồn cuối kỳ', type: 'money', width: 124, cellClass: bold },
+  ], []);
+  const off = groups.filter((g) => g.diff_open !== 0 || g.diff_close !== 0);
+  const sum = (k: 'open_value' | 'in_value' | 'out_value' | 'close_value') => groups.reduce((s, g) => s + g[k], 0);
+  return (
+    <ReportFrame screenKey="inventory/stock-by-account" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
+      extra={<label className="tb-field">TK kho <input className="inp w-80" value={params.account} placeholder="Tất cả"
+        onChange={(e) => setParams({ ...params, account: e.target.value.trim() })} /></label>}>
+      <div className="report-head">
+        <h2>BẢNG TỔNG HỢP CHI TIẾT VẬT LIỆU, DỤNG CỤ, SẢN PHẨM, HÀNG HOÁ</h2>
+        <div className="muted">Mẫu S11-DN · từ ngày {fmtDate(params.from)} đến ngày {fmtDate(params.to)} · theo TK kho của mặt hàng · bấm đúp mặt hàng để xem thẻ kho</div>
+      </div>
+      {groups.length > 0 && (
+        <div className={`check-strip ${off.length ? 'err' : 'ok'} stock-recon`}>
+          <b>{off.length ? `Lệch sổ cái ở ${off.length} TK:` : 'Khớp sổ cái:'}</b>
+          {groups.map((g) => (
+            <span key={g.account} className={g.diff_open || g.diff_close ? 'text-err' : 'text-ok'}
+              title={`Sổ cái: đầu kỳ ${fmtMoney(g.gl_open)}, Nợ ${fmtMoney(g.gl_debit)}, Có ${fmtMoney(g.gl_credit)}, cuối kỳ ${fmtMoney(g.gl_close)}`}>
+              TK {g.account}: chi tiết {fmtMoney(g.close_value)} / sổ cái {fmtMoney(g.gl_close)}
+              {(g.diff_open !== 0 || g.diff_close !== 0) && <> — lệch đầu kỳ {fmtMoney(g.diff_open)}, cuối kỳ <b>{fmtMoney(g.diff_close)}</b></>}
+            </span>
+          ))}
+        </div>
+      )}
+      <DataGrid rows={rows} columns={columns} rowKey={(r) => r.key} loading={loading} totalsOnTop
+        externalTotals={{ open_value: sum('open_value'), in_value: sum('in_value'), out_value: sum('out_value'), close_value: sum('close_value') }}
+        rowClass={(r) => (r.head ? 'row-group' : undefined)}
+        onOpen={(r) => !r.head && r.item_id && drillTo('inventory/item-ledger', { itemId: r.item_id, from: params.from, to: params.to, warehouseId: null })}
+        storageKey="stock-by-account" exportName={`Tong hop chi tiet vat tu ${params.from}_${params.to}`} emptyText="Không có vật tư, hàng hoá phát sinh" />
+    </ReportFrame>
+  );
+}
+
 // ================================================================ Thẻ kho
 
 type LedgerRow = {
@@ -141,6 +216,10 @@ export function ItemLedgerScreen() {
     { key: 'warehouse_code', title: 'Kho', width: 64 },
     { key: 'partner_name', title: 'Đối tượng', width: 200 },
     { key: 'description', title: 'Diễn giải', width: 220, cellClass: (r) => (r.voucher_id ? undefined : 'b') },
+    {
+      key: 'unit_price', title: 'Đơn giá', type: 'money', width: 104,
+      value: (r) => { const q = Number(r.qty_in) || Number(r.qty_out); return q ? Math.round((Number(r.value_in) || Number(r.value_out)) / q) : null; },
+    },
     { key: 'qty_in', title: 'Nhập SL', type: 'number', decimals: 3, width: 84, total: true },
     { key: 'value_in', title: 'Nhập giá trị', type: 'money', width: 118, total: true },
     { key: 'qty_out', title: 'Xuất SL', type: 'number', decimals: 3, width: 84, total: true },

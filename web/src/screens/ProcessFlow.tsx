@@ -99,7 +99,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Kiểm kê', nodes: ['inventory/stocktakes'] },
       { title: 'Tính giá xuất', hint: 'Bình quân, FIFO, đích danh', nodes: ['inventory/recalc-cost'] },
     ],
-    reports: ['inventory/stock-summary', 'inventory/item-ledger', 'inventory/by-warehouse', 'inventory/lot-expiry', 'inventory/slow-moving'],
+    reports: ['inventory/stock-summary', 'inventory/stock-by-account', 'inventory/item-ledger', 'inventory/by-warehouse', 'inventory/lot-expiry', 'inventory/slow-moving'],
     catalogs: ['inventory/items', 'inventory/item-groups', 'inventory/warehouses', 'inventory/excel-import'],
   },
   costing: {
