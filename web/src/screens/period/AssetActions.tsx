@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDownToLine, ArrowRightLeft, ArrowUpFromLine, Merge, Printer, Scale, Undo2 } from 'lucide-react';
+import { ArrowDownToLine, ArrowRightLeft, ArrowUpFromLine, KeyRound, Merge, Printer, Scale, Undo2 } from 'lucide-react';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, openPdf, post } from '../../lib/api';
@@ -15,6 +15,8 @@ type AssetRow = Record<string, unknown> & {
   increase_linked?: boolean; revalued_month?: string | null; transferred_month?: string | null;
   accumulated?: number; residual?: number; months?: number; months_run?: number;
   quantity?: number; unit?: string | null; split_from_id?: number | null; split_from_code?: string | null; split_count?: number;
+  converted_month?: string | null; converted_date?: string | null; lease_account?: string | null; converted_voucher_no?: string | null;
+  converted_voucher_id?: number | null; asset_account?: string; dep_account?: string | null;
 };
 type SourceVoucher = {
   voucher_id: number; voucher_type: string; voucher_no: string; voucher_date: string; description: string | null;
@@ -53,7 +55,7 @@ function useAccountOptions(prefixes: string[]) {
 
 /** Nút Ghi tăng / Ghi giảm (và huỷ) trên thanh công cụ danh mục TSCĐ, CCDC. */
 export function AssetActions({ sel, kind, reload }: { sel: AssetRow | null; kind: 'fixed' | 'tool'; reload: () => void }) {
-  const [dialog, setDialog] = useState<'increase' | 'dispose' | 'revalue' | 'transfer' | 'adjust' | null>(null);
+  const [dialog, setDialog] = useState<'increase' | 'dispose' | 'revalue' | 'transfer' | 'adjust' | 'lease' | null>(null);
   const canPost = can('voucher.post');
   const done = () => {
     setDialog(null);
@@ -123,6 +125,11 @@ export function AssetActions({ sel, kind, reload }: { sel: AssetRow | null; kind
       <button className="btn" disabled={!sel || disposed || !canPost} onClick={() => setDialog('transfer')} title="Đổi bộ phận sử dụng / TK chi phí / vụ việc">
         <ArrowRightLeft size={15} /> Điều chuyển
       </button>
+      {kind === 'fixed' && (sel?.asset_account?.startsWith('212') || sel?.converted_month) && (
+        <button className="btn" disabled={!canPost} onClick={() => setDialog('lease')} title="Hết hạn thuê tài chính, được chuyển giao quyền sở hữu: 212 → 211, 2142 → 2141">
+          <KeyRound size={15} /> {sel?.converted_month ? 'Đã chuyển sở hữu' : 'Chuyển sở hữu'}
+        </button>
+      )}
       {kind === 'tool' && sel?.split_from_id && (
         <button className="btn" disabled={!canPost} onClick={undoSplit} title={`Gộp trở lại CCDC ${sel.split_from_code}`}><Merge size={15} /> Huỷ tách</button>
       )}
@@ -136,6 +143,7 @@ export function AssetActions({ sel, kind, reload }: { sel: AssetRow | null; kind
       {dialog === 'revalue' && sel && <RevalueDialog asset={sel} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'adjust' && sel && <AdjustToolDialog asset={sel} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'transfer' && sel && <TransferDialog asset={sel} onClose={() => setDialog(null)} onDone={done} />}
+      {dialog === 'lease' && sel && <LeaseDialog asset={sel} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'dispose' && sel && <DisposeDialog asset={sel} kind={kind} onClose={() => setDialog(null)} onDone={done} />}
     </>
   );
@@ -643,6 +651,100 @@ function TransferDialog({ asset, onClose, onDone }: { asset: AssetRow; onClose: 
             </tbody>
           </table>
           <button className="btn btn-sm" onClick={undoLast}><Undo2 size={14} /> Huỷ lần gần nhất</button>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+/** Chuyển TSCĐ thuê tài chính thành TSCĐ sở hữu (hết hạn thuê, được chuyển giao quyền sở hữu); đã chuyển thì xem và huỷ. */
+function LeaseDialog({ asset, onClose, onDone }: { asset: AssetRow; onClose: () => void; onDone: () => void }) {
+  const converted = !!asset.converted_month;
+  const [date, setDate] = useState<string | null>(isoToday());
+  const [assetAcc, setAssetAcc] = useState<string | null>(null);
+  const [depAcc, setDepAcc] = useState<string | null>(null);
+  const [extra, setExtra] = useState<number | null>(null);
+  const [credit, setCredit] = useState<string | null>('1121');
+  const [partner, setPartner] = useState<string | null>(null);
+  const [months, setMonths] = useState<number | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const assetOpts = useAccountOptions(['211']);
+  const depOpts = useAccountOptions(['2141']);
+  const creditOpts = useAccountOptions(['111', '112', '331', '341', '338']);
+  const accounts = useCatalog('accounts');
+  const partners = useCatalog('partners');
+  const partnerOpts = useMemo<ComboOption[]>(() => partners.filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
+  const needsPartner = !!extra && (accounts.find((a) => a.code === credit)?.track_partner ?? false);
+  useEffect(() => {
+    if (!assetAcc && assetOpts.length) setAssetAcc(assetOpts.find((o) => o.value === '2112')?.value ?? assetOpts[0].value);
+    if (!depAcc && depOpts.length) setDepAcc(depOpts.find((o) => o.value === '2141')?.value ?? depOpts[0].value);
+  }, [assetOpts, depOpts, assetAcc, depAcc]);
+
+  async function save() {
+    setErr('');
+    if (!date || !assetAcc || !depAcc) return setErr('Nhập ngày, TK nguyên giá và TK hao mòn mới.');
+    if (extra && !credit) return setErr('Có giá mua lại: chọn TK đối ứng.');
+    if (needsPartner && !partner) return setErr(`TK ${credit} theo dõi theo đối tượng: chọn bên cho thuê.`);
+    setBusy(true);
+    try {
+      const r = await post<{ voucher_id: number }>(`/assets/${asset.id}/convert-lease`, {
+        date, asset_account: assetAcc, dep_account: depAcc, extra_cost: extra || null, credit_account: extra ? credit : null,
+        partner_id: partner ? Number(partner) : null, remaining_months: extra && months ? months : null, description: null,
+      });
+      toast('Đã chuyển TSCĐ thuê tài chính thành TSCĐ sở hữu.');
+      onDone();
+      openVoucher(r.voucher_id);
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function undo() {
+    if (!(await confirmDialog(<>Huỷ chuyển sở hữu <b>{asset.code}</b>? Chứng từ {asset.converted_voucher_no} bị xoá, tài sản trở lại TK {asset.lease_account}.</>,
+      { danger: true, okText: 'Huỷ chuyển' }))) return;
+    try {
+      await del(`/assets/${asset.id}/convert-lease`);
+      toast('Đã huỷ chuyển sở hữu.');
+      onDone();
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  }
+
+  return (
+    <Dialog title={`Chuyển TSCĐ thuê tài chính thành sở hữu — ${asset.code} ${asset.name}`} onClose={onClose} width={700}
+      footer={<>
+        {err ? <div className="form-error grow">{err}</div> : <span className="grow" />}
+        <button className="btn" onClick={onClose}>Đóng</button>
+        {converted
+          ? <button className="btn" disabled={busy} onClick={undo}><Undo2 size={15} /> Huỷ chuyển sở hữu</button>
+          : <button className="btn btn-primary" disabled={busy} onClick={save}>Chuyển sở hữu</button>}
+      </>}>
+      {converted ? (
+        <div className="muted">
+          Đã chuyển từ tháng {monthText(asset.converted_month)} (ngày {fmtDate(asset.converted_date)}), chứng từ{' '}
+          <a className="link" onClick={() => openVoucher(asset.converted_voucher_id)}>{asset.converted_voucher_no}</a>: TK {asset.lease_account} → {asset.asset_account},
+          hao mòn → {asset.dep_account}. Các tháng trước tháng chuyển vẫn khấu hao ghi Có TK hao mòn thuê tài chính.
+        </div>
+      ) : (
+        <>
+          <div className="muted small">
+            Hết hạn thuê, được chuyển giao quyền sở hữu. Áp dụng từ đầu tháng của ngày chuyển: phải trích khấu hao đủ các tháng trước, chưa trích từ tháng này.
+            Chứng từ: Nợ TK nguyên giá mới / Có {asset.asset_account} {fmtMoney(asset.original_cost ?? 0)}; Nợ {asset.dep_account} / Có TK hao mòn mới
+            (hao mòn luỹ kế đến hết tháng trước); giá mua lại (nếu có) Nợ TK nguyên giá mới / Có TK đối ứng — tăng nguyên giá, khấu hao trong số tháng còn lại.
+          </div>
+          <div className="form-grid">
+            <label className="fld"><span>Ngày chuyển<i className="req">*</i></span><DateInput value={date} onChange={setDate} /></label>
+            <label className="fld"><span>TK nguyên giá mới<i className="req">*</i></span><Combo value={assetAcc} options={assetOpts} onChange={setAssetAcc} showValue /></label>
+            <label className="fld"><span>TK hao mòn mới<i className="req">*</i></span><Combo value={depAcc} options={depOpts} onChange={setDepAcc} showValue /></label>
+            <label className="fld"><span>Giá mua lại (nếu có)</span><MoneyInput value={extra} onChange={setExtra} /></label>
+            <label className="fld"><span>TK đối ứng giá mua lại</span><Combo value={credit} options={creditOpts} onChange={setCredit} showValue disabled={!extra} /></label>
+            <label className="fld"><span>Số tháng KH còn lại</span><MoneyInput value={months} onChange={setMonths} decimals={0} disabled={!extra} /></label>
+            <label className="fld span3"><span>Bên cho thuê{needsPartner && <i className="req">*</i>}</span><Combo value={partner} options={partnerOpts} onChange={setPartner} allowClear /></label>
+          </div>
+          <div className="muted small">Số tháng khấu hao còn lại để trống = theo lịch khấu hao hiện tại.</div>
         </>
       )}
     </Dialog>

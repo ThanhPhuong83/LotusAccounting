@@ -113,6 +113,8 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Thuế nhà thầu nước ngoài | Gross / net theo tỷ lệ ngành nghề, chứng từ NT (108), hợp đồng ngoại tệ (112), tờ khai 01/NTNN bản nháp, không lẫn vào đầu ra 01/GTGT | **Đã xong (11/12/2026)** |
 | Hợp đồng mua / bán | Hợp đồng (109) gắn đơn hàng, chứng từ mua bán, phiếu thu / chi (ứng trước, đặt cọc); đã đặt / đã xuất HĐ / đã thu / còn lại, cảnh báo hết hạn, vượt giá trị | **Đã xong (11/12/2026)** |
 | Sổ theo dõi TSCĐ, CCDC tại nơi sử dụng (S22-DN) | Theo bộ phận, theo lịch sử điều chuyển; đầu năm / tăng / giảm / cuối năm | **Đã xong (11/12/2026)** |
+| Khai báo TSCĐ, CCDC đầu kỳ từ Excel | Loại nhập `assets`, đối chiếu với số dư đầu kỳ 211 / 212 / 214 / 242 | **Đã xong (11/12/2026)** |
+| Chuyển TSCĐ thuê tài chính thành sở hữu (124) | Chứng từ 212 → 211, 2142 → 2141, giá mua lại tăng nguyên giá; khấu hao tháng trước vẫn Có 2142; huỷ | **Đã xong (11/12/2026)** |
 | Hoá đơn điện tử gộp nhiều chứng từ bán (123) | Lập HĐ gộp: HD cùng khách, đã ghi sổ, chưa xuất hoá đơn; số hoá đơn lên mọi chứng từ; thay thế / huỷ / khoá sửa theo cả nhóm | **Đã xong (11/12/2026)** |
 | CCDC theo số lượng (122) | Số lượng, ĐVT; điều chuyển / ghi giảm một phần số lượng tách CCDC mới (chia giá trị, đã phân bổ theo tỷ lệ), huỷ tách; S22 và kiểm kê theo số lượng | **Đã xong (11/12/2026)** |
 | Thẻ tính giá thành (S37-DN), sổ chi phí SXKD (S36-DN) | Dở dang / giá thành theo khoản mục 621–627 (110), sổ chi phí chia cột theo khoản mục / TK chi tiết | **Đã xong (11/12/2026)** |

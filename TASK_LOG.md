@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — TSCĐ: khai báo đầu kỳ từ Excel, chuyển TSCĐ thuê tài chính thành sở hữu (124)
+- Đối chiếu menu Tài sản cố định của phần mềm tham khảo: đã có ghi tăng, tính khấu hao, đánh giá lại, điều chuyển, ghi giảm, kiểm kê, sổ tài sản (S21, thẻ S23); thiếu
+  chuyển TS thuê tài chính thành sở hữu và khai báo TSCĐ đầu kỳ (chỉ nhập tay từng tài sản).
+- Khai báo đầu kỳ (commit riêng): loại nhập Excel `assets` "TSCĐ, CCDC đầu kỳ" (`ImportEndpoints.Assets`): ghép loại + mã, mặc định TK theo loại (TSCĐ 2112 / 2141 / 6424,
+  tính theo ngày; CCDC 242 / 6423), dùng `PeriodEndEndpoints.ValidateAsset`; tài sản đã phát sinh nghiệp vụ không cập nhật; TSCĐ số lượng 1. `ImportRules.AssetKind`.
+  `/import/opening-check` thêm `assets`: tài sản bắt đầu trước ngày dùng phần mềm — TK nguyên giá = nguyên giá, TK hao mòn = −hao mòn đầu kỳ (CCDC 242 = giá trị −
+  đã phân bổ) so với số dư đầu kỳ. Web: **Tài sản › Khai báo TSCĐ, CCDC đầu kỳ** (`ImportScreen initial="assets"`), khung đối chiếu thêm bảng tài sản.
+- 124: `asset_conversions`; `asset_revaluations.conversion_id`. `AssetService.ConvertLeaseAsync` + `POST /assets/{id}/convert-lease {date, asset_account (211x),
+  dep_account (2141x), extra_cost, credit_account, partner_id, remaining_months}`: TSCĐ TK 212x; chứng từ TS Nợ 211x / Có 212x nguyên giá, Nợ 2142x / Có 2141x hao mòn
+  trên sổ đến hết tháng trước, giá mua lại Nợ 211x / Có TK đối ứng (thêm dòng đánh giá lại `conversion_id`: nguyên giá tăng, số tháng còn lại theo lịch hoặc nhập);
+  yêu cầu khấu hao đủ tháng trước, chưa khấu hao từ tháng chuyển. `DepreciationAmounts`: tháng trước tháng chuyển vẫn ghi Có TK hao mòn cũ (`AssetService.Conversions`).
+  `DELETE /assets/{id}/convert-lease`: xoá chứng từ, trả TK, nguyên giá. Chặn huỷ đánh giá lại của giá mua lại, đổi TK nguyên giá / hao mòn ở danh mục sau khi chuyển.
+- Web màn TSCĐ: nút **Chuyển sở hữu** (TSCĐ 212x) / **Đã chuyển sở hữu** (xem chứng từ, huỷ).
+- Kiểm thử: `dotnet test` 685/685 (`ImportRulesTests` thêm loại tài sản); `npx tsc -b`; t171 (mới; bước `ui`) — đạt; `ui/erp-171-shot.js` — đạt, đã xem ảnh; hồi quy
+  t169, t168, t142, t148, t033, t016, t020, t007 asset + cleanup, t011 asset + clean.
+
 ## 2026-12-11 — Claude — Hoá đơn điện tử gộp nhiều chứng từ bán (123)
 - 123: `einvoice_vouchers(einvoice_id, voucher_id)` — các chứng từ gộp thêm; `einvoices.voucher_id` vẫn là chứng từ chính (sớm nhất).
 - `EInvoiceService.PrepareCombinedAsync` + `POST /einvoices/prepare-combined {voucher_ids}`: ≥ 2 HD đã ghi sổ, cùng khách hàng, loại tiền, tỷ giá, chưa có hoá đơn (nháp /

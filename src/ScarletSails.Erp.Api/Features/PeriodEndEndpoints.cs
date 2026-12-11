@@ -101,6 +101,8 @@ public static class PeriodEndEndpoints
                        a.increase_linked, rv.month::timestamp as revalued_month, tr.month::timestamp as transferred_month,
                        a.quantity, a.unit, a.split_from_id, sp.code as split_from_code, a.split_date::timestamp as split_date,
                        (select count(*)::int from fixed_assets c where c.split_from_id = a.id) as split_count,
+                       cv.month::timestamp as converted_month, cv.conversion_date::timestamp as converted_date, cv.old_asset_account as lease_account,
+                       cvv.voucher_no as converted_voucher_no, cv.voucher_id as converted_voucher_id,
                        coalesce(x.months, 0) as months_run, x.last_period,
                        (select count(*) from depreciation_lines dl where dl.asset_id = a.id) as line_count,
                        (select count(*) from attachments f where f.asset_id = a.id)::int as file_count
@@ -109,6 +111,8 @@ public static class PeriodEndEndpoints
                 left join vouchers iv on iv.id = a.increase_voucher_id
                 left join vouchers dv on dv.id = a.disposal_voucher_id
                 left join fixed_assets sp on sp.id = a.split_from_id
+                left join lateral (select * from asset_conversions c where c.asset_id = a.id order by c.month desc, c.id desc limit 1) cv on true
+                left join vouchers cvv on cvv.id = cv.voucher_id
                 left join lateral (select * from asset_revaluations r where r.asset_id = a.id order by r.month desc, r.id desc limit 1) rv on true
                 left join lateral (select sum(r.new_accumulated - r.book_accumulated) as adj from asset_revaluations r
                                    where r.asset_id = a.id and r.month <= @d::date) ra on true
@@ -229,6 +233,13 @@ public static class PeriodEndEndpoints
         }).RequirePerm(Perm.VoucherPost);
         g.MapPost("/{id:int}/transfer", async (HttpContext ctx, AssetService s, int id, AssetTransferInput input)
             => Results.Ok(new { split_id = await s.TransferAsync(ctx.CompanyId(), ctx.UserId(), id, input) })).RequirePerm(Perm.VoucherPost);
+        g.MapPost("/{id:int}/convert-lease", async (HttpContext ctx, AssetService s, int id, AssetLeaseConversionInput input)
+            => Results.Ok(new { voucher_id = await s.ConvertLeaseAsync(ctx.CompanyId(), ctx.UserId(), id, input) })).RequirePerm(Perm.VoucherPost);
+        g.MapDelete("/{id:int}/convert-lease", async (HttpContext ctx, AssetService s, int id) =>
+        {
+            await s.UndoConvertLeaseAsync(ctx.CompanyId(), ctx.UserId(), id);
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherPost);
         // Huỷ tách CCDC (id = CCDC tách): gộp lại vào CCDC gốc, huỷ cả ghi giảm của phần tách nếu có.
         g.MapDelete("/{id:int}/split", async (HttpContext ctx, AssetService s, int id) =>
         {
@@ -310,6 +321,11 @@ public static class PeriodEndEndpoints
     /// </summary>
     private static async Task EnsureHistoryFieldsKept(IDbConnection conn, int id, Dictionary<string, object?> v)
     {
+        // Đã chuyển TSCĐ thuê tài chính thành sở hữu: TK nguyên giá / hao mòn gắn với chứng từ chuyển.
+        var conv = await conn.QuerySingleOrDefaultAsync<(string? AssetAcc, string? DepAcc, bool Converted)>(
+            "select asset_account, dep_account, exists(select 1 from asset_conversions c where c.asset_id = a.id) from fixed_assets a where id = @id", new { id });
+        if (conv.Converted && ((v.TryGetValue("asset_account", out var na) && (string?)na != conv.AssetAcc) || (v.TryGetValue("dep_account", out var nd) && (string?)nd != conv.DepAcc)))
+            throw new ErpException("TSCĐ đã chuyển từ thuê tài chính sang sở hữu: không đổi TK nguyên giá / hao mòn ở danh mục — dùng Huỷ chuyển sở hữu.", 409);
         // CCDC đã tách / tách ra: giá trị, số lượng, số đã phân bổ trước gắn với lần tách — không sửa ở danh mục.
         var sp = await conn.QuerySingleOrDefaultAsync<(decimal Qty, decimal Cost, decimal Opening, bool Linked)>("""
             select quantity, original_cost, accumulated_opening,

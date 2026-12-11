@@ -562,12 +562,15 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         var ids = list.Select(a => a.Id).ToArray();
         var revs = await AssetService.Revaluations(conn, tx, ids);
         var moves = await AssetService.Transfers(conn, tx, ids);
+        var convs = await AssetService.Conversions(conn, tx, ids);
         return list
             .Select(a =>
             {
                 // Điều chuyển sau tháng này: tháng này vẫn tính vào TK chi phí / vụ việc cũ.
                 var asg = PeriodEndRules.AssignmentFor(new AssetAssignment(null, a.Expense, a.JobId), moves[a.Id], y, m);
-                return new DepAmount(a.Id, asg.ExpenseAccount, a.Credit, asg.JobId,
+                // Chuyển TSCĐ thuê tài chính thành sở hữu sau tháng này: tháng này vẫn ghi Có TK hao mòn thuê tài chính.
+                var credit = convs[a.Id].Where(c => c.Month > start).Select(c => c.OldDep).FirstOrDefault() ?? a.Credit;
+                return new DepAmount(a.Id, asg.ExpenseAccount, credit, asg.JobId,
                     PeriodEndRules.AssetDepreciation(a.Cost, a.Months, a.Accumulated, a.StartDate, a.DisposalDate, y, m, a.ByDay, revs[a.Id].ToList()));
             })
             .Where(a => a.Amount > 0).ToList();

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Tài sản cố định
+- **Tài sản › Khai báo TSCĐ, CCDC đầu kỳ**: nhập danh sách TSCĐ, CCDC đang theo dõi từ Excel (nguyên giá, ngày bắt đầu, số tháng, hao mòn đầu kỳ…), xem trước lỗi
+  từng dòng; khung đối chiếu so nguyên giá / hao mòn với số dư đầu kỳ TK 211, 212, 214, 242.
+- **Chuyển sở hữu** TSCĐ thuê tài chính khi hết hạn thuê: lập chứng từ chuyển 212 → 211, 2142 → 2141, giá mua lại (nếu có) tăng nguyên giá; huỷ được.
+
 ## 2026-12-11 — Hoá đơn điện tử gộp
 - **Bán hàng › Hoá đơn điện tử › Lập HĐ gộp**: xuất một hoá đơn cho nhiều hoá đơn bán hàng chưa xuất hoá đơn của cùng khách hàng (bán nhiều lần, xuất hoá đơn cuối
   kỳ). Số hoá đơn ghi lên mọi chứng từ được gộp; huỷ, thay thế, gửi email như hoá đơn thường.

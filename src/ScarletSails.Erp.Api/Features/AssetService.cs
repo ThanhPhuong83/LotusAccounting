@@ -26,6 +26,11 @@ public sealed record AssetAdjustInput(DateTime Date, int RemainingMonths, string
 public sealed record AssetRevalueInput(DateTime Date, decimal NewCost, decimal NewAccumulated, int RemainingMonths, string? Reason,
     string? SurplusAccount = null);
 
+/// <summary>Chuyển TSCĐ thuê tài chính thành sở hữu từ tháng của Date: TK nguyên giá 211x, TK hao mòn 2141x mới; giá mua lại (nếu có) ghi Nợ 211x / Có CreditAccount.</summary>
+/// <param name="RemainingMonths">Có giá mua lại: số tháng khấu hao còn lại (trống = theo lịch hiện tại).</param>
+public sealed record AssetLeaseConversionInput(DateTime Date, string AssetAccount, string DepAccount, decimal? ExtraCost, string? CreditAccount,
+    int? PartnerId, int? RemainingMonths, string? Description);
+
 /// <summary>Điều chuyển bộ phận sử dụng / TK chi phí / vụ việc từ tháng của Date.</summary>
 /// <param name="Quantity">CCDC: số lượng điều chuyển — nhỏ hơn số lượng hiện có thì tách phần đó thành CCDC mới ở bộ phận mới.</param>
 /// <param name="NewCode">Mã CCDC tách (bỏ trống: mã gốc + "-n").</param>
@@ -265,10 +270,11 @@ public sealed class AssetService(Db db, VoucherService vouchers)
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         var a = await LoadForUpdate(conn, tx, companyId, id);
-        var last = await conn.QuerySingleOrDefaultAsync<(long Id, DateTime Month, decimal OldCost, long? VoucherId, int? SplitAssetId)>(
-            "select id, month::timestamp, old_cost, voucher_id, split_asset_id from asset_revaluations where asset_id = @id order by month desc, id desc limit 1",
+        var last = await conn.QuerySingleOrDefaultAsync<(long Id, DateTime Month, decimal OldCost, long? VoucherId, int? SplitAssetId, long? ConversionId)>(
+            "select id, month::timestamp, old_cost, voucher_id, split_asset_id, conversion_id from asset_revaluations where asset_id = @id order by month desc, id desc limit 1",
             new { id }, tx);
         if (last.Id == 0) throw new ErpException("Tài sản chưa đánh giá lại.", 404);
+        if (last.ConversionId is not null) throw new ErpException("Lần gần nhất là giá mua lại khi chuyển sở hữu TSCĐ thuê tài chính: dùng Huỷ chuyển sở hữu.", 409);
         if (last.SplitAssetId is int sid)
         {
             var code = await conn.ExecuteScalarAsync<string>("select code from fixed_assets where id = @sid", new { sid }, tx);
@@ -464,6 +470,124 @@ public sealed class AssetService(Db db, VoucherService vouchers)
         if (lines.Count == 0) notes.Add("Đã phân bổ hết: chỉ ghi ngày ghi giảm, không lập chứng từ.");
         if (a.Kind == "fixed") notes.Add("Tiền thu thanh lý, nhượng bán (Nợ 111/112/131 / Có 711, 33311) và chi phí thanh lý lập bằng phiếu thu / hoá đơn như thường.");
         return new DisposalPlan(lines, acc, residual, last, notes);
+    }
+
+    // ------------------------------------------------------------------ chuyển TSCĐ thuê tài chính thành sở hữu
+
+    /// <summary>Tháng chuyển sở hữu của tài sản (để khấu hao các tháng trước vẫn ghi Có TK hao mòn thuê tài chính).</summary>
+    internal static async Task<ILookup<int, (DateTime Month, string OldDep)>> Conversions(IDbConnection conn, IDbTransaction? tx, int[] assetIds)
+        => (await conn.QueryAsync<(int AssetId, DateTime Month, string OldDep)>(
+                "select asset_id, month::timestamp, old_dep_account from asset_conversions where asset_id = any(@assetIds) order by month",
+                new { assetIds }, tx))
+            .ToLookup(r => r.AssetId, r => (r.Month, r.OldDep));
+
+    /// <summary>
+    /// Hết hạn thuê, được chuyển giao quyền sở hữu: chứng từ TS Nợ 211x / Có 212x (nguyên giá), Nợ 2142x / Có 2141x (hao mòn luỹ kế trên sổ đến hết
+    /// tháng trước), giá mua lại Nợ 211x / Có 111 / 112 / 331 (tăng nguyên giá, khấu hao trong số tháng còn lại). Phải khấu hao đủ các tháng trước,
+    /// chưa khấu hao từ tháng chuyển; từ tháng chuyển khấu hao ghi Có TK hao mòn mới.
+    /// </summary>
+    public async Task<long> ConvertLeaseAsync(int companyId, int userId, int id, AssetLeaseConversionInput input)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var a = await LoadForUpdate(conn, tx, companyId, id);
+        if (a.Kind != "fixed" || !a.AssetAccount.StartsWith("212")) throw new ErpException($"Chỉ chuyển TSCĐ thuê tài chính (TK nguyên giá 212x); {a.Code} ghi TK {a.AssetAccount}.");
+        if (a.DisposalDate is not null) throw new ErpException($"TSCĐ {a.Code} đã ghi giảm.", 409);
+        var newAsset = input.AssetAccount?.Trim() ?? "";
+        var newDep = input.DepAccount?.Trim() ?? "";
+        if (!newAsset.StartsWith("211")) throw new ErpException("TK nguyên giá mới phải là TK 211x (TSCĐ hữu hình).");
+        if (!newDep.StartsWith("2141")) throw new ErpException("TK hao mòn mới phải là TK 2141x.");
+        foreach (var acc in new[] { newAsset, newDep })
+            if (!await conn.ExecuteScalarAsync<bool>("""
+                    select exists(select 1 from accounts x where x.company_id = @companyId and x.code = @acc and x.is_active
+                                  and not exists(select 1 from accounts c where c.company_id = x.company_id and c.parent_code = x.code))
+                    """, new { companyId, acc }, tx))
+                throw new ErpException($"TK {acc} không có hoặc không phải TK chi tiết.");
+        var extra = input.ExtraCost ?? 0;
+        if (extra < 0 || decimal.Round(extra, 0) != extra) throw new ErpException("Giá mua lại không âm, không có số lẻ.");
+        var credit = input.CreditAccount?.Trim();
+        if (extra > 0 && string.IsNullOrEmpty(credit)) throw new ErpException("Có giá mua lại: chọn TK đối ứng (111, 112, 331…).");
+
+        var month = new DateTime(input.Date.Year, input.Date.Month, 1);
+        var companyStart = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }, tx);
+        if (input.Date.Date < companyStart) throw new ErpException($"Ngày chuyển trước ngày bắt đầu dùng phần mềm ({Fmt(companyStart)}).");
+        if (input.Date.Date < a.StartDate) throw new ErpException($"Ngày chuyển phải từ ngày bắt đầu khấu hao ({Fmt(a.StartDate)}).");
+        if (extra > 0 && month <= new DateTime(a.StartDate.Year, a.StartDate.Month, 1))
+            throw new ErpException("Có giá mua lại thì ngày chuyển phải sau tháng bắt đầu khấu hao.");
+        var revs = (await Revaluations(conn, tx, [a.Id]))[a.Id].ToList();
+        if (revs.Count > 0 && revs.Max(r => r.Month) >= month) throw new ErpException("Đã có đánh giá lại từ tháng này trở đi.");
+        await EnsureNoDepreciationFrom(conn, tx, a, month, "chuyển sở hữu");
+        var acc0 = await AccumulatedThrough(conn, tx, companyStart, a, month, revs, "chuyển sở hữu");
+        var book = acc0 + PeriodEndRules.RevaluationAdjustment(revs);
+
+        var rem = input.RemainingMonths ?? 0;
+        if (extra > 0 && rem == 0)
+        {
+            var sim = acc0;
+            for (var cursor = month; rem < 1200; cursor = cursor.AddMonths(1))
+            {
+                var amt = PeriodEndRules.AssetDepreciation(a.Cost, a.Months, sim, a.StartDate, null, cursor.Year, cursor.Month, a.ByDay, revs);
+                if (amt <= 0) break;
+                sim += amt;
+                rem++;
+            }
+            if (rem == 0) throw new ErpException("TSCĐ đã khấu hao hết: nhập số tháng khấu hao còn lại cho phần giá mua lại.");
+        }
+        if (extra > 0 && rem is <= 0 or > 1200) throw new ErpException("Số tháng khấu hao còn lại phải từ 1 đến 1200.");
+
+        var desc = string.IsNullOrWhiteSpace(input.Description) ? $"Chuyển TSCĐ thuê tài chính {a.Code} - {a.Name} thành TSCĐ sở hữu" : input.Description.Trim();
+        var lines = new List<VoucherLineInput> { new(newAsset, a.AssetAccount, a.Cost, "Chuyển nguyên giá TSCĐ thuê tài chính sang TSCĐ sở hữu", null, a.JobId) };
+        if (book > 0) lines.Add(new VoucherLineInput(a.DepAccount!, newDep, book, "Chuyển hao mòn luỹ kế TSCĐ thuê tài chính", null, a.JobId));
+        if (extra > 0) lines.Add(new VoucherLineInput(newAsset, credit, extra, "Giá mua lại TSCĐ thuê tài chính", input.PartnerId, a.JobId));
+        var voucherId = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, new VoucherInput(
+            "TS", null, input.Date.Date, null, input.PartnerId, null, null, null, desc, "VND", 1, null, null, 0, true, lines));
+        var convId = await conn.ExecuteScalarAsync<long>("""
+            insert into asset_conversions(asset_id, month, conversion_date, old_asset_account, old_dep_account, new_asset_account, new_dep_account,
+                cost, accumulated, extra_cost, extra_account, partner_id, voucher_id, reason, created_by)
+            values (@id, @month::date, @date::date, @oldA, @oldD, @newAsset, @newDep, @cost, @book, @extra, @credit, @PartnerId, @voucherId, @desc, @userId)
+            returning id
+            """, new { id, month, date = input.Date.Date, oldA = a.AssetAccount, oldD = a.DepAccount, newAsset, newDep, cost = a.Cost, book, extra,
+                credit = extra > 0 ? credit : null, input.PartnerId, voucherId, desc, userId }, tx);
+        if (extra > 0)
+        {
+            await conn.ExecuteAsync("""
+                insert into asset_revaluations(asset_id, month, voucher_date, old_cost, old_months, accumulated_at, book_accumulated,
+                    new_cost, new_accumulated, remaining_months, reason, voucher_id, created_by, conversion_id)
+                values (@id, @month::date, @date::date, @cost, @oldMonths, @acc0, @book, @newCost, @book, @rem, 'Giá mua lại khi chuyển sở hữu', null, @userId, @convId)
+                """, new { id, month, date = input.Date.Date, cost = a.Cost, oldMonths = revs.Count > 0 ? revs[^1].RemainingMonths : a.Months, acc0, book,
+                    newCost = a.Cost + extra, rem, userId, convId }, tx);
+        }
+        await conn.ExecuteAsync("update fixed_assets set asset_account = @newAsset, dep_account = @newDep, original_cost = original_cost + @extra where id = @id",
+            new { newAsset, newDep, extra, id }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "convert-lease", "fixed_assets", id,
+            $"{a.Code} {Month(month)}: {a.AssetAccount}/{a.DepAccount} → {newAsset}/{newDep}{(extra > 0 ? $", mua lại {FinancialReports.Fmt(extra)}" : "")}");
+        await tx.CommitAsync();
+        return voucherId;
+    }
+
+    /// <summary>Huỷ chuyển sở hữu: xoá chứng từ, trả TK nguyên giá / hao mòn thuê tài chính (chưa khấu hao từ tháng chuyển, chưa có thay đổi sau đó).</summary>
+    public async Task UndoConvertLeaseAsync(int companyId, int userId, int id)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var a = await LoadForUpdate(conn, tx, companyId, id);
+        var c = await conn.QuerySingleOrDefaultAsync<(long Id, DateTime Month, string OldA, string OldD, decimal Extra, long? VoucherId)>("""
+            select id, month::timestamp, old_asset_account, old_dep_account, extra_cost, voucher_id from asset_conversions
+            where asset_id = @id order by month desc, id desc limit 1
+            """, new { id }, tx);
+        if (c.Id == 0) throw new ErpException("Tài sản chưa chuyển sở hữu.", 404);
+        if (a.DisposalDate is not null) throw new ErpException("Tài sản đã ghi giảm: huỷ ghi giảm trước.", 409);
+        var lastRev = await conn.QuerySingleOrDefaultAsync<(long Id, long? ConversionId, DateTime Month)>(
+            "select id, conversion_id, month::timestamp from asset_revaluations where asset_id = @id order by month desc, id desc limit 1", new { id }, tx);
+        if (lastRev.Id != 0 && lastRev.ConversionId != c.Id && lastRev.Month >= c.Month)
+            throw new ErpException("Đã đánh giá lại sau khi chuyển sở hữu: huỷ đánh giá lại trước.", 409);
+        await EnsureNoDepreciationFrom(conn, tx, a, c.Month, "huỷ chuyển sở hữu");
+        if (c.VoucherId is long vid) await DeleteVoucher(conn, tx, companyId, vid);
+        await conn.ExecuteAsync("delete from asset_conversions where id = @cid", new { cid = c.Id }, tx);
+        await conn.ExecuteAsync("update fixed_assets set asset_account = @OldA, dep_account = @OldD, original_cost = original_cost - @Extra where id = @id",
+            new { c.OldA, c.OldD, c.Extra, id }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "undo-convert-lease", "fixed_assets", id, $"{a.Code} {Month(c.Month)}");
+        await tx.CommitAsync();
     }
 
     // ------------------------------------------------------------------ tách CCDC theo số lượng
