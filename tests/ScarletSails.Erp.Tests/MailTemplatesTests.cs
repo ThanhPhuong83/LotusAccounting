@@ -57,9 +57,9 @@ public class MailTemplatesTests
     [Fact]
     public void Each_reminder_kind_has_valid_default_and_own_fields()
     {
-        Assert.Equal(4, Kinds.Length);
-        // Thư đề nghị gửi hoá đơn (117) không gắn TK nhắc nợ: không bao giờ chọn theo tài khoản.
-        Assert.DoesNotContain(new[] { "131", "1388", "331", "3311", "141" }, a => KindOfAccount(a).Key == InvoiceKind);
+        Assert.Equal(5, Kinds.Length);
+        // Thư đề nghị gửi hoá đơn (117), thư gửi hoá đơn điện tử (133) không gắn TK nhắc nợ: không bao giờ chọn theo tài khoản.
+        Assert.DoesNotContain(new[] { "131", "1388", "331", "3311", "141" }, a => KindOfAccount(a).Key is InvoiceKind or EInvoiceKind);
         Assert.Contains("{{bang_tra_truoc}}", Validate([new(0, "A", "{{bang_tra_truoc}}")], InvoiceFields));
         foreach (var k in Kinds)
         {

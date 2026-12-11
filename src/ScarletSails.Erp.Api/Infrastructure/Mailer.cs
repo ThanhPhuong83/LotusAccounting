@@ -42,7 +42,7 @@ public static class Mailer
         => string.IsNullOrWhiteSpace(s.PasswordEnv) ? null : Environment.GetEnvironmentVariable(s.PasswordEnv);
 
     public static async Task SendAsync(IDbConnection conn, int companyId, MailSettings s, string kind, string to, string subject, string html,
-        CancellationToken ct = default, IReadOnlyList<MailAttachment>? attachments = null)
+        CancellationToken ct = default, IReadOnlyList<MailAttachment>? attachments = null, IReadOnlyList<string>? cc = null)
     {
         EnsureReady(s);
         try
@@ -56,6 +56,7 @@ public static class Mailer
             {
                 Subject = subject, Body = html, IsBodyHtml = true, BodyEncoding = Encoding.UTF8, SubjectEncoding = Encoding.UTF8,
             };
+            foreach (var c in cc ?? []) msg.CC.Add(new MailAddress(c));
             foreach (var a in attachments ?? [])
                 msg.Attachments.Add(new Attachment(new MemoryStream(a.Data), a.Name, a.ContentType));
             await client.SendMailAsync(msg, ct);

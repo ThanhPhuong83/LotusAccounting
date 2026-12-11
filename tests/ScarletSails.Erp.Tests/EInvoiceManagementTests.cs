@@ -132,4 +132,16 @@ public class EInvoiceManagementTests
         Assert.Equal("stale_draft", C("draft", hours: 73)!.Code);
         Assert.Null(C("replaced"));
     }
+
+    [Fact]
+    public void Mail_cc_and_default_template()
+    {
+        Assert.Equal(["a@x.vn", "b@y.vn"], EInvoiceMail.CcList(" a@x.vn; b@y.vn, A@X.VN "));
+        Assert.Null(EInvoiceMail.CcError(null));
+        Assert.Null(EInvoiceMail.CcError("a@x.vn;b@y.vn"));
+        Assert.Contains("không đúng dạng", EInvoiceMail.CcError("a@x.vn; sai"));
+        Assert.Contains("Tối đa 5", EInvoiceMail.CcError("a@x.vn b@x.vn c@x.vn d@x.vn e@x.vn f@x.vn"));
+        Assert.Null(MailTemplates.Validate([MailTemplates.DefaultEInvoice], MailTemplates.EInvoiceFields));
+        Assert.Equal(MailTemplates.EInvoiceKind, MailTemplates.KindOf("einvoice")!.Key);
+    }
 }

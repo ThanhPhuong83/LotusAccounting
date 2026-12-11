@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Hoá đơn điện tử: thiết lập email gửi hoá đơn (133)
+- 133: ràng buộc `mail_templates.kind` thêm `einvoice` và **sửa thiếu `invoice-request`** (thư đề nghị NCC gửi hoá đơn 117 — lưu mẫu trước đây lỗi ràng buộc);
+  `einvoice_settings.email_cc`, `auto_email`.
+- `MailTemplates`: loại `einvoice` (trường khách hàng, mẫu số, ký hiệu, số, ngày, tổng, loại tiền, mã tra cứu, mã CQT, loại hoá đơn, hoá đơn liên quan, chứng từ,
+  thông tin đơn vị, chữ ký), mẫu mặc định giống thư cũ; một mức duy nhất. `Domain/EInvoiceMail.cs` (CC: tách, kiểm tra, tối đa 5). `Mailer.SendAsync` nhận `cc`.
+- `EInvoiceService.EmailAsync` dựng thư theo mẫu của đơn vị (`RenderMailAsync`), CC theo thiết lập; `IssueAsync` tự gửi khi bật `auto_email` — lỗi gửi không
+  làm hỏng phát hành (trả `email_error`, ghi sự kiện email lỗi). Xem thử mẫu `einvoice` dùng hoá đơn gần nhất đã cấp số của khách.
+- Web: Cấu hình hoá đơn điện tử thêm mục **Email gửi hoá đơn cho người mua** (CC, tự gửi, nút soạn mẫu); `MailTemplateDialog` có loại "Gửi hoá đơn điện tử"
+  (không có mức); hộp Phát hành báo đã gửi / lỗi gửi email.
+- Kiểm thử: `dotnet test` 740/740; `npx tsc --noEmit`; t177 thêm bước 7 (SMTP_SINK=1 + smtp_sink.py C:/temp/smtp177 2525) — đạt; `ui/erp-177-shot.js` bước 6 —
+  đạt, đã xem ảnh; hồi quy t158 (SMTP), t170, t048, t102 (sửa kỳ vọng số loại thư — đã lệch từ 117).
+
 ## 2026-12-11 — Claude — Hoá đơn điện tử: hoá đơn cần xử lý (không hợp lệ) + lịch sử truyền nhận
 - `Domain/EInvoiceProblems.cs` `Classify`: lỗi phát hành / CQT không cấp mã (high), đã gửi ≥ 24 giờ chưa có kết quả, hoá đơn ký hiệu C chưa có mã CQT (warn),
   hoá đơn ký hiệu C đã huỷ chưa có thông báo 04/SS (không tính thông báo bị từ chối), bản nháp ≥ 3 ngày (info).

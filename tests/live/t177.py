@@ -1,5 +1,6 @@
 # Thử live: quản lý hoá đơn điện tử — danh mục mẫu số / ký hiệu (130), chọn ký hiệu khi lập / phát hành; tờ khai đăng ký sử dụng 01/ĐKTĐ-HĐĐT (131);
-# thông báo hoá đơn có sai sót 04/SS-HĐĐT (132); hoá đơn cần xử lý, lịch sử truyền nhận.
+# thông báo hoá đơn có sai sót 04/SS-HĐĐT (132); hoá đơn cần xử lý, lịch sử truyền nhận;
+# email gửi hoá đơn (133: mẫu thư, CC, tự gửi; bước gửi thật cần SMTP_SINK=1 + smtp_sink.py C:/temp/smtp177 2525).
 # Chạy: python -I tests/live/t177.py run | ui | clean.
 import io, json, os, subprocess, sys, urllib.request, urllib.error, uuid
 import openpyxl
@@ -120,6 +121,9 @@ if step in ("run", "ui"):
         call("POST", f"/einvoices/{e1}/issue", {"issue_date": "2026-03-02"})
         call("POST", "/einvoice/error-notices", {"kind": 1, "notice_date": "2026-03-15", "place": None, "tax_notice_no": None, "tax_notice_date": None,
                                                  "note": None, "lines": [{"einvoice_id": e1, "nature": "explain", "reason": "ab"}]})
+        stg = call("GET", "/einvoice/settings")
+        call("PUT", "/einvoice/settings", dict({k: stg[k] for k in ("provider", "environment", "template_code", "serial", "api_url", "username", "secret_env",
+                                                                     "payment_method")}, email_cc="ketoan@test.local", auto_email=True))
         e2 = call("POST", "/einvoices/prepare", {"voucher_id": h2})["id"]
         sql(f"update einvoices set status = 'error', error = 'Ma so thue nguoi mua khong ton tai' where id = {e2}")
         print("cid", cid)
@@ -282,11 +286,47 @@ if step in ("run", "ui"):
     check(len(cn) == 1 and cn[0]["einvoice_id"] == e5 and cn[0]["message"] == "Khach huy don hang", "lọc thao tác huỷ")
     call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e5, "nature": "cancel", "reason": "Khach huy don hang"}], date="2026-03-22"))
     check(e5 not in {x["id"] for x in call("GET", "/einvoices/problems")}, "đã lập thông báo: hết nhắc")
+    # 7) Email gửi hoá đơn: mẫu thư, CC, tự gửi khi phát hành.
+    call("PUT", "/mail-templates/invoice-request", {"templates": [{"min_days": 0, "subject": "De nghi {{ten_ncc}}", "body": "{{bang_hang}}"}]})  # trước lỗi ràng buộc
+    mt = call("GET", "/mail-templates/einvoice")
+    check(mt["is_default"] and any(f["key"] == "so_hoa_don" for f in mt["fields"]), "mẫu thư hoá đơn: mặc định, trường")
+    call("PUT", "/mail-templates/einvoice", {"templates": [{"min_days": 30, "subject": "x", "body": "y"}]}, expect=400)
+    call("PUT", "/mail-templates/einvoice", {"templates": [{"min_days": 0, "subject": "{{khong_co}}", "body": "y"}]}, expect=400)
+    call("PUT", "/mail-templates/einvoice", {"templates": [{"min_days": 0, "subject": "HĐ {{so_hoa_don}} - {{ten_khach_hang}}",
+                                                           "body": "Ma tra cuu {{ma_tra_cuu}}, {{loai_hoa_don}}\n\n{{chu_ky}}"}]})
+    pv = call("POST", "/mail-templates/einvoice/preview", {"partner_id": kh, "subject": "HĐ {{so_hoa_don}} - {{ten_khach_hang}}", "body": "{{chu_ky}}"})
+    check(pv["subject"].startswith("HĐ 0000000") and pv["subject"].endswith("- Khach mot") and "Don vi thu quan ly hoa don" in pv["html"], f"xem thử ({pv['subject']})")
+    stg = call("GET", "/einvoice/settings")
+    base = {k: stg[k] for k in ("provider", "environment", "template_code", "serial", "api_url", "username", "secret_env", "payment_method")}
+    call("PUT", "/einvoice/settings", dict(base, email_cc="sai-dia-chi", auto_email=True), expect=400)
+    call("PUT", "/einvoice/settings", dict(base, email_cc="a@test.local, b@test.local", auto_email=True))
+    stg = call("GET", "/einvoice/settings")
+    check(stg["email_cc"] == "a@test.local; b@test.local" and stg["auto_email"] is True, "thiết lập CC, tự gửi")
+    h7 = hd("2026-03-25", kh, 1, 120_000)
+    e7 = call("POST", "/einvoices/prepare", {"voucher_id": h7})["id"]
+    i7 = call("POST", f"/einvoices/{e7}/issue", {"issue_date": "2026-03-25"})
+    check(i7["invoice_no"] and i7["emailed"] is None and i7["email_error"], f"chưa cấu hình SMTP: phát hành được, báo lỗi email ({i7['email_error']})")
+    check(sql(f"select status from einvoice_events where einvoice_id = {e7} and action = 'email'") == "error", "lịch sử: lỗi gửi email")
+    if os.environ.get("SMTP_SINK"):
+        box = "C:/temp/smtp177"
+        before = len(os.listdir(box))
+        call("PUT", "/mail/settings", {"enabled": True, "host": "127.0.0.1", "port": 2525, "use_tls": False, "username": None, "password_env": None,
+                                       "from_address": "erp@test.local", "from_name": "Thu ERP", "remind_overdue": False})
+        check(call("POST", f"/einvoices/{e7}/email", {"to": None})["to"] == "kh01@example.com", "gửi email hoá đơn")
+        h8 = hd("2026-03-26", kh, 1, 130_000)
+        e8 = call("POST", "/einvoices/prepare", {"voucher_id": h8})["id"]
+        i8 = call("POST", f"/einvoices/{e8}/issue", {"issue_date": "2026-03-26"})
+        check(i8["emailed"] == "kh01@example.com" and i8["email_error"] is None, "tự gửi email khi phát hành")
+        files = sorted(os.listdir(box))[before:]
+        mails = [open(os.path.join(box, f), "rb").read().decode("latin-1") for f in files]
+        check(len(mails) == 2 and all("kh01@example.com" in m and "a@test.local" in m and "b@test.local" in m for m in mails)
+              and all("HDDT_C26TAA_" in m for m in mails), f"thư có CC, đính kèm ({len(mails)} thư)")
     print("XONG")
 elif step == "clean":
     cid = st.get("cid")
     if cid:
-        print(sql(f"delete from einvoice_error_notices where company_id = {cid}; delete from einvoices where company_id = {cid}; delete from einvoice_settings where company_id = {cid}; "
+        print(sql(f"delete from mail_settings where company_id = {cid}; delete from mail_log where company_id = {cid}; "
+                  f"delete from einvoice_error_notices where company_id = {cid}; delete from einvoices where company_id = {cid}; delete from einvoice_settings where company_id = {cid}; "
                   f"delete from vouchers where company_id = {cid}; delete from items where company_id = {cid}; "
                   f"delete from partners where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from partners"))

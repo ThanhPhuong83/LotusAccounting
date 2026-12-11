@@ -14,12 +14,13 @@ type Data = { kind: MailKind; title: string; is_default: boolean; templates: Tpl
 type PartnerRow = { id: number; code: string; name: string; is_customer: boolean; is_supplier: boolean; is_active: boolean };
 
 /** Loại thư nhắc: nhắc nợ khách hàng (131), phải thu nội bộ / khác (136, 138), trả trước nhà cung cấp (331). */
-export type MailKind = 'debt-reminder' | 'other-reminder' | 'prepay-reminder' | 'invoice-request';
+export type MailKind = 'debt-reminder' | 'other-reminder' | 'prepay-reminder' | 'invoice-request' | 'einvoice';
 const KINDS: { key: MailKind; label: string; who: string }[] = [
   { key: 'debt-reminder', label: 'Nhắc nợ khách hàng (131)', who: 'khách hàng' },
   { key: 'other-reminder', label: 'Phải thu nội bộ / khác (136, 138)', who: 'đối tượng' },
   { key: 'prepay-reminder', label: 'Trả trước nhà cung cấp (331)', who: 'nhà cung cấp' },
   { key: 'invoice-request', label: 'Đề nghị gửi hoá đơn', who: 'nhà cung cấp' },
+  { key: 'einvoice', label: 'Gửi hoá đơn điện tử', who: 'khách hàng' },
 ];
 /** Loại thư theo TK nhắc. */
 export const mailKindOf = (account: string): MailKind =>
@@ -59,7 +60,7 @@ export function MailTemplateDialog({ onClose, partnerId, kind: fixedKind, initia
   }, []);
   const who = KINDS.find((k) => k.key === kind)!.who;
   const options = useMemo<ComboOption[]>(() => partners
-    .filter((p) => p.is_active && (kind === 'debt-reminder' ? p.is_customer : kind === 'prepay-reminder' || kind === 'invoice-request' ? p.is_supplier : true))
+    .filter((p) => p.is_active && (kind === 'debt-reminder' || kind === 'einvoice' ? p.is_customer : kind === 'prepay-reminder' || kind === 'invoice-request' ? p.is_supplier : true))
     .map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners, kind]);
   const dirty = !!data && JSON.stringify(list) !== JSON.stringify(data.templates);
   async function switchKind(k: MailKind) {
@@ -135,16 +136,16 @@ export function MailTemplateDialog({ onClose, partnerId, kind: fixedKind, initia
         <div className="seg">
           {list.map((x, i) => <button key={x.min_days} className={i === cur ? 'on' : ''} onClick={() => { setCur(i); setPv(null); }}>{levelName(x.min_days, kind)}</button>)}
         </div>
-        {canEdit && <button className="btn btn-sm" disabled={list.length >= 5} onClick={addLevel}><Plus size={13} /> Thêm mức</button>}
+        {canEdit && kind !== 'einvoice' && <button className="btn btn-sm" disabled={list.length >= 5} onClick={addLevel}><Plus size={13} /> Thêm mức</button>}
         {canEdit && list.length > 1 && <button className="btn btn-sm" onClick={() => { setList(list.filter((_, i) => i !== cur)); setCur(0); setPv(null); }}><Trash2 size={13} /> Xoá mức này</button>}
       </div>
       {t && (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 14 }}>
           <div>
             <div className="form-grid">
-              <label className="fld"><span>Áp dụng khi quá hạn lâu nhất từ (ngày)</span>
-                <MoneyInput value={t.min_days} decimals={0} disabled={!canEdit} onChange={(v) => update({ min_days: Math.max(0, Math.round(v ?? 0)) })} /></label>
-              <label className="fld span2"><span>Tiêu đề</span>
+              {kind !== 'einvoice' && <label className="fld"><span>Áp dụng khi quá hạn lâu nhất từ (ngày)</span>
+                <MoneyInput value={t.min_days} decimals={0} disabled={!canEdit} onChange={(v) => update({ min_days: Math.max(0, Math.round(v ?? 0)) })} /></label>}
+              <label className={'fld ' + (kind === 'einvoice' ? 'span3' : 'span2')}><span>Tiêu đề</span>
                 <input ref={subjectRef} className="inp" value={t.subject} disabled={!canEdit} onFocus={() => { lastFocus.current = 'subject'; }} onChange={(e) => update({ subject: e.target.value })} /></label>
             </div>
             <label className="fld" style={{ marginTop: 6 }}><span>Nội dung (dòng trống = sang đoạn mới)</span>
@@ -166,10 +167,11 @@ export function MailTemplateDialog({ onClose, partnerId, kind: fixedKind, initia
             </div>
             {pv ? (
               <>
-                <div className="muted small" style={{ margin: '6px 0' }}>Tiêu đề: <b>{pv.subject}</b> · {pv.invoices} khoản quá hạn · {fmtMoney(pv.overdue)}</div>
+                <div className="muted small" style={{ margin: '6px 0' }}>Tiêu đề: <b>{pv.subject}</b>{kind !== 'einvoice' && <> · {pv.invoices} khoản quá hạn · {fmtMoney(pv.overdue)}</>}</div>
                 <iframe title="Xem thử thư" className="mail-preview" sandbox="" srcDoc={pv.html} style={{ flex: 1, minHeight: 360 }} />
               </>
-            ) : <div className="muted small pad">Chọn {who} rồi bấm Xem thử để thấy thư thật (với số liệu quá hạn đến hôm nay).</div>}
+            ) : <div className="muted small pad">{kind === 'einvoice' ? 'Chọn khách hàng rồi bấm Xem thử: dùng hoá đơn gần nhất đã cấp số của khách (chưa có thì của đơn vị).'
+              : `Chọn ${who} rồi bấm Xem thử để thấy thư thật (với số liệu quá hạn đến hôm nay).`}</div>}
           </div>
         </div>
       )}

@@ -6,8 +6,10 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
+/// <param name="EmailCc">Địa chỉ nhận bản sao khi gửi hoá đơn cho người mua (cách nhau dấu chấm phẩy).</param>
+/// <param name="AutoEmail">Phát hành xong tự gửi email hoá đơn cho người mua (có email).</param>
 public sealed record EInvoiceSettingsInput(string Provider, string Environment, string TemplateCode, string Serial,
-    string? ApiUrl, string? Username, string? SecretEnv, string PaymentMethod);
+    string? ApiUrl, string? Username, string? SecretEnv, string PaymentMethod, string? EmailCc = null, bool AutoEmail = false);
 /// <param name="SeriesId">Ký hiệu khác mặc định (danh mục ký hiệu 130); trống = giữ ký hiệu của bản nháp / mặc định.</param>
 public sealed record PrepareInput(long VoucherId, int? SeriesId = null);
 /// <summary>Lập một hoá đơn cho nhiều chứng từ bán hàng (HD) cùng khách hàng, cùng loại tiền.</summary>
@@ -391,7 +393,22 @@ public sealed class EInvoiceService(Db db)
         await Event(conn, tx, id, "issue", r.Status, r.Message, userId);
         await Audit.WriteAsync(conn, tx, companyId, userId, "einvoice.issue", "einvoices", id, $"{inv.Kind} {s.Serial} {no}");
         await tx.CommitAsync(ct);
-        return new { id, status = r.Status, invoice_no = no, serial = s.Serial, issue_date = issued, lookup_code = r.LookupCode, message = r.Message };
+        // Thiết lập tự gửi email (133): gửi người mua ngay sau khi phát hành; lỗi gửi không làm hỏng việc phát hành.
+        string? emailed = null, emailError = null;
+        if (await conn.ExecuteScalarAsync<bool>("select coalesce((select auto_email from einvoice_settings where company_id = @companyId), false)", new { companyId }))
+        {
+            try
+            {
+                emailed = await EmailAsync(companyId, userId, id, null, ct);
+            }
+            catch (ErpException e)
+            {
+                emailError = e.Message;
+                await Event(conn, null, id, "email", "error", e.Message, userId);
+            }
+        }
+        return new { id, status = r.Status, invoice_no = no, serial = s.Serial, issue_date = issued, lookup_code = r.LookupCode, message = r.Message,
+            emailed, email_error = emailError };
     }
 
     public async Task<object> RefreshAsync(int companyId, int userId, long id, CancellationToken ct)
@@ -449,36 +466,74 @@ public sealed class EInvoiceService(Db db)
     }
 
     private sealed record EmailRow(string? Xml, string Status, string Environment, string? TaxAuthCode, string? LookupCode, string Provider,
-        string? CancelReason, string TemplateCode, string Serial, int? No, DateTime? IssueDate, decimal Total, string? PartnerEmail, string CompanyName);
+        string? CancelReason, string TemplateCode, string Serial, int? No, DateTime? IssueDate, decimal Total, string? PartnerEmail, string CompanyName,
+        string? PartnerName, string? PartnerCode, string Kind, string? RelatedLabel, string Currency, string VoucherNo, string? CompanyTax, string? CompanyAddress,
+        string? CompanyPhone, string? CompanyEmail);
 
-    /// <summary>Gửi hoá đơn đã phát hành cho người mua qua email: bản thể hiện PDF + tệp XML. Trả địa chỉ đã gửi.</summary>
+    private const string EmailSql = """
+        select e.xml as "Xml", e.status as "Status", e.environment as "Environment", e.tax_auth_code as "TaxAuthCode", e.lookup_code as "LookupCode",
+               e.provider as "Provider", e.cancel_reason as "CancelReason", e.template_code as "TemplateCode", e.serial as "Serial", e.invoice_no as "No",
+               e.issue_date::timestamp as "IssueDate", e.total_payment as "Total", p.email as "PartnerEmail", c.name as "CompanyName",
+               coalesce(v.partner_name, p.name) as "PartnerName", p.code as "PartnerCode", e.kind as "Kind",
+               case when r.id is not null then r.template_code || r.serial || ' số ' || lpad(r.invoice_no::text, 8, '0') || ' ngày ' || to_char(r.issue_date, 'DD/MM/YYYY') end
+                   as "RelatedLabel",
+               v.currency as "Currency", v.voucher_no as "VoucherNo", c.tax_code as "CompanyTax", c.address as "CompanyAddress", c.phone as "CompanyPhone",
+               c.email as "CompanyEmail"
+        from einvoices e join vouchers v on v.id = e.voucher_id join companies c on c.id = e.company_id
+        left join partners p on p.id = v.partner_id left join einvoices r on r.id = e.related_id
+        """;
+
+    /// <summary>Giá trị các trường của thư gửi hoá đơn (<see cref="MailTemplates.EInvoiceFields"/>).</summary>
+    private static Dictionary<string, string> MailValues(EmailRow r) => new()
+    {
+        ["ten_khach_hang"] = r.PartnerName ?? "Quý khách", ["ma_khach_hang"] = r.PartnerCode ?? "", ["mau_so"] = r.TemplateCode, ["ky_hieu"] = r.Serial,
+        ["so_hoa_don"] = r.No is int n ? n.ToString("00000000") : "(chưa cấp số)", ["ngay_hoa_don"] = r.IssueDate is DateTime d ? DebtSettlementEndpoints.Day(d) : "",
+        ["tong_thanh_toan"] = Pdf.Money(r.Total), ["loai_tien"] = r.Currency == "VND" ? "đồng" : r.Currency, ["ma_tra_cuu"] = r.LookupCode ?? "",
+        ["ma_cqt"] = r.TaxAuthCode ?? "", ["loai_hoa_don"] = r.Kind switch { "replace" => "hoá đơn thay thế", "adjust" => "hoá đơn điều chỉnh", _ => "hoá đơn" },
+        ["hoa_don_lien_quan"] = r.RelatedLabel ?? "", ["so_chung_tu"] = r.VoucherNo,
+        ["ten_don_vi"] = r.CompanyName, ["ma_so_thue"] = r.CompanyTax ?? "", ["dia_chi"] = r.CompanyAddress ?? "", ["dien_thoai"] = r.CompanyPhone ?? "",
+        ["email_don_vi"] = r.CompanyEmail ?? "",
+        ["chu_ky"] = DebtReminderService.Signature(r.CompanyName, r.CompanyTax, r.CompanyAddress, r.CompanyPhone, r.CompanyEmail),
+    };
+
+    /// <summary>Tiêu đề + nội dung thư gửi hoá đơn theo mẫu của đơn vị (hoặc mẫu truyền vào khi xem thử).</summary>
+    internal static async Task<(string Subject, string Html)> RenderMailAsync(NpgsqlConnection conn, int companyId, long id, MailTemplates.Template? custom = null)
+    {
+        var r = await conn.QuerySingleOrDefaultAsync<EmailRow>(EmailSql + " where e.id = @id and e.company_id = @companyId", new { id, companyId })
+                ?? throw new ErpException("Không tìm thấy hoá đơn điện tử.", 404);
+        return await RenderMailAsync(conn, companyId, r, custom);
+    }
+
+    private static async Task<(string Subject, string Html)> RenderMailAsync(NpgsqlConnection conn, int companyId, EmailRow r, MailTemplates.Template? custom)
+    {
+        var tpl = custom ?? MailTemplates.Pick(await DebtReminderService.TemplatesAsync(conn, companyId, MailTemplates.EInvoiceKind), 0, MailTemplates.DefaultEInvoice);
+        var values = MailValues(r);
+        var html = MailTemplates.EInvoiceFields.Where(f => f.Html).Select(f => f.Key).ToHashSet();
+        return (MailTemplates.RenderSubject(tpl.Subject, values), MailTemplates.RenderBody(tpl.Body, values, html));
+    }
+
+    /// <summary>
+    /// Gửi hoá đơn đã phát hành cho người mua qua email theo mẫu thư của đơn vị: bản thể hiện PDF + tệp XML; CC theo thiết lập. Trả địa chỉ đã gửi.
+    /// </summary>
     public async Task<string> EmailAsync(int companyId, int userId, long id, string? to, CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(ct);
-        var r = await conn.QuerySingleOrDefaultAsync<EmailRow>("""
-            select e.xml as "Xml", e.status as "Status", e.environment as "Environment", e.tax_auth_code as "TaxAuthCode", e.lookup_code as "LookupCode",
-                   e.provider as "Provider", e.cancel_reason as "CancelReason", e.template_code as "TemplateCode", e.serial as "Serial", e.invoice_no as "No",
-                   e.issue_date::timestamp as "IssueDate", e.total_payment as "Total", p.email as "PartnerEmail", c.name as "CompanyName"
-            from einvoices e join vouchers v on v.id = e.voucher_id join companies c on c.id = e.company_id
-            left join partners p on p.id = v.partner_id
-            where e.id = @id and e.company_id = @companyId
-            """, new { id, companyId }) ?? throw new ErpException("Không tìm thấy hoá đơn điện tử.", 404);
+        var r = await conn.QuerySingleOrDefaultAsync<EmailRow>(EmailSql + " where e.id = @id and e.company_id = @companyId", new { id, companyId })
+                ?? throw new ErpException("Không tìm thấy hoá đơn điện tử.", 404);
         if (!LiveIssued.Contains(r.Status) || r.Xml is null || r.No is null) throw new ErpException("Chỉ gửi email hoá đơn đã phát hành, còn hiệu lực.", 409);
         var buyerEmail = System.Xml.Linq.XDocument.Parse(r.Xml).Descendants("NMua").SelectMany(x => x.Elements("DCTDTu")).FirstOrDefault()?.Value;
         var address = (string.IsNullOrWhiteSpace(to) ? buyerEmail ?? r.PartnerEmail : to)?.Trim();
         if (!MailEndpoints.IsEmail(address)) throw new ErpException("Người mua chưa có email — nhập địa chỉ nhận.");
         var settings = await Mailer.LoadAsync(conn, companyId);
         Mailer.EnsureReady(settings);
+        var cc = await conn.ExecuteScalarAsync<string?>("select email_cc from einvoice_settings where company_id = @companyId", new { companyId });
         var provider = EInvoiceProviders.All.FirstOrDefault(p => p.Code == r.Provider)?.Name ?? r.Provider;
         var pdf = EInvoicePdf.Render(r.Xml, new EInvoicePdfMeta(r.Status, r.Environment, r.TaxAuthCode, r.LookupCode, provider, r.CancelReason));
         var name = $"HDDT_{r.Serial}_{r.No:00000000}";
-        var subject = $"Hoá đơn điện tử {r.TemplateCode}{r.Serial} số {r.No:00000000} — {r.CompanyName}";
-        var html = $"<p>Kính gửi Quý khách,</p><p>{Mailer.Esc(r.CompanyName)} gửi hoá đơn điện tử ký hiệu <b>{Mailer.Esc(r.TemplateCode + r.Serial)}</b>, " +
-                   $"số <b>{r.No:00000000}</b>, ngày {r.IssueDate:dd'/'MM'/'yyyy}, tổng thanh toán <b>{Mailer.Esc(Pdf.Money(r.Total))}</b>.</p>" +
-                   (string.IsNullOrWhiteSpace(r.LookupCode) ? "" : $"<p>Mã tra cứu: <b>{Mailer.Esc(r.LookupCode)}</b>.</p>") +
-                   "<p>Đính kèm bản thể hiện PDF và tệp XML của hoá đơn.</p>";
+        var (subject, html) = await RenderMailAsync(conn, companyId, r, null);
         await Mailer.SendAsync(conn, companyId, settings!, "einvoice", address!, subject, html, ct,
-            [new MailAttachment(name + ".pdf", pdf, Pdf.ContentType), new MailAttachment(name + ".xml", Encoding.UTF8.GetBytes(r.Xml), "application/xml")]);
+            [new MailAttachment(name + ".pdf", pdf, Pdf.ContentType), new MailAttachment(name + ".xml", Encoding.UTF8.GetBytes(r.Xml), "application/xml")],
+            EInvoiceMail.CcList(cc));
         await conn.ExecuteAsync("update einvoices set emailed_at = now() where id = @id", new { id });
         await Event(conn, null, id, "email", r.Status, address, userId);
         return address!;
@@ -532,7 +587,7 @@ public static class EInvoiceEndpoints
             await using var conn = await db.OpenAsync();
             var s = await conn.QuerySingleOrDefaultAsync("""
                 select st.company_id, st.provider, st.environment, coalesce(d.template_code, st.template_code) as template_code, coalesce(d.serial, st.serial) as serial,
-                       st.api_url, st.username, st.secret_env, st.payment_method, st.updated_by, st.updated_at
+                       st.api_url, st.username, st.secret_env, st.payment_method, st.updated_by, st.updated_at, st.email_cc, st.auto_email
                 from einvoice_settings st left join einvoice_series d on d.company_id = st.company_id and d.is_default
                 where st.company_id = @companyId
                 """, new { companyId = ctx.CompanyId() });
@@ -540,6 +595,7 @@ public static class EInvoiceEndpoints
             {
                 provider = "none", environment = "test", template_code = "1", serial = $"C{DateTime.Today.Year % 100:00}TAA",
                 api_url = (string?)null, username = (string?)null, secret_env = (string?)null, payment_method = "TM/CK",
+                email_cc = (string?)null, auto_email = false,
             });
         }).RequirePerm(Perm.VoucherView);
 
@@ -558,15 +614,19 @@ public static class EInvoiceEndpoints
             if (!string.IsNullOrWhiteSpace(i.ApiUrl)
                 && (!Uri.TryCreate(i.ApiUrl, UriKind.Absolute, out var url) || (i.Environment == "production" && url.Scheme != Uri.UriSchemeHttps)))
                 throw new ErpException("Địa chỉ API phải là URL đầy đủ (bắt buộc https ở môi trường chính thức).");
+            if (EInvoiceMail.CcError(i.EmailCc) is string ccErr) throw new ErpException(ccErr);
             await using var conn = await db.OpenAsync();
             await conn.ExecuteAsync("""
-                insert into einvoice_settings(company_id, provider, environment, template_code, serial, api_url, username, secret_env, payment_method, updated_by)
-                values (@companyId, @Provider, @Environment, @TemplateCode, @serial, @ApiUrl, @Username, @SecretEnv, @PaymentMethod, @userId)
+                insert into einvoice_settings(company_id, provider, environment, template_code, serial, api_url, username, secret_env, payment_method, updated_by,
+                    email_cc, auto_email)
+                values (@companyId, @Provider, @Environment, @TemplateCode, @serial, @ApiUrl, @Username, @SecretEnv, @PaymentMethod, @userId, @cc, @AutoEmail)
                 on conflict (company_id) do update set provider = excluded.provider, environment = excluded.environment, template_code = excluded.template_code,
                     serial = excluded.serial, api_url = excluded.api_url, username = excluded.username, secret_env = excluded.secret_env,
-                    payment_method = excluded.payment_method, updated_by = excluded.updated_by, updated_at = now()
+                    payment_method = excluded.payment_method, updated_by = excluded.updated_by, updated_at = now(), email_cc = excluded.email_cc,
+                    auto_email = excluded.auto_email
                 """, new { companyId = ctx.CompanyId(), i.Provider, i.Environment, i.TemplateCode, serial = i.Serial!.Trim().ToUpperInvariant(),
-                    ApiUrl = Blank(i.ApiUrl), Username = Blank(i.Username), SecretEnv = Blank(i.SecretEnv), i.PaymentMethod, userId = ctx.UserId() });
+                    ApiUrl = Blank(i.ApiUrl), Username = Blank(i.Username), SecretEnv = Blank(i.SecretEnv), i.PaymentMethod, userId = ctx.UserId(),
+                    cc = EInvoiceMail.CcList(i.EmailCc) is { Count: > 0 } l ? string.Join("; ", l) : null, i.AutoEmail });
             await EInvoiceSeriesEndpoints.SetDefaultAsync(conn, null, ctx.CompanyId(), i.TemplateCode, i.Serial!.Trim().ToUpperInvariant());
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "update", "einvoice_settings", ctx.CompanyId(), i.Provider);
             return Results.Ok();

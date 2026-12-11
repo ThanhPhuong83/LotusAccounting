@@ -7,6 +7,7 @@ import { download, errorText, get, post, put } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtDateTime, fmtMoney, isoToday, isoYearStart } from '../../lib/format';
 import { can } from '../../lib/session';
+import { MailTemplateDialog } from '../reports/MailTemplateDialog';
 
 export const EINV_STATUS: Record<string, { label: string; cls: string }> = {
   none: { label: 'Chưa lập', cls: '' },
@@ -43,6 +44,7 @@ type Provider = { code: string; name: string; test_only: boolean };
 type Series = { id: number; template_code: string; serial: string; code: string; name: string | null; is_default: boolean; year: number; last_no: number | null };
 type SettingsForm = {
   provider: string; environment: string; template_code: string; serial: string; api_url: string; username: string; secret_env: string; payment_method: string;
+  email_cc: string; auto_email: boolean;
 };
 
 function StatusBadge({ s }: { s: string }) {
@@ -55,9 +57,10 @@ function useEInvoiceSetup() {
   const [settings, setSettings] = useState<SettingsForm | null>(null);
   const reload = () => {
     get<Provider[]>('/einvoice/providers').then(setProviders, () => undefined);
-    get<Record<string, string | null>>('/einvoice/settings').then((s) => setSettings({
-      provider: s.provider ?? 'none', environment: s.environment ?? 'test', template_code: s.template_code ?? '1', serial: s.serial ?? '',
-      api_url: s.api_url ?? '', username: s.username ?? '', secret_env: s.secret_env ?? '', payment_method: s.payment_method ?? 'TM/CK',
+    get<Record<string, string | boolean | null>>('/einvoice/settings').then((s) => setSettings({
+      provider: String(s.provider ?? 'none'), environment: String(s.environment ?? 'test'), template_code: String(s.template_code ?? '1'), serial: String(s.serial ?? ''),
+      api_url: String(s.api_url ?? ''), username: String(s.username ?? ''), secret_env: String(s.secret_env ?? ''), payment_method: String(s.payment_method ?? 'TM/CK'),
+      email_cc: String(s.email_cc ?? ''), auto_email: s.auto_email === true,
     }), (e) => toast(errorText(e), 'error'));
   };
   useEffect(reload, []);
@@ -284,8 +287,9 @@ function IssueDialog({ row, replace, serial, testOnly, onClose, onDone }: {
     try {
       // Lập lại XML từ chứng từ hiện tại (bản nháp / bản thay thế / bản điều chỉnh đang có), rồi phát hành.
       const { id } = await post<{ id: number }>('/einvoices/prepare', { voucher_id: row.voucher_id, series_id: seriesId });
-      const r = await post<{ invoice_no: number | null }>(`/einvoices/${id}/issue`, { issue_date: date });
-      toast(`Đã phát hành hoá đơn${r.invoice_no ? ' số ' + r.invoice_no : ''} cho ${row.voucher_no}.`);
+      const r = await post<{ invoice_no: number | null; emailed: string | null; email_error: string | null }>(`/einvoices/${id}/issue`, { issue_date: date, series_id: seriesId });
+      toast(`Đã phát hành hoá đơn${r.invoice_no ? ' số ' + r.invoice_no : ''} cho ${row.voucher_no}.${r.emailed ? ` Đã gửi email tới ${r.emailed}.` : ''}`);
+      if (r.email_error) toast(`Chưa gửi được email hoá đơn: ${r.email_error}`, 'error');
       onDone();
     } catch (e) {
       setErr(errorText(e));
@@ -566,6 +570,7 @@ function EInvoiceDetail({ id, onClose }: { id: number; onClose: () => void }) {
 
 export function EInvoiceSettingsScreen() {
   const { providers, settings } = useEInvoiceSetup();
+  const [mailTpl, setMailTpl] = useState(false);
   const [f, setF] = useState<SettingsForm | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -581,7 +586,8 @@ export function EInvoiceSettingsScreen() {
     setBusy(true);
     try {
       const form = f!;
-      await put('/einvoice/settings', { ...form, serial: form.serial.trim().toUpperCase(), api_url: form.api_url || null, username: form.username || null, secret_env: form.secret_env || null });
+      await put('/einvoice/settings', { ...form, serial: form.serial.trim().toUpperCase(), api_url: form.api_url || null, username: form.username || null,
+        secret_env: form.secret_env || null, email_cc: form.email_cc.trim() || null });
       toast('Đã lưu cấu hình hoá đơn điện tử.');
     } catch (e) {
       setErr(errorText(e));
@@ -639,6 +645,16 @@ export function EInvoiceSettingsScreen() {
           <li>Mẫu số / ký hiệu ở đây là <b>ký hiệu mặc định</b>. Dùng nhiều ký hiệu (theo năm, theo cửa hàng, có mã / không mã): khai ở{' '}
             <a className="link" href="#/sales/einvoice-series">Mẫu số, ký hiệu hoá đơn</a> và chọn ký hiệu khi phát hành.</li>
         </ul>
+        <div className="card-title" style={{ marginTop: 14 }}>Email gửi hoá đơn cho người mua</div>
+        <div className="form-grid two">
+          <label className="fld span2">Gửi kèm bản sao (CC) tới
+            <input className="inp" value={f.email_cc} onChange={(e) => set({ email_cc: e.target.value })} placeholder="ketoan@congty.vn; banhang@congty.vn" data-testid="einv-cc" /></label>
+          <label className="fld-check"><input type="checkbox" checked={f.auto_email} onChange={(e) => set({ auto_email: e.target.checked })} data-testid="einv-auto" />
+            Phát hành xong tự gửi email hoá đơn (PDF + XML) cho người mua có email</label>
+          <div><button type="button" className="btn btn-sm" onClick={() => setMailTpl(true)}><Mail size={13} /> Soạn mẫu thư gửi hoá đơn…</button></div>
+        </div>
+        <p className="muted small">Máy chủ gửi thư (SMTP) thiết lập ở Hệ thống › Cấu hình thư điện tử. Tối đa 5 địa chỉ CC, cách nhau dấu chấm phẩy.</p>
+        {mailTpl && <MailTemplateDialog kind="einvoice" onClose={() => setMailTpl(false)} />}
         {err && <div className="form-error">{err}</div>}
         <div className="einv-actions">
           <button className="btn btn-primary" disabled={busy || !can('sys.admin')} onClick={save}><Save size={14} /> Lưu cấu hình</button>

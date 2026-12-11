@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Thiết lập email gửi hoá đơn điện tử
+- **Cấu hình hoá đơn điện tử › Email gửi hoá đơn**: soạn mẫu thư gửi hoá đơn (tiêu đề, nội dung, chèn số / ký hiệu / mã tra cứu / tổng tiền…), gửi kèm bản sao (CC),
+  tự gửi email hoá đơn cho người mua ngay khi phát hành.
+- Sửa: lưu mẫu thư đề nghị nhà cung cấp gửi hoá đơn bị lỗi.
+
 ## 2026-12-11 — Hoá đơn điện tử cần xử lý, lịch sử truyền nhận
 - **Bán hàng › Hoá đơn điện tử cần xử lý**: gom hoá đơn lỗi / bị cơ quan thuế từ chối cấp mã (kèm nội dung lỗi), gửi lâu chưa có kết quả, chưa nhận mã, đã huỷ
   chưa lập thông báo 04/SS, bản nháp để lâu; cập nhật trạng thái hàng loạt; lập thông báo 04/SS ngay từ đây. Việc cần làm nhắc số hoá đơn cần xử lý.

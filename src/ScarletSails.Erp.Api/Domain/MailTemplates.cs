@@ -133,6 +133,33 @@ public static partial class MailTemplates
 
     public static readonly Template DefaultInvoice = new(0, DefaultInvoiceSubject, DefaultInvoiceBody);
 
+    /// <summary>Trường thư gửi hoá đơn điện tử cho người mua (133).</summary>
+    public static readonly Field[] EInvoiceFields =
+    [
+        new("ten_khach_hang", "Tên khách hàng"), new("ma_khach_hang", "Mã khách hàng"), new("mau_so", "Mẫu số"), new("ky_hieu", "Ký hiệu"),
+        new("so_hoa_don", "Số hoá đơn"), new("ngay_hoa_don", "Ngày hoá đơn"), new("tong_thanh_toan", "Tổng thanh toán"), new("loai_tien", "Loại tiền"),
+        new("ma_tra_cuu", "Mã tra cứu"), new("ma_cqt", "Mã của cơ quan thuế"), new("loai_hoa_don", "Loại hoá đơn (gốc / thay thế / điều chỉnh)"),
+        new("hoa_don_lien_quan", "Hoá đơn bị thay thế / điều chỉnh"), new("so_chung_tu", "Số chứng từ bán hàng"),
+        new("ten_don_vi", "Tên đơn vị"), new("ma_so_thue", "Mã số thuế đơn vị"), new("dia_chi", "Địa chỉ đơn vị"), new("dien_thoai", "Điện thoại đơn vị"),
+        new("email_don_vi", "Email đơn vị"), new("chu_ky", "Khối ký tên đơn vị", true),
+    ];
+
+    public const string DefaultEInvoiceSubject = "Hoá đơn điện tử {{mau_so}}{{ky_hieu}} số {{so_hoa_don}} — {{ten_don_vi}}";
+
+    public const string DefaultEInvoiceBody = """
+        Kính gửi {{ten_khach_hang}},
+
+        {{ten_don_vi}} gửi Quý khách hoá đơn điện tử ký hiệu {{mau_so}}{{ky_hieu}}, số {{so_hoa_don}}, ngày {{ngay_hoa_don}}, tổng thanh toán {{tong_thanh_toan}} {{loai_tien}}.
+
+        Mã tra cứu hoá đơn: {{ma_tra_cuu}}.
+
+        Đính kèm bản thể hiện PDF và tệp XML của hoá đơn.
+
+        {{chu_ky}}
+        """;
+
+    public static readonly Template DefaultEInvoice = new(0, DefaultEInvoiceSubject, DefaultEInvoiceBody);
+
     /// <summary>Một loại thư nhắc: mã lưu ở mail_templates.kind, tên, trường dùng được, mẫu mặc định của phần mềm.</summary>
     public sealed record Kind(string Key, string Title, Field[] Fields, Template Default);
 
@@ -140,6 +167,7 @@ public static partial class MailTemplates
     public const string OtherKind = "other-reminder";
     public const string PrepayKind = "prepay-reminder";
     public const string InvoiceKind = "invoice-request";
+    public const string EInvoiceKind = "einvoice";
 
     public static readonly Kind[] Kinds =
     [
@@ -147,6 +175,7 @@ public static partial class MailTemplates
         new(OtherKind, "Thư nhắc phải thu nội bộ / phải thu khác (TK 136, 138)", OtherFields, DefaultOther),
         new(PrepayKind, "Thư nhắc giao hàng / hoá đơn cho khoản trả trước (TK 331)", PrepayFields, DefaultPrepay),
         new(InvoiceKind, "Thư đề nghị gửi hoá đơn (hàng về chưa có hoá đơn)", InvoiceFields, DefaultInvoice),
+        new(EInvoiceKind, "Thư gửi hoá đơn điện tử cho người mua", EInvoiceFields, DefaultEInvoice),
     ];
 
     /// <summary>Loại thư theo mã; mã lạ → null.</summary>

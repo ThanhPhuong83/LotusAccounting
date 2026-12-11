@@ -73,6 +73,14 @@ const { chromium } = require('playwright');
   const eg = await p.locator('.dg-table').first().innerText();
   say(eg.includes('Phát hành') && eg.includes('Lập XML'), 'lịch sử truyền nhận');
   await p.screenshot({ path: `erp/${name}-events.png` });
+  // 6) Thiết lập email gửi hoá đơn + mẫu thư.
+  await p.goto(E + '/#/sales/einvoice-settings'); await p.waitForTimeout(1500);
+  say((await p.locator('[data-testid=einv-cc]').inputValue()) === 'ketoan@test.local' && await p.locator('[data-testid=einv-auto]').isChecked(), 'thiết lập CC, tự gửi');
+  await p.locator('button', { hasText: 'Soạn mẫu thư gửi hoá đơn' }).click(); await p.waitForTimeout(1000);
+  const md = await p.locator('.dlg').innerText();
+  say(md.includes('Số hoá đơn') && md.includes('Mã tra cứu') && !md.includes('Thêm mức'), 'hộp mẫu thư gửi hoá đơn');
+  await p.screenshot({ path: `erp/${name}-mail.png` });
+  await p.locator('.dlg button', { hasText: 'Đóng' }).last().click(); await p.waitForTimeout(300);
   console.log(ok && errs.length === 0 ? 'TẤT CẢ OK' : 'CÓ LỖI');
   if (errs.length) console.log('LỖI', errs);
   await browser.close();
