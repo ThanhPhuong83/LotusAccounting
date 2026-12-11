@@ -99,6 +99,18 @@ Bộ phận phải được gắn TK chi phí ở **Tiền lương › Bộ ph�
 (kỳ kế toán phải đang mở). `net` có thể bỏ; nếu gửi thì phải bằng `gross` trừ các khoản khấu trừ. `emp_union` (đoàn phí người lao động,
 Có 3388) có thể bỏ. HRM Scarlet Sails gửi sẵn từ màn Hạch toán lương › Gửi sang ERP (bộ phận = mã trung tâm chi phí).
 
+Có thể gửi kèm (hoặc thay cho `lines`) chi tiết từng nhân viên — ERP cộng theo bộ phận để hạch toán (nếu gửi cả `lines` thì phải khớp) và dùng cho
+bảng thanh toán tiền lương, tổng hợp lương nhân viên, khấu trừ thuế TNCN:
+
+```
+"employees": [ { "employee_code": "NV001", "employee_name": "Nguyễn Văn An", "tax_code": "8001234567", "id_card_no": "001090012345",
+  "department": "Xưởng sản xuất", "residency": "contract",            // contract | casual (không HĐLĐ / < 3 tháng) | nonresident
+  "work_days": 26, "base_salary": 9000000, "gross": 12000000, "taxable": 11270000, "emp_si": 720000, "emp_hi": 135000, "emp_ui": 90000,
+  "emp_union": 0, "dependents": 1, "family_deduction": 21700000, "assessable": 0, "pit": 0, "other_deduct": 0, "net": 11055000,
+  "co_si": 1575000, "co_hi": 270000, "co_ui": 90000, "co_union": 180000 } ]
+```
+`taxable` bỏ = `gross`; `assessable` bỏ = `taxable` − bảo hiểm NLĐ − `family_deduction` (không âm); `net` bỏ = tự tính.
+
 Chi phí nhân sự khác (cùng khoá API, phạm vi payroll) — mỗi tháng × loại một chứng từ NS, gửi lại = thay:
 
 ```

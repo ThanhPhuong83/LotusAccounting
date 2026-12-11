@@ -3,6 +3,9 @@
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
 - [x] ERP-LENDING (121): ~~dự báo dòng tiền thu nợ cho vay~~ (11/12); ~~đánh giá tỷ giá riêng từng khế ước cho vay ngoại tệ~~ (11/12). Còn: ngân hàng điện tử
       (kết nối trực tiếp ngân hàng) — cần kết nối bên ngoài.
+- [ ] ERP-PAYROLL-EMPLOYEES (11/12): ERP đã nhận chi tiết lương theo nhân viên (125, trường `employees` của `/integrations/payroll`). **Còn:** HRM gửi kèm
+      `employees` khi đẩy bảng lương (việc của repo HRM — không sửa ở đây); kế toán trưởng đối chiếu số liệu màn Khấu trừ thuế TNCN với mẫu tờ khai khấu trừ /
+      quyết toán đang dùng; chứng từ khấu trừ điện tử (ký số, gửi cơ quan thuế) cần dịch vụ chứng từ điện tử.
 - [ ] ERP-SALES-GAPS (11/12, đối chiếu menu Bán hàng của phần mềm tham khảo — đã làm: giảm giá hàng bán / thu nợ trên menu, biểu đồ bán hàng, lãi lỗ theo đơn
       đặt hàng, tính giá bán, nhập hoá đơn bán từ XML 120; sửa giá vốn dòng giảm giá trong báo cáo). **Để làm sau:**
       ~~(a) lập **một hoá đơn điện tử cho nhiều chứng từ bán** (bán chưa xuất hoá đơn → xuất gộp)~~ (xong 11/12, 123);

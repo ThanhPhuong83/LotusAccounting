@@ -196,6 +196,9 @@
 - **Đánh giá lại** (DL): áp dụng từ ngày 01 của tháng; yêu cầu KH đủ các tháng trước, chưa có dòng KH từ tháng đó.
   `AssetDepreciation` dùng lần đánh giá lại gần nhất ≤ tháng; luỹ kế trên sổ cộng `RevaluationAdjustment`. **Điều chuyển**:
   `AssignmentFor` — tháng trước lần điều chuyển dùng giá trị cũ. Chỉ huỷ lần gần nhất.
+- **Lương chi tiết nhân viên (125)**: chấm công / tính lương vẫn ở HRM. Bảng lương có `employees` thì bảng bộ phận LUÔN cộng từ chi tiết (gửi kèm
+  `lines` phải khớp); hạch toán lại tháng không kèm chi tiết = mất chi tiết tháng đó (báo cáo báo `months_without_detail`). Tờ khai TNCN: một người đếm
+  một lần trong kỳ, loại cư trú theo tháng gần nhất; MST / CCCD lấy giá trị gần nhất có.
 - **Chuyển TSCĐ thuê tài chính (124)**: `asset_conversions` giữ TK cũ / mới theo tháng; khấu hao tháng trước tháng chuyển ghi Có TK hao mòn cũ
   (`DepreciationAmounts` tra `AssetService.Conversions`). Giá mua lại = dòng `asset_revaluations` có `conversion_id` (không voucher riêng — chung chứng từ TS chuyển).
 - **Hoá đơn điện tử gộp (123)**: `einvoices.voucher_id` = chứng từ chính, chứng từ gộp thêm ở `einvoice_vouchers`. Truy vấn "hoá đơn của chứng từ" phải gồm

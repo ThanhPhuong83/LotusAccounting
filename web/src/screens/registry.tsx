@@ -54,6 +54,7 @@ import { BomScreen, CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen }
 import { AssetCountScreen, AssetMovementScreen, AssetRegisterScreen, AssetUsageScreen, DepreciationByDepartmentScreen } from './assets/AssetExtraScreens';
 import { CitScreen, NoInvoicePurchaseScreen, NonCashPaymentScreen, TaxCalendarScreen, VatReconcileScreen } from './tax/TaxExtraScreens';
 import { PayrollPaymentScreen, PayrollSummaryScreen } from './payroll/PayrollPaymentScreens';
+import { EmployeeSummaryScreen, PayslipSheetScreen, PitWithholdingScreen } from './payroll/PayrollEmployeeScreens';
 import { ProjectEstimateScreen, ProjectProgressScreen } from './project/ProjectExtraScreens';
 import { CustomerSegmentScreen, SalesPerformanceScreen } from './crm/CrmExtraScreens';
 import { AnomalyScreen, InsightScreen } from './assistant/AiExtraScreens';
@@ -353,6 +354,9 @@ export const SCREENS: ScreenDef[] = [
   { key: 'payroll/summary', title: 'Tổng hợp tiền lương theo bộ phận', module: 'payroll', group: 'Sổ sách', perm: 'report.view', keywords: 'chi phi luong bo phan thang binh quan', render: () => <PayrollSummaryScreen /> },
   { key: 'payroll/hr-costs', title: 'Chi phí nhân sự từ HRM', module: 'payroll', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ns nha an suat an thue ngoai xe dua don 331 hrm', render: () => <HrCostBatchScreen /> },
   { key: 'payroll/hr-cost-mappings', title: 'Chi phí nhân sự từ HRM → TK', module: 'payroll', group: 'Danh mục', perm: 'cat.view', keywords: 'nha an thue ngoai xe dua don 627 642', render: () => <CatalogScreen spec={hrCostMappingCatalog} /> },
+  { key: 'payroll/pit', title: 'Khấu trừ thuế TNCN', module: 'payroll', group: 'Nghiệp vụ', perm: 'report.view', keywords: 'thue tncn khau tru to khai 05/kk quyet toan chung tu khau tru nhan vien', render: () => <PitWithholdingScreen /> },
+  { key: 'payroll/payslips', title: 'Bảng thanh toán tiền lương', module: 'payroll', group: 'Sổ sách', perm: 'report.view', keywords: 'bang luong nhan vien thuc linh ky nhan 02-ldtl', render: () => <PayslipSheetScreen /> },
+  { key: 'payroll/employee-summary', title: 'Tổng hợp lương nhân viên', module: 'payroll', group: 'Sổ sách', perm: 'report.view', keywords: 'luong nhan vien ca nam thu nhap thue tncn', render: () => <EmployeeSummaryScreen /> },
   { key: 'payroll/ledger-334', title: 'Sổ chi tiết phải trả người lao động', module: 'payroll', group: 'Sổ sách', perm: 'report.view', keywords: '334 3341', render: () => <LedgerScreen screenKey="payroll/ledger-334" defaultAccount="3341" lockAccountPrefix="334" /> },
 
   { key: 'project/progress', title: 'Tình hình thực hiện dự án', module: 'project', group: 'Báo cáo', perm: 'report.view', keywords: 'tien do du an cong trinh du toan xuat hoa don ket chuyen gia von 632 154 qua han', render: () => <ProjectProgressScreen /> },

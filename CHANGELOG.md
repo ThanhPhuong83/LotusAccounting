@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Tiền lương theo nhân viên, khấu trừ thuế TNCN
+- Bảng lương nhận thêm **chi tiết từng nhân viên** (tệp mẫu theo nhân viên hoặc HRM gửi kèm); vẫn tự cộng theo bộ phận để hạch toán.
+- Màn mới: **Bảng thanh toán tiền lương** (tháng), **Tổng hợp lương nhân viên** (cả năm), **Khấu trừ thuế TNCN** — số liệu lập tờ khai khấu trừ theo tháng / quý /
+  năm, danh sách theo nhân viên, **in chứng từ khấu trừ thuế TNCN** cho từng người.
+
 ## 2026-12-11 — Tài sản cố định
 - **Tài sản › Khai báo TSCĐ, CCDC đầu kỳ**: nhập danh sách TSCĐ, CCDC đang theo dõi từ Excel (nguyên giá, ngày bắt đầu, số tháng, hao mòn đầu kỳ…), xem trước lỗi
   từng dòng; khung đối chiếu so nguyên giá / hao mòn với số dư đầu kỳ TK 211, 212, 214, 242.

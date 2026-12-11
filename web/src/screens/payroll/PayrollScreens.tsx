@@ -13,8 +13,10 @@ export type PayLine = {
 };
 type Batch = {
   id: number; year: number; month: number; source: string; voucher_id: number | null; voucher_no: string | null; total_gross: number; total_net: number;
-  departments: number; headcount: number | null; created_at: string; created_by_name: string | null;
+  departments: number; headcount: number | null; employees: number; created_at: string; created_by_name: string | null;
 };
+/** Chi tiết lương một nhân viên (gửi kèm bảng bộ phận; máy chủ cộng theo bộ phận để hạch toán). */
+export type PayEmployee = Record<string, unknown> & { employee_code: string; employee_name: string; department: string; gross: number; pit: number; net: number | null };
 
 const SOURCE: Record<string, string> = { excel: 'Tệp Excel', api: 'HRM gửi sang', manual: 'Nhập trên màn hình' };
 const NUM_COLS: { key: keyof PayLine; title: string }[] = [
@@ -40,7 +42,7 @@ export function PayrollBatchScreen() {
   const [year, setYear] = useState(now.getFullYear());
   const [rows, setRows] = useState<Batch[]>([]);
   const [loading, setLoading] = useState(false);
-  const [editor, setEditor] = useState<{ month: number; lines: PayLine[]; source: 'excel' | 'manual' | 'view' } | null>(null);
+  const [editor, setEditor] = useState<{ month: number; lines: PayLine[]; employees?: PayEmployee[]; source: 'excel' | 'manual' | 'view' } | null>(null);
   const [sel, setSel] = useState<Batch | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const canPost = can('voucher.post');
@@ -71,9 +73,11 @@ export function PayrollBatchScreen() {
   async function onFile(f: File | undefined) {
     if (!f) return;
     try {
-      const lines = await upload<PayLine[]>('/payroll/parse', f);
+      // Tệp theo bộ phận → mảng dòng; tệp theo nhân viên (có cột Mã nhân viên) → { lines, employees }.
+      const r = await upload<PayLine[] | { lines: PayLine[]; employees: PayEmployee[] }>('/payroll/parse', f);
+      const lines = Array.isArray(r) ? r : r.lines;
       if (!lines.length) toast('Tệp không có dòng bộ phận nào.', 'error');
-      else setEditor({ month: nextMonth(), lines, source: 'excel' });
+      else setEditor({ month: nextMonth(), lines, employees: Array.isArray(r) ? undefined : r.employees, source: 'excel' });
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -84,7 +88,8 @@ export function PayrollBatchScreen() {
   async function open(b: Batch) {
     try {
       const lines = await get<PayLine[]>(`/payroll/batches/${b.year}/${b.month}`);
-      setEditor({ month: b.month, lines: lines.map((l) => ({ ...blank(), ...l })), source: 'view' });
+      const emps = b.employees ? (await get<{ rows: PayEmployee[] }>('/payroll/employees', { year: b.year, month: b.month })).rows : undefined;
+      setEditor({ month: b.month, lines: lines.map((l) => ({ ...blank(), ...l })), employees: emps, source: 'view' });
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -106,6 +111,7 @@ export function PayrollBatchScreen() {
     { key: 'voucher_no', title: 'Chứng từ', width: 110, render: (r) => <span className="link">{r.voucher_no}</span> },
     { key: 'departments', title: 'Bộ phận', width: 80, align: 'right' },
     { key: 'headcount', title: 'Số NV', width: 80, align: 'right', total: true },
+    { key: 'employees', title: 'Chi tiết NV', width: 90, align: 'right', value: (r) => (r.employees ? r.employees : '') },
     { key: 'total_gross', title: 'Tổng thu nhập', type: 'money', width: 140, total: true },
     { key: 'total_net', title: 'Thực lĩnh', type: 'money', width: 140, total: true },
     { key: 'source', title: 'Nguồn', width: 140, value: (r) => SOURCE[r.source] ?? r.source },
@@ -124,7 +130,9 @@ export function PayrollBatchScreen() {
         <button className="btn btn-primary" disabled={!canPost} onClick={() => fileRef.current?.click()}><FileSpreadsheet size={15} /> Nhập từ Excel</button>
         <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => onFile(e.target.files?.[0])} />
         <button className="btn" disabled={!canPost} onClick={() => setEditor({ month: nextMonth(), lines: [blank()], source: 'manual' })}><Plus size={14} /> Nhập tay</button>
-        <button className="btn" onClick={() => download('/payroll/template', 'Mau_bang_tong_hop_luong.xlsx').catch((e) => toast(errorText(e), 'error'))}><Download size={14} /> Tải tệp mẫu</button>
+        <button className="btn" onClick={() => download('/payroll/template', 'Mau_bang_tong_hop_luong.xlsx').catch((e) => toast(errorText(e), 'error'))}><Download size={14} /> Mẫu theo bộ phận</button>
+        <button className="btn" title="Bảng lương từng nhân viên (MST, loại HĐ, thu nhập chịu thuế, thuế TNCN…) — tự cộng theo bộ phận để hạch toán"
+          onClick={() => download('/payroll/template-employees', 'Mau_bang_luong_nhan_vien.xlsx').catch((e) => toast(errorText(e), 'error'))}><Download size={14} /> Mẫu theo nhân viên</button>
         <button className="btn" disabled={!sel || !canPost} onClick={() => sel && remove(sel)}><Trash2 size={14} /> Xoá</button>
         <button className="btn" onClick={load}><RefreshCw size={14} /> Tải lại</button>
         <span className="toolbar-sep" />
@@ -144,9 +152,11 @@ export function PayrollBatchScreen() {
   );
 }
 
-function PayrollEditor({ year, month: m0, lines: l0, source, onClose, onSaved }: {
-  year: number; month: number; lines: PayLine[]; source: 'excel' | 'manual' | 'view'; onClose: () => void; onSaved: () => void;
+function PayrollEditor({ year, month: m0, lines: l0, employees, source, onClose, onSaved }: {
+  year: number; month: number; lines: PayLine[]; employees?: PayEmployee[]; source: 'excel' | 'manual' | 'view'; onClose: () => void; onSaved: () => void;
 }) {
+  // Có chi tiết nhân viên: bảng bộ phận là số cộng từ chi tiết — không sửa tay.
+  const locked = !!employees?.length;
   const [month, setMonth] = useState(m0);
   const [lines, setLines] = useState<PayLine[]>(l0);
   const [err, setErr] = useState('');
@@ -160,7 +170,7 @@ function PayrollEditor({ year, month: m0, lines: l0, source, onClose, onSaved }:
 
   async function save() {
     setErr('');
-    const body = { year, month, lines: lines.filter((l) => l.department.trim()) };
+    const body = { year, month, lines: lines.filter((l) => l.department.trim()), employees: employees ?? null };
     if (!body.lines.length) return setErr('Chưa có dòng bộ phận nào.');
     setBusy(true);
     try {
@@ -188,7 +198,9 @@ function PayrollEditor({ year, month: m0, lines: l0, source, onClose, onSaved }:
             {Array.from({ length: 12 }, (_, i) => i + 1).map((x) => <option key={x} value={x}>{x}/{year}</option>)}
           </select>
         </label>
-        <button className="btn btn-sm" onClick={() => setLines([...lines, blank()])}><Plus size={13} /> Thêm bộ phận</button>
+        {!locked && <button className="btn btn-sm" onClick={() => setLines([...lines, blank()])}><Plus size={13} /> Thêm bộ phận</button>}
+        {locked && <span className="muted small">Kèm chi tiết <b>{employees!.length}</b> nhân viên — bảng dưới cộng theo bộ phận từ chi tiết (sửa ở tệp nguồn);
+          xem từng người ở <b>Bảng thanh toán tiền lương</b>.</span>}
         {mismatch.length > 0 && <span className="text-err small">Thực lĩnh trong tệp lệch với tính lại ở: {mismatch.map((l) => l.department).join(', ')} — máy chủ sẽ từ chối.</span>}
       </div>
       <div className="pay-wrap">
@@ -204,12 +216,13 @@ function PayrollEditor({ year, month: m0, lines: l0, source, onClose, onSaved }:
           <tbody>
             {lines.map((l, i) => (
               <tr key={i}>
-                <td className="pay-dep"><input className="inp" value={l.department} onChange={(e) => setLine(i, { department: e.target.value })} /></td>
+                <td className="pay-dep">{locked ? l.department : <input className="inp" value={l.department} onChange={(e) => setLine(i, { department: e.target.value })} />}</td>
                 {NUM_COLS.map((c) => (
-                  <td key={c.key}><MoneyInput value={Number(l[c.key] ?? 0)} onChange={(v) => setLine(i, { [c.key]: v ?? 0 } as Partial<PayLine>)} /></td>
+                  <td key={c.key} className={locked ? 'num' : undefined}>{locked ? fmtMoney(Number(l[c.key] ?? 0))
+                    : <MoneyInput value={Number(l[c.key] ?? 0)} onChange={(v) => setLine(i, { [c.key]: v ?? 0 } as Partial<PayLine>)} />}</td>
                 ))}
                 <td className={'num pay-net' + (netOf(l) < 0 ? ' text-err' : '')}>{fmtMoney(netOf(l))}</td>
-                <td><button className="icon-btn" title="Bỏ dòng" onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 size={12} /></button></td>
+                <td>{!locked && <button className="icon-btn" title="Bỏ dòng" onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 size={12} /></button>}</td>
               </tr>
             ))}
           </tbody>

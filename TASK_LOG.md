@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Tiền lương: chi tiết theo nhân viên, khấu trừ thuế TNCN (125)
+- Đối chiếu menu Tiền lương của phần mềm tham khảo: chấm công, tổng hợp chấm công, tính lương, biểu thuế / quy định lương làm ở HRM (giữ nguyên, ERP không làm
+  lại); hạch toán chi phí, trả lương, nộp bảo hiểm đã có. Thiếu: báo cáo theo nhân viên và khấu trừ thuế TNCN — ERP chỉ nhận bảng theo bộ phận.
+- 125: `payroll_employee_lines` (chi tiết nhân viên của bảng lương: MST, CCCD, loại HĐ / cư trú, ngày công, lương cơ bản, tổng thu nhập, thu nhập chịu thuế,
+  BH NLĐ, đoàn phí, người phụ thuộc, giảm trừ gia cảnh, thu nhập tính thuế, thuế, khấu trừ khác, thực lĩnh, phần DN đóng).
+- `PayrollBatchInput.Employees` (tuỳ chọn, cả API HRM `/integrations/payroll`): `PayrollEmployees.Normalize` (mã không trùng, số không âm / không lẻ, TNCT trống =
+  tổng thu nhập, TNTT trống = TNCT − BH − giảm trừ, thực lĩnh khớp), `ByDepartment` cộng thành bảng bộ phận để hạch toán, `Compare` nếu gửi kèm bảng bộ phận.
+  `/payroll/parse` nhận tệp theo nhân viên (có cột Mã nhân viên) → `{ lines, employees }`; `GET /payroll/template-employees`.
+- `PayrollEmployeeEndpoints`: `GET /payroll/employees` (bảng thanh toán tiền lương tháng), `/payroll/employee-summary` (cả năm, từng tháng), `/payroll/pit`
+  (kỳ tháng / quý / năm: `PayrollEmployees.Declare` — số người, người bị khấu trừ cư trú / không cư trú, TNCT theo loại, TNCT người bị khấu trừ, thuế; danh sách
+  theo nhân viên), `/payroll/pit-certificate` (PDF chứng từ khấu trừ thuế TNCN, `VoucherPrint.PitCertificate`). Tháng chỉ có bảng bộ phận → `months_without_detail`.
+- Web: Hạch toán tiền lương nhận tệp theo nhân viên (bảng bộ phận khoá, cột "Chi tiết NV", hai tệp mẫu); màn mới **Khấu trừ thuế TNCN**, **Bảng thanh toán tiền
+  lương**, **Tổng hợp lương nhân viên**. README: trường `employees` của API.
+- Kiểm thử: `dotnet test` 695/695 (`PayrollEmployeesTests` mới); `npx tsc -b`; t172 (mới; bước `ui`) — đạt; `ui/erp-172-shot.js` — đạt, đã xem ảnh và PDF; hồi quy
+  t035, t051 (t017 cần HRM chạy cổng 5197 — không chạy).
+
 ## 2026-12-11 — Claude — TSCĐ: khai báo đầu kỳ từ Excel, chuyển TSCĐ thuê tài chính thành sở hữu (124)
 - Đối chiếu menu Tài sản cố định của phần mềm tham khảo: đã có ghi tăng, tính khấu hao, đánh giá lại, điều chuyển, ghi giảm, kiểm kê, sổ tài sản (S21, thẻ S23); thiếu
   chuyển TS thuê tài chính thành sở hữu và khai báo TSCĐ đầu kỳ (chỉ nhập tay từng tài sản).

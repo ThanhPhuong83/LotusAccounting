@@ -9,7 +9,8 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record PayrollBatchInput(int Year, int Month, List<PayrollLine> Lines);
+/// <param name="Employees">Chi tiết theo nhân viên (tuỳ chọn). Có thì bảng theo bộ phận cộng từ chi tiết (Lines gửi kèm phải khớp, hoặc để trống).</param>
+public sealed record PayrollBatchInput(int Year, int Month, List<PayrollLine>? Lines, List<PayrollEmployee>? Employees = null);
 public sealed record ApiKeyInput(string Name);
 
 /// <summary>
@@ -21,7 +22,21 @@ public sealed class PayrollService(Db db, VoucherService vouchers)
     public async Task<object> SaveAsync(int companyId, int userId, string source, PayrollBatchInput input)
     {
         if (input.Year is < 2000 or > 2100 || input.Month is < 1 or > 12) throw new ErpException("Kỳ lương không hợp lệ.");
-        var lines = PayrollRules.Normalize(input.Lines ?? []);
+        List<PayrollEmployee>? employees = null;
+        List<PayrollLine> lines;
+        if (input.Employees is { Count: > 0 })
+        {
+            employees = PayrollEmployees.Normalize(input.Employees);
+            var derived = PayrollEmployees.ByDepartment(employees);
+            if (input.Lines is { Count: > 0 })
+            {
+                var diffs = PayrollEmployees.Compare(PayrollRules.Normalize(input.Lines), derived);
+                if (diffs.Count > 0)
+                    throw new ErpException("Bảng theo bộ phận không khớp chi tiết nhân viên:\n• " + string.Join("\n• ", diffs.Take(10)) + (diffs.Count > 10 ? "\n• …" : ""));
+            }
+            lines = PayrollRules.Normalize(derived);
+        }
+        else lines = PayrollRules.Normalize(input.Lines ?? []);
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('payroll:' || @companyId))", new { companyId }, tx);
@@ -48,9 +63,18 @@ public sealed class PayrollService(Db db, VoucherService vouchers)
                                                 co_si, co_hi, co_ui, co_union, net, emp_union)
                 values (@batchId, @Department, @Headcount, @Gross, @EmpSi, @EmpHi, @EmpUi, @Pit, @OtherDeduct, @CoSi, @CoHi, @CoUi, @CoUnion, @Net, @EmpUnion)
                 """, new { batchId, l.Department, l.Headcount, l.Gross, l.EmpSi, l.EmpHi, l.EmpUi, l.Pit, l.OtherDeduct, l.CoSi, l.CoHi, l.CoUi, l.CoUnion, l.Net, l.EmpUnion }, tx);
-        await Audit.WriteAsync(conn, tx, companyId, userId, "post", "payroll", batchId, $"{input.Month:00}/{input.Year} {source} {lines.Sum(l => l.Gross):0}");
+        foreach (var e in employees ?? [])
+            await conn.ExecuteAsync("""
+                insert into payroll_employee_lines(batch_id, employee_code, employee_name, tax_code, id_card_no, department, residency, work_days, base_salary,
+                    gross, taxable, emp_si, emp_hi, emp_ui, emp_union, dependents, family_deduction, assessable, pit, other_deduct, net, co_si, co_hi, co_ui, co_union)
+                values (@batchId, @EmployeeCode, @EmployeeName, @TaxCode, @IdCardNo, @Department, @Residency, @WorkDays, @BaseSalary,
+                    @Gross, @Taxable, @EmpSi, @EmpHi, @EmpUi, @EmpUnion, @Dependents, @FamilyDeduction, @Assessable, @Pit, @OtherDeduct, @Net, @CoSi, @CoHi, @CoUi, @CoUnion)
+                """, new { batchId, e.EmployeeCode, e.EmployeeName, e.TaxCode, e.IdCardNo, e.Department, e.Residency, e.WorkDays, e.BaseSalary, e.Gross, e.Taxable,
+                    e.EmpSi, e.EmpHi, e.EmpUi, e.EmpUnion, e.Dependents, e.FamilyDeduction, e.Assessable, e.Pit, e.OtherDeduct, e.Net, e.CoSi, e.CoHi, e.CoUi, e.CoUnion }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "post", "payroll", batchId,
+            $"{input.Month:00}/{input.Year} {source} {lines.Sum(l => l.Gross):0}{(employees is null ? "" : $", {employees.Count} nhân viên")}");
         await tx.CommitAsync();
-        return new { batch_id = batchId, voucher_id = voucherId, total_gross = lines.Sum(l => l.Gross), lines = gen.Count };
+        return new { batch_id = batchId, voucher_id = voucherId, total_gross = lines.Sum(l => l.Gross), lines = gen.Count, employees = employees?.Count ?? 0 };
     }
 
     public async Task DeleteAsync(int companyId, int userId, int year, int month)
@@ -98,6 +122,61 @@ public static class PayrollEndpoints
         ["net"] = ["Thực lĩnh", "Thực nhận"],
     };
 
+    // Tệp chi tiết theo nhân viên (HRM xuất bảng lương): cột Mã nhân viên là dấu hiệu nhận biết.
+    private static readonly Dictionary<string, string[]> EmployeeHeaders = new()
+    {
+        ["employee_code"] = ["Mã nhân viên", "Mã NV"],
+        ["employee_name"] = ["Họ và tên", "Họ tên", "Tên nhân viên"],
+        ["tax_code"] = ["Mã số thuế", "MST", "MST cá nhân"],
+        ["id_card_no"] = ["Số CCCD", "CCCD", "Số CMND"],
+        ["department"] = ["Bộ phận", "Phòng ban", "Bộ phận / phòng ban"],
+        ["residency"] = ["Loại hợp đồng", "Loại HĐ", "Cư trú"],
+        ["work_days"] = ["Ngày công", "Số ngày công"],
+        ["base_salary"] = ["Lương cơ bản", "Lương chính"],
+        ["gross"] = ["Tổng thu nhập", "Tổng lương"],
+        ["taxable"] = ["Thu nhập chịu thuế", "TNCT"],
+        ["emp_si"] = ["BHXH NLĐ", "BHXH người lao động"],
+        ["emp_hi"] = ["BHYT NLĐ", "BHYT người lao động"],
+        ["emp_ui"] = ["BHTN NLĐ", "BHTN người lao động"],
+        ["emp_union"] = ["Đoàn phí", "Đoàn phí công đoàn"],
+        ["dependents"] = ["Số người phụ thuộc", "NPT"],
+        ["family_deduction"] = ["Giảm trừ gia cảnh", "Giảm trừ"],
+        ["assessable"] = ["Thu nhập tính thuế", "TNTT"],
+        ["pit"] = ["Thuế TNCN", "Thuế thu nhập cá nhân"],
+        ["other_deduct"] = ["Khấu trừ khác", "Các khoản khấu trừ khác"],
+        ["net"] = ["Thực lĩnh", "Thực nhận"],
+        ["co_si"] = ["BHXH DN", "BHXH doanh nghiệp"],
+        ["co_hi"] = ["BHYT DN", "BHYT doanh nghiệp"],
+        ["co_ui"] = ["BHTN DN", "BHTN doanh nghiệp"],
+        ["co_union"] = ["KPCĐ", "Kinh phí công đoàn"],
+    };
+
+    private static decimal? Num(Dictionary<string, string> r, string k, IReadOnlyDictionary<string, string[]> headers)
+    {
+        if (!r.TryGetValue(k, out var v) || string.IsNullOrWhiteSpace(v)) return null;
+        v = v.Replace(" ", "");
+        if (decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out var d)) return decimal.Round(d, k == "work_days" ? 2 : 0, MidpointRounding.AwayFromZero);
+        if (decimal.TryParse(v.Replace(".", "").Replace(",", "."), NumberStyles.Number, CultureInfo.InvariantCulture, out d))
+            return decimal.Round(d, k == "work_days" ? 2 : 0, MidpointRounding.AwayFromZero);
+        throw new ErpException($"Giá trị \"{v}\" ở cột {headers[k][0]} không phải số.");
+    }
+
+    private static List<PayrollEmployee> ParseEmployees(List<Dictionary<string, string>> rows)
+    {
+        var list = new List<PayrollEmployee>();
+        foreach (var r in rows)
+        {
+            var code = r.GetValueOrDefault("employee_code")?.Trim();
+            if (string.IsNullOrEmpty(code) || PlainLower(code).StartsWith("tong cong")) continue;
+            decimal N(string k) => Num(r, k, EmployeeHeaders) ?? 0;
+            list.Add(new PayrollEmployee(code, r.GetValueOrDefault("employee_name") ?? "", r.GetValueOrDefault("tax_code"), r.GetValueOrDefault("id_card_no"),
+                r.GetValueOrDefault("department") ?? "", r.GetValueOrDefault("residency"), Num(r, "work_days", EmployeeHeaders), N("base_salary"), N("gross"),
+                Num(r, "taxable", EmployeeHeaders), N("emp_si"), N("emp_hi"), N("emp_ui"), N("emp_union"), (int)N("dependents"), N("family_deduction"),
+                Num(r, "assessable", EmployeeHeaders), N("pit"), N("other_deduct"), Num(r, "net", EmployeeHeaders), N("co_si"), N("co_hi"), N("co_ui"), N("co_union")));
+        }
+        return list;
+    }
+
     public static void Map(RouteGroupBuilder api)
     {
         var g = api.MapGroup("/payroll").RequireAuthorization().CompanyScope();
@@ -125,6 +204,7 @@ public static class PayrollEndpoints
                 select b.id, b.year, b.month, b.source, b.voucher_id, v.voucher_no, b.total_gross, b.total_net,
                        (select count(*) from payroll_batch_lines l where l.batch_id = b.id) as departments,
                        (select sum(headcount) from payroll_batch_lines l where l.batch_id = b.id) as headcount,
+                       (select count(*)::int from payroll_employee_lines e where e.batch_id = b.id) as employees,
                        b.created_at, u.full_name as created_by_name
                 from payroll_batches b left join vouchers v on v.id = b.voucher_id left join users u on u.id = b.created_by
                 where b.company_id = @companyId and b.year = @year order by b.month
@@ -154,6 +234,16 @@ public static class PayrollEndpoints
         g.MapPost("/parse", async (IFormFile file) =>
         {
             if (file.Length > 5 * 1024 * 1024) throw new ErpException("Tệp tối đa 5 MB.");
+            // Tệp theo nhân viên (có cột Mã nhân viên): trả { lines (cộng theo bộ phận), employees }.
+            await using (var es = file.OpenReadStream())
+            {
+                var erows = Excel.ReadTable(es, EmployeeHeaders);
+                if (erows.Any(r => !string.IsNullOrWhiteSpace(r.GetValueOrDefault("employee_code"))))
+                {
+                    var emps = PayrollEmployees.Normalize(ParseEmployees(erows));
+                    return Results.Ok(new { lines = PayrollEmployees.ByDepartment(emps), employees = emps });
+                }
+            }
             await using var s = file.OpenReadStream();
             var rows = Excel.ReadTable(s, Headers);
             if (!rows.Any(r => r.ContainsKey("department") && r.ContainsKey("gross"))) throw new ErpException("Tệp thiếu cột Bộ phận hoặc Tổng thu nhập.");
@@ -173,6 +263,17 @@ public static class PayrollEndpoints
                 .ToList();
             return Results.Ok(lines);
         }).RequirePerm(Perm.VoucherPost).DisableAntiforgery();
+
+        g.MapGet("/template-employees", () => Results.File(Excel.Template("Bang luong nhan vien",
+            EmployeeHeaders.Values.Select(v => v[0]).ToArray(),
+            [
+                ["NV001", "Nguyễn Văn An", "8001234567", "001090012345", "Xưởng sản xuất", "Có HĐLĐ từ 3 tháng", 26m, 9_000_000m, 12_000_000m, 11_270_000m,
+                    720_000m, 135_000m, 90_000m, 0m, 1m, 21_700_000m, 0m, 0m, 0m, 11_055_000m, 1_575_000m, 270_000m, 90_000m, 180_000m],
+                ["NV002", "Trần Thị Bình", "8007654321", "001190054321", "Phòng kinh doanh", "Có HĐLĐ từ 3 tháng", 26m, 18_000_000m, 25_000_000m, 24_000_000m,
+                    1_440_000m, 270_000m, 180_000m, 0m, 0m, 15_500_000m, 6_610_000m, 411_000m, 0m, 22_699_000m, 3_150_000m, 540_000m, 180_000m, 360_000m],
+                ["CTV01", "Lê Văn Cường", null, "001095011111", "Phòng kinh doanh", "Không HĐLĐ / dưới 3 tháng", null, 0m, 5_000_000m, 5_000_000m,
+                    0m, 0m, 0m, 0m, 0m, 0m, 5_000_000m, 500_000m, 0m, 4_500_000m, 0m, 0m, 0m, 0m],
+            ]), Excel.ContentType, "Mau_bang_luong_nhan_vien.xlsx")).RequirePerm(Perm.VoucherView);
 
         g.MapGet("/template", () => Results.File(Excel.Template("Bang luong",
             Headers.Values.Select(v => v[0]).ToArray(),
