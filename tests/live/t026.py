@@ -134,7 +134,7 @@ if step == "run":
     fr = call("GET", f"/reports/financial-ratios?{Q}")
     rr = {r["code"]: r for r in fr["rows"]}
     print("   chỉ số:", {k: rr[k]["current"] for k in ("current", "debt_assets", "gross_margin", "net_margin", "roe")})
-    check(len(fr["rows"]) == 16 and rr["gross_margin"]["current"] == 75 and fr["days"] == 30, "phân tích BCTC: biên LN gộp 75%")
+    check(len(fr["rows"]) == 22 and rr["gross_margin"]["current"] == 75 and fr["days"] == 30, "phân tích BCTC: biên LN gộp 75%")
 
     # ---- Bút toán huỷ
     rv = call("POST", f"/vouchers/{thu}/reverse", {"date": "2026-11-15", "description": None})

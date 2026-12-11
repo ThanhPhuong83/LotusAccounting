@@ -370,46 +370,6 @@ export function PlByJobScreen() {
   );
 }
 
-// ================================================================ Phân tích báo cáo tài chính
-
-type Ratio = { group: string; code: string; name: string; unit: string; formula: string; hint: string; current: number | null; previous: number | null };
-
-export function RatioScreen() {
-  const [params, setParams] = useState<Range>(presetRange('year'));
-  const { data, loading, ranAt, run } = useReport(() => get<{ days: number; rows: Ratio[]; basis: Record<string, number> }>('/reports/financial-ratios', params));
-  useEffect(() => {
-    run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const fmt = (v: number | null, unit: string) => (v === null || v === undefined ? '—' : `${fmtMoney(v, 2)}${unit === '%' ? '%' : ''}`);
-  const groups = [...new Set((data?.rows ?? []).map((r) => r.group))];
-  return (
-    <ReportFrame screenKey="gl/ratios" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}>
-      <div className="report-head">
-        <h2>PHÂN TÍCH BÁO CÁO TÀI CHÍNH</h2>
-        <div className="muted">Từ {fmtDate(params.from)} đến {fmtDate(params.to)} ({data?.days ?? 0} ngày) · so với cùng kỳ năm trước · số liệu lấy từ B01 / B02
-          {data && <> · Tổng tài sản {fmtMoney(data.basis.assets)} · Doanh thu thuần {fmtMoney(data.basis.revenue)} · LNST {fmtMoney(data.basis.profit_after_tax)}</>}</div>
-      </div>
-      <div className="cf-table-wrap">
-        <table className="plain-table cf-table ratio-table">
-          <thead><tr><th>Chỉ số</th><th>Cách tính</th><th className="num">Kỳ này</th><th className="num">Cùng kỳ năm trước</th><th>Đơn vị</th><th>Ghi chú</th></tr></thead>
-          <tbody>{groups.map((g) => [
-            <tr key={g} className="cf-strong"><td colSpan={6}>{g}</td></tr>,
-            ...(data?.rows ?? []).filter((r) => r.group === g).map((r) => (
-              <tr key={r.code}>
-                <td>{r.name}</td><td className="muted small">{r.formula}</td>
-                <td className="num"><b>{fmt(r.current, r.unit)}</b></td><td className="num">{fmt(r.previous, r.unit)}</td>
-                <td>{r.unit}</td><td className="muted small">{r.hint}</td>
-              </tr>
-            )),
-          ])}</tbody>
-        </table>
-      </div>
-    </ReportFrame>
-  );
-}
-
-
 // ================================================================ Đánh lại số chứng từ
 
 type RenumRow = {

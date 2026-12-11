@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Phân tích tài chính
+- Phân hệ mới **Phân tích tài chính**: Các chỉ số phân tích, Doanh thu, Báo cáo phân tích (nhận xét tình hình tài chính), báo cáo quản trị tự thiết kế.
+- **Các chỉ số phân tích**: thêm hệ số nợ dài hạn, khả năng thanh toán lãi vay, vòng quay khoản phải trả / kỳ trả nợ bình quân, vòng quay vốn lưu động / kỳ luân
+  chuyển; so với kỳ liền trước hoặc cùng kỳ năm trước; cột tiêu chuẩn (đơn vị tự sửa), tô đỏ chỉ số ngoài tiêu chuẩn, mũi tên xanh / đỏ theo chiều tốt / xấu.
+
 ## 2026-12-11 — Giá thành định mức / kế hoạch
 - **Giá thành › Giá thành định mức / kế hoạch**: khai giá thành một sản phẩm theo khoản mục (NVL, nhân công, máy thi công, sản xuất chung), áp dụng từ ngày, giữ lịch sử.
 - Tính giá thành theo tỷ lệ định mức tự lấy giá định mức đang áp dụng, không phải nhập lại mỗi tháng.

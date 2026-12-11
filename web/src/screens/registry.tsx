@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import {
-  BookOpen, Boxes, Briefcase, Building2, Calculator, FileInput, FileOutput, Handshake, LayoutDashboard, PackagePlus, Receipt,
+  BookOpen, Boxes, Briefcase, Building2, Calculator, ChartNoAxesCombined, FileInput, FileOutput, Handshake, LayoutDashboard, PackagePlus, Receipt,
   Settings, ShoppingCart, Sparkles, Star, Users, Wallet,
 } from 'lucide-react';
 import { Overview } from './Overview';
@@ -83,7 +83,8 @@ import { CreditScreen } from './reports/CreditScreen';
 import { CashForecastScreen } from './reports/CashForecastScreen';
 import { ConfirmationScreen, OffsetScreen, ProvisionScreen, ReminderLogScreen } from './ar/ReceivableScreens';
 import { PaymentProposalScreen } from './ap/PayableScreens';
-import { AccountSummaryScreen, ContraSummaryScreen, CtgsScreen, PlByJobScreen, PostBatchScreen, RatioScreen, RenumberScreen, ReversalScreen } from './gl/GeneralScreens';
+import { AccountSummaryScreen, ContraSummaryScreen, CtgsScreen, PlByJobScreen, PostBatchScreen, RenumberScreen, ReversalScreen } from './gl/GeneralScreens';
+import { RatioScreen } from './analysis/RatioScreen';
 import { AccountDailyScreen, CashBalanceScreen, CashDailyScreen, LendingReportScreen, CashFromInvoicesScreen, CashJournalScreen, CashPrintBatchScreen, CashRequestScreen, LoanReportScreen } from './cash/CashScreens';
 import { FxOutRateScreen } from './cash/FxOutRateScreen';
 import { AdvanceScreen } from './cash/AdvanceScreen';
@@ -92,7 +93,7 @@ import { ApprovalDelegationScreen, ApprovalRuleScreen, ApprovalScreen } from './
 import { TradeJournalScreen } from './trade/TradeJournalScreen';
 import { ContractorTaxScreen } from './tax/ContractorTaxScreen';
 
-export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'ai';
+export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'analysis' | 'ai';
 
 export type ModuleDef = { key: ModuleKey; title: string; icon: ReactNode; soon?: string };
 
@@ -123,6 +124,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'payroll', title: 'Tiền lương', icon: <Users size={ic} /> },
   { key: 'project', title: 'Dự án', icon: <Briefcase size={ic} /> },
   { key: 'crm', title: 'Khách hàng (CRM)', icon: <Handshake size={ic} /> },
+  { key: 'analysis', title: 'Phân tích tài chính', icon: <ChartNoAxesCombined size={ic} /> },
   { key: 'ai', title: 'Trợ lý AI', icon: <Sparkles size={ic} /> },
   { key: 'sys', title: 'Hệ thống', icon: <Settings size={ic} /> },
 ];
@@ -394,6 +396,12 @@ export const SCREENS: ScreenDef[] = [
   { key: 'crm/customers', title: 'Khách hàng', module: 'crm', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={partnerCatalog('customer')} /> },
 
   { key: 'ai/assistant', title: 'Hỏi đáp số liệu', module: 'ai', group: 'Trợ lý', perm: 'ai.use', keywords: 'ai claude chat hoi dap tro ly', render: () => <AssistantScreen /> },
+  // ---- Phân tích tài chính
+  { key: 'analysis/ratios', title: 'Các chỉ số phân tích', module: 'analysis', group: 'Phân tích', perm: 'report.view', keywords: 'chi so tai chinh he so no von tu co thanh toan lai vay vong quay phai thu phai tra von luu dong tieu chuan ky truoc', render: () => <RatioScreen /> },
+  { key: 'analysis/revenue', title: 'Doanh thu', module: 'analysis', group: 'Phân tích', perm: 'report.view', keywords: 'phan tich doanh thu lai gop theo thang khach hang mat hang bieu do', render: () => <SalesDashboard /> },
+  { key: 'analysis/report', title: 'Báo cáo phân tích (nhận xét tình hình tài chính)', module: 'analysis', group: 'Phân tích', perm: 'ai.use', keywords: 'bao cao phan tich nhan xet tinh hinh tai chinh ai giam doc', render: () => <InsightScreen /> },
+  { key: 'analysis/mgmt-reports', title: 'Báo cáo quản trị tự thiết kế', module: 'analysis', group: 'Phân tích', perm: 'report.view', keywords: 'quan tri mau bao cao tu tao chi tieu cong thuc kpi', render: () => <MgmtReportScreen /> },
+
   { key: 'ai/insights', title: 'Nhận xét tình hình tài chính', module: 'ai', group: 'Trợ lý', perm: 'ai.use', keywords: 'ai claude phan tich bao cao tai chinh nhan xet giam doc', render: () => <InsightScreen /> },
   { key: 'ai/anomalies', title: 'Soát xét chứng từ bất thường', module: 'ai', group: 'Kiểm soát', perm: 'report.view', keywords: 'trung hoa don quy am ban duoi gia von thieu mst nhap lau chi tien mat lon', render: () => <AnomalyScreen /> },
 

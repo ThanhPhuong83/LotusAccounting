@@ -5,6 +5,9 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
+public sealed record RatioStandardInput(string Code, decimal? Min, decimal? Max);
+public sealed record RatioStandardsInput(List<RatioStandardInput>? Items);
+
 public sealed record ReverseInput(DateTime Date, string? Description);
 
 /// <summary>
@@ -210,31 +213,92 @@ public static class GeneralExtraEndpoints
             }).OrderBy(x => x.job_id is null).ThenBy(x => x.job_code, StringComparer.Ordinal));
         });
 
-        // Phân tích báo cáo tài chính: chỉ số kỳ này (B01 cuối kỳ / đầu năm, B02 trong kỳ) và cùng kỳ năm trước.
-        r.MapGet("/financial-ratios", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
+        // Phân tích báo cáo tài chính: chỉ số kỳ này và kỳ so sánh (compare = "period" kỳ liền trước, mặc định "year" cùng kỳ năm trước), so với tiêu chuẩn.
+        // Bình quân = (đầu kỳ + cuối kỳ) / 2 với đầu kỳ là B01 cuối ngày trước ngày bắt đầu kỳ.
+        r.MapGet("/financial-ratios", async (HttpContext ctx, Db db, DateTime from, DateTime to, string? compare) =>
         {
             CheckRange(from, to);
             var days = (to.Date - from.Date).Days + 1;
-            var b01 = await FinancialEndpoints.BuildFinancial(ctx, db, "B01", from, to);
-            var b02 = await FinancialEndpoints.BuildFinancial(ctx, db, "B02", from, to);
-            var p01 = await FinancialEndpoints.BuildFinancial(ctx, db, "B01", from.AddYears(-1), to.AddYears(-1));
-            var cur = FinancialRatios.Compute(b01.Current, b01.Previous, b02.Current, days);
-            var prev = FinancialRatios.Compute(p01.Current, p01.Previous, b02.Previous, days);
+            async Task<(Dictionary<string, decimal> End, Dictionary<string, decimal> Start, Dictionary<string, decimal> Pl)> Snapshot(DateTime f, DateTime t)
+            {
+                var end = (await FinancialEndpoints.BuildFinancial(ctx, db, "B01", f, t)).Current;
+                var start = (await FinancialEndpoints.BuildFinancial(ctx, db, "B01", f.AddDays(-1), f.AddDays(-1))).Current;
+                var pl = (await FinancialEndpoints.BuildFinancial(ctx, db, "B02", f, t)).Current;
+                return (end, start, pl);
+            }
+            var byPeriod = compare == "period";
+            var (pf, pt) = byPeriod ? FinancialRatios.PreviousPeriod(from, to) : (from.AddYears(-1), to.AddYears(-1));
+            var c = await Snapshot(from, to);
+            var p = await Snapshot(pf, pt);
+            var cur = FinancialRatios.Compute(c.End, c.Start, c.Pl, days);
+            var prev = FinancialRatios.Compute(p.End, p.Start, p.Pl, (pt - pf).Days + 1);
+            await using var conn = await db.OpenAsync();
+            var custom = (await conn.QueryAsync<(string Code, decimal? Min, decimal? Max)>(
+                "select code, min_value, max_value from ratio_standards where company_id = @companyId", new { companyId = ctx.CompanyId() })).ToDictionary(x => x.Code);
             return Results.Ok(new
             {
-                days,
-                rows = cur.Select((c, i) => new
+                days, compare = byPeriod ? "period" : "year", prev_from = pf, prev_to = pt,
+                rows = cur.Select((x, i) =>
                 {
-                    group = c.Def.Group, code = c.Def.Code, name = c.Def.Name, unit = c.Def.Unit, formula = c.Def.Formula, hint = c.Def.Hint,
-                    current = c.Value, previous = prev[i].Value,
+                    var (min, max) = custom.TryGetValue(x.Def.Code, out var u) ? (u.Min, u.Max) : (x.Def.Min, x.Def.Max);
+                    var trend = FinancialRatios.Trend(x.Value, prev[i].Value);
+                    return new
+                    {
+                        group = x.Def.Group, code = x.Def.Code, name = x.Def.Name, unit = x.Def.Unit, formula = x.Def.Formula, hint = x.Def.Hint,
+                        current = x.Value, previous = prev[i].Value, min, max, standard = FinancialRatios.StandardLabel(min, max),
+                        custom_standard = custom.ContainsKey(x.Def.Code),
+                        status = FinancialRatios.Assess(x.Def, x.Value, min, max, days),
+                        previous_status = FinancialRatios.Assess(x.Def, prev[i].Value, min, max, (pt - pf).Days + 1),
+                        trend, better = trend is "up" or "down" && x.Def.HigherIsBetter is bool h ? (trend == "up") == h : (bool?)null,
+                    };
                 }),
                 basis = new
                 {
-                    assets = b01.Current.GetValueOrDefault("270"), liabilities = b01.Current.GetValueOrDefault("300"), equity = b01.Current.GetValueOrDefault("400"),
-                    revenue = b02.Current.GetValueOrDefault("10"), profit_after_tax = b02.Current.GetValueOrDefault("60"),
+                    assets = c.End.GetValueOrDefault("270"), liabilities = c.End.GetValueOrDefault("300"), equity = c.End.GetValueOrDefault("400"),
+                    revenue = c.Pl.GetValueOrDefault("10"), profit_after_tax = c.Pl.GetValueOrDefault("60"),
                 },
             });
         });
+
+        // Tiêu chuẩn chỉ số của đơn vị: danh sách (mặc định + đã sửa) / lưu (thay cả bộ; dòng trùng mặc định không lưu).
+        r.MapGet("/financial-ratios/standards", async (HttpContext ctx, Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var custom = (await conn.QueryAsync<(string Code, decimal? Min, decimal? Max)>(
+                "select code, min_value, max_value from ratio_standards where company_id = @companyId", new { companyId = ctx.CompanyId() })).ToDictionary(x => x.Code);
+            return Results.Ok(FinancialRatios.All.Select(d => new
+            {
+                group = d.Group, code = d.Code, name = d.Name, unit = d.Unit, default_min = d.Min, default_max = d.Max,
+                min = custom.TryGetValue(d.Code, out var u) ? u.Min : d.Min, max = custom.TryGetValue(d.Code, out var u2) ? u2.Max : d.Max,
+                custom = custom.ContainsKey(d.Code),
+            }));
+        });
+        r.MapPut("/financial-ratios/standards", async (HttpContext ctx, Db db, RatioStandardsInput i) =>
+        {
+            var defs = FinancialRatios.All.ToDictionary(d => d.Code);
+            var items = i.Items ?? [];
+            foreach (var x in items)
+            {
+                if (!defs.ContainsKey(x.Code)) throw new ErpException($"Không có chỉ số \"{x.Code}\".");
+                if (x.Min is decimal lo && x.Max is decimal hi && lo > hi) throw new ErpException($"{defs[x.Code].Name}: cận dưới lớn hơn cận trên.");
+            }
+            if (items.Select(x => x.Code).Distinct().Count() != items.Count) throw new ErpException("Có chỉ số khai trùng.");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await conn.ExecuteAsync("delete from ratio_standards where company_id = @companyId", new { companyId }, tx);
+            var saved = 0;
+            foreach (var x in items.Where(x => x.Min != defs[x.Code].Min || x.Max != defs[x.Code].Max))
+            {
+                await conn.ExecuteAsync("""
+                    insert into ratio_standards(company_id, code, min_value, max_value, updated_by) values (@companyId, @Code, @Min, @Max, @userId)
+                    """, new { companyId, x.Code, x.Min, x.Max, userId = ctx.UserId() }, tx);
+                saved++;
+            }
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "ratio_standards", null, $"{saved} chỉ số khác mặc định");
+            await tx.CommitAsync();
+            return Results.Ok(new { saved });
+        }).RequirePerm(Perm.SysAdmin);
 
         // ---------------- Ghi sổ hàng loạt, bút toán huỷ ----------------
         var v = api.MapGroup("/vouchers").RequireAuthorization().CompanyScope();

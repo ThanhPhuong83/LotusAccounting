@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Phân tích tài chính: chỉ số đủ theo mẫu, tiêu chuẩn, kỳ liền trước, phân hệ riêng (135)
+- `FinancialRatios`: 22 chỉ số theo 4 nhóm — thêm nợ dài hạn / tổng TS ([330] / [270]), thanh toán lãi vay (([50] + [23]) / [23]), vòng quay phải trả
+  ([11] / [311] bình quân) + kỳ trả nợ, vòng quay vốn lưu động ([10] / [100] bình quân) + kỳ luân chuyển; nợ / vốn chủ tính theo %. Mỗi chỉ số có tiêu chuẩn
+  mặc định (mức thông dụng) và chiều tốt; `Assess` (vòng quay quy năm trước khi so), `Trend`, `PreviousPeriod` (kỳ trọn tháng lùi đúng số tháng), `StandardLabel`.
+- `/reports/financial-ratios`: tham số `compare` = `period` (kỳ liền trước) / `year` (mặc định, cùng kỳ năm trước); bình quân dùng B01 cuối ngày trước ngày bắt
+  đầu kỳ (trước đây dùng số đầu năm); mỗi dòng trả tiêu chuẩn, trạng thái kỳ này / kỳ trước, mũi tên, tốt / xấu. 135: `ratio_standards` — GET / PUT
+  `/reports/financial-ratios/standards` (chỉ lưu dòng khác mặc định).
+- Web: phân hệ **Phân tích tài chính** (Các chỉ số phân tích, Doanh thu = biểu đồ bán hàng, Báo cáo phân tích = nhận xét tình hình tài chính, báo cáo quản trị tự
+  thiết kế). `analysis/RatioScreen.tsx` (chuyển khỏi GeneralScreens): kỳ trước / kỳ này / +/− / tiêu chuẩn, tô đỏ ngoài tiêu chuẩn, hộp sửa tiêu chuẩn.
+- Lưu ý: mẫu B01 hiện xếp toàn bộ TK 341 vào vay ngắn hạn [320] — nợ dài hạn [330] chỉ có 347 / 356; tách vay dài hạn theo kỳ hạn là việc riêng của B01.
+- Kiểm thử: `dotnet test` 744/744; `npx tsc --noEmit`; t179 (mới; bước `ui`) — đạt; `ui/erp-179-shot.js` — đạt, đã xem ảnh; t026 sửa kỳ vọng 22 chỉ số — đạt.
+
 ## 2026-12-11 — Claude — Giá thành: định mức / kế hoạch theo sản phẩm (134)
 - 134: `standard_costs` (sản phẩm, áp dụng từ ngày, NVL / nhân công / máy thi công / sản xuất chung cho 1 SP, 2 số lẻ; duy nhất theo sản phẩm + ngày).
   `Domain/StandardCosts.cs`: `Effective` (bản có ngày áp dụng lớn nhất ≤ ngày), `Variance` (thực tế − SL × định mức, %).

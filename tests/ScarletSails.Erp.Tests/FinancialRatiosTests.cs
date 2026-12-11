@@ -33,4 +33,43 @@ public class FinancialRatiosTests
         Assert.All(r, x => Assert.Null(x.Value));
         Assert.Equal(FinancialRatios.All.Length, r.Count);
     }
+
+    [Fact]
+    public void New_ratios_payables_working_capital_interest_long_debt()
+    {
+        var end = D(("100", 600), ("270", 1000), ("311", 120), ("330", 200), ("300", 400), ("400", 600));
+        var start = D(("100", 400), ("311", 80));
+        var pl = D(("10", 1500), ("11", 800), ("23", 50), ("50", 150));
+        var r = FinancialRatios.Compute(end, start, pl, 360).ToDictionary(x => x.Def.Code, x => x.Value);
+        Assert.Equal(20m, r["long_debt_assets"]);
+        Assert.Equal(66.67m, r["debt_equity"]);        // % theo mẫu
+        Assert.Equal(4m, r["interest_coverage"]);      // (150 + 50) / 50
+        Assert.Equal(8m, r["payable_turnover"]);       // 800 / 100
+        Assert.Equal(45m, r["payable_days"]);
+        Assert.Equal(3m, r["working_capital_turnover"]); // 1500 / 500
+        Assert.Equal(120m, r["working_capital_days"]);
+        Assert.Equal(22, FinancialRatios.All.Length);
+    }
+
+    [Fact]
+    public void Assess_trend_standard_and_previous_period()
+    {
+        var turn = FinancialRatios.All.First(d => d.Code == "receivable_turnover");   // ≥ 8 / năm
+        Assert.Equal("ok", FinancialRatios.Assess(turn, 0.8m, 8, null, 30));          // 0,8 × 365/30 = 9,7
+        Assert.Equal("low", FinancialRatios.Assess(turn, 0.5m, 8, null, 30));
+        var debt = FinancialRatios.All.First(d => d.Code == "debt_assets");
+        Assert.Equal("low", FinancialRatios.Assess(debt, 14, 20, 60, 30));
+        Assert.Equal("high", FinancialRatios.Assess(debt, 61, 20, 60, 30));
+        Assert.Null(FinancialRatios.Assess(debt, null, 20, 60, 30));
+        Assert.Null(FinancialRatios.Assess(debt, 10, null, null, 30));
+        Assert.Equal("up", FinancialRatios.Trend(2, 1));
+        Assert.Equal("same", FinancialRatios.Trend(1, 1));
+        Assert.Null(FinancialRatios.Trend(null, 1));
+        Assert.Equal("20 ≤ H ≤ 60", FinancialRatios.StandardLabel(20, 60));
+        Assert.Equal("H ≥ 0,5", FinancialRatios.StandardLabel(0.5m, null));
+        Assert.Equal("H ≤ 45", FinancialRatios.StandardLabel(null, 45));
+        Assert.Equal((new DateTime(2026, 11, 1), new DateTime(2026, 11, 30)), FinancialRatios.PreviousPeriod(new DateTime(2026, 12, 1), new DateTime(2026, 12, 31)));
+        Assert.Equal((new DateTime(2026, 7, 1), new DateTime(2026, 9, 30)), FinancialRatios.PreviousPeriod(new DateTime(2026, 10, 1), new DateTime(2026, 12, 31)));
+        Assert.Equal((new DateTime(2026, 12, 1), new DateTime(2026, 12, 10)), FinancialRatios.PreviousPeriod(new DateTime(2026, 12, 11), new DateTime(2026, 12, 20)));
+    }
 }
