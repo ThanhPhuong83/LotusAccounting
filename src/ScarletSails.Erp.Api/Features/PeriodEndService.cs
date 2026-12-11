@@ -241,13 +241,20 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 null, null, null, null, null, 0, true, plan.NkLines));
 
         var z = plan.Pools.Sum(p => p.Total - p.TransferOut);
-        await SaveRun(conn, tx, companyId, userId, "costing", y, m, gtId, nkId, z, plan.Detail);
+        var runId = await SaveRun(conn, tx, companyId, userId, "costing", y, m, gtId, nkId, z, plan.Detail);
+        foreach (var (jobId, sp) in plan.Elements)
+            for (var e = 0; e < CostElements.Keys.Length; e++)
+                await conn.ExecuteAsync("""
+                    insert into costing_elements(period_job_id, company_id, year, month, job_id, element, wip_open, cost, transfer_in, wip_close, product_cost)
+                    values (@runId, @companyId, @y, @m, @jobId, @el, @open, @cost, @tin, @close, @product)
+                    """, new { runId, companyId, y, m, jobId, el = CostElements.Keys[e], open = sp.Open[e], cost = sp.Cost[e],
+                        tin = e == 0 ? sp.TransferIn : 0, close = sp.Close[e], product = sp.Product[e] }, tx);
         await Audit.WriteAsync(conn, tx, companyId, userId, "run", "period-end", gtId, $"costing {m:00}/{y} {z:0}");
         await tx.CommitAsync();
         return new { total = z, gt_voucher_id = gtId, nk_voucher_id = nkId };
     }
 
-    private sealed record CostingPlan(List<CostPoolResult> Pools, List<TradeLineInput> NkLines, object Detail);
+    private sealed record CostingPlan(List<CostPoolResult> Pools, List<TradeLineInput> NkLines, object Detail, List<(int? JobId, ElementSplit Split)> Elements);
 
     /// <summary>
     /// Tính giá thành: tập hợp chi phí (giản đơn hoặc theo vụ việc), đánh giá dở dang, phân bổ cho thành phẩm theo hệ số
@@ -284,6 +291,16 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             steps && !IsLast(i) ? g.OutputQuantity ?? 0 : (g.Products ?? []).Where(p => p.Quantity > 0).Sum(Units),
             byJob ? jobs[g.JobId].Code : null)).ToList();
         var pools = PeriodEndRules.CostPools(entries.Costs, entries.Wip, specs, byJob, basis, steps);
+        // Khoản mục (110): dở dang đầu kỳ theo tỷ lệ dở dang cuối kỳ của lần tính giá thành gần nhất trước tháng này.
+        var prevClose = (await conn.QueryAsync<(int? JobId, string Element, decimal WipClose)>("""
+            select job_id, element, wip_close from costing_elements
+            where period_job_id = (select id from period_jobs where company_id = @companyId and job = 'costing' and (year < @y or (year = @y and month < @m))
+                                   order by year desc, month desc limit 1)
+            """, new { companyId, y, m }, tx)).ToList();
+        decimal[] PrevOf(int? jobId) => CostElements.Keys.Select(k => prevClose
+            .Where(p => p.Element == k && (!byJob || p.JobId == jobId)).Sum(p => p.WipClose)).ToArray();
+        var splits = pools.Select(r => (r.JobId, Split: CostElements.Split(CostElements.Opening(PrevOf(r.JobId), r.WipOpen),
+            r.ElementCost ?? new decimal[CostElements.Keys.Length], r.TransferIn, r.WipClosing, wipMethod))).ToList();
 
         var nk = new List<TradeLineInput>();
         var detailPools = new List<object>();
@@ -318,6 +335,11 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 wip_before = r.WipOpen, direct_cost = r.Direct, shared_cost = r.Shared, material = r.Material,
                 wip_quantity = g.WipQuantity, wip_closing = r.WipClosing, total = r.Total, products = rows,
                 transfer_in = r.TransferIn, transfer_out = r.TransferOut, output_quantity = g.OutputQuantity,
+                elements = CostElements.Keys.Select((k, e) => new
+                {
+                    element = k, wip_open = splits[i].Split.Open[e], cost = splits[i].Split.Cost[e], wip_close = splits[i].Split.Close[e],
+                    product_cost = splits[i].Split.Product[e],
+                }).ToArray(),
             });
         }
         var totalCost = pools.Sum(p => p.Direct + p.Shared);
@@ -330,7 +352,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             pools = detailPools,
             unassigned_wip = byJob ? entries.Wip.Where(w => w.JobId is null || !groups.Any(g => g.JobId == w.JobId)).Sum(w => w.Amount) : 0,
         };
-        return new CostingPlan(pools, nk, detail);
+        return new CostingPlan(pools, nk, detail, splits);
     }
 
     private sealed record CostEntries2(List<CostEntry> Costs, List<CostEntry> Wip);
@@ -681,11 +703,12 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
-    private static Task SaveRun(IDbConnection conn, IDbTransaction tx, int companyId, int userId, string job, int y, int m,
+    private static Task<int> SaveRun(IDbConnection conn, IDbTransaction tx, int companyId, int userId, string job, int y, int m,
         long? voucherId, long? voucher2Id, decimal amount, object detail)
-        => conn.ExecuteAsync("""
+        => conn.ExecuteScalarAsync<int>("""
             insert into period_jobs(company_id, job, year, month, voucher_id, voucher2_id, amount, detail, run_by)
             values (@companyId, @job, @y, @m, @voucherId, @voucher2Id, @amount, @detail::jsonb, @userId)
+            returning id
             """, new { companyId, job, y, m, voucherId, voucher2Id, amount, detail = JsonSerializer.Serialize(detail, Json), userId }, tx);
 
     private sealed record CostingRun(string? Detail, long? GtId, string? GtNo, string? NkNo, long? NkId);

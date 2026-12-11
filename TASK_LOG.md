@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Giá thành theo khoản mục (110): thẻ tính giá thành S37-DN, sổ chi phí SXKD S36-DN
+- 110: `costing_elements` (theo lần tính giá thành × nhóm giá thành × khoản mục 621 / 622 / 623 / 627: dở dang đầu kỳ, phát sinh, bán thành phẩm bước
+  trước, dở dang cuối kỳ, giá thành); xoá theo `period_jobs` (huỷ / tính lại tháng).
+- `Domain/CostElements.cs`: đầu kỳ = tỷ lệ dở dang cuối kỳ lần tính trước áp vào số dư 154 (chưa có → NVL trực tiếp); dở dang cuối kỳ theo NVL — chia theo
+  (đầu kỳ từng khoản mục + NVL trong kỳ), nhập tay — theo (đầu kỳ + phát sinh); giá thành = đầu kỳ + phát sinh − cuối kỳ. `CostPools` ghi chi phí trực
+  tiếp + phân bổ theo khoản mục; xem trước / chạy tính giá thành trả `pools[].elements`; chạy lưu `costing_elements`. Phân bước: bán thành phẩm bước trước
+  vào khoản mục 621 (kết chuyển tuần tự tổng hợp).
+- `GET /reports/cost-card?year&month` (S37-DN): theo đối tượng — 4 chỉ tiêu × khoản mục, sản phẩm (tổng, đơn vị theo khoản mục, chia theo tỷ lệ giá thành
+  sản phẩm, cộng khớp). `GET /reports/production-cost-ledger?account&from&to&jobId` (S36-DN): số dư đầu kỳ, phát sinh Nợ chia cột (154: theo khoản mục
+  đối ứng; TK khác: theo TK chi tiết), cộng phát sinh, ghi Có, số dư cuối kỳ.
+- Web: Giá thành › Báo cáo › Thẻ tính giá thành sản phẩm, dịch vụ (S37-DN) (ẩn cột 623 khi không có, xuất Excel, báo tháng chưa tính / tính trước khi có
+  khoản mục) và Sổ chi phí sản xuất, kinh doanh (S36-DN) (chọn TK, vụ việc).
+- Giới hạn: tháng đã tính trước 110 phải tính lại mới có khoản mục; số dư 154 đầu kỳ khi bắt đầu dùng phần mềm coi là NVL trực tiếp.
+- Kiểm thử: `dotnet test` 637/637 (`CostElementsTests` mới); `npx tsc -b`; live `tests/live/t149.py` mới — đạt (số tính tay 2 tháng + vụ việc);
+  `ui/erp-149-shot.js` — đạt; hồi quy t011 costing / steps, t032, t036, t142, t148, t007.
+
 ## 2026-12-11 — Claude — Sổ theo dõi TSCĐ và CCDC tại nơi sử dụng (S22-DN)
 - `Domain/AssetUsage.cs`: bộ phận của tài sản tại một ngày theo lịch sử điều chuyển (trước lần đầu = bộ phận cũ của lần đó); các lần ghi tăng (đưa vào
   sử dụng, nhận điều chuyển) / ghi giảm (điều chuyển đi, ghi giảm) trong năm. Điều chuyển cùng bộ phận bỏ qua.

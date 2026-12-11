@@ -110,7 +110,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Nhập thành phẩm', nodes: ['costing/receipts'] },
       { title: 'Tính giá thành', hint: 'Kết chuyển chi phí, đánh giá dở dang', nodes: ['costing/period-end', 'costing/run'] },
     ],
-    reports: ['costing/material-usage', 'costing/history'],
+    reports: ['costing/cost-card', 'costing/cost-ledger', 'costing/material-usage', 'costing/history'],
   },
   assets: {
     intro: 'Ghi tăng tài sản, công cụ dụng cụ; hằng tháng tính khấu hao, phân bổ; định kỳ kiểm kê; ghi giảm khi thanh lý.',

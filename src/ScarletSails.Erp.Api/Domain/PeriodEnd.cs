@@ -38,8 +38,9 @@ public sealed record CostPoolSpec(int? JobId, string WipMethod, decimal WipClosi
 /// <param name="Material">Chi phí NVL trực tiếp gồm dở dang đầu kỳ (căn cứ đánh giá dở dang theo NVL).</param>
 /// <param name="TransferIn">Giá thành bán thành phẩm nhận từ bước trước (giá thành phân bước).</param>
 /// <param name="TransferOut">Giá thành bán thành phẩm chuyển sang bước sau (bước này không nhập kho thành phẩm).</param>
+/// <param name="ElementCost">Chi phí trong kỳ (trực tiếp + phân bổ) theo khoản mục 621 / 622 / 623 / 627 (<see cref="CostElements"/>).</param>
 public sealed record CostPoolResult(int? JobId, decimal WipOpen, decimal Direct, decimal Shared, decimal Material, decimal WipClosing,
-    decimal Total, List<GenLine> Lines, decimal TransferIn = 0, decimal TransferOut = 0);
+    decimal Total, List<GenLine> Lines, decimal TransferIn = 0, decimal TransferOut = 0, decimal[]? ElementCost = null);
 
 public sealed record AssetAssignment(string? Department, string ExpenseAccount, int? JobId);
 
@@ -323,6 +324,8 @@ public static class PeriodEndRules
         var shared = new decimal[pools.Count];
         var material = new decimal[pools.Count];
         var wipOpen = new decimal[pools.Count];
+        var elems = pools.Select(_ => new decimal[CostElements.Keys.Length]).ToArray();
+        void Elem(int i, string acc, decimal amt) { var k = CostElements.IndexOf(acc); if (k >= 0) elems[i][k] += amt; }
 
         GenLine Move(string acc, decimal amt, int? debitJob, int? creditJob, bool split) => amt > 0
             ? new GenLine("154", acc, amt, "Kết chuyển chi phí sản xuất", debitJob, null, null, creditJob, split)
@@ -337,6 +340,7 @@ public static class PeriodEndRules
                 if (amt == 0) continue;
                 lines[0].Add(Move(g.Key, amt, null, null, false));
                 direct[0] += amt;
+                Elem(0, g.Key, amt);
                 if (g.Key.StartsWith("621", StringComparison.Ordinal)) material[0] += amt;
             }
             wipOpen[0] = wip154.Sum(w => w.Amount);
@@ -351,6 +355,7 @@ public static class PeriodEndRules
                 {
                     lines[i].Add(Move(c.Account, c.Amount, jobs[i], null, false));
                     direct[i] += c.Amount;
+                    Elem(i, c.Account, c.Amount);
                     if (c.Account.StartsWith("621", StringComparison.Ordinal)) material[i] += c.Amount;
                 }
                 wipOpen[i] = wip154.Where(w => w.JobId == jobs[i]).Sum(w => w.Amount);
@@ -372,6 +377,7 @@ public static class PeriodEndRules
                     if (part == 0) continue;
                     lines[i].Add(Move(c.Account, part, jobs[i], c.JobId, true));
                     shared[i] += part;
+                    Elem(i, c.Account, part);
                     if (c.Account.StartsWith("621", StringComparison.Ordinal)) material[i] += part;
                 }
             }
@@ -409,7 +415,7 @@ public static class PeriodEndRules
                         pools[i + 1].JobId, null, null, p.JobId, true));
             }
             result.Add(new CostPoolResult(p.JobId, wipOpen[i], direct[i], shared[i], wipOpen[i] + material[i] + transferIn, wipClose, total, lines[i],
-                transferIn, transferOut));
+                transferIn, transferOut, elems[i]));
         }
         return result;
     }

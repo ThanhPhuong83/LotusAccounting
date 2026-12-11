@@ -37,6 +37,7 @@ import { PurchaseXmlScreen } from './purchase/PurchaseXmlScreen';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
+import { CostCardScreen, ProductionCostLedgerScreen } from './costing/CostBookScreens';
 import { ContractScreen } from './trade/ContractScreen';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
@@ -281,6 +282,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'costing/material-plan', title: 'Tính NVL cần xuất theo định mức', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ke hoach san xuat dinh muc bom xuat nvl 621', render: () => <MaterialPlanScreen /> },
   { key: 'costing/material-usage', title: 'So sánh NVL thực tế với định mức', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 'vuot dinh muc hao hut nguyen vat lieu 621', render: () => <MaterialUsageScreen /> },
   { key: 'costing/history', title: 'Giá thành sản phẩm qua các kỳ', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 'gia thanh don vi theo thang 621 622 627 do dang', render: () => <CostHistoryScreen /> },
+  { key: 'costing/cost-card', title: 'Thẻ tính giá thành sản phẩm, dịch vụ (S37-DN)', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 's37 the tinh gia thanh khoan muc 621 622 627 do dang', render: () => <CostCardScreen /> },
+  { key: 'costing/cost-ledger', title: 'Sổ chi phí sản xuất, kinh doanh (S36-DN)', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 's36 so chi phi san xuat kinh doanh 154 621 622 627 641 642', render: () => <ProductionCostLedgerScreen /> },
   { key: 'costing/boms', title: 'Định mức nguyên vật liệu', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'bom dinh muc vat tu thanh pham hao hut', render: () => <BomScreen /> },
   { key: 'costing/period-end', title: 'Thực hiện cuối kỳ', module: 'costing', group: 'Cuối kỳ', perm: 'voucher.view', render: () => <PeriodEndScreen /> },
 

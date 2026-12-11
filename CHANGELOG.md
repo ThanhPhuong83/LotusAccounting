@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-11 — Thẻ tính giá thành, sổ chi phí sản xuất kinh doanh
+- **Thẻ tính giá thành sản phẩm, dịch vụ (S37-DN)**: dở dang đầu kỳ, chi phí phát sinh, giá thành, dở dang cuối kỳ theo khoản mục (NVL trực tiếp, nhân công
+  trực tiếp, máy thi công, sản xuất chung); giá thành tổng và đơn vị từng sản phẩm theo khoản mục; xuất Excel.
+- **Sổ chi phí sản xuất, kinh doanh (S36-DN)** cho TK 154, 621, 622, 627, 641, 642…: chia cột theo khoản mục / TK chi tiết, lọc theo vụ việc.
+- Tính giá thành từ nay lưu dở dang theo khoản mục; tháng đã tính trước đây cần tính lại để có thẻ theo khoản mục.
+
 ## 2026-12-11 — Sổ theo dõi tài sản tại nơi sử dụng (S22-DN)
 - Sổ mới trong phân hệ Tài sản: **Sổ theo dõi TSCĐ và công cụ dụng cụ tại nơi sử dụng (S22-DN)** theo từng bộ phận — đầu năm, ghi tăng (đưa vào sử dụng,
   nhận điều chuyển), ghi giảm (điều chuyển đi, thanh lý), cuối năm; lọc riêng TSCĐ hoặc công cụ dụng cụ, xuất Excel.
