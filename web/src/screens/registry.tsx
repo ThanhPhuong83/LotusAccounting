@@ -76,7 +76,8 @@ import { CashForecastScreen } from './reports/CashForecastScreen';
 import { ConfirmationScreen, OffsetScreen, ProvisionScreen, ReminderLogScreen } from './ar/ReceivableScreens';
 import { PaymentProposalScreen } from './ap/PayableScreens';
 import { AccountSummaryScreen, ContraSummaryScreen, CtgsScreen, PlByJobScreen, PostBatchScreen, RatioScreen, RenumberScreen, ReversalScreen } from './gl/GeneralScreens';
-import { AccountDailyScreen, CashBalanceScreen, CashFromInvoicesScreen, CashJournalScreen, CashPrintBatchScreen, CashRequestScreen, LoanReportScreen } from './cash/CashScreens';
+import { AccountDailyScreen, CashBalanceScreen, CashDailyScreen, CashFromInvoicesScreen, CashJournalScreen, CashPrintBatchScreen, CashRequestScreen, LoanReportScreen } from './cash/CashScreens';
+import { FxOutRateScreen } from './cash/FxOutRateScreen';
 import { AdvanceScreen } from './cash/AdvanceScreen';
 import { FLOWS, ProcessFlowScreen } from './ProcessFlow';
 import { ApprovalDelegationScreen, ApprovalRuleScreen, ApprovalScreen } from './system/ApprovalScreens';
@@ -187,6 +188,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'cash/bank-reconcile', title: 'Đối chiếu ngân hàng (sao kê)', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'sao ke ngan hang doi chieu khop chung tu 112 phi lai', render: () => <BankReconScreen /> },
   { key: 'cash/voucher-import', title: 'Nhập chứng từ thu, chi, phiếu kế toán từ Excel', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'nhap excel hang loat phieu thu phieu chi bao co bao no phieu ke toan but toan', render: () => <VoucherImportScreen /> },
   { key: 'cash/cash-count', title: 'Kiểm kê quỹ tiền mặt', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem ke quy 08a 08b menh gia thua thieu 1381 3381 dem tien ngoai te usd 1112 vang tien te 1113', render: () => <CashCountScreen /> },
+  { key: 'cash/fx-out-rate', title: 'Tính tỷ giá xuất quỹ', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ty gia xuat quy ty gia ghi so binh quan ngoai te chenh lech', render: () => <FxOutRateScreen /> },
   { key: 'cash/bank-confirm', title: 'Xác nhận số dư tiền gửi ngân hàng', module: 'cash', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'xac nhan so du ngan hang doi chieu thu xac nhan kiem toan vang gui ngan hang 1123 1122 1388 3388', render: () => <BankConfirmScreen /> },
   { key: 'cash/cash-book', title: 'Sổ quỹ tiền mặt', module: 'cash', group: 'Sổ sách', perm: 'report.view', render: () => <LedgerScreen screenKey="cash/cash-book" defaultAccount="111" lockAccountPrefix="111" cashBook /> },
   { key: 'cash/bank-book', title: 'Sổ tiền gửi ngân hàng', module: 'cash', group: 'Sổ sách', perm: 'report.view', render: () => <LedgerScreen screenKey="cash/bank-book" defaultAccount="112" lockAccountPrefix="112" cashBook /> },
@@ -194,6 +196,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'cash/journal-payments', title: 'Sổ nhật ký chi tiền', module: 'cash', group: 'Sổ sách', perm: 'report.view', keywords: 's03a2 nhat ky chi', render: () => <CashJournalScreen kind="payment" /> },
   { key: 'cash/account-daily', title: 'Bảng cân đối phát sinh theo ngày của một tài khoản', module: 'cash', group: 'Sổ sách', perm: 'report.view', keywords: 'phat sinh theo ngay so du hang ngay', render: () => <AccountDailyScreen /> },
   { key: 'cash/balances', title: 'Số dư tại quỹ và ngân hàng', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: 'so du tien mat ngan hang ton quy', render: () => <CashBalanceScreen /> },
+  { key: 'cash/daily-balances', title: 'Bảng kê số dư tiền theo ngày', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: 'so du tien hang ngay quy ngan hang theo ngay', render: () => <CashDailyScreen /> },
   { key: 'cash/loans', title: 'Báo cáo tiền vay', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: '341 vay no khe uoc lai vay dao han', render: () => <LoanReportScreen /> },
   { key: 'cash/forecast', title: 'Dự báo dòng tiền', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: 'dong tien thieu tien thu chi du kien cash flow', render: () => <CashForecastScreen /> },
   { key: 'cash/loan-schedule', title: 'Lịch trả nợ vay', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: '341 khe uoc lich tra no goc lai vay 335 635', render: () => <LoanScheduleScreen /> },
@@ -392,7 +395,7 @@ export const SUBGROUP: Record<string, string> = {
   'gl/pl-by-job': 'Phân tích', 'gl/ratios': 'Phân tích',
   'cash/requests': 'Thu, chi', 'cash/advances': 'Thu, chi', 'cash/receipt-from-invoices': 'Thu, chi', 'cash/payment-from-invoices': 'Thu, chi',
   'cash/print-batch': 'Thu, chi', 'cash/voucher-import': 'Thu, chi',
-  'cash/bank-reconcile': 'Quỹ, ngân hàng', 'cash/payment-orders': 'Quỹ, ngân hàng', 'cash/cash-count': 'Quỹ, ngân hàng', 'cash/bank-confirm': 'Quỹ, ngân hàng',
+  'cash/bank-reconcile': 'Quỹ, ngân hàng', 'cash/payment-orders': 'Quỹ, ngân hàng', 'cash/cash-count': 'Quỹ, ngân hàng', 'cash/bank-confirm': 'Quỹ, ngân hàng', 'cash/fx-out-rate': 'Quỹ, ngân hàng',
   'cash/balances': 'Tiền', 'cash/forecast': 'Tiền', 'cash/loans': 'Tiền vay', 'cash/loan-schedule': 'Tiền vay',
   'ar/balances': 'Công nợ', 'ar/ledger': 'Công nợ', 'ar/fx-ledger': 'Công nợ', 'ar/aging': 'Công nợ', 'ar/aging-other': 'Công nợ', 'ar/invoice-payments': 'Công nợ',
   'ar/credit': 'Kiểm soát, nhắc nợ', 'ar/confirmations': 'Kiểm soát, nhắc nợ', 'ar/reminders': 'Kiểm soát, nhắc nợ',

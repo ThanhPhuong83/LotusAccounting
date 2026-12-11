@@ -564,3 +564,50 @@ export function LoanReportScreen() {
     </ReportFrame>
   );
 }
+
+
+// ================================================================ Bảng kê số dư tiền theo ngày
+
+type DailyCol = { key: string; account: string; label: string };
+type DailyRow = { date: string; receipts: number; payments: number; moved: boolean; balances: Record<string, number>; total: number };
+type DailyData = { columns: DailyCol[]; opening: Record<string, number>; opening_total: number; rows: DailyRow[] };
+type DailyGridRow = { key: string; date: string | null; receipts: number | null; payments: number | null; total: number; [col: string]: unknown };
+
+/** Số dư cuối từng ngày của mọi quỹ / tài khoản ngân hàng (VND) trong khoảng ngày; dòng đầu là số dư đầu kỳ. Bấm đúp một ngày: sổ quỹ / tiền gửi ngày đó. */
+export function CashDailyScreen() {
+  const [params, setParams] = useState<Range & { movedOnly: boolean }>({ ...presetRange('month'), movedOnly: true });
+  const { data, loading, ranAt, run } = useReport(() => get<DailyData>('/reports/cash-daily', { from: params.from, to: params.to }));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const rows = useMemo<DailyGridRow[]>(() => {
+    if (!data) return [];
+    const head: DailyGridRow = { key: 'open', date: null, receipts: null, payments: null, total: Number(data.opening_total),
+      ...Object.fromEntries(data.columns.map((c) => [`c_${c.key}`, Number(data.opening[c.key] ?? 0)])) };
+    return [head, ...data.rows.filter((r) => !params.movedOnly || r.moved).map((r) => ({
+      key: r.date, date: r.date, receipts: Number(r.receipts), payments: Number(r.payments), total: Number(r.total),
+      ...Object.fromEntries(data.columns.map((c) => [`c_${c.key}`, Number(r.balances[c.key] ?? 0)])),
+    }))];
+  }, [data, params.movedOnly]);
+  const columns = useMemo<Column<DailyGridRow>[]>(() => [
+    { key: 'date', title: 'Ngày', width: 100, value: (r) => (r.date ? fmtDate(r.date) : 'Đầu kỳ') },
+    { key: 'receipts', title: 'Thu trong ngày', type: 'money', width: 130 },
+    { key: 'payments', title: 'Chi trong ngày', type: 'money', width: 130 },
+    ...(data?.columns ?? []).map((c) => ({ key: `c_${c.key}`, title: `${c.account} · ${c.label}`, type: 'money' as const, width: 170 })),
+    { key: 'total', title: 'Tổng số dư tiền', type: 'money', width: 150 },
+  ], [data]);
+  return (
+    <ReportFrame screenKey="cash/daily-balances" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
+      extra={<label className="tb-field"><input type="checkbox" checked={params.movedOnly} onChange={(e) => setParams({ ...params, movedOnly: e.target.checked })} /> Chỉ ngày có phát sinh</label>}>
+      <div className="report-head">
+        <h2>BẢNG KÊ SỐ DƯ TIỀN THEO NGÀY</h2>
+        <div className="muted">Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · số dư cuối ngày (VNĐ) của quỹ tiền mặt, từng tài khoản ngân hàng, tiền đang chuyển · bấm đúp xem sổ ngày đó</div>
+      </div>
+      <DataGrid rows={rows} columns={columns} rowKey={(r) => r.key} loading={loading}
+        onOpen={(r) => r.date && drillTo('cash/cash-book', { account: '111', from: r.date, to: r.date })}
+        rowClass={(r) => (Number(r.total) < 0 ? 'row-overdue' : undefined)}
+        storageKey="cash-daily" exportName={`So du tien theo ngay ${params.from}_${params.to}`} emptyText="Không có số dư tiền" />
+    </ReportFrame>
+  );
+}

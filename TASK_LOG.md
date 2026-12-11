@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Tiền: bảng kê số dư tiền theo ngày, tính tỷ giá xuất quỹ trên menu
+- Đối chiếu menu Tiền mặt của phần mềm tham khảo: đã có đề nghị chi, thu / chi, thanh toán tạm ứng (04-TT), kiểm kê quỹ, dự báo dòng tiền, sổ quỹ, nhật ký thu / chi.
+- `GET /reports/cash-daily?from&to` (tối đa 1 năm): số dư cuối từng ngày (VND) của 111x / 112x theo TK ngân hàng của chứng từ (như Số dư tại quỹ và ngân hàng) /
+  113x, tổng, thu / chi trong ngày, số dư đầu kỳ. Web **Tiền › Báo cáo › Bảng kê số dư tiền theo ngày** (cột động, "chỉ ngày có phát sinh").
+- Web **Tiền › Nghiệp vụ › Tính tỷ giá xuất quỹ** (`FxOutRateScreen`): cách ghi tỷ giá của đơn vị; tỷ giá ghi sổ → cần tính lại từ ngày nào theo loại tiền, lần tính gần
+  nhất, mở hộp tính lại (`FxBookRecalcDialog`); tỷ giá giao dịch → hướng dẫn đánh giá cuối kỳ / đổi tuỳ chọn.
+- Kiểm thử: `npx tsc -b`; t166 (mới) — đạt; `ui/erp-166-shot.js` — đạt, đã xem ảnh; hồi quy t048, t090, t112.
+
 ## 2026-12-11 — Claude — Kho: biểu đồ kho, lệnh sản xuất trên menu Kho
 - Đối chiếu menu Kho của phần mềm tham khảo: đã có nhập / xuất / chuyển kho, lắp ráp, kiểm kê, tính giá xuất, hàng hoá. "Sắp xếp thứ tự chứng từ nhập xuất" không cần:
   kiểm tồn âm theo số dư cuối ngày, giá nhập trước xuất trước lấy cả hàng nhập cùng ngày (`FifoBaseLayers` posting_date ≤ ngày) — thứ tự nhập liệu trong ngày không

@@ -40,8 +40,8 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     stages: [
       { title: 'Đề nghị, phê duyệt', hint: 'Đề nghị thu chi, tạm ứng — gửi duyệt nhiều cấp', nodes: ['cash/requests', 'cash/advances', 'overview/approvals'] },
       { title: 'Thu, chi tiền', hint: 'Tiền mặt và ngân hàng', nodes: ['cash/receipts', 'cash/payments', 'cash/bank-credit', 'cash/bank-debit', 'cash/payment-orders'] },
-      { title: 'Đối chiếu, kiểm kê', hint: 'Sao kê ngân hàng, kiểm kê quỹ', nodes: ['cash/bank-reconcile', 'cash/cash-count', 'cash/bank-confirm'] },
-      { title: 'Sổ, số dư', nodes: ['cash/cash-book', 'cash/bank-book', 'cash/balances', 'cash/forecast'] },
+      { title: 'Đối chiếu, kiểm kê', hint: 'Sao kê ngân hàng, kiểm kê quỹ, tỷ giá xuất quỹ ngoại tệ', nodes: ['cash/bank-reconcile', 'cash/cash-count', 'cash/bank-confirm', 'cash/fx-out-rate'] },
+      { title: 'Sổ, số dư', nodes: ['cash/cash-book', 'cash/bank-book', 'cash/balances', 'cash/daily-balances', 'cash/forecast'] },
     ],
     reports: ['cash/journal-receipts', 'cash/journal-payments', 'cash/account-daily', 'cash/loans', 'cash/loan-schedule'],
     catalogs: ['cash/bank-accounts', 'cash/currencies', 'cash/loan-contracts', 'cash/recurring'],

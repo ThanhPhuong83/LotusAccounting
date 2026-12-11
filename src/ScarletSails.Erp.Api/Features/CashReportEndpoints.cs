@@ -29,6 +29,47 @@ public static class CashReportEndpoints
         var r = api.MapGroup("/reports").RequireAuthorization().CompanyScope().RequirePerm(Perm.ReportView);
 
         // Số dư tại quỹ và ngân hàng: từng TK tiền chi tiết (111x, 113x) và từng TK ngân hàng (112x tách theo TK ngân hàng của chứng từ).
+        // Bảng kê số dư tiền theo ngày: số dư cuối từng ngày (VND) của mỗi quỹ / TK ngân hàng (111x, 112x theo TK ngân hàng của chứng từ, 113x), tổng, thu / chi trong ngày.
+        r.MapGet("/cash-daily", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
+        {
+            if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            if ((to.Date - from.Date).TotalDays > 366) throw new ErpException("Xem tối đa 1 năm mỗi lần.");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var raw = (await conn.QueryAsync<(string Account, int? BankId, DateTime? Date, decimal Dr, decimal Cr)>("""
+                select account, null::int, null::timestamp, debit, credit from opening_balances where company_id = @companyId and account ~ '^11[123]'
+                union all
+                select l.account, case when ba.gl_account = l.account then v.bank_account_id end, l.posting_date::timestamp, l.debit, l.credit
+                from ledger_entries l join vouchers v on v.id = l.voucher_id left join bank_accounts ba on ba.id = v.bank_account_id
+                where l.company_id = @companyId and l.account ~ '^11[123]' and l.posting_date <= @to::date
+                """, new { companyId, to = to.Date })).ToList();
+            var banks = (await conn.QueryAsync<(int Id, string Code, string AccountNo, string BankName, string GlAccount)>(
+                "select id, code, account_no, bank_name, gl_account from bank_accounts where company_id = @companyId", new { companyId })).ToList();
+            var names = (await conn.QueryAsync<(string Code, string Name)>(
+                "select code, name from accounts where company_id = @companyId and code ~ '^11[123]'", new { companyId })).ToDictionary(a => a.Code, a => a.Name);
+            int? OnlyBank(string acc) { var b = banks.Where(x => x.GlAccount == acc).ToList(); return b.Count == 1 ? b[0].Id : null; }
+            string Key(string acc, int? bank) => bank is int b ? $"{acc}#{b}" : acc;
+            var lines = raw.Select(x => (Key: Key(x.Account, x.BankId ?? (x.Account.StartsWith("112") ? OnlyBank(x.Account) : null)), x.Account, x.Date, Net: x.Dr - x.Cr, x.Dr, x.Cr)).ToList();
+            var cols = lines.GroupBy(x => x.Key).Select(g =>
+            {
+                var acc = g.First().Account;
+                var bank = g.Key.Contains('#') ? banks.First(b => b.Id == int.Parse(g.Key.Split('#')[1])) : default;
+                return new { key = g.Key, account = acc, label = bank.Id != 0 ? $"{bank.Code} — {bank.BankName} {bank.AccountNo}" : names.GetValueOrDefault(acc, acc) };
+            }).OrderBy(c => c.account).ThenBy(c => c.label).ToList();
+            var bal = cols.ToDictionary(c => c.key, c => lines.Where(x => x.Key == c.key && (x.Date is null || x.Date < from.Date)).Sum(x => x.Net));
+            var opening = cols.ToDictionary(c => c.key, c => bal[c.key]);
+            var byDay = lines.Where(x => x.Date >= from.Date).ToLookup(x => x.Date!.Value.Date);
+            var rows = new List<object>();
+            for (var d = from.Date; d <= to.Date; d = d.AddDays(1))
+            {
+                var day = byDay[d].ToList();
+                foreach (var x in day) bal[x.Key] += x.Net;
+                rows.Add(new { date = d, receipts = day.Sum(x => x.Dr), payments = day.Sum(x => x.Cr), moved = day.Count > 0,
+                    balances = cols.ToDictionary(c => c.key, c => bal[c.key]), total = bal.Values.Sum() });
+            }
+            return Results.Ok(new { columns = cols, opening, opening_total = opening.Values.Sum(), rows });
+        }).RequirePerm(Perm.ReportView);
+
         r.MapGet("/cash-balances", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
         {
             if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");

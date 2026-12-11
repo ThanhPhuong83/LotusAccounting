@@ -154,6 +154,8 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'sales/pricing': (s) => <Calculator size={s} />,
   'sales/xml-import': (s) => <FileCode2 size={s} />,
   'inventory/charts': (s) => <BarChart3 size={s} />,
+  'cash/daily-balances': (s) => <CalendarDays size={s} />,
+  'cash/fx-out-rate': (s) => <Calculator size={s} />,
   'inventory/production-orders': (s) => <Factory size={s} />,
   'purchase/input-invoices': (s) => <Inbox size={s} />,
   'purchase/register': (s) => <Table2 size={s} />,

@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Tiền
+- **Bảng kê số dư tiền theo ngày**: số dư cuối từng ngày của quỹ tiền mặt và từng tài khoản ngân hàng, tổng số dư, thu / chi trong ngày.
+- Menu Tiền có **Tính tỷ giá xuất quỹ** (tỷ giá ghi sổ ngoại tệ: xem cần tính lại từ ngày nào, tính lại).
+
 ## 2026-12-11 — Biểu đồ kho
 - **Tồn kho › Biểu đồ kho**: giá trị tồn kho, nhập / xuất trong kỳ, hàng chậm luân chuyển, số mặt hàng dưới tồn tối thiểu; nhập — xuất 12 tháng; tồn theo kho; mặt
   hàng tồn giá trị lớn nhất; hàng chậm luân chuyển. Menu Kho có thêm **Lệnh sản xuất**.
