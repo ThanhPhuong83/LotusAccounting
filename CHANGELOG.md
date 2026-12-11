@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-11 — Email hỗ trợ
+- Hệ thống › Thông tin hỗ trợ có thêm **Email hỗ trợ**; footer và trang đăng nhập hiện email (bấm để soạn thư).
+
 ## 2026-12-11 — Giờ hỗ trợ hotline
 - Hotline 1900 6868 kèm giờ hỗ trợ **8h–17h30, T2–T6** ở trang đăng nhập và footer.
 

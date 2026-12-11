@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 
 /** Thông tin hỗ trợ dùng chung (hotline, trang hướng dẫn) — /api/support, không cần đăng nhập. */
-export type SupportInfo = { hotline: string | null; hotline_dial: string | null; hotline_note: string | null; guide_url: string | null; guide_label: string | null };
+export type SupportInfo = { hotline: string | null; hotline_dial: string | null; hotline_note: string | null; guide_url: string | null; guide_label: string | null;
+  support_email: string | null };
 
 const EVENT = 'erp:support-changed';
 let cache: Promise<SupportInfo | null> | null = null;

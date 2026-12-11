@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Email hỗ trợ ở footer (139)
+- 139: `support_settings.support_email`. `SupportInfo.Error` kiểm tra email (≤ 150 ký tự, đúng dạng); lưu chữ thường. `/api/support` trả `support_email`.
+- Web: footer / trang đăng nhập có email (mailto:, giữa hotline và link hướng dẫn); màn Thông tin hỗ trợ thêm ô Email hỗ trợ; lời nhắc quản trị khi chưa thiết lập gì.
+- Chưa đặt địa chỉ — người dùng chưa cung cấp (nhập ở Hệ thống › Thông tin hỗ trợ).
+- Kiểm thử: `dotnet test` 764/764; `npx tsc --noEmit`; t181 (thêm email, khôi phục giá trị thật) — đạt; `ui/erp-181-shot.js` có email — đạt; ảnh footer 1440px,
+  trang đăng nhập đã xem.
+
 ## 2026-12-11 — Claude — Giờ hỗ trợ hotline (138)
 - 138: giờ hỗ trợ **8h–17h30, T2–T6** — chỉ điền khi hotline vẫn là 1900 6868 và chưa có giờ hỗ trợ. Máy dev đã chạy (giữ đúng dấu "–").
 - Footer hiện giờ hỗ trợ cạnh hotline khi màn ≥ 1500px (hẹp hơn: trong chú thích khi rê chuột); trang đăng nhập luôn hiện.

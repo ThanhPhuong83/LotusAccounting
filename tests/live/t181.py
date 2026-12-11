@@ -72,8 +72,8 @@ def imp(kind, content):
 
 H["Authorization"] = "Bearer " + call("POST", "/auth/login", {"username": "admin", "password": "Admin@123"})["token"]
 step = sys.argv[1]
-EMPTY = {"hotline": None, "hotline_note": None, "guide_url": None, "guide_label": None}
-KEYS = ("hotline", "hotline_note", "guide_url", "guide_label")
+EMPTY = {"hotline": None, "hotline_note": None, "guide_url": None, "guide_label": None, "support_email": None}
+KEYS = ("hotline", "hotline_note", "guide_url", "guide_label", "support_email")
 
 
 def anon_support():
@@ -92,10 +92,13 @@ if step == "run":
     call("PUT", "/support", dict(EMPTY, hotline="12"), expect=400)
     call("PUT", "/support", dict(EMPTY, guide_url="javascript:alert(1)"), expect=400)
     call("PUT", "/support", dict(EMPTY, guide_url="www.example.com"), expect=400)
-    call("PUT", "/support", {"hotline": " +84 (24) 3999-8888 ", "hotline_note": "8h-17h30", "guide_url": "https://example.com/huong-dan", "guide_label": None})
+    call("PUT", "/support", dict(EMPTY, support_email="hotro@"), expect=400)
+    call("PUT", "/support", dict(EMPTY, support_email="a b@x.vn"), expect=400)
+    call("PUT", "/support", {"hotline": " +84 (24) 3999-8888 ", "hotline_note": "8h-17h30", "guide_url": "https://example.com/huong-dan", "guide_label": None,
+                             "support_email": " HoTro@Example.COM "})
     a = anon_support()
     check(a["hotline"] == "+84 (24) 3999-8888" and a["hotline_dial"] == "+842439998888" and a["guide_label"] == "Hướng dẫn sử dụng"
-          and a["hotline_note"] == "8h-17h30", f"đọc không cần đăng nhập ({a})")
+          and a["hotline_note"] == "8h-17h30" and a["support_email"] == "hotro@example.com", f"đọc không cần đăng nhập ({a})")
     check(sql("select count(*) from audit_log where entity = 'support_settings' and company_id is null") != "0", "ghi nhật ký (không thuộc đơn vị)")
     call("PUT", "/support", EMPTY)
     check(anon_support()["hotline"] is None and anon_support()["guide_label"] is None, "để trống: không hiện")
@@ -104,7 +107,8 @@ if step == "run":
     print("XONG")
 elif step == "ui":
     st["saved"] = current(); save()
-    call("PUT", "/support", {"hotline": "1900 1234", "hotline_note": "8h-17h30, T2-T6", "guide_url": "https://example.com/huong-dan", "guide_label": "Hướng dẫn sử dụng"})
+    call("PUT", "/support", {"hotline": "1900 1234", "hotline_note": "8h-17h30, T2-T6", "guide_url": "https://example.com/huong-dan", "guide_label": "Hướng dẫn sử dụng",
+                             "support_email": "hotro@example.com"})
     print("UI: đã đặt hotline thử — chạy ui/erp-181-shot.js rồi `t181.py clean`")
 elif step == "clean":
     if "saved" in st:

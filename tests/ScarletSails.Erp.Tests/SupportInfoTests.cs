@@ -28,4 +28,12 @@ public class SupportInfoTests
 
     [Fact]
     public void Dial_keeps_digits_and_plus() => Assert.Equal("+842439998888", SupportInfo.Dial("+84 (24) 3999-8888"));
+
+    [Theory]
+    [InlineData("hotro@scarletsails.vn", true)]
+    [InlineData("ho.tro+erp@mail.example.com", true)]
+    [InlineData("hotro@", false)]
+    [InlineData("a b@x.vn", false)]
+    [InlineData("hotro@x", false)]
+    public void Support_email(string email, bool ok) => Assert.Equal(ok, SupportInfo.Error(null, null, email) is null);
 }

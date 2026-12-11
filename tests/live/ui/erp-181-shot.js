@@ -37,6 +37,7 @@ const { chromium } = require('playwright');
     const g = p.locator('[data-testid=foot-guide]');
     say((await g.getAttribute('href')) === sup.guide_url && (await g.getAttribute('target')) === '_blank', 'footer: link hướng dẫn mở thẻ mới');
     say((await p.locator('[data-testid=foot-hotline]').getAttribute('href')) === `tel:${sup.hotline_dial}`, 'footer: hotline bấm để gọi');
+    if (sup.support_email) say((await p.locator('[data-testid=foot-email]').getAttribute('href')) === `mailto:${sup.support_email}`, 'footer: email hỗ trợ bấm để soạn thư');
   } else say(t.includes('Thiết lập hotline, hướng dẫn'), 'chưa thiết lập: quản trị thấy lời nhắc');
   const box = await f.boundingBox();
   say(box && Math.round(box.y + box.height) === 900 && box.height <= 28, `footer nằm đáy màn hình (${JSON.stringify(box)})`);

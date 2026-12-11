@@ -101,7 +101,7 @@ Lưu ý:
 ## 5. Trạng thái (10/12/2026)
 
 - Nhánh `erp-dot1-4`, commit cuối: lãi nội bộ với công ty liên kết (xem `git log -1`). Test 601.
-  Migration đã có tới **138** (kế tiếp 139).
+  Migration đã có tới **139** (kế tiếp 140).
 - Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác
   (nhập khẩu, TTĐB / xuất khẩu, tài nguyên, tách hạn quyết toán TNDN); khế ước lãi quá hạn + ngoại tệ; báo cáo quản trị tự thiết kế;
   sao kê MT940 / camt.053; tỷ giá ghi sổ riêng (cả chứng từ mua / bán, nút tính lại); theo dõi tạm ứng / nhắc hoàn ứng TK 141. Chi tiết từng commit: TASK_LOG.md.

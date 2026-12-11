@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Building, CalendarCheck, Lock, Phone, Search, User, Wifi, WifiOff } from 'lucide-react';
+import { BookOpen, Building, CalendarCheck, Lock, Mail, Phone, Search, User, Wifi, WifiOff } from 'lucide-react';
 import { get } from '../lib/api';
 import { fmtDate } from '../lib/format';
 import { can, currentCompany, getSession } from '../lib/session';
@@ -16,6 +16,11 @@ export function SupportLinks({ info, className = 'foot-item foot-keep', showNote
         <a className={className + ' foot-link'} href={`tel:${info.hotline_dial ?? info.hotline}`} data-testid="foot-hotline"
           title={info.hotline_note ? `Hotline hỗ trợ — ${info.hotline_note}` : 'Hotline hỗ trợ'}>
           <Phone size={12} /> Hotline <b>{info.hotline}</b>{info.hotline_note ? <span className={'foot-note' + (showNote ? '' : ' foot-hide-narrow')}> ({info.hotline_note})</span> : null}
+        </a>
+      )}
+      {info.support_email && (
+        <a className={className + ' foot-link'} href={`mailto:${info.support_email}`} data-testid="foot-email" title="Email hỗ trợ — bấm để soạn thư">
+          <Mail size={12} /> {info.support_email}
         </a>
       )}
       {info.guide_url && (
@@ -48,7 +53,7 @@ export function AppFooter({ companyVer }: { companyVer: number }) {
   const [lockedTo, setLockedTo] = useState<number | null | undefined>(undefined);
   const [online, setOnline] = useState(true);
   const support = useSupport();
-  const noSupport = !!support && !support.hotline && !support.guide_url;
+  const noSupport = !!support && !support.hotline && !support.guide_url && !support.support_email;
 
   useEffect(() => {
     if (!company || !can('voucher.view')) return setLockedTo(undefined);
@@ -113,7 +118,7 @@ export function AppFooter({ companyVer }: { companyVer: number }) {
       <SupportLinks info={support} />
       {noSupport && s?.user.is_admin && (
         <a className="foot-item foot-link foot-note" href="#/sys/support" title="Chưa có hotline / link hướng dẫn — bấm để thiết lập (chỉ quản trị thấy dòng này)">
-          <Phone size={12} /> Thiết lập hotline, hướng dẫn
+          <Phone size={12} /> Thiết lập hotline, email, hướng dẫn
         </a>
       )}
       <span className={'foot-item foot-keep ' + (online ? 'foot-ok' : 'foot-err')} role="status" data-testid="foot-conn"
