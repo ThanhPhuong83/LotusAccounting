@@ -1,6 +1,13 @@
 # TODO
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
+- [ ] ERP-PURCHASE-GAPS (11/12, đối chiếu menu Mua hàng của phần mềm tham khảo — đã làm: nhận hoá đơn 117, đối trừ / bỏ đối trừ hàng loạt, giảm giá hàng mua +
+      hàng hoá dịch vụ trên menu, biểu đồ mua hàng). **Để làm sau (liên quan chức năng khác):**
+      (a) **Xử lý hoá đơn đầu vào**: hộp lưu hoá đơn điện tử đầu vào (XML / PDF, trước khi lập chứng từ) + đối chiếu với chứng từ mua (chưa hạch toán, hạch toán
+      trùng, lệch tiền / thuế); tự lấy hoá đơn từ cổng cơ quan thuế + kiểm trạng thái cần tài khoản / kết nối bên ngoài;
+      (b) nhận hoá đơn từ tệp XML: ghép hoá đơn XML với hoá đơn mua đang chờ (cùng người bán, tiền hàng) thay vì gõ tay;
+      (c) việc cần làm / thư nhắc: hàng về chưa có hoá đơn quá 30 ngày (màn Nhận hoá đơn đã cảnh báo);
+      (d) chứng từ NH ghi Có 331 là một khoản phải trả riêng trong tuổi nợ / đối trừ — cân nhắc gộp vào hoá đơn mua gốc.
 - [x] ERP-FLOW (11/12/2026): sơ đồ quy trình nghiệp vụ đầu mỗi phân hệ + sơ đồ tổng thể (chỉ web).
 - [x] ERP-GAPS-3 (11/12, người dùng giao làm): ~~(1) bộ phê duyệt nhiều cấp dùng chung~~ (xong 11/12, 101; ~~"một trong nhiều người"
       cùng cấp, uỷ quyền khi vắng, duyệt hàng loạt, tự ghi sổ khi duyệt xong~~ 11/12, 104; ~~đơn hàng / báo giá theo quy trình~~ 11/12, 106); ~~(2) mã thống kê trên dòng
