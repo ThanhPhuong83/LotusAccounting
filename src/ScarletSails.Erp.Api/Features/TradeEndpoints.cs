@@ -11,10 +11,10 @@ public sealed record RecalcInput(DateTime From, DateTime To);
 /// <param name="Uom">Đơn vị quy đổi (140); Quantity / UnitPrice khi đó là UomQuantity / UomPrice theo đơn vị này.</param>
 public sealed record OrderLineInput(int ItemId, string? Description, decimal Quantity, decimal? UnitPrice,
     decimal? DiscountRate, decimal? DiscountAmount, decimal? VatRate, int? PromotionId = null, int? StatCodeId = null,
-    string? Uom = null, decimal? UomQuantity = null, decimal? UomPrice = null);
+    string? Uom = null, decimal? UomQuantity = null, decimal? UomPrice = null, long? RequestLineId = null);
 public sealed record OrderInput(string Kind, string? OrderNo, DateTime OrderDate, DateTime? DeliveryDate, int PartnerId,
     string? Description, string? Status, List<OrderLineInput> Lines, string? Currency = null, decimal? ExchangeRate = null, bool CreditOverride = false,
-    DateTime? ValidUntil = null, int? SalespersonId = null, int? SourceOrderId = null, int? ContractId = null);
+    DateTime? ValidUntil = null, int? SalespersonId = null, int? SourceOrderId = null, int? ContractId = null, int? RequestId = null);
 public sealed record OrderStatusInput(string Status);
 
 /// <summary>Bán hàng, mua hàng, kho: danh mục hàng/kho, tồn đầu kỳ, chứng từ hàng hoá, đơn hàng, báo cáo kho.</summary>
@@ -574,9 +574,13 @@ public static class TradeEndpoints
                        o.valid_until, o.salesperson_id, sp.code as salesperson_code, sp.name as salesperson_name,
                        src.order_no as source_order_no, (select d.order_no from orders d where d.source_order_id = o.id) as converted_order_no,
                        (select count(*) from attachments a where a.order_id = o.id)::int as file_count,
-                       o.job_id, jb.code as job_code, jb.name as job_name
+                       o.job_id, jb.code as job_code, jb.name as job_name,
+                       o.request_id, rq.order_no as request_no, coalesce(q.purchased, 0) as purchased_qty,
+                       (select count(*) from orders x where x.request_id = o.id and x.kind = 'RQ')::int as quote_count,
+                       (select string_agg(x.order_no, ', ' order by x.order_no) from orders x where x.request_id = o.id and x.kind = 'PO') as purchase_orders
                 from orders o
                 join partners p on p.id = o.partner_id
+                left join orders rq on rq.id = o.request_id
                 left join jobs jb on jb.id = o.job_id
                 left join partners sp on sp.id = o.salesperson_id
                 left join orders src on src.id = o.source_order_id
@@ -585,7 +589,10 @@ public static class TradeEndpoints
                     select sum(ol.quantity) as ordered,
                            sum((select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
                                 where t.order_line_id = ol.id and not v.is_delivery)) as invoiced,
-                           sum((select coalesce(sum(t.quantity), 0) from trade_lines t where t.order_line_id = ol.id and t.delivery_line_id is null)) as delivered
+                           sum((select coalesce(sum(t.quantity), 0) from trade_lines t where t.order_line_id = ol.id and t.delivery_line_id is null)) as delivered,
+                           -- Đề nghị mua (142): đã đặt mua = dòng đơn mua (chưa huỷ) theo dòng đề nghị.
+                           sum((select coalesce(sum(x.quantity), 0) from order_lines x join orders xo on xo.id = x.order_id
+                                where x.request_line_id = ol.id and xo.kind = 'PO' and xo.status <> 'cancelled')) as purchased
                     from order_lines ol where ol.order_id = o.id
                 ) q on true
                 where o.company_id = @companyId and o.kind = @kind and o.order_date between @fromDate::date and @toDate::date
@@ -601,8 +608,9 @@ public static class TradeEndpoints
                 select o.*, p.code as partner_code, p.name as partner_name, p.address as partner_address,
                        src.order_no as source_order_no, (select d.order_no from orders d where d.source_order_id = o.id) as converted_order_no,
                        (select count(*) from attachments a where a.order_id = o.id)::int as file_count,
-                       jb.code as job_code, jb.name as job_name
+                       jb.code as job_code, jb.name as job_name, rq.order_no as request_no
                 from orders o join partners p on p.id = o.partner_id left join orders src on src.id = o.source_order_id
+                left join orders rq on rq.id = o.request_id
                 left join jobs jb on jb.id = o.job_id
                 where o.id = @id and o.company_id = @companyId
                 """, new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy đơn hàng.", 404);
@@ -611,7 +619,10 @@ public static class TradeEndpoints
                        (select sc.code from stat_codes sc where sc.id = ol.stat_code_id) as stat_code_code,
                        (select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
                         where t.order_line_id = ol.id and not v.is_delivery) as invoiced_qty,
-                       (select coalesce(sum(t.quantity), 0) from trade_lines t where t.order_line_id = ol.id and t.delivery_line_id is null) as delivered_qty
+                       (select coalesce(sum(t.quantity), 0) from trade_lines t where t.order_line_id = ol.id and t.delivery_line_id is null) as delivered_qty,
+                       (select coalesce(sum(x.quantity), 0) from order_lines x join orders xo on xo.id = x.order_id
+                        where x.request_line_id = ol.id and xo.kind = 'PO' and xo.status <> 'cancelled') as purchased_qty,
+                       (select count(*) from order_lines x join orders xo on xo.id = x.order_id where x.request_line_id = ol.id and xo.kind = 'RQ')::int as quote_count
                 from order_lines ol join items i on i.id = ol.item_id where ol.order_id = @id order by ol.line_no
                 """, new { id });
             return Results.Ok(new { header, lines });
@@ -641,6 +652,8 @@ public static class TradeEndpoints
             var n = await conn.ExecuteAsync("update orders set status = @status, updated_by = @u, updated_at = now() where id = @id and company_id = @c",
                 new { status, id, c = ctx.CompanyId(), u = ctx.UserId() });
             if (n == 0) throw new ErpException("Không tìm thấy đơn hàng.", 404);
+            // Huỷ / mở lại đơn mua theo đề nghị → đề nghị tính lại đã đặt mua đủ hay chưa (142).
+            await RefreshRequestAsync(conn, null, await conn.ExecuteScalarAsync<int?>("select request_id from orders where id = @id and kind = 'PO'", new { id }));
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "status", "order", id, status);
             return Results.Ok();
         }).RequirePerm(Perm.VoucherEdit);
@@ -650,8 +663,18 @@ public static class TradeEndpoints
             await using var conn = await db.OpenAsync();
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from vouchers where order_id = @id)", new { id }))
                 throw new ErpException("Đơn đã lập hoá đơn, không xoá được. Hãy chuyển trạng thái Huỷ.", 409);
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where request_id = @id)", new { id }))
+                throw new ErpException("Đề nghị mua hàng đã có báo giá nhà cung cấp / đơn mua, không xoá được. Hãy chuyển trạng thái Huỷ.", 409);
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where source_order_id = @id and kind = 'PO')", new { id }))
+                throw new ErpException("Báo giá nhà cung cấp đã lập đơn mua, không xoá được.", 409);
+            var (request, quote) = await conn.QuerySingleOrDefaultAsync<(int?, int?)>(
+                "select request_id, source_order_id from orders where id = @id and kind = 'PO'", new { id });
             var n = await conn.ExecuteAsync("delete from orders where id = @id and company_id = @c", new { id, c = ctx.CompanyId() });
             if (n == 0) throw new ErpException("Không tìm thấy đơn hàng.", 404);
+            await RefreshRequestAsync(conn, null, request);
+            // Xoá đơn mua lập từ báo giá NCC → báo giá chọn lại được.
+            if (quote is int q)
+                await conn.ExecuteAsync("update orders set status = 'open' where id = @q and kind = 'RQ' and status = 'done'", new { q });
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "delete", "order", id);
             return Results.Ok();
         }).RequirePerm(Perm.VoucherEdit);
@@ -660,7 +683,21 @@ public static class TradeEndpoints
     private static string NormalizeKind(string? kind)
     {
         var k = kind?.Trim().ToUpperInvariant();
-        return k is "SO" or "PO" or "QT" ? k : throw new ErpException("Loại đơn phải là SO (đơn bán), PO (đơn mua) hoặc QT (báo giá).");
+        return k is "SO" or "PO" or "QT" or "PR" or "RQ" ? k
+            : throw new ErpException("Loại đơn phải là SO (đơn bán), PO (đơn mua), QT (báo giá), PR (đề nghị mua hàng) hoặc RQ (báo giá nhà cung cấp).");
+    }
+
+    /// <summary>Đề nghị mua hàng (142): đặt mua đủ mọi dòng (đơn mua chưa huỷ) → Hoàn thành, chưa đủ → Đang thực hiện. Nháp / huỷ giữ nguyên.</summary>
+    internal static async Task RefreshRequestAsync(IDbConnection conn, IDbTransaction? tx, int? requestId)
+    {
+        if (requestId is not int rid) return;
+        await conn.ExecuteAsync("""
+            update orders r set status = case when exists(
+                    select 1 from order_lines l where l.order_id = r.id and l.quantity > (
+                        select coalesce(sum(x.quantity), 0) from order_lines x join orders xo on xo.id = x.order_id
+                        where x.request_line_id = l.id and xo.kind = 'PO' and xo.status <> 'cancelled')) then 'open' else 'done' end
+            where r.id = @rid and r.kind = 'PR' and r.status in ('open', 'done')
+            """, new { rid }, tx);
     }
 
     private static string NormalizeStatus(string? status)
@@ -692,16 +729,20 @@ public static class TradeEndpoints
         var status = NormalizeStatus(input.Status);
         if (input.Lines is null || input.Lines.Count == 0) throw new ErpException("Đơn hàng phải có ít nhất một dòng hàng.");
         if (input.DeliveryDate is DateTime dd && dd.Date < input.OrderDate.Date) throw new ErpException("Ngày giao không được trước ngày đặt.");
-        var validUntil = kind == "QT" ? input.ValidUntil?.Date : null;
+        var validUntil = kind is "QT" or "RQ" ? input.ValidUntil?.Date : null;
         if (validUntil is DateTime vu && vu < input.OrderDate.Date) throw new ErpException("Hạn hiệu lực báo giá không được trước ngày báo giá.");
-        var salesperson = kind == "PO" ? null : input.SalespersonId;
-        var contractId = kind == "QT" ? null : input.ContractId;
+        var sale = kind is "SO" or "QT";
+        var salesperson = sale ? input.SalespersonId : null;
+        var contractId = kind is "SO" or "PO" ? input.ContractId : null;
+        var requestId = kind is "RQ" or "PO" ? input.RequestId : null;
         var previousContract = id is int pc
             ? await conn.ExecuteScalarAsync<int?>("select contract_id from orders where id = @pc and company_id = @companyId", new { pc, companyId }, tx) : null;
         await ContractEndpoints.EnsureLinkAsync(conn, tx, companyId, contractId, Contracts.KindOfOrder(kind), input.PartnerId, previousContract);
-        if (input.SourceOrderId is not null && (kind != "SO" || id is not null)) throw new ErpException("Chỉ lập đơn đặt hàng mới từ báo giá.");
+        if (input.SourceOrderId is not null && (kind is not ("SO" or "PO") || id is not null))
+            throw new ErpException("Chỉ lập đơn đặt hàng mới từ báo giá, đơn mua hàng mới từ báo giá nhà cung cấp.");
 
         var currency = string.IsNullOrWhiteSpace(input.Currency) ? "VND" : input.Currency.Trim().ToUpperInvariant();
+        if (kind == "PR" && currency != "VND") throw new ErpException("Đề nghị mua hàng lập bằng VND (giá dự kiến); loại tiền theo báo giá nhà cung cấp.");
         var decimals = await conn.ExecuteScalarAsync<int?>("select decimals from currencies where code = @currency", new { currency }, tx)
             ?? throw new ErpException($"Loại tiền {currency} không có trong danh mục.");
         var rate = currency == "VND" ? 1m : input.ExchangeRate ?? 0m;
@@ -714,7 +755,7 @@ public static class TradeEndpoints
             items);
         var lines = lineInputs.Select((l, i) => TradeRules.ComputeLine(OrderPricing, i + 1, l, items[l.ItemId], 0, decimals)).ToList();
         var promoIds = input.Lines.Select(l => l.PromotionId).OfType<int>().Distinct().ToArray();
-        if (kind != "PO" && promoIds.Length > 0 && await conn.ExecuteScalarAsync<int>(
+        if (sale && promoIds.Length > 0 && await conn.ExecuteScalarAsync<int>(
                 "select count(*) from promotions where company_id = @companyId and id = any(@promoIds)", new { companyId, promoIds }, tx) != promoIds.Length)
             throw new ErpException("Chương trình khuyến mại không thuộc đơn vị đang làm việc.");
         var statIds = input.Lines.Select(l => l.StatCodeId).OfType<int>().Distinct().ToArray();
@@ -722,21 +763,40 @@ public static class TradeEndpoints
                 "select count(*) from stat_codes where company_id = @companyId and id = any(@statIds)", new { companyId, statIds }, tx) != statIds.Length)
             throw new ErpException("Mã thống kê không thuộc đơn vị đang làm việc.");
         var partnerOk = await conn.ExecuteScalarAsync<bool>(
-            $"select exists(select 1 from partners where id = @p and company_id = @companyId and {(kind == "PO" ? "is_supplier" : "is_customer")})",
+            $"select exists(select 1 from partners where id = @p and company_id = @companyId and {(kind == "PR" ? "is_employee" : sale ? "is_customer" : "is_supplier")})",
             new { p = input.PartnerId, companyId }, tx);
-        if (!partnerOk) throw new ErpException(kind == "PO" ? "Hãy chọn nhà cung cấp." : "Hãy chọn khách hàng.");
+        if (!partnerOk)
+            throw new ErpException(kind == "PR" ? "Hãy chọn người đề nghị (đối tượng được đánh dấu nhân viên)." : sale ? "Hãy chọn khách hàng." : "Hãy chọn nhà cung cấp.");
+        var previousRequest = id is int pr0
+            ? await conn.ExecuteScalarAsync<int?>("select request_id from orders where id = @pr0 and company_id = @companyId", new { pr0, companyId }, tx) : null;
+        await CheckRequestLinkAsync(conn, tx, companyId, kind, requestId, previousRequest, input.Lines);
         if (salesperson is int sp && !await conn.ExecuteScalarAsync<bool>(
                 "select exists(select 1 from partners where id = @sp and company_id = @companyId and is_employee)", new { sp, companyId }, tx))
             throw new ErpException("Nhân viên bán hàng phải là đối tượng được đánh dấu nhân viên.");
         if (input.SourceOrderId is int src)
         {
-            var q = await conn.QuerySingleOrDefaultAsync<(string Kind, string Status, int PartnerId)>(
-                "select kind, status, partner_id from orders where id = @src and company_id = @companyId for update", new { src, companyId }, tx);
-            if (q.Kind != "QT") throw new ErpException("Không tìm thấy báo giá.", 404);
-            if (q.Status == "cancelled") throw new ErpException("Báo giá đã huỷ, không lập đơn được.");
-            if (q.PartnerId != input.PartnerId) throw new ErpException("Đơn lập từ báo giá phải cùng khách hàng.");
-            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where source_order_id = @src)", new { src }, tx))
-                throw new ErpException("Báo giá này đã lập đơn đặt hàng.", 409);
+            var q = await conn.QuerySingleOrDefaultAsync<(string Kind, string Status, int PartnerId, DateTime? ValidUntil, int? RequestId)>(
+                "select kind, status, partner_id, valid_until::timestamp, request_id from orders where id = @src and company_id = @companyId for update", new { src, companyId }, tx);
+            if (kind == "PO")
+            {
+                // Đơn mua từ báo giá nhà cung cấp (142): báo giá còn hiệu lực, cùng NCC, cùng đề nghị mua.
+                if (q.Kind != "RQ") throw new ErpException("Không tìm thấy báo giá nhà cung cấp.", 404);
+                if (q.Status == "cancelled") throw new ErpException("Báo giá nhà cung cấp đã huỷ, không lập đơn mua được.");
+                if (q.ValidUntil is DateTime qv && qv < input.OrderDate.Date)
+                    throw new ErpException($"Báo giá nhà cung cấp hết hiệu lực từ {qv:dd/MM/yyyy}, không lập đơn mua được.");
+                if (q.PartnerId != input.PartnerId) throw new ErpException("Đơn mua lập từ báo giá phải cùng nhà cung cấp.");
+                if (q.RequestId != requestId) throw new ErpException("Đơn mua lập từ báo giá phải theo cùng đề nghị mua hàng với báo giá.");
+                if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where source_order_id = @src)", new { src }, tx))
+                    throw new ErpException("Báo giá nhà cung cấp này đã lập đơn mua hàng.", 409);
+            }
+            else
+            {
+                if (q.Kind != "QT") throw new ErpException("Không tìm thấy báo giá.", 404);
+                if (q.Status == "cancelled") throw new ErpException("Báo giá đã huỷ, không lập đơn được.");
+                if (q.PartnerId != input.PartnerId) throw new ErpException("Đơn lập từ báo giá phải cùng khách hàng.");
+                if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where source_order_id = @src)", new { src }, tx))
+                    throw new ErpException("Báo giá này đã lập đơn đặt hàng.", 409);
+            }
             // Báo giá thuộc quy trình phê duyệt (106): phải duyệt xong mới chốt thành đơn.
             if (!await conn.ExecuteScalarAsync<bool>("select coalesce(approval_order_ok(@src), true)", new { src }, tx))
                 throw new ErpException("Báo giá cần được duyệt theo quy trình trước khi lập đơn đặt hàng — mở báo giá, bấm Gửi duyệt.");
@@ -775,15 +835,22 @@ public static class TradeEndpoints
                 new { oid, companyId }, tx);
             if (existing.Kind is null) throw new ErpException("Không tìm thấy đơn hàng.", 404);
             if (existing.Kind != kind) throw new ErpException("Không được đổi loại đơn.");
-            if (await conn.ExecuteScalarAsync<bool>("""
+            var invoiced = await conn.ExecuteScalarAsync<bool>("""
                     select exists(select 1 from trade_lines t join order_lines ol on ol.id = t.order_line_id where ol.order_id = @oid)
-                    """, new { oid }, tx))
+                    """, new { oid }, tx);
+            // Đề nghị mua đã có báo giá NCC / đơn mua theo dòng (142): dòng giữ nguyên để không mất liên kết.
+            var requested = !invoiced && kind == "PR" && await conn.ExecuteScalarAsync<bool>(
+                "select exists(select 1 from order_lines x join order_lines ol on ol.id = x.request_line_id where ol.order_id = @oid)", new { oid }, tx);
+            if (invoiced || requested)
             {
                 // Đã lập hoá đơn: dòng hàng giữ nguyên để không mất liên kết số lượng đã giao.
                 var same = await SameLines(conn, tx, oid, lines);
                 if (!same || existing.Currency != currency)
-                    throw new ErpException("Đơn đã lập hoá đơn, không sửa dòng hàng, loại tiền được (chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê).");
+                    throw new ErpException(requested
+                        ? "Đề nghị mua hàng đã có báo giá nhà cung cấp / đơn mua, không sửa dòng hàng được (chỉ sửa ngày cần, diễn giải, trạng thái, mã thống kê)."
+                        : "Đơn đã lập hoá đơn, không sửa dòng hàng, loại tiền được (chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê).");
                 if (previousContract != contractId) throw new ErpException("Đơn đã lập hoá đơn, không đổi hợp đồng được.");
+                if (previousRequest != requestId) throw new ErpException("Đơn đã lập hoá đơn, không đổi đề nghị mua hàng được.");
                 foreach (var l in lines)
                     await conn.ExecuteAsync("update order_lines set stat_code_id = @s where order_id = @oid and line_no = @n",
                         new { s = input.Lines[l.LineNo - 1].StatCodeId, oid, n = l.LineNo }, tx);
@@ -798,23 +865,24 @@ public static class TradeEndpoints
                 update orders set order_no = @orderNo, order_date = @d::date, delivery_date = @dd::date, partner_id = @p, description = @desc,
                     status = @status, total_goods = @goods, total_discount = @disc, total_vat = @vat, total_amount = @goods - @disc + @vat,
                     currency = @currency, exchange_rate = @rate, valid_until = @validUntil::date, salesperson_id = @salesperson,
-                    contract_id = @contractId, updated_by = @userId, updated_at = now()
+                    contract_id = @contractId, request_id = @requestId, updated_by = @userId, updated_at = now()
                 where id = @oid
                 """, new { orderNo, d = input.OrderDate.Date, dd = input.DeliveryDate?.Date, p = input.PartnerId,
-                    desc = input.Description?.Trim(), status, totals.goods, totals.disc, totals.vat, currency, rate, validUntil, salesperson, contractId, userId, oid }, tx);
+                    desc = input.Description?.Trim(), status, totals.goods, totals.disc, totals.vat, currency, rate, validUntil, salesperson, contractId, requestId, userId, oid }, tx);
             await conn.ExecuteAsync("delete from order_lines where order_id = @oid", new { oid }, tx);
         }
         else
         {
             orderId = await conn.ExecuteScalarAsync<int>("""
                 insert into orders(company_id, kind, order_no, order_date, delivery_date, partner_id, description, status,
-                    total_goods, total_discount, total_vat, total_amount, currency, exchange_rate, created_by, valid_until, salesperson_id, source_order_id, contract_id)
+                    total_goods, total_discount, total_vat, total_amount, currency, exchange_rate, created_by, valid_until, salesperson_id, source_order_id, contract_id,
+                    request_id)
                 values (@companyId, @kind, @orderNo, @d::date, @dd::date, @p, @desc, @status, @goods, @disc, @vat, @goods - @disc + @vat,
-                    @currency, @rate, @userId, @validUntil::date, @salesperson, @src, @contractId)
+                    @currency, @rate, @userId, @validUntil::date, @salesperson, @src, @contractId, @requestId)
                 returning id
                 """, new { companyId, kind, orderNo, d = input.OrderDate.Date, dd = input.DeliveryDate?.Date, p = input.PartnerId,
                     desc = input.Description?.Trim(), status, totals.goods, totals.disc, totals.vat, currency, rate, userId, validUntil, salesperson,
-                    src = input.SourceOrderId, contractId }, tx);
+                    src = input.SourceOrderId, contractId, requestId }, tx);
             // Báo giá đã chốt thành đơn.
             if (input.SourceOrderId is int srcId)
             {
@@ -831,12 +899,17 @@ public static class TradeEndpoints
         {
             await conn.ExecuteAsync("""
                 insert into order_lines(order_id, line_no, item_id, description, quantity, unit_price, amount, discount_rate,
-                    discount_amount, vat_rate, vat_amount, promotion_id, stat_code_id, uom, uom_factor, uom_qty, uom_price)
+                    discount_amount, vat_rate, vat_amount, promotion_id, stat_code_id, uom, uom_factor, uom_qty, uom_price, request_line_id)
                 values (@orderId, @LineNo, @ItemId, @Description, @Quantity, @UnitPrice, @Amount, @DiscountRate, @DiscountAmount, @VatRate, @VatAmount, @promotionId,
-                    @statCodeId, @Uom, @UomFactor, @UomQuantity, @UomPrice)
+                    @statCodeId, @Uom, @UomFactor, @UomQuantity, @UomPrice, @requestLineId)
                 """, new { orderId, l.LineNo, l.Uom, l.UomFactor, l.UomQuantity, l.UomPrice, ItemId = l.Item.Id, l.Description, l.Quantity, l.UnitPrice, l.Amount, l.DiscountRate,
-                    l.DiscountAmount, l.VatRate, l.VatAmount, promotionId = kind == "PO" ? null : input.Lines[l.LineNo - 1].PromotionId,
-                    statCodeId = input.Lines[l.LineNo - 1].StatCodeId }, tx);
+                    l.DiscountAmount, l.VatRate, l.VatAmount, promotionId = sale ? input.Lines[l.LineNo - 1].PromotionId : null,
+                    statCodeId = input.Lines[l.LineNo - 1].StatCodeId, requestLineId = requestId is null ? null : input.Lines[l.LineNo - 1].RequestLineId }, tx);
+        }
+        if (kind == "PO")
+        {
+            await RefreshRequestAsync(conn, tx, requestId);
+            if (previousRequest != requestId) await RefreshRequestAsync(conn, tx, previousRequest);
         }
         if (kind == "SO" && status == "open")
         {
@@ -846,6 +919,32 @@ public static class TradeEndpoints
         }
         await Audit.WriteAsync(conn, tx, companyId, userId, id is null ? "create" : "update", "order", orderId, $"{kind} {orderNo}");
         return orderId;
+    }
+
+    /// <summary>
+    /// Báo giá NCC / đơn mua theo đề nghị mua hàng (142): đề nghị cùng đơn vị, chưa huỷ; dòng theo đề nghị phải là dòng của đề nghị đó, cùng mặt hàng.
+    /// Đơn mua (lập mới hoặc đổi đề nghị): đề nghị thuộc quy trình phê duyệt phải duyệt xong.
+    /// </summary>
+    private static async Task CheckRequestLinkAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, string kind, int? requestId,
+        int? previousRequest, List<OrderLineInput> lines)
+    {
+        if (requestId is not int rid)
+        {
+            if (kind is "RQ" or "PO" && lines.Any(l => l.RequestLineId is not null))
+                throw new ErpException("Dòng hàng theo đề nghị mua nhưng chưa chọn đề nghị mua hàng.");
+            return;
+        }
+        var r = await conn.QuerySingleOrDefaultAsync<(string Kind, string Status, string OrderNo)>(
+            "select kind, status, order_no from orders where id = @rid and company_id = @companyId", new { rid, companyId }, tx);
+        if (r.Kind != "PR") throw new ErpException("Không tìm thấy đề nghị mua hàng.", 404);
+        if (r.Status == "cancelled" && previousRequest != rid) throw new ErpException($"Đề nghị mua hàng {r.OrderNo} đã huỷ.");
+        if (kind == "PO" && previousRequest != rid && !await conn.ExecuteScalarAsync<bool>("select coalesce(approval_order_ok(@rid), true)", new { rid }, tx))
+            throw new ErpException($"Đề nghị mua hàng {r.OrderNo} cần được duyệt theo quy trình trước khi lập đơn mua hàng — mở đề nghị, bấm Gửi duyệt.");
+        var reqLines = (await conn.QueryAsync<(long Id, int ItemId)>("select id, item_id from order_lines where order_id = @rid", new { rid }, tx))
+            .ToDictionary(x => x.Id, x => x.ItemId);
+        for (var i = 0; i < lines.Count; i++)
+            if (lines[i].RequestLineId is long rl && (!reqLines.TryGetValue(rl, out var item) || item != lines[i].ItemId))
+                throw new ErpException($"Dòng {i + 1}: không phải dòng của đề nghị mua hàng {r.OrderNo} hoặc khác mặt hàng.");
     }
 
     private static async Task<bool> SameLines(IDbConnection conn, IDbTransaction tx, int orderId, List<TradeLine> lines)

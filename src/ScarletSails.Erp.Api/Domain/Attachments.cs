@@ -29,7 +29,7 @@ public static class AttachmentOwners
     public static readonly AttachmentOwner Voucher = new("voucher", "vouchers", "voucher_id", "vouchers", "chứng từ", Perm.VoucherView, Perm.VoucherEdit,
         "{0}.voucher_type || ' ' || {0}.voucher_no");
     public static readonly AttachmentOwner Order = new("order", "orders", "order_id", "orders", "đơn hàng", Perm.VoucherView, Perm.VoucherEdit,
-        "case {0}.kind when 'QT' then 'Báo giá ' when 'PO' then 'Đơn mua hàng ' else 'Đơn đặt hàng ' end || {0}.order_no");
+        "case {0}.kind when 'QT' then 'Báo giá ' when 'PO' then 'Đơn mua hàng ' when 'PR' then 'Đề nghị mua hàng ' when 'RQ' then 'Báo giá NCC ' else 'Đơn đặt hàng ' end || {0}.order_no");
     public static readonly AttachmentOwner Asset = new("asset", "assets", "asset_id", "fixed_assets", "tài sản", Perm.CatView, Perm.CatEdit,
         "case {0}.kind when 'tool' then 'CCDC ' else 'TSCĐ ' end || {0}.code || ' — ' || {0}.name");
     public static readonly AttachmentOwner Loan = new("loan", "loans", "loan_id", "loan_contracts", "khế ước vay", Perm.CatView, Perm.CatEdit,

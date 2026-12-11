@@ -2,9 +2,10 @@
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
 - [ ] ERP-SAP-GAPS (11/12, người dùng chọn làm theo thứ tự): ~~(1) đơn vị tính quy đổi~~ (140); ~~(2) phiếu giao hàng tách hoá đơn~~ (141);
-      (3) đề nghị mua → báo giá NCC → so sánh → đơn mua (có duyệt); (4) doanh thu chưa thực hiện 3387 phân bổ nhiều kỳ; (6) lãi lỗ theo bộ phận / kênh / khu vực
+      ~~(3) đề nghị mua → báo giá NCC → so sánh → đơn mua (có duyệt)~~ (142); (4) doanh thu chưa thực hiện 3387 phân bổ nhiều kỳ; (6) lãi lỗ theo bộ phận / kênh / khu vực
       (trung tâm chi phí, phân bổ chi phí chung). Chỉ làm khi được yêu cầu: serial + bảo hành, hoa hồng, MRP, dịch vụ sau bán, vị trí kho.
-      Phiếu giao còn có thể làm thêm: báo cáo "hàng đã giao chưa xuất hoá đơn" theo tuổi, phiếu giao có lô.
+      Phiếu giao còn có thể làm thêm: báo cáo "hàng đã giao chưa xuất hoá đơn" theo tuổi, phiếu giao có lô. Đề nghị mua còn có thể: gửi email yêu cầu báo giá
+      cho NCC, lập đề nghị từ gợi ý đặt hàng theo tồn kho, bộ phận đề nghị (chưa có danh mục bộ phận — dùng người đề nghị).
 - [x] ERP-LENDING (121): ~~dự báo dòng tiền thu nợ cho vay~~ (11/12); ~~đánh giá tỷ giá riêng từng khế ước cho vay ngoại tệ~~ (11/12). Còn: ngân hàng điện tử
       (kết nối trực tiếp ngân hàng) — cần kết nối bên ngoài.
 - [x] ERP-COSTING-GAPS (11/12, đối chiếu menu Giá thành — đã làm: dở dang đầu kỳ theo đối tượng 128; đơn đặt hàng là đối tượng tập hợp chi phí, báo cáo

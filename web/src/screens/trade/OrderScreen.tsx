@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BadgePercent, ClipboardList, Factory, FileCheck2, Paperclip, Pencil, Plus, RefreshCw, Save, Target, Trash2, Truck } from 'lucide-react';
+import { BadgePercent, ClipboardList, Factory, FileCheck2, FilePlus2, Paperclip, Pencil, Plus, RefreshCw, Save, Scale, Target, Trash2, Truck } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -19,13 +19,26 @@ import { ApprovalPanel, type ApprovalDoc } from '../../components/ApprovalPanel'
 import { ContractCombo } from './ContractScreen';
 import { OrderJobDialog, createOrderJob } from './OrderJobDialog';
 import type { ProductionPrefill } from '../costing/ProductionOrderScreen';
+import { QuoteCompareDialog } from './QuoteCompareDialog';
 
-type Kind = 'SO' | 'PO' | 'QT';
+/** SO đơn bán, PO đơn mua, QT báo giá bán, PR đề nghị mua hàng, RQ báo giá nhà cung cấp (142). */
+type Kind = 'SO' | 'PO' | 'QT' | 'PR' | 'RQ';
 type Status = 'draft' | 'open' | 'done' | 'cancelled';
 const ORDER_STATUS: Record<Status, string> = { draft: 'Nháp', open: 'Đang thực hiện', done: 'Hoàn thành', cancelled: 'Huỷ' };
 const QUOTE_STATUS: Record<Status, string> = { draft: 'Nháp', open: 'Chờ khách', done: 'Đã chốt đơn', cancelled: 'Không thành' };
-const statusNames = (kind: Kind) => (kind === 'QT' ? QUOTE_STATUS : ORDER_STATUS);
-const SCREEN: Record<Kind, string> = { SO: 'sales/orders', PO: 'purchase/orders', QT: 'sales/quotes' };
+const REQUEST_STATUS: Record<Status, string> = { draft: 'Nháp', open: 'Chờ đặt mua', done: 'Đã đặt mua đủ', cancelled: 'Huỷ' };
+const RFQ_STATUS: Record<Status, string> = { draft: 'Nháp', open: 'Chờ chọn', done: 'Đã lập đơn mua', cancelled: 'Không chọn' };
+const statusNames = (kind: Kind) => (kind === 'QT' ? QUOTE_STATUS : kind === 'PR' ? REQUEST_STATUS : kind === 'RQ' ? RFQ_STATUS : ORDER_STATUS);
+const SCREEN: Record<Kind, string> = { SO: 'sales/orders', PO: 'purchase/orders', QT: 'sales/quotes', PR: 'purchase/requests', RQ: 'purchase/supplier-quotes' };
+/** Nhãn theo loại: tên màn, danh từ ngắn / đầy đủ (chữ thường), số, ngày, đối tượng. */
+const META: Record<Kind, { title: string; noun: string; full: string; no: string; date: string; partner: string; partnerCode: string }> = {
+  SO: { title: 'Đơn đặt hàng (bán)', noun: 'đơn', full: 'đơn đặt hàng', no: 'Số đơn', date: 'Ngày đặt', partner: 'Khách hàng', partnerCode: 'Mã khách' },
+  PO: { title: 'Đơn mua hàng', noun: 'đơn', full: 'đơn mua hàng', no: 'Số đơn', date: 'Ngày đặt', partner: 'Nhà cung cấp', partnerCode: 'Mã NCC' },
+  QT: { title: 'Báo giá', noun: 'báo giá', full: 'báo giá', no: 'Số báo giá', date: 'Ngày báo giá', partner: 'Khách hàng', partnerCode: 'Mã khách' },
+  PR: { title: 'Đề nghị mua hàng', noun: 'đề nghị', full: 'đề nghị mua hàng', no: 'Số đề nghị', date: 'Ngày đề nghị', partner: 'Người đề nghị', partnerCode: 'Mã NV' },
+  RQ: { title: 'Báo giá nhà cung cấp', noun: 'báo giá NCC', full: 'báo giá nhà cung cấp', no: 'Số báo giá', date: 'Ngày báo giá', partner: 'Nhà cung cấp', partnerCode: 'Mã NCC' },
+};
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const STATUS_CLASS: Record<Status, string> = { draft: 'badge-warn', open: 'badge', done: 'badge-ok', cancelled: 'badge-err' };
 
 type Row = {
@@ -36,6 +49,8 @@ type Row = {
   source_order_no: string | null; converted_order_no: string | null; file_count: number;
   /** Đơn bán: vụ việc (đối tượng tập hợp chi phí) của đơn (129). */
   job_id?: number | null; job_code?: string | null; job_name?: string | null;
+  /** Báo giá NCC / đơn mua theo đề nghị mua hàng; đề nghị: đã đặt mua, số báo giá NCC, các đơn mua (142). */
+  request_id?: number | null; request_no?: string | null; purchased_qty?: number; quote_count?: number; purchase_orders?: string | null;
 };
 type Line = {
   id?: number; item_id: number | null; item_code?: string; item_name?: string; unit?: string; item_type?: string; description: string | null;
@@ -43,6 +58,8 @@ type Line = {
   vat_rate: number | null; vat_amount?: number; invoiced_qty?: number;
   /** Đơn bán: số đã xuất kho cho khách (phiếu giao hàng + hoá đơn xuất thẳng, 141). */
   delivered_qty?: number;
+  /** Báo giá NCC / đơn mua: dòng đề nghị mua tương ứng; đề nghị: đã đặt mua, số báo giá NCC của dòng (142). */
+  request_line_id?: number | null; purchased_qty?: number; quote_count?: number;
   /** Đơn bán / báo giá: chương trình khuyến mại của dòng (chiết khấu / hàng tặng giá 0). */
   promotion_id?: number | null; promotion_code?: string | null;
   /** Mã thống kê của dòng — chuyển sang hoá đơn / đơn lập từ báo giá. */
@@ -61,6 +78,8 @@ export type OrderPrefill = {
   source_order_id?: number; source_order_no?: string; salesperson_id?: number | null; currency?: string; exchange_rate?: number; lines?: Line[];
   /** Lập đơn từ hợp đồng (109). */
   contract_id?: number | null;
+  /** Báo giá NCC / đơn mua theo đề nghị mua hàng (142). */
+  request_id?: number | null; request_no?: string | null;
 };
 
 /** Phần còn lại của dòng đơn (đặt − done, theo đơn vị cơ bản) quy theo đơn vị quy đổi (nếu số lượng quy ra đơn vị đó có tối đa 3 số lẻ). */
@@ -73,10 +92,13 @@ function uomRemaining(l: Line, done = Number(l.invoiced_qty ?? 0)): Partial<Line
 }
 
 export function OrderScreen({ kind }: { kind: Kind }) {
-  const sale = kind !== 'PO';
+  const sale = kind === 'SO' || kind === 'QT';
   const quote = kind === 'QT';
+  const req = kind === 'PR';
+  const rfq = kind === 'RQ';
+  const M = META[kind];
   const STATUS = statusNames(kind);
-  const title = quote ? 'Báo giá' : sale ? 'Đơn đặt hàng (bán)' : 'Đơn mua hàng';
+  const title = M.title;
   const [from, setFrom] = useState<string | null>(isoYearStart());
   const [to, setTo] = useState<string | null>(`${new Date().getFullYear()}-12-31`);
   const [status, setStatus] = useState('');
@@ -90,6 +112,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
   const canEdit = can('voucher.edit');
   const [filesOf, setFilesOf] = useState<Row | null>(null);
   const [jobOf, setJobOf] = useState<Row | null>(null);
+  const [compareOf, setCompareOf] = useState<Row | null>(null);
   const so = kind === 'SO';
 
   const load = useCallback(async (selectId?: number) => {
@@ -145,7 +168,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
   async function approvedOrWarn(r: Row) {
     const a = await get<ApprovalDoc>('/approvals/doc', { orderId: r.id });
     if (!a.rule || a.approved) return true;
-    toast(`${quote ? 'Báo giá' : 'Đơn'} ${r.order_no} cần được duyệt theo quy trình "${a.rule.name}" trước — mở ${quote ? 'báo giá' : 'đơn'}, bấm Gửi duyệt.`, 'error');
+    toast(`${cap(M.noun)} ${r.order_no} cần được duyệt theo quy trình "${a.rule.name}" trước — mở ${M.noun}, bấm Gửi duyệt.`, 'error');
     return false;
   }
 
@@ -210,25 +233,47 @@ export function OrderScreen({ kind }: { kind: Kind }) {
     }
   }
 
-  /** Báo giá → đơn đặt hàng: mở form đơn mới điền sẵn từ báo giá. */
+  /** Báo giá → đơn đặt hàng; báo giá NCC → đơn mua hàng (theo cùng đề nghị mua, 142): mở form đơn mới điền sẵn từ báo giá. */
   async function makeOrder(r: Row) {
-    if (r.converted_order_no) return toast(`Báo giá đã lập đơn ${r.converted_order_no}.`, 'error');
+    if (r.converted_order_no) return toast(`${cap(M.noun)} đã lập đơn ${r.converted_order_no}.`, 'error');
+    if (rfq && r.valid_until && r.valid_until.slice(0, 10) < (isoToday() as string)) return toast(`Báo giá NCC ${r.order_no} đã hết hiệu lực.`, 'error');
     try {
       if (!(await approvedOrWarn(r))) return;
       const d = await get<Detail>(`/orders/${r.id}`);
       const prefill: OrderPrefill = {
-        partner_id: d.header.partner_id, description: d.header.description || `Theo báo giá ${d.header.order_no}`,
-        source_order_id: d.header.id, source_order_no: d.header.order_no, salesperson_id: d.header.salesperson_id,
+        partner_id: d.header.partner_id, description: d.header.description || `Theo ${M.noun} ${d.header.order_no}`,
+        source_order_id: d.header.id, source_order_no: d.header.order_no, salesperson_id: rfq ? null : d.header.salesperson_id,
         currency: d.header.currency ?? 'VND', exchange_rate: Number(d.header.exchange_rate) || 1,
+        ...(rfq ? { request_id: d.header.request_id ?? null, request_no: d.header.request_no ?? null } : {}),
         lines: d.lines.map((l) => ({
           item_id: l.item_id, description: l.description, quantity: Number(l.quantity), unit_price: Number(l.unit_price),
           ...(l.uom ? { uom: l.uom, uom_factor: Number(l.uom_factor), quantity: Number(l.uom_qty), unit_price: Number(l.uom_price) } : {}),
           discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
-          vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), auto_price: false, promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null,
-          stat_code_id: l.stat_code_id ?? null,
+          vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), auto_price: false, stat_code_id: l.stat_code_id ?? null,
+          ...(rfq ? { request_line_id: l.request_line_id ?? null } : { promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null }),
         })),
       };
-      drillTo('sales/orders', { prefill });
+      drillTo(rfq ? 'purchase/orders' : 'sales/orders', { prefill });
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  /** Đề nghị mua hàng → báo giá nhà cung cấp cho phần chưa đặt mua (142): chọn NCC, nhập giá NCC chào. */
+  async function makeRfq(r: Row) {
+    try {
+      const d = await get<Detail>(`/orders/${r.id}`);
+      const done = (l: Line) => Number(l.purchased_qty ?? 0);
+      const left = d.lines.filter((l) => Number(l.quantity) - done(l) > 0);
+      if (left.length === 0) return toast('Đề nghị đã đặt mua đủ số lượng.', 'error');
+      const prefill: OrderPrefill = {
+        partner_id: null, description: `Báo giá theo đề nghị ${d.header.order_no}`, request_id: d.header.id, request_no: d.header.order_no,
+        lines: left.map((l) => ({
+          item_id: l.item_id, description: l.description, quantity: Number(l.quantity) - done(l), ...uomRemaining(l, done(l)), unit_price: null,
+          discount_rate: null, discount_amount: null, vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), request_line_id: l.id ?? null,
+        })),
+      };
+      drillTo('purchase/supplier-quotes', { prefill });
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -267,22 +312,45 @@ export function OrderScreen({ kind }: { kind: Kind }) {
       render: (r) => <FileCountCell count={Number(r.file_count ?? 0)} onOpen={() => setFilesOf(r)} />,
     };
     const head: Column<Row>[] = [
-    { key: 'order_date', title: quote ? 'Ngày báo giá' : 'Ngày đặt', type: 'date', width: 92 },
-    { key: 'order_no', title: quote ? 'Số báo giá' : 'Số đơn', width: 112, render: (r) => <span className="link">{r.order_no}</span> },
-    { key: 'partner_code', title: sale ? 'Mã khách' : 'Mã NCC', width: 90 },
-    { key: 'partner_name', title: sale ? 'Khách hàng' : 'Nhà cung cấp', width: 240 },
+    { key: 'order_date', title: M.date, type: 'date', width: 92 },
+    { key: 'order_no', title: M.no, width: 112, render: (r) => <span className="link">{r.order_no}</span> },
+    { key: 'partner_code', title: M.partnerCode, width: 90 },
+    { key: 'partner_name', title: M.partner, width: 240 },
     { key: 'description', title: 'Diễn giải', width: 220 },
     ...(sale ? [{ key: 'salesperson_name', title: 'NV bán hàng', width: 150 } as Column<Row>] : []),
     ];
-    if (quote) {
+    const statusCol: Column<Row> = {
+      key: 'status', title: 'Trạng thái', width: 120, align: 'center', value: (r) => STATUS[r.status],
+      render: (r) => <span className={'badge ' + STATUS_CLASS[r.status]}>{STATUS[r.status]}</span>,
+    };
+    const pctCol = (key: string, title: string, done: (r: Row) => number): Column<Row> => ({
+      key, title, width: 120, align: 'center',
+      value: (r) => (r.ordered_qty ? Math.round((done(r) / Number(r.ordered_qty)) * 100) : 0),
+      render: (r) => {
+        const pct = r.ordered_qty ? Math.min(100, Math.round((done(r) / Number(r.ordered_qty)) * 100)) : 0;
+        return <span className="progress"><i style={{ width: `${pct}%` }} /><b>{pct}%</b></span>;
+      },
+    });
+    if (req) {
       return [...head,
+        { key: 'delivery_date', title: 'Ngày cần', type: 'date', width: 92 },
+        { key: 'total_amount', title: 'Giá trị dự kiến', type: 'money', width: 130 },
+        { key: 'quote_count', title: 'Báo giá NCC', type: 'number', decimals: 0, width: 96, align: 'center' },
+        pctCol('progress', 'Đã đặt mua', (r) => Number(r.purchased_qty ?? 0)),
+        { key: 'purchase_orders', title: 'Đơn mua', width: 160 },
+        statusCol, fileCol,
+      ];
+    }
+    if (quote || rfq) {
+      return [...head,
+        ...(rfq ? [{ key: 'request_no', title: 'Theo đề nghị', width: 110 } as Column<Row>] : []),
         {
           key: 'valid_until', title: 'Hiệu lực đến', type: 'date', width: 100,
           render: (r) => (r.valid_until ? <span className={r.status === 'open' && r.valid_until < today ? 'text-err' : ''}>{fmtDate(r.valid_until)}{r.status === 'open' && r.valid_until < today ? ' (hết hạn)' : ''}</span> : ''),
         },
         { key: 'total_amount', title: 'Tổng tiền', type: 'money', decimals: 2, width: 130 },
         { key: 'currency', title: 'Tiền', width: 56, align: 'center' },
-        { key: 'converted_order_no', title: 'Đơn đặt hàng', width: 120 },
+        { key: 'converted_order_no', title: rfq ? 'Đơn mua' : 'Đơn đặt hàng', width: 120 },
         {
           key: 'status', title: 'Trạng thái', width: 120, align: 'center', value: (r) => STATUS[r.status],
           render: (r) => <span className={'badge ' + STATUS_CLASS[r.status]}>{STATUS[r.status]}</span>,
@@ -291,7 +359,8 @@ export function OrderScreen({ kind }: { kind: Kind }) {
       ];
     }
     return [...head,
-    ...(sale ? [{ key: 'source_order_no', title: 'Từ báo giá', width: 110 } as Column<Row>] : []),
+    { key: 'source_order_no', title: sale ? 'Từ báo giá' : 'Từ báo giá NCC', width: 110 },
+    ...(sale ? [] : [{ key: 'request_no', title: 'Theo đề nghị', width: 110 } as Column<Row>]),
     ...(sale ? [{ key: 'job_code', title: 'Đối tượng THCP', width: 110, render: (r) => (r.job_code ? <span title={r.job_name ?? ''}>{r.job_code}</span> : '') } as Column<Row>] : []),
     { key: 'delivery_date', title: 'Ngày giao', type: 'date', width: 92 },
     { key: 'total_amount', title: 'Tổng tiền', type: 'money', decimals: 2, width: 130 },
@@ -311,26 +380,31 @@ export function OrderScreen({ kind }: { kind: Kind }) {
     },
     fileCol,
     ];
-  }, [sale, quote, STATUS]);
+  }, [sale, quote, req, rfq, M, STATUS]);
 
   const lineColumns = useMemo<Column<Line>[]>(() => [
     { key: 'item_code', title: 'Mã hàng', width: 96 },
     { key: 'item_name', title: 'Tên hàng', width: 260 },
     { key: 'unit', title: 'ĐVT', width: 60 },
-    { key: 'quantity', title: 'SL đặt', type: 'number', decimals: 3, width: 90, total: true },
+    { key: 'quantity', title: req ? 'SL đề nghị' : rfq ? 'SL báo giá' : 'SL đặt', type: 'number', decimals: 3, width: 90, total: true },
     { key: 'uom', title: 'Theo đơn vị nhập', width: 120, value: (l) => (l.uom ? `${fmtMoney(Number(l.uom_qty), 3)} ${l.uom}` : '') },
     ...(so ? [
       { key: 'delivered_qty', title: 'Đã giao', type: 'number', decimals: 3, width: 90, total: true },
     ] as Column<Line>[] : []),
-    ...(quote ? [] : [
+    ...(req ? [
+      { key: 'purchased_qty', title: 'Đã đặt mua', type: 'number', decimals: 3, width: 96, total: true },
+      { key: 'remaining', title: 'Còn lại', type: 'number', decimals: 3, width: 90, total: true, value: (l) => Number(l.quantity) - Number(l.purchased_qty ?? 0) },
+      { key: 'quote_count', title: 'Số báo giá NCC', type: 'number', decimals: 0, width: 104 },
+    ] as Column<Line>[] : []),
+    ...(quote || req || rfq ? [] : [
       { key: 'invoiced_qty', title: 'Đã lập HĐ', type: 'number', decimals: 3, width: 96, total: true },
       { key: 'remaining', title: 'Còn lại', type: 'number', decimals: 3, width: 90, total: true, value: (l) => Number(l.quantity) - Number(l.invoiced_qty ?? 0) },
     ] as Column<Line>[]),
-    { key: 'unit_price', title: 'Đơn giá', type: 'money', decimals: 2, width: 110 },
+    { key: 'unit_price', title: req ? 'Giá dự kiến' : 'Đơn giá', type: 'money', decimals: 2, width: 110 },
     { key: 'amount', title: 'Thành tiền', type: 'money', width: 120, total: true },
     { key: 'discount_amount', title: 'Chiết khấu', type: 'money', width: 104, total: true },
     { key: 'vat_amount', title: 'Thuế GTGT', type: 'money', width: 104, total: true },
-  ], [quote, so]);
+  ], [quote, so, req, rfq]);
 
   return (
     <div className="split">
@@ -338,10 +412,20 @@ export function OrderScreen({ kind }: { kind: Kind }) {
         <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditor({ id: null })}><Plus size={15} /> Mới</button>
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && setEditor({ id: sel.id })}><Pencil size={15} /> Sửa</button>
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && remove(sel)}><Trash2 size={15} /> Xoá</button>
-        {quote ? (
+        {quote || rfq ? (
           <button className="btn" disabled={!sel || !canEdit || sel.status === 'cancelled' || !!sel.converted_order_no} onClick={() => sel && makeOrder(sel)}>
-            <ClipboardList size={15} /> Lập đơn đặt hàng
+            <ClipboardList size={15} /> {rfq ? 'Lập đơn mua hàng' : 'Lập đơn đặt hàng'}
           </button>
+        ) : req ? (
+          <>
+            <button className="btn" disabled={!sel || !canEdit || sel.status === 'cancelled' || sel.status === 'done'} onClick={() => sel && makeRfq(sel)}
+              title="Lập báo giá của một nhà cung cấp cho phần chưa đặt mua của đề nghị">
+              <FilePlus2 size={15} /> Lập báo giá NCC
+            </button>
+            <button className="btn" disabled={!sel} onClick={() => sel && setCompareOf(sel)} title="So sánh giá các nhà cung cấp theo từng dòng, chọn và lập đơn mua">
+              <Scale size={15} /> So sánh báo giá
+            </button>
+          </>
         ) : (
           <button className="btn" disabled={!sel || !canEdit || sel.status === 'cancelled' || sel.status === 'done'} onClick={() => sel && makeInvoice(sel)}>
             <FileCheck2 size={15} /> {sale ? 'Lập hoá đơn bán' : 'Lập hoá đơn mua'}
@@ -382,9 +466,12 @@ export function OrderScreen({ kind }: { kind: Kind }) {
           onOpen={(r) => canEdit && setEditor({ id: r.id })}
           rowMenu={(r) => [
             { label: 'Sửa', icon: <Pencil size={14} />, onClick: () => setEditor({ id: r.id }), disabled: !canEdit },
-            quote
-              ? { label: 'Lập đơn đặt hàng', icon: <ClipboardList size={14} />, onClick: () => makeOrder(r), disabled: !canEdit || !!r.converted_order_no }
-              : { label: sale ? 'Lập hoá đơn bán' : 'Lập hoá đơn mua', icon: <FileCheck2 size={14} />, onClick: () => makeInvoice(r), disabled: !canEdit },
+            ...(quote || rfq
+              ? [{ label: rfq ? 'Lập đơn mua hàng' : 'Lập đơn đặt hàng', icon: <ClipboardList size={14} />, onClick: () => makeOrder(r), disabled: !canEdit || !!r.converted_order_no }]
+              : req
+                ? [{ label: 'Lập báo giá NCC', icon: <FilePlus2 size={14} />, onClick: () => makeRfq(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' },
+                  { label: 'So sánh báo giá…', icon: <Scale size={14} />, onClick: () => setCompareOf(r) }]
+                : [{ label: sale ? 'Lập hoá đơn bán' : 'Lập hoá đơn mua', icon: <FileCheck2 size={14} />, onClick: () => makeInvoice(r), disabled: !canEdit }]),
             ...(so ? [
               { label: 'Lập phiếu giao hàng', icon: <Truck size={14} />, onClick: () => makeDelivery(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' },
               { label: 'Đối tượng tập hợp chi phí…', icon: <Target size={14} />, onClick: () => setJobOf(r) },
@@ -402,7 +489,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
       </div>
       <div className="split-bottom">
         <div className="panel-title">
-          Chi tiết {quote ? 'báo giá' : 'đơn'} {detail && <span className="muted">— {detail.header.order_no} · {detail.header.partner_name}</span>}
+          Chi tiết {M.noun} {detail && <span className="muted">— {detail.header.order_no} · {detail.header.partner_name}</span>}
         </div>
         <DataGrid
           rows={detail?.lines ?? []}
@@ -417,9 +504,11 @@ export function OrderScreen({ kind }: { kind: Kind }) {
       {editor && <OrderEditor kind={kind} id={editor.id} prefill={editor.prefill} onClose={() => setEditor(null)} onSaved={(id) => load(id)} />}
       {jobOf && <OrderJobDialog order={rows.find((x) => x.id === jobOf.id) ?? jobOf} onClose={() => setJobOf(null)} onChanged={() => void load(jobOf.id)} />}
       {filesOf && (
-        <AttachmentsDialog voucherId={filesOf.id} owner="order" title={`${quote ? 'báo giá' : 'đơn'} ${filesOf.order_no} · ${filesOf.partner_name}`}
+        <AttachmentsDialog voucherId={filesOf.id} owner="order" title={`${M.noun} ${filesOf.order_no} · ${filesOf.partner_name}`}
           onClose={() => setFilesOf(null)} onChanged={() => load(filesOf.id)} />
       )}
+      {compareOf && <QuoteCompareDialog requestId={compareOf.id} requestNo={compareOf.order_no} canEdit={canEdit} onClose={() => setCompareOf(null)}
+        onDone={() => load(compareOf.id)} />}
     </div>
   );
 }
@@ -428,8 +517,11 @@ const VAT_OPTS: ComboOption[] = [10, 8, 5, 0].map((r) => ({ value: String(r), la
 const emptyLine = (): Line => ({ item_id: null, description: null, quantity: null, unit_price: null, discount_rate: null, discount_amount: null, vat_rate: null });
 
 function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: number | null; prefill?: OrderPrefill; onClose: () => void; onSaved: (id: number) => void }) {
-  const sale = kind !== 'PO';
+  const sale = kind === 'SO' || kind === 'QT';
   const quote = kind === 'QT';
+  const req = kind === 'PR';
+  const rfq = kind === 'RQ';
+  const M = META[kind];
   const STATUS = statusNames(kind);
   const def = TRADE_TYPES[sale ? 'HD' : 'MH'];
   const partners = useCatalog('partners');
@@ -443,6 +535,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
     description: prefill?.description ?? '', status: 'open' as Status, currency: prefill?.currency ?? 'VND', exchange_rate: (prefill?.exchange_rate ?? 1) as number | null,
     valid_until: null as string | null, salesperson_id: (prefill?.salesperson_id ?? null) as number | null,
     contract_id: (prefill?.contract_id ?? null) as number | null,
+    request_id: (prefill?.request_id ?? null) as number | null, request_no: (prefill?.request_no ?? null) as string | null,
   });
   const [lines, setLines] = useState<Line[]>(prefill?.lines?.length ? prefill.lines : [emptyLine()]);
   const [locked, setLocked] = useState(false);
@@ -459,10 +552,11 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
         order_no: h.order_no, order_date: h.order_date, delivery_date: h.delivery_date, partner_id: h.partner_id, description: h.description ?? '',
         status: h.status, currency: h.currency ?? 'VND', exchange_rate: Number(h.exchange_rate) || 1,
         valid_until: h.valid_until ?? null, salesperson_id: h.salesperson_id ?? null, contract_id: h.contract_id ?? null,
+        request_id: h.request_id ?? null, request_no: h.request_no ?? null,
       });
       setLines(d.lines.map((l) => ({ ...l, quantity: Number(l.uom ? l.uom_qty : l.quantity), unit_price: Number(l.uom ? l.uom_price : l.unit_price),
         uom_factor: l.uom ? Number(l.uom_factor) : null, discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_amount) || null, vat_rate: l.vat_rate === null ? null : Number(l.vat_rate) })));
-      setLocked(d.lines.some((l) => Number(l.invoiced_qty ?? 0) > 0));
+      setLocked(d.lines.some((l) => Number(l.invoiced_qty ?? 0) > 0 || (req && (Number(l.purchased_qty ?? 0) > 0 || Number(l.quote_count ?? 0) > 0))));
     }, (e) => setErr(errorText(e)));
   }, [id]);
 
@@ -472,8 +566,8 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
   }, [id, kind, head.order_date]);
 
   const partnerOpts = useMemo<ComboOption[]>(
-    () => partners.filter((p) => p.is_active && (sale ? p.is_customer : p.is_supplier)).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
-    [partners, sale],
+    () => partners.filter((p) => p.is_active && (req ? p.is_employee : sale ? p.is_customer : p.is_supplier)).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
+    [partners, sale, req],
   );
   const staffOpts = useMemo<ComboOption[]>(
     () => partners.filter((p) => p.is_active && p.is_employee).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
@@ -533,18 +627,19 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
   async function save() {
     setErr('');
     const clean = lines.filter((l) => l.item_id || l.quantity);
-    if (!head.partner_id) return setErr(sale ? 'Chưa chọn khách hàng.' : 'Chưa chọn nhà cung cấp.');
+    if (!head.partner_id) return setErr(`Chưa chọn ${M.partner.toLowerCase()}.`);
     if (!head.order_date) return setErr('Chưa nhập ngày đặt.');
     if (clean.length === 0 || clean.some((l) => !l.item_id)) return setErr('Dòng hàng chưa chọn mặt hàng.');
     const body = {
       kind, order_no: head.order_no.trim() || null, order_date: head.order_date, delivery_date: head.delivery_date, partner_id: head.partner_id,
-      description: head.description || null, status: head.status, currency: head.currency, exchange_rate: isForeign ? head.exchange_rate : 1,
-      valid_until: quote ? head.valid_until : null, salesperson_id: sale ? head.salesperson_id : null, contract_id: quote ? null : head.contract_id,
+      description: head.description || null, status: head.status, currency: req ? 'VND' : head.currency, exchange_rate: isForeign && !req ? head.exchange_rate : 1,
+      valid_until: quote || rfq ? head.valid_until : null, salesperson_id: sale ? head.salesperson_id : null,
+      contract_id: kind === 'SO' || kind === 'PO' ? head.contract_id : null, request_id: rfq || kind === 'PO' ? head.request_id : null,
       source_order_id: id === null ? prefill?.source_order_id ?? null : null,
       lines: clean.map((l) => ({
         item_id: l.item_id, description: l.description || null, quantity: l.quantity ?? 0, unit_price: l.unit_price ?? 0, uom: l.uom ?? null,
         discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount, vat_rate: l.vat_rate,
-        promotion_id: sale ? l.promotion_id ?? null : null, stat_code_id: l.stat_code_id ?? null,
+        promotion_id: sale ? l.promotion_id ?? null : null, stat_code_id: l.stat_code_id ?? null, request_line_id: head.request_id ? l.request_line_id ?? null : null,
       })),
     };
     setBusy(true);
@@ -555,7 +650,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
       });
       if (id === null && prefill?.opportunity_id) await post(`/crm/opportunities/${prefill.opportunity_id}/link-order`, { order_id: r.id });
       await finishPending(r.id, pending, 'order');
-      toast(prefill?.opportunity_id ? (quote ? 'Đã lưu báo giá và gắn vào cơ hội bán hàng.' : 'Đã lưu đơn và gắn vào cơ hội bán hàng.') : prefill?.source_order_no ? `Đã lập đơn từ báo giá ${prefill.source_order_no}.` : quote ? 'Đã lưu báo giá.' : 'Đã lưu đơn.');
+      toast(prefill?.opportunity_id ? (quote ? 'Đã lưu báo giá và gắn vào cơ hội bán hàng.' : 'Đã lưu đơn và gắn vào cơ hội bán hàng.') : prefill?.source_order_no ? `Đã lập đơn từ ${rfq || kind === 'PO' ? 'báo giá NCC' : 'báo giá'} ${prefill.source_order_no}.` : quote || req || rfq ? `Đã lưu ${M.noun}.` : 'Đã lưu đơn.');
       onSaved(r.id);
       onClose();
     } catch (e) {
@@ -567,24 +662,24 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
 
   return (
     <Dialog
-      title={`${id === null ? 'Thêm' : 'Sửa'} ${quote ? 'báo giá' : sale ? 'đơn đặt hàng' : 'đơn mua hàng'}${prefill?.source_order_no ? ` — từ báo giá ${prefill.source_order_no}` : ''}`}
+      title={`${id === null ? 'Thêm' : 'Sửa'} ${M.full}${prefill?.source_order_no ? ` — từ báo giá ${prefill.source_order_no}` : ''}${head.request_no ? ` — theo đề nghị ${head.request_no}` : ''}`}
       onClose={onClose}
       width={showStat ? "min(1240px, 96vw)" : "min(1100px, 96vw)"}
       bodyClass="voucher-body"
       footer={
         <>
-          {err ? <div className="form-error grow">{err}</div> : <span className="muted small grow">{locked ? 'Đơn đã lập hoá đơn: chỉ sửa được ngày giao, diễn giải, trạng thái.' : ''}</span>}
+          {err ? <div className="form-error grow">{err}</div> : <span className="muted small grow">{locked ? (req ? 'Đề nghị đã có báo giá NCC / đơn mua: chỉ sửa được ngày cần, diễn giải, trạng thái.' : 'Đơn đã lập hoá đơn: chỉ sửa được ngày giao, diễn giải, trạng thái.') : ''}</span>}
           <button className="btn" onClick={onClose}>Đóng</button>
           <button className="btn btn-primary" disabled={busy} onClick={save}><Save size={15} /> Lưu</button>
         </>
       }
     >
-      {kind === 'PO' && <RiskNotice partnerId={head.partner_id} />}
+      {(kind === 'PO' || rfq) && <RiskNotice partnerId={head.partner_id} />}
       {kind === 'SO' && head.status === 'open' && <CreditNotice partnerId={head.partner_id} amount={total * (isForeign ? head.exchange_rate ?? 0 : 1)} orderId={id} />}
       <div className="voucher-head">
         <div className="form-grid">
           <label className="fld span2">
-            <span>{sale ? 'Khách hàng' : 'Nhà cung cấp'}<i className="req">*</i></span>
+            <span>{M.partner}<i className="req">*</i></span>
             <Combo value={head.partner_id ? String(head.partner_id) : null} options={partnerOpts} dropdownWidth={460} autoFocus={id === null}
               onChange={(v) => { const nh = { ...head, partner_id: v ? Number(v) : null }; setHead(nh); applyPrices(lines, undefined, nh); }} />
           </label>
@@ -605,7 +700,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
                 onChange={(v) => setHead({ ...head, salesperson_id: v ? Number(v) : null })} />
             </label>
           )}
-          {!quote && (
+          {(kind === 'SO' || kind === 'PO') && (
             <label className="fld" title="Đơn thuộc hợp đồng: hoá đơn lập từ đơn tự thuộc hợp đồng đó">
               <span>Hợp đồng</span>
               <ContractCombo kind={sale ? 'sale' : 'purchase'} partnerId={head.partner_id} value={head.contract_id} disabled={locked}
@@ -615,25 +710,26 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
         </div>
         <div className="voucher-side">
           <label className="fld">
-            <span>{quote ? 'Số báo giá' : 'Số đơn'}</span>
+            <span>{M.no}</span>
             <input className="inp" value={head.order_no} disabled={locked} placeholder={nextNo ? `${nextNo} (tự cấp)` : 'Tự cấp khi lưu'} onChange={(e) => setHead({ ...head, order_no: e.target.value })} />
           </label>
           <label className="fld">
-            <span>{quote ? 'Ngày báo giá' : 'Ngày đặt'}</span>
+            <span>{M.date}</span>
             <DateInput value={head.order_date} onChange={(v) => setHead({ ...head, order_date: v })} />
           </label>
-          {quote ? (
+          {(quote || rfq) && (
             <label className="fld">
               <span>Hiệu lực đến</span>
               <DateInput value={head.valid_until} onChange={(v) => setHead({ ...head, valid_until: v })} />
             </label>
-          ) : (
+          )}
+          {!quote && (
             <label className="fld">
-              <span>Ngày giao dự kiến</span>
+              <span>{req ? 'Ngày cần hàng' : 'Ngày giao dự kiến'}</span>
               <DateInput value={head.delivery_date} onChange={(v) => setHead({ ...head, delivery_date: v })} />
             </label>
           )}
-          <div className="fx-row">
+          {!req && <div className="fx-row">
             <label className="fld">
               <span>Loại tiền</span>
               <Combo value={head.currency} options={currencyOpts} onChange={(v) => changeCurrency(v ?? 'VND')} showValue dropdownWidth={220} disabled={locked} />
@@ -642,7 +738,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
               <span>Tỷ giá</span>
               <MoneyInput value={head.exchange_rate} decimals={2} disabled={!isForeign || locked} onChange={(v) => setHead({ ...head, exchange_rate: v })} />
             </label>
-          </div>
+          </div>}
         </div>
       </div>
       <div className="lines">
@@ -652,7 +748,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
               <th style={{ width: 32 }}>#</th>
               <th style={{ width: 230 }}>Mặt hàng</th>
               <th style={{ width: 96 }} className="num">Số lượng</th>
-              <th style={{ width: 120 }} className="num">Đơn giá{isForeign ? ` (${head.currency})` : ''}</th>
+              <th style={{ width: 120 }} className="num">{req ? 'Giá dự kiến' : 'Đơn giá'}{isForeign ? ` (${head.currency})` : ''}</th>
               <th style={{ width: 124 }} className="num">Thành tiền{isForeign ? ` (${head.currency})` : ''}</th>
               <th style={{ width: 70 }} className="num">CK %</th>
               <th style={{ width: 84 }}>Thuế</th>

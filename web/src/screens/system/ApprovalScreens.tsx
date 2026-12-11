@@ -195,7 +195,7 @@ const REQ_TYPES = [{ code: 'payment', title: 'Đề nghị chi' }, { code: 'rece
 /** Đơn hàng duyệt được (106) + màn mở đơn. */
 const ORDER_TYPES = [
   { code: 'SO', title: 'Đơn đặt hàng', screen: 'sales/orders' }, { code: 'QT', title: 'Báo giá', screen: 'sales/quotes' },
-  { code: 'PO', title: 'Đơn mua hàng', screen: 'purchase/orders' },
+  { code: 'PO', title: 'Đơn mua hàng', screen: 'purchase/orders' }, { code: 'PR', title: 'Đề nghị mua hàng', screen: 'purchase/requests' },
 ];
 const KIND_TITLE: Record<Rule['doc_kind'], string> = { voucher: 'Chứng từ', cash_request: 'Đề nghị thu, chi', order: 'Đơn hàng, báo giá' };
 

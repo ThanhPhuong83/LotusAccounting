@@ -15,7 +15,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
   overview: {
     intro: 'Dòng chảy chứng từ chính của đơn vị: mua hàng nhập kho, bán hàng xuất kho, thu chi tiền, cuối kỳ lập thuế và báo cáo tài chính.',
     stages: [
-      { title: 'Mua hàng', hint: 'Đặt hàng, nhận hoá đơn, nhập kho', nodes: ['purchase/flow', 'purchase/orders', 'purchase/invoices'] },
+      { title: 'Mua hàng', hint: 'Đề nghị, báo giá NCC, đặt hàng, nhận hoá đơn, nhập kho', nodes: ['purchase/flow', 'purchase/requests', 'purchase/supplier-quotes', 'purchase/orders', 'purchase/invoices'] },
       { title: 'Kho', hint: 'Nhập, xuất, kiểm kê, tính giá', nodes: ['inventory/flow', 'inventory/stock-summary'] },
       { title: 'Bán hàng', hint: 'Báo giá, đơn hàng, giao hàng, hoá đơn', nodes: ['sales/flow', 'sales/orders', 'sales/deliveries', 'sales/invoices'] },
       { title: 'Tiền và công nợ', hint: 'Thu khách hàng, trả nhà cung cấp', nodes: ['cash/flow', 'ar/flow', 'ap/flow'] },

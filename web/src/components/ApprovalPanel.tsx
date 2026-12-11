@@ -77,7 +77,7 @@ export function ApprovalPanel(props: { voucherId?: number | null; orderId?: numb
   let head: React.ReactNode;
   let cls = 'apv-info';
   if (d.approved) {
-    head = <><CheckCircle2 size={15} /> Đã duyệt đủ {r!.levels} cấp — {isOrder ? (d.doc.type === 'QT' ? 'lập đơn đặt hàng được' : 'lập hoá đơn được') : 'ghi sổ được'}</>;
+    head = <><CheckCircle2 size={15} /> Đã duyệt đủ {r!.levels} cấp — {isOrder ? (d.doc.type === 'QT' ? 'lập đơn đặt hàng được' : d.doc.type === 'PR' ? 'lập đơn mua hàng được' : 'lập hoá đơn được') : 'ghi sổ được'}</>;
     cls = 'apv-ok';
   } else if (r?.status === 'pending') {
     head = <><Clock size={15} /> Đang chờ duyệt cấp {r.current_level}/{r.levels}</>;
@@ -90,7 +90,7 @@ export function ApprovalPanel(props: { voucherId?: number | null; orderId?: numb
     head = <><Clock size={15} /> Đã duyệt {fmtMoney(r.amount)} nhưng {isOrder ? 'đơn' : 'chứng từ'} đã sửa tăng tiền — gửi duyệt lại</>;
     cls = 'apv-wait';
   } else {
-    head = <><Clock size={15} /> Cần duyệt trước khi {isOrder ? (d.doc.type === 'QT' ? 'lập đơn đặt hàng' : 'lập hoá đơn') : 'ghi sổ'}</>;
+    head = <><Clock size={15} /> Cần duyệt trước khi {isOrder ? (d.doc.type === 'QT' ? 'lập đơn đặt hàng' : d.doc.type === 'PR' ? 'lập đơn mua hàng' : 'lập hoá đơn') : 'ghi sổ'}</>;
   }
 
   return (

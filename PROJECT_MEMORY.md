@@ -203,6 +203,9 @@
 - **Phiếu giao hàng (141)**: XK có `is_delivery` (TK đối ứng mặc định 157). Dòng HD có `delivery_line_id` không ghi `stock_entries`; giá vốn Có TK đối ứng của phiếu
   giao. `invoiced_qty` của đơn bỏ chứng từ `is_delivery`; `delivered_qty` = dòng có order_line_id mà `delivery_line_id is null` (phiếu giao + HD xuất thẳng).
   Truy vấn mới về "đã lập hoá đơn" phải loại `is_delivery`, về "đã xuất kho" phải loại dòng có `delivery_line_id`.
+- **Đề nghị mua / báo giá NCC (142)**: `orders.kind` có SO, PO, QT, **PR**, **RQ** — truy vấn đơn hàng mới phải lọc kind (PR / RQ không phải đơn thật: không
+  vào dự báo dòng tiền, hạn mức, gợi ý đặt hàng; chứng từ hàng chỉ gắn SO / PO). PR: partner là nhân viên. Liên kết: `request_id` / `request_line_id`
+  (RQ, PO → PR), PO.`source_order_id` = RQ (mỗi RQ một PO). Đã đặt mua = dòng PO chưa huỷ theo `request_line_id`.
 - **Thông tin hỗ trợ (136)**: `support_settings` một dòng dùng chung mọi đơn vị (không có company_id); GET công khai (trang đăng nhập), PUT chỉ `is_admin`.
   Mặc định (137, 138): 1900 6868 (8h–17h30, T2–T6), https://huongdan.scarletsails.vn. Test live lưu rồi khôi phục giá trị đang có (không ghi đè số thật).
 - **Footer / phiên bản web**: số phiên bản lấy từ `web/package.json` qua `define` của Vite (`__APP_VERSION__`, khai báo ở `src/globals.d.ts`) — tăng version trong

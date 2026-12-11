@@ -35,8 +35,8 @@ public static class ApprovalEndpoints
     private sealed record Req(long Id, long? VoucherId, int? CashRequestId, string DocType, string? DocNo, decimal Amount, int Levels, int CurrentLevel,
         string Status, int? SubmittedBy, string RuleName, bool AutoPost = false, int? OrderId = null);
 
-    /// <summary>Loại đơn hàng duyệt được: đơn đặt hàng, đơn mua hàng, báo giá.</summary>
-    private static readonly string[] OrderTypes = ["SO", "PO", "QT"];
+    /// <summary>Loại đơn hàng duyệt được: đơn đặt hàng, đơn mua hàng, báo giá, đề nghị mua hàng (142).</summary>
+    private static readonly string[] OrderTypes = ["SO", "PO", "QT", "PR"];
 
     /// <summary>Cột của approval_requests trỏ tới đối tượng duyệt.</summary>
     private static string Col(string kind) => kind switch { "voucher" => "voucher_id", "order" => "order_id", _ => "cash_request_id" };
@@ -80,7 +80,7 @@ public static class ApprovalEndpoints
             if (types.Length == 0) throw new ErpException("Chọn ít nhất một loại chứng từ / đề nghị.");
             if (i.DocKind == "cash_request" && types.Any(t => t is not ("receipt" or "payment"))) throw new ErpException("Đề nghị chỉ có loại thu (receipt) / chi (payment).");
             if (i.DocKind == "voucher" && types.Any(t => !VoucherTypeOk(t))) throw new ErpException("Có loại chứng từ không hợp lệ.");
-            if (i.DocKind == "order" && types.Any(t => !OrderTypes.Contains(t))) throw new ErpException("Đơn hàng chỉ có loại SO (đơn đặt hàng), PO (đơn mua), QT (báo giá).");
+            if (i.DocKind == "order" && types.Any(t => !OrderTypes.Contains(t))) throw new ErpException("Đơn hàng chỉ có loại SO (đơn đặt hàng), PO (đơn mua), QT (báo giá), PR (đề nghị mua hàng).");
             if (i.MinAmount < 0 || decimal.Round(i.MinAmount, 0) != i.MinAmount) throw new ErpException("Số tiền từ phải ≥ 0, không có số lẻ.");
             var steps = i.Steps ?? [];
             if (steps.Count is 0 or > 9) throw new ErpException("Quy trình có từ 1 đến 9 cấp duyệt.");

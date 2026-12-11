@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Đề nghị mua hàng → báo giá NCC → so sánh → đơn mua (142)
+- Việc (3) trong thứ tự đề xuất. 142: `orders.kind` thêm **PR** (đề nghị mua hàng — đối tượng là người đề nghị, nhân viên; VND, giá dự kiến; ngày cần hàng)
+  và **RQ** (báo giá nhà cung cấp — hiệu lực đến, ngày giao, loại tiền); `orders.request_id`, `order_lines.request_line_id`.
+- Lưu đơn (`SaveOrderInTx`): báo giá NCC / đơn mua theo đề nghị — đề nghị chưa huỷ, dòng theo đề nghị phải là dòng của đề nghị, cùng mặt hàng; **đơn mua theo
+  đề nghị thuộc quy trình duyệt (doc_types PR) chỉ lập khi đề nghị duyệt xong**. Đơn mua từ báo giá NCC (`source_order_id`): còn hiệu lực, cùng NCC, cùng đề
+  nghị, mỗi báo giá một đơn; báo giá → Đã lập đơn mua (xoá đơn mua → mở lại). Đề nghị đã có báo giá / đơn mua: khoá dòng, không xoá; đặt mua đủ → Hoàn thành,
+  huỷ / xoá đơn mua → mở lại (`RefreshRequestAsync`). Hoá đơn chỉ gắn được đơn SO / PO.
+- `PurchaseRequestEndpoints`: `GET /purchase-requests/{id}/comparison?asOf` (theo dòng: các giá NCC, đơn giá VND sau CK theo đơn vị cơ bản, chọn được hay không,
+  báo giá tốt nhất — `Domain/PurchaseQuotes`: rẻ nhất, bằng giá thì giao sớm, báo giá trước); `POST /purchase-requests/{id}/purchase-orders` (chọn dòng báo giá
+  + số lượng → mỗi báo giá một đơn mua, giá / CK / thuế / đơn vị theo báo giá, CK bằng tiền chia theo số lượng).
+- Web: Mua hàng › **Đề nghị mua hàng** (nút Lập báo giá NCC cho phần chưa đặt, **So sánh báo giá** — bảng dòng × NCC, ★ rẻ nhất, chọn + số lượng, Lập đơn
+  mua), **Báo giá nhà cung cấp** (Lập đơn mua hàng); đơn mua có cột Theo đề nghị / Từ báo giá NCC; quy trình duyệt chọn được loại Đề nghị mua hàng.
+- Kiểm thử: `dotnet test` 774/774 (`PurchaseQuotesTests`); `npx tsc --noEmit`; t184 (mới; bước `ui`) — đạt; `ui/erp-184-shot.js` — đạt, đã xem ảnh; hồi quy t009,
+  t024, t028, t029, t030, t037, t099, t114, t126, t127, t134, t137, t138, t140, t141, t147, t156, t157, t176, t182, t183 (t014 cần máy nhận thư — không chạy).
+
 ## 2026-12-11 — Claude — Phiếu giao hàng tách hoá đơn (141)
 - Việc (2) trong thứ tự đề xuất. 141: `vouchers.is_delivery`, `trade_lines.delivery_line_id` (→ dòng phiếu giao).
 - Phiếu giao hàng = phiếu xuất kho (XK) đánh dấu giao hàng, bắt buộc khách hàng, TK đối ứng mặc định **157** (Nợ 157 / Có 156); không gắn lệnh sản xuất.

@@ -502,8 +502,8 @@ public sealed class TradeService(Db db)
         if (input.OrderId is int oid)
         {
             var orderCurrency = await conn.ExecuteScalarAsync<string?>(
-                "select currency from orders where id = @oid and company_id = @companyId and kind <> 'QT'", new { oid, companyId }, tx)
-                ?? throw new ErpException("Đơn hàng không thuộc đơn vị đang làm việc.");
+                "select currency from orders where id = @oid and company_id = @companyId and kind in ('SO', 'PO')", new { oid, companyId }, tx)
+                ?? throw new ErpException("Chỉ gắn được đơn đặt hàng / đơn mua hàng của đơn vị đang làm việc (không gắn báo giá, đề nghị mua hàng).");
             if (orderCurrency != currency) throw new ErpException($"Đơn hàng lập bằng {orderCurrency}, chứng từ phải cùng loại tiền.");
         }
         await ValidateSources(conn, tx, companyId, id, def, input.PartnerId, postingDate, lines);

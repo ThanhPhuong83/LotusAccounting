@@ -1015,3 +1015,7 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .apv-types { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; }
 .apv-types label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .plain-table td.neg { color: var(--err); }
+/* So sánh báo giá nhà cung cấp (142): ô rẻ nhất, cột báo giá. */
+.quote-compare td.cell-best { background: var(--ok-bg); }
+.quote-compare th { vertical-align: bottom; white-space: nowrap; }
+.quote-compare td .inp { min-width: 90px; }

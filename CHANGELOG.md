@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Đề nghị mua hàng, báo giá nhà cung cấp
+- **Mua hàng › Đề nghị mua hàng**: bộ phận đề nghị mua (mặt hàng, số lượng, ngày cần, giá dự kiến), duyệt theo quy trình phê duyệt.
+- **Báo giá nhà cung cấp** lập từ đề nghị; **So sánh báo giá** theo từng mặt hàng (quy VND, sau chiết khấu, đánh dấu rẻ nhất, bỏ báo giá hết hiệu lực), chọn
+  nhà cung cấp từng dòng rồi lập đơn mua một lần — mỗi nhà cung cấp một đơn. Đề nghị theo dõi đã đặt mua bao nhiêu, tự hoàn thành khi đặt đủ.
+
 ## 2026-12-11 — Phiếu giao hàng
 - **Bán hàng › Phiếu giao hàng**: xuất kho giao cho khách trước (hàng gửi đi bán 157), lập hoá đơn sau — một phiếu giao lập được nhiều hoá đơn, một hoá đơn
   gộp được nhiều phiếu giao; giá vốn ghi khi lập hoá đơn.

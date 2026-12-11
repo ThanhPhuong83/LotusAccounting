@@ -138,6 +138,8 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'sales/customers': (s) => <Users size={s} />,
   'sales/items': (s) => <Package size={s} />,
   'purchase/orders': (s) => <ClipboardList size={s} />,
+  'purchase/requests': (s) => <ClipboardList size={s} />,
+  'purchase/supplier-quotes': (s) => <Scale size={s} />,
   'purchase/reorder': (s) => <PackagePlus size={s} />,
   'purchase/order-progress': (s) => <ListOrdered size={s} />,
   'purchase/prices': (s) => <TrendingUp size={s} />,

@@ -282,6 +282,8 @@ export const SCREENS: ScreenDef[] = [
 
   // ---- Mua hàng
   { key: 'purchase/contracts', title: 'Hợp đồng mua', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'hop dong mua nha cung cap gia tri thuc hien thanh ly het han da tra con lai', render: () => <ContractScreen kind="purchase" /> },
+  { key: 'purchase/requests', title: 'Đề nghị mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'pr de nghi mua yeu cau mua hang vat tu bo phan duyet bao gia nha cung cap so sanh', render: () => <OrderScreen kind="PR" /> },
+  { key: 'purchase/supplier-quotes', title: 'Báo giá nhà cung cấp', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'rfq bao gia ncc chao gia nha cung cap so sanh gia chon ncc', render: () => <OrderScreen kind="RQ" /> },
   { key: 'purchase/orders', title: 'Đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'po dat mua', render: () => <OrderScreen kind="PO" /> },
   { key: 'purchase/invoices', title: 'Hoá đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'mh mua hang nhap kho chi phi mua dich vu', render: () => <TradeScreen type="MH" /> },
   { key: 'purchase/excel-import', title: 'Nhập hoá đơn mua, bán, phiếu kho từ Excel', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'nhap excel hang loat hoa don mua hang ban hang phieu nhap xuat kho tra lai ngoai te usd chuyen kho', render: () => <TradeImportScreen /> },
