@@ -15,7 +15,7 @@ export function SupportLinks({ info, className = 'foot-item foot-keep', showNote
       {info.hotline && (
         <a className={className + ' foot-link'} href={`tel:${info.hotline_dial ?? info.hotline}`} data-testid="foot-hotline"
           title={info.hotline_note ? `Hotline hỗ trợ — ${info.hotline_note}` : 'Hotline hỗ trợ'}>
-          <Phone size={12} /> Hotline <b>{info.hotline}</b>{showNote && info.hotline_note ? <span className="foot-note"> ({info.hotline_note})</span> : null}
+          <Phone size={12} /> Hotline <b>{info.hotline}</b>{info.hotline_note ? <span className={'foot-note' + (showNote ? '' : ' foot-hide-narrow')}> ({info.hotline_note})</span> : null}
         </a>
       )}
       {info.guide_url && (

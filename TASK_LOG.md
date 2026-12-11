@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Giờ hỗ trợ hotline (138)
+- 138: giờ hỗ trợ **8h–17h30, T2–T6** — chỉ điền khi hotline vẫn là 1900 6868 và chưa có giờ hỗ trợ. Máy dev đã chạy (giữ đúng dấu "–").
+- Footer hiện giờ hỗ trợ cạnh hotline khi màn ≥ 1500px (hẹp hơn: trong chú thích khi rê chuột); trang đăng nhập luôn hiện.
+- Kiểm thử: `npx tsc --noEmit`; t181 (khôi phục cả giờ hỗ trợ) — đạt; `ui/erp-181-shot.js` — đạt; đã xem ảnh footer 1920px.
+
 ## 2026-12-11 — Claude — Thông tin hỗ trợ mặc định (137)
 - 137: hotline **1900 6868**, link hướng dẫn **https://huongdan.scarletsails.vn** ("Hướng dẫn sử dụng") — chỉ điền khi chưa có dòng hoặc dòng đang trống cả hotline lẫn
   link (không ghi đè thiết lập của quản trị); thử ba trường hợp trong giao dịch rollback. Máy dev nhập qua `PUT /api/support`.
