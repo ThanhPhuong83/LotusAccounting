@@ -302,6 +302,12 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .grid-line { stroke: var(--border-light); stroke-width: 1; }
 .axis-text { font-size: 10.5px; fill: var(--muted); }
 .chart-tip { position: absolute; transform: translate(-50%, calc(-100% - 8px)); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow); padding: 6px 9px; font-size: 12px; pointer-events: none; white-space: nowrap; }
+.hbars { display: flex; flex-direction: column; gap: 7px; }
+.hbar-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: 10px; font-size: 12.5px; }
+.hbar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-track { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hbar-fill { height: 12px; border-radius: 0 4px 4px 0; transition: opacity 0.12s; }
+.hbar-value { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 12px; }
 .mini-table { width: 100%; border-collapse: collapse; }
 .mini-table th, .mini-table td { padding: 6px 8px; border-bottom: 1px solid var(--border-light); text-align: left; }
 .mini-table .num { text-align: right; }

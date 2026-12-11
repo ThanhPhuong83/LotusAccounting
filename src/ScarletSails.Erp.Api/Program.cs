@@ -158,6 +158,7 @@ StatCodeEndpoints.Map(api);
 VoucherRenumberEndpoints.Map(api);
 ContractorTaxEndpoints.Map(api);
 InvoiceReceiptEndpoints.Map(api);
+PurchaseDashboardEndpoints.Map(api);
 ContractEndpoints.Map(api);
 CostBookEndpoints.Map(api);
 ProductionOrderEndpoints.Map(api);

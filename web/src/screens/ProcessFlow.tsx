@@ -88,7 +88,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Chi phí mua, giảm giá', hint: 'Vận chuyển, bốc xếp phân bổ vào giá; nhà cung cấp giảm giá', nodes: ['purchase/costs', 'purchase/allowances', 'purchase/cost-import'] },
       { title: 'Trả tiền', nodes: ['ap/payment-proposal', 'cash/payment-from-invoices'] },
     ],
-    reports: ['purchase/register', 'purchase/journal', 'purchase/order-progress', 'purchase/prices', 'ap/balances'],
+    reports: ['purchase/charts', 'purchase/register', 'purchase/journal', 'purchase/order-progress', 'purchase/prices', 'ap/balances'],
     catalogs: ['purchase/suppliers', 'purchase/price-lists', 'purchase/items'],
   },
   inventory: {

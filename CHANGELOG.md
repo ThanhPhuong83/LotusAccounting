@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Biểu đồ mua hàng
+- **Mua hàng › Báo cáo › Biểu đồ mua hàng**: giá trị mua trong kỳ, phải trả, quá hạn, hàng chờ hoá đơn; giá trị mua 12 tháng; nhà cung cấp và mặt hàng mua nhiều
+  nhất; công nợ phải trả theo tuổi nợ. Mỗi biểu đồ xem được dạng bảng.
+
 ## 2026-12-11 — Menu Mua hàng
 - Thêm **Giảm giá hàng mua** (danh sách riêng, lập mới đã chọn sẵn giảm giá) và **Hàng hoá, dịch vụ** vào phân hệ Mua hàng.
 

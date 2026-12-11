@@ -42,6 +42,7 @@ import { FxLedgerScreen } from './reports/FxLedgerScreen';
 import { ProductionOrderScreen } from './costing/ProductionOrderScreen';
 import { ContractScreen } from './trade/ContractScreen';
 import { InvoiceReceiptScreen } from './trade/InvoiceReceiptScreen';
+import { PurchaseDashboard } from './trade/PurchaseDashboard';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
@@ -261,6 +262,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'purchase/reorder', title: 'Gợi ý đặt hàng theo tồn kho', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ton toi thieu toi da dat hang bo sung lap don mua', render: () => <ReorderScreen /> },
   { key: 'purchase/order-progress', title: 'Tình hình thực hiện đơn mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'don mua da nhan con lai tre han', render: () => <OrderProgressScreen kind="PO" /> },
   { key: 'purchase/prices', title: 'Phân tích giá mua', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'so sanh gia nha cung cap lich su gia mua re nhat', render: () => <PurchasePriceScreen /> },
+  { key: 'purchase/charts', title: 'Biểu đồ mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'bieu do phan tich mua hang nha cung cap mat hang tuoi no phai tra', render: () => <PurchaseDashboard /> },
   { key: 'purchase/journal', title: 'Sổ nhật ký mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 's03a3 nhat ky mua hang mua chiu 331', render: () => <TradeJournalScreen kind="purchase" /> },
   { key: 'purchase/register', title: 'Bảng kê hàng hoá mua vào', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'hoa don mua vao', render: () => <TradeRegisterScreen side="purchase" /> },
   { key: 'purchase/price-lists', title: 'Bảng giá mua', module: 'purchase', group: 'Danh mục', perm: 'cat.view', keywords: 'bang gia nha cung cap', render: () => <PriceListScreen side="purchase" /> },

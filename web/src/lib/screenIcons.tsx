@@ -146,6 +146,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'purchase/invoice-receipts': (s) => <FileCheck2 size={s} />,
   'purchase/allowances': (s) => <Percent size={s} />,
   'purchase/items': (s) => <Package size={s} />,
+  'purchase/charts': (s) => <BarChart3 size={s} />,
   'purchase/register': (s) => <Table2 size={s} />,
   'purchase/journal': (s) => <BookOpen size={s} />,
   'purchase/price-lists': (s) => <Tags size={s} />,

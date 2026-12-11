@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Biểu đồ mua hàng
+- `GET /reports/purchase-dashboard?from&to` (`PurchaseDashboardEndpoints`): giá trị mua = tiền hàng chưa thuế hoá đơn mua đã ghi sổ − trả lại hàng mua (không
+  nháp, không chứng từ chỉ giảm giá), theo tháng (12 tháng đến tháng cuối kỳ), KPI (giá trị, số hoá đơn, số nhà cung cấp), top 10 nhà cung cấp / mặt hàng + phần
+  khác, phải trả 331 theo tuổi nợ tại cuối kỳ (`DebtEndpoints.AgingAsync`), hàng về chưa có hoá đơn.
+- Web **Mua hàng › Báo cáo › Biểu đồ mua hàng**: 4 ô KPI (bấm mở báo cáo liên quan), cột theo tháng (tooltip), thanh ngang nhà cung cấp / mặt hàng / tuổi nợ
+  (số ở cuối thanh), mỗi biểu đồ xem được dạng bảng (có tỷ trọng); một chuỗi màu hệ thống (`--series-2`, có bản tối riêng — đã kiểm tương phản bằng bộ kiểm màu).
+- Kiểm thử: `npx tsc -b`; t160 (mới) — đạt; `ui/erp-160c-shot.js` — đạt, đã xem ảnh sáng / tối; `ui/erp-132-shot.js` — đạt.
+
 ## 2026-12-11 — Claude — Menu Mua hàng: Giảm giá hàng mua, Hàng hoá dịch vụ
 - `GET /trade-vouchers?priceOnly=` lọc chứng từ đánh dấu giảm giá; danh sách trả thêm `price_only`, `invoice_later`.
 - Màn **Mua hàng › Giảm giá hàng mua** (`TradeScreen type="CP" allowance`): chỉ chứng từ chi phí mua đánh dấu giảm giá, Mới → form đã tích "Giảm giá hàng mua".
