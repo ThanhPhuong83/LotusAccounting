@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Bảng kê thu mua hàng hoá, dịch vụ mua vào không có hoá đơn (01/TNDN) (107)
+- 107: `partners.id_card_no` (số CCCD / CMND người bán là cá nhân) — danh mục đối tượng (form, nhập Excel cột "Số CCCD / CMND").
+- `GET /tax/no-invoice-purchases?from&to`: dòng hàng của hoá đơn mua hàng (MH) đã ghi sổ, không có số hoá đơn, không phải hàng nhập khẩu — người bán theo
+  tên / địa chỉ ghi trên chứng từ (không có thì danh mục), số CCCD (không có thì MST), mặt hàng (diễn giải dòng hoặc tên hàng), số lượng, đơn giá VND,
+  tổng thanh toán. `GET /tax/no-invoice-purchases/pdf?…&place&buyer`: bản in mẫu 01/TNDN (A4 ngang, `Domain/NoInvoicePurchase.cs`).
+- Chứng từ chi phí mua (CP) chưa đưa vào: tiền nằm ở phần phân bổ chi phí, không trên dòng hàng.
+- Web: Thuế › Thuế TNDN › Bảng kê mua vào không có hoá đơn (01/TNDN) — nơi thu mua, người phụ trách, In bảng kê; dòng chưa có CCCD tô đỏ.
+- Kiểm thử: `dotnet test` 606/606 (`NoInvoicePurchaseTests` mới); `npx tsc -b`; live `tests/live/t143.py` mới — đạt; `ui/erp-143-shot.js` — đạt;
+  hồi quy t140, t106, t137, t009, t024.
+
 ## 2026-12-11 — Claude — Sổ tài sản cố định (S21-DN), thẻ TSCĐ (S23-DN)
 - `GET /reports/asset-register?year=`: TSCĐ dùng trong năm (bắt đầu ≤ 31/12, chưa ghi giảm trước 01/01), theo nhóm — chứng từ / ngày ghi tăng
   (không có chứng từ → ngày bắt đầu theo dõi), tháng năm đưa vào sử dụng, nguyên giá cuối năm (hoặc tại ngày ghi giảm), tỷ lệ %/năm = 1200 / số tháng,

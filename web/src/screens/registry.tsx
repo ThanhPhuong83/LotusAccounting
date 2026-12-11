@@ -42,7 +42,7 @@ import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
 import { BomScreen, CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen } from './costing/CostingExtraScreens';
 import { AssetCountScreen, AssetMovementScreen, AssetRegisterScreen, DepreciationByDepartmentScreen } from './assets/AssetExtraScreens';
-import { CitScreen, NonCashPaymentScreen, TaxCalendarScreen, VatReconcileScreen } from './tax/TaxExtraScreens';
+import { CitScreen, NoInvoicePurchaseScreen, NonCashPaymentScreen, TaxCalendarScreen, VatReconcileScreen } from './tax/TaxExtraScreens';
 import { PayrollPaymentScreen, PayrollSummaryScreen } from './payroll/PayrollPaymentScreens';
 import { ProjectEstimateScreen, ProjectProgressScreen } from './project/ProjectExtraScreens';
 import { CustomerSegmentScreen, SalesPerformanceScreen } from './crm/CrmExtraScreens';
@@ -291,6 +291,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'tax/vat-reduction', title: 'Phụ lục giảm thuế GTGT', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'giam thue gtgt 8% 10% phu luc', render: () => <VatReductionScreen /> },
   { key: 'tax/vat-reconcile', title: 'Đối chiếu thuế GTGT sổ cái – bảng kê', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'doi chieu 133 3331 lech bang ke', render: () => <VatReconcileScreen /> },
   { key: 'tax/noncash', title: 'Hoá đơn mua phải thanh toán không dùng tiền mặt', module: 'tax', group: 'Thuế GTGT', perm: 'report.view', keywords: 'khau tru thue dau vao 5 trieu tien mat chuyen khoan', render: () => <NonCashPaymentScreen /> },
+  { key: 'tax/no-invoice', title: 'Bảng kê mua vào không có hoá đơn (01/TNDN)', module: 'tax', group: 'Thuế TNDN', perm: 'report.view', keywords: 'bang ke 01 tndn thu mua khong hoa don ca nhan cccd chi phi duoc tru', render: () => <NoInvoicePurchaseScreen /> },
   { key: 'tax/cit', title: 'Thuế TNDN tạm tính quý', module: 'tax', group: 'Thuế TNDN', perm: 'report.view', keywords: 'tndn 8211 3334 tam nop quy', render: () => <CitScreen /> },
   { key: 'tax/cit-annual', title: 'Quyết toán thuế TNDN (03/TNDN)', module: 'tax', group: 'Thuế TNDN', perm: 'report.view', keywords: 'quyet toan tndn 03 to khai nam chuyen lo 03-2a', render: () => <CitAnnualScreen /> },
   { key: 'tax/excise', title: 'Thuế tiêu thụ đặc biệt, thuế xuất khẩu', module: 'tax', group: 'Thuế khác', perm: 'report.view', keywords: 'ttdb 3332 01/ttdb ruou bia thuoc la o to xuat khau 3333', render: () => <ExciseScreen /> },

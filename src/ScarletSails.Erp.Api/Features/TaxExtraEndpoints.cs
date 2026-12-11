@@ -17,6 +17,23 @@ public static class TaxExtraEndpoints
         string? TaxCode, string? HeaderAccount, decimal Total, decimal Vat);
     private sealed record Paid(long InvoiceId, string PayType, string? PayNo, decimal Amount);
 
+    private static async Task<List<NoInvoiceLine>> NoInvoiceAsync(System.Data.IDbConnection conn, int companyId, DateTime from, DateTime to)
+        => (await conn.QueryAsync<NoInvoiceLine>("""
+            select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
+                   coalesce(nullif(trim(v.partner_name), ''), p.name) as "Seller", coalesce(nullif(trim(v.partner_address), ''), p.address) as "Address",
+                   coalesce(nullif(trim(p.id_card_no), ''), nullif(trim(p.tax_code), '')) as "IdNo",
+                   coalesce(nullif(trim(t.description), ''), i.name) as "Item", t.quantity as "Quantity",
+                   round(t.unit_price * v.exchange_rate, 2) as "UnitPrice",
+                   coalesce(t.net_vnd, t.amount - coalesce(t.discount_amount, 0)) + coalesce(t.vat_vnd, 0) as "Amount", v.description as "Note"
+            from vouchers v
+            join trade_lines t on t.voucher_id = v.id
+            left join items i on i.id = t.item_id
+            left join partners p on p.id = v.partner_id
+            where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and not coalesce(v.is_import, false)
+              and coalesce(trim(v.invoice_no), '') = '' and v.voucher_date between @from and @to
+            order by v.voucher_date, v.voucher_no, t.line_no
+            """, new { companyId, from, to })).ToList();
+
     public static void Map(RouteGroupBuilder api)
     {
         var t = api.MapGroup("/tax").RequireAuthorization().CompanyScope();
@@ -98,6 +115,29 @@ public static class TaxExtraEndpoints
             var min = threshold ?? (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).NoncashThreshold;
             var rows = await NoncashAsync(conn, companyId, from.Date, to.Date, min);
             return Results.Ok(new { threshold = min, rows });
+        }).RequirePerm(Perm.ReportView);
+
+        // ---- Bảng kê thu mua hàng hoá, dịch vụ mua vào không có hoá đơn (mẫu 01/TNDN): hoá đơn mua hàng (MH) đã ghi sổ, không có số hoá đơn,
+        // không phải hàng nhập khẩu, chưa huỷ; người bán lấy theo chứng từ (tên, địa chỉ ghi trên chứng từ) hoặc danh mục (số CCCD, không có thì MST).
+        t.MapGet("/no-invoice-purchases", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
+        {
+            if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await NoInvoiceAsync(conn, ctx.CompanyId(), from.Date, to.Date));
+        }).RequirePerm(Perm.ReportView);
+
+        t.MapGet("/no-invoice-purchases/pdf", async (HttpContext ctx, Db db, DateTime from, DateTime to, string? place, string? buyer) =>
+        {
+            if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var lines = await NoInvoiceAsync(conn, companyId, from.Date, to.Date);
+            var company = await conn.QuerySingleAsync<PrintCompany>("""
+                select name as "Name", address as "Address", tax_code as "TaxCode", director as "Director", chief_accountant as "ChiefAccountant",
+                       cashier as "Cashier" from companies where id = @companyId
+                """, new { companyId });
+            var pdf = VoucherPrint.NoInvoicePurchaseSheet(new NoInvoiceDoc(company, from.Date, to.Date, place?.Trim(), buyer?.Trim(), lines));
+            return Results.File(pdf, Pdf.ContentType, $"Bang_ke_01TNDN_{from:yyyyMMdd}_{to:yyyyMMdd}.pdf");
         }).RequirePerm(Perm.ReportView);
 
         // ---- Lịch hạn nộp (Luật Quản lý thuế): GTGT / TNCN theo tháng hoặc quý, tạm nộp TNDN quý, quyết toán năm, BCTC, lệ phí môn bài (đến 2025);

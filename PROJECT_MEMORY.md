@@ -20,6 +20,7 @@
   lực) — không tự join `user_id` / `role_id`. Tên người duyệt hiển thị: `approval_approver_names`. Tự ghi sổ chạy SAU commit việc duyệt.
 - (106) Đối tượng duyệt: voucher / cash_request / order — cột `approval_requests` theo `Col(kind)`; đơn chặn ở trigger `vouchers.order_id` (lập hoá đơn) và
   `SaveOrderInTx` (lập đơn từ báo giá) qua `approval_order_ok`. Thêm đối tượng mới: sửa ràng buộc `approval_requests_doc_check`, `LoadDocAsync`, danh sách.
+- (107) Bảng kê 01/TNDN chỉ lấy hoá đơn mua hàng MH đã ghi sổ, số hoá đơn trống, không nhập khẩu; người bán: tên / địa chỉ trên chứng từ trước, danh mục sau; `partners.id_card_no` trước MST.
 
 ## Hợp nhất — lãi chưa thực hiện với công ty liên kết (11/12/2026, người dùng chốt)
 - Chiều nhóm bán cho công ty liên kết: loại phần sở hữu × lãi TRƯỚC thuế + tài sản thuế hoãn lại theo thuế suất đơn vị bán (262 / B02 52).

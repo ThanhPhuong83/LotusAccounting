@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FilePlus2, History, Lightbulb, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { FilePlus2, History, Lightbulb, Pencil, Plus, Printer, RefreshCw, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { MoneyInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
-import { del, errorText, get, post, put } from '../../lib/api';
+import { del, errorText, get, openPdf, post, put } from '../../lib/api';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
@@ -382,6 +382,65 @@ export function NonCashPaymentScreen() {
       <DataGrid rows={rows} columns={cols} rowKey={(r) => r.voucher_id} totalsOnTop loading={loading} onOpen={(r) => openTradeVoucher('MH', r.voucher_id)}
         rowClass={(r) => (r.status === 'cash' ? 'row-overdue' : undefined)}
         storageKey="tax/noncash" exportName={`Hoa don mua khong dung tien mat ${params.from}_${params.to}`} emptyText="Không có hoá đơn cần lưu ý" />
+    </ReportFrame>
+  );
+}
+
+// ================================================================ Bảng kê mua vào không có hoá đơn (01/TNDN)
+type NiRow = {
+  voucher_id: number; voucher_type: string; voucher_no: string; voucher_date: string; seller: string | null; address: string | null; id_no: string | null;
+  item: string | null; quantity: number | null; unit_price: number | null; amount: number; note: string | null;
+};
+type NiParams = Range & { place: string; buyer: string };
+
+/** Bảng kê thu mua hàng hoá, dịch vụ mua vào không có hoá đơn (mẫu 01/TNDN) — căn cứ ghi nhận chi phí được trừ khi mua của cá nhân không kinh doanh. */
+export function NoInvoicePurchaseScreen() {
+  const [params, setParams] = useState<NiParams>({ ...presetRange('quarter'), place: '', buyer: '' });
+  const { data, loading, ranAt, run } = useReport(() => get<NiRow[]>('/tax/no-invoice-purchases', { from: params.from, to: params.to }));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const rows = useMemo(() => (data ?? []).map((r, i) => ({ ...r, key: `${r.voucher_id}:${i}`, stt: i + 1 })), [data]);
+  const cols = useMemo<Column<NiRow & { key: string; stt: number }>[]>(() => [
+    { key: 'stt', title: 'STT', type: 'number', width: 50 },
+    { key: 'voucher_date', title: 'Ngày mua', type: 'date', width: 90 },
+    { key: 'voucher_no', title: 'Số CT', width: 112, render: (r) => <span className="link">{r.voucher_no}</span> },
+    { key: 'seller', title: 'Tên người bán', width: 180 },
+    { key: 'address', title: 'Địa chỉ', width: 160 },
+    { key: 'id_no', title: 'Số CCCD / CMND', width: 120, cellClass: (r) => (r.id_no ? undefined : 'text-err'), value: (r) => r.id_no ?? 'Chưa có' },
+    { key: 'item', title: 'Tên mặt hàng', width: 160 },
+    { key: 'quantity', title: 'Số lượng', type: 'number', width: 86 },
+    { key: 'unit_price', title: 'Đơn giá', type: 'money', width: 110 },
+    { key: 'amount', title: 'Tổng giá thanh toán', type: 'money', width: 130, total: true },
+    { key: 'note', title: 'Ghi chú', width: 200 },
+  ], []);
+  const missing = rows.filter((r) => !r.id_no).length;
+  const print = () => {
+    const q = new URLSearchParams({ from: params.from ?? '', to: params.to ?? '' });
+    if (params.place.trim()) q.set('place', params.place.trim());
+    if (params.buyer.trim()) q.set('buyer', params.buyer.trim());
+    openPdf(`/tax/no-invoice-purchases/pdf?${q}`, `Bang_ke_01TNDN_${params.from}_${params.to}.pdf`);
+  };
+  return (
+    <ReportFrame screenKey="tax/no-invoice" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
+      extra={<>
+        <label className="tb-field">Nơi thu mua <input className="inp" style={{ width: 160 }} value={params.place} placeholder="Mặc định: địa chỉ đơn vị"
+          onChange={(e) => setParams({ ...params, place: e.target.value })} /></label>
+        <label className="tb-field">Người phụ trách <input className="inp" style={{ width: 140 }} value={params.buyer}
+          onChange={(e) => setParams({ ...params, buyer: e.target.value })} /></label>
+      </>}
+      actions={<button className="btn" onClick={print} disabled={!params.from || !params.to}><Printer size={14} /> In bảng kê</button>}>
+      <div className="report-head">
+        <h2>BẢNG KÊ THU MUA HÀNG HOÁ, DỊCH VỤ MUA VÀO KHÔNG CÓ HOÁ ĐƠN</h2>
+        <div className="muted">
+          Mẫu 01/TNDN · từ ngày {fmtDate(params.from)} đến ngày {fmtDate(params.to)} · hoá đơn mua hàng đã ghi sổ không có số hoá đơn (trừ hàng nhập khẩu)
+          {missing > 0 && <span className="text-err"> · {missing} dòng người bán chưa có số CCCD — khai ở danh mục Nhà cung cấp</span>}
+        </div>
+        <div className="small b">Tổng giá trị hàng hoá mua vào: {fmtMoney(rows.reduce((a, r) => a + r.amount, 0))}</div>
+      </div>
+      <DataGrid rows={rows} columns={cols} rowKey={(r) => r.key} totalsOnTop loading={loading} onOpen={(r) => openAny(r.voucher_type, r.voucher_id)}
+        storageKey="tax/no-invoice" exportName={`Bang ke mua vao khong hoa don ${params.from}_${params.to}`} emptyText="Không có chứng từ mua không có hoá đơn" />
     </ReportFrame>
   );
 }

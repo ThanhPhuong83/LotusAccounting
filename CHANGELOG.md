@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Bảng kê mua vào không có hoá đơn (01/TNDN)
+- **Bảng kê thu mua hàng hoá, dịch vụ mua vào không có hoá đơn (mẫu 01/TNDN)** trong phân hệ Thuế: tự lấy hoá đơn mua hàng không có số hoá đơn trong kỳ,
+  in theo mẫu (nơi thu mua, người phụ trách thu mua, chữ ký), xuất Excel.
+- Danh mục đối tượng có thêm **Số CCCD / CMND** (người bán là cá nhân), nhập được từ Excel.
+
 ## 2026-12-11 — Sổ tài sản cố định, thẻ tài sản cố định
 - **Sổ tài sản cố định (S21-DN)** theo năm, nhóm theo loại: ghi tăng, nguyên giá, tỷ lệ và mức khấu hao năm, hao mòn đến khi ghi giảm, chứng từ và lý do ghi giảm.
 - **In thẻ TSCĐ (S23-DN)** ngay ở danh mục Tài sản cố định: nguyên giá qua các lần đánh giá lại, hao mòn từng năm cộng dồn, ghi giảm.

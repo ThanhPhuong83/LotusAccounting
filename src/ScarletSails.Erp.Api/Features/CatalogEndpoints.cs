@@ -66,6 +66,7 @@ public static class CatalogEndpoints
             new("code", "Mã đối tượng", Required: true, MaxLength: 30),
             new("name", "Tên đối tượng", Required: true, MaxLength: 250),
             new("tax_code", "Mã số thuế", MaxLength: 20),
+            new("id_card_no", "Số CCCD / CMND", MaxLength: 20),
             new("address", "Địa chỉ", MaxLength: 500),
             new("phone", "Điện thoại", MaxLength: 50),
             new("email", "Email", MaxLength: 150),
@@ -82,7 +83,7 @@ public static class CatalogEndpoints
             new("is_active", "Đang dùng", FieldType.Bool),
         ],
         """
-        select p.id, p.code, p.name, p.tax_code, p.address, p.phone, p.email, p.contact_person, p.is_customer, p.is_supplier, p.is_employee,
+        select p.id, p.code, p.name, p.tax_code, p.id_card_no, p.address, p.phone, p.email, p.contact_person, p.is_customer, p.is_supplier, p.is_employee,
                p.group_id, g.code as group_code, g.name as group_name, p.bank_account_no, p.bank_name, p.payment_terms_days, p.credit_limit, p.note, p.is_active,
                (select count(*) from attachments f where f.partner_id = p.id)::int as file_count
         from partners p left join partner_groups g on g.id = p.group_id where p.company_id = @company_id order by p.code

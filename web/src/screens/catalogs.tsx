@@ -40,6 +40,7 @@ export function partnerCatalog(role: Role): CatalogSpec {
       { key: 'code', label: 'Mã', required: true, placeholder: role === 'customer' ? 'VD: KH001' : role === 'supplier' ? 'VD: NCC001' : 'VD: NV001' },
       { key: 'name', label: 'Tên', required: true, span: 2 },
       { key: 'tax_code', label: 'Mã số thuế' },
+      { key: 'id_card_no', label: 'Số CCCD / CMND', placeholder: 'Người bán là cá nhân' },
       {
         key: 'group_id', label: 'Nhóm', type: 'select',
         options: async () => (await get<Row[]>('/partner-groups')).map((g) => ({ value: String(g.id), code: String(g.code), label: String(g.name) })),

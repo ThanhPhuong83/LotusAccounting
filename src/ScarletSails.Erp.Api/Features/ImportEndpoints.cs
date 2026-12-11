@@ -27,7 +27,8 @@ public static class ImportEndpoints
     [
         new("partners", "Khách hàng, nhà cung cấp, nhân viên", "Ghép theo mã đối tượng; vai trò ghi x ở cột Khách hàng / Nhà cung cấp / Nhân viên.",
         [
-            new("code", "Mã đối tượng", true), new("name", "Tên đối tượng", true), new("tax_code", "Mã số thuế"), new("address", "Địa chỉ"),
+            new("code", "Mã đối tượng", true), new("name", "Tên đối tượng", true), new("tax_code", "Mã số thuế"),
+            new("id_card_no", "Số CCCD / CMND", Hint: "người bán là cá nhân (bảng kê mua vào không có hoá đơn)"), new("address", "Địa chỉ"),
             new("phone", "Điện thoại"), new("email", "Email"), new("contact_person", "Người liên hệ"),
             new("is_customer", "Khách hàng", Hint: "x = là khách hàng"), new("is_supplier", "Nhà cung cấp", Hint: "x = là nhà cung cấp"),
             new("is_employee", "Nhân viên", Hint: "x = là nhân viên (tạm ứng, thanh toán)"),
