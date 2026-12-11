@@ -6,6 +6,7 @@ import { Spinner, toast } from '../../components/ui';
 import { errorText, get, post, postForm, uploadMany } from '../../lib/api';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
+import { takeDrill } from '../../lib/drill';
 import { openTradeVoucher } from '../trade/tradeTypes';
 
 // ================================================================ Nhập hoá đơn mua vào từ tệp XML hoá đơn điện tử / gói ZIP
@@ -135,6 +136,14 @@ export function PurchaseXmlScreen() {
   cardsRef.current = cards;
   const canPost = can('voucher.post');
   const canEdit = can('voucher.edit');
+  // Mở từ Hộp hoá đơn đầu vào (Lập hoá đơn mua): đọc ngay tệp XML của hoá đơn đó.
+  const [drill] = useState(() => takeDrill<{ files: { name: string; xml: string }[] }>('purchase/xml-import'));
+  const drillDone = useRef(false);
+  useEffect(() => {
+    if (drillDone.current || !drill?.files?.length) return;
+    drillDone.current = true;
+    void onFiles(drill.files.map((f) => new File([f.xml], f.name, { type: 'text/xml' })));
+  }, []);
 
   useEffect(() => {
     get<{ id: number; code: string; name: string; is_active: boolean }[]>('/items')

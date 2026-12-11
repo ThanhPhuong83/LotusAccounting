@@ -434,6 +434,9 @@ public static class PurchaseXmlEndpoints
             if (Math.Abs(v.Net - inv.TotalNet) > lines.Count) warnings.Add($"Tiền hàng trên chứng từ {DebtSettlementEndpoints.Vnd(v.Net)} lệch hoá đơn {DebtSettlementEndpoints.Vnd(inv.TotalNet)} — kiểm tra đơn giá.");
             if (Math.Abs(v.Vat - inv.TotalVat) > lines.Count) warnings.Add($"Thuế GTGT trên chứng từ {DebtSettlementEndpoints.Vnd(v.Vat)} lệch hoá đơn {DebtSettlementEndpoints.Vnd(inv.TotalVat)} (làm tròn của người bán) — sửa dòng thuế nếu cần.");
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "purchase-xml", vid, $"HĐ {inv.Series}-{inv.Number} MST {inv.SellerTaxCode}");
+            // Hộp hoá đơn đầu vào (119): lưu hoá đơn đã nhập để đối chiếu (đã có thì thôi).
+            if (!string.IsNullOrWhiteSpace(inv.SellerTaxCode) && !string.IsNullOrWhiteSpace(inv.Number))
+                await InputInvoiceEndpoints.InsertAsync(conn, tx, companyId, ctx.UserId(), inv, i.Xml!, null, "xml-import");
             var attached = await AttachStagedAsync(conn, tx, store, companyId, ctx.UserId(), vid, v.No, i.AttachmentTokens, warnings);
             await tx.CommitAsync();
             return Results.Ok(new { voucher_id = vid, voucher_no = v.No, partner_id = partnerId, partner_created = partnerCreated, items_created = itemsCreated,

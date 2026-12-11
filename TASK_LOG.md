@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Hộp hoá đơn đầu vào, nhận hoá đơn từ XML (119)
+- 119: bảng `input_invoices` (MST người bán + ký hiệu + số duy nhất; tiền hàng / thuế / tổng VND, nhóm thuế suất, XML gốc, nguồn upload / xml-import, bỏ qua, ghi chú).
+- `InputInvoiceEndpoints`: `POST /input-invoices/upload` (nhiều tệp .xml, trùng bỏ qua, lỗi từng tệp; ghi chú MST người mua khác đơn vị / không mã CQT), `GET`
+  (đối chiếu với hoá đơn mua / chi phí mua — bỏ hoá đơn mua đã nhận hoá đơn —, lần nhận hoá đơn, dòng thuế ghi tay; trạng thái `InputInvoices.Status`: booked /
+  diff (lệch > 10 đ) / dup / pending (người bán có hàng chờ hoá đơn) / missing / ignored), `GET /missing` (chứng từ mua có số hoá đơn mà hộp chưa có),
+  `POST /{id}/ignore`, `DELETE`, `GET /{id}/xml`, `GET /{id}/receipt` (gợi ý nhận hoá đơn: hoá đơn mua chờ có tổng tiền hàng khớp — `PickPurchases`, một hoá đơn
+  mua thì nhóm thuế theo XML). Nhập hoá đơn mua từ XML tự lưu hoá đơn vào hộp.
+- Web **Mua hàng › Hoá đơn đầu vào**: tải / kéo thả tệp XML, lọc theo trạng thái, Lập hoá đơn mua (mở màn nhập XML đọc sẵn tệp — `takeDrill`), Nhận hoá đơn (mở màn
+  Nhận hoá đơn với hộp thoại điền sẵn số / ngày / thuế, chọn sẵn hoá đơn mua khớp), Bỏ qua / Khôi phục, Xoá; tab Chứng từ chưa có hoá đơn.
+- Kiểm thử: `dotnet test` 676/676 (`InputInvoiceTests`); `npx tsc -b`; t161 (mới) — đạt; `ui/erp-161-shot.js` (sau `t161.py ui`) — đạt, đã xem ảnh; hồi quy t056,
+  t089, t105, t110, t113, t158, t155, t143, t025, t159 (t120 cần API chạy kèm OCR — môi trường).
+
 ## 2026-12-11 — Claude — Thuế lần nhận hoá đơn gộp vào công nợ hoá đơn mua gốc (118)
 - 118: `voucher_lines.debt_voucher_id` — dòng cộng công nợ vào chứng từ khác. Lần nhận hoá đơn gán dòng thuế NH (Có 331) với hoá đơn mua của dòng; ghép dữ liệu
   cũ theo diễn giải; dòng đối trừ đang trỏ NH (lần nhận một hoá đơn mua) chuyển về hoá đơn mua.

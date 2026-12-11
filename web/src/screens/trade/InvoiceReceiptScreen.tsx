@@ -6,8 +6,15 @@ import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post } from '../../lib/api';
 import { fmtDate, fmtMoney, isoToday, isoYearStart } from '../../lib/format';
 import { can } from '../../lib/session';
+import { takeDrill } from '../../lib/drill';
 import { openTradeVoucher } from './tradeTypes';
 import { MailTemplateDialog } from '../reports/MailTemplateDialog';
+
+/** Điền sẵn hộp nhận hoá đơn từ hoá đơn điện tử trong hộp hoá đơn đầu vào. groups: chỉ khi chọn đúng một hoá đơn mua. */
+export type ReceiptPrefill = {
+  partner_id: number; invoice_series: string; invoice_no: string; invoice_date: string | null; purchase_ids: number[];
+  groups: { rate: number | null; base: number; vat: number }[] | null;
+};
 
 /** Một nhóm thuế suất của hoá đơn mua khi nhận hoá đơn (rate null = không chịu thuế). */
 type Group = { rate: number | null; base: number; vat: number };
@@ -36,7 +43,9 @@ export function InvoiceReceiptScreen() {
   const [to, setTo] = useState<string | null>(isoToday());
   const [selP, setSelP] = useState<Pending | null>(null);
   const [selR, setSelR] = useState<Receipt | null>(null);
-  const [dialog, setDialog] = useState<{ partnerId: number | null; ids: number[] } | null>(null);
+  const [dialog, setDialog] = useState<{ partnerId: number | null; ids: number[]; prefill?: ReceiptPrefill } | null>(null);
+  // Từ Hộp hoá đơn đầu vào: mở hộp nhận hoá đơn điền sẵn số / ngày / thuế, chọn sẵn hoá đơn mua khớp tiền (khi danh sách chờ đã tải).
+  const [drill, setDrill] = useState(() => takeDrill<ReceiptPrefill>('purchase/invoice-receipts'));
   const [mail, setMail] = useState<Pending | null>(null);
   const [tpl, setTpl] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -60,6 +69,11 @@ export function InvoiceReceiptScreen() {
     }
   }
   useEffect(() => { void load(); }, [from, to]);
+  useEffect(() => {
+    if (!drill || loading || !pending.some((p) => p.partner_id === drill.partner_id)) return;
+    setDialog({ partnerId: drill.partner_id, ids: drill.purchase_ids, prefill: drill });
+    setDrill(null);
+  }, [drill, pending, loading]);
 
   async function remove(r: Receipt) {
     if (!(await confirmDialog(<>Xoá lần nhận hoá đơn <b>{r.invoice_series ? r.invoice_series + '-' : ''}{r.invoice_no}</b>? Chứng từ thuế {r.voucher_no ?? ''} bị xoá,
@@ -139,14 +153,17 @@ export function InvoiceReceiptScreen() {
 }
 
 function ReceiptDialog({ pending, init, onClose, onDone }: {
-  pending: Pending[]; init: { partnerId: number | null; ids: number[] }; onClose: () => void; onDone: () => void;
+  pending: Pending[]; init: { partnerId: number | null; ids: number[]; prefill?: ReceiptPrefill }; onClose: () => void; onDone: () => void;
 }) {
+  const pre = init.prefill;
   const partners = useMemo(() => [...new Map(pending.map((p) => [p.partner_id, p.partner_name ?? ''])).entries()], [pending]);
   const [partnerId, setPartnerId] = useState<number | null>(init.partnerId ?? (partners.length === 1 ? partners[0][0] : null));
-  const [f, setF] = useState({ date: isoToday() as string | null, series: '', no: '', inv_date: isoToday() as string | null, description: '' });
+  const [f, setF] = useState({ date: isoToday() as string | null, series: pre?.invoice_series ?? '', no: pre?.invoice_no ?? '',
+    inv_date: (pre?.invoice_date?.slice(0, 10) ?? isoToday()) as string | null, description: '' });
   // Hoá đơn mua đã chọn → các nhóm thuế suất (sửa được).
   const [picked, setPicked] = useState<Record<number, Group[]>>(() =>
-    Object.fromEntries(pending.filter((p) => init.ids.includes(p.id)).map((p) => [p.id, p.groups.map((g) => ({ ...g, base: Number(g.base), vat: Number(g.vat) }))])));
+    Object.fromEntries(pending.filter((p) => init.ids.includes(p.id)).map((p) => [p.id,
+      (pre?.groups && init.ids.length === 1 ? pre.groups : p.groups).map((g) => ({ rate: g.rate === null ? null : Number(g.rate), base: Number(g.base), vat: Number(g.vat) }))])));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const rows = pending.filter((p) => p.partner_id === partnerId);

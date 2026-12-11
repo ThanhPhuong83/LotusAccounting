@@ -43,6 +43,7 @@ import { ProductionOrderScreen } from './costing/ProductionOrderScreen';
 import { ContractScreen } from './trade/ContractScreen';
 import { InvoiceReceiptScreen } from './trade/InvoiceReceiptScreen';
 import { PurchaseDashboard } from './trade/PurchaseDashboard';
+import { InputInvoiceScreen } from './trade/InputInvoiceScreen';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
@@ -252,6 +253,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'purchase/orders', title: 'Đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'po dat mua', render: () => <OrderScreen kind="PO" /> },
   { key: 'purchase/invoices', title: 'Hoá đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'mh mua hang nhap kho chi phi mua dich vu', render: () => <TradeScreen type="MH" /> },
   { key: 'purchase/excel-import', title: 'Nhập hoá đơn mua, bán, phiếu kho từ Excel', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'nhap excel hang loat hoa don mua hang ban hang phieu nhap xuat kho tra lai ngoai te usd chuyen kho', render: () => <TradeImportScreen /> },
+  { key: 'purchase/input-invoices', title: 'Hoá đơn đầu vào', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'hop hoa don dau vao xml doi chieu chua hach toan trung lech hoa don dien tu nguoi ban', render: () => <InputInvoiceScreen /> },
   { key: 'purchase/xml-import', title: 'Nhập hoá đơn mua từ tệp XML', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'xml zip pdf goi hoa don dien tu dau vao nhap tu dong nha cung cap dinh kem', render: () => <PurchaseXmlScreen /> },
   { key: 'purchase/cost-import', title: 'Nhập chi phí mua hàng từ Excel', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'nhap excel hang loat chi phi mua van chuyen boc xep bao hiem phan bo gia nhap kho cp', render: () => <PurchaseCostImportScreen /> },
   { key: 'purchase/costs', title: 'Chi phí mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'cp chi phi van chuyen boc xep phan bo gia nhap kho ve sau', render: () => <TradeScreen type="CP" /> },

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-11 — Hộp hoá đơn đầu vào
+- Màn **Mua hàng › Hoá đơn đầu vào**: tải (hoặc kéo thả) nhiều tệp XML hoá đơn điện tử người bán gửi; hệ thống tự đối chiếu với sổ — **đã hạch toán, lệch tiền /
+  thuế, hạch toán trùng, chưa hạch toán, có hàng chờ hoá đơn** — và liệt kê chứng từ mua có số hoá đơn nhưng chưa có tệp hoá đơn.
+- Từ hộp: **Lập hoá đơn mua** (đọc sẵn tệp XML) hoặc **Nhận hoá đơn** cho hàng về trước (tự chọn phiếu mua khớp tiền, điền sẵn số, ngày, thuế).
+- Hoá đơn nhập qua "Nhập hoá đơn mua từ tệp XML" tự lưu vào hộp.
+
 ## 2026-12-11 — Công nợ hàng nhận hoá đơn sau
 - Tuổi nợ phải trả, đối trừ, đề xuất thanh toán: tiền thuế ghi khi nhận hoá đơn được cộng vào đúng hoá đơn mua gốc, không còn hiện thành một khoản phải trả riêng.
 

@@ -5,7 +5,7 @@ import {
   Activity, Archive, Globe, ListChecks, FileCode2, BadgePercent, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
   UserCheck, Calculator, CircleDollarSign, ClipboardCheck, ClipboardList, Coins, Factory, FileChartColumn, FileCheck2, FileClock, FileInput, FileOutput,
   FileSpreadsheet, FileText, FolderKanban, Gauge, HandCoins, Handshake, HardHat, IdCard, KeyRound, Landmark, LayoutDashboard, Layers, Link2,
-  ArrowDown01, ListOrdered, ListTree, CalendarDays, Printer, BookCheck, Lock, Mail, Package, PackageMinus, PackageOpen, PackagePlus, Percent, PieChart, Receipt, ReceiptText, Repeat, Scale,
+  ArrowDown01, Inbox, ListOrdered, ListTree, CalendarDays, Printer, BookCheck, Lock, Mail, Package, PackageMinus, PackageOpen, PackagePlus, Percent, PieChart, Receipt, ReceiptText, Repeat, Scale,
   ScrollText, Settings2, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, Table2, Tags, Target, TrendingUp, Truck, Undo2, Upload,
   UserCog, Users, Wallet, Warehouse, Wine, Wrench, Mountain, LayoutTemplate, Paperclip, Route,
 } from 'lucide-react';
@@ -147,6 +147,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'purchase/allowances': (s) => <Percent size={s} />,
   'purchase/items': (s) => <Package size={s} />,
   'purchase/charts': (s) => <BarChart3 size={s} />,
+  'purchase/input-invoices': (s) => <Inbox size={s} />,
   'purchase/register': (s) => <Table2 size={s} />,
   'purchase/journal': (s) => <BookOpen size={s} />,
   'purchase/price-lists': (s) => <Tags size={s} />,
