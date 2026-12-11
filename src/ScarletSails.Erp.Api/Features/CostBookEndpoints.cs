@@ -13,7 +13,7 @@ public static class CostBookEndpoints
 {
     private sealed record ElemRow(int? JobId, string Element, decimal WipOpen, decimal Cost, decimal TransferIn, decimal WipClose, decimal ProductCost);
     private sealed record LedgerRow(DateTime PostingDate, string VoucherNo, DateTime VoucherDate, long VoucherId, string VoucherType, string? Description,
-        string Account, string? ContraAccount, decimal Debit, decimal Credit);
+        string Account, string? ContraAccount, decimal Debit, decimal Credit, int? ItemId, int? PartnerId);
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -81,78 +81,100 @@ public static class CostBookEndpoints
             return Results.Ok(new { year, month, run = true, mode, has_elements = elems.Count > 0, pools });
         }).RequirePerm(Perm.ReportView);
 
-        // Sổ chi phí sản xuất, kinh doanh (S36-DN) của một TK chi phí (154, 621, 622, 623, 627, 631, 635, 641, 642…), lọc vụ việc.
-        r.MapGet("/production-cost-ledger", async (HttpContext ctx, Db db, string account, DateTime from, DateTime to, int? jobId) =>
+        // Sổ một TK chia cột: S36-DN chi phí SXKD (154: theo khoản mục đối ứng; TK khác: theo TK chi tiết), S44-DN nguồn vốn kinh doanh (411 — TK dư Có:
+        // phát sinh chính là bên Có), S45-DN chi phí đầu tư xây dựng (241 — theo khoản mục phí, lọc công trình = vụ việc). Lọc vụ việc / đối tượng.
+        r.MapGet("/production-cost-ledger", async (HttpContext ctx, Db db, string account, DateTime from, DateTime to, int? jobId, int? partnerId, string? by) =>
         {
             var companyId = ctx.CompanyId();
             var acc = (account ?? "").Trim();
-            if (acc.Length == 0) throw new ErpException("Chọn tài khoản chi phí.");
+            if (acc.Length == 0) throw new ErpException("Chọn tài khoản.");
             if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
             await using var conn = await db.OpenAsync();
-            var accounts = (await conn.QueryAsync<(string Code, string Name, string? Parent)>(
-                "select code, name, parent_code from accounts where company_id = @companyId and code like @p", new { companyId, p = acc + "%" })).ToList();
+            var accounts = (await conn.QueryAsync<(string Code, string Name, string? Parent, string Nature)>(
+                "select code, name, parent_code, nature from accounts where company_id = @companyId and code like @p", new { companyId, p = acc + "%" })).ToList();
             var self = accounts.FirstOrDefault(a => a.Code == acc);
             if (self.Code is null) throw new ErpException($"Tài khoản {acc} không có trong hệ thống tài khoản.");
-            var byContra = acc.StartsWith("154", StringComparison.Ordinal);
-            var details = accounts.Where(a => !accounts.Any(c => c.Parent == a.Code)).OrderBy(a => a.Code, StringComparer.Ordinal).ToList();
-            var columns = byContra
-                ? CostElements.Keys.Select((k, i) => (Key: k, Title: $"{k} - {CostElements.Names[i]}")).Append((Key: "other", Title: "TK khác")).ToList()
-                : details.Select(d => (Key: d.Code, Title: $"{d.Code} - {d.Name}")).ToList();
-            string Col(LedgerRow l) => byContra
-                ? CostElements.IndexOf(l.ContraAccount ?? "") is var k and >= 0 ? CostElements.Keys[k] : "other"
-                : l.Account;
+            var mode = by is "contra" or "sub" or "item" ? by : acc.StartsWith("154", StringComparison.Ordinal) ? "contra" : acc.StartsWith("241", StringComparison.Ordinal) ? "item" : "sub";
+            var creditNature = self.Nature == "C";
+            var p = new { companyId, p = acc + "%", from = from.Date, to = to.Date, jobId, partnerId };
 
-            var opening = await conn.QueryAsync<(string Account, decimal Net)>("""
-                select account, sum(d) from (
-                    select account, debit - credit as d from opening_balances where company_id = @companyId and account like @p and @jobId::int is null
+            var opening = (await conn.QueryAsync<(string Account, int? ItemId, decimal Net)>("""
+                select account, item, sum(d) from (
+                    select account, null::int as item, debit - credit as d from opening_balances
+                    where company_id = @companyId and account like @p and @jobId::int is null and (@partnerId::int is null or partner_id = @partnerId)
                     union all
-                    select account, debit - credit from ledger_entries
+                    select account, expense_item_id, debit - credit from ledger_entries
                     where company_id = @companyId and account like @p and posting_date < @from::date and (@jobId::int is null or job_id = @jobId)
-                ) x group by account
-                """, new { companyId, p = acc + "%", from = from.Date, jobId });
+                      and (@partnerId::int is null or partner_id = @partnerId)
+                ) x group by account, item
+                """, p)).ToList();
             var rows = (await conn.QueryAsync<LedgerRow>("""
                 select posting_date::timestamp as "PostingDate", voucher_no as "VoucherNo", voucher_date::timestamp as "VoucherDate", voucher_id as "VoucherId",
                        voucher_type as "VoucherType", description as "Description", account as "Account", contra_account as "ContraAccount",
-                       debit as "Debit", credit as "Credit"
+                       debit as "Debit", credit as "Credit", expense_item_id as "ItemId", partner_id as "PartnerId"
                 from ledger_entries
                 where company_id = @companyId and account like @p and posting_date between @from::date and @to::date and (@jobId::int is null or job_id = @jobId)
-                  and (debit <> 0 or credit <> 0)
+                  and (@partnerId::int is null or partner_id = @partnerId) and (debit <> 0 or credit <> 0)
                 order by posting_date, voucher_date, voucher_no, id
-                """, new { companyId, p = acc + "%", from = from.Date, to = to.Date, jobId })).ToList();
+                """, p)).ToList();
 
-            Dictionary<string, decimal> By(IEnumerable<(string Col, decimal Amount)> xs) =>
-                xs.GroupBy(x => x.Col).ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
-            object Line(LedgerRow l, decimal amount) => new
+            const string NoItem = "none";
+            string ItemKey(int? id) => id is int x ? x.ToString() : NoItem;
+            List<(string Key, string Title)> columns;
+            if (mode == "contra")
+                columns = CostElements.Keys.Select((k, i) => (Key: k, Title: $"{k} - {CostElements.Names[i]}")).Append((Key: "other", Title: "TK khác")).ToList();
+            else if (mode == "item")
+            {
+                var ids = opening.Select(o => o.ItemId).Concat(rows.Select(r => r.ItemId)).OfType<int>().Distinct().ToArray();
+                var names = (await conn.QueryAsync<(int Id, string Code, string Name)>("select id, code, name from expense_items where id = any(@ids)", new { ids }))
+                    .ToDictionary(x => x.Id);
+                columns = ids.Where(names.ContainsKey).OrderBy(x => names[x].Code, StringComparer.Ordinal)
+                    .Select(x => (Key: x.ToString(), Title: $"{names[x].Code} - {names[x].Name}")).ToList();
+                if (opening.Any(o => o.ItemId is null) || rows.Any(r => r.ItemId is null) || columns.Count == 0) columns.Add((NoItem, "Chưa phân khoản mục"));
+            }
+            else
+                columns = accounts.Where(a => !accounts.Any(c => c.Parent == a.Code)).OrderBy(a => a.Code, StringComparer.Ordinal)
+                    .Select(d => (Key: d.Code, Title: $"{d.Code} - {d.Name}")).ToList();
+            string Col(LedgerRow l) => mode switch
+            {
+                "contra" => CostElements.IndexOf(l.ContraAccount ?? "") is var k and >= 0 ? CostElements.Keys[k] : "other",
+                "item" => ItemKey(l.ItemId),
+                _ => l.Account,
+            };
+            // Số dư / bên giảm chỉ chia theo TK chi tiết; theo khoản mục đối ứng (154) hoặc khoản mục phí (241 — bút toán bàn giao thường không ghi khoản mục)
+            // thì chỉ phát sinh tăng chia cột, số dư và bên giảm lấy tổng như mẫu sổ.
+            string? BalCol(string account, int? item) => mode == "sub" ? account : null;
+            var split = mode == "sub";
+            decimal Sign(decimal net) => creditNature ? -net : net;
+            decimal Inc(LedgerRow l) => creditNature ? l.Credit : l.Debit;
+            decimal Dec(LedgerRow l) => creditNature ? l.Debit : l.Credit;
+
+            Dictionary<string, decimal> By(IEnumerable<(string? Col, decimal Amount)> xs) =>
+                xs.Where(x => x.Col is not null).GroupBy(x => x.Col!).ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+            object Line(LedgerRow l, decimal amount, string? col) => new
             {
                 posting_date = l.PostingDate, voucher_no = l.VoucherNo, voucher_date = l.VoucherDate, voucher_id = l.VoucherId, voucher_type = l.VoucherType,
-                description = l.Description, contra_account = l.ContraAccount, account = l.Account, amount, by = new Dictionary<string, decimal> { [Col(l)] = amount },
+                description = l.Description, contra_account = l.ContraAccount, account = l.Account, amount,
+                by = col is null ? null : new Dictionary<string, decimal> { [col] = amount },
             };
-            var openTotal = opening.Sum(o => o.Net);
-            var debits = rows.Where(l => l.Debit != 0).ToList();
-            var credits = rows.Where(l => l.Credit != 0).ToList();
-            var debitTotal = debits.Sum(l => l.Debit);
-            var creditTotal = credits.Sum(l => l.Credit);
-            // Số dư chia theo TK chi tiết (154: không chia — dở dang theo khoản mục xem ở thẻ tính giá thành).
-            var openBy = byContra ? null : By(opening.Select(o => (o.Account, o.Net)));
-            var debitBy = By(debits.Select(l => (Col(l), l.Debit)));
-            var creditBy = By(credits.Select(l => (l.Account, l.Credit)));
-            var closeBy = byContra ? null : columns.ToDictionary(c => c.Key,
-                c => openBy!.GetValueOrDefault(c.Key) + debitBy.GetValueOrDefault(c.Key) - creditBy.GetValueOrDefault(c.Key));
+            var openTotal = Sign(opening.Sum(o => o.Net));
+            var inc = rows.Where(l => Inc(l) != 0).ToList();
+            var dec = rows.Where(l => Dec(l) != 0).ToList();
+            var openBy = !split ? null : By(opening.Select(o => (BalCol(o.Account, o.ItemId), Sign(o.Net))));
+            var incBy = By(inc.Select(l => ((string?)Col(l), Inc(l))));
+            var decBy = !split ? null : By(dec.Select(l => (BalCol(l.Account, l.ItemId), Dec(l))));
+            var closeBy = !split ? null : columns.ToDictionary(c => c.Key,
+                c => openBy!.GetValueOrDefault(c.Key) + incBy.GetValueOrDefault(c.Key) - decBy!.GetValueOrDefault(c.Key));
             return Results.Ok(new
             {
-                account = acc, account_name = self.Name, by_contra = byContra,
+                account = acc, account_name = self.Name, by_contra = mode == "contra", mode, credit_nature = creditNature,
                 columns = columns.Select(c => new { key = c.Key, title = c.Title }),
                 opening = new { total = openTotal, by = openBy },
-                debits = debits.Select(l => Line(l, l.Debit)),
-                credits = credits.Select(l => new
-                {
-                    posting_date = l.PostingDate, voucher_no = l.VoucherNo, voucher_date = l.VoucherDate, voucher_id = l.VoucherId, voucher_type = l.VoucherType,
-                    description = l.Description, contra_account = l.ContraAccount, account = l.Account, amount = l.Credit,
-                    by = byContra ? null : new Dictionary<string, decimal> { [l.Account] = l.Credit },
-                }),
-                total_debit = new { total = debitTotal, by = debitBy },
-                total_credit = new { total = creditTotal, by = byContra ? null : creditBy },
-                closing = new { total = openTotal + debitTotal - creditTotal, by = closeBy },
+                debits = inc.Select(l => Line(l, Inc(l), Col(l))),
+                credits = dec.Select(l => Line(l, Dec(l), BalCol(l.Account, l.ItemId))),
+                total_debit = new { total = inc.Sum(Inc), by = incBy },
+                total_credit = new { total = dec.Sum(Dec), by = decBy },
+                closing = new { total = openTotal + inc.Sum(Inc) - dec.Sum(Dec), by = closeBy },
             });
         }).RequirePerm(Perm.ReportView);
     }

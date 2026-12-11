@@ -32,7 +32,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Cuối kỳ', hint: 'Kết chuyển, đánh lại số, kiểm tra rồi khoá kỳ', nodes: ['gl/period-end', 'gl/renumber', 'gl/periods'] },
       { title: 'Báo cáo tài chính', nodes: ['gl/trial-balance', 'gl/fs-b01', 'gl/fs-b02', 'gl/fs-b03', 'gl/fs-b09'] },
     ],
-    reports: ['gl/general-journal', 'gl/account-ledger', 'gl/fx-ledger', 'gl/register', 'gl/t-account', 'gl/summary-stat', 'gl/budget-compare', 'gl/ratios', 'gl/mgmt-reports'],
+    reports: ['gl/general-journal', 'gl/account-ledger', 'gl/fx-ledger', 'gl/capital-ledger', 'gl/register', 'gl/t-account', 'gl/summary-stat', 'gl/budget-compare', 'gl/ratios', 'gl/mgmt-reports'],
     catalogs: ['gl/employees', 'gl/stat-codes', 'gl/budgets'],
   },
   cash: {
@@ -120,7 +120,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Khấu hao, phân bổ', hint: 'Hằng tháng', nodes: ['assets/period-end'] },
       { title: 'Kiểm kê', nodes: ['assets/counts'] },
     ],
-    reports: ['assets/register', 'assets/usage', 'assets/schedule', 'assets/movement', 'assets/by-department'],
+    reports: ['assets/register', 'assets/usage', 'assets/construction-ledger', 'assets/schedule', 'assets/movement', 'assets/by-department'],
   },
   tax: {
     intro: 'Bảng kê hoá đơn bán ra / mua vào → đối chiếu với sổ cái → khấu trừ thuế cuối kỳ → lập tờ khai → nộp thuế.',

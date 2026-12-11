@@ -154,7 +154,7 @@ type LedgerLine = {
   contra_account: string | null; account: string; amount: number; by: Record<string, number> | null;
 };
 type Ledger = {
-  account: string; account_name: string; by_contra: boolean; columns: { key: string; title: string }[];
+  account: string; account_name: string; by_contra: boolean; mode?: 'contra' | 'sub' | 'item'; credit_nature?: boolean; columns: { key: string; title: string }[];
   opening: { total: number; by: Record<string, number> | null }; debits: LedgerLine[]; credits: LedgerLine[];
   total_debit: { total: number; by: Record<string, number> }; total_credit: { total: number; by: Record<string, number> | null };
   closing: { total: number; by: Record<string, number> | null };
@@ -163,34 +163,50 @@ type GridRow = {
   key: string; kind: 'sum' | 'debit' | 'credit'; posting_date?: string; voucher_no?: string; voucher_date?: string; voucher_id?: number; voucher_type?: string;
   description: string; contra_account?: string | null; amount: number | null; [col: string]: unknown;
 };
-type LedgerParams = Range & { account: string; job_id: number | null };
+type LedgerParams = Range & { account: string; job_id: number | null; partner_id: number | null };
 const COST_ACCOUNTS = /^(154|621|622|623|627|631|632|635|641|642|811)/;
 
 /**
  * Sổ chi phí sản xuất, kinh doanh (S36-DN) của một TK chi phí: số dư đầu kỳ, phát sinh Nợ chia cột theo TK chi tiết (154: theo khoản mục đối ứng
  * 621 / 622 / 623 / 627), cộng phát sinh, ghi Có (kết chuyển), số dư cuối kỳ; lọc theo vụ việc (đối tượng tập hợp chi phí).
  */
-export function ProductionCostLedgerScreen() {
+/** Cấu hình từng sổ dùng chung màn: S36-DN chi phí SXKD, S44-DN nguồn vốn kinh doanh (411, theo người góp vốn), S45-DN chi phí đầu tư xây dựng (241). */
+type LedgerBook = { screenKey: string; account: string; title: string; form: string; accounts: RegExp; jobLabel: string; partner?: boolean; range: 'month' | 'year' };
+const BOOKS: Record<'s36' | 's44' | 's45', LedgerBook> = {
+  s36: { screenKey: 'costing/cost-ledger', account: '154', title: 'SỔ CHI PHÍ SẢN XUẤT, KINH DOANH', form: 'S36-DN', accounts: COST_ACCOUNTS, jobLabel: 'Vụ việc', range: 'month' },
+  s44: { screenKey: 'gl/capital-ledger', account: '411', title: 'SỔ THEO DÕI CHI TIẾT NGUỒN VỐN KINH DOANH', form: 'S44-DN', accounts: /^(41)/, jobLabel: 'Vụ việc',
+    partner: true, range: 'year' },
+  s45: { screenKey: 'assets/construction-ledger', account: '241', title: 'SỔ CHI PHÍ ĐẦU TƯ XÂY DỰNG', form: 'S45-DN', accounts: /^(241)/, jobLabel: 'Công trình (vụ việc)',
+    range: 'year' },
+};
+
+export function ProductionCostLedgerScreen({ book = 's36' }: { book?: keyof typeof BOOKS }) {
+  const cfg = BOOKS[book];
   const accounts = useCatalog('accounts');
   const jobs = useCatalog('jobs');
-  const [params, setParams] = useState<LedgerParams>({ ...presetRange('month'), account: '154', job_id: null });
+  const partners = useCatalog('partners');
+  const [params, setParams] = useState<LedgerParams>({ ...presetRange(cfg.range), account: cfg.account, job_id: null, partner_id: null });
   const { data, loading, ranAt, run } = useReport(() => get<Ledger>('/reports/production-cost-ledger',
-    { account: params.account, from: params.from, to: params.to, jobId: params.job_id ?? undefined }));
+    { account: params.account, from: params.from, to: params.to, jobId: params.job_id ?? undefined, partnerId: params.partner_id ?? undefined }));
   useEffect(() => {
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const accOpts = useMemo<ComboOption[]>(() => accounts.filter((a) => a.is_active && COST_ACCOUNTS.test(a.code) && a.code.length <= 4)
-    .map((a) => ({ value: a.code, code: a.code, label: a.name })), [accounts]);
+  const accOpts = useMemo<ComboOption[]>(() => accounts.filter((a) => a.is_active && cfg.accounts.test(a.code) && a.code.length <= 4)
+    .map((a) => ({ value: a.code, code: a.code, label: a.name })), [accounts, cfg]);
+  const partnerOpts = useMemo<ComboOption[]>(() => partners.filter((x) => x.is_active).map((x) => ({ value: String(x.id), code: x.code, label: x.name })), [partners]);
+  const credit = !!data?.credit_nature;
   const jobOpts = useMemo<ComboOption[]>(() => jobs.map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
   const cols = data?.columns ?? [];
   const rows = useMemo<GridRow[]>(() => {
     if (!data) return [];
     const spread = (by: Record<string, number> | null) => Object.fromEntries(cols.map((c) => [`c_${c.key}`, by ? by[c.key] ?? null : null]));
-    const out: GridRow[] = [{ key: 'open', kind: 'sum', description: 'Số dư đầu kỳ', amount: data.opening.total, ...spread(data.opening.by) }];
+    const out: GridRow[] = [{ key: 'open', kind: 'sum', description: `Số dư đầu kỳ${data.credit_nature ? ' (dư Có)' : ''}`, amount: data.opening.total, ...spread(data.opening.by) }];
     data.debits.forEach((l, i) => out.push({ key: `d${i}`, kind: 'debit', ...l, description: l.description ?? '', amount: l.amount, ...spread(l.by) }));
-    out.push({ key: 'sumd', kind: 'sum', description: 'Cộng số phát sinh trong kỳ', amount: data.total_debit.total, ...spread(data.total_debit.by) });
-    out.push({ key: 'sumc', kind: 'sum', description: `Ghi Có TK ${data.account}`, amount: data.total_credit.total, ...spread(data.total_credit.by) });
+    out.push({ key: 'sumd', kind: 'sum', description: data.credit_nature ? 'Cộng số phát sinh tăng (ghi Có)' : 'Cộng số phát sinh trong kỳ', amount: data.total_debit.total,
+      ...spread(data.total_debit.by) });
+    out.push({ key: 'sumc', kind: 'sum', description: data.credit_nature ? `Ghi Nợ TK ${data.account} (giảm)` : `Ghi Có TK ${data.account}`, amount: data.total_credit.total,
+      ...spread(data.total_credit.by) });
     data.credits.forEach((l, i) => out.push({ key: `c${i}`, kind: 'credit', ...l, description: `   ${l.description ?? ''}`, amount: l.amount, ...spread(l.by) }));
     out.push({ key: 'close', kind: 'sum', description: 'Số dư cuối kỳ', amount: data.closing.total, ...spread(data.closing.by) });
     return out;
@@ -206,22 +222,29 @@ export function ProductionCostLedgerScreen() {
       cellClass: (r) => (r.kind === 'sum' ? 'b' : undefined) })),
   ], [cols]);
   return (
-    <ReportFrame screenKey="costing/cost-ledger" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
+    <ReportFrame screenKey={cfg.screenKey} params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
       extra={<>
         <label className="tb-field">Tài khoản <span style={{ width: 200, display: 'inline-block' }}>
           <Combo value={params.account} options={accOpts} showValue dropdownWidth={360} onChange={(v) => v && setParams({ ...params, account: v })} /></span></label>
-        <label className="tb-field">Vụ việc <span style={{ width: 180, display: 'inline-block' }}>
+        <label className="tb-field">{cfg.jobLabel} <span style={{ width: 180, display: 'inline-block' }}>
           <Combo value={params.job_id ? String(params.job_id) : null} options={jobOpts} allowClear placeholder="Tất cả" dropdownWidth={360}
             onChange={(v) => setParams({ ...params, job_id: v ? Number(v) : null })} /></span></label>
+        {cfg.partner && (
+          <label className="tb-field">Người góp vốn <span style={{ width: 200, display: 'inline-block' }}>
+            <Combo value={params.partner_id ? String(params.partner_id) : null} options={partnerOpts} allowClear placeholder="Tất cả" dropdownWidth={360}
+              onChange={(v) => setParams({ ...params, partner_id: v ? Number(v) : null })} /></span></label>
+        )}
       </>}>
       <div className="report-head">
-        <h2>SỔ CHI PHÍ SẢN XUẤT, KINH DOANH</h2>
-        <div className="muted">Mẫu S36-DN · TK {data?.account ?? params.account} {data?.account_name ? `- ${data.account_name}` : ''} · từ {fmtDate(params.from)}
-          {' '}đến {fmtDate(params.to)}{data?.by_contra ? ' · cột theo khoản mục đối ứng (dở dang theo khoản mục xem ở thẻ tính giá thành)' : ' · cột theo TK chi tiết'}</div>
+        <h2>{cfg.title}</h2>
+        <div className="muted">Mẫu {cfg.form} · TK {data?.account ?? params.account} {data?.account_name ? `- ${data.account_name}` : ''} · từ {fmtDate(params.from)}
+          {' '}đến {fmtDate(params.to)}{data?.mode === 'contra' ? ' · cột theo khoản mục đối ứng (dở dang theo khoản mục xem ở thẻ tính giá thành)'
+            : data?.mode === 'item' ? ' · cột theo khoản mục phí (chọn khoản mục phí trên chứng từ)' : ' · cột theo TK chi tiết'}
+          {credit && ' · TK dư Có: phát sinh tăng là bên Có'}</div>
       </div>
       <DataGrid rows={rows} columns={columns} rowKey={(r) => r.key} loading={loading} rowClass={(r) => (r.kind === 'sum' ? 'row-group' : undefined)}
         onOpen={(r) => r.voucher_id && openVoucher(r.voucher_type, r.voucher_id)}
-        storageKey="costing/cost-ledger" exportName={`So chi phi SXKD ${params.account} ${params.from}_${params.to}`} emptyText="Không có số liệu" />
+        storageKey={cfg.screenKey} exportName={`${cfg.form} ${params.account} ${params.from}_${params.to}`} emptyText="Không có số liệu" />
     </ReportFrame>
   );
 }

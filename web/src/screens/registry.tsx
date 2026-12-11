@@ -141,6 +141,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'gl/general-journal', title: 'Sổ nhật ký chung', module: 'gl', group: 'Sổ sách', perm: 'report.view', render: () => <JournalScreen /> },
   { key: 'gl/account-ledger', title: 'Sổ chi tiết tài khoản', module: 'gl', group: 'Sổ sách', perm: 'report.view', keywords: 'so cai chu t', render: () => <LedgerScreen screenKey="gl/account-ledger" defaultAccount="1111" /> },
   { key: 'gl/fx-ledger', title: 'Sổ theo dõi thanh toán bằng ngoại tệ (S33-DN)', module: 'gl', group: 'Sổ sách', perm: 'report.view', keywords: 's33 ngoai te nguyen te ty gia usd 1122 1112', render: () => <FxLedgerScreen screenKey="gl/fx-ledger" defaultAccount="1122" title="SỔ THEO DÕI THANH TOÁN BẰNG NGOẠI TỆ" form="S33-DN" /> },
+  { key: 'gl/capital-ledger', title: 'Sổ theo dõi chi tiết nguồn vốn kinh doanh (S44-DN)', module: 'gl', group: 'Sổ sách', perm: 'report.view', keywords: 's44 nguon von kinh doanh 411 von gop chu so huu thang du', render: () => <ProductionCostLedgerScreen book="s44" /> },
   { key: 'gl/register', title: 'Bảng kê chứng từ', module: 'gl', group: 'Lọc tìm số liệu', perm: 'report.view', keywords: 'loc tim so lieu', render: () => <RegisterScreen /> },
   { key: 'gl/expense-items', title: 'Khoản mục phí', module: 'gl', group: 'Danh mục', perm: 'cat.view', keywords: 'quan tri phi khoan muc chi phi ma phi', render: () => <CatalogScreen spec={expenseItemCatalog} /> },
   { key: 'gl/stat-codes', title: 'Mã thống kê', module: 'gl', group: 'Danh mục', perm: 'cat.view', keywords: 'ma thong ke kenh ban khu vuc tieu chi rieng danh muc', render: () => <CatalogScreen spec={statCodeCatalog} /> },
@@ -300,6 +301,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'assets/movement', title: 'Tình hình tăng giảm tài sản', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'so tscd tang giam nguyen gia hao mon con lai het khau hao', render: () => <AssetMovementScreen /> },
   { key: 'assets/register', title: 'Sổ tài sản cố định (S21-DN)', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'so tscd s21 ghi tang ghi giam ty le khau hao the tscd s23', render: () => <AssetRegisterScreen /> },
   { key: 'assets/usage', title: 'Sổ theo dõi TSCĐ, CCDC tại nơi sử dụng (S22-DN)', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 's22 tai noi su dung bo phan dieu chuyen cong cu dung cu', render: () => <AssetUsageScreen /> },
+  { key: 'assets/construction-ledger', title: 'Sổ chi phí đầu tư xây dựng (S45-DN)', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 's45 xay dung co ban do dang 241 cong trinh dau tu', render: () => <ProductionCostLedgerScreen book="s45" /> },
   { key: 'assets/by-department', title: 'Khấu hao theo bộ phận', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'khau hao phan bo bo phan tk chi phi vu viec dieu chuyen', render: () => <DepreciationByDepartmentScreen /> },
   { key: 'assets/period-end', title: 'Tính khấu hao, phân bổ', module: 'assets', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'kh pb cuoi thang', render: () => <PeriodEndScreen /> },
 

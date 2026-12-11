@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Sổ nguồn vốn kinh doanh (S44-DN), sổ chi phí đầu tư xây dựng (S45-DN)
+- `/reports/production-cost-ledger` tổng quát: `by` = contra (154 mặc định) / sub (TK chi tiết, mặc định) / item (khoản mục phí, mặc định cho 241); TK dư Có
+  (`accounts.nature = 'C'`, vd 411) lấy bên Có là phát sinh tăng, số dư dư Có dương; lọc `partnerId` (người góp vốn) ngoài `jobId`. Số dư / bên giảm chỉ chia
+  cột theo TK chi tiết (theo khoản mục đối ứng / khoản mục phí thì lấy tổng như mẫu — bút toán bàn giao 241 thường không ghi khoản mục). Không đổi CSDL.
+- Web: màn sổ một TK dùng chung 3 cấu hình — S36-DN (Giá thành), **S44-DN** Tổng hợp › Sổ sách › Sổ theo dõi chi tiết nguồn vốn kinh doanh (411, cột 4111 /
+  4112 / 4118, ô Người góp vốn), **S45-DN** Tài sản › Báo cáo › Sổ chi phí đầu tư xây dựng (241, cột theo khoản mục phí, ô Công trình); nhãn ghi Nợ / ghi Có
+  theo tính chất TK.
+- Kiểm thử: `dotnet test` 643/643; `npx tsc -b`; live `tests/live/t152.py` mới — đạt; `ui/erp-152-shot.js` — đạt; hồi quy t149 + `ui/erp-149-shot.js` (S36).
+
 ## 2026-12-11 — Claude — Lãi lỗ theo hợp đồng bán
 - `ContractEndpoints.ProfitAsync`: hợp đồng bán đến ngày — doanh thu (511 trừ 521) và giá vốn (632) trên chứng từ gắn hợp đồng; chi phí khác = 632 / 635 / 641 /
   642 / 811 ghi vụ việc của hợp đồng trên chứng từ không gắn hợp đồng; lãi gộp, lãi (lỗ). Danh sách / chi tiết trả `revenue`, `cogs`, `gross_profit`,

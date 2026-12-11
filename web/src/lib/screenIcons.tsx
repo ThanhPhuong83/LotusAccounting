@@ -23,6 +23,8 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'gl/general-journal': (s) => <BookOpen size={s} />,
   'gl/account-ledger': (s) => <BookOpenText size={s} />,
   'gl/fx-ledger': (s) => <Coins size={s} />,
+  'gl/capital-ledger': (s) => <Landmark size={s} />,
+  'assets/construction-ledger': (s) => <HardHat size={s} />,
   'ar/fx-ledger': (s) => <Coins size={s} />,
   'ap/fx-ledger': (s) => <Coins size={s} />,
   'gl/register': (s) => <ListOrdered size={s} />,

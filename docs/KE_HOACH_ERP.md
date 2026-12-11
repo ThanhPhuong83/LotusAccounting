@@ -116,6 +116,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Thẻ tính giá thành (S37-DN), sổ chi phí SXKD (S36-DN) | Dở dang / giá thành theo khoản mục 621–627 (110), sổ chi phí chia cột theo khoản mục / TK chi tiết | **Đã xong (11/12/2026)** |
 | Lệnh sản xuất | Lệnh (111) — định mức chụp lúc lập, xuất NVL theo lệnh, báo hoàn thành, tiến độ NVL / thành phẩm, lấy SL hoàn thành vào tính giá thành | **Đã xong (11/12/2026)** |
 | Sổ theo dõi ngoại tệ (S32-DN, S33-DN) | Theo nguyên tệ và VNĐ, tỷ giá, đánh giá lại; tổng hợp theo đối tượng | **Đã xong (11/12/2026)** |
+| Sổ nguồn vốn kinh doanh (S44-DN), chi phí đầu tư xây dựng (S45-DN) | 411 theo TK chi tiết / người góp vốn; 241 theo khoản mục phí / công trình | **Đã xong (11/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

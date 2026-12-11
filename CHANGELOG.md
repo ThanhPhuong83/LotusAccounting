@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Sổ nguồn vốn kinh doanh, sổ chi phí đầu tư xây dựng
+- **Sổ theo dõi chi tiết nguồn vốn kinh doanh (S44-DN)**: vốn góp, thặng dư vốn, vốn khác (4111 / 4112 / 4118), tăng / giảm / số dư, lọc theo người góp vốn.
+- **Sổ chi phí đầu tư xây dựng (S45-DN)**: chi phí XDCB dở dang (241) chia theo khoản mục phí, lọc theo công trình, ghi Có khi bàn giao, số dư.
+
 ## 2026-12-11 — Lãi lỗ theo hợp đồng
 - Màn **Hợp đồng bán** có thêm doanh thu, giá vốn, lãi gộp, chi phí khác theo vụ việc của hợp đồng và **lãi (lỗ)** từng hợp đồng; chọn hợp đồng xem tóm tắt
   lãi lỗ ngay trên khung chứng từ.
