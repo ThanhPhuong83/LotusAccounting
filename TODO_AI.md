@@ -1,6 +1,11 @@
 # TODO
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
+- [ ] ERP-SALES-GAPS (11/12, đối chiếu menu Bán hàng của phần mềm tham khảo — đã làm: giảm giá hàng bán / thu nợ trên menu, biểu đồ bán hàng, lãi lỗ theo đơn
+      đặt hàng, tính giá bán, nhập hoá đơn bán từ XML 120; sửa giá vốn dòng giảm giá trong báo cáo). **Để làm sau:**
+      (a) lập **một hoá đơn điện tử cho nhiều chứng từ bán** (bán chưa xuất hoá đơn → xuất gộp) — gắn với phân hệ hoá đơn điện tử / nhà cung cấp;
+      (b) lấy hoá đơn đã xuất từ nhà cung cấp hoá đơn tự động (thay tải tệp XML) — cần tài khoản / kết nối;
+      (c) sàn thương mại điện tử (đơn, doanh thu / chi phí sàn) — cần kết nối bên ngoài.
 - [x] ERP-PURCHASE-GAPS (11/12, đối chiếu menu Mua hàng của phần mềm tham khảo — đã làm: nhận hoá đơn 117, đối trừ / bỏ đối trừ hàng loạt, giảm giá hàng mua +
       hàng hoá dịch vụ trên menu, biểu đồ mua hàng). **Để làm sau (liên quan chức năng khác):**
       ~~(a) **Xử lý hoá đơn đầu vào**: hộp lưu hoá đơn điện tử đầu vào (XML / PDF, trước khi lập chứng từ) + đối chiếu với chứng từ mua (chưa hạch toán, hạch toán
