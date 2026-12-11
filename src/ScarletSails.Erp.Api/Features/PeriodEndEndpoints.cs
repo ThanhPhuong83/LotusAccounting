@@ -199,6 +199,11 @@ public static class PeriodEndEndpoints
         }).RequirePerm(Perm.CatView);
         g.MapPost("/{id:int}/revalue", async (HttpContext ctx, AssetService s, int id, AssetRevalueInput input)
             => Results.Ok(new { voucher_id = await s.RevalueAsync(ctx.CompanyId(), ctx.UserId(), id, input) })).RequirePerm(Perm.VoucherPost);
+        g.MapPost("/{id:int}/adjust", async (HttpContext ctx, AssetService s, int id, AssetAdjustInput input) =>
+        {
+            await s.AdjustToolAsync(ctx.CompanyId(), ctx.UserId(), id, input);
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherPost);
         g.MapDelete("/{id:int}/revalue", async (HttpContext ctx, AssetService s, int id) =>
         {
             await s.UndoRevalueAsync(ctx.CompanyId(), ctx.UserId(), id);

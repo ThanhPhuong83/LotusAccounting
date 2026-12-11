@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Điều chỉnh CCDC
+- Đối chiếu phân hệ Công cụ dụng cụ (chức năng thông dụng): đã có ghi tăng, ghi giảm, điều chuyển, phân bổ, kiểm kê, sổ theo dõi tại nơi sử dụng, bảng phân bổ; thiếu
+  điều chỉnh CCDC.
+- `AssetService.AdjustToolAsync` + `POST /assets/{id}/adjust {date, remaining_months, reason}`: CCDC / chi phí trả trước đổi số kỳ phân bổ còn lại từ đầu tháng — lưu như
+  một lần đánh giá lại với nguyên giá / luỹ kế giữ nguyên (giá trị chưa phân bổ chia đều số kỳ mới), không chứng từ; chặn TSCĐ, tháng ≤ tháng bắt đầu, tháng đã phân
+  bổ, đã phân bổ hết. Huỷ: dùng `DELETE /assets/{id}/revalue` (lần gần nhất).
+- Web màn CCDC: nút **Điều chỉnh** (hộp: giá trị, đã / chưa phân bổ, số kỳ còn lại, ước tính mỗi kỳ, các lần điều chỉnh, huỷ lần gần nhất).
+- Kiểm thử: `npx tsc -b`; t168 (mới) — đạt; `ui/erp-168-shot.js` — đạt; hồi quy t142, t148, t033, t007, t011.
+
 ## 2026-12-11 — Claude — Khế ước cho vay: dự báo dòng tiền, đánh giá tỷ giá theo khế ước
 - Dự báo dòng tiền: loại khoản mới `lend` (thu) — kỳ thu nợ gốc + lãi khế ước cho vay (`LoanScheduleEndpoints.DuesAsync(lend: true)`); `CashRow.LendIn`; web dòng "Thu nợ cho
   vay", ô "nợ vay, cho vay".

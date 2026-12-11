@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-11 — Điều chỉnh CCDC
+- Màn Công cụ dụng cụ có **Điều chỉnh**: đổi số kỳ phân bổ còn lại từ một tháng — phần chưa phân bổ chia lại cho số kỳ mới; huỷ được lần điều chỉnh gần nhất.
+
 ## 2026-12-11 — Khế ước cho vay (bổ sung)
 - Dự báo dòng tiền có dòng **Thu nợ cho vay** (gốc + lãi theo lịch thu nợ).
 - Khế ước cho vay bằng ngoại tệ được đánh giá lại tỷ giá cuối kỳ riêng từng khế ước.

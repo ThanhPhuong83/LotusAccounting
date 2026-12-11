@@ -19,6 +19,9 @@ public sealed record AssetDisposalInput(DateTime Date, string? LossAccount, stri
 public sealed record AssetLinkInput(long VoucherId);
 
 /// <summary>Đánh giá lại TSCĐ từ tháng của Date: nguyên giá, hao mòn luỹ kế mới, số tháng khấu hao còn lại.</summary>
+/// <summary>Điều chỉnh CCDC: số kỳ phân bổ còn lại từ tháng của Date.</summary>
+public sealed record AssetAdjustInput(DateTime Date, int RemainingMonths, string? Reason);
+
 public sealed record AssetRevalueInput(DateTime Date, decimal NewCost, decimal NewAccumulated, int RemainingMonths, string? Reason,
     string? SurplusAccount = null);
 
@@ -208,6 +211,40 @@ public sealed class AssetService(Db db, VoucherService vouchers)
             $"{a.Code} {Month(month)}: {FinancialReports.Fmt(a.Cost)}/{FinancialReports.Fmt(book)} → {FinancialReports.Fmt(input.NewCost)}/{FinancialReports.Fmt(input.NewAccumulated)}");
         await tx.CommitAsync();
         return voucherId;
+    }
+
+    /// <summary>
+    /// Điều chỉnh CCDC / chi phí trả trước: đổi số kỳ phân bổ còn lại từ đầu tháng của ngày điều chỉnh — giá trị chưa phân bổ chia đều cho số kỳ mới. Không lập
+    /// chứng từ (giá trị, số đã phân bổ không đổi); lưu như một lần đánh giá lại (nguyên giá, luỹ kế giữ nguyên) để huỷ được bằng "huỷ lần gần nhất".
+    /// </summary>
+    public async Task AdjustToolAsync(int companyId, int userId, int id, AssetAdjustInput input)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var a = await LoadForUpdate(conn, tx, companyId, id);
+        if (a.Kind != "tool") throw new ErpException("Chỉ điều chỉnh công cụ dụng cụ, chi phí trả trước (TSCĐ dùng Đánh giá lại).");
+        if (a.DisposalDate is not null) throw new ErpException($"CCDC {a.Code} đã ghi giảm.", 409);
+        if (input.RemainingMonths is <= 0 or > 1200) throw new ErpException("Số kỳ phân bổ còn lại phải từ 1 đến 1200.");
+        var month = new DateTime(input.Date.Year, input.Date.Month, 1);
+        if (month <= new DateTime(a.StartDate.Year, a.StartDate.Month, 1)) throw new ErpException("Điều chỉnh phải sau tháng bắt đầu phân bổ.");
+        var revs = (await Revaluations(conn, tx, [a.Id]))[a.Id].ToList();
+        if (revs.Count > 0 && revs.Max(r => r.Month) >= month) throw new ErpException("Đã có lần điều chỉnh từ tháng này trở đi.");
+        await EnsureNoDepreciationFrom(conn, tx, a, month, "điều chỉnh");
+        var companyStart = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }, tx);
+        if (month < companyStart.Date) throw new ErpException($"Ngày điều chỉnh trước ngày bắt đầu dùng phần mềm ({Fmt(companyStart)}).");
+        var acc = await AccumulatedThrough(conn, tx, companyStart, a, month, revs, "điều chỉnh");
+        var book = acc + PeriodEndRules.RevaluationAdjustment(revs);
+        if (book >= a.Cost) throw new ErpException($"CCDC {a.Code} đã phân bổ hết — không còn giá trị để điều chỉnh số kỳ.");
+        var oldMonths = revs.Count > 0 ? revs[^1].RemainingMonths : a.Months;
+        await conn.ExecuteAsync("""
+            insert into asset_revaluations(asset_id, month, voucher_date, old_cost, old_months, accumulated_at, book_accumulated,
+                new_cost, new_accumulated, remaining_months, reason, voucher_id, created_by)
+            values (@id, @month::date, @date::date, @cost, @oldMonths, @acc, @book, @cost, @book, @RemainingMonths, @reason, null, @userId)
+            """, new { id, month, date = input.Date.Date, cost = a.Cost, oldMonths, acc, book, input.RemainingMonths,
+                reason = string.IsNullOrWhiteSpace(input.Reason) ? "Điều chỉnh số kỳ phân bổ còn lại" : input.Reason.Trim(), userId }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "adjust", "fixed_assets", id,
+            $"{a.Code} {Month(month)}: còn {FinancialReports.Fmt(a.Cost - book)} chia {input.RemainingMonths} kỳ");
+        await tx.CommitAsync();
     }
 
     /// <summary>Huỷ lần đánh giá lại gần nhất (chưa trích khấu hao từ tháng đó).</summary>

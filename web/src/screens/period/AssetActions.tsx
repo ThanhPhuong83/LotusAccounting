@@ -49,7 +49,7 @@ function useAccountOptions(prefixes: string[]) {
 
 /** Nút Ghi tăng / Ghi giảm (và huỷ) trên thanh công cụ danh mục TSCĐ, CCDC. */
 export function AssetActions({ sel, kind, reload }: { sel: AssetRow | null; kind: 'fixed' | 'tool'; reload: () => void }) {
-  const [dialog, setDialog] = useState<'increase' | 'dispose' | 'revalue' | 'transfer' | null>(null);
+  const [dialog, setDialog] = useState<'increase' | 'dispose' | 'revalue' | 'transfer' | 'adjust' | null>(null);
   const canPost = can('voucher.post');
   const done = () => {
     setDialog(null);
@@ -98,6 +98,11 @@ export function AssetActions({ sel, kind, reload }: { sel: AssetRow | null; kind
           <Scale size={15} /> Đánh giá lại
         </button>
       )}
+      {kind === 'tool' && (
+        <button className="btn" disabled={!sel || disposed || !canPost} onClick={() => setDialog('adjust')} title="Đổi số kỳ phân bổ còn lại (giá trị chưa phân bổ chia lại cho số kỳ mới)">
+          <Scale size={15} /> Điều chỉnh
+        </button>
+      )}
       <button className="btn" disabled={!sel || disposed || !canPost} onClick={() => setDialog('transfer')} title="Đổi bộ phận sử dụng / TK chi phí / vụ việc">
         <ArrowRightLeft size={15} /> Điều chuyển
       </button>
@@ -109,6 +114,7 @@ export function AssetActions({ sel, kind, reload }: { sel: AssetRow | null; kind
       )}
       {dialog === 'increase' && sel && <IncreaseDialog asset={sel} kind={kind} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'revalue' && sel && <RevalueDialog asset={sel} onClose={() => setDialog(null)} onDone={done} />}
+      {dialog === 'adjust' && sel && <AdjustToolDialog asset={sel} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'transfer' && sel && <TransferDialog asset={sel} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'dispose' && sel && <DisposeDialog asset={sel} kind={kind} onClose={() => setDialog(null)} onDone={done} />}
     </>
@@ -409,6 +415,81 @@ function RevalueDialog({ asset, onClose, onDone }: { asset: AssetRow; onClose: (
                   <td className="r">{fmtMoney(r.book_accumulated)} → {fmtMoney(r.new_accumulated)}</td><td className="r">{r.remaining_months}</td><td>{r.reason}</td></tr>
               ))}
             </tbody>
+          </table>
+          <button className="btn btn-sm" onClick={undoLast}><Undo2 size={14} /> Huỷ lần gần nhất</button>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+/** Điều chỉnh CCDC: số kỳ phân bổ còn lại từ một tháng — giá trị chưa phân bổ chia đều cho số kỳ mới; không lập chứng từ. */
+function AdjustToolDialog({ asset, onClose, onDone }: { asset: AssetRow; onClose: () => void; onDone: () => void }) {
+  const [version, setVersion] = useState(0);
+  const h = useHistory(asset.id, version);
+  const [date, setDate] = useState<string | null>(isoToday());
+  const left = Math.max(1, (asset.months ?? 1) - (asset.months_run ?? 0));
+  const [months, setMonths] = useState<number | null>(left);
+  const [reason, setReason] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const residual = Number(asset.residual ?? 0);
+  async function save() {
+    setErr('');
+    if (!date || !months) return setErr('Nhập ngày và số kỳ phân bổ còn lại.');
+    setBusy(true);
+    try {
+      await post(`/assets/${asset.id}/adjust`, { date, remaining_months: months, reason: reason || null });
+      toast('Đã điều chỉnh số kỳ phân bổ.');
+      onDone();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function undoLast() {
+    const last = h?.revaluations.at(-1);
+    if (!last || !(await confirmDialog(<>Huỷ lần điều chỉnh tháng {monthText(last.month)}?</>, { danger: true, okText: 'Huỷ' }))) return;
+    try {
+      await del(`/assets/${asset.id}/revalue`);
+      toast('Đã huỷ lần điều chỉnh.');
+      setVersion((v) => v + 1);
+      onDone();
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  }
+  return (
+    <Dialog title={`Điều chỉnh CCDC ${asset.code} – ${asset.name}`} onClose={onClose} width={640}
+      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow" />}
+        <button className="btn" onClick={onClose}>Đóng</button><button className="btn btn-primary" disabled={busy} onClick={save}>Điều chỉnh</button></>}>
+      <div className="muted small">
+        Áp dụng từ đầu tháng của ngày điều chỉnh; phải phân bổ đủ các tháng trước và chưa phân bổ từ tháng này. Từ tháng điều chỉnh, mỗi kỳ phân bổ =
+        giá trị chưa phân bổ / số kỳ còn lại mới. Giá trị, số đã phân bổ không đổi nên không lập chứng từ.
+      </div>
+      <table className="plain-table">
+        <tbody>
+          <tr><td>Giá trị</td><td className="r">{fmtMoney(asset.original_cost ?? 0)}</td></tr>
+          <tr><td>Đã phân bổ</td><td className="r">{fmtMoney(asset.accumulated ?? 0)}</td></tr>
+          <tr className="b"><td>Chưa phân bổ</td><td className="r">{fmtMoney(residual)}</td></tr>
+          <tr><td>Số kỳ còn lại hiện tại</td><td className="r">{left}</td></tr>
+          <tr className="b"><td>Mỗi kỳ sau điều chỉnh (ước tính)</td><td className="r">{months ? fmtMoney(Math.round(residual / months)) : ''}</td></tr>
+        </tbody>
+      </table>
+      <div className="form-grid">
+        <label className="fld"><span>Ngày điều chỉnh<i className="req">*</i></span><DateInput value={date} onChange={setDate} /></label>
+        <label className="fld"><span>Số kỳ phân bổ còn lại<i className="req">*</i></span><MoneyInput value={months} onChange={setMonths} /></label>
+        <label className="fld span2"><span>Lý do</span><input className="inp" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+      </div>
+      {!!h?.revaluations.length && (
+        <>
+          <div className="section-title">Các lần điều chỉnh</div>
+          <table className="plain-table">
+            <thead><tr><th>Tháng</th><th className="r">Đã phân bổ lúc đó</th><th className="r">Số kỳ còn lại</th><th>Lý do</th></tr></thead>
+            <tbody>{h.revaluations.map((r) => (
+              <tr key={r.id}><td>{monthText(r.month)}</td><td className="r">{fmtMoney(r.book_accumulated)}</td><td className="r">{r.remaining_months}</td><td>{r.reason}</td></tr>
+            ))}</tbody>
           </table>
           <button className="btn btn-sm" onClick={undoLast}><Undo2 size={14} /> Huỷ lần gần nhất</button>
         </>
