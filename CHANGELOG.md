@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Doanh thu chưa thực hiện phân bổ nhiều kỳ
+- **Tổng hợp › Doanh thu chưa thực hiện**: khai các khoản nhận trước nhiều kỳ (tiền thuê, dịch vụ trả trước, lãi nhận trước…) — số tiền, số tháng, tháng bắt
+  đầu, TK doanh thu; lập nhanh từ chứng từ đã ghi Có 3387; xem lịch phân bổ từng tháng.
+- **Thực hiện cuối kỳ** có thêm bước **Phân bổ doanh thu chưa thực hiện** (Nợ 3387 / Có TK doanh thu), tháng bị bỏ sót được bù ở tháng sau.
+
 ## 2026-12-11 — Đề nghị mua hàng, báo giá nhà cung cấp
 - **Mua hàng › Đề nghị mua hàng**: bộ phận đề nghị mua (mặt hàng, số lượng, ngày cần, giá dự kiến), duyệt theo quy trình phê duyệt.
 - **Báo giá nhà cung cấp** lập từ đề nghị; **So sánh báo giá** theo từng mặt hàng (quy VND, sau chiết khấu, đánh dấu rẻ nhất, bỏ báo giá hết hiệu lực), chọn

@@ -206,6 +206,9 @@
 - **Đề nghị mua / báo giá NCC (142)**: `orders.kind` có SO, PO, QT, **PR**, **RQ** — truy vấn đơn hàng mới phải lọc kind (PR / RQ không phải đơn thật: không
   vào dự báo dòng tiền, hạn mức, gợi ý đặt hàng; chứng từ hàng chỉ gắn SO / PO). PR: partner là nhân viên. Liên kết: `request_id` / `request_line_id`
   (RQ, PO → PR), PO.`source_order_id` = RQ (mỗi RQ một PO). Đã đặt mua = dòng PO chưa huỷ theo `request_line_id`.
+- **Doanh thu chưa thực hiện (143)**: nghiệp vụ cuối kỳ `deferred-revenue`, chứng từ hệ thống loại **DT** (thêm vào `VoucherTypes`, System = true). Số tháng
+  = luỹ kế theo lịch − đã phân bổ (allocated_before + `deferred_revenue_lines` các tháng trước) — không lưu "đã chạy tháng nào", nên chạy lại / bỏ sót tự đúng.
+  Loại chứng từ hệ thống mới phải thêm vào danh sách loại tự lập trong hàm SQL dấu tỷ giá ghi sổ nếu có thể là ngoại tệ (DT luôn VND — không cần).
 - **Thông tin hỗ trợ (136)**: `support_settings` một dòng dùng chung mọi đơn vị (không có company_id); GET công khai (trang đăng nhập), PUT chỉ `is_admin`.
   Mặc định (137, 138): 1900 6868 (8h–17h30, T2–T6), https://huongdan.scarletsails.vn. Test live lưu rồi khôi phục giá trị đang có (không ghi đè số thật).
 - **Footer / phiên bản web**: số phiên bản lấy từ `web/package.json` qua `define` của Vite (`__APP_VERSION__`, khai báo ở `src/globals.d.ts`) — tăng version trong

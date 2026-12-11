@@ -19,6 +19,7 @@ public static class VoucherTypes
         new("PK", "Phiếu kế toán", HeaderSide.None, "", false),
         new("KH", "Khấu hao TSCĐ", HeaderSide.None, "", false, true),
         new("PB", "Phân bổ công cụ dụng cụ, chi phí trả trước", HeaderSide.None, "", false, true),
+        new("DT", "Phân bổ doanh thu chưa thực hiện", HeaderSide.None, "", false, true),
         new("GT", "Kết chuyển chi phí sản xuất", HeaderSide.None, "", false, true),
         new("TG", "Đánh giá chênh lệch tỷ giá", HeaderSide.None, "", false, true),
         new("KT", "Khấu trừ thuế GTGT", HeaderSide.None, "", false, true),

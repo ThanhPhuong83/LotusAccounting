@@ -128,6 +128,7 @@ StandardCostEndpoints.Map(api);
 ItemUnitEndpoints.Map(api);
 DeliveryEndpoints.Map(api);
 PurchaseRequestEndpoints.Map(api);
+DeferredRevenueEndpoints.Map(api);
 ExportEndpoints.Map(api);
 EInvoiceEndpoints.Map(api);
 AssistantEndpoints.Map(api);

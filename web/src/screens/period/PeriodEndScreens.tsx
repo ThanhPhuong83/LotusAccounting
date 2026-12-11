@@ -64,6 +64,7 @@ const STEP_HELP: Record<string, string> = {
   retained: 'Đầu năm: chuyển lợi nhuận chưa phân phối năm trước từ 4212 sang 4211 (ghi sổ ngày 01/01).',
   depreciation: 'Nợ TK chi phí / Có TK hao mòn 214x theo từng TSCĐ đang sử dụng.',
   allocation: 'Nợ TK chi phí / Có TK 242 theo từng công cụ dụng cụ, khoản chi phí trả trước.',
+  'deferred-revenue': 'Nợ 3387 / Có TK doanh thu theo từng khoản doanh thu chưa thực hiện (Tổng hợp › Doanh thu chưa thực hiện): luỹ kế theo lịch trừ số đã phân bổ.',
   costing: 'Kết chuyển 621/622/627 sang 154 và nhập kho thành phẩm theo giá thành.',
   recalc: 'Tính lại giá xuất kho bình quân cả tháng cho hàng xuất bán, xuất dùng.',
   fxbook: 'Tỷ giá ghi sổ: sau khi sửa, xoá, huỷ hoặc ghi lùi ngày chứng từ ngoại tệ, quy đổi lại các chứng từ ngoại tệ sau đó (trước khi đánh giá tỷ giá cuối tháng).',
@@ -137,7 +138,7 @@ export function PeriodEndScreen() {
   const jobs = status?.jobs ?? [];
   const steps: (JobStatus | 'recalc' | 'fxbook')[] = [
     ...jobs.filter((j) => j.job === 'retained'),
-    ...jobs.filter((j) => j.job === 'depreciation' || j.job === 'allocation' || j.job === 'costing'),
+    ...jobs.filter((j) => j.job === 'depreciation' || j.job === 'allocation' || j.job === 'deferred-revenue' || j.job === 'costing'),
     'recalc',
     ...jobs.filter((j) => j.job === 'loan-interest'),
     ...(fxBook?.mode === 'book' ? (['fxbook'] as const) : []),

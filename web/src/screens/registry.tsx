@@ -37,6 +37,7 @@ import { BankConfirmScreen } from './cash/BankConfirmScreen';
 import { RecurringVoucherScreen } from './gl/RecurringVoucherScreen';
 import { AssemblyScreen } from './inventory/AssemblyScreen';
 import { PurchaseXmlScreen } from './purchase/PurchaseXmlScreen';
+import { DeferredRevenueScreen } from './period/DeferredRevenueScreen';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
@@ -182,6 +183,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'gl/mgmt-reports', title: 'Báo cáo quản trị tự thiết kế', module: 'gl', group: 'Báo cáo quản trị', perm: 'report.view', keywords: 'quan tri mau bao cao tu tao chi tieu cong thuc kpi lai gop chi phi theo vu viec thang quy so sanh', render: () => <MgmtReportScreen /> },
   { key: 'gl/ratios', title: 'Phân tích báo cáo tài chính', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'chi so tai chinh roa roe thanh toan vong quay', render: () => <RatioScreen /> },
   { key: 'gl/fs-b09', title: 'Thuyết minh báo cáo tài chính (B09)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'thuyet minh bctc tscd von chu so huu thue', render: () => <FinancialNotesScreen /> },
+  { key: 'gl/deferred-revenues', title: 'Doanh thu chưa thực hiện', module: 'gl', group: 'Cuối kỳ', perm: 'cat.view', keywords: '3387 doanh thu nhan truoc phan bo nhieu ky cho thue dich vu tra truoc lai nhan truoc', render: () => <DeferredRevenueScreen /> },
   { key: 'gl/period-end', title: 'Thực hiện cuối kỳ', module: 'gl', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'ket chuyen lai lo 911 khau hao phan bo khau tru thue', render: () => <PeriodEndScreen /> },
   { key: 'gl/periods', title: 'Khoá sổ kỳ kế toán', module: 'gl', group: 'Cuối kỳ', perm: 'voucher.view', render: () => <PeriodsScreen /> },
 

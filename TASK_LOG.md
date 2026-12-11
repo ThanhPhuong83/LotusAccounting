@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Doanh thu chưa thực hiện 3387 phân bổ nhiều kỳ (143)
+- Việc (4) trong thứ tự đề xuất. 143: `deferred_revenues` (mã, nội dung, khách hàng, chứng từ gốc ghi Có 3387, tháng bắt đầu, số tháng, số tiền, đã phân bổ trước khi
+  dùng phần mềm, TK 3387 / TK doanh thu, vụ việc, đang theo dõi), `deferred_revenue_lines` (số phân bổ từng tháng, thuộc chứng từ — xoá chứng từ xoá theo).
+- `Domain/DeferredRevenueRules`: luỹ kế theo lịch = tổng × k / số tháng (làm tròn đồng, tháng cuối = tổng); số tháng = luỹ kế − đã phân bổ (trước phần mềm + các
+  tháng trước trên sổ) → tháng bỏ sót được bù, không vượt phần còn lại. Lịch dự kiến; kiểm TK (3387…, loại 5 / 711), số tiền nguyên, số tháng 1–600.
+- Cuối kỳ: nghiệp vụ mới **deferred-revenue** (chứng từ hệ thống **DT** "Phân bổ doanh thu chưa thực hiện"), sau phân bổ CCDC: Nợ 3387 / Có TK doanh thu theo từng
+  khoản (khách hàng, vụ việc); chạy theo thứ tự tháng (`EnsureNoLaterRun`), huỷ / chạy lại, báo "số liệu đã đổi" khi sửa khoản.
+- `DeferredRevenueEndpoints`: danh sách (đã phân bổ, còn lại, phân bổ gần nhất), lịch từng khoản (theo lịch / trước phần mềm / trên sổ + chứng từ), chứng từ ghi Có
+  3387 chưa lập khoản, thêm / sửa (đã phân bổ: không đổi TK, tháng bắt đầu, số trước; số tiền không nhỏ hơn đã phân bổ) / xoá (đã phân bổ → 409).
+- Web: Tổng hợp › Cuối kỳ › **Doanh thu chưa thực hiện** (danh sách + lịch phân bổ, form, Lấy từ chứng từ ghi Có 3387); bước mới ở Thực hiện cuối kỳ.
+- Kiểm thử: `dotnet test` 783/783 (`DeferredRevenueTests`); `npx tsc --noEmit`; t185 (mới; bước `ui`) — đạt; `ui/erp-185-shot.js` — đạt, đã xem ảnh; hồi quy cuối kỳ
+  t007 asset + cleanup, t011 costing / steps / reports / clean, t008, t033, t044, t045, t064–t066, t079, t082, t084, t087, t093, t096, t101, t111, t118, t142, t148,
+  t151, t167–t169, t171.
+
 ## 2026-12-11 — Claude — Đề nghị mua hàng → báo giá NCC → so sánh → đơn mua (142)
 - Việc (3) trong thứ tự đề xuất. 142: `orders.kind` thêm **PR** (đề nghị mua hàng — đối tượng là người đề nghị, nhân viên; VND, giá dự kiến; ngày cần hàng)
   và **RQ** (báo giá nhà cung cấp — hiệu lực đến, ngày giao, loại tiền); `orders.request_id`, `order_lines.request_line_id`.

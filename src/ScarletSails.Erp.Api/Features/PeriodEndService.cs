@@ -36,6 +36,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         ("retained", "LN", "Kết chuyển lợi nhuận năm trước"),
         ("depreciation", "KH", "Khấu hao tài sản cố định"),
         ("allocation", "PB", "Phân bổ công cụ dụng cụ"),
+        ("deferred-revenue", "DT", "Phân bổ doanh thu chưa thực hiện"),
         ("loan-interest", "LV", "Trích lãi vay"),
         ("costing", "GT", "Tính giá thành sản phẩm"),
         ("fx", "TG", "Đánh giá chênh lệch tỷ giá"),
@@ -147,6 +148,13 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 SystemVoucher(type, desc, job == "retained" ? new DateTime(y, 1, 1) : MonthEnd(y, m), p.Lines));
             if (job is "depreciation" or "allocation")
                 await SaveDepreciationLines(conn, tx, companyId, job, y, m, voucherId.Value);
+            // Doanh thu chưa thực hiện (143): ghi số phân bổ từng khoản theo chứng từ (huỷ / chạy lại xoá chứng từ → xoá theo).
+            if (job == "deferred-revenue")
+                foreach (var (r, amount) in await DeferredRevenueEndpoints.DueAsync(conn, tx, companyId, y, m))
+                    await conn.ExecuteAsync("""
+                        insert into deferred_revenue_lines(company_id, deferred_id, year, month, amount, voucher_id)
+                        values (@companyId, @id, @y, @m, @amount, @voucherId)
+                        """, new { companyId, id = r.Id, y, m, amount, voucherId }, tx);
             // Đánh giá tỷ giá, trích lãi vay ngoại tệ: dòng thuộc số dư ngoại tệ mang loại tiền (và nguyên tệ) trên sổ cái.
             if (p.Lines.Any(l => l.Currency is not null)) await TagLedgerCurrency(conn, tx, voucherId.Value, p.Lines);
         }
@@ -416,6 +424,13 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                     .ToList();
                 if (dep.Count == 0) notes.Add(job == "depreciation" ? "Không có TSCĐ cần trích khấu hao trong tháng." : "Không có CCDC cần phân bổ trong tháng.");
                 else notes.Add($"{dep.Count} tài sản.");
+                break;
+            case "deferred-revenue":
+                // Nợ 3387 / Có TK doanh thu theo từng khoản (khách hàng, vụ việc của khoản).
+                var due = await DeferredRevenueEndpoints.DueAsync(conn, tx, companyId, y, m);
+                lines = due.Select(d => new GenLine(d.Row.DeferredAccount, d.Row.RevenueAccount, d.Amount, $"Phân bổ doanh thu chưa thực hiện {d.Row.Code} – {d.Row.Name}",
+                    d.Row.JobId, d.Row.PartnerId)).ToList();
+                notes.Add(due.Count == 0 ? "Không có khoản doanh thu chưa thực hiện cần phân bổ trong tháng." : $"{due.Count} khoản doanh thu chưa thực hiện.");
                 break;
             case "retained":
             {
@@ -709,7 +724,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
     /// <summary>Khấu hao/phân bổ luỹ kế theo tháng: đã chạy tháng sau thì phải huỷ tháng sau trước.</summary>
     private static async Task EnsureNoLaterRun(IDbConnection conn, IDbTransaction tx, int companyId, string job, int y, int m)
     {
-        if (job is not ("depreciation" or "allocation")) return;
+        if (job is not ("depreciation" or "allocation" or "deferred-revenue")) return;
         var later = await conn.QuerySingleOrDefaultAsync<string?>("""
             select lpad(month::text, 2, '0') || '/' || year from period_jobs
             where company_id = @companyId and job = @job and (year > @y or (year = @y and month > @m))
