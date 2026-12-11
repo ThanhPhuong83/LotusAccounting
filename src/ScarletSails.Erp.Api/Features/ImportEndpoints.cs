@@ -686,6 +686,9 @@ public static class ImportEndpoints
             if (await conn.ExecuteScalarAsync<bool>(
                     "select exists(select 1 from trade_lines t join item_openings o on o.id = t.source_opening_id where o.company_id = @companyId)", new { companyId }, tx))
                 throw new ErpException("Đã có chứng từ xuất đích danh chọn lô tồn đầu kỳ — không thay toàn bộ được; bỏ chọn \"thay toàn bộ\" để chỉ cập nhật từng dòng.");
+            if (await conn.ExecuteScalarAsync<bool>(
+                    "select exists(select 1 from opening_serials x join item_openings o on o.id = x.opening_id where o.company_id = @companyId)", new { companyId }, tx))
+                throw new ErpException("Đã khai serial cho tồn kho đầu kỳ — không thay toàn bộ được; bỏ chọn \"thay toàn bộ\" để chỉ cập nhật từng dòng.");
             foreach (var pr in await conn.QueryAsync<(int, int)>("delete from item_openings where company_id = @companyId returning item_id, warehouse_id", new { companyId }, tx))
                 touched.Add(pr);
         }

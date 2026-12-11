@@ -39,6 +39,7 @@ import { AssemblyScreen } from './inventory/AssemblyScreen';
 import { PurchaseXmlScreen } from './purchase/PurchaseXmlScreen';
 import { DeferredRevenueScreen } from './period/DeferredRevenueScreen';
 import { SegmentProfitScreen } from './reports/SegmentProfitScreen';
+import { SerialScreen, WarrantyScreen } from './trade/SerialScreens';
 import { AssetScheduleScreen, CostingScreen, FinancialNotesScreen, FinancialStatementScreen, PeriodEndScreen, VatListScreen, VatReturnScreen } from './period/PeriodEndScreens';
 import { TradeScreen } from './trade/TradeScreen';
 import { OrderScreen } from './trade/OrderScreen';
@@ -272,6 +273,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/einvoice-problems', title: 'Hoá đơn điện tử cần xử lý (không hợp lệ)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt hoa don khong hop le loi tu choi cap ma cho ket qua chua co ma huy chua thong bao nhap', render: () => <EInvoiceMonitorScreen key="p" tab="problems" /> },
   { key: 'sales/einvoice-events', title: 'Lịch sử truyền nhận hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt lich su truyen nhan co quan thue nha cung cap gui phat hanh huy', render: () => <EInvoiceMonitorScreen key="e" tab="events" /> },
   { key: 'sales/einvoice-settings', title: 'Cấu hình hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'sys.admin', keywords: 'hddt ky hieu mau so nha cung cap', render: () => <EInvoiceSettingsScreen /> },
+  { key: 'sales/warranty', title: 'Phiếu bảo hành', module: 'sales', group: 'Bảo hành', perm: 'voucher.view', keywords: 'bao hanh serial tiep nhan sua chua tra khach het han con han', render: () => <WarrantyScreen /> },
+  { key: 'sales/serials', title: 'Tra cứu serial, bảo hành', module: 'sales', group: 'Bảo hành', perm: 'voucher.view', keywords: 'serial so may imei khach mua han bao hanh', render: () => <SerialScreen /> },
   { key: 'sales/order-progress', title: 'Tình hình thực hiện đơn đặt hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'don hang da giao con lai tre han', render: () => <OrderProgressScreen kind="SO" /> },
   { key: 'sales/journal', title: 'Sổ nhật ký bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 's03a4 nhat ky ban hang ban chiu 131', render: () => <TradeJournalScreen kind="sale" /> },
   { key: 'sales/charts', title: 'Biểu đồ bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'bieu do phan tich doanh thu lai gop khach hang mat hang tuoi no phai thu', render: () => <SalesDashboard /> },
@@ -310,6 +313,7 @@ export const SCREENS: ScreenDef[] = [
 
   // ---- Tồn kho
   { key: 'inventory/receipts', title: 'Phiếu nhập kho', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'nk nhap thanh pham kiem ke thua', render: () => <TradeScreen type="NK" /> },
+  { key: 'inventory/serials', title: 'Tra cứu serial', module: 'inventory', group: 'Báo cáo', perm: 'voucher.view', keywords: 'serial so may imei tinh trang ton kho da ban khach hang bao hanh lich su', render: () => <SerialScreen /> },
   { key: 'inventory/issues', title: 'Phiếu xuất kho', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'xk xuat vat tu san xuat', render: () => <TradeScreen type="XK" /> },
   { key: 'inventory/transfers', title: 'Phiếu chuyển kho', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'ck dieu chuyen', render: () => <TradeScreen type="CK" /> },
   { key: 'inventory/excel-import', title: 'Nhập phiếu kho, chuyển kho từ Excel', module: 'inventory', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'nhap excel hang loat phieu nhap xuat chuyen kho lo dich danh', render: () => <TradeImportScreen /> },

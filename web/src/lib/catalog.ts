@@ -23,6 +23,8 @@ export type Item = {
   excise_rate?: number | null;
   /** Theo dõi hạn dùng theo lô (tính giá đích danh). */
   track_expiry?: boolean;
+  /** Theo dõi số serial; bảo hành (tháng) từ ngày bán (144). */
+  track_serial?: boolean; warranty_months?: number;
 };
 export type Warehouse = { id: number; code: string; name: string; address: string | null; keeper: string | null; is_active: boolean };
 export type ItemGroup = { id: number; code: string; name: string; is_active: boolean };

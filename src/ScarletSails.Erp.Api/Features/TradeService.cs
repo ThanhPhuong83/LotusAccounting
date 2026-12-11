@@ -71,8 +71,10 @@ public sealed class TradeService(Db db)
             await EnsureNotReferenced(conn, tx, existing, "sửa");
         }
         var oldLots = id is long ex ? await LotKeys(conn, tx, ex) : ([], []);
+        var oldSerials = id is long ex2 ? await SerialStore.IdsAsync(conn, tx, ex2) : [];
         var voucherId = await SaveCoreAsync(conn, tx, companyId, userId, id, input);
         await EnsureLotBalances(conn, tx, companyId, oldLots, await LotKeys(conn, tx, voucherId));
+        await SerialStore.EnsureAsync(conn, tx, companyId, voucherId, oldSerials);
         if (beforeCommit is not null) await beforeCommit(conn, tx, voucherId);
         await tx.CommitAsync();
         return voucherId;
@@ -100,9 +102,11 @@ public sealed class TradeService(Db db)
         await EnsureNotReferenced(conn, tx, id, "huỷ");
         var pairs = await StockPairs(conn, tx, id);
         var lots = await LotKeys(conn, tx, id);
+        var serials = await SerialStore.IdsAsync(conn, tx, id);
         await conn.ExecuteAsync("delete from vouchers where id = @id and company_id = @companyId", new { id, companyId }, tx);
         await EnsureNoNegativeStock(conn, tx, companyId, pairs);
         await EnsureLotBalances(conn, tx, companyId, lots);
+        await SerialStore.EnsureAsync(conn, tx, companyId, null, serials);
     }
 
     public async Task DeleteAsync(int companyId, int userId, long id)
@@ -116,9 +120,11 @@ public sealed class TradeService(Db db)
         await EnsureNotReferenced(conn, tx, id, "xoá");
         var pairs = await StockPairs(conn, tx, id);
         var lots = await LotKeys(conn, tx, id);
+        var serials = await SerialStore.IdsAsync(conn, tx, id);
         await conn.ExecuteAsync("delete from vouchers where id = @id", new { id }, tx);
         await EnsureNoNegativeStock(conn, tx, companyId, pairs);
         await EnsureLotBalances(conn, tx, companyId, lots);
+        await SerialStore.EnsureAsync(conn, tx, companyId, null, serials);
         await Audit.WriteAsync(conn, tx, companyId, userId, "delete", "voucher", id, $"{h.VoucherType} {h.VoucherNo}");
         await tx.CommitAsync();
     }
@@ -137,6 +143,7 @@ public sealed class TradeService(Db db)
         }
         await RebuildAsync(conn, tx, companyId, userId, id, post, null);
         await EnsureLotBalances(conn, tx, companyId, await LotKeys(conn, tx, id));
+        await SerialStore.EnsureAsync(conn, tx, companyId, id, []);
         await Audit.WriteAsync(conn, tx, companyId, userId, post ? "post" : "unpost", "voucher", id, $"{h.VoucherType} {h.VoucherNo}");
         await tx.CommitAsync();
     }
@@ -605,6 +612,9 @@ public sealed class TradeService(Db db)
                     exciseRate = im?.ExciseRate ?? st?.ExciseRate ?? mx?.Rate, exciseTax = im?.ExciseTax ?? st?.Excise ?? mx?.Excise ?? 0, envTax = im?.EnvTax ?? 0,
                     importVat = im?.Vat ?? 0, exportRate = st?.ExportRate, exportTax = st?.Export ?? 0 }, tx);
         }
+
+        // Serial của dòng (144): dòng cũ đã xoá cùng serial — ghi lại theo dữ liệu gửi lên.
+        await SerialStore.SaveLinesAsync(conn, tx, companyId, voucherId, def, input.Delivery, inputLines);
 
         for (var i = 0; i < costs.Count; i++)
         {

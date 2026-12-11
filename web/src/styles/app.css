@@ -1019,3 +1019,6 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .quote-compare td.cell-best { background: var(--ok-bg); }
 .quote-compare th { vertical-align: bottom; white-space: nowrap; }
 .quote-compare td .inp { min-width: 90px; }
+/* Serial, bảo hành (144). */
+.form-grid > div.span3 { grid-column: span 3; }
+.serial-btn { display: block; margin-top: 2px; }

@@ -130,6 +130,7 @@ DeliveryEndpoints.Map(api);
 PurchaseRequestEndpoints.Map(api);
 DeferredRevenueEndpoints.Map(api);
 SegmentProfitEndpoints.Map(api);
+SerialEndpoints.Map(api);
 ExportEndpoints.Map(api);
 EInvoiceEndpoints.Map(api);
 AssistantEndpoints.Map(api);

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-11 — Số serial và bảo hành
+- Mặt hàng có thể **theo dõi số serial** và khai **thời hạn bảo hành**. Mua, bán, nhập / xuất / chuyển kho, trả lại ghi serial từng chiếc (dán danh sách, tạo dãy
+  số, chọn serial đang trong kho); phần mềm chặn bán trùng serial, bán serial chưa nhập hoặc ở kho khác.
+- **Tra cứu serial**: chiếc máy đang ở kho nào hay đã bán cho ai, ngày bán, hạn bảo hành, lịch sử nhập – xuất.
+- **Phiếu bảo hành**: tiếp nhận máy bảo hành theo serial, tự biết còn hay hết hạn bảo hành, theo dõi xử lý và trả khách.
+
 ## 2026-12-11 — Lãi lỗ theo bộ phận, kênh, khu vực
 - **Tổng hợp › Lãi lỗ theo bộ phận, kênh, khu vực**: doanh thu, giá vốn, chi phí, lợi nhuận theo từng mã thống kê (bộ phận, kênh bán, khu vực, chi nhánh…)
   hoặc gộp theo nhóm; chi phí chung chưa gắn mã (bán hàng, quản lý…) phân bổ theo doanh thu, lợi nhuận gộp, giá vốn hoặc chia đều. Cột tổng khớp báo cáo kết

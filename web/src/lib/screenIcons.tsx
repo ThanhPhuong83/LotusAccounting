@@ -6,7 +6,7 @@ import {
   UserCheck, Calculator, CircleDollarSign, ClipboardCheck, ClipboardList, Coins, Factory, FileChartColumn, FileCheck2, FileClock, FileInput, FileOutput,
   FileSpreadsheet, FileText, FolderKanban, Gauge, HandCoins, Handshake, HardHat, IdCard, KeyRound, Landmark, LayoutDashboard, Layers, Link2,
   ArrowDown01, Inbox, ListOrdered, ListTree, CalendarDays, Printer, BookCheck, Lock, Mail, Package, PackageMinus, PackageOpen, PackagePlus, Percent, PieChart, Receipt, ReceiptText, Repeat, Scale,
-  ScrollText, Settings2, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, Table2, Tags, Target, TrendingUp, Truck, Undo2, Upload,
+  ScrollText, Settings2, ShieldAlert, ScanLine, ShieldCheck, ShoppingCart, Sparkles, Table2, Tags, Target, TrendingUp, Truck, Undo2, Upload,
   UserCog, Users, Wallet, Warehouse, Wine, Wrench, Mountain, LayoutTemplate, Paperclip, Route,
 } from 'lucide-react';
 
@@ -31,6 +31,9 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'gl/trial-balance': (s) => <Scale size={s} />,
   'gl/deferred-revenues': (s) => <CalendarDays size={s} />,
   'gl/segment-profit': (s) => <PieChart size={s} />,
+  'inventory/serials': (s) => <ScanLine size={s} />,
+  'sales/serials': (s) => <ScanLine size={s} />,
+  'sales/warranty': (s) => <ShieldCheck size={s} />,
   'gl/t-account': (s) => <Scale size={s} />,
   'gl/budgets': (s) => <Target size={s} />,
   'gl/budget-compare': (s) => <BarChart3 size={s} />,

@@ -77,6 +77,8 @@ export type TradeLine = {
   id?: number;
   /** Dòng nhập của mặt hàng theo dõi hạn dùng: số lô, hạn dùng của lô; source_expiry_date: hạn của lô đã chọn khi xuất. */
   lot_no?: string | null; expiry_date?: string | null; source_expiry_date?: string | null;
+  /** Số serial của dòng (mặt hàng theo dõi serial, 144). */
+  serials?: string[]; track_serial?: boolean;
   /** Hoá đơn bán: chương trình khuyến mại của dòng (chiết khấu / hàng tặng giá 0). */
   promotion_id?: number | null; promotion_code?: string | null;
   /**

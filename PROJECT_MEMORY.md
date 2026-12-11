@@ -209,6 +209,10 @@
 - **Doanh thu chưa thực hiện (143)**: nghiệp vụ cuối kỳ `deferred-revenue`, chứng từ hệ thống loại **DT** (thêm vào `VoucherTypes`, System = true). Số tháng
   = luỹ kế theo lịch − đã phân bổ (allocated_before + `deferred_revenue_lines` các tháng trước) — không lưu "đã chạy tháng nào", nên chạy lại / bỏ sót tự đúng.
   Loại chứng từ hệ thống mới phải thêm vào danh sách loại tự lập trong hàm SQL dấu tỷ giá ghi sổ nếu có thể là ngoại tệ (DT luôn VND — không cần).
+- **Serial (144)**: tình trạng serial suy từ `trade_line_serials` của chứng từ ĐÃ GHI SỔ + `opening_serials` (không có cột trạng thái) — mọi đường lưu / ghi sổ /
+  bỏ ghi sổ / xoá chứng từ hàng phải gọi `SerialStore.EnsureAsync` (cũ ∪ mới) như `EnsureLotBalances`. `TradeLineInput.Serials`; đường nào dựng lại input từ
+  bảng rồi lưu qua SaveCoreAsync phải mang serial theo (tính lại giá chỉ dùng RebuildAsync — không xoá dòng nên không mất serial). Chứng từ lập qua
+  `SaveInTxAsync` (giá thành, lắp ráp) không kiểm / không ghi serial.
 - **Thông tin hỗ trợ (136)**: `support_settings` một dòng dùng chung mọi đơn vị (không có company_id); GET công khai (trang đăng nhập), PUT chỉ `is_admin`.
   Mặc định (137, 138): 1900 6868 (8h–17h30, T2–T6), https://huongdan.scarletsails.vn. Test live lưu rồi khôi phục giá trị đang có (không ghi đè số thật).
 - **Footer / phiên bản web**: số phiên bản lấy từ `web/package.json` qua `define` của Vite (`__APP_VERSION__`, khai báo ở `src/globals.d.ts`) — tăng version trong

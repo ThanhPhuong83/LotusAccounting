@@ -480,6 +480,7 @@ export const itemCatalog: CatalogSpec = {
   toolbar: (sel) => <ItemUnitsButton sel={sel} />,
   defaults: {
     unit: 'Cái', item_type: 'goods', group_id: null, vat_rate: 10, sale_price: 0, purchase_price: 0, min_stock: 0, max_stock: 0, supplier_id: null, is_active: true, cost_method: 'average',
+    track_serial: false, warranty_months: 0,
     inventory_account: '', revenue_account: '', cogs_account: '', expense_account: '',
   },
   columns: [
@@ -495,6 +496,8 @@ export const itemCatalog: CatalogSpec = {
     { key: 'max_stock', title: 'Tồn tối đa', type: 'number', decimals: 0, width: 90 },
     { key: 'supplier_name', title: 'NCC thường mua', width: 180 },
     { key: 'cost_method', title: 'Tính giá xuất', width: 120, value: (r) => COST_METHOD_LABEL[String(r.cost_method)] ?? '' },
+    { key: 'track_serial', title: 'Serial', type: 'bool', width: 70 },
+    { key: 'warranty_months', title: 'Bảo hành (tháng)', type: 'number', decimals: 0, width: 100 },
     { key: 'inventory_account', title: 'TK kho', width: 70, align: 'center' },
     { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
   ],
@@ -535,6 +538,11 @@ export const itemCatalog: CatalogSpec = {
       key: 'track_expiry', label: 'Theo dõi hạn dùng theo lô', type: 'bool',
       help: 'Dược phẩm, thực phẩm…: nhập hàng ghi số lô + hạn dùng. Tính giá đích danh: xuất chọn lô (gợi ý hết hạn sớm nhất), không bán lô hết hạn. Cách tính khác: lô còn tồn suy theo nhập trước xuất trước.',
     },
+    {
+      key: 'track_serial', label: 'Theo dõi số serial', type: 'bool',
+      help: 'Máy móc, thiết bị điện tử…: nhập / xuất / chuyển kho / trả lại phải ghi đủ số serial (số serial = số lượng) mới ghi sổ được; tra cứu serial, bảo hành theo serial. Chỉ bật cho mặt hàng chưa có phát sinh kho.',
+    },
+    { key: 'warranty_months', label: 'Bảo hành (tháng)', type: 'int', help: 'Hạn bảo hành tính từ ngày bán / giao hàng; 0 = không bảo hành.' },
     { key: 'barcode', label: 'Mã vạch' },
     { key: 'inventory_account', label: 'TK kho (để trống = theo loại)', type: 'select', options: detailAccounts(['15']) },
     { key: 'revenue_account', label: 'TK doanh thu', type: 'select', options: detailAccounts(['511', '711']) },

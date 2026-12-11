@@ -18,6 +18,7 @@ import { RiskNotice } from './RiskNotice';
 import { openFxBookRecalc, recalcFrom } from '../system/FxBookRecalcDialog';
 import { ContractCombo, type ContractKind } from './ContractScreen';
 import { ProductionOrderCombo } from '../costing/ProductionOrderScreen';
+import { SerialPickDialog } from './SerialPickDialog';
 import { DeliveryPickDialog } from './DeliveryPickDialog';
 import { lineFromDelivery } from './deliveries';
 
@@ -188,6 +189,7 @@ export function TradeEditor(props: {
         source_line_id: isCopy && !def.costVoucher ? null : l.source_line_id ?? null,
         source_opening_id: isCopy ? null : l.source_opening_id ?? null,
         delivery_line_id: isCopy ? null : l.delivery_line_id ?? null, delivery_voucher_no: isCopy ? null : l.delivery_voucher_no ?? null,
+        serials: isCopy ? [] : l.serials ?? [],
         source_voucher_no: isCopy && !def.costVoucher ? null : l.source_voucher_no ?? l.source_opening_label ?? null,
         extra_cost: isCopy ? 0 : l.extra_cost,
         expensed_cost: isCopy ? 0 : l.expensed_cost,
@@ -284,6 +286,8 @@ export function TradeEditor(props: {
   const unitsOf = (id: number | null) => itemUnits.filter((u) => u.item_id === id);
   const defaultUnit = (id: number | null) => unitsOf(id).find((u) => (def.side === 'sale' ? u.is_sale_default : def.side === 'purchase' ? u.is_purchase_default : false)) ?? null;
   const baseQty = (l: TradeLine) => (l.quantity ?? 0) * (l.uom ? Number(l.uom_factor) || 1 : 1);
+  /** Dòng ghi serial: mặt hàng theo dõi serial, dòng có nhập / xuất / chuyển kho (không phải hoá đơn lập từ phiếu giao, giảm giá). */
+  const serialLine = (l: TradeLine) => !!itemOf(l.item_id)?.track_serial && def.move !== 'none' && !def.costVoucher && !(def.code === 'TL' && head.price_only) && !l.delivery_line_id;
   const isCostVoucher = !!def.costVoucher;
   // Bảng giá: hoá đơn bán / mua (trả lại lấy giá hoá đơn gốc).
   const priceSide = def.code === 'HD' ? 'sale' : def.code === 'MH' ? 'purchase' : null;
@@ -306,6 +310,7 @@ export function TradeEditor(props: {
   const invoiceLater = def.code === 'MH' && !head.is_import && head.invoice_later;
   const isDelivery = def.code === 'XK' && head.delivery;
   const [deliveryPick, setDeliveryPick] = useState(false);
+  const [serialOf, setSerialOf] = useState<number | null>(null);
   const calc = lines.map((l) => {
     const c = calcLine(l, def, decimals);
     return isImport || invoiceLater ? { ...c, vat: 0, total: c.net } : c;
@@ -510,6 +515,8 @@ export function TradeEditor(props: {
     if (noLot >= 0) return setErr(`Dòng ${noLot + 1}: mặt hàng tính giá đích danh — hãy chọn lô xuất.`);
     const noExp = takesExpiry ? clean.findIndex((l) => itemOf(l.item_id)?.track_expiry && !l.expiry_date) : -1;
     if (noExp >= 0) return setErr(`Dòng ${noExp + 1}: mặt hàng theo dõi hạn dùng — nhập hạn dùng của lô.`);
+    const badSerial = postIt ? clean.findIndex((l) => serialLine(l) && (l.serials ?? []).length !== baseQty(l)) : -1;
+    if (badSerial >= 0) return setErr(`Dòng ${badSerial + 1}: mặt hàng theo dõi serial — cần ghi đủ ${baseQty(clean[badSerial])} serial (bấm Serial dưới mặt hàng).`);
     if (isForeign && !(rate > 0)) return setErr('Chưa nhập tỷ giá.');
     const cleanCosts = hasCosts ? costs.filter((c) => c.account || c.amount || c.description) : [];
     const badCost = cleanCosts.findIndex((c) => (!isCostVoucher && !c.account) || !(Number(c.amount) > 0));
@@ -558,6 +565,7 @@ export function TradeEditor(props: {
         source_line_id: l.source_line_id ?? null, source_opening_id: l.source_opening_id ?? null,
         ...(def.code === 'HD' && l.delivery_line_id ? { delivery_line_id: l.delivery_line_id } : {}),
         ...(receivesLot && itemOf(l.item_id)?.track_expiry ? { lot_no: l.lot_no || null, expiry_date: l.expiry_date || null } : {}),
+        ...(serialLine(l) ? { serials: l.serials ?? [] } : {}),
         ...(def.code === 'HD' ? { promotion_id: l.promotion_id ?? null } : {}),
         ...(hasSaleTax ? { excise_rate: l.excise_rate ?? null, excise_tax: l.excise_tax ?? null, export_rate: l.export_rate ?? null, export_tax: l.export_tax ?? null } : {}),
         ...(hasMatTax ? { excise_rate: l.excise_rate ?? null, excise_tax: l.excise_tax ?? null } : {}),
@@ -827,6 +835,13 @@ export function TradeEditor(props: {
                     <Combo value={l.item_id ? String(l.item_id) : null} options={itemOpts} onChange={(v) => pickItem(i, v)} placeholder="Mã hoặc tên hàng…" dropdownWidth={460} showValue disabled={isCostVoucher} />
                     <div className="acc-hint" title={it?.name}>{it ? `${it.name} · ${it.unit}` : ''}{l.promotion_code ? <b> · KM {l.promotion_code}</b> : null}</div>
                     {l.source_line_id && !needsLot(it) && <div className="acc-hint src-hint">Từ {l.source_voucher_no ?? 'chứng từ gốc'}</div>}
+                    {serialLine(l) && (() => {
+                      const n = (l.serials ?? []).length;
+                      return (
+                        <button type="button" className={'link-btn small serial-btn ' + (n === baseQty(l) ? 'link' : 'text-err')} onClick={() => setSerialOf(i)}
+                          title={(l.serials ?? []).join(', ') || 'Chưa ghi serial'}>Serial {n}/{baseQty(l)}</button>
+                      );
+                    })()}
                     {l.delivery_line_id && <div className="acc-hint src-hint" title="Hàng đã xuất ở phiếu giao — hoá đơn không xuất kho lại, giá vốn ghi Có 157">Từ phiếu giao {l.delivery_voucher_no ?? ''}</div>}
                     {receivesLot && it?.track_expiry && (
                       <div className="lot-pick" style={{ display: 'flex', gap: 4 }}>
@@ -1240,6 +1255,13 @@ export function TradeEditor(props: {
       <ApprovalPanel voucherId={props.id} />
       <AttachmentPanel voucherId={props.id} pending={newFiles} onPending={setNewFiles} onChanged={() => props.id !== null && props.onSaved(props.id)} />
 
+      {serialOf !== null && lines[serialOf]?.item_id && (
+        <SerialPickDialog itemId={lines[serialOf].item_id!} itemLabel={`${itemOf(lines[serialOf].item_id)?.code ?? ''} – ${itemOf(lines[serialOf].item_id)?.name ?? ''}`}
+          mode={def.code === 'TL' ? 'return' : def.move === 'in' ? 'in' : 'out'} warehouseId={lines[serialOf].warehouse_id ?? defaultWh}
+          date={head.posting_date ?? head.voucher_date} voucherId={props.id} partnerId={head.partner_id} quantity={baseQty(lines[serialOf])}
+          value={lines[serialOf].serials ?? []} onClose={() => setSerialOf(null)}
+          onOk={(s) => { setLine(serialOf, { serials: s }); setSerialOf(null); }} />
+      )}
       {deliveryPick && head.partner_id && (
         <DeliveryPickDialog partnerId={head.partner_id} voucherId={props.id} taken={lines.map((l) => l.delivery_line_id).filter((x): x is number => !!x)}
           onClose={() => setDeliveryPick(false)}

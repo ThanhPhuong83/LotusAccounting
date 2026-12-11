@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Serial và bảo hành (144)
+- Người dùng yêu cầu làm tiếp "serial + bảo hành" (nhóm chỉ làm khi được yêu cầu). 144: `items.track_serial`, `items.warranty_months`; `serials` (số serial theo
+  mặt hàng), `trade_line_serials` (serial trên dòng chứng từ hàng, xoá theo dòng; `warranty_months` chụp lúc bán / giao hàng), `opening_serials` (serial tồn đầu
+  kỳ), `warranty_claims` (phiếu bảo hành).
+- Tình trạng serial KHÔNG lưu: `Domain/SerialRules.Walk` dựng từ chuỗi nhập / xuất / chuyển của chứng từ đã ghi sổ + tồn đầu kỳ (cùng ngày: nhập → chuyển → xuất);
+  lỗi khi xuất serial chưa nhập / đã ra khỏi kho / ở kho khác, nhập lại serial đang ở kho. `SerialStore`: ghi serial của dòng khi lưu (dòng nhập tạo serial mới,
+  dòng xuất / chuyển / trả lại dùng serial đã có), kiểm sau lưu / ghi sổ / bỏ ghi sổ / xoá (serial cũ lẫn mới) — chứng từ đã ghi sổ phải đủ serial = số lượng
+  (nguyên); nháp được thiếu. Hoá đơn lập từ phiếu giao không ghi serial (serial ở phiếu giao); giảm giá hàng bán, chi phí mua không có serial.
+- Bảo hành: hạn = ngày bán (HD) / ngày giao (phiếu giao hàng) + số tháng của mặt hàng; khách trả lại → hết theo dõi lần bán đó. Mặt hàng đã có phát sinh kho không
+  bật theo dõi serial được (hàng đang tồn không có serial). Tồn đầu kỳ: không giảm số lượng dưới số serial đã khai, xoá / nhập Excel thay toàn bộ kiểm serial.
+- `SerialEndpoints`: `GET /serials` (tình trạng, kho, khách, ngày bán, hạn bảo hành), `GET /serials/{id}` (lịch sử + phiếu bảo hành), `GET /serials/available`
+  (out: đang ở kho xuất tới ngày; return: đã bán cho khách), `GET/PUT /item-openings/{id}/serials`, `/warranty-claims` (số BHyyMM####, còn bảo hành xét theo ngày nhận).
+- Web: danh mục mặt hàng (Theo dõi số serial, Bảo hành tháng); chứng từ hàng: nút "Serial n/m" dưới mặt hàng → hộp nhập (dán / tạo dãy) hoặc chọn serial trong kho
+  / đã bán cho khách (quét Enter), kiểm đủ serial trước khi ghi sổ; tồn đầu kỳ: cột + nút Serial; Tồn kho › Tra cứu serial, Bán hàng › Bảo hành (Phiếu bảo hành,
+  Tra cứu serial, bảo hành), lập phiếu bảo hành từ serial.
+- Kiểm thử: `dotnet test` 795/795 (`SerialTests`); `npx tsc --noEmit`; t187 (mới; bước `ui`) — đạt; `ui/erp-187-shot.js` — đạt, đã xem ảnh; hồi quy t009, t024, t030,
+  t099, t106, t125, t126, t137, t140, t141, t147, t150, t153, t154, t164, t170, t176, t182, t183, t184.
+
 ## 2026-12-11 — Claude — Lãi lỗ theo bộ phận / kênh / khu vực (báo cáo, không đổi CSDL)
 - Việc (6) trong thứ tự đề xuất — dùng mã thống kê (đã mang xuống mọi bút toán doanh thu / giá vốn / chi phí từ 102, 103) làm bộ phận / kênh / khu vực
   (trung tâm lợi nhuận, trung tâm chi phí).

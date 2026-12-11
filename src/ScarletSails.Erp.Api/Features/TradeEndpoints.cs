@@ -41,6 +41,8 @@ public static class TradeEndpoints
             new("supplier_id", "Nhà cung cấp thường mua", FieldType.Int),
             new("cost_method", "Tính giá xuất", MaxLength: 10),
             new("track_expiry", "Theo dõi hạn dùng theo lô", FieldType.Bool),
+            new("track_serial", "Theo dõi serial", FieldType.Bool),
+            new("warranty_months", "Bảo hành (tháng)", FieldType.Int),
             new("barcode", "Mã vạch", MaxLength: 60),
             new("note", "Ghi chú", MaxLength: 1000),
             new("is_active", "Đang dùng", FieldType.Bool),
@@ -49,7 +51,7 @@ public static class TradeEndpoints
         select i.id, i.code, i.name, i.unit, i.item_type, i.group_id, g.code as group_code, g.name as group_name,
                i.inventory_account, i.revenue_account, i.cogs_account, i.expense_account, i.vat_rate, i.excise_rate,
                i.sale_price, i.purchase_price, i.min_stock, i.cost_method, i.barcode, i.note, i.is_active,
-               i.max_stock, i.supplier_id, sp.code as supplier_code, sp.name as supplier_name, i.track_expiry
+               i.max_stock, i.supplier_id, sp.code as supplier_code, sp.name as supplier_name, i.track_expiry, i.track_serial, i.warranty_months
         from items i left join item_groups g on g.id = i.group_id left join partners sp on sp.id = i.supplier_id
         where i.company_id = @company_id order by i.code
         """, ValidateItem);
@@ -111,6 +113,7 @@ public static class TradeEndpoints
             var rows = await conn.QueryAsync("""
                 select o.id, o.item_id, i.code as item_code, i.name as item_name, i.unit, o.warehouse_id, w.code as warehouse_code,
                        w.name as warehouse_name, o.lot_no, o.lot_date, o.expiry_date, i.track_expiry, o.quantity, o.value,
+                       i.track_serial, (select count(*) from opening_serials x where x.opening_id = o.id)::int as serial_count,
                        case when o.quantity > 0 then round(o.value / o.quantity, 2) else 0 end as unit_cost,
                        coalesce(nullif(trim(w.inventory_account), ''), nullif(trim(i.inventory_account), ''), case i.item_type when 'material' then '152' when 'tool' then '153' when 'finished' then '155' else '1561' end) as account
                 from item_openings o join items i on i.id = o.item_id join warehouses w on w.id = o.warehouse_id
@@ -163,6 +166,12 @@ public static class TradeEndpoints
                 """, new { companyId, input.ItemId, input.WarehouseId, lotNo }, tx);
             if (input.Quantity < lotUsed)
                 throw new ErpException($"Đã xuất đích danh {lotUsed:#,0.###} từ lô tồn đầu kỳ này — số lượng không được nhỏ hơn.");
+            var serialCount = await conn.ExecuteScalarAsync<int>("""
+                select count(*)::int from opening_serials x join item_openings o on o.id = x.opening_id
+                where o.company_id = @companyId and o.item_id = @ItemId and o.warehouse_id = @WarehouseId and coalesce(o.lot_no, '') = coalesce(@lotNo, '')
+                """, new { companyId, input.ItemId, input.WarehouseId, lotNo }, tx);
+            if (input.Quantity < serialCount)
+                throw new ErpException($"Đã khai {serialCount} serial cho dòng tồn đầu kỳ này — số lượng không được nhỏ hơn (bớt serial trước).");
             var id = await conn.ExecuteScalarAsync<int>("""
                 insert into item_openings(company_id, item_id, warehouse_id, quantity, value, lot_no, lot_date, expiry_date)
                 values (@companyId, @ItemId, @WarehouseId, @Quantity, @Value, @lotNo, @lotDate, @expiry)
@@ -185,10 +194,12 @@ public static class TradeEndpoints
             await EnsureStartPeriodOpen(conn, tx, companyId);
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from trade_lines where source_opening_id = @id)", new { id }, tx))
                 throw new ErpException("Lô tồn đầu kỳ này đã được chọn khi xuất đích danh — hãy bỏ ở các chứng từ xuất trước.");
+            var openingSerials = (await conn.QueryAsync<long>("select serial_id from opening_serials where opening_id = @id", new { id }, tx)).ToList();
             var pairs = (await conn.QueryAsync<(int, int)>(
                 "delete from item_openings where id = @id and company_id = @companyId returning item_id, warehouse_id", new { id, companyId }, tx)).ToList();
             if (pairs.Count == 0) throw new ErpException("Không tìm thấy dòng tồn đầu kỳ.", 404);
             await TradeService.EnsureNoNegativeStock(conn, tx, companyId, pairs);
+            await SerialStore.EnsureAsync(conn, tx, companyId, null, openingSerials);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "delete", "item_openings", id);
             await tx.CommitAsync();
             return Results.Ok();
@@ -237,6 +248,14 @@ public static class TradeEndpoints
             throw new ErpException("Tính giá xuất phải là bình quân, nhập trước xuất trước hoặc đích danh.");
         v["cost_method"] = type == "service" ? "average" : method;
         if (type == "service") v["track_expiry"] = false;
+        // Serial, bảo hành (144): dịch vụ không theo dõi serial; bật theo dõi khi mặt hàng đã có phát sinh kho thì hàng đang tồn không có serial → không bán được.
+        if (type == "service") v["track_serial"] = false;
+        v["warranty_months"] ??= 0;
+        if (v["warranty_months"] is int wm && (wm < 0 || wm > 240)) throw new ErpException("Bảo hành từ 0 đến 240 tháng.");
+        if (v["track_serial"] is true && v.TryGetValue("id", out var sidv) && sidv is int itemId
+            && !await conn.ExecuteScalarAsync<bool>("select track_serial from items where id = @itemId and company_id = @companyId", new { itemId, companyId })
+            && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from stock_entries where item_id = @itemId)", new { itemId }))
+            throw new ErpException("Mặt hàng đã có phát sinh nhập / xuất kho — hàng đang tồn không có serial. Hãy lập mã hàng mới để theo dõi serial.");
         foreach (var k in new[] { "sale_price", "purchase_price", "min_stock", "max_stock" })
         {
             if (v[k] is decimal d && d < 0) throw new ErpException("Giá, tồn tối thiểu, tồn tối đa không được âm.");
@@ -366,7 +385,9 @@ public static class TradeEndpoints
                        t.uom, t.uom_factor, t.uom_qty, t.uom_price, t.delivery_line_id,
                        (select dv.voucher_no from trade_lines dl join vouchers dv on dv.id = dl.voucher_id where dl.id = t.delivery_line_id) as delivery_voucher_no,
                        t.net_vnd, t.vat_vnd, t.extra_cost, t.sold_qty, t.returned_qty, t.expensed_cost, i.cost_method, t.source_line_id, t.source_opening_id,
-                       t.lot_no, t.expiry_date, i.track_expiry, t.promotion_id, (select pr.code from promotions pr where pr.id = t.promotion_id) as promotion_code,
+                       t.lot_no, t.expiry_date, i.track_expiry, i.track_serial,
+                       array(select s.serial_no from trade_line_serials m join serials s on s.id = m.serial_id where m.trade_line_id = t.id order by s.serial_no) as serials,
+                       t.promotion_id, (select pr.code from promotions pr where pr.id = t.promotion_id) as promotion_code,
                        coalesce(st.expiry_date, (select so.expiry_date from item_openings so where so.id = t.source_opening_id)) as source_expiry_date,
                        t.customs_value, t.import_rate, t.import_tax, t.excise_rate, t.excise_tax, t.env_tax, t.import_vat, t.export_rate, t.export_tax,
                        sv.voucher_no as source_voucher_no, sv.voucher_type as source_voucher_type, st.quantity as source_quantity,

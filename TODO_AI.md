@@ -4,7 +4,8 @@
 - [x] ERP-SAP-GAPS (11/12, người dùng chọn làm theo thứ tự — xong 1–4, 6): ~~(1) đơn vị tính quy đổi~~ (140); ~~(2) phiếu giao hàng tách hoá đơn~~ (141);
       ~~(3) đề nghị mua → báo giá NCC → so sánh → đơn mua (có duyệt)~~ (142); ~~(4) doanh thu chưa thực hiện 3387 phân bổ nhiều kỳ~~ (143); ~~(6) lãi lỗ theo bộ phận / kênh / khu vực
       (trung tâm chi phí, phân bổ chi phí chung)~~ (báo cáo theo mã thống kê). Có thể thêm: tỷ lệ phân bổ cố định từng mã, phân bổ theo từng TK chi phí khác
-      tiêu thức, so sánh kỳ trước / kế hoạch theo mã. Chỉ làm khi được yêu cầu: serial + bảo hành, hoa hồng, MRP, dịch vụ sau bán, vị trí kho.
+      tiêu thức, so sánh kỳ trước / kế hoạch theo mã. Chỉ làm khi được yêu cầu: ~~serial + bảo hành~~ (144 — còn có thể: serial cho phiếu nhập thành phẩm do Tính giá thành / lắp ráp lập, in phiếu bảo hành, nhập
+      serial từ Excel, hạch toán chi phí bảo hành từ phiếu), hoa hồng, MRP, dịch vụ sau bán, vị trí kho.
       Phiếu giao còn có thể làm thêm: báo cáo "hàng đã giao chưa xuất hoá đơn" theo tuổi, phiếu giao có lô. Đề nghị mua còn có thể: gửi email yêu cầu báo giá
       cho NCC, lập đề nghị từ gợi ý đặt hàng theo tồn kho, bộ phận đề nghị (chưa có danh mục bộ phận — dùng người đề nghị).
 - [x] ERP-LENDING (121): ~~dự báo dòng tiền thu nợ cho vay~~ (11/12); ~~đánh giá tỷ giá riêng từng khế ước cho vay ngoại tệ~~ (11/12). Còn: ngân hàng điện tử

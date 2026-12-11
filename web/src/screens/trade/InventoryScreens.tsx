@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import { SerialPickDialog } from './SerialPickDialog';
 import { Calculator, Plus, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
-import { del, errorText, get, post } from '../../lib/api';
+import { del, errorText, get, post, put } from '../../lib/api';
 import { invalidate, useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoMonthEnd, isoMonthStart } from '../../lib/format';
@@ -434,6 +435,8 @@ type OpeningRow = {
   id: number; item_id: number; item_code: string; item_name: string; unit: string; warehouse_id: number; warehouse_code: string;
   warehouse_name: string; lot_no: string | null; lot_date: string | null; quantity: number; value: number; unit_cost: number; account: string;
   expiry_date: string | null; track_expiry: boolean;
+  /** Mặt hàng theo dõi serial; số serial đã khai (144). */
+  track_serial?: boolean; serial_count?: number;
 };
 type OpeningCheck = { account: string; account_name: string | null; stock_value: number; gl_value: number };
 
@@ -442,8 +445,28 @@ export function OpeningStockScreen() {
   const [loading, setLoading] = useState(false);
   const [sel, setSel] = useState<OpeningRow | null>(null);
   const [editing, setEditing] = useState<OpeningRow | 'new' | null>(null);
+  const [serialsOf, setSerialsOf] = useState<{ row: OpeningRow; serials: string[] } | null>(null);
   const canEdit = can('cat.edit');
   const company = currentCompany();
+
+  /** Serial của tồn đầu kỳ (mặt hàng theo dõi serial). */
+  async function openSerials(r: OpeningRow) {
+    try {
+      setSerialsOf({ row: r, serials: await get<string[]>(`/item-openings/${r.id}/serials`) });
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  async function saveSerials(r: OpeningRow, serials: string[]) {
+    try {
+      await put(`/item-openings/${r.id}/serials`, { serials });
+      toast(`Đã lưu ${serials.length} serial.`);
+      setSerialsOf(null);
+      load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
 
   const load = async () => {
     setLoading(true);
@@ -483,6 +506,11 @@ export function OpeningStockScreen() {
     { key: 'quantity', title: 'Số lượng', type: 'number', decimals: 3, width: 100, total: true },
     { key: 'unit_cost', title: 'Đơn giá', type: 'money', decimals: 2, width: 120 },
     { key: 'value', title: 'Giá trị', type: 'money', width: 140, total: true },
+    {
+      key: 'serial_count', title: 'Serial', width: 90, align: 'center',
+      value: (r) => (r.track_serial ? `${r.serial_count ?? 0}/${Number(r.quantity)}` : ''),
+      render: (r) => (r.track_serial ? <span className={(r.serial_count ?? 0) === Number(r.quantity) ? '' : 'text-err'}>{r.serial_count ?? 0}/{Number(r.quantity)}</span> : ''),
+    },
   ], []);
   const mismatch = (data?.check ?? []).filter((c) => Number(c.stock_value) !== Number(c.gl_value));
 
@@ -492,6 +520,8 @@ export function OpeningStockScreen() {
         <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditing('new')}><Plus size={15} /> Thêm</button>
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && setEditing(sel)}>Sửa</button>
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && remove(sel)}><Trash2 size={15} /> Xoá</button>
+        <button className="btn" disabled={!sel || !canEdit || !sel.track_serial} onClick={() => sel && openSerials(sel)}
+          title="Mặt hàng theo dõi serial: khai số serial của hàng tồn đầu kỳ">Serial</button>
         <span className="toolbar-sep" />
         <span className="muted small">Tồn kho tại ngày bắt đầu sử dụng {fmtDate(company?.start_date)}.</span>
       </div>
@@ -520,6 +550,11 @@ export function OpeningStockScreen() {
           emptyText="Chưa nhập tồn kho đầu kỳ"
         />
       </div>
+      {serialsOf && (
+        <SerialPickDialog itemId={serialsOf.row.item_id} itemLabel={`${serialsOf.row.item_code} – ${serialsOf.row.item_name} (tồn đầu kỳ, kho ${serialsOf.row.warehouse_code})`}
+          mode="in" warehouseId={serialsOf.row.warehouse_id} date={null} voucherId={null} partnerId={null} quantity={Number(serialsOf.row.quantity)}
+          value={serialsOf.serials} onClose={() => setSerialsOf(null)} onOk={(s) => saveSerials(serialsOf.row, s)} />
+      )}
       {editing && <OpeningForm row={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </div>
   );
