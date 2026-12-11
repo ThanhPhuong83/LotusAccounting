@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Bảng kê 01/TNDN đủ nguồn: chi phí mua, chi thẳng cho cá nhân
+- `TaxExtraEndpoints.NoInvoiceAsync` thêm: chi phí mua không có số hoá đơn — trên hoá đơn MH không số hoá đơn (dòng chi phí của cùng người bán; chi phí
+  của người khác không kê) và chứng từ CP không số hoá đơn; phiếu chi / giấy báo nợ / phiếu kế toán ghi Nợ 15x, 21x, 24x, 6xx, 811 cho đối tượng có số CCCD
+  (cá nhân), chứng từ không kê hoá đơn ở dòng nào (có dòng thuế GTGT kê hoá đơn là mua có hoá đơn). Mở chứng từ từ bảng kê theo đúng loại.
+- Kiểm thử: `dotnet test` 641/641; `npx tsc -b`; t143 thêm quý 2 (MH + chi phí, CP có / không hoá đơn, PC cá nhân có / không CCCD, trả lương, có hoá đơn
+  GTGT) — đạt; `ui/erp-143-shot.js` — đạt; hồi quy t009, t106, t146, t147, t025.
+
 ## 2026-12-11 — Claude — Sổ theo nguyên tệ (S32-DN, S33-DN)
 - `GET /reports/fx-ledger?account&currency&from&to&partnerId`: bút toán TK (gồm TK con) ghi loại tiền đó — tỷ giá (VNĐ / nguyên tệ; trống ở dòng chỉ
   VNĐ: chênh lệch tỷ giá ghi sổ, đánh giá lại cuối kỳ — các dòng này mang loại tiền của số dư nên nằm trong sổ), Nợ / Có nguyên tệ và VNĐ, số dư luỹ kế;

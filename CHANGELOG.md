@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Bảng kê 01/TNDN đầy đủ hơn
+- Bảng kê hàng hoá, dịch vụ mua vào không có hoá đơn (01/TNDN) lấy thêm chi phí mua không có hoá đơn và các khoản trả thẳng bằng phiếu chi / báo nợ /
+  phiếu kế toán cho cá nhân (đối tượng có số CCCD) không kèm hoá đơn.
+
 ## 2026-12-11 — Sổ theo dõi ngoại tệ
 - **Sổ chi tiết thanh toán với người mua / người bán bằng ngoại tệ (S32-DN)** và **Sổ theo dõi thanh toán bằng ngoại tệ (S33-DN)**: tỷ giá, phát sinh và số
   dư theo nguyên tệ và quy đổi VNĐ, gồm cả bút toán đánh giá lại tỷ giá cuối kỳ; tổng hợp theo đối tượng, chọn đối tượng xem chi tiết; dùng được cho tiền mặt,

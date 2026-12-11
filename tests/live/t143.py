@@ -135,6 +135,49 @@ if step == "run":
               and "001190000099" in txt, "PDF: mẫu 01/TNDN, nơi thu mua, người phụ trách, CCCD, tổng 3.450.000")
     except ImportError:
         print("   (không có pypdf, bỏ qua đọc chữ)")
+
+    # Quý 2: chi phí mua (CP) không hoá đơn, chi phí trên MH không hoá đơn (cùng người bán; người khác thì không), trả thẳng cho cá nhân có CCCD.
+    def tv(t, date, partner, lines, costs, header="1111", inv=None):
+        return call("POST", "/trade-vouchers", {"voucher_type": t, "voucher_no": None, "voucher_date": date, "posting_date": date, "partner_id": partner,
+                                                "partner_name": None, "partner_address": None, "contact_person": None, "description": f"{t} {date}",
+                                                "header_account": header, "invoice_series": None, "invoice_no": inv, "invoice_date": date if inv else None,
+                                                "due_date": None, "order_id": None, "attachments_count": 0, "post": True, "currency": "VND", "exchange_rate": 1,
+                                                "cost_method": "value", "lines": lines, "costs": costs})["id"]
+
+    def line(q, price=None, src=None):
+        return {"item_id": st["item"], "warehouse_id": None, "to_warehouse_id": None, "description": None, "vat_rate": None, "discount_rate": None,
+                "discount_amount": None, "account": None, "job_id": None, "quantity": q, "unit_price": price, "order_line_id": None, "source_line_id": src}
+
+    def pc(date, partner, debit, amount, inv=None):
+        ls = [{"debit_account": debit, "credit_account": None, "amount": amount, "description": f"Tra {debit}", "partner_id": None, "job_id": None}]
+        if inv:   # có hoá đơn GTGT: dòng thuế Nợ 1331 kê hoá đơn
+            ls.append({"debit_account": "1331", "credit_account": None, "amount": amount // 10, "description": "Thue GTGT", "partner_id": None, "job_id": None,
+                       "vat_rate": 10, "vat_base": amount, "invoice_series": "C26TAA", "invoice_no": inv, "invoice_date": date})
+        return call("POST", "/vouchers", {"voucher_type": "PC", "voucher_no": None, "voucher_date": date, "posting_date": date, "partner_id": partner,
+                                          "partner_name": None, "partner_address": None, "contact_person": None, "description": f"Chi {debit}",
+                                          "currency": "VND", "exchange_rate": 1, "bank_account_id": None, "header_account": None, "attachments_count": 0,
+                                          "post": True, "lines": ls})["id"]
+
+    m8 = tv("MH", "2026-04-08", pid["NCC03"], [line(10, 40_000)],
+            [{"description": "Boc xep", "account": "1562", "partner_id": None, "amount": 50_000, "vat_rate": None},
+             {"description": "Van chuyen cong ty B", "account": "1562", "partner_id": pid["NCC02"], "amount": 70_000, "vat_rate": None}])
+    src = call("GET", f"/trade-vouchers/{m8}")["lines"][0]["id"]
+    cp = tv("CP", "2026-04-09", pid["NCC01"], [line(10, None, src)], [{"description": "Cho hang ve kho", "account": None, "partner_id": None, "amount": 200_000, "vat_rate": None}],
+            header="331")
+    tv("CP", "2026-04-09", pid["NCC02"], [line(10, None, src)], [{"description": "Van chuyen co HD", "account": None, "partner_id": None, "amount": 90_000, "vat_rate": 10}],
+       header="331", inv="0000555")
+    p1 = pc("2026-04-10", pid["NCC01"], "6427", 150_000)
+    pc("2026-04-11", pid["NCC03"], "6427", 120_000)          # không có CCCD
+    pc("2026-04-12", pid["NCC01"], "3341", 500_000)          # trả lương: không phải mua hàng
+    pc("2026-04-13", pid["NCC01"], "6427", 100_000, inv="0000777")   # có hoá đơn GTGT
+    q2 = call("GET", "/tax/no-invoice-purchases?from=2026-04-01&to=2026-06-30")
+    for r in q2:
+        print("  ", [r[k] for k in ("voucher_no", "voucher_type", "seller", "id_no", "item", "amount")])
+    got = [(r["voucher_type"], r["item"], r["amount"]) for r in q2]
+    check(got == [("MH", "Rau sach", 300_000), ("MH", "Rau sach", 400_000), ("MH", "Boc xep", 50_000), ("CP", "Cho hang ve kho", 200_000),
+                  ("PC", "Tra 6427", 150_000)], f"quý 2: MH, chi phí cùng người bán trên MH, CP không hoá đơn, chi thẳng cá nhân có CCCD ({got})")
+    check(next(r for r in q2 if r["voucher_id"] == cp)["id_no"] == "001190000099" and next(r for r in q2 if r["voucher_id"] == p1)["seller"] == "Ba Nguyen Thi A",
+          "CP / PC: người bán, số CCCD")
     print("XONG t143")
 
 elif step == "clean":

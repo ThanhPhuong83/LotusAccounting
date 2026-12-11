@@ -17,21 +17,55 @@ public static class TaxExtraEndpoints
         string? TaxCode, string? HeaderAccount, decimal Total, decimal Vat);
     private sealed record Paid(long InvoiceId, string PayType, string? PayNo, decimal Amount);
 
+    /// <summary>
+    /// Bảng kê 01/TNDN: (1) hoá đơn mua hàng (MH, không nhập khẩu) không có số hoá đơn — dòng hàng và chi phí mua của cùng người bán; (2) chứng từ chi phí
+    /// mua (CP) không có số hoá đơn; (3) phiếu chi / giấy báo nợ / phiếu kế toán ghi Nợ hàng tồn kho, tài sản, chi phí (15x, 21x, 24x, 6xx, 811) cho đối
+    /// tượng là cá nhân (danh mục có số CCCD), chứng từ không kê hoá đơn ở dòng nào. Chỉ chứng từ đã ghi sổ.
+    /// </summary>
     private static async Task<List<NoInvoiceLine>> NoInvoiceAsync(System.Data.IDbConnection conn, int companyId, DateTime from, DateTime to)
         => (await conn.QueryAsync<NoInvoiceLine>("""
-            select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
-                   coalesce(nullif(trim(v.partner_name), ''), p.name) as "Seller", coalesce(nullif(trim(v.partner_address), ''), p.address) as "Address",
-                   coalesce(nullif(trim(p.id_card_no), ''), nullif(trim(p.tax_code), '')) as "IdNo",
-                   coalesce(nullif(trim(t.description), ''), i.name) as "Item", t.quantity as "Quantity",
-                   round(t.unit_price * v.exchange_rate, 2) as "UnitPrice",
-                   coalesce(t.net_vnd, t.amount - coalesce(t.discount_amount, 0)) + coalesce(t.vat_vnd, 0) as "Amount", v.description as "Note"
-            from vouchers v
-            join trade_lines t on t.voucher_id = v.id
-            left join items i on i.id = t.item_id
-            left join partners p on p.id = v.partner_id
-            where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and not coalesce(v.is_import, false)
-              and coalesce(trim(v.invoice_no), '') = '' and v.voucher_date between @from and @to
-            order by v.voucher_date, v.voucher_no, t.line_no
+            select "VoucherId", "VoucherType", "VoucherNo", "VoucherDate", "Seller", "Address", "IdNo", "Item", "Quantity", "UnitPrice", "Amount", "Note" from (
+                select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
+                       coalesce(nullif(trim(v.partner_name), ''), p.name) as "Seller", coalesce(nullif(trim(v.partner_address), ''), p.address) as "Address",
+                       coalesce(nullif(trim(p.id_card_no), ''), nullif(trim(p.tax_code), '')) as "IdNo",
+                       coalesce(nullif(trim(t.description), ''), i.name) as "Item", t.quantity as "Quantity",
+                       round(t.unit_price * v.exchange_rate, 2) as "UnitPrice",
+                       coalesce(t.net_vnd, t.amount - coalesce(t.discount_amount, 0)) + coalesce(t.vat_vnd, 0) as "Amount", v.description as "Note",
+                       t.line_no as ord
+                from vouchers v
+                join trade_lines t on t.voucher_id = v.id
+                left join items i on i.id = t.item_id
+                left join partners p on p.id = v.partner_id
+                where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and not coalesce(v.is_import, false)
+                  and coalesce(trim(v.invoice_no), '') = '' and v.voucher_date between @from and @to
+                union all
+                -- Chi phí mua: trên hoá đơn MH không số hoá đơn (cùng người bán) và chứng từ CP không số hoá đơn.
+                select v.id, v.voucher_type, v.voucher_no, v.voucher_date::timestamp,
+                       coalesce(nullif(trim(v.partner_name), ''), p.name), coalesce(nullif(trim(v.partner_address), ''), p.address),
+                       coalesce(nullif(trim(p.id_card_no), ''), nullif(trim(p.tax_code), '')),
+                       coalesce(nullif(trim(c.description), ''), v.description), null::numeric, null::numeric,
+                       c.amount + coalesce(c.vat_amount, 0), v.description, 1000 + c.line_no
+                from vouchers v
+                join trade_costs c on c.voucher_id = v.id
+                left join partners p on p.id = v.partner_id
+                where v.company_id = @companyId and v.status = 'posted' and coalesce(trim(v.invoice_no), '') = '' and v.voucher_date between @from and @to
+                  and ((v.voucher_type = 'CP') or (v.voucher_type = 'MH' and not coalesce(v.is_import, false)
+                       and (c.partner_id is null or c.partner_id = v.partner_id)))
+                union all
+                -- Trả thẳng cho cá nhân (đối tượng có số CCCD) không có hoá đơn.
+                select v.id, v.voucher_type, v.voucher_no, v.voucher_date::timestamp,
+                       p.name, p.address, nullif(trim(p.id_card_no), ''),
+                       coalesce(nullif(trim(l.description), ''), v.description), null::numeric, null::numeric, l.amount_vnd, v.description, l.line_no
+                from vouchers v
+                join voucher_lines l on l.voucher_id = v.id
+                join partners p on p.id = coalesce(l.partner_id, v.partner_id)
+                where v.company_id = @companyId and v.status = 'posted' and v.voucher_type in ('PC', 'BN', 'PK')
+                  and v.voucher_date between @from and @to and coalesce(trim(p.id_card_no), '') <> ''
+                  and l.debit_account ~ '^(15|21|24|6|811)' and l.vat_rate is null and not l.fx_adjust
+                  -- Chứng từ có kê hoá đơn ở bất kỳ dòng nào (dòng thuế GTGT) là mua có hoá đơn.
+                  and not exists (select 1 from voucher_lines h where h.voucher_id = v.id and coalesce(trim(h.invoice_no), '') <> '')
+            ) x
+            order by "VoucherDate", "VoucherNo", ord
             """, new { companyId, from, to })).ToList();
 
     public static void Map(RouteGroupBuilder api)

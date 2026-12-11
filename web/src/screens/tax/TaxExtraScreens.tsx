@@ -434,7 +434,7 @@ export function NoInvoicePurchaseScreen() {
       <div className="report-head">
         <h2>BẢNG KÊ THU MUA HÀNG HOÁ, DỊCH VỤ MUA VÀO KHÔNG CÓ HOÁ ĐƠN</h2>
         <div className="muted">
-          Mẫu 01/TNDN · từ ngày {fmtDate(params.from)} đến ngày {fmtDate(params.to)} · hoá đơn mua hàng đã ghi sổ không có số hoá đơn (trừ hàng nhập khẩu)
+          Mẫu 01/TNDN · từ ngày {fmtDate(params.from)} đến ngày {fmtDate(params.to)} · đã ghi sổ: hoá đơn mua hàng / chi phí mua không có số hoá đơn (trừ hàng nhập khẩu), phiếu chi / báo nợ / phiếu kế toán trả thẳng cho cá nhân có số CCCD mà không kê hoá đơn
           {missing > 0 && <span className="text-err"> · {missing} dòng người bán chưa có số CCCD — khai ở danh mục Nhà cung cấp</span>}
         </div>
         <div className="small b">Tổng giá trị hàng hoá mua vào: {fmtMoney(rows.reduce((a, r) => a + r.amount, 0))}</div>
