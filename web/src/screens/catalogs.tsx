@@ -250,6 +250,65 @@ export const loanCatalog: CatalogSpec = {
   ],
 };
 
+/** Khế ước cho vay (121): cùng bảng khế ước, TK gốc 128x / 228x, lãi 515, lãi dự thu 1388. */
+export const lendingCatalog: CatalogSpec = {
+  key: 'lendings',
+  title: 'Khế ước cho vay',
+  endpoint: '/lendings',
+  editPerm: 'cat.edit',
+  attachments: 'loan',
+  defaults: { account: '1283', currency: 'VND', is_active: true, accrue_interest: true, repayment_method: 'none' },
+  dialogWidth: 680,
+  columns: [
+    { key: 'code', title: 'Mã khế ước', width: 110 },
+    { key: 'contract_no', title: 'Số hợp đồng', width: 130 },
+    { key: 'lender_name', title: 'Bên vay', width: 220 },
+    { key: 'account', title: 'TK cho vay', width: 90, align: 'center' },
+    { key: 'currency', title: 'Loại tiền', width: 76, align: 'center' },
+    { key: 'amount', title: 'Số tiền cho vay', type: 'money', decimals: 2, width: 140 },
+    { key: 'interest_rate', title: 'Lãi suất %/năm', type: 'number', width: 100 },
+    { key: 'start_date', title: 'Ngày cho vay', type: 'date', width: 95 },
+    { key: 'end_date', title: 'Đáo hạn', type: 'date', width: 95 },
+    { key: 'opening_balance', title: 'Dư nợ gốc đầu kỳ', type: 'money', width: 140 },
+    { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
+  ],
+  fields: [
+    { key: 'code', label: 'Mã khế ước', required: true },
+    { key: 'contract_no', label: 'Số hợp đồng cho vay', span: 2 },
+    {
+      key: 'lender_id', label: 'Bên vay', type: 'select', span: 2,
+      options: async () => (await loadCatalog('partners')).filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
+    },
+    {
+      key: 'account', label: 'TK cho vay', type: 'select', required: true, help: '1283 cho vay ngắn hạn, 2288 dài hạn.',
+      options: async () => (await loadCatalog('accounts')).filter((a) => a.is_detail && /^(128|228)/.test(a.code)).map((a) => ({ value: a.code, code: a.code, label: a.name })),
+    },
+    {
+      key: 'currency', label: 'Loại tiền', type: 'select', help: 'Cho vay ngoại tệ: số tiền, dư nợ, lãi theo nguyên tệ; giải ngân / thu gốc lập chứng từ cùng loại tiền.',
+      options: async () => (await loadCatalog('currencies')).filter((c) => c.kind !== 'gold').map((c) => ({ value: c.code, code: c.code, label: c.name })),
+    },
+    { key: 'amount', label: 'Số tiền cho vay theo hợp đồng', type: 'money' },
+    { key: 'interest_rate', label: 'Lãi suất (%/năm)', type: 'money' },
+    { key: 'overdue_rate', label: 'Lãi suất quá hạn (%/năm)', type: 'money', help: 'Áp dụng cho gốc trả chậm so với lịch; để trống = 150% lãi suất trong hạn.' },
+    {
+      key: 'late_interest_rate', label: 'Lãi chậm trả trên tiền lãi (%/năm)', type: 'money',
+      help: 'Tiền lãi đến hạn theo lịch mà chưa trả chịu thêm lãi này (tối đa 10%/năm); để trống = không tính.',
+    },
+    { key: 'opening_balance', label: 'Dư nợ gốc tại ngày bắt đầu dùng phần mềm', type: 'money', help: 'Phần này chia số dư đầu kỳ TK cho vay cho từng khế ước.' },
+    { key: 'start_date', label: 'Ngày cho vay', type: 'date' },
+    { key: 'end_date', label: 'Ngày đáo hạn', type: 'date' },
+    {
+      key: 'repayment_method', label: 'Cách trả nợ gốc', type: 'select', span: 2, help: 'Dùng để lập lịch thu nợ (Tiền › Lịch thu nợ cho vay).',
+      options: async () => Object.entries(REPAYMENT_METHODS).map(([value, label]) => ({ value, label })),
+    },
+    { key: 'term_months', label: 'Số tháng cho vay', type: 'int' },
+    { key: 'payment_day', label: 'Ngày thu nợ hằng tháng', type: 'int', help: 'Để trống = trùng ngày cho vay.' },
+    { key: 'accrue_interest', label: 'Trích lãi dự thu cuối tháng (Nợ 1388 / Có 515)', type: 'bool', span: 2 },
+    { key: 'is_active', label: 'Đang dùng', type: 'bool' },
+    { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
+  ],
+};
+
 export const HR_COST_CATEGORY: Record<string, string> = { canteen: 'Suất ăn ca', outsourcing: 'Lao động thuê ngoài', transport: 'Xe đưa đón' };
 
 export const hrCostMappingCatalog: CatalogSpec = {

@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Khế ước cho vay (121)
+- Đối chiếu menu Tiền gửi: đã có thu / chi ngân hàng, hạch toán từ sao kê, đối chiếu ngân hàng, dự báo dòng tiền, khế ước đi vay; thiếu khế ước cho vay.
+- 121: `loan_contracts.direction` ('borrow' / 'lend'). `LoanScheduleEndpoints.Loan` có `Lend`, `PAcc` (341% / 128% / 228%), `IAcc` (635% / 515%), `AAcc` (335% / 1388%), dấu `S`
+  — dư nợ, lịch, lãi, lãi đã trả / thu, lãi tháng đã ghi dùng chung cho hai chiều. `POST /loans/{id}/repay` với khế ước cho vay = thu nợ (PT / BC: Nợ tiền / Có gốc,
+  Có 1388 phần đã trích, Có 515 phần còn lại). Trích lãi cuối kỳ (LV): cho vay Nợ 1388 (bên vay) / Có 515, trừ 515 đã ghi trong tháng.
+- CRUD `/lendings` (cùng bảng, `ValidateContract` chung: cho vay TK 128x / 228x); `/loans` và báo cáo tiền vay chỉ lấy khế ước vay; dự báo dòng tiền chưa đưa khế ước cho vay.
+- Sổ cái gắn khế ước thêm TK 128 / 228 / 515 / 1388; `VoucherRules.IsLoanAccount` mở rộng; kiểm khế ước đúng chiều với TK dòng; tổng hợp theo khế ước (GL) đổi dấu
+  số dư đầu kỳ khế ước cho vay. `GET /reports/lendings`: dư nợ đầu / cuối, cho vay thêm, thu hồi gốc, gốc quá hạn, lãi ghi nhận / đã thu / dự thu còn lại, đáo hạn.
+- Web: **Tiền › Danh mục › Khế ước cho vay**, **Báo cáo › Tổng hợp tình hình khế ước cho vay**, **Lịch thu nợ cho vay** (`LoanScheduleScreen lend`, hộp Thu nợ cho vay);
+  phiếu thu / chi / phiếu kế toán: dòng 128x / 228x / 515 / 1388 chọn được khế ước cho vay (khi đơn vị có khế ước cho vay).
+- Kiểm thử: `dotnet test` 683/683; `npx tsc -b`; t167 (mới) — đạt; `ui/erp-167-shot.js` — đạt, đã xem ảnh; hồi quy t045, t046, t047, t048, t049, t050, t079, t093, t099,
+  t111, t114, t096, t025.
+
 ## 2026-12-11 — Claude — Tiền: bảng kê số dư tiền theo ngày, tính tỷ giá xuất quỹ trên menu
 - Đối chiếu menu Tiền mặt của phần mềm tham khảo: đã có đề nghị chi, thu / chi, thanh toán tạm ứng (04-TT), kiểm kê quỹ, dự báo dòng tiền, sổ quỹ, nhật ký thu / chi.
 - `GET /reports/cash-daily?from&to` (tối đa 1 năm): số dư cuối từng ngày (VND) của 111x / 112x theo TK ngân hàng của chứng từ (như Số dư tại quỹ và ngân hàng) /

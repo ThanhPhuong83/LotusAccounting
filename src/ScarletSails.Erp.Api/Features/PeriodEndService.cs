@@ -452,10 +452,13 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                     where company_id = @companyId and accrue_interest
                       and (interest_rate > 0 or coalesce(overdue_rate, 0) > 0 or coalesce(late_interest_rate, 0) > 0) order by code
                     """, new { companyId }, tx)).ToList();
+                // Lãi đã ghi trong tháng: vay — Nợ 635; cho vay (121) — Có 515 (đổi dấu cho cùng chiều).
                 var booked = (await conn.QueryAsync<(int LoanId, decimal Vnd, decimal Fc)>("""
-                    select loan_id, sum(debit - credit), sum(debit_fc - credit_fc) from ledger_entries
-                    where company_id = @companyId and loan_id is not null and account like '635%' and voucher_type <> 'TG'
-                      and posting_date between @monthStart::date and @end::date and not (voucher_id = any(@exclude))
+                    select e.loan_id, sum((e.debit - e.credit) * s.k), sum((e.debit_fc - e.credit_fc) * s.k) from ledger_entries e
+                    join loan_contracts lc on lc.id = e.loan_id
+                    cross join lateral (select case when lc.direction = 'lend' then -1 else 1 end as k, case when lc.direction = 'lend' then '515%' else '635%' end as acc) s
+                    where e.company_id = @companyId and e.account like s.acc and e.voucher_type <> 'TG'
+                      and e.posting_date between @monthStart::date and @end::date and not (e.voucher_id = any(@exclude))
                     group by 1
                     """, new { companyId, monthStart, end, exclude }, tx)).ToDictionary(x => x.LoanId);
                 lines = [];
@@ -471,18 +474,21 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                     var already = l.Foreign ? b.Fc : b.Vnd;
                     string Amt(decimal v) => l.Foreign ? $"{v.ToString("#,0.##", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))} {l.Currency}" : FinancialReports.Fmt(v);
                     if (already != 0)
-                        notes.Add($"{l.Code}: lãi tháng {Amt(interest)}, đã ghi chi phí {Amt(already)} trong tháng — trích phần còn lại.");
+                        notes.Add($"{l.Code}: lãi tháng {Amt(interest)}, đã ghi {(l.Lend ? "doanh thu" : "chi phí")} {Amt(already)} trong tháng — trích phần còn lại.");
                     var accrue = interest - already;
                     if (accrue <= 0) continue;
                     var extra = new List<string>();
                     if (penalty > 0) extra.Add($"lãi quá hạn {Amt(penalty)}");
                     if (late > 0) extra.Add($"lãi chậm trả trên tiền lãi {Amt(late)}");
-                    var desc = $"Trích lãi vay {l.Code} tháng {m:00}/{y}" + (extra.Count > 0 ? $" (gồm {string.Join(", ", extra)})" : "");
+                    var desc = $"{(l.Lend ? "Trích lãi cho vay dự thu" : "Trích lãi vay")} {l.Code} tháng {m:00}/{y}" + (extra.Count > 0 ? $" (gồm {string.Join(", ", extra)})" : "");
+                    var (dr, cr) = l.Lend ? ("1388", "515") : ("635", "335");
+                    // Lãi dự thu theo dõi theo bên vay.
+                    var who = l.Lend ? await conn.ExecuteScalarAsync<int?>("select lender_id from loan_contracts where id = @id", new { id }, tx) : null;
                     penaltyTotal += penalty;
                     lateTotal += late;
                     if (!l.Foreign)
                     {
-                        lines.Add(new GenLine("635", "335", accrue, desc, LoanId: l.Id));
+                        lines.Add(new GenLine(dr, cr, accrue, desc, PartnerId: who, LoanId: l.Id));
                         continue;
                     }
                     if (await LoanScheduleEndpoints.RateAsync(conn, l, end, tx) is not decimal rate)
@@ -490,10 +496,10 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                         notes.Add($"{l.Code}: chưa có tỷ giá {l.Currency} đến ngày {end:dd'/'MM'/'yyyy} — nhập tỷ giá rồi chạy lại (lãi {Amt(accrue)}).");
                         continue;
                     }
-                    lines.Add(new GenLine("635", "335", decimal.Round(accrue * rate, 0, MidpointRounding.AwayFromZero), desc + $" — tỷ giá {rate:#,0.##}",
-                        LoanId: l.Id, Currency: l.Currency, AmountFc: accrue));
+                    lines.Add(new GenLine(dr, cr, decimal.Round(accrue * rate, 0, MidpointRounding.AwayFromZero), desc + $" — tỷ giá {rate:#,0.##}",
+                        PartnerId: who, LoanId: l.Id, Currency: l.Currency, AmountFc: accrue));
                 }
-                notes.Insert(0, lines.Count == 0 ? "Không có lãi vay cần trích (khế ước đang bật trích lãi, có lãi suất, còn dư nợ)."
+                notes.Insert(0, lines.Count == 0 ? "Không có lãi vay / lãi cho vay cần trích (khế ước đang bật trích lãi, có lãi suất, còn dư nợ)."
                     : $"{lines.Count} khế ước: lãi = dư nợ gốc từng ngày × lãi suất năm / 365"
                       + (penaltyTotal > 0 ? "; gốc quá hạn tính thêm phần chênh lãi suất quá hạn" : "")
                       + (lateTotal > 0 ? "; tiền lãi đến hạn chưa trả tính lãi chậm trả" : "") + ".");

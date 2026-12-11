@@ -168,12 +168,13 @@ public sealed class VoucherService(Db db)
         await EnsureLineInvoicesUnique(conn, tx, companyId, id, lines);
         // Khế ước ngoại tệ: giải ngân / trả gốc (dòng TK 341) ghi bằng đúng loại tiền khế ước để theo dõi dư nợ nguyên tệ. Chứng từ hệ thống (đánh giá
         // lại tỷ giá cuối kỳ từng khế ước) ghi VNĐ, nguyên tệ = 0 nên không xét.
-        var loanLines = def.System ? [] : lines.Where(l => l.LoanId is not null && (l.DebitAccount.StartsWith("341") || l.CreditAccount.StartsWith("341")))
+        static bool Principal(string a) => a.StartsWith("341") || a.StartsWith("128") || a.StartsWith("228");
+        var loanLines = def.System ? [] : lines.Where(l => l.LoanId is not null && (Principal(l.DebitAccount) || Principal(l.CreditAccount)))
             .Select(l => l.LoanId!.Value).Distinct().ToArray();
         if (loanLines.Length > 0 && await conn.QueryFirstOrDefaultAsync<(string Code, string Currency)?>("""
                 select code, trim(currency) from loan_contracts where id = any(@loanLines) and trim(currency) <> 'VND' and trim(currency) <> @currency limit 1
                 """, new { loanLines, currency }, tx) is { } badLoan)
-            throw new ErpException($"Khế ước {badLoan.Code} vay bằng {badLoan.Currency} — dòng vay / trả gốc (TK 341) phải lập chứng từ loại tiền {badLoan.Currency}.");
+            throw new ErpException($"Khế ước {badLoan.Code} bằng {badLoan.Currency} — dòng gốc vay / cho vay phải lập chứng từ loại tiền {badLoan.Currency}.");
         // Tỷ giá ghi sổ (tuỳ chọn đơn vị): chi tiền / thu hồi phải thu / trả nợ phải trả theo tỷ giá ghi sổ, chênh lệch ghi ngay 515 / 635.
         // Bỏ qua chứng từ hệ thống và chứng từ đã chỉ định VND từng dòng (bút toán huỷ).
         if (currency != "VND" && !def.System && !input.Lines.Any(l => l.AmountVnd is not null)
@@ -299,8 +300,9 @@ public sealed class VoucherService(Db db)
                    -- Bên Có có thể ghi vụ việc riêng (phân bổ chi phí chung vào giá thành từng vụ việc).
                    case when s.is_credit and l.credit_job_split then l.credit_job_id else l.job_id end,
                    coalesce(l.description, v.description),
-                   -- Khế ước chỉ ghi ở bên TK vay / lãi vay.
-                   case when s.account like '341%' or s.account like '635%' or s.account like '335%' then l.loan_id end,
+                   -- Khế ước chỉ ghi ở bên TK vay / lãi vay; khế ước cho vay (121): TK cho vay 128x / 228x, lãi 515, lãi dự thu 1388.
+                   case when s.account like '341%' or s.account like '635%' or s.account like '335%'
+                          or s.account like '128%' or s.account like '228%' or s.account like '515%' or s.account like '1388%' then l.loan_id end,
                    l.expense_item_id, l.stat_code_id
             from vouchers v
             join voucher_lines l on l.voucher_id = v.id
@@ -384,7 +386,21 @@ public sealed class VoucherService(Db db)
         {
             var count = await conn.ExecuteScalarAsync<int>(
                 "select count(*) from loan_contracts where company_id = @companyId and id = any(@loanIds)", new { companyId, loanIds }, tx);
-            if (count != loanIds.Length) throw new ErpException("Có khế ước vay không thuộc đơn vị đang làm việc.");
+            if (count != loanIds.Length) throw new ErpException("Có khế ước không thuộc đơn vị đang làm việc.");
+            // Khế ước đúng chiều với TK của dòng (121): vay — 341 / 635 / 335; cho vay — 128x / 228x / 515 / 1388.
+            var dir = (await conn.QueryAsync<(int Id, string Code, string Dir)>("select id, code, direction from loan_contracts where id = any(@loanIds)", new { loanIds }, tx))
+                .ToDictionary(x => x.Id);
+            static bool BorrowAcc(string? a) => a is not null && (a.StartsWith("341") || a.StartsWith("635") || a.StartsWith("335"));
+            static bool LendAcc(string? a) => a is not null && (a.StartsWith("128") || a.StartsWith("228") || a.StartsWith("515") || a.StartsWith("1388"));
+            foreach (var l in lines.Where(l => l.LoanId is not null))
+            {
+                var d = dir[l.LoanId!.Value];
+                var ok = d.Dir == "lend" ? LendAcc(l.DebitAccount) || LendAcc(l.CreditAccount) : BorrowAcc(l.DebitAccount) || BorrowAcc(l.CreditAccount);
+                if (!ok)
+                    throw new ErpException(d.Dir == "lend"
+                        ? $"Khế ước cho vay {d.Code} chỉ ghi ở dòng TK 128x / 228x (gốc cho vay), 515 (lãi), 1388 (lãi dự thu)."
+                        : $"Khế ước vay {d.Code} chỉ ghi ở dòng TK 341 (vay), 635 (lãi vay), 335 (lãi phải trả).");
+            }
         }
         var itemIds = lines.Select(l => l.ExpenseItemId).OfType<int>().Distinct().ToArray();
         if (itemIds.Length > 0 && await conn.ExecuteScalarAsync<int>(

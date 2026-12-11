@@ -35,14 +35,46 @@ public static class CashRequestLoanEndpoints
         new("accrue_interest", "Trích lãi vay cuối tháng", FieldType.Bool),
         new("note", "Ghi chú", MaxLength: 500),
         new("is_active", "Đang dùng", FieldType.Bool),
+        new("direction", "Chiều khế ước", MaxLength: 6),
     ],
     """
     select l.id, l.code, l.contract_no, l.lender_id, p.code as lender_code, p.name as lender_name, l.account, l.currency, l.amount, l.interest_rate, l.overdue_rate,
            l.late_interest_rate, l.start_date, l.end_date, l.opening_balance, l.repayment_method, l.term_months, l.payment_day, l.accrue_interest, l.note, l.is_active,
            (select count(*) from attachments f where f.loan_id = l.id)::int as file_count
     from loan_contracts l left join partners p on p.id = l.lender_id
-    where l.company_id = @company_id order by l.code
+    where l.company_id = @company_id and l.direction = 'borrow' order by l.code
     """, ValidateLoan);
+
+    /// <summary>Khế ước cho vay (121): cùng bảng, chiều 'lend', TK gốc 128x / 228x.</summary>
+    public static readonly CrudSpec LendingSpec = new("/lendings", "loan_contracts", "khế ước cho vay",
+    [
+        new("code", "Mã khế ước", Required: true, MaxLength: 30),
+        new("contract_no", "Số hợp đồng", MaxLength: 80),
+        new("lender_id", "Bên vay", FieldType.Int),
+        new("account", "TK cho vay", Required: true, MaxLength: 20),
+        new("currency", "Loại tiền", MaxLength: 3),
+        new("amount", "Số tiền cho vay", FieldType.Decimal),
+        new("interest_rate", "Lãi suất (%/năm)", FieldType.Decimal),
+        new("overdue_rate", "Lãi suất quá hạn (%/năm)", FieldType.Decimal),
+        new("late_interest_rate", "Lãi chậm trả trên tiền lãi (%/năm)", FieldType.Decimal),
+        new("start_date", "Ngày cho vay", FieldType.Date),
+        new("end_date", "Ngày đáo hạn", FieldType.Date),
+        new("opening_balance", "Dư nợ gốc đầu kỳ", FieldType.Decimal),
+        new("repayment_method", "Cách trả nợ gốc", MaxLength: 16),
+        new("term_months", "Số tháng vay", FieldType.Int),
+        new("payment_day", "Ngày trả nợ hằng tháng", FieldType.Int),
+        new("accrue_interest", "Trích lãi dự thu cuối tháng", FieldType.Bool),
+        new("note", "Ghi chú", MaxLength: 500),
+        new("is_active", "Đang dùng", FieldType.Bool),
+        new("direction", "Chiều khế ước", MaxLength: 6),
+    ],
+    """
+    select l.id, l.code, l.contract_no, l.lender_id, p.code as lender_code, p.name as lender_name, l.account, l.currency, l.amount, l.interest_rate, l.overdue_rate,
+           l.late_interest_rate, l.start_date, l.end_date, l.opening_balance, l.repayment_method, l.term_months, l.payment_day, l.accrue_interest, l.note, l.is_active,
+           (select count(*) from attachments f where f.loan_id = l.id)::int as file_count
+    from loan_contracts l left join partners p on p.id = l.lender_id
+    where l.company_id = @company_id and l.direction = 'lend' order by l.code
+    """, ValidateLending);
 
     private sealed record LoanRow(int Id, string Code, string? ContractNo, string? LenderCode, string? LenderName, string Account, string Currency,
         decimal Amount, decimal InterestRate, DateTime? StartDate, DateTime? EndDate, decimal OpeningBalance);
@@ -53,6 +85,7 @@ public static class CashRequestLoanEndpoints
     {
         var g = api.MapGroup("").RequireAuthorization().CompanyScope();
         SimpleCrud.Map(g, LoanSpec, Perm.CatView, Perm.CatEdit);
+        SimpleCrud.Map(g, LendingSpec, Perm.CatView, Perm.CatEdit);
 
         // Báo cáo tiền vay: từng khế ước — dư nợ đầu, vay thêm, trả gốc, dư nợ cuối, lãi đã ghi chi phí, lãi ước tính tháng, đáo hạn.
         // Khế ước ngoại tệ: các số theo nguyên tệ (_fc) + VND: đầu kỳ = giá trị ghi sổ của khế ước (số dư đầu kỳ chia theo dư nợ gốc khai trên khế ước,
@@ -67,7 +100,7 @@ public static class CashRequestLoanEndpoints
                 select l.id as "Id", l.code as "Code", l.contract_no as "ContractNo", p.code as "LenderCode", p.name as "LenderName", l.account as "Account",
                        l.currency as "Currency", l.amount as "Amount", l.interest_rate as "InterestRate", l.start_date::timestamp as "StartDate",
                        l.end_date::timestamp as "EndDate", l.opening_balance as "OpeningBalance"
-                from loan_contracts l left join partners p on p.id = l.lender_id where l.company_id = @companyId order by l.code
+                from loan_contracts l left join partners p on p.id = l.lender_id where l.company_id = @companyId and l.direction = 'borrow' order by l.code
                 """, new { companyId })).ToList();
             var moves = (await conn.QueryAsync<LoanMove>("""
                 select e.loan_id as "LoanId",
@@ -358,11 +391,17 @@ public static class CashRequestLoanEndpoints
 
     private static string? Cut(string? s, int n) => string.IsNullOrWhiteSpace(s) ? null : s.Trim().Length <= n ? s.Trim() : s.Trim()[..n];
 
-    private static async Task ValidateLoan(IDbConnection conn, int companyId, Dictionary<string, object?> v)
+    private static Task ValidateLoan(IDbConnection conn, int companyId, Dictionary<string, object?> v) => ValidateContract(conn, companyId, v, lend: false);
+
+    private static Task ValidateLending(IDbConnection conn, int companyId, Dictionary<string, object?> v) => ValidateContract(conn, companyId, v, lend: true);
+
+    private static async Task ValidateContract(IDbConnection conn, int companyId, Dictionary<string, object?> v, bool lend)
     {
+        v["direction"] = lend ? "lend" : "borrow";
         var acc = ((string)v["account"]!).Trim();
         v["account"] = acc;
-        if (!acc.StartsWith("341")) throw new ErpException("TK vay phải là TK 341x.");
+        if (!lend && !acc.StartsWith("341")) throw new ErpException("TK vay phải là TK 341x.");
+        if (lend && !acc.StartsWith("128") && !acc.StartsWith("228")) throw new ErpException("TK cho vay phải là TK 128x (ngắn hạn, 1283 Cho vay) hoặc 228x (dài hạn).");
         if (!await conn.ExecuteScalarAsync<bool>("""
                 select exists(select 1 from accounts a where a.company_id = @companyId and a.code = @acc
                     and not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code))
@@ -372,7 +411,7 @@ public static class CashRequestLoanEndpoints
         var currency = (string)v["currency"]!;
         var ck = await conn.QuerySingleOrDefaultAsync<(int Decimals, string Kind)?>("select decimals::int, kind from currencies where code = @currency", new { currency })
             ?? throw new ErpException($"Loại tiền {currency} không có trong danh mục.");
-        if (ck.Kind == "gold") throw new ErpException("Khế ước vay không lập bằng vàng — chọn VND hoặc ngoại tệ.");
+        if (ck.Kind == "gold") throw new ErpException("Khế ước không lập bằng vàng — chọn VND hoặc ngoại tệ.");
         foreach (var k in new[] { "amount", "interest_rate", "opening_balance" })
         {
             v[k] ??= 0m;
@@ -398,6 +437,6 @@ public static class CashRequestLoanEndpoints
             throw new ErpException("Ngày đáo hạn không được trước ngày vay.");
         if (v.GetValueOrDefault("lender_id") is int pid && !await conn.ExecuteScalarAsync<bool>(
                 "select exists(select 1 from partners where id = @pid and company_id = @companyId)", new { pid, companyId }))
-            throw new ErpException("Bên cho vay không thuộc đơn vị đang làm việc.");
+            throw new ErpException(lend ? "Bên vay không thuộc đơn vị đang làm việc." : "Bên cho vay không thuộc đơn vị đang làm việc.");
     }
 }

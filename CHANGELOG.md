@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — Khế ước cho vay
+- **Tiền › Khế ước cho vay**: theo dõi khoản đơn vị cho bên khác vay (TK 1283 / 2288) — lãi suất, lịch thu nợ, lãi quá hạn như khế ước đi vay.
+- Cuối tháng tự **trích lãi dự thu** (Nợ 1388 / Có 515); **Thu nợ cho vay** lập phiếu thu / giấy báo có (thu gốc, lãi trừ vào phần dự thu).
+- Báo cáo **Tổng hợp tình hình khế ước cho vay**: dư nợ, cho vay thêm, thu hồi gốc, gốc quá hạn, lãi ghi nhận / đã thu / còn phải thu.
+
 ## 2026-12-11 — Tiền
 - **Bảng kê số dư tiền theo ngày**: số dư cuối từng ngày của quỹ tiền mặt và từng tài khoản ngân hàng, tổng số dư, thu / chi trong ngày.
 - Menu Tiền có **Tính tỷ giá xuất quỹ** (tỷ giá ghi sổ ngoại tệ: xem cần tính lại từ ngày nào, tính lại).

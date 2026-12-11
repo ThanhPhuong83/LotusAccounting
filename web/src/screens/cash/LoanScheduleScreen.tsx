@@ -43,9 +43,10 @@ type Data = {
 
 const STATUS: Record<Plan['status'], string> = { paid: 'Đã trả', overdue: 'Quá hạn', partial: 'Trả một phần', upcoming: 'Chưa đến hạn' };
 
-export function LoanScheduleScreen() {
+/** lend: khế ước cho vay (121) — lịch thu nợ, thu gốc / lãi (Có 128x, 1388, 515). */
+export function LoanScheduleScreen({ lend = false }: { lend?: boolean }) {
   const [loans, setLoans] = useState<ComboOption[]>([]);
-  const [loanId, setLoanId] = useState<number | null>(() => takeDrill<{ loan_id: number }>('cash/loan-schedule')?.loan_id ?? null);
+  const [loanId, setLoanId] = useState<number | null>(() => takeDrill<{ loan_id: number }>(lend ? 'cash/lending-schedule' : 'cash/loan-schedule')?.loan_id ?? null);
   const [asOf, setAsOf] = useState<string | null>(isoToday());
   const [data, setData] = useState<Data | null>(null);
   const [loading, setLoading] = useState(false);
@@ -53,7 +54,7 @@ export function LoanScheduleScreen() {
   const [bank, setBank] = useState(false);
 
   useEffect(() => {
-    get<{ id: number; code: string; contract_no: string | null; lender_name: string | null; is_active: boolean }[]>('/loans').then((l) => {
+    get<{ id: number; code: string; contract_no: string | null; lender_name: string | null; is_active: boolean }[]>(lend ? '/lendings' : '/loans').then((l) => {
       setLoans(l.filter((x) => x.is_active).map((x) => ({ value: String(x.id), code: x.code, label: [x.contract_no, x.lender_name].filter(Boolean).join(' · ') || x.code })));
       setLoanId((cur) => cur ?? (l.find((x) => x.is_active)?.id ?? null));
     }, (e) => toast(errorText(e), 'error'));
@@ -105,21 +106,21 @@ export function LoanScheduleScreen() {
     <div className="split">
       <div className="toolbar">
         <label className="tb-field">Khế ước <span style={{ width: 300 }}><Combo value={loanId ? String(loanId) : null} options={loans} showValue dropdownWidth={420}
-          onChange={(v) => setLoanId(v ? Number(v) : null)} placeholder="Chọn khế ước vay" /></span></label>
+          onChange={(v) => setLoanId(v ? Number(v) : null)} placeholder={lend ? 'Chọn khế ước cho vay' : 'Chọn khế ước vay'} /></span></label>
         <label className="tb-field">Đến ngày <span style={{ width: 130 }}><DateInput value={asOf} onChange={setAsOf} /></span></label>
         <button className="btn" disabled={!loanId || loading} onClick={() => load()}><RefreshCw size={14} /> Xem</button>
         <span className="toolbar-sep" />
         <button className="btn" disabled={!data || !can('cat.edit')} onClick={() => setBank(true)} title="Nhập / dán lịch trả nợ ngân hàng gửi (thay cho lịch tính theo công thức)">
           <ListOrdered size={14} /> Lịch theo ngân hàng</button>
         <button className="btn btn-primary" disabled={!data || !can('voucher.post')} onClick={() => setRepay(true)}>
-          <HandCoins size={14} /> Trả nợ vay</button>
+          <HandCoins size={14} /> {lend ? 'Thu nợ cho vay' : 'Trả nợ vay'}</button>
       </div>
       <div className="split-fill page-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8, overflow: 'auto' }}>
-        {!loans.length && <div className="muted pad">Chưa có khế ước vay — khai ở Tiền › Danh mục › Khế ước vay.</div>}
+        {!loans.length && <div className="muted pad">{lend ? 'Chưa có khế ước cho vay — khai ở Tiền › Danh mục › Khế ước cho vay.' : 'Chưa có khế ước vay — khai ở Tiền › Danh mục › Khế ước vay.'}</div>}
         {l && data && (
           <>
             <div className="report-head" style={{ flexShrink: 0 }}>
-              <h2>LỊCH TRẢ NỢ KHẾ ƯỚC {l.code}</h2>
+              <h2>{lend ? 'LỊCH THU NỢ KHẾ ƯỚC CHO VAY' : 'LỊCH TRẢ NỢ KHẾ ƯỚC'} {l.code}</h2>
               <div className="muted">
                 {l.lender_name ?? ''}{l.contract_no ? ` · HĐ ${l.contract_no}` : ''} · vay {fmtMoney(l.amount, dec)} {l.currency} · lãi {fmtMoney(l.interest_rate, 2)}%/năm
                 (quá hạn {fmtMoney(l.overdue_rate, 2)}%{l.overdue_rate_set ? '' : ' = 150%'}
@@ -146,7 +147,7 @@ export function LoanScheduleScreen() {
                 data.overdue_interest > 0)}
               {kpi('Kỳ trả tới', data.next ? data.next.principal + data.next.interest : 0,
                 data.next ? `kỳ ${data.next.seq} · ${fmtDate(data.next.due_date)} · gốc ${fmtMoney(data.next.principal)} + lãi ${fmtMoney(data.next.interest)}` : 'không còn kỳ nào')}
-              {kpi('Lãi đã trích chưa trả (335)', data.accrued_interest, `lãi tạm tính tháng này ${fm(data.month_interest + data.month_penalty + data.month_late)}`
+              {kpi(lend ? 'Lãi dự thu chưa thu (1388)' : 'Lãi đã trích chưa trả (335)', data.accrued_interest, `lãi tạm tính tháng này ${fm(data.month_interest + data.month_penalty + data.month_late)}`
                 + (data.month_penalty + data.month_late > 0
                   ? ` (gồm ${[data.month_penalty > 0 ? `lãi quá hạn ${fm(data.month_penalty)}` : '', data.month_late > 0 ? `chậm trả lãi ${fm(data.month_late)}` : '']
                     .filter(Boolean).join(', ')})` : '')
@@ -162,19 +163,19 @@ export function LoanScheduleScreen() {
               Lãi dự kiến tính trên dư nợ theo lịch (trả góp đều: lãi suất / 12; cách khác: số ngày thực tế / 365). Lãi trích cuối tháng (chứng từ LV ở Thực hiện cuối kỳ)
               tính trên dư nợ gốc thực tế từng ngày, cộng lãi quá hạn = gốc quá hạn từng ngày × (lãi suất quá hạn − lãi suất trong hạn) / 365, cộng lãi chậm trả
               trên tiền lãi = tiền lãi theo lịch đến hạn chưa trả từng ngày × lãi suất chậm trả (khai ở khế ước, tối đa 10%/năm) / 365; tiền lãi đã trả là các khoản
-              trả lãi ghi đúng khế ước (Nợ 335 / 635). Đã vay {fm(data.drawn)},
-              đã trả gốc {fm(data.repaid)}, lãi đã ghi chi phí {fmtMoney(data.interest_expense)} VND.{fx ? ' Khế ước ngoại tệ: số theo nguyên tệ; chênh lệch tỷ giá ghi ở bước Đánh giá tỷ giá cuối kỳ, đánh giá riêng từng khế ước (bút toán mang mã khế ước).' : ''}
+              {lend ? 'thu lãi ghi đúng khế ước (Có 1388 / 515)' : 'trả lãi ghi đúng khế ước (Nợ 335 / 635)'}. {lend ? 'Đã cho vay' : 'Đã vay'} {fm(data.drawn)},
+              {lend ? 'đã thu gốc' : 'đã trả gốc'} {fm(data.repaid)}, {lend ? 'lãi đã ghi doanh thu' : 'lãi đã ghi chi phí'} {fmtMoney(data.interest_expense)} VND.{fx ? ' Khế ước ngoại tệ: số theo nguyên tệ; chênh lệch tỷ giá ghi ở bước Đánh giá tỷ giá cuối kỳ, đánh giá riêng từng khế ước (bút toán mang mã khế ước).' : ''}
             </div>
           </>
         )}
       </div>
-      {repay && data && <RepayDialog data={data} onClose={() => setRepay(false)} onDone={() => { setRepay(false); load(); }} />}
+      {repay && data && <RepayDialog data={data} lend={lend} onClose={() => setRepay(false)} onDone={() => { setRepay(false); load(); }} />}
       {bank && data && <BankScheduleDialog loanId={data.loan.id} onClose={() => setBank(false)} onSaved={() => { setBank(false); load(); }} />}
     </div>
   );
 }
 
-function RepayDialog({ data, onClose, onDone }: { data: Data; onClose: () => void; onDone: () => void }) {
+function RepayDialog({ data, lend, onClose, onDone }: { data: Data; lend: boolean; onClose: () => void; onDone: () => void }) {
   const { cashOpts, bankOpts } = useCashOptions();
   const banks = useCatalog('bank-accounts');
   const cur = data.loan.currency;
@@ -216,24 +217,26 @@ function RepayDialog({ data, onClose, onDone }: { data: Data; onClose: () => voi
     }
   }
   return (
-    <Dialog title={`Trả nợ vay — khế ước ${data.loan.code}`} onClose={onClose} width={660}
+    <Dialog title={`${lend ? 'Thu nợ cho vay' : 'Trả nợ vay'} — khế ước ${data.loan.code}`} onClose={onClose} width={660}
       footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">Tổng {fm((principal ?? 0) + (interest ?? 0))}
-        {fx && rate ? ` ≈ ${fmtMoney(Math.round(((principal ?? 0) + (interest ?? 0)) * rate))} VND` : ''} · {isBank ? 'giấy báo nợ' : 'phiếu chi'} ghi sổ ngay</span>}
+        {fx && rate ? ` ≈ ${fmtMoney(Math.round(((principal ?? 0) + (interest ?? 0)) * rate))} VND` : ''} · {lend ? (isBank ? 'giấy báo có' : 'phiếu thu') : (isBank ? 'giấy báo nợ' : 'phiếu chi')} ghi sổ ngay</span>}
         <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={busy} onClick={go}>Lập và ghi sổ</button></>}>
       <div className="form-grid">
-        <label className="fld"><span>Trả gốc (Nợ {data.loan.account}){fx ? ` — ${cur}` : ''}</span><MoneyInput value={principal} decimals={dec} onChange={setPrincipal} /></label>
-        <label className="fld"><span>Trả lãi{fx ? ` — ${cur}` : ''}</span><MoneyInput value={interest} decimals={dec} onChange={setInterest} /></label>
-        <label className="fld"><span>Ngày trả</span><DateInput value={date} onChange={setDate} /></label>
+        <label className="fld"><span>{lend ? `Thu gốc (Có ${data.loan.account})` : `Trả gốc (Nợ ${data.loan.account})`}{fx ? ` — ${cur}` : ''}</span><MoneyInput value={principal} decimals={dec} onChange={setPrincipal} /></label>
+        <label className="fld"><span>{lend ? 'Thu lãi' : 'Trả lãi'}{fx ? ` — ${cur}` : ''}</span><MoneyInput value={interest} decimals={dec} onChange={setInterest} /></label>
+        <label className="fld"><span>{lend ? 'Ngày thu' : 'Ngày trả'}</span><DateInput value={date} onChange={setDate} /></label>
         <label className="fld"><span>TK tiền</span><Combo value={cash} options={cashChoices} showValue dropdownWidth={320} onChange={(v) => { setCash(v); setBankId(null); }} /></label>
         {isBank ? <label className="fld"><span>Tài khoản ngân hàng</span><Combo value={bankId ? String(bankId) : null} options={bankChoices(cash)} dropdownWidth={360} onChange={(v) => setBankId(v ? Number(v) : null)} /></label>
           : <span />}
         {fx ? <label className="fld" title="Tỷ giá của chứng từ trả nợ; trống = tỷ giá trong danh mục tại ngày trả"><span>Tỷ giá</span>
           <MoneyInput value={rate} decimals={2} onChange={setRate} /></label> : <span />}
-        <label className="fld span3"><span>Diễn giải</span><input className="inp" value={desc} placeholder={`Trả nợ vay khế ước ${data.loan.code}`} onChange={(e) => setDesc(e.target.value)} /></label>
+        <label className="fld span3"><span>Diễn giải</span><input className="inp" value={desc} placeholder={lend ? `Thu nợ khế ước cho vay ${data.loan.code}` : `Trả nợ vay khế ước ${data.loan.code}`} onChange={(e) => setDesc(e.target.value)} /></label>
       </div>
       <p className="muted small">
-        Dư nợ gốc {fm(data.outstanding)}. Lãi trả: {fm(fromAccrued)} trừ vào lãi đã trích (Nợ 335){(interest ?? 0) - fromAccrued > 0 ? `, ${fm((interest ?? 0) - fromAccrued)} ghi thẳng chi phí (Nợ 635)` : ''}.
-        Gợi ý lãi = lãi đã trích chưa trả + lãi tạm tính từ đầu tháng đến ngày đang xem chưa ghi chi phí (gồm lãi quá hạn, lãi chậm trả trên tiền lãi), không ít
+        {lend
+          ? <>Dư nợ gốc {fm(data.outstanding)}. Lãi thu: {fm(fromAccrued)} trừ vào lãi dự thu đã trích (Có 1388){(interest ?? 0) - fromAccrued > 0 ? `, ${fm((interest ?? 0) - fromAccrued)} ghi thẳng doanh thu tài chính (Có 515)` : ''}.</>
+          : <>Dư nợ gốc {fm(data.outstanding)}. Lãi trả: {fm(fromAccrued)} trừ vào lãi đã trích (Nợ 335){(interest ?? 0) - fromAccrued > 0 ? `, ${fm((interest ?? 0) - fromAccrued)} ghi thẳng chi phí (Nợ 635)` : ''}.</>}
+        Gợi ý lãi = lãi đã trích chưa {lend ? 'thu' : 'trả'} + lãi tạm tính từ đầu tháng đến ngày đang xem chưa ghi {lend ? 'doanh thu' : 'chi phí'} (gồm lãi quá hạn, lãi chậm trả trên tiền lãi), không ít
         hơn tiền lãi theo lịch đã đến hạn chưa trả — sửa theo giấy báo của ngân hàng.
         {fx ? ' Khế ước ngoại tệ: chứng từ lập bằng ' + cur + ', chênh lệch tỷ giá ghi ở bước Đánh giá tỷ giá cuối kỳ.' : ''}
       </p>

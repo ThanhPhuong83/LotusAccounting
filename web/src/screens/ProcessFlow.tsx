@@ -43,8 +43,8 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Đối chiếu, kiểm kê', hint: 'Sao kê ngân hàng, kiểm kê quỹ, tỷ giá xuất quỹ ngoại tệ', nodes: ['cash/bank-reconcile', 'cash/cash-count', 'cash/bank-confirm', 'cash/fx-out-rate'] },
       { title: 'Sổ, số dư', nodes: ['cash/cash-book', 'cash/bank-book', 'cash/balances', 'cash/daily-balances', 'cash/forecast'] },
     ],
-    reports: ['cash/journal-receipts', 'cash/journal-payments', 'cash/account-daily', 'cash/loans', 'cash/loan-schedule'],
-    catalogs: ['cash/bank-accounts', 'cash/currencies', 'cash/loan-contracts', 'cash/recurring'],
+    reports: ['cash/journal-receipts', 'cash/journal-payments', 'cash/account-daily', 'cash/loans', 'cash/loan-schedule', 'cash/lendings', 'cash/lending-schedule'],
+    catalogs: ['cash/bank-accounts', 'cash/currencies', 'cash/loan-contracts', 'cash/lending-contracts', 'cash/recurring'],
   },
   ar: {
     intro: 'Hoá đơn bán ghi nhận công nợ; thu tiền đối trừ theo hoá đơn; theo dõi hạn mức, tuổi nợ, nhắc nợ; cuối kỳ đối chiếu và trích lập dự phòng.',

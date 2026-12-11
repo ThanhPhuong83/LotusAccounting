@@ -88,8 +88,8 @@ public static class GeneralExtraEndpoints
             };
             await using var conn = await db.OpenAsync();
             var loanOpen = by == "loan" ? """
-                union all select id::text, -opening_balance, 0, 0 from loan_contracts where company_id = @companyId and account like @prefix
-                union all select null, coalesce(sum(opening_balance), 0), 0, 0 from loan_contracts where company_id = @companyId and account like @prefix
+                union all select id::text, case when direction = 'lend' then opening_balance else -opening_balance end, 0, 0 from loan_contracts where company_id = @companyId and account like @prefix
+                union all select null, coalesce(sum(case when direction = 'lend' then -opening_balance else opening_balance end), 0), 0, 0 from loan_contracts where company_id = @companyId and account like @prefix
                 """ : "";
             var sums = (await conn.QueryAsync<SumRow>($"""
                 with x as (

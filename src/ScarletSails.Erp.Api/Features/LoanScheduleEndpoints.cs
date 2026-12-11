@@ -23,9 +23,16 @@ public static class LoanScheduleEndpoints
     /// <param name="Decimals">Số lẻ của loại tiền khế ước.</param>
     internal sealed record Loan(int Id, string Code, string? ContractNo, string? LenderName, string Account, string Currency, decimal Amount, decimal InterestRate,
         DateTime? StartDate, DateTime? EndDate, decimal OpeningBalance, string RepaymentMethod, int? TermMonths, int? PaymentDay, bool AccrueInterest, DateTime CompanyStart,
-        decimal? OverdueRate, int Decimals, decimal? LateRate)
+        decimal? OverdueRate, int Decimals, decimal? LateRate, string Direction = "borrow")
     {
         public bool Foreign => Currency != "VND";
+        /// <summary>Khế ước cho vay (121): gốc 128x / 228x dư Nợ, lãi 515, lãi dự thu 1388 — các truy vấn đổi tài khoản và dấu.</summary>
+        public bool Lend => Direction == "lend";
+        /// <summary>Mẫu TK gốc, TK lãi (635 / 515), TK lãi đã trích / dự thu (335 / 1388); dấu: 1 = vay (Có tăng nợ), −1 = cho vay (Nợ tăng).</summary>
+        public string PAcc => Lend ? (Account.StartsWith("228") ? "228%" : "128%") : "341%";
+        public string IAcc => Lend ? "515%" : "635%";
+        public string AAcc => Lend ? "1388%" : "335%";
+        public int S => Lend ? -1 : 1;
         /// <summary>Gốc đã trả trước ngày bắt đầu dùng phần mềm (số vay − dư nợ đầu kỳ) khi khế ước vay trước ngày đó.</summary>
         public decimal RepaidBefore => StartDate is DateTime s && s < CompanyStart ? Math.Max(0, Amount - OpeningBalance) : 0;
     }
@@ -39,7 +46,8 @@ public static class LoanScheduleEndpoints
                    l.amount as "Amount", l.interest_rate as "InterestRate", l.start_date::timestamp as "StartDate", l.end_date::timestamp as "EndDate",
                    l.opening_balance as "OpeningBalance", l.repayment_method as "RepaymentMethod", l.term_months as "TermMonths", l.payment_day as "PaymentDay",
                    l.accrue_interest as "AccrueInterest", c.start_date::timestamp as "CompanyStart", l.overdue_rate as "OverdueRate",
-                   coalesce((select cu.decimals::int from currencies cu where cu.code = l.currency), 0) as "Decimals", l.late_interest_rate as "LateRate"
+                   coalesce((select cu.decimals::int from currencies cu where cu.code = l.currency), 0) as "Decimals", l.late_interest_rate as "LateRate",
+                   l.direction as "Direction"
             from loan_contracts l join companies c on c.id = l.company_id left join partners p on p.id = l.lender_id
             where l.company_id = @companyId and l.id = @id
             """, new { companyId, id }, tx) ?? throw new ErpException("Không tìm thấy khế ước vay.", 404);
@@ -48,12 +56,14 @@ public static class LoanScheduleEndpoints
     {
         // Khế ước ngoại tệ: cột nguyên tệ của các dòng cùng loại tiền (dòng VND thuần như đánh giá tỷ giá không đổi dư nợ nguyên tệ).
         var p = await conn.QuerySingleAsync<(decimal Drawn, decimal Repaid, decimal Expense, decimal Accrued)>("""
-            select coalesce(sum(case when @fx then credit_fc else credit end) filter (where account like '341%' and (not @fx or trim(currency) = @cur)), 0),
-                   coalesce(sum(case when @fx then debit_fc else debit end) filter (where account like '341%' and (not @fx or trim(currency) = @cur)), 0),
-                   coalesce(sum(debit - credit) filter (where account like '635%' and voucher_type <> 'TG'), 0),
-                   coalesce(sum(case when @fx then credit_fc - debit_fc else credit - debit end) filter (where account like '335%' and (not @fx or trim(currency) = @cur)), 0)
+            select coalesce(sum(case when @fx then (case when @s = 1 then credit_fc else debit_fc end) else (case when @s = 1 then credit else debit end) end)
+                       filter (where account like @p and (not @fx or trim(currency) = @cur)), 0),
+                   coalesce(sum(case when @fx then (case when @s = 1 then debit_fc else credit_fc end) else (case when @s = 1 then debit else credit end) end)
+                       filter (where account like @p and (not @fx or trim(currency) = @cur)), 0),
+                   coalesce(sum((debit - credit) * @s) filter (where account like @i and voucher_type <> 'TG'), 0),
+                   coalesce(sum(case when @fx then credit_fc - debit_fc else credit - debit end * @s) filter (where account like @a and (not @fx or trim(currency) = @cur)), 0)
             from ledger_entries where company_id = @companyId and loan_id = @id and posting_date <= @asOf::date
-            """, new { companyId, id = l.Id, asOf = asOf.Date, fx = l.Foreign, cur = l.Currency }, tx);
+            """, new { companyId, id = l.Id, asOf = asOf.Date, fx = l.Foreign, cur = l.Currency, p = l.PAcc, i = l.IAcc, a = l.AAcc, s = l.S }, tx);
         return new Position(l.OpeningBalance + p.Drawn - p.Repaid, p.Drawn, p.Repaid, p.Expense, p.Accrued);
     }
 
@@ -61,21 +71,21 @@ public static class LoanScheduleEndpoints
     internal static async Task<List<(DateTime Date, decimal Change)>> ChangesAsync(System.Data.IDbConnection conn, int companyId, Loan l, DateTime upTo,
         System.Data.IDbTransaction? tx = null)
         => (await conn.QueryAsync<(DateTime Date, decimal Change)>("""
-            select posting_date::timestamp, sum(case when @fx then credit_fc - debit_fc else credit - debit end) from ledger_entries
-            where company_id = @companyId and loan_id = @id and account like '341%' and posting_date <= @upTo::date and (not @fx or trim(currency) = @cur)
-            group by 1 having sum(case when @fx then credit_fc - debit_fc else credit - debit end) <> 0 order by 1
-            """, new { companyId, id = l.Id, upTo = upTo.Date, fx = l.Foreign, cur = l.Currency }, tx)).ToList();
+            select posting_date::timestamp, sum(case when @fx then credit_fc - debit_fc else credit - debit end * @s) from ledger_entries
+            where company_id = @companyId and loan_id = @id and account like @p and posting_date <= @upTo::date and (not @fx or trim(currency) = @cur)
+            group by 1 having sum(case when @fx then credit_fc - debit_fc else credit - debit end * @s) <> 0 order by 1
+            """, new { companyId, id = l.Id, upTo = upTo.Date, fx = l.Foreign, cur = l.Currency, p = l.PAcc, s = l.S }, tx)).ToList();
 
     /// <summary>Tiền lãi đã trả theo ngày (loại tiền khế ước): Nợ 335 / 635 của khế ước, TK đối ứng khác 335 / 635, bỏ đánh giá tỷ giá.</summary>
     internal static async Task<List<(DateTime Date, decimal Amount)>> InterestPaidAsync(System.Data.IDbConnection conn, int companyId, Loan l, DateTime upTo,
         System.Data.IDbTransaction? tx = null)
         => (await conn.QueryAsync<(DateTime Date, decimal Amount)>("""
-            select posting_date::timestamp, sum(case when @fx then debit_fc - credit_fc else debit - credit end) from ledger_entries
-            where company_id = @companyId and loan_id = @id and (account like '335%' or account like '635%')
-              and coalesce(contra_account, '') not like '335%' and coalesce(contra_account, '') not like '635%' and voucher_type <> 'TG'
+            select posting_date::timestamp, sum(case when @fx then debit_fc - credit_fc else debit - credit end * @s) from ledger_entries
+            where company_id = @companyId and loan_id = @id and (account like @a or account like @i)
+              and coalesce(contra_account, '') not like @a and coalesce(contra_account, '') not like @i and voucher_type <> 'TG'
               and posting_date <= @upTo::date and (not @fx or trim(currency) = @cur)
-            group by 1 having sum(case when @fx then debit_fc - credit_fc else debit - credit end) <> 0 order by 1
-            """, new { companyId, id = l.Id, upTo = upTo.Date, fx = l.Foreign, cur = l.Currency }, tx)).ToList();
+            group by 1 having sum(case when @fx then debit_fc - credit_fc else debit - credit end * @s) <> 0 order by 1
+            """, new { companyId, id = l.Id, upTo = upTo.Date, fx = l.Foreign, cur = l.Currency, a = l.AAcc, i = l.IAcc, s = l.S }, tx)).ToList();
 
     /// <param name="Penalty">Lãi quá hạn (phần chênh lãi suất trên gốc quá hạn).</param>
     /// <param name="Late">Lãi chậm trả trên tiền lãi đến hạn chưa trả.</param>
@@ -142,7 +152,7 @@ public static class LoanScheduleEndpoints
     {
         var list = new List<LoanDue>();
         var ids = await conn.QueryAsync<int>(
-            "select id from loan_contracts where company_id = @companyId and is_active order by code", new { companyId });
+            "select id from loan_contracts where company_id = @companyId and is_active and direction = 'borrow' order by code", new { companyId });   // cho vay: khoản thu, chưa đưa vào dự báo
         foreach (var id in ids)
         {
             var l = await LoadAsync(conn, companyId, id);
@@ -244,10 +254,10 @@ public static class LoanScheduleEndpoints
             var mi = await InterestAsync(conn, companyId, l, from, date);
             // Lãi của tháng đã ghi chi phí 635 (trích lãi LV đã chạy / trả lãi thẳng vào chi phí) — không gợi ý trả trùng.
             var monthBooked = await conn.ExecuteScalarAsync<decimal>("""
-                select coalesce(sum(case when @fx then debit_fc - credit_fc else debit - credit end), 0) from ledger_entries
-                where company_id = @companyId and loan_id = @id and account like '635%' and voucher_type <> 'TG'
+                select coalesce(sum(case when @fx then debit_fc - credit_fc else debit - credit end * @s), 0) from ledger_entries
+                where company_id = @companyId and loan_id = @id and account like @i and voucher_type <> 'TG'
                   and posting_date between @from::date and @date::date and (not @fx or trim(currency) = @cur)
-                """, new { companyId, id = l.Id, from, date, fx = l.Foreign, cur = l.Currency });
+                """, new { companyId, id = l.Id, from, date, fx = l.Foreign, cur = l.Currency, i = l.IAcc, s = l.S });
             var overdueFn = LoanRules.OverdueFunc(plan, l.EndDate, l.OpeningBalance, l.RepaidBefore, changes);
             var since = LoanRules.OverdueSince(overdueFn, l.CompanyStart, date);
             var rate = await RateAsync(conn, l, date);
@@ -324,6 +334,36 @@ public static class LoanScheduleEndpoints
             return Results.Ok(new { rows = rows.Count, repayment_method = method });
         }).RequirePerm(Perm.CatEdit);
 
+        // Tổng hợp tình hình khế ước cho vay (121): theo loại tiền khế ước — dư nợ gốc đầu kỳ, cho vay thêm, thu hồi gốc, dư nợ cuối kỳ, gốc quá hạn theo lịch,
+        // lãi ghi nhận 515 trong kỳ (VND), lãi đã thu trong kỳ, lãi dự thu còn phải thu (1388) cuối kỳ, đáo hạn.
+        api.MapGroup("/reports").RequireAuthorization().CompanyScope().MapGet("/lendings", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
+        {
+            if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var ids = await conn.QueryAsync<int>("select id from loan_contracts where company_id = @companyId and direction = 'lend' order by code", new { companyId });
+            var rows = new List<object>();
+            foreach (var id in ids)
+            {
+                var l = await LoadAsync(conn, companyId, id);
+                var open = await PositionAsync(conn, companyId, l, from.Date.AddDays(-1));
+                var close = await PositionAsync(conn, companyId, l, to.Date);
+                var plan = await PlanAsync(conn, l);
+                var received = (await InterestPaidAsync(conn, companyId, l, to.Date)).Where(x => x.Date >= from.Date).Sum(x => x.Amount);
+                var overdue = plan.Count > 0 ? LoanRules.OverduePrincipal(plan, l.RepaidBefore + close.Repaid, to.Date.AddDays(1))
+                    : l.EndDate is DateTime e && e < to.Date ? Math.Max(0, close.Outstanding) : 0;
+                rows.Add(new
+                {
+                    id = l.Id, code = l.Code, contract_no = l.ContractNo, borrower = l.LenderName, account = l.Account, currency = l.Currency, amount = l.Amount,
+                    interest_rate = l.InterestRate, start_date = l.StartDate, end_date = l.EndDate,
+                    opening = open.Outstanding, disbursed = close.Drawn - open.Drawn, collected = close.Repaid - open.Repaid, closing = close.Outstanding,
+                    overdue_principal = overdue, interest_income = close.InterestExpense - open.InterestExpense, interest_received = received,
+                    interest_receivable = close.Accrued, days_to_maturity = l.EndDate is DateTime ed ? (ed.Date - to.Date).Days : (int?)null,
+                });
+            }
+            return Results.Ok(rows);
+        }).RequirePerm(Perm.ReportView);
+
         g.MapPost("/{id:int}/repay", async (HttpContext ctx, Db db, VoucherService vouchers, int id, LoanRepayInput i) =>
         {
             var principal = i.Principal ?? 0;
@@ -356,12 +396,25 @@ public static class LoanScheduleEndpoints
             if (principal > pos.Outstanding)
                 throw new ErpException($"Dư nợ gốc khế ước {l.Code} đến ngày {i.Date:dd'/'MM'/'yyyy} chỉ còn {Money(pos.Outstanding)}.");
             var lines = new List<VoucherLineInput>();
-            if (principal > 0) lines.Add(new VoucherLineInput(l.Account, cash, principal, $"Trả nợ gốc khế ước {l.Code}", null, null, LoanId: l.Id));
             var fromAccrued = Math.Min(interest, Math.Max(0, pos.Accrued));
-            if (fromAccrued > 0) lines.Add(new VoucherLineInput("335", cash, fromAccrued, $"Trả lãi vay đã trích khế ước {l.Code}", null, null, LoanId: l.Id));
-            if (interest - fromAccrued > 0) lines.Add(new VoucherLineInput("635", cash, interest - fromAccrued, $"Trả lãi vay khế ước {l.Code}", null, null, LoanId: l.Id));
-            var desc = string.IsNullOrWhiteSpace(i.Description) ? $"Trả nợ vay khế ước {l.Code}" : i.Description.Trim();
-            var type = bank ? "BN" : "PC";
+            string type;
+            if (l.Lend)
+            {
+                // Thu nợ cho vay (121): Nợ tiền / Có gốc 128x, Có 1388 phần lãi đã trích dự thu, Có 515 phần còn lại.
+                var borrower = await conn.ExecuteScalarAsync<int?>("select lender_id from loan_contracts where id = @id", new { id }, tx);
+                if (principal > 0) lines.Add(new VoucherLineInput(cash, l.Account, principal, $"Thu nợ gốc khế ước cho vay {l.Code}", borrower, null, LoanId: l.Id));
+                if (fromAccrued > 0) lines.Add(new VoucherLineInput(cash, "1388", fromAccrued, $"Thu lãi cho vay đã trích khế ước {l.Code}", borrower, null, LoanId: l.Id));
+                if (interest - fromAccrued > 0) lines.Add(new VoucherLineInput(cash, "515", interest - fromAccrued, $"Thu lãi cho vay khế ước {l.Code}", null, null, LoanId: l.Id));
+                type = bank ? "BC" : "PT";
+            }
+            else
+            {
+                if (principal > 0) lines.Add(new VoucherLineInput(l.Account, cash, principal, $"Trả nợ gốc khế ước {l.Code}", null, null, LoanId: l.Id));
+                if (fromAccrued > 0) lines.Add(new VoucherLineInput("335", cash, fromAccrued, $"Trả lãi vay đã trích khế ước {l.Code}", null, null, LoanId: l.Id));
+                if (interest - fromAccrued > 0) lines.Add(new VoucherLineInput("635", cash, interest - fromAccrued, $"Trả lãi vay khế ước {l.Code}", null, null, LoanId: l.Id));
+                type = bank ? "BN" : "PC";
+            }
+            var desc = string.IsNullOrWhiteSpace(i.Description) ? (l.Lend ? $"Thu nợ khế ước cho vay {l.Code}" : $"Trả nợ vay khế ước {l.Code}") : i.Description.Trim();
             var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput(type, null, i.Date.Date, null, null, null, null, null,
                 desc, l.Currency, rate, bank ? i.BankAccountId : null, cash, 0, true, lines));
             var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);

@@ -11,7 +11,7 @@ import { can } from '../lib/session';
 import { amountInWords } from '../lib/amountInWords';
 import { printVoucher } from './printVoucher';
 import { openFxBookRecalc, recalcFrom } from './system/FxBookRecalcDialog';
-import { VOUCHER_TYPES, isLoanLine, isVatLine, type VoucherDetail, type VoucherLine, type VoucherType } from './voucherTypes';
+import { VOUCHER_TYPES, isLendLine, isLoanLine, isVatLine, type VoucherDetail, type VoucherLine, type VoucherType } from './voucherTypes';
 import { LineInvoiceInputs, clearInvoice, invoicePayload } from './LineInvoiceInputs';
 import { ContractCombo } from './trade/ContractScreen';
 
@@ -132,8 +132,10 @@ export function VoucherEditor(props: {
   );
   const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
   const [loans, setLoans] = useState<{ id: number; code: string; contract_no: string | null; lender_name: string | null; is_active: boolean }[]>([]);
+  const [lendings, setLendings] = useState<typeof loans>([]);
   useEffect(() => {
     get<typeof loans>('/loans').then(setLoans, () => setLoans([]));
+    get<typeof loans>('/lendings').then(setLendings, () => setLendings([]));
   }, []);
   // Khoản mục phí (quản trị phí): hiện ô chọn ở dòng có TK chi phí (6xx, 8xx) hoặc dòng đã có khoản mục.
   const [expenseItems, setExpenseItems] = useState<{ id: number; code: string; name: string; is_active: boolean }[]>([]);
@@ -151,8 +153,11 @@ export function VoucherEditor(props: {
   }, []);
   const statOpts = useMemo<ComboOption[]>(() => statCodes.filter((e) => e.is_active).map((e) => ({ value: String(e.id), code: e.code, label: e.name })), [statCodes]);
   const loanOpts = useMemo<ComboOption[]>(() => loans.filter((l) => l.is_active).map((l) => ({ value: String(l.id), code: l.code, label: [l.code, l.contract_no, l.lender_name].filter(Boolean).join(' · ') })), [loans]);
-  const loanOf = (l: VoucherLine) =>
-    isLoanLine(def.side === 'debit' ? head.header_account || def.defaultAccount : l.debit_account, def.side === 'credit' ? head.header_account || def.defaultAccount : l.credit_account);
+  const lendOpts = useMemo<ComboOption[]>(() => lendings.filter((l) => l.is_active).map((l) => ({ value: String(l.id), code: l.code, label: [l.code, l.contract_no, l.lender_name].filter(Boolean).join(' · ') })), [lendings]);
+  const sides = (l: VoucherLine) => [def.side === 'debit' ? head.header_account || def.defaultAccount : l.debit_account, def.side === 'credit' ? head.header_account || def.defaultAccount : l.credit_account] as const;
+  // Khế ước vay (341 / 635 / 335) hoặc khế ước cho vay (128x / 228x / 515 / 1388 — chỉ khi đơn vị có khế ước cho vay).
+  const lendOf = (l: VoucherLine) => !isLoanLine(...sides(l)) && lendOpts.length > 0 && isLendLine(...sides(l));
+  const loanOf = (l: VoucherLine) => isLoanLine(...sides(l)) || lendOf(l);
   const bankOpts = useMemo<ComboOption[]>(
     () => banks.filter((b) => b.is_active).map((b) => ({ value: String(b.id), code: b.code, label: `${b.bank_name} — ${b.account_no}`, sub: `TK ${b.gl_account} · ${b.currency}` })),
     [banks],
@@ -446,7 +451,7 @@ export function VoucherEditor(props: {
                   )}
                   {loanOf(l) && (
                     <div className="loan-inline">
-                      <Combo value={l.loan_id ? String(l.loan_id) : null} options={loanOpts} placeholder="Khế ước vay" onChange={(v) => setLine(i, { loan_id: v ? Number(v) : null })} allowClear dropdownWidth={360} />
+                      <Combo value={l.loan_id ? String(l.loan_id) : null} options={lendOf(l) ? lendOpts : loanOpts} placeholder={lendOf(l) ? 'Khế ước cho vay' : 'Khế ước vay'} onChange={(v) => setLine(i, { loan_id: v ? Number(v) : null })} allowClear dropdownWidth={360} />
                     </div>
                   )}
                 </td>

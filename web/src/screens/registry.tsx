@@ -8,7 +8,7 @@ import { TodoScreen } from './TodoPanel';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog } from './catalogs';
+import { partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog } from './catalogs';
 import { ExpenseItemReportScreen } from './reports/ExpenseItemReportScreen';
 import { PromotionSalesScreen } from './trade/PromotionSalesScreen';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
@@ -76,7 +76,7 @@ import { CashForecastScreen } from './reports/CashForecastScreen';
 import { ConfirmationScreen, OffsetScreen, ProvisionScreen, ReminderLogScreen } from './ar/ReceivableScreens';
 import { PaymentProposalScreen } from './ap/PayableScreens';
 import { AccountSummaryScreen, ContraSummaryScreen, CtgsScreen, PlByJobScreen, PostBatchScreen, RatioScreen, RenumberScreen, ReversalScreen } from './gl/GeneralScreens';
-import { AccountDailyScreen, CashBalanceScreen, CashDailyScreen, CashFromInvoicesScreen, CashJournalScreen, CashPrintBatchScreen, CashRequestScreen, LoanReportScreen } from './cash/CashScreens';
+import { AccountDailyScreen, CashBalanceScreen, CashDailyScreen, LendingReportScreen, CashFromInvoicesScreen, CashJournalScreen, CashPrintBatchScreen, CashRequestScreen, LoanReportScreen } from './cash/CashScreens';
 import { FxOutRateScreen } from './cash/FxOutRateScreen';
 import { AdvanceScreen } from './cash/AdvanceScreen';
 import { FLOWS, ProcessFlowScreen } from './ProcessFlow';
@@ -198,10 +198,13 @@ export const SCREENS: ScreenDef[] = [
   { key: 'cash/balances', title: 'Số dư tại quỹ và ngân hàng', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: 'so du tien mat ngan hang ton quy', render: () => <CashBalanceScreen /> },
   { key: 'cash/daily-balances', title: 'Bảng kê số dư tiền theo ngày', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: 'so du tien hang ngay quy ngan hang theo ngay', render: () => <CashDailyScreen /> },
   { key: 'cash/loans', title: 'Báo cáo tiền vay', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: '341 vay no khe uoc lai vay dao han', render: () => <LoanReportScreen /> },
+  { key: 'cash/lendings', title: 'Tổng hợp tình hình khế ước cho vay', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: 'cho vay 1283 khe uoc lai cho vay 515 1388 du thu', render: () => <LendingReportScreen /> },
   { key: 'cash/forecast', title: 'Dự báo dòng tiền', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: 'dong tien thieu tien thu chi du kien cash flow', render: () => <CashForecastScreen /> },
   { key: 'cash/loan-schedule', title: 'Lịch trả nợ vay', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: '341 khe uoc lich tra no goc lai vay 335 635', render: () => <LoanScheduleScreen /> },
+  { key: 'cash/lending-schedule', title: 'Lịch thu nợ cho vay', module: 'cash', group: 'Báo cáo', perm: 'report.view', keywords: '1283 khe uoc cho vay lich thu no goc lai', render: () => <LoanScheduleScreen lend /> },
   { key: 'cash/recurring', title: 'Khoản thu, chi định kỳ', module: 'cash', group: 'Danh mục', perm: 'cat.view', keywords: 'du bao dong tien luong thue nha dien nuoc dinh ky', render: () => <CatalogScreen spec={cashRecurringCatalog} /> },
   { key: 'cash/loan-contracts', title: 'Khế ước vay', module: 'cash', group: 'Danh mục', perm: 'cat.view', keywords: '341 hop dong vay ngan hang', render: () => <CatalogScreen spec={loanCatalog} /> },
+  { key: 'cash/lending-contracts', title: 'Khế ước cho vay', module: 'cash', group: 'Danh mục', perm: 'cat.view', keywords: '1283 2288 hop dong cho vay ben vay lai 515', render: () => <CatalogScreen spec={lendingCatalog} /> },
   { key: 'cash/bank-accounts', title: 'Tài khoản ngân hàng', module: 'cash', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={bankCatalog} /> },
   { key: 'cash/currencies', title: 'Tiền tệ và tỷ giá', module: 'cash', group: 'Danh mục', perm: 'cat.view', keywords: 'ty gia ngoai te vang tien te gia vang xau loai tien', render: () => <CurrencyScreen /> },
 

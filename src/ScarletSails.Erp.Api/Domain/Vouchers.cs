@@ -130,13 +130,15 @@ public static class VoucherRules
     }
 
     /// <summary>Khế ước vay chỉ ghi ở dòng có TK vay (341), chi phí lãi vay (635) hoặc lãi vay phải trả (335).</summary>
-    public static bool IsLoanAccount(string account) => account.StartsWith("341") || account.StartsWith("635") || account.StartsWith("335");
+    /// <summary>TK ghi được khế ước: vay (341, lãi 635, lãi phải trả 335); cho vay (121): gốc 128x / 228x, lãi 515, lãi dự thu 1388.</summary>
+    public static bool IsLoanAccount(string account) => account.StartsWith("341") || account.StartsWith("635") || account.StartsWith("335")
+        || account.StartsWith("128") || account.StartsWith("228") || account.StartsWith("515") || account.StartsWith("1388");
 
     private static int? LoanOf(int row, string debit, string credit, int? loanId)
     {
         if (loanId is null) return null;
         if (!IsLoanAccount(debit) && !IsLoanAccount(credit))
-            throw new ErpException($"Dòng {row}: khế ước vay chỉ ghi ở dòng có TK 341 (vay), 635 (lãi vay) hoặc 335 (lãi phải trả).");
+            throw new ErpException($"Dòng {row}: khế ước chỉ ghi ở dòng có TK 341 / 635 / 335 (khế ước vay) hoặc 128x / 228x / 515 / 1388 (khế ước cho vay).");
         return loanId;
     }
 

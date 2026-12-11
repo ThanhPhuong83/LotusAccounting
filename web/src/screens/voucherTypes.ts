@@ -116,6 +116,8 @@ export type VoucherLine = {
 
 /** Dòng có TK vay / lãi vay — ghi được khế ước (khớp VoucherRules.IsLoanAccount). */
 export const isLoanLine = (debit: string | null, credit: string | null) => [debit, credit].some((a) => !!a && /^(341|635|335)/.test(a));
+/** Dòng của khế ước cho vay (121): gốc 128x / 228x, lãi 515, lãi dự thu 1388. */
+export const isLendLine = (debit: string | null, credit: string | null) => [debit, credit].some((a) => !!a && /^(128|228|515|1388)/.test(a));
 
 /** Dòng hạch toán thuế GTGT ghi tay — khớp VoucherRules.IsVatLine phía máy chủ (gồm điều chỉnh giảm: Có 133 / Nợ 33311; trừ bút toán khấu trừ). */
 export const isVatLine = (debit: string | null, credit: string | null) => {

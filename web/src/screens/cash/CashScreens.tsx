@@ -611,3 +611,51 @@ export function CashDailyScreen() {
     </ReportFrame>
   );
 }
+
+
+// ================================================================ Tổng hợp tình hình khế ước cho vay
+
+type LendRow = {
+  id: number; code: string; contract_no: string | null; borrower: string | null; account: string; currency: string; amount: number; interest_rate: number;
+  start_date: string | null; end_date: string | null; opening: number; disbursed: number; collected: number; closing: number; overdue_principal: number;
+  interest_income: number; interest_received: number; interest_receivable: number; days_to_maturity: number | null;
+};
+
+/** Từng khế ước cho vay: dư nợ gốc đầu / cuối kỳ, cho vay thêm, thu hồi gốc, gốc quá hạn, lãi ghi nhận / đã thu / còn phải thu, đáo hạn. Bấm đúp: lịch thu nợ. */
+export function LendingReportScreen() {
+  const [params, setParams] = useState<Range>(presetRange('year'));
+  const { data, loading, ranAt, run } = useReport(() => get<LendRow[]>('/reports/lendings', params));
+  useEffect(() => {
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const columns = useMemo<Column<LendRow>[]>(() => [
+    { key: 'code', title: 'Khế ước', width: 100, render: (r) => <span className="link">{r.code}</span> },
+    { key: 'borrower', title: 'Bên vay', width: 200 },
+    { key: 'account', title: 'TK', width: 60, align: 'center' },
+    { key: 'currency', title: 'Tiền', width: 56, align: 'center' },
+    { key: 'interest_rate', title: 'Lãi %/năm', type: 'number', decimals: 2, width: 80 },
+    { key: 'opening', title: 'Dư nợ đầu kỳ', type: 'money', decimals: 2, width: 130, total: true },
+    { key: 'disbursed', title: 'Cho vay thêm', type: 'money', decimals: 2, width: 125, total: true },
+    { key: 'collected', title: 'Thu hồi gốc', type: 'money', decimals: 2, width: 125, total: true },
+    { key: 'closing', title: 'Dư nợ cuối kỳ', type: 'money', decimals: 2, width: 130, total: true },
+    { key: 'overdue_principal', title: 'Gốc quá hạn', type: 'money', decimals: 2, width: 120, total: true },
+    { key: 'interest_income', title: 'Lãi ghi nhận (515)', type: 'money', width: 130, total: true },
+    { key: 'interest_received', title: 'Lãi đã thu', type: 'money', decimals: 2, width: 120, total: true },
+    { key: 'interest_receivable', title: 'Lãi dự thu còn phải thu', type: 'money', decimals: 2, width: 140, total: true },
+    { key: 'end_date', title: 'Đáo hạn', type: 'date', width: 92 },
+    { key: 'days_to_maturity', title: 'Còn (ngày)', type: 'number', width: 84 },
+  ], []);
+  return (
+    <ReportFrame screenKey="cash/lendings" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}>
+      <div className="report-head">
+        <h2>TỔNG HỢP TÌNH HÌNH KHẾ ƯỚC CHO VAY</h2>
+        <div className="muted">Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · số theo loại tiền của khế ước (lãi ghi nhận theo VNĐ) · gốc quá hạn theo lịch thu nợ · bấm đúp xem lịch thu nợ</div>
+      </div>
+      <DataGrid rows={data ?? []} columns={columns} rowKey={(r) => r.id} totalsOnTop loading={loading}
+        onOpen={(r) => drillTo('cash/lending-schedule', { loan_id: r.id })}
+        rowClass={(r) => (Number(r.overdue_principal) > 0 ? 'row-overdue' : undefined)}
+        storageKey="cash-lendings" exportName={`Khe uoc cho vay ${params.from}_${params.to}`} emptyText="Chưa có khế ước cho vay — khai ở Tiền › Danh mục › Khế ước cho vay" />
+    </ReportFrame>
+  );
+}
