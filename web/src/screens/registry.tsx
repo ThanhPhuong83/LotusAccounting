@@ -65,7 +65,7 @@ import { CreditScreen } from './reports/CreditScreen';
 import { CashForecastScreen } from './reports/CashForecastScreen';
 import { ConfirmationScreen, OffsetScreen, ProvisionScreen, ReminderLogScreen } from './ar/ReceivableScreens';
 import { PaymentProposalScreen } from './ap/PayableScreens';
-import { AccountSummaryScreen, ContraSummaryScreen, CtgsScreen, PlByJobScreen, PostBatchScreen, RatioScreen, ReversalScreen } from './gl/GeneralScreens';
+import { AccountSummaryScreen, ContraSummaryScreen, CtgsScreen, PlByJobScreen, PostBatchScreen, RatioScreen, RenumberScreen, ReversalScreen } from './gl/GeneralScreens';
 import { AccountDailyScreen, CashBalanceScreen, CashFromInvoicesScreen, CashJournalScreen, CashPrintBatchScreen, CashRequestScreen, LoanReportScreen } from './cash/CashScreens';
 import { AdvanceScreen } from './cash/AdvanceScreen';
 import { FLOWS, ProcessFlowScreen } from './ProcessFlow';
@@ -122,6 +122,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'gl/recurring-vouchers', title: 'Chứng từ định kỳ', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'but toan dinh ky lap lai hang thang thue nha phan bo mau chung tu lap tu dong', render: () => <RecurringVoucherScreen /> },
   { key: 'gl/post-batch', title: 'Chuyển các giao dịch vào sổ cái', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'ghi so hang loat chung tu nhap', render: () => <PostBatchScreen /> },
   { key: 'gl/reversals', title: 'Bút toán huỷ', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'dao but toan huy chung tu', render: () => <ReversalScreen /> },
+  { key: 'gl/renumber', title: 'Đánh lại số chứng từ', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'danh lai so chung tu sap xep so thu tu lien mach theo ngay', render: () => <RenumberScreen /> },
   { key: 'gl/print-batch', title: 'In phiếu kế toán tổng hợp', module: 'gl', group: 'Chứng từ', perm: 'voucher.view', keywords: 'in hang loat phieu ke toan pdf', render: () => <CashPrintBatchScreen defaultType="PK" /> },
   { key: 'gl/ctgs', title: 'Chứng từ ghi sổ, sổ đăng ký CTGS', module: 'gl', group: 'Sổ sách', perm: 'report.view', keywords: 's02a s02b chung tu ghi so', render: () => <CtgsScreen /> },
   { key: 'gl/summary-partner', title: 'Tổng hợp phát sinh theo đối tượng', module: 'gl', group: 'Lọc tìm số liệu', perm: 'report.view', keywords: 'khach hang nha cung cap cong no', render: () => <AccountSummaryScreen screenKey="gl/summary-partner" title="Tổng hợp phát sinh theo đối tượng" groupBy="partner" defaultAccount="131" requireAccount /> },

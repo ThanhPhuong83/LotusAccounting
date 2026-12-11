@@ -155,6 +155,7 @@ PromotionEndpoints.Map(api);
 ExpenseItemEndpoints.Map(api);
 ApprovalEndpoints.Map(api);
 StatCodeEndpoints.Map(api);
+VoucherRenumberEndpoints.Map(api);
 PurchaseXmlEndpoints.Map(api);
 VoucherImportEndpoints.Map(api);
 AssemblyEndpoints.Map(api);

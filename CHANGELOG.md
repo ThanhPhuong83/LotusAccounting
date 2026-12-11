@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-11 — Đánh lại số chứng từ
+- **Tổng hợp › Đánh lại số chứng từ**: chọn tháng và loại chứng từ, xem trước số hiện tại → số mới (xếp theo ngày, liền mạch từ 1), bấm Đánh lại số.
+  Số gõ tay giữ nguyên trừ khi chọn "Cả số gõ tay"; tháng đã khoá sổ không đánh lại được. Sổ cái, sổ kho, phê duyệt mang số mới.
+
 ## 2026-12-11 — Mã thống kê
 - **Tổng hợp › Mã thống kê**: tự đặt mã theo dõi riêng (kênh bán, khu vực, hạng mục…); chọn ở cột Mã thống kê từng dòng phiếu thu, chi, giấy báo,
   phiếu kế toán (và cột Mã thống kê khi nhập chứng từ từ Excel).

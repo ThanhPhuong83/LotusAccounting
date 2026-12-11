@@ -29,7 +29,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     stages: [
       { title: 'Khai báo ban đầu', hint: 'Làm một lần khi bắt đầu dùng', nodes: ['gl/accounts', 'gl/opening', 'gl/jobs', 'gl/expense-items'] },
       { title: 'Ghi nhận nghiệp vụ', hint: 'Phiếu kế toán, chứng từ lập lặp lại', nodes: ['gl/journal-vouchers', 'gl/recurring-vouchers', 'gl/post-batch'] },
-      { title: 'Cuối kỳ', hint: 'Kết chuyển, kiểm tra rồi khoá kỳ', nodes: ['gl/period-end', 'gl/periods'] },
+      { title: 'Cuối kỳ', hint: 'Kết chuyển, đánh lại số, kiểm tra rồi khoá kỳ', nodes: ['gl/period-end', 'gl/renumber', 'gl/periods'] },
       { title: 'Báo cáo tài chính', nodes: ['gl/trial-balance', 'gl/fs-b01', 'gl/fs-b02', 'gl/fs-b03', 'gl/fs-b09'] },
     ],
     reports: ['gl/general-journal', 'gl/account-ledger', 'gl/register', 'gl/t-account', 'gl/summary-stat', 'gl/budget-compare', 'gl/ratios', 'gl/mgmt-reports'],

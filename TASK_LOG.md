@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — Đánh lại số chứng từ
+- `VoucherRenumberEndpoints`: `POST /voucher-renumber` {year, month, types[], include_manual, apply} (quyền ghi sổ), `GET /voucher-renumber/types`.
+  Chứng từ của tháng (theo ngày chứng từ), từng loại: xếp ngày chứng từ → số cũ → id, cấp lại tiền tố + yyMM + số thứ tự từ 1; bỏ qua số đã có ở chứng từ
+  ngoài phạm vi (tháng khác mang số tháng này). Mặc định giữ số gõ tay (không dạng tiền tố loại + chữ số). Kỳ của tháng hoặc tháng hạch toán của chứng từ
+  đổi số đã khoá → chặn. Áp dụng: khoá bộ đếm số + chứng từ (for update), đổi hai bước (`~id` rồi số mới) tránh ràng buộc không trùng; sửa số ở sổ cái,
+  sổ kho, yêu cầu phê duyệt; bộ đếm tháng = số cuối; nhật ký `renumber` (số cũ → số mới). Không cần migration.
+- Web: Tổng hợp › Chứng từ › Đánh lại số chứng từ (tháng, loại / tất cả, cả số gõ tay, Xem trước → Đánh lại số có xác nhận); sơ đồ quy trình Tổng hợp.
+- Chưa: số trong diễn giải / bản in / tệp đã gửi đi giữ số cũ; không đánh lại nhiều tháng một lần.
+- Kiểm thử: `dotnet test` 601/601; `npx tsc -b`; live `tests/live/t136.py` mới — đạt; `tests/live/ui/erp-136-shot.js` — đạt; hồi quy t134, t135.
+
 ## 2026-12-11 — Claude — Mã thống kê
 - 102: `stat_codes` (cây, mã cha để xếp nhóm), `voucher_lines.stat_code_id`, `ledger_entries.stat_code_id` (+ chỉ mục). `StatCodeEndpoints` (danh mục, chặn vòng,
   số dòng đang dùng); `VoucherLineInput` / `NormalizedLine.StatCodeId` → dòng chứng từ, sổ cái (cả hai bên), chi tiết chứng từ, bút toán huỷ, nhập Excel

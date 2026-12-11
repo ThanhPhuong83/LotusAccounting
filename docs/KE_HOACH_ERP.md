@@ -70,6 +70,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Sơ đồ quy trình nghiệp vụ | Mỗi phân hệ có mục Quy trình đứng đầu menu: các bước nối mũi tên, bấm mở đúng màn, kèm báo cáo / danh mục; sơ đồ tổng thể ở Tổng quan (chỉ web) | **Đã xong (11/12/2026)** |
 | Phê duyệt nhiều cấp | Quy trình theo loại chứng từ / đề nghị thu chi + ngưỡng tiền, cấp duyệt theo người / vai trò; chặn ghi sổ khi chưa duyệt (trigger), thanh duyệt trên form, màn Phê duyệt chứng từ, việc cần làm, thư báo (101) | **Đã xong (11/12/2026)** |
 | Mã thống kê | Danh mục tự đặt gắn dòng chứng từ tiền / phiếu kế toán, sổ cái, bút toán huỷ, nhập Excel; Tổng hợp phát sinh theo mã thống kê (102) | **Đã xong (11/12/2026)** |
+| Đánh lại số chứng từ | Một tháng, theo loại: xếp theo ngày, cấp lại số liền mạch; giữ số gõ tay; chặn kỳ khoá; sổ cái / sổ kho / phê duyệt mang số mới | **Đã xong (11/12/2026)** |
 | Báo cáo quản trị tự thiết kế | Mẫu chỉ tiêu + công thức (063): hàm sổ cái / hoá đơn bán, lọc vụ việc / đối tượng / nhóm / hàng; xem một kỳ, so sánh, tháng, quý, theo vụ việc; 4 mẫu có sẵn | **Đã xong (09/12/2026)** |
 | Khế ước vay: lãi quá hạn, ngoại tệ | Lãi suất quá hạn (062), trích lãi cộng lãi quá hạn; khế ước ngoại tệ: dư nợ / lãi nguyên tệ, trả nợ 1122, 335 ngoại tệ đánh giá tỷ giá, báo cáo quy đổi | **Đã xong (09/12/2026)** |
 | Tách hạn quyết toán TNDN (thuế khác 4) | Bút toán chênh lệch quyết toán từ màn 03/TNDN (061), nộp thuế tách kỳ "Quyết toán năm" hạn 31/03 năm sau | **Đã xong (09/12/2026)** |

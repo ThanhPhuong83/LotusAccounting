@@ -3,7 +3,7 @@ import {
   Activity, Archive, ListChecks, FileCode2, BadgePercent, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
   Calculator, CircleDollarSign, ClipboardCheck, ClipboardList, Coins, Factory, FileChartColumn, FileCheck2, FileClock, FileInput, FileOutput,
   FileSpreadsheet, FileText, FolderKanban, Gauge, HandCoins, Handshake, HardHat, IdCard, KeyRound, Landmark, LayoutDashboard, Layers, Link2,
-  ListOrdered, ListTree, CalendarDays, Printer, BookCheck, Lock, Mail, Package, PackageMinus, PackageOpen, PackagePlus, Percent, PieChart, Receipt, ReceiptText, Repeat, Scale,
+  ArrowDown01, ListOrdered, ListTree, CalendarDays, Printer, BookCheck, Lock, Mail, Package, PackageMinus, PackageOpen, PackagePlus, Percent, PieChart, Receipt, ReceiptText, Repeat, Scale,
   ScrollText, Settings2, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, Table2, Tags, Target, TrendingUp, Truck, Undo2, Upload,
   UserCog, Users, Wallet, Warehouse, Wine, Wrench, Mountain, LayoutTemplate, Paperclip, Route,
 } from 'lucide-react';
@@ -41,6 +41,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'gl/period-end': (s) => <CalendarCheck size={s} />,
   'gl/periods': (s) => <Lock size={s} />,
   'gl/post-batch': (s) => <BookCheck size={s} />,
+  'gl/renumber': (s) => <ArrowDown01 size={s} />,
   'gl/reversals': (s) => <Undo2 size={s} />,
   'gl/print-batch': (s) => <Printer size={s} />,
   'gl/ctgs': (s) => <ScrollText size={s} />,

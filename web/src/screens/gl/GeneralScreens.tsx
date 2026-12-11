@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookCheck, RotateCcw, Search } from 'lucide-react';
+import { ArrowDown01, BookCheck, RotateCcw, Search } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { DateInput } from '../../components/inputs';
-import { Dialog, toast } from '../../components/ui';
+import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { errorText, get, post } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
@@ -397,3 +397,94 @@ export function RatioScreen() {
   );
 }
 
+
+// ================================================================ Đánh lại số chứng từ
+
+type RenumRow = {
+  id: number; voucher_type: string; old_no: string; new_no: string; voucher_date: string; posting_date: string; status: string;
+  partner_name: string | null; total_amount_vnd: number; state: 'changed' | 'same' | 'manual';
+};
+type RenumResult = { applied: boolean; total: number; changed: number; skipped_manual: number; rows: RenumRow[] };
+
+const RENUM_STATE: Record<RenumRow['state'], string> = { changed: 'Đổi số', same: 'Giữ nguyên', manual: 'Số gõ tay — giữ nguyên' };
+
+export function RenumberScreen() {
+  const [month, setMonth] = useState(isoToday().slice(0, 7));
+  const [type, setType] = useState('');
+  const [includeManual, setIncludeManual] = useState(false);
+  const [types, setTypes] = useState<{ code: string; name: string }[]>([]);
+  const [data, setData] = useState<RenumResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    get<{ code: string; name: string }[]>('/voucher-renumber/types').then(setTypes).catch((e) => toast(errorText(e), 'error'));
+  }, []);
+  const body = (apply: boolean) => ({
+    year: Number(month.slice(0, 4)), month: Number(month.slice(5, 7)), types: type ? [type] : [], include_manual: includeManual, apply,
+  });
+  async function preview() {
+    setBusy(true);
+    try {
+      setData(await post<RenumResult>('/voucher-renumber', body(false)));
+    } catch (e) {
+      setData(null);
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function apply() {
+    if (!data || data.changed === 0) return;
+    if (!(await confirmDialog(<>Đánh lại số <b>{data.changed}</b> chứng từ tháng {month.slice(5, 7)}/{month.slice(0, 4)}?<br />
+      Số mới thay ở chứng từ, sổ cái, sổ kho; bản in / tệp đã gửi đi trước đây vẫn mang số cũ.</>, { okText: 'Đánh lại số' }))) return;
+    setBusy(true);
+    try {
+      const r = await post<RenumResult>('/voucher-renumber', body(true));
+      setData(r);
+      toast(`Đã đánh lại số ${r.changed} chứng từ.`);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const columns = useMemo<Column<RenumRow>[]>(() => [
+    { key: 'voucher_date', title: 'Ngày chứng từ', type: 'date', width: 105 },
+    { key: 'voucher_type', title: 'Loại', width: 60, align: 'center' },
+    { key: 'old_no', title: 'Số hiện tại', width: 130, render: (r) => <span className="link">{r.old_no}</span> },
+    { key: 'new_no', title: 'Số mới', width: 130, render: (r) => (r.state === 'changed' ? <b>{r.new_no}</b> : <span className="muted">{r.new_no}</span>) },
+    { key: 'state', title: 'Kết quả', width: 170, value: (r) => RENUM_STATE[r.state] },
+    { key: 'status', title: 'Trạng thái', width: 90, value: (r) => (r.status === 'posted' ? 'Đã ghi sổ' : 'Nháp') },
+    { key: 'posting_date', title: 'Ngày hạch toán', type: 'date', width: 105 },
+    { key: 'partner_name', title: 'Đối tượng', width: 220 },
+    { key: 'total_amount_vnd', title: 'Số tiền', type: 'money', width: 130, total: true },
+  ], []);
+  return (
+    <div className="split">
+      <div className="toolbar">
+        <label className="tb-field">Tháng <input className="inp" type="month" value={month} onChange={(e) => { setMonth(e.target.value); setData(null); }} /></label>
+        <label className="tb-field">Loại chứng từ
+          <select className="inp" value={type} onChange={(e) => { setType(e.target.value); setData(null); }}>
+            <option value="">Tất cả loại</option>
+            {types.map((t) => <option key={t.code} value={t.code}>{t.code} — {t.name}</option>)}
+          </select>
+        </label>
+        <label className="fld-check"><input type="checkbox" checked={includeManual} onChange={(e) => { setIncludeManual(e.target.checked); setData(null); }} /> Cả số gõ tay</label>
+        <button className="btn" onClick={preview} disabled={busy || !month}><Search size={14} /> Xem trước</button>
+        <button className="btn btn-primary" onClick={apply} disabled={busy || !data || data.applied || data.changed === 0 || !can('voucher.post')}>
+          <ArrowDown01 size={14} /> Đánh lại số{data && !data.applied ? ` ${data.changed} chứng từ` : ''}
+        </button>
+        <span className="toolbar-sep" />
+        <span className="muted small">
+          {data
+            ? `${data.total} chứng từ, ${data.changed} ${data.applied ? 'đã đổi số' : 'sẽ đổi số'}${data.skipped_manual ? `, ${data.skipped_manual} số gõ tay giữ nguyên` : ''}.`
+            : 'Xếp theo ngày chứng từ rồi số hiện tại, cấp lại số liền mạch từ 1 trong tháng (tiền tố loại + năm tháng + số thứ tự). Chỉ tháng chưa khoá sổ.'}
+        </span>
+      </div>
+      <div className="split-fill">
+        <DataGrid rows={data?.rows ?? []} columns={columns} rowKey={(r) => r.id} loading={busy} onOpen={(r) => openVoucher(r.voucher_type, r.id)}
+          rowClass={(r) => (r.state === 'changed' ? 'row-pending' : undefined)}
+          storageKey="voucher-renumber" exportName="Danh lai so chung tu" emptyText="Chọn tháng, loại chứng từ rồi bấm Xem trước" />
+      </div>
+    </div>
+  );
+}
