@@ -94,9 +94,11 @@ public static class FinancialReports
         new("320", "8. Vay và nợ thuê tài chính ngắn hạn", "C(341)", 2),
         new("321", "9. Dự phòng phải trả ngắn hạn", "C(352)", 2),
         new("322", "10. Quỹ khen thưởng, phúc lợi", "C(353)", 2),
-        new("330", "II. Nợ dài hạn", "[341]+[343]", 1, true),
-        new("341", "1. Thuế thu nhập hoãn lại phải trả", "C(347)", 2),
-        new("343", "2. Quỹ phát triển khoa học và công nghệ", "C(356)", 2),
+        new("330", "II. Nợ dài hạn", "[338]+[341]+[343]", 1, true),
+        // Phần dài hạn của TK 341 theo khế ước vay (gốc đến hạn sau 12 tháng) — FinancialEndpoints tách sang TK tạm "L341…" khi lập B01.
+        new("338", "1. Vay và nợ thuê tài chính dài hạn", "C(" + LongTermLoanPrefix + "341)", 2),
+        new("341", "2. Thuế thu nhập hoãn lại phải trả", "C(347)", 2),
+        new("343", "3. Quỹ phát triển khoa học và công nghệ", "C(356)", 2),
         new("400", "D. VỐN CHỦ SỞ HỮU", "[410]", 0, true),
         new("410", "I. Vốn chủ sở hữu", "[411]+[412]+[414]+[415]+[416]+[417]+[418]+[420]+[421]+[422]", 1, true),
         new("411", "1. Vốn góp của chủ sở hữu", "C(4111)", 2),
@@ -205,6 +207,30 @@ public static class FinancialReports
         new("20", "Lưu chuyển tiền thuần từ hoạt động kinh doanh", "[08]+[09]+[10]+[11]+[12]+[13]+[14]+[15]+[16]", 0, true),
         .. CashFlow.SkipWhile(l => l.Code != "20").Skip(1),
     ];
+
+    /// <summary>Tiền tố TK tạm nhận phần dài hạn của số dư TK vay khi lập B01 (vd "L3411").</summary>
+    public const string LongTermLoanPrefix = "L";
+
+    /// <summary>
+    /// Tách số dư Có TK vay thành ngắn hạn (giữ TK gốc) và dài hạn (TK tạm L + TK gốc) theo số dài hạn của từng TK; không tách quá số dư Có của TK.
+    /// Trả số dư mới và phần đã tách theo TK.
+    /// </summary>
+    public static (List<FsBalance> Balances, Dictionary<string, decimal> Moved) SplitLongTermLoans(IReadOnlyList<FsBalance> balances,
+        IReadOnlyDictionary<string, decimal> longTermByAccount)
+    {
+        var list = balances.ToList();
+        var moved = new Dictionary<string, decimal>();
+        foreach (var (acc, lt) in longTermByAccount)
+        {
+            var credit = -list.Where(b => b.Account == acc).Sum(b => b.NetDebit);
+            var amount = Math.Min(lt, Math.Max(0, credit));
+            if (amount <= 0) continue;
+            list.Add(new FsBalance(acc, null, amount));
+            list.Add(new FsBalance(LongTermLoanPrefix + acc, null, -amount));
+            moved[acc] = amount;
+        }
+        return (list, moved);
+    }
 
     public static FsLine[] Template(string code) => code switch
     {

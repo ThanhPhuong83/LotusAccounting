@@ -198,6 +198,8 @@
   `AssignmentFor` — tháng trước lần điều chuyển dùng giá trị cũ. Chỉ huỷ lần gần nhất.
 - **Dở dang đầu kỳ theo đối tượng (128)**: có dòng `wip_openings` nào thì số dư đầu kỳ TK 154 trong `opening_balances` bị BỎ QUA khi tính giá thành (dùng
   `wip_openings` theo job) — tổng phải khớp (màn đối chiếu báo lệch). Khoá sửa khi đã có `period_jobs` costing. Dự án cộng phần đầu kỳ vào dở dang / kết chuyển.
+- **B01 vay dài hạn [338]**: không có TK riêng — khi lập B01 phần dài hạn của số dư 341x (theo khế ước đi vay: gốc đến hạn sau 12 tháng) được chuyển sang TK tạm
+  "L" + TK (`FinancialReports.LongTermLoanPrefix`) để `C(L341)` nhận; BalancesAt / B03 / thuyết minh không tách. Vay không gắn khế ước = ngắn hạn.
 - **Ký hiệu hoá đơn (130)**: `einvoice_series` là nguồn mẫu số / ký hiệu mặc định (`Settings()` đọc ký hiệu mặc định trước, `einvoice_settings.template_code/serial`
   chỉ là bản sao đồng bộ). Hoá đơn lưu ký hiệu dạng chữ — không khoá ngoại; bản nháp giữ ký hiệu đã chọn khi lập lại; số hoá đơn tăng riêng theo (mẫu số, ký hiệu).
 - **Đơn hàng là đối tượng tập hợp chi phí (129)**: `orders.job_id` chỉ cho SO, một vụ việc ↔ tối đa một đơn. `TradeService` điền vụ việc của đơn cho dòng chứng từ

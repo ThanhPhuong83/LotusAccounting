@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-11 — B01: vay dài hạn
+- Báo cáo tình hình tài chính (B01) tách **Vay và nợ thuê tài chính dài hạn** (mã 338) khỏi vay ngắn hạn (320) theo khế ước vay: phần gốc đến hạn sau 12 tháng
+  (theo lịch trả nợ, hoặc ngày đáo hạn) là dài hạn; khoản vay chưa khai khế ước / chưa có kỳ hạn vẫn xếp ngắn hạn kèm cảnh báo.
+- Hệ số nợ dài hạn trong Phân tích tài chính tính đúng theo phần vay dài hạn.
+
 ## 2026-12-11 — Phân tích tài chính
 - Phân hệ mới **Phân tích tài chính**: Các chỉ số phân tích, Doanh thu, Báo cáo phân tích (nhận xét tình hình tài chính), báo cáo quản trị tự thiết kế.
 - **Các chỉ số phân tích**: thêm hệ số nợ dài hạn, khả năng thanh toán lãi vay, vòng quay khoản phải trả / kỳ trả nợ bình quân, vòng quay vốn lưu động / kỳ luân

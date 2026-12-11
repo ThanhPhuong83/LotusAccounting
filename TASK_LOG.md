@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-11 — Claude — B01: tách vay và nợ thuê tài chính dài hạn [338]
+- Mẫu B01: thêm chỉ tiêu **338 Vay và nợ thuê tài chính dài hạn** (`C(L341)`), [330] = [338] + [341] + [343] (đánh lại số thứ tự dòng con). TK 341 vẫn vào [320]
+  phần ngắn hạn.
+- `LoanRules.LongTermPortion`: phần gốc đến hạn sau 12 tháng kể từ ngày báo cáo — có lịch trả nợ thì cộng gốc các kỳ sau mốc (không vượt dư nợ), không lịch thì cả
+  dư nợ nếu ngày đáo hạn sau mốc, thiếu cả hai → không xác định. `FinancialReports.SplitLongTermLoans`: chuyển phần dài hạn sang TK tạm `L` + TK (chặn ở số dư Có).
+- `FinancialEndpoints.SplitLoansAsync` (chỉ B01, cả cột cuối kỳ và đầu năm): khế ước đi vay TK 341x còn dư nợ tại ngày, ngoại tệ quy theo tỷ giá danh mục; cảnh báo
+  khế ước không xác định kỳ hạn / thiếu tỷ giá và dư nợ 341 không thuộc khế ước nào (≥ 0,5%) — các phần này giữ ở [320]. Hợp nhất, BCTC nhiều đơn vị, chỉ số
+  phân tích (nợ dài hạn / tổng TS) dùng chung.
+- Kiểm thử: `dotnet test` 746/746 (`LongTermLoansTests`); t180 (mới) — đạt; ảnh B01 đã xem; hồi quy t026, t179, t025, t045, t046, t118, t049, t054, t129, t133,
+  t139, t011 reports.
+
 ## 2026-12-11 — Claude — Phân tích tài chính: chỉ số đủ theo mẫu, tiêu chuẩn, kỳ liền trước, phân hệ riêng (135)
 - `FinancialRatios`: 22 chỉ số theo 4 nhóm — thêm nợ dài hạn / tổng TS ([330] / [270]), thanh toán lãi vay (([50] + [23]) / [23]), vòng quay phải trả
   ([11] / [311] bình quân) + kỳ trả nợ, vòng quay vốn lưu động ([10] / [100] bình quân) + kỳ luân chuyển; nợ / vốn chủ tính theo %. Mỗi chỉ số có tiêu chuẩn

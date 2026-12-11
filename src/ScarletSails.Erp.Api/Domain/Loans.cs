@@ -19,6 +19,20 @@ public static class LoanRules
         public decimal Payment => Principal + Interest;
     }
 
+    /// <summary>
+    /// Phần dư nợ gốc dài hạn tại ngày báo cáo (B01 — vay và nợ thuê tài chính dài hạn [338]): gốc đến hạn trả sau 12 tháng kể từ ngày báo cáo.
+    /// Có lịch trả nợ → tổng gốc các kỳ đến hạn sau 12 tháng, không vượt dư nợ (trả trước hạn coi như trả các kỳ cuối). Không có lịch → cả dư nợ
+    /// là dài hạn nếu ngày đáo hạn sau 12 tháng, ngược lại ngắn hạn. Không có cả lịch lẫn ngày đáo hạn → null (không xác định — xếp ngắn hạn).
+    /// </summary>
+    public static decimal? LongTermPortion(decimal outstanding, IReadOnlyList<Installment> plan, DateTime? maturity, DateTime asOf)
+    {
+        if (outstanding <= 0) return 0;
+        var cut = asOf.Date.AddMonths(12);
+        if (plan.Count > 0) return Math.Min(outstanding, plan.Where(i => i.DueDate.Date > cut).Sum(i => i.Principal));
+        if (maturity is DateTime m) return m.Date > cut ? outstanding : 0;
+        return null;
+    }
+
     /// <summary>Ngày trả kỳ thứ k: cùng ngày trong tháng (ngày trả nợ hoặc ngày vay), tháng ngắn thì lấy ngày cuối tháng.</summary>
     public static DateTime DueDate(DateTime start, int k, int? paymentDay)
     {
