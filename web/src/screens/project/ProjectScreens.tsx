@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Copy, FileSpreadsheet, Pencil, Plus, Save, Trash2, Wand2 } from 'lucide-react';
+import { Copy, FileSpreadsheet, History, Pencil, Plus, Save, ShieldAlert, Trash2, Wand2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, exportXlsx, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
-import { fmtDate, fmtMoney } from '../../lib/format';
+import { fmtDate, fmtDateTime, fmtMoney } from '../../lib/format';
+import { drillTo } from '../../lib/drill';
 import { can } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
@@ -157,15 +158,16 @@ export function ProjectSummaryScreen() {
 // ================================================================ Ngân sách
 
 type BudgetHead = { id: number; year: number; name: string; is_active: boolean; note: string | null; line_count: number; total_cost: number; total_income: number };
-type BLine = { account: string | null; job_id: number | null; expense_item_id: number | null; label: string; months: (number | null)[] };
+type BLine = { account: string | null; job_id: number | null; expense_item_id: number | null; stat_code_id?: number | null; label: string; months: (number | null)[] };
 const MONTHS = Array.from({ length: 12 }, (_, i) => i);
-const emptyLine = (): BLine => ({ account: null, job_id: null, expense_item_id: null, label: '', months: MONTHS.map(() => 0) });
+const emptyLine = (): BLine => ({ account: null, job_id: null, expense_item_id: null, stat_code_id: null, label: '', months: MONTHS.map(() => 0) });
 
 export function BudgetScreen() {
   const [rows, setRows] = useState<BudgetHead[]>([]);
   const [sel, setSel] = useState<BudgetHead | null>(null);
   const [editing, setEditing] = useState<number | 'new' | null>(null);
   const [loading, setLoading] = useState(false);
+  const [dlg, setDlg] = useState<'control' | 'overrides' | null>(null);
   const canEdit = can('budget.edit');
 
   const load = async (selectId?: number) => {
@@ -212,14 +214,104 @@ export function BudgetScreen() {
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && setEditing(sel.id)}><Pencil size={15} /> Sửa</button>
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && remove(sel)}><Trash2 size={15} /> Xoá</button>
         <span className="toolbar-sep" />
-        <span className="muted small">Mỗi năm một bản "đang dùng" để so sánh thực hiện. TK cấp trên (vd 642) gom mọi TK con; gắn vụ việc để lập ngân sách dự án.</span>
+        <button className="btn" onClick={() => setDlg('control')} data-testid="budget-control"><ShieldAlert size={15} /> Kiểm soát khi phát sinh</button>
+        {can('report.view') && <button className="btn" onClick={() => setDlg('overrides')}><History size={15} /> Nhật ký vượt ngân sách</button>}
+        <span className="toolbar-sep" />
+        <span className="muted small">Mỗi năm một bản "đang dùng" để so sánh thực hiện và kiểm soát chi. TK cấp trên (vd 642) gom mọi TK con; gắn vụ việc / khoản mục phí / bộ phận để lập ngân sách chi tiết.</span>
       </div>
       <div className="split-fill">
         <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} selectedKey={sel?.id} onSelect={setSel} loading={loading}
           onOpen={(r) => canEdit && setEditing(r.id)} storageKey="budgets" exportName="Ngan sach" emptyText="Chưa có ngân sách" />
       </div>
       {editing !== null && <BudgetEditor id={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={(id) => load(id)} />}
+      {dlg === 'control' && <BudgetControlDialog canEdit={canEdit} onClose={() => setDlg(null)} />}
+      {dlg === 'overrides' && <BudgetOverridesDialog onClose={() => setDlg(null)} />}
     </div>
+  );
+}
+
+type ControlSettings = { mode: 'off' | 'warn' | 'block'; period: 'month' | 'ytd' | 'year'; warn_percent: number | null };
+
+/** Tuỳ chọn kiểm soát ngân sách khi phát sinh (165): mức xử lý, kỳ kiểm tra, ngưỡng cảnh báo sớm. */
+function BudgetControlDialog({ canEdit, onClose }: { canEdit: boolean; onClose: () => void }) {
+  const [f, setF] = useState<ControlSettings | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    get<ControlSettings>('/budget-control/settings').then((r) => setF({ mode: r.mode, period: r.period, warn_percent: r.warn_percent === null ? null : Number(r.warn_percent) }),
+      (e) => setErr(errorText(e)));
+  }, []);
+  async function save() {
+    if (!f) return;
+    try {
+      await put('/budget-control/settings', f);
+      toast('Đã lưu tuỳ chọn kiểm soát ngân sách.');
+      onClose();
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  }
+  return (
+    <Dialog title="Kiểm soát ngân sách khi phát sinh" onClose={onClose} width={640}
+      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Đóng</button>
+        {canEdit && <button className="btn btn-primary" disabled={!f} onClick={save} data-testid="budget-control-save"><Save size={14} /> Lưu</button>}</>}>
+      {f && (
+        <div className="form-grid">
+          <label className="fld span2"><span>Khi vượt ngân sách</span>
+            <select className="inp" value={f.mode} disabled={!canEdit} onChange={(e) => setF({ ...f, mode: e.target.value as ControlSettings['mode'] })} data-testid="budget-mode">
+              <option value="off">Tắt — không kiểm tra</option>
+              <option value="warn">Cảnh báo — vẫn lưu được (ghi nhật ký)</option>
+              <option value="block">Chặn — chỉ người có quyền "vượt ngân sách" lưu được, phải ghi lý do</option>
+            </select>
+          </label>
+          <label className="fld"><span>Kỳ kiểm tra</span>
+            <select className="inp" value={f.period} disabled={!canEdit} onChange={(e) => setF({ ...f, period: e.target.value as ControlSettings['period'] })}>
+              <option value="month">Tháng phát sinh</option>
+              <option value="ytd">Luỹ kế từ đầu năm đến tháng phát sinh</option>
+              <option value="year">Cả năm</option>
+            </select>
+          </label>
+          <label className="fld"><span>Cảnh báo sớm khi đã dùng (%)</span>
+            <MoneyInput value={f.warn_percent} decimals={2} disabled={!canEdit} onChange={(v) => setF({ ...f, warn_percent: v })} />
+          </label>
+        </div>
+      )}
+      <p className="muted small">
+        Kiểm tra trên bản ngân sách đang dùng của năm, các dòng chi phí (không gồm TK doanh thu, thu nhập loại 5, 7). Một khoản được so với mọi dòng ngân sách khớp:
+        TK (gồm TK con), vụ việc, khoản mục phí, bộ phận (gồm mã con); chiều để trống ở dòng ngân sách là mọi giá trị.
+        Còn lại = ngân sách kỳ − thực hiện (sổ cái) − cam kết còn mở. Cam kết: đề nghị mua đang thực hiện (phần chưa đặt mua), đơn mua đang thực hiện
+        (phần chưa lập hoá đơn mua đã ghi sổ), đề nghị chi đã gửi / đã duyệt (hoặc đã lập phiếu chưa ghi sổ). Nháp, đã huỷ, bị từ chối không tính.
+        Số tiền chưa thuế GTGT, quy VND theo tỷ giá chứng từ; đề nghị chi theo số tiền đề nghị. TK của dòng hàng theo quy tắc hoá đơn mua: hàng có kho →
+        TK kho, dịch vụ → TK chi phí của mặt hàng.
+        Chặn khi dòng vượt và chứng từ làm tăng số đã dùng (sửa giảm vẫn lưu được).
+      </p>
+    </Dialog>
+  );
+}
+
+type OverrideRow = { id: number; doc_kind: 'PR' | 'PO' | 'CR'; doc_no: string; reason: string; details: string; created_at: string; username: string | null; full_name: string | null };
+const DOC_KIND: Record<OverrideRow['doc_kind'], string> = { PR: 'Đề nghị mua hàng', PO: 'Đơn mua hàng', CR: 'Đề nghị chi' };
+
+function BudgetOverridesDialog({ onClose }: { onClose: () => void }) {
+  const [rows, setRows] = useState<OverrideRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    get<OverrideRow[]>('/budget-control/overrides').then(setRows, (e) => toast(errorText(e), 'error')).finally(() => setLoading(false));
+  }, []);
+  const columns = useMemo<Column<OverrideRow>[]>(() => [
+    { key: 'created_at', title: 'Thời điểm', width: 140, value: (r) => fmtDateTime(r.created_at) },
+    { key: 'doc_kind', title: 'Loại chứng từ', width: 130, value: (r) => DOC_KIND[r.doc_kind] },
+    { key: 'doc_no', title: 'Số', width: 110 },
+    { key: 'full_name', title: 'Người vượt', width: 150, value: (r) => r.full_name ?? r.username },
+    { key: 'reason', title: 'Lý do', width: 260 },
+    { key: 'details', title: 'Dòng ngân sách vượt', width: 520 },
+  ], []);
+  return (
+    <Dialog title="Nhật ký vượt ngân sách" onClose={onClose} width="min(1300px, 96vw)" footer={<button className="btn" onClick={onClose}>Đóng</button>}>
+      <div style={{ height: '60vh' }}>
+        <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading} storageKey="budget-overrides" exportName="Nhat ky vuot ngan sach"
+          emptyText="Chưa có lần vượt ngân sách nào" />
+      </div>
+    </Dialog>
   );
 }
 
@@ -236,15 +328,18 @@ function BudgetEditor({ id, onClose, onSaved }: { id: number | null; onClose: ()
     [accounts]);
   const jobOpts = useMemo<ComboOption[]>(() => jobs.map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
   const [items, setItems] = useState<ComboOption[]>([]);
+  const [stats, setStats] = useState<ComboOption[]>([]);
   useEffect(() => {
     get<{ id: number; code: string; name: string }[]>('/expense-items').then((r) => setItems(r.map((e) => ({ value: String(e.id), code: e.code, label: e.name }))), () => setItems([]));
+    get<{ id: number; code: string; name: string }[]>('/stat-codes').then((r) => setStats(r.map((e) => ({ value: String(e.id), code: e.code, label: e.name }))), () => setStats([]));
   }, []);
+  const showStat = stats.length > 0 || lines.some((l) => !!l.stat_code_id);
 
   useEffect(() => {
     if (id === null) return;
-    get<{ header: BudgetHead; lines: { account: string; job_id: number | null; expense_item_id: number | null; label: string | null; months: number[] }[] }>(`/budgets/${id}`).then((d) => {
+    get<{ header: BudgetHead; lines: { account: string; job_id: number | null; expense_item_id: number | null; stat_code_id: number | null; label: string | null; months: number[] }[] }>(`/budgets/${id}`).then((d) => {
       setHead({ year: d.header.year, name: d.header.name, is_active: d.header.is_active, note: d.header.note ?? '' });
-      setLines(d.lines.map((l) => ({ account: l.account, job_id: l.job_id, expense_item_id: l.expense_item_id ?? null, label: l.label ?? '', months: l.months.map(Number) })));
+      setLines(d.lines.map((l) => ({ account: l.account, job_id: l.job_id, expense_item_id: l.expense_item_id ?? null, stat_code_id: l.stat_code_id ?? null, label: l.label ?? '', months: l.months.map(Number) })));
     }, (e) => setErr(errorText(e)));
   }, [id]);
 
@@ -272,7 +367,7 @@ function BudgetEditor({ id, onClose, onSaved }: { id: number | null; onClose: ()
     setErr('');
     const clean = lines.filter((l) => l.account || l.months.some((m) => m));
     if (clean.some((l) => !l.account)) return setErr('Có dòng chưa chọn tài khoản.');
-    const body = { ...head, note: head.note || null, lines: clean.map((l) => ({ account: l.account, job_id: l.job_id, expense_item_id: l.expense_item_id, label: l.label || null, months: l.months.map((m) => m ?? 0) })) };
+    const body = { ...head, note: head.note || null, lines: clean.map((l) => ({ account: l.account, job_id: l.job_id, expense_item_id: l.expense_item_id, stat_code_id: l.stat_code_id ?? null, label: l.label || null, months: l.months.map((m) => m ?? 0) })) };
     setBusy(true);
     try {
       const r = id === null ? await post<{ id: number }>('/budgets', body) : await put<{ id: number }>(`/budgets/${id}`, body);
@@ -306,7 +401,7 @@ function BudgetEditor({ id, onClose, onSaved }: { id: number | null; onClose: ()
         <table className="plain-table">
           <thead>
             <tr>
-              <th className="bg-acc">Tài khoản</th><th className="bg-job">Vụ việc</th>{items.length > 0 && <th className="bg-job">Khoản mục phí</th>}<th className="bg-label">Diễn giải</th>
+              <th className="bg-acc">Tài khoản</th><th className="bg-job">Vụ việc</th>{items.length > 0 && <th className="bg-job">Khoản mục phí</th>}{showStat && <th className="bg-job">Bộ phận</th>}<th className="bg-label">Diễn giải</th>
               {MONTHS.map((m) => <th key={m} className="r">T{m + 1}</th>)}<th className="r">Cả năm</th><th />
             </tr>
           </thead>
@@ -316,6 +411,7 @@ function BudgetEditor({ id, onClose, onSaved }: { id: number | null; onClose: ()
                 <td className="bg-acc"><Combo value={l.account} options={accOpts} onChange={(v) => setLine(i, { account: v })} showValue placeholder="TK" dropdownWidth={360} /></td>
                 <td className="bg-job"><Combo value={l.job_id ? String(l.job_id) : null} options={jobOpts} onChange={(v) => setLine(i, { job_id: v ? Number(v) : null })} showValue allowClear placeholder="—" dropdownWidth={320} /></td>
                 {items.length > 0 && <td className="bg-job"><Combo value={l.expense_item_id ? String(l.expense_item_id) : null} options={items} onChange={(v) => setLine(i, { expense_item_id: v ? Number(v) : null })} showValue allowClear placeholder="—" dropdownWidth={320} /></td>}
+                {showStat && <td className="bg-job"><Combo value={l.stat_code_id ? String(l.stat_code_id) : null} options={stats} onChange={(v) => setLine(i, { stat_code_id: v ? Number(v) : null })} showValue allowClear placeholder="—" dropdownWidth={320} /></td>}
                 <td className="bg-label"><input className="inp" value={l.label} onChange={(e) => setLine(i, { label: e.target.value })} /></td>
                 {MONTHS.map((m) => <td key={m} className="bg-m"><MoneyInput value={l.months[m]} onChange={(v) => setMonth(i, m, v)} /></td>)}
                 <td className="r b">{fmtMoney(l.months.reduce<number>((s, v) => s + (v ?? 0), 0))}</td>
@@ -328,7 +424,7 @@ function BudgetEditor({ id, onClose, onSaved }: { id: number | null; onClose: ()
             ))}
           </tbody>
           <tfoot>
-            <tr><td colSpan={items.length > 0 ? 4 : 3} className="b">Tổng chi (không gồm TK loại 5, 7)</td>{MONTHS.map((m) => <td key={m} className="r b">{fmtMoney(colTotal(m))}</td>)}<td className="r b">{fmtMoney(MONTHS.reduce((s, m) => s + colTotal(m), 0))}</td><td /></tr>
+            <tr><td colSpan={3 + (items.length > 0 ? 1 : 0) + (showStat ? 1 : 0)} className="b">Tổng chi (không gồm TK loại 5, 7)</td>{MONTHS.map((m) => <td key={m} className="r b">{fmtMoney(colTotal(m))}</td>)}<td className="r b">{fmtMoney(MONTHS.reduce((s, m) => s + colTotal(m), 0))}</td><td /></tr>
           </tfoot>
         </table>
       </div>
@@ -340,6 +436,7 @@ function BudgetEditor({ id, onClose, onSaved }: { id: number | null; onClose: ()
 // ================================================================ So sánh ngân sách – thực hiện
 
 type CompareRow = {
+  id: number; stat_code?: string | null; committed: number; available: number | null;
   account: string; account_name: string | null; label: string | null; job_code: string | null; expense_item_code?: string | null; income: boolean;
   budget: number; actual: number; diff: number; rate: number | null; favorable: boolean; budget_months: number[]; actual_months: number[];
 };
@@ -351,6 +448,7 @@ export function BudgetCompareScreen() {
   const [m2, setM2] = useState(new Date().getMonth() + 1);
   const [data, setData] = useState<{ year: number; rows: CompareRow[] } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [drill, setDrill] = useState<CompareRow | null>(null);
 
   useEffect(() => {
     get<BudgetHead[]>('/budgets').then((b) => {
@@ -370,8 +468,11 @@ export function BudgetCompareScreen() {
     { key: 'label', title: 'Chỉ tiêu', width: 240, render: (r) => <>{r.label}{r.income && <span className="badge badge-ok pj-tag">thu</span>}</> },
     { key: 'job_code', title: 'Vụ việc', width: 90 },
     { key: 'expense_item_code', title: 'Khoản mục phí', width: 110 },
+    { key: 'stat_code', title: 'Bộ phận', width: 90 },
     { key: 'budget', title: 'Ngân sách', type: 'money', width: 140 },
     { key: 'actual', title: 'Thực hiện', type: 'money', width: 140 },
+    { key: 'committed', title: 'Cam kết còn mở', type: 'money', width: 130, render: (r) => (r.committed ? <span className="link">{fmtMoney(r.committed)}</span> : '') },
+    { key: 'available', title: 'Còn được chi', type: 'money', width: 140, cellClass: (r) => (r.available !== null && r.available < 0 ? 'text-err' : '') },
     { key: 'diff', title: 'Chênh lệch', type: 'money', width: 140, cellClass: (r) => (r.favorable ? 'text-ok' : 'text-err') },
     { key: 'rate', title: 'Tỷ lệ thực hiện', width: 170, value: (r) => r.rate, render: (r) => <Rate value={r.rate} invert={r.income} /> },
     { key: 'favorable', title: 'Đánh giá', width: 110, value: (r) => (r.favorable ? 'Đạt' : r.income ? 'Chưa đạt' : 'Vượt chi'),
@@ -400,10 +501,43 @@ export function BudgetCompareScreen() {
         <button className="btn" disabled={!data} onClick={exportMonthly}><FileSpreadsheet size={14} /> Excel theo tháng</button>
       </div>
       <div className="split-fill">
-        <DataGrid rows={data?.rows ?? []} columns={columns} rowKey={(r) => `${r.account}-${r.job_code}-${r.expense_item_code}`} loading={loading}
+        <DataGrid rows={data?.rows ?? []} columns={columns} rowKey={(r) => r.id} loading={loading} onOpen={(r) => r.committed && setDrill(r)}
           storageKey="budget-compare" exportName={`So sanh ngan sach ${data?.year ?? ''} T${m1}-T${m2}`}
           emptyText={budgets.length ? 'Ngân sách chưa có dòng' : 'Chưa có ngân sách — lập ở màn Ngân sách'} />
       </div>
+      {drill && <CommitmentsDialog row={drill} fromMonth={m1} toMonth={Math.max(m1, m2)} onClose={() => setDrill(null)} />}
     </div>
+  );
+}
+
+type CommitRow = { doc_kind: 'PR' | 'PO' | 'CR'; doc_id: number; doc_no: string; month: number; account: string | null; job_code: string | null;
+  expense_item_code: string | null; stat_code: string | null; amount: number };
+
+/** Cam kết chi còn mở của một dòng ngân sách (165): đề nghị mua, đơn mua, đề nghị chi — bấm đúp mở chứng từ. */
+function CommitmentsDialog({ row, fromMonth, toMonth, onClose }: { row: CompareRow; fromMonth: number; toMonth: number; onClose: () => void }) {
+  const [rows, setRows] = useState<CommitRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    get<CommitRow[]>('/budget-control/commitments', { budgetLineId: row.id, fromMonth, toMonth }).then(setRows, (e) => toast(errorText(e), 'error')).finally(() => setLoading(false));
+  }, [row.id, fromMonth, toMonth]);
+  const columns = useMemo<Column<CommitRow>[]>(() => [
+    { key: 'doc_kind', title: 'Loại', width: 140, value: (r) => DOC_KIND[r.doc_kind] },
+    { key: 'doc_no', title: 'Số chứng từ', width: 120 },
+    { key: 'month', title: 'Tháng', width: 64, align: 'center' },
+    { key: 'account', title: 'TK', width: 70 },
+    { key: 'job_code', title: 'Vụ việc', width: 90 },
+    { key: 'expense_item_code', title: 'Khoản mục', width: 100 },
+    { key: 'stat_code', title: 'Bộ phận', width: 90 },
+    { key: 'amount', title: 'Cam kết còn mở', type: 'money', width: 140, total: true },
+  ], []);
+  const open = (r: CommitRow) => drillTo(r.doc_kind === 'PR' ? 'purchase/requests' : r.doc_kind === 'PO' ? 'purchase/orders' : 'cash/requests', { open: r.doc_id });
+  return (
+    <Dialog title={`Cam kết còn mở — TK ${row.account}${row.label ? ` ${row.label}` : ''} (T${fromMonth}–${toMonth})`} onClose={onClose} width="min(980px, 96vw)"
+      footer={<button className="btn" onClick={onClose}>Đóng</button>}>
+      <div style={{ height: '50vh' }}>
+        <DataGrid rows={rows} columns={columns} rowKey={(r) => `${r.doc_kind}-${r.doc_id}-${r.month}-${r.account}-${r.job_code}-${r.expense_item_code}-${r.stat_code}`}
+          loading={loading} onOpen={open} storageKey="budget-commitments" exportName="Cam ket ngan sach" emptyText="Không có cam kết còn mở" />
+      </div>
+    </Dialog>
   );
 }

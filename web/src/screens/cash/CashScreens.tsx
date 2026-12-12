@@ -11,6 +11,7 @@ import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
 import { openTradeVoucher } from '../trade/tradeTypes';
+import { BudgetNotice, saveWithBudgetOverride, useExpenseItems } from '../trade/BudgetNotice';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
 
 export function openVoucher(type: string | null | undefined, id: number | null | undefined) {
@@ -312,6 +313,8 @@ type Req = {
   file_count: number;
   /** Bộ phận (mã thống kê) / dự án (vụ việc) của đề nghị — phạm vi dữ liệu (164), mang sang phiếu thu / chi. */
   stat_code_id: number | null; stat_code_code: string | null; job_id: number | null; job_code: string | null;
+  /** Khoản mục phí (165) — so ngân sách theo khoản mục, mang sang phiếu chi. */
+  expense_item_id: number | null; expense_item_code: string | null;
   /** Duyệt nhiều cấp: lần duyệt đang chờ, cấp hiện tại / số cấp, tên cấp, người / vai trò duyệt, tôi duyệt được cấp này không. */
   approval_id: number | null; approval_level: number | null; approval_levels: number | null; approval_step: string | null;
   approval_approver: string | null; approval_can_act: boolean | null;
@@ -355,7 +358,9 @@ export function CashRequestScreen() {
     }
     if (action === 'cancel' && !(await confirmDialog(<>Huỷ đề nghị <b>{r.request_no}</b>?</>, { danger: true, okText: 'Huỷ đề nghị' }))) return;
     try {
-      await post(`/cash-requests/${r.id}/${action}`, action === 'approve' || action === 'reject' ? { note } : {});
+      // Gửi duyệt đề nghị chi phát sinh cam kết ngân sách (165): bị chặn vì vượt → người có quyền ghi lý do để vẫn gửi.
+      if (action === 'submit') await saveWithBudgetOverride((budget_override_reason) => post(`/cash-requests/${r.id}/submit`, { budget_override_reason }));
+      else await post(`/cash-requests/${r.id}/${action}`, action === 'approve' || action === 'reject' ? { note } : {});
       toast({ submit: 'Đã gửi duyệt.', approve: 'Đã duyệt.', reject: 'Đã từ chối.', cancel: 'Đã huỷ.' }[action]);
       load();
     } catch (e) {
@@ -383,6 +388,7 @@ export function CashRequestScreen() {
     { key: 'account', title: 'TK đối ứng', width: 85, align: 'center' },
     { key: 'stat_code_code', title: 'Bộ phận (mã TK)', width: 110 },
     { key: 'job_code', title: 'Dự án', width: 100 },
+    { key: 'expense_item_code', title: 'Khoản mục phí', width: 110 },
     { key: 'amount', title: 'Số tiền', type: 'money', width: 130, total: true },
     {
       key: 'file_count', title: 'Tệp', width: 56, align: 'center', type: 'number', decimals: 0,
@@ -445,6 +451,8 @@ function RequestForm({ init, onClose, onSaved }: { init: Req | { kind: 'receipt'
   }, []);
   const statOpts = useMemo<ComboOption[]>(() => statCodes.filter((x) => x.is_active).map((x) => ({ value: String(x.id), code: x.code, label: x.name })), [statCodes]);
   const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
+  const expenseItems = useExpenseItems();
+  const expenseOpts = useMemo<ComboOption[]>(() => expenseItems.filter((e) => e.is_active).map((e) => ({ value: String(e.id), code: e.code, label: e.name })), [expenseItems]);
   const accountOpts = useMemo(() => accounts.filter((a) => a.is_active && a.is_detail && !a.code.startsWith('11')).map((a) => ({ value: a.code, code: a.code, label: a.name })), [accounts]);
   const partnerOpts = useMemo(() => partners.filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
   const [f, setF] = useState({
@@ -452,12 +460,15 @@ function RequestForm({ init, onClose, onSaved }: { init: Req | { kind: 'receipt'
     partner_id: r?.partner_id ?? null as number | null, requester: r?.requester ?? '', account: r?.account ?? (init.kind === 'payment' ? '331' : '131'),
     amount: r ? Number(r.amount) : null as number | null, reason: r?.reason ?? '',
     stat_code_id: r?.stat_code_id ?? null as number | null, job_id: r?.job_id ?? null as number | null,
+    expense_item_id: r?.expense_item_id ?? null as number | null,
   });
   const [err, setErr] = useState('');
   const [pending, setPending] = useState<File[]>([]);
   async function save() {
     try {
-      const res = await post<{ id: number; submitted?: boolean; approved?: boolean }>('/cash-requests', { id: r?.id ?? null, ...f, amount: f.amount ?? 0, requester: f.requester || null });
+      // Quy trình tự gửi duyệt khi lưu: cam kết ngân sách phát sinh ngay (165) — vượt mà bị chặn thì người có quyền ghi lý do.
+      const res = await saveWithBudgetOverride((budget_override_reason) => post<{ id: number; submitted?: boolean; approved?: boolean }>('/cash-requests',
+        { id: r?.id ?? null, ...f, amount: f.amount ?? 0, requester: f.requester || null, budget_override_reason }));
       await finishPending(res.id, pending, 'cash_request');
       toast(res.approved ? 'Đã lưu đề nghị — tự duyệt (người lập là người duyệt).' : res.submitted ? 'Đã lưu đề nghị và gửi duyệt.' : 'Đã lưu đề nghị.');
       onSaved();
@@ -468,6 +479,12 @@ function RequestForm({ init, onClose, onSaved }: { init: Req | { kind: 'receipt'
   return (
     <Dialog title={`${r ? 'Sửa' : 'Thêm'} đề nghị ${f.kind === 'payment' ? 'chi' : 'thu'} tiền${r ? ` ${r.request_no}` : ''}`} onClose={onClose} width={640}
       footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={save}>Lưu nháp</button></>}>
+      {f.kind === 'payment' && (
+        <BudgetNotice note="Tính khi gửi duyệt." body={f.request_date && f.account && f.amount ? {
+          kind: 'CR', id: r?.id ?? null, date: f.request_date, account: f.account, amount: f.amount, job_id: f.job_id, stat_code_id: f.stat_code_id,
+          expense_item_id: f.expense_item_id,
+        } : null} />
+      )}
       <div className="form-grid">
         <label className="fld"><span>Ngày đề nghị</span><DateInput value={f.request_date} onChange={(v) => setF({ ...f, request_date: v ?? isoToday() })} /></label>
         <label className="fld"><span>Cần {f.kind === 'payment' ? 'chi' : 'thu'} trước ngày</span><DateInput value={f.due_date} onChange={(v) => setF({ ...f, due_date: v })} /></label>
@@ -478,6 +495,7 @@ function RequestForm({ init, onClose, onSaved }: { init: Req | { kind: 'receipt'
         <label className="fld span2"><span>Lý do</span><input className="inp" value={f.reason} maxLength={500} onChange={(e) => setF({ ...f, reason: e.target.value })} /></label>
         <label className="fld"><span>Bộ phận (mã thống kê)</span><Combo value={f.stat_code_id ? String(f.stat_code_id) : null} options={statOpts} allowClear showValue dropdownWidth={360} onChange={(v) => setF({ ...f, stat_code_id: v ? Number(v) : null })} /></label>
         <label className="fld span2"><span>Dự án (vụ việc)</span><Combo value={f.job_id ? String(f.job_id) : null} options={jobOpts} allowClear showValue dropdownWidth={420} onChange={(v) => setF({ ...f, job_id: v ? Number(v) : null })} /></label>
+        <label className="fld"><span>Khoản mục phí</span><Combo value={f.expense_item_id ? String(f.expense_item_id) : null} options={expenseOpts} allowClear showValue dropdownWidth={360} onChange={(v) => setF({ ...f, expense_item_id: v ? Number(v) : null })} /></label>
       </div>
       <AttachmentPanel voucherId={r ? r.id : null} owner="cash_request" pending={pending} onPending={setPending} />
       <p className="muted small">Kèm hoá đơn, báo giá, bảng kê để người duyệt xem; đã gửi duyệt thì không thêm / xoá tệp được nữa. Sau khi lưu, bấm "Gửi duyệt". Người có quyền duyệt đề nghị thu / chi duyệt hoặc từ chối; đề nghị đã duyệt thì lập phiếu {f.kind === 'payment' ? 'chi / giấy báo nợ' : 'thu / giấy báo có'} một bấm.</p>

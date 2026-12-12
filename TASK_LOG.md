@@ -1,5 +1,27 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Kiểm soát ngân sách khi phát sinh (165)
+- Người dùng "Tiếp nhé" → ERP-GAPS-3 mục (2). Đã hỏi 4 quyết định: chiều = **TK + vụ việc + khoản mục phí + bộ phận (mã thống kê)**; kỳ kiểm = **tuỳ
+  chọn đơn vị (tháng / luỹ kế từ đầu năm / cả năm), mặc định luỹ kế**; vượt = **tuỳ chọn tắt / cảnh báo / chặn + người có quyền vượt ghi lý do**; cam kết
+  = **theo vòng đời chứng từ** (đề nghị mua → đơn mua → hoá đơn; đề nghị chi → phiếu chi).
+- 165: `budget_lines.stat_code_id`; `order_lines.job_id / expense_item_id`; `trade_lines.expense_item_id`; `cash_requests.expense_item_id`;
+  `budget_control_settings` (chế độ, kỳ, % cảnh báo), `budget_overrides`; hàm `order_in_user_scope` xét vụ việc trên dòng đơn.
+- `Domain/BudgetControl.cs` (khớp dòng ngân sách theo tiền tố TK + vụ việc + khoản mục / bộ phận gồm mã con, cửa sổ kỳ, đánh giá, thông báo);
+  `BudgetControlService` (thực tế từ sổ cái trừ KC / GT, cam kết còn mở tính trực tiếp: đề nghị mua đang mở chưa bị từ chối trừ phần đã lên đơn mua,
+  đơn mua trừ phần đã nhận / hoá đơn ghi sổ, đề nghị chi đã gửi / duyệt chưa có phiếu ghi sổ); `BudgetGate` so trước / sau trong cùng giao dịch — chỉ
+  chặn khi dòng vượt **và** chứng từ làm tăng mức dùng. Quyền `budget.override` + lý do ≥ 10 ký tự → `budget_overrides` + nhật ký `budget-override`;
+  chế độ cảnh báo ghi `budget-warning`.
+- Kiểm ở: lưu / đổi trạng thái đề nghị mua, đơn mua, chọn báo giá → đơn mua, gửi duyệt (đơn, đề nghị chi), gửi duyệt đề nghị chi một cấp. Dòng đơn
+  mua / đề nghị mua có vụ việc, khoản mục phí (dòng đơn mua kế thừa từ dòng đề nghị); hoá đơn mua theo đơn kế thừa sang dòng chứng từ, khoản mục phí
+  đi vào bút toán. Đề nghị chi có khoản mục phí, phiếu chi mang theo.
+- API `/budget-control/settings` (GET / PUT), `/check` (xem trước khi nhập), `/commitments` (chi tiết cam kết theo dòng ngân sách), `/overrides`.
+  So sánh ngân sách thêm bộ phận, cam kết còn mở, còn được chi.
+- Web: dải thông báo ngân sách trên đơn mua / đề nghị mua / đề nghị chi; hộp hỏi lý do vượt khi lưu / gửi duyệt; cột vụ việc, khoản mục phí; màn ngân
+  sách thêm "Kiểm soát khi phát sinh", "Nhật ký vượt ngân sách", cột bộ phận; so sánh nhấp đúp xem cam kết.
+- Kiểm thử: `dotnet test` 915/915 (+9 `BudgetControlTests`, +1 `DataScopeTests`); `tests/live/t212.py` TẤT CẢ OK; `ui/erp-212-shot.js` UI OK; hồi quy
+  t206, t205, t118, t142, t148, t168, t169, t171, t150, t149, t125, t058, t057, t074, t153–t156, t164, t170, t175–t178, t182, t184, t187, t190, t194,
+  t197, t201, t203, t204, t207–t212 (39 kịch bản) đều rc=0 bad=0, dọn về mốc `1 616527500.00/50`.
+
 ## 2026-12-12 — Claude — Phạm vi dữ liệu theo người dùng + xung đột quyền (164)
 - Người dùng "Tiếp nhé" → đề xuất ERP-GAPS-3 (6 mục), người dùng đồng ý làm theo thứ tự 1→6. Mục (1): đã hỏi 4 quyết định: chiều = **kho + bộ phận
   (mã thống kê, gồm mã con) + dự án (vụ việc)**, chi nhánh hạch toán độc lập vẫn là đơn vị riêng; áp dụng = **chặn ghi + lọc danh sách**, báo cáo tổng

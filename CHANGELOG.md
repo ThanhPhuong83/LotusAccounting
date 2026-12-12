@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-12 — Kiểm soát ngân sách khi phát sinh
+- Màn **Ngân sách** có nút **Kiểm soát khi phát sinh**: tắt / chỉ cảnh báo / chặn; kỳ kiểm theo tháng, luỹ kế từ đầu năm hoặc cả năm; ngưỡng cảnh báo
+  sắp hết (%). Dòng ngân sách có thêm **bộ phận**.
+- Đề nghị mua, đơn mua và đề nghị chi được kiểm với ngân sách theo TK chi phí, dự án (vụ việc), khoản mục phí, bộ phận: số đã chi + **cam kết còn mở**
+  (đề nghị mua chưa lên đơn, đơn mua chưa nhận hoá đơn, đề nghị chi chưa có phiếu chi ghi sổ) + chứng từ đang lập. Dải thông báo cho biết còn được chi
+  bao nhiêu trước khi lưu.
+- Chế độ chặn: người có quyền **Được vượt ngân sách** phải ghi lý do; người không có quyền không lưu / gửi duyệt được. Mọi lần vượt ghi vào **Nhật ký
+  vượt ngân sách**.
+- Dòng đơn mua / đề nghị mua có dự án và khoản mục phí, chuyển tiếp sang hoá đơn mua. Đề nghị chi có khoản mục phí. So sánh ngân sách có cột cam kết còn
+  mở, còn được chi; nhấp đúp xem chứng từ cam kết.
+
 ## 2026-12-12 — Phạm vi dữ liệu theo người dùng, xung đột quyền
 - Màn **Hệ thống › Phạm vi dữ liệu, xung đột quyền**. Quản trị giao cho từng người dùng (theo đơn vị) các **kho**, **bộ phận (mã thống kê — mã cha gồm
   mã con)**, **dự án (vụ việc)** được làm việc; để trống là không giới hạn. Mọi lần đổi ghi nhật ký.

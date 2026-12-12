@@ -6,7 +6,7 @@ namespace ScarletSails.Erp.Api.Features;
 
 /// <summary>Chọn báo giá cho một dòng đề nghị: dòng báo giá NCC và số lượng đặt (theo đơn vị cơ bản).</summary>
 public sealed record QuotePick(long RequestLineId, long QuoteLineId, decimal Quantity);
-public sealed record QuotePickInput(DateTime OrderDate, List<QuotePick> Picks);
+public sealed record QuotePickInput(DateTime OrderDate, List<QuotePick> Picks, string? BudgetOverrideReason = null);
 
 /// <summary>Đề nghị mua hàng (142): so sánh báo giá nhà cung cấp theo dòng, lập đơn mua theo báo giá đã chọn (mỗi báo giá một đơn mua).</summary>
 public static class PurchaseRequestEndpoints
@@ -137,7 +137,7 @@ public static class PurchaseRequestEndpoints
                 var poId = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, ctx.UserId(), null, new OrderInput(
                     "PO", null, input.OrderDate.Date, delivery is DateTime dd && dd >= input.OrderDate.Date ? dd : null, first.PartnerId,
                     $"Mua hàng theo đề nghị {reqNo}, báo giá {quoteNo}", "open", lines, first.Currency, rate,
-                    SourceOrderId: first.QuoteId, RequestId: id));
+                    SourceOrderId: first.QuoteId, RequestId: id), budget: BudgetOverride.Of(ctx, input.BudgetOverrideReason));
                 created.Add(await conn.QuerySingleAsync("""
                     select o.id, o.order_no, p.name as partner_name, o.total_amount, o.currency from orders o join partners p on p.id = o.partner_id where o.id = @poId
                     """, new { poId }, tx));

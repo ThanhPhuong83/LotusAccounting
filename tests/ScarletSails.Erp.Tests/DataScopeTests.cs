@@ -71,6 +71,17 @@ public class DataScopeTests
     }
 
     [Fact]
+    public void Purchase_order_lines_carry_their_own_project()
+    {
+        // Đề nghị mua / đơn mua (165): vụ việc theo dòng — mọi dòng phải có vụ việc thuộc phạm vi.
+        Assert.Null(DataScopeRules.CheckOrder(Proj, null, [null, null], [100, 100]));
+        Assert.Contains("Dòng 2: chọn vụ việc", DataScopeRules.CheckOrder(Proj, null, [null, null], [100, null]));
+        Assert.Contains("Dòng 1: vụ việc (dự án) ngoài phạm vi", DataScopeRules.CheckOrder(Proj, null, [null], [200]));
+        // Dòng không ghi vụ việc lấy vụ việc của đơn
+        Assert.Null(DataScopeRules.CheckOrder(Proj, 100, [null, null], [null, 100]));
+    }
+
+    [Fact]
     public void Cash_requests_scope_by_department_and_project()
     {
         Assert.Null(DataScopeRules.CheckCashRequest(Dept, null, 11));

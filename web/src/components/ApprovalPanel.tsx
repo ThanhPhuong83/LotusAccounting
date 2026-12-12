@@ -1,3 +1,4 @@
+import { saveWithBudgetOverride } from '../screens/trade/BudgetNotice';
 import { useCallback, useEffect, useState } from 'react';
 import { Check, CheckCircle2, Clock, Send, Undo2, X, XCircle } from 'lucide-react';
 import { errorText, get, post } from '../lib/api';
@@ -52,7 +53,9 @@ export function ApprovalPanel(props: { voucherId?: number | null; orderId?: numb
   async function run(path: string, body: object, msg: string) {
     setBusy(true);
     try {
-      const res = await post<{ posted?: boolean; approved?: boolean; post_error?: string | null } | null>(path, body);
+      // Gửi duyệt đề nghị mua / đơn mua bị từ chối trước đó: cam kết ngân sách quay lại (165) — vượt mà bị chặn thì người có quyền ghi lý do.
+      const res = await saveWithBudgetOverride((budget_override_reason) =>
+        post<{ posted?: boolean; approved?: boolean; post_error?: string | null } | null>(path, budget_override_reason ? { ...body, budget_override_reason } : body));
       if (res?.post_error) toast(res.post_error, 'error');
       else toast((res?.approved ? 'Đã duyệt tự động (người gửi là người duyệt).' : msg) + (res?.posted ? ' Chứng từ đã ghi sổ.' : ''));
       load();

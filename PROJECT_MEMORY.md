@@ -729,3 +729,13 @@
   khi vào / đổi đơn vị. Thêm màn vào `SCOPED_SCREENS` thì chạy lại `ui/erp-211-shot.js` (bắt mọi API bị chặn khi mở / lập mới).
 - Xung đột quyền: `SodRules.Defaults` (C#) nạp vào `sod_rules` lần đầu đơn vị dùng (`companies.sod_seeded`); quản trị (is_admin) vi phạm mọi quy tắc.
   Chấp nhận rủi ro không tự chấp nhận cho mình. `CatalogSpec.confirmSave` dùng cho cảnh báo trước khi lưu.
+
+## Kiểm soát ngân sách khi phát sinh (12/12/2026)
+- Cam kết **không lưu**, tính trực tiếp mỗi lần (`BudgetControlService.CommitmentsAsync`): đề nghị mua `open` chưa bị từ chối (yêu cầu duyệt mới nhất)
+  = SL − SL đã lên đơn mua (open / done) − SL đang chờ; đơn mua = SL − SL trên dòng chứng từ ghi sổ (không tính phiếu giao); đề nghị chi submitted /
+  approved, hoặc done mà phiếu chưa có / chưa ghi sổ. Tiền = tiền trước thuế × tỷ giá × phần còn / SL. TK của dòng đơn: `BudgetControl.PurchaseAccount`
+  (cùng quy tắc ItemInfo: hàng kho → TK kho, dịch vụ → TK chi phí).
+- Dòng ngân sách chỉ kiểm dòng chi phí (không kiểm thu nhập 5 / 7); khớp theo tiền tố TK + vụ việc + khoản mục phí (gồm con) + mã thống kê (gồm con).
+- `BudgetGate.BeginAsync` đọc mức dùng trước khi ghi, `EnforceAsync` đọc lại sau khi ghi trong **cùng giao dịch**: chặn chỉ khi chế độ block, dòng vượt và
+  mức dùng sau > trước (giảm / giữ nguyên không chặn). Lỗi chứa "Vượt ngân sách" (409) → web `saveWithBudgetOverride` hỏi lý do rồi gửi lại
+  `budget_override_reason`. Thêm điểm ghi PR / PO / đề nghị chi mới thì phải bọc gate.

@@ -119,6 +119,9 @@ export type TradeLine = {
   /** Mã thống kê của dòng (mang xuống mọi bút toán của dòng). */
   stat_code_id?: number | null;
   stat_code_code?: string | null;
+  /** Khoản mục phí của dòng (165). */
+  expense_item_id?: number | null;
+  expense_item_code?: string | null;
   order_line_id: number | null;
   /** Dòng nguồn: dòng hoá đơn gốc (trả lại), dòng nhập được cộng chi phí (CP) hoặc lô xuất đích danh. */
   source_line_id?: number | null;

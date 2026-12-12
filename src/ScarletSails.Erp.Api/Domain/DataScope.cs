@@ -63,14 +63,25 @@ public static class DataScopeRules
         return applied > 0 ? null : "Chứng từ không mang chiều nào trong phạm vi dữ liệu của bạn (kho / bộ phận / dự án) — bạn không lập được chứng từ này.";
     }
 
-    /// <summary>Đơn hàng: mã thống kê từng dòng; vụ việc của đơn (gán khi tính giá theo đơn) nếu có.</summary>
-    public static string? CheckOrder(DataScope s, int? jobId, IReadOnlyList<int?> lineStatCodes)
+    /// <summary>
+    /// Đơn hàng: mã thống kê từng dòng; vụ việc của dòng (đề nghị mua / đơn mua, 165) hoặc của đơn (gán khi tính giá theo đơn).
+    /// Chiều vụ việc áp dụng khi đơn hoặc một dòng có vụ việc — khi đó mọi dòng phải có vụ việc (dòng, không có thì của đơn) thuộc phạm vi.
+    /// </summary>
+    public static string? CheckOrder(DataScope s, int? jobId, IReadOnlyList<int?> lineStatCodes, IReadOnlyList<int?>? lineJobs = null)
     {
         if (!s.Restricted) return null;
         var applied = 0;
-        if (s.Jobs is not null && jobId is not null)
+        lineJobs ??= [];
+        if (s.Jobs is not null && (jobId is not null || lineJobs.Any(j => j is not null)))
         {
-            if (!s.JobOk(jobId)) return "Vụ việc của đơn hàng ngoài phạm vi dữ liệu của bạn.";
+            if (lineStatCodes.Count == 0 && !s.JobOk(jobId)) return "Vụ việc của đơn hàng ngoài phạm vi dữ liệu của bạn.";
+            for (var i = 0; i < lineStatCodes.Count; i++)
+            {
+                var job = (i < lineJobs.Count ? lineJobs[i] : null) ?? jobId;
+                if (job is null) return $"Dòng {i + 1}: chọn vụ việc (dự án) thuộc phạm vi của bạn.";
+                if (!s.JobOk(job)) return lineJobs.Count > i && lineJobs[i] is not null
+                    ? $"Dòng {i + 1}: vụ việc (dự án) ngoài phạm vi dữ liệu của bạn." : "Vụ việc của đơn hàng ngoài phạm vi dữ liệu của bạn.";
+            }
             applied++;
         }
         if (s.StatCodes is not null)
@@ -83,7 +94,7 @@ public static class DataScopeRules
             }
             applied++;
         }
-        return applied > 0 ? null : "Đơn hàng chỉ phân phạm vi theo mã thống kê (bộ phận) trên dòng — phạm vi của bạn không có mã thống kê nên không lập được đơn hàng.";
+        return applied > 0 ? null : "Đơn hàng phân phạm vi theo mã thống kê (bộ phận) hoặc vụ việc (dự án) trên dòng — đơn chưa mang chiều nào trong phạm vi của bạn nên không lập được đơn hàng.";
     }
 
     /// <summary>Đề nghị thu / chi: mã thống kê, vụ việc của đề nghị.</summary>

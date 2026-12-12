@@ -11,6 +11,7 @@ import { can } from '../../lib/session';
 import { amountInWords } from '../../lib/amountInWords';
 import { printTrade } from './printTrade';
 import { applyPromotions as applyPromotionsTo } from './promotions';
+import { useExpenseItems } from './BudgetNotice';
 import { TRADE_TYPES, calcImport, calcLine, calcMaterialTax, calcSaleTax, importOverrides, materialTaxOverrides, saleTaxOverrides, type TradeCost, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
 import { SourcePicker, sourceQty, type SourceRow } from './SourcePicker';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
@@ -317,6 +318,10 @@ export function TradeEditor(props: {
   }, []);
   const statOpts = useMemo<ComboOption[]>(() => statCodes.filter((e) => e.is_active).map((e) => ({ value: String(e.id), code: e.code, label: e.name })), [statCodes]);
   const showStat = statOpts.length > 0 || lines.some((l) => !!l.stat_code_id);
+  // Khoản mục phí của dòng (165) — ghi xuống sổ cái, khớp ngân sách theo khoản mục; hoá đơn mua theo đơn mua nhận theo dòng đơn.
+  const expenseItems = useExpenseItems();
+  const expenseOpts = useMemo<ComboOption[]>(() => expenseItems.filter((e) => e.is_active).map((e) => ({ value: String(e.id), code: e.code, label: e.name })), [expenseItems]);
+  const showExpense = expenseOpts.length > 0 || lines.some((l) => !!l.expense_item_id);
   const itemOf = (id: number | null) => items.find((i) => i.id === id);
   /** Đơn vị quy đổi của mặt hàng (140); đơn vị mặc định theo chiều bán / mua. */
   const unitsOf = (id: number | null) => itemUnits.filter((u) => u.item_id === id);
@@ -644,7 +649,7 @@ export function TradeEditor(props: {
         ...(binLine(l) ? { bin_id: l.bin_id ?? null, to_bin_id: def.move === 'transfer' ? l.to_bin_id ?? null : null } : {}),
         description: l.description || null, quantity: l.quantity ?? 0, unit_price: def.hasPrice ? l.unit_price ?? 0 : null, uom: l.uom ?? null,
         discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount,
-        vat_rate: def.hasVat ? l.vat_rate : null, account: l.account || null, job_id: l.job_id, stat_code_id: l.stat_code_id ?? null, order_line_id: l.order_line_id,
+        vat_rate: def.hasVat ? l.vat_rate : null, account: l.account || null, job_id: l.job_id, stat_code_id: l.stat_code_id ?? null, expense_item_id: l.expense_item_id ?? null, order_line_id: l.order_line_id,
         source_line_id: l.source_line_id ?? null, source_opening_id: l.source_opening_id ?? null,
         ...(def.code === 'HD' && l.delivery_line_id ? { delivery_line_id: l.delivery_line_id } : {}),
         ...(lotInput(itemOf(l.item_id)) ? { lot_no: l.lot_no || null, expiry_date: l.expiry_date || null } : {}),
@@ -903,6 +908,7 @@ export function TradeEditor(props: {
               <th style={{ minWidth: 170 }}>Diễn giải</th>
               <th style={{ width: 110 }}>Vụ việc</th>
               {showStat && <th style={{ width: 130 }}>Mã thống kê</th>}
+              {showExpense && <th style={{ width: 130 }}>Khoản mục phí</th>}
               <th style={{ width: 32 }} />
             </tr>
           </thead>
@@ -1051,6 +1057,9 @@ export function TradeEditor(props: {
                   {showStat && (
                     <td><Combo value={l.stat_code_id ? String(l.stat_code_id) : null} options={statOpts} onChange={(v) => setLine(i, { stat_code_id: v ? Number(v) : null })} allowClear dropdownWidth={360} showValue /></td>
                   )}
+                  {showExpense && (
+                    <td><Combo value={l.expense_item_id ? String(l.expense_item_id) : null} options={expenseOpts} onChange={(v) => setLine(i, { expense_item_id: v ? Number(v) : null })} allowClear dropdownWidth={360} showValue /></td>
+                  )}
                   <td>
                     <button className="icon-btn" title="Xoá dòng" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}>
                       <Trash2 size={15} />
@@ -1088,7 +1097,7 @@ export function TradeEditor(props: {
               {def.hasVat && <td />}
               {def.hasVat && <td className="num"><b>{fm(totals.vat)}</b></td>}
               {isCostVoucher && <td className="num"><b>{fmtMoney(lines.reduce((s, l) => s + (l.extra_cost ?? 0), 0))}</b></td>}
-              <td colSpan={(def.hasPrice || isCostVoucher ? 0 : 1) + (showAcc ? 1 : 0) + (showStat ? 1 : 0) + 3} />
+              <td colSpan={(def.hasPrice || isCostVoucher ? 0 : 1) + (showAcc ? 1 : 0) + (showStat ? 1 : 0) + (showExpense ? 1 : 0) + 3} />
             </tr>
           </tfoot>
         </table>

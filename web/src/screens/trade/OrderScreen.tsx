@@ -13,6 +13,7 @@ import { applyPromotions } from './promotions';
 import { lineFromDelivery, loadPendingDeliveries } from './deliveries';
 import type { TradePrefill } from './TradeEditor';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
+import { BudgetNotice, saveWithBudgetOverride, useExpenseItems } from './BudgetNotice';
 import { RiskNotice } from './RiskNotice';
 import { AttachmentPanel, AttachmentsDialog, FileCountCell, finishPending } from '../../components/Attachments';
 import { ApprovalPanel, type ApprovalDoc } from '../../components/ApprovalPanel';
@@ -65,6 +66,8 @@ type Line = {
   promotion_id?: number | null; promotion_code?: string | null;
   /** Mã thống kê của dòng — chuyển sang hoá đơn / đơn lập từ báo giá. */
   stat_code_id?: number | null; stat_code_code?: string | null;
+  /** Đề nghị mua / báo giá NCC / đơn mua (165): vụ việc, khoản mục phí của dòng — so ngân sách, chuyển sang hoá đơn mua. */
+  job_id?: number | null; job_code?: string | null; expense_item_id?: number | null; expense_item_code?: string | null;
   /** Đơn vị quy đổi (140): trên form quantity / unit_price theo đơn vị này; máy chủ trả uom_qty / uom_price, quantity / invoiced_qty theo đơn vị cơ bản. */
   uom?: string | null; uom_factor?: number | null; uom_qty?: number | null; uom_price?: number | null;
   /** Chỉ trên form: giá lấy từ bảng giá. */
@@ -156,7 +159,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
 
   async function changeStatus(r: Row, s: Status) {
     try {
-      await put(`/orders/${r.id}/status`, { status: s });
+      await saveWithBudgetOverride((budget_override_reason) => put(`/orders/${r.id}/status`, { status: s, budget_override_reason }));
       toast('Đã cập nhật trạng thái.');
       load(r.id);
     } catch (e) {
@@ -201,7 +204,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
           ...uomRemaining(l, done(l)),
           discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
           vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), description: l.description, order_line_id: l.id ?? null, stat_code_id: l.stat_code_id ?? null,
-          ...(sale ? { promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null } : {}),
+          ...(sale ? { promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null } : { job_id: l.job_id ?? null, expense_item_id: l.expense_item_id ?? null }),
         }))],
       };
       drillTo(TRADE_TYPES[type].screen, { prefill });
@@ -251,7 +254,8 @@ export function OrderScreen({ kind }: { kind: Kind }) {
           ...(l.uom ? { uom: l.uom, uom_factor: Number(l.uom_factor), quantity: Number(l.uom_qty), unit_price: Number(l.uom_price) } : {}),
           discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
           vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), auto_price: false, stat_code_id: l.stat_code_id ?? null,
-          ...(rfq ? { request_line_id: l.request_line_id ?? null } : { promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null }),
+          ...(rfq ? { request_line_id: l.request_line_id ?? null, job_id: l.job_id ?? null, expense_item_id: l.expense_item_id ?? null }
+            : { promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null }),
         })),
       };
       drillTo(rfq ? 'purchase/orders' : 'sales/orders', { prefill });
@@ -588,6 +592,22 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
   }, []);
   const statOpts = useMemo<ComboOption[]>(() => statCodes.filter((e) => e.is_active).map((e) => ({ value: String(e.id), code: e.code, label: e.name })), [statCodes]);
   const showStat = statOpts.length > 0 || lines.some((l) => !!l.stat_code_id);
+  // Vụ việc, khoản mục phí theo dòng (165): đề nghị mua, báo giá NCC, đơn mua.
+  const purchaseDims = kind === 'PR' || kind === 'PO' || rfq;
+  const jobs = useCatalog('jobs');
+  const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
+  const expenseItems = useExpenseItems();
+  const expenseOpts = useMemo<ComboOption[]>(() => expenseItems.filter((e) => e.is_active).map((e) => ({ value: String(e.id), code: e.code, label: e.name })), [expenseItems]);
+  const extraCols = (showStat ? 1 : 0) + (purchaseDims ? 2 : 0);
+  // Kiểm soát ngân sách khi phát sinh (165): đề nghị mua / đơn mua đang thực hiện.
+  const budgetBody = (kind === 'PR' || kind === 'PO') && head.status === 'open' && head.order_date ? {
+    kind: kind as 'PR' | 'PO', id, date: head.order_date, exchange_rate: kind === 'PO' && isForeign ? head.exchange_rate : 1,
+    lines: lines.flatMap((l, i) => (l.item_id && l.quantity ? [{
+      item_id: l.item_id, quantity: (l.quantity ?? 0) * (l.uom ? Number(l.uom_factor) || 1 : 1), net: calc[i].net, job_id: l.job_id ?? null,
+      stat_code_id: l.stat_code_id ?? null, expense_item_id: l.expense_item_id ?? null, request_line_id: l.request_line_id ?? null,
+      done_qty: Number(req ? l.purchased_qty ?? 0 : l.invoiced_qty ?? 0),
+    }] : [])),
+  } : null;
 
   /** Hỏi bảng giá cho các dòng chưa sửa tay đơn giá. */
   async function applyPrices(target: Line[], only?: number[], h = head) {
@@ -641,14 +661,15 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
         item_id: l.item_id, description: l.description || null, quantity: l.quantity ?? 0, unit_price: l.unit_price ?? 0, uom: l.uom ?? null,
         discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount, vat_rate: l.vat_rate,
         promotion_id: sale ? l.promotion_id ?? null : null, stat_code_id: l.stat_code_id ?? null, request_line_id: head.request_id ? l.request_line_id ?? null : null,
+        job_id: purchaseDims ? l.job_id ?? null : null, expense_item_id: purchaseDims ? l.expense_item_id ?? null : null,
       })),
     };
     setBusy(true);
     try {
-      const r = await saveWithCreditOverride((credit_override) => {
-        const b = { ...body, credit_override };
+      const r = await saveWithBudgetOverride((budget_override_reason) => saveWithCreditOverride((credit_override) => {
+        const b = { ...body, credit_override, budget_override_reason };
         return id === null ? post<{ id: number }>('/orders', b) : put<{ id: number }>(`/orders/${id}`, b);
-      });
+      }));
       if (id === null && prefill?.opportunity_id) await post(`/crm/opportunities/${prefill.opportunity_id}/link-order`, { order_id: r.id });
       await finishPending(r.id, pending, 'order');
       toast(prefill?.opportunity_id ? (quote ? 'Đã lưu báo giá và gắn vào cơ hội bán hàng.' : 'Đã lưu đơn và gắn vào cơ hội bán hàng.') : prefill?.source_order_no ? `Đã lập đơn từ ${rfq || kind === 'PO' ? 'báo giá NCC' : 'báo giá'} ${prefill.source_order_no}.` : quote || req || rfq ? `Đã lưu ${M.noun}.` : 'Đã lưu đơn.');
@@ -665,7 +686,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
     <Dialog
       title={`${id === null ? 'Thêm' : 'Sửa'} ${M.full}${prefill?.source_order_no ? ` — từ báo giá ${prefill.source_order_no}` : ''}${head.request_no ? ` — theo đề nghị ${head.request_no}` : ''}`}
       onClose={onClose}
-      width={showStat ? "min(1240px, 96vw)" : "min(1100px, 96vw)"}
+      width={extraCols >= 2 ? 'min(1420px, 97vw)' : extraCols === 1 ? 'min(1240px, 96vw)' : 'min(1100px, 96vw)'}
       bodyClass="voucher-body"
       footer={
         <>
@@ -676,6 +697,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
       }
     >
       {(kind === 'PO' || rfq) && <RiskNotice partnerId={head.partner_id} />}
+      <BudgetNotice body={budgetBody} />
       {kind === 'SO' && head.status === 'open' && <CreditNotice partnerId={head.partner_id} amount={total * (isForeign ? head.exchange_rate ?? 0 : 1)} orderId={id} />}
       {kind === 'SO' && head.status === 'open' && <AtpNotice date={head.delivery_date ?? head.order_date} orderId={id} lines={lines}
         onMoveDate={(d) => setHead((h) => ({ ...h, delivery_date: d }))} />}
@@ -757,6 +779,8 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
               <th style={{ width: 84 }}>Thuế</th>
               <th style={{ width: 110 }} className="num">Tiền thuế</th>
               {showStat && <th style={{ width: 130 }}>Mã thống kê</th>}
+              {purchaseDims && <th style={{ width: 120 }}>Vụ việc</th>}
+              {purchaseDims && <th style={{ width: 130 }}>Khoản mục phí</th>}
               <th>Ghi chú</th>
               <th style={{ width: 32 }} />
             </tr>
@@ -816,6 +840,12 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
                   {showStat && (
                     <td><Combo value={l.stat_code_id ? String(l.stat_code_id) : null} options={statOpts} onChange={(v) => setLine(i, { stat_code_id: v ? Number(v) : null })} allowClear dropdownWidth={360} showValue /></td>
                   )}
+                  {purchaseDims && (
+                    <td><Combo value={l.job_id ? String(l.job_id) : null} options={jobOpts} onChange={(v) => setLine(i, { job_id: v ? Number(v) : null })} allowClear dropdownWidth={360} showValue /></td>
+                  )}
+                  {purchaseDims && (
+                    <td><Combo value={l.expense_item_id ? String(l.expense_item_id) : null} options={expenseOpts} onChange={(v) => setLine(i, { expense_item_id: v ? Number(v) : null })} allowClear dropdownWidth={360} showValue /></td>
+                  )}
                   <td><input className="inp" value={l.description ?? ''} disabled={locked} onChange={(e) => setLine(i, { description: e.target.value })} /></td>
                   <td>
                     <button className="icon-btn" title="Xoá dòng" disabled={locked || lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}><Trash2 size={15} /></button>
@@ -842,7 +872,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
               <td />
               <td />
               <td className="num"><b>{fm(calc.reduce((s, c) => s + c.vat, 0))}</b></td>
-              <td colSpan={showStat ? 3 : 2} className="muted">Tổng: <b>{fm(total)}</b>{isForeign && ` ${head.currency} ≈ ${fmtMoney(Math.round(total * (head.exchange_rate ?? 0)))} VND`}{head.delivery_date && ` · giao ${fmtDate(head.delivery_date)}`}</td>
+              <td colSpan={2 + extraCols} className="muted">Tổng: <b>{fm(total)}</b>{isForeign && ` ${head.currency} ≈ ${fmtMoney(Math.round(total * (head.exchange_rate ?? 0)))} VND`}{head.delivery_date && ` · giao ${fmtDate(head.delivery_date)}`}</td>
             </tr>
           </tfoot>
         </table>

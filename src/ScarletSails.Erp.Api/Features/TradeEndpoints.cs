@@ -11,11 +11,12 @@ public sealed record RecalcInput(DateTime From, DateTime To);
 /// <param name="Uom">Đơn vị quy đổi (140); Quantity / UnitPrice khi đó là UomQuantity / UomPrice theo đơn vị này.</param>
 public sealed record OrderLineInput(int ItemId, string? Description, decimal Quantity, decimal? UnitPrice,
     decimal? DiscountRate, decimal? DiscountAmount, decimal? VatRate, int? PromotionId = null, int? StatCodeId = null,
-    string? Uom = null, decimal? UomQuantity = null, decimal? UomPrice = null, long? RequestLineId = null);
+    string? Uom = null, decimal? UomQuantity = null, decimal? UomPrice = null, long? RequestLineId = null, int? JobId = null, int? ExpenseItemId = null);
 public sealed record OrderInput(string Kind, string? OrderNo, DateTime OrderDate, DateTime? DeliveryDate, int PartnerId,
     string? Description, string? Status, List<OrderLineInput> Lines, string? Currency = null, decimal? ExchangeRate = null, bool CreditOverride = false,
-    DateTime? ValidUntil = null, int? SalespersonId = null, int? SourceOrderId = null, int? ContractId = null, int? RequestId = null);
-public sealed record OrderStatusInput(string Status);
+    DateTime? ValidUntil = null, int? SalespersonId = null, int? SourceOrderId = null, int? ContractId = null, int? RequestId = null,
+    string? BudgetOverrideReason = null);
+public sealed record OrderStatusInput(string Status, string? BudgetOverrideReason = null);
 
 /// <summary>Bán hàng, mua hàng, kho: danh mục hàng/kho, tồn đầu kỳ, chứng từ hàng hoá, đơn hàng, báo cáo kho.</summary>
 public static class TradeEndpoints
@@ -448,6 +449,7 @@ public static class TradeEndpoints
                        t.description, t.quantity, t.unit_price, t.amount, t.discount_rate, t.discount_amount, t.vat_rate, t.vat_amount,
                        t.unit_cost, t.cost_amount, t.account, t.job_id, j.code as job_code, t.order_line_id,
                        t.stat_code_id, (select sc.code from stat_codes sc where sc.id = t.stat_code_id) as stat_code_code,
+                       t.expense_item_id, (select ei.code from expense_items ei where ei.id = t.expense_item_id) as expense_item_code,
                        t.uom, t.uom_factor, t.uom_qty, t.uom_price, t.delivery_line_id,
                        t.bin_id, (select b.code from warehouse_bins b where b.id = t.bin_id) as bin_code,
                        t.to_bin_id, (select b.code from warehouse_bins b where b.id = t.to_bin_id) as to_bin_code,
@@ -714,6 +716,8 @@ public static class TradeEndpoints
             var lines = await conn.QueryAsync("""
                 select ol.*, i.code as item_code, i.name as item_name, i.unit, i.item_type, (select pr.code from promotions pr where pr.id = ol.promotion_id) as promotion_code,
                        (select sc.code from stat_codes sc where sc.id = ol.stat_code_id) as stat_code_code,
+                       (select j.code from jobs j where j.id = ol.job_id) as job_code,
+                       (select ei.code from expense_items ei where ei.id = ol.expense_item_id) as expense_item_code,
                        (select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
                         where t.order_line_id = ol.id and not v.is_delivery) as invoiced_qty,
                        (select coalesce(sum(t.quantity), 0) from trade_lines t where t.order_line_id = ol.id and t.delivery_line_id is null) as delivered_qty,
@@ -739,13 +743,15 @@ public static class TradeEndpoints
         g.MapPost("", async (HttpContext ctx, Db db, OrderInput input) =>
         {
             await DataScopeGuard.OrderInputAsync(ctx, db, null, input);
-            return Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), null, input, ctx.User.HasPerm(Perm.CreditOverride)) });
+            return Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), null, input, ctx.User.HasPerm(Perm.CreditOverride),
+                BudgetOverride.Of(ctx, input.BudgetOverrideReason)) });
         }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
         g.MapPut("/{id:int}", async (HttpContext ctx, Db db, int id, OrderInput input) =>
         {
             await DataScopeGuard.OrderInputAsync(ctx, db, id, input);
-            return Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), id, input, ctx.User.HasPerm(Perm.CreditOverride)) });
+            return Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), id, input, ctx.User.HasPerm(Perm.CreditOverride),
+                BudgetOverride.Of(ctx, input.BudgetOverrideReason)) });
         }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
         g.MapPut("/{id:int}/status", async (HttpContext ctx, Db db, int id, OrderStatusInput input) =>
@@ -753,12 +759,18 @@ public static class TradeEndpoints
             var status = NormalizeStatus(input.Status);
             await using var conn = await db.OpenAsync();
             await DataScopeGuard.OrderAsync(ctx, conn, id);
-            var n = await conn.ExecuteAsync("update orders set status = @status, updated_by = @u, updated_at = now() where id = @id and company_id = @c",
-                new { status, id, c = ctx.CompanyId(), u = ctx.UserId() });
-            if (n == 0) throw new ErpException("Không tìm thấy đơn hàng.", 404);
+            await using var tx = await conn.BeginTransactionAsync();
+            var kind = await conn.ExecuteScalarAsync<string?>("select kind from orders where id = @id and company_id = @c for update", new { id, c = ctx.CompanyId() }, tx)
+                ?? throw new ErpException("Không tìm thấy đơn hàng.", 404);
+            // Kiểm soát ngân sách (165): mở lại / chuyển nháp sang đang thực hiện đề nghị mua, đơn mua làm phát sinh cam kết.
+            var gate = kind is "PR" or "PO" ? await BudgetControlService.BeginAsync(conn, tx, ctx.CompanyId()) : null;
+            await conn.ExecuteAsync("update orders set status = @status, updated_by = @u, updated_at = now() where id = @id", new { status, id, u = ctx.UserId() }, tx);
             // Huỷ / mở lại đơn mua theo đề nghị → đề nghị tính lại đã đặt mua đủ hay chưa (142).
-            await RefreshRequestAsync(conn, null, await conn.ExecuteScalarAsync<int?>("select request_id from orders where id = @id and kind = 'PO'", new { id }));
-            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "status", "order", id, status);
+            await RefreshRequestAsync(conn, tx, await conn.ExecuteScalarAsync<int?>("select request_id from orders where id = @id and kind = 'PO'", new { id }, tx));
+            if (gate is not null)
+                await gate.EnforceAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), new BudgetDocRef(kind, id), BudgetOverride.Of(ctx, input.BudgetOverrideReason));
+            await Audit.WriteAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), "status", "order", id, status);
+            await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
@@ -817,20 +829,23 @@ public static class TradeEndpoints
             ? (c, t, vid) => CreditEndpoints.EnforceInvoiceAsync(c, t, ctx.CompanyId(), ctx.UserId(), ctx.User.HasPerm(Perm.CreditOverride), input.CreditOverride, vid)
             : null;
 
-    private static async Task<int> SaveOrder(Db db, int companyId, int userId, int? id, OrderInput input, bool canOverride = false)
+    private static async Task<int> SaveOrder(Db db, int companyId, int userId, int? id, OrderInput input, bool canOverride = false, BudgetOverride? budget = null)
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
-        var orderId = await SaveOrderInTx(conn, tx, companyId, userId, id, input, canOverride);
+        var orderId = await SaveOrderInTx(conn, tx, companyId, userId, id, input, canOverride, budget);
         await tx.CommitAsync();
         return orderId;
     }
 
     /// <summary>Lưu đơn hàng / báo giá trong giao dịch của bên gọi (không commit).</summary>
     internal static async Task<int> SaveOrderInTx(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, int userId, int? id,
-        OrderInput input, bool canOverride = false)
+        OrderInput input, bool canOverride = false, BudgetOverride? budget = null)
     {
         var kind = NormalizeKind(input.Kind);
+        // Kiểm soát ngân sách khi phát sinh (165): cam kết của đề nghị mua / đơn mua trước khi lưu.
+        var gate = kind is "PR" or "PO" ? await BudgetControlService.BeginAsync(conn, tx, companyId) : null;
+        input = await PurchaseDimensionsAsync(conn, tx, companyId, kind, input);
         var status = NormalizeStatus(input.Status);
         if (input.Lines is null || input.Lines.Count == 0) throw new ErpException("Đơn hàng phải có ít nhất một dòng hàng.");
         if (input.DeliveryDate is DateTime dd && dd.Date < input.OrderDate.Date) throw new ErpException("Ngày giao không được trước ngày đặt.");
@@ -957,13 +972,15 @@ public static class TradeEndpoints
                 if (previousContract != contractId) throw new ErpException("Đơn đã lập hoá đơn, không đổi hợp đồng được.");
                 if (previousRequest != requestId) throw new ErpException("Đơn đã lập hoá đơn, không đổi đề nghị mua hàng được.");
                 foreach (var l in lines)
-                    await conn.ExecuteAsync("update order_lines set stat_code_id = @s where order_id = @oid and line_no = @n",
-                        new { s = input.Lines[l.LineNo - 1].StatCodeId, oid, n = l.LineNo }, tx);
+                    await conn.ExecuteAsync("update order_lines set stat_code_id = @s, job_id = @j, expense_item_id = @e where order_id = @oid and line_no = @n",
+                        new { s = input.Lines[l.LineNo - 1].StatCodeId, j = input.Lines[l.LineNo - 1].JobId, e = input.Lines[l.LineNo - 1].ExpenseItemId,
+                            oid, n = l.LineNo }, tx);
                 await conn.ExecuteAsync("""
                     update orders set order_no = @orderNo, order_date = @d::date, delivery_date = @dd::date, partner_id = @p,
                         description = @desc, status = @status, salesperson_id = @salesperson, contract_id = @contractId, updated_by = @userId, updated_at = now() where id = @oid
                     """, new { orderNo, d = input.OrderDate.Date, dd = input.DeliveryDate?.Date, p = input.PartnerId,
                         desc = input.Description?.Trim(), status, salesperson, contractId, userId, oid }, tx);
+                if (gate is not null) await gate.EnforceAsync(conn, tx, companyId, userId, new BudgetDocRef(kind, oid), budget);
                 return oid;
             }
             await conn.ExecuteAsync("""
@@ -1004,12 +1021,13 @@ public static class TradeEndpoints
         {
             await conn.ExecuteAsync("""
                 insert into order_lines(order_id, line_no, item_id, description, quantity, unit_price, amount, discount_rate,
-                    discount_amount, vat_rate, vat_amount, promotion_id, stat_code_id, uom, uom_factor, uom_qty, uom_price, request_line_id)
+                    discount_amount, vat_rate, vat_amount, promotion_id, stat_code_id, uom, uom_factor, uom_qty, uom_price, request_line_id, job_id, expense_item_id)
                 values (@orderId, @LineNo, @ItemId, @Description, @Quantity, @UnitPrice, @Amount, @DiscountRate, @DiscountAmount, @VatRate, @VatAmount, @promotionId,
-                    @statCodeId, @Uom, @UomFactor, @UomQuantity, @UomPrice, @requestLineId)
+                    @statCodeId, @Uom, @UomFactor, @UomQuantity, @UomPrice, @requestLineId, @jobId, @expenseItemId)
                 """, new { orderId, l.LineNo, l.Uom, l.UomFactor, l.UomQuantity, l.UomPrice, ItemId = l.Item.Id, l.Description, l.Quantity, l.UnitPrice, l.Amount, l.DiscountRate,
                     l.DiscountAmount, l.VatRate, l.VatAmount, promotionId = sale ? input.Lines[l.LineNo - 1].PromotionId : null,
-                    statCodeId = input.Lines[l.LineNo - 1].StatCodeId, requestLineId = requestId is null ? null : input.Lines[l.LineNo - 1].RequestLineId }, tx);
+                    statCodeId = input.Lines[l.LineNo - 1].StatCodeId, requestLineId = requestId is null ? null : input.Lines[l.LineNo - 1].RequestLineId,
+                    jobId = input.Lines[l.LineNo - 1].JobId, expenseItemId = input.Lines[l.LineNo - 1].ExpenseItemId }, tx);
         }
         if (kind == "PO")
         {
@@ -1022,8 +1040,42 @@ public static class TradeEndpoints
             await CreditEndpoints.EnforceAsync(conn, tx, companyId, userId, canOverride, input.CreditOverride, input.PartnerId,
                 exposure - oldExposure, null, $"đơn bán {orderNo}", orderId, exposure);
         }
+        if (gate is not null) await gate.EnforceAsync(conn, tx, companyId, userId, new BudgetDocRef(kind, orderId), budget);
         await Audit.WriteAsync(conn, tx, companyId, userId, id is null ? "create" : "update", "order", orderId, $"{kind} {orderNo}");
         return orderId;
+    }
+
+    /// <summary>
+    /// Vụ việc, khoản mục phí theo dòng (165) — chỉ đề nghị mua, báo giá NCC, đơn mua; loại đơn khác bỏ qua.
+    /// Dòng theo đề nghị mua chưa chọn thì lấy theo dòng đề nghị. Vụ việc, khoản mục phí phải thuộc đơn vị (khoản mục phí đang dùng).
+    /// </summary>
+    private static async Task<OrderInput> PurchaseDimensionsAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, string kind, OrderInput input)
+    {
+        if (input.Lines is null) return input;
+        if (kind is not ("PR" or "PO" or "RQ"))
+            return input.Lines.Any(l => l.JobId is not null || l.ExpenseItemId is not null)
+                ? input with { Lines = input.Lines.Select(l => l with { JobId = null, ExpenseItemId = null }).ToList() } : input;
+        var reqLines = input.Lines.Where(l => l.RequestLineId is not null && (l.JobId is null || l.ExpenseItemId is null)).Select(l => l.RequestLineId!.Value).ToArray();
+        if (reqLines.Length > 0)
+        {
+            var src = (await conn.QueryAsync<(long Id, int? JobId, int? ItemId)>(
+                "select l.id, l.job_id, l.expense_item_id from order_lines l join orders o on o.id = l.order_id where l.id = any(@reqLines) and o.company_id = @companyId",
+                new { reqLines, companyId }, tx)).ToDictionary(x => x.Id);
+            input = input with
+            {
+                Lines = input.Lines.Select(l => l.RequestLineId is long r && src.TryGetValue(r, out var s)
+                    ? l with { JobId = l.JobId ?? s.JobId, ExpenseItemId = l.ExpenseItemId ?? s.ItemId } : l).ToList(),
+            };
+        }
+        var jobIds = input.Lines.Select(l => l.JobId).OfType<int>().Distinct().ToArray();
+        if (jobIds.Length > 0 && await conn.ExecuteScalarAsync<int>("select count(*) from jobs where company_id = @companyId and id = any(@jobIds)",
+                new { companyId, jobIds }, tx) != jobIds.Length)
+            throw new ErpException("Có vụ việc không thuộc đơn vị đang làm việc.");
+        var itemIds = input.Lines.Select(l => l.ExpenseItemId).OfType<int>().Distinct().ToArray();
+        if (itemIds.Length > 0 && await conn.ExecuteScalarAsync<int>("select count(*) from expense_items where company_id = @companyId and is_active and id = any(@itemIds)",
+                new { companyId, itemIds }, tx) != itemIds.Length)
+            throw new ErpException("Có khoản mục phí không thuộc đơn vị đang làm việc hoặc đã ngừng dùng.");
+        return input;
     }
 
     /// <summary>

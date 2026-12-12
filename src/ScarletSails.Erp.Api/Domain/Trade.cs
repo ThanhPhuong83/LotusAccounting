@@ -153,7 +153,8 @@ public sealed record TradeLineInput(
     List<string>? Serials = null,
     int? BinId = null,
     int? ToBinId = null,
-    int? CompletionId = null);
+    int? CompletionId = null,
+    int? ExpenseItemId = null);
 
 /// <summary>Dòng hàng đã tính tiền. UnitCost/CostAmount điền sau (giá vốn) với dòng tính theo giá vốn.</summary>
 public sealed record TradeLine(
@@ -177,6 +178,8 @@ public sealed record TradeLine(
     public long? SourceLineId { get; init; }
     /// <summary>Mã thống kê của dòng (102) — mang xuống mọi bút toán của dòng.</summary>
     public int? StatCodeId { get; init; }
+    /// <summary>Khoản mục phí của dòng (165) — mang xuống mọi bút toán của dòng như mã thống kê.</summary>
+    public int? ExpenseItemId { get; init; }
     /// <summary>Đơn vị tính quy đổi đã nhập (140): đơn vị, hệ số ra đơn vị cơ bản, số lượng và đơn giá theo đơn vị đó; null = nhập theo đơn vị cơ bản.</summary>
     public string? Uom { get; init; }
     public decimal? UomFactor { get; init; }
@@ -207,7 +210,7 @@ public sealed record TradeLine(
 /// <param name="PartnerId">Đối tượng riêng của bút toán (chi phí mua trả cho nhà cung cấp khác); null = đối tượng đầu chứng từ.</param>
 /// <param name="VatRate">Thuế suất của bút toán thuế ghi theo chi phí mua (lên bảng kê qua dòng thuế của bút toán).</param>
 public sealed record Posting(string Debit, string Credit, decimal Amount, string Description, int? JobId, decimal AmountFc = 0, int? PartnerId = null,
-    decimal? VatRate = null, decimal VatBase = 0, int? StatCodeId = null);
+    decimal? VatRate = null, decimal VatBase = 0, int? StatCodeId = null, int? ExpenseItemId = null);
 
 /// <summary>
 /// Chi phí mua phân bổ vào giá kho (Amount, VatAmount: VND). Chứng từ chi phí mua lập bằng ngoại tệ (081): AmountFc / VatAmountFc = nguyên tệ theo hoá đơn
@@ -332,6 +335,7 @@ public static class TradeRules
             SourceLineId = input.SourceLineId,
             SourceOpeningId = input.SourceOpeningId,
             StatCodeId = input.StatCodeId,
+            ExpenseItemId = input.ExpenseItemId,
             DeliveryLineId = type.Kind == TradeKind.Sale ? input.DeliveryLineId : null,
             Uom = uom,
             UomFactor = uom is null ? null : factor,
@@ -489,8 +493,8 @@ public static class TradeRules
                 case TradeKind.PurchaseCost:
                     break; // chi phí mua về sau: hạch toán theo chi phí bên dưới
             }
-            if (l.StatCodeId is not null)
-                for (var k = first; k < raw.Count; k++) raw[k] = raw[k] with { StatCodeId = l.StatCodeId };
+            if (l.StatCodeId is not null || l.ExpenseItemId is not null)
+                for (var k = first; k < raw.Count; k++) raw[k] = raw[k] with { StatCodeId = l.StatCodeId, ExpenseItemId = l.ExpenseItemId };
         }
 
         // Chi phí mua: Nợ TK kho của dòng / Có TK chi phí (đối tượng riêng của chi phí). Chi phí ngoại tệ: nguyên tệ chia theo phần VND từng bút toán
@@ -510,8 +514,8 @@ public static class TradeRules
                 {
                     var e = expensed?[c][i] ?? 0;
                     var desc = costs[c].Description ?? "Chi phí mua hàng";
-                    raw.Add(new(list[i].Account, costs[c].Account, allocation[c][i] - e, desc, list[i].JobId, fc[2 * i], costs[c].PartnerId, StatCodeId: list[i].StatCodeId));
-                    if (e != 0) raw.Add(new(list[i].Item.CogsAcc, costs[c].Account, e, desc + " (hàng đã bán)", list[i].JobId, fc[2 * i + 1], costs[c].PartnerId, StatCodeId: list[i].StatCodeId));
+                    raw.Add(new(list[i].Account, costs[c].Account, allocation[c][i] - e, desc, list[i].JobId, fc[2 * i], costs[c].PartnerId, StatCodeId: list[i].StatCodeId, ExpenseItemId: list[i].ExpenseItemId));
+                    if (e != 0) raw.Add(new(list[i].Item.CogsAcc, costs[c].Account, e, desc + " (hàng đã bán)", list[i].JobId, fc[2 * i + 1], costs[c].PartnerId, StatCodeId: list[i].StatCodeId, ExpenseItemId: list[i].ExpenseItemId));
                 }
             }
         // Thuế GTGT đầu vào của chi phí mua (hoá đơn riêng của chi phí): Nợ 1331 / Có TK của chi phí, kèm thuế suất + giá chưa thuế.
@@ -525,9 +529,9 @@ public static class TradeRules
             : p).ToList();
         return raw
             .Where(p => (p.Amount != 0 || p.AmountFc != 0) && p.Debit != p.Credit)
-            .GroupBy(p => (p.Debit, p.Credit, p.JobId, p.PartnerId, p.VatRate, p.StatCodeId))
+            .GroupBy(p => (p.Debit, p.Credit, p.JobId, p.PartnerId, p.VatRate, p.StatCodeId, p.ExpenseItemId))
             .Select(g => new Posting(g.Key.Debit, g.Key.Credit, g.Sum(p => p.Amount), g.First().Description, g.Key.JobId,
-                g.Sum(p => p.AmountFc), g.Key.PartnerId, g.Key.VatRate, g.Sum(p => p.VatBase), g.Key.StatCodeId))
+                g.Sum(p => p.AmountFc), g.Key.PartnerId, g.Key.VatRate, g.Sum(p => p.VatBase), g.Key.StatCodeId, g.Key.ExpenseItemId))
             .ToList();
     }
 

@@ -82,7 +82,9 @@ public static class DataScopeGuard
             await OrderAsync(ctx, conn, oid);
             job = await conn.ExecuteScalarAsync<int?>("select job_id from orders where id = @oid", new { oid });
         }
-        var err = DataScopeRules.CheckOrder(ctx.DataScope(), job, (input.Lines ?? []).Select(l => l.StatCodeId).ToList());
+        var kind = input.Kind?.Trim().ToUpperInvariant();
+        var lineJobs = kind is "PR" or "PO" or "RQ" ? (input.Lines ?? []).Select(l => l.JobId).ToList() : null;
+        var err = DataScopeRules.CheckOrder(ctx.DataScope(), job, (input.Lines ?? []).Select(l => l.StatCodeId).ToList(), lineJobs);
         if (err is not null) throw new ErpException(err, 403);
     }
 

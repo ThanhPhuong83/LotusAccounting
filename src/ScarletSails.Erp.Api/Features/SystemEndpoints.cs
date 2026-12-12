@@ -50,6 +50,7 @@ public static class SystemEndpoints
         [Perm.SubcontractEdit] = "Lập / sửa lệnh gia công ngoài, giao / nhận lại NVL, nhận thành phẩm gia công (tiêu hao NVL, phí gia công, chi phí khác)",
         [Perm.SubcontractApprove] = "Quyết toán / huỷ quyết toán lệnh gia công (NVL còn lại: nhận lại kho, bắt bồi thường, tính vào giá thành)",
         [Perm.CloseManage] = "Quản lý danh mục việc khoá sổ: mẫu việc, sinh danh mục kỳ, phân công / hạn / phụ thuộc, đánh dấu không áp dụng",
+        [Perm.BudgetOverride] = "Lưu đề nghị mua / đơn mua / đề nghị chi vượt ngân sách khi đơn vị chọn chặn (ghi lý do, nhật ký)",
     };
 
     public static void Map(RouteGroupBuilder api)

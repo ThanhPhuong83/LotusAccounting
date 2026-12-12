@@ -116,6 +116,48 @@ export function confirmDialog(message: ReactNode, opts: { title?: string; okText
   });
 }
 
+/* ---------------- Nhập lý do ---------------- */
+/** Hỏi một đoạn chữ (lý do…). Trả null khi huỷ; minLength: số ký tự tối thiểu sau khi bỏ khoảng trắng hai đầu. */
+export function promptText(message: ReactNode, opts: { title?: string; okText?: string; label?: string; minLength?: number; maxLength?: number; danger?: boolean } = {}): Promise<string | null> {
+  return new Promise((resolve) => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const done = (v: string | null) => {
+      root.unmount();
+      host.remove();
+      resolve(v);
+    };
+    function Body() {
+      const [text, setText] = useState('');
+      const min = opts.minLength ?? 1;
+      const ok = text.trim().length >= min;
+      return (
+        <Dialog
+          title={opts.title ?? 'Nhập lý do'}
+          onClose={() => done(null)}
+          width={520}
+          footer={
+            <>
+              <button className="btn" onClick={() => done(null)}>Huỷ</button>
+              <button className={'btn ' + (opts.danger ? 'btn-danger' : 'btn-primary')} disabled={!ok} onClick={() => done(text.trim())} data-testid="prompt-ok">
+                {opts.okText ?? 'Đồng ý'}
+              </button>
+            </>
+          }
+        >
+          <div className="confirm-text">{message}</div>
+          <label className="fld" style={{ marginTop: 10 }}>
+            <span>{opts.label ?? 'Lý do'}{min > 1 ? ` (tối thiểu ${min} ký tự)` : ''}<i className="req">*</i></span>
+            <textarea className="inp" rows={3} autoFocus maxLength={opts.maxLength ?? 500} value={text} onChange={(e) => setText(e.target.value)} data-testid="prompt-text" />
+          </label>
+        </Dialog>
+      );
+    }
+    root.render(<Body />);
+  });
+}
+
 /* ---------------- Trạng thái ---------------- */
 export function Empty({ text = 'Không có dữ liệu' }: { text?: string }) {
   return <div className="empty">{text}</div>;

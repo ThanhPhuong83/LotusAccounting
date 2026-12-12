@@ -23,7 +23,7 @@ public static class ApprovalEndpoints
     /// <param name="AutoRecurring">Chứng từ lập từ chứng từ định kỳ đúng số tiền mẫu tự duyệt (116).</param>
     public sealed record RuleInput(int? Id, string Name, string DocKind, List<string> DocTypes, decimal MinAmount, bool IsActive, string? Note, List<StepInput> Steps,
         bool AutoPost = false, bool AutoSubmit = false, bool SkipSubmitter = false, bool AutoRecurring = false);
-    public sealed record SubmitInput(long? VoucherId, int? CashRequestId, string? Note, int? OrderId = null);
+    public sealed record SubmitInput(long? VoucherId, int? CashRequestId, string? Note, int? OrderId = null, string? BudgetOverrideReason = null);
     public sealed record DecisionInput(string? Note);
     public sealed record BatchInput(List<long> Ids, bool Approve, string? Note);
     public sealed record DelegationInput(int? UserId, int DelegateId, DateTime FromDate, DateTime ToDate, string? Note);
@@ -259,7 +259,7 @@ public static class ApprovalEndpoints
                 await using var tx = await conn.BeginTransactionAsync();
                 await DocScopeAsync(ctx, conn, tx, i.VoucherId, i.CashRequestId, i.OrderId);
                 var d = await LoadDocAsync(conn, tx, companyId, i.VoucherId, i.CashRequestId, forUpdate: true, orderId: i.OrderId);
-                reqId = await SubmitAsync(conn, tx, companyId, ctx.UserId(), d, i.Note);
+                reqId = await SubmitAsync(conn, tx, companyId, ctx.UserId(), d, i.Note, BudgetOverride.Of(ctx, i.BudgetOverrideReason));
                 st = await conn.QuerySingleAsync<(string, bool, string)>("select status, auto_post, doc_no from approval_requests where id = @reqId", new { reqId }, tx);
                 await tx.CommitAsync();
             }
@@ -491,8 +491,12 @@ public static class ApprovalEndpoints
     internal static Task<long?> PendingForCashRequestAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int cashRequestId)
         => conn.ExecuteScalarAsync<long?>("select id from approval_requests where cash_request_id = @cashRequestId and status = 'pending'", new { cashRequestId }, tx);
 
-    internal static async Task<long> SubmitAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, Doc d, string? note)
+    internal static async Task<long> SubmitAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, Doc d, string? note,
+        BudgetOverride? budget = null)
     {
+        // Kiểm soát ngân sách (165): gửi duyệt đề nghị chi làm phát sinh cam kết; đề nghị mua / đơn mua bị từ chối gửi lại thì cam kết quay lại.
+        BudgetDocRef? budgetDoc = d.Kind == "cash_request" ? new("CR", (int)d.Id) : d.Kind == "order" && d.Type is "PR" or "PO" ? new(d.Type, (int)d.Id) : null;
+        var gate = budgetDoc is null ? null : await BudgetControlService.BeginAsync(conn, tx, companyId);
         var ruleId = await RuleForAsync(conn, tx, companyId, d)
             ?? throw new ErpException(d.Kind switch
             {
@@ -536,6 +540,7 @@ public static class ApprovalEndpoints
         // Cấp mà người gửi là người duyệt (trực tiếp) tự qua (116).
         if (await conn.ExecuteScalarAsync<bool>("select skip_submitter from approval_rules where id = @ruleId", new { ruleId }, tx))
             await AutoPassSubmitterAsync(conn, tx, companyId, userId, id);
+        if (gate is not null) await gate.EnforceAsync(conn, tx, companyId, userId, budgetDoc!, budget);
         return id;
     }
 

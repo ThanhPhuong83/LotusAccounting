@@ -3,8 +3,10 @@
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
 - [ ] ERP-GAPS-3 (12/12, đợt 3 — người dùng đồng ý làm theo thứ tự 1→6, mỗi lần "tiếp" một mục): ~~(1) phạm vi dữ liệu theo người dùng (chi nhánh /
       bộ phận, kho, dự án) + báo cáo quyền xung đột~~ (xong 12/12, 164 — còn có thể: phạm vi cho sổ chi tiết / báo cáo theo bộ phận, dự án, hợp đồng,
-      lệnh sản xuất, kiểm kê, tài sản; đề nghị mua theo bộ phận; quy tắc xung đột nhiều hơn hai quyền); (2) kiểm soát ngân sách khi phát sinh (cam kết chi ở đề nghị mua / đơn mua / đề nghị chi, cảnh báo /
-      chặn vượt); (3) giao dịch liên kết theo NĐ 132/2020 (bên liên kết, phụ lục kê khai, giới hạn chi phí lãi vay theo EBITDA, chuyển kỳ sau, vào quyết
+      lệnh sản xuất, kiểm kê, tài sản; đề nghị mua theo bộ phận; quy tắc xung đột nhiều hơn hai quyền); ~~(2) kiểm soát ngân sách khi phát sinh (cam kết chi ở đề nghị mua / đơn mua / đề nghị chi, cảnh báo /
+      chặn vượt)~~ (xong 12/12, 165 — còn có thể: kiểm cả chứng từ chi phí ghi sổ trực tiếp (phiếu chi / phiếu kế toán không qua đề nghị), kiểm soát chi
+      ngoài ngân sách (không có dòng ngân sách nào khớp), vượt ngân sách cho đơn mua sinh từ MRP / đặt hàng lại, nhập Excel khoản mục phí trên đơn,
+      khung ngân sách trong hộp duyệt, số tiền đề nghị chi gồm / không gồm thuế GTGT tuỳ chọn, mở đề nghị chi từ chi tiết cam kết); (3) giao dịch liên kết theo NĐ 132/2020 (bên liên kết, phụ lục kê khai, giới hạn chi phí lãi vay theo EBITDA, chuyển kỳ sau, vào quyết
       toán TNDN — tra văn bản hiện hành khi làm); (4) giao dịch nội bộ giữa các đơn vị trong tập đoàn (chứng từ đối ứng tự sinh 136 / 336, đối chiếu, loại
       trừ hợp nhất); (5) hợp đồng xây dựng ghi nhận theo tiến độ (VAS 15, 337); (6) kiểm kê kho luân phiên (phân loại ABC, lịch đếm).
 - [x] ERP-GAPS-2 (12/12, đối chiếu đợt 2 với ERP doanh nghiệp lớn — người dùng: "xem có gì để tích hợp", làm lần lượt theo thứ tự, mỗi lần "tiếp" một mục — đã xong (1)–(10)):
