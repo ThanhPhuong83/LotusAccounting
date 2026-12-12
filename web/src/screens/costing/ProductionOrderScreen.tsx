@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardCheck, PackageMinus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, XCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle2, ClipboardCheck, ListOrdered, PackageMinus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, XCircle } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -10,6 +10,7 @@ import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import type { TradePrefill } from '../trade/TradeEditor';
+import { DatesDialog, OrderOpsDialog, ReportDialog, closeOp, useOpColumns, type Op, type OpReport } from './OperationsScreen';
 
 type Status = 'open' | 'done' | 'cancelled';
 const STATUS: Record<Status, string> = { open: 'Đang thực hiện', done: 'Hoàn thành', cancelled: 'Huỷ' };
@@ -29,8 +30,10 @@ type Completion = { id: number; line_id: number; completion_date: string; quanti
 type LinkedVoucher = { id: number; voucher_type: string; voucher_no: string; voucher_date: string; description: string | null; status: string; amount: number | null };
 type Detail = Omit<OrderRow, 'products' | 'planned' | 'completed' | 'overdue' | 'voucher_count'> & {
   lines: Line[]; materials: Material[]; completions: Completion[]; vouchers: LinkedVoucher[];
+  /** Công đoạn của lệnh (162) và báo cáo công đoạn. */
+  operations: Op[]; operation_reports: OpReport[];
 };
-type Tab = 'lines' | 'materials' | 'completions' | 'vouchers';
+type Tab = 'lines' | 'materials' | 'operations' | 'opreports' | 'completions' | 'vouchers';
 /** Lập lệnh từ đơn đặt hàng bán (129): vụ việc của đơn, thành phẩm còn phải giao. */
 export type ProductionPrefill = { job_id: number | null; description: string; due_date: string | null; lines: { item_id: number; quantity: number }[] };
 
@@ -49,7 +52,22 @@ export function ProductionOrderScreen() {
   const [editing, setEditing] = useState<Detail | 'new' | null>(prefill ? 'new' : null);
   const [completing, setCompleting] = useState(false);
   const [selComp, setSelComp] = useState<Completion | null>(null);
+  const [selOp, setSelOp] = useState<Op | null>(null);
+  const [selRep, setSelRep] = useState<OpReport | null>(null);
+  const [opDlg, setOpDlg] = useState<'report' | 'dates' | 'edit' | null>(null);
   const canEdit = can('voucher.edit');
+  const opCols = useOpColumns(false);
+  const repCols = useMemo<Column<OpReport>[]>(() => [
+    { key: 'report_date', title: 'Ngày', type: 'date', width: 90 }, { key: 'item_code', title: 'Thành phẩm', width: 90 },
+    { key: 'seq', title: 'CĐ', type: 'number', width: 46 }, { key: 'operation_name', title: 'Công đoạn', width: 160 }, { key: 'work_center_code', title: 'Trung tâm', width: 90 },
+    { key: 'good_qty', title: 'Đạt', type: 'number', decimals: 3, width: 90, total: true }, { key: 'scrap_qty', title: 'Hỏng', type: 'number', decimals: 3, width: 80, total: true },
+    { key: 'machine_hours', title: 'Giờ máy', type: 'number', decimals: 3, width: 86, total: true },
+    { key: 'labor_hours', title: 'Giờ công', type: 'number', decimals: 3, width: 86, total: true },
+    { key: 'worker', title: 'Tổ / người làm', width: 140 }, { key: 'completion_id', title: 'Hoàn thành', width: 140,
+      value: (r) => (r.completion_id ? `Báo hoàn thành${r.lot_no ? ` · lô ${r.lot_no}` : ''}` : '') },
+    { key: 'note', title: 'Ghi chú', width: 180 }, { key: 'created_by_name', title: 'Người báo', width: 120 },
+  ], []);
+  useEffect(() => { setSelOp((o) => (o ? detail?.operations.find((x) => x.id === o.id) ?? null : null)); }, [detail]);
 
   async function load() {
     setLoading(true);
@@ -160,6 +178,14 @@ export function ProductionOrderScreen() {
       toast(errorText(e), 'error');
     }
   }
+  async function reschedule() {
+    if (!detail || !(await confirmDialog(`Lập lại lịch toàn bộ công đoạn của lệnh ${detail.code} (bỏ các ngày đã dời tay)?`))) return;
+    try { await post(`/production-ops/orders/${detail.id}/schedule`, {}); toast('Đã lập lại lịch công đoạn.'); await refresh(); } catch (e) { toast(errorText(e), 'error'); }
+  }
+  async function removeReport(r: OpReport) {
+    if (!(await confirmDialog(`Xoá báo cáo công đoạn ${r.seq} ${r.operation_name} ngày ${fmtDate(r.report_date)}${r.completion_id ? ' (kèm lần báo hoàn thành thành phẩm)' : ''}?`))) return;
+    try { await del(`/production-ops/reports/${r.id}`); toast('Đã xoá báo cáo công đoạn.'); setSelRep(null); await refresh(); } catch (e) { toast(errorText(e), 'error'); }
+  }
   /** Phiếu xuất kho NVL còn phải xuất theo định mức: kho NVL của lệnh, Nợ 621, vụ việc của lệnh. */
   function issueMaterials() {
     if (!detail) return;
@@ -185,7 +211,9 @@ export function ProductionOrderScreen() {
         <button className="btn" disabled={!canEdit || !detail || detail.status === 'cancelled'} onClick={() => detail && setEditing(detail)}><Pencil size={14} /> Sửa</button>
         <button className="btn" disabled={!canEdit || !sel} onClick={remove}><Trash2 size={14} /> Xoá</button>
         <button className="btn" disabled={!canEdit || detail?.status !== 'open'} onClick={issueMaterials}><PackageMinus size={14} /> Xuất NVL</button>
-        <button className="btn" disabled={!canEdit || detail?.status !== 'open'} onClick={() => setCompleting(true)}><ClipboardCheck size={14} /> Báo hoàn thành</button>
+        <button className="btn" disabled={!canEdit || detail?.status !== 'open' || !detail.lines.some((l) => !detail.operations.some((o) => o.line_id === l.id))}
+          title={detail && detail.lines.every((l) => detail.operations.some((o) => o.line_id === l.id)) ? 'Thành phẩm có công đoạn: báo hoàn thành bằng báo cáo công đoạn cuối' : undefined}
+          onClick={() => setCompleting(true)}><ClipboardCheck size={14} /> Báo hoàn thành</button>
         {sel?.status === 'open'
           ? <>
             <button className="btn" disabled={!canEdit} onClick={() => setOrderStatus('done')}><CheckCircle2 size={14} /> Kết thúc lệnh</button>
@@ -203,8 +231,25 @@ export function ProductionOrderScreen() {
         <div className="panel-tabs">
           <button className={'tab' + (tab === 'lines' ? ' on' : '')} onClick={() => setTab('lines')}>Thành phẩm {detail ? `— ${detail.code} (${detail.percent.toLocaleString('vi-VN')}%)` : ''}</button>
           <button className={'tab' + (tab === 'materials' ? ' on' : '')} onClick={() => setTab('materials')}>Nguyên vật liệu</button>
+          <button className={'tab' + (tab === 'operations' ? ' on' : '')} onClick={() => setTab('operations')} data-testid="po-tab-ops">Công đoạn ({detail?.operations.length ?? 0})</button>
+          <button className={'tab' + (tab === 'opreports' ? ' on' : '')} onClick={() => setTab('opreports')} data-testid="po-tab-opreports">Báo cáo công đoạn ({detail?.operation_reports.length ?? 0})</button>
           <button className={'tab' + (tab === 'completions' ? ' on' : '')} onClick={() => setTab('completions')}>Báo hoàn thành ({detail?.completions.length ?? 0})</button>
           <button className={'tab' + (tab === 'vouchers' ? ' on' : '')} onClick={() => setTab('vouchers')}>Phiếu kho ({detail?.vouchers.length ?? 0})</button>
+          {tab === 'operations' && detail?.status === 'open' && (
+            <span style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
+              <button className="btn btn-sm" disabled={!canEdit || !selOp || selOp.closed} onClick={() => setOpDlg('report')} data-testid="po-op-report"><ClipboardCheck size={13} /> Báo cáo</button>
+              <button className="btn btn-sm" disabled={!canEdit || !selOp} onClick={() => setOpDlg('dates')}><CalendarClock size={13} /> Dời ngày</button>
+              <button className="btn btn-sm" disabled={!canEdit || !selOp} onClick={() => selOp && void closeOp(selOp, () => void refresh())}>
+                {selOp?.closed ? 'Mở lại công đoạn' : 'Kết thúc công đoạn'}</button>
+              <button className="btn btn-sm" disabled={!canEdit} onClick={() => setOpDlg('edit')} data-testid="po-op-edit"><ListOrdered size={13} /> Sửa công đoạn</button>
+              <button className="btn btn-sm" disabled={!canEdit || !detail.operations.length} onClick={() => void reschedule()}><RefreshCw size={13} /> Lập lại lịch</button>
+            </span>
+          )}
+          {tab === 'opreports' && (
+            <button className="btn btn-sm" style={{ marginLeft: 'auto' }} disabled={!canEdit || !selRep} onClick={() => selRep && void removeReport(selRep)}>
+              <Trash2 size={13} /> Xoá báo cáo đã chọn
+            </button>
+          )}
           {tab === 'completions' && (
             <button className="btn btn-sm" style={{ marginLeft: 'auto' }} disabled={!canEdit || !selComp} onClick={() => selComp && void removeCompletion(selComp)}>
               <Trash2 size={13} /> Xoá lần báo đã chọn
@@ -215,6 +260,12 @@ export function ProductionOrderScreen() {
           emptyText={sel ? 'Lệnh chưa có thành phẩm' : 'Chọn một lệnh để xem tiến độ'} />}
         {tab === 'materials' && <DataGrid rows={detail?.materials ?? []} columns={matCols} rowKey={(r) => r.item_id} storageKey="costing/production-orders/materials"
           emptyText={sel ? 'Thành phẩm chưa có định mức NVL, chưa xuất NVL theo lệnh' : ''} />}
+        {tab === 'operations' && <DataGrid rows={detail?.operations ?? []} columns={opCols} rowKey={(r) => r.id} storageKey="costing/production-orders/operations"
+          selectedKey={selOp?.id ?? null} onSelect={(r) => setSelOp(r ?? null)}
+          onOpen={(r) => canEdit && detail?.status === 'open' && !r.closed && (setSelOp(r), setOpDlg('report'))}
+          emptyText={sel ? 'Thành phẩm chưa có quy trình công nghệ (khai ở Công đoạn & năng lực, hoặc Sửa công đoạn)' : ''} />}
+        {tab === 'opreports' && <DataGrid rows={detail?.operation_reports ?? []} columns={repCols} rowKey={(r) => r.id} storageKey="costing/production-orders/opreports"
+          selectedKey={selRep?.id ?? null} onSelect={(r) => setSelRep(r ?? null)} emptyText={sel ? 'Chưa báo cáo công đoạn' : ''} />}
         {tab === 'completions' && <DataGrid rows={detail?.completions ?? []} columns={compCols} rowKey={(r) => r.id} storageKey="costing/production-orders/completions"
           selectedKey={selComp?.id ?? null} onSelect={(r) => setSelComp(r ?? null)} emptyText={sel ? 'Chưa báo hoàn thành' : ''} />}
         {tab === 'vouchers' && <DataGrid rows={detail?.vouchers ?? []} columns={vCols} rowKey={(r) => r.id} storageKey="costing/production-orders/vouchers"
@@ -222,6 +273,10 @@ export function ProductionOrderScreen() {
       </div>
       {editing && <OrderDialog row={editing === 'new' ? null : editing} prefill={editing === 'new' ? prefill : null} onClose={() => setEditing(null)}
         onDone={async (id) => { setEditing(null); await load(); setSel((s) => (s?.id === id ? { ...s } : s)); if (sel?.id === id) await loadDetail(id); }} />}
+      {opDlg === 'report' && selOp && <ReportDialog op={selOp} onClose={() => setOpDlg(null)} onDone={async () => { setOpDlg(null); await refresh(); }} />}
+      {opDlg === 'dates' && selOp && <DatesDialog op={selOp} onClose={() => setOpDlg(null)} onDone={async () => { setOpDlg(null); await refresh(); }} />}
+      {opDlg === 'edit' && detail && <OrderOpsDialog orderId={detail.id} code={detail.code} lines={detail.lines} ops={detail.operations} onClose={() => setOpDlg(null)}
+        onDone={async () => { setOpDlg(null); await refresh(); }} />}
       {completing && detail && <CompletionDialog order={detail} onClose={() => setCompleting(false)}
         onDone={async () => { setCompleting(false); await refresh(); setTab('completions'); }} />}
     </div>
@@ -317,8 +372,10 @@ function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; pr
 }
 
 function CompletionDialog({ order, onClose, onDone }: { order: Detail; onClose: () => void; onDone: () => void }) {
+  // Thành phẩm có công đoạn (162) báo hoàn thành bằng báo cáo công đoạn cuối.
+  const plain = order.lines.filter((l) => !order.operations.some((o) => o.line_id === l.id));
   const [date, setDate] = useState<string | null>(isoToday());
-  const [qty, setQty] = useState<Record<number, number | null>>(() => Object.fromEntries(order.lines.map((l) => [l.id, l.remaining || null])));
+  const [qty, setQty] = useState<Record<number, number | null>>(() => Object.fromEntries(plain.map((l) => [l.id, l.remaining || null])));
   const [note, setNote] = useState('');
   const [lot, setLot] = useState<Record<number, { lot_no: string; expiry_date: string | null }>>({});
   const [busy, setBusy] = useState(false);
@@ -326,17 +383,17 @@ function CompletionDialog({ order, onClose, onDone }: { order: Detail; onClose: 
   const items = useCatalog('items');
   // Thành phẩm theo dõi lô / hạn dùng (159): mỗi lần hoàn thành là một lô — số lô trống thì tự sinh theo mẫu ở Tuỳ chọn đơn vị.
   const flags = (itemId: number) => { const it = items.find((x) => x.id === itemId); return { lot: !!it?.track_lot, exp: !!it?.track_expiry }; };
-  const anyLot = order.lines.some((l) => flags(l.item_id).lot || flags(l.item_id).exp);
+  const anyLot = plain.some((l) => flags(l.item_id).lot || flags(l.item_id).exp);
   async function save() {
     if (!date) return setErr('Nhập ngày hoàn thành.');
-    const lines = order.lines.filter((l) => (qty[l.id] ?? 0) > 0).map((l) => ({
+    const lines = plain.filter((l) => (qty[l.id] ?? 0) > 0).map((l) => ({
       line_id: l.id, quantity: qty[l.id], note: note || null,
       lot_no: flags(l.item_id).lot || flags(l.item_id).exp ? (lot[l.id]?.lot_no ?? '').trim() || null : null,
       expiry_date: flags(l.item_id).exp ? lot[l.id]?.expiry_date ?? null : null,
     }));
     if (lines.length === 0) return setErr('Nhập số lượng hoàn thành.');
-    const noExp = lines.find((x) => flags(order.lines.find((l) => l.id === x.line_id)!.item_id).exp && !x.expiry_date);
-    if (noExp) return setErr(`${order.lines.find((l) => l.id === noExp.line_id)?.item_code}: thành phẩm theo dõi hạn dùng — nhập hạn dùng của lô.`);
+    const noExp = lines.find((x) => flags(plain.find((l) => l.id === x.line_id)!.item_id).exp && !x.expiry_date);
+    if (noExp) return setErr(`${plain.find((l) => l.id === noExp.line_id)?.item_code}: thành phẩm theo dõi hạn dùng — nhập hạn dùng của lô.`);
     setBusy(true);
     setErr('');
     try {
@@ -364,7 +421,7 @@ function CompletionDialog({ order, onClose, onDone }: { order: Detail; onClose: 
         <thead><tr><th>Thành phẩm</th><th className="num">Kế hoạch</th><th className="num">Đã hoàn thành</th><th className="num" style={{ width: 160 }}>Hoàn thành lần này</th>
           {anyLot && <><th style={{ width: 130 }} title="Số lô thành phẩm của lần hoàn thành — theo dõi lô để trống thì tự sinh">Số lô</th><th style={{ width: 130 }}>Hạn dùng</th></>}</tr></thead>
         <tbody>
-          {order.lines.map((l) => {
+          {plain.map((l) => {
             const f = flags(l.item_id);
             const cur = lot[l.id] ?? { lot_no: '', expiry_date: null };
             return (

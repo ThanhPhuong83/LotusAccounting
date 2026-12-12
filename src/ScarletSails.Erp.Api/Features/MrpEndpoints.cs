@@ -392,7 +392,9 @@ public static class MrpEndpoints
 
         var items = rows.ToDictionary(r => r.Id, r => new MrpItem(r.Id, r.Code, onHand.GetValueOrDefault(r.Id), i.UseSafetyStock ? r.MinStock : 0,
             r.LeadTimeDays, r.MinOrderQty, r.OrderMultiple, r.SupplyType == "make" || (r.SupplyType == "auto" && r.HasBom)));
-        var result = Mrp.Run(start, end, bucket, items, bom, demands, supplies);
+        // Sản xuất có quy trình công nghệ (162): ngày bắt đầu lập lịch lùi theo công đoạn / lịch năng lực thay cho số ngày sản xuất cố định.
+        var release = await RoutingStore.MrpReleaseAsync(conn, tx, companyId);
+        var result = Mrp.Run(start, end, bucket, items, bom, demands, supplies, release);
         var warnings = new List<string>();
         var noBom = result.Orders.Where(o => o.Make && !rows.First(r => r.Id == o.ItemId).HasBom).Select(o => items[o.ItemId].Code).Distinct().ToList();
         if (noBom.Count > 0) warnings.Add($"Sản xuất nhưng chưa khai định mức NVL (không tính được NVL cần): {string.Join(", ", noBom)}.");

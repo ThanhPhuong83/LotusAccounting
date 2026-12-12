@@ -303,6 +303,8 @@ type PlanPool = {
 type CostingPlan = {
   mode?: CostMode; alloc_method?: 'coefficient' | 'norm'; wip_method?: 'manual' | 'material'; shared_basis?: string;
   wip_before: number; total_cost: number; wip_closing: number; total: number; products: PlanProduct[]; pools?: PlanPool[]; unassigned_wip?: number;
+  /** Giờ báo cáo công đoạn trong tháng theo vụ việc khi phân bổ theo giờ (162). */
+  hours?: { job_id: number; labor_hours: number; machine_hours: number }[] | null;
 };
 type CostingInfo = {
   year: number; month: number; wip_before: number; total_cost: number;
@@ -321,7 +323,8 @@ type CostingSuggest = {
   mode: CostMode; alloc_method: 'coefficient' | 'norm'; wip_method: 'manual' | 'material'; shared_basis: string; reasons: string[]; warnings: string[];
 };
 const MODE_LABEL: Record<CostMode, string> = { simple: 'Giản đơn', job: 'Theo đối tượng (vụ việc / đơn hàng / công trình)', step: 'Phân bước' };
-const BASIS_LABEL: Record<string, string> = { direct: 'chi phí trực tiếp', '621': 'NVL trực tiếp', '622': 'nhân công trực tiếp' };
+const BASIS_LABEL: Record<string, string> = { direct: 'chi phí trực tiếp', '621': 'NVL trực tiếp', '622': 'nhân công trực tiếp',
+  'labor-hours': 'giờ công (báo cáo công đoạn)', 'machine-hours': 'giờ máy (báo cáo công đoạn)', hours: '622 theo giờ công, còn lại theo giờ máy' };
 
 const emptyProduct = (): ProductRow => ({ item_id: null, warehouse_id: null, quantity: null, coefficient: 1, norm_cost: null });
 const emptyPool = (job: string | null = null): PoolRow => ({ job_id: job, wip_closing: 0, wip_quantity: 0, products: [emptyProduct()] });
@@ -562,6 +565,9 @@ export function CostingScreen() {
               <option value="direct">Chi phí trực tiếp</option>
               <option value="621">NVL trực tiếp (621)</option>
               <option value="622">Nhân công trực tiếp (622)</option>
+              <option value="labor-hours">Giờ công thực tế (báo cáo công đoạn)</option>
+              <option value="machine-hours">Giờ máy thực tế (báo cáo công đoạn)</option>
+              <option value="hours">622 theo giờ công, 621 / 623 / 627 theo giờ máy</option>
             </select>
           </label>
         )}
@@ -635,7 +641,8 @@ export function CostingScreen() {
                   </div>
                   {byJob && pp && (
                     <div className="muted small">
-                      Dở dang đầu {fmtMoney(pp.wip_before)}{pp.transfer_in ? <> · BTP bước trước {fmtMoney(pp.transfer_in)}</> : null} · trực tiếp {fmtMoney(pp.direct_cost)} · chung phân bổ {fmtMoney(pp.shared_cost)} · dở dang cuối {fmtMoney(pp.wip_closing)} ·{' '}
+                      Dở dang đầu {fmtMoney(pp.wip_before)}{pp.transfer_in ? <> · BTP bước trước {fmtMoney(pp.transfer_in)}</> : null} · trực tiếp {fmtMoney(pp.direct_cost)} · chung phân bổ {fmtMoney(pp.shared_cost)}
+                      {(() => { const hh = plan?.hours?.find((x) => x.job_id === pp.job_id); return hh ? <> (giờ công {fmtMoney(hh.labor_hours, 2)}, giờ máy {fmtMoney(hh.machine_hours, 2)})</> : null; })()} · dở dang cuối {fmtMoney(pp.wip_closing)} ·{' '}
                       <b>{semi ? 'giá thành BTP chuyển bước sau' : 'giá thành'} {fmtMoney(pp.total)}</b>
                     </div>
                   )}

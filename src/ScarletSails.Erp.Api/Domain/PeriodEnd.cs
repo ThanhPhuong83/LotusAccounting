@@ -303,23 +303,40 @@ public static class PeriodEndRules
         return result;
     }
 
+    /// <summary>Căn cứ phân bổ chi phí chung khi tính giá thành theo vụ việc.</summary>
+    public static readonly string[] SharedBases = ["direct", "621", "622", "labor-hours", "machine-hours", "hours"];
+
+    public static string BasisLabel(string basis) => basis switch
+    {
+        "direct" => "chi phí trực tiếp",
+        "621" => "chi phí 621",
+        "622" => "chi phí 622",
+        "labor-hours" => "giờ công",
+        "machine-hours" => "giờ máy",
+        _ => "giờ công / giờ máy",
+    };
+
     /// <summary>
     /// Tập hợp chi phí sản xuất theo đối tượng (nhóm giá thành).
     /// byJob = false: một nhóm nhận mọi chi phí 621/622/623/627 và dở dang 154 (giản đơn như trước).
     /// byJob = true: mỗi nhóm là một vụ việc; chi phí ghi đúng vụ việc là chi phí trực tiếp; chi phí không vụ việc (hoặc vụ việc
-    /// không tính) là chi phí chung, phân bổ theo căn cứ: "621" NVL trực tiếp, "622" nhân công trực tiếp, "direct" tổng chi phí trực tiếp.
+    /// không tính) là chi phí chung, phân bổ theo căn cứ: "621" NVL trực tiếp, "622" nhân công trực tiếp, "direct" tổng chi phí trực tiếp;
+    /// theo giờ thực tế báo cáo công đoạn trong tháng của các lệnh sản xuất thuộc vụ việc (162, <paramref name="hours"/>): "labor-hours" giờ công,
+    /// "machine-hours" giờ máy, "hours" chi phí chung 622 theo giờ công còn lại (621 / 623 / 627) theo giờ máy.
     /// Dở dang cuối kỳ: "manual" nhập tay; "material" theo chi phí NVL trực tiếp
     /// = (dở dang đầu kỳ + NVL trong kỳ) × SL dở dang / (SL hoàn thành quy đổi + SL dở dang).
     /// </summary>
     /// <param name="steps">Giá thành phân bước: các nhóm là các bước theo thứ tự; giá thành bước trước (bán thành phẩm) chuyển hết
     /// sang bước sau (Nợ 154 vụ việc sau / Có 154 vụ việc trước) và tính như NVL chính của bước sau khi đánh giá dở dang.</param>
     public static List<CostPoolResult> CostPools(IReadOnlyList<CostEntry> costs, IReadOnlyList<CostEntry> wip154,
-        IReadOnlyList<CostPoolSpec> pools, bool byJob, string basis = "direct", bool steps = false)
+        IReadOnlyList<CostPoolSpec> pools, bool byJob, string basis = "direct", bool steps = false,
+        IReadOnlyDictionary<int, (decimal Labor, decimal Machine)>? hours = null)
     {
         if (steps && !byJob) throw new ErpException("Giá thành phân bước cần mỗi bước là một vụ việc.");
         if (steps && pools.Count < 2) throw new ErpException("Giá thành phân bước cần ít nhất hai bước.");
         if (pools.Count == 0) throw new ErpException("Chưa có nhóm giá thành.");
-        if (basis is not ("621" or "622" or "direct")) throw new ErpException("Căn cứ phân bổ chi phí chung phải là 621, 622 hoặc tổng chi phí trực tiếp.");
+        if (!SharedBases.Contains(basis))
+            throw new ErpException("Căn cứ phân bổ chi phí chung phải là 621, 622, tổng chi phí trực tiếp, giờ công, giờ máy hoặc giờ công / giờ máy.");
         var lines = pools.Select(_ => new List<GenLine>()).ToArray();
         var direct = new decimal[pools.Count];
         var shared = new decimal[pools.Count];
@@ -361,14 +378,24 @@ public static class PeriodEndRules
                 }
                 wipOpen[i] = wip154.Where(w => w.JobId == jobs[i]).Sum(w => w.Amount);
             }
-            var basisOf = jobs.Select(j => costs.Where(c => c.JobId == j && (basis == "direct" || c.Account.StartsWith(basis, StringComparison.Ordinal))).Sum(c => c.Amount)).ToArray();
-            var basisTotal = basisOf.Sum();
+            // Căn cứ của từng khoản chi phí chung: theo chi phí đã tập hợp hoặc theo giờ báo cáo công đoạn (162).
+            string KindOf(string account) => basis == "hours" ? (account.StartsWith("622", StringComparison.Ordinal) ? "labor-hours" : "machine-hours") : basis;
+            decimal[] BasisOf(string kind) => jobs.Select(j => kind switch
+            {
+                "labor-hours" => hours?.GetValueOrDefault(j).Labor ?? 0,
+                "machine-hours" => hours?.GetValueOrDefault(j).Machine ?? 0,
+                _ => costs.Where(c => c.JobId == j && (kind == "direct" || c.Account.StartsWith(kind, StringComparison.Ordinal))).Sum(c => c.Amount),
+            }).ToArray();
             var common = costs.Where(c => c.Amount != 0 && (c.JobId is null || !jobs.Contains(c.JobId.Value))).OrderBy(c => c.Account, StringComparer.Ordinal).ToList();
-            if (common.Count > 0 && basisTotal <= 0)
-                throw new ErpException($"Có chi phí chung {FinancialReports.Fmt(common.Sum(c => c.Amount))} nhưng các vụ việc chưa có chi phí {(basis == "direct" ? "trực tiếp" : basis)} để làm căn cứ phân bổ.");
-            var last = Array.FindLastIndex(basisOf, b => b > 0);
+            foreach (var g in common.GroupBy(c => KindOf(c.Account)))
+                if (BasisOf(g.Key).Sum() <= 0)
+                    throw new ErpException($"Có chi phí chung {FinancialReports.Fmt(g.Sum(c => c.Amount))} nhưng các vụ việc chưa có {BasisLabel(g.Key)} để làm căn cứ phân bổ"
+                        + (g.Key.EndsWith("hours", StringComparison.Ordinal) ? " (báo cáo công đoạn trong tháng của lệnh sản xuất thuộc vụ việc)." : "."));
             foreach (var c in common)
             {
+                var basisOf = BasisOf(KindOf(c.Account));
+                var basisTotal = basisOf.Sum();
+                var last = Array.FindLastIndex(basisOf, b => b > 0);
                 decimal used = 0;
                 for (var i = 0; i < pools.Count; i++)
                 {

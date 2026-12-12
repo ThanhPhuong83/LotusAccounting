@@ -410,6 +410,30 @@ public static class TodoEndpoints
                     "Quyết toán NVL còn ở bên gia công (nhận lại kho / bắt bồi thường / tính vào giá thành) để đóng lệnh ở Gia công ngoài.", r.Done, null, "inventory/subcontract"));
         });
 
+        // Công đoạn sản xuất (162): công đoạn quá ngày kết thúc theo lịch chưa xong; trung tâm quá tải trong số ngày xét (tuỳ chọn năng lực).
+        await Try("production-ops", async () =>
+        {
+            var late = await conn.QuerySingleAsync<(int Count, DateTime? Oldest)>("""
+                select count(*)::int, min(p.end_date)::timestamp
+                from production_order_operations p join production_orders o on o.id = p.order_id join production_order_lines l on l.id = p.line_id
+                where o.company_id = @companyId and o.status = 'open' and not p.closed and p.end_date < @today::date
+                  and l.quantity > coalesce((select sum(r.good_qty + r.scrap_qty) from production_operation_reports r where r.operation_id = p.id), 0)
+                """, new { companyId, today });
+            if (late.Count > 0)
+                items.Add(new("production-op-late", "warn", $"{late.Count} công đoạn sản xuất quá ngày kết thúc theo lịch chưa xong",
+                    $"Ngày kết thúc sớm nhất {Day(late.Oldest!.Value)} — báo cáo công đoạn, dời lịch hoặc kết thúc công đoạn ở Công đoạn & năng lực.", late.Count, null,
+                    "costing/operations"));
+            var horizon = await RoutingEndpoints.HorizonAsync(conn, null, companyId);
+            var (rows, cals) = await RoutingStore.LoadAsync(conn, null, companyId, today, today.AddDays(horizon - 1), null, false);
+            var over = rows.GroupBy(r => r.WorkCenterId).Select(g => (Wc: g.Key, Days: g.SelectMany(r => r.Days).GroupBy(kv => kv.Key)
+                    .Count(d => d.Sum(kv => kv.Value) > cals[g.Key].Capacity(d.Key))))
+                .Where(x => x.Days > 0).ToList();
+            if (over.Count > 0)
+                items.Add(new("work-center-overload", "warn", $"{over.Count} trung tâm công việc quá tải trong {horizon} ngày tới",
+                    string.Join(", ", over.Select(x => $"{cals[x.Wc].Spec.Code} ({x.Days} ngày)")) + " — dời lịch công đoạn, thêm ca / ngày làm việc ở Công đoạn & năng lực.",
+                    over.Count, null, "costing/operations"));
+        });
+
         // Dịch vụ sau bán (146): phiếu dịch vụ quá hạn xử lý (có phiếu khẩn đang mở → cần xử lý ngay), kỳ bảo trì quá hạn / sắp đến (7 ngày) chưa lập phiếu,
         // hợp đồng dịch vụ sắp hết hạn (30 ngày) để gia hạn.
         await Try("service-tickets", async () =>

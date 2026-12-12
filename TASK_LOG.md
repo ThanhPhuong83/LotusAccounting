@@ -1,5 +1,28 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Công đoạn sản xuất, trung tâm công việc, năng lực máy (162)
+- Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (9). Đã hỏi 4 quyết định: thực hiện = **báo cáo từng công đoạn** (lệnh chụp quy trình; SL đạt / hỏng, giờ
+  máy, giờ công, người làm; công đoạn sau không vượt SL đạt công đoạn trước; báo cáo công đoạn cuối tự lập báo hoàn thành + lô / hạn dùng); lập lịch = **lùi từ
+  ngày phải xong, năng lực vô hạn, báo quá tải** (không kịp → lập tiến từ ngày lệnh, đánh dấu trễ; dời ngày tay; MRP lấy thời gian sản xuất từ quy trình);
+  năng lực = **số máy × giờ ca × số ca × hiệu suất**, trừ ngày nghỉ (ngày làm việc trong tuần, ngày lễ đơn vị, ngoại lệ) và giờ dừng máy của lệnh bảo trì TSCĐ
+  gắn trung tâm; giá thành = **căn cứ giờ thực tế + đơn giá giờ** (tiêu thức phân bổ chi phí chung theo giờ công / giờ máy / 622 theo giờ công + còn lại theo
+  giờ máy; đơn giá giờ gợi ý giá thành định mức 134).
+- 162: `company_settings.capacity_horizon_days`; `work_centers` (+ `work_center_assets`, `work_center_exceptions`), `routing_operations`,
+  `production_order_operations` (lịch, dời tay, trễ, kết thúc), `production_operation_reports` (gắn `completion_id`).
+- `Domain/Routing.cs` (`WorkCalendar`; `Routing`: lập lịch lùi / tiến có ngày chờ trước trung tâm + ngày chuyển sau công đoạn, công đoạn liền nhau chia chung
+  ngày, rải giờ còn lại theo năng lực ngày, giờ còn lại / giờ gợi ý / kiểm tiến độ, giá định mức theo lô); `RoutingStore` (lịch năng lực, chụp quy trình, lập
+  lịch lệnh, MRP, tải); `RoutingEndpoints` (`/work-centers`, `/routings` + thời gian sản xuất / giá định mức, `/production-ops`: công việc, sửa công đoạn lệnh,
+  lập lại lịch, dời ngày, kết thúc / mở lại, báo cáo / xoá báo cáo, tải theo ngày / tuần + chi tiết ô, tuỳ chọn số ngày cảnh báo).
+- Lệnh sản xuất: lập / sửa chụp quy trình và lập lịch; dòng có công đoạn chỉ báo hoàn thành qua công đoạn cuối (báo tay 400; xoá hoàn thành của báo cáo 409);
+  chặn đổi thành phẩm / huỷ khi đã có báo cáo; chi tiết lệnh có công đoạn + báo cáo. `Mrp.Run` nhận hàm ngày phát lệnh theo quy trình. Việc cần làm: công
+  đoạn quá hạn, trung tâm quá tải trong N ngày tới.
+- `PeriodEndRules.CostPools`: căn cứ `labor-hours` / `machine-hours` / `hours` lấy giờ từ báo cáo công đoạn trong tháng theo khoản mục của lệnh.
+- Lỗi tìm ra khi chạy t209: chi tiết ô tải lấy ngày đầu của ô làm mốc rải giờ nên lệch bảng (thêm tham số `anchor` = ngày đầu bảng); tổng tải trung tâm cộng
+  các ô đã làm tròn (lệch 0,01) — tính từ số chưa làm tròn; thời gian sản xuất của quy trình luôn lấy hôm nay làm ngày sớm nhất (thêm `start`).
+- Kiểm thử: `dotnet test` 890/890 (+7 `RoutingTests`); `tests/live/t209.py` TẤT CẢ OK; `ui/erp-209-shot.js` UI OK; hồi quy t206, t205, t118, t142, t148,
+  t168, t169, t171, t150, t149, t125, t058, t057, t074, t153–t156, t164, t170, t175–t178, t182, t184, t187, t190, t194, t197, t201, t203, t204, t207, t208,
+  t209 đều rc=0 bad=0, dọn về mốc `1 616527500.00/50`.
+
 ## 2026-12-12 — Claude — Gia công ngoài (161)
 - Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (8). Đã hỏi 4 quyết định: NVL giao sang **kho tại bên gia công** (tồn thật, TK kho đơn vị chọn — giữ
   152 hoặc 154), tiêu hao = **định mức × SL nhận, sửa được**, phần còn lại xử lý khi **quyết toán** (nhận lại / bồi thường 1388 / tính vào giá thành), phí gia

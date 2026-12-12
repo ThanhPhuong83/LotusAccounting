@@ -252,6 +252,13 @@
   `fixed_assets.maintenance_order_id` — không sửa giá trị / TK / kỳ ở danh mục, không huỷ ghi tăng riêng. Tính lại giá xuất kho có thể đổi giá trị XK gắn
   lệnh đã hoàn thành → việc cần làm "maintenance-drift" (huỷ hoàn thành rồi hoàn thành lại). Kế hoạch theo chỉ số: mốc = `completed_meter` của lần hoàn
   thành gần nhất (bắt buộc nhập), chưa có thì `start_meter`.
+- **Công đoạn sản xuất (162)**: lệnh sản xuất chụp `routing_operations` vào `production_order_operations` theo dòng thành phẩm khi lập / sửa
+  (`RoutingStore.SnapshotAsync`), lập lịch lùi từ `due_date` với năng lực vô hạn (`Routing.Schedule`; không kịp → tiến từ ngày lệnh, `late`); `manual_dates`
+  giữ ngày tay trừ khi lập lại lịch có reset. Dòng có công đoạn chỉ báo hoàn thành qua báo cáo công đoạn cuối (`ProductionOrderEndpoints.InsertCompletionAsync`,
+  `production_operation_reports.completion_id`). Tải = giờ còn lại (`Routing.Remaining`) rải tỷ lệ theo năng lực ngày trên start..end tính từ ngày mốc
+  (ngày đầu bảng; công đoạn kết thúc trước mốc dồn vào mốc = quá hạn) — chi tiết ô phải truyền `anchor` = ngày đầu bảng để khớp. MRP: ngày phát lệnh hàng
+  tự làm lấy từ `RoutingStore.MrpReleaseAsync` (không có quy trình → `LeadTimeDays`). Giá thành: tiêu thức `labor-hours` / `machine-hours` / `hours` (622 theo
+  giờ công, còn lại theo giờ máy) lấy giờ báo cáo công đoạn trong tháng theo `job_id` của lệnh.
 - **Gia công ngoài (161)**: NVL ở bên gia công là tồn thật của kho `warehouses.is_subcontract` (bắt buộc `partner_id` là NCC). Mọi chứng từ do lệnh lập có
   `vouchers.subcontract_order_id` và chỉ sửa / xoá qua màn lệnh (`SubcontractEndpoints.EnsureVoucherFreeAsync` trong `TradeService.EnsureNotPeriodEnd`,
   `VoucherService.EnsureNotAssemblyCost`). Lần nhận lập theo thứ tự XK tiêu hao (đầu phiếu Nợ `wip_account`) → MH phí (InvoiceLater, dòng TK `wip_account`)

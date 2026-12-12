@@ -105,7 +105,7 @@ public static class Mrp
     }
 
     public static MrpResult Run(DateTime start, DateTime end, string bucket, IReadOnlyDictionary<int, MrpItem> items, IReadOnlyCollection<MrpBom> bom,
-        IReadOnlyCollection<MrpFlow> demands, IReadOnlyCollection<MrpFlow> supplies)
+        IReadOnlyCollection<MrpFlow> demands, IReadOnlyCollection<MrpFlow> supplies, Func<int, decimal, DateTime, DateTime?>? makeRelease = null)
     {
         start = start.Date;
         end = end.Date;
@@ -140,7 +140,8 @@ public static class Mrp
             {
                 var qty = LotSize(safety - balance, it.MinOrderQty, it.OrderMultiple);
                 if (qty <= 0) return;
-                var release = need.AddDays(-it.LeadTimeDays);
+                // Sản xuất có quy trình công nghệ (162): ngày bắt đầu lập lịch lùi theo công đoạn / năng lực từ ngày cần; không có thì theo số ngày cố định.
+                var release = (it.Make ? makeRelease?.Invoke(it.ItemId, qty, need) : null) ?? need.AddDays(-it.LeadTimeDays);
                 var late = release < start;
                 if (late) release = start;
                 var seq = orders.Count + 1;

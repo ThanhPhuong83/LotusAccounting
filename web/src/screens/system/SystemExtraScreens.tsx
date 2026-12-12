@@ -311,6 +311,8 @@ const ACTION: Record<string, string> = {
   'undo-upgrade': 'Huỷ nâng cấp',
   dispatch: 'Giao NVL', return: 'Nhận lại NVL', 'delete-transfer': 'Xoá lần giao / nhận lại', receive: 'Nhận thành phẩm', 'update-receipt': 'Sửa lần nhận',
   'delete-receipt': 'Xoá lần nhận', settle: 'Quyết toán', 'undo-settle': 'Huỷ quyết toán',
+  operations: 'Sửa công đoạn', schedule: 'Lập lại lịch công đoạn', 'op-dates': 'Dời ngày công đoạn', 'op-close': 'Kết thúc / mở lại công đoạn',
+  'operation-report': 'Báo cáo công đoạn', 'delete-operation-report': 'Xoá báo cáo công đoạn', uncomplete: 'Xoá báo hoàn thành',
 };
 const ENTITY: Record<string, string> = {
   voucher: 'Chứng từ', auth: 'Đăng nhập', 'period-end': 'Cuối kỳ', items: 'Mặt hàng', partners: 'Đối tượng', jobs: 'Vụ việc', accounts: 'Tài khoản',
@@ -319,6 +321,7 @@ const ENTITY: Record<string, string> = {
   company: 'Đơn vị', companies: 'Đơn vị', users: 'Người dùng', roles: 'Vai trò', api_keys: 'Khoá API', payroll_mappings: 'Bộ phận → TK lương',
   warehouses: 'Kho', item_groups: 'Nhóm hàng', 'hr-cost': 'Chi phí nhân sự', 'cash-request': 'Đề nghị thu chi', 'credit': 'Hạn mức nợ',
   lot_recall: 'Hồ sơ thu hồi sản phẩm', maintenance_plan: 'Kế hoạch bảo trì', maintenance_order: 'Lệnh bảo trì', asset_meter: 'Chỉ số sử dụng tài sản', 'subcontract-order': 'Lệnh gia công',
+  production_orders: 'Lệnh sản xuất', work_centers: 'Trung tâm công việc', routings: 'Quy trình công nghệ',
 };
 
 export function AuditLogScreen() {

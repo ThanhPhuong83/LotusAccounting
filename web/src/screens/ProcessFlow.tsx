@@ -108,7 +108,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     stages: [
       { title: 'Định mức', nodes: ['costing/boms', 'costing/material-plan'] },
       { title: 'Hoạch định', hint: 'Dự báo, đơn bán → lệnh SX / mua dự kiến', nodes: ['costing/mrp-forecasts', 'costing/mrp'] },
-      { title: 'Lệnh sản xuất', hint: 'Định mức NVL, báo hoàn thành', nodes: ['costing/production-orders'] },
+      { title: 'Lệnh sản xuất', hint: 'Định mức NVL, báo hoàn thành', nodes: ['costing/production-orders', 'costing/operations'] },
       { title: 'Xuất NVL', nodes: ['costing/issues'] },
       { title: 'Nhập thành phẩm', nodes: ['costing/receipts'] },
       { title: 'Tính giá thành', hint: 'Kết chuyển chi phí, đánh giá dở dang', nodes: ['costing/period-end', 'costing/run'] },

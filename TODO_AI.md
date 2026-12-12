@@ -28,7 +28,9 @@
       cho bên gia công, theo dõi tồn ở bên gia công, nhận thành phẩm + phí gia công)~~ (161 — còn có thể: gia công nhiều công đoạn nối tiếp (thành phẩm
       lệnh trước là NVL lệnh sau, chuyển thẳng giữa hai bên gia công), NCC giao NVL thẳng cho bên gia công (hoá đơn mua nhập kho tại bên gia công từ
       màn lệnh), phí gia công theo bậc / theo hợp đồng, tạm ứng phí, in phiếu giao NVL / biên bản quyết toán NVL gửi bên gia công, nhận thành phẩm
-      bán thẳng cho khách từ kho bên gia công, nhập Excel định mức lệnh); (9) công đoạn sản xuất, trung tâm công việc, năng lực máy;
+      bán thẳng cho khách từ kho bên gia công, nhập Excel định mức lệnh); ~~(9) công đoạn sản xuất, trung tâm công việc, năng lực máy~~
+      (162 — còn có thể: lập lịch năng lực hữu hạn (xếp lại theo ưu tiên khi quá tải), công đoạn thuê ngoài gắn lệnh gia công, công đoạn chạy song song /
+      chồng lấn, báo cáo công đoạn từ thiết bị / quét mã, giờ công lấy từ chấm công, hiệu suất OEE, sơ đồ Gantt kéo thả, in phiếu công đoạn, nhập Excel quy trình);
       (10) danh mục việc khoá sổ cuối kỳ (người phụ trách, hạn, trạng thái, phụ thuộc).
 - [x] ERP-SAP-GAPS (11/12, người dùng chọn làm theo thứ tự — xong 1–4, 6): ~~(1) đơn vị tính quy đổi~~ (140); ~~(2) phiếu giao hàng tách hoá đơn~~ (141);
       ~~(3) đề nghị mua → báo giá NCC → so sánh → đơn mua (có duyệt)~~ (142); ~~(4) doanh thu chưa thực hiện 3387 phân bổ nhiều kỳ~~ (143); ~~(6) lãi lỗ theo bộ phận / kênh / khu vực

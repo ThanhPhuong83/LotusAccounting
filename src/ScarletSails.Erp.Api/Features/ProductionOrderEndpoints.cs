@@ -135,9 +135,12 @@ public static class ProductionOrderEndpoints
             {
                 if (oldLines.Any(x => x.Completed > 0))
                     throw new ErpException("Lệnh đã báo hoàn thành: không đổi / bỏ thành phẩm được (chỉ sửa số lượng; muốn đổi hãy xoá các lần báo hoàn thành trước).");
+                if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from production_operation_reports where order_id = @id)", new { id }, tx))
+                    throw new ErpException("Lệnh đã có báo cáo công đoạn: không đổi / bỏ thành phẩm được (chỉ sửa số lượng; muốn đổi hãy xoá các báo cáo công đoạn trước).");
                 await conn.ExecuteAsync("delete from production_order_lines where order_id = @id", new { id }, tx);
                 await SaveLinesAsync(conn, tx, companyId, id, i.Lines);
             }
+            await RoutingStore.ScheduleOrderAsync(conn, tx, companyId, id);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "production_orders", id, code);
             await tx.CommitAsync();
             return Results.Ok(new { id, code });
@@ -152,8 +155,9 @@ public static class ProductionOrderEndpoints
                 ?? throw new ErpException("Không tìm thấy lệnh sản xuất.", 404);
             var used = await conn.ExecuteScalarAsync<int>("""
                 select (select count(*) from vouchers where production_order_id = @id) + (select count(*) from production_completions where order_id = @id)
+                     + (select count(*) from production_operation_reports where order_id = @id)
                 """, new { id }, tx);
-            if (used > 0) throw new ErpException($"Lệnh {code} đã có phiếu xuất NVL / báo hoàn thành — không xoá được, hãy chuyển sang Huỷ hoặc Hoàn thành.", 409);
+            if (used > 0) throw new ErpException($"Lệnh {code} đã có phiếu xuất NVL / báo hoàn thành / báo cáo công đoạn — không xoá được, hãy chuyển sang Huỷ hoặc Hoàn thành.", 409);
             await conn.ExecuteAsync("delete from production_orders where id = @id", new { id }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "delete", "production_orders", id, code);
             await tx.CommitAsync();
@@ -170,6 +174,8 @@ public static class ProductionOrderEndpoints
                 ?? throw new ErpException("Không tìm thấy lệnh sản xuất.", 404);
             if (i.Status == "cancelled" && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from production_completions where order_id = @id)", new { id }, tx))
                 throw new ErpException($"Lệnh {code} đã báo hoàn thành — không huỷ được; hãy chuyển sang Hoàn thành.");
+            if (i.Status == "cancelled" && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from production_operation_reports where order_id = @id)", new { id }, tx))
+                throw new ErpException($"Lệnh {code} đã có báo cáo công đoạn (giờ máy / giờ công vào giá thành) — không huỷ được; xoá báo cáo hoặc chuyển sang Hoàn thành.");
             await conn.ExecuteAsync("update production_orders set status = @s, updated_by = @userId, updated_at = now() where id = @id",
                 new { s = i.Status, userId = ctx.UserId(), id }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "status", "production_orders", id, $"{code}: {i.Status}");
@@ -197,6 +203,10 @@ public static class ProductionOrderEndpoints
                 from production_order_lines l join items i on i.id = l.item_id where l.order_id = @id
                 """, new { id }, tx)).ToDictionary(x => x.Id);
             if (lines.Any(l => !valid.ContainsKey(l.LineId))) throw new ErpException("Dòng thành phẩm không thuộc lệnh.");
+            // Thành phẩm có công đoạn (162): hoàn thành do báo cáo công đoạn cuối lập.
+            var withOps = (await conn.QueryAsync<int>("select distinct line_id from production_order_operations where order_id = @id", new { id }, tx)).ToHashSet();
+            if (lines.FirstOrDefault(l => withOps.Contains(l.LineId)) is { } opLine)
+                throw new ErpException($"{valid[opLine.LineId].Code} có công đoạn sản xuất — báo hoàn thành bằng báo cáo công đoạn cuối (tab Công đoạn).");
             // Không vượt SL kế hoạch (tránh báo trùng); sản xuất thêm thì sửa lệnh tăng SL trước.
             foreach (var g in lines.GroupBy(l => l.LineId))
             {
@@ -204,19 +214,10 @@ public static class ProductionOrderEndpoints
                 if (v.Completed + g.Sum(l => l.Quantity) > v.Planned)
                     throw new ErpException($"{v.Code}: vượt số lượng kế hoạch (còn {Math.Max(0, v.Planned - v.Completed):0.###}) — sản xuất thêm thì sửa lệnh tăng số lượng trước.");
             }
-            // Lô thành phẩm (159): theo dõi lô — số lô ghi tay hoặc tự sinh theo mẫu; theo dõi hạn dùng — bắt buộc hạn dùng.
             foreach (var l in lines)
             {
                 var v = valid[l.LineId];
-                var lotNo = LotNumbers.Clean(l.LotNo, v.Code);
-                if (v.TrackExpiry && l.ExpiryDate is null) throw new ErpException($"{v.Code} theo dõi hạn dùng — nhập hạn dùng của lô thành phẩm.");
-                if (l.ExpiryDate is DateTime ex && ex.Date < i.Date.Date) throw new ErpException($"{v.Code}: hạn dùng trước ngày hoàn thành.");
-                if (v.TrackLot && lotNo is null) lotNo = await LotStore.NextLotNoAsync(conn, tx, companyId, i.Date.Date);
-                await conn.ExecuteAsync("""
-                    insert into production_completions(order_id, line_id, completion_date, quantity, note, created_by, lot_no, expiry_date)
-                    values (@id, @LineId, @d::date, @q, @note, @userId, @lotNo, @expiry::date)
-                    """, new { id, l.LineId, d = i.Date.Date, q = decimal.Round(l.Quantity, 3), note = Clean(l.Note), userId = ctx.UserId(), lotNo,
-                        expiry = l.ExpiryDate?.Date }, tx);
+                await InsertCompletionAsync(conn, tx, companyId, id, i.Date.Date, l, v.Code, v.TrackLot, v.TrackExpiry, ctx.UserId());
             }
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "complete", "production_orders", id, $"{o.Code} {i.Date:dd'/'MM'/'yyyy}");
             await tx.CommitAsync();
@@ -233,6 +234,8 @@ public static class ProductionOrderEndpoints
                 where c.id = @cid and o.company_id = @companyId
                 """, new { cid, companyId }, tx);
             if (c.OrderId == 0) throw new ErpException("Không tìm thấy lần báo hoàn thành.", 404);
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from production_operation_reports where completion_id = @cid)", new { cid }, tx))
+                throw new ErpException("Lần hoàn thành do báo cáo công đoạn cuối lập — xoá báo cáo công đoạn đó ở tab Công đoạn.", 409);
             await EnsureMonthOpenAsync(conn, tx, companyId, c.Date);
             // Lô thành phẩm (159): lần hoàn thành đã nhập kho thành một lô — xoá thì mất liên kết truy xuất lô về NVL của lệnh.
             var receipt = await conn.ExecuteScalarAsync<string?>("""
@@ -283,18 +286,36 @@ public static class ProductionOrderEndpoints
             """, new { companyId, code, d = i.OrderDate.Date, due = i.DueDate?.Date, i.JobId, i.WarehouseId, i.FinishedWarehouseId,
                 desc = Clean(i.Description), userId }, tx);
         await SaveLinesAsync(conn, tx, companyId, id, i.Lines);
+        await RoutingStore.ScheduleOrderAsync(conn, tx, companyId, id);
         await Audit.WriteAsync(conn, tx, companyId, userId, "create", "production_orders", id, code);
         return (id, code);
     }
 
     /// <summary>Báo hoàn thành tháng đã tính giá thành sẽ không vào giá thành — phải huỷ kết quả tính giá thành tháng đó trước; tháng khoá sổ thì chặn.</summary>
-    private static async Task EnsureMonthOpenAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, DateTime date)
+    internal static async Task EnsureMonthOpenAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, DateTime date)
     {
         await VoucherService.EnsurePeriodOpen(conn, tx, companyId, date);
         if (await conn.ExecuteScalarAsync<bool>(
                 "select exists(select 1 from period_jobs where company_id = @companyId and job = 'costing' and year = @y and month = @m)",
                 new { companyId, y = date.Year, m = date.Month }, tx))
             throw new ErpException($"Tháng {date:MM'/'yyyy} đã tính giá thành — huỷ kết quả tính giá thành tháng đó trước khi thêm / xoá báo hoàn thành.");
+    }
+
+    /// <summary>
+    /// Ghi một lần báo hoàn thành (đã kiểm SL kế hoạch ở bên gọi). Lô thành phẩm (159): theo dõi lô — số lô ghi tay hoặc tự sinh theo mẫu; theo dõi hạn
+    /// dùng — bắt buộc hạn dùng. Dùng chung cho báo hoàn thành và báo cáo công đoạn cuối (162).
+    /// </summary>
+    internal static async Task<int> InsertCompletionAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, int orderId, DateTime date,
+        CompletionLineInput l, string itemCode, bool trackLot, bool trackExpiry, int userId)
+    {
+        var lotNo = LotNumbers.Clean(l.LotNo, itemCode);
+        if (trackExpiry && l.ExpiryDate is null) throw new ErpException($"{itemCode} theo dõi hạn dùng — nhập hạn dùng của lô thành phẩm.");
+        if (l.ExpiryDate is DateTime ex && ex.Date < date.Date) throw new ErpException($"{itemCode}: hạn dùng trước ngày hoàn thành.");
+        if (trackLot && lotNo is null) lotNo = await LotStore.NextLotNoAsync(conn, tx, companyId, date.Date);
+        return await conn.ExecuteScalarAsync<int>("""
+            insert into production_completions(order_id, line_id, completion_date, quantity, note, created_by, lot_no, expiry_date)
+            values (@orderId, @LineId, @d::date, @q, @note, @userId, @lotNo, @expiry::date) returning id
+            """, new { orderId, l.LineId, d = date.Date, q = decimal.Round(l.Quantity, 3), note = Clean(l.Note), userId, lotNo, expiry = l.ExpiryDate?.Date }, tx);
     }
 
     private static async Task<string> ValidateAsync(IDbConnection conn, IDbTransaction tx, int companyId, int? id, ProductionOrderInput i)
@@ -331,7 +352,7 @@ public static class ProductionOrderEndpoints
         return code;
     }
 
-    /// <summary>Lưu thành phẩm và chụp định mức NVL hiện hành (SL × (1 + hao hụt)).</summary>
+    /// <summary>Lưu thành phẩm, chụp định mức NVL hiện hành (SL × (1 + hao hụt)) và quy trình công nghệ hiện hành (162).</summary>
     private static async Task SaveLinesAsync(IDbConnection conn, IDbTransaction tx, int companyId, int orderId, List<ProductionLineInput> lines)
     {
         var n = 0;
@@ -345,6 +366,7 @@ public static class ProductionOrderEndpoints
             foreach (var b in bom)
                 await conn.ExecuteAsync("insert into production_order_materials(order_id, line_id, material_id, per_unit) values (@orderId, @lineId, @m, @p)",
                     new { orderId, lineId, m = b.MaterialId, p = ProductionOrders.PerUnit(b.Quantity, b.LossRate) }, tx);
+            await RoutingStore.SnapshotAsync(conn, tx, companyId, orderId, lineId, l.ItemId);
         }
     }
 
@@ -391,11 +413,12 @@ public static class ProductionOrderEndpoints
                    (select sum(t.cost_amount) from trade_lines t where t.voucher_id = v.id) as amount
             from vouchers v where v.production_order_id = @id order by v.voucher_date, v.voucher_no
             """, new { id });
+        var (operations, reports) = await RoutingEndpoints.OrderOperationsAsync(conn, id);
         return new
         {
             id = h.Id, code = h.Code, order_date = h.OrderDate, due_date = h.DueDate, job_id = h.JobId, job_code = h.JobCode, job_name = h.JobName,
             warehouse_id = h.WarehouseId, finished_warehouse_id = h.FinishedWarehouseId, status = h.Status, description = h.Description,
-            percent = ProductionOrders.Percent(qty),
+            percent = ProductionOrders.Percent(qty), operations, operation_reports = reports,
             lines = lines.Select(l => new
             {
                 id = l.Id, line_no = l.LineNo, item_id = l.ItemId, item_code = l.ItemCode, item_name = l.ItemName, unit = l.Unit, quantity = l.Quantity, note = l.Note,

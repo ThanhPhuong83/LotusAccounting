@@ -159,6 +159,7 @@ QcEndpoints.Map(api);
 LotEndpoints.Map(api);
 MaintenanceEndpoints.Map(api);
 SubcontractEndpoints.Map(api);
+RoutingEndpoints.Map(api);
 SalesEndpoints.Map(api);
 PurchaseEndpoints.Map(api);
 StockEndpoints.Map(api);

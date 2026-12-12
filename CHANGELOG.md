@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 2026-12-12 — Công đoạn sản xuất, trung tâm công việc, năng lực máy
+- Màn **Giá thành › Công đoạn & năng lực**: công việc theo trung tâm, tải năng lực, trung tâm công việc, quy trình công nghệ.
+- **Trung tâm công việc**: số máy / người, giờ mỗi ca, số ca, hiệu suất, ngày làm việc trong tuần, ngày chờ, đơn giá giờ công / giờ máy / sản xuất chung, máy
+  (TSCĐ / CCDC) thuộc trung tâm, ngày ngoại lệ (tăng ca / nghỉ). Năng lực trừ ngày lễ của đơn vị và giờ dừng máy của lệnh bảo trì.
+- **Quy trình công nghệ** cho thành phẩm: các công đoạn (trung tâm, giờ chuẩn bị, giờ máy / sản phẩm, số người, số máy, ngày chuyển); xem thời gian sản xuất
+  cho một số lượng và giá thành định mức từ đơn giá giờ (lưu được vào giá thành định mức).
+- **Lệnh sản xuất** chụp quy trình khi lập và tự lập lịch lùi từ ngày hoàn thành dự kiến (không kịp thì lập tiến và đánh dấu trễ); sửa công đoạn riêng của lệnh,
+  dời ngày tay, lập lại lịch, kết thúc / mở lại công đoạn.
+- **Báo cáo công đoạn**: SL đạt / hỏng, giờ máy, giờ công (gợi ý theo định mức), người làm; công đoạn sau không vượt SL đạt của công đoạn trước; báo cáo công
+  đoạn cuối tự lập báo hoàn thành (số lô, hạn dùng).
+- **Tải năng lực** theo ngày / tuần: giờ tải / giờ năng lực từng trung tâm, ô quá tải tô đỏ, công đoạn quá hạn dồn vào ngày đầu, bấm ô xem công đoạn gây tải,
+  tuỳ chọn tính cả lệnh dự kiến của MRP. MRP lấy ngày bắt đầu theo quy trình. Công đoạn quá hạn và trung tâm quá tải hiện ở Việc cần làm.
+- Tính giá thành: tiêu thức phân bổ chi phí chung mới theo **giờ công**, **giờ máy** thực tế, hoặc **622 theo giờ công, còn lại theo giờ máy**.
+
 ## 2026-12-12 — Gia công ngoài
 - Màn **Kho › Gia công ngoài**. Danh mục Kho có thêm ô **Tại bên gia công** (chọn bên gia công); TK kho của kho này để trống giữ TK của NVL (152…) hoặc đặt TK
   riêng (vd 154) theo quy định của đơn vị.

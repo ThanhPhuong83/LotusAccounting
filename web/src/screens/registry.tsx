@@ -52,6 +52,7 @@ import { CostCardScreen, ProductionCostLedgerScreen } from './costing/CostBookSc
 import { FxLedgerScreen } from './reports/FxLedgerScreen';
 import { ProductionOrderScreen } from './costing/ProductionOrderScreen';
 import { MrpScreen } from './costing/MrpScreen';
+import { OperationsScreen } from './costing/OperationsScreen';
 import { OrderCostingScreen } from './costing/OrderCostingScreen';
 import { CostVarianceScreen } from './costing/CostVarianceScreen';
 import { ContractScreen } from './trade/ContractScreen';
@@ -364,6 +365,7 @@ export const SCREENS: ScreenDef[] = [
   // ---- Hệ thống
   { key: 'costing/run', title: 'Tính giá thành', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'gia thanh 154 621 622 627 do dang thanh pham', render: () => <CostingScreen /> },
   { key: 'costing/production-orders', title: 'Lệnh sản xuất', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lenh san xuat ke hoach bao hoan thanh xuat nvl dinh muc', render: () => <ProductionOrderScreen /> },
+  { key: 'costing/operations', title: 'Công đoạn & năng lực', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'cong doan quy trinh cong nghe routing trung tam cong viec nang luc may tai qua tai lich san xuat bao cao cong doan gio may gio cong ca lam viec', render: () => <OperationsScreen /> },
   { key: 'costing/mrp', title: 'Hoạch định nhu cầu vật tư (MRP)', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'mrp hoach dinh nhu cau vat tu ke hoach san xuat mua nvl dinh muc nhieu cap don ban du bao lenh du kien thieu hang', render: () => <MrpScreen /> },
   { key: 'costing/mrp-forecasts', title: 'Dự báo nhu cầu, kế hoạch sản xuất', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'du bao ban hang ke hoach san xuat chinh mps nhu cau du kien mrp', render: () => <CatalogScreen key="mrpfc" spec={mrpForecastCatalog} /> },
   { key: 'costing/issues', title: 'Xuất nguyên vật liệu sản xuất', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'xk 621', render: () => <TradeScreen type="XK" /> },

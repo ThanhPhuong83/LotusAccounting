@@ -23,7 +23,8 @@ public sealed record CostingPool(int JobId, decimal WipClosing, decimal? WipQuan
 /// thứ tự, bán thành phẩm bước trước chuyển sang bước sau, chỉ bước cuối nhập kho thành phẩm).</param>
 /// <param name="AllocMethod">"coefficient" hệ số (mặc định) hoặc "norm" tỷ lệ theo giá thành định mức.</param>
 /// <param name="WipMethod">"manual" nhập tay (mặc định) hoặc "material" theo chi phí NVL trực tiếp.</param>
-/// <param name="SharedBasis">Căn cứ phân bổ chi phí chung cho vụ việc: "621", "622" hoặc "direct" (mặc định).</param>
+/// <param name="SharedBasis">Căn cứ phân bổ chi phí chung cho vụ việc: "621", "622", "direct" (mặc định), theo giờ báo cáo công đoạn (162):
+/// "labor-hours", "machine-hours", "hours" (622 theo giờ công, còn lại theo giờ máy).</param>
 public sealed record CostingInput(int Year, int Month, decimal WipClosing, List<CostingProduct> Products,
     string? Mode = null, string? AllocMethod = null, string? WipMethod = null, decimal? WipQuantity = null,
     string? SharedBasis = null, List<CostingPool>? Pools = null);
@@ -342,7 +343,15 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         var specs = groups.Select((g, i) => new CostPoolSpec(byJob ? g.JobId : null, wipMethod, g.WipClosing, g.WipQuantity ?? 0,
             steps && !IsLast(i) ? g.OutputQuantity ?? 0 : (g.Products ?? []).Where(p => p.Quantity > 0).Sum(Units),
             byJob ? jobs[g.JobId].Code : null)).ToList();
-        var pools = PeriodEndRules.CostPools(entries.Costs, entries.Wip, specs, byJob, basis, steps);
+        // Giờ công / giờ máy thực tế báo cáo công đoạn trong tháng theo vụ việc của lệnh sản xuất (162) — căn cứ phân bổ chi phí chung theo giờ.
+        var hours = (await conn.QueryAsync<(int JobId, decimal Labor, decimal Machine)>("""
+            select o.job_id, sum(r.labor_hours), sum(r.machine_hours)
+            from production_operation_reports r join production_orders o on o.id = r.order_id
+            where o.company_id = @companyId and o.job_id is not null and r.report_date between @from::date and @to::date
+            group by o.job_id
+            """, new { companyId, from = new DateTime(y, m, 1), to = new DateTime(y, m, 1).AddMonths(1).AddDays(-1) }, tx))
+            .ToDictionary(x => x.JobId, x => (x.Labor, x.Machine));
+        var pools = PeriodEndRules.CostPools(entries.Costs, entries.Wip, specs, byJob, basis, steps, hours);
         // Khoản mục (110): dở dang đầu kỳ theo tỷ lệ dở dang cuối kỳ của lần tính giá thành gần nhất trước tháng này.
         var prevClose = (await conn.QueryAsync<(int? JobId, string Element, decimal WipClose)>("""
             select job_id, element, wip_close from costing_elements
@@ -420,6 +429,9 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         var detail = new
         {
             mode, alloc_method = alloc, wip_method = wipMethod, shared_basis = basis,
+            hours = byJob && basis.EndsWith("hours", StringComparison.Ordinal)
+                ? groups.Select(g => new { job_id = g.JobId, labor_hours = hours.GetValueOrDefault(g.JobId).Labor, machine_hours = hours.GetValueOrDefault(g.JobId).Machine }).ToArray()
+                : null,
             wip_before = pools.Sum(p => p.WipOpen), total_cost = totalCost, wip_closing = pools.Sum(p => p.WipClosing),
             total = pools.Sum(p => p.Total - p.TransferOut),
             products = allRows,
