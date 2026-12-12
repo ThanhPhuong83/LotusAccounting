@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-12 — Nhập serial từ Excel
+- **Nhập hoá đơn, phiếu kho từ Excel** có thêm cột **Serial**: ghi các số serial của dòng (cách nhau dấu phẩy, chấm phẩy hoặc xuống dòng) cho hàng nhập, bán,
+  chuyển kho, trả lại. Chứng từ ghi sổ phải đủ serial như khi lập trên màn hình (trước đây nhập Excel bỏ qua kiểm tra này).
+- **Nhập tồn kho đầu kỳ từ Excel** có cột **Danh sách serial**: khai luôn serial đang tồn của từng dòng; để trống thì giữ serial đã khai.
+
 ## 2026-12-12 — Phí hợp đồng dịch vụ ghi doanh thu dần theo thời hạn
 - Trên hợp đồng dịch vụ, chọn **Phân bổ phí vào doanh thu theo thời hạn hợp đồng**: phần mềm tự lập khoản doanh thu chưa thực hiện (TK 3387) cho phí hợp đồng,
   chia đều theo số tháng của hợp đồng; hằng tháng ở Thực hiện cuối kỳ ghi Nợ 3387 / Có TK doanh thu.

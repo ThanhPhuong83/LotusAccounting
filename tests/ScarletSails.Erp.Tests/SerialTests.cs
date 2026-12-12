@@ -53,4 +53,22 @@ public class SerialTests
         Assert.Throws<ErpException>(() => SerialRules.Normalize("Dòng 1", ["A1", "a1"]));
         Assert.Throws<ErpException>(() => SerialRules.Normalize("Dòng 1", [new string('x', 61)]));
     }
+
+    [Fact]
+    public void Split_cell_text_into_serials()
+    {
+        Assert.Equal(["S1", "S2", "S3", "S4"], SerialRules.Split(" S1, S2;S3\r\nS4 ;"));
+        Assert.Empty(SerialRules.Split(null));
+        Assert.Empty(SerialRules.Split("  "));
+    }
+
+    [Fact]
+    public void Distribute_serials_over_split_lines_in_order()
+    {
+        var parts = SerialRules.Distribute(["A", "B", "C", "D", "E"], [2m, 1m, 2m]);
+        Assert.Equal([["A", "B"], ["C"], ["D", "E"]], parts);
+        var short_ = SerialRules.Distribute(["A", "B", "C"], [2m, 2m]);   // thiếu serial: dòng sau nhận ít hơn
+        Assert.Equal([["A", "B"], ["C"]], short_);
+        Assert.Equal([[], []], SerialRules.Distribute([], [1m, 1m]));
+    }
 }

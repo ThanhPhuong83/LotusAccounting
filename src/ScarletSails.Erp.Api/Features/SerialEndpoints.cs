@@ -131,30 +131,13 @@ public static class SerialEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            var o = await conn.QuerySingleOrDefaultAsync<(int ItemId, decimal Quantity, bool Track, string Code)>("""
-                select o.item_id, o.quantity, i.track_serial, i.code from item_openings o join items i on i.id = o.item_id
-                where o.id = @id and o.company_id = @companyId for update of o
-                """, new { id, companyId }, tx);
-            if (o.Code is null) throw new ErpException("Không tìm thấy dòng tồn đầu kỳ.", 404);
-            if (!o.Track) throw new ErpException($"Mặt hàng {o.Code} không theo dõi serial.");
-            var serials = SerialRules.Normalize("Tồn đầu kỳ", input.Serials);
-            if (serials.Count > o.Quantity) throw new ErpException($"{serials.Count} serial nhiều hơn số lượng tồn đầu kỳ {o.Quantity:0.###}.");
-            var old = (await conn.QueryAsync<long>("select serial_id from opening_serials where opening_id = @id", new { id }, tx)).ToList();
-            await conn.ExecuteAsync("delete from opening_serials where opening_id = @id", new { id }, tx);
-            var now = new List<long>();
-            foreach (var s in serials)
-            {
-                var sid = await conn.ExecuteScalarAsync<long>("""
-                    insert into serials(company_id, item_id, serial_no) values (@companyId, @item, @s)
-                    on conflict (company_id, item_id, serial_no) do update set serial_no = excluded.serial_no returning id
-                    """, new { companyId, item = o.ItemId, s }, tx);
-                await conn.ExecuteAsync("insert into opening_serials(opening_id, serial_id) values (@id, @sid)", new { id, sid }, tx);
-                now.Add(sid);
-            }
-            await SerialStore.EnsureAsync(conn, tx, companyId, null, old.Concat(now));
-            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "serials", "item_openings", id, $"{serials.Count} serial");
+            var item = await conn.QuerySingleOrDefaultAsync<(string Code, bool Track)>(
+                "select i.code, i.track_serial from item_openings o join items i on i.id = o.item_id where o.id = @id and o.company_id = @companyId", new { id, companyId }, tx);
+            if (item.Code is not null && !item.Track) throw new ErpException($"Mặt hàng {item.Code} không theo dõi serial.");
+            var count = await SerialStore.SetOpeningAsync(conn, tx, companyId, id, input.Serials, "Tồn đầu kỳ");
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "serials", "item_openings", id, $"{count} serial");
             await tx.CommitAsync();
-            return Results.Ok(new { count = serials.Count });
+            return Results.Ok(new { count });
         }).RequirePerm(Perm.CatEdit);
 
         // ---- Phiếu bảo hành ----

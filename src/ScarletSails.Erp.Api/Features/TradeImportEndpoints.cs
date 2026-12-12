@@ -63,6 +63,8 @@ public static class TradeImportEndpoints
         new("bin", "Vị trí", Hint: "mã vị trí (ngăn / kệ) trong kho của dòng — nhập: nơi để hàng, xuất / chuyển kho: nơi lấy hàng; kho bắt buộc ghi vị trí thì phải có",
             Aliases: ["Mã vị trí", "Ngăn kệ"]),
         new("to_bin", "Vị trí kho nhận", Hint: "chỉ phiếu chuyển kho: mã vị trí ở kho nhận", Aliases: ["Vị trí nhận"]),
+        new("serials", "Serial", Hint: "mặt hàng theo dõi serial: các số serial của dòng, cách nhau bởi dấu phẩy / chấm phẩy / xuống dòng — ghi sổ cần đủ số serial "
+                                       + "bằng số lượng; nhập kho: serial mới, xuất / chuyển / trả lại: serial đang có", Aliases: ["Số serial", "Danh sách serial"]),
     ];
 
     private static Dictionary<string, string[]> Headers() => Columns.ToDictionary(c => c.Key, c => (string[])[c.Title, c.Key, .. c.Aliases ?? []]);
@@ -179,8 +181,19 @@ public static class TradeImportEndpoints
                     var sources = new List<SourceLine>();
                     var usedSource = new Dictionary<long, decimal>();
                     var usedLot = new Dictionary<string, decimal>();
+                    // Serial của dòng Excel chia cho các dòng hàng tách ra từ nó (lô / dòng hoá đơn gốc) theo thứ tự.
+                    void AddSerials(int start, TradeImport.Row r, List<string> serials)
+                    {
+                        if (serials.Count == 0) return;
+                        var parts = SerialRules.Distribute(serials, lines.Skip(start).Select(l => l.Quantity));
+                        for (var k = 0; k < parts.Count; k++) lines[start + k] = lines[start + k] with { Serials = parts[k] };
+                    }
                     foreach (var r in grp.GoodsRows)
                     {
+                        var lineStart = lines.Count;
+                        var rowSerials = SerialRules.Normalize($"Dòng {r.RowNo}", SerialRules.Split(r.Serials));
+                        if (rowSerials.Count > r.Quantity)
+                            throw new ErpException($"Dòng {r.RowNo}: {rowSerials.Count} serial nhiều hơn số lượng {Fmt(r.Quantity)}.");
                         if (!items.TryGetValue(r.ItemCode.Trim(), out var it)) throw new ErpException($"Dòng {r.RowNo}: không có mặt hàng mã \"{r.ItemCode}\".");
                         int? wh = null;
                         if (!string.IsNullOrWhiteSpace(r.WarehouseCode))
@@ -220,6 +233,7 @@ public static class TradeImportEndpoints
                                     BinId: BinOf(r.RowNo, wh ?? src.WarehouseId, r.BinCode, "vị trí")));
                                 lineRows.Add(r.RowNo);
                             }
+                            AddSerials(lineStart, r, rowSerials);
                             continue;
                         }
 
@@ -248,12 +262,14 @@ public static class TradeImportEndpoints
                                     BinId: BinOf(r.RowNo, wh, r.BinCode, "vị trí"), ToBinId: BinOf(r.RowNo, toWh, r.ToBinCode, "vị trí kho nhận")));
                                 lineRows.Add(r.RowNo);
                             }
+                            AddSerials(lineStart, r, rowSerials);
                             continue;
                         }
                         lines.Add(new TradeLineInput(it.Id, it.Type == "service" ? null : wh, toWh, r.Description, r.Quantity, price, r.DiscountRate, null, vat,
                             Clean(r.Account), job, null, LotNo: TradeImport.ReceivesLot(grp.Type) ? Clean(r.LotNo) : null, ExpiryDate: r.ExpiryDate, StatCodeId: stat,
                             BinId: BinOf(r.RowNo, it.Type == "service" ? null : wh, r.BinCode, "vị trí"), ToBinId: BinOf(r.RowNo, toWh, r.ToBinCode, "vị trí kho nhận")));
                         lineRows.Add(r.RowNo);
+                        AddSerials(lineStart, r, rowSerials);
                     }
 
                     // Chi phí mua của hoá đơn mua (VND, TK Có riêng): đối tượng theo mã trong danh mục.
@@ -318,6 +334,8 @@ public static class TradeImportEndpoints
                     {
                         vid = await trade.SaveInTxAsync(conn, tx, companyId, userId, input, enforceBins: true);
                         await TradeService.EnsureVoucherLotsAsync(conn, tx, companyId, vid);
+                        // Serial (144): đủ serial khi ghi sổ, chuỗi nhập / xuất của từng serial hợp lệ — như lưu trên màn hình.
+                        await SerialStore.EnsureAsync(conn, tx, companyId, vid, []);
                     }
                     catch (ErpException e) { await tx.RollbackAsync("t"); result.Add(Fail(ExcelRow(e.Message, lineRows, costRows))); continue; }
                     catch (PostgresException e) { await tx.RollbackAsync("t"); result.Add(Fail($"Không lưu được: {e.MessageText}")); continue; }
@@ -418,7 +436,7 @@ public static class TradeImportEndpoints
             ImportRules.Number(c.GetValueOrDefault("vat_rate")?.Text.TrimEnd('%'), "Thuế suất"), Text(c, "description"), Text(c, "job"), Text(c, "account"),
             Text(c, "currency"), ImportRules.Number(c.GetValueOrDefault("rate"), "Tỷ giá"), Text(c, "to_warehouse"), Text(c, "source_no"), Text(c, "lot"),
             cost, Text(c, "cost_account"), Text(c, "cost_partner"), costMethod, ImportRules.Date(c.GetValueOrDefault("expiry"), "Hạn dùng")?.Date, costFc,
-            Text(c, "stat_code"), Text(c, "bin"), Text(c, "to_bin"));
+            Text(c, "stat_code"), Text(c, "bin"), Text(c, "to_bin"), Text(c, "serials"));
     }
 
     /// <summary>

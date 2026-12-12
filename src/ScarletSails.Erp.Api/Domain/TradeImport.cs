@@ -20,7 +20,8 @@ public static class TradeImport
         string? HeaderAccount, string ItemCode, string? WarehouseCode, decimal Quantity, decimal? UnitPrice, decimal? DiscountRate, decimal? VatRate,
         string? Description, string? JobCode, string? Account, string? Currency = null, decimal? Rate = null, string? ToWarehouseCode = null,
         string? SourceNo = null, string? LotNo = null, decimal? CostAmount = null, string? CostAccount = null, string? CostPartnerCode = null,
-        string? CostMethod = null, DateTime? ExpiryDate = null, bool CostInCurrency = false, string? StatCode = null, string? BinCode = null, string? ToBinCode = null)
+        string? CostMethod = null, DateTime? ExpiryDate = null, bool CostInCurrency = false, string? StatCode = null, string? BinCode = null, string? ToBinCode = null,
+        string? Serials = null)
     {
         public bool IsCost => CostAmount is not null;
     }

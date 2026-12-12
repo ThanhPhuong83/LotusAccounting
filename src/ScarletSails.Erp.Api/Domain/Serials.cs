@@ -59,6 +59,27 @@ public static class SerialRules
     public static DateTime? WarrantyUntil(SerialMove? sale)
         => sale?.WarrantyMonths is int mo && mo > 0 ? sale.Date.AddMonths(mo).AddDays(-1) : null;
 
+    /// <summary>Serial ghi trong một ô (Excel): cách nhau bởi dấu phẩy, chấm phẩy, xuống dòng hoặc tab.</summary>
+    public static List<string> Split(string? text)
+        => string.IsNullOrWhiteSpace(text) ? [] : text.Split([',', ';', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+    /// <summary>
+    /// Chia serial của một dòng Excel cho các dòng hàng tách ra từ nó (theo lô / dòng hoá đơn gốc) theo thứ tự, mỗi dòng nhận đúng số lượng của dòng;
+    /// thiếu serial thì các dòng sau nhận ít hơn (kiểm đủ serial khi ghi sổ).
+    /// </summary>
+    public static List<List<string>> Distribute(IReadOnlyList<string> serials, IEnumerable<decimal> quantities)
+    {
+        var parts = new List<List<string>>();
+        var at = 0;
+        foreach (var q in quantities)
+        {
+            var n = (int)Math.Max(0, Math.Min(decimal.Ceiling(q), serials.Count - at));
+            parts.Add(serials.Skip(at).Take(n).ToList());
+            at += n;
+        }
+        return parts;
+    }
+
     /// <summary>Chuẩn hoá danh sách serial nhập: bỏ khoảng trắng, bỏ dòng trống; trùng / quá dài → lỗi.</summary>
     public static List<string> Normalize(string where, IEnumerable<string?>? serials)
     {

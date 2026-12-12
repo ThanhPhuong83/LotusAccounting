@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Nhập serial từ Excel (tồn đầu kỳ, chứng từ hàng)
+- Người dùng "Tiếp nhé" → mục "còn có thể" của serial (144): nhập serial từ Excel. Không có migration (kế tiếp vẫn 153).
+- Phát hiện lỗ hổng: nhập Excel chứng từ hàng (qua `SaveInTxAsync`) không gọi `SerialStore.EnsureAsync` → chứng từ ghi sổ hàng theo dõi serial lọt mà
+  không có serial. Nay `TradeImportEndpoints` gọi `EnsureAsync(vid)` sau khi lưu từng chứng từ (lỗi "Dòng n" đổi ra dòng Excel như lỗi khác).
+- Nhập chứng từ hàng từ Excel: cột "Serial" (cách nhau `,` `;` xuống dòng); dòng Excel tách nhiều dòng hàng (lô đích danh / dòng hoá đơn gốc của hàng trả lại)
+  thì serial chia theo thứ tự (`SerialRules.Distribute`); nhiều serial hơn số lượng → lỗi. Chưa ghi sổ thì thiếu serial vẫn lưu được.
+- Nhập tồn kho đầu kỳ từ Excel: cột "Danh sách serial" — ghi thì thay serial của dòng tồn, trống thì giữ; số lượng nhỏ hơn số serial đã khai → lỗi; số lượng 0
+  bỏ dòng thì kiểm serial đầu kỳ chưa xuất. Logic dùng chung với màn khai serial đầu kỳ: `SerialStore.SetOpeningAsync` (tách từ PUT `/item-openings/{id}/serials`).
+- `SerialRules.Split` (tách ô), `SerialRules.Distribute`.
+- Kiểm thử: `dotnet test` 824/824; t198 (mới) — đạt; hồi quy t187, t193, t125, t108, t062, t074, t124, t137, t016, t019.
+
 ## 2026-12-12 — Claude — Phí hợp đồng dịch vụ phân bổ qua doanh thu chưa thực hiện (152)
 - Người dùng "Tiếp nhé" → mục "còn có thể" cuối của dịch vụ sau bán.
 - 152: `service_contracts.revenue_account` (có = phân bổ phí vào TK này), `service_contracts.invoice_voucher_id` (chứng từ thu phí ghi Có 3387),

@@ -212,7 +212,8 @@
 - **Serial (144)**: tình trạng serial suy từ `trade_line_serials` của chứng từ ĐÃ GHI SỔ + `opening_serials` (không có cột trạng thái) — mọi đường lưu / ghi sổ /
   bỏ ghi sổ / xoá chứng từ hàng phải gọi `SerialStore.EnsureAsync` (cũ ∪ mới) như `EnsureLotBalances`. `TradeLineInput.Serials`; đường nào dựng lại input từ
   bảng rồi lưu qua SaveCoreAsync phải mang serial theo (tính lại giá chỉ dùng RebuildAsync — không xoá dòng nên không mất serial). Chứng từ lập qua
-  `SaveInTxAsync` (giá thành, lắp ráp) không kiểm / không ghi serial.
+  `SaveInTxAsync` (giá thành, lắp ráp) không tự kiểm serial — ghi serial nếu input có; nhập Excel chứng từ hàng gọi `SerialStore.EnsureAsync(vid)` sau
+  SaveInTxAsync (đường mới lập chứng từ hàng loạt có hàng serial phải làm tương tự). Serial đầu kỳ ghi qua `SerialStore.SetOpeningAsync`.
 - **Hoa hồng (145)**: số cần hạch toán = được hưởng (tính lại mỗi lần từ chứng từ hiện tại) − đã hạch toán (`commission_posted_lines` theo hoá đơn × NV) — không có
   trạng thái "đã tính"; huỷ chỉ lần hạch toán gần nhất. Đổi cách ghi nhận giữa các lần (khi xuất hoá đơn / theo tiền thu) vẫn đúng vì chỉ hạch toán phần chênh.
 - **Phiếu dịch vụ (146)**: bảng vẫn tên `warranty_claims` (API `/warranty-claims`, màn `sales/warranty`) — đã mở rộng thành phiếu dịch vụ; `coverage` tính lại mỗi lần lưu

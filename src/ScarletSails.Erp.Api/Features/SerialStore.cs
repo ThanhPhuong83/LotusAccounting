@@ -62,6 +62,36 @@ public static class SerialStore
     }
 
     /// <summary>
+    /// Thay serial của một dòng tồn đầu kỳ (mặt hàng theo dõi serial; không nhiều hơn số lượng) rồi kiểm chuỗi biến động của serial cũ lẫn mới.
+    /// Trả số serial đã ghi.
+    /// </summary>
+    internal static async Task<int> SetOpeningAsync(IDbConnection conn, IDbTransaction tx, int companyId, int openingId, IEnumerable<string?>? input, string where)
+    {
+        var o = await conn.QuerySingleOrDefaultAsync<(int ItemId, decimal Quantity, bool Track, string Code)>("""
+            select o.item_id, o.quantity, i.track_serial, i.code from item_openings o join items i on i.id = o.item_id
+            where o.id = @openingId and o.company_id = @companyId for update of o
+            """, new { openingId, companyId }, tx);
+        if (o.Code is null) throw new ErpException("Không tìm thấy dòng tồn đầu kỳ.", 404);
+        var serials = SerialRules.Normalize(where, input);
+        if (!o.Track && serials.Count > 0) throw new ErpException($"Mặt hàng {o.Code} không theo dõi serial.");
+        if (serials.Count > o.Quantity) throw new ErpException($"{serials.Count} serial nhiều hơn số lượng tồn đầu kỳ {o.Quantity:0.###}.");
+        var old = (await conn.QueryAsync<long>("select serial_id from opening_serials where opening_id = @openingId", new { openingId }, tx)).ToList();
+        await conn.ExecuteAsync("delete from opening_serials where opening_id = @openingId", new { openingId }, tx);
+        var now = new List<long>();
+        foreach (var s in serials)
+        {
+            var sid = await conn.ExecuteScalarAsync<long>("""
+                insert into serials(company_id, item_id, serial_no) values (@companyId, @item, @s)
+                on conflict (company_id, item_id, serial_no) do update set serial_no = excluded.serial_no returning id
+                """, new { companyId, item = o.ItemId, s }, tx);
+            await conn.ExecuteAsync("insert into opening_serials(opening_id, serial_id) values (@openingId, @sid)", new { openingId, sid }, tx);
+            now.Add(sid);
+        }
+        await EnsureAsync(conn, tx, companyId, null, old.Concat(now));
+        return serials.Count;
+    }
+
+    /// <summary>
     /// Kiểm sau khi lưu / ghi sổ / bỏ ghi sổ / xoá: chứng từ đã ghi sổ — dòng hàng theo dõi serial đủ serial (số lượng nguyên); chuỗi biến động của các
     /// serial liên quan (cũ lẫn mới) hợp lệ.
     /// </summary>

@@ -91,6 +91,8 @@ public static class ImportEndpoints
             new("lot_no", "Số lô", Hint: "trống = một dòng gộp cho mặt hàng × kho"),
             new("lot_date", "Ngày nhập lô", Hint: "nhập trước xuất trước lấy lô cũ trước; trống = ngày bắt đầu"),
             new("expiry_date", "Hạn dùng", Hint: "mặt hàng theo dõi hạn dùng: bắt buộc (hạn dùng của lô)"),
+            new("serials", "Danh sách serial", Hint: "mặt hàng theo dõi serial: các số serial đang tồn của dòng, cách nhau bởi dấu phẩy / chấm phẩy / xuống dòng "
+                                                    + "(không nhiều hơn số lượng); trống = giữ serial đã khai"),
         ], "Mã hàng / kho / lô", true),
         new("opening-invoices", "Công nợ đầu kỳ theo hoá đơn",
             "Hoá đơn còn nợ tại ngày bắt đầu dùng phần mềm (chi tiết số dư đầu kỳ TK 131, 331…) để theo dõi tuổi nợ, quá hạn. " +
@@ -855,8 +857,9 @@ public static class ImportEndpoints
             foreach (var pr in await conn.QueryAsync<(int, int)>("delete from item_openings where company_id = @companyId returning item_id, warehouse_id", new { companyId }, tx))
                 touched.Add(pr);
         }
-        var items = (await conn.QueryAsync<(string Code, int Id, string Type, bool Track)>("select code, id, item_type, track_expiry from items where company_id = @companyId", new { companyId }, tx))
-            .ToDictionary(i => i.Code, i => (i.Id, i.Type, i.Track), StringComparer.OrdinalIgnoreCase);
+        var items = (await conn.QueryAsync<(string Code, int Id, string Type, bool Track, bool Serial)>(
+                "select code, id, item_type, track_expiry, track_serial from items where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(i => i.Code, i => (i.Id, i.Type, i.Track, i.Serial), StringComparer.OrdinalIgnoreCase);
         var whs = (await conn.QueryAsync<(string Code, int Id)>("select code, id from warehouses where company_id = @companyId", new { companyId }, tx))
             .ToDictionary(w => w.Code, w => w.Id, StringComparer.OrdinalIgnoreCase);
         var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -877,6 +880,8 @@ public static class ImportEndpoints
                 if (!items.TryGetValue(icode, out var item)) throw new ErpException(icode.Length == 0 ? "Thiếu mã hàng." : $"Chưa có mặt hàng mã {icode} — nhập danh mục mặt hàng trước.");
                 if (item.Type == "service") throw new ErpException($"{icode} là dịch vụ — không có tồn kho.");
                 if (item.Track && expiry is null) throw new ErpException($"{icode} theo dõi hạn dùng — ghi cột Hạn dùng của lô.");
+                var serials = SerialRules.Normalize("Danh sách serial", SerialRules.Split(Text("serials")));
+                if (serials.Count > 0 && !item.Serial) throw new ErpException($"{icode} không theo dõi serial — bỏ trống cột Danh sách serial.");
                 if (!whs.TryGetValue(wcode, out var wid)) throw new ErpException(wcode.Length == 0 ? "Thiếu mã kho." : $"Chưa có kho mã {wcode}.");
                 if (seen.TryGetValue(key, out var first)) throw new ErpException($"Trùng với dòng {first} trong tệp — gộp thành một dòng.");
                 seen[key] = row;
@@ -900,19 +905,29 @@ public static class ImportEndpoints
                 if (qty == 0)
                 {
                     if (lotUsed > 0) throw new ErpException("Lô tồn đầu kỳ đã được xuất đích danh — không bỏ được.");
+                    if (serials.Count > 0) throw new ErpException("Số lượng 0 thì không ghi serial.");
+                    var oldSerials = (await conn.QueryAsync<long>("""
+                        select x.serial_id from opening_serials x join item_openings o on o.id = x.opening_id
+                        where o.company_id = @companyId and o.item_id = @iid and o.warehouse_id = @wid and coalesce(o.lot_no, '') = coalesce(@lotNo, '')
+                        """, new { companyId, iid = item.Id, wid, lotNo }, tx)).ToList();
                     await conn.ExecuteAsync("delete from item_openings where company_id = @companyId and item_id = @iid and warehouse_id = @wid and coalesce(lot_no, '') = coalesce(@lotNo, '')",
                         new { companyId, iid = item.Id, wid, lotNo }, tx);
+                    await SerialStore.EnsureAsync(conn, tx, companyId, null, oldSerials);   // serial đầu kỳ đã xuất thì không bỏ được
                     result.Add(new(row, key, existed ? "update" : "skip", existed ? "Số lượng 0 — đã bỏ dòng cũ." : "Số lượng 0 — bỏ qua."));
                 }
                 else
                 {
-                    await conn.ExecuteAsync("""
+                    var oid = await conn.ExecuteScalarAsync<int>("""
                         insert into item_openings(company_id, item_id, warehouse_id, quantity, value, lot_no, lot_date, expiry_date)
                         values (@companyId, @iid, @wid, @qty, @val, @lotNo, @lotDate, @expiry)
                         on conflict (company_id, item_id, warehouse_id, (coalesce(lot_no, ''))) do update
                             set quantity = excluded.quantity, value = excluded.value, lot_date = excluded.lot_date, expiry_date = excluded.expiry_date
+                        returning id
                         """, new { companyId, iid = item.Id, wid, qty, val, lotNo, lotDate, expiry }, tx);
-                    result.Add(new(row, key, existed ? "update" : "create", null));
+                    if (serials.Count > 0) await SerialStore.SetOpeningAsync(conn, tx, companyId, oid, serials, "Danh sách serial");
+                    else if (await conn.ExecuteScalarAsync<int>("select count(*)::int from opening_serials where opening_id = @oid", new { oid }, tx) is var kept && kept > qty)
+                        throw new ErpException($"Đã khai {kept} serial cho dòng tồn này — số lượng không được nhỏ hơn (hoặc ghi lại cột Danh sách serial).");
+                    result.Add(new(row, key, existed ? "update" : "create", serials.Count > 0 ? $"{serials.Count} serial" : null));
                 }
                 touched.Add((item.Id, wid));
             }
