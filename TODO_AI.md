@@ -9,8 +9,10 @@
       khung ngân sách trong hộp duyệt, số tiền đề nghị chi gồm / không gồm thuế GTGT tuỳ chọn, mở đề nghị chi từ chi tiết cam kết); ~~(3) giao dịch liên kết theo NĐ 132/2020 (bên liên kết, phụ lục kê khai, giới hạn chi phí lãi vay theo EBITDA, chuyển kỳ sau, vào quyết
       toán TNDN — tra văn bản hiện hành khi làm)~~ (xong 12/12, 166 — theo **NĐ 255/2026/NĐ-CP** thay NĐ 132/2020 + NĐ 20/2025, áp dụng từ kỳ tính thuế 2026;
       còn có thể: Mục IV phần 2 / 3 cho tổ chức tín dụng / công ty chứng khoán, Phụ lục II / III / IV (hồ sơ quốc gia, hồ sơ toàn cầu, báo cáo lợi nhuận liên quốc gia,
-      thông báo 01/TB-BCLN), gắn GDLK theo từng chứng từ ngoài đối tượng, gợi ý bên liên kết từ danh mục hợp nhất, tỷ suất điểm c khi đơn vị nhiều lĩnh vực); (4) giao dịch nội bộ giữa các đơn vị trong tập đoàn (chứng từ đối ứng tự sinh 136 / 336, đối chiếu, loại
-      trừ hợp nhất); (5) hợp đồng xây dựng ghi nhận theo tiến độ (VAS 15, 337); (6) kiểm kê kho luân phiên (phân loại ABC, lịch đếm).
+      thông báo 01/TB-BCLN), gắn GDLK theo từng chứng từ ngoài đối tượng, gợi ý bên liên kết từ danh mục hợp nhất, tỷ suất điểm c khi đơn vị nhiều lĩnh vực); ~~(4) giao dịch nội bộ giữa các đơn vị trong tập đoàn (chứng từ đối ứng tự sinh 136 / 336, đối chiếu, loại
+      trừ hợp nhất)~~ (xong 12/12, 167 — cả cấp trên – trực thuộc 136 / 336 và công ty cùng tập đoàn 131 / 331, phiếu nháp đối ứng tự lập; còn có thể:
+      phiếu đối ứng là chứng từ hàng (nhập kho theo số lượng, hoá đơn mua) thay vì phiếu kế toán, bù trừ 131 / 331 giữa công ty cùng tập đoàn, đối chiếu
+      nhiều quan hệ một lần / gửi biên bản qua email, ánh xạ vụ việc / mã thống kê sang bên kia, ngoại tệ đánh giá lại không lập đối ứng); (5) hợp đồng xây dựng ghi nhận theo tiến độ (VAS 15, 337); (6) kiểm kê kho luân phiên (phân loại ABC, lịch đếm).
 - [x] ERP-GAPS-2 (12/12, đối chiếu đợt 2 với ERP doanh nghiệp lớn — người dùng: "xem có gì để tích hợp", làm lần lượt theo thứ tự, mỗi lần "tiếp" một mục — đã xong (1)–(10)):
       ~~(1) đối chiếu hoá đơn mua với đơn mua theo dung sai, lệch thì chặn thanh toán~~ (154 — còn có thể: đối chiếu 3 chiều khi hàng về trước bằng phiếu
       nhập kho theo đơn rồi hoá đơn sau, dung sai theo số tiền tuyệt đối / riêng từng nhà cung cấp hoặc nhóm hàng, tính lại hàng loạt hoá đơn cũ khi vừa bật);

@@ -48,6 +48,10 @@ public sealed class VoucherService(Db db)
     internal Task<long> SaveInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, VoucherInput input)
         => SaveAsync(conn, tx, companyId, userId, null, input);
 
+    /// <summary>Sửa chứng từ trong giao dịch có sẵn (dữ liệu do phần mềm dựng — giữ VND từng dòng; phiếu đối ứng nội bộ 167).</summary>
+    internal Task<long> UpdateInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long id, VoucherInput input)
+        => SaveAsync(conn, tx, companyId, userId, id, input);
+
     public async Task UpdateAsync(int companyId, int userId, long id, VoucherInput input)
     {
         input = FromUser(input);

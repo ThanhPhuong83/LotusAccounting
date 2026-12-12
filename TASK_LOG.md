@@ -1,5 +1,32 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Giao dịch nội bộ giữa các đơn vị (167)
+- Người dùng "Tiếp nhé" → ERP-GAPS-3 mục (4). Tra TT 99/2025/TT-BTC (bài phân tích thứ cấp — chưa đọc nguyên văn thông tư): TK 136 / 336 chỉ dùng giữa
+  doanh nghiệp và đơn vị trực thuộc hạch toán phụ thuộc (và giữa các đơn vị trực thuộc), không dùng giữa công ty mẹ – con; TK con 1361 / 1362 / 1363 /
+  1368, 3361 (chỉ ở đơn vị cấp dưới, hoặc 411 theo phân cấp) / 3362 / 3363 / 3368; cuối kỳ đối chiếu, bù trừ theo biên bản. Đã hỏi 4 quyết định:
+  phạm vi **cả hai loại quan hệ**; đối ứng **tự lập bản nháp bên kia**; **bảng ánh xạ sửa được + mẫu mặc định**; đối chiếu **đầy đủ** (biên bản hai bên
+  xác nhận, Excel / PDF, bù trừ, báo cáo hợp nhất dùng quan hệ, việc cần làm + kiểm tra trước khoá sổ).
+- 167: TK mẫu 1362, 1363, 3361, 3362, 3363, 3368 (đơn vị đã có: thêm 1362 / 1363 khi 136 đã chia con; chia 336 chỉ khi 336 chưa phát sinh / số dư /
+  dòng chứng từ); `intra_relations` (một quan hệ mỗi cặp, một đối tượng chỉ đại diện một quan hệ), `intra_account_map`, `intra_contra_map` (`source_dir`
+  Nợ / Có / cả hai), `intra_queue` + trigger câu lệnh trên `ledger_entries`, `intra_links` (trạng thái ok / pending / error / changed / source_deleted /
+  target_deleted / ignored, chữ ký phần nội bộ), `intra_recons`, `intra_offsets`; hàm `unit_key(company)`, `partner_unit_key(partner)`.
+- `Domain/IntraGroup.cs` (ánh xạ mặc định, đầu TK dài nhất + vế, lập dòng đối ứng, chữ ký, bù trừ); `IntraService` (hàng đợi `for update skip locked`,
+  đồng bộ từng chứng từ: lập / cập nhật / xoá phiếu nháp PK ở đơn vị bên kia qua `VoucherService` (savepoint, lỗi → trạng thái error có thông báo),
+  đối chiếu số dư + chứng từ chưa đối ứng / chưa liên kết, vướng mắc cho việc cần làm / khoá sổ) + `IntraWorker` (15 giây); `IntraEndpoints` `/intra/*`
+  (quan hệ + ánh xạ — quản trị hệ thống; chứng từ nội bộ, lập lại có ngày, bỏ qua / bỏ đánh dấu, ghép tay + bỏ ghép, xác nhận đã xử lý; biên bản lập /
+  xác nhận / bỏ xác nhận / xoá / bù trừ / kết xuất); `IntraPrint` (Excel / PDF biên bản). `VoucherService.UpdateInTxAsync`.
+- Báo cáo tổng hợp / hợp nhất (`FinancialCombinedEndpoints`): nhận đơn vị nội bộ bằng `unit_key` / `partner_unit_key` thay mã số thuế (quan hệ khai báo
+  trước, không có thì MST; đơn vị không MST / trùng MST dùng '#' + id); cảnh báo "chưa nhận ra giao dịch nội bộ" xét theo đối tượng thật sự nhận ra.
+- Việc cần làm `intra-drafts`, `intra-issues`; kiểm tra trước khoá sổ mục `intra` (chỉ khi đơn vị có quan hệ) + gắn được vào việc khoá sổ (`CheckLinks`).
+- Web: `gl/intra` (nhóm Cuối kỳ) — Chứng từ nội bộ (lọc cần xử lý, chuột phải xử lý, hộp ghép tay), Đối chiếu, bù trừ (số dư hai bên, chứng từ chưa đối
+  ứng, biên bản), Quan hệ, ánh xạ TK (quản trị: thêm / sửa quan hệ, chọn đối tượng / TK vốn của từng đơn vị, sửa bảng ánh xạ, nạp mặc định).
+- Lỗi tự phát hiện khi làm: ánh xạ TK đối ứng không phân biệt vế (Có 156 chuyển hàng nội bộ phải thành Nợ 156, còn Nợ 156 mua của công ty cùng tập
+  đoàn mới thành Có 5111) → thêm `source_dir`; bù trừ bên thứ hai bị chặn vì phiếu bù trừ bên thứ nhất làm đổi số dư → so biên bản bỏ phiếu bù trừ của
+  chính biên bản đó.
+- Kiểm thử: `dotnet test` 937/937 (+11 `IntraGroupTests`); `tests/live/t214.py` TẤT CẢ OK; `ui/erp-214-shot.js` UI OK; hồi quy 65 kịch bản
+  (t214, hợp nhất t049 / t054 / t118 / t128 / t129 / t133 / t139, khoá sổ t090 / t107, việc cần làm t061 / t063 + 54 kịch bản đợt trước) đều rc=0 bad=0.
+  t061 ghi cứng hạn hoá đơn mua 11/12/2026 → hôm nay 12/12 thành quá hạn (đỏ) — sửa kịch bản tính hạn = hôm nay + 2 ngày (phần mềm không sai).
+
 ## 2026-12-12 — Claude — Giao dịch liên kết theo Nghị định 255/2026/NĐ-CP (166)
 - Người dùng "Tiếp nhé" → ERP-GAPS-3 mục (3). Tra văn bản: NĐ 132/2020 + NĐ 20/2025 đã được thay bằng **NĐ 255/2026/NĐ-CP** (30/06/2026, hiệu lực
   01/07/2026, áp dụng từ kỳ tính thuế 2026 — Điều 23); đọc Điều 5, 16, 20 và mẫu Phụ lục I (bản PDF chính thức). Đã hỏi 4 quyết định: bên liên kết =

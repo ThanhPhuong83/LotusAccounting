@@ -56,6 +56,12 @@ public sealed record CloseCheckFacts
     public bool FxBook { get; init; }
     public DateTime? FxDirtyFrom { get; init; }
     public int FxStale { get; init; }
+    /// <summary>Giao dịch nội bộ (167) của chứng từ gốc trong tháng: số quan hệ đang hoạt động (0 → bỏ mục), phiếu đối ứng nháp ở đơn vị này,
+    /// chưa lập được / chưa lập, gốc đổi / huỷ hoặc đối ứng bị xoá.</summary>
+    public int IntraRelations { get; init; }
+    public int IntraDrafts { get; init; }
+    public int IntraErrors { get; init; }
+    public int IntraChanged { get; init; }
 }
 
 public static class CloseCheckRules
@@ -188,6 +194,22 @@ public static class CloseCheckRules
                 anomalies.Sum(a => a.Count), null, "ai/anomalies"));
         else
             items.Add(new("anomalies", "ok", "Không thấy chứng từ bất thường", "Không trùng hoá đơn, quỹ không âm, không bán dưới giá vốn."));
+
+        // 7b. Giao dịch nội bộ: khoá rồi thì không ghi sổ / lập được phiếu đối ứng trong tháng nữa, đối chiếu 136 / 336 sẽ lệch.
+        if (f.IntraRelations > 0)
+        {
+            var n = f.IntraDrafts + f.IntraErrors + f.IntraChanged;
+            items.Add(n > 0
+                ? new("intra", f.IntraChanged + f.IntraErrors > 0 ? "high" : "warn", $"{n} giao dịch nội bộ trong tháng chưa có đối ứng khớp",
+                    string.Join("; ", new[]
+                    {
+                        f.IntraDrafts > 0 ? $"{f.IntraDrafts} phiếu đối ứng còn nháp" : null,
+                        f.IntraErrors > 0 ? $"{f.IntraErrors} chưa lập được / chưa lập đối ứng" : null,
+                        f.IntraChanged > 0 ? $"{f.IntraChanged} chứng từ gốc đổi / huỷ sau khi đã ghi sổ đối ứng hoặc đối ứng bị xoá" : null,
+                    }.OfType<string>()) + ". Xử lý ở Giao dịch nội bộ trước khi khoá sổ (khoá rồi không lập / sửa được phiếu đối ứng trong tháng).",
+                    n, null, "gl/intra")
+                : new("intra", "ok", "Giao dịch nội bộ đã có đối ứng khớp", "Mọi chứng từ nội bộ trong tháng đã có phiếu đối ứng ghi sổ ở đơn vị bên kia."));
+        }
 
         // 8. Khoá theo thứ tự tháng.
         if (f.PreviousOpen)

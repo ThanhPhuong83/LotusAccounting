@@ -6,7 +6,8 @@ namespace ScarletSails.Erp.Api.Features;
 
 /// <summary>
 /// Báo cáo tài chính tổng hợp nhiều đơn vị (B01 / B02 / B03 / B03I): cộng từng chỉ tiêu của các đơn vị được chọn, kèm cột từng đơn vị.
-/// Chưa loại trừ giao dịch nội bộ — liệt kê công nợ / mua bán giữa các đơn vị trong nhóm (đối tượng có mã số thuế trùng mã số thuế một đơn vị được chọn)
+/// Đơn vị trong nhóm: đối tượng đại diện đơn vị khác theo quan hệ nội bộ khai báo (167, partner_unit_key), không có thì theo mã số thuế trùng mã số thuế
+/// một đơn vị được chọn (unit_key: MST, trống / trùng đơn vị khác thì '#' + id) — liệt kê công nợ / mua bán giữa các đơn vị
 /// để kế toán điều chỉnh khi lập báo cáo hợp nhất.
 /// </summary>
 public sealed record OwnershipChangeInput(DateTime ChangeDate, decimal OwnershipPercent, decimal Consideration, string? Note = null, bool LosesControl = false);
@@ -29,13 +30,13 @@ public static class FinancialCombinedEndpoints
     private sealed record PairAmount(string Company, string? PartnerTax, decimal Amount);
 
     /// <summary>Điều kiện "đối tượng là đơn vị khác trong nhóm" (theo mã số thuế) cho truy vấn có bí danh p (đối tượng), c (đơn vị).</summary>
-    private const string Group = "nullif(trim(p.tax_code), '') = any(@taxCodes) and nullif(trim(p.tax_code), '') is distinct from nullif(trim(c.tax_code), '')";
+    private const string Group = "partner_unit_key(p.id) = any(@taxCodes) and partner_unit_key(p.id) is distinct from unit_key(c.id)";
 
     /// <summary>Doanh thu / giá vốn đơn vị bán cho đơn vị trong nhóm (HD, trả lại TL âm) theo mã hàng, trong khoảng [from, to] (from null = từ đầu).</summary>
     private static async Task<List<Consolidation.IntraMargin>> MarginsAsync(System.Data.IDbConnection conn, int[] ids, string[] taxCodes, DateTime? from, DateTime to,
         Func<string?, string?> counter)
         => (await conn.QueryAsync<MarginRow>($"""
-            select c.code as "Seller", nullif(trim(p.tax_code), '') as "BuyerTax", i.code as "Item",
+            select c.code as "Seller", partner_unit_key(p.id) as "BuyerTax", i.code as "Item",
                    sum(l.net_vnd * s.k) as "Revenue", sum(case when v.price_only then 0 else coalesce(l.cost_amount, 0) end * s.k) as "Cost"
             from vouchers v join trade_lines l on l.voucher_id = v.id join partners p on p.id = v.partner_id join companies c on c.id = v.company_id
             join items i on i.id = l.item_id cross join lateral (select case when v.voucher_type = 'TL' then -1 else 1 end as k) s
@@ -50,7 +51,7 @@ public static class FinancialCombinedEndpoints
         string[] taxCodes, DateTime date, Func<string?, string?> counter)
     {
         var bought = (await conn.QueryAsync<StockRow>($"""
-            select c.code as "Buyer", nullif(trim(p.tax_code), '') as "SellerTax", i.code as "Item",
+            select c.code as "Buyer", partner_unit_key(p.id) as "SellerTax", i.code as "Item",
                    sum(l.quantity * s.k) as "Qty", sum(l.net_vnd * s.k) as "Value"
             from vouchers v join trade_lines l on l.voucher_id = v.id join partners p on p.id = v.partner_id join companies c on c.id = v.company_id
             join items i on i.id = l.item_id cross join lateral (select case when v.voucher_type = 'TM' then -1 else 1 end as k) s
@@ -85,7 +86,7 @@ public static class FinancialCombinedEndpoints
     private static async Task<List<AssetLineRow>> AssetLinesAsync(System.Data.IDbConnection conn, int[] ids, string[] taxCodes, DateTime to,
         Func<string?, string?> counter)
         => (await conn.QueryAsync<AssetLineRow>($"""
-            select v.id as "VoucherId", v.posting_date::timestamp as "PostingDate", c.code as "Buyer", nullif(trim(p.tax_code), '') as "SellerTax",
+            select v.id as "VoucherId", v.posting_date::timestamp as "PostingDate", c.code as "Buyer", partner_unit_key(p.id) as "SellerTax",
                    coalesce(i.code, '') as "Item", left(l.account, 3) as "Account",
                    sum(l.net_vnd * case when v.voucher_type = 'TM' then -1 else 1 end) as "Amount"
             from vouchers v join trade_lines l on l.voucher_id = v.id join partners p on p.id = v.partner_id join companies c on c.id = v.company_id
@@ -153,7 +154,7 @@ public static class FinancialCombinedEndpoints
             ) x join companies c on c.id = x.company_id left join partners p on p.id = x.partner_id
             """;
         var inv = (await conn.QueryAsync<PairAmount>($"""
-            select c.code as "Company", nullif(trim(p.tax_code), '') as "PartnerTax", sum(x.d) as "Amount" {Bal}
+            select c.code as "Company", partner_unit_key(p.id) as "PartnerTax", sum(x.d) as "Amount" {Bal}
             where x.account like '221%' and {Group} group by 1, 2 having sum(x.d) > 0
             """, new { ids, taxCodes, date })).ToList();
         if (amounts is not null)
@@ -161,7 +162,7 @@ public static class FinancialCombinedEndpoints
         if (linked is not null) inv = inv.Where(r => counter(r.PartnerTax) is not string sub || !linked.Contains((r.Company, sub))).ToList();
         if (inv.Count == 0) return new([], [], []);
         var cap = (await conn.QueryAsync<PairAmount>($"""
-            select c.code as "Company", nullif(trim(p.tax_code), '') as "PartnerTax", -sum(x.d) as "Amount" {Bal}
+            select c.code as "Company", partner_unit_key(p.id) as "PartnerTax", -sum(x.d) as "Amount" {Bal}
             where x.account like '4111%' group by 1, 2
             """, new { ids, taxCodes, date })).ToList();
         return Consolidation.EliminateInvestments(inv.Where(r => counter(r.PartnerTax) is not null).Select(r =>
@@ -197,7 +198,7 @@ public static class FinancialCombinedEndpoints
             cross join lateral (select vl.fx_contra is not null and le.account ~ '^11[123]' as cash) fx
             where le.company_id = any(@ids) and le.posting_date between @from::date and @to::date and le.voucher_type <> 'KC' and {Group}
               and not exists(select 1 from unnest(@cutTax::text[], @cutDate::date[]) k(tax, d)
-                             where le.posting_date > k.d and k.tax in (nullif(trim(c.tax_code), ''), nullif(trim(p.tax_code), '')))
+                             where le.posting_date > k.d and k.tax in (unit_key(c.id), partner_unit_key(p.id)))
             group by 1, 2, 3
             """, new { ids, taxCodes, from = from.Date, to = to.Date, cutTax, cutDate })).ToList();
         var deltas = new Dictionary<string, decimal>();
@@ -224,7 +225,7 @@ public static class FinancialCombinedEndpoints
     /// <summary>Số dư công nợ giữa các đơn vị trong nhóm (131, 331, 136, 336, 1388, 3388 theo đối tượng có mã số thuế đơn vị khác) tại ngày.</summary>
     private static async Task<List<BalanceRow>> BalanceRowsAsync(System.Data.IDbConnection conn, int[] ids, string[] taxCodes, DateTime to)
         => (await conn.QueryAsync<BalanceRow>("""
-            select c.code as "CompanyCode", p.code as "PartnerCode", p.name as "PartnerName", nullif(trim(p.tax_code), '') as "PartnerTaxCode",
+            select c.code as "CompanyCode", p.code as "PartnerCode", p.name as "PartnerName", partner_unit_key(p.id) as "PartnerTaxCode",
                    left(x.account, 3) as "Account", sum(x.d) as "Balance"
             from (
                 select company_id, account, partner_id, debit - credit as d from opening_balances where company_id = any(@ids)
@@ -232,8 +233,8 @@ public static class FinancialCombinedEndpoints
                 select company_id, account, partner_id, debit - credit from ledger_entries where company_id = any(@ids) and posting_date <= @to::date
             ) x
             join partners p on p.id = x.partner_id join companies c on c.id = x.company_id
-            where x.account ~ '^(131|331|136|336|1388|3388)' and nullif(trim(p.tax_code), '') = any(@taxCodes)
-              and nullif(trim(p.tax_code), '') is distinct from nullif(trim(c.tax_code), '')
+            where x.account ~ '^(131|331|136|336|1388|3388)' and partner_unit_key(p.id) = any(@taxCodes)
+              and partner_unit_key(p.id) is distinct from unit_key(c.id)
             group by 1, 2, 3, 4, 5 having sum(x.d) <> 0 order by 1, 2, 5
             """, new { ids, to, taxCodes })).ToList();
 
@@ -308,7 +309,7 @@ public static class FinancialCombinedEndpoints
             select l.id as "Id", l.parent_company_id as "ParentId", pc.code as "ParentCode", l.subsidiary_company_id as "SubId", sc.code as "SubCode",
                    l.ownership_percent as "Percent", l.acquisition_date::timestamp as "Acquired", l.investment_cost as "Cost",
                    l.equity_at_acquisition as "EquityAtAcq", l.goodwill_years as "GoodwillYears", l.method as "Method",
-                   nullif(trim(sc.tax_code), '') as "SubTax"
+                   unit_key(sc.id) as "SubTax"
             from consolidation_links l join companies pc on pc.id = l.parent_company_id join companies sc on sc.id = l.subsidiary_company_id
             where l.parent_company_id = any(@ids) and l.subsidiary_company_id = any(@ids) and l.method = 'full'
             """, new { ids })).ToList();
@@ -324,7 +325,7 @@ public static class FinancialCombinedEndpoints
             select l.id as "Id", l.parent_company_id as "ParentId", pc.code as "ParentCode", l.subsidiary_company_id as "SubId", sc.code as "SubCode",
                    l.ownership_percent as "Percent", l.acquisition_date::timestamp as "Acquired", l.investment_cost as "Cost",
                    l.equity_at_acquisition as "EquityAtAcq", l.goodwill_years as "GoodwillYears", l.method as "Method",
-                   nullif(trim(sc.tax_code), '') as "SubTax"
+                   unit_key(sc.id) as "SubTax"
             from consolidation_links l join companies pc on pc.id = l.parent_company_id join companies sc on sc.id = l.subsidiary_company_id
             where l.parent_company_id = any(@ids) and l.method = 'equity' and l.acquisition_date <= @to::date
             """, new { ids, to })).ToList();
@@ -339,7 +340,7 @@ public static class FinancialCombinedEndpoints
                 select coalesce(sum(x.d), 0) from (
                     select account, partner_id, debit - credit as d from opening_balances where company_id = @pid
                     union all select account, partner_id, debit - credit from ledger_entries where company_id = @pid and posting_date <= @to::date
-                ) x join partners p on p.id = x.partner_id where x.account like '222%' and nullif(trim(p.tax_code), '') = @tax
+                ) x join partners p on p.id = x.partner_id where x.account like '222%' and partner_unit_key(p.id) = @tax
                 """, new { pid = l.ParentId, to, tax = l.SubTax });
             var eqAcq = l.EquityAtAcq ?? (await FinancialEndpoints.BuildFinancial(db, l.SubId, "B01", l.Acquired, l.Acquired)).Current.GetValueOrDefault("400");
             var a = new Consolidation.Subsidiary(l.ParentCode, l.SubCode, l.Percent, l.Acquired, cost, eqAcq, l.GoodwillYears);
@@ -424,7 +425,7 @@ public static class FinancialCombinedEndpoints
             select l.id as "Id", l.parent_company_id as "ParentId", pc.code as "ParentCode", l.subsidiary_company_id as "SubId", sc.code as "SubCode",
                    l.ownership_percent as "Percent", l.acquisition_date::timestamp as "Acquired", l.investment_cost as "Cost",
                    l.equity_at_acquisition as "EquityAtAcq", l.goodwill_years as "GoodwillYears", l.method as "Method",
-                   nullif(trim(sc.tax_code), '') as "SubTax"
+                   unit_key(sc.id) as "SubTax"
             from consolidation_links l join companies pc on pc.id = l.parent_company_id join companies sc on sc.id = l.subsidiary_company_id
             where l.parent_company_id = any(@ids) and l.method = 'full'
               and exists(select 1 from consolidation_link_changes x where x.link_id = l.id and x.loses_control)
@@ -444,7 +445,7 @@ public static class FinancialCombinedEndpoints
                 select account, partner_id, debit - credit as d from opening_balances where company_id = @parentId
                 union all select account, partner_id, debit - credit from ledger_entries where company_id = @parentId and posting_date <= @date::date
             ) x join partners p on p.id = x.partner_id
-            where left(x.account, 3) in ('221', '222', '228') and nullif(trim(p.tax_code), '') = @tax
+            where left(x.account, 3) in ('221', '222', '228') and partner_unit_key(p.id) = @tax
             group by 1 having sum(x.d) <> 0
             """, new { parentId, tax, date = date.Date })).ToDictionary(x => x.Line, x => x.Amount);
     }
@@ -649,7 +650,7 @@ public static class FinancialCombinedEndpoints
             if (ids.Length is < 1 or > MaxCompanies) throw new ErpException($"Chọn từ 1 đến {MaxCompanies} đơn vị.");
             await using var conn = await db.OpenAsync();
             var cos = (await conn.QueryAsync<Co>("""
-                select c.id as "Id", c.code as "Code", c.name as "Name", nullif(trim(c.tax_code), '') as "TaxCode" from companies c
+                select c.id as "Id", c.code as "Code", c.name as "Name", unit_key(c.id) as "TaxCode" from companies c
                 where c.id = any(@ids) and c.is_active
                   and (@admin or exists(select 1 from user_companies uc where uc.company_id = c.id and uc.user_id = @userId))
                 order by c.code
@@ -680,15 +681,20 @@ public static class FinancialCombinedEndpoints
             var first = results[0];
             var warnings = preWarnings.Concat(cos.Zip(results).SelectMany(x => x.Second.Warnings.Select(w => $"{x.First.Code}: {w}"))).ToList();
 
-            // Giao dịch nội bộ: đối tượng có mã số thuế của một đơn vị khác trong nhóm.
+            // Giao dịch nội bộ: đối tượng đại diện một đơn vị khác trong nhóm (quan hệ nội bộ khai báo, không có thì mã số thuế trùng — 167).
             var taxCodes = cos.Select(c => c.TaxCode).OfType<string>().Distinct().ToArray();
             object intercompany;
             Consolidation.Result? elim = null;
             string? Counter(string? tax) => cos.FirstOrDefault(c => c.TaxCode == tax)?.Code;
-            if (taxCodes.Length < 2)
+            var recognized = cos.Count > 1 && await conn.ExecuteScalarAsync<bool>("""
+                select exists(select 1 from partners p join companies c on c.id = p.company_id
+                              where p.company_id = any(@ids) and partner_unit_key(p.id) = any(@taxCodes) and partner_unit_key(p.id) is distinct from unit_key(c.id))
+                """, new { ids, taxCodes });
+            if (!recognized)
             {
                 intercompany = new { kind = "none", rows = Array.Empty<object>() };
-                if (cos.Count > 1) warnings.Add("Chưa nhận ra giao dịch nội bộ: cần khai mã số thuế cho các đơn vị (Hệ thống › Đơn vị) và cho đối tượng tương ứng.");
+                if (cos.Count > 1) warnings.Add("Chưa nhận ra giao dịch nội bộ: khai quan hệ nội bộ giữa các đơn vị (Giao dịch nội bộ › Quan hệ) "
+                                                + "hoặc mã số thuế cho các đơn vị (Hệ thống › Đơn vị) và cho đối tượng tương ứng.");
             }
             else if (code == "B01")
             {
@@ -760,31 +766,31 @@ public static class FinancialCombinedEndpoints
             {
                 var rows = await conn.QueryAsync<TradeRow>("""
                     select c.code as "CompanyCode", case when v.voucher_type in ('HD', 'TL') then 'sale' else 'purchase' end as "Kind",
-                           p.code as "PartnerCode", p.name as "PartnerName", nullif(trim(p.tax_code), '') as "PartnerTaxCode",
+                           p.code as "PartnerCode", p.name as "PartnerName", partner_unit_key(p.id) as "PartnerTaxCode",
                            sum(l.net_vnd * case when v.voucher_type in ('TL', 'TM') then -1 else 1 end) as "Amount"
                     from vouchers v join trade_lines l on l.voucher_id = v.id join partners p on p.id = v.partner_id join companies c on c.id = v.company_id
                     where v.company_id = any(@ids) and v.status = 'posted' and v.voucher_type in ('HD', 'TL', 'MH', 'TM')
                       and v.posting_date between @from::date and @to::date
-                      and nullif(trim(p.tax_code), '') = any(@taxCodes) and nullif(trim(p.tax_code), '') is distinct from nullif(trim(c.tax_code), '')
+                      and partner_unit_key(p.id) = any(@taxCodes) and partner_unit_key(p.id) is distinct from unit_key(c.id)
                       and not exists(select 1 from unnest(@cutTax::text[], @cutDate::date[]) k(tax, d)
-                                     where v.posting_date > k.d and k.tax in (nullif(trim(c.tax_code), ''), nullif(trim(p.tax_code), '')))
+                                     where v.posting_date > k.d and k.tax in (unit_key(c.id), partner_unit_key(p.id)))
                     group by 1, 2, 3, 4, 5 having sum(l.net_vnd * case when v.voucher_type in ('TL', 'TM') then -1 else 1 end) <> 0 order by 1, 2, 3
                     """, new { ids, from = from.Date, to = to.Date, taxCodes, cutTax, cutDate });
                 if (eliminate == true && code == "B02")
                 {
                     // Bên mua: TK ghi Nợ của hoá đơn mua nội bộ (bỏ thuế GTGT 133), hàng mua trả lại (TM) ghi âm.
                     var mix = await conn.QueryAsync<MixRow>("""
-                        select c.code as "CompanyCode", nullif(trim(p.tax_code), '') as "PartnerTaxCode",
+                        select c.code as "CompanyCode", partner_unit_key(p.id) as "PartnerTaxCode",
                                left(case when v.voucher_type = 'TM' then l.credit_account else l.debit_account end, 3) as "Account",
                                sum(l.amount_vnd * case when v.voucher_type = 'TM' then -1 else 1 end) as "Amount"
                         from vouchers v join voucher_lines l on l.voucher_id = v.id join partners p on p.id = v.partner_id join companies c on c.id = v.company_id
                         where v.company_id = any(@ids) and v.status = 'posted' and v.voucher_type in ('MH', 'TM')
                           and v.posting_date between @from::date and @to::date
-                          and nullif(trim(p.tax_code), '') = any(@taxCodes) and nullif(trim(p.tax_code), '') is distinct from nullif(trim(c.tax_code), '')
+                          and partner_unit_key(p.id) = any(@taxCodes) and partner_unit_key(p.id) is distinct from unit_key(c.id)
                           and (case when v.voucher_type = 'TM' then l.credit_account else l.debit_account end) not like '133%'
                           and (case when v.voucher_type = 'TM' then l.debit_account else l.credit_account end) not like '133%'
                           and not exists(select 1 from unnest(@cutTax::text[], @cutDate::date[]) k(tax, d)
-                                         where v.posting_date > k.d and k.tax in (nullif(trim(c.tax_code), ''), nullif(trim(p.tax_code), '')))
+                                         where v.posting_date > k.d and k.tax in (unit_key(c.id), partner_unit_key(p.id)))
                         group by 1, 2, 3
                         """, new { ids, from = from.Date, to = to.Date, taxCodes, cutTax, cutDate });
                     var trades = Consolidation.EliminateTrades(

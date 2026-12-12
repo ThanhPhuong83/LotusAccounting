@@ -490,6 +490,21 @@ public static class TodoEndpoints
                     r.Unassigned, null, "gl/close-checklist"));
         });
 
+        // Giao dịch nội bộ (167): phiếu đối ứng nháp chờ đơn vị này ghi sổ, chứng từ nội bộ chưa lập được đối ứng, gốc đổi / huỷ sau khi bên kia đã ghi sổ.
+        await Try("intra", async () =>
+        {
+            var r = await IntraService.IssuesAsync(conn, companyId, null, null);
+            if (r.Drafts > 0)
+                items.Add(new("intra-drafts", "warn", $"{r.Drafts} phiếu đối ứng giao dịch nội bộ chưa ghi sổ",
+                    "Đơn vị bên kia đã ghi sổ — kiểm tra TK, ghi sổ phiếu đối ứng ở Giao dịch nội bộ.", r.Drafts, null, "gl/intra"));
+            if (r.Errors + r.Changed > 0)
+                items.Add(new("intra-issues", r.Changed > 0 ? "high" : "warn", $"{r.Errors + r.Changed} giao dịch nội bộ lệch / chưa lập được đối ứng",
+                    (r.Errors > 0 ? $"{r.Errors} chưa lập được (TK chưa ánh xạ, kỳ đã khoá…)" : "")
+                    + (r.Errors > 0 && r.Changed > 0 ? "; " : "")
+                    + (r.Changed > 0 ? $"{r.Changed} chứng từ gốc đổi / huỷ sau khi đã ghi sổ đối ứng hoặc phiếu đối ứng bị xoá" : "")
+                    + (r.Oldest is { } o ? $" — cũ nhất ngày {Day(o)}." : "."), r.Errors + r.Changed, null, "gl/intra"));
+        });
+
         // Dịch vụ sau bán (146): phiếu dịch vụ quá hạn xử lý (có phiếu khẩn đang mở → cần xử lý ngay), kỳ bảo trì quá hạn / sắp đến (7 ngày) chưa lập phiếu,
         // hợp đồng dịch vụ sắp hết hạn (30 ngày) để gia hạn.
         await Try("service-tickets", async () =>

@@ -76,6 +76,8 @@ _pm = (_t.replace(day=1) - _dt.timedelta(days=1)).replace(day=1)
 if _t.day < 10:
     _pm = (_pm - _dt.timedelta(days=1)).replace(day=1)
 LOCK_MONTH, LOCK_DAY = _pm.strftime("%m/%Y"), _pm.replace(day=15).isoformat()
+# Hạn hoá đơn mua: còn 2 ngày (trong 7 ngày tới, chưa quá hạn → vàng) — tính theo ngày chạy.
+AP_DUE = (_t + _dt.timedelta(days=2)).strftime("%d/%m/%Y")
 
 if step == "run":
     cid = call("POST", "/companies", {"code": "T061", "name": "Don vi thu viec can lam", "tax_code": None, "address": None, "phone": None, "email": None,
@@ -90,7 +92,7 @@ if step == "run":
     imp("opening-balances", xlsx(["Tài khoản", "Mã đối tượng", "Dư Nợ", "Dư Có"],
                                  [["1111", "", 50_000_000, ""], ["131", "KH01", 20_000_000, ""], ["331", "NCC01", "", 15_000_000], ["4111", "", "", 55_000_000]]))
     imp("opening-invoices", xlsx(["Tài khoản", "Mã đối tượng", "Số hoá đơn", "Ngày hoá đơn", "Hạn thanh toán", "Số còn nợ"],
-                                 [["131", "KH01", "HD-OLD", "01/11/2025", "01/12/2025", 20_000_000], ["331", "NCC01", "M-1", "01/12/2025", "11/12/2026", 15_000_000]]))
+                                 [["131", "KH01", "HD-OLD", "01/11/2025", "01/12/2025", 20_000_000], ["331", "NCC01", "M-1", "01/12/2025", AP_DUE, 15_000_000]]))
     call("POST", "/vouchers", {"voucher_type": "PC", "voucher_no": None, "voucher_date": LOCK_DAY, "posting_date": LOCK_DAY, "partner_id": None, "partner_name": None,
                                "partner_address": None, "contact_person": None, "description": "Chi nhap", "currency": "VND", "exchange_rate": 1, "bank_account_id": None,
                                "header_account": "1111", "attachments_count": 0, "post": False,
@@ -106,7 +108,7 @@ if step == "run":
     for k in ["drafts", "recurring", "ar-overdue", "ap-due", "cash-requests", "reorder", "period-lock", "cash-count"]:
         check(k in T, f"có việc {k}: {T.get(k, {}).get('title')}")
     check(r["items"][0]["severity"] == "high" and T["ar-overdue"]["severity"] == "high" and T["ar-overdue"]["amount"] == 20_000_000, "nợ quá hạn 20 tr đứng đầu (đỏ)")
-    check(T["ap-due"]["severity"] == "warn" and T["ap-due"]["amount"] == 15_000_000 and T["ap-due"]["route"] == "ap/payment-proposal", "hoá đơn mua hạn 11/12 (vàng) → đề xuất thanh toán")
+    check(T["ap-due"]["severity"] == "warn" and T["ap-due"]["amount"] == 15_000_000 and T["ap-due"]["route"] == "ap/payment-proposal", f"hoá đơn mua hạn {AP_DUE} (vàng) → đề xuất thanh toán")
     check((T["drafts"]["count"], T["recurring"]["count"], T["recurring"]["amount"], T["cash-requests"]["amount"], T["reorder"]["count"]) == (1, 1, 1_000_000, 4_000_000, 1),
           "1 nháp, 1 kỳ định kỳ 1 tr, đề nghị 4 tr, 1 mặt hàng dưới tồn tối thiểu")
     check(LOCK_MONTH in T["period-lock"]["title"] and T["cash-count"]["amount"] == 50_000_000, f"tháng {LOCK_MONTH} chưa khoá; quỹ 50 tr chưa kiểm kê")

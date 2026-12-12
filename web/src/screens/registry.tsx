@@ -55,6 +55,7 @@ import { ProductionOrderScreen } from './costing/ProductionOrderScreen';
 import { MrpScreen } from './costing/MrpScreen';
 import { OperationsScreen } from './costing/OperationsScreen';
 import { CloseChecklistScreen } from './period/CloseChecklistScreen';
+import { IntraScreen } from './period/IntraScreen';
 import { AccessControlScreen } from './system/AccessControlScreen';
 import { OrderCostingScreen } from './costing/OrderCostingScreen';
 import { CostVarianceScreen } from './costing/CostVarianceScreen';
@@ -215,6 +216,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'gl/fs-b09', title: 'Thuyết minh báo cáo tài chính (B09)', module: 'gl', group: 'Báo cáo tài chính', perm: 'report.view', keywords: 'thuyet minh bctc tscd von chu so huu thue', render: () => <FinancialNotesScreen /> },
   { key: 'gl/deferred-revenues', title: 'Doanh thu chưa thực hiện', module: 'gl', group: 'Cuối kỳ', perm: 'cat.view', keywords: '3387 doanh thu nhan truoc phan bo nhieu ky cho thue dich vu tra truoc lai nhan truoc', render: () => <DeferredRevenueScreen /> },
   { key: 'gl/period-end', title: 'Thực hiện cuối kỳ', module: 'gl', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'ket chuyen lai lo 911 khau hao phan bo khau tru thue', render: () => <PeriodEndScreen /> },
+  { key: 'gl/intra', title: 'Giao dịch nội bộ giữa các đơn vị', module: 'gl', group: 'Cuối kỳ', perm: 'report.view', keywords: 'giao dich noi bo don vi truc thuoc chi nhanh hach toan phu thuoc 136 336 1361 1368 3361 3368 doi ung doi chieu bien ban bu tru tap doan cong ty me con 131 331 hop nhat loai tru', render: () => <IntraScreen /> },
   { key: 'gl/close-checklist', title: 'Danh mục khoá sổ', module: 'gl', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'danh muc viec khoa so cuoi ky checklist phan cong nguoi phu trach han duyet phu thuoc', render: () => <CloseChecklistScreen /> },
   { key: 'gl/periods', title: 'Khoá sổ kỳ kế toán', module: 'gl', group: 'Cuối kỳ', perm: 'voucher.view', render: () => <PeriodsScreen /> },
 

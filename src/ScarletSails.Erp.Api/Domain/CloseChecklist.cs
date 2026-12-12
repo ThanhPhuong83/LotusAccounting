@@ -78,6 +78,7 @@ public static class CloseChecklist
         ("partner-gl", "Sổ chi tiết công nợ khớp sổ cái"),
         ("fx-book", "Tỷ giá ghi sổ đã khớp"),
         ("anomalies", "Không có dấu hiệu chứng từ bất thường"),
+        ("intra", "Giao dịch nội bộ đã có đối ứng khớp"),
         ("previous-open", "Tháng trước đã khoá sổ"),
     ];
 

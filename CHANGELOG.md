@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 2026-12-12 — Giao dịch nội bộ giữa các đơn vị
+- Màn mới **Tổng hợp › Cuối kỳ › Giao dịch nội bộ giữa các đơn vị**.
+- **Quan hệ nội bộ** (quản trị hệ thống): từng cặp đơn vị — *cấp trên – đơn vị trực thuộc hạch toán phụ thuộc* (TK 136 / 336; vốn cấp 1361 ↔ 3361 hoặc
+  411 theo phân cấp) hoặc *công ty cùng tập đoàn* (131 / 331, 1388 / 3388 — theo Thông tư 99/2025/TT-BTC không dùng 136 / 336 giữa công ty mẹ – con);
+  chọn đối tượng đại diện đơn vị bên kia trong sổ mỗi đơn vị, ngày bắt đầu, bật / tắt tự lập phiếu nháp. Bảng ánh xạ TK nội bộ và TK đối ứng (có vế
+  Nợ / Có) có mẫu mặc định, sửa được, nạp lại được.
+- **Phiếu đối ứng tự lập**: chứng từ ghi sổ có dòng với đối tượng nội bộ trên TK nội bộ → phần mềm lập phiếu kế toán **nháp** ở đơn vị bên kia (đảo
+  Nợ / Có, đổi TK theo bảng ánh xạ); kế toán bên kia kiểm tra rồi ghi sổ. Gốc sửa / huỷ khi phiếu còn nháp → phiếu cập nhật / xoá theo; bên kia đã ghi
+  sổ → báo "Chứng từ gốc đã đổi", không tự sửa. Kỳ bên kia đã khoá → báo chưa lập được, lập lại với ngày trong kỳ còn mở. Bỏ qua, ghép tay với chứng từ
+  bên kia tự lập — đều ghi lý do và nhật ký.
+- **Đối chiếu, bù trừ**: số dư TK nội bộ hai bên, chênh lệch, chứng từ chưa đối ứng; biên bản đối chiếu hai đơn vị cùng xác nhận (còn chênh lệch thì ghi
+  ý kiến; số dư đổi sau khi lập thì phải lập lại); tải biên bản Excel / PDF; lập phiếu bù trừ 1368 / 3368 (1362 / 3362, 1363 / 3363) trong sổ từng đơn vị
+  theo biên bản đã xác nhận.
+- **Báo cáo tổng hợp / hợp nhất** nhận ra đơn vị nội bộ theo quan hệ đã khai (đơn vị trực thuộc không có mã số thuế riêng vẫn loại trừ được).
+- **Việc cần làm** (phiếu đối ứng chờ ghi sổ, giao dịch nội bộ lệch / chưa lập được) và **kiểm tra trước khoá sổ** (giao dịch nội bộ trong tháng chưa
+  có đối ứng khớp).
+- Hệ thống tài khoản mẫu thêm 1362, 1363, 3361, 3362, 3363, 3368.
+
 ## 2026-12-12 — Giao dịch liên kết (Nghị định 255/2026/NĐ-CP)
 - Màn mới **Thuế › Giao dịch liên kết (Phụ lục I NĐ 255/2026)**, áp dụng từ kỳ tính thuế 2026 (nghị định thay NĐ 132/2020 và NĐ 20/2025).
 - **Bên liên kết**: tên, quốc gia, mã số thuế (không có thì ghi lý do), hình thức quan hệ A–M theo khoản 2 Điều 5, thuế suất / ưu đãi, thời gian hiệu

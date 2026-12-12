@@ -140,6 +140,8 @@ public static class PeriodCloseCheckEndpoints
                 """, new { companyId, from, to, system })
             : 0;
 
+        var intra = await IntraService.IssuesAsync(conn, companyId, from, to);
+
         var facts = new CloseCheckFacts
         {
             Year = year, Month = month,
@@ -155,6 +157,7 @@ public static class PeriodCloseCheckEndpoints
             Anomalies = anomalies,
             PreviousOpen = previousOpen,
             FxBook = fxBook, FxDirtyFrom = fxDirty, FxStale = fxStale,
+            IntraRelations = intra.Relations, IntraDrafts = intra.Drafts, IntraErrors = intra.Errors, IntraChanged = intra.Changed,
         };
         return new Result(locked, CloseCheckRules.Evaluate(facts));
     }

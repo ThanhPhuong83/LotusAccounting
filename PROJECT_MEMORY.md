@@ -750,3 +750,16 @@
 - Chốt ghi `cit_adjustments` quý 4 nguồn `rpt:{năm}:interest` (B4), `rpt:{năm}:arm` (kind `rpt_adjust` → B6), `rpt:{năm}:carry` (B11) + `rpt_interest_usage`;
   dòng nguồn `rpt:` là dòng hệ thống — API điều chỉnh TNDN không cho tạo / sửa / xoá tay. Chốt / bỏ chốt theo thứ tự năm, và bị chặn khi đã có
   `cit_settlements` của năm (xoá phiếu chênh lệch quyết toán trước). Snapshot lúc chốt dùng để báo số liệu đổi sau chốt.
+
+## Giao dịch nội bộ giữa các đơn vị (167)
+- Quan hệ `intra_relations` một mỗi cặp đơn vị (A / B; branch: A cấp trên, B trực thuộc), mỗi đối tượng đại diện chỉ một quan hệ. Chứng từ nội bộ = dòng
+  `voucher_lines` (không kể fx_adjust) có đối tượng dòng ‖ đầu chứng từ = đối tượng đại diện và ít nhất một vế khớp `intra_account_map` (đầu TK dài nhất).
+  Vế nội bộ đổi TK + đảo chiều; vế kia theo `intra_contra_map` (ưu tiên đúng vế `source_dir`), không có thì cùng số TK nếu bên kia có TK chi tiết đó.
+- Đồng bộ qua `intra_queue` (trigger câu lệnh insert / delete `ledger_entries` của đơn vị có quan hệ đang dùng) + `IntraWorker`; không gắn vào từng
+  đường xoá / sửa chứng từ. Phiếu đối ứng là PK nháp lập bằng `VoucherService.SaveInTxAsync` / `UpdateInTxAsync` (giữ AmountVnd), trong savepoint.
+  Phiếu đích không bao giờ sinh đối ứng ngược; phiếu bù trừ (`intra_offsets`) bỏ qua.
+- Chữ ký (ngày, tiền tệ, tỷ giá, TK, số tiền từng dòng nội bộ) quyết định cập nhật: đích nháp → cập nhật; đích đã ghi sổ / ghép tay → `changed`; chữ ký
+  trở lại như cũ → `ok`. Đích bị xoá tay → `target_deleted`, không tự lập lại (phải bấm Lập lại).
+- Biên bản lưu snapshot số dư từng TK hai bên; xác nhận / bù trừ / kết xuất so số dư hiện tại (bỏ phiếu bù trừ của chính biên bản).
+- Báo cáo nhiều đơn vị nhận đơn vị nội bộ bằng `unit_key(company)` / `partner_unit_key(partner)` (quan hệ trước, MST sau) — dùng hai hàm này thay so
+  `tax_code` khi viết báo cáo nhóm mới.
