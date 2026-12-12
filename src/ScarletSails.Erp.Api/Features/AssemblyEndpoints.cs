@@ -8,13 +8,16 @@ namespace ScarletSails.Erp.Api.Features;
 
 /// <param name="SourceLineId">Lô xuất (hàng đích danh, lệnh lắp ráp): dòng nhập; hoặc <paramref name="SourceOpeningId"/> tồn đầu kỳ. Trống = tự chọn khi thực hiện.</param>
 /// <param name="BinId">Vị trí trong kho của linh kiện (lắp ráp: nơi lấy; tháo dỡ: nơi để) — thuộc kho của dòng.</param>
-public sealed record AssemblyLineInput(int ItemId, decimal Quantity, int? WarehouseId, long? SourceLineId = null, int? SourceOpeningId = null, int? BinId = null);
+/// <param name="Serials">Serial của linh kiện (hàng theo dõi serial): lắp ráp — serial lấy ra; tháo dỡ — serial thu hồi.</param>
+public sealed record AssemblyLineInput(int ItemId, decimal Quantity, int? WarehouseId, long? SourceLineId = null, int? SourceOpeningId = null, int? BinId = null,
+    List<string>? Serials = null);
 /// <summary>Chi phí thêm của lệnh: ghi Nợ 154 / Có <paramref name="Account"/> khi thực hiện, cộng vào giá trị nhập kho.</summary>
 public sealed record AssemblyCostInput(string? Description, string? Account, int? PartnerId, decimal Amount);
 /// <param name="SourceLineId">Tháo dỡ hàng đích danh: lô của hàng đem tháo (dòng nhập / <paramref name="SourceOpeningId"/> tồn đầu kỳ); trống = tự chọn.</param>
 /// <param name="BinId">Vị trí của hàng chính trong kho của lệnh (lắp ráp: nơi để hàng lắp xong; tháo dỡ: nơi lấy hàng đem tháo).</param>
+/// <param name="Serials">Serial của hàng chính (hàng theo dõi serial): lắp ráp — serial hàng lắp xong; tháo dỡ — serial hàng đem tháo.</param>
 public sealed record AssemblyInput(string Kind, DateTime OrderDate, int ProductId, decimal Quantity, int WarehouseId, string? Description, List<AssemblyLineInput>? Lines,
-    List<AssemblyCostInput>? Costs = null, long? SourceLineId = null, int? SourceOpeningId = null, int? BinId = null);
+    List<AssemblyCostInput>? Costs = null, long? SourceLineId = null, int? SourceOpeningId = null, int? BinId = null, List<string>? Serials = null);
 public sealed record AssemblyExecuteInput(DateTime? Date, bool Post);
 
 /// <summary>
@@ -26,12 +29,21 @@ public static class AssemblyEndpoints
 {
     private sealed record OrderRow(int Id, string Kind, string OrderNo, DateTime OrderDate, int ProductId, decimal Quantity, int WarehouseId,
         string? Description, string Status, long? OutVoucherId, long? InVoucherId, long? CostVoucherId = null, long? SourceLineId = null, int? SourceOpeningId = null,
-        int? BinId = null);
+        int? BinId = null, string? SerialText = null)
+    {
+        // Dapper không khớp được cột varchar[] với tham số hàm dựng → đọc dạng chuỗi nối bằng xuống dòng.
+        public string[]? Serials => SerialText?.Split('\n');
+    }
     /// <summary>Dòng linh kiện hợp lệ (kèm lô xuất nếu là hàng đích danh).</summary>
-    private sealed record OrderLine(int ItemId, decimal Quantity, int WarehouseId, long? SourceLineId = null, int? SourceOpeningId = null, int? BinId = null);
+    private sealed record OrderLine(int ItemId, decimal Quantity, int WarehouseId, long? SourceLineId = null, int? SourceOpeningId = null, int? BinId = null,
+        List<string>? Serials = null);
     private sealed record CostRow(string? Description, string Account, int? PartnerId, decimal Amount);
 
-    private sealed record LineRow(int Id, int LineNo, int ItemId, decimal Quantity, int WarehouseId, decimal Weight, long? SourceLineId, int? SourceOpeningId, int? BinId);
+    private sealed record LineRow(int Id, int LineNo, int ItemId, decimal Quantity, int WarehouseId, decimal Weight, long? SourceLineId, int? SourceOpeningId, int? BinId,
+        string? SerialText)
+    {
+        public string[]? Serials => SerialText?.Split('\n');
+    }
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -65,7 +77,7 @@ public static class AssemblyEndpoints
             var o = await Load(conn, null, companyId, id);
             var lines = await conn.QueryAsync("""
                 select l.id, l.line_no, l.item_id, i.code as item_code, i.name as item_name, i.unit, l.quantity, l.warehouse_id, w.code as warehouse_code,
-                       l.bin_id, b.code as bin_code, t.unit_cost, t.cost_amount, l.source_line_id, l.source_opening_id,
+                       l.bin_id, b.code as bin_code, t.unit_cost, t.cost_amount, l.source_line_id, l.source_opening_id, coalesce(l.serials, '{}') as serials, i.track_serial,
                        case when l.source_line_id is not null then (select sv.voucher_no from trade_lines st join vouchers sv on sv.id = st.voucher_id where st.id = l.source_line_id)
                             when l.source_opening_id is not null then 'Tồn đầu kỳ' end as lot
                 from assembly_order_lines l join items i on i.id = l.item_id join warehouses w on w.id = l.warehouse_id
@@ -81,6 +93,8 @@ public static class AssemblyEndpoints
                 id = o.Id, kind = o.Kind, order_no = o.OrderNo, order_date = o.OrderDate, product_id = o.ProductId, quantity = o.Quantity,
                 warehouse_id = o.WarehouseId, description = o.Description, status = o.Status, out_voucher_id = o.OutVoucherId, in_voucher_id = o.InVoucherId,
                 lines,
+                serials = o.Serials ?? [],
+                track_serial = await conn.ExecuteScalarAsync<bool>("select track_serial from items where id = @p", new { p = o.ProductId }),
                 bin_id = o.BinId,
                 bin_code = o.BinId is int ob ? await conn.ExecuteScalarAsync<string?>("select code from warehouse_bins where id = @ob", new { ob }) : null,
                 source_line_id = o.SourceLineId, source_opening_id = o.SourceOpeningId,
@@ -122,9 +136,10 @@ public static class AssemblyEndpoints
             var no = $"{prefix}{last + 1:0000}";
             var id = await conn.ExecuteScalarAsync<int>("""
                 insert into assembly_orders(company_id, kind, order_no, order_date, product_id, quantity, warehouse_id, description, created_by,
-                                            source_line_id, source_opening_id, bin_id)
-                values (@companyId, @kind, @no, @date::date, @ProductId, @Quantity, @WarehouseId, @desc, @uid, @lotLine, @lotOpening, @BinId) returning id
+                                            source_line_id, source_opening_id, bin_id, serials)
+                values (@companyId, @kind, @no, @date::date, @ProductId, @Quantity, @WarehouseId, @desc, @uid, @lotLine, @lotOpening, @BinId, @serials) returning id
                 """, new { companyId, kind, no, date = i.OrderDate.Date, i.ProductId, i.Quantity, i.WarehouseId, desc = Clean(i.Description), uid = ctx.UserId(), i.BinId,
+                serials = await ProductSerialsAsync(conn, tx, i),
                 lotLine = kind == "disassemble" ? i.SourceLineId : null, lotOpening = kind == "disassemble" ? i.SourceOpeningId : null }, tx);
             await SaveLines(conn, tx, id, lines);
             await SaveCosts(conn, tx, id, costs);
@@ -146,9 +161,10 @@ public static class AssemblyEndpoints
             var costs = await ValidCosts(conn, tx, companyId, i);
             await conn.ExecuteAsync("""
                 update assembly_orders set order_date = @date::date, product_id = @ProductId, quantity = @Quantity, warehouse_id = @WarehouseId, description = @desc,
-                    source_line_id = @lotLine, source_opening_id = @lotOpening, bin_id = @BinId
+                    source_line_id = @lotLine, source_opening_id = @lotOpening, bin_id = @BinId, serials = @serials
                 where id = @id
                 """, new { id, date = i.OrderDate.Date, i.ProductId, i.Quantity, i.WarehouseId, desc = Clean(i.Description), i.BinId,
+                serials = await ProductSerialsAsync(conn, tx, i),
                 lotLine = kind == "disassemble" ? i.SourceLineId : null, lotOpening = kind == "disassemble" ? i.SourceOpeningId : null }, tx);
             await conn.ExecuteAsync("delete from assembly_order_lines where order_id = @id; delete from assembly_order_costs where order_id = @id", new { id }, tx);
             await SaveLines(conn, tx, id, lines);
@@ -194,15 +210,16 @@ public static class AssemblyEndpoints
             // 1) Phiếu xuất: linh kiện (lắp ráp) hoặc hàng (tháo dỡ) → Nợ 154.
             var outLines = assemble
                 ? lines.Select(l => new TradeLineInput(l.ItemId, l.WarehouseId, null, null, l.Quantity, null, null, null, null, null, null, null,
-                    l.SourceLineId, l.SourceOpeningId, BinId: l.BinId)).ToList()
+                    l.SourceLineId, l.SourceOpeningId, BinId: l.BinId, Serials: l.Serials?.ToList())).ToList()
                 : [new TradeLineInput(o.ProductId, o.WarehouseId, null, null, o.Quantity, null, null, null, null, null, null, null, o.SourceLineId, o.SourceOpeningId,
-                    BinId: o.BinId)];
+                    BinId: o.BinId, Serials: o.Serials?.ToList())];
             // Người dùng lập lệnh như lập phiếu: kho bắt buộc ghi vị trí thì dòng phải có vị trí.
             var outId = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput("XK", null, date, date, null, null, null, null,
                 $"Xuất {(assemble ? "linh kiện " : "")}{label} {product.Code} theo lệnh {o.OrderNo}", Assembly.WipAccount, null, null, null, null, null, 0, i.Post,
                 outLines, "VND", 1), enforceBins: true);
-            // Lô đích danh phải đang ở đúng kho xuất (SaveInTxAsync không tự kiểm như lập tay).
+            // Lô đích danh phải đang ở đúng kho xuất, serial đủ / đang ở kho (SaveInTxAsync không tự kiểm như lập tay).
             await TradeService.EnsureVoucherLotsAsync(conn, tx, companyId, outId);
+            await SerialStore.EnsureAsync(conn, tx, companyId, outId, []);
             var cost = await conn.ExecuteScalarAsync<decimal>("select coalesce(sum(cost_amount), 0) from trade_lines where voucher_id = @outId", new { outId }, tx);
 
             // 1b) Chi phí thêm (nhân công, thuê gia công, dịch vụ…) → phiếu kế toán Nợ 154 / Có TK đối ứng.
@@ -228,6 +245,7 @@ public static class AssemblyEndpoints
             var inId = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput("NK", null, date, date, null, null, null, null,
                 $"Nhập {(assemble ? "hàng " : "linh kiện ")}{label} {product.Code} theo lệnh {o.OrderNo}", Assembly.WipAccount, null, null, null, null, null, 0, i.Post,
                 inLines, "VND", 1), enforceBins: true);
+            await SerialStore.EnsureAsync(conn, tx, companyId, inId, []);
             await conn.ExecuteAsync("""
                 update assembly_orders set status = 'done', done_date = @date::date, out_voucher_id = @outId, in_voucher_id = @inId, cost_voucher_id = @costId
                 where id = @id
@@ -271,7 +289,8 @@ public static class AssemblyEndpoints
             select o.id as "Id", o.kind as "Kind", o.order_no as "OrderNo", o.order_date::timestamp as "OrderDate", o.product_id as "ProductId",
                    o.quantity as "Quantity", o.warehouse_id as "WarehouseId", o.description as "Description", o.status as "Status",
                    o.out_voucher_id as "OutVoucherId", o.in_voucher_id as "InVoucherId", o.cost_voucher_id as "CostVoucherId",
-                   o.source_line_id as "SourceLineId", o.source_opening_id as "SourceOpeningId", o.bin_id as "BinId"
+                   o.source_line_id as "SourceLineId", o.source_opening_id as "SourceOpeningId", o.bin_id as "BinId",
+                   array_to_string(o.serials, chr(10)) as "SerialText"
             from assembly_orders o join vouchers v on v.id = o.in_voucher_id
             where o.company_id = @companyId and o.status = 'done' and o.out_voucher_id is not null
               and v.posting_date between @from::date and @to::date
@@ -309,7 +328,8 @@ public static class AssemblyEndpoints
         if (o.Kind == "assemble")
         {
             var (price, exact) = Assembly.PriceFor(cost, o.Quantity);
-            return ([new TradeLineInput(o.ProductId, o.WarehouseId, null, null, o.Quantity, price, null, null, null, null, null, null, BinId: o.BinId)], exact);
+            return ([new TradeLineInput(o.ProductId, o.WarehouseId, null, null, o.Quantity, price, null, null, null, null, null, null, BinId: o.BinId,
+                Serials: o.Serials?.ToList())], exact);
         }
         var parts = Assembly.Allocate(cost, lines.Select(l => l.Weight).ToList());
         var all = true;
@@ -318,7 +338,8 @@ public static class AssemblyEndpoints
         {
             var (price, exact) = Assembly.PriceFor(parts[k], lines[k].Quantity);
             all &= exact;
-            result.Add(new TradeLineInput(lines[k].ItemId, lines[k].WarehouseId, null, null, lines[k].Quantity, price, null, null, null, null, null, null, BinId: lines[k].BinId));
+            result.Add(new TradeLineInput(lines[k].ItemId, lines[k].WarehouseId, null, null, lines[k].Quantity, price, null, null, null, null, null, null, BinId: lines[k].BinId,
+                Serials: lines[k].Serials?.ToList()));
         }
         return (result, all);
     }
@@ -377,13 +398,20 @@ public static class AssemblyEndpoints
         if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @id and company_id = @companyId)", new { id = i.WarehouseId, companyId }, tx))
             throw new ErpException("Chưa chọn kho.");
         var src = i.Lines is { Count: > 0 }
-            ? i.Lines.Select(l => new OrderLine(l.ItemId, l.Quantity, l.WarehouseId ?? i.WarehouseId, l.SourceLineId, l.SourceOpeningId, l.BinId)).ToList()
+            ? i.Lines.Select((l, k) => new OrderLine(l.ItemId, l.Quantity, l.WarehouseId ?? i.WarehouseId, l.SourceLineId, l.SourceOpeningId, l.BinId,
+                SerialRules.Normalize($"Dòng {k + 1}", l.Serials) is { Count: > 0 } sl ? sl : null)).ToList()
             : Assembly.Scale(await Bom(conn, tx, companyId, i.ProductId), i.Quantity).Select(s => new OrderLine(s.ItemId, s.Quantity, i.WarehouseId)).ToList();
         if (Assembly.Problem(i.ProductId, i.Quantity, src.Select(s => (s.ItemId, s.Quantity)).ToList()) is { } p) throw new ErpException(p);
         var ids = src.Select(s => s.ItemId).Distinct().ToArray();
-        var types = (await conn.QueryAsync<(int Id, string Type, string Code)>(
-            "select id, item_type, code from items where company_id = @companyId and id = any(@ids)", new { companyId, ids }, tx)).ToDictionary(x => x.Id);
+        var types = (await conn.QueryAsync<(int Id, string Type, string Code, bool Track)>(
+            "select id, item_type, code, track_serial from items where company_id = @companyId and id = any(@ids)", new { companyId, ids }, tx)).ToDictionary(x => x.Id);
         if (types.Count != ids.Length) throw new ErpException("Có linh kiện không thuộc đơn vị.");
+        for (var k = 0; k < src.Count; k++)
+            if (src[k].Serials is { Count: > 0 } ls)
+            {
+                if (!types[src[k].ItemId].Track) throw new ErpException($"Dòng {k + 1}: linh kiện {types[src[k].ItemId].Code} không theo dõi serial.");
+                if (ls.Count > src[k].Quantity) throw new ErpException($"Dòng {k + 1}: {ls.Count} serial nhiều hơn số lượng {src[k].Quantity:0.###}.");
+            }
         if (types.Values.Where(t => t.Type == "service").Select(t => t.Code).FirstOrDefault() is { } svc)
             throw new ErpException($"Linh kiện {svc} là dịch vụ — chỉ dùng mặt hàng có theo dõi kho.");
         var whs = src.Select(s => s.WarehouseId).Distinct().ToArray();
@@ -456,10 +484,10 @@ public static class AssemblyEndpoints
     {
         for (var k = 0; k < lines.Count; k++)
             await conn.ExecuteAsync("""
-                insert into assembly_order_lines(order_id, line_no, item_id, quantity, warehouse_id, source_line_id, source_opening_id, bin_id)
-                values (@orderId, @no, @item, @q, @wh, @sl, @so, @bin)
+                insert into assembly_order_lines(order_id, line_no, item_id, quantity, warehouse_id, source_line_id, source_opening_id, bin_id, serials)
+                values (@orderId, @no, @item, @q, @wh, @sl, @so, @bin, @serials)
                 """, new { orderId, no = k + 1, item = lines[k].ItemId, q = lines[k].Quantity, wh = lines[k].WarehouseId, sl = lines[k].SourceLineId,
-                so = lines[k].SourceOpeningId, bin = lines[k].BinId }, tx);
+                so = lines[k].SourceOpeningId, bin = lines[k].BinId, serials = lines[k].Serials is { Count: > 0 } s ? s.ToArray() : null }, tx);
     }
 
     /// <summary>
@@ -479,7 +507,7 @@ public static class AssemblyEndpoints
         {
             if (!specific.Contains(l.ItemId) || l.SourceLineId is not null || l.SourceOpeningId is not null)
             {
-                result.Add(new(l.ItemId, l.Quantity, l.WarehouseId, l.SourceLineId, l.SourceOpeningId, l.BinId));
+                result.Add(new(l.ItemId, l.Quantity, l.WarehouseId, l.SourceLineId, l.SourceOpeningId, l.BinId, l.Serials?.ToList()));
                 continue;
             }
             var lots = (await TradeEndpoints.LotsAsync(conn, companyId, l.ItemId, date, null, tx)).Where(x => x.WarehouseId == l.WarehouseId).ToList();
@@ -492,9 +520,12 @@ public static class AssemblyEndpoints
                 throw new ErpException($"{code} tính giá đích danh: các lô còn ở kho {wh} đến ngày {date:dd'/'MM'/'yyyy} không đủ {l.Quantity:0.###} " +
                                        $"(thiếu {shortage:0.###}) — nhập thêm hàng, chuyển lô về kho {wh} hoặc chọn lô ở kho khác.");
             }
-            foreach (var (lot, q) in parts)
+            // Serial của dòng chia theo thứ tự cho các lô (kiểm serial đúng kho khi lập phiếu xuất).
+            var serialParts = SerialRules.Distribute(l.Serials ?? [], parts.Select(x => x.Item2));
+            for (var n = 0; n < parts.Count; n++)
             {
-                result.Add(new(l.ItemId, q, l.WarehouseId, lot.SourceLineId, lot.SourceOpeningId, l.BinId));
+                var (lot, q) = parts[n];
+                result.Add(new(l.ItemId, q, l.WarehouseId, lot.SourceLineId, lot.SourceOpeningId, l.BinId, serialParts[n].Count > 0 ? serialParts[n] : null));
                 var k = Key(lot.SourceLineId, lot.SourceOpeningId, lot.WarehouseId);
                 used[k] = used.GetValueOrDefault(k) + q;
             }
@@ -550,7 +581,7 @@ public static class AssemblyEndpoints
     private static async Task<IEnumerable<LineRow>> Lines(IDbConnection conn, IDbTransaction tx, int orderId)
         => await conn.QueryAsync<LineRow>("""
             select id as "Id", line_no as "LineNo", item_id as "ItemId", quantity as "Quantity", warehouse_id as "WarehouseId", weight as "Weight",
-                   source_line_id as "SourceLineId", source_opening_id as "SourceOpeningId", bin_id as "BinId"
+                   source_line_id as "SourceLineId", source_opening_id as "SourceOpeningId", bin_id as "BinId", array_to_string(serials, chr(10)) as "SerialText"
             from assembly_order_lines where order_id = @orderId order by line_no
             """, new { orderId }, tx);
 
@@ -558,9 +589,21 @@ public static class AssemblyEndpoints
         => await conn.QuerySingleOrDefaultAsync<OrderRow>($"""
             select id as "Id", kind as "Kind", order_no as "OrderNo", order_date::timestamp as "OrderDate", product_id as "ProductId", quantity as "Quantity",
                    warehouse_id as "WarehouseId", description as "Description", status as "Status", out_voucher_id as "OutVoucherId", in_voucher_id as "InVoucherId",
-                   cost_voucher_id as "CostVoucherId", source_line_id as "SourceLineId", source_opening_id as "SourceOpeningId", bin_id as "BinId"
+                   cost_voucher_id as "CostVoucherId", source_line_id as "SourceLineId", source_opening_id as "SourceOpeningId", bin_id as "BinId",
+                   array_to_string(serials, chr(10)) as "SerialText"
             from assembly_orders where id = @id and company_id = @companyId {(forUpdate ? "for update" : "")}
             """, new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy lệnh lắp ráp / tháo dỡ.", 404);
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    /// <summary>Serial của hàng chính: chuẩn hoá, hàng phải theo dõi serial, không nhiều hơn số lượng lệnh; null = không ghi.</summary>
+    private static async Task<string[]?> ProductSerialsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, AssemblyInput i)
+    {
+        var list = SerialRules.Normalize("Hàng chính", i.Serials);
+        if (list.Count == 0) return null;
+        var item = await conn.QuerySingleAsync<(string Code, bool Track)>("select code, track_serial from items where id = @id", new { id = i.ProductId }, tx);
+        if (!item.Track) throw new ErpException($"Hàng {item.Code} không theo dõi serial.");
+        if (list.Count > i.Quantity) throw new ErpException($"Hàng chính: {list.Count} serial nhiều hơn số lượng {i.Quantity:0.###}.");
+        return list.ToArray();
+    }
 }

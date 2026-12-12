@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-12 — Serial khi lắp ráp, tháo dỡ và tính giá thành
+- **Lệnh lắp ráp / tháo dỡ** ghi được số serial của hàng chính và của từng linh kiện (lắp ráp: serial máy lắp xong và serial linh kiện lấy ra; tháo dỡ: ngược lại).
+  Thực hiện lệnh có ghi sổ thì phải đủ serial như khi lập phiếu kho; serial theo sang phiếu xuất / nhập do lệnh lập.
+- **Tính giá thành** ghi được serial của thành phẩm nhập kho; tính lại vẫn giữ được serial đã bán sau đó.
+
 ## 2026-12-12 — In giấy bảo hành
 - In **giấy bảo hành** giao khách từ hoá đơn bán hàng hoặc phiếu giao hàng: từng số serial, thời hạn, ngày bán và ngày hết bảo hành; hàng không theo dõi serial
   nhưng có thời hạn bảo hành cũng được in. Kèm điều kiện bảo hành và chỗ ký.

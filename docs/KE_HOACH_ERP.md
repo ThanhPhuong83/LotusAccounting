@@ -147,6 +147,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Phí hợp đồng dịch vụ qua 3387 | Hợp đồng dịch vụ tự lập khoản doanh thu chưa thực hiện (phí, số tháng theo thời hạn, chứng từ thu phí ghi Có 3387), phân bổ ở cuối kỳ (152) | **Đã xong (12/12/2026)** |
 | Nhập serial từ Excel | Cột Serial khi nhập chứng từ hàng từ Excel (kiểm đủ serial khi ghi sổ, chia theo lô), cột Danh sách serial khi nhập tồn kho đầu kỳ | **Đã xong (12/12/2026)** |
 | In giấy bảo hành | Giấy bảo hành từ hoá đơn bán / phiếu giao hàng (serial, thời hạn chụp lúc bán, hàng không serial có bảo hành) và từ tra cứu serial | **Đã xong (12/12/2026)** |
+| Serial trên lắp ráp / giá thành (153) | Serial hàng chính + linh kiện trên lệnh lắp ráp / tháo dỡ, serial thành phẩm khi Tính giá thành; ghi sổ thiếu serial bị chặn | **Đã xong (12/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

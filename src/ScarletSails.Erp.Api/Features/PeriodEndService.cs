@@ -9,7 +9,9 @@ namespace ScarletSails.Erp.Api.Features;
 
 /// <param name="NormCost">Giá thành định mức một sản phẩm (phân bổ theo tỷ lệ định mức).</param>
 /// <param name="BinId">Vị trí trong kho để thành phẩm nhập (thuộc kho của dòng; trống = chưa xếp vị trí).</param>
-public sealed record CostingProduct(int ItemId, int? WarehouseId, decimal Quantity, decimal? Coefficient, decimal? NormCost = null, int? BinId = null);
+/// <param name="Serials">Serial thành phẩm nhập kho (thành phẩm theo dõi serial — phiếu nhập luôn ghi sổ nên cần đủ serial).</param>
+public sealed record CostingProduct(int ItemId, int? WarehouseId, decimal Quantity, decimal? Coefficient, decimal? NormCost = null, int? BinId = null,
+    List<string>? Serials = null);
 
 /// <summary>Một vụ việc (đối tượng tập hợp chi phí) khi tính giá thành theo vụ việc.</summary>
 /// <param name="OutputQuantity">Phân bước: SL bán thành phẩm hoàn thành của bước (không phải bước cuối) — đánh giá dở dang theo NVL.</param>
@@ -237,7 +239,12 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         await Lock(conn, tx, companyId, "costing");
-        await RemoveRun(conn, tx, companyId, "costing", y, m);
+        // Serial thành phẩm của lượt cũ: kiểm chuỗi sau khi lập phiếu nhập mới (serial đã bán sau đó vẫn hợp lệ nếu lượt mới ghi lại).
+        var oldSerials = await conn.QueryAsync<long>("""
+            select m.serial_id from period_jobs j join trade_lines t on t.voucher_id = j.voucher2_id join trade_line_serials m on m.trade_line_id = t.id
+            where j.company_id = @companyId and j.job = 'costing' and j.year = @y and j.month = @m
+            """, new { companyId, y, m }, tx);
+        await RemoveRun(conn, tx, companyId, "costing", y, m, checkSerials: false);
         var plan = await PlanCosting(conn, tx, companyId, input, []);
 
         long? gtId = null, nkId = null;
@@ -248,6 +255,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             nkId = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput(
                 "NK", null, MonthEnd(y, m), null, null, null, null, null, $"Nhập kho thành phẩm hoàn thành tháng {m:00}/{y}", "154",
                 null, null, null, null, null, 0, true, plan.NkLines));
+        await SerialStore.EnsureAsync(conn, tx, companyId, nkId, oldSerials);
 
         var z = plan.Pools.Sum(p => p.Total - p.TransferOut);
         var runId = await SaveRun(conn, tx, companyId, userId, "costing", y, m, gtId, nkId, z, plan.Detail);
@@ -350,9 +358,11 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 {
                     var p = products[k];
                     var price = decimal.Round(amounts[k] / p.Quantity, 2, MidpointRounding.AwayFromZero);
-                    nk.Add(new TradeLineInput(p.ItemId, p.WarehouseId, null, null, p.Quantity, price, null, null, null, null, r.JobId, null, BinId: p.BinId));
+                    var serials = SerialRules.Normalize($"{(label == "" ? "Thành phẩm" : label + "thành phẩm")} dòng {k + 1}", p.Serials);
+                    nk.Add(new TradeLineInput(p.ItemId, p.WarehouseId, null, null, p.Quantity, price, null, null, null, null, r.JobId, null, BinId: p.BinId,
+                        Serials: serials.Count > 0 ? serials : null));
                     rows.Add(new { job_id = r.JobId, item_id = p.ItemId, warehouse_id = p.WarehouseId, bin_id = p.BinId, quantity = p.Quantity, coefficient = p.Coefficient ?? 1m,
-                        norm_cost = p.NormCost, amount = amounts[k], unit_cost = price });
+                        norm_cost = p.NormCost, amount = amounts[k], unit_cost = price, serials });
                 }
             }
             allRows.AddRange(rows);
@@ -735,14 +745,14 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
     }
 
     /// <summary>Xoá lần chạy cũ (chứng từ + dòng period_jobs). Trả về false nếu chưa từng chạy.</summary>
-    private static async Task<bool> RemoveRun(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, string job, int y, int m)
+    private static async Task<bool> RemoveRun(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, string job, int y, int m, bool checkSerials = true)
     {
         await VoucherService.EnsurePeriodOpen(conn, tx, companyId, MonthEnd(y, m));
         var row = await conn.QuerySingleOrDefaultAsync<JobRow>("""
             select id as "Id", voucher_id as "V1", voucher2_id as "V2" from period_jobs where company_id = @companyId and job = @job and year = @y and month = @m for update
             """, new { companyId, job, y, m }, tx);
         if (row is not JobRow r) return false;
-        if (r.V2 is long nk) await TradeService.DeleteInTxAsync(conn, tx, companyId, nk);
+        if (r.V2 is long nk) await TradeService.DeleteInTxAsync(conn, tx, companyId, nk, checkSerials);
         if (r.V1 is long v) await conn.ExecuteAsync("delete from vouchers where id = @v and company_id = @companyId", new { v, companyId }, tx);
         await conn.ExecuteAsync("delete from period_jobs where id = @id", new { id = r.Id }, tx);
         return true;

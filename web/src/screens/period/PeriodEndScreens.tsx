@@ -12,6 +12,7 @@ import { can } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
 import { openTradeVoucher } from '../trade/tradeTypes';
+import { SerialPickDialog } from '../trade/SerialPickDialog';
 import { FxBookRecalcDialog, fetchFxBookState, type FxBookState } from '../system/FxBookRecalcDialog';
 
 /** Mặc định: tháng trước (cuối kỳ thường làm sau khi hết tháng). */
@@ -291,7 +292,8 @@ export function PeriodEndScreen() {
 // ================================================================ Giá thành
 
 type CostEntryRow = { account: string; name: string; job_id: number | null; job_code: string | null; amount: number };
-type PlanProduct = { job_id: number | null; item_id: number; warehouse_id: number | null; bin_id?: number | null; quantity: number; coefficient: number; norm_cost: number | null; amount: number; unit_cost: number };
+type PlanProduct = { job_id: number | null; item_id: number; warehouse_id: number | null; bin_id?: number | null; quantity: number; coefficient: number; norm_cost: number | null; amount: number; unit_cost: number;
+  serials?: string[] };
 type PlanPool = {
   job_id: number | null; job_code: string | null; job_name: string | null; wip_before: number; direct_cost: number; shared_cost: number;
   material: number; wip_quantity: number | null; wip_closing: number; total: number; products: PlanProduct[];
@@ -307,7 +309,8 @@ type CostingInfo = {
   cost_entries: CostEntryRow[]; wip_entries: CostEntryRow[];
   run: { gt_voucher_no: string | null; gt_voucher_id: number | null; nk_voucher_no: string | null; nk_voucher_id: number | null; detail: CostingPlan | null } | null;
 };
-type ProductRow = { item_id: string | null; warehouse_id: string | null; bin_id?: string | null; quantity: number | null; coefficient: number | null; norm_cost: number | null };
+type ProductRow = { item_id: string | null; warehouse_id: string | null; bin_id?: string | null; quantity: number | null; coefficient: number | null; norm_cost: number | null;
+  serials?: string[] };
 type PoolRow = { job_id: string | null; wip_closing: number | null; wip_quantity: number | null; output_quantity?: number | null; products: ProductRow[] };
 type CostMode = 'simple' | 'job' | 'step';
 /** Gợi ý phương pháp tính giá thành theo số liệu tháng (/costing/suggest). */
@@ -324,7 +327,7 @@ const emptyPool = (job: string | null = null): PoolRow => ({ job_id: job, wip_cl
 function poolsFromPlan(d: CostingPlan): PoolRow[] {
   const toRow = (p: PlanProduct): ProductRow => ({
     item_id: String(p.item_id), warehouse_id: p.warehouse_id ? String(p.warehouse_id) : null, bin_id: p.bin_id ? String(p.bin_id) : null, quantity: p.quantity,
-    coefficient: p.coefficient, norm_cost: p.norm_cost ?? null,
+    coefficient: p.coefficient, norm_cost: p.norm_cost ?? null, serials: p.serials ?? [],
   });
   if (!d.pools?.length) return [{ job_id: null, wip_closing: d.wip_closing, wip_quantity: 0, products: d.products.map(toRow) }];
   return d.pools.map((p) => ({
@@ -365,6 +368,10 @@ export function CostingScreen() {
   // Vị trí để thành phẩm nhập kho (150) — tồn vị trí tại cuối tháng; kho trống = kho mặc định.
   const bs = useBinStock(`${year}-${String(month).padStart(2, '0')}-${String(new Date(year, month, 0).getDate()).padStart(2, '0')}`);
   const whOfRow = (p: ProductRow) => (p.warehouse_id ? Number(p.warehouse_id) : bs.defaultWh);
+  // Thành phẩm theo dõi serial: serial nhập kho (phiếu nhập luôn ghi sổ nên cần đủ serial).
+  const isSerial = (id: string | null) => !!id && !!items.find((x) => x.id === Number(id))?.track_serial;
+  const [serialOf, setSerialOf] = useState<{ pool: number; row: number } | null>(null);
+  const monthEnd = `${year}-${String(month).padStart(2, '0')}-${String(new Date(year, month, 0).getDate()).padStart(2, '0')}`;
   const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
   const canRun = can('voucher.post');
   const done = info?.run?.detail ?? null;
@@ -409,6 +416,7 @@ export function CostingScreen() {
       item_id: Number(p.item_id), warehouse_id: p.warehouse_id ? Number(p.warehouse_id) : null, quantity: p.quantity,
       bin_id: p.bin_id && bs.whHasBins(p.warehouse_id ? Number(p.warehouse_id) : bs.defaultWh) ? Number(p.bin_id) : null,
       coefficient: p.coefficient || 1, norm_cost: p.norm_cost,
+      serials: isSerial(p.item_id) ? p.serials ?? [] : [],
     }));
   }
 
@@ -641,6 +649,7 @@ export function CostingScreen() {
                       <tr>
                         <th>Thành phẩm</th><th>Kho</th>{bs.hasBins && <th title="Vị trí (ngăn / kệ) để thành phẩm nhập kho; trống = chưa xếp vị trí">Vị trí</th>}<th className="r">Số lượng</th>
                         <th className="r">{allocMethod === 'norm' ? 'Giá ĐM / SP' : 'Hệ số'}</th>
+                        {pool.products.some((x) => isSerial(x.item_id)) && <th title="Serial thành phẩm nhập kho">Serial</th>}
                         <th className="r">Giá thành</th><th className="r">Đơn giá</th><th />
                       </tr>
                     </thead>
@@ -665,6 +674,10 @@ export function CostingScreen() {
                                     placeholder={r?.norm_cost ? `${fmtMoney(r.norm_cost, 2)} (danh mục)` : 'Theo danh mục'} />
                                 : <MoneyInput value={p.coefficient} decimals={2} onChange={(v) => setProd(i, j, { coefficient: v })} disabled={off} />}
                             </td>
+                            {pool.products.some((x) => isSerial(x.item_id)) && <td>{isSerial(p.item_id)
+                              ? <button type="button" className={'link-btn small ' + ((p.serials ?? []).length === Number(p.quantity ?? 0) ? 'link' : 'text-err')}
+                                  disabled={off} onClick={() => setSerialOf({ pool: i, row: j })}>{(p.serials ?? []).length}/{fmtMoney(p.quantity ?? 0, 0)}</button>
+                              : <span className="muted small">—</span>}</td>}
                             <td className="r">{r ? fmtMoney(r.amount) : ''}</td>
                             <td className="r">{r ? fmtMoney(r.unit_cost, 2) : ''}</td>
                             <td>{!off && pool.products.length > 1 && <button className="icon-btn" onClick={() => setPool(i, { products: pool.products.filter((_, x) => x !== j) })}><Trash2 size={13} /></button>}</td>
@@ -700,6 +713,18 @@ export function CostingScreen() {
           </div>
         </div>
       </div>
+      {serialOf && (() => {
+        const p = pools[serialOf.pool]?.products[serialOf.row];
+        if (!p?.item_id) return null;
+        const it = items.find((x) => x.id === Number(p.item_id));
+        return (
+          <SerialPickDialog itemId={Number(p.item_id)} itemLabel={`${it?.code ?? ''} – ${it?.name ?? ''}`} mode="in"
+            warehouseId={whOfRow(p)} date={monthEnd} voucherId={null} partnerId={null}
+            quantity={Number(p.quantity ?? 0)} value={p.serials ?? []}
+            onClose={() => setSerialOf(null)}
+            onOk={(s) => { setProd(serialOf.pool, serialOf.row, { serials: s }); setSerialOf(null); }} />
+        );
+      })()}
     </div>
   );
 }

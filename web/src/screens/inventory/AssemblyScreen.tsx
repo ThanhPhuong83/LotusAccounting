@@ -10,6 +10,7 @@ import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import { printVoucher } from '../printVoucher';
+import { SerialPickDialog } from '../trade/SerialPickDialog';
 
 // ================================================================ Lắp ráp, tháo dỡ hàng hoá
 
@@ -25,7 +26,7 @@ type CostLine = { description: string; account: string | null; partner_id: numbe
 type DetailLine = {
   id: number; line_no: number; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; warehouse_id: number; warehouse_code: string;
   unit_cost: number | null; cost_amount: number | null; source_line_id: number | null; source_opening_id: number | null; lot: string | null;
-  bin_id: number | null; bin_code: string | null;
+  bin_id: number | null; bin_code: string | null; serials: string[]; track_serial: boolean;
 };
 /** Lô còn hàng của mặt hàng đích danh (API /inventory/lots — theo từng kho). */
 type Lot = {
@@ -39,13 +40,15 @@ type Detail = {
   id: number; kind: Kind; order_no: string; order_date: string; product_id: number; quantity: number; warehouse_id: number; description: string | null; status: string;
   lines: DetailLine[]; costs: { description: string | null; account: string; partner_id: number | null; amount: number }[]; cost_voucher_id: number | null; cost_voucher_no: string | null;
   source_line_id: number | null; source_opening_id: number | null; lot: string | null; bin_id: number | null; bin_code: string | null;
+  serials: string[]; track_serial: boolean;
 };
 type EditLine = {
   item_id: number | null; quantity: number | null; warehouse_id: number | null; source_line_id: number | null; source_opening_id: number | null; bin_id: number | null;
+  serials: string[];
 };
 type Edit = {
   id: number | null; kind: Kind; order_date: string; product_id: number | null; quantity: number | null; warehouse_id: number | null; description: string; lines: EditLine[];
-  costs: CostLine[]; source_line_id: number | null; source_opening_id: number | null; bin_id: number | null;
+  costs: CostLine[]; source_line_id: number | null; source_opening_id: number | null; bin_id: number | null; serials: string[];
 };
 const blankCost = (): CostLine => ({ description: '', account: '3341', partner_id: null, amount: null });
 
@@ -72,6 +75,9 @@ export function AssemblyScreen() {
   // Lô còn hàng theo mặt hàng đích danh (nạp khi hộp thoại có hàng đích danh).
   const [lots, setLots] = useState<Record<number, Lot[]>>({});
   const isSpecific = (id: number | null) => !!id && items.find((x) => x.id === id)?.cost_method === 'specific';
+  const isSerial = (id: number | null) => !!id && !!items.find((x) => x.id === id)?.track_serial;
+  // Hộp chọn serial: 'product' = hàng chính, số = dòng linh kiện.
+  const [serialOf, setSerialOf] = useState<'product' | number | null>(null);
   useEffect(() => {
     if (!edit) return;
     const need = [...new Set([...(edit.kind === 'assemble' ? edit.lines.map((l) => l.item_id) : [edit.product_id])].filter((x): x is number => isSpecific(x)))];
@@ -87,6 +93,7 @@ export function AssemblyScreen() {
   const bs = useBinStock(edit?.order_date ?? null);
   const binPh = (wh: number | null) => (bs.required(wh) ? 'Vị trí (bắt buộc)…' : 'Vị trí…');
   const lineBins = !!edit && edit.lines.some((l) => bs.whHasBins(l.warehouse_id));
+  const lineSerials = !!edit && edit.lines.some((l) => isSerial(l.item_id));
 
   async function load(select?: number) {
     try {
@@ -109,7 +116,7 @@ export function AssemblyScreen() {
 
   function startNew(kind: Kind) {
     setEdit({ id: null, kind, order_date: isoToday(), product_id: null, quantity: 1, warehouse_id: whOpts[0] ? Number(whOpts[0].value) : null, description: '', lines: [], costs: [],
-      source_line_id: null, source_opening_id: null, bin_id: null });
+      source_line_id: null, source_opening_id: null, bin_id: null, serials: [] });
   }
   function startEdit() {
     if (!detail) return;
@@ -117,8 +124,8 @@ export function AssemblyScreen() {
       id: detail.id, kind: detail.kind, order_date: detail.order_date.slice(0, 10), product_id: detail.product_id, quantity: detail.quantity,
       warehouse_id: detail.warehouse_id, description: detail.description ?? '',
       lines: detail.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, warehouse_id: l.warehouse_id, source_line_id: l.source_line_id, source_opening_id: l.source_opening_id,
-        bin_id: l.bin_id })),
-      source_line_id: detail.source_line_id, source_opening_id: detail.source_opening_id, bin_id: detail.bin_id,
+        bin_id: l.bin_id, serials: l.serials ?? [] })),
+      source_line_id: detail.source_line_id, source_opening_id: detail.source_opening_id, bin_id: detail.bin_id, serials: detail.serials ?? [],
       costs: detail.costs.map((c) => ({ description: c.description ?? '', account: c.account, partner_id: c.partner_id, amount: c.amount })),
     });
   }
@@ -128,7 +135,7 @@ export function AssemblyScreen() {
       const b = await get<{ item_id: number; quantity: number }[]>(`/assembly-orders/bom/${e.product_id}?quantity=${e.quantity ?? 1}`);
       if (!b.length) { toast('Mặt hàng chưa có định mức — khai báo ở Giá thành › Định mức nguyên vật liệu, hoặc nhập dòng linh kiện.', 'error'); return; }
       setEdit({ ...e, lines: b.map((x) => ({ item_id: x.item_id, quantity: x.quantity, warehouse_id: e.warehouse_id, source_line_id: null, source_opening_id: null,
-        bin_id: bs.suggest(x.item_id, e.warehouse_id, e.kind === 'disassemble') })) });
+        bin_id: bs.suggest(x.item_id, e.warehouse_id, e.kind === 'disassemble'), serials: [] })) });
     } catch (err) {
       toast(errorText(err), 'error');
     }
@@ -142,7 +149,9 @@ export function AssemblyScreen() {
         description: edit.description || null, bin_id: bs.whHasBins(edit.warehouse_id) ? edit.bin_id : null,
         lines: edit.lines.filter((l) => l.item_id).map((l) => ({ item_id: l.item_id, quantity: l.quantity ?? 0, warehouse_id: l.warehouse_id,
           bin_id: bs.whHasBins(l.warehouse_id) ? l.bin_id : null,
-          source_line_id: edit.kind === 'assemble' ? l.source_line_id : null, source_opening_id: edit.kind === 'assemble' ? l.source_opening_id : null })),
+          source_line_id: edit.kind === 'assemble' ? l.source_line_id : null, source_opening_id: edit.kind === 'assemble' ? l.source_opening_id : null,
+          serials: isSerial(l.item_id) ? l.serials : [] })),
+        serials: isSerial(edit.product_id) ? edit.serials : [],
         source_line_id: edit.kind === 'disassemble' ? edit.source_line_id : null, source_opening_id: edit.kind === 'disassemble' ? edit.source_opening_id : null,
         costs: edit.costs.filter((c) => c.amount || c.description.trim()).map((c) => ({ ...c, description: c.description.trim() || null, amount: c.amount ?? 0 })),
       };
@@ -253,6 +262,7 @@ export function AssemblyScreen() {
               {KIND[detail.kind]} {detail.order_no}: {fmtMoney(detail.quantity, 3)} {prodName(detail.product_id)?.unit} {prodName(detail.product_id)?.code} — {prodName(detail.product_id)?.name}
               {detail.lot && <span className="muted small"> · lô {detail.lot}</span>}
               {detail.bin_code && <span className="muted small"> · vị trí {detail.bin_code}</span>}
+              {detail.serials?.length > 0 && <span className="muted small"> · serial {detail.serials.join(', ')}</span>}
             </div>
             <div className="muted small" style={{ marginBottom: 6 }}>
               {detail.kind === 'assemble'
@@ -262,13 +272,15 @@ export function AssemblyScreen() {
             </div>
             <table className="plain-table">
               <thead><tr><th>#</th><th>Mã linh kiện</th><th>Tên</th><th>ĐVT</th><th className="r">Số lượng</th><th>Kho</th>
-                {detail.lines.some((l) => l.bin_code) && <th>Vị trí</th>}{detail.lines.some((l) => l.lot) && <th>Lô</th>}<th className="r">Đơn giá</th><th className="r">Giá trị</th></tr></thead>
+                {detail.lines.some((l) => l.bin_code) && <th>Vị trí</th>}{detail.lines.some((l) => l.lot) && <th>Lô</th>}
+                {detail.lines.some((l) => l.serials?.length) && <th>Serial</th>}<th className="r">Đơn giá</th><th className="r">Giá trị</th></tr></thead>
               <tbody>
                 {detail.lines.map((l) => (
                   <tr key={l.id}>
                     <td>{l.line_no}</td><td>{l.item_code}</td><td>{l.item_name}</td><td>{l.unit}</td><td className="r">{fmtMoney(l.quantity, 3)}</td><td>{l.warehouse_code}</td>
                     {detail.lines.some((x) => x.bin_code) && <td>{l.bin_code ?? ''}</td>}
                     {detail.lines.some((x) => x.lot) && <td>{l.lot ?? ''}</td>}
+                    {detail.lines.some((x) => x.serials?.length) && <td className="small">{(l.serials ?? []).join(', ')}</td>}
                     <td className="r">{l.unit_cost != null ? fmtMoney(l.unit_cost) : ''}</td><td className="r">{l.cost_amount != null ? fmtMoney(l.cost_amount) : ''}</td>
                   </tr>
                 ))}
@@ -321,13 +333,22 @@ export function AssemblyScreen() {
                 {lotOptions(edit.product_id, edit.warehouse_id).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
               </select>
             </>)}
+            {isSerial(edit.product_id) && (<>
+              <label title={edit.kind === 'assemble' ? 'Serial của hàng lắp ráp xong (nhập mới)' : 'Serial của hàng đem tháo (đang ở kho xuất hàng)'}>Serial hàng</label>
+              <div style={{ gridColumn: 'span 3' }}>
+                <button type="button" data-testid="product-serials"
+                  className={'link-btn small ' + (edit.serials.length === Number(edit.quantity ?? 0) ? 'link' : 'text-err')} onClick={() => setSerialOf('product')}>
+                  Serial {edit.serials.length}/{fmtMoney(edit.quantity ?? 0, 0)}</button>
+                {edit.serials.length > 0 && <span className="muted small"> {edit.serials.join(', ')}</span>}
+              </div>
+            </>)}
             <label>Diễn giải</label>
             <input className="inp" style={{ gridColumn: 'span 3' }} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
           </div>
           <div className="row-inline" style={{ margin: '10px 0 6px', gap: 8 }}>
             <b>Linh kiện</b>
             <button className="btn btn-sm" onClick={() => fillBom(edit)}><ListRestart size={13} /> Lấy theo định mức</button>
-            <button className="btn btn-sm" onClick={() => setEdit({ ...edit, lines: [...edit.lines, { item_id: null, quantity: null, warehouse_id: edit.warehouse_id, source_line_id: null, source_opening_id: null, bin_id: null }] })}>
+            <button className="btn btn-sm" onClick={() => setEdit({ ...edit, lines: [...edit.lines, { item_id: null, quantity: null, warehouse_id: edit.warehouse_id, source_line_id: null, source_opening_id: null, bin_id: null, serials: [] }] })}>
               <Plus size={13} /> Thêm dòng</button>
             <span className="muted small">Để trống thì lấy theo định mức khi lưu.{edit.kind === 'assemble' && ' Hàng đích danh lấy từ nhiều lô: thêm dòng cùng linh kiện, mỗi dòng một lô.'}</span>
           </div>
@@ -335,6 +356,7 @@ export function AssemblyScreen() {
             <thead><tr><th style={{ width: 30 }}>#</th><th>Linh kiện</th><th style={{ width: 110 }} className="r">Số lượng</th><th style={{ width: lineBins ? 140 : 170 }}>Kho {edit.kind === 'assemble' ? 'xuất' : 'nhập'}</th>
               {lineBins && <th style={{ width: 140 }} title={edit.kind === 'assemble' ? 'Vị trí lấy linh kiện' : 'Vị trí để linh kiện tháo ra'}>Vị trí {edit.kind === 'assemble' ? 'lấy' : 'để'}</th>}
               {edit.kind === 'assemble' && <th style={{ width: lineBins ? 190 : 230 }} title="Hàng tính giá đích danh: chọn lô xuất; để trống thì khi thực hiện tự chọn lô nhập trước">Lô xuất</th>}
+              {lineSerials && <th style={{ width: 80 }} title={edit.kind === 'assemble' ? 'Serial linh kiện lấy ra' : 'Serial linh kiện thu hồi'}>Serial</th>}
               <th style={{ width: 36 }} /></tr></thead>
             <tbody>
               {edit.lines.map((l, i) => {
@@ -356,6 +378,10 @@ export function AssemblyScreen() {
                           <option value="">Tự chọn (lô nhập trước)</option>
                           {lotOptions(l.item_id, l.warehouse_id).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
                         </select>
+                      : <span className="muted small">—</span>}</td>}
+                    {lineSerials && <td>{isSerial(l.item_id)
+                      ? <button type="button" className={'link-btn small ' + (l.serials.length === Number(l.quantity ?? 0) ? 'link' : 'text-err')} onClick={() => setSerialOf(i)}>
+                          {l.serials.length}/{fmtMoney(l.quantity ?? 0, 0)}</button>
                       : <span className="muted small">—</span>}</td>}
                     <td><button className="icon-btn" title="Bỏ dòng" onClick={() => setEdit({ ...edit, lines: edit.lines.filter((_, k) => k !== i) })}><Trash2 size={13} /></button></td>
                   </tr>
@@ -391,6 +417,26 @@ export function AssemblyScreen() {
           )}
         </Dialog>
       )}
+
+      {edit && serialOf !== null && (() => {
+        const prod = serialOf === 'product';
+        const line = prod ? null : edit.lines[serialOf];
+        const itemId = prod ? edit.product_id : line?.item_id ?? null;
+        if (!itemId) return null;
+        const it = items.find((x) => x.id === itemId);
+        // Lắp ráp: hàng chính nhập mới, linh kiện lấy ra; tháo dỡ: ngược lại.
+        const mode = (prod ? edit.kind === 'assemble' : edit.kind === 'disassemble') ? 'in' : 'out';
+        return (
+          <SerialPickDialog itemId={itemId} itemLabel={`${it?.code ?? ''} – ${it?.name ?? ''}`} mode={mode}
+            warehouseId={prod ? edit.warehouse_id : line!.warehouse_id} date={edit.order_date} voucherId={null} partnerId={null}
+            quantity={Number(prod ? edit.quantity ?? 0 : line!.quantity ?? 0)} value={prod ? edit.serials : line!.serials}
+            onClose={() => setSerialOf(null)}
+            onOk={(s) => {
+              setEdit(prod ? { ...edit, serials: s } : { ...edit, lines: edit.lines.map((x, k) => (k === serialOf ? { ...x, serials: s } : x)) });
+              setSerialOf(null);
+            }} />
+        );
+      })()}
 
       {exec && (
         <Dialog title="Thực hiện lệnh" onClose={() => setExec(null)} width={460}

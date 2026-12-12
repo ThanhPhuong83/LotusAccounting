@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Serial trên lệnh lắp ráp / tháo dỡ và nhập kho thành phẩm Tính giá thành (153)
+- Người dùng "Tiếp nhé" → mục "còn có thể" cuối của serial (144). Lỗ hổng cùng loại nhập Excel: phiếu xuất / nhập do thực hiện lệnh lắp ráp và phiếu NK
+  thành phẩm do Tính giá thành lập (luôn ghi sổ, qua `SaveInTxAsync`) không có serial và không kiểm → hàng theo dõi serial lọt không serial.
+- 153: `assembly_orders.serials`, `assembly_order_lines.serials` (varchar[]). Tính giá thành lưu serial trong `period_jobs.detail` (không đổi bảng).
+- `AssemblyEndpoints`: serial hàng chính / từng dòng linh kiện (chuẩn hoá, hàng phải theo dõi serial, không nhiều hơn số lượng, không trùng); lệnh lưu thiếu
+  serial được; thực hiện mang serial sang phiếu xuất / nhập rồi `SerialStore.EnsureAsync` cả hai (ghi sổ thiếu serial → 400, lệnh vẫn nháp); dòng đích danh tự
+  chia lô thì serial chia theo thứ tự (`SerialRules.Distribute`). Huỷ thực hiện kiểm chuỗi serial (qua `DeleteInTxAsync`). Đọc mảng: `array_to_string` → tách
+  (Dapper không khớp varchar[] với hàm dựng record — lỗi 500 ở GET lệnh và tính lại giá xuất kho khi chưa sửa).
+- `PeriodEndService`: `CostingProduct.Serials` → dòng NK; tính lại xoá NK cũ không kiểm serial (`DeleteInTxAsync(checkSerials: false)`) rồi kiểm
+  `EnsureAsync(NK mới, serial NK cũ)` — bỏ serial đã bán sau đó → chặn, giữ lại → được. `TradeService.DeleteInTxAsync` thêm `checkSerials`.
+- Web: Lắp ráp, tháo dỡ — chi tiết lệnh hiện serial hàng chính + cột Serial linh kiện; hộp lập lệnh có "Serial hàng n/sl" và cột Serial dòng (hộp chọn serial:
+  lắp ráp hàng chính nhập mới, linh kiện lấy từ kho; tháo dỡ ngược lại). Tính giá thành: cột Serial thành phẩm (nhập mới, ngày cuối tháng).
+- Kiểm thử: `dotnet test` 825/825; `npx tsc -b`; t200 (mới) — đạt; `ui/erp-200-shot.js` — đạt, đã xem ảnh; hồi quy t194, t058, t072, t073, t149, t150, t187,
+  t175, t176, t178, t191, t192, t193, t198, t199, t089, t090, t011 — đạt (0 BAD).
+
 ## 2026-12-12 — Claude — In giấy bảo hành
 - Người dùng "Tiếp nhé" → mục "còn có thể" của serial (144): in phiếu bảo hành. Không có migration (kế tiếp vẫn 153).
 - `Domain/WarrantyCardPrint.cs`: "GIẤY BẢO HÀNH" (khách hàng, chứng từ kèm theo, bảng mã hàng / serial / SL / thời hạn / ngày bán / bảo hành đến,

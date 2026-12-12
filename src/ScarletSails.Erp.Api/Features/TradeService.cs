@@ -99,7 +99,8 @@ public sealed class TradeService(Db db)
     internal static Task RebuildInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long voucherId, bool post)
         => RebuildAsync(conn, tx, companyId, userId, voucherId, post, null);
 
-    internal static async Task DeleteInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, long id)
+    /// <param name="checkSerials">false: người gọi tự kiểm serial sau khi lập lại chứng từ thay thế (chạy lại tính giá thành).</param>
+    internal static async Task DeleteInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, long id, bool checkSerials = true)
     {
         await EnsureNotReferenced(conn, tx, id, "huỷ");
         var pairs = await StockPairs(conn, tx, id);
@@ -108,7 +109,7 @@ public sealed class TradeService(Db db)
         await conn.ExecuteAsync("delete from vouchers where id = @id and company_id = @companyId", new { id, companyId }, tx);
         await EnsureNoNegativeStock(conn, tx, companyId, pairs);
         await EnsureLotBalances(conn, tx, companyId, lots);
-        await SerialStore.EnsureAsync(conn, tx, companyId, null, serials);
+        if (checkSerials) await SerialStore.EnsureAsync(conn, tx, companyId, null, serials);
     }
 
     public async Task DeleteAsync(int companyId, int userId, long id)

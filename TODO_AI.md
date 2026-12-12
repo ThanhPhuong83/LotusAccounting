@@ -4,7 +4,7 @@
 - [x] ERP-SAP-GAPS (11/12, người dùng chọn làm theo thứ tự — xong 1–4, 6): ~~(1) đơn vị tính quy đổi~~ (140); ~~(2) phiếu giao hàng tách hoá đơn~~ (141);
       ~~(3) đề nghị mua → báo giá NCC → so sánh → đơn mua (có duyệt)~~ (142); ~~(4) doanh thu chưa thực hiện 3387 phân bổ nhiều kỳ~~ (143); ~~(6) lãi lỗ theo bộ phận / kênh / khu vực
       (trung tâm chi phí, phân bổ chi phí chung)~~ (báo cáo theo mã thống kê). Có thể thêm: tỷ lệ phân bổ cố định từng mã, phân bổ theo từng TK chi phí khác
-      tiêu thức, so sánh kỳ trước / kế hoạch theo mã. Chỉ làm khi được yêu cầu: ~~serial + bảo hành~~ (144 — còn có thể: serial cho phiếu nhập thành phẩm do Tính giá thành / lắp ráp lập, ~~in phiếu bảo hành~~ 12/12, ~~nhập
+      tiêu thức, so sánh kỳ trước / kế hoạch theo mã. Chỉ làm khi được yêu cầu: ~~serial + bảo hành~~ (144 — còn có thể: ~~serial cho phiếu nhập thành phẩm do Tính giá thành / lắp ráp lập~~ 153, ~~in phiếu bảo hành~~ 12/12, ~~nhập
       serial từ Excel~~ 12/12, hạch toán chi phí bảo hành từ phiếu), ~~hoa hồng~~ (145 — còn có thể: bậc thang theo doanh số tháng, thưởng
       vượt chỉ tiêu, hoa hồng cho người giới thiệu ngoài công ty), ~~MRP~~ (12/12, 147 — còn có thể: định mức theo thời kỳ khi hoạch định, năng lực sản xuất
       / lịch máy, nhiều NCC theo tỷ lệ, việc cần làm "lệnh dự kiến đến ngày đặt", tồn kho theo kho / chi nhánh riêng, MRP chạy nền định kỳ), ~~dịch vụ sau bán~~ (146 — còn có thể: ~~việc cần làm cho kỳ bảo trì sắp
