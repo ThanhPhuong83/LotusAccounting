@@ -70,6 +70,8 @@ public static class ImportEndpoints
             new("cost_method", "Tính giá xuất", Hint: "bình quân (mặc định) / nhập trước xuất trước / đích danh"),
             new("track_expiry", "Theo dõi hạn dùng", Hint: "x = theo dõi hạn dùng theo lô (cần tính giá xuất đích danh); trống = giữ nguyên"),
             new("barcode", "Mã vạch"), new("note", "Ghi chú"), new("is_active", "Đang dùng"),
+            new("track_lot", "Theo dõi lô", Hint: "x = mỗi lần nhập là một lô có số lô, mọi lần xuất phải chọn lô (truy xuất, thu hồi); "
+                                                + "không đổi giá xuất kho; chỉ đổi được khi mặt hàng chưa phát sinh kho; trống = giữ nguyên"),
         ], "Mã hàng"),
         new("bank-accounts", "Tài khoản ngân hàng", "Ghép theo mã. TK kế toán là TK 112x chi tiết.",
         [
@@ -88,7 +90,7 @@ public static class ImportEndpoints
         [
             new("item_code", "Mã hàng", true), new("warehouse_code", "Mã kho", true), new("quantity", "Số lượng", true),
             new("value", "Giá trị", Hint: "trống thì = số lượng × đơn giá"), new("unit_cost", "Đơn giá"),
-            new("lot_no", "Số lô", Hint: "trống = một dòng gộp cho mặt hàng × kho"),
+            new("lot_no", "Số lô", Hint: "trống = một dòng gộp cho mặt hàng × kho; mặt hàng theo dõi lô: bắt buộc"),
             new("lot_date", "Ngày nhập lô", Hint: "nhập trước xuất trước lấy lô cũ trước; trống = ngày bắt đầu"),
             new("expiry_date", "Hạn dùng", Hint: "mặt hàng theo dõi hạn dùng: bắt buộc (hạn dùng của lô)"),
             new("serials", "Danh sách serial", Hint: "mặt hàng theo dõi serial: các số serial đang tồn của dòng, cách nhau bởi dấu phẩy / chấm phẩy / xuống dòng "
@@ -854,12 +856,20 @@ public static class ImportEndpoints
             if (await conn.ExecuteScalarAsync<bool>(
                     "select exists(select 1 from opening_serials x join item_openings o on o.id = x.opening_id where o.company_id = @companyId)", new { companyId }, tx))
                 throw new ErpException("Đã khai serial cho tồn kho đầu kỳ — không thay toàn bộ được; bỏ chọn \"thay toàn bộ\" để chỉ cập nhật từng dòng.");
+            if (await conn.ExecuteScalarAsync<bool>(
+                    """
+                    select exists(select 1 from lot_recall_lots rl join lot_recalls r on r.id = rl.recall_id
+                                  join item_openings o on o.company_id = r.company_id
+                                       and (rl.opening_id = o.id or (rl.lot_no is not null and o.item_id = rl.item_id and o.lot_no = rl.lot_no))
+                                  where r.company_id = @companyId and r.status = 'open')
+                    """, new { companyId }, tx))
+                throw new ErpException("Có lô tồn đầu kỳ thuộc hồ sơ thu hồi đang mở — không thay toàn bộ được; bỏ chọn \"thay toàn bộ\" để chỉ cập nhật từng dòng.");
             foreach (var pr in await conn.QueryAsync<(int, int)>("delete from item_openings where company_id = @companyId returning item_id, warehouse_id", new { companyId }, tx))
                 touched.Add(pr);
         }
-        var items = (await conn.QueryAsync<(string Code, int Id, string Type, bool Track, bool Serial)>(
-                "select code, id, item_type, track_expiry, track_serial from items where company_id = @companyId", new { companyId }, tx))
-            .ToDictionary(i => i.Code, i => (i.Id, i.Type, i.Track, i.Serial), StringComparer.OrdinalIgnoreCase);
+        var items = (await conn.QueryAsync<(string Code, int Id, string Type, bool Track, bool Serial, bool Lot)>(
+                "select code, id, item_type, track_expiry, track_serial, track_lot from items where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(i => i.Code, i => (i.Id, i.Type, i.Track, i.Serial, i.Lot), StringComparer.OrdinalIgnoreCase);
         var whs = (await conn.QueryAsync<(string Code, int Id)>("select code, id from warehouses where company_id = @companyId", new { companyId }, tx))
             .ToDictionary(w => w.Code, w => w.Id, StringComparer.OrdinalIgnoreCase);
         var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -880,6 +890,12 @@ public static class ImportEndpoints
                 if (!items.TryGetValue(icode, out var item)) throw new ErpException(icode.Length == 0 ? "Thiếu mã hàng." : $"Chưa có mặt hàng mã {icode} — nhập danh mục mặt hàng trước.");
                 if (item.Type == "service") throw new ErpException($"{icode} là dịch vụ — không có tồn kho.");
                 if (item.Track && expiry is null) throw new ErpException($"{icode} theo dõi hạn dùng — ghi cột Hạn dùng của lô.");
+                // Theo dõi lô (159): nhập lại tệp phải ghép đúng lô — không tự sinh số lô khi nhập từ Excel.
+                if (item.Lot && lotNo is null) throw new ErpException($"{icode} theo dõi lô — ghi cột Số lô.");
+                var oldId = await conn.ExecuteScalarAsync<int?>(
+                    "select id from item_openings where company_id = @companyId and item_id = @iid and warehouse_id = @wid0 and coalesce(lot_no, '') = coalesce(@lotNo, '')",
+                    new { companyId, iid = item.Id, wid0 = whs.GetValueOrDefault(wcode), lotNo }, tx);
+                if (oldId is int oi) await LotStore.EnsureOpeningFreeAsync(conn, tx, companyId, item.Id, oi);
                 var serials = SerialRules.Normalize("Danh sách serial", SerialRules.Split(Text("serials")));
                 if (serials.Count > 0 && !item.Serial) throw new ErpException($"{icode} không theo dõi serial — bỏ trống cột Danh sách serial.");
                 if (!whs.TryGetValue(wcode, out var wid)) throw new ErpException(wcode.Length == 0 ? "Thiếu mã kho." : $"Chưa có kho mã {wcode}.");

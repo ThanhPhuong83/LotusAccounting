@@ -102,6 +102,11 @@ public static class AvailabilityEndpoints
                 union all
                 select item_id, -qty from qc_hold_moves where company_id = @companyId and d <= @start::date
                   and (@items::int[] is null or item_id = any(@items)) and (not @pendingOk or stage = 'rejected')
+                union all
+                -- Lô đang thu hồi có chặn (159): không bán / đưa vào sản xuất được — trừ tồn của lô đến ngày tính.
+                select m.item_id, -m.quantity from lot_moves m left join vouchers v on v.id = m.move_voucher_id
+                where m.company_id = @companyId and (@items::int[] is null or m.item_id = any(@items)) and (v.id is null or v.posting_date <= @start::date)
+                  and exists(select 1 from lot_recall_blocked b where b.company_id = m.company_id and (b.lot_line_id = m.lot_line_id or b.lot_opening_id = m.lot_opening_id))
             ) x group by item_id
             """, hp)).ToDictionary(x => x.ItemId, x => x.Qty);
         return new Data(start, onHand, flows.ToLookup(x => x.ItemId, x => x.Flow), so.ToDictionary(l => l.Id));

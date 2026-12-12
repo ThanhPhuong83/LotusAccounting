@@ -27,11 +27,13 @@ type DetailLine = {
   id: number; line_no: number; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; warehouse_id: number; warehouse_code: string;
   unit_cost: number | null; cost_amount: number | null; source_line_id: number | null; source_opening_id: number | null; lot: string | null;
   bin_id: number | null; bin_code: string | null; serials: string[]; track_serial: boolean;
+  /** Tháo dỡ: số lô / hạn dùng của linh kiện nhập lại (159). */
+  lot_no?: string | null; expiry_date?: string | null;
 };
 /** Lô còn hàng của mặt hàng đích danh (API /inventory/lots — theo từng kho). */
 type Lot = {
   source_line_id: number | null; source_opening_id: number | null; voucher_no: string; voucher_date: string; remaining: number; warehouse_id: number;
-  warehouse_remaining: number;
+  warehouse_remaining: number; lot_no?: string | null; expiry_date?: string | null;
 };
 const lotKey = (x: { source_line_id: number | null; source_opening_id: number | null }) =>
   x.source_line_id ? `L${x.source_line_id}` : x.source_opening_id ? `O${x.source_opening_id}` : '';
@@ -41,14 +43,17 @@ type Detail = {
   lines: DetailLine[]; costs: { description: string | null; account: string; partner_id: number | null; amount: number }[]; cost_voucher_id: number | null; cost_voucher_no: string | null;
   source_line_id: number | null; source_opening_id: number | null; lot: string | null; bin_id: number | null; bin_code: string | null;
   serials: string[]; track_serial: boolean;
+  /** Lắp ráp: số lô / hạn dùng của hàng lắp ráp xong (159). */
+  lot_no?: string | null; expiry_date?: string | null;
 };
 type EditLine = {
   item_id: number | null; quantity: number | null; warehouse_id: number | null; source_line_id: number | null; source_opening_id: number | null; bin_id: number | null;
-  serials: string[];
+  serials: string[]; lot_no?: string; expiry_date?: string | null;
 };
 type Edit = {
   id: number | null; kind: Kind; order_date: string; product_id: number | null; quantity: number | null; warehouse_id: number | null; description: string; lines: EditLine[];
   costs: CostLine[]; source_line_id: number | null; source_opening_id: number | null; bin_id: number | null; serials: string[];
+  lot_no: string; expiry_date: string | null;
 };
 const blankCost = (): CostLine => ({ description: '', account: '3341', partner_id: null, amount: null });
 
@@ -74,7 +79,12 @@ export function AssemblyScreen() {
   const [busy, setBusy] = useState(false);
   // Lô còn hàng theo mặt hàng đích danh (nạp khi hộp thoại có hàng đích danh).
   const [lots, setLots] = useState<Record<number, Lot[]>>({});
-  const isSpecific = (id: number | null) => !!id && items.find((x) => x.id === id)?.cost_method === 'specific';
+  // Xuất phải chọn lô: tính giá đích danh hoặc theo dõi lô (159).
+  const isSpecific = (id: number | null) => !!id && (items.find((x) => x.id === id)?.cost_method === 'specific' || !!items.find((x) => x.id === id)?.track_lot);
+  // Nhập ghi số lô (trống = tự sinh với theo dõi lô) / hạn dùng.
+  const lotIn = (id: number | null) => !!id && (!!items.find((x) => x.id === id)?.track_lot || !!items.find((x) => x.id === id)?.track_expiry);
+  const expIn = (id: number | null) => !!id && !!items.find((x) => x.id === id)?.track_expiry;
+  const lineLots = !!edit && edit.kind === 'disassemble' && edit.lines.some((l) => lotIn(l.item_id));
   const isSerial = (id: number | null) => !!id && !!items.find((x) => x.id === id)?.track_serial;
   // Hộp chọn serial: 'product' = hàng chính, số = dòng linh kiện.
   const [serialOf, setSerialOf] = useState<'product' | number | null>(null);
@@ -86,7 +96,7 @@ export function AssemblyScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edit?.kind, edit?.order_date, edit?.product_id, edit?.lines.map((l) => l.item_id).join(',')]);
   const lotOptions = (itemId: number | null, wh: number | null) => (itemId ? lots[itemId] ?? [] : []).filter((x) => x.warehouse_id === wh)
-    .map((x) => ({ key: lotKey(x), label: `${x.voucher_no} · ${fmtDate(x.voucher_date)} · còn ${fmtMoney(Math.min(x.remaining, x.warehouse_remaining), 3)}` }));
+    .map((x) => ({ key: lotKey(x), label: `${x.lot_no ? `${x.lot_no} · ` : ''}${x.voucher_no} · ${fmtDate(x.voucher_date)}${x.expiry_date ? ` · HSD ${fmtDate(x.expiry_date)}` : ''} · còn ${fmtMoney(Math.min(x.remaining, x.warehouse_remaining), 3)}` }));
   const canEdit = can('voucher.edit');
   const canPost = can('voucher.post');
   // Vị trí trong kho (150): hàng chính + từng linh kiện; gợi ý vị trí đang chứa mặt hàng nhiều nhất.
@@ -116,7 +126,7 @@ export function AssemblyScreen() {
 
   function startNew(kind: Kind) {
     setEdit({ id: null, kind, order_date: isoToday(), product_id: null, quantity: 1, warehouse_id: whOpts[0] ? Number(whOpts[0].value) : null, description: '', lines: [], costs: [],
-      source_line_id: null, source_opening_id: null, bin_id: null, serials: [] });
+      source_line_id: null, source_opening_id: null, bin_id: null, serials: [], lot_no: '', expiry_date: null });
   }
   function startEdit() {
     if (!detail) return;
@@ -124,8 +134,9 @@ export function AssemblyScreen() {
       id: detail.id, kind: detail.kind, order_date: detail.order_date.slice(0, 10), product_id: detail.product_id, quantity: detail.quantity,
       warehouse_id: detail.warehouse_id, description: detail.description ?? '',
       lines: detail.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, warehouse_id: l.warehouse_id, source_line_id: l.source_line_id, source_opening_id: l.source_opening_id,
-        bin_id: l.bin_id, serials: l.serials ?? [] })),
+        bin_id: l.bin_id, serials: l.serials ?? [], lot_no: l.lot_no ?? '', expiry_date: l.expiry_date ? l.expiry_date.slice(0, 10) : null })),
       source_line_id: detail.source_line_id, source_opening_id: detail.source_opening_id, bin_id: detail.bin_id, serials: detail.serials ?? [],
+      lot_no: detail.lot_no ?? '', expiry_date: detail.expiry_date ? detail.expiry_date.slice(0, 10) : null,
       costs: detail.costs.map((c) => ({ description: c.description ?? '', account: c.account, partner_id: c.partner_id, amount: c.amount })),
     });
   }
@@ -150,8 +161,12 @@ export function AssemblyScreen() {
         lines: edit.lines.filter((l) => l.item_id).map((l) => ({ item_id: l.item_id, quantity: l.quantity ?? 0, warehouse_id: l.warehouse_id,
           bin_id: bs.whHasBins(l.warehouse_id) ? l.bin_id : null,
           source_line_id: edit.kind === 'assemble' ? l.source_line_id : null, source_opening_id: edit.kind === 'assemble' ? l.source_opening_id : null,
-          serials: isSerial(l.item_id) ? l.serials : [] })),
+          serials: isSerial(l.item_id) ? l.serials : [],
+          lot_no: edit.kind === 'disassemble' && lotIn(l.item_id) ? (l.lot_no ?? '').trim() || null : null,
+          expiry_date: edit.kind === 'disassemble' && expIn(l.item_id) ? l.expiry_date ?? null : null })),
         serials: isSerial(edit.product_id) ? edit.serials : [],
+        lot_no: edit.kind === 'assemble' && lotIn(edit.product_id) ? edit.lot_no.trim() || null : null,
+        expiry_date: edit.kind === 'assemble' && expIn(edit.product_id) ? edit.expiry_date : null,
         source_line_id: edit.kind === 'disassemble' ? edit.source_line_id : null, source_opening_id: edit.kind === 'disassemble' ? edit.source_opening_id : null,
         costs: edit.costs.filter((c) => c.amount || c.description.trim()).map((c) => ({ ...c, description: c.description.trim() || null, amount: c.amount ?? 0 })),
       };
@@ -261,6 +276,7 @@ export function AssemblyScreen() {
             <div className="card-title">
               {KIND[detail.kind]} {detail.order_no}: {fmtMoney(detail.quantity, 3)} {prodName(detail.product_id)?.unit} {prodName(detail.product_id)?.code} — {prodName(detail.product_id)?.name}
               {detail.lot && <span className="muted small"> · lô {detail.lot}</span>}
+              {detail.lot_no && <span className="muted small" data-testid="assembly-lot"> · lô nhập {detail.lot_no}{detail.expiry_date ? ` (HSD ${fmtDate(detail.expiry_date)})` : ''}</span>}
               {detail.bin_code && <span className="muted small"> · vị trí {detail.bin_code}</span>}
               {detail.serials?.length > 0 && <span className="muted small"> · serial {detail.serials.join(', ')}</span>}
             </div>
@@ -333,6 +349,13 @@ export function AssemblyScreen() {
                 {lotOptions(edit.product_id, edit.warehouse_id).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
               </select>
             </>)}
+            {edit.kind === 'assemble' && lotIn(edit.product_id) && (<>
+              <label title="Số lô của hàng lắp ráp xong — mặt hàng theo dõi lô để trống thì tự sinh theo mẫu ở Tuỳ chọn đơn vị khi thực hiện">Số lô hàng lắp ráp</label>
+              <input className="inp" data-testid="assembly-lot-no" value={edit.lot_no} maxLength={60} placeholder="trống = tự sinh khi thực hiện"
+                onChange={(e) => setEdit({ ...edit, lot_no: e.target.value })} />
+              <label>Hạn dùng{expIn(edit.product_id) ? ' (bắt buộc)' : ''}</label>
+              {expIn(edit.product_id) ? <DateInput value={edit.expiry_date} onChange={(v) => setEdit({ ...edit, expiry_date: v })} /> : <span className="muted small">—</span>}
+            </>)}
             {isSerial(edit.product_id) && (<>
               <label title={edit.kind === 'assemble' ? 'Serial của hàng lắp ráp xong (nhập mới)' : 'Serial của hàng đem tháo (đang ở kho xuất hàng)'}>Serial hàng</label>
               <div style={{ gridColumn: 'span 3' }}>
@@ -356,6 +379,7 @@ export function AssemblyScreen() {
             <thead><tr><th style={{ width: 30 }}>#</th><th>Linh kiện</th><th style={{ width: 110 }} className="r">Số lượng</th><th style={{ width: lineBins ? 140 : 170 }}>Kho {edit.kind === 'assemble' ? 'xuất' : 'nhập'}</th>
               {lineBins && <th style={{ width: 140 }} title={edit.kind === 'assemble' ? 'Vị trí lấy linh kiện' : 'Vị trí để linh kiện tháo ra'}>Vị trí {edit.kind === 'assemble' ? 'lấy' : 'để'}</th>}
               {edit.kind === 'assemble' && <th style={{ width: lineBins ? 190 : 230 }} title="Hàng tính giá đích danh: chọn lô xuất; để trống thì khi thực hiện tự chọn lô nhập trước">Lô xuất</th>}
+              {lineLots && <th style={{ width: 200 }} title="Linh kiện theo dõi lô / hạn dùng: số lô nhập lại (trống = tự sinh), hạn dùng">Lô nhập</th>}
               {lineSerials && <th style={{ width: 80 }} title={edit.kind === 'assemble' ? 'Serial linh kiện lấy ra' : 'Serial linh kiện thu hồi'}>Serial</th>}
               <th style={{ width: 36 }} /></tr></thead>
             <tbody>
@@ -378,6 +402,13 @@ export function AssemblyScreen() {
                           <option value="">Tự chọn (lô nhập trước)</option>
                           {lotOptions(l.item_id, l.warehouse_id).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
                         </select>
+                      : <span className="muted small">—</span>}</td>}
+                    {lineLots && <td>{lotIn(l.item_id)
+                      ? <div style={{ display: 'flex', gap: 4 }}>
+                          <input className="inp" style={{ width: 96 }} value={l.lot_no ?? ''} maxLength={60} placeholder="tự sinh" aria-label={`Số lô dòng ${i + 1}`}
+                            onChange={(e) => set({ lot_no: e.target.value })} />
+                          {expIn(l.item_id) && <span style={{ width: 120 }}><DateInput value={l.expiry_date ?? null} onChange={(v) => set({ expiry_date: v })} /></span>}
+                        </div>
                       : <span className="muted small">—</span>}</td>}
                     {lineSerials && <td>{isSerial(l.item_id)
                       ? <button type="button" className={'link-btn small ' + (l.serials.length === Number(l.quantity ?? 0) ? 'link' : 'text-err')} onClick={() => setSerialOf(i)}>

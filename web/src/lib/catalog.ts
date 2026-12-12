@@ -23,6 +23,8 @@ export type Item = {
   excise_rate?: number | null;
   /** Theo dõi hạn dùng theo lô (tính giá đích danh). */
   track_expiry?: boolean;
+  /** Theo dõi lô (159): nhập ghi số lô (trống = tự sinh), xuất phải chọn lô — giá xuất kho vẫn theo cách tính của mặt hàng. */
+  track_lot?: boolean;
   /** Theo dõi số serial; bảo hành (tháng) từ ngày bán (144). */
   track_serial?: boolean; warranty_months?: number;
 };

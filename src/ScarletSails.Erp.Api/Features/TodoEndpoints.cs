@@ -335,6 +335,21 @@ public static class TodoEndpoints
                     r.Open, null, "inventory/quality"));
         });
 
+        // Thu hồi sản phẩm (159): hồ sơ đang mở còn khách chưa liên hệ / chưa thu hồi xong.
+        await Try("lot-recalls", async () =>
+        {
+            var r = await conn.QuerySingleAsync<(int Recalls, int Pending, int Notified, DateTime? Oldest)>("""
+                select count(distinct r.id)::int, count(c.id) filter (where c.status = 'pending')::int, count(c.id) filter (where c.status = 'notified')::int,
+                       min(r.recall_date)::timestamp
+                from lot_recalls r join lot_recall_customers c on c.recall_id = r.id and c.status in ('pending', 'notified')
+                where r.company_id = @companyId and r.status = 'open'
+                """, new { companyId });
+            if (r.Recalls > 0)
+                items.Add(new("lot-recalls", "high", $"{r.Recalls} hồ sơ thu hồi sản phẩm còn khách chưa thu hồi xong",
+                    $"{r.Pending} lần bán chưa liên hệ khách, {r.Notified} đã thông báo chưa thu hồi; hồ sơ cũ nhất lập ngày {Day(r.Oldest!.Value)}. "
+                    + "Cập nhật tiến độ ở Thu hồi sản phẩm.", r.Pending + r.Notified, null, "inventory/recalls"));
+        });
+
         // Dịch vụ sau bán (146): phiếu dịch vụ quá hạn xử lý (có phiếu khẩn đang mở → cần xử lý ngay), kỳ bảo trì quá hạn / sắp đến (7 ngày) chưa lập phiếu,
         // hợp đồng dịch vụ sắp hết hạn (30 ngày) để gia hạn.
         await Try("service-tickets", async () =>

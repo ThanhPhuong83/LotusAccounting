@@ -38,6 +38,8 @@ export type CompanySettings = {
   qc_on_production?: boolean;
   qc_on_return?: boolean;
   qc_pending_available?: boolean;
+  /** Mẫu số lô tự sinh (159): tiền tố + phần ngày nhập + số tự tăng. */
+  lot_no_prefix?: string; lot_no_date?: string; lot_no_digits?: number;
   /** Chiết khấu thương mại theo doanh số (157): TK ghi Nợ khoản chiết khấu cho khách; TK Nợ / Có trích trước hằng tháng (trống = không trích).
    *  Gửi chuỗi rỗng để bỏ chọn (null = giữ nguyên). */
   rebate_sale_account?: string | null;
@@ -46,6 +48,19 @@ export type CompanySettings = {
 };
 
 /** Tuỳ chọn đơn vị (dùng làm mặc định ở màn Thuế, Soát xét). */
+/** Phần ngày của số lô tự sinh (159). */
+const LOT_DATE_PARTS: [string, string][] = [
+  ['none', 'Không có'], ['yy', 'Năm (yy)'], ['yyyy', 'Năm (yyyy)'], ['yyMM', 'Năm tháng (yyMM)'], ['yyyyMM', 'Năm tháng (yyyyMM)'], ['yyMMdd', 'Ngày (yyMMdd)'],
+];
+function lotSample(prefix: string, part: string, digits: number) {
+  const d = new Date();
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  const y = String(d.getFullYear());
+  const date = { none: '', yy: y.slice(2), yyyy: y, yyMM: y.slice(2) + p2(d.getMonth() + 1), yyyyMM: y + p2(d.getMonth() + 1),
+    yyMMdd: y.slice(2) + p2(d.getMonth() + 1) + p2(d.getDate()) }[part] ?? '';
+  return prefix + date + '1'.padStart(Math.min(8, Math.max(2, digits)), '0');
+}
+
 export function useCompanySettings() {
   const [s, setS] = useState<CompanySettings | null>(null);
   useEffect(() => {
@@ -220,6 +235,24 @@ export function CompanySettingsScreen() {
               onChange={(e) => set({ qc_pending_available: e.target.checked })} /> Tính hàng chờ kiểm là đủ hàng khi xét khả năng đáp ứng đơn bán / MRP
               (hàng không đạt luôn bị loại)</label>
           </div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Số lô tự sinh</div>
+          <div className="form-grid">
+            <label className="fld"><span>Tiền tố</span>
+              <input className="inp" data-testid="lot-prefix" value={s.lot_no_prefix ?? 'L'} maxLength={10} disabled={!canEdit}
+                onChange={(e) => set({ lot_no_prefix: e.target.value.toUpperCase() })} /></label>
+            <label className="fld"><span>Phần ngày nhập</span>
+              <select className="inp" data-testid="lot-date" value={s.lot_no_date ?? 'yyMM'} disabled={!canEdit} onChange={(e) => set({ lot_no_date: e.target.value })}>
+                {LOT_DATE_PARTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select></label>
+            <label className="fld"><span>Số chữ số tự tăng</span>
+              <MoneyInput value={s.lot_no_digits ?? 4} decimals={0} disabled={!canEdit}
+                onChange={(v) => set({ lot_no_digits: Math.min(8, Math.max(2, Math.round(v ?? 4))) })} /></label>
+            <span className="muted small span3" data-testid="lot-sample">
+              Mẫu: <b>{lotSample(s.lot_no_prefix ?? 'L', s.lot_no_date ?? 'yyMM', s.lot_no_digits ?? 4)}</b>. Dùng khi nhập hàng theo dõi lô (mua, nhập kho, thành phẩm
+              báo hoàn thành, lắp ráp, tồn đầu kỳ) mà để trống số lô; số tự tăng đếm riêng theo tiền tố + phần ngày, bỏ qua số đã có người ghi tay.
+              Tiền tố chỉ gồm chữ không dấu, chữ số và - _ / .
+            </span>
+          </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Chiết khấu thương mại theo doanh số</div>
           <div className="form-grid">
             <label className="fld"><span>TK chiết khấu thương mại cho khách hàng (ghi Nợ khi quyết toán)</span>
@@ -274,6 +307,7 @@ type AuditData = { total: number; rows: AuditRow[]; by_user: { name: string; cou
 const ACTION: Record<string, string> = {
   create: 'Thêm', update: 'Sửa', delete: 'Xoá', post: 'Ghi sổ', unpost: 'Bỏ ghi sổ', run: 'Chạy', undo: 'Huỷ chạy', status: 'Đổi trạng thái',
   login: 'Đăng nhập', login_failed: 'Đăng nhập sai', login_blocked: 'Đăng nhập tài khoản khoá', export: 'Xuất dữ liệu', finish: 'Chốt / xử lý', bulk: 'Tạo hàng loạt',
+  close: 'Đóng', reopen: 'Mở lại', refresh: 'Cập nhật',
 };
 const ENTITY: Record<string, string> = {
   voucher: 'Chứng từ', auth: 'Đăng nhập', 'period-end': 'Cuối kỳ', items: 'Mặt hàng', partners: 'Đối tượng', jobs: 'Vụ việc', accounts: 'Tài khoản',
@@ -281,6 +315,7 @@ const ENTITY: Record<string, string> = {
   bom: 'Định mức NVL', 'job-estimate': 'Dự toán dự án', 'crm-activity': 'Chăm sóc khách hàng', fixed_assets: 'Tài sản', einvoices: 'Hoá đơn điện tử',
   company: 'Đơn vị', companies: 'Đơn vị', users: 'Người dùng', roles: 'Vai trò', api_keys: 'Khoá API', payroll_mappings: 'Bộ phận → TK lương',
   warehouses: 'Kho', item_groups: 'Nhóm hàng', 'hr-cost': 'Chi phí nhân sự', 'cash-request': 'Đề nghị thu chi', 'credit': 'Hạn mức nợ',
+  lot_recall: 'Hồ sơ thu hồi sản phẩm',
 };
 
 export function AuditLogScreen() {

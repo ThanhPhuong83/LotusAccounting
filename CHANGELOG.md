@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-12 — Truy xuất lô, thu hồi sản phẩm
+- Mặt hàng đánh dấu **Theo dõi lô**: mỗi lần nhập là một lô có số lô (ghi tay, để trống thì chương trình tự sinh theo **mẫu số lô** đặt ở Tuỳ chọn đơn vị —
+  tiền tố + năm / tháng / ngày + số thứ tự). Mọi lần bán, xuất, chuyển kho, xuất nguyên vật liệu phải chọn lô (gợi ý lô hết hạn sớm nhất / nhập trước).
+  Giá xuất kho vẫn theo cách tính của mặt hàng (bình quân, nhập trước xuất trước…).
+- **Lô thành phẩm**: mỗi lần báo hoàn thành của lệnh sản xuất ghi số lô (tự sinh nếu trống) và hạn dùng; Tính giá thành nhập kho mỗi lần hoàn thành thành
+  một dòng riêng, đúng lô. Lắp ráp ghi số lô hàng lắp ráp; tháo dỡ ghi lô linh kiện nhập lại. Hàng bán trả lại giữ số lô đã bán.
+- Màn **Truy xuất lô**: truy xuôi — lô đã đi đâu (các lần xuất, thành phẩm làm từ lô, khách hàng đã nhận và số đã trả lại, tồn từng lô); truy ngược — lô
+  làm từ những lô nào, nhà cung cấp nào. Xuất Excel từng bảng.
+- Màn **Thu hồi sản phẩm**: lập hồ sơ từ kết quả truy xuất (lô liên quan, khách đã nhận hàng), **chặn lô** — từ ngày lập không bán, giao hàng, đưa vào
+  sản xuất được (trả nhà cung cấp, chuyển kho cách ly, xuất huỷ vẫn được); theo dõi từng khách: đã thông báo, đã thu hồi (số trả lại lấy từ phiếu hàng
+  bán trả lại), không thu hồi được kèm lý do; tiến độ; đóng hồ sơ khi xong (lô còn tồn phải xử lý hoặc chọn giải phóng). Khả năng đáp ứng đơn bán và
+  hoạch định vật tư không tính lô đang bị chặn. **Việc cần làm** nhắc hồ sơ còn khách chưa thu hồi xong. Quyền riêng cho lập / đóng hồ sơ.
+
 ## 2026-12-12 — Kiểm tra chất lượng khi nhập
 - Mặt hàng đánh dấu **Kiểm tra chất lượng khi nhập**: ghi sổ hoá đơn mua, phiếu nhập kho từ nhà cung cấp, phiếu nhập thành phẩm sản xuất / lắp ráp, hàng
   bán bị trả lại (từng loại bật / tắt ở **Tuỳ chọn đơn vị**) tự lập **phiếu kiểm tra chất lượng**. Hàng vẫn vào kho nhưng phần chờ kiểm bị **khoá** —

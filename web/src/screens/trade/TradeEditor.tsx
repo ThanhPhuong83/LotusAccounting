@@ -329,7 +329,9 @@ export function TradeEditor(props: {
   // Chứng từ nhập tạo lô mới (mua, nhập khác, hàng bán trả lại): số lô + hạn dùng cho mặt hàng theo dõi hạn dùng (TL trống = theo lô đã bán).
   const receivesLot = def.code === 'MH' || def.code === 'NK' || def.code === 'TL';
   const takesExpiry = def.code === 'MH' || def.code === 'NK';
-  const needsLot = (it?: { cost_method?: string }) => (def.move === 'out' || def.move === 'transfer') && it?.cost_method === 'specific';
+  const needsLot = (it?: { cost_method?: string; track_lot?: boolean }) => (def.move === 'out' || def.move === 'transfer') && (it?.cost_method === 'specific' || !!it?.track_lot);
+  /** Dòng nhập ghi số lô: theo dõi hạn dùng hoặc theo dõi lô (159 — trống thì tự sinh khi lưu). */
+  const lotInput = (it?: { track_expiry?: boolean; track_lot?: boolean }) => receivesLot && (!!it?.track_expiry || !!it?.track_lot);
   const accName = (code: string | null) => accounts.find((a) => a.code === code)?.name ?? '';
 
   const isForeign = !!def.allowFx && head.currency !== 'VND';
@@ -588,7 +590,7 @@ export function TradeEditor(props: {
     const missing = clean.findIndex((l) => !l.item_id);
     if (missing >= 0) return setErr(`Dòng ${missing + 1}: chưa chọn mặt hàng.`);
     const noLot = clean.findIndex((l) => needsLot(itemOf(l.item_id)) && !lotKey(l));
-    if (noLot >= 0) return setErr(`Dòng ${noLot + 1}: mặt hàng tính giá đích danh — hãy chọn lô xuất.`);
+    if (noLot >= 0) return setErr(`Dòng ${noLot + 1}: mặt hàng ${itemOf(clean[noLot].item_id)?.track_lot ? 'theo dõi lô' : 'tính giá đích danh'} — hãy chọn lô xuất.`);
     const noExp = takesExpiry ? clean.findIndex((l) => itemOf(l.item_id)?.track_expiry && !l.expiry_date) : -1;
     if (noExp >= 0) return setErr(`Dòng ${noExp + 1}: mặt hàng theo dõi hạn dùng — nhập hạn dùng của lô.`);
     const badSerial = postIt ? clean.findIndex((l) => serialLine(l) && (l.serials ?? []).length !== baseQty(l)) : -1;
@@ -642,7 +644,7 @@ export function TradeEditor(props: {
         vat_rate: def.hasVat ? l.vat_rate : null, account: l.account || null, job_id: l.job_id, stat_code_id: l.stat_code_id ?? null, order_line_id: l.order_line_id,
         source_line_id: l.source_line_id ?? null, source_opening_id: l.source_opening_id ?? null,
         ...(def.code === 'HD' && l.delivery_line_id ? { delivery_line_id: l.delivery_line_id } : {}),
-        ...(receivesLot && itemOf(l.item_id)?.track_expiry ? { lot_no: l.lot_no || null, expiry_date: l.expiry_date || null } : {}),
+        ...(lotInput(itemOf(l.item_id)) ? { lot_no: l.lot_no || null, expiry_date: l.expiry_date || null } : {}),
         ...(serialLine(l) ? { serials: l.serials ?? [] } : {}),
         ...(def.code === 'HD' ? { promotion_id: l.promotion_id ?? null } : {}),
         ...(hasSaleTax ? { excise_rate: l.excise_rate ?? null, excise_tax: l.excise_tax ?? null, export_rate: l.export_rate ?? null, export_tax: l.export_tax ?? null } : {}),
@@ -921,11 +923,15 @@ export function TradeEditor(props: {
                       );
                     })()}
                     {l.delivery_line_id && <div className="acc-hint src-hint" title="Hàng đã xuất ở phiếu giao — hoá đơn không xuất kho lại, giá vốn ghi Có 157">Từ phiếu giao {l.delivery_voucher_no ?? ''}</div>}
-                    {receivesLot && it?.track_expiry && (
+                    {lotInput(it) && (
                       <div className="lot-pick" style={{ display: 'flex', gap: 4 }}>
-                        <input className="inp" style={{ width: 110 }} value={l.lot_no ?? ''} maxLength={60} placeholder="Số lô" aria-label={`Số lô dòng ${i + 1}`}
+                        <input className="inp" style={{ width: 110 }} value={l.lot_no ?? ''} maxLength={60} aria-label={`Số lô dòng ${i + 1}`}
+                          placeholder={it?.track_lot && def.code !== 'TL' ? 'Số lô (trống = tự sinh)' : 'Số lô'}
+                          title={def.code === 'TL' ? 'Hàng bán trả lại lấy số lô, hạn dùng của lô đã bán' : it?.track_lot ? 'Để trống: tự sinh số lô theo mẫu ở Tuỳ chọn đơn vị khi lưu' : undefined}
                           onChange={(e) => setLine(i, { lot_no: e.target.value })} />
-                        <span style={{ width: 130 }} title="Hạn dùng của lô"><DateInput value={l.expiry_date ? l.expiry_date.slice(0, 10) : null} onChange={(v) => setLine(i, { expiry_date: v })} /></span>
+                        {it?.track_expiry && (
+                          <span style={{ width: 130 }} title="Hạn dùng của lô"><DateInput value={l.expiry_date ? l.expiry_date.slice(0, 10) : null} onChange={(v) => setLine(i, { expiry_date: v })} /></span>
+                        )}
                       </div>
                     )}
                     {needsLot(it) && l.source_expiry_date && <div className={'acc-hint' + (l.source_expiry_date.slice(0, 10) < (head.posting_date ?? head.voucher_date ?? '') ? ' text-err' : '')}>HSD lô {fmtDate(l.source_expiry_date)}</div>}

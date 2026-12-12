@@ -375,6 +375,12 @@ public static class MrpEndpoints
                 -- Hàng khoá kiểm tra chất lượng (158): không đạt chưa xử lý luôn trừ; chờ kiểm trừ trừ khi đơn vị chọn tính vào tồn dùng được.
                 select item_id, -qty from qc_hold_moves where company_id = @companyId and item_id = any(@idArr) and d <= @start::date
                   and (@wh::int[] is null or warehouse_id = any(@wh)) and (not @pendingOk or stage = 'rejected')
+                union all
+                -- Lô đang thu hồi có chặn (159): không đưa vào sản xuất / bán được — trừ tồn của lô đến ngày tính.
+                select m.item_id, -m.quantity from lot_moves m left join vouchers v on v.id = m.move_voucher_id
+                where m.company_id = @companyId and m.item_id = any(@idArr) and (@wh::int[] is null or m.warehouse_id = any(@wh))
+                  and (v.id is null or v.posting_date <= @start::date)
+                  and exists(select 1 from lot_recall_blocked b where b.company_id = m.company_id and (b.lot_line_id = m.lot_line_id or b.lot_opening_id = m.lot_opening_id))
             ) x group by item_id
             """, new { companyId, idArr, start, wh, pendingOk = await AvailabilityEndpoints.QcPendingAvailableAsync(conn, tx, companyId) }, tx))
             .ToDictionary(x => x.ItemId, x => x.Qty);

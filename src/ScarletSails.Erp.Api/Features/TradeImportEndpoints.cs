@@ -106,7 +106,7 @@ public static class TradeImportEndpoints
                 .ToDictionary(x => x.Code.Trim(), x => (x.Id, x.Name), StringComparer.OrdinalIgnoreCase);
             var partnerById = partners.ToDictionary(p => p.Value.Id, p => $"{p.Key} — {p.Value.Name}");
             var items = (await conn.QueryAsync<Item>(
-                    "select id as \"Id\", code as \"Code\", item_type as \"Type\", cost_method as \"Method\" from items where company_id = @companyId", new { companyId }, tx))
+                    "select id as \"Id\", code as \"Code\", item_type as \"Type\", case when track_lot then 'specific' else cost_method end as \"Method\" from items where company_id = @companyId", new { companyId }, tx))
                 .ToDictionary(x => x.Code.Trim(), StringComparer.OrdinalIgnoreCase);
             var whs = (await conn.QueryAsync<(string Code, int Id, bool Active)>("select code, id, is_active from warehouses where company_id = @companyId", new { companyId }, tx)).ToList();
             var whByCode = whs.ToDictionary(w => w.Code.Trim(), w => w.Id, StringComparer.OrdinalIgnoreCase);
@@ -252,7 +252,7 @@ public static class TradeImportEndpoints
                             var (parts, shortage) = Assembly.AllocateLots(r.Quantity,
                                 lots.Select(x => (x, Math.Min(x.Remaining, x.WarehouseRemaining) - usedLot.GetValueOrDefault(Key(x)))));
                             if (shortage > 0)
-                                throw new ErpException($"Dòng {r.RowNo}: {it.Code} tính giá đích danh — {(string.IsNullOrWhiteSpace(r.LotNo) ? "các lô" : $"lô \"{r.LotNo}\"")} "
+                                throw new ErpException($"Dòng {r.RowNo}: {it.Code} xuất theo lô — {(string.IsNullOrWhiteSpace(r.LotNo) ? "các lô" : $"lô \"{r.LotNo}\"")} "
                                                        + $"còn ở kho {whCode[wh!.Value]} đến ngày {f.Date:dd'/'MM'/'yyyy} không đủ {Fmt(r.Quantity)} (thiếu {Fmt(shortage)}).");
                             foreach (var (lot, q) in parts)
                             {

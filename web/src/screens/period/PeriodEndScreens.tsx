@@ -294,7 +294,7 @@ export function PeriodEndScreen() {
 
 type CostEntryRow = { account: string; name: string; job_id: number | null; job_code: string | null; amount: number };
 type PlanProduct = { job_id: number | null; item_id: number; warehouse_id: number | null; bin_id?: number | null; quantity: number; coefficient: number; norm_cost: number | null; amount: number; unit_cost: number;
-  serials?: string[] };
+  serials?: string[]; completion_id?: number | null; lot_no?: string | null; expiry_date?: string | null };
 type PlanPool = {
   job_id: number | null; job_code: string | null; job_name: string | null; wip_before: number; direct_cost: number; shared_cost: number;
   material: number; wip_quantity: number | null; wip_closing: number; total: number; products: PlanProduct[];
@@ -311,7 +311,9 @@ type CostingInfo = {
   run: { gt_voucher_no: string | null; gt_voucher_id: number | null; nk_voucher_no: string | null; nk_voucher_id: number | null; detail: CostingPlan | null } | null;
 };
 type ProductRow = { item_id: string | null; warehouse_id: string | null; bin_id?: string | null; quantity: number | null; coefficient: number | null; norm_cost: number | null;
-  serials?: string[] };
+  serials?: string[];
+  /** Lần báo hoàn thành của lệnh sản xuất (159): thành phẩm theo dõi lô / hạn dùng nhập kho một dòng (một lô) mỗi lần hoàn thành. */
+  completion_id?: number | null; lot_no?: string | null; expiry_date?: string | null };
 type PoolRow = { job_id: string | null; wip_closing: number | null; wip_quantity: number | null; output_quantity?: number | null; products: ProductRow[] };
 type CostMode = 'simple' | 'job' | 'step';
 /** Gợi ý phương pháp tính giá thành theo số liệu tháng (/costing/suggest). */
@@ -329,6 +331,7 @@ function poolsFromPlan(d: CostingPlan): PoolRow[] {
   const toRow = (p: PlanProduct): ProductRow => ({
     item_id: String(p.item_id), warehouse_id: p.warehouse_id ? String(p.warehouse_id) : null, bin_id: p.bin_id ? String(p.bin_id) : null, quantity: p.quantity,
     coefficient: p.coefficient, norm_cost: p.norm_cost ?? null, serials: p.serials ?? [],
+    completion_id: p.completion_id ?? null, lot_no: p.lot_no ?? null, expiry_date: p.expiry_date ?? null,
   });
   if (!d.pools?.length) return [{ job_id: null, wip_closing: d.wip_closing, wip_quantity: 0, products: d.products.map(toRow) }];
   return d.pools.map((p) => ({
@@ -418,19 +421,21 @@ export function CostingScreen() {
       bin_id: p.bin_id && bs.whHasBins(p.warehouse_id ? Number(p.warehouse_id) : bs.defaultWh) ? Number(p.bin_id) : null,
       coefficient: p.coefficient || 1, norm_cost: p.norm_cost,
       serials: isSerial(p.item_id) ? p.serials ?? [] : [],
+      completion_id: p.completion_id ?? null, lot_no: p.lot_no ?? null, expiry_date: p.expiry_date ?? null,
     }));
   }
 
   /** SL hoàn thành trong tháng từ lệnh sản xuất: giản đơn — một nhóm; theo vụ việc / phân bước — vào nhóm của vụ việc của lệnh (thêm nhóm nếu chưa có). */
   async function fromOrders() {
     try {
-      const rows = await get<{ job_id: number | null; item_id: number; warehouse_id: number | null; quantity: number; orders: string }[]>(
+      const rows = await get<{ job_id: number | null; item_id: number; warehouse_id: number | null; quantity: number; orders: string;
+        completion_id: number | null; lot_no: string | null; expiry_date: string | null }[]>(
         '/production-orders/completions', { year, month });
       if (rows.length === 0) return toast('Tháng này chưa có lệnh sản xuất báo hoàn thành.', 'error');
       const toRow = (r: (typeof rows)[number]): ProductRow => {
         const bin = bs.suggest(r.item_id, r.warehouse_id ?? bs.defaultWh, true);
         return { item_id: String(r.item_id), warehouse_id: r.warehouse_id ? String(r.warehouse_id) : null, bin_id: bin ? String(bin) : null,
-          quantity: Number(r.quantity), coefficient: 1, norm_cost: null };
+          quantity: Number(r.quantity), coefficient: 1, norm_cost: null, completion_id: r.completion_id, lot_no: r.lot_no, expiry_date: r.expiry_date };
       };
       const orders = [...new Set(rows.flatMap((r) => r.orders.split(', ')))].join(', ');
       if (!byJob) {
@@ -661,7 +666,12 @@ export function CostingScreen() {
                         return (
                           <tr key={j}>
                             <td className="w-220"><Combo value={p.item_id} options={itemOpts} disabled={off} placeholder="Chọn thành phẩm"
-                              onChange={(v) => { const b = bs.suggest(v ? Number(v) : null, whOfRow(p), true); setProd(i, j, { item_id: v, bin_id: b ? String(b) : null }); }} /></td>
+                              onChange={(v) => { const b = bs.suggest(v ? Number(v) : null, whOfRow(p), true); setProd(i, j, { item_id: v, bin_id: b ? String(b) : null, completion_id: null, lot_no: null, expiry_date: null }); }} />
+                              {(p.completion_id || p.lot_no) && (
+                                <div className="acc-hint" data-testid="costing-lot" title="Nhập kho theo lần báo hoàn thành của lệnh sản xuất — giữ đúng số lượng của lần hoàn thành">
+                                  Lô {p.lot_no ?? 'tự sinh'}{p.expiry_date ? ` · HSD ${fmtDate(p.expiry_date)}` : ''}{p.completion_id ? ' · theo lần báo hoàn thành' : ''}
+                                </div>
+                              )}</td>
                             <td style={{ minWidth: 110 }}><Combo value={p.warehouse_id} options={whOpts} disabled={off} placeholder="Kho chính" showValue allowClear
                               onChange={(v) => { const b = bs.suggest(p.item_id ? Number(p.item_id) : null, v ? Number(v) : bs.defaultWh, true); setProd(i, j, { warehouse_id: v, bin_id: b ? String(b) : null }); }} /></td>
                             {bs.hasBins && <td style={{ minWidth: 100 }}>{bs.whHasBins(whOfRow(p))

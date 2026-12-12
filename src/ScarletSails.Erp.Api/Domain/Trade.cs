@@ -86,11 +86,14 @@ public static class TradeTypes
 public sealed record ItemInfo(
     int Id, string Code, string Name, string Unit, string ItemType,
     string? InventoryAccount, string? RevenueAccount, string? CogsAccount, string? ExpenseAccount,
-    decimal PurchasePrice, bool IsActive, string CostMethod = "average", decimal? ExciseRate = null, bool TrackExpiry = false)
+    decimal PurchasePrice, bool IsActive, string CostMethod = "average", decimal? ExciseRate = null, bool TrackExpiry = false, bool TrackLot = false)
 {
     public bool IsStock => ItemType != "service";
     public bool IsFifo => CostMethod == "fifo";
     public bool IsSpecific => CostMethod == "specific";
+    /// <summary>Xuất / chuyển kho / trả lại hàng mua phải chỉ ra lô: hàng tính giá đích danh hoặc theo dõi lô (159 — giá vẫn theo cách tính giá).</summary>
+    public bool NeedsLot => IsSpecific || TrackLot;
+    public string LotReason => IsSpecific ? "tính giá đích danh" : "theo dõi lô";
 
     public string InventoryAcc => Pick(InventoryAccount) ?? ItemType switch
     {
@@ -149,7 +152,8 @@ public sealed record TradeLineInput(
     long? DeliveryLineId = null,
     List<string>? Serials = null,
     int? BinId = null,
-    int? ToBinId = null);
+    int? ToBinId = null,
+    int? CompletionId = null);
 
 /// <summary>Dòng hàng đã tính tiền. UnitCost/CostAmount điền sau (giá vốn) với dòng tính theo giá vốn.</summary>
 public sealed record TradeLine(

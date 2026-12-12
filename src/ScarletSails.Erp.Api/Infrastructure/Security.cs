@@ -38,9 +38,11 @@ public static class Perm
     public const string RebateApprove = "rebate.approve";
     public const string QcEdit = "qc.edit";
     public const string QcApprove = "qc.approve";
+    public const string RecallEdit = "recall.edit";
+    public const string RecallApprove = "recall.approve";
 
     public static readonly string[] All =
-        [SysAdmin, CatView, CatEdit, VoucherView, VoucherEdit, VoucherPost, ReportView, PeriodLock, BudgetEdit, CrmView, CrmEdit, EInvoiceIssue, AiUse, CreditOverride, CashApprove, PaymentRelease, RebateEdit, RebateApprove, QcEdit, QcApprove];
+        [SysAdmin, CatView, CatEdit, VoucherView, VoucherEdit, VoucherPost, ReportView, PeriodLock, BudgetEdit, CrmView, CrmEdit, EInvoiceIssue, AiUse, CreditOverride, CashApprove, PaymentRelease, RebateEdit, RebateApprove, QcEdit, QcApprove, RecallEdit, RecallApprove];
 }
 
 /// <summary>PBKDF2-SHA256, dạng lưu: pbkdf2$vòng$salt$hash (base64).</summary>

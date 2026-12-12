@@ -1,5 +1,32 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Truy xuất lô, thu hồi sản phẩm (159)
+- Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (6). Đã hỏi người dùng 4 quyết định: lô tách khỏi giá (cờ "Theo dõi lô", xuất phải chọn lô, giá xuất
+  giữ cách tính), lô thành phẩm theo lần báo hoàn thành (tính giá thành tách dòng theo lô), hồ sơ thu hồi + chặn lô, số lô ghi tay — trống thì tự sinh theo
+  mẫu ở Tuỳ chọn đơn vị.
+- 159: `items.track_lot`; `company_settings.lot_no_prefix / lot_no_date / lot_no_digits` (mặc định L + yyMM + 4) + bộ đếm `lot_no_counters`;
+  `production_completions.lot_no / expiry_date`; `trade_lines.completion_id`; `assembly_orders` / `assembly_order_lines.lot_no / expiry_date`;
+  `lot_recalls`, `lot_recall_lots` (phạm vi lô, bỏ / thêm), `lot_recall_customers` (trạng thái từng lần bán); view `lot_recall_blocked`.
+- `ItemInfo.NeedsLot` (đích danh hoặc theo dõi lô) thay điều kiện chọn lô ở chứng từ hàng, kiểm kê, nhập Excel, lắp ráp, kiểm tra chất lượng; FIFO + theo
+  dõi lô vẫn tính giá theo hàng đợi (cả TM). Số lô tự sinh ở dòng nhập MH/NK, lần hoàn thành, lắp ráp (hàng lắp ráp / linh kiện tháo dỡ), tồn đầu kỳ; TL lấy
+  số lô / hạn dùng của lô đã bán. Đổi cờ theo dõi lô chỉ khi mặt hàng chưa phát sinh kho.
+- Lô thành phẩm: báo hoàn thành ghi số lô / hạn dùng; `/production-orders/completions` trả từng lần hoàn thành cho thành phẩm theo dõi lô / hạn dùng; Tính
+  giá thành nhận `completion_id` → mỗi lần hoàn thành một dòng NK (kiểm đúng mặt hàng / số lượng / tháng); xoá lần hoàn thành đã nhập kho bị chặn.
+- `LotStore` + `DbLotGraph` + `Domain/LotTrace`: truy xuôi (cùng số lô → lần xuất → thành phẩm qua lệnh sản xuất / lắp ráp / chi phí sản xuất tháng →
+  khách, hàng trả lại → lặp), truy ngược (lô NVL, linh kiện, lô đã bán → NCC), giới hạn 30 bậc / 5000 lô. `LotEndpoints` (`/lots`): tìm lô, truy xuất, hồ
+  sơ thu hồi (lập — chụp lô + lần bán, số TH yyMM-nnnn; cập nhật theo truy xuất; bỏ / thêm lô; trạng thái khách — chưa liên hệ / đã thông báo / đã thu hồi /
+  không thu hồi được kèm lý do; đóng — mọi khách xong + lô hết tồn hoặc chọn giải phóng; mở lại; xoá khi chưa ghi nhận tiến độ). Số khách đã trả lại lấy từ
+  TL chỉ ra lần bán (kể cả qua phiếu giao hàng).
+- Chặn lô (hồ sơ mở, chọn chặn, lô trong phạm vi) từ ngày lập hồ sơ: HD, XK giao hàng, XK cho lệnh sản xuất / Nợ 621 / 154, lắp ráp; TM, CK, XK khác vẫn
+  được. Chứng từ nhập của lô, chứng từ bán đã chụp, dòng tồn đầu kỳ của lô bị khoá khi hồ sơ mở. ATP / MRP trừ tồn lô bị chặn. Việc cần làm: hồ sơ còn
+  khách chưa thu hồi xong. Quyền mới `recall.edit`, `recall.approve`. Nhập Excel mặt hàng thêm cột "Theo dõi lô" (cuối danh sách cột).
+- Web: màn "Truy xuất lô" (Tồn kho → Báo cáo) và "Thu hồi sản phẩm" (Tồn kho → Nghiệp vụ); mặt hàng thêm "Theo dõi lô"; chứng từ hàng: ô số lô (trống =
+  tự sinh) cho hàng theo dõi lô, chọn lô khi xuất; lắp ráp: số lô / hạn dùng hàng lắp ráp, lô linh kiện tháo dỡ; báo hoàn thành: số lô / hạn dùng; Tính giá
+  thành mang lô theo lần hoàn thành; Tuỳ chọn đơn vị: mẫu số lô có ví dụ; tồn đầu kỳ gợi ý tự sinh.
+- Kiểm thử: `dotnet test` 870/870 (`LotTraceTests` mới); `npx tsc -b`; t206 (mới) — đạt; `ui/erp-206-shot.js` — đạt, đã xem ảnh; hồi quy t205, t150 (lệnh sản xuất), t149 (giá thành),
+  t125 (hạn dùng theo lô), t058, t057, t074 (nhập Excel), t153, t154, t155, t156, t164, t170, t175, t176, t177, t178, t182, t184, t187 (serial), t190 (MRP),
+  t194 (lắp ráp + giá thành), t197, t201, t203 (ATP), t204 — đạt, dọn về nền.
+
 ## 2026-12-12 — Claude — Kiểm tra chất lượng khi nhập (158)
 - Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (5). Đã hỏi người dùng 4 quyết định: cách giữ hàng (khoá tồn trong cùng kho — hàng vẫn ghi 156,
   phần chờ kiểm / không đạt bị khoá), phiếu nhập phải kiểm (cả hoá đơn mua, nhập kho từ NCC, thành phẩm sản xuất, hàng bán trả lại — mỗi loại bật / tắt ở

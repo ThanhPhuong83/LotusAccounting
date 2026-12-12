@@ -10,8 +10,10 @@ namespace ScarletSails.Erp.Api.Features;
 /// <param name="NormCost">Giá thành định mức một sản phẩm (phân bổ theo tỷ lệ định mức).</param>
 /// <param name="BinId">Vị trí trong kho để thành phẩm nhập (thuộc kho của dòng; trống = chưa xếp vị trí).</param>
 /// <param name="Serials">Serial thành phẩm nhập kho (thành phẩm theo dõi serial — phiếu nhập luôn ghi sổ nên cần đủ serial).</param>
+/// <param name="CompletionId">Lần báo hoàn thành lệnh sản xuất (159) — dòng nhập thành phẩm gắn lần hoàn thành (truy xuất lô về NVL của lệnh);
+/// <paramref name="LotNo"/> / <paramref name="ExpiryDate"/>: số lô, hạn dùng (trống thì lấy của lần hoàn thành; thành phẩm theo dõi lô vẫn trống thì tự sinh).</param>
 public sealed record CostingProduct(int ItemId, int? WarehouseId, decimal Quantity, decimal? Coefficient, decimal? NormCost = null, int? BinId = null,
-    List<string>? Serials = null);
+    List<string>? Serials = null, int? CompletionId = null, string? LotNo = null, DateTime? ExpiryDate = null);
 
 /// <summary>Một vụ việc (đối tượng tập hợp chi phí) khi tính giá thành theo vụ việc.</summary>
 /// <param name="OutputQuantity">Phân bước: SL bán thành phẩm hoàn thành của bước (không phải bước cuối) — đánh giá dở dang theo NVL.</param>
@@ -292,6 +294,8 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         return new { total = z, gt_voucher_id = gtId, nk_voucher_id = nkId };
     }
 
+    private sealed record CompletionLot(string? LotNo, DateTime? ExpiryDate, decimal Quantity, int ItemId, DateTime Date);
+
     private sealed record CostingPlan(List<CostPoolResult> Pools, List<TradeLineInput> NkLines, object Detail, List<(int? JobId, ElementSplit Split)> Elements);
 
     /// <summary>
@@ -380,10 +384,22 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                     var p = products[k];
                     var price = decimal.Round(amounts[k] / p.Quantity, 2, MidpointRounding.AwayFromZero);
                     var serials = SerialRules.Normalize($"{(label == "" ? "Thành phẩm" : label + "thành phẩm")} dòng {k + 1}", p.Serials);
+                    var lot = p.CompletionId is int cid
+                        ? await conn.QuerySingleOrDefaultAsync<CompletionLot>("""
+                            select c.lot_no as "LotNo", c.expiry_date::timestamp as "ExpiryDate", c.quantity as "Quantity", l.item_id as "ItemId",
+                                   c.completion_date::timestamp as "Date"
+                            from production_completions c join production_order_lines l on l.id = c.line_id join production_orders o on o.id = c.order_id
+                            where c.id = @cid and o.company_id = @companyId
+                            """, new { cid, companyId }, tx) ?? throw new ErpException($"{label}thành phẩm dòng {k + 1}: không tìm thấy lần báo hoàn thành.")
+                        : null;
+                    if (lot is not null && (lot.ItemId != p.ItemId || lot.Quantity != p.Quantity || lot.Date.Year != y || lot.Date.Month != m))
+                        throw new ErpException($"{label}thành phẩm dòng {k + 1}: mặt hàng / số lượng / tháng khác lần báo hoàn thành — lấy lại SL từ lệnh sản xuất.");
                     nk.Add(new TradeLineInput(p.ItemId, p.WarehouseId, null, null, p.Quantity, price, null, null, null, null, r.JobId, null, BinId: p.BinId,
-                        Serials: serials.Count > 0 ? serials : null));
+                        Serials: serials.Count > 0 ? serials : null, CompletionId: p.CompletionId,
+                        LotNo: string.IsNullOrWhiteSpace(p.LotNo) ? lot?.LotNo : p.LotNo.Trim(), ExpiryDate: p.ExpiryDate ?? lot?.ExpiryDate));
                     rows.Add(new { job_id = r.JobId, item_id = p.ItemId, warehouse_id = p.WarehouseId, bin_id = p.BinId, quantity = p.Quantity, coefficient = p.Coefficient ?? 1m,
-                        norm_cost = p.NormCost, amount = amounts[k], unit_cost = price, serials });
+                        norm_cost = p.NormCost, amount = amounts[k], unit_cost = price, serials, completion_id = p.CompletionId,
+                        lot_no = string.IsNullOrWhiteSpace(p.LotNo) ? lot?.LotNo : p.LotNo.Trim(), expiry_date = p.ExpiryDate ?? lot?.ExpiryDate });
                 }
             }
             allRows.AddRange(rows);

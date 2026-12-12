@@ -26,7 +26,7 @@ public static class QcEndpoints
 {
     internal sealed record InspRow(int Id, string InspNo, long? VoucherId, int LineNo, int ItemId, string ItemCode, string ItemName, string Unit,
         bool TrackSerial, string CostMethod, int WarehouseId, int? BinId, DateTime ReceiptDate, decimal Quantity, string Source, int? PartnerId,
-        string Status, decimal? AcceptedQty, decimal? RejectedQty, DateTime? DecidedDate);
+        string Status, decimal? AcceptedQty, decimal? RejectedQty, DateTime? DecidedDate, bool TrackLot = false);
 
     private sealed record DispRow(int Id, string Kind, DateTime DispDate, decimal Quantity, int FromWarehouseId, int? FromBinId, int? ToWarehouseId, int? ToBinId,
         long? VoucherId);
@@ -46,7 +46,8 @@ public static class QcEndpoints
         select q.id as "Id", q.insp_no as "InspNo", q.voucher_id as "VoucherId", q.line_no as "LineNo", q.item_id as "ItemId", i.code as "ItemCode",
                i.name as "ItemName", i.unit as "Unit", i.track_serial as "TrackSerial", i.cost_method as "CostMethod", q.warehouse_id as "WarehouseId",
                q.bin_id as "BinId", q.receipt_date::timestamp as "ReceiptDate", q.quantity as "Quantity", q.source as "Source", q.partner_id as "PartnerId",
-               q.status as "Status", q.accepted_qty as "AcceptedQty", q.rejected_qty as "RejectedQty", q.decided_date::timestamp as "DecidedDate"
+               q.status as "Status", q.accepted_qty as "AcceptedQty", q.rejected_qty as "RejectedQty", q.decided_date::timestamp as "DecidedDate",
+               i.track_lot as "TrackLot"
         from qc_inspections q join items i on i.id = q.item_id
         """;
 
@@ -501,7 +502,7 @@ public static class QcEndpoints
         if (amount > 0 && decimal.Round(amount, 0) != amount) throw new ErpException("Số tiền giảm giá là số nguyên (VND).");
         var reason = Clean(i.Reason);
         var line = await ReceiptLineAsync(conn, tx, q);
-        var specific = q.CostMethod == "specific";
+        var specific = q.CostMethod == "specific" || q.TrackLot;   // hàng theo dõi lô (159): xuất / chuyển chỉ ra lô như đích danh
 
         var did = await conn.ExecuteScalarAsync<int>("""
             insert into qc_dispositions(company_id, inspection_id, kind, disp_date, quantity, from_warehouse_id, from_bin_id, to_warehouse_id, to_bin_id,
@@ -518,7 +519,7 @@ public static class QcEndpoints
         var desc = $"{QcRules.KindName(kind)} — phiếu kiểm tra {q.InspNo} ({line.VoucherType} {line.VoucherNo})" + (reason is null ? "" : $": {reason}");
         if (desc.Length > 500) desc = desc[..500];
         long? vid = null;
-        // Lô đích danh = dòng nhập (cả khi đã chuyển kho hàng lỗi — chuyển kho mang lô).
+        // Lô (đích danh / theo dõi lô) = dòng nhập (cả khi đã chuyển kho hàng lỗi — chuyển kho mang lô).
         long? lot = specific ? line.LineId : null;
         switch (kind)
         {

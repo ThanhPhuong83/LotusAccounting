@@ -233,7 +233,7 @@ public static class StockEndpoints
             // Kiểm kê ghi nhận thực tế: phiếu điều chuyển / nhập thừa của biên bản không bị chặn vượt sức chứa vị trí (cờ chỉ trong giao dịch này).
             await BinEndpoints.SkipCapacityCheckAsync(conn, tx);
             var lines = (await conn.QueryAsync<Line>("""
-                select l.item_id as "ItemId", i.code as "ItemCode", i.cost_method as "CostMethod", l.system_qty as "SystemQty", l.system_value as "SystemValue",
+                select l.item_id as "ItemId", i.code as "ItemCode", case when i.track_lot then 'specific' else i.cost_method end as "CostMethod", l.system_qty as "SystemQty", l.system_value as "SystemValue",
                        l.actual_qty as "ActualQty", i.purchase_price as "PurchasePrice", l.bin_id as "BinId", b.code as "BinCode"
                 from stocktake_lines l join items i on i.id = l.item_id left join warehouse_bins b on b.id = l.bin_id
                 where l.stocktake_id = @id order by i.code, b.code nulls first
@@ -256,7 +256,7 @@ public static class StockEndpoints
             }
             var specific = minus.Where(m => m.L.CostMethod == "specific").Select(m => m.L.ItemCode).Distinct().ToList();
             if (specific.Count > 0)
-                throw new ErpException($"Mặt hàng tính giá đích danh bị thiếu ({string.Join(", ", specific)}): lập phiếu xuất kho bằng tay để chọn lô, rồi kiểm kê lại.");
+                throw new ErpException($"Mặt hàng tính giá đích danh / theo dõi lô bị thiếu ({string.Join(", ", specific)}): lập phiếu xuất kho bằng tay để chọn lô, rồi kiểm kê lại.");
             long? surplusId = null, shortageId = null;
             int? moveId = null;
             string? moveNo = null;

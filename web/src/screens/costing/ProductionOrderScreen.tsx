@@ -23,7 +23,9 @@ type Line = { id: number; line_no: number; item_id: number; item_code: string; i
 type Material = { item_id: number; item_code: string; item_name: string; unit: string; norm_planned: number; norm_completed: number; issued: number;
   to_issue: number; over_norm: number; in_norm: boolean };
 type Completion = { id: number; line_id: number; completion_date: string; quantity: number; note: string | null; item_code: string; item_name: string; unit: string;
-  created_by_name: string | null };
+  created_by_name: string | null;
+  /** Lô thành phẩm của lần hoàn thành (159); phiếu nhập kho thành phẩm (tính giá thành) đã nhận lô. */
+  lot_no: string | null; expiry_date: string | null; receipt_no: string | null };
 type LinkedVoucher = { id: number; voucher_type: string; voucher_no: string; voucher_date: string; description: string | null; status: string; amount: number | null };
 type Detail = Omit<OrderRow, 'products' | 'planned' | 'completed' | 'overdue' | 'voucher_count'> & {
   lines: Line[]; materials: Material[]; completions: Completion[]; vouchers: LinkedVoucher[];
@@ -109,6 +111,9 @@ export function ProductionOrderScreen() {
     { key: 'item_code', title: 'Mã', width: 90 },
     { key: 'item_name', title: 'Thành phẩm', width: 240 },
     { key: 'quantity', title: 'Số lượng', type: 'number', decimals: 3, width: 110, total: true },
+    { key: 'lot_no', title: 'Số lô', width: 120 },
+    { key: 'expiry_date', title: 'Hạn dùng', type: 'date', width: 100 },
+    { key: 'receipt_no', title: 'Phiếu nhập kho', width: 120 },
     { key: 'note', title: 'Ghi chú', width: 200 },
     { key: 'created_by_name', title: 'Người báo', width: 140 },
   ], []);
@@ -315,12 +320,23 @@ function CompletionDialog({ order, onClose, onDone }: { order: Detail; onClose: 
   const [date, setDate] = useState<string | null>(isoToday());
   const [qty, setQty] = useState<Record<number, number | null>>(() => Object.fromEntries(order.lines.map((l) => [l.id, l.remaining || null])));
   const [note, setNote] = useState('');
+  const [lot, setLot] = useState<Record<number, { lot_no: string; expiry_date: string | null }>>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const items = useCatalog('items');
+  // Thành phẩm theo dõi lô / hạn dùng (159): mỗi lần hoàn thành là một lô — số lô trống thì tự sinh theo mẫu ở Tuỳ chọn đơn vị.
+  const flags = (itemId: number) => { const it = items.find((x) => x.id === itemId); return { lot: !!it?.track_lot, exp: !!it?.track_expiry }; };
+  const anyLot = order.lines.some((l) => flags(l.item_id).lot || flags(l.item_id).exp);
   async function save() {
     if (!date) return setErr('Nhập ngày hoàn thành.');
-    const lines = order.lines.filter((l) => (qty[l.id] ?? 0) > 0).map((l) => ({ line_id: l.id, quantity: qty[l.id], note: note || null }));
+    const lines = order.lines.filter((l) => (qty[l.id] ?? 0) > 0).map((l) => ({
+      line_id: l.id, quantity: qty[l.id], note: note || null,
+      lot_no: flags(l.item_id).lot || flags(l.item_id).exp ? (lot[l.id]?.lot_no ?? '').trim() || null : null,
+      expiry_date: flags(l.item_id).exp ? lot[l.id]?.expiry_date ?? null : null,
+    }));
     if (lines.length === 0) return setErr('Nhập số lượng hoàn thành.');
+    const noExp = lines.find((x) => flags(order.lines.find((l) => l.id === x.line_id)!.item_id).exp && !x.expiry_date);
+    if (noExp) return setErr(`${order.lines.find((l) => l.id === noExp.line_id)?.item_code}: thành phẩm theo dõi hạn dùng — nhập hạn dùng của lô.`);
     setBusy(true);
     setErr('');
     try {
@@ -334,7 +350,7 @@ function CompletionDialog({ order, onClose, onDone }: { order: Detail; onClose: 
     }
   }
   return (
-    <Dialog title={`Báo hoàn thành — lệnh ${order.code}`} onClose={onClose} width={680}
+    <Dialog title={`Báo hoàn thành — lệnh ${order.code}`} onClose={onClose} width={anyLot ? 900 : 680}
       footer={<>
         {err ? <div className="form-error grow">{err}</div> : <span className="muted small grow">Cuối tháng, màn Tính giá thành lấy SL hoàn thành để nhập kho thành phẩm.</span>}
         <button className="btn" onClick={onClose}>Huỷ</button>
@@ -345,15 +361,27 @@ function CompletionDialog({ order, onClose, onDone }: { order: Detail; onClose: 
         <label className="fld span2"><span>Ghi chú</span><input className="inp" value={note} onChange={(e) => setNote(e.target.value)} /></label>
       </div>
       <table className="mini-table" style={{ marginTop: 10 }}>
-        <thead><tr><th>Thành phẩm</th><th className="num">Kế hoạch</th><th className="num">Đã hoàn thành</th><th className="num" style={{ width: 160 }}>Hoàn thành lần này</th></tr></thead>
+        <thead><tr><th>Thành phẩm</th><th className="num">Kế hoạch</th><th className="num">Đã hoàn thành</th><th className="num" style={{ width: 160 }}>Hoàn thành lần này</th>
+          {anyLot && <><th style={{ width: 130 }} title="Số lô thành phẩm của lần hoàn thành — theo dõi lô để trống thì tự sinh">Số lô</th><th style={{ width: 130 }}>Hạn dùng</th></>}</tr></thead>
         <tbody>
-          {order.lines.map((l) => (
-            <tr key={l.id}>
-              <td>{l.item_code} - {l.item_name} ({l.unit})</td>
-              <td className="num">{fmtMoney(l.quantity, 3)}</td><td className="num">{fmtMoney(l.completed, 3)}</td>
-              <td><MoneyInput value={qty[l.id] ?? null} decimals={3} onChange={(v) => setQty((q) => ({ ...q, [l.id]: v }))} /></td>
-            </tr>
-          ))}
+          {order.lines.map((l) => {
+            const f = flags(l.item_id);
+            const cur = lot[l.id] ?? { lot_no: '', expiry_date: null };
+            return (
+              <tr key={l.id}>
+                <td>{l.item_code} - {l.item_name} ({l.unit})</td>
+                <td className="num">{fmtMoney(l.quantity, 3)}</td><td className="num">{fmtMoney(l.completed, 3)}</td>
+                <td><MoneyInput value={qty[l.id] ?? null} decimals={3} onChange={(v) => setQty((q) => ({ ...q, [l.id]: v }))} /></td>
+                {anyLot && (f.lot || f.exp
+                  ? <>
+                      <td><input className="inp" value={cur.lot_no} maxLength={60} placeholder={f.lot ? 'trống = tự sinh' : 'Số lô'} aria-label={`Số lô ${l.item_code}`}
+                        onChange={(e) => setLot((m) => ({ ...m, [l.id]: { ...cur, lot_no: e.target.value } }))} /></td>
+                      <td>{f.exp ? <DateInput value={cur.expiry_date} onChange={(v) => setLot((m) => ({ ...m, [l.id]: { ...cur, expiry_date: v } }))} /> : <span className="muted small">—</span>}</td>
+                    </>
+                  : <><td><span className="muted small">—</span></td><td /></>)}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </Dialog>

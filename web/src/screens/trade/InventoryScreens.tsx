@@ -571,6 +571,7 @@ function OpeningForm({ row, onClose, onSaved }: { row: OpeningRow | null; onClos
     expiry_date: row?.expiry_date ? String(row.expiry_date).slice(0, 10) : null as string | null,
   });
   const tracks = !!items.find((i) => i.id === v.item_id)?.track_expiry;
+  const lotItem = !!items.find((i) => i.id === v.item_id)?.track_lot;
   const [err, setErr] = useState('');
   async function save() {
     if (!v.item_id || !v.warehouse_id) return setErr('Chưa chọn mặt hàng và kho.');
@@ -597,7 +598,7 @@ function OpeningForm({ row, onClose, onSaved }: { row: OpeningRow | null; onClos
       <div className="form-grid">
         <label className="fld span2"><span>Mặt hàng</span><Combo value={v.item_id ? String(v.item_id) : null} options={itemOpts} disabled={!!row} onChange={(x) => setV({ ...v, item_id: x ? Number(x) : null })} dropdownWidth={420} autoFocus={!row} /></label>
         <label className="fld"><span>Kho</span><Combo value={v.warehouse_id ? String(v.warehouse_id) : null} options={whOpts} disabled={!!row} onChange={(x) => setV({ ...v, warehouse_id: x ? Number(x) : null })} /></label>
-        <label className="fld"><span>Số lô</span><input className="inp" value={v.lot_no} maxLength={60} disabled={!!row} placeholder="trống = không theo lô" onChange={(e) => setV({ ...v, lot_no: e.target.value })} /></label>
+        <label className="fld"><span>Số lô</span><input className="inp" value={v.lot_no} maxLength={60} disabled={!!row} placeholder={lotItem ? 'trống = tự sinh số lô' : 'trống = không theo lô'} onChange={(e) => setV({ ...v, lot_no: e.target.value })} /></label>
         <label className="fld"><span>Ngày nhập lô</span><DateInput value={v.lot_date} disabled={!v.lot_no.trim()} onChange={(x) => setV({ ...v, lot_date: x })} /></label>
         <label className="fld"><span>Hạn dùng{tracks ? ' (bắt buộc)' : ''}</span><DateInput value={v.expiry_date} onChange={(x) => setV({ ...v, expiry_date: x })} /></label>
         <label className="fld"><span>Số lượng</span><MoneyInput value={v.quantity} decimals={3} onChange={(x) => setV({ ...v, quantity: x })} /></label>

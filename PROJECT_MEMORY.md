@@ -233,6 +233,16 @@
   `DetachAsync` / `ReattachAsync`). Phiếu nhập có phiếu kiểm đã kết luận bị khoá (`EnsureReceiptFreeAsync`); chứng từ do xử lý lập chỉ huỷ bằng huỷ xử lý
   (`EnsureNotDispositionAsync`). Chứng từ xử lý ghi sổ ở ngày xử lý, dòng xử lý ghi trước để số khoá giảm cùng lúc với tồn. CP giảm giá nhận có điều kiện:
   `SoldQty = 0` — cả số giảm vào giá trị tồn của dòng nhập.
+- **Truy xuất lô, thu hồi (159)**: `items.track_lot` tách khỏi cách tính giá — `ItemInfo.NeedsLot` (= đích danh hoặc theo dõi lô) là điều kiện phải chọn
+  lô khi xuất (mọi chỗ trước kiểm `cost_method = 'specific'` để đòi lô nay kiểm `NeedsLot` / `track_lot`); giá xuất vẫn theo cách tính (FIFO + theo dõi lô: TM
+  tính qua hàng đợi, không theo giá lô). Lô = dòng nhập MH/NK/TL hoặc dòng tồn đầu kỳ; số lô trống ở dòng nhập / lần hoàn thành / lắp ráp / tồn đầu kỳ tự sinh
+  `LotStore.NextLotNoAsync` (mẫu ở `company_settings.lot_no_*`, bộ đếm `lot_no_counters`); nhập Excel tồn đầu kỳ bắt buộc ghi số lô (không tự sinh để nhập lại
+  ghép đúng). Lô thành phẩm theo lần báo hoàn thành: `production_completions.lot_no / expiry_date`, Tính giá thành nhận `CostingProduct.CompletionId` → dòng
+  NK có `trade_lines.completion_id` (phải đúng mặt hàng, số lượng, tháng của lần hoàn thành). Đồ thị lô chỉ trên chứng từ đã ghi sổ (`DbLotGraph`); XK "vào
+  sản xuất" = có `production_order_id` hoặc **`vouchers.header_account` 621 / 154** (TK Nợ của XK ở đầu phiếu, `trade_lines.account` là TK kho). Hồ sơ thu hồi
+  lưu lô theo (mặt hàng, số lô) — không có số lô thì (voucher_id, line_no) / opening_id; view `lot_recall_blocked` (hồ sơ mở + chặn lô + lô trong phạm vi).
+  **Mọi đường xuất mới (bán / giao / đưa vào sản xuất) phải gọi `LotStore.EnsureNotRecalledAsync`** (đang gọi trong `RebuildAsync` và lắp ráp); ATP / MRP trừ
+  tồn lô bị chặn. Chứng từ nhập của lô và chứng từ bán đã chụp vào hồ sơ mở bị khoá (`LotStore.EnsureReceiptFreeAsync` trong `EnsureNotReferenced`).
 - **Chiết khấu thương mại theo doanh số (157)**: căn cứ tính lại mỗi lần từ chứng từ (`RebateEndpoints.BasisAsync`): bên bán HD theo ngày chứng từ, bên mua
   MH (chỉ hàng tồn kho) theo ngày hoá đơn NCC; chứng từ có `rebate_settlement_id` luôn bị loại. Trừ trả lại / giảm giá theo ngày phát sinh trong kỳ (cả của
   hoá đơn kỳ trước). Quyết toán chụp căn cứ + bảng kê (`rebate_settlement_lines`), hoá đơn phát sinh sau trong kỳ không tự tính lại (bảng kê báo lệch).

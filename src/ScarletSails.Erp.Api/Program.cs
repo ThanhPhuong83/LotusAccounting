@@ -156,6 +156,7 @@ SupplierEvaluationEndpoints.Map(api);
 AvailabilityEndpoints.Map(api);
 RebateEndpoints.Map(api);
 QcEndpoints.Map(api);
+LotEndpoints.Map(api);
 SalesEndpoints.Map(api);
 PurchaseEndpoints.Map(api);
 StockEndpoints.Map(api);

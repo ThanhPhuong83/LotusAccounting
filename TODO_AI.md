@@ -17,7 +17,10 @@
       (158 — còn có thể: khoá riêng từng vị trí trong kho (đang khoá theo kho), kiểm giảm tần suất theo lịch sử đạt của NCC / bảng lấy mẫu tự tính cỡ mẫu,
       kiểm lại định kỳ hàng tồn lâu / sắp hết hạn, giảm giá nhận có điều kiện khi hàng đã chuyển sang kho khác (đang trừ giá trị tồn theo dòng nhập gốc),
       phiếu kiểm cho phiếu nhập ngoại tệ trả lại theo tỷ giá khác, chưa có test live cho tính lại giá thành gắn lại phiếu kiểm SX);
-      (6) truy xuất lô (lô nguyên vật liệu → lệnh sản xuất / lắp ráp → lô thành phẩm → khách đã mua, phục vụ thu hồi);
+      ~~(6) truy xuất lô (lô nguyên vật liệu → lệnh sản xuất / lắp ráp → lô thành phẩm → khách đã mua, phục vụ thu hồi)~~ (159 — còn có thể: lô cho
+      NVL xuất theo lệnh mà mặt hàng không theo dõi lô (đang liệt kê "không truy tiếp được"), chia lô thành phẩm khi một lần hoàn thành dùng nhiều lô NVL
+      theo tỷ lệ thực tế, sơ đồ cây lô trực quan, in thông báo thu hồi gửi khách / báo cáo cơ quan quản lý, thu hồi theo nhiều lô một hồ sơ, chặn lô
+      theo từng kho, lịch sử thay đổi phạm vi lô, nhập Excel số lô cho chứng từ kho, xuất cho đại lý / giao hàng nhiều cấp);
       (7) bảo trì thiết bị nội bộ (kế hoạch bảo trì TSCĐ, lệnh bảo trì, vật tư / chi phí vào TSCĐ hoặc chi phí); (8) gia công ngoài (xuất nguyên vật liệu
       cho bên gia công, theo dõi tồn ở bên gia công, nhận thành phẩm + phí gia công); (9) công đoạn sản xuất, trung tâm công việc, năng lực máy;
       (10) danh mục việc khoá sổ cuối kỳ (người phụ trách, hạn, trạng thái, phụ thuộc).

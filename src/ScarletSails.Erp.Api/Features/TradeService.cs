@@ -168,6 +168,7 @@ public sealed class TradeService(Db db)
     {
         // Kiểm tra chất lượng khi nhập (158): dòng nhập đã kết luận — kết luận / xử lý hàng không đạt dựa trên dòng nhập.
         await QcStore.EnsureReceiptFreeAsync(conn, tx, voucherId, action);
+        await LotStore.EnsureReceiptFreeAsync(conn, tx, voucherId);
         // Hoá đơn mua đã nhận hoá đơn (117): thuế, số hoá đơn tính theo số tiền lúc nhận.
         var receipt = await conn.ExecuteScalarAsync<string?>("""
             select coalesce(r.invoice_series || '-', '') || r.invoice_no || ' ngày ' || to_char(r.invoice_date, 'DD/MM/YYYY')
@@ -539,7 +540,8 @@ public sealed class TradeService(Db db)
             if (orderCurrency != currency) throw new ErpException($"Đơn hàng lập bằng {orderCurrency}, chứng từ phải cùng loại tiền.");
         }
         await ValidateSources(conn, tx, companyId, id, def, input.PartnerId, postingDate, lines);
-        var lotInfo = await LotExpiryAsync(conn, tx, def, postingDate, lines, inputLines);
+        var lotInfo = await LotExpiryAsync(conn, tx, companyId, def, postingDate, lines, inputLines);
+        var completions = await CompletionLinksAsync(conn, tx, companyId, def, lines, inputLines);
         // Vị trí trong kho (148): thuộc kho của dòng; kho bắt buộc ghi vị trí chỉ chặn khi lưu từ màn chứng từ.
         var bins = await BinEndpoints.ResolveLineBinsAsync(conn, tx, companyId, def, lines, inputLines, enforceBins);
         // Khuyến mại (091): chỉ hoá đơn bán; chương trình phải thuộc đơn vị.
@@ -628,12 +630,12 @@ public sealed class TradeService(Db db)
                 insert into trade_lines(voucher_id, line_no, item_id, warehouse_id, to_warehouse_id, description, quantity, unit_price,
                     amount, discount_rate, discount_amount, vat_rate, vat_amount, account, job_id, order_line_id, source_line_id, source_opening_id,
                     customs_value, import_rate, import_tax, excise_rate, excise_tax, env_tax, import_vat, export_rate, export_tax, lot_no, expiry_date, promotion_id, stat_code_id,
-                    uom, uom_factor, uom_qty, uom_price, delivery_line_id, bin_id, to_bin_id)
+                    uom, uom_factor, uom_qty, uom_price, delivery_line_id, bin_id, to_bin_id, completion_id)
                 values (@voucherId, @LineNo, @ItemId, @WarehouseId, @ToWarehouseId, @Description, @Quantity, @UnitPrice,
                     @Amount, @DiscountRate, @DiscountAmount, @VatRate, @VatAmount, @Account, @JobId, @OrderLineId, @SourceLineId, @SourceOpeningId,
                     @customsValue, @importRate, @importTax, @exciseRate, @exciseTax, @envTax, @importVat, @exportRate, @exportTax, @lotNo, @expiryDate::date, @promotionId, @StatCodeId,
-                    @Uom, @UomFactor, @UomQuantity, @UomPrice, @DeliveryLineId, @binId, @toBinId)
-                """, new { voucherId, binId = bins[l.LineNo - 1].Bin, toBinId = bins[l.LineNo - 1].ToBin, l.Uom, l.UomFactor, l.UomQuantity, l.UomPrice, l.DeliveryLineId, lotNo = lot.LotNo, expiryDate = lot.Expiry, promotionId = promos[l.LineNo - 1], l.StatCodeId, l.LineNo, ItemId = l.Item.Id, l.WarehouseId, l.ToWarehouseId, l.Description, l.Quantity,
+                    @Uom, @UomFactor, @UomQuantity, @UomPrice, @DeliveryLineId, @binId, @toBinId, @completionId)
+                """, new { voucherId, completionId = completions[l.LineNo - 1], binId = bins[l.LineNo - 1].Bin, toBinId = bins[l.LineNo - 1].ToBin, l.Uom, l.UomFactor, l.UomQuantity, l.UomPrice, l.DeliveryLineId, lotNo = lot.LotNo, expiryDate = lot.Expiry, promotionId = promos[l.LineNo - 1], l.StatCodeId, l.LineNo, ItemId = l.Item.Id, l.WarehouseId, l.ToWarehouseId, l.Description, l.Quantity,
                     l.UnitPrice, l.Amount, l.DiscountRate, l.DiscountAmount, l.VatRate, l.VatAmount, l.Account, l.JobId, l.OrderLineId,
                     l.SourceLineId, l.SourceOpeningId, customsValue = im?.CustomsValue, importRate = im?.ImportRate, importTax = im?.ImportTax ?? 0,
                     exciseRate = im?.ExciseRate ?? st?.ExciseRate ?? mx?.Rate, exciseTax = im?.ExciseTax ?? st?.Excise ?? mx?.Excise ?? 0, envTax = im?.EnvTax ?? 0,
@@ -833,7 +835,8 @@ public sealed class TradeService(Db db)
             if (def.Kind == TradeKind.PurchaseReturn)
             {
                 if (l.Item.IsSpecific) l.CostAmount = await SpecificCost(conn, tx, voucherId, h.PostingDate, l, lotUsed);
-                else if (l.Item.IsFifo && l.SourceLineId is not null)
+                // Hàng theo dõi lô (159) nhập trước xuất trước: lô chỉ là lô hàng thật — giá theo hàng đợi như xuất thường.
+                else if (l.Item.IsFifo && l.SourceLineId is not null && !l.Item.TrackLot)
                     l.CostAmount = await FifoReturnCost(conn, tx, companyId, voucherId, h.PostingDate, l, QWh(l.WarehouseId),
                         fifoUsed.GetValueOrDefault(K(l.Item.Id, l.WarehouseId)), lotUsed);
                 else if (l.Item.IsFifo)
@@ -1009,6 +1012,8 @@ public sealed class TradeService(Db db)
         {
             // Phiếu kiểm tra chất lượng của dòng nhập (158) theo dòng hàng vừa dựng — trước khi kiểm tồn (tồn dùng được = tồn − hàng đang khoá).
             await QcStore.SyncAsync(conn, tx, companyId, voucherId, post);
+            // Lô đang thu hồi (159): không bán / giao / đưa vào sản xuất.
+            await LotStore.EnsureNotRecalledAsync(conn, tx, companyId, voucherId);
             var newPairs = await StockPairs(conn, tx, voucherId);
             await EnsureNoNegativeStock(conn, tx, companyId, oldPairs.Union(newPairs));
         }
@@ -1106,14 +1111,14 @@ public sealed class TradeService(Db db)
         {
             var row = $"Dòng {l.LineNo}";
             // Hoá đơn lập từ phiếu giao hàng (141): lô đã chọn ở phiếu giao.
-            var lotNeeded = (consumeKind || def.Kind == TradeKind.Transfer) && l.Item.IsSpecific && l.DeliveryLineId is null;
+            var lotNeeded = (consumeKind || def.Kind == TradeKind.Transfer) && l.Item.NeedsLot && l.DeliveryLineId is null;
             if (l.SourceLineId is not null && l.SourceOpeningId is not null) throw new ErpException($"{row}: chỉ chọn một lô xuất.");
             if (lotNeeded && l.SourceLineId is null && l.SourceOpeningId is null)
-                throw new ErpException($"{row}: {l.Item.Code} tính giá đích danh — hãy chọn lô {(def.Kind == TradeKind.Transfer ? "chuyển" : "xuất")} (dòng nhập hoặc tồn đầu kỳ).");
+                throw new ErpException($"{row}: {l.Item.Code} {l.Item.LotReason} — hãy chọn lô {(def.Kind == TradeKind.Transfer ? "chuyển" : "xuất")} (dòng nhập hoặc tồn đầu kỳ).");
 
             if (l.SourceOpeningId is int oid)
             {
-                if (!lotNeeded) throw new ErpException($"{row}: lô tồn đầu kỳ chỉ dùng khi xuất hàng tính giá đích danh.");
+                if (!lotNeeded) throw new ErpException($"{row}: lô tồn đầu kỳ chỉ dùng khi xuất hàng tính giá đích danh / theo dõi lô.");
                 var op = await conn.QuerySingleOrDefaultAsync<(int CompanyId, int ItemId, decimal Quantity)>(
                     "select company_id, item_id, quantity from item_openings where id = @oid", new { oid }, tx);
                 if (op.CompanyId != companyId || op.ItemId != l.Item.Id) throw new ErpException($"{row}: lô tồn đầu kỳ không đúng mặt hàng.");
@@ -1252,15 +1257,16 @@ public sealed class TradeService(Db db)
             where s.company_id = @companyId and s.item_id = @itemId
               and (s.voucher_type = any(@types) or (@wh::int is not null and s.voucher_type = 'CK'))
               and (@wh::int is null or s.warehouse_id = @wh)
-              and not (s.voucher_type = 'TM' and exists(select 1 from trade_lines t where t.id = s.trade_line_id and t.source_line_id is not null))
+              and not (s.voucher_type = 'TM' and exists(select 1 from trade_lines t join items ti on ti.id = t.item_id
+                                                        where t.id = s.trade_line_id and t.source_line_id is not null and not ti.track_lot))
               and (s.posting_date < @date::date or (s.posting_date = @date::date and s.voucher_id < @voucherId))
             """, new { companyId, itemId, types = TradeTypes.ConsumeTypes, date, voucherId, wh }, tx);
 
     /// <summary>Số đã trả lại nhà cung cấp theo từng dòng nhập gốc trước chứng từ (đã ghi sổ).</summary>
     private static async Task<Dictionary<long, decimal>> ReturnedBefore(IDbConnection conn, IDbTransaction tx, long[] lineIds, DateTime date, long voucherId)
         => (await conn.QueryAsync<(long Id, decimal Qty)>("""
-            select t.source_line_id, sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
-            where v.voucher_type = 'TM' and v.status = 'posted' and t.source_line_id = any(@lineIds) and v.id <> @voucherId
+            select t.source_line_id, sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id join items ti on ti.id = t.item_id
+            where v.voucher_type = 'TM' and v.status = 'posted' and t.source_line_id = any(@lineIds) and v.id <> @voucherId and not ti.track_lot
               and (v.posting_date < @date::date or (v.posting_date = @date::date and v.id < @voucherId))
             group by 1
             """, new { lineIds, date, voucherId }, tx)).ToDictionary(x => x.Id, x => x.Qty);
@@ -1359,10 +1365,11 @@ public sealed class TradeService(Db db)
         if (lineIds.Length == 0) return result;
         var perWh = await CostByWarehouse(conn, tx, companyId);
         var vid = voucherId ?? long.MaxValue;
+        // Hàng theo dõi lô (159): còn trả được = lô trừ số đã xuất / trả lại (như đích danh), không theo hàng đợi giá.
         var rows = await conn.QueryAsync<(long Id, int ItemId, string Method, int? Wh, decimal Quantity, decimal Value)>("""
-            select t.id, t.item_id, i.cost_method, t.warehouse_id, t.quantity, t.cost_amount
+            select t.id, t.item_id, case when i.track_lot then 'specific' else i.cost_method end, t.warehouse_id, t.quantity, t.cost_amount
             from trade_lines t join items i on i.id = t.item_id
-            where t.id = any(@lineIds) and i.cost_method in ('fifo', 'specific')
+            where t.id = any(@lineIds) and (i.cost_method in ('fifo', 'specific') or i.track_lot)
             """, new { lineIds }, tx);
         foreach (var r in rows.Where(r => r.Method == "specific"))
             result[r.Id] = r.Quantity - await LotConsumedBefore(conn, tx, r.Id, null, date, vid);
@@ -1442,7 +1449,7 @@ public sealed class TradeService(Db db)
         if (lids.Length == 0 && oids.Length == 0) return;
         // Lô đang khoá kiểm tra chất lượng (158): phần chờ kiểm / không đạt chưa xử lý của dòng nhập (= lô) trừ khỏi tồn lô ở kho đang giữ.
         var bad = await conn.QueryFirstOrDefaultAsync<LotShortage>("""
-            select coalesce(lv.voucher_no, 'tồn đầu kỳ') as "Lot", i.code as "Item", w.code as "Wh", sum(m.quantity) as "Balance", sum(m.hold) as "Hold"
+            select coalesce(ll.lot_no || ' (' || lv.voucher_no || ')', lv.voucher_no, 'tồn đầu kỳ' || coalesce(' ' || lo.lot_no, '')) as "Lot", i.code as "Item", w.code as "Wh", sum(m.quantity) as "Balance", sum(m.hold) as "Hold"
             from (
                 select company_id, item_id, warehouse_id, lot_line_id, lot_opening_id, quantity, 0::numeric as hold from lot_moves
                 union all
@@ -1450,19 +1457,20 @@ public sealed class TradeService(Db db)
                 from qc_hold_moves h join qc_inspections q on q.id = h.inspection_id
                 join trade_lines t on t.voucher_id = q.voucher_id and t.line_no = q.line_no
             ) m
-            join items i on i.id = m.item_id and i.cost_method = 'specific'
+            join items i on i.id = m.item_id and (i.cost_method = 'specific' or i.track_lot)
             join warehouses w on w.id = m.warehouse_id
             left join trade_lines ll on ll.id = m.lot_line_id
             left join vouchers lv on lv.id = ll.voucher_id
+            left join item_openings lo on lo.id = m.lot_opening_id
             where m.company_id = @companyId and (m.lot_line_id = any(@lids) or m.lot_opening_id = any(@oids))
-            group by m.lot_line_id, m.lot_opening_id, m.warehouse_id, lv.voucher_no, i.code, w.code
+            group by m.lot_line_id, m.lot_opening_id, m.warehouse_id, lv.voucher_no, ll.lot_no, lo.lot_no, i.code, w.code
             having sum(m.quantity) < 0
             order by 1, 3
             limit 1
             """, new { companyId, lids, oids }, tx);
         if (bad is not null)
             throw new ErpException(bad.Hold == 0
-                ? $"Lô {bad.Lot} của {bad.Item} ở kho {bad.Wh} không đủ (thiếu {Fmt(-bad.Balance)}): hàng đích danh xuất / " +
+                ? $"Lô {bad.Lot} của {bad.Item} ở kho {bad.Wh} không đủ (thiếu {Fmt(-bad.Balance)}): hàng theo lô xuất / " +
                   "chuyển từ kho nào thì lô phải đang ở kho đó (nhập vào kho đó hoặc đã chuyển kho mang theo lô)."
                 : $"Lô {bad.Lot} của {bad.Item} ở kho {bad.Wh} không đủ hàng dùng được (thiếu {Fmt(-bad.Balance)}): lô " +
                   $"{QcStore.HoldText(bad.Hold)} — chưa xuất / chuyển được.");
@@ -1535,32 +1543,35 @@ public sealed class TradeService(Db db)
     /// <summary>
     /// Hạn dùng theo lô (090) — mặt hàng theo dõi hạn dùng: dòng nhập (MH, NK) phải có hạn dùng (số lô tuỳ chọn); hàng bán trả lại (TL) không ghi thì lấy
     /// theo lô đã bán; hoá đơn bán không xuất lô đã hết hạn tại ngày ghi sổ (xuất huỷ, trả lại nhà cung cấp, chuyển kho vẫn được). Trả số lô / hạn từng dòng.
+    /// Theo dõi lô (159): dòng nhập luôn có số lô — hàng trả lại lấy số lô đã bán (lập từ phiếu giao hàng: lô của phiếu giao), còn trống thì tự sinh theo mẫu.
     /// </summary>
-    private static async Task<(string? LotNo, DateTime? Expiry)[]> LotExpiryAsync(IDbConnection conn, IDbTransaction tx, TradeTypeDef def, DateTime postingDate,
-        List<TradeLine> lines, IReadOnlyList<TradeLineInput> inputs)
+    private static async Task<(string? LotNo, DateTime? Expiry)[]> LotExpiryAsync(IDbConnection conn, IDbTransaction tx, int companyId, TradeTypeDef def,
+        DateTime postingDate, List<TradeLine> lines, IReadOnlyList<TradeLineInput> inputs)
     {
         var result = new (string? LotNo, DateTime? Expiry)[lines.Count];
         var receipt = def.Code is "MH" or "NK" or "TL";
         for (var i = 0; i < lines.Count; i++)
         {
             var l = lines[i];
-            if (!l.Item.TrackExpiry || !l.Item.IsStock) continue;
+            if (!(l.Item.TrackExpiry || l.Item.TrackLot) || !l.Item.IsStock) continue;
             if (receipt)
             {
-                var no = Clean(inputs[i].LotNo);
-                if (no is { Length: > 60 }) throw new ErpException($"Dòng {l.LineNo}: số lô tối đa 60 ký tự.");
+                var no = LotNumbers.Clean(inputs[i].LotNo, $"Dòng {l.LineNo}");
                 var exp = inputs[i].ExpiryDate?.Date;
-                if (exp is null && def.Code == "TL" && l.SourceLineId is long sold)
+                if ((exp is null || (no is null && l.Item.TrackLot)) && def.Code == "TL" && l.SourceLineId is long sold)
                 {
                     var src = await conn.QuerySingleOrDefaultAsync<(string? No, DateTime? Exp)>("""
-                        select coalesce(lt.lot_no, lo.lot_no), coalesce(lt.expiry_date, lo.expiry_date)::timestamp
+                        select coalesce(lt.lot_no, lo.lot_no, dt.lot_no, dlo.lot_no), coalesce(lt.expiry_date, lo.expiry_date, dt.expiry_date, dlo.expiry_date)::timestamp
                         from trade_lines h left join trade_lines lt on lt.id = h.source_line_id left join item_openings lo on lo.id = h.source_opening_id
+                        left join trade_lines d on d.id = h.delivery_line_id
+                        left join trade_lines dt on dt.id = d.source_line_id left join item_openings dlo on dlo.id = d.source_opening_id
                         where h.id = @sold
                         """, new { sold }, tx);
-                    (no, exp) = (no ?? src.No, src.Exp);
+                    (no, exp) = (no ?? src.No, exp ?? src.Exp);
                 }
-                if (exp is null && def.Code != "TL")
+                if (l.Item.TrackExpiry && exp is null && def.Code != "TL")
                     throw new ErpException($"Dòng {l.LineNo}: {l.Item.Code} theo dõi hạn dùng — nhập hạn dùng của lô.");
+                if (l.Item.TrackLot && no is null && def.Move == StockMove.In) no = await LotStore.NextLotNoAsync(conn, tx, companyId, postingDate);
                 result[i] = (no, exp);
             }
             else if (def.Kind == TradeKind.Sale && (l.SourceLineId is not null || l.SourceOpeningId is not null))
@@ -1578,12 +1589,37 @@ public sealed class TradeService(Db db)
         return result;
     }
 
+    /// <summary>
+    /// Dòng nhập thành phẩm theo lần báo hoàn thành lệnh sản xuất (159): chỉ phiếu nhập kho, lần hoàn thành của đơn vị, đúng mặt hàng — để truy xuất lô
+    /// thành phẩm về NVL đã xuất cho lệnh.
+    /// </summary>
+    private static async Task<int?[]> CompletionLinksAsync(IDbConnection conn, IDbTransaction tx, int companyId, TradeTypeDef def, List<TradeLine> lines,
+        IReadOnlyList<TradeLineInput> inputs)
+    {
+        var result = new int?[lines.Count];
+        var ids = inputs.Select(x => x.CompletionId).OfType<int>().Distinct().ToArray();
+        if (ids.Length == 0) return result;
+        if (def.Code != "NK") throw new ErpException("Chỉ phiếu nhập kho thành phẩm mới gắn lần báo hoàn thành lệnh sản xuất.");
+        var done = (await conn.QueryAsync<(int Id, int ItemId)>("""
+            select c.id, l.item_id from production_completions c join production_order_lines l on l.id = c.line_id join production_orders o on o.id = c.order_id
+            where c.id = any(@ids) and o.company_id = @companyId
+            """, new { ids, companyId }, tx)).ToDictionary(x => x.Id, x => x.ItemId);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (inputs[i].CompletionId is not int cid) continue;
+            if (!done.TryGetValue(cid, out var item)) throw new ErpException($"Dòng {lines[i].LineNo}: không tìm thấy lần báo hoàn thành lệnh sản xuất.");
+            if (item != lines[i].Item.Id) throw new ErpException($"Dòng {lines[i].LineNo}: mặt hàng khác thành phẩm của lần báo hoàn thành.");
+            result[i] = cid;
+        }
+        return result;
+    }
+
     private static async Task<Dictionary<int, ItemInfo>> LoadAllItems(IDbConnection conn, IDbTransaction? tx, int companyId)
         => (await conn.QueryAsync<ItemInfo>("""
             select id as "Id", code as "Code", name as "Name", unit as "Unit", item_type as "ItemType",
                    inventory_account as "InventoryAccount", revenue_account as "RevenueAccount", cogs_account as "CogsAccount",
                    expense_account as "ExpenseAccount", purchase_price as "PurchasePrice", is_active as "IsActive",
-                   cost_method as "CostMethod", excise_rate as "ExciseRate", track_expiry as "TrackExpiry"
+                   cost_method as "CostMethod", excise_rate as "ExciseRate", track_expiry as "TrackExpiry", track_lot as "TrackLot"
             from items where company_id = @companyId
             """, new { companyId }, tx)).ToDictionary(r => r.Id);
 
@@ -1594,7 +1630,7 @@ public sealed class TradeService(Db db)
             select id as "Id", code as "Code", name as "Name", unit as "Unit", item_type as "ItemType",
                    inventory_account as "InventoryAccount", revenue_account as "RevenueAccount", cogs_account as "CogsAccount",
                    expense_account as "ExpenseAccount", purchase_price as "PurchasePrice", is_active as "IsActive",
-                   cost_method as "CostMethod", excise_rate as "ExciseRate", track_expiry as "TrackExpiry"
+                   cost_method as "CostMethod", excise_rate as "ExciseRate", track_expiry as "TrackExpiry", track_lot as "TrackLot"
             from items where company_id = @companyId and id = any(@arr)
             """, new { companyId, arr }, tx);
         var dict = rows.ToDictionary(r => r.Id);

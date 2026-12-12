@@ -42,6 +42,7 @@ public static class TradeEndpoints
             new("cost_method", "Tính giá xuất", MaxLength: 10),
             new("track_expiry", "Theo dõi hạn dùng theo lô", FieldType.Bool),
             new("track_serial", "Theo dõi serial", FieldType.Bool),
+            new("track_lot", "Theo dõi lô", FieldType.Bool),
             new("warranty_months", "Bảo hành (tháng)", FieldType.Int),
             new("qc_required", "Kiểm tra chất lượng khi nhập", FieldType.Bool),
             new("lead_time_days", "Thời gian mua / sản xuất (ngày)", FieldType.Int),
@@ -57,7 +58,7 @@ public static class TradeEndpoints
                i.inventory_account, i.revenue_account, i.cogs_account, i.expense_account, i.vat_rate, i.excise_rate,
                i.sale_price, i.purchase_price, i.min_stock, i.cost_method, i.barcode, i.note, i.is_active,
                i.max_stock, i.supplier_id, sp.code as supplier_code, sp.name as supplier_name, i.track_expiry, i.track_serial, i.warranty_months,
-               i.qc_required, i.lead_time_days, i.min_order_qty, i.order_multiple, i.supply_type
+               i.qc_required, i.lead_time_days, i.min_order_qty, i.order_multiple, i.supply_type, i.track_lot
         from items i left join item_groups g on g.id = i.group_id left join partners sp on sp.id = i.supplier_id
         where i.company_id = @company_id order by i.code
         """, ValidateItem);
@@ -167,6 +168,17 @@ public static class TradeEndpoints
             var expiry = input.ExpiryDate?.Date;
             if (items[input.ItemId].TrackExpiry && input.Quantity > 0 && expiry is null)
                 throw new ErpException($"{items[input.ItemId].Code} theo dõi hạn dùng — nhập hạn dùng của lô tồn đầu kỳ.");
+            // Theo dõi lô (159): tồn đầu kỳ cũng là một lô — để trống thì tự sinh số lô theo mẫu của đơn vị (theo ngày bắt đầu sử dụng).
+            if (items[input.ItemId].TrackLot && lotNo is null)
+            {
+                var start = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }, tx);
+                lotNo = await LotStore.NextLotNoAsync(conn, tx, companyId, start);
+                lotDate = start;
+            }
+            var existing = await conn.ExecuteScalarAsync<int?>("""
+                select id from item_openings where company_id = @companyId and item_id = @ItemId and warehouse_id = @WarehouseId and coalesce(lot_no, '') = coalesce(@lotNo, '')
+                """, new { companyId, input.ItemId, input.WarehouseId, lotNo }, tx);
+            if (existing is int ex) await LotStore.EnsureOpeningFreeAsync(conn, tx, companyId, input.ItemId, ex);
             var lotUsed = await conn.ExecuteScalarAsync<decimal>("""
                 select coalesce(sum(t.quantity), 0) from trade_lines t join item_openings o on o.id = t.source_opening_id
                 where o.company_id = @companyId and o.item_id = @ItemId and o.warehouse_id = @WarehouseId
@@ -202,6 +214,8 @@ public static class TradeEndpoints
             await EnsureStartPeriodOpen(conn, tx, companyId);
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from trade_lines where source_opening_id = @id)", new { id }, tx))
                 throw new ErpException("Lô tồn đầu kỳ này đã được chọn khi xuất đích danh — hãy bỏ ở các chứng từ xuất trước.");
+            var openingItem = await conn.ExecuteScalarAsync<int?>("select item_id from item_openings where id = @id and company_id = @companyId", new { id, companyId }, tx);
+            if (openingItem is int oi) await LotStore.EnsureOpeningFreeAsync(conn, tx, companyId, oi, id);
             var openingSerials = (await conn.QueryAsync<long>("select serial_id from opening_serials where opening_id = @id", new { id }, tx)).ToList();
             var pairs = (await conn.QueryAsync<(int, int)>(
                 "delete from item_openings where id = @id and company_id = @companyId returning item_id, warehouse_id", new { id, companyId }, tx)).ToList();
@@ -260,6 +274,21 @@ public static class TradeEndpoints
         if (type == "service") v["track_serial"] = false;
         // Kiểm tra chất lượng khi nhập (158): chỉ hàng tồn kho; bật / tắt áp cho phiếu nhập ghi sổ từ nay.
         if (type == "service" || v["qc_required"] is null) v["qc_required"] = false;
+        // Theo dõi lô (159): chỉ hàng tồn kho; bật / tắt khi mặt hàng chưa có phát sinh kho (phiếu xuất cũ không chỉ ra lô, lô nhập cũ không có số lô).
+        if (type == "service" || v["track_lot"] is null) v["track_lot"] = false;
+        {
+            var lotOn = v["track_lot"] is true;
+            var lotItem = v.TryGetValue("id", out var lidv) && lidv is int li ? li : (int?)null;
+            var wasLot = lotItem is int was0
+                ? await conn.ExecuteScalarAsync<bool?>("select track_lot from items where id = @was0 and company_id = @companyId", new { was0, companyId })
+                : null;
+            if (wasLot is bool was && was != lotOn && await conn.ExecuteScalarAsync<bool>("""
+                    select exists(select 1 from stock_entries where item_id = @lotItem) or exists(select 1 from item_openings where item_id = @lotItem and quantity <> 0)
+                    """, new { lotItem }))
+                throw new ErpException(lotOn
+                    ? "Mặt hàng đã có phát sinh nhập / xuất kho — hàng đang tồn chưa có số lô, phiếu xuất cũ không chỉ ra lô. Hãy lập mã hàng mới để theo dõi lô."
+                    : "Mặt hàng theo dõi lô đã có phát sinh kho — không tắt được (mất dấu truy xuất lô của hàng đã nhập / xuất).");
+        }
         v["warranty_months"] ??= 0;
         if (v["warranty_months"] is int wm && (wm < 0 || wm > 240)) throw new ErpException("Bảo hành từ 0 đến 240 tháng.");
         if (v["track_serial"] is true && v.TryGetValue("id", out var sidv) && sidv is int itemId
@@ -1084,7 +1113,8 @@ public static class TradeEndpoints
             from lot
             join wh on wh.lot_line_id is not distinct from lot.lid and wh.lot_opening_id is not distinct from lot.oid
             join items i on i.id = lot.item_id join warehouses w on w.id = wh.warehouse_id
-            where i.cost_method = 'specific' and (i.track_expiry or lot.expiry_date is not null) and (@warehouseId::int is null or wh.warehouse_id = @warehouseId)
+            where ((i.cost_method = 'specific' and (i.track_expiry or lot.expiry_date is not null)) or i.track_lot)
+              and (@warehouseId::int is null or wh.warehouse_id = @warehouseId)
             """, new { companyId, warehouseId, lotTypes = TradeTypes.LotTypes })).ToList();
         if (warehouseId is null)
         {
@@ -1092,7 +1122,7 @@ public static class TradeEndpoints
                 select i.id, i.code, i.name, i.unit,
                        coalesce((select sum(quantity) from item_openings o where o.item_id = i.id), 0)
                      + coalesce((select sum(qty_in - qty_out) from stock_entries s where s.item_id = i.id), 0)
-                from items i where i.company_id = @companyId and i.track_expiry and i.cost_method <> 'specific' and i.item_type <> 'service'
+                from items i where i.company_id = @companyId and i.track_expiry and i.cost_method <> 'specific' and not i.track_lot and i.item_type <> 'service'
                 """, new { companyId })).Where(x => x.OnHand > 0).ToList();
             if (items.Count > 0)
             {

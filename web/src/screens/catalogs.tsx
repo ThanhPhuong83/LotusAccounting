@@ -544,6 +544,10 @@ export const itemCatalog: CatalogSpec = {
       help: 'Dược phẩm, thực phẩm…: nhập hàng ghi số lô + hạn dùng. Tính giá đích danh: xuất chọn lô (gợi ý hết hạn sớm nhất), không bán lô hết hạn. Cách tính khác: lô còn tồn suy theo nhập trước xuất trước.',
     },
     {
+      key: 'track_lot', label: 'Theo dõi lô (truy xuất, thu hồi)', type: 'bool',
+      help: 'Mỗi lần nhập là một lô có số lô (ghi tay, trống thì tự sinh theo mẫu ở Tuỳ chọn đơn vị); mọi lần xuất, chuyển kho, kiểm kê thiếu, xuất NVL phải chọn lô (gợi ý hết hạn sớm nhất / nhập trước). Giá xuất kho vẫn theo cách tính ở trên. Dùng để truy xuất lô và thu hồi sản phẩm. Chỉ bật / tắt khi mặt hàng chưa có phát sinh kho.',
+    },
+    {
       key: 'track_serial', label: 'Theo dõi số serial', type: 'bool',
       help: 'Máy móc, thiết bị điện tử…: nhập / xuất / chuyển kho / trả lại phải ghi đủ số serial (số serial = số lượng) mới ghi sổ được; tra cứu serial, bảo hành theo serial. Chỉ bật cho mặt hàng chưa có phát sinh kho.',
     },
