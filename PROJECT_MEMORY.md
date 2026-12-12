@@ -223,6 +223,9 @@
   (`InvoiceMatchStore.BlockedSql`). Chặn ở `DebtSettlementEndpoints.SaveItemsAsync` (mọi đường đối trừ / phiếu thu chi từ hoá đơn / trả tiền hàng loạt) và
   `SuggestAsync` bỏ qua; `WsInvoice.BlockedReason`, open-invoices / due-invoices trả `blocked_reason`. Đường trả tiền theo hoá đơn mới phải đi qua SaveItemsAsync.
   Nội dung lệch không đổi khi lưu lại → giữ gỡ chặn; đổi → gỡ chặn hết hiệu lực. Bật / tắt không tính lại hoá đơn cũ. Quyền `payment.release`.
+- **Đánh giá nhà cung cấp (155)**: điểm tính lại mỗi lần từ chứng từ (không lưu tạm); `supplier_evaluations` chỉ là ảnh chụp khi bấm "Lưu kết quả kỳ"
+  (duy nhất NCC × kỳ, lưu lại thay điểm giữ ghi chú; NCC không có tiêu chí nào có số liệu thì không lưu). Ngày giao lấy `orders.delivery_date` (đầu đơn).
+  Hạng gần nhất cho màn khác: `SupplierEvaluationEndpoints.LatestAsync` (theo `period_to` mới nhất). Công thức ở `Domain/SupplierScore`.
 - **Hoa hồng (145)**: số cần hạch toán = được hưởng (tính lại mỗi lần từ chứng từ hiện tại) − đã hạch toán (`commission_posted_lines` theo hoá đơn × NV) — không có
   trạng thái "đã tính"; huỷ chỉ lần hạch toán gần nhất. Đổi cách ghi nhận giữa các lần (khi xuất hoá đơn / theo tiền thu) vẫn đúng vì chỉ hạch toán phần chênh.
 - **Phiếu dịch vụ (146)**: bảng vẫn tên `warranty_claims` (API `/warranty-claims`, màn `sales/warranty`) — đã mở rộng thành phiếu dịch vụ; `coverage` tính lại mỗi lần lưu

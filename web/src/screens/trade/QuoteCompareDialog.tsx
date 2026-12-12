@@ -4,10 +4,13 @@ import { DateInput, MoneyInput } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
 import { errorText, get, post } from '../../lib/api';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
+import { GradeBadge } from '../purchase/SupplierEvaluationScreen';
 
 type Quote = {
   id: number; order_no: string; order_date: string; valid_until: string | null; delivery_date: string | null; status: string; currency: string;
   exchange_rate: number; total_amount: number; partner_id: number; partner_code: string; partner_name: string; purchase_order_no: string | null;
+  /** Xếp hạng đánh giá nhà cung cấp đã lưu gần nhất (155). */
+  supplier_grade?: string | null; supplier_score?: number | null; supplier_grade_to?: string | null;
 };
 type Offer = {
   quote_id: number; quote_line_id: number; quantity: number; unit_price: number; currency: string; discount_rate: number; vat_rate: number | null;
@@ -125,7 +128,8 @@ export function QuoteCompareDialog({ requestId, requestNo, canEdit, onClose, onD
                   const expired = !!q.valid_until && !!date && q.valid_until.slice(0, 10) < date;
                   return (
                     <th key={q.id} className="num" title={`${q.order_no} · ${fmtDate(q.order_date)}${q.purchase_order_no ? ` · đã lập đơn ${q.purchase_order_no}` : ''}`}>
-                      <div><b>{q.partner_name}</b></div>
+                      <div><b>{q.partner_name}</b>{q.supplier_grade && <> <GradeBadge grade={q.supplier_grade}
+                        title={`Đánh giá nhà cung cấp: ${fmtMoney(Number(q.supplier_score ?? 0), 1)} điểm (kỳ đến ${fmtDate(q.supplier_grade_to)})`} /></>}</div>
                       <div className="muted small">{q.order_no}{q.currency !== 'VND' ? ` · ${q.currency} × ${fmtMoney(Number(q.exchange_rate), 2)}` : ''}</div>
                       <div className={'small ' + (expired || q.status !== 'open' ? 'text-err' : 'muted')}>
                         {q.status === 'cancelled' ? 'Không chọn' : q.status === 'done' ? `Đã lập ${q.purchase_order_no ?? 'đơn mua'}`

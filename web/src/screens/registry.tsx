@@ -60,6 +60,7 @@ import { SalesXmlScreen } from './trade/SalesXmlScreen';
 import { InventoryDashboard } from './trade/InventoryDashboard';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
+import { SupplierEvaluationScreen } from './purchase/SupplierEvaluationScreen';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
 import { BinMoveScreen, BinStockScreen } from './inventory/BinScreens';
 import { BomScreen, CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen } from './costing/CostingExtraScreens';
@@ -314,6 +315,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'purchase/mrp', title: 'Hoạch định nhu cầu vật tư (MRP)', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'mrp hoach dinh nhu cau vat tu mua nvl thieu hang lap don mua de nghi mua', render: () => <MrpScreen /> },
   { key: 'purchase/order-progress', title: 'Tình hình thực hiện đơn mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'don mua da nhan con lai tre han', render: () => <OrderProgressScreen kind="PO" /> },
   { key: 'purchase/prices', title: 'Phân tích giá mua', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'so sanh gia nha cung cap lich su gia mua re nhat', render: () => <PurchasePriceScreen /> },
+  { key: 'purchase/supplier-evaluation', title: 'Đánh giá nhà cung cấp', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'xep hang cham diem nha cung cap giao dung han du so luong chat luong tra lai gia', render: () => <SupplierEvaluationScreen /> },
   { key: 'purchase/charts', title: 'Biểu đồ mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'bieu do phan tich mua hang nha cung cap mat hang tuoi no phai tra', render: () => <PurchaseDashboard /> },
   { key: 'purchase/journal', title: 'Sổ nhật ký mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 's03a3 nhat ky mua hang mua chiu 331', render: () => <TradeJournalScreen kind="purchase" /> },
   { key: 'purchase/register', title: 'Bảng kê hàng hoá mua vào', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'hoa don mua vao', render: () => <TradeRegisterScreen side="purchase" /> },

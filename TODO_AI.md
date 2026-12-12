@@ -4,7 +4,8 @@
 - [ ] ERP-GAPS-2 (12/12, đối chiếu đợt 2 với ERP doanh nghiệp lớn — người dùng: "xem có gì để tích hợp", làm lần lượt theo thứ tự, mỗi lần "tiếp" một mục):
       ~~(1) đối chiếu hoá đơn mua với đơn mua theo dung sai, lệch thì chặn thanh toán~~ (154 — còn có thể: đối chiếu 3 chiều khi hàng về trước bằng phiếu
       nhập kho theo đơn rồi hoá đơn sau, dung sai theo số tiền tuyệt đối / riêng từng nhà cung cấp hoặc nhóm hàng, tính lại hàng loạt hoá đơn cũ khi vừa bật);
-      (2) đánh giá nhà cung cấp (điểm giá so đơn / bảng giá, giao đúng hạn so ngày giao của đơn mua, đúng số lượng, chất lượng từ trả lại / giảm giá hàng mua);
+      ~~(2) đánh giá nhà cung cấp (điểm giá, giao đúng hạn, đúng số lượng, chất lượng từ trả lại / giảm giá hàng mua)~~ (155 — còn có thể: ngày giao theo
+      từng dòng đơn mua, điểm giá so bảng giá / hợp đồng, tiêu chí tự thêm chấm tay, cảnh báo khi đặt mua của nhà cung cấp hạng D);
       (3) kiểm tra khả năng đáp ứng đơn bán (tồn − đã cam kết cho đơn bán + sắp về theo đơn mua / lệnh sản xuất theo ngày, ngày giao sớm nhất);
       (4) chiết khấu thương mại theo doanh số kỳ (thoả thuận bậc thang theo quý / năm với khách hoặc nhà cung cấp, trích trước hằng tháng, quyết toán cuối kỳ
       thành giảm giá hàng bán / hàng mua); (5) kiểm tra chất lượng khi nhập (hàng chờ kiểm chưa xuất được, đạt / không đạt → trả nhà cung cấp);

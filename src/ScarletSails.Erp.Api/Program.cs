@@ -152,6 +152,7 @@ FxBookEndpoints.Map(api);
 GeneralExtraEndpoints.Map(api);
 ReceivableEndpoints.Map(api);
 PayableEndpoints.Map(api);
+SupplierEvaluationEndpoints.Map(api);
 SalesEndpoints.Map(api);
 PurchaseEndpoints.Map(api);
 StockEndpoints.Map(api);

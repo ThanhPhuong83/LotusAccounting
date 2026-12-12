@@ -60,6 +60,16 @@ public static class PurchaseRequestEndpoints
                 from order_lines l join items i on i.id = l.item_id where l.order_id = @id order by l.line_no
                 """, new { id })).ToList();
             var offers = (await OffersAsync(conn, id)).ToList();
+            // Xếp hạng đánh giá nhà cung cấp đã lưu gần nhất (155) — tham khảo khi chọn báo giá.
+            var grades = await SupplierEvaluationEndpoints.LatestAsync(conn, ctx.CompanyId(), quotes.Select(q => (int)q.partner_id));
+            foreach (var q in quotes)
+            {
+                var row = (IDictionary<string, object?>)q;
+                var gr = grades.GetValueOrDefault((int)q.partner_id);
+                row["supplier_grade"] = gr?.Grade;
+                row["supplier_score"] = gr?.Total;
+                row["supplier_grade_to"] = gr?.PeriodTo;
+            }
             return Results.Ok(new
             {
                 request, quotes,

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-12 — Đánh giá nhà cung cấp
+- Màn **Đánh giá nhà cung cấp** (Mua hàng → Báo cáo) chấm điểm từng nhà cung cấp trong kỳ theo 4 tiêu chí: **giá** (so với giá bình quân các nhà cung cấp
+  cùng mặt hàng), **giao đúng hạn** và **đủ số lượng** (theo ngày giao của đơn mua, có số ngày trễ cho phép), **chất lượng** (hàng trả lại và giảm giá hàng
+  mua). Tự đặt trọng số từng tiêu chí; xếp hạng A / B / C / D. Bấm đúp một dòng để xem chi tiết.
+- **Lưu kết quả kỳ** để theo dõi qua các kỳ, ghi chú từng kết quả. Hạng đã lưu gần nhất hiện ở **So sánh báo giá nhà cung cấp**.
+
 ## 2026-12-12 — Chặn thanh toán hoá đơn mua lệch đơn mua
 - Ở **Tuỳ chọn đơn vị** bật **Đối chiếu hoá đơn mua với đơn mua** và đặt dung sai (% đơn giá cao hơn, % số lượng vượt số đặt). Hoá đơn mua theo đơn mua có
   đơn giá cao hơn đơn hoặc tổng số lượng đã lên hoá đơn vượt số đặt quá dung sai sẽ bị **chặn thanh toán**: không lập phiếu chi / uỷ nhiệm chi theo hoá đơn,

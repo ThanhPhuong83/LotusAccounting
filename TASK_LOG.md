@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Đánh giá nhà cung cấp (155)
+- Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (2).
+- 155: bảng `supplier_evaluations` (kết quả đã lưu theo NCC × kỳ: điểm 4 tiêu chí, tổng, hạng A–D, trọng số, ngày trễ cho phép, ghi chú; duy nhất theo kỳ).
+- `Domain/SupplierScore`: giá = 100 − 2 × % đắt hơn bình quân (rẻ hơn = 100); đúng hạn / đủ số lượng = tỷ lệ giá trị; chất lượng = 100 − 5 × % (trả lại +
+  giảm giá) / giá trị mua; tổng theo trọng số, tiêu chí không có số liệu bỏ khỏi tổng (chia lại trọng số); hạng A ≥ 85, B ≥ 70, C ≥ 50, D.
+- `SupplierEvaluationEndpoints`: GET `/ap/supplier-evaluation` (kỳ, trọng số, ngày trễ cho phép), `/detail` (dòng đơn mua đến hạn, giá so bình quân, trả lại /
+  giảm giá, lịch sử), POST `/ap/supplier-evaluations` (lưu kỳ — lưu lại thay điểm, giữ ghi chú), PUT ghi chú, DELETE. Giá: dòng hoá đơn MH đã ghi sổ trong
+  kỳ, mặt hàng mua từ ≥ 2 NCC, so giá bình quân các NCC; đúng hạn / đủ: dòng đơn mua (mở / xong) có ngày giao trong kỳ, nhận qua MH / NK đã ghi sổ đến hạn
+  (+ ngày trễ) / đến max(cuối kỳ, hạn + ngày trễ); chất lượng: TM đã ghi sổ + CP chỉ giảm giá.
+- So sánh báo giá NCC (`/purchase-requests/{id}/comparison`) trả hạng / điểm đã lưu gần nhất của từng NCC; hộp so sánh hiện nhãn hạng.
+- Web: màn "Đánh giá nhà cung cấp" (Mua hàng → Báo cáo), trọng số / ngày trễ trên thanh tham số, "Lưu kết quả kỳ", bấm đúp xem chi tiết 4 tab.
+- Kiểm thử: `dotnet test` 841/841 (`SupplierScoreTests` mới); `npx tsc -b`; t202 (mới) — đạt; `ui/erp-202-shot.js` — đạt, đã xem ảnh; hồi quy t184, t201,
+  t155, t159, t190 — đạt.
+
 ## 2026-12-12 — Claude — Đối chiếu hoá đơn mua với đơn mua, chặn thanh toán (154)
 - Người dùng: "chạy Web và làm tiếp, xem [ERP lớn] có gì để tích hợp". Web (5180) và API (5190) đang chạy. Đợt đối chiếu 11/12 đã làm hết danh sách; đợt 2 rà
   thêm các chức năng đặc trưng chưa có (TODO_AI.md ERP-GAPS-2, 10 mục) và làm mục (1): kiểm hoá đơn mua theo đơn mua với dung sai + chặn thanh toán.
