@@ -501,6 +501,15 @@ public static class TodoEndpoints
                     + " — ghi nhận theo phần công việc hoàn thành (VAS 15).", due.Count, null, "project/construction"));
         });
 
+        // Kiểm kê luân phiên (169): mặt hàng × kho quá hạn đếm theo lịch ABC, chưa nằm trong biên bản đang mở (chỉ khi đã khai chính sách).
+        await Try("cycle-count", async () =>
+        {
+            var (n, a) = await CycleCountEndpoints.OverdueAsync(conn, companyId, today);
+            if (n > 0)
+                items.Add(new("cycle-overdue", a > 0 ? "warn" : "info", $"{n} mặt hàng quá hạn kiểm kê luân phiên",
+                    (a > 0 ? $"{a} mặt hàng nhóm A. " : "") + "Lập biên bản đếm các mặt hàng đến hạn ở màn Kiểm kê luân phiên.", n, null, "inventory/cycle-count"));
+        });
+
         // Giao dịch nội bộ (167): phiếu đối ứng nháp chờ đơn vị này ghi sổ, chứng từ nội bộ chưa lập được đối ứng, gốc đổi / huỷ sau khi bên kia đã ghi sổ.
         await Try("intra", async () =>
         {

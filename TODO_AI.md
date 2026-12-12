@@ -1,7 +1,7 @@
 # TODO
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
-- [ ] ERP-GAPS-3 (12/12, đợt 3 — người dùng đồng ý làm theo thứ tự 1→6, mỗi lần "tiếp" một mục): ~~(1) phạm vi dữ liệu theo người dùng (chi nhánh /
+- [x] ERP-GAPS-3 (12/12, đợt 3 — người dùng đồng ý làm theo thứ tự 1→6, mỗi lần "tiếp" một mục): ~~(1) phạm vi dữ liệu theo người dùng (chi nhánh /
       bộ phận, kho, dự án) + báo cáo quyền xung đột~~ (xong 12/12, 164 — còn có thể: phạm vi cho sổ chi tiết / báo cáo theo bộ phận, dự án, hợp đồng,
       lệnh sản xuất, kiểm kê, tài sản; đề nghị mua theo bộ phận; quy tắc xung đột nhiều hơn hai quyền); ~~(2) kiểm soát ngân sách khi phát sinh (cam kết chi ở đề nghị mua / đơn mua / đề nghị chi, cảnh báo /
       chặn vượt)~~ (xong 12/12, 165 — còn có thể: kiểm cả chứng từ chi phí ghi sổ trực tiếp (phiếu chi / phiếu kế toán không qua đề nghị), kiểm soát chi
@@ -12,7 +12,7 @@
       thông báo 01/TB-BCLN), gắn GDLK theo từng chứng từ ngoài đối tượng, gợi ý bên liên kết từ danh mục hợp nhất, tỷ suất điểm c khi đơn vị nhiều lĩnh vực); ~~(4) giao dịch nội bộ giữa các đơn vị trong tập đoàn (chứng từ đối ứng tự sinh 136 / 336, đối chiếu, loại
       trừ hợp nhất)~~ (xong 12/12, 167 — cả cấp trên – trực thuộc 136 / 336 và công ty cùng tập đoàn 131 / 331, phiếu nháp đối ứng tự lập; còn có thể:
       phiếu đối ứng là chứng từ hàng (nhập kho theo số lượng, hoá đơn mua) thay vì phiếu kế toán, bù trừ 131 / 331 giữa công ty cùng tập đoàn, đối chiếu
-      nhiều quan hệ một lần / gửi biên bản qua email, ánh xạ vụ việc / mã thống kê sang bên kia, ngoại tệ đánh giá lại không lập đối ứng); ~~(5) hợp đồng xây dựng ghi nhận theo tiến độ (VAS 15, 337)~~ (xong 12/12, 168 — còn có thể: nhập kỳ ghi nhận hàng loạt nhiều hợp đồng, tự ghi nhận ngay khoản lỗ dự kiến nếu đơn vị chọn chính sách thận trọng, mẫu thuyết minh B09 riêng cho hợp đồng xây dựng, dòng B01 riêng cho 337 khi xác minh được mẫu TT 99, hoá đơn theo tiến độ lập từ màn hợp đồng); (6) kiểm kê kho luân phiên (phân loại ABC, lịch đếm).
+      nhiều quan hệ một lần / gửi biên bản qua email, ánh xạ vụ việc / mã thống kê sang bên kia, ngoại tệ đánh giá lại không lập đối ứng); ~~(5) hợp đồng xây dựng ghi nhận theo tiến độ (VAS 15, 337)~~ (xong 12/12, 168 — còn có thể: nhập kỳ ghi nhận hàng loạt nhiều hợp đồng, tự ghi nhận ngay khoản lỗ dự kiến nếu đơn vị chọn chính sách thận trọng, mẫu thuyết minh B09 riêng cho hợp đồng xây dựng, dòng B01 riêng cho 337 khi xác minh được mẫu TT 99, hoá đơn theo tiến độ lập từ màn hợp đồng); ~~(6) kiểm kê kho luân phiên (phân loại ABC, lịch đếm)~~ (xong 13/12, 169 — còn có thể: phân loại riêng theo từng kho, tiêu chí kết hợp giá trị + tần suất / hàng dễ mất, đếm lại bắt buộc bằng lượt đếm thứ hai thay cho ghi chú, giao việc đếm cho người theo ngày, in phiếu đếm mù, cảnh báo khi kiểm kê luân phiên chưa phủ hết mặt hàng trước kiểm kê năm). ERP-GAPS-3 đã xong cả 6 mục.
 - [x] ERP-GAPS-2 (12/12, đối chiếu đợt 2 với ERP doanh nghiệp lớn — người dùng: "xem có gì để tích hợp", làm lần lượt theo thứ tự, mỗi lần "tiếp" một mục — đã xong (1)–(10)):
       ~~(1) đối chiếu hoá đơn mua với đơn mua theo dung sai, lệch thì chặn thanh toán~~ (154 — còn có thể: đối chiếu 3 chiều khi hàng về trước bằng phiếu
       nhập kho theo đơn rồi hoá đơn sau, dung sai theo số tiền tuyệt đối / riêng từng nhà cung cấp hoặc nhóm hàng, tính lại hàng loạt hoá đơn cũ khi vừa bật);

@@ -4,7 +4,7 @@ import { DataGrid, type Column, type MenuItem } from '../../components/DataGrid'
 import { Combo, DateInput, MoneyInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, download, errorText, get, post, put } from '../../lib/api';
-import { fmtDate, fmtMoney } from '../../lib/format';
+import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openVoucher } from '../cash/CashScreens';
 
@@ -297,7 +297,7 @@ function SetupDialog({ meta, value, onClose, onDone }: { meta: Meta; value: Cont
 }
 
 function EstimateDialog({ c, onClose, onDone }: { c: Contract; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ effective_date: (new Date().toISOString().slice(0, 8) + '01') as string | null,
+  const [f, setF] = useState({ effective_date: (isoToday().slice(0, 8) + '01') as string | null,
     base_revenue: c.contract_value as number | null, total_cost: null as number | null, reason: '' });
   const [err, setErr] = useState('');
   async function ok() {
@@ -339,7 +339,7 @@ function VariationDialog({ c, meta, onClose, onDone }: { c: Contract; meta: Meta
 }
 
 function DecideDialog({ v, kind, onClose, onDone }: { v: Variation; kind: string; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ status: 'approved', date: new Date().toISOString().slice(0, 10) as string | null, note: '' });
+  const [f, setF] = useState({ status: 'approved', date: isoToday() as string | null, note: '' });
   const [err, setErr] = useState('');
   async function ok() {
     try { await post(`/construction/variations/${v.id}/decide`, f); toast('Đã ghi quyết định.'); onDone(); } catch (e) { setErr(errorText(e)); }

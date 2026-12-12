@@ -28,14 +28,16 @@ type StRow = {
   surplus_value: number; shortage_value: number;
   /** Kiểm kê theo vị trí (149); phiếu điều chuyển vị trí tự lập khi xử lý chênh lệch. */
   by_bin?: boolean; bin_move_id?: number | null; bin_move_no?: string | null;
+  /** Kiểm kê luân phiên (169): biên bản một số mặt hàng; đếm mù — ẩn sổ sách đến khi nhập đủ số thực tế. */
+  cycle?: boolean; blind?: boolean;
 };
 type StLine = {
   item_id: number; item_code: string; item_name: string; unit: string; group_name: string | null; cost_method: string;
   system_qty: number; system_value: number; unit_cost: number | null; actual_qty: number | null; note: string | null;
-  bin_id?: number | null; bin_code?: string | null; bin_name?: string | null;
+  bin_id?: number | null; bin_code?: string | null; bin_name?: string | null; abc_class?: string | null;
 };
 const lineKey = (l: { item_id: number; bin_id?: number | null }) => `${l.item_id}:${l.bin_id ?? 0}`;
-type StDetail = { header: StRow; lines: StLine[] };
+type StDetail = { header: StRow; lines: StLine[]; blind_hidden?: boolean };
 
 export function StocktakeScreen() {
   const [from, setFrom] = useState<string | null>(isoYearStart());
@@ -164,7 +166,7 @@ function StocktakeCreate({ onClose, onDone }: { onClose: () => void; onDone: (id
   );
 }
 
-function StocktakeEditor({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
+export function StocktakeEditor({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
   const items = useCatalog('items');
   const bins = useCatalog('warehouse-bins');
   const [addBin, setAddBin] = useState<string | null>(null);
@@ -177,6 +179,7 @@ function StocktakeEditor({ id, onClose, onChanged }: { id: number; onClose: () =
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const done = d?.header.status === 'done';
+  const hidden = !!d?.blind_hidden;
 
   const load = useCallback(async () => {
     try {
@@ -244,6 +247,7 @@ function StocktakeEditor({ id, onClose, onChanged }: { id: number; onClose: () =
   async function finish() {
     setErr('');
     if (todo > 0) return setErr(`Còn ${todo} dòng chưa nhập số thực tế.`);
+    if (hidden) return setErr('Đếm mù: bấm Lưu để hiện số sổ sách, xem chênh lệch trước khi xử lý.');
     // Theo vị trí: chênh lệch thật của mặt hàng = cộng các vị trí; phần còn lại là để nhầm vị trí (phiếu điều chuyển).
     const net = new Map<number, number>();
     lines.forEach((l) => net.set(l.item_id, (net.get(l.item_id) ?? 0) + diffQty(l)));
@@ -273,10 +277,10 @@ function StocktakeEditor({ id, onClose, onChanged }: { id: number; onClose: () =
 
   const h = d?.header;
   return (
-    <Dialog title={h ? `Kiểm kê ${h.stocktake_no} — kho ${h.warehouse_code}${byBin ? ' theo vị trí' : ''} · ${fmtDate(h.stocktake_date)}${done ? ' (đã xử lý)' : ''}` : 'Kiểm kê kho'} onClose={onClose}
+    <Dialog title={h ? `${h.cycle ? 'Kiểm kê luân phiên' : 'Kiểm kê'} ${h.stocktake_no} — kho ${h.warehouse_code}${byBin ? ' theo vị trí' : ''}${h.blind ? ' · đếm mù' : ''} · ${fmtDate(h.stocktake_date)}${done ? ' (đã xử lý)' : ''}` : 'Kiểm kê kho'} onClose={onClose}
       width="min(1180px, 96vw)" bodyClass="voucher-body"
       footer={<>
-        {err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">Thừa {fmtMoney(surplus)} · thiếu {fmtMoney(shortage)}{todo > 0 ? ` · còn ${todo} dòng chưa đếm` : ''}{byBin ? ' · theo từng vị trí (cộng các vị trí mới là chênh lệch thật)' : ''}</span>}
+        {err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{hidden ? 'Đếm mù — số sổ sách hiện khi đã nhập đủ số thực tế và lưu' : <>Thừa {fmtMoney(surplus)} · thiếu {fmtMoney(shortage)}{todo > 0 ? ` · còn ${todo} dòng chưa đếm` : ''}{byBin ? ' · theo từng vị trí (cộng các vị trí mới là chênh lệch thật)' : ''}</>}{h?.cycle ? ' · dòng vượt dung sai của nhóm phải ghi nguyên nhân / kết quả đếm lại' : ''}</span>}
         <button className="btn" onClick={onClose}>Đóng</button>
         {!done && <button className="btn" disabled={busy || !can('voucher.edit')} onClick={doSave}><Save size={15} /> Lưu</button>}
         {!done && <button className="btn btn-primary" disabled={busy || !can('voucher.post')} onClick={finish}><ClipboardCheck size={15} /> Xử lý chênh lệch</button>}
@@ -286,7 +290,7 @@ function StocktakeEditor({ id, onClose, onChanged }: { id: number; onClose: () =
         <label className="fld"><span>Thành phần kiểm kê</span><input className="inp" value={members} disabled={done} onChange={(e) => setMembers(e.target.value)} /></label>
       </div>
       <div className="toolbar" style={{ padding: '6px 0' }}>
-        {!done && <button className="btn btn-sm" onClick={() => setLines((ls) => ls.map((l) => (l.actual_qty === null ? { ...l, actual_qty: l.system_qty } : l)))}><CheckCheck size={14} /> Dòng chưa đếm = sổ sách</button>}
+        {!done && !hidden && <button className="btn btn-sm" onClick={() => setLines((ls) => ls.map((l) => (l.actual_qty === null ? { ...l, actual_qty: l.system_qty } : l)))}><CheckCheck size={14} /> Dòng chưa đếm = sổ sách</button>}
         {!done && byBin && (
           <span style={{ width: 170 }} title="Vị trí của dòng thêm (để trống = chưa xếp vị trí)">
             <Combo value={addBin} options={binOpts} placeholder="Vị trí dòng thêm…" allowClear showValue dropdownWidth={300} onChange={setAddBin} />
@@ -322,15 +326,15 @@ function StocktakeEditor({ id, onClose, onChanged }: { id: number; onClose: () =
             {shown.map((l) => {
               const dq = diffQty(l);
               return (
-                <tr key={lineKey(l)} className={l.actual_qty !== null && dq !== 0 ? 'row-overdue' : ''}>
-                  <td>{l.item_code}</td><td>{l.item_name}{l.cost_method === 'specific' ? <span className="muted small"> · đích danh</span> : null}</td><td>{l.unit}</td>
+                <tr key={lineKey(l)} className={l.actual_qty !== null && dq !== 0 && !hidden ? 'row-overdue' : ''}>
+                  <td>{l.item_code}{l.abc_class ? <span className="tag" style={{ marginLeft: 4 }} title="Nhóm ABC lúc lập biên bản">{l.abc_class}</span> : null}</td><td>{l.item_name}{l.cost_method === 'specific' ? <span className="muted small"> · đích danh</span> : null}</td><td>{l.unit}</td>
                   {byBin && <td title={l.bin_name ?? ''}>{l.bin_code ?? <span className="muted">Chưa xếp vị trí</span>}</td>}
-                  <td className="num">{fmtMoney(l.system_qty, 3)}</td>
+                  <td className="num">{hidden ? <span className="muted">ẩn</span> : fmtMoney(l.system_qty, 3)}</td>
                   <td>{done ? <div className="num">{l.actual_qty === null ? '' : fmtMoney(l.actual_qty, 3)}</div>
                     : <MoneyInput value={l.actual_qty} decimals={3} onChange={(v) => setLine(lineKey(l), { actual_qty: v })} />}</td>
-                  <td className="num">{l.actual_qty === null ? '' : dq > 0 ? `+${fmtMoney(dq, 3)}` : fmtMoney(dq, 3)}</td>
-                  <td className="num">{fmtMoney(cost(l))}</td>
-                  <td className="num">{dq !== 0 ? fmtMoney(dq * cost(l)) : ''}</td>
+                  <td className="num">{l.actual_qty === null || hidden ? '' : dq > 0 ? `+${fmtMoney(dq, 3)}` : fmtMoney(dq, 3)}</td>
+                  <td className="num">{hidden ? '' : fmtMoney(cost(l))}</td>
+                  <td className="num">{dq !== 0 && !hidden ? fmtMoney(dq * cost(l)) : ''}</td>
                   <td>{done ? l.note : <input className="inp" value={l.note ?? ''} onChange={(e) => setLine(lineKey(l), { note: e.target.value })} />}</td>
                 </tr>
               );

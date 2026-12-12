@@ -181,6 +181,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'purchase/price-lists': (s) => <Tags size={s} />,
   'purchase/suppliers': (s) => <Truck size={s} />,
   'inventory/stocktakes': (s) => <ClipboardCheck size={s} />,
+  'inventory/cycle-count': (s) => <ListChecks size={s} />,
   'inventory/by-warehouse': (s) => <Warehouse size={s} />,
   'inventory/slow-moving': (s) => <CalendarClock size={s} />,
   'inventory/receipts': (s) => <PackagePlus size={s} />,

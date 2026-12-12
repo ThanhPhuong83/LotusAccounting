@@ -16,10 +16,10 @@ public sealed record StocktakeFinishInput(string? SurplusAccount, string? Shorta
 /// </summary>
 public static class StockEndpoints
 {
-    private sealed record Head(int Id, string StocktakeNo, DateTime StocktakeDate, int WarehouseId, string Status, bool ByBin);
+    private sealed record Head(int Id, string StocktakeNo, DateTime StocktakeDate, int WarehouseId, string Status, bool ByBin, bool Cycle, bool Blind);
     private sealed record Line(int ItemId, string ItemCode, string CostMethod, decimal SystemQty, decimal SystemValue, decimal? ActualQty, decimal PurchasePrice,
         int? BinId, string? BinCode);
-    private sealed record SysLine(int ItemId, int? BinId, decimal Qty, decimal Value);
+    internal sealed record SysLine(int ItemId, int? BinId, decimal Qty, decimal Value);
     private sealed record BinQty(int ItemId, int? BinId, decimal Qty);
 
     /// <summary>Tồn sổ sách theo mặt hàng của một kho đến hết ngày (tồn đầu kỳ + nhập − xuất đã ghi sổ).</summary>
@@ -51,7 +51,7 @@ public static class StockEndpoints
     /// Tồn sổ sách của kho tại ngày theo mặt hàng (byBin = false) hoặc mặt hàng × vị trí (phần chưa xếp vị trí = tồn kho − các vị trí). Giá trị kho không theo vị trí:
     /// chia theo tỷ lệ số lượng, dòng cuối nhận phần làm tròn.
     /// </summary>
-    private static async Task<List<SysLine>> SystemLinesAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction tx, int companyId, int wh, DateTime d,
+    internal static async Task<List<SysLine>> SystemLinesAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction tx, int companyId, int wh, DateTime d,
         bool byBin, int? groupId, int? onlyItem)
     {
         var totals = (await conn.QueryAsync<(int ItemId, decimal Q, decimal V)>($"""
@@ -127,20 +127,30 @@ public static class StockEndpoints
                 left join bin_moves bm on bm.id = s.bin_move_id
                 where s.id = @id and s.company_id = @companyId
                 """, new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy biên bản kiểm kê.", 404);
+            // Đếm mù (169): biên bản chưa xử lý còn dòng chưa nhập số thực tế → ẩn số sổ sách, đơn giá, chênh lệch.
+            var hide = await conn.ExecuteScalarAsync<bool>("""
+                select s.blind and s.status = 'draft' and exists (select 1 from stocktake_lines l where l.stocktake_id = s.id and l.actual_qty is null)
+                from stocktakes s where s.id = @id
+                """, new { id });
             var lines = await conn.QueryAsync("""
+                with x as (
                 select l.item_id, i.code as item_code, i.name as item_name, i.unit, g.name as group_name, i.cost_method,
                        l.system_qty, l.system_value,
                        -- Đơn giá vốn bình quân của mặt hàng trong kho (theo vị trí: mọi dòng của mặt hàng cùng đơn giá).
                        case when sum(l.system_qty) over w > 0 and sum(l.system_value) over w > 0 then round(sum(l.system_value) over w / sum(l.system_qty) over w, 2)
                             else i.purchase_price end as unit_cost, l.actual_qty, l.note,
-                       l.actual_qty - l.system_qty as diff_qty, l.bin_id, b.code as bin_code, b.name as bin_name
+                       l.actual_qty - l.system_qty as diff_qty, l.bin_id, b.code as bin_code, b.name as bin_name, l.abc_class
                 from stocktake_lines l join items i on i.id = l.item_id left join item_groups g on g.id = i.group_id
                 left join warehouse_bins b on b.id = l.bin_id
                 where l.stocktake_id = @id
                 window w as (partition by l.item_id)
-                order by i.code, b.code nulls first
-                """, new { id });
-            return Results.Ok(new { header, lines });
+                order by i.code, b.code nulls first)
+                select item_id, item_code, item_name, unit, group_name, cost_method, case when @hide then null else system_qty end as system_qty,
+                       case when @hide then null else system_value end as system_value, case when @hide then null else unit_cost end as unit_cost, actual_qty, note,
+                       case when @hide then null else diff_qty end as diff_qty, bin_id, bin_code, bin_name, abc_class
+                from x order by item_code, bin_code nulls first
+                """, new { id, hide });
+            return Results.Ok(new { header, lines, blind_hidden = hide });
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPost("", async (HttpContext ctx, Db db, StocktakeCreateInput i) =>
@@ -153,15 +163,7 @@ public static class StockEndpoints
             var d = i.Date.Date;
             if (i.ByBin && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouse_bins where warehouse_id = @w)", new { w = i.WarehouseId }, tx))
                 throw new ErpException("Kho chưa khai báo vị trí — không kiểm kê theo vị trí được.");
-            var seq = await conn.ExecuteScalarAsync<int>("""
-                insert into voucher_sequences(company_id, voucher_type, period, last_no) values (@companyId, 'KK', @p, 1)
-                on conflict (company_id, voucher_type, period) do update set last_no = voucher_sequences.last_no + 1 returning last_no
-                """, new { companyId, p = d.ToString("yyMM") }, tx);
-            var no = VoucherRules.FormatNumber("KK", d, seq);
-            var id = await conn.ExecuteScalarAsync<int>("""
-                insert into stocktakes(company_id, stocktake_no, stocktake_date, warehouse_id, description, members, created_by, by_bin)
-                values (@companyId, @no, @d::date, @w, @desc, @members, @u, @byBin) returning id
-                """, new { companyId, no, d, w = i.WarehouseId, desc = i.Description?.Trim(), members = i.Members?.Trim(), u = ctx.UserId(), byBin = i.ByBin }, tx);
+            var (id, no) = await CreateHeaderAsync(conn, tx, companyId, ctx.UserId(), i.WarehouseId, d, i.Description, i.Members, i.ByBin, false, false);
             // Mọi mặt hàng (không phải dịch vụ) đang có tồn sổ sách ở kho (theo vị trí: từng vị trí còn hàng + phần chưa xếp); lọc nhóm nếu chọn.
             var sys = await SystemLinesAsync(conn, tx, companyId, i.WarehouseId, d, i.ByBin, i.GroupId, null);
             foreach (var l in sys)
@@ -254,6 +256,7 @@ public static class StockEndpoints
                 plus.AddRange(rec.Surplus.Select(x => (first, x.Bin, x.Quantity, cost)));
                 minus.AddRange(rec.Shortage.Select(x => (first, x.Bin, x.Quantity)));
             }
+            if (h.Cycle) await CycleCountEndpoints.EnsureToleranceAsync(conn, tx, companyId, id);
             var specific = minus.Where(m => m.L.CostMethod == "specific").Select(m => m.L.ItemCode).Distinct().ToList();
             if (specific.Count > 0)
                 throw new ErpException($"Mặt hàng tính giá đích danh / theo dõi lô bị thiếu ({string.Join(", ", specific)}): lập phiếu xuất kho bằng tay để chọn lô, rồi kiểm kê lại.");
@@ -351,13 +354,29 @@ public static class StockEndpoints
         }).RequirePerm(Perm.ReportView);
     }
 
+    /// <summary>Lập đầu biên bản kiểm kê (số KK theo tháng). Biên bản đếm luân phiên (169): cycle, đếm mù blind.</summary>
+    internal static async Task<(int Id, string No)> CreateHeaderAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction tx, int companyId, int userId,
+        int warehouseId, DateTime d, string? description, string? members, bool byBin, bool cycle, bool blind)
+    {
+        var seq = await conn.ExecuteScalarAsync<int>("""
+            insert into voucher_sequences(company_id, voucher_type, period, last_no) values (@companyId, 'KK', @p, 1)
+            on conflict (company_id, voucher_type, period) do update set last_no = voucher_sequences.last_no + 1 returning last_no
+            """, new { companyId, p = d.ToString("yyMM") }, tx);
+        var no = VoucherRules.FormatNumber("KK", d, seq);
+        var id = await conn.ExecuteScalarAsync<int>("""
+            insert into stocktakes(company_id, stocktake_no, stocktake_date, warehouse_id, description, members, created_by, by_bin, cycle, blind)
+            values (@companyId, @no, @d::date, @w, @desc, @members, @u, @byBin, @cycle, @blind) returning id
+            """, new { companyId, no, d = d.Date, w = warehouseId, desc = description?.Trim(), members = members?.Trim(), u = userId, byBin, cycle, blind }, tx);
+        return (id, no);
+    }
+
     private static TradeInput Doc(string type, Head h, string header, string desc, List<TradeLineInput> lines)
         => new(type, null, h.StocktakeDate, h.StocktakeDate, null, null, null, null, desc, header, null, null, null, null, null, 0, true, lines);
 
     private static async Task<Head> HeadAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, int id)
         => await conn.QuerySingleOrDefaultAsync<Head>("""
             select id as "Id", stocktake_no as "StocktakeNo", stocktake_date::timestamp as "StocktakeDate", warehouse_id as "WarehouseId", status as "Status",
-                   by_bin as "ByBin"
+                   by_bin as "ByBin", cycle as "Cycle", blind as "Blind"
             from stocktakes where id = @id and company_id = @companyId for update
             """, new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy biên bản kiểm kê.", 404);
 }

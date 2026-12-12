@@ -168,6 +168,7 @@ BudgetControlEndpoints.Map(api);
 RelatedPartyEndpoints.Map(api);
 IntraEndpoints.Map(api);
 ConstructionEndpoints.Map(api);
+CycleCountEndpoints.Map(api);
 SalesEndpoints.Map(api);
 PurchaseEndpoints.Map(api);
 StockEndpoints.Map(api);

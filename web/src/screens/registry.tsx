@@ -72,6 +72,7 @@ import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SupplierEvaluationScreen } from './purchase/SupplierEvaluationScreen';
 import { RebateScreen } from './trade/RebateScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
+import { CycleCountScreen } from './inventory/CycleCountScreen';
 import { BinMoveScreen, BinStockScreen } from './inventory/BinScreens';
 import { BomScreen, CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen } from './costing/CostingExtraScreens';
 import { AssetCountScreen, AssetMovementScreen, AssetRegisterScreen, AssetUsageScreen, DepreciationByDepartmentScreen } from './assets/AssetExtraScreens';
@@ -357,6 +358,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/issues', title: 'Phiếu xuất kho', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'xk xuat vat tu san xuat', render: () => <TradeScreen type="XK" /> },
   { key: 'inventory/transfers', title: 'Phiếu chuyển kho', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'ck dieu chuyen', render: () => <TradeScreen type="CK" /> },
   { key: 'inventory/excel-import', title: 'Nhập phiếu kho, chuyển kho từ Excel', module: 'inventory', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'nhap excel hang loat phieu nhap xuat chuyen kho lo dich danh', render: () => <TradeImportScreen /> },
+  { key: 'inventory/cycle-count', title: 'Kiểm kê luân phiên (ABC)', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem ke luan phien dem vong cycle count phan loai abc pareto lich dem dung sai do chinh xac ton kho dem mu', render: () => <CycleCountScreen /> },
   { key: 'inventory/stocktakes', title: 'Kiểm kê kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem ke bien ban thua thieu 1381 3381 chenh lech', render: () => <StocktakeScreen /> },
   { key: 'inventory/bin-moves', title: 'Điều chuyển vị trí trong kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'vi tri ngan ke o xep hang doi ke bin', render: () => <BinMoveScreen /> },
   { key: 'inventory/assembly', title: 'Lắp ráp, tháo dỡ', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lap rap thao do linh kien bo phan dinh muc 154 gop hang tach hang', render: () => <AssemblyScreen /> },

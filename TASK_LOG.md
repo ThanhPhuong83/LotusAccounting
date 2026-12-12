@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Kiểm kê kho luân phiên (169)
+- ERP-GAPS-3 mục (6), người dùng giao làm hết, tự chọn phương án. Căn cứ: Luật Kế toán 2015 Điều 40 bắt buộc kiểm kê cuối kỳ kế toán năm (nguồn thứ cấp
+  trích khoản 1) → kiểm kê luân phiên chỉ bổ sung, ghi rõ trên màn. Thông lệ quản trị kho (không phải quy định): ABC theo Pareto, A đếm tháng / B quý /
+  C năm, dung sai 2–5%, độ chính xác tồn kho mục tiêu 98–99% → tất cả là tham số của đơn vị.
+- 169: `cycle_count_policies` (tiêu chí giá trị / số lần xuất, số tháng, ngưỡng A / B, số lần đếm / năm, dung sai % từng nhóm + giá trị tối đa, ngày bắt đầu
+  lịch, đếm mù), `abc_runs`, `item_abc` (nhóm hiện tại, nhóm tính được, gán tay có lý do — phân loại lại giữ nhóm gán tay), `stocktakes.cycle / blind`,
+  `stocktake_lines.abc_class`.
+- `Domain/CycleCount.cs` (phân loại theo tỷ trọng luỹ kế trước mặt hàng, chu kỳ = 365 / số lần làm tròn lên, hạn đếm — chưa đếm thì rải đều trong chu kỳ đầu,
+  dung sai); `Features/CycleCountEndpoints.cs` `/cycle-count/*` (chính sách, phân loại / gán tay, lịch đếm theo kho dời ngày làm việc (lịch đơn vị của
+  danh mục khoá sổ), lập biên bản luân phiên theo hạn hoặc chọn — chặn mặt hàng đang trong biên bản mở, độ chính xác + tuân thủ lịch theo nhóm);
+  `StockEndpoints`: hàm lập đầu biên bản dùng chung, đếm mù ẩn sổ sách / đơn giá / chênh lệch đến khi nhập đủ, xử lý chênh lệch biên bản luân phiên
+  chặn dòng vượt dung sai chưa ghi nguyên nhân. Việc cần làm `cycle-overdue`. Màn **Tồn kho › Nghiệp vụ › Kiểm kê luân phiên (ABC)**; màn Kiểm kê kho
+  hiện nhóm ABC, đếm mù.
+- Sửa kèm: định dạng ngày trong thông báo / Excel hợp đồng xây dựng dùng `dd'/'MM'/'yyyy` (trước ra 28-02-2026 theo văn hoá máy); ngày mặc định trên
+  màn hợp đồng xây dựng theo giờ máy (`isoToday`) thay vì UTC.
+- Kiểm thử: `dotnet test` 951/951 (+7 CycleCountTests); t216 TẤT CẢ OK; ui/erp-216-shot.js UI OK; t215 chạy lại OK; hồi quy 69 kịch bản (reg216).
+
 ## 2026-12-12 — Claude — Hợp đồng xây dựng theo Chuẩn mực kế toán số 15 (168)
 - Người dùng giao làm hết ERP-GAPS-3, tự chọn phương án tốt nhất, không hỏi → mục (5). Đọc nguyên văn VAS 15 (ketoanthienung.net): đoạn 22a / 22b (hai
   cách thanh toán), 23–24 (điều kiện tin cậy), 30–31 (3 phương pháp, chi phí loại trừ), 32–35 (không tin cậy → doanh thu bằng chi phí có khả năng thu

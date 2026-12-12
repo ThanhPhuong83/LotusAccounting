@@ -771,3 +771,10 @@
 - Kỳ ghi nhận tính **luỹ kế** rồi lập phiếu phần chênh lệch với kỳ trước (âm → đảo vế); chỉ xoá kỳ cuối. Dự toán / chấp thuận khoản thay đổi phải có hiệu
   lực sau kỳ cuối (đoạn 36). Lỗ dự kiến chỉ cảnh báo (VAS 15 không quy định trích trước). Giá vốn theo tỷ lệ không vượt chi phí đã phát sinh.
 
+## Kiểm kê luân phiên (169)
+- Biên bản luân phiên là `stocktakes` với `cycle = true` — dùng chung sửa / xử lý chênh lệch của kiểm kê kho; lập đầu biên bản qua `StockEndpoints.CreateHeaderAsync`.
+  Đếm mù (`blind`): GET biên bản trả `blind_hidden` và null số sổ sách / đơn giá / chênh lệch khi còn dòng chưa nhập số thực tế.
+- Lần đếm gần nhất của mặt hàng × kho = biên bản đã xử lý (luân phiên hoặc toàn kho) có dòng đã nhập số thực tế. Mặt hàng chưa xếp nhóm = C. Lịch dùng
+  `CloseChecklistEndpoints.CalendarAsync` (ngày làm việc + ngày nghỉ của đơn vị).
+- Mọi ngưỡng / tần suất / dung sai là tham số trong `cycle_count_policies` — không viết cứng; định dạng ngày trong chuỗi C# luôn `dd'/'MM'/'yyyy`.
+

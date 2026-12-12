@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-13 — Kiểm kê kho luân phiên (ABC)
+- Màn mới **Tồn kho › Nghiệp vụ › Kiểm kê luân phiên (ABC)** gồm 4 thẻ: Lịch đếm, Phân loại ABC, Độ chính xác, Chính sách.
+- **Chính sách** của đơn vị: phân loại theo giá trị xuất kho hoặc số lần xuất trong N tháng, ngưỡng luỹ kế A / B, số lần đếm mỗi năm từng nhóm (mặc định 12 / 4
+  / 1), dung sai chênh lệch từng nhóm (mặc định 0% / 2% / 5%) và giá trị chênh lệch tối đa, ngày bắt đầu lịch, đếm mù mặc định.
+- **Phân loại ABC** theo Pareto; gán nhóm tay có lý do (lần phân loại sau giữ nguyên), bỏ gán tay; nhật ký.
+- **Lịch đếm** theo kho: hạn đếm từng mặt hàng (lần đếm gần nhất + chu kỳ nhóm; chưa đếm thì rải đều để khối lượng mỗi ngày đều nhau; trùng ngày nghỉ dời
+  sang ngày làm việc), quá hạn / đến hạn / sắp tới, khối lượng đếm các ngày tới; lập biên bản cho hàng đến hạn hoặc hàng chọn.
+- **Biên bản luân phiên** dùng chung màn Kiểm kê kho: đếm mù (ẩn số sổ sách đến khi nhập đủ), nhóm ABC trên từng dòng, dòng vượt dung sai phải ghi nguyên
+  nhân / kết quả đếm lại trước khi xử lý chênh lệch.
+- **Độ chính xác tồn kho** theo nhóm: tỷ lệ lượt đếm trong dung sai, theo giá trị, tuân thủ lịch; việc cần làm báo mặt hàng quá hạn đếm.
+- Kiểm kê luân phiên không thay thế kiểm kê cuối kỳ kế toán năm (Luật Kế toán 2015, Điều 40).
+
 ## 2026-12-12 — Hợp đồng xây dựng (Chuẩn mực kế toán số 15)
 - Màn mới **Dự án › Nghiệp vụ › Hợp đồng xây dựng (doanh thu theo phần hoàn thành)**; TK mới **337 Thanh toán theo tiến độ hợp đồng xây dựng**.
 - **Thiết lập** trên hợp đồng bán + vụ việc (công trình): thanh toán *theo tiến độ kế hoạch* (doanh thu theo phần công việc hoàn thành do nhà thầu tự xác

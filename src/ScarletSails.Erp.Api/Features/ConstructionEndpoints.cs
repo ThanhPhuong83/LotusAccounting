@@ -239,7 +239,7 @@ public static class ConstructionEndpoints
             var c = await LoadAsync(conn, tx, ctx.CompanyId(), id);
             var last = await LastPeriodAsync(conn, tx, id);
             if (last is not null && i.EffectiveDate.Date <= last.PeriodEnd)
-                throw new ErpException($"Đã ghi nhận đến ngày {last.PeriodEnd:dd/MM/yyyy} — dự toán điều chỉnh có hiệu lực sau ngày đó (thay đổi ước tính áp dụng từ kỳ thay đổi, đoạn 36).", 409);
+                throw new ErpException($"Đã ghi nhận đến ngày {last.PeriodEnd:dd'/'MM'/'yyyy} — dự toán điều chỉnh có hiệu lực sau ngày đó (thay đổi ước tính áp dụng từ kỳ thay đổi, đoạn 36).", 409);
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from construction_estimates where construction_id = @id and effective_date = @d::date)",
                     new { id, d = i.EffectiveDate.Date }, tx))
                 throw new ErpException("Đã có dự toán có hiệu lực cùng ngày.", 409);
@@ -248,7 +248,7 @@ public static class ConstructionEndpoints
                 values (@id, @d::date, @r, @c, @reason, @u) returning id
                 """, new { id, d = i.EffectiveDate.Date, r = i.BaseRevenue, c = i.TotalCost, reason, u = ctx.UserId() }, tx);
             await Audit.WriteAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), "estimate", "construction", id,
-                $"{c.ContractCode}: dự toán từ {i.EffectiveDate:dd/MM/yyyy} doanh thu {i.BaseRevenue:0}, chi phí {i.TotalCost:0} — {reason}");
+                $"{c.ContractCode}: dự toán từ {i.EffectiveDate:dd'/'MM'/'yyyy} doanh thu {i.BaseRevenue:0}, chi phí {i.TotalCost:0} — {reason}");
             await tx.CommitAsync();
             return Results.Ok(new { id = eid });
         }).RequirePerm(Perm.VoucherEdit);
@@ -263,7 +263,7 @@ public static class ConstructionEndpoints
             var last = await LastPeriodAsync(conn, tx, id);
             if (last is not null && d <= last.PeriodEnd) throw new ErpException("Dự toán đã dùng cho kỳ ghi nhận — xoá các kỳ đó trước.", 409);
             await conn.ExecuteAsync("delete from construction_estimates where id = @eid", new { eid }, tx);
-            await Audit.WriteAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), "estimate-delete", "construction", id, $"{c.ContractCode}: xoá dự toán từ {d:dd/MM/yyyy}");
+            await Audit.WriteAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), "estimate-delete", "construction", id, $"{c.ContractCode}: xoá dự toán từ {d:dd'/'MM'/'yyyy}");
             await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.VoucherEdit);
@@ -303,7 +303,7 @@ public static class ConstructionEndpoints
             var last = await LastPeriodAsync(conn, tx, c.Id);
             var date = i.Status == "pending" ? (DateTime?)null : (i.Date ?? throw new ErpException("Chọn ngày chấp thuận / từ chối.")).Date;
             if (last is not null && ((date is { } d && d <= last.PeriodEnd) || (v.Status == "approved" && v.Decided <= last.PeriodEnd)))
-                throw new ErpException($"Đã ghi nhận đến ngày {last.PeriodEnd:dd/MM/yyyy} — ngày chấp thuận / khoản đã tính phải sau kỳ ghi nhận cuối.", 409);
+                throw new ErpException($"Đã ghi nhận đến ngày {last.PeriodEnd:dd'/'MM'/'yyyy} — ngày chấp thuận / khoản đã tính phải sau kỳ ghi nhận cuối.", 409);
             await conn.ExecuteAsync("""
                 update construction_variations set status = @s, decided_date = @date::date, decided_by = case when @s = 'pending' then null else @u end,
                        decision_note = @note where id = @vid
@@ -345,7 +345,7 @@ public static class ConstructionEndpoints
             if (c.Status != "active") throw new ErpException("Hợp đồng đã hoàn thành — mở lại để ghi nhận thêm.", 409);
             var end = i.PeriodEnd.Date;
             var last = await LastPeriodAsync(conn, tx, id);
-            if (last is not null && end <= last.PeriodEnd) throw new ErpException($"Kỳ ghi nhận phải sau kỳ cuối ({last.PeriodEnd:dd/MM/yyyy}).", 409);
+            if (last is not null && end <= last.PeriodEnd) throw new ErpException($"Kỳ ghi nhận phải sau kỳ cuối ({last.PeriodEnd:dd'/'MM'/'yyyy}).", 409);
             if (c.ProgressMethod == "survey" && i.Reliable && c.BillingMethod == "plan" && (i.Evidence?.Trim().Length ?? 0) < MinReason)
                 throw new ErpException($"Phương pháp đánh giá phần công việc: ghi căn cứ đánh giá (biên bản, người đánh giá…) ít nhất {MinReason} ký tự.");
             if (!i.Reliable && (i.Evidence?.Trim().Length ?? 0) < MinReason)
@@ -360,7 +360,7 @@ public static class ConstructionEndpoints
             if (entries.Count > 0)
             {
                 var input = new VoucherInput("PK", null, end, end, c.PartnerId, null, null, null,
-                    $"Ghi nhận doanh thu, chi phí hợp đồng xây dựng {c.ContractCode} theo phần công việc hoàn thành đến {end:dd/MM/yyyy}", "VND", 1, null, null, 0, true,
+                    $"Ghi nhận doanh thu, chi phí hợp đồng xây dựng {c.ContractCode} theo phần công việc hoàn thành đến {end:dd'/'MM'/'yyyy}", "VND", 1, null, null, 0, true,
                     entries.Select(e => new VoucherLineInput(e.Debit, e.Credit, e.Amount, $"{e.Description} — {c.ContractCode}", c.PartnerId, c.JobId)).ToList());
                 vid = await vs.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), input);
             }
@@ -377,7 +377,7 @@ public static class ConstructionEndpoints
                 cr = d.Result.CumRevenue, cc = d.Result.CumCost, rt = d.Result.RevenueThis, ct = d.Result.CostThis, vid, u = ctx.UserId(),
             }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "period", "construction", id,
-                $"{c.ContractCode} đến {end:dd/MM/yyyy}: doanh thu {d.Result.RevenueThis:0}, giá vốn {d.Result.CostThis:0}" + (d.Result.Percent is { } p ? $", hoàn thành {p:0.##}%" : ""));
+                $"{c.ContractCode} đến {end:dd'/'MM'/'yyyy}: doanh thu {d.Result.RevenueThis:0}, giá vốn {d.Result.CostThis:0}" + (d.Result.Percent is { } p ? $", hoàn thành {p:0.##}%" : ""));
             await tx.CommitAsync();
             var no = vid is long v ? await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @v", new { v }) : null;
             return Results.Ok(new { id = pid, voucher_id = vid, voucher_no = no, revenue_this = d.Result.RevenueThis, cost_this = d.Result.CostThis, warnings = d.Result.Warnings });
@@ -393,7 +393,7 @@ public static class ConstructionEndpoints
             if (last is null || last.Id != pid) throw new ErpException("Chỉ xoá được kỳ ghi nhận cuối cùng.", 409);
             if (last.VoucherId is long v) await VoucherService.DeleteInTxAsync(conn, tx, companyId, ctx.UserId(), v);
             await conn.ExecuteAsync("delete from construction_periods where id = @pid", new { pid }, tx);
-            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "period-delete", "construction", id, $"{c.ContractCode}: xoá kỳ ghi nhận {last.PeriodEnd:dd/MM/yyyy}");
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "period-delete", "construction", id, $"{c.ContractCode}: xoá kỳ ghi nhận {last.PeriodEnd:dd'/'MM'/'yyyy}");
             await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.VoucherPost);
@@ -527,7 +527,7 @@ public static class ConstructionEndpoints
         var ws = wb.Worksheets.Add("Hop dong xay dung");
         ws.Style.Font.FontName = "Times New Roman";
         ws.Style.Font.FontSize = 11;
-        ws.Cell(1, 1).SetValue($"HỢP ĐỒNG XÂY DỰNG — TÌNH HÌNH GHI NHẬN DOANH THU, CHI PHÍ ĐẾN NGÀY {at:dd/MM/yyyy} (Chuẩn mực kế toán số 15)").Style.Font.SetBold();
+        ws.Cell(1, 1).SetValue($"HỢP ĐỒNG XÂY DỰNG — TÌNH HÌNH GHI NHẬN DOANH THU, CHI PHÍ ĐẾN NGÀY {at:dd'/'MM'/'yyyy} (Chuẩn mực kế toán số 15)").Style.Font.SetBold();
         string[] h = ["Hợp đồng", "Khách hàng", "Vụ việc", "Cách thanh toán", "Tổng doanh thu", "Tổng chi phí dự toán", "Lãi (lỗ) dự kiến", "Chi phí đã phát sinh",
             "Tỷ lệ hoàn thành (%)", "Ghi nhận đến", "Doanh thu luỹ kế", "Giá vốn luỹ kế", "Hoá đơn theo tiến độ luỹ kế", "Phải thu theo tiến độ kế hoạch",
             "Phải trả theo tiến độ kế hoạch", "Chi phí dở dang"];
@@ -542,7 +542,7 @@ public static class ConstructionEndpoints
             decimal?[] v = [x.TotalRevenue, x.TotalCost, x.ExpectedProfit, x.CostIncurred, x.Percent, null, x.CumRevenue, x.CumCost, x.Billed, x.ProgressReceivable,
                 x.ProgressPayable, x.Wip];
             for (var c = 0; c < v.Length; c++) if (v[c] is { } d) ws.Cell(r, 5 + c).SetValue(d).Style.NumberFormat.Format = c == 4 ? "0.00" : "#,##0";
-            if (x.LastPeriod is { } lp) ws.Cell(r, 10).SetValue(lp.ToString("dd/MM/yyyy"));
+            if (x.LastPeriod is { } lp) ws.Cell(r, 10).SetValue(lp.ToString("dd'/'MM'/'yyyy"));
             r++;
         }
         ws.Cell(r, 1).SetValue("Cộng").Style.Font.SetBold();
