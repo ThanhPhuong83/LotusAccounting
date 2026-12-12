@@ -313,6 +313,11 @@ const ACTION: Record<string, string> = {
   'delete-receipt': 'Xoá lần nhận', settle: 'Quyết toán', 'undo-settle': 'Huỷ quyết toán',
   operations: 'Sửa công đoạn', schedule: 'Lập lại lịch công đoạn', 'op-dates': 'Dời ngày công đoạn', 'op-close': 'Kết thúc / mở lại công đoạn',
   'operation-report': 'Báo cáo công đoạn', 'delete-operation-report': 'Xoá báo cáo công đoạn', uncomplete: 'Xoá báo hoàn thành',
+  'close-settings': 'Tuỳ chọn danh mục khoá sổ', 'close-template': 'Mẫu việc khoá sổ', 'delete-close-template': 'Xoá mẫu việc khoá sổ',
+  'close-generate': 'Sinh danh mục khoá sổ', 'delete-close-checklist': 'Xoá danh mục khoá sổ', 'close-task': 'Thêm / sửa việc khoá sổ',
+  'delete-close-task': 'Xoá việc khoá sổ', 'close-start': 'Bắt đầu việc khoá sổ', 'close-complete': 'Hoàn thành việc khoá sổ',
+  'close-approve': 'Duyệt việc khoá sổ', 'close-reject': 'Trả lại việc khoá sổ', 'close-reopen': 'Mở lại việc khoá sổ',
+  'close-na': 'Việc khoá sổ không áp dụng', 'close-restore': 'Bỏ không áp dụng việc khoá sổ', 'lock-override': 'Khoá sổ vượt danh mục',
 };
 const ENTITY: Record<string, string> = {
   voucher: 'Chứng từ', auth: 'Đăng nhập', 'period-end': 'Cuối kỳ', items: 'Mặt hàng', partners: 'Đối tượng', jobs: 'Vụ việc', accounts: 'Tài khoản',
@@ -322,6 +327,7 @@ const ENTITY: Record<string, string> = {
   warehouses: 'Kho', item_groups: 'Nhóm hàng', 'hr-cost': 'Chi phí nhân sự', 'cash-request': 'Đề nghị thu chi', 'credit': 'Hạn mức nợ',
   lot_recall: 'Hồ sơ thu hồi sản phẩm', maintenance_plan: 'Kế hoạch bảo trì', maintenance_order: 'Lệnh bảo trì', asset_meter: 'Chỉ số sử dụng tài sản', 'subcontract-order': 'Lệnh gia công',
   production_orders: 'Lệnh sản xuất', work_centers: 'Trung tâm công việc', routings: 'Quy trình công nghệ',
+  close_task_templates: 'Mẫu việc khoá sổ', close_checklists: 'Danh mục khoá sổ', close_tasks: 'Việc khoá sổ', period: 'Kỳ kế toán',
 };
 
 export function AuditLogScreen() {

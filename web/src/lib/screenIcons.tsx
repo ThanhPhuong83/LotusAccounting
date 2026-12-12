@@ -57,6 +57,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'gl/fs-b09': (s) => <ScrollText size={s} />,
   'gl/period-end': (s) => <CalendarCheck size={s} />,
   'gl/periods': (s) => <Lock size={s} />,
+  'gl/close-checklist': (s) => <ListChecks size={s} />,
   'gl/post-batch': (s) => <BookCheck size={s} />,
   'gl/renumber': (s) => <ArrowDown01 size={s} />,
   'gl/reversals': (s) => <Undo2 size={s} />,

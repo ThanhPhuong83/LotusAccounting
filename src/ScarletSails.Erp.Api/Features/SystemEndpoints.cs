@@ -12,7 +12,8 @@ public sealed record CompanyInput(string Code, string Name, string? TaxCode, str
 public sealed record UserInput(string Username, string FullName, string? Email, string? Password, int? RoleId,
     bool IsAdmin, bool IsActive, int[]? CompanyIds);
 public sealed record RoleInput(string Code, string Name, string[] Permissions);
-public sealed record PeriodInput(bool Locked);
+/// <summary>Khoá / mở khoá sổ. Reason: lý do khoá vượt khi danh mục khoá sổ còn việc bắt buộc chưa xong (chỉ quản trị hệ thống).</summary>
+public sealed record PeriodInput(bool Locked, string? Reason = null);
 public sealed record SavedFilterInput(string ScreenKey, string Name, string Payload);
 
 public static class SystemEndpoints
@@ -48,6 +49,7 @@ public static class SystemEndpoints
         [Perm.MaintenanceApprove] = "Hoàn thành / huỷ hoàn thành lệnh bảo trì (kết chuyển chi phí, chi phí trả trước, tăng nguyên giá do nâng cấp)",
         [Perm.SubcontractEdit] = "Lập / sửa lệnh gia công ngoài, giao / nhận lại NVL, nhận thành phẩm gia công (tiêu hao NVL, phí gia công, chi phí khác)",
         [Perm.SubcontractApprove] = "Quyết toán / huỷ quyết toán lệnh gia công (NVL còn lại: nhận lại kho, bắt bồi thường, tính vào giá thành)",
+        [Perm.CloseManage] = "Quản lý danh mục việc khoá sổ: mẫu việc, sinh danh mục kỳ, phân công / hạn / phụ thuộc, đánh dấu không áp dụng",
     };
 
     public static void Map(RouteGroupBuilder api)
@@ -307,8 +309,23 @@ public static class SystemEndpoints
             var companyId = ctx.CompanyId();
             // Khoá sổ: ghi kèm kết quả kiểm tra trước khoá vào nhật ký (khoá khi còn mục chưa đạt thì người xem lại biết).
             string? check = null;
+            string? overrideNote = null;
             if (input.Locked)
             {
+                // Danh mục việc khoá sổ (163): còn việc bắt buộc chưa hoàn thành → chặn; quản trị hệ thống khoá vượt phải ghi lý do.
+                var blockers = await CloseChecklistEndpoints.BlockersAsync(db, pe, companyId, year, month);
+                if (blockers.Count > 0)
+                {
+                    var reason = input.Reason?.Trim();
+                    var head = $"Danh mục khoá sổ tháng {month:00}/{year} còn {blockers.Count} việc bắt buộc chưa xong: "
+                        + string.Join("; ", blockers.Take(10)) + (blockers.Count > 10 ? "…" : "") + ".";
+                    if (!ctx.User.IsAdmin())
+                        throw new ErpException(head + " Hoàn thành các việc này (hoặc đánh dấu không áp dụng) trước khi khoá sổ.", 409);
+                    if (string.IsNullOrEmpty(reason) || reason.Length < 10)
+                        throw new ErpException(head + " Quản trị hệ thống khoá vượt phải ghi lý do (ít nhất 10 ký tự).", 409);
+                    if (reason.Length > 1000) throw new ErpException("Lý do khoá vượt tối đa 1000 ký tự.");
+                    overrideNote = $"Khoá vượt danh mục khoá sổ ({blockers.Count} việc chưa xong: {string.Join("; ", blockers.Take(20))}). Lý do: {reason}";
+                }
                 try { check = PeriodCloseCheckEndpoints.Summary((await PeriodCloseCheckEndpoints.RunAsync(db, pe, companyId, year, month)).Items); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { check = "Không chạy được kiểm tra trước khoá: " + ex.Message; }
             }
@@ -320,6 +337,8 @@ public static class SystemEndpoints
                 set is_locked = excluded.is_locked, locked_by = excluded.locked_by, locked_at = excluded.locked_at
                 """, new { companyId, year, month, input.Locked, userId = ctx.UserId() });
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), input.Locked ? "lock" : "unlock", "period", $"{year}-{month:00}", check);
+            if (overrideNote is not null)
+                await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "lock-override", "period", $"{year}-{month:00}", overrideNote);
             return Results.Ok();
         }).RequirePerm(Perm.PeriodLock);
 

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AlertOctagon, AlertTriangle, CheckCircle2, ChevronRight, Info, ListChecks, Lock, LockOpen, RefreshCw } from 'lucide-react';
 import { confirmDialog, Dialog, Spinner, toast } from '../components/ui';
-import { errorText, get, put } from '../lib/api';
+import { ApiError, errorText, get, put } from '../lib/api';
 import { fmtDateTime, fmtMoney } from '../lib/format';
-import { can } from '../lib/session';
+import { can, getSession } from '../lib/session';
 
 type Period = { month: number; is_locked: boolean; locked_at: string | null; locked_by_name: string | null; voucher_count: number };
 
@@ -108,6 +108,10 @@ function CloseCheckDialog(props: { year: number; month: number; canLock: boolean
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showOk, setShowOk] = useState(false);
+  // Danh mục khoá sổ (163) còn việc bắt buộc chưa xong: thông báo chặn; quản trị hệ thống khoá vượt phải ghi lý do.
+  const [blocked, setBlocked] = useState('');
+  const [reason, setReason] = useState('');
+  const isAdmin = !!getSession()?.user.is_admin;
 
   const run = useCallback(() => {
     setErr('');
@@ -120,11 +124,12 @@ function CloseCheckDialog(props: { year: number; month: number; canLock: boolean
   async function lock() {
     setBusy(true);
     try {
-      await put(`/periods/${year}/${month}`, { locked: true });
+      await put(`/periods/${year}/${month}`, { locked: true, reason: blocked ? reason.trim() : null });
       toast(`Đã khoá sổ tháng ${month}/${year}.`);
       props.onLocked();
     } catch (e) {
-      toast(errorText(e), 'error');
+      if (e instanceof ApiError && e.status === 409 && e.message.startsWith('Danh mục khoá sổ')) setBlocked(e.message);
+      else toast(errorText(e), 'error');
     } finally {
       setBusy(false);
     }
@@ -147,14 +152,26 @@ function CloseCheckDialog(props: { year: number; month: number; canLock: boolean
           <span className="grow" />
           <button className="btn" onClick={props.onClose}>Đóng</button>
           {props.canLock && (
-            <button className={'btn ' + (blocking ? 'btn-danger' : 'btn-primary')} disabled={!data || busy || (blocking && !ack)} onClick={lock}>
-              <Lock size={14} /> {blocking ? 'Vẫn khoá sổ' : 'Khoá sổ'}
+            <button className={'btn ' + (blocking || blocked ? 'btn-danger' : 'btn-primary')} data-testid="cc-lock"
+              disabled={!data || busy || (blocking && !ack) || (!!blocked && (!isAdmin || reason.trim().length < 10))} onClick={lock}>
+              <Lock size={14} /> {blocked ? 'Khoá vượt danh mục' : blocking ? 'Vẫn khoá sổ' : 'Khoá sổ'}
             </button>
           )}
         </>
       }
     >
       {err && <div className="form-error">{err}</div>}
+      {blocked && (
+        <div className="form-error" data-testid="cc-blocked" style={{ marginBottom: 8 }}>
+          {blocked} <a href="#/gl/close-checklist" onClick={props.onClose}>Mở Danh mục khoá sổ</a>
+          {isAdmin && (
+            <label className="fld" style={{ marginTop: 6 }}>
+              <span>Lý do khoá vượt (quản trị hệ thống, ít nhất 10 ký tự — ghi nhật ký)</span>
+              <textarea className="inp" rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="cc-reason" />
+            </label>
+          )}
+        </div>
+      )}
       {!data && !err && <div className="cc-loading"><Spinner /> Đang kiểm tra số liệu tháng {mm}/{year}…</div>}
       {data && (
         <>

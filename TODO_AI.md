@@ -1,7 +1,7 @@
 # TODO
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
-- [ ] ERP-GAPS-2 (12/12, đối chiếu đợt 2 với ERP doanh nghiệp lớn — người dùng: "xem có gì để tích hợp", làm lần lượt theo thứ tự, mỗi lần "tiếp" một mục):
+- [x] ERP-GAPS-2 (12/12, đối chiếu đợt 2 với ERP doanh nghiệp lớn — người dùng: "xem có gì để tích hợp", làm lần lượt theo thứ tự, mỗi lần "tiếp" một mục — đã xong (1)–(10)):
       ~~(1) đối chiếu hoá đơn mua với đơn mua theo dung sai, lệch thì chặn thanh toán~~ (154 — còn có thể: đối chiếu 3 chiều khi hàng về trước bằng phiếu
       nhập kho theo đơn rồi hoá đơn sau, dung sai theo số tiền tuyệt đối / riêng từng nhà cung cấp hoặc nhóm hàng, tính lại hàng loạt hoá đơn cũ khi vừa bật);
       ~~(2) đánh giá nhà cung cấp (điểm giá, giao đúng hạn, đúng số lượng, chất lượng từ trả lại / giảm giá hàng mua)~~ (155 — còn có thể: ngày giao theo
@@ -31,7 +31,9 @@
       bán thẳng cho khách từ kho bên gia công, nhập Excel định mức lệnh); ~~(9) công đoạn sản xuất, trung tâm công việc, năng lực máy~~
       (162 — còn có thể: lập lịch năng lực hữu hạn (xếp lại theo ưu tiên khi quá tải), công đoạn thuê ngoài gắn lệnh gia công, công đoạn chạy song song /
       chồng lấn, báo cáo công đoạn từ thiết bị / quét mã, giờ công lấy từ chấm công, hiệu suất OEE, sơ đồ Gantt kéo thả, in phiếu công đoạn, nhập Excel quy trình);
-      (10) danh mục việc khoá sổ cuối kỳ (người phụ trách, hạn, trạng thái, phụ thuộc).
+      ~~(10) danh mục việc khoá sổ cuối kỳ (người phụ trách, hạn, trạng thái, phụ thuộc)~~ (163 — còn có thể: thư nhắc riêng từng người phụ trách /
+      người duyệt, người thay thế khi vắng (uỷ quyền), danh mục khoá sổ năm (quyết toán), nhiều cấp duyệt, sao chép phân công từ kỳ trước, mẫu theo vai trò
+      thay vì người, gắn thêm mục kiểm tra khác (đối chiếu ngân hàng, kiểm kê quỹ đã lập), lịch dạng Gantt, xuất danh mục ra Excel / PDF ký duyệt).
 - [x] ERP-SAP-GAPS (11/12, người dùng chọn làm theo thứ tự — xong 1–4, 6): ~~(1) đơn vị tính quy đổi~~ (140); ~~(2) phiếu giao hàng tách hoá đơn~~ (141);
       ~~(3) đề nghị mua → báo giá NCC → so sánh → đơn mua (có duyệt)~~ (142); ~~(4) doanh thu chưa thực hiện 3387 phân bổ nhiều kỳ~~ (143); ~~(6) lãi lỗ theo bộ phận / kênh / khu vực
       (trung tâm chi phí, phân bổ chi phí chung)~~ (báo cáo theo mã thống kê). Có thể thêm: tỷ lệ phân bổ cố định từng mã, phân bổ theo từng TK chi phí khác

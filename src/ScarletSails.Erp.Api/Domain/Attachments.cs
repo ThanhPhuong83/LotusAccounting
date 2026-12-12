@@ -51,14 +51,20 @@ public static class AttachmentOwners
     public static readonly AttachmentOwner QcInspection = new("qc", "qc/inspections", "qc_inspection_id", "qc_inspections", "phiếu kiểm tra chất lượng",
         Perm.VoucherView, Perm.QcEdit, "'Phiếu kiểm tra ' || {0}.insp_no");
 
-    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job, QcInspection];
+    /// <summary>Việc khoá sổ cuối kỳ (163): biên bản đối chiếu, sao kê, bảng tính làm bằng chứng hoàn thành; kỳ đã khoá sổ thì chỉ xem.</summary>
+    public static readonly AttachmentOwner CloseTask = new("close_task", "close/tasks", "close_task_id", "close_tasks", "việc khoá sổ", Perm.VoucherView,
+        Perm.VoucherView, "'Việc khoá sổ ' || lpad({0}.month::text, 2, '0') || '/' || {0}.year || ': ' || {0}.title",
+        "exists(select 1 from fiscal_periods f where f.company_id = {0}.company_id and f.year = {0}.year and f.month = {0}.month and f.is_locked)",
+        "Kỳ đã khoá sổ — chỉ xem tệp của việc khoá sổ.");
+
+    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job, QcInspection, CloseTask];
 
     public static AttachmentOwner ByKind(string kind)
         => All.FirstOrDefault(o => o.Kind == kind) ?? throw new ErpException("Loại chủ tệp đính kèm không hợp lệ.");
 
     /// <summary>Chủ của một tệp theo các cột khoá ngoại (đúng một cột có giá trị — ràng buộc attachments_one_owner).</summary>
     public static (AttachmentOwner Owner, long Id) Of(long? voucherId, int? orderId, int? assetId, int? loanId, int? partnerId, int? cashRequestId = null,
-        int? jobId = null, int? qcInspectionId = null)
+        int? jobId = null, int? qcInspectionId = null, int? closeTaskId = null)
         => voucherId is long v ? (Voucher, v)
          : orderId is int o ? (Order, o)
          : assetId is int a ? (Asset, a)
@@ -67,6 +73,7 @@ public static class AttachmentOwners
          : cashRequestId is int c ? (CashRequest, c)
          : jobId is int j ? (Job, j)
          : qcInspectionId is int q ? (QcInspection, q)
+         : closeTaskId is int ct ? (CloseTask, ct)
          : throw new ErpException("Tệp đính kèm không có chủ.");
 
     /// <summary>SQL loại chủ của dòng attachments (bí danh {alias}) — dùng cho thống kê dung lượng.</summary>

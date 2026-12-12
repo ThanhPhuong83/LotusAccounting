@@ -252,6 +252,13 @@
   `fixed_assets.maintenance_order_id` — không sửa giá trị / TK / kỳ ở danh mục, không huỷ ghi tăng riêng. Tính lại giá xuất kho có thể đổi giá trị XK gắn
   lệnh đã hoàn thành → việc cần làm "maintenance-drift" (huỷ hoàn thành rồi hoàn thành lại). Kế hoạch theo chỉ số: mốc = `completed_meter` của lần hoàn
   thành gần nhất (bắt buộc nhập), chưa có thì `start_meter`.
+- **Danh mục khoá sổ (163)**: việc gắn kèm `link_type` 'job' (mã `PeriodEndService.Jobs`) / 'check' (mã `CloseChecklist.CheckLinks` = mã mục của
+  `PeriodCloseCheck`); mức = mức xấu nhất của mục kiểm tra cùng mã ("job-" + mã với nghiệp vụ). Đồng bộ (`CloseChecklistEndpoints.SyncAsync`) chạy khi mở /
+  cập nhật danh mục và khi khoá sổ — không chạy trong Việc cần làm (nặng). Quy tắc: đạt (ok) + việc trước xong → hoàn thành (có người duyệt → chờ duyệt,
+  `auto`); hoàn thành mà mục thành mức cao, hoặc do hệ thống hoàn thành mà nay chưa đạt → mở lại; việc đã xong quay về chưa xong thì các việc sau đã hoàn
+  thành / chờ duyệt mở lại theo. Hoàn thành tay khi mục gắn kèm warn / info phải có giải trình; high thì không. Kỳ đã khoá: mọi sửa / thao tác / tệp bị chặn.
+  Thêm mục kiểm tra mới vào PeriodCloseCheck mà muốn gắn vào việc thì thêm vào `CloseChecklist.CheckLinks`. So trùng tên làm ở ứng dụng (CSDL `lower()` không
+  hạ chữ có dấu).
 - **Công đoạn sản xuất (162)**: lệnh sản xuất chụp `routing_operations` vào `production_order_operations` theo dòng thành phẩm khi lập / sửa
   (`RoutingStore.SnapshotAsync`), lập lịch lùi từ `due_date` với năng lực vô hạn (`Routing.Schedule`; không kịp → tiến từ ngày lệnh, `late`); `manual_dates`
   giữ ngày tay trừ khi lập lại lịch có reset. Dòng có công đoạn chỉ báo hoàn thành qua báo cáo công đoạn cuối (`ProductionOrderEndpoints.InsertCompletionAsync`,

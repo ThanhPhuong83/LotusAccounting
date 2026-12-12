@@ -160,6 +160,7 @@ LotEndpoints.Map(api);
 MaintenanceEndpoints.Map(api);
 SubcontractEndpoints.Map(api);
 RoutingEndpoints.Map(api);
+CloseChecklistEndpoints.Map(api);
 SalesEndpoints.Map(api);
 PurchaseEndpoints.Map(api);
 StockEndpoints.Map(api);

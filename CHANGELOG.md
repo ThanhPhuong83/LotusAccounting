@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-12 — Danh mục việc khoá sổ cuối kỳ
+- Màn **Tổng hợp › Danh mục khoá sổ**. **Mẫu việc** của đơn vị: nhóm, tên, hướng dẫn, người phụ trách, người duyệt, hạn (số ngày làm việc trước / sau
+  cuối tháng, hoặc ngày cố định của tháng sau — trùng ngày nghỉ thì lùi sang ngày làm việc kế tiếp), hằng tháng / cuối quý / cuối năm, bắt buộc trước khoá
+  sổ, màn xử lý, việc phải làm trước. Nút **Nạp việc gợi ý** thêm 19 việc khoá sổ tháng thường gặp để đơn vị phân công và chỉnh lại.
+- **Danh mục của kỳ** sinh từ mẫu; thêm / sửa / bỏ việc riêng cho kỳ. Việc gắn nghiệp vụ cuối kỳ (khấu hao, giá thành, kết chuyển…) hoặc mục kiểm tra
+  trước khoá (ghi sổ đủ, giá xuất kho, công nợ / tồn kho khớp sổ cái…) **tự hoàn thành khi đạt** và **tự mở lại khi số liệu đổi** (các việc làm sau mở
+  lại theo).
+- Người phụ trách bắt đầu / hoàn thành; việc có **người duyệt** chuyển chờ duyệt, người duyệt duyệt hoặc trả lại (không tự duyệt việc mình làm); đánh dấu
+  **không áp dụng** phải ghi lý do; tệp đính kèm làm bằng chứng; nhật ký từng việc; tiến độ theo nhóm và theo người; lọc việc của tôi / chờ tôi duyệt.
+- **Khoá sổ** bị chặn khi còn việc bắt buộc chưa xong; quản trị hệ thống khoá vượt phải ghi lý do (ghi nhật ký). Tuỳ chọn: ngày làm việc trong tuần, số
+  ngày báo trước, bắt buộc có danh mục trước khi khoá. Việc quá hạn / sắp đến hạn / chờ duyệt / chưa phân công / chưa sinh danh mục hiện ở Việc cần làm
+  và thư tóm tắt. Quyền mới "Quản lý danh mục việc khoá sổ".
+
 ## 2026-12-12 — Công đoạn sản xuất, trung tâm công việc, năng lực máy
 - Màn **Giá thành › Công đoạn & năng lực**: công việc theo trung tâm, tải năng lực, trung tâm công việc, quy trình công nghệ.
 - **Trung tâm công việc**: số máy / người, giờ mỗi ca, số ca, hiệu suất, ngày làm việc trong tuần, ngày chờ, đơn giá giờ công / giờ máy / sản xuất chung, máy

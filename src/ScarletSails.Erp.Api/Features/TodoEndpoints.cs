@@ -1,5 +1,6 @@
 using System.Globalization;
 using Dapper;
+using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
@@ -432,6 +433,61 @@ public static class TodoEndpoints
                 items.Add(new("work-center-overload", "warn", $"{over.Count} trung tâm công việc quá tải trong {horizon} ngày tới",
                     string.Join(", ", over.Select(x => $"{cals[x.Wc].Spec.Code} ({x.Days} ngày)")) + " — dời lịch công đoạn, thêm ca / ngày làm việc ở Công đoạn & năng lực.",
                     over.Count, null, "costing/operations"));
+        });
+
+        // Danh mục khoá sổ (163): tháng chưa sinh danh mục mà việc sớm nhất sắp / đã đến hạn; việc quá hạn, sắp đến hạn, chờ duyệt, chưa phân công
+        // (chỉ tháng chưa khoá sổ). Trạng thái việc gắn nghiệp vụ / mục kiểm tra cập nhật khi mở danh mục hoặc khi khoá sổ.
+        await Try("close-checklist", async () =>
+        {
+            var settings = await CloseChecklistEndpoints.SettingsAsync(conn, null, companyId);
+            var soon = today.AddDays(settings.RemindDays);
+            var tpls = (await conn.QueryAsync<(string Frequency, string DueMode, int DueOffset, int? DueDay, int DueMonths)>(
+                "select frequency, due_mode, due_offset, due_day, due_months from close_task_templates where company_id = @companyId and is_active",
+                new { companyId })).ToList();
+            if (tpls.Count > 0)
+            {
+                var cal = await CloseChecklistEndpoints.CalendarAsync(conn, null, companyId);
+                var missing = new List<(DateTime Month, DateTime Due)>();
+                foreach (var m in new[] { new DateTime(today.Year, today.Month, 1).AddMonths(-1), new DateTime(today.Year, today.Month, 1) })
+                {
+                    var applies = tpls.Where(t => CloseChecklist.Applies(t.Frequency, m.Month)).ToList();
+                    if (applies.Count == 0) continue;
+                    var exists = await conn.ExecuteScalarAsync<bool>("""
+                        select exists(select 1 from close_checklists where company_id = @companyId and year = @y and month = @m)
+                            or exists(select 1 from fiscal_periods where company_id = @companyId and year = @y and month = @m and is_locked)
+                        """, new { companyId, y = m.Year, m = m.Month });
+                    if (exists) continue;
+                    var due = applies.Min(t => CloseChecklist.DueDate(new CloseDueRule(t.DueMode, t.DueOffset, t.DueDay, t.DueMonths), m.Year, m.Month, cal));
+                    if (due <= soon) missing.Add((m, due));
+                }
+                if (missing.Count > 0)
+                    items.Add(new("close-checklist-missing", missing.Any(x => x.Due < today) ? "warn" : "info",
+                        "Chưa sinh danh mục khoá sổ " + string.Join(", ", missing.Select(x => $"tháng {x.Month:MM'/'yyyy}")),
+                        $"Việc sớm nhất đến hạn ngày {Day(missing.Min(x => x.Due))} — sinh danh mục từ mẫu ở Danh mục khoá sổ.", missing.Count, null,
+                        "gl/close-checklist"));
+            }
+            var r = await conn.QuerySingleAsync<(int Overdue, DateTime? Oldest, int Soon, int Review, int Unassigned)>("""
+                select count(*) filter (where t.status not in ('done', 'na') and t.due_date < @today::date)::int,
+                       min(t.due_date) filter (where t.status not in ('done', 'na') and t.due_date < @today::date)::timestamp,
+                       count(*) filter (where t.status in ('todo', 'in_progress') and t.due_date between @today::date and @soon::date)::int,
+                       count(*) filter (where t.status = 'review')::int,
+                       count(*) filter (where t.status not in ('done', 'na') and t.owner_user_id is null)::int
+                from close_tasks t
+                where t.company_id = @companyId
+                  and not exists(select 1 from fiscal_periods f where f.company_id = t.company_id and f.year = t.year and f.month = t.month and f.is_locked)
+                """, new { companyId, today, soon });
+            if (r.Overdue > 0)
+                items.Add(new("close-task-overdue", "warn", $"{r.Overdue} việc khoá sổ quá hạn", $"Hạn sớm nhất ngày {Day(r.Oldest!.Value)} — xem Danh mục khoá sổ.",
+                    r.Overdue, null, "gl/close-checklist"));
+            if (r.Soon > 0)
+                items.Add(new("close-task-due-soon", "info", $"{r.Soon} việc khoá sổ đến hạn trong {settings.RemindDays} ngày tới",
+                    "Người phụ trách bắt đầu / hoàn thành việc ở Danh mục khoá sổ.", r.Soon, null, "gl/close-checklist"));
+            if (r.Review > 0)
+                items.Add(new("close-task-review", "info", $"{r.Review} việc khoá sổ chờ duyệt", "Người duyệt xem bằng chứng, duyệt hoặc trả lại ở Danh mục khoá sổ.",
+                    r.Review, null, "gl/close-checklist"));
+            if (r.Unassigned > 0)
+                items.Add(new("close-task-unassigned", "warn", $"{r.Unassigned} việc khoá sổ chưa phân công", "Chọn người phụ trách ở Danh mục khoá sổ (hoặc ở mẫu việc).",
+                    r.Unassigned, null, "gl/close-checklist"));
         });
 
         // Dịch vụ sau bán (146): phiếu dịch vụ quá hạn xử lý (có phiếu khẩn đang mở → cần xử lý ngay), kỳ bảo trì quá hạn / sắp đến (7 ngày) chưa lập phiếu,

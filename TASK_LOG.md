@@ -1,5 +1,26 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Danh mục việc khoá sổ cuối kỳ (163)
+- Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (10). Đã hỏi 4 quyết định: **mẫu việc + sinh danh mục theo kỳ** (nhóm, người phụ trách, người duyệt,
+  hạn theo ngày làm việc trước / sau cuối tháng hoặc ngày cố định tháng sau — trùng ngày nghỉ lùi sang ngày làm việc kế tiếp, tần suất tháng / quý / năm,
+  phụ thuộc; sửa / thêm / bỏ riêng từng kỳ); **việc gắn nghiệp vụ cuối kỳ / mục kiểm tra trước khoá tự cập nhật** (đạt → hoàn thành, hỏng → mở lại);
+  **duyệt 2 bước, chặn khoá sổ** (Chưa làm → Đang làm → Chờ duyệt → Hoàn thành / Không áp dụng có lý do; người duyệt khác người làm; quản trị khoá vượt
+  phải ghi lý do); **nhắc qua Việc cần làm + thư tóm tắt**.
+- 163: `company_settings.close_work_days` / `close_remind_days` / `close_require_checklist`; `close_task_templates` (+ deps), `close_checklists`,
+  `close_tasks` (+ deps, events); `attachments.close_task_id`.
+- `Domain/CloseChecklist.cs` (`CloseCalendar`; `CloseChecklist`: hạn, tần suất, thứ tự phụ thuộc / phát hiện vòng, mức mục gắn kèm, chuyển trạng thái theo
+  vai trò, trạng thái tự động, việc phụ thuộc); `CloseChecklistEndpoints` (`/close`: tuỳ chọn, người dùng, mục gắn kèm, mẫu + nạp 19 việc gợi ý, tổng quan
+  năm, danh mục kỳ (đồng bộ khi mở), sinh / xoá, thêm / sửa / xoá việc, thao tác, nhật ký); quyền `close.manage`.
+- Khoá sổ (`PUT /periods`): còn việc bắt buộc chưa xong → 409; quản trị hệ thống khoá vượt với lý do ≥ 10 ký tự, nhật ký `lock-override`; tuỳ chọn bắt buộc
+  có danh mục. Kỳ khoá: danh mục chỉ xem, tệp đính kèm khoá. Việc cần làm: chưa sinh danh mục (tháng trước / tháng này), việc quá hạn, sắp đến hạn, chờ
+  duyệt, chưa phân công.
+- Web: màn Tổng hợp › Danh mục khoá sổ (kỳ, lọc, thao tác, tiến độ theo nhóm / người, nhật ký, tệp, mẫu việc, tuỳ chọn); hộp khoá sổ hiện việc chặn + ô lý
+  do khoá vượt cho quản trị.
+- Lỗi tìm ra khi chạy t210: so trùng tên mẫu bằng `lower()` của CSDL không hạ chữ hoa có dấu — chuyển so sánh sang ứng dụng (OrdinalIgnoreCase).
+- Kiểm thử: `dotnet test` 897/897 (+7 `CloseChecklistTests`; `AttachmentOwnerTests` cập nhật vì việc khoá sổ cũng khoá tệp theo kỳ); `tests/live/t210.py`
+  TẤT CẢ OK; `ui/erp-210-shot.js` UI OK; hồi quy t206, t205, t118, t142, t148, t168, t169, t171, t150, t149, t125, t058, t057, t074, t153–t156, t164,
+  t170, t175–t178, t182, t184, t187, t190, t194, t197, t201, t203, t204, t207–t210 đều rc=0 bad=0, dọn về mốc `1 616527500.00/50`.
+
 ## 2026-12-12 — Claude — Công đoạn sản xuất, trung tâm công việc, năng lực máy (162)
 - Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (9). Đã hỏi 4 quyết định: thực hiện = **báo cáo từng công đoạn** (lệnh chụp quy trình; SL đạt / hỏng, giờ
   máy, giờ công, người làm; công đoạn sau không vượt SL đạt công đoạn trước; báo cáo công đoạn cuối tự lập báo hoàn thành + lô / hạn dùng); lập lịch = **lùi từ
