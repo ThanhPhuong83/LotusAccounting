@@ -274,6 +274,18 @@ export function TradeEditor(props: {
     .sort((x, y) => (y.q > 0 ? 1 : 0) - (x.q > 0 ? 1 : 0) || x.b.code.localeCompare(y.b.code))
     .map(({ b, q }) => ({ value: String(b.id), code: b.code, label: `${b.name ?? b.code} · tồn ${fmtMoney(q, Number.isInteger(q) ? 0 : 3)}` }));
   const whOf = (id: number | null) => warehouses.find((w) => w.id === id);
+  /**
+   * Gợi ý vị trí khi chọn hàng / đổi kho (149): xuất, chuyển đi — vị trí còn nhiều hàng nhất; nhập, chuyển đến — vị trí đang chứa mặt hàng (nhiều nhất).
+   * Không có vị trí nào còn hàng → để trống (người dùng chọn).
+   */
+  const suggestBin = (itemId: number | null, whId: number | null): number | null => {
+    if (!hasBins || !itemId || !whId || def.move === 'none' || isCostVoucher) return null;
+    if (itemOf(itemId)?.item_type === 'service') return null;
+    const best = bins.filter((b) => b.warehouse_id === whId && b.is_active)
+      .map((b) => ({ id: b.id, q: binStock.get(`${itemId}:${b.id}`) ?? 0 }))
+      .filter((x) => x.q > 0).sort((x, y) => y.q - x.q)[0];
+    return best?.id ?? null;
+  };
   const headerAccOpts = useMemo<ComboOption[]>(
     () => accounts
       .filter((a) => a.is_detail && a.is_active && (def.headerPrefixes ?? []).some((p) => a.code.startsWith(p)))
@@ -494,6 +506,8 @@ export function TradeEditor(props: {
       excise_rate: null, excise_tax: null, export_rate: null, export_tax: null,
       account: null,
       warehouse_id: it?.item_type === 'service' ? null : lines[i].warehouse_id ?? defaultWh,
+      bin_id: suggestBin(it?.id ?? null, it?.item_type === 'service' ? null : lines[i].warehouse_id ?? defaultWh),
+      to_bin_id: def.move === 'transfer' ? suggestBin(it?.id ?? null, lines[i].to_warehouse_id) : null,
       source_line_id: null, source_opening_id: null, source_voucher_no: null,
       auto_price: undefined, price_list_code: null, discount_rate: null, discount_amount: null,
     };
@@ -892,7 +906,7 @@ export function TradeEditor(props: {
                   <td>
                     {isService ? <span className="muted small">Dịch vụ</span> : (
                       <>
-                        <Combo value={wh && !priceOnly ? String(wh) : null} options={whOpts} onChange={(v) => setLine(i, { warehouse_id: v ? Number(v) : null, bin_id: null })} showValue dropdownWidth={300}
+                        <Combo value={wh && !priceOnly ? String(wh) : null} options={whOpts} onChange={(v) => setLine(i, { warehouse_id: v ? Number(v) : null, bin_id: suggestBin(l.item_id, v ? Number(v) : null) })} showValue dropdownWidth={300}
                           disabled={isCostVoucher || priceOnly || !!l.delivery_line_id} placeholder={priceOnly ? 'Không theo kho' : undefined} />
                         {stock !== null && <div className={'acc-hint' + (short ? ' text-err' : '')}>Tồn: {fmtMoney(stock, Number.isInteger(stock) ? 0 : 3)}</div>}
                         {binLine(l) && wh && (whOf(wh)?.bin_count ?? 0) > 0 && (
@@ -906,7 +920,7 @@ export function TradeEditor(props: {
                   </td>
                   {isTransfer && (
                     <td>
-                      <Combo value={l.to_warehouse_id ? String(l.to_warehouse_id) : null} options={whOpts} onChange={(v) => setLine(i, { to_warehouse_id: v ? Number(v) : null, to_bin_id: null })} showValue dropdownWidth={300} />
+                      <Combo value={l.to_warehouse_id ? String(l.to_warehouse_id) : null} options={whOpts} onChange={(v) => setLine(i, { to_warehouse_id: v ? Number(v) : null, to_bin_id: suggestBin(l.item_id, v ? Number(v) : null) })} showValue dropdownWidth={300} />
                       {binLine(l) && l.to_warehouse_id && (whOf(l.to_warehouse_id)?.bin_count ?? 0) > 0 && (
                         <div className="bin-pick" title="Vị trí để hàng ở kho nhận">
                           <Combo value={l.to_bin_id ? String(l.to_bin_id) : null} options={binOpts(l.to_warehouse_id, l.item_id, l.to_bin_id)} onChange={(v) => setLine(i, { to_bin_id: v ? Number(v) : null })}

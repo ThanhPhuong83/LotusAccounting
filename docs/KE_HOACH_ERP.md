@@ -139,6 +139,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Nhận hoá đơn (hàng về trước, hoá đơn về sau) | Hoá đơn mua "chưa có hoá đơn" ghi tiền hàng; lần nhận hoá đơn ghi Nợ 1331 / Có 331, bảng kê kỳ nhận, khoá hoá đơn mua đã nhận (117) | **Đã xong (11/12/2026)** |
 | Hoạch định nhu cầu vật tư (MRP) | Nhu cầu (đơn bán, dự báo, NVL lệnh SX) − nguồn (tồn, đơn mua, đề nghị mua, lệnh SX) theo ngày, định mức nhiều cấp, tồn an toàn, lô đặt, thời gian mua / SX → lệnh dự kiến → lệnh SX / đơn mua / đề nghị mua (147) | **Đã xong (12/12/2026)** |
 | Vị trí trong kho (ngăn / kệ) | Danh mục vị trí theo kho, vị trí trên dòng nhập / xuất / chuyển kho (bắt buộc theo kho), tồn từng vị trí không âm, điều chuyển vị trí, tồn theo vị trí + sổ chi tiết vị trí (148) | **Đã xong (12/12/2026)** |
+| Kiểm kê theo vị trí, gợi ý / in vị trí | Biên bản đếm từng vị trí, để nhầm vị trí → phiếu điều chuyển, thừa / thiếu thật → nhập / xuất đúng vị trí; gợi ý vị trí trên chứng từ; in vị trí (149) | **Đã xong (12/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 

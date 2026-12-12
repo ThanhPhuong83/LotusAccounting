@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-12 — Kiểm kê theo vị trí, gợi ý vị trí, in vị trí
+- **Kiểm kê theo vị trí**: biên bản kiểm kê có thể đếm từng ngăn / kệ. Khi xử lý chênh lệch, hàng thừa ở vị trí này nhưng thiếu ở vị trí khác được coi là để nhầm chỗ —
+  phần mềm tự lập phiếu điều chuyển vị trí (không hạch toán); phần thừa / thiếu thật lập phiếu nhập / xuất ghi đúng vị trí. Giá trị thừa / thiếu chỉ tính phần thật.
+- Phiếu nhập, xuất, chuyển kho **tự gợi ý vị trí** khi chọn hàng (vị trí đang chứa nhiều hàng đó nhất).
+- **Bản in** phiếu kho / hoá đơn có cột vị trí; phiếu chuyển kho in kèm vị trí kho xuất và kho nhận.
+
 ## 2026-12-12 — Vị trí trong kho (ngăn / kệ)
 - Danh mục **vị trí trong kho** (ngăn, kệ, ô) theo từng kho. Phiếu nhập, xuất, chuyển kho, hoá đơn mua / bán ghi được vị trí lấy / để hàng (chuyển kho: cả vị trí ở kho
   nhận); ô chọn vị trí hiện tồn của mặt hàng ở từng vị trí. Kho có thể đặt **bắt buộc ghi vị trí**.

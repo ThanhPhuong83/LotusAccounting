@@ -288,7 +288,7 @@ public static class BinEndpoints
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
-    private static async Task<string> NextNoAsync(IDbConnection conn, IDbTransaction tx, int companyId, DateTime date)
+    internal static async Task<string> NextNoAsync(IDbConnection conn, IDbTransaction tx, int companyId, DateTime date)
     {
         for (var attempt = 0; attempt < 100; attempt++)
         {

@@ -14,7 +14,7 @@ public sealed record VoucherPrintDoc(PrintCompany Company, string Type, string N
     int? Attachments, string? BankAccount, string? CreatedBy, IReadOnlyList<VoucherPrintLine> Lines, string? GoldUnit = null);
 
 public sealed record TradePrintLine(string ItemCode, string ItemName, string? Unit, string? Description, decimal Quantity, decimal Price, decimal Amount,
-    decimal Discount, decimal? VatRate, decimal Vat, string? FromWh, string? ToWh);
+    decimal Discount, decimal? VatRate, decimal Vat, string? FromWh, string? ToWh, string? Bin = null, string? ToBin = null);
 
 public sealed record TradePrintDoc(PrintCompany Company, string Type, string No, DateTime Date, string? PartnerName, string? PartnerTaxCode,
     string? PartnerAddress, string? Contact, string? Description, string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate,
@@ -320,6 +320,9 @@ public static partial class VoucherPrint
             ("STT", 9, ParagraphAlignment.Center), ("Tên hàng hoá, vật tư", 0, ParagraphAlignment.Left), ("Mã số", 18, ParagraphAlignment.Center),
             ("ĐVT", 12, ParagraphAlignment.Center),
         };
+        // Vị trí trong kho (148): cột riêng khi có dòng ghi vị trí; chuyển kho in trong ô kho (KHO1 · A1 → KHO2 · B1).
+        var binCol = !transfer && d.Lines.Any(l => l.Bin is not null);
+        if (binCol) cols.Add(("Vị trí", 16, ParagraphAlignment.Center));
         if (transfer) cols.Add(("Kho xuất → nhận", 26, ParagraphAlignment.Center));
         cols.Add(("Số lượng", 17, ParagraphAlignment.Right));
         cols.Add(("Đơn giá", 21, ParagraphAlignment.Right));
@@ -343,7 +346,8 @@ public static partial class VoucherPrint
             }
             r.Cells[i++].AddParagraph(l.ItemCode);
             r.Cells[i++].AddParagraph(l.Unit ?? "");
-            if (transfer) r.Cells[i++].AddParagraph($"{l.FromWh} → {l.ToWh}");
+            if (binCol) r.Cells[i++].AddParagraph(l.Bin ?? "");
+            if (transfer) r.Cells[i++].AddParagraph($"{l.FromWh}{(l.Bin is null ? "" : " · " + l.Bin)} → {l.ToWh}{(l.ToBin is null ? "" : " · " + l.ToBin)}");
             r.Cells[i++].AddParagraph(Qty(l.Quantity));
             r.Cells[i++].AddParagraph(Pdf.Money(l.Price, priced ? 0 : 2));
             r.Cells[i++].AddParagraph(Pdf.Money(l.Amount));
@@ -354,7 +358,7 @@ public static partial class VoucherPrint
                 r.Cells[i].AddParagraph(Pdf.Money(l.Vat));
             }
         }
-        var goodsCol = transfer ? 7 : 6;
+        var goodsCol = transfer || binCol ? 7 : 6;
         var sum = t.AddRow();
         sum.Format.Font.Bold = true;
         sum.Cells[0].MergeRight = goodsCol - 1;

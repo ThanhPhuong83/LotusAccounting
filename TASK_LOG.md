@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Vị trí kho phần 2: kiểm kê theo vị trí, gợi ý vị trí, in vị trí (149)
+- Người dùng "Tiếp nhé" sau khi hết danh sách đã chọn → làm tiếp các phần "còn có thể" của vị trí kho (tính năng vừa xong, dùng thực tế còn thiếu).
+- 149: `stocktakes.by_bin`, `stocktakes.bin_move_id` (FK bin_moves, set null), `stocktake_lines.bin_id`; bỏ unique (stocktake_id, item_id) → chỉ mục duy nhất
+  (stocktake_id, item_id, coalesce(bin_id, 0)).
+- `Domain/Bins` thêm `BinCount.Reconcile`: một mặt hàng thừa ở vị trí này, thiếu ở vị trí kia → điều chuyển (ghép lần lượt), phần còn lại là thừa / thiếu thật.
+- `StockEndpoints`: lập biên bản theo vị trí (kho phải có vị trí; `SystemLinesAsync` — tồn từng vị trí + phần chưa xếp, giá trị chia theo số lượng, dòng cuối nhận làm
+  tròn); sửa / thêm dòng theo (mặt hàng, vị trí); xử lý chênh lệch: phiếu điều chuyển vị trí (số `VT`, `BinEndpoints.NextNoAsync` thành internal) + NK / XK có vị trí
+  (`TradeLineInput.BinId`); biên bản thường giữ nguyên cách cũ. Danh sách / màn biên bản tính giá trị thừa / thiếu theo chênh lệch ròng từng mặt hàng; đơn giá vốn
+  dòng = bình quân mặt hàng.
+- In PDF chứng từ hàng: cột "Vị trí" khi có dòng ghi vị trí; chuyển kho in "KHO1 · A1 → KHO2 · B1" (`TradePrintLine.Bin/ToBin`).
+- Web: Kiểm kê mới có ô "Kiểm kê theo vị trí" (chỉ bật với kho có vị trí); biên bản có cột vị trí, thêm dòng chọn vị trí, xác nhận nêu phiếu điều chuyển, link phiếu
+  điều chuyển; danh sách ghi "(theo vị trí)". Chứng từ hàng tự gợi ý vị trí khi chọn hàng / đổi kho (vị trí còn nhiều hàng nhất của mặt hàng).
+- Kiểm thử: `dotnet test` 814/814 (`BinCountTests` 2); `npx tsc -b`; t192 (mới; bước `ui`) — đạt; `ui/erp-192-shot.js` — đạt, đã xem ảnh; erp-191-shot.js thêm kiểm
+  gợi ý vị trí — đạt; hồi quy t031 (kiểm kê), t191, t190, t187.
+
 ## 2026-12-12 — Claude — Vị trí trong kho (ngăn / kệ, 148)
 - Phần thứ hai người dùng chọn (sau MRP). 148: `warehouse_bins` (mã duy nhất trong kho), `warehouses.require_bin`, `trade_lines.bin_id` / `to_bin_id`,
   `stock_entries.bin_id` (+ chỉ mục một phần), `bin_moves` / `bin_move_lines` (điều chuyển vị trí trong cùng kho — chỉ số lượng, không sổ cái).

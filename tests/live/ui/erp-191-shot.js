@@ -1,5 +1,5 @@
 // Kiểm tra vị trí trong kho trên web (sau `python tests/live/t191.py ui`, trước clean): tồn kho theo vị trí + sổ chi tiết vị trí, danh mục vị trí,
-// danh mục kho (số vị trí, bắt buộc vị trí), phiếu xuất kho chọn vị trí (kèm tồn) rồi ghi sổ, phiếu điều chuyển vị trí lập trên màn.
+// danh mục kho (số vị trí, bắt buộc vị trí), phiếu xuất kho tự gợi ý / chọn vị trí (kèm tồn) rồi ghi sổ, phiếu điều chuyển vị trí lập trên màn.
 // Tham số: <company_id> [tiền tố tên ảnh].
 const { chromium } = require('playwright');
 (async () => {
@@ -54,6 +54,7 @@ const { chromium } = require('playwright');
   await p.locator('.combo-opt', { hasText: 'Hang A' }).first().click(); await p.waitForTimeout(600);
   const binInput = row.locator('.bin-pick input').first();
   say((await binInput.count()) === 1 && (await binInput.getAttribute('placeholder')) === 'Vị trí (bắt buộc)…', 'dòng xuất: ô vị trí bắt buộc');
+  say((await binInput.inputValue()) === 'A1', `tự gợi ý vị trí còn nhiều hàng nhất (${await binInput.inputValue()})`);
   await binInput.click(); await p.waitForTimeout(400);
   const opts = (await p.locator('.combo-opt').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));
   say(opts.length === 2 && opts[0].includes('tồn 4,5') && opts[1].includes('tồn 1,5'), `vị trí kèm tồn (${opts.join(' | ')})`);

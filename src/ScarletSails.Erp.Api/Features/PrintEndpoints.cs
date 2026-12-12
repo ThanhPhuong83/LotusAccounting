@@ -14,7 +14,7 @@ public static class PrintEndpoints
         string? ContactPerson, string? Description, string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate, decimal TotalGoods, decimal TotalDiscount,
         decimal TotalVat, decimal TotalAmountVnd, decimal TotalCost, string? CreatedBy);
     private sealed record TLine(string ItemCode, string ItemName, string? Unit, string? Description, decimal Quantity, decimal UnitPrice, decimal Amount,
-        decimal UnitCost, decimal CostAmount, decimal DiscountAmount, decimal? VatRate, decimal VatAmount, string? FromWh, string? ToWh);
+        decimal UnitCost, decimal CostAmount, decimal DiscountAmount, decimal? VatRate, decimal VatAmount, string? FromWh, string? ToWh, string? Bin, string? ToBin);
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -67,8 +67,10 @@ public static class PrintEndpoints
                 select i.code as "ItemCode", i.name as "ItemName", coalesce(t.uom, i.unit) as "Unit", t.description as "Description",
                        coalesce(t.uom_qty, t.quantity) as "Quantity", coalesce(t.uom_price, t.unit_price) as "UnitPrice", t.amount as "Amount",
                        case when t.uom_qty > 0 then round(t.cost_amount / t.uom_qty, 2) else t.unit_cost end as "UnitCost", t.cost_amount as "CostAmount",
-                       t.discount_amount as "DiscountAmount", t.vat_rate as "VatRate", t.vat_amount as "VatAmount", w.code as "FromWh", w2.code as "ToWh"
+                       t.discount_amount as "DiscountAmount", t.vat_rate as "VatRate", t.vat_amount as "VatAmount",
+                       w.code as "FromWh", w2.code as "ToWh", b.code as "Bin", b2.code as "ToBin"
                 from trade_lines t join items i on i.id = t.item_id left join warehouses w on w.id = t.warehouse_id left join warehouses w2 on w2.id = t.to_warehouse_id
+                left join warehouse_bins b on b.id = t.bin_id left join warehouse_bins b2 on b2.id = t.to_bin_id
                 where t.voucher_id = @id order by t.line_no
                 """, new { id })).ToList();
             var acc = await conn.QuerySingleAsync<(string? D, string? C)>("""
@@ -79,7 +81,7 @@ public static class PrintEndpoints
                 h.PartnerAddress, h.ContactPerson, h.Description, h.InvoiceSeries, h.InvoiceNo, h.InvoiceDate, h.TotalGoods, h.TotalDiscount, h.TotalVat,
                 h.TotalAmountVnd, h.TotalCost, acc.D, acc.C, h.CreatedBy,
                 lines.Select(l => new TradePrintLine(l.ItemCode, l.ItemName, l.Unit, l.Description, l.Quantity, priced ? l.UnitPrice : l.UnitCost,
-                    priced ? l.Amount : l.CostAmount, l.DiscountAmount, l.VatRate, l.VatAmount, l.FromWh, l.ToWh)).ToList());
+                    priced ? l.Amount : l.CostAmount, l.DiscountAmount, l.VatRate, l.VatAmount, l.FromWh, l.ToWh, l.Bin, l.ToBin)).ToList());
             return Results.File(VoucherPrint.Trade(doc), Pdf.ContentType, $"{h.VoucherNo}.pdf");
         }).RequirePerm(Perm.VoucherView);
     }

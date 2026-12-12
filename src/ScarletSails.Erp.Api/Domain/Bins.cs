@@ -39,3 +39,37 @@ public static class BinRules
         }
     }
 }
+
+/// <summary>Chênh lệch kiểm kê một mặt hàng tại một vị trí (null = chưa xếp vị trí): thực tế − sổ sách.</summary>
+public sealed record BinCountDiff(int? BinId, decimal Diff);
+
+/// <summary>Kết quả xử lý chênh lệch kiểm kê theo vị trí: điều chuyển giữa các vị trí, phần thừa nhập kho, phần thiếu xuất kho (theo vị trí).</summary>
+public sealed record BinCountResult(List<(int? From, int? To, decimal Quantity)> Moves, List<(int? Bin, decimal Quantity)> Surplus, List<(int? Bin, decimal Quantity)> Shortage);
+
+public static class BinCount
+{
+    /// <summary>
+    /// Một mặt hàng: thừa ở vị trí này, thiếu ở vị trí kia là hàng để nhầm chỗ — điều chuyển vị trí (ghép lần lượt theo thứ tự dòng); phần còn lại mới là thừa / thiếu thật
+    /// (nhập / xuất kho ở đúng vị trí). Tổng thừa − tổng thiếu = chênh lệch của cả kho.
+    /// </summary>
+    public static BinCountResult Reconcile(IEnumerable<BinCountDiff> diffs)
+    {
+        var list = diffs.Where(d => d.Diff != 0).ToList();
+        var pos = list.Where(d => d.Diff > 0).Select(d => (d.BinId, Rem: d.Diff)).ToList();
+        var neg = list.Where(d => d.Diff < 0).Select(d => (d.BinId, Rem: -d.Diff)).ToList();
+        var moves = new List<(int? From, int? To, decimal Quantity)>();
+        int i = 0, j = 0;
+        while (i < pos.Count && j < neg.Count)
+        {
+            var q = Math.Min(pos[i].Rem, neg[j].Rem);
+            moves.Add((neg[j].BinId, pos[i].BinId, q));
+            pos[i] = (pos[i].BinId, pos[i].Rem - q);
+            neg[j] = (neg[j].BinId, neg[j].Rem - q);
+            if (pos[i].Rem == 0) i++;
+            if (neg[j].Rem == 0) j++;
+        }
+        return new BinCountResult(moves,
+            pos.Where(p => p.Rem > 0).Select(p => (p.BinId, p.Rem)).ToList(),
+            neg.Where(n => n.Rem > 0).Select(n => (n.BinId, n.Rem)).ToList());
+    }
+}

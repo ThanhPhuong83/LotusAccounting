@@ -222,6 +222,9 @@
   hàng đều đi qua); "chưa xếp vị trí" KHÔNG bị kiểm (có thể âm nếu xuất không ghi vị trí khi hàng đã xếp hết lên kệ) — chỉ phiếu điều chuyển lấy từ đó mới kiểm tại ngày.
   `require_bin` chỉ chặn ở `TradeEndpoints` POST/PUT (`enforceBins`), không chặn chứng từ phần mềm tự lập (`SaveInTxAsync`). Thêm nơi ghi `stock_entries` mới thì
   truyền vị trí qua `InsertStock(..., binId)`.
+- **Kiểm kê theo vị trí (149)**: tồn sổ sách dòng = số lượng theo vị trí, giá trị kho chia theo tỷ lệ số lượng (giá trị không theo vị trí). Xử lý chênh lệch qua
+  `BinCount.Reconcile` theo từng mặt hàng: thừa / thiếu giữa các vị trí → `bin_moves` (lưu `stocktakes.bin_move_id`), phần ròng → NK / XK có `BinId`. Giá trị thừa /
+  thiếu (danh sách, màn) tính theo chênh lệch ròng của mặt hàng. Biên bản không theo vị trí giữ nguyên hành vi cũ (bin_id null).
 - **MRP (147)**: kết quả lưu ảnh chụp (`mrp_runs.result` JSON) — không tự cập nhật khi chứng từ đổi; lệnh dự kiến "đã lập" chỉ theo `order_id` /
   `production_order_id` (FK set null). Tồn an toàn = `items.min_stock` (tuỳ chọn khi chạy). Định mức dùng `item_boms` hiện hành (không theo thời kỳ). Còn phải giao / nhận
   của đơn chỉ tính chứng từ ĐÃ GHI SỔ (khác màn đơn hàng — tính cả nháp). Thành phẩm báo hoàn thành coi là "chưa nhập kho" nếu tháng hoàn thành sau tháng tính giá

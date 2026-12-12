@@ -37,3 +37,30 @@ public class BinTests
         Assert.Throws<ErpException>(() => BinRules.ValidateMove(Enumerable.Range(0, 501).Select(_ => new BinMoveLine(1, null, 2, 1)).ToList()));
     }
 }
+
+/// <summary>Kiểm kê theo vị trí (149): để nhầm chỗ → điều chuyển, phần còn lại → thừa / thiếu thật.</summary>
+public class BinCountTests
+{
+    [Fact]
+    public void Misplaced_goods_become_moves()
+    {
+        var r = BinCount.Reconcile([new BinCountDiff(1, -3), new BinCountDiff(2, 3)]);
+        Assert.Equal([(1, 2, 3m)], r.Moves.Select(m => (m.From, m.To, m.Quantity)).ToList());
+        Assert.Empty(r.Surplus);
+        Assert.Empty(r.Shortage);
+    }
+
+    [Fact]
+    public void Net_difference_goes_to_receipt_or_issue()
+    {
+        // A1 thiếu 5, A2 thừa 2, chưa xếp thừa 1 → điều chuyển A1→A2 2, A1→(chưa xếp) 1, thiếu thật A1 2.
+        var r = BinCount.Reconcile([new BinCountDiff(1, -5), new BinCountDiff(2, 2), new BinCountDiff(null, 1), new BinCountDiff(3, 0)]);
+        Assert.Equal([(1, (int?)2, 2m), (1, null, 1m)], r.Moves.Select(m => ((int?)m.From!.Value, m.To, m.Quantity)).ToList());
+        Assert.Empty(r.Surplus);
+        Assert.Equal([((int?)1, 2m)], r.Shortage);
+        r = BinCount.Reconcile([new BinCountDiff(null, -1.5m), new BinCountDiff(2, 4)]);
+        Assert.Equal([((int?)null, (int?)2, 1.5m)], r.Moves);
+        Assert.Equal([((int?)2, 2.5m)], r.Surplus);
+        Assert.Empty(r.Shortage);
+    }
+}
