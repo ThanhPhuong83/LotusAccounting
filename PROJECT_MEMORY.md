@@ -217,6 +217,8 @@
   trạng thái "đã tính"; huỷ chỉ lần hạch toán gần nhất. Đổi cách ghi nhận giữa các lần (khi xuất hoá đơn / theo tiền thu) vẫn đúng vì chỉ hạch toán phần chênh.
 - **Phiếu dịch vụ (146)**: bảng vẫn tên `warranty_claims` (API `/warranty-claims`, màn `sales/warranty`) — đã mở rộng thành phiếu dịch vụ; `coverage` tính lại mỗi lần lưu
   (không tự cập nhật khi hợp đồng / bảo hành đổi sau đó). Kỳ bảo trì không lưu: suy từ hợp đồng (`ServiceContractRules.Visits`) + phiếu có `planned_date`.
+  Lọc `status=open|overdue` của `/warranty-claims` bỏ qua khoảng ngày (open = chưa done / returned / rejected; overdue = open + `due_date` < hôm nay). Việc cần làm
+  "service-visits" gọi `ServiceContractEndpoints.ScheduleAsync` (internal) — đổi chữ ký hàm thì sửa cả TodoEndpoints.
 - **Vị trí trong kho (148)**: tồn theo vị trí CHỈ là số lượng, suy từ luồng: `stock_entries.bin_id` + tồn đầu kỳ (`item_openings`, coi là "chưa xếp vị trí") +
   `bin_move_lines` (từ −, đến +) — xem `BinEndpoints.FlowSql`. Kiểm không âm từng vị trí nằm trong `TradeService.EnsureNoNegativeStock` (mọi đường lưu / xoá chứng từ
   hàng đều đi qua); "chưa xếp vị trí" KHÔNG bị kiểm (có thể âm nếu xuất không ghi vị trí khi hàng đã xếp hết lên kệ) — chỉ phiếu điều chuyển lấy từ đó mới kiểm tại ngày.

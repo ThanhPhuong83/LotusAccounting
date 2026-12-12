@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FileCheck2, PackageMinus, Pencil, Plus, RefreshCw, Save, Search, ShieldCheck, Trash2 } from 'lucide-react';
+import { FileCheck2, PackageMinus, Pencil, Plus, Printer, RefreshCw, Save, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
-import { del, errorText, get, post, put } from '../../lib/api';
+import { del, errorText, get, openPdf, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, isoToday, isoYearStart } from '../../lib/format';
@@ -251,6 +251,8 @@ export function WarrantyScreen() {
           title="Lập phiếu xuất kho linh kiện gắn phiếu (bảo hành / hợp đồng: Nợ 6415 chi phí bảo hành)"><PackageMinus size={15} /> Xuất linh kiện</button>
         <button className="btn" disabled={!sel || !canEdit || !sel.partner_id} onClick={() => sel && makeVoucher(sel, true)}
           title="Lập hoá đơn bán thu phí sửa chữa (linh kiện, tiền công) gắn phiếu"><FileCheck2 size={15} /> Lập hoá đơn</button>
+        <button className="btn" disabled={!sel} onClick={() => sel && openPdf(`/warranty-claims/${sel.id}/pdf`, `Phieu_dich_vu_${sel.claim_no}.pdf`)}
+          title="In phiếu dịch vụ (khách ký nhận khi giao và khi nhận lại thiết bị)"><Printer size={15} /> In phiếu</button>
         <span className="toolbar-sep" />
         <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
         <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
@@ -260,6 +262,8 @@ export function WarrantyScreen() {
         </select>
         <select className="inp tb-select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Lọc trạng thái">
           <option value="">Mọi trạng thái</option>
+          <option value="open">Đang mở (mọi ngày)</option>
+          <option value="overdue">Quá hạn xử lý (mọi ngày)</option>
           {(Object.keys(CLAIM_STATUS) as ClaimStatus[]).map((s) => <option key={s} value={s}>{CLAIM_STATUS[s]}</option>)}
         </select>
         <button className="icon-btn" onClick={() => load()} title="Làm tươi"><RefreshCw size={16} /></button>

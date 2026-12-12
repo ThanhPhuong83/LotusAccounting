@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Dịch vụ sau bán: việc cần làm, lọc phiếu đang mở / quá hạn, in phiếu dịch vụ
+- Người dùng "Tiếp nhé" → mục "còn có thể" của dịch vụ sau bán (146). Không có migration (kế tiếp vẫn 152).
+- `TodoEndpoints`: thêm 3 việc — "service-tickets" (phiếu chưa xong / trả / từ chối có hạn xử lý < hôm nay, phiếu khẩn đang mở; đỏ nếu có phiếu khẩn),
+  "service-visits" (kỳ bảo trì quá hạn / sắp đến 7 ngày chưa lập phiếu — dùng `ServiceContractEndpoints.ScheduleAsync`, nay `internal`, khoảng 1 năm trước → +7 ngày),
+  "service-contracts" (hợp đồng dịch vụ đang hiệu lực hết hạn trong 30 ngày, số tiền = tổng phí). Email việc cần làm hằng ngày dùng chung.
+- `SerialEndpoints`: GET `/warranty-claims` nhận `status=open` (đang mở) / `overdue` (quá hạn xử lý) — bỏ qua khoảng ngày; GET `/warranty-claims/{id}/pdf` in phiếu
+  dịch vụ (`Domain/ServiceTicketPrint.cs`: tiêu đề theo loại, khách hàng, thiết bị + diện chi trả, tiếp nhận, kết quả xử lý, vật tư thay thế từ phiếu xuất,
+  hoá đơn thu phí, ký khách hàng / kỹ thuật viên / người lập).
+- Web: màn phiếu dịch vụ có nút "In phiếu", lọc trạng thái thêm "Đang mở (mọi ngày)", "Quá hạn xử lý (mọi ngày)".
+- Kiểm thử: `dotnet test` 814/814; `npx tsc -b`; t196 (mới) — đạt; `ui/erp-196-shot.js` — đạt, đã xem ảnh việc cần làm + ảnh PDF; hồi quy t189, t177, t174, t158, t134.
+
 ## 2026-12-12 — Claude — Vị trí kho phần 5: sức chứa vị trí (151)
 - Người dùng "Tiếp nhé" → mục "còn có thể" cuối của vị trí kho.
 - 151: `warehouse_bins.capacity` (tổng số lượng tối đa, mọi mặt hàng, đơn vị cơ bản; > 0), `warehouse_bins.capacity_block` (chặn khi vượt).

@@ -13,7 +13,7 @@ public static class ServiceContractEndpoints
     private sealed record ContractRow(int Id, string Code, string Name, int PartnerId, string PartnerName, DateTime StartDate, DateTime EndDate, int IntervalMonths, bool IsActive);
 
     /// <summary>Các kỳ bảo trì trong khoảng ngày của các hợp đồng (đang hiệu lực), kèm phiếu bảo trì đã lập cho kỳ đó.</summary>
-    private static async Task<List<object>> ScheduleAsync(System.Data.IDbConnection conn, int companyId, DateTime? from, DateTime? to, int? contractId)
+    internal static async Task<List<object>> ScheduleAsync(System.Data.IDbConnection conn, int companyId, DateTime? from, DateTime? to, int? contractId)
     {
         var contracts = (await conn.QueryAsync<ContractRow>("""
             select c.id, c.code, c.name, c.partner_id, p.name as partner_name, c.start_date::timestamp as start_date, c.end_date::timestamp as end_date,

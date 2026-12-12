@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-12 — Dịch vụ sau bán: nhắc việc và in phiếu
+- **Việc cần làm** nhắc: phiếu dịch vụ quá hạn xử lý và phiếu khẩn đang mở; kỳ bảo trì đã quá hạn hoặc sắp đến (7 ngày) mà chưa lập phiếu; hợp đồng dịch vụ
+  hết hạn trong 30 ngày tới. Email việc cần làm hằng ngày cũng có các mục này.
+- Danh sách phiếu dịch vụ lọc được **phiếu đang mở** / **phiếu quá hạn xử lý** (không phụ thuộc khoảng ngày).
+- **In phiếu dịch vụ** (PDF): khách hàng, thiết bị, diện chi trả, nội dung tiếp nhận, kết quả xử lý, vật tư thay thế, hoá đơn thu phí, chữ ký.
+
 ## 2026-12-12 — Sức chứa vị trí trong kho
 - Khai báo **sức chứa** từng ngăn / kệ (tổng số lượng tối đa). Danh mục vị trí hiện còn trống bao nhiêu, đầy bao nhiêu phần trăm.
 - Bật **chặn khi vượt sức chứa** thì phiếu nhập, chuyển kho, điều chuyển vị trí làm ngăn / kệ quá đầy sẽ bị chặn; không bật thì chỉ cảnh báo. Lấy bớt hàng

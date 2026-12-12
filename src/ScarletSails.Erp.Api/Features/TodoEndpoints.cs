@@ -276,6 +276,44 @@ public static class TodoEndpoints
                     r, null, "sales/order-progress"));
         });
 
+        // Dịch vụ sau bán (146): phiếu dịch vụ quá hạn xử lý (có phiếu khẩn đang mở → cần xử lý ngay), kỳ bảo trì quá hạn / sắp đến (7 ngày) chưa lập phiếu,
+        // hợp đồng dịch vụ sắp hết hạn (30 ngày) để gia hạn.
+        await Try("service-tickets", async () =>
+        {
+            var r = await conn.QuerySingleAsync<(int Overdue, int Urgent, DateTime? Oldest)>("""
+                select count(*) filter (where due_date < @today::date)::int, count(*) filter (where priority = 'urgent')::int,
+                       min(due_date) filter (where due_date < @today::date)::timestamp
+                from warranty_claims where company_id = @companyId and status not in ('done', 'returned', 'rejected')
+                """, new { companyId, today });
+            if (r.Overdue > 0 || r.Urgent > 0)
+                items.Add(new("service-tickets", r.Urgent > 0 ? "high" : "warn",
+                    r.Overdue > 0 ? $"{r.Overdue} phiếu dịch vụ quá hạn xử lý" + (r.Urgent > 0 ? $", {r.Urgent} phiếu khẩn đang mở" : "") : $"{r.Urgent} phiếu dịch vụ khẩn đang mở",
+                    r.Oldest is DateTime o ? $"Hạn sớm nhất ngày {Day(o)} — xem Phiếu dịch vụ, lọc Quá hạn xử lý." : "Ưu tiên khẩn — phân công kỹ thuật viên ngay.",
+                    Math.Max(r.Overdue, r.Urgent), null, "sales/warranty"));
+        });
+
+        await Try("service-visits", async () =>
+        {
+            var visits = (await ServiceContractEndpoints.ScheduleAsync(conn, companyId, today.AddYears(-1), today.AddDays(7), null))
+                .Select(v => (string)((dynamic)v).state).ToList();
+            var (late, soon) = (visits.Count(s => s == "overdue"), visits.Count(s => s == "soon"));
+            if (late + soon > 0)
+                items.Add(new("service-visits", late > 0 ? "warn" : "info",
+                    late > 0 ? $"{late} kỳ bảo trì quá hạn chưa lập phiếu" + (soon > 0 ? $", {soon} kỳ trong 7 ngày tới" : "") : $"{soon} kỳ bảo trì trong 7 ngày tới",
+                    "Lập phiếu bảo trì, phân công kỹ thuật viên ở Lịch bảo trì.", late + soon, null, "sales/maintenance-schedule"));
+        });
+
+        await Try("service-contracts", async () =>
+        {
+            var r = await conn.QuerySingleAsync<(int Count, decimal Fee, DateTime? First)>("""
+                select count(*)::int, coalesce(sum(fee), 0), min(end_date)::timestamp from service_contracts
+                where company_id = @companyId and is_active and end_date between @today::date and @today::date + 30
+                """, new { companyId, today });
+            if (r.Count > 0)
+                items.Add(new("service-contracts", "info", $"{r.Count} hợp đồng dịch vụ hết hạn trong 30 ngày tới",
+                    $"Sớm nhất ngày {Day(r.First!.Value)} — liên hệ khách gia hạn.", r.Count, r.Fee > 0 ? r.Fee : null, "sales/service-contracts"));
+        });
+
         await Try("reorder", async () =>
         {
             var r = await conn.QuerySingleAsync<int>("""

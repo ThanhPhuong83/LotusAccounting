@@ -18,6 +18,10 @@ public static class SerialEndpoints
     private static readonly string[] Priorities = ["low", "normal", "high", "urgent"];
 
     private sealed record SerialRow(long Id, string SerialNo, int ItemId, string ItemCode, string ItemName, int WarrantyMonths);
+    private sealed record ClaimPrintRow(string No, string Kind, DateTime Received, string Priority, string Status, string? Customer, string? CustomerAddress,
+        string? CustomerPhone, string? Contact, string? ItemCode, string? ItemName, string? SerialNo, string Coverage, DateTime? WarrantyUntil, string? ContractCode,
+        string? ContractName, DateTime? PlannedDate, string Issue, string? Technician, DateTime? DueDate, string? Resolution, DateTime? ReturnedDate, decimal Labor,
+        decimal Cost, string? Note, string? Maker);
 
     /// <summary>Tình trạng của danh sách serial: kho đang giữ / đã bán cho ai, ngày bán, hạn bảo hành.</summary>
     private static async Task<List<object>> DescribeAsync(System.Data.IDbConnection conn, int companyId, List<SerialRow> serials, DateTime today)
@@ -170,10 +174,48 @@ public static class SerialEndpoints
                 from warranty_claims c left join serials s on s.id = c.serial_id left join items i on i.id = coalesce(s.item_id, c.item_id)
                 left join partners p on p.id = c.partner_id left join partners t on t.id = c.technician_id left join service_contracts sc on sc.id = c.contract_id
                 where c.company_id = @companyId and (@from::date is null or c.received_date >= @from::date) and (@to::date is null or c.received_date <= @to::date)
-                  and (@status::text is null or c.status = @status) and (@kind::text is null or c.kind = @kind)
+                  and (@status::text is null or c.status = @status
+                       or @status in ('open', 'overdue') and c.status not in ('done', 'returned', 'rejected') and (@status = 'open' or c.due_date < current_date))
+                  and (@kind::text is null or c.kind = @kind)
                 order by received_date desc, claim_no desc
-                """, new { companyId = ctx.CompanyId(), from = from?.Date, to = to?.Date, status = string.IsNullOrWhiteSpace(status) ? null : status,
-                    kind = string.IsNullOrWhiteSpace(kind) ? null : kind }));
+                """, new { companyId = ctx.CompanyId(), status = string.IsNullOrWhiteSpace(status) ? null : status, kind = string.IsNullOrWhiteSpace(kind) ? null : kind,
+                    // Đang mở / quá hạn hạn xử lý (việc cần làm): mọi ngày nhận — phiếu tồn từ năm trước vẫn hiện.
+                    from = status is "open" or "overdue" ? null : from?.Date, to = status is "open" or "overdue" ? null : to?.Date }));
+        }).RequirePerm(Perm.VoucherView);
+
+        // In phiếu dịch vụ (A4): khách ký nhận khi tiếp nhận và khi trả thiết bị.
+        g.MapGet("/warranty-claims/{id:int}/pdf", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var c = await conn.QuerySingleOrDefaultAsync<ClaimPrintRow>("""
+                select c.claim_no as "No", c.kind as "Kind", c.received_date::timestamp as "Received", c.priority as "Priority", c.status as "Status",
+                       p.name as "Customer", p.address as "CustomerAddress", p.phone as "CustomerPhone", c.contact as "Contact",
+                       i.code as "ItemCode", i.name as "ItemName", s.serial_no as "SerialNo", c.coverage as "Coverage", c.warranty_until::timestamp as "WarrantyUntil",
+                       sc.code as "ContractCode", sc.name as "ContractName", c.planned_date::timestamp as "PlannedDate", c.issue as "Issue", t.name as "Technician",
+                       c.due_date::timestamp as "DueDate", c.resolution as "Resolution", c.returned_date::timestamp as "ReturnedDate", c.labor_amount as "Labor",
+                       c.cost as "Cost", c.note as "Note", u.full_name as "Maker"
+                from warranty_claims c left join serials s on s.id = c.serial_id left join items i on i.id = coalesce(s.item_id, c.item_id)
+                left join partners p on p.id = c.partner_id left join partners t on t.id = c.technician_id left join service_contracts sc on sc.id = c.contract_id
+                left join users u on u.id = c.created_by
+                where c.id = @id and c.company_id = @companyId
+                """, new { id, companyId }) ?? throw new ErpException("Không tìm thấy phiếu dịch vụ.", 404);
+            var company = await conn.QuerySingleAsync<PrintCompany>("""
+                select name as "Name", address as "Address", tax_code as "TaxCode", director as "Director", chief_accountant as "ChiefAccountant",
+                       cashier as "Cashier" from companies where id = @companyId
+                """, new { companyId });
+            var parts = (await conn.QueryAsync<ServiceTicketPart>("""
+                select i.code as "ItemCode", i.name as "ItemName", i.unit as "Unit", tl.quantity as "Quantity", v.voucher_no as "VoucherNo"
+                from vouchers v join trade_lines tl on tl.voucher_id = v.id join items i on i.id = tl.item_id
+                where v.service_ticket_id = @id and v.voucher_type = 'XK' order by v.voucher_date, v.voucher_no, tl.line_no
+                """, new { id })).ToList();
+            var invoices = (await conn.QueryAsync<(string No, decimal Amount)>("""
+                select voucher_no, total_amount_vnd from vouchers where service_ticket_id = @id and voucher_type = 'HD' order by voucher_date, voucher_no
+                """, new { id })).ToList();
+            var pdf = VoucherPrint.ServiceTicket(new ServiceTicketDoc(company, c.No, c.Kind, c.Received, c.Priority, c.Status, c.Customer, c.CustomerAddress,
+                c.CustomerPhone, c.Contact, c.ItemCode, c.ItemName, c.SerialNo, c.Coverage, c.WarrantyUntil, c.ContractCode, c.ContractName, c.PlannedDate, c.Issue,
+                c.Technician, c.DueDate, c.Resolution, c.ReturnedDate, c.Labor, c.Cost, c.Note, parts, invoices, c.Maker));
+            return Results.File(pdf, Pdf.ContentType, $"Phieu_dich_vu_{c.No}.pdf");
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPost("/warranty-claims", async (HttpContext ctx, Db db, WarrantyClaimInput input) =>
