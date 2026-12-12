@@ -6,7 +6,8 @@
       (trung tâm chi phí, phân bổ chi phí chung)~~ (báo cáo theo mã thống kê). Có thể thêm: tỷ lệ phân bổ cố định từng mã, phân bổ theo từng TK chi phí khác
       tiêu thức, so sánh kỳ trước / kế hoạch theo mã. Chỉ làm khi được yêu cầu: ~~serial + bảo hành~~ (144 — còn có thể: serial cho phiếu nhập thành phẩm do Tính giá thành / lắp ráp lập, in phiếu bảo hành, nhập
       serial từ Excel, hạch toán chi phí bảo hành từ phiếu), ~~hoa hồng~~ (145 — còn có thể: bậc thang theo doanh số tháng, thưởng
-      vượt chỉ tiêu, hoa hồng cho người giới thiệu ngoài công ty), MRP, ~~dịch vụ sau bán~~ (146 — còn có thể: việc cần làm cho kỳ bảo trì sắp
+      vượt chỉ tiêu, hoa hồng cho người giới thiệu ngoài công ty), ~~MRP~~ (12/12, 147 — còn có thể: định mức theo thời kỳ khi hoạch định, năng lực sản xuất
+      / lịch máy, nhiều NCC theo tỷ lệ, việc cần làm "lệnh dự kiến đến ngày đặt", tồn kho theo kho / chi nhánh riêng, MRP chạy nền định kỳ), ~~dịch vụ sau bán~~ (146 — còn có thể: việc cần làm cho kỳ bảo trì sắp
       đến hạn / phiếu quá hạn, in phiếu dịch vụ, ghi doanh thu phí hợp đồng qua doanh thu chưa thực hiện tự động), vị trí kho.
       Phiếu giao còn có thể làm thêm: báo cáo "hàng đã giao chưa xuất hoá đơn" theo tuổi, phiếu giao có lô. Đề nghị mua còn có thể: gửi email yêu cầu báo giá
       cho NCC, lập đề nghị từ gợi ý đặt hàng theo tồn kho, bộ phận đề nghị (chưa có danh mục bộ phận — dùng người đề nghị).

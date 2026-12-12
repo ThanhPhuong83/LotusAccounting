@@ -186,6 +186,7 @@ SalesXmlEndpoints.Map(api);
 ContractEndpoints.Map(api);
 CostBookEndpoints.Map(api);
 ProductionOrderEndpoints.Map(api);
+MrpEndpoints.Map(api);
 FxLedgerEndpoints.Map(api);
 PurchaseXmlEndpoints.Map(api);
 VoucherImportEndpoints.Map(api);

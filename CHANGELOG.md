@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-12 — Hoạch định nhu cầu vật tư (MRP)
+- **Hoạch định nhu cầu vật tư**: từ đơn bán còn phải giao, dự báo / kế hoạch sản xuất và nguyên vật liệu còn phải xuất của lệnh sản xuất, phần mềm trừ tồn kho, đơn mua
+  đang về, đề nghị mua chưa đặt, thành phẩm lệnh đang làm để tính còn thiếu bao nhiêu, cần vào ngày nào; bung định mức nhiều cấp (thành phẩm → bán thành phẩm → vật tư).
+  Mỗi mặt hàng thiếu có **lệnh dự kiến**: số lượng (theo SL đặt tối thiểu, bội số đặt, tồn an toàn), ngày cần, ngày phải đặt / bắt đầu sản xuất (báo trễ).
+- Chọn lệnh dự kiến để **lập lệnh sản xuất, đơn mua hàng (mỗi nhà cung cấp một đơn) hoặc đề nghị mua**; lần chạy sau tự tính các chứng từ vừa lập. Xem diễn biến
+  tồn dự kiến từng mặt hàng; lưu lại các lần chạy.
+- Danh mục **Dự báo nhu cầu, kế hoạch sản xuất**; mặt hàng thêm cách cung ứng (mua / sản xuất), thời gian mua / sản xuất, SL đặt tối thiểu, bội số đặt.
+
 ## 2026-12-11 — Dịch vụ sau bán
 - **Phiếu dịch vụ** (thay phiếu bảo hành): bảo hành, sửa chữa, bảo trì, lắp đặt; kỹ thuật viên, mức ưu tiên, hạn xử lý (báo quá hạn); phần mềm tự xác định còn bảo hành,
   theo hợp đồng hay tính phí. Lập phiếu xuất linh kiện, hoá đơn thu phí ngay từ phiếu — xem được chi phí linh kiện và doanh thu từng phiếu.

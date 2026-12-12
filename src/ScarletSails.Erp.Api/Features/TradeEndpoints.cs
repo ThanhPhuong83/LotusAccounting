@@ -43,6 +43,10 @@ public static class TradeEndpoints
             new("track_expiry", "Theo dõi hạn dùng theo lô", FieldType.Bool),
             new("track_serial", "Theo dõi serial", FieldType.Bool),
             new("warranty_months", "Bảo hành (tháng)", FieldType.Int),
+            new("lead_time_days", "Thời gian mua / sản xuất (ngày)", FieldType.Int),
+            new("min_order_qty", "SL đặt tối thiểu", FieldType.Decimal),
+            new("order_multiple", "Bội số đặt", FieldType.Decimal),
+            new("supply_type", "Cách cung ứng (MRP)", MaxLength: 4),
             new("barcode", "Mã vạch", MaxLength: 60),
             new("note", "Ghi chú", MaxLength: 1000),
             new("is_active", "Đang dùng", FieldType.Bool),
@@ -51,7 +55,8 @@ public static class TradeEndpoints
         select i.id, i.code, i.name, i.unit, i.item_type, i.group_id, g.code as group_code, g.name as group_name,
                i.inventory_account, i.revenue_account, i.cogs_account, i.expense_account, i.vat_rate, i.excise_rate,
                i.sale_price, i.purchase_price, i.min_stock, i.cost_method, i.barcode, i.note, i.is_active,
-               i.max_stock, i.supplier_id, sp.code as supplier_code, sp.name as supplier_name, i.track_expiry, i.track_serial, i.warranty_months
+               i.max_stock, i.supplier_id, sp.code as supplier_code, sp.name as supplier_name, i.track_expiry, i.track_serial, i.warranty_months,
+               i.lead_time_days, i.min_order_qty, i.order_multiple, i.supply_type
         from items i left join item_groups g on g.id = i.group_id left join partners sp on sp.id = i.supplier_id
         where i.company_id = @company_id order by i.code
         """, ValidateItem);
@@ -256,6 +261,16 @@ public static class TradeEndpoints
             && !await conn.ExecuteScalarAsync<bool>("select track_serial from items where id = @itemId and company_id = @companyId", new { itemId, companyId })
             && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from stock_entries where item_id = @itemId)", new { itemId }))
             throw new ErpException("Mặt hàng đã có phát sinh nhập / xuất kho — hàng đang tồn không có serial. Hãy lập mã hàng mới để theo dõi serial.");
+        // Thông số hoạch định nhu cầu vật tư (147).
+        v["lead_time_days"] ??= 0;
+        if (v["lead_time_days"] is int lt && (lt < 0 || lt > 365)) throw new ErpException("Thời gian mua / sản xuất từ 0 đến 365 ngày.");
+        foreach (var k in new[] { "min_order_qty", "order_multiple" })
+        {
+            if (v[k] is decimal mq && (mq < 0 || decimal.Round(mq, 3) != mq)) throw new ErpException("SL đặt tối thiểu, bội số đặt không âm, tối đa 3 số lẻ.");
+            v[k] ??= 0m;
+        }
+        v["supply_type"] = v["supply_type"] as string ?? "auto";
+        if (v["supply_type"] is not ("auto" or "buy" or "make")) throw new ErpException("Cách cung ứng phải là tự động, mua hoặc sản xuất.");
         foreach (var k in new[] { "sale_price", "purchase_price", "min_stock", "max_stock" })
         {
             if (v[k] is decimal d && d < 0) throw new ErpException("Giá, tồn tối thiểu, tồn tối đa không được âm.");

@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Hoạch định nhu cầu vật tư (MRP, 147)
+- Người dùng chọn làm "cả hai, MRP trước" (MRP rồi vị trí kho). 147: `items.lead_time_days`, `min_order_qty`, `order_multiple`, `supply_type` (auto / buy / make);
+  `mrp_forecasts` (dự báo / kế hoạch theo ngày cần); `mrp_runs` (tham số + kết quả JSON) + `mrp_planned_orders` (lệnh dự kiến; `order_id` / `production_order_id`
+  on delete set null — xoá chứng từ thì lệnh dự kiến trở lại chưa lập).
+- `Domain/Mrp`: cấp định mức (Kahn; vòng lặp → báo đúng các mặt hàng trong vòng), gộp ngày / tuần (thứ Hai) / tháng, trừ dự báo bằng đơn bán cùng tháng, lô đặt
+  (tối thiểu, bội số, làm tròn lên 3 số lẻ), tính thuần theo ngày (nguồn trước nhu cầu; ngày tính luôn xét tồn an toàn), lệnh SX dự kiến bung NVL vào ngày bắt đầu,
+  ngày đặt = ngày cần − thời gian (trước ngày tính → trễ).
+- `MrpEndpoints`: nhu cầu = SO còn phải giao (chứng từ đã ghi sổ, bỏ dòng HĐ từ phiếu giao), dự báo, NVL còn phải xuất của lệnh SX đang làm (`ProductionOrders.Materials`),
+  xuất kho ghi sổ sau ngày tính; nguồn = tồn (lọc kho), PO còn phải nhận, PR chưa đặt mua (tuỳ chọn), thành phẩm còn phải làm (ngày hoàn thành dự kiến), đã báo hoàn
+  thành chưa nhập kho (tháng sau tháng tính giá thành gần nhất), nhập kho sau ngày tính. Chuyển: MO (mỗi lệnh dự kiến một lệnh — `ProductionOrderEndpoints.CreateInTxAsync`
+  tách từ POST), PO (mỗi NCC một đơn, gộp dòng cùng hàng, ngày giao = ngày cần sớm nhất), PR (một đề nghị, người đề nghị là nhân viên). `/mrp-forecasts` (SimpleCrud).
+- Web: Giá thành › **Hoạch định nhu cầu vật tư (MRP)** (cũng ở Mua hàng › Nghiệp vụ) — tham số, lần chạy, lệnh dự kiến sửa SL / NCC / giá, lập lệnh SX / đơn mua /
+  đề nghị mua, tổng hợp theo mặt hàng, diễn biến tồn dự kiến; **Dự báo nhu cầu, kế hoạch sản xuất** (danh mục); mặt hàng thêm cách cung ứng, thời gian, SL tối thiểu,
+  bội số; sơ đồ quy trình Giá thành / Mua hàng thêm bước.
+- Kiểm thử: `dotnet test` 809/809 (`MrpTests` 10); `npx tsc -b`; t190 (mới; bước `ui`) — đạt; `ui/erp-190-shot.js` — đạt, đã xem ảnh; hồi quy t150, t176, t184, t187.
+
 ## 2026-12-11 — Claude — Dịch vụ sau bán (146)
 - Người dùng yêu cầu làm tiếp "dịch vụ sau bán". 146: `warranty_claims` mở rộng thành phiếu dịch vụ — `kind` (bảo hành / sửa chữa / bảo trì / lắp đặt), thiết bị theo
   serial hoặc `item_id` (hoặc chỉ hợp đồng), `technician_id` (nhân viên), `priority`, `due_date`, `contract_id`, `planned_date` (kỳ bảo trì, duy nhất theo hợp đồng),

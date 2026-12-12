@@ -468,6 +468,8 @@ const detailAccounts = (prefixes: string[]) => async () =>
     .filter((a) => a.is_detail && a.is_active && prefixes.some((p) => a.code.startsWith(p)))
     .map((a) => ({ value: a.code, label: a.name }));
 
+export const SUPPLY_TYPE_LABEL: Record<string, string> = { auto: 'Tự động', buy: 'Mua', make: 'Sản xuất' };
+
 export const COST_METHOD_LABEL: Record<string, string> = { average: 'Bình quân', fifo: 'Nhập trước xuất trước', specific: 'Đích danh' };
 
 export const itemCatalog: CatalogSpec = {
@@ -480,7 +482,7 @@ export const itemCatalog: CatalogSpec = {
   toolbar: (sel) => <ItemUnitsButton sel={sel} />,
   defaults: {
     unit: 'Cái', item_type: 'goods', group_id: null, vat_rate: 10, sale_price: 0, purchase_price: 0, min_stock: 0, max_stock: 0, supplier_id: null, is_active: true, cost_method: 'average',
-    track_serial: false, warranty_months: 0,
+    track_serial: false, warranty_months: 0, lead_time_days: 0, min_order_qty: 0, order_multiple: 0, supply_type: 'auto',
     inventory_account: '', revenue_account: '', cogs_account: '', expense_account: '',
   },
   columns: [
@@ -498,6 +500,8 @@ export const itemCatalog: CatalogSpec = {
     { key: 'cost_method', title: 'Tính giá xuất', width: 120, value: (r) => COST_METHOD_LABEL[String(r.cost_method)] ?? '' },
     { key: 'track_serial', title: 'Serial', type: 'bool', width: 70 },
     { key: 'warranty_months', title: 'Bảo hành (tháng)', type: 'number', decimals: 0, width: 100 },
+    { key: 'supply_type', title: 'Cung ứng (MRP)', width: 110, value: (r) => SUPPLY_TYPE_LABEL[String(r.supply_type)] ?? '' },
+    { key: 'lead_time_days', title: 'Thời gian mua / SX (ngày)', type: 'number', decimals: 0, width: 110 },
     { key: 'inventory_account', title: 'TK kho', width: 70, align: 'center' },
     { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
   ],
@@ -543,6 +547,14 @@ export const itemCatalog: CatalogSpec = {
       help: 'Máy móc, thiết bị điện tử…: nhập / xuất / chuyển kho / trả lại phải ghi đủ số serial (số serial = số lượng) mới ghi sổ được; tra cứu serial, bảo hành theo serial. Chỉ bật cho mặt hàng chưa có phát sinh kho.',
     },
     { key: 'warranty_months', label: 'Bảo hành (tháng)', type: 'int', help: 'Hạn bảo hành tính từ ngày bán / giao hàng; 0 = không bảo hành.' },
+    {
+      key: 'supply_type', label: 'Cách cung ứng (hoạch định nhu cầu vật tư)', type: 'select', required: true,
+      help: 'Tự động: có định mức NVL thì sản xuất, không thì mua. Tồn an toàn khi hoạch định = tồn tối thiểu.',
+      options: async () => Object.entries(SUPPLY_TYPE_LABEL).map(([value, label]) => ({ value, label })),
+    },
+    { key: 'lead_time_days', label: 'Thời gian mua / sản xuất (ngày)', type: 'int', help: 'Ngày phải đặt mua / bắt đầu sản xuất = ngày cần − số ngày này.' },
+    { key: 'min_order_qty', label: 'SL đặt tối thiểu', type: 'money', decimals: 3, help: 'Lệnh dự kiến không nhỏ hơn số này; 0 = đặt đúng số thiếu.' },
+    { key: 'order_multiple', label: 'Bội số đặt', type: 'money', decimals: 3, help: 'Làm tròn lên theo bội số (thùng, kiện…); 0 = không làm tròn.' },
     { key: 'barcode', label: 'Mã vạch' },
     { key: 'inventory_account', label: 'TK kho (để trống = theo loại)', type: 'select', options: detailAccounts(['15']) },
     { key: 'revenue_account', label: 'TK doanh thu', type: 'select', options: detailAccounts(['511', '711']) },
@@ -1080,5 +1092,38 @@ export const commissionRuleCatalog: CatalogSpec = {
     { key: 'from_date', label: 'Hiệu lực từ ngày', type: 'date' },
     { key: 'to_date', label: 'Đến ngày', type: 'date' },
     { key: 'note', label: 'Ghi chú', type: 'textarea', span: 2 },
+  ],
+};
+
+// ================================================================ Nhu cầu dự kiến cho hoạch định nhu cầu vật tư (147)
+
+export const mrpForecastCatalog: CatalogSpec = {
+  key: 'mrp-forecasts',
+  title: 'Dự báo nhu cầu, kế hoạch sản xuất',
+  endpoint: '/mrp-forecasts',
+  editPerm: 'cat.edit',
+  defaults: { need_date: null, quantity: null, note: '' },
+  dialogWidth: 640,
+  toolbar: () => <button className="btn" onClick={() => (window.location.hash = '#/costing/mrp')}>Hoạch định nhu cầu vật tư</button>,
+  columns: [
+    { key: 'need_date', title: 'Ngày cần', type: 'date', width: 100 },
+    { key: 'item_code', title: 'Mã hàng', width: 110 },
+    { key: 'item_name', title: 'Tên hàng', width: 260 },
+    { key: 'unit', title: 'ĐVT', width: 60 },
+    { key: 'quantity', title: 'Số lượng', type: 'number', decimals: 3, width: 110 },
+    { key: 'note', title: 'Ghi chú', width: 260 },
+  ],
+  fields: [
+    {
+      key: 'item_id', label: 'Mặt hàng', type: 'select', required: true, span: 2,
+      options: async () => (await loadCatalog('items')).filter((i) => i.is_active && i.item_type !== 'service')
+        .map((i) => ({ value: String(i.id), code: i.code, label: i.name })),
+    },
+    { key: 'need_date', label: 'Ngày cần', type: 'date', required: true },
+    {
+      key: 'quantity', label: 'Số lượng', type: 'money', decimals: 3, required: true,
+      help: 'Khi hoạch định có thể trừ đơn bán cùng mặt hàng cùng tháng (đơn bán là một phần dự báo).',
+    },
+    { key: 'note', label: 'Ghi chú', span: 2 },
   ],
 };

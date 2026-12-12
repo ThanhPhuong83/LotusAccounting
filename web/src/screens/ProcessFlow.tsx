@@ -83,7 +83,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
   purchase: {
     intro: 'Gợi ý đặt hàng theo tồn kho → đơn mua → hoá đơn mua (nhập kho, nhập từ XML) → chi phí mua phân bổ vào giá kho → trả tiền.',
     stages: [
-      { title: 'Lên nhu cầu', nodes: ['purchase/reorder'] },
+      { title: 'Lên nhu cầu', nodes: ['purchase/reorder', 'purchase/mrp'] },
       { title: 'Hợp đồng, đơn mua hàng', nodes: ['purchase/contracts', 'purchase/orders'] },
       { title: 'Hoá đơn mua', hint: 'Nhập kho, nhập từ tệp XML / Excel; hàng về trước → nhận hoá đơn sau', nodes: ['purchase/input-invoices', 'purchase/invoices', 'purchase/invoice-receipts', 'purchase/xml-import', 'purchase/excel-import', 'purchase/returns'] },
       { title: 'Chi phí mua, giảm giá', hint: 'Vận chuyển, bốc xếp phân bổ vào giá; nhà cung cấp giảm giá', nodes: ['purchase/costs', 'purchase/allowances', 'purchase/cost-import'] },
@@ -107,6 +107,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     intro: 'Khai định mức nguyên vật liệu, lập lệnh sản xuất, xuất NVL theo lệnh, báo hoàn thành; cuối kỳ tập hợp chi phí, tính giá thành và nhập kho thành phẩm theo SL hoàn thành.',
     stages: [
       { title: 'Định mức', nodes: ['costing/boms', 'costing/material-plan'] },
+      { title: 'Hoạch định', hint: 'Dự báo, đơn bán → lệnh SX / mua dự kiến', nodes: ['costing/mrp-forecasts', 'costing/mrp'] },
       { title: 'Lệnh sản xuất', hint: 'Định mức NVL, báo hoàn thành', nodes: ['costing/production-orders'] },
       { title: 'Xuất NVL', nodes: ['costing/issues'] },
       { title: 'Nhập thành phẩm', nodes: ['costing/receipts'] },

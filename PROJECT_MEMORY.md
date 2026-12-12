@@ -217,6 +217,10 @@
   trạng thái "đã tính"; huỷ chỉ lần hạch toán gần nhất. Đổi cách ghi nhận giữa các lần (khi xuất hoá đơn / theo tiền thu) vẫn đúng vì chỉ hạch toán phần chênh.
 - **Phiếu dịch vụ (146)**: bảng vẫn tên `warranty_claims` (API `/warranty-claims`, màn `sales/warranty`) — đã mở rộng thành phiếu dịch vụ; `coverage` tính lại mỗi lần lưu
   (không tự cập nhật khi hợp đồng / bảo hành đổi sau đó). Kỳ bảo trì không lưu: suy từ hợp đồng (`ServiceContractRules.Visits`) + phiếu có `planned_date`.
+- **MRP (147)**: kết quả lưu ảnh chụp (`mrp_runs.result` JSON) — không tự cập nhật khi chứng từ đổi; lệnh dự kiến "đã lập" chỉ theo `order_id` /
+  `production_order_id` (FK set null). Tồn an toàn = `items.min_stock` (tuỳ chọn khi chạy). Định mức dùng `item_boms` hiện hành (không theo thời kỳ). Còn phải giao / nhận
+  của đơn chỉ tính chứng từ ĐÃ GHI SỔ (khác màn đơn hàng — tính cả nháp). Thành phẩm báo hoàn thành coi là "chưa nhập kho" nếu tháng hoàn thành sau tháng tính giá
+  thành gần nhất (chưa tính lần nào: tháng ngày tính và tháng trước). Nguồn mới của MRP (vd đơn sản xuất ngoài…) thêm ở `MrpEndpoints.ComputeAsync`.
 - **Thông tin hỗ trợ (136)**: `support_settings` một dòng dùng chung mọi đơn vị (không có company_id); GET công khai (trang đăng nhập), PUT chỉ `is_admin`.
   Mặc định (137, 138): 1900 6868 (8h–17h30, T2–T6), https://huongdan.scarletsails.vn. Test live lưu rồi khôi phục giá trị đang có (không ghi đè số thật).
 - **Footer / phiên bản web**: số phiên bản lấy từ `web/package.json` qua `define` của Vite (`__APP_VERSION__`, khai báo ở `src/globals.d.ts`) — tăng version trong

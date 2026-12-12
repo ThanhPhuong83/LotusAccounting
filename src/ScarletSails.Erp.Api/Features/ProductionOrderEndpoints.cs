@@ -97,15 +97,7 @@ public static class ProductionOrderEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            var code = await ValidateAsync(conn, tx, companyId, null, i);
-            var id = await conn.ExecuteScalarAsync<int>("""
-                insert into production_orders(company_id, code, order_date, due_date, job_id, warehouse_id, finished_warehouse_id, description, created_by)
-                values (@companyId, @code, @d::date, @due::date, @JobId, @WarehouseId, @FinishedWarehouseId, @desc, @userId)
-                returning id
-                """, new { companyId, code, d = i.OrderDate.Date, due = i.DueDate?.Date, i.JobId, i.WarehouseId, i.FinishedWarehouseId,
-                    desc = Clean(i.Description), userId = ctx.UserId() }, tx);
-            await SaveLinesAsync(conn, tx, companyId, id, i.Lines);
-            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "production_orders", id, code);
+            var (id, code) = await CreateInTxAsync(conn, tx, companyId, ctx.UserId(), i);
             await tx.CommitAsync();
             return Results.Ok(new { id, code });
         }).RequirePerm(Perm.VoucherEdit);
@@ -255,6 +247,22 @@ public static class ProductionOrderEndpoints
     }
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    /// <summary>Lập lệnh sản xuất trong giao dịch của bên gọi (không commit) — dùng chung cho màn lệnh và MRP (147).</summary>
+    internal static async Task<(int Id, string Code)> CreateInTxAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, int userId,
+        ProductionOrderInput i)
+    {
+        var code = await ValidateAsync(conn, tx, companyId, null, i);
+        var id = await conn.ExecuteScalarAsync<int>("""
+            insert into production_orders(company_id, code, order_date, due_date, job_id, warehouse_id, finished_warehouse_id, description, created_by)
+            values (@companyId, @code, @d::date, @due::date, @JobId, @WarehouseId, @FinishedWarehouseId, @desc, @userId)
+            returning id
+            """, new { companyId, code, d = i.OrderDate.Date, due = i.DueDate?.Date, i.JobId, i.WarehouseId, i.FinishedWarehouseId,
+                desc = Clean(i.Description), userId }, tx);
+        await SaveLinesAsync(conn, tx, companyId, id, i.Lines);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "create", "production_orders", id, code);
+        return (id, code);
+    }
 
     /// <summary>Báo hoàn thành tháng đã tính giá thành sẽ không vào giá thành — phải huỷ kết quả tính giá thành tháng đó trước; tháng khoá sổ thì chặn.</summary>
     private static async Task EnsureMonthOpenAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, DateTime date)

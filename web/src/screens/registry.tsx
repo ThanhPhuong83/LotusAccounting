@@ -8,7 +8,7 @@ import { TodoScreen } from './TodoPanel';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { commissionRuleCatalog, partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog, riskyTaxpayerCatalog, wipOpeningCatalog, einvoiceSeriesCatalog, standardCostCatalog } from './catalogs';
+import { commissionRuleCatalog, partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog, riskyTaxpayerCatalog, wipOpeningCatalog, einvoiceSeriesCatalog, standardCostCatalog, mrpForecastCatalog } from './catalogs';
 import { ExpenseItemReportScreen } from './reports/ExpenseItemReportScreen';
 import { PromotionSalesScreen } from './trade/PromotionSalesScreen';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
@@ -48,6 +48,7 @@ import { OrderScreen } from './trade/OrderScreen';
 import { CostCardScreen, ProductionCostLedgerScreen } from './costing/CostBookScreens';
 import { FxLedgerScreen } from './reports/FxLedgerScreen';
 import { ProductionOrderScreen } from './costing/ProductionOrderScreen';
+import { MrpScreen } from './costing/MrpScreen';
 import { OrderCostingScreen } from './costing/OrderCostingScreen';
 import { CostVarianceScreen } from './costing/CostVarianceScreen';
 import { ContractScreen } from './trade/ContractScreen';
@@ -309,6 +310,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'purchase/returns', title: 'Trả lại hàng mua', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'tm tra lai nha cung cap', render: () => <TradeScreen type="TM" /> },
   { key: 'purchase/invoice-receipts', title: 'Nhận hoá đơn', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'nhan hoa don hang ve truoc hoa don ve sau chua co hoa don 1331', render: () => <InvoiceReceiptScreen /> },
   { key: 'purchase/reorder', title: 'Gợi ý đặt hàng theo tồn kho', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ton toi thieu toi da dat hang bo sung lap don mua', render: () => <ReorderScreen /> },
+  { key: 'purchase/mrp', title: 'Hoạch định nhu cầu vật tư (MRP)', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'mrp hoach dinh nhu cau vat tu mua nvl thieu hang lap don mua de nghi mua', render: () => <MrpScreen /> },
   { key: 'purchase/order-progress', title: 'Tình hình thực hiện đơn mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'don mua da nhan con lai tre han', render: () => <OrderProgressScreen kind="PO" /> },
   { key: 'purchase/prices', title: 'Phân tích giá mua', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'so sanh gia nha cung cap lich su gia mua re nhat', render: () => <PurchasePriceScreen /> },
   { key: 'purchase/charts', title: 'Biểu đồ mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'bieu do phan tich mua hang nha cung cap mat hang tuoi no phai tra', render: () => <PurchaseDashboard /> },
@@ -342,6 +344,8 @@ export const SCREENS: ScreenDef[] = [
   // ---- Hệ thống
   { key: 'costing/run', title: 'Tính giá thành', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'gia thanh 154 621 622 627 do dang thanh pham', render: () => <CostingScreen /> },
   { key: 'costing/production-orders', title: 'Lệnh sản xuất', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lenh san xuat ke hoach bao hoan thanh xuat nvl dinh muc', render: () => <ProductionOrderScreen /> },
+  { key: 'costing/mrp', title: 'Hoạch định nhu cầu vật tư (MRP)', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'mrp hoach dinh nhu cau vat tu ke hoach san xuat mua nvl dinh muc nhieu cap don ban du bao lenh du kien thieu hang', render: () => <MrpScreen /> },
+  { key: 'costing/mrp-forecasts', title: 'Dự báo nhu cầu, kế hoạch sản xuất', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'du bao ban hang ke hoach san xuat chinh mps nhu cau du kien mrp', render: () => <CatalogScreen key="mrpfc" spec={mrpForecastCatalog} /> },
   { key: 'costing/issues', title: 'Xuất nguyên vật liệu sản xuất', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'xk 621', render: () => <TradeScreen type="XK" /> },
   { key: 'costing/receipts', title: 'Nhập kho thành phẩm', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'nk 155', render: () => <TradeScreen type="NK" /> },
   { key: 'costing/material-plan', title: 'Tính NVL cần xuất theo định mức', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ke hoach san xuat dinh muc bom xuat nvl 621', render: () => <MaterialPlanScreen /> },
