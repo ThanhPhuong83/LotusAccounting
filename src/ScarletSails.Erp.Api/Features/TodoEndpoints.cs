@@ -490,6 +490,17 @@ public static class TodoEndpoints
                     r.Unassigned, null, "gl/close-checklist"));
         });
 
+        // Hợp đồng xây dựng (168): có chi phí phát sinh sau kỳ ghi nhận cuối mà chưa ghi nhận doanh thu / giá vốn đến cuối tháng trước.
+        await Try("construction", async () =>
+        {
+            var prevEnd = new DateTime(today.Year, today.Month, 1).AddDays(-1);
+            var due = await ConstructionEndpoints.DueAsync(conn, companyId, prevEnd);
+            if (due.Count > 0)
+                items.Add(new("construction-period", "warn", $"{due.Count} hợp đồng xây dựng chưa ghi nhận doanh thu, chi phí đến {Day(prevEnd)}",
+                    string.Join(", ", due.Take(5).Select(d => d.Code + (d.Last is { } l ? $" (đến {Day(l)})" : " (chưa ghi nhận)"))) + (due.Count > 5 ? "…" : "")
+                    + " — ghi nhận theo phần công việc hoàn thành (VAS 15).", due.Count, null, "project/construction"));
+        });
+
         // Giao dịch nội bộ (167): phiếu đối ứng nháp chờ đơn vị này ghi sổ, chứng từ nội bộ chưa lập được đối ứng, gốc đổi / huỷ sau khi bên kia đã ghi sổ.
         await Try("intra", async () =>
         {

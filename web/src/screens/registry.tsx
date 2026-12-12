@@ -82,6 +82,7 @@ import { EmployeeSummaryScreen, PayslipSheetScreen, PitWithholdingScreen } from 
 import { TaxFilingScreen } from './tax/TaxFilingScreen';
 import { RiskyPurchasesScreen } from './tax/RiskyPurchasesScreen';
 import { ProjectEstimateScreen, ProjectProgressScreen } from './project/ProjectExtraScreens';
+import { ConstructionScreen } from './project/ConstructionScreen';
 import { CustomerSegmentScreen, SalesPerformanceScreen } from './crm/CrmExtraScreens';
 import { AnomalyScreen, InsightScreen } from './assistant/AiExtraScreens';
 import { AuditLogScreen, BackupScreen, CompanySettingsScreen } from './system/SystemExtraScreens';
@@ -448,6 +449,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'project/progress', title: 'Tình hình thực hiện dự án', module: 'project', group: 'Báo cáo', perm: 'report.view', keywords: 'tien do du an cong trinh du toan xuat hoa don ket chuyen gia von 632 154 qua han', render: () => <ProjectProgressScreen /> },
   { key: 'project/summary', title: 'Tổng hợp lãi lỗ dự án', module: 'project', group: 'Báo cáo', perm: 'report.view', keywords: 'doanh thu chi phi vu viec hop dong', render: () => <ProjectSummaryScreen /> },
   { key: 'project/budget-compare', title: 'So sánh ngân sách – thực hiện', module: 'project', group: 'Báo cáo', perm: 'report.view', keywords: 'ke hoach chenh lech', render: () => <BudgetCompareScreen /> },
+  { key: 'project/construction', title: 'Hợp đồng xây dựng (doanh thu theo phần hoàn thành)', module: 'project', group: 'Nghiệp vụ', perm: 'report.view', keywords: 'hop dong xay dung chuan muc 15 vas 15 337 thanh toan theo tien do ke hoach khoi luong thuc hien phan cong viec hoan thanh ty le chi phi doanh thu 511 gia von 632 154 du toan thuong boi thuong', render: () => <ConstructionScreen /> },
   { key: 'project/estimates', title: 'Dự toán chi phí dự án', module: 'project', group: 'Ngân sách', perm: 'report.view', keywords: 'du toan cong trinh chi phi 621 622 627 lai du kien', render: () => <ProjectEstimateScreen /> },
   { key: 'project/budgets', title: 'Lập ngân sách', module: 'project', group: 'Ngân sách', perm: 'report.view', keywords: 'ke hoach chi phi doanh thu nam thang', render: () => <BudgetScreen /> },
   { key: 'project/list', title: 'Dự án, vụ việc', module: 'project', group: 'Danh mục', perm: 'cat.view', keywords: 'hop dong', render: () => <CatalogScreen spec={jobCatalog} /> },

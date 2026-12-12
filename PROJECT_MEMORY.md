@@ -763,3 +763,11 @@
 - Biên bản lưu snapshot số dư từng TK hai bên; xác nhận / bù trừ / kết xuất so số dư hiện tại (bỏ phiếu bù trừ của chính biên bản).
 - Báo cáo nhiều đơn vị nhận đơn vị nội bộ bằng `unit_key(company)` / `partner_unit_key(partner)` (quan hệ trước, MST sau) — dùng hai hàm này thay so
   `tax_code` khi viết báo cáo nhóm mới.
+
+## Hợp đồng xây dựng (168)
+- Một hợp đồng xây dựng = một hợp đồng bán + một vụ việc (unique). Sổ của hợp đồng nhận diện qua **vụ việc trên dòng** hoặc `vouchers.contract_id` (PK không
+  gắn được hợp đồng): hoá đơn theo tiến độ = Có − Nợ TK 337; doanh thu theo hoá đơn (thanh toán theo khối lượng) = Có − Nợ 511 (trừ KC); chi phí đã phát sinh
+  = Nợ 154 + 62x chưa kết chuyển của vụ việc. Phiếu ghi nhận (PK, dòng có đối tượng khách + vụ việc) luôn bị loại khỏi các số này qua `construction_periods.voucher_id`.
+- Kỳ ghi nhận tính **luỹ kế** rồi lập phiếu phần chênh lệch với kỳ trước (âm → đảo vế); chỉ xoá kỳ cuối. Dự toán / chấp thuận khoản thay đổi phải có hiệu
+  lực sau kỳ cuối (đoạn 36). Lỗ dự kiến chỉ cảnh báo (VAS 15 không quy định trích trước). Giá vốn theo tỷ lệ không vượt chi phí đã phát sinh.
+

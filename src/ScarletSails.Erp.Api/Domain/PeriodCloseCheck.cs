@@ -62,6 +62,8 @@ public sealed record CloseCheckFacts
     public int IntraDrafts { get; init; }
     public int IntraErrors { get; init; }
     public int IntraChanged { get; init; }
+    /// <summary>Hợp đồng xây dựng (168) có chi phí đến cuối tháng mà chưa ghi nhận đến cuối tháng.</summary>
+    public IReadOnlyList<string> ConstructionDue { get; init; } = [];
 }
 
 public static class CloseCheckRules
@@ -210,6 +212,12 @@ public static class CloseCheckRules
                     n, null, "gl/intra")
                 : new("intra", "ok", "Giao dịch nội bộ đã có đối ứng khớp", "Mọi chứng từ nội bộ trong tháng đã có phiếu đối ứng ghi sổ ở đơn vị bên kia."));
         }
+
+        // 7c. Hợp đồng xây dựng: doanh thu, giá vốn theo phần công việc hoàn thành đến cuối tháng (VAS 15) — khoá rồi không ghi nhận vào tháng được.
+        if (f.ConstructionDue.Count > 0)
+            items.Add(new("construction", "warn", $"{f.ConstructionDue.Count} hợp đồng xây dựng chưa ghi nhận doanh thu, chi phí đến {Day(monthEnd)}",
+                string.Join(", ", f.ConstructionDue.Take(8)) + (f.ConstructionDue.Count > 8 ? "…" : "") + " — ghi nhận theo phần công việc hoàn thành trước khi khoá sổ.",
+                f.ConstructionDue.Count, null, "project/construction"));
 
         // 8. Khoá theo thứ tự tháng.
         if (f.PreviousOpen)

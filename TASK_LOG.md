@@ -1,5 +1,26 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Hợp đồng xây dựng theo Chuẩn mực kế toán số 15 (168)
+- Người dùng giao làm hết ERP-GAPS-3, tự chọn phương án tốt nhất, không hỏi → mục (5). Đọc nguyên văn VAS 15 (ketoanthienung.net): đoạn 22a / 22b (hai
+  cách thanh toán), 23–24 (điều kiện tin cậy), 30–31 (3 phương pháp, chi phí loại trừ), 32–35 (không tin cậy → doanh thu bằng chi phí có khả năng thu
+  hồi, chi phí không thu hồi ghi ngay), 36 (luỹ kế, thay đổi ước tính không hồi tố), 37–41 (phải thu / phải trả theo tiến độ kế hoạch theo từng hợp đồng).
+  VAS 15 **không** có quy định ghi nhận ngay khoản lỗ dự kiến → phần mềm chỉ cảnh báo. TK 337 theo TT 99/2025 lấy từ bài phân tích thứ cấp (amis, ketoanleanh,
+  acman — chưa đọc nguyên văn thông tư); dòng B01 riêng cho 337 chưa xác minh → gộp vào [136] phải thu ngắn hạn khác (dư Nợ) / [319] phải trả ngắn hạn
+  khác (dư Có) kèm ghi chú.
+- 168: TK mẫu 337 (lưỡng tính, theo dõi đối tượng) cho mọi đơn vị; `construction_contracts` (hợp đồng bán + vụ việc 1–1, cách thanh toán plan / volume,
+  phương pháp cost / survey / physical, TK doanh thu / 337 / 154 / 632 / chi phí trực tiếp sửa được, số liệu trước khi dùng phần mềm), `construction_estimates`
+  (lần dự toán theo ngày hiệu lực + căn cứ), `construction_variations` (thay đổi / thưởng / bồi thường chờ – chấp thuận – không chấp thuận),
+  `construction_periods` (snapshot từng kỳ + phiếu ghi nhận).
+- `Domain/Construction.cs` (tính tỷ lệ, luỹ kế, kỳ này, cảnh báo; bút toán Nợ 337 / Có 511 + Nợ 632 / Có 154, số âm đảo vế; phải thu / phải trả theo tiến
+  độ); `Features/ConstructionEndpoints.cs` `/construction/*` (thiết lập, dự toán, khoản thay đổi + chấp thuận — người lập không tự duyệt, xem trước, ghi
+  nhận kỳ lập PK ghi sổ, xoá kỳ cuối, Excel). Sổ: chi phí đã phát sinh = Nợ 154 vụ việc (trừ phiếu ghi nhận) + 62x vụ việc chưa kết chuyển; hoá đơn theo
+  tiến độ = Có − Nợ 337 của vụ việc / hợp đồng (trừ phiếu ghi nhận); doanh thu theo hoá đơn (volume) = Có − Nợ 511 vụ việc / hợp đồng (trừ KC). Chặn ghi
+  nhận giá vốn khi 62x vụ việc chưa kết chuyển; kỳ sau kỳ cuối; dự toán / chấp thuận có hiệu lực sau kỳ cuối (đoạn 36).
+- Việc cần làm `construction-period`, kiểm tra khoá sổ `construction` (+ danh mục khoá sổ), B01 [136] / [319] gồm 337. Màn **Dự án › Nghiệp vụ › Hợp đồng
+  xây dựng** (`web/src/screens/project/ConstructionScreen.tsx`).
+- Sửa khi thử: PK không gắn được hợp đồng → nhận diện hoá đơn theo tiến độ / phiếu ghi nhận qua vụ việc trên dòng (mỗi vụ việc một hợp đồng xây dựng).
+- Kiểm thử: `dotnet test` 944/944 (+7 ConstructionTests); t215 TẤT CẢ OK; ui/erp-215-shot.js UI OK; hồi quy 66 kịch bản (reg215).
+
 ## 2026-12-12 — Claude — Giao dịch nội bộ giữa các đơn vị (167)
 - Người dùng "Tiếp nhé" → ERP-GAPS-3 mục (4). Tra TT 99/2025/TT-BTC (bài phân tích thứ cấp — chưa đọc nguyên văn thông tư): TK 136 / 336 chỉ dùng giữa
   doanh nghiệp và đơn vị trực thuộc hạch toán phụ thuộc (và giữa các đơn vị trực thuộc), không dùng giữa công ty mẹ – con; TK con 1361 / 1362 / 1363 /

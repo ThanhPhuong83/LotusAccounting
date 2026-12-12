@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-12 — Hợp đồng xây dựng (Chuẩn mực kế toán số 15)
+- Màn mới **Dự án › Nghiệp vụ › Hợp đồng xây dựng (doanh thu theo phần hoàn thành)**; TK mới **337 Thanh toán theo tiến độ hợp đồng xây dựng**.
+- **Thiết lập** trên hợp đồng bán + vụ việc (công trình): thanh toán *theo tiến độ kế hoạch* (doanh thu theo phần công việc hoàn thành do nhà thầu tự xác
+  định — Nợ 337 / Có 511) hoặc *theo khối lượng thực hiện được khách hàng xác nhận* (doanh thu theo hoá đơn); phương pháp xác định phần hoàn thành: tỷ lệ
+  chi phí, đánh giá phần công việc, tỷ lệ khối lượng; TK sửa được; số liệu luỹ kế trước khi dùng phần mềm.
+- **Dự toán** theo từng lần điều chỉnh (có căn cứ, hiệu lực sau kỳ đã ghi nhận — không sửa kỳ trước); **khoản thay đổi, tiền thưởng, bồi thường** chỉ tính
+  khi được chấp thuận (người lập không tự chấp thuận).
+- **Ghi nhận kỳ**: xem trước tỷ lệ hoàn thành, doanh thu / giá vốn luỹ kế và kỳ này, phải thu / phải trả theo tiến độ kế hoạch, chi phí dở dang, phiếu sẽ lập
+  và cảnh báo (lỗ dự kiến, chi phí không thu hồi, chi phí chưa kết chuyển); ghi nhận lập phiếu kế toán phần chênh lệch luỹ kế; chi phí loại trừ (vật liệu
+  chưa lắp đặt…); kết quả không ước tính được đáng tin cậy → doanh thu bằng chi phí có khả năng thu hồi; xoá kỳ cuối.
+- Danh sách tình hình hợp đồng đến ngày + Excel; B01 phải thu / phải trả ngắn hạn khác gồm dư Nợ / Có TK 337; việc cần làm và kiểm tra trước khoá sổ báo
+  hợp đồng chưa ghi nhận đến cuối kỳ.
+
 ## 2026-12-12 — Giao dịch nội bộ giữa các đơn vị
 - Màn mới **Tổng hợp › Cuối kỳ › Giao dịch nội bộ giữa các đơn vị**.
 - **Quan hệ nội bộ** (quản trị hệ thống): từng cặp đơn vị — *cấp trên – đơn vị trực thuộc hạch toán phụ thuộc* (TK 136 / 336; vốn cấp 1361 ↔ 3361 hoặc

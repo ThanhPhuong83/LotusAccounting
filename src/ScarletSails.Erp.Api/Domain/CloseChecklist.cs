@@ -79,6 +79,7 @@ public static class CloseChecklist
         ("fx-book", "Tỷ giá ghi sổ đã khớp"),
         ("anomalies", "Không có dấu hiệu chứng từ bất thường"),
         ("intra", "Giao dịch nội bộ đã có đối ứng khớp"),
+        ("construction", "Hợp đồng xây dựng đã ghi nhận theo phần hoàn thành"),
         ("previous-open", "Tháng trước đã khoá sổ"),
     ];
 

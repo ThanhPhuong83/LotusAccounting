@@ -82,6 +82,8 @@ textarea.inp { height: auto; padding: 6px 8px; resize: vertical; }
 .form-grid.two .fld.span2 { grid-column: span 2; }
 .fld-check { flex-direction: row; align-items: center; gap: 8px; cursor: pointer; }
 .fld-check input { width: 15px; height: 15px; accent-color: var(--primary); }
+.cc-row { display: flex; gap: 10px; align-items: flex-end; margin-bottom: 8px; flex-wrap: wrap; }
+.cc-row > .fld { min-width: 140px; }
 .req { color: var(--err); font-style: normal; margin-left: 2px; }
 .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); max-height: 220px; overflow: auto; }
 .form-error { color: var(--err); background: var(--err-bg); border-radius: var(--radius); padding: 7px 10px; font-size: 12.5px; }

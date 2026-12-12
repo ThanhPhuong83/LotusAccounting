@@ -141,6 +141,7 @@ public static class PeriodCloseCheckEndpoints
             : 0;
 
         var intra = await IntraService.IssuesAsync(conn, companyId, from, to);
+        var construction = (await ConstructionEndpoints.DueAsync(conn, companyId, to)).Select(x => x.Code).ToList();
 
         var facts = new CloseCheckFacts
         {
@@ -158,6 +159,7 @@ public static class PeriodCloseCheckEndpoints
             PreviousOpen = previousOpen,
             FxBook = fxBook, FxDirtyFrom = fxDirty, FxStale = fxStale,
             IntraRelations = intra.Relations, IntraDrafts = intra.Drafts, IntraErrors = intra.Errors, IntraChanged = intra.Changed,
+            ConstructionDue = construction,
         };
         return new Result(locked, CloseCheckRules.Evaluate(facts));
     }
