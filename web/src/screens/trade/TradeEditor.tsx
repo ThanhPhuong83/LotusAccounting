@@ -18,6 +18,7 @@ import { RiskNotice } from './RiskNotice';
 import { openFxBookRecalc, recalcFrom } from '../system/FxBookRecalcDialog';
 import { ContractCombo, type ContractKind } from './ContractScreen';
 import { ProductionOrderCombo } from '../costing/ProductionOrderScreen';
+import { MaintenanceOrderCombo } from '../assets/MaintenanceScreen';
 import { SerialPickDialog } from './SerialPickDialog';
 import { DeliveryPickDialog } from './DeliveryPickDialog';
 import { lineFromDelivery } from './deliveries';
@@ -53,6 +54,7 @@ type Head = {
   salesperson_id: number | null;
   contract_id: number | null;
   production_order_id: number | null;
+  maintenance_order_id?: number | null;
   /** Phiếu dịch vụ (146): phiếu xuất linh kiện / hoá đơn tính phí theo phiếu. */
   service_ticket_id?: number | null; service_ticket_no?: string | null;
   /** Hàng bán bị trả lại: chỉ giảm giá, không trả hàng (114). */
@@ -168,7 +170,7 @@ export function TradeEditor(props: {
         contact_person: h.contact_person ?? '', description: h.description ?? '', header_account: h.header_account,
         invoice_series: h.invoice_series ?? '', invoice_no: isCopy ? '' : h.invoice_no ?? '',
         invoice_date: isCopy ? (def.hasVat ? isoToday() : null) : h.invoice_date, due_date: isCopy ? null : h.due_date,
-        order_id: isCopy ? null : h.order_id, order_no: isCopy ? null : h.order_no ?? null, salesperson_id: h.salesperson_id ?? null, contract_id: h.contract_id ?? null, production_order_id: h.production_order_id ?? null, service_ticket_id: isCopy ? null : h.service_ticket_id ?? null, service_ticket_no: isCopy ? null : h.service_ticket_no ?? null, price_only: !!h.price_only, attachments_count: h.attachments_count,
+        order_id: isCopy ? null : h.order_id, order_no: isCopy ? null : h.order_no ?? null, salesperson_id: h.salesperson_id ?? null, contract_id: h.contract_id ?? null, production_order_id: h.production_order_id ?? null, maintenance_order_id: isCopy ? null : h.maintenance_order_id ?? null, service_ticket_id: isCopy ? null : h.service_ticket_id ?? null, service_ticket_no: isCopy ? null : h.service_ticket_no ?? null, price_only: !!h.price_only, attachments_count: h.attachments_count,
         currency: h.currency ?? 'VND', exchange_rate: Number(h.exchange_rate) || 1, cost_method: h.cost_method === 'quantity' ? 'quantity' : 'value',
         is_import: !!h.is_import, customs_no: isCopy ? '' : h.customs_no ?? '', customs_date: isCopy ? null : h.customs_date ?? null,
         invoice_later: !!h.invoice_later,
@@ -621,6 +623,7 @@ export function TradeEditor(props: {
       salesperson_id: def.side === 'sale' ? head.salesperson_id : null,
       contract_id: contractKind ? head.contract_id : null,
       production_order_id: (props.type === 'XK' && !isDelivery) || props.type === 'NK' ? head.production_order_id : null,
+      maintenance_order_id: (props.type === 'XK' && !isDelivery) || props.type === 'NK' || props.type === 'MH' ? head.maintenance_order_id ?? null : null,
       service_ticket_id: props.type === 'XK' || props.type === 'HD' ? head.service_ticket_id ?? null : null,
       price_only: (props.type === 'TL' || props.type === 'CP') && head.price_only,
       attachments_count: head.attachments_count ?? 0,
@@ -799,6 +802,12 @@ export function TradeEditor(props: {
             <label className="fld" title="Phiếu xuất NVL / nhập lại NVL thừa theo lệnh sản xuất: theo dõi NVL đã xuất so với định mức của lệnh">
               <span>Lệnh sản xuất</span>
               <ProductionOrderCombo value={head.production_order_id} onChange={(v) => setHead((h) => ({ ...h, production_order_id: v }))} />
+            </label>
+          )}
+          {((props.type === 'XK' && !isDelivery) || props.type === 'NK' || props.type === 'MH') && (
+            <label className="fld" title="Chi phí bảo trì thiết bị: phiếu xuất vật tư (Nợ TK tập hợp của lệnh), nhập lại vật tư thừa, hoá đơn mua dịch vụ sửa chữa theo lệnh bảo trì">
+              <span>Lệnh bảo trì</span>
+              <MaintenanceOrderCombo value={head.maintenance_order_id} onChange={(v) => setHead((h) => ({ ...h, maintenance_order_id: v }))} />
             </label>
           )}
           {contractKind && (

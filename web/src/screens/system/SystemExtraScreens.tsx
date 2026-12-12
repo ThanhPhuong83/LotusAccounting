@@ -307,7 +307,8 @@ type AuditData = { total: number; rows: AuditRow[]; by_user: { name: string; cou
 const ACTION: Record<string, string> = {
   create: 'Thêm', update: 'Sửa', delete: 'Xoá', post: 'Ghi sổ', unpost: 'Bỏ ghi sổ', run: 'Chạy', undo: 'Huỷ chạy', status: 'Đổi trạng thái',
   login: 'Đăng nhập', login_failed: 'Đăng nhập sai', login_blocked: 'Đăng nhập tài khoản khoá', export: 'Xuất dữ liệu', finish: 'Chốt / xử lý', bulk: 'Tạo hàng loạt',
-  close: 'Đóng', reopen: 'Mở lại', refresh: 'Cập nhật',
+  close: 'Đóng', reopen: 'Mở lại', refresh: 'Cập nhật', complete: 'Hoàn thành', 'undo-complete': 'Huỷ hoàn thành', cancel: 'Huỷ', upgrade: 'Nâng cấp',
+  'undo-upgrade': 'Huỷ nâng cấp',
 };
 const ENTITY: Record<string, string> = {
   voucher: 'Chứng từ', auth: 'Đăng nhập', 'period-end': 'Cuối kỳ', items: 'Mặt hàng', partners: 'Đối tượng', jobs: 'Vụ việc', accounts: 'Tài khoản',
@@ -315,7 +316,7 @@ const ENTITY: Record<string, string> = {
   bom: 'Định mức NVL', 'job-estimate': 'Dự toán dự án', 'crm-activity': 'Chăm sóc khách hàng', fixed_assets: 'Tài sản', einvoices: 'Hoá đơn điện tử',
   company: 'Đơn vị', companies: 'Đơn vị', users: 'Người dùng', roles: 'Vai trò', api_keys: 'Khoá API', payroll_mappings: 'Bộ phận → TK lương',
   warehouses: 'Kho', item_groups: 'Nhóm hàng', 'hr-cost': 'Chi phí nhân sự', 'cash-request': 'Đề nghị thu chi', 'credit': 'Hạn mức nợ',
-  lot_recall: 'Hồ sơ thu hồi sản phẩm',
+  lot_recall: 'Hồ sơ thu hồi sản phẩm', maintenance_plan: 'Kế hoạch bảo trì', maintenance_order: 'Lệnh bảo trì', asset_meter: 'Chỉ số sử dụng tài sản',
 };
 
 export function AuditLogScreen() {

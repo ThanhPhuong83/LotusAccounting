@@ -173,6 +173,12 @@ public static class PeriodEndEndpoints
             if (await conn.ExecuteScalarAsync<bool>(
                     "select exists(select 1 from fixed_assets where id = @id and (increase_voucher_id is not null or disposal_voucher_id is not null)) or exists(select 1 from asset_revaluations where asset_id = @id)", new { id }))
                 throw new ErpException("Tài sản đã có chứng từ ghi tăng / ghi giảm / đánh giá lại: huỷ các chứng từ đó trước khi xoá.", 409);
+            if (await conn.ExecuteScalarAsync<string?>("""
+                    select coalesce((select 'lệnh bảo trì ' || order_no from maintenance_orders where asset_id = @id order by id limit 1),
+                                    (select 'kế hoạch bảo trì ' || code from maintenance_plans where asset_id = @id order by id limit 1),
+                                    (select 'chỉ số sử dụng' from asset_meter_readings where asset_id = @id limit 1))
+                    """, new { id }) is { } used)
+                throw new ErpException($"Tài sản đã có {used}: xoá ở màn Bảo trì thiết bị trước, hoặc nhập Ngày ghi giảm thay vì xoá.", 409);
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from depreciation_lines where asset_id = @id)", new { id }))
                 throw new ErpException("Tài sản đã được trích khấu hao/phân bổ: huỷ các tháng đã chạy trước, hoặc nhập Ngày ghi giảm thay vì xoá.", 409);
             var n = await conn.ExecuteAsync("delete from fixed_assets where id = @id and company_id = @companyId", new { id, companyId });
@@ -321,6 +327,19 @@ public static class PeriodEndEndpoints
     /// </summary>
     private static async Task EnsureHistoryFieldsKept(IDbConnection conn, int id, Dictionary<string, object?> v)
     {
+        // Chi phí sửa chữa lớn chờ phân bổ do lệnh bảo trì lập (160): giá trị, TK, kỳ phân bổ gắn với phiếu hoàn thành lệnh.
+        var mt = await conn.QuerySingleOrDefaultAsync<(string? No, decimal Cost, string AssetAcc, DateTime Start, int Months, string Kind)>("""
+            select o.order_no, a.original_cost, a.asset_account, a.start_date::timestamp, a.months, a.kind
+            from fixed_assets a left join maintenance_orders o on o.id = a.maintenance_order_id where a.id = @id
+            """, new { id });
+        if (mt.No is not null)
+        {
+            static string T(object? o) => o switch { null => "", DateTime d => d.ToString("yyyy-MM-dd"), decimal d => d.ToString("0.##"), _ => o.ToString()!.Trim() };
+            bool Changed(string key, object current) => v.TryGetValue(key, out var x) && T(x) != T(current);
+            if (Changed("original_cost", mt.Cost) || Changed("asset_account", mt.AssetAcc) || Changed("start_date", mt.Start) || Changed("months", mt.Months)
+                || Changed("kind", mt.Kind) || (v.TryGetValue("accumulated_opening", out var ao) && T(ao ?? 0m) != "0"))
+                throw new ErpException($"Chi phí trả trước do lệnh sửa chữa lớn {mt.No} lập: không sửa giá trị, TK, tháng bắt đầu, số kỳ ở danh mục — huỷ hoàn thành lệnh để lập lại (đổi số kỳ còn lại dùng Điều chỉnh).", 409);
+        }
         // Đã chuyển TSCĐ thuê tài chính thành sở hữu: TK nguyên giá / hao mòn gắn với chứng từ chuyển.
         var conv = await conn.QuerySingleOrDefaultAsync<(string? AssetAcc, string? DepAcc, bool Converted)>(
             "select asset_account, dep_account, exists(select 1 from asset_conversions c where c.asset_id = a.id) from fixed_assets a where id = @id", new { id });

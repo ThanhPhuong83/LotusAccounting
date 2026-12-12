@@ -25,7 +25,8 @@ public sealed record VoucherInput(
     bool Post,
     List<VoucherLineInput> Lines,
     DateTime? DueDate = null,
-    int? ContractId = null);
+    int? ContractId = null,
+    int? MaintenanceOrderId = null);
 
 public sealed class VoucherService(Db db)
 {
@@ -266,6 +267,8 @@ public sealed class VoucherService(Db db)
                     InvSeries = l.Invoice?.Series, InvNo = l.Invoice?.No, InvDate = l.Invoice?.Date, InvName = l.Invoice?.PartnerName,
                     InvTaxCode = l.Invoice?.TaxCode }, tx);
         }
+        // Bảo trì thiết bị (160): phiếu chi / báo nợ / phiếu kế toán chi phí thuê ngoài, chi phí khác theo lệnh bảo trì.
+        await MaintenanceStore.LinkAsync(conn, tx, companyId, voucherId, def.Code, input.MaintenanceOrderId);
 
         if (input.Post)
         {
@@ -501,6 +504,7 @@ public sealed class VoucherService(Db db)
             throw new ErpException($"Phiếu này lập từ tờ khai thuế tài nguyên tháng {rp:MM'/'yyyy} — sửa / xoá ở màn Thuế tài nguyên.");
         if (await conn.ExecuteScalarAsync<DateTime?>("select period_start::timestamp from excise_deductions where voucher_id = @id limit 1", new { id }, tx) is DateTime ep)
             throw new ErpException($"Phiếu này là bút toán khấu trừ thuế TTĐB nguyên liệu tháng {ep:MM'/'yyyy} — lập lại / xoá ở màn Thuế tiêu thụ đặc biệt.");
+        await MaintenanceStore.EnsureVoucherFreeAsync(conn, tx, id);
     }
 
     private sealed record PartnerRef(string Name, string? Address);

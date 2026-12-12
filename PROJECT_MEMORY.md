@@ -243,6 +243,15 @@
   lưu lô theo (mặt hàng, số lô) — không có số lô thì (voucher_id, line_no) / opening_id; view `lot_recall_blocked` (hồ sơ mở + chặn lô + lô trong phạm vi).
   **Mọi đường xuất mới (bán / giao / đưa vào sản xuất) phải gọi `LotStore.EnsureNotRecalledAsync`** (đang gọi trong `RebuildAsync` và lắp ráp); ATP / MRP trừ
   tồn lô bị chặn. Chứng từ nhập của lô và chứng từ bán đã chụp vào hồ sơ mở bị khoá (`LotStore.EnsureReceiptFreeAsync` trong `EnsureNotReferenced`).
+- **Bảo trì thiết bị (160)**: chi phí lệnh = sổ cái của chứng từ `vouchers.maintenance_order_id` đã ghi sổ trên **TK tập hợp** (thường xuyên:
+  `maintenance_orders.expense_account`; sửa chữa lớn / nâng cấp: `wip_account` chụp từ tuỳ chọn lúc lập lệnh) + `maintenance_order_costs`; chốt vào
+  `actual_cost` lúc hoàn thành. Gắn lệnh qua `MaintenanceStore.LinkAsync` (gọi sau khi lưu dòng ở `TradeService.SaveCoreAsync` / `VoucherService.SaveAsync`;
+  XK / NK kiểm `vouchers.header_account`, MH `trade_lines.account`, PC / BN / PK `voucher_lines.debit_account`). Phiếu hoàn thành (`completion_voucher_id`,
+  PK) và chứng từ gắn lệnh đã hoàn thành khoá bằng `MaintenanceStore.EnsureVoucherFreeAsync` (trong `TradeService.EnsureNotPeriodEnd`, `VoucherService.EnsureNotAssemblyCost`).
+  Nâng cấp = dòng `asset_revaluations` có `maintenance_order_id` (hao mòn giữ nguyên) — huỷ đánh giá lại chung bị chặn; CCDC trả trước do lệnh lập có
+  `fixed_assets.maintenance_order_id` — không sửa giá trị / TK / kỳ ở danh mục, không huỷ ghi tăng riêng. Tính lại giá xuất kho có thể đổi giá trị XK gắn
+  lệnh đã hoàn thành → việc cần làm "maintenance-drift" (huỷ hoàn thành rồi hoàn thành lại). Kế hoạch theo chỉ số: mốc = `completed_meter` của lần hoàn
+  thành gần nhất (bắt buộc nhập), chưa có thì `start_meter`.
 - **Chiết khấu thương mại theo doanh số (157)**: căn cứ tính lại mỗi lần từ chứng từ (`RebateEndpoints.BasisAsync`): bên bán HD theo ngày chứng từ, bên mua
   MH (chỉ hàng tồn kho) theo ngày hoá đơn NCC; chứng từ có `rebate_settlement_id` luôn bị loại. Trừ trả lại / giảm giá theo ngày phát sinh trong kỳ (cả của
   hoá đơn kỳ trước). Quyết toán chụp căn cứ + bảng kê (`rebate_settlement_lines`), hoá đơn phát sinh sau trong kỳ không tự tính lại (bảng kê báo lệch).

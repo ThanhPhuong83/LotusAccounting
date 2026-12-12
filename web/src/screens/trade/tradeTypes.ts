@@ -167,6 +167,8 @@ export type TradeHeader = {
   salesperson_id?: number | null;
   contract_id?: number | null;
   production_order_id?: number | null;
+  /** Lệnh bảo trì thiết bị (160). */
+  maintenance_order_id?: number | null;
   price_only?: boolean;
   /** Phiếu xuất kho là phiếu giao hàng (141). */
   is_delivery?: boolean;

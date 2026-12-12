@@ -44,6 +44,8 @@ public static class SystemEndpoints
         [Perm.QcApprove] = "Kết luận kiểm tra chất lượng (giải phóng hàng), xử lý hàng không đạt (trả NCC, giảm giá, xuất huỷ, chuyển kho hàng lỗi)",
         [Perm.RecallEdit] = "Lập / cập nhật hồ sơ thu hồi sản phẩm (phạm vi lô, chặn lô, tiến độ liên hệ, thu hồi từng khách hàng)",
         [Perm.RecallApprove] = "Đóng / mở lại / xoá hồ sơ thu hồi sản phẩm (giải phóng lô)",
+        [Perm.MaintenanceEdit] = "Lập / sửa kế hoạch bảo trì, chỉ số sử dụng, lệnh bảo trì thiết bị (chi phí, dừng máy), huỷ lệnh",
+        [Perm.MaintenanceApprove] = "Hoàn thành / huỷ hoàn thành lệnh bảo trì (kết chuyển chi phí, chi phí trả trước, tăng nguyên giá do nâng cấp)",
     };
 
     public static void Map(RouteGroupBuilder api)

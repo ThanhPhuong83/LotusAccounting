@@ -1,5 +1,31 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Bảo trì thiết bị nội bộ (160)
+- Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (7). Đã hỏi 4 quyết định: hạch toán theo loại lệnh (thường xuyên vào thẳng TK chi phí; sửa chữa lớn tập
+  hợp TK sửa chữa lớn → kết chuyển chi phí hoặc chi phí trả trước phân bổ nhiều kỳ; nâng cấp tập hợp → tăng nguyên giá theo cách đánh giá lại hiện có, chọn
+  số tháng còn lại), kế hoạch theo thời gian + chỉ số sử dụng, đối tượng là TSCĐ + CCDC trên danh mục tài sản, chi phí lệnh từ chứng từ gắn lệnh + dòng chi phí khác.
+- 160: `company_settings.maintenance_wip_account` (2413) / `maintenance_prepaid_account` (242); `asset_meter_readings`; `maintenance_plans`;
+  `maintenance_orders` (+ `maintenance_order_costs`); `vouchers.maintenance_order_id`; `asset_revaluations.maintenance_order_id`, `fixed_assets.maintenance_order_id`.
+- `Domain/Maintenance.cs` (`MaintenanceRules`: kiểm chu kỳ, ngày đến hạn kế tiếp, đến hạn theo điều kiện đến trước, giờ dừng máy, TK tập hợp, bút toán hoàn
+  thành); `MaintenanceStore` (gắn chứng từ — XK / NK đầu phiếu, MH dòng hàng, PC / BN / PK dòng Nợ phải vào TK tập hợp; khoá chứng từ gắn lệnh đã hoàn thành và
+  phiếu hoàn thành; chi phí tập hợp từ sổ cái); `MaintenanceEndpoints` (`/maintenance`: tuỳ chọn TK, kế hoạch, chỉ số, lệnh — số BT yyMM-nnnn, một lệnh mở
+  mỗi kế hoạch, sửa / huỷ / mở lại / xoá, hoàn thành, huỷ hoàn thành, lệnh mở để gắn chứng từ, tổng hợp theo tài sản).
+- Hoàn thành: chứng từ gắn lệnh phải ghi sổ và hạch toán không sau ngày hoàn thành; kế hoạch theo chỉ số bắt buộc chỉ số lúc hoàn thành (không trái số đọc);
+  có giờ bắt đầu dừng máy thì phải có giờ kết thúc. Một phiếu kế toán: dòng chi phí khác + kết chuyển (sửa chữa lớn) / tăng nguyên giá (nâng cấp). Sửa chữa
+  lớn trả trước lập dòng CCDC / chi phí trả trước (TK trả trước, TK chi phí của lệnh, từ tháng hoàn thành, ghi tăng bằng phiếu hoàn thành). Nâng cấp:
+  `AssetService.UpgradeInTxAsync` lưu như một lần đánh giá lại (hao mòn giữ nguyên, nguyên giá + chi phí, số tháng còn lại) — cần trích đủ khấu hao các tháng
+  trước. Huỷ hoàn thành bị chặn khi đã khấu hao / phân bổ từ tháng đó; huỷ đánh giá lại / huỷ ghi tăng / sửa / xoá dòng do lệnh lập ở danh mục bị chặn.
+- Gắn lệnh: `TradeInput.MaintenanceOrderId` (XK không phải giao hàng, NK, MH), `VoucherInput.MaintenanceOrderId` (PC, BN, PK); không gắn đồng thời lệnh sản xuất.
+- Việc cần làm: kế hoạch quá hạn / sắp đến hạn chưa lập lệnh, lệnh quá ngày dự kiến, lệnh sửa chữa lớn / nâng cấp có chi phí chứng từ đổi sau khi hoàn thành
+  (vd tính lại giá xuất kho). Xoá tài sản đã có kế hoạch / lệnh / chỉ số bị chặn. Quyền `maintenance.edit` / `maintenance.approve`.
+- Web: màn Tài sản › Bảo trì thiết bị (kế hoạch — xét đến ngày, lọc đến hạn, lập lệnh từ kế hoạch; lệnh — chi phí khác, chứng từ gắn lệnh, vật tư đã xuất,
+  nút Xuất vật tư / Hoá đơn dịch vụ / Phiếu chi điền sẵn lệnh + TK tập hợp, hoàn thành (lưu lệnh trước), huỷ hoàn thành; chỉ số sử dụng; tổng hợp; tuỳ chọn TK);
+  ô Lệnh bảo trì trên phiếu xuất / nhập kho, hoá đơn mua, phiếu chi, báo nợ, phiếu kế toán; nhãn nhật ký hệ thống.
+- Kiểm thử: `dotnet test` 879/879 (+9 `MaintenanceTests`); `tests/live/t207.py` TẤT CẢ OK; `ui/erp-207-shot.js` UI OK (xét kế hoạch tại 25/04/2026 vì hôm nay
+  làm kế hoạch theo ngày quá hạn); hồi quy t206, t205, t118, t142, t148, t168, t169, t171, t150, t149, t125, t058, t057, t074,
+  t153–t156, t164, t170, t175–t178, t182, t184, t187, t190, t194, t197, t201, t203, t204 đều rc=0 bad=0, dọn về mốc. Lưu ý: sổ cái đơn vị 1 hiện 616.527.500 / 50 dòng (trước là 583.527.500 / 48) — nhật ký hệ thống
+  ghi lúc 14:36 12/12 có ghi sổ phiếu thu PT26020001 (kèm kiểm quỹ KKQ2612001) của đơn vị 1 trên giao diện, không do kịch bản; mốc so sau clean dùng số mới.
+
 ## 2026-12-12 — Claude — Truy xuất lô, thu hồi sản phẩm (159)
 - Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (6). Đã hỏi người dùng 4 quyết định: lô tách khỏi giá (cờ "Theo dõi lô", xuất phải chọn lô, giá xuất
   giữ cách tính), lô thành phẩm theo lần báo hoàn thành (tính giá thành tách dòng theo lô), hồ sơ thu hồi + chặn lô, số lô ghi tay — trống thì tự sinh theo

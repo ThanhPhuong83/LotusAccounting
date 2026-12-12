@@ -74,6 +74,8 @@ export type VoucherHeader = {
   due_date?: string | null;
   /** Hợp đồng (109): phiếu thu / chi, báo có / báo nợ theo hợp đồng. */
   contract_id?: number | null;
+  /** Lệnh bảo trì thiết bị (160): phiếu chi / báo nợ / phiếu kế toán chi phí theo lệnh. */
+  maintenance_order_id?: number | null;
   status: 'draft' | 'posted';
   created_by_name?: string | null;
   posted_by_name?: string | null;

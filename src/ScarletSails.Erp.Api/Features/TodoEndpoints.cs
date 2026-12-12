@@ -350,6 +350,43 @@ public static class TodoEndpoints
                     + "Cập nhật tiến độ ở Thu hồi sản phẩm.", r.Pending + r.Notified, null, "inventory/recalls"));
         });
 
+        // Bảo trì thiết bị (160): kế hoạch quá hạn / sắp đến hạn (theo ngày hoặc chỉ số) chưa lập lệnh, lệnh quá ngày dự kiến chưa hoàn thành,
+        // lệnh đã hoàn thành mà chi phí chứng từ gắn lệnh thay đổi sau đó (vd tính lại giá xuất kho) — chênh lệch còn nằm trên TK tập hợp.
+        await Try("maintenance-plans", async () =>
+        {
+            var plans = await MaintenanceEndpoints.PlansAsync(conn, companyId, today);
+            var (late, soon) = (plans.Count(p => p.State == "overdue"), plans.Count(p => p.State == "due"));
+            if (late + soon > 0)
+                items.Add(new("maintenance-plans", late > 0 ? "high" : "warn",
+                    late > 0 ? $"{late} kế hoạch bảo trì quá hạn" + (soon > 0 ? $", {soon} sắp đến hạn" : "") : $"{soon} kế hoạch bảo trì sắp đến hạn",
+                    "Chưa lập lệnh: " + string.Join(", ", plans.Where(p => p.State is "overdue" or "due").Take(5).Select(p => $"{p.Code} ({p.AssetCode})"))
+                    + " — lập lệnh từ kế hoạch ở Bảo trì thiết bị.", late + soon, null, "assets/maintenance"));
+        });
+
+        await Try("maintenance-orders", async () =>
+        {
+            var r = await conn.QuerySingleAsync<(int Late, DateTime? Oldest)>("""
+                select count(*)::int, min(coalesce(planned_date, order_date))::timestamp from maintenance_orders
+                where company_id = @companyId and status = 'open' and coalesce(planned_date, order_date) < @today::date
+                """, new { companyId, today });
+            if (r.Late > 0)
+                items.Add(new("maintenance-orders", "warn", $"{r.Late} lệnh bảo trì quá ngày dự kiến chưa hoàn thành",
+                    $"Ngày dự kiến sớm nhất {Day(r.Oldest!.Value)} — ghi chi phí, hoàn thành hoặc huỷ lệnh ở Bảo trì thiết bị.", r.Late, null, "assets/maintenance"));
+            var drift = await conn.QueryAsync<(string No, decimal Diff)>("""
+                select o.order_no, coalesce((select sum(l.debit - l.credit) from vouchers v join ledger_entries l on l.voucher_id = v.id
+                                    where v.maintenance_order_id = o.id and v.status = 'posted'
+                                      and l.account like (case when o.kind = 'routine' then o.expense_account else o.wip_account end) || '%'), 0)
+                       + coalesce((select sum(c.amount) from maintenance_order_costs c where c.order_id = o.id), 0) - o.actual_cost
+                from maintenance_orders o
+                where o.company_id = @companyId and o.status = 'done' and o.kind <> 'routine'
+                """, new { companyId });
+            var changed = drift.Where(d => d.Diff != 0).ToList();
+            if (changed.Count > 0)
+                items.Add(new("maintenance-drift", "high", $"{changed.Count} lệnh sửa chữa lớn / nâng cấp có chi phí thay đổi sau khi hoàn thành",
+                    "Chứng từ gắn lệnh đổi giá trị (vd tính lại giá xuất kho): " + string.Join(", ", changed.Take(5).Select(d => $"{d.No} ({d.Diff:#,##0})"))
+                    + " — huỷ hoàn thành rồi hoàn thành lại để kết chuyển đúng.", changed.Count, changed.Sum(d => d.Diff), "assets/maintenance"));
+        });
+
         // Dịch vụ sau bán (146): phiếu dịch vụ quá hạn xử lý (có phiếu khẩn đang mở → cần xử lý ngay), kỳ bảo trì quá hạn / sắp đến (7 ngày) chưa lập phiếu,
         // hợp đồng dịch vụ sắp hết hạn (30 ngày) để gia hạn.
         await Try("service-tickets", async () =>

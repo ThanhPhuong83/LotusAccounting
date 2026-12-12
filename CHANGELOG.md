@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 2026-12-12 — Bảo trì thiết bị nội bộ
+- Màn **Tài sản › Bảo trì thiết bị** cho TSCĐ và CCDC trên danh mục tài sản (CCDC đã phân bổ hết vẫn bảo trì được nếu chưa ghi giảm).
+- **Kế hoạch bảo trì**: chu kỳ theo ngày / tháng và / hoặc theo **chỉ số sử dụng** (giờ máy, km, sản phẩm…), báo trước theo số ngày / chỉ số; đến hạn theo
+  điều kiện nào đến trước; mốc kế tiếp tính từ lần hoàn thành gần nhất. Kế hoạch đến hạn / quá hạn hiện ở Việc cần làm; lập lệnh ngay từ kế hoạch.
+- **Chỉ số sử dụng**: ghi theo ngày cho từng tài sản, không được giảm, xem số đã dùng giữa hai lần ghi.
+- **Lệnh bảo trì** (số BT năm tháng-số thứ tự) theo loại: bảo dưỡng / sửa chữa thường xuyên (chi phí vào thẳng TK chi phí của lệnh), **sửa chữa lớn** (tập
+  hợp TK 2413, khi xong kết chuyển vào chi phí hoặc thành chi phí trả trước phân bổ nhiều kỳ), **nâng cấp** (tập hợp TK 2413, khi xong tăng nguyên giá TSCĐ và
+  khấu hao lại theo số tháng còn lại). TK tập hợp và TK chi phí trả trước đặt ở Tuỳ chọn TK của màn.
+- Chi phí lệnh lấy từ **chứng từ gắn lệnh** (phiếu xuất vật tư, hoá đơn mua dịch vụ sửa chữa, phiếu chi, báo nợ, phiếu kế toán — chọn ô Lệnh bảo trì; nút trên
+  lệnh mở sẵn chứng từ với TK tập hợp) và **chi phí khác** ghi trên lệnh (nhân công nội bộ…, hạch toán khi hoàn thành). So sánh thực tế với dự kiến, ghi
+  thời gian dừng máy.
+- Hoàn thành lệnh lập phiếu kế toán tự động; chứng từ gắn lệnh đã hoàn thành bị khoá; huỷ hoàn thành để sửa (chặn khi đã khấu hao / phân bổ tháng đó).
+  Tổng hợp chi phí bảo trì, giờ dừng máy theo tài sản.
+
 ## 2026-12-12 — Truy xuất lô, thu hồi sản phẩm
 - Mặt hàng đánh dấu **Theo dõi lô**: mỗi lần nhập là một lô có số lô (ghi tay, để trống thì chương trình tự sinh theo **mẫu số lô** đặt ở Tuỳ chọn đơn vị —
   tiền tố + năm / tháng / ngày + số thứ tự). Mọi lần bán, xuất, chuyển kho, xuất nguyên vật liệu phải chọn lô (gợi ý lô hết hạn sớm nhất / nhập trước).

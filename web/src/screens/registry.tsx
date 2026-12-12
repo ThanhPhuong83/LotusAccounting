@@ -69,6 +69,7 @@ import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inv
 import { BinMoveScreen, BinStockScreen } from './inventory/BinScreens';
 import { BomScreen, CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen } from './costing/CostingExtraScreens';
 import { AssetCountScreen, AssetMovementScreen, AssetRegisterScreen, AssetUsageScreen, DepreciationByDepartmentScreen } from './assets/AssetExtraScreens';
+import { MaintenanceScreen } from './assets/MaintenanceScreen';
 import { CitScreen, NoInvoicePurchaseScreen, NonCashPaymentScreen, TaxCalendarScreen, VatReconcileScreen } from './tax/TaxExtraScreens';
 import { PayrollPaymentScreen, PayrollSummaryScreen } from './payroll/PayrollPaymentScreens';
 import { EmployeeSummaryScreen, PayslipSheetScreen, PitWithholdingScreen } from './payroll/PayrollEmployeeScreens';
@@ -381,6 +382,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'assets/tools', title: 'Công cụ dụng cụ, chi phí trả trước', module: 'assets', group: 'Danh mục', perm: 'cat.view', keywords: 'ccdc 242 153', render: () => <CatalogScreen key="tool" spec={assetCatalog('tool')} /> },
   { key: 'assets/schedule', title: 'Bảng tính khấu hao, phân bổ', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'lich khau hao', render: () => <AssetScheduleScreen /> },
   { key: 'assets/opening', title: 'Khai báo TSCĐ, CCDC đầu kỳ', module: 'assets', group: 'Nghiệp vụ', perm: 'cat.edit', keywords: 'nhap excel tscd ccdc dau ky so du hao mon luy ke ban dau', render: () => <ImportScreen key="assets" initial="assets" /> },
+  { key: 'assets/maintenance', title: 'Bảo trì thiết bị', module: 'assets', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'bao tri bao duong sua chua lon nang cap thiet bi may moc ke hoach lenh chi so gio may km dung may 2413', render: () => <MaintenanceScreen /> },
   { key: 'assets/counts', title: 'Kiểm kê tài sản', module: 'assets', group: 'Nghiệp vụ', perm: 'cat.view', keywords: 'kiem ke tscd ccdc hong mat bien ban', render: () => <AssetCountScreen /> },
   { key: 'assets/movement', title: 'Tình hình tăng giảm tài sản', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'so tscd tang giam nguyen gia hao mon con lai het khau hao', render: () => <AssetMovementScreen /> },
   { key: 'assets/register', title: 'Sổ tài sản cố định (S21-DN)', module: 'assets', group: 'Báo cáo', perm: 'report.view', keywords: 'so tscd s21 ghi tang ghi giam ty le khau hao the tscd s23', render: () => <AssetRegisterScreen /> },

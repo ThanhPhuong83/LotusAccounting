@@ -21,7 +21,10 @@
       NVL xuất theo lệnh mà mặt hàng không theo dõi lô (đang liệt kê "không truy tiếp được"), chia lô thành phẩm khi một lần hoàn thành dùng nhiều lô NVL
       theo tỷ lệ thực tế, sơ đồ cây lô trực quan, in thông báo thu hồi gửi khách / báo cáo cơ quan quản lý, thu hồi theo nhiều lô một hồ sơ, chặn lô
       theo từng kho, lịch sử thay đổi phạm vi lô, nhập Excel số lô cho chứng từ kho, xuất cho đại lý / giao hàng nhiều cấp);
-      (7) bảo trì thiết bị nội bộ (kế hoạch bảo trì TSCĐ, lệnh bảo trì, vật tư / chi phí vào TSCĐ hoặc chi phí); (8) gia công ngoài (xuất nguyên vật liệu
+      ~~(7) bảo trì thiết bị nội bộ (kế hoạch bảo trì TSCĐ, lệnh bảo trì, vật tư / chi phí vào TSCĐ hoặc chi phí)~~ (160 — còn có thể: trích trước chi phí
+      sửa chữa lớn theo kế hoạch (335), danh mục thiết bị không phải TSCĐ / CCDC (bộ phận máy, phụ tùng), yêu cầu sửa chữa phát sinh từ bộ phận sử dụng → duyệt → lệnh,
+      nhân công nội bộ lấy từ chấm công / đơn giá giờ, chỉ số sử dụng nhập Excel / từ thiết bị đo, chỉ số MTBF / MTTR, lịch bảo trì dạng lịch, in phiếu
+      công việc / biên bản nghiệm thu sửa chữa lớn, tách phần nâng cấp áp dụng từ tháng sau); (8) gia công ngoài (xuất nguyên vật liệu
       cho bên gia công, theo dõi tồn ở bên gia công, nhận thành phẩm + phí gia công); (9) công đoạn sản xuất, trung tâm công việc, năng lực máy;
       (10) danh mục việc khoá sổ cuối kỳ (người phụ trách, hạn, trạng thái, phụ thuộc).
 - [x] ERP-SAP-GAPS (11/12, người dùng chọn làm theo thứ tự — xong 1–4, 6): ~~(1) đơn vị tính quy đổi~~ (140); ~~(2) phiếu giao hàng tách hoá đơn~~ (141);

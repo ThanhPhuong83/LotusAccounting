@@ -41,7 +41,8 @@ public sealed record TradeInput(
     bool PriceOnly = false,
     bool InvoiceLater = false,
     bool Delivery = false,
-    int? ServiceTicketId = null);
+    int? ServiceTicketId = null,
+    int? MaintenanceOrderId = null);
 
 /// <summary>Chi phí mua (VND) phân bổ vào giá kho: của hoá đơn mua (TK riêng), hoặc chứng từ chi phí mua về sau (có thuế suất).</summary>
 /// <param name="InCurrency">Chi phí trên hoá đơn mua ngoại tệ nhập theo loại tiền của hoá đơn (quy đổi theo tỷ giá hoá đơn); false = VND.
@@ -101,6 +102,7 @@ public sealed class TradeService(Db db)
             throw new ErpException($"Chứng từ này do quyết toán chiết khấu thương mại {rs} lập — hãy huỷ quyết toán ở màn Chiết khấu thương mại theo doanh số.");
         // Kiểm tra chất lượng khi nhập (158): chứng từ do xử lý hàng không đạt lập chỉ huỷ bằng huỷ xử lý.
         await QcStore.EnsureNotDispositionAsync(conn, tx, id);
+        await MaintenanceStore.EnsureVoucherFreeAsync(conn, tx, id);
     }
 
     /// <summary>Dựng lại chứng từ hàng hoá trong giao dịch có sẵn (lệnh lắp ráp đổi đơn giá phiếu nhập sau khi tính giá xuất kho).</summary>
@@ -650,6 +652,10 @@ public sealed class TradeService(Db db)
                 throw new ErpException("Phiếu dịch vụ không thuộc đơn vị đang làm việc.");
         }
         await conn.ExecuteAsync("update vouchers set service_ticket_id = @st where id = @voucherId", new { st = input.ServiceTicketId, voucherId }, tx);
+        // Bảo trì thiết bị (160): phiếu xuất / nhập lại vật tư, hoá đơn mua dịch vụ theo lệnh bảo trì.
+        if (input.MaintenanceOrderId is not null && input.ProductionOrderId is not null)
+            throw new ErpException("Chứng từ chỉ gắn lệnh sản xuất hoặc lệnh bảo trì, không gắn cả hai.");
+        await MaintenanceStore.LinkAsync(conn, tx, companyId, voucherId, def.Code, input.MaintenanceOrderId);
 
         // Serial của dòng (144): dòng cũ đã xoá cùng serial — ghi lại theo dữ liệu gửi lên.
         await SerialStore.SaveLinesAsync(conn, tx, companyId, voucherId, def, input.Delivery, inputLines);
