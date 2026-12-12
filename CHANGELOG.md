@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-12 — In giấy bảo hành
+- In **giấy bảo hành** giao khách từ hoá đơn bán hàng hoặc phiếu giao hàng: từng số serial, thời hạn, ngày bán và ngày hết bảo hành; hàng không theo dõi serial
+  nhưng có thời hạn bảo hành cũng được in. Kèm điều kiện bảo hành và chỗ ký.
+- Ở **Tra cứu serial** in được giấy bảo hành của một serial đã bán.
+
 ## 2026-12-12 — Nhập serial từ Excel
 - **Nhập hoá đơn, phiếu kho từ Excel** có thêm cột **Serial**: ghi các số serial của dòng (cách nhau dấu phẩy, chấm phẩy hoặc xuống dòng) cho hàng nhập, bán,
   chuyển kho, trả lại. Chứng từ ghi sổ phải đủ serial như khi lập trên màn hình (trước đây nhập Excel bỏ qua kiểm tra này).

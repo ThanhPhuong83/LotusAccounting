@@ -116,6 +116,25 @@ public static class SerialEndpoints
             return Results.Ok(result);
         }).RequirePerm(Perm.VoucherView);
 
+        // Giấy bảo hành của một serial đã bán: theo chứng từ bán gần nhất (hoá đơn / phiếu giao) của serial.
+        g.MapGet("/serials/{id:long}/warranty-pdf", async (HttpContext ctx, Db db, long id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var no = await conn.ExecuteScalarAsync<string?>("select serial_no from serials where id = @id and company_id = @companyId", new { id, companyId })
+                     ?? throw new ErpException("Không tìm thấy serial.", 404);
+            var (_, st) = SerialRules.Walk(no, (await SerialStore.MovesAsync(conn, null, [id])).GetValueOrDefault(id) ?? []);
+            if (st.LastSale is not { } sale || st.Last != sale) throw new ErpException($"Serial {no} chưa bán cho khách (hoặc khách đã trả lại) — không in giấy bảo hành.");
+            var h = await conn.QuerySingleAsync<(string Type, string VoucherNo, string? Maker)>(
+                "select v.voucher_type, v.voucher_no, u.full_name from vouchers v left join users u on u.id = v.created_by where v.id = @vid",
+                new { vid = sale.VoucherId });
+            var lines = await PrintEndpoints.WarrantyLinesAsync(conn, sale.VoucherId, id);
+            if (lines.Count == 0) throw new ErpException($"Serial {no} bán không kèm thời hạn bảo hành.");
+            var doc = await PrintEndpoints.WarrantyDocAsync(conn, companyId, h.VoucherNo, h.Type == "HD" ? "Hoá đơn bán hàng" : "Phiếu giao hàng", sale.Date,
+                sale.PartnerId, h.Maker, lines);
+            return Results.File(VoucherPrint.WarrantyCard(doc), Pdf.ContentType, $"Bao_hanh_{no}.pdf");
+        }).RequirePerm(Perm.VoucherView);
+
         // ---- Serial tồn đầu kỳ ----
         g.MapGet("/item-openings/{id:int}/serials", async (HttpContext ctx, Db db, int id) =>
         {

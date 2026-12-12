@@ -84,6 +84,58 @@ public static class PrintEndpoints
                     priced ? l.Amount : l.CostAmount, l.DiscountAmount, l.VatRate, l.VatAmount, l.FromWh, l.ToWh, l.Bin, l.ToBin)).ToList());
             return Results.File(VoucherPrint.Trade(doc), Pdf.ContentType, $"{h.VoucherNo}.pdf");
         }).RequirePerm(Perm.VoucherView);
+
+        // Giấy bảo hành của hoá đơn bán / phiếu giao hàng: từng serial (hạn chụp lúc bán) + hàng không serial có thời hạn bảo hành.
+        api.MapGroup("/trade-vouchers").RequireAuthorization().CompanyScope().MapGet("/{id:long}/warranty-pdf", async (HttpContext ctx, Db db, long id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var h = await conn.QuerySingleOrDefaultAsync<(string Type, bool Delivery, string No, DateTime Date, int? PartnerId, string? Maker)>("""
+                select v.voucher_type, v.is_delivery, v.voucher_no, v.posting_date::timestamp, v.partner_id, u.full_name
+                from vouchers v left join users u on u.id = v.created_by where v.id = @id and v.company_id = @companyId
+                """, new { id, companyId });
+            if (h.No is null) throw new ErpException("Không tìm thấy chứng từ.", 404);
+            if (!(h.Type == "HD" || (h.Type == "XK" && h.Delivery)))
+                throw new ErpException("Giấy bảo hành in từ hoá đơn bán hàng hoặc phiếu giao hàng.");
+            var lines = await WarrantyLinesAsync(conn, id);
+            if (lines.Count == 0)
+                throw new ErpException("Chứng từ không có hàng bảo hành (mặt hàng có thời hạn bảo hành, hàng theo dõi serial đã ghi serial).");
+            var doc = await WarrantyDocAsync(conn, companyId, h.No, h.Type == "HD" ? "Hoá đơn bán hàng" : "Phiếu giao hàng", h.Date, h.PartnerId, h.Maker, lines);
+            return Results.File(VoucherPrint.WarrantyCard(doc), Pdf.ContentType, $"Bao_hanh_{h.No}.pdf");
+        }).RequirePerm(Perm.VoucherView);
+    }
+
+    /// <summary>
+    /// Dòng giấy bảo hành của chứng từ bán: serial của dòng (hoá đơn lập từ phiếu giao: serial của dòng phiếu giao, ngày bán = ngày giao) có thời hạn chụp lúc bán;
+    /// mặt hàng không theo dõi serial có thời hạn bảo hành — một dòng theo số lượng.
+    /// </summary>
+    internal static async Task<List<WarrantyCardLine>> WarrantyLinesAsync(System.Data.IDbConnection conn, long voucherId, long? serialId = null)
+        => (await conn.QueryAsync<WarrantyCardLine>("""
+            select x.item_code as "ItemCode", x.item_name as "ItemName", x.unit as "Unit", x.serial_no as "SerialNo", x.quantity as "Quantity",
+                   x.months as "Months", x.sale_date as "SaleDate"
+            from (
+                select t.line_no, i.code as item_code, i.name as item_name, i.unit, s.serial_no, 1::numeric as quantity, m.warranty_months as months,
+                       sv.posting_date::timestamp as sale_date
+                from trade_lines t join items i on i.id = t.item_id
+                join trade_line_serials m on m.trade_line_id = coalesce(t.delivery_line_id, t.id)
+                join serials s on s.id = m.serial_id
+                join trade_lines sl on sl.id = m.trade_line_id join vouchers sv on sv.id = sl.voucher_id
+                where t.voucher_id = @voucherId and coalesce(m.warranty_months, 0) > 0 and (@serialId::bigint is null or s.id = @serialId)
+                union all
+                select t.line_no, i.code, i.name, i.unit, null, t.quantity, i.warranty_months, coalesce(dv.posting_date, v.posting_date)::timestamp
+                from trade_lines t join items i on i.id = t.item_id join vouchers v on v.id = t.voucher_id
+                left join trade_lines dl on dl.id = t.delivery_line_id left join vouchers dv on dv.id = dl.voucher_id
+                where t.voucher_id = @voucherId and not i.track_serial and i.warranty_months > 0 and @serialId::bigint is null
+            ) x
+            order by x.line_no, x.serial_no
+            """, new { voucherId, serialId })).ToList();
+
+    internal static async Task<WarrantyCardDoc> WarrantyDocAsync(System.Data.IDbConnection conn, int companyId, string no, string label, DateTime date, int? partnerId,
+        string? maker, List<WarrantyCardLine> lines)
+    {
+        var p = await conn.QuerySingleOrDefaultAsync<(string Name, string? Address, string? Phone)>(
+            "select name, address, phone from partners where id = @partnerId", new { partnerId });
+        return new WarrantyCardDoc(await Company(conn, companyId), no, label, date, p.Name, p.Address, p.Phone, lines, maker);
     }
 
     internal static async Task<VoucherPrintDoc> VoucherDocAsync(System.Data.IDbConnection conn, int companyId, long id)

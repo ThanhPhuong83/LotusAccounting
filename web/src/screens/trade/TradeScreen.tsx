@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Banknote, BookCheck, BookX, Copy, FileCheck2, Landmark, Pencil, Plus, Printer, RefreshCw, Trash2 } from 'lucide-react';
+import { Banknote, BookCheck, BookX, Copy, FileCheck2, Landmark, Pencil, Plus, Printer, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { DataGrid, gridParams, type Column, type GridPageResult, type GridQuery } from '../../components/DataGrid';
 import { AttachmentsDialog, FileCountCell } from '../../components/Attachments';
 import { DateInput } from '../../components/inputs';
@@ -11,7 +11,7 @@ import { can } from '../../lib/session';
 import { loadCatalog } from '../../lib/catalog';
 import { lineFromDelivery, loadPendingDeliveries } from './deliveries';
 import { TradeEditor, type TradePrefill } from './TradeEditor';
-import { printTrade } from './printTrade';
+import { printTrade, printWarranty } from './printTrade';
 import { promptFxBookRecalc } from '../system/FxBookRecalcDialog';
 import { TRADE_TYPES, type Posting, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
 
@@ -240,6 +240,8 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
     { key: 'job_code', title: 'Vụ việc', width: 80 },
   ], []);
 
+  // Giấy bảo hành: hoá đơn bán (không phải giảm giá) và phiếu giao hàng.
+  const warrantable = (type === 'HD' && !allowance) || delivery;
   const rowMenu = (r: Row) => [
     { label: 'Sửa', icon: <Pencil size={14} />, onClick: () => setEditor({ id: r.id }), disabled: !canEdit },
     { label: 'Sao chép', icon: <Copy size={14} />, onClick: () => withDetail(r, (d) => setEditor({ id: null, copyFrom: d })), disabled: !canEdit },
@@ -248,6 +250,7 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
       ? { label: 'Bỏ ghi sổ', icon: <BookX size={14} />, onClick: () => setPosted(r, false), disabled: !canPost }
       : { label: 'Ghi sổ', icon: <BookCheck size={14} />, onClick: () => setPosted(r, true), disabled: !canPost },
     { label: 'In chứng từ', icon: <Printer size={14} />, onClick: () => printTrade(r.id) },
+    ...(warrantable ? [{ label: 'In giấy bảo hành', icon: <ShieldCheck size={14} />, onClick: () => printWarranty(r.id, r.voucher_no) }] : []),
     ...(type === 'HD' || type === 'MH' || type === 'CP'
       ? [
           { label: type === 'HD' ? 'Lập phiếu thu tiền mặt' : 'Lập phiếu chi tiền mặt', icon: <Banknote size={14} />, onClick: () => settle(r, false), disabled: !canEdit },
@@ -270,6 +273,10 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
           <button className="btn" disabled={!sel || !canPost} onClick={() => sel && setPosted(sel, true)}><BookCheck size={15} /> Ghi sổ</button>
         )}
         <button className="btn" disabled={!sel} onClick={() => sel && printTrade(sel.id)}><Printer size={15} /> In</button>
+        {warrantable && (
+          <button className="btn" disabled={!sel} onClick={() => sel && printWarranty(sel.id, sel.voucher_no)} aria-label="In giấy bảo hành"
+            title="In giấy bảo hành giao khách: serial, thời hạn, ngày bảo hành đến của hàng trên chứng từ"><ShieldCheck size={15} /></button>
+        )}
         {delivery && (
           <button className="btn" disabled={!sel || !canEdit || sel.status !== 'posted'} onClick={() => sel && invoiceFromDelivery(sel)}
             title="Lập hoá đơn bán cho phần hàng của phiếu giao này chưa xuất hoá đơn"><FileCheck2 size={15} /> Lập hoá đơn</button>

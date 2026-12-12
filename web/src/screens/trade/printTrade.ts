@@ -4,3 +4,8 @@ import { errorText, openPdf } from '../../lib/api';
 export function printTrade(id: number) {
   openPdf(`/trade-vouchers/${id}/pdf`, `chung-tu-${id}.pdf`).catch((e) => alert(errorText(e)));
 }
+
+/** In giấy bảo hành của hoá đơn bán / phiếu giao hàng (serial + thời hạn bảo hành từng mặt hàng). */
+export function printWarranty(id: number, no: string) {
+  openPdf(`/trade-vouchers/${id}/warranty-pdf`, `Bao_hanh_${no}.pdf`).catch((e) => alert(errorText(e)));
+}

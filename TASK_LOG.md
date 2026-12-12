@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — In giấy bảo hành
+- Người dùng "Tiếp nhé" → mục "còn có thể" của serial (144): in phiếu bảo hành. Không có migration (kế tiếp vẫn 153).
+- `Domain/WarrantyCardPrint.cs`: "GIẤY BẢO HÀNH" (khách hàng, chứng từ kèm theo, bảng mã hàng / serial / SL / thời hạn / ngày bán / bảo hành đến,
+  điều kiện bảo hành in sẵn, ký khách hàng — người bán hàng). Tên "giấy" để khác "phiếu bảo hành" là phiếu dịch vụ loại bảo hành (146).
+- GET `/trade-vouchers/{id}/warranty-pdf` (hoá đơn bán, phiếu giao hàng): serial của dòng (hoá đơn lập từ phiếu giao: serial của dòng phiếu giao, ngày bán =
+  ngày giao) với thời hạn chụp lúc bán (`trade_line_serials.warranty_months`), hàng không theo dõi serial có thời hạn bảo hành — một dòng theo số lượng.
+  GET `/serials/{id}/warranty-pdf`: serial đã bán (chưa trả lại) theo chứng từ bán gần nhất. `PrintEndpoints.WarrantyLinesAsync / WarrantyDocAsync` dùng chung.
+- Web: hoá đơn bán hàng / phiếu giao hàng có nút biểu tượng "In giấy bảo hành" (+ menu chuột phải); tra cứu serial có nút "In giấy bảo hành" (chỉ serial đã bán).
+- Kiểm thử: `dotnet test` 825/825; `npx tsc -b`; t199 (mới) — đạt, đã xem ảnh PDF; `ui/erp-199-shot.js` — đạt; hồi quy t187, t183, t189, t192.
+
 ## 2026-12-12 — Claude — Nhập serial từ Excel (tồn đầu kỳ, chứng từ hàng)
 - Người dùng "Tiếp nhé" → mục "còn có thể" của serial (144): nhập serial từ Excel. Không có migration (kế tiếp vẫn 153).
 - Phát hiện lỗ hổng: nhập Excel chứng từ hàng (qua `SaveInTxAsync`) không gọi `SerialStore.EnsureAsync` → chứng từ ghi sổ hàng theo dõi serial lọt mà

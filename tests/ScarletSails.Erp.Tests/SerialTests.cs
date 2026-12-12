@@ -63,6 +63,13 @@ public class SerialTests
     }
 
     [Fact]
+    public void Warranty_card_line_until_end_of_term()
+    {
+        Assert.Equal(new DateTime(2027, 3, 9), new WarrantyCardLine("A", "A", null, "S1", 1, 12, new DateTime(2026, 3, 10)).Until);
+        Assert.Equal(new DateTime(2026, 2, 27), new WarrantyCardLine("A", "A", null, null, 2, 1, new DateTime(2026, 1, 28)).Until);
+    }
+
+    [Fact]
     public void Distribute_serials_over_split_lines_in_order()
     {
         var parts = SerialRules.Distribute(["A", "B", "C", "D", "E"], [2m, 1m, 2m]);

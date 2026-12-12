@@ -135,6 +135,9 @@ export function SerialScreen() {
         <span className="toolbar-sep" />
         <button className="btn" disabled={!sel || !can('voucher.edit')} onClick={() => sel && drillTo('sales/warranty', { prefill: { serial_id: sel.id, kind: sel.status === 'sold' ? 'warranty' : 'repair' } })}
           title="Lập phiếu tiếp nhận bảo hành cho serial đang chọn"><ShieldCheck size={15} /> Lập phiếu bảo hành</button>
+        <button className="btn" disabled={!sel || sel.status !== 'sold'} title="Giấy bảo hành của serial đã bán (theo chứng từ bán)"
+          onClick={() => sel && openPdf(`/serials/${sel.id}/warranty-pdf`, `Bao_hanh_${sel.serial_no}.pdf`).catch((e) => toast(errorText(e), 'error'))}>
+          <Printer size={15} /> In giấy bảo hành</button>
       </div>
       <div className="split-top">
         <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} selectedKey={sel?.id} onSelect={setSel} loading={loading} storageKey="serials"
