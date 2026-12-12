@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-12 — Phí hợp đồng dịch vụ ghi doanh thu dần theo thời hạn
+- Trên hợp đồng dịch vụ, chọn **Phân bổ phí vào doanh thu theo thời hạn hợp đồng**: phần mềm tự lập khoản doanh thu chưa thực hiện (TK 3387) cho phí hợp đồng,
+  chia đều theo số tháng của hợp đồng; hằng tháng ở Thực hiện cuối kỳ ghi Nợ 3387 / Có TK doanh thu.
+- Chọn **chứng từ thu phí** (hoá đơn phí hợp đồng ghi Có 3387 — vd mặt hàng dịch vụ có TK doanh thu 3387). Gia hạn hợp đồng hay đổi phí thì số phân bổ các tháng
+  sau tự tính lại. Danh sách hợp đồng hiện số đã phân bổ / còn lại; Việc cần làm nhắc hợp đồng chưa gắn chứng từ thu phí.
+
 ## 2026-12-12 — Dịch vụ sau bán: nhắc việc và in phiếu
 - **Việc cần làm** nhắc: phiếu dịch vụ quá hạn xử lý và phiếu khẩn đang mở; kỳ bảo trì đã quá hạn hoặc sắp đến (7 ngày) mà chưa lập phiếu; hợp đồng dịch vụ
   hết hạn trong 30 ngày tới. Email việc cần làm hằng ngày cũng có các mục này.

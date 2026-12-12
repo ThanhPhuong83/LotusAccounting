@@ -6,14 +6,33 @@ import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { drillTo } from '../../lib/drill';
-import { isoToday } from '../../lib/format';
+import { fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { CLAIM_KIND, CLAIM_STATUS, type ClaimPrefill } from './SerialScreens';
 
 type Contract = {
   id: number; code: string; name: string; partner_id: number; partner_code: string; partner_name: string; start_date: string; end_date: string;
   interval_months: number; fee: number; note: string | null; is_active: boolean; serial_count: number; ticket_count: number; in_force: boolean;
+  revenue_account: string | null; invoice_voucher_id: number | null; invoice_voucher_type: string | null; invoice_no: string | null;
+  deferred_id: number | null; deferred_code: string | null; fee_months: number | null; fee_allocated: number; fee_remaining: number | null;
 };
+type FeeSource = { voucher_id: number; voucher_type: string; voucher_no: string; posting_date: string; amount: number; description: string | null };
+
+/** Số tháng phân bổ phí: từ ngày bắt đầu đến hết ngày hết hạn, lẻ ngày làm tròn lên (như máy chủ). */
+function feeMonths(start: string, end: string): number {
+  const s = new Date(start + 'T00:00:00');
+  const stop = new Date(end + 'T00:00:00');
+  stop.setDate(stop.getDate() + 1);
+  const add = (n: number) => {
+    const d = new Date(s.getFullYear(), s.getMonth() + n, 1);
+    d.setDate(Math.min(s.getDate(), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+    return d;
+  };
+  let n = (stop.getFullYear() - s.getFullYear()) * 12 + stop.getMonth() - s.getMonth();
+  if (add(n) > stop) n--;
+  if (add(n) < stop) n++;
+  return Math.max(1, n);
+}
 type Visit = {
   contract_id: number; contract_code: string; contract_name: string; partner_id: number; partner_name: string; planned_date: string;
   ticket_id: number | null; ticket_no: string | null; ticket_status: keyof typeof CLAIM_STATUS | null; state: 'done' | 'open' | 'overdue' | 'soon' | 'planned';
@@ -103,6 +122,13 @@ export function ServiceContractScreen() {
     { key: 'end_date', title: 'Đến ngày', type: 'date', width: 92 },
     { key: 'interval_months', title: 'Chu kỳ bảo trì', width: 110, value: (r) => (r.interval_months ? `${r.interval_months} tháng` : 'Không định kỳ') },
     { key: 'fee', title: 'Phí hợp đồng', type: 'money', width: 120, total: true },
+    { key: 'revenue_account', title: 'Phân bổ vào TK', width: 100, align: 'center', value: (r) => r.revenue_account ?? '' },
+    {
+      key: 'invoice_no', title: 'Chứng từ thu phí', width: 120,
+      render: (r) => (r.invoice_no ? r.invoice_no : r.revenue_account ? <span className="badge badge-warn">Chưa gắn</span> : ''),
+    },
+    { key: 'fee_allocated', title: 'Đã phân bổ', type: 'money', width: 120, total: true },
+    { key: 'fee_remaining', title: 'Còn lại (3387)', type: 'money', width: 120, total: true },
     { key: 'serial_count', title: 'Thiết bị', type: 'number', decimals: 0, width: 80 },
     { key: 'ticket_count', title: 'Phiếu dịch vụ', type: 'number', decimals: 0, width: 100 },
     {
@@ -148,7 +174,26 @@ function ContractEditor({ row, onClose, onSaved }: { row: Contract | null; onClo
     end_date: (row?.end_date?.slice(0, 10) ?? `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`) as string | null,
     interval_months: (row?.interval_months ?? 3) as number | null, fee: (row ? Number(row.fee) : null) as number | null, note: row?.note ?? '',
     is_active: row?.is_active ?? true, serials: '',
+    defer: !!row?.revenue_account, revenue_account: row?.revenue_account ?? '5113', invoice_voucher_id: (row?.invoice_voucher_id ?? null) as number | null,
   });
+  const [sources, setSources] = useState<FeeSource[]>([]);
+  const accounts = useCatalog('accounts');
+  const revenueOpts = useMemo<ComboOption[]>(() => accounts.filter((a) => a.is_detail && a.is_active && (a.code.startsWith('5') || a.code.startsWith('711')))
+    .map((a) => ({ value: a.code, code: a.code, label: a.name })), [accounts]);
+  useEffect(() => {
+    if (!f.defer || !f.partner_id) return setSources([]);
+    let alive = true;
+    get<FeeSource[]>('/service-contracts/invoice-sources', { partnerId: f.partner_id, contractId: row?.id })
+      .then((d) => alive && setSources(d), (e) => setErr(errorText(e)));
+    return () => {
+      alive = false;
+    };
+  }, [f.defer, f.partner_id, row?.id]);
+  const sourceOpts = useMemo<ComboOption[]>(() => sources.map((x) => ({
+    value: String(x.voucher_id), code: x.voucher_no,
+    label: `${x.voucher_no} · ${x.posting_date.slice(0, 10).split('-').reverse().join('/')} · ${fmtMoney(x.amount)}${x.description ? ' · ' + x.description : ''}`,
+  })), [sources]);
+  const months = f.defer && f.start_date && f.end_date && f.end_date >= f.start_date ? feeMonths(f.start_date, f.end_date) : null;
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const partners = useCatalog('partners');
@@ -165,7 +210,9 @@ function ContractEditor({ row, onClose, onSaved }: { row: Contract | null; onClo
     const body = {
       code: f.code, name: f.name, partner_id: f.partner_id, start_date: f.start_date, end_date: f.end_date, interval_months: f.interval_months ?? 0,
       fee: f.fee ?? 0, note: f.note || null, is_active: f.is_active, serials: f.serials.split(/[\r\n,;\t]+/).map((s) => s.trim()).filter(Boolean),
+      revenue_account: f.defer ? f.revenue_account || null : null, invoice_voucher_id: f.defer ? f.invoice_voucher_id : null,
     };
+    if (f.defer && !f.revenue_account) return setErr('Chưa chọn TK doanh thu để phân bổ phí.');
     setBusy(true);
     try {
       const r = row ? await put<{ id: number }>(`/service-contracts/${row.id}`, body) : await post<{ id: number }>('/service-contracts', body);
@@ -197,6 +244,23 @@ function ContractEditor({ row, onClose, onSaved }: { row: Contract | null; onClo
           <MoneyInput value={f.interval_months} decimals={0} onChange={(v) => setF({ ...f, interval_months: v })} /></label>
         <label className="fld span3"><span>Thiết bị theo hợp đồng — mỗi dòng một serial (trống = không giới hạn thiết bị)</span>
           <textarea className="inp" rows={4} style={{ fontFamily: 'monospace' }} value={f.serials} onChange={(e) => setF({ ...f, serials: e.target.value })} /></label>
+        <label className="fld fld-check span3"><input type="checkbox" checked={f.defer} onChange={(e) => setF({ ...f, defer: e.target.checked })} />
+          Phân bổ phí vào doanh thu theo thời hạn hợp đồng (qua TK 3387 doanh thu chưa thực hiện)</label>
+        {f.defer && <>
+          <label className="fld"><span>TK doanh thu<i className="req">*</i></span>
+            <Combo value={f.revenue_account || null} options={revenueOpts} showValue dropdownWidth={360} onChange={(v) => setF({ ...f, revenue_account: v ?? '' })} /></label>
+          <label className="fld span2" title="Hoá đơn / phiếu thu phí hợp đồng của khách đã ghi sổ, ghi Có TK 3387 (vd hoá đơn bán mặt hàng dịch vụ có TK doanh thu 3387)">
+            <span>Chứng từ thu phí (ghi Có 3387)</span>
+            <Combo value={f.invoice_voucher_id ? String(f.invoice_voucher_id) : null} options={sourceOpts} dropdownWidth={480}
+              placeholder={f.partner_id ? (sources.length ? 'Chọn chứng từ' : 'Khách chưa có chứng từ ghi Có 3387') : 'Chọn khách hàng trước'}
+              onChange={(v) => setF({ ...f, invoice_voucher_id: v ? Number(v) : null })} /></label>
+          <div className="span3 muted small" data-testid="fee-plan">
+            {months && f.fee
+              ? <>Phân bổ {fmtMoney(f.fee)} trong {months} tháng (≈ {fmtMoney(Math.round(f.fee / months))} / tháng) từ tháng {f.start_date!.slice(5, 7)}/{f.start_date!.slice(0, 4)}
+                {' '}— Nợ 3387 / Có {f.revenue_account || '…'} ở Thực hiện cuối kỳ (bước phân bổ doanh thu chưa thực hiện).</>
+              : 'Nhập phí và thời hạn hợp đồng.'}
+          </div>
+        </>}
         <label className="fld span2"><span>Ghi chú</span><input className="inp" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
         <label className="fld fld-check"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Đang hiệu lực</label>
       </div>

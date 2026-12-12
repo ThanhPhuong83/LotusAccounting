@@ -314,6 +314,19 @@ public static class TodoEndpoints
                     $"Sớm nhất ngày {Day(r.First!.Value)} — liên hệ khách gia hạn.", r.Count, r.Fee > 0 ? r.Fee : null, "sales/service-contracts"));
         });
 
+        // Phí phân bổ qua 3387 (152) mà chưa gắn chứng từ thu phí: cuối kỳ vẫn ghi Nợ 3387 — 3387 của khách bị âm nếu phí chưa được ghi nhận.
+        await Try("service-contract-fees", async () =>
+        {
+            var r = await conn.QuerySingleAsync<(int Count, decimal Fee)>("""
+                select count(*)::int, coalesce(sum(fee), 0) from service_contracts
+                where company_id = @companyId and is_active and revenue_account is not null and fee > 0 and invoice_voucher_id is null
+                  and start_date <= @today::date
+                """, new { companyId, today });
+            if (r.Count > 0)
+                items.Add(new("service-contract-fees", "warn", $"{r.Count} hợp đồng dịch vụ phân bổ phí chưa gắn chứng từ thu phí",
+                    "Lập hoá đơn phí hợp đồng ghi Có TK 3387 rồi chọn làm chứng từ thu phí trên hợp đồng.", r.Count, r.Fee, "sales/service-contracts"));
+        });
+
         await Try("reorder", async () =>
         {
             var r = await conn.QuerySingleAsync<int>("""

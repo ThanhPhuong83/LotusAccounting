@@ -16,6 +16,7 @@ type Row = {
   start_month: string; end_month: string; months: number; amount: number; allocated_before: number; deferred_account: string; revenue_account: string;
   job_id: number | null; job_code: string | null; description: string | null; is_active: boolean;
   allocated: number; remaining: number; last_period: string | null; line_count: number;
+  service_contract_id: number | null; service_contract_code: string | null;
 };
 type Period = { year: number; month: number; planned: number; cumulative: number; before: number; allocated: number | null; voucher_id: number | null; voucher_no: string | null };
 type Source = {
@@ -118,6 +119,10 @@ export function DeferredRevenueScreen() {
     { key: 'name', title: 'Nội dung', width: 240 },
     { key: 'partner_name', title: 'Khách hàng', width: 180 },
     { key: 'source_voucher_no', title: 'Chứng từ gốc', width: 110 },
+    {
+      key: 'service_contract_code', title: 'Hợp đồng dịch vụ', width: 120,
+      render: (r) => (r.service_contract_code ? <a className="link" onClick={() => drillTo('sales/service-contracts', {})}>{r.service_contract_code}</a> : ''),
+    },
     { key: 'start_month', title: 'Từ tháng', width: 80, align: 'center', value: (r) => ym(r.start_month) },
     { key: 'end_month', title: 'Đến tháng', width: 80, align: 'center', value: (r) => ym(r.end_month) },
     { key: 'months', title: 'Số tháng', type: 'number', decimals: 0, width: 72 },
@@ -150,14 +155,15 @@ export function DeferredRevenueScreen() {
         <button className="btn" disabled={!canEdit} onClick={openSources} title="Lập khoản từ chứng từ đã ghi Có TK 3387 (thu trước, hoá đơn nhận trước…)">
           <FileInput size={15} /> Lấy từ chứng từ ghi Có 3387
         </button>
-        <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && edit(sel)}><Pencil size={15} /> Sửa</button>
-        <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && remove(sel)}><Trash2 size={15} /> Xoá</button>
+        <button className="btn" disabled={!sel || !canEdit || !!sel.service_contract_id} onClick={() => sel && edit(sel)}
+          title={sel?.service_contract_id ? 'Khoản lập theo hợp đồng dịch vụ — sửa trên hợp đồng' : undefined}><Pencil size={15} /> Sửa</button>
+        <button className="btn" disabled={!sel || !canEdit || !!sel.service_contract_id} onClick={() => sel && remove(sel)}><Trash2 size={15} /> Xoá</button>
         <button className="icon-btn" onClick={() => load()} title="Làm tươi"><RefreshCw size={16} /></button>
         <span className="toolbar-sep" />
         <span className="muted small">Phân bổ hằng tháng ở <a className="link" onClick={() => drillTo('gl/period-end', {})}>Thực hiện cuối kỳ</a> — Nợ 3387 / Có TK doanh thu.</span>
       </div>
       <div className="split-top">
-        <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} selectedKey={sel?.id} onSelect={setSel} onOpen={(r) => canEdit && edit(r)}
+        <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} selectedKey={sel?.id} onSelect={setSel} onOpen={(r) => canEdit && !r.service_contract_id && edit(r)}
           rowClass={(r) => (r.is_active ? undefined : 'row-inactive')} loading={loading} storageKey="deferred-revenues" exportName="Doanh thu chưa thực hiện"
           emptyText="Chưa có khoản doanh thu chưa thực hiện — bấm Mới hoặc Lấy từ chứng từ ghi Có 3387" />
       </div>

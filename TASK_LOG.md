@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Phí hợp đồng dịch vụ phân bổ qua doanh thu chưa thực hiện (152)
+- Người dùng "Tiếp nhé" → mục "còn có thể" cuối của dịch vụ sau bán.
+- 152: `service_contracts.revenue_account` (có = phân bổ phí vào TK này), `service_contracts.invoice_voucher_id` (chứng từ thu phí ghi Có 3387),
+  `deferred_revenues.service_contract_id` (unique — mỗi hợp đồng một khoản).
+- `ServiceContractEndpoints`: lưu hợp đồng có TK doanh thu → tự lập / cập nhật khoản `DV-<số HĐ>` (`DeferredRevenueEndpoints.SaveInTxAsync`, tách từ SaveAsync):
+  phí, `ServiceContractRules.FeeMonths` (từ ngày bắt đầu đến hết ngày hết hạn, lẻ ngày làm tròn lên), tháng của ngày bắt đầu, khách hàng, chứng từ gốc,
+  Đang hiệu lực theo hợp đồng. Đã phân bổ: không đổi TK / tháng bắt đầu, phí không nhỏ hơn số đã phân bổ; bỏ phân bổ / xoá hợp đồng khi đã phân bổ → 409.
+  GET `/service-contracts/invoice-sources` (chứng từ ghi Có 3387 của khách chưa gắn khoản khác); danh sách trả TK, chứng từ thu phí, đã phân bổ / còn lại.
+- `DeferredRevenueEndpoints`: khoản theo hợp đồng không sửa / xoá trực tiếp (409); danh sách thêm `service_contract_code`.
+- Việc cần làm "service-contract-fees": hợp đồng phân bổ phí đã bắt đầu mà chưa gắn chứng từ thu phí.
+- Web: form hợp đồng có ô "Phân bổ phí vào doanh thu…", TK doanh thu, chứng từ thu phí, dòng tóm tắt số tháng / số mỗi tháng; danh sách thêm cột
+  Phân bổ vào TK / Chứng từ thu phí ("Chưa gắn") / Đã phân bổ / Còn lại; danh mục doanh thu chưa thực hiện có cột Hợp đồng dịch vụ, khoá Sửa / Xoá.
+- Kiểm thử: `dotnet test` 822/822 (+ FeeMonths, DeferredCode); `npx tsc -b`; t197 (mới) — đạt; `ui/erp-197-shot.js` — đạt, đã xem ảnh; hồi quy t185, t189, t196.
+
 ## 2026-12-12 — Claude — Dịch vụ sau bán: việc cần làm, lọc phiếu đang mở / quá hạn, in phiếu dịch vụ
 - Người dùng "Tiếp nhé" → mục "còn có thể" của dịch vụ sau bán (146). Không có migration (kế tiếp vẫn 152).
 - `TodoEndpoints`: thêm 3 việc — "service-tickets" (phiếu chưa xong / trả / từ chối có hạn xử lý < hôm nay, phiếu khẩn đang mở; đỏ nếu có phiếu khẩn),

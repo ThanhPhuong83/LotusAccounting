@@ -8,7 +8,8 @@
       serial từ Excel, hạch toán chi phí bảo hành từ phiếu), ~~hoa hồng~~ (145 — còn có thể: bậc thang theo doanh số tháng, thưởng
       vượt chỉ tiêu, hoa hồng cho người giới thiệu ngoài công ty), ~~MRP~~ (12/12, 147 — còn có thể: định mức theo thời kỳ khi hoạch định, năng lực sản xuất
       / lịch máy, nhiều NCC theo tỷ lệ, việc cần làm "lệnh dự kiến đến ngày đặt", tồn kho theo kho / chi nhánh riêng, MRP chạy nền định kỳ), ~~dịch vụ sau bán~~ (146 — còn có thể: ~~việc cần làm cho kỳ bảo trì sắp
-      đến hạn / phiếu quá hạn, in phiếu dịch vụ~~ 12/12, ghi doanh thu phí hợp đồng qua doanh thu chưa thực hiện tự động), ~~vị trí kho~~ (12/12, 148; ~~kiểm kê theo vị trí,
+      đến hạn / phiếu quá hạn, in phiếu dịch vụ~~ 12/12, ~~ghi doanh thu phí hợp đồng qua doanh thu chưa thực hiện tự động~~ 152 — dịch vụ sau bán đã hết danh sách; có thể thêm:
+      lập hoá đơn phí hợp đồng ngay trên hợp đồng, phí theo từng kỳ thanh toán), ~~vị trí kho~~ (12/12, 148; ~~kiểm kê theo vị trí,
       gợi ý vị trí, in vị trí~~ 149; ~~tách dòng xuất ra nhiều vị trí, nhập Excel vị trí / xếp hàng vào vị trí / cột vị trí khi nhập Excel chứng từ~~ 12/12 — còn có thể:
       ~~sức chứa vị trí~~ 151; ~~vị trí cho phiếu tự lập bởi tính giá thành / lắp ráp~~ 150 — vị trí kho đã hết danh sách; có thể thêm: sức chứa theo
       thể tích / trọng lượng, chiến lược xếp hàng (cùng mặt hàng gần nhau), phiếu soạn hàng theo tuyến đi).

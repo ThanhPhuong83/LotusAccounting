@@ -219,6 +219,9 @@
   (không tự cập nhật khi hợp đồng / bảo hành đổi sau đó). Kỳ bảo trì không lưu: suy từ hợp đồng (`ServiceContractRules.Visits`) + phiếu có `planned_date`.
   Lọc `status=open|overdue` của `/warranty-claims` bỏ qua khoảng ngày (open = chưa done / returned / rejected; overdue = open + `due_date` < hôm nay). Việc cần làm
   "service-visits" gọi `ServiceContractEndpoints.ScheduleAsync` (internal) — đổi chữ ký hàm thì sửa cả TodoEndpoints.
+- **Phí hợp đồng dịch vụ qua 3387 (152)**: hợp đồng có `revenue_account` ⇔ có đúng một `deferred_revenues` (`service_contract_id`, mã `DV-<số HĐ>`) — lưu hợp đồng
+  đồng bộ khoản qua `DeferredRevenueEndpoints.SaveInTxAsync` (cùng giao dịch); khoản này KHÔNG sửa / xoá ở danh mục doanh thu chưa thực hiện (409). Xoá hợp đồng
+  phải xoá khoản trước (FK không cascade). Chứng từ thu phí chỉ để làm chứng từ gốc — không kiểm số tiền bằng phí.
 - **Vị trí trong kho (148)**: tồn theo vị trí CHỈ là số lượng, suy từ luồng: `stock_entries.bin_id` + tồn đầu kỳ (`item_openings`, coi là "chưa xếp vị trí") +
   `bin_move_lines` (từ −, đến +) — xem `BinEndpoints.FlowSql`. Kiểm không âm từng vị trí nằm trong `TradeService.EnsureNoNegativeStock` (mọi đường lưu / xoá chứng từ
   hàng đều đi qua); "chưa xếp vị trí" KHÔNG bị kiểm (có thể âm nếu xuất không ghi vị trí khi hàng đã xếp hết lên kệ) — chỉ phiếu điều chuyển lấy từ đó mới kiểm tại ngày.

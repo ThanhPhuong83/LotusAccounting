@@ -48,8 +48,10 @@ public static class DeferredRevenueEndpoints
                        d.job_id, j.code as job_code, d.description, d.is_active,
                        d.allocated_before + coalesce(l.amount, 0) as allocated, d.amount - d.allocated_before - coalesce(l.amount, 0) as remaining,
                        l.last_period, coalesce(l.cnt, 0)::int as line_count,
-                       (d.start_month + make_interval(months => d.months - 1))::date as end_month
+                       (d.start_month + make_interval(months => d.months - 1))::date as end_month,
+                       d.service_contract_id, sc.code as service_contract_code
                 from deferred_revenues d
+                left join service_contracts sc on sc.id = d.service_contract_id
                 left join partners p on p.id = d.partner_id
                 left join jobs j on j.id = d.job_id
                 left join vouchers v on v.id = d.source_voucher_id
@@ -121,6 +123,7 @@ public static class DeferredRevenueEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
+            await EnsureNotContractAsync(conn, null, id);
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from deferred_revenue_lines where deferred_id = @id)", new { id }))
                 throw new ErpException("Khoản đã phân bổ ở cuối kỳ, không xoá được — huỷ các tháng đã phân bổ trước, hoặc bỏ chọn Đang theo dõi để ngừng.", 409);
             var n = await conn.ExecuteAsync("delete from deferred_revenues where id = @id and company_id = @companyId", new { id, companyId });
@@ -132,12 +135,32 @@ public static class DeferredRevenueEndpoints
 
     private static async Task<int> SaveAsync(Db db, int companyId, int userId, int? id, DeferredRevenueInput i)
     {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        if (id is int eid) await EnsureNotContractAsync(conn, tx, eid);
+        var rid = await SaveInTxAsync(conn, tx, companyId, userId, id, i, null);
+        await tx.CommitAsync();
+        return rid;
+    }
+
+    /// <summary>Khoản do hợp đồng dịch vụ tự lập (152) chỉ sửa / xoá qua hợp đồng.</summary>
+    private static async Task EnsureNotContractAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction? tx, int id)
+    {
+        var code = await conn.ExecuteScalarAsync<string?>("""
+            select c.code from deferred_revenues d join service_contracts c on c.id = d.service_contract_id where d.id = @id
+            """, new { id }, tx);
+        if (code is not null)
+            throw new ErpException($"Khoản này lập tự động theo hợp đồng dịch vụ {code} — sửa phí, thời hạn, TK doanh thu trên hợp đồng dịch vụ.", 409);
+    }
+
+    /// <summary>Lưu khoản trong giao dịch có sẵn; <paramref name="serviceContractId"/> = hợp đồng dịch vụ tự lập khoản (152).</summary>
+    internal static async Task<int> SaveInTxAsync(System.Data.Common.DbConnection conn, System.Data.Common.DbTransaction tx, int companyId, int userId, int? id,
+        DeferredRevenueInput i, int? serviceContractId)
+    {
         var deferred = string.IsNullOrWhiteSpace(i.DeferredAccount) ? "3387" : i.DeferredAccount.Trim();
         var revenue = i.RevenueAccount?.Trim() ?? "";
         DeferredRevenueRules.Validate(i.Code, i.Name, i.Amount, i.Months, i.AllocatedBefore, deferred, revenue);
         var start = new DateTime(i.StartMonth.Year, i.StartMonth.Month, 1);
-        await using var conn = await db.OpenAsync();
-        await using var tx = await conn.BeginTransactionAsync();
         var accounts = await VoucherService.LoadAccounts(conn, tx, companyId);
         foreach (var a in new[] { deferred, revenue })
             if (!accounts.TryGetValue(a, out var acc) || !acc.IsDetail || !acc.IsActive)
@@ -158,7 +181,7 @@ public static class DeferredRevenueEndpoints
         var p = new
         {
             companyId, userId, id, code = i.Code.Trim(), name = i.Name.Trim(), i.PartnerId, i.SourceVoucherId, start, i.Months, i.Amount, i.AllocatedBefore,
-            deferred, revenue, i.JobId, description = string.IsNullOrWhiteSpace(i.Description) ? null : i.Description.Trim(), i.IsActive,
+            deferred, revenue, i.JobId, description = string.IsNullOrWhiteSpace(i.Description) ? null : i.Description.Trim(), i.IsActive, serviceContractId,
         };
         int rid;
         if (id is int eid)
@@ -172,14 +195,16 @@ public static class DeferredRevenueEndpoints
             {
                 // Đã phân bổ trên sổ: TK, tháng bắt đầu, số phân bổ trước giữ nguyên (các tháng đã ghi dựa trên đó); tổng tiền / số tháng đổi được — tháng sau tính lại.
                 if (old.Deferred != deferred || old.Revenue != revenue || old.Before != i.AllocatedBefore || old.Start != start)
-                    throw new ErpException("Khoản đã phân bổ ở cuối kỳ: không đổi TK, tháng bắt đầu, số đã phân bổ trước được (chỉ đổi số tiền, số tháng, nội dung).");
+                    throw new ErpException(serviceContractId is null
+                        ? "Khoản đã phân bổ ở cuối kỳ: không đổi TK, tháng bắt đầu, số đã phân bổ trước được (chỉ đổi số tiền, số tháng, nội dung)."
+                        : "Phí hợp đồng đã phân bổ ở cuối kỳ: không đổi TK doanh thu, ngày bắt đầu (sang tháng khác) được — chỉ đổi phí, ngày hết hạn, nội dung.");
                 if (i.Amount < i.AllocatedBefore + books)
-                    throw new ErpException($"Số tiền không được nhỏ hơn số đã phân bổ ({(i.AllocatedBefore + books).ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))}).");
+                    throw new ErpException($"{(serviceContractId is null ? "Số tiền" : "Phí hợp đồng")} không được nhỏ hơn số đã phân bổ ({(i.AllocatedBefore + books).ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))}).");
             }
             await conn.ExecuteAsync("""
                 update deferred_revenues set code = @code, name = @name, partner_id = @PartnerId, source_voucher_id = @SourceVoucherId, start_month = @start::date,
                     months = @Months, amount = @Amount, allocated_before = @AllocatedBefore, deferred_account = @deferred, revenue_account = @revenue,
-                    job_id = @JobId, description = @description, is_active = @IsActive, updated_by = @userId, updated_at = now()
+                    job_id = @JobId, description = @description, is_active = @IsActive, service_contract_id = @serviceContractId, updated_by = @userId, updated_at = now()
                 where id = @id
                 """, p, tx);
             rid = eid;
@@ -187,13 +212,12 @@ public static class DeferredRevenueEndpoints
         else
             rid = await conn.ExecuteScalarAsync<int>("""
                 insert into deferred_revenues(company_id, code, name, partner_id, source_voucher_id, start_month, months, amount, allocated_before,
-                    deferred_account, revenue_account, job_id, description, is_active, created_by)
+                    deferred_account, revenue_account, job_id, description, is_active, created_by, service_contract_id)
                 values (@companyId, @code, @name, @PartnerId, @SourceVoucherId, @start::date, @Months, @Amount, @AllocatedBefore, @deferred, @revenue,
-                    @JobId, @description, @IsActive, @userId)
+                    @JobId, @description, @IsActive, @userId, @serviceContractId)
                 returning id
                 """, p, tx);
         await Audit.WriteAsync(conn, tx, companyId, userId, id is null ? "create" : "update", "deferred-revenue", rid, $"{p.code} {p.Amount:0}/{p.Months}");
-        await tx.CommitAsync();
         return rid;
     }
 }
