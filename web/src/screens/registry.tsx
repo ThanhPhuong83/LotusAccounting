@@ -343,6 +343,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/item-groups', title: 'Nhóm hàng', module: 'inventory', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={itemGroupCatalog} /> },
   { key: 'inventory/warehouses', title: 'Kho', module: 'inventory', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={warehouseCatalog} /> },
   { key: 'inventory/bins', title: 'Vị trí trong kho', module: 'inventory', group: 'Danh mục', perm: 'cat.view', keywords: 'vi tri ngan ke o bin location kho', render: () => <CatalogScreen key="bins" spec={warehouseBinCatalog} /> },
+  { key: 'inventory/bin-import', title: 'Nhập vị trí, xếp hàng vào vị trí từ Excel', module: 'inventory', group: 'Danh mục', perm: 'cat.edit', keywords: 'nhap excel vi tri ngan ke xep hang ton dau ky bin', render: () => <ImportScreen key="bins" initial="warehouse-bins" /> },
   { key: 'inventory/opening', title: 'Tồn kho đầu kỳ', module: 'inventory', group: 'Danh mục', perm: 'cat.view', render: () => <OpeningStockScreen /> },
 
   // ---- Hệ thống

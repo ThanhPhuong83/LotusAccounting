@@ -640,6 +640,7 @@ export const warehouseBinCatalog: CatalogSpec = {
     <>
       <button className="btn" onClick={() => (window.location.hash = '#/inventory/bin-moves')}>Điều chuyển vị trí</button>
       <button className="btn" onClick={() => (window.location.hash = '#/inventory/bin-stock')}>Tồn kho theo vị trí</button>
+      <button className="btn" onClick={() => (window.location.hash = '#/inventory/bin-import')}>Nhập từ Excel</button>
     </>
   ),
   columns: [

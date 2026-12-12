@@ -82,8 +82,9 @@ public sealed class TradeService(Db db)
     }
 
     /// <summary>Lập/xoá trong giao dịch có sẵn (giá thành lập phiếu nhập kho thành phẩm).</summary>
-    internal Task<long> SaveInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, TradeInput input)
-        => SaveCoreAsync(conn, tx, companyId, userId, null, input);
+    /// <param name="enforceBins">Kho bắt buộc ghi vị trí: chặn dòng thiếu vị trí (nhập Excel — dữ liệu người dùng nhập); chứng từ phần mềm tự lập không chặn.</param>
+    internal Task<long> SaveInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, TradeInput input, bool enforceBins = false)
+        => SaveCoreAsync(conn, tx, companyId, userId, null, input, enforceBins);
 
     /// <summary>Phiếu nhập kho thành phẩm do Tính giá thành lập: chỉ chạy lại/huỷ ở màn giá thành.</summary>
     private static async Task EnsureNotPeriodEnd(NpgsqlConnection conn, NpgsqlTransaction tx, long id)

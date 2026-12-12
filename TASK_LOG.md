@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Vị trí kho phần 3: nhập liệu vị trí (Excel, chia dòng theo vị trí)
+- Người dùng "Tiếp nhé" → làm tiếp phần "còn có thể" của vị trí kho: đưa dữ liệu vị trí vào nhanh khi chuyển sang dùng. Không đổi CSDL (kế tiếp vẫn 150).
+- Nhập Excel danh mục (`ImportEndpoints`): kho thêm cột "Bắt buộc ghi vị trí"; loại mới `warehouse-bins` (Mã kho + Mã vị trí viết hoa, ghép theo kho + mã, trùng trong
+  tệp / kho không có báo theo dòng); loại mới `bin-placements` "Xếp hàng vào vị trí" (Mã kho, Mã vị trí, Mã hàng, Số lượng, Ngày — trống = ngày bắt đầu dùng): mỗi
+  (kho, ngày) một phiếu điều chuyển vị trí lấy từ "chưa xếp vị trí", kiểm hàng chưa xếp đủ tại ngày + tồn vị trí không âm, lỗi báo cho mọi dòng của phiếu.
+- Nhập chứng từ hàng từ Excel (`TradeImportEndpoints`): cột "Vị trí" (aliases Mã vị trí, Ngăn kệ) và "Vị trí kho nhận" (chuyển kho); vị trí phải thuộc kho của dòng;
+  lưu qua `SaveInTxAsync(..., enforceBins: true)` — kho bắt buộc ghi vị trí chặn như lưu trên màn. `TradeImport.Row` thêm `BinCode`, `ToBinCode`.
+- Web: danh mục vị trí có nút "Nhập từ Excel" → màn `inventory/bin-import` (màn nhập dùng chung, chọn sẵn danh mục vị trí). Dòng xuất / chuyển kho lấy ở vị trí không
+  đủ hàng hiện liên kết "Vị trí còn X — chia theo vị trí": tách dòng lấy từ vị trí đang chọn trước rồi vị trí còn nhiều hàng nhất (không áp dụng dòng đơn vị quy đổi,
+  lô, serial, chiết khấu tiền cố định; không đủ cả kho thì báo).
+- Kiểm thử: `dotnet test` 814/814; `npx tsc -b`; t193 (mới) — đạt; `ui/erp-193-shot.js` — đạt, đã xem ảnh; hồi quy t062, t082 (nhập chứng từ Excel), t016 (nhập
+  danh mục), t191, t192.
+
 ## 2026-12-12 — Claude — Vị trí kho phần 2: kiểm kê theo vị trí, gợi ý vị trí, in vị trí (149)
 - Người dùng "Tiếp nhé" sau khi hết danh sách đã chọn → làm tiếp các phần "còn có thể" của vị trí kho (tính năng vừa xong, dùng thực tế còn thiếu).
 - 149: `stocktakes.by_bin`, `stocktakes.bin_move_id` (FK bin_moves, set null), `stocktake_lines.bin_id`; bỏ unique (stocktake_id, item_id) → chỉ mục duy nhất

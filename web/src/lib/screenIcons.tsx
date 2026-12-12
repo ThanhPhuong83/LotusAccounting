@@ -194,6 +194,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'inventory/bins': (s) => <MapPin size={s} />,
   'inventory/bin-moves': (s) => <Repeat size={s} />,
   'inventory/bin-stock': (s) => <MapPin size={s} />,
+  'inventory/bin-import': (s) => <FileSpreadsheet size={s} />,
   'inventory/opening': (s) => <PackageOpen size={s} />,
   'costing/material-plan': (s) => <Calculator size={s} />,
   'costing/material-usage': (s) => <Scale size={s} />,

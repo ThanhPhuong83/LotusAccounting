@@ -529,6 +529,35 @@ export function TradeEditor(props: {
     if (next[i].auto_price) applyPrices(next, [i]);
   }
 
+  /** Dòng xuất / chuyển đi lấy ở vị trí không đủ hàng (đơn vị cơ bản, không lô / serial / tiền chiết khấu cố định) — chia được theo vị trí. */
+  function canSplitBins(l: TradeLine, wh: number | null): boolean {
+    if (!wh || !l.bin_id || !l.item_id || l.uom || !(def.move === 'out' || def.move === 'transfer') || status === 'posted') return false;
+    if (needsLot(itemOf(l.item_id)) || serialLine(l) || (l.discount_amount && !l.discount_rate)) return false;
+    return (binStock.get(`${l.item_id}:${l.bin_id}`) ?? 0) < baseQty(l);
+  }
+
+  /** Tách dòng theo vị trí: vị trí đang chọn trước, rồi vị trí còn nhiều hàng nhất; các vị trí không đủ thì báo, không đổi gì. */
+  function splitBins(i: number, wh: number) {
+    const l = lines[i];
+    const stockOf = (b: number) => binStock.get(`${l.item_id}:${b}`) ?? 0;
+    const order = bins.filter((b) => b.warehouse_id === wh && b.is_active && stockOf(b.id) > 0)
+      .sort((x, y) => (x.id === l.bin_id ? -1 : y.id === l.bin_id ? 1 : stockOf(y.id) - stockOf(x.id)));
+    let rem = l.quantity ?? 0;
+    const parts: { bin: number; q: number }[] = [];
+    for (const b of order) {
+      if (rem <= 0) break;
+      const q = Math.min(rem, stockOf(b.id));
+      parts.push({ bin: b.id, q: Math.round(q * 1000) / 1000 });
+      rem = Math.round((rem - q) * 1000) / 1000;
+    }
+    if (rem > 0) {
+      toast(`Các vị trí của kho chỉ còn ${fmtMoney((l.quantity ?? 0) - rem, 3)} — không đủ ${fmtMoney(l.quantity ?? 0, 3)}.`, 'error');
+      return;
+    }
+    const added = parts.map((p) => ({ ...l, id: undefined, quantity: p.q, bin_id: p.bin, serials: [] }));
+    setLines((ls) => [...ls.slice(0, i), ...added, ...ls.slice(i + 1)]);
+  }
+
   function setQty(i: number, v: number | null) {
     const next = lines.map((l, k) => (k === i ? { ...l, quantity: v } : l));
     setLines(next);
@@ -913,6 +942,12 @@ export function TradeEditor(props: {
                           <div className="bin-pick" title={def.move === 'in' ? 'Vị trí để hàng (ngăn / kệ)' : 'Vị trí lấy hàng (ngăn / kệ)'}>
                             <Combo value={l.bin_id ? String(l.bin_id) : null} options={binOpts(wh, l.item_id, l.bin_id)} onChange={(v) => setLine(i, { bin_id: v ? Number(v) : null })}
                               showValue allowClear dropdownWidth={300} placeholder={whOf(wh)?.require_bin ? 'Vị trí (bắt buộc)…' : 'Vị trí…'} />
+                            {canSplitBins(l, wh) && (
+                              <button type="button" className="link-btn small text-err" onClick={() => splitBins(i, wh)}
+                                title="Vị trí đang chọn không đủ hàng: tách dòng lấy hàng từ các vị trí còn hàng (nhiều nhất trước)">
+                                Vị trí còn {fmtMoney(binStock.get(`${l.item_id}:${l.bin_id}`) ?? 0, 3)} — chia theo vị trí
+                              </button>
+                            )}
                           </div>
                         )}
                       </>

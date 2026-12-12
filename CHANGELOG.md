@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-12 — Nhập liệu vị trí kho
+- **Nhập từ Excel danh mục vị trí** (theo kho) và **xếp hàng vào vị trí**: khai báo tồn đang nằm ở ngăn / kệ nào ngay khi bắt đầu dùng — phần mềm tự lập phiếu điều
+  chuyển vị trí. Danh mục kho nhập từ Excel có thêm cột "Bắt buộc ghi vị trí".
+- **Nhập phiếu nhập / xuất / chuyển kho, hoá đơn từ Excel** có thêm cột Vị trí và Vị trí kho nhận.
+- Trên phiếu xuất / chuyển kho, khi vị trí đang chọn không đủ hàng: bấm **"chia theo vị trí"** để tách dòng lấy hàng từ nhiều vị trí.
+
 ## 2026-12-12 — Kiểm kê theo vị trí, gợi ý vị trí, in vị trí
 - **Kiểm kê theo vị trí**: biên bản kiểm kê có thể đếm từng ngăn / kệ. Khi xử lý chênh lệch, hàng thừa ở vị trí này nhưng thiếu ở vị trí khác được coi là để nhầm chỗ —
   phần mềm tự lập phiếu điều chuyển vị trí (không hạch toán); phần thừa / thiếu thật lập phiếu nhập / xuất ghi đúng vị trí. Giá trị thừa / thiếu chỉ tính phần thật.

@@ -60,6 +60,9 @@ public static class TradeImportEndpoints
         new("cost_fc", "Chi phí theo loại tiền HĐ", Hint: "x = số tiền Chi phí mua ghi theo loại tiền của hoá đơn mua ngoại tệ (quy đổi theo tỷ giá hoá đơn); trống = VND",
             Aliases: ["Chi phí ngoại tệ"]),
         new("stat_code", "Mã thống kê", Hint: "mã trong danh mục Mã thống kê — mang xuống mọi bút toán của dòng hàng; trống = không mã", Aliases: ["Thống kê"]),
+        new("bin", "Vị trí", Hint: "mã vị trí (ngăn / kệ) trong kho của dòng — nhập: nơi để hàng, xuất / chuyển kho: nơi lấy hàng; kho bắt buộc ghi vị trí thì phải có",
+            Aliases: ["Mã vị trí", "Ngăn kệ"]),
+        new("to_bin", "Vị trí kho nhận", Hint: "chỉ phiếu chuyển kho: mã vị trí ở kho nhận", Aliases: ["Vị trí nhận"]),
     ];
 
     private static Dictionary<string, string[]> Headers() => Columns.ToDictionary(c => c.Key, c => (string[])[c.Title, c.Key, .. c.Aliases ?? []]);
@@ -107,6 +110,16 @@ public static class TradeImportEndpoints
             var whByCode = whs.ToDictionary(w => w.Code.Trim(), w => w.Id, StringComparer.OrdinalIgnoreCase);
             var whCode = whs.ToDictionary(w => w.Id, w => w.Code.Trim());
             var onlyWh = whs.Count(w => w.Active) == 1 ? whs.Single(w => w.Active).Id : (int?)null;
+            // Vị trí trong kho (148): mã vị trí theo kho.
+            var binIds = (await conn.QueryAsync<(int Wh, string Code, int Id)>("select warehouse_id, code, id from warehouse_bins where company_id = @companyId",
+                    new { companyId }, tx)).ToDictionary(b => (b.Wh, b.Code.Trim().ToUpperInvariant()), b => b.Id);
+            int? BinOf(int rowNo, int? whId, string? code, string label)
+            {
+                if (string.IsNullOrWhiteSpace(code)) return null;
+                if (whId is not int w) throw new ErpException($"Dòng {rowNo}: ghi {label} thì phải xác định được kho.");
+                return binIds.TryGetValue((w, code.Trim().ToUpperInvariant()), out var id) ? id
+                    : throw new ErpException($"Dòng {rowNo}: kho {whCode[w]} không có vị trí \"{code.Trim()}\".");
+            }
             var jobs = (await conn.QueryAsync<(string Code, int Id)>("select code, id from jobs where company_id = @companyId", new { companyId }, tx))
                 .ToDictionary(x => x.Code.Trim(), x => x.Id, StringComparer.OrdinalIgnoreCase);
             var statCodes = (await conn.QueryAsync<(string Code, int Id)>("select code, id from stat_codes where company_id = @companyId", new { companyId }, tx))
@@ -203,7 +216,8 @@ public static class TradeImportEndpoints
                                 usedSource[src.Id] = usedSource.GetValueOrDefault(src.Id) + q;
                                 sources.Add(src);
                                 lines.Add(new TradeLineInput(it.Id, wh ?? src.WarehouseId, null, r.Description, q, price ?? src.UnitPrice,
-                                    r.DiscountRate ?? (price is null ? src.DiscountRate : null), null, vat ?? src.VatRate, Clean(r.Account), job, null, src.Id, StatCodeId: stat));
+                                    r.DiscountRate ?? (price is null ? src.DiscountRate : null), null, vat ?? src.VatRate, Clean(r.Account), job, null, src.Id, StatCodeId: stat,
+                                    BinId: BinOf(r.RowNo, wh ?? src.WarehouseId, r.BinCode, "vị trí")));
                                 lineRows.Add(r.RowNo);
                             }
                             continue;
@@ -230,13 +244,15 @@ public static class TradeImportEndpoints
                             {
                                 usedLot[Key(lot)] = usedLot.GetValueOrDefault(Key(lot)) + q;
                                 lines.Add(new TradeLineInput(it.Id, wh, toWh, r.Description, q, price, r.DiscountRate, null, vat, Clean(r.Account), job, null,
-                                    lot.SourceLineId, lot.SourceOpeningId, StatCodeId: stat));
+                                    lot.SourceLineId, lot.SourceOpeningId, StatCodeId: stat,
+                                    BinId: BinOf(r.RowNo, wh, r.BinCode, "vị trí"), ToBinId: BinOf(r.RowNo, toWh, r.ToBinCode, "vị trí kho nhận")));
                                 lineRows.Add(r.RowNo);
                             }
                             continue;
                         }
                         lines.Add(new TradeLineInput(it.Id, it.Type == "service" ? null : wh, toWh, r.Description, r.Quantity, price, r.DiscountRate, null, vat,
-                            Clean(r.Account), job, null, LotNo: TradeImport.ReceivesLot(grp.Type) ? Clean(r.LotNo) : null, ExpiryDate: r.ExpiryDate, StatCodeId: stat));
+                            Clean(r.Account), job, null, LotNo: TradeImport.ReceivesLot(grp.Type) ? Clean(r.LotNo) : null, ExpiryDate: r.ExpiryDate, StatCodeId: stat,
+                            BinId: BinOf(r.RowNo, it.Type == "service" ? null : wh, r.BinCode, "vị trí"), ToBinId: BinOf(r.RowNo, toWh, r.ToBinCode, "vị trí kho nhận")));
                         lineRows.Add(r.RowNo);
                     }
 
@@ -300,7 +316,7 @@ public static class TradeImportEndpoints
                     long vid;
                     try
                     {
-                        vid = await trade.SaveInTxAsync(conn, tx, companyId, userId, input);
+                        vid = await trade.SaveInTxAsync(conn, tx, companyId, userId, input, enforceBins: true);
                         await TradeService.EnsureVoucherLotsAsync(conn, tx, companyId, vid);
                     }
                     catch (ErpException e) { await tx.RollbackAsync("t"); result.Add(Fail(ExcelRow(e.Message, lineRows, costRows))); continue; }
@@ -402,7 +418,7 @@ public static class TradeImportEndpoints
             ImportRules.Number(c.GetValueOrDefault("vat_rate")?.Text.TrimEnd('%'), "Thuế suất"), Text(c, "description"), Text(c, "job"), Text(c, "account"),
             Text(c, "currency"), ImportRules.Number(c.GetValueOrDefault("rate"), "Tỷ giá"), Text(c, "to_warehouse"), Text(c, "source_no"), Text(c, "lot"),
             cost, Text(c, "cost_account"), Text(c, "cost_partner"), costMethod, ImportRules.Date(c.GetValueOrDefault("expiry"), "Hạn dùng")?.Date, costFc,
-            Text(c, "stat_code"));
+            Text(c, "stat_code"), Text(c, "bin"), Text(c, "to_bin"));
     }
 
     /// <summary>
@@ -456,7 +472,7 @@ public static class TradeImportEndpoints
         {
             if (Columns[i].Required) ws.Cell(1, i + 1).Style.Fill.SetBackgroundColor(ClosedXML.Excel.XLColor.FromHtml("#D9E4C7"));
             if (Columns[i].Key is "no" or "partner" or "invoice_series" or "invoice_no" or "header" or "currency" or "source_no" or "item" or "warehouse"
-                or "to_warehouse" or "lot" or "job" or "account" or "cost_account" or "cost_partner" or "stat_code")
+                or "to_warehouse" or "lot" or "job" or "account" or "cost_account" or "cost_partner" or "stat_code" or "bin" or "to_bin")
                 ws.Column(i + 1).Style.NumberFormat.Format = "@";
         }
         var guide = wb.Worksheets.Add("Huong dan");

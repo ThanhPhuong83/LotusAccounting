@@ -37,8 +37,23 @@ public static class ImportEndpoints
             new("is_active", "Đang dùng", Hint: "để trống = đang dùng; ghi 0 / không để ngưng"),
         ], "Mã đối tượng"),
         new("warehouses", "Kho", "Ghép theo mã kho.",
-        [new("code", "Mã kho", true), new("name", "Tên kho", true), new("address", "Địa chỉ"), new("keeper", "Thủ kho"), new("is_active", "Đang dùng")],
-        "Mã kho"),
+        [
+            new("code", "Mã kho", true), new("name", "Tên kho", true), new("address", "Địa chỉ"), new("keeper", "Thủ kho"),
+            new("require_bin", "Bắt buộc ghi vị trí", Hint: "x = phiếu nhập / xuất / chuyển của kho phải ghi vị trí (ngăn / kệ); trống = giữ nguyên"),
+            new("is_active", "Đang dùng"),
+        ], "Mã kho"),
+        new("warehouse-bins", "Vị trí trong kho (ngăn / kệ)", "Ghép theo mã kho + mã vị trí (mã viết hoa). Kho phải có sẵn.",
+        [
+            new("warehouse_code", "Mã kho", true), new("code", "Mã vị trí", true, "vd K1-T2-O3"), new("name", "Tên / mô tả"), new("note", "Ghi chú"),
+            new("is_active", "Đang dùng", Hint: "để trống = đang dùng; ghi 0 / không để ngưng"),
+        ], "Mã kho / vị trí"),
+        new("bin-placements", "Xếp hàng vào vị trí",
+            "Đưa hàng đang \"chưa xếp vị trí\" (tồn đầu kỳ, hàng nhập không ghi vị trí) lên ngăn / kệ: mỗi kho × ngày lập một phiếu điều chuyển vị trí. " +
+            "Hàng chưa xếp vị trí của kho tại ngày phải đủ. Mỗi lần nhập lập phiếu mới (không ghép dòng cũ).",
+        [
+            new("warehouse_code", "Mã kho", true), new("bin_code", "Mã vị trí", true), new("item_code", "Mã hàng", true), new("quantity", "Số lượng", true),
+            new("date", "Ngày", Hint: "trống = ngày bắt đầu dùng phần mềm (xếp tồn đầu kỳ)"), new("note", "Ghi chú"),
+        ], "Kho / vị trí / mã hàng"),
         new("item-groups", "Nhóm hàng", "Ghép theo mã nhóm.",
         [new("code", "Mã nhóm", true), new("name", "Tên nhóm", true), new("is_active", "Đang dùng")], "Mã nhóm"),
         new("items", "Mặt hàng, vật tư, dịch vụ", "Ghép theo mã hàng. Mã nhóm chưa có sẽ tự tạo nhóm.",
@@ -156,6 +171,8 @@ public static class ImportEndpoints
                 "opening-invoices" => await OpeningInvoices(conn, tx, companyId, rows, doReplace),
                 "assets" => await Assets(conn, tx, companyId, rows, columns),
                 "risky-taxpayers" => await RiskyTaxpayers(conn, tx, companyId, rows, doReplace),
+                "warehouse-bins" => await WarehouseBins(conn, tx, companyId, rows, columns),
+                "bin-placements" => await BinPlacements(conn, tx, companyId, ctx.UserId(), rows),
                 _ => await Catalog(conn, tx, companyId, k, rows, columns),
             };
             var errors = result.Count(r => r.Action == "error");
@@ -346,6 +363,143 @@ public static class ImportEndpoints
             }
         }
         return result;
+    }
+
+    /// <summary>Vị trí trong kho (148): ghép theo kho + mã vị trí; ô trống giữ nguyên giá trị cũ.</summary>
+    private static async Task<List<ImportRowResult>> WarehouseBins(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId,
+        List<(int Row, Dictionary<string, Excel.Cell> Cells)> rows, HashSet<string> columns)
+    {
+        var whs = (await conn.QueryAsync<(string Code, int Id)>("select code, id from warehouses where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(w => w.Code.Trim(), w => w.Id, StringComparer.OrdinalIgnoreCase);
+        var result = new List<ImportRowResult>();
+        var seen = new Dictionary<string, int>();
+        foreach (var (row, c) in rows)
+        {
+            var whCode = c.GetValueOrDefault("warehouse_code")?.Text.Trim() ?? "";
+            var code = (c.GetValueOrDefault("code")?.Text.Trim() ?? "").ToUpperInvariant();
+            var key = $"{whCode} / {code}";
+            await tx.SaveAsync("r");
+            try
+            {
+                if (whCode.Length == 0) throw new ErpException("Thiếu Mã kho.");
+                if (code.Length == 0) throw new ErpException("Thiếu Mã vị trí.");
+                if (code.Length > 30) throw new ErpException("Mã vị trí tối đa 30 ký tự.");
+                if (!whs.TryGetValue(whCode, out var wh)) throw new ErpException($"Không có kho mã \"{whCode}\".");
+                if (seen.TryGetValue(key.ToUpperInvariant(), out var first)) throw new ErpException($"Trùng với dòng {first} trong tệp.");
+                seen[key.ToUpperInvariant()] = row;
+                string? Txt(string k, int max)
+                {
+                    var t = c.GetValueOrDefault(k)?.Text.Trim();
+                    if (string.IsNullOrEmpty(t)) return null;
+                    return t.Length <= max ? t : throw new ErpException($"Cột {k} tối đa {max} ký tự.");
+                }
+                var name = Txt("name", 200);
+                var note = Txt("note", 500);
+                var active = columns.Contains("is_active") ? ImportRules.Flag(c.GetValueOrDefault("is_active"), "Đang dùng") : null;
+                var id = await conn.ExecuteScalarAsync<int?>("select id from warehouse_bins where warehouse_id = @wh and code = @code", new { wh, code }, tx);
+                if (id is null)
+                    await conn.ExecuteAsync("""
+                        insert into warehouse_bins(company_id, warehouse_id, code, name, note, is_active) values (@companyId, @wh, @code, @name, @note, coalesce(@active, true))
+                        """, new { companyId, wh, code, name, note, active }, tx);
+                else
+                    await conn.ExecuteAsync("""
+                        update warehouse_bins set name = coalesce(@name, name), note = coalesce(@note, note), is_active = coalesce(@active, is_active) where id = @id
+                        """, new { id, name, note, active }, tx);
+                await tx.ReleaseAsync("r");
+                result.Add(new(row, key, id is null ? "create" : "update", null));
+            }
+            catch (Exception e) when (e is ErpException or PostgresException)
+            {
+                await tx.RollbackAsync("r");
+                result.Add(new(row, key, "error", e is PostgresException pg ? Friendly(pg) : e.Message));
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Xếp hàng chưa xếp vị trí lên vị trí: mỗi (kho, ngày) một phiếu điều chuyển vị trí; kiểm hàng chưa xếp vị trí tại ngày còn đủ và tồn vị trí không âm.
+    /// </summary>
+    private static async Task<List<ImportRowResult>> BinPlacements(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId,
+        List<(int Row, Dictionary<string, Excel.Cell> Cells)> rows)
+    {
+        var start = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }, tx);
+        var whs = (await conn.QueryAsync<(string Code, int Id)>("select code, id from warehouses where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(w => w.Code.Trim(), w => w.Id, StringComparer.OrdinalIgnoreCase);
+        var bins = (await conn.QueryAsync<(int Wh, string Code, int Id)>("select warehouse_id, code, id from warehouse_bins where company_id = @companyId",
+            new { companyId }, tx)).ToDictionary(b => (b.Wh, b.Code.Trim().ToUpperInvariant()), b => b.Id);
+        var items = (await conn.QueryAsync<(string Code, int Id, string Type)>("select code, id, item_type from items where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(i => i.Code.Trim(), i => (i.Id, i.Type), StringComparer.OrdinalIgnoreCase);
+        var result = new List<ImportRowResult>();
+        var ok = new List<(int Row, string Key, int Wh, DateTime Date, int Bin, int Item, string ItemCode, decimal Qty, string? Note)>();
+        foreach (var (row, c) in rows)
+        {
+            var whCode = c.GetValueOrDefault("warehouse_code")?.Text.Trim() ?? "";
+            var binCode = c.GetValueOrDefault("bin_code")?.Text.Trim() ?? "";
+            var itemCode = c.GetValueOrDefault("item_code")?.Text.Trim() ?? "";
+            if (c.GetValueOrDefault("item_code")?.Number is decimal num && num == decimal.Truncate(num)) itemCode = ((long)num).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var key = $"{whCode} / {binCode} / {itemCode}";
+            try
+            {
+                if (!whs.TryGetValue(whCode, out var wh)) throw new ErpException(whCode.Length == 0 ? "Thiếu Mã kho." : $"Không có kho mã \"{whCode}\".");
+                if (!bins.TryGetValue((wh, binCode.ToUpperInvariant()), out var bin))
+                    throw new ErpException(binCode.Length == 0 ? "Thiếu Mã vị trí." : $"Kho {whCode} không có vị trí \"{binCode}\".");
+                if (!items.TryGetValue(itemCode, out var it)) throw new ErpException(itemCode.Length == 0 ? "Thiếu Mã hàng." : $"Không có mặt hàng mã \"{itemCode}\".");
+                if (it.Type == "service") throw new ErpException($"{itemCode} là dịch vụ — không theo dõi kho.");
+                var q = ImportRules.Number(c.GetValueOrDefault("quantity"), "Số lượng") ?? throw new ErpException("Thiếu Số lượng.");
+                if (q <= 0 || decimal.Round(q, 3) != q) throw new ErpException("Số lượng phải lớn hơn 0, tối đa 3 số lẻ.");
+                var d = (ImportRules.Date(c.GetValueOrDefault("date"), "Ngày") ?? start).Date;
+                if (d < start) throw new ErpException("Ngày trước ngày bắt đầu dùng phần mềm.");
+                var note = c.GetValueOrDefault("note")?.Text.Trim();
+                ok.Add((row, key, wh, d, bin, it.Id, itemCode, q, string.IsNullOrEmpty(note) ? null : note.Length > 500 ? note[..500] : note));
+            }
+            catch (ErpException e) { result.Add(new(row, key, "error", e.Message)); }
+        }
+        foreach (var g in ok.GroupBy(x => (x.Wh, x.Date)))
+        {
+            await tx.SaveAsync("g");
+            try
+            {
+                var no = await BinEndpoints.NextNoAsync(conn, tx, companyId, g.Key.Date);
+                var moveId = await conn.ExecuteScalarAsync<int>("""
+                    insert into bin_moves(company_id, move_no, move_date, warehouse_id, description, created_by)
+                    values (@companyId, @no, @d::date, @wh, 'Xếp hàng vào vị trí (nhập Excel)', @userId) returning id
+                    """, new { companyId, no, d = g.Key.Date, wh = g.Key.Wh, userId }, tx);
+                var n = 0;
+                foreach (var x in g)
+                    await conn.ExecuteAsync("""
+                        insert into bin_move_lines(move_id, line_no, item_id, from_bin_id, to_bin_id, quantity, note) values (@moveId, @n, @Item, null, @Bin, @Qty, @Note)
+                        """, new { moveId, n = ++n, x.Item, x.Bin, x.Qty, x.Note }, tx);
+                // Hàng chưa xếp vị trí tại ngày phải đủ (từng mặt hàng).
+                foreach (var it in g.GroupBy(x => x.Item))
+                {
+                    var pool = await conn.ExecuteScalarAsync<decimal>("""
+                        select coalesce(sum(q), 0) from (
+                            select quantity as q from item_openings where company_id = @companyId and item_id = @item and warehouse_id = @wh
+                            union all
+                            select qty_in - qty_out from stock_entries where company_id = @companyId and item_id = @item and warehouse_id = @wh and bin_id is null and posting_date <= @d::date
+                            union all
+                            select case when l.to_bin_id is null then l.quantity when l.from_bin_id is null then -l.quantity else 0 end
+                            from bin_moves m join bin_move_lines l on l.move_id = m.id
+                            where m.company_id = @companyId and m.warehouse_id = @wh and l.item_id = @item and m.move_date <= @d::date
+                        ) x
+                        """, new { companyId, item = it.Key, wh = g.Key.Wh, d = g.Key.Date }, tx);
+                    if (pool < 0)
+                        throw new ErpException($"{it.First().ItemCode}: hàng chưa xếp vị trí ngày {g.Key.Date:dd'/'MM'/'yyyy} không đủ " +
+                                               $"(thiếu {(-pool).ToString("#,0.###", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))}).");
+                }
+                await BinEndpoints.EnsureBinBalancesAsync(conn, tx, companyId, g.Select(x => (x.Item, g.Key.Wh)));
+                await tx.ReleaseAsync("g");
+                result.AddRange(g.Select(x => new ImportRowResult(x.Row, x.Key, "create", $"phiếu {no}")));
+            }
+            catch (Exception e) when (e is ErpException or PostgresException)
+            {
+                await tx.RollbackAsync("g");
+                var msg = e is PostgresException pg ? Friendly(pg) : e.Message;
+                result.AddRange(g.Select(x => new ImportRowResult(x.Row, x.Key, "error", msg)));
+            }
+        }
+        return result.OrderBy(r => r.Row).ToList();
     }
 
     private static object? ReadField(FieldSpec f, Excel.Cell? c, string label)
