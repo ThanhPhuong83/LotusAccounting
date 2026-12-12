@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## 2026-12-12 — Giao dịch liên kết (Nghị định 255/2026/NĐ-CP)
+- Màn mới **Thuế › Giao dịch liên kết (Phụ lục I NĐ 255/2026)**, áp dụng từ kỳ tính thuế 2026 (nghị định thay NĐ 132/2020 và NĐ 20/2025).
+- **Bên liên kết**: tên, quốc gia, mã số thuế (không có thì ghi lý do), hình thức quan hệ A–M theo khoản 2 Điều 5, thuế suất / ưu đãi, thời gian hiệu
+  lực; gắn một hoặc nhiều đối tượng (khách hàng, nhà cung cấp, nhân viên…) — một đối tượng chỉ thuộc một bên liên kết.
+- **Gom giao dịch từ sổ**: bán ra / mua vào với các đối tượng đã gắn, phân vào các dòng Mục III theo bảng ánh xạ tài khoản (sửa được); chỉ tính bút
+  toán thanh toán (không tính giá vốn, kết chuyển). Xem chi tiết chứng từ, chỉnh phân loại từng dòng có ghi lý do.
+- **Khống chế chi phí lãi vay 30%** (khoản 3 Điều 16): lãi vay theo khế ước, trừ lãi tiền gửi / cho vay, cộng khấu hao; khế ước vay ODA / chương trình
+  mục tiêu quốc gia / dự án an sinh xã hội chọn "không áp dụng khống chế". Phần không được trừ chuyển tối đa 5 năm, năm cũ được trừ trước; khai số đầu kỳ
+  các năm trước khi dùng phần mềm.
+- **Miễn trừ Điều 20**: phần mềm xét đủ / chưa đủ điều kiện khoản 1, điểm a, điểm c (ngưỡng doanh thu, giá trị GDLK, tỷ suất theo lĩnh vực là tham số),
+  kế toán đánh dấu; đánh dấu khi chưa đủ điều kiện thì không chốt được.
+- Nhập giá trị theo giá giao dịch độc lập và phương pháp xác định giá cho từng dòng Mục III; Mục IV kết quả kinh doanh tự tính, kế toán nhập phần theo hồ sơ.
+- **Chốt kê khai** đưa vào tờ khai 03/TNDN: B4 (lãi vay không được trừ), B6 (điều chỉnh giá GDLK), B11 (lãi vay năm trước được trừ); có thể bỏ chọn
+  từng chỉ tiêu. Chốt theo thứ tự năm, bỏ chốt phải ghi lý do; báo khi số liệu đổi sau khi chốt. Xuất Excel / PDF Phụ lục I, bộ hồ sơ quyết toán TNDN
+  kèm Phụ lục I.
+
 ## 2026-12-12 — Kiểm soát ngân sách khi phát sinh
 - Màn **Ngân sách** có nút **Kiểm soát khi phát sinh**: tắt / chỉ cảnh báo / chặn; kỳ kiểm theo tháng, luỹ kế từ đầu năm hoặc cả năm; ngưỡng cảnh báo
   sắp hết (%). Dòng ngân sách có thêm **bộ phận**.

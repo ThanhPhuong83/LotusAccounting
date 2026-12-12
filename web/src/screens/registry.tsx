@@ -22,6 +22,7 @@ import { MailSettingsScreen } from './system/MailSettingsScreen';
 import { ImportScreen } from './system/ImportScreen';
 import { AssistantScreen } from './assistant/AssistantScreen';
 import { CitAnnualScreen } from './tax/CitAnnualScreen';
+import { RelatedPartyScreen } from './tax/RelatedPartyScreen';
 import { VatReductionScreen } from './tax/VatReductionScreen';
 import { TaxPaymentScreen } from './tax/TaxPaymentScreen';
 import { ExciseScreen, ResourceTaxScreen } from './tax/TaxOtherScreens';
@@ -423,6 +424,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'tax/no-invoice', title: 'Bảng kê mua vào không có hoá đơn (01/TNDN)', module: 'tax', group: 'Thuế TNDN', perm: 'report.view', keywords: 'bang ke 01 tndn thu mua khong hoa don ca nhan cccd chi phi duoc tru', render: () => <NoInvoicePurchaseScreen /> },
   { key: 'tax/cit', title: 'Thuế TNDN tạm tính quý', module: 'tax', group: 'Thuế TNDN', perm: 'report.view', keywords: 'tndn 8211 3334 tam nop quy', render: () => <CitScreen /> },
   { key: 'tax/cit-annual', title: 'Quyết toán thuế TNDN (03/TNDN)', module: 'tax', group: 'Thuế TNDN', perm: 'report.view', keywords: 'quyet toan tndn 03 to khai nam chuyen lo 03-2a', render: () => <CitAnnualScreen /> },
+  { key: 'tax/related-party', title: 'Giao dịch liên kết (Phụ lục I NĐ 255/2026)', module: 'tax', group: 'Thuế TNDN', perm: 'report.view', keywords: 'giao dich lien ket ben lien ket phu luc i nd 255 132 khong che lai vay 30% ebitda chuyen ky gia giao dich doc lap transfer pricing', render: () => <RelatedPartyScreen /> },
   { key: 'tax/excise', title: 'Thuế tiêu thụ đặc biệt, thuế xuất khẩu', module: 'tax', group: 'Thuế khác', perm: 'report.view', keywords: 'ttdb 3332 01/ttdb ruou bia thuoc la o to xuat khau 3333', render: () => <ExciseScreen /> },
   { key: 'tax/resource', title: 'Thuế tài nguyên', module: 'tax', group: 'Thuế khác', perm: 'voucher.view', keywords: 'tai nguyen 3336 01/tain khai thac dat da cat nuoc khoang san', render: () => <ResourceTaxScreen /> },
   { key: 'tax/contractor', title: 'Thuế nhà thầu nước ngoài', module: 'tax', group: 'Thuế khác', perm: 'voucher.view', keywords: 'nha thau nuoc ngoai fct 01 ntnn khau tru nop thay gtgt tndn 3334', render: () => <ContractorTaxScreen /> },

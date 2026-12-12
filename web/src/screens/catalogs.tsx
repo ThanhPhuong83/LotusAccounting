@@ -248,9 +248,21 @@ export const loanCatalog: CatalogSpec = {
     { key: 'term_months', label: 'Số tháng vay', type: 'int' },
     { key: 'payment_day', label: 'Ngày trả nợ hằng tháng', type: 'int', help: 'Để trống = trùng ngày vay.' },
     { key: 'accrue_interest', label: 'Trích lãi vay cuối tháng (Nợ 635 / Có 335)', type: 'bool', span: 2 },
+    {
+      key: 'cap_exempt', label: 'Không áp dụng khống chế lãi vay 30% (điểm c khoản 3 Điều 16 NĐ 255/2026)', type: 'select', span: 3,
+      help: 'Chỉ chọn khi khoản vay thuộc trường hợp được loại trừ; lãi vay của khế ước này không tính vào chi phí lãi vay chịu khống chế (Giao dịch liên kết).',
+      options: async () => Object.entries(LOAN_CAP_EXEMPT).map(([value, label]) => ({ value, label })),
+    },
     { key: 'is_active', label: 'Đang dùng', type: 'bool' },
     { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
   ],
+};
+
+/** Khoản vay không chịu khống chế lãi vay (điểm c khoản 3 Điều 16 Nghị định 255/2026/NĐ-CP) — khớp RelatedParty.CapExempt ở máy chủ. */
+const LOAN_CAP_EXEMPT: Record<string, string> = {
+  oda: 'Vay ODA / vay ưu đãi nước ngoài của Chính phủ cho doanh nghiệp vay lại',
+  national_program: 'Vay thực hiện chương trình mục tiêu quốc gia (nông thôn mới, giảm nghèo bền vững)',
+  social_project: 'Vay thực hiện dự án đầu tư an sinh xã hội của Nhà nước (tái định cư, nhà ở công nhân / sinh viên / xã hội, công cộng)',
 };
 
 /** Khế ước cho vay (121): cùng bảng khế ước, TK gốc 128x / 228x, lãi 515, lãi dự thu 1388. */

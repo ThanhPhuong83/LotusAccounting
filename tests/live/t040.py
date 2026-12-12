@@ -155,7 +155,7 @@ if step == "run":
     c2 = call("GET", "/tax/cit?year=2026&quarter=2")
     check(c2["taxable_income"] == 48e6 and c2["to_record"] == 0, "quý 2 luỹ kế như quý 1, không phải ghi thêm")
     lst = call("GET", "/tax/cit-adjustments?year=2026")
-    check(len(lst["rows"]) == 4 and len(lst["kinds"]) == 7, "4 dòng điều chỉnh, 7 loại")
+    check(len(lst["rows"]) == 4 and len(lst["kinds"]) == 8, "4 dòng điều chỉnh, 8 loại (166 thêm rpt_adjust → B6)")
     call("DELETE", f"/tax/cit-adjustments/{nt}")
     check(call("GET", "/tax/cit?year=2026&quarter=1")["ytd_tax"] == 10_000_000, "xoá điều chỉnh giảm 2tr → thuế 10tr")
 

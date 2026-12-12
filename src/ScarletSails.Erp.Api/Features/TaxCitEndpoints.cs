@@ -23,7 +23,18 @@ public static class TaxCitEndpoints
         ["less_other"] = ("Điều chỉnh giảm khác", "less"),
         ["exempt"] = ("Thu nhập miễn thuế", "exempt"),
         ["loss"] = ("Chuyển lỗ các năm trước", "loss"),
+        ["rpt_adjust"] = ("Điều chỉnh tăng do xác định giá giao dịch liên kết (B6)", "add"),
     };
+
+    /// <summary>Dòng do kê khai giao dịch liên kết lập khi chốt (166) — chỉ bỏ chốt ở màn Giao dịch liên kết mới xoá được.</summary>
+    internal static bool IsSystemSource(string? source) => source is not null && source.StartsWith("rpt:", StringComparison.Ordinal);
+
+    private static async Task GuardSystemRowAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction? tx, int companyId, int id)
+    {
+        var source = await conn.ExecuteScalarAsync<string?>("select source from cit_adjustments where id = @id and company_id = @companyId", new { id, companyId }, tx);
+        if (IsSystemSource(source))
+            throw new ErpException("Dòng điều chỉnh do kê khai giao dịch liên kết lập khi chốt — bỏ chốt ở màn Giao dịch liên kết (NĐ 255/2026) để thay đổi.", 409);
+    }
 
     internal sealed record Totals(decimal Add, decimal Less, decimal Exempt, decimal Loss);
 
@@ -95,6 +106,7 @@ public static class TaxCitEndpoints
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             var source = string.IsNullOrWhiteSpace(i.Source) ? null : i.Source.Trim();
+            if (IsSystemSource(source)) throw new ErpException("Nguồn 'rpt:' dành cho kê khai giao dịch liên kết.");
             if (source is not null && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from cit_adjustments where company_id = @companyId and source = @source)",
                     new { companyId, source }, tx))
                 throw new ErpException("Gợi ý này đã được thêm vào điều chỉnh.", 409);
@@ -115,6 +127,7 @@ public static class TaxCitEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
+            await GuardSystemRowAsync(conn, tx, companyId, id);
             var n = await conn.ExecuteAsync("""
                 update cit_adjustments set year = @Year, quarter = @Quarter, kind = @Kind, description = @desc, amount = @Amount, account = @account
                 where id = @id and company_id = @companyId
@@ -130,6 +143,7 @@ public static class TaxCitEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
+            await GuardSystemRowAsync(conn, null, companyId, id);
             var n = await conn.ExecuteAsync("delete from cit_adjustments where id = @id and company_id = @companyId", new { id, companyId });
             if (n == 0) throw new ErpException("Không tìm thấy dòng điều chỉnh.", 404);
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "delete", "cit-adjustment", id);

@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Giao dịch liên kết theo Nghị định 255/2026/NĐ-CP (166)
+- Người dùng "Tiếp nhé" → ERP-GAPS-3 mục (3). Tra văn bản: NĐ 132/2020 + NĐ 20/2025 đã được thay bằng **NĐ 255/2026/NĐ-CP** (30/06/2026, hiệu lực
+  01/07/2026, áp dụng từ kỳ tính thuế 2026 — Điều 23); đọc Điều 5, 16, 20 và mẫu Phụ lục I (bản PDF chính thức). Đã hỏi 4 quyết định: bên liên kết =
+  **danh mục riêng gắn đối tượng**; Mục III = **tự gom từ sổ + bảng ánh xạ TK**; lãi vay = **tự tính + chuyển kỳ + vào 03/TNDN** (B4 / B11, xem trước,
+  bỏ chọn được); Mục II = **phần mềm xét gợi ý, kế toán xác nhận**, ngưỡng là tham số, kết xuất Phụ lục I kèm hồ sơ 03/TNDN.
+- 166: `rpt_parties`, `rpt_party_partners`, `rpt_settings`, `rpt_account_map`, `rpt_line_overrides`, `rpt_declarations`, `rpt_dossier_values`,
+  `rpt_interest_opening`, `rpt_interest_usage`; `loan_contracts.cap_exempt` (oda / national_program / social_project); `cit_adjustments.kind` thêm `rpt_adjust`.
+- `Domain/RelatedParty.cs` (hình thức A–M, dòng Mục III, phương pháp, ánh xạ mặc định, khống chế lãi vay, chuyển kỳ 5 năm năm cũ trước, miễn trừ Điều 20,
+  Mục IV); `RelatedPartyService` (gom GDLK từ sổ theo đối tượng + đối ứng thanh toán, lãi vay theo khế ước, kê khai năm, cảnh báo, snapshot);
+  `RelatedPartyEndpoints` `/rpt/*` (bên liên kết, thiết lập, số đầu kỳ, kê khai, chỉnh tay dòng, chốt / bỏ chốt theo thứ tự năm, kết xuất);
+  `RelatedPartyPrint` (Excel / PDF Phụ lục I, gắn vào bộ hồ sơ quyết toán TNDN). Điều chỉnh TNDN: nguồn `rpt:` là dòng hệ thống (không tạo / sửa / xoá tay),
+  B6 = `rpt_adjust`, quyết toán cảnh báo năm ≥ 2026 có GDLK chưa chốt. Khế ước vay có ô điểm c.
+- Web: `tax/related-party` (Kê khai năm — Mục II gợi ý + đánh dấu, Mục III nhập giá trị theo hồ sơ, khống chế lãi vay, Mục IV, chi tiết chứng từ +
+  chỉnh phân loại, chốt / bỏ chốt, Excel / PDF; Bên liên kết; Thiết lập); khế ước vay thêm ô "Không áp dụng khống chế lãi vay 30%".
+- Điểm cần lưu ý (đã ghi cảnh báo trên màn): (9) = (8) − (7) theo đúng mẫu, B6 = tổng (11) dương; (13) ≤ 0 nghị định không quy định → trần 0 + cảnh báo;
+  điểm c (i) khoản 3 Điều 16 diễn đạt chưa rõ → tuỳ chọn cấp đơn vị "TCTD / DN bảo hiểm"; doanh thu xét miễn trừ = [01] + [08] + [16].
+- Kiểm thử: `dotnet test` 926/926 (+11 `RelatedPartyTests`); `tests/live/t213.py` TẤT CẢ OK; `ui/erp-213-shot.js` UI OK; hồi quy 39 kịch bản của đợt
+  trước + t212, t213, t025, t040, t041, t042, t044, t045, t052, t075–t078, t096, t121, t167 đều rc=0 bad=0 (t040 sửa kỳ vọng 7 → 8 loại điều chỉnh).
+  Mốc sổ cái mới `1 630527500.00/54` — đơn vị 1 có thêm kết chuyển giá thành 11/2026 do quản trị chạy trên giao diện lúc 22:18 (không phải kịch bản thử).
+
 ## 2026-12-12 — Claude — Kiểm soát ngân sách khi phát sinh (165)
 - Người dùng "Tiếp nhé" → ERP-GAPS-3 mục (2). Đã hỏi 4 quyết định: chiều = **TK + vụ việc + khoản mục phí + bộ phận (mã thống kê)**; kỳ kiểm = **tuỳ
   chọn đơn vị (tháng / luỹ kế từ đầu năm / cả năm), mặc định luỹ kế**; vượt = **tuỳ chọn tắt / cảnh báo / chặn + người có quyền vượt ghi lý do**; cam kết

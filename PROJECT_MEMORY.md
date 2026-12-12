@@ -739,3 +739,14 @@
 - `BudgetGate.BeginAsync` đọc mức dùng trước khi ghi, `EnforceAsync` đọc lại sau khi ghi trong **cùng giao dịch**: chặn chỉ khi chế độ block, dòng vượt và
   mức dùng sau > trước (giảm / giữ nguyên không chặn). Lỗi chứa "Vượt ngân sách" (409) → web `saveWithBudgetOverride` hỏi lý do rồi gửi lại
   `budget_override_reason`. Thêm điểm ghi PR / PO / đề nghị chi mới thì phải bọc gate.
+
+## Giao dịch liên kết (166, Nghị định 255/2026/NĐ-CP — thay NĐ 132/2020 + NĐ 20/2025, áp dụng từ kỳ tính thuế 2026)
+- Kê khai chỉ từ năm 2026 (`RelatedParty.FirstYear`); năm trước báo lỗi (theo NĐ 132/2020, kê ngoài phần mềm).
+- Bên liên kết = `rpt_parties` gắn đối tượng (`rpt_party_partners`, một đối tượng chỉ thuộc một bên). GDLK lấy từ sổ cái theo partner_id (dòng ‖ đầu chứng từ),
+  loại KC; chỉ tính khi TK khớp ánh xạ `rpt_account_map` (đầu TK dài nhất theo chiều) **và** TK đối ứng thuộc danh sách thanh toán (`sale_contra` /
+  `purchase_contra`) — giá vốn, kết chuyển, gốc cho vay không tính. Chỉnh tay theo dòng chứng từ `rpt_line_overrides` (có lý do) thắng ánh xạ.
+- Lãi vay (9.1) = 635 gắn khế ước vay + TK / đối ứng khai thêm; khế ước `loan_contracts.cap_exempt` (điểm c) không chịu khống chế nhưng vẫn ở 9.1.
+  8.1 = 515 gắn khế ước cho vay + TK khai. Khấu hao (10) = Có 214 đối ứng 154 / 62 / 632 / 641 / 642. Trần = 30% × (13), (13) ≤ 0 → trần 0 + cảnh báo.
+- Chốt ghi `cit_adjustments` quý 4 nguồn `rpt:{năm}:interest` (B4), `rpt:{năm}:arm` (kind `rpt_adjust` → B6), `rpt:{năm}:carry` (B11) + `rpt_interest_usage`;
+  dòng nguồn `rpt:` là dòng hệ thống — API điều chỉnh TNDN không cho tạo / sửa / xoá tay. Chốt / bỏ chốt theo thứ tự năm, và bị chặn khi đã có
+  `cit_settlements` của năm (xoá phiếu chênh lệch quyết toán trước). Snapshot lúc chốt dùng để báo số liệu đổi sau chốt.

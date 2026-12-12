@@ -37,11 +37,12 @@ public static class CashRequestLoanEndpoints
         new("note", "Ghi chú", MaxLength: 500),
         new("is_active", "Đang dùng", FieldType.Bool),
         new("direction", "Chiều khế ước", MaxLength: 6),
+        new("cap_exempt", "Không áp dụng khống chế lãi vay (điểm c khoản 3 Điều 16 NĐ 255/2026)", MaxLength: 20),
     ],
     """
     select l.id, l.code, l.contract_no, l.lender_id, p.code as lender_code, p.name as lender_name, l.account, l.currency, l.amount, l.interest_rate, l.overdue_rate,
            l.late_interest_rate, l.start_date, l.end_date, l.opening_balance, l.repayment_method, l.term_months, l.payment_day, l.accrue_interest, l.note, l.is_active,
-           (select count(*) from attachments f where f.loan_id = l.id)::int as file_count
+           l.cap_exempt, (select count(*) from attachments f where f.loan_id = l.id)::int as file_count
     from loan_contracts l left join partners p on p.id = l.lender_id
     where l.company_id = @company_id and l.direction = 'borrow' order by l.code
     """, ValidateLoan);
@@ -435,6 +436,13 @@ public static class CashRequestLoanEndpoints
     private static async Task ValidateContract(IDbConnection conn, int companyId, Dictionary<string, object?> v, bool lend)
     {
         v["direction"] = lend ? "lend" : "borrow";
+        if (!lend && v.TryGetValue("cap_exempt", out var ce))
+        {
+            var code = (ce as string)?.Trim();
+            if (string.IsNullOrEmpty(code)) v["cap_exempt"] = null;
+            else if (!RelatedParty.CapExempt.ContainsKey(code)) throw new ErpException("Loại khoản vay không áp dụng khống chế lãi vay không hợp lệ (oda / national_program / social_project).");
+            else v["cap_exempt"] = code;
+        }
         var acc = ((string)v["account"]!).Trim();
         v["account"] = acc;
         if (!lend && !acc.StartsWith("341")) throw new ErpException("TK vay phải là TK 341x.");

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import {
+  Network,
   MapPin,
   FileSignature,
   Activity, Archive, Globe, ListChecks, FileCode2, BadgePercent, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
@@ -227,6 +228,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'tax/no-invoice': (s) => <ListChecks size={s} />,
   'tax/contractor': (s) => <Globe size={s} />,
   'tax/cit-annual': (s) => <FileCheck2 size={s} />,
+  'tax/related-party': (s) => <Network size={s} />,
   'tax/payments': (s) => <Landmark size={s} />,
   'tax/excise': (s) => <Wine size={s} />,
   'gl/mgmt-reports': (s) => <LayoutTemplate size={s} />,

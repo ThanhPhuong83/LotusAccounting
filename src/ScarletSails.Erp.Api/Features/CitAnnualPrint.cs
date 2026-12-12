@@ -15,7 +15,7 @@ namespace ScarletSails.Erp.Api.Features;
 internal static class CitAnnualPrint
 {
     internal sealed record Dossier(string? Company, string? Address, string? TaxCode, string? Director, int Year,
-        IReadOnlyList<FormLine> Form, IReadOnlyList<FormLine> Appendix1A, IReadOnlyList<LossLine> Losses);
+        IReadOnlyList<FormLine> Form, IReadOnlyList<FormLine> Appendix1A, IReadOnlyList<LossLine> Losses, RelatedPartyPrint.Data? Rpt = null);
 
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
     private const string Draft = "Bản nháp để đối chiếu — khai và nộp chính thức qua phần mềm hỗ trợ kê khai của cơ quan thuế.";
@@ -44,6 +44,7 @@ internal static class CitAnnualPrint
         FormSheet(wb, d, FormPart, d.Form, true);
         FormSheet(wb, d, KqkdPart, d.Appendix1A, false);
         LossSheet(wb, d);
+        if (d.Rpt is { } rpt) RelatedPartyPrint.AddSheet(wb, rpt);
         using var ms = new MemoryStream();
         wb.SaveAs(ms);
         return ms.ToArray();
@@ -173,6 +174,7 @@ internal static class CitAnnualPrint
         FormPage(doc, d, FormPart, d.Form, true);
         FormPage(doc, d, KqkdPart, d.Appendix1A, false);
         LossPage(doc, d);
+        if (d.Rpt is { } rpt) RelatedPartyPrint.AddPages(doc, rpt);
         return Infrastructure.Pdf.Render(doc, pdf => Infrastructure.Pdf.Watermark(pdf, "BẢN NHÁP"));
     }
 

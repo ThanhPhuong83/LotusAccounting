@@ -10,6 +10,7 @@ public sealed record CitAnnualInput(int Year);
 /// Tờ khai quyết toán thuế TNDN (mẫu 03/TNDN, bản nháp để đối chiếu) và phụ lục chuyển lỗ 03-2A.
 /// Số liệu: lợi nhuận kế toán (B02), điều chỉnh thu nhập chịu thuế, lỗ được chuyển, thuế đã tạm nộp (Nợ 3334 / Có 11x trong năm).
 /// Các chỉ tiêu chưa theo dõi (doanh thu điều chỉnh năm trước, chuyển nhượng BĐS, ưu đãi, miễn giảm, thuế đã nộp ở nước ngoài…) để 0.
+/// B6 (điều chỉnh tăng do xác định giá giao dịch liên kết) và phần lãi vay khống chế (B4 / B11) lấy từ kê khai giao dịch liên kết đã chốt (166).
 /// </summary>
 public static class TaxCitAnnualEndpoints
 {
@@ -95,7 +96,7 @@ public static class TaxCitAnnualEndpoints
         var schedule = CitRules.LossSchedule(losses, usages, year);
 
         var a1 = plan.YtdProfit;
-        decimal b2 = K("add_revenue"), b3 = 0, b4 = K("nondeductible"), b5 = 0, b6 = 0, b7 = K("add_other");
+        decimal b2 = K("add_revenue"), b3 = 0, b4 = K("nondeductible"), b5 = 0, b6 = K("rpt_adjust"), b7 = K("add_other");
         var b1 = b2 + b3 + b4 + b5 + b6 + b7;
         decimal b9 = 0, b10 = 0, b11 = K("nontaxable") + K("less_other");
         var b8 = b9 + b10 + b11;
@@ -192,6 +193,16 @@ public static class TaxCitAnnualEndpoints
                          + $"bấm Lập bút toán chênh lệch quyết toán (ngày 31/12/{year}, hạn nộp phần chênh lệch {TaxDebtRules.CitSettlementDue(year):dd'/'MM'/'yyyy}).");
         if (K("loss") > c3a)
             warnings.Add($"Đã khai chuyển lỗ {DebtSettlementEndpoints.Vnd(K("loss"))} nhưng chỉ trừ được {DebtSettlementEndpoints.Vnd(c3a)} (thu nhập không đủ) — giảm dòng chuyển lỗ cho bằng C3a để phần lỗ còn lại chuyển sang năm sau.");
+        if (year >= RelatedParty.FirstYear)
+        {
+            var rpt = await conn.QuerySingleAsync<(bool HasTx, string? Status)>("""
+                select exists(select 1 from ledger_entries e join rpt_party_partners pp on pp.company_id = e.company_id and pp.partner_id = e.partner_id
+                              where e.company_id = @companyId and e.posting_date between @from and @to and e.voucher_type <> 'KC'),
+                       (select status from rpt_declarations where company_id = @companyId and year = @year)
+                """, new { companyId, year, from = new DateTime(year, 1, 1), to = new DateTime(year, 12, 31) });
+            if (rpt.HasTx && rpt.Status != "confirmed")
+                warnings.Add($"Năm {year} có giao dịch với bên liên kết nhưng chưa chốt kê khai Phụ lục I ({RelatedParty.Decree}) — chỉ tiêu B4 / B6 / B11 chưa gồm khống chế lãi vay, điều chỉnh giá giao dịch liên kết.");
+        }
         return new Annual(year, plan.Rate, lines, appendix, schedule, lossThisYear, d, e, plan.Recorded, warnings);
     }
 
@@ -227,7 +238,12 @@ public static class TaxCitAnnualEndpoints
             await using var conn = await db.OpenAsync();
             var c = await conn.QuerySingleAsync<(string Name, string? TaxCode, string? Address, string? Director)>(
                 "select name, tax_code, address, director from companies where id = @id", new { id = ctx.CompanyId() });
-            var d = new CitAnnualPrint.Dossier(c.Name, c.Address, c.TaxCode, c.Director, a.Year, a.Lines, a.Appendix1A, a.Losses);
+            // Phụ lục I giao dịch liên kết (NĐ 255/2026) kèm bộ hồ sơ khi năm đã lập kê khai.
+            RelatedPartyPrint.Data? rpt = null;
+            if (year >= RelatedParty.FirstYear && await conn.ExecuteScalarAsync<bool>(
+                    "select exists(select 1 from rpt_declarations where company_id = @companyId and year = @year)", new { companyId = ctx.CompanyId(), year }))
+                rpt = await RelatedPartyPrint.DataAsync(ctx, db, await RelatedPartyService.BuildAsync(ctx, db, year));
+            var d = new CitAnnualPrint.Dossier(c.Name, c.Address, c.TaxCode, c.Director, a.Year, a.Lines, a.Appendix1A, a.Losses, rpt);
             var name = $"Quyet toan TNDN {a.Year}";
             return kind == "pdf"
                 ? Results.File(CitAnnualPrint.Pdf(d), Pdf.ContentType, name + ".pdf")
