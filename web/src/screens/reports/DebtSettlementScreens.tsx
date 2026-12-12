@@ -32,6 +32,8 @@ function openVoucher(type: string | null, id: number | null) {
 type WsInvoice = {
   kind: string; voucher_id: number | null; opening_invoice_id: number | null; voucher_type: string | null; doc_no: string; invoice_no: string | null;
   doc_date: string; due_date: string; amount: number; settled: number; remaining: number;
+  /** Hoá đơn mua lệch đơn mua chưa gỡ chặn: không đối trừ được. */
+  blocked_reason?: string | null;
 };
 type WsPayment = { voucher_id: number; voucher_type: string; voucher_no: string; voucher_date: string; description: string | null; amount: number; settled: number; available: number };
 type WsSettle = { id: number; amount: number; created_at: string; payment_no: string; payment_date: string; invoice_doc_no: string; invoice_no: string | null; created_by_name: string | null };
@@ -105,7 +107,10 @@ export function DebtSettlementScreen({ account: defAccount }: { account: string 
   }
 
   const invCols = useMemo<Column<WsInvoice>[]>(() => [
-    { key: 'doc_no', title: 'Chứng từ', width: 110, render: (r) => (r.voucher_id ? <span className="link">{r.doc_no}</span> : r.doc_no) },
+    { key: 'doc_no', title: 'Chứng từ', width: 110, render: (r) => (<>
+        {r.voucher_id ? <span className="link">{r.doc_no}</span> : r.doc_no}
+        {r.blocked_reason && <> <span className="badge badge-err" title={r.blocked_reason}>Chặn TT</span></>}
+      </>) },
     { key: 'invoice_no', title: 'Số HĐ', width: 70 },
     { key: 'doc_date', title: 'Ngày', type: 'date', width: 92 },
     { key: 'due_date', title: 'Hạn', type: 'date', width: 92 },

@@ -307,6 +307,10 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .overview { padding: 4px; }
 .ov-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
 .ov-head h2 { margin: 0 0 2px; font-size: 18px; }
+/* Hoá đơn mua lệch đơn mua (154): dải dưới tab chi tiết. */
+.match-issues { margin: 4px 8px; max-height: 110px; overflow: auto; }
+.match-issues .mi-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 2px; }
+.match-issues.released { color: var(--muted-strong); background: var(--row-alt); }
 .notice { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 /* Thẻ KPI: thanh nhấn inset 4px bên trái như dashboard HRM. */

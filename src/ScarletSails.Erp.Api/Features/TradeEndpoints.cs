@@ -334,6 +334,7 @@ public static class TradeEndpoints
                        v.total_amount_vnd - fx.vat + fx.disc as total_goods, fx.disc as total_discount, fx.vat as total_vat,
                        v.total_cost, v.total_amount_vnd, v.status,
                        v.currency, v.exchange_rate, v.total_amount, v.price_only, v.invoice_later, v.is_delivery,
+                       (v.match_issues is not null and v.payment_released_at is null) as payment_blocked,
                        cu.username as created_by_name, v.created_at,
                        (select string_agg(distinct w.code, ', ') from trade_lines t join warehouses w on w.id = t.warehouse_id where t.voucher_id = v.id) as warehouses,
                        (select count(*) from attachments a where a.voucher_id = v.id)::int as file_count
@@ -385,7 +386,8 @@ public static class TradeEndpoints
             var header = await conn.QuerySingleOrDefaultAsync("""
                 select v.*, p.code as partner_code, p.tax_code as partner_tax_code, o.order_no,
                        (select c.claim_no from warranty_claims c where c.id = v.service_ticket_id) as service_ticket_no,
-                       cu.full_name as created_by_name, pu.full_name as posted_by_name
+                       cu.full_name as created_by_name, pu.full_name as posted_by_name,
+                       (select r.full_name from users r where r.id = v.payment_released_by) as payment_released_by_name
                 from vouchers v
                 left join partners p on p.id = v.partner_id
                 left join orders o on o.id = v.order_id

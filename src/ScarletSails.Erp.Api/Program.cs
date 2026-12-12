@@ -109,6 +109,7 @@ CatalogEndpoints.Map(api);
 VoucherEndpoints.Map(api);
 ReportEndpoints.Map(api);
 TradeEndpoints.Map(api);
+InvoiceMatchStore.Map(api);
 PriceListEndpoints.Map(api);
 PeriodEndEndpoints.Map(api);
 FinancialEndpoints.Map(api);

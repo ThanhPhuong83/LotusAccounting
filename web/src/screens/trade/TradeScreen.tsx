@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Banknote, BookCheck, BookX, Copy, FileCheck2, Landmark, Pencil, Plus, Printer, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import { Banknote, BookCheck, BookX, Copy, FileCheck2, Landmark, Lock, Pencil, Plus, Printer, RefreshCw, ShieldCheck, Trash2, Unlock } from 'lucide-react';
 import { DataGrid, gridParams, type Column, type GridPageResult, type GridQuery } from '../../components/DataGrid';
 import { AttachmentsDialog, FileCountCell } from '../../components/Attachments';
 import { DateInput } from '../../components/inputs';
-import { confirmDialog, toast } from '../../components/ui';
+import { confirmDialog, Dialog, toast } from '../../components/ui';
 import { del, errorText, get, post } from '../../lib/api';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoYearStart, VOUCHER_STATUS } from '../../lib/format';
@@ -23,6 +23,8 @@ type Row = {
   total_goods: number; total_discount: number; total_vat: number; total_cost: number; total_amount_vnd: number;
   currency: string; exchange_rate: number; total_amount: number;
   status: 'draft' | 'posted'; created_by_name: string | null; warehouses: string | null; file_count: number;
+  /** Hoá đơn mua lệch đơn mua, chưa gỡ chặn. */
+  payment_blocked?: boolean;
 };
 
 type Drill = { select?: number; prefill?: TradePrefill };
@@ -47,6 +49,10 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
 
   const canEdit = can('voucher.edit');
   const canPost = can('voucher.post');
+  const canRelease = can('payment.release');
+  const [releaseOf, setReleaseOf] = useState<{ id: number; no: string; note: string } | null>(null);
+  // Chặn thanh toán chỉ có hiệu lực khi hoá đơn đã ghi sổ.
+  const blocked = (r: Row | null) => !!r?.payment_blocked && r.status === 'posted';
 
   // Danh sách lấy từng trang ở máy chủ (hoá đơn bán cả năm có thể vài chục nghìn chứng từ). want = chứng từ cần chọn (vừa lưu / mở từ màn khác).
   const want = useRef<number | undefined>(drill?.select);
@@ -131,6 +137,29 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
     }
   }
 
+  async function release() {
+    if (!releaseOf) return;
+    try {
+      await post(`/trade-vouchers/${releaseOf.id}/payment-release`, { note: releaseOf.note });
+      toast(`Đã gỡ chặn thanh toán ${releaseOf.no}.`);
+      setReleaseOf(null);
+      load(releaseOf.id);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
+  async function reblock(id: number, no: string) {
+    if (!(await confirmDialog(<>Chặn lại thanh toán hoá đơn <b>{no}</b> (huỷ lần gỡ chặn)?</>, { okText: 'Chặn lại', danger: true }))) return;
+    try {
+      await post(`/trade-vouchers/${id}/payment-block`);
+      toast(`Đã chặn lại thanh toán ${no}.`);
+      load(id);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
   /** Lập phiếu thu/chi (tiền mặt hoặc ngân hàng) điền sẵn theo hoá đơn. */
   function settle(r: Row, bank: boolean) {
     const receipt = def.side === 'sale';
@@ -184,6 +213,11 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
     else if (def.headerLabel) cols.push({ key: 'header_account', title: 'TK đối ứng', width: 84, align: 'center' });
     cols.push({ key: 'warehouses', title: 'Kho', width: 90 });
     if (type === 'HD' || type === 'MH') cols.push({ key: 'order_no', title: 'Đơn hàng', width: 104 });
+    if (type === 'MH') cols.push({
+      key: 'payment_blocked', title: 'Thanh toán', width: 96, align: 'center',
+      value: (r) => (r.payment_blocked && r.status === 'posted' ? 'Bị chặn' : ''),
+      render: (r) => (r.payment_blocked && r.status === 'posted' ? <span className="badge badge-err" title="Lệch đơn mua quá dung sai — xem dưới chi tiết">Bị chặn</span> : null),
+    });
     cols.push({
       key: 'status', title: 'Trạng thái', width: 96, align: 'center',
       value: (r) => VOUCHER_STATUS[r.status],
@@ -253,8 +287,8 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
     ...(warrantable ? [{ label: 'In giấy bảo hành', icon: <ShieldCheck size={14} />, onClick: () => printWarranty(r.id, r.voucher_no) }] : []),
     ...(type === 'HD' || type === 'MH' || type === 'CP'
       ? [
-          { label: type === 'HD' ? 'Lập phiếu thu tiền mặt' : 'Lập phiếu chi tiền mặt', icon: <Banknote size={14} />, onClick: () => settle(r, false), disabled: !canEdit },
-          { label: type === 'HD' ? 'Lập giấy báo có' : 'Lập giấy báo nợ (uỷ nhiệm chi)', icon: <Landmark size={14} />, onClick: () => settle(r, true), disabled: !canEdit },
+          { label: type === 'HD' ? 'Lập phiếu thu tiền mặt' : 'Lập phiếu chi tiền mặt', icon: <Banknote size={14} />, onClick: () => settle(r, false), disabled: !canEdit || blocked(r) },
+          { label: type === 'HD' ? 'Lập giấy báo có' : 'Lập giấy báo nợ (uỷ nhiệm chi)', icon: <Landmark size={14} />, onClick: () => settle(r, true), disabled: !canEdit || blocked(r) },
         ]
       : []),
   ];
@@ -282,7 +316,8 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
             title="Lập hoá đơn bán cho phần hàng của phiếu giao này chưa xuất hoá đơn"><FileCheck2 size={15} /> Lập hoá đơn</button>
         )}
         {(type === 'HD' || type === 'MH' || type === 'CP') && (
-          <button className="btn" disabled={!sel || !canEdit || sel.header_account?.startsWith('11')} onClick={() => sel && settle(sel, false)} title={sel?.header_account?.startsWith('11') ? 'Hoá đơn đã thu/chi tiền ngay' : undefined}>
+          <button className="btn" disabled={!sel || !canEdit || sel.header_account?.startsWith('11') || blocked(sel)} onClick={() => sel && settle(sel, false)}
+            title={sel?.header_account?.startsWith('11') ? 'Hoá đơn đã thu/chi tiền ngay' : blocked(sel) ? 'Hoá đơn bị chặn thanh toán vì lệch đơn mua' : undefined}>
             <Banknote size={15} /> {type === 'HD' ? 'Thu tiền' : 'Trả tiền'}
           </button>
         )}
@@ -329,6 +364,19 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
           )}
           {detail && def.side !== 'stock' && <span className="muted panel-right">Tổng thanh toán: <b>{fmtMoney(detail.header.total_amount_vnd)}</b></span>}
         </div>
+        {type === 'MH' && detail?.header.match_issues && (
+          <div className={'form-error match-issues' + (detail.header.payment_released_at ? ' released' : '')} data-testid="match-issues">
+            <div className="mi-head">
+              <b>{detail.header.payment_released_at
+                ? `Lệch đơn mua — đã gỡ chặn thanh toán bởi ${detail.header.payment_released_by_name ?? ''} lúc ${fmtDate(detail.header.payment_released_at)}: ${detail.header.payment_release_note ?? ''}`
+                : detail.header.status === 'posted' ? 'Chặn thanh toán — hoá đơn lệch đơn mua quá dung sai:' : 'Lệch đơn mua (ghi sổ thì bị chặn thanh toán):'}</b>
+              {canRelease && detail.header.status === 'posted' && (detail.header.payment_released_at
+                ? <button className="btn btn-sm" onClick={() => reblock(detail.header.id, detail.header.voucher_no)}><Lock size={13} /> Chặn lại</button>
+                : <button className="btn btn-sm" onClick={() => setReleaseOf({ id: detail.header.id, no: detail.header.voucher_no, note: '' })}><Unlock size={13} /> Gỡ chặn thanh toán</button>)}
+            </div>
+            {detail.header.match_issues.split('\n').map((m, k) => <div key={k}>• {m}</div>)}
+          </div>
+        )}
         {tab === 'lines' ? (
           <DataGrid
             rows={detail?.lines ?? []}
@@ -351,6 +399,18 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
           />
         )}
       </div>
+
+      {releaseOf && (
+        <Dialog title={`Gỡ chặn thanh toán ${releaseOf.no}`} onClose={() => setReleaseOf(null)} width={520}
+          footer={<>
+            <button className="btn" onClick={() => setReleaseOf(null)}>Huỷ</button>
+            <button className="btn btn-primary" disabled={!releaseOf.note.trim()} onClick={release}><Unlock size={14} /> Gỡ chặn</button>
+          </>}>
+          <label className="fld"><span>Lý do chấp nhận chênh lệch (vd nhà cung cấp tăng giá đã thoả thuận, giao dư đã nhận)</span>
+            <textarea className="inp" rows={3} autoFocus value={releaseOf.note} onChange={(e) => setReleaseOf({ ...releaseOf, note: e.target.value })} /></label>
+          <p className="muted small">Gỡ chặn được ghi người, thời điểm, lý do vào nhật ký. Sửa hoá đơn làm thay đổi chênh lệch thì phải gỡ chặn lại.</p>
+        </Dialog>
+      )}
 
       {filesOf && (
         <AttachmentsDialog voucherId={filesOf.id} title={filesOf.voucher_no} onClose={() => setFilesOf(null)} onChanged={() => load(filesOf.id)} />

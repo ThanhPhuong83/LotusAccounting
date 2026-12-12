@@ -33,6 +33,9 @@ public static class PayableEndpoints
                 select p.id as "Id", p.bank_account_no as "BankAccountNo", p.bank_name as "BankName", p.group_id as "GroupId", g.name as "GroupName"
                 from partners p left join partner_groups g on g.id = p.group_id where p.company_id = @companyId
                 """, new { companyId })).ToDictionary(x => x.Id);
+            // Hoá đơn mua lệch đơn mua chưa gỡ chặn (154): hiện để biết nhưng không chọn trả được.
+            var blocked = await InvoiceMatchStore.BlockedAsync(conn, null, companyId,
+                report.Partners.SelectMany(p => p.Docs).Where(d => d.VoucherType == "MH" && d.VoucherId is not null).Select(d => d.VoucherId!.Value));
             var rows = report.Partners
                 .Where(p => groupId is null || info.GetValueOrDefault(p.PartnerId)?.GroupId == groupId)
                 .SelectMany(p => p.Docs
@@ -46,6 +49,7 @@ public static class PayableEndpoints
                         kind = d.Kind, voucher_id = d.VoucherId, opening_id = d.OpeningId, d.VoucherType, doc_no = d.DocNo, invoice_no = d.InvoiceNo,
                         doc_date = d.DocDate, due_date = d.DueDate, amount = d.Amount, paid = d.Paid, remaining = d.Remaining,
                         days_overdue = (DateTime.Today - d.DueDate.Date).Days,
+                        blocked_reason = d.VoucherId is long bv ? blocked.GetValueOrDefault(bv) : null,
                     }))
                 .OrderBy(r => r.due_date).ThenBy(r => r.partner_code).ThenBy(r => r.doc_no)
                 .ToList();

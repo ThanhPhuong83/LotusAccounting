@@ -249,12 +249,15 @@ public static class CashReportEndpoints
             var debt = string.IsNullOrWhiteSpace(account) ? (kind == "payment" ? "331" : "131") : account.Trim();
             await using var conn = await db.OpenAsync();
             var p = (await DebtEndpoints.AgingAsync(conn, ctx.CompanyId(), debt, DateTime.Today, partnerId)).Partners.FirstOrDefault();
+            var blocked = await InvoiceMatchStore.BlockedAsync(conn, null, ctx.CompanyId(),
+                (p?.Docs ?? []).Where(d => d.VoucherType == "MH" && d.VoucherId is not null).Select(d => d.VoucherId!.Value));
             return Results.Ok(new
             {
                 account = debt, advance = p?.Advance ?? 0,
                 rows = (p?.Docs ?? []).Where(d => d.Kind != "opening-rest").Select(d => new
                 {
                     d.Kind, d.VoucherId, d.OpeningId, d.VoucherType, d.DocNo, d.InvoiceNo, d.DocDate, d.DueDate, d.Amount, d.Paid, d.Remaining, d.DaysOverdue,
+                    blocked_reason = d.VoucherId is long bv ? blocked.GetValueOrDefault(bv) : null,
                 }),
                 undetailed = (p?.Docs ?? []).Where(d => d.Kind == "opening-rest").Sum(d => d.Remaining),
             });

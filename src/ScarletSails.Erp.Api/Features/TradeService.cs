@@ -145,6 +145,7 @@ public sealed class TradeService(Db db)
             await EnsureNotReferenced(conn, tx, id, "bỏ ghi sổ");
         }
         await RebuildAsync(conn, tx, companyId, userId, id, post, null);
+        if (post) await InvoiceMatchStore.RefreshAsync(conn, tx, companyId, id);
         await EnsureLotBalances(conn, tx, companyId, await LotKeys(conn, tx, id));
         await SerialStore.EnsureAsync(conn, tx, companyId, id, []);
         await Audit.WriteAsync(conn, tx, companyId, userId, post ? "post" : "unpost", "voucher", id, $"{h.VoucherType} {h.VoucherNo}");
@@ -649,6 +650,8 @@ public sealed class TradeService(Db db)
         }
 
         await RebuildAsync(conn, tx, companyId, userId, voucherId, input.Post, null, replacedPairs);
+        // Hoá đơn mua theo đơn mua (154): lệch giá / số lượng quá dung sai → chặn thanh toán.
+        await InvoiceMatchStore.RefreshAsync(conn, tx, companyId, voucherId);
         await Audit.WriteAsync(conn, tx, companyId, userId, id is null ? "create" : "update", "voucher", voucherId, $"{def.Code} {voucherNo}");
         return voucherId;
     }

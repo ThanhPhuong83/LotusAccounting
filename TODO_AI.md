@@ -1,6 +1,17 @@
 # TODO
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
+- [ ] ERP-GAPS-2 (12/12, đối chiếu đợt 2 với ERP doanh nghiệp lớn — người dùng: "xem có gì để tích hợp", làm lần lượt theo thứ tự, mỗi lần "tiếp" một mục):
+      ~~(1) đối chiếu hoá đơn mua với đơn mua theo dung sai, lệch thì chặn thanh toán~~ (154 — còn có thể: đối chiếu 3 chiều khi hàng về trước bằng phiếu
+      nhập kho theo đơn rồi hoá đơn sau, dung sai theo số tiền tuyệt đối / riêng từng nhà cung cấp hoặc nhóm hàng, tính lại hàng loạt hoá đơn cũ khi vừa bật);
+      (2) đánh giá nhà cung cấp (điểm giá so đơn / bảng giá, giao đúng hạn so ngày giao của đơn mua, đúng số lượng, chất lượng từ trả lại / giảm giá hàng mua);
+      (3) kiểm tra khả năng đáp ứng đơn bán (tồn − đã cam kết cho đơn bán + sắp về theo đơn mua / lệnh sản xuất theo ngày, ngày giao sớm nhất);
+      (4) chiết khấu thương mại theo doanh số kỳ (thoả thuận bậc thang theo quý / năm với khách hoặc nhà cung cấp, trích trước hằng tháng, quyết toán cuối kỳ
+      thành giảm giá hàng bán / hàng mua); (5) kiểm tra chất lượng khi nhập (hàng chờ kiểm chưa xuất được, đạt / không đạt → trả nhà cung cấp);
+      (6) truy xuất lô (lô nguyên vật liệu → lệnh sản xuất / lắp ráp → lô thành phẩm → khách đã mua, phục vụ thu hồi);
+      (7) bảo trì thiết bị nội bộ (kế hoạch bảo trì TSCĐ, lệnh bảo trì, vật tư / chi phí vào TSCĐ hoặc chi phí); (8) gia công ngoài (xuất nguyên vật liệu
+      cho bên gia công, theo dõi tồn ở bên gia công, nhận thành phẩm + phí gia công); (9) công đoạn sản xuất, trung tâm công việc, năng lực máy;
+      (10) danh mục việc khoá sổ cuối kỳ (người phụ trách, hạn, trạng thái, phụ thuộc).
 - [x] ERP-SAP-GAPS (11/12, người dùng chọn làm theo thứ tự — xong 1–4, 6): ~~(1) đơn vị tính quy đổi~~ (140); ~~(2) phiếu giao hàng tách hoá đơn~~ (141);
       ~~(3) đề nghị mua → báo giá NCC → so sánh → đơn mua (có duyệt)~~ (142); ~~(4) doanh thu chưa thực hiện 3387 phân bổ nhiều kỳ~~ (143); ~~(6) lãi lỗ theo bộ phận / kênh / khu vực
       (trung tâm chi phí, phân bổ chi phí chung)~~ (báo cáo theo mã thống kê). Có thể thêm: tỷ lệ phân bổ cố định từng mã, phân bổ theo từng TK chi phí khác

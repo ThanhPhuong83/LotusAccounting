@@ -179,6 +179,19 @@ public static class TodoEndpoints
                     r.N, r.Net, "purchase/invoice-receipts"));
         });
 
+        // Hoá đơn mua lệch đơn mua bị chặn thanh toán (154): cần người có quyền xem xét gỡ chặn hoặc sửa hoá đơn.
+        await Try("payment-blocked", async () =>
+        {
+            var r = await conn.QuerySingleAsync<(int N, int Partners, decimal Amount)>($"""
+                select count(*)::int, count(distinct v.partner_id)::int, coalesce(sum(v.total_amount_vnd), 0)
+                from vouchers v where v.company_id = @companyId and v.voucher_type = 'MH' and {InvoiceMatchStore.BlockedSql}
+                """, new { companyId });
+            if (r.N > 0)
+                items.Add(new("payment-blocked", "warn", $"{r.N} hoá đơn mua bị chặn thanh toán vì lệch đơn mua",
+                    $"{r.Partners} nhà cung cấp, tổng {Money(r.Amount)} đ — xem các dòng lệch rồi sửa hoá đơn hoặc gỡ chặn ở Hoá đơn mua hàng.",
+                    r.N, r.Amount, "purchase/invoices"));
+        });
+
         await Try("ap-due", async () =>
         {
             var aging = await DebtEndpoints.AgingAsync(conn, companyId, "331", today, null);

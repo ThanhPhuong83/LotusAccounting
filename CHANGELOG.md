@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-12 — Chặn thanh toán hoá đơn mua lệch đơn mua
+- Ở **Tuỳ chọn đơn vị** bật **Đối chiếu hoá đơn mua với đơn mua** và đặt dung sai (% đơn giá cao hơn, % số lượng vượt số đặt). Hoá đơn mua theo đơn mua có
+  đơn giá cao hơn đơn hoặc tổng số lượng đã lên hoá đơn vượt số đặt quá dung sai sẽ bị **chặn thanh toán**: không lập phiếu chi / uỷ nhiệm chi theo hoá đơn,
+  không đưa vào đề xuất thanh toán, không đối trừ được.
+- Màn **Hoá đơn mua hàng** hiện các dòng lệch; người có quyền **Gỡ chặn thanh toán** gỡ chặn kèm lý do (ghi nhật ký), hoặc sửa hoá đơn cho khớp. Việc cần làm
+  nhắc hoá đơn đang bị chặn.
+
 ## 2026-12-12 — Serial khi lắp ráp, tháo dỡ và tính giá thành
 - **Lệnh lắp ráp / tháo dỡ** ghi được số serial của hàng chính và của từng linh kiện (lắp ráp: serial máy lắp xong và serial linh kiện lấy ra; tháo dỡ: ngược lại).
   Thực hiện lệnh có ghi sổ thì phải đủ serial như khi lập phiếu kho; serial theo sang phiếu xuất / nhập do lệnh lập.

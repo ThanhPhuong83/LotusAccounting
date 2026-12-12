@@ -15,6 +15,8 @@ type DueRow = {
   partner_id: number; partner_code: string; partner_name: string; group_name: string | null; bank_account_no: string | null; bank_name: string | null;
   advance: number; kind: string; voucher_id: number | null; opening_id: number | null; voucher_type: string | null; doc_no: string; invoice_no: string | null;
   doc_date: string; due_date: string; amount: number; paid: number; remaining: number; days_overdue: number;
+  /** Hoá đơn mua lệch đơn mua chưa gỡ chặn: không trả được. */
+  blocked_reason?: string | null;
 };
 type DueResult = { account: string; due_by: string; rows: DueRow[]; advances: { partner_id: number; partner_code: string; partner_name: string; advance: number }[] };
 type PaidRow = {
@@ -74,7 +76,7 @@ export function PaymentProposalScreen() {
   const overdueTotal = rows.filter((r) => r.days_overdue > 0).reduce((s, r) => s + Number(r.remaining), 0);
   const setMany = (list: DueRow[], on: boolean) => {
     const next = { ...pick };
-    for (const d of list) next[key(d)] = on ? Number(d.remaining) : null;
+    for (const d of list) next[key(d)] = on && !d.blocked_reason ? Number(d.remaining) : null;
     setPick(next);
   };
 
@@ -131,14 +133,14 @@ export function PaymentProposalScreen() {
           )}
           <table className="plain-table">
             <thead><tr>
-              <th style={{ width: 34 }}><input type="checkbox" aria-label="Chọn tất cả" checked={rows.length > 0 && picked.length === rows.length} onChange={(e) => setMany(rows, e.target.checked)} /></th>
+              <th style={{ width: 34 }}><input type="checkbox" aria-label="Chọn tất cả" checked={rows.length > 0 && picked.length === rows.filter((r) => !r.blocked_reason).length} onChange={(e) => setMany(rows, e.target.checked)} /></th>
               <th>Chứng từ</th><th>Số hoá đơn</th><th>Ngày</th><th>Hạn</th><th className="num">Số tiền</th><th className="num">Đã trả</th>
               <th className="num">Còn nợ</th><th className="num">Quá hạn</th><th className="num" style={{ width: 160 }}>Trả lần này</th>
             </tr></thead>
             <tbody>
               {groups.map((list) => {
                 const h = list[0];
-                const on = list.every((d) => (pick[key(d)] ?? 0) > 0);
+                const on = list.some((d) => !d.blocked_reason) && list.every((d) => !!d.blocked_reason || (pick[key(d)] ?? 0) > 0);
                 const sub = list.reduce((s, d) => s + (pick[key(d)] ?? 0), 0);
                 return (
                   <Fragment key={h.partner_id}>
@@ -156,12 +158,14 @@ export function PaymentProposalScreen() {
                       const k = key(d);
                       return (
                         <tr key={k} className={d.days_overdue > 0 ? 'row-overdue' : ''}>
-                          <td><input type="checkbox" aria-label={`Chọn ${d.doc_no}`} checked={(pick[k] ?? 0) > 0} onChange={(e) => setPick({ ...pick, [k]: e.target.checked ? Number(d.remaining) : null })} /></td>
-                          <td>{d.voucher_id ? <button type="button" className="link-btn" onClick={() => openVoucher(d.voucher_type, d.voucher_id)}>{d.doc_no}</button> : d.doc_no}</td>
+                          <td><input type="checkbox" aria-label={`Chọn ${d.doc_no}`} checked={(pick[k] ?? 0) > 0} disabled={!!d.blocked_reason}
+                            onChange={(e) => setPick({ ...pick, [k]: e.target.checked ? Number(d.remaining) : null })} /></td>
+                          <td>{d.voucher_id ? <button type="button" className="link-btn" onClick={() => openVoucher(d.voucher_type, d.voucher_id)}>{d.doc_no}</button> : d.doc_no}
+                            {d.blocked_reason && <> <span className="badge badge-err" title={d.blocked_reason}>Chặn thanh toán</span></>}</td>
                           <td>{d.invoice_no}</td><td>{fmtDate(d.doc_date)}</td><td>{fmtDate(d.due_date)}</td>
                           <td className="num">{fmtMoney(d.amount)}</td><td className="num">{fmtMoney(d.paid)}</td><td className="num">{fmtMoney(d.remaining)}</td>
                           <td className="num">{d.days_overdue > 0 ? `${d.days_overdue} ngày` : d.days_overdue < 0 ? <span className="muted">còn {-d.days_overdue} ngày</span> : 'hôm nay'}</td>
-                          <td><MoneyInput value={pick[k] ?? null} onChange={(v) => setPick({ ...pick, [k]: v })} /></td>
+                          <td><MoneyInput value={pick[k] ?? null} disabled={!!d.blocked_reason} onChange={(v) => setPick({ ...pick, [k]: v })} /></td>
                         </tr>
                       );
                     })}

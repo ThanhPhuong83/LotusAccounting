@@ -37,6 +37,7 @@ public static class SystemEndpoints
         [Perm.AiUse] = "Dùng trợ lý AI tra cứu số liệu (gửi câu hỏi và số liệu tra được tới Claude API)",
         [Perm.CreditOverride] = "Duyệt bán vượt hạn mức nợ / khi khách còn nợ quá hạn",
         [Perm.CashApprove] = "Duyệt / từ chối đề nghị thu, chi tiền",
+        [Perm.PaymentRelease] = "Gỡ chặn thanh toán hoá đơn mua lệch đơn mua (giá / số lượng vượt dung sai)",
     };
 
     public static void Map(RouteGroupBuilder api)

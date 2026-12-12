@@ -309,7 +309,11 @@ public static class DebtSettlementEndpoints
     // ================================================================ đối trừ
 
     public sealed record WsInvoice(string Kind, long? VoucherId, int? OpeningInvoiceId, string? VoucherType, string DocNo, string? InvoiceNo,
-        DateTime DocDate, DateTime DueDate, decimal Amount, decimal Settled, decimal Remaining);
+        DateTime DocDate, DateTime DueDate, decimal Amount, decimal Settled, decimal Remaining, string? BlockedReason = null)
+    {
+        /// <summary>Hoá đơn mua lệch đơn mua, chưa gỡ chặn (154): không đối trừ / trả tiền theo hoá đơn.</summary>
+        public bool Blocked => BlockedReason is not null;
+    }
 
     public sealed record WsPayment(long VoucherId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? Description, decimal Amount,
         decimal Settled, decimal Available);
@@ -325,7 +329,7 @@ public static class DebtSettlementEndpoints
     {
         var w = await WorkspaceAsync(conn, tx, companyId, account, partnerId);
         var pays = w.Payments.Where(p => p.Available > 0).ToList();
-        var invs = w.Invoices.Where(i => i.Remaining > 0).ToList();
+        var invs = w.Invoices.Where(i => i.Remaining > 0 && !i.Blocked).ToList();
         if (pays.Count == 0 || invs.Count == 0) return ([], pays, invs);
         var vids = pays.Select(p => p.VoucherId).Concat(invs.Select(i => i.VoucherId ?? 0)).ToArray();
         var contractOf = (await conn.QueryAsync<(long Id, int? ContractId)>("select id, contract_id from vouchers where id = any(@vids)", new { vids }, tx))
@@ -371,11 +375,12 @@ public static class DebtSettlementEndpoints
             var s = settled.Where(x => x.Opening == o.Id).Sum(x => x.Amount);
             invoices.Add(new("opening-invoice", null, o.Id, null, o.No, o.No, o.Date, DebtAging.DueOf(o.Date, o.Due, terms), o.Amount, s, o.Amount - s));
         }
+        var blocked = await InvoiceMatchStore.BlockedAsync(conn, tx, companyId, nets.Where(n => n.Net > 0 && n.VoucherType == "MH").Select(n => n.VoucherId));
         foreach (var n in nets.Where(n => n.Net > 0))
         {
             var s = settled.Where(x => x.Invoice == n.VoucherId).Sum(x => x.Amount);
             invoices.Add(new("voucher", n.VoucherId, null, n.VoucherType, n.VoucherNo, n.InvoiceNo, n.VoucherDate,
-                DebtAging.DueOf(n.VoucherDate, n.DueDate, terms), n.Net, s, n.Net - s));
+                DebtAging.DueOf(n.VoucherDate, n.DueDate, terms), n.Net, s, n.Net - s, blocked.GetValueOrDefault(n.VoucherId)));
         }
         var payments = nets.Where(n => n.Net < 0).Select(n =>
         {
@@ -402,6 +407,8 @@ public static class DebtSettlementEndpoints
             var key = it.InvoiceVoucherId is long v ? $"v{v}" : $"o{it.OpeningInvoiceId}";
             var inv = w.Invoices.FirstOrDefault(i => (i.VoucherId is long iv ? $"v{iv}" : $"o{i.OpeningInvoiceId}") == key)
                 ?? throw new ErpException("Hoá đơn không ghi tăng công nợ của đối tượng này trên tài khoản đã chọn.");
+            if (inv.Blocked)
+                throw new ErpException($"Hoá đơn {inv.DocNo} đang bị chặn thanh toán vì lệch đơn mua — người có quyền gỡ chặn ở màn Hoá đơn mua hàng trước khi trả tiền / đối trừ.");
             if (it.Amount > payLeft[pay.VoucherId])
                 throw new ErpException($"{pay.VoucherNo} chỉ còn {Vnd(payLeft[pay.VoucherId])} chưa đối trừ.");
             if (it.Amount > invLeft[key])

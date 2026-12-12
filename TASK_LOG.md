@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Đối chiếu hoá đơn mua với đơn mua, chặn thanh toán (154)
+- Người dùng: "chạy Web và làm tiếp, xem [ERP lớn] có gì để tích hợp". Web (5180) và API (5190) đang chạy. Đợt đối chiếu 11/12 đã làm hết danh sách; đợt 2 rà
+  thêm các chức năng đặc trưng chưa có (TODO_AI.md ERP-GAPS-2, 10 mục) và làm mục (1): kiểm hoá đơn mua theo đơn mua với dung sai + chặn thanh toán.
+- 154: `company_settings.invoice_match / match_price_percent / match_qty_percent`; `vouchers.match_issues`, `payment_released_by / _at / payment_release_note`.
+- `Domain/InvoiceMatch`: gộp theo dòng đơn mua; đơn giá sau chiết khấu cao hơn đơn quá dung sai (khác loại tiền không so giá), số lượng luỹ kế (hoá đơn MH khác
+  đã ghi sổ trừ hàng trả lại + hoá đơn này) vượt số đặt quá dung sai → câu lệch. Giá thấp hơn / lên hoá đơn thiếu không chặn.
+- `InvoiceMatchStore`: RefreshAsync (cuối SaveCoreAsync + khi ghi sổ), BlockedAsync, POST `/trade-vouchers/{id}/payment-release` (lý do bắt buộc, nhật ký) và
+  `/payment-block` (chặn lại) — quyền mới `payment.release`.
+- Chặn: `SaveItemsAsync` từ chối hoá đơn bị chặn (đối trừ tay, phiếu thu / chi từ hoá đơn, trả tiền hàng loạt), đối trừ tự động bỏ qua; open-invoices,
+  due-invoices, màn đối trừ đánh dấu; việc cần làm "payment-blocked".
+- Web: Tuỳ chọn đơn vị mục "Đối chiếu hoá đơn mua với đơn mua"; Hoá đơn mua hàng cột "Thanh toán: Bị chặn", dải các dòng lệch dưới chi tiết, nút Trả tiền
+  khoá, "Gỡ chặn thanh toán" (hộp lý do) / "Chặn lại"; Đề xuất thanh toán và Tạo phiếu chi từ hoá đơn: nhãn "Chặn thanh toán", không chọn được (chọn tất cả bỏ
+  qua); Đối trừ: nhãn "Chặn TT".
+- Kiểm thử: `dotnet test` 832/832 (`InvoiceMatchTests` mới); `npx tsc -b`; t201 (mới) — đạt; `ui/erp-201-shot.js` — đạt, đã xem ảnh; hồi quy t009, t024, t025,
+  t030, t041, t053, t063, t068, t099, t104, t106, t118, t147, t155, t158, t159, t161, t184, t190, t198, t199, t200 — đạt (t117 cần API chế độ lưu tệp ra thư mục).
+
 ## 2026-12-12 — Claude — Serial trên lệnh lắp ráp / tháo dỡ và nhập kho thành phẩm Tính giá thành (153)
 - Người dùng "Tiếp nhé" → mục "còn có thể" cuối của serial (144). Lỗ hổng cùng loại nhập Excel: phiếu xuất / nhập do thực hiện lệnh lắp ráp và phiếu NK
   thành phẩm do Tính giá thành lập (luôn ghi sổ, qua `SaveInTxAsync`) không có serial và không kiểm → hàng theo dõi serial lọt không serial.

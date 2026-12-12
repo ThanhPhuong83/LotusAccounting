@@ -24,6 +24,10 @@ export type CompanySettings = {
   expiry_warn_days?: number;
   /** Hạn mức tổng dung lượng tệp đính kèm của đơn vị (MB); null = không giới hạn. */
   attachment_quota_mb?: number | null;
+  /** Đối chiếu hoá đơn mua với đơn mua: lệch quá dung sai → chặn thanh toán. */
+  invoice_match?: boolean;
+  match_price_percent?: number;
+  match_qty_percent?: number;
 };
 
 /** Tuỳ chọn đơn vị (dùng làm mặc định ở màn Thuế, Soát xét). */
@@ -147,6 +151,24 @@ export function CompanySettingsScreen() {
               Số khách đã trả trước (dư Có TK 131) chưa trừ vào hoá đơn bán, chứng từ thu chưa đặt hạn riêng: quá hạn thì báo ở Việc cần làm / email tóm tắt
               (nhắc nội bộ, không gửi thư cho khách). Dịch vụ thu tiền trước phải lập hoá đơn khi thu tiền.
             </span>
+          </div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Đối chiếu hoá đơn mua với đơn mua</div>
+          <div className="form-grid">
+            <label className="fld fld-check span2">
+              <input type="checkbox" data-testid="invoice-match" checked={!!s.invoice_match} disabled={!canEdit} onChange={(e) => set({ invoice_match: e.target.checked })} />
+              Chặn thanh toán hoá đơn mua lệch đơn mua
+            </label>
+            <span className="muted small span2" style={{ alignSelf: 'end' }}>
+              Hoá đơn mua có dòng theo đơn mua: đơn giá sau chiết khấu cao hơn đơn mua, hoặc số lượng đã lên hoá đơn (cộng các hoá đơn trước) vượt số đặt quá
+              dung sai → hoá đơn bị chặn thanh toán (không trả tiền, đối trừ theo hoá đơn được) đến khi sửa hoá đơn hoặc người có quyền "Gỡ chặn thanh toán" gỡ chặn.
+              Áp dụng cho hoá đơn lưu / ghi sổ từ khi bật.
+            </span>
+            <label className="fld"><span>Dung sai đơn giá cao hơn đơn mua (%)</span>
+              <MoneyInput value={s.match_price_percent ?? 0} decimals={2} disabled={!canEdit || !s.invoice_match}
+                onChange={(v) => set({ match_price_percent: Math.min(100, Math.max(0, v ?? 0)) })} /></label>
+            <label className="fld"><span>Dung sai số lượng vượt số đặt (%)</span>
+              <MoneyInput value={s.match_qty_percent ?? 0} decimals={2} disabled={!canEdit || !s.invoice_match}
+                onChange={(v) => set({ match_qty_percent: Math.min(100, Math.max(0, v ?? 0)) })} /></label>
           </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Tệp đính kèm</div>
           <div className="form-grid">

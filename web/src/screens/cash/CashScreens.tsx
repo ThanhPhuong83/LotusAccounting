@@ -158,6 +158,8 @@ export function CashJournalScreen({ kind }: { kind: 'receipt' | 'payment' }) {
 type OpenDoc = {
   kind: string; voucher_id: number | null; opening_id: number | null; voucher_type: string | null; doc_no: string; invoice_no: string | null;
   doc_date: string; due_date: string; amount: number; paid: number; remaining: number; days_overdue: number;
+  /** Hoá đơn mua lệch đơn mua chưa gỡ chặn: không trả được. */
+  blocked_reason?: string | null;
 };
 
 export function CashFromInvoicesScreen({ kind }: { kind: 'receipt' | 'payment' }) {
@@ -209,7 +211,7 @@ export function CashFromInvoicesScreen({ kind }: { kind: 'receipt' | 'payment' }
       setBusy(false);
     }
   }
-  const allOn = docs.length > 0 && docs.every((d) => (pick[key(d)] ?? 0) > 0);
+  const allOn = docs.some((d) => !d.blocked_reason) && docs.every((d) => !!d.blocked_reason || (pick[key(d)] ?? 0) > 0);
   return (
     <div className="split">
       <div className="toolbar from-inv-bar">
@@ -231,7 +233,7 @@ export function CashFromInvoicesScreen({ kind }: { kind: 'receipt' | 'payment' }
           <div className="from-inv-wrap">
             <table className="plain-table">
               <thead><tr>
-                <th style={{ width: 34 }}><input type="checkbox" checked={allOn} onChange={(e) => setPick(e.target.checked ? Object.fromEntries(docs.map((d) => [key(d), Number(d.remaining)])) : {})} /></th>
+                <th style={{ width: 34 }}><input type="checkbox" checked={allOn} onChange={(e) => setPick(e.target.checked ? Object.fromEntries(docs.filter((d) => !d.blocked_reason).map((d) => [key(d), Number(d.remaining)])) : {})} /></th>
                 <th>Chứng từ</th><th>Số hoá đơn</th><th>Ngày</th><th>Hạn</th><th className="num">Số tiền</th><th className="num">Đã {receipt ? 'thu' : 'trả'}</th>
                 <th className="num">Còn nợ</th><th className="num">Quá hạn</th><th className="num" style={{ width: 160 }}>{receipt ? 'Thu lần này' : 'Trả lần này'}</th>
               </tr></thead>
@@ -241,12 +243,13 @@ export function CashFromInvoicesScreen({ kind }: { kind: 'receipt' | 'payment' }
                   const on = (pick[k] ?? 0) > 0;
                   return (
                     <tr key={k} className={d.days_overdue > 0 ? 'row-overdue' : ''}>
-                      <td><input type="checkbox" checked={on} onChange={(e) => setPick({ ...pick, [k]: e.target.checked ? Number(d.remaining) : null })} /></td>
-                      <td>{d.voucher_id ? <button type="button" className="link-btn" onClick={() => openVoucher(d.voucher_type, d.voucher_id)}>{d.doc_no}</button> : d.doc_no}</td>
+                      <td><input type="checkbox" checked={on} disabled={!!d.blocked_reason} onChange={(e) => setPick({ ...pick, [k]: e.target.checked ? Number(d.remaining) : null })} /></td>
+                      <td>{d.voucher_id ? <button type="button" className="link-btn" onClick={() => openVoucher(d.voucher_type, d.voucher_id)}>{d.doc_no}</button> : d.doc_no}
+                        {d.blocked_reason && <> <span className="badge badge-err" title={d.blocked_reason}>Chặn thanh toán</span></>}</td>
                       <td>{d.invoice_no}</td><td>{fmtDate(d.doc_date)}</td><td>{fmtDate(d.due_date)}</td>
                       <td className="num">{fmtMoney(d.amount)}</td><td className="num">{fmtMoney(d.paid)}</td><td className="num"><b>{fmtMoney(d.remaining)}</b></td>
                       <td className="num">{d.days_overdue > 0 ? `${d.days_overdue} ngày` : ''}</td>
-                      <td><MoneyInput value={pick[k] ?? null} onChange={(v) => setPick({ ...pick, [k]: v })} /></td>
+                      <td><MoneyInput value={pick[k] ?? null} disabled={!!d.blocked_reason} onChange={(v) => setPick({ ...pick, [k]: v })} /></td>
                     </tr>
                   );
                 })}

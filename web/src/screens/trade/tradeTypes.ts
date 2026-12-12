@@ -197,6 +197,11 @@ export type TradeHeader = {
   status: 'draft' | 'posted';
   created_by_name?: string | null;
   posted_by_name?: string | null;
+  /** Hoá đơn mua lệch đơn mua (mỗi dòng một câu); null = khớp / chưa bật đối chiếu. */
+  match_issues?: string | null;
+  payment_released_at?: string | null;
+  payment_released_by_name?: string | null;
+  payment_release_note?: string | null;
 };
 
 export type Posting = {

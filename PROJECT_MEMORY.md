@@ -218,6 +218,11 @@
   (varchar[] — Dapper không khớp mảng với hàm dựng record: đọc `array_to_string(serials, chr(10))` rồi tách); tính giá thành lưu serial trong
   `period_jobs.detail`. Tính lại giá thành: xoá NK cũ với `DeleteInTxAsync(checkSerials: false)` rồi `EnsureAsync(NK mới, serial NK cũ)` — serial đã bán sau
   vẫn hợp lệ nếu lượt mới ghi lại. Cùng một ngày serial nhập tính trước xuất (`SerialRules.Walk`).
+- **Đối chiếu hoá đơn mua (154)**: `InvoiceMatchStore.RefreshAsync` chạy cuối `TradeService.SaveCoreAsync` (mọi đường lưu, cả Excel / SaveInTxAsync) và khi
+  ghi sổ (`SetPostedAsync`) — luỹ kế chỉ tính hoá đơn MH khác đã ghi sổ. "Bị chặn" = `match_issues` có, `payment_released_at` null, đã ghi sổ
+  (`InvoiceMatchStore.BlockedSql`). Chặn ở `DebtSettlementEndpoints.SaveItemsAsync` (mọi đường đối trừ / phiếu thu chi từ hoá đơn / trả tiền hàng loạt) và
+  `SuggestAsync` bỏ qua; `WsInvoice.BlockedReason`, open-invoices / due-invoices trả `blocked_reason`. Đường trả tiền theo hoá đơn mới phải đi qua SaveItemsAsync.
+  Nội dung lệch không đổi khi lưu lại → giữ gỡ chặn; đổi → gỡ chặn hết hiệu lực. Bật / tắt không tính lại hoá đơn cũ. Quyền `payment.release`.
 - **Hoa hồng (145)**: số cần hạch toán = được hưởng (tính lại mỗi lần từ chứng từ hiện tại) − đã hạch toán (`commission_posted_lines` theo hoá đơn × NV) — không có
   trạng thái "đã tính"; huỷ chỉ lần hạch toán gần nhất. Đổi cách ghi nhận giữa các lần (khi xuất hoá đơn / theo tiền thu) vẫn đúng vì chỉ hạch toán phần chênh.
 - **Phiếu dịch vụ (146)**: bảng vẫn tên `warranty_claims` (API `/warranty-claims`, màn `sales/warranty`) — đã mở rộng thành phiếu dịch vụ; `coverage` tính lại mỗi lần lưu
