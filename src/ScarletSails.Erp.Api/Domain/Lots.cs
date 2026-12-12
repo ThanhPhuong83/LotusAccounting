@@ -82,7 +82,7 @@ public static class LotTrace
     public const int MaxDepth = 30;
     public const int MaxNodes = 5000;
     public static readonly string[] SaleKinds = ["sale", "delivery"];
-    public static readonly string[] MakeKinds = ["production", "assembly", "job"];
+    public static readonly string[] MakeKinds = ["production", "assembly", "subcontract", "job"];
 
     public static async Task<LotTraceResult> ForwardAsync(ILotGraph g, IReadOnlyCollection<LotNode> roots)
     {

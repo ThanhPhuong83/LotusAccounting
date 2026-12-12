@@ -103,6 +103,8 @@ public sealed class TradeService(Db db)
         // Kiểm tra chất lượng khi nhập (158): chứng từ do xử lý hàng không đạt lập chỉ huỷ bằng huỷ xử lý.
         await QcStore.EnsureNotDispositionAsync(conn, tx, id);
         await MaintenanceStore.EnsureVoucherFreeAsync(conn, tx, id);
+        // Gia công ngoài (161): chứng từ do lệnh gia công lập chỉ sửa / xoá qua màn Gia công ngoài.
+        await SubcontractEndpoints.EnsureVoucherFreeAsync(conn, tx, id);
     }
 
     /// <summary>Dựng lại chứng từ hàng hoá trong giao dịch có sẵn (lệnh lắp ráp đổi đơn giá phiếu nhập sau khi tính giá xuất kho).</summary>
@@ -270,7 +272,7 @@ public sealed class TradeService(Db db)
                 vouchers++;
             }
 
-            // Lắp ráp / tháo dỡ: giá trị phiếu nhập theo giá xuất vừa tính → tính lại tối đa 3 lượt cho tới khi khớp.
+            // Lắp ráp / tháo dỡ, gia công ngoài (161): giá trị phiếu nhập theo giá xuất vừa tính → tính lại tối đa 3 lượt cho tới khi khớp.
             for (var pass = 0; pass < 3; pass++)
             {
                 var avg = perWh ? await MonthlyAverageByWarehouse(conn, tx, companyId, m, monthEnd) : (await conn.QueryAsync<(int ItemId, decimal Qty, decimal Value, decimal Fallback)>("""
@@ -301,7 +303,9 @@ public sealed class TradeService(Db db)
                     foreach (var i in touched) items.Add(i);
                     if (pass == 0) vouchers++;
                 }
-                if (!await AssemblyEndpoints.SyncAsync(conn, tx, companyId, userId, m, monthEnd)) break;
+                var assemblyChanged = await AssemblyEndpoints.SyncAsync(conn, tx, companyId, userId, m, monthEnd);
+                var subcontractChanged = await SubcontractEndpoints.SyncAsync(conn, tx, companyId, userId, m, monthEnd);
+                if (!assemblyChanged && !subcontractChanged) break;
             }
             // Trạng thái cho kiểm tra trước khi khoá sổ: tháng vừa tính xong không còn "cần tính lại".
             // Chứng từ kho đổi trong lúc tính tháng này (conc_seq tăng — dòng chờ 077 đã commit; giao dịch đang áp dòng chờ thì "for update" chờ nó

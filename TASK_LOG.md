@@ -1,5 +1,32 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Gia công ngoài (161)
+- Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (8). Đã hỏi 4 quyết định: NVL giao sang **kho tại bên gia công** (tồn thật, TK kho đơn vị chọn — giữ
+  152 hoặc 154), tiêu hao = **định mức × SL nhận, sửa được**, phần còn lại xử lý khi **quyết toán** (nhận lại / bồi thường 1388 / tính vào giá thành), phí gia
+  công **ghi khi nhận** (MH chưa nhận hoá đơn Nợ 154 / Có 331, thuế ghi ở Nhận hoá đơn), **chi phí khác là dòng trên lần nhận** (Nợ 154 / Có TK chọn).
+- 161: `company_settings.subcontract_wip_account` (154) / `subcontract_claim_account` (1388); `warehouses.is_subcontract`; `subcontract_orders` (+ lines,
+  materials), `subcontract_transfers`, `subcontract_receipts` (+ lines, materials, costs), `subcontract_settlements` (+ lines); `vouchers.subcontract_order_id`.
+- `Domain/Subcontract.cs` (`SubcontractRules`: số GC yyMM-nnnn, tiêu hao theo định mức, còn phải giao, chia giá trị thành phẩm theo NVL + phí, kiểm quyết
+  toán); `SubcontractEndpoints` (`/subcontract`: tuỳ chọn TK, định mức mặt hàng, lệnh — lập / sửa / xoá / huỷ (bắt lý do, chặn khi đã nhận hoặc còn NVL) /
+  mở lại; giao / nhận lại NVL = CK tự chọn lô; lần nhận = XK tiêu hao (đầu phiếu Nợ TK tập hợp) + MH phí (chưa nhận hoá đơn, dòng TK tập hợp) + PK chi phí khác
+  + NK thành phẩm (lô / hạn dùng / serial / vị trí, kiểm tra chất lượng 158); sửa lần nhận = huỷ + lập lại; quyết toán (quyền approve) = CK nhận lại + XK bồi
+  thường + XK tính vào giá thành và CP phân bổ vào các NK của lệnh; NVL tại bên gia công + đối chiếu tồn sổ kho).
+- Khoá: chứng từ có `subcontract_order_id` chỉ sửa / xoá qua màn lệnh (`EnsureVoucherFreeAsync` trong `TradeService.EnsureNotPeriodEnd`,
+  `VoucherService.EnsureNotAssemblyCost`); xoá lần nhận chặn khi hoá đơn phí đã nhận, kiểm tra chất lượng đã kết luận, lệnh đã quyết toán.
+- Tính lại giá xuất kho: `SubcontractEndpoints.SyncAsync` chạy cùng vòng với lắp ráp (tối đa 3 lượt) — cập nhật giá NK theo giá XK hiện tại + phí + chi phí, số
+  tiền CP quyết toán. Tính giá thành tháng bỏ sổ cái chứng từ gia công (`PeriodEndService.CostEntries`) để 154 của gia công không lẫn vào giá thành sản xuất.
+- MRP / ATP: thành phẩm lệnh còn phải nhận là nguồn "SC" ngày phải trả; NVL còn phải giao là nhu cầu. Truy xuất lô: nguồn gốc "subcontract", truy xuôi /
+  ngược qua lần nhận (`Lots.MakeKinds` thêm subcontract). Việc cần làm: lệnh quá hạn trả, lệnh đã nhận đủ chưa quyết toán. Danh mục kho: cờ "Tại bên gia
+  công" bắt buộc bên gia công là NCC, chặn bỏ cờ / đổi bên khi đã có lệnh. Quyền `subcontract.edit` / `subcontract.approve`.
+- Web: màn Kho › Gia công ngoài (lệnh theo trạng thái, chi tiết lệnh — thành phẩm + định mức, NVL của lệnh, giao / nhận lại, lần nhận, quyết toán; NVL tại bên
+  gia công + đối chiếu; tuỳ chọn TK); cột / ô Tại bên gia công ở danh mục kho; nhãn MRP / ATP / truy xuất lô / nhật ký hệ thống.
+- Lỗi tìm ra khi chạy t208: dòng chi phí khác của lần nhận chưa lưu vào `subcontract_receipt_costs` nên tính lại giá bỏ mất 100.000 (154 lệch) — đã sửa, thêm
+  kiểm chi tiết lần nhận; truy xuôi lô không tới thành phẩm vì `MakeKinds` thiếu subcontract — đã thêm.
+- Kiểm thử: `dotnet test` 883/883 (+4 `SubcontractTests`); `tests/live/t208.py` TẤT CẢ OK (sổ cái từng bước, 154 cân sau mỗi bước và sau tính lại giá, quyết
+  toán / huỷ quyết toán, NVL tại bên gia công, truy xuất lô, việc cần làm, kho TK 154, huỷ / mở lại / xoá); `ui/erp-208-shot.js` UI OK; hồi quy t206, t205, t118, t142,
+  t148, t168, t169, t171, t150, t149, t125, t058, t057, t074, t153–t156, t164, t170, t175–t178, t182, t184, t187, t190, t194, t197, t201, t203, t204,
+  t207, t208 đều rc=0 bad=0, dọn về mốc `1 616527500.00/50`.
+
 ## 2026-12-12 — Claude — Bảo trì thiết bị nội bộ (160)
 - Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (7). Đã hỏi 4 quyết định: hạch toán theo loại lệnh (thường xuyên vào thẳng TK chi phí; sửa chữa lớn tập
   hợp TK sửa chữa lớn → kết chuyển chi phí hoặc chi phí trả trước phân bổ nhiều kỳ; nâng cấp tập hợp → tăng nguyên giá theo cách đánh giá lại hiện có, chọn

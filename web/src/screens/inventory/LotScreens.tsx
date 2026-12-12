@@ -14,15 +14,15 @@ import { openVoucher } from '../cash/CashScreens';
 
 const qty = (v: number | null | undefined) => (v == null ? '' : fmtMoney(Number(v), Number.isInteger(Number(v)) ? 0 : 3));
 const ORIGIN: Record<string, string> = {
-  purchase: 'Mua hàng', receipt: 'Nhập từ nhà cung cấp', production: 'Thành phẩm sản xuất', assembly: 'Lắp ráp / tháo dỡ', return: 'Khách trả lại',
+  purchase: 'Mua hàng', receipt: 'Nhập từ nhà cung cấp', production: 'Thành phẩm sản xuất', assembly: 'Lắp ráp / tháo dỡ', subcontract: 'Gia công ngoài', return: 'Khách trả lại',
   opening: 'Tồn đầu kỳ', other: 'Nhập khác',
 };
 const RELATION: Record<string, string> = { root: 'Lô truy xuất', derived: 'Thành phẩm dùng lô', returned: 'Hàng khách trả lại', source: 'Lô nguồn' };
 const USE_KIND: Record<string, string> = {
-  sale: 'Bán hàng', delivery: 'Giao hàng', production: 'Xuất cho lệnh sản xuất', assembly: 'Xuất lắp ráp / tháo dỡ', job: 'Xuất vào chi phí sản xuất',
+  sale: 'Bán hàng', delivery: 'Giao hàng', production: 'Xuất cho lệnh sản xuất', assembly: 'Xuất lắp ráp / tháo dỡ', subcontract: 'Xuất gia công ngoài', job: 'Xuất vào chi phí sản xuất',
   return_supplier: 'Trả lại nhà cung cấp', transfer: 'Chuyển kho', other: 'Xuất khác',
 };
-const LINK_KIND: Record<string, string> = { production: 'Lệnh sản xuất', assembly: 'Lắp ráp / tháo dỡ', job: 'Chi phí sản xuất tháng', return: 'Khách trả lại' };
+const LINK_KIND: Record<string, string> = { production: 'Lệnh sản xuất', assembly: 'Lắp ráp / tháo dỡ', subcontract: 'Gia công ngoài', job: 'Chi phí sản xuất tháng', return: 'Khách trả lại' };
 const CUSTOMER_STATUS: Record<string, string> = { pending: 'Chưa liên hệ', notified: 'Đã thông báo', returned: 'Đã thu hồi', closed: 'Không thu hồi được' };
 const statusBadge = (s: string) => (s === 'returned' ? 'badge-ok' : s === 'closed' ? '' : s === 'notified' ? 'badge-warn' : 'badge-err');
 

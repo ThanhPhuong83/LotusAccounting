@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-12 — Gia công ngoài
+- Màn **Kho › Gia công ngoài**. Danh mục Kho có thêm ô **Tại bên gia công** (chọn bên gia công); TK kho của kho này để trống giữ TK của NVL (152…) hoặc đặt TK
+  riêng (vd 154) theo quy định của đơn vị.
+- **Lệnh gia công** (số GC năm tháng-số thứ tự): bên gia công, kho tại bên gia công, kho nhận thành phẩm, dịch vụ phí gia công, các thành phẩm (số lượng, đơn
+  giá phí) và **định mức NVL cho một thành phẩm** (lấy theo định mức mặt hàng, sửa được). Huỷ lệnh phải ghi lý do.
+- **Giao NVL / nhận lại NVL** bằng phiếu chuyển kho sang / từ kho tại bên gia công (hàng theo lô tự chọn lô nhập trước).
+- **Nhận thành phẩm** nhiều lần: chương trình lập phiếu xuất NVL tiêu hao (theo định mức × số nhận, sửa được), hoá đơn phí gia công chưa nhận hoá đơn (thuế
+  ghi khi nhận hoá đơn ở Nhận hoá đơn), phiếu kế toán chi phí khác (vận chuyển…) và phiếu nhập thành phẩm với giá trị = NVL + phí + chi phí; ghi được số lô,
+  hạn dùng, serial, vị trí, qua kiểm tra chất lượng nếu mặt hàng phải kiểm. Tính lại giá xuất kho tự cập nhật giá thành phẩm.
+- **Quyết toán** NVL còn ở bên gia công: nhận lại về kho, bắt bồi thường (TK 1388) hoặc tính vào giá thành phẩm; huỷ quyết toán để sửa.
+- **NVL tại bên gia công** theo từng lệnh và đối chiếu với tồn sổ của kho tại bên gia công. Lệnh quá hạn trả / đã nhận đủ chưa quyết toán hiện ở Việc cần
+  làm; MRP / khả năng đáp ứng tính thành phẩm sắp nhận từ gia công; truy xuất lô đi qua lệnh gia công. Quyền "Gia công ngoài — lập / duyệt quyết toán".
+
 ## 2026-12-12 — Bảo trì thiết bị nội bộ
 - Màn **Tài sản › Bảo trì thiết bị** cho TSCĐ và CCDC trên danh mục tài sản (CCDC đã phân bổ hết vẫn bảo trì được nếu chưa ghi giảm).
 - **Kế hoạch bảo trì**: chu kỳ theo ngày / tháng và / hoặc theo **chỉ số sử dụng** (giờ máy, km, sản phẩm…), báo trước theo số ngày / chỉ số; đến hạn theo

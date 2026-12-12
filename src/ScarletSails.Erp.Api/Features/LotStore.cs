@@ -138,13 +138,15 @@ public static class LotStore
                    p.code as "PartnerCode", p.name as "PartnerName",
                    case when v.voucher_type = 'MH' then 'purchase' when v.voucher_type = 'TL' then 'return'
                         when t.completion_id is not null or pj.id is not null then 'production' when ao.id is not null then 'assembly'
+                        when sr.id is not null then 'subcontract'
                         when v.partner_id is not null then 'receipt' else 'other' end as "Origin",
-                   coalesce(po.code, ao.order_no, case when pj.id is not null then 'Tính giá thành tháng ' || lpad(pj.month::text, 2, '0') || '/' || pj.year end) as "OriginRef"
+                   coalesce(po.code, ao.order_no, so.order_no, case when pj.id is not null then 'Tính giá thành tháng ' || lpad(pj.month::text, 2, '0') || '/' || pj.year end) as "OriginRef"
             from trade_lines t join vouchers v on v.id = t.voucher_id join items i on i.id = t.item_id
             left join warehouses w on w.id = t.warehouse_id left join partners p on p.id = v.partner_id
             left join production_completions c on c.id = t.completion_id left join production_orders po on po.id = c.order_id
             left join period_jobs pj on pj.voucher2_id = v.id and pj.job = 'costing'
             left join assembly_orders ao on ao.in_voucher_id = v.id
+            left join subcontract_receipts sr on sr.in_voucher_id = v.id left join subcontract_orders so on so.id = sr.order_id
             where t.id = any(@lids) and v.company_id = @companyId
             union all
             select null, o.id, o.item_id, i.code, i.name, i.unit, o.lot_no, coalesce(o.lot_no, 'Tồn đầu kỳ'), null, null, null, null,
@@ -227,13 +229,15 @@ public sealed class DbLotGraph(IDbConnection conn, IDbTransaction? tx, int compa
             select t.id as "LineId", t.source_line_id as "SrcLine", t.source_opening_id as "SrcOpening",
                    case when v.voucher_type = 'HD' then 'sale' when v.voucher_type = 'TM' then 'return_supplier' when v.voucher_type = 'CK' then 'transfer'
                         when v.is_delivery then 'delivery' when v.production_order_id is not null then 'production' when ao.id is not null then 'assembly'
+                        when v.subcontract_order_id is not null then 'subcontract'
                         when v.header_account like '621%' or v.header_account like '154%' then 'job' else 'other' end as "Kind",
                    v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", t.line_no as "LineNo",
                    v.posting_date::timestamp as "Date", t.quantity as "Quantity", v.partner_id as "PartnerId",
-                   coalesce(po.code, ao.order_no, j.code) as "Ref"
+                   coalesce(po.code, ao.order_no, sco.order_no, j.code) as "Ref"
             from trade_lines t join vouchers v on v.id = t.voucher_id
             left join production_orders po on po.id = v.production_order_id
             left join assembly_orders ao on ao.out_voucher_id = v.id
+            left join subcontract_orders sco on sco.id = v.subcontract_order_id
             left join jobs j on j.id = t.job_id
             where v.company_id = @companyId and v.status = 'posted' and not v.price_only and v.voucher_type in ('HD', 'XK', 'TM', 'CK')
               and (t.source_line_id = any(@lids) or t.source_opening_id = any(@oids))
@@ -262,6 +266,12 @@ public sealed class DbLotGraph(IDbConnection conn, IDbTransaction? tx, int compa
             join trade_lines t on t.voucher_id = ao.in_voucher_id join vouchers v on v.id = t.voucher_id and v.status = 'posted'
             where u.id = any(@ids)
             union all
+            select u.id, t.id, 'subcontract', so.order_no
+            from trade_lines u join subcontract_receipts r on r.out_voucher_id = u.voucher_id join subcontract_orders so on so.id = r.order_id
+            join subcontract_receipt_lines rl on rl.receipt_id = r.id join subcontract_receipt_materials m on m.receipt_line_id = rl.id and m.line_no = u.line_no
+            join trade_lines t on t.voucher_id = r.in_voucher_id and t.line_no = rl.line_no join vouchers v on v.id = t.voucher_id and v.status = 'posted'
+            where u.id = any(@ids)
+            union all
             select u.id, t.id, 'job', 'Tính giá thành tháng ' || lpad(pj.month::text, 2, '0') || '/' || pj.year
             from trade_lines u join vouchers uv on uv.id = u.voucher_id
             join period_jobs pj on pj.company_id = uv.company_id and pj.job = 'costing'
@@ -269,6 +279,7 @@ public sealed class DbLotGraph(IDbConnection conn, IDbTransaction? tx, int compa
             join trade_lines t on t.voucher_id = pj.voucher2_id and t.completion_id is null and (u.job_id is null or t.job_id = u.job_id)
             join vouchers v on v.id = t.voucher_id and v.status = 'posted'
             where u.id = any(@ids) and uv.voucher_type = 'XK' and not exists(select 1 from assembly_orders a where a.out_voucher_id = uv.id)
+              and uv.subcontract_order_id is null
               and (uv.production_order_id is not null or uv.header_account like '621%' or uv.header_account like '154%')
             """, new { ids }, tx);
         return rows.Select(r => new LotLink(byLine[r.Use].From, LotNode.Line(r.Child), r.Kind, r.Via, r.Use)).ToList();
@@ -308,11 +319,17 @@ public sealed class DbLotGraph(IDbConnection conn, IDbTransaction? tx, int compa
             join trade_lines x on x.voucher_id = ao.out_voucher_id join vouchers xv on xv.id = x.voucher_id and xv.status = 'posted'
             where t.id = any(@lids) and (x.source_line_id is not null or x.source_opening_id is not null)
             union all
+            select t.id, x.source_line_id, x.source_opening_id, 'subcontract', so.order_no, x.id
+            from trade_lines t join subcontract_receipts r on r.in_voucher_id = t.voucher_id join subcontract_orders so on so.id = r.order_id
+            join subcontract_receipt_lines rl on rl.receipt_id = r.id and rl.line_no = t.line_no join subcontract_receipt_materials m on m.receipt_line_id = rl.id
+            join trade_lines x on x.voucher_id = r.out_voucher_id and x.line_no = m.line_no join vouchers xv on xv.id = x.voucher_id and xv.status = 'posted'
+            where t.id = any(@lids) and (x.source_line_id is not null or x.source_opening_id is not null)
+            union all
             select t.id, x.source_line_id, x.source_opening_id, 'job', 'Tính giá thành tháng ' || lpad(pj.month::text, 2, '0') || '/' || pj.year, x.id
             from trade_lines t join period_jobs pj on pj.voucher2_id = t.voucher_id and pj.job = 'costing'
             join vouchers xv on xv.company_id = pj.company_id and xv.voucher_type = 'XK' and xv.status = 'posted'
                  and extract(year from xv.posting_date)::int = pj.year and extract(month from xv.posting_date)::int = pj.month
-                 and not exists(select 1 from assembly_orders a where a.out_voucher_id = xv.id)
+                 and not exists(select 1 from assembly_orders a where a.out_voucher_id = xv.id) and xv.subcontract_order_id is null
             join trade_lines x on x.voucher_id = xv.id and (x.job_id is null or x.job_id = t.job_id)
                  and (xv.production_order_id is not null or xv.header_account like '621%' or xv.header_account like '154%')
             where t.id = any(@lids) and t.completion_id is null and (x.source_line_id is not null or x.source_opening_id is not null)

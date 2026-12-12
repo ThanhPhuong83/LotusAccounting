@@ -609,7 +609,8 @@ export const warehouseCatalog: CatalogSpec = {
     { key: 'address', title: 'Địa chỉ', width: 300 },
     { key: 'keeper', title: 'Thủ kho', width: 160 },
     { key: 'inventory_account', title: 'TK kho riêng', width: 96, align: 'center' },
-    { key: 'partner_name', title: 'Đại lý nhận bán', width: 180 },
+    { key: 'partner_name', title: 'Đại lý / bên gia công', width: 180 },
+    { key: 'is_subcontract', title: 'Tại bên gia công', type: 'bool', width: 96 },
     { key: 'bin_count', title: 'Số vị trí', type: 'number', decimals: 0, width: 80 },
     { key: 'require_bin', title: 'Bắt buộc vị trí', type: 'bool', width: 96 },
     { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
@@ -622,15 +623,19 @@ export const warehouseCatalog: CatalogSpec = {
     { key: 'keeper', label: 'Thủ kho' },
     {
       key: 'inventory_account', label: 'TK kho riêng (để trống = theo mặt hàng)', type: 'select', options: detailAccounts(['15']),
-      help: 'Kho hàng gửi bán đại lý: chọn 157 — chuyển kho sang đây ghi Nợ 157 / Có 156, bán từ kho này giá vốn ghi Có 157. Cần bật tính giá xuất theo từng kho.',
+      help: 'Kho hàng gửi bán đại lý: chọn 157 — chuyển kho sang đây ghi Nợ 157 / Có 156, bán từ kho này giá vốn ghi Có 157. Kho tại bên gia công: để trống (giữ TK của NVL) hoặc chọn TK 154 theo quy định của đơn vị. Cần bật tính giá xuất theo từng kho.',
     },
     {
-      key: 'partner_id', label: 'Đại lý nhận bán', type: 'select',
+      key: 'partner_id', label: 'Đối tượng (đại lý nhận bán / bên gia công)', type: 'select',
       options: async () => (await loadCatalog('partners')).filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
     },
     {
       key: 'require_bin', label: 'Bắt buộc ghi vị trí (ngăn / kệ) trên phiếu nhập, xuất, chuyển', type: 'bool', span: 2,
       help: 'Khai báo vị trí ở danh mục Vị trí trong kho. Chứng từ phần mềm tự lập (tính giá thành, lắp ráp, kiểm kê) không bị chặn — hàng vào "chưa xếp vị trí".',
+    },
+    {
+      key: 'is_subcontract', label: 'Kho tại bên gia công (NVL giao gia công ngoài)', type: 'bool', span: 2,
+      help: 'Hàng ở kho này là NVL đang nằm ở bên nhận gia công (đối tượng của kho) — lệnh gia công ngoài giao / nhận lại NVL bằng phiếu chuyển kho sang kho này.',
     },
     { key: 'is_active', label: 'Đang sử dụng', type: 'bool' },
   ],

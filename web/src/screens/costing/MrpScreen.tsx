@@ -15,7 +15,7 @@ type Bucket = 'day' | 'week' | 'month';
 const BUCKET: Record<Bucket, string> = { day: 'Theo ngày', week: 'Gộp theo tuần', month: 'Gộp theo tháng' };
 const KIND: Record<string, string> = {
   OH: 'Tồn kho', SO: 'Đơn bán', FC: 'Dự báo / kế hoạch', MO: 'Lệnh sản xuất', OUT: 'Xuất kho', DEP: 'NVL cho lệnh dự kiến',
-  PO: 'Đơn mua', PR: 'Đề nghị mua', WIP: 'Đã hoàn thành chưa nhập kho', IN: 'Nhập kho', PLAN: 'Lệnh dự kiến',
+  PO: 'Đơn mua', PR: 'Đề nghị mua', WIP: 'Đã hoàn thành chưa nhập kho', SC: 'Lệnh gia công ngoài', IN: 'Nhập kho', PLAN: 'Lệnh dự kiến',
 };
 
 type RunRow = { id: number; run_date: string; end_date: string; bucket: Bucket; note: string | null; created_at: string; created_by_name: string | null;

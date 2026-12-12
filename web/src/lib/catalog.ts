@@ -32,6 +32,8 @@ export type Warehouse = {
   id: number; code: string; name: string; address: string | null; keeper: string | null; is_active: boolean;
   /** Vị trí trong kho (148): dòng nhập / xuất / chuyển của kho phải ghi vị trí; số vị trí đã khai báo. */
   require_bin?: boolean; bin_count?: number;
+  /** Kho tại bên gia công (161): partner_id = bên gia công. */
+  is_subcontract?: boolean; partner_id?: number | null;
 };
 /** Vị trí (ngăn / kệ) trong kho (148). */
 export type WarehouseBin = {

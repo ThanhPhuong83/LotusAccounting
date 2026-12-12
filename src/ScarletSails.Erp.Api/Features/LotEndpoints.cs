@@ -183,7 +183,7 @@ public static class LotEndpoints
         }).ToList();
 
         // Truy ngược: nhà cung cấp của lô nguồn; NVL / linh kiện xuất cho sản xuất không chỉ ra lô (không theo dõi lô) — không truy tiếp được.
-        var suppliers = forward ? [] : nodeOut.Where(n => n.origin is "purchase" or "receipt" or "opening").Select(n => new
+        var suppliers = forward ? [] : nodeOut.Where(n => n.origin is "purchase" or "receipt" or "opening" or "subcontract").Select(n => new
         {
             n.item_code, n.item_name, n.lot, n.origin, n.voucher_id, n.voucher_type, n.voucher_no, n.date, n.quantity, n.partner_code, n.partner_name, n.expiry_date,
         }).ToList();
@@ -202,10 +202,16 @@ public static class LotEndpoints
                 where x.source_line_id is null and x.source_opening_id is null
                 union all
                 select x.item_id, x.quantity, xv.voucher_no
+                from n join trade_lines t on t.id = n.id join subcontract_receipts r on r.in_voucher_id = t.voucher_id
+                join subcontract_receipt_lines rl on rl.receipt_id = r.id and rl.line_no = t.line_no join subcontract_receipt_materials m on m.receipt_line_id = rl.id
+                join trade_lines x on x.voucher_id = r.out_voucher_id and x.line_no = m.line_no join vouchers xv on xv.id = x.voucher_id and xv.status = 'posted'
+                where x.source_line_id is null and x.source_opening_id is null
+                union all
+                select x.item_id, x.quantity, xv.voucher_no
                 from n join trade_lines t on t.id = n.id join period_jobs pj on pj.voucher2_id = t.voucher_id and pj.job = 'costing'
                 join vouchers xv on xv.company_id = pj.company_id and xv.voucher_type = 'XK' and xv.status = 'posted'
                      and extract(year from xv.posting_date)::int = pj.year and extract(month from xv.posting_date)::int = pj.month
-                     and not exists(select 1 from assembly_orders a where a.out_voucher_id = xv.id)
+                     and not exists(select 1 from assembly_orders a where a.out_voucher_id = xv.id) and xv.subcontract_order_id is null
                 join trade_lines x on x.voucher_id = xv.id and (x.job_id is null or x.job_id = t.job_id)
                      and (xv.production_order_id is not null or xv.header_account like '621%' or xv.header_account like '154%')
                 where t.completion_id is null and x.source_line_id is null and x.source_opening_id is null

@@ -285,6 +285,11 @@ public static class MrpEndpoints
               and date_trunc('month', c.completion_date) > coalesce((select m from last), (date_trunc('month', @start::date) - interval '2 month')::date)
             group by l.item_id, to_char(c.completion_date, 'MM/YYYY')
             """, p, tx));
+
+        // Gia công ngoài (161): thành phẩm còn phải nhận của lệnh gia công đang mở (ngày phải trả), NVL theo định mức cho phần còn phải gia công (ngày lệnh).
+        var (ss, sd) = await SubcontractEndpoints.FlowsAsync(conn, tx, companyId);
+        supplies.AddRange(ss);
+        demands.AddRange(sd);
         return (supplies, demands);
     }
 

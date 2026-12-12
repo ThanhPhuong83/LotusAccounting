@@ -46,6 +46,8 @@ public static class SystemEndpoints
         [Perm.RecallApprove] = "Đóng / mở lại / xoá hồ sơ thu hồi sản phẩm (giải phóng lô)",
         [Perm.MaintenanceEdit] = "Lập / sửa kế hoạch bảo trì, chỉ số sử dụng, lệnh bảo trì thiết bị (chi phí, dừng máy), huỷ lệnh",
         [Perm.MaintenanceApprove] = "Hoàn thành / huỷ hoàn thành lệnh bảo trì (kết chuyển chi phí, chi phí trả trước, tăng nguyên giá do nâng cấp)",
+        [Perm.SubcontractEdit] = "Lập / sửa lệnh gia công ngoài, giao / nhận lại NVL, nhận thành phẩm gia công (tiêu hao NVL, phí gia công, chi phí khác)",
+        [Perm.SubcontractApprove] = "Quyết toán / huỷ quyết toán lệnh gia công (NVL còn lại: nhận lại kho, bắt bồi thường, tính vào giá thành)",
     };
 
     public static void Map(RouteGroupBuilder api)

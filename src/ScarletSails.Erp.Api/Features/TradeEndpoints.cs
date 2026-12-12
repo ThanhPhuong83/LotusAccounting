@@ -71,13 +71,14 @@ public static class TradeEndpoints
             new("address", "Địa chỉ", MaxLength: 500),
             new("keeper", "Thủ kho", MaxLength: 150),
             new("inventory_account", "TK kho riêng (hàng gửi bán 157…)", MaxLength: 20),
-            new("partner_id", "Đại lý nhận bán", FieldType.Int),
+            new("partner_id", "Đối tượng (đại lý nhận bán / bên gia công)", FieldType.Int),
             new("require_bin", "Bắt buộc ghi vị trí", FieldType.Bool),
+            new("is_subcontract", "Kho tại bên gia công", FieldType.Bool),
             new("is_active", "Đang dùng", FieldType.Bool),
         ],
         """
         select w.id, w.code, w.name, w.address, w.keeper, w.is_active, w.inventory_account, w.partner_id, p.code as partner_code, p.name as partner_name,
-               w.require_bin, (select count(*) from warehouse_bins b where b.warehouse_id = w.id)::int as bin_count
+               w.require_bin, (select count(*) from warehouse_bins b where b.warehouse_id = w.id)::int as bin_count, w.is_subcontract
         from warehouses w left join partners p on p.id = w.partner_id where w.company_id = @company_id order by w.code
         """, ValidateWarehouse);
 
@@ -256,7 +257,19 @@ public static class TradeEndpoints
                 throw new ErpException("Kho đã có phát sinh / tồn đầu kỳ — không đổi TK kho riêng được (bút toán cũ đã ghi theo TK cũ). Hãy lập kho mới.");
         }
         if (v["partner_id"] is int pid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from partners where id = @pid and company_id = @companyId)", new { pid, companyId }))
-            throw new ErpException("Đại lý không thuộc đơn vị đang làm việc.");
+            throw new ErpException("Đối tượng của kho không thuộc đơn vị đang làm việc.");
+        // Kho tại bên gia công (161): gắn đúng bên gia công (nhà cung cấp); lệnh gia công đã dùng kho thì không bỏ cờ / đổi bên gia công.
+        v["is_subcontract"] ??= false;
+        if (v["is_subcontract"] is true)
+        {
+            if (v["partner_id"] is not int sp) throw new ErpException("Kho tại bên gia công phải chọn đối tượng là bên nhận gia công.");
+            if (!await conn.ExecuteScalarAsync<bool>("select is_supplier from partners where id = @sp", new { sp }))
+                throw new ErpException("Bên gia công của kho phải là nhà cung cấp.");
+        }
+        if (v.TryGetValue("id", out var widv) && widv is int wid && await conn.ExecuteScalarAsync<string?>("""
+                select order_no from subcontract_orders where warehouse_id = @wid and (not @sub or partner_id is distinct from @p) limit 1
+                """, new { wid, sub = v["is_subcontract"] is true, p = v["partner_id"] as int? }) is { } sno)
+            throw new ErpException($"Kho đang dùng cho lệnh gia công {sno} — không bỏ đánh dấu kho tại bên gia công / đổi bên gia công được.");
     }
 
     private static async Task ValidateItem(IDbConnection conn, int companyId, Dictionary<string, object?> v)

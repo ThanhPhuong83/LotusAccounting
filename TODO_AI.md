@@ -24,8 +24,11 @@
       ~~(7) bảo trì thiết bị nội bộ (kế hoạch bảo trì TSCĐ, lệnh bảo trì, vật tư / chi phí vào TSCĐ hoặc chi phí)~~ (160 — còn có thể: trích trước chi phí
       sửa chữa lớn theo kế hoạch (335), danh mục thiết bị không phải TSCĐ / CCDC (bộ phận máy, phụ tùng), yêu cầu sửa chữa phát sinh từ bộ phận sử dụng → duyệt → lệnh,
       nhân công nội bộ lấy từ chấm công / đơn giá giờ, chỉ số sử dụng nhập Excel / từ thiết bị đo, chỉ số MTBF / MTTR, lịch bảo trì dạng lịch, in phiếu
-      công việc / biên bản nghiệm thu sửa chữa lớn, tách phần nâng cấp áp dụng từ tháng sau); (8) gia công ngoài (xuất nguyên vật liệu
-      cho bên gia công, theo dõi tồn ở bên gia công, nhận thành phẩm + phí gia công); (9) công đoạn sản xuất, trung tâm công việc, năng lực máy;
+      công việc / biên bản nghiệm thu sửa chữa lớn, tách phần nâng cấp áp dụng từ tháng sau); ~~(8) gia công ngoài (xuất nguyên vật liệu
+      cho bên gia công, theo dõi tồn ở bên gia công, nhận thành phẩm + phí gia công)~~ (161 — còn có thể: gia công nhiều công đoạn nối tiếp (thành phẩm
+      lệnh trước là NVL lệnh sau, chuyển thẳng giữa hai bên gia công), NCC giao NVL thẳng cho bên gia công (hoá đơn mua nhập kho tại bên gia công từ
+      màn lệnh), phí gia công theo bậc / theo hợp đồng, tạm ứng phí, in phiếu giao NVL / biên bản quyết toán NVL gửi bên gia công, nhận thành phẩm
+      bán thẳng cho khách từ kho bên gia công, nhập Excel định mức lệnh); (9) công đoạn sản xuất, trung tâm công việc, năng lực máy;
       (10) danh mục việc khoá sổ cuối kỳ (người phụ trách, hạn, trạng thái, phụ thuộc).
 - [x] ERP-SAP-GAPS (11/12, người dùng chọn làm theo thứ tự — xong 1–4, 6): ~~(1) đơn vị tính quy đổi~~ (140); ~~(2) phiếu giao hàng tách hoá đơn~~ (141);
       ~~(3) đề nghị mua → báo giá NCC → so sánh → đơn mua (có duyệt)~~ (142); ~~(4) doanh thu chưa thực hiện 3387 phân bổ nhiều kỳ~~ (143); ~~(6) lãi lỗ theo bộ phận / kênh / khu vực

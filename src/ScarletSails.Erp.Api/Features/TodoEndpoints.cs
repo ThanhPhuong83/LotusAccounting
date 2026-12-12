@@ -387,6 +387,29 @@ public static class TodoEndpoints
                     + " — huỷ hoàn thành rồi hoàn thành lại để kết chuyển đúng.", changed.Count, changed.Sum(d => d.Diff), "assets/maintenance"));
         });
 
+        // Gia công ngoài (161): lệnh quá ngày phải trả còn thành phẩm chưa nhận; lệnh đã nhận đủ thành phẩm chưa quyết toán NVL còn ở bên gia công.
+        // Hoá đơn phí gia công chưa nhận hoá đơn nằm trong mục hoá đơn mua chưa nhận hoá đơn (117).
+        await Try("subcontract-orders", async () =>
+        {
+            var r = await conn.QuerySingleAsync<(int Late, DateTime? Oldest, int Done)>("""
+                with o as (
+                    select o.id, o.due_date,
+                           bool_and(l.quantity <= coalesce((select sum(rl.quantity) from subcontract_receipt_lines rl where rl.order_line_id = l.id), 0)) as is_full
+                    from subcontract_orders o join subcontract_order_lines l on l.order_id = o.id
+                    where o.company_id = @companyId and o.status = 'open' group by o.id, o.due_date
+                )
+                select count(*) filter (where not is_full and due_date < @today::date)::int, min(due_date) filter (where not is_full and due_date < @today::date)::timestamp,
+                       count(*) filter (where is_full)::int
+                from o
+                """, new { companyId, today });
+            if (r.Late > 0)
+                items.Add(new("subcontract-late", "warn", $"{r.Late} lệnh gia công quá ngày phải trả còn thành phẩm chưa nhận",
+                    $"Ngày phải trả sớm nhất {Day(r.Oldest!.Value)} — đôn đốc bên gia công, ghi lần nhận thành phẩm ở Gia công ngoài.", r.Late, null, "inventory/subcontract"));
+            if (r.Done > 0)
+                items.Add(new("subcontract-settle", "info", $"{r.Done} lệnh gia công đã nhận đủ thành phẩm chưa quyết toán",
+                    "Quyết toán NVL còn ở bên gia công (nhận lại kho / bắt bồi thường / tính vào giá thành) để đóng lệnh ở Gia công ngoài.", r.Done, null, "inventory/subcontract"));
+        });
+
         // Dịch vụ sau bán (146): phiếu dịch vụ quá hạn xử lý (có phiếu khẩn đang mở → cần xử lý ngay), kỳ bảo trì quá hạn / sắp đến (7 ngày) chưa lập phiếu,
         // hợp đồng dịch vụ sắp hết hạn (30 ngày) để gia hạn.
         await Try("service-tickets", async () =>

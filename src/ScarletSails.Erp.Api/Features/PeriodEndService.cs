@@ -446,6 +446,9 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 select account, job_id, debit - credit from ledger_entries
                 where company_id = @companyId and posting_date <= @end::date and not (voucher_id = any(@exclude))
                   and (account like '154%' or account like '621%' or account like '622%' or account like '623%' or account like '627%')
+                  -- Gia công ngoài (161): chứng từ của lệnh gia công tự cân TK tập hợp (nhập thành phẩm = NVL + phí + chi phí), kể cả kho tại bên gia công
+                  -- đặt TK 154 — không thuộc giá thành sản xuất trong tháng.
+                  and not exists(select 1 from vouchers sv where sv.id = ledger_entries.voucher_id and sv.subcontract_order_id is not null)
             ) x group by account, job_id having sum(d) <> 0
             """, new { companyId, end = MonthEnd(y, m), exclude }, tx)).ToList();
         return new CostEntries2(

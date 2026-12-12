@@ -252,6 +252,13 @@
   `fixed_assets.maintenance_order_id` — không sửa giá trị / TK / kỳ ở danh mục, không huỷ ghi tăng riêng. Tính lại giá xuất kho có thể đổi giá trị XK gắn
   lệnh đã hoàn thành → việc cần làm "maintenance-drift" (huỷ hoàn thành rồi hoàn thành lại). Kế hoạch theo chỉ số: mốc = `completed_meter` của lần hoàn
   thành gần nhất (bắt buộc nhập), chưa có thì `start_meter`.
+- **Gia công ngoài (161)**: NVL ở bên gia công là tồn thật của kho `warehouses.is_subcontract` (bắt buộc `partner_id` là NCC). Mọi chứng từ do lệnh lập có
+  `vouchers.subcontract_order_id` và chỉ sửa / xoá qua màn lệnh (`SubcontractEndpoints.EnsureVoucherFreeAsync` trong `TradeService.EnsureNotPeriodEnd`,
+  `VoucherService.EnsureNotAssemblyCost`). Lần nhận lập theo thứ tự XK tiêu hao (đầu phiếu Nợ `wip_account`) → MH phí (InvoiceLater, dòng TK `wip_account`)
+  → PK chi phí khác → NK (đầu phiếu Có `wip_account`); `subcontract_receipt_lines.line_no` = dòng NK, `subcontract_receipt_materials.line_no` = dòng XK.
+  Giá trị NK do `SubcontractEndpoints.SyncAsync` tính lại trong vòng tính lại giá cùng lắp ráp (`TradeService`, tối đa 3 lượt) — thêm đường sinh giá nào
+  vào thành phẩm gia công thì phải đưa vào SyncAsync. `PeriodEndService.CostEntries` bỏ chứng từ có `subcontract_order_id` (154 gia công không vào giá thành
+  sản xuất). Truy xuất lô: kind "subcontract" nằm trong `Lots.MakeKinds`; các nhánh 'job' của `LotStore` loại chứng từ gia công.
 - **Chiết khấu thương mại theo doanh số (157)**: căn cứ tính lại mỗi lần từ chứng từ (`RebateEndpoints.BasisAsync`): bên bán HD theo ngày chứng từ, bên mua
   MH (chỉ hàng tồn kho) theo ngày hoá đơn NCC; chứng từ có `rebate_settlement_id` luôn bị loại. Trừ trả lại / giảm giá theo ngày phát sinh trong kỳ (cả của
   hoá đơn kỳ trước). Quyết toán chụp căn cứ + bảng kê (`rebate_settlement_lines`), hoá đơn phát sinh sau trong kỳ không tự tính lại (bảng kê báo lệch).

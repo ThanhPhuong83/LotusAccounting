@@ -36,6 +36,7 @@ import { CashCountScreen } from './cash/CashCountScreen';
 import { BankConfirmScreen } from './cash/BankConfirmScreen';
 import { RecurringVoucherScreen } from './gl/RecurringVoucherScreen';
 import { AssemblyScreen } from './inventory/AssemblyScreen';
+import { SubcontractScreen } from './inventory/SubcontractScreen';
 import { QcScreen } from './inventory/QcScreen';
 import { LotTraceScreen, RecallScreen } from './inventory/LotScreens';
 import { PurchaseXmlScreen } from './purchase/PurchaseXmlScreen';
@@ -339,6 +340,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/stocktakes', title: 'Kiểm kê kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem ke bien ban thua thieu 1381 3381 chenh lech', render: () => <StocktakeScreen /> },
   { key: 'inventory/bin-moves', title: 'Điều chuyển vị trí trong kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'vi tri ngan ke o xep hang doi ke bin', render: () => <BinMoveScreen /> },
   { key: 'inventory/assembly', title: 'Lắp ráp, tháo dỡ', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lap rap thao do linh kien bo phan dinh muc 154 gop hang tach hang', render: () => <AssemblyScreen /> },
+  { key: 'inventory/subcontract', title: 'Gia công ngoài', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'gia cong ngoai thue gia cong xuong may nvl giao gia cong phi gia cong quyet toan dinh muc kho tai ben gia cong 154', render: () => <SubcontractScreen /> },
   { key: 'inventory/quality', title: 'Kiểm tra chất lượng khi nhập', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem tra chat luong qc kcs nghiem thu hang nhap chi tieu mau khong dat tra lai huy hang loi chap nhan co dieu kien giam gia khoa ton', render: () => <QcScreen /> },
   { key: 'inventory/recalls', title: 'Thu hồi sản phẩm', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'thu hoi san pham recall lo loi chan lo khach hang da ban truy xuat nguon goc', render: () => <RecallScreen /> },
   { key: 'inventory/production-orders', title: 'Lệnh sản xuất', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lenh san xuat xuat nvl thanh pham', render: () => <ProductionOrderScreen /> },
