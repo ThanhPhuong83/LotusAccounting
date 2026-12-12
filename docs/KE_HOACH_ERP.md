@@ -150,6 +150,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Serial trên lắp ráp / giá thành (153) | Serial hàng chính + linh kiện trên lệnh lắp ráp / tháo dỡ, serial thành phẩm khi Tính giá thành; ghi sổ thiếu serial bị chặn | **Đã xong (12/12/2026)** |
 | Đối chiếu hoá đơn mua với đơn mua (154) | Dung sai đơn giá / số lượng ở tuỳ chọn đơn vị; hoá đơn lệch bị chặn thanh toán (phiếu chi từ hoá đơn, đề xuất thanh toán, đối trừ); gỡ chặn có quyền + lý do | **Đã xong (12/12/2026)** |
 | Đánh giá nhà cung cấp (155) | Điểm giá / đúng hạn / đủ số lượng / chất lượng theo trọng số, hạng A–D, lưu kết quả kỳ, hạng ở so sánh báo giá NCC | **Đã xong (12/12/2026)** |
+| Chiết khấu thương mại theo doanh số (157) | Thoả thuận bậc thang (duyệt), quyết toán bằng hoá đơn điều chỉnh kèm bảng kê / trừ trên hoá đơn kỳ sau (NĐ 70/2025), bên mua thành giảm giá hàng mua, trích trước hằng tháng, tiến độ, việc cần làm | **Đã xong (12/12/2026)** |
 | Khả năng đáp ứng đơn bán (156) | Tồn + hàng sắp về − đã hứa theo ngày; dải kiểm tra trên đơn bán (ngày đủ hàng, dời ngày giao), màn phân bổ dòng đơn bán, việc cần làm | **Đã xong (12/12/2026)** |
 | Đối chiếu đợt 2 với ERP lớn | Đánh giá nhà cung cấp, khả năng đáp ứng đơn bán, chiết khấu theo doanh số kỳ, kiểm tra chất lượng, truy xuất lô, bảo trì thiết bị, gia công ngoài, công đoạn / năng lực, danh mục khoá sổ (TODO_AI.md ERP-GAPS-2) | Kế hoạch |
 

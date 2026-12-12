@@ -93,6 +93,12 @@ public sealed class TradeService(Db db)
             throw new ErpException("Phiếu này do Tính giá thành tự lập — hãy chạy lại hoặc huỷ ở màn Tính giá thành.");
         if (await conn.ExecuteScalarAsync<string?>("select order_no from assembly_orders where out_voucher_id = @id or in_voucher_id = @id limit 1", new { id }, tx) is { } ano)
             throw new ErpException($"Phiếu này do lệnh lắp ráp / tháo dỡ {ano} lập — hãy huỷ thực hiện ở màn Lắp ráp, tháo dỡ.");
+        // Chiết khấu thương mại theo doanh số (157): chứng từ do quyết toán lập chỉ huỷ bằng huỷ quyết toán.
+        if (await conn.ExecuteScalarAsync<string?>("""
+                select a.code || ' kỳ ' || to_char(s.period_from, 'DD/MM/YYYY') || ' – ' || to_char(s.period_to, 'DD/MM/YYYY')
+                from vouchers v join rebate_settlements s on s.id = v.rebate_settlement_id join rebate_agreements a on a.id = s.agreement_id where v.id = @id
+                """, new { id }, tx) is { } rs)
+            throw new ErpException($"Chứng từ này do quyết toán chiết khấu thương mại {rs} lập — hãy huỷ quyết toán ở màn Chiết khấu thương mại theo doanh số.");
     }
 
     /// <summary>Dựng lại chứng từ hàng hoá trong giao dịch có sẵn (lệnh lắp ráp đổi đơn giá phiếu nhập sau khi tính giá xuất kho).</summary>
@@ -165,6 +171,16 @@ public sealed class TradeService(Db db)
             """, new { voucherId }, tx);
         if (receipt is not null)
             throw new ErpException($"Không {action} được: hoá đơn mua này đã nhận hoá đơn {receipt} — xoá lần nhận hoá đơn (Mua hàng › Nhận hoá đơn) trước.");
+        // Chiết khấu thương mại theo doanh số (157): hoá đơn đã vào bảng kê quyết toán, hoặc có khoản chiết khấu trừ trên hoá đơn này.
+        var rebate = await conn.ExecuteScalarAsync<string?>("""
+            select a.code || ' kỳ ' || to_char(s.period_from, 'DD/MM/YYYY') || ' – ' || to_char(s.period_to, 'DD/MM/YYYY')
+            from rebate_settlements s join rebate_agreements a on a.id = s.agreement_id
+            where exists(select 1 from rebate_settlement_lines l where l.settlement_id = s.id and l.voucher_id = @voucherId)
+               or exists(select 1 from vouchers r where r.rebate_settlement_id = s.id and r.rebate_invoice_id = @voucherId)
+            limit 1
+            """, new { voucherId }, tx);
+        if (rebate is not null)
+            throw new ErpException($"Không {action} được: hoá đơn này thuộc quyết toán chiết khấu thương mại {rebate} (bảng kê / chiết khấu trừ trên hoá đơn) — huỷ quyết toán trước.", 409);
         var billed = (await conn.QueryAsync<string>("""
             select distinct v.voucher_no from trade_lines t join trade_lines s on s.id = t.delivery_line_id join vouchers v on v.id = t.voucher_id
             where s.voucher_id = @voucherId and t.voucher_id <> @voucherId order by 1
@@ -731,9 +747,11 @@ public sealed class TradeService(Db db)
         IReadOnlyList<decimal>? basis = null;
         if (def.Kind == TradeKind.PurchaseCost)
         {
-            var src = (await conn.QueryAsync<(long Id, decimal Value)>(
-                "select id, cost_amount from trade_lines where id = any(@ids)",
-                new { ids = lines.Select(l => l.SourceLineId ?? 0).ToArray() }, tx)).ToDictionary(x => x.Id, x => x.Value);
+            // Giảm giá hàng mua do quyết toán chiết khấu thương mại (157): chia đúng số chiết khấu từng dòng hoá đơn mua trong bảng kê.
+            var src = (await conn.QueryAsync<(long Id, decimal Value)>(h.RebateSettlementId is int rsid
+                    ? "select trade_line_id, rebate_amount from rebate_settlement_lines where settlement_id = @rsid and trade_line_id = any(@ids)"
+                    : "select id, cost_amount from trade_lines where id = any(@ids)",
+                new { ids = lines.Select(l => l.SourceLineId ?? 0).ToArray(), rsid = h.RebateSettlementId }, tx)).ToDictionary(x => x.Id, x => x.Value);
             basis = lines.Select(l => src.GetValueOrDefault(l.SourceLineId ?? 0)).ToList();
         }
         var allocation = TradeRules.AllocateCosts(lines, costs, h.CostMethod ?? "value", basis);
@@ -932,7 +950,8 @@ public sealed class TradeService(Db db)
 
         // ---- Bút toán ----
         // Số tiền bút toán là VND; cột nguyên tệ (amount) chỉ có ở bút toán công nợ / doanh thu / thuế của chứng từ ngoại tệ.
-        var postings = TradeRules.BuildPostings(def, h.HeaderAccount ?? def.HeaderDefault, lines, costs, allocation, expensed, decimals)
+        var postings = TradeRules.BuildPostings(def, h.HeaderAccount ?? def.HeaderDefault, lines, costs, allocation, expensed, decimals,
+                def.Kind == TradeKind.SaleAllowance ? h.AllowanceAccount : null)
             .Where(p => p.Amount > 0).ToList();
         if (postings.Count > 0)
         {
@@ -1625,7 +1644,8 @@ public sealed class TradeService(Db db)
         string? Uom, decimal? UomFactor, decimal? UomQty, decimal? UomPrice, long? DeliveryLineId, int? BinId, int? ToBinId);
 
     private sealed record TradeHeader(long Id, string VoucherType, string VoucherNo, DateTime PostingDate, int? PartnerId, string? HeaderAccount,
-        string Currency, decimal ExchangeRate, string? CostMethod, bool IsImport, bool PriceOnly = false);
+        string Currency, decimal ExchangeRate, string? CostMethod, bool IsImport, bool PriceOnly = false, string? AllowanceAccount = null,
+        int? RebateSettlementId = null);
 
     private static async Task<TradeHeader> LoadHeader(IDbConnection conn, IDbTransaction tx, int companyId, long id, bool failFast = true)
     {
@@ -1634,7 +1654,8 @@ public sealed class TradeService(Db db)
         var h = await conn.QuerySingleOrDefaultAsync<TradeHeader>("""
             select id as "Id", voucher_type as "VoucherType", voucher_no as "VoucherNo", posting_date::timestamp as "PostingDate",
                    partner_id as "PartnerId", header_account as "HeaderAccount", currency as "Currency", exchange_rate as "ExchangeRate",
-                   cost_method as "CostMethod", is_import as "IsImport", price_only as "PriceOnly"
+                   cost_method as "CostMethod", is_import as "IsImport", price_only as "PriceOnly", allowance_account as "AllowanceAccount",
+                   rebate_settlement_id as "RebateSettlementId"
             from vouchers where id = @id and company_id = @companyId for update
             """, new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
         if (!TradeTypes.IsTrade(h.VoucherType)) throw new ErpException("Đây không phải chứng từ mua, bán, kho.");

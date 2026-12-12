@@ -62,6 +62,7 @@ import { OrderProgressScreen } from './trade/OrderProgressScreen';
 import { AvailabilityScreen } from './trade/AvailabilityScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SupplierEvaluationScreen } from './purchase/SupplierEvaluationScreen';
+import { RebateScreen } from './trade/RebateScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
 import { BinMoveScreen, BinStockScreen } from './inventory/BinScreens';
 import { BomScreen, CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen } from './costing/CostingExtraScreens';
@@ -283,6 +284,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/service-contracts', title: 'Hợp đồng dịch vụ, bảo trì', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'hop dong dich vu bao tri dinh ky thiet bi serial chu ky', render: () => <ServiceContractScreen /> },
   { key: 'sales/maintenance-schedule', title: 'Lịch bảo trì', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'lich bao tri dinh ky den han qua han hop dong dich vu', render: () => <MaintenanceScheduleScreen /> },
   { key: 'sales/serials', title: 'Tra cứu serial, bảo hành', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'serial so may imei khach mua han bao hanh', render: () => <SerialScreen /> },
+  { key: 'sales/rebates', title: 'Chiết khấu thương mại theo doanh số', module: 'sales', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'chiet khau thuong mai doanh so san luong bac thang thuong doanh so quyet toan bang ke hoa don dieu chinh 5211 trich truoc', render: () => <RebateScreen side="sale" /> },
   { key: 'sales/availability', title: 'Khả năng đáp ứng đơn bán', module: 'sales', group: 'Báo cáo', perm: 'voucher.view', keywords: 'du hang thieu hang giao dung han ton kho hang sap ve atp hua giao', render: () => <AvailabilityScreen /> },
   { key: 'sales/order-progress', title: 'Tình hình thực hiện đơn đặt hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'don hang da giao con lai tre han', render: () => <OrderProgressScreen kind="SO" /> },
   { key: 'sales/journal', title: 'Sổ nhật ký bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 's03a4 nhat ky ban hang ban chiu 131', render: () => <TradeJournalScreen kind="sale" /> },
@@ -317,6 +319,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'purchase/mrp', title: 'Hoạch định nhu cầu vật tư (MRP)', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'mrp hoach dinh nhu cau vat tu mua nvl thieu hang lap don mua de nghi mua', render: () => <MrpScreen /> },
   { key: 'purchase/order-progress', title: 'Tình hình thực hiện đơn mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'don mua da nhan con lai tre han', render: () => <OrderProgressScreen kind="PO" /> },
   { key: 'purchase/prices', title: 'Phân tích giá mua', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'so sanh gia nha cung cap lich su gia mua re nhat', render: () => <PurchasePriceScreen /> },
+  { key: 'purchase/rebates', title: 'Chiết khấu thương mại được hưởng theo doanh số', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'chiet khau thuong mai nha cung cap doanh so mua bac thang thuong doanh so quyet toan giam gia hang mua bang ke', render: () => <RebateScreen side="purchase" /> },
   { key: 'purchase/supplier-evaluation', title: 'Đánh giá nhà cung cấp', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'xep hang cham diem nha cung cap giao dung han du so luong chat luong tra lai gia', render: () => <SupplierEvaluationScreen /> },
   { key: 'purchase/charts', title: 'Biểu đồ mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'bieu do phan tich mua hang nha cung cap mat hang tuoi no phai tra', render: () => <PurchaseDashboard /> },
   { key: 'purchase/journal', title: 'Sổ nhật ký mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 's03a3 nhat ky mua hang mua chiu 331', render: () => <TradeJournalScreen kind="purchase" /> },

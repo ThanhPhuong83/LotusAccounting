@@ -410,8 +410,10 @@ public static class TradeRules
     /// </summary>
     /// <param name="expensed">Phần của từng chi phí × dòng vào thẳng giá vốn (hàng đã xuất trước khi có chi phí mua về sau).</param>
     /// <param name="fcDecimals">Số lẻ của nguyên tệ (chia nguyên tệ chi phí mua ngoại tệ).</param>
+    /// <param name="allowanceAccount">Giảm giá hàng bán: TK ghi Nợ thay 5213 (chiết khấu thương mại theo doanh số — 157, TK do đơn vị chọn).</param>
     public static List<Posting> BuildPostings(TradeTypeDef type, string header, IEnumerable<TradeLine> lines,
-        IReadOnlyList<TradeCost>? costs = null, decimal[][]? allocation = null, decimal[][]? expensed = null, int fcDecimals = 2)
+        IReadOnlyList<TradeCost>? costs = null, decimal[][]? allocation = null, decimal[][]? expensed = null, int fcDecimals = 2,
+        string? allowanceAccount = null)
     {
         var list = lines.ToList();
         var raw = new List<Posting>();
@@ -443,7 +445,8 @@ public static class TradeRules
                     break;
                 case TradeKind.SaleAllowance:
                     // Giảm giá hàng bán (hoá đơn điều chỉnh giảm): giảm doanh thu và thuế GTGT đầu ra, không ảnh hưởng kho / giá vốn.
-                    raw.Add(new(TradeTypes.SalesAllowance, header, l.NetVnd, "Giảm giá hàng bán", l.JobId, l.Net));
+                    raw.Add(new(allowanceAccount ?? TradeTypes.SalesAllowance, header, l.NetVnd,
+                        allowanceAccount is null ? "Giảm giá hàng bán" : "Chiết khấu thương mại", l.JobId, l.Net));
                     raw.Add(new(TradeTypes.VatOutput, header, l.VatVnd, "Giảm thuế GTGT đầu ra", l.JobId, l.VatAmount));
                     break;
                 case TradeKind.Purchase:

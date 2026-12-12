@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-12 — Chiết khấu thương mại theo doanh số
+- Màn **Chiết khấu thương mại theo doanh số** (Bán hàng → Nghiệp vụ) và **Chiết khấu thương mại được hưởng theo doanh số** (Mua hàng → Nghiệp vụ): lập
+  thoả thuận với khách hàng / nhà cung cấp — thời hạn, kỳ quyết toán (tháng / quý / nửa năm / năm / cả thời hạn), căn cứ doanh số hoặc số lượng, bậc thang
+  (áp cho toàn bộ hoặc luỹ tiến), mức % / tiền mỗi đơn vị / tiền cố định, phạm vi mặt hàng / nhóm hàng, có trừ hàng trả lại / giảm giá hay không. Thoả thuận
+  phải **duyệt** mới áp dụng (quyền riêng).
+- **Quyết toán** từng kỳ: xem trước căn cứ, bậc đạt, số chiết khấu và **bảng kê** từng hoá đơn được điều chỉnh (số tiền, tiền thuế), rồi chọn
+  **hoá đơn điều chỉnh kèm bảng kê** hoặc **trừ trên hoá đơn bán của lần mua cuối / kỳ sau** (hoá đơn điện tử có dòng chiết khấu thương mại, không vượt giá
+  trị hàng cùng thuế suất) — theo Nghị định 70/2025. Bên mua lập chứng từ giảm giá hàng mua theo hoá đơn của nhà cung cấp. Kỳ không đạt bậc thì chốt kỳ.
+  Huỷ quyết toán được khi chưa phát hành hoá đơn điện tử liên quan.
+- **Trích trước** chiết khấu hằng tháng ở Thực hiện cuối kỳ (TK Nợ / Có do đơn vị chọn ở **Tuỳ chọn đơn vị**); quyết toán tự hoàn nhập. TK chiết khấu
+  thương mại bên bán cũng chọn ở Tuỳ chọn đơn vị.
+- Tab **Tiến độ** (đạt bậc nào, còn thiếu bao nhiêu đến bậc sau) và **Sổ quyết toán**; **Việc cần làm** nhắc các kỳ đã kết thúc chưa quyết toán.
+
 ## 2026-12-12 — Kiểm tra khả năng đáp ứng đơn bán
 - Khi lập / sửa **đơn bán hàng**, chương trình báo ngay mặt hàng nào không đủ giao vào ngày giao: tính tồn kho hiện có cộng hàng sắp về (đơn mua, lệnh sản
   xuất đang làm), trừ phần đã hứa cho các đơn bán khác — kèm ngày sớm nhất đủ hàng và nút **Dời ngày giao**. Chỉ cảnh báo, không chặn lưu.

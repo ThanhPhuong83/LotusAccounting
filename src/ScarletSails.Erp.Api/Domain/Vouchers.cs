@@ -33,6 +33,8 @@ public static class VoucherTypes
         new("DL", "Đánh giá lại tài sản", HeaderSide.None, "", false, true),
         new("NT", "Thuế nhà thầu nước ngoài", HeaderSide.None, "", false, true),
         new("NH", "Nhận hoá đơn mua hàng", HeaderSide.None, "", false, true),
+        new("CT", "Trích trước chiết khấu thương mại", HeaderSide.None, "", false, true),
+        new("HT", "Hoàn nhập trích trước chiết khấu thương mại", HeaderSide.None, "", false, true),
     ];
 
     public static VoucherTypeDef Get(string? code)

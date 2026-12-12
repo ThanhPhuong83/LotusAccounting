@@ -41,6 +41,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         ("allocation", "PB", "Phân bổ công cụ dụng cụ"),
         ("deferred-revenue", "DT", "Phân bổ doanh thu chưa thực hiện"),
         ("loan-interest", "LV", "Trích lãi vay"),
+        ("rebate-accrual", "CT", "Trích trước chiết khấu thương mại"),
         ("costing", "GT", "Tính giá thành sản phẩm"),
         ("fx", "TG", "Đánh giá chênh lệch tỷ giá"),
         ("vat-offset", "KT", "Khấu trừ thuế GTGT"),
@@ -158,6 +159,16 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                         insert into deferred_revenue_lines(company_id, deferred_id, year, month, amount, voucher_id)
                         values (@companyId, @id, @y, @m, @amount, @voucherId)
                         """, new { companyId, id = r.Id, y, m, amount, voucherId }, tx);
+            // Trích trước chiết khấu thương mại (157): ghi số trích từng thoả thuận × kỳ theo chứng từ (huỷ / chạy lại xoá chứng từ → xoá theo).
+            if (job == "rebate-accrual")
+            {
+                var st = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
+                foreach (var a in (await RebateEndpoints.AccrualAsync(conn, tx, companyId, y, m, [])).Where(a => a.Delta != 0))
+                    await conn.ExecuteAsync("""
+                        insert into rebate_accrual_lines(company_id, agreement_id, period_from, year, month, estimate, amount, debit_account, credit_account, voucher_id)
+                        values (@companyId, @AgreementId, @PeriodFrom, @y, @m, @Estimate, @Delta, @debit, @credit, @voucherId)
+                        """, new { companyId, a.AgreementId, a.PeriodFrom, y, m, a.Estimate, a.Delta, debit = st.RebateAccrualDebit, credit = st.RebateAccrualCredit, voucherId }, tx);
+            }
             // Đánh giá tỷ giá, trích lãi vay ngoại tệ: dòng thuộc số dư ngoại tệ mang loại tiền (và nguyên tệ) trên sổ cái.
             if (p.Lines.Any(l => l.Currency is not null)) await TagLedgerCurrency(conn, tx, voucherId.Value, p.Lines);
         }
@@ -553,6 +564,25 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                       + (lateTotal > 0 ? "; tiền lãi đến hạn chưa trả tính lãi chậm trả" : "") + ".");
                 break;
             }
+            case "rebate-accrual":
+            {
+                // Nợ / Có hai TK do đơn vị chọn ở Tuỳ chọn đơn vị; số trích tháng = ước tính đến cuối tháng − đã trích (âm = ghi đảo).
+                lines = [];
+                var st = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
+                if (st.RebateAccrualDebit is not string dr || st.RebateAccrualCredit is not string cr)
+                {
+                    notes.Add("Chưa chọn TK trích trước chiết khấu thương mại ở Tuỳ chọn đơn vị — không trích trước.");
+                    break;
+                }
+                var acc = await RebateEndpoints.AccrualAsync(conn, tx, companyId, y, m, exclude);
+                foreach (var a in acc.Where(a => a.Delta != 0))
+                {
+                    var desc = $"Trích trước chiết khấu {a.Code} kỳ {a.PeriodFrom:dd'/'MM'/'yyyy} – {a.PeriodTo:dd'/'MM'/'yyyy}" + (a.Delta < 0 ? " (ghi giảm)" : "");
+                    lines.Add(a.Delta > 0 ? new GenLine(dr, cr, a.Delta, desc, PartnerId: a.PartnerId) : new GenLine(cr, dr, -a.Delta, desc, PartnerId: a.PartnerId));
+                }
+                notes.Add(acc.Count == 0 ? "Không có thoả thuận chiết khấu bên bán cần trích trước." : $"{acc.Count} kỳ thoả thuận; ước tính luỹ kế {FinancialReports.Fmt(acc.Sum(a => a.Estimate))}.");
+                break;
+            }
             case "vat-offset":
             {
                 var bal = (await Balances(conn, tx, companyId, end, exclude)).ToDictionary(b => b.Account, b => b.NetDebit);
@@ -735,7 +765,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
     /// <summary>Khấu hao/phân bổ luỹ kế theo tháng: đã chạy tháng sau thì phải huỷ tháng sau trước.</summary>
     private static async Task EnsureNoLaterRun(IDbConnection conn, IDbTransaction tx, int companyId, string job, int y, int m)
     {
-        if (job is not ("depreciation" or "allocation" or "deferred-revenue")) return;
+        if (job is not ("depreciation" or "allocation" or "deferred-revenue" or "rebate-accrual")) return;
         var later = await conn.QuerySingleOrDefaultAsync<string?>("""
             select lpad(month::text, 2, '0') || '/' || year from period_jobs
             where company_id = @companyId and job = @job and (year > @y or (year = @y and month > @m))
@@ -752,6 +782,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             select id as "Id", voucher_id as "V1", voucher2_id as "V2" from period_jobs where company_id = @companyId and job = @job and year = @y and month = @m for update
             """, new { companyId, job, y, m }, tx);
         if (row is not JobRow r) return false;
+        if (job == "rebate-accrual" && r.V1 is long av) await RebateEndpoints.EnsureAccrualRemovable(conn, tx, av);
         if (r.V2 is long nk) await TradeService.DeleteInTxAsync(conn, tx, companyId, nk, checkSerials);
         if (r.V1 is long v) await conn.ExecuteAsync("delete from vouchers where id = @v and company_id = @companyId", new { v, companyId }, tx);
         await conn.ExecuteAsync("delete from period_jobs where id = @id", new { id = r.Id }, tx);

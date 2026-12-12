@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DatabaseBackup, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
-import { DateInput, MoneyInput } from '../../components/inputs';
+import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { toast } from '../../components/ui';
 import { download, errorText, get, put } from '../../lib/api';
 import { FxBookRecalcDialog } from './FxBookRecalcDialog';
 import { fmtDateTime, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
+import { useCatalog } from '../../lib/catalog';
 
 export type CompanySettings = {
   vat_period: 'M' | 'Q'; cit_rate: number; noncash_threshold: number; large_cash_threshold: number; draft_age_days: number; holidays: string[];
@@ -31,6 +32,11 @@ export type CompanySettings = {
   /** Khả năng đáp ứng đơn bán: dải kiểm tra trên đơn bán, nhắc dòng không đủ hàng trước hạn giao (ngày). */
   atp_check?: boolean;
   atp_warn_days?: number;
+  /** Chiết khấu thương mại theo doanh số (157): TK ghi Nợ khoản chiết khấu cho khách; TK Nợ / Có trích trước hằng tháng (trống = không trích).
+   *  Gửi chuỗi rỗng để bỏ chọn (null = giữ nguyên). */
+  rebate_sale_account?: string | null;
+  rebate_accrual_debit?: string | null;
+  rebate_accrual_credit?: string | null;
 };
 
 /** Tuỳ chọn đơn vị (dùng làm mặc định ở màn Thuế, Soát xét). */
@@ -51,6 +57,8 @@ export function CompanySettingsScreen() {
   const [recalc, setRecalc] = useState(false);
   const [savedMode, setSavedMode] = useState<string | undefined>(undefined);
   const canEdit = can('sys.admin');
+  const accounts = useCatalog('accounts');
+  const accOpts = useMemo<ComboOption[]>(() => accounts.filter((a) => a.is_detail && a.is_active).map((a) => ({ value: a.code, label: a.name })), [accounts]);
   const load = useCallback(async () => {
     try {
       const r = await get<CompanySettings>('/system/settings');
@@ -186,6 +194,23 @@ export function CompanySettingsScreen() {
             <label className="fld"><span>Nhắc dòng không đủ hàng có hạn giao trong (ngày)</span>
               <MoneyInput value={s.atp_warn_days ?? 7} decimals={0} disabled={!canEdit || s.atp_check === false}
                 onChange={(v) => set({ atp_warn_days: Math.min(90, Math.max(0, Math.round(v ?? 0))) })} /></label>
+          </div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Chiết khấu thương mại theo doanh số</div>
+          <div className="form-grid">
+            <label className="fld"><span>TK chiết khấu thương mại cho khách hàng (ghi Nợ khi quyết toán)</span>
+              <Combo value={s.rebate_sale_account || null} options={accOpts} allowClear showValue disabled={!canEdit} dropdownWidth={380} id="rebate-sale-account"
+                onChange={(v) => set({ rebate_sale_account: v ?? '' })} /></label>
+            <label className="fld"><span>Trích trước hằng tháng — TK Nợ</span>
+              <Combo value={s.rebate_accrual_debit || null} options={accOpts} allowClear showValue disabled={!canEdit} dropdownWidth={380} id="rebate-accrual-debit"
+                onChange={(v) => set({ rebate_accrual_debit: v ?? '' })} /></label>
+            <label className="fld"><span>Trích trước hằng tháng — TK Có</span>
+              <Combo value={s.rebate_accrual_credit || null} options={accOpts} allowClear showValue disabled={!canEdit} dropdownWidth={380} id="rebate-accrual-credit"
+                onChange={(v) => set({ rebate_accrual_credit: v ?? '' })} /></label>
+            <span className="muted small span3">
+              Quyết toán chiết khấu bên bán lập chứng từ giảm giá hàng bán ghi Nợ TK đã chọn (chưa chọn thì chưa quyết toán được). Trích trước: bước cuối kỳ
+              "Trích trước chiết khấu thương mại" ghi Nợ / Có hai TK này theo doanh số đã đạt × bậc đang đạt của từng thoả thuận bên bán; quyết toán hoàn nhập
+              phần đã trích. Để trống cả hai TK trích trước = không trích. Chọn TK theo chế độ kế toán đơn vị áp dụng (kế toán trưởng quyết định).
+            </span>
           </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Tệp đính kèm</div>
           <div className="form-grid">

@@ -9,8 +9,11 @@
       ~~(3) kiểm tra khả năng đáp ứng đơn bán (tồn − đã cam kết cho đơn bán + sắp về theo đơn mua / lệnh sản xuất theo ngày, ngày giao sớm nhất)~~ (156 —
       còn có thể: theo kho / chi nhánh, giữ hàng cho đơn (đặt chỗ cứng), ngày giao theo từng dòng / giao từng phần, chặn lưu khi thiếu, tính cả thời gian
       mua / sản xuất cho mặt hàng chưa có nguồn — gợi ý ngày giao theo lead time);
-      (4) chiết khấu thương mại theo doanh số kỳ (thoả thuận bậc thang theo quý / năm với khách hoặc nhà cung cấp, trích trước hằng tháng, quyết toán cuối kỳ
-      thành giảm giá hàng bán / hàng mua); (5) kiểm tra chất lượng khi nhập (hàng chờ kiểm chưa xuất được, đạt / không đạt → trả nhà cung cấp);
+      ~~(4) chiết khấu thương mại theo doanh số kỳ (thoả thuận bậc thang theo quý / năm với khách hoặc nhà cung cấp, trích trước hằng tháng, quyết toán cuối kỳ
+      thành giảm giá hàng bán / hàng mua)~~ (157 — còn có thể: hoá đơn ngoại tệ (đang chặn, quyết toán tay), trích trước bên mua, sửa điều khoản thoả thuận đã
+      quyết toán bằng phụ lục / phiên bản, duyệt hai người (người lập khác người duyệt), nhóm khách hàng / nhiều khách chung một thoả thuận, gộp doanh số
+      nhiều đơn vị, mẫu bảng kê theo hướng dẫn của cơ quan thuế khi có; kế toán trưởng xác nhận TK chi tiết 5211… theo TT99/2025 — chưa kiểm chứng được
+      văn bản, đang để đơn vị tự chọn ở Tuỳ chọn đơn vị); (5) kiểm tra chất lượng khi nhập (hàng chờ kiểm chưa xuất được, đạt / không đạt → trả nhà cung cấp);
       (6) truy xuất lô (lô nguyên vật liệu → lệnh sản xuất / lắp ráp → lô thành phẩm → khách đã mua, phục vụ thu hồi);
       (7) bảo trì thiết bị nội bộ (kế hoạch bảo trì TSCĐ, lệnh bảo trì, vật tư / chi phí vào TSCĐ hoặc chi phí); (8) gia công ngoài (xuất nguyên vật liệu
       cho bên gia công, theo dõi tồn ở bên gia công, nhận thành phẩm + phí gia công); (9) công đoạn sản xuất, trung tâm công việc, năng lực máy;

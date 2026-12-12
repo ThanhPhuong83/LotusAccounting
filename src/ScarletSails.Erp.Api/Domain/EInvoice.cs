@@ -9,10 +9,15 @@ namespace ScarletSails.Erp.Api.Domain;
 
 public sealed record EInvoiceParty(string Name, string? TaxCode, string? Address, string? Phone, string? Email, string? Contact);
 
+/// <param name="Nature">Tính chất dòng (TChat): 1 = hàng hoá, dịch vụ; 3 = chiết khấu thương mại (số dương, trừ vào tổng — chiết khấu theo doanh số trừ trên
+/// hoá đơn của lần mua cuối cùng / kỳ tiếp sau, Điều 19 NĐ 123/2020 sửa đổi bởi NĐ 70/2025).</param>
 public sealed record EInvoiceLine(int LineNo, string? Code, string Name, string? Unit, decimal Quantity, decimal UnitPrice,
-    decimal Amount, decimal DiscountRate, decimal DiscountAmount, decimal? VatRate, decimal VatAmount)
+    decimal Amount, decimal DiscountRate, decimal DiscountAmount, decimal? VatRate, decimal VatAmount, int Nature = 1)
 {
     public decimal Net => Amount - DiscountAmount;
+    /// <summary>Thành tiền / thuế tính vào tổng hoá đơn: dòng chiết khấu thương mại mang dấu trừ.</summary>
+    public decimal SignedNet => Nature == 3 ? -Net : Net;
+    public decimal SignedVat => Nature == 3 ? -VatAmount : VatAmount;
 }
 
 /// <summary>Hoá đơn có liên quan: Kind "replace" (thay thế) hoặc "adjust" (điều chỉnh) cho hoá đơn đã phát hành.</summary>
@@ -26,9 +31,10 @@ public sealed record EInvoiceDoc(string TemplateCode, string Serial, int? Invoic
     EInvoiceRelation? Related = null)
 {
     public bool IsAdjustment => Related?.Kind == "adjust";
-    public decimal TotalNet => Lines.Sum(l => l.Net);
-    public decimal TotalVat => Lines.Sum(l => l.VatAmount);
-    public decimal TotalDiscount => Lines.Sum(l => l.DiscountAmount);
+    public decimal TotalNet => Lines.Sum(l => l.SignedNet);
+    public decimal TotalVat => Lines.Sum(l => l.SignedVat);
+    /// <summary>Tổng chiết khấu thương mại: chiết khấu trên dòng hàng + các dòng chiết khấu thương mại.</summary>
+    public decimal TotalDiscount => Lines.Sum(l => l.Nature == 3 ? l.Net : l.DiscountAmount);
     public decimal TotalPayment => TotalNet + TotalVat;
 }
 
@@ -80,7 +86,12 @@ public static class EInvoiceRules
             if (string.IsNullOrWhiteSpace(l.Name)) errs.Add($"Dòng {l.LineNo}: thiếu tên hàng hoá, dịch vụ.");
             if (l.Net < 0 && !d.IsAdjustment) errs.Add($"Dòng {l.LineNo}: thành tiền âm — dùng hoá đơn điều chỉnh thay vì dòng âm.");
             if (d.TemplateCode == "2" && l.VatAmount != 0) errs.Add($"Dòng {l.LineNo}: hoá đơn bán hàng (mẫu 2) không có thuế GTGT.");
+            if (l.Nature == 3 && d.IsAdjustment) errs.Add($"Dòng {l.LineNo}: hoá đơn điều chỉnh không có dòng chiết khấu thương mại.");
         }
+        // Chiết khấu trừ trên hoá đơn không vượt giá trị hàng hoá, dịch vụ ghi trên hoá đơn (theo từng thuế suất).
+        foreach (var g in d.Lines.GroupBy(l => l.VatRate).Where(g => g.Any(l => l.Nature == 3)))
+            if (g.Sum(l => l.SignedNet) < 0)
+                errs.Add($"Chiết khấu thương mại thuế suất {RateLabel(g.Key)} vượt giá trị hàng hoá, dịch vụ cùng thuế suất trên hoá đơn.");
         if (d.IsAdjustment)
         {
             // Điều chỉnh tăng: mọi dòng dương; điều chỉnh giảm: mọi dòng âm (ghi dấu âm).
@@ -105,7 +116,7 @@ public static class EInvoiceRules
         static XElement? Opt(string name, string? v) => string.IsNullOrWhiteSpace(v) ? null : new XElement(name, v.Trim());
 
         var items = d.Lines.Select((l, i) => new XElement("HHDVu",
-            new XElement("TChat", 1),   // 1 = hàng hoá, dịch vụ (chiết khấu đã tính theo từng dòng)
+            new XElement("TChat", l.Nature),   // 1 = hàng hoá, dịch vụ (chiết khấu trên dòng đã trừ); 3 = chiết khấu thương mại
             new XElement("STT", i + 1),
             Opt("MHHDVu", l.Code),
             new XElement("THHDVu", l.Name.Trim()),
@@ -120,8 +131,8 @@ public static class EInvoiceRules
         var byRate = d.Lines.GroupBy(l => l.VatRate).OrderBy(g => g.Key ?? -1)
             .Select(g => new XElement("LTSuat",
                 new XElement("TSuat", RateLabel(g.Key)),
-                new XElement("ThTien", N(g.Sum(l => l.Net), md)),
-                new XElement("TThue", N(g.Sum(l => l.VatAmount), md))));
+                new XElement("ThTien", N(g.Sum(l => l.SignedNet), md)),
+                new XElement("TThue", N(g.Sum(l => l.SignedVat), md))));
 
         var dlhdon = new XElement("DLHDon", new XAttribute("Id", "data"),
             new XElement("TTChung",

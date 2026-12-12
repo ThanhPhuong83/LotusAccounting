@@ -109,6 +109,14 @@ public sealed class EInvoiceService(Db db)
             }
             lines = lines.Select((l, i) => l with { LineNo = i + 1 }).ToList();
         }
+        // Chiết khấu thương mại theo doanh số trừ trên hoá đơn này (157): dòng TChat 3 sau các dòng hàng.
+        var rebateLines = adjust ? [] : (await conn.QueryAsync<LineRow>("""
+            select tl.line_no as "LineNo", i.code as "Code", coalesce(nullif(tl.description, ''), 'Chiết khấu thương mại') as "Name", null::text as "Unit",
+                   tl.quantity as "Quantity", tl.unit_price as "UnitPrice", tl.amount as "Amount", tl.discount_rate as "DiscountRate",
+                   tl.discount_amount as "DiscountAmount", tl.vat_rate as "VatRate", tl.vat_amount as "VatAmount"
+            from vouchers r join trade_lines tl on tl.voucher_id = r.id join items i on i.id = tl.item_id
+            where r.rebate_invoice_id = any(@ids) and r.status = 'posted' order by r.id, tl.line_no
+            """, new { ids = new[] { voucherId }.Concat(extra ?? []).ToArray() }, tx)).ToList();
         var note = rel is null ? $"Theo chứng từ {nos}"
             : rel.Kind == "replace" ? $"Thay thế cho hoá đơn {rel.Label}. Theo chứng từ {nos}"
             : $"Điều chỉnh {(sign < 0 ? "giảm" : "tăng")} cho hoá đơn {rel.Label}. Theo chứng từ {nos}";
@@ -116,7 +124,9 @@ public sealed class EInvoiceService(Db db)
             new EInvoiceParty(h.CompanyName, h.CompanyTax, h.CompanyAddress, h.CompanyPhone, h.CompanyEmail, null),
             new EInvoiceParty(h.PartnerName ?? "", h.BuyerTaxCode, h.PartnerAddress, h.BuyerPhone, h.BuyerEmail, h.ContactPerson),
             lines.Select(l => new EInvoiceLine(l.LineNo, l.Code, l.Name, l.Unit, sign * l.Quantity, l.UnitPrice, sign * l.Amount, l.DiscountRate,
-                sign * l.DiscountAmount, l.VatRate, sign * l.VatAmount)).ToList(), note,
+                sign * l.DiscountAmount, l.VatRate, sign * l.VatAmount))
+                .Concat(rebateLines.Select((l, k) => new EInvoiceLine(lines.Count + k + 1, l.Code, l.Name, l.Unit, l.Quantity, l.UnitPrice, l.Amount,
+                    l.DiscountRate, l.DiscountAmount, l.VatRate, l.VatAmount, 3))).ToList(), note,
             rel is null ? null : rel with { Note = rel.Note ?? (rel.Kind == "replace" ? "Thay thế hoá đơn" : sign < 0 ? "Điều chỉnh giảm" : "Điều chỉnh tăng") });
     }
 
@@ -289,6 +299,9 @@ public sealed class EInvoiceService(Db db)
         var v = await conn.QuerySingleOrDefaultAsync<(string Type, int? PartnerId)>(
             "select voucher_type, partner_id from vouchers where id = @voucherId and company_id = @companyId", new { voucherId, companyId }, tx);
         if (v.Type is null) throw new ErpException("Không tìm thấy chứng từ.", 404);
+        if (await conn.ExecuteScalarAsync<string?>("select h.voucher_no from vouchers r join vouchers h on h.id = r.rebate_invoice_id where r.id = @voucherId",
+                new { voucherId }, tx) is { } hd)
+            throw new ErpException($"Chiết khấu thương mại này trừ trên hoá đơn bán {hd} — thể hiện trên hoá đơn điện tử của hoá đơn đó, không lập hoá đơn điều chỉnh riêng.");
         if (relatedId is null && v.Type == "TL")
         {
             var found = (await conn.QueryAsync<long>("""

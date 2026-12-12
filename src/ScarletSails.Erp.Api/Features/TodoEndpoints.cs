@@ -304,6 +304,18 @@ public static class TodoEndpoints
                 + " Xem ở Khả năng đáp ứng đơn bán.", rows.Count, null, "sales/availability"));
         });
 
+        // Chiết khấu thương mại theo doanh số (157): kỳ đã kết thúc chưa quyết toán (kể cả kỳ không đạt bậc — chốt kỳ không có chiết khấu).
+        await Try("rebate-settle", async () =>
+        {
+            var due = await RebateEndpoints.DueAsync(conn, companyId, today);
+            if (due.Count == 0) return;
+            var oldest = due.Min(d => d.To);
+            var sale = due.Count(d => d.Side == "sale");
+            items.Add(new("rebate-settle", oldest < today.AddDays(-30) ? "high" : "warn", $"{due.Count} kỳ chiết khấu thương mại theo doanh số chưa quyết toán",
+                $"{sale} kỳ bên bán, {due.Count - sale} kỳ bên mua; kỳ cũ nhất kết thúc ngày {Day(oldest)} ({string.Join(", ", due.Select(d => d.Code).Distinct().Take(5))})."
+                + " Quyết toán (hoặc chốt kỳ không đạt) ở Chiết khấu thương mại theo doanh số.", due.Count, null, sale > 0 ? "sales/rebates" : "purchase/rebates"));
+        });
+
         // Dịch vụ sau bán (146): phiếu dịch vụ quá hạn xử lý (có phiếu khẩn đang mở → cần xử lý ngay), kỳ bảo trì quá hạn / sắp đến (7 ngày) chưa lập phiếu,
         // hợp đồng dịch vụ sắp hết hạn (30 ngày) để gia hạn.
         await Try("service-tickets", async () =>

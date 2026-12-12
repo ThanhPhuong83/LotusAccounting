@@ -39,6 +39,8 @@ export const SYSTEM_VOUCHER_TYPES: Record<string, VoucherTypeDef> = {
   TS: sys('TS', 'Ghi tăng tài sản'),
   GG: sys('GG', 'Ghi giảm tài sản'),
   TG: sys('TG', 'Đánh giá chênh lệch tỷ giá'),
+  CT: sys('CT', 'Trích trước chiết khấu thương mại'),
+  HT: sys('HT', 'Hoàn nhập trích trước chiết khấu thương mại'),
 };
 
 /** Định nghĩa loại chứng từ kế toán (gồm loại hệ thống); loại lạ rơi về Phiếu kế toán để in không lỗi. */

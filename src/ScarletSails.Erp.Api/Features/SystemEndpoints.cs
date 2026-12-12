@@ -38,6 +38,8 @@ public static class SystemEndpoints
         [Perm.CreditOverride] = "Duyệt bán vượt hạn mức nợ / khi khách còn nợ quá hạn",
         [Perm.CashApprove] = "Duyệt / từ chối đề nghị thu, chi tiền",
         [Perm.PaymentRelease] = "Gỡ chặn thanh toán hoá đơn mua lệch đơn mua (giá / số lượng vượt dung sai)",
+        [Perm.RebateEdit] = "Lập / sửa thoả thuận chiết khấu thương mại theo doanh số",
+        [Perm.RebateApprove] = "Duyệt thoả thuận chiết khấu thương mại, quyết toán / huỷ quyết toán chiết khấu",
     };
 
     public static void Map(RouteGroupBuilder api)

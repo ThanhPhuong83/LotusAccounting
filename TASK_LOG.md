@@ -1,5 +1,29 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Chiết khấu thương mại theo doanh số (157)
+- Người dùng "Tiếp nhé. bạn không được suy diễn, bạn làm sau đáp ứng 1 doanh nghiệp lớn nhé" → TODO_AI.md ERP-GAPS-2 mục (4). Đã hỏi người dùng 4 quyết định
+  nghiệp vụ: trích trước (có, TK do đơn vị chọn), quyết toán (cả hai cách của NĐ 70/2025), phạm vi (cả bán và mua), TK bên bán (đơn vị chọn ở tuỳ chọn).
+  Căn cứ pháp lý đã đối chiếu: Điều 19 NĐ 123/2020 sửa đổi bởi NĐ 70/2025 (hiệu lực 01/06/2025) — chiết khấu theo số lượng / doanh số điều chỉnh trên hoá đơn
+  lần mua cuối / kỳ sau (không vượt giá trị hàng hoá trên hoá đơn) hoặc hoá đơn điều chỉnh kèm bảng kê số hoá đơn, số tiền, tiền thuế điều chỉnh.
+- 157: `company_settings.rebate_sale_account / rebate_accrual_debit / rebate_accrual_credit` (điền sẵn 5211 cho đơn vị đang có TK 5211; đơn vị mới để trống);
+  `rebate_agreements` (+ `rebate_agreement_items` phạm vi mặt hàng / nhóm, `rebate_tiers`), `rebate_settlements` (+ `rebate_settlement_lines` = bảng kê),
+  `rebate_accrual_lines`; `vouchers.rebate_settlement_id / allowance_account / rebate_invoice_id`.
+- `Domain/Rebate`: kiểm điều khoản, tính bậc (toàn bộ / luỹ tiến; % / tiền một đơn vị / cố định), chia số chiết khấu cho dòng hoá đơn (dư lớn nhất), thuế
+  điều chỉnh theo nhóm (bên bán mặt hàng × thuế suất × vụ việc; bên mua thuế suất), kỳ quyết toán theo lịch cắt theo thời hạn.
+- `RebateEndpoints` (`/rebates`): thoả thuận (nháp → duyệt / bỏ duyệt / đóng / mở lại, nhân bản), xem trước kỳ, quyết toán (hoá đơn điều chỉnh kèm bảng kê;
+  trừ trên hoá đơn bán của lần mua cuối / kỳ sau; chốt kỳ không đạt), huỷ quyết toán, bảng kê (+ căn cứ tính lại hiện nay), sổ quyết toán, tiến độ.
+  Bên bán lập TL chỉ giảm giá ghi Nợ TK đơn vị chọn (`Trade.BuildPostings` allowanceAccount); bên mua lập CP chỉ giảm giá mỗi thuế suất một chứng từ, chia
+  theo bảng kê (`TradeService` rebuild lấy căn cứ phân bổ từ `rebate_settlement_lines`). Hoàn nhập trích trước bằng chứng từ hệ thống HT.
+- Cuối kỳ: bước `rebate-accrual` (chứng từ CT) — ước tính luỹ kế đến cuối tháng − đã trích; chặn chạy lại / huỷ khi có tháng sau hoặc kỳ đã quyết toán.
+- Hoá đơn điện tử: dòng TChat 3 (chiết khấu thương mại) cho chứng từ chiết khấu gắn hoá đơn; tổng hợp theo thuế suất trừ chiết khấu; chặn vượt giá trị
+  cùng thuế suất; chứng từ chiết khấu gắn hoá đơn không lập hoá đơn điều chỉnh riêng.
+- Chặn sửa / xoá / bỏ ghi sổ: chứng từ do quyết toán lập (chỉ huỷ quyết toán), hoá đơn trong bảng kê hoặc có chiết khấu trừ trên nó.
+- Quyền mới `rebate.edit`, `rebate.approve`. Việc cần làm "rebate-settle" (kỳ đã kết thúc chưa quyết toán).
+- Web: màn "Chiết khấu thương mại theo doanh số" (Bán hàng → Nghiệp vụ) và "… được hưởng theo doanh số" (Mua hàng → Nghiệp vụ): thoả thuận, chi tiết kỳ,
+  quyết toán, bảng kê (Excel), tiến độ, sổ quyết toán; Tuỳ chọn đơn vị mục TK chiết khấu; Thực hiện cuối kỳ thêm bước trích trước.
+- Kiểm thử: `dotnet test` 855/855 (`RebateTests` mới); `npx tsc -b`; t204 (mới) — đạt; `ui/erp-204-shot.js` — đạt, đã xem ảnh; hồi quy t154, t155, t164,
+  t170, t177 (hoá đơn điện tử), t190, t197 (cuối kỳ), t184, t201, t182 — đạt.
+
 ## 2026-12-12 — Claude — Khả năng đáp ứng đơn bán (156)
 - Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (3).
 - 156: `company_settings.atp_check` (mặc định bật), `atp_warn_days` (mặc định 7). Kết quả không lưu — tính mỗi lần.

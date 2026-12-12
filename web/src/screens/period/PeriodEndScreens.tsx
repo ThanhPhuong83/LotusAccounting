@@ -72,6 +72,7 @@ const STEP_HELP: Record<string, string> = {
   fxbook: 'Tỷ giá ghi sổ: sau khi sửa, xoá, huỷ hoặc ghi lùi ngày chứng từ ngoại tệ, quy đổi lại các chứng từ ngoại tệ sau đó (trước khi đánh giá tỷ giá cuối tháng).',
   fx: 'Đánh giá lại số dư ngoại tệ (tiền, phải thu, phải trả, vay) theo tỷ giá cuối tháng: lãi vào 515, lỗ vào 635; số dư VND còn lại khi nguyên tệ đã hết là chênh lệch đã thực hiện.',
   'loan-interest': 'Nợ 635 / Có 335 theo từng khế ước vay: dư nợ gốc từng ngày × lãi suất / 365 (trừ phần lãi đã ghi chi phí trong tháng).',
+  'rebate-accrual': 'Trích trước chiết khấu thương mại bên bán: Nợ / Có hai TK chọn ở Tuỳ chọn đơn vị theo doanh số đã đạt × bậc đang đạt của từng thoả thuận (chưa quyết toán); tháng sau trích tiếp phần chênh, quyết toán hoàn nhập. Chưa chọn TK thì không trích.',
   'vat-offset': 'Nợ 33311 / Có 1331, 1332: bù trừ thuế đầu ra với thuế đầu vào được khấu trừ.',
   closing: 'Kết chuyển doanh thu, giá vốn, chi phí sang 911 và kết quả sang 4212.',
 };
@@ -142,7 +143,7 @@ export function PeriodEndScreen() {
     ...jobs.filter((j) => j.job === 'retained'),
     ...jobs.filter((j) => j.job === 'depreciation' || j.job === 'allocation' || j.job === 'deferred-revenue' || j.job === 'costing'),
     'recalc',
-    ...jobs.filter((j) => j.job === 'loan-interest'),
+    ...jobs.filter((j) => j.job === 'loan-interest' || j.job === 'rebate-accrual'),
     ...(fxBook?.mode === 'book' ? (['fxbook'] as const) : []),
     ...jobs.filter((j) => j.job === 'fx'),
     ...jobs.filter((j) => j.job === 'vat-offset' || j.job === 'closing'),

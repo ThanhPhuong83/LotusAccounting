@@ -154,6 +154,7 @@ ReceivableEndpoints.Map(api);
 PayableEndpoints.Map(api);
 SupplierEvaluationEndpoints.Map(api);
 AvailabilityEndpoints.Map(api);
+RebateEndpoints.Map(api);
 SalesEndpoints.Map(api);
 PurchaseEndpoints.Map(api);
 StockEndpoints.Map(api);
