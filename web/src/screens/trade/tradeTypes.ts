@@ -98,6 +98,11 @@ export type TradeLine = {
   warehouse_code?: string | null;
   to_warehouse_id: number | null;
   to_warehouse_code?: string | null;
+  /** Vị trí trong kho (148): vị trí lấy / để hàng ở kho của dòng; to_bin_id: vị trí ở kho nhận (chuyển kho). */
+  bin_id?: number | null;
+  bin_code?: string | null;
+  to_bin_id?: number | null;
+  to_bin_code?: string | null;
   description: string | null;
   quantity: number | null;
   unit_price: number | null;

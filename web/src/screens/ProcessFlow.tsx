@@ -97,11 +97,11 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     stages: [
       { title: 'Nhập kho', nodes: ['inventory/receipts', 'inventory/opening'] },
       { title: 'Xuất, chuyển kho', hint: 'Xuất NVL theo lệnh sản xuất', nodes: ['inventory/issues', 'inventory/transfers', 'inventory/production-orders', 'inventory/assembly'] },
-      { title: 'Kiểm kê', nodes: ['inventory/stocktakes'] },
+      { title: 'Kiểm kê, vị trí', hint: 'Xếp hàng vào ngăn / kệ', nodes: ['inventory/stocktakes', 'inventory/bin-moves'] },
       { title: 'Tính giá xuất', hint: 'Bình quân, FIFO, đích danh', nodes: ['inventory/recalc-cost'] },
     ],
-    reports: ['inventory/charts', 'inventory/stock-summary', 'inventory/stock-by-account', 'inventory/item-ledger', 'inventory/by-warehouse', 'inventory/lot-expiry', 'inventory/slow-moving'],
-    catalogs: ['inventory/items', 'inventory/item-groups', 'inventory/warehouses', 'inventory/excel-import'],
+    reports: ['inventory/charts', 'inventory/stock-summary', 'inventory/stock-by-account', 'inventory/item-ledger', 'inventory/by-warehouse', 'inventory/lot-expiry', 'inventory/slow-moving', 'inventory/bin-stock'],
+    catalogs: ['inventory/items', 'inventory/item-groups', 'inventory/warehouses', 'inventory/bins', 'inventory/excel-import'],
   },
   costing: {
     intro: 'Khai định mức nguyên vật liệu, lập lệnh sản xuất, xuất NVL theo lệnh, báo hoàn thành; cuối kỳ tập hợp chi phí, tính giá thành và nhập kho thành phẩm theo SL hoàn thành.',

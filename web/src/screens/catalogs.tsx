@@ -601,8 +601,11 @@ export const warehouseCatalog: CatalogSpec = {
     { key: 'keeper', title: 'Thủ kho', width: 160 },
     { key: 'inventory_account', title: 'TK kho riêng', width: 96, align: 'center' },
     { key: 'partner_name', title: 'Đại lý nhận bán', width: 180 },
+    { key: 'bin_count', title: 'Số vị trí', type: 'number', decimals: 0, width: 80 },
+    { key: 'require_bin', title: 'Bắt buộc vị trí', type: 'bool', width: 96 },
     { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
   ],
+  toolbar: () => <button className="btn" onClick={() => (window.location.hash = '#/inventory/bins')}>Vị trí trong kho</button>,
   fields: [
     { key: 'code', label: 'Mã kho', required: true },
     { key: 'name', label: 'Tên kho', required: true, span: 2 },
@@ -616,6 +619,46 @@ export const warehouseCatalog: CatalogSpec = {
       key: 'partner_id', label: 'Đại lý nhận bán', type: 'select',
       options: async () => (await loadCatalog('partners')).filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
     },
+    {
+      key: 'require_bin', label: 'Bắt buộc ghi vị trí (ngăn / kệ) trên phiếu nhập, xuất, chuyển', type: 'bool', span: 2,
+      help: 'Khai báo vị trí ở danh mục Vị trí trong kho. Chứng từ phần mềm tự lập (tính giá thành, lắp ráp, kiểm kê) không bị chặn — hàng vào "chưa xếp vị trí".',
+    },
+    { key: 'is_active', label: 'Đang sử dụng', type: 'bool' },
+  ],
+};
+
+/** Vị trí trong kho (148): ngăn / kệ / ô theo kho — mã duy nhất trong kho. */
+export const warehouseBinCatalog: CatalogSpec = {
+  key: 'warehouse-bins',
+  title: 'Vị trí trong kho',
+  endpoint: '/warehouse-bins',
+  editPerm: 'cat.edit',
+  invalidates: ['warehouse-bins', 'warehouses'],
+  dialogWidth: 600,
+  defaults: { is_active: true },
+  toolbar: () => (
+    <>
+      <button className="btn" onClick={() => (window.location.hash = '#/inventory/bin-moves')}>Điều chuyển vị trí</button>
+      <button className="btn" onClick={() => (window.location.hash = '#/inventory/bin-stock')}>Tồn kho theo vị trí</button>
+    </>
+  ),
+  columns: [
+    { key: 'warehouse_code', title: 'Kho', width: 90 },
+    { key: 'code', title: 'Mã vị trí', width: 110 },
+    { key: 'name', title: 'Tên / mô tả', width: 240 },
+    { key: 'items', title: 'Số mặt hàng', type: 'number', decimals: 0, width: 96 },
+    { key: 'quantity', title: 'Tổng số lượng', type: 'number', decimals: 3, width: 120 },
+    { key: 'note', title: 'Ghi chú', width: 220 },
+    { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
+  ],
+  fields: [
+    {
+      key: 'warehouse_id', label: 'Kho', type: 'select', required: true, span: 2,
+      options: async () => (await loadCatalog('warehouses')).filter((w) => w.is_active).map((w) => ({ value: String(w.id), code: w.code, label: w.name })),
+    },
+    { key: 'code', label: 'Mã vị trí (vd K1-T2-O3)', required: true },
+    { key: 'name', label: 'Tên / mô tả' },
+    { key: 'note', label: 'Ghi chú', span: 2 },
     { key: 'is_active', label: 'Đang sử dụng', type: 'bool' },
   ],
 };

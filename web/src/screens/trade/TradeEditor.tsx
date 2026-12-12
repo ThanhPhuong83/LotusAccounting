@@ -115,6 +115,7 @@ export function TradeEditor(props: {
   const items = useCatalog('items');
   const itemUnits = useCatalog('item-units');
   const warehouses = useCatalog('warehouses');
+  const bins = useCatalog('warehouse-bins');
   const currencies = useCatalog('currencies');
 
   const [head, setHead] = useState<Head>({
@@ -135,6 +136,7 @@ export function TradeEditor(props: {
   const [status, setStatus] = useState<'draft' | 'posted' | null>(null);
   const [nextNo, setNextNo] = useState('');
   const [onHand, setOnHand] = useState<Map<string, number>>(new Map());
+  const [binStock, setBinStock] = useState<Map<string, number>>(new Map());
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [saleTaxOpen, setSaleTaxOpen] = useState(false);
@@ -241,6 +243,16 @@ export function TradeEditor(props: {
     );
   }, [head.posting_date]);
 
+  // Tồn theo vị trí (148) — chỉ khi đơn vị đã khai báo vị trí.
+  const hasBins = bins.length > 0;
+  useEffect(() => {
+    if (!head.posting_date || !hasBins) return;
+    get<{ bin_id: number; item_id: number; quantity: number }[]>('/warehouse-bins/on-hand', { date: head.posting_date }).then(
+      (rows) => setBinStock(new Map(rows.map((r) => [`${r.item_id}:${r.bin_id}`, Number(r.quantity)]))),
+      () => undefined,
+    );
+  }, [head.posting_date, hasBins]);
+
   /* ----- danh sách chọn ----- */
   const partnerOpts = useMemo<ComboOption[]>(
     () => partners
@@ -255,6 +267,13 @@ export function TradeEditor(props: {
     [items, def.allowService],
   );
   const whOpts = useMemo<ComboOption[]>(() => warehouses.filter((w) => w.is_active).map((w) => ({ value: String(w.id), code: w.code, label: w.name })), [warehouses]);
+  /** Vị trí của kho, kèm tồn của mặt hàng tại ngày hạch toán (vị trí còn hàng lên trước). */
+  const binOpts = (whId: number | null, itemId: number | null, current?: number | null): ComboOption[] => bins
+    .filter((b) => b.warehouse_id === whId && (b.is_active || b.id === current))
+    .map((b) => ({ b, q: itemId ? binStock.get(`${itemId}:${b.id}`) ?? 0 : 0 }))
+    .sort((x, y) => (y.q > 0 ? 1 : 0) - (x.q > 0 ? 1 : 0) || x.b.code.localeCompare(y.b.code))
+    .map(({ b, q }) => ({ value: String(b.id), code: b.code, label: `${b.name ?? b.code} · tồn ${fmtMoney(q, Number.isInteger(q) ? 0 : 3)}` }));
+  const whOf = (id: number | null) => warehouses.find((w) => w.id === id);
   const headerAccOpts = useMemo<ComboOption[]>(
     () => accounts
       .filter((a) => a.is_detail && a.is_active && (def.headerPrefixes ?? []).some((p) => a.code.startsWith(p)))
@@ -307,6 +326,9 @@ export function TradeEditor(props: {
   // Hàng nhập khẩu: thuế GTGT nộp hải quan (bảng thuế khâu nhập khẩu), hoá đơn người bán không có thuế.
   const isImport = def.code === 'MH' && head.is_import;
   const priceOnly = def.code === 'TL' && head.price_only;
+  /** Dòng ghi được vị trí trong kho (148): hàng tồn kho có nhập / xuất / chuyển kho thật. */
+  const binLine = (l: TradeLine) => hasBins && def.move !== 'none' && !isCostVoucher && !priceOnly && !l.delivery_line_id && !!l.item_id
+    && itemOf(l.item_id)?.item_type !== 'service';
   const purchaseAllowance = def.code === 'CP' && head.price_only;
   // Hàng về chưa có hoá đơn: không thuế GTGT trên hoá đơn mua (ghi khi nhận hoá đơn).
   const invoiceLater = def.code === 'MH' && !head.is_import && head.invoice_later;
@@ -562,6 +584,7 @@ export function TradeEditor(props: {
       post: postIt,
       lines: clean.map((l) => ({
         item_id: l.item_id, warehouse_id: itemOf(l.item_id)?.item_type === 'service' ? null : l.warehouse_id ?? defaultWh, to_warehouse_id: def.move === 'transfer' ? l.to_warehouse_id : null,
+        ...(binLine(l) ? { bin_id: l.bin_id ?? null, to_bin_id: def.move === 'transfer' ? l.to_bin_id ?? null : null } : {}),
         description: l.description || null, quantity: l.quantity ?? 0, unit_price: def.hasPrice ? l.unit_price ?? 0 : null, uom: l.uom ?? null,
         discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount,
         vat_rate: def.hasVat ? l.vat_rate : null, account: l.account || null, job_id: l.job_id, stat_code_id: l.stat_code_id ?? null, order_line_id: l.order_line_id,
@@ -869,15 +892,27 @@ export function TradeEditor(props: {
                   <td>
                     {isService ? <span className="muted small">Dịch vụ</span> : (
                       <>
-                        <Combo value={wh && !priceOnly ? String(wh) : null} options={whOpts} onChange={(v) => setLine(i, { warehouse_id: v ? Number(v) : null })} showValue dropdownWidth={300}
+                        <Combo value={wh && !priceOnly ? String(wh) : null} options={whOpts} onChange={(v) => setLine(i, { warehouse_id: v ? Number(v) : null, bin_id: null })} showValue dropdownWidth={300}
                           disabled={isCostVoucher || priceOnly || !!l.delivery_line_id} placeholder={priceOnly ? 'Không theo kho' : undefined} />
                         {stock !== null && <div className={'acc-hint' + (short ? ' text-err' : '')}>Tồn: {fmtMoney(stock, Number.isInteger(stock) ? 0 : 3)}</div>}
+                        {binLine(l) && wh && (whOf(wh)?.bin_count ?? 0) > 0 && (
+                          <div className="bin-pick" title={def.move === 'in' ? 'Vị trí để hàng (ngăn / kệ)' : 'Vị trí lấy hàng (ngăn / kệ)'}>
+                            <Combo value={l.bin_id ? String(l.bin_id) : null} options={binOpts(wh, l.item_id, l.bin_id)} onChange={(v) => setLine(i, { bin_id: v ? Number(v) : null })}
+                              showValue allowClear dropdownWidth={300} placeholder={whOf(wh)?.require_bin ? 'Vị trí (bắt buộc)…' : 'Vị trí…'} />
+                          </div>
+                        )}
                       </>
                     )}
                   </td>
                   {isTransfer && (
                     <td>
-                      <Combo value={l.to_warehouse_id ? String(l.to_warehouse_id) : null} options={whOpts} onChange={(v) => setLine(i, { to_warehouse_id: v ? Number(v) : null })} showValue dropdownWidth={300} />
+                      <Combo value={l.to_warehouse_id ? String(l.to_warehouse_id) : null} options={whOpts} onChange={(v) => setLine(i, { to_warehouse_id: v ? Number(v) : null, to_bin_id: null })} showValue dropdownWidth={300} />
+                      {binLine(l) && l.to_warehouse_id && (whOf(l.to_warehouse_id)?.bin_count ?? 0) > 0 && (
+                        <div className="bin-pick" title="Vị trí để hàng ở kho nhận">
+                          <Combo value={l.to_bin_id ? String(l.to_bin_id) : null} options={binOpts(l.to_warehouse_id, l.item_id, l.to_bin_id)} onChange={(v) => setLine(i, { to_bin_id: v ? Number(v) : null })}
+                            showValue allowClear dropdownWidth={300} placeholder={whOf(l.to_warehouse_id)?.require_bin ? 'Vị trí (bắt buộc)…' : 'Vị trí…'} />
+                        </div>
+                      )}
                     </td>
                   )}
                   <td>{isCostVoucher

@@ -35,7 +35,7 @@ export type CatalogSpec = {
   filter?: (r: Row) => boolean;
   canDelete?: boolean;
   editPerm: string;
-  invalidates?: Kind;
+  invalidates?: Kind | Kind[];
   dialogWidth?: number;
   onSaved?: () => Promise<void> | void;
   /** Nút nghiệp vụ thêm trên thanh công cụ (theo dòng đang chọn). */
@@ -87,7 +87,7 @@ export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
     try {
       await del(`${spec.endpoint}/${r.id}`);
       toast('Đã xoá.');
-      if (spec.invalidates) invalidate(spec.invalidates);
+      if (spec.invalidates) [spec.invalidates].flat().forEach((k) => invalidate(k));
       setSel(null);
       load();
     } catch (e) {
@@ -141,7 +141,7 @@ export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
           onClose={() => setEditing(null)}
           onSaved={async () => {
             setEditing(null);
-            if (spec.invalidates) invalidate(spec.invalidates);
+            if (spec.invalidates) [spec.invalidates].flat().forEach((k) => invalidate(k));
             await spec.onSaved?.();
             load();
           }}

@@ -403,6 +403,7 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .text-warn { color: var(--warn) !important; }
 .src-hint { color: var(--primary); }
 .lot-pick { margin-top: 3px; }
+.bin-pick { margin-top: 3px; }
 .picker-table { max-height: 56vh; overflow: auto; border: 1px solid var(--border-light); border-radius: var(--radius); }
 .picker-table thead th { position: sticky; top: 0; z-index: 1; }
 .picker-table tbody tr { cursor: pointer; }

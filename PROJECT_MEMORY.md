@@ -217,6 +217,11 @@
   trạng thái "đã tính"; huỷ chỉ lần hạch toán gần nhất. Đổi cách ghi nhận giữa các lần (khi xuất hoá đơn / theo tiền thu) vẫn đúng vì chỉ hạch toán phần chênh.
 - **Phiếu dịch vụ (146)**: bảng vẫn tên `warranty_claims` (API `/warranty-claims`, màn `sales/warranty`) — đã mở rộng thành phiếu dịch vụ; `coverage` tính lại mỗi lần lưu
   (không tự cập nhật khi hợp đồng / bảo hành đổi sau đó). Kỳ bảo trì không lưu: suy từ hợp đồng (`ServiceContractRules.Visits`) + phiếu có `planned_date`.
+- **Vị trí trong kho (148)**: tồn theo vị trí CHỈ là số lượng, suy từ luồng: `stock_entries.bin_id` + tồn đầu kỳ (`item_openings`, coi là "chưa xếp vị trí") +
+  `bin_move_lines` (từ −, đến +) — xem `BinEndpoints.FlowSql`. Kiểm không âm từng vị trí nằm trong `TradeService.EnsureNoNegativeStock` (mọi đường lưu / xoá chứng từ
+  hàng đều đi qua); "chưa xếp vị trí" KHÔNG bị kiểm (có thể âm nếu xuất không ghi vị trí khi hàng đã xếp hết lên kệ) — chỉ phiếu điều chuyển lấy từ đó mới kiểm tại ngày.
+  `require_bin` chỉ chặn ở `TradeEndpoints` POST/PUT (`enforceBins`), không chặn chứng từ phần mềm tự lập (`SaveInTxAsync`). Thêm nơi ghi `stock_entries` mới thì
+  truyền vị trí qua `InsertStock(..., binId)`.
 - **MRP (147)**: kết quả lưu ảnh chụp (`mrp_runs.result` JSON) — không tự cập nhật khi chứng từ đổi; lệnh dự kiến "đã lập" chỉ theo `order_id` /
   `production_order_id` (FK set null). Tồn an toàn = `items.min_stock` (tuỳ chọn khi chạy). Định mức dùng `item_boms` hiện hành (không theo thời kỳ). Còn phải giao / nhận
   của đơn chỉ tính chứng từ ĐÃ GHI SỔ (khác màn đơn hàng — tính cả nháp). Thành phẩm báo hoàn thành coi là "chưa nhập kho" nếu tháng hoàn thành sau tháng tính giá

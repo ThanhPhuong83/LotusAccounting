@@ -26,14 +26,23 @@ export type Item = {
   /** Theo dõi số serial; bảo hành (tháng) từ ngày bán (144). */
   track_serial?: boolean; warranty_months?: number;
 };
-export type Warehouse = { id: number; code: string; name: string; address: string | null; keeper: string | null; is_active: boolean };
+export type Warehouse = {
+  id: number; code: string; name: string; address: string | null; keeper: string | null; is_active: boolean;
+  /** Vị trí trong kho (148): dòng nhập / xuất / chuyển của kho phải ghi vị trí; số vị trí đã khai báo. */
+  require_bin?: boolean; bin_count?: number;
+};
+/** Vị trí (ngăn / kệ) trong kho (148). */
+export type WarehouseBin = {
+  id: number; warehouse_id: number; warehouse_code: string; warehouse_name: string; code: string; name: string | null; note: string | null;
+  is_active: boolean; quantity: number; items: number;
+};
 export type ItemGroup = { id: number; code: string; name: string; is_active: boolean };
 /** Đơn vị tính quy đổi (140): factor = số đơn vị cơ bản trong 1 đơn vị này. */
 export type ItemUnit = { id: number; item_id: number; unit: string; factor: number; is_sale_default: boolean; is_purchase_default: boolean; barcode: string | null };
 
 type Kinds = {
   accounts: Account[]; partners: Partner[]; jobs: Job[]; 'bank-accounts': BankAccount[]; currencies: Currency[];
-  items: Item[]; warehouses: Warehouse[]; 'item-groups': ItemGroup[]; 'item-units': ItemUnit[];
+  items: Item[]; warehouses: Warehouse[]; 'item-groups': ItemGroup[]; 'item-units': ItemUnit[]; 'warehouse-bins': WarehouseBin[];
 };
 export type Kind = keyof Kinds;
 

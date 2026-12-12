@@ -70,10 +70,12 @@ public static class TradeEndpoints
             new("keeper", "Thủ kho", MaxLength: 150),
             new("inventory_account", "TK kho riêng (hàng gửi bán 157…)", MaxLength: 20),
             new("partner_id", "Đại lý nhận bán", FieldType.Int),
+            new("require_bin", "Bắt buộc ghi vị trí", FieldType.Bool),
             new("is_active", "Đang dùng", FieldType.Bool),
         ],
         """
-        select w.id, w.code, w.name, w.address, w.keeper, w.is_active, w.inventory_account, w.partner_id, p.code as partner_code, p.name as partner_name
+        select w.id, w.code, w.name, w.address, w.keeper, w.is_active, w.inventory_account, w.partner_id, p.code as partner_code, p.name as partner_name,
+               w.require_bin, (select count(*) from warehouse_bins b where b.warehouse_id = w.id)::int as bin_count
         from warehouses w left join partners p on p.id = w.partner_id where w.company_id = @company_id order by w.code
         """, ValidateWarehouse);
 
@@ -399,6 +401,8 @@ public static class TradeEndpoints
                        t.unit_cost, t.cost_amount, t.account, t.job_id, j.code as job_code, t.order_line_id,
                        t.stat_code_id, (select sc.code from stat_codes sc where sc.id = t.stat_code_id) as stat_code_code,
                        t.uom, t.uom_factor, t.uom_qty, t.uom_price, t.delivery_line_id,
+                       t.bin_id, (select b.code from warehouse_bins b where b.id = t.bin_id) as bin_code,
+                       t.to_bin_id, (select b.code from warehouse_bins b where b.id = t.to_bin_id) as to_bin_code,
                        (select dv.voucher_no from trade_lines dl join vouchers dv on dv.id = dl.voucher_id where dl.id = t.delivery_line_id) as delivery_voucher_no,
                        t.net_vnd, t.vat_vnd, t.extra_cost, t.sold_qty, t.returned_qty, t.expensed_cost, i.cost_method, t.source_line_id, t.source_opening_id,
                        t.lot_no, t.expiry_date, i.track_expiry, i.track_serial,
@@ -497,7 +501,7 @@ public static class TradeEndpoints
         {
             RequirePostPerm(ctx, input.Post);
             var r = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, ctx.CompanyId(), ctx.UserId(), input.Post,
-                post => svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), null, input with { Post = post }, CreditCheck(ctx, input)),
+                post => svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), null, input with { Post = post }, CreditCheck(ctx, input), enforceBins: true),
                 id => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, true), logs.CreateLogger("Approval"));
             return Results.Ok(new { id = r.Id, approval = r.RequestId is null ? null : new { request_id = r.RequestId, status = r.Status, posted = r.Posted, message = r.Message } });
         }).RequirePerm(Perm.VoucherEdit);
@@ -506,7 +510,7 @@ public static class TradeEndpoints
         {
             RequirePostPerm(ctx, input.Post);
             var r = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, ctx.CompanyId(), ctx.UserId(), input.Post,
-                post => svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), id, input with { Post = post }, CreditCheck(ctx, input)),
+                post => svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), id, input with { Post = post }, CreditCheck(ctx, input), enforceBins: true),
                 vid => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), vid, true), logs.CreateLogger("Approval"));
             return Results.Ok(new { id = r.Id, approval = r.RequestId is null ? null : new { request_id = r.RequestId, status = r.Status, posted = r.Posted, message = r.Message } });
         }).RequirePerm(Perm.VoucherEdit);

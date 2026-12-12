@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-12 — Vị trí trong kho (ngăn / kệ)
+- Danh mục **vị trí trong kho** (ngăn, kệ, ô) theo từng kho. Phiếu nhập, xuất, chuyển kho, hoá đơn mua / bán ghi được vị trí lấy / để hàng (chuyển kho: cả vị trí ở kho
+  nhận); ô chọn vị trí hiện tồn của mặt hàng ở từng vị trí. Kho có thể đặt **bắt buộc ghi vị trí**.
+- Phần mềm chặn xuất quá số hàng đang có ở vị trí (kể cả khi tồn cả kho vẫn đủ).
+- **Điều chuyển vị trí trong kho**: xếp hàng tồn đầu kỳ / hàng chưa có vị trí lên kệ, đổi kệ — không ảnh hưởng giá trị kho và sổ sách.
+- Báo cáo **Tồn kho theo vị trí** tại ngày, xem **sổ chi tiết vị trí** (nhập, xuất, điều chuyển, tồn lũy kế) và mở chứng từ gốc.
+
 ## 2026-12-12 — Hoạch định nhu cầu vật tư (MRP)
 - **Hoạch định nhu cầu vật tư**: từ đơn bán còn phải giao, dự báo / kế hoạch sản xuất và nguyên vật liệu còn phải xuất của lệnh sản xuất, phần mềm trừ tồn kho, đơn mua
   đang về, đề nghị mua chưa đặt, thành phẩm lệnh đang làm để tính còn thiếu bao nhiêu, cần vào ngày nào; bung định mức nhiều cấp (thành phẩm → bán thành phẩm → vật tư).

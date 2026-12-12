@@ -61,7 +61,7 @@ public sealed class TradeService(Db db)
 
     /// <param name="beforeCommit">Kiểm thêm trong cùng giao dịch trước khi lưu hẳn (vd hạn mức nợ khi ghi sổ hoá đơn bán).</param>
     public async Task<long> SaveAsync(int companyId, int userId, long? id, TradeInput input,
-        Func<NpgsqlConnection, NpgsqlTransaction, long, Task>? beforeCommit = null)
+        Func<NpgsqlConnection, NpgsqlTransaction, long, Task>? beforeCommit = null, bool enforceBins = false)
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
@@ -73,7 +73,7 @@ public sealed class TradeService(Db db)
         }
         var oldLots = id is long ex ? await LotKeys(conn, tx, ex) : ([], []);
         var oldSerials = id is long ex2 ? await SerialStore.IdsAsync(conn, tx, ex2) : [];
-        var voucherId = await SaveCoreAsync(conn, tx, companyId, userId, id, input);
+        var voucherId = await SaveCoreAsync(conn, tx, companyId, userId, id, input, enforceBins);
         await EnsureLotBalances(conn, tx, companyId, oldLots, await LotKeys(conn, tx, voucherId));
         await SerialStore.EnsureAsync(conn, tx, companyId, voucherId, oldSerials);
         if (beforeCommit is not null) await beforeCommit(conn, tx, voucherId);
@@ -331,7 +331,8 @@ public sealed class TradeService(Db db)
 
     // ------------------------------------------------------------------
 
-    private async Task<long> SaveCoreAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long? id, TradeInput input)
+    private async Task<long> SaveCoreAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long? id, TradeInput input,
+        bool enforceBins = false)
     {
         var def = TradeTypes.Get(input.VoucherType);
         // Giảm giá hàng bán (114): hàng bán bị trả lại đánh dấu chỉ giảm giá — không kho, không dòng hoá đơn gốc.
@@ -339,7 +340,7 @@ public sealed class TradeService(Db db)
             throw new ErpException("Chỉ chứng từ hàng bán bị trả lại (giảm giá hàng bán) hoặc chi phí mua hàng (giảm giá hàng mua) mới đánh dấu giảm giá được.");
         def = TradeTypes.Effective(def, input.PriceOnly);
         if (input.PriceOnly && def.Code == "TL")
-            input = input with { Lines = (input.Lines ?? []).Select(l => l with { WarehouseId = null, ToWarehouseId = null, SourceLineId = null, SourceOpeningId = null }).ToList() };
+            input = input with { Lines = (input.Lines ?? []).Select(l => l with { WarehouseId = null, ToWarehouseId = null, SourceLineId = null, SourceOpeningId = null, BinId = null, ToBinId = null }).ToList() };
         // Hàng về trước, hoá đơn về sau (117): hoá đơn mua chưa có hoá đơn — không số hoá đơn, không thuế GTGT (thuế ghi khi nhận hoá đơn).
         var invoiceLater = input.InvoiceLater;
         if (invoiceLater)
@@ -516,6 +517,8 @@ public sealed class TradeService(Db db)
         }
         await ValidateSources(conn, tx, companyId, id, def, input.PartnerId, postingDate, lines);
         var lotInfo = await LotExpiryAsync(conn, tx, def, postingDate, lines, inputLines);
+        // Vị trí trong kho (148): thuộc kho của dòng; kho bắt buộc ghi vị trí chỉ chặn khi lưu từ màn chứng từ.
+        var bins = await BinEndpoints.ResolveLineBinsAsync(conn, tx, companyId, def, lines, inputLines, enforceBins);
         // Khuyến mại (091): chỉ hoá đơn bán; chương trình phải thuộc đơn vị.
         var promos = inputLines.Select(l => def.Kind == TradeKind.Sale ? l.PromotionId : null).ToArray();
         var promoIds = promos.OfType<int>().Distinct().ToArray();
@@ -602,12 +605,12 @@ public sealed class TradeService(Db db)
                 insert into trade_lines(voucher_id, line_no, item_id, warehouse_id, to_warehouse_id, description, quantity, unit_price,
                     amount, discount_rate, discount_amount, vat_rate, vat_amount, account, job_id, order_line_id, source_line_id, source_opening_id,
                     customs_value, import_rate, import_tax, excise_rate, excise_tax, env_tax, import_vat, export_rate, export_tax, lot_no, expiry_date, promotion_id, stat_code_id,
-                    uom, uom_factor, uom_qty, uom_price, delivery_line_id)
+                    uom, uom_factor, uom_qty, uom_price, delivery_line_id, bin_id, to_bin_id)
                 values (@voucherId, @LineNo, @ItemId, @WarehouseId, @ToWarehouseId, @Description, @Quantity, @UnitPrice,
                     @Amount, @DiscountRate, @DiscountAmount, @VatRate, @VatAmount, @Account, @JobId, @OrderLineId, @SourceLineId, @SourceOpeningId,
                     @customsValue, @importRate, @importTax, @exciseRate, @exciseTax, @envTax, @importVat, @exportRate, @exportTax, @lotNo, @expiryDate::date, @promotionId, @StatCodeId,
-                    @Uom, @UomFactor, @UomQuantity, @UomPrice, @DeliveryLineId)
-                """, new { voucherId, l.Uom, l.UomFactor, l.UomQuantity, l.UomPrice, l.DeliveryLineId, lotNo = lot.LotNo, expiryDate = lot.Expiry, promotionId = promos[l.LineNo - 1], l.StatCodeId, l.LineNo, ItemId = l.Item.Id, l.WarehouseId, l.ToWarehouseId, l.Description, l.Quantity,
+                    @Uom, @UomFactor, @UomQuantity, @UomPrice, @DeliveryLineId, @binId, @toBinId)
+                """, new { voucherId, binId = bins[l.LineNo - 1].Bin, toBinId = bins[l.LineNo - 1].ToBin, l.Uom, l.UomFactor, l.UomQuantity, l.UomPrice, l.DeliveryLineId, lotNo = lot.LotNo, expiryDate = lot.Expiry, promotionId = promos[l.LineNo - 1], l.StatCodeId, l.LineNo, ItemId = l.Item.Id, l.WarehouseId, l.ToWarehouseId, l.Description, l.Quantity,
                     l.UnitPrice, l.Amount, l.DiscountRate, l.DiscountAmount, l.VatRate, l.VatAmount, l.Account, l.JobId, l.OrderLineId,
                     l.SourceLineId, l.SourceOpeningId, customsValue = im?.CustomsValue, importRate = im?.ImportRate, importTax = im?.ImportTax ?? 0,
                     exciseRate = im?.ExciseRate ?? st?.ExciseRate ?? mx?.Rate, exciseTax = im?.ExciseTax ?? st?.Excise ?? mx?.Excise ?? 0, envTax = im?.EnvTax ?? 0,
@@ -672,7 +675,7 @@ public sealed class TradeService(Db db)
                    customs_value as "CustomsValue", import_rate as "ImportRate", import_tax as "ImportTax", excise_rate as "ExciseRate",
                    excise_tax as "ExciseTax", env_tax as "EnvTax", import_vat as "ImportVat", export_rate as "ExportRate", export_tax as "ExportTax",
                    stat_code_id as "StatCodeId", uom as "Uom", uom_factor as "UomFactor", uom_qty as "UomQty", uom_price as "UomPrice",
-                   delivery_line_id as "DeliveryLineId"
+                   delivery_line_id as "DeliveryLineId", bin_id as "BinId", to_bin_id as "ToBinId"
             from trade_lines where voucher_id = @voucherId order by line_no
             """, new { voucherId }, tx)).ToList();
         var items = cache is not null && rows.All(r => cache.Items.ContainsKey(r.ItemId))
@@ -957,8 +960,9 @@ public sealed class TradeService(Db db)
                 if (!l.IsStock || l.DeliveryLineId is not null) continue;   // hoá đơn từ phiếu giao: hàng đã xuất ở phiếu giao
                 var outWh = def.Move is StockMove.Out or StockMove.Transfer ? l.WarehouseId : null;
                 var inWh = def.Move == StockMove.In ? l.WarehouseId : def.Move == StockMove.Transfer ? l.ToWarehouseId : null;
-                if (outWh is int ow) await InsertStock(conn, tx, companyId, h, r.Id, l, ow, 0, l.Quantity, 0, l.CostAmount);
-                if (inWh is int iw) await InsertStock(conn, tx, companyId, h, r.Id, l, iw, l.Quantity, 0, l.CostAmount, 0);
+                if (outWh is int ow) await InsertStock(conn, tx, companyId, h, r.Id, l, ow, 0, l.Quantity, 0, l.CostAmount, r.BinId);
+                if (inWh is int iw) await InsertStock(conn, tx, companyId, h, r.Id, l, iw, l.Quantity, 0, l.CostAmount, 0,
+                    BinRules.EntryBin(def.Move == StockMove.Transfer, r.BinId, r.ToBinId));
                 // Chi phí mua về sau: chỉ tăng giá trị hàng ở kho của dòng nhập nguồn.
                 if (def.Kind == TradeKind.PurchaseCost && l.WarehouseId is int cw && l.CostAmount != 0)
                     await InsertStock(conn, tx, companyId, h, r.Id, l, cw, 0, 0, Math.Max(l.CostAmount, 0), Math.Max(-l.CostAmount, 0));
@@ -1420,12 +1424,12 @@ public sealed class TradeService(Db db)
     }
 
     private static Task InsertStock(IDbConnection conn, IDbTransaction tx, int companyId, TradeHeader h, long lineId, TradeLine l,
-        int warehouseId, decimal qtyIn, decimal qtyOut, decimal valueIn, decimal valueOut)
+        int warehouseId, decimal qtyIn, decimal qtyOut, decimal valueIn, decimal valueOut, int? binId = null)
         => conn.ExecuteAsync("""
             insert into stock_entries(company_id, voucher_id, trade_line_id, item_id, warehouse_id, posting_date, voucher_type, voucher_no,
-                qty_in, qty_out, value_in, value_out)
-            values (@companyId, @voucherId, @lineId, @itemId, @warehouseId, @d::date, @type, @no, @qtyIn, @qtyOut, @valueIn, @valueOut)
-            """, new { companyId, voucherId = h.Id, lineId, itemId = l.Item.Id, warehouseId, d = h.PostingDate, type = h.VoucherType,
+                qty_in, qty_out, value_in, value_out, bin_id)
+            values (@companyId, @voucherId, @lineId, @itemId, @warehouseId, @d::date, @type, @no, @qtyIn, @qtyOut, @valueIn, @valueOut, @binId)
+            """, new { companyId, binId, voucherId = h.Id, lineId, itemId = l.Item.Id, warehouseId, d = h.PostingDate, type = h.VoucherType,
                 no = h.VoucherNo, qtyIn, qtyOut, valueIn, valueOut }, tx);
 
     private static async Task<List<(int ItemId, int WarehouseId)>> StockPairs(IDbConnection conn, IDbTransaction tx, long voucherId)
@@ -1435,7 +1439,8 @@ public sealed class TradeService(Db db)
     /// <summary>Tồn theo từng kho không được âm tại bất kỳ ngày nào (cộng dồn theo ngày, trong ngày nhập trước xuất sau).</summary>
     internal static async Task EnsureNoNegativeStock(IDbConnection conn, IDbTransaction tx, int companyId, IEnumerable<(int ItemId, int WarehouseId)> pairs)
     {
-        foreach (var (itemId, warehouseId) in pairs.Distinct())
+        var list = pairs.Distinct().ToList();
+        foreach (var (itemId, warehouseId) in list)
         {
             var bad = await conn.QueryFirstOrDefaultAsync<NegativeStock>("""
                 with d as (
@@ -1455,6 +1460,8 @@ public sealed class TradeService(Db db)
             if (bad is NegativeStock b)
                 throw new ErpException($"Kho {b.Wh} không đủ hàng {b.Item}: ngày {b.Date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} tồn sẽ là {b.Balance.ToString("#,0.###", CultureInfo.GetCultureInfo("vi-VN"))}.");
         }
+        // Vị trí trong kho (148): từng vị trí cũng không âm (kho chưa khai báo vị trí: bỏ qua).
+        await BinEndpoints.EnsureBinBalancesAsync(conn, tx, companyId, list);
     }
 
     /// <summary>Tham số đọc một lần cho cả phiên tính lại giá xuất.</summary>
@@ -1610,7 +1617,7 @@ public sealed class TradeService(Db db)
         decimal Quantity, decimal UnitPrice, decimal DiscountRate, decimal DiscountAmount, decimal? VatRate, string? Account,
         int? JobId, long? OrderLineId, long? SourceLineId, int? SourceOpeningId, decimal? CustomsValue, decimal? ImportRate, decimal ImportTax,
         decimal? ExciseRate, decimal ExciseTax, decimal EnvTax, decimal ImportVat, decimal? ExportRate, decimal ExportTax, int? StatCodeId,
-        string? Uom, decimal? UomFactor, decimal? UomQty, decimal? UomPrice, long? DeliveryLineId);
+        string? Uom, decimal? UomFactor, decimal? UomQty, decimal? UomPrice, long? DeliveryLineId, int? BinId, int? ToBinId);
 
     private sealed record TradeHeader(long Id, string VoucherType, string VoucherNo, DateTime PostingDate, int? PartnerId, string? HeaderAccount,
         string Currency, decimal ExchangeRate, string? CostMethod, bool IsImport, bool PriceOnly = false);

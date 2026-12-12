@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Vị trí trong kho (ngăn / kệ, 148)
+- Phần thứ hai người dùng chọn (sau MRP). 148: `warehouse_bins` (mã duy nhất trong kho), `warehouses.require_bin`, `trade_lines.bin_id` / `to_bin_id`,
+  `stock_entries.bin_id` (+ chỉ mục một phần), `bin_moves` / `bin_move_lines` (điều chuyển vị trí trong cùng kho — chỉ số lượng, không sổ cái).
+- `Domain/Bins` (`BinRules`: ô kho × vị trí theo kiểu chuyển động kho, vị trí của bút toán kho — nhập của chuyển kho lấy vị trí kho đến, kiểm dòng phiếu điều chuyển).
+- `TradeService`: `ResolveLineBinsAsync` khi lưu (vị trí phải thuộc kho của dòng; dòng dịch vụ / không chuyển động kho / HĐ từ phiếu giao / chi phí mua không ghi
+  vị trí); `InsertStock` ghi `bin_id`; `EnsureNoNegativeStock` gọi thêm `BinEndpoints.EnsureBinBalancesAsync` (tồn từng vị trí không âm ở mọi ngày — kho chưa có vị trí bỏ
+  qua). Kho bắt buộc ghi vị trí chỉ chặn khi lưu từ màn chứng từ (`SaveAsync(..., enforceBins: true)` ở `TradeEndpoints`); chứng từ tự lập không chặn.
+- `BinEndpoints`: danh mục `/warehouse-bins` (mã viết hoa; vị trí đã có chứng từ không đổi kho), `/warehouse-bins/stock` (một mặt hàng), `/warehouse-bins/on-hand`
+  (mọi vị trí — gợi ý trên chứng từ, quyền xem chứng từ), `/bin-moves` CRUD (số `VT` tự cấp; vị trí thuộc kho phiếu; lấy từ "chưa xếp vị trí" phải đủ tại ngày;
+  sửa / xoá kiểm lại), báo cáo `/reports/bin-stock`, `/reports/bin-ledger` (luồng: bút toán kho + tồn đầu kỳ là "chưa xếp vị trí" + phiếu điều chuyển).
+- Web: Tồn kho › Danh mục **Vị trí trong kho**; kho thêm "Bắt buộc ghi vị trí", cột số vị trí; dòng chứng từ hàng có ô vị trí (và vị trí kho nhận khi chuyển kho) kèm
+  tồn từng vị trí; Nghiệp vụ **Điều chuyển vị trí trong kho**; Báo cáo **Tồn kho theo vị trí** (bấm đúp → sổ chi tiết vị trí, mở chứng từ); sơ đồ quy trình kho.
+  `CatalogSpec.invalidates` nhận nhiều danh mục.
+- Kiểm thử: `dotnet test` 812/812 (`BinTests` 3); `npx tsc -b`; t191 (mới; bước `ui`) — đạt; `ui/erp-191-shot.js` — đạt, đã xem ảnh; hồi quy t190, t187, t184,
+  t176, t150.
+
 ## 2026-12-12 — Claude — Hoạch định nhu cầu vật tư (MRP, 147)
 - Người dùng chọn làm "cả hai, MRP trước" (MRP rồi vị trí kho). 147: `items.lead_time_days`, `min_order_qty`, `order_multiple`, `supply_type` (auto / buy / make);
   `mrp_forecasts` (dự báo / kế hoạch theo ngày cần); `mrp_runs` (tham số + kết quả JSON) + `mrp_planned_orders` (lệnh dự kiến; `order_id` / `production_order_id`

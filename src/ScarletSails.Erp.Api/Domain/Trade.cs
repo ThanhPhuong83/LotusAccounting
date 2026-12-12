@@ -147,7 +147,9 @@ public sealed record TradeLineInput(
     decimal? UomPrice = null,
     decimal? UomFactor = null,
     long? DeliveryLineId = null,
-    List<string>? Serials = null);
+    List<string>? Serials = null,
+    int? BinId = null,
+    int? ToBinId = null);
 
 /// <summary>Dòng hàng đã tính tiền. UnitCost/CostAmount điền sau (giá vốn) với dòng tính theo giá vốn.</summary>
 public sealed record TradeLine(

@@ -8,7 +8,7 @@ import { TodoScreen } from './TodoPanel';
 import { VoucherScreen } from './VoucherScreen';
 import { AccountsScreen } from './AccountsScreen';
 import { CatalogScreen } from './CatalogScreen';
-import { commissionRuleCatalog, partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog, riskyTaxpayerCatalog, wipOpeningCatalog, einvoiceSeriesCatalog, standardCostCatalog, mrpForecastCatalog } from './catalogs';
+import { commissionRuleCatalog, partnerCatalog, bankCatalog, jobCatalog, companyCatalog, userCatalog, roleCatalog, itemCatalog, itemGroupCatalog, warehouseCatalog, assetCatalog, payrollMappingCatalog, hrCostMappingCatalog, loanCatalog, lendingCatalog, partnerGroupCatalog, cashRecurringCatalog, promotionCatalog, consolidationLinkCatalog, expenseItemCatalog, statCodeCatalog, riskyTaxpayerCatalog, wipOpeningCatalog, einvoiceSeriesCatalog, standardCostCatalog, mrpForecastCatalog, warehouseBinCatalog } from './catalogs';
 import { ExpenseItemReportScreen } from './reports/ExpenseItemReportScreen';
 import { PromotionSalesScreen } from './trade/PromotionSalesScreen';
 import { BudgetCompareScreen, BudgetScreen, ProjectSummaryScreen } from './project/ProjectScreens';
@@ -61,6 +61,7 @@ import { InventoryDashboard } from './trade/InventoryDashboard';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
+import { BinMoveScreen, BinStockScreen } from './inventory/BinScreens';
 import { BomScreen, CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen } from './costing/CostingExtraScreens';
 import { AssetCountScreen, AssetMovementScreen, AssetRegisterScreen, AssetUsageScreen, DepreciationByDepartmentScreen } from './assets/AssetExtraScreens';
 import { CitScreen, NoInvoicePurchaseScreen, NonCashPaymentScreen, TaxCalendarScreen, VatReconcileScreen } from './tax/TaxExtraScreens';
@@ -326,6 +327,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/transfers', title: 'Phiếu chuyển kho', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'ck dieu chuyen', render: () => <TradeScreen type="CK" /> },
   { key: 'inventory/excel-import', title: 'Nhập phiếu kho, chuyển kho từ Excel', module: 'inventory', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'nhap excel hang loat phieu nhap xuat chuyen kho lo dich danh', render: () => <TradeImportScreen /> },
   { key: 'inventory/stocktakes', title: 'Kiểm kê kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem ke bien ban thua thieu 1381 3381 chenh lech', render: () => <StocktakeScreen /> },
+  { key: 'inventory/bin-moves', title: 'Điều chuyển vị trí trong kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'vi tri ngan ke o xep hang doi ke bin', render: () => <BinMoveScreen /> },
   { key: 'inventory/assembly', title: 'Lắp ráp, tháo dỡ', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lap rap thao do linh kien bo phan dinh muc 154 gop hang tach hang', render: () => <AssemblyScreen /> },
   { key: 'inventory/production-orders', title: 'Lệnh sản xuất', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lenh san xuat xuat nvl thanh pham', render: () => <ProductionOrderScreen /> },
   { key: 'inventory/lot-expiry', title: 'Tồn kho theo lô, hạn dùng', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'han dung hsd het han lo fefo duoc pham thuc pham', render: () => <LotExpiryScreen /> },
@@ -333,12 +335,14 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/stock-summary', title: 'Tổng hợp nhập xuất tồn', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'nxt ton kho', render: () => <StockSummaryScreen /> },
   { key: 'inventory/stock-by-account', title: 'Tổng hợp chi tiết vật tư, hàng hoá theo TK (S11-DN)', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 's11 tong hop chi tiet doi chieu so cai 152 153 155 156 ton kho', render: () => <StockByAccountScreen /> },
   { key: 'inventory/item-ledger', title: 'Thẻ kho', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'so chi tiet vat tu hang hoa s10 s12 don gia', render: () => <ItemLedgerScreen /> },
+  { key: 'inventory/bin-stock', title: 'Tồn kho theo vị trí', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'vi tri ngan ke o kho bin so chi tiet vi tri', render: () => <BinStockScreen /> },
   { key: 'inventory/by-warehouse', title: 'Tồn kho theo kho', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'ton tung kho nhieu kho', render: () => <StockByWarehouseScreen /> },
   { key: 'inventory/slow-moving', title: 'Hàng chậm luân chuyển', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'ton lau khong xuat ton dong', render: () => <SlowMovingScreen /> },
   { key: 'inventory/recalc-cost', title: 'Tính giá xuất kho', module: 'inventory', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'binh quan gia von', render: () => <RecalcCostScreen /> },
   { key: 'inventory/items', title: 'Mặt hàng, vật tư', module: 'inventory', group: 'Danh mục', perm: 'cat.view', keywords: 'vat tu hang hoa', render: () => <CatalogScreen spec={itemCatalog} /> },
   { key: 'inventory/item-groups', title: 'Nhóm hàng', module: 'inventory', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={itemGroupCatalog} /> },
   { key: 'inventory/warehouses', title: 'Kho', module: 'inventory', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={warehouseCatalog} /> },
+  { key: 'inventory/bins', title: 'Vị trí trong kho', module: 'inventory', group: 'Danh mục', perm: 'cat.view', keywords: 'vi tri ngan ke o bin location kho', render: () => <CatalogScreen key="bins" spec={warehouseBinCatalog} /> },
   { key: 'inventory/opening', title: 'Tồn kho đầu kỳ', module: 'inventory', group: 'Danh mục', perm: 'cat.view', render: () => <OpeningStockScreen /> },
 
   // ---- Hệ thống
