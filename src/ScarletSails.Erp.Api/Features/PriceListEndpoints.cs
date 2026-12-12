@@ -94,7 +94,7 @@ public static class PriceListEndpoints
                     price_list_code = best.ListCode, min_qty = best.MinQty,
                 };
             }));
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
     }
 
     private sealed record PriceRow(int ItemId, int ListId, string ListCode, int? PartnerId, DateTime? ValidFrom, decimal MinQty,

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { get } from '../lib/api';
+import { get, post } from '../lib/api';
+import { confirmDialog } from '../components/ui';
 import { AssetActions } from './period/AssetActions';
 import { OwnershipChangesButton } from './period/OwnershipChanges';
 import { fmtDateTime, fmtMoney } from '../lib/format';
@@ -397,6 +398,37 @@ export const companyCatalog: CatalogSpec = {
   ],
 };
 
+type SodHit = { company_code: string; code: string; name: string; perm_a: string; perm_b: string; risk: string | null };
+
+/** Cảnh báo xung đột quyền (phân tách nhiệm vụ — 164) trước khi lưu người dùng / vai trò: vẫn lưu được, nhật ký ghi lại cảnh báo. */
+async function sodConfirm(body: { is_admin: boolean; role_id?: number | null; permissions?: string[]; company_ids?: number[] | null }, who: string) {
+  let hits: SodHit[] = [];
+  try {
+    hits = await post<SodHit[]>('/sod/preview', body);
+  } catch {
+    return true;
+  }
+  if (!hits.length) return true;
+  const byRule = new Map<string, { h: SodHit; companies: string[] }>();
+  for (const h of hits) {
+    const x = byRule.get(h.code) ?? { h, companies: [] };
+    x.companies.push(h.company_code);
+    byRule.set(h.code, x);
+  }
+  return confirmDialog(
+    <div data-testid="sod-warning">
+      <p>{who} vi phạm {byRule.size} quy tắc xung đột quyền:</p>
+      <ul style={{ margin: '4px 0 8px 18px', maxHeight: 260, overflow: 'auto' }}>
+        {[...byRule.values()].map(({ h, companies }) => (
+          <li key={h.code}><b>{h.code}</b> {h.name} <span className="muted">({h.perm_a} + {h.perm_b}; đơn vị {companies.join(', ')})</span>{h.risk ? <div className="muted small">{h.risk}</div> : null}</li>
+        ))}
+      </ul>
+      <p className="muted small">Vẫn lưu được — nhật ký hệ thống ghi lại cảnh báo. Ghi lý do chấp nhận rủi ro và biện pháp bù đắp ở Hệ thống → Phạm vi dữ liệu, xung đột quyền.</p>
+    </div>,
+    { title: 'Cảnh báo xung đột quyền', okText: 'Vẫn lưu' },
+  );
+}
+
 export const userCatalog: CatalogSpec = {
   key: 'users',
   title: 'Người dùng',
@@ -405,6 +437,10 @@ export const userCatalog: CatalogSpec = {
   canDelete: false,
   defaults: { is_active: true, is_admin: false, role_id: null, company_ids: [] },
   onSaved: refreshSessionCompanies,
+  confirmSave: (v) => (!v.is_active ? Promise.resolve(true) : sodConfirm({
+    is_admin: !!v.is_admin, role_id: v.role_id ? Number(v.role_id) : null,
+    company_ids: v.is_admin ? null : ((v.company_ids as unknown[]) ?? []).map(Number),
+  }, 'Người dùng này')),
   columns: [
     { key: 'username', title: 'Tên đăng nhập', width: 140 },
     { key: 'full_name', title: 'Họ tên', width: 200 },
@@ -440,6 +476,7 @@ export const roleCatalog: CatalogSpec = {
   editPerm: 'sys.admin',
   defaults: { permissions: [] },
   dialogWidth: 640,
+  confirmSave: (v) => sodConfirm({ is_admin: false, permissions: (v.permissions as string[]) ?? [], company_ids: null }, 'Vai trò này'),
   columns: [
     { key: 'code', title: 'Mã', width: 100 },
     { key: 'name', title: 'Tên vai trò', width: 220 },

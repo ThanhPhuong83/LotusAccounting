@@ -6,7 +6,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record CashRequestInput(int? Id, string Kind, DateTime RequestDate, DateTime? DueDate, int? PartnerId, string? Requester, string Account,
-    decimal Amount, string Reason);
+    decimal Amount, string Reason, int? StatCodeId = null, int? JobId = null);
 public sealed record CashRequestDecision(string? Note);
 public sealed record CashRequestVoucherInput(string CashAccount, int? BankAccountId, DateTime? Date);
 
@@ -190,6 +190,8 @@ public static class CashRequestLoanEndpoints
                 select r.id, r.kind, r.request_no, r.request_date, r.due_date, r.partner_id, p.code as partner_code, p.name as partner_name, r.requester,
                        r.account, r.amount, r.reason, r.status, r.decided_at, d.full_name as decided_by_name, r.decision_note, r.voucher_id,
                        v.voucher_no, v.voucher_type, c.full_name as created_by_name, r.created_at,
+                       r.stat_code_id, (select sc.code from stat_codes sc where sc.id = r.stat_code_id) as stat_code_code,
+                       r.job_id, (select j.code from jobs j where j.id = r.job_id) as job_code,
                        (select count(*) from attachments f where f.cash_request_id = r.id)::int as file_count,
                        -- Duyệt nhiều cấp (101): lần duyệt đang chờ, cấp hiện tại, người duyệt, tôi có được duyệt cấp này không.
                        ap.id as approval_id, ap.current_level as approval_level, ap.levels as approval_levels, aps.name as approval_step,
@@ -202,9 +204,10 @@ public static class CashRequestLoanEndpoints
                 left join approval_request_steps aps on aps.request_id = ap.id and aps.level = ap.current_level
                 where r.company_id = @companyId and (@kind::text is null or r.kind = @kind) and (@status::text is null or r.status = @status)
                   and r.request_date between coalesce(@from::date, date '1900-01-01') and coalesce(@to::date, date '2999-12-31')
+                  and (not @scoped or cash_request_in_user_scope(r.id, @userId))
                 order by r.request_date desc, r.request_no desc
-                """, new { companyId = ctx.CompanyId(), userId = ctx.UserId(), kind, status, from = from?.Date, to = to?.Date }));
-        }).RequirePerm(Perm.VoucherView);
+                """, new { companyId = ctx.CompanyId(), userId = ctx.UserId(), kind, status, from = from?.Date, to = to?.Date, scoped = ctx.Scoped() }));
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         r.MapPost("", async (HttpContext ctx, Db db, ILoggerFactory logs, CashRequestInput i) =>
         {
@@ -213,8 +216,17 @@ public static class CashRequestLoanEndpoints
             if (i.Amount <= 0 || decimal.Round(i.Amount, 0) != i.Amount) throw new ErpException("Số tiền phải lớn hơn 0, không có số lẻ.");
             if (string.IsNullOrWhiteSpace(i.Reason)) throw new ErpException("Ghi lý do thu / chi.");
             if (i.DueDate is DateTime dd && dd.Date < i.RequestDate.Date) throw new ErpException("Hạn thanh toán không được trước ngày đề nghị.");
+            // Phạm vi dữ liệu (164): bộ phận / dự án của đề nghị phải thuộc phạm vi người lập.
+            if (DataScopeRules.CheckCashRequest(ctx.DataScope(), i.JobId, i.StatCodeId) is string scopeErr) throw new ErpException(scopeErr, 403);
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
+            if (i.Id is int sid) await DataScopeGuard.CashRequestAsync(ctx, conn, sid, tx);
+            if (i.StatCodeId is int scid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from stat_codes where id = @scid and company_id = @companyId and is_active)",
+                    new { scid, companyId }, tx))
+                throw new ErpException("Mã thống kê không có hoặc đã ngừng dùng.");
+            if (i.JobId is int jid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from jobs where id = @jid and company_id = @companyId)",
+                    new { jid, companyId }, tx))
+                throw new ErpException("Vụ việc không thuộc đơn vị đang làm việc.");
             var acc = await conn.QuerySingleOrDefaultAsync<(bool Detail, bool TrackPartner)?>("""
                 select not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code), a.track_partner
                 from accounts a where a.company_id = @companyId and a.code = @code and a.is_active
@@ -228,7 +240,7 @@ public static class CashRequestLoanEndpoints
             var args = new
             {
                 companyId, i.Id, i.Kind, d = i.RequestDate.Date, due = i.DueDate?.Date, i.PartnerId, requester = Cut(i.Requester, 150),
-                account = i.Account.Trim(), i.Amount, reason = Cut(i.Reason, 500), userId = ctx.UserId(),
+                account = i.Account.Trim(), i.Amount, reason = Cut(i.Reason, 500), userId = ctx.UserId(), i.StatCodeId, i.JobId,
             };
             int id;
             if (i.Id is int existing)
@@ -238,7 +250,8 @@ public static class CashRequestLoanEndpoints
                 if (st is not ("draft" or "rejected")) throw new ErpException("Chỉ sửa được đề nghị nháp hoặc bị từ chối.");
                 await conn.ExecuteAsync("""
                     update cash_requests set kind = @Kind, request_date = @d, due_date = @due, partner_id = @PartnerId, requester = @requester,
-                        account = @account, amount = @Amount, reason = @reason, status = 'draft', updated_at = now() where id = @Id
+                        account = @account, amount = @Amount, reason = @reason, stat_code_id = @StatCodeId, job_id = @JobId,
+                        status = 'draft', updated_at = now() where id = @Id
                     """, args, tx);
                 id = existing;
             }
@@ -250,10 +263,11 @@ public static class CashRequestLoanEndpoints
                     on conflict (company_id, voucher_type, period) do update set last_no = voucher_sequences.last_no + 1 returning last_no
                     """, new { companyId, code, p = i.RequestDate.ToString("yyMM") }, tx);
                 id = await conn.ExecuteScalarAsync<int>("""
-                    insert into cash_requests(company_id, kind, request_no, request_date, due_date, partner_id, requester, account, amount, reason, created_by)
-                    values (@companyId, @Kind, @no, @d, @due, @PartnerId, @requester, @account, @Amount, @reason, @userId) returning id
+                    insert into cash_requests(company_id, kind, request_no, request_date, due_date, partner_id, requester, account, amount, reason, created_by,
+                        stat_code_id, job_id)
+                    values (@companyId, @Kind, @no, @d, @due, @PartnerId, @requester, @account, @Amount, @reason, @userId, @StatCodeId, @JobId) returning id
                     """, new { args.companyId, args.Kind, no = VoucherRules.FormatNumber(code, i.RequestDate, seq), args.d, args.due, args.PartnerId,
-                        args.requester, args.account, args.Amount, args.reason, args.userId }, tx);
+                        args.requester, args.account, args.Amount, args.reason, args.userId, args.StatCodeId, args.JobId }, tx);
             }
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), i.Id is null ? "create" : "update", "cash_requests", id, $"{i.Kind} {i.Amount:0}");
             // Phê duyệt (116): quy trình bật tự gửi duyệt → đề nghị gửi duyệt ngay khi lưu.
@@ -266,12 +280,13 @@ public static class CashRequestLoanEndpoints
             await tx.CommitAsync();
             if (reqId is long rq && !approved) await ApprovalEndpoints.NotifyAsync(db, companyId, rq, logs.CreateLogger("Approval"));
             return Results.Ok(new { id, submitted = reqId is not null, approved });
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
         // Đề nghị khớp quy trình duyệt nhiều cấp (101) → gửi / duyệt / từ chối theo quy trình; không khớp → duyệt một cấp (quyền cash.approve) như cũ.
         r.MapPost("/{id:int}/submit", async (HttpContext ctx, Db db, ILoggerFactory logs, int id) =>
         {
             var companyId = ctx.CompanyId();
+            await DataScopeGuard.CashRequestAsync(ctx, db, id);
             long? reqId = null;
             await using (var conn = await db.OpenAsync())
             {
@@ -287,16 +302,17 @@ public static class CashRequestLoanEndpoints
                 return Results.Ok();
             }
             return await Move(ctx, db, id, ["draft", "rejected"], "submitted", null, "gửi duyệt");
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
         r.MapPost("/{id:int}/approve", (HttpContext ctx, Db db, ILoggerFactory logs, int id, CashRequestDecision d) => Decide(ctx, db, logs, id, true, d.Note))
-            .RequirePerm(Perm.VoucherView);
+            .RequirePerm(Perm.VoucherView).ScopeAware();
         r.MapPost("/{id:int}/reject", (HttpContext ctx, Db db, ILoggerFactory logs, int id, CashRequestDecision d) =>
         {
             if (string.IsNullOrWhiteSpace(d.Note)) throw new ErpException("Ghi lý do từ chối.");
             return Decide(ctx, db, logs, id, false, d.Note);
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
         r.MapPost("/{id:int}/cancel", async (HttpContext ctx, Db db, int id) =>
         {
+            await DataScopeGuard.CashRequestAsync(ctx, db, id);
             await using (var conn = await db.OpenAsync())
             {
                 await using var tx = await conn.BeginTransactionAsync();
@@ -309,17 +325,18 @@ public static class CashRequestLoanEndpoints
                 }
             }
             return await Move(ctx, db, id, ["draft", "submitted", "approved", "rejected"], "cancelled", null, "huỷ");
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
         r.MapDelete("/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await DataScopeGuard.CashRequestAsync(ctx, conn, id);
             var n = await conn.ExecuteAsync("delete from cash_requests where id = @id and company_id = @companyId and status in ('draft', 'cancelled')",
                 new { id, companyId = ctx.CompanyId() });
             if (n == 0) throw new ErpException("Chỉ xoá được đề nghị nháp hoặc đã huỷ.");
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "delete", "cash_requests", id);
             return Results.Ok();
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
         // Lập phiếu từ đề nghị đã duyệt: chi → phiếu chi / giấy báo nợ (Nợ TK đề nghị / Có TK tiền); thu → phiếu thu / giấy báo có.
         r.MapPost("/{id:int}/voucher", async (HttpContext ctx, Db db, VoucherService vouchers, int id, CashRequestVoucherInput i) =>
@@ -331,14 +348,18 @@ public static class CashRequestLoanEndpoints
             if (bank && i.BankAccountId is null) throw new ErpException("Chọn tài khoản ngân hàng.");
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            var q = await conn.QuerySingleOrDefaultAsync<(string Kind, string Status, string No, int? PartnerId, string Account, decimal Amount, string Reason, long? VoucherId)?>("""
-                select kind, status, request_no, partner_id, account, amount, reason, voucher_id from cash_requests where id = @id and company_id = @companyId for update
+            var q = await conn.QuerySingleOrDefaultAsync<(string Kind, string Status, string No, int? PartnerId, string Account, decimal Amount, string Reason, long? VoucherId, int? StatCodeId, int? JobId)?>("""
+                select kind, status, request_no, partner_id, account, amount, reason, voucher_id, stat_code_id, job_id
+                from cash_requests where id = @id and company_id = @companyId for update
                 """, new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy đề nghị.", 404);
+            await DataScopeGuard.CashRequestAsync(ctx, conn, id, tx);
             var redo = q.Status == "done" && q.VoucherId is null;   // phiếu đã lập rồi bị xoá: cho lập lại
             if (q.Status != "approved" && !redo) throw new ErpException("Chỉ lập phiếu cho đề nghị đã duyệt.");
             var receipt = q.Kind == "receipt";
             var type = receipt ? (bank ? "BC" : "PT") : (bank ? "BN" : "PC");
-            var line = new VoucherLineInput(receipt ? null : q.Account, receipt ? q.Account : null, q.Amount, $"{q.Reason} (theo {q.No})", q.PartnerId, null);
+            // Phiếu mang bộ phận / dự án của đề nghị (phạm vi dữ liệu 164, báo cáo quản trị).
+            var line = new VoucherLineInput(receipt ? null : q.Account, receipt ? q.Account : null, q.Amount, $"{q.Reason} (theo {q.No})", q.PartnerId, q.JobId,
+                StatCodeId: q.StatCodeId);
             var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput(type, null, (i.Date ?? DateTime.Today).Date, null,
                 q.PartnerId, null, null, null, $"{q.Reason} (theo đề nghị {q.No})", "VND", 1, bank ? i.BankAccountId : null, cash, 0, true, [line]));
             await conn.ExecuteAsync("update cash_requests set status = 'done', voucher_id = @vid, updated_at = now() where id = @id", new { vid, id }, tx);
@@ -346,12 +367,13 @@ public static class CashRequestLoanEndpoints
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "voucher", "cash_requests", id, $"{q.No} → {no}");
             await tx.CommitAsync();
             return Results.Ok(new { voucher_id = vid, voucher_no = no, voucher_type = type });
-        }).RequirePerm(Perm.VoucherPost);
+        }).RequirePerm(Perm.VoucherPost).ScopeAware();
     }
 
     private static async Task<IResult> Decide(HttpContext ctx, Db db, ILoggerFactory logs, int id, bool approve, string? note)
     {
         var companyId = ctx.CompanyId();
+        await DataScopeGuard.CashRequestAsync(ctx, db, id);
         long? pending;
         await using (var conn = await db.OpenAsync())
         {

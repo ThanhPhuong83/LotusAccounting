@@ -188,11 +188,12 @@ public static class ApprovalEndpoints
                       "sent" => "and a.submitted_by = @userId",
                       _ => "",
                   }}
+                  and (not @scoped or {ScopeSql})
                 order by (a.status = 'pending') desc, a.submitted_at desc
                 limit 2000
-                """, new { companyId, userId, status = string.IsNullOrWhiteSpace(status) ? null : status });
+                """, new { companyId, userId, status = string.IsNullOrWhiteSpace(status) ? null : status, scoped = ctx.Scoped() });
             return Results.Ok(rows);
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         // Trạng thái duyệt của một chứng từ / đề nghị (thanh phê duyệt trên form).
         g.MapGet("/approvals/doc", async (HttpContext ctx, Db db, long? voucherId, int? cashRequestId, int? orderId) =>
@@ -200,6 +201,7 @@ public static class ApprovalEndpoints
             var companyId = ctx.CompanyId();
             var userId = ctx.UserId();
             await using var conn = await db.OpenAsync();
+            await DocScopeAsync(ctx, conn, null, voucherId, cashRequestId, orderId);
             var d = await LoadDocAsync(conn, null, companyId, voucherId, cashRequestId, orderId: orderId);
             var ruleId = await RuleForAsync(conn, null, companyId, d);
             var rule = ruleId is int rid ? await conn.QuerySingleAsync<(string Name, decimal Min, bool AutoPost)>(
@@ -245,7 +247,7 @@ public static class ApprovalEndpoints
                 can_act = canAct,
                 can_recall = hasPending && (req!.SubmittedBy == userId || ctx.User.IsAdmin()),
             });
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         g.MapPost("/approvals/submit", async (HttpContext ctx, Db db, VoucherService vs, TradeService ts, ILoggerFactory logs, SubmitInput i) =>
         {
@@ -255,6 +257,7 @@ public static class ApprovalEndpoints
             await using (var conn = await db.OpenAsync())
             {
                 await using var tx = await conn.BeginTransactionAsync();
+                await DocScopeAsync(ctx, conn, tx, i.VoucherId, i.CashRequestId, i.OrderId);
                 var d = await LoadDocAsync(conn, tx, companyId, i.VoucherId, i.CashRequestId, forUpdate: true, orderId: i.OrderId);
                 reqId = await SubmitAsync(conn, tx, companyId, ctx.UserId(), d, i.Note);
                 st = await conn.QuerySingleAsync<(string, bool, string)>("select status, auto_post, doc_no from approval_requests where id = @reqId", new { reqId }, tx);
@@ -269,12 +272,12 @@ public static class ApprovalEndpoints
             var (posted, err) = st.AutoPost && i.VoucherId is long vid
                 ? await AutoPostAsync(db, vs, ts, logs, companyId, ctx.UserId(), vid, st.DocNo) : (false, null);
             return Results.Ok(new { id = reqId, approved = true, posted, post_error = err });
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
         g.MapPost("/approvals/{id:long}/approve", async (HttpContext ctx, Db db, VoucherService vs, TradeService ts, ILoggerFactory logs, long id, DecisionInput d)
-            => Results.Ok(await Decide(ctx, db, vs, ts, logs, id, true, d.Note))).RequirePerm(Perm.VoucherView);
+            => Results.Ok(await Decide(ctx, db, vs, ts, logs, id, true, d.Note))).RequirePerm(Perm.VoucherView).ScopeAware();
         g.MapPost("/approvals/{id:long}/reject", async (HttpContext ctx, Db db, VoucherService vs, TradeService ts, ILoggerFactory logs, long id, DecisionInput d)
-            => Results.Ok(await Decide(ctx, db, vs, ts, logs, id, false, d.Note))).RequirePerm(Perm.VoucherView);
+            => Results.Ok(await Decide(ctx, db, vs, ts, logs, id, false, d.Note))).RequirePerm(Perm.VoucherView).ScopeAware();
 
         // Duyệt / từ chối hàng loạt: từng lần duyệt một giao dịch — lỗi lần nào ghi lý do, lần khác vẫn làm tiếp.
         g.MapPost("/approvals/batch", async (HttpContext ctx, Db db, VoucherService vs, TradeService ts, ILoggerFactory logs, BatchInput i) =>
@@ -293,7 +296,7 @@ public static class ApprovalEndpoints
                 catch (ErpException e) { results.Add(new { id, ok = false, error = (string?)e.Message, posted = false, post_error = (string?)null, final = false }); }
             }
             return Results.Ok(results);
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         // ---------- Uỷ quyền duyệt khi vắng ----------
         g.MapGet("/approval-delegations", async (HttpContext ctx, Db db) =>
@@ -366,18 +369,42 @@ public static class ApprovalEndpoints
         {
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
+            await RequestScopeAsync(ctx, conn, tx, id);
             await RecallAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), ctx.User.IsAdmin(), id);
             await tx.CommitAsync();
             return Results.Ok();
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
     }
 
     private sealed record DecideResult(bool final, bool posted, string? post_error);
 
     /// <summary>Duyệt / từ chối rồi (duyệt xong cấp cuối + quy trình tự ghi sổ + chứng từ còn nháp) ghi sổ chứng từ — lỗi ghi sổ không huỷ lần duyệt.</summary>
+    /// <summary>Phạm vi dữ liệu (164): lần gửi duyệt theo chứng từ / đề nghị / đơn hàng của nó (alias a = approval_requests).</summary>
+    private const string ScopeSql = """
+        (case when a.voucher_id is not null then voucher_in_user_scope(a.voucher_id, @userId)
+              when a.order_id is not null then order_in_user_scope(a.order_id, @userId)
+              else cash_request_in_user_scope(a.cash_request_id, @userId) end)
+        """;
+
+    private static async Task DocScopeAsync(HttpContext ctx, IDbConnection conn, IDbTransaction? tx, long? voucherId, int? cashRequestId, int? orderId)
+    {
+        if (voucherId is long v) await DataScopeGuard.VoucherAsync(ctx, conn, v, tx);
+        else if (cashRequestId is int c) await DataScopeGuard.CashRequestAsync(ctx, conn, c, tx);
+        else if (orderId is int o) await DataScopeGuard.OrderAsync(ctx, conn, o, tx);
+    }
+
+    private static async Task RequestScopeAsync(HttpContext ctx, IDbConnection conn, IDbTransaction? tx, long requestId)
+    {
+        if (!ctx.Scoped()) return;
+        if (!await conn.ExecuteScalarAsync<bool>($"select coalesce((select {ScopeSql} from approval_requests a where a.id = @id), false)",
+                new { id = requestId, userId = ctx.UserId() }, tx))
+            throw new ErpException(DataScopeRules.OutOfScope, 403);
+    }
+
     private static async Task<DecideResult> Decide(HttpContext ctx, Db db, VoucherService vs, TradeService ts, ILoggerFactory logs, long id, bool approve, string? note)
     {
         var companyId = ctx.CompanyId();
+        await using (var sc = await db.OpenAsync()) await RequestScopeAsync(ctx, sc, null, id);
         var userId = ctx.UserId();
         Decision r;
         await using (var conn = await db.OpenAsync())

@@ -38,6 +38,8 @@ export type CatalogSpec = {
   invalidates?: Kind | Kind[];
   dialogWidth?: number;
   onSaved?: () => Promise<void> | void;
+  /** Hỏi lại trước khi lưu (vd cảnh báo xung đột quyền khi gán vai trò); false = không lưu. */
+  confirmSave?: (values: Record<string, unknown>, row: Row | null) => Promise<boolean>;
   /** Nút nghiệp vụ thêm trên thanh công cụ (theo dòng đang chọn). */
   toolbar?: (sel: Row | null, reload: () => void) => ReactNode;
   /** Có tệp đính kèm (hợp đồng, giấy tờ…): cột "Tệp" (máy chủ trả file_count), khung tệp trong hộp thoại sửa. */
@@ -183,6 +185,7 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
     }
     setBusy(true);
     try {
+      if (spec.confirmSave && !(await spec.confirmSave(values, row))) return;
       if (row) await put(`${spec.endpoint}/${row.id}`, values);
       else {
         const r = await post<{ id: number }>(spec.endpoint, values);

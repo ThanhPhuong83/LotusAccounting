@@ -66,7 +66,7 @@ public static class ContractEndpoints
                 where company_id = @companyId and (@kind::text is null or kind = @kind)
                 order by sign_date desc, code desc
                 """, new { companyId = ctx.CompanyId(), kind = Kind(kind, true) }));
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeEmpty();
 
         g.MapGet("/{id:int}", async (HttpContext ctx, Db db, int id, DateTime? asOf) =>
         {

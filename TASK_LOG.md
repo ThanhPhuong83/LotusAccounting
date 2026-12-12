@@ -1,5 +1,29 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Phạm vi dữ liệu theo người dùng + xung đột quyền (164)
+- Người dùng "Tiếp nhé" → đề xuất ERP-GAPS-3 (6 mục), người dùng đồng ý làm theo thứ tự 1→6. Mục (1): đã hỏi 4 quyết định: chiều = **kho + bộ phận
+  (mã thống kê, gồm mã con) + dự án (vụ việc)**, chi nhánh hạch toán độc lập vẫn là đơn vị riêng; áp dụng = **chặn ghi + lọc danh sách**, báo cáo tổng
+  hợp toàn đơn vị chỉ người không giới hạn; thiếu chiều = **bắt buộc chọn** (mọi dòng gắn bộ phận / dự án trong phạm vi, chứng từ không mang chiều của
+  người dùng thì không thấy / không sửa); xung đột quyền = **bộ quy tắc mặc định sửa được** + báo cáo vi phạm + cảnh báo khi gán vai trò + chấp nhận rủi ro
+  ghi người chấp nhận.
+- 164: `user_data_scopes` (đơn vị × người dùng × kho / mã thống kê / vụ việc); `cash_requests.stat_code_id / job_id`; `companies.sod_seeded`; `sod_rules`,
+  `sod_acceptances`; hàm SQL `user_scope_ids`, `voucher_in_user_scope`, `order_in_user_scope`, `cash_request_in_user_scope`.
+- `Domain/DataScope.cs` (`DataScope`, `DataScopeRules` kiểm dữ liệu nhập — trùng quy tắc hàm SQL; `SodRules` 13 quy tắc mặc định, đánh giá, kiểm).
+  `CompanyScope` nạp phạm vi mỗi yêu cầu; người bị giới hạn **chặn mặc định** mọi endpoint không gắn `.ScopeAware()` (403). `.ScopeEmpty()`: danh sách
+  chọn ngoài phạm vi (khế ước vay, hợp đồng, lệnh bảo trì / sản xuất) trả rỗng. `DataScopeGuard`: lọc danh sách, kiểm chứng từ / đơn / đề nghị có sẵn và
+  dữ liệu nhập, lọc danh mục kho / mã thống kê / vụ việc / vị trí kho, kho của báo cáo kho.
+- Hỗ trợ phạm vi: chứng từ (danh sách, xem, lập, sửa, xoá, ghi sổ / bỏ ghi sổ), chứng từ hàng hoá (+ dòng nguồn), đơn hàng (+ trạng thái), đề nghị thu
+  chi (+ gửi duyệt, duyệt / từ chối, huỷ, lập phiếu — phiếu mang bộ phận / dự án của đề nghị), phê duyệt (hộp duyệt, trạng thái duyệt, gửi / duyệt / thu
+  hồi), tệp đính kèm của chứng từ / đơn / đề nghị, tồn hiện có / tổng hợp NXT / thẻ kho (chỉ kho trong phạm vi), danh mục đọc, tuỳ chọn đơn vị, kỳ kế toán,
+  mẫu lọc, tra giá, hạn mức nợ, ATP.
+- `AccessControlEndpoints`: `/data-scope/me`, `/data-scope/users` (+ PUT, nhật ký `data-scope`), `/sod/rules` (CRUD, `/defaults`), `/sod/report`,
+  `/sod/acceptances` (+ revoke), `/sod/preview`. Lưu người dùng / vai trò trả `sod_conflicts`, người dùng có vi phạm ghi nhật ký `sod-warning`.
+- Web: màn Hệ thống › Phạm vi dữ liệu, xung đột quyền (3 thẻ); menu người bị giới hạn chỉ chức năng hỗ trợ phạm vi (nạp `/data-scope/me` khi vào / đổi
+  đơn vị); hộp lưu người dùng / vai trò cảnh báo xung đột trước khi lưu; đề nghị thu chi thêm bộ phận / dự án.
+- Kiểm thử: `dotnet test` 905/905 (+8 `DataScopeTests`); `tests/live/t211.py` TẤT CẢ OK; `ui/erp-211-shot.js` UI OK (người bị giới hạn mở / lập mới mọi
+  chức năng được phép không có API bị chặn); hồi quy t206, t205, t118, t142, t148, t168, t169, t171, t150, t149, t125, t058, t057, t074, t153–t156, t164,
+  t170, t175–t178, t182, t184, t187, t190, t194, t197, t201, t203, t204, t207–t211 đều rc=0 bad=0, dọn về mốc `1 616527500.00/50`.
+
 ## 2026-12-12 — Claude — Danh mục việc khoá sổ cuối kỳ (163)
 - Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (10). Đã hỏi 4 quyết định: **mẫu việc + sinh danh mục theo kỳ** (nhóm, người phụ trách, người duyệt,
   hạn theo ngày làm việc trước / sau cuối tháng hoặc ngày cố định tháng sau — trùng ngày nghỉ lùi sang ngày làm việc kế tiếp, tần suất tháng / quý / năm,

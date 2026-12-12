@@ -212,7 +212,7 @@ public static class SystemEndpoints
             await SetUserCompanies(conn, tx, id, input.CompanyIds);
             await Audit.WriteAsync(conn, tx, null, ctx.UserId(), "create", "user", id, input.Username);
             await tx.CommitAsync();
-            return Results.Ok(new { id });
+            return Results.Ok(new { id, sod_conflicts = await SodAfterSaveAsync(conn, ctx.UserId(), id, input) });
         });
 
         admin.MapPut("/users/{id:int}", async (HttpContext ctx, Db db, int id, UserInput input) =>
@@ -236,7 +236,7 @@ public static class SystemEndpoints
             await SetUserCompanies(conn, tx, id, input.CompanyIds);
             await Audit.WriteAsync(conn, tx, null, ctx.UserId(), "update", "user", id);
             await tx.CommitAsync();
-            return Results.Ok(new { id });
+            return Results.Ok(new { id, sod_conflicts = await SodAfterSaveAsync(conn, ctx.UserId(), id, input) });
         });
 
         // ---------------- Vai trò ----------------
@@ -260,7 +260,7 @@ public static class SystemEndpoints
                 "insert into roles(code, name, permissions) values (@code, @Name, @perms) returning id",
                 new { code = input.Code.Trim().ToUpperInvariant(), input.Name, perms });
             await Audit.WriteAsync(conn, null, null, ctx.UserId(), "create", "role", id, input.Code);
-            return Results.Ok(new { id });
+            return Results.Ok(new { id, sod_conflicts = await AccessControlEndpoints.PreviewAsync(conn, false, perms, null) });
         });
 
         admin.MapPut("/roles/{id:int}", async (HttpContext ctx, Db db, int id, RoleInput input) =>
@@ -271,7 +271,7 @@ public static class SystemEndpoints
                 new { id, input.Name, perms });
             if (n == 0) throw new ErpException("Không tìm thấy vai trò.", 404);
             await Audit.WriteAsync(conn, null, null, ctx.UserId(), "update", "role", id, string.Join(",", perms));
-            return Results.Ok(new { id });
+            return Results.Ok(new { id, sod_conflicts = await AccessControlEndpoints.PreviewAsync(conn, false, perms, null) });
         });
 
         admin.MapDelete("/roles/{id:int}", async (HttpContext ctx, Db db, int id) =>
@@ -301,7 +301,7 @@ public static class SystemEndpoints
                 left join users u on u.id = f.locked_by
                 order by m
                 """, new { companyId = ctx.CompanyId(), year }));
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         scoped.MapPut("/periods/{year:int}/{month:int}", async (HttpContext ctx, Db db, PeriodEndService pe, int year, int month, PeriodInput input) =>
         {
@@ -350,7 +350,7 @@ public static class SystemEndpoints
                 select id, name, payload, created_at from saved_filters
                 where user_id = @userId and company_id = @companyId and screen_key = @screen order by name
                 """, new { userId = ctx.UserId(), companyId = ctx.CompanyId(), screen }));
-        });
+        }).ScopeAware();
 
         scoped.MapPost("/saved-filters", async (HttpContext ctx, Db db, SavedFilterInput input) =>
         {
@@ -362,14 +362,14 @@ public static class SystemEndpoints
                 values (@userId, @companyId, @ScreenKey, @name, @Payload) returning id
                 """, new { userId = ctx.UserId(), companyId = ctx.CompanyId(), input.ScreenKey, name = input.Name.Trim(), input.Payload });
             return Results.Ok(new { id });
-        });
+        }).ScopeAware();
 
         scoped.MapDelete("/saved-filters/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
             await conn.ExecuteAsync("delete from saved_filters where id = @id and user_id = @userId", new { id, userId = ctx.UserId() });
             return Results.Ok();
-        });
+        }).ScopeAware();
     }
 
     // ------------------------------------------------------------------
@@ -397,6 +397,18 @@ public static class SystemEndpoints
             """, new { id }, tx);
         await conn.ExecuteAsync("insert into warehouses(company_id, code, name) values (@id, 'KHO1', 'Kho chính')", new { id }, tx);
         return id;
+    }
+
+    /// <summary>Sau khi lưu người dùng: quy tắc xung đột quyền vi phạm (theo đơn vị được vào) → ghi nhật ký cảnh báo, trả về cho màn hình.</summary>
+    private static async Task<List<object>> SodAfterSaveAsync(System.Data.IDbConnection conn, int actor, int userId, UserInput input)
+    {
+        if (!input.IsActive) return [];
+        var perms = input.RoleId is int rid ? await conn.ExecuteScalarAsync<string[]?>("select permissions from roles where id = @rid", new { rid }) ?? [] : [];
+        var list = await AccessControlEndpoints.PreviewAsync(conn, input.IsAdmin, perms, input.IsAdmin ? null : input.CompanyIds ?? []);
+        if (list.Count > 0)
+            await Audit.WriteAsync(conn, null, null, actor, "sod-warning", "user", userId,
+                string.Join("; ", list.Select(x => { dynamic d = x; return $"{d.company_code} {d.code}"; })));
+        return list;
     }
 
     private static async Task<object> MyCompanies(System.Data.IDbConnection conn, int userId, bool admin)

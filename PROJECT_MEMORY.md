@@ -717,3 +717,15 @@
   (chỉ tách nhóm từ ~6 chức năng). Thứ tự nhóm / nhóm con theo chức năng đầu tiên trong SCREENS.
 - Vùng cuộn dọc dài trong khung giao diện dùng `components/ThinScroll` (vạch mảnh + núm kéo) thay thanh cuộn hệ thống. localStorage:
   `erp.side.closed` (nhóm thu gọn "phân hệ|nhóm[|nhóm con]"), `erp.side.recent` (gần đây mở / thu).
+## Phạm vi dữ liệu theo người dùng, xung đột quyền (12/12/2026)
+- Phạm vi (164) = `user_data_scopes` (đơn vị × người dùng × kho / mã thống kê / vụ việc). `CompanyScope` nạp phạm vi mỗi yêu cầu (`ctx.DataScope()`,
+  `ctx.Scoped()`); người bị giới hạn bị **chặn mặc định** (403) ở mọi endpoint trong nhóm `CompanyScope` không gắn `.ScopeAware()`. Endpoint mới mà người
+  bị giới hạn cần dùng: phải lọc / kiểm theo phạm vi rồi mới gắn `.ScopeAware()` — không gắn bừa. Danh sách chọn ngoài phạm vi mà form chứng từ có nạp:
+  `.ScopeEmpty()` (trả rỗng); danh mục SimpleCrud đọc được: `SimpleCrud.ScopeReadable` / trả rỗng: `ScopeEmptyTables`.
+- Quy tắc "trong phạm vi" có hai nơi phải giữ trùng nhau: hàm SQL `voucher_in_user_scope` / `order_in_user_scope` / `cash_request_in_user_scope`
+  (danh sách, chứng từ có sẵn — dùng qua `DataScopeGuard` và hằng `VoucherFilter` / `OrderFilter` với tham số `@scoped`, `@scopeUser`) và
+  `DataScopeRules` (dữ liệu nhập, thông báo theo dòng). Sửa một nơi sửa cả nơi kia + `DataScopeTests` + t211.
+- Web: `SCOPED_SCREENS` (registry.tsx) = chức năng hiện cho người bị giới hạn; `restricted()` / `dataScope()` (session.ts) nạp từ `/data-scope/me`
+  khi vào / đổi đơn vị. Thêm màn vào `SCOPED_SCREENS` thì chạy lại `ui/erp-211-shot.js` (bắt mọi API bị chặn khi mở / lập mới).
+- Xung đột quyền: `SodRules.Defaults` (C#) nạp vào `sod_rules` lần đầu đơn vị dùng (`companies.sod_seeded`); quản trị (is_admin) vi phạm mọi quy tắc.
+  Chấp nhận rủi ro không tự chấp nhận cho mình. `CatalogSpec.confirmSave` dùng cho cảnh báo trước khi lưu.

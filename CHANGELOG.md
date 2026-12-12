@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-12 — Phạm vi dữ liệu theo người dùng, xung đột quyền
+- Màn **Hệ thống › Phạm vi dữ liệu, xung đột quyền**. Quản trị giao cho từng người dùng (theo đơn vị) các **kho**, **bộ phận (mã thống kê — mã cha gồm
+  mã con)**, **dự án (vụ việc)** được làm việc; để trống là không giới hạn. Mọi lần đổi ghi nhật ký.
+- Người bị giới hạn chỉ thấy và chỉ lập / sửa / xoá / ghi sổ chứng từ tiền, phiếu kế toán, chứng từ mua / bán / kho, đơn hàng, đề nghị thu chi trong
+  phạm vi: mỗi dòng phải gắn bộ phận / dự án được giao, kho trên dòng hàng phải thuộc phạm vi. Duyệt chứng từ, tệp đính kèm, tổng hợp nhập xuất tồn và thẻ
+  kho cũng theo phạm vi. Sổ sách, báo cáo tài chính, thuế, giá thành, việc cần làm toàn đơn vị chỉ dành cho người không giới hạn; menu tự ẩn chức năng
+  không dùng được.
+- Đề nghị thu / chi có thêm **bộ phận** và **dự án**; phiếu thu / chi lập từ đề nghị mang theo.
+- **Xung đột quyền**: 13 quy tắc mặc định (lập + ghi sổ chứng từ, lập + duyệt đề nghị chi, sửa danh mục + chi tiền, khoá sổ + lập chứng từ, quản trị +
+  lập chứng từ…), đơn vị thêm / sửa / tắt / xoá, nạp lại mặc định. Báo cáo người dùng vi phạm; **chấp nhận rủi ro** phải ghi lý do, biện pháp kiểm soát bù
+  đắp, hạn (không tự chấp nhận cho mình; hết hạn thì cần xử lý lại; thu hồi được). Lưu người dùng / vai trò có xung đột thì cảnh báo trước khi lưu.
+
 ## 2026-12-12 — Danh mục việc khoá sổ cuối kỳ
 - Màn **Tổng hợp › Danh mục khoá sổ**. **Mẫu việc** của đơn vị: nhóm, tên, hướng dẫn, người phụ trách, người duyệt, hạn (số ngày làm việc trước / sau
   cuối tháng, hoặc ngày cố định của tháng sau — trùng ngày nghỉ thì lùi sang ngày làm việc kế tiếp), hằng tháng / cuối quý / cuối năm, bắt buộc trước khoá

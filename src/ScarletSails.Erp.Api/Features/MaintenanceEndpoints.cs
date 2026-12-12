@@ -459,7 +459,7 @@ public static class MaintenanceEndpoints
                 where o.company_id = @companyId and (o.status = 'open' or o.id = @include)
                 order by o.order_no desc
                 """, new { companyId = ctx.CompanyId(), include }));
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeEmpty();
 
         g.MapGet("/orders/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {

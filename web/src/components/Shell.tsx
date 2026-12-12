@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, KeyRound, ListChecks, LogOut, Search, Star } from 'lucide-react';
 import { errorText, get, put } from '../lib/api';
 import { toast } from './ui';
-import { MODULES, SCREENS, SUBGROUP, moduleOf, screenByKey, type ModuleKey, type ScreenDef } from '../screens/registry';
-import { can, getSession, setSession, currentCompany } from '../lib/session';
+import { MODULES, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, screenByKey, type ModuleKey, type ScreenDef } from '../screens/registry';
+import { can, getSession, setSession, currentCompany, dataScope, restricted, type DataScopeInfo } from '../lib/session';
 import { AppFooter } from './AppFooter';
 import { invalidate } from '../lib/catalog';
 import { CommandPalette } from './CommandPalette';
@@ -91,7 +91,9 @@ export function navigate(key: string) {
 }
 
 export function visibleScreens(): ScreenDef[] {
-  return SCREENS.filter((s) => !s.perm || can(s.perm));
+  // Người bị giới hạn phạm vi dữ liệu (164): chỉ chức năng đã hỗ trợ phạm vi + sơ đồ quy trình.
+  const r = restricted();
+  return SCREENS.filter((s) => (!s.perm || can(s.perm)) && (!r || SCOPED_SCREENS.has(s.key) || s.key.endsWith('/flow')));
 }
 
 export function Shell() {
@@ -102,7 +104,25 @@ export function Shell() {
   const [closed, setClosed] = useState<string[]>(getClosed);
   const [recentOpen, setRecentOpen] = useState(() => localStorage.getItem(RECENT_OPEN_KEY) !== '0');
   const favs = useFavs();
-  const screens = useMemo(visibleScreens, []);
+  const [scopeVer, setScopeVer] = useState(0);
+  // Phạm vi dữ liệu của đơn vị đang làm việc: nạp khi vào / đổi đơn vị (menu chờ có phạm vi rồi mới hiện).
+  useEffect(() => {
+    const cid = getSession()?.companyId;
+    if (!cid) return;
+    let live = true;
+    const apply = (r: Omit<DataScopeInfo, 'company_id'>) => {
+      const s = getSession();
+      if (!live || !s || s.companyId !== cid) return;
+      setSession({ ...s, scope: { ...r, company_id: cid } });
+      setScopeVer((v) => v + 1);
+    };
+    get<Omit<DataScopeInfo, 'company_id'>>('/data-scope/me').then(apply, (e) => {
+      toast(errorText(e), 'error');
+      apply({ restricted: false, warehouses: null, stat_codes: null, jobs: null });
+    });
+    return () => { live = false; };
+  }, [companyVer]);
+  const screens = useMemo(visibleScreens, [scopeVer, companyVer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const screen = screenByKey(route) && screens.some((s) => s.key === route) ? screenByKey(route)! : screens[0];
   const [module, setModule] = useState<ModuleKey>(screen?.module ?? 'gl');
@@ -160,6 +180,7 @@ export function Shell() {
     if (first) navigate(first.key);
   }
 
+  if (getSession()?.companyId && !dataScope()) return <div className="empty">Đang tải…</div>;
   if (!screen) return <div className="empty">Tài khoản chưa được cấp quyền xem chức năng nào. Liên hệ quản trị.</div>;
 
   return (

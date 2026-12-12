@@ -261,6 +261,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'ai/assistant': (s) => <Bot size={s} />,
   'sys/settings': (s) => <Settings2 size={s} />,
   'sys/audit': (s) => <ScrollText size={s} />,
+  'sys/access-control': (s) => <ShieldCheck size={s} />,
   'sys/backup': (s) => <Archive size={s} />,
   'sys/attachments': (s) => <Paperclip size={s} />,
   'sys/companies': (s) => <Building2 size={s} />,

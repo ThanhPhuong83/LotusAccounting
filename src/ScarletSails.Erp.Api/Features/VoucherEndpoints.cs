@@ -14,7 +14,7 @@ public static class VoucherEndpoints
         {
             code = t.Code, name = t.Name, side = t.Side.ToString().ToLowerInvariant(),
             default_account = t.DefaultAccount, uses_bank = t.UsesBank, system = t.System,
-        })));
+        }))).ScopeAware();
 
         g.MapGet("", async (HttpContext ctx, Db db, string? type, DateTime? from, DateTime? to, string? status, long? focus) =>
         {
@@ -40,8 +40,8 @@ public static class VoucherEndpoints
                 where v.company_id = @companyId and v.voucher_type = any(@types)
                   and v.voucher_date between @fromDate::date and @toDate::date
                   and (@status::text is null or v.status = @status)
-                """;
-            var prm = new { companyId = ctx.CompanyId(), types, fromDate, toDate, status, limit };
+                """ + DataScopeGuard.VoucherFilter;
+            var prm = new { companyId = ctx.CompanyId(), types, fromDate, toDate, status, limit, scoped = ctx.Scoped(), scopeUser = ctx.UserId() };
             // Lật trang không lọc / sắp xếp / focus (thường gặp nhất): CSDL đếm, cộng tổng và chỉ lấy đúng trang (không đọc cả năm lên API).
             if (q is { Sort: null, Filters.Count: 0 } && focus is null)
             {
@@ -62,7 +62,7 @@ public static class VoucherEndpoints
                 ["exchange_rate", "file_count", "attachments_count"], new Dictionary<string, IReadOnlyDictionary<string, string>> { ["status"] = GridQuery.VoucherStatus }),
                 focus is long fid ? r => Convert.ToInt64(r["id"], System.Globalization.CultureInfo.InvariantCulture) == fid : null);
             return Results.Ok(new { rows = pg.Rows, total = pg.Total, totals = pg.Totals, page = pg.Page });
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         g.MapGet("/{id:long}", async (HttpContext ctx, Db db, long id) =>
         {
@@ -78,6 +78,7 @@ public static class VoucherEndpoints
                 left join users pu on pu.id = v.posted_by
                 where v.id = @id and v.company_id = @companyId
                 """, new { id, companyId }) ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
+            await DataScopeGuard.VoucherAsync(ctx, conn, id);
             var lines = await conn.QueryAsync("""
                 select l.id, l.line_no, l.debit_account, da.name as debit_account_name, l.credit_account, ca.name as credit_account_name,
                        l.amount, l.amount_vnd, l.description, l.partner_id, p.code as partner_code, p.name as partner_name,
@@ -96,11 +97,11 @@ public static class VoucherEndpoints
                 where l.voucher_id = @id order by l.line_no
                 """, new { id });
             return Results.Ok(new { header, lines });
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         g.MapGet("/next-number", async (HttpContext ctx, VoucherService svc, string type, DateTime? date)
             => Results.Ok(new { voucher_no = await svc.PeekNextNumberAsync(ctx.CompanyId(), type, (date ?? DateTime.Today).Date) }))
-            .RequirePerm(Perm.VoucherView);
+            .RequirePerm(Perm.VoucherView).ScopeAware();
 
         // Lưu có ghi sổ mà chứng từ cần duyệt: quy trình bật tự gửi duyệt (116) → lưu nháp + gửi duyệt, trả approval.
         g.MapPost("", async (HttpContext ctx, Db db, VoucherService svc, ILoggerFactory logs, VoucherInput input) =>
@@ -109,11 +110,12 @@ public static class VoucherEndpoints
                 throw new ErpException("Bạn không có quyền ghi sổ chứng từ. Hãy lưu nháp.", 403);
             if (VoucherTypes.Get(input.VoucherType).System)
                 throw new ErpException("Chứng từ cuối kỳ do phần mềm tự lập, không lập tay được.");
+            DataScopeGuard.Input(ctx, input);
             var r = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, ctx.CompanyId(), ctx.UserId(), input.Post,
                 post => svc.CreateAsync(ctx.CompanyId(), ctx.UserId(), input with { Post = post }),
                 id => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, true), logs.CreateLogger("Approval"));
             return Results.Ok(new { id = r.Id, approval = r.RequestId is null ? null : new { request_id = r.RequestId, status = r.Status, posted = r.Posted, message = r.Message } });
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
         g.MapPut("/{id:long}", async (HttpContext ctx, Db db, VoucherService svc, ILoggerFactory logs, long id, VoucherInput input) =>
         {
@@ -121,28 +123,33 @@ public static class VoucherEndpoints
                 throw new ErpException("Bạn không có quyền ghi sổ chứng từ. Hãy lưu nháp.", 403);
             if (VoucherTypes.Get(input.VoucherType).System)
                 throw new ErpException("Chứng từ cuối kỳ do phần mềm tự lập, không lập tay được.");
+            DataScopeGuard.Input(ctx, input);
+            await DataScopeGuard.VoucherAsync(ctx, db, id);
             var r = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, ctx.CompanyId(), ctx.UserId(), input.Post,
                 async post => { await svc.UpdateAsync(ctx.CompanyId(), ctx.UserId(), id, input with { Post = post }); return id; },
                 vid => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), vid, true), logs.CreateLogger("Approval"));
             return Results.Ok(new { id, approval = r.RequestId is null ? null : new { request_id = r.RequestId, status = r.Status, posted = r.Posted, message = r.Message } });
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
-        g.MapDelete("/{id:long}", async (HttpContext ctx, VoucherService svc, long id) =>
+        g.MapDelete("/{id:long}", async (HttpContext ctx, Db db, VoucherService svc, long id) =>
         {
+            await DataScopeGuard.VoucherAsync(ctx, db, id);
             await svc.DeleteAsync(ctx.CompanyId(), ctx.UserId(), id);
             return Results.Ok();
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
-        g.MapPost("/{id:long}/post", async (HttpContext ctx, VoucherService svc, long id) =>
+        g.MapPost("/{id:long}/post", async (HttpContext ctx, Db db, VoucherService svc, long id) =>
         {
+            await DataScopeGuard.VoucherAsync(ctx, db, id);
             await svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, true);
             return Results.Ok();
-        }).RequirePerm(Perm.VoucherPost);
+        }).RequirePerm(Perm.VoucherPost).ScopeAware();
 
-        g.MapPost("/{id:long}/unpost", async (HttpContext ctx, VoucherService svc, long id) =>
+        g.MapPost("/{id:long}/unpost", async (HttpContext ctx, Db db, VoucherService svc, long id) =>
         {
+            await DataScopeGuard.VoucherAsync(ctx, db, id);
             await svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, false);
             return Results.Ok();
-        }).RequirePerm(Perm.VoucherPost);
+        }).RequirePerm(Perm.VoucherPost).ScopeAware();
     }
 }

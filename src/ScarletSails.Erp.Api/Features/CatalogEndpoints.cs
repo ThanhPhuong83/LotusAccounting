@@ -128,7 +128,7 @@ public static class CatalogEndpoints
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync(AccountListSql, new { companyId = ctx.CompanyId() }));
-        }).RequirePerm(Perm.CatView);
+        }).RequirePerm(Perm.CatView).ScopeAware();
 
         g.MapPost("/accounts", async (HttpContext ctx, Db db, AccountInput input) =>
         {
@@ -241,7 +241,7 @@ public static class CatalogEndpoints
                        (select r.rate_date from exchange_rates r where r.currency = c.code order by r.rate_date desc limit 1) as last_rate_date
                 from currencies c order by c.code = 'VND' desc, c.kind, c.code
                 """));
-        });
+        }).ScopeAware();
 
         // Thêm / sửa loại tiền, loại vàng tiền tệ (danh mục dùng chung mọi đơn vị). Đã có chứng từ / số dư thì không đổi số lẻ, loại.
         g.MapPost("/currencies", async (HttpContext ctx, Db db, CurrencyInput input) =>
@@ -290,7 +290,7 @@ public static class CatalogEndpoints
                 order by rate_date desc limit 1
                 """, new { currency, date });
             return Results.Ok(new { currency, rate });
-        });
+        }).ScopeAware();
 
         g.MapPost("/exchange-rates", async (HttpContext ctx, Db db, RateInput input) =>
         {

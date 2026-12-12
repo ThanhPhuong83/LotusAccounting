@@ -196,7 +196,7 @@ public static class AvailabilityEndpoints
                 };
             }).OrderBy(x => x.ok).ThenBy(x => x.item_code).ToList();
             return Results.Ok(new { enabled = settings.AtpCheck, today, date = date < today ? today : date, items = res });
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         // Diễn biến tồn dự kiến / số hứa giao được của một mặt hàng + phân bổ cho các dòng đơn bán của nó.
         g.MapGet("/items/{itemId:int}", async (HttpContext ctx, Db db, int itemId) =>

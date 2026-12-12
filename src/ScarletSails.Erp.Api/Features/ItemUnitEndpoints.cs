@@ -20,7 +20,7 @@ public static class ItemUnitEndpoints
                 select id, item_id, unit, factor, is_sale_default, is_purchase_default, barcode from item_units
                 where company_id = @companyId order by item_id, factor
                 """, new { companyId = ctx.CompanyId() }));
-        }).RequirePerm(Perm.CatView);
+        }).RequirePerm(Perm.CatView).ScopeAware();
 
         g.MapGet("/items/{id:int}/units", async (HttpContext ctx, Db db, int id) =>
         {

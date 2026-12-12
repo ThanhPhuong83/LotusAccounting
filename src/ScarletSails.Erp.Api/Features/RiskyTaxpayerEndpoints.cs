@@ -72,7 +72,7 @@ public static class RiskyTaxpayerEndpoints
                 code = await conn.ExecuteScalarAsync<string?>("select tax_code from partners where id = @pid and company_id = @companyId", new { pid, companyId });
             var hit = RiskyTaxpayers.Find(await ActiveAsync(conn, companyId), code);
             return Results.Ok(new { risky = hit is not null, entry = hit is null ? null : Out(hit) });
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         // Hoá đơn mua vào (bảng kê thuế GTGT đầu vào) của NCC có rủi ro trong kỳ.
         g.MapGet("/reports/risky-purchases", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>

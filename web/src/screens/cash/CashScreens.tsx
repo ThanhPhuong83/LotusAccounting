@@ -310,6 +310,8 @@ type Req = {
   status: 'draft' | 'submitted' | 'approved' | 'rejected' | 'done' | 'cancelled'; decided_at: string | null; decided_by_name: string | null;
   decision_note: string | null; voucher_id: number | null; voucher_no: string | null; voucher_type: string | null; created_by_name: string | null;
   file_count: number;
+  /** Bộ phận (mã thống kê) / dự án (vụ việc) của đề nghị — phạm vi dữ liệu (164), mang sang phiếu thu / chi. */
+  stat_code_id: number | null; stat_code_code: string | null; job_id: number | null; job_code: string | null;
   /** Duyệt nhiều cấp: lần duyệt đang chờ, cấp hiện tại / số cấp, tên cấp, người / vai trò duyệt, tôi duyệt được cấp này không. */
   approval_id: number | null; approval_level: number | null; approval_levels: number | null; approval_step: string | null;
   approval_approver: string | null; approval_can_act: boolean | null;
@@ -379,6 +381,8 @@ export function CashRequestScreen() {
     { key: 'requester', title: 'Người đề nghị', width: 140 },
     { key: 'reason', title: 'Lý do', width: 260 },
     { key: 'account', title: 'TK đối ứng', width: 85, align: 'center' },
+    { key: 'stat_code_code', title: 'Bộ phận (mã TK)', width: 110 },
+    { key: 'job_code', title: 'Dự án', width: 100 },
     { key: 'amount', title: 'Số tiền', type: 'money', width: 130, total: true },
     {
       key: 'file_count', title: 'Tệp', width: 56, align: 'center', type: 'number', decimals: 0,
@@ -434,12 +438,20 @@ function RequestForm({ init, onClose, onSaved }: { init: Req | { kind: 'receipt'
   const r = 'id' in init ? init : null;
   const accounts = useCatalog('accounts');
   const partners = useCatalog('partners');
+  const jobs = useCatalog('jobs');
+  const [statCodes, setStatCodes] = useState<{ id: number; code: string; name: string; is_active: boolean }[]>([]);
+  useEffect(() => {
+    get<typeof statCodes>('/stat-codes').then(setStatCodes, () => setStatCodes([]));
+  }, []);
+  const statOpts = useMemo<ComboOption[]>(() => statCodes.filter((x) => x.is_active).map((x) => ({ value: String(x.id), code: x.code, label: x.name })), [statCodes]);
+  const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
   const accountOpts = useMemo(() => accounts.filter((a) => a.is_active && a.is_detail && !a.code.startsWith('11')).map((a) => ({ value: a.code, code: a.code, label: a.name })), [accounts]);
   const partnerOpts = useMemo(() => partners.filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
   const [f, setF] = useState({
     kind: init.kind, request_date: r?.request_date?.slice(0, 10) ?? isoToday(), due_date: r?.due_date?.slice(0, 10) ?? null as string | null,
     partner_id: r?.partner_id ?? null as number | null, requester: r?.requester ?? '', account: r?.account ?? (init.kind === 'payment' ? '331' : '131'),
     amount: r ? Number(r.amount) : null as number | null, reason: r?.reason ?? '',
+    stat_code_id: r?.stat_code_id ?? null as number | null, job_id: r?.job_id ?? null as number | null,
   });
   const [err, setErr] = useState('');
   const [pending, setPending] = useState<File[]>([]);
@@ -464,6 +476,8 @@ function RequestForm({ init, onClose, onSaved }: { init: Req | { kind: 'receipt'
         <label className="fld"><span>TK đối ứng</span><Combo value={f.account} options={accountOpts} showValue dropdownWidth={380} onChange={(v) => setF({ ...f, account: v ?? '' })} /></label>
         <label className="fld"><span>Số tiền (VND)</span><MoneyInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} /></label>
         <label className="fld span2"><span>Lý do</span><input className="inp" value={f.reason} maxLength={500} onChange={(e) => setF({ ...f, reason: e.target.value })} /></label>
+        <label className="fld"><span>Bộ phận (mã thống kê)</span><Combo value={f.stat_code_id ? String(f.stat_code_id) : null} options={statOpts} allowClear showValue dropdownWidth={360} onChange={(v) => setF({ ...f, stat_code_id: v ? Number(v) : null })} /></label>
+        <label className="fld span2"><span>Dự án (vụ việc)</span><Combo value={f.job_id ? String(f.job_id) : null} options={jobOpts} allowClear showValue dropdownWidth={420} onChange={(v) => setF({ ...f, job_id: v ? Number(v) : null })} /></label>
       </div>
       <AttachmentPanel voucherId={r ? r.id : null} owner="cash_request" pending={pending} onPending={setPending} />
       <p className="muted small">Kèm hoá đơn, báo giá, bảng kê để người duyệt xem; đã gửi duyệt thì không thêm / xoá tệp được nữa. Sau khi lưu, bấm "Gửi duyệt". Người có quyền duyệt đề nghị thu / chi duyệt hoặc từ chối; đề nghị đã duyệt thì lập phiếu {f.kind === 'payment' ? 'chi / giấy báo nợ' : 'thu / giấy báo có'} một bấm.</p>

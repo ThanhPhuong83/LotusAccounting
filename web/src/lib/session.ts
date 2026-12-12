@@ -3,7 +3,12 @@ export type Company = {
   director?: string | null; chief_accountant?: string | null; cashier?: string | null;
 };
 export type User = { id: number; username: string; full_name: string; is_admin: boolean; permissions: string[] };
-export type Session = { token: string; expires: string; user: User; companies: Company[]; companyId: number | null };
+export type ScopeRef = { id: number; code: string; name: string };
+/** Phạm vi dữ liệu của người dùng trong đơn vị đang làm việc (164); null ở từng chiều = không giới hạn chiều đó. */
+export type DataScopeInfo = {
+  company_id: number; restricted: boolean; warehouses: ScopeRef[] | null; stat_codes: ScopeRef[] | null; jobs: ScopeRef[] | null;
+};
+export type Session = { token: string; expires: string; user: User; companies: Company[]; companyId: number | null; scope?: DataScopeInfo | null };
 
 const KEY = 'erp.session';
 const listeners = new Set<() => void>();
@@ -46,4 +51,15 @@ export function currentCompany(): Company | null {
 export function can(perm: string) {
   const u = current?.user;
   return !!u && (u.is_admin || u.permissions.includes(perm));
+}
+
+/** Phạm vi dữ liệu đã nạp cho đơn vị đang làm việc (undefined = chưa nạp). */
+export function dataScope(): DataScopeInfo | undefined {
+  const s = current;
+  return s?.scope && s.scope.company_id === s.companyId ? s.scope : undefined;
+}
+
+/** Người dùng bị giới hạn phạm vi dữ liệu trong đơn vị đang làm việc. */
+export function restricted() {
+  return !!dataScope()?.restricted;
 }

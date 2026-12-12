@@ -91,7 +91,7 @@ public static class SystemExtraEndpoints
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await SettingsAsync(conn, ctx.CompanyId()));
-        });
+        }).ScopeAware();
 
         g.MapPut("/settings", async (HttpContext ctx, Db db, CompanySettingsInput i) =>
         {

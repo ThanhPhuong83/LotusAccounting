@@ -85,7 +85,7 @@ public static class ProductionOrderEndpoints
                         from production_order_lines l join items i on i.id = l.item_id where l.order_id = o.id) as products
                 from production_orders o where o.company_id = @companyId order by o.order_date desc, o.code desc
                 """, new { companyId = ctx.CompanyId() }));
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeEmpty();
 
         g.MapGet("/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {

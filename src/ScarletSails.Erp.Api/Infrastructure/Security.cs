@@ -116,6 +116,22 @@ public static class HttpContextExtensions
             ? id
             : throw new ErpException("Chưa chọn đơn vị làm việc.");
 
+    /// <summary>Phạm vi dữ liệu của người dùng trong đơn vị đang làm việc (164); quản trị / ngoài CompanyScope = không giới hạn.</summary>
+    public static Domain.DataScope DataScope(this HttpContext ctx)
+        => ctx.Items.TryGetValue("data_scope", out var v) && v is Domain.DataScope s ? s : Domain.DataScope.None;
+
+    /// <summary>Endpoint đã xử lý phạm vi dữ liệu (lọc danh sách / kiểm khi ghi) hoặc chỉ đọc danh mục — người bị giới hạn được dùng.</summary>
+    public static TBuilder ScopeAware<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder
+        => builder.WithMetadata(new ScopeAwareAttribute());
+
+    /// <summary>
+    /// Danh sách chọn ngoài phạm vi dữ liệu (hợp đồng, khế ước vay, lệnh bảo trì / sản xuất…): người bị giới hạn nhận danh sách rỗng thay vì lỗi
+    /// (form chứng từ vẫn mở được, không lộ dữ liệu toàn đơn vị).
+    /// </summary>
+    public static TBuilder ScopeEmpty<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder
+        => builder.ScopeAware().AddEndpointFilter(async (ctx, next) =>
+            ctx.HttpContext.DataScope().Restricted ? Results.Ok(Array.Empty<object>()) : await next(ctx));
+
     /// <summary>Endpoint yêu cầu mã quyền.</summary>
     public static TBuilder RequirePerm<TBuilder>(this TBuilder builder, string perm) where TBuilder : IEndpointConventionBuilder
         => builder.AddEndpointFilter(async (ctx, next) =>
@@ -148,11 +164,26 @@ public static class HttpContextExtensions
                 return Results.Json(new { message = "Bạn không được phép làm việc với đơn vị này." }, statusCode: 403);
 
             http.Items["company_id"] = companyId;
+            // Phạm vi dữ liệu (164): người bị giới hạn chỉ dùng chức năng đã đánh dấu ScopeAware, còn lại chặn.
+            if (!http.User.IsAdmin())
+            {
+                var s = await conn.QuerySingleAsync<(int[]? W, int[]? S, int[]? J)>(
+                    "select user_scope_ids(@companyId, @userId, 'warehouse'), user_scope_ids(@companyId, @userId, 'stat_code'), user_scope_ids(@companyId, @userId, 'job')",
+                    new { companyId, userId = http.UserId() });
+                var scope = new Domain.DataScope(s.W, s.S, s.J);
+                http.Items["data_scope"] = scope;
+                if (scope.Restricted && http.GetEndpoint()?.Metadata.GetMetadata<ScopeAwareAttribute>() is null)
+                    return Results.Json(new { message = Domain.DataScopeRules.Denied }, statusCode: 403);
+            }
             return await next(ctx);
         });
         return group;
     }
 }
+
+/// <summary>Đánh dấu endpoint dùng được khi người dùng bị giới hạn phạm vi dữ liệu.</summary>
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]
+public sealed class ScopeAwareAttribute : Attribute;
 
 public static class Audit
 {

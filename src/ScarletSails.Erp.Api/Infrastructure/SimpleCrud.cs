@@ -23,13 +23,24 @@ public sealed record CrudSpec(
 
 public static class SimpleCrud
 {
+    /// <summary>Danh mục người dùng bị giới hạn phạm vi dữ liệu (164) được đọc.</summary>
+    /// <summary>Danh mục form chứng từ có nạp nhưng ngoài phạm vi: người bị giới hạn nhận danh sách rỗng.</summary>
+    public static readonly HashSet<string> ScopeEmptyTables = ["loan_contracts"];
+
+    public static readonly HashSet<string> ScopeReadable =
+        ["partners", "partner_groups", "bank_accounts", "jobs", "expense_items", "promotions", "stat_codes", "item_groups", "warehouses", "items", "warehouse_bins"];
+
     public static void Map(RouteGroupBuilder group, CrudSpec spec, string viewPerm, string editPerm)
     {
-        group.MapGet(spec.Path, async (HttpContext ctx, Db db) =>
+        var get = group.MapGet(spec.Path, async (HttpContext ctx, Db db) =>
         {
             await using var conn = await db.OpenAsync();
-            return Results.Ok(await conn.QueryAsync(spec.ListSql, new { company_id = ctx.CompanyId() }));
+            var rows = await conn.QueryAsync(spec.ListSql, new { company_id = ctx.CompanyId() });
+            return Results.Ok(ScopeReadable.Contains(spec.Table) ? Features.DataScopeGuard.FilterCatalog(ctx, spec.Table, rows) : rows);
         }).RequirePerm(viewPerm);
+        // Phạm vi dữ liệu (164): người bị giới hạn chỉ đọc danh mục dùng khi lập chứng từ (kho / mã thống kê / vụ việc lọc theo phạm vi).
+        if (ScopeReadable.Contains(spec.Table)) get.ScopeAware();
+        else if (ScopeEmptyTables.Contains(spec.Table)) get.ScopeEmpty();
 
         group.MapPost(spec.Path, async (HttpContext ctx, Db db, JsonElement body) =>
         {

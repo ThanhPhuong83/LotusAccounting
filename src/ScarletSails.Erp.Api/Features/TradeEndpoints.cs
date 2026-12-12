@@ -360,7 +360,7 @@ public static class TradeEndpoints
         {
             code = t.Code, name = t.Name, kind = t.Kind.ToString(), move = t.Move.ToString(), header_default = t.HeaderDefault,
             has_price = t.HasPrice, has_vat = t.HasVat, allow_service = t.AllowService,
-        })));
+        }))).ScopeAware();
 
         g.MapGet("", async (HttpContext ctx, Db db, string? type, DateTime? from, DateTime? to, string? status, long? focus, bool? priceOnly, bool? delivery) =>
         {
@@ -399,8 +399,8 @@ public static class TradeEndpoints
                   and (@status::text is null or v.status = @status)
                   and (@priceOnly::bool is null or v.price_only = @priceOnly)
                   and (@delivery::bool is null or v.is_delivery = @delivery)
-                """;
-            var prm = new { companyId = ctx.CompanyId(), types, fromDate, toDate, status, limit, priceOnly, delivery };
+                """ + DataScopeGuard.VoucherFilter;
+            var prm = new { companyId = ctx.CompanyId(), types, fromDate, toDate, status, limit, priceOnly, delivery, scoped = ctx.Scoped(), scopeUser = ctx.UserId() };
             // Lật trang không lọc / sắp xếp / focus (thường gặp nhất): CSDL đếm, cộng tổng và chỉ lấy đúng trang (hoá đơn bán cả năm vài chục nghìn chứng từ).
             if (q is { Sort: null, Filters.Count: 0 } && focus is null)
             {
@@ -422,7 +422,7 @@ public static class TradeEndpoints
                 new Dictionary<string, IReadOnlyDictionary<string, string>> { ["status"] = GridQuery.VoucherStatus }),
                 focus is long fid ? r => Convert.ToInt64(r["id"], System.Globalization.CultureInfo.InvariantCulture) == fid : null);
             return Results.Ok(new { rows = pg.Rows, total = pg.Total, totals = pg.Totals, page = pg.Page });
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         g.MapGet("/{id:long}", async (HttpContext ctx, Db db, long id) =>
         {
@@ -441,6 +441,7 @@ public static class TradeEndpoints
                 where v.id = @id and v.company_id = @companyId and v.voucher_type = any(@types)
                 """, new { id, companyId, types = TradeTypes.All.Select(t => t.Code).ToArray() })
                 ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
+            await DataScopeGuard.VoucherAsync(ctx, conn, id);
             var lines = await conn.QueryAsync("""
                 select t.id, t.line_no, t.item_id, i.code as item_code, i.name as item_name, i.unit, i.item_type,
                        t.warehouse_id, w.code as warehouse_code, t.to_warehouse_id, w2.code as to_warehouse_code,
@@ -487,7 +488,7 @@ public static class TradeEndpoints
                 where c.voucher_id = @id order by c.line_no
                 """, new { id });
             return Results.Ok(new { header, lines, postings, costs });
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         // Dòng có thể chọn làm dòng nguồn: hàng trả lại (TL ← HD, TM ← MH, cùng đối tượng, còn số lượng chưa trả)
         // hoặc chi phí mua về sau (CP ← dòng hàng của MH / NK đã ghi sổ). Trả lại hàng mua: thêm available = số còn trả lại được
@@ -523,9 +524,10 @@ public static class TradeEndpoints
                   and (@partnerId::int is null or v.partner_id = @partnerId)
                   and (not @isCost or i.item_type <> 'service')
                   and (@isCost or t.quantity - coalesce(u.used, 0) > 0)
+                  and (not @scoped or voucher_in_user_scope(v.id, @scopeUser))
                 order by v.voucher_date desc, v.voucher_no desc, t.line_no
                 limit 2000
-                """, new { companyId = ctx.CompanyId(), type = def.Code, srcTypes, fromDate, toDate, partnerId, voucherId, isCost }))
+                """, new { companyId = ctx.CompanyId(), type = def.Code, srcTypes, fromDate, toDate, partnerId, voucherId, isCost, scoped = ctx.Scoped(), scopeUser = ctx.UserId() }))
                 .Select(r => (IDictionary<string, object?>)r).ToList();
             if (def.Kind != TradeKind.PurchaseReturn || rows.Count == 0) return RowLimit.Ok(ctx, rows, 2000);
             await using var tx = await conn.BeginTransactionAsync();
@@ -537,48 +539,54 @@ public static class TradeEndpoints
                 r["available"] = Math.Max(0, ret.TryGetValue((long)r["source_line_id"]!, out var a) ? Math.Min(remaining, a) : remaining);
             }
             return RowLimit.Ok(ctx, rows, 2000);
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         g.MapGet("/next-number", async (HttpContext ctx, TradeService svc, string type, DateTime? date)
             => Results.Ok(new { voucher_no = await svc.PeekNextNumberAsync(ctx.CompanyId(), type, (date ?? DateTime.Today).Date) }))
-            .RequirePerm(Perm.VoucherView);
+            .RequirePerm(Perm.VoucherView).ScopeAware();
 
         // Lưu có ghi sổ mà chứng từ cần duyệt: quy trình bật tự gửi duyệt (116) → lưu nháp + gửi duyệt, trả approval.
         g.MapPost("", async (HttpContext ctx, Db db, TradeService svc, ILoggerFactory logs, TradeInput input) =>
         {
             RequirePostPerm(ctx, input.Post);
+            DataScopeGuard.Input(ctx, input);
             var r = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, ctx.CompanyId(), ctx.UserId(), input.Post,
                 post => svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), null, input with { Post = post }, CreditCheck(ctx, input), enforceBins: true),
                 id => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, true), logs.CreateLogger("Approval"));
             return Results.Ok(new { id = r.Id, approval = r.RequestId is null ? null : new { request_id = r.RequestId, status = r.Status, posted = r.Posted, message = r.Message } });
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
         g.MapPut("/{id:long}", async (HttpContext ctx, Db db, TradeService svc, ILoggerFactory logs, long id, TradeInput input) =>
         {
             RequirePostPerm(ctx, input.Post);
+            DataScopeGuard.Input(ctx, input);
+            await DataScopeGuard.VoucherAsync(ctx, db, id);
             var r = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, ctx.CompanyId(), ctx.UserId(), input.Post,
                 post => svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), id, input with { Post = post }, CreditCheck(ctx, input), enforceBins: true),
                 vid => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), vid, true), logs.CreateLogger("Approval"));
             return Results.Ok(new { id = r.Id, approval = r.RequestId is null ? null : new { request_id = r.RequestId, status = r.Status, posted = r.Posted, message = r.Message } });
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
-        g.MapDelete("/{id:long}", async (HttpContext ctx, TradeService svc, long id) =>
+        g.MapDelete("/{id:long}", async (HttpContext ctx, Db db, TradeService svc, long id) =>
         {
+            await DataScopeGuard.VoucherAsync(ctx, db, id);
             await svc.DeleteAsync(ctx.CompanyId(), ctx.UserId(), id);
             return Results.Ok();
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
-        g.MapPost("/{id:long}/post", async (HttpContext ctx, TradeService svc, long id) =>
+        g.MapPost("/{id:long}/post", async (HttpContext ctx, Db db, TradeService svc, long id) =>
         {
+            await DataScopeGuard.VoucherAsync(ctx, db, id);
             await svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, true);
             return Results.Ok();
-        }).RequirePerm(Perm.VoucherPost);
+        }).RequirePerm(Perm.VoucherPost).ScopeAware();
 
-        g.MapPost("/{id:long}/unpost", async (HttpContext ctx, TradeService svc, long id) =>
+        g.MapPost("/{id:long}/unpost", async (HttpContext ctx, Db db, TradeService svc, long id) =>
         {
+            await DataScopeGuard.VoucherAsync(ctx, db, id);
             await svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, false);
             return Results.Ok();
-        }).RequirePerm(Perm.VoucherPost);
+        }).RequirePerm(Perm.VoucherPost).ScopeAware();
 
         // Bảng kê chi tiết dòng hàng (bảng kê hoá đơn bán ra / mua vào, sổ chi tiết bán hàng).
         g.MapGet("/lines", async (HttpContext ctx, Db db, string? type, DateTime? from, DateTime? to, bool? postedOnly) =>
@@ -654,7 +662,7 @@ public static class TradeEndpoints
         {
             var (fromDate, toDate) = Range(from, to);
             await using var conn = await db.OpenAsync();
-            return Results.Ok(await conn.QueryAsync("""
+            return Results.Ok(await conn.QueryAsync($"""
                 select o.id, o.kind, o.order_no, o.order_date, o.delivery_date, o.partner_id, p.code as partner_code, p.name as partner_name,
                        o.description, o.status, o.total_goods, o.total_discount, o.total_vat, o.total_amount, o.currency, o.exchange_rate,
                        coalesce(q.ordered, 0) as ordered_qty, coalesce(q.invoiced, 0) as invoiced_qty, coalesce(q.delivered, 0) as delivered_qty,
@@ -684,10 +692,10 @@ public static class TradeEndpoints
                     from order_lines ol where ol.order_id = o.id
                 ) q on true
                 where o.company_id = @companyId and o.kind = @kind and o.order_date between @fromDate::date and @toDate::date
-                  and (@status::text is null or o.status = @status)
+                  and (@status::text is null or o.status = @status){DataScopeGuard.OrderFilter}
                 order by o.order_date desc, o.order_no desc
-                """, new { companyId = ctx.CompanyId(), kind = kind.ToUpperInvariant(), fromDate, toDate, status }));
-        }).RequirePerm(Perm.VoucherView);
+                """, new { companyId = ctx.CompanyId(), kind = kind.ToUpperInvariant(), fromDate, toDate, status, scoped = ctx.Scoped(), scopeUser = ctx.UserId() }));
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         g.MapGet("/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
@@ -702,6 +710,7 @@ public static class TradeEndpoints
                 left join jobs jb on jb.id = o.job_id
                 where o.id = @id and o.company_id = @companyId
                 """, new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy đơn hàng.", 404);
+            await DataScopeGuard.OrderAsync(ctx, conn, id);
             var lines = await conn.QueryAsync("""
                 select ol.*, i.code as item_code, i.name as item_name, i.unit, i.item_type, (select pr.code from promotions pr where pr.id = ol.promotion_id) as promotion_code,
                        (select sc.code from stat_codes sc where sc.id = ol.stat_code_id) as stat_code_code,
@@ -714,7 +723,7 @@ public static class TradeEndpoints
                 from order_lines ol join items i on i.id = ol.item_id where ol.order_id = @id order by ol.line_no
                 """, new { id });
             return Results.Ok(new { header, lines });
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         g.MapGet("/next-number", async (HttpContext ctx, Db db, string kind, DateTime? date) =>
         {
@@ -725,18 +734,25 @@ public static class TradeEndpoints
                 "select last_no from voucher_sequences where company_id = @companyId and voucher_type = @k and period = @p",
                 new { companyId = ctx.CompanyId(), k, p = d.ToString("yyMM") }) ?? 0;
             return Results.Ok(new { order_no = VoucherRules.FormatNumber(k, d, last + 1) });
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         g.MapPost("", async (HttpContext ctx, Db db, OrderInput input) =>
-            Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), null, input, ctx.User.HasPerm(Perm.CreditOverride)) })).RequirePerm(Perm.VoucherEdit);
+        {
+            await DataScopeGuard.OrderInputAsync(ctx, db, null, input);
+            return Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), null, input, ctx.User.HasPerm(Perm.CreditOverride)) });
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
         g.MapPut("/{id:int}", async (HttpContext ctx, Db db, int id, OrderInput input) =>
-            Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), id, input, ctx.User.HasPerm(Perm.CreditOverride)) })).RequirePerm(Perm.VoucherEdit);
+        {
+            await DataScopeGuard.OrderInputAsync(ctx, db, id, input);
+            return Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), id, input, ctx.User.HasPerm(Perm.CreditOverride)) });
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
         g.MapPut("/{id:int}/status", async (HttpContext ctx, Db db, int id, OrderStatusInput input) =>
         {
             var status = NormalizeStatus(input.Status);
             await using var conn = await db.OpenAsync();
+            await DataScopeGuard.OrderAsync(ctx, conn, id);
             var n = await conn.ExecuteAsync("update orders set status = @status, updated_by = @u, updated_at = now() where id = @id and company_id = @c",
                 new { status, id, c = ctx.CompanyId(), u = ctx.UserId() });
             if (n == 0) throw new ErpException("Không tìm thấy đơn hàng.", 404);
@@ -744,11 +760,12 @@ public static class TradeEndpoints
             await RefreshRequestAsync(conn, null, await conn.ExecuteScalarAsync<int?>("select request_id from orders where id = @id and kind = 'PO'", new { id }));
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "status", "order", id, status);
             return Results.Ok();
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
         g.MapDelete("/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await DataScopeGuard.OrderAsync(ctx, conn, id);
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from vouchers where order_id = @id)", new { id }))
                 throw new ErpException("Đơn đã lập hoá đơn, không xoá được. Hãy chuyển trạng thái Huỷ.", 409);
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where request_id = @id)", new { id }))
@@ -765,7 +782,7 @@ public static class TradeEndpoints
                 await conn.ExecuteAsync("update orders set status = 'open' where id = @q and kind = 'RQ' and status = 'done'", new { q });
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "delete", "order", id);
             return Results.Ok();
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
     }
 
     private static string NormalizeKind(string? kind)
@@ -1186,7 +1203,7 @@ public static class TradeEndpoints
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await LotsAsync(conn, ctx.CompanyId(), itemId, (date ?? DateTime.Today).Date, voucherId));
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         // Tồn hiện có theo mặt hàng × kho (ô chọn hàng trên chứng từ).
         g.MapGet("/on-hand", async (HttpContext ctx, Db db, DateTime? date) =>
@@ -1199,14 +1216,16 @@ public static class TradeEndpoints
                     union all
                     select item_id, warehouse_id, qty_in - qty_out, value_in - value_out from stock_entries
                     where company_id = @companyId and posting_date <= @d::date
-                ) x group by item_id, warehouse_id having sum(q) <> 0 or sum(v) <> 0
-                """, new { companyId = ctx.CompanyId(), d }));
-        }).RequirePerm(Perm.VoucherView);
+                ) x where (@whs::int[] is null or warehouse_id = any(@whs))
+                group by item_id, warehouse_id having sum(q) <> 0 or sum(v) <> 0
+                """, new { companyId = ctx.CompanyId(), d, whs = ctx.DataScope().Warehouses }));
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         // Tổng hợp nhập – xuất – tồn.
         g.MapGet("/stock-summary", async (HttpContext ctx, Db db, DateTime? from, DateTime? to, int? warehouseId, int? groupId) =>
         {
             var (fromDate, toDate) = Range(from, to);
+            var whs = DataScopeGuard.Warehouses(ctx, warehouseId);
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
                 with e as (
@@ -1218,11 +1237,11 @@ public static class TradeEndpoints
                         sum(case when posting_date >= @fromDate::date then qty_out else 0 end) as xq,
                         sum(case when posting_date >= @fromDate::date then value_out else 0 end) as xv
                     from stock_entries
-                    where company_id = @companyId and posting_date <= @toDate::date and (@warehouseId::int is null or warehouse_id = @warehouseId)
+                    where company_id = @companyId and posting_date <= @toDate::date and (@whs::int[] is null or warehouse_id = any(@whs))
                     group by item_id
                 ), o as (
                     select item_id, sum(quantity) as q, sum(value) as v from item_openings
-                    where company_id = @companyId and (@warehouseId::int is null or warehouse_id = @warehouseId) group by item_id
+                    where company_id = @companyId and (@whs::int[] is null or warehouse_id = any(@whs)) group by item_id
                 ), r as (
                     select i.id as item_id, i.code as item_code, i.name as item_name, i.unit, g.code as group_code, g.name as group_name,
                            i.min_stock,
@@ -1237,8 +1256,8 @@ public static class TradeEndpoints
                 )
                 select *, open_qty + in_qty - out_qty as close_qty, open_value + in_value - out_value as close_value
                 from r order by item_code
-                """, new { companyId = ctx.CompanyId(), fromDate, toDate, warehouseId, groupId }));
-        }).RequirePerm(Perm.ReportView);
+                """, new { companyId = ctx.CompanyId(), fromDate, toDate, whs, groupId }));
+        }).RequirePerm(Perm.ReportView).ScopeAware();
 
         // Bảng tổng hợp chi tiết vật liệu, dụng cụ, sản phẩm, hàng hoá (S11-DN): theo TK kho của mặt hàng (TK khai trên mặt hàng, không có thì theo loại:
         // 152 / 153 / 155 / 1561 — đúng TK phần mềm ghi sổ), mỗi TK: từng mặt hàng tồn đầu / nhập / xuất / tồn cuối và đối chiếu với sổ cái TK đó
@@ -1319,20 +1338,21 @@ public static class TradeEndpoints
         {
             var companyId = ctx.CompanyId();
             var (fromDate, toDate) = Range(from, to);
+            var whs = DataScopeGuard.Warehouses(ctx, warehouseId);
             await using var conn = await db.OpenAsync();
             var item = await conn.QuerySingleOrDefaultAsync(
                 "select id, code, name, unit from items where id = @itemId and company_id = @companyId", new { itemId, companyId })
                 ?? throw new ErpException("Không tìm thấy mặt hàng.", 404);
             var opening = await conn.QuerySingleAsync<(decimal Qty, decimal Value)>("""
                 select coalesce((select sum(quantity) from item_openings where company_id = @companyId and item_id = @itemId
-                                   and (@warehouseId::int is null or warehouse_id = @warehouseId)), 0)
+                                   and (@whs::int[] is null or warehouse_id = any(@whs))), 0)
                      + coalesce((select sum(qty_in - qty_out) from stock_entries where company_id = @companyId and item_id = @itemId
-                                   and posting_date < @fromDate::date and (@warehouseId::int is null or warehouse_id = @warehouseId)), 0),
+                                   and posting_date < @fromDate::date and (@whs::int[] is null or warehouse_id = any(@whs))), 0),
                        coalesce((select sum(value) from item_openings where company_id = @companyId and item_id = @itemId
-                                   and (@warehouseId::int is null or warehouse_id = @warehouseId)), 0)
+                                   and (@whs::int[] is null or warehouse_id = any(@whs))), 0)
                      + coalesce((select sum(value_in - value_out) from stock_entries where company_id = @companyId and item_id = @itemId
-                                   and posting_date < @fromDate::date and (@warehouseId::int is null or warehouse_id = @warehouseId)), 0)
-                """, new { companyId, itemId, fromDate, warehouseId });
+                                   and posting_date < @fromDate::date and (@whs::int[] is null or warehouse_id = any(@whs))), 0)
+                """, new { companyId, itemId, fromDate, whs });
             var rows = (await conn.QueryAsync<ItemLedgerRow>("""
                 select s.voucher_id as "VoucherId", s.voucher_type as "VoucherType", s.voucher_no as "VoucherNo",
                        s.posting_date::timestamp as "PostingDate", w.code as "WarehouseCode",
@@ -1344,9 +1364,9 @@ public static class TradeEndpoints
                 join warehouses w on w.id = s.warehouse_id
                 left join partners p on p.id = v.partner_id
                 where s.company_id = @companyId and s.item_id = @itemId and s.posting_date between @fromDate::date and @toDate::date
-                  and (@warehouseId::int is null or s.warehouse_id = @warehouseId)
+                  and (@whs::int[] is null or s.warehouse_id = any(@whs))
                 order by s.posting_date, s.qty_in desc, s.voucher_no, s.id
-                """, new { companyId, itemId, fromDate, toDate, warehouseId })).ToList();
+                """, new { companyId, itemId, fromDate, toDate, whs })).ToList();
             decimal q = opening.Qty, v = opening.Value;
             foreach (var r in rows)
             {
@@ -1356,7 +1376,7 @@ public static class TradeEndpoints
                 r.BalanceValue = v;
             }
             return Results.Ok(new { item, opening_qty = opening.Qty, opening_value = opening.Value, rows });
-        }).RequirePerm(Perm.ReportView);
+        }).RequirePerm(Perm.ReportView).ScopeAware();
 
         g.MapPost("/recalc-cost", async (HttpContext ctx, TradeService svc, RecalcInput input)
             => Results.Ok(await svc.RecalcCostAsync(ctx.CompanyId(), ctx.UserId(), input.From.Date, input.To.Date)))

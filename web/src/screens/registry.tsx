@@ -54,6 +54,7 @@ import { ProductionOrderScreen } from './costing/ProductionOrderScreen';
 import { MrpScreen } from './costing/MrpScreen';
 import { OperationsScreen } from './costing/OperationsScreen';
 import { CloseChecklistScreen } from './period/CloseChecklistScreen';
+import { AccessControlScreen } from './system/AccessControlScreen';
 import { OrderCostingScreen } from './costing/OrderCostingScreen';
 import { CostVarianceScreen } from './costing/CostVarianceScreen';
 import { ContractScreen } from './trade/ContractScreen';
@@ -145,6 +146,18 @@ export const MODULES: ModuleDef[] = [
   { key: 'ai', title: 'Trợ lý AI', icon: <Sparkles size={ic} /> },
   { key: 'sys', title: 'Hệ thống', icon: <Settings size={ic} /> },
 ];
+
+/**
+ * Chức năng người dùng bị giới hạn phạm vi dữ liệu (kho / bộ phận / dự án — 164) được dùng: API đã lọc danh sách và kiểm khi ghi.
+ * Chức năng khác (sổ sách, báo cáo tổng hợp, thuế, giá thành…) chỉ dành cho người không giới hạn.
+ */
+export const SCOPED_SCREENS = new Set([
+  'overview/approvals', 'gl/journal-vouchers', 'cash/receipts', 'cash/payments', 'cash/bank-credit', 'cash/bank-debit', 'cash/requests',
+  'sales/quotes', 'sales/orders', 'sales/deliveries', 'sales/invoices', 'sales/returns', 'sales/allowances',
+  'purchase/requests', 'purchase/supplier-quotes', 'purchase/orders', 'purchase/invoices', 'purchase/costs', 'purchase/allowances', 'purchase/returns',
+  'inventory/receipts', 'inventory/issues', 'inventory/transfers', 'inventory/stock-summary', 'inventory/item-ledger',
+  'costing/issues', 'costing/receipts',
+]);
 
 export const SCREENS: ScreenDef[] = [
   { key: 'overview', title: 'Tổng quan', module: 'overview', group: 'Tổng quan', perm: 'report.view', keywords: 'dashboard', render: () => <Overview /> },
@@ -455,6 +468,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sys/companies', title: 'Đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'cong ty chi nhanh', render: () => <CatalogScreen spec={companyCatalog} /> },
   { key: 'sys/users', title: 'Người dùng', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tai khoan dang nhap', render: () => <CatalogScreen spec={userCatalog} /> },
   { key: 'sys/roles', title: 'Vai trò và quyền', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'phan quyen', render: () => <CatalogScreen spec={roleCatalog} /> },
+  { key: 'sys/access-control', title: 'Phạm vi dữ liệu, xung đột quyền', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'phan quyen du lieu pham vi kho bo phan du an gioi han nguoi dung xung dot quyen phan tach nhiem vu sod kiem soat noi bo chap nhan rui ro', render: () => <AccessControlScreen /> },
   { key: 'sys/import', title: 'Nhập dữ liệu từ Excel', module: 'sys', group: 'Dữ liệu', perm: 'cat.edit', keywords: 'nhap excel so du dau ky ton kho danh muc khach hang mat hang', render: () => <ImportScreen /> },
   { key: 'sys/approval-rules', title: 'Quy trình phê duyệt', module: 'sys', group: 'Quản trị', perm: 'voucher.view', keywords: 'phe duyet nhieu cap cap duyet nguong so tien workflow truong phong giam doc', render: () => <ApprovalRuleScreen /> },
   { key: 'sys/mail', title: 'Cấu hình thư điện tử', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'email smtp gui thu nhac viec', render: () => <MailSettingsScreen /> },
@@ -486,7 +500,7 @@ export const SUBGROUP: Record<string, string> = {
   'tax/vat-out': 'Bảng kê, tờ khai', 'tax/vat-in': 'Bảng kê, tờ khai', 'tax/vat-return': 'Bảng kê, tờ khai', 'tax/vat-reduction': 'Bảng kê, tờ khai',
   'tax/vat-reconcile': 'Đối chiếu, kiểm soát', 'tax/noncash': 'Đối chiếu, kiểm soát',
   'sys/companies': 'Đơn vị, cấu hình', 'sys/settings': 'Đơn vị, cấu hình', 'sys/mail': 'Đơn vị, cấu hình', 'sys/approval-rules': 'Đơn vị, cấu hình',
-  'sys/users': 'Người dùng, bảo mật', 'sys/roles': 'Người dùng, bảo mật', 'sys/api-keys': 'Người dùng, bảo mật', 'sys/audit': 'Người dùng, bảo mật',
+  'sys/users': 'Người dùng, bảo mật', 'sys/roles': 'Người dùng, bảo mật', 'sys/access-control': 'Người dùng, bảo mật', 'sys/api-keys': 'Người dùng, bảo mật', 'sys/audit': 'Người dùng, bảo mật',
 };
 
 export function screenByKey(key: string) {

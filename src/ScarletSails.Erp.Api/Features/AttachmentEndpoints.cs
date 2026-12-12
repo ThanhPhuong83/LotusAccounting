@@ -24,6 +24,19 @@ public static class AttachmentEndpoints
 
     private sealed record OwnerRow(string Label, DateTime? PostingDate, bool Frozen);
 
+    /// <summary>Phạm vi dữ liệu (164): tệp của chứng từ / đơn hàng / đề nghị theo phạm vi của chủ; chủ khác (tài sản, khế ước…) chỉ người không giới hạn.</summary>
+    private static async Task ScopeAsync(HttpContext ctx, IDbConnection conn, IDbTransaction? tx, AttachmentOwner o, long id)
+    {
+        if (!ctx.Scoped()) return;
+        switch (o.Column)
+        {
+            case "voucher_id": await DataScopeGuard.VoucherAsync(ctx, conn, id, tx); break;
+            case "order_id": await DataScopeGuard.OrderAsync(ctx, conn, (int)id, tx); break;
+            case "cash_request_id": await DataScopeGuard.CashRequestAsync(ctx, conn, (int)id, tx); break;
+            default: throw new ErpException(DataScopeRules.Denied, 403);
+        }
+    }
+
     public static void Map(RouteGroupBuilder api)
     {
         var g = api.MapGroup("").RequireAuthorization().CompanyScope();
@@ -35,6 +48,7 @@ public static class AttachmentEndpoints
             {
                 var companyId = ctx.CompanyId();
                 await using var conn = await db.OpenAsync();
+                await ScopeAsync(ctx, conn, null, o, id);
                 var (_, date, frozen) = await OwnerOf(conn, null, o, companyId, id);
                 var periodLocked = date is DateTime d && await PeriodLocked(conn, companyId, d);
                 var locked = periodLocked || frozen;
@@ -47,7 +61,7 @@ public static class AttachmentEndpoints
                     max_bytes = AttachmentRules.MaxBytes, max_files = AttachmentRules.MaxPerVoucher, extensions = AttachmentRules.Extensions,
                     files = files.Select(f => Shape(ctx, o, f, locked)),
                 });
-            }).RequirePerm(o.ViewPerm);
+            }).RequirePerm(o.ViewPerm).ScopeAware();
 
             g.MapPost($"/{o.Route}/{{id:long}}/attachments", async (HttpContext ctx, Db db, AttachmentStore store, long id, IFormFile file) =>
             {
@@ -67,6 +81,7 @@ public static class AttachmentEndpoints
 
                 await using var conn = await db.OpenAsync();
                 await using var tx = await conn.BeginTransactionAsync();
+                await ScopeAsync(ctx, conn, tx, o, id);
                 // Khoá dòng chủ: hai lần tải cùng lúc không vượt số tệp tối đa / không trùng.
                 var (label, date, frozen) = await OwnerOf(conn, tx, o, companyId, id, forUpdate: true);
                 if (date is DateTime d) await VoucherService.EnsurePeriodOpen(conn, tx, companyId, d);
@@ -89,7 +104,7 @@ public static class AttachmentEndpoints
                 await tx.CommitAsync();
                 var row = (await ListAsync(conn, o, id)).Single(f => f.Id == aid);
                 return Results.Ok(Shape(ctx, o, row, false));
-            }).RequirePerm(o.EditPerm).DisableAntiforgery();
+            }).RequirePerm(o.EditPerm).DisableAntiforgery().ScopeAware();
         }
 
         // Nội dung tệp: quyền xem theo chủ của tệp.
@@ -98,8 +113,9 @@ public static class AttachmentEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             var a = await FileOwnerAsync(conn, null, companyId, id);
-            var (o, _) = a.Owner;
+            var (o, oid) = a.Owner;
             if (!ctx.User.HasPerm(o.ViewPerm)) throw new ErpException($"Bạn không có quyền xem tệp đính kèm của {o.Label}.", 403);
+            await ScopeAsync(ctx, conn, null, o, oid);
             var f = await conn.QuerySingleAsync<(string Name, string Type, string Storage, string Sha)>(
                 "select file_name, content_type, storage, sha256 from attachments where id = @id", new { id });
             var content = await store.ReadAsync(conn, id, companyId, f.Storage, f.Sha);
@@ -107,7 +123,7 @@ public static class AttachmentEndpoints
             ctx.Response.Headers.XContentTypeOptions = "nosniff";
             ctx.Response.Headers.CacheControl = "private, no-store";
             return Results.File(content, f.Type, f.Name);
-        });
+        }).ScopeAware();
 
         g.MapDelete("/attachments/{id:long}", async (HttpContext ctx, Db db, long id) =>
         {
@@ -118,6 +134,7 @@ public static class AttachmentEndpoints
             var a = await FileOwnerAsync(conn, tx, companyId, id);
             var (o, ownerId) = a.Owner;
             if (!ctx.User.HasPerm(o.EditPerm)) throw new ErpException($"Bạn không có quyền sửa {o.Label} nên không xoá được tệp đính kèm.", 403);
+            await ScopeAsync(ctx, conn, tx, o, ownerId);
             if (a.UploadedBy != userId && !ctx.User.HasPerm(Perm.VoucherPost))
                 throw new ErpException("Chỉ người tải tệp lên hoặc người có quyền ghi sổ mới xoá được tệp đính kèm.", 403);
             var (label, date, frozen) = await OwnerOf(conn, tx, o, companyId, ownerId, forUpdate: true);
@@ -127,7 +144,7 @@ public static class AttachmentEndpoints
             await Audit.WriteAsync(conn, tx, companyId, userId, "detach", AuditEntity(o), ownerId, $"{label}: {a.FileName}");
             await tx.CommitAsync();
             return Results.Ok();
-        });
+        }).ScopeAware();
 
         // Dung lượng tệp đính kèm của đơn vị: theo loại chủ, theo tháng tải lên, tệp lớn nhất, tệp giữ tạm (gói hoá đơn);
         // quản trị xem thêm mọi đơn vị + dung lượng CSDL (tệp nằm trong CSDL nên sao lưu lớn theo).

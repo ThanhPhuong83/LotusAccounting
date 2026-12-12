@@ -67,7 +67,7 @@ public static class CreditEndpoints
                 over_limit = r.OverLimit, is_overdue = r.Overdue, blocked = r.Blocked, can_override = ctx.User.HasPerm(Perm.CreditOverride),
                 messages = r.Messages,
             });
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         // Tổng hợp hạn mức nợ: khách có hạn mức hoặc đang nợ.
         g.MapGet("/overview", async (HttpContext ctx, Db db, DateTime? date) =>
