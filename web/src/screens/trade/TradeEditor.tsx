@@ -5,7 +5,7 @@ import { Dialog, toast } from '../../components/ui';
 import { AttachmentPanel, finishPending } from '../../components/Attachments';
 import { ApprovalPanel, type SavedWithApproval } from '../../components/ApprovalPanel';
 import { errorText, get, post, put } from '../../lib/api';
-import { useCatalog } from '../../lib/catalog';
+import { binFull, binRoomLabel, useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { amountInWords } from '../../lib/amountInWords';
@@ -272,16 +272,17 @@ export function TradeEditor(props: {
     .filter((b) => b.warehouse_id === whId && (b.is_active || b.id === current))
     .map((b) => ({ b, q: itemId ? binStock.get(`${itemId}:${b.id}`) ?? 0 : 0 }))
     .sort((x, y) => (y.q > 0 ? 1 : 0) - (x.q > 0 ? 1 : 0) || x.b.code.localeCompare(y.b.code))
-    .map(({ b, q }) => ({ value: String(b.id), code: b.code, label: `${b.name ?? b.code} · tồn ${fmtMoney(q, Number.isInteger(q) ? 0 : 3)}` }));
+    .map(({ b, q }) => ({ value: String(b.id), code: b.code, label: `${b.name ?? b.code} · tồn ${fmtMoney(q, Number.isInteger(q) ? 0 : 3)}${binRoomLabel(b)}` }));
   const whOf = (id: number | null) => warehouses.find((w) => w.id === id);
   /**
    * Gợi ý vị trí khi chọn hàng / đổi kho (149): xuất, chuyển đi — vị trí còn nhiều hàng nhất; nhập, chuyển đến — vị trí đang chứa mặt hàng (nhiều nhất).
-   * Không có vị trí nào còn hàng → để trống (người dùng chọn).
+   * Không có vị trí nào còn hàng → để trống (người dùng chọn). Nhập vào (151): bỏ qua vị trí đã đầy sức chứa.
    */
-  const suggestBin = (itemId: number | null, whId: number | null): number | null => {
+  const suggestBin = (itemId: number | null, whId: number | null, toSide = false): number | null => {
     if (!hasBins || !itemId || !whId || def.move === 'none' || isCostVoucher) return null;
     if (itemOf(itemId)?.item_type === 'service') return null;
-    const best = bins.filter((b) => b.warehouse_id === whId && b.is_active)
+    const inbound = toSide || def.move === 'in';
+    const best = bins.filter((b) => b.warehouse_id === whId && b.is_active && !(inbound && binFull(b)))
       .map((b) => ({ id: b.id, q: binStock.get(`${itemId}:${b.id}`) ?? 0 }))
       .filter((x) => x.q > 0).sort((x, y) => y.q - x.q)[0];
     return best?.id ?? null;
@@ -507,7 +508,7 @@ export function TradeEditor(props: {
       account: null,
       warehouse_id: it?.item_type === 'service' ? null : lines[i].warehouse_id ?? defaultWh,
       bin_id: suggestBin(it?.id ?? null, it?.item_type === 'service' ? null : lines[i].warehouse_id ?? defaultWh),
-      to_bin_id: def.move === 'transfer' ? suggestBin(it?.id ?? null, lines[i].to_warehouse_id) : null,
+      to_bin_id: def.move === 'transfer' ? suggestBin(it?.id ?? null, lines[i].to_warehouse_id, true) : null,
       source_line_id: null, source_opening_id: null, source_voucher_no: null,
       auto_price: undefined, price_list_code: null, discount_rate: null, discount_amount: null,
     };
@@ -534,6 +535,14 @@ export function TradeEditor(props: {
     if (!wh || !l.bin_id || !l.item_id || l.uom || !(def.move === 'out' || def.move === 'transfer') || status === 'posted') return false;
     if (needsLot(itemOf(l.item_id)) || serialLine(l) || (l.discount_amount && !l.discount_rate)) return false;
     return (binStock.get(`${l.item_id}:${l.bin_id}`) ?? 0) < baseQty(l);
+  }
+
+  /** Nhập vào vị trí có sức chứa (151) mà số lượng dòng vượt chỗ còn trống hiện tại → số còn trống; ngược lại null. Chứng từ đã ghi sổ: bỏ qua (đã tính trong tồn). */
+  function overCapacity(binId: number | null | undefined, l: TradeLine): number | null {
+    if (!binId || status === 'posted') return null;
+    const b = bins.find((x) => x.id === binId);
+    if (!b || b.capacity == null || b.free == null) return null;
+    return baseQty(l) > Number(b.free) ? Math.max(0, Number(b.free)) : null;
   }
 
   /** Tách dòng theo vị trí: vị trí đang chọn trước, rồi vị trí còn nhiều hàng nhất; các vị trí không đủ thì báo, không đổi gì. */
@@ -942,6 +951,9 @@ export function TradeEditor(props: {
                           <div className="bin-pick" title={def.move === 'in' ? 'Vị trí để hàng (ngăn / kệ)' : 'Vị trí lấy hàng (ngăn / kệ)'}>
                             <Combo value={l.bin_id ? String(l.bin_id) : null} options={binOpts(wh, l.item_id, l.bin_id)} onChange={(v) => setLine(i, { bin_id: v ? Number(v) : null })}
                               showValue allowClear dropdownWidth={300} placeholder={whOf(wh)?.require_bin ? 'Vị trí (bắt buộc)…' : 'Vị trí…'} />
+                            {overCapacity(l.bin_id, l) !== null && def.move === 'in' && (
+                              <div className="acc-hint text-err">Vị trí còn trống {fmtMoney(overCapacity(l.bin_id, l)!, 3)} — vượt sức chứa</div>
+                            )}
                             {canSplitBins(l, wh) && (
                               <button type="button" className="link-btn small text-err" onClick={() => splitBins(i, wh)}
                                 title="Vị trí đang chọn không đủ hàng: tách dòng lấy hàng từ các vị trí còn hàng (nhiều nhất trước)">
@@ -955,11 +967,14 @@ export function TradeEditor(props: {
                   </td>
                   {isTransfer && (
                     <td>
-                      <Combo value={l.to_warehouse_id ? String(l.to_warehouse_id) : null} options={whOpts} onChange={(v) => setLine(i, { to_warehouse_id: v ? Number(v) : null, to_bin_id: suggestBin(l.item_id, v ? Number(v) : null) })} showValue dropdownWidth={300} />
+                      <Combo value={l.to_warehouse_id ? String(l.to_warehouse_id) : null} options={whOpts} onChange={(v) => setLine(i, { to_warehouse_id: v ? Number(v) : null, to_bin_id: suggestBin(l.item_id, v ? Number(v) : null, true) })} showValue dropdownWidth={300} />
                       {binLine(l) && l.to_warehouse_id && (whOf(l.to_warehouse_id)?.bin_count ?? 0) > 0 && (
                         <div className="bin-pick" title="Vị trí để hàng ở kho nhận">
                           <Combo value={l.to_bin_id ? String(l.to_bin_id) : null} options={binOpts(l.to_warehouse_id, l.item_id, l.to_bin_id)} onChange={(v) => setLine(i, { to_bin_id: v ? Number(v) : null })}
                             showValue allowClear dropdownWidth={300} placeholder={whOf(l.to_warehouse_id)?.require_bin ? 'Vị trí (bắt buộc)…' : 'Vị trí…'} />
+                          {overCapacity(l.to_bin_id, l) !== null && (
+                            <div className="acc-hint text-err">Vị trí còn trống {fmtMoney(overCapacity(l.to_bin_id, l)!, 3)} — vượt sức chứa</div>
+                          )}
                         </div>
                       )}
                     </td>

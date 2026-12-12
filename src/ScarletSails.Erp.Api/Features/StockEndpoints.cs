@@ -230,6 +230,8 @@ public static class StockEndpoints
             await using var tx = await conn.BeginTransactionAsync();
             var h = await HeadAsync(conn, tx, companyId, id);
             if (h.Status != "draft") throw new ErpException("Biên bản đã xử lý chênh lệch.");
+            // Kiểm kê ghi nhận thực tế: phiếu điều chuyển / nhập thừa của biên bản không bị chặn vượt sức chứa vị trí (cờ chỉ trong giao dịch này).
+            await BinEndpoints.SkipCapacityCheckAsync(conn, tx);
             var lines = (await conn.QueryAsync<Line>("""
                 select l.item_id as "ItemId", i.code as "ItemCode", i.cost_method as "CostMethod", l.system_qty as "SystemQty", l.system_value as "SystemValue",
                        l.actual_qty as "ActualQty", i.purchase_price as "PurchasePrice", l.bin_id as "BinId", b.code as "BinCode"

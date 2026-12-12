@@ -222,7 +222,9 @@
   hàng đều đi qua); "chưa xếp vị trí" KHÔNG bị kiểm (có thể âm nếu xuất không ghi vị trí khi hàng đã xếp hết lên kệ) — chỉ phiếu điều chuyển lấy từ đó mới kiểm tại ngày.
   `require_bin` chỉ chặn ở `TradeEndpoints` POST/PUT và nhập chứng từ từ Excel (`enforceBins` — người dùng tự ghi), không chặn chứng từ phần mềm tự lập
   (`SaveInTxAsync` mặc định); thực hiện lệnh lắp ráp / tháo dỡ cũng `enforceBins: true` (người dùng chọn vị trí trên lệnh), nhập thành phẩm tính giá thành
-  thì không. Web: màn khác TradeEditor cần ô vị trí dùng `useBinStock` (`lib/binStock.ts`). Nhập Excel "xếp hàng vào vị trí" = phiếu điều chuyển từ "chưa xếp vị trí" (mỗi kho × ngày một phiếu). Thêm nơi ghi `stock_entries` mới thì
+  thì không. Web: màn khác TradeEditor cần ô vị trí dùng `useBinStock` (`lib/binStock.ts`).
+  Sức chứa (151): kiểm trong `EnsureBinBalancesAsync` (vị trí `capacity_block`), chỉ từ ngày sớm nhất giao dịch hiện tại ghi vào vị trí (`xmin` =
+  `txid_current() % 2^32`); nghiệp vụ ghi nhận thực tế (kiểm kê) gọi `BinEndpoints.SkipCapacityCheckAsync` trước khi lập phiếu. Nhập Excel "xếp hàng vào vị trí" = phiếu điều chuyển từ "chưa xếp vị trí" (mỗi kho × ngày một phiếu). Thêm nơi ghi `stock_entries` mới thì
   truyền vị trí qua `InsertStock(..., binId)`.
 - **Kiểm kê theo vị trí (149)**: tồn sổ sách dòng = số lượng theo vị trí, giá trị kho chia theo tỷ lệ số lượng (giá trị không theo vị trí). Xử lý chênh lệch qua
   `BinCount.Reconcile` theo từng mặt hàng: thừa / thiếu giữa các vị trí → `bin_moves` (lưu `stocktakes.bin_move_id`), phần ròng → NK / XK có `BinId`. Giá trị thừa /

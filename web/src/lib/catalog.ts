@@ -35,7 +35,17 @@ export type Warehouse = {
 export type WarehouseBin = {
   id: number; warehouse_id: number; warehouse_code: string; warehouse_name: string; code: string; name: string | null; note: string | null;
   is_active: boolean; quantity: number; items: number;
+  /** Sức chứa (151): tổng số lượng tối đa (mọi mặt hàng, đơn vị cơ bản); free = còn trống hiện tại; capacity_block = chặn khi vượt. */
+  capacity: number | null; capacity_block: boolean; free: number | null; fill_pct: number | null;
 };
+/** Nhãn sức chứa của vị trí cho ô chọn: "trống 12" / "đầy"; không khai báo sức chứa → rỗng. */
+export function binRoomLabel(b: { capacity: number | null; free: number | null }): string {
+  if (b.capacity == null || b.free == null) return '';
+  const f = Number(b.free);
+  return f <= 0 ? ' · đầy' : ` · trống ${f.toLocaleString('vi-VN', { maximumFractionDigits: 3 })}`;
+}
+/** Vị trí đã đầy (có sức chứa, không còn chỗ) — không gợi ý khi nhập hàng vào. */
+export const binFull = (b: { capacity: number | null; free: number | null }) => b.capacity != null && b.free != null && Number(b.free) <= 0;
 export type ItemGroup = { id: number; code: string; name: string; is_active: boolean };
 /** Đơn vị tính quy đổi (140): factor = số đơn vị cơ bản trong 1 đơn vị này. */
 export type ItemUnit = { id: number; item_id: number; unit: string; factor: number; is_sale_default: boolean; is_purchase_default: boolean; barcode: string | null };

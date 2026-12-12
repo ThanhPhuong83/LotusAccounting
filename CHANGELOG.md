@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-12 — Sức chứa vị trí trong kho
+- Khai báo **sức chứa** từng ngăn / kệ (tổng số lượng tối đa). Danh mục vị trí hiện còn trống bao nhiêu, đầy bao nhiêu phần trăm.
+- Bật **chặn khi vượt sức chứa** thì phiếu nhập, chuyển kho, điều chuyển vị trí làm ngăn / kệ quá đầy sẽ bị chặn; không bật thì chỉ cảnh báo. Lấy bớt hàng
+  khỏi vị trí đang quá đầy vẫn được; biên bản kiểm kê không bị chặn.
+- Khi chọn vị trí để nhập hàng, phần mềm ghi rõ "trống …" / "đầy" và không gợi ý vị trí đã đầy.
+
 ## 2026-12-12 — Vị trí trên lệnh lắp ráp và tính giá thành
 - **Lệnh lắp ráp / tháo dỡ** ghi được vị trí: lấy linh kiện ở ngăn / kệ nào, để hàng lắp xong ở đâu (tháo dỡ: lấy hàng ở đâu, để linh kiện về đâu). Phần mềm tự gợi ý
   vị trí đang chứa nhiều hàng nhất; phiếu xuất / nhập kho lập khi thực hiện lệnh mang đúng vị trí.

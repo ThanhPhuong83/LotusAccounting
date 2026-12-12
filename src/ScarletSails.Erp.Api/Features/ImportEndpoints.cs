@@ -45,6 +45,8 @@ public static class ImportEndpoints
         new("warehouse-bins", "Vị trí trong kho (ngăn / kệ)", "Ghép theo mã kho + mã vị trí (mã viết hoa). Kho phải có sẵn.",
         [
             new("warehouse_code", "Mã kho", true), new("code", "Mã vị trí", true, "vd K1-T2-O3"), new("name", "Tên / mô tả"), new("note", "Ghi chú"),
+            new("capacity", "Sức chứa", Hint: "tổng số lượng tối đa (mọi mặt hàng, đơn vị cơ bản); trống = không giới hạn"),
+            new("capacity_block", "Chặn khi vượt sức chứa", Hint: "x = không cho chứng từ làm vị trí vượt sức chứa; trống = chỉ cảnh báo"),
             new("is_active", "Đang dùng", Hint: "để trống = đang dùng; ghi 0 / không để ngưng"),
         ], "Mã kho / vị trí"),
         new("bin-placements", "Xếp hàng vào vị trí",
@@ -396,15 +398,22 @@ public static class ImportEndpoints
                 var name = Txt("name", 200);
                 var note = Txt("note", 500);
                 var active = columns.Contains("is_active") ? ImportRules.Flag(c.GetValueOrDefault("is_active"), "Đang dùng") : null;
+                var capacity = ImportRules.Number(c.GetValueOrDefault("capacity"), "Sức chứa");
+                if (capacity is decimal cp && (cp <= 0 || decimal.Round(cp, 3) != cp)) throw new ErpException("Sức chứa phải lớn hơn 0, tối đa 3 số lẻ.");
+                var block = columns.Contains("capacity_block") ? ImportRules.Flag(c.GetValueOrDefault("capacity_block"), "Chặn khi vượt sức chứa") : null;
                 var id = await conn.ExecuteScalarAsync<int?>("select id from warehouse_bins where warehouse_id = @wh and code = @code", new { wh, code }, tx);
                 if (id is null)
                     await conn.ExecuteAsync("""
-                        insert into warehouse_bins(company_id, warehouse_id, code, name, note, is_active) values (@companyId, @wh, @code, @name, @note, coalesce(@active, true))
-                        """, new { companyId, wh, code, name, note, active }, tx);
+                        insert into warehouse_bins(company_id, warehouse_id, code, name, note, is_active, capacity, capacity_block)
+                        values (@companyId, @wh, @code, @name, @note, coalesce(@active, true), @capacity, coalesce(@block, false))
+                        """, new { companyId, wh, code, name, note, active, capacity, block }, tx);
                 else
                     await conn.ExecuteAsync("""
-                        update warehouse_bins set name = coalesce(@name, name), note = coalesce(@note, note), is_active = coalesce(@active, is_active) where id = @id
-                        """, new { id, name, note, active }, tx);
+                        update warehouse_bins set name = coalesce(@name, name), note = coalesce(@note, note), is_active = coalesce(@active, is_active),
+                            capacity = coalesce(@capacity, capacity), capacity_block = coalesce(@block, capacity_block) where id = @id
+                        """, new { id, name, note, active, capacity, block }, tx);
+                if (await conn.ExecuteScalarAsync<bool>("select capacity_block and capacity is null from warehouse_bins where warehouse_id = @wh and code = @code", new { wh, code }, tx))
+                    throw new ErpException("Chặn khi vượt sức chứa cần có Sức chứa.");
                 await tx.ReleaseAsync("r");
                 result.Add(new(row, key, id is null ? "create" : "update", null));
             }

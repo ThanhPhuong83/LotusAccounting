@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ComboOption } from '../components/inputs';
 import { get } from './api';
-import { useCatalog } from './catalog';
+import { binFull, binRoomLabel, useCatalog } from './catalog';
 import { fmtMoney } from './format';
 
 /**
@@ -30,11 +30,11 @@ export function useBinStock(date: string | null) {
     .filter((b) => b.warehouse_id === whId && (b.is_active || b.id === current))
     .map((b) => ({ b, q: qty(itemId, b.id) }))
     .sort((x, y) => (y.q > 0 ? 1 : 0) - (x.q > 0 ? 1 : 0) || x.b.code.localeCompare(y.b.code))
-    .map(({ b, q }) => ({ value: String(b.id), code: b.code, label: `${b.name ?? b.code} · tồn ${fmtMoney(q, Number.isInteger(q) ? 0 : 3)}` }));
-  /** Vị trí đang chứa mặt hàng nhiều nhất trong kho (không có → null). */
-  const suggest = (itemId: number | null, whId: number | null): number | null => {
+    .map(({ b, q }) => ({ value: String(b.id), code: b.code, label: `${b.name ?? b.code} · tồn ${fmtMoney(q, Number.isInteger(q) ? 0 : 3)}${binRoomLabel(b)}` }));
+  /** Vị trí đang chứa mặt hàng nhiều nhất trong kho (không có → null); nhập vào (inbound) bỏ qua vị trí đã đầy sức chứa. */
+  const suggest = (itemId: number | null, whId: number | null, inbound = false): number | null => {
     if (!hasBins || !itemId || !whId) return null;
-    const best = bins.filter((b) => b.warehouse_id === whId && b.is_active).map((b) => ({ id: b.id, q: qty(itemId, b.id) }))
+    const best = bins.filter((b) => b.warehouse_id === whId && b.is_active && !(inbound && binFull(b))).map((b) => ({ id: b.id, q: qty(itemId, b.id) }))
       .filter((x) => x.q > 0).sort((x, y) => y.q - x.q)[0];
     return best?.id ?? null;
   };

@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Vị trí kho phần 5: sức chứa vị trí (151)
+- Người dùng "Tiếp nhé" → mục "còn có thể" cuối của vị trí kho.
+- 151: `warehouse_bins.capacity` (tổng số lượng tối đa, mọi mặt hàng, đơn vị cơ bản; > 0), `warehouse_bins.capacity_block` (chặn khi vượt).
+- `BinEndpoints`: danh mục thêm sức chứa / chặn (chặn cần có sức chứa, không thì tự bỏ), danh sách trả `free`, `fill_pct`. `EnsureBinBalancesAsync` gọi thêm
+  `EnsureBinCapacityAsync`: vị trí bật chặn không vượt sức chứa ở ngày có hàng vào thêm, chỉ xét từ ngày sớm nhất mà giao dịch hiện tại ghi vào vị trí (dòng
+  `stock_entries` / `bin_move_lines` có `xmin` = giao dịch hiện tại) → vượt sẵn từ trước không chặn chứng từ khác, lấy bớt khỏi vị trí quá đầy vẫn được.
+  Kiểm kê (xử lý chênh lệch) bỏ qua kiểm sức chứa qua cờ giao dịch `erp.skip_bin_capacity` (`SkipCapacityCheckAsync`, `set_config(..., true)`).
+- Nhập Excel danh mục vị trí: cột "Sức chứa", "Chặn khi vượt sức chứa".
+- Web: danh mục vị trí có cột Sức chứa / Còn trống / % đầy / Chặn khi đầy, form có ô sức chứa + chặn; ô chọn vị trí ghi "trống X" / "đầy"; gợi ý vị trí khi
+  nhập vào (phiếu nhập, kho nhận của chuyển kho, lắp ráp / tháo dỡ, tính giá thành) bỏ qua vị trí đã đầy; dòng nhập vượt chỗ trống hiện cảnh báo.
+- Kiểm thử: `dotnet test` 814/814; `npx tsc -b`; t195 (mới) — đạt; `ui/erp-195-shot.js` — đạt, đã xem ảnh; hồi quy t031, t191, t192, t193, t194.
+
 ## 2026-12-12 — Claude — Vị trí kho phần 4: vị trí trên lệnh lắp ráp / tháo dỡ và nhập thành phẩm tính giá thành (150)
 - Người dùng "Tiếp nhé" → làm phần "còn có thể" cuối của vị trí kho: phiếu kho do phần mềm lập từ lệnh / kết quả tính giờ cũng mang vị trí.
 - 150: `assembly_orders.bin_id` (hàng chính: lắp ráp — nơi để, tháo dỡ — nơi lấy), `assembly_order_lines.bin_id` (linh kiện).

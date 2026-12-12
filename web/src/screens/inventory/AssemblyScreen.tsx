@@ -128,7 +128,7 @@ export function AssemblyScreen() {
       const b = await get<{ item_id: number; quantity: number }[]>(`/assembly-orders/bom/${e.product_id}?quantity=${e.quantity ?? 1}`);
       if (!b.length) { toast('Mặt hàng chưa có định mức — khai báo ở Giá thành › Định mức nguyên vật liệu, hoặc nhập dòng linh kiện.', 'error'); return; }
       setEdit({ ...e, lines: b.map((x) => ({ item_id: x.item_id, quantity: x.quantity, warehouse_id: e.warehouse_id, source_line_id: null, source_opening_id: null,
-        bin_id: bs.suggest(x.item_id, e.warehouse_id) })) });
+        bin_id: bs.suggest(x.item_id, e.warehouse_id, e.kind === 'disassemble') })) });
     } catch (err) {
       toast(errorText(err), 'error');
     }
@@ -301,10 +301,10 @@ export function AssemblyScreen() {
             <label>Ngày</label><DateInput value={edit.order_date} onChange={(v) => setEdit({ ...edit, order_date: v ?? isoToday() })} />
             <label>Kho {edit.kind === 'assemble' ? 'nhập hàng' : 'xuất hàng'}</label>
             <Combo value={edit.warehouse_id ? String(edit.warehouse_id) : null} options={whOpts}
-              onChange={(v) => setEdit({ ...edit, warehouse_id: v ? Number(v) : null, bin_id: bs.suggest(edit.product_id, v ? Number(v) : null) })} />
+              onChange={(v) => setEdit({ ...edit, warehouse_id: v ? Number(v) : null, bin_id: bs.suggest(edit.product_id, v ? Number(v) : null, edit.kind === 'assemble') })} />
             <label>Hàng {edit.kind === 'assemble' ? 'lắp ráp' : 'tháo dỡ'}</label>
             <Combo value={edit.product_id ? String(edit.product_id) : null} options={itemOpts} dropdownWidth={420}
-              onChange={(v) => setEdit({ ...edit, product_id: v ? Number(v) : null, bin_id: bs.suggest(v ? Number(v) : null, edit.warehouse_id) })} />
+              onChange={(v) => setEdit({ ...edit, product_id: v ? Number(v) : null, bin_id: bs.suggest(v ? Number(v) : null, edit.warehouse_id, edit.kind === 'assemble') })} />
             <label>Số lượng</label><MoneyInput value={edit.quantity} decimals={3} onChange={(v) => setEdit({ ...edit, quantity: v })} />
             {bs.whHasBins(edit.warehouse_id) && (<>
               <label title={edit.kind === 'assemble' ? 'Vị trí (ngăn / kệ) để hàng lắp ráp xong' : 'Vị trí (ngăn / kệ) lấy hàng đem tháo'}>
@@ -343,10 +343,10 @@ export function AssemblyScreen() {
                   <tr key={i}>
                     <td>{i + 1}</td>
                     <td><Combo value={l.item_id ? String(l.item_id) : null} options={itemOpts.filter((o) => o.value !== String(edit.product_id))} dropdownWidth={420}
-                      onChange={(v) => set({ item_id: v ? Number(v) : null, source_line_id: null, source_opening_id: null, bin_id: bs.suggest(v ? Number(v) : null, l.warehouse_id) })} /></td>
+                      onChange={(v) => set({ item_id: v ? Number(v) : null, source_line_id: null, source_opening_id: null, bin_id: bs.suggest(v ? Number(v) : null, l.warehouse_id, edit.kind === 'disassemble') })} /></td>
                     <td><MoneyInput value={l.quantity} decimals={3} onChange={(v) => set({ quantity: v })} /></td>
                     <td><Combo value={l.warehouse_id ? String(l.warehouse_id) : null} options={whOpts}
-                      onChange={(v) => set({ warehouse_id: v ? Number(v) : null, source_line_id: null, source_opening_id: null, bin_id: bs.suggest(l.item_id, v ? Number(v) : null) })} /></td>
+                      onChange={(v) => set({ warehouse_id: v ? Number(v) : null, source_line_id: null, source_opening_id: null, bin_id: bs.suggest(l.item_id, v ? Number(v) : null, edit.kind === 'disassemble') })} /></td>
                     {lineBins && <td>{bs.whHasBins(l.warehouse_id)
                       ? <Combo value={l.bin_id ? String(l.bin_id) : null} options={bs.options(l.warehouse_id, l.item_id, l.bin_id)} showValue allowClear dropdownWidth={300}
                           placeholder={binPh(l.warehouse_id)} onChange={(v) => set({ bin_id: v ? Number(v) : null })} />

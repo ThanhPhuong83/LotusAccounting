@@ -419,7 +419,7 @@ export function CostingScreen() {
         '/production-orders/completions', { year, month });
       if (rows.length === 0) return toast('Tháng này chưa có lệnh sản xuất báo hoàn thành.', 'error');
       const toRow = (r: (typeof rows)[number]): ProductRow => {
-        const bin = bs.suggest(r.item_id, r.warehouse_id ?? bs.defaultWh);
+        const bin = bs.suggest(r.item_id, r.warehouse_id ?? bs.defaultWh, true);
         return { item_id: String(r.item_id), warehouse_id: r.warehouse_id ? String(r.warehouse_id) : null, bin_id: bin ? String(bin) : null,
           quantity: Number(r.quantity), coefficient: 1, norm_cost: null };
       };
@@ -651,9 +651,9 @@ export function CostingScreen() {
                         return (
                           <tr key={j}>
                             <td className="w-220"><Combo value={p.item_id} options={itemOpts} disabled={off} placeholder="Chọn thành phẩm"
-                              onChange={(v) => { const b = bs.suggest(v ? Number(v) : null, whOfRow(p)); setProd(i, j, { item_id: v, bin_id: b ? String(b) : null }); }} /></td>
+                              onChange={(v) => { const b = bs.suggest(v ? Number(v) : null, whOfRow(p), true); setProd(i, j, { item_id: v, bin_id: b ? String(b) : null }); }} /></td>
                             <td style={{ minWidth: 110 }}><Combo value={p.warehouse_id} options={whOpts} disabled={off} placeholder="Kho chính" showValue allowClear
-                              onChange={(v) => { const b = bs.suggest(p.item_id ? Number(p.item_id) : null, v ? Number(v) : bs.defaultWh); setProd(i, j, { warehouse_id: v, bin_id: b ? String(b) : null }); }} /></td>
+                              onChange={(v) => { const b = bs.suggest(p.item_id ? Number(p.item_id) : null, v ? Number(v) : bs.defaultWh, true); setProd(i, j, { warehouse_id: v, bin_id: b ? String(b) : null }); }} /></td>
                             {bs.hasBins && <td style={{ minWidth: 100 }}>{bs.whHasBins(whOfRow(p))
                               ? <Combo value={p.bin_id ?? null} options={bs.options(whOfRow(p), p.item_id ? Number(p.item_id) : null, p.bin_id ? Number(p.bin_id) : null)} disabled={off}
                                   placeholder="Chưa xếp vị trí" showValue allowClear dropdownWidth={300} onChange={(v) => setProd(i, j, { bin_id: v })} />

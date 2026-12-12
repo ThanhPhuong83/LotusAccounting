@@ -21,6 +21,8 @@ public static class BinEndpoints
         new("code", "Mã vị trí", Required: true, MaxLength: 30),
         new("name", "Tên / mô tả", MaxLength: 200),
         new("note", "Ghi chú", MaxLength: 500),
+        new("capacity", "Sức chứa", FieldType.Decimal),
+        new("capacity_block", "Chặn khi vượt sức chứa", FieldType.Bool),
         new("is_active", "Đang dùng", FieldType.Bool),
     ],
     """
@@ -33,7 +35,8 @@ public static class BinEndpoints
     ), y as (select bin_id, item_id, sum(q) as q from f group by bin_id, item_id),
     q as (select bin_id, sum(q) as qty, count(*) filter (where q <> 0)::int as items from y group by bin_id)
     select b.id, b.warehouse_id, w.code as warehouse_code, w.name as warehouse_name, b.code, b.name, b.note, b.is_active,
-           coalesce(q.qty, 0) as quantity, coalesce(q.items, 0) as items
+           coalesce(q.qty, 0) as quantity, coalesce(q.items, 0) as items, b.capacity, b.capacity_block,
+           b.capacity - coalesce(q.qty, 0) as free, round(100 * coalesce(q.qty, 0) / b.capacity, 1) as fill_pct
     from warehouse_bins b join warehouses w on w.id = b.warehouse_id left join q on q.bin_id = b.id
     where b.company_id = @company_id order by w.code, b.code
     """, Validate);
@@ -41,6 +44,10 @@ public static class BinEndpoints
     private static async Task Validate(IDbConnection conn, int companyId, Dictionary<string, object?> v)
     {
         v["code"] = ((string)v["code"]!).Trim().ToUpperInvariant();
+        // Sức chứa: số dương, tối đa 3 số lẻ; không có sức chứa thì không chặn.
+        if (v.TryGetValue("capacity", out var cap) && cap is decimal c && (c <= 0 || decimal.Round(c, 3) != c))
+            throw new ErpException("Sức chứa phải lớn hơn 0, tối đa 3 số lẻ (để trống = không giới hạn).");
+        if (v.ContainsKey("capacity_block") && (!v.TryGetValue("capacity", out var c2) || c2 is null)) v["capacity_block"] = false;
         if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @w and company_id = @companyId)", new { w = v["warehouse_id"], companyId }))
             throw new ErpException("Kho không thuộc đơn vị đang làm việc.");
         var id = v.TryGetValue("id", out var x) ? x as int? : null;
@@ -379,6 +386,58 @@ public static class BinEndpoints
             if (bad is not null)
                 throw new ErpException($"Vị trí {bad.Bin} (kho {bad.Wh}) không đủ hàng {bad.Item}: ngày {bad.Date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} " +
                                        $"tồn sẽ là {bad.Balance.ToString("#,0.###", CultureInfo.GetCultureInfo("vi-VN"))}.");
+        }
+        await EnsureBinCapacityAsync(conn, tx, companyId, whs);
+    }
+
+    /// <summary>Bỏ kiểm sức chứa vị trí cho phần còn lại của giao dịch hiện tại (kiểm kê — ghi nhận thực tế).</summary>
+    internal static Task SkipCapacityCheckAsync(IDbConnection conn, IDbTransaction tx)
+        => conn.ExecuteAsync("select set_config('erp.skip_bin_capacity', 'on', true)", transaction: tx);
+
+    private sealed record OverBin(DateTime Date, decimal Balance, decimal Capacity, string Bin, string Wh);
+
+    /// <summary>
+    /// Sức chứa (151): vị trí bật "chặn khi vượt sức chứa" của các kho — tổng số lượng mọi mặt hàng không vượt sức chứa ở ngày có hàng vào thêm
+    /// (ngày chỉ lấy bớt hàng ra khỏi vị trí đang quá đầy thì không chặn). Chỉ xét từ ngày sớm nhất mà giao dịch đang lưu ghi vào vị trí (dòng bút toán kho /
+    /// điều chuyển mới ghi trong giao dịch hiện tại — xmin): vượt sẵn từ trước (hạ sức chứa, kiểm kê thừa) không chặn chứng từ khác ngày trước đó.
+    /// </summary>
+    private static async Task EnsureBinCapacityAsync(IDbConnection conn, IDbTransaction tx, int companyId, int[] whs)
+    {
+        if (await conn.ExecuteScalarAsync<bool>("select coalesce(current_setting('erp.skip_bin_capacity', true), '') = 'on'", transaction: tx)) return;
+        var bins = (await conn.QueryAsync<int>("""
+            select id from warehouse_bins where company_id = @companyId and warehouse_id = any(@whs) and capacity_block and capacity is not null
+            """, new { companyId, whs }, tx)).ToArray();
+        if (bins.Length == 0) return;
+        var over = await conn.QueryFirstOrDefaultAsync<OverBin>("""
+            with f as (
+                select bin_id, posting_date as d, qty_in - qty_out as q from stock_entries where company_id = @companyId and bin_id = any(@bins)
+                union all
+                select l.from_bin_id, m.move_date, -l.quantity from bin_moves m join bin_move_lines l on l.move_id = m.id
+                where m.company_id = @companyId and l.from_bin_id = any(@bins)
+                union all
+                select l.to_bin_id, m.move_date, l.quantity from bin_moves m join bin_move_lines l on l.move_id = m.id
+                where m.company_id = @companyId and l.to_bin_id = any(@bins)
+            ), n as (
+                select bin_id, min(d) as d0 from (
+                    select bin_id, posting_date as d from stock_entries
+                    where company_id = @companyId and bin_id = any(@bins) and xmin::text::bigint = txid_current() % 4294967296
+                    union all
+                    select x.bin_id, m.move_date from bin_moves m join bin_move_lines l on l.move_id = m.id
+                    cross join lateral (values (l.from_bin_id), (l.to_bin_id)) x(bin_id)
+                    where m.company_id = @companyId and x.bin_id = any(@bins) and l.xmin::text::bigint = txid_current() % 4294967296
+                ) t group by bin_id
+            ), d as (select bin_id, d, sum(q) as q from f group by bin_id, d),
+            r as (select bin_id, d, q, sum(q) over (partition by bin_id order by d) as bal from d)
+            select r.d::timestamp as "Date", r.bal as "Balance", b.capacity as "Capacity", b.code as "Bin", w.code as "Wh"
+            from r join n on n.bin_id = r.bin_id join warehouse_bins b on b.id = r.bin_id join warehouses w on w.id = b.warehouse_id
+            where r.d >= n.d0 and r.q > 0 and r.bal > b.capacity
+            order by r.d, b.code limit 1
+            """, new { companyId, bins }, tx);
+        if (over is not null)
+        {
+            var vi = CultureInfo.GetCultureInfo("vi-VN");
+            throw new ErpException($"Vị trí {over.Bin} (kho {over.Wh}) vượt sức chứa: ngày {over.Date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} sẽ chứa " +
+                                   $"{over.Balance.ToString("#,0.###", vi)} / sức chứa {over.Capacity.ToString("#,0.###", vi)} — chọn vị trí khác hoặc chia dòng.");
         }
     }
 }
