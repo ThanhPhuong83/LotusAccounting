@@ -226,6 +226,10 @@
 - **Đánh giá nhà cung cấp (155)**: điểm tính lại mỗi lần từ chứng từ (không lưu tạm); `supplier_evaluations` chỉ là ảnh chụp khi bấm "Lưu kết quả kỳ"
   (duy nhất NCC × kỳ, lưu lại thay điểm giữ ghi chú; NCC không có tiêu chí nào có số liệu thì không lưu). Ngày giao lấy `orders.delivery_date` (đầu đơn).
   Hạng gần nhất cho màn khác: `SupplierEvaluationEndpoints.LatestAsync` (theo `period_to` mới nhất). Công thức ở `Domain/SupplierScore`.
+- **Khả năng đáp ứng (156)**: không lưu gì, tính mỗi lần (`AvailabilityEndpoints.LoadAsync` + `Domain/Atp`). Nguồn / nhu cầu như MRP nhưng không gồm dự
+  báo, đề nghị mua; lệnh sản xuất qua `MrpEndpoints.ProductionFlowsAsync` (dùng chung — sửa cách tính lệnh sản xuất ở đó). Toàn đơn vị, không theo kho;
+  ngày = ngày giao đầu đơn (trống = ngày đặt). Đơn mới kiểm kiểu "không lấy hàng đã hứa" (`Atp.Check`); đơn đã có / màn phân bổ dùng `Atp.Allocate`
+  (đến hạn trước giao trước, cùng ngày đơn đặt trước) — hai cách khác nhau có chủ ý để mở lại đơn đang đủ không bị báo thiếu.
 - **Hoa hồng (145)**: số cần hạch toán = được hưởng (tính lại mỗi lần từ chứng từ hiện tại) − đã hạch toán (`commission_posted_lines` theo hoá đơn × NV) — không có
   trạng thái "đã tính"; huỷ chỉ lần hạch toán gần nhất. Đổi cách ghi nhận giữa các lần (khi xuất hoá đơn / theo tiền thu) vẫn đúng vì chỉ hạch toán phần chênh.
 - **Phiếu dịch vụ (146)**: bảng vẫn tên `warranty_claims` (API `/warranty-claims`, màn `sales/warranty`) — đã mở rộng thành phiếu dịch vụ; `coverage` tính lại mỗi lần lưu

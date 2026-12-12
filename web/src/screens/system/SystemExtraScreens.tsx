@@ -28,6 +28,9 @@ export type CompanySettings = {
   invoice_match?: boolean;
   match_price_percent?: number;
   match_qty_percent?: number;
+  /** Khả năng đáp ứng đơn bán: dải kiểm tra trên đơn bán, nhắc dòng không đủ hàng trước hạn giao (ngày). */
+  atp_check?: boolean;
+  atp_warn_days?: number;
 };
 
 /** Tuỳ chọn đơn vị (dùng làm mặc định ở màn Thuế, Soát xét). */
@@ -169,6 +172,20 @@ export function CompanySettingsScreen() {
             <label className="fld"><span>Dung sai số lượng vượt số đặt (%)</span>
               <MoneyInput value={s.match_qty_percent ?? 0} decimals={2} disabled={!canEdit || !s.invoice_match}
                 onChange={(v) => set({ match_qty_percent: Math.min(100, Math.max(0, v ?? 0)) })} /></label>
+          </div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Khả năng đáp ứng đơn bán</div>
+          <div className="form-grid">
+            <label className="fld fld-check span2">
+              <input type="checkbox" data-testid="atp-check" checked={s.atp_check ?? true} disabled={!canEdit} onChange={(e) => set({ atp_check: e.target.checked })} />
+              Kiểm tra đủ hàng khi lập đơn bán hàng
+            </label>
+            <span className="muted small span2" style={{ alignSelf: 'end' }}>
+              Đơn bán hàng báo mặt hàng không đủ giao vào ngày giao (tồn kho + hàng sắp về theo đơn mua / lệnh sản xuất, trừ phần đã hứa cho các đơn bán khác) và
+              ngày sớm nhất đủ hàng; Việc cần làm nhắc các dòng đơn bán không đủ hàng giao đúng hạn. Chỉ cảnh báo, không chặn lưu đơn.
+            </span>
+            <label className="fld"><span>Nhắc dòng không đủ hàng có hạn giao trong (ngày)</span>
+              <MoneyInput value={s.atp_warn_days ?? 7} decimals={0} disabled={!canEdit || s.atp_check === false}
+                onChange={(v) => set({ atp_warn_days: Math.min(90, Math.max(0, Math.round(v ?? 0))) })} /></label>
           </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Tệp đính kèm</div>
           <div className="form-grid">

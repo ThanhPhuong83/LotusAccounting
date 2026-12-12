@@ -237,38 +237,16 @@ public static class MrpEndpoints
     private sealed record ItemInfo(string Code, string Name, string Unit, bool Make, int LeadTimeDays);
 
     /// <summary>Nạp nhu cầu, nguồn, tồn kho, định mức rồi chạy <see cref="Mrp.Run"/>.</summary>
-    private static async Task<(MrpResult Result, Dictionary<int, ItemInfo> Items, List<string> Warnings)> ComputeAsync(Npgsql.NpgsqlConnection conn,
-        Npgsql.NpgsqlTransaction tx, int companyId, DateTime start, DateTime end, string bucket, MrpRunInput i, int[]? wh)
+    /// <summary>
+    /// Luồng hàng của lệnh sản xuất đang thực hiện (dùng chung MRP / khả năng đáp ứng): nguồn = thành phẩm còn phải làm (ngày hoàn thành dự kiến) và thành phẩm
+    /// đã báo hoàn thành chưa nhập kho (ngày tính); nhu cầu = NVL còn phải xuất (ngày lập lệnh).
+    /// </summary>
+    internal static async Task<(List<MrpFlow> Supplies, List<MrpFlow> Demands)> ProductionFlowsAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction? tx,
+        int companyId, DateTime start)
     {
-        var p = new { companyId, start, end, wh };
-        // Đơn bán còn phải giao / đơn mua còn phải nhận (chứng từ đã ghi sổ gắn dòng đơn; dòng hoá đơn lập từ phiếu giao không tính lại).
-        var orderFlows = (await conn.QueryAsync<MrpFlow>("""
-            select x."ItemId", x."Date", x."Quantity", x."Kind", x."Source" from (
-                select ol.item_id as "ItemId", coalesce(o.delivery_date, o.order_date)::timestamp as "Date",
-                       ol.quantity - coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
-                                               where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0) as "Quantity",
-                       o.kind::text as "Kind", (case o.kind when 'SO' then 'Đơn bán ' else 'Đơn mua ' end) || o.order_no || ' · ' || p.code as "Source"
-                from orders o join order_lines ol on ol.order_id = o.id join items i on i.id = ol.item_id join partners p on p.id = o.partner_id
-                where o.company_id = @companyId and o.status = 'open' and o.kind in ('SO', 'PO') and i.item_type <> 'service'
-            ) x where x."Quantity" > 0
-            """, p, tx)).ToList();
-        var sales = orderFlows.Where(f => f.Kind == "SO").ToList();
-        var supplies = orderFlows.Where(f => f.Kind == "PO").ToList();
-        var demands = new List<MrpFlow>(sales);
-
-        // Đề nghị mua đang mở: phần chưa đặt mua.
-        if (i.IncludeRequests)
-            supplies.AddRange(await conn.QueryAsync<MrpFlow>("""
-                select x."ItemId", x."Date", x."Quantity", x."Kind", x."Source" from (
-                    select ol.item_id as "ItemId", coalesce(o.delivery_date, o.order_date)::timestamp as "Date",
-                           ol.quantity - coalesce((select sum(x.quantity) from order_lines x join orders xo on xo.id = x.order_id
-                                                   where x.request_line_id = ol.id and xo.kind = 'PO' and xo.status <> 'cancelled'), 0) as "Quantity",
-                           'PR'::text as "Kind", 'Đề nghị mua ' || o.order_no as "Source"
-                    from orders o join order_lines ol on ol.order_id = o.id join items i on i.id = ol.item_id
-                    where o.company_id = @companyId and o.status = 'open' and o.kind = 'PR' and i.item_type <> 'service'
-                ) x where x."Quantity" > 0
-                """, p, tx));
-
+        var p = new { companyId, start };
+        var supplies = new List<MrpFlow>();
+        var demands = new List<MrpFlow>();
         // Lệnh sản xuất đang thực hiện: thành phẩm còn phải làm (ngày hoàn thành dự kiến), NVL còn phải xuất (ngày lập lệnh).
         var poLines = (await conn.QueryAsync<PoLine>("""
             select o.id as "OrderId", o.code as "Code", o.order_date::timestamp as "OrderDate", coalesce(o.due_date, o.order_date)::timestamp as "Due",
@@ -307,6 +285,44 @@ public static class MrpEndpoints
               and date_trunc('month', c.completion_date) > coalesce((select m from last), (date_trunc('month', @start::date) - interval '2 month')::date)
             group by l.item_id, to_char(c.completion_date, 'MM/YYYY')
             """, p, tx));
+        return (supplies, demands);
+    }
+
+    private static async Task<(MrpResult Result, Dictionary<int, ItemInfo> Items, List<string> Warnings)> ComputeAsync(Npgsql.NpgsqlConnection conn,
+        Npgsql.NpgsqlTransaction tx, int companyId, DateTime start, DateTime end, string bucket, MrpRunInput i, int[]? wh)
+    {
+        var p = new { companyId, start, end, wh };
+        // Đơn bán còn phải giao / đơn mua còn phải nhận (chứng từ đã ghi sổ gắn dòng đơn; dòng hoá đơn lập từ phiếu giao không tính lại).
+        var orderFlows = (await conn.QueryAsync<MrpFlow>("""
+            select x."ItemId", x."Date", x."Quantity", x."Kind", x."Source" from (
+                select ol.item_id as "ItemId", coalesce(o.delivery_date, o.order_date)::timestamp as "Date",
+                       ol.quantity - coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
+                                               where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0) as "Quantity",
+                       o.kind::text as "Kind", (case o.kind when 'SO' then 'Đơn bán ' else 'Đơn mua ' end) || o.order_no || ' · ' || p.code as "Source"
+                from orders o join order_lines ol on ol.order_id = o.id join items i on i.id = ol.item_id join partners p on p.id = o.partner_id
+                where o.company_id = @companyId and o.status = 'open' and o.kind in ('SO', 'PO') and i.item_type <> 'service'
+            ) x where x."Quantity" > 0
+            """, p, tx)).ToList();
+        var sales = orderFlows.Where(f => f.Kind == "SO").ToList();
+        var supplies = orderFlows.Where(f => f.Kind == "PO").ToList();
+        var demands = new List<MrpFlow>(sales);
+
+        // Đề nghị mua đang mở: phần chưa đặt mua.
+        if (i.IncludeRequests)
+            supplies.AddRange(await conn.QueryAsync<MrpFlow>("""
+                select x."ItemId", x."Date", x."Quantity", x."Kind", x."Source" from (
+                    select ol.item_id as "ItemId", coalesce(o.delivery_date, o.order_date)::timestamp as "Date",
+                           ol.quantity - coalesce((select sum(x.quantity) from order_lines x join orders xo on xo.id = x.order_id
+                                                   where x.request_line_id = ol.id and xo.kind = 'PO' and xo.status <> 'cancelled'), 0) as "Quantity",
+                           'PR'::text as "Kind", 'Đề nghị mua ' || o.order_no as "Source"
+                    from orders o join order_lines ol on ol.order_id = o.id join items i on i.id = ol.item_id
+                    where o.company_id = @companyId and o.status = 'open' and o.kind = 'PR' and i.item_type <> 'service'
+                ) x where x."Quantity" > 0
+                """, p, tx));
+
+        var (prodSupplies, prodDemands) = await ProductionFlowsAsync(conn, tx, companyId, start);
+        supplies.AddRange(prodSupplies);
+        demands.AddRange(prodDemands);
 
         // Dự báo / kế hoạch nhu cầu trong kỳ.
         if (i.IncludeForecasts)

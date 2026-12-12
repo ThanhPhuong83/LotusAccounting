@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-12 — Kiểm tra khả năng đáp ứng đơn bán
+- Khi lập / sửa **đơn bán hàng**, chương trình báo ngay mặt hàng nào không đủ giao vào ngày giao: tính tồn kho hiện có cộng hàng sắp về (đơn mua, lệnh sản
+  xuất đang làm), trừ phần đã hứa cho các đơn bán khác — kèm ngày sớm nhất đủ hàng và nút **Dời ngày giao**. Chỉ cảnh báo, không chặn lưu.
+- Màn **Khả năng đáp ứng đơn bán** (Bán hàng → Báo cáo): từng dòng đơn bán đang mở giao đúng hạn được bao nhiêu, thiếu bao nhiêu, ngày đủ hàng (đơn đến hạn
+  trước được giao trước); bấm đúp để xem diễn biến tồn dự kiến của mặt hàng. **Việc cần làm** nhắc các dòng đơn bán sắp đến hạn mà không đủ hàng.
+- Bật / tắt và số ngày nhắc ở **Tuỳ chọn đơn vị**.
+
 ## 2026-12-12 — Đánh giá nhà cung cấp
 - Màn **Đánh giá nhà cung cấp** (Mua hàng → Báo cáo) chấm điểm từng nhà cung cấp trong kỳ theo 4 tiêu chí: **giá** (so với giá bình quân các nhà cung cấp
   cùng mặt hàng), **giao đúng hạn** và **đủ số lượng** (theo ngày giao của đơn mua, có số ngày trễ cho phép), **chất lượng** (hàng trả lại và giảm giá hàng

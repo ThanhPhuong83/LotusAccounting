@@ -20,6 +20,7 @@ import { ContractCombo } from './ContractScreen';
 import { OrderJobDialog, createOrderJob } from './OrderJobDialog';
 import type { ProductionPrefill } from '../costing/ProductionOrderScreen';
 import { QuoteCompareDialog } from './QuoteCompareDialog';
+import { AtpNotice } from './AtpNotice';
 
 /** SO đơn bán, PO đơn mua, QT báo giá bán, PR đề nghị mua hàng, RQ báo giá nhà cung cấp (142). */
 type Kind = 'SO' | 'PO' | 'QT' | 'PR' | 'RQ';
@@ -676,6 +677,8 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
     >
       {(kind === 'PO' || rfq) && <RiskNotice partnerId={head.partner_id} />}
       {kind === 'SO' && head.status === 'open' && <CreditNotice partnerId={head.partner_id} amount={total * (isForeign ? head.exchange_rate ?? 0 : 1)} orderId={id} />}
+      {kind === 'SO' && head.status === 'open' && <AtpNotice date={head.delivery_date ?? head.order_date} orderId={id} lines={lines}
+        onMoveDate={(d) => setHead((h) => ({ ...h, delivery_date: d }))} />}
       <div className="voucher-head">
         <div className="form-grid">
           <label className="fld span2">

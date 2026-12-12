@@ -289,6 +289,21 @@ public static class TodoEndpoints
                     r, null, "sales/order-progress"));
         });
 
+        // Khả năng đáp ứng (156): dòng đơn bán có hạn giao trong N ngày tới (cả đã quá hạn) mà hàng hiện có + sắp về không đủ giao đúng hạn.
+        await Try("sales-shortage", async () =>
+        {
+            var s = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
+            if (!s.AtpCheck) return;
+            var rows = (await AvailabilityEndpoints.SalesOrderRowsAsync(conn, companyId, today))
+                .Where(r => r.Alloc.Short > 0 && r.Line.DueDate <= today.AddDays(s.AtpWarnDays)).ToList();
+            if (rows.Count == 0) return;
+            var none = rows.Count(r => r.State == "none");
+            items.Add(new("sales-shortage", none > 0 ? "high" : "warn", $"{rows.Count} dòng đơn bán không đủ hàng giao đúng hạn",
+                $"{rows.Select(r => r.Line.OrderId).Distinct().Count()} đơn, {rows.Select(r => r.Line.ItemId).Distinct().Count()} mặt hàng, hạn giao đến "
+                + $"{today.AddDays(s.AtpWarnDays):dd'/'MM'/'yyyy}" + (none > 0 ? $"; {none} dòng chưa có nguồn hàng (cần đặt mua / sản xuất)." : " — hàng về sau ngày giao.")
+                + " Xem ở Khả năng đáp ứng đơn bán.", rows.Count, null, "sales/availability"));
+        });
+
         // Dịch vụ sau bán (146): phiếu dịch vụ quá hạn xử lý (có phiếu khẩn đang mở → cần xử lý ngay), kỳ bảo trì quá hạn / sắp đến (7 ngày) chưa lập phiếu,
         // hợp đồng dịch vụ sắp hết hạn (30 ngày) để gia hạn.
         await Try("service-tickets", async () =>

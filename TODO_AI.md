@@ -6,7 +6,9 @@
       nhập kho theo đơn rồi hoá đơn sau, dung sai theo số tiền tuyệt đối / riêng từng nhà cung cấp hoặc nhóm hàng, tính lại hàng loạt hoá đơn cũ khi vừa bật);
       ~~(2) đánh giá nhà cung cấp (điểm giá, giao đúng hạn, đúng số lượng, chất lượng từ trả lại / giảm giá hàng mua)~~ (155 — còn có thể: ngày giao theo
       từng dòng đơn mua, điểm giá so bảng giá / hợp đồng, tiêu chí tự thêm chấm tay, cảnh báo khi đặt mua của nhà cung cấp hạng D);
-      (3) kiểm tra khả năng đáp ứng đơn bán (tồn − đã cam kết cho đơn bán + sắp về theo đơn mua / lệnh sản xuất theo ngày, ngày giao sớm nhất);
+      ~~(3) kiểm tra khả năng đáp ứng đơn bán (tồn − đã cam kết cho đơn bán + sắp về theo đơn mua / lệnh sản xuất theo ngày, ngày giao sớm nhất)~~ (156 —
+      còn có thể: theo kho / chi nhánh, giữ hàng cho đơn (đặt chỗ cứng), ngày giao theo từng dòng / giao từng phần, chặn lưu khi thiếu, tính cả thời gian
+      mua / sản xuất cho mặt hàng chưa có nguồn — gợi ý ngày giao theo lead time);
       (4) chiết khấu thương mại theo doanh số kỳ (thoả thuận bậc thang theo quý / năm với khách hoặc nhà cung cấp, trích trước hằng tháng, quyết toán cuối kỳ
       thành giảm giá hàng bán / hàng mua); (5) kiểm tra chất lượng khi nhập (hàng chờ kiểm chưa xuất được, đạt / không đạt → trả nhà cung cấp);
       (6) truy xuất lô (lô nguyên vật liệu → lệnh sản xuất / lắp ráp → lô thành phẩm → khách đã mua, phục vụ thu hồi);

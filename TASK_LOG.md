@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Khả năng đáp ứng đơn bán (156)
+- Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (3).
+- 156: `company_settings.atp_check` (mặc định bật), `atp_warn_days` (mặc định 7). Kết quả không lưu — tính mỗi lần.
+- `Domain/Atp`: tồn cuối ngày B(t) từ tồn hôm nay + luồng hàng (trước hôm nay coi như hôm nay; cùng ngày nhập trước xuất); số hứa giao được ngày d =
+  min(B(t), t ≥ d) ≥ 0; `Check` (ngày sớm nhất đủ hàng), `Timeline`, `Allocate` (theo ngày: hàng về → trả phần còn nợ ngày trước theo thứ tự → nhu cầu
+  trong ngày theo Priority; nhu cầu không phải đơn bán Priority 0 nên trước đơn bán).
+- `MrpEndpoints.ProductionFlowsAsync` tách từ ComputeAsync (thành phẩm còn phải làm, đã hoàn thành chưa nhập, NVL còn phải xuất) — dùng chung.
+- `AvailabilityEndpoints`: POST `/atp/check` (dòng đang lập, quy đổi đơn vị, cộng theo mặt hàng, bỏ dịch vụ; đơn mới = kiểm thêm không lấy hàng đã hứa;
+  đơn đang sửa = phân bổ ở chỗ của chính đơn với phần còn phải giao), GET `/atp/items/{id}` (diễn biến), GET `/atp/sales-orders` (phân bổ từng dòng đơn
+  bán đang mở, lọc hạn giao / khách / mặt hàng / chỉ dòng thiếu). Việc cần làm "sales-shortage" (dòng thiếu có hạn giao trong N ngày, cả quá hạn).
+- Web: màn "Khả năng đáp ứng đơn bán" (Bán hàng → Báo cáo) + hộp diễn biến tồn mặt hàng; dải `AtpNotice` trên đơn bán hàng (đang thực hiện) — mặt hàng
+  thiếu, ngày đủ hàng, nút "Dời ngày giao đến …"; Tuỳ chọn đơn vị mục "Khả năng đáp ứng đơn bán".
+- Kiểm thử: `dotnet test` 847/847 (`AtpTests` mới); `npx tsc -b`; t203 (mới) — đạt; `ui/erp-203-shot.js` — đạt, đã xem ảnh; hồi quy t190 (MRP sau khi
+  tách hàm), t150, t182, t183, t201, t122, t125, t184 — đạt.
+
 ## 2026-12-12 — Claude — Đánh giá nhà cung cấp (155)
 - Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (2).
 - 155: bảng `supplier_evaluations` (kết quả đã lưu theo NCC × kỳ: điểm 4 tiêu chí, tổng, hạng A–D, trọng số, ngày trễ cho phép, ghi chú; duy nhất theo kỳ).

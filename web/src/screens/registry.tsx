@@ -59,6 +59,7 @@ import { SalePricingScreen } from './trade/SalePricingScreen';
 import { SalesXmlScreen } from './trade/SalesXmlScreen';
 import { InventoryDashboard } from './trade/InventoryDashboard';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
+import { AvailabilityScreen } from './trade/AvailabilityScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SupplierEvaluationScreen } from './purchase/SupplierEvaluationScreen';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
@@ -282,6 +283,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/service-contracts', title: 'Hợp đồng dịch vụ, bảo trì', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'hop dong dich vu bao tri dinh ky thiet bi serial chu ky', render: () => <ServiceContractScreen /> },
   { key: 'sales/maintenance-schedule', title: 'Lịch bảo trì', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'lich bao tri dinh ky den han qua han hop dong dich vu', render: () => <MaintenanceScheduleScreen /> },
   { key: 'sales/serials', title: 'Tra cứu serial, bảo hành', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'serial so may imei khach mua han bao hanh', render: () => <SerialScreen /> },
+  { key: 'sales/availability', title: 'Khả năng đáp ứng đơn bán', module: 'sales', group: 'Báo cáo', perm: 'voucher.view', keywords: 'du hang thieu hang giao dung han ton kho hang sap ve atp hua giao', render: () => <AvailabilityScreen /> },
   { key: 'sales/order-progress', title: 'Tình hình thực hiện đơn đặt hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'don hang da giao con lai tre han', render: () => <OrderProgressScreen kind="SO" /> },
   { key: 'sales/journal', title: 'Sổ nhật ký bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 's03a4 nhat ky ban hang ban chiu 131', render: () => <TradeJournalScreen kind="sale" /> },
   { key: 'sales/charts', title: 'Biểu đồ bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'bieu do phan tich doanh thu lai gop khach hang mat hang tuoi no phai thu', render: () => <SalesDashboard /> },
