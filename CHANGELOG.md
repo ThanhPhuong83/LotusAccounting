@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-12 — Vị trí trên lệnh lắp ráp và tính giá thành
+- **Lệnh lắp ráp / tháo dỡ** ghi được vị trí: lấy linh kiện ở ngăn / kệ nào, để hàng lắp xong ở đâu (tháo dỡ: lấy hàng ở đâu, để linh kiện về đâu). Phần mềm tự gợi ý
+  vị trí đang chứa nhiều hàng nhất; phiếu xuất / nhập kho lập khi thực hiện lệnh mang đúng vị trí.
+- **Tính giá thành**: chọn vị trí để từng thành phẩm khi nhập kho.
+
 ## 2026-12-12 — Nhập liệu vị trí kho
 - **Nhập từ Excel danh mục vị trí** (theo kho) và **xếp hàng vào vị trí**: khai báo tồn đang nằm ở ngăn / kệ nào ngay khi bắt đầu dùng — phần mềm tự lập phiếu điều
   chuyển vị trí. Danh mục kho nhập từ Excel có thêm cột "Bắt buộc ghi vị trí".

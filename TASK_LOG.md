@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Vị trí kho phần 4: vị trí trên lệnh lắp ráp / tháo dỡ và nhập thành phẩm tính giá thành (150)
+- Người dùng "Tiếp nhé" → làm phần "còn có thể" cuối của vị trí kho: phiếu kho do phần mềm lập từ lệnh / kết quả tính giờ cũng mang vị trí.
+- 150: `assembly_orders.bin_id` (hàng chính: lắp ráp — nơi để, tháo dỡ — nơi lấy), `assembly_order_lines.bin_id` (linh kiện).
+- `AssemblyEndpoints`: `AssemblyInput.BinId`, `AssemblyLineInput.BinId`; lưu kiểm vị trí thuộc kho (hàng chính — kho của lệnh, linh kiện — kho của dòng); thực hiện
+  truyền vị trí xuống dòng XK / NK (kể cả dòng tự chia lô đích danh, đồng bộ giá sau tính giá xuất kho) và lưu qua `SaveInTxAsync(..., enforceBins: true)` — kho bắt
+  buộc ghi vị trí chặn như lập phiếu tay; vị trí không đủ hàng bị chặn (kiểm tồn vị trí). Chi tiết / danh sách lệnh trả `bin_id`, `bin_code`.
+- Tính giá thành: `CostingProduct.BinId` → dòng phiếu nhập thành phẩm; kết quả tính lưu `bin_id` (mở lại màn giữ vị trí). Không chặn kho bắt buộc (phiếu cuối kỳ tự lập).
+- Web: `lib/binStock.ts` (`useBinStock`: danh mục vị trí, tồn từng vị trí tại ngày, danh sách chọn kèm tồn, gợi ý vị trí chứa nhiều hàng nhất, kho mặc định). Lập lệnh
+  lắp ráp / tháo dỡ: ô "Vị trí để hàng / lấy hàng", cột "Vị trí lấy / để" linh kiện (tự gợi ý khi chọn hàng / kho / lấy theo định mức), danh sách + chi tiết lệnh có vị
+  trí. Tính giá thành: cột Vị trí từng thành phẩm (gợi ý, cả khi lấy SL từ lệnh sản xuất).
+- Kiểm thử: `dotnet test` 814/814; `npx tsc -b`; t194 (mới) — đạt; `ui/erp-194-shot.js` — đạt, đã xem ảnh; hồi quy t058 (lắp ráp), t072, t073, t149, t150, t175,
+  t176, t178, t011 costing + steps, t191, t192, t193.
+
 ## 2026-12-12 — Claude — Vị trí kho phần 3: nhập liệu vị trí (Excel, chia dòng theo vị trí)
 - Người dùng "Tiếp nhé" → làm tiếp phần "còn có thể" của vị trí kho: đưa dữ liệu vị trí vào nhanh khi chuyển sang dùng. Không đổi CSDL (kế tiếp vẫn 150).
 - Nhập Excel danh mục (`ImportEndpoints`): kho thêm cột "Bắt buộc ghi vị trí"; loại mới `warehouse-bins` (Mã kho + Mã vị trí viết hoa, ghép theo kho + mã, trùng trong

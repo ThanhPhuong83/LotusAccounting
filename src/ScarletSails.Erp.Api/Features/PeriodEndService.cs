@@ -8,7 +8,8 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 /// <param name="NormCost">Giá thành định mức một sản phẩm (phân bổ theo tỷ lệ định mức).</param>
-public sealed record CostingProduct(int ItemId, int? WarehouseId, decimal Quantity, decimal? Coefficient, decimal? NormCost = null);
+/// <param name="BinId">Vị trí trong kho để thành phẩm nhập (thuộc kho của dòng; trống = chưa xếp vị trí).</param>
+public sealed record CostingProduct(int ItemId, int? WarehouseId, decimal Quantity, decimal? Coefficient, decimal? NormCost = null, int? BinId = null);
 
 /// <summary>Một vụ việc (đối tượng tập hợp chi phí) khi tính giá thành theo vụ việc.</summary>
 /// <param name="OutputQuantity">Phân bước: SL bán thành phẩm hoàn thành của bước (không phải bước cuối) — đánh giá dở dang theo NVL.</param>
@@ -349,8 +350,8 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 {
                     var p = products[k];
                     var price = decimal.Round(amounts[k] / p.Quantity, 2, MidpointRounding.AwayFromZero);
-                    nk.Add(new TradeLineInput(p.ItemId, p.WarehouseId, null, null, p.Quantity, price, null, null, null, null, r.JobId, null));
-                    rows.Add(new { job_id = r.JobId, item_id = p.ItemId, warehouse_id = p.WarehouseId, quantity = p.Quantity, coefficient = p.Coefficient ?? 1m,
+                    nk.Add(new TradeLineInput(p.ItemId, p.WarehouseId, null, null, p.Quantity, price, null, null, null, null, r.JobId, null, BinId: p.BinId));
+                    rows.Add(new { job_id = r.JobId, item_id = p.ItemId, warehouse_id = p.WarehouseId, bin_id = p.BinId, quantity = p.Quantity, coefficient = p.Coefficient ?? 1m,
                         norm_cost = p.NormCost, amount = amounts[k], unit_cost = price });
                 }
             }

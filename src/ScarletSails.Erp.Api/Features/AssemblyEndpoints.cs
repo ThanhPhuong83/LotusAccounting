@@ -7,12 +7,14 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 /// <param name="SourceLineId">Lô xuất (hàng đích danh, lệnh lắp ráp): dòng nhập; hoặc <paramref name="SourceOpeningId"/> tồn đầu kỳ. Trống = tự chọn khi thực hiện.</param>
-public sealed record AssemblyLineInput(int ItemId, decimal Quantity, int? WarehouseId, long? SourceLineId = null, int? SourceOpeningId = null);
+/// <param name="BinId">Vị trí trong kho của linh kiện (lắp ráp: nơi lấy; tháo dỡ: nơi để) — thuộc kho của dòng.</param>
+public sealed record AssemblyLineInput(int ItemId, decimal Quantity, int? WarehouseId, long? SourceLineId = null, int? SourceOpeningId = null, int? BinId = null);
 /// <summary>Chi phí thêm của lệnh: ghi Nợ 154 / Có <paramref name="Account"/> khi thực hiện, cộng vào giá trị nhập kho.</summary>
 public sealed record AssemblyCostInput(string? Description, string? Account, int? PartnerId, decimal Amount);
 /// <param name="SourceLineId">Tháo dỡ hàng đích danh: lô của hàng đem tháo (dòng nhập / <paramref name="SourceOpeningId"/> tồn đầu kỳ); trống = tự chọn.</param>
+/// <param name="BinId">Vị trí của hàng chính trong kho của lệnh (lắp ráp: nơi để hàng lắp xong; tháo dỡ: nơi lấy hàng đem tháo).</param>
 public sealed record AssemblyInput(string Kind, DateTime OrderDate, int ProductId, decimal Quantity, int WarehouseId, string? Description, List<AssemblyLineInput>? Lines,
-    List<AssemblyCostInput>? Costs = null, long? SourceLineId = null, int? SourceOpeningId = null);
+    List<AssemblyCostInput>? Costs = null, long? SourceLineId = null, int? SourceOpeningId = null, int? BinId = null);
 public sealed record AssemblyExecuteInput(DateTime? Date, bool Post);
 
 /// <summary>
@@ -23,12 +25,13 @@ public sealed record AssemblyExecuteInput(DateTime? Date, bool Post);
 public static class AssemblyEndpoints
 {
     private sealed record OrderRow(int Id, string Kind, string OrderNo, DateTime OrderDate, int ProductId, decimal Quantity, int WarehouseId,
-        string? Description, string Status, long? OutVoucherId, long? InVoucherId, long? CostVoucherId = null, long? SourceLineId = null, int? SourceOpeningId = null);
+        string? Description, string Status, long? OutVoucherId, long? InVoucherId, long? CostVoucherId = null, long? SourceLineId = null, int? SourceOpeningId = null,
+        int? BinId = null);
     /// <summary>Dòng linh kiện hợp lệ (kèm lô xuất nếu là hàng đích danh).</summary>
-    private sealed record OrderLine(int ItemId, decimal Quantity, int WarehouseId, long? SourceLineId = null, int? SourceOpeningId = null);
+    private sealed record OrderLine(int ItemId, decimal Quantity, int WarehouseId, long? SourceLineId = null, int? SourceOpeningId = null, int? BinId = null);
     private sealed record CostRow(string? Description, string Account, int? PartnerId, decimal Amount);
 
-    private sealed record LineRow(int Id, int LineNo, int ItemId, decimal Quantity, int WarehouseId, decimal Weight, long? SourceLineId, int? SourceOpeningId);
+    private sealed record LineRow(int Id, int LineNo, int ItemId, decimal Quantity, int WarehouseId, decimal Weight, long? SourceLineId, int? SourceOpeningId, int? BinId);
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -40,7 +43,7 @@ public static class AssemblyEndpoints
             await using var conn = await db.OpenAsync();
             var rows = await conn.QueryAsync("""
                 select o.id, o.kind, o.order_no, o.order_date::timestamp as order_date, o.status, o.quantity, o.description,
-                       i.code as product_code, i.name as product_name, i.unit, w.code as warehouse_code,
+                       i.code as product_code, i.name as product_name, i.unit, w.code as warehouse_code, (select b.code from warehouse_bins b where b.id = o.bin_id) as bin_code,
                        (select count(*) from assembly_order_lines l where l.order_id = o.id)::int as lines,
                        o.out_voucher_id, vo.voucher_no as out_voucher_no, o.in_voucher_id, vi.voucher_no as in_voucher_no,
                        (select coalesce(sum(t.cost_amount), 0) from trade_lines t where t.voucher_id = o.out_voucher_id) as value,
@@ -62,10 +65,11 @@ public static class AssemblyEndpoints
             var o = await Load(conn, null, companyId, id);
             var lines = await conn.QueryAsync("""
                 select l.id, l.line_no, l.item_id, i.code as item_code, i.name as item_name, i.unit, l.quantity, l.warehouse_id, w.code as warehouse_code,
-                       t.unit_cost, t.cost_amount, l.source_line_id, l.source_opening_id,
+                       l.bin_id, b.code as bin_code, t.unit_cost, t.cost_amount, l.source_line_id, l.source_opening_id,
                        case when l.source_line_id is not null then (select sv.voucher_no from trade_lines st join vouchers sv on sv.id = st.voucher_id where st.id = l.source_line_id)
                             when l.source_opening_id is not null then 'Tồn đầu kỳ' end as lot
                 from assembly_order_lines l join items i on i.id = l.item_id join warehouses w on w.id = l.warehouse_id
+                left join warehouse_bins b on b.id = l.bin_id
                 left join lateral (
                     select tl.unit_cost, tl.cost_amount from trade_lines tl
                     where tl.voucher_id = case when @kind = 'assemble' then @outId else @inId end and tl.item_id = l.item_id and tl.line_no = l.line_no
@@ -77,6 +81,8 @@ public static class AssemblyEndpoints
                 id = o.Id, kind = o.Kind, order_no = o.OrderNo, order_date = o.OrderDate, product_id = o.ProductId, quantity = o.Quantity,
                 warehouse_id = o.WarehouseId, description = o.Description, status = o.Status, out_voucher_id = o.OutVoucherId, in_voucher_id = o.InVoucherId,
                 lines,
+                bin_id = o.BinId,
+                bin_code = o.BinId is int ob ? await conn.ExecuteScalarAsync<string?>("select code from warehouse_bins where id = @ob", new { ob }) : null,
                 source_line_id = o.SourceLineId, source_opening_id = o.SourceOpeningId,
                 lot = o.SourceLineId is long sl ? await conn.ExecuteScalarAsync<string?>(
                         "select v.voucher_no from trade_lines t join vouchers v on v.id = t.voucher_id where t.id = @sl", new { sl })
@@ -116,9 +122,9 @@ public static class AssemblyEndpoints
             var no = $"{prefix}{last + 1:0000}";
             var id = await conn.ExecuteScalarAsync<int>("""
                 insert into assembly_orders(company_id, kind, order_no, order_date, product_id, quantity, warehouse_id, description, created_by,
-                                            source_line_id, source_opening_id)
-                values (@companyId, @kind, @no, @date::date, @ProductId, @Quantity, @WarehouseId, @desc, @uid, @lotLine, @lotOpening) returning id
-                """, new { companyId, kind, no, date = i.OrderDate.Date, i.ProductId, i.Quantity, i.WarehouseId, desc = Clean(i.Description), uid = ctx.UserId(),
+                                            source_line_id, source_opening_id, bin_id)
+                values (@companyId, @kind, @no, @date::date, @ProductId, @Quantity, @WarehouseId, @desc, @uid, @lotLine, @lotOpening, @BinId) returning id
+                """, new { companyId, kind, no, date = i.OrderDate.Date, i.ProductId, i.Quantity, i.WarehouseId, desc = Clean(i.Description), uid = ctx.UserId(), i.BinId,
                 lotLine = kind == "disassemble" ? i.SourceLineId : null, lotOpening = kind == "disassemble" ? i.SourceOpeningId : null }, tx);
             await SaveLines(conn, tx, id, lines);
             await SaveCosts(conn, tx, id, costs);
@@ -140,9 +146,9 @@ public static class AssemblyEndpoints
             var costs = await ValidCosts(conn, tx, companyId, i);
             await conn.ExecuteAsync("""
                 update assembly_orders set order_date = @date::date, product_id = @ProductId, quantity = @Quantity, warehouse_id = @WarehouseId, description = @desc,
-                    source_line_id = @lotLine, source_opening_id = @lotOpening
+                    source_line_id = @lotLine, source_opening_id = @lotOpening, bin_id = @BinId
                 where id = @id
-                """, new { id, date = i.OrderDate.Date, i.ProductId, i.Quantity, i.WarehouseId, desc = Clean(i.Description),
+                """, new { id, date = i.OrderDate.Date, i.ProductId, i.Quantity, i.WarehouseId, desc = Clean(i.Description), i.BinId,
                 lotLine = kind == "disassemble" ? i.SourceLineId : null, lotOpening = kind == "disassemble" ? i.SourceOpeningId : null }, tx);
             await conn.ExecuteAsync("delete from assembly_order_lines where order_id = @id; delete from assembly_order_costs where order_id = @id", new { id }, tx);
             await SaveLines(conn, tx, id, lines);
@@ -188,11 +194,13 @@ public static class AssemblyEndpoints
             // 1) Phiếu xuất: linh kiện (lắp ráp) hoặc hàng (tháo dỡ) → Nợ 154.
             var outLines = assemble
                 ? lines.Select(l => new TradeLineInput(l.ItemId, l.WarehouseId, null, null, l.Quantity, null, null, null, null, null, null, null,
-                    l.SourceLineId, l.SourceOpeningId)).ToList()
-                : [new TradeLineInput(o.ProductId, o.WarehouseId, null, null, o.Quantity, null, null, null, null, null, null, null, o.SourceLineId, o.SourceOpeningId)];
+                    l.SourceLineId, l.SourceOpeningId, BinId: l.BinId)).ToList()
+                : [new TradeLineInput(o.ProductId, o.WarehouseId, null, null, o.Quantity, null, null, null, null, null, null, null, o.SourceLineId, o.SourceOpeningId,
+                    BinId: o.BinId)];
+            // Người dùng lập lệnh như lập phiếu: kho bắt buộc ghi vị trí thì dòng phải có vị trí.
             var outId = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput("XK", null, date, date, null, null, null, null,
                 $"Xuất {(assemble ? "linh kiện " : "")}{label} {product.Code} theo lệnh {o.OrderNo}", Assembly.WipAccount, null, null, null, null, null, 0, i.Post,
-                outLines, "VND", 1));
+                outLines, "VND", 1), enforceBins: true);
             // Lô đích danh phải đang ở đúng kho xuất (SaveInTxAsync không tự kiểm như lập tay).
             await TradeService.EnsureVoucherLotsAsync(conn, tx, companyId, outId);
             var cost = await conn.ExecuteScalarAsync<decimal>("select coalesce(sum(cost_amount), 0) from trade_lines where voucher_id = @outId", new { outId }, tx);
@@ -219,7 +227,7 @@ public static class AssemblyEndpoints
             var (inLines, exact) = InLines(o, lines, cost + extra);
             var inId = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput("NK", null, date, date, null, null, null, null,
                 $"Nhập {(assemble ? "hàng " : "linh kiện ")}{label} {product.Code} theo lệnh {o.OrderNo}", Assembly.WipAccount, null, null, null, null, null, 0, i.Post,
-                inLines, "VND", 1));
+                inLines, "VND", 1), enforceBins: true);
             await conn.ExecuteAsync("""
                 update assembly_orders set status = 'done', done_date = @date::date, out_voucher_id = @outId, in_voucher_id = @inId, cost_voucher_id = @costId
                 where id = @id
@@ -263,7 +271,7 @@ public static class AssemblyEndpoints
             select o.id as "Id", o.kind as "Kind", o.order_no as "OrderNo", o.order_date::timestamp as "OrderDate", o.product_id as "ProductId",
                    o.quantity as "Quantity", o.warehouse_id as "WarehouseId", o.description as "Description", o.status as "Status",
                    o.out_voucher_id as "OutVoucherId", o.in_voucher_id as "InVoucherId", o.cost_voucher_id as "CostVoucherId",
-                   o.source_line_id as "SourceLineId", o.source_opening_id as "SourceOpeningId"
+                   o.source_line_id as "SourceLineId", o.source_opening_id as "SourceOpeningId", o.bin_id as "BinId"
             from assembly_orders o join vouchers v on v.id = o.in_voucher_id
             where o.company_id = @companyId and o.status = 'done' and o.out_voucher_id is not null
               and v.posting_date between @from::date and @to::date
@@ -301,7 +309,7 @@ public static class AssemblyEndpoints
         if (o.Kind == "assemble")
         {
             var (price, exact) = Assembly.PriceFor(cost, o.Quantity);
-            return ([new TradeLineInput(o.ProductId, o.WarehouseId, null, null, o.Quantity, price, null, null, null, null, null, null)], exact);
+            return ([new TradeLineInput(o.ProductId, o.WarehouseId, null, null, o.Quantity, price, null, null, null, null, null, null, BinId: o.BinId)], exact);
         }
         var parts = Assembly.Allocate(cost, lines.Select(l => l.Weight).ToList());
         var all = true;
@@ -310,7 +318,7 @@ public static class AssemblyEndpoints
         {
             var (price, exact) = Assembly.PriceFor(parts[k], lines[k].Quantity);
             all &= exact;
-            result.Add(new TradeLineInput(lines[k].ItemId, lines[k].WarehouseId, null, null, lines[k].Quantity, price, null, null, null, null, null, null));
+            result.Add(new TradeLineInput(lines[k].ItemId, lines[k].WarehouseId, null, null, lines[k].Quantity, price, null, null, null, null, null, null, BinId: lines[k].BinId));
         }
         return (result, all);
     }
@@ -369,7 +377,7 @@ public static class AssemblyEndpoints
         if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @id and company_id = @companyId)", new { id = i.WarehouseId, companyId }, tx))
             throw new ErpException("Chưa chọn kho.");
         var src = i.Lines is { Count: > 0 }
-            ? i.Lines.Select(l => new OrderLine(l.ItemId, l.Quantity, l.WarehouseId ?? i.WarehouseId, l.SourceLineId, l.SourceOpeningId)).ToList()
+            ? i.Lines.Select(l => new OrderLine(l.ItemId, l.Quantity, l.WarehouseId ?? i.WarehouseId, l.SourceLineId, l.SourceOpeningId, l.BinId)).ToList()
             : Assembly.Scale(await Bom(conn, tx, companyId, i.ProductId), i.Quantity).Select(s => new OrderLine(s.ItemId, s.Quantity, i.WarehouseId)).ToList();
         if (Assembly.Problem(i.ProductId, i.Quantity, src.Select(s => (s.ItemId, s.Quantity)).ToList()) is { } p) throw new ErpException(p);
         var ids = src.Select(s => s.ItemId).Distinct().ToArray();
@@ -381,6 +389,18 @@ public static class AssemblyEndpoints
         var whs = src.Select(s => s.WarehouseId).Distinct().ToArray();
         if (await conn.ExecuteScalarAsync<int>("select count(*) from warehouses where company_id = @companyId and id = any(@whs)", new { companyId, whs }, tx) != whs.Length)
             throw new ErpException("Có kho linh kiện không thuộc đơn vị.");
+        // Vị trí: hàng chính thuộc kho của lệnh, linh kiện thuộc kho của dòng.
+        var binIds = src.Select(s => s.BinId).Append(i.BinId).OfType<int>().Distinct().ToArray();
+        if (binIds.Length > 0)
+        {
+            var bins = (await conn.QueryAsync<(int Id, int Wh, string Code)>("select id, warehouse_id, code from warehouse_bins where company_id = @companyId and id = any(@binIds)",
+                new { companyId, binIds }, tx)).ToDictionary(b => b.Id);
+            if (i.BinId is int hb && (!bins.TryGetValue(hb, out var hbr) || hbr.Wh != i.WarehouseId))
+                throw new ErpException($"Vị trí {(bins.TryGetValue(hb, out var x) ? x.Code + " " : "")}không thuộc kho của hàng {(kind == "assemble" ? "lắp ráp" : "tháo dỡ")}.");
+            for (var k = 0; k < src.Count; k++)
+                if (src[k].BinId is int lb && (!bins.TryGetValue(lb, out var lbr) || lbr.Wh != src[k].WarehouseId))
+                    throw new ErpException($"Dòng {k + 1}: vị trí {(bins.TryGetValue(lb, out var y) ? y.Code + " " : "")}không thuộc kho của dòng.");
+        }
         // Lô: lắp ráp chọn ở dòng linh kiện (xuất); tháo dỡ chọn cho hàng đem tháo (linh kiện là hàng nhập vào, không chọn lô).
         var specific = await SpecificItems(conn, tx, companyId, ids.Append(i.ProductId));
         for (var k = 0; k < src.Count; k++)
@@ -436,10 +456,10 @@ public static class AssemblyEndpoints
     {
         for (var k = 0; k < lines.Count; k++)
             await conn.ExecuteAsync("""
-                insert into assembly_order_lines(order_id, line_no, item_id, quantity, warehouse_id, source_line_id, source_opening_id)
-                values (@orderId, @no, @item, @q, @wh, @sl, @so)
+                insert into assembly_order_lines(order_id, line_no, item_id, quantity, warehouse_id, source_line_id, source_opening_id, bin_id)
+                values (@orderId, @no, @item, @q, @wh, @sl, @so, @bin)
                 """, new { orderId, no = k + 1, item = lines[k].ItemId, q = lines[k].Quantity, wh = lines[k].WarehouseId, sl = lines[k].SourceLineId,
-                so = lines[k].SourceOpeningId }, tx);
+                so = lines[k].SourceOpeningId, bin = lines[k].BinId }, tx);
     }
 
     /// <summary>
@@ -459,7 +479,7 @@ public static class AssemblyEndpoints
         {
             if (!specific.Contains(l.ItemId) || l.SourceLineId is not null || l.SourceOpeningId is not null)
             {
-                result.Add(new(l.ItemId, l.Quantity, l.WarehouseId, l.SourceLineId, l.SourceOpeningId));
+                result.Add(new(l.ItemId, l.Quantity, l.WarehouseId, l.SourceLineId, l.SourceOpeningId, l.BinId));
                 continue;
             }
             var lots = (await TradeEndpoints.LotsAsync(conn, companyId, l.ItemId, date, null, tx)).Where(x => x.WarehouseId == l.WarehouseId).ToList();
@@ -474,7 +494,7 @@ public static class AssemblyEndpoints
             }
             foreach (var (lot, q) in parts)
             {
-                result.Add(new(l.ItemId, q, l.WarehouseId, lot.SourceLineId, lot.SourceOpeningId));
+                result.Add(new(l.ItemId, q, l.WarehouseId, lot.SourceLineId, lot.SourceOpeningId, l.BinId));
                 var k = Key(lot.SourceLineId, lot.SourceOpeningId, lot.WarehouseId);
                 used[k] = used.GetValueOrDefault(k) + q;
             }
@@ -530,7 +550,7 @@ public static class AssemblyEndpoints
     private static async Task<IEnumerable<LineRow>> Lines(IDbConnection conn, IDbTransaction tx, int orderId)
         => await conn.QueryAsync<LineRow>("""
             select id as "Id", line_no as "LineNo", item_id as "ItemId", quantity as "Quantity", warehouse_id as "WarehouseId", weight as "Weight",
-                   source_line_id as "SourceLineId", source_opening_id as "SourceOpeningId"
+                   source_line_id as "SourceLineId", source_opening_id as "SourceOpeningId", bin_id as "BinId"
             from assembly_order_lines where order_id = @orderId order by line_no
             """, new { orderId }, tx);
 
@@ -538,7 +558,7 @@ public static class AssemblyEndpoints
         => await conn.QuerySingleOrDefaultAsync<OrderRow>($"""
             select id as "Id", kind as "Kind", order_no as "OrderNo", order_date::timestamp as "OrderDate", product_id as "ProductId", quantity as "Quantity",
                    warehouse_id as "WarehouseId", description as "Description", status as "Status", out_voucher_id as "OutVoucherId", in_voucher_id as "InVoucherId",
-                   cost_voucher_id as "CostVoucherId", source_line_id as "SourceLineId", source_opening_id as "SourceOpeningId"
+                   cost_voucher_id as "CostVoucherId", source_line_id as "SourceLineId", source_opening_id as "SourceOpeningId", bin_id as "BinId"
             from assembly_orders where id = @id and company_id = @companyId {(forUpdate ? "for update" : "")}
             """, new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy lệnh lắp ráp / tháo dỡ.", 404);
 

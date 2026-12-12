@@ -10,7 +10,7 @@
       / lịch máy, nhiều NCC theo tỷ lệ, việc cần làm "lệnh dự kiến đến ngày đặt", tồn kho theo kho / chi nhánh riêng, MRP chạy nền định kỳ), ~~dịch vụ sau bán~~ (146 — còn có thể: việc cần làm cho kỳ bảo trì sắp
       đến hạn / phiếu quá hạn, in phiếu dịch vụ, ghi doanh thu phí hợp đồng qua doanh thu chưa thực hiện tự động), ~~vị trí kho~~ (12/12, 148; ~~kiểm kê theo vị trí,
       gợi ý vị trí, in vị trí~~ 149; ~~tách dòng xuất ra nhiều vị trí, nhập Excel vị trí / xếp hàng vào vị trí / cột vị trí khi nhập Excel chứng từ~~ 12/12 — còn có thể:
-      sức chứa vị trí, vị trí cho phiếu tự lập bởi tính giá thành / lắp ráp).
+      sức chứa vị trí; ~~vị trí cho phiếu tự lập bởi tính giá thành / lắp ráp~~ 150).
       Phiếu giao còn có thể làm thêm: báo cáo "hàng đã giao chưa xuất hoá đơn" theo tuổi, phiếu giao có lô. Đề nghị mua còn có thể: gửi email yêu cầu báo giá
       cho NCC, lập đề nghị từ gợi ý đặt hàng theo tồn kho, bộ phận đề nghị (chưa có danh mục bộ phận — dùng người đề nghị).
 - [x] ERP-LENDING (121): ~~dự báo dòng tiền thu nợ cho vay~~ (11/12); ~~đánh giá tỷ giá riêng từng khế ước cho vay ngoại tệ~~ (11/12). Còn: ngân hàng điện tử

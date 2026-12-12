@@ -4,6 +4,7 @@ import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
+import { useBinStock } from '../../lib/binStock';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
@@ -15,7 +16,7 @@ import { printVoucher } from '../printVoucher';
 type Kind = 'assemble' | 'disassemble';
 type OrderRow = {
   id: number; kind: Kind; order_no: string; order_date: string; status: 'draft' | 'done'; quantity: number; description: string | null;
-  product_code: string; product_name: string; unit: string; warehouse_code: string; lines: number;
+  product_code: string; product_name: string; unit: string; warehouse_code: string; bin_code: string | null; lines: number;
   out_voucher_id: number | null; out_voucher_no: string | null; in_voucher_id: number | null; in_voucher_no: string | null; value: number; done_date: string | null;
   extra_cost: number; cost_voucher_id: number | null; cost_voucher_no: string | null;
 };
@@ -24,6 +25,7 @@ type CostLine = { description: string; account: string | null; partner_id: numbe
 type DetailLine = {
   id: number; line_no: number; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; warehouse_id: number; warehouse_code: string;
   unit_cost: number | null; cost_amount: number | null; source_line_id: number | null; source_opening_id: number | null; lot: string | null;
+  bin_id: number | null; bin_code: string | null;
 };
 /** Lô còn hàng của mặt hàng đích danh (API /inventory/lots — theo từng kho). */
 type Lot = {
@@ -36,12 +38,14 @@ const fromLotKey = (k: string) => ({ source_line_id: k.startsWith('L') ? Number(
 type Detail = {
   id: number; kind: Kind; order_no: string; order_date: string; product_id: number; quantity: number; warehouse_id: number; description: string | null; status: string;
   lines: DetailLine[]; costs: { description: string | null; account: string; partner_id: number | null; amount: number }[]; cost_voucher_id: number | null; cost_voucher_no: string | null;
-  source_line_id: number | null; source_opening_id: number | null; lot: string | null;
+  source_line_id: number | null; source_opening_id: number | null; lot: string | null; bin_id: number | null; bin_code: string | null;
 };
-type EditLine = { item_id: number | null; quantity: number | null; warehouse_id: number | null; source_line_id: number | null; source_opening_id: number | null };
+type EditLine = {
+  item_id: number | null; quantity: number | null; warehouse_id: number | null; source_line_id: number | null; source_opening_id: number | null; bin_id: number | null;
+};
 type Edit = {
   id: number | null; kind: Kind; order_date: string; product_id: number | null; quantity: number | null; warehouse_id: number | null; description: string; lines: EditLine[];
-  costs: CostLine[]; source_line_id: number | null; source_opening_id: number | null;
+  costs: CostLine[]; source_line_id: number | null; source_opening_id: number | null; bin_id: number | null;
 };
 const blankCost = (): CostLine => ({ description: '', account: '3341', partner_id: null, amount: null });
 
@@ -79,6 +83,10 @@ export function AssemblyScreen() {
     .map((x) => ({ key: lotKey(x), label: `${x.voucher_no} · ${fmtDate(x.voucher_date)} · còn ${fmtMoney(Math.min(x.remaining, x.warehouse_remaining), 3)}` }));
   const canEdit = can('voucher.edit');
   const canPost = can('voucher.post');
+  // Vị trí trong kho (150): hàng chính + từng linh kiện; gợi ý vị trí đang chứa mặt hàng nhiều nhất.
+  const bs = useBinStock(edit?.order_date ?? null);
+  const binPh = (wh: number | null) => (bs.required(wh) ? 'Vị trí (bắt buộc)…' : 'Vị trí…');
+  const lineBins = !!edit && edit.lines.some((l) => bs.whHasBins(l.warehouse_id));
 
   async function load(select?: number) {
     try {
@@ -101,15 +109,16 @@ export function AssemblyScreen() {
 
   function startNew(kind: Kind) {
     setEdit({ id: null, kind, order_date: isoToday(), product_id: null, quantity: 1, warehouse_id: whOpts[0] ? Number(whOpts[0].value) : null, description: '', lines: [], costs: [],
-      source_line_id: null, source_opening_id: null });
+      source_line_id: null, source_opening_id: null, bin_id: null });
   }
   function startEdit() {
     if (!detail) return;
     setEdit({
       id: detail.id, kind: detail.kind, order_date: detail.order_date.slice(0, 10), product_id: detail.product_id, quantity: detail.quantity,
       warehouse_id: detail.warehouse_id, description: detail.description ?? '',
-      lines: detail.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, warehouse_id: l.warehouse_id, source_line_id: l.source_line_id, source_opening_id: l.source_opening_id })),
-      source_line_id: detail.source_line_id, source_opening_id: detail.source_opening_id,
+      lines: detail.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, warehouse_id: l.warehouse_id, source_line_id: l.source_line_id, source_opening_id: l.source_opening_id,
+        bin_id: l.bin_id })),
+      source_line_id: detail.source_line_id, source_opening_id: detail.source_opening_id, bin_id: detail.bin_id,
       costs: detail.costs.map((c) => ({ description: c.description ?? '', account: c.account, partner_id: c.partner_id, amount: c.amount })),
     });
   }
@@ -118,7 +127,8 @@ export function AssemblyScreen() {
     try {
       const b = await get<{ item_id: number; quantity: number }[]>(`/assembly-orders/bom/${e.product_id}?quantity=${e.quantity ?? 1}`);
       if (!b.length) { toast('Mặt hàng chưa có định mức — khai báo ở Giá thành › Định mức nguyên vật liệu, hoặc nhập dòng linh kiện.', 'error'); return; }
-      setEdit({ ...e, lines: b.map((x) => ({ item_id: x.item_id, quantity: x.quantity, warehouse_id: e.warehouse_id, source_line_id: null, source_opening_id: null })) });
+      setEdit({ ...e, lines: b.map((x) => ({ item_id: x.item_id, quantity: x.quantity, warehouse_id: e.warehouse_id, source_line_id: null, source_opening_id: null,
+        bin_id: bs.suggest(x.item_id, e.warehouse_id) })) });
     } catch (err) {
       toast(errorText(err), 'error');
     }
@@ -129,8 +139,9 @@ export function AssemblyScreen() {
     try {
       const body = {
         kind: edit.kind, order_date: edit.order_date, product_id: edit.product_id, quantity: edit.quantity ?? 0, warehouse_id: edit.warehouse_id,
-        description: edit.description || null,
+        description: edit.description || null, bin_id: bs.whHasBins(edit.warehouse_id) ? edit.bin_id : null,
         lines: edit.lines.filter((l) => l.item_id).map((l) => ({ item_id: l.item_id, quantity: l.quantity ?? 0, warehouse_id: l.warehouse_id,
+          bin_id: bs.whHasBins(l.warehouse_id) ? l.bin_id : null,
           source_line_id: edit.kind === 'assemble' ? l.source_line_id : null, source_opening_id: edit.kind === 'assemble' ? l.source_opening_id : null })),
         source_line_id: edit.kind === 'disassemble' ? edit.source_line_id : null, source_opening_id: edit.kind === 'disassemble' ? edit.source_opening_id : null,
         costs: edit.costs.filter((c) => c.amount || c.description.trim()).map((c) => ({ ...c, description: c.description.trim() || null, amount: c.amount ?? 0 })),
@@ -193,6 +204,7 @@ export function AssemblyScreen() {
     { key: 'product_name', title: 'Tên hàng', width: 220 },
     { key: 'quantity', title: 'Số lượng', width: 90, align: 'right', value: (r) => r.quantity, render: (r) => fmtMoney(r.quantity, 3) },
     { key: 'warehouse_code', title: 'Kho', width: 70 },
+    { key: 'bin_code', title: 'Vị trí', width: 70 },
     { key: 'lines', title: 'Linh kiện', width: 75, align: 'right' },
     { key: 'value', title: 'Giá trị linh kiện', width: 120, align: 'right', value: (r) => r.value, render: (r) => (r.status === 'done' ? fmtMoney(r.value) : ''), total: true },
     { key: 'extra_cost', title: 'Chi phí thêm', width: 110, align: 'right', value: (r) => r.extra_cost, render: (r) => (r.extra_cost ? fmtMoney(r.extra_cost) : ''), total: true },
@@ -240,6 +252,7 @@ export function AssemblyScreen() {
             <div className="card-title">
               {KIND[detail.kind]} {detail.order_no}: {fmtMoney(detail.quantity, 3)} {prodName(detail.product_id)?.unit} {prodName(detail.product_id)?.code} — {prodName(detail.product_id)?.name}
               {detail.lot && <span className="muted small"> · lô {detail.lot}</span>}
+              {detail.bin_code && <span className="muted small"> · vị trí {detail.bin_code}</span>}
             </div>
             <div className="muted small" style={{ marginBottom: 6 }}>
               {detail.kind === 'assemble'
@@ -249,11 +262,12 @@ export function AssemblyScreen() {
             </div>
             <table className="plain-table">
               <thead><tr><th>#</th><th>Mã linh kiện</th><th>Tên</th><th>ĐVT</th><th className="r">Số lượng</th><th>Kho</th>
-                {detail.lines.some((l) => l.lot) && <th>Lô</th>}<th className="r">Đơn giá</th><th className="r">Giá trị</th></tr></thead>
+                {detail.lines.some((l) => l.bin_code) && <th>Vị trí</th>}{detail.lines.some((l) => l.lot) && <th>Lô</th>}<th className="r">Đơn giá</th><th className="r">Giá trị</th></tr></thead>
               <tbody>
                 {detail.lines.map((l) => (
                   <tr key={l.id}>
                     <td>{l.line_no}</td><td>{l.item_code}</td><td>{l.item_name}</td><td>{l.unit}</td><td className="r">{fmtMoney(l.quantity, 3)}</td><td>{l.warehouse_code}</td>
+                    {detail.lines.some((x) => x.bin_code) && <td>{l.bin_code ?? ''}</td>}
                     {detail.lines.some((x) => x.lot) && <td>{l.lot ?? ''}</td>}
                     <td className="r">{l.unit_cost != null ? fmtMoney(l.unit_cost) : ''}</td><td className="r">{l.cost_amount != null ? fmtMoney(l.cost_amount) : ''}</td>
                   </tr>
@@ -278,7 +292,7 @@ export function AssemblyScreen() {
       </div>
 
       {edit && (
-        <Dialog title={`${edit.id ? 'Sửa' : 'Lập'} lệnh ${KIND[edit.kind].toLowerCase()}`} onClose={() => setEdit(null)} width={860}
+        <Dialog title={`${edit.id ? 'Sửa' : 'Lập'} lệnh ${KIND[edit.kind].toLowerCase()}`} onClose={() => setEdit(null)} width={lineBins ? 980 : 860}
           footer={<>
             <button className="btn" onClick={() => setEdit(null)}>Đóng</button>
             <button className="btn btn-primary" disabled={busy} onClick={save}>Lưu lệnh</button>
@@ -286,10 +300,20 @@ export function AssemblyScreen() {
           <div className="form-grid" style={{ display: 'grid', gridTemplateColumns: '140px minmax(0, 1fr) 140px minmax(0, 1fr)', gap: '8px 12px', alignItems: 'center' }}>
             <label>Ngày</label><DateInput value={edit.order_date} onChange={(v) => setEdit({ ...edit, order_date: v ?? isoToday() })} />
             <label>Kho {edit.kind === 'assemble' ? 'nhập hàng' : 'xuất hàng'}</label>
-            <Combo value={edit.warehouse_id ? String(edit.warehouse_id) : null} options={whOpts} onChange={(v) => setEdit({ ...edit, warehouse_id: v ? Number(v) : null })} />
+            <Combo value={edit.warehouse_id ? String(edit.warehouse_id) : null} options={whOpts}
+              onChange={(v) => setEdit({ ...edit, warehouse_id: v ? Number(v) : null, bin_id: bs.suggest(edit.product_id, v ? Number(v) : null) })} />
             <label>Hàng {edit.kind === 'assemble' ? 'lắp ráp' : 'tháo dỡ'}</label>
-            <Combo value={edit.product_id ? String(edit.product_id) : null} options={itemOpts} dropdownWidth={420} onChange={(v) => setEdit({ ...edit, product_id: v ? Number(v) : null })} />
+            <Combo value={edit.product_id ? String(edit.product_id) : null} options={itemOpts} dropdownWidth={420}
+              onChange={(v) => setEdit({ ...edit, product_id: v ? Number(v) : null, bin_id: bs.suggest(v ? Number(v) : null, edit.warehouse_id) })} />
             <label>Số lượng</label><MoneyInput value={edit.quantity} decimals={3} onChange={(v) => setEdit({ ...edit, quantity: v })} />
+            {bs.whHasBins(edit.warehouse_id) && (<>
+              <label title={edit.kind === 'assemble' ? 'Vị trí (ngăn / kệ) để hàng lắp ráp xong' : 'Vị trí (ngăn / kệ) lấy hàng đem tháo'}>
+                Vị trí {edit.kind === 'assemble' ? 'để hàng' : 'lấy hàng'}</label>
+              <div style={{ gridColumn: 'span 3', maxWidth: 320 }}>
+                <Combo value={edit.bin_id ? String(edit.bin_id) : null} options={bs.options(edit.warehouse_id, edit.product_id, edit.bin_id)} showValue allowClear dropdownWidth={300}
+                  placeholder={binPh(edit.warehouse_id)} onChange={(v) => setEdit({ ...edit, bin_id: v ? Number(v) : null })} />
+              </div>
+            </>)}
             {edit.kind === 'disassemble' && isSpecific(edit.product_id) && (<>
               <label title="Hàng tính giá đích danh: lô của hàng đem tháo (ở kho xuất hàng)">Lô hàng tháo</label>
               <select className="inp" style={{ gridColumn: 'span 3' }} value={lotKey(edit)} onChange={(e) => setEdit({ ...edit, ...fromLotKey(e.target.value) })}>
@@ -303,13 +327,14 @@ export function AssemblyScreen() {
           <div className="row-inline" style={{ margin: '10px 0 6px', gap: 8 }}>
             <b>Linh kiện</b>
             <button className="btn btn-sm" onClick={() => fillBom(edit)}><ListRestart size={13} /> Lấy theo định mức</button>
-            <button className="btn btn-sm" onClick={() => setEdit({ ...edit, lines: [...edit.lines, { item_id: null, quantity: null, warehouse_id: edit.warehouse_id, source_line_id: null, source_opening_id: null }] })}>
+            <button className="btn btn-sm" onClick={() => setEdit({ ...edit, lines: [...edit.lines, { item_id: null, quantity: null, warehouse_id: edit.warehouse_id, source_line_id: null, source_opening_id: null, bin_id: null }] })}>
               <Plus size={13} /> Thêm dòng</button>
             <span className="muted small">Để trống thì lấy theo định mức khi lưu.{edit.kind === 'assemble' && ' Hàng đích danh lấy từ nhiều lô: thêm dòng cùng linh kiện, mỗi dòng một lô.'}</span>
           </div>
           <table className="plain-table">
-            <thead><tr><th style={{ width: 30 }}>#</th><th>Linh kiện</th><th style={{ width: 110 }} className="r">Số lượng</th><th style={{ width: 170 }}>Kho {edit.kind === 'assemble' ? 'xuất' : 'nhập'}</th>
-              {edit.kind === 'assemble' && <th style={{ width: 230 }} title="Hàng tính giá đích danh: chọn lô xuất; để trống thì khi thực hiện tự chọn lô nhập trước">Lô xuất</th>}
+            <thead><tr><th style={{ width: 30 }}>#</th><th>Linh kiện</th><th style={{ width: 110 }} className="r">Số lượng</th><th style={{ width: lineBins ? 140 : 170 }}>Kho {edit.kind === 'assemble' ? 'xuất' : 'nhập'}</th>
+              {lineBins && <th style={{ width: 140 }} title={edit.kind === 'assemble' ? 'Vị trí lấy linh kiện' : 'Vị trí để linh kiện tháo ra'}>Vị trí {edit.kind === 'assemble' ? 'lấy' : 'để'}</th>}
+              {edit.kind === 'assemble' && <th style={{ width: lineBins ? 190 : 230 }} title="Hàng tính giá đích danh: chọn lô xuất; để trống thì khi thực hiện tự chọn lô nhập trước">Lô xuất</th>}
               <th style={{ width: 36 }} /></tr></thead>
             <tbody>
               {edit.lines.map((l, i) => {
@@ -318,10 +343,14 @@ export function AssemblyScreen() {
                   <tr key={i}>
                     <td>{i + 1}</td>
                     <td><Combo value={l.item_id ? String(l.item_id) : null} options={itemOpts.filter((o) => o.value !== String(edit.product_id))} dropdownWidth={420}
-                      onChange={(v) => set({ item_id: v ? Number(v) : null, source_line_id: null, source_opening_id: null })} /></td>
+                      onChange={(v) => set({ item_id: v ? Number(v) : null, source_line_id: null, source_opening_id: null, bin_id: bs.suggest(v ? Number(v) : null, l.warehouse_id) })} /></td>
                     <td><MoneyInput value={l.quantity} decimals={3} onChange={(v) => set({ quantity: v })} /></td>
                     <td><Combo value={l.warehouse_id ? String(l.warehouse_id) : null} options={whOpts}
-                      onChange={(v) => set({ warehouse_id: v ? Number(v) : null, source_line_id: null, source_opening_id: null })} /></td>
+                      onChange={(v) => set({ warehouse_id: v ? Number(v) : null, source_line_id: null, source_opening_id: null, bin_id: bs.suggest(l.item_id, v ? Number(v) : null) })} /></td>
+                    {lineBins && <td>{bs.whHasBins(l.warehouse_id)
+                      ? <Combo value={l.bin_id ? String(l.bin_id) : null} options={bs.options(l.warehouse_id, l.item_id, l.bin_id)} showValue allowClear dropdownWidth={300}
+                          placeholder={binPh(l.warehouse_id)} onChange={(v) => set({ bin_id: v ? Number(v) : null })} />
+                      : <span className="muted small">—</span>}</td>}
                     {edit.kind === 'assemble' && <td>{isSpecific(l.item_id)
                       ? <select className="inp" value={lotKey(l)} onChange={(e) => set(fromLotKey(e.target.value))}>
                           <option value="">Tự chọn (lô nhập trước)</option>
@@ -332,7 +361,7 @@ export function AssemblyScreen() {
                   </tr>
                 );
               })}
-              {edit.lines.length === 0 && <tr><td colSpan={6} className="muted c">Chưa có dòng — bấm "Lấy theo định mức" hoặc "Thêm dòng".</td></tr>}
+              {edit.lines.length === 0 && <tr><td colSpan={7} className="muted c">Chưa có dòng — bấm "Lấy theo định mức" hoặc "Thêm dòng".</td></tr>}
             </tbody>
           </table>
           <div className="row-inline" style={{ margin: '12px 0 6px', gap: 8 }}>

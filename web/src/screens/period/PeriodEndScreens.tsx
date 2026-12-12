@@ -4,6 +4,7 @@ import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, download, errorText, get, openPdf, post, put } from '../../lib/api';
+import { useBinStock } from '../../lib/binStock';
 import { invalidate, useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
@@ -290,7 +291,7 @@ export function PeriodEndScreen() {
 // ================================================================ Giá thành
 
 type CostEntryRow = { account: string; name: string; job_id: number | null; job_code: string | null; amount: number };
-type PlanProduct = { job_id: number | null; item_id: number; warehouse_id: number | null; quantity: number; coefficient: number; norm_cost: number | null; amount: number; unit_cost: number };
+type PlanProduct = { job_id: number | null; item_id: number; warehouse_id: number | null; bin_id?: number | null; quantity: number; coefficient: number; norm_cost: number | null; amount: number; unit_cost: number };
 type PlanPool = {
   job_id: number | null; job_code: string | null; job_name: string | null; wip_before: number; direct_cost: number; shared_cost: number;
   material: number; wip_quantity: number | null; wip_closing: number; total: number; products: PlanProduct[];
@@ -306,7 +307,7 @@ type CostingInfo = {
   cost_entries: CostEntryRow[]; wip_entries: CostEntryRow[];
   run: { gt_voucher_no: string | null; gt_voucher_id: number | null; nk_voucher_no: string | null; nk_voucher_id: number | null; detail: CostingPlan | null } | null;
 };
-type ProductRow = { item_id: string | null; warehouse_id: string | null; quantity: number | null; coefficient: number | null; norm_cost: number | null };
+type ProductRow = { item_id: string | null; warehouse_id: string | null; bin_id?: string | null; quantity: number | null; coefficient: number | null; norm_cost: number | null };
 type PoolRow = { job_id: string | null; wip_closing: number | null; wip_quantity: number | null; output_quantity?: number | null; products: ProductRow[] };
 type CostMode = 'simple' | 'job' | 'step';
 /** Gợi ý phương pháp tính giá thành theo số liệu tháng (/costing/suggest). */
@@ -322,7 +323,8 @@ const emptyPool = (job: string | null = null): PoolRow => ({ job_id: job, wip_cl
 /** Dựng lại ô nhập từ kết quả đã lưu (kể cả kết quả cũ chỉ có một nhóm). */
 function poolsFromPlan(d: CostingPlan): PoolRow[] {
   const toRow = (p: PlanProduct): ProductRow => ({
-    item_id: String(p.item_id), warehouse_id: p.warehouse_id ? String(p.warehouse_id) : null, quantity: p.quantity, coefficient: p.coefficient, norm_cost: p.norm_cost ?? null,
+    item_id: String(p.item_id), warehouse_id: p.warehouse_id ? String(p.warehouse_id) : null, bin_id: p.bin_id ? String(p.bin_id) : null, quantity: p.quantity,
+    coefficient: p.coefficient, norm_cost: p.norm_cost ?? null,
   });
   if (!d.pools?.length) return [{ job_id: null, wip_closing: d.wip_closing, wip_quantity: 0, products: d.products.map(toRow) }];
   return d.pools.map((p) => ({
@@ -360,6 +362,9 @@ export function CostingScreen() {
     [items],
   );
   const whOpts = useMemo<ComboOption[]>(() => warehouses.filter((w) => w.is_active).map((w) => ({ value: String(w.id), code: w.code, label: w.name })), [warehouses]);
+  // Vị trí để thành phẩm nhập kho (150) — tồn vị trí tại cuối tháng; kho trống = kho mặc định.
+  const bs = useBinStock(`${year}-${String(month).padStart(2, '0')}-${String(new Date(year, month, 0).getDate()).padStart(2, '0')}`);
+  const whOfRow = (p: ProductRow) => (p.warehouse_id ? Number(p.warehouse_id) : bs.defaultWh);
   const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
   const canRun = can('voucher.post');
   const done = info?.run?.detail ?? null;
@@ -402,6 +407,7 @@ export function CostingScreen() {
   function toProducts(rows: ProductRow[]) {
     return rows.filter((p) => p.item_id && (p.quantity ?? 0) > 0).map((p) => ({
       item_id: Number(p.item_id), warehouse_id: p.warehouse_id ? Number(p.warehouse_id) : null, quantity: p.quantity,
+      bin_id: p.bin_id && bs.whHasBins(p.warehouse_id ? Number(p.warehouse_id) : bs.defaultWh) ? Number(p.bin_id) : null,
       coefficient: p.coefficient || 1, norm_cost: p.norm_cost,
     }));
   }
@@ -412,8 +418,11 @@ export function CostingScreen() {
       const rows = await get<{ job_id: number | null; item_id: number; warehouse_id: number | null; quantity: number; orders: string }[]>(
         '/production-orders/completions', { year, month });
       if (rows.length === 0) return toast('Tháng này chưa có lệnh sản xuất báo hoàn thành.', 'error');
-      const toRow = (r: (typeof rows)[number]): ProductRow => ({ item_id: String(r.item_id), warehouse_id: r.warehouse_id ? String(r.warehouse_id) : null,
-        quantity: Number(r.quantity), coefficient: 1, norm_cost: null });
+      const toRow = (r: (typeof rows)[number]): ProductRow => {
+        const bin = bs.suggest(r.item_id, r.warehouse_id ?? bs.defaultWh);
+        return { item_id: String(r.item_id), warehouse_id: r.warehouse_id ? String(r.warehouse_id) : null, bin_id: bin ? String(bin) : null,
+          quantity: Number(r.quantity), coefficient: 1, norm_cost: null };
+      };
       const orders = [...new Set(rows.flatMap((r) => r.orders.split(', ')))].join(', ');
       if (!byJob) {
         setPools((cur) => [{ ...(cur[0] ?? emptyPool()), products: rows.map(toRow) }]);
@@ -630,7 +639,7 @@ export function CostingScreen() {
                   <table className="plain-table">
                     <thead>
                       <tr>
-                        <th>Thành phẩm</th><th>Kho</th><th className="r">Số lượng</th>
+                        <th>Thành phẩm</th><th>Kho</th>{bs.hasBins && <th title="Vị trí (ngăn / kệ) để thành phẩm nhập kho; trống = chưa xếp vị trí">Vị trí</th>}<th className="r">Số lượng</th>
                         <th className="r">{allocMethod === 'norm' ? 'Giá ĐM / SP' : 'Hệ số'}</th>
                         <th className="r">Giá thành</th><th className="r">Đơn giá</th><th />
                       </tr>
@@ -641,8 +650,14 @@ export function CostingScreen() {
                         const r = k >= 0 ? pp?.products[k] : undefined;
                         return (
                           <tr key={j}>
-                            <td className="w-220"><Combo value={p.item_id} options={itemOpts} onChange={(v) => setProd(i, j, { item_id: v })} disabled={off} placeholder="Chọn thành phẩm" /></td>
-                            <td><Combo value={p.warehouse_id} options={whOpts} onChange={(v) => setProd(i, j, { warehouse_id: v })} disabled={off} placeholder="Kho chính" showValue allowClear /></td>
+                            <td className="w-220"><Combo value={p.item_id} options={itemOpts} disabled={off} placeholder="Chọn thành phẩm"
+                              onChange={(v) => { const b = bs.suggest(v ? Number(v) : null, whOfRow(p)); setProd(i, j, { item_id: v, bin_id: b ? String(b) : null }); }} /></td>
+                            <td style={{ minWidth: 110 }}><Combo value={p.warehouse_id} options={whOpts} disabled={off} placeholder="Kho chính" showValue allowClear
+                              onChange={(v) => { const b = bs.suggest(p.item_id ? Number(p.item_id) : null, v ? Number(v) : bs.defaultWh); setProd(i, j, { warehouse_id: v, bin_id: b ? String(b) : null }); }} /></td>
+                            {bs.hasBins && <td style={{ minWidth: 100 }}>{bs.whHasBins(whOfRow(p))
+                              ? <Combo value={p.bin_id ?? null} options={bs.options(whOfRow(p), p.item_id ? Number(p.item_id) : null, p.bin_id ? Number(p.bin_id) : null)} disabled={off}
+                                  placeholder="Chưa xếp vị trí" showValue allowClear dropdownWidth={300} onChange={(v) => setProd(i, j, { bin_id: v })} />
+                              : <span className="muted small">—</span>}</td>}
                             <td className="r"><MoneyInput value={p.quantity} decimals={3} onChange={(v) => setProd(i, j, { quantity: v })} disabled={off} /></td>
                             <td className="r">
                               {allocMethod === 'norm'

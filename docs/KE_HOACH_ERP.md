@@ -141,6 +141,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Vị trí trong kho (ngăn / kệ) | Danh mục vị trí theo kho, vị trí trên dòng nhập / xuất / chuyển kho (bắt buộc theo kho), tồn từng vị trí không âm, điều chuyển vị trí, tồn theo vị trí + sổ chi tiết vị trí (148) | **Đã xong (12/12/2026)** |
 | Kiểm kê theo vị trí, gợi ý / in vị trí | Biên bản đếm từng vị trí, để nhầm vị trí → phiếu điều chuyển, thừa / thiếu thật → nhập / xuất đúng vị trí; gợi ý vị trí trên chứng từ; in vị trí (149) | **Đã xong (12/12/2026)** |
 | Nhập liệu vị trí kho | Nhập Excel danh mục vị trí, xếp hàng vào vị trí (phiếu điều chuyển), cột vị trí khi nhập chứng từ hàng từ Excel; chia dòng xuất theo vị trí | **Đã xong (12/12/2026)** |
+| Vị trí trên lệnh lắp ráp / tính giá thành | Vị trí hàng chính + linh kiện trên lệnh lắp ráp / tháo dỡ (đi xuống phiếu xuất / nhập), vị trí thành phẩm khi tính giá thành (150) | **Đã xong (12/12/2026)** |
 
 ## Việc cần chốt trước khi dùng số liệu thật
 
