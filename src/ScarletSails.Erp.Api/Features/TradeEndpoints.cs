@@ -43,6 +43,7 @@ public static class TradeEndpoints
             new("track_expiry", "Theo dõi hạn dùng theo lô", FieldType.Bool),
             new("track_serial", "Theo dõi serial", FieldType.Bool),
             new("warranty_months", "Bảo hành (tháng)", FieldType.Int),
+            new("qc_required", "Kiểm tra chất lượng khi nhập", FieldType.Bool),
             new("lead_time_days", "Thời gian mua / sản xuất (ngày)", FieldType.Int),
             new("min_order_qty", "SL đặt tối thiểu", FieldType.Decimal),
             new("order_multiple", "Bội số đặt", FieldType.Decimal),
@@ -56,7 +57,7 @@ public static class TradeEndpoints
                i.inventory_account, i.revenue_account, i.cogs_account, i.expense_account, i.vat_rate, i.excise_rate,
                i.sale_price, i.purchase_price, i.min_stock, i.cost_method, i.barcode, i.note, i.is_active,
                i.max_stock, i.supplier_id, sp.code as supplier_code, sp.name as supplier_name, i.track_expiry, i.track_serial, i.warranty_months,
-               i.lead_time_days, i.min_order_qty, i.order_multiple, i.supply_type
+               i.qc_required, i.lead_time_days, i.min_order_qty, i.order_multiple, i.supply_type
         from items i left join item_groups g on g.id = i.group_id left join partners sp on sp.id = i.supplier_id
         where i.company_id = @company_id order by i.code
         """, ValidateItem);
@@ -257,6 +258,8 @@ public static class TradeEndpoints
         if (type == "service") v["track_expiry"] = false;
         // Serial, bảo hành (144): dịch vụ không theo dõi serial; bật theo dõi khi mặt hàng đã có phát sinh kho thì hàng đang tồn không có serial → không bán được.
         if (type == "service") v["track_serial"] = false;
+        // Kiểm tra chất lượng khi nhập (158): chỉ hàng tồn kho; bật / tắt áp cho phiếu nhập ghi sổ từ nay.
+        if (type == "service" || v["qc_required"] is null) v["qc_required"] = false;
         v["warranty_months"] ??= 0;
         if (v["warranty_months"] is int wm && (wm < 0 || wm > 240)) throw new ErpException("Bảo hành từ 0 đến 240 tháng.");
         if (v["track_serial"] is true && v.TryGetValue("id", out var sidv) && sidv is int itemId

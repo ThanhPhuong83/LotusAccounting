@@ -99,6 +99,8 @@ public sealed class TradeService(Db db)
                 from vouchers v join rebate_settlements s on s.id = v.rebate_settlement_id join rebate_agreements a on a.id = s.agreement_id where v.id = @id
                 """, new { id }, tx) is { } rs)
             throw new ErpException($"Chứng từ này do quyết toán chiết khấu thương mại {rs} lập — hãy huỷ quyết toán ở màn Chiết khấu thương mại theo doanh số.");
+        // Kiểm tra chất lượng khi nhập (158): chứng từ do xử lý hàng không đạt lập chỉ huỷ bằng huỷ xử lý.
+        await QcStore.EnsureNotDispositionAsync(conn, tx, id);
     }
 
     /// <summary>Dựng lại chứng từ hàng hoá trong giao dịch có sẵn (lệnh lắp ráp đổi đơn giá phiếu nhập sau khi tính giá xuất kho).</summary>
@@ -164,6 +166,8 @@ public sealed class TradeService(Db db)
     /// </summary>
     internal static async Task EnsureNotReferenced(IDbConnection conn, IDbTransaction tx, long voucherId, string action)
     {
+        // Kiểm tra chất lượng khi nhập (158): dòng nhập đã kết luận — kết luận / xử lý hàng không đạt dựa trên dòng nhập.
+        await QcStore.EnsureReceiptFreeAsync(conn, tx, voucherId, action);
         // Hoá đơn mua đã nhận hoá đơn (117): thuế, số hoá đơn tính theo số tiền lúc nhận.
         var receipt = await conn.ExecuteScalarAsync<string?>("""
             select coalesce(r.invoice_series || '-', '') || r.invoice_no || ' ngày ' || to_char(r.invoice_date, 'DD/MM/YYYY')
@@ -759,8 +763,13 @@ public sealed class TradeService(Db db)
         if (def.Kind == TradeKind.PurchaseCost)
         {
             // Phần hàng của dòng nhập đã xuất trước chứng từ chi phí: chi phí tương ứng vào thẳng giá vốn.
+            // Giảm giá hàng mua khi nhận có điều kiện hàng không đạt kiểm tra chất lượng (158): giảm giá đúng phần hàng vừa giải phóng — đang khoá tới
+            // ngày chứng từ nên còn nguyên trong kho → giảm hết giá trị kho.
+            var qcConcession = h.PriceOnly && await conn.ExecuteScalarAsync<bool>(
+                "select exists(select 1 from qc_dispositions where voucher_id = @voucherId and kind = 'concession')", new { voucherId }, tx);
             foreach (var l in lines)
             {
+                if (qcConcession) { l.SoldQty = 0; l.ReturnedQty = 0; continue; }
                 var (sold, returned) = await SoldBefore(conn, tx, companyId, l, h.PostingDate, voucherId, QWh(l.WarehouseId));
                 l.SoldQty = Math.Clamp(sold, 0, l.Quantity);
                 l.ReturnedQty = Math.Clamp(returned, 0, l.SoldQty);
@@ -998,6 +1007,8 @@ public sealed class TradeService(Db db)
         // cả lịch sử mặt hàng × kho).
         if (!recalc)
         {
+            // Phiếu kiểm tra chất lượng của dòng nhập (158) theo dòng hàng vừa dựng — trước khi kiểm tồn (tồn dùng được = tồn − hàng đang khoá).
+            await QcStore.SyncAsync(conn, tx, companyId, voucherId, post);
             var newPairs = await StockPairs(conn, tx, voucherId);
             await EnsureNoNegativeStock(conn, tx, companyId, oldPairs.Union(newPairs));
         }
@@ -1414,7 +1425,7 @@ public sealed class TradeService(Db db)
         return (rows.Select(r => r.L).OfType<long>().Distinct().ToArray(), rows.Select(r => r.O).OfType<int>().Distinct().ToArray());
     }
 
-    private sealed record LotShortage(string Lot, string Item, string Wh, decimal Balance);
+    private sealed record LotShortage(string Lot, string Item, string Wh, decimal Balance, decimal Hold);
 
     /// <summary>
     /// Hàng tính giá đích danh: tồn của từng lô ở từng kho (nhập lô, chuyển kho mang lô, xuất chỉ ra lô — xem view lot_moves)
@@ -1429,9 +1440,16 @@ public sealed class TradeService(Db db)
         var lids = keys.SelectMany(k => k.Lines).Distinct().ToArray();
         var oids = keys.SelectMany(k => k.Openings).Distinct().ToArray();
         if (lids.Length == 0 && oids.Length == 0) return;
+        // Lô đang khoá kiểm tra chất lượng (158): phần chờ kiểm / không đạt chưa xử lý của dòng nhập (= lô) trừ khỏi tồn lô ở kho đang giữ.
         var bad = await conn.QueryFirstOrDefaultAsync<LotShortage>("""
-            select coalesce(lv.voucher_no, 'tồn đầu kỳ') as "Lot", i.code as "Item", w.code as "Wh", sum(m.quantity) as "Balance"
-            from lot_moves m
+            select coalesce(lv.voucher_no, 'tồn đầu kỳ') as "Lot", i.code as "Item", w.code as "Wh", sum(m.quantity) as "Balance", sum(m.hold) as "Hold"
+            from (
+                select company_id, item_id, warehouse_id, lot_line_id, lot_opening_id, quantity, 0::numeric as hold from lot_moves
+                union all
+                select h.company_id, h.item_id, h.warehouse_id, t.id, null::int, -h.qty, h.qty
+                from qc_hold_moves h join qc_inspections q on q.id = h.inspection_id
+                join trade_lines t on t.voucher_id = q.voucher_id and t.line_no = q.line_no
+            ) m
             join items i on i.id = m.item_id and i.cost_method = 'specific'
             join warehouses w on w.id = m.warehouse_id
             left join trade_lines ll on ll.id = m.lot_line_id
@@ -1443,8 +1461,11 @@ public sealed class TradeService(Db db)
             limit 1
             """, new { companyId, lids, oids }, tx);
         if (bad is not null)
-            throw new ErpException($"Lô {bad.Lot} của {bad.Item} ở kho {bad.Wh} không đủ (thiếu {Fmt(-bad.Balance)}): hàng đích danh xuất / " +
-                                   "chuyển từ kho nào thì lô phải đang ở kho đó (nhập vào kho đó hoặc đã chuyển kho mang theo lô).");
+            throw new ErpException(bad.Hold == 0
+                ? $"Lô {bad.Lot} của {bad.Item} ở kho {bad.Wh} không đủ (thiếu {Fmt(-bad.Balance)}): hàng đích danh xuất / " +
+                  "chuyển từ kho nào thì lô phải đang ở kho đó (nhập vào kho đó hoặc đã chuyển kho mang theo lô)."
+                : $"Lô {bad.Lot} của {bad.Item} ở kho {bad.Wh} không đủ hàng dùng được (thiếu {Fmt(-bad.Balance)}): lô " +
+                  $"{QcStore.HoldText(bad.Hold)} — chưa xuất / chuyển được.");
     }
 
     private static Task InsertStock(IDbConnection conn, IDbTransaction tx, int companyId, TradeHeader h, long lineId, TradeLine l,
@@ -1460,7 +1481,10 @@ public sealed class TradeService(Db db)
         => (await conn.QueryAsync<(int, int)>(
             "select distinct item_id, warehouse_id from stock_entries where voucher_id = @voucherId", new { voucherId }, tx)).ToList();
 
-    /// <summary>Tồn theo từng kho không được âm tại bất kỳ ngày nào (cộng dồn theo ngày, trong ngày nhập trước xuất sau).</summary>
+    /// <summary>
+    /// Tồn theo từng kho không được âm tại bất kỳ ngày nào (cộng dồn theo ngày, trong ngày nhập trước xuất sau). Hàng đang khoá kiểm tra chất lượng (158:
+    /// chờ kiểm, không đạt chưa xử lý) không xuất được: tồn − hàng khoá không âm.
+    /// </summary>
     internal static async Task EnsureNoNegativeStock(IDbConnection conn, IDbTransaction tx, int companyId, IEnumerable<(int ItemId, int WarehouseId)> pairs)
     {
         var list = pairs.Distinct().ToList();
@@ -1468,21 +1492,31 @@ public sealed class TradeService(Db db)
         {
             var bad = await conn.QueryFirstOrDefaultAsync<NegativeStock>("""
                 with d as (
-                    select posting_date, sum(qty_in - qty_out) as q from stock_entries
+                    select posting_date, sum(qty_in - qty_out) as q, 0::numeric as h from stock_entries
                     where company_id = @companyId and item_id = @itemId and warehouse_id = @warehouseId group by posting_date
+                    union all
+                    select d, 0, sum(qty) from qc_hold_moves
+                    where company_id = @companyId and item_id = @itemId and warehouse_id = @warehouseId group by d
+                ), e as (
+                    select posting_date, sum(q) as q, sum(h) as h from d group by posting_date
                 ), r as (
                     select posting_date, coalesce((select sum(quantity) from item_openings where company_id = @companyId
                                and item_id = @itemId and warehouse_id = @warehouseId), 0)
-                           + sum(q) over (order by posting_date) as bal
-                    from d
+                           + sum(q) over (order by posting_date) as bal,
+                           sum(h) over (order by posting_date) as hold
+                    from e
                 )
-                select r.posting_date::timestamp as "Date", r.bal as "Balance", i.code as "Item", w.code as "Wh"
+                select r.posting_date::timestamp as "Date", r.bal as "Balance", r.hold as "Hold", i.code as "Item", w.code as "Wh"
                 from r, items i, warehouses w
-                where r.bal < 0 and i.id = @itemId and w.id = @warehouseId
+                where r.bal - r.hold < 0 and i.id = @itemId and w.id = @warehouseId
                 order by r.posting_date limit 1
                 """, new { companyId, itemId, warehouseId }, tx);
             if (bad is NegativeStock b)
-                throw new ErpException($"Kho {b.Wh} không đủ hàng {b.Item}: ngày {b.Date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} tồn sẽ là {b.Balance.ToString("#,0.###", CultureInfo.GetCultureInfo("vi-VN"))}.");
+                throw new ErpException(b.Hold == 0
+                    ? $"Kho {b.Wh} không đủ hàng {b.Item}: ngày {b.Date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} tồn sẽ là {b.Balance.ToString("#,0.###", CultureInfo.GetCultureInfo("vi-VN"))}."
+                    : $"Kho {b.Wh} không đủ hàng {b.Item} dùng được: ngày {b.Date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} tồn sẽ là " +
+                      $"{b.Balance.ToString("#,0.###", CultureInfo.GetCultureInfo("vi-VN"))}, {QcStore.HoldText(b.Hold)} (chưa xuất / chuyển được) — thiếu " +
+                      $"{(b.Hold - b.Balance).ToString("#,0.###", CultureInfo.GetCultureInfo("vi-VN"))}.");
         }
         // Vị trí trong kho (148): từng vị trí cũng không âm (kho chưa khai báo vị trí: bỏ qua).
         await BinEndpoints.EnsureBinBalancesAsync(conn, tx, companyId, list);
@@ -1579,7 +1613,7 @@ public sealed class TradeService(Db db)
 
     private sealed record PartnerRef(string Name, string? Address);
 
-    private sealed record NegativeStock(DateTime Date, decimal Balance, string Item, string Wh);
+    private sealed record NegativeStock(DateTime Date, decimal Balance, decimal Hold, string Item, string Wh);
 
     /// <summary>
     /// Hoá đơn bán lập từ phiếu giao hàng (141): dòng phiếu giao phải thuộc phiếu giao đã ghi sổ của cùng khách hàng, cùng mặt hàng, chưa lập hoá đơn hết;

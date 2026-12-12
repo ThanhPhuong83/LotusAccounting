@@ -16,11 +16,15 @@ namespace ScarletSails.Erp.Api.Features;
 /// <param name="CustomerPrepayDays">Số ngày phải giao hàng / xuất hoá đơn cho khoản khách hàng trả trước (dư Có 131) không ghi hạn trên chứng từ thu.</param>
 /// <param name="RebateSaleAccount">TK ghi Nợ khoản chiết khấu thương mại theo doanh số cho khách hàng (157); trống = chưa quyết toán bên bán được.</param>
 /// <param name="RebateAccrualDebit">Trích trước chiết khấu thương mại bên bán hằng tháng: TK Nợ / TK Có (157); trống cả hai = không trích trước.</param>
+/// <param name="QcOnPurchase">Kiểm tra chất lượng khi nhập (158) — mặt hàng phải kiểm của: hoá đơn mua / nhập kho từ nhà cung cấp / thành phẩm nhập từ
+/// sản xuất / hàng bán bị trả lại.</param>
+/// <param name="QcPendingAvailable">Hàng chờ kiểm tính vào tồn dùng được khi kiểm khả năng đáp ứng đơn bán / hoạch định vật tư (vẫn không xuất được).</param>
 public sealed record CompanySettings(string VatPeriod, decimal CitRate, decimal NoncashThreshold, decimal LargeCashThreshold, int DraftAgeDays, List<DateTime> Holidays,
     int PayrollPayDay = 10, string FxRateMode = "transaction", int AdvanceDays = 30, int PrepayDays = 30, int? AttachmentQuotaMb = null,
     decimal CitPrepayMinPercent = 80, int CustomerPrepayDays = 30, int ExpiryWarnDays = 30, bool InvoiceMatch = false, decimal MatchPricePercent = 0,
     decimal MatchQtyPercent = 0, bool AtpCheck = true, int AtpWarnDays = 7, string? RebateSaleAccount = null, string? RebateAccrualDebit = null,
-    string? RebateAccrualCredit = null)
+    string? RebateAccrualCredit = null, bool QcOnPurchase = true, bool QcOnReceipt = true, bool QcOnProduction = true, bool QcOnReturn = true,
+    bool QcPendingAvailable = false)
 {
     /// <summary>Hạn mặc định cho số trả trước / nhận trước theo TK công nợ: 131 — khách trả trước (mình phải giao hàng); còn lại — trả trước NCC.</summary>
     public int PrepayDaysFor(string account) => account.StartsWith("131") ? CustomerPrepayDays : PrepayDays;
@@ -32,7 +36,8 @@ public sealed record CompanySettingsInput(string? VatPeriod, decimal? CitRate, d
     int? PayrollPayDay = null, string? FxRateMode = null, int? AdvanceDays = null, int? PrepayDays = null, int? AttachmentQuotaMb = null,
     decimal? CitPrepayMinPercent = null, int? CustomerPrepayDays = null, int? ExpiryWarnDays = null, bool? InvoiceMatch = null, decimal? MatchPricePercent = null,
     decimal? MatchQtyPercent = null, bool? AtpCheck = null, int? AtpWarnDays = null, string? RebateSaleAccount = null, string? RebateAccrualDebit = null,
-    string? RebateAccrualCredit = null);
+    string? RebateAccrualCredit = null, bool? QcOnPurchase = null, bool? QcOnReceipt = null, bool? QcOnProduction = null, bool? QcOnReturn = null,
+    bool? QcPendingAvailable = null);
 
 /// <summary>Hệ thống: tuỳ chọn đơn vị, nhật ký hệ thống (thao tác + đăng nhập), sao lưu dữ liệu đơn vị ra Excel.</summary>
 public static class SystemExtraEndpoints
@@ -40,7 +45,7 @@ public static class SystemExtraEndpoints
     private sealed record SettingsRow(string VatPeriod, decimal CitRate, decimal NoncashThreshold, decimal LargeCashThreshold, int DraftAgeDays, int PayrollPayDay,
         string FxRateMode, int AdvanceDays, int PrepayDays, int? AttachmentQuotaMb, decimal CitPrepayMinPercent, int CustomerPrepayDays, int ExpiryWarnDays,
         bool InvoiceMatch, decimal MatchPricePercent, decimal MatchQtyPercent, bool AtpCheck, int AtpWarnDays, string? RebateSaleAccount, string? RebateAccrualDebit,
-        string? RebateAccrualCredit);
+        string? RebateAccrualCredit, bool QcOnPurchase, bool QcOnReceipt, bool QcOnProduction, bool QcOnReturn, bool QcPendingAvailable);
 
     internal static async Task<CompanySettings> SettingsAsync(IDbConnection conn, int companyId)
     {
@@ -51,7 +56,8 @@ public static class SystemExtraEndpoints
                    customer_prepay_days as "CustomerPrepayDays", expiry_warn_days as "ExpiryWarnDays", invoice_match as "InvoiceMatch",
                    match_price_percent as "MatchPricePercent", match_qty_percent as "MatchQtyPercent", atp_check as "AtpCheck",
                    atp_warn_days as "AtpWarnDays", rebate_sale_account as "RebateSaleAccount", rebate_accrual_debit as "RebateAccrualDebit",
-                   rebate_accrual_credit as "RebateAccrualCredit"
+                   rebate_accrual_credit as "RebateAccrualCredit", qc_on_purchase as "QcOnPurchase", qc_on_receipt as "QcOnReceipt",
+                   qc_on_production as "QcOnProduction", qc_on_return as "QcOnReturn", qc_pending_available as "QcPendingAvailable"
             from company_settings where company_id = @companyId
             """, new { companyId });
         if (r is null) return CompanySettings.Default;
@@ -59,7 +65,18 @@ public static class SystemExtraEndpoints
             "select d::timestamp from company_settings, unnest(holidays) d where company_id = @companyId order by d", new { companyId })).ToList();
         return new CompanySettings(r.VatPeriod, r.CitRate, r.NoncashThreshold, r.LargeCashThreshold, r.DraftAgeDays, holidays, r.PayrollPayDay, r.FxRateMode,
             r.AdvanceDays, r.PrepayDays, r.AttachmentQuotaMb, r.CitPrepayMinPercent, r.CustomerPrepayDays, r.ExpiryWarnDays, r.InvoiceMatch, r.MatchPricePercent,
-            r.MatchQtyPercent, r.AtpCheck, r.AtpWarnDays, r.RebateSaleAccount, r.RebateAccrualDebit, r.RebateAccrualCredit);
+            r.MatchQtyPercent, r.AtpCheck, r.AtpWarnDays, r.RebateSaleAccount, r.RebateAccrualDebit, r.RebateAccrualCredit,
+            r.QcOnPurchase, r.QcOnReceipt, r.QcOnProduction, r.QcOnReturn, r.QcPendingAvailable);
+    }
+
+    private static string QcText(bool purchase, bool receipt, bool production, bool ret)
+    {
+        var parts = new List<string>();
+        if (purchase) parts.Add("hoá đơn mua");
+        if (receipt) parts.Add("nhập kho từ NCC");
+        if (production) parts.Add("thành phẩm sản xuất");
+        if (ret) parts.Add("hàng bán trả lại");
+        return parts.Count == 0 ? "không" : string.Join(", ", parts);
     }
 
     public static void Map(RouteGroupBuilder api)
@@ -128,10 +145,16 @@ public static class SystemExtraEndpoints
             foreach (var (a, label) in new[] { (rebateSale, "chiết khấu thương mại bên bán"), (accrualDebit, "Nợ trích trước chiết khấu"), (accrualCredit, "Có trích trước chiết khấu") })
                 if (a is not null && (!accounts.TryGetValue(a, out var acc) || !acc.IsDetail || !acc.IsActive))
                     throw new ErpException($"TK {label} {a} không có trong hệ thống tài khoản hoặc không phải TK chi tiết đang dùng.");
+            // Kiểm tra chất lượng khi nhập (158): trống = giữ. Áp dụng cho phiếu nhập ghi sổ / sửa từ nay (phiếu đã ghi sổ không tự lập phiếu kiểm).
+            var qcPurchase = i.QcOnPurchase ?? saved.QcOnPurchase;
+            var qcReceipt = i.QcOnReceipt ?? saved.QcOnReceipt;
+            var qcProduction = i.QcOnProduction ?? saved.QcOnProduction;
+            var qcReturn = i.QcOnReturn ?? saved.QcOnReturn;
+            var qcPendingOk = i.QcPendingAvailable ?? saved.QcPendingAvailable;
             await conn.ExecuteAsync("""
                 insert into company_settings(company_id, vat_period, cit_rate, noncash_threshold, large_cash_threshold, draft_age_days, holidays, payroll_pay_day,
-                    fx_rate_mode, advance_days, prepay_days, attachment_quota_mb, cit_prepay_min_percent, customer_prepay_days, expiry_warn_days, invoice_match, match_price_percent, match_qty_percent, atp_check, atp_warn_days, rebate_sale_account, rebate_accrual_debit, rebate_accrual_credit, updated_by, updated_at)
-                values (@companyId, @vat, @cit, @noncash, @largeCash, @draft, @holidays::date[], @payDay, @fxMode, @advanceDays, @prepayDays, @quotaMb, @citMin, @custPrepay, @expiryWarn, @match, @matchPrice, @matchQty, @atp, @atpDays, @rebateSale, @accrualDebit, @accrualCredit, @u, now())
+                    fx_rate_mode, advance_days, prepay_days, attachment_quota_mb, cit_prepay_min_percent, customer_prepay_days, expiry_warn_days, invoice_match, match_price_percent, match_qty_percent, atp_check, atp_warn_days, rebate_sale_account, rebate_accrual_debit, rebate_accrual_credit, qc_on_purchase, qc_on_receipt, qc_on_production, qc_on_return, qc_pending_available, updated_by, updated_at)
+                values (@companyId, @vat, @cit, @noncash, @largeCash, @draft, @holidays::date[], @payDay, @fxMode, @advanceDays, @prepayDays, @quotaMb, @citMin, @custPrepay, @expiryWarn, @match, @matchPrice, @matchQty, @atp, @atpDays, @rebateSale, @accrualDebit, @accrualCredit, @qcPurchase, @qcReceipt, @qcProduction, @qcReturn, @qcPendingOk, @u, now())
                 on conflict (company_id) do update set vat_period = excluded.vat_period, cit_rate = excluded.cit_rate,
                     noncash_threshold = excluded.noncash_threshold, large_cash_threshold = excluded.large_cash_threshold,
                     draft_age_days = excluded.draft_age_days, holidays = excluded.holidays, payroll_pay_day = excluded.payroll_pay_day,
@@ -141,10 +164,12 @@ public static class SystemExtraEndpoints
                     invoice_match = excluded.invoice_match, match_price_percent = excluded.match_price_percent, match_qty_percent = excluded.match_qty_percent,
                     atp_check = excluded.atp_check, atp_warn_days = excluded.atp_warn_days, rebate_sale_account = excluded.rebate_sale_account,
                     rebate_accrual_debit = excluded.rebate_accrual_debit, rebate_accrual_credit = excluded.rebate_accrual_credit,
+                    qc_on_purchase = excluded.qc_on_purchase, qc_on_receipt = excluded.qc_on_receipt, qc_on_production = excluded.qc_on_production,
+                    qc_on_return = excluded.qc_on_return, qc_pending_available = excluded.qc_pending_available,
                     updated_by = excluded.updated_by, updated_at = now()
-                """, new { companyId, vat, cit, noncash, largeCash, draft, holidays, payDay, fxMode, advanceDays, prepayDays, quotaMb, citMin, custPrepay, expiryWarn, match, matchPrice, matchQty, atp, atpDays, rebateSale, accrualDebit, accrualCredit, u = ctx.UserId() });
+                """, new { companyId, vat, cit, noncash, largeCash, draft, holidays, payDay, fxMode, advanceDays, prepayDays, quotaMb, citMin, custPrepay, expiryWarn, match, matchPrice, matchQty, atp, atpDays, rebateSale, accrualDebit, accrualCredit, qcPurchase, qcReceipt, qcProduction, qcReturn, qcPendingOk, u = ctx.UserId() });
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "settings", companyId,
-                $"GTGT {vat}, TNDN {cit}% (tạm nộp tối thiểu {citMin:0.##}%), ngưỡng {noncash:0} / {largeCash:0}, nháp {draft} ngày, {holidays.Length} ngày lễ, trả lương ngày {payDay}, tỷ giá {fxMode}, hoàn ứng {advanceDays} ngày, trả trước {prepayDays} ngày, khách trả trước {custPrepay} ngày, báo hạn dùng trước {expiryWarn} ngày, đối chiếu hoá đơn mua {(match ? $"bật (giá {matchPrice:0.##}%, SL {matchQty:0.##}%)" : "tắt")}, kiểm tra đáp ứng đơn bán {(atp ? $"bật (nhắc trước {atpDays} ngày)" : "tắt")}, TK chiết khấu thương mại {rebateSale ?? "(chưa chọn)"}, trích trước chiết khấu {(accrualDebit is null ? "không" : $"Nợ {accrualDebit} / Có {accrualCredit}")}, hạn mức tệp {(quotaMb is int m ? $"{m} MB" : "không giới hạn")}");
+                $"GTGT {vat}, TNDN {cit}% (tạm nộp tối thiểu {citMin:0.##}%), ngưỡng {noncash:0} / {largeCash:0}, nháp {draft} ngày, {holidays.Length} ngày lễ, trả lương ngày {payDay}, tỷ giá {fxMode}, hoàn ứng {advanceDays} ngày, trả trước {prepayDays} ngày, khách trả trước {custPrepay} ngày, báo hạn dùng trước {expiryWarn} ngày, đối chiếu hoá đơn mua {(match ? $"bật (giá {matchPrice:0.##}%, SL {matchQty:0.##}%)" : "tắt")}, kiểm tra đáp ứng đơn bán {(atp ? $"bật (nhắc trước {atpDays} ngày)" : "tắt")}, TK chiết khấu thương mại {rebateSale ?? "(chưa chọn)"}, trích trước chiết khấu {(accrualDebit is null ? "không" : $"Nợ {accrualDebit} / Có {accrualCredit}")}, kiểm tra chất lượng khi nhập: {QcText(qcPurchase, qcReceipt, qcProduction, qcReturn)}{(qcPendingOk ? " (hàng chờ kiểm tính vào tồn dùng được khi hoạch định)" : "")}, hạn mức tệp {(quotaMb is int m ? $"{m} MB" : "không giới hạn")}");
             return Results.Ok(await SettingsAsync(conn, companyId));
         }).RequirePerm(Perm.SysAdmin);
 

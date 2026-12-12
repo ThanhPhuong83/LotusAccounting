@@ -255,6 +255,11 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             select m.serial_id from period_jobs j join trade_lines t on t.voucher_id = j.voucher2_id join trade_line_serials m on m.trade_line_id = t.id
             where j.company_id = @companyId and j.job = 'costing' and j.year = @y and j.month = @m
             """, new { companyId, y, m }, tx);
+        // Phiếu kiểm tra chất lượng thành phẩm của lượt cũ (158): tách ra trước khi xoá phiếu nhập cũ, gắn lại vào dòng cùng mặt hàng / kho / số lượng
+        // của phiếu nhập mới (giữ kết quả, kết luận, xử lý hàng không đạt).
+        var oldNk = await conn.ExecuteScalarAsync<long?>(
+            "select voucher2_id from period_jobs where company_id = @companyId and job = 'costing' and year = @y and month = @m", new { companyId, y, m }, tx);
+        var qcDetached = oldNk is long onk ? await QcStore.DetachAsync(conn, tx, onk) : [];
         await RemoveRun(conn, tx, companyId, "costing", y, m, checkSerials: false);
         var plan = await PlanCosting(conn, tx, companyId, input, []);
 
@@ -266,10 +271,15 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             nkId = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput(
                 "NK", null, MonthEnd(y, m), null, null, null, null, null, $"Nhập kho thành phẩm hoàn thành tháng {m:00}/{y}", "154",
                 null, null, null, null, null, 0, true, plan.NkLines));
-        await SerialStore.EnsureAsync(conn, tx, companyId, nkId, oldSerials);
 
         var z = plan.Pools.Sum(p => p.Total - p.TransferOut);
         var runId = await SaveRun(conn, tx, companyId, userId, "costing", y, m, gtId, nkId, z, plan.Detail);
+        // Phiếu nhập thành phẩm đã gắn với lượt tính giá thành → lập phiếu kiểm (thành phẩm nhập từ sản xuất), gắn lại phiếu kiểm cũ.
+        if (nkId is long nnk) await QcStore.SyncAsync(conn, tx, companyId, nnk, true);
+        await QcStore.ReattachAsync(conn, tx, qcDetached, nkId);
+        if (nkId is long nnk2) await TradeService.EnsureNoNegativeStock(conn, tx, companyId,
+            await conn.QueryAsync<(int, int)>("select distinct item_id, warehouse_id from stock_entries where voucher_id = @nnk2", new { nnk2 }, tx));
+        await SerialStore.EnsureAsync(conn, tx, companyId, nkId, oldSerials);
         foreach (var (jobId, sp) in plan.Elements)
             for (var e = 0; e < CostElements.Keys.Length; e++)
                 await conn.ExecuteAsync("""

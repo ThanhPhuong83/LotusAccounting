@@ -1,5 +1,30 @@
 # TASK LOG
 
+## 2026-12-12 — Claude — Kiểm tra chất lượng khi nhập (158)
+- Người dùng "Tiếp nhé" → TODO_AI.md ERP-GAPS-2 mục (5). Đã hỏi người dùng 4 quyết định: cách giữ hàng (khoá tồn trong cùng kho — hàng vẫn ghi 156,
+  phần chờ kiểm / không đạt bị khoá), phiếu nhập phải kiểm (cả hoá đơn mua, nhập kho từ NCC, thành phẩm sản xuất, hàng bán trả lại — mỗi loại bật / tắt ở
+  Tuỳ chọn đơn vị), xử lý không đạt (cả trả lại NCC, nhận có điều kiện + giảm giá, xuất huỷ, chuyển kho hàng lỗi), nội dung kiểm (kế hoạch theo chỉ tiêu).
+- 158: `items.qc_required`; `company_settings.qc_on_purchase / qc_on_receipt / qc_on_production / qc_on_return` (mặc định bật), `qc_pending_available`
+  (mặc định tắt); `qc_plans` (mặt hàng hoặc nhóm, một kế hoạch hiệu lực mỗi mặt hàng / nhóm) + `qc_plan_criteria` (định tính / định lượng min–max, đơn vị,
+  phương pháp); `qc_inspections` (khoá theo chứng từ + số dòng vì dòng hàng lập lại khi sửa) + `qc_inspection_results`, `qc_rejected_serials`;
+  `qc_dispositions` + `qc_disposition_serials`; `attachments.qc_inspection_id`; view `qc_hold_moves` (số khoá theo ngày: chờ kiểm từ ngày nhập đến ngày kết
+  luận, không đạt từ ngày kết luận đến khi xử lý); `supplier_evaluations.qc_score`, `w_qc`.
+- `QcStore.SyncAsync` chạy khi ghi sổ / ghi sổ lại chứng từ (trước kiểm âm kho): lập phiếu chờ kiểm cho dòng nhập của mặt hàng phải kiểm, xoá phiếu chờ
+  kiểm không còn hợp lệ, giữ phiếu đã kết luận (chứng từ nhập có phiếu đã kết luận bị khoá sửa — 409). Cũng chạy ở lệnh lắp ráp và Tính giá thành (gỡ /
+  gắn lại phiếu kiểm khi lập lại phiếu nhập thành phẩm).
+- Tồn dùng được = tồn − khoá: áp ở kiểm âm kho theo ngày (`EnsureNoNegativeStock`), lô đích danh (`EnsureLotBalances`), serial (`QcStore.EnsureSerialsAsync`),
+  khả năng đáp ứng đơn bán và MRP (hàng chờ kiểm tính là có nếu bật `qc_pending_available`).
+- `QcEndpoints` (`/qc`): kế hoạch kiểm, phiếu kiểm (ghi kết quả — định lượng tự xét đạt theo min–max; kết luận / huỷ kết luận — quyền `qc.approve`, kỳ
+  chưa khoá), xử lý hàng không đạt: trả lại NCC (TM theo dòng hoá đơn mua / phiếu nhập, giá + thuế của dòng gốc), nhận có điều kiện (giảm giá → CP chỉ giảm
+  giá cho dòng nhập, cả số giảm vào giá trị tồn), xuất huỷ (XK, TK Nợ chọn), chuyển kho hàng lỗi (CK, hàng ở kho mới vẫn khoá đến khi xử lý tiếp); huỷ xử
+  lý (xoá chứng từ, chặn khi làm âm vị trí). Chứng từ do xử lý lập bị khoá sửa. Tồn chờ kiểm / không đạt; tỷ lệ không đạt theo NCC.
+- Đánh giá NCC thêm tiêu chí "Kiểm tra nhập" (điểm = % giá trị đạt, trọng số mặc định 0). Việc cần làm: phiếu chờ kiểm, hàng không đạt chưa xử lý.
+  Quyền mới `qc.edit`, `qc.approve`. Đính kèm biên bản vào phiếu kiểm.
+- Web: màn "Kiểm tra chất lượng khi nhập" (Tồn kho → Nghiệp vụ); mặt hàng thêm "Kiểm tra chất lượng khi nhập"; Tuỳ chọn đơn vị mục kiểm tra chất lượng;
+  đánh giá NCC thêm trọng số / cột / tab phiếu kiểm.
+- Kiểm thử: `dotnet test` 864/864 (`QcTests` mới); `npx tsc -b`; t205 (mới) — đạt; `ui/erp-205-shot.js` — đạt, đã xem ảnh; hồi quy t058, t153, t154, t155, t156, t164, t170, t175, t176, t177, t178,
+  t182, t184, t187 (serial), t190 (MRP), t194 (lắp ráp + giá thành), t197, t201, t203 (ATP), t204 — đạt.
+
 ## 2026-12-12 — Claude — Chiết khấu thương mại theo doanh số (157)
 - Người dùng "Tiếp nhé. bạn không được suy diễn, bạn làm sau đáp ứng 1 doanh nghiệp lớn nhé" → TODO_AI.md ERP-GAPS-2 mục (4). Đã hỏi người dùng 4 quyết định
   nghiệp vụ: trích trước (có, TK do đơn vị chọn), quyết toán (cả hai cách của NĐ 70/2025), phạm vi (cả bán và mua), TK bên bán (đơn vị chọn ở tuỳ chọn).

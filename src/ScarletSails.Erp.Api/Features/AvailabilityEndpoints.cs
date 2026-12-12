@@ -1,3 +1,4 @@
+using System.Data;
 using Dapper;
 using Npgsql;
 using ScarletSails.Erp.Api.Domain;
@@ -28,6 +29,10 @@ public static class AvailabilityEndpoints
     }
 
     private static readonly DateTime Epoch = new(2000, 1, 1);
+
+    /// <summary>Tuỳ chọn đơn vị (158): hàng chờ kiểm tra chất lượng tính vào tồn dùng được khi kiểm đáp ứng đơn bán / hoạch định vật tư.</summary>
+    internal static async Task<bool> QcPendingAvailableAsync(IDbConnection conn, IDbTransaction? tx, int companyId)
+        => await conn.ExecuteScalarAsync<bool?>("select qc_pending_available from company_settings where company_id = @companyId", new { companyId }, tx) ?? false;
 
     /// <summary>Tồn và luồng hàng của các mặt hàng (null = mọi mặt hàng có luồng hàng).</summary>
     internal static async Task<Data> LoadAsync(NpgsqlConnection conn, int companyId, DateTime start, int[]? itemIds)
@@ -75,14 +80,30 @@ public static class AvailabilityEndpoints
             if (s.Out > 0) flows.Add((s.ItemId, new AtpFlow(s.Date, s.Out, false, "OUT", $"Xuất kho {s.No}")));
         }
 
+        // Hàng khoá kiểm tra chất lượng (158): không đạt chưa xử lý luôn trừ; chờ kiểm trừ trừ khi đơn vị chọn tính vào tồn dùng được.
+        var pendingOk = await QcPendingAvailableAsync(conn, null, companyId);
+        var hp = new { companyId, start, items = itemIds, pendingOk };
+        foreach (var h in await conn.QueryAsync<(int ItemId, DateTime Date, decimal Qty, string No)>("""
+                select m.item_id, m.d::timestamp, sum(m.qty), q.insp_no from qc_hold_moves m join qc_inspections q on q.id = m.inspection_id
+                where m.company_id = @companyId and m.d > @start::date and (@items::int[] is null or m.item_id = any(@items))
+                  and (not @pendingOk or m.stage = 'rejected')
+                group by m.item_id, m.d, q.insp_no having sum(m.qty) <> 0
+                """, hp))
+            flows.Add((h.ItemId, h.Qty > 0
+                ? new AtpFlow(h.Date, h.Qty, false, "QC", $"Khoá kiểm tra chất lượng {h.No}")
+                : new AtpFlow(h.Date, -h.Qty, true, "QC", $"Giải phóng / xử lý hàng kiểm {h.No}")));
+
         var onHand = (await conn.QueryAsync<(int ItemId, decimal Qty)>("""
             select item_id, sum(q) from (
                 select item_id, quantity as q from item_openings where company_id = @companyId and (@items::int[] is null or item_id = any(@items))
                 union all
                 select item_id, qty_in - qty_out from stock_entries where company_id = @companyId and posting_date <= @start::date
                   and (@items::int[] is null or item_id = any(@items))
+                union all
+                select item_id, -qty from qc_hold_moves where company_id = @companyId and d <= @start::date
+                  and (@items::int[] is null or item_id = any(@items)) and (not @pendingOk or stage = 'rejected')
             ) x group by item_id
-            """, p)).ToDictionary(x => x.ItemId, x => x.Qty);
+            """, hp)).ToDictionary(x => x.ItemId, x => x.Qty);
         return new Data(start, onHand, flows.ToLookup(x => x.ItemId, x => x.Flow), so.ToDictionary(l => l.Id));
     }
 

@@ -13,7 +13,10 @@
       thành giảm giá hàng bán / hàng mua)~~ (157 — còn có thể: hoá đơn ngoại tệ (đang chặn, quyết toán tay), trích trước bên mua, sửa điều khoản thoả thuận đã
       quyết toán bằng phụ lục / phiên bản, duyệt hai người (người lập khác người duyệt), nhóm khách hàng / nhiều khách chung một thoả thuận, gộp doanh số
       nhiều đơn vị, mẫu bảng kê theo hướng dẫn của cơ quan thuế khi có; kế toán trưởng xác nhận TK chi tiết 5211… theo TT99/2025 — chưa kiểm chứng được
-      văn bản, đang để đơn vị tự chọn ở Tuỳ chọn đơn vị); (5) kiểm tra chất lượng khi nhập (hàng chờ kiểm chưa xuất được, đạt / không đạt → trả nhà cung cấp);
+      văn bản, đang để đơn vị tự chọn ở Tuỳ chọn đơn vị); ~~(5) kiểm tra chất lượng khi nhập (hàng chờ kiểm chưa xuất được, đạt / không đạt → trả nhà cung cấp)~~
+      (158 — còn có thể: khoá riêng từng vị trí trong kho (đang khoá theo kho), kiểm giảm tần suất theo lịch sử đạt của NCC / bảng lấy mẫu tự tính cỡ mẫu,
+      kiểm lại định kỳ hàng tồn lâu / sắp hết hạn, giảm giá nhận có điều kiện khi hàng đã chuyển sang kho khác (đang trừ giá trị tồn theo dòng nhập gốc),
+      phiếu kiểm cho phiếu nhập ngoại tệ trả lại theo tỷ giá khác, chưa có test live cho tính lại giá thành gắn lại phiếu kiểm SX);
       (6) truy xuất lô (lô nguyên vật liệu → lệnh sản xuất / lắp ráp → lô thành phẩm → khách đã mua, phục vụ thu hồi);
       (7) bảo trì thiết bị nội bộ (kế hoạch bảo trì TSCĐ, lệnh bảo trì, vật tư / chi phí vào TSCĐ hoặc chi phí); (8) gia công ngoài (xuất nguyên vật liệu
       cho bên gia công, theo dõi tồn ở bên gia công, nhận thành phẩm + phí gia công); (9) công đoạn sản xuất, trung tâm công việc, năng lực máy;

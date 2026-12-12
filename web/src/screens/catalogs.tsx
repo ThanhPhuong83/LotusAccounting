@@ -482,7 +482,7 @@ export const itemCatalog: CatalogSpec = {
   toolbar: (sel) => <ItemUnitsButton sel={sel} />,
   defaults: {
     unit: 'Cái', item_type: 'goods', group_id: null, vat_rate: 10, sale_price: 0, purchase_price: 0, min_stock: 0, max_stock: 0, supplier_id: null, is_active: true, cost_method: 'average',
-    track_serial: false, warranty_months: 0, lead_time_days: 0, min_order_qty: 0, order_multiple: 0, supply_type: 'auto',
+    track_serial: false, qc_required: false, warranty_months: 0, lead_time_days: 0, min_order_qty: 0, order_multiple: 0, supply_type: 'auto',
     inventory_account: '', revenue_account: '', cogs_account: '', expense_account: '',
   },
   columns: [
@@ -500,6 +500,7 @@ export const itemCatalog: CatalogSpec = {
     { key: 'cost_method', title: 'Tính giá xuất', width: 120, value: (r) => COST_METHOD_LABEL[String(r.cost_method)] ?? '' },
     { key: 'track_serial', title: 'Serial', type: 'bool', width: 70 },
     { key: 'warranty_months', title: 'Bảo hành (tháng)', type: 'number', decimals: 0, width: 100 },
+    { key: 'qc_required', title: 'Kiểm tra khi nhập', type: 'bool', width: 90 },
     { key: 'supply_type', title: 'Cung ứng (MRP)', width: 110, value: (r) => SUPPLY_TYPE_LABEL[String(r.supply_type)] ?? '' },
     { key: 'lead_time_days', title: 'Thời gian mua / SX (ngày)', type: 'number', decimals: 0, width: 110 },
     { key: 'inventory_account', title: 'TK kho', width: 70, align: 'center' },
@@ -545,6 +546,10 @@ export const itemCatalog: CatalogSpec = {
     {
       key: 'track_serial', label: 'Theo dõi số serial', type: 'bool',
       help: 'Máy móc, thiết bị điện tử…: nhập / xuất / chuyển kho / trả lại phải ghi đủ số serial (số serial = số lượng) mới ghi sổ được; tra cứu serial, bảo hành theo serial. Chỉ bật cho mặt hàng chưa có phát sinh kho.',
+    },
+    {
+      key: 'qc_required', label: 'Kiểm tra chất lượng khi nhập', type: 'bool',
+      help: 'Ghi sổ phiếu nhập (loại chọn ở Tuỳ chọn) sinh phiếu kiểm tra chất lượng theo kế hoạch kiểm của mặt hàng / nhóm; hàng chờ kiểm và không đạt bị khoá, không xuất được đến khi kết luận / xử lý. Không áp dụng cho dịch vụ.',
     },
     { key: 'warranty_months', label: 'Bảo hành (tháng)', type: 'int', help: 'Hạn bảo hành tính từ ngày bán / giao hàng; 0 = không bảo hành.' },
     {

@@ -316,6 +316,25 @@ public static class TodoEndpoints
                 + " Quyết toán (hoặc chốt kỳ không đạt) ở Chiết khấu thương mại theo doanh số.", due.Count, null, sale > 0 ? "sales/rebates" : "purchase/rebates"));
         });
 
+        // Kiểm tra chất lượng khi nhập (158): hàng chờ kiểm (đang khoá, chưa xuất được), hàng không đạt chưa xử lý.
+        await Try("qc-pending", async () =>
+        {
+            var r = await conn.QuerySingleAsync<(int Pending, DateTime? Oldest, int Open)>("""
+                select (select count(*) from qc_inspections where company_id = @companyId and status = 'pending' and voucher_id is not null)::int,
+                       (select min(receipt_date) from qc_inspections where company_id = @companyId and status = 'pending' and voucher_id is not null)::timestamp,
+                       (select count(*) from (select inspection_id from qc_hold_moves where company_id = @companyId and stage = 'rejected'
+                                              group by inspection_id having sum(qty) > 0) x)::int
+                """, new { companyId });
+            if (r.Pending > 0)
+                items.Add(new("qc-pending", "warn", $"{r.Pending} phiếu nhập đang chờ kiểm tra chất lượng",
+                    $"Hàng chờ kiểm đang khoá, chưa xuất / bán được; phiếu cũ nhất nhập ngày {Day(r.Oldest!.Value)}. Ghi kết quả, kết luận ở Kiểm tra chất lượng khi nhập.",
+                    r.Pending, null, "inventory/quality"));
+            if (r.Open > 0)
+                items.Add(new("qc-rejected", "warn", $"{r.Open} phiếu kiểm còn hàng không đạt chưa xử lý",
+                    "Hàng không đạt đang khoá — xử lý (trả nhà cung cấp, nhận có điều kiện, xuất huỷ hoặc chuyển kho hàng lỗi) ở Kiểm tra chất lượng khi nhập.",
+                    r.Open, null, "inventory/quality"));
+        });
+
         // Dịch vụ sau bán (146): phiếu dịch vụ quá hạn xử lý (có phiếu khẩn đang mở → cần xử lý ngay), kỳ bảo trì quá hạn / sắp đến (7 ngày) chưa lập phiếu,
         // hợp đồng dịch vụ sắp hết hạn (30 ngày) để gia hạn.
         await Try("service-tickets", async () =>

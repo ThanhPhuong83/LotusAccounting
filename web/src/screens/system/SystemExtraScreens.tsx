@@ -32,6 +32,12 @@ export type CompanySettings = {
   /** Khả năng đáp ứng đơn bán: dải kiểm tra trên đơn bán, nhắc dòng không đủ hàng trước hạn giao (ngày). */
   atp_check?: boolean;
   atp_warn_days?: number;
+  /** Kiểm tra chất lượng khi nhập (158): loại phiếu nhập phải kiểm; hàng chờ kiểm có tính là đủ hàng cho đơn bán / MRP không. */
+  qc_on_purchase?: boolean;
+  qc_on_receipt?: boolean;
+  qc_on_production?: boolean;
+  qc_on_return?: boolean;
+  qc_pending_available?: boolean;
   /** Chiết khấu thương mại theo doanh số (157): TK ghi Nợ khoản chiết khấu cho khách; TK Nợ / Có trích trước hằng tháng (trống = không trích).
    *  Gửi chuỗi rỗng để bỏ chọn (null = giữ nguyên). */
   rebate_sale_account?: string | null;
@@ -194,6 +200,25 @@ export function CompanySettingsScreen() {
             <label className="fld"><span>Nhắc dòng không đủ hàng có hạn giao trong (ngày)</span>
               <MoneyInput value={s.atp_warn_days ?? 7} decimals={0} disabled={!canEdit || s.atp_check === false}
                 onChange={(v) => set({ atp_warn_days: Math.min(90, Math.max(0, Math.round(v ?? 0))) })} /></label>
+          </div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Kiểm tra chất lượng khi nhập</div>
+          <div className="form-grid">
+            <span className="muted small span2">
+              Mặt hàng đánh dấu "Kiểm tra chất lượng khi nhập" sinh phiếu kiểm khi ghi sổ các loại chứng từ chọn dưới đây. Hàng chờ kiểm / không đạt vẫn ghi vào kho
+              nhưng bị khoá — không xuất bán, xuất dùng, chuyển kho được cho đến khi kết luận đạt hoặc xử lý (trả lại, nhận có điều kiện, xuất huỷ, chuyển kho hàng lỗi).
+              Thay đổi áp dụng cho chứng từ ghi sổ / ghi sổ lại sau khi lưu.
+            </span>
+            <label className="fld fld-check"><input type="checkbox" data-testid="qc-on-purchase" checked={s.qc_on_purchase ?? true} disabled={!canEdit}
+              onChange={(e) => set({ qc_on_purchase: e.target.checked })} /> Hoá đơn mua hàng</label>
+            <label className="fld fld-check"><input type="checkbox" data-testid="qc-on-receipt" checked={s.qc_on_receipt ?? true} disabled={!canEdit}
+              onChange={(e) => set({ qc_on_receipt: e.target.checked })} /> Phiếu nhập kho từ nhà cung cấp</label>
+            <label className="fld fld-check"><input type="checkbox" data-testid="qc-on-production" checked={s.qc_on_production ?? true} disabled={!canEdit}
+              onChange={(e) => set({ qc_on_production: e.target.checked })} /> Thành phẩm nhập từ sản xuất / lắp ráp</label>
+            <label className="fld fld-check"><input type="checkbox" data-testid="qc-on-return" checked={s.qc_on_return ?? true} disabled={!canEdit}
+              onChange={(e) => set({ qc_on_return: e.target.checked })} /> Hàng bán bị trả lại</label>
+            <label className="fld fld-check span2"><input type="checkbox" data-testid="qc-pending-available" checked={s.qc_pending_available ?? false} disabled={!canEdit}
+              onChange={(e) => set({ qc_pending_available: e.target.checked })} /> Tính hàng chờ kiểm là đủ hàng khi xét khả năng đáp ứng đơn bán / MRP
+              (hàng không đạt luôn bị loại)</label>
           </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Chiết khấu thương mại theo doanh số</div>
           <div className="form-grid">

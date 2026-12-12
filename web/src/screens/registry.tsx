@@ -36,6 +36,7 @@ import { CashCountScreen } from './cash/CashCountScreen';
 import { BankConfirmScreen } from './cash/BankConfirmScreen';
 import { RecurringVoucherScreen } from './gl/RecurringVoucherScreen';
 import { AssemblyScreen } from './inventory/AssemblyScreen';
+import { QcScreen } from './inventory/QcScreen';
 import { PurchaseXmlScreen } from './purchase/PurchaseXmlScreen';
 import { DeferredRevenueScreen } from './period/DeferredRevenueScreen';
 import { SegmentProfitScreen } from './reports/SegmentProfitScreen';
@@ -336,6 +337,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/stocktakes', title: 'Kiểm kê kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem ke bien ban thua thieu 1381 3381 chenh lech', render: () => <StocktakeScreen /> },
   { key: 'inventory/bin-moves', title: 'Điều chuyển vị trí trong kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'vi tri ngan ke o xep hang doi ke bin', render: () => <BinMoveScreen /> },
   { key: 'inventory/assembly', title: 'Lắp ráp, tháo dỡ', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lap rap thao do linh kien bo phan dinh muc 154 gop hang tach hang', render: () => <AssemblyScreen /> },
+  { key: 'inventory/quality', title: 'Kiểm tra chất lượng khi nhập', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem tra chat luong qc kcs nghiem thu hang nhap chi tieu mau khong dat tra lai huy hang loi chap nhan co dieu kien giam gia khoa ton', render: () => <QcScreen /> },
   { key: 'inventory/production-orders', title: 'Lệnh sản xuất', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lenh san xuat xuat nvl thanh pham', render: () => <ProductionOrderScreen /> },
   { key: 'inventory/lot-expiry', title: 'Tồn kho theo lô, hạn dùng', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'han dung hsd het han lo fefo duoc pham thuc pham', render: () => <LotExpiryScreen /> },
   { key: 'inventory/charts', title: 'Biểu đồ kho', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'bieu do ton kho nhap xuat cham luan chuyen gia tri ton', render: () => <InventoryDashboard /> },

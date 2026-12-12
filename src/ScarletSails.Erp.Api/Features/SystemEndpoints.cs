@@ -40,6 +40,8 @@ public static class SystemEndpoints
         [Perm.PaymentRelease] = "Gỡ chặn thanh toán hoá đơn mua lệch đơn mua (giá / số lượng vượt dung sai)",
         [Perm.RebateEdit] = "Lập / sửa thoả thuận chiết khấu thương mại theo doanh số",
         [Perm.RebateApprove] = "Duyệt thoả thuận chiết khấu thương mại, quyết toán / huỷ quyết toán chiết khấu",
+        [Perm.QcEdit] = "Kế hoạch kiểm, ghi kết quả kiểm tra chất lượng hàng nhập",
+        [Perm.QcApprove] = "Kết luận kiểm tra chất lượng (giải phóng hàng), xử lý hàng không đạt (trả NCC, giảm giá, xuất huỷ, chuyển kho hàng lỗi)",
     };
 
     public static void Map(RouteGroupBuilder api)

@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-12 — Kiểm tra chất lượng khi nhập
+- Mặt hàng đánh dấu **Kiểm tra chất lượng khi nhập**: ghi sổ hoá đơn mua, phiếu nhập kho từ nhà cung cấp, phiếu nhập thành phẩm sản xuất / lắp ráp, hàng
+  bán bị trả lại (từng loại bật / tắt ở **Tuỳ chọn đơn vị**) tự lập **phiếu kiểm tra chất lượng**. Hàng vẫn vào kho nhưng phần chờ kiểm bị **khoá** —
+  không bán, xuất, chuyển kho được (kể cả theo lô, serial).
+- **Kế hoạch kiểm** theo mặt hàng hoặc nhóm hàng: các chỉ tiêu định tính (đạt / không đạt) hoặc định lượng (giới hạn dưới / trên, đơn vị), phương pháp,
+  cách lấy mẫu. Phiếu kiểm ghi cỡ mẫu, người kiểm, kết quả từng chỉ tiêu, đính kèm biên bản; **kết luận** số đạt (giải phóng) và số không đạt + lý do.
+- **Xử lý hàng không đạt**: trả lại nhà cung cấp, nhận có điều kiện kèm giảm giá, xuất huỷ, chuyển sang kho hàng lỗi — chương trình tự lập chứng từ.
+- Báo cáo tồn chờ kiểm / không đạt, **tỷ lệ không đạt theo nhà cung cấp**; **Đánh giá nhà cung cấp** thêm tiêu chí kiểm tra khi nhập (trọng số đơn vị tự
+  đặt). **Việc cần làm** nhắc phiếu chờ kiểm và hàng không đạt chưa xử lý.
+
 ## 2026-12-12 — Chiết khấu thương mại theo doanh số
 - Màn **Chiết khấu thương mại theo doanh số** (Bán hàng → Nghiệp vụ) và **Chiết khấu thương mại được hưởng theo doanh số** (Mua hàng → Nghiệp vụ): lập
   thoả thuận với khách hàng / nhà cung cấp — thời hạn, kỳ quyết toán (tháng / quý / nửa năm / năm / cả thời hạn), căn cứ doanh số hoặc số lượng, bậc thang

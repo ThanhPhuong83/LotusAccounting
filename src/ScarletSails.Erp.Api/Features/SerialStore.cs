@@ -133,6 +133,8 @@ public static class SerialStore
             var (err, _) = SerialRules.Walk($"{names[id].No} ({names[id].Item})", moves.GetValueOrDefault(id) ?? []);
             if (err is not null) throw new ErpException(err);
         }
+        // Serial đang khoá kiểm tra chất lượng (158): chờ kiểm / không đạt chưa xử lý.
+        await QcStore.EnsureSerialsAsync(conn, tx, ids);
     }
 
     /// <summary>Biến động (chứng từ đã ghi sổ + tồn đầu kỳ) của các serial; <paramref name="excludeVoucher"/>: bỏ một chứng từ (đang lập lại).</summary>

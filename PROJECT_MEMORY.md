@@ -226,6 +226,13 @@
 - **Đánh giá nhà cung cấp (155)**: điểm tính lại mỗi lần từ chứng từ (không lưu tạm); `supplier_evaluations` chỉ là ảnh chụp khi bấm "Lưu kết quả kỳ"
   (duy nhất NCC × kỳ, lưu lại thay điểm giữ ghi chú; NCC không có tiêu chí nào có số liệu thì không lưu). Ngày giao lấy `orders.delivery_date` (đầu đơn).
   Hạng gần nhất cho màn khác: `SupplierEvaluationEndpoints.LatestAsync` (theo `period_to` mới nhất). Công thức ở `Domain/SupplierScore`.
+- **Kiểm tra chất lượng khi nhập (158)**: hàng chờ kiểm / không đạt vẫn ghi vào kho (`stock_entries`), khoá bằng view `qc_hold_moves` (số khoá theo ngày,
+  mức kho — không khoá riêng vị trí). **Mọi kiểm tra xuất kho mới phải trừ số khoá**: âm kho theo ngày (`TradeService.EnsureNoNegativeStock`), lô đích danh
+  (`EnsureLotBalances`), serial (`QcStore.EnsureSerialsAsync` gọi từ `SerialStore.EnsureAsync`), ATP / MRP (`qc_pending_available`). Phiếu kiểm khoá theo
+  (voucher_id, line_no) — dòng hàng lập lại khi sửa; `QcStore.SyncAsync` chạy trong `RebuildAsync` khi không phải tính lại (và ở lắp ráp, Tính giá thành với
+  `DetachAsync` / `ReattachAsync`). Phiếu nhập có phiếu kiểm đã kết luận bị khoá (`EnsureReceiptFreeAsync`); chứng từ do xử lý lập chỉ huỷ bằng huỷ xử lý
+  (`EnsureNotDispositionAsync`). Chứng từ xử lý ghi sổ ở ngày xử lý, dòng xử lý ghi trước để số khoá giảm cùng lúc với tồn. CP giảm giá nhận có điều kiện:
+  `SoldQty = 0` — cả số giảm vào giá trị tồn của dòng nhập.
 - **Chiết khấu thương mại theo doanh số (157)**: căn cứ tính lại mỗi lần từ chứng từ (`RebateEndpoints.BasisAsync`): bên bán HD theo ngày chứng từ, bên mua
   MH (chỉ hàng tồn kho) theo ngày hoá đơn NCC; chứng từ có `rebate_settlement_id` luôn bị loại. Trừ trả lại / giảm giá theo ngày phát sinh trong kỳ (cả của
   hoá đơn kỳ trước). Quyết toán chụp căn cứ + bảng kê (`rebate_settlement_lines`), hoá đơn phát sinh sau trong kỳ không tự tính lại (bảng kê báo lệch).

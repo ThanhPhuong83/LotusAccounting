@@ -371,8 +371,13 @@ public static class MrpEndpoints
                 union all
                 select item_id, qty_in - qty_out from stock_entries where company_id = @companyId and item_id = any(@idArr) and posting_date <= @start::date
                   and (@wh::int[] is null or warehouse_id = any(@wh))
+                union all
+                -- Hàng khoá kiểm tra chất lượng (158): không đạt chưa xử lý luôn trừ; chờ kiểm trừ trừ khi đơn vị chọn tính vào tồn dùng được.
+                select item_id, -qty from qc_hold_moves where company_id = @companyId and item_id = any(@idArr) and d <= @start::date
+                  and (@wh::int[] is null or warehouse_id = any(@wh)) and (not @pendingOk or stage = 'rejected')
             ) x group by item_id
-            """, new { companyId, idArr, start, wh }, tx)).ToDictionary(x => x.ItemId, x => x.Qty);
+            """, new { companyId, idArr, start, wh, pendingOk = await AvailabilityEndpoints.QcPendingAvailableAsync(conn, tx, companyId) }, tx))
+            .ToDictionary(x => x.ItemId, x => x.Qty);
 
         var items = rows.ToDictionary(r => r.Id, r => new MrpItem(r.Id, r.Code, onHand.GetValueOrDefault(r.Id), i.UseSafetyStock ? r.MinStock : 0,
             r.LeadTimeDays, r.MinOrderQty, r.OrderMultiple, r.SupplyType == "make" || (r.SupplyType == "auto" && r.HasBom)));

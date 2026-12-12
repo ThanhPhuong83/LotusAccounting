@@ -5,18 +5,18 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record SupplierEvalSaveInput(DateTime From, DateTime To, int? WPrice, int? WTime, int? WQty, int? WQuality, int? GraceDays);
+public sealed record SupplierEvalSaveInput(DateTime From, DateTime To, int? WPrice, int? WTime, int? WQty, int? WQuality, int? GraceDays, int? WQc = null);
 public sealed record SupplierEvalNoteInput(string? Note);
 
 /// <summary>
 /// Đánh giá nhà cung cấp (155): giá (so bình quân các nhà cung cấp cùng mặt hàng), giao đúng hạn / đủ số lượng (theo dòng đơn mua có hạn giao trong kỳ),
-/// chất lượng (trả lại + giảm giá hàng mua so với giá trị mua). Tính lại mỗi lần từ chứng từ đã ghi sổ; lưu kết quả kỳ để xem lịch sử / xếp hạng gần nhất.
+/// chất lượng (trả lại + giảm giá hàng mua so với giá trị mua), kiểm tra khi nhập (tỷ lệ đạt theo giá trị của phiếu kiểm tra chất lượng — 158). Tính lại mỗi lần từ chứng từ đã ghi sổ; lưu kết quả kỳ để xem lịch sử / xếp hạng gần nhất.
 /// </summary>
 public static class SupplierEvaluationEndpoints
 {
     internal sealed record EvalRow(int PartnerId, string PartnerCode, string PartnerName, decimal Purchase, decimal? PriceDiffPercent, int PoLines, int LateLines,
         decimal PoValue, decimal OnTimeValue, decimal ReceivedValue, decimal Returns, decimal Allowances, int MatchIssues, SupplierScores Scores,
-        string? LastGrade, decimal? LastTotal, DateTime? LastPeriodTo);
+        string? LastGrade, decimal? LastTotal, DateTime? LastPeriodTo, int QcInspections = 0, decimal QcInspectedValue = 0, decimal QcRejectedValue = 0);
 
     private sealed record PoLine(int PartnerId, long Id, string OrderNo, string ItemCode, string ItemName, decimal Quantity, decimal Value, DateTime DeliveryDate,
         decimal OnTime, decimal Received, DateTime? FirstReceipt);
@@ -32,10 +32,10 @@ public static class SupplierEvaluationEndpoints
 
     private static int Grace(int? days) => days is int g ? (g is < 0 or > 60 ? throw new ErpException("Số ngày giao trễ cho phép từ 0 đến 60.") : g) : 0;
 
-    private static SupplierWeights Weights(int? p, int? t, int? q, int? k)
+    private static SupplierWeights Weights(int? p, int? t, int? q, int? k, int? qc = null)
     {
         var d = SupplierWeights.Default;
-        var w = new SupplierWeights(p ?? d.Price, t ?? d.Time, q ?? d.Quantity, k ?? d.Quality);
+        var w = new SupplierWeights(p ?? d.Price, t ?? d.Time, q ?? d.Quantity, k ?? d.Quality, qc ?? d.Inspection);
         w.Validate();
         return w;
     }
@@ -101,7 +101,9 @@ public static class SupplierEvaluationEndpoints
               and voucher_date between @from::date and @to::date and (@partnerId::int is null or partner_id = @partnerId)
             group by partner_id
             """, prm)).ToDictionary(x => x.Pid, x => x.N);
-        var ids = purchase.Keys.Concat(po.Select(p => p.PartnerId)).Concat(defects.Keys).Distinct().ToArray();
+        // Kiểm tra chất lượng khi nhập (158): phiếu kiểm hàng mua kết luận trong kỳ.
+        var qc = (await QcEndpoints.SupplierRatesAsync(conn, companyId, from, to, partnerId)).ToDictionary(x => x.PartnerId);
+        var ids = purchase.Keys.Concat(po.Select(p => p.PartnerId)).Concat(defects.Keys).Concat(qc.Keys).Distinct().ToArray();
         if (ids.Length == 0) return [];
         var names = (await conn.QueryAsync<(int Id, string Code, string Name)>(
             "select id, code, name from partners where company_id = @companyId and id = any(@ids)", new { companyId, ids })).ToDictionary(x => x.Id);
@@ -117,11 +119,14 @@ public static class SupplierEvaluationEndpoints
             var onTime = Math.Round(lines.Sum(l => Part(l, l.OnTime)), 0);
             var received = Math.Round(lines.Sum(l => Part(l, l.Received)), 0);
             var d = defects.GetValueOrDefault(id);
+            var k = qc.GetValueOrDefault(id);
             var scores = SupplierScore.Combine(SupplierScore.Price(diff), SupplierScore.Ratio(onTime, poValue), SupplierScore.Ratio(received, poValue),
-                SupplierScore.Quality(p.Net, d.Returns + d.Allowances), w);
+                SupplierScore.Quality(p.Net, d.Returns + d.Allowances), w,
+                k is null ? null : SupplierScore.Ratio(k.InspectedValue - k.RejectedValue, k.InspectedValue));
             var l0 = last.GetValueOrDefault(id);
             rows.Add(new(id, names[id].Code, names[id].Name, p.Net, diff, lines.Count, lines.Count(l => l.OnTime < l.Quantity), poValue, onTime, received,
-                d.Returns, d.Allowances, matches.GetValueOrDefault(id), scores, l0?.Grade, l0?.Total, l0?.PeriodTo));
+                d.Returns, d.Allowances, matches.GetValueOrDefault(id), scores, l0?.Grade, l0?.Total, l0?.PeriodTo, k?.Inspections ?? 0, k?.InspectedValue ?? 0,
+                k?.RejectedValue ?? 0));
         }
         return rows.OrderByDescending(r => r.Scores.Total ?? -1).ThenBy(r => r.PartnerCode, StringComparer.Ordinal).ToList();
     }
@@ -146,6 +151,8 @@ public static class SupplierEvaluationEndpoints
         po_lines = r.PoLines, late_lines = r.LateLines, po_value = r.PoValue, on_time_value = r.OnTimeValue, received_value = r.ReceivedValue,
         returns = r.Returns, allowances = r.Allowances, match_issues = r.MatchIssues,
         price_score = r.Scores.Price, time_score = r.Scores.Time, qty_score = r.Scores.Quantity, quality_score = r.Scores.Quality,
+        qc_inspections = r.QcInspections, qc_inspected_value = r.QcInspectedValue, qc_rejected_value = r.QcRejectedValue,
+        qc_reject_percent = r.QcInspectedValue > 0 ? Math.Round(100 * r.QcRejectedValue / r.QcInspectedValue, 2) : (decimal?)null, qc_score = r.Scores.Inspection,
         total_score = r.Scores.Total, grade = r.Scores.Grade, last_grade = r.LastGrade, last_total = r.LastTotal, last_period_to = r.LastPeriodTo,
     };
 
@@ -153,13 +160,13 @@ public static class SupplierEvaluationEndpoints
     {
         var g = api.MapGroup("/ap").RequireAuthorization().CompanyScope();
 
-        g.MapGet("/supplier-evaluation", async (HttpContext ctx, Db db, DateTime? from, DateTime? to, int? wPrice, int? wTime, int? wQty, int? wQuality, int? graceDays) =>
+        g.MapGet("/supplier-evaluation", async (HttpContext ctx, Db db, DateTime? from, DateTime? to, int? wPrice, int? wTime, int? wQty, int? wQuality, int? graceDays, int? wQc) =>
         {
             var (f, t) = Range(from, to);
-            var w = Weights(wPrice, wTime, wQty, wQuality);
+            var w = Weights(wPrice, wTime, wQty, wQuality, wQc);
             await using var conn = await db.OpenAsync();
             var rows = await EvaluateAsync(conn, ctx.CompanyId(), f, t, w, Grace(graceDays));
-            return Results.Ok(new { from = f, to = t, weights = new { price = w.Price, time = w.Time, qty = w.Quantity, quality = w.Quality }, rows = rows.Select(Json) });
+            return Results.Ok(new { from = f, to = t, weights = new { price = w.Price, time = w.Time, qty = w.Quantity, quality = w.Quality, qc = w.Inspection }, rows = rows.Select(Json) });
         }).RequirePerm(Perm.ReportView);
 
         // Chi tiết một nhà cung cấp: dòng đơn mua (đúng hạn / đủ), dòng mua so giá bình quân, chứng từ trả lại / giảm giá.
@@ -192,19 +199,28 @@ public static class SupplierEvaluationEndpoints
                 order by v.voucher_date, v.voucher_no
                 """, new { companyId, partnerId, from = f, to = t });
             var history = await conn.QueryAsync("""
-                select e.id, e.period_from, e.period_to, e.price_score, e.time_score, e.qty_score, e.quality_score, e.total_score, e.grade, e.note,
+                select e.id, e.period_from, e.period_to, e.price_score, e.time_score, e.qty_score, e.quality_score, e.qc_score, e.total_score, e.grade, e.note,
                        e.created_at, u.full_name as created_by_name
                 from supplier_evaluations e left join users u on u.id = e.created_by
                 where e.company_id = @companyId and e.partner_id = @partnerId order by e.period_to desc, e.id desc
                 """, new { companyId, partnerId });
-            return Results.Ok(new { po_lines = po, prices, defects, history });
+            // Phiếu kiểm tra chất lượng hàng mua của nhà cung cấp kết luận trong kỳ (158).
+            var inspections = await conn.QueryAsync("""
+                select q.id, q.insp_no, q.decided_date::timestamp as decided_date, v.voucher_type, v.voucher_no, i.code as item_code, i.name as item_name,
+                       q.quantity, q.accepted_qty, q.rejected_qty, q.reject_reason
+                from qc_inspections q join items i on i.id = q.item_id join vouchers v on v.id = q.voucher_id
+                where q.company_id = @companyId and q.partner_id = @partnerId and q.status = 'done' and q.source in ('MH', 'NK')
+                  and q.decided_date between @from::date and @to::date
+                order by q.decided_date, q.insp_no
+                """, new { companyId, partnerId, from = f, to = t });
+            return Results.Ok(new { po_lines = po, prices, defects, history, inspections });
         }).RequirePerm(Perm.ReportView);
 
         // Lưu kết quả kỳ: chụp điểm mọi nhà cung cấp có số liệu; lưu lại cùng kỳ thì thay (giữ ghi chú đã có).
         g.MapPost("/supplier-evaluations", async (HttpContext ctx, Db db, SupplierEvalSaveInput i) =>
         {
             var (f, t) = Range(i.From, i.To);
-            var w = Weights(i.WPrice, i.WTime, i.WQty, i.WQuality);
+            var w = Weights(i.WPrice, i.WTime, i.WQty, i.WQuality, i.WQc);
             var grace = Grace(i.GraceDays);
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
@@ -212,15 +228,16 @@ public static class SupplierEvaluationEndpoints
             var rows = (await EvaluateAsync(conn, companyId, f, t, w, grace)).Where(r => r.Scores.Total is not null).ToList();
             foreach (var r in rows)
                 await conn.ExecuteAsync("""
-                    insert into supplier_evaluations(company_id, partner_id, period_from, period_to, price_score, time_score, qty_score, quality_score, total_score, grade,
-                        w_price, w_time, w_qty, w_quality, grace_days, created_by)
-                    values (@companyId, @pid, @f, @t, @price, @time, @qty, @quality, @total, @grade, @wp, @wt, @wq, @wk, @grace, @u)
+                    insert into supplier_evaluations(company_id, partner_id, period_from, period_to, price_score, time_score, qty_score, quality_score, qc_score, total_score, grade,
+                        w_price, w_time, w_qty, w_quality, w_qc, grace_days, created_by)
+                    values (@companyId, @pid, @f, @t, @price, @time, @qty, @quality, @qcs, @total, @grade, @wp, @wt, @wq, @wk, @wqc, @grace, @u)
                     on conflict (company_id, partner_id, period_from, period_to) do update set price_score = excluded.price_score, time_score = excluded.time_score,
-                        qty_score = excluded.qty_score, quality_score = excluded.quality_score, total_score = excluded.total_score, grade = excluded.grade,
-                        w_price = excluded.w_price, w_time = excluded.w_time, w_qty = excluded.w_qty, w_quality = excluded.w_quality,
+                        qty_score = excluded.qty_score, quality_score = excluded.quality_score, qc_score = excluded.qc_score, total_score = excluded.total_score, grade = excluded.grade,
+                        w_price = excluded.w_price, w_time = excluded.w_time, w_qty = excluded.w_qty, w_quality = excluded.w_quality, w_qc = excluded.w_qc,
                         grace_days = excluded.grace_days, created_by = excluded.created_by, created_at = now()
                     """, new { companyId, pid = r.PartnerId, f, t, price = r.Scores.Price, time = r.Scores.Time, qty = r.Scores.Quantity, quality = r.Scores.Quality,
-                        total = r.Scores.Total, grade = r.Scores.Grade, wp = w.Price, wt = w.Time, wq = w.Quantity, wk = w.Quality, grace, u = ctx.UserId() }, tx);
+                        qcs = r.Scores.Inspection, total = r.Scores.Total, grade = r.Scores.Grade, wp = w.Price, wt = w.Time, wq = w.Quantity, wk = w.Quality,
+                        wqc = w.Inspection, grace, u = ctx.UserId() }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "save", "supplier-evaluation", null,
                 $"{f:dd/MM/yyyy}–{t:dd/MM/yyyy}: {rows.Count} nhà cung cấp");
             await tx.CommitAsync();

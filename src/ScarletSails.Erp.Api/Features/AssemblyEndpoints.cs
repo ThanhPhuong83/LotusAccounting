@@ -250,6 +250,8 @@ public static class AssemblyEndpoints
                 update assembly_orders set status = 'done', done_date = @date::date, out_voucher_id = @outId, in_voucher_id = @inId, cost_voucher_id = @costId
                 where id = @id
                 """, new { id, date, outId, inId, costId }, tx);
+            // Phiếu nhập đã gắn với lệnh → lập phiếu kiểm tra chất lượng (thành phẩm nhập từ sản xuất) nếu mặt hàng phải kiểm (158).
+            await QcStore.SyncAsync(conn, tx, companyId, inId, i.Post);
             var nos = await conn.QuerySingleAsync<(string Out, string In, string? Cost)>(
                 "select (select voucher_no from vouchers where id = @outId), (select voucher_no from vouchers where id = @inId), (select voucher_no from vouchers where id = @costId)",
                 new { outId, inId, costId }, tx);

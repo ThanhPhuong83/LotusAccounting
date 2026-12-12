@@ -47,14 +47,18 @@ public static class AttachmentOwners
     public static readonly AttachmentOwner Job = new("job", "jobs", "job_id", "jobs", "dự án, hợp đồng", Perm.CatView, Perm.CatEdit,
         "{0}.code || ' — ' || {0}.name");
 
-    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job];
+    /// <summary>Phiếu kiểm tra chất lượng khi nhập (158): biên bản kiểm tra, phiếu kết quả phòng thí nghiệm, ảnh hàng lỗi.</summary>
+    public static readonly AttachmentOwner QcInspection = new("qc", "qc/inspections", "qc_inspection_id", "qc_inspections", "phiếu kiểm tra chất lượng",
+        Perm.VoucherView, Perm.QcEdit, "'Phiếu kiểm tra ' || {0}.insp_no");
+
+    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job, QcInspection];
 
     public static AttachmentOwner ByKind(string kind)
         => All.FirstOrDefault(o => o.Kind == kind) ?? throw new ErpException("Loại chủ tệp đính kèm không hợp lệ.");
 
     /// <summary>Chủ của một tệp theo các cột khoá ngoại (đúng một cột có giá trị — ràng buộc attachments_one_owner).</summary>
     public static (AttachmentOwner Owner, long Id) Of(long? voucherId, int? orderId, int? assetId, int? loanId, int? partnerId, int? cashRequestId = null,
-        int? jobId = null)
+        int? jobId = null, int? qcInspectionId = null)
         => voucherId is long v ? (Voucher, v)
          : orderId is int o ? (Order, o)
          : assetId is int a ? (Asset, a)
@@ -62,6 +66,7 @@ public static class AttachmentOwners
          : partnerId is int p ? (Partner, p)
          : cashRequestId is int c ? (CashRequest, c)
          : jobId is int j ? (Job, j)
+         : qcInspectionId is int q ? (QcInspection, q)
          : throw new ErpException("Tệp đính kèm không có chủ.");
 
     /// <summary>SQL loại chủ của dòng attachments (bí danh {alias}) — dùng cho thống kê dung lượng.</summary>
