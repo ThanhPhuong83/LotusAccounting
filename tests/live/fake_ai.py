@@ -2,8 +2,10 @@
 # Chạy: python -I tests/live/fake_ai.py <cổng> <khoá> <tệp ghi yêu cầu .jsonl>
 # - Sai khoá → 401. Mô hình "loi-500" → 500.
 # - Câu hỏi có chữ "tài khoản" và có công cụ → gọi find_accounts {query: "131"}; nhận kết quả công cụ → trả lời kèm số dòng tìm được.
+# - (185) Câu hỏi có "công nợ" → gọi partner_balances {account: "131", partner_query: [ĐT:…] đầu tiên trong câu nếu có} khi công cụ được gửi,
+#   hoặc kể cả khi không được gửi nếu câu có chữ "ép" (thử chặn phía máy chủ); nhận kết quả → trả lời "Lớn nhất: <[ĐT:…] đầu tiên> (<n> dòng)" / "Lỗi công cụ: …".
 # - Còn lại → trả lời "OK". Token cố định: Claude 100 / 20, OpenAI 80 / 15.
-import json, sys
+import json, re, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT, KEY, LOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
@@ -13,6 +15,25 @@ def texts(content):
     if isinstance(content, str):
         return content
     return " ".join(b.get("text", "") for b in content or [] if isinstance(b, dict) and b.get("type") == "text")
+
+
+def debt_call(tools, text):
+    names = [t.get("name") or (t.get("function") or {}).get("name") for t in tools or []]
+    if "công nợ" not in text.lower() or not ("partner_balances" in names or "ép" in text):
+        return None
+    args = {"account": "131"}
+    m = re.search(r"\[ĐT:[^\]]+\]", text)
+    if m:
+        args["partner_query"] = m.group(0)
+    return args
+
+
+def debt_answer(c, is_error):
+    if is_error or not c.startswith("{"):
+        return "Lỗi công cụ: " + c
+    d = json.loads(c)
+    m = re.search(r"\[ĐT:[^\]]+\]", c)
+    return f"Lớn nhất: {m.group(0) if m else '?'} ({d.get('partners_with_balance')} dòng)"
 
 
 class H(BaseHTTPRequestHandler):
@@ -49,10 +70,17 @@ class H(BaseHTTPRequestHandler):
         msgs = req.get("messages", [])
         last = msgs[-1] if msgs else {}
         results = [b for b in (last.get("content") or []) if isinstance(b, dict) and b.get("type") == "tool_result"]
-        if results:
+        prev = msgs[-2] if len(msgs) >= 2 else {}
+        prev_tool = next((b.get("name") for b in (prev.get("content") or []) if isinstance(b, dict) and b.get("type") == "tool_use"), None)
+        if results and prev_tool == "partner_balances":
+            c = results[0].get("content")
+            content, stop = [{"type": "text", "text": debt_answer(c if isinstance(c, str) else json.dumps(c), results[0].get("is_error"))}], "end_turn"
+        elif results:
             c = results[0].get("content")
             rows = len(json.loads(c)) if isinstance(c, str) and c.startswith("[") else -1
             content, stop = [{"type": "text", "text": f"Tìm được {rows} tài khoản 131."}], "end_turn"
+        elif (args := debt_call(req.get("tools"), texts(last.get("content")))) is not None:
+            content, stop = [{"type": "tool_use", "id": "toolu_fake2", "name": "partner_balances", "input": args}], "tool_use"
         elif req.get("tools") and "tài khoản" in texts(last.get("content")):
             content, stop = [{"type": "text", "text": "Để tra."}, {"type": "tool_use", "id": "toolu_fake1", "name": "find_accounts", "input": {"query": "131"}}], "tool_use"
         else:
@@ -66,13 +94,19 @@ class H(BaseHTTPRequestHandler):
             return self.send(401, {"error": {"message": "Incorrect API key provided", "type": "invalid_request_error"}})
         msgs = req.get("messages", [])
         last = msgs[-1] if msgs else {}
-        if last.get("role") == "tool":
+        if last.get("role") == "tool" and last.get("tool_call_id") == "call_fake2":
+            msg, finish = {"role": "assistant", "content": debt_answer(last.get("content") or "", False)}, "stop"
+        elif last.get("role") == "tool":
             c = last.get("content") or ""
             rows = len(json.loads(c)) if c.startswith("[") else -1
             msg, finish = {"role": "assistant", "content": f"Tìm được {rows} tài khoản 131."}, "stop"
         elif req.get("tools") and "tài khoản" in (last.get("content") or ""):
             msg = {"role": "assistant", "content": None,
                    "tool_calls": [{"id": "call_fake1", "type": "function", "function": {"name": "find_accounts", "arguments": json.dumps({"query": "131"})}}]}
+            finish = "tool_calls"
+        elif last.get("role") == "user" and (args := debt_call(req.get("tools"), last.get("content") or "")) is not None:
+            msg = {"role": "assistant", "content": None,
+                   "tool_calls": [{"id": "call_fake2", "type": "function", "function": {"name": "partner_balances", "arguments": json.dumps(args, ensure_ascii=False)}}]}
             finish = "tool_calls"
         else:
             msg, finish = {"role": "assistant", "content": "OK"}, "stop"

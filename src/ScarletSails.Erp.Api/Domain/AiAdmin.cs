@@ -33,6 +33,7 @@ public static class AiRules
         ["error"] = "Lỗi",
         ["quota"] = "Hết hạn mức",
         ["disabled"] = "Bị chặn",
+        ["blocked"] = "Chặn theo từ khoá",
     };
 
     public static readonly IReadOnlyList<AiPreset> Presets =

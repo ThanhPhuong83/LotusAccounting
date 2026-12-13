@@ -1,4 +1,5 @@
 using Dapper;
+using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
@@ -7,6 +8,34 @@ public static partial class AssistantTools
 {
     public static IReadOnlyList<AiTool> All => AllTools.Value;
     private static readonly Lazy<IReadOnlyList<AiTool>> AllTools = new(() => [.. Core, .. Extra()]);
+
+    /// <summary>
+    /// Quyền cần để mô hình được dùng công cụ (185) — giống quyền của màn hình cùng số liệu: danh mục TK (cat.view), chứng từ (voucher.view),
+    /// CRM (crm.view), còn lại là báo cáo (report.view). Người không có quyền: công cụ không gửi cho mô hình và bị chặn nếu vẫn gọi.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> ToolPerms = new Dictionary<string, string>
+    {
+        ["find_accounts"] = Perm.CatView,
+        ["account_summary"] = Perm.ReportView,
+        ["monthly_movement"] = Perm.ReportView,
+        ["income_statement"] = Perm.ReportView,
+        ["partner_balances"] = Perm.ReportView,
+        ["sales_breakdown"] = Perm.ReportView,
+        ["stock_on_hand"] = Perm.ReportView,
+        ["find_vouchers"] = Perm.VoucherView,
+        ["project_profit"] = Perm.ReportView,
+        ["debt_aging"] = Perm.ReportView,
+        ["cash_position"] = Perm.ReportView,
+        ["payroll_summary"] = Perm.ReportView,
+        ["project_status"] = Perm.ReportView,
+        ["customer_segments"] = Perm.CrmView,
+        ["inventory_alerts"] = Perm.ReportView,
+        ["tax_deadlines"] = Perm.ReportView,
+        ["voucher_anomalies"] = Perm.ReportView,
+    };
+
+    /// <summary>Quyền của công cụ; công cụ chưa khai báo quyền coi như cần quản trị hệ thống (không lộ do quên khai).</summary>
+    public static string PermOf(string tool) => ToolPerms.TryGetValue(tool, out var p) ? p : Perm.SysAdmin;
 
     private static readonly string[] BucketNames = ["trong hạn", "quá hạn 1–30 ngày", "31–60 ngày", "61–90 ngày", "91–180 ngày", "trên 180 ngày"];
 

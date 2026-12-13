@@ -85,7 +85,7 @@ if step == "run":
         st["audit_from"] = int(sql("select coalesce(max(id), 0) from audit_log")); save()
         check(sql("select count(*) from ai_providers") == "0", "chưa có cấu hình nhà cung cấp")
         restore(A)
-        r = call("POST", "/roles", {"code": "T227AI", "name": "Thu AI 227", "permissions": ["voucher.view", "ai.use", "ai.insights"]}, token=A)
+        r = call("POST", "/roles", {"code": "T227AI", "name": "Thu AI 227", "permissions": ["voucher.view", "cat.view", "report.view", "ai.use", "ai.insights"]}, token=A)
         st["role"] = r["id"]; save()
         r = call("POST", "/roles", {"code": "T227NO", "name": "Khong AI 227", "permissions": ["voucher.view"]}, token=A)
         st["role2"] = r["id"]; save()

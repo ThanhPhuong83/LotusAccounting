@@ -7,6 +7,7 @@ import { fmtDateTime, fmtMoney } from '../../lib/format';
 type Status = {
   enabled: boolean; configured: boolean; model: string; provider: string; provider_label: string;
   quota: { limit: number; used: number; user_enabled: boolean };
+  tools?: { allowed: number; total: number }; privacy?: boolean;
 };
 type Conversation = { id: number; title: string; created_at: string; updated_at: string };
 type Trace = { name: string; input: Record<string, unknown>; is_error: boolean; summary: string };
@@ -154,8 +155,9 @@ export function AssistantScreen() {
           <button className="btn btn-primary" disabled={!ready || busy || !text.trim()} onClick={() => send()} aria-label="Gửi"><SendHorizontal size={16} /></button>
         </div>
         <div className="ai-note muted small">
-          Câu hỏi và số liệu trợ lý tra được sẽ gửi tới {status ? `${status.provider_label} · mô hình ${status.model}` : 'nhà cung cấp AI'} để soạn câu trả lời. Kiểm tra lại số liệu quan trọng trên sổ sách trước khi dùng.
+          Câu hỏi và số liệu trợ lý tra được sẽ gửi tới {status ? `${status.provider_label} · mô hình ${status.model}` : 'nhà cung cấp AI'} để soạn câu trả lời{status?.privacy ? ' (thông tin nhận diện như MST, điện thoại, email, tên đối tượng được che trước khi gửi)' : ''}. Kiểm tra lại số liệu quan trọng trên sổ sách trước khi dùng.
           {status && <span data-testid="ai-quota"> · Tháng này đã dùng {fmtMoney(status.quota.used)} token{status.quota.limit > 0 ? ` / hạn mức ${fmtMoney(status.quota.limit)}` : ''}.</span>}
+          {status?.tools && status.tools.allowed < status.tools.total && <span data-testid="ai-tools-limited"> · Theo quyền của bạn, trợ lý dùng được {status.tools.allowed}/{status.tools.total} công cụ tra cứu.</span>}
         </div>
       </section>
     </div>

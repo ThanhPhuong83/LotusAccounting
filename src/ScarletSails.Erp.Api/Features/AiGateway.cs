@@ -117,15 +117,38 @@ public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, 
     }
 
     public static Task LogAsync(IDbConnection conn, int? companyId, int? userId, string feature, AiProviderConfig? c, string status,
-        long inTok, long outTok, string? error, long durationMs, long? conversationId = null)
+        long inTok, long outTok, string? error, long durationMs, long? conversationId = null, int masked = 0)
         => conn.ExecuteAsync("""
-            insert into ai_usage(company_id, user_id, feature, provider_kind, provider_source, model, input_tokens, output_tokens, status, error, duration_ms, conversation_id)
-            values (@companyId, @userId, @feature, @kind, @source, @model, @inTok, @outTok, @status, @error, @ms, @conversationId)
+            insert into ai_usage(company_id, user_id, feature, provider_kind, provider_source, model, input_tokens, output_tokens, status, error, duration_ms,
+                                 conversation_id, masked)
+            values (@companyId, @userId, @feature, @kind, @source, @model, @inTok, @outTok, @status, @error, @ms, @conversationId, @masked)
             """, new
         {
             companyId, userId, feature, kind = c?.Kind, source = c?.Source, model = c?.Model, inTok, outTok, status,
-            error = error is { Length: > 500 } ? error[..500] : error, ms = (int)Math.Min(durationMs, int.MaxValue), conversationId,
+            error = error is { Length: > 500 } ? error[..500] : error, ms = (int)Math.Min(durationMs, int.MaxValue), conversationId, masked,
         });
+
+    // ---------------- Bảo vệ dữ liệu (185) ----------------
+
+    public static async Task<AiPrivacySettings> PrivacyAsync(IDbConnection conn)
+        => await conn.QuerySingleOrDefaultAsync<AiPrivacySettings>($"select {AiPrivacySettings.SelectColumns} from ai_privacy where id = 1") ?? new AiPrivacySettings();
+
+    /// <summary>Bộ che cho một lượt gọi: nạp danh sách đối tượng của đơn vị khi bật che tên khách hàng / nhà cung cấp.</summary>
+    public static async Task<AiMasker> MaskerAsync(IDbConnection conn, int companyId, AiPrivacySettings s)
+    {
+        var partners = s.MaskPartnerName
+            ? await conn.QueryAsync<PartnerRef>("select code as \"Code\", name as \"Name\" from partners where company_id = @companyId", new { companyId })
+            : [];
+        return new AiMasker(s, partners);
+    }
+
+    /// <summary>Câu hỏi chứa từ khoá chặn: ghi nhật ký (không ghi nội dung câu hỏi) rồi báo lỗi.</summary>
+    public static async Task BlockCheckAsync(IDbConnection conn, int companyId, int userId, string feature, AiPrivacySettings s, string question)
+    {
+        if (AiMasker.BlockedKeyword(question, s.BlockedKeywords) is not { } k) return;
+        await LogAsync(conn, companyId, userId, feature, null, "blocked", 0, 0, $"từ khoá chặn: {k}", 0);
+        throw new ErpException($"Câu hỏi có nội dung bị chặn theo chính sách sử dụng AI (từ khoá \"{k}\"). Hãy hỏi về số liệu kế toán.", 400);
+    }
 
     // ---------------- Gọi mô hình ----------------
 

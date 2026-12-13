@@ -10,6 +10,9 @@ public sealed record AiProviderInput(string Kind, string Model, string? Endpoint
     bool IsActive, string? Note);
 public sealed record AiQuotaInput(long? MonthlyTokens, bool Enabled);
 public sealed record AiRoleInput(bool AiUse, bool AiInsights, bool AiAdmin);
+public sealed record AiPrivacyInput(bool MaskEmail, bool MaskPhone, bool MaskIdNumber, bool MaskBankAccount, bool MaskTaxCode, bool MaskPartnerName,
+    string[]? BlockedKeywords);
+public sealed record AiPrivacyPreviewInput(string Text, int? CompanyId);
 
 /// <summary>Quản trị AI (183): bật / tắt, hạn mức mặc định, nhà cung cấp theo đơn vị + kiểm tra kết nối, hạn mức từng người, quyền AI theo vai trò, thống kê, nhật ký.</summary>
 public static class AiAdminEndpoints
@@ -214,7 +217,7 @@ public static class AiAdminEndpoints
             const string W = "a.at >= @from::date and a.at < (@to::date + 1)";
             var k = await conn.QuerySingleAsync($"""
                 select count(*) filter (where a.feature <> 'test') as requests, count(*) filter (where a.status = 'ok' and a.feature <> 'test') as ok,
-                       count(*) filter (where a.status = 'error') as errors, count(*) filter (where a.status in ('quota', 'disabled')) as blocked,
+                       count(*) filter (where a.status = 'error') as errors, count(*) filter (where a.status in ('quota', 'disabled', 'blocked')) as blocked,
                        coalesce(sum(a.input_tokens), 0) as input_tokens, coalesce(sum(a.output_tokens), 0) as output_tokens,
                        count(distinct a.user_id) filter (where a.status = 'ok' and a.feature <> 'test') as users
                 from ai_usage a where {W}
@@ -247,7 +250,7 @@ public static class AiAdminEndpoints
             await using var conn = await db.OpenAsync();
             var rows = (await conn.QueryAsync($"""
                 select a.id, a.at, a.company_id, c.code as company_code, a.user_id, u.username, u.full_name, a.feature, a.provider_kind, a.provider_source, a.model,
-                       a.input_tokens, a.output_tokens, a.status, a.error, a.duration_ms, a.conversation_id
+                       a.input_tokens, a.output_tokens, a.status, a.error, a.duration_ms, a.conversation_id, a.masked
                 from ai_usage a left join users u on u.id = a.user_id left join companies c on c.id = a.company_id
                 where a.at >= @from::date and a.at < (@to::date + 1) and (@userId::int is null or a.user_id = @userId) and (@status::text is null or a.status = @status)
                 order by a.at desc limit {MaxRows}
@@ -259,9 +262,59 @@ public static class AiAdminEndpoints
                 provider = r.provider_kind is null ? null : AiRules.KindLabels.GetValueOrDefault((string)r.provider_kind, (string)r.provider_kind),
                 provider_source = (string?)r.provider_source, model = (string?)r.model, input_tokens = (long)r.input_tokens, output_tokens = (long)r.output_tokens,
                 status = (string)r.status, status_label = AiRules.StatusLabels.GetValueOrDefault((string)r.status, (string)r.status), error = (string?)r.error,
-                duration_ms = (int?)r.duration_ms, conversation_id = (long?)r.conversation_id,
+                duration_ms = (int?)r.duration_ms, conversation_id = (long?)r.conversation_id, masked = (int)r.masked,
             }).ToList();
             return RowLimit.Ok(ctx, rows, MaxRows);
+        });
+
+        // ---------------- Bảo vệ dữ liệu (185) ----------------
+        g.MapGet("/privacy", async (Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var p = await AiGateway.PrivacyAsync(conn);
+            return Results.Ok(new
+            {
+                mask_email = p.MaskEmail, mask_phone = p.MaskPhone, mask_id_number = p.MaskIdNumber, mask_bank_account = p.MaskBankAccount,
+                mask_tax_code = p.MaskTaxCode, mask_partner_name = p.MaskPartnerName, blocked_keywords = p.BlockedKeywords,
+                tools = AssistantTools.All.Select(t => new
+                {
+                    name = t.Name, description = t.Description, perm = AssistantTools.PermOf(t.Name),
+                    perm_label = SystemEndpoints.PermissionLabels.GetValueOrDefault(AssistantTools.PermOf(t.Name), AssistantTools.PermOf(t.Name)),
+                }),
+            });
+        });
+
+        g.MapPut("/privacy", async (HttpContext ctx, Db db, AiPrivacyInput i) =>
+        {
+            var errs = AiMasker.ValidateKeywords(i.BlockedKeywords, out var keywords);
+            if (errs.Count > 0) throw new ErpException(string.Join(" ", errs));
+            await using var conn = await db.OpenAsync();
+            await conn.ExecuteAsync("""
+                update ai_privacy set mask_email = @MaskEmail, mask_phone = @MaskPhone, mask_id_number = @MaskIdNumber, mask_bank_account = @MaskBankAccount,
+                    mask_tax_code = @MaskTaxCode, mask_partner_name = @MaskPartnerName, blocked_keywords = @keywords, updated_at = now(), updated_by = @by
+                where id = 1
+                """, new { i.MaskEmail, i.MaskPhone, i.MaskIdNumber, i.MaskBankAccount, i.MaskTaxCode, i.MaskPartnerName, keywords, by = ctx.UserId() });
+            var on = new List<string>();
+            if (i.MaskEmail) on.Add("email");
+            if (i.MaskPhone) on.Add("điện thoại");
+            if (i.MaskIdNumber) on.Add("CCCD/CMND");
+            if (i.MaskBankAccount) on.Add("số tài khoản");
+            if (i.MaskTaxCode) on.Add("MST");
+            if (i.MaskPartnerName) on.Add("tên đối tượng");
+            await Audit.WriteAsync(conn, null, null, ctx.UserId(), "update", "ai_privacy", 1,
+                $"che: {(on.Count > 0 ? string.Join(", ", on) : "không")}; {keywords.Length} từ khoá chặn");
+            return Results.Ok();
+        });
+
+        // Thử che một đoạn chữ với cài đặt đang lưu (tên đối tượng theo đơn vị chọn) — không gọi AI.
+        g.MapPost("/privacy/preview", async (Db db, AiPrivacyPreviewInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var p = await AiGateway.PrivacyAsync(conn);
+            var m = await AiGateway.MaskerAsync(conn, i.CompanyId ?? 0, p);
+            var text = (i.Text ?? "").Length > 5000 ? i.Text![..5000] : i.Text ?? "";
+            var masked = m.MaskText(text);
+            return Results.Ok(new { masked, count = m.Count, blocked = AiMasker.BlockedKeyword(text, p.BlockedKeywords) });
         });
     }
 }

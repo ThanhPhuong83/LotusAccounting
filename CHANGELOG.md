@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-13 — Bảo vệ dữ liệu khi dùng AI
+- **Trợ lý AI › Quản trị AI › Bảo vệ dữ liệu**: trước khi gửi tới nhà cung cấp AI, phần mềm che email, số điện thoại, số CCCD / CMND, số tài khoản ngân hàng,
+  mã số thuế và tên khách hàng / nhà cung cấp (thay bằng mã; câu trả lời hiện lại tên thật cho người hỏi). Số tiền, số lượng không bị che. Bật / tắt từng loại.
+- Danh sách từ khoá chặn câu hỏi (mật khẩu, token, xoá dữ liệu…) sửa được; câu bị chặn không gửi tới AI và được ghi nhật ký.
+- Ô "Thử che" xem trước nội dung sẽ gửi đi.
+- Trợ lý chỉ tra những số liệu người hỏi có quyền xem (ví dụ người chỉ có quyền xem chứng từ không hỏi được công nợ, báo cáo); bảng quyền từng công cụ ở màn quản trị.
+- Nhật ký AI ghi số chỗ đã che (không ghi nội dung) và lượt bị chặn theo từ khoá.
+
 ## 2026-12-13 — Chính sách mật khẩu
 - **Hệ thống › Phiên đăng nhập › Mật khẩu**: đặt độ dài tối thiểu, bắt buộc chữ hoa / chữ thường / chữ số / ký tự đặc biệt, mật khẩu hết hạn sau N ngày và nhắc trước,
   không dùng lại N mật khẩu gần nhất, chặn mật khẩu phổ biến (như "Admin@123", "Password1"). Mặc định giữ như trước: 8 ký tự, có chữ và số.

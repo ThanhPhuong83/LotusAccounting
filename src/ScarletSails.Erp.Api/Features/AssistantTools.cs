@@ -341,13 +341,19 @@ public static partial class AssistantTools
     private sealed record SalesRow(string Key, string Label, decimal Revenue, decimal Vat, decimal Cost, decimal Quantity, long Invoices);
     private sealed record StockRow(string Code, string Name, string Unit, decimal Quantity, decimal Value, decimal MinStock);
 
-    public static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, DictionaryKeyPolicy = JsonNamingPolicy.SnakeCaseLower };
+    public static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, DictionaryKeyPolicy = JsonNamingPolicy.SnakeCaseLower,
+        // Giữ nguyên chữ Việt (không \uXXXX) — đỡ tốn token khi gửi kết quả công cụ cho mô hình; chuỗi này không nhúng vào HTML.
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>Chạy công cụ, trả (nội dung JSON, có lỗi không). Lỗi tham số trả lại cho mô hình để tự sửa; lỗi khác ghi log, báo chung.</summary>
-    public static async Task<(string Content, bool IsError)> RunAsync(Db db, int companyId, string name, IReadOnlyDictionary<string, JsonElement> input, ILogger log)
+    /// <param name="allowed">Công cụ người dùng được dùng (quyền + cấu hình); null = không lọc (quản trị chạy thử).</param>
+    public static async Task<(string Content, bool IsError)> RunAsync(Db db, int companyId, string name, IReadOnlyDictionary<string, JsonElement> input, ILogger log,
+        ISet<string>? allowed = null)
     {
         var tool = All.FirstOrDefault(t => t.Name == name);
         if (tool is null) return ($"Không có công cụ \"{name}\".", true);
+        if (allowed is not null && !allowed.Contains(name))
+            return ($"Người dùng không có quyền xem số liệu của công cụ \"{name}\" — trả lời rằng bạn không tra được phần này với quyền hiện tại.", true);
         try
         {
             await using var conn = await db.OpenAsync();

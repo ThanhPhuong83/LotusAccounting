@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Bảo vệ dữ liệu khi dùng AI (185) — đợt "Hệ thống / AI" (B4)
+- Người dùng chọn: che mặc định cả 6 loại (email, điện thoại, CCCD / CMND, số tài khoản ngân hàng, MST, tên đối tượng → mã rồi hiện lại tên thật cho người hỏi);
+  từ khoá chặn sửa được, mặc định theo HRM bỏ "số điện thoại", "email cá nhân"; câu bị chặn ghi nhật ký. "Phần Agent làm sau" (AI tạo / sửa chứng từ) — ghi TODO.
+- 185: `ai_privacy` (một dòng: 6 cờ che, `blocked_keywords text[]` 15 từ mặc định); `ai_usage.status` thêm `blocked`, cột `masked` (số chỗ đã che, không ghi nội dung).
+- `AiMasker` (Domain/AiPrivacy.cs): che trong chữ theo mẫu (email; STK / CMND chỉ khi có chữ dẫn; điện thoại VN di động / cố định; MST 10 / 13 số — có chữ dẫn
+  "MST / mã số thuế" thì xét trước điện thoại vì MST đầu 03 trùng dạng di động; CCCD 12 số); tên đối tượng của đơn vị (từ 4 ký tự, dài trước) → `[ĐT:mã]`;
+  JSON chỉ đụng giá trị chuỗi (số tiền giữ nguyên), trường email / phone / tax_code / id_number / bank_account… che nguyên giá trị; `Unmask` cho câu trả lời,
+  `ToolInput` đổi `[ĐT:mã]` → mã khi mô hình gọi công cụ. Từ khoá: chuẩn hoá bỏ dấu, đ → d, khớp nguyên từ ("Tokenization" không dính "token").
+- Hỏi đáp: kiểm từ khoá trước khi gọi (400, không gửi AI, nhật ký `blocked`); gửi câu đã che (người dùng thấy câu gốc; lịch sử gửi lại mô hình lưu bản che),
+  kết quả công cụ che, câu trả lời hiện tên thật; lời dặn trong system prompt. Nhận xét tài chính che số liệu gửi đi; endpoint nhận xét thêm yêu cầu `report.view`.
+- **Lỗ hổng quyền đã vá**: trước đây trợ lý dùng mọi công cụ bất kể quyền người hỏi. Nay `AssistantTools.ToolPerms` (find_accounts → cat.view, find_vouchers →
+  voucher.view, customer_segments → crm.view, còn lại report.view; công cụ chưa khai báo → sys.admin): chỉ gửi công cụ có quyền, `RunAsync` chặn lần nữa phía máy chủ.
+- `AssistantTools.Json` không thoát chữ Việt (\uXXXX) — đỡ token khi gửi kết quả công cụ.
+- API: GET / PUT `/admin/ai/privacy` (kèm bảng quyền công cụ, kiểm từ khoá ≤ 200 × 100 ký tự, bỏ trùng; nhật ký kiểm toán), POST `/admin/ai/privacy/preview` (thử che,
+  không gọi AI); `/assistant/status` thêm `tools {allowed, total}`, `privacy`; nhật ký `masked`; KPI bị chặn gồm `blocked`.
+- Web: Quản trị AI thêm tab **Bảo vệ dữ liệu** (6 ô che, danh sách từ khoá, thử che theo đơn vị, bảng quyền công cụ); nhật ký thêm cột số chỗ che, lọc "Chặn theo
+  từ khoá"; Hỏi đáp ghi chú có che và số công cụ dùng được theo quyền.
+- fake_ai.py: kịch bản "công nợ" gọi partner_balances (cả khi không được gửi nếu có chữ "ép") để thử chặn phía máy chủ. t227: vai trò thử thêm cat.view, report.view.
+- Kiểm thử: unit 1118/1118 (AiPrivacyTests); tsc sạch; t229 TẤT CẢ OK; t227, t038, t039 đạt; ui/erp-229-shot.js TẤT CẢ OK (đã xem ảnh); reg232 36/36 rc=0 bad=0.
+
 ## 2026-12-13 — Claude — Chính sách mật khẩu (184) — đợt "Hệ thống / AI" (A3)
 - Người dùng chọn: mặc định giữ quy tắc cũ (8 ký tự, có chữ và số, không hết hạn, không cấm dùng lại); mật khẩu cũ không đạt / hết hạn **chỉ nhắc, vẫn cho vào**;
   mật khẩu do quản trị đặt **mặc định bắt đổi** ở lần đăng nhập đầu (bỏ chọn được từng lần); thêm chặn mật khẩu phổ biến + nhắc trước khi hết hạn.

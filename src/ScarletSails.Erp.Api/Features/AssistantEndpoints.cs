@@ -33,21 +33,38 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
     private const int MaxMessages = 60;
 
     /// <summary>Trạng thái cho màn trợ lý: bật, sẵn sàng, mô hình, nhà cung cấp, hạn mức tháng của người dùng.</summary>
-    public async Task<object> StatusAsync(int companyId, int userId)
+    public async Task<object> StatusAsync(int companyId, int userId, Func<string, bool> can)
     {
         await using var conn = await db.OpenAsync();
         var c = await gw.ResolveAsync(conn, companyId, withKey: false);
         var hasKey = c.ProviderId is int pid && await conn.ExecuteScalarAsync<bool>("select api_key_enc is not null from ai_providers where id = @pid", new { pid });
         var q = await AiGateway.QuotaAsync(conn, userId);
+        var p = await AiGateway.PrivacyAsync(conn);
         return new
         {
             enabled = opt.Enabled && q.SystemEnabled && q.UserEnabled, configured = gw.Ready(c, hasKey), model = c.Model, provider = c.Kind,
             provider_label = AiRules.KindLabels[c.Kind], quota = new { limit = q.Limit, used = q.Used, user_enabled = q.UserEnabled },
+            tools = new { allowed = AllowedTools(can).Count, total = AssistantTools.All.Count },
+            privacy = new AiMasker(p).Active || p.MaskPartnerName,
         };
     }
 
     private static readonly List<AiToolSpec> Tools = AssistantTools.All
         .Select(t => new AiToolSpec(t.Name, t.Description, t.Properties.ToDictionary(p => p.Key, p => (object)p.Value), t.Required.ToList())).ToList();
+
+    /// <summary>Công cụ người dùng được dùng: quyền của công cụ = quyền màn hình cùng số liệu (185).</summary>
+    public static HashSet<string> AllowedTools(Func<string, bool> can)
+        => AssistantTools.All.Where(t => can(AssistantTools.PermOf(t.Name))).Select(t => t.Name).ToHashSet();
+
+    /// <summary>Ghi chú thêm vào chỉ dẫn hệ thống: dữ liệu đã che, công cụ bị giới hạn theo quyền.</summary>
+    private static string PrivacyNote(AiMasker m, AiPrivacySettings p, int allowed) =>
+        (p.MaskPartnerName ? $"""
+
+        - Tên khách hàng / nhà cung cấp / nhân viên đã được phần mềm thay bằng mã dạng {AiMasker.PartnerTokenPrefix}mã]. Khi trả lời giữ NGUYÊN dạng này
+          (phần mềm tự hiện tên thật cho người dùng); khi gọi công cụ có thể truyền mã này để lọc theo đối tượng.
+        """ : "") +
+        (m.Active ? "\n- Một số thông tin nhạy cảm đã được che (***...***): không cố đoán hay khôi phục, không yêu cầu người dùng cung cấp." : "") +
+        (allowed < AssistantTools.All.Count ? "\n- Một số công cụ không có vì người dùng không có quyền xem số liệu đó; nếu cần, nói rõ là không tra được với quyền hiện tại." : "");
 
     private static string SystemPrompt(string companyName, DateTime today) => $"""
         Bạn là trợ lý tra cứu số liệu kế toán trong phần mềm Scarlet Sails ERP, đang làm việc với đơn vị "{companyName}".
@@ -66,6 +83,16 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
         """;
 
     private static JsonElement Block(object o) => JsonSerializer.SerializeToElement(o);
+
+    /// <summary>Tham số công cụ do mô hình gửi; mã đối tượng dạng [ĐT:mã] đổi về mã (185).</summary>
+    private static IReadOnlyDictionary<string, JsonElement> ToolInput(JsonElement input)
+    {
+        if (input.ValueKind != JsonValueKind.Object) return new Dictionary<string, JsonElement>();
+        var raw = input.GetRawText();
+        var fixedRaw = AiMasker.ToolInput(raw);
+        var root = ReferenceEquals(raw, fixedRaw) || raw == fixedRaw ? input : JsonDocument.Parse(fixedRaw).RootElement;
+        return root.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone());
+    }
 
     private sealed record StoredMessage(string Role, string Content);
     public sealed record ToolTrace(string Name, JsonElement Input, bool IsError, string Summary);
@@ -110,12 +137,14 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
         {
             await using var conn = await db.OpenAsync(ct);
             var c = await PrepareAsync(conn, companyId, userId, "insights");
-            var json = JsonSerializer.Serialize(data, AssistantTools.Json);
+            var privacy = await AiGateway.PrivacyAsync(conn);
+            var masker = await AiGateway.MaskerAsync(conn, companyId, privacy);
+            var json = masker.MaskJson(JsonSerializer.Serialize(data, AssistantTools.Json));
             var sw = System.Diagnostics.Stopwatch.StartNew();
             AiTurn resp;
             try
             {
-                resp = await gw.CallAsync(c, InsightPrompt, [new AiMessage("user", Block(new[] { new
+                resp = await gw.CallAsync(c, InsightPrompt + PrivacyNote(masker, privacy, AssistantTools.All.Count), [new AiMessage("user", Block(new[] { new
                 {
                     type = "text",
                     text = $"Đơn vị: {companyName}. Kỳ nhận xét: từ {from:dd'/'MM'/'yyyy} đến {to:dd'/'MM'/'yyyy}.\n<so_lieu>\n{json}\n</so_lieu>",
@@ -123,12 +152,12 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
             }
             catch (AiCallException e)
             {
-                await AiGateway.LogAsync(conn, companyId, userId, "insights", c, "error", 0, 0, e.Message, sw.ElapsedMilliseconds);
+                await AiGateway.LogAsync(conn, companyId, userId, "insights", c, "error", 0, 0, e.Message, sw.ElapsedMilliseconds, masked: masker.Count);
                 throw;
             }
-            await AiGateway.LogAsync(conn, companyId, userId, "insights", c, "ok", resp.InputTokens, resp.OutputTokens, null, sw.ElapsedMilliseconds);
+            await AiGateway.LogAsync(conn, companyId, userId, "insights", c, "ok", resp.InputTokens, resp.OutputTokens, null, sw.ElapsedMilliseconds, masked: masker.Count);
             var stop = resp.Stop;
-            var text = string.Join("\n\n", resp.Blocks.Where(b => Type(b) == "text").Select(b => b.GetProperty("text").GetString()).Where(t => !string.IsNullOrWhiteSpace(t)));
+            var text = masker.Unmask(string.Join("\n\n", resp.Blocks.Where(b => Type(b) == "text").Select(b => b.GetProperty("text").GetString()).Where(t => !string.IsNullOrWhiteSpace(t))));
             if (stop == "refusal") text = "Trợ lý không viết được nhận xét cho kỳ này. Thử lại với kỳ khác.";
             else if (string.IsNullOrWhiteSpace(text)) text = "(Trợ lý không trả nội dung.)";
             else if (stop == "max_tokens") text += "\n\n(Nhận xét bị cắt do quá dài.)";
@@ -140,7 +169,7 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
         }
     }
 
-    public async Task<object> ChatAsync(int companyId, int userId, ChatInput input, CancellationToken ct)
+    public async Task<object> ChatAsync(int companyId, int userId, Func<string, bool> can, ChatInput input, CancellationToken ct)
     {
         var text = (input.Message ?? "").Trim();
         if (text.Length == 0) throw new ErpException("Chưa nhập câu hỏi.");
@@ -150,7 +179,12 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
         try
         {
             await using var conn = await db.OpenAsync(ct);
+            var privacy = await AiGateway.PrivacyAsync(conn);
+            await AiGateway.BlockCheckAsync(conn, companyId, userId, "chat", privacy, text);
             var cfg = await PrepareAsync(conn, companyId, userId, "chat");
+            var masker = await AiGateway.MaskerAsync(conn, companyId, privacy);
+            var allowed = AllowedTools(can);
+            var tools = Tools.Where(t => allowed.Contains(t.Name)).ToList();
             var companyName = await conn.ExecuteScalarAsync<string>("select name from companies where id = @companyId", new { companyId }) ?? "";
             long convId;
             var history = new List<StoredMessage>();
@@ -177,7 +211,8 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
                 newRows.Add((role, content, display, tools));
                 messages.Add(new AiMessage(role, content));
             }
-            Add("user", Block(new[] { new { type = "text", text } }), text);
+            // Gửi bản đã che; người dùng thấy câu gốc.
+            Add("user", Block(new[] { new { type = "text", text = masker.MaskText(text) } }), text);
 
             var traces = new List<ToolTrace>();
             long inTok = 0, outTok = 0;
@@ -186,11 +221,11 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
             for (var round = 0; ; round++)
             {
                 AiTurn resp;
-                try { resp = await gw.CallAsync(cfg, SystemPrompt(companyName, DateTime.Today), messages, Tools, ct); }
+                try { resp = await gw.CallAsync(cfg, SystemPrompt(companyName, DateTime.Today) + PrivacyNote(masker, privacy, allowed.Count), messages, tools, ct); }
                 catch (AiCallException e)
                 {
                     await AiGateway.LogAsync(conn, companyId, userId, "chat", cfg, "error", inTok, outTok, e.Message, sw.ElapsedMilliseconds,
-                        convId);
+                        convId, masker.Count);
                     throw;
                 }
 
@@ -198,12 +233,11 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
                 outTok += resp.OutputTokens;
                 var stop = resp.Stop;
                 var content = Block(resp.Blocks);
-                var texts = string.Join("\n\n", resp.Blocks.Where(b => Type(b) == "text").Select(b => b.GetProperty("text").GetString()).Where(t => !string.IsNullOrWhiteSpace(t)));
+                // Hiện cho người dùng: đổi [ĐT:mã] về tên thật. Lưu / gửi lại cho mô hình: bản đã che (content).
+                var texts = masker.Unmask(string.Join("\n\n", resp.Blocks.Where(b => Type(b) == "text").Select(b => b.GetProperty("text").GetString()).Where(t => !string.IsNullOrWhiteSpace(t))));
                 var uses = resp.Blocks.Where(b => Type(b) == "tool_use").Select(b => (
                     ID: b.GetProperty("id").GetString()!, Name: b.GetProperty("name").GetString()!,
-                    Input: (IReadOnlyDictionary<string, JsonElement>)(b.GetProperty("input").ValueKind == JsonValueKind.Object
-                        ? b.GetProperty("input").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone())
-                        : new Dictionary<string, JsonElement>()))).ToList();
+                    Input: ToolInput(b.GetProperty("input")))).ToList();
 
                 if (stop == "refusal")
                 {
@@ -234,8 +268,8 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
                 // Chạy các công cụ (đọc CSDL song song), trả MỌI kết quả trong một tin nhắn.
                 var results = await Task.WhenAll(uses.Select(async u =>
                 {
-                    var (output, isError) = await AssistantTools.RunAsync(db, companyId, u.Name, u.Input, log);
-                    return (u, output, isError);
+                    var (output, isError) = await AssistantTools.RunAsync(db, companyId, u.Name, u.Input, log, allowed);
+                    return (u, output: isError ? masker.MaskText(output) : masker.MaskJson(output), isError);
                 }));
                 foreach (var (u, output, isError) in results)
                     traces.Add(new ToolTrace(u.Name, JsonSerializer.SerializeToElement(u.Input), isError, isError ? output : $"{output.Length:N0} ký tự số liệu"));
@@ -260,7 +294,7 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
             }
             await conn.ExecuteAsync("update ai_conversations set updated_at = now() where id = @convId", new { convId }, tx);
             await tx.CommitAsync(ct);
-            await AiGateway.LogAsync(conn, companyId, userId, "chat", cfg, "ok", inTok, outTok, null, sw.ElapsedMilliseconds, convId);
+            await AiGateway.LogAsync(conn, companyId, userId, "chat", cfg, "ok", inTok, outTok, null, sw.ElapsedMilliseconds, convId, masker.Count);
             return new { conversation_id = convId, answer, tools = traces, usage = new { input_tokens = inTok, output_tokens = outTok } };
         }
         finally
@@ -277,7 +311,7 @@ public static class AssistantEndpoints
         // ai.use: hỏi đáp số liệu; ai.insights: nhận xét tình hình tài chính (183). Trạng thái mở cho cả hai.
         var g = api.MapGroup("/assistant").RequireAuthorization().CompanyScope().RequireAnyPerm(Perm.AiUse, Perm.AiInsights);
 
-        g.MapGet("/status", async (HttpContext ctx, AssistantService s) => Results.Ok(await s.StatusAsync(ctx.CompanyId(), ctx.UserId())));
+        g.MapGet("/status", async (HttpContext ctx, AssistantService s) => Results.Ok(await s.StatusAsync(ctx.CompanyId(), ctx.UserId(), ctx.User.HasPerm)));
 
         g.MapGet("/conversations", async (HttpContext ctx, Db db) =>
         {
@@ -309,7 +343,7 @@ public static class AssistantEndpoints
         }).RequirePerm(Perm.AiUse);
 
         g.MapPost("/chat", async (HttpContext ctx, AssistantService s, ChatInput input)
-            => Results.Ok(await s.ChatAsync(ctx.CompanyId(), ctx.UserId(), input, ctx.RequestAborted))).RequirePerm(Perm.AiUse);
+            => Results.Ok(await s.ChatAsync(ctx.CompanyId(), ctx.UserId(), ctx.User.HasPerm, input, ctx.RequestAborted))).RequirePerm(Perm.AiUse);
 
         // Chạy thử một công cụ tra cứu (không gọi AI) — quản trị dùng để kiểm số liệu trợ lý nhận được.
         g.MapPost("/tools/{name}", async (HttpContext ctx, Db db, ILogger<AssistantService> log, string name, Dictionary<string, JsonElement>? input) =>
@@ -319,15 +353,16 @@ public static class AssistantEndpoints
         }).RequirePerm(Perm.SysAdmin);
 
         // Nhận xét tình hình tài chính: xem trước số liệu sẽ gửi (không gọi AI) / gọi AI viết nhận xét.
+        // Số liệu nhận xét là báo cáo tài chính → cần cả quyền xem báo cáo (185).
         g.MapGet("/insights/data", async (HttpContext ctx, Db db, DateTime from, DateTime to) => Results.Ok(await InsightDataAsync(ctx, db, from.Date, to.Date)))
-            .RequirePerm(Perm.AiInsights);
+            .RequirePerm(Perm.AiInsights).RequirePerm(Perm.ReportView);
         g.MapPost("/insights", async (HttpContext ctx, Db db, AssistantService s, InsightInput input) =>
         {
             var data = await InsightDataAsync(ctx, db, input.From.Date, input.To.Date);
             await using var conn = await db.OpenAsync();
             var name = await conn.ExecuteScalarAsync<string>("select name from companies where id = @id", new { id = ctx.CompanyId() }) ?? "";
             return Results.Ok(await s.InsightsAsync(ctx.CompanyId(), ctx.UserId(), name, input.From.Date, input.To.Date, data, ctx.RequestAborted));
-        }).RequirePerm(Perm.AiInsights);
+        }).RequirePerm(Perm.AiInsights).RequirePerm(Perm.ReportView);
     }
 
     /// <summary>Gom số liệu cho nhận xét: B02 kỳ này / cùng kỳ, B01 chỉ tiêu chính, tiền, tuổi nợ, khách hàng lớn, chứng từ bất thường, cảnh báo.</summary>

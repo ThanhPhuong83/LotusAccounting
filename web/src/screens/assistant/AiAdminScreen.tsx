@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, PlugZap, RefreshCw, Save, Table2, Trash2 } from 'lucide-react';
+import { BarChart3, Eye, PlugZap, RefreshCw, Save, Table2, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { DateInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
 import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 
-type Tab = 'usage' | 'providers' | 'quotas' | 'roles' | 'log';
+type Tab = 'usage' | 'providers' | 'quotas' | 'roles' | 'privacy' | 'log';
 type Preset = { code: string; name: string; kind: string; endpoint: string; model: string; local: boolean; note: string };
 type ProviderRow = {
   id: number; company_id: number | null; company_code: string | null; company_name: string | null; kind: string; kind_label: string; model: string;
@@ -31,7 +31,11 @@ type Summary = {
 type UsageRow = {
   id: number; at: string; company_code: string | null; username: string | null; full_name: string | null; feature_label: string; provider: string | null;
   provider_source: string | null; model: string | null; input_tokens: number; output_tokens: number; status: string; status_label: string; error: string | null;
-  duration_ms: number | null;
+  duration_ms: number | null; masked: number;
+};
+type Privacy = {
+  mask_email: boolean; mask_phone: boolean; mask_id_number: boolean; mask_bank_account: boolean; mask_tax_code: boolean; mask_partner_name: boolean;
+  blocked_keywords: string[]; tools: { name: string; description: string; perm: string; perm_label: string }[];
 };
 
 const SOURCE: Record<string, string> = { company: 'Riêng đơn vị', system: 'Mặc định hệ thống', config: 'Cấu hình máy chủ' };
@@ -50,7 +54,7 @@ export function AiAdminScreen() {
   return (
     <div className="split">
       <div className="panel-title panel-tabs">
-        {([['usage', 'Thống kê sử dụng'], ['providers', 'Nhà cung cấp AI'], ['quotas', 'Hạn mức người dùng'], ['roles', 'Quyền AI theo vai trò'], ['log', 'Nhật ký']] as [Tab, string][]).map(([k, l]) => (
+        {([['usage', 'Thống kê sử dụng'], ['providers', 'Nhà cung cấp AI'], ['quotas', 'Hạn mức người dùng'], ['roles', 'Quyền AI theo vai trò'], ['privacy', 'Bảo vệ dữ liệu'], ['log', 'Nhật ký']] as [Tab, string][]).map(([k, l]) => (
           <button key={k} data-testid={`ai-tab-${k}`} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
@@ -65,6 +69,7 @@ export function AiAdminScreen() {
         {tab === 'providers' && <ProvidersPanel />}
         {tab === 'quotas' && <QuotasPanel />}
         {tab === 'roles' && <RolesPanel />}
+        {tab === 'privacy' && <PrivacyPanel />}
         {tab === 'log' && from && to && <LogPanel from={from} to={to} />}
       </div>
     </div>
@@ -438,6 +443,108 @@ function RolesPanel() {
   );
 }
 
+const MASKS: [keyof Privacy, string, string][] = [
+  ['mask_email', 'Email', 'a@b.vn → ***@***'],
+  ['mask_phone', 'Số điện thoại', '0912 345 678 → ***SĐT***'],
+  ['mask_id_number', 'Số CCCD / CMND', 'CCCD 12 số; CMND 9 số khi có chữ "CMND" đi trước'],
+  ['mask_bank_account', 'Số tài khoản ngân hàng', 'khi có chữ "STK", "số tài khoản" đi trước, hoặc cột số tài khoản'],
+  ['mask_tax_code', 'Mã số thuế', '10 hoặc 13 số (kể cả dạng 0101112217-001)'],
+  ['mask_partner_name', 'Tên khách hàng / nhà cung cấp', 'thay bằng [ĐT:mã]; câu trả lời hiện lại tên thật cho người hỏi'],
+];
+
+/** Bảo vệ dữ liệu (185): che thông tin trước khi gửi tới nhà cung cấp AI, từ khoá chặn câu hỏi, quyền từng công cụ tra cứu. */
+function PrivacyPanel() {
+  const [p, setP] = useState<Privacy | null>(null);
+  const [kw, setKw] = useState('');
+  const [dirty, setDirty] = useState(false);
+  const [companies, setCompanies] = useState<{ id: number; code: string; name: string }[]>([]);
+  const [sample, setSample] = useState('Khách Công ty ABC (MST 0101112217) liên hệ 0912 345 678, email ketoan@abc.vn, STK: 0021000123456, CCCD 001085012345 — hỏi công nợ 155.317.500 đ.');
+  const [companyId, setCompanyId] = useState<number | null>(null);
+  const [preview, setPreview] = useState<{ masked: string; count: number; blocked: string | null } | null>(null);
+  const load = useCallback(() => {
+    get<Privacy>('/admin/ai/privacy').then((x) => { setP(x); setKw(x.blocked_keywords.join('\n')); setDirty(false); }).catch((e) => toast(errorText(e), 'error'));
+  }, []);
+  useEffect(() => {
+    load();
+    get<Providers>('/admin/ai/providers').then((d) => { setCompanies(d.companies); setCompanyId(d.companies[0]?.id ?? null); }).catch(() => undefined);
+  }, [load]);
+  if (!p) return null;
+  const set = (x: Partial<Privacy>) => { setP({ ...p, ...x }); setDirty(true); };
+  async function save() {
+    if (!p) return;
+    try {
+      const { tools: _t, ...rest } = p;
+      await put('/admin/ai/privacy', { ...rest, blocked_keywords: kw.split('\n').map((s) => s.trim()).filter(Boolean) });
+      toast('Đã lưu cài đặt bảo vệ dữ liệu — áp dụng từ câu hỏi tiếp theo.');
+      load();
+      setPreview(null);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  async function runPreview() {
+    try {
+      setPreview(await post('/admin/ai/privacy/preview', { text: sample, company_id: companyId }));
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  return (
+    <div className="page-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 1200 }} data-testid="ai-privacy">
+      <div className="check-strip">
+        <span>Các thông tin chọn dưới đây được che trước khi gửi tới nhà cung cấp AI (câu hỏi, kết quả tra cứu, số liệu nhận xét). Số tiền, số lượng không bị che.
+          Người hỏi vẫn thấy câu hỏi và tên đối tượng thật; nhật ký ghi số chỗ đã che, không ghi nội dung.</span>
+      </div>
+      <div className="ov-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+        <div className="card">
+          <div className="card-title">Che thông tin</div>
+          {MASKS.map(([k, label, hint]) => (
+            <label key={k} className="fld-check" style={{ display: 'flex', alignItems: 'flex-start', gap: 6, marginBottom: 8 }}>
+              <input type="checkbox" checked={p[k] as boolean} onChange={(e) => set({ [k]: e.target.checked } as Partial<Privacy>)} data-testid={`ai-${k}`} />
+              <span>{label}<br /><span className="muted small">{hint}</span></span>
+            </label>
+          ))}
+        </div>
+        <div className="card">
+          <div className="card-title">Từ khoá chặn câu hỏi</div>
+          <textarea className="inp" rows={11} value={kw} onChange={(e) => { setKw(e.target.value); setDirty(true); }} data-testid="ai-keywords" style={{ width: '100%', fontFamily: 'inherit' }} />
+          <div className="muted small">Mỗi dòng một từ / cụm từ (tối đa 200). So khớp nguyên từ, không phân biệt hoa thường và dấu ("xoá" = "xóa" = "xoa").
+            Câu hỏi chứa từ khoá bị từ chối, không gửi tới AI, ghi nhật ký "Chặn theo từ khoá".</div>
+        </div>
+      </div>
+      <div><button className="btn btn-primary" disabled={!dirty} onClick={save} data-testid="ai-privacy-save"><Save size={14} /> Lưu</button>
+        {dirty && <span className="muted small" style={{ marginLeft: 8 }}>Có thay đổi chưa lưu.</span>}</div>
+      <div className="card" data-testid="ai-privacy-preview">
+        <div className="card-title">Thử che (theo cài đặt đã lưu, không gọi AI)</div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+          <textarea className="inp" rows={3} value={sample} onChange={(e) => setSample(e.target.value)} style={{ flex: 1, fontFamily: 'inherit' }} data-testid="ai-preview-text" />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: 240 }}>
+            <select className="inp" value={companyId ?? ''} onChange={(e) => setCompanyId(e.target.value ? Number(e.target.value) : null)} title="Tên đối tượng lấy theo đơn vị">
+              {companies.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name}</option>)}
+            </select>
+            <button className="btn" onClick={runPreview} data-testid="ai-preview-run"><Eye size={14} /> Thử</button>
+          </div>
+        </div>
+        {preview && (
+          <div style={{ marginTop: 8 }} data-testid="ai-preview-result">
+            {preview.blocked && <div className="text-err" style={{ marginBottom: 4 }}>Câu này sẽ bị chặn (từ khoá "{preview.blocked}").</div>}
+            <div className="muted small">Gửi tới AI ({preview.count} chỗ đã che):</div>
+            <div style={{ whiteSpace: 'pre-wrap', background: 'var(--bg-soft, #f6f7f9)', padding: 8, borderRadius: 6 }}>{preview.masked}</div>
+          </div>
+        )}
+      </div>
+      <div className="card">
+        <div className="card-title">Quyền của công cụ tra cứu</div>
+        <div className="muted small" style={{ marginBottom: 6 }}>Trợ lý chỉ được dùng công cụ mà người hỏi có quyền tương ứng (quản trị luôn đủ quyền). Phân quyền ở Hệ thống › Vai trò.</div>
+        <table className="mini-table" data-testid="ai-tool-perms">
+          <thead><tr><th>Công cụ</th><th>Tra cứu</th><th>Cần quyền</th></tr></thead>
+          <tbody>{p.tools.map((t) => <tr key={t.name}><td><code>{t.name}</code></td><td>{t.description.split('. ')[0]}</td><td>{t.perm_label}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function LogPanel({ from, to }: { from: string; to: string }) {
   const [rows, setRows] = useState<UsageRow[]>([]);
   const [status, setStatus] = useState('');
@@ -452,11 +559,12 @@ function LogPanel({ from, to }: { from: string; to: string }) {
     { key: 'username', title: 'Người dùng', width: 120 },
     { key: 'company_code', title: 'Đơn vị', width: 80 },
     { key: 'feature_label', title: 'Chức năng', width: 170 },
-    { key: 'status_label', title: 'Kết quả', width: 110, cellClass: (r) => (r.status === 'ok' ? undefined : 'text-err') },
+    { key: 'status_label', title: 'Kết quả', width: 150, cellClass: (r) => (r.status === 'ok' ? undefined : 'text-err') },
     { key: 'model', title: 'Mô hình', width: 150 },
     { key: 'provider_source', title: 'Cấu hình', width: 130, value: (r) => (r.provider_source ? SOURCE[r.provider_source] ?? r.provider_source : '') },
     { key: 'input_tokens', title: 'Token đọc', width: 100, align: 'right', value: (r) => fmtMoney(r.input_tokens) },
     { key: 'output_tokens', title: 'Token viết', width: 100, align: 'right', value: (r) => fmtMoney(r.output_tokens) },
+    { key: 'masked', title: 'Số chỗ đã che', width: 110, align: 'right', value: (r) => (r.masked ? fmtMoney(r.masked) : '') },
     { key: 'duration_ms', title: 'Thời gian (ms)', width: 110, align: 'right', value: (r) => (r.duration_ms === null ? '' : fmtMoney(r.duration_ms)) },
     { key: 'error', title: 'Lỗi / lý do', width: 360 },
   ], []);
@@ -464,7 +572,7 @@ function LogPanel({ from, to }: { from: string; to: string }) {
     <div className="split">
       <div className="toolbar">
         <select className="inp" style={{ width: 180 }} value={status} onChange={(e) => setStatus(e.target.value)} data-testid="ai-log-status">
-          <option value="">Mọi kết quả</option><option value="ok">Thành công</option><option value="error">Lỗi</option><option value="quota">Hết hạn mức</option><option value="disabled">Bị chặn</option>
+          <option value="">Mọi kết quả</option><option value="ok">Thành công</option><option value="error">Lỗi</option><option value="quota">Hết hạn mức</option><option value="disabled">AI tắt / tạm ngừng</option><option value="blocked">Chặn theo từ khoá</option>
         </select>
         <span className="muted small">Nhật ký chỉ ghi số token, kết quả và lỗi — không ghi nội dung câu hỏi (nội dung nằm trong hội thoại của từng người).</span>
       </div>
