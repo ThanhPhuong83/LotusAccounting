@@ -29,8 +29,10 @@
   (mặc định giữ mãi; đặt số năm thì tự xoá phần quá hạn, có nút xoá ngay).
 
 ## 2026-12-13 — Dữ liệu kế toán giả lập hai năm cho đơn vị dev 01
-- Dựng dữ liệu sản xuất, thương mại và dịch vụ từ 01/01/2025 đến 13/12/2026 theo yêu cầu; vốn góp 50 tỷ, số dư đầu kỳ cân và giữ lại tồn kho TU01 / KE01.
-- Có 220 chứng từ đã ghi sổ. Doanh thu năm 2025 là 60 tỷ; doanh thu đến 13/12/2026 là 65,66 tỷ, tăng 15% so với cùng kỳ 2025; kế hoạch cả năm 2026 là 69 tỷ. Cơ cấu doanh thu: thành phẩm 55%, hàng thương mại 30%, dịch vụ 15%.
+- Thay bộ dữ liệu hỗn hợp trước bằng mô hình chuyên sản xuất đồ đan lát từ 01/01/2025 đến 13/12/2026; vốn góp TK 4111 là 50 tỷ, số dư đầu kỳ Nợ / Có cân 50,15 tỷ.
+- Danh mục sản xuất gồm 12 nguyên vật liệu, 5 thành phẩm, 34 dòng định mức; 24 lệnh sản xuất, 125 lần báo hoàn thành và 22 lượt tính giá thành. Có 196 chứng từ đã ghi sổ, 688 dòng sổ cái; không có chứng từ nháp hay chứng từ sau ngày 13/12/2026.
+- Doanh thu 2025 là 60 tỷ; cùng kỳ đến 13/12/2025 là 57,75 tỷ và đến 13/12/2026 là 66,4125 tỷ, tăng đúng 15%; kế hoạch cả năm 2026 là 69 tỷ. Tồn kho của 17 mặt hàng không âm, số lượng cuối kỳ bằng 0.
+- Kiểm tra: `dotnet test tests/ScarletSails.Erp.Tests` đạt 1238/1238; `cd web && npx.cmd tsc -b` đạt.
 - Đây là dữ liệu giả lập trên cơ sở dữ liệu dev, không phải dữ liệu giao dịch thực.
 
 ## 2026-12-13 — Đăng nhập một lần (SSO) bằng Microsoft 365, Google Workspace

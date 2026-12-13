@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-13 — Dựng lại dữ liệu sản xuất đồ đan lát cho đơn vị dev 01
+- Thay bộ dữ liệu hỗn hợp trước đây bằng mô hình chuyên sản xuất đồ đan lát theo yêu cầu; giữ tên đơn vị Scarlet Sails, vốn góp 50 tỷ và mốc đầu kỳ 01/01/2025. Chỉ cập nhật cơ sở dữ liệu dev và tài liệu, không sửa mã nguồn.
+- Số dư đầu kỳ cân 50,15 tỷ mỗi bên: Nợ 1111 150 triệu, 1121 49,242 tỷ, 152 158 triệu, 2112 600 triệu; Có 2141 150 triệu, 4111 50 tỷ.
+- Dựng 12 nguyên vật liệu, 5 thành phẩm, 34 dòng định mức, 24 lệnh sản xuất, 125 lần báo hoàn thành và 22 lượt tính giá thành. Có 196 chứng từ đã ghi sổ (BC 25, BN 24, GT 22, HD 25, MH 24, NK 25, PK 27, XK 24), 688 dòng sổ cái; không có chứng từ nháp hoặc chứng từ sau 13/12/2026.
+- Doanh thu 2025 là 60 tỷ; cùng kỳ đến 13/12/2025 là 57,75 tỷ và đến 13/12/2026 là 66,4125 tỷ, tăng đúng 15%; kế hoạch cả năm 2026 là 69 tỷ. Sổ cái phát sinh cân; số dư 131, 331, 154, 621, 622, 6271 cuối kỳ bằng 0; tiền gửi 1121 cuối kỳ 89.356.174.133 đồng. Tồn kho không âm, số lượng 17 mặt hàng cuối kỳ bằng 0.
+- Chính sách đăng nhập đã khôi phục về giá trị ban đầu. Đối chiếu dữ liệu trên CSDL `erp_dev`; kiểm tra `dotnet test tests/ScarletSails.Erp.Tests` đạt 1238/1238 và `cd web && npx.cmd tsc -b` đạt.
+
 ## 2026-12-13 — Claude — Vận hành hệ thống (193) — đợt "Hệ thống / AI" (C3)
 - Người dùng chọn: sao lưu = script máy chủ ghi lịch sử + màn theo dõi (API không chạy pg_dump; IT cài lịch); tác vụ nền = lịch sử + cảnh báo + Chạy ngay (bật / tắt / chu kỳ
   vẫn ở cấu hình máy chủ); cảnh báo = màn hình + email, ngưỡng cấu hình (mặc định theo HRM: sao lưu > 26 giờ, khôi phục thử > 90 ngày, ≥ 20 lỗi / 24 giờ, đĩa < 10%).

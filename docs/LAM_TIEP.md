@@ -36,13 +36,13 @@ Lưu ý:
 
 ## 3. Kiểm thử
 
-1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **814/814**. AdvanceTests.Settlement_pdf_shows_sections từng hỏng thất thường ở lần chạy đầu sau
+1. Đơn vị: `dotnet test tests/ScarletSails.Erp.Tests` — hiện **1238/1238**. AdvanceTests.Settlement_pdf_shows_sections từng hỏng thất thường ở lần chạy đầu sau
    build (đo chữ PDF khi nạp font song song); đã thêm `PdfWarmUp` để giảm — nếu còn gặp, chạy lại là đạt.
 2. Web: `cd web && npx tsc -b`.
 3. Kịch bản chạy trên dữ liệu thật: `tests/live/tNNN.py run` rồi `tests/live/tNNN.py clean` (Python 3 + `openpyxl`; vài kịch bản cần `pypdf`).
    - Mỗi kịch bản tạo một đơn vị thử riêng (mã `TNNN`), dừng ngay ở kiểm tra sai (`BAD …`), ghi trạng thái vào `tests/live/stateNNN.json`
      để `clean` xoá đúng thứ đã tạo. Luôn `clean` trước khi chạy kịch bản khác (bảng dùng chung: currencies, exchange_rates, users, roles).
-   - Dữ liệu dev hiện tại (13/12/2026): đơn vị 01 đã được thay bằng bộ giả lập theo yêu cầu, bắt đầu 01/01/2025, vốn góp 50 tỷ; 220 chứng từ đã ghi sổ, 1.414 dòng sổ cái, tổng Nợ = tổng Có. Doanh thu 2025 là 60 tỷ; đến 13/12/2026 là 65,661 tỷ (+15% so với cùng kỳ). Tồn đầu kỳ TU01 / KE01 còn 40 / 60 chiếc. Đây không còn là dữ liệu mốc trống cũ; không chạy thao tác dọn / tạo lại trên đơn vị 01 nếu chưa được cho phép. Các kịch bản `tNNN.py` tạo đơn vị riêng.
+   - Dữ liệu dev hiện tại (13/12/2026): đơn vị 01 dùng bộ giả lập doanh nghiệp sản xuất đồ đan lát từ 01/01/2025, vốn góp 50 tỷ; có 12 nguyên vật liệu, 5 thành phẩm, 34 dòng định mức, 24 lệnh sản xuất, 125 lần báo hoàn thành và 22 lượt tính giá thành. Có 196 chứng từ đã ghi sổ, 688 dòng sổ cái, tổng Nợ = tổng Có; không có chứng từ nháp hoặc chứng từ sau 13/12/2026. Doanh thu 2025 là 60 tỷ; cùng kỳ đến 13/12/2025 là 57,75 tỷ và đến 13/12/2026 là 66,4125 tỷ (+15%); kế hoạch cả năm 2026 là 69 tỷ. Tồn kho cuối ngày của 17 mặt hàng không âm (hiện bằng 0). Đây không còn là dữ liệu mốc trống cũ; không chạy thao tác dọn / tạo lại trên đơn vị 01 nếu chưa được cho phép. Các kịch bản `tNNN.py` tạo đơn vị riêng.
    - Kịch bản gửi thư cần máy nhận thư giả `python tests/live/smtp_sink.py <thư mục> <cổng>` — TẠO THƯ MỤC TRƯỚC (bước clean xoá đi): t014 / t015 `smtp` 2525
      (t014 thêm biến ERP_TEST_SMTP_PW=<bất kỳ> khi chạy API), t022 / t027 `smtp22` 2526, t070 `mail070` 2527, t071 `mail071` 2528 (bước job nền chỉ thử 5–12 giờ),
      t083 `mail083` 2527, t094 `mail094` 2594. t017, t021, t023 cần API HRM chạy.
