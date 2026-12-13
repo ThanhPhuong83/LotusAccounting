@@ -57,7 +57,7 @@ public sealed class ViettelSInvoiceProvider(HttpMessageHandler? handler = null) 
         var decrease = d.IsAdjustment && d.TotalPayment < 0;
         if (string.IsNullOrWhiteSpace(r.TransactionUuid)) throw new ErpException("Thiếu mã giao dịch.");
         if (string.IsNullOrWhiteSpace(r.ProviderTemplate))
-            throw new ErpException($"Ký hiệu {d.TemplateCode}{d.Serial} chưa khai mã mẫu trên hệ thống Viettel (Bán hàng › Mẫu số, ký hiệu hoá đơn).");
+            throw new ErpException($"Ký hiệu {d.TemplateCode}{d.Serial} chưa khai mã mẫu trên hệ thống Viettel (Hoá đơn › Mẫu số, ký hiệu hoá đơn).");
         var at = r.IssuedAt ?? throw new ErpException("Thiếu thời điểm lập hoá đơn.");
 
         var gen = new JsonObject

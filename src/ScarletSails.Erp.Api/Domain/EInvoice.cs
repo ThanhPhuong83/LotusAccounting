@@ -432,7 +432,7 @@ public sealed class NoEInvoiceProvider : IEInvoiceProvider
     public string Code => "none";
     public string Name => "Chưa kết nối";
     public bool TestOnly => false;
-    private static ErpException NotConnected() => new("Chưa chọn nhà cung cấp hoá đơn điện tử — vào Bán hàng › Kết nối nhà cung cấp hoá đơn điện tử.");
+    private static ErpException NotConnected() => new("Chưa chọn nhà cung cấp hoá đơn điện tử — vào Hoá đơn › Kết nối nhà cung cấp hoá đơn điện tử.");
     public Task<EInvoiceIssueResult> IssueAsync(EInvoiceIssueRequest req, CancellationToken ct) => throw NotConnected();
     public Task<EInvoiceIssueResult> GetStatusAsync(EInvoiceRef inv, EInvoiceConnection conn, CancellationToken ct) => throw NotConnected();
     public Task CancelAsync(EInvoiceCancelRequest req, EInvoiceConnection conn, CancellationToken ct) => throw NotConnected();

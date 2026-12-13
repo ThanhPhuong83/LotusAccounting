@@ -104,7 +104,7 @@ Lưu ý:
 
 ## 5. Trạng thái (12/12/2026)
 
-- Nhánh `erp-dot1-4`, commit cuối: tờ khai 01/ĐKTĐ 2.1.1 (xem `git log -1`), chưa push. `dotnet test` 979/979. Kịch bản live mới nhất t220 (01/ĐKTĐ 2.1.1; run keep → ui/erp-220-shot.js <cid> trước clean).
+- Nhánh `erp-dot1-4`, commit cuối: module Hoá đơn trên thanh bên (xem `git log -1`; trước đó tờ khai 01/ĐKTĐ 2.1.1), chưa push. `dotnet test` 979/979. Kịch bản live mới nhất t220 (01/ĐKTĐ 2.1.1; run keep → ui/erp-220-shot.js <cid> trước clean).
   Migration đã có tới **175** (kế tiếp 176). XML hoá đơn / 04/SS / 01/ĐKTĐ phiên bản 2.1.1 (QĐ 1233/QĐ-CT); tờ khai 01/ĐKTĐ lập trước 01/7/2026 giữ 2.1.0. Từ 01/7/2026 không huỷ hoá đơn đã phát hành (TT 91/2026) — test cần huỷ thì giả dữ liệu cũ bằng SQL. Tiến trình nền `EInvoiceSyncWorker` (`EInvoiceSync:Enabled=false` để tắt, `EInvoiceSync:IntervalSeconds`, mặc định 600) chỉ chạy cho đơn vị bật tự đồng bộ. ERP-GAPS-3 (TODO_AI.md) đã xong cả 6 mục; chưa có việc tiếp được giao — hỏi người dùng (các mục "còn có thể" trong TODO_AI.md).
   Tiến trình nền `IntraWorker` (mỗi 15 giây, `Intra:Enabled=false` để tắt, `Intra:IntervalSeconds`) lập phiếu đối ứng nội bộ; kịch bản gọi `POST /api/intra/sync` để xử lý ngay. Mốc sau clean (số đơn vị · tổng Nợ / số dòng sổ cái · số người dùng): `1 630527500.00/54 2`.
 - Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác

@@ -478,7 +478,7 @@ public sealed partial class EInvoiceService(Db db)
             "select provider_template, provider_invoice_type from einvoice_series where company_id = @companyId and template_code = @TemplateCode and serial = @Serial",
             new { companyId, s.TemplateCode, s.Serial }, tx);
         if (provider.NeedsProviderTemplate && string.IsNullOrWhiteSpace(series.Tpl))
-            throw new ErpException($"Ký hiệu {s.TemplateCode}{s.Serial} chưa khai mã mẫu trên hệ thống nhà cung cấp (Bán hàng › Mẫu số, ký hiệu hoá đơn).");
+            throw new ErpException($"Ký hiệu {s.TemplateCode}{s.Serial} chưa khai mã mẫu trên hệ thống nhà cung cấp (Hoá đơn › Mẫu số, ký hiệu hoá đơn).");
         // Một ký hiệu cấp số trên một hệ thống: không phát hành tiếp qua nhà cung cấp / kết nối khác với các hoá đơn đã cấp số.
         var other = await conn.QueryFirstOrDefaultAsync<string?>("""
             select coalesce(c.name, e.provider) from einvoices e left join einvoice_connections c on c.id = e.connection_id

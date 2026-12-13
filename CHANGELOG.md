@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-13 — Menu Hoá đơn riêng
+- Thêm mục **Hoá đơn** trên thanh bên, gom các chức năng hoá đơn về một nơi theo 4 nhóm: **Hoá đơn đầu ra** (hoá đơn điện tử, hoá đơn cần xử lý,
+  lịch sử truyền nhận), **Xử lý sai sót** (04/SS-HĐĐT, bảng kê 01/BK-ĐCTT), **Hoá đơn đầu vào** (hoá đơn đầu vào, nhập hoá đơn mua từ XML),
+  **Đăng ký, thiết lập** (01/ĐKTĐ-HĐĐT, mẫu số / ký hiệu, kết nối nhà cung cấp, cấu hình).
+- Hoá đơn bán hàng / mua hàng vẫn ở Bán hàng / Mua hàng; mục "Hay dùng" và đường dẫn đã lưu vẫn dùng được.
+
 ## 2026-12-13 — Tờ khai 01/ĐKTĐ-HĐĐT theo mẫu mới, XML 2.1.1
 - Tờ khai đăng ký / thay đổi thông tin sử dụng hoá đơn điện tử lập từ 01/7/2026 theo **mẫu Thông tư 91/2026/TT-BTC** và **định dạng XML 2.1.1**
   (Quyết định 1233/QĐ-CT); tờ khai lập trước đó giữ mẫu / XML cũ.

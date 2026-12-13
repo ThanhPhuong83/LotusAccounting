@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Module Hoá đơn trên thanh bên
+- Người dùng hỏi có nên gộp hoá đơn về một menu; đồng ý đề xuất 4 nhóm. Ghi lại mục 6 ủy nhiệm lập hoá đơn (01/ĐKTĐ) để làm sau (TODO_AI).
+- `registry.tsx`: ModuleKey `invoice` ("Hoá đơn", icon FileText, sau Mua hàng); 11 màn chuyển module + nhóm, khối riêng theo thứ tự nhóm (thứ tự nhóm = thứ tự
+  xuất hiện trong SCREENS); **giữ khoá màn cũ** (`sales/einvoice*`, `purchase/input-invoices`, `purchase/xml-import`) để không vỡ Hay dùng / liên kết / kiểm thử.
+  Thông báo lỗi API trỏ "Hoá đơn › Kết nối nhà cung cấp…", "Hoá đơn › Mẫu số, ký hiệu…".
+- Test: tsc sạch, build, unit 979/979, ui/erp-invoice-menu-shot.js (4 nhóm đúng thứ tự, đủ 11 màn, Bán hàng / Mua hàng không còn màn đã chuyển, địa chỉ cũ mở
+  module Hoá đơn) OK.
+
 ## 2026-12-13 — Claude — Tờ khai 01/ĐKTĐ-HĐĐT mẫu TT 91 + XML 2.1.1 (175)
 - Người dùng: "làm tiếp nâng 01/ĐKTĐ lên 2.1.1". Căn cứ: QĐ 1233/QĐ-CT Phần II mục I.1 (thứ tự thẻ TTChung / NDTKhai, độ dài, bắt buộc), mẫu 01/ĐKTĐ-HĐĐT Phụ lục III
   TT 91/2026/TT-BTC (mục 1–10), khoản 1 / 2 Điều 11 + khoản 3 Điều 16 NĐ 254/2026, khoản 6 Điều 4 TT 91.

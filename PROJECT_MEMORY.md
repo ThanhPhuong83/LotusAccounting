@@ -806,7 +806,8 @@
 
 ## Định dạng XML 2.1.1 — QĐ 1233/QĐ-CT ngày 27/8/2026 (173)
 - Nguồn: Quyết định 1233/QĐ-CT của Cục Thuế (thay QĐ 1306/QĐ-CT; 2.1.0 được nhận đến hết 31/12/2026). `EInvoiceRules.FormatVersion` = 2.1.1 cho hoá
-  đơn + 04/SS; tờ khai 01/ĐKTĐ dùng hằng riêng `EInvoiceRegistrationRules.FormatVersion` (2.1.1 từ 175; tờ khai lập trước 01/7/2026 giữ
+  đơn + 04/SS; (module "Hoá đơn" `invoice` trên thanh bên gom màn HĐĐT + hoá đơn đầu vào, giữ khoá màn
+  `sales/…` / `purchase/…` cũ — thêm màn hoá đơn mới thì đặt module `invoice`, chèn đúng nhóm trong khối "Hoá đơn" của registry.) Tờ khai 01/ĐKTĐ dùng hằng riêng `EInvoiceRegistrationRules.FormatVersion` (2.1.1 từ 175; tờ khai lập trước 01/7/2026 giữ
   `LegacyFormatVersion` 2.1.0 + mẫu cũ — `IsLegacy(regDate)` chọn bộ kiểm tra / XML; mẫu mới: thời hạn chứng thư kiểu ngày giờ, data_modes chọn nhiều thay data_mode). Đổi thẻ XML → đọc lại QĐ 1233, đừng nhớ.
 - Loại hoá đơn (LHDCLQuan / LADHDDT, Phụ lục VI) theo ngày lập: < 01/7/2026 = 1, từ đó = 5 (`EInvoiceRules.LegalType`). Lý do điều chỉnh / thay thế
   LDDCTThe — `EInvoiceAdjustReasons` (Phụ lục XVII), lưu `einvoices.adjust_reason`; lập lại bản nháp giữ mã đã chọn.

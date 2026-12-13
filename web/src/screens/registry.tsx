@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import {
-  BookOpen, Boxes, Briefcase, Building2, Calculator, ChartNoAxesCombined, FileInput, FileOutput, Handshake, LayoutDashboard, PackagePlus, Receipt,
+  BookOpen, Boxes, Briefcase, Building2, Calculator, ChartNoAxesCombined, FileInput, FileText, FileOutput, Handshake, LayoutDashboard, PackagePlus, Receipt,
   Settings, ShoppingCart, Sparkles, Star, Users, Wallet,
 } from 'lucide-react';
 import { Overview } from './Overview';
@@ -117,7 +117,7 @@ import { TradeJournalScreen } from './trade/TradeJournalScreen';
 import { ContractorTaxScreen } from './tax/ContractorTaxScreen';
 import { SupportSettingsScreen } from './system/SupportSettingsScreen';
 
-export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'analysis' | 'ai';
+export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'analysis' | 'ai' | 'invoice';
 
 export type ModuleDef = { key: ModuleKey; title: string; icon: ReactNode; soon?: string };
 
@@ -141,6 +141,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'ap', title: 'Phải trả', icon: <FileOutput size={ic} /> },
   { key: 'sales', title: 'Bán hàng', icon: <ShoppingCart size={ic} /> },
   { key: 'purchase', title: 'Mua hàng', icon: <PackagePlus size={ic} /> },
+  { key: 'invoice', title: 'Hoá đơn', icon: <FileText size={ic} /> },
   { key: 'inventory', title: 'Tồn kho', icon: <Boxes size={ic} /> },
   { key: 'costing', title: 'Giá thành', icon: <Calculator size={ic} /> },
   { key: 'assets', title: 'Tài sản', icon: <Building2 size={ic} /> },
@@ -300,15 +301,6 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/collect', title: 'Thu nợ khách hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'thu no thu tien khach hang theo hoa don 131', render: () => <CashFromInvoicesScreen kind="receipt" /> },
   { key: 'sales/xml-import', title: 'Nhập hoá đơn bán từ tệp XML', module: 'sales', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'xml hoa don dien tu da xuat ngoai phan mem tu dong hach toan hoa don ban', render: () => <SalesXmlScreen /> },
   { key: 'sales/excel-import', title: 'Nhập hoá đơn bán, mua, phiếu kho từ Excel', module: 'sales', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'nhap excel hang loat hoa don ban hang mua hang phieu nhap xuat kho tra lai ngoai te usd chuyen kho', render: () => <TradeImportScreen /> },
-  { key: 'sales/einvoices', title: 'Hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt phat hanh xml huy ma cqt tra cuu', render: () => <EInvoiceScreen /> },
-  { key: 'sales/einvoice-series', title: 'Mẫu số, ký hiệu hoá đơn', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt khoi tao mau ky hieu mau so nam co ma khong ma', render: () => <CatalogScreen key="einv-series" spec={einvoiceSeriesCatalog} /> },
-  { key: 'sales/einvoice-registration', title: 'Đăng ký sử dụng hoá đơn điện tử (01/ĐKTĐ-HĐĐT)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt dang ky thay doi thong tin su dung 01 dktd chung thu so co quan thue chap nhan', render: () => <EInvoiceRegistrationScreen /> },
-  { key: 'sales/einvoice-error-notices', title: 'Thông báo hoá đơn đã lập sai (04/SS-HĐĐT)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt thong bao hoa don da lap sai sai sot 04 ss giai trinh ra soat 01 tb rsdt', render: () => <EInvoiceErrorNoticeScreen /> },
-  { key: 'sales/einvoice-error-lists', title: 'Bảng kê hoá đơn đã lập sai (01/BK-ĐCTT)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt bang ke 01 bk dctt dieu chinh thay the nhieu hoa don cung nguoi mua cung thang lap sai', render: () => <EInvoiceErrorListScreen /> },
-  { key: 'sales/einvoice-problems', title: 'Hoá đơn điện tử cần xử lý (không hợp lệ)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt hoa don khong hop le loi tu choi cap ma cho ket qua chua co ma huy chua thong bao nhap', render: () => <EInvoiceMonitorScreen key="p" tab="problems" /> },
-  { key: 'sales/einvoice-events', title: 'Lịch sử truyền nhận hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt lich su truyen nhan co quan thue nha cung cap gui phat hanh huy', render: () => <EInvoiceMonitorScreen key="e" tab="events" /> },
-  { key: 'sales/einvoice-connections', title: 'Kết nối nhà cung cấp hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt ket noi nha cung cap viettel sinvoice tai khoan api ky so hsm', render: () => <EInvoiceConnectionScreen /> },
-  { key: 'sales/einvoice-settings', title: 'Cấu hình hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'sys.admin', keywords: 'hddt ky hieu mau so nha cung cap', render: () => <EInvoiceSettingsScreen /> },
   { key: 'sales/warranty', title: 'Phiếu dịch vụ, bảo hành', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'bao hanh sua chua bao tri lap dat dich vu sau ban serial tiep nhan ky thuat vien tra khach het han con han linh kien', render: () => <WarrantyScreen /> },
   { key: 'sales/service-contracts', title: 'Hợp đồng dịch vụ, bảo trì', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'hop dong dich vu bao tri dinh ky thiet bi serial chu ky', render: () => <ServiceContractScreen /> },
   { key: 'sales/maintenance-schedule', title: 'Lịch bảo trì', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'lich bao tri dinh ky den han qua han hop dong dich vu', render: () => <MaintenanceScheduleScreen /> },
@@ -330,14 +322,24 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/items', title: 'Mặt hàng, giá bán', module: 'sales', group: 'Danh mục', perm: 'cat.view', keywords: 'bang gia', render: () => <CatalogScreen spec={itemCatalog} /> },
 
   // ---- Mua hàng
+  // Hoá đơn: đầu ra, xử lý sai sót, đầu vào, đăng ký / thiết lập (giữ khoá màn cũ — Hay dùng, liên kết, kiểm thử).
+  { key: 'sales/einvoices', title: 'Hoá đơn điện tử', module: 'invoice', group: 'Hoá đơn đầu ra', perm: 'voucher.view', keywords: 'hddt phat hanh xml huy ma cqt tra cuu', render: () => <EInvoiceScreen /> },
+  { key: 'sales/einvoice-problems', title: 'Hoá đơn điện tử cần xử lý (không hợp lệ)', module: 'invoice', group: 'Hoá đơn đầu ra', perm: 'voucher.view', keywords: 'hddt hoa don khong hop le loi tu choi cap ma cho ket qua chua co ma huy chua thong bao nhap', render: () => <EInvoiceMonitorScreen key="p" tab="problems" /> },
+  { key: 'sales/einvoice-events', title: 'Lịch sử truyền nhận hoá đơn điện tử', module: 'invoice', group: 'Hoá đơn đầu ra', perm: 'voucher.view', keywords: 'hddt lich su truyen nhan co quan thue nha cung cap gui phat hanh huy', render: () => <EInvoiceMonitorScreen key="e" tab="events" /> },
+  { key: 'sales/einvoice-error-notices', title: 'Thông báo hoá đơn đã lập sai (04/SS-HĐĐT)', module: 'invoice', group: 'Xử lý sai sót', perm: 'voucher.view', keywords: 'hddt thong bao hoa don da lap sai sai sot 04 ss giai trinh ra soat 01 tb rsdt', render: () => <EInvoiceErrorNoticeScreen /> },
+  { key: 'sales/einvoice-error-lists', title: 'Bảng kê hoá đơn đã lập sai (01/BK-ĐCTT)', module: 'invoice', group: 'Xử lý sai sót', perm: 'voucher.view', keywords: 'hddt bang ke 01 bk dctt dieu chinh thay the nhieu hoa don cung nguoi mua cung thang lap sai', render: () => <EInvoiceErrorListScreen /> },
+  { key: 'purchase/input-invoices', title: 'Hoá đơn đầu vào', module: 'invoice', group: 'Hoá đơn đầu vào', perm: 'voucher.view', keywords: 'hop hoa don dau vao xml doi chieu chua hach toan trung lech hoa don dien tu nguoi ban', render: () => <InputInvoiceScreen /> },
+  { key: 'purchase/xml-import', title: 'Nhập hoá đơn mua từ tệp XML', module: 'invoice', group: 'Hoá đơn đầu vào', perm: 'voucher.edit', keywords: 'xml zip pdf goi hoa don dien tu dau vao nhap tu dong nha cung cap dinh kem', render: () => <PurchaseXmlScreen /> },
+  { key: 'sales/einvoice-registration', title: 'Đăng ký sử dụng hoá đơn điện tử (01/ĐKTĐ-HĐĐT)', module: 'invoice', group: 'Đăng ký, thiết lập', perm: 'voucher.view', keywords: 'hddt dang ky thay doi thong tin su dung 01 dktd chung thu so co quan thue chap nhan', render: () => <EInvoiceRegistrationScreen /> },
+  { key: 'sales/einvoice-series', title: 'Mẫu số, ký hiệu hoá đơn', module: 'invoice', group: 'Đăng ký, thiết lập', perm: 'voucher.view', keywords: 'hddt khoi tao mau ky hieu mau so nam co ma khong ma', render: () => <CatalogScreen key="einv-series" spec={einvoiceSeriesCatalog} /> },
+  { key: 'sales/einvoice-connections', title: 'Kết nối nhà cung cấp hoá đơn điện tử', module: 'invoice', group: 'Đăng ký, thiết lập', perm: 'voucher.view', keywords: 'hddt ket noi nha cung cap viettel sinvoice tai khoan api ky so hsm', render: () => <EInvoiceConnectionScreen /> },
+  { key: 'sales/einvoice-settings', title: 'Cấu hình hoá đơn điện tử', module: 'invoice', group: 'Đăng ký, thiết lập', perm: 'sys.admin', keywords: 'hddt ky hieu mau so nha cung cap', render: () => <EInvoiceSettingsScreen /> },
   { key: 'purchase/contracts', title: 'Hợp đồng mua', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'hop dong mua nha cung cap gia tri thuc hien thanh ly het han da tra con lai', render: () => <ContractScreen kind="purchase" /> },
   { key: 'purchase/requests', title: 'Đề nghị mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'pr de nghi mua yeu cau mua hang vat tu bo phan duyet bao gia nha cung cap so sanh', render: () => <OrderScreen kind="PR" /> },
   { key: 'purchase/supplier-quotes', title: 'Báo giá nhà cung cấp', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'rfq bao gia ncc chao gia nha cung cap so sanh gia chon ncc', render: () => <OrderScreen kind="RQ" /> },
   { key: 'purchase/orders', title: 'Đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'po dat mua', render: () => <OrderScreen kind="PO" /> },
   { key: 'purchase/invoices', title: 'Hoá đơn mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'mh mua hang nhap kho chi phi mua dich vu', render: () => <TradeScreen type="MH" /> },
   { key: 'purchase/excel-import', title: 'Nhập hoá đơn mua, bán, phiếu kho từ Excel', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'nhap excel hang loat hoa don mua hang ban hang phieu nhap xuat kho tra lai ngoai te usd chuyen kho', render: () => <TradeImportScreen /> },
-  { key: 'purchase/input-invoices', title: 'Hoá đơn đầu vào', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'hop hoa don dau vao xml doi chieu chua hach toan trung lech hoa don dien tu nguoi ban', render: () => <InputInvoiceScreen /> },
-  { key: 'purchase/xml-import', title: 'Nhập hoá đơn mua từ tệp XML', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'xml zip pdf goi hoa don dien tu dau vao nhap tu dong nha cung cap dinh kem', render: () => <PurchaseXmlScreen /> },
   { key: 'purchase/cost-import', title: 'Nhập chi phí mua hàng từ Excel', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.edit', keywords: 'nhap excel hang loat chi phi mua van chuyen boc xep bao hiem phan bo gia nhap kho cp', render: () => <PurchaseCostImportScreen /> },
   { key: 'purchase/costs', title: 'Chi phí mua hàng', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'cp chi phi van chuyen boc xep phan bo gia nhap kho ve sau', render: () => <TradeScreen type="CP" /> },
   { key: 'purchase/allowances', title: 'Giảm giá hàng mua', module: 'purchase', group: 'Chứng từ', perm: 'voucher.view', keywords: 'giam gia hang mua hoa don dieu chinh giam nha cung cap chiet khau', render: () => <TradeScreen type="CP" allowance /> },
