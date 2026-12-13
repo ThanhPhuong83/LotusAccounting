@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-13 — Trợ lý AI hiện chữ dần và nút Dừng
+- **Trợ lý AI › Hỏi đáp số liệu**: câu trả lời hiện dần ngay khi trợ lý đang viết, kèm dòng "Đang tra: …" khi trợ lý tra sổ sách — dùng được với mọi nhà cung cấp
+  đã cấu hình (Claude và các dịch vụ chuẩn OpenAI).
+- Nút **Dừng** thay nút Gửi trong lúc trợ lý trả lời: bấm để dừng, phần đã viết được giữ lại trong hội thoại (ghi "(Đã dừng.)") và hỏi tiếp được ngay.
+- Nhật ký Quản trị AI có thêm kết quả "Người dùng dừng"; số token đã dùng tới lúc dừng vẫn tính vào hạn mức.
+
 ## 2026-12-13 — Cấu hình trợ lý AI và kho kiến thức
 - **Trợ lý AI › Quản trị AI › Cấu hình trợ lý**: đặt tên trợ lý, lời chào, tối đa 6 câu hỏi gợi ý, hướng dẫn thêm (cách xưng hô, cách trình bày, quy ước hạch toán riêng…)
   và tắt công cụ tra cứu — cho cả hệ thống hoặc riêng từng đơn vị. Hướng dẫn không ghi đè được quy tắc an toàn của phần mềm.

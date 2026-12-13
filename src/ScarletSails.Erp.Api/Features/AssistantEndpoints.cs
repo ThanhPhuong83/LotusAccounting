@@ -1,3 +1,4 @@
+using System.Text;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Dapper;
@@ -143,6 +144,15 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
     private sealed record StoredMessage(string Role, string Content);
     public sealed record ToolTrace(string Name, JsonElement Input, bool IsError, string Summary);
 
+    /// <summary>Câu trả lời khi người dùng dừng: phần đã viết (bản che để lưu / gửi lại; bản hiện đổi về tên thật) + "(Đã dừng.)".</summary>
+    internal static string StoppedAnswer(string partialMasked, AiMasker masker, out string raw)
+    {
+        const string note = "(Đã dừng.)";
+        var p = partialMasked.Trim();
+        raw = p.Length == 0 ? note : p + "\n\n" + note;
+        return p.Length == 0 ? note : masker.Unmask(p) + "\n\n" + note;
+    }
+
     private static string Type(JsonElement b) => b.TryGetProperty("type", out var t) ? t.GetString() ?? "" : "";
 
     /// <summary>Chuẩn bị gọi: AI bật (cấu hình máy chủ), hạn mức, nhà cung cấp sẵn sàng.</summary>
@@ -215,7 +225,8 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
         }
     }
 
-    public async Task<object> ChatAsync(int companyId, int userId, Func<string, bool> can, ChatInput input, CancellationToken ct)
+    /// <param name="sink">Có thì trả lời dạng luồng (187): đẩy chữ dần, báo công cụ đang chạy; người dùng dừng (ct bị huỷ) thì lưu phần đã viết.</param>
+    public async Task<object> ChatAsync(int companyId, int userId, Func<string, bool> can, ChatInput input, CancellationToken ct, IChatSink? sink = null)
     {
         var text = (input.Message ?? "").Trim();
         if (text.Length == 0) throw new ErpException("Chưa nhập câu hỏi.");
@@ -252,6 +263,7 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
                     "insert into ai_conversations(company_id, user_id, title) values (@companyId, @userId, @title) returning id",
                     new { companyId, userId, title = text.Length > 80 ? text[..80] + "…" : text });
             }
+            if (sink is not null) await sink.StartAsync(convId);
 
             var messages = history.Select(m => new AiMessage(m.Role, JsonDocument.Parse(m.Content).RootElement.Clone())).ToList();
             var newRows = new List<(string Role, JsonElement Content, string? Display, List<ToolTrace>? Tools)>();
@@ -269,16 +281,40 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var system = SystemPrompt(companyName, DateTime.Today, assistant.Name) + PrivacyNote(masker, privacy, PermLimited(can))
                 + ConfigNote(assistant, masker, allowed.Contains(AssistantTools.KnowledgeToolName), pinned);
+            // Luồng: chữ của lượt gọi đang chạy (bản che — để lưu nếu bị dừng) + bộ đổi [ĐT:mã] cho chữ đang chảy.
+            var roundRaw = new StringBuilder();
+            StreamUnmasker? unmask = null;
+            var obs = sink is null ? null : new AiStreamObserver(async d =>
+            {
+                roundRaw.Append(d);
+                var shown = unmask!.Push(d);
+                if (shown.Length > 0) await sink.DeltaAsync(shown);
+            });
+            List<string>? pendingUses = null;   // tool_use đã gửi mô hình mà chưa có kết quả (đang chạy công cụ)
+            var stopped = false;
             for (var round = 0; ; round++)
             {
                 AiTurn resp;
-                try { resp = await gw.CallAsync(cfg, system, messages, tools, ct); }
+                roundRaw.Clear();
+                unmask = sink is null ? null : new StreamUnmasker(masker);
+                if (obs is not null) obs.PartialInputTokens = 0;
+                try { resp = await gw.CallAsync(cfg, system, messages, tools, ct, stream: obs); }
                 catch (AiCallException e)
                 {
                     await AiGateway.LogAsync(conn, companyId, userId, "chat", cfg, "error", inTok, outTok, e.Message, sw.ElapsedMilliseconds,
                         convId, masker.Count);
                     throw;
                 }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested && sink is not null)
+                {
+                    // Người dùng bấm Dừng khi mô hình đang viết: token đọc của lượt dở đã biết thì tính; token viết dở API chưa báo nên không có.
+                    inTok += obs!.PartialInputTokens;
+                    answer = StoppedAnswer(roundRaw.ToString(), masker, out var raw);
+                    Add("assistant", Block(new[] { new { type = "text", text = raw } }), answer, traces);
+                    stopped = true;
+                    break;
+                }
+                if (unmask is not null && unmask.Flush() is { Length: > 0 } tail) await sink!.DeltaAsync(tail);
 
                 inTok += resp.InputTokens;
                 outTok += resp.OutputTokens;
@@ -315,19 +351,48 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
                     break;
                 }
                 Add("assistant", content);
+                pendingUses = uses.Select(u => u.ID).ToList();
+                if (sink is not null)
+                {
+                    // Chữ mở đầu trước khi tra cứu không phải câu trả lời — giao diện xoá đi, hiện công cụ đang chạy.
+                    await sink.ResetAsync();
+                    foreach (var u in uses) await sink.ToolStartAsync(u.Name, JsonSerializer.SerializeToElement(u.Input));
+                }
 
                 // Chạy các công cụ (đọc CSDL song song), trả MỌI kết quả trong một tin nhắn.
-                var results = await Task.WhenAll(uses.Select(async u =>
+                var done = uses.ToArray();
+                (string output, bool isError)[] outs;
+                try
                 {
-                    var (output, isError) = await AssistantTools.RunAsync(db, companyId, u.Name, u.Input, log, allowed);
-                    return (u, output: isError ? masker.MaskText(output) : masker.MaskJson(output), isError);
-                }));
-                foreach (var (u, output, isError) in results)
-                    traces.Add(new ToolTrace(u.Name, JsonSerializer.SerializeToElement(u.Input), isError, isError ? output : $"{output.Length:N0} ký tự số liệu"));
-                Add("user", Block(results.Select(r => new { type = "tool_result", tool_use_id = r.u.ID, content = r.output, is_error = r.isError }).ToList()));
+                    outs = await Task.WhenAll(uses.Select(async u =>
+                    {
+                        var (output, isError) = await AssistantTools.RunAsync(db, companyId, u.Name, u.Input, log, allowed);
+                        return (isError ? masker.MaskText(output) : masker.MaskJson(output), isError);
+                    }));
+                    if (sink is not null) ct.ThrowIfCancellationRequested();
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested && sink is not null)
+                {
+                    // Dừng khi đang tra cứu: khép tool_use bằng kết quả báo dừng để lịch sử hợp lệ, rồi lưu câu "đã dừng".
+                    Add("user", Block(pendingUses.Select(id => new { type = "tool_result", tool_use_id = id, content = "Người dùng dừng.", is_error = true }).ToList()));
+                    answer = StoppedAnswer("", masker, out var raw);
+                    Add("assistant", Block(new[] { new { type = "text", text = raw } }), answer, traces);
+                    stopped = true;
+                    break;
+                }
+                pendingUses = null;
+                for (var k = 0; k < done.Length; k++)
+                {
+                    var (output, isError) = outs[k];
+                    var tr = new ToolTrace(done[k].Name, JsonSerializer.SerializeToElement(done[k].Input), isError, isError ? output : $"{output.Length:N0} ký tự số liệu");
+                    traces.Add(tr);
+                    if (sink is not null) await sink.ToolDoneAsync(tr);
+                }
+                Add("user", Block(done.Select((u, k) => new { type = "tool_result", tool_use_id = u.ID, content = outs[k].output, is_error = outs[k].isError }).ToList()));
             }
 
-            await using var tx = await conn.BeginTransactionAsync(ct);
+            // Lưu bằng CancellationToken.None: người dùng đã dừng / ngắt kết nối thì phần đã trả lời (và đã tính token) vẫn được ghi.
+            await using var tx = await conn.BeginTransactionAsync(CancellationToken.None);
             var seq = await conn.ExecuteScalarAsync<int>("select coalesce(max(seq), 0) from ai_messages where conversation_id = @convId", new { convId }, tx);
             var lastAssistant = newRows.FindLastIndex(r => r.Role == "assistant" && r.Display is not null);
             for (var i = 0; i < newRows.Count; i++)
@@ -344,15 +409,61 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
                 }, tx);
             }
             await conn.ExecuteAsync("update ai_conversations set updated_at = now() where id = @convId", new { convId }, tx);
-            await tx.CommitAsync(ct);
-            await AiGateway.LogAsync(conn, companyId, userId, "chat", cfg, "ok", inTok, outTok, null, sw.ElapsedMilliseconds, convId, masker.Count);
-            return new { conversation_id = convId, answer, tools = traces, usage = new { input_tokens = inTok, output_tokens = outTok } };
+            await tx.CommitAsync(CancellationToken.None);
+            await AiGateway.LogAsync(conn, companyId, userId, "chat", cfg, stopped ? "cancelled" : "ok", inTok, outTok, null, sw.ElapsedMilliseconds, convId, masker.Count);
+            return new { conversation_id = convId, answer, tools = traces, stopped, usage = new { input_tokens = inTok, output_tokens = outTok } };
         }
         finally
         {
             gate.Release();
         }
     }
+}
+
+/// <summary>Nơi nhận sự kiện trả lời dạng luồng (187).</summary>
+public interface IChatSink
+{
+    Task StartAsync(long conversationId);
+    Task DeltaAsync(string text);
+    Task ResetAsync();
+    Task ToolStartAsync(string name, JsonElement input);
+    Task ToolDoneAsync(AssistantService.ToolTrace trace);
+}
+
+/// <summary>
+/// Gửi sự kiện SSE (text/event-stream): event: start | delta | reset | tool | tool_done | done | error, data: JSON một dòng.
+/// Chỉ mở luồng ở sự kiện đầu tiên — lỗi trước đó (hạn mức, câu bị chặn…) vẫn trả JSON lỗi thường. Ghi hỏng (người dùng ngắt) thì bỏ qua:
+/// việc dừng do RequestAborted báo cho vòng trả lời.
+/// </summary>
+public sealed class SseChatSink(HttpContext ctx) : IChatSink
+{
+    public bool Started { get; private set; }
+
+    public async Task SendAsync(string ev, object data)
+    {
+        if (!Started)
+        {
+            Started = true;
+            ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpResponseBodyFeature>()?.DisableBuffering();
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "text/event-stream; charset=utf-8";
+            ctx.Response.Headers.CacheControl = "no-cache, no-transform";
+            ctx.Response.Headers["X-Accel-Buffering"] = "no";
+        }
+        if (ctx.RequestAborted.IsCancellationRequested) return;
+        try
+        {
+            await ctx.Response.WriteAsync($"event: {ev}\ndata: {JsonSerializer.Serialize(data, AssistantTools.Json)}\n\n", ctx.RequestAborted);
+            await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
+        }
+        catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException) { }
+    }
+
+    public Task StartAsync(long conversationId) => SendAsync("start", new { conversation_id = conversationId });
+    public Task DeltaAsync(string text) => SendAsync("delta", new { text });
+    public Task ResetAsync() => SendAsync("reset", new { });
+    public Task ToolStartAsync(string name, JsonElement input) => SendAsync("tool", new { name, input });
+    public Task ToolDoneAsync(AssistantService.ToolTrace trace) => SendAsync("tool_done", trace);
 }
 
 public static class AssistantEndpoints
@@ -395,6 +506,24 @@ public static class AssistantEndpoints
 
         g.MapPost("/chat", async (HttpContext ctx, AssistantService s, ChatInput input)
             => Results.Ok(await s.ChatAsync(ctx.CompanyId(), ctx.UserId(), ctx.User.HasPerm, input, ctx.RequestAborted))).RequirePerm(Perm.AiUse);
+
+        // Trả lời dạng luồng (187): chữ hiện dần, báo công cụ đang tra, người dùng huỷ yêu cầu (nút Dừng) thì lưu phần đã viết + "(Đã dừng.)".
+        g.MapPost("/chat/stream", async (HttpContext ctx, AssistantService s, ILogger<AssistantService> log, ChatInput input) =>
+        {
+            var sink = new SseChatSink(ctx);
+            try
+            {
+                var result = await s.ChatAsync(ctx.CompanyId(), ctx.UserId(), ctx.User.HasPerm, input, ctx.RequestAborted, sink);
+                await sink.SendAsync("done", result);
+            }
+            catch (Exception e) when (sink.Started)
+            {
+                // Luồng đã mở: không đổi được mã HTTP — báo lỗi bằng sự kiện.
+                if (e is not ErpException) log.LogError(e, "Lỗi khi trả lời dạng luồng");
+                await sink.SendAsync("error", new { message = e is ErpException ? e.Message : "Lỗi máy chủ khi trả lời — thử lại." });
+            }
+            return Results.Empty;
+        }).RequirePerm(Perm.AiUse);
 
         // Chạy thử một công cụ tra cứu (không gọi AI) — quản trị dùng để kiểm số liệu trợ lý nhận được.
         g.MapPost("/tools/{name}", async (HttpContext ctx, Db db, ILogger<AssistantService> log, string name, Dictionary<string, JsonElement>? input) =>

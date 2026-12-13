@@ -34,6 +34,7 @@ public static class AiRules
         ["quota"] = "Hết hạn mức",
         ["disabled"] = "Bị chặn",
         ["blocked"] = "Chặn theo từ khoá",
+        ["cancelled"] = "Người dùng dừng",
     };
 
     public static readonly IReadOnlyList<AiPreset> Presets =

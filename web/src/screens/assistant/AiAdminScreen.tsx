@@ -575,7 +575,7 @@ function LogPanel({ from, to }: { from: string; to: string }) {
     <div className="split">
       <div className="toolbar">
         <select className="inp" style={{ width: 180 }} value={status} onChange={(e) => setStatus(e.target.value)} data-testid="ai-log-status">
-          <option value="">Mọi kết quả</option><option value="ok">Thành công</option><option value="error">Lỗi</option><option value="quota">Hết hạn mức</option><option value="disabled">AI tắt / tạm ngừng</option><option value="blocked">Chặn theo từ khoá</option>
+          <option value="">Mọi kết quả</option><option value="ok">Thành công</option><option value="error">Lỗi</option><option value="quota">Hết hạn mức</option><option value="disabled">AI tắt / tạm ngừng</option><option value="blocked">Chặn theo từ khoá</option><option value="cancelled">Người dùng dừng</option>
         </select>
         <span className="muted small">Nhật ký chỉ ghi số token, kết quả và lỗi — không ghi nội dung câu hỏi (nội dung nằm trong hội thoại của từng người).</span>
       </div>

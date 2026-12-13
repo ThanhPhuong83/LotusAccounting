@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Database, MessageSquarePlus, SendHorizontal, Sparkles, Trash2, TriangleAlert } from 'lucide-react';
+import { ChevronDown, ChevronRight, Database, MessageSquarePlus, SendHorizontal, Sparkles, Square, Trash2, TriangleAlert } from 'lucide-react';
 import { confirmDialog, toast } from '../../components/ui';
-import { del, errorText, get, post } from '../../lib/api';
+import { ApiError, del, errorText, get, postStream } from '../../lib/api';
 import { fmtDateTime, fmtMoney } from '../../lib/format';
 
 type Status = {
@@ -12,8 +12,10 @@ type Status = {
 };
 type Conversation = { id: number; title: string; created_at: string; updated_at: string };
 type Trace = { name: string; input: Record<string, unknown>; is_error: boolean; summary: string };
-type Msg = { role: 'user' | 'assistant'; text: string; tools: Trace[]; pending?: boolean };
-type ChatReply = { conversation_id: number; answer: string; tools: Trace[]; usage: { input_tokens: number; output_tokens: number } };
+/** pending: chưa có chữ; running: công cụ đang tra (theo tên); streaming: chữ đang chảy về. */
+type Msg = { role: 'user' | 'assistant'; text: string; tools: Trace[]; pending?: boolean; running?: string[]; streaming?: boolean; stopped?: boolean };
+type ChatReply = { conversation_id: number; answer: string; tools: Trace[]; stopped?: boolean; usage: { input_tokens: number; output_tokens: number } };
+const STOP_NOTE = '(Đã dừng.)';
 
 const TOOL_LABEL: Record<string, string> = {
   find_accounts: 'Tìm tài khoản',
@@ -37,6 +39,7 @@ export function AssistantScreen() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const ready = !!status?.enabled && !!status?.configured;
 
   const loadConvs = () => get<Conversation[]>('/assistant/conversations').then(setConvs, (e) => toast(errorText(e), 'error'));
@@ -82,24 +85,73 @@ export function AssistantScreen() {
     if (!message || busy || !ready) return;
     setText('');
     setBusy(true);
-    setMsgs((m) => [...m, { role: 'user', text: message, tools: [] }, { role: 'assistant', text: '', tools: [], pending: true }]);
+    setMsgs((m) => [...m, { role: 'user', text: message, tools: [] }, { role: 'assistant', text: '', tools: [], pending: true, running: [] }]);
+    // Sửa tin trả lời đang soạn (luôn là tin cuối).
+    const patch = (f: (a: Msg) => Msg) => setMsgs((m) => (m.length ? [...m.slice(0, -1), f(m[m.length - 1])] : m));
+    const ctl = new AbortController();
+    abortRef.current = ctl;
+    let convId: number | null = null;
     try {
-      const r = await post<ChatReply>('/assistant/chat', { conversation_id: cur, message });
-      setMsgs((m) => [...m.slice(0, -1), { role: 'assistant', text: r.answer, tools: r.tools }]);
+      await postStream('/assistant/chat/stream', { conversation_id: cur, message }, (ev, d) => {
+        const x = d as Record<string, unknown>;
+        switch (ev) {
+          case 'start':
+            convId = Number(x.conversation_id);
+            break;
+          case 'delta':
+            patch((a) => ({ ...a, text: a.text + String(x.text ?? ''), pending: false, streaming: true }));
+            break;
+          case 'reset':   // chữ mở đầu trước khi tra cứu — không phải câu trả lời
+            patch((a) => ({ ...a, text: '', pending: true, streaming: false }));
+            break;
+          case 'tool':
+            patch((a) => ({ ...a, running: [...(a.running ?? []), String(x.name)] }));
+            break;
+          case 'tool_done': {
+            const t = x as unknown as Trace;
+            patch((a) => {
+              const running = [...(a.running ?? [])];
+              const i = running.indexOf(t.name);
+              if (i >= 0) running.splice(i, 1);
+              return { ...a, running, tools: [...a.tools, t] };
+            });
+            break;
+          }
+          case 'done': {
+            const r = x as unknown as ChatReply;
+            patch(() => ({ role: 'assistant', text: r.answer, tools: r.tools, stopped: !!r.stopped }));
+            break;
+          }
+          case 'error':
+            throw new ApiError(String(x.message ?? 'Lỗi khi trả lời.'), 500);
+        }
+      }, ctl.signal);
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') {
+        // Người dùng bấm Dừng: máy chủ lưu phần đã viết kèm "(Đã dừng.)" — hiện giống vậy. Chưa kịp bắt đầu thì như chưa gửi.
+        if (convId === null) {
+          setMsgs((m) => m.slice(0, -2));
+          setText(message);
+        } else patch((a) => ({ role: 'assistant', tools: a.tools, stopped: true, text: a.text.trim() ? `${a.text.trim()}\n\n${STOP_NOTE}` : STOP_NOTE }));
+        setTimeout(loadStatus, 1000);   // máy chủ ghi nhật ký / token sau khi thấy yêu cầu bị huỷ
+      } else {
+        // Bỏ câu hỏi chưa được trả lời để người dùng gửi lại; máy chủ không lưu lượt lỗi.
+        setMsgs((m) => m.slice(0, -2));
+        setText(message);
+        toast(errorText(e), 'error');
+      }
+    } finally {
+      abortRef.current = null;
+      setBusy(false);
       loadStatus();
-      if (cur === null) {
-        setCur(r.conversation_id);
+      if (cur === null && convId !== null) {
+        setCur(convId);
         loadConvs();
       }
-    } catch (e) {
-      // Bỏ câu hỏi chưa được trả lời để người dùng gửi lại; máy chủ không lưu lượt lỗi.
-      setMsgs((m) => m.slice(0, -2));
-      setText(message);
-      toast(errorText(e), 'error');
-    } finally {
-      setBusy(false);
     }
   }
+
+  const stop = () => abortRef.current?.abort();
 
   return (
     <div className="ai-layout">
@@ -138,8 +190,12 @@ export function AssistantScreen() {
           ) : msgs.map((m, i) => (
             <div key={i} className={'ai-msg ' + m.role}>
               {m.role === 'assistant' && m.tools.length > 0 && <ToolTrace tools={m.tools} />}
-              {m.pending ? <div className="ai-typing"><span /><span /><span /> <span className="muted small">Đang tra số liệu…</span></div>
-                : m.role === 'assistant' ? <div className="ai-md">{renderMarkdown(m.text)}</div> : <div className="ai-bubble">{m.text}</div>}
+              {m.role === 'assistant' && !!m.running?.length && (
+                <div className="ai-running" data-testid="ai-running"><Database size={13} /> Đang tra: {m.running.map((n) => TOOL_LABEL[n] ?? n).join(', ')}…</div>
+              )}
+              {m.pending ? <div className="ai-typing"><span /><span /><span /> <span className="muted small">{m.running?.length || m.tools.length ? 'Đang tra số liệu…' : 'Đang soạn trả lời…'}</span></div>
+                : m.role === 'assistant' ? <div className={'ai-md' + (m.streaming ? ' streaming' : '') + (m.stopped ? ' stopped' : '')} data-testid={m.streaming ? 'ai-streaming' : undefined}>{renderMarkdown(m.text)}</div>
+                : <div className="ai-bubble">{m.text}</div>}
             </div>
           ))}
           <div ref={endRef} />
@@ -147,7 +203,8 @@ export function AssistantScreen() {
         <div className="ai-input">
           <textarea className="inp" rows={2} maxLength={2000} value={text} disabled={!ready} placeholder={ready ? 'Nhập câu hỏi… (Enter để gửi, Shift+Enter xuống dòng)' : 'Trợ lý chưa sẵn sàng'}
             onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
-          <button className="btn btn-primary" disabled={!ready || busy || !text.trim()} onClick={() => send()} aria-label="Gửi"><SendHorizontal size={16} /></button>
+          {busy ? <button className="btn" onClick={stop} aria-label="Dừng" title="Dừng trả lời (phần đã viết được giữ lại)" data-testid="ai-stop"><Square size={14} fill="currentColor" /></button>
+            : <button className="btn btn-primary" disabled={!ready || !text.trim()} onClick={() => send()} aria-label="Gửi"><SendHorizontal size={16} /></button>}
         </div>
         <div className="ai-note muted small">
           Câu hỏi và số liệu trợ lý tra được sẽ gửi tới {status ? `${status.provider_label} · mô hình ${status.model}` : 'nhà cung cấp AI'} để soạn câu trả lời{status?.privacy ? ' (thông tin nhận diện như MST, điện thoại, email, tên đối tượng được che trước khi gửi)' : ''}. Kiểm tra lại số liệu quan trọng trên sổ sách trước khi dùng.

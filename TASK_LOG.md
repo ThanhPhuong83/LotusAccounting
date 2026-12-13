@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Trợ lý trả lời dạng luồng + nút Dừng (187) — đợt "Hệ thống / AI" (B5)
+- `AiGateway.CallAsync` thêm `stream: AiStreamObserver`: Claude `Beta.Messages.CreateStreaming` → `AnthropicStreamAccumulator` (sự kiện thô: text / thinking + chữ ký /
+  tool_use ghép input_json_delta, JSON hỏng → {}; khối lạ giữ nguyên; sau khối fallback bỏ khối không phải text trước nó; usage cộng iterations; sự kiện error → 503);
+  chuẩn OpenAI `stream=true` + `stream_options.include_usage`, đọc "data:" (ResponseHeadersRead) → `OpenAiStreamAccumulator` (tool_calls theo index) → `FromOpenAi`.
+- `ChatAsync(..., IChatSink? sink)` dùng chung cho gọi thường và luồng; `POST /assistant/chat/stream` (SSE, mở luồng ở sự kiện start; lỗi trước đó JSON thường,
+  sau đó sự kiện error). Sự kiện: start, delta (đã đổi [ĐT:mã] qua `StreamUnmasker`), reset (chữ mở đầu trước khi tra cứu), tool, tool_done, done.
+- Dừng (huỷ yêu cầu): lưu phần đã viết + "(Đã dừng.)" (bản che gửi lại mô hình, bản hiện tên thật), khép tool_use dở; nhật ký `cancelled` với token đã biết
+  (Claude: token đọc từ message_start; OpenAI: 0 vì chuẩn này báo ở cuối). Lưu bằng CancellationToken.None. Đã kiểm: máy AI giả thấy kết nối bị ngắt sau ~0,6 s.
+- 187: thêm 'cancelled' vào `ai_usage_status_check`; nhãn "Người dùng dừng" + lọc nhật ký.
+- Web: `postStream` (lib/api.ts, fetch + đọc SSE, 401 như api()); Hỏi đáp hiện chữ dần + con trỏ, "Đang tra: …", nút Dừng thay nút Gửi.
+- fake_ai.py: trả SSE đúng khuôn hai chuẩn khi stream=true; "chậm" (40 đoạn × 0,25 s, cắt đôi mã [ĐT:…]); "suy nghĩ" (khối thinking chữ ký sig-abc, kiểm gửi lại).
+- Kiểm thử: unit 1138/1138 (AiStreamingTests 9 mới); tsc sạch; t231 OK; ui/erp-231-shot.js OK (đã xem ảnh đang chảy / đã dừng / tra cứu / nhật ký); reg234 38/38.
+- File: Sql/187_ai_usage_cancelled.sql, Features/AiStreaming.cs (mới), Features/AiGateway.cs, Features/AssistantEndpoints.cs, Domain/AiAdmin.cs,
+  web lib/api.ts, AssistantScreen.tsx, AiAdminScreen.tsx, styles/app.css, tests/live/fake_ai.py, t231.py, ui/erp-231-shot.js, AiStreamingTests.cs.
+
 ## 2026-12-13 — Claude — Cấu hình trợ lý + kho kiến thức (186) — đợt "Hệ thống / AI" (B3)
 - Người dùng chọn: chung hệ thống + riêng từng đơn vị; tài liệu nhập chữ / .txt / .md / Word / PDF; tài liệu chung cho mọi đơn vị, riêng chỉ cho đơn vị đó.
 - 186: `ai_assistant_settings` (company_id null = chung, unique nulls not distinct; tên ≤ 60, lời chào ≤ 500, ≤ 6 gợi ý × 150, hướng dẫn ≤ 8000, công cụ tắt,

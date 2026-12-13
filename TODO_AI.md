@@ -2,8 +2,9 @@
 
 
 ## Đợt Hệ thống / AI (tham khảo HRM, người dùng 13/12)
-- Người dùng chọn làm trước: **A1 phiên đăng nhập (xong 181)**, **A2 xác thực 2 lớp (xong 182)**, **B1 + B2 quản trị AI (xong 183 — nhà cung cấp theo đơn vị, hạn mức, nhật ký)**, **A3 chính sách mật khẩu (xong 184)**, **B4 bảo vệ dữ liệu AI (xong 185 — che 6 loại, từ khoá chặn, quyền từng công cụ)**, **B3 cấu hình trợ lý + kho kiến thức (xong 186)**.
-- Đang làm tiếp (người dùng đã chọn): **B5** hiện chữ dần (SSE thật, trạng thái công cụ, nút Dừng) cho cả Claude và chuẩn OpenAI.
+- Người dùng chọn làm trước: **A1 phiên đăng nhập (xong 181)**, **A2 xác thực 2 lớp (xong 182)**, **B1 + B2 quản trị AI (xong 183 — nhà cung cấp theo đơn vị, hạn mức, nhật ký)**, **A3 chính sách mật khẩu (xong 184)**, **B4 bảo vệ dữ liệu AI (xong 185 — che 6 loại, từ khoá chặn, quyền từng công cụ)**, **B3 cấu hình trợ lý + kho kiến thức (xong 186)**, **B5 trả lời dạng luồng + nút Dừng (xong 187)**.
+- B5 còn có thể: luồng cho nhận xét tài chính; ước số token viết dở khi dừng (Claude chỉ báo ở cuối lượt — hiện ghi 0, chuẩn OpenAI cả token đọc cũng ghi 0);
+  dừng giữa lúc chạy công cụ hiện chờ công cụ đọc CSDL xong mới dừng (công cụ chưa nhận CancellationToken).
 - **Phần Agent làm sau** (người dùng 13/12): AI tạo / sửa chứng từ, tác vụ tự chạy — chưa làm; khi làm cần duyệt từng thao tác + quyền ghi theo vai trò.
 - B3 còn có thể: áp hướng dẫn / tài liệu cho nhận xét tài chính; đọc PDF ảnh quét bằng OCR sẵn có; .doc / .xlsx; tìm theo nghĩa (vector) khi kho lớn;
   phiên bản tài liệu / ngày hiệu lực; phân quyền tài liệu theo vai trò.

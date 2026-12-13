@@ -152,11 +152,12 @@ public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, 
 
     // ---------------- Gọi mô hình ----------------
 
+    /// <param name="stream">Có thì gọi dạng luồng (187): chữ mô hình viết được đẩy dần qua observer; kết quả cuối giống gọi thường.</param>
     public async Task<AiTurn> CallAsync(AiProviderConfig c, string system, IReadOnlyList<AiMessage> messages, IReadOnlyList<AiToolSpec>? tools,
-        CancellationToken ct, int? maxTokens = null)
+        CancellationToken ct, int? maxTokens = null, AiStreamObserver? stream = null)
         => c.Kind == AiRules.KindOpenAi
-            ? await CallOpenAiAsync(c, system, messages, tools, maxTokens ?? c.MaxOutputTokens, ct)
-            : await CallAnthropicAsync(c, system, messages, tools, maxTokens ?? c.MaxOutputTokens, ct);
+            ? await CallOpenAiAsync(c, system, messages, tools, maxTokens ?? c.MaxOutputTokens, ct, stream)
+            : await CallAnthropicAsync(c, system, messages, tools, maxTokens ?? c.MaxOutputTokens, ct, stream);
 
     private IAnthropicClient Client(AiProviderConfig c)
     {
@@ -176,7 +177,7 @@ public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, 
     }
 
     private async Task<AiTurn> CallAnthropicAsync(AiProviderConfig c, string system, IReadOnlyList<AiMessage> messages, IReadOnlyList<AiToolSpec>? tools,
-        int maxTokens, CancellationToken ct)
+        int maxTokens, CancellationToken ct, AiStreamObserver? stream)
     {
         var p = new MessageCreateParams
         {
@@ -201,6 +202,18 @@ public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, 
             p = p with { OutputConfig = new BetaOutputConfig { Effort = c.Effort switch { "low" => Effort.Low, "high" => Effort.High, _ => Effort.Medium } } };
         try
         {
+            if (stream is not null)
+            {
+                // Luồng: gom sự kiện thô (JSON) — giữ đủ mọi loại khối (thinking + chữ ký, redacted_thinking, fallback…) để gửi lại đúng như API trả.
+                var acc = new AnthropicStreamAccumulator();
+                await foreach (var ev in Client(c).Beta.Messages.CreateStreaming(p, ct))
+                {
+                    var text = acc.Apply(ev.Json);
+                    if (acc.InputTokens > 0) stream.PartialInputTokens = acc.InputTokens;
+                    if (!string.IsNullOrEmpty(text)) await stream.Text(text);
+                }
+                return acc.Result();
+            }
             var resp = await Client(c).Beta.Messages.Create(p, ct);
             return new AiTurn(resp.Content.Select(b => b.Json).ToList(), resp.StopReason?.Raw(), resp.Usage.InputTokens, resp.Usage.OutputTokens);
         }
@@ -306,7 +319,7 @@ public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, 
     }
 
     private async Task<AiTurn> CallOpenAiAsync(AiProviderConfig c, string system, IReadOnlyList<AiMessage> messages, IReadOnlyList<AiToolSpec>? tools,
-        int maxTokens, CancellationToken ct)
+        int maxTokens, CancellationToken ct, AiStreamObserver? stream)
     {
         var body = new JsonObject
         {
@@ -314,6 +327,11 @@ public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, 
             ["messages"] = ToOpenAiMessages(system, messages),
             ["max_completion_tokens"] = maxTokens,
         };
+        if (stream is not null)
+        {
+            body["stream"] = true;
+            body["stream_options"] = new JsonObject { ["include_usage"] = true };   // số token ở đoạn cuối (OpenAI, Azure, Ollama, LM Studio…)
+        }
         if (tools is { Count: > 0 })
             body["tools"] = new JsonArray(tools.Select(t => (JsonNode)new JsonObject
             {
@@ -331,7 +349,7 @@ public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, 
             req.Headers.TryAddWithoutValidation("api-key", c.ApiKey);   // Azure OpenAI dùng api-key
         }
         HttpResponseMessage resp;
-        try { resp = await Http.SendAsync(req, ct); }
+        try { resp = await Http.SendAsync(req, stream is null ? HttpCompletionOption.ResponseContentRead : HttpCompletionOption.ResponseHeadersRead, ct); }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new AiCallException("Dịch vụ AI không trả lời kịp (quá 3 phút).", 504); }
         catch (HttpRequestException e)
         {
@@ -340,6 +358,8 @@ public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, 
         }
         using (resp)
         {
+            if (stream is not null && resp.IsSuccessStatusCode)
+                return await ReadOpenAiStreamAsync(resp, stream, ct);
             var text = await resp.Content.ReadAsStringAsync(ct);
             if (!resp.IsSuccessStatusCode)
             {
@@ -360,6 +380,37 @@ public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, 
                 throw new AiCallException("Trả lời của dịch vụ AI không đúng chuẩn chat completions.", 502);
             }
         }
+    }
+
+    /// <summary>Đọc luồng SSE chuẩn chat completions: từng dòng "data: {…}" tới "data: [DONE]".</summary>
+    private async Task<AiTurn> ReadOpenAiStreamAsync(HttpResponseMessage resp, AiStreamObserver stream, CancellationToken ct)
+    {
+        var acc = new OpenAiStreamAccumulator();
+        using var reader = new StreamReader(await resp.Content.ReadAsStreamAsync(ct), Encoding.UTF8);
+        try
+        {
+            while (await reader.ReadLineAsync(ct) is { } line)
+            {
+                if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                var data = line[5..].Trim();
+                if (data == "[DONE]") break;
+                if (data.Length == 0) continue;
+                var text = acc.Apply(data);
+                if (acc.PromptTokens is long pt) stream.PartialInputTokens = pt;
+                if (!string.IsNullOrEmpty(text)) await stream.Text(text);
+            }
+        }
+        catch (JsonException e)
+        {
+            log.LogWarning(e, "Luồng trả lời dịch vụ AI không đúng chuẩn OpenAI");
+            throw new AiCallException("Trả lời của dịch vụ AI không đúng chuẩn chat completions.", 502);
+        }
+        catch (IOException e) when (!ct.IsCancellationRequested)
+        {
+            log.LogWarning(e, "Mất kết nối khi đọc luồng dịch vụ AI");
+            throw new AiCallException("Mất kết nối với dịch vụ AI giữa chừng — thử lại.", 502);
+        }
+        return acc.Result();
     }
 
     /// <summary>Thông báo lỗi ngắn từ thân trả lời ({error:{message}}), không lộ toàn bộ thân.</summary>

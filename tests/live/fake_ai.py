@@ -7,7 +7,12 @@
 # - (186, chỉ Claude) Câu có "quy chế" / "định mức" và có công cụ knowledge_search → gọi knowledge_search {query: câu hỏi}; nhận kết quả →
 #   "Theo [Nguồn: <tài liệu đầu>] đoạn <n>" / "Không thấy trong kho kiến thức.".
 # - Còn lại → trả lời "OK". Token cố định: Claude 100 / 20, OpenAI 80 / 15.
-import json, re, sys
+# - (187) Yêu cầu "stream": true → trả SSE đúng khuôn từng chuẩn (Claude: message_start / content_block_* / message_delta / message_stop + ping;
+#   OpenAI: chat.completion.chunk, tool_calls theo index, đoạn usage cuối khi stream_options.include_usage, [DONE]); chữ chia theo từ.
+#   Câu có "chậm" → trả lời dài 40 đoạn, mỗi đoạn cách 0,25 giây (thử nút Dừng); có [ĐT:…] trong câu thì chèn vào và cắt đôi mã giữa hai đoạn.
+#   Câu có "suy nghĩ" (chỉ Claude) → khối thinking chữ ký "sig-abc" + gọi find_accounts; lượt sau kiểm khối thinking gửi lại còn chữ ký
+#   → "Chữ ký giữ nguyên." / "Mất chữ ký.". Người dùng ngắt giữa chừng → ghi {"aborted": true} vào tệp ghi.
+import json, re, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT, KEY, LOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
@@ -38,6 +43,21 @@ def debt_answer(c, is_error):
     return f"Lớn nhất: {m.group(0) if m else '?'} ({d.get('partners_with_balance')} dòng)"
 
 
+def slow_chunks(text):
+    m = re.search(r"\[ĐT:[^\]]+\]", text)
+    out = []
+    for i in range(1, 41):
+        out.append(f"Đoạn {i}. ")
+        if i == 3 and m:
+            code = m.group(0)
+            out += ["Khách " + code[:5], code[5:] + " đáng chú ý. "]
+    return out
+
+
+def words(text):
+    return re.findall(r"\S+\s*", text) or [text]
+
+
 def kb_call(tools, text):
     names = [t.get("name") for t in tools or []]
     t = text.lower()
@@ -57,6 +77,66 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def sse(self, events, delay=0.0):
+        """events: list (tên sự kiện hoặc None, dict | chuỗi). Trả False nếu người dùng ngắt."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        try:
+            for name, data in events:
+                payload = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
+                self.wfile.write(((f"event: {name}\n" if name else "") + f"data: {payload}\n\n").encode())
+                self.wfile.flush()
+                if delay and isinstance(data, dict) and data.get("type") == "content_block_delta" or delay and name is None and payload != "[DONE]":
+                    time.sleep(delay)
+            return True
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            with open(LOG, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"aborted": True}) + "\n")
+            return False
+
+    def anthropic_stream(self, req, content, stop, chunks=None, delay=0.0):
+        ev = [("message_start", {"type": "message_start", "message": {"id": "msg_fake", "type": "message", "role": "assistant", "model": req.get("model"),
+              "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 100, "output_tokens": 1}}}), ("ping", {"type": "ping"})]
+        for i, b in enumerate(content):
+            t = b["type"]
+            if t == "text":
+                ev.append(("content_block_start", {"type": "content_block_start", "index": i, "content_block": {"type": "text", "text": ""}}))
+                for w in (chunks or words(b["text"])):
+                    ev.append(("content_block_delta", {"type": "content_block_delta", "index": i, "delta": {"type": "text_delta", "text": w}}))
+            elif t == "thinking":
+                ev.append(("content_block_start", {"type": "content_block_start", "index": i, "content_block": {"type": "thinking", "thinking": "", "signature": ""}}))
+                ev.append(("content_block_delta", {"type": "content_block_delta", "index": i, "delta": {"type": "thinking_delta", "thinking": b["thinking"]}}))
+                ev.append(("content_block_delta", {"type": "content_block_delta", "index": i, "delta": {"type": "signature_delta", "signature": b["signature"]}}))
+            elif t == "tool_use":
+                ev.append(("content_block_start", {"type": "content_block_start", "index": i, "content_block": {"type": "tool_use", "id": b["id"], "name": b["name"], "input": {}}}))
+                js = json.dumps(b["input"], ensure_ascii=False)
+                for part in (js[: len(js) // 2], js[len(js) // 2:]):
+                    ev.append(("content_block_delta", {"type": "content_block_delta", "index": i, "delta": {"type": "input_json_delta", "partial_json": part}}))
+            ev.append(("content_block_stop", {"type": "content_block_stop", "index": i}))
+        ev.append(("message_delta", {"type": "message_delta", "delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": 20}}))
+        ev.append(("message_stop", {"type": "message_stop"}))
+        self.sse(ev, delay)
+
+    def openai_stream(self, req, msg, finish, chunks=None, delay=0.0):
+        base = {"id": "chatcmpl-fake", "object": "chat.completion.chunk", "model": req.get("model")}
+        ev = [(None, {**base, "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": None}]})]
+        if msg.get("content"):
+            for w in (chunks or words(msg["content"])):
+                ev.append((None, {**base, "choices": [{"index": 0, "delta": {"content": w}, "finish_reason": None}]}))
+        for k, tc in enumerate(msg.get("tool_calls") or []):
+            ev.append((None, {**base, "choices": [{"index": 0, "delta": {"tool_calls": [{"index": k, "id": tc["id"], "type": "function",
+                       "function": {"name": tc["function"]["name"], "arguments": ""}}]}, "finish_reason": None}]}))
+            a = tc["function"]["arguments"]
+            for part in (a[: len(a) // 2], a[len(a) // 2:]):
+                ev.append((None, {**base, "choices": [{"index": 0, "delta": {"tool_calls": [{"index": k, "function": {"arguments": part}}]}, "finish_reason": None}]}))
+        ev.append((None, {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}))
+        if (req.get("stream_options") or {}).get("include_usage"):
+            ev.append((None, {**base, "choices": [], "usage": {"prompt_tokens": 80, "completion_tokens": 15, "total_tokens": 95}}))
+        ev.append((None, "[DONE]"))
+        self.sse(ev, delay)
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -82,7 +162,12 @@ class H(BaseHTTPRequestHandler):
         results = [b for b in (last.get("content") or []) if isinstance(b, dict) and b.get("type") == "tool_result"]
         prev = msgs[-2] if len(msgs) >= 2 else {}
         prev_tool = next((b.get("name") for b in (prev.get("content") or []) if isinstance(b, dict) and b.get("type") == "tool_use"), None)
-        if results and prev_tool == "knowledge_search":
+        q = texts(last.get("content"))
+        chunks, delay = None, 0.0
+        if results and prev_tool == "find_accounts" and any(isinstance(b, dict) and b.get("type") == "thinking" for b in prev.get("content") or []):
+            ok = any(isinstance(b, dict) and b.get("type") == "thinking" and b.get("signature") == "sig-abc" for b in prev.get("content") or [])
+            content, stop = [{"type": "text", "text": "Chữ ký giữ nguyên." if ok else "Mất chữ ký."}], "end_turn"
+        elif results and prev_tool == "knowledge_search":
             d = json.loads(results[0].get("content") or "{}")
             r = d.get("results") or []
             txt = f"Theo [Nguồn: {r[0]['source']}] đoạn {r[0]['part']}" if r else "Không thấy trong kho kiến thức."
@@ -94,6 +179,12 @@ class H(BaseHTTPRequestHandler):
             c = results[0].get("content")
             rows = len(json.loads(c)) if isinstance(c, str) and c.startswith("[") else -1
             content, stop = [{"type": "text", "text": f"Tìm được {rows} tài khoản 131."}], "end_turn"
+        elif "chậm" in q:
+            chunks, delay = slow_chunks(q), 0.25
+            content, stop = [{"type": "text", "text": "".join(chunks)}], "end_turn"
+        elif req.get("tools") and "suy nghĩ" in q.lower():
+            content, stop = [{"type": "thinking", "thinking": "Cần tra tài khoản.", "signature": "sig-abc"},
+                             {"type": "tool_use", "id": "toolu_fake4", "name": "find_accounts", "input": {"query": "131"}}], "tool_use"
         elif (args := kb_call(req.get("tools"), texts(last.get("content")))) is not None:
             content, stop = [{"type": "tool_use", "id": "toolu_fake3", "name": "knowledge_search", "input": args}], "tool_use"
         elif (args := debt_call(req.get("tools"), texts(last.get("content")))) is not None:
@@ -102,6 +193,8 @@ class H(BaseHTTPRequestHandler):
             content, stop = [{"type": "text", "text": "Để tra."}, {"type": "tool_use", "id": "toolu_fake1", "name": "find_accounts", "input": {"query": "131"}}], "tool_use"
         else:
             content, stop = [{"type": "text", "text": "OK"}], "end_turn"
+        if req.get("stream"):
+            return self.anthropic_stream(req, content, stop, chunks, delay)
         self.send(200, {"id": "msg_fake", "type": "message", "role": "assistant", "model": req.get("model"), "content": content,
                         "stop_reason": stop, "stop_sequence": None,
                         "usage": {"input_tokens": 100, "output_tokens": 20, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}})
@@ -111,7 +204,11 @@ class H(BaseHTTPRequestHandler):
             return self.send(401, {"error": {"message": "Incorrect API key provided", "type": "invalid_request_error"}})
         msgs = req.get("messages", [])
         last = msgs[-1] if msgs else {}
-        if last.get("role") == "tool" and last.get("tool_call_id") == "call_fake2":
+        chunks, delay = None, 0.0
+        if last.get("role") == "user" and "chậm" in (last.get("content") or ""):
+            chunks, delay = slow_chunks(last.get("content")), 0.25
+            msg, finish = {"role": "assistant", "content": "".join(chunks)}, "stop"
+        elif last.get("role") == "tool" and last.get("tool_call_id") == "call_fake2":
             msg, finish = {"role": "assistant", "content": debt_answer(last.get("content") or "", False)}, "stop"
         elif last.get("role") == "tool":
             c = last.get("content") or ""
@@ -127,6 +224,8 @@ class H(BaseHTTPRequestHandler):
             finish = "tool_calls"
         else:
             msg, finish = {"role": "assistant", "content": "OK"}, "stop"
+        if req.get("stream"):
+            return self.openai_stream(req, msg, finish, chunks, delay)
         self.send(200, {"id": "chatcmpl-fake", "object": "chat.completion", "model": req.get("model"),
                         "choices": [{"index": 0, "message": msg, "finish_reason": finish}],
                         "usage": {"prompt_tokens": 80, "completion_tokens": 15, "total_tokens": 95}})

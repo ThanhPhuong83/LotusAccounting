@@ -95,6 +95,48 @@ function authHeaders(): Record<string, string> {
   return h;
 }
 
+/**
+ * Gọi API trả lời dạng luồng (text/event-stream): gọi onEvent(tên sự kiện, dữ liệu JSON) theo thứ tự tới khi máy chủ đóng luồng.
+ * Lỗi trước khi mở luồng (trả JSON) ném ApiError như api(); huỷ bằng signal → ném DOMException AbortError.
+ */
+export async function postStream(path: string, body: unknown, onEvent: (event: string, data: unknown) => void, signal?: AbortSignal): Promise<void> {
+  const s = getSession();
+  let res: Response;
+  try {
+    res = await fetch('/api' + path, { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    throw new ApiError('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.', 0);
+  }
+  if (res.status === 401 && s) {
+    const msg = await failText(res);
+    sessionStorage.setItem(LOGOUT_REASON_KEY, msg);
+    setSession(null);
+    throw new ApiError(msg, 401);
+  }
+  if (!res.ok) throw new ApiError(await failText(res), res.status);
+  if (!(res.headers.get('Content-Type') ?? '').startsWith('text/event-stream') || !res.body) throw new ApiError('Máy chủ không trả lời dạng luồng.', 502);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let cut: number;
+    while ((cut = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, cut);
+      buf = buf.slice(cut + 2);
+      let name = 'message';
+      const data: string[] = [];
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event:')) name = line.slice(6).trim();
+        else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+      }
+      if (data.length) onEvent(name, safeJson(data.join('\n')));
+    }
+  }
+}
+
 /** Lỗi không kèm thông điệp JSON (trang lỗi của máy chủ web: quá lớn, máy chủ chưa chạy, quá thời gian). */
 function statusText(status: number) {
   switch (status) {

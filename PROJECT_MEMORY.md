@@ -822,6 +822,14 @@
 - SDK Anthropic 13: `ClientOptions.ApiKey` gửi `Authorization: Bearer` — máy chủ giả / proxy phải nhận Bearer.
 - Hạn mức: `ai_user_quotas.monthly_tokens` null = theo mặc định `ai_settings`, 0 = không giới hạn; tính theo tháng dương lịch: tổng token `ai_usage` của người dùng (mọi chức năng, kể cả kiểm tra kết nối).
 
+## Trả lời dạng luồng (187)
+- `AiGateway.CallAsync(..., stream: AiStreamObserver)` gọi dạng luồng cho cả hai chuẩn; kết quả cuối (`AiTurn`) giống gọi thường. Claude: gom sự kiện thô `ev.Json`
+  bằng `AnthropicStreamAccumulator` (giữ mọi loại khối, thinking + chữ ký, bỏ khối không phải text trước khối fallback cuối); OpenAI: `OpenAiStreamAccumulator` → `FromOpenAi`.
+- `AssistantService.ChatAsync(..., sink)`: một đường cho cả `/assistant/chat` và `/assistant/chat/stream` (SSE: start / delta / reset / tool / tool_done / done / error).
+  Chữ đang chảy đổi [ĐT:mã] bằng `StreamUnmasker` (giữ mã bị cắt giữa hai đoạn). Luồng chỉ mở ở sự kiện start — lỗi trước đó vẫn là JSON `{message}`.
+- Dừng = client huỷ yêu cầu (RequestAborted): lưu phần đã viết (bản che) + "(Đã dừng.)", khép tool_use dở bằng tool_result lỗi, nhật ký `cancelled`; lưu bằng
+  `CancellationToken.None`. Web dùng `postStream` (lib/api.ts) — đọc SSE qua fetch, không dùng EventSource (cần header đăng nhập + POST).
+
 ## Cấu hình trợ lý + kho kiến thức (186)
 - Chỉ dẫn hệ thống hỏi đáp = quy tắc cố định (`SystemPrompt`) + `PrivacyNote` + `ConfigNote` (kho kiến thức, tài liệu ghim, hướng dẫn chung / đơn vị) — phần quản trị
   nhập luôn đặt SAU và ghi là cấp dưới; mọi phần đều qua `AiMasker`. Thêm quy tắc an toàn mới thì đặt trong `SystemPrompt`, không đặt trong hướng dẫn quản trị.
