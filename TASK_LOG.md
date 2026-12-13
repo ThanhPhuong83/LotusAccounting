@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Tờ khai 01/ĐKTĐ-HĐĐT mẫu TT 91 + XML 2.1.1 (175)
+- Người dùng: "làm tiếp nâng 01/ĐKTĐ lên 2.1.1". Căn cứ: QĐ 1233/QĐ-CT Phần II mục I.1 (thứ tự thẻ TTChung / NDTKhai, độ dài, bắt buộc), mẫu 01/ĐKTĐ-HĐĐT Phụ lục III
+  TT 91/2026/TT-BTC (mục 1–10), khoản 1 / 2 Điều 11 + khoản 3 Điều 16 NĐ 254/2026, khoản 6 Điều 4 TT 91.
+- 175: `einvoice_registrations` thêm rep_phone / rep_id_no / rep_passport / rep_nationality_code (VN) / rep_nationality / rep_birth_date, cash_register_no_code,
+  hard_area, public_asset_body, foreign_platform, data_modes text[] (chuyển từ data_mode rồi bỏ cột), providers / transmitters jsonb.
+- Domain: `IsLegacy(regDate < 01/7/2026)` → `ValidateLegacy` + `BuildLegacyXml` (2.1.0, chỉ loại / phương thức có trên mẫu cũ); mới `ValidateTt91` + `BuildXml211`
+  (TNDDPLuat = signer, DTDDPLuat, CCCDan (VN, 12 số) / SHChieu, MQTNDDPLuat (2 chữ cái) + QTDDPLuat, NSDDPLuat; NLHe / DTLHe không bắt buộc; HTHDon 4 thẻ,
+  HTGDLHDDT 5, PThuc 4, LHDSDung 10; CTS TNgay / DNgay `YYYY-MM-DDThh:mm:ss`; TTTCGP / TTTCTN chỉ khi có dòng). Không khai: ủy nhiệm (XML riêng), 9 / 9a / 10.
+- API: input nhận data_modes (vẫn nhận data_mode cũ), các trường mới; mẫu cũ từ chối mục chỉ có trên mẫu TT 91; chứng thư giữ giờ (mẫu mới); /defaults điền theo tờ
+  khai đã chấp nhận. Web: hộp tờ khai theo mục 1–8 của mẫu, dải cho biết mẫu / XML theo ngày lập, ô ngày giờ chứng thư, bảng tổ chức cung cấp / truyền nhận; cột XML.
+- Test: unit 979/979 (thứ tự thẻ, cờ, ngày giờ, kiểm tra, mẫu cũ); t220 mới; t218 bổ sung người đại diện (tờ khai 11/2026 giờ theo mẫu mới); hồi quy 22 kịch bản
+  (t220 t219 t218 t217 t015 t010 t177 t170 t182 t204 t161 t164 t122 t210 t216 t154 t126 t157 t025 t104 t061 t063) đạt, nền sạch; ui/erp-220-shot.js, erp-177-shot.js OK.
+
 ## 2026-12-13 — Claude — Bảng kê hoá đơn đã lập sai 01/BK-ĐCTT (174)
 - Người dùng: "làm tiếp bảng kê 01/BK-ĐCTT" (chọn: số liệu tự lấy từ chứng từ; nhà cung cấp chưa có tài liệu → chặn). Căn cứ: khoản 1b Điều 10 TT 91/2026/TT-BTC
   (nhiều hoá đơn cùng người mua, cùng tháng, cùng sai → một hoá đơn điều chỉnh / thay thế + bảng kê 01/BK-ĐCTT Phụ lục III), điểm a khoản 6 (lần sau theo hình

@@ -47,6 +47,121 @@ public class EInvoiceManagementTests
         Assert.Contains("<HDBTSCong>0</HDBTSCong>", x);
         Assert.Contains("<TNgay>2026-01-01</TNgay>", x);
         Assert.Contains("<HThuc>1</HThuc>", x);
+        // Tờ khai lập trước 01/7/2026: mẫu / XML cũ.
+        Assert.Contains("<PBan>2.1.0</PBan>", x);
+        Assert.DoesNotContain("TNDDPLuat", x);
+        Assert.DoesNotContain("HDTMai", x);
+    }
+
+    private static EInvoiceRegistrationDoc Reg91(bool withCode = true, bool withoutCode = false, string? send = null, string[]? modes = null,
+        string[]? types = null, string nation = "VN", string? idNo = "001090012345", string? passport = null) => Reg(withCode, withoutCode, send, null, types,
+        [new EInvoiceCertificate("CA thử", "5404FFFE", new DateTime(2026, 1, 1, 8, 30, 15), new DateTime(2027, 12, 31, 23, 59, 59))]) with
+    {
+        RegDate = new DateTime(2026, 7, 15), DataModes = modes ?? [], RepPhone = "0912345678", RepIdNo = idNo, RepPassport = passport,
+        RepNationalityCode = nation, RepNationality = nation == "VN" ? "Việt Nam" : "Nhật Bản", RepBirthDate = new DateTime(1980, 5, 20),
+    };
+
+    private static List<string> Order(System.Xml.Linq.XElement e) => e.Elements().Select(x => x.Name.LocalName).ToList();
+
+    [Fact]
+    public void Registration_tt91_xml_211_order_and_flags()
+    {
+        var d = Reg91(withoutCode: true, send: "provider", modes: ["full", "transactions"], types: ["vat", "commercial", "foreign_supplier"]) with
+        {
+            CashRegisterNoCode = true, ForeignPlatform = true,
+            Providers = [new EInvoiceServiceOrg("Công ty Dịch vụ HĐĐT", "0102030405", new DateTime(2026, 7, 1), null, "Hợp đồng 01/2026")],
+        };
+        Assert.Empty(EInvoiceRegistrationRules.Validate(d));
+        var doc = EInvoiceRegistrationRules.BuildXml(d);
+        var dl = doc.Root!.Element("DLTKhai")!;
+        Assert.Equal(["PBan", "MSo", "Ten", "HThuc", "TNNT", "MST", "CQTQLy", "MCQTQLy", "TNDDPLuat", "DTDDPLuat", "CCCDan", "MQTNDDPLuat", "QTDDPLuat",
+            "NSDDPLuat", "DCLHe", "DCTDTu", "NLHe", "DTLHe", "DDanh", "NLap"], Order(dl.Element("TTChung")!));
+        var nd = dl.Element("NDTKhai")!;
+        Assert.Equal(["HTHDon", "HTGDLHDDT", "PThuc", "LHDSDung", "DSCTSSDung", "TTTCGP"], Order(nd));
+        Assert.Equal(["CMa", "CMTMTTien", "KCMTMTTien", "KCMa"], Order(nd.Element("HTHDon")!));
+        Assert.Equal(["NNTDBKKhan", "CQXLTSCong", "CDLTTDCQT", "CDLQTCTN", "TCNNgoai"], Order(nd.Element("HTGDLHDDT")!));
+        Assert.Equal(["CDDu", "CDLTHDThu", "CBTHop", "CTTCTGDich"], Order(nd.Element("PThuc")!));
+        Assert.Equal(["HDGTGT", "HDGTGTTHBLai", "HDBHang", "HDBHTHBLai", "HDTMai", "HDNCCNNgoai", "HDBTSCong", "HDBHDTQGia", "HDKhac", "CTu"],
+            Order(nd.Element("LHDSDung")!));
+        var x = EInvoiceRules.ToText(doc);
+        Assert.Contains("<PBan>2.1.1</PBan>", x);
+        Assert.Contains("<MSo>01/ĐKTĐ-HĐĐT</MSo>", x);
+        Assert.Contains("<TNDDPLuat>Nguyễn Văn A</TNDDPLuat>", x);
+        Assert.Contains("<CCCDan>001090012345</CCCDan>", x);
+        Assert.Contains("<MQTNDDPLuat>VN</MQTNDDPLuat>", x);
+        Assert.Contains("<NSDDPLuat>1980-05-20</NSDDPLuat>", x);
+        Assert.Contains("<KCMTMTTien>1</KCMTMTTien>", x);
+        Assert.Contains("<TCNNgoai>1</TCNNgoai>", x);
+        Assert.Contains("<CDDu>1</CDDu>", x);
+        Assert.Contains("<CTTCTGDich>1</CTTCTGDich>", x);
+        Assert.Contains("<CBTHop>0</CBTHop>", x);
+        Assert.Contains("<HDTMai>1</HDTMai>", x);
+        Assert.Contains("<HDNCCNNgoai>1</HDNCCNNgoai>", x);
+        Assert.Contains("<HDBHang>0</HDBHang>", x);
+        // Thời hạn chứng thư: kiểu ngày giờ YYYY-MM-DDThh:mm:ss.
+        Assert.Contains("<TNgay>2026-01-01T08:30:15</TNgay>", x);
+        Assert.Contains("<DNgay>2027-12-31T23:59:59</DNgay>", x);
+        Assert.Contains("<MSTTCGP>0102030405</MSTTCGP>", x);
+        Assert.Contains("<TNgay>2026-07-01</TNgay>", x);
+        Assert.Contains("<GChu>Hợp đồng 01/2026</GChu>", x);
+        Assert.DoesNotContain("<DNgay>2026", x.Split("<TTTCGP>")[1]);
+        Assert.DoesNotContain("TTTCTN", x);
+        Assert.DoesNotContain("SHChieu", x);
+    }
+
+    [Fact]
+    public void Registration_tt91_with_code_only_clears_no_code_flags()
+    {
+        var d = Reg91(send: "provider", modes: ["full"]) with { HardArea = true };
+        var x = EInvoiceRules.ToText(EInvoiceRegistrationRules.BuildXml(d));
+        Assert.Contains("<NNTDBKKhan>1</NNTDBKKhan>", x);
+        Assert.Contains("<CDLQTCTN>0</CDLQTCTN>", x);
+        Assert.Contains("<CDDu>0</CDDu>", x);
+        Assert.Contains("<KCMTMTTien>0</KCMTMTTien>", x);
+    }
+
+    [Fact]
+    public void Registration_tt91_validation()
+    {
+        Assert.Empty(EInvoiceRegistrationRules.Validate(Reg91()));
+        var e = EInvoiceRegistrationRules.Validate(Reg91(idNo: "123") with { RepPhone = null, RepBirthDate = null, TaxOfficeCode = null, Place = null });
+        Assert.Contains(e, x => x.Contains("điện thoại của người đại diện"));
+        Assert.Contains(e, x => x.Contains("12 chữ số"));
+        Assert.Contains(e, x => x.Contains("ngày sinh"));
+        Assert.Contains(e, x => x.Contains("mã cơ quan thuế"));
+        Assert.Contains(e, x => x.Contains("địa danh"));
+        // Người liên hệ / điện thoại liên hệ không bắt buộc trên mẫu mới.
+        Assert.Empty(EInvoiceRegistrationRules.Validate(Reg91() with { ContactName = null, ContactPhone = null }));
+        // Người nước ngoài: hộ chiếu thay cho số định danh.
+        Assert.Contains(EInvoiceRegistrationRules.Validate(Reg91(nation: "JP", idNo: null)), x => x.Contains("hộ chiếu"));
+        var jp = Reg91(nation: "JP", idNo: null, passport: "TR1234567");
+        Assert.Empty(EInvoiceRegistrationRules.Validate(jp));
+        var jx = EInvoiceRules.ToText(EInvoiceRegistrationRules.BuildXml(jp));
+        Assert.Contains("<SHChieu>TR1234567</SHChieu>", jx);
+        Assert.DoesNotContain("CCCDan", jx);
+        Assert.Contains(EInvoiceRegistrationRules.Validate(Reg91(nation: "V1")), x => x.Contains("Mã quốc tịch"));
+        // Không mã từ máy tính tiền cũng phải chọn hình thức gửi + phương thức chuyển.
+        var nc = EInvoiceRegistrationRules.Validate(Reg91() with { CashRegisterNoCode = true });
+        Assert.Contains(nc, x => x.Contains("hình thức gửi dữ liệu"));
+        Assert.Contains(nc, x => x.Contains("phương thức chuyển dữ liệu"));
+        Assert.Contains(EInvoiceRegistrationRules.Validate(Reg91(withCode: false) with { HardArea = true, WithoutCode = true, SendMethod = "direct", DataModes = ["full"] }),
+            x => x.Contains("Mục 2a"));
+        var org = EInvoiceRegistrationRules.Validate(Reg91() with
+        {
+            Transmitters = [new EInvoiceServiceOrg("", "12", new DateTime(2026, 7, 2), new DateTime(2026, 7, 1))],
+        });
+        Assert.Contains(org, x => x.Contains("Đơn vị truyền nhận dòng 1: chưa nhập tên"));
+        Assert.Contains(org, x => x.Contains("mã số thuế"));
+        Assert.Contains(org, x => x.Contains("đến ngày trước từ ngày"));
+        Assert.Contains(EInvoiceRegistrationRules.Validate(Reg91() with { Signer = new string('A', 51) }), x => x.Contains("tối đa 50"));
+    }
+
+    [Fact]
+    public void Registration_legacy_rejects_tt91_only_types()
+    {
+        Assert.Contains(EInvoiceRegistrationRules.Validate(Reg(types: ["commercial"])), x => x.Contains("không có trên mẫu cũ"));
+        Assert.True(EInvoiceRegistrationRules.IsLegacy(new DateTime(2026, 6, 30)));
+        Assert.False(EInvoiceRegistrationRules.IsLegacy(new DateTime(2026, 7, 1)));
     }
 
     [Fact]

@@ -233,6 +233,7 @@ if step == "run":
     df = call("GET", "/einvoice/registrations/defaults")
     exp = (today + datetime.timedelta(days=10)).isoformat()
     full = dict(df, reg_date="2026-11-01", note=None, contact_email="ketoan@example.com", contact_phone="0241234567", place="Ha Noi",
+                rep_phone="0912345678", rep_id_no="001090012345", rep_birth_date="1980-05-20",
                 certificates=[{"issuer": "CA thu", "serial": "5404FFFE", "from": "2026-01-01", "to": exp, "action": "add"},
                               {"issuer": "CA thu", "serial": "OLD0001", "from": "2025-01-01", "to": exp, "action": "stop"}])
     rid = call("POST", "/einvoice/registrations", full)["id"]

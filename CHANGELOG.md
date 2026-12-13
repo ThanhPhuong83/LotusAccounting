@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-13 — Tờ khai 01/ĐKTĐ-HĐĐT theo mẫu mới, XML 2.1.1
+- Tờ khai đăng ký / thay đổi thông tin sử dụng hoá đơn điện tử lập từ 01/7/2026 theo **mẫu Thông tư 91/2026/TT-BTC** và **định dạng XML 2.1.1**
+  (Quyết định 1233/QĐ-CT); tờ khai lập trước đó giữ mẫu / XML cũ.
+- Thêm thông tin **người đại diện theo pháp luật**: điện thoại, ngày sinh, quốc tịch, số định danh cá nhân (công dân Việt Nam) hoặc số hộ chiếu.
+- Hình thức hoá đơn **không mã khởi tạo từ máy tính tiền**; mục 2a (địa bàn khó khăn, cơ quan xử lý tài sản công); tổ chức nước ngoài qua nền tảng số.
+- Phương thức chuyển dữ liệu **chọn nhiều**, thêm bảng tổng hợp doanh thu 01/TH-DT và chi tiết giao dịch 01/TTGD; đủ **10 loại hoá đơn** (thêm hoá đơn thương mại,
+  hoá đơn tích hợp biên lai, hoá đơn nhà cung cấp nước ngoài).
+- Thời hạn chứng thư số khai đến **giờ phút giây**; khai **tổ chức cung cấp dịch vụ** và **đơn vị truyền nhận**.
+- Người liên hệ / điện thoại liên hệ không còn bắt buộc; bắt buộc mã cơ quan thuế quản lý và địa danh.
+
 ## 2026-12-13 — Bảng kê hoá đơn đã lập sai 01/BK-ĐCTT
 - Màn mới **Bảng kê hoá đơn đã lập sai (01/BK-ĐCTT)** (Hoá đơn điện tử): nhiều hoá đơn của cùng một người mua, lập trong cùng tháng và cùng sai thông tin →
   **một hoá đơn thay thế hoặc điều chỉnh** kèm bảng kê (Thông tư 91/2026/TT-BTC).

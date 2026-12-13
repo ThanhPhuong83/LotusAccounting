@@ -75,11 +75,13 @@
       truyền nhận, email gửi hoá đơn 133; kèm giá thành định mức / kế hoạch 134). **Còn (cần bên ngoài):** (phát hành / huỷ qua nhà cung cấp đã có — 170) nối nhà cung cấp thật (gửi 01/ĐKTĐ, 04/SS, nhận kết quả
       tự động thay ghi nhận tay), chữ ký số (token / ký từ xa); kế toán trưởng đối chiếu XML 01/ĐKTĐ, 04/SS với tài liệu kỹ thuật hiện hành trước khi nộp thật.
       **Đã rà 04/SS (172, 13/12)** theo NĐ 254/2026 + TT 91/2026 (thay NĐ 123 / NĐ 70 từ 01/7/2026). **XML 2.1.1 (173, QĐ 1233/QĐ-CT) đã nâng cho hoá đơn + 04/SS.
-      Còn:** **01/ĐKTĐ-HĐĐT đối chiếu QĐ 1233 + mẫu TT 91 và nâng 2.1.1 trước 31/12/2026** (hiện PBan 2.1.0); gửi lý do (Phụ lục XVII) sang Viettel khi có tài
+      **01/ĐKTĐ-HĐĐT đã nâng mẫu TT 91 + XML 2.1.1 (175)** — còn: mục 6 ủy nhiệm (tờ khai XML riêng — mục I.2 QĐ 1233), 9 / 9a / 10 (đơn vị hạch toán
+      phụ thuộc, ủy quyền tra cứu, tạm ngừng — cụm không bắt buộc), danh mục quốc tịch Phụ lục XIX (đang nhập mã, mặc định VN — bản PDF không trích được đủ).
+      Còn:** gửi lý do (Phụ lục XVII) sang Viettel khi có tài
       liệu API; **bảng kê 01/BK-ĐCTT đã làm (174)** — còn: gửi hoá đơn theo bảng kê qua Viettel (chờ tài liệu, đang chặn), hỏi người dùng có chặn mã lý do 5
       (trả lại hàng — khoản 5c, không phải "lập sai") trên bảng kê không, bảng kê lưu tại đơn vị cho chiết khấu thương mại (điểm b khoản 5 — mẫu khác); kiểm thoả thuận người mua tổ chức /
       thông báo người mua cá nhân trước khi điều chỉnh / thay thế; khoản 6a chiều "đã thay thế → chỉ thay thế tiếp" (điều chỉnh còn dùng cho trả lại hàng);
-      đối chiếu 01/ĐKTĐ-HĐĐT với mẫu TT 91. Gửi 01/ĐKTĐ / 04/SS qua API nhà cung cấp: chưa có tài liệu API công khai.
+      Gửi 01/ĐKTĐ / 04/SS qua API nhà cung cấp: chưa có tài liệu API công khai.
 - [ ] ERP-SALES-GAPS (11/12, đối chiếu menu Bán hàng của phần mềm tham khảo — đã làm: giảm giá hàng bán / thu nợ trên menu, biểu đồ bán hàng, lãi lỗ theo đơn
       đặt hàng, tính giá bán, nhập hoá đơn bán từ XML 120; sửa giá vốn dòng giảm giá trong báo cáo). **Để làm sau:**
       ~~(a) lập **một hoá đơn điện tử cho nhiều chứng từ bán** (bán chưa xuất hoá đơn → xuất gộp)~~ (xong 11/12, 123);

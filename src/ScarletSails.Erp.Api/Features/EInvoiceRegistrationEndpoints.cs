@@ -9,11 +9,14 @@ namespace ScarletSails.Erp.Api.Features;
 
 public sealed record EInvoiceRegistrationInput(string Kind, DateTime RegDate, bool WithCode, bool WithoutCode, bool CashRegister, string? SendMethod,
     string? DataMode, List<string>? InvoiceTypes, string? ContactName, string? ContactAddress, string? ContactEmail, string? ContactPhone, string? Place,
-    string? Signer, List<EInvoiceCertificate>? Certificates, string? Note);
+    string? Signer, List<EInvoiceCertificate>? Certificates, string? Note,
+    List<string>? DataModes = null, bool CashRegisterNoCode = false, bool HardArea = false, bool PublicAssetBody = false, bool ForeignPlatform = false,
+    string? RepPhone = null, string? RepIdNo = null, string? RepPassport = null, string? RepNationalityCode = null, string? RepNationality = null,
+    DateTime? RepBirthDate = null, List<EInvoiceServiceOrg>? Providers = null, List<EInvoiceServiceOrg>? Transmitters = null);
 public sealed record EInvoiceRegistrationStep(DateTime? Date, string? Reference, string? Reason);
 
 /// <summary>
-/// Tờ khai đăng ký / thay đổi thông tin sử dụng hoá đơn điện tử 01/ĐKTĐ-HĐĐT (131): lập (điền sẵn từ thông tin đơn vị, ký hiệu, tờ khai trước), tải XML,
+/// Tờ khai đăng ký / thay đổi thông tin sử dụng hoá đơn điện tử 01/ĐKTĐ-HĐĐT (131; mẫu TT 91/2026 + XML 2.1.1 từ 01/7/2026 — 175): lập (điền sẵn từ thông tin đơn vị, ký hiệu, tờ khai trước), tải XML,
 /// ghi nhận đã gửi (ngày, mã giao dịch) và kết quả của cơ quan thuế (chấp nhận — số thông báo, hoặc không chấp nhận — lý do); cảnh báo lệch với ký hiệu đang dùng.
 /// </summary>
 public static class EInvoiceRegistrationEndpoints
@@ -21,26 +24,38 @@ public static class EInvoiceRegistrationEndpoints
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
     private sealed record Row(int Id, string Kind, DateTime RegDate, string Status, bool WithCode, bool WithoutCode, bool CashRegister, string? SendMethod,
-        string? DataMode, string TypesCsv, string? ContactName, string? ContactAddress, string? ContactEmail, string? ContactPhone, string? Place,
+        string ModesCsv, string TypesCsv, string? ContactName, string? ContactAddress, string? ContactEmail, string? ContactPhone, string? Place,
         string? Signer, string Certificates, DateTime? SentDate, string? TransactionNo, DateTime? AcceptedDate, string? NoticeNo, string? RejectReason,
-        string? Note, string CompanyName, string? TaxCode, string? TaxOfficeCode, string? TaxOfficeName)
+        string? Note, string CompanyName, string? TaxCode, string? TaxOfficeCode, string? TaxOfficeName,
+        bool CashRegisterNoCode, bool HardArea, bool PublicAssetBody, bool ForeignPlatform, string? RepPhone, string? RepIdNo, string? RepPassport,
+        string RepNationalityCode, string RepNationality, DateTime? RepBirthDate, string Providers, string Transmitters)
     {
         public string[] InvoiceTypes => TypesCsv.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        public string[] DataModes => ModesCsv.Split(',', StringSplitOptions.RemoveEmptyEntries);
     }
 
     private const string RowSql = """
         select r.id as "Id", r.kind as "Kind", r.reg_date::timestamp as "RegDate", r.status as "Status", r.with_code as "WithCode", r.without_code as "WithoutCode",
-               r.cash_register as "CashRegister", r.send_method as "SendMethod", r.data_mode as "DataMode", array_to_string(r.invoice_types, ',') as "TypesCsv",
+               r.cash_register as "CashRegister", r.send_method as "SendMethod", array_to_string(r.data_modes, ',') as "ModesCsv", array_to_string(r.invoice_types, ',') as "TypesCsv",
                r.contact_name as "ContactName", r.contact_address as "ContactAddress", r.contact_email as "ContactEmail", r.contact_phone as "ContactPhone",
                r.place as "Place", r.signer as "Signer", r.certificates::text as "Certificates", r.sent_date::timestamp as "SentDate",
                r.transaction_no as "TransactionNo", r.accepted_date::timestamp as "AcceptedDate", r.notice_no as "NoticeNo", r.reject_reason as "RejectReason",
-               r.note as "Note", c.name as "CompanyName", c.tax_code as "TaxCode", c.tax_office_code as "TaxOfficeCode", c.tax_office_name as "TaxOfficeName"
+               r.note as "Note", c.name as "CompanyName", c.tax_code as "TaxCode", c.tax_office_code as "TaxOfficeCode", c.tax_office_name as "TaxOfficeName",
+               r.cash_register_no_code as "CashRegisterNoCode", r.hard_area as "HardArea", r.public_asset_body as "PublicAssetBody",
+               r.foreign_platform as "ForeignPlatform", r.rep_phone as "RepPhone", r.rep_id_no as "RepIdNo", r.rep_passport as "RepPassport",
+               r.rep_nationality_code as "RepNationalityCode", r.rep_nationality as "RepNationality", r.rep_birth_date::timestamp as "RepBirthDate",
+               r.providers::text as "Providers", r.transmitters::text as "Transmitters"
         from einvoice_registrations r join companies c on c.id = r.company_id
         """;
 
     private static EInvoiceRegistrationDoc Doc(Row r) => new(r.Kind, r.RegDate, r.CompanyName, r.TaxCode, r.TaxOfficeCode, r.TaxOfficeName,
-        r.ContactName, r.ContactAddress, r.ContactEmail, r.ContactPhone, r.Place, r.Signer, r.WithCode, r.WithoutCode, r.CashRegister, r.SendMethod, r.DataMode,
-        r.InvoiceTypes, JsonSerializer.Deserialize<List<EInvoiceCertificate>>(r.Certificates, Json) ?? []);
+        r.ContactName, r.ContactAddress, r.ContactEmail, r.ContactPhone, r.Place, r.Signer, r.WithCode, r.WithoutCode, r.CashRegister, r.SendMethod, null,
+        r.InvoiceTypes, JsonSerializer.Deserialize<List<EInvoiceCertificate>>(r.Certificates, Json) ?? [],
+        r.CashRegisterNoCode, r.HardArea, r.PublicAssetBody, r.ForeignPlatform, r.DataModes, r.RepPhone, r.RepIdNo, r.RepPassport,
+        r.RepNationalityCode, r.RepNationality, r.RepBirthDate,
+        JsonSerializer.Deserialize<List<EInvoiceServiceOrg>>(r.Providers, Json) ?? [], JsonSerializer.Deserialize<List<EInvoiceServiceOrg>>(r.Transmitters, Json) ?? []);
+
+    private static object OrgView(EInvoiceServiceOrg o) => new { name = o.Name, tax_code = o.TaxCode, from = o.From, to = o.To, note = o.Note };
 
     private static async Task<Row> LoadAsync(IDbConnection conn, IDbTransaction? tx, int companyId, int id, bool forUpdate = false)
         => await conn.QuerySingleOrDefaultAsync<Row>(RowSql + " where r.id = @id and r.company_id = @companyId" + (forUpdate ? " for update of r" : ""),
@@ -53,18 +68,25 @@ public static class EInvoiceRegistrationEndpoints
         return new
         {
             id = r.Id, kind = r.Kind, reg_date = r.RegDate, status = r.Status, with_code = r.WithCode, without_code = r.WithoutCode, cash_register = r.CashRegister,
-            send_method = r.SendMethod, data_mode = r.DataMode, invoice_types = r.InvoiceTypes, contact_name = r.ContactName, contact_address = r.ContactAddress,
+            send_method = r.SendMethod, data_modes = r.DataModes, data_mode = r.DataModes.Length == 1 ? r.DataModes[0] : null, invoice_types = r.InvoiceTypes, contact_name = r.ContactName, contact_address = r.ContactAddress,
             contact_email = r.ContactEmail, contact_phone = r.ContactPhone, place = r.Place, signer = r.Signer, certificates = d.Certificates.Select(c => new
             {
                 issuer = c.Issuer, serial = c.Serial, from = c.From, to = c.To, action = c.Action,
             }),
             sent_date = r.SentDate, transaction_no = r.TransactionNo, accepted_date = r.AcceptedDate, notice_no = r.NoticeNo, reject_reason = r.RejectReason,
-            note = r.Note, company_name = r.CompanyName, tax_code = r.TaxCode, tax_office_name = r.TaxOfficeName,
+            note = r.Note, company_name = r.CompanyName, tax_code = r.TaxCode, tax_office_code = r.TaxOfficeCode, tax_office_name = r.TaxOfficeName,
+            cash_register_no_code = r.CashRegisterNoCode, hard_area = r.HardArea, public_asset_body = r.PublicAssetBody, foreign_platform = r.ForeignPlatform,
+            rep_phone = r.RepPhone, rep_id_no = r.RepIdNo, rep_passport = r.RepPassport, rep_nationality_code = r.RepNationalityCode,
+            rep_nationality = r.RepNationality, rep_birth_date = r.RepBirthDate,
+            providers = d.Providers!.Select(OrgView), transmitters = d.Transmitters!.Select(OrgView),
+            legacy = EInvoiceRegistrationRules.IsLegacy(r.RegDate),
+            format_version = EInvoiceRegistrationRules.IsLegacy(r.RegDate) ? EInvoiceRegistrationRules.LegacyFormatVersion : EInvoiceRegistrationRules.FormatVersion,
             errors = r.Status == "draft" ? EInvoiceRegistrationRules.Validate(d) : [],
         };
     }
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+    private static DateTime TrimMs(DateTime d) => new(d.Year, d.Month, d.Day, d.Hour, d.Minute, d.Second);
 
     /// <summary>Kiểm tra cơ bản khi lưu nháp (đủ để lưu); kiểm tra đầy đủ khi ghi nhận đã gửi.</summary>
     private static object Params(int companyId, int userId, EInvoiceRegistrationInput i)
@@ -73,17 +95,46 @@ public static class EInvoiceRegistrationEndpoints
         if (i.RegDate.Date > DateTime.Today) throw new ErpException("Ngày lập tờ khai không được sau hôm nay.");
         var types = (i.InvoiceTypes ?? []).Distinct().ToArray();
         if (types.Any(t => !EInvoiceRegistrationRules.InvoiceTypes.ContainsKey(t))) throw new ErpException("Loại hoá đơn sử dụng không hợp lệ.");
+        var legacy = EInvoiceRegistrationRules.IsLegacy(i.RegDate);
+        if (legacy && types.Any(t => !EInvoiceRegistrationRules.InvoiceTypes[t].Legacy))
+            throw new ErpException("Loại hoá đơn này chỉ có trên mẫu Thông tư 91/2026/TT-BTC (tờ khai lập từ 01/7/2026).");
         if (i.SendMethod is not (null or "direct" or "provider")) throw new ErpException("Cách gửi dữ liệu không hợp lệ.");
-        if (i.DataMode is not (null or "full" or "summary")) throw new ErpException("Phương thức chuyển dữ liệu không hợp lệ.");
-        var certs = (i.Certificates ?? []).Select(c => c with { Issuer = c.Issuer?.Trim() ?? "", Serial = c.Serial?.Trim() ?? "", From = c.From.Date, To = c.To.Date,
+        // data_mode (một giá trị) giữ cho bên gọi cũ; data_modes (chọn nhiều) ưu tiên khi có.
+        var modes = (i.DataModes is { Count: > 0 } ? i.DataModes : i.DataMode is null ? [] : [i.DataMode]).Distinct().ToArray();
+        if (modes.Any(m => !EInvoiceRegistrationRules.DataModeTags.ContainsKey(m))) throw new ErpException("Phương thức chuyển dữ liệu không hợp lệ.");
+        if (legacy && (modes.Length > 1 || modes.Any(m => !EInvoiceRegistrationRules.DataModeTags[m].Legacy)))
+            throw new ErpException("Tờ khai lập trước 01/7/2026 (mẫu cũ): chỉ chọn một phương thức — đầy đủ từng hoá đơn hoặc bảng tổng hợp.");
+        if (legacy && (i.CashRegisterNoCode || i.HardArea || i.PublicAssetBody || i.ForeignPlatform))
+            throw new ErpException("Hoá đơn không mã từ máy tính tiền, mục 2a và tổ chức nước ngoài qua nền tảng chỉ có trên mẫu Thông tư 91/2026/TT-BTC (từ 01/7/2026).");
+        var certs = (i.Certificates ?? []).Select(c => c with { Issuer = c.Issuer?.Trim() ?? "", Serial = c.Serial?.Trim() ?? "",
+            // Mẫu mới khai thời hạn chứng thư đến giây (QĐ 1233/QĐ-CT); mẫu cũ chỉ ngày.
+            From = legacy ? c.From.Date : TrimMs(c.From), To = legacy ? c.To.Date : TrimMs(c.To),
             Action = string.IsNullOrWhiteSpace(c.Action) ? "add" : c.Action }).ToList();
         if (certs.Count > 20) throw new ErpException("Tối đa 20 chứng thư số.");
+        static List<EInvoiceServiceOrg> Orgs(List<EInvoiceServiceOrg>? l, string what)
+        {
+            var r = (l ?? []).Select(o => new EInvoiceServiceOrg(o.Name?.Trim() ?? "", o.TaxCode?.Trim() ?? "", o.From.Date, o.To?.Date, Clean(o.Note))).ToList();
+            if (r.Count > 20) throw new ErpException($"Tối đa 20 dòng {what}.");
+            return r;
+        }
+        var providers = legacy ? [] : Orgs(i.Providers, "tổ chức cung cấp dịch vụ");
+        var transmitters = legacy ? [] : Orgs(i.Transmitters, "đơn vị truyền nhận");
+        var noCode = i.WithoutCode || (!legacy && i.CashRegisterNoCode);
+        var nation = Clean(i.RepNationalityCode)?.ToUpperInvariant() ?? "VN";
+        if (nation.Length > 2) throw new ErpException("Mã quốc tịch tối đa 2 ký tự (Phụ lục XIX QĐ 1233/QĐ-CT).");
+        string? Max(string? v, int n, string label) => Clean(v) is { } x && x.Length > n ? throw new ErpException($"{label} tối đa {n} ký tự.") : Clean(v);
         return new
         {
             companyId, userId, kind = i.Kind, regDate = i.RegDate.Date, withCode = i.WithCode, withoutCode = i.WithoutCode, cashRegister = i.CashRegister,
-            sendMethod = i.WithoutCode ? i.SendMethod : null, dataMode = i.WithoutCode ? i.DataMode : null, types,
+            sendMethod = noCode ? i.SendMethod : null, modes = noCode ? modes : [], types,
             contactName = Clean(i.ContactName), contactAddress = Clean(i.ContactAddress), contactEmail = Clean(i.ContactEmail), contactPhone = Clean(i.ContactPhone),
             place = Clean(i.Place), signer = Clean(i.Signer), certs = JsonSerializer.Serialize(certs, Json), note = Clean(i.Note),
+            cashRegisterNoCode = !legacy && i.CashRegisterNoCode, hardArea = !legacy && i.HardArea, publicAssetBody = !legacy && i.PublicAssetBody,
+            foreignPlatform = !legacy && noCode && i.ForeignPlatform,
+            repPhone = Max(i.RepPhone, 20, "Điện thoại người đại diện"), repIdNo = Max(i.RepIdNo, 12, "Số định danh cá nhân"),
+            repPassport = Max(i.RepPassport, 20, "Số hộ chiếu"), repNationalityCode = nation,
+            repNationality = Max(i.RepNationality, 50, "Quốc tịch") ?? (nation == "VN" ? "Việt Nam" : ""), repBirthDate = i.RepBirthDate?.Date,
+            providers = JsonSerializer.Serialize(providers, Json), transmitters = JsonSerializer.Serialize(transmitters, Json),
         };
     }
 
@@ -129,7 +180,13 @@ public static class EInvoiceRegistrationEndpoints
                 without_code = acc?.WithoutCode ?? series.Any(x => x.S.StartsWith('K')),
                 cash_register = acc?.CashRegister ?? false,
                 send_method = acc?.SendMethod ?? (series.Any(x => x.S.StartsWith('K')) ? "provider" : null),
-                data_mode = acc?.DataMode ?? (series.Any(x => x.S.StartsWith('K')) ? "full" : null),
+                data_modes = acc?.DataModes ?? (series.Any(x => x.S.StartsWith('K')) ? ["full"] : []),
+                cash_register_no_code = acc?.CashRegisterNoCode ?? false, hard_area = acc?.HardArea ?? false,
+                public_asset_body = acc?.PublicAssetBody ?? false, foreign_platform = acc?.ForeignPlatform ?? false,
+                rep_phone = acc?.RepPhone, rep_id_no = acc?.RepIdNo, rep_passport = acc?.RepPassport,
+                rep_nationality_code = acc?.RepNationalityCode ?? "VN", rep_nationality = acc?.RepNationality ?? "Việt Nam", rep_birth_date = acc?.RepBirthDate,
+                providers = acc is null ? [] : Doc(acc).Providers!.Select(OrgView).ToArray(),
+                transmitters = acc is null ? [] : Doc(acc).Transmitters!.Select(OrgView).ToArray(),
                 invoice_types = acc?.InvoiceTypes ?? (types.Count > 0 ? types.ToArray() : ["vat"]),
                 contact_name = acc?.ContactName ?? c.Chief ?? c.Director, contact_address = acc?.ContactAddress ?? c.Address,
                 contact_email = acc?.ContactEmail ?? c.Email, contact_phone = acc?.ContactPhone ?? c.Phone, place = acc?.Place,
@@ -169,10 +226,14 @@ public static class EInvoiceRegistrationEndpoints
         {
             await using var conn = await db.OpenAsync();
             var id = await conn.ExecuteScalarAsync<int>("""
-                insert into einvoice_registrations(company_id, kind, reg_date, with_code, without_code, cash_register, send_method, data_mode, invoice_types,
-                    contact_name, contact_address, contact_email, contact_phone, place, signer, certificates, note, created_by)
-                values (@companyId, @kind, @regDate, @withCode, @withoutCode, @cashRegister, @sendMethod, @dataMode, @types,
-                    @contactName, @contactAddress, @contactEmail, @contactPhone, @place, @signer, @certs::jsonb, @note, @userId)
+                insert into einvoice_registrations(company_id, kind, reg_date, with_code, without_code, cash_register, send_method, data_modes, invoice_types,
+                    contact_name, contact_address, contact_email, contact_phone, place, signer, certificates, note, created_by,
+                    cash_register_no_code, hard_area, public_asset_body, foreign_platform, rep_phone, rep_id_no, rep_passport,
+                    rep_nationality_code, rep_nationality, rep_birth_date, providers, transmitters)
+                values (@companyId, @kind, @regDate, @withCode, @withoutCode, @cashRegister, @sendMethod, @modes, @types,
+                    @contactName, @contactAddress, @contactEmail, @contactPhone, @place, @signer, @certs::jsonb, @note, @userId,
+                    @cashRegisterNoCode, @hardArea, @publicAssetBody, @foreignPlatform, @repPhone, @repIdNo, @repPassport,
+                    @repNationalityCode, @repNationality, @repBirthDate, @providers::jsonb, @transmitters::jsonb)
                 returning id
                 """, Params(ctx.CompanyId(), ctx.UserId(), i));
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "create", "einvoice_registrations", id, i.Kind);
@@ -190,8 +251,11 @@ public static class EInvoiceRegistrationEndpoints
             p.Add("id", id);
             await conn.ExecuteAsync("""
                 update einvoice_registrations set kind = @kind, reg_date = @regDate, with_code = @withCode, without_code = @withoutCode, cash_register = @cashRegister,
-                    send_method = @sendMethod, data_mode = @dataMode, invoice_types = @types, contact_name = @contactName, contact_address = @contactAddress,
+                    send_method = @sendMethod, data_modes = @modes, invoice_types = @types, contact_name = @contactName, contact_address = @contactAddress,
                     contact_email = @contactEmail, contact_phone = @contactPhone, place = @place, signer = @signer, certificates = @certs::jsonb, note = @note,
+                    cash_register_no_code = @cashRegisterNoCode, hard_area = @hardArea, public_asset_body = @publicAssetBody, foreign_platform = @foreignPlatform,
+                    rep_phone = @repPhone, rep_id_no = @repIdNo, rep_passport = @repPassport, rep_nationality_code = @repNationalityCode,
+                    rep_nationality = @repNationality, rep_birth_date = @repBirthDate, providers = @providers::jsonb, transmitters = @transmitters::jsonb,
                     updated_at = now()
                 where id = @id
                 """, p, tx);
