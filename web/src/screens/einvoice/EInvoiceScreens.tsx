@@ -324,7 +324,9 @@ function IssueDialog({ row, replace, serial, testOnly, providers, onClose, onDon
   const [series, setSeries] = useState<Series[]>([]);
   const [seriesId, setSeriesId] = useState<number | null>(null);
   useEffect(() => {
-    get<Series[]>('/einvoice/series', { active: true }).then((list) => {
+    get<Series[]>('/einvoice/series', { active: true }).then((all) => {
+      // Ký hiệu mẫu 6 dùng cho phiếu xuất kho điện tử (màn riêng), không cho hoá đơn bán hàng.
+      const list = all.filter((x) => x.template_code !== '6');
       setSeries(list);
       const cur = row.id && row.serial && !replace ? list.find((x) => x.template_code === row.template_code && x.serial === row.serial) : undefined;
       setSeriesId((cur ?? list.find((x) => x.is_default) ?? list[0])?.id ?? null);
@@ -576,7 +578,7 @@ type Detail = {
 const ACTIONS: Record<string, string> = { prepare: 'Lập XML', issue: 'Phát hành', refresh: 'Cập nhật', cancel: 'Huỷ', error: 'Lỗi', email: 'Gửi email', replaced: 'Bị thay thế',
   find: 'Tra theo mã giao dịch', xml: 'Lấy XML có chữ ký', pdf: 'Lấy bản thể hiện PDF', payment: 'Trạng thái thanh toán' };
 
-function EInvoiceDetail({ id, onClose }: { id: number; onClose: () => void }) {
+export function EInvoiceDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const [d, setD] = useState<Detail | null>(null);
   const [xml, setXml] = useState('');
   const [tab, setTab] = useState<'info' | 'xml'>('info');

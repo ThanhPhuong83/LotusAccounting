@@ -1082,7 +1082,7 @@ export const einvoiceSeriesCatalog: CatalogSpec = {
   toolbar: () => <button className="btn" onClick={() => (window.location.hash = '#/sales/einvoice-connections')}>Kết nối nhà cung cấp</button>,
   columns: [
     { key: 'code', title: 'Mẫu số + ký hiệu', width: 120 },
-    { key: 'template_code', title: 'Loại hoá đơn', width: 150, value: (r) => (r.template_code === '2' ? 'Hoá đơn bán hàng' : 'Hoá đơn GTGT') },
+    { key: 'template_code', title: 'Loại hoá đơn', width: 150, value: (r) => (r.template_code === '2' ? 'Hoá đơn bán hàng' : r.template_code === '6' ? (String(r.serial)[3] === 'B' ? 'PXK gửi bán đại lý' : 'PXK vận chuyển nội bộ') : 'Hoá đơn GTGT') },
     { key: 'with_code', title: 'Có mã CQT', type: 'bool', width: 90 },
     { key: 'year', title: 'Năm', width: 64, align: 'center' },
     { key: 'name', title: 'Tên gọi', width: 200 },
@@ -1098,9 +1098,10 @@ export const einvoiceSeriesCatalog: CatalogSpec = {
   ],
   fields: [
     { key: 'template_code', label: 'Mẫu số', type: 'select', required: true,
-      options: async () => [{ value: '1', label: '1 — Hoá đơn giá trị gia tăng' }, { value: '2', label: '2 — Hoá đơn bán hàng' }] },
+      options: async () => [{ value: '1', label: '1 — Hoá đơn giá trị gia tăng' }, { value: '2', label: '2 — Hoá đơn bán hàng' },
+        { value: '6', label: '6 — Phiếu xuất kho điện tử (kiêm vận chuyển nội bộ / gửi bán đại lý)' }] },
     { key: 'serial', label: 'Ký hiệu', required: true, placeholder: 'C26TAA',
-      help: 'C/K (có / không mã CQT) · 2 số cuối năm · loại (T = đã đăng ký với CQT) · 2 chữ tự đặt. Ký hiệu đã cấp số không đổi được.' },
+      help: 'C/K (có / không mã CQT) · 2 số cuối năm · loại (T = đã đăng ký với CQT; mẫu 6: N = phiếu xuất kho kiêm vận chuyển nội bộ, B = phiếu xuất kho hàng gửi bán đại lý) · 2 chữ tự đặt. Ký hiệu đã cấp số không đổi được.' },
     { key: 'name', label: 'Tên gọi', placeholder: 'VD: Hoá đơn bán lẻ cửa hàng 1' },
     { key: 'is_default', label: 'Mặc định khi lập hoá đơn', type: 'bool' },
     { key: 'is_active', label: 'Đang dùng', type: 'bool' },

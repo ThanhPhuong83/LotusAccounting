@@ -137,8 +137,12 @@ public static class EInvoiceRules
     /// <summary>Kiểm tra mẫu số / ký hiệu khi khai danh mục ký hiệu (130). Trả lỗi đầu tiên hoặc null.</summary>
     public static string? SeriesError(string? templateCode, string? serial)
     {
-        if (templateCode is not ("1" or "2")) return "Mẫu số phải là 1 (HĐ GTGT) hoặc 2 (HĐ bán hàng).";
+        if (templateCode is not ("1" or "2" or "6")) return "Mẫu số phải là 1 (HĐ GTGT), 2 (HĐ bán hàng) hoặc 6 (phiếu xuất kho điện tử).";
         if (serial is null || !Serial.IsMatch(serial)) return $"Ký hiệu hoá đơn \"{serial}\" không đúng dạng (VD: C26TAA — C/K, 2 số năm, loại, 2 chữ in hoa).";
+        // Phụ lục I TT 91/2026/TT-BTC: mẫu 6 = phiếu xuất kho điện tử — chữ N (kiêm vận chuyển nội bộ) / B (gửi bán đại lý); N, B chỉ dùng cho mẫu 6.
+        var stockLetter = serial[3] is 'N' or 'B';
+        if (templateCode == "6" && !stockLetter) return "Mẫu số 6 (phiếu xuất kho điện tử): chữ thứ 4 của ký hiệu là N (kiêm vận chuyển nội bộ) hoặc B (gửi bán đại lý) — VD: K26NAA.";
+        if (templateCode != "6" && stockLetter) return "Chữ N / B ở ký hiệu dùng cho phiếu xuất kho điện tử (mẫu số 6).";
         return null;
     }
 
@@ -418,6 +422,8 @@ public interface IEInvoiceProvider
     /// (giả lập: dùng XML phần mềm dựng); nhà cung cấp chưa có tài liệu API → chặn.
     /// </summary>
     bool SupportsListedInvoices => false;
+    /// <summary>Phát hành phiếu xuất kho điện tử (mẫu số 6 — 03/XKNB, 04/HGĐL). Chỉ bật khi biết cách gửi sang nhà cung cấp (giả lập: XML phần mềm dựng).</summary>
+    bool SupportsStockTransfer => false;
     Task SetPaymentStatusAsync(EInvoiceRef inv, bool paid, EInvoiceConnection conn, CancellationToken ct)
         => throw new ErpException("Nhà cung cấp không hỗ trợ cập nhật trạng thái thanh toán.");
     /// <summary>Thử kết nối (đăng nhập). Lỗi → ErpException.</summary>
@@ -464,6 +470,8 @@ public sealed class SandboxEInvoiceProvider : IEInvoiceProvider
 
     /// <summary>Giả lập: hoá đơn xử lý nhiều hoá đơn theo bảng kê dùng XML phần mềm dựng.</summary>
     public bool SupportsListedInvoices => true;
+    /// <summary>Giả lập: phiếu xuất kho điện tử dùng XML phần mềm dựng.</summary>
+    public bool SupportsStockTransfer => true;
     /// <summary>Giả lập: nhận trạng thái thanh toán, không gửi đi đâu (để chạy thử quy trình đồng bộ thanh toán).</summary>
     public bool SupportsPaymentStatus => true;
     public Task SetPaymentStatusAsync(EInvoiceRef inv, bool paid, EInvoiceConnection conn, CancellationToken ct) => Task.CompletedTask;

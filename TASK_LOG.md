@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Phiếu xuất kho điện tử 03/XKNB, 04/HGĐL (176)
+- Người dùng: "tiếp tục làm các mục còn lại trong menu Hoá đơn" (chọn cả 4 phần, làm lần lượt: phiếu xuất kho → bảng tổng hợp → phần còn lại xử lý sai sót →
+  sổ thông báo CQT). Căn cứ: khoản 7 Điều 8 NĐ 254/2026/NĐ-CP (chứng từ dùng / quản lý như hoá đơn), điểm g (nội dung phiếu xuất kho, không thuế / tổng thanh
+  toán), Phụ lục I TT 91/2026/TT-BTC (mẫu số 6, chữ N = kiêm vận chuyển nội bộ, B = hàng gửi bán đại lý), QĐ 1233/QĐ-CT Phần II mục d / e (XML 2.1.1).
+- 176: `einvoice_series.template_code` thêm '6'; `einvoices.transport jsonb` (lệnh điều động, hợp đồng kinh tế, người / phương tiện vận chuyển, kho xuất / nhận,
+  người nhận + MST, ghi giá trên 03/XKNB).
+- Domain `EInvoiceStock.cs`: `EInvoiceStockRules.Validate` (theo mẫu: 03/XKNB bắt buộc lệnh điều động; 04/HGĐL bắt buộc hợp đồng kinh tế số / ngày, người vận
+  chuyển, đại lý + MST; chung: địa chỉ kho xuất / nhận, phương tiện, độ dài QĐ 1233) + `BuildXml` (thứ tự thẻ đúng từng mẫu, không TToan). `SeriesError`: mẫu 6
+  chỉ chữ N / B, N / B chỉ cho mẫu 6; ký hiệu mẫu 6 không làm mặc định. PDF `RenderStock` theo mẫu 03/XKNB / 04/HGĐL.
+- API `/einvoices/stock` (danh sách CK + phiếu hiệu lực / nháp), `/defaults` (điền từ danh mục kho: địa chỉ, thủ kho; kho TK 157 → đại lý = đối tượng của kho),
+  `/prepare`. Dùng chung đường phát hành / cập nhật / thay thế / PDF / XML của einvoices; điều chỉnh bị chặn (lập phiếu thay thế); không ghi số hoá đơn vào
+  phiếu CK, không gửi email; CK đã phát hành bị khoá (thông báo riêng cho phiếu xuất kho). Nhà cung cấp phải có `SupportsStockTransfer` (sandbox) — Viettel → 409.
+- Giả định cần người dùng xác nhận: đơn giá / thành tiền trên phiếu = **giá vốn xuất kho** của phiếu chuyển kho (04/HGĐL bắt buộc có giá; CK chưa tính giá → báo).
+- Web: màn **Hoá đơn › Phiếu xuất kho điện tử** (`invoice/stock-transfers`); danh mục ký hiệu thêm mẫu 6; hộp phát hành hoá đơn bán lọc bỏ ký hiệu mẫu 6.
+- Test: tsc sạch; unit 996/996 (EInvoiceStockTests: ký hiệu, kiểm tra từng mẫu, thứ tự thẻ XML N / B, thay thế, ngoại tệ); t221 mới; hồi quy 24 kịch bản
+  (t221 t220 t219 t218 t217 t015 t010 t177 t170 t182 t204 t161 t164 t122 t210 t216 t154 t126 t157 t025 t104 t061 t063 t013) đạt, nền sạch; ui/erp-221-shot.js OK.
+
 ## 2026-12-13 — Claude — Module Hoá đơn trên thanh bên
 - Người dùng hỏi có nên gộp hoá đơn về một menu; đồng ý đề xuất 4 nhóm. Ghi lại mục 6 ủy nhiệm lập hoá đơn (01/ĐKTĐ) để làm sau (TODO_AI).
 - `registry.tsx`: ModuleKey `invoice` ("Hoá đơn", icon FileText, sau Mua hàng); 11 màn chuyển module + nhóm, khối riêng theo thứ tự nhóm (thứ tự nhóm = thứ tự

@@ -129,6 +129,7 @@ EInvoiceConnectionEndpoints.Map(api);
 EInvoiceRegistrationEndpoints.Map(api);
 EInvoiceErrorNoticeEndpoints.Map(api);
 EInvoiceErrorListEndpoints.Map(api);
+EInvoiceStockEndpoints.Map(api);
 EInvoiceMonitorEndpoints.Map(api);
 StandardCostEndpoints.Map(api);
 ItemUnitEndpoints.Map(api);

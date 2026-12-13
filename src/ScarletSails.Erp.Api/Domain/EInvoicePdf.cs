@@ -34,6 +34,7 @@ public static class EInvoicePdf
         var root = XDocument.Parse(xml).Root ?? throw new ErpException("XML hoá đơn rỗng.");
         var data = root.Element("DLHDon") ?? throw new ErpException("XML hoá đơn thiếu DLHDon.");
         var tt = data.Element("TTChung")!;
+        if (tt.Element("KHMSHDon")?.Value.Trim() == EInvoiceStockRules.Template) return RenderStock(data, meta);
         var nd = data.Element("NDHDon")!;
         var seller = nd.Element("NBan")!;
         var buyer = nd.Element("NMua")!;
@@ -246,6 +247,188 @@ public static class EInvoicePdf
         foot.AddText("/");
         foot.AddNumPagesField();
 
+        var wm = WatermarkText(meta);
+        return Pdf.Render(doc, wm is null ? null : pdf => Pdf.Watermark(pdf, wm));
+    }
+
+    /// <summary>
+    /// Bản thể hiện phiếu xuất kho điện tử theo bố cục mẫu 03/XKNB / 04/HGĐL Phụ lục III TT 91/2026/TT-BTC: người xuất hàng, lệnh điều động / hợp đồng kinh tế,
+    /// người vận chuyển, phương tiện, kho xuất / nhận, người nhận; bảng hàng (mã số, ĐVT, số lượng, đơn giá, thành tiền) — không thuế, không tổng thanh toán.
+    /// </summary>
+    private static byte[] RenderStock(XElement data, EInvoicePdfMeta meta)
+    {
+        var tt = data.Element("TTChung")!;
+        var nd = data.Element("NDHDon")!;
+        var nb = nd.Element("NBan")!;
+        var nm = nd.Element("NMua")!;
+        string V(XElement? e, string name) => e?.Element(name)?.Value.Trim() ?? "";
+        decimal D(XElement? e, string name) => decimal.TryParse(V(e, name), NumberStyles.Number, CultureInfo.InvariantCulture, out var d) ? d : 0;
+        string Day(string s) => DateTime.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d0)
+            ? d0.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture) : s;
+        var serial = V(tt, "KHHDon");
+        var agency = EInvoiceStockRules.IsAgency(serial);
+        var no = V(tt, "SHDon");
+        var date = DateTime.TryParseExact(V(tt, "NLap"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var nl) ? nl : (DateTime?)null;
+        var md = V(tt, "DVTTe") is "" or "VND" ? 0 : 2;
+        var doc = Pdf.NewDocument($"Phiếu xuất kho {V(tt, "KHMSHDon")}{serial} số {no}");
+        var sec = Pdf.AddPage(doc, false);
+        const double width = 595.28 - 2 * 34.02;
+
+        var top = sec.AddTable();
+        top.AddColumn(Unit.FromPoint(width * 0.64));
+        top.AddColumn(Unit.FromPoint(width * 0.36));
+        var tr = top.AddRow();
+        var left = tr.Cells[0];
+        var form = left.AddParagraph($"Mẫu số: {EInvoiceStockRules.FormCode(serial)}");
+        form.Format.Font.Size = 7.5;
+        form.Format.Font.Color = Muted;
+        Info(left, agency ? "Tên tổ chức, cá nhân" : "Tên người xuất hàng", V(nb, "Ten"), bold: true);
+        Info(left, "Mã số thuế", V(nb, "MST"));
+        if (!agency) Info(left, "Theo lệnh điều động số", V(nb, "LDDNBo"));
+        Info(left, "Địa chỉ kho xuất hàng", V(nb, "DChi"));
+        var right = tr.Cells[1];
+        right.Format.Alignment = ParagraphAlignment.Right;
+        Info(right, "Mẫu số", V(tt, "KHMSHDon"));
+        Info(right, "Ký hiệu", serial, bold: true);
+        var noP = right.AddParagraph();
+        noP.AddText("Số: ");
+        noP.AddFormattedText(no.Length == 0 ? "(chưa cấp)" : no.PadLeft(8, '0'), new Font { Bold = true, Size = 12, Color = new Color(180, 35, 24) });
+
+        var title = sec.AddParagraph(V(tt, "THDon").ToUpper(CultureInfo.GetCultureInfo("vi-VN")));
+        title.Format.Alignment = ParagraphAlignment.Center;
+        title.Format.Font.Size = 14;
+        title.Format.Font.Bold = true;
+        title.Format.SpaceBefore = Unit.FromPoint(12);
+        var sub = sec.AddParagraph("(Bản thể hiện của phiếu xuất kho điện tử)");
+        sub.Format.Alignment = ParagraphAlignment.Center;
+        sub.Format.Font.Italic = true;
+        sub.Format.Font.Color = Muted;
+        var dp = sec.AddParagraph(date is { } dd ? $"Ngày {dd:dd} tháng {dd:MM} năm {dd:yyyy}" : "Ngày ... tháng ... năm ...");
+        dp.Format.Alignment = ParagraphAlignment.Center;
+        dp.Format.Font.Italic = true;
+        if (tt.Element("TTHDLQuan") is { } rel)
+        {
+            var rp = sec.AddParagraph($"(Thay thế cho phiếu mẫu số {V(rel, "KHMSHDCLQuan")}, ký hiệu {V(rel, "KHHDCLQuan")}, số {V(rel, "SHDCLQuan")}, ngày {Day(V(rel, "NLHDCLQuan"))})");
+            rp.Format.Alignment = ParagraphAlignment.Center;
+            rp.Format.Font.Bold = true;
+            rp.Format.Font.Size = 9;
+        }
+        if (!string.IsNullOrWhiteSpace(meta.TaxAuthCode))
+        {
+            var cq = sec.AddParagraph($"Mã của cơ quan thuế: {meta.TaxAuthCode}");
+            cq.Format.Alignment = ParagraphAlignment.Center;
+            cq.Format.Font.Size = 8.5;
+        }
+        var bp = sec.AddParagraph();
+        bp.Format.SpaceBefore = Unit.FromPoint(8);
+        bp.Format.Borders.Top.Width = 0.5;
+        bp.Format.Borders.Top.Color = Line;
+        if (agency)
+        {
+            Info(sec, "Căn cứ hợp đồng kinh tế số", $"{V(nb, "HDKTSo")}   ngày {Day(V(nb, "HDKTNgay"))}   với {V(nm, "Ten")}   MST: {V(nm, "MST")}");
+            Info(sec, "Họ tên người vận chuyển", V(nb, "TNVChuyen") + (V(nb, "HDSo") is { Length: > 0 } hd ? $"   ·   Hợp đồng số: {hd}" : ""));
+            Info(sec, "Phương tiện vận chuyển", V(nb, "PTVChuyen"));
+            Info(sec, "Xuất tại kho", V(nb, "DChi"));
+            Info(sec, "Nhập tại kho", V(nm, "DChi"));
+        }
+        else
+        {
+            if (V(nb, "TNVChuyen") is { Length: > 0 } carrier) Info(sec, "Tên người vận chuyển", carrier);
+            Info(sec, "Phương tiện vận chuyển", V(nb, "PTVChuyen"));
+            if (V(nb, "HDSo") is { Length: > 0 } hd) Info(sec, "Hợp đồng vận chuyển số", hd);
+            Info(sec, "Tên người nhận hàng", V(nm, "Ten") + (V(nm, "HVTNNHang") is { Length: > 0 } c ? $" ({c})" : ""), bold: true);
+            Info(sec, "Địa điểm nhận hàng", V(nm, "DChi"));
+            Info(sec, "Mã số thuế", V(nm, "MST"));
+        }
+
+        sec.AddParagraph().Format.SpaceAfter = Unit.FromPoint(4);
+        var items = (nd.Element("DSHHDVu")?.Elements("HHDVu") ?? []).ToList();
+        var price = items.Any(i => i.Element("DGia") is not null);
+        var cols = new List<(string t, double w, ParagraphAlignment a)>
+        {
+            ("STT", 26, ParagraphAlignment.Center), ("Tên nhãn hiệu, quy cách, phẩm chất vật tư (sản phẩm, hàng hoá)", 0, ParagraphAlignment.Left),
+            ("Mã số", 64, ParagraphAlignment.Left), ("Đơn vị tính", 50, ParagraphAlignment.Center), ("Số lượng", 60, ParagraphAlignment.Right),
+        };
+        if (price) cols.AddRange([("Đơn giá", 70, ParagraphAlignment.Right), ("Thành tiền", 84, ParagraphAlignment.Right)]);
+        var fixedW = cols.Sum(c => c.w);
+        var t = sec.AddTable();
+        t.Borders.Width = 0.4;
+        t.Borders.Color = Line;
+        t.LeftPadding = t.RightPadding = Unit.FromPoint(3);
+        t.TopPadding = t.BottomPadding = Unit.FromPoint(2);
+        t.Format.Font.Size = 8.5;
+        foreach (var c in cols) t.AddColumn(Unit.FromPoint(c.w == 0 ? width - fixedW : c.w)).Format.Alignment = c.a;
+        var hr = t.AddRow();
+        hr.HeadingFormat = true;
+        hr.Shading.Color = HeadBg;
+        hr.Format.Font.Bold = true;
+        for (var i = 0; i < cols.Count; i++)
+        {
+            hr.Cells[i].AddParagraph(cols[i].t);
+            hr.Cells[i].Format.Alignment = ParagraphAlignment.Center;
+        }
+        decimal total = 0;
+        foreach (var it in items)
+        {
+            var r = t.AddRow();
+            r.Cells[0].AddParagraph(V(it, "STT"));
+            r.Cells[1].AddParagraph(V(it, "THHDVu"));
+            r.Cells[2].AddParagraph(V(it, "MHHDVu"));
+            r.Cells[3].AddParagraph(V(it, "DVTinh"));
+            r.Cells[4].AddParagraph(Pdf.Money(D(it, "SLuong"), 3));
+            if (price)
+            {
+                r.Cells[5].AddParagraph(Pdf.Money(D(it, "DGia"), 2));
+                r.Cells[6].AddParagraph(Pdf.Money(D(it, "ThTien"), md));
+                total += D(it, "ThTien");
+            }
+        }
+        if (price)
+        {
+            var tr2 = t.AddRow();
+            tr2.Format.Font.Bold = true;
+            tr2.Cells[0].MergeRight = cols.Count - 2;
+            tr2.Cells[0].AddParagraph("Tổng cộng").Format.Alignment = ParagraphAlignment.Right;
+            tr2.Cells[cols.Count - 1].AddParagraph(Pdf.Money(total, md));
+        }
+        if (V(data, "GChu") is { Length: > 0 } note) Info(sec, "Ghi chú", note);
+
+        var sig = sec.AddTable();
+        sig.Format.Alignment = ParagraphAlignment.Center;
+        sig.AddColumn(Unit.FromPoint(width / 2));
+        sig.AddColumn(Unit.FromPoint(width / 2));
+        var sr = sig.AddRow();
+        sr.TopPadding = Unit.FromPoint(16);
+        sr.Cells[0].AddParagraph("Người nhận hàng").Format.Font.Bold = true;
+        sr.Cells[1].AddParagraph("Thủ trưởng đơn vị").Format.Font.Bold = true;
+        var h1 = sr.Cells[0].AddParagraph("(Ký, ghi rõ họ tên)");
+        var h2 = sr.Cells[1].AddParagraph("(Chữ ký số)");
+        foreach (var h in new[] { h1, h2 })
+        {
+            h.Format.Font.Italic = true;
+            h.Format.Font.Color = Muted;
+            h.Format.Font.Size = 8;
+        }
+        var ss = sig.AddRow();
+        ss.TopPadding = Unit.FromPoint(10);
+        var issued = meta.Status is "issued" or "accepted" or "sent";
+        var stamp = ss.Cells[1].AddParagraph(issued ? $"Phát hành bởi: {V(nb, "Ten")}" : "Chưa phát hành");
+        if (issued && date is { } d2)
+        {
+            stamp.AddLineBreak();
+            stamp.AddText($"Ngày: {d2.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}");
+        }
+        stamp.Format.Font.Size = 8;
+        stamp.Format.Font.Color = issued ? new Color(47, 125, 50) : Muted;
+
+        var foot = sec.Footers.Primary.AddParagraph();
+        foot.Format.Font.Size = 7.5;
+        foot.Format.Font.Color = Muted;
+        foot.Format.Alignment = ParagraphAlignment.Center;
+        foot.AddText((string.IsNullOrWhiteSpace(meta.LookupCode) ? "" : $"Mã tra cứu: {meta.LookupCode}   ·   ") + $"Nhà cung cấp: {meta.ProviderName ?? "—"}   ·   Trang ");
+        foot.AddPageField();
+        foot.AddText("/");
+        foot.AddNumPagesField();
         var wm = WatermarkText(meta);
         return Pdf.Render(doc, wm is null ? null : pdf => Pdf.Watermark(pdf, wm));
     }

@@ -84,6 +84,9 @@
       (trả lại hàng — khoản 5c, không phải "lập sai") trên bảng kê không, bảng kê lưu tại đơn vị cho chiết khấu thương mại (điểm b khoản 5 — mẫu khác); kiểm thoả thuận người mua tổ chức /
       thông báo người mua cá nhân trước khi điều chỉnh / thay thế; khoản 6a chiều "đã thay thế → chỉ thay thế tiếp" (điều chỉnh còn dùng cho trả lại hàng);
       Gửi 01/ĐKTĐ / 04/SS qua API nhà cung cấp: chưa có tài liệu API công khai.
+      **Menu Hoá đơn (13/12, người dùng chọn 4 phần):** (1) phiếu xuất kho điện tử 03/XKNB / 04/HGĐL — **xong (176)**; còn: người dùng xác nhận đơn giá = giá vốn
+      xuất kho, gửi mẫu 6 qua Viettel (chờ tài liệu, đang chặn). (2) bảng tổng hợp 01/TH-HĐĐT, 01/TH-DT, 01/TTGD; (3) phần còn lại xử lý sai sót (thoả thuận /
+      thông báo người mua, bảng kê chiết khấu thương mại lưu tại đơn vị, hỏi chặn mã lý do 5); (4) sổ thông báo của cơ quan thuế (01/TB-…, hạn trả lời, 04/SS giải trình).
 - [ ] ERP-SALES-GAPS (11/12, đối chiếu menu Bán hàng của phần mềm tham khảo — đã làm: giảm giá hàng bán / thu nợ trên menu, biểu đồ bán hàng, lãi lỗ theo đơn
       đặt hàng, tính giá bán, nhập hoá đơn bán từ XML 120; sửa giá vốn dòng giảm giá trong báo cáo). **Để làm sau:**
       ~~(a) lập **một hoá đơn điện tử cho nhiều chứng từ bán** (bán chưa xuất hoá đơn → xuất gộp)~~ (xong 11/12, 123);

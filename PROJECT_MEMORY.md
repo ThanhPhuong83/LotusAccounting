@@ -798,6 +798,12 @@
 - 04/SS-HĐĐT theo ngày thông báo: < 01/6/2025 mẫu TT 78 (cancel/adjust/replace/explain, có XML); ≥ 01/6/2025 mẫu 9 cột (notify = loại 1, explain = loại 2),
   XML 2.1.1 theo QĐ 1233/QĐ-CT (Loai 1/2 = cột 8, không còn TCTBao) + Excel `/xlsx`.
 
+## Phiếu xuất kho điện tử (176)
+- Mẫu số 6 (03/XKNB chữ N, 04/HGĐL chữ B) đi chung bảng `einvoices` (voucher_id = phiếu CK), thông tin vận chuyển ở `einvoices.transport` (jsonb snake_case);
+  XML / PDF / kiểm tra ở `EInvoiceStockRules` + `RenderStock`, không qua `EInvoiceDoc` (chỉ dùng `Shell` để gửi nhà cung cấp). Loại phiếu theo kho nhận
+  (inventory_account 157). Chỉ thay thế, không điều chỉnh. Nhà cung cấp mới phải bật `SupportsStockTransfer` khi có tài liệu gửi mẫu 6.
+- Danh sách hoá đơn bán (`/einvoices`) chỉ lấy HD / TL — đừng lẫn CK.
+
 ## Bảng kê hoá đơn đã lập sai 01/BK-ĐCTT (174)
 - Hoá đơn xử lý theo bảng kê: `einvoices.error_list_id`, `kind` replace / adjust, `related_id` null; quan hệ dựng bằng `EInvoiceService.ListRelationOf` →
   `EInvoiceDoc.Listed` (XML TCHDon 3 / 4 + SBKCLQuan / NBKCLQuan, không có KHMSHDCLQuan…). Kiểm "đang có bản thay thế" dùng `PendingReplaceSql` (cả đơn lẻ lẫn bảng kê).

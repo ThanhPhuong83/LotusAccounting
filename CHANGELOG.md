@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-13 — Phiếu xuất kho điện tử
+- Màn mới **Hoá đơn › Phiếu xuất kho điện tử**: lập từ phiếu chuyển kho đã ghi sổ — chuyển sang kho hàng gửi bán đại lý (TK 157) thành **phiếu xuất kho hàng gửi
+  bán đại lý (04/HGĐL)**, còn lại thành **phiếu xuất kho kiêm vận chuyển nội bộ (03/XKNB)**.
+- Thông tin vận chuyển điền sẵn từ danh mục kho / đại lý: lệnh điều động hoặc hợp đồng kinh tế, người / phương tiện vận chuyển, địa chỉ kho xuất / nhận.
+- Phát hành, cập nhật trạng thái, thay thế, xem PDF / tải XML như hoá đơn điện tử; phiếu không có thuế, tổng tiền thanh toán.
+- Mẫu số, ký hiệu hoá đơn: khai ký hiệu **mẫu số 6** (chữ N — nội bộ, B — gửi bán đại lý).
+
 ## 2026-12-13 — Menu Hoá đơn riêng
 - Thêm mục **Hoá đơn** trên thanh bên, gom các chức năng hoá đơn về một nơi theo 4 nhóm: **Hoá đơn đầu ra** (hoá đơn điện tử, hoá đơn cần xử lý,
   lịch sử truyền nhận), **Xử lý sai sót** (04/SS-HĐĐT, bảng kê 01/BK-ĐCTT), **Hoá đơn đầu vào** (hoá đơn đầu vào, nhập hoá đơn mua từ XML),

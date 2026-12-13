@@ -76,6 +76,9 @@ public static class EInvoiceSeriesEndpoints
                 "select exists(select 1 from einvoice_connections where id = @cid and company_id = @companyId and is_active)", new { cid, companyId }, tx))
             throw new ErpException("Kết nối nhà cung cấp không thuộc đơn vị hoặc đã ngừng dùng.");
         if ((bool)v["is_default"]! && !(bool)v["is_active"]!) throw new ErpException("Ký hiệu mặc định phải đang dùng.");
+        // Ký hiệu mặc định dùng khi lập hoá đơn bán hàng; phiếu xuất kho chọn ký hiệu mẫu 6 theo loại phiếu.
+        if ((bool)v["is_default"]! && (string)v["template_code"]! == EInvoiceStockRules.Template)
+            throw new ErpException("Ký hiệu phiếu xuất kho (mẫu số 6) không đặt làm mặc định — mặc định dùng cho hoá đơn bán hàng.");
         if (await conn.ExecuteScalarAsync<bool>("""
                 select exists(select 1 from einvoice_series where company_id = @companyId and template_code = @t and serial = @s and id <> coalesce(@id, 0))
                 """, new { companyId, t = v["template_code"], s = v["serial"], id }, tx))

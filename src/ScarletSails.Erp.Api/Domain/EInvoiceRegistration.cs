@@ -216,7 +216,7 @@ public static class EInvoiceRegistrationRules
         {
             if (s.StartsWith('C') && !accepted.WithCode && !accepted.CashRegister) warns.Add($"Ký hiệu {t}{s} là hoá đơn có mã nhưng tờ khai đã chấp nhận không đăng ký hình thức có mã.");
             if (s.StartsWith('K') && !accepted.AnyWithoutCode) warns.Add($"Ký hiệu {t}{s} là hoá đơn không mã nhưng tờ khai đã chấp nhận không đăng ký hình thức không mã.");
-            var type = t == "1" ? "vat" : "sales";
+            var type = t switch { "1" => "vat", "6" => "voucher", _ => "sales" };
             if (!accepted.InvoiceTypes.Contains(type)) warns.Add($"Ký hiệu {t}{s} là {InvoiceTypes[type].Label.ToLowerInvariant()} nhưng tờ khai chưa đăng ký loại hoá đơn này.");
         }
         return warns;
