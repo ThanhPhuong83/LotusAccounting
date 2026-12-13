@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-13 — Mở rộng dữ liệu mô phỏng kho và tài sản
+- Mở rộng đơn vị dev 01 lên 5 kho; bổ sung tồn 12 nguyên vật liệu, 5.400 đơn vị mỗi mã, trị giá 10.000.800.000 đồng. Lập chứng từ mua và thanh toán đầy đủ nhà cung cấp.
+- Bổ sung 10 TSCĐ sản xuất, nâng danh mục lên 12 tài sản với tổng nguyên giá 15 tỷ đồng; ghi tăng tài sản mới trong tháng 12/2026.
+- Sau cập nhật: 231 chứng từ, 806 dòng sổ cái, sổ cái cân; TK 152 còn 10.000.800.000 đồng, 331 bằng 0. Đây là dữ liệu giả lập trên CSDL dev.
+
 ## 2026-12-13 — Vận hành hệ thống
 - **Hệ thống › Vận hành hệ thống** (quản trị): một màn xem sức khoẻ hệ thống — sao lưu CSDL, khôi phục thử, các tác vụ chạy nền, số lỗi hệ thống 24 giờ, ổ đĩa,
   dung lượng CSDL. Mỗi mục hiện Ổn / Cần xem / Nghiêm trọng kèm lý do và cách xử lý.

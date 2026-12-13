@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-13 — Mở rộng kho và tài sản cho đơn vị dev 01
+- Theo phản hồi người dùng về kho và TSCĐ, mở rộng lên 5 kho (`KHO-NVL`, `KHO-MAY`, `KHO-PHL`, `KHO-BAO`, `KHO-TP`); nhập 12 nguyên vật liệu, mỗi mã 5.400 đơn vị, tổng giá trị tồn 10.000.800.000 đồng, phân bổ qua 4 kho nguyên vật liệu. Đã ghi sổ hóa đơn mua và phiếu thanh toán; TK 331 cuối kỳ bằng 0.
+- Danh mục có 12 TSCĐ tổng nguyên giá 15 tỷ đồng. 10 tài sản mới (TS003–TS012) được ghi tăng từ 01–10/12/2026; chưa trích khấu hao trong kỳ tháng 12. Hai tài sản cũ được trích khấu hao đủ năm 2025 (60 triệu) và đến hết tháng 11/2026 (55 triệu).
+- Đối chiếu sau cập nhật: 231 chứng từ đã ghi sổ, 806 dòng sổ cái, tổng Nợ = tổng Có; không có chứng từ nháp hoặc sau 13/12/2026. Số dư cuối kỳ: 1121 = 63.955.294.133 đồng, 152 = 10.000.800.000 đồng, 2112 = 15 tỷ, Có 2141 = 265 triệu; 331 và 6271 bằng 0. Chính sách đăng nhập đã trở về cấu hình ban đầu.
+- API dev trả `/health` trạng thái `ok`; kiểm tra dữ liệu trên CSDL `erp_dev`. `dotnet test tests/ScarletSails.Erp.Tests` đạt 1238/1238; `cd web && npx.cmd tsc -b` đạt. .NET build còn cảnh báo NuGet có sẵn cho `System.Security.Cryptography.Pkcs` 8.0.1.
+
 ## 2026-12-13 — Dựng lại dữ liệu sản xuất đồ đan lát cho đơn vị dev 01
 - Thay bộ dữ liệu hỗn hợp trước đây bằng mô hình chuyên sản xuất đồ đan lát theo yêu cầu; giữ tên đơn vị Scarlet Sails, vốn góp 50 tỷ và mốc đầu kỳ 01/01/2025. Chỉ cập nhật cơ sở dữ liệu dev và tài liệu, không sửa mã nguồn.
 - Số dư đầu kỳ cân 50,15 tỷ mỗi bên: Nợ 1111 150 triệu, 1121 49,242 tỷ, 152 158 triệu, 2112 600 triệu; Có 2141 150 triệu, 4111 50 tỷ.
