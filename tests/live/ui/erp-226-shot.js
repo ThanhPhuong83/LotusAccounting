@@ -37,7 +37,7 @@ async function api(method, path, body, token) {
   const A = (await api('POST', '/auth/login', { username: 'admin', password: 'Admin@123' })).token;
   const roles = await api('GET', '/roles', null, A);
   const rid = roles.find((r) => !r.permissions.includes('sys.admin')).id;
-  const uid = (await api('POST', '/users', { username: 't226ui', full_name: 'Tran Thi Hai Lop', email: null, password: 'T226@ui1', role_id: rid, is_admin: false, is_active: true, company_ids: [1] }, A)).id;
+  const uid = (await api('POST', '/users', { must_change_password: false, username: 't226ui', full_name: 'Tran Thi Hai Lop', email: null, password: 'T226@ui1', role_id: rid, is_admin: false, is_active: true, company_ids: [1] }, A)).id;
   await api('PUT', '/admin/login-security/mfa-policy', { ...DEFAULT_MFA, mode: 'roles', role_ids: [rid], admins: false, allow_email: false }, A);
 
   const browser = await chromium.launch(process.env.CHANNEL ? { channel: process.env.CHANNEL } : {});

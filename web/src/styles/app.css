@@ -382,6 +382,11 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .mfa-enroll img { border: 1px solid var(--border, #ddd); border-radius: 6px; image-rendering: pixelated; }
 .mfa-enroll code, .mfa-codes code { font-size: 13px; word-break: break-all; }
 .mfa-codes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; padding: 10px 12px; border: 1px dashed var(--border, #ccc); border-radius: 6px; font-family: ui-monospace, Consolas, monospace; }
+.pw-checks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; font-size: 12px; color: var(--err, #b42318); }
+.pw-checks li { display: flex; align-items: center; gap: 4px; }
+.pw-checks li.ok { color: var(--ok, #067647); }
+.pw-banner { display: flex; align-items: center; gap: 10px; margin: 0; border-radius: 0; }
+.pw-banner .grow { flex: 1; }
 
 /* ---------- Thông báo nhanh ---------- */
 .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 7000; display: flex; flex-direction: column; gap: 8px; }

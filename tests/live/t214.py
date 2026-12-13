@@ -356,7 +356,7 @@ if step == "run":
     # ---------------- Quyền ----------------
     rr = call("POST", "/roles", {"code": "XEM214", "name": "Xem 214", "permissions": ["report.view", "voucher.view", "cat.view"]})
     st["roles"] = [rr["id"]]; save()
-    u = call("POST", "/users", {"username": "xem214", "full_name": "Xem 214", "email": None, "password": "Thu@123456", "role_id": rr["id"], "is_admin": False,
+    u = call("POST", "/users", {"must_change_password": False, "username": "xem214", "full_name": "Xem 214", "email": None, "password": "Thu@123456", "role_id": rr["id"], "is_admin": False,
                                 "is_active": True, "company_ids": [A]})
     st["users"] = [u["id"]]; save()
     ro = login("xem214", "Thu@123456")

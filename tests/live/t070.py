@@ -163,10 +163,10 @@ if step == "run":
     H["X-Company-Id"] = str(cid)
     rid = call("POST", "/roles", {"code": "T070R", "name": "Ke toan thu 070", "permissions": ["voucher.view", "voucher.edit", "voucher.post", "cat.view"]})["id"]
     st["rid"] = rid; save()
-    kt = call("POST", "/users", {"username": "t070kt", "full_name": "Ke Toan 070", "email": "kt070@test070.vn", "password": "T070@pass1", "role_id": rid,
+    kt = call("POST", "/users", {"must_change_password": False, "username": "t070kt", "full_name": "Ke Toan 070", "email": "kt070@test070.vn", "password": "T070@pass1", "role_id": rid,
                                  "is_admin": False, "is_active": True, "company_ids": [cid]})["id"]
     admin_role = int(sql("select id from roles where code = 'ADMIN'"))
-    qt = call("POST", "/users", {"username": "t070qt", "full_name": "Quan Tri 070", "email": "qt070@test070.vn", "password": "T070@pass1", "role_id": admin_role,
+    qt = call("POST", "/users", {"must_change_password": False, "username": "t070qt", "full_name": "Quan Tri 070", "email": "qt070@test070.vn", "password": "T070@pass1", "role_id": admin_role,
                                  "is_admin": False, "is_active": True, "company_ids": [cid]})["id"]
     st["users"] = [kt, qt]; save()
     mail_settings()

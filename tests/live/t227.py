@@ -89,10 +89,10 @@ if step == "run":
         st["role"] = r["id"]; save()
         r = call("POST", "/roles", {"code": "T227NO", "name": "Khong AI 227", "permissions": ["voucher.view"]}, token=A)
         st["role2"] = r["id"]; save()
-        uid = call("POST", "/users", {"username": "t227u", "full_name": "Nguoi dung AI 227", "email": None, "password": "T227@pass1", "role_id": st["role"],
+        uid = call("POST", "/users", {"must_change_password": False, "username": "t227u", "full_name": "Nguoi dung AI 227", "email": None, "password": "T227@pass1", "role_id": st["role"],
                                       "is_admin": False, "is_active": True, "company_ids": [1]}, token=A)["id"]
         st["users"] = [uid]; save()
-        uid2 = call("POST", "/users", {"username": "t227n", "full_name": "Khong AI 227", "email": None, "password": "T227@pass1", "role_id": st["role2"],
+        uid2 = call("POST", "/users", {"must_change_password": False, "username": "t227n", "full_name": "Khong AI 227", "email": None, "password": "T227@pass1", "role_id": st["role2"],
                                        "is_admin": False, "is_active": True, "company_ids": [1]}, token=A)["id"]
         st["users"].append(uid2); save()
         U = login("t227u", "T227@pass1")

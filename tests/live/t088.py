@@ -157,7 +157,7 @@ if step == "run":
     # 6) Quyền xoá: nhân viên (xem + sửa chứng từ, không ghi sổ) xoá được tệp mình tải, không xoá được tệp người khác; người ghi sổ xoá được tệp nhân viên.
     rid = call("POST", "/roles", {"code": "T088CLERK", "name": "Nhan vien thu tep", "permissions": ["voucher.view", "voucher.edit"]})["id"]
     st["role"] = rid; save()
-    uid = call("POST", "/users", {"username": "t088clerk", "full_name": "Nhan vien T088", "email": None, "password": "Clerk@12345", "role_id": rid,
+    uid = call("POST", "/users", {"must_change_password": False, "username": "t088clerk", "full_name": "Nhan vien T088", "email": None, "password": "Clerk@12345", "role_id": rid,
                                   "is_admin": False, "is_active": True, "company_ids": [cid]})["id"]
     st["user"] = uid; save()
     clerk = {"X-Company-Id": str(cid), "Authorization": login("t088clerk", "Clerk@12345")}

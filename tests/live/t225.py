@@ -59,10 +59,10 @@ if step == "run":
     call("PUT", "/admin/login-security/policy", DEFAULT_POLICY, token=A)
     roles = call("GET", "/roles", token=A)
     rid = next(r["id"] for r in roles if "sys.admin" not in r["permissions"])
-    uid = call("POST", "/users", {"username": "t225u", "full_name": "Nguoi dung thu 225", "email": None, "password": "T225@pass1", "role_id": rid,
+    uid = call("POST", "/users", {"must_change_password": False, "username": "t225u", "full_name": "Nguoi dung thu 225", "email": None, "password": "T225@pass1", "role_id": rid,
                                   "is_admin": False, "is_active": True, "company_ids": []}, token=A)["id"]
     st["users"].append(uid); save()
-    U = lambda: dict(username="t225u", full_name="Nguoi dung thu 225", email=None, password=None, role_id=rid, is_admin=False, is_active=True, company_ids=[])
+    U = lambda: dict(must_change_password=False, username="t225u", full_name="Nguoi dung thu 225", email=None, password=None, role_id=rid, is_admin=False, is_active=True, company_ids=[])
 
     # 1. Một phiên mỗi tài khoản: đăng nhập lần 2 kết thúc phiên 1 (401 kèm lý do).
     t1 = login("t225u", "T225@pass1", ua="Mozilla/5.0 (Windows NT 10.0) Chrome/140.0")

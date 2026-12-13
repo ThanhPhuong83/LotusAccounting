@@ -205,7 +205,7 @@ if step == "run":
     # 5) Người dùng khác (cùng đơn vị) không dùng / xem được token của mình.
     role = call("POST", "/roles", {"code": "T089KT", "name": "Ke toan T089", "permissions": ["voucher.view", "voucher.edit", "voucher.post"]})["id"]
     st["role"] = role; save()
-    user = call("POST", "/users", {"username": "t089kt", "full_name": "Ke toan T089", "email": None, "password": "T089@pass1", "role_id": role,
+    user = call("POST", "/users", {"must_change_password": False, "username": "t089kt", "full_name": "Ke toan T089", "email": None, "password": "T089@pass1", "role_id": role,
                                    "is_admin": False, "is_active": True, "company_ids": [cid]})["id"]
     st["user"] = user; save()
     H2 = {"X-Company-Id": str(cid), "Authorization": login("t089kt", "T089@pass1")}

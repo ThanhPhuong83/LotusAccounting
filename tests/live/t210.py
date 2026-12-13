@@ -68,7 +68,7 @@ step = sys.argv[1]
 def user(code, perms, cid, companies=None):
     rid = call("POST", "/roles", {"code": code, "name": f"Vai tro {code}", "permissions": perms})["id"]
     st.setdefault("roles", []).append(rid); save()
-    uid = call("POST", "/users", {"username": code.lower(), "full_name": f"Nguoi dung {code}", "email": None, "password": "Thu@123456", "role_id": rid,
+    uid = call("POST", "/users", {"must_change_password": False, "username": code.lower(), "full_name": f"Nguoi dung {code}", "email": None, "password": "Thu@123456", "role_id": rid,
                                   "is_admin": False, "is_active": True, "company_ids": [cid] if companies is None else companies})["id"]
     st.setdefault("users", []).append(uid); save()
     return uid

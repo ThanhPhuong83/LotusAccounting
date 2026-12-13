@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-13 — Chính sách mật khẩu
+- **Hệ thống › Phiên đăng nhập › Mật khẩu**: đặt độ dài tối thiểu, bắt buộc chữ hoa / chữ thường / chữ số / ký tự đặc biệt, mật khẩu hết hạn sau N ngày và nhắc trước,
+  không dùng lại N mật khẩu gần nhất, chặn mật khẩu phổ biến (như "Admin@123", "Password1"). Mặc định giữ như trước: 8 ký tự, có chữ và số.
+- Xem tình trạng mật khẩu từng tài khoản (sắp hết hạn, đã hết hạn, không đạt chính sách, phải đổi) và yêu cầu đổi ở lần đăng nhập tới.
+- Mật khẩu do quản trị đặt khi thêm người dùng / đặt lại mật khẩu: mặc định người dùng phải đổi ở lần đăng nhập đầu (bỏ chọn được).
+- Mật khẩu sắp hết hạn, đã hết hạn hoặc không đạt chính sách mới: phần mềm nhắc đổi sau khi đăng nhập, vẫn làm việc được.
+- Hộp đổi mật khẩu hiện quy tắc và từng điều kiện đạt / chưa đạt khi gõ.
+
 ## 2026-12-13 — Quản trị AI
 - Màn mới **Trợ lý AI › Quản trị AI**: chọn nhà cung cấp AI cho cả hệ thống hoặc riêng từng đơn vị — Claude, OpenAI, Azure OpenAI, hoặc mô hình chạy trên chính máy chủ
   (Ollama, LM Studio) để số liệu không ra ngoài; khoá API lưu mã hoá, chỉ hiện 4 ký tự cuối; nút kiểm tra kết nối.

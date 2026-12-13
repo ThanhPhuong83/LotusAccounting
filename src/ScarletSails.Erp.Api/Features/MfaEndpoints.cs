@@ -28,11 +28,13 @@ internal sealed class LoginUser
     public DateTime? LockedUntil { get; set; }
     public int? RoleId { get; set; }
     public string? Email { get; set; }
+    public bool MustChangePassword { get; set; }
 
     public const string Select = """
         select u.id as "Id", u.username as "Username", u.full_name as "FullName", u.password_hash as "PasswordHash",
                u.is_admin as "IsAdmin", u.is_active as "IsActive", coalesce(r.permissions, '{}') as "Permissions",
-               u.failed_count as "FailedCount", u.locked_at as "LockedAt", u.locked_until as "LockedUntil", u.role_id as "RoleId", u.email as "Email"
+               u.failed_count as "FailedCount", u.locked_at as "LockedAt", u.locked_until as "LockedUntil", u.role_id as "RoleId", u.email as "Email",
+               u.must_change_password as "MustChangePassword"
         from users u left join roles r on r.id = u.role_id
         """;
 }

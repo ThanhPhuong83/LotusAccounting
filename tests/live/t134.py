@@ -62,7 +62,7 @@ def role(code, perms):
 
 
 def user(code, rid, cid, email=None):
-    uid = call("POST", "/users", {"username": code.lower(), "full_name": f"Nguoi dung {code}", "email": email, "password": "Thu@123456", "role_id": rid,
+    uid = call("POST", "/users", {"must_change_password": False, "username": code.lower(), "full_name": f"Nguoi dung {code}", "email": email, "password": "Thu@123456", "role_id": rid,
                                   "is_admin": False, "is_active": True, "company_ids": [cid]})["id"]
     st.setdefault("users", []).append(uid); save()
     return uid, {"X-Company-Id": str(cid), "Authorization": login(code.lower(), "Thu@123456")}

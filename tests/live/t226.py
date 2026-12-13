@@ -145,7 +145,7 @@ if step == "run":
     roles = call("GET", "/roles", token=A)
     rid = next(r["id"] for r in roles if "sys.admin" not in r["permissions"])
     others = sql(f"select count(*) from users where role_id = {rid} and is_active")
-    uid = call("POST", "/users", {"username": "t226u", "full_name": "Nguoi dung thu 226", "email": "t226u@example.test", "password": "T226@pass1",
+    uid = call("POST", "/users", {"must_change_password": False, "username": "t226u", "full_name": "Nguoi dung thu 226", "email": "t226u@example.test", "password": "T226@pass1",
                                   "role_id": rid, "is_admin": False, "is_active": True, "company_ids": [1]}, token=A)["id"]
     st["users"].append(uid); save()
 

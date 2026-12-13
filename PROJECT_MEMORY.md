@@ -868,3 +868,11 @@
   `LegacyFormatVersion` 2.1.0 + mẫu cũ — `IsLegacy(regDate)` chọn bộ kiểm tra / XML; mẫu mới: thời hạn chứng thư kiểu ngày giờ, data_modes chọn nhiều thay data_mode). Đổi thẻ XML → đọc lại QĐ 1233, đừng nhớ.
 - Loại hoá đơn (LHDCLQuan / LADHDDT, Phụ lục VI) theo ngày lập: < 01/7/2026 = 1, từ đó = 5 (`EInvoiceRules.LegalType`). Lý do điều chỉnh / thay thế
   LDDCTThe — `EInvoiceAdjustReasons` (Phụ lục XVII), lưu `einvoices.adjust_reason`; lập lại bản nháp giữ mã đã chọn.
+
+## Chính sách mật khẩu (184)
+- Mọi chỗ đặt mật khẩu dùng `PasswordRules.Check` (quy tắc) + `PasswordPolicyEndpoints.EnsureNewAsync` (không dùng lại, cần CSDL) + `PasswordPolicyEndpoints.SetAsync`
+  (lưu băm cũ vào lịch sử, mốc đổi, cờ phải đổi) — đừng `update users set password_hash` trực tiếp.
+- Bắt đổi mật khẩu kiểm trong `SystemEndpoints.IssueSessionAsync` (`LoginUser.MustChangePassword`) nên áp cho mọi đường đăng nhập; đường mới cấp phiên phải đi qua hàm này.
+- POST / PUT `/users`: `must_change_password` bỏ trống = theo `pw_force_change` (mặc định bật) khi có đặt mật khẩu. **Kịch bản live tạo người dùng rồi đăng nhập bằng
+  mật khẩu đó phải gửi `"must_change_password": False`.**
+- Hết hạn / không đạt chính sách chỉ nhắc (quyết định người dùng 13/12) — không chặn đăng nhập. `password_policy_ok` cập nhật ở mỗi lần đăng nhập bằng mật khẩu.

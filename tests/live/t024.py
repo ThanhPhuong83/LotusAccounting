@@ -127,7 +127,7 @@ if step == "run":
     # Người dùng không có quyền duyệt vượt
     role = call("POST", "/roles", {"code": "T024KT", "name": "Ke toan thu 024", "permissions": ["voucher.view", "voucher.edit", "voucher.post", "cat.view", "report.view"]})["id"]
     st["role"] = role; save()
-    user = call("POST", "/users", {"username": "t024kt", "full_name": "Ke toan thu", "email": None, "password": "Thu024abc", "role_id": role,
+    user = call("POST", "/users", {"must_change_password": False, "username": "t024kt", "full_name": "Ke toan thu", "email": None, "password": "Thu024abc", "role_id": role,
                                     "is_admin": False, "is_active": True, "company_ids": [cid]})["id"]
     st["user"] = user; save()
     tok = call("POST", "/auth/login", {"username": "t024kt", "password": "Thu024abc"})["token"]

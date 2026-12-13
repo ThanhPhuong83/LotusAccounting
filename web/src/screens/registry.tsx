@@ -490,7 +490,7 @@ export const SCREENS: ScreenDef[] = [
 
   { key: 'sys/companies', title: 'Đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'cong ty chi nhanh', render: () => <CatalogScreen spec={companyCatalog} /> },
   { key: 'sys/users', title: 'Người dùng', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tai khoan dang nhap', render: () => <CatalogScreen spec={userCatalog} /> },
-  { key: 'sys/login-sessions', title: 'Phiên đăng nhập', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'phien dang nhap online thu hoi dang xuat lich su dang nhap sai khoa tai khoan mo khoa chinh sach mat khau bao mat', render: () => <LoginSessionsScreen /> },
+  { key: 'sys/login-sessions', title: 'Phiên đăng nhập', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'phien dang nhap online thu hoi dang xuat lich su dang nhap sai khoa tai khoan mo khoa chinh sach mat khau het han doi mat khau bao mat', render: () => <LoginSessionsScreen /> },
   { key: 'sys/roles', title: 'Vai trò và quyền', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'phan quyen', render: () => <CatalogScreen spec={roleCatalog} /> },
   { key: 'sys/access-control', title: 'Phạm vi dữ liệu, xung đột quyền', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'phan quyen du lieu pham vi kho bo phan du an gioi han nguoi dung xung dot quyen phan tach nhiem vu sod kiem soat noi bo chap nhan rui ro', render: () => <AccessControlScreen /> },
   { key: 'sys/import', title: 'Nhập dữ liệu từ Excel', module: 'sys', group: 'Dữ liệu', perm: 'cat.edit', keywords: 'nhap excel so du dau ky ton kho danh muc khach hang mat hang', render: () => <ImportScreen /> },

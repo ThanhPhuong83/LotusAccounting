@@ -113,7 +113,7 @@ if step == "run":
     ncc = int(sql(f"select id from partners where company_id = {cid} and code = 'NCC01'"))
     rid = call("POST", "/roles", {"code": "T063R", "name": "Ke toan vien thu (khong ghi so)", "permissions": ["voucher.view", "voucher.edit", "cat.view"]})["id"]
     st["rid"] = rid; save()
-    uid = call("POST", "/users", {"username": "t063acc", "full_name": "Ke toan T063", "email": None, "password": "T063@pass1", "role_id": rid,
+    uid = call("POST", "/users", {"must_change_password": False, "username": "t063acc", "full_name": "Ke toan T063", "email": None, "password": "T063@pass1", "role_id": rid,
                                   "is_admin": False, "is_active": True, "company_ids": [cid]})["id"]
     st["uid"] = uid; save()
     admin_id = int(sql("select id from users where username = 'admin'"))

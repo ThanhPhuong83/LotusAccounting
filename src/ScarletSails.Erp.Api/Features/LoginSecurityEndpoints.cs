@@ -65,7 +65,28 @@ public sealed class SessionGuard(Db db)
         }
     }
 
-    public void InvalidatePolicy() { _policy = null; _mfa = null; }
+    private (PasswordPolicy Policy, DateTime At)? _pw;
+
+    /// <summary>Chính sách mật khẩu (184), giữ 15 giây như chính sách đăng nhập.</summary>
+    public async Task<PasswordPolicy> PasswordPolicyAsync(IDbConnection? conn = null)
+    {
+        if (_pw is { } p && DateTime.UtcNow - p.At < CacheFor) return p.Policy;
+        var own = conn is null;
+        var c = conn ?? await db.OpenAsync();
+        try
+        {
+            var row = await c.QuerySingleOrDefaultAsync<PasswordPolicy>($"select {PasswordPolicy.SelectColumns} from login_policy where id = 1")
+                ?? PasswordPolicy.Default;
+            _pw = (row, DateTime.UtcNow);
+            return row;
+        }
+        finally
+        {
+            if (own) c.Dispose();
+        }
+    }
+
+    public void InvalidatePolicy() { _policy = null; _mfa = null; _pw = null; }
     public void Invalidate(Guid sid) => _cache.TryRemove(sid, out _);
     public void InvalidateAll() => _cache.Clear();
 
@@ -293,6 +314,7 @@ public static class LoginSecurityEndpoints
             delete from login_failures where at < now() - make_interval(days => @d);
             delete from login_sessions where login_at < now() - make_interval(days => @d) and (logout_at is not null or revoked_at is not null or expires_at < now());
             delete from mfa_challenges where expires_at < now() - interval '1 day';
+            delete from password_change_challenges where expires_at < now() - interval '1 day';
             delete from mfa_trusted_devices where (revoked_at is not null or expires_at < now()) and created_at < now() - make_interval(days => @d);
             """, new { d = p.HistoryDays });
     }

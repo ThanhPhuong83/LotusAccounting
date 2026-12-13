@@ -148,6 +148,7 @@ SupportEndpoints.Map(api);
 SystemEndpoints.Map(api);
 LoginSecurityEndpoints.Map(api);
 MfaService.Map(api);
+PasswordPolicyEndpoints.Map(api);
 CatalogEndpoints.Map(api);
 VoucherEndpoints.Map(api);
 ReportEndpoints.Map(api);

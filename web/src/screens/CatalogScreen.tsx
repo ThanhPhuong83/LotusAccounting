@@ -19,6 +19,8 @@ export type FieldDef = {
   lockOnEdit?: boolean;
   placeholder?: string;
   help?: string;
+  /** Chữ hướng dẫn nạp từ máy chủ (vd quy tắc mật khẩu theo chính sách) — thay cho help khi đã nạp. */
+  helpAsync?: () => Promise<string>;
   /** Ô số (money): số chữ số lẻ. */
   decimals?: number;
 };
@@ -44,6 +46,10 @@ export type CatalogSpec = {
   toolbar?: (sel: Row | null, reload: () => void) => ReactNode;
   /** Có tệp đính kèm (hợp đồng, giấy tờ…): cột "Tệp" (máy chủ trả file_count), khung tệp trong hộp thoại sửa. */
   attachments?: AttachOwner;
+  /** Giá trị mặc định nạp từ máy chủ khi thêm mới (gộp đè lên defaults). */
+  loadDefaults?: () => Promise<Record<string, unknown>>;
+  /** Khi một ô đổi giá trị: trả các ô khác cần đổi theo (vd nhập mật khẩu mới → bật "bắt đổi mật khẩu" theo chính sách). */
+  onFieldChange?: (key: string, value: unknown, values: Record<string, unknown>, row: Row | null) => Promise<Record<string, unknown> | void> | Record<string, unknown> | void;
 };
 
 export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
@@ -169,12 +175,20 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
   const [pending, setPending] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
 
+  const [helps, setHelps] = useState<Record<string, string>>({});
   useEffect(() => {
-    for (const f of spec.fields)
+    for (const f of spec.fields) {
       if (f.options) f.options().then((o) => setOptions((m) => ({ ...m, [f.key]: o })), () => undefined);
-  }, [spec]);
+      if (f.helpAsync) f.helpAsync().then((h) => setHelps((m) => ({ ...m, [f.key]: h })), () => undefined);
+    }
+    if (!row && spec.loadDefaults) spec.loadDefaults().then((d) => setValues((s) => ({ ...s, ...d })), () => undefined);
+  }, [spec, row]);
 
-  const set = (k: string, v: unknown) => setValues((s) => ({ ...s, [k]: v }));
+  const set = (k: string, v: unknown) => {
+    setValues((s) => ({ ...s, [k]: v }));
+    if (spec.onFieldChange)
+      void Promise.resolve(spec.onFieldChange(k, v, values, row)).then((x) => { if (x) setValues((s) => ({ ...s, ...x })); }, () => undefined);
+  };
 
   async function save() {
     setErr('');
@@ -267,7 +281,7 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
                     allowClear={!f.required}
                     onChange={(x) => set(f.key, x === null ? null : /^\d+$/.test(x) && typeof spec.defaults[f.key] !== 'string' ? Number(x) : x)}
                   />
-                  {f.help && <small className="muted">{f.help}</small>}
+                  {(helps[f.key] ?? f.help) && <small className="muted">{helps[f.key] ?? f.help}</small>}
                 </label>
               );
             case 'multi': {
@@ -306,7 +320,7 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
                     placeholder={f.type === 'password' && row ? 'Để trống nếu không đổi' : f.placeholder}
                     onChange={(e) => set(f.key, e.target.value)}
                   />
-                  {f.help && <small className="muted">{f.help}</small>}
+                  {(helps[f.key] ?? f.help) && <small className="muted">{helps[f.key] ?? f.help}</small>}
                 </label>
               );
           }

@@ -8,6 +8,7 @@ import { AppFooter } from './AppFooter';
 import { invalidate } from '../lib/catalog';
 import { CommandPalette } from './CommandPalette';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
+import { PasswordBanner } from './PasswordBanner';
 import { MySessionsDialog } from '../screens/system/LoginSessionsScreen';
 import { MyMfaDialog } from '../screens/system/MfaScreens';
 import { SKINS, setSkinPref, setThemePref, skinPref, themePref, type ThemePref } from '../lib/theme';
@@ -289,6 +290,7 @@ export function Shell() {
         )}
 
         <section className="content">
+          <PasswordBanner />
           <div className="crumb">
             {collapsed && (
               <button className="icon-btn" onClick={() => setCollapsed(false)} title="Mở menu" aria-label="Mở menu">

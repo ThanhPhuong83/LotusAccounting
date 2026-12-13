@@ -187,7 +187,7 @@ if step == "run":
     # ---------------- Quyền ----------------
     rr = call("POST", "/roles", {"code": "KHO216", "name": "Thu kho 216", "permissions": ["voucher.view", "voucher.edit", "cat.view", "report.view"]})
     st["roles"] = [rr["id"]]; save()
-    u = call("POST", "/users", {"username": "kho216", "full_name": "Thu kho 216", "email": None, "password": "Thu@123456", "role_id": rr["id"], "is_admin": False,
+    u = call("POST", "/users", {"must_change_password": False, "username": "kho216", "full_name": "Thu kho 216", "email": None, "password": "Thu@123456", "role_id": rr["id"], "is_admin": False,
                                 "is_active": True, "company_ids": [cid]})
     st["users"] = [u["id"]]; save()
     hu = {"X-Company-Id": str(cid), "Authorization": login("kho216", "Thu@123456")}

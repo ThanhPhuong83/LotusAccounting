@@ -7,6 +7,7 @@ import { fmtDateTime, fmtMoney } from '../lib/format';
 import { loadCatalog } from '../lib/catalog';
 import { getSession, setSession, type Company } from '../lib/session';
 import type { CatalogSpec, Row } from './CatalogScreen';
+import type { MyPassword } from '../lib/password';
 import { REPAYMENT_METHODS } from './cash/loanTypes';
 import { ItemUnitsButton } from './inventory/ItemUnitsDialog';
 
@@ -441,13 +442,25 @@ async function sodConfirm(body: { is_admin: boolean; role_id?: number | null; pe
   );
 }
 
+/** Quy tắc + chính sách mật khẩu (184) — giữ trong phiên trang, nạp lại sau 60 giây. */
+let pwInfo: { at: number; p: Promise<MyPassword> } | null = null;
+function myPasswordInfo() {
+  if (!pwInfo || Date.now() - pwInfo.at > 60_000) pwInfo = { at: Date.now(), p: get<MyPassword>('/auth/me/password') };
+  return pwInfo.p;
+}
+
 export const userCatalog: CatalogSpec = {
   key: 'users',
   title: 'Người dùng',
   endpoint: '/users',
   editPerm: 'sys.admin',
   canDelete: false,
-  defaults: { is_active: true, is_admin: false, role_id: null, company_ids: [] },
+  defaults: { is_active: true, is_admin: false, role_id: null, company_ids: [], must_change_password: true },
+  // Chính sách mật khẩu (184): mật khẩu do quản trị đặt (thêm mới / đặt lại) mặc định bắt đổi ở lần đăng nhập đầu — quản trị bỏ chọn được.
+  loadDefaults: async () => ({ must_change_password: (await myPasswordInfo()).policy.force_change }),
+  onFieldChange: async (key, value, values) => {
+    if (key === 'password' && value && !values.password) return { must_change_password: (await myPasswordInfo()).policy.force_change };
+  },
   onSaved: refreshSessionCompanies,
   confirmSave: (v) => (!v.is_active ? Promise.resolve(true) : sodConfirm({
     is_admin: !!v.is_admin, role_id: v.role_id ? Number(v.role_id) : null,
@@ -464,13 +477,16 @@ export const userCatalog: CatalogSpec = {
     { key: 'login_state', title: 'Đăng nhập', width: 150,
       value: (r) => (r.locked ? (r.locked_until ? `Khoá đến ${fmtDateTime(r.locked_until)}` : 'Khoá — chờ mở khoá') : r.online ? 'Đang online' : ''),
       cellClass: (r) => (r.locked ? 'text-err' : undefined) },
+    { key: 'must_change_password', title: 'Phải đổi mật khẩu', type: 'bool', width: 110 },
+    { key: 'password_changed_at', title: 'Đổi mật khẩu lần cuối', width: 150, value: (r) => fmtDateTime(r.password_changed_at) },
     { key: 'is_active', title: 'Hoạt động', type: 'bool', width: 84 },
   ],
   fields: [
     { key: 'username', label: 'Tên đăng nhập', required: true },
     { key: 'full_name', label: 'Họ tên', required: true },
     { key: 'email', label: 'Email' },
-    { key: 'password', label: 'Mật khẩu', type: 'password', required: true, help: 'Tối thiểu 8 ký tự, gồm chữ và số.' },
+    { key: 'password', label: 'Mật khẩu', type: 'password', required: true, help: 'Theo chính sách mật khẩu.', helpAsync: async () => (await myPasswordInfo()).rules },
+    { key: 'must_change_password', label: 'Bắt đổi mật khẩu ở lần đăng nhập tới', type: 'bool', span: 2 },
     {
       key: 'role_id', label: 'Vai trò', type: 'select',
       options: async () => (await get<Row[]>('/roles')).map((r) => ({ value: String(r.id), code: String(r.code), label: String(r.name) })),

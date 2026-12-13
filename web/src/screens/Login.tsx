@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { ArrowLeft, LogIn, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, KeyRound, LogIn, ShieldCheck } from 'lucide-react';
 import { ApiError, LOGOUT_REASON_KEY, errorText, post } from '../lib/api';
 import { setSession, type Company, type User } from '../lib/session';
 import { AppCredit, SupportLinks } from '../components/AppFooter';
 import { useSupport } from '../lib/support';
+import type { PasswordPolicy } from '../lib/password';
+import { NewPasswordFields } from '../components/NewPasswordFields';
 
 type LoginResult = { token: string; expires: string; user: User; companies: Company[]; device_token?: string | null; recovery_codes?: string[] | null };
 /** Mật khẩu đúng nhưng phải qua lớp 2 (182). */
@@ -11,6 +13,9 @@ type MfaChallenge = {
   challenge: string; methods: string[]; can_enroll: boolean; must_enroll: boolean; email_masked: string | null; trusted_days: number;
 };
 type Enroll = { secret: string; otpauth_uri: string; qr: string };
+/** Đã xác thực đủ nhưng phải đặt mật khẩu mới trước khi vào (184 — quản trị đặt / yêu cầu đổi). */
+type PwChange = { challenge: string; reason: string; rules: string; policy: PasswordPolicy; recovery_codes?: string[] | null };
+type Step = LoginResult | { mfa: MfaChallenge } | { password_change: PwChange };
 
 const METHOD_LABEL: Record<string, string> = { totp: 'Ứng dụng xác thực', email: 'Mã qua email', recovery: 'Mã khôi phục', enroll: 'Cài ứng dụng xác thực' };
 /** Mã thiết bị tin cậy theo tài khoản (máy chủ chỉ giữ băm). */
@@ -35,8 +40,12 @@ export function Login() {
   const [info, setInfo] = useState('');
   const [enroll, setEnroll] = useState<Enroll | null>(null);
   const [done, setDone] = useState<LoginResult | null>(null);   // vừa cài ứng dụng: hiện mã khôi phục trước khi vào
+  const [pwc, setPwc] = useState<PwChange | null>(null);
+  const [newPw, setNewPw] = useState('');
+  const [newPw2, setNewPw2] = useState('');
 
   function enter(r: LoginResult) {
+    sessionStorage.removeItem('erp.pwBannerHidden');   // nhắc mật khẩu hiện lại sau mỗi lần đăng nhập
     if (r.device_token) localStorage.setItem(deviceKey(username), r.device_token);
     const lastCompany = Number(localStorage.getItem('erp.lastCompany'));
     const companyId = r.companies.find((c) => c.id === lastCompany)?.id ?? r.companies[0]?.id ?? null;
@@ -46,6 +55,9 @@ export function Login() {
 
   function back(msg = '') {
     setMfa(null);
+    setPwc(null);
+    setNewPw('');
+    setNewPw2('');
     setEnroll(null);
     setCode('');
     setInfo('');
@@ -69,10 +81,11 @@ export function Login() {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     void run(async () => {
-      const r = await post<LoginResult | { mfa: MfaChallenge }>('/auth/login', {
+      const r = await post<Step>('/auth/login', {
         username, password, device_token: localStorage.getItem(deviceKey(username)),
       });
-      if ('mfa' in r) {
+      if ('password_change' in r) startPwChange(r.password_change);
+      else if ('mfa' in r) {
         setMfa(r.mfa);
         setCode('');
         setInfo('');
@@ -100,8 +113,29 @@ export function Login() {
   function verify(e: React.FormEvent) {
     e.preventDefault();
     void run(async () => {
-      const r = await post<LoginResult>('/auth/mfa/verify', { challenge: mfa!.challenge, method, code, trust_device: trust });
-      if (r.recovery_codes?.length) setDone(r);
+      const r = await post<Step>('/auth/mfa/verify', { challenge: mfa!.challenge, method, code, trust_device: trust });
+      if ('password_change' in r) startPwChange(r.password_change);
+      else if ('token' in r && r.recovery_codes?.length) setDone(r);
+      else if ('token' in r) enter(r);
+    });
+  }
+
+  function startPwChange(c: PwChange) {
+    setMfa(null);
+    setEnroll(null);
+    setPwc(c);
+    setNewPw('');
+    setNewPw2('');
+    setErr('');
+  }
+
+  function completePwChange(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (newPw !== newPw2) return setErr('Mật khẩu nhập lại không khớp.');
+    void run(async () => {
+      const r = await post<LoginResult>('/auth/password-change/complete', { challenge: pwc!.challenge, new_password: newPw });
+      // Vừa cài ứng dụng xác thực ở bước trước: hiện mã khôi phục trước khi vào.
+      if (pwc!.recovery_codes?.length) setDone({ ...r, recovery_codes: pwc!.recovery_codes });
       else enter(r);
     });
   }
@@ -128,6 +162,17 @@ export function Login() {
             Tôi đã lưu mã — vào phần mềm
           </button>
         </div>
+      ) : pwc ? (
+        <form className="login-card" onSubmit={completePwChange} data-testid="pw-change-step">
+          <h2><KeyRound size={20} /> Đặt mật khẩu mới</h2>
+          <div className="check-strip warn">Tài khoản phải đổi mật khẩu trước khi vào phần mềm (mật khẩu do quản trị đặt hoặc quản trị yêu cầu đổi).</div>
+          <NewPasswordFields policy={pwc.policy} rules={pwc.rules} value={newPw} again={newPw2} onChange={setNewPw} onAgain={setNewPw2} autoFocus />
+          {err && <div className="form-error">{err}</div>}
+          <button className="btn btn-primary btn-block" disabled={busy || !newPw || !newPw2} data-testid="pw-change-save">
+            {busy ? 'Đang lưu…' : 'Đổi mật khẩu và vào phần mềm'}
+          </button>
+          <button type="button" className="btn btn-block" onClick={() => back()}><ArrowLeft size={16} /> Quay lại</button>
+        </form>
       ) : mfa ? (
         <form className="login-card" onSubmit={verify} data-testid="mfa-step">
           <h2><ShieldCheck size={20} /> Xác thực 2 lớp</h2>

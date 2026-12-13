@@ -1,5 +1,26 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Chính sách mật khẩu (184) — đợt "Hệ thống / AI" (A3)
+- Người dùng chọn: mặc định giữ quy tắc cũ (8 ký tự, có chữ và số, không hết hạn, không cấm dùng lại); mật khẩu cũ không đạt / hết hạn **chỉ nhắc, vẫn cho vào**;
+  mật khẩu do quản trị đặt **mặc định bắt đổi** ở lần đăng nhập đầu (bỏ chọn được từng lần); thêm chặn mật khẩu phổ biến + nhắc trước khi hết hạn.
+- 184: `login_policy.pw_*` (độ dài 8–64, chữ cái / chữ hoa / chữ thường / chữ số / ký tự đặc biệt, hết hạn 0–365 ngày, nhắc trước 1–60 ngày (mặc định 7, chỉ có tác dụng
+  khi bật hết hạn), không dùng lại 0–24 mật khẩu gần nhất, chặn mật khẩu phổ biến — mặc định tắt để nâng cấp không đổi gì, bắt đổi khi quản trị đặt — mặc định bật);
+  `users.must_change_password / password_changed_at` (tài khoản cũ tính từ lúc nâng cấp) `/ password_policy_ok`; `password_history` (băm, giữ 24); `password_change_challenges`.
+- Danh sách mật khẩu phổ biến: SecLists 10k-most-common (MIT, ghi nguồn + giấy phép trong tệp) nhúng vào dll (`Security/common-passwords.txt`); khớp không phân biệt
+  hoa thường, cả phần chữ sau khi bỏ số / ký tự ở đầu cuối (từ 4 chữ: "Admin@123" → "admin").
+- Đăng nhập: mật khẩu đúng → ghi `password_policy_ok`; cấp phiên (`IssueSessionAsync` — mọi đường: mật khẩu, lớp 2, thiết bị tin cậy) mà `must_change_password` → trả
+  `{password_change: {challenge, rules, policy, recovery_codes}}`, chưa cấp phiên; `/auth/password-change/complete` (10 phút, 5 lần, phải khác mật khẩu hiện tại) → phiên.
+  Tự đổi `/auth/change-password`: quy tắc + không dùng lại; bật hết hạn thì phải khác mật khẩu hiện tại. `/auth/me/password`: tình trạng (đạt / sắp hết hạn / đã hết
+  hạn / không đạt / phải đổi) + quy tắc. Quản trị: `/admin/login-security/password-policy`, `password/users`, `password/users/{id}/require-change`; POST / PUT `/users`
+  thêm `must_change_password` (bỏ trống = theo chính sách khi có đặt mật khẩu, giữ nguyên khi không đặt; quản trị tự đặt cho mình thì không bắt).
+- Web: bước **Đặt mật khẩu mới** ở màn đăng nhập (danh sách điều kiện đạt / chưa), hộp Đổi mật khẩu theo chính sách, thanh nhắc trên cùng (để sau = ẩn tới lần đăng nhập
+  sau), hộp người dùng có ô "Bắt đổi mật khẩu ở lần đăng nhập tới" + quy tắc dưới ô mật khẩu, cột phải đổi / đổi lần cuối; Phiên đăng nhập thêm tab **Mật khẩu** (tình
+  trạng từng tài khoản, yêu cầu / bỏ yêu cầu đổi, chính sách mật khẩu). CatalogSpec thêm `loadDefaults`, `onFieldChange`, FieldDef `helpAsync`.
+- 23 kịch bản live tạo người dùng rồi đăng nhập thêm `"must_change_password": False` (mặc định giờ bắt đổi).
+- Kiểm thử: unit 1093/1093 (PasswordPolicyTests); tsc sạch; t228 TẤT CẢ OK; ui/erp-228-shot.js TẤT CẢ OK (sửa ngày trên thanh nhắc theo dd/MM/yyyy cố định);
+  reg231 35/35 rc=0 bad=0; các kịch bản đã sửa ngoài bộ hồi quy t024, t088, t089, t099, t138, t141, t156, t213, t214, t215 đạt; t070 / t071 đạt khi admin không có
+  email (CSDL dev đang có `admin@test.local` từ t014 — thư gửi thêm cho admin, không liên quan 184).
+
 ## 2026-12-13 — Claude — Quản trị AI (183) — đợt "Hệ thống / AI" (B1 + B2)
 - 183: `ai_settings` (bật / tắt chung, hạn mức mặc định token / người / tháng, 0 = không giới hạn — mặc định 0, quản trị tự đặt), `ai_providers` (một dòng mặc định hệ thống
   company_id null + một dòng riêng mỗi đơn vị; loại anthropic / openai (giao thức chat completions — OpenAI, Azure OpenAI, Ollama, LM Studio, vLLM…), mô hình, địa chỉ,

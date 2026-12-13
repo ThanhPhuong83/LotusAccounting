@@ -10,8 +10,9 @@ public sealed record ChangePasswordInput(string CurrentPassword, string NewPassw
 public sealed record MyPreferencesInput(bool TodoDigest);
 public sealed record CompanyInput(string Code, string Name, string? TaxCode, string? Address, string? Phone, string? Email,
     string? Director, string? ChiefAccountant, string? Cashier, DateTime StartDate, bool IsActive = true, bool CostByWarehouse = false);
+/// <summary>MustChangePassword (184): null = theo chính sách (pw_force_change) khi có đặt mật khẩu; không đặt mật khẩu thì null = giữ nguyên.</summary>
 public sealed record UserInput(string Username, string FullName, string? Email, string? Password, int? RoleId,
-    bool IsAdmin, bool IsActive, int[]? CompanyIds);
+    bool IsAdmin, bool IsActive, int[]? CompanyIds, bool? MustChangePassword = null);
 public sealed record RoleInput(string Code, string Name, string[] Permissions);
 /// <summary>Khoá / mở khoá sổ. Reason: lý do khoá vượt khi danh mục khoá sổ còn việc bắt buộc chưa xong (chỉ quản trị hệ thống).</summary>
 public sealed record PeriodInput(bool Locked, string? Reason = null);
@@ -113,6 +114,10 @@ public static class SystemEndpoints
                 throw new ErpException("Tài khoản đã bị khoá.", 403);
             }
             Failures.TryRemove(key, out _);
+            // Chính sách mật khẩu (184): ghi mật khẩu hiện tại có đạt chính sách không — chỉ để nhắc, không chặn đăng nhập.
+            var pwPolicy = await guard.PasswordPolicyAsync(conn);
+            await conn.ExecuteAsync("update users set password_policy_ok = @ok where id = @Id",
+                new { ok = PasswordRules.Check(input.Password, pwPolicy).Count == 0, user.Id });
 
             // Xác thực 2 lớp (182): mật khẩu đúng nhưng phải qua lớp 2 → trả thử thách, chưa cấp phiên. Thiết bị tin cậy còn hạn thì bỏ qua.
             var mfaPolicy = await guard.MfaPolicyAsync(conn);
@@ -166,13 +171,14 @@ public static class SystemEndpoints
 
         auth.MapPost("/auth/change-password", async (HttpContext ctx, Db db, SessionGuard guard, ChangePasswordInput input) =>
         {
-            ValidatePassword(input.NewPassword);
             await using var conn = await db.OpenAsync();
             var hash = await conn.ExecuteScalarAsync<string>("select password_hash from users where id = @id", new { id = ctx.UserId() });
             if (hash is null || !PasswordHasher.Verify(input.CurrentPassword ?? "", hash))
                 throw new ErpException("Mật khẩu hiện tại không đúng.");
-            await conn.ExecuteAsync("update users set password_hash = @h where id = @id",
-                new { h = PasswordHasher.Hash(input.NewPassword), id = ctx.UserId() });
+            // Chính sách mật khẩu (184). Có hết hạn thì mật khẩu mới phải khác mật khẩu hiện tại (đổi lại như cũ không gia hạn).
+            var pwPolicy = await guard.PasswordPolicyAsync(conn);
+            await PasswordPolicyEndpoints.EnsureNewAsync(conn, null, pwPolicy, ctx.UserId(), input.NewPassword, mustDiffer: pwPolicy.ExpireDays > 0);
+            await PasswordPolicyEndpoints.SetAsync(conn, null, ctx.UserId(), input.NewPassword, mustChange: false);
             // Đổi mật khẩu: kết thúc các phiên khác của tài khoản, giữ phiên đang dùng.
             await guard.RevokeUserAsync(conn, null, ctx.UserId(), "password-change", ctx.UserId(), ctx.Sid());
             await Audit.WriteAsync(conn, null, null, ctx.UserId(), "change_password", "user", ctx.UserId());
@@ -228,7 +234,7 @@ public static class SystemEndpoints
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
                 select u.id, u.username, u.full_name, u.email, u.is_admin, u.is_active, u.role_id, r.name as role_name,
-                       u.last_login_at, u.created_at,
+                       u.last_login_at, u.created_at, u.must_change_password, u.password_changed_at,
                        (u.locked_at is not null and (u.locked_until is null or u.locked_until > now())) as locked, u.locked_until,
                        exists(select 1 from login_sessions s where s.user_id = u.id and s.logout_at is null and s.revoked_at is null
                               and s.expires_at > now() and s.last_seen_at > now() - interval '3 minutes') as online,
@@ -239,16 +245,19 @@ public static class SystemEndpoints
                 """));
         });
 
-        admin.MapPost("/users", async (HttpContext ctx, Db db, UserInput input) =>
+        admin.MapPost("/users", async (HttpContext ctx, Db db, SessionGuard guard, UserInput input) =>
         {
-            ValidateUser(input, creating: true);
             await using var conn = await db.OpenAsync();
+            var pwPolicy = await guard.PasswordPolicyAsync(conn);
+            ValidateUser(input, creating: true, pwPolicy);
             await using var tx = await conn.BeginTransactionAsync();
+            // Mật khẩu do quản trị đặt: mặc định (chính sách) bắt đổi ở lần đăng nhập đầu (184).
             var id = await conn.ExecuteScalarAsync<int>("""
-                insert into users(username, full_name, email, password_hash, is_admin, is_active, role_id)
-                values (@username, @FullName, @Email, @hash, @IsAdmin, @IsActive, @RoleId) returning id
+                insert into users(username, full_name, email, password_hash, is_admin, is_active, role_id, must_change_password, password_policy_ok)
+                values (@username, @FullName, @Email, @hash, @IsAdmin, @IsActive, @RoleId, @must, true) returning id
                 """, new { username = input.Username.Trim().ToLowerInvariant(), input.FullName, input.Email,
-                    hash = PasswordHasher.Hash(input.Password!), input.IsAdmin, input.IsActive, input.RoleId }, tx);
+                    hash = PasswordHasher.Hash(input.Password!), input.IsAdmin, input.IsActive, input.RoleId,
+                    must = input.MustChangePassword ?? pwPolicy.ForceChange }, tx);
             await SetUserCompanies(conn, tx, id, input.CompanyIds);
             await Audit.WriteAsync(conn, tx, null, ctx.UserId(), "create", "user", id, input.Username);
             await tx.CommitAsync();
@@ -257,7 +266,8 @@ public static class SystemEndpoints
 
         admin.MapPut("/users/{id:int}", async (HttpContext ctx, Db db, SessionGuard guard, int id, UserInput input) =>
         {
-            ValidateUser(input, creating: false);
+            var pwPolicy = await guard.PasswordPolicyAsync();
+            ValidateUser(input, creating: false, pwPolicy);
             if (id == ctx.UserId() && (!input.IsActive || !input.IsAdmin) && ctx.User.IsAdmin())
                 throw new ErpException("Không thể tự khoá hoặc bỏ quyền quản trị của chính mình.");
             await using var conn = await db.OpenAsync();
@@ -273,12 +283,16 @@ public static class SystemEndpoints
             if (wasActive && !input.IsActive) await guard.RevokeUserAsync(conn, tx, id, "disabled", ctx.UserId());
             if (!string.IsNullOrEmpty(input.Password))
             {
-                await conn.ExecuteAsync("update users set password_hash = @h, failed_count = 0, locked_at = null, locked_until = null where id = @id",
-                    new { h = PasswordHasher.Hash(input.Password), id }, tx);
+                // Chính sách mật khẩu (184): quản trị đặt → mặc định bắt đổi ở lần đăng nhập tới (tự đặt cho chính mình thì không).
+                await PasswordPolicyEndpoints.SetAsync(conn, tx, id, input.Password,
+                    input.MustChangePassword ?? (id != ctx.UserId() && pwPolicy.ForceChange));
+                await conn.ExecuteAsync("update users set failed_count = 0, locked_at = null, locked_until = null where id = @id", new { id }, tx);
                 if (input.IsActive) await guard.RevokeUserAsync(conn, tx, id, "password-reset", ctx.UserId(), id == ctx.UserId() ? ctx.Sid() : null);
                 // Đặt lại mật khẩu (thường do lộ mật khẩu): thiết bị tin cậy phải qua lại lớp 2 (182).
                 await conn.ExecuteAsync("update mfa_trusted_devices set revoked_at = now() where user_id = @id and revoked_at is null", new { id }, tx);
             }
+            else if (input.MustChangePassword is { } mc)
+                await conn.ExecuteAsync("update users set must_change_password = @mc where id = @id", new { mc, id }, tx);
             if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from users where is_admin and is_active)", transaction: tx))
                 throw new ErpException("Hệ thống phải còn ít nhất một quản trị đang hoạt động.");
             await SetUserCompanies(conn, tx, id, input.CompanyIds);
@@ -482,19 +496,17 @@ public static class SystemEndpoints
         if (i.StartDate.Year < 2000) throw new ErpException("Chưa nhập ngày bắt đầu sử dụng.");
     }
 
-    private static void ValidateUser(UserInput i, bool creating)
+    private static void ValidateUser(UserInput i, bool creating, PasswordPolicy pwPolicy)
     {
         if (string.IsNullOrWhiteSpace(i.Username) || i.Username.Trim().Length < 3 || i.Username.Any(char.IsWhiteSpace))
             throw new ErpException("Tên đăng nhập tối thiểu 3 ký tự, không dấu cách.");
         if (string.IsNullOrWhiteSpace(i.FullName)) throw new ErpException("Chưa nhập họ tên.");
-        if (creating || !string.IsNullOrEmpty(i.Password)) ValidatePassword(i.Password);
+        if (creating || !string.IsNullOrEmpty(i.Password))
+        {
+            var errs = PasswordRules.Check(i.Password, pwPolicy);
+            if (errs.Count > 0) throw new ErpException(string.Join(" ", errs));
+        }
         if (!i.IsAdmin && i.RoleId is null) throw new ErpException("Chọn vai trò cho người dùng.");
-    }
-
-    private static void ValidatePassword(string? p)
-    {
-        if (string.IsNullOrEmpty(p) || p.Length < 8 || !p.Any(char.IsLetter) || !p.Any(char.IsDigit))
-            throw new ErpException("Mật khẩu tối thiểu 8 ký tự, gồm cả chữ và số.");
     }
 
     private static string[] ValidateRole(RoleInput i)
@@ -516,6 +528,12 @@ public static class SystemEndpoints
     {
         var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
         var ua = ctx.Request.Headers.UserAgent.ToString() is { Length: > 0 } a ? a[..Math.Min(a.Length, 400)] : null;
+        // Phải đổi mật khẩu (184 — quản trị đặt / yêu cầu): đã xác thực đủ nhưng chưa cấp phiên tới khi đặt mật khẩu mới.
+        if (user.MustChangePassword)
+        {
+            var pw = await guard.PasswordPolicyAsync(conn);
+            return Results.Ok(await PasswordPolicyEndpoints.StartChangeAsync(conn, pw, user, method, trustDays, recoveryCodes, ip, ua));
+        }
         var now = DateTime.UtcNow;
         string? deviceToken = null;
         await using var tx = await conn.BeginTransactionAsync();

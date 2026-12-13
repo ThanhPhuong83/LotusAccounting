@@ -158,7 +158,7 @@ def mail_settings(digest=False, hour=7, enabled=True):
 
 
 def user(name, email, role, admin=False, active=True):
-    return call("POST", "/users", {"username": name, "full_name": name.upper(), "email": email, "password": "T071@pass1", "role_id": role,
+    return call("POST", "/users", {"must_change_password": False, "username": name, "full_name": name.upper(), "email": email, "password": "T071@pass1", "role_id": role,
                                    "is_admin": admin, "is_active": active, "company_ids": [st["cid"]]})["id"]
 
 
