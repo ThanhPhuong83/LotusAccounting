@@ -13,6 +13,7 @@ export default defineConfig({
   },
   server: {
     port: 5180,
-    proxy: { '/api': 'http://localhost:5190' },
+    // Giữ Host của trình duyệt như nginx (proxy_set_header Host) — API dựng Redirect URI SSO / địa chỉ quay về theo Host.
+    proxy: { '/api': { target: 'http://localhost:5190', changeOrigin: false } },
   },
 });

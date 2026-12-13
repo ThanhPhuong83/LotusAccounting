@@ -31,6 +31,13 @@ public static class MfaRules
         ["mfa-recovery"] = "Mật khẩu + mã khôi phục",
         ["mfa-enroll"] = "Mật khẩu + cài ứng dụng xác thực",
         ["trusted-device"] = "Mật khẩu + thiết bị tin cậy",
+        ["ldap"] = "Tài khoản công ty (LDAP)",
+        ["ldap-mfa-totp"] = "LDAP + ứng dụng xác thực",
+        ["ldap-mfa-email"] = "LDAP + mã email",
+        ["ldap-mfa-recovery"] = "LDAP + mã khôi phục",
+        ["ldap-mfa-enroll"] = "LDAP + cài ứng dụng xác thực",
+        ["ldap-trusted-device"] = "LDAP + thiết bị tin cậy",
+        ["sso"] = "Đăng nhập một lần (SSO)",
     };
 
     public static readonly TimeSpan ChallengeLife = TimeSpan.FromMinutes(10);

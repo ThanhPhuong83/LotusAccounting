@@ -376,6 +376,10 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .login-card .inp { height: 38px; }
 .login-card h2 svg { vertical-align: -3px; color: var(--primary, #b4232a); }
 .login-card .muted { margin: 0; font-size: 13px; }
+.login-sso { display: flex; flex-direction: column; gap: 8px; }
+.login-sso a.btn { text-decoration: none; }
+.login-sep { display: flex; align-items: center; gap: 10px; color: var(--muted, #888); font-size: 12px; }
+.login-sep::before, .login-sep::after { content: ''; flex: 1; border-top: 1px solid var(--border, #ddd); }
 .mfa-methods { display: flex; flex-wrap: wrap; gap: 4px; }
 .mfa-email { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .mfa-enroll { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }

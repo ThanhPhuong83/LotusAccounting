@@ -822,6 +822,15 @@
 - SDK Anthropic 13: `ClientOptions.ApiKey` gửi `Authorization: Bearer` — máy chủ giả / proxy phải nhận Bearer.
 - Hạn mức: `ai_user_quotas.monthly_tokens` null = theo mặc định `ai_settings`, 0 = không giới hạn; tính theo tháng dương lịch: tổng token `ai_usage` của người dùng (mọi chức năng, kể cả kiểm tra kết nối).
 
+## SSO OpenID Connect (190)
+- Luồng ở `SsoEndpoints.MapPublic` (start → callback → complete) + `SsoService`. Không đặt token phiên / câu báo lỗi trên địa chỉ trang: callback luôn chuyển về
+  `/#/sso?ticket=` (sso_tickets, băm SHA-256, 2 phút, một lần, cùng IP); trang đăng nhập web đổi mã ở `/auth/sso/complete`.
+- Cấp phiên qua `IssueSessionAsync(..., "sso", ...)` — bỏ 2 lớp ERP (người dùng chọn tin nhà cung cấp), bỏ bắt đổi mật khẩu; IP kiểm trong đó.
+- Nhận người dùng theo `sso_links` (provider, sub) trước, rồi mới khớp email / tên đăng nhập (đúng một tài khoản). Không bao giờ tự tạo tài khoản.
+- Kiểm id_token bằng `JsonWebTokenHandler` + JWKS từ `ConfigurationManager` (cache theo nhà cung cấp + authority, `Forget` khi lưu). http:// chỉ nhận cho địa chỉ loopback.
+- Redirect URI = `App:PublicBaseUrl` hoặc scheme + Host của yêu cầu (nginx giữ Host, Vite dev `changeOrigin: false`).
+- Kiểm thử: `tests/live/fake_oidc.py <cổng> <điều khiển.json> <log.jsonl>` (mode: deny / bad_sig / wrong_aud / wrong_iss / expired / bad_nonce / token_error / no_id_token).
+
 ## Đăng nhập LDAP / AD (189)
 - `LdapService.TryLoginAsync` chạy TRƯỚC tìm người dùng cục bộ trong `/auth/login`: Fallback (tắt / không có trên thư mục → mật khẩu ERP), Ok, InvalidPassword,
   NotLinked, Disabled, Unreachable. Callback `beforeBind` kiểm khoá ERP trước khi gửi mật khẩu người dùng lên AD — giữ thứ tự này.

@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-13 — Đăng nhập một lần (SSO) bằng Microsoft 365, Google Workspace
+- Trang đăng nhập có thêm nút **Đăng nhập bằng Microsoft 365 / Google / …**: nhân viên đăng nhập bằng tài khoản công ty trên trang của nhà cung cấp,
+  không cần nhớ mật khẩu phần mềm. Xác thực 2 lớp do nhà cung cấp đảm nhận.
+- **Hệ thống › Phiên đăng nhập › SSO**: khai báo nhà cung cấp (Microsoft Entra ID, Google Workspace hoặc máy chủ OpenID Connect khác như Keycloak), giới hạn
+  tên miền email, cách khớp tài khoản; nút **Kiểm tra** đọc thử cấu hình. Chỉ dùng được cho người đã có tài khoản phần mềm — không tự tạo tài khoản.
+- Lần đăng nhập đầu gắn tài khoản nhà cung cấp với tài khoản phần mềm; sau đó đổi email không ảnh hưởng, email bị cấp lại cho người khác cũng không vào được
+  tài khoản cũ. Danh sách tài khoản đã gắn, gỡ gắn khi cần. Giới hạn IP, tài khoản ngừng / đang khoá vẫn áp dụng.
+
 ## 2026-12-13 — Đăng nhập bằng tài khoản công ty (LDAP / Active Directory)
 - **Hệ thống › Phiên đăng nhập › LDAP / AD**: nhân viên đăng nhập bằng tên và mật khẩu máy tính công ty (Active Directory hoặc máy chủ LDAP khác). Chỉ dùng được
   cho người đã có tài khoản phần mềm (khớp theo tên đăng nhập hoặc email) — không tự tạo tài khoản. Xác thực 2 lớp, giới hạn IP, khoá khi đăng nhập sai vẫn áp dụng.

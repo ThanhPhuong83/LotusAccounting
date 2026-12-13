@@ -1,5 +1,24 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Đăng nhập một lần SSO OpenID Connect (190) — đợt "Hệ thống / AI" (A4, phần 3/3 — xong A4)
+- Người dùng: chỉ khớp tài khoản có sẵn; tin xác thực 2 lớp của nhà cung cấp (không hỏi lớp 2 ERP). Tham khảo luồng SSO của HRM (chỉ đọc).
+- 190: `sso_providers` (microsoft / google / oidc, tenant / authority, client id, client secret mã hoá, scope, tên miền được phép, khớp theo email / tên đăng nhập /
+  phần trước @, bật, thứ tự), `sso_links` (gắn sub nhà cung cấp ↔ tài khoản ERP ở lần đầu), `sso_tickets` (mã dùng một lần, lưu băm); lý do đăng nhập sai 'sso_unlinked' / 'sso_error'.
+- Luồng: GET /auth/sso/{id}/start (state Data Protection 10 phút + cookie gắn trình duyệt HttpOnly path /api/auth/sso, PKCE S256, nonce) → nhà cung cấp →
+  GET /auth/sso/callback (đổi mã bằng client secret + code_verifier, kiểm chữ ký id_token theo JWKS + issuer / audience / hạn / nonce; khoá xoay vòng làm mới một lần)
+  → trang web `/#/sso?ticket=` → POST /auth/sso/complete (mã 2 phút, dùng một lần, cùng IP) → khoá / ngừng → IssueSessionAsync (giới hạn IP) phiên 'sso'.
+  Lỗi cũng đi qua mã (không đưa câu báo lên địa chỉ trang). Google bắt buộc email_verified + phải khai tên miền; Microsoft không nhận tenant chung, tenant GUID phải khớp tid.
+  Đã gắn sub → nhận theo sub (đổi email không ảnh hưởng); tài khoản đã gắn sub khác → từ chối tới khi quản trị gỡ gắn.
+- API quản trị (sys.admin): GET /admin/login-security/sso (không trả secret; Redirect URI), POST / PUT / DELETE /sso, POST /sso/{id}/test (đọc cấu hình OpenID),
+  GET /sso/links, DELETE /sso/links/{provider}/{user}; nhật ký `sso_provider`. Redirect URI = `App:PublicBaseUrl` hoặc theo Host của yêu cầu.
+- Web: nút "Đăng nhập bằng …" ở trang đăng nhập, xử lý `#/sso?ticket=` (xoá khỏi địa chỉ); tab "SSO" ở Phiên đăng nhập. Bổ sung nhãn phương thức phiên LDAP / SSO.
+  Vite proxy giữ Host của trình duyệt (`changeOrigin: false`) như nginx.
+- Kiểm thử: unit 1178/1178 (SsoTests mới); tsc sạch; t234 OK (nhà cung cấp giả tests/live/fake_oidc.py — RSA tự sinh, ký RS256, kiểm PKCE; cổng 3901);
+  ui/erp-234-shot.js OK (cổng 3902, đăng nhập thật qua trình duyệt, đã xem ảnh); reg237 41/41.
+- File: Sql/190_sso.sql, Domain/Sso.cs, Features/SsoEndpoints.cs (mới), Domain/LoginSecurity.cs, Domain/Mfa.cs, Features/LoginSecurityEndpoints.cs,
+  SystemEndpoints.cs, Program.cs, web Login.tsx, SsoScreens.tsx (mới), LoginSessionsScreen.tsx, registry.tsx, app.css, vite.config.ts,
+  tests fake_oidc.py, t234.py, ui/erp-234-shot.js, SsoTests.cs.
+
 ## 2026-12-13 — Claude — Đăng nhập LDAP / Active Directory (189) — đợt "Hệ thống / AI" (A4, phần 2/3)
 - Người dùng: chỉ khớp tài khoản ERP có sẵn (không tự tạo); LDAP vẫn theo 2 lớp ERP. Thư viện Novell.Directory.Ldap.NETStandard 4.0.0 (MIT).
 - 189: bảng một dòng `ldap_settings` (máy chủ, cổng, SSL, bind DN + mật khẩu mã hoá Data Protection, base DN, bộ lọc / thuộc tính, khớp theo tên đăng nhập / email,

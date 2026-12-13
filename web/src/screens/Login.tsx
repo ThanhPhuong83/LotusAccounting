@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { ArrowLeft, KeyRound, LogIn, ShieldCheck } from 'lucide-react';
-import { ApiError, LOGOUT_REASON_KEY, errorText, post } from '../lib/api';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Building2, KeyRound, LogIn, ShieldCheck } from 'lucide-react';
+import { ApiError, LOGOUT_REASON_KEY, errorText, get, post } from '../lib/api';
 import { setSession, type Company, type User } from '../lib/session';
 import { AppCredit, SupportLinks } from '../components/AppFooter';
 import { useSupport } from '../lib/support';
@@ -20,6 +20,15 @@ type Step = LoginResult | { mfa: MfaChallenge } | { password_change: PwChange };
 const METHOD_LABEL: Record<string, string> = { totp: 'Ứng dụng xác thực', email: 'Mã qua email', recovery: 'Mã khôi phục', enroll: 'Cài ứng dụng xác thực' };
 /** Mã thiết bị tin cậy theo tài khoản (máy chủ chỉ giữ băm). */
 const deviceKey = (u: string) => `erp.mfaDevice.${u.trim().toLowerCase()}`;
+type SsoButton = { id: number; kind: string; name: string };
+
+/** Mã dùng một lần khi quay về từ nhà cung cấp SSO (190): #/sso?ticket=… — đọc rồi xoá khỏi địa chỉ trang. */
+function takeSsoTicket() {
+  const m = /^#\/sso\?(?:.*&)?ticket=([^&]+)/.exec(window.location.hash);
+  if (!window.location.hash.startsWith('#/sso')) return null;
+  window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  return m ? decodeURIComponent(m[1]) : '';
+}
 
 export function Login() {
   const support = useSupport();
@@ -43,6 +52,21 @@ export function Login() {
   const [pwc, setPwc] = useState<PwChange | null>(null);
   const [newPw, setNewPw] = useState('');
   const [newPw2, setNewPw2] = useState('');
+  const [sso, setSso] = useState<SsoButton[]>([]);
+  const [ssoBusy, setSsoBusy] = useState(false);
+
+  useEffect(() => {
+    get<SsoButton[]>('/auth/sso/providers').then(setSso).catch(() => setSso([]));
+    const ticket = takeSsoTicket();
+    if (ticket === null) return;
+    if (!ticket) return setErr('Đăng nhập SSO không thành công. Hãy thử lại.');
+    setSsoBusy(true);
+    post<LoginResult>('/auth/sso/complete', { ticket })
+      .then(enter)
+      .catch((ex) => setErr(errorText(ex)))
+      .finally(() => setSsoBusy(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function enter(r: LoginResult) {
     sessionStorage.removeItem('erp.pwBannerHidden');   // nhắc mật khẩu hiện lại sau mỗi lần đăng nhập
@@ -233,9 +257,20 @@ export function Login() {
           <input className="inp" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         {err && <div className="form-error">{err}</div>}
-        <button className="btn btn-primary btn-block" disabled={busy || !username || !password}>
+        <button className="btn btn-primary btn-block" disabled={busy || ssoBusy || !username || !password}>
           <LogIn size={16} /> {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
         </button>
+        {ssoBusy && <div className="check-strip ok" data-testid="sso-busy">Đang hoàn tất đăng nhập một lần (SSO)…</div>}
+        {sso.length > 0 && (
+          <div className="login-sso" data-testid="sso-buttons">
+            <div className="login-sep"><span>hoặc</span></div>
+            {sso.map((p) => (
+              <a key={p.id} className="btn btn-block" href={`/api/auth/sso/${p.id}/start`} data-testid={`sso-${p.id}`}>
+                <Building2 size={16} /> Đăng nhập bằng {p.name}
+              </a>
+            ))}
+          </div>
+        )}
       </form>
       )}
     </div>

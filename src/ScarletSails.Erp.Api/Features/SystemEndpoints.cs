@@ -213,6 +213,9 @@ public static class SystemEndpoints
             return await IssueSessionAsync(ctx, conn, tokens, guard, policy, user, "password", 0, null);
         });
 
+        // SSO OpenID Connect (190): danh sách nút, bắt đầu, trang quay về, đổi mã lấy phiên.
+        SsoEndpoints.MapPublic(api);
+
         var auth = api.MapGroup("").RequireAuthorization();
 
         auth.MapGet("/auth/me", async (HttpContext ctx, Db db) =>

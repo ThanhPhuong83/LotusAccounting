@@ -41,6 +41,8 @@ public static class LoginRules
         ["ldap_unlinked"] = "Đúng tài khoản công ty (LDAP) nhưng chưa có tài khoản ERP",
         ["ldap_disabled"] = "Tài khoản bị vô hiệu trên thư mục công ty (LDAP)",
         ["ldap_down"] = "Máy chủ LDAP không phản hồi",
+        ["sso_unlinked"] = "Đăng nhập SSO đúng nhưng không khớp tài khoản ERP",
+        ["sso_error"] = "Đăng nhập SSO không thành công",
     };
 
     /// <summary>
