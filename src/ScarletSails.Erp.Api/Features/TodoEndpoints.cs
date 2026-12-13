@@ -501,6 +501,21 @@ public static class TodoEndpoints
                     + " — ghi nhận theo phần công việc hoàn thành (VAS 15).", due.Count, null, "project/construction"));
         });
 
+        // Chứng thư số (171): chứng thư trên tờ khai 01/ĐKTĐ-HĐĐT được chấp nhận gần nhất sắp / đã hết hạn — số ngày báo trước là tham số đơn vị.
+        await Try("einvoice-cert", async () =>
+        {
+            var certs = await EInvoiceService.ExpiringCertsAsync(conn, companyId, today);
+            if (certs.Count > 0)
+            {
+                var expired = certs.Count(c => c.To.Date < today);
+                items.Add(new("einvoice-cert", expired > 0 ? "high" : "warn",
+                    expired > 0 ? $"{expired} chứng thư số đã hết hạn" + (certs.Count > expired ? $", {certs.Count - expired} sắp hết hạn" : "") : $"{certs.Count} chứng thư số sắp hết hạn",
+                    string.Join(", ", certs.Take(5).Select(c => $"{c.Serial} ({c.Issuer}) đến {Day(c.To)}")) + (certs.Count > 5 ? "…" : "")
+                    + " — gia hạn / đổi chứng thư rồi lập tờ khai thay đổi thông tin sử dụng hoá đơn điện tử (01/ĐKTĐ-HĐĐT).",
+                    certs.Count, null, "sales/einvoice-registration"));
+            }
+        });
+
         // Kiểm kê luân phiên (169): mặt hàng × kho quá hạn đếm theo lịch ABC, chưa nằm trong biên bản đang mở (chỉ khi đã khai chính sách).
         await Try("cycle-count", async () =>
         {

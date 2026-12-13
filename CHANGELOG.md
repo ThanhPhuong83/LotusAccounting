@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-13 — Đồng bộ hoá đơn điện tử với nhà cung cấp
+- **Bản thể hiện PDF của nhà cung cấp**: hoá đơn phát hành qua Viettel lấy bản PDF theo mẫu đã đăng ký trên hệ thống nhà cung cấp — dùng khi tải PDF và gửi email;
+  hoá đơn đã huỷ / bị thay thế vẫn dùng bản phần mềm dựng có chữ chìm trạng thái.
+- **Trạng thái thanh toán**: khi phát hành gửi kèm theo sổ (thu tiền ngay = đã thanh toán, bán chịu = chưa); sau đó thu đủ / bỏ ghi phiếu thu thì cập nhật lên nhà
+  cung cấp (từng hoá đơn hoặc đồng bộ cả đơn vị). Cột **Thanh toán (NCC)** trên màn Hoá đơn điện tử.
+- **Đồng bộ nhà cung cấp**: nút trên màn Hoá đơn điện tử và tiến trình nền tự chạy (bật ở Cấu hình): tra mã của cơ quan thuế cho hoá đơn có mã, lấy XML / PDF
+  còn thiếu, cập nhật thanh toán; số ngày gần đây cần theo dõi là tham số.
+- **Chứng thư số**: chứng thư khai trên tờ khai 01/ĐKTĐ-HĐĐT đã được chấp nhận sắp hết hạn (số ngày báo trước là tham số) → Việc cần làm.
+- Lịch sử truyền nhận ghi các lần lấy PDF, cập nhật thanh toán (kể cả lỗi).
+
 ## 2026-12-13 — Kết nối nhà cung cấp hoá đơn điện tử
 - Màn mới **Bán hàng › Kết nối nhà cung cấp hoá đơn điện tử**: khai báo nhiều kết nối (nhà cung cấp, môi trường thử / thật, địa chỉ API, tài khoản, biến môi
   trường chứa mật khẩu, MST người bán, thời gian chờ), chọn kết nối mặc định, ngừng dùng, **Thử kết nối**.

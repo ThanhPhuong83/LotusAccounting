@@ -308,6 +308,12 @@ public interface IEInvoiceProvider
     Task CancelAsync(EInvoiceCancelRequest req, EInvoiceConnection conn, CancellationToken ct);
     /// <summary>Tệp XML hoá đơn đã ký (có chữ ký số, mã cơ quan thuế) do nhà cung cấp lưu. null = không hỗ trợ / chưa có.</summary>
     Task<string?> GetSignedXmlAsync(EInvoiceRef inv, EInvoiceConnection conn, CancellationToken ct) => Task.FromResult<string?>(null);
+    /// <summary>Bản thể hiện PDF theo mẫu của nhà cung cấp. null = không hỗ trợ / chưa có (phần mềm tự dựng PDF từ XML).</summary>
+    Task<byte[]?> GetPdfAsync(EInvoiceRef inv, EInvoiceConnection conn, CancellationToken ct) => Task.FromResult<byte[]?>(null);
+    /// <summary>Có ghi nhận trạng thái thanh toán của hoá đơn trên hệ thống nhà cung cấp.</summary>
+    bool SupportsPaymentStatus => false;
+    Task SetPaymentStatusAsync(EInvoiceRef inv, bool paid, EInvoiceConnection conn, CancellationToken ct)
+        => throw new ErpException("Nhà cung cấp không hỗ trợ cập nhật trạng thái thanh toán.");
     /// <summary>Thử kết nối (đăng nhập). Lỗi → ErpException.</summary>
     Task<string> TestAsync(EInvoiceConnection conn, CancellationToken ct) => Task.FromResult("Không cần kết nối.");
 }
@@ -349,6 +355,10 @@ public sealed class SandboxEInvoiceProvider : IEInvoiceProvider
         => Task.FromResult(new EInvoiceIssueResult("unchanged", null, null, null, null, inv.ProviderRef, null, "Giả lập: trạng thái không đổi."));
 
     public Task CancelAsync(EInvoiceCancelRequest req, EInvoiceConnection conn, CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>Giả lập: nhận trạng thái thanh toán, không gửi đi đâu (để chạy thử quy trình đồng bộ thanh toán).</summary>
+    public bool SupportsPaymentStatus => true;
+    public Task SetPaymentStatusAsync(EInvoiceRef inv, bool paid, EInvoiceConnection conn, CancellationToken ct) => Task.CompletedTask;
 }
 
 public static class EInvoiceProviders

@@ -37,6 +37,7 @@ builder.Services.AddHostedService<TodoDigestWorker>();
 builder.Services.AddHostedService<RecurringVoucherWorker>();
 builder.Services.AddSingleton<IntraService>();
 builder.Services.AddHostedService<IntraWorker>();
+builder.Services.AddHostedService<EInvoiceSyncWorker>();
 builder.Services.AddSingleton<AttachmentStore>();
 builder.Services.AddSingleton<OcrService>();
 builder.Services.AddHostedService<AttachmentSweepWorker>();

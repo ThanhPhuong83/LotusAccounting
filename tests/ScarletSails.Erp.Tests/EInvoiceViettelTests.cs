@@ -249,4 +249,46 @@ public class EInvoiceViettelTests
         Assert.Equal("<HDon><MCCQT>M1</MCCQT></HDon>", await p.GetSignedXmlAsync(inv, conn, default));
         Assert.Contains("\"fileType\":\"ZIP\"", fake.Calls.Last().Body);
     }
+
+    [Fact]
+    public async Task Pdf_and_payment_status()
+    {
+        var pdf = Encoding.ASCII.GetBytes("%PDF-1.4 test");
+        var fake = new Fake((r, b) => r.RequestUri!.AbsolutePath switch
+        {
+            "/auth/login" => Json("""{"access_token":"t","expires_in":300}"""),
+            var x when x.EndsWith("getInvoiceRepresentationFile") && b.Contains("\"PDF\"") => Json($$"""{"fileName":"C26TAA12.pdf","fileToBytes":"{{Convert.ToBase64String(pdf)}}"}"""),
+            var x when x.EndsWith("getInvoiceRepresentationFile") => Json($$"""{"fileToBytes":"{{Convert.ToBase64String(Encoding.UTF8.GetBytes("<html>lỗi</html>"))}}"}"""),
+            var x when x.EndsWith("updatePaymentStatus") || x.EndsWith("cancelPaymentStatus") => Json("""{"errorCode":null,"description":null,"result":true}"""),
+            _ => Json("{}", HttpStatusCode.NotFound),
+        });
+        var conn = Conn() with { Username = "p-" + Guid.NewGuid() };
+        var p = new ViettelSInvoiceProvider(fake);
+        var inv = new EInvoiceRef(null, "uuid-1", "1", "C26TAA", 12, "C26TAA12", "1/001", At, "0100109106");
+        Assert.Equal(pdf, await p.GetPdfAsync(inv, conn, default));
+        Assert.Contains("\"fileType\":\"PDF\"", fake.Calls.Last().Body);
+        Assert.Contains("\"templateCode\":\"1/001\"", fake.Calls.Last().Body);
+        // Trả nội dung không phải PDF → không nhận.
+        var notPdf = new Fake((r, b) => r.RequestUri!.AbsolutePath == "/auth/login" ? Json("""{"access_token":"t","expires_in":300}""")
+            : Json($$"""{"fileToBytes":"{{Convert.ToBase64String(Encoding.UTF8.GetBytes("<html>lỗi</html>"))}}"}"""));
+        Assert.Null(await new ViettelSInvoiceProvider(notPdf).GetPdfAsync(inv, conn with { Username = "np-" + Guid.NewGuid() }, default));
+
+        Assert.True(((IEInvoiceProvider)p).SupportsPaymentStatus);
+        await p.SetPaymentStatusAsync(inv, true, conn, default);
+        var paid = fake.Calls.Last().Url;
+        Assert.Contains("InvoiceWS/updatePaymentStatus?", paid);
+        Assert.Contains("supplierTaxCode=0100109106", paid);
+        Assert.Contains("invoiceNo=C26TAA12", paid);
+        Assert.Contains($"strIssueDate={At.ToUnixTimeSeconds() * 1000}", paid);
+        Assert.Contains("templateCode=1%2F001", paid);
+        await p.SetPaymentStatusAsync(inv, false, conn, default);
+        var unpaid = fake.Calls.Last().Url;
+        Assert.Contains("InvoiceWS/cancelPaymentStatus?", unpaid);
+        Assert.DoesNotContain("templateCode", unpaid);
+        // Lỗi nghiệp vụ của nhà cung cấp → báo lỗi, không im lặng.
+        var reject = new Fake((r, b) => r.RequestUri!.AbsolutePath == "/auth/login" ? Json("""{"access_token":"t","expires_in":300}""")
+            : Json("""{"errorCode":"INVOICE_NOT_FOUND","description":"Không tìm thấy hoá đơn"}"""));
+        var e = await Assert.ThrowsAsync<ErpException>(() => new ViettelSInvoiceProvider(reject).SetPaymentStatusAsync(inv, true, conn with { Username = "rj-" + Guid.NewGuid() }, default));
+        Assert.Contains("Không tìm thấy hoá đơn", e.Message);
+    }
 }

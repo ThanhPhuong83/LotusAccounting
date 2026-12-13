@@ -787,3 +787,7 @@
   = "chưa rõ kết quả"; lần phát hành / huỷ sau phải `FindAsync` trước, không lập lại nháp. Lỗi nghiệp vụ → xoá mã giao dịch.
 - `ErpException` không còn sealed (để kế thừa). `provider_xml` = XML đã ký của nhà cung cấp, `/xml` và email ưu tiên bản này.
 - Giờ gửi nhà cung cấp theo UTC+7: ngày lập trong quá khứ → 23:59:59 ngày đó; hôm nay → giờ hiện tại.
+- (171) Hoá đơn "đã thanh toán" (gửi nhà cung cấp) = mọi chứng từ của hoá đơn đã ghi sổ và Nợ 111 / 112 hoặc phần còn nợ theo `DebtEndpoints.AgingAsync` = 0;
+  chỉ hoá đơn gốc / thay thế còn hiệu lực; `provider_paid` = trạng thái đã gửi lần cuối (null = không theo dõi), chỉ gửi khi khác. PDF nhà cung cấp chỉ dùng khi
+  hoá đơn còn hiệu lực. Tham số đồng bộ lưu qua `/einvoice/sync-settings` riêng — đừng gộp vào PUT `/einvoice/settings` (màn / kịch bản cũ gửi đè).
+  `EInvoiceService` là partial (EInvoiceEndpoints.cs + EInvoiceSync.cs); sự kiện của tiến trình nền ghi `user_id` null, không ghi lần tra không đổi.

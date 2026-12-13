@@ -400,6 +400,41 @@ public sealed class ViettelSInvoiceProvider(HttpMessageHandler? handler = null) 
         return null;
     }
 
+    /// <summary>Bản thể hiện PDF theo mẫu đã đăng ký trên hệ thống nhà cung cấp (fileType PDF → fileToBytes).</summary>
+    public async Task<byte[]?> GetPdfAsync(EInvoiceRef inv, EInvoiceConnection conn, CancellationToken ct)
+    {
+        if (inv.ProviderInvoiceNo is null || string.IsNullOrWhiteSpace(inv.ProviderTemplate)) return null;
+        var body = await CallAsync(u => Json(u, new JsonObject
+        {
+            ["supplierTaxCode"] = Supplier(conn, inv.SupplierTaxCode), ["templateCode"] = inv.ProviderTemplate,
+            ["invoiceNo"] = inv.ProviderInvoiceNo, ["fileType"] = "PDF",
+        }), "InvoiceAPI/InvoiceUtilsWS/getInvoiceRepresentationFile", conn, ct, false);
+        var b64 = Str(body?["fileToBytes"]);
+        if (string.IsNullOrWhiteSpace(b64)) return null;
+        var bytes = Convert.FromBase64String(b64);
+        // Chỉ nhận tệp PDF thật (bắt đầu %PDF) — tránh lưu trang lỗi.
+        return bytes.Length > 4 && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F' ? bytes : null;
+    }
+
+    public bool SupportsPaymentStatus => true;
+
+    /// <summary>
+    /// Đánh dấu hoá đơn đã / chưa thanh toán trên hệ thống nhà cung cấp: updatePaymentStatus (supplierTaxCode, invoiceNo, strIssueDate, templateCode)
+    /// / cancelPaymentStatus (supplierTaxCode, invoiceNo, strIssueDate).
+    /// </summary>
+    public async Task SetPaymentStatusAsync(EInvoiceRef inv, bool paid, EInvoiceConnection conn, CancellationToken ct)
+    {
+        if (inv.ProviderInvoiceNo is null || inv.IssuedAt is null || string.IsNullOrWhiteSpace(inv.ProviderTemplate))
+            throw new ErpException("Hoá đơn không có số / mẫu theo hệ thống Viettel.");
+        var q = new List<KeyValuePair<string, string?>>
+        {
+            new("supplierTaxCode", Supplier(conn, inv.SupplierTaxCode)), new("invoiceNo", inv.ProviderInvoiceNo),
+            new("strIssueDate", Epoch(inv.IssuedAt.Value).ToString(CultureInfo.InvariantCulture)),
+        };
+        if (paid) q.Add(new("templateCode", inv.ProviderTemplate));
+        await CallAsync(u => Form(u, q), paid ? "InvoiceAPI/InvoiceWS/updatePaymentStatus" : "InvoiceAPI/InvoiceWS/cancelPaymentStatus", conn, ct, false);
+    }
+
     public async Task<string> TestAsync(EInvoiceConnection conn, CancellationToken ct)
     {
         await TokenAsync(conn, ct, fresh: true);

@@ -2,7 +2,7 @@
 # Mô phỏng: POST /auth/login (JSON username / password → access_token, expires_in), các API dưới /services/einvoiceapplication/api/ yêu cầu
 # Cookie access_token; createInvoice/{mst} (kiểm trường bắt buộc, mã mẫu, ký hiệu, thứ tự thời điểm lập, chống trùng transactionUuid, thay thế /
 # điều chỉnh tham chiếu hoá đơn gốc + văn bản thoả thuận), searchInvoiceByTransactionUuid, cancelTransactionInvoice (tham số trên địa chỉ),
-# getInvoiceRepresentationFile (ZIP chứa XML). Ký hiệu C… : mã CQT trả ở lần tra cứu sau (giả lập cơ quan thuế cấp mã chậm).
+# getInvoiceRepresentationFile (ZIP chứa XML / PDF), updatePaymentStatus / cancelPaymentStatus (171). Ký hiệu C… : mã CQT trả ở lần tra cứu sau (giả lập cơ quan thuế cấp mã chậm).
 # Điều khiển kiểm thử: POST /_ctl {"mode": "drop" | "reject" | "500" | null} (áp dụng cho lần createInvoice kế tiếp), GET /_state.
 # Chạy: python -I tests/live/fake_sinvoice.py <cổng> <mật khẩu> [tài khoản]
 import base64, io, json, sys, threading, uuid, zipfile
@@ -26,6 +26,27 @@ def zip_xml(inv):
     with zipfile.ZipFile(b, "w") as z:
         z.writestr(inv["invoiceNo"] + ".xml", xml)
     return base64.b64encode(b.getvalue()).decode()
+
+
+def pdf_b64(inv):
+    # PDF một trang tối thiểu (bản thể hiện giả lập của nhà cung cấp).
+    text = f'GIA LAP VIETTEL {inv["invoiceNo"]} MCCQT {inv.get("codeOfTax") or "-"}'
+    stream = f"BT /F1 14 Tf 50 750 Td ({text}) Tj ET".encode()
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offs = io.BytesIO(), []
+    out.write(b"%PDF-1.4\n")
+    for i, o in enumerate(objs, 1):
+        offs.append(out.tell())
+        out.write(f"{i} 0 obj\n".encode() + o + b"\nendobj\n")
+    x = out.tell()
+    out.write(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode())
+    for o in offs:
+        out.write(f"{o:010d} 00000 n \n".encode())
+    out.write(f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF".encode())
+    return base64.b64encode(out.getvalue()).decode()
 
 
 class H(BaseHTTPRequestHandler):
@@ -109,9 +130,26 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, {"errorCode": None, "description": None})
         if fn == "InvoiceAPI/InvoiceUtilsWS/getInvoiceRepresentationFile":
             inv = S["invoices"].get((data or {}).get("invoiceNo"))
-            if not inv or (data or {}).get("fileType") != "ZIP":
+            ft = (data or {}).get("fileType")
+            if not inv or ft not in ("ZIP", "PDF") or inv["templateCode"] != (data or {}).get("templateCode"):
                 return self.reply(200, {"errorCode": "FILE_NOT_FOUND", "description": "Khong co tep"})
+            if ft == "PDF":
+                return self.reply(200, {"errorCode": None, "fileName": inv["invoiceNo"] + ".pdf", "fileToBytes": pdf_b64(inv)})
             return self.reply(200, {"errorCode": None, "fileName": inv["invoiceNo"] + ".zip", "fileToBytes": zip_xml(inv)})
+        if fn in ("InvoiceAPI/InvoiceWS/updatePaymentStatus", "InvoiceAPI/InvoiceWS/cancelPaymentStatus"):
+            pay = fn.endswith("updatePaymentStatus")
+            need = ["supplierTaxCode", "invoiceNo", "strIssueDate"] + (["templateCode"] if pay else [])
+            miss = [k for k in need if not q.get(k)]
+            if miss:
+                return self.reply(200, {"errorCode": "MISSING_PARAM", "description": "Thieu " + ",".join(miss)})
+            with lock:
+                inv = S["invoices"].get(q["invoiceNo"])
+                if not inv or str(inv["issuedAt"]) != q["strIssueDate"] or inv["supplier"] != q["supplierTaxCode"] or (pay and inv["templateCode"] != q["templateCode"]):
+                    return self.reply(200, {"errorCode": "INVOICE_NOT_FOUND", "description": "Khong tim thay hoa don"})
+                if inv["status"] == "cancelled":
+                    return self.reply(200, {"errorCode": "INVOICE_CANCELLED", "description": "Hoa don da huy"})
+                inv["paid"] = pay
+            return self.reply(200, {"errorCode": None, "description": None, "result": True})
         self.reply(404, {"errorCode": "NOT_FOUND", "description": fn})
 
     def out(self, inv):
@@ -157,7 +195,8 @@ class H(BaseHTTPRequestHandler):
             inv = {"supplier": supplier, "templateCode": g["templateCode"], "invoiceType": g["invoiceType"], "series": g["invoiceSeries"], "no": no,
                    "invoiceNo": f'{g["invoiceSeries"]}{no}', "issuedAt": g["invoiceIssuedDate"], "uuid": g["transactionUuid"],
                    "transactionID": uuid.uuid4().hex[:18], "reservationCode": uuid.uuid4().hex[:15].upper(), "codeOfTax": None, "status": "issued",
-                   "adjustmentType": g["adjustmentType"], "original": g.get("originalInvoiceId"), "payload": d}
+                   "adjustmentType": g["adjustmentType"], "original": g.get("originalInvoiceId"), "payload": d,
+                   "paid": bool(g.get("paymentStatus"))}
             S["invoices"][inv["invoiceNo"]] = inv
             S["by_uuid"][inv["uuid"]] = inv
         if mode == "drop":

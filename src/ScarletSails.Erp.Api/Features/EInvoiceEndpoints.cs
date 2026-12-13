@@ -25,7 +25,7 @@ public sealed record EmailInput(string? To);
 /// Hoá đơn điện tử cho hoá đơn bán hàng (HD) đã ghi sổ: lập XML → phát hành qua nhà cung cấp → huỷ.
 /// Khi đã gửi/phát hành, chứng từ HD bị khoá sửa/xoá/bỏ ghi sổ (xem <see cref="EnsureVoucherEditable"/>).
 /// </summary>
-public sealed class EInvoiceService(Db db)
+public sealed partial class EInvoiceService(Db db)
 {
     private const long LockBase = 7_428_500;
     internal static readonly string[] LiveIssued = ["sent", "issued", "accepted"];
@@ -149,7 +149,7 @@ public sealed class EInvoiceService(Db db)
         if (errs.Count > 0) throw new ErpException("Hoá đơn chưa hợp lệ:\n• " + string.Join("\n• ", errs));
     }
 
-    private static Task Event(NpgsqlConnection conn, NpgsqlTransaction? tx, long id, string action, string status, string? message, int userId)
+    private static Task Event(NpgsqlConnection conn, NpgsqlTransaction? tx, long id, string action, string status, string? message, int? userId)
         => conn.ExecuteAsync("insert into einvoice_events(einvoice_id, action, status, message, user_id) values (@id, @action, @status, @message, @userId)",
             new { id, action, status, message, userId }, tx);
 
@@ -431,6 +431,9 @@ public sealed class EInvoiceService(Db db)
         var uuid = inv.TransactionUuid ?? Guid.NewGuid().ToString();
         var connection = cn is null ? new EInvoiceConnection(s.Environment, null, null, null) : EInvoiceConnectionEndpoints.ToConnection(cn);
         var supplier = cn?.SupplierTaxCode ?? doc.Seller.TaxCode;
+        // Trạng thái thanh toán gửi kèm (nhà cung cấp có theo dõi; hoá đơn gốc / thay thế): theo sổ tại lúc phát hành.
+        bool? paid = provider.SupportsPaymentStatus && inv.Kind is "original" or "replace"
+            ? (await PaidMapAsync(conn, companyId, [id])).GetValueOrDefault(id) : null;
 
         EInvoiceIssueResult r;
         try
@@ -442,7 +445,7 @@ public sealed class EInvoiceService(Db db)
                 if (found is not null) await Event(conn, tx, id, "find", found.Status, found.Message, userId);
             }
             r = found ?? await provider.IssueAsync(new EInvoiceIssueRequest(doc, xml, next, connection, uuid, series.Tpl, series.Type, issuedAt,
-                related?.Ref, agDesc, agDate), ct);
+                related?.Ref, agDesc, agDate, paid ?? false), ct);
         }
         catch (ErpException e)
         {
@@ -483,9 +486,10 @@ public sealed class EInvoiceService(Db db)
                    invoice_no = @no, issue_date = @issued, lookup_code = @LookupCode, tax_auth_code = @TaxAuthCode, provider_ref = @ProviderRef,
                    xml = @finalXml, xml_sha256 = @sha, total_payment = @total, error = null, connection_id = @cid,
                    transaction_uuid = @uuid, provider_invoice_no = @pno, provider_template = @tpl, provider_issued_at = @at, supplier_tax_code = @supplier,
-                   agreement_desc = @agDesc, agreement_date = @agDate, updated_at = now()
+                   agreement_desc = @agDesc, agreement_date = @agDate, provider_paid = @paid, provider_paid_at = case when @paid::boolean is null then null else now() end,
+                   updated_at = now()
             where id = @id
-            """, new { r.Status, s.Provider, s.Environment, s.TemplateCode, s.Serial, no, issued, r.LookupCode, r.TaxAuthCode,
+            """, new { paid, r.Status, s.Provider, s.Environment, s.TemplateCode, s.Serial, no, issued, r.LookupCode, r.TaxAuthCode,
                 r.ProviderRef, finalXml, sha = EInvoiceRules.Sha256(finalXml), total = doc.TotalPayment, id, cid = cn?.Id,
                 uuid = provider.Code is "none" or "sandbox" ? null : uuid, pno = r.ProviderInvoiceNo, tpl = series.Tpl,
                 at = provider.Code is "none" or "sandbox" ? (DateTime?)null : (r.IssuedAt ?? issuedAt).UtcDateTime, supplier, agDesc, agDate }, tx);
@@ -503,7 +507,7 @@ public sealed class EInvoiceService(Db db)
         await Audit.WriteAsync(conn, tx, companyId, userId, "einvoice.issue", "einvoices", id, $"{inv.Kind} {s.Serial} {no}");
         await tx.CommitAsync(ct);
         // Lấy bản XML có chữ ký từ nhà cung cấp để lưu trữ; lỗi không làm hỏng việc phát hành (Làm mới để lấy lại).
-        await FetchProviderXmlAsync(conn, companyId, userId, id, ct);
+        await FetchProviderFilesAsync(conn, companyId, userId, id, ct);
         // Thiết lập tự gửi email (133): gửi người mua ngay sau khi phát hành; lỗi gửi không làm hỏng việc phát hành.
         string? emailed = null, emailError = null;
         if (await conn.ExecuteScalarAsync<bool>("select coalesce((select auto_email from einvoice_settings where company_id = @companyId), false)", new { companyId }))
@@ -522,37 +526,28 @@ public sealed class EInvoiceService(Db db)
             emailed, email_error = emailError, provider_invoice_no = r.ProviderInvoiceNo };
     }
 
-    /// <summary>Tải XML có chữ ký / mã CQT từ nhà cung cấp (nếu nhà cung cấp hỗ trợ) → lưu provider_xml. Trả true khi lấy được.</summary>
-    private static async Task<bool> FetchProviderXmlAsync(NpgsqlConnection conn, int companyId, int userId, long id, CancellationToken ct)
-    {
-        var inv = await Load(conn, null, companyId, id);
-        if (inv.ProviderInvoiceNo is null) return false;
-        var cn = await ConnectionOf(conn, null, companyId, inv);
-        try
-        {
-            var x = await ProviderOf(cn, inv.Provider).GetSignedXmlAsync(inv.Ref, cn is null ? new("test", null, null, null) : EInvoiceConnectionEndpoints.ToConnection(cn), ct);
-            if (x is null) return false;
-            await conn.ExecuteAsync("update einvoices set provider_xml = @x, updated_at = now() where id = @id", new { x, id });
-            await Event(conn, null, id, "xml", inv.Status, "Đã lấy XML có chữ ký từ nhà cung cấp.", userId);
-            return true;
-        }
-        catch (ErpException e)
-        {
-            await Event(conn, null, id, "xml", "error", "Chưa lấy được XML có chữ ký: " + e.Message, userId);
-            return false;
-        }
-    }
-
     public async Task<object> RefreshAsync(int companyId, int userId, long id, CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(ct);
         var inv = await Load(conn, null, companyId, id);
         if (!LiveIssued.Contains(inv.Status)) return new { status = inv.Status };
+        var (status, message) = await RefreshStatusAsync(conn, companyId, userId, inv, ct);
+        return new { status, message };
+    }
+
+    /// <summary>Tra trạng thái (tiến trình nền: <paramref name="userId"/> null). Trả trạng thái sau khi tra.</summary>
+    private static async Task<string> RefreshCoreAsync(NpgsqlConnection conn, int companyId, int? userId, long id, CancellationToken ct)
+    {
+        var inv = await Load(conn, null, companyId, id);
+        return LiveIssued.Contains(inv.Status) ? (await RefreshStatusAsync(conn, companyId, userId, inv, ct)).Status : inv.Status;
+    }
+
+    private static async Task<(string Status, string? Message)> RefreshStatusAsync(NpgsqlConnection conn, int companyId, int? userId, InvRow inv, CancellationToken ct)
+    {
+        var id = inv.Id;
         var cn = await ConnectionOf(conn, null, companyId, inv);
         var r = await ProviderOf(cn, inv.Provider).GetStatusAsync(inv.Ref,
             cn is null ? new EInvoiceConnection(inv.Environment, null, null, null) : EInvoiceConnectionEndpoints.ToConnection(cn), ct);
-        // Chưa có XML có chữ ký, hoặc vừa có mã CQT → lấy (lại) XML từ nhà cung cấp.
-        var hasXml = await conn.ExecuteScalarAsync<bool>("select provider_xml is not null from einvoices where id = @id", new { id });
         // Trạng thái đổi, hoặc cùng trạng thái nhưng nhà cung cấp trả thêm số / mã cơ quan thuế → cập nhật.
         if (r.Status is "sent" or "issued" or "accepted" && (r.Status != inv.Status || r.TaxAuthCode is not null || r.InvoiceNo is not null))
         {
@@ -560,14 +555,16 @@ public sealed class EInvoiceService(Db db)
                 update einvoices set status = @Status, invoice_no = coalesce(@InvoiceNo, invoice_no), lookup_code = coalesce(@LookupCode, lookup_code),
                        tax_auth_code = coalesce(@TaxAuthCode, tax_auth_code), updated_at = now() where id = @id
                 """, new { r.Status, r.InvoiceNo, r.LookupCode, r.TaxAuthCode, id });
-            await Event(conn, null, id, "refresh", r.Status, r.Message, userId);
-            if (!hasXml || r.Status != inv.Status) await FetchProviderXmlAsync(conn, companyId, userId, id, ct);
-            return new { status = r.Status, message = r.Message };
+            // Tiến trình nền chỉ ghi lịch sử khi trạng thái đổi.
+            if (userId is not null || r.Status != inv.Status) await Event(conn, null, id, "refresh", r.Status, r.Message, userId);
+            // Vừa đổi trạng thái (có mã CQT) → lấy lại XML / PDF mang mã; không thì chỉ lấy tệp còn thiếu.
+            await FetchProviderFilesAsync(conn, companyId, userId, id, ct, force: r.Status != inv.Status);
+            return (r.Status, r.Message);
         }
-        // Lịch sử truyền nhận ghi cả lần hỏi không đổi trạng thái.
-        await Event(conn, null, id, "refresh", inv.Status, r.Message, userId);
-        if (!hasXml) await FetchProviderXmlAsync(conn, companyId, userId, id, ct);
-        return new { status = inv.Status, message = r.Message };
+        // Người dùng tra: lịch sử truyền nhận ghi cả lần hỏi không đổi trạng thái.
+        if (userId is not null) await Event(conn, null, id, "refresh", inv.Status, r.Message, userId);
+        await FetchProviderFilesAsync(conn, companyId, userId, id, ct);
+        return (inv.Status, r.Message);
     }
 
     /// <summary>
@@ -615,7 +612,7 @@ public sealed class EInvoiceService(Db db)
     private sealed record EmailRow(string? Xml, string Status, string Environment, string? TaxAuthCode, string? LookupCode, string Provider,
         string? CancelReason, string TemplateCode, string Serial, int? No, DateTime? IssueDate, decimal Total, string? PartnerEmail, string CompanyName,
         string? PartnerName, string? PartnerCode, string Kind, string? RelatedLabel, string Currency, string VoucherNo, string? CompanyTax, string? CompanyAddress,
-        string? CompanyPhone, string? CompanyEmail, string? ProviderXml);
+        string? CompanyPhone, string? CompanyEmail, string? ProviderXml, byte[]? ProviderPdf = null);
 
     private const string EmailSql = """
         select e.xml as "Xml", e.status as "Status", e.environment as "Environment", e.tax_auth_code as "TaxAuthCode", e.lookup_code as "LookupCode",
@@ -625,7 +622,7 @@ public sealed class EInvoiceService(Db db)
                case when r.id is not null then r.template_code || r.serial || ' số ' || lpad(r.invoice_no::text, 8, '0') || ' ngày ' || to_char(r.issue_date, 'DD/MM/YYYY') end
                    as "RelatedLabel",
                v.currency as "Currency", v.voucher_no as "VoucherNo", c.tax_code as "CompanyTax", c.address as "CompanyAddress", c.phone as "CompanyPhone",
-               c.email as "CompanyEmail", e.provider_xml as "ProviderXml"
+               c.email as "CompanyEmail", e.provider_xml as "ProviderXml", e.provider_pdf as "ProviderPdf"
         from einvoices e join vouchers v on v.id = e.voucher_id join companies c on c.id = e.company_id
         left join partners p on p.id = v.partner_id left join einvoices r on r.id = e.related_id
         """;
@@ -675,7 +672,7 @@ public sealed class EInvoiceService(Db db)
         Mailer.EnsureReady(settings);
         var cc = await conn.ExecuteScalarAsync<string?>("select email_cc from einvoice_settings where company_id = @companyId", new { companyId });
         var provider = EInvoiceProviders.All.FirstOrDefault(p => p.Code == r.Provider)?.Name ?? r.Provider;
-        var pdf = EInvoicePdf.Render(r.Xml, new EInvoicePdfMeta(r.Status, r.Environment, r.TaxAuthCode, r.LookupCode, provider, r.CancelReason));
+        var pdf = r.ProviderPdf ?? EInvoicePdf.Render(r.Xml, new EInvoicePdfMeta(r.Status, r.Environment, r.TaxAuthCode, r.LookupCode, provider, r.CancelReason));
         var name = $"HDDT_{r.Serial}_{r.No:00000000}";
         var (subject, html) = await RenderMailAsync(conn, companyId, r, null);
         await Mailer.SendAsync(conn, companyId, settings!, "einvoice", address!, subject, html, ct,
@@ -720,7 +717,7 @@ public sealed class EInvoiceService(Db db)
 public static class EInvoiceEndpoints
 {
     private sealed record PdfRow(string? Xml, string Status, string Environment, string? TaxAuthCode, string? LookupCode, string Provider,
-        string? CancelReason, string Serial, int? No, string VoucherNo);
+        string? CancelReason, string Serial, int? No, string VoucherNo, byte[]? ProviderPdf);
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -788,6 +785,33 @@ public static class EInvoiceEndpoints
             return Results.Ok();
         }).RequirePerm(Perm.SysAdmin);
 
+        // 171: tham số đồng bộ với nhà cung cấp (lưu riêng để màn / kịch bản cũ gửi PUT /settings không ghi đè).
+        g.MapGet("/sync-settings", async (HttpContext ctx, Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var st = await EInvoiceService.SyncSettingsAsync(conn, ctx.CompanyId());
+            return Results.Ok(new { auto_refresh = st.AutoRefresh, refresh_days = st.RefreshDays, payment_sync = st.PaymentSync,
+                payment_sync_days = st.PaymentSyncDays, cert_warn_days = st.CertWarnDays });
+        }).RequirePerm(Perm.VoucherView);
+        g.MapPut("/sync-settings", async (HttpContext ctx, Db db, EInvoiceSyncSettingsInput i) =>
+        {
+            if (i.RefreshDays is < 1 or > 365) throw new ErpException("Số ngày tự tra mã cơ quan thuế từ 1 đến 365.");
+            if (i.PaymentSyncDays is < 1 or > 1095) throw new ErpException("Số ngày theo dõi thanh toán từ 1 đến 1095.");
+            if (i.CertWarnDays is < 0 or > 365) throw new ErpException("Số ngày báo trước chứng thư số hết hạn từ 0 đến 365.");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var n = await conn.ExecuteAsync("""
+                update einvoice_settings set auto_refresh = @AutoRefresh, refresh_days = @RefreshDays, payment_sync = @PaymentSync,
+                       payment_sync_days = @PaymentSyncDays, cert_warn_days = @CertWarnDays, updated_by = @userId, updated_at = now()
+                where company_id = @companyId
+                """, new { i.AutoRefresh, i.RefreshDays, i.PaymentSync, i.PaymentSyncDays, i.CertWarnDays, userId = ctx.UserId(), companyId = ctx.CompanyId() }, tx);
+            if (n == 0) throw new ErpException("Lưu cấu hình hoá đơn điện tử (kết nối mặc định, ký hiệu) trước.", 409);
+            await Audit.WriteAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), "update", "einvoice_settings", ctx.CompanyId(),
+                $"sync refresh={i.AutoRefresh}/{i.RefreshDays} payment={i.PaymentSync}/{i.PaymentSyncDays} cert={i.CertWarnDays}");
+            await tx.CommitAsync();
+            return Results.Ok();
+        }).RequirePerm(Perm.SysAdmin);
+
         var inv = api.MapGroup("/einvoices").RequireAuthorization().CompanyScope();
 
         // Danh sách hoá đơn bán hàng trong kỳ kèm trạng thái HĐĐT còn hiệu lực (hoặc bản huỷ gần nhất).
@@ -805,6 +829,7 @@ public static class EInvoiceEndpoints
                        e.lookup_code, e.tax_auth_code, e.provider, e.environment, e.error, e.cancel_reason, e.updated_at,
                        v.voucher_type, v.partner_id, e.kind, e.related_id, e.emailed_at,
                        (e.status = 'error' and e.transaction_uuid is not null) as pending, e.provider_invoice_no,
+                       e.provider_paid, e.provider_paid_at, (e.provider_pdf is not null) as has_provider_pdf,
                        case when r.id is not null then r.template_code || r.serial || ' số ' || lpad(r.invoice_no::text, 8, '0') end as related_label,
                        (select x.id from einvoices x where x.related_id = e.id and x.kind = 'replace' and x.status in ('draft','error') limit 1) as pending_replace_id,
                        e.total_payment as invoice_total,
@@ -837,6 +862,10 @@ public static class EInvoiceEndpoints
                 from einvoices e join vouchers v on v.id = e.voucher_id
                 where e.id = @id and e.company_id = @companyId
                 """, new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy hoá đơn điện tử.", 404);
+            // Tệp PDF của nhà cung cấp tải riêng qua /pdf — không trả trong JSON.
+            var row = (IDictionary<string, object?>)e;
+            row["has_provider_pdf"] = row.TryGetValue("provider_pdf", out var pdfBytes) && pdfBytes is not null;
+            row.Remove("provider_pdf");
             var events = await conn.QueryAsync("""
                 select ev.action, ev.status, ev.message, ev.created_at, u.full_name as user_name
                 from einvoice_events ev left join users u on u.id = ev.user_id where ev.einvoice_id = @id order by ev.id
@@ -864,13 +893,15 @@ public static class EInvoiceEndpoints
             var r = await conn.QuerySingleOrDefaultAsync<PdfRow>("""
                 select e.xml as "Xml", e.status as "Status", e.environment as "Environment", e.tax_auth_code as "TaxAuthCode",
                        e.lookup_code as "LookupCode", e.provider as "Provider", e.cancel_reason as "CancelReason",
-                       e.serial as "Serial", e.invoice_no as "No", v.voucher_no as "VoucherNo"
+                       e.serial as "Serial", e.invoice_no as "No", v.voucher_no as "VoucherNo", e.provider_pdf as "ProviderPdf"
                 from einvoices e join vouchers v on v.id = e.voucher_id
                 where e.id = @id and e.company_id = @companyId
                 """, new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy hoá đơn điện tử.", 404);
             if (r.Xml is null) throw new ErpException("Chưa có XML.", 404);
             var provider = EInvoiceProviders.All.FirstOrDefault(p => p.Code == r.Provider)?.Name ?? r.Provider;
-            var bytes = EInvoicePdf.Render(r.Xml, new EInvoicePdfMeta(r.Status, r.Environment, r.TaxAuthCode, r.LookupCode, provider, r.CancelReason));
+            // Hoá đơn còn hiệu lực có bản thể hiện của nhà cung cấp → dùng bản đó; đã huỷ / bị thay thế → bản phần mềm dựng (có chữ chìm trạng thái).
+            var bytes = r.ProviderPdf is not null && EInvoiceService.LiveIssued.Contains(r.Status) ? r.ProviderPdf
+                : EInvoicePdf.Render(r.Xml, new EInvoicePdfMeta(r.Status, r.Environment, r.TaxAuthCode, r.LookupCode, provider, r.CancelReason));
             var name = r.No is int n ? $"HDDT_{r.Serial}_{n:00000000}.pdf" : $"HDDT_nhap_{r.VoucherNo}.pdf";
             return Results.File(bytes, Pdf.ContentType, name);
         }).RequirePerm(Perm.VoucherView);
@@ -899,6 +930,13 @@ public static class EInvoiceEndpoints
                 order by e.issue_date desc, e.invoice_no desc
                 """, new { companyId = ctx.CompanyId(), partnerId }));
         }).RequirePerm(Perm.VoucherView);
+        // 171: lấy lại tệp nhà cung cấp, cập nhật trạng thái thanh toán, đồng bộ cả đơn vị ngay (không chờ tiến trình nền).
+        inv.MapPost("/{id:long}/files", async (HttpContext ctx, EInvoiceService s, long id)
+            => Results.Ok(await s.FetchFilesAsync(ctx.CompanyId(), ctx.UserId(), id, ctx.RequestAborted))).RequirePerm(Perm.EInvoiceIssue);
+        inv.MapPost("/{id:long}/payment", async (HttpContext ctx, EInvoiceService s, long id)
+            => Results.Ok(await s.SyncPaymentAsync(ctx.CompanyId(), ctx.UserId(), id, ctx.RequestAborted))).RequirePerm(Perm.EInvoiceIssue);
+        inv.MapPost("/sync", async (HttpContext ctx, EInvoiceService s)
+            => Results.Ok(await s.SyncCompanyAsync(ctx.CompanyId(), ctx.UserId(), true, ctx.RequestAborted))).RequirePerm(Perm.EInvoiceIssue);
         inv.MapPost("/{id:long}/refresh", async (HttpContext ctx, EInvoiceService s, long id)
             => Results.Ok(await s.RefreshAsync(ctx.CompanyId(), ctx.UserId(), id, ctx.RequestAborted))).RequirePerm(Perm.EInvoiceIssue);
         inv.MapPost("/{id:long}/cancel", async (HttpContext ctx, EInvoiceService s, long id, CancelInput i) =>

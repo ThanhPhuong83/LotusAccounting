@@ -1,5 +1,27 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Đồng bộ hoá đơn điện tử với nhà cung cấp (171)
+- Người dùng: "tiếp tục làm các mục còn lại trong menu Hóa đơn". Rà lại menu: kết nối (170), khởi tạo mẫu (ký hiệu 130 + mẫu thể hiện của nhà cung cấp),
+  01/ĐKTĐ (131), 04/SS (132), hoá đơn không hợp lệ, email (133), lịch sử truyền nhận đã có. Còn: bản thể hiện của nhà cung cấp, trạng thái thanh toán (170 luôn gửi
+  "chưa thanh toán"), tự tra mã CQT, thiết lập chữ ký số. Gửi 01/ĐKTĐ / 04/SS qua API nhà cung cấp: không tìm được tài liệu API công khai (chỉ có hướng dẫn
+  làm trên cổng Viettel) → chưa làm. Ký số: nhà cung cấp ký bằng HSM (người dùng chọn 170) → không có công cụ ký tại máy; "thiết lập chữ ký số" = cảnh báo
+  chứng thư trên tờ khai 01/ĐKTĐ sắp hết hạn.
+- Căn cứ API (mã nguồn mở bộ nối cùng nhà cung cấp): getInvoiceRepresentationFile fileType PDF; updatePaymentStatus (supplierTaxCode, invoiceNo, strIssueDate,
+  templateCode) / cancelPaymentStatus (supplierTaxCode, invoiceNo, strIssueDate), tham số trên địa chỉ, kiểu form.
+- 171: `einvoices.provider_pdf / provider_paid / provider_paid_at` (hoá đơn đã phát hành qua nhà cung cấp thật trước đó → đã gửi "chưa thanh toán");
+  `einvoice_settings.auto_refresh / refresh_days / payment_sync / payment_sync_days / cert_warn_days`.
+- `IEInvoiceProvider.GetPdfAsync / SupportsPaymentStatus / SetPaymentStatusAsync` (Viettel; giả lập nhận thanh toán không gửi đi đâu). `Features/EInvoiceSync.cs`:
+  lấy tệp nhà cung cấp (XML + PDF, chỉ tệp thiếu; có mã CQT mới → lấy lại), "đã thanh toán" theo sổ (mọi chứng từ của hoá đơn đã ghi sổ; Nợ 111 / 112 hoặc phần
+  còn nợ theo tuổi nợ = 0), gửi khi khác lần trước, đồng bộ cả đơn vị (tra mã CQT ký hiệu C trong N ngày, lấy tệp thiếu, thanh toán trong N ngày),
+  tiến trình nền `EInvoiceSyncWorker` (`EInvoiceSync:Enabled`, `EInvoiceSync:IntervalSeconds` mặc định 600), chứng thư sắp hết hạn → việc cần làm `einvoice-cert`.
+  Phát hành gửi kèm trạng thái thanh toán theo sổ. Tải PDF / email: hoá đơn còn hiệu lực dùng bản của nhà cung cấp, đã huỷ / bị thay thế dùng bản phần mềm dựng
+  (chữ chìm). API: `/einvoice/sync-settings` (lưu riêng, không bị PUT /settings ghi đè), `/einvoices/{id}/payment`, `/einvoices/{id}/files`, `/einvoices/sync`.
+  Chi tiết hoá đơn không trả nội dung PDF (`has_provider_pdf`).
+- Màn: Cấu hình HĐĐT thêm thẻ "Đồng bộ với nhà cung cấp, chữ ký số"; Hoá đơn điện tử thêm cột Thanh toán (NCC), nút Đồng bộ nhà cung cấp, menu dòng cập nhật
+  thanh toán / lấy lại tệp.
+- Kiểm thử: `dotnet test` 965/965 (+1 Viettel PDF / thanh toán); máy chủ giả lập thêm PDF + thanh toán; t218 TẤT CẢ OK; ui/erp-218-shot.js UI OK; hồi quy
+  reg218 (t218, t217, t015, t010, t177, t170, t182, t204, t161, t164, t122, t210, t216, t154, t126, t157, t025, t104, t061, t063).
+
 ## 2026-12-13 — Claude — Kết nối nhiều nhà cung cấp hoá đơn điện tử + Viettel SInvoice (170)
 - Người dùng chọn: cấu hình nhiều nhà cung cấp song song, nhà cung cấp ký hộ (HSM / ký từ xa), chưa có tài khoản API → làm theo tài liệu công khai, thử bằng
   máy chủ giả. Căn cứ API: tài liệu webservice HĐĐT V2.0 (11/2024) của nhà cung cấp + mã nguồn mở bộ kết nối cùng nhà cung cấp (trường hoá đơn, điều chỉnh,

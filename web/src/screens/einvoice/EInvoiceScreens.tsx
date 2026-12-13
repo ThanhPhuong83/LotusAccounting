@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Ban, Combine, Eye, FileCode2, FileText, Mail, RefreshCw, Replace, Save, Send, Settings, SlidersHorizontal } from 'lucide-react';
+import { AlertTriangle, Ban, CircleDollarSign, CloudDownload, Combine, Eye, FileCode2, FileText, Mail, RefreshCw, Replace, Save, Send, Settings, SlidersHorizontal } from 'lucide-react';
 import { DataGrid, type Column, type MenuItem } from '../../components/DataGrid';
 import { DateInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -33,6 +33,7 @@ type Row = {
   error: string | null; cancel_reason: string | null;
   voucher_type: 'HD' | 'TL'; partner_id: number | null; kind: string | null; related_id: number | null; related_label: string | null;
   pending_replace_id: number | null; emailed_at: string | null; pending?: boolean | null; provider_invoice_no?: string | null;
+  provider_paid?: boolean | null; provider_paid_at?: string | null; has_provider_pdf?: boolean | null;
   /** Hoá đơn gộp nhiều chứng từ: số các chứng từ của hoá đơn và tổng thanh toán của cả hoá đơn. */
   combined_nos: string | null; invoice_total: number | null;
   /** Thông báo sai sót 04/SS gần nhất có hoá đơn này (trạng thái · tính chất). */
@@ -141,6 +142,34 @@ export function EInvoiceScreen() {
   }
 
   const refresh = (r: Row) => run(() => post(`/einvoices/${r.id}/refresh`), 'Đã cập nhật trạng thái.');
+  async function payment(r: Row) {
+    setBusy(true);
+    try {
+      const x = await post<{ result: string; paid: boolean }>(`/einvoices/${r.id}/payment`);
+      toast(x.result === 'same'
+        ? (x.paid ? 'Nhà cung cấp đã ghi nhận hoá đơn đã thanh toán — không đổi.' : 'Theo sổ hoá đơn chưa thu đủ, nhà cung cấp đang ghi chưa thanh toán — không đổi.')
+        : x.paid ? 'Đã báo nhà cung cấp: hoá đơn đã thanh toán.' : 'Đã báo nhà cung cấp: hoá đơn chưa thanh toán.');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      await load();
+      setBusy(false);
+    }
+  }
+  const files = (r: Row) => run(() => post(`/einvoices/${r.id}/files`), 'Đã lấy lại tệp từ nhà cung cấp.');
+  async function syncAll() {
+    setBusy(true);
+    try {
+      const x = await post<{ refreshed: number; accepted: number; files: number; paid: number; unpaid: number; errors: number }>('/einvoices/sync');
+      toast(`Đồng bộ xong: tra ${x.refreshed} hoá đơn (có mã CQT ${x.accepted}), lấy tệp ${x.files}, báo đã thanh toán ${x.paid}, chưa thanh toán ${x.unpaid}`
+        + (x.errors ? ` · ${x.errors} lỗi (xem lịch sử truyền nhận)` : '') + '.', x.errors ? 'error' : undefined);
+      await load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function removeDraft(r: Row) {
     if (!(await confirmDialog(<>Bỏ bản XML {r.status === 'error' ? 'lỗi' : 'nháp'} của <b>{r.voucher_no}</b>?</>, { okText: 'Bỏ', danger: true }))) return;
@@ -164,6 +193,9 @@ export function EInvoiceScreen() {
     { key: 'invoice_no', title: 'Số HĐ', width: 76, align: 'right', value: (r) => (r.invoice_no && r.status !== 'cancelled' ? r.invoice_no : r.invoice_no ? `(${r.invoice_no})` : '') },
     { key: 'issue_date', title: 'Ngày lập HĐ', type: 'date', width: 92 },
     { key: 'lookup_code', title: 'Mã tra cứu', width: 120 },
+    { key: 'provider_paid', title: 'Thanh toán (NCC)', width: 116, value: (r) => (r.provider_paid == null ? '' : r.provider_paid ? 'Đã thanh toán' : 'Chưa thanh toán'),
+      render: (r) => (r.provider_paid == null ? null : <span className={'badge ' + (r.provider_paid ? 'badge-ok' : '')} title={r.provider_paid_at ? 'Báo nhà cung cấp lúc ' + fmtDateTime(r.provider_paid_at) : undefined}>
+        {r.provider_paid ? 'Đã thanh toán' : 'Chưa thanh toán'}</span>) },
     { key: 'error_notice', title: 'Thông báo sai sót', width: 170 },
     { key: 'emailed_at', title: 'Đã gửi email', width: 120, value: (r) => (r.emailed_at ? fmtDateTime(r.emailed_at) : '') },
     { key: 'note', title: 'Ghi chú', width: 260, value: (r) => r.error ?? (r.status === 'cancelled' ? `Huỷ: ${r.cancel_reason ?? ''}` : r.voucher_status !== 'posted' ? 'Chứng từ chưa ghi sổ' : ''),
@@ -178,6 +210,9 @@ export function EInvoiceScreen() {
     { label: 'Lập / cập nhật XML', icon: <FileCode2 size={14} />, onClick: () => prepare(r), disabled: !canIssue || r.voucher_status !== 'posted' || LIVE.includes(r.status) || (r.voucher_type === 'TL' && r.status === 'none') },
     { label: 'Phát hành', icon: <Send size={14} />, onClick: () => issue(r), disabled: !canIssue || r.voucher_status !== 'posted' || LIVE.includes(r.status) || (r.voucher_type === 'TL' && r.status === 'none') },
     { label: 'Cập nhật trạng thái', icon: <RefreshCw size={14} />, onClick: () => refresh(r), disabled: !canIssue || !OWN.includes(r.status) },
+    { label: 'Cập nhật thanh toán lên nhà cung cấp', icon: <CircleDollarSign size={14} />, onClick: () => payment(r),
+      disabled: !canIssue || !OWN.includes(r.status) || r.provider_paid == null || r.kind === 'adjust' },
+    { label: 'Lấy lại tệp từ nhà cung cấp (XML, PDF)', icon: <CloudDownload size={14} />, onClick: () => files(r), disabled: !canIssue || !OWN.includes(r.status) || !r.provider_invoice_no },
     'sep',
     { label: 'Xem chi tiết', icon: <Eye size={14} />, onClick: () => r.id && setDetail(r.id), disabled: !r.id },
     { label: 'Tải bản thể hiện PDF', icon: <FileText size={14} />, onClick: () => pdf(r), disabled: !r.id },
@@ -218,6 +253,8 @@ export function EInvoiceScreen() {
           <Combine size={14} /> Lập HĐ gộp</button>
         <button className="btn btn-primary" disabled={!canIssue || !sel || !posted || live || busy || (sel.voucher_type === 'TL' && sel.status === 'none')} onClick={() => sel && issue(sel)}><Send size={14} /> Phát hành</button>
         <button className="btn" disabled={!canIssue || !live || busy} onClick={() => sel && refresh(sel)}><RefreshCw size={14} /> Cập nhật trạng thái</button>
+        <button className="btn" disabled={!canIssue || busy} onClick={syncAll} title="Tra mã cơ quan thuế, lấy tệp còn thiếu, cập nhật trạng thái thanh toán theo sổ lên nhà cung cấp"
+          data-testid="einv-sync"><CloudDownload size={14} /> Đồng bộ nhà cung cấp</button>
         <button className="btn" disabled={!sel?.id} onClick={() => sel?.id && setDetail(sel.id)}><Eye size={14} /> Chi tiết</button>
         <button className="btn" disabled={!sel?.id} onClick={() => sel && pdf(sel)}><FileText size={14} /> PDF</button>
         <button className="btn" disabled={!canIssue || busy || !sel || !(live || !!sel.pending_replace_id) || sel.kind === 'adjust'}
@@ -534,7 +571,7 @@ type Detail = {
   events: { action: string; status: string; message: string | null; created_at: string; user_name: string | null }[];
 };
 const ACTIONS: Record<string, string> = { prepare: 'Lập XML', issue: 'Phát hành', refresh: 'Cập nhật', cancel: 'Huỷ', error: 'Lỗi', email: 'Gửi email', replaced: 'Bị thay thế',
-  find: 'Tra theo mã giao dịch', xml: 'Lấy XML có chữ ký' };
+  find: 'Tra theo mã giao dịch', xml: 'Lấy XML có chữ ký', pdf: 'Lấy bản thể hiện PDF', payment: 'Trạng thái thanh toán' };
 
 function EInvoiceDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const [d, setD] = useState<Detail | null>(null);
@@ -690,6 +727,64 @@ export function EInvoiceSettingsScreen() {
         <div className="einv-actions">
           <button className="btn btn-primary" disabled={busy || !can('sys.admin')} onClick={save}><Save size={14} /> Lưu cấu hình</button>
         </div>
+      </div>
+      <SyncSettingsCard />
+    </div>
+  );
+}
+
+type SyncForm = { auto_refresh: boolean; refresh_days: number; payment_sync: boolean; payment_sync_days: number; cert_warn_days: number };
+
+/** Đồng bộ với nhà cung cấp + cảnh báo chứng thư số (171) — lưu riêng với kết nối mặc định. */
+function SyncSettingsCard() {
+  const [f, setF] = useState<SyncForm | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    get<SyncForm>('/einvoice/sync-settings').then(setF).catch((e) => setErr(errorText(e)));
+  }, []);
+  if (!f) return err ? <div className="card einv-settings"><div className="form-error">{err}</div></div> : null;
+  const set = (p: Partial<SyncForm>) => setF({ ...f, ...p });
+  const num = (v: string) => (v === '' ? 0 : Math.trunc(Number(v)));
+
+  async function save() {
+    setErr('');
+    setBusy(true);
+    try {
+      await put('/einvoice/sync-settings', f);
+      toast('Đã lưu thiết lập đồng bộ.');
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card einv-settings" style={{ marginTop: 12 }} data-testid="einv-sync-card">
+      <div className="card-title">Đồng bộ với nhà cung cấp, chữ ký số</div>
+      <div className="form-grid two">
+        <label className="fld-check"><input type="checkbox" checked={f.auto_refresh} onChange={(e) => set({ auto_refresh: e.target.checked })} data-testid="sync-refresh" />
+          Tự tra mã cơ quan thuế và lấy tệp (XML, PDF) từ nhà cung cấp</label>
+        <label className="fld">Hoá đơn lập trong (ngày gần đây)
+          <input className="inp num" type="number" min={1} max={365} value={f.refresh_days} onChange={(e) => set({ refresh_days: num(e.target.value) })} /></label>
+        <label className="fld-check"><input type="checkbox" checked={f.payment_sync} onChange={(e) => set({ payment_sync: e.target.checked })} data-testid="sync-payment" />
+          Tự báo trạng thái thanh toán theo sổ lên nhà cung cấp</label>
+        <label className="fld">Hoá đơn lập trong (ngày gần đây)
+          <input className="inp num" type="number" min={1} max={1095} value={f.payment_sync_days} onChange={(e) => set({ payment_sync_days: num(e.target.value) })} /></label>
+        <label className="fld">Báo trước khi chứng thư số hết hạn (ngày)
+          <input className="inp num" type="number" min={0} max={365} value={f.cert_warn_days} onChange={(e) => set({ cert_warn_days: num(e.target.value) })} data-testid="sync-cert" /></label>
+      </div>
+      <ul className="einv-help small muted">
+        <li>Tiến trình nền chạy định kỳ (mặc định 10 phút) cho các đơn vị bật tự đồng bộ; nút <b>Đồng bộ nhà cung cấp</b> ở màn Hoá đơn điện tử chạy ngay.</li>
+        <li><span>Hoá đơn <b>đã thanh toán</b> khi mọi chứng từ của hoá đơn đã ghi sổ và: thu tiền ngay (Nợ TK 111 / 112), hoặc phần còn nợ của chứng từ trên TK công nợ
+          (theo đối trừ đích danh, phần còn lại trừ theo hạn sớm nhất) bằng 0. Chỉ theo dõi hoá đơn gốc / thay thế còn hiệu lực, qua nhà cung cấp có ghi nhận thanh toán.</span></li>
+        <li><span>Nhà cung cấp ký số hoá đơn bằng chứng thư của đơn vị lưu tại nhà cung cấp (HSM). Chứng thư số khai trên tờ khai{' '}
+          <a className="link" href="#/sales/einvoice-registration">01/ĐKTĐ-HĐĐT</a> đã được chấp nhận — sắp hết hạn thì báo ở Việc cần làm để gia hạn và khai thay đổi.</span></li>
+      </ul>
+      {err && <div className="form-error">{err}</div>}
+      <div className="einv-actions">
+        <button className="btn btn-primary" disabled={busy || !can('sys.admin')} onClick={save} data-testid="sync-save"><Save size={14} /> Lưu thiết lập đồng bộ</button>
       </div>
     </div>
   );
