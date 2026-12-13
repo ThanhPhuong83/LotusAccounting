@@ -255,16 +255,13 @@ if step == "run":
     check("kết nối khác" in msg, "điều chỉnh hoá đơn Viettel bằng ký hiệu giả lập → chặn")
     call("POST", f"/einvoices/{eb}/cancel", {"reason": "Bo ban nhap"})
 
-    # 8) Huỷ: Viettel bắt buộc văn bản thoả thuận; giả lập không cần.
-    check("văn bản thoả thuận" in call("POST", f"/einvoices/{e4}/cancel", {"reason": "Sai don gia ban"}, expect=400), "huỷ Viettel thiếu văn bản → chặn")
-    call("POST", f"/einvoices/{e4}/cancel", {"reason": "Sai don gia ban", "agreement_desc": "Bien ban huy 03/BB", "agreement_date": "2026-03-08"})
+    # 8) Không huỷ hoá đơn đã phát hành (Điều 10, 24 TT 91/2026/TT-BTC) — Viettel lẫn giả lập; không gọi huỷ sang nhà cung cấp.
+    for x in (e4, e2):
+        msg = call("POST", f"/einvoices/{x}/cancel", {"reason": "Sai don gia ban", "agreement_desc": "Bien ban 03/BB", "agreement_date": "2026-03-08"}, expect=409)
+        check("Không huỷ hoá đơn điện tử đã phát hành" in msg and inv(x)["status"] not in ("cancelled",), f"không huỷ hoá đơn đã phát hành ({x})")
     f = fstate()
-    c4 = [x for x in f["invoices"] if x["invoiceNo"] == "C26TVT3"][0]
-    check(c4["status"] == "cancelled" and c4["cancelReason"] == "Sai don gia ban" and inv(e4)["status"] == "cancelled", "huỷ gửi Viettel, phần mềm ghi đã huỷ")
-    last = [c for c in f["calls"] if c["fn"] == "cancelTransactionInvoice"][-1]["query"]
-    check(last["invoiceNo"] == "C26TVT3" and last["templateCode"] == "1/001" and last["strIssueDate"] == str(1772816399000), "tham số huỷ: số, mẫu, thời điểm lập")
-    call("POST", f"/einvoices/{e2}/cancel", {"reason": "Huy thu gia lap"})
-    check(inv(e2)["status"] == "cancelled", "giả lập huỷ không cần văn bản")
+    check(not [c for c in f["calls"] if c["fn"] == "cancelTransactionInvoice"]
+          and [x for x in f["invoices"] if x["invoiceNo"] == "C26TVT3"][0]["status"] != "cancelled", "không gửi huỷ sang Viettel")
 
     # 9) Đổi mặc định sang Viettel; ký hiệu không gắn kết nối đi theo mặc định.
     conn("Viettel thu", default=True, cid=vt)

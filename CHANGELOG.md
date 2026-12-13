@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-13 — Thông báo hoá đơn đã lập sai 04/SS-HĐĐT theo quy định mới
+- Màn **Thông báo hoá đơn đã lập sai (04/SS-HĐĐT)** theo mẫu Phụ lục III Thông tư 91/2026/TT-BTC (từ 01/7/2026; từ 01/6/2025 mẫu Phụ lục IA Nghị định 70/2025
+  cùng nội dung): cột "Thông báo/ Giải trình" tự theo loại — người bán tự phát hiện (chỉ sai tên, địa chỉ, số tiền bằng chữ…) là **Thông báo**, theo thông báo rà
+  soát của cơ quan thuế là **Giải trình**; hướng dẫn các trường hợp ngay trên hộp lập.
+- **Tải mẫu (Excel)** đúng bố cục mẫu 9 cột, ghi chú, chữ ký. Tải XML chỉ còn cho thông báo lập trước 01/6/2025 (định dạng XML mẫu mới do Cục Thuế công bố).
+- **Không huỷ hoá đơn điện tử đã phát hành** (Điều 10, 24 Thông tư 91/2026/TT-BTC): sai nội dung quan trọng thì lập điều chỉnh / thay thế; chỉ bỏ được bản nháp.
+- Thông báo lập trước 01/6/2025 giữ nguyên (huỷ / điều chỉnh / thay thế / giải trình).
+
 ## 2026-12-13 — Đồng bộ hoá đơn điện tử với nhà cung cấp
 - **Bản thể hiện PDF của nhà cung cấp**: hoá đơn phát hành qua Viettel lấy bản PDF theo mẫu đã đăng ký trên hệ thống nhà cung cấp — dùng khi tải PDF và gửi email;
   hoá đơn đã huỷ / bị thay thế vẫn dùng bản phần mềm dựng có chữ chìm trạng thái.

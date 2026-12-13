@@ -31,7 +31,7 @@ public static class EInvoiceMonitorEndpoints
                    or (e.status = 'cancelled' and e.serial like 'C%'))
             """, new { companyId });
         var order = new Dictionary<string, int> { ["high"] = 0, ["warn"] = 1, ["info"] = 2 };
-        return rows.Select(r => (r, EInvoiceProblems.Classify(new EInvoiceState(r.Status, r.Serial, r.TaxAuthCode, r.UpdatedAt, r.CreatedAt, r.HasNotice), now)))
+        return rows.Select(r => (r, EInvoiceProblems.Classify(new EInvoiceState(r.Status, r.Serial, r.TaxAuthCode, r.UpdatedAt, r.CreatedAt, r.HasNotice, r.IssueDate), now)))
             .Where(x => x.Item2 is not null).Select(x => (x.r, x.Item2!))
             .OrderBy(x => order[x.Item2.Severity]).ThenBy(x => x.r.VoucherDate).ThenBy(x => x.r.VoucherNo).ToList();
     }

@@ -138,13 +138,10 @@ if step in ("run", "ui"):
     check(rows()[h2]["pending_replace_id"] == rid, "HD2: đang lập thay thế")
     call("POST", f"/einvoices/{rid}/cancel", {"reason": "Bo ban thay the"})
     check(sql(f"select count(*) from einvoice_vouchers where einvoice_id = {rid}") == "0", "bỏ bản thay thế: xoá liên kết")
-    # Huỷ hoá đơn gộp: xoá số trên mọi chứng từ; lập gộp lại được; bỏ nháp.
-    call("POST", f"/einvoices/{eid}/cancel", {"reason": "Huy thu nghiem"})
-    check(sql(f"select count(*) from vouchers where id in ({h1}, {h2}) and invoice_no is not null") == "0", "huỷ: bỏ số hoá đơn trên HD1, HD2")
-    call("DELETE", f"/trade-vouchers/{h2}", expect=409)                                          # có hoá đơn đã huỷ → giữ để đối chiếu
-    e2 = call("POST", "/einvoices/prepare-combined", {"voucher_ids": [h1, h2]})["id"]
-    call("POST", f"/einvoices/{e2}/cancel", {"reason": "Bo ban nhap"})
-    check(rows()[h2]["status"] == "cancelled" and sql(f"select count(*) from einvoices where id = {e2}") == "0", "bỏ nháp gộp")
+    # Hoá đơn gộp đã phát hành không huỷ (Điều 10, 24 TT 91/2026/TT-BTC): giữ số trên mọi chứng từ.
+    check("Không huỷ hoá đơn điện tử đã phát hành" in str(call("POST", f"/einvoices/{eid}/cancel", {"reason": "Huy thu nghiem"}, expect=409)), "không huỷ hoá đơn gộp")
+    check(sql(f"select count(*) from vouchers where id in ({h1}, {h2}) and invoice_no is not null") == "2", "giữ số hoá đơn trên HD1, HD2")
+    call("DELETE", f"/trade-vouchers/{h2}", expect=409)
     print("XONG")
 elif step == "clean":
     cid = st.get("cid")

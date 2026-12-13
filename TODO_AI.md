@@ -74,9 +74,10 @@
 - [ ] ERP-EINVOICE-MGMT (11/12, đối chiếu menu Quản lý hoá đơn — đã làm: nhiều ký hiệu 130, 01/ĐKTĐ-HĐĐT 131, 04/SS-HĐĐT 132, hoá đơn cần xử lý + lịch sử
       truyền nhận, email gửi hoá đơn 133; kèm giá thành định mức / kế hoạch 134). **Còn (cần bên ngoài):** (phát hành / huỷ qua nhà cung cấp đã có — 170) nối nhà cung cấp thật (gửi 01/ĐKTĐ, 04/SS, nhận kết quả
       tự động thay ghi nhận tay), chữ ký số (token / ký từ xa); kế toán trưởng đối chiếu XML 01/ĐKTĐ, 04/SS với tài liệu kỹ thuật hiện hành trước khi nộp thật.
-      **Cần rà (13/12):** 04/SS (132) xây theo NĐ 123/2020 + TT 78/2021; NĐ 70/2025 (hiệu lực 01/6/2025) sửa Điều 19 NĐ 123 và mẫu 04/SS (Phụ lục IA) — nguồn thứ
-      cấp cho biết bỏ huỷ hoá đơn sai, 04/SS còn dùng khi chỉ sai tên / địa chỉ người mua; cần đọc nguyên văn NĐ 70/2025 rồi đối chiếu tính chất (huỷ / điều chỉnh /
-      thay thế / giải trình), mẫu XML. Gửi 01/ĐKTĐ / 04/SS qua API nhà cung cấp: chưa có tài liệu API công khai.
+      **Đã rà 04/SS (172, 13/12)** theo NĐ 254/2026 + TT 91/2026 (thay NĐ 123 / NĐ 70 từ 01/7/2026). **Còn:** XML 04/SS mẫu mới (chờ định dạng Cục Thuế công
+      bố — Điều 3 TT 91); bảng kê 01/BK-ĐCTT (một hoá đơn điều chỉnh / thay thế cho nhiều hoá đơn sai cùng người mua trong tháng); kiểm thoả thuận người mua tổ chức /
+      thông báo người mua cá nhân trước khi điều chỉnh / thay thế; khoản 6a chiều "đã thay thế → chỉ thay thế tiếp" (điều chỉnh còn dùng cho trả lại hàng);
+      đối chiếu 01/ĐKTĐ-HĐĐT với mẫu TT 91. Gửi 01/ĐKTĐ / 04/SS qua API nhà cung cấp: chưa có tài liệu API công khai.
 - [ ] ERP-SALES-GAPS (11/12, đối chiếu menu Bán hàng của phần mềm tham khảo — đã làm: giảm giá hàng bán / thu nợ trên menu, biểu đồ bán hàng, lãi lỗ theo đơn
       đặt hàng, tính giá bán, nhập hoá đơn bán từ XML 120; sửa giá vốn dòng giảm giá trong báo cáo). **Để làm sau:**
       ~~(a) lập **một hoá đơn điện tử cho nhiều chứng từ bán** (bán chưa xuất hoá đơn → xuất gộp)~~ (xong 11/12, 123);

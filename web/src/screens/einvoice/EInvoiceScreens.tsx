@@ -81,7 +81,6 @@ export function EInvoiceScreen() {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState<number | null>(null);
-  const [cancel, setCancel] = useState<Row | null>(null);
   const [issuing, setIssuing] = useState<{ row: Row; replace: boolean } | null>(null);
   const [adjusting, setAdjusting] = useState<Row | null>(null);
   const [combining, setCombining] = useState(false);
@@ -219,9 +218,8 @@ export function EInvoiceScreen() {
     { label: 'Tải tệp XML', icon: <FileCode2 size={14} />, onClick: () => xml(r), disabled: !r.id },
     { label: 'Mở chứng từ', onClick: () => drillTo('sales/invoices', { select: r.voucher_id }) },
     'sep',
-    OWN.includes(r.status)
-      ? { label: 'Huỷ hoá đơn…', icon: <Ban size={14} />, onClick: () => setCancel(r), disabled: !canIssue || !!r.pending_replace_id || r.kind === 'replace', danger: true }
-      : { label: 'Bỏ bản nháp', icon: <Ban size={14} />, onClick: () => removeDraft(r), disabled: !canIssue || !(r.status === 'draft' || r.status === 'error'), danger: true },
+    // Hoá đơn đã phát hành không huỷ (Điều 10, 24 Thông tư 91/2026/TT-BTC): điều chỉnh / thay thế, hoặc thông báo 04/SS khi chỉ sai tên, địa chỉ…
+    { label: 'Bỏ bản nháp', icon: <Ban size={14} />, onClick: () => removeDraft(r), disabled: !canIssue || !(r.status === 'draft' || r.status === 'error'), danger: true },
     'sep',
     r.pending_replace_id
       ? { label: 'Phát hành hoá đơn thay thế', icon: <Replace size={14} />, onClick: () => setIssuing({ row: r, replace: true }), disabled: !canIssue }
@@ -229,7 +227,7 @@ export function EInvoiceScreen() {
     { label: 'Bỏ bản thay thế', icon: <Ban size={14} />, onClick: () => dropReplace(r), disabled: !canIssue || !r.pending_replace_id },
     { label: 'Lập hoá đơn điều chỉnh…', icon: <SlidersHorizontal size={14} />, onClick: () => setAdjusting(r), disabled: !canIssue || r.voucher_status !== 'posted' || r.status !== 'none' },
     { label: 'Gửi email người mua…', icon: <Mail size={14} />, onClick: () => email(r), disabled: !canIssue || !OWN.includes(r.status) },
-    { label: 'Lập thông báo sai sót (04/SS)…', icon: <AlertTriangle size={14} />, disabled: !canIssue || !r.id || !r.invoice_no || r.status === 'external',
+    { label: 'Thông báo hoá đơn đã lập sai (04/SS)…', icon: <AlertTriangle size={14} />, disabled: !canIssue || !r.id || !r.invoice_no || r.status === 'external',
       onClick: () => r.id && drillTo('sales/einvoice-error-notices', { prefill: { einvoice_ids: [r.id] } }) },
   ];
 
@@ -263,8 +261,9 @@ export function EInvoiceScreen() {
         </button>
         <button className="btn" disabled={!canIssue || busy || !sel || !posted || sel.status !== 'none'} onClick={() => sel && setAdjusting(sel)}><SlidersHorizontal size={14} /> Điều chỉnh</button>
         <button className="btn" disabled={!canIssue || busy || !live} onClick={() => sel && email(sel)}><Mail size={14} /> Gửi email</button>
-        <button className="btn" disabled={!canIssue || busy || !(live || draft)} onClick={() => sel && (live ? setCancel(sel) : removeDraft(sel))}>
-          <Ban size={14} /> {draft ? 'Bỏ nháp' : 'Huỷ HĐ'}
+        <button className="btn" disabled={!canIssue || busy || !draft} onClick={() => sel && removeDraft(sel)}
+          title="Hoá đơn đã phát hành không huỷ — lập điều chỉnh / thay thế, hoặc thông báo 04/SS-HĐĐT khi chỉ sai tên, địa chỉ… (Điều 10 Thông tư 91/2026/TT-BTC)">
+          <Ban size={14} /> Bỏ nháp
         </button>
         <span className="toolbar-sep" />
         <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
@@ -281,7 +280,6 @@ export function EInvoiceScreen() {
           emptyText="Không có hoá đơn bán hàng / hàng bán trả lại trong kỳ" />
       </div>
       {detail !== null && <EInvoiceDetail id={detail} onClose={() => setDetail(null)} />}
-      {cancel && <CancelDialog row={cancel} onClose={() => setCancel(null)} onDone={() => { setCancel(null); load(); }} />}
       {issuing && <IssueDialog row={issuing.row} replace={issuing.replace} serial={settings ? settings.template_code + settings.serial : ''}
         testOnly={!!(settings && providers.find((p) => p.code === settings.provider)?.test_only)} providers={providers}
         onClose={() => setIssuing(null)} onDone={() => { setIssuing(null); load(); }} />}
@@ -519,49 +517,6 @@ function AdjustDialog({ row, onClose, onDone }: { row: Row; onClose: () => void;
           {list.length === 0 && <tr><td colSpan={6} className="muted c">Khách hàng chưa có hoá đơn điện tử còn hiệu lực.</td></tr>}
         </tbody>
       </table>
-    </Dialog>
-  );
-}
-
-function CancelDialog({ row, onClose, onDone }: { row: Row; onClose: () => void; onDone: () => void }) {
-  const [reason, setReason] = useState('');
-  const [agDesc, setAgDesc] = useState('');
-  const [agDate, setAgDate] = useState<string | null>(null);
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function submit() {
-    if (reason.trim().length < 5) {
-      setErr('Nhập lý do huỷ (ít nhất 5 ký tự).');
-      return;
-    }
-    setBusy(true);
-    try {
-      await post(`/einvoices/${row.id}/cancel`, { reason: reason.trim(), agreement_desc: agDesc.trim() || null, agreement_date: agDate });
-      toast(`Đã huỷ hoá đơn số ${row.invoice_no}.`);
-      onDone();
-    } catch (e) {
-      setErr(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Dialog title={`Huỷ hoá đơn ${row.template_code}${row.serial} số ${row.invoice_no}`} onClose={onClose} width={520}
-      footer={<>
-        {err ? <div className="form-error grow">{err}</div> : <span className="grow" />}
-        <button className="btn" onClick={onClose}>Đóng</button>
-        <button className="btn btn-danger" disabled={busy} onClick={submit}><Ban size={14} /> Huỷ hoá đơn</button>
-      </>}>
-      <p className="small">Chứng từ {row.voucher_no} — {row.customer}. Sau khi huỷ, số hoá đơn không dùng lại; chứng từ được mở để sửa và lập hoá đơn mới.</p>
-      <label className="fld">Lý do huỷ
-        <textarea className="inp" rows={3} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: Sai mã số thuế người mua" />
-      </label>
-      <div className="form-grid two">
-        <label className="fld">Văn bản thoả thuận huỷ
-          <input className="inp" maxLength={255} value={agDesc} onChange={(e) => setAgDesc(e.target.value)} placeholder="VD: Biên bản huỷ hoá đơn số 03" data-testid="cancel-ag-desc" /></label>
-        <label className="fld">Ngày văn bản <DateInput value={agDate} onChange={setAgDate} /></label>
-      </div>
-      <p className="muted small">Kết nối nhà cung cấp thật (VD Viettel) bắt buộc có văn bản thoả thuận; giả lập thì không.</p>
     </Dialog>
   );
 }

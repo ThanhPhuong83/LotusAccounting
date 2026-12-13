@@ -1,5 +1,6 @@
 # Thử live: quản lý hoá đơn điện tử — danh mục mẫu số / ký hiệu (130), chọn ký hiệu khi lập / phát hành; tờ khai đăng ký sử dụng 01/ĐKTĐ-HĐĐT (131);
-# thông báo hoá đơn có sai sót 04/SS-HĐĐT (132); hoá đơn cần xử lý, lịch sử truyền nhận;
+# thông báo hoá đơn đã lập sai 04/SS-HĐĐT (132, rà lại 172 theo NĐ 70/2025 + TT 91/2026: thông báo / giải trình, mẫu Excel, không huỷ hoá đơn đã phát hành);
+# hoá đơn cần xử lý, lịch sử truyền nhận;
 # email gửi hoá đơn (133: mẫu thư, CC, tự gửi; bước gửi thật cần SMTP_SINK=1 + smtp_sink.py C:/temp/smtp177 2525).
 # Chạy: python -I tests/live/t177.py run | ui | clean.
 import io, json, os, subprocess, sys, urllib.request, urllib.error, uuid
@@ -224,35 +225,48 @@ if step in ("run", "ui"):
     call("POST", f"/einvoice/registrations/{r3}/reopen", expect=409)
     call("DELETE", f"/einvoice/registrations/{r3}")
     check(len(call("GET", "/einvoice/registrations")) == 1, "danh sách tờ khai")
-    # 5) Thông báo sai sót 04/SS-HĐĐT.
+    # 5) Thông báo hoá đơn đã lập sai 04/SS-HĐĐT (mẫu từ 01/6/2025: cột (8) Thông báo / Giải trình).
     cands = {c["id"]: c for c in call("GET", "/einvoice/error-notices/candidates?from=2026-01-01&to=2026-12-31")}
     check(sorted(cands) == sorted([e1, e2]), "hoá đơn đã cấp số để chọn")
     nb = lambda lines, kind=1, date="2026-03-15", tno=None, tdate=None: {"kind": kind, "notice_date": date, "place": "Ha Noi", "tax_notice_no": tno,
                                                                          "tax_notice_date": tdate, "note": None, "lines": lines}
     e3 = call("POST", "/einvoices/prepare", {"voucher_id": h3})["id"]
-    call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e3, "nature": "cancel", "reason": "Lap nham"}]), expect=400)        # chưa cấp số
+    call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e3, "nature": "notify", "reason": "Lap nham"}]), expect=400)        # chưa cấp số
     call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e1, "nature": "x", "reason": "Lap nham"}]), expect=400)
-    call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e1, "nature": "cancel", "reason": "a"}] * 2), expect=400)
-    n1 = call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e1, "nature": "cancel", "reason": "Sai ten nguoi mua"},
+    for nat in ("cancel", "adjust", "replace"):                                                                                      # không còn trên mẫu mới
+        call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e1, "nature": nat, "reason": "Sai ten nguoi mua"}]), expect=400)
+    call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e1, "nature": "notify", "reason": "a"}] * 2), expect=400)
+    n1 = call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e1, "nature": "notify", "reason": "Sai ten nguoi mua"},
                                                     {"einvoice_id": e2, "nature": "explain", "reason": "abc"}], kind=2, date="2026-03-03"))["id"]
-    errs = call("GET", f"/einvoice/error-notices/{n1}")["errors"]
-    check(any("lý do" in e for e in errs) and any("số thông báo của cơ quan thuế" in e for e in errs) and any("sau ngày thông báo" in e for e in errs),
-          f"nháp thiếu: {errs}")
+    g1 = call("GET", f"/einvoice/error-notices/{n1}")
+    errs = g1["errors"]
+    check(any("lý do" in e for e in errs) and any("số thông báo của cơ quan thuế" in e for e in errs) and any("sau ngày thông báo" in e for e in errs)
+          and any("giải trình" in e for e in errs), f"nháp thiếu: {errs}")
+    check(g1["legacy"] is False and g1["form_name"] == "Thông báo hóa đơn điện tử đã lập sai" and "70/2025" in g1["legal_basis"], "mẫu theo NĐ 70/2025")
     call("POST", f"/einvoice/error-notices/{n1}/submit", {"date": None, "reference": None}, expect=400)
-    call("PUT", f"/einvoice/error-notices/{n1}", nb([{"einvoice_id": e1, "nature": "cancel", "reason": "Sai ten nguoi mua"},
+    call("PUT", f"/einvoice/error-notices/{n1}", nb([{"einvoice_id": e1, "nature": "explain", "reason": "Hoa don lap dung hop dong"},
                                                     {"einvoice_id": e2, "nature": "explain", "reason": "Sai dia chi, da giai trinh"}], kind=2,
                                                    tno="123/TB-CCT", tdate="2026-03-14"))
     check(call("GET", f"/einvoice/error-notices/{n1}")["errors"] == [], "đủ thông tin")
-    x = call("GET", f"/einvoice/error-notices/{n1}/xml", raw=True).decode("utf-8")
-    check("<MSo>04/SS-HĐĐT</MSo>" in x and "<Loai>2</Loai>" in x and "<So>123/TB-CCT</So>" in x and "<KHHDon>K26TBB</KHHDon>" in x
-          and "<TCTBao>1</TCTBao>" in x and "<TCTBao>4</TCTBao>" in x and "<TCQT>Chi cuc Thue quan Ba Dinh</TCQT>" in x and x.count("<HDon>") == 2, "XML thông báo")
+    call("GET", f"/einvoice/error-notices/{n1}/xml", expect=409)                                                                      # XML mẫu mới chưa công bố
+    wb = openpyxl.load_workbook(io.BytesIO(call("GET", f"/einvoice/error-notices/{n1}/xlsx", raw=True)))
+    cells = [str(c.value) for r in wb.active.iter_rows() for c in r if c.value is not None]
+    hdr = cells.index("STT")
+    check(cells[hdr:hdr + 9] == ["STT", "Mã CQT cấp", "Ký hiệu mẫu hóa đơn", "Ký hiệu hóa đơn", "Số hóa đơn điện tử", "Ngày lập hóa đơn",
+                                  "Loại hóa đơn điện tử", "Thông báo/ Giải trình", "Lý do/Thông báo của CQT"]
+          and "THÔNG BÁO HÓA ĐƠN ĐIỆN TỬ ĐÃ LẬP SAI" in cells and "K26TBB" in cells and cells.count("Giải trình") == 2
+          and "Kính gửi: Chi cuc Thue quan Ba Dinh" in cells
+          and "Sai dia chi, da giai trinh (Thông báo của CQT số 123/TB-CCT ngày 14/03/2026)" in cells, f"mẫu Excel 9 cột ({cells[hdr:hdr + 9]})")
     call("POST", f"/einvoice/error-notices/{n1}/submit", {"date": "2026-03-16", "reference": "GD-SS-1"})
     call("PUT", f"/einvoice/error-notices/{n1}", nb([]), expect=409)
-    check(rows()[h1]["error_notice"] == "Đã gửi · huỷ", f"màn hoá đơn: cột thông báo sai sót ({rows()[h1]['error_notice']})")
+    check(rows()[h1]["error_notice"] == "Đã gửi · giải trình", f"màn hoá đơn: cột thông báo sai sót ({rows()[h1]['error_notice']})")
     call("POST", f"/einvoice/error-notices/{n1}/accept", {"date": "2026-03-17", "reference": "TB-SS-1"})
     check(rows()[h2]["error_notice"] == "CQT đã tiếp nhận · giải trình", "tiếp nhận")
     check(call("GET", "/einvoice/error-notices/candidates?from=2026-01-01&to=2026-12-31")[0]["notices"] == str(n1), "hoá đơn đã có thông báo")
-    n2 = call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e2, "nature": "adjust", "reason": "Sai don gia"}]))["id"]
+    n2 = call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e2, "nature": "explain", "reason": "Sai dia chi nguoi mua"}]))["id"]
+    check(any("chỉ thông báo" in e for e in call("GET", f"/einvoice/error-notices/{n2}")["errors"]), "người bán tự phát hiện: chỉ thông báo")
+    call("PUT", f"/einvoice/error-notices/{n2}", nb([{"einvoice_id": e2, "nature": "notify", "reason": "Sai dia chi nguoi mua"}]))
+    check(rows()[h2]["error_notice"] == "Nháp · thông báo", f"nhãn thông báo ({rows()[h2]['error_notice']})")
     call("POST", f"/einvoice/error-notices/{n2}/submit", {"date": None, "reference": None})
     call("POST", f"/einvoice/error-notices/{n2}/reject", {"date": None, "reason": "Khong dung mau"})
     call("POST", f"/einvoice/error-notices/{n2}/reopen")
@@ -267,7 +281,9 @@ if step in ("run", "ui"):
     sql(f"update einvoices set status = 'error', error = 'Ma so thue nguoi mua khong ton tai' where id = {e4}")
     e5 = call("POST", "/einvoices/prepare", {"voucher_id": h5})["id"]
     call("POST", f"/einvoices/{e5}/issue", {"issue_date": "2026-03-21"})
-    call("POST", f"/einvoices/{e5}/cancel", {"reason": "Khach huy don hang"})
+    call("POST", f"/einvoices/{e5}/cancel", {"reason": "Khach huy don hang"}, expect=409)                 # TT 91/2026: không huỷ hoá đơn đã phát hành
+    # Dữ liệu cũ: hoá đơn lập trước 01/6/2025 đã huỷ (mẫu 04/SS cũ còn tính chất huỷ) — nhắc lập thông báo.
+    sql(f"update einvoices set status = 'cancelled', cancel_reason = 'Khach huy don hang', issue_date = '2025-05-21' where id = {e5}")
     e6 = call("POST", "/einvoices/prepare", {"voucher_id": h6})["id"]
     call("POST", f"/einvoices/{e6}/issue", {"issue_date": "2026-03-22"})
     sql(f"update einvoices set status = 'sent', updated_at = now() - interval '2 days' where id = {e6}; update einvoices set tax_auth_code = null where id = {e2}")
@@ -281,10 +297,11 @@ if step in ("run", "ui"):
     check(rf["checked_count"] == 2 and rf["changed"] == 0, f"cập nhật hàng loạt ({rf})")
     ev = call("GET", f"/einvoices/events?from=2026-01-01&to=2026-12-31")
     acts = {x["action"] for x in ev}
-    check({"prepare", "issue", "cancel", "refresh"} <= acts and ev[0]["id"] > ev[-1]["id"], f"lịch sử truyền nhận ({sorted(acts)})")
-    cn = call("GET", "/einvoices/events?from=2026-01-01&to=2026-12-31&action=cancel")
-    check(len(cn) == 1 and cn[0]["einvoice_id"] == e5 and cn[0]["message"] == "Khach huy don hang", "lọc thao tác huỷ")
-    call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e5, "nature": "cancel", "reason": "Khach huy don hang"}], date="2026-03-22"))
+    check({"prepare", "issue", "refresh"} <= acts and "cancel" not in acts and ev[0]["id"] > ev[-1]["id"], f"lịch sử truyền nhận ({sorted(acts)})")
+    iss = call("GET", "/einvoices/events?from=2026-01-01&to=2026-12-31&action=issue")
+    check(iss and all(x["action"] == "issue" for x in iss), "lọc thao tác phát hành")
+    call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e5, "nature": "cancel", "reason": "Khach huy don hang"}], date="2026-03-22"), expect=400)
+    call("POST", "/einvoice/error-notices", nb([{"einvoice_id": e5, "nature": "cancel", "reason": "Khach huy don hang"}], date="2025-05-22"))
     check(e5 not in {x["id"] for x in call("GET", "/einvoices/problems")}, "đã lập thông báo: hết nhắc")
     # 7) Email gửi hoá đơn: mẫu thư, CC, tự gửi khi phát hành.
     call("PUT", "/mail-templates/invoice-request", {"templates": [{"min_days": 0, "subject": "De nghi {{ten_ncc}}", "body": "{{bang_hang}}"}]})  # trước lỗi ràng buộc

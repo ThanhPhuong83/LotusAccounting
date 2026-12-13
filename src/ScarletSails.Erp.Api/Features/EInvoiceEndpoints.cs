@@ -568,8 +568,9 @@ public sealed partial class EInvoiceService(Db db)
     }
 
     /// <summary>
-    /// Bản nháp/lỗi: bỏ hẳn. Đã phát hành: gửi huỷ qua nhà cung cấp rồi đánh dấu huỷ (giữ lại để đối chiếu).
-    /// Không huỷ: hoá đơn đã bị thay thế, hoá đơn thay thế đã phát hành (lập thay thế tiếp), hoá đơn đã có thay thế / điều chỉnh.
+    /// Bản nháp/lỗi: bỏ hẳn. Đã phát hành: từ 01/7/2026 không huỷ — Điều 10 Thông tư 91/2026/TT-BTC chỉ cho thông báo (04/SS-HĐĐT, sai tên, địa chỉ…),
+    /// điều chỉnh hoặc thay thế; Điều 24: hoá đơn lập theo Nghị định 123/2020, 70/2025 cũng điều chỉnh / thay thế. Trước ngày đó (dữ liệu cũ):
+    /// gửi huỷ qua nhà cung cấp rồi đánh dấu huỷ. Không huỷ: hoá đơn đã bị thay thế, hoá đơn thay thế đã phát hành, hoá đơn đã có thay thế / điều chỉnh.
     /// </summary>
     public async Task CancelAsync(int companyId, int userId, long id, string reason, CancellationToken ct, string? agreementDesc = null, DateTime? agreementDate = null)
     {
@@ -590,6 +591,10 @@ public sealed partial class EInvoiceService(Db db)
             await tx.CommitAsync(ct);
             return;
         }
+        if (DateTime.Today >= ErrorNoticeRules.Tt91From)
+            throw new ErpException("Không huỷ hoá đơn điện tử đã phát hành (Điều 10, Điều 24 Thông tư 91/2026/TT-BTC): sai mã số thuế, số tiền, thuế suất, tiền thuế, "
+                                   + "hàng hoá… thì lập hoá đơn điều chỉnh hoặc thay thế; chỉ sai tên, địa chỉ, số tiền bằng chữ… thì lập thông báo 04/SS-HĐĐT "
+                                   + "(Hoá đơn › Thông báo hoá đơn đã lập sai).", 409);
         if (inv.Kind == "replace") throw new ErpException("Hoá đơn thay thế đã phát hành không huỷ được — nếu còn sai, lập hoá đơn thay thế cho chính hoá đơn này.", 409);
         if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from einvoices where related_id = @id and status <> 'cancelled')", new { id }, tx))
             throw new ErpException("Hoá đơn đã có hoá đơn thay thế / điều chỉnh — không huỷ được.", 409);
@@ -834,7 +839,7 @@ public static class EInvoiceEndpoints
                        (select x.id from einvoices x where x.related_id = e.id and x.kind = 'replace' and x.status in ('draft','error') limit 1) as pending_replace_id,
                        e.total_payment as invoice_total,
                        (select case n.status when 'draft' then 'Nháp' when 'sent' then 'Đã gửi' when 'accepted' then 'CQT đã tiếp nhận' else 'Không tiếp nhận' end
-                               || ' · ' || case l.nature when 'cancel' then 'huỷ' when 'adjust' then 'điều chỉnh' when 'replace' then 'thay thế' else 'giải trình' end
+                               || ' · ' || case l.nature when 'notify' then 'thông báo' when 'cancel' then 'huỷ' when 'adjust' then 'điều chỉnh' when 'replace' then 'thay thế' else 'giải trình' end
                         from einvoice_error_notice_lines l join einvoice_error_notices n on n.id = l.notice_id
                         where l.einvoice_id = e.id order by n.id desc limit 1) as error_notice,
                        case when exists(select 1 from einvoice_vouchers g where g.einvoice_id = e.id) then

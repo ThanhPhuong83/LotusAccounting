@@ -1,5 +1,24 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Rà lại 04/SS-HĐĐT theo NĐ 70/2025 → NĐ 254/2026 + TT 91/2026 (172)
+- Người dùng: "rà lại 04/SS theo Nghị định 70/2025 nhé". Tra nguyên văn: NĐ 254/2026/NĐ-CP (Điều 43: thay NĐ 123/2020, NĐ 70/2025 từ 01/7/2026) và
+  TT 91/2026/TT-BTC (thay TT 32/2025, hiệu lực 01/7/2026) — đọc bản DOCX Công báo. TT 91 Điều 10: khoản 1a (sai tên, địa chỉ, số tiền bằng chữ…, không sai MST /
+  số tiền / thuế suất / tiền thuế / hàng hoá → thông báo người mua + gửi 04/SS, không lập lại), 1b (sai còn lại → điều chỉnh / thay thế), 1đ (Bảng tổng hợp → điều
+  chỉnh kỳ sau, không gửi 04/SS), khoản 3 (CQT gửi 01/TB-RSĐT → giải trình / điều chỉnh / thay thế); không còn huỷ hoá đơn đã lập; Điều 24: hoá đơn theo NĐ 123 / 70
+  cũng điều chỉnh / thay thế. Mẫu 04/SS-HĐĐT Phụ lục III (cùng 9 cột như Phụ lục IA NĐ 70/2025): "THÔNG BÁO HÓA ĐƠN ĐIỆN TỬ ĐÃ LẬP SAI", cột (8) "Thông báo/ Giải
+  trình", (9) "Lý do/Thông báo của CQT", ký người mua (nếu có) + người nộp thuế. Điều 3: định dạng dữ liệu do Cục Thuế công bố — chưa tìm được tài liệu XML mới.
+- 172: `einvoice_error_notice_lines.nature` thêm `notify` (giữ cancel / adjust / replace cho thông báo cũ).
+- `ErrorNoticeRules`: thời kỳ theo ngày thông báo (trước 01/6/2025 mẫu TT 78 + XML cũ; từ 01/6/2025 NĐ 70 Phụ lục IA; từ 01/7/2026 TT 91 Phụ lục III); loại 1 →
+  "Thông báo", loại 2 → "Giải trình" (kèm số / ngày 01/TB-RSĐT ở cột 9); không thông báo cho hoá đơn đã bị thay thế / đã huỷ; XML mẫu mới → 409 (không tự dựng).
+  `GET /einvoice/error-notices/{id}/xlsx`: mẫu Excel đúng bố cục văn bản (cột 7 = loại hoá đơn theo ký hiệu mẫu, Điều 4 khoản 1 TT 91).
+- Huỷ hoá đơn đã phát hành: từ 01/7/2026 → 409 (Điều 10, 24 TT 91); bỏ nháp vẫn được. Web: bỏ hộp / nút / menu huỷ; màn 04/SS đổi tên "đã lập sai", hướng dẫn
+  theo Điều 10, cột (8) tự theo loại, nút Tải mẫu (Excel), Tải XML chỉ cho mẫu cũ. Hoá đơn cần xử lý "đã huỷ chưa có 04/SS" chỉ cho hoá đơn lập trước 01/6/2025.
+- Test: unit 967/967 (thêm thời kỳ / tính chất / mẫu Excel); t177 (04/SS mẫu mới + Excel + huỷ → 409 + dữ liệu huỷ cũ), t170 (huỷ gộp → 409), t217 (Viettel /
+  giả lập huỷ → 409, không gọi huỷ sang Viettel); ui/erp-177-shot.js, ui/erp-217-shot.js UI OK; hồi quy 20 kịch bản.
+- Chưa làm: XML 04/SS mẫu mới (chờ Cục Thuế công bố), bảng kê 01/BK-ĐCTT (nhiều hoá đơn sai của một người mua trong tháng), thoả thuận người mua tổ chức / thông
+  báo người mua cá nhân trước khi điều chỉnh / thay thế chưa tự kiểm, 6a (đã thay thế thì sau đó chỉ thay thế) chưa chặn chiều thay thế → điều chỉnh, 01/ĐKTĐ
+  theo mẫu TT 91 chưa đối chiếu lại.
+
 ## 2026-12-13 — Claude — Đồng bộ hoá đơn điện tử với nhà cung cấp (171)
 - Người dùng: "tiếp tục làm các mục còn lại trong menu Hóa đơn". Rà lại menu: kết nối (170), khởi tạo mẫu (ký hiệu 130 + mẫu thể hiện của nhà cung cấp),
   01/ĐKTĐ (131), 04/SS (132), hoá đơn không hợp lệ, email (133), lịch sử truyền nhận đã có. Còn: bản thể hiện của nhà cung cấp, trạng thái thanh toán (170 luôn gửi

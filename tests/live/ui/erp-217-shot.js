@@ -57,14 +57,16 @@ const { chromium } = require('playwright');
   say(g.includes('Viettel thu') && g.includes('1/001') && g.includes('Mặc định (mặc định)'), `ký hiệu: kết nối / mã mẫu: ${g.slice(0, 220)}`);
   await p.screenshot({ path: `erp/${name}-series.png`, fullPage: true });
 
-  // 3) Hoá đơn điện tử: huỷ có văn bản thoả thuận; chi tiết có tra theo mã giao dịch.
+  // 3) Hoá đơn điện tử: hoá đơn đã phát hành không huỷ (TT 91/2026) — chỉ còn "Bỏ nháp"; chi tiết có tra theo mã giao dịch.
   await p.goto(E + '/#/sales/einvoices'); await p.waitForTimeout(2500);
   const r3 = rows().filter({ hasText: '2.200.000' }).first();
   await r3.click(); await p.waitForTimeout(300);
-  await p.locator('.toolbar button', { hasText: 'Huỷ HĐ' }).click(); await p.waitForTimeout(800);
-  say(await p.locator('[data-testid=cancel-ag-desc]').count() === 1, 'hộp huỷ có văn bản thoả thuận');
+  say(await p.locator('.toolbar button', { hasText: 'Huỷ HĐ' }).count() === 0
+      && await p.locator('.toolbar button', { hasText: 'Bỏ nháp' }).isDisabled(), 'không còn nút huỷ hoá đơn đã phát hành');
+  await r3.click({ button: 'right' }); await p.waitForTimeout(400);
+  say(await p.getByText('Huỷ hoá đơn…').count() === 0, 'menu dòng: không còn huỷ hoá đơn');
   await p.screenshot({ path: `erp/${name}-cancel.png` });
-  await p.locator('.dlg button', { hasText: 'Đóng' }).last().click(); await p.waitForTimeout(500);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   await p.locator('.toolbar button', { hasText: 'Chi tiết' }).click(); await p.waitForTimeout(1500);
   const det = flat(await p.locator('.dlg').last().innerText());
   say(det.includes('Tra theo mã giao dịch') && det.includes('Lấy XML có chữ ký') && det.includes('C26TVT'), `chi tiết: tra mã giao dịch, XML có chữ ký: ${det.slice(0, 160)}`);

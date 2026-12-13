@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download, Pencil, Plus, RefreshCw, Send, Trash2, Undo2, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Info, Pencil, Plus, RefreshCw, Send, Trash2, Undo2, XCircle } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { DateInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -10,7 +10,7 @@ import { can } from '../../lib/session';
 import { StepDialog } from './EInvoiceRegistrationScreen';
 import { EINV_STATUS } from './EInvoiceScreens';
 
-type Nature = 'cancel' | 'adjust' | 'replace' | 'explain';
+type Nature = 'notify' | 'explain' | 'cancel' | 'adjust' | 'replace';
 type Line = {
   einvoice_id: number; nature: Nature; reason: string; template_code: string; serial: string; invoice_no: number; issue_date: string;
   einvoice_status: string; voucher_no: string; customer: string | null; total: number;
@@ -19,6 +19,7 @@ type Notice = {
   id: number; kind: 1 | 2; notice_date: string; place: string | null; tax_notice_no: string | null; tax_notice_date: string | null;
   status: 'draft' | 'sent' | 'accepted' | 'rejected'; sent_date: string | null; transaction_no: string | null; result_date: string | null;
   result_no: string | null; reject_reason: string | null; note: string | null; invoices: string; lines: Line[]; errors: string[];
+  legacy: boolean; form_name: string; legal_basis: string;
 };
 type Candidate = {
   id: number; template_code: string; serial: string; invoice_no: number; issue_date: string; status: string; voucher_no: string;
@@ -28,7 +29,14 @@ type Form = { kind: 1 | 2; notice_date: string; place: string | null; tax_notice
 /** Lập thông báo từ màn Hoá đơn điện tử: hoá đơn đã chọn. */
 export type ErrorNoticePrefill = { einvoice_ids: number[] };
 
-export const NATURES: Record<Nature, string> = { cancel: 'Huỷ', adjust: 'Điều chỉnh', replace: 'Thay thế', explain: 'Giải trình' };
+export const NATURES: Record<Nature, string> = { notify: 'Thông báo', explain: 'Giải trình', cancel: 'Huỷ', adjust: 'Điều chỉnh', replace: 'Thay thế' };
+/** Mẫu cũ (Thông tư 78/2021): huỷ / điều chỉnh / thay thế / giải trình — chỉ cho thông báo lập trước 01/6/2025. */
+const LEGACY_NATURES: Nature[] = ['cancel', 'adjust', 'replace', 'explain'];
+/** Từ 01/6/2025 (Nghị định 70/2025, nay Thông tư 91/2026/TT-BTC Phụ lục III) mẫu 04/SS-HĐĐT 9 cột, cột (8) "Thông báo/ Giải trình". */
+export const NEW_FORM_FROM = '2025-06-01';
+const isLegacy = (date: string) => date.slice(0, 10) < NEW_FORM_FROM;
+/** Mẫu mới: người bán tự phát hiện → Thông báo; theo thông báo rà soát của CQT (01/TB-RSĐT) → Giải trình. */
+const natureFor = (kind: 1 | 2): Nature => (kind === 2 ? 'explain' : 'notify');
 const STATUS: Record<Notice['status'], { label: string; cls: string }> = {
   draft: { label: 'Nháp', cls: 'badge-info' }, sent: { label: 'Đã gửi CQT', cls: 'badge-warn' },
   accepted: { label: 'CQT đã tiếp nhận', cls: 'badge-ok' }, rejected: { label: 'Không tiếp nhận', cls: 'badge-err' },
@@ -36,8 +44,8 @@ const STATUS: Record<Notice['status'], { label: string; cls: string }> = {
 const SCREEN = 'sales/einvoice-error-notices';
 
 /**
- * Thông báo hoá đơn điện tử có sai sót (mẫu 04/SS-HĐĐT): chọn hoá đơn đã cấp số, tính chất (huỷ / điều chỉnh / thay thế / giải trình) và lý do;
- * tải XML để ký, nộp; ghi nhận đã gửi và kết quả tiếp nhận của cơ quan thuế.
+ * Thông báo hoá đơn điện tử đã lập sai (mẫu 04/SS-HĐĐT): chọn hoá đơn đã cấp số, cột "Thông báo/ Giải trình" theo loại thông báo, lý do;
+ * tải mẫu Excel 9 cột (XML chỉ cho mẫu trước 01/6/2025); ghi nhận đã gửi và kết quả tiếp nhận của cơ quan thuế.
  */
 export function EInvoiceErrorNoticeScreen() {
   const [from, setFrom] = useState<string | null>(isoYearStart());
@@ -94,7 +102,7 @@ export function EInvoiceErrorNoticeScreen() {
     { key: 'kind', title: 'Loại', width: 190, value: (r) => (r.kind === 1 ? 'Người bán tự phát hiện' : `Theo TB của CQT ${r.tax_notice_no ?? ''}`) },
     { key: 'status', title: 'Trạng thái', width: 130, value: (r) => STATUS[r.status].label, render: (r) => <span className={'badge ' + STATUS[r.status].cls}>{STATUS[r.status].label}</span> },
     { key: 'invoices', title: 'Hoá đơn (ký hiệu/số)', width: 260 },
-    { key: 'natures', title: 'Tính chất', width: 160, value: (r) => [...new Set(r.lines.map((l) => NATURES[l.nature]))].join(', ') },
+    { key: 'natures', title: 'Thông báo/ Giải trình', width: 160, value: (r) => [...new Set(r.lines.map((l) => NATURES[l.nature]))].join(', ') },
     { key: 'sent_date', title: 'Ngày gửi', type: 'date', width: 92 },
     { key: 'transaction_no', title: 'Mã giao dịch', width: 130 },
     { key: 'result_date', title: 'Ngày kết quả', type: 'date', width: 96 },
@@ -109,7 +117,7 @@ export function EInvoiceErrorNoticeScreen() {
     { key: 'customer', title: 'Khách hàng', width: 220 },
     { key: 'total', title: 'Tổng thanh toán', type: 'money', width: 120 },
     { key: 'einvoice_status', title: 'Trạng thái HĐ', width: 120, value: (l) => EINV_STATUS[l.einvoice_status]?.label ?? l.einvoice_status },
-    { key: 'nature', title: 'Tính chất', width: 100, value: (l) => NATURES[l.nature] },
+    { key: 'nature', title: 'Thông báo/ Giải trình', width: 120, value: (l) => NATURES[l.nature] },
     { key: 'reason', title: 'Lý do', width: 320 },
   ], []);
 
@@ -119,7 +127,12 @@ export function EInvoiceErrorNoticeScreen() {
         <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditing({ id: null, form: emptyForm() })}><Plus size={15} /> Lập thông báo</button>
         <button className="btn" disabled={!canEdit || sel?.status !== 'draft'} onClick={() => sel && setEditing({ id: sel.id, form: formOf(sel) })}><Pencil size={15} /> Sửa</button>
         <button className="btn" disabled={!canEdit || sel?.status !== 'draft'} onClick={() => sel && remove(sel)}><Trash2 size={15} /> Xoá</button>
-        <button className="btn" disabled={!sel} onClick={() => sel && download(`/einvoice/error-notices/${sel.id}/xml`, `04_SS_HDDT_${sel.id}.xml`).catch((e) => toast(errorText(e), 'error'))}>
+        <button className="btn" disabled={!sel} data-testid="notice-xlsx"
+          onClick={() => sel && download(`/einvoice/error-notices/${sel.id}/xlsx`, `04_SS_HDDT_${sel.id}.xlsx`).catch((e) => toast(errorText(e), 'error'))}>
+          <FileSpreadsheet size={15} /> Tải mẫu (Excel)
+        </button>
+        <button className="btn" disabled={!sel?.legacy} title={sel && !sel.legacy ? 'Định dạng XML mẫu 04/SS-HĐĐT từ 01/6/2025 do Cục Thuế công bố — chưa có; dùng mẫu Excel' : undefined}
+          onClick={() => sel && download(`/einvoice/error-notices/${sel.id}/xml`, `04_SS_HDDT_${sel.id}.xml`).catch((e) => toast(errorText(e), 'error'))}>
           <Download size={15} /> Tải XML
         </button>
         <span className="toolbar-sep" />
@@ -135,9 +148,10 @@ export function EInvoiceErrorNoticeScreen() {
       <div className="split-top">
         <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} selectedKey={sel?.id} onSelect={setSel} loading={loading}
           onOpen={(r) => canEdit && r.status === 'draft' && setEditing({ id: r.id, form: formOf(r) })}
-          storageKey="einvoice-error-notices" exportName="Thong bao 04-SS-HDDT" emptyText="Chưa có thông báo hoá đơn có sai sót trong khoảng ngày" />
+          storageKey="einvoice-error-notices" exportName="Thong bao 04-SS-HDDT" emptyText="Chưa có thông báo hoá đơn đã lập sai trong khoảng ngày" />
       </div>
       <div className="split-bottom">
+        {sel && <div className="muted small" style={{ margin: '6px 8px 0' }} data-testid="notice-basis">{sel.form_name} — {sel.legal_basis}</div>}
         {sel && sel.errors.length > 0 && (
           <div className="check-strip warn" style={{ margin: 8 }} data-testid="notice-errors"><AlertTriangle size={14} /> Cần bổ sung trước khi gửi:
             {sel.errors.map((e, i) => <span key={i} style={{ flexBasis: '100%' }}>• {e}</span>)}
@@ -169,7 +183,7 @@ function NoticeDialog({ id, initial, pick, onClose, onSaved }: { id: number | nu
   const [err, setErr] = useState('');
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
   const toLine = (c: Candidate): Line => ({
-    einvoice_id: c.id, nature: 'explain', reason: '', template_code: c.template_code, serial: c.serial, invoice_no: c.invoice_no, issue_date: c.issue_date,
+    einvoice_id: c.id, nature: isLegacy(f.notice_date) ? 'explain' : natureFor(f.kind), reason: '', template_code: c.template_code, serial: c.serial, invoice_no: c.invoice_no, issue_date: c.issue_date,
     einvoice_status: c.status, voucher_no: c.voucher_no, customer: c.customer, total: c.total,
   });
 
@@ -177,8 +191,8 @@ function NoticeDialog({ id, initial, pick, onClose, onSaved }: { id: number | nu
     if (!from || !to) return;
     get<Candidate[]>('/einvoice/error-notices/candidates', { from, to }).then((list) => {
       setCands(list);
-      // Lập từ màn Hoá đơn điện tử: đưa sẵn các hoá đơn đã chọn (huỷ nếu hoá đơn đã huỷ, còn lại giải trình).
-      if (pick?.length) setF((x) => (x.lines.length ? x : { ...x, lines: list.filter((c) => pick.includes(c.id)).map((c) => ({ ...toLine(c), nature: c.status === 'cancelled' ? 'cancel' : 'explain' })) }));
+      // Lập từ màn Hoá đơn điện tử: đưa sẵn các hoá đơn đã chọn.
+      if (pick?.length) setF((x) => (x.lines.length ? x : { ...x, lines: list.filter((c) => pick.includes(c.id)).map(toLine) }));
     }, (e) => setErr(errorText(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to]);
@@ -186,6 +200,13 @@ function NoticeDialog({ id, initial, pick, onClose, onSaved }: { id: number | nu
   const chosen = new Set(f.lines.map((l) => l.einvoice_id));
   const toggle = (c: Candidate) => set({ lines: chosen.has(c.id) ? f.lines.filter((l) => l.einvoice_id !== c.id) : [...f.lines, toLine(c)] });
   const setLine = (i: number, p: Partial<Line>) => set({ lines: f.lines.map((l, k) => (k === i ? { ...l, ...p } : l)) });
+  const legacy = isLegacy(f.notice_date);
+  // Mẫu mới: cột (8) đi theo loại thông báo — đổi loại / ngày thì đặt lại.
+  const reshape = (p: Partial<Form>) => setF((x) => {
+    const n = { ...x, ...p };
+    if (isLegacy(n.notice_date)) return { ...n, lines: n.lines.map((l) => (LEGACY_NATURES.includes(l.nature) ? l : { ...l, nature: 'explain' })) };
+    return { ...n, lines: n.lines.map((l) => ({ ...l, nature: natureFor(n.kind) })) };
+  });
 
   async function save() {
     setBusy(true);
@@ -202,32 +223,47 @@ function NoticeDialog({ id, initial, pick, onClose, onSaved }: { id: number | nu
     }
   }
   return (
-    <Dialog title={`${id ? 'Sửa' : 'Lập'} thông báo hoá đơn điện tử có sai sót (04/SS-HĐĐT)`} onClose={onClose} width={1000}
-      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="muted small grow">Hoá đơn có sai sót: lập hoá đơn điều chỉnh / thay thế ở màn Hoá đơn điện tử và thông báo tại đây khi quy định yêu cầu.</span>}
+    <Dialog title={`${id ? 'Sửa' : 'Lập'} thông báo hoá đơn điện tử đã lập sai (04/SS-HĐĐT)`} onClose={onClose} width={1000}
+      footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow" />}
         <button className="btn" onClick={onClose}>Huỷ</button>
         <button className="btn btn-primary" disabled={busy} onClick={save}>Lưu</button></>}>
       <div className="form-grid">
         <label className="fld"><span>Loại thông báo</span>
-          <select className="inp" value={f.kind} onChange={(e) => set({ kind: Number(e.target.value) as 1 | 2 })}>
+          <select className="inp" value={f.kind} onChange={(e) => reshape({ kind: Number(e.target.value) as 1 | 2 })} data-testid="notice-kind">
             <option value={1}>1 — Người bán tự phát hiện sai sót</option><option value={2}>2 — Theo thông báo rà soát của cơ quan thuế</option>
           </select></label>
-        <label className="fld"><span>Ngày lập</span><DateInput value={f.notice_date} onChange={(v) => set({ notice_date: v ?? isoToday() })} /></label>
+        <label className="fld"><span>Ngày lập</span><DateInput value={f.notice_date} onChange={(v) => reshape({ notice_date: v ?? isoToday() })} /></label>
         <label className="fld"><span>Địa danh</span><input className="inp" value={f.place ?? ''} onChange={(e) => set({ place: e.target.value || null })} /></label>
         {f.kind === 2 && <>
           <label className="fld"><span>Số thông báo của CQT</span><input className="inp" value={f.tax_notice_no ?? ''} onChange={(e) => set({ tax_notice_no: e.target.value || null })} /></label>
           <label className="fld"><span>Ngày thông báo của CQT</span><DateInput value={f.tax_notice_date} onChange={(v) => set({ tax_notice_date: v })} /></label>
         </>}
       </div>
+      {legacy ? (
+        <div className="check-strip warn" style={{ marginTop: 8 }} data-testid="notice-guide"><AlertTriangle size={14} /> Ngày lập trước 01/6/2025: mẫu cũ (Thông tư 78/2021/TT-BTC,
+          tính chất huỷ / điều chỉnh / thay thế / giải trình) — chỉ dùng để ghi nhận thông báo đã gửi trước đây.</div>
+      ) : (
+        <div className="check-strip" style={{ marginTop: 8 }} data-testid="notice-guide">
+          <span style={{ flexBasis: '100%' }}><Info size={14} style={{ verticalAlign: -2, marginRight: 4 }} />{f.notice_date >= '2026-07-01' ? 'Mẫu số 04/SS-HĐĐT Phụ lục III Thông tư 91/2026/TT-BTC' : 'Mẫu số 04/SS-HĐĐT Phụ lục IA Nghị định 70/2025/NĐ-CP'} — Điều 10:</span>
+          <span style={{ flexBasis: '100%' }}>• Loại 1 — chỉ sai tên, địa chỉ, số tiền bằng chữ hoặc nội dung khác, không sai mã số thuế, số tiền, thuế suất, tiền thuế, hàng hoá:
+            thông báo người mua và gửi thông báo này, không lập lại hoá đơn (cột "Thông báo").</span>
+          <span style={{ flexBasis: '100%' }}>• Sai mã số thuế, số tiền, thuế suất, tiền thuế, hàng hoá…: lập hoá đơn điều chỉnh / thay thế ở màn Hoá đơn điện tử — không còn huỷ hoá đơn, không gửi thông báo này.</span>
+          <span style={{ flexBasis: '100%' }}>• Loại 2 — cơ quan thuế gửi thông báo rà soát (01/TB-RSĐT): giải trình tại đây hoặc điều chỉnh / thay thế (cột "Giải trình").</span>
+          <span style={{ flexBasis: '100%' }}>• Hoá đơn đã chuyển dữ liệu theo Bảng tổng hợp: điều chỉnh trên Bảng tổng hợp kỳ sau, không gửi thông báo này.</span>
+        </div>
+      )}
       <div className="panel-title" style={{ marginTop: 10 }}>Hoá đơn trên thông báo ({f.lines.length})</div>
       <table className="mini-table">
-        <thead><tr><th>Ký hiệu / số</th><th>Ngày HĐ</th><th>Khách hàng</th><th className="num">Tổng thanh toán</th><th style={{ width: 130 }}>Tính chất</th><th>Lý do</th><th style={{ width: 30 }} /></tr></thead>
+        <thead><tr><th>Ký hiệu / số</th><th>Ngày HĐ</th><th>Khách hàng</th><th className="num">Tổng thanh toán</th><th style={{ width: 130 }}>{legacy ? 'Tính chất' : 'Thông báo/ Giải trình'}</th><th>Lý do</th><th style={{ width: 30 }} /></tr></thead>
         <tbody>
           {f.lines.map((l, i) => (
             <tr key={l.einvoice_id}>
               <td className="mono">{l.template_code}{l.serial} / {l.invoice_no}</td><td>{fmtDate(l.issue_date)}</td><td>{l.customer}</td><td className="num">{fmtMoney(l.total)}</td>
-              <td><select className="inp" value={l.nature} onChange={(e) => setLine(i, { nature: e.target.value as Nature })}>
-                {Object.entries(NATURES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
-              <td><input className="inp" value={l.reason} maxLength={500} placeholder="VD: Sai địa chỉ người mua" onChange={(e) => setLine(i, { reason: e.target.value })} /></td>
+              <td>{legacy ? (
+                <select className="inp" value={l.nature} onChange={(e) => setLine(i, { nature: e.target.value as Nature })}>
+                  {LEGACY_NATURES.map((k) => <option key={k} value={k}>{NATURES[k]}</option>)}</select>
+              ) : <span data-testid="line-nature">{NATURES[l.nature]}</span>}</td>
+              <td><input className="inp" value={l.reason} maxLength={500} placeholder={f.kind === 2 ? 'VD: Giải trình: hoá đơn lập đúng theo hợp đồng…' : 'VD: Sai địa chỉ người mua'} onChange={(e) => setLine(i, { reason: e.target.value })} /></td>
               <td><button className="icon-btn" onClick={() => set({ lines: f.lines.filter((_, k) => k !== i) })}><Trash2 size={13} /></button></td>
             </tr>
           ))}

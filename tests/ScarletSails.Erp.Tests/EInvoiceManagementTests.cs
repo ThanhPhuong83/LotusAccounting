@@ -78,24 +78,29 @@ public class EInvoiceManagementTests
         Assert.Contains(w, x => x.Contains("hoá đơn bán hàng"));
     }
 
-    private static ErrorNoticeDoc Notice(int kind = 1, params ErrorNoticeLine[] lines) => new(kind, new DateTime(2026, 3, 15), "Hà Nội",
-        kind == 2 ? "123/TB" : null, kind == 2 ? new DateTime(2026, 3, 14) : null, "10113", "Chi cục Thuế", "Công ty A", "0101112224", lines);
+    private static ErrorNoticeDoc Notice(int kind = 1, params ErrorNoticeLine[] lines) => NoticeAt(new DateTime(2025, 3, 15), kind, lines);
 
-    private static ErrorNoticeLine NLine(string nature = "cancel", string reason = "Sai tên người mua", int no = 1, int day = 2)
-        => new("1", "C26TAA", no, new DateTime(2026, 3, day), null, nature, reason);
+    private static ErrorNoticeDoc NoticeAt(DateTime date, int kind, params ErrorNoticeLine[] lines) => new(kind, date, "Hà Nội",
+        kind == 2 ? "123/TB" : null, kind == 2 ? date.AddDays(-1) : null, "10113", "Chi cục Thuế", "Công ty A", "0101112224", lines);
+
+    private static ErrorNoticeLine NLine(string nature = "cancel", string reason = "Sai tên người mua", int no = 1, int day = 2, int year = 2025, string? status = null)
+        => new("1", "C25TAA", no, new DateTime(year, 3, day), null, nature, reason, status);
 
     [Fact]
     public void ErrorNotice_xml_and_valid()
     {
+        // Mẫu trước 01/6/2025 (Thông tư 78/2021): tính chất huỷ / điều chỉnh / thay thế / giải trình, có XML.
         var d = Notice(2, NLine(), NLine("explain", "Giải trình sai địa chỉ", 2));
+        Assert.True(ErrorNoticeRules.IsLegacy(d.NoticeDate));
         Assert.Empty(ErrorNoticeRules.Validate(d));
         var x = EInvoiceRules.ToText(ErrorNoticeRules.BuildXml(d));
         Assert.Contains("<Loai>2</Loai>", x);
         Assert.Contains("<So>123/TB</So>", x);
-        Assert.Contains("<NTBCCQT>2026-03-14</NTBCCQT>", x);
+        Assert.Contains("<NTBCCQT>2025-03-14</NTBCCQT>", x);
         Assert.Contains("<TCTBao>1</TCTBao>", x);
         Assert.Contains("<TCTBao>4</TCTBao>", x);
         Assert.Contains("<SHDon>2</SHDon>", x);
+        Assert.Contains("có sai sót", x);
         Assert.DoesNotContain("<So>", EInvoiceRules.ToText(ErrorNoticeRules.BuildXml(Notice(1, NLine()))));
     }
 
@@ -113,11 +118,57 @@ public class EInvoiceManagementTests
     }
 
     [Fact]
+    public void ErrorNotice_from_2025_06_notify_or_explain()
+    {
+        // Từ 01/6/2025 (NĐ 70/2025 Phụ lục IA, từ 01/7/2026 TT 91/2026 Phụ lục III): cột (8) "Thông báo/ Giải trình".
+        Assert.False(ErrorNoticeRules.IsLegacy(new DateTime(2025, 6, 1)));
+        Assert.True(ErrorNoticeRules.IsLegacy(new DateTime(2025, 5, 31)));
+        Assert.Contains("70/2025", ErrorNoticeRules.LegalBasis(new DateTime(2026, 6, 30)));
+        Assert.Contains("91/2026", ErrorNoticeRules.LegalBasis(new DateTime(2026, 7, 1)));
+        var at = new DateTime(2026, 8, 10);
+        var ok1 = NoticeAt(at, 1, NLine("notify", "Sai địa chỉ người mua", year: 2026, status: "issued"));
+        Assert.Empty(ErrorNoticeRules.Validate(ok1));
+        var ok2 = NoticeAt(at, 2, NLine("explain", "Hoá đơn lập đúng hợp đồng", year: 2026));
+        Assert.Empty(ErrorNoticeRules.Validate(ok2));
+        Assert.Equal("Hoá đơn lập đúng hợp đồng (Thông báo của CQT số 123/TB ngày 09/08/2026)", ErrorNoticeRules.ReasonColumn(ok2, ok2.Lines[0]));
+        Assert.Equal("Sai địa chỉ người mua", ErrorNoticeRules.ReasonColumn(ok1, ok1.Lines[0]));
+        // Không còn huỷ / điều chỉnh / thay thế trên thông báo; loại 1 chỉ thông báo, loại 2 chỉ giải trình.
+        Assert.Contains(ErrorNoticeRules.Validate(NoticeAt(at, 1, NLine("cancel", year: 2026))), x => x.Contains("không còn huỷ"));
+        Assert.Contains(ErrorNoticeRules.Validate(NoticeAt(at, 1, NLine("explain", year: 2026))), x => x.Contains("chỉ thông báo"));
+        Assert.Contains(ErrorNoticeRules.Validate(NoticeAt(at, 2, NLine("notify", year: 2026))), x => x.Contains("giải trình"));
+        // Hoá đơn đã bị thay thế / đã huỷ: không thông báo.
+        Assert.Contains(ErrorNoticeRules.Validate(NoticeAt(at, 1, NLine("notify", year: 2026, status: "replaced"))), x => x.Contains("bị thay thế"));
+        Assert.Contains(ErrorNoticeRules.Validate(NoticeAt(at, 1, NLine("notify", year: 2026, status: "cancelled"))), x => x.Contains("huỷ"));
+        // XML mẫu mới chưa có định dạng công bố — không dựng.
+        Assert.Throws<InvalidOperationException>(() => ErrorNoticeRules.BuildXml(ok1));
+        Assert.Equal("Thông báo", ErrorNoticeRules.NatureLabel("notify"));
+        Assert.Equal("Huỷ", ErrorNoticeRules.NatureLabel("cancel"));
+    }
+
+    [Fact]
+    public void ErrorNotice_form_xlsx_9_columns()
+    {
+        var d = NoticeAt(new DateTime(2026, 8, 10), 2, NLine("explain", "Hoá đơn lập đúng hợp đồng", year: 2026));
+        using var wb = new ClosedXML.Excel.XLWorkbook(new MemoryStream(ScarletSails.Erp.Api.Features.EInvoiceErrorNoticeEndpoints.FormXlsx(d)));
+        var ws = wb.Worksheet(1);
+        var text = string.Join("|", ws.CellsUsed().Select(c => c.GetString()));
+        Assert.Contains("THÔNG BÁO HÓA ĐƠN ĐIỆN TỬ ĐÃ LẬP SAI", text);
+        Assert.Contains("Thông báo/ Giải trình", text);
+        Assert.Contains("Lý do/Thông báo của CQT", text);
+        Assert.Contains("(9)", text);
+        Assert.Contains("Hóa đơn giá trị gia tăng", text);
+        Assert.Contains("Giải trình", text);
+        Assert.Contains("91/2026/TT-BTC", text);
+        Assert.Contains("(Chữ ký số của người mua nếu có)", text);
+    }
+
+    [Fact]
     public void Problems_classify()
     {
         var now = new DateTime(2026, 3, 20, 12, 0, 0);
-        EInvoiceProblem? C(string status, string serial = "C26TAA", string? code = null, double hours = 1, bool notice = false)
-            => EInvoiceProblems.Classify(new EInvoiceState(status, serial, code, now.AddHours(-hours), now.AddHours(-hours), notice), now);
+        EInvoiceProblem? C(string status, string serial = "C26TAA", string? code = null, double hours = 1, bool notice = false, DateTime? issued = null)
+            => EInvoiceProblems.Classify(new EInvoiceState(status, serial, code, now.AddHours(-hours), now.AddHours(-hours), notice,
+                issued ?? new DateTime(2025, 5, 20)), now);
         Assert.Equal("error", C("error")!.Code);
         Assert.Equal("high", C("error")!.Severity);
         Assert.Null(C("sent", hours: 23));
@@ -128,6 +179,8 @@ public class EInvoiceManagementTests
         Assert.Equal("notice", C("cancelled")!.Action);
         Assert.Null(C("cancelled", notice: true));
         Assert.Null(C("cancelled", serial: "K26TAA"));
+        // Từ 01/6/2025 mẫu 04/SS không còn "Huỷ" — không nhắc thông báo huỷ.
+        Assert.Null(C("cancelled", issued: new DateTime(2025, 6, 1)));
         Assert.Null(C("draft", hours: 48));
         Assert.Equal("stale_draft", C("draft", hours: 73)!.Code);
         Assert.Null(C("replaced"));

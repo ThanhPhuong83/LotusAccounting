@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Data;
 using System.Text;
+using ClosedXML.Excel;
 using Dapper;
 using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
@@ -11,8 +13,9 @@ public sealed record ErrorNoticeInput(int Kind, DateTime NoticeDate, string? Pla
     List<ErrorNoticeLineInput>? Lines);
 
 /// <summary>
-/// Thông báo hoá đơn điện tử có sai sót 04/SS-HĐĐT (132): chọn hoá đơn đã cấp số, tính chất (huỷ / điều chỉnh / thay thế / giải trình), lý do; tải XML;
-/// ghi nhận đã gửi và kết quả tiếp nhận của cơ quan thuế. Hoá đơn trên thông báo hiện ở màn Hoá đơn điện tử.
+/// Thông báo hoá đơn điện tử đã lập sai 04/SS-HĐĐT (132, rà lại 172 — xem <see cref="ErrorNoticeRules"/>): chọn hoá đơn đã cấp số, cột "Thông báo/ Giải trình"
+/// (mẫu trước 01/6/2025: huỷ / điều chỉnh / thay thế / giải trình), lý do; tải mẫu Excel 9 cột (XML chỉ cho mẫu cũ); ghi nhận đã gửi và kết quả tiếp nhận
+/// của cơ quan thuế. Hoá đơn trên thông báo hiện ở màn Hoá đơn điện tử.
 /// </summary>
 public static class EInvoiceErrorNoticeEndpoints
 {
@@ -43,17 +46,19 @@ public static class EInvoiceErrorNoticeEndpoints
 
     private static ErrorNoticeDoc Doc(Head h, IEnumerable<LineRow> lines) => new(h.Kind, h.NoticeDate, h.Place, h.TaxNoticeNo, h.TaxNoticeDate,
         h.TaxOfficeCode, h.TaxOfficeName, h.CompanyName, h.TaxCode,
-        lines.Select(l => new ErrorNoticeLine(l.TemplateCode, l.Serial, l.InvoiceNo, l.IssueDate, l.TaxAuthCode, l.Nature, l.Reason)).ToList());
+        lines.Select(l => new ErrorNoticeLine(l.TemplateCode, l.Serial, l.InvoiceNo, l.IssueDate, l.TaxAuthCode, l.Nature, l.Reason, l.EinvoiceStatus)).ToList());
 
     private static object View(Head h, List<LineRow> lines) => new
     {
         id = h.Id, kind = h.Kind, notice_date = h.NoticeDate, place = h.Place, tax_notice_no = h.TaxNoticeNo, tax_notice_date = h.TaxNoticeDate,
         status = h.Status, sent_date = h.SentDate, transaction_no = h.TransactionNo, result_date = h.ResultDate, result_no = h.ResultNo,
         reject_reason = h.RejectReason, note = h.Note,
+        legacy = ErrorNoticeRules.IsLegacy(h.NoticeDate), form_name = ErrorNoticeRules.IsLegacy(h.NoticeDate) ? ErrorNoticeRules.LegacyFormName : ErrorNoticeRules.FormName,
+        legal_basis = ErrorNoticeRules.LegalBasis(h.NoticeDate),
         invoices = string.Join(", ", lines.Select(l => $"{l.Serial}/{l.InvoiceNo}")),
         lines = lines.Select(l => new
         {
-            einvoice_id = l.EinvoiceId, nature = l.Nature, reason = l.Reason, template_code = l.TemplateCode, serial = l.Serial, invoice_no = l.InvoiceNo,
+            einvoice_id = l.EinvoiceId, nature = l.Nature, nature_label = ErrorNoticeRules.NatureLabel(l.Nature), reason = l.Reason, template_code = l.TemplateCode, serial = l.Serial, invoice_no = l.InvoiceNo,
             issue_date = l.IssueDate, tax_auth_code = l.TaxAuthCode, einvoice_status = l.EinvoiceStatus, voucher_no = l.VoucherNo, customer = l.Customer, total = l.Total,
         }),
         errors = h.Status == "draft" ? ErrorNoticeRules.Validate(Doc(h, lines)) : [],
@@ -77,7 +82,14 @@ public static class EInvoiceErrorNoticeEndpoints
         var lines = i.Lines ?? [];
         if (lines.Count > 500) throw new ErpException("Tối đa 500 hoá đơn một thông báo.");
         if (lines.Select(l => l.EinvoiceId).Distinct().Count() != lines.Count) throw new ErpException("Có hoá đơn trùng trên thông báo.");
-        if (lines.Any(l => !ErrorNoticeRules.Natures.ContainsKey(l.Nature ?? ""))) throw new ErpException("Tính chất phải là huỷ, điều chỉnh, thay thế hoặc giải trình.");
+        if (ErrorNoticeRules.IsLegacy(i.NoticeDate))
+        {
+            if (lines.Any(l => !ErrorNoticeRules.Natures.ContainsKey(l.Nature ?? "")))
+                throw new ErpException("Thông báo lập trước 01/6/2025: tính chất phải là huỷ, điều chỉnh, thay thế hoặc giải trình.");
+        }
+        else if (lines.Any(l => !ErrorNoticeRules.NewNatures.ContainsKey(l.Nature ?? "")))
+            throw new ErpException("Cột \"Thông báo/ Giải trình\" phải là thông báo hoặc giải trình (" + ErrorNoticeRules.LegalBasis(i.NoticeDate)
+                                   + "; không còn huỷ / điều chỉnh / thay thế trên thông báo).");
         var eids = lines.Select(l => l.EinvoiceId).ToArray();
         if (eids.Length > 0 && await conn.ExecuteScalarAsync<int>(
                 "select count(*) from einvoices where id = any(@eids) and company_id = @companyId and invoice_no is not null", new { eids, companyId }, tx) != eids.Length)
@@ -105,6 +117,114 @@ public static class EInvoiceErrorNoticeEndpoints
                 insert into einvoice_error_notice_lines(notice_id, line_no, einvoice_id, nature, reason) values (@id, @n, @e, @nature, @reason)
                 """, new { id, n = k + 1, e = lines[k].EinvoiceId, nature = lines[k].Nature, reason = lines[k].Reason?.Trim() ?? "" }, tx);
         return id.Value;
+    }
+
+    /// <summary>Tên loại hoá đơn theo ký hiệu mẫu (Điều 4 khoản 1 Thông tư 91/2026/TT-BTC: ký hiệu mẫu phản ánh loại hoá đơn điện tử).</summary>
+    private static string InvoiceType(string templateCode) => templateCode switch
+    {
+        "1" => "Hóa đơn giá trị gia tăng",
+        "2" => "Hóa đơn bán hàng",
+        _ => "Ký hiệu mẫu " + templateCode,
+    };
+
+    /// <summary>
+    /// Mẫu 04/SS-HĐĐT dạng Excel đúng bố cục văn bản: quốc hiệu, tên mẫu, kính gửi, người nộp thuế, bảng 9 cột (1)…(9), ghi chú, chữ ký.
+    /// Mẫu trước 01/6/2025: cột (7) "Loại áp dụng hóa đơn điện tử", (8) "Tính chất thông báo" như XML cũ.
+    /// </summary>
+    internal static byte[] FormXlsx(ErrorNoticeDoc d)
+    {
+        var legacy = ErrorNoticeRules.IsLegacy(d.NoticeDate);
+        string[] heads = legacy
+            ? ["STT", "Mã CQT cấp", "Ký hiệu mẫu hóa đơn", "Ký hiệu hóa đơn", "Số hóa đơn điện tử", "Ngày lập hóa đơn", "Loại áp dụng hóa đơn điện tử",
+               "Tính chất thông báo", "Lý do"]
+            : ["STT", "Mã CQT cấp", "Ký hiệu mẫu hóa đơn", "Ký hiệu hóa đơn", "Số hóa đơn điện tử", "Ngày lập hóa đơn", "Loại hóa đơn điện tử",
+               "Thông báo/ Giải trình", "Lý do/Thông báo của CQT"];
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("04-SS-HDDT");
+        ws.Style.Font.FontName = "Times New Roman";
+        ws.Style.Font.FontSize = 12;
+        void Line(int r, string text, bool bold = false, bool center = true, bool italic = false)
+        {
+            var rg = ws.Range(r, 1, r, 9).Merge();
+            rg.Value = text;
+            rg.Style.Font.Bold = bold;
+            rg.Style.Font.Italic = italic;
+            rg.Style.Alignment.Horizontal = center ? XLAlignmentHorizontalValues.Center : XLAlignmentHorizontalValues.Left;
+            rg.Style.Alignment.WrapText = true;
+        }
+        Line(1, "Mẫu số: " + ErrorNoticeRules.FormCode, center: false);
+        Line(2, "(" + ErrorNoticeRules.LegalBasis(d.NoticeDate) + ")", center: false, italic: true);
+        Line(4, "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", bold: true);
+        Line(5, "Độc lập - Tự do - Hạnh phúc", bold: true);
+        Line(7, (legacy ? ErrorNoticeRules.LegacyFormName : ErrorNoticeRules.FormName).ToUpper(CultureInfo.GetCultureInfo("vi-VN")), bold: true);
+        Line(8, "Kính gửi: " + (d.TaxOfficeName ?? ""));
+        Line(9, "Tên người nộp thuế: " + d.CompanyName, center: false);
+        Line(10, "Mã số thuế: " + (d.TaxCode ?? ""), center: false);
+        var r0 = 11;
+        if (d.Kind == 2)
+        {
+            Line(r0++, $"Thông báo của cơ quan thuế số {d.TaxNoticeNo} ngày {d.TaxNoticeDate:dd'/'MM'/'yyyy}", center: false);
+        }
+        Line(r0++, legacy ? "Người nộp thuế thông báo về việc hóa đơn điện tử có sai sót như sau:" : "Người nộp thuế thông báo về việc hóa đơn điện tử đã lập sai như sau:",
+            center: false);
+        var hr = r0;
+        for (var c = 0; c < 9; c++)
+        {
+            ws.Cell(hr, c + 1).Value = heads[c];
+            ws.Cell(hr + 1, c + 1).Value = $"({c + 1})";
+        }
+        var head = ws.Range(hr, 1, hr + 1, 9);
+        head.Style.Font.Bold = true;
+        head.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        head.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        head.Style.Alignment.WrapText = true;
+        var r = hr + 2;
+        for (var i = 0; i < d.Lines.Count; i++, r++)
+        {
+            var l = d.Lines[i];
+            ws.Cell(r, 1).Value = i + 1;
+            ws.Cell(r, 2).Value = l.TaxAuthCode ?? "";
+            ws.Cell(r, 3).Value = l.TemplateCode;
+            ws.Cell(r, 4).Value = l.Serial;
+            ws.Cell(r, 5).Value = l.InvoiceNo;
+            ws.Cell(r, 6).Value = l.IssueDate.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture);
+            ws.Cell(r, 7).Value = legacy ? "1" : InvoiceType(l.TemplateCode);
+            ws.Cell(r, 8).Value = ErrorNoticeRules.NatureLabel(l.Nature);
+            ws.Cell(r, 9).Value = legacy ? l.Reason.Trim() : ErrorNoticeRules.ReasonColumn(d, l);
+            ws.Cell(r, 2).Style.NumberFormat.Format = "@";
+            ws.Cell(r, 3).Style.NumberFormat.Format = "@";
+        }
+        var table = ws.Range(hr, 1, Math.Max(r - 1, hr + 1), 9);
+        table.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        table.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+        ws.Range(hr + 2, 1, Math.Max(r - 1, hr + 2), 9).Style.Alignment.WrapText = true;
+        r++;
+        if (!legacy)
+        {
+            Line(r++, "Ghi chú:", center: false, italic: true);
+            Line(r++, "(2): Mã CQT cấp đối với hóa đơn có mã của CQT, hóa đơn không có mã của CQT để trống.", center: false, italic: true);
+            Line(r++, "(8): Trường hợp hóa đơn điện tử đã lập sai và người bán thực hiện Thông báo/Trường hợp CQT thông báo thì người nộp thuế giải trình.",
+                center: false, italic: true);
+            r++;
+        }
+        ws.Range(r, 1, r, 4).Merge().Value = "NGƯỜI MUA";
+        ws.Range(r + 1, 1, r + 1, 4).Merge().Value = "(Chữ ký số của người mua nếu có)";
+        ws.Range(r - 1, 5, r - 1, 9).Merge().Value = $"{d.Place ?? "……"}, ngày {d.NoticeDate:dd} tháng {d.NoticeDate:MM} năm {d.NoticeDate:yyyy}";
+        ws.Range(r, 5, r, 9).Merge().Value = "NGƯỜI NỘP THUẾ hoặc ĐẠI DIỆN HỢP PHÁP CỦA NGƯỜI NỘP THUẾ";
+        ws.Range(r + 1, 5, r + 1, 9).Merge().Value = "(Chữ ký số, chữ ký điện tử của người nộp thuế)";
+        var sig = ws.Range(r - 1, 1, r + 1, 9);
+        sig.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        sig.Style.Alignment.WrapText = true;
+        ws.Range(r, 1, r, 9).Style.Font.Bold = true;
+        ws.Range(r + 1, 1, r + 1, 9).Style.Font.Italic = true;
+        double[] widths = [6, 16, 10, 12, 12, 13, 20, 14, 40];
+        for (var c = 0; c < 9; c++) ws.Column(c + 1).Width = widths[c];
+        ws.Row(hr).Height = 32;
+        ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
+        ws.PageSetup.FitToPages(1, 0);
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
     }
 
     public static void Map(RouteGroupBuilder api)
@@ -149,8 +269,18 @@ public static class EInvoiceErrorNoticeEndpoints
         {
             await using var conn = await db.OpenAsync();
             var (h, l) = await LoadAsync(conn, null, ctx.CompanyId(), id);
+            if (!ErrorNoticeRules.IsLegacy(h.NoticeDate))
+                throw new ErpException("Định dạng dữ liệu XML của " + ErrorNoticeRules.LegalBasis(h.NoticeDate) + " do Cục Thuế công bố (Điều 3 Thông tư 91/2026/TT-BTC) — "
+                                       + "phần mềm chưa có tài liệu nên chưa dựng XML. Tải mẫu Excel để lập thông báo trên hệ thống nhà cung cấp / cổng thuế.", 409);
             var xml = EInvoiceRules.ToText(ErrorNoticeRules.BuildXml(Doc(h, l)));
             return Results.File(Encoding.UTF8.GetBytes(xml), "application/xml", $"04_SS_HDDT_{h.NoticeDate:yyyyMMdd}_{h.Id}.xml");
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapGet("/{id:int}/xlsx", async (HttpContext ctx, Db db, int id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var (h, l) = await LoadAsync(conn, null, ctx.CompanyId(), id);
+            return Results.File(FormXlsx(Doc(h, l)), Excel.ContentType, $"04_SS_HDDT_{h.NoticeDate:yyyyMMdd}_{h.Id}.xlsx");
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPost("", async (HttpContext ctx, Db db, ErrorNoticeInput i) =>

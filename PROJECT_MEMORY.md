@@ -791,3 +791,9 @@
   chỉ hoá đơn gốc / thay thế còn hiệu lực; `provider_paid` = trạng thái đã gửi lần cuối (null = không theo dõi), chỉ gửi khi khác. PDF nhà cung cấp chỉ dùng khi
   hoá đơn còn hiệu lực. Tham số đồng bộ lưu qua `/einvoice/sync-settings` riêng — đừng gộp vào PUT `/einvoice/settings` (màn / kịch bản cũ gửi đè).
   `EInvoiceService` là partial (EInvoiceEndpoints.cs + EInvoiceSync.cs); sự kiện của tiến trình nền ghi `user_id` null, không ghi lần tra không đổi.
+
+## Xử lý hoá đơn đã lập sai — NĐ 254/2026 + TT 91/2026 (172)
+- Căn cứ hiện hành từ 01/7/2026: Nghị định 254/2026/NĐ-CP + Thông tư 91/2026/TT-BTC (thay NĐ 123/2020, NĐ 70/2025, TT 32/2025). Không còn **huỷ** hoá đơn đã
+  phát hành: `CancelAsync` trả 409 khi hôm nay ≥ `ErrorNoticeRules.Tt91From`; chỉ bỏ nháp / lỗi. Kịch bản cần hoá đơn đã huỷ → giả dữ liệu cũ bằng SQL.
+- 04/SS-HĐĐT theo ngày thông báo: < 01/6/2025 mẫu TT 78 (cancel/adjust/replace/explain, có XML); ≥ 01/6/2025 mẫu 9 cột (notify = loại 1, explain = loại 2),
+  không dựng XML (Điều 3 TT 91: định dạng do Cục Thuế công bố) — xuất Excel `/xlsx`. Đừng tự đặt mã XML mẫu mới khi chưa có tài liệu.

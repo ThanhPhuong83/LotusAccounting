@@ -3,45 +3,88 @@ using System.Xml.Linq;
 
 namespace ScarletSails.Erp.Api.Domain;
 
-/// <summary>Một hoá đơn trên thông báo sai sót. Nature: cancel (huỷ), adjust (điều chỉnh), replace (thay thế), explain (giải trình).</summary>
-public sealed record ErrorNoticeLine(string TemplateCode, string Serial, int InvoiceNo, DateTime IssueDate, string? TaxAuthCode, string Nature, string Reason);
+/// <summary>
+/// Một hoá đơn trên thông báo sai sót. Nature: mẫu từ 01/6/2025 — notify (thông báo), explain (giải trình); mẫu trước đó — cancel (huỷ),
+/// adjust (điều chỉnh), replace (thay thế), explain (giải trình). <paramref name="InvoiceStatus"/>: trạng thái hoá đơn điện tử (kiểm tra thông báo).
+/// </summary>
+public sealed record ErrorNoticeLine(string TemplateCode, string Serial, int InvoiceNo, DateTime IssueDate, string? TaxAuthCode, string Nature, string Reason,
+    string? InvoiceStatus = null);
 
-/// <summary>Thông báo hoá đơn điện tử có sai sót (mẫu 04/SS-HĐĐT). Kind 1: người bán tự phát hiện; 2: theo thông báo của cơ quan thuế.</summary>
+/// <summary>Thông báo hoá đơn điện tử đã lập sai (mẫu 04/SS-HĐĐT). Kind 1: người bán tự phát hiện; 2: theo thông báo rà soát của cơ quan thuế (01/TB-RSĐT).</summary>
 public sealed record ErrorNoticeDoc(int Kind, DateTime NoticeDate, string? Place, string? TaxNoticeNo, DateTime? TaxNoticeDate,
     string? TaxOfficeCode, string? TaxOfficeName, string CompanyName, string? TaxCode, IReadOnlyList<ErrorNoticeLine> Lines);
 
 /// <summary>
-/// Kiểm tra và dựng XML thông báo 04/SS-HĐĐT (TBao / DLTBao / DSHDon). Phần ký số (DSCKS) do phần mềm ký / nhà cung cấp điền;
-/// phải đối chiếu tài liệu kỹ thuật hiện hành của cơ quan thuế / nhà cung cấp trước khi nộp thật.
+/// Thông báo 04/SS-HĐĐT theo thời kỳ (ngày lập thông báo):
+/// <list type="bullet">
+/// <item>Từ 01/7/2026: Mẫu 04/SS-HĐĐT Phụ lục III Thông tư 91/2026/TT-BTC — Điều 10 khoản 1 điểm a (sai tên, địa chỉ, số tiền bằng chữ, nội dung khác
+/// nhưng không sai mã số thuế, số tiền, thuế suất, tiền thuế, hàng hoá: thông báo, không lập lại hoá đơn), khoản 3 (cơ quan thuế thông báo rà soát
+/// 01/TB-RSĐT → người bán giải trình / điều chỉnh, thay thế); không còn huỷ hoá đơn đã lập. Cột (8) "Thông báo/ Giải trình", (9) "Lý do/Thông báo của CQT".</item>
+/// <item>Từ 01/6/2025 đến 30/6/2026: Mẫu 04/SS-HĐĐT Phụ lục IA Nghị định 70/2025/NĐ-CP — cùng 9 cột như trên.</item>
+/// <item>Trước 01/6/2025: mẫu theo Thông tư 78/2021/TT-BTC (tính chất huỷ / điều chỉnh / thay thế / giải trình) — chỉ giữ để xem / tải thông báo cũ.</item>
+/// </list>
+/// XML: chỉ dựng cho mẫu cũ (cấu trúc TBao / DLTBao / DSHDon). Định dạng dữ liệu của mẫu mới do Cục Thuế công bố (Điều 3 Thông tư 91/2026/TT-BTC) —
+/// chưa có tài liệu nên không tự dựng; lập thông báo trên hệ thống nhà cung cấp / cổng thuế theo bảng kê kết xuất.
 /// </summary>
 public static class ErrorNoticeRules
 {
     public const string FormCode = "04/SS-HĐĐT";
-    public const string FormName = "Thông báo hóa đơn điện tử có sai sót";
+    public const string FormName = "Thông báo hóa đơn điện tử đã lập sai";
+    public const string LegacyFormName = "Thông báo hóa đơn điện tử có sai sót";
+    /// <summary>Ngày áp dụng mẫu 9 cột "Thông báo/ Giải trình" (NĐ 70/2025 có hiệu lực).</summary>
+    public static readonly DateTime NewFormFrom = new(2025, 6, 1);
+    /// <summary>Ngày Thông tư 91/2026/TT-BTC, Nghị định 254/2026/NĐ-CP có hiệu lực.</summary>
+    public static readonly DateTime Tt91From = new(2026, 7, 1);
+
+    public static bool IsLegacy(DateTime noticeDate) => noticeDate.Date < NewFormFrom;
+
+    public static string LegalBasis(DateTime noticeDate) => noticeDate.Date >= Tt91From
+        ? "Mẫu số 04/SS-HĐĐT Phụ lục III Thông tư 91/2026/TT-BTC"
+        : noticeDate.Date >= NewFormFrom ? "Mẫu số 04/SS-HĐĐT Phụ lục IA Nghị định 70/2025/NĐ-CP" : "Mẫu số 04/SS-HĐĐT Thông tư 78/2021/TT-BTC";
 
     public static readonly IReadOnlyDictionary<string, (int Code, string Label)> Natures = new Dictionary<string, (int, string)>
     {
         ["cancel"] = (1, "Huỷ"), ["adjust"] = (2, "Điều chỉnh"), ["replace"] = (3, "Thay thế"), ["explain"] = (4, "Giải trình"),
     };
 
+    /// <summary>Cột (8) mẫu từ 01/6/2025: người bán tự phát hiện → Thông báo; cơ quan thuế thông báo rà soát → Giải trình.</summary>
+    public static readonly IReadOnlyDictionary<string, string> NewNatures = new Dictionary<string, string> { ["notify"] = "Thông báo", ["explain"] = "Giải trình" };
+
+    /// <summary>Tính chất đúng của dòng theo loại thông báo (mẫu từ 01/6/2025).</summary>
+    public static string NatureFor(int kind) => kind == 2 ? "explain" : "notify";
+
+    public static string NatureLabel(string nature) => NewNatures.TryGetValue(nature, out var n) ? n : Natures.TryGetValue(nature, out var o) ? o.Label : nature;
+
     public static List<string> Validate(ErrorNoticeDoc d)
     {
         var errs = new List<string>();
-        if (d.Kind is not (1 or 2)) errs.Add("Loại thông báo phải là 1 (người bán tự phát hiện) hoặc 2 (theo thông báo của cơ quan thuế).");
+        var legacy = IsLegacy(d.NoticeDate);
+        if (d.Kind is not (1 or 2)) errs.Add("Loại thông báo phải là 1 (người bán tự phát hiện) hoặc 2 (theo thông báo rà soát của cơ quan thuế).");
         if (d.Kind == 2)
         {
-            if (string.IsNullOrWhiteSpace(d.TaxNoticeNo)) errs.Add("Thông báo theo yêu cầu của cơ quan thuế: nhập số thông báo của cơ quan thuế.");
-            if (d.TaxNoticeDate is null) errs.Add("Thông báo theo yêu cầu của cơ quan thuế: nhập ngày thông báo của cơ quan thuế.");
+            if (string.IsNullOrWhiteSpace(d.TaxNoticeNo)) errs.Add("Thông báo theo thông báo rà soát của cơ quan thuế: nhập số thông báo của cơ quan thuế.");
+            if (d.TaxNoticeDate is null) errs.Add("Thông báo theo thông báo rà soát của cơ quan thuế: nhập ngày thông báo của cơ quan thuế.");
             else if (d.TaxNoticeDate.Value.Date > d.NoticeDate.Date) errs.Add("Ngày thông báo của cơ quan thuế không được sau ngày lập thông báo.");
         }
         if (string.IsNullOrWhiteSpace(d.TaxCode)) errs.Add("Đơn vị chưa có mã số thuế (Hệ thống › Đơn vị).");
         if (string.IsNullOrWhiteSpace(d.TaxOfficeName)) errs.Add("Chưa có cơ quan thuế quản lý (Thuế › Khai thuế › Thông tin cơ quan thuế).");
-        if (d.Lines.Count == 0) errs.Add("Chọn ít nhất một hoá đơn có sai sót.");
+        if (d.Lines.Count == 0) errs.Add("Chọn ít nhất một hoá đơn đã lập sai.");
         for (var i = 0; i < d.Lines.Count; i++)
         {
             var l = d.Lines[i];
             var n = $"Dòng {i + 1} (hoá đơn {l.TemplateCode}{l.Serial} số {l.InvoiceNo})";
-            if (!Natures.ContainsKey(l.Nature)) errs.Add($"{n}: tính chất phải là huỷ, điều chỉnh, thay thế hoặc giải trình.");
+            if (legacy)
+            {
+                if (!Natures.ContainsKey(l.Nature)) errs.Add($"{n}: tính chất phải là huỷ, điều chỉnh, thay thế hoặc giải trình (mẫu trước 01/6/2025).");
+            }
+            else if (l.Nature != NatureFor(d.Kind))
+                errs.Add(d.Kind == 2
+                    ? $"{n}: thông báo theo thông báo rà soát của cơ quan thuế là giải trình."
+                    : $"{n}: người bán tự phát hiện thì chỉ thông báo (sai tên, địa chỉ, số tiền bằng chữ… không sai mã số thuế, số tiền, thuế suất, tiền thuế, hàng hoá) — "
+                      + "sai các nội dung đó thì lập hoá đơn điều chỉnh / thay thế, không còn huỷ hoá đơn.");
+            // Thông báo (không lập lại hoá đơn) chỉ cho hoá đơn còn hiệu lực.
+            if (!legacy && d.Kind == 1 && l.InvoiceStatus is "replaced" or "cancelled")
+                errs.Add($"{n}: hoá đơn đã {(l.InvoiceStatus == "replaced" ? "bị thay thế" : "huỷ")} — không thông báo sai sót cho hoá đơn này.");
             if (string.IsNullOrWhiteSpace(l.Reason) || l.Reason.Trim().Length < 5) errs.Add($"{n}: nhập lý do (tối thiểu 5 ký tự).");
             if (l.IssueDate.Date > d.NoticeDate.Date) errs.Add($"{n}: ngày lập hoá đơn sau ngày thông báo.");
         }
@@ -49,16 +92,23 @@ public static class ErrorNoticeRules
         return errs;
     }
 
+    /// <summary>Cột (9) "Lý do/Thông báo của CQT" của mẫu mới: lý do; giải trình theo thông báo rà soát thì kèm số / ngày thông báo của cơ quan thuế.</summary>
+    public static string ReasonColumn(ErrorNoticeDoc d, ErrorNoticeLine l)
+        => d.Kind == 2 && !string.IsNullOrWhiteSpace(d.TaxNoticeNo)
+            ? $"{l.Reason.Trim()} (Thông báo của CQT số {d.TaxNoticeNo!.Trim()}{(d.TaxNoticeDate is DateTime t ? " ngày " + t.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture) : "")})"
+            : l.Reason.Trim();
+
     private static string D(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private static XElement? Opt(string name, string? v) => string.IsNullOrWhiteSpace(v) ? null : new XElement(name, v.Trim());
 
+    /// <summary>XML thông báo theo mẫu trước 01/6/2025 (mẫu mới: định dạng do Cục Thuế công bố, chưa dựng — xem chú thích lớp).</summary>
     public static XDocument BuildXml(ErrorNoticeDoc d)
-        => new(new XDeclaration("1.0", "UTF-8", null),
+        => !IsLegacy(d.NoticeDate) ? throw new InvalidOperationException("Mẫu 04/SS-HĐĐT từ 01/6/2025 chưa có định dạng XML.") : new(new XDeclaration("1.0", "UTF-8", null),
             new XElement("TBao",
                 new XElement("DLTBao", new XAttribute("Id", "TBao"),
                     new XElement("PBan", EInvoiceRules.FormatVersion),
                     new XElement("MSo", FormCode),
-                    new XElement("Ten", FormName),
+                    new XElement("Ten", LegacyFormName),
                     new XElement("Loai", d.Kind),
                     d.Kind == 2 ? Opt("So", d.TaxNoticeNo) : null,
                     d.Kind == 2 && d.TaxNoticeDate is DateTime td ? new XElement("NTBCCQT", D(td)) : null,
