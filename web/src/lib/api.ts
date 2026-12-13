@@ -37,6 +37,7 @@ export async function api<T = unknown>(
   const headers: Record<string, string> = { ...opts.headers };
   if (s?.token) headers['Authorization'] = `Bearer ${s.token}`;
   if (s?.companyId) headers['X-Company-Id'] = String(s.companyId);
+  headers['X-Screen'] = screenKey();
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
 
   let res: Response;
@@ -103,7 +104,13 @@ function authHeaders(): Record<string, string> {
   const h: Record<string, string> = {};
   if (s?.token) h['Authorization'] = `Bearer ${s.token}`;
   if (s?.companyId) h['X-Company-Id'] = String(s.companyId);
+  h['X-Screen'] = screenKey();
   return h;
+}
+
+/** Màn đang mở (195): máy chủ xét quyền xuất của báo cáo khi xuất từ lưới (/export/*) và ghi nhật ký xuất đúng báo cáo. */
+function screenKey() {
+  return window.location.hash.replace(/^#\/?/, '').split('?')[0].slice(0, 80);
 }
 
 /**

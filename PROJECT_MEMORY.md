@@ -932,6 +932,15 @@
 - Dòng con (voucher_lines, trade_lines, order_lines…) lưu kiểu xoá hết rồi thêm lại: hiển thị ghép theo line_no (`ChangeLogRules.Collapse`).
 - Mặc định giữ mãi; `change_log_settings.retention_years` > 0 thì ChangeLogPurgeWorker xoá phần quá hạn.
 
+## Trung tâm báo cáo / phân quyền từng báo cáo (195)
+- Màn báo cáo mới: thêm vào `Domain/ReportCatalog.Data.cs` (mã = khoá màn hình, phân hệ / quyền đúng registry — unit test kiểm) kèm đường dẫn API **riêng** của báo cáo
+  (đúng như web gọi, `{x}` = tham số). Không khai danh mục dùng chung / thao tác ghi: tắt báo cáo sẽ chặn mọi endpoint khai cho nó. Màn nghiệp vụ dùng chung một endpoint báo
+  cáo thì chặn theo báo cáo đó (vd /payroll/employees khi in bảng lương chi tiết cần quyền Bảng thanh toán tiền lương).
+- Máy chủ dò endpoint lúc chạy (`ReportGate`, chỉ GET trừ đường dẫn xuất); đường dẫn không dò được hiện ở /admin/report-center `unresolved` (t239 kiểm rỗng).
+- Web gửi `X-Screen` (khoá màn đang mở) ở mọi yêu cầu — dùng cho xuất chung /export/* và nhật ký; không dựa vào header này cho bảo mật số liệu.
+- Công cụ AI cùng số liệu với báo cáo bảo mật: quyền dạng `report:<mã báo cáo>` trong `AssistantTools.ToolPerms`; nơi gọi truyền `ReportGate.CanAsync(...)` thay `HasPerm`.
+- Dapper không dựng record có tham số mảng (int[] → System.Array): đọc qua lớp có thuộc tính rồi đổi sang record.
+
 ## Lịch sử nhập dữ liệu (194)
 - Điểm nhập tệp mới (Excel / XML / sao kê…) gắn `.RecordImport(nguồn, ImportShape, ...)` (Features/ImportHistoryEndpoints.cs) và khai nguồn ở `ImportHistoryRules.Sources`
   (tên, màn web, loại chứng từ hoàn tác được). Kết quả trả về phải theo một dạng trong `ImportShape` (hoặc thêm dạng + unit test) — bộ lọc đọc kết quả, không sửa luồng nhập.

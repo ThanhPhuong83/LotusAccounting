@@ -26,7 +26,7 @@ public static partial class AssistantTools
         ["project_profit"] = Perm.ReportView,
         ["debt_aging"] = Perm.ReportView,
         ["cash_position"] = Perm.ReportView,
-        ["payroll_summary"] = Perm.ReportView,
+        ["payroll_summary"] = ReportGate.ReportPermPrefix + "payroll/summary",   // 195: lương là báo cáo bảo mật — theo quyền báo cáo "Tổng hợp tiền lương"
         ["project_status"] = Perm.ReportView,
         ["customer_segments"] = Perm.CrmView,
         ["inventory_alerts"] = Perm.ReportView,

@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-13 — Trung tâm báo cáo, phân quyền từng báo cáo
+- Phân hệ mới **Báo cáo › Trung tâm báo cáo**: mọi báo cáo được xem ở một chỗ — tìm theo tên / số hiệu mẫu (không cần gõ dấu), nhóm theo phân hệ, ★ yêu thích,
+  dùng gần đây, bộ lọc đã lưu (bấm là mở báo cáo với đúng điều kiện). Báo cáo vẫn mở đúng màn hình, đúng mẫu biểu như cũ.
+- **Phân quyền báo cáo** (quản trị, theo từng đơn vị): bật / tắt từng báo cáo, cho xuất Excel / PDF / in hay **chỉ xem trên màn hình**, giới hạn vai trò được xem, đổi tên
+  hiển thị. Máy chủ chặn đúng theo cấu hình, không chỉ ẩn nút.
+- Báo cáo lương (tổng hợp lương, bảng thanh toán lương, tổng hợp lương nhân viên, khấu trừ thuế TNCN, sổ chi tiết 334) là **báo cáo bảo mật**: mặc định chỉ quản trị xem —
+  cấp cho vai trò cần xem ở màn Phân quyền báo cáo. Trợ lý AI cũng chỉ trả lời số liệu lương cho người được xem báo cáo lương.
+- **Nhật ký xem / xuất báo cáo**: ai mở / xuất báo cáo nào, lúc nào.
+
 ## 2026-12-13 — Mở rộng dữ liệu mô phỏng kho và tài sản
 - Mở rộng đơn vị dev 01 lên 5 kho; bổ sung tồn 12 nguyên vật liệu, 5.400 đơn vị mỗi mã, trị giá 10.000.800.000 đồng. Lập chứng từ mua và thanh toán đầy đủ nhà cung cấp.
 - Bổ sung 10 TSCĐ sản xuất, nâng danh mục lên 12 tài sản với tổng nguyên giá 15 tỷ đồng; ghi tăng tài sản mới trong tháng 12/2026.

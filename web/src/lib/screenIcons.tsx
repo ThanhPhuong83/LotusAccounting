@@ -15,6 +15,8 @@ const S = 15;
 
 /** Biểu tượng riêng của từng chức năng (menu trái, Hay dùng, ô tìm). Chưa khai thì lấy theo nhóm. */
 const BY_KEY: Record<string, (s: number) => ReactNode> = {
+  'report/center': (s) => <FileChartColumn size={s} />,
+  'report/settings': (s) => <ShieldCheck size={s} />,
   overview: (s) => <LayoutDashboard size={s} />,
   'overview/flow': (s) => <Route size={s} />,
   'overview/approvals': (s) => <FileCheck2 size={s} />,

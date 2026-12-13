@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, KeyRound, ListChecks, LogOut, MonitorSmartphone, Search, ShieldCheck, Star } from 'lucide-react';
 import { errorText, get, logout, put } from '../lib/api';
 import { toast } from './ui';
-import { MODULES, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, screenByKey, type ModuleKey, type ScreenDef } from '../screens/registry';
+import { MODULES, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, type ModuleKey, type ScreenDef } from '../screens/registry';
 import { can, getSession, setSession, currentCompany, dataScope, restricted, type DataScopeInfo } from '../lib/session';
 import { AppFooter } from './AppFooter';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -15,6 +15,7 @@ import { MyMfaDialog } from '../screens/system/MfaScreens';
 import { SKINS, setSkinPref, setThemePref, skinPref, themePref, type ThemePref } from '../lib/theme';
 import { screenIcon } from '../lib/screenIcons';
 import { ThinScroll } from './ThinScroll';
+import { logReportUse, refreshReports, reportHidden, reportTitle, useReports } from '../lib/reportCenter';
 
 /* ---------- Hay dùng & truy cập gần đây (lưu trên máy) ---------- */
 const FAV_KEY = 'erp.fav';
@@ -96,8 +97,13 @@ export function navigate(key: string) {
 
 export function visibleScreens(): ScreenDef[] {
   // Người bị giới hạn phạm vi dữ liệu (164): chỉ chức năng đã hỗ trợ phạm vi + sơ đồ quy trình.
+  // Báo cáo (195): ẩn báo cáo bị tắt / không được cấp ở đơn vị này; báo cáo đổi tên hiện tên riêng của đơn vị.
   const r = restricted();
-  return SCREENS.filter((s) => (!s.perm || can(s.perm)) && (!r || SCOPED_SCREENS.has(s.key) || s.key.endsWith('/flow')));
+  return SCREENS.filter((s) => (!s.perm || can(s.perm)) && (!r || SCOPED_SCREENS.has(s.key) || s.key.endsWith('/flow')) && !reportHidden(s.key))
+    .map((s) => {
+      const t = reportTitle(s.key, s.title);
+      return t === s.title ? s : { ...s, title: t };
+    });
 }
 
 export function Shell() {
@@ -124,11 +130,13 @@ export function Shell() {
       toast(errorText(e), 'error');
       apply({ restricted: false, warehouses: null, stat_codes: null, jobs: null });
     });
+    refreshReports();
     return () => { live = false; };
   }, [companyVer]);
-  const screens = useMemo(visibleScreens, [scopeVer, companyVer]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rs = useReports();
+  const screens = useMemo(visibleScreens, [scopeVer, companyVer, rs]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const screen = screenByKey(route) && screens.some((s) => s.key === route) ? screenByKey(route)! : screens[0];
+  const screen = screens.find((s) => s.key === route) ?? screens[0];
   const [module, setModule] = useState<ModuleKey>(screen?.module ?? 'gl');
 
   useEffect(() => {
@@ -144,6 +152,11 @@ export function Shell() {
     setModule((m) => (m === 'fav' && favs.includes(screen.key) ? m : screen.module));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen?.key]);
+  // Nhật ký mở báo cáo (dùng gần đây ở Trung tâm báo cáo); chờ nạp quyền báo cáo xong.
+  useEffect(() => {
+    if (screen && rs.loaded) logReportUse(screen.key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen?.key, rs.loaded, rs.companyId]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -170,7 +183,7 @@ export function Shell() {
   const mod = moduleOf(module);
   const sideScreens = module === 'fav' ? screens.filter((s) => favs.includes(s.key)) : screens.filter((s) => s.module === module);
   const groups = groupBy(sideScreens, (s) => (module === 'fav' ? moduleOf(s.module).title : s.group));
-  const recent = getRecent().map(screenByKey).filter((s): s is ScreenDef => !!s && screens.includes(s)).slice(0, 5);
+  const recent = getRecent().map((k) => screens.find((s) => s.key === k)).filter((s): s is ScreenDef => !!s).slice(0, 5);
   const groupKeys = groups.map(([g]) => `${module}|${g}`);
   const anyOpen = groupKeys.some((k) => !closed.includes(k));
   const toggleKey = (k: string) => setClosed((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
@@ -180,7 +193,7 @@ export function Shell() {
   function pickModule(m: ModuleKey) {
     setModule(m);
     setCollapsed(false);
-    const first = m === 'overview' ? screens.find((s) => s.module === 'overview') : undefined;
+    const first = m === 'overview' || m === 'report' ? screens.find((s) => s.module === m) : undefined;
     if (first) navigate(first.key);
   }
 

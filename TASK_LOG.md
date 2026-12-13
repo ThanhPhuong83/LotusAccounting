@@ -1,5 +1,32 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Trung tâm báo cáo + phân quyền từng báo cáo (195) — module Báo cáo, đợt 1
+- Người dùng chọn (thiết kế như HRM): trung tâm bao trùm — danh mục gồm mọi màn báo cáo có sẵn (bấm mở màn cũ, giữ mẫu biểu theo quy định); thêm tầng quyền từng báo cáo
+  theo đơn vị (bật, được xuất hay chỉ xem, giới hạn vai trò), báo cáo lương mặc định chỉ vai trò được cấp; đợt đầu = trung tâm + quyền (động cơ báo cáo chung, thiết kế mẫu
+  từ bộ nguồn dựng sẵn, BI để đợt sau).
+- 195: `report_settings` (đơn vị, mã báo cáo, enabled, can_export, display_name, role_ids null = mọi vai trò có quyền cơ sở; trigger nhật ký thay đổi), `report_favorites`,
+  `report_usage` (view / export, chi tiết đường dẫn). Không dòng = mặc định (bật, được xuất, không đổi tên); lưu cấu hình trùng mặc định thì xoá dòng.
+- Danh mục `Domain/ReportCatalog(.Data).cs`: 119 báo cáo (mã = khoá màn hình web, phân hệ, nhóm, tên, quyền cơ sở, bảo mật, đường dẫn API riêng). Đường dẫn quét từ màn web,
+  chỉ giữ đường dẫn đọc số liệu / xuất của báo cáo (bỏ danh mục dùng chung, thao tác ghi); 5 báo cáo lương bảo mật (payroll/summary, pit, payslips, employee-summary, ledger-334).
+  Unit test đối chiếu danh mục với registry web (mã, phân hệ, quyền).
+- Chặn phía máy chủ `ReportGate` (gọi trong CompanyScope): lúc chạy dò endpoint thật cho từng đường dẫn (khớp mẫu route, ưu tiên nhiều đoạn cố định; chỉ GET trừ đường dẫn xuất),
+  khoá "PHƯƠNG THỨC mẫu"; 97 endpoint. Đường dẫn dùng chung: được dùng nếu xem được ≥ 1 báo cáo có nó; sổ / tổng hợp TK 334 chỉ xét báo cáo lương 334, tài khoản khác bỏ báo
+  cáo lương 334 khỏi danh sách (không thành cửa xem sổ khác). Đường dẫn xuất (xlsx / pdf / xml / export / pdf-batch / pit-certificate…) cần "được xuất"; xuất chung
+  /export/xlsx|pdf xét theo header `X-Screen` (màn đang mở — web gửi ở mọi yêu cầu; trình duyệt tự gửi nên là chặn thao tác thường, không phải ranh giới bảo mật). Lần xuất qua
+  được ghi report_usage. Quản trị luôn xem / xuất được.
+- Trợ lý AI: công cụ `payroll_summary` theo quyền báo cáo "Tổng hợp tiền lương" (`report:payroll/summary` qua `ReportGate.CanAsync` ở /assistant/status, chat, chat/stream).
+- API: /report-center/my (quyền từng báo cáo, tên riêng, yêu thích, số lần dùng 180 ngày, bộ lọc đã lưu của báo cáo kèm điều kiện), /favorites, /use (không ghi lặp trong
+  1 phút); /admin/report-center (danh mục + cấu hình + vai trò + đường dẫn không dò được), PUT /settings (kiểm vai trò, tên ≤ 150; audit), /usage (lọc báo cáo / người /
+  thao tác / ngày).
+- Web: phân hệ mới **Báo cáo** — Trung tâm báo cáo (tìm không dấu, Trang đầu: bộ lọc đã lưu / ★ yêu thích / dùng gần đây / nhóm báo cáo theo phân hệ; Tất cả / Yêu thích /
+  Dùng gần đây; nhãn Bảo mật / Chỉ xem / Đã tắt) và Phân quyền báo cáo (bảng + hộp sửa từng báo cáo, nhật ký xem / xuất). Menu / ô tìm / thanh đường dẫn ẩn báo cáo tắt / chưa
+  cấp và hiện tên riêng của đơn vị; mở báo cáo ghi lần dùng; lưới (DataGrid) ẩn xuất Excel / PDF / CSV khi báo cáo chỉ xem; ReportFrame áp bộ lọc mở từ trung tâm
+  (lib/reportCenter.ts). Bộ lọc đã lưu chỉ có ở các màn dùng ReportFrame (như trước).
+- Kiểm thử: unit 1297/1297 (ReportCenterTests 31); tsc sạch; t239 OK (đơn vị T239, 2 vai trò / 2 người dùng: mặc định, chặn báo cáo lương + TK 334, cấp vai trò, tắt báo cáo,
+  đường dẫn dùng chung, chỉ xem chặn xuất riêng + xuất chung theo X-Screen, nhật ký xuất, đổi tên / kiểm dữ liệu / trả mặc định, yêu thích, dùng gần đây, bộ lọc đã lưu,
+  nhật ký xem / xuất, nhật ký thay đổi + audit); ui/erp-239-shot.js ALL OK (đã xem ảnh; /api/todo 403 với vai trò không có voucher.view là có sẵn); reg242: t230 / t229 đổi kỳ
+  vọng số công cụ AI (payroll_summary nay theo báo cáo lương bảo mật) — t230 qua, t229 còn hỏng như reg241 (KH001), t015 (DV01 ngừng dùng) như cũ; 49/51.
+
 ## 2026-12-13 — Mở rộng kho và tài sản cho đơn vị dev 01
 - Theo phản hồi người dùng về kho và TSCĐ, mở rộng lên 5 kho (`KHO-NVL`, `KHO-MAY`, `KHO-PHL`, `KHO-BAO`, `KHO-TP`); nhập 12 nguyên vật liệu, mỗi mã 5.400 đơn vị, tổng giá trị tồn 10.000.800.000 đồng, phân bổ qua 4 kho nguyên vật liệu. Đã ghi sổ hóa đơn mua và phiếu thanh toán; TK 331 cuối kỳ bằng 0.
 - Danh mục có 12 TSCĐ tổng nguyên giá 15 tỷ đồng. 10 tài sản mới (TS003–TS012) được ghi tăng từ 01–10/12/2026; chưa trích khấu hao trong kỳ tháng 12. Hai tài sản cũ được trích khấu hao đủ năm 2025 (60 triệu) và đến hết tháng 11/2026 (55 triệu).

@@ -154,7 +154,7 @@ if step == "run":
         check(d["system"] is None and len(d["tools"]) == 18 and d["limits"]["instructions"] == 8000, "mặc định: chưa cấu hình, 18 công cụ")
         s = call("GET", "/assistant/status", token=U)
         check(s["assistant"]["name"] == "Trợ lý AI" and len(s["assistant"]["suggestions"]) == 5 and s["knowledge"]["documents"] == 0
-              and s["tools"] == {"allowed": 17, "total": 17}, f"trạng thái mặc định: {s['assistant']['name']}, {s['tools']}")
+              and s["tools"] == {"allowed": 16, "total": 17}, f"trạng thái mặc định (195: payroll_summary theo báo cáo lương bảo mật — chưa cấp vai trò): {s['assistant']['name']}, {s['tools']}")
 
         # 2. Kiểm tra nhập.
         call("PUT", "/admin/ai/assistant-config/0", cfg(sugg=[f"q{i}" for i in range(7)]), token=A, expect=400)

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent a
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Copy, Download, FileSpreadsheet, FileText, Filter, Lock, Unlock } from 'lucide-react';
 import { EXPORT_MAX_ROWS, errorText, exportPdf, exportXlsx } from '../lib/api';
+import { exportBlocked, useReports } from '../lib/reportCenter';
 import { fmtDate, fmtMoney, plain } from '../lib/format';
 import { Spinner, toast } from './ui';
 
@@ -119,6 +120,9 @@ function matches<T>(c: Column<T>, r: T, f: string): boolean {
 }
 
 export function DataGrid<T>(p: Props<T>) {
+  useReports();
+  // 195: báo cáo chỉ được xem trên màn hình — ẩn xuất Excel / PDF / CSV (máy chủ cũng chặn xuất Excel / PDF theo màn đang mở).
+  const noExport = exportBlocked();
   const prefsKey = p.storageKey ? 'erp.grid.' + p.storageKey : null;
   const [prefs, setPrefs] = useState<Prefs>(() => {
     const def: Prefs = { widths: {}, frozen: 0, pageSize: p.defaultPageSize ?? 50 };
@@ -439,15 +443,23 @@ export function DataGrid<T>(p: Props<T>) {
               <Spinner /> Đang tạo tệp {exporting === 'pdf' ? 'PDF' : 'Excel'}…
             </span>
           )}
-          <button className="icon-btn" title="Xuất Excel (.xlsx)" disabled={!!exporting} onClick={() => exportServer('xlsx')}>
-            <FileSpreadsheet size={15} />
-          </button>
-          <button className="icon-btn" title="Xuất PDF" disabled={!!exporting} onClick={() => exportServer('pdf')}>
-            <FileText size={15} />
-          </button>
-          <button className="icon-btn" title="Kết xuất CSV" onClick={exportCsv}>
-            <Download size={15} />
-          </button>
+          {noExport ? (
+            <span className="muted small dg-view-only" title="Quản trị đặt báo cáo này chỉ xem trên màn hình">
+              <Lock size={13} /> Chỉ được xem trên màn hình
+            </span>
+          ) : (
+            <>
+              <button className="icon-btn" title="Xuất Excel (.xlsx)" disabled={!!exporting} onClick={() => exportServer('xlsx')}>
+                <FileSpreadsheet size={15} />
+              </button>
+              <button className="icon-btn" title="Xuất PDF" disabled={!!exporting} onClick={() => exportServer('pdf')}>
+                <FileText size={15} />
+              </button>
+              <button className="icon-btn" title="Kết xuất CSV" onClick={exportCsv}>
+                <Download size={15} />
+              </button>
+            </>
+          )}
           <button
             className={'icon-btn' + (prefs.frozen ? ' is-on' : '')}
             title={prefs.frozen ? 'Bỏ khoá cột' : 'Khoá cột đầu (chuột phải vào ô để khoá đến cột đó)'}
@@ -496,10 +508,12 @@ export function DataGrid<T>(p: Props<T>) {
               onClick: () => setPrefs((pr) => ({ ...pr, frozen: pr.frozen === colIndex + 1 ? 0 : colIndex + 1 })),
             },
             ...(p.rowMenu ? (['sep', ...p.rowMenu(menu.row)] as MenuItem[]) : []),
-            'sep',
-            { label: 'Xuất Excel (.xlsx)', icon: <FileSpreadsheet size={14} />, onClick: () => exportServer('xlsx'), disabled: !!exporting },
-            { label: 'Xuất PDF', icon: <FileText size={14} />, onClick: () => exportServer('pdf'), disabled: !!exporting },
-            { label: 'Kết xuất CSV', icon: <Download size={14} />, onClick: exportCsv },
+            ...(noExport ? [] : ([
+              'sep',
+              { label: 'Xuất Excel (.xlsx)', icon: <FileSpreadsheet size={14} />, onClick: () => exportServer('xlsx'), disabled: !!exporting },
+              { label: 'Xuất PDF', icon: <FileText size={14} />, onClick: () => exportServer('pdf'), disabled: !!exporting },
+              { label: 'Kết xuất CSV', icon: <Download size={14} />, onClick: exportCsv },
+            ] as MenuItem[])),
           ]}
         />
       )}

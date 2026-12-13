@@ -473,7 +473,8 @@ public static class AssistantEndpoints
         // ai.use: hỏi đáp số liệu; ai.insights: nhận xét tình hình tài chính (183). Trạng thái mở cho cả hai.
         var g = api.MapGroup("/assistant").RequireAuthorization().CompanyScope().RequireAnyPerm(Perm.AiUse, Perm.AiInsights);
 
-        g.MapGet("/status", async (HttpContext ctx, AssistantService s) => Results.Ok(await s.StatusAsync(ctx.CompanyId(), ctx.UserId(), ctx.User.HasPerm)));
+        g.MapGet("/status", async (HttpContext ctx, AssistantService s, Db db) =>
+            Results.Ok(await s.StatusAsync(ctx.CompanyId(), ctx.UserId(), await ReportGate.CanAsync(ctx, db, AssistantTools.ToolPerms.Values))));
 
         g.MapGet("/conversations", async (HttpContext ctx, Db db) =>
         {
@@ -504,16 +505,18 @@ public static class AssistantEndpoints
             return Results.Ok();
         }).RequirePerm(Perm.AiUse);
 
-        g.MapPost("/chat", async (HttpContext ctx, AssistantService s, ChatInput input)
-            => Results.Ok(await s.ChatAsync(ctx.CompanyId(), ctx.UserId(), ctx.User.HasPerm, input, ctx.RequestAborted))).RequirePerm(Perm.AiUse);
+        g.MapPost("/chat", async (HttpContext ctx, AssistantService s, Db db, ChatInput input)
+            => Results.Ok(await s.ChatAsync(ctx.CompanyId(), ctx.UserId(), await ReportGate.CanAsync(ctx, db, AssistantTools.ToolPerms.Values), input,
+                ctx.RequestAborted))).RequirePerm(Perm.AiUse);
 
         // Trả lời dạng luồng (187): chữ hiện dần, báo công cụ đang tra, người dùng huỷ yêu cầu (nút Dừng) thì lưu phần đã viết + "(Đã dừng.)".
-        g.MapPost("/chat/stream", async (HttpContext ctx, AssistantService s, ILogger<AssistantService> log, ChatInput input) =>
+        g.MapPost("/chat/stream", async (HttpContext ctx, AssistantService s, Db db, ILogger<AssistantService> log, ChatInput input) =>
         {
+            var can = await ReportGate.CanAsync(ctx, db, AssistantTools.ToolPerms.Values);
             var sink = new SseChatSink(ctx);
             try
             {
-                var result = await s.ChatAsync(ctx.CompanyId(), ctx.UserId(), ctx.User.HasPerm, input, ctx.RequestAborted, sink);
+                var result = await s.ChatAsync(ctx.CompanyId(), ctx.UserId(), can, input, ctx.RequestAborted, sink);
                 await sink.SendAsync("done", result);
             }
             catch (Exception e) when (sink.Started)

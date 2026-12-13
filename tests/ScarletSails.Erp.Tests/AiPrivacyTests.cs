@@ -114,7 +114,7 @@ public class AiPrivacyTests
     {
         foreach (var t in AssistantTools.All) Assert.True(AssistantTools.ToolPerms.ContainsKey(t.Name), t.Name);
         Assert.Equal("sys.admin", AssistantTools.PermOf("khong_co"));
-        Assert.Equal("report.view", AssistantTools.PermOf("payroll_summary"));
+        Assert.Equal("report:payroll/summary", AssistantTools.PermOf("payroll_summary"));   // 195: theo quyền báo cáo lương
         Assert.Equal("voucher.view", AssistantTools.PermOf("find_vouchers"));
         Assert.Equal("crm.view", AssistantTools.PermOf("customer_segments"));
         var onlyVoucher = AssistantService.AllowedTools(p => p == "voucher.view");

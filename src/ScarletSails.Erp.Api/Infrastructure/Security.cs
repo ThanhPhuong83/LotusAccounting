@@ -189,6 +189,9 @@ public static class HttpContextExtensions
                 if (scope.Restricted && http.GetEndpoint()?.Metadata.GetMetadata<ScopeAwareAttribute>() is null)
                     return Results.Json(new { message = Domain.DataScopeRules.Denied }, statusCode: 403);
             }
+            // Trung tâm báo cáo (195): endpoint của báo cáo xét theo cấu hình từng báo cáo (bật / vai trò / được xuất) + ghi nhật ký xuất.
+            if (http.RequestServices.GetService<Features.ReportGate>() is { } gate && await gate.CheckAsync(http, conn, companyId) is { } denied)
+                return denied;
             return await next(ctx);
         });
         return group;

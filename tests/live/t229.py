@@ -127,7 +127,7 @@ if step == "run":
 
         # 4. Hỏi có tên đối tượng / MST / số điện thoại → gửi bản đã che, công cụ nhận mã, câu trả lời hiện lại tên thật.
         s = call("GET", "/assistant/status", token=U)
-        check(s["privacy"] and s["tools"] == {"allowed": 15, "total": 17}, f"trạng thái: che, {s['tools']}")
+        check(s["privacy"] and s["tools"] == {"allowed": 14, "total": 17}, f"trạng thái: che (195: payroll_summary theo báo cáo lương bảo mật), {s['tools']}")
         n0 = len(fake_log())
         q = f"Công nợ của {NAME}, MST 0312345678, gọi 028 3822 1111?"
         r = call("POST", "/assistant/chat", {"conversation_id": None, "message": q}, token=U)

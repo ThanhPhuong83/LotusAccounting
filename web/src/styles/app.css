@@ -1117,3 +1117,30 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .ih-head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
 .ih-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ih-settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px 16px; align-items: end; }
+
+/* ---------- Trung tâm báo cáo (195) ---------- */
+.rc-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rc-search { display: flex; align-items: center; gap: 6px; }
+.rc-search .inp { width: 360px; }
+.rc-page { display: flex; flex-direction: column; gap: 14px; }
+.rc-sec h3 { display: flex; align-items: center; gap: 6px; font-size: 14px; margin: 0 0 8px; }
+.rc-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.rc-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 14px; padding: 3px 6px 3px 10px; }
+.rc-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 2px 18px; }
+.rc-item { display: flex; align-items: center; gap: 6px; min-height: 28px; border-bottom: 1px dashed var(--border-light); }
+.rc-item .side-star { visibility: visible; }
+.rc-item-name { text-align: left; }
+.rc-item .badge { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; }
+.rc-use { margin-left: auto; white-space: nowrap; }
+.rc-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.rc-group { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--panel); cursor: pointer; text-align: left; }
+.rc-group:hover { border-color: var(--primary); }
+.rc-group-ico { color: var(--primary); }
+.rc-group-name { font-weight: 600; }
+.rc-group-count { font-size: 12px; color: var(--muted); }
+.rs-roles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 12px; max-height: 260px; overflow: auto; padding: 6px 0; }
+.dg-view-only { display: inline-flex; align-items: center; gap: 4px; }
+.rs-dialog { display: flex; flex-direction: column; gap: 10px; }
+.rs-dialog > label { display: flex; align-items: flex-start; gap: 6px; }
+.rs-dialog > label input[type=checkbox] { margin-top: 2px; }

@@ -5,6 +5,7 @@ import { DateInput } from '../../components/inputs';
 import { toast } from '../../components/ui';
 import { del, errorText, get, post } from '../../lib/api';
 import { fmtDateTime, isoMonthEnd, isoMonthStart, isoToday, isoYearStart } from '../../lib/format';
+import { takePreset } from '../../lib/reportCenter';
 
 export type Range = { from: string | null; to: string | null };
 
@@ -55,6 +56,15 @@ export function ReportFrame<P extends Range>(props: {
   const ref = useRef<HTMLDivElement>(null);
 
   const loadSaved = () => get<Saved[]>('/saved-filters', { screen: props.screenKey }).then(setSaved, () => undefined);
+  // Bộ lọc đã lưu chọn từ Trung tâm báo cáo (195): áp vào điều kiện khi mở màn.
+  useEffect(() => {
+    const pre = takePreset(props.screenKey);
+    if (pre) {
+      setParams({ ...params, ...pre });
+      toast('Đã áp bộ lọc đã lưu — bấm Xem để chạy báo cáo.');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     loadSaved();
     // eslint-disable-next-line react-hooks/exhaustive-deps

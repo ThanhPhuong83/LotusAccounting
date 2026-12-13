@@ -279,7 +279,9 @@ public static class AiAdminEndpoints
                 tools = AssistantTools.All.Select(t => new
                 {
                     name = t.Name, description = t.Description, perm = AssistantTools.PermOf(t.Name),
-                    perm_label = SystemEndpoints.PermissionLabels.GetValueOrDefault(AssistantTools.PermOf(t.Name), AssistantTools.PermOf(t.Name)),
+                    perm_label = AssistantTools.PermOf(t.Name) is var tp && tp.StartsWith(ReportGate.ReportPermPrefix, StringComparison.Ordinal)
+                        ? "Xem báo cáo: " + (ReportCatalog.Find(tp[ReportGate.ReportPermPrefix.Length..])?.Name ?? tp)
+                        : SystemEndpoints.PermissionLabels.GetValueOrDefault(tp, tp),
                 }),
             });
         });
