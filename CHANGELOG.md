@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-13 — Kết nối nhà cung cấp hoá đơn điện tử
+- Màn mới **Bán hàng › Kết nối nhà cung cấp hoá đơn điện tử**: khai báo nhiều kết nối (nhà cung cấp, môi trường thử / thật, địa chỉ API, tài khoản, biến môi
+  trường chứa mật khẩu, MST người bán, thời gian chờ), chọn kết nối mặc định, ngừng dùng, **Thử kết nối**.
+- Nhà cung cấp đầu tiên: **Viettel SInvoice** — nhà cung cấp ký số hộ; phát hành hoá đơn gốc / thay thế / điều chỉnh tăng-giảm, huỷ, tra cứu, lấy mã của cơ quan
+  thuế, tải XML đã ký (đính kèm email gửi người mua).
+- Mỗi ký hiệu hoá đơn chọn kết nối + mẫu số của nhà cung cấp; nhiều ký hiệu có thể dùng các nhà cung cấp khác nhau.
+- Chống phát hành trùng: mỗi lần gửi có mã giao dịch; mất kết nối / quá giờ thì hoá đơn ở trạng thái "chưa rõ kết quả", lần sau tra cứu nhà cung cấp trước
+  khi gửi lại; không cho huỷ khi hoá đơn đã có trên hệ thống nhà cung cấp.
+- Huỷ / thay thế / điều chỉnh hoá đơn qua nhà cung cấp yêu cầu số và ngày văn bản thoả thuận.
+- Mật khẩu không lưu trong CSDL — chỉ lưu tên biến môi trường trên máy chủ.
+
 ## 2026-12-13 — Kiểm kê kho luân phiên (ABC)
 - Màn mới **Tồn kho › Nghiệp vụ › Kiểm kê luân phiên (ABC)** gồm 4 thẻ: Lịch đếm, Phân loại ABC, Độ chính xác, Chính sách.
 - **Chính sách** của đơn vị: phân loại theo giá trị xuất kho hoặc số lần xuất trong N tháng, ngưỡng luỹ kế A / B, số lần đếm mỗi năm từng nhóm (mặc định 12 / 4

@@ -5,7 +5,7 @@ using Npgsql;
 namespace ScarletSails.Erp.Api.Infrastructure;
 
 /// <summary>Lỗi nghiệp vụ: thông điệp hiển thị thẳng cho người dùng.</summary>
-public sealed class ErpException(string message, int status = 400) : Exception(message)
+public class ErpException(string message, int status = 400) : Exception(message)
 {
     public int Status { get; } = status;
 }

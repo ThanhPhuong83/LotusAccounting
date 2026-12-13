@@ -202,7 +202,8 @@ elif step == "clean":
         print(sql(f"delete from einvoice_events where einvoice_id in (select id from einvoices where voucher_id in ({ids})); "
                   f"delete from einvoices where voucher_id in ({ids})"))
     if not st.get("einv_settings_existed", True):
-        print(sql("delete from einvoice_settings where company_id=1"))
+        print(sql("delete from einvoice_settings where company_id=1; delete from einvoice_connections where company_id=1 "
+                  "and not exists (select 1 from einvoices e where e.connection_id = einvoice_connections.id)"))
     if st.get("company_patched"):
         print(sql("update companies set tax_code = null, address = null where id = 1 and tax_code = '0100109106'"))
     for v in reversed(st["vouchers"]):

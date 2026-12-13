@@ -72,7 +72,7 @@
       quyết toán đang dùng; chứng từ khấu trừ điện tử (ký số, gửi cơ quan thuế) cần dịch vụ chứng từ điện tử.
 - [x] ERP-B01-LONG-LOANS (11/12): B01 tách vay dài hạn [338] theo khế ước vay (lịch trả nợ / ngày đáo hạn). Thuyết minh B09 mục 7.1 / 7.2 tách theo kỳ hạn (xong).
 - [ ] ERP-EINVOICE-MGMT (11/12, đối chiếu menu Quản lý hoá đơn — đã làm: nhiều ký hiệu 130, 01/ĐKTĐ-HĐĐT 131, 04/SS-HĐĐT 132, hoá đơn cần xử lý + lịch sử
-      truyền nhận, email gửi hoá đơn 133; kèm giá thành định mức / kế hoạch 134). **Còn (cần bên ngoài):** nối nhà cung cấp thật (gửi 01/ĐKTĐ, 04/SS, nhận kết quả
+      truyền nhận, email gửi hoá đơn 133; kèm giá thành định mức / kế hoạch 134). **Còn (cần bên ngoài):** (phát hành / huỷ qua nhà cung cấp đã có — 170) nối nhà cung cấp thật (gửi 01/ĐKTĐ, 04/SS, nhận kết quả
       tự động thay ghi nhận tay), chữ ký số (token / ký từ xa); kế toán trưởng đối chiếu XML 01/ĐKTĐ, 04/SS với tài liệu kỹ thuật hiện hành trước khi nộp thật.
 - [ ] ERP-SALES-GAPS (11/12, đối chiếu menu Bán hàng của phần mềm tham khảo — đã làm: giảm giá hàng bán / thu nợ trên menu, biểu đồ bán hàng, lãi lỗ theo đơn
       đặt hàng, tính giá bán, nhập hoá đơn bán từ XML 120; sửa giá vốn dòng giảm giá trong báo cáo). **Để làm sau:**
@@ -179,7 +179,9 @@ Danh sách đề xuất lần 2 (09/12/2026, người dùng đồng ý làm theo
 - [x] ERP-DOT4A: Dự án + ngân sách, CRM, hạch toán lương từ HRM, xuất Excel máy chủ (07/12/2026).
 - [x] ERP-DOT4B: hoá đơn điện tử dựng khung + trợ lý AI tra cứu số liệu (07/12/2026).
 - [ ] ERP-DOT4B-NEXT (08/12: đã làm HĐ thay thế / điều chỉnh tăng-giảm, chọn ngày lập, gửi email người mua kèm PDF/XML — migration 017):
-  - Còn (cần bên ngoài): nối nhà cung cấp HĐĐT thật (`IEInvoiceProvider`) + ký số; đối chiếu XML `TTHDLQuan` với tài liệu nhà cung cấp.
+  - ~~Nối nhà cung cấp HĐĐT thật + ký số~~ (13/12, 170 — Viettel SInvoice, nhà cung cấp ký hộ; **còn:** thử bằng tài khoản thật (IP được phép, bật "cho phép
+    ngày lập khác ngày hiện tại" để lập lùi ngày), trạng thái đã thanh toán (đang luôn false), nhà cung cấp khác (VNPT, BKAV, EasyInvoice… cần tài liệu API),
+    ký số bằng token / chữ ký số của đơn vị); đối chiếu XML `TTHDLQuan` với tài liệu nhà cung cấp.
   - Thử trợ lý bằng khoá Claude thật; đánh giá câu trả lời trên bộ câu hỏi mẫu; chi phí token.
 - [ ] ERP-DOT4A-NEXT (08/12: đã làm người phụ trách CRM, nhắc việc quá hạn qua email, TK khấu trừ lương, lãi lỗ dự án không trùng 62x):
   - 08/12: phía HRM đã gửi được (repo HRM: Hạch toán lương › Gửi sang ERP, theo trung tâm chi phí, thử trọn luồng trên CSDL nháp).

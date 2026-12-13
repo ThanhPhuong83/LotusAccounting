@@ -32,16 +32,17 @@ type Row = {
   issue_date: string | null; lookup_code: string | null; tax_auth_code: string | null; provider: string | null; environment: string | null;
   error: string | null; cancel_reason: string | null;
   voucher_type: 'HD' | 'TL'; partner_id: number | null; kind: string | null; related_id: number | null; related_label: string | null;
-  pending_replace_id: number | null; emailed_at: string | null;
+  pending_replace_id: number | null; emailed_at: string | null; pending?: boolean | null; provider_invoice_no?: string | null;
   /** Hoá đơn gộp nhiều chứng từ: số các chứng từ của hoá đơn và tổng thanh toán của cả hoá đơn. */
   combined_nos: string | null; invoice_total: number | null;
   /** Thông báo sai sót 04/SS gần nhất có hoá đơn này (trạng thái · tính chất). */
   error_notice: string | null;
 };
 type LiveInvoice = { id: number; template_code: string; serial: string; invoice_no: number; issue_date: string; total_payment: number; kind: string; voucher_no: string };
-type Provider = { code: string; name: string; test_only: boolean };
+type Provider = { code: string; name: string; test_only: boolean; needs_provider_template?: boolean; needs_agreement?: boolean; api_url_hint?: string | null };
 /** Mẫu số / ký hiệu trong danh mục (130). */
-type Series = { id: number; template_code: string; serial: string; code: string; name: string | null; is_default: boolean; year: number; last_no: number | null };
+type Series = { id: number; template_code: string; serial: string; code: string; name: string | null; is_default: boolean; year: number; last_no: number | null;
+  provider?: string; connection_name?: string | null };
 type SettingsForm = {
   provider: string; environment: string; template_code: string; serial: string; api_url: string; username: string; secret_env: string; payment_method: string;
   email_cc: string; auto_email: boolean;
@@ -245,7 +246,7 @@ export function EInvoiceScreen() {
       {detail !== null && <EInvoiceDetail id={detail} onClose={() => setDetail(null)} />}
       {cancel && <CancelDialog row={cancel} onClose={() => setCancel(null)} onDone={() => { setCancel(null); load(); }} />}
       {issuing && <IssueDialog row={issuing.row} replace={issuing.replace} serial={settings ? settings.template_code + settings.serial : ''}
-        testOnly={!!(settings && providers.find((p) => p.code === settings.provider)?.test_only)}
+        testOnly={!!(settings && providers.find((p) => p.code === settings.provider)?.test_only)} providers={providers}
         onClose={() => setIssuing(null)} onDone={() => { setIssuing(null); load(); }} />}
       {combining && <CombineDialog rows={rows} start={sel} onClose={() => setCombining(false)}
         onDone={(id, first) => { setCombining(false); load(); setIssuing({ row: { ...first, id, status: 'draft' }, replace: false }); }} />}
@@ -259,8 +260,8 @@ function downloadEInvoicePdf(id: number, voucherNo: string, invoiceNo: number | 
 }
 
 /** Phát hành (hoặc phát hành bản thay thế): chọn ngày lập; lập lại XML từ chứng từ ngay trước khi phát hành. */
-function IssueDialog({ row, replace, serial, testOnly, onClose, onDone }: {
-  row: Row; replace: boolean; serial: string; testOnly: boolean; onClose: () => void; onDone: () => void;
+function IssueDialog({ row, replace, serial, testOnly, providers, onClose, onDone }: {
+  row: Row; replace: boolean; serial: string; testOnly: boolean; providers: Provider[]; onClose: () => void; onDone: () => void;
 }) {
   const today = isoToday();
   const vdate = String(row.voucher_date).slice(0, 10);
@@ -280,14 +281,22 @@ function IssueDialog({ row, replace, serial, testOnly, onClose, onDone }: {
   }, [row, replace]);
   const chosen = series.find((x) => x.id === seriesId);
   const year = date ? Number(date.slice(0, 4)) : null;
+  // Lần gửi trước chưa rõ kết quả: phát hành lại đúng bản đó (máy chủ tra theo mã giao dịch trước, không lập trùng).
+  const pending = !!row.pending && row.status === 'error' && !!row.id;
+  const related = replace || row.voucher_type === 'TL' || row.kind === 'adjust';
+  const needsAgreement = related && !!providers.find((p) => p.code === (pending ? row.provider : chosen?.provider))?.needs_agreement;
+  const [agDesc, setAgDesc] = useState('');
+  const [agDate, setAgDate] = useState<string | null>(null);
   async function submit() {
     if (!date) return setErr('Chọn ngày lập hoá đơn.');
+    if (needsAgreement && !pending && (!agDesc.trim() || !agDate)) return setErr('Nhập văn bản thoả thuận (tên / số, ngày) giữa người bán và người mua.');
     setErr('');
     setBusy(true);
     try {
       // Lập lại XML từ chứng từ hiện tại (bản nháp / bản thay thế / bản điều chỉnh đang có), rồi phát hành.
-      const { id } = await post<{ id: number }>('/einvoices/prepare', { voucher_id: row.voucher_id, series_id: seriesId });
-      const r = await post<{ invoice_no: number | null; emailed: string | null; email_error: string | null }>(`/einvoices/${id}/issue`, { issue_date: date, series_id: seriesId });
+      const id = pending ? row.id! : (await post<{ id: number }>('/einvoices/prepare', { voucher_id: row.voucher_id, series_id: seriesId })).id;
+      const r = await post<{ invoice_no: number | null; emailed: string | null; email_error: string | null }>(`/einvoices/${id}/issue`,
+        pending ? {} : { issue_date: date, series_id: seriesId, agreement_desc: agDesc.trim() || null, agreement_date: agDate });
       toast(`Đã phát hành hoá đơn${r.invoice_no ? ' số ' + r.invoice_no : ''} cho ${row.voucher_no}.${r.emailed ? ` Đã gửi email tới ${r.emailed}.` : ''}`);
       if (r.email_error) toast(`Chưa gửi được email hoá đơn: ${r.email_error}`, 'error');
       onDone();
@@ -311,17 +320,26 @@ function IssueDialog({ row, replace, serial, testOnly, onClose, onDone }: {
           : <p>Chứng từ <b>{row.voucher_no}</b> — {row.customer}, tổng thanh toán <b>{fmtMoney(row.total_payment)}</b>.</p>}
         {replace && <p>Thay thế cho hoá đơn <b>{row.template_code}{row.serial} số {row.invoice_no}</b> — phát hành xong, hoá đơn này hết hiệu lực.</p>}
         {row.related_label && !replace && <p>Điều chỉnh cho hoá đơn <b>{row.related_label}</b>.</p>}
-        <label className="fld">Ngày lập hoá đơn <DateInput value={date} onChange={setDate} /></label>
-        {series.length > 0 && (
+        {pending && <p className="einv-warn"><AlertTriangle size={14} /> Lần gửi trước chưa nhận được kết quả từ nhà cung cấp. Phát hành lại: phần mềm tra theo mã giao dịch trước —
+          nhà cung cấp đã lập thì ghi nhận số đó, chưa thì gửi lại đúng bản cũ (cùng ký hiệu, ngày lập).</p>}
+        {!pending && <label className="fld">Ngày lập hoá đơn <DateInput value={date} onChange={setDate} /></label>}
+        {!pending && series.length > 0 && (
           <label className="fld">Mẫu số, ký hiệu
             <select className="inp" value={seriesId ?? ''} onChange={(e) => setSeriesId(e.target.value ? Number(e.target.value) : null)} data-testid="issue-series">
               {series.map((x) => (
-                <option key={x.id} value={x.id}>{x.code}{x.name ? ` — ${x.name}` : ''}{x.is_default ? ' (mặc định)' : ''}{x.last_no ? ` · số cuối ${x.last_no}` : ''}</option>
+                <option key={x.id} value={x.id}>{x.code}{x.name ? ` — ${x.name}` : ''}{x.is_default ? ' (mặc định)' : ''}{x.last_no ? ` · số cuối ${x.last_no}` : ''}{x.connection_name ? ` · ${x.connection_name}` : ''}</option>
               ))}
             </select>
           </label>
         )}
-        {chosen && year && chosen.year !== year && (
+        {related && !pending && (
+          <div className="form-grid two">
+            <label className="fld"><span>Văn bản thoả thuận {needsAgreement && <i className="req">*</i>}</span>
+              <input className="inp" maxLength={255} value={agDesc} onChange={(e) => setAgDesc(e.target.value)} placeholder="VD: Biên bản điều chỉnh số 01/BB" data-testid="issue-ag-desc" /></label>
+            <label className="fld">Ngày văn bản <DateInput value={agDate} onChange={setAgDate} /></label>
+          </div>
+        )}
+        {chosen && year && chosen.year !== year && !pending && (
           <p className="einv-warn"><AlertTriangle size={14} /> Ký hiệu {chosen.code} dùng cho năm {chosen.year}, ngày lập thuộc năm {year} — chọn / thêm ký hiệu của năm {year}.</p>
         )}
         <p className="muted small">Cấp số tiếp theo của ký hiệu {chosen?.code ?? serial}. Ngày lập không sau hôm nay và không trước hoá đơn đã cấp số gần nhất của ký hiệu.</p>
@@ -470,6 +488,8 @@ function AdjustDialog({ row, onClose, onDone }: { row: Row; onClose: () => void;
 
 function CancelDialog({ row, onClose, onDone }: { row: Row; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState('');
+  const [agDesc, setAgDesc] = useState('');
+  const [agDate, setAgDate] = useState<string | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit() {
@@ -479,7 +499,7 @@ function CancelDialog({ row, onClose, onDone }: { row: Row; onClose: () => void;
     }
     setBusy(true);
     try {
-      await post(`/einvoices/${row.id}/cancel`, { reason: reason.trim() });
+      await post(`/einvoices/${row.id}/cancel`, { reason: reason.trim(), agreement_desc: agDesc.trim() || null, agreement_date: agDate });
       toast(`Đã huỷ hoá đơn số ${row.invoice_no}.`);
       onDone();
     } catch (e) {
@@ -499,6 +519,12 @@ function CancelDialog({ row, onClose, onDone }: { row: Row; onClose: () => void;
       <label className="fld">Lý do huỷ
         <textarea className="inp" rows={3} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: Sai mã số thuế người mua" />
       </label>
+      <div className="form-grid two">
+        <label className="fld">Văn bản thoả thuận huỷ
+          <input className="inp" maxLength={255} value={agDesc} onChange={(e) => setAgDesc(e.target.value)} placeholder="VD: Biên bản huỷ hoá đơn số 03" data-testid="cancel-ag-desc" /></label>
+        <label className="fld">Ngày văn bản <DateInput value={agDate} onChange={setAgDate} /></label>
+      </div>
+      <p className="muted small">Kết nối nhà cung cấp thật (VD Viettel) bắt buộc có văn bản thoả thuận; giả lập thì không.</p>
     </Dialog>
   );
 }
@@ -507,7 +533,8 @@ type Detail = {
   einvoice: Record<string, string | number | null>;
   events: { action: string; status: string; message: string | null; created_at: string; user_name: string | null }[];
 };
-const ACTIONS: Record<string, string> = { prepare: 'Lập XML', issue: 'Phát hành', refresh: 'Cập nhật', cancel: 'Huỷ', error: 'Lỗi', email: 'Gửi email', replaced: 'Bị thay thế' };
+const ACTIONS: Record<string, string> = { prepare: 'Lập XML', issue: 'Phát hành', refresh: 'Cập nhật', cancel: 'Huỷ', error: 'Lỗi', email: 'Gửi email', replaced: 'Bị thay thế',
+  find: 'Tra theo mã giao dịch', xml: 'Lấy XML có chữ ký' };
 
 function EInvoiceDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const [d, setD] = useState<Detail | null>(null);
@@ -599,7 +626,8 @@ export function EInvoiceSettingsScreen() {
   return (
     <div className="page-pad">
       <div className="card einv-settings">
-        <div className="card-title">Kết nối hoá đơn điện tử</div>
+        <div className="card-title">Kết nối mặc định
+          <a className="link small" style={{ marginLeft: 12, fontWeight: 400 }} href="#/sales/einvoice-connections">Nhiều kết nối / nhà cung cấp…</a></div>
         <div className="form-grid two">
           <label className="fld">Nhà cung cấp
             <select className="inp" value={f.provider} onChange={(e) => set({ provider: e.target.value, environment: providers.find((p) => p.code === e.target.value)?.test_only ? 'test' : f.environment })}>
@@ -628,7 +656,7 @@ export function EInvoiceSettingsScreen() {
           </label>
           <span />
           <label className="fld span2">Địa chỉ API của nhà cung cấp
-            <input className="inp" value={f.api_url} onChange={(e) => set({ api_url: e.target.value })} placeholder="https://…" disabled={f.provider === 'none'} />
+            <input className="inp" value={f.api_url} onChange={(e) => set({ api_url: e.target.value })} placeholder={prov?.api_url_hint ?? 'https://…'} disabled={f.provider === 'none'} />
           </label>
           <label className="fld">Tài khoản
             <input className="inp" value={f.username} onChange={(e) => set({ username: e.target.value })} autoComplete="off" disabled={f.provider === 'none'} />
@@ -640,7 +668,10 @@ export function EInvoiceSettingsScreen() {
         <ul className="einv-help small muted">
           <li>Ký hiệu 6 ký tự: <b>C</b> (có mã của cơ quan thuế) hoặc <b>K</b> (không mã) · 2 số cuối năm lập · 1 chữ loại hoá đơn (T = đăng ký với CQT) · 2 chữ do đơn vị tự đặt. Ví dụ C{String(new Date().getFullYear()).slice(2)}TAA.</li>
           <li>Mật khẩu không lưu trong phần mềm: đặt nó vào biến môi trường trên máy chủ rồi ghi tên biến ở đây.</li>
-          <li>Nhà cung cấp <b>Giả lập</b> chỉ để thử quy trình — cấp số và mã tra cứu giả, không gửi cơ quan thuế. Kết nối nhà cung cấp thật sẽ bổ sung sau.</li>
+          <li>Nhà cung cấp <b>Giả lập</b> chỉ để thử quy trình — cấp số và mã tra cứu giả, không gửi cơ quan thuế. <b>Viettel (SInvoice)</b>: nhà cung cấp ký số (HSM) và truyền
+            cơ quan thuế; khai mã mẫu theo hệ thống Viettel ở danh mục ký hiệu.</li>
+          <li>Phần này là <b>kết nối mặc định</b>. Thêm kết nối khác (nhà cung cấp khác, tài khoản chi nhánh, MST phát hành riêng) ở{' '}
+            <a className="link" href="#/sales/einvoice-connections">Kết nối nhà cung cấp hoá đơn điện tử</a>, rồi gán cho từng ký hiệu.</li>
           <li>Thông tin người bán (tên, mã số thuế, địa chỉ) lấy từ danh mục <b>Đơn vị</b>.</li>
           <li>Mẫu số / ký hiệu ở đây là <b>ký hiệu mặc định</b>. Dùng nhiều ký hiệu (theo năm, theo cửa hàng, có mã / không mã): khai ở{' '}
             <a className="link" href="#/sales/einvoice-series">Mẫu số, ký hiệu hoá đơn</a> và chọn ký hiệu khi phát hành.</li>

@@ -20,12 +20,19 @@ public static class EInvoiceSeriesEndpoints
         new("is_default", "Mặc định", FieldType.Bool),
         new("is_active", "Đang dùng", FieldType.Bool),
         new("note", "Ghi chú", MaxLength: 500),
+        new("connection_id", "Kết nối nhà cung cấp", FieldType.Int),
+        new("provider_template", "Mã mẫu trên hệ thống nhà cung cấp", MaxLength: 30),
+        new("provider_invoice_type", "Loại hoá đơn trên hệ thống nhà cung cấp", MaxLength: 10),
     ],
     """
     select s.id, s.template_code, s.serial, s.template_code || s.serial as code, s.name, s.is_default, s.is_active, s.note,
+           s.connection_id, s.provider_template, s.provider_invoice_type,
+           coalesce(c.name, dc.name) as connection_name, coalesce(c.provider, dc.provider, 'none') as provider,
            2000 + substr(s.serial, 2, 2)::int as year, left(s.serial, 1) = 'C' as with_code,
            coalesce(u.issued, 0)::int as issued, u.last_no, u.last_date::timestamp as last_date, coalesce(u.drafts, 0)::int as drafts
     from einvoice_series s
+    left join einvoice_connections c on c.id = s.connection_id
+    left join einvoice_connections dc on dc.company_id = s.company_id and dc.is_default and s.connection_id is null
     left join lateral (
         select count(*) filter (where e.invoice_no is not null) as issued, max(e.invoice_no) as last_no, max(e.issue_date) as last_date,
                count(*) filter (where e.invoice_no is null and e.status in ('draft', 'error')) as drafts
@@ -63,6 +70,11 @@ public static class EInvoiceSeriesEndpoints
         v["serial"] = ((string)v["serial"]!).Trim().ToUpperInvariant();
         if (EInvoiceRules.SeriesError((string)v["template_code"]!, (string)v["serial"]!) is string err) throw new ErpException(err);
         if (!body.TryGetProperty("is_active", out _)) v["is_active"] = true;
+        v["provider_template"] = (v["provider_template"] as string)?.Trim() is { Length: > 0 } pt ? pt : null;
+        v["provider_invoice_type"] = (v["provider_invoice_type"] as string)?.Trim() is { Length: > 0 } it ? it : null;
+        if (v["connection_id"] is int cid && !await conn.ExecuteScalarAsync<bool>(
+                "select exists(select 1 from einvoice_connections where id = @cid and company_id = @companyId and is_active)", new { cid, companyId }, tx))
+            throw new ErpException("Kết nối nhà cung cấp không thuộc đơn vị hoặc đã ngừng dùng.");
         if ((bool)v["is_default"]! && !(bool)v["is_active"]!) throw new ErpException("Ký hiệu mặc định phải đang dùng.");
         if (await conn.ExecuteScalarAsync<bool>("""
                 select exists(select 1 from einvoice_series where company_id = @companyId and template_code = @t and serial = @s and id <> coalesce(@id, 0))
@@ -76,6 +88,15 @@ public static class EInvoiceSeriesEndpoints
             if ((old.Template != (string)v["template_code"]! || old.Serial != (string)v["serial"]!) && await UsedAsync(conn, tx, companyId, old.Template, old.Serial))
                 throw new ErpException($"Ký hiệu {old.Template}{old.Serial} đã có hoá đơn — không đổi mẫu số / ký hiệu (thêm ký hiệu mới).", 409);
             if (old.IsDefault && !(bool)v["is_default"]!) throw new ErpException("Đây là ký hiệu mặc định — chọn ký hiệu khác làm mặc định trước.");
+            // Một ký hiệu cấp số trên một hệ thống: đã phát hành qua kết nối này thì không chuyển kết nối / mã mẫu nhà cung cấp.
+            var cur = await conn.QuerySingleAsync<(int? Conn, string? Tpl)>(
+                "select connection_id, provider_template from einvoice_series where id = @oid", new { oid }, tx);
+            var newConn = v["connection_id"] as int?;
+            if ((cur.Conn != newConn || cur.Tpl != (string?)v["provider_template"]) && await conn.ExecuteScalarAsync<bool>("""
+                    select exists(select 1 from einvoices where company_id = @companyId and template_code = @t and serial = @s and invoice_no is not null
+                                  and provider not in ('none', 'sandbox'))
+                    """, new { companyId, t = old.Template, s = old.Serial }, tx))
+                throw new ErpException($"Ký hiệu {old.Template}{old.Serial} đã cấp số qua nhà cung cấp — không đổi kết nối / mã mẫu (thêm ký hiệu mới).", 409);
         }
         return v;
     }
@@ -109,10 +130,11 @@ public static class EInvoiceSeriesEndpoints
             var v = await ValidateAsync(conn, tx, companyId, null, body);
             if ((bool)v["is_default"]!) await conn.ExecuteAsync("update einvoice_series set is_default = false where company_id = @companyId", new { companyId }, tx);
             var id = await conn.ExecuteScalarAsync<int>("""
-                insert into einvoice_series(company_id, template_code, serial, name, is_default, is_active, note)
-                values (@companyId, @template_code, @serial, @name, @is_default, @is_active, @note) returning id
+                insert into einvoice_series(company_id, template_code, serial, name, is_default, is_active, note, connection_id, provider_template, provider_invoice_type)
+                values (@companyId, @template_code, @serial, @name, @is_default, @is_active, @note, @connection_id, @provider_template, @provider_invoice_type) returning id
                 """, new { companyId, template_code = v["template_code"], serial = v["serial"], name = v["name"], is_default = v["is_default"],
-                    is_active = v["is_active"], note = v["note"] }, tx);
+                    is_active = v["is_active"], note = v["note"], connection_id = v["connection_id"], provider_template = v["provider_template"],
+                    provider_invoice_type = v["provider_invoice_type"] }, tx);
             await SyncSettingsAsync(conn, tx, companyId);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "einvoice_series", id, $"{v["template_code"]}{v["serial"]}");
             await tx.CommitAsync();
@@ -128,10 +150,12 @@ public static class EInvoiceSeriesEndpoints
             if ((bool)v["is_default"]!)
                 await conn.ExecuteAsync("update einvoice_series set is_default = false where company_id = @companyId and id <> @id", new { companyId, id }, tx);
             await conn.ExecuteAsync("""
-                update einvoice_series set template_code = @template_code, serial = @serial, name = @name, is_default = @is_default, is_active = @is_active, note = @note
+                update einvoice_series set template_code = @template_code, serial = @serial, name = @name, is_default = @is_default, is_active = @is_active, note = @note,
+                       connection_id = @connection_id, provider_template = @provider_template, provider_invoice_type = @provider_invoice_type
                 where id = @id and company_id = @companyId
                 """, new { id, companyId, template_code = v["template_code"], serial = v["serial"], name = v["name"], is_default = v["is_default"],
-                    is_active = v["is_active"], note = v["note"] }, tx);
+                    is_active = v["is_active"], note = v["note"], connection_id = v["connection_id"], provider_template = v["provider_template"],
+                    provider_invoice_type = v["provider_invoice_type"] }, tx);
             await SyncSettingsAsync(conn, tx, companyId);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "einvoice_series", id, $"{v["template_code"]}{v["serial"]}");
             await tx.CommitAsync();

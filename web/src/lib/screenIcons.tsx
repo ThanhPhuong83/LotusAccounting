@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import {
-  Network,
+  Network, Plug,
   MapPin,
   FileSignature,
   GitCompareArrows, Activity, Archive, Globe, ListChecks, FileCode2, BadgePercent, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
@@ -142,6 +142,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'sales/returns': (s) => <Undo2 size={s} />,
   'sales/einvoices': (s) => <FileCheck2 size={s} />,
   'sales/einvoice-settings': (s) => <Settings2 size={s} />,
+  'sales/einvoice-connections': (s) => <Plug size={s} />,
   'sales/register': (s) => <Table2 size={s} />,
   'sales/journal': (s) => <BookOpen size={s} />,
   'sales/contracts': (s) => <FileSignature size={s} />,

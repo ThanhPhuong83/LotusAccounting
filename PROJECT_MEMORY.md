@@ -778,3 +778,12 @@
   `CloseChecklistEndpoints.CalendarAsync` (ngày làm việc + ngày nghỉ của đơn vị).
 - Mọi ngưỡng / tần suất / dung sai là tham số trong `cycle_count_policies` — không viết cứng; định dạng ngày trong chuỗi C# luôn `dd'/'MM'/'yyyy`.
 
+## Kết nối nhà cung cấp hoá đơn điện tử (170)
+- `einvoice_connections` nhiều kết nối / đơn vị; ký hiệu có `connection_id` (null = kết nối mặc định). Một ký hiệu chỉ phát hành qua một kết nối; không đổi kết
+  nối / mẫu số của ký hiệu khi đã có hoá đơn phát hành qua nhà cung cấp thật. Mật khẩu chỉ lấy từ biến môi trường tên `secret_env` — không lưu CSDL.
+- Thêm nhà cung cấp: lớp cài `IEInvoiceProvider` (Domain/EInvoice.cs, đăng ký trong `EInvoiceProviders.All`); khai báo `NeedsProviderTemplate`, `NeedsAgreement`,
+  `FindAsync` (tra theo `transaction_uuid`), `GetSignedXmlAsync`, `TestAsync`.
+- Phát hành lỗi không chắc chắn (mạng / hết giờ / 5xx) → ném `EInvoiceUncertainException` (502): hoá đơn `status='error'` giữ `transaction_uuid` + `provider_issued_at`
+  = "chưa rõ kết quả"; lần phát hành / huỷ sau phải `FindAsync` trước, không lập lại nháp. Lỗi nghiệp vụ → xoá mã giao dịch.
+- `ErpException` không còn sealed (để kế thừa). `provider_xml` = XML đã ký của nhà cung cấp, `/xml` và email ưu tiên bản này.
+- Giờ gửi nhà cung cấp theo UTC+7: ngày lập trong quá khứ → 23:59:59 ngày đó; hôm nay → giờ hiện tại.

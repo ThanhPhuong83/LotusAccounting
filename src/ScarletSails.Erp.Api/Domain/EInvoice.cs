@@ -255,19 +255,39 @@ public static class VnWords
     }
 }
 
+
 // ================================================================ Lớp kết nối nhà cung cấp
 
-public sealed record EInvoiceConnection(string Environment, string? ApiUrl, string? Username, string? Secret);
+/// <summary>Một kết nối tới nhà cung cấp HĐĐT (170). Secret: mật khẩu đọc từ biến môi trường trên máy chủ, không lưu CSDL.</summary>
+/// <param name="SupplierTaxCode">MST đơn vị / chi nhánh khai trên hệ thống nhà cung cấp (trống = MST đơn vị bán trên hoá đơn).</param>
+/// <param name="TimeoutSeconds">Thời gian chờ mỗi lần gọi.</param>
+public sealed record EInvoiceConnection(string Environment, string? ApiUrl, string? Username, string? Secret,
+    string? SupplierTaxCode = null, int TimeoutSeconds = 90, string? SecretEnv = null);
 
-public sealed record EInvoiceIssueRequest(EInvoiceDoc Doc, string Xml, int SuggestedNo, EInvoiceConnection Connection);
+/// <summary>Hoá đơn đã phát hành, nhìn từ phía nhà cung cấp (số / mẫu / thời điểm lập theo hệ thống của họ).</summary>
+public sealed record EInvoiceRef(string? ProviderRef, string? TransactionUuid, string TemplateCode, string Serial, int? InvoiceNo,
+    string? ProviderInvoiceNo, string? ProviderTemplate, DateTimeOffset? IssuedAt, string? SupplierTaxCode = null);
 
-/// <summary>Kết quả từ nhà cung cấp. Status: sent (đã gửi, chờ kết quả) | issued (đã cấp số, ký) | accepted (CQT đã cấp mã).</summary>
+/// <param name="TransactionUuid">Mã giao dịch duy nhất của lần phát hành — gửi lại cùng mã thì nhà cung cấp không lập hoá đơn thứ hai.</param>
+/// <param name="ProviderTemplate">Mã mẫu hoá đơn khai trên hệ thống nhà cung cấp (theo ký hiệu).</param>
+/// <param name="ProviderInvoiceType">Loại hoá đơn trên hệ thống nhà cung cấp (trống = ký hiệu mẫu số).</param>
+/// <param name="IssuedAt">Thời điểm lập gửi nhà cung cấp (số hoá đơn tăng theo thời điểm).</param>
+/// <param name="Related">Hoá đơn bị thay thế / điều chỉnh theo hệ thống nhà cung cấp.</param>
+/// <param name="AgreementDesc">Văn bản thoả thuận giữa người bán và người mua về việc thay thế / điều chỉnh.</param>
+public sealed record EInvoiceIssueRequest(EInvoiceDoc Doc, string Xml, int SuggestedNo, EInvoiceConnection Connection,
+    string? TransactionUuid = null, string? ProviderTemplate = null, string? ProviderInvoiceType = null, DateTimeOffset? IssuedAt = null,
+    EInvoiceRef? Related = null, string? AgreementDesc = null, DateTime? AgreementDate = null, bool Paid = false);
+
+/// <summary>Kết quả từ nhà cung cấp. Status: sent (đã gửi, chờ kết quả) | issued (đã cấp số, ký) | accepted (CQT đã cấp mã) | unchanged.</summary>
 public sealed record EInvoiceIssueResult(string Status, int? InvoiceNo, DateTime? IssueDate, string? LookupCode, string? TaxAuthCode,
-    string? ProviderRef, string? SignedXml, string? Message);
+    string? ProviderRef, string? SignedXml, string? Message, string? ProviderInvoiceNo = null, DateTimeOffset? IssuedAt = null);
+
+public sealed record EInvoiceCancelRequest(EInvoiceRef Invoice, string Reason, string? AgreementDesc, DateTime? AgreementDate);
 
 /// <summary>
-/// Mỗi nhà cung cấp HĐĐT (đơn vị trung gian / tổ chức cung cấp giải pháp) là một lớp cài đặt giao diện này.
-/// Lỗi nghiệp vụ của nhà cung cấp → ném ErpException với thông báo đọc được; hoá đơn chuyển trạng thái "error".
+/// Mỗi nhà cung cấp HĐĐT (tổ chức cung cấp dịch vụ hoá đơn điện tử) là một lớp cài đặt giao diện này. Nhà cung cấp ký số (HSM / ký từ xa)
+/// và truyền cơ quan thuế. Lỗi nghiệp vụ của nhà cung cấp → ném ErpException với thông báo đọc được; hoá đơn chuyển trạng thái "error".
+/// Lỗi đường truyền (hết thời gian chờ, mất kết nối) → <see cref="EInvoiceUncertainException"/>: chưa biết hoá đơn đã lập hay chưa.
 /// </summary>
 public interface IEInvoiceProvider
 {
@@ -275,20 +295,36 @@ public interface IEInvoiceProvider
     string Name { get; }
     /// <summary>Chỉ dùng được ở môi trường thử (giả lập).</summary>
     bool TestOnly { get; }
+    /// <summary>Bắt buộc khai mã mẫu trên hệ thống nhà cung cấp cho từng ký hiệu.</summary>
+    bool NeedsProviderTemplate => false;
+    /// <summary>Thay thế / điều chỉnh / huỷ bắt buộc có văn bản thoả thuận (tên + ngày).</summary>
+    bool NeedsAgreement => false;
+    /// <summary>Gợi ý địa chỉ API (lấy từ tài liệu của nhà cung cấp) — chỉ để hiển thị, không tự điền.</summary>
+    string? ApiUrlHint => null;
     Task<EInvoiceIssueResult> IssueAsync(EInvoiceIssueRequest req, CancellationToken ct);
-    Task<EInvoiceIssueResult> GetStatusAsync(string? providerRef, EInvoiceConnection conn, CancellationToken ct);
-    Task CancelAsync(string? providerRef, string reason, EInvoiceConnection conn, CancellationToken ct);
+    /// <summary>Tìm hoá đơn theo mã giao dịch (đã lập ở lần gửi trước mà chưa nhận được kết quả?). null = chưa có.</summary>
+    Task<EInvoiceIssueResult?> FindAsync(EInvoiceRef inv, EInvoiceConnection conn, CancellationToken ct) => Task.FromResult<EInvoiceIssueResult?>(null);
+    Task<EInvoiceIssueResult> GetStatusAsync(EInvoiceRef inv, EInvoiceConnection conn, CancellationToken ct);
+    Task CancelAsync(EInvoiceCancelRequest req, EInvoiceConnection conn, CancellationToken ct);
+    /// <summary>Tệp XML hoá đơn đã ký (có chữ ký số, mã cơ quan thuế) do nhà cung cấp lưu. null = không hỗ trợ / chưa có.</summary>
+    Task<string?> GetSignedXmlAsync(EInvoiceRef inv, EInvoiceConnection conn, CancellationToken ct) => Task.FromResult<string?>(null);
+    /// <summary>Thử kết nối (đăng nhập). Lỗi → ErpException.</summary>
+    Task<string> TestAsync(EInvoiceConnection conn, CancellationToken ct) => Task.FromResult("Không cần kết nối.");
 }
+
+/// <summary>Lỗi đường truyền khi gửi phát hành: không rõ nhà cung cấp đã lập hoá đơn chưa — phát hành lại sẽ tra theo mã giao dịch trước.</summary>
+public sealed class EInvoiceUncertainException(string message) : ErpException(message, 502);
 
 public sealed class NoEInvoiceProvider : IEInvoiceProvider
 {
     public string Code => "none";
     public string Name => "Chưa kết nối";
     public bool TestOnly => false;
-    private static ErpException NotConnected() => new("Chưa chọn nhà cung cấp hoá đơn điện tử — vào Bán hàng › Cấu hình hoá đơn điện tử.");
+    private static ErpException NotConnected() => new("Chưa chọn nhà cung cấp hoá đơn điện tử — vào Bán hàng › Kết nối nhà cung cấp hoá đơn điện tử.");
     public Task<EInvoiceIssueResult> IssueAsync(EInvoiceIssueRequest req, CancellationToken ct) => throw NotConnected();
-    public Task<EInvoiceIssueResult> GetStatusAsync(string? providerRef, EInvoiceConnection conn, CancellationToken ct) => throw NotConnected();
-    public Task CancelAsync(string? providerRef, string reason, EInvoiceConnection conn, CancellationToken ct) => throw NotConnected();
+    public Task<EInvoiceIssueResult> GetStatusAsync(EInvoiceRef inv, EInvoiceConnection conn, CancellationToken ct) => throw NotConnected();
+    public Task CancelAsync(EInvoiceCancelRequest req, EInvoiceConnection conn, CancellationToken ct) => throw NotConnected();
+    public Task<string> TestAsync(EInvoiceConnection conn, CancellationToken ct) => throw NotConnected();
 }
 
 /// <summary>
@@ -309,15 +345,15 @@ public sealed class SandboxEInvoiceProvider : IEInvoiceProvider
             "sandbox-" + Guid.NewGuid().ToString("N")[..12], null, "Giả lập: đã cấp số " + req.SuggestedNo + "."));
     }
 
-    public Task<EInvoiceIssueResult> GetStatusAsync(string? providerRef, EInvoiceConnection conn, CancellationToken ct)
-        => Task.FromResult(new EInvoiceIssueResult("unchanged", null, null, null, null, providerRef, null, "Giả lập: trạng thái không đổi."));
+    public Task<EInvoiceIssueResult> GetStatusAsync(EInvoiceRef inv, EInvoiceConnection conn, CancellationToken ct)
+        => Task.FromResult(new EInvoiceIssueResult("unchanged", null, null, null, null, inv.ProviderRef, null, "Giả lập: trạng thái không đổi."));
 
-    public Task CancelAsync(string? providerRef, string reason, EInvoiceConnection conn, CancellationToken ct) => Task.CompletedTask;
+    public Task CancelAsync(EInvoiceCancelRequest req, EInvoiceConnection conn, CancellationToken ct) => Task.CompletedTask;
 }
 
 public static class EInvoiceProviders
 {
-    public static readonly IReadOnlyList<IEInvoiceProvider> All = [new NoEInvoiceProvider(), new SandboxEInvoiceProvider()];
+    public static readonly IReadOnlyList<IEInvoiceProvider> All = [new NoEInvoiceProvider(), new SandboxEInvoiceProvider(), new ViettelSInvoiceProvider()];
 
     public static IEInvoiceProvider Get(string code) => All.FirstOrDefault(p => p.Code == code) ?? throw new ErpException($"Không có nhà cung cấp \"{code}\".");
 }

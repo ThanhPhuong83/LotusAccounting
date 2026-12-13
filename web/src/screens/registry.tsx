@@ -18,6 +18,7 @@ import { EInvoiceScreen, EInvoiceSettingsScreen } from './einvoice/EInvoiceScree
 import { EInvoiceRegistrationScreen } from './einvoice/EInvoiceRegistrationScreen';
 import { EInvoiceErrorNoticeScreen } from './einvoice/EInvoiceErrorNoticeScreen';
 import { EInvoiceMonitorScreen } from './einvoice/EInvoiceMonitorScreen';
+import { EInvoiceConnectionScreen } from './einvoice/EInvoiceConnectionScreen';
 import { MailSettingsScreen } from './system/MailSettingsScreen';
 import { ImportScreen } from './system/ImportScreen';
 import { AssistantScreen } from './assistant/AssistantScreen';
@@ -304,6 +305,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/einvoice-error-notices', title: 'Thông báo hoá đơn có sai sót (04/SS-HĐĐT)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt thong bao hoa don lap sai sai sot 04 ss huy dieu chinh thay the giai trinh', render: () => <EInvoiceErrorNoticeScreen /> },
   { key: 'sales/einvoice-problems', title: 'Hoá đơn điện tử cần xử lý (không hợp lệ)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt hoa don khong hop le loi tu choi cap ma cho ket qua chua co ma huy chua thong bao nhap', render: () => <EInvoiceMonitorScreen key="p" tab="problems" /> },
   { key: 'sales/einvoice-events', title: 'Lịch sử truyền nhận hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt lich su truyen nhan co quan thue nha cung cap gui phat hanh huy', render: () => <EInvoiceMonitorScreen key="e" tab="events" /> },
+  { key: 'sales/einvoice-connections', title: 'Kết nối nhà cung cấp hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt ket noi nha cung cap viettel sinvoice tai khoan api ky so hsm', render: () => <EInvoiceConnectionScreen /> },
   { key: 'sales/einvoice-settings', title: 'Cấu hình hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'sys.admin', keywords: 'hddt ky hieu mau so nha cung cap', render: () => <EInvoiceSettingsScreen /> },
   { key: 'sales/warranty', title: 'Phiếu dịch vụ, bảo hành', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'bao hanh sua chua bao tri lap dat dich vu sau ban serial tiep nhan ky thuat vien tra khach het han con han linh kien', render: () => <WarrantyScreen /> },
   { key: 'sales/service-contracts', title: 'Hợp đồng dịch vụ, bảo trì', module: 'sales', group: 'Dịch vụ sau bán', perm: 'voucher.view', keywords: 'hop dong dich vu bao tri dinh ky thiet bi serial chu ky', render: () => <ServiceContractScreen /> },

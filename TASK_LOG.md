@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Kết nối nhiều nhà cung cấp hoá đơn điện tử + Viettel SInvoice (170)
+- Người dùng chọn: cấu hình nhiều nhà cung cấp song song, nhà cung cấp ký hộ (HSM / ký từ xa), chưa có tài khoản API → làm theo tài liệu công khai, thử bằng
+  máy chủ giả. Căn cứ API: tài liệu webservice HĐĐT V2.0 (11/2024) của nhà cung cấp + mã nguồn mở bộ kết nối cùng nhà cung cấp (trường hoá đơn, điều chỉnh,
+  huỷ, tải ZIP). Nhà cung cấp khác (VNPT, BKAV, EasyInvoice…) chưa có tài liệu công khai đủ → chưa làm.
+- 170: `einvoice_connections` (tên, nhà cung cấp, môi trường, URL, tài khoản, **tên biến môi trường chứa mật khẩu** — không lưu bí mật trong CSDL, MST người bán,
+  thời gian chờ, mặc định, ngừng dùng); chuyển thiết lập cũ thành kết nối "Mặc định"; `einvoice_series.connection_id / provider_template /
+  provider_invoice_type`; `einvoices.connection_id / transaction_uuid / provider_invoice_no / provider_template / provider_issued_at / supplier_tax_code /
+  agreement_desc / agreement_date / provider_xml`.
+- `Domain/EInvoiceViettel.cs`: đăng nhập lấy token (cookie, lưu đệm, đăng nhập lại 1 lần khi 401 / 403), lập payload (gốc / thay thế / điều chỉnh tăng-giảm,
+  ngoại tệ, không chịu thuế, chiết khấu), mã giao dịch `transactionUuid` chống phát hành trùng, lỗi mạng / hết giờ / 5xx → "chưa rõ kết quả" (giữ mã giao dịch,
+  lần sau tra cứu trước khi gửi lại), tra cứu, huỷ (bắt buộc văn bản thoả thuận), tải XML đã ký, thử kết nối.
+- `EInvoiceConnectionEndpoints` `/einvoice/connections` (thêm / sửa / xoá / thử, ràng buộc: production phải https, không đổi nhà cung cấp khi đã phát hành,
+  không ngừng dùng khi còn ký hiệu dùng); ký hiệu chọn kết nối + mẫu số của nhà cung cấp (khoá khi đã phát hành thật); phát hành / huỷ / điều chỉnh qua kết nối
+  của ký hiệu, một ký hiệu một kết nối, hoá đơn liên quan phải cùng kết nối; email kèm XML đã ký. `ErpException` bỏ `sealed` (`EInvoiceUncertainException` 502).
+- Màn **Bán hàng › Kết nối nhà cung cấp hoá đơn điện tử**; màn ký hiệu thêm kết nối / mẫu số; hộp phát hành / huỷ thêm văn bản thoả thuận; thiết lập HĐĐT
+  thành "Kết nối mặc định".
+- Kiểm thử: `dotnet test` 964/964 (+11 EInvoiceViettelTests với bộ xử lý HTTP giả); t217 TẤT CẢ OK (máy chủ giả `tests/live/fake_sinvoice.py`); ui/erp-217-shot.js
+  UI OK; hồi quy rộng 78 kịch bản (reg217: t217, t015, t028, t056, t089, t102, t161 + danh sách reg216) đều đạt. t015 / t015_body / t010 ghi
+  thiết lập HĐĐT thẳng vào CSDL → thêm tạo / dọn kết nối sandbox của đơn vị 1 (t015 cần smtp_sink cổng 2525).
+
 ## 2026-12-13 — Claude — Kiểm kê kho luân phiên (169)
 - ERP-GAPS-3 mục (6), người dùng giao làm hết, tự chọn phương án. Căn cứ: Luật Kế toán 2015 Điều 40 bắt buộc kiểm kê cuối kỳ kế toán năm (nguồn thứ cấp
   trích khoản 1) → kiểm kê luân phiên chỉ bổ sung, ghi rõ trên màn. Thông lệ quản trị kho (không phải quy định): ABC theo Pareto, A đếm tháng / B quý /

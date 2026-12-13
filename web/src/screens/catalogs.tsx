@@ -1079,7 +1079,7 @@ export const einvoiceSeriesCatalog: CatalogSpec = {
   editPerm: 'sys.admin',
   defaults: { template_code: '1', serial: `C${String(new Date().getFullYear()).slice(2)}TAA`, is_active: true, is_default: false },
   dialogWidth: 640,
-  toolbar: () => <button className="btn" onClick={() => (window.location.hash = '#/sales/einvoice-settings')}>Cấu hình kết nối</button>,
+  toolbar: () => <button className="btn" onClick={() => (window.location.hash = '#/sales/einvoice-connections')}>Kết nối nhà cung cấp</button>,
   columns: [
     { key: 'code', title: 'Mẫu số + ký hiệu', width: 120 },
     { key: 'template_code', title: 'Loại hoá đơn', width: 150, value: (r) => (r.template_code === '2' ? 'Hoá đơn bán hàng' : 'Hoá đơn GTGT') },
@@ -1092,6 +1092,8 @@ export const einvoiceSeriesCatalog: CatalogSpec = {
     { key: 'last_no', title: 'Số cuối', type: 'number', width: 80 },
     { key: 'last_date', title: 'Ngày HĐ cuối', type: 'date', width: 100 },
     { key: 'drafts', title: 'Bản nháp', type: 'number', width: 80 },
+    { key: 'connection_name', title: 'Kết nối', width: 160, value: (r) => (r.connection_name ? `${r.connection_name}${r.connection_id ? '' : ' (mặc định)'}` : '—') },
+    { key: 'provider_template', title: 'Mã mẫu (NCC)', width: 110 },
     { key: 'note', title: 'Ghi chú', width: 200 },
   ],
   fields: [
@@ -1102,6 +1104,14 @@ export const einvoiceSeriesCatalog: CatalogSpec = {
     { key: 'name', label: 'Tên gọi', placeholder: 'VD: Hoá đơn bán lẻ cửa hàng 1' },
     { key: 'is_default', label: 'Mặc định khi lập hoá đơn', type: 'bool' },
     { key: 'is_active', label: 'Đang dùng', type: 'bool' },
+    { key: 'connection_id', label: 'Kết nối nhà cung cấp', type: 'select', span: 2,
+      help: 'Trống = kết nối mặc định. Một ký hiệu chỉ phát hành qua một kết nối; đã cấp số qua nhà cung cấp thì không đổi.',
+      options: async () => (await get<Row[]>('/einvoice/connections')).filter((c) => c.is_active)
+        .map((c) => ({ value: String(c.id), label: `${c.name} — ${c.provider_name}${c.environment === 'production' ? '' : ' (thử)'}` })) },
+    { key: 'provider_template', label: 'Mã mẫu trên hệ thống nhà cung cấp', placeholder: 'VD: 1/001',
+      help: 'Mã mẫu hoá đơn đã khai trên trang của nhà cung cấp (bắt buộc với kết nối Viettel).' },
+    { key: 'provider_invoice_type', label: 'Loại hoá đơn (nhà cung cấp)', placeholder: 'Trống = theo mẫu số',
+      help: 'Chỉ nhập khi nhà cung cấp dùng mã loại khác mẫu số (1 = GTGT, 2 = bán hàng).' },
     { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
   ],
 };

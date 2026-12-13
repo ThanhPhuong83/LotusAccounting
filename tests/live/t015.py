@@ -116,6 +116,9 @@ if step == "run":
     st["company"] = True; save()
     sql("insert into einvoice_settings(company_id, provider, environment, template_code, serial) values (1, 'sandbox', 'test', '1', 'C26TAA') "
         "on conflict (company_id) do update set provider = 'sandbox', environment = 'test', template_code = '1', serial = 'C26TAA'")
+    st["conn"] = sql("select count(*) from einvoice_connections where company_id = 1") == "0"; save()
+    if st["conn"]:
+        sql("insert into einvoice_connections(company_id, name, provider, environment, is_default) values (1, 'Thử t015', 'sandbox', 'test', true)")
     sql("insert into mail_settings(company_id, enabled, host, port, use_tls, from_address, from_name) values (1, true, '127.0.0.1', 2525, false, 'erp@test.local', 'Thu') "
         "on conflict (company_id) do update set enabled = true, host = '127.0.0.1', port = 2525, use_tls = false, from_address = 'erp@test.local'")
     st["mail"] = True; save()
@@ -188,6 +191,9 @@ elif step == "clean":
     for v in reversed(st["vouchers"]):
         call("POST", f"/trade-vouchers/{v}/unpost", {}, (200, 404))
         call("DELETE", f"/trade-vouchers/{v}", None, (200, 404))
+    if st.get("conn"):
+        sql("delete from einvoice_connections where company_id = 1 and name = 'Thử t015' "
+            "and not exists (select 1 from einvoices e where e.connection_id = einvoice_connections.id)")
     if st.get("settings") == "0":
         sql("delete from einvoice_settings where company_id = 1")
     if st.get("company"):
