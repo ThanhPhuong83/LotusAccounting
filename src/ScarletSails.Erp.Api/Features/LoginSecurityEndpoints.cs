@@ -113,6 +113,17 @@ public sealed class SessionGuard(Db db)
         return reason;
     }
 
+    /// <summary>Kết thúc một phiên (vd truy cập từ IP ngoài dải — 188).</summary>
+    public async Task RevokeSidAsync(Guid sid, string reason)
+    {
+        await using var conn = await db.OpenAsync();
+        var user = await conn.ExecuteScalarAsync<int?>("""
+            update login_sessions set revoked_at = now(), revoked_reason = @reason where sid = @sid and revoked_at is null and logout_at is null returning user_id
+            """, new { sid, reason });
+        Invalidate(sid);
+        if (user is int u) await Audit.WriteAsync(conn, null, null, u, "session_revoked", "auth", u, reason);
+    }
+
     /// <summary>Kết thúc mọi phiên còn hiệu lực của tài khoản (trừ phiên <paramref name="exceptSid"/>). Trả số phiên đã kết thúc.</summary>
     public async Task<int> RevokeUserAsync(IDbConnection conn, IDbTransaction? tx, int userId, string reason, int? byUserId, Guid? exceptSid = null)
     {
@@ -194,6 +205,7 @@ public static class LoginSecurityEndpoints
         var g = api.MapGroup("/admin/login-security").RequireAuthorization().RequirePerm(Perm.SysAdmin);
 
         g.MapGet("/policy", async (SessionGuard guard) => Results.Ok(await guard.PolicyAsync()));
+        IpAccessEndpoints.Map(g);
 
         g.MapPut("/policy", async (HttpContext ctx, Db db, SessionGuard guard, LoginPolicyInput i) =>
         {

@@ -7,6 +7,7 @@ import { errorText, get, post, put } from '../../lib/api';
 import { fmtDateTime, isoToday } from '../../lib/format';
 import { PasswordAdminPanel } from './PasswordPolicyScreens';
 import { MfaAdminPanel } from './MfaScreens';
+import { IpAccessPanel } from './IpAccessScreens';
 
 type Sess = {
   id: number; user_id: number; username: string; full_name: string | null; method: string; login_at: string; last_seen_at: string; expires_at: string;
@@ -16,7 +17,7 @@ type Sess = {
 type Failure = { id: number; at: string; username: string; user_id: number | null; full_name: string | null; reason: string; reason_label: string; ip: string | null; user_agent: string | null };
 type Locked = { id: number; username: string; full_name: string; failed_count: number; locked_at: string; locked_until: string | null };
 type Policy = { single_session: boolean; session_hours: number; idle_minutes: number; max_failed: number; lock_minutes: number; history_days: number };
-type Tab = 'active' | 'history' | 'failures' | 'locked' | 'mfa' | 'password' | 'policy';
+type Tab = 'active' | 'history' | 'failures' | 'locked' | 'mfa' | 'password' | 'ip' | 'policy';
 
 const METHODS: Record<string, string> = {
   password: 'Mật khẩu', 'mfa-totp': 'Mật khẩu + ứng dụng xác thực', 'mfa-email': 'Mật khẩu + mã email', 'mfa-recovery': 'Mật khẩu + mã khôi phục',
@@ -70,7 +71,7 @@ export function LoginSessionsScreen() {
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
-    if (tab === 'policy' || tab === 'mfa' || tab === 'password') return;
+    if (tab === 'policy' || tab === 'mfa' || tab === 'password' || tab === 'ip') return;
     setLoading(true);
     try {
       if (tab === 'active') setSessions(await get<Sess[]>('/admin/login-security/sessions'));
@@ -141,11 +142,11 @@ export function LoginSessionsScreen() {
   return (
     <div className="split">
       <div className="panel-title panel-tabs">
-        {([['active', 'Đang hoạt động'], ['history', 'Lịch sử đăng nhập'], ['failures', 'Đăng nhập sai'], ['locked', 'Tài khoản bị khoá'], ['mfa', 'Xác thực 2 lớp'], ['password', 'Mật khẩu'], ['policy', 'Chính sách phiên']] as [Tab, string][]).map(([k, label]) => (
+        {([['active', 'Đang hoạt động'], ['history', 'Lịch sử đăng nhập'], ['failures', 'Đăng nhập sai'], ['locked', 'Tài khoản bị khoá'], ['mfa', 'Xác thực 2 lớp'], ['password', 'Mật khẩu'], ['ip', 'Giới hạn IP'], ['policy', 'Chính sách phiên']] as [Tab, string][]).map(([k, label]) => (
           <button key={k} data-testid={`ls-tab-${k}`} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{label}</button>
         ))}
       </div>
-      {tab !== 'policy' && tab !== 'mfa' && tab !== 'password' && (
+      {tab !== 'policy' && tab !== 'mfa' && tab !== 'password' && tab !== 'ip' && (
         <div className="toolbar">
           {dated && <>
             <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
@@ -176,6 +177,7 @@ export function LoginSessionsScreen() {
         {tab === 'policy' && <PolicyForm />}
         {tab === 'mfa' && <MfaAdminPanel />}
         {tab === 'password' && <PasswordAdminPanel />}
+        {tab === 'ip' && <IpAccessPanel />}
       </div>
     </div>
   );

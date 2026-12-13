@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Giới hạn IP (188) — đợt "Hệ thống / AI" (A4, phần 1/3)
+- Người dùng chọn A4 đủ 3 phần (SSO OIDC, LDAP / AD, giới hạn IP); IP: dải chung + theo vai trò (miễn / dải riêng), chặn khi đăng nhập. HRM không có giới hạn IP — làm mới.
+- 188: `login_policy.ip_enabled / ip_ranges (jsonb [{range, note}]) / ip_admins_exempt`, `roles.ip_exempt / ip_ranges`; thêm lý do 'ip' cho phiên kết thúc và đăng nhập sai.
+- `Domain/IpAccess.cs`: dải = một IP (v4 / v6), CIDR (phải là đầu dải), khoảng IPv4 đầu-cuối; không nhận IPv4 rút gọn (10.1); IPv4 ánh xạ IPv6 so như IPv4;
+  ≤ 200 dải, ghi chú ≤ 100. Quy tắc: tắt → được; quản trị + miễn quản trị → được; vai trò miễn → được; không biết IP → chặn; còn lại dải chung ∪ dải vai trò.
+- `IpAccessGuard`: kiểm ở /auth/login (sau mật khẩu đúng — sai mật khẩu vẫn báo sai mật khẩu, ngoài dải ghi login_failures 'ip' + 403), ở `IssueSessionAsync`
+  (mọi đường cấp phiên) và mỗi yêu cầu (OnTokenValidated → kết thúc phiên lý do 'ip', 401 kèm IP). Khẩn cấp: `IpAccess__Disabled=true`.
+- API (sys.admin): GET / PUT `/admin/login-security/ip-policy` (không cho lưu chính sách chặn chính người lưu; nhật ký `ip_policy`), POST `ip-policy/test` (bản nháp).
+- Web: tab "Giới hạn IP" ở Phiên đăng nhập (dải chung + ghi chú, "Thêm IP đang dùng", vai trò miễn / dải riêng, thử địa chỉ).
+- Kiểm thử: unit 1159/1159 (IpAccessTests 21 mới); tsc sạch; t232 OK (giả IP bằng X-Forwarded-For); ui/erp-232-shot.js OK (đã xem ảnh); reg235 39/39.
+- File: Sql/188_ip_access.sql, Domain/IpAccess.cs, Features/IpAccessEndpoints.cs (mới), Domain/LoginSecurity.cs, Features/LoginSecurityEndpoints.cs,
+  Features/SystemEndpoints.cs, Program.cs, web IpAccessScreens.tsx (mới), LoginSessionsScreen.tsx, registry.tsx, tests t232.py, ui/erp-232-shot.js, IpAccessTests.cs.
+
 ## 2026-12-13 — Claude — Trợ lý trả lời dạng luồng + nút Dừng (187) — đợt "Hệ thống / AI" (B5)
 - `AiGateway.CallAsync` thêm `stream: AiStreamObserver`: Claude `Beta.Messages.CreateStreaming` → `AnthropicStreamAccumulator` (sự kiện thô: text / thinking + chữ ký /
   tool_use ghép input_json_delta, JSON hỏng → {}; khối lạ giữ nguyên; sau khối fallback bỏ khối không phải text trước nó; usage cộng iterations; sự kiện error → 503);

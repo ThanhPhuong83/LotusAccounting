@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-13 — Giới hạn địa chỉ IP được dùng phần mềm
+- **Hệ thống › Phiên đăng nhập › Giới hạn IP**: chỉ cho đăng nhập và dùng phần mềm từ các dải IP được phép (văn phòng, VPN) — nhập một địa chỉ, dải CIDR
+  hoặc khoảng IPv4, kèm ghi chú. Có thể miễn cho tài khoản quản trị; theo từng vai trò: miễn giới hạn (vd ban giám đốc đi công tác) hoặc thêm dải riêng.
+- Đăng nhập ngoài dải bị chặn và ghi ở "Đăng nhập sai"; đang dùng mà ra ngoài dải thì phiên kết thúc (lịch sử phiên ghi lý do).
+- Ô "Thử một địa chỉ" xem ai được / bị chặn trước khi lưu. Phần mềm không cho lưu chính sách chặn chính người đang lưu.
+
 ## 2026-12-13 — Trợ lý AI hiện chữ dần và nút Dừng
 - **Trợ lý AI › Hỏi đáp số liệu**: câu trả lời hiện dần ngay khi trợ lý đang viết, kèm dòng "Đang tra: …" khi trợ lý tra sổ sách — dùng được với mọi nhà cung cấp
   đã cấu hình (Claude và các dịch vụ chuẩn OpenAI).

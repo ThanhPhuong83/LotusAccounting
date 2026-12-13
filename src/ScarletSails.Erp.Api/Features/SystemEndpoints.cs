@@ -113,6 +113,8 @@ public static class SystemEndpoints
                 await Fail("disabled", user.Id);
                 throw new ErpException("Tài khoản đã bị khoá.", 403);
             }
+            // Giới hạn IP (188): mật khẩu đúng nhưng ngoài dải được phép — không tính là sai mật khẩu, không cấp phiên.
+            await IpCheckAsync(ctx, conn, user, async () => await Fail("ip", user.Id));
             Failures.TryRemove(key, out _);
             // Chính sách mật khẩu (184): ghi mật khẩu hiện tại có đạt chính sách không — chỉ để nhắc, không chặn đăng nhập.
             var pwPolicy = await guard.PasswordPolicyAsync(conn);
@@ -523,6 +525,16 @@ public static class SystemEndpoints
     /// Cấp phiên sau khi đã xác thực đủ (mật khẩu, và lớp 2 nếu bắt buộc): xoá đếm sai, một phiên mỗi tài khoản (chính sách), ghi phiên + token mang sid.
     /// <paramref name="trustDays"/> &gt; 0: ghi nhớ thiết bị này, trả device_token cho trình duyệt giữ. <paramref name="recoveryCodes"/>: vừa cài ứng dụng xác thực.
     /// </summary>
+    /// <summary>Ngoài dải IP được phép (188) → ghi lần đăng nhập bị chặn rồi báo 403.</summary>
+    internal static async Task IpCheckAsync(HttpContext ctx, System.Data.Common.DbConnection conn, LoginUser user, Func<Task> logFailure)
+    {
+        var ipGuard = ctx.RequestServices.GetRequiredService<IpAccessGuard>();
+        var remote = ctx.Connection.RemoteIpAddress;
+        if (await ipGuard.AllowedAsync(conn, user.IsAdmin, user.RoleId, remote)) return;
+        await logFailure();
+        throw new ErpException(string.Format(IpAccessRules.BlockedLogin, remote is null ? "?" : IpRule.Normalize(remote).ToString()), 403);
+    }
+
     internal static async Task<IResult> IssueSessionAsync(HttpContext ctx, System.Data.Common.DbConnection conn, TokenService tokens, SessionGuard guard,
         LoginPolicy policy, LoginUser user, string method, int trustDays, List<string>? recoveryCodes)
     {
@@ -534,6 +546,9 @@ public static class SystemEndpoints
             var pw = await guard.PasswordPolicyAsync(conn);
             return Results.Ok(await PasswordPolicyEndpoints.StartChangeAsync(conn, pw, user, method, trustDays, recoveryCodes, ip, ua));
         }
+        // Mọi đường cấp phiên (mật khẩu, 2 lớp, đổi mật khẩu bắt buộc, LDAP / SSO) đều kiểm IP lại ở đây.
+        await IpCheckAsync(ctx, conn, user, () => conn.ExecuteAsync(
+            "insert into login_failures(username, user_id, reason, ip, user_agent) values (@u, @Id, 'ip', @ip, @ua)", new { u = user.Username, user.Id, ip, ua }));
         var now = DateTime.UtcNow;
         string? deviceToken = null;
         await using var tx = await conn.BeginTransactionAsync();

@@ -822,6 +822,13 @@
 - SDK Anthropic 13: `ClientOptions.ApiKey` gửi `Authorization: Bearer` — máy chủ giả / proxy phải nhận Bearer.
 - Hạn mức: `ai_user_quotas.monthly_tokens` null = theo mặc định `ai_settings`, 0 = không giới hạn; tính theo tháng dương lịch: tổng token `ai_usage` của người dùng (mọi chức năng, kể cả kiểm tra kết nối).
 
+## Giới hạn IP (188)
+- `IpAccessGuard` (singleton, giữ 15 giây): `AllowedAsync` khi đăng nhập — gọi trong `/auth/login` (sau mật khẩu đúng) và trong `IssueSessionAsync`
+  (mọi đường cấp phiên, kể cả LDAP / SSO sau này: cứ đi qua `IssueSessionAsync` là được kiểm); `AllowedForUserAsync` ở mỗi yêu cầu (OnTokenValidated) — ngoài dải
+  thì `SessionGuard.RevokeSidAsync(sid, "ip")`. Không cho lưu chính sách chặn chính người lưu. Khẩn cấp: `IpAccess__Disabled=true` hoặc SQL tắt `login_policy.ip_enabled`.
+- IP người dùng = `RemoteIpAddress` sau `UseForwardedHeaders` (chỉ tin proxy loopback, lấy giá trị X-Forwarded-For cuối). Thêm tầng proxy khác phải khai KnownNetworks.
+  Kịch bản live giả IP bằng header X-Forwarded-For (script chạy trên localhost).
+
 ## Trả lời dạng luồng (187)
 - `AiGateway.CallAsync(..., stream: AiStreamObserver)` gọi dạng luồng cho cả hai chuẩn; kết quả cuối (`AiTurn`) giống gọi thường. Claude: gom sự kiện thô `ev.Json`
   bằng `AnthropicStreamAccumulator` (giữ mọi loại khối, thinking + chữ ký, bỏ khối không phải text trước khối fallback cuối); OpenAI: `OpenAiStreamAccumulator` → `FromOpenAi`.

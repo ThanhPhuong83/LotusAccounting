@@ -21,6 +21,7 @@ builder.Services.AddSingleton(new Db(connectionString));
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<SessionGuard>();
+builder.Services.AddSingleton<IpAccessGuard>();
 // Data Protection: mã hoá bí mật lưu CSDL (bí mật xác thực 2 lớp). Máy chủ thật đặt DataProtection__KeysPath (thư mục riêng, sao lưu kèm) —
 // mất / đổi khoá thì bí mật cũ không giải được (người dùng phải cài lại 2 lớp). Không đặt: khoá mặc định của ASP.NET theo người dùng chạy dịch vụ.
 var dpb = builder.Services.AddDataProtection().SetApplicationName("ScarletSails.Erp");
@@ -91,6 +92,17 @@ builder.Services
                     var policy = await guard.PolicyAsync();
                     c.HttpContext.Items["auth_fail"] = ScarletSails.Erp.Api.Domain.LoginRules.EndMessage(reason, policy.IdleMinutes);
                     c.Fail(reason);
+                    return;
+                }
+                // Giới hạn IP (188): ngoài dải được phép → kết thúc phiên (lý do 'ip', hiện trong lịch sử phiên).
+                var ipGuard = c.HttpContext.RequestServices.GetRequiredService<IpAccessGuard>();
+                var remote = c.HttpContext.Connection.RemoteIpAddress;
+                if (int.TryParse(c.Principal?.FindFirst("sub")?.Value, out var uid) && !await ipGuard.AllowedForUserAsync(uid, remote))
+                {
+                    await guard.RevokeSidAsync(sid, "ip");
+                    c.HttpContext.Items["auth_fail"] = string.Format(ScarletSails.Erp.Api.Domain.IpAccessRules.EndedSession,
+                        remote is null ? "?" : ScarletSails.Erp.Api.Domain.IpRule.Normalize(remote).ToString());
+                    c.Fail("ip");
                 }
             },
             OnChallenge = async c =>

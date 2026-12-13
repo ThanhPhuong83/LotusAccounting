@@ -27,6 +27,7 @@ public static class LoginRules
         ["self"] = "Người dùng kết thúc phiên",
         ["logout"] = "Đăng xuất",
         ["expired"] = "Hết thời hạn phiên",
+        ["ip"] = "Truy cập từ IP ngoài dải cho phép",
     };
 
     public static readonly IReadOnlyDictionary<string, string> FailureLabels = new Dictionary<string, string>
@@ -36,6 +37,7 @@ public static class LoginRules
         ["locked"] = "Tài khoản đang bị khoá do đăng nhập sai",
         ["disabled"] = "Tài khoản đã ngừng hoạt động",
         ["mfa"] = "Sai mã xác thực 2 lớp",
+        ["ip"] = "Địa chỉ IP ngoài dải cho phép",
     };
 
     /// <summary>
@@ -61,6 +63,7 @@ public static class LoginRules
         "password-change" or "password-reset" => "Mật khẩu tài khoản đã được đổi. Vui lòng đăng nhập lại.",
         "idle" => $"Phiên đăng nhập đã kết thúc do không thao tác quá {idleMinutes} phút. Vui lòng đăng nhập lại.",
         "self" => "Phiên đăng nhập đã được kết thúc từ một phiên khác của bạn. Vui lòng đăng nhập lại.",
+        "ip" => "Phiên đăng nhập đã kết thúc do truy cập từ địa chỉ IP ngoài dải được phép dùng phần mềm. Liên hệ quản trị.",
         _ => "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.",
     };
 
