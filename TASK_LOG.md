@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Căn cứ với người mua khi xử lý hoá đơn lập sai + bảng kê chiết khấu thương mại (178)
+- Người dùng: "bỏ qua TH-DT và TTGD, làm tiếp phần 3" (ghi TODO). Căn cứ: điểm b khoản 1 Điều 10 TT 91/2026/TT-BTC (trước khi điều chỉnh / thay thế hoá đơn lập
+  sai: văn bản thoả thuận ghi rõ sai sót với người mua là tổ chức, hộ / cá nhân kinh doanh; thông báo người mua cá nhân hoặc trên trang thông tin điện tử của người
+  bán; không bắt buộc với dữ liệu chuyển theo bảng tổng hợp a.1 / bảng chi tiết a.2, sàn thương mại điện tử / nền tảng số); điểm b khoản 5 Điều 10 (chiết khấu theo
+  số lượng / doanh số: hoá đơn điều chỉnh kèm bảng kê số hoá đơn, số tiền, tiền thuế điều chỉnh, lưu tại đơn vị — không có mẫu); QĐ 1233 TTHDLQuan (TCHDon 5).
+- 178: `einvoices.buyer_ack_kind` (agreement / notice / website / platform); dữ liệu cũ có văn bản → agreement.
+- `BuyerAckRules` + kiểm tra trong `IssueAsync` (lý do 13 / 14, kể cả hoá đơn theo bảng kê 01/BK-ĐCTT; miễn mẫu 6, ký hiệu chuyển theo bảng tổng hợp; ngày trong
+  khoảng ngày hoá đơn bị xử lý – ngày lập); `IssueInput.BuyerAckKind`. Web: hộp phát hành chọn "Căn cứ với người mua", nhãn đổi theo loại, ghi chú căn cứ pháp lý.
+- `RebateListExport`: `GET /rebates/settlements/{sid}/list.xlsx` — bảng kê kèm hoá đơn điều chỉnh (bên bán, cách "hoá đơn điều chỉnh kèm bảng kê"); nút
+  "Bảng kê kèm hoá đơn điều chỉnh" ở hộp bảng kê chiết khấu. Bỏ cột doanh số căn cứ (tổng theo dòng khác căn cứ sau trừ hàng trả lại — dễ hiểu nhầm).
+- Chưa làm (TODO, cần hỏi): hoá đơn điện tử TCHDon 5 cho chứng từ chiết khấu theo doanh số (QĐ 1233 không nói thẻ bắt buộc); xác nhận phiếu xuất kho thay thế
+  không cần căn cứ người mua.
+- Test: tsc sạch; unit 1029/1029 (EInvoiceBuyerAckTests mới); t015, t219 thêm bước thiếu / sai căn cứ; t204 thêm Excel bảng kê + 409 cho trừ trên hoá đơn / bên mua;
+  t222 ghi chú miễn bảng tổng hợp; hồi quy reg225 25/25 đạt, kết quả dọn giống hệt reg224; ui/erp-223-shot.js TẤT CẢ OK.
+
 ## 2026-12-13 — Claude — Bảng tổng hợp dữ liệu hoá đơn điện tử 01/TH-HĐĐT (177)
 - Người dùng: "giá vốn ok, không chặn mã 5, làm tiếp phần 2". Phần 2 tách: 01/TH-HĐĐT (lấy từ hoá đơn ERP phát hành) làm trước; 01/TH-DT (casino, điểm q khoản 4
   Điều 9 NĐ 254) và 01/TTGD (dịch vụ cho người tiêu dùng, điểm r) lấy số liệu từ hệ thống nghiệp vụ ngoài — làm sau.

@@ -798,6 +798,15 @@
 - 04/SS-HĐĐT theo ngày thông báo: < 01/6/2025 mẫu TT 78 (cancel/adjust/replace/explain, có XML); ≥ 01/6/2025 mẫu 9 cột (notify = loại 1, explain = loại 2),
   XML 2.1.1 theo QĐ 1233/QĐ-CT (Loai 1/2 = cột 8, không còn TCTBao) + Excel `/xlsx`.
 
+## Căn cứ với người mua khi xử lý hoá đơn lập sai (178)
+- `einvoices.buyer_ack_kind` agreement / notice / website / platform + `agreement_desc` / `agreement_date` (số / nội dung, ngày). `BuyerAckRules` (EInvoice.cs):
+  bắt buộc khi hoá đơn xử lý có lý do 13 / 14 (bảng kê 01/BK-ĐCTT: lý do của bảng kê; không ghi lý do: mặc định theo loại), trừ mẫu 6 và ký hiệu (mới hoặc bị xử lý)
+  `summary_transfer`; platform không cần số / ngày. Ngày căn cứ ≤ ngày lập hoá đơn xử lý, ≥ ngày lập hoá đơn bị xử lý (một hoá đơn). Không tự suy loại người mua —
+  người dùng chọn (UI gợi ý thoả thuận khi khách có MST). Chỉ gửi `agreement_desc` (không loại) = agreement (tương thích cũ). Viettel `NeedsAgreement` vẫn đòi
+  văn bản cho mọi hoá đơn xử lý (yêu cầu của nhà cung cấp).
+- Bảng kê chiết khấu thương mại (điểm b khoản 5 Điều 10): `GET /rebates/settlements/{sid}/list.xlsx` (RebateListExport.cs) — chỉ bên bán + cách adjust;
+  Thông tư không ban hành mẫu → chỉ số hoá đơn (ký hiệu mẫu số, ký hiệu, số, ngày — hoá đơn điện tử còn hiệu lực, không có thì số trên chứng từ), tiền, thuế điều chỉnh.
+
 ## Bảng tổng hợp 01/TH-HĐĐT (177)
 - Hoá đơn lên bảng = ký hiệu `summary_transfer` (K, mẫu 1 / 2) + đã cấp số + trạng thái sent / issued / accepted / replaced, theo ngày lập; một hoá đơn chỉ ở một bảng
   còn hiệu lực (bảng `rejected` không tính). Dòng bảng là bản chụp (không tính lại khi xem) — bảng nháp dùng "Lập lại". Lần đầu / bổ sung tính theo kỳ + loại tiền

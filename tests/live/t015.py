@@ -142,7 +142,16 @@ if step == "run":
     call("POST", f"/einvoices/{e1}/replace", None, 409)
     call("PUT", f"/trade-vouchers/{h1['id']}", d1)                          # đang lập thay thế → sửa được
     call("POST", f"/einvoices/{e1}/cancel", {"reason": "Huy thu nghiem"}, 409)
-    rr = call("POST", f"/einvoices/{rp}/issue", {"issue_date": TODAY})
+    # Lập sai (lý do 13): phải có thoả thuận / thông báo người mua trước khi thay thế (điểm b khoản 1 Điều 10 TT 91/2026) — 178.
+    m = call("POST", f"/einvoices/{rp}/issue", {"issue_date": TODAY}, 400)
+    check("thay thế lập sai thiếu căn cứ người mua → chặn, nêu điểm b khoản 1 Điều 10", 1 if "điểm b khoản 1 Điều 10" in str(m) else 0, 1)
+    m = call("POST", f"/einvoices/{rp}/issue", {"issue_date": TODAY, "buyer_ack_kind": "agreement"}, 400)
+    check("văn bản thoả thuận thiếu số / ngày → chặn", 1 if "văn bản thoả thuận" in str(m) else 0, 1)
+    call("POST", f"/einvoices/{rp}/issue", {"issue_date": TODAY, "buyer_ack_kind": "agreement", "agreement_desc": "BB 01/BB", "agreement_date": TOMORROW}, 400)
+    call("POST", f"/einvoices/{rp}/issue", {"issue_date": TODAY, "buyer_ack_kind": "khac", "agreement_desc": "BB 01/BB", "agreement_date": TODAY}, 400)
+    rr = call("POST", f"/einvoices/{rp}/issue", {"issue_date": TODAY, "buyer_ack_kind": "notice", "agreement_desc": "Email thông báo người mua", "agreement_date": TODAY})
+    check("lưu căn cứ người mua", 1 if sql(f"select buyer_ack_kind || '|' || agreement_desc || '|' || agreement_date from einvoices where id = {rp}")
+          == f"notice|Email thông báo người mua|{TODAY}" else 0, 1)
     print("Thay thế:", rr, einv(h1["id"]))
     check("HD1 cũ đã bị thay thế", 1 if f"{e1}|replaced|original" in einv(h1["id"]) else 0, 1)
     x = sql(f"select xml from einvoices where id = {rp}")
@@ -156,7 +165,7 @@ if step == "run":
     # ---- Điều chỉnh giảm từ hàng bán trả lại (TL) — tự tìm hoá đơn gốc
     tl = new("TL", TODAY, 1, [svc(1, 500_000, src=h2["lines"][0]["id"])], header="131")
     ad = call("POST", "/einvoices/adjust", {"voucher_id": tl["id"], "related_id": None})["id"]
-    ra = call("POST", f"/einvoices/{ad}/issue", None)
+    ra = call("POST", f"/einvoices/{ad}/issue", None)                        # lý do 5 (trả lại hàng): không bắt buộc căn cứ
     xa = sql(f"select xml from einvoices where id = {ad}")
     check("điều chỉnh giảm: tổng âm", float(sql(f"select total_payment from einvoices where id = {ad}")), -550_000)
     check("XML điều chỉnh TCHDon 2 chỉ HĐ2", 1 if "<TCHDon>2</TCHDon>" in xa and f"<SHDCLQuan>{r2['invoice_no']:08d}</SHDCLQuan>" in xa else 0, 1)
@@ -167,7 +176,9 @@ if step == "run":
     h3 = new("HD", TODAY, 1, [svc(1, 300_000)], header="131")
     call("POST", "/einvoices/adjust", {"voucher_id": h3["id"], "related_id": None}, 400)
     ad2 = call("POST", "/einvoices/adjust", {"voucher_id": h3["id"], "related_id": e2})["id"]
-    call("POST", f"/einvoices/{ad2}/issue", None)
+    call("POST", f"/einvoices/{ad2}/issue", None, 400)                       # lý do 13 mặc định: phải có thoả thuận
+    call("POST", f"/einvoices/{ad2}/issue", {"agreement_desc": "Biên bản điều chỉnh 02/BB", "agreement_date": TODAY})   # chỉ nhập văn bản → thoả thuận
+    check("chỉ nhập văn bản → căn cứ văn bản thoả thuận", 1 if sql(f"select buyer_ack_kind from einvoices where id = {ad2}") == "agreement" else 0, 1)
     check("điều chỉnh tăng: tổng dương", float(sql(f"select total_payment from einvoices where id = {ad2}")), 330_000)
     live = call("GET", "/einvoices/live?partnerId=1")
     check("danh sách HĐ còn hiệu lực không gồm HĐ bị thay thế / điều chỉnh", 1 if {i["id"] for i in live} >= {rp, e2} and e1 not in {i["id"] for i in live} and ad not in {i["id"] for i in live} else 0, 1)

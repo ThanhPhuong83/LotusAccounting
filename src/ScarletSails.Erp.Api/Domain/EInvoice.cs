@@ -87,6 +87,9 @@ public static class EInvoiceAdjustReasons
         [14] = ("Thay thế hóa đơn điện tử đã lập sai là hóa đơn điện tử từ máy tính tiền", "replace"),
     };
 
+    /// <summary>Lý do "lập sai" (13, 14): phải có thoả thuận / thông báo với người mua trước khi xử lý (điểm b khoản 1 Điều 10 TT 91/2026).</summary>
+    public static bool IsError(int? code) => code is 13 or 14;
+
     /// <summary>Hoá đơn khởi tạo từ máy tính tiền: chữ thứ 4 của ký hiệu là M (Điều 4 TT 91/2026).</summary>
     public static bool CashRegister(string serial) => serial.Length >= 4 && serial[3] == 'M';
 
@@ -105,6 +108,51 @@ public static class EInvoiceAdjustReasons
             return kind == "replace"
                 ? "Hoá đơn từ máy tính tiền lập sai: chọn lý do 14."
                 : "Hoá đơn từ máy tính tiền lập sai chỉ được thay thế (điểm c khoản 1 Điều 10 Thông tư 91/2026/TT-BTC).";
+        return null;
+    }
+}
+
+/// <summary>
+/// Căn cứ với người mua trước khi điều chỉnh / thay thế hoá đơn đã lập sai (điểm b khoản 1 Điều 10 Thông tư 91/2026/TT-BTC):
+/// người mua là tổ chức kinh tế, tổ chức khác, hộ / cá nhân kinh doanh → văn bản thoả thuận ghi rõ sai sót; người mua là cá nhân → thông báo cho người mua
+/// hoặc trên trang thông tin điện tử của người bán. Không bắt buộc: dữ liệu chuyển theo Bảng tổng hợp (điểm a.1) / Bảng chi tiết giao dịch (điểm a.2),
+/// mua bán trên sàn thương mại điện tử / nền tảng số. Trường hợp khoản 5 Điều 10 (quyết toán, chiết khấu, trả lại hàng…): có thoả thuận thì lưu, không bắt buộc.
+/// Phần mềm không tự suy loại người mua: người dùng chọn căn cứ; số / tên + ngày văn bản lưu agreement_desc / agreement_date.
+/// </summary>
+public static class BuyerAckRules
+{
+    public static readonly IReadOnlyDictionary<string, string> Kinds = new Dictionary<string, string>
+    {
+        ["agreement"] = "Văn bản thoả thuận với người mua ghi rõ sai sót",
+        ["notice"] = "Đã thông báo cho người mua (cá nhân)",
+        ["website"] = "Đã thông báo trên trang thông tin điện tử của người bán",
+        ["platform"] = "Mua bán trên sàn thương mại điện tử / nền tảng số",
+    };
+
+    /// <summary>Bắt buộc có căn cứ: hoá đơn xử lý (không phải gốc, không phải phiếu xuất kho) với lý do lập sai, ký hiệu không chuyển theo bảng tổng hợp.</summary>
+    public static bool Required(string kind, int? reason, bool stock, bool summaryTransfer)
+        => kind != "original" && !stock && !summaryTransfer && EInvoiceAdjustReasons.IsError(reason);
+
+    /// <summary>Loại căn cứ: chọn rõ, hoặc chỉ nhập văn bản (giữ cách cũ) → văn bản thoả thuận.</summary>
+    public static string? KindOf(string? ackKind, string? desc)
+        => string.IsNullOrWhiteSpace(ackKind) ? (string.IsNullOrWhiteSpace(desc) ? null : "agreement") : ackKind.Trim();
+
+    /// <summary>Lỗi (null = hợp lệ). Ngày căn cứ: không sau ngày lập hoá đơn xử lý, không trước ngày lập hoá đơn bị xử lý (nếu là một hoá đơn).</summary>
+    public static string? Error(bool required, string? ackKind, string? desc, DateTime? date, DateTime issueDate, DateTime? relatedIssueDate)
+    {
+        if (ackKind is not null && !Kinds.ContainsKey(ackKind)) return $"Căn cứ với người mua \"{ackKind}\" không hợp lệ.";
+        if (desc is { Length: > 255 }) return "Văn bản thoả thuận / thông báo tối đa 255 ký tự.";
+        if (date?.Date > issueDate.Date)
+            return "Ngày thoả thuận / thông báo với người mua không được sau ngày lập hoá đơn xử lý (phải có trước khi điều chỉnh / thay thế).";
+        if (date?.Date < relatedIssueDate?.Date)
+            return "Ngày thoả thuận / thông báo với người mua không được trước ngày lập hoá đơn bị điều chỉnh / thay thế.";
+        if (!required || ackKind == "platform") return null;
+        if (ackKind is null)
+            return "Hoá đơn đã lập sai: trước khi điều chỉnh / thay thế phải có văn bản thoả thuận với người mua là tổ chức, hộ / cá nhân kinh doanh, "
+                   + "hoặc đã thông báo cho người mua là cá nhân / trên trang thông tin điện tử của người bán (điểm b khoản 1 Điều 10 Thông tư 91/2026/TT-BTC) — chọn căn cứ, nhập số / nội dung và ngày.";
+        if (string.IsNullOrWhiteSpace(desc) || date is null)
+            return ackKind == "agreement" ? "Nhập tên / số văn bản thoả thuận với người mua và ngày văn bản."
+                : "Nhập nội dung / cách thông báo cho người mua (số thông báo, email, đường dẫn trang thông tin điện tử…) và ngày thông báo.";
         return null;
     }
 }

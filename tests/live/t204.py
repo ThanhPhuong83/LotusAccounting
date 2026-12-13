@@ -217,6 +217,13 @@ if step == "run":
     sid1 = call("GET", f"/rebates/{ck1}")["periods"][0]["settlement"]["id"]
     bk = call("GET", f"/rebates/settlements/{sid1}")
     check(len(bk["lines"]) == 2 and bk["head"]["rebate_amount"] == 370_000 and bk["current_basis_amount"] == 18_500_000, "bảng kê lưu 2 dòng hoá đơn")
+    # Bảng kê kèm hoá đơn điều chỉnh (điểm b khoản 5 Điều 10 TT 91/2026) — 178: số hoá đơn, chiết khấu, thuế điều chỉnh, cộng.
+    wb = openpyxl.load_workbook(io.BytesIO(call("GET", f"/rebates/settlements/{sid1}/list.xlsx", raw=True)))
+    vals = [list(row) for row in wb.active.iter_rows(values_only=True)]
+    tot = next(row for row in vals if row[0] == "Cộng")
+    check(vals[0][0] == "BẢNG KÊ CÁC HOÁ ĐƠN ĐIỀU CHỈNH DO CHIẾT KHẤU THƯƠNG MẠI" and "chưa phát hành" in vals[1][0]
+          and sum(1 for row in vals if isinstance(row[0], int)) == 2 and tot[7] == 370_000 and tot[9] == 33_105 and tot[10] == 403_105
+          and any("điểm b khoản 5 Điều 10" in str(row[0]) for row in vals), f"Excel bảng kê chiết khấu: 2 dòng, cộng 370.000 + 33.105 ({tot})")
     # Chặn: sửa / bỏ ghi sổ chứng từ do quyết toán lập, hoá đơn trong bảng kê; chạy lại trích trước tháng có kỳ đã quyết toán; bỏ duyệt.
     call("POST", f"/trade-vouchers/{tl}/unpost", expect=400)
     call("POST", f"/trade-vouchers/{hd2}/unpost", expect=409)
@@ -252,6 +259,7 @@ if step == "run":
     call("POST", "/einvoices/adjust", {"voucher_id": tl2, "related_id": None}, expect=400)         # không điều chỉnh riêng
     sid2 = call("GET", f"/rebates/{ck1}")["periods"][0]["settlement"]["id"]
     call("DELETE", f"/rebates/settlements/{sid2}", expect=409)                                    # HD6 đã lập hoá đơn điện tử
+    call("GET", f"/rebates/settlements/{sid2}/list.xlsx", expect=409)                             # trừ trên hoá đơn: không lập bảng kê điều chỉnh
 
     # ---- CK2 (số lượng, luỹ tiến, cả năm): 61 cái → (50−10)×1.000 + 11×2.000 = 62.000; kỳ chưa kết thúc.
     pv = call("GET", f"/rebates/{ck2}/preview?periodFrom=2026-01-01")
@@ -273,6 +281,7 @@ if step == "run":
     tot = sql(f"select sum(amount)::bigint from voucher_lines where voucher_id in ({r['vouchers'][0]}, {r['vouchers'][1]}) and debit_account = '331'")
     check(tot == "314400", f"Nợ 331: 288.000 + 26.400 ({tot})")
     check(sql(f"select invoice_no from vouchers where id = {r['vouchers'][0]}") == "0000123", "số hoá đơn NCC trên chứng từ giảm giá")
+    call("GET", f"/rebates/settlements/{call('GET', f'/rebates/{ckm}')['periods'][0]['settlement']['id']}/list.xlsx", expect=409)   # bên mua: NCC lập bảng kê
     call("POST", f"/trade-vouchers/{mh1}/unpost", expect=(400, 409))
 
     # ---- Tiến độ, việc cần làm, đóng / mở lại, nhân bản.

@@ -39,6 +39,13 @@ type Row = {
   /** Thông báo sai sót 04/SS gần nhất có hoá đơn này (trạng thái · tính chất). */
   error_notice: string | null;
 };
+/** Căn cứ với người mua trước khi điều chỉnh / thay thế hoá đơn lập sai (điểm b khoản 1 Điều 10 Thông tư 91/2026/TT-BTC). */
+const BUYER_ACK: [string, string][] = [
+  ['agreement', 'Văn bản thoả thuận ghi rõ sai sót (tổ chức, hộ / cá nhân kinh doanh)'],
+  ['notice', 'Đã thông báo cho người mua (cá nhân)'],
+  ['website', 'Đã thông báo trên trang thông tin điện tử của người bán'],
+  ['platform', 'Mua bán trên sàn thương mại điện tử / nền tảng số (không bắt buộc)'],
+];
 /** Lý do điều chỉnh / thay thế (thẻ LDDCTThe — Phụ lục XVII Quyết định 1233/QĐ-CT của Cục Thuế). */
 type AdjustReason = { code: number; label: string; kind: 'adjust' | 'replace' | 'both' };
 
@@ -340,16 +347,20 @@ function IssueDialog({ row, replace, serial, testOnly, providers, onClose, onDon
   const needsAgreement = related && !!providers.find((p) => p.code === (pending ? row.provider : chosen?.provider))?.needs_agreement;
   const [agDesc, setAgDesc] = useState('');
   const [agDate, setAgDate] = useState<string | null>(null);
+  // Căn cứ với người mua (điểm b khoản 1 Điều 10 TT 91/2026): người mua có MST → gợi ý văn bản thoả thuận; không có → thông báo cho người mua (cá nhân).
+  const [ackKind, setAckKind] = useState<string>(row.customer_tax_code ? 'agreement' : 'notice');
   async function submit() {
     if (!date) return setErr('Chọn ngày lập hoá đơn.');
     if (needsAgreement && !pending && (!agDesc.trim() || !agDate)) return setErr('Nhập văn bản thoả thuận (tên / số, ngày) giữa người bán và người mua.');
+    if (related && !pending && agDate && date && agDate > date) return setErr('Ngày thoả thuận / thông báo không được sau ngày lập hoá đơn.');
     setErr('');
     setBusy(true);
     try {
       // Lập lại XML từ chứng từ hiện tại (bản nháp / bản thay thế / bản điều chỉnh đang có), rồi phát hành.
       const id = pending ? row.id! : (await post<{ id: number }>('/einvoices/prepare', { voucher_id: row.voucher_id, series_id: seriesId })).id;
       const r = await post<{ invoice_no: number | null; emailed: string | null; email_error: string | null }>(`/einvoices/${id}/issue`,
-        pending ? {} : { issue_date: date, series_id: seriesId, agreement_desc: agDesc.trim() || null, agreement_date: agDate });
+        pending ? {} : { issue_date: date, series_id: seriesId, agreement_desc: agDesc.trim() || null, agreement_date: agDate,
+          buyer_ack_kind: related && (agDesc.trim() || ackKind === 'platform') ? ackKind : null });
       toast(`Đã phát hành hoá đơn${r.invoice_no ? ' số ' + r.invoice_no : ''} cho ${row.voucher_no}.${r.emailed ? ` Đã gửi email tới ${r.emailed}.` : ''}`);
       if (r.email_error) toast(`Chưa gửi được email hoá đơn: ${r.email_error}`, 'error');
       onDone();
@@ -385,13 +396,23 @@ function IssueDialog({ row, replace, serial, testOnly, providers, onClose, onDon
             </select>
           </label>
         )}
-        {related && !pending && (
-          <div className="form-grid two">
-            <label className="fld"><span>Văn bản thoả thuận {needsAgreement && <i className="req">*</i>}</span>
-              <input className="inp" maxLength={255} value={agDesc} onChange={(e) => setAgDesc(e.target.value)} placeholder="VD: Biên bản điều chỉnh số 01/BB" data-testid="issue-ag-desc" /></label>
-            <label className="fld">Ngày văn bản <DateInput value={agDate} onChange={setAgDate} /></label>
-          </div>
-        )}
+        {related && !pending && (<>
+          <label className="fld">Căn cứ với người mua
+            <select className="inp" value={ackKind} onChange={(e) => setAckKind(e.target.value)} data-testid="issue-ack-kind">
+              {BUYER_ACK.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select></label>
+          {ackKind !== 'platform' && (
+            <div className="form-grid two">
+              <label className="fld"><span>{ackKind === 'agreement' ? 'Văn bản thoả thuận' : 'Nội dung / cách thông báo'} {needsAgreement && <i className="req">*</i>}</span>
+                <input className="inp" maxLength={255} value={agDesc} onChange={(e) => setAgDesc(e.target.value)} data-testid="issue-ag-desc"
+                  placeholder={ackKind === 'agreement' ? 'VD: Biên bản điều chỉnh số 01/BB' : ackKind === 'website' ? 'VD: Đường dẫn trang thông báo' : 'VD: Email / tin nhắn thông báo số …'} /></label>
+              <label className="fld">{ackKind === 'agreement' ? 'Ngày văn bản' : 'Ngày thông báo'} <DateInput value={agDate} onChange={setAgDate} /></label>
+            </div>
+          )}
+          <p className="muted small">Hoá đơn lập sai (lý do 13 / 14): trước khi điều chỉnh / thay thế phải có văn bản thoả thuận với người mua là tổ chức, hộ / cá nhân kinh doanh,
+            hoặc đã thông báo cho người mua là cá nhân (điểm b khoản 1 Điều 10 Thông tư 91/2026/TT-BTC). Không bắt buộc với ký hiệu chuyển theo bảng tổng hợp và
+            mua bán trên sàn thương mại điện tử; trả lại hàng, chiết khấu… có thoả thuận thì nhập để lưu.</p>
+        </>)}
         {chosen && year && chosen.year !== year && !pending && (
           <p className="einv-warn"><AlertTriangle size={14} /> Ký hiệu {chosen.code} dùng cho năm {chosen.year}, ngày lập thuộc năm {year} — chọn / thêm ký hiệu của năm {year}.</p>
         )}

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-13 — Căn cứ với người mua khi điều chỉnh / thay thế hoá đơn lập sai; bảng kê chiết khấu thương mại
+- Phát hành hoá đơn điều chỉnh / thay thế cho hoá đơn đã lập sai: chọn **căn cứ với người mua** — văn bản thoả thuận (người mua là tổ chức, hộ / cá nhân kinh
+  doanh), đã thông báo cho người mua cá nhân, thông báo trên trang thông tin điện tử của người bán, hoặc mua bán trên sàn thương mại điện tử — kèm số / nội dung và
+  ngày. Thiếu căn cứ thì không phát hành được (trừ ký hiệu chuyển dữ liệu theo bảng tổng hợp). Trả lại hàng, chiết khấu… không bắt buộc, có thoả thuận thì nhập để lưu.
+- Chiết khấu thương mại theo doanh số quyết toán bằng hoá đơn điều chỉnh: tải **bảng kê kèm hoá đơn điều chỉnh** (số hoá đơn được điều chỉnh, tiền chiết khấu,
+  tiền thuế điều chỉnh) để lưu tại đơn vị.
+
 ## 2026-12-13 — Bảng tổng hợp dữ liệu hoá đơn điện tử (01/TH-HĐĐT)
 - Màn mới **Hoá đơn › Bảng tổng hợp dữ liệu hoá đơn điện tử (01/TH-HĐĐT)** cho đơn vị chuyển dữ liệu hoá đơn không mã theo bảng tổng hợp (bưu chính, viễn thông,
   bảo hiểm, ngân hàng, hàng không, chứng khoán, điện, nước…): lập theo tháng / quý của kỳ khai GTGT, hiện hạn gửi; bảng lần đầu và bảng bổ sung; hoá đơn thay thế /

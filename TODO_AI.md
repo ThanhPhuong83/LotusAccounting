@@ -81,14 +81,19 @@
       phụ thuộc, ủy quyền tra cứu, tạm ngừng — cụm không bắt buộc), danh mục quốc tịch Phụ lục XIX (đang nhập mã, mặc định VN — bản PDF không trích được đủ).
       Còn:** gửi lý do (Phụ lục XVII) sang Viettel khi có tài
       liệu API; **bảng kê 01/BK-ĐCTT đã làm (174)** — còn: gửi hoá đơn theo bảng kê qua Viettel (chờ tài liệu, đang chặn), hỏi người dùng có chặn mã lý do 5
-      (trả lại hàng — khoản 5c, không phải "lập sai") trên bảng kê không, bảng kê lưu tại đơn vị cho chiết khấu thương mại (điểm b khoản 5 — mẫu khác); kiểm thoả thuận người mua tổ chức /
-      thông báo người mua cá nhân trước khi điều chỉnh / thay thế; khoản 6a chiều "đã thay thế → chỉ thay thế tiếp" (điều chỉnh còn dùng cho trả lại hàng);
+      (trả lại hàng — khoản 5c, không phải "lập sai") trên bảng kê không (13/12: không chặn), ~~bảng kê lưu tại đơn vị cho chiết khấu thương mại~~ (178), ~~kiểm thoả thuận người mua tổ chức /
+      thông báo người mua cá nhân trước khi điều chỉnh / thay thế~~ (178); khoản 6a chiều "đã thay thế → chỉ thay thế tiếp" (điều chỉnh còn dùng cho trả lại hàng);
       Gửi 01/ĐKTĐ / 04/SS qua API nhà cung cấp: chưa có tài liệu API công khai.
       **Menu Hoá đơn (13/12, người dùng chọn 4 phần):** (1) phiếu xuất kho điện tử 03/XKNB / 04/HGĐL — **xong (176)**; người dùng 13/12 đồng ý đơn giá = giá vốn
       xuất kho; còn gửi mẫu 6 qua Viettel (chờ tài liệu, đang chặn). (2) **01/TH-HĐĐT xong (177)** — còn: dòng TThai 4 giải trình (STBao / NTBao, nối sổ thông báo
       CQT phần 4) / 5 sai sót do tổng hợp, tách bảng khi nhiều hoá đơn (chưa thấy giới hạn), gửi qua API nhà cung cấp; kế toán trưởng xác nhận cách ghi một dòng / dòng hàng
       và dòng chiết khấu thương mại mang dấu trừ; **01/TH-DT (casino) và 01/TTGD (chi tiết giao dịch)** — số liệu từ hệ thống nghiệp vụ ngoài: làm sau (nhập Excel →
-      mẫu + XML). (3) phần còn lại xử lý sai sót (thoả thuận / thông báo người mua, bảng kê chiết khấu thương mại lưu tại đơn vị); **mã lý do 5 trên 01/BK-ĐCTT:
+      mẫu + XML) — **người dùng 13/12: "bỏ qua TH-DT và TTGD"** (không làm trong đợt này). (3) **xong (178)**: căn cứ với người mua trước khi điều chỉnh / thay
+      thế hoá đơn lập sai (lý do 13 / 14) + bảng kê kèm hoá đơn điều chỉnh do chiết khấu thương mại (Excel từ lần quyết toán bên bán cách "điều chỉnh kèm bảng kê").
+      Còn hỏi người dùng / kế toán trưởng: (a) **hoá đơn điện tử điều chỉnh cho chiết khấu thương mại theo doanh số** — QĐ 1233 có TCHDon 5 "Chiết khấu thương mại"
+      nhưng không nói thẻ nào bắt buộc (một hoá đơn liên quan hay SBKCLQuan / NBKCLQuan như bảng kê nhiều hoá đơn) và lý do LDDCTThe 4; hiện chứng từ TL do quyết
+      toán lập chỉ phát hành được "điều chỉnh cho một hoá đơn" (TCHDon 2) — chờ tài liệu / hướng dẫn nhà cung cấp rồi làm; (b) phiếu xuất kho điện tử thay thế không
+      đòi căn cứ người mua (mẫu 6 không có người mua) — xác nhận; (c) chưa miễn căn cứ cho điểm a.2 (bảng chi tiết giao dịch — đã bỏ qua 01/TTGD). **mã lý do 5 trên 01/BK-ĐCTT:
       người dùng 13/12 quyết định không chặn**; (4) sổ thông báo của cơ quan thuế (01/TB-…, hạn trả lời, 04/SS giải trình).
 - [ ] ERP-SALES-GAPS (11/12, đối chiếu menu Bán hàng của phần mềm tham khảo — đã làm: giảm giá hàng bán / thu nợ trên menu, biểu đồ bán hàng, lãi lỗ theo đơn
       đặt hàng, tính giá bán, nhập hoá đơn bán từ XML 120; sửa giá vốn dòng giảm giá trong báo cáo). **Để làm sau:**

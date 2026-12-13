@@ -3,7 +3,7 @@ import { CheckCircle2, Copy, FileSpreadsheet, Lock, Pencil, Plus, RefreshCw, Rot
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { confirmDialog, Dialog, toast } from '../../components/ui';
-import { del, errorText, exportXlsx, get, post, put } from '../../lib/api';
+import { del, download, errorText, exportXlsx, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
@@ -601,7 +601,12 @@ export function BangKeDialog({ sid, onClose }: { sid: number; onClose: () => voi
   const drift = d && h ? d.current_basis_amount - h.basis_amount : 0;
   return (
     <Dialog title={h ? `Bảng kê chiết khấu ${h.code} kỳ ${fmtDate(h.period_from)} – ${fmtDate(h.period_to)}` : 'Bảng kê chiết khấu'} onClose={onClose} width={1050}
-      footer={<><button className="btn" disabled={!d || d.lines.length === 0} onClick={exportX}><FileSpreadsheet size={14} /> Excel bảng kê</button><span className="grow" />
+      footer={<><button className="btn" disabled={!d || d.lines.length === 0} onClick={exportX}><FileSpreadsheet size={14} /> Excel bảng kê</button>
+        {h?.side === 'sale' && h.method === 'adjust' && d && d.lines.length > 0 && (
+          <button className="btn" data-testid="bangke-official" title="Điểm b khoản 5 Điều 10 Thông tư 91/2026/TT-BTC: bảng kê các số hoá đơn cần điều chỉnh, số tiền, tiền thuế điều chỉnh — lưu tại đơn vị"
+            onClick={() => download(`/rebates/settlements/${sid}/list.xlsx`, `Bang_ke_CKTM_${h.code}.xlsx`).catch((e) => toast(errorText(e), 'error'))}>
+            <FileSpreadsheet size={14} /> Bảng kê kèm hoá đơn điều chỉnh</button>
+        )}<span className="grow" />
         <button className="btn" onClick={onClose}>Đóng</button></>}>
       {!d || !h ? <div className="muted pad">Đang tải…</div> : (
         <>

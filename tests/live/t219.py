@@ -189,7 +189,9 @@ if step in ("run", "ui"):
     check(len(data) == 1 and data[0][3] == f"{no1:08d}" and data[0][24] == 200_000,
           "Excel: số hoá đơn trước, chênh lệch thành tiền")
     m = call("POST", f"/einvoices/{r}/issue", {"issue_date": "2026-12-09"}, 400)                             # trước ngày bảng kê
-    ir = call("POST", f"/einvoices/{r}/issue", {"issue_date": "2026-12-12"})
+    m = call("POST", f"/einvoices/{r}/issue", {"issue_date": "2026-12-12"}, 400)                             # lập sai: thiếu thoả thuận người mua
+    check("điểm b khoản 1 Điều 10" in str(m), "bảng kê lập sai: thiếu căn cứ người mua → chặn")
+    ir = call("POST", f"/einvoices/{r}/issue", {"issue_date": "2026-12-12", "agreement_desc": "Biên bản xác nhận sai sót BK-R01", "agreement_date": "2026-12-10"})
     check(status(e["e1"]) == "replaced" and status(e["e2"]) == "replaced", "phát hành → các hoá đơn trên bảng kê bị thay thế")
     check(sql(f"select count(*) from einvoice_events where einvoice_id in ({e['e1']}, {e['e2']}) and action = 'replaced' and message like '%BK-R01%'") == "2",
           "lịch sử hoá đơn cũ ghi bị thay thế theo bảng kê")
@@ -218,7 +220,7 @@ if step in ("run", "ui"):
     d = call("GET", f"/einvoice/error-lists/{l2}")
     check([x["diff_net"] for x in d["rows"]] == [-300_000, -200_000] and d["rows"][0]["after"]["quantity"] == 0
           and d["rows"][1]["note"] == "Giảm số lượng từ 2 xuống 1" and d["total_diff"] == -550_000, "dòng bảng kê điều chỉnh: sau = trước + chênh lệch")
-    call("POST", f"/einvoices/{a}/issue", {"issue_date": "2026-12-12"})
+    call("POST", f"/einvoices/{a}/issue", {"issue_date": "2026-12-12", "agreement_desc": "Biên bản xác nhận sai sót", "agreement_date": "2026-12-11"})
     check(status(e["e5"]) == "accepted" and status(e["e6"]) == "accepted" and status(a) == "accepted", "điều chỉnh: hoá đơn gốc vẫn hiệu lực")
     call("POST", f"/einvoices/{e['e5']}/replace", None, 409)                                                  # đã điều chỉnh → lần sau điều chỉnh (6a)
     lst("replace", "BK-R09", "2026-12-12", kh, [(e["e5"], None), (e["e7"], None)], expect=400)

@@ -163,7 +163,7 @@ if step == "run":
                                                   "note": None, "lines": [{"einvoice_id": e1, "nature": "notify", "reason": "Sai dia chi"}]}, 400)
     check("Bảng tổng hợp" in m["error"], "04/SS cho hoá đơn đã gửi theo bảng tổng hợp → chặn")
     rp = call("POST", f"/einvoices/{e1}/replace", {"reason": 13})["id"]
-    call("POST", f"/einvoices/{rp}/issue", {"issue_date": "2026-12-06", "series_id": sv})
+    call("POST", f"/einvoices/{rp}/issue", {"issue_date": "2026-12-06", "series_id": sv})   # lập sai, chuyển theo bảng tổng hợp: không bắt buộc thoả thuận (178)
     s3 = make(12, date="2026-12-07")
     v3 = view(s3)
     check(v3["first_time"] and v3["seq_no"] == 1 and v3["rows"][0]["status_label"] == "Thay thế" and "số 00000001" in v3["rows"][0]["related"],

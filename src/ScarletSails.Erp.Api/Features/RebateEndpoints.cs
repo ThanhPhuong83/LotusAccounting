@@ -553,6 +553,7 @@ public static class RebateEndpoints
     public static void Map(RouteGroupBuilder api)
     {
         var g = api.MapGroup("/rebates").RequireAuthorization().CompanyScope();
+        RebateListExport.Map(g);
 
         g.MapGet("", async (HttpContext ctx, Db db, string? side, string? status, string? q) =>
         {
