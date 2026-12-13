@@ -6,6 +6,19 @@ export class ApiError extends Error {
   }
 }
 
+/** Lý do phiên kết thúc — màn đăng nhập đọc rồi xoá. */
+export const LOGOUT_REASON_KEY = 'erp.logoutReason';
+
+/** Đăng xuất: kết thúc phiên ở máy chủ (không chờ được cũng xoá phiên trên trình duyệt). */
+export async function logout() {
+  try {
+    await api('/auth/logout', { method: 'POST', body: {} });
+  } catch {
+    /* máy chủ không phản hồi / phiên đã hết — vẫn xoá phiên cục bộ */
+  }
+  setSession(null);
+}
+
 type Query = Record<string, string | number | boolean | null | undefined>;
 
 function buildUrl(path: string, query?: Query) {
@@ -38,8 +51,12 @@ export async function api<T = unknown>(
   }
 
   if (res.status === 401 && s && path !== '/auth/login') {
+    // Máy chủ trả lý do kết thúc phiên (181: bị thu hồi, đăng nhập nơi khác, không thao tác…) — màn đăng nhập hiện lại một lần.
+    const body = safeJson(await res.text());
+    const msg = (body && typeof body === 'object' && 'message' in body && String((body as { message: unknown }).message)) || 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.';
+    sessionStorage.setItem(LOGOUT_REASON_KEY, msg);
     setSession(null);
-    throw new ApiError('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.', 401);
+    throw new ApiError(msg, 401);
   }
   const text = await res.text();
   const data = text ? safeJson(text) : null;

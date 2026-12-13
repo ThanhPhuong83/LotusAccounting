@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-13 — Phiên đăng nhập
+- Màn mới **Hệ thống › Phiên đăng nhập**: ai đang online, kết thúc một phiên / mọi phiên của tài khoản, lịch sử đăng nhập (thiết bị, IP, lý do kết thúc),
+  đăng nhập sai, tài khoản bị khoá (mở khoá), chính sách: một phiên mỗi tài khoản, thời hạn phiên, tự kết thúc khi không thao tác, khoá sau số lần sai, thời gian khoá.
+- Đăng nhập sai liên tiếp quá số lần cho phép thì khoá tài khoản (mặc định 5 lần, 10 phút); khoá tài khoản, đặt lại / đổi mật khẩu kết thúc các phiên đang mở.
+- Menu tài khoản: **Phiên đăng nhập của tôi** — xem các lần đăng nhập 30 ngày, kết thúc các phiên khác. Bị kết thúc phiên thì màn đăng nhập báo lý do.
+
 ## 2026-12-13 — Tờ khai ủy nhiệm / nhận ủy nhiệm lập hoá đơn (mục 6 mẫu 01/ĐKTĐ-HĐĐT)
 - Tờ khai 01/ĐKTĐ-HĐĐT có thêm **Nội dung tờ khai**: ủy nhiệm lập hoá đơn (đơn vị là bên ủy nhiệm) hoặc nhận ủy nhiệm lập hoá đơn — tờ khai thay đổi thông tin
   riêng theo Thông tư 91/2026, khai mục 5 (chứng thư số của cả hai bên) và mục 6 (loại hoá đơn, ký hiệu mẫu, ký hiệu, bên còn lại + MST / số định danh, mục đích,

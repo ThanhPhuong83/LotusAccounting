@@ -461,6 +461,9 @@ export const userCatalog: CatalogSpec = {
     { key: 'is_admin', title: 'Quản trị', type: 'bool', width: 80, value: (r) => r.is_admin, render: (r) => yes(r, 'is_admin') },
     { key: 'company_codes', title: 'Đơn vị được vào', width: 160 },
     { key: 'last_login_at', title: 'Đăng nhập gần nhất', width: 150, value: (r) => fmtDateTime(r.last_login_at) },
+    { key: 'login_state', title: 'Đăng nhập', width: 150,
+      value: (r) => (r.locked ? (r.locked_until ? `Khoá đến ${fmtDateTime(r.locked_until)}` : 'Khoá — chờ mở khoá') : r.online ? 'Đang online' : ''),
+      cellClass: (r) => (r.locked ? 'text-err' : undefined) },
     { key: 'is_active', title: 'Hoạt động', type: 'bool', width: 84 },
   ],
   fields: [

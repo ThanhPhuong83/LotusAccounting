@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Phiên đăng nhập (181) — đợt "Hệ thống / AI" tham khảo HRM
+- Người dùng: tham khảo 2 module Hệ thống và AI của HRM (canhbuomdo.com; đọc mã nguồn D:\Aplication\Lotus-System, không sửa) rồi áp sang ERP; đã đề xuất
+  danh sách A (bảo mật đăng nhập), B (AI), C (vận hành / nhật ký), D (quy trình / thông báo); người dùng chọn: **"làm phiên đăng nhập, 2 lớp, quản trị AI trước"**.
+  Mục 6 ủy nhiệm phần còn lại: "cái này sau nha" (TODO).
+- 181: `login_policy` (một dòng: một phiên mỗi tài khoản — mặc định bật như HRM, thời hạn phiên 10 giờ = Jwt:Hours cũ, không thao tác 0 = tắt, khoá sau 5 lần sai,
+  khoá 10 phút như ERP cũ — 0 = chờ quản trị mở, giữ lịch sử 180 ngày như HRM), `login_sessions` (sid trong token), `login_failures`, `users.failed_count /
+  locked_at / locked_until`. `SessionGuard` kiểm phiên ở OnTokenValidated (đệm 15 giây, cập nhật last_seen mỗi phút) → 401 `{message, code: session_ended}` kèm lý do.
+  Đăng nhập: khoá theo tài khoản (kiểm trước mật khẩu — 423), tên không tồn tại vẫn chặn theo tên + IP trong bộ nhớ; ghi đăng nhập sai. Khoá tài khoản / quản trị
+  đặt lại mật khẩu (kèm mở khoá) → kết thúc mọi phiên; tự đổi mật khẩu → kết thúc phiên khác. `/auth/logout`, `/auth/me/sessions` (+ kết thúc phiên khác),
+  `/admin/login-security/*` (policy, sessions, history, failures, locked, revoke, unlock). ForwardedHeaders (nginx cùng máy) để ghi đúng IP.
+- Web: **Hệ thống › Phiên đăng nhập** (đang hoạt động / lịch sử / đăng nhập sai / tài khoản bị khoá / chính sách); menu tài khoản "Phiên đăng nhập của tôi";
+  màn đăng nhập báo lý do phiên kết thúc; đăng xuất gọi máy chủ; Người dùng thêm cột Đăng nhập (online / khoá).
+- Không chép từ HRM: mật khẩu đặt lại lưu chữ thường. Kiểm thử: unit 1057/1057; tsc sạch; t225 TẤT CẢ OK; ui/erp-225-shot.js TẤT CẢ OK; reg228 32/32 (thêm
+  t134 t184 t211 t212) rc=0 bad=0.
+
 ## 2026-12-13 — Claude — Mục 6 ủy nhiệm lập hoá đơn trên 01/ĐKTĐ-HĐĐT (180)
 - Người dùng: "làm tiếp mục 6 ủy nhiệm lập hoá đơn trên 01/ĐKTĐ". Căn cứ: Điều 9 TT 91/2026/TT-BTC (khoản 1 nguyên tắc, khoản 2 nội dung hợp đồng ủy nhiệm,
   khoản 3: ủy nhiệm là thay đổi thông tin đăng ký, dùng 01/ĐKTĐ-HĐĐT kể cả chấm dứt trước hạn; bên ủy nhiệm điền thông tin bên nhận, bên nhận điền bên ủy nhiệm ở cột 5

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.IdentityModel.Tokens;
 using ScarletSails.Erp.Api.Features;
@@ -18,6 +19,7 @@ if (jwt.Key.Length < 32)
 builder.Services.AddSingleton(new Db(connectionString));
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<TokenService>();
+builder.Services.AddSingleton<SessionGuard>();
 builder.Services.AddSingleton<VoucherService>();
 builder.Services.AddSingleton<TradeService>();
 builder.Services.AddSingleton<PeriodEndService>();
@@ -65,6 +67,33 @@ builder.Services
             ClockSkew = TimeSpan.FromMinutes(1),
             NameClaimType = "name",
         };
+        // Phiên đăng nhập (181): token phải thuộc một phiên còn hiệu lực — đã đăng xuất / bị thu hồi / hết hạn / không thao tác quá giới hạn thì 401 kèm lý do.
+        o.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async c =>
+            {
+                if (!Guid.TryParse(c.Principal?.FindFirst("sid")?.Value, out var sid))
+                {
+                    c.HttpContext.Items["auth_fail"] = "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.";
+                    c.Fail("no sid");
+                    return;
+                }
+                var guard = c.HttpContext.RequestServices.GetRequiredService<SessionGuard>();
+                if (await guard.CheckAsync(sid) is string reason)
+                {
+                    var policy = await guard.PolicyAsync();
+                    c.HttpContext.Items["auth_fail"] = ScarletSails.Erp.Api.Domain.LoginRules.EndMessage(reason, policy.IdleMinutes);
+                    c.Fail(reason);
+                }
+            },
+            OnChallenge = async c =>
+            {
+                if (c.HttpContext.Items["auth_fail"] is not string msg) return;
+                c.HandleResponse();
+                c.Response.StatusCode = 401;
+                await c.Response.WriteAsJsonAsync(new { message = msg, code = "session_ended" });
+            },
+        };
     });
 builder.Services.AddAuthorization();
 
@@ -93,6 +122,8 @@ await Migrator.RunAsync(db, app.Logger);
 await Seeder.RunAsync(db, app.Configuration, app.Logger, app.Services.GetRequiredService<VoucherService>(),
     app.Services.GetRequiredService<TradeService>());
 
+// Sau nginx cùng máy (deploy/nginx-erp.conf): lấy IP người dùng từ X-Forwarded-For — chỉ tin proxy loopback (mặc định của ForwardedHeaders).
+app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto });
 app.UseMiddleware<ErrorMiddleware>();
 // Không nén phản hồi đăng nhập (có khoá phiên); phản hồi khác xác thực bằng header nên không bị tấn công dò độ dài nén kiểu BREACH.
 app.UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/api/auth"), b => b.UseResponseCompression());
@@ -108,6 +139,7 @@ var api = app.MapGroup("/api");
 api.MapGet("/ping", () => Results.Ok(new { status = "ok", server_time = DateTime.Now }));
 SupportEndpoints.Map(api);
 SystemEndpoints.Map(api);
+LoginSecurityEndpoints.Map(api);
 CatalogEndpoints.Map(api);
 VoucherEndpoints.Map(api);
 ReportEndpoints.Map(api);

@@ -12,6 +12,7 @@ public sealed class JwtOptions
     public string Issuer { get; set; } = "scarletsails-erp";
     public string Audience { get; set; } = "scarletsails-erp-web";
     public string Key { get; set; } = "";
+    /// <summary>Không dùng từ 181 — thời hạn phiên theo chính sách đăng nhập (login_policy.session_hours).</summary>
     public int Hours { get; set; } = 10;
 }
 
@@ -76,12 +77,13 @@ public static class PasswordHasher
 
 public sealed class TokenService(JwtOptions options)
 {
-    public (string token, DateTime expires) Create(int userId, string username, string fullName, bool isAdmin, IEnumerable<string> perms)
+    /// <summary>Token của một phiên đăng nhập: sid = login_sessions.sid (kiểm ở mọi yêu cầu — SessionGuard), hết hạn theo chính sách phiên.</summary>
+    public (string token, DateTime expires) Create(int userId, string username, string fullName, bool isAdmin, IEnumerable<string> perms, Guid sid, DateTime expires)
     {
-        var expires = DateTime.UtcNow.AddHours(options.Hours);
         var claims = new List<Claim>
         {
             new("sub", userId.ToString()),
+            new("sid", sid.ToString()),
             new("name", username),
             new("full_name", fullName),
             new("adm", isAdmin ? "1" : "0"),

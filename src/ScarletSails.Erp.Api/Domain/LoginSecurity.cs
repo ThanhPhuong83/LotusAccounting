@@ -1,0 +1,95 @@
+namespace ScarletSails.Erp.Api.Domain;
+
+/// <summary>Chính sách đăng nhập (một dòng login_policy). LockMinutes = 0: khoá đến khi quản trị mở; IdleMinutes = 0: không tự kết thúc khi không thao tác.</summary>
+public sealed record LoginPolicy(bool SingleSession, int SessionHours, int IdleMinutes, int MaxFailed, int LockMinutes, int HistoryDays)
+{
+    public static readonly LoginPolicy Default = new(true, 10, 0, 5, 10, 180);
+}
+
+/// <summary>Trạng thái phiên đọc từ login_sessions (kèm tài khoản còn hoạt động không).</summary>
+public sealed record LoginSessionState(DateTime LastSeenAt, DateTime ExpiresAt, DateTime? LogoutAt, DateTime? RevokedAt, string? RevokedReason, bool UserActive);
+
+/// <summary>Quy tắc phiên đăng nhập / khoá tài khoản (181).</summary>
+public static class LoginRules
+{
+    /// <summary>Phiên coi là đang online khi có thao tác trong khoảng này.</summary>
+    public static readonly TimeSpan OnlineWindow = TimeSpan.FromMinutes(3);
+
+    /// <summary>Lý do kết thúc phiên → nhãn hiển thị.</summary>
+    public static readonly IReadOnlyDictionary<string, string> ReasonLabels = new Dictionary<string, string>
+    {
+        ["admin"] = "Quản trị kết thúc phiên",
+        ["new-login"] = "Đăng nhập ở nơi khác",
+        ["disabled"] = "Tài khoản bị khoá",
+        ["password-change"] = "Đổi mật khẩu",
+        ["password-reset"] = "Quản trị đặt lại mật khẩu",
+        ["idle"] = "Không thao tác quá thời gian cho phép",
+        ["self"] = "Người dùng kết thúc phiên",
+        ["logout"] = "Đăng xuất",
+        ["expired"] = "Hết thời hạn phiên",
+    };
+
+    public static readonly IReadOnlyDictionary<string, string> FailureLabels = new Dictionary<string, string>
+    {
+        ["unknown"] = "Tên đăng nhập không tồn tại",
+        ["password"] = "Sai mật khẩu",
+        ["locked"] = "Tài khoản đang bị khoá do đăng nhập sai",
+        ["disabled"] = "Tài khoản đã ngừng hoạt động",
+    };
+
+    /// <summary>
+    /// Phiên còn dùng được không. Thứ tự: đăng xuất, bị thu hồi (lý do đã ghi), tài khoản ngừng hoạt động, hết thời hạn, không thao tác quá <c>IdleMinutes</c>.
+    /// Trả lý do khi không dùng được (khoá của <see cref="ReasonLabels"/>).
+    /// </summary>
+    public static string? EndReason(LoginSessionState s, LoginPolicy p, DateTime now)
+    {
+        if (s.LogoutAt is not null) return "logout";
+        if (s.RevokedAt is not null) return s.RevokedReason ?? "admin";
+        if (!s.UserActive) return "disabled";
+        if (now >= s.ExpiresAt) return "expired";
+        if (p.IdleMinutes > 0 && now - s.LastSeenAt > TimeSpan.FromMinutes(p.IdleMinutes)) return "idle";
+        return null;
+    }
+
+    /// <summary>Thông báo cho người dùng khi phiên không còn dùng được (máy chủ trả 401 kèm thông báo này).</summary>
+    public static string EndMessage(string reason, int idleMinutes) => reason switch
+    {
+        "admin" => "Phiên đăng nhập đã bị quản trị kết thúc. Vui lòng đăng nhập lại.",
+        "new-login" => "Tài khoản vừa đăng nhập ở nơi khác nên phiên này đã kết thúc. Vui lòng đăng nhập lại.",
+        "disabled" => "Tài khoản đã bị khoá.",
+        "password-change" or "password-reset" => "Mật khẩu tài khoản đã được đổi. Vui lòng đăng nhập lại.",
+        "idle" => $"Phiên đăng nhập đã kết thúc do không thao tác quá {idleMinutes} phút. Vui lòng đăng nhập lại.",
+        "self" => "Phiên đăng nhập đã được kết thúc từ một phiên khác của bạn. Vui lòng đăng nhập lại.",
+        _ => "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.",
+    };
+
+    /// <summary>Tài khoản đang bị khoá do đăng nhập sai: có thời điểm khoá và (khoá đến khi mở tay hoặc chưa tới hạn mở).</summary>
+    public static bool IsLocked(DateTime? lockedAt, DateTime? lockedUntil, DateTime now)
+        => lockedAt is not null && (lockedUntil is null || lockedUntil > now);
+
+    /// <summary>Sau một lần sai mật khẩu: số lần sai liên tiếp mới, và thời điểm khoá / khoá đến (null cả hai khi chưa tới ngưỡng).</summary>
+    public static (int Count, DateTime? LockedAt, DateTime? LockedUntil, bool Locked) AfterFailure(int previousCount, LoginPolicy p, DateTime now)
+    {
+        var count = previousCount + 1;
+        if (count < p.MaxFailed) return (count, null, null, false);
+        return (count, now, p.LockMinutes == 0 ? null : now.AddMinutes(p.LockMinutes), true);
+    }
+
+    /// <summary>Thông báo khi tài khoản đang khoá.</summary>
+    public static string LockedMessage(DateTime? lockedUntil) => lockedUntil is DateTime u
+        ? $"Tài khoản tạm khoá do đăng nhập sai nhiều lần — thử lại sau {u:HH:mm dd/MM/yyyy} hoặc liên hệ quản trị để mở khoá."
+        : "Tài khoản bị khoá do đăng nhập sai nhiều lần — liên hệ quản trị để mở khoá.";
+
+    public static List<string> ValidatePolicy(LoginPolicy p)
+    {
+        var errs = new List<string>();
+        if (p.SessionHours is < 1 or > 720) errs.Add("Thời hạn phiên từ 1 đến 720 giờ.");
+        if (p.IdleMinutes is < 0 or > 1440) errs.Add("Thời gian không thao tác từ 0 (không giới hạn) đến 1440 phút.");
+        if (p.IdleMinutes > 0 && p.IdleMinutes < 5) errs.Add("Thời gian không thao tác tối thiểu 5 phút (hoặc 0 = không giới hạn).");
+        if (p.IdleMinutes > 0 && p.IdleMinutes > p.SessionHours * 60) errs.Add("Thời gian không thao tác không lớn hơn thời hạn phiên.");
+        if (p.MaxFailed is < 3 or > 20) errs.Add("Số lần đăng nhập sai liên tiếp trước khi khoá từ 3 đến 20.");
+        if (p.LockMinutes is < 0 or > 10080) errs.Add("Thời gian khoá từ 0 (đến khi quản trị mở khoá) đến 10080 phút (7 ngày).");
+        if (p.HistoryDays is < 30 or > 3650) errs.Add("Thời gian giữ lịch sử từ 30 đến 3650 ngày.");
+        return errs;
+    }
+}

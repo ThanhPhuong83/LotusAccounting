@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Dapper;
+using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
@@ -18,7 +19,7 @@ public sealed record SavedFilterInput(string ScreenKey, string Name, string Payl
 
 public static class SystemEndpoints
 {
-    // Chặn dò mật khẩu: 5 lần sai trong 10 phút / (tên đăng nhập + IP) → khoá 10 phút.
+    // Chặn dò tên đăng nhập không tồn tại: N lần sai (chính sách) trong 10 phút / (tên đăng nhập + IP) → chặn 10 phút. Tài khoản có thật khoá theo users.locked_* (181).
     private static readonly ConcurrentDictionary<string, (int count, DateTime first)> Failures = new();
 
     public static readonly Dictionary<string, string> PermissionLabels = new()
@@ -56,38 +57,79 @@ public static class SystemEndpoints
     public static void Map(RouteGroupBuilder api)
     {
         // ---------------- Đăng nhập ----------------
-        api.MapPost("/auth/login", async (HttpContext ctx, Db db, TokenService tokens, LoginInput input) =>
+        api.MapPost("/auth/login", async (HttpContext ctx, Db db, TokenService tokens, SessionGuard guard, LoginInput input) =>
         {
             var username = input.Username?.Trim().ToLowerInvariant() ?? "";
-            var key = $"{username}|{ctx.Connection.RemoteIpAddress}";
-            if (Failures.TryGetValue(key, out var f) && f.count >= 5 && DateTime.UtcNow - f.first < TimeSpan.FromMinutes(10))
+            var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
+            var ua = ctx.Request.Headers.UserAgent.ToString() is { Length: > 0 } a ? a[..Math.Min(a.Length, 400)] : null;
+            var key = $"{username}|{ip}";
+            await using var conn = await db.OpenAsync();
+            var policy = await guard.PolicyAsync(conn);
+            await LoginSecurityEndpoints.PurgeAsync(conn, policy);
+            // Tên đăng nhập không tồn tại không có tài khoản để khoá — chặn theo (tên + IP) trong bộ nhớ, cùng ngưỡng của chính sách, 10 phút.
+            if (Failures.TryGetValue(key, out var f) && f.count >= policy.MaxFailed && DateTime.UtcNow - f.first < TimeSpan.FromMinutes(10))
                 throw new ErpException("Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 10 phút.", 429);
 
-            await using var conn = await db.OpenAsync();
             var user = await conn.QuerySingleOrDefaultAsync<UserRow>("""
                 select u.id as "Id", u.username as "Username", u.full_name as "FullName", u.password_hash as "PasswordHash",
-                       u.is_admin as "IsAdmin", u.is_active as "IsActive", coalesce(r.permissions, '{}') as "Permissions"
+                       u.is_admin as "IsAdmin", u.is_active as "IsActive", coalesce(r.permissions, '{}') as "Permissions",
+                       u.failed_count as "FailedCount", u.locked_at as "LockedAt", u.locked_until as "LockedUntil"
                 from users u left join roles r on r.id = u.role_id where lower(u.username) = @username
                 """, new { username });
-            var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
-            if (user is null || !PasswordHasher.Verify(input.Password ?? "", user.PasswordHash))
+            async Task Fail(string reason, int? userId)
             {
-                await Audit.WriteAsync(conn, null, null, user?.Id, "login_failed", "auth", null, $"{username} — {ip}");
+                await conn.ExecuteAsync("insert into login_failures(username, user_id, reason, ip, user_agent) values (@u, @userId, @reason, @ip, @ua)",
+                    new { u = username.Length > 100 ? username[..100] : username, userId, reason, ip, ua });
+                await Audit.WriteAsync(conn, null, null, userId, reason == "disabled" ? "login_blocked" : "login_failed", "auth", null, $"{username} — {ip} — {reason}");
+            }
+            var now = DateTime.UtcNow;
+            if (user is null)
+            {
+                await Fail("unknown", null);
                 Failures.AddOrUpdate(key, _ => (1, DateTime.UtcNow),
                     (_, old) => DateTime.UtcNow - old.first > TimeSpan.FromMinutes(10) ? (1, DateTime.UtcNow) : (old.count + 1, old.first));
                 throw new ErpException("Tên đăng nhập hoặc mật khẩu không đúng.", 401);
             }
+            // Khoá do đăng nhập sai (181): kiểm trước mật khẩu — đang khoá thì mật khẩu đúng cũng không vào được.
+            if (LoginRules.IsLocked(user.LockedAt, user.LockedUntil, now))
+            {
+                await Fail("locked", user.Id);
+                throw new ErpException(LoginRules.LockedMessage(user.LockedUntil?.ToLocalTime()), 423);
+            }
+            var failedBefore = user.LockedAt is null ? user.FailedCount : 0;   // khoá đã hết hạn: đếm lại từ đầu
+            if (!PasswordHasher.Verify(input.Password ?? "", user.PasswordHash))
+            {
+                var (count, lockedAt, lockedUntil, locked) = LoginRules.AfterFailure(failedBefore, policy, now);
+                await conn.ExecuteAsync("update users set failed_count = @count, locked_at = @lockedAt, locked_until = @lockedUntil where id = @Id",
+                    new { count, lockedAt, lockedUntil, user.Id });
+                await Fail("password", user.Id);
+                if (locked)
+                {
+                    await Audit.WriteAsync(conn, null, null, user.Id, "account_locked", "user", user.Id, $"sai {count} lần liên tiếp");
+                    throw new ErpException(LoginRules.LockedMessage(lockedUntil?.ToLocalTime()), 423);
+                }
+                throw new ErpException("Tên đăng nhập hoặc mật khẩu không đúng.", 401);
+            }
             if (!user.IsActive)
             {
-                await Audit.WriteAsync(conn, null, null, user.Id, "login_blocked", "auth", null, $"{username} — {ip}");
+                await Fail("disabled", user.Id);
                 throw new ErpException("Tài khoản đã bị khoá.", 403);
             }
             Failures.TryRemove(key, out _);
 
-            await conn.ExecuteAsync("update users set last_login_at = now() where id = @Id", new { user.Id });
-            await Audit.WriteAsync(conn, null, null, user.Id, "login", "auth", null, $"{username} — {ip}");
+            await using var tx = await conn.BeginTransactionAsync();
+            await conn.ExecuteAsync("update users set last_login_at = now(), failed_count = 0, locked_at = null, locked_until = null where id = @Id", new { user.Id }, tx);
+            // Một phiên mỗi tài khoản (chính sách): đăng nhập mới kết thúc các phiên khác.
+            if (policy.SingleSession) await guard.RevokeUserAsync(conn, tx, user.Id, "new-login", null);
+            var sid = Guid.NewGuid();
+            var expires = now.AddHours(policy.SessionHours);
+            await conn.ExecuteAsync("""
+                insert into login_sessions(sid, user_id, method, expires_at, ip, user_agent) values (@sid, @Id, 'password', @expires, @ip, @ua)
+                """, new { sid, user.Id, expires, ip, ua }, tx);
+            await Audit.WriteAsync(conn, tx, null, user.Id, "login", "auth", null, $"{username} — {ip}");
+            await tx.CommitAsync();
             var perms = user.IsAdmin ? Perm.All : user.Permissions;
-            var (token, expires) = tokens.Create(user.Id, user.Username, user.FullName, user.IsAdmin, perms);
+            var (token, _) = tokens.Create(user.Id, user.Username, user.FullName, user.IsAdmin, perms, sid, expires);
             return Results.Ok(new
             {
                 token, expires,
@@ -130,7 +172,7 @@ public static class SystemEndpoints
             return Results.Ok();
         });
 
-        auth.MapPost("/auth/change-password", async (HttpContext ctx, Db db, ChangePasswordInput input) =>
+        auth.MapPost("/auth/change-password", async (HttpContext ctx, Db db, SessionGuard guard, ChangePasswordInput input) =>
         {
             ValidatePassword(input.NewPassword);
             await using var conn = await db.OpenAsync();
@@ -139,6 +181,8 @@ public static class SystemEndpoints
                 throw new ErpException("Mật khẩu hiện tại không đúng.");
             await conn.ExecuteAsync("update users set password_hash = @h where id = @id",
                 new { h = PasswordHasher.Hash(input.NewPassword), id = ctx.UserId() });
+            // Đổi mật khẩu: kết thúc các phiên khác của tài khoản, giữ phiên đang dùng.
+            await guard.RevokeUserAsync(conn, null, ctx.UserId(), "password-change", ctx.UserId(), ctx.Sid());
             await Audit.WriteAsync(conn, null, null, ctx.UserId(), "change_password", "user", ctx.UserId());
             return Results.Ok();
         });
@@ -193,6 +237,9 @@ public static class SystemEndpoints
             return Results.Ok(await conn.QueryAsync("""
                 select u.id, u.username, u.full_name, u.email, u.is_admin, u.is_active, u.role_id, r.name as role_name,
                        u.last_login_at, u.created_at,
+                       (u.locked_at is not null and (u.locked_until is null or u.locked_until > now())) as locked, u.locked_until,
+                       exists(select 1 from login_sessions s where s.user_id = u.id and s.logout_at is null and s.revoked_at is null
+                              and s.expires_at > now() and s.last_seen_at > now() - interval '3 minutes') as online,
                        coalesce(array(select uc.company_id from user_companies uc where uc.user_id = u.id), '{}') as company_ids,
                        (select string_agg(c.code, ', ' order by c.code) from user_companies uc join companies c on c.id = uc.company_id
                         where uc.user_id = u.id) as company_codes
@@ -216,22 +263,28 @@ public static class SystemEndpoints
             return Results.Ok(new { id, sod_conflicts = await SodAfterSaveAsync(conn, ctx.UserId(), id, input) });
         });
 
-        admin.MapPut("/users/{id:int}", async (HttpContext ctx, Db db, int id, UserInput input) =>
+        admin.MapPut("/users/{id:int}", async (HttpContext ctx, Db db, SessionGuard guard, int id, UserInput input) =>
         {
             ValidateUser(input, creating: false);
             if (id == ctx.UserId() && (!input.IsActive || !input.IsAdmin) && ctx.User.IsAdmin())
                 throw new ErpException("Không thể tự khoá hoặc bỏ quyền quản trị của chính mình.");
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            var n = await conn.ExecuteAsync("""
+            var wasActive = await conn.ExecuteScalarAsync<bool?>("select is_active from users where id = @id for update", new { id }, tx)
+                ?? throw new ErpException("Không tìm thấy người dùng.", 404);
+            await conn.ExecuteAsync("""
                 update users set username = @username, full_name = @FullName, email = @Email, is_admin = @IsAdmin,
                     is_active = @IsActive, role_id = @RoleId where id = @id
                 """, new { id, username = input.Username.Trim().ToLowerInvariant(), input.FullName, input.Email,
                     input.IsAdmin, input.IsActive, input.RoleId }, tx);
-            if (n == 0) throw new ErpException("Không tìm thấy người dùng.", 404);
+            // Khoá tài khoản → kết thúc mọi phiên; quản trị đặt lại mật khẩu → kết thúc mọi phiên + mở khoá đăng nhập sai (181).
+            if (wasActive && !input.IsActive) await guard.RevokeUserAsync(conn, tx, id, "disabled", ctx.UserId());
             if (!string.IsNullOrEmpty(input.Password))
-                await conn.ExecuteAsync("update users set password_hash = @h where id = @id",
+            {
+                await conn.ExecuteAsync("update users set password_hash = @h, failed_count = 0, locked_at = null, locked_until = null where id = @id",
                     new { h = PasswordHasher.Hash(input.Password), id }, tx);
+                if (input.IsActive) await guard.RevokeUserAsync(conn, tx, id, "password-reset", ctx.UserId(), id == ctx.UserId() ? ctx.Sid() : null);
+            }
             if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from users where is_admin and is_active)", transaction: tx))
                 throw new ErpException("Hệ thống phải còn ít nhất một quản trị đang hoạt động.");
             await SetUserCompanies(conn, tx, id, input.CompanyIds);
@@ -469,5 +522,8 @@ public static class SystemEndpoints
         public bool IsAdmin { get; set; }
         public bool IsActive { get; set; }
         public string[] Permissions { get; set; } = [];
+        public int FailedCount { get; set; }
+        public DateTime? LockedAt { get; set; }
+        public DateTime? LockedUntil { get; set; }
     }
 }

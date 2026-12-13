@@ -119,6 +119,7 @@ import { ApprovalDelegationScreen, ApprovalRuleScreen, ApprovalScreen } from './
 import { TradeJournalScreen } from './trade/TradeJournalScreen';
 import { ContractorTaxScreen } from './tax/ContractorTaxScreen';
 import { SupportSettingsScreen } from './system/SupportSettingsScreen';
+import { LoginSessionsScreen } from './system/LoginSessionsScreen';
 
 export type ModuleKey = 'overview' | 'fav' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'analysis' | 'ai' | 'invoice';
 
@@ -487,6 +488,7 @@ export const SCREENS: ScreenDef[] = [
 
   { key: 'sys/companies', title: 'Đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'cong ty chi nhanh', render: () => <CatalogScreen spec={companyCatalog} /> },
   { key: 'sys/users', title: 'Người dùng', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tai khoan dang nhap', render: () => <CatalogScreen spec={userCatalog} /> },
+  { key: 'sys/login-sessions', title: 'Phiên đăng nhập', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'phien dang nhap online thu hoi dang xuat lich su dang nhap sai khoa tai khoan mo khoa chinh sach mat khau bao mat', render: () => <LoginSessionsScreen /> },
   { key: 'sys/roles', title: 'Vai trò và quyền', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'phan quyen', render: () => <CatalogScreen spec={roleCatalog} /> },
   { key: 'sys/access-control', title: 'Phạm vi dữ liệu, xung đột quyền', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'phan quyen du lieu pham vi kho bo phan du an gioi han nguoi dung xung dot quyen phan tach nhiem vu sod kiem soat noi bo chap nhan rui ro', render: () => <AccessControlScreen /> },
   { key: 'sys/import', title: 'Nhập dữ liệu từ Excel', module: 'sys', group: 'Dữ liệu', perm: 'cat.edit', keywords: 'nhap excel so du dau ky ton kho danh muc khach hang mat hang', render: () => <ImportScreen /> },
@@ -520,7 +522,7 @@ export const SUBGROUP: Record<string, string> = {
   'tax/vat-out': 'Bảng kê, tờ khai', 'tax/vat-in': 'Bảng kê, tờ khai', 'tax/vat-return': 'Bảng kê, tờ khai', 'tax/vat-reduction': 'Bảng kê, tờ khai',
   'tax/vat-reconcile': 'Đối chiếu, kiểm soát', 'tax/noncash': 'Đối chiếu, kiểm soát',
   'sys/companies': 'Đơn vị, cấu hình', 'sys/settings': 'Đơn vị, cấu hình', 'sys/mail': 'Đơn vị, cấu hình', 'sys/approval-rules': 'Đơn vị, cấu hình',
-  'sys/users': 'Người dùng, bảo mật', 'sys/roles': 'Người dùng, bảo mật', 'sys/access-control': 'Người dùng, bảo mật', 'sys/api-keys': 'Người dùng, bảo mật', 'sys/audit': 'Người dùng, bảo mật',
+  'sys/users': 'Người dùng, bảo mật', 'sys/login-sessions': 'Người dùng, bảo mật', 'sys/roles': 'Người dùng, bảo mật', 'sys/access-control': 'Người dùng, bảo mật', 'sys/api-keys': 'Người dùng, bảo mật', 'sys/audit': 'Người dùng, bảo mật',
 };
 
 export function screenByKey(key: string) {

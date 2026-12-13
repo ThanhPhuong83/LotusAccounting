@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, KeyRound, ListChecks, LogOut, Search, Star } from 'lucide-react';
-import { errorText, get, put } from '../lib/api';
+import { Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, KeyRound, ListChecks, LogOut, MonitorSmartphone, Search, Star } from 'lucide-react';
+import { errorText, get, logout, put } from '../lib/api';
 import { toast } from './ui';
 import { MODULES, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, screenByKey, type ModuleKey, type ScreenDef } from '../screens/registry';
 import { can, getSession, setSession, currentCompany, dataScope, restricted, type DataScopeInfo } from '../lib/session';
@@ -8,6 +8,7 @@ import { AppFooter } from './AppFooter';
 import { invalidate } from '../lib/catalog';
 import { CommandPalette } from './CommandPalette';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
+import { MySessionsDialog } from '../screens/system/LoginSessionsScreen';
 import { SKINS, setSkinPref, setThemePref, skinPref, themePref, type ThemePref } from '../lib/theme';
 import { screenIcon } from '../lib/screenIcons';
 import { ThinScroll } from './ThinScroll';
@@ -333,6 +334,7 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
   const company = currentCompany();
   const [menu, setMenu] = useState<'company' | 'user' | null>(null);
   const [pwd, setPwd] = useState(false);
+  const [mySessions, setMySessions] = useState(false);
   // Tuỳ chọn cá nhân: nhận email tóm tắt việc cần làm mỗi sáng (đọc khi mở menu tài khoản).
   const [digest, setDigest] = useState<{ todo_digest: boolean; email: string | null } | null>(null);
   useEffect(() => {
@@ -401,7 +403,7 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
           )}
         </div>
         <div className="top-menu-wrap">
-          <button className="top-chip" onClick={() => setMenu(menu === 'user' ? null : 'user')}>
+          <button className="top-chip" data-testid="user-menu" onClick={() => setMenu(menu === 'user' ? null : 'user')}>
             <span className="avatar">{s.user.full_name.split(' ').pop()?.charAt(0) ?? 'U'}</span>
             <span>{s.user.username}</span>
             <ChevronDown size={14} />
@@ -414,6 +416,9 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
               </div>
               <button className="top-menu-item" onClick={() => { setMenu(null); setPwd(true); }}>
                 <KeyRound size={15} /> Đổi mật khẩu
+              </button>
+              <button className="top-menu-item" data-testid="my-sessions" onClick={() => { setMenu(null); setMySessions(true); }}>
+                <MonitorSmartphone size={15} /> Phiên đăng nhập của tôi
               </button>
               {digest && (
                 <button className="top-menu-item" onClick={toggleDigest}
@@ -438,7 +443,7 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
                   <button key={k} className={theme === k ? 'on' : ''} onClick={() => { setThemePref(k); setTheme(k); }}>{label}</button>
                 ))}
               </div>
-              <button className="top-menu-item top-menu-danger" onClick={() => setSession(null)}>
+              <button className="top-menu-item top-menu-danger" onClick={() => void logout()}>
                 <LogOut size={15} /> Đăng xuất
               </button>
             </div>
@@ -446,6 +451,7 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
         </div>
       </div>
       {pwd && <ChangePasswordDialog onClose={() => setPwd(false)} />}
+      {mySessions && <MySessionsDialog onClose={() => setMySessions(false)} />}
     </header>
   );
 }

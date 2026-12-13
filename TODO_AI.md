@@ -1,5 +1,14 @@
 # TODO
 
+
+## Đợt Hệ thống / AI (tham khảo HRM, người dùng 13/12)
+- Người dùng chọn làm trước: **A1 phiên đăng nhập (xong 181)**, **A2 xác thực 2 lớp**, **B1 + B2 quản trị AI (nhà cung cấp theo đơn vị, hạn mức, nhật ký)**.
+- Còn trong danh sách đề xuất (chờ người dùng chọn): A3 chính sách mật khẩu (tham số do người dùng chọn), A4 SSO / LDAP / IP; B3 cấu hình trợ lý + kho kiến
+  thức, B4 chặn / che dữ liệu nhạy cảm + phạm vi dữ liệu cho công cụ AI, B5 hiện chữ dần; C1 nhật ký thay đổi theo trường, C2 nhật ký lỗi, C3 vận hành (sao lưu
+  CSDL / khôi phục thử / tác vụ nền), C4 lịch sử nhập Excel; D1 văn bản pháp luật + soát tham số, D2 kênh SMS / Zalo, D3 nhắc duyệt quá hạn, D4 webhook / nhật ký
+  tích hợp, D5 cấu hình cột theo đơn vị, D6 hướng dẫn / issue, D7 bảo vệ dữ liệu cá nhân.
+- Phiên đăng nhập: quyền vẫn nằm trong token — đổi vai trò / quyền có hiệu lực khi người dùng đăng nhập lại (có thể kết thúc phiên ở màn Phiên đăng nhập).
+
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
 - [x] ERP-GAPS-3 (12/12, đợt 3 — người dùng đồng ý làm theo thứ tự 1→6, mỗi lần "tiếp" một mục): ~~(1) phạm vi dữ liệu theo người dùng (chi nhánh /
       bộ phận, kho, dự án) + báo cáo quyền xung đột~~ (xong 12/12, 164 — còn có thể: phạm vi cho sổ chi tiết / báo cáo theo bộ phận, dự án, hợp đồng,
@@ -78,7 +87,7 @@
       **01/ĐKTĐ-HĐĐT đã nâng mẫu TT 91 + XML 2.1.1 (175)** — **mục 6 ủy nhiệm lập hoá đơn đã làm (180)**: tờ khai riêng
       delegator / receiver + XML mục I.2; còn của ủy nhiệm: kết quả CQT theo từng đối tác (thông điệp 12, DSTTUNhiem theo MST — hiện ghi kết quả cả tờ khai),
       áp ủy nhiệm khi lập hoá đơn (TDVNUNLHDon / DCDVNUNLHDon / MSTDVNUNLHDon trên XML hoá đơn, bên nhận ký — điểm m NĐ 254), danh sách hộ / cá nhân kinh doanh
-      ủy nhiệm (điểm c khoản 3 Điều 9 TT 91), nhắc hết thời hạn ủy nhiệm — cần hỏi người dùng đơn vị là bên ủy nhiệm hay nhận ủy nhiệm trước khi làm; còn: 9 / 9a / 10 (đơn vị hạch toán
+      ủy nhiệm (điểm c khoản 3 Điều 9 TT 91), nhắc hết thời hạn ủy nhiệm — **người dùng 13/12: "cái này sau nha", làm khi test xong** (hỏi đơn vị là bên ủy nhiệm hay nhận ủy nhiệm trước khi làm); còn: 9 / 9a / 10 (đơn vị hạch toán
       phụ thuộc, ủy quyền tra cứu, tạm ngừng — cụm không bắt buộc), danh mục quốc tịch Phụ lục XIX (đang nhập mã, mặc định VN — bản PDF không trích được đủ).
       Còn:** gửi lý do (Phụ lục XVII) sang Viettel khi có tài
       liệu API; **bảng kê 01/BK-ĐCTT đã làm (174)** — còn: gửi hoá đơn theo bảng kê qua Viettel (chờ tài liệu, đang chặn), hỏi người dùng có chặn mã lý do 5

@@ -798,6 +798,12 @@
 - 04/SS-HĐĐT theo ngày thông báo: < 01/6/2025 mẫu TT 78 (cancel/adjust/replace/explain, có XML); ≥ 01/6/2025 mẫu 9 cột (notify = loại 1, explain = loại 2),
   XML 2.1.1 theo QĐ 1233/QĐ-CT (Loai 1/2 = cột 8, không còn TCTBao) + Excel `/xlsx`.
 
+## Phiên đăng nhập (181)
+- Token mang claim `sid` = `login_sessions.sid`; `SessionGuard.CheckAsync` chạy ở JwtBearer OnTokenValidated (đệm 15 giây / sid, last_seen mỗi 60 giây) — thu hồi
+  phiên luôn qua `SessionGuard.RevokeUserAsync` / cập nhật login_sessions rồi `Invalidate` để có hiệu lực ngay trên máy chủ này. 401 trả `{message, code:
+  "session_ended"}`; web lưu message vào sessionStorage `erp.logoutReason`, màn đăng nhập hiện một lần. Thời hạn token = `login_policy.session_hours` (Jwt:Hours
+  không dùng nữa). Khoá do đăng nhập sai: `users.locked_at / locked_until` (null = chờ quản trị), trả 423. IP lấy qua ForwardedHeaders (proxy loopback).
+
 ## Ủy nhiệm lập hoá đơn — mục 6 01/ĐKTĐ-HĐĐT (180)
 - `einvoice_registrations.delegation_role` null (tờ khai thường) / delegator (LDKUNhiem 1) / receiver (2), check chỉ với kind = change; `delegations jsonb`
   (`EInvoiceDelegation`: tên loại HĐ, mẫu 1–9, ký hiệu 6 ký tự, MST / số định danh + tên bên còn lại, mục đích, từ / đến ngày, phương thức thanh toán — mọi cột bắt
