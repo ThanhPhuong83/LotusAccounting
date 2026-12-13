@@ -5,8 +5,9 @@ import { DateInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
 import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
+import { AssistantConfigPanel, KnowledgePanel } from './AiAssistantConfig';
 
-type Tab = 'usage' | 'providers' | 'quotas' | 'roles' | 'privacy' | 'log';
+type Tab = 'usage' | 'providers' | 'config' | 'knowledge' | 'quotas' | 'roles' | 'privacy' | 'log';
 type Preset = { code: string; name: string; kind: string; endpoint: string; model: string; local: boolean; note: string };
 type ProviderRow = {
   id: number; company_id: number | null; company_code: string | null; company_name: string | null; kind: string; kind_label: string; model: string;
@@ -54,7 +55,7 @@ export function AiAdminScreen() {
   return (
     <div className="split">
       <div className="panel-title panel-tabs">
-        {([['usage', 'Thống kê sử dụng'], ['providers', 'Nhà cung cấp AI'], ['quotas', 'Hạn mức người dùng'], ['roles', 'Quyền AI theo vai trò'], ['privacy', 'Bảo vệ dữ liệu'], ['log', 'Nhật ký']] as [Tab, string][]).map(([k, l]) => (
+        {([['usage', 'Thống kê sử dụng'], ['providers', 'Nhà cung cấp AI'], ['config', 'Cấu hình trợ lý'], ['knowledge', 'Kho kiến thức'], ['quotas', 'Hạn mức người dùng'], ['roles', 'Quyền AI theo vai trò'], ['privacy', 'Bảo vệ dữ liệu'], ['log', 'Nhật ký']] as [Tab, string][]).map(([k, l]) => (
           <button key={k} data-testid={`ai-tab-${k}`} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
@@ -67,6 +68,8 @@ export function AiAdminScreen() {
       <div className="grow" style={{ minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'auto' }}>
         {tab === 'usage' && from && to && <UsagePanel from={from} to={to} />}
         {tab === 'providers' && <ProvidersPanel />}
+        {tab === 'config' && <AssistantConfigPanel />}
+        {tab === 'knowledge' && <KnowledgePanel />}
         {tab === 'quotas' && <QuotasPanel />}
         {tab === 'roles' && <RolesPanel />}
         {tab === 'privacy' && <PrivacyPanel />}

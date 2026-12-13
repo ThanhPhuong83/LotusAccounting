@@ -1,5 +1,28 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Cấu hình trợ lý + kho kiến thức (186) — đợt "Hệ thống / AI" (B3)
+- Người dùng chọn: chung hệ thống + riêng từng đơn vị; tài liệu nhập chữ / .txt / .md / Word / PDF; tài liệu chung cho mọi đơn vị, riêng chỉ cho đơn vị đó.
+- 186: `ai_assistant_settings` (company_id null = chung, unique nulls not distinct; tên ≤ 60, lời chào ≤ 500, ≤ 6 gợi ý × 150, hướng dẫn ≤ 8000, công cụ tắt,
+  `pinned_max_chars` 0–50.000 mặc định 12.000 — chỉ dùng ở dòng chung); `ai_knowledge` (chung / riêng, tên ≤ 300, nội dung ≤ 200.000, nguồn text / txt / md / docx / pdf,
+  tên tệp, ghim, đang dùng).
+- Gộp (`AssistantConfig.Merge`): tên / lời chào / gợi ý — đơn vị đặt thì thay chung, chung thay mặc định; hướng dẫn — chung rồi đơn vị (thẻ `<huong_dan_chung>`,
+  `<huong_dan_don_vi>`), đặt SAU quy tắc cố định và ghi rõ "quy tắc ở trên được ưu tiên"; công cụ tắt = hợp. Chỉ áp cho hỏi đáp (nhận xét tài chính giữ nguyên).
+- Kho kiến thức (`KnowledgeBase`): chia đoạn ~900 ký tự theo đoạn / dòng; tìm theo từ đã bỏ dấu, bỏ từ phổ biến, điểm IDF × (1 + log tần suất) + từ trong tiêu đề
+  + cụm hai từ, phải khớp ≥ nửa số từ, lấy 4 đoạn; tài liệu ghim vào chỉ dẫn hệ thống theo giới hạn ký tự (tài liệu cuối cắt, ghi "cắt bớt"). Công cụ mới
+  `knowledge_search` (quyền ai.use, tra tài liệu đang dùng của đơn vị + chung, trích [Nguồn: tên]); kho trống thì không gửi công cụ. Ghim + hướng dẫn + kết quả
+  tra đều qua `AiMasker`.
+- Đọc tệp: .txt / .md UTF-8 (có / không BOM, sai mã → báo), .docx (word/document.xml, đoạn xuống dòng, ô bảng " | ", cấm DTD — chặn XXE, giới hạn 50 MB XML),
+  .pdf có lớp chữ (`PdfText.Lines`, 500 trang); .doc cũ / định dạng khác / PDF ảnh quét → báo; tệp ≤ 10 MB; quá 200.000 ký tự lấy phần đầu + cảnh báo.
+- API (/admin/ai, ai.admin): GET / PUT / DELETE `assistant-config/{scope}` (0 = chung; trả hiệu lực từng đơn vị), `knowledge` (danh sách, xem, thêm, sửa, xoá),
+  `knowledge/extract` (đọc tệp để xem / sửa trước khi lưu), `knowledge/search` (thử tìm như trợ lý, đã che + tài liệu ghim nào được đưa vào). Nhật ký kiểm toán.
+  `/assistant/status` thêm `assistant {name, greeting, suggestions}`, `knowledge {documents}`; `tools.total` = số công cụ người đủ quyền dùng được (đã trừ tắt / kho trống).
+- Web: Quản trị AI thêm tab **Cấu hình trợ lý** (chung / từng đơn vị, ô trống hiện giá trị kế thừa, công cụ tắt ở chung khoá ở đơn vị) và **Kho kiến thức** (lọc
+  phạm vi, nhập chữ, tải tệp → xem / sửa → lưu, ghim, thử tìm); Hỏi đáp lấy tên / lời chào / gợi ý từ máy chủ, hiện số tài liệu kho.
+- Sửa kèm: đọc .docx bỏ sót thẻ ngắt dòng ngay sau chữ (ReadElementContentAsString đã nhảy nút).
+- fake_ai.py: câu có "quy chế" / "định mức" → gọi knowledge_search. t229: 18 công cụ.
+- Kiểm thử: unit 1129/1129 (AiKnowledgeTests); tsc sạch; t230 TẤT CẢ OK; t229, t227, t038, t039 đạt; ui/erp-230-shot.js TẤT CẢ OK (đã xem ảnh); reg233 36/36
+  (t229 chạy lại sau khi sửa số công cụ).
+
 ## 2026-12-13 — Claude — Bảo vệ dữ liệu khi dùng AI (185) — đợt "Hệ thống / AI" (B4)
 - Người dùng chọn: che mặc định cả 6 loại (email, điện thoại, CCCD / CMND, số tài khoản ngân hàng, MST, tên đối tượng → mã rồi hiện lại tên thật cho người hỏi);
   từ khoá chặn sửa được, mặc định theo HRM bỏ "số điện thoại", "email cá nhân"; câu bị chặn ghi nhật ký. "Phần Agent làm sau" (AI tạo / sửa chứng từ) — ghi TODO.

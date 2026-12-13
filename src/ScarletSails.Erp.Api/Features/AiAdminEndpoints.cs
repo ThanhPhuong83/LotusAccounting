@@ -316,5 +316,7 @@ public static class AiAdminEndpoints
             var masked = m.MaskText(text);
             return Results.Ok(new { masked, count = m.Count, blocked = AiMasker.BlockedKeyword(text, p.BlockedKeywords) });
         });
+
+        AiKnowledgeEndpoints.Map(g);
     }
 }

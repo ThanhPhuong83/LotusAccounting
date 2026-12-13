@@ -98,7 +98,7 @@ if step == "run":
         DEFAULT_KW = p["blocked_keywords"]
         check(len(DEFAULT_KW) == 15 and "mật khẩu" in DEFAULT_KW and "số điện thoại" not in DEFAULT_KW, f"{len(DEFAULT_KW)} từ khoá mặc định")
         perms = {t["name"]: t["perm"] for t in p["tools"]}
-        check(len(perms) == 17 and perms["find_vouchers"] == "voucher.view" and perms["find_accounts"] == "cat.view"
+        check(len(perms) == 18 and perms["knowledge_search"] == "ai.use" and perms["find_vouchers"] == "voucher.view" and perms["find_accounts"] == "cat.view"
               and perms["customer_segments"] == "crm.view" and perms["partner_balances"] == "report.view", "quyền từng công cụ")
         call("GET", "/admin/ai/privacy", token=None, expect=401)
 

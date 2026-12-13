@@ -7,7 +7,7 @@ namespace ScarletSails.Erp.Api.Features;
 public static partial class AssistantTools
 {
     public static IReadOnlyList<AiTool> All => AllTools.Value;
-    private static readonly Lazy<IReadOnlyList<AiTool>> AllTools = new(() => [.. Core, .. Extra()]);
+    private static readonly Lazy<IReadOnlyList<AiTool>> AllTools = new(() => [.. Core, .. Extra(), KnowledgeTool]);
 
     /// <summary>
     /// Quyền cần để mô hình được dùng công cụ (185) — giống quyền của màn hình cùng số liệu: danh mục TK (cat.view), chứng từ (voucher.view),
@@ -32,6 +32,7 @@ public static partial class AssistantTools
         ["inventory_alerts"] = Perm.ReportView,
         ["tax_deadlines"] = Perm.ReportView,
         ["voucher_anomalies"] = Perm.ReportView,
+        ["knowledge_search"] = Perm.AiUse,   // 186: tài liệu quản trị đưa vào kho kiến thức — ai dùng trợ lý cũng tra được
     };
 
     /// <summary>Quyền của công cụ; công cụ chưa khai báo quyền coi như cần quản trị hệ thống (không lộ do quên khai).</summary>

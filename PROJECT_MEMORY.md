@@ -822,6 +822,12 @@
 - SDK Anthropic 13: `ClientOptions.ApiKey` gửi `Authorization: Bearer` — máy chủ giả / proxy phải nhận Bearer.
 - Hạn mức: `ai_user_quotas.monthly_tokens` null = theo mặc định `ai_settings`, 0 = không giới hạn; tính theo tháng dương lịch: tổng token `ai_usage` của người dùng (mọi chức năng, kể cả kiểm tra kết nối).
 
+## Cấu hình trợ lý + kho kiến thức (186)
+- Chỉ dẫn hệ thống hỏi đáp = quy tắc cố định (`SystemPrompt`) + `PrivacyNote` + `ConfigNote` (kho kiến thức, tài liệu ghim, hướng dẫn chung / đơn vị) — phần quản trị
+  nhập luôn đặt SAU và ghi là cấp dưới; mọi phần đều qua `AiMasker`. Thêm quy tắc an toàn mới thì đặt trong `SystemPrompt`, không đặt trong hướng dẫn quản trị.
+- Công cụ trong một lượt = `AssistantService.UsableTools` (quyền − tắt − kho trống). `tools.total` ở trạng thái tính như người đủ quyền.
+- Đọc tệp người dùng tải lên làm tài liệu: `KnowledgeBase.Extract` (XmlReader cấm DTD; không thêm thư viện Office).
+
 ## Bảo vệ dữ liệu AI (185)
 - **Công cụ trợ lý mới phải khai báo quyền** trong `AssistantTools.ToolPerms` (không khai báo → chỉ sys.admin). Chỉ gửi công cụ có quyền; `RunAsync(allowed)` chặn lại.
 - Mọi dữ liệu gửi mô hình đi qua `AiMasker` (lấy bằng `AiGateway.MaskerAsync`): chữ → `MaskText`, JSON → `MaskJson` (chỉ giá trị chuỗi); câu trả lời → `Unmask`;

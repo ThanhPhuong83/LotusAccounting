@@ -4,6 +4,8 @@
 # - Câu hỏi có chữ "tài khoản" và có công cụ → gọi find_accounts {query: "131"}; nhận kết quả công cụ → trả lời kèm số dòng tìm được.
 # - (185) Câu hỏi có "công nợ" → gọi partner_balances {account: "131", partner_query: [ĐT:…] đầu tiên trong câu nếu có} khi công cụ được gửi,
 #   hoặc kể cả khi không được gửi nếu câu có chữ "ép" (thử chặn phía máy chủ); nhận kết quả → trả lời "Lớn nhất: <[ĐT:…] đầu tiên> (<n> dòng)" / "Lỗi công cụ: …".
+# - (186, chỉ Claude) Câu có "quy chế" / "định mức" và có công cụ knowledge_search → gọi knowledge_search {query: câu hỏi}; nhận kết quả →
+#   "Theo [Nguồn: <tài liệu đầu>] đoạn <n>" / "Không thấy trong kho kiến thức.".
 # - Còn lại → trả lời "OK". Token cố định: Claude 100 / 20, OpenAI 80 / 15.
 import json, re, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,6 +36,14 @@ def debt_answer(c, is_error):
     d = json.loads(c)
     m = re.search(r"\[ĐT:[^\]]+\]", c)
     return f"Lớn nhất: {m.group(0) if m else '?'} ({d.get('partners_with_balance')} dòng)"
+
+
+def kb_call(tools, text):
+    names = [t.get("name") for t in tools or []]
+    t = text.lower()
+    if "knowledge_search" in names and ("quy chế" in t or "định mức" in t):
+        return {"query": text}
+    return None
 
 
 class H(BaseHTTPRequestHandler):
@@ -72,13 +82,20 @@ class H(BaseHTTPRequestHandler):
         results = [b for b in (last.get("content") or []) if isinstance(b, dict) and b.get("type") == "tool_result"]
         prev = msgs[-2] if len(msgs) >= 2 else {}
         prev_tool = next((b.get("name") for b in (prev.get("content") or []) if isinstance(b, dict) and b.get("type") == "tool_use"), None)
-        if results and prev_tool == "partner_balances":
+        if results and prev_tool == "knowledge_search":
+            d = json.loads(results[0].get("content") or "{}")
+            r = d.get("results") or []
+            txt = f"Theo [Nguồn: {r[0]['source']}] đoạn {r[0]['part']}" if r else "Không thấy trong kho kiến thức."
+            content, stop = [{"type": "text", "text": txt}], "end_turn"
+        elif results and prev_tool == "partner_balances":
             c = results[0].get("content")
             content, stop = [{"type": "text", "text": debt_answer(c if isinstance(c, str) else json.dumps(c), results[0].get("is_error"))}], "end_turn"
         elif results:
             c = results[0].get("content")
             rows = len(json.loads(c)) if isinstance(c, str) and c.startswith("[") else -1
             content, stop = [{"type": "text", "text": f"Tìm được {rows} tài khoản 131."}], "end_turn"
+        elif (args := kb_call(req.get("tools"), texts(last.get("content")))) is not None:
+            content, stop = [{"type": "tool_use", "id": "toolu_fake3", "name": "knowledge_search", "input": args}], "tool_use"
         elif (args := debt_call(req.get("tools"), texts(last.get("content")))) is not None:
             content, stop = [{"type": "tool_use", "id": "toolu_fake2", "name": "partner_balances", "input": args}], "tool_use"
         elif req.get("tools") and "tài khoản" in texts(last.get("content")):

@@ -175,9 +175,9 @@ public class EInvoiceAssistantTests
     public void Assistant_has_tools_for_every_module()
     {
         var names = AssistantTools.All.Select(t => t.Name).ToHashSet();
-        foreach (var n in new[] { "debt_aging", "cash_position", "payroll_summary", "project_status", "customer_segments", "inventory_alerts", "tax_deadlines", "voucher_anomalies" })
+        foreach (var n in new[] { "debt_aging", "cash_position", "payroll_summary", "project_status", "customer_segments", "inventory_alerts", "tax_deadlines", "voucher_anomalies", "knowledge_search" })
             Assert.Contains(n, names);
-        Assert.Equal(17, names.Count);
+        Assert.Equal(18, names.Count);
     }
 
     [Fact]

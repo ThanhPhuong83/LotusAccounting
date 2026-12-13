@@ -8,6 +8,7 @@ type Status = {
   enabled: boolean; configured: boolean; model: string; provider: string; provider_label: string;
   quota: { limit: number; used: number; user_enabled: boolean };
   tools?: { allowed: number; total: number }; privacy?: boolean;
+  assistant?: { name: string; greeting: string; suggestions: string[] }; knowledge?: { documents: number };
 };
 type Conversation = { id: number; title: string; created_at: string; updated_at: string };
 type Trace = { name: string; input: Record<string, unknown>; is_error: boolean; summary: string };
@@ -24,15 +25,9 @@ const TOOL_LABEL: Record<string, string> = {
   stock_on_hand: 'Tồn kho',
   find_vouchers: 'Tìm chứng từ',
   project_profit: 'Lãi lỗ dự án',
+  knowledge_search: 'Tra kho kiến thức',
 };
 
-const SUGGESTIONS = [
-  'Doanh thu và lợi nhuận từ đầu năm đến nay?',
-  'Năm khách hàng nợ nhiều nhất hiện nay?',
-  'Tiền mặt và tiền gửi ngân hàng tháng này biến động thế nào?',
-  'Mặt hàng nào bán chạy nhất quý này?',
-  'Dự án nào đang lỗ?',
-];
 
 export function AssistantScreen() {
   const [status, setStatus] = useState<Status | null>(null);
@@ -134,10 +129,10 @@ export function AssistantScreen() {
           {msgs.length === 0 ? (
             <div className="ai-empty">
               <Sparkles size={28} />
-              <h3>Hỏi số liệu kế toán bằng lời</h3>
-              <p className="muted">Trợ lý tự tra sổ sách của đơn vị đang chọn (chỉ đọc, không sửa dữ liệu) rồi trả lời kèm con số và kỳ số liệu.</p>
-              <div className="ai-suggest">
-                {SUGGESTIONS.map((s) => <button key={s} className="ai-chip" disabled={!ready || busy} onClick={() => send(s)}>{s}</button>)}
+              <h3 data-testid="ai-name">{status?.assistant?.name ?? 'Trợ lý AI'}</h3>
+              <p className="muted" style={{ whiteSpace: 'pre-wrap' }} data-testid="ai-greeting">{status?.assistant?.greeting ?? ''}</p>
+              <div className="ai-suggest" data-testid="ai-suggest">
+                {(status?.assistant?.suggestions ?? []).map((s) => <button key={s} className="ai-chip" disabled={!ready || busy} onClick={() => send(s)}>{s}</button>)}
               </div>
             </div>
           ) : msgs.map((m, i) => (
@@ -157,6 +152,7 @@ export function AssistantScreen() {
         <div className="ai-note muted small">
           Câu hỏi và số liệu trợ lý tra được sẽ gửi tới {status ? `${status.provider_label} · mô hình ${status.model}` : 'nhà cung cấp AI'} để soạn câu trả lời{status?.privacy ? ' (thông tin nhận diện như MST, điện thoại, email, tên đối tượng được che trước khi gửi)' : ''}. Kiểm tra lại số liệu quan trọng trên sổ sách trước khi dùng.
           {status && <span data-testid="ai-quota"> · Tháng này đã dùng {fmtMoney(status.quota.used)} token{status.quota.limit > 0 ? ` / hạn mức ${fmtMoney(status.quota.limit)}` : ''}.</span>}
+          {!!status?.knowledge?.documents && <span data-testid="ai-knowledge"> · Kho kiến thức: {status.knowledge.documents} tài liệu.</span>}
           {status?.tools && status.tools.allowed < status.tools.total && <span data-testid="ai-tools-limited"> · Theo quyền của bạn, trợ lý dùng được {status.tools.allowed}/{status.tools.total} công cụ tra cứu.</span>}
         </div>
       </section>

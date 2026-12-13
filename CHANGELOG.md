@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-13 — Cấu hình trợ lý AI và kho kiến thức
+- **Trợ lý AI › Quản trị AI › Cấu hình trợ lý**: đặt tên trợ lý, lời chào, tối đa 6 câu hỏi gợi ý, hướng dẫn thêm (cách xưng hô, cách trình bày, quy ước hạch toán riêng…)
+  và tắt công cụ tra cứu — cho cả hệ thống hoặc riêng từng đơn vị. Hướng dẫn không ghi đè được quy tắc an toàn của phần mềm.
+- **Kho kiến thức**: đưa quy chế tài chính, quy trình, chính sách nội bộ vào cho trợ lý — nhập chữ hoặc tải tệp .txt, .md, Word (.docx), PDF có chữ; xem và sửa chữ đọc
+  được trước khi lưu. Tài liệu chung dùng cho mọi đơn vị hoặc riêng một đơn vị. Tài liệu ghim gửi kèm mọi câu hỏi; tài liệu khác trợ lý tự tìm đoạn liên quan và trích nguồn.
+- Ô "Thử tìm" xem trợ lý sẽ tìm thấy đoạn nào.
+
 ## 2026-12-13 — Bảo vệ dữ liệu khi dùng AI
 - **Trợ lý AI › Quản trị AI › Bảo vệ dữ liệu**: trước khi gửi tới nhà cung cấp AI, phần mềm che email, số điện thoại, số CCCD / CMND, số tài khoản ngân hàng,
   mã số thuế và tên khách hàng / nhà cung cấp (thay bằng mã; câu trả lời hiện lại tên thật cho người hỏi). Số tiền, số lượng không bị che. Bật / tắt từng loại.

@@ -2,11 +2,11 @@
 
 
 ## Đợt Hệ thống / AI (tham khảo HRM, người dùng 13/12)
-- Người dùng chọn làm trước: **A1 phiên đăng nhập (xong 181)**, **A2 xác thực 2 lớp (xong 182)**, **B1 + B2 quản trị AI (xong 183 — nhà cung cấp theo đơn vị, hạn mức, nhật ký)**, **A3 chính sách mật khẩu (xong 184)**, **B4 bảo vệ dữ liệu AI (xong 185 — che 6 loại, từ khoá chặn, quyền từng công cụ)**.
-- Đang làm tiếp (người dùng đã chọn): **B3** cấu hình trợ lý chung hệ thống + riêng đơn vị (tên, lời chào, ≤ 6 gợi ý, hướng dẫn ≤ 8000 ký tự nối sau quy tắc cố định,
-  tắt công cụ — hợp lại) + kho kiến thức (chữ, .txt / .md, Word, PDF; tài liệu chung + riêng đơn vị; ghim vào prompt có giới hạn, công cụ tìm theo từ — bỏ dấu, trích nguồn,
-  có che); **B5** hiện chữ dần (SSE thật, trạng thái công cụ, nút Dừng) cho cả Claude và chuẩn OpenAI.
+- Người dùng chọn làm trước: **A1 phiên đăng nhập (xong 181)**, **A2 xác thực 2 lớp (xong 182)**, **B1 + B2 quản trị AI (xong 183 — nhà cung cấp theo đơn vị, hạn mức, nhật ký)**, **A3 chính sách mật khẩu (xong 184)**, **B4 bảo vệ dữ liệu AI (xong 185 — che 6 loại, từ khoá chặn, quyền từng công cụ)**, **B3 cấu hình trợ lý + kho kiến thức (xong 186)**.
+- Đang làm tiếp (người dùng đã chọn): **B5** hiện chữ dần (SSE thật, trạng thái công cụ, nút Dừng) cho cả Claude và chuẩn OpenAI.
 - **Phần Agent làm sau** (người dùng 13/12): AI tạo / sửa chứng từ, tác vụ tự chạy — chưa làm; khi làm cần duyệt từng thao tác + quyền ghi theo vai trò.
+- B3 còn có thể: áp hướng dẫn / tài liệu cho nhận xét tài chính; đọc PDF ảnh quét bằng OCR sẵn có; .doc / .xlsx; tìm theo nghĩa (vector) khi kho lớn;
+  phiên bản tài liệu / ngày hiệu lực; phân quyền tài liệu theo vai trò.
 - B4 còn có thể: che tên nhân viên trong số liệu lương (hiện theo danh mục đối tượng), cấu hình từ khoá theo đơn vị, nhận diện thêm mẫu (số hộ chiếu, biển số).
 - Còn trong danh sách đề xuất (chờ người dùng chọn): A4 SSO / LDAP / IP; C1 nhật ký thay đổi theo trường, C2 nhật ký lỗi, C3 vận hành (sao lưu
   CSDL / khôi phục thử / tác vụ nền), C4 lịch sử nhập Excel; D1 văn bản pháp luật + soát tham số, D2 kênh SMS / Zalo, D3 nhắc duyệt quá hạn, D4 webhook / nhật ký
