@@ -1,0 +1,59 @@
+// Kiểm tra báo cáo phân tích — động cơ chung (196) trên trình duyệt (quản trị, đơn vị 1, chỉ đọc): nhóm "Báo cáo phân tích" ở menu, Doanh số bán hàng
+// phân tích cộng nhóm 1 cấp (dòng tổng hợp + TỔNG CỘNG), 2 cấp + dòng chi tiết, tuỳ chọn gồm chứng từ chưa ghi sổ, ghi chú cách tính, nút Excel / PDF;
+// báo cáo TSCĐ (nguồn tính bằng C#) và chi phí (sổ cái, không có tuỳ chọn nháp). Không ghi dữ liệu.
+const { chromium } = require('playwright');
+const E = 'http://localhost:5180';
+
+(async () => {
+  const browser = await chromium.launch(process.env.CHANNEL ? { channel: process.env.CHANNEL } : {});
+  const errs = [];
+  let ok = true;
+  const say = (cond, msg) => { console.log((cond ? 'OK  ' : 'BAD ') + msg); if (!cond) ok = false; };
+  try {
+    const pg = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+    pg.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+    pg.on('response', (r) => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); });
+    await pg.goto(E);
+    await pg.fill('input[autocomplete=username]', 'admin'); await pg.fill('input[type=password]', 'Admin@123'); await pg.keyboard.press('Enter');
+    await pg.waitForTimeout(1500);
+
+    await pg.goto(E + '/#/sales/sales-analysis'); await pg.waitForTimeout(1500);
+    say(await pg.getByText('Báo cáo phân tích').first().isVisible().catch(() => false), 'menu có nhóm "Báo cáo phân tích"');
+    say(await pg.locator('.fs-note').innerText().then((t) => t.includes('trả lại')), 'ghi chú cách tính');
+    say(await pg.getByText('Gồm chứng từ chưa ghi sổ').isVisible(), 'tuỳ chọn gồm chứng từ chưa ghi sổ');
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
+    const groups = await pg.locator('tr.eng-row').count();
+    const totalTxt = await pg.locator('tr.eng-total').innerText();
+    say(groups > 0 && totalTxt.includes('TỔNG CỘNG'), `cộng theo khách hàng: ${groups} dòng + TỔNG CỘNG`);
+    say(await pg.getByRole('button', { name: 'Excel' }).isEnabled() && await pg.getByRole('button', { name: 'PDF' }).isEnabled(), 'nút Excel / PDF');
+    await pg.screenshot({ path: 'erp/240-sales-g1.png' });
+
+    await pg.selectOption('select[aria-label="Cộng nhóm cấp 1"]', 'item');
+    await pg.selectOption('select[aria-label="Cộng nhóm cấp 2"]', 'month');
+    await pg.getByText('Hiện dòng chi tiết').click();
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
+    const l1 = await pg.locator('tr.eng-group.eng-l1').count();
+    const l2 = await pg.locator('tr.eng-group.eng-l2').count();
+    const det = await pg.locator('tr.eng-detail').count();
+    say(l1 > 0 && l2 >= l1 && det >= l2, `2 cấp + chi tiết: ${l1} nhóm hàng, ${l2} nhóm tháng, ${det} dòng chi tiết`);
+    say((await pg.locator('.report-head .muted').innerText()).includes('mặt hàng / tháng'), 'tiêu đề phụ ghi chiều cộng nhóm');
+    await pg.screenshot({ path: 'erp/240-sales-g2.png' });
+
+    await pg.goto(E + '/#/assets/asset-analysis'); await pg.waitForTimeout(1500);
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
+    say(await pg.locator('tr.eng-total').count() === 1 && (await pg.locator('thead').innerText()).includes('Giá trị còn lại'), 'TSCĐ phân tích: cột giá trị còn lại + tổng cộng');
+    await pg.screenshot({ path: 'erp/240-assets.png' });
+
+    await pg.goto(E + '/#/gl/expense-analysis'); await pg.waitForTimeout(1500);
+    say(!(await pg.getByText('Gồm chứng từ chưa ghi sổ').isVisible().catch(() => false)), 'chi phí (sổ cái): không có tuỳ chọn nháp');
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
+    say(await pg.locator('tr.eng-row').count() > 0, 'chi phí phân tích theo tài khoản cấp 1');
+    await pg.screenshot({ path: 'erp/240-expense.png' });
+
+    say(errs.filter((e) => !e.includes('/auth/') && !e.includes('/api/todo')).length === 0, 'không lỗi trang / API: ' + errs.join(' | '));
+  } finally {
+    await browser.close();
+  }
+  console.log(ok ? 'ALL OK' : 'CÓ LỖI');
+  process.exit(ok ? 0 : 1);
+})();

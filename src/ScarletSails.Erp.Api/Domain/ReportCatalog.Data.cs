@@ -130,5 +130,16 @@ public static partial class ReportCatalog
         new("analysis/report", "analysis", "Phân tích", "Báo cáo phân tích (nhận xét tình hình tài chính)", Perm.AiInsights, false, []),
         new("analysis/mgmt-reports", "analysis", "Phân tích", "Báo cáo quản trị tự thiết kế", Perm.ReportView, false, ["/mgmt-reports/{x}/run"]),
         new("ai/anomalies", "ai", "Kiểm soát", "Soát xét chứng từ bất thường", Perm.ReportView, false, ["/reports/voucher-anomalies"]),
+        // Động cơ báo cáo chung (196) — tên phải khớp ReportEngineSources.
+        new("sales/sales-analysis", "sales", "Báo cáo phân tích", "Doanh số bán hàng phân tích", Perm.ReportView, false, ["/report-engine/sales/sales-analysis/run"]),
+        new("purchase/purchase-analysis", "purchase", "Báo cáo phân tích", "Mua hàng phân tích", Perm.ReportView, false, ["/report-engine/purchase/purchase-analysis/run"]),
+        new("inventory/stock-analysis", "inventory", "Báo cáo phân tích", "Nhập – xuất kho phân tích", Perm.ReportView, false, ["/report-engine/inventory/stock-analysis/run"]),
+        new("gl/expense-analysis", "gl", "Báo cáo phân tích", "Chi phí phân tích", Perm.ReportView, false, ["/report-engine/gl/expense-analysis/run"]),
+        new("gl/revenue-analysis", "gl", "Báo cáo phân tích", "Doanh thu phân tích theo sổ cái", Perm.ReportView, false, ["/report-engine/gl/revenue-analysis/run"]),
+        new("cash/cash-analysis", "cash", "Báo cáo phân tích", "Thu – chi tiền phân tích", Perm.ReportView, false, ["/report-engine/cash/cash-analysis/run"]),
+        new("ar/debt-analysis", "ar", "Báo cáo phân tích", "Phát sinh công nợ phân tích", Perm.ReportView, false, ["/report-engine/ar/debt-analysis/run"]),
+        new("project/job-analysis", "project", "Báo cáo phân tích", "Doanh thu – chi phí theo vụ việc", Perm.ReportView, false, ["/report-engine/project/job-analysis/run"]),
+        new("assets/asset-analysis", "assets", "Báo cáo phân tích", "TSCĐ phân tích", Perm.ReportView, false, ["/report-engine/assets/asset-analysis/run"]),
+        new("sales/order-analysis", "sales", "Báo cáo phân tích", "Đơn hàng bán / mua phân tích", Perm.ReportView, false, ["/report-engine/sales/order-analysis/run"]),
     ];
 }

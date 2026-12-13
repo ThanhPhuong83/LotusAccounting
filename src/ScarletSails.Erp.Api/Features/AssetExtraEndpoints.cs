@@ -23,9 +23,9 @@ public static class AssetExtraEndpoints
         decimal Quantity, int? SplitFromId, bool SplitMove);
     private sealed record SplitChild(int Id, int ParentId, decimal Quantity, DateTime SplitDate, decimal FirstCost, bool RevMode);
     /// <param name="SplitAssetId">Dòng do tách CCDC theo số lượng (CCDC tách).</param>
-    private sealed record Reval(int AssetId, DateTime Month, decimal OldCost, decimal NewCost, decimal BookAccumulated, decimal NewAccumulated,
+    internal sealed record Reval(int AssetId, DateTime Month, decimal OldCost, decimal NewCost, decimal BookAccumulated, decimal NewAccumulated,
         int? SplitAssetId);
-    private sealed record Dep(int AssetId, DateTime Period, decimal Amount);
+    internal sealed record Dep(int AssetId, DateTime Period, decimal Amount);
     private sealed record RegRow(int Id, string Code, string Name, string Category, string? Department, string AssetAccount, decimal OriginalCost,
         DateTime StartDate, int Months, decimal AccumulatedOpening, DateTime? DisposalDate, string? IncNo, DateTime? IncDate, string? DisNo, string? DisReason,
         string? Note);
@@ -34,7 +34,7 @@ public static class AssetExtraEndpoints
     /// Giá trị tại cuối ngày d (bỏ qua ghi giảm nếu ignoreDisposal): nguyên giá theo lần đánh giá lại gần nhất (trước lần đầu: nguyên giá cũ của lần đầu,
     /// vì đánh giá lại ghi đè fixed_assets.original_cost), hao mòn = luỹ kế ban đầu + khấu hao các kỳ đến tháng chứa d + điều chỉnh hao mòn khi đánh giá lại.
     /// </summary>
-    private static (decimal Cost, decimal Acc) ValueAt(int id, DateTime start, decimal originalCost, decimal accOpening, DateTime? disposal,
+    internal static (decimal Cost, decimal Acc) ValueAt(int id, DateTime start, decimal originalCost, decimal accOpening, DateTime? disposal,
         ILookup<int, Reval> revals, ILookup<int, Dep> deps, DateTime d, bool ignoreDisposal = false)
     {
         if (start > d || (!ignoreDisposal && disposal is DateTime dd && dd <= d)) return (0, 0);

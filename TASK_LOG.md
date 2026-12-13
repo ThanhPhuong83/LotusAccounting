@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Động cơ báo cáo chung + 10 báo cáo phân tích — module Báo cáo, đợt 2
+- Người dùng chọn: báo cáo khai báo trong code (thiết kế mẫu lưu CSDL để sau, dùng chung động cơ + nguồn); đợt đầu = bộ báo cáo phân tích mới (giữ nguyên màn theo mẫu
+  quy định); tính năng = cộng nhóm 2 cấp + TỔNG CỘNG (chưa làm chọn cột, giới hạn xem trước / xuất phía máy chủ, kiểm tra trước khi xuất); duyệt cả 10 báo cáo; số liệu
+  mặc định chỉ đã ghi sổ, báo cáo theo dòng hàng (bán, mua) có ô "Gồm chứng từ chưa ghi sổ", báo cáo theo sổ cái / sổ kho luôn chỉ đã ghi sổ.
+- Không migration mới (kế tiếp vẫn 196).
+- `Domain/ReportEngine.cs`: EngineReport (câu nguồn SQL hoặc nguồn C#, chiều, chỉ tiêu cộng / tính lại, cột chi tiết, lọc, ghi chú), ReportEngineRules (kiểm tham số — chiều
+  phải có trong khai báo, cấp 2 cần cấp 1 và khác cấp 1, nháp chỉ ở báo cáo có tuỳ chọn, lọc id số / đầu số TK chỉ chữ số / ô chọn trong danh sách; dựng dòng nhóm 1–2 cấp
+  trước dòng con, dòng chi tiết hoặc dòng tổng hợp mức cuối, TỔNG CỘNG; chỉ tiêu tỷ lệ / giá bình quân / chênh lệch tính lại từ tổng ở mọi dòng; gom nguồn C#).
+- `Features/ReportEngineSources.cs` — 10 báo cáo, cách tính theo báo cáo có sẵn: Doanh số bán hàng (HD − TL, như Sổ chi tiết bán hàng), Mua hàng (MH − TM, chi phí mua phân
+  bổ, thuế NK / TTĐB / BVMT, giá bình quân), Nhập – xuất kho (stock_entries như Thẻ kho), Chi phí (TK 6, 8, bỏ KC), Doanh thu sổ cái (511 / 515 / 711 − 521, bỏ KC),
+  Thu – chi tiền (111 / 112 / 113), Phát sinh công nợ (131 / 331 / 141 / 136 / 138 / 336 / 338), Doanh thu – chi phí theo vụ việc (như Kết quả kinh doanh theo vụ việc),
+  TSCĐ phân tích (nguồn C# dùng `AssetExtraEndpoints.ValueAt` — nay internal), Đơn hàng bán / mua (như danh sách đơn / tình hình thực hiện; đơn huỷ còn lại = 0).
+- `Features/ReportEngineEndpoints.cs`: GET /report-engine/defs (báo cáo người dùng xem được + được xuất); mỗi báo cáo một đường dẫn GET /report-engine/<mã>/run (khai trong
+  ReportCatalog → cổng 195 chặn đúng báo cáo). Cộng nhóm làm ở CSDL (GROUP BY biểu thức chiều), lọc bằng tham số, giới hạn 20.000 dòng + cờ truncated.
+- Web: `screens/reports/ReportEngineScreen.tsx` dùng chung (ReportFrame, cộng nhóm cấp 1 / 2, hiện dòng chi tiết, dòng TỔNG CỘNG, nháp, lọc theo khai báo, Excel / PDF ẩn khi
+  "chỉ xem"); 10 màn ở nhóm "Báo cáo phân tích" của từng phân hệ.
+- Test: unit ReportEngineTests (9) — 1306 / 1306; tsc sạch; t240 (đơn vị T240: dữ liệu mua / bán / trả lại / nháp / đơn bán / thu tiền; đối chiếu sổ kho, sổ cái 131, giá vốn
+  = chi phí 632, doanh thu sổ cái, pl-by-job, order-progress; TSCĐ đơn vị 1 chỉ đọc = asset-movement; tham số 400; tắt báo cáo / chỉ xem) DONE, clean; ui/erp-240-shot.js
+  ALL OK (ảnh 240-sales-g1 / g2, assets, expense); hồi quy reg243 50 / 52 — t229 ("Lớn nhất: ?") và t015 (DV01 ngừng dùng) lỗi có từ trước.
+
 ## 2026-12-13 — Claude — Trung tâm báo cáo + phân quyền từng báo cáo (195) — module Báo cáo, đợt 1
 - Người dùng chọn (thiết kế như HRM): trung tâm bao trùm — danh mục gồm mọi màn báo cáo có sẵn (bấm mở màn cũ, giữ mẫu biểu theo quy định); thêm tầng quyền từng báo cáo
   theo đơn vị (bật, được xuất hay chỉ xem, giới hạn vai trò), báo cáo lương mặc định chỉ vai trò được cấp; đợt đầu = trung tâm + quyền (động cơ báo cáo chung, thiết kế mẫu

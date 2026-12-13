@@ -1144,3 +1144,13 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .rs-dialog { display: flex; flex-direction: column; gap: 10px; }
 .rs-dialog > label { display: flex; align-items: flex-start; gap: 6px; }
 .rs-dialog > label input[type=checkbox] { margin-top: 2px; }
+
+/* Báo cáo phân tích — động cơ chung (196) */
+.eng-table { max-width: none; min-width: 700px; width: auto; }
+.eng-table td { white-space: nowrap; }
+.eng-table td.r { min-width: 110px; }
+.eng-table .eng-label { min-width: 260px; }
+.eng-table tr.eng-group td { font-weight: 600; background: var(--panel-soft); }
+.eng-table tr.eng-l2 td.eng-label { padding-left: 22px; }
+.eng-table tr.eng-detail td.eng-label { padding-left: 36px; }
+.eng-table tr.eng-total td { font-weight: 700; border-top: 2px solid var(--border-strong); }

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-13 — Báo cáo phân tích (động cơ báo cáo chung)
+- 10 báo cáo mới ở nhóm **Báo cáo phân tích** của từng phân hệ: Doanh số bán hàng, Mua hàng, Nhập – xuất kho, Chi phí, Doanh thu theo sổ cái, Thu – chi tiền, Phát sinh
+  công nợ, Doanh thu – chi phí theo vụ việc, TSCĐ, Đơn hàng bán / mua.
+- Mỗi báo cáo chọn **cộng nhóm 2 cấp** theo chiều tuỳ ý (khách hàng, nhóm khách, mặt hàng, nhóm hàng, nhân viên bán, kho, vụ việc, tài khoản, TK đối ứng, khoản mục phí,
+  mã thống kê, tháng, loại chứng từ, loại / bộ phận / tình trạng tài sản…), có / không dòng chi tiết, dòng **TỔNG CỘNG**; % lãi gộp, giá bình quân tính lại đúng ở từng dòng nhóm.
+- Mặc định chỉ lấy chứng từ đã ghi sổ; báo cáo doanh số và mua hàng có ô **Gồm chứng từ chưa ghi sổ**. Xuất Excel / PDF; tuân theo Phân quyền báo cáo (tắt, chỉ xem).
+
 ## 2026-12-13 — Trung tâm báo cáo, phân quyền từng báo cáo
 - Phân hệ mới **Báo cáo › Trung tâm báo cáo**: mọi báo cáo được xem ở một chỗ — tìm theo tên / số hiệu mẫu (không cần gõ dấu), nhóm theo phân hệ, ★ yêu thích,
   dùng gần đây, bộ lọc đã lưu (bấm là mở báo cáo với đúng điều kiện). Báo cáo vẫn mở đúng màn hình, đúng mẫu biểu như cũ.

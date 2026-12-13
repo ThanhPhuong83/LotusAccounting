@@ -932,6 +932,13 @@
 - Dòng con (voucher_lines, trade_lines, order_lines…) lưu kiểu xoá hết rồi thêm lại: hiển thị ghép theo line_no (`ChangeLogRules.Collapse`).
 - Mặc định giữ mãi; `change_log_settings.retention_years` > 0 thì ChangeLogPurgeWorker xoá phần quá hạn.
 
+## Động cơ báo cáo chung (đợt 2 module Báo cáo)
+- Báo cáo phân tích mới = một `EngineReport` trong `Features/ReportEngineSources.cs` + dòng ReportCatalog (route `/report-engine/<mã>/run`, tên = Title — unit test kiểm)
+  + registry web `<ReportEngineScreen code=...>` (nhóm "Báo cáo phân tích") + biểu tượng. Endpoint tự đăng ký theo `ReportEngineSources.All`.
+- Câu nguồn trả cột thô từng dòng, tham số @companyId / @from / @to / @draft / @f_<mã lọc>; biểu thức chiều / chỉ tiêu / cột chi tiết viết trên bí danh `b.`. Không ghép giá
+  trị người dùng vào SQL — chỉ mã đã khai. Chỉ tiêu tỷ lệ / bình quân dùng Calc (tính lại từ tổng), không cộng.
+- Số liệu phải khớp báo cáo có sẵn cùng nội dung (t240 đối chiếu); P&L bỏ voucher_type 'KC'. Nguồn tính bằng C# (Loader) tự xử lý lọc và trả dict theo khoá Key/Text/Sum.
+
 ## Trung tâm báo cáo / phân quyền từng báo cáo (195)
 - Màn báo cáo mới: thêm vào `Domain/ReportCatalog.Data.cs` (mã = khoá màn hình, phân hệ / quyền đúng registry — unit test kiểm) kèm đường dẫn API **riêng** của báo cáo
   (đúng như web gọi, `{x}` = tham số). Không khai danh mục dùng chung / thao tác ghi: tắt báo cáo sẽ chặn mọi endpoint khai cho nó. Màn nghiệp vụ dùng chung một endpoint báo

@@ -1,0 +1,270 @@
+# Thử live: động cơ báo cáo chung (196) — 10 báo cáo phân tích cộng nhóm 2 cấp + TỔNG CỘNG, đối chiếu với báo cáo có sẵn / sổ cái:
+# doanh số (trả lại trừ đi, gồm chứng từ nháp khi chọn), mua hàng, nhập – xuất kho, chi phí (632 = giá vốn), doanh thu sổ cái, thu – chi tiền,
+# phát sinh công nợ, vụ việc (= Kết quả kinh doanh theo vụ việc), đơn hàng (= Tình hình thực hiện đơn), TSCĐ (= Tình hình tăng giảm tài sản, đơn vị 1 — chỉ đọc);
+# kiểm tham số (chiều lạ, cấp 2 không có cấp 1, nháp ở báo cáo sổ cái, lọc chèn SQL); phân quyền theo cấu hình báo cáo (tắt → chặn, chỉ xem → chặn xuất).
+# Đơn vị thử riêng T240 (xoá khi clean). Chạy: python -I tests/live/t240.py run | clean.
+import json, os, subprocess, sys, urllib.parse, urllib.request, urllib.error
+sys.stdout.reconfigure(encoding="utf-8")
+
+B = "http://localhost:5190/api"
+HERE = os.path.dirname(os.path.abspath(__file__))
+SP = os.path.join(HERE, "state240.json")
+PSQL = "C:/Program Files/PostgreSQL/17/bin/psql.exe"
+st = json.load(open(SP)) if os.path.exists(SP) else {}
+
+
+def save():
+    json.dump(st, open(SP, "w"))
+
+
+def sql(q):
+    return subprocess.run([PSQL, "-h", "localhost", "-p", "55700", "-U", "postgres", "-d", "erp_dev", "-Atc", q],
+                          capture_output=True, text=True, encoding="utf-8").stdout.strip()
+
+
+def call(method, path, body=None, expect=200, token=None, cid=None, headers=None):
+    h = {"User-Agent": "t240-script", "X-Company-Id": str(cid or st.get("cid", 1))}
+    h["Authorization"] = "Bearer " + (token or A)
+    h.update(headers or {})
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        h["Content-Type"] = "application/json"
+    r = urllib.request.Request(B + urllib.parse.quote(path, safe="/?=&:%,*"), method=method, headers=h, data=data)
+    try:
+        with urllib.request.urlopen(r) as resp:
+            code, out = resp.status, resp.read()
+    except urllib.error.HTTPError as e:
+        code, out = e.code, e.read()
+    ok = code == expect
+    txt = out.decode("utf-8", "replace")
+    print(f"{'OK ' if ok else 'BAD'} {method} {path[:150]} -> {code} {txt[:200] if not ok or code >= 400 else ''}")
+    if not ok:
+        save(); sys.exit(1)
+    return json.loads(txt) if txt and txt[0] in "[{" else None
+
+
+def check(cond, msg):
+    print(("OK  " if cond else "BAD ") + msg)
+    if not cond:
+        save(); sys.exit(1)
+
+
+def login(u, p):
+    r = urllib.request.Request(B + "/auth/login", method="POST", headers={"Content-Type": "application/json"},
+                               data=json.dumps({"username": u, "password": p}).encode())
+    with urllib.request.urlopen(r) as resp:
+        return json.loads(resp.read())["token"]
+
+
+def run(code, expect=200, token=None, cid=None, **q):
+    q.setdefault("from", "2026-01-01"); q.setdefault("to", "2026-12-31")
+    qs = urllib.parse.urlencode({k: (str(v).lower() if isinstance(v, bool) else v) for k, v in q.items() if v is not None})
+    return call("GET", f"/report-engine/{code}/run?{qs}", expect=expect, token=token, cid=cid)
+
+
+def total(res):
+    t = [r for r in res["rows"] if r["kind"] == "total"]
+    return t[0]["cells"] if t else None
+
+
+def rows(res, kind="row"):
+    return {r["label"]: r["cells"] for r in res["rows"] if r["kind"] == kind}
+
+
+def num(v):
+    return float(v or 0)
+
+
+def trade(t, d, partner, lines, post=True, sp=None):
+    """lines: (item, qty, price, job, order_line, source_line)."""
+    b = {"voucher_type": t, "voucher_no": None, "voucher_date": d, "posting_date": d, "partner_id": partner, "partner_name": None, "partner_address": None,
+         "contact_person": None, "description": f"{t} {d}", "header_account": None, "invoice_series": None, "invoice_no": None, "invoice_date": None,
+         "due_date": None, "order_id": None, "attachments_count": 0, "post": post, "currency": "VND", "exchange_rate": 1, "salesperson_id": sp,
+         "lines": [{"item_id": it, "warehouse_id": st["wh"], "to_warehouse_id": None, "description": None, "vat_rate": 10, "discount_rate": None,
+                    "discount_amount": None, "account": None, "job_id": job, "quantity": q, "unit_price": p, "order_line_id": ol, "source_line_id": src}
+                   for it, q, p, job, ol, src in lines]}
+    return call("POST", "/trade-vouchers", b)["id"]
+
+
+def le(where):
+    return float(sql(f"select coalesce(sum(debit), 0)::text || ' ' || coalesce(sum(credit), 0)::text from ledger_entries where company_id = {st['cid']} and {where}")
+                 .split()[0]), float(sql(f"select coalesce(sum(credit), 0) from ledger_entries where company_id = {st['cid']} and {where}"))
+
+
+step = sys.argv[1]
+CODES = ["sales/sales-analysis", "purchase/purchase-analysis", "inventory/stock-analysis", "gl/expense-analysis", "gl/revenue-analysis", "cash/cash-analysis",
+         "ar/debt-analysis", "project/job-analysis", "assets/asset-analysis", "sales/order-analysis"]
+
+if step == "run":
+    A = login("admin", "Admin@123")
+    st.update({"audit_from": int(sql("select coalesce(max(id), 0) from audit_log")), "cl_from": int(sql("select coalesce(max(id), 0) from change_log"))})
+    save()
+    cid = call("POST", "/companies", {"code": "T240", "name": "Don vi thu dong co bao cao", "tax_code": None, "address": None, "phone": None, "email": None,
+                                      "director": None, "chief_accountant": None, "cashier": None, "start_date": "2026-01-01", "is_active": True}, cid=1)["id"]
+    st["cid"] = cid; save()
+    st["wh"] = call("POST", "/warehouses", {"code": "K1", "name": "Kho mot", "address": None, "keeper": None, "inventory_account": None, "partner_id": None,
+                                            "is_active": True})["id"]
+    P = {}
+    for code, name, kind in (("KH01", "Khach mot", "c"), ("KH02", "Khach hai", "c"), ("NCC01", "Nha cung cap", "s"), ("NV01", "Nhan vien ban", "e")):
+        P[code] = call("POST", "/partners", {"code": code, "name": name, "is_customer": kind == "c", "is_supplier": kind == "s", "is_employee": kind == "e",
+                                             "is_active": True})["id"]
+    base = {"unit": "Cái", "item_type": "goods", "vat_rate": 10, "is_active": True, "cost_method": "average"}
+    H1 = call("POST", "/items", dict(base, code="H1", name="Hang mot"))["id"]
+    H2 = call("POST", "/items", dict(base, code="H2", name="Hang hai"))["id"]
+    J = call("POST", "/jobs", {"code": "VV01", "name": "Vu viec mot", "is_active": True})["id"]
+    st["data"] = {"P": P, "H1": H1, "H2": H2, "J": J}; save()
+
+    # Dữ liệu: mua 2 dòng (đã ghi) + 1 nháp; đơn bán 40 H1; bán 30 H1 theo đơn (vụ việc) + 10 H2 (đã ghi) + 1 nháp; trả lại 3 H1; thu tiền khách.
+    trade("MH", "2026-02-01", P["NCC01"], [(H1, 100, 100_000, None, None, None), (H2, 50, 200_000, None, None, None)])
+    trade("MH", "2026-02-05", P["NCC01"], [(H1, 10, 100_000, None, None, None)], post=False)
+    so = call("POST", "/orders", {"kind": "SO", "order_no": None, "order_date": "2026-02-20", "delivery_date": "2026-03-31", "partner_id": P["KH01"],
+                                  "description": "SO thu 240", "status": "open", "currency": "VND", "exchange_rate": 1, "salesperson_id": P["NV01"],
+                                  "lines": [{"item_id": H1, "quantity": 40, "unit_price": 150_000, "description": None, "discount_rate": None,
+                                             "discount_amount": None, "vat_rate": 10}]})["id"]
+    ol = call("GET", f"/orders/{so}")["lines"][0]["id"]
+    hd = trade("HD", "2026-03-01", P["KH01"], [(H1, 30, 150_000, J, ol, None), (H2, 10, 300_000, None, None, None)], sp=P["NV01"])
+    trade("HD", "2026-03-05", P["KH02"], [(H2, 5, 300_000, None, None, None)], post=False)
+    src = call("GET", f"/trade-vouchers/{hd}")["lines"][0]["id"]
+    trade("TL", "2026-03-10", P["KH01"], [(H1, 3, 150_000, J, None, src)])
+    call("POST", "/vouchers", {"voucher_type": "PT", "voucher_no": None, "voucher_date": "2026-03-15", "posting_date": "2026-03-15", "partner_id": P["KH01"],
+                               "partner_name": None, "partner_address": None, "contact_person": None, "description": "Thu tien khach", "currency": None,
+                               "exchange_rate": None, "bank_account_id": None, "header_account": "1111", "attachments_count": 0, "post": True,
+                               "lines": [{"debit_account": "1111", "credit_account": "131", "amount": 2_000_000, "description": "Thu KH01",
+                                          "partner_id": P["KH01"], "job_id": None, "vat_rate": None, "vat_base": None}]})
+
+    # 0. Khai báo: đủ 10 báo cáo cho quản trị.
+    defs = {d["def"]["code"]: d for d in call("GET", "/report-engine/defs")}
+    check(sorted(defs) == sorted(CODES) and all(d["can_export"] for d in defs.values()), "defs: đủ 10 báo cáo, quản trị xuất được")
+    check(defs["sales/sales-analysis"]["def"]["draft_option"] and not defs["gl/expense-analysis"]["def"]["draft_option"],
+          "tuỳ chọn gồm chứng từ nháp chỉ ở báo cáo theo dòng hàng")
+
+    # 1. Doanh số: 30×150k + 10×300k − 3×150k = 7.050.000; nháp thêm 5×300k.
+    s = run("sales/sales-analysis", group1="item")
+    t = total(s)
+    check(num(t["revenue"]) == 7_050_000 and num(t["qty"]) == 37, f"doanh số đã ghi sổ (trả lại trừ đi): {t['revenue']} / SL {t['qty']}")
+    by = rows(s)
+    check(num(by["H1 - Hang mot"]["qty"]) == 27 and num(by["H2 - Hang hai"]["revenue"]) == 3_000_000, "cộng theo mặt hàng: H1 SL 27, H2 3.000.000")
+    check(abs(num(t["margin"]) - round((num(t["revenue"]) - num(t["cost"])) / num(t["revenue"]) * 100, 2)) < 0.011, f"% lãi gộp tính lại từ tổng: {t['margin']}")
+    d = total(run("sales/sales-analysis", group1="item", draft=True))
+    check(num(d["revenue"]) == 8_550_000, f"gồm chứng từ chưa ghi sổ: {d['revenue']}")
+    s2 = run("sales/sales-analysis", group1="salesperson", group2="item", detail=True)
+    kinds = [r["kind"] for r in s2["rows"]]
+    check(kinds[0] == "group" and s2["rows"][0]["level"] == 1 and "detail" in kinds and kinds[-1] == "total", "2 cấp + chi tiết: nhóm → nhóm 2 → chi tiết → tổng cộng")
+    check(rows(s2, "group").get("NV01 - Nhan vien ban", {}).get("revenue") is not None, "cộng theo nhân viên bán hàng")
+    f = total(run("sales/sales-analysis", group1="item", f_partner=P["KH02"], draft=True))
+    check(num(f["revenue"]) == 1_500_000, "lọc khách hàng KH02 (chỉ chứng từ nháp)")
+
+    # 2. Mua hàng: 10.000.000 + 10.000.000; nháp thêm 1.000.000; giá bình quân = tổng / SL.
+    p = total(run("purchase/purchase-analysis", group1="partner"))
+    check(num(p["goods"]) == 20_000_000 and num(p["qty"]) == 150, f"mua hàng đã ghi: {p['goods']}")
+    check(abs(num(p["avg_price"]) - num(p["total"]) / 150) < 0.01, f"giá bình quân {p['avg_price']}")
+    check(num(total(run("purchase/purchase-analysis", group1="partner", draft=True))["goods"]) == 21_000_000, "mua hàng gồm nháp")
+
+    # 3. Kho: đối chiếu sổ kho.
+    k = run("inventory/stock-analysis", group1="item")
+    sk = sql(f"select sum(qty_in)::numeric(18,3)||' '||sum(qty_out)::numeric(18,3)||' '||sum(value_in)::numeric(18,0)||' '||sum(value_out)::numeric(18,0) "
+             f"from stock_entries where company_id = {cid} and item_id = {H1}").split()
+    h1 = rows(k)["H1 - Hang mot"]
+    check([num(h1["qty_in"]), num(h1["qty_out"]), num(h1["value_in"]), num(h1["value_out"])] == [float(x) for x in sk],
+          f"H1 nhập {h1['qty_in']} / xuất {h1['qty_out']} khớp sổ kho")
+    check(num(h1["qty_in"]) == 103 and num(h1["qty_out"]) == 30, "H1: nhập 100 + trả lại 3, xuất 30 (phiếu nháp không vào kho)")
+    check(run("inventory/stock-analysis", group1="item", draft=True, expect=400)["message"].startswith("Báo cáo này chỉ lấy"), "kho không có tuỳ chọn nháp")
+
+    # 4. Chi phí: 632 thuần = giá vốn của doanh số.
+    e = run("gl/expense-analysis", group1="account1")
+    check(abs(num(rows(e)["632 - " + sql(f"select name from accounts where company_id = {cid} and code = '632'")]["net"]) - num(t["cost"])) < 1,
+          f"chi phí 632 thuần = giá vốn doanh số {t['cost']}")
+    check(run("gl/expense-analysis", group1="account1", draft=True, expect=400)["message"].startswith("Báo cáo này chỉ lấy"), "sổ cái chỉ đã ghi sổ")
+
+    # 5. Doanh thu sổ cái = doanh số thuần.
+    rv = total(run("gl/revenue-analysis", group1="account1"))
+    check(abs(num(rv["net"]) - 7_050_000) < 1, f"doanh thu thuần sổ cái {rv['net']} = doanh số")
+
+    # 6. Thu – chi tiền: thu 2.000.000 đối ứng 131.
+    c = run("cash/cash-analysis", group1="account", group2="contra")
+    check(num(total(c)["debit"]) == 2_000_000 and any(l.startswith("131") for l in rows(c)), "thu tiền 2.000.000, cấp 2 theo TK đối ứng 131")
+
+    # 7. Công nợ: đối chiếu sổ cái 131.
+    dbt = rows(run("ar/debt-analysis", group1="account"))
+    d131 = [v for k2, v in dbt.items() if k2.startswith("131")][0]
+    dr, cr = le("account like '131%'")
+    check(num(d131["debit"]) == dr and num(d131["credit"]) == cr, f"131: Nợ {d131['debit']} / Có {d131['credit']} khớp sổ cái")
+
+    # 8. Vụ việc = Kết quả kinh doanh theo vụ việc.
+    j = rows(run("project/job-analysis", group1="job"))["VV01 - Vu viec mot"]
+    pl = [x for x in call("GET", "/reports/pl-by-job?from=2026-01-01&to=2026-12-31") if x["job_id"] == J][0]
+    check(num(j["rev"]) == num(pl["net_revenue"]) and num(j["cogs"]) == num(pl["cogs"]) and num(j["rev"]) == 4_050_000,
+          f"VV01: doanh thu thuần {j['rev']}, giá vốn {j['cogs']} khớp báo cáo theo vụ việc")
+
+    # 9. Đơn hàng = Tình hình thực hiện đơn.
+    o = rows(run("sales/order-analysis", group1="order"))
+    oc = list(o.values())[0]
+    prog = call("GET", "/reports/order-progress?kind=SO&from=2026-01-01&to=2026-12-31")[0]
+    check(num(oc["qty"]) == 40 and num(oc["invoiced"]) == num(prog["invoiced_qty"]) == 30 and num(oc["remaining"]) == num(prog["remaining_qty"]) == 10,
+          f"đơn bán: đặt 40, đã xuất HĐ {oc['invoiced']}, còn {oc['remaining']} khớp tình hình thực hiện đơn")
+    check(num(oc["remaining_value"]) == num(prog["remaining_value"]), f"giá trị còn lại {oc['remaining_value']}")
+    check(total(run("sales/order-analysis", group1="partner", f_kind="PO"))["qty"] in (0, 0.0), "đơn mua: không có")
+    check(run("sales/order-analysis", group1="partner", f_kind="XX", expect=400) is not None, "loại đơn lạ → 400")
+
+    # 10. TSCĐ (đơn vị 1, chỉ đọc) = Tình hình tăng giảm tài sản (cuối kỳ).
+    a = total(run("assets/asset-analysis", cid=1, group1="category"))
+    mv = call("GET", "/reports/asset-movement?kind=fixed&from=2026-01-01&to=2026-12-31", cid=1)
+    mrows = mv["rows"] if isinstance(mv, dict) else mv
+    ccost, cacc, cdep = (sum(num(r[k]) for r in mrows) for k in ("close_cost", "close_acc", "depreciation"))
+    check(abs(num(a["cost"]) - ccost) < 1 and abs(num(a["acc"]) - cacc) < 1 and abs(num(a["dep"]) - cdep) < 1,
+          f"TSCĐ: nguyên giá {a['cost']}, hao mòn {a['acc']}, khấu hao kỳ {a['dep']} khớp tình hình tăng giảm")
+
+    # 11. Kiểm tham số.
+    run("sales/sales-analysis", group1="zz", expect=400)
+    run("sales/sales-analysis", group2="item", expect=400)
+    run("sales/sales-analysis", group1="item", group2="item", expect=400)
+    run("sales/sales-analysis", f_partner="1 or 1=1", expect=400)
+    run("gl/expense-analysis", f_account="6'--", expect=400)
+    run("sales/sales-analysis", **{"from": "2026-12-01", "to": "2026-01-01"}, expect=400)
+    check(num(total(run("gl/expense-analysis", group1="account", f_account="632"))["debit"]) > 0, "lọc đầu số tài khoản 632")
+    nog = run("sales/sales-analysis")
+    check(nog["detail"] and all(r["kind"] in ("detail", "total") for r in nog["rows"]), "không cộng nhóm → liệt kê từng dòng + tổng cộng")
+    check(all(r["kind"] != "total" for r in run("sales/sales-analysis", group1="item", total=False)["rows"]), "bỏ dòng TỔNG CỘNG")
+
+    # 12. Phân quyền theo cấu hình báo cáo.
+    rid = call("POST", "/roles", {"code": "T240XEM", "name": "Xem 240", "permissions": ["report.view"]})["id"]
+    st["roles"] = [rid]; save()
+    uid = call("POST", "/users", {"must_change_password": False, "username": "t240a", "full_name": "T240A", "email": None, "password": "T240@pass1",
+                                  "role_id": rid, "is_admin": False, "is_active": True, "company_ids": [cid]})["id"]
+    st["users"] = [uid]; save()
+    U = login("t240a", "T240@pass1")
+    check(len(call("GET", "/report-engine/defs", token=U)) == 10, "người có quyền xem báo cáo: thấy 10 báo cáo")
+    run("sales/sales-analysis", group1="item", token=U)
+    call("PUT", "/admin/report-center/settings", {"code": "sales/sales-analysis", "enabled": False, "can_export": True, "display_name": None, "role_ids": None})
+    e = run("sales/sales-analysis", group1="item", token=U, expect=403)
+    check(e["code"] == "report_denied", "tắt báo cáo → chạy bị chặn")
+    check("sales/sales-analysis" not in [d["def"]["code"] for d in call("GET", "/report-engine/defs", token=U)], "tắt báo cáo → không có trong defs")
+    call("PUT", "/admin/report-center/settings", {"code": "gl/expense-analysis", "enabled": True, "can_export": False, "display_name": None, "role_ids": None})
+    dd = {d["def"]["code"]: d for d in call("GET", "/report-engine/defs", token=U)}
+    check(not dd["gl/expense-analysis"]["can_export"], "chỉ xem → defs can_export false")
+    run("gl/expense-analysis", group1="account", token=U)
+    call("POST", "/export/xlsx", {"title": "THU", "subtitle": None, "columns": [{"title": "A"}], "rows": [["x"]], "totals": None, "file_name": "thu"},
+         token=U, headers={"X-Screen": "gl/expense-analysis"}, expect=403)
+    call("POST", "/export/xlsx", {"title": "THU", "subtitle": None, "columns": [{"title": "A"}], "rows": [["x"]], "totals": None, "file_name": "thu"},
+         token=U, headers={"X-Screen": "cash/cash-analysis"})
+    print("DONE")
+
+elif step == "clean":
+    cid = st.get("cid")
+    if cid:
+        print(sql(f"delete from saved_filters where company_id = {cid}; delete from vouchers where company_id = {cid}; delete from orders where company_id = {cid}; "
+                  f"delete from items where company_id = {cid}; delete from warehouses where company_id = {cid}; delete from jobs where company_id = {cid}; "
+                  f"delete from partners where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
+    for u in st.get("users", []):
+        sql(f"delete from login_sessions where user_id = {u}; delete from login_failures where user_id = {u}; delete from user_companies where user_id = {u}; delete from users where id = {u}")
+    for r in st.get("roles", []):
+        sql(f"delete from roles where id = {r}")
+    if "audit_from" in st:
+        sql(f"delete from audit_log where id > {st['audit_from']} and entity in ('role', 'user', 'company')")
+    if "cl_from" in st:
+        sql(f"delete from change_log where id > {st['cl_from']} and (table_name in ('roles', 'users', 'user_companies', 'companies', 'report_settings') or company_id = {cid or 0})")
+    if cid and sql(f"select count(*) from companies where id = {cid}") == "0" and os.path.exists(SP):
+        os.remove(SP)
+    print(sql("select count(*) from companies"), sql("select sum(debit)::numeric(18,2) || '/' || count(*) from ledger_entries"), sql("select count(*) from users"),
+          sql("select count(*) from roles"), sql("select count(*) from report_settings"))

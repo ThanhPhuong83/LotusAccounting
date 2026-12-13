@@ -215,6 +215,7 @@ PrintEndpoints.Map(api);
 ImportEndpoints.Map(api);
 ImportHistoryEndpoints.Map(api);
 ReportCenterEndpoints.Map(api);
+ReportEngineEndpoints.Map(api);
 DebtEndpoints.Map(api);
 HrCostEndpoints.Map(api);
 DebtSettlementEndpoints.Map(api);
