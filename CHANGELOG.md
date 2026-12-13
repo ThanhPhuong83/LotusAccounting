@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-13 — Dữ liệu kế toán giả lập hai năm cho đơn vị dev 01
+- Dựng dữ liệu sản xuất, thương mại và dịch vụ từ 01/01/2025 đến 13/12/2026 theo yêu cầu; vốn góp 50 tỷ, số dư đầu kỳ cân và giữ lại tồn kho TU01 / KE01.
+- Có 220 chứng từ đã ghi sổ. Doanh thu năm 2025 là 60 tỷ; doanh thu đến 13/12/2026 là 65,66 tỷ, tăng 15% so với cùng kỳ 2025; kế hoạch cả năm 2026 là 69 tỷ. Cơ cấu doanh thu: thành phẩm 55%, hàng thương mại 30%, dịch vụ 15%.
+- Đây là dữ liệu giả lập trên cơ sở dữ liệu dev, không phải dữ liệu giao dịch thực.
+
 ## 2026-12-13 — Đăng nhập một lần (SSO) bằng Microsoft 365, Google Workspace
 - Trang đăng nhập có thêm nút **Đăng nhập bằng Microsoft 365 / Google / …**: nhân viên đăng nhập bằng tài khoản công ty trên trang của nhà cung cấp,
   không cần nhớ mật khẩu phần mềm. Xác thực 2 lớp do nhà cung cấp đảm nhận.

@@ -42,7 +42,7 @@ Lưu ý:
 3. Kịch bản chạy trên dữ liệu thật: `tests/live/tNNN.py run` rồi `tests/live/tNNN.py clean` (Python 3 + `openpyxl`; vài kịch bản cần `pypdf`).
    - Mỗi kịch bản tạo một đơn vị thử riêng (mã `TNNN`), dừng ngay ở kiểm tra sai (`BAD …`), ghi trạng thái vào `tests/live/stateNNN.json`
      để `clean` xoá đúng thứ đã tạo. Luôn `clean` trước khi chạy kịch bản khác (bảng dùng chung: currencies, exchange_rates, users, roles).
-   - Dữ liệu mốc sau khi dọn: `1 630527500.00/54 7 1` (số đơn vị · tổng Nợ / số dòng sổ cái · số mặt hàng · số tỷ giá) — từ 12/12/2026 22:18 (quản trị chạy kết chuyển giá thành tháng 11/2026 của đơn vị 1 trên giao diện: GT26110001 + NK26110001, 2 × 7.000.000; trước đó 616527500.00/50 từ 14:36, 583527500.00/48).
+   - Dữ liệu dev hiện tại (13/12/2026): đơn vị 01 đã được thay bằng bộ giả lập theo yêu cầu, bắt đầu 01/01/2025, vốn góp 50 tỷ; 220 chứng từ đã ghi sổ, 1.414 dòng sổ cái, tổng Nợ = tổng Có. Doanh thu 2025 là 60 tỷ; đến 13/12/2026 là 65,661 tỷ (+15% so với cùng kỳ). Tồn đầu kỳ TU01 / KE01 còn 40 / 60 chiếc. Đây không còn là dữ liệu mốc trống cũ; không chạy thao tác dọn / tạo lại trên đơn vị 01 nếu chưa được cho phép. Các kịch bản `tNNN.py` tạo đơn vị riêng.
    - Kịch bản gửi thư cần máy nhận thư giả `python tests/live/smtp_sink.py <thư mục> <cổng>` — TẠO THƯ MỤC TRƯỚC (bước clean xoá đi): t014 / t015 `smtp` 2525
      (t014 thêm biến ERP_TEST_SMTP_PW=<bất kỳ> khi chạy API), t022 / t027 `smtp22` 2526, t070 `mail070` 2527, t071 `mail071` 2528 (bước job nền chỉ thử 5–12 giờ),
      t083 `mail083` 2527, t094 `mail094` 2594. t017, t021, t023 cần API HRM chạy.

@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Dựng dữ liệu kế toán giả lập hai năm cho đơn vị 01
+- Người dùng cho phép thay bộ dữ liệu kế toán hiện có của đơn vị dev 01; giữ danh mục, người dùng, quyền, cấu hình hệ thống, TSCĐ và tồn đầu kỳ TU01 / KE01.
+- Ngày bắt đầu 01/01/2025; vốn góp TK 4111 là 50 tỷ. Số dư đầu kỳ cân 50,15 tỷ mỗi bên: Nợ 1111 150 triệu, 1121 49,242 tỷ, 1561 158 triệu, 2112 600 triệu; Có 2141 150 triệu, 4111 50 tỷ.
+- Tạo 220 chứng từ đã ghi sổ, 1.414 dòng sổ cái, dữ liệu đến 13/12/2026; tổng Nợ = tổng Có, không có chứng từ nháp. Tháng 12/2025 tách doanh thu và thu tiền thành phần đến 13/12 và phần 14–31/12 để báo cáo cùng kỳ chính xác.
+- Doanh thu 2025: 60 tỷ; đến 13/12/2025: 57.096.773.500; đến 13/12/2026: 65.661.290.500, tăng 15,00% cùng kỳ; kế hoạch cả năm 2026 theo mức tăng trưởng là 69 tỷ. Cơ cấu 55% thành phẩm, 30% hàng thương mại, 15% dịch vụ.
+- Đã kiểm tra vốn đầu kỳ, cân đối sổ cái, tất cả chứng từ đã ghi sổ, không trùng số hóa đơn; tồn kho không âm. Tồn còn lại: TU01 40 chiếc / 104 triệu, KE01 60 chiếc / 54 triệu. Chỉ thay dữ liệu dev, không sửa mã nguồn.
+- Kiểm tra: `dotnet test tests/ScarletSails.Erp.Tests` đạt 1190/1190; `cd web && npx.cmd tsc -b` đạt.
+
 ## 2026-12-13 — Claude — Đăng nhập một lần SSO OpenID Connect (190) — đợt "Hệ thống / AI" (A4, phần 3/3 — xong A4)
 - Người dùng: chỉ khớp tài khoản có sẵn; tin xác thực 2 lớp của nhà cung cấp (không hỏi lớp 2 ERP). Tham khảo luồng SSO của HRM (chỉ đọc).
 - 190: `sso_providers` (microsoft / google / oidc, tenant / authority, client id, client secret mã hoá, scope, tên miền được phép, khớp theo email / tên đăng nhập /
