@@ -140,9 +140,13 @@ public static class PasswordPolicyEndpoints
             var u = await conn.QuerySingleAsync("select password_changed_at, must_change_password, password_policy_ok from users where id = @id",
                 new { id = ctx.UserId() });
             var st = PasswordRules.Status((DateTime)u.password_changed_at, (bool)u.must_change_password, (bool?)u.password_policy_ok, p, DateTime.UtcNow);
+            // Phiên đăng nhập bằng thư mục công ty (LDAP, 189) / SSO: mật khẩu do hệ thống ngoài quản lý — không nhắc đổi mật khẩu ERP.
+            var method = ctx.Sid() is Guid sid ? await conn.ExecuteScalarAsync<string?>("select method from login_sessions where sid = @sid", new { sid }) : null;
+            var external = method is not null && (method.StartsWith("ldap") || method.StartsWith("sso")) ? method.Split('-')[0] : null;
             return Results.Ok(new
             {
-                status = st.Status, status_label = PasswordRules.StatusLabels[st.Status], message = PasswordRules.Message(st),
+                status = external is null ? st.Status : "ok", status_label = PasswordRules.StatusLabels[external is null ? st.Status : "ok"],
+                message = external is null ? PasswordRules.Message(st) : null, external,
                 changed_at = (DateTime)u.password_changed_at, expires_at = st.ExpiresAt, days_left = st.DaysLeft,
                 rules = PasswordRules.Describe(p), policy = PolicyView(p),
             });

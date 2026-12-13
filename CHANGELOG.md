@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-13 — Đăng nhập bằng tài khoản công ty (LDAP / Active Directory)
+- **Hệ thống › Phiên đăng nhập › LDAP / AD**: nhân viên đăng nhập bằng tên và mật khẩu máy tính công ty (Active Directory hoặc máy chủ LDAP khác). Chỉ dùng được
+  cho người đã có tài khoản phần mềm (khớp theo tên đăng nhập hoặc email) — không tự tạo tài khoản. Xác thực 2 lớp, giới hạn IP, khoá khi đăng nhập sai vẫn áp dụng.
+- Người nghỉ việc bị vô hiệu trên thư mục công ty không đăng nhập được nữa; nút **Đồng bộ** liệt kê và khoá luôn tài khoản phần mềm của họ.
+- Máy chủ thư mục không trả lời: tài khoản quản trị vẫn vào bằng mật khẩu phần mềm để xử lý; có thể chọn cho mọi người dùng mật khẩu phần mềm trong lúc đó.
+- Ô **Kiểm tra** thử kết nối và tìm một người trước khi bật. Mật khẩu tài khoản dịch vụ được mã hoá, không hiện lại.
+
 ## 2026-12-13 — Giới hạn địa chỉ IP được dùng phần mềm
 - **Hệ thống › Phiên đăng nhập › Giới hạn IP**: chỉ cho đăng nhập và dùng phần mềm từ các dải IP được phép (văn phòng, VPN) — nhập một địa chỉ, dải CIDR
   hoặc khoảng IPv4, kèm ghi chú. Có thể miễn cho tài khoản quản trị; theo từng vai trò: miễn giới hạn (vd ban giám đốc đi công tác) hoặc thêm dải riêng.

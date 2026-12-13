@@ -4,7 +4,8 @@
 ## Đợt Hệ thống / AI (tham khảo HRM, người dùng 13/12)
 - Người dùng chọn làm trước: **A1 phiên đăng nhập (xong 181)**, **A2 xác thực 2 lớp (xong 182)**, **B1 + B2 quản trị AI (xong 183 — nhà cung cấp theo đơn vị, hạn mức, nhật ký)**, **A3 chính sách mật khẩu (xong 184)**, **B4 bảo vệ dữ liệu AI (xong 185 — che 6 loại, từ khoá chặn, quyền từng công cụ)**, **B3 cấu hình trợ lý + kho kiến thức (xong 186)**, **B5 trả lời dạng luồng + nút Dừng (xong 187)**.
 - **A4** (người dùng 13/12: làm cả SSO OIDC + LDAP/AD + giới hạn IP; SSO / LDAP chỉ khớp tài khoản có sẵn; SSO tin 2 lớp của nhà cung cấp, LDAP theo 2 lớp ERP;
-  IP chung + theo vai trò): **giới hạn IP xong (188)**; còn **LDAP / AD (189)**, **SSO OpenID Connect (190)**.
+  IP chung + theo vai trò): **giới hạn IP xong (188)**, **LDAP / AD xong (189)**; còn **SSO OpenID Connect (190)**.
+  LDAP còn có thể: StartTLS (đang có LDAPS / không mã hoá), nhiều máy chủ dự phòng, khớp nhóm AD → vai trò, đồng bộ theo lịch.
   Giới hạn IP còn có thể: dải riêng theo từng người dùng, giới hạn theo đơn vị, chỉ cảnh báo thay vì chặn, nhận IP qua nhiều tầng proxy (Cloudflare / cân bằng tải — cần KnownNetworks).
 - B5 còn có thể: luồng cho nhận xét tài chính; ước số token viết dở khi dừng (Claude chỉ báo ở cuối lượt — hiện ghi 0, chuẩn OpenAI cả token đọc cũng ghi 0);
   dừng giữa lúc chạy công cụ hiện chờ công cụ đọc CSDL xong mới dừng (công cụ chưa nhận CancellationToken).

@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Đăng nhập LDAP / Active Directory (189) — đợt "Hệ thống / AI" (A4, phần 2/3)
+- Người dùng: chỉ khớp tài khoản ERP có sẵn (không tự tạo); LDAP vẫn theo 2 lớp ERP. Thư viện Novell.Directory.Ldap.NETStandard 4.0.0 (MIT).
+- 189: bảng một dòng `ldap_settings` (máy chủ, cổng, SSL, bind DN + mật khẩu mã hoá Data Protection, base DN, bộ lọc / thuộc tính, khớp theo tên đăng nhập / email,
+  dự phòng mật khẩu ERP khi máy chủ sập — mặc định tắt, lần đồng bộ cuối); `mfa_challenges.first_factor`; lý do đăng nhập sai 'ldap_unlinked' / 'ldap_disabled' / 'ldap_down'.
+- Đăng nhập: bật LDAP thì tìm người trên thư mục trước (bind dịch vụ → tìm theo bộ lọc, giá trị thoát RFC 4515 → bind người dùng). Có trên thư mục → chỉ mật khẩu
+  công ty (mật khẩu ERP không dùng được); không có → mật khẩu ERP. Khoá ERP kiểm TRƯỚC khi gửi mật khẩu lên AD; sai mật khẩu AD tăng đếm sai của tài khoản ERP khớp.
+  Chưa có tài khoản ERP / vô hiệu trên AD (userAccountControl bit 2) → 403. Máy chủ sập → 503, trừ quản trị (vào bằng mật khẩu ERP) hoặc khi bật dự phòng.
+  Sau đó như thường: tài khoản ngừng, giới hạn IP, 2 lớp (phiên 'ldap-mfa-…' / 'ldap-trusted-device'), phiên 'ldap'; không bắt đổi / không nhắc hết hạn mật khẩu ERP.
+- API (sys.admin): GET / PUT `/admin/login-security/ldap` (không trả mật khẩu bind; để trống = giữ, có ô xoá; nhật ký `ldap_settings`), POST `ldap/test`
+  (kết nối + tìm thử), POST `ldap/sync?apply=` (≤ 5000 người; apply khoá tài khoản ERP của người vô hiệu trên AD + kết thúc phiên, không khoá người đang làm).
+- Web: tab "LDAP / AD" ở Phiên đăng nhập (cảnh báo không SSL, kiểm tra, đồng bộ xem danh sách / khoá).
+- Kiểm thử: unit 1171/1171 (LdapTests mới); tsc sạch; t233 OK (máy chủ LDAP giả tests/live/fake_ldap.py, cổng 3899); ui/erp-233-shot.js OK (cổng 3900, đã xem ảnh); reg236 40/40.
+- File: csproj, Sql/189_ldap.sql, Domain/Ldap.cs, Features/LdapEndpoints.cs (mới), Domain/LoginSecurity.cs, Features/LoginSecurityEndpoints.cs, MfaEndpoints.cs,
+  PasswordPolicyEndpoints.cs, SystemEndpoints.cs, Program.cs, web LdapScreens.tsx (mới), LoginSessionsScreen.tsx, registry.tsx,
+  tests fake_ldap.py, t233.py, ui/erp-233-shot.js, LdapTests.cs.
+
 ## 2026-12-13 — Claude — Giới hạn IP (188) — đợt "Hệ thống / AI" (A4, phần 1/3)
 - Người dùng chọn A4 đủ 3 phần (SSO OIDC, LDAP / AD, giới hạn IP); IP: dải chung + theo vai trò (miễn / dải riêng), chặn khi đăng nhập. HRM không có giới hạn IP — làm mới.
 - 188: `login_policy.ip_enabled / ip_ranges (jsonb [{range, note}]) / ip_admins_exempt`, `roles.ip_exempt / ip_ranges`; thêm lý do 'ip' cho phiên kết thúc và đăng nhập sai.

@@ -822,6 +822,15 @@
 - SDK Anthropic 13: `ClientOptions.ApiKey` gửi `Authorization: Bearer` — máy chủ giả / proxy phải nhận Bearer.
 - Hạn mức: `ai_user_quotas.monthly_tokens` null = theo mặc định `ai_settings`, 0 = không giới hạn; tính theo tháng dương lịch: tổng token `ai_usage` của người dùng (mọi chức năng, kể cả kiểm tra kết nối).
 
+## Đăng nhập LDAP / AD (189)
+- `LdapService.TryLoginAsync` chạy TRƯỚC tìm người dùng cục bộ trong `/auth/login`: Fallback (tắt / không có trên thư mục → mật khẩu ERP), Ok, InvalidPassword,
+  NotLinked, Disabled, Unreachable. Callback `beforeBind` kiểm khoá ERP trước khi gửi mật khẩu người dùng lên AD — giữ thứ tự này.
+- Máy chủ sập: quản trị đang hoạt động luôn vào được bằng mật khẩu ERP (break-glass); người khác chỉ khi `allow_local_fallback`.
+- Phương thức phiên: 'ldap', 'ldap-mfa-<totp|email|recovery>', 'ldap-trusted-device' (SSO sẽ là 'sso…'). `mfa_challenges.first_factor` ghi yếu tố đầu.
+  Phiên bắt đầu bằng 'ldap' / 'sso' bỏ qua bắt đổi mật khẩu ERP trong `IssueSessionAsync`, và `/auth/me/password` trả `external` (không nhắc hết hạn).
+- Mật khẩu bind mã hoá bằng protector "ScarletSails.Erp.Ldap.v1", không bao giờ trả ra API. Giá trị đưa vào bộ lọc phải qua `LdapRules.EscapeFilter`.
+- Kiểm thử dùng `tests/live/fake_ldap.py <cổng> <thư mục.json> <log.jsonl>` (BER tự viết, đọc lại tệp thư mục mỗi yêu cầu).
+
 ## Giới hạn IP (188)
 - `IpAccessGuard` (singleton, giữ 15 giây): `AllowedAsync` khi đăng nhập — gọi trong `/auth/login` (sau mật khẩu đúng) và trong `IssueSessionAsync`
   (mọi đường cấp phiên, kể cả LDAP / SSO sau này: cứ đi qua `IssueSessionAsync` là được kiểm); `AllowedForUserAsync` ở mỗi yêu cầu (OnTokenValidated) — ngoài dải

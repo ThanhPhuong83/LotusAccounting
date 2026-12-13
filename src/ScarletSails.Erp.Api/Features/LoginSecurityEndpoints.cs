@@ -206,6 +206,7 @@ public static class LoginSecurityEndpoints
 
         g.MapGet("/policy", async (SessionGuard guard) => Results.Ok(await guard.PolicyAsync()));
         IpAccessEndpoints.Map(g);
+        LdapEndpoints.Map(g);
 
         g.MapPut("/policy", async (HttpContext ctx, Db db, SessionGuard guard, LoginPolicyInput i) =>
         {

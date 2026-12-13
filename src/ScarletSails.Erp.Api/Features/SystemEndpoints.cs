@@ -73,19 +73,95 @@ public static class SystemEndpoints
             if (Failures.TryGetValue(key, out var f) && f.count >= policy.MaxFailed && DateTime.UtcNow - f.first < TimeSpan.FromMinutes(10))
                 throw new ErpException("Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 10 phút.", 429);
 
-            var user = await conn.QuerySingleOrDefaultAsync<LoginUser>(LoginUser.Select + " where lower(u.username) = @username", new { username });
             async Task Fail(string reason, int? userId)
             {
                 await conn.ExecuteAsync("insert into login_failures(username, user_id, reason, ip, user_agent) values (@u, @userId, @reason, @ip, @ua)",
                     new { u = username.Length > 100 ? username[..100] : username, userId, reason, ip, ua });
-                await Audit.WriteAsync(conn, null, null, userId, reason == "disabled" ? "login_blocked" : "login_failed", "auth", null, $"{username} — {ip} — {reason}");
+                await Audit.WriteAsync(conn, null, null, userId, reason is "disabled" or "ldap_disabled" or "ldap_unlinked" ? "login_blocked" : "login_failed",
+                    "auth", null, $"{username} — {ip} — {reason}");
             }
+            void CountUnknown() => Failures.AddOrUpdate(key, _ => (1, DateTime.UtcNow),
+                (_, old) => DateTime.UtcNow - old.first > TimeSpan.FromMinutes(10) ? (1, DateTime.UtcNow) : (old.count + 1, old.first));
+
+            // LDAP / Active Directory (189): người có trên thư mục đăng nhập bằng mật khẩu công ty; không có → mật khẩu ERP như dưới.
+            var ldapSvc = ctx.RequestServices.GetRequiredService<LdapService>();
+            var lr = await ldapSvc.TryLoginAsync(conn, username, input.Password, async id =>
+            {
+                // Kiểm khoá ERP trước khi gửi mật khẩu lên máy chủ thư mục.
+                var lu = await conn.QuerySingleAsync<LoginUser>(LoginUser.Select + " where u.id = @id", new { id });
+                if (LoginRules.IsLocked(lu.LockedAt, lu.LockedUntil, DateTime.UtcNow))
+                {
+                    await Fail("locked", id);
+                    throw new ErpException(LoginRules.LockedMessage(lu.LockedUntil?.ToLocalTime()), 423);
+                }
+            });
+            switch (lr.Outcome)
+            {
+                case LdapOutcome.Unreachable:
+                    // Lối thoát khẩn cấp: máy chủ thư mục sập thì tài khoản quản trị vẫn đăng nhập bằng mật khẩu ERP (để sửa cấu hình / bật dự phòng).
+                    if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from users where lower(username) = @username and is_admin and is_active)", new { username }))
+                    {
+                        await Fail("ldap_down", null);
+                        throw new ErpException(lr.Message!, 503);
+                    }
+                    break;
+                case LdapOutcome.NotLinked:
+                    await Fail("ldap_unlinked", null);
+                    throw new ErpException(lr.Message!, 403);
+                case LdapOutcome.Disabled:
+                    await Fail("ldap_disabled", lr.UserId);
+                    throw new ErpException(lr.Message!, 403);
+                case LdapOutcome.InvalidPassword:
+                    if (lr.UserId is int bad)
+                    {
+                        var lu = await conn.QuerySingleAsync<LoginUser>(LoginUser.Select + " where u.id = @bad", new { bad });
+                        var (cnt, lAt, lUntil, isLocked) = LoginRules.AfterFailure(lu.LockedAt is null ? lu.FailedCount : 0, policy, DateTime.UtcNow);
+                        await conn.ExecuteAsync("update users set failed_count = @cnt, locked_at = @lAt, locked_until = @lUntil where id = @bad",
+                            new { cnt, lAt, lUntil, bad });
+                        await Fail("password", bad);
+                        if (isLocked)
+                        {
+                            await Audit.WriteAsync(conn, null, null, bad, "account_locked", "user", bad, $"sai {cnt} lần liên tiếp (mật khẩu LDAP)");
+                            throw new ErpException(LoginRules.LockedMessage(lUntil?.ToLocalTime()), 423);
+                        }
+                    }
+                    else
+                    {
+                        await Fail("password", null);
+                        CountUnknown();
+                    }
+                    throw new ErpException("Tên đăng nhập hoặc mật khẩu không đúng.", 401);
+                case LdapOutcome.Ok:
+                {
+                    var lu = await conn.QuerySingleAsync<LoginUser>(LoginUser.Select + " where u.id = @id", new { id = lr.UserId });
+                    if (!lu.IsActive)
+                    {
+                        await Fail("disabled", lu.Id);
+                        throw new ErpException("Tài khoản đã bị khoá.", 403);
+                    }
+                    await IpCheckAsync(ctx, conn, lu, async () => await Fail("ip", lu.Id));
+                    Failures.TryRemove(key, out _);
+                    var mp = await guard.MfaPolicyAsync(conn);
+                    var ms = await MfaService.StateAsync(conn, lu.Id);
+                    if (MfaRules.Required(mp, ms.Enrolled, lu.IsAdmin, lu.RoleId))
+                    {
+                        if (await MfaService.TrustedDeviceAsync(conn, lu.Id, input.DeviceToken, mp))
+                            return await IssueSessionAsync(ctx, conn, tokens, guard, policy, lu, "ldap-trusted-device", 0, null);
+                        await conn.ExecuteAsync("update users set failed_count = 0, locked_at = null, locked_until = null where id = @Id", new { lu.Id });
+                        var ch = await MfaService.StartChallengeAsync(conn, lu, mp, ms, ip, ua, "ldap");
+                        await Audit.WriteAsync(conn, null, null, lu.Id, "login_mfa_challenge", "auth", null, $"{username} — {ip} — ldap");
+                        return Results.Ok(new { mfa = ch });
+                    }
+                    return await IssueSessionAsync(ctx, conn, tokens, guard, policy, lu, "ldap", 0, null);
+                }
+            }
+
+            var user = await conn.QuerySingleOrDefaultAsync<LoginUser>(LoginUser.Select + " where lower(u.username) = @username", new { username });
             var now = DateTime.UtcNow;
             if (user is null)
             {
                 await Fail("unknown", null);
-                Failures.AddOrUpdate(key, _ => (1, DateTime.UtcNow),
-                    (_, old) => DateTime.UtcNow - old.first > TimeSpan.FromMinutes(10) ? (1, DateTime.UtcNow) : (old.count + 1, old.first));
+                CountUnknown();
                 throw new ErpException("Tên đăng nhập hoặc mật khẩu không đúng.", 401);
             }
             // Khoá do đăng nhập sai (181): kiểm trước mật khẩu — đang khoá thì mật khẩu đúng cũng không vào được.
@@ -541,7 +617,8 @@ public static class SystemEndpoints
         var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
         var ua = ctx.Request.Headers.UserAgent.ToString() is { Length: > 0 } a ? a[..Math.Min(a.Length, 400)] : null;
         // Phải đổi mật khẩu (184 — quản trị đặt / yêu cầu): đã xác thực đủ nhưng chưa cấp phiên tới khi đặt mật khẩu mới.
-        if (user.MustChangePassword)
+        // Đăng nhập bằng thư mục công ty / SSO: mật khẩu do hệ thống ngoài quản lý — không bắt đổi mật khẩu ERP.
+        if (user.MustChangePassword && !method.StartsWith("ldap") && !method.StartsWith("sso"))
         {
             var pw = await guard.PasswordPolicyAsync(conn);
             return Results.Ok(await PasswordPolicyEndpoints.StartChangeAsync(conn, pw, user, method, trustDays, recoveryCodes, ip, ua));

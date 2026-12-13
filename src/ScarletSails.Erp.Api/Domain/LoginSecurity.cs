@@ -38,6 +38,9 @@ public static class LoginRules
         ["disabled"] = "Tài khoản đã ngừng hoạt động",
         ["mfa"] = "Sai mã xác thực 2 lớp",
         ["ip"] = "Địa chỉ IP ngoài dải cho phép",
+        ["ldap_unlinked"] = "Đúng tài khoản công ty (LDAP) nhưng chưa có tài khoản ERP",
+        ["ldap_disabled"] = "Tài khoản bị vô hiệu trên thư mục công ty (LDAP)",
+        ["ldap_down"] = "Máy chủ LDAP không phản hồi",
     };
 
     /// <summary>

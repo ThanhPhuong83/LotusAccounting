@@ -140,7 +140,9 @@ public sealed class MfaService(IDataProtectionProvider dp, IConfiguration config
     }
 
     /// <summary>Tạo thử thách sau khi mật khẩu đúng. Không có cách xác minh nào (không email, chính sách không cho cài ứng dụng) → báo lỗi.</summary>
-    internal static async Task<object> StartChallengeAsync(IDbConnection conn, LoginUser u, MfaPolicy p, UserMfaState st, string ip, string? ua)
+    /// <param name="firstFactor">Bước 1 đã qua: password (mật khẩu ERP) hoặc ldap (189) — phiên cấp sau bước 2 ghi theo đó.</param>
+    internal static async Task<object> StartChallengeAsync(IDbConnection conn, LoginUser u, MfaPolicy p, UserMfaState st, string ip, string? ua,
+        string firstFactor = "password")
     {
         var hasEmail = MfaRules.IsEmail(u.Email);
         var methods = MfaRules.Methods(p, st.Enrolled, hasEmail, st.RecoveryHashes.Length);
@@ -149,8 +151,8 @@ public sealed class MfaService(IDataProtectionProvider dp, IConfiguration config
             throw new ErpException("Tài khoản phải xác thực 2 lớp nhưng chưa có email nhận mã và chính sách không cho cài ứng dụng xác thực — liên hệ quản trị.", 403);
         var token = MfaRules.NewToken();
         await conn.ExecuteAsync("""
-            insert into mfa_challenges(token_hash, user_id, expires_at, ip, user_agent) values (@h, @Id, @exp, @ip, @ua)
-            """, new { h = MfaRules.Hash(token), u.Id, exp = DateTime.UtcNow.Add(MfaRules.ChallengeLife), ip, ua });
+            insert into mfa_challenges(token_hash, user_id, expires_at, ip, user_agent, first_factor) values (@h, @Id, @exp, @ip, @ua, @firstFactor)
+            """, new { h = MfaRules.Hash(token), u.Id, exp = DateTime.UtcNow.Add(MfaRules.ChallengeLife), ip, ua, firstFactor });
         return new
         {
             challenge = token, methods, can_enroll = mustEnroll, must_enroll = methods.Count == 0,
@@ -160,14 +162,14 @@ public sealed class MfaService(IDataProtectionProvider dp, IConfiguration config
     }
 
     private sealed record ChallengeRow(long Id, int UserId, DateTime ExpiresAt, int Attempts, string? EmailCodeHash, DateTime? EmailExpiresAt,
-        int EmailSends, DateTime? EmailLastSentAt, string? PendingSecretEnc, DateTime? UsedAt);
+        int EmailSends, DateTime? EmailLastSentAt, string? PendingSecretEnc, DateTime? UsedAt, string FirstFactor);
 
     private static async Task<ChallengeRow> ChallengeAsync(IDbConnection conn, string? token)
     {
         var c = string.IsNullOrWhiteSpace(token) || token.Length > 100 ? null : await conn.QuerySingleOrDefaultAsync<ChallengeRow>("""
             select id as "Id", user_id as "UserId", expires_at as "ExpiresAt", attempts as "Attempts", email_code_hash as "EmailCodeHash",
                    email_expires_at as "EmailExpiresAt", email_sends as "EmailSends", email_last_sent_at as "EmailLastSentAt",
-                   pending_secret_enc as "PendingSecretEnc", used_at as "UsedAt"
+                   pending_secret_enc as "PendingSecretEnc", used_at as "UsedAt", first_factor as "FirstFactor"
             from mfa_challenges where token_hash = @h
             """, new { h = MfaRules.Hash(token) });
         if (c is null || c.UsedAt is not null || c.ExpiresAt <= DateTime.UtcNow)
@@ -289,7 +291,7 @@ public sealed class MfaService(IDataProtectionProvider dp, IConfiguration config
             }
             if (await conn.ExecuteAsync("update mfa_challenges set used_at = now() where id = @Id and used_at is null", new { c.Id }) == 0)
                 throw new ErpException("Phiên xác minh đã được dùng. Hãy đăng nhập lại.", 410);
-            return await SystemEndpoints.IssueSessionAsync(ctx, conn, tokens, guard, policy, u, "mfa-" + method,
+            return await SystemEndpoints.IssueSessionAsync(ctx, conn, tokens, guard, policy, u, (c.FirstFactor == "ldap" ? "ldap-mfa-" : "mfa-") + method,
                 i.TrustDevice && p.TrustedDays > 0 ? p.TrustedDays : 0, recovery);
         });
 
