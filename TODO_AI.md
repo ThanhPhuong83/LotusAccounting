@@ -95,8 +95,8 @@
       toán lập chỉ phát hành được "điều chỉnh cho một hoá đơn" (TCHDon 2) — chờ tài liệu / hướng dẫn nhà cung cấp rồi làm; (b) phiếu xuất kho điện tử thay thế không
       đòi căn cứ người mua (mẫu 6 không có người mua) — **người dùng 13/12 đồng ý**; (c) chưa miễn căn cứ cho điểm a.2 (bảng chi tiết giao dịch — đã bỏ qua 01/TTGD). **mã lý do 5 trên 01/BK-ĐCTT:
       người dùng 13/12 quyết định không chặn**; (4) **sổ thông báo của cơ quan thuế xong (179)** — còn: nhận thông báo tự động từ nhà cung cấp
-      (chưa có tài liệu API), đính kèm tệp thông báo (PDF / XML) vào sổ, dòng TThai 4 của 01/TH-HĐĐT theo thông báo (STBao / NTBao), chặn ký hiệu không mã theo
-      01/TB-KTT (hiện chỉ nhắc việc — thông báo có nhiều trường hợp); hạn 01/TB-RSĐT tính 02 ngày lịch theo đúng chữ của mẫu (không lùi ngày nghỉ) — hỏi kế toán trưởng.
+      (chưa có tài liệu API), đính kèm tệp thông báo (PDF / XML) vào sổ, dòng TThai 4 của 01/TH-HĐĐT theo thông báo (STBao / NTBao), **người dùng 13/12 quyết định:** 01/TB-KTT chỉ nhắc việc (không
+      chặn ký hiệu không mã); hạn 01/TB-RSĐT tính 02 ngày lịch (không lùi ngày nghỉ).
 - [ ] ERP-SALES-GAPS (11/12, đối chiếu menu Bán hàng của phần mềm tham khảo — đã làm: giảm giá hàng bán / thu nợ trên menu, biểu đồ bán hàng, lãi lỗ theo đơn
       đặt hàng, tính giá bán, nhập hoá đơn bán từ XML 120; sửa giá vốn dòng giảm giá trong báo cáo). **Để làm sau:**
       ~~(a) lập **một hoá đơn điện tử cho nhiều chứng từ bán** (bán chưa xuất hoá đơn → xuất gộp)~~ (xong 11/12, 123);

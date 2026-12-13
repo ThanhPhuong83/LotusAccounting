@@ -8,7 +8,8 @@
 - 179: `einvoice_tax_notices`, `einvoice_tax_notice_lines`. Domain `TaxNoticeRules`; API `/einvoice/tax-notices` (forms, danh sách năm + đang mở năm trước + kết quả từ
   01/ĐKTĐ / 04/SS / 01/TH-HĐĐT, ghi / sửa / xoá, đã xử lý / mở lại, lập 04/SS giải trình từ RSĐT); chặn phát hành theo 01/TB-NSD; việc cần làm.
 - Web: **Hoá đơn › Xử lý sai sót › Sổ thông báo của cơ quan thuế** (`invoice/tax-notices`).
-- Chưa làm (TODO): nhận thông báo tự động từ nhà cung cấp, đính kèm tệp, TThai 4 của 01/TH-HĐĐT, chặn theo 01/TB-KTT; hỏi kế toán trưởng cách tính 02 ngày.
+- Chưa làm (TODO): nhận thông báo tự động từ nhà cung cấp, đính kèm tệp, TThai 4 của 01/TH-HĐĐT.
+- Người dùng 13/12 (sau commit): "2 ngày lịch ok, KTT chỉ nhắc việc là được" — giữ nguyên cách làm, ghi TODO_AI.
 - Test: tsc sạch; unit 1046/1046 (EInvoiceTaxNoticeTests); t223 mới; hồi quy reg226 26/26 đạt, nền sạch; ui/erp-tax-notice-shot.js TẤT CẢ OK.
 
 ## 2026-12-13 — Claude — Căn cứ với người mua khi xử lý hoá đơn lập sai + bảng kê chiết khấu thương mại (178)
