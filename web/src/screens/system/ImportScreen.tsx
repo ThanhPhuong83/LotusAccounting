@@ -6,6 +6,7 @@ import { download, errorText, get, upload } from '../../lib/api';
 import { invalidate } from '../../lib/catalog';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
+import { ImportHistoryButton } from '../../components/ImportHistory';
 
 type Kind = { code: string; title: string; description: string; can_replace: boolean; columns: { title: string; required: boolean; hint: string | null }[] };
 type RowResult = { row: number; key: string; action: 'create' | 'update' | 'skip' | 'error'; message: string | null };
@@ -99,6 +100,7 @@ export function ImportScreen({ initial = 'partners' }: { initial?: string }) {
                 <button className="btn" onClick={() => download(`/import/${sel}/template`, `Mau_nhap_${sel}.xlsx`).catch((e) => toast(errorText(e), 'error'))}>
                   <Download size={14} /> Tải tệp mẫu
                 </button>
+                <ImportHistoryButton source="import:*" title="Lịch sử nhập danh mục / số dư của tôi" />
                 <label className="btn">
                   <Upload size={14} /> {file ? file.name : 'Chọn tệp Excel…'}
                   <input type="file" accept=".xlsx" hidden onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); e.target.value = ''; }} />

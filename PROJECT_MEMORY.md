@@ -932,6 +932,14 @@
 - Dòng con (voucher_lines, trade_lines, order_lines…) lưu kiểu xoá hết rồi thêm lại: hiển thị ghép theo line_no (`ChangeLogRules.Collapse`).
 - Mặc định giữ mãi; `change_log_settings.retention_years` > 0 thì ChangeLogPurgeWorker xoá phần quá hạn.
 
+## Lịch sử nhập dữ liệu (194)
+- Điểm nhập tệp mới (Excel / XML / sao kê…) gắn `.RecordImport(nguồn, ImportShape, ...)` (Features/ImportHistoryEndpoints.cs) và khai nguồn ở `ImportHistoryRules.Sources`
+  (tên, màn web, loại chứng từ hoàn tác được). Kết quả trả về phải theo một dạng trong `ImportShape` (hoặc thêm dạng + unit test) — bộ lọc đọc kết quả, không sửa luồng nhập.
+  Điểm nhập lấy tệp không qua form (ghép phần…) gọi `ImportCapture.SetFiles`.
+- Chứng từ hoàn tác được phải trả `voucher_id` trong kết quả khi đã ghi; dấu trạng thái (`ImportHistoryService.FingerprintAsync`) khác lúc nhập → hoàn tác bỏ qua. Thêm loại
+  bản ghi hoàn tác được = thêm doc_kind (migration đổi check) + dấu trạng thái + nhánh xoá theo đúng luồng xoá thường.
+- Tệp gốc dùng chung kho tệp đính kèm theo SHA-256: đổi `AttachmentStore.SweepAsync` thì giữ phần union import_runs (file_deleted_at is null).
+
 ## Vận hành hệ thống / tác vụ nền (193)
 - Tác vụ nền mới KHÔNG viết BackgroundService riêng: thêm `JobDef` vào `JobRegistry` (Features/OpsJobs.cs) — khoá cấu hình bật / chu kỳ, độ trễ khởi động, LogEveryRun
   (false cho tác vụ chạy dày < 5 phút), tên logger (nhật ký lỗi gom theo tên này), `Work` trả `JobResult(số việc, câu tóm tắt, số lỗi, câu lỗi)`. Lỗi: ném ngoại lệ hoặc

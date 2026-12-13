@@ -135,6 +135,9 @@ public static class ImportEndpoints
         ], "Loại / mã tài sản"),
     ];
 
+    /// <summary>Mã loại → tên (lịch sử nhập).</summary>
+    public static readonly IReadOnlyDictionary<string, string> KindTitles = Kinds.ToDictionary(k => k.Code, k => k.Title);
+
     private static Kind KindOf(string code) => Kinds.FirstOrDefault(k => k.Code == code) ?? throw new ErpException($"Không có loại dữ liệu \"{code}\".", 404);
 
     private static Dictionary<string, string[]> Headers(Kind k)
@@ -196,7 +199,7 @@ public static class ImportEndpoints
                 created = result.Count(r => r.Action == "create"), updated = result.Count(r => r.Action == "update"), errors,
                 rows = result.Select(r => new { row = r.Row, key = r.Key, action = r.Action, message = r.Message }),
             });
-        }).RequirePerm(Perm.CatEdit).DisableAntiforgery();
+        }).RequirePerm(Perm.CatEdit).DisableAntiforgery().RecordImport(null, ImportShape.Catalog);
 
         // Đối chiếu sau khi nhập số dư đầu kỳ: tổng dư Nợ = tổng dư Có; giá trị tồn kho = số dư TK hàng tồn kho.
         g.MapGet("/opening-check", async (HttpContext ctx, Db db) =>

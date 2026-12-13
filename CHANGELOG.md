@@ -5,6 +5,14 @@
 - Bổ sung 10 TSCĐ sản xuất, nâng danh mục lên 12 tài sản với tổng nguyên giá 15 tỷ đồng; ghi tăng tài sản mới trong tháng 12/2026.
 - Sau cập nhật: 231 chứng từ, 806 dòng sổ cái, sổ cái cân; TK 152 còn 10.000.800.000 đồng, 331 bằng 0. Đây là dữ liệu giả lập trên CSDL dev.
 
+## 2026-12-13 — Lịch sử nhập dữ liệu
+- Mọi lần nhập tệp (Excel danh mục, số dư đầu kỳ, chứng từ, hoá đơn / phiếu kho, chi phí mua; sao kê ngân hàng; hoá đơn XML) được ghi lại: ai nhập, lúc nào, tệp nào,
+  bao nhiêu dòng, tạo / sửa bao nhiêu, lỗi từng dòng — kể cả lần **Kiểm tra** thử và lần bị từ chối (sai mẫu, thiếu cột).
+- Nút **Lịch sử nhập** trên từng màn nhập: xem lại các lần nhập của mình, chi tiết lỗi, **tải lại tệp gốc** (giữ 90 ngày, đổi được).
+- **Hoàn tác** lần nhập chứng từ / hoá đơn / chi phí mua / sao kê / hoá đơn đầu vào: xoá các chứng từ do lần nhập tạo ra theo đúng kiểm tra như xoá tay; chứng từ đã sửa,
+  đã ghi sổ lại hoặc đang được dùng được giữ nguyên và báo lý do. Nhập danh mục / số dư đầu kỳ không hoàn tác.
+- **Hệ thống › Lịch sử nhập dữ liệu** (quản trị): xem mọi lần nhập của đơn vị, lọc theo loại / người / kết quả / ngày, cấu hình thời gian giữ tệp và cách lưu tệp kiểm tra thử.
+
 ## 2026-12-13 — Vận hành hệ thống
 - **Hệ thống › Vận hành hệ thống** (quản trị): một màn xem sức khoẻ hệ thống — sao lưu CSDL, khôi phục thử, các tác vụ chạy nền, số lỗi hệ thống 24 giờ, ổ đĩa,
   dung lượng CSDL. Mỗi mục hiện Ổn / Cần xem / Nghiêm trọng kèm lý do và cách xử lý.

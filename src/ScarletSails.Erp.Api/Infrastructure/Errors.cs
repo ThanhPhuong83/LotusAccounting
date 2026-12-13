@@ -59,6 +59,7 @@ public sealed class ErrorMiddleware(RequestDelegate next, ILogger<ErrorMiddlewar
             var status = ex is ErpException e ? e.Status : 500;
             var rec = ErrorCapture.FromException(ErrorRules.KindApi, ex, ctx, statusCode: status);
             sink.Enqueue(rec);
+            ctx.Items["error_ref"] = rec.Ref;   // 194: lịch sử nhập ghi kèm mã lỗi
             logger.LogError(ex, "Lỗi không xử lý {Path} (mã lỗi {Ref})", ctx.Request.Path, rec.Ref);
             await Write(ctx, status, ex is ErpException
                 ? ex.Message

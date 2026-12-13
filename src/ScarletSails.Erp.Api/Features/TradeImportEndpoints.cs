@@ -371,7 +371,7 @@ public static class TradeImportEndpoints
                     currency = fcOf.GetValueOrDefault(i)?.Currency, rate = fcOf.GetValueOrDefault(i)?.Rate, amount_fc = fcOf.GetValueOrDefault(i)?.Amount,
                 }),
             });
-        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery();
+        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery().RecordImport("trade-import", ImportShape.VoucherSet);
     }
 
     /// <summary>

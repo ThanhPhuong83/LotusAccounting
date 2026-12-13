@@ -31,10 +31,10 @@ function buildUrl(path: string, query?: Query) {
 
 export async function api<T = unknown>(
   path: string,
-  opts: { method?: string; body?: unknown; query?: Query } = {},
+  opts: { method?: string; body?: unknown; query?: Query; headers?: Record<string, string> } = {},
 ): Promise<T> {
   const s = getSession();
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...opts.headers };
   if (s?.token) headers['Authorization'] = `Bearer ${s.token}`;
   if (s?.companyId) headers['X-Company-Id'] = String(s.companyId);
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
@@ -78,7 +78,19 @@ function safeJson(text: string) {
 }
 
 export const get = <T,>(path: string, query?: Query) => api<T>(path, { query });
-export const post = <T,>(path: string, body?: unknown) => api<T>(path, { method: 'POST', body: body ?? {} });
+export const post = <T,>(path: string, body?: unknown, headers?: Record<string, string>) => api<T>(path, { method: 'POST', body: body ?? {}, headers });
+
+// 194: máy chủ trả mã lần nhập (X-Import-Run) cho mỗi lần gửi tệp nhập — lần lập chứng từ từ hoá đơn XML gửi lại mã này để gắn vào đúng lần đọc tệp.
+let lastImportRun: string | null = null;
+/** Mã lần nhập của lần gửi tệp gần nhất (upload / uploadMany / postForm), lấy xong thì xoá. */
+export function takeImportRun(): string | null {
+  const r = lastImportRun;
+  lastImportRun = null;
+  return r;
+}
+function keepRun(res: Response) {
+  lastImportRun = res.headers.get('X-Import-Run');
+}
 export const put = <T,>(path: string, body: unknown) => api<T>(path, { method: 'PUT', body });
 export const del = <T,>(path: string) => api<T>(path, { method: 'DELETE' });
 
@@ -186,6 +198,7 @@ export async function upload<T>(path: string, file: File): Promise<T> {
   const fd = new FormData();
   fd.append('file', file);
   const res = await fetch('/api' + path, { method: 'POST', headers: authHeaders(), body: fd });
+  keepRun(res);
   if (!res.ok) throw new ApiError(await failText(res), res.status);
   return (await res.json()) as T;
 }
@@ -200,6 +213,7 @@ export async function uploadMany<T>(path: string, files: File[], field = 'files'
   } catch {
     throw new ApiError('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.', 0);
   }
+  keepRun(res);
   if (res.status === 413) throw new ApiError('Gửi lên quá lớn — chia nhỏ gói rồi nhập từng phần.', 413);
   if (!res.ok) throw new ApiError(await failText(res), res.status);
   return (await res.json()) as T;
@@ -213,6 +227,7 @@ export async function postForm<T>(path: string, fd: FormData): Promise<T> {
   } catch {
     throw new ApiError('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.', 0);
   }
+  keepRun(res);
   if (res.status === 413) throw new ApiError('Gửi lên quá lớn.', 413);
   if (!res.ok) throw new ApiError(await failText(res), res.status);
   return (await res.json()) as T;

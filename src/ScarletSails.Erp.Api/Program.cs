@@ -58,6 +58,7 @@ builder.Services.AddSingleton<OcrService>();
 builder.Services.AddSingleton<JobRegistry>();
 builder.Services.AddSingleton<JobRunner>();
 builder.Services.AddSingleton<OpsService>();
+builder.Services.AddSingleton<ImportHistoryService>();
 builder.Services.AddHostedService<JobScheduler>();
 
 // API trả/nhận JSON snake_case — trùng tên cột CSDL, dòng Dapper động trả thẳng ra được.
@@ -140,7 +141,7 @@ builder.Services.AddRequestDecompression();
 
 var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
-    p.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod().WithExposedHeaders(RowLimit.Header, "Content-Disposition")));
+    p.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod().WithExposedHeaders(RowLimit.Header, "Content-Disposition", ScarletSails.Erp.Api.Domain.ImportHistoryRules.RunHeader)));
 
 var app = builder.Build();
 
@@ -211,6 +212,7 @@ AiAdminEndpoints.Map(api);
 MailEndpoints.Map(api);
 PrintEndpoints.Map(api);
 ImportEndpoints.Map(api);
+ImportHistoryEndpoints.Map(api);
 DebtEndpoints.Map(api);
 HrCostEndpoints.Map(api);
 DebtSettlementEndpoints.Map(api);

@@ -56,7 +56,7 @@ async function waitSql(q, want, ms = 10000) {
     const off = flat(await pg.locator('[data-testid=ops-check][data-key=offsite]').innerText());
     say(off.includes('Cần xem') && off.includes('OFFSITE_CMD'), 'chưa chép ra ngoài → cần xem, chỉ cách đặt OFFSITE_CMD');
     say(await pg.locator('[data-testid=ops-check][data-key=drill][data-level=ok]').count() === 1, 'khôi phục thử 5 giờ trước → ổn');
-    say(await pg.locator('[data-testid=ops-job]').count() === 11, 'bảng tác vụ nền: 11 tác vụ');
+    say(await pg.locator('[data-testid=ops-job]').count() === 12, 'bảng tác vụ nền: 12 tác vụ');
     const intra = flat(await pg.locator('[data-testid=ops-job][data-key=intra]').innerText());
     say(intra.includes('Giao dịch nội bộ') && intra.includes('15 giây') && intra.includes('Ổn'), `giao dịch nội bộ: ${intra.slice(0, 120)}`);
     const sweep = flat(await pg.locator('[data-testid=ops-job][data-key=attachment-sweep]').innerText());

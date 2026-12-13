@@ -3,11 +3,12 @@ import { AlertTriangle, CheckCircle2, FileCode2, FilePlus2, Paperclip, Trash2, X
 import { AttachmentViewer, fmtSize, TypeIcon, type Attachment } from '../../components/Attachments';
 import { Combo, type ComboOption } from '../../components/inputs';
 import { Spinner, toast } from '../../components/ui';
-import { errorText, get, post, postForm, uploadMany } from '../../lib/api';
+import { errorText, get, post, postForm, takeImportRun, uploadMany } from '../../lib/api';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 import { takeDrill } from '../../lib/drill';
 import { openTradeVoucher } from '../trade/tradeTypes';
+import { ImportHistoryButton } from '../../components/ImportHistory';
 
 // ================================================================ Nhập hoá đơn mua vào từ tệp XML hoá đơn điện tử / gói ZIP
 // Máy chủ giải nén ZIP / RAR / 7z (cả tệp nén lồng nhau), đọc từng XML, ghép PDF với XML, giữ tạm tệp; lập hoá đơn mua thì XML gốc + PDF thành tệp đính kèm chứng từ.
@@ -44,7 +45,7 @@ type Batch = {
 };
 type Map = { item_id: number | null; new_type: 'goods' | 'service'; expense_account: string };
 type Done = { voucher_id: number; voucher_no: string; attachments_added: number; warnings: string[] };
-type Card = { file: string; data: Parsed; maps: Record<number, Map>; files: Staged[]; done?: Done; err?: string; busy?: boolean };
+type Card = { file: string; data: Parsed; maps: Record<number, Map>; files: Staged[]; done?: Done; err?: string; busy?: boolean; run?: string | null };
 type Problem = { path: string; reason: string };
 
 const MATCHED: Record<string, string> = { remembered: 'theo lần trước', code: 'theo mã hàng', name: 'theo tên hàng' };
@@ -169,6 +170,7 @@ export function PurchaseXmlScreen() {
           ? await parseBig(b[0], (pct) => setLoading(pct < 100 ? `Đang gửi ${label} — ${pct}%${batches.length > 1 ? ` (${k + 1}/${batches.length})` : ''}…`
             : `Đang đọc ${label}${batches.length > 1 ? ` (${k + 1}/${batches.length})` : ''}…`))
           : await uploadMany<Batch>('/purchase-xml/parse-batch', b);
+        const run = takeImportRun();   // lần đọc tệp — lập chứng từ gửi lại để gắn vào lịch sử nhập
         for (const x of r.invoices) {
           read++;
           const key = keyOf(x.data);
@@ -182,7 +184,7 @@ export function PurchaseXmlScreen() {
           const maps: Record<number, Map> = {};
           for (const l of x.data.lines) maps[l.stt] = { item_id: l.item_id, new_type: l.suggest_type, expense_account: '6427' };
           known.set(key, -1 - added.length);
-          added.push({ file: x.file, data: x.data, maps, files: x.attachments });
+          added.push({ file: x.file, data: x.data, maps, files: x.attachments, run });
         }
         looseAdd.push(...r.unmatched);
         found.push(...r.failed.map((f) => ({ path: f.file, reason: f.message })), ...r.skipped);
@@ -236,7 +238,7 @@ export function PurchaseXmlScreen() {
         xml: c.data.xml, warehouse_id: wh, header_account: header, post: postNow && canPost, description: null,
         lines: c.data.lines.map((l) => ({ stt: l.stt, item_id: c.maps[l.stt].item_id, new_type: c.maps[l.stt].new_type, expense_account: c.maps[l.stt].expense_account || null })),
         attachment_tokens: c.files.map((f) => f.token),
-      });
+      }, c.run ? { 'X-Import-Run': c.run } : undefined);
       update(i, { busy: false, done: r });
       toast(`Đã lập ${r.voucher_no}${r.attachments_added ? ` (đính kèm ${r.attachments_added} tệp)` : ''}.`);
     } catch (e) {
@@ -274,6 +276,7 @@ export function PurchaseXmlScreen() {
         <button className="btn btn-primary" disabled={!canEdit || !!loading} onClick={() => fileRef.current?.click()}
           title="Tệp XML hoá đơn điện tử, PDF đi kèm, hoặc cả gói ZIP / RAR / 7z — chọn nhiều tệp hoặc kéo thả vào trang">
           <FileCode2 size={14} /> Chọn tệp hoá đơn</button>
+        <ImportHistoryButton source="purchase-xml" title="Lịch sử nhập hoá đơn mua XML của tôi" />
         {loading && <span className="muted small"><Spinner /> {loading}</span>}
         <span className="toolbar-sep" />
         <label className="tb-field">Kho nhập <select className="inp tb-select" value={wh ?? ''} onChange={(e) => setWh(e.target.value ? Number(e.target.value) : null)}>

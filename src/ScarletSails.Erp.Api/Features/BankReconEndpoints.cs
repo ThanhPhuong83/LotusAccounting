@@ -278,7 +278,7 @@ public static class BankReconEndpoints
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "import", "bank-statement", sid, $"{bank.Code}: {parsed.Count} dòng, tự khớp {matched}");
             await tx.CommitAsync();
             return Results.Ok(new { id = sid, lines = parsed.Count, matched, from, to, duplicates = dup, format, opening, closing, warnings });
-        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery();
+        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery().RecordImport("bank-statement", ImportShape.BankStatement, fixedApply: true);
 
         g.MapGet("/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {

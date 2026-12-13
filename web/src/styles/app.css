@@ -1111,3 +1111,9 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .ops-bar > div { height: 100%; background: var(--primary, #2563eb); }
 .ops-bar > div.ops-bar-crit { background: var(--err, #b42318); }
 .ops-guide ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+
+/* Lịch sử nhập dữ liệu (194) */
+.ih-warn { color: #b54708; }
+.ih-head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.ih-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ih-settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px 16px; align-items: end; }

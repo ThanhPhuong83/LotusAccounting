@@ -6,6 +6,7 @@ import { download, errorText, get, upload } from '../../lib/api';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openVoucher } from './CashScreens';
+import { ImportHistoryButton } from '../../components/ImportHistory';
 
 // ================================================================ Nhập chứng từ thu, chi, báo có, báo nợ, phiếu kế toán từ Excel
 
@@ -92,6 +93,7 @@ function ExcelDocImport({ endpoint, templateFile, typeNames: TYPE_NAME, storageK
         <button className="btn" onClick={() => download(`${endpoint}/template`, templateFile).catch((e) => toast(errorText(e), 'error'))}>
           <Download size={14} /> Tải tệp mẫu
         </button>
+        <ImportHistoryButton source={endpoint.slice(1)} />
         <label className="btn">
           <Upload size={14} /> {file ? file.name : 'Chọn tệp Excel…'}
           <input type="file" accept=".xlsx" hidden onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); e.target.value = ''; }} />

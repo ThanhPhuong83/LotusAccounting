@@ -7,6 +7,7 @@ import { del, download, errorText, get, post, upload } from '../../lib/api';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
+import { ImportHistoryButton } from '../../components/ImportHistory';
 
 // ================================================================ Đối chiếu ngân hàng theo sao kê (VNĐ, ngoại tệ, vàng — so theo nguyên tệ / khối lượng)
 
@@ -166,6 +167,7 @@ export function BankReconScreen() {
         <button className="btn btn-primary" disabled={!bankId || !canEdit} onClick={() => fileRef.current?.click()}><Upload size={14} /> Nhập sao kê (Excel, PDF, MT940, camt.053)</button>
         <button className="btn" onClick={() => download('/bank-statements/template', 'Mau sao ke ngan hang.xlsx').catch((e) => toast(errorText(e), 'error'))}>
           <Download size={14} /> Tệp mẫu</button>
+        <ImportHistoryButton source="bank-statement" title="Lịch sử nhập sao kê của tôi" />
         <span className="toolbar-sep" />
         <button className="btn" disabled={!d || !canEdit} onClick={() => act(() => post(`/bank-statements/${sid}/auto-match`, {}), 'Đã khớp lại.')}><Wand2 size={14} /> Tự khớp</button>
         <button className="btn" disabled={!selLine || !selBook || !!selLine?.voucher_id || !canEdit}

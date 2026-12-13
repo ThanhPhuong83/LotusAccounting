@@ -130,7 +130,7 @@ public static class PurchaseXmlEndpoints
             var inv = EInvoiceReader.Parse(xml);
             await using var conn = await db.OpenAsync();
             return Results.Ok(await new ParseLookup(conn, companyId).ShapeAsync(xml, inv));
-        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery();
+        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery().RecordImport("purchase-xml", ImportShape.XmlSingle, fixedApply: false, alwaysStorePreview: true);
 
         // Gói lớn hơn một lần gửi (084): web chia tệp nén thành phần ≤ 8 MB, gửi lần lượt cùng mã lần tải; parse-batch nhận mã đó (trường "upload").
         g.MapPost("/upload-part", async (HttpContext ctx, Db db) =>
@@ -213,6 +213,7 @@ public static class PurchaseXmlEndpoints
                 await f.CopyToAsync(ms);
                 inputs.Add((name, ms.ToArray()));
             }
+            ImportCapture.SetFiles(ctx, inputs);   // 194: kể cả gói gửi từng phần đã ghép
             var (bundle, skipped2) = InvoiceBundle.Expand(inputs);
             skipped.AddRange(skipped2);
 
@@ -329,7 +330,7 @@ public static class PurchaseXmlEndpoints
             }
             await tx.CommitAsync();
             return Results.Ok(new { invoices, unmatched = loose, failed, skipped = skipped.Select(s => new { path = s.Path, reason = s.Reason }) });
-        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery();
+        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery().RecordImport("purchase-xml", ImportShape.XmlBatch, fixedApply: false, alwaysStorePreview: true);
 
         // Xem tệp đang giữ tạm (trước khi lập chứng từ) — chỉ người tải lên.
         g.MapGet("/staged/{token:guid}", async (HttpContext ctx, Db db, Guid token) =>
@@ -441,7 +442,7 @@ public static class PurchaseXmlEndpoints
             await tx.CommitAsync();
             return Results.Ok(new { voucher_id = vid, voucher_no = v.No, partner_id = partnerId, partner_created = partnerCreated, items_created = itemsCreated,
                 attachments_added = attached, warnings });
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).RecordImport("purchase-xml", ImportShape.XmlCreate);
     }
 
     /// <summary>

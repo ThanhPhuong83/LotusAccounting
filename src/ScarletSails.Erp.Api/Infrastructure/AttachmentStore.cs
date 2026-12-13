@@ -151,7 +151,10 @@ public sealed partial class AttachmentStore
         if (Mode == "s3")
         {
             // Cả kho (kể cả đơn vị đã xoá); khoá {đơn vị}/{sha[:2]}/{sha} → còn dùng khi có dòng cùng đơn vị + SHA-256 đang lưu S3.
-            var used = (await conn.QueryAsync<string>("select distinct company_id || '/' || sha256 from attachments where storage = 's3'")).ToHashSet();
+            var used = (await conn.QueryAsync<string>("""
+                select distinct company_id || '/' || sha256 from attachments where storage = 's3'
+                union select company_id || '/' || file_sha256 from import_runs where file_storage = 's3' and file_deleted_at is null
+                """)).ToHashSet();
             foreach (var (key, modified) in await S3!.ListAsync("", ct))
             {
                 // Chỉ đụng khoá đúng dạng của ERP — kho dùng chung với dữ liệu khác không bị xoá nhầm.
@@ -166,7 +169,10 @@ public sealed partial class AttachmentStore
         foreach (var dir in Directory.EnumerateDirectories(Root!))
         {
             if (!int.TryParse(Path.GetFileName(dir), out var companyId)) continue;
-            var used = (await conn.QueryAsync<string>("select distinct sha256 from attachments where company_id = @companyId and storage = 'disk'",
+            var used = (await conn.QueryAsync<string>("""
+                select distinct sha256 from attachments where company_id = @companyId and storage = 'disk'
+                union select file_sha256 from import_runs where company_id = @companyId and file_storage = 'disk' and file_deleted_at is null
+                """,
                 new { companyId })).ToHashSet();
             foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
             {

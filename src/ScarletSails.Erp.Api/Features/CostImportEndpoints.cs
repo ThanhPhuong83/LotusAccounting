@@ -196,7 +196,7 @@ public static class CostImportEndpoints
                     amount_fc = fcOf.TryGetValue(i, out var z) ? z.Amount : (decimal?)null,
                 }),
             });
-        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery();
+        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery().RecordImport("cost-import", ImportShape.VoucherSet);
     }
 
     /// <summary>

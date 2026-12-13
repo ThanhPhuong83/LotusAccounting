@@ -13,6 +13,34 @@
 - Doanh thu 2025 là 60 tỷ; cùng kỳ đến 13/12/2025 là 57,75 tỷ và đến 13/12/2026 là 66,4125 tỷ, tăng đúng 15%; kế hoạch cả năm 2026 là 69 tỷ. Sổ cái phát sinh cân; số dư 131, 331, 154, 621, 622, 6271 cuối kỳ bằng 0; tiền gửi 1121 cuối kỳ 89.356.174.133 đồng. Tồn kho không âm, số lượng 17 mặt hàng cuối kỳ bằng 0.
 - Chính sách đăng nhập đã khôi phục về giá trị ban đầu. Đối chiếu dữ liệu trên CSDL `erp_dev`; kiểm tra `dotnet test tests/ScarletSails.Erp.Tests` đạt 1238/1238 và `cd web && npx.cmd tsc -b` đạt.
 
+## 2026-12-13 — Claude — Lịch sử nhập dữ liệu (194) — đợt "Hệ thống / AI" (C4)
+- Người dùng chọn: phạm vi = mọi lần gửi tệp nhập, cả kiểm tra thử và lần bị từ chối; tệp gốc = lưu theo nơi lưu tệp đính kèm, tự xoá sau N ngày (mặc định 90), giữ dòng
+  lịch sử; hoàn tác = xoá chứng từ đã tạo qua luồng xoá thường, chứng từ đã sửa / đang dùng bỏ qua và báo; danh mục / số dư không hoàn tác; quyền xem = người nhập xem của mình
+  (nút Lịch sử nhập ở từng màn nhập, theo đơn vị đang làm việc), quản trị xem tất cả (màn Hệ thống › Lịch sử nhập dữ liệu).
+- 194: `import_runs` (nguồn, preview / apply, ok / partial / error / failed, HTTP, thông báo, mã lỗi, số dòng / tạo / sửa / lỗi / cảnh báo, lỗi theo dòng jsonb ≤ 500, tham số,
+  thời gian, tệp: tên / số tệp / dung lượng / SHA-256 / nơi lưu / lý do không lưu / đã xoá lúc, IP, hoàn tác lúc / người / tóm tắt), `import_run_data` (nội dung khi lưu CSDL),
+  `import_run_docs` (voucher / trade / statement / input_invoice + dấu trạng thái lúc ghi + kết quả hoàn tác), `import_settings` (giữ tệp 90 ngày, giữ lịch sử mãi, tối đa 50 MB,
+  kiểm tra thử lưu tệp khi có lỗi; trigger nhật ký thay đổi).
+- Ghi: bộ lọc endpoint `RecordImport(nguồn, dạng kết quả)` gắn vào 11 điểm nhập (/import/{kind}, /voucher-import, /trade-import, /cost-import, /bank-statements/import,
+  /input-invoices/upload, /purchase-xml/parse, parse-batch, create, /sales-xml/parse, create) — không sửa luồng nhập, đọc kết quả trả về (snake_case) theo 7 dạng
+  (`ImportHistoryRules.Summarize`); lỗi nghiệp vụ / từ chối ghi ngay, lỗi hệ thống ghi sau khi trả lời kèm mã lỗi (ErrorMiddleware đặt `ctx.Items["error_ref"]`).
+  Ghi lịch sử hỏng chỉ LogWarning, không làm hỏng lần nhập (ghi sau khi lần nhập đã commit, giao dịch riêng). Trả `X-Import-Run` (CORS expose); lập chứng từ từ hoá đơn XML gửi
+  lại mã này → gắn vào lần đọc tệp (cùng người / đơn vị / nguồn, trong 2 ngày; không khớp → lần riêng; lập lỗi ghi lỗi vào lần đọc). Nhiều tệp → nén ZIP; gói gửi từng phần lấy
+  tệp đã ghép (`ImportCapture.SetFiles`). Tệp lưu CSDL / thư mục / S3 (dùng lại khoá theo SHA-256 của tệp đính kèm; `SweepAsync` tính cả import_runs còn tệp).
+- Hoàn tác (`/import-history/{id}/undo`, voucher.edit, người nhập hoặc quản trị): khoá tư vấn theo lần nhập, đi ngược thứ tự tạo; dấu trạng thái khác (sửa / ghi sổ lại /
+  đổi dòng; sao kê đối chiếu thêm; hoá đơn đầu vào bỏ qua / ghi chú) → bỏ qua; còn lại DataScopeGuard + VoucherService / TradeService.DeleteAsync (kỳ khoá, HĐĐT, chứng từ
+  đang dùng → bỏ qua kèm lý do), sao kê / hoá đơn đầu vào xoá như nút Xoá; làm lại chỉ thử lại phần bị bỏ qua; ghi kiểm toán.
+- API /import-history: danh sách (của mình; all=true chỉ quản trị; lọc nguồn nhiều mã / "import:*", người, chế độ, trạng thái / đã hoàn tác, ngày, tìm), sources, chi tiết +
+  chứng từ, tải tệp (410 khi đã tự xoá; ghi kiểm toán), undo; /admin/import-history/settings GET / PUT. Tác vụ nền `import-purge` (6 giờ): tệp quá hạn → xoá nội dung /
+  đánh dấu, lịch sử quá hạn (nếu cấu hình) → xoá.
+- Web: nút Lịch sử nhập (hộp thoại + chi tiết: lỗi theo dòng, chứng từ tạo ra, Tải tệp gốc, Hoàn tác) ở Nhập dữ liệu từ Excel, Nhập chứng từ / hoá đơn – phiếu kho / chi phí
+  mua từ Excel, Đối chiếu ngân hàng, Hoá đơn đầu vào, Nhập hoá đơn mua / bán từ XML; màn Hệ thống › Lịch sử nhập dữ liệu (lọc, phân trang, cấu hình lưu tệp). lib/api:
+  `takeImportRun()`, `post(path, body, headers)`.
+- Kiểm thử: unit 1266/1266 (ImportHistoryTests 28); tsc sạch; t238 OK (đơn vị T238 riêng, 2 người dùng thử: kiểm tra thử / ghi / bị từ chối, lưu tệp theo cấu hình, tải lại đúng
+  nội dung, quyền xem, hoàn tác chứng từ có bỏ qua chứng từ đã bỏ ghi sổ, hoá đơn đầu vào, hoá đơn mua XML gắn theo X-Import-Run, cấu hình + nhật ký thay đổi, dọn tệp → 410);
+  ui/erp-238-shot.js OK (đã xem ảnh); t237 / ui/erp-237-shot.js thêm tác vụ import-purge (12 tác vụ); reg241 48/50 (thêm t056 / t057 / t089 / t131 / t135 — nhập Excel / XML): t229 (KH001 số dư 131 = 0) và t015
+  (DV01 ngừng sử dụng) hỏng như reg240 do dữ liệu dev người khác đổi, không sửa dữ liệu đó.
+
 ## 2026-12-13 — Claude — Vận hành hệ thống (193) — đợt "Hệ thống / AI" (C3)
 - Người dùng chọn: sao lưu = script máy chủ ghi lịch sử + màn theo dõi (API không chạy pg_dump; IT cài lịch); tác vụ nền = lịch sử + cảnh báo + Chạy ngay (bật / tắt / chu kỳ
   vẫn ở cấu hình máy chủ); cảnh báo = màn hình + email, ngưỡng cấu hình (mặc định theo HRM: sao lưu > 26 giờ, khôi phục thử > 90 ngày, ≥ 20 lỗi / 24 giờ, đĩa < 10%).

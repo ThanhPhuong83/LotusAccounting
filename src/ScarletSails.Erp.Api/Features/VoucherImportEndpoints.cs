@@ -192,7 +192,7 @@ public static class VoucherImportEndpoints
                     amount = i.Amount, action = i.Action, message = i.Message, voucher_id = applied ? i.VoucherId : null,
                 }),
             });
-        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery();
+        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery().RecordImport("voucher-import", ImportShape.VoucherSet);
     }
 
     private static VoucherImport.Row ReadRow(int rowNo, Dictionary<string, Excel.Cell> c)

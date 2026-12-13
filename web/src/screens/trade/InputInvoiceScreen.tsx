@@ -10,6 +10,7 @@ import { can } from '../../lib/session';
 import { openVoucher } from '../cash/CashScreens';
 import { TRADE_TYPES, openTradeVoucher } from './tradeTypes';
 import type { ReceiptPrefill } from './InvoiceReceiptScreen';
+import { ImportHistoryButton } from '../../components/ImportHistory';
 
 type Status = 'missing' | 'pending' | 'diff' | 'dup' | 'booked' | 'ignored';
 type Booked = { voucher_id: number; voucher_type: string; voucher_no: string; net: number; vat: number };
@@ -167,6 +168,7 @@ export function InputInvoiceScreen() {
         </div>
         <input ref={fileRef} type="file" accept=".xml" multiple hidden onChange={(e) => void upload(Array.from(e.target.files ?? []))} />
         <button className="btn btn-primary" disabled={!canEdit || !!busy} onClick={() => fileRef.current?.click()}><Upload size={14} /> Tải tệp XML</button>
+        <ImportHistoryButton source="input-invoices" title="Lịch sử tải hoá đơn đầu vào của tôi" />
         {tab === 'inbox' && sel && (
           <>
             {(sel.status === 'missing' || sel.status === 'pending') && <button className="btn" disabled={!canEdit} onClick={() => createPurchase(sel)}><FilePlus2 size={14} /> Lập hoá đơn mua</button>}

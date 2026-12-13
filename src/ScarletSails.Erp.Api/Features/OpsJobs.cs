@@ -122,6 +122,9 @@ public sealed class JobRegistry
                     var n = await sp.GetRequiredService<AttachmentStore>().SweepAsync(sp.GetRequiredService<Db>(), TimeSpan.FromDays(1), ct);
                     return new(n, n > 0 ? $"Đã xoá {n} tệp không còn dùng." : null);
                 }),
+            new("import-purge", "Dọn tệp nhập dữ liệu", "Xoá tệp gốc của lịch sử nhập quá số ngày giữ (và dòng lịch sử quá hạn nếu có cấu hình).",
+                TimeSpan.FromHours(6), TimeSpan.FromMinutes(3), true, null, true, NS + "ImportPurge",
+                async (sp, ct) => await sp.GetRequiredService<ImportHistoryService>().PurgeAsync(ct)),
             new(OpsRules.MonitorJob, "Theo dõi vận hành", "Kiểm tra sao lưu, khôi phục thử, tác vụ nền, lỗi, ổ đĩa; gửi email cảnh báo; dọn lịch sử tác vụ cũ.",
                 TimeSpan.FromMinutes(Int(cfg, "Ops:CheckIntervalMinutes", 5, 1)), TimeSpan.FromSeconds(45), !Off(cfg, "Ops:MonitorEnabled"), "Ops:MonitorEnabled=false", false,
                 NS + "OpsMonitor",

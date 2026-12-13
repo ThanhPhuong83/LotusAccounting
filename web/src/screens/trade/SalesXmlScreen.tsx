@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FilePlus2, FileUp, Trash2 } from 'lucide-react';
 import { Combo, type ComboOption } from '../../components/inputs';
 import { toast } from '../../components/ui';
-import { errorText, get, post, uploadMany } from '../../lib/api';
+import { errorText, get, post, takeImportRun, uploadMany } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openTradeVoucher } from './tradeTypes';
+import { ImportHistoryButton } from '../../components/ImportHistory';
 
 type Line = {
   stt: number; code: string | null; name: string; unit: string | null; quantity: number; unit_price: number; discount: number; amount: number;
@@ -21,7 +22,7 @@ type Parsed = {
   warnings?: string[]; lines?: Line[];
 };
 /** Một hoá đơn trên màn: ghép dòng (mặt hàng / dịch vụ mới), khách lẻ, kết quả lập. */
-type Card = Parsed & { map: Record<number, string | null>; done?: { voucher_id: number; voucher_no: string; warnings: string[] }; error?: string };
+type Card = Parsed & { map: Record<number, string | null>; done?: { voucher_id: number; voucher_no: string; warnings: string[] }; error?: string; run?: string | null };
 const NEW_SERVICE = 'new-service';
 const BY: Record<string, string> = { remembered: 'ghép theo lần trước', code: 'ghép theo mã hàng', name: 'ghép theo tên hàng' };
 
@@ -54,9 +55,10 @@ export function SalesXmlScreen() {
     setBusy(`Đang đọc ${xmls.length} tệp…`);
     try {
       const r = await uploadMany<{ results: Parsed[] }>('/sales-xml/parse', xmls);
+      const run = takeImportRun();
       const known = new Set(cards.map((c) => `${c.invoice?.series}-${c.invoice?.number}`));
       const add = r.results.filter((x) => !x.ok || !known.has(`${x.invoice?.series}-${x.invoice?.number}`))
-        .map((x) => ({ ...x, map: Object.fromEntries((x.lines ?? []).map((l) => [l.stt, l.item_id ? String(l.item_id) : null])) }));
+        .map((x) => ({ ...x, run, map: Object.fromEntries((x.lines ?? []).map((l) => [l.stt, l.item_id ? String(l.item_id) : null])) }));
       setCards([...cards, ...add]);
       const bad = r.results.filter((x) => !x.ok).length;
       toast(`Đọc được ${r.results.length - bad} hoá đơn${bad ? `, ${bad} tệp lỗi` : ''}.`, bad ? 'error' : undefined);
@@ -74,7 +76,7 @@ export function SalesXmlScreen() {
       const r = await post<{ voucher_id: number; voucher_no: string; warnings: string[] }>('/sales-xml/create', {
         xml: c.xml, customer_id: c.invoice?.buyer_tax_code ? null : retail ? Number(retail) : null, warehouse_id: wh, header_account: header, post: postNow,
         lines: (c.lines ?? []).map((l) => ({ stt: l.stt, item_id: c.map[l.stt] && c.map[l.stt] !== NEW_SERVICE ? Number(c.map[l.stt]) : null, new_service: c.map[l.stt] === NEW_SERVICE })),
-      });
+      }, c.run ? { 'X-Import-Run': c.run } : undefined);
       setCards((cs) => cs.map((x) => (x === c ? { ...x, done: r, error: undefined } : x)));
       return true;
     } catch (e) {
@@ -97,6 +99,7 @@ export function SalesXmlScreen() {
       <div className="toolbar" style={{ flexWrap: 'wrap', rowGap: 6 }}>
         <input ref={fileRef} type="file" accept=".xml" multiple hidden onChange={(e) => void onFiles(Array.from(e.target.files ?? []))} />
         <button className="btn btn-primary" disabled={!canEdit || !!busy} onClick={() => fileRef.current?.click()}><FileUp size={14} /> Chọn tệp XML</button>
+        <ImportHistoryButton source="sales-xml" title="Lịch sử nhập hoá đơn bán XML của tôi" />
         <label className="tb-field">Kho xuất
           <select className="inp tb-select" value={wh ?? ''} onChange={(e) => setWh(e.target.value ? Number(e.target.value) : null)}>
             {warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}

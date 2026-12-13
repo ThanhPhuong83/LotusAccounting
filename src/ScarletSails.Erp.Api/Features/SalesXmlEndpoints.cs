@@ -104,7 +104,7 @@ public static class SalesXmlEndpoints
                 }
             }
             return Results.Ok(new { results });
-        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery();
+        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery().RecordImport("sales-xml", ImportShape.FileResults, fixedApply: false, alwaysStorePreview: true);
 
         g.MapPost("/create", async (HttpContext ctx, Db db, TradeService trade, SalesXmlCreateInput i) =>
         {
@@ -204,6 +204,6 @@ public static class SalesXmlEndpoints
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "sales-xml", vid, $"HĐ {inv.Series}-{inv.Number} người mua {buyerTax ?? inv.BuyerName}");
             await tx.CommitAsync();
             return Results.Ok(new { voucher_id = vid, voucher_no = v.No, customer_id = customerId, customer_created = created, items_created = itemsCreated, warnings });
-        }).RequirePerm(Perm.VoucherEdit);
+        }).RequirePerm(Perm.VoucherEdit).RecordImport("sales-xml", ImportShape.XmlCreate);
     }
 }

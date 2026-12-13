@@ -132,7 +132,7 @@ public static class InputInvoiceEndpoints
             }
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "upload", "input_invoices", null, $"{form.Files.Count} tệp");
             return Results.Ok(new { results });
-        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery();
+        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery().RecordImport("input-invoices", ImportShape.FileResults, fixedApply: true);
 
         g.MapGet("", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
         {
