@@ -43,7 +43,7 @@ type Row = {
 type AdjustReason = { code: number; label: string; kind: 'adjust' | 'replace' | 'both' };
 
 /** Chọn lý do điều chỉnh / thay thế theo loại hoá đơn xử lý. */
-function ReasonSelect({ kind, value, onChange }: { kind: 'adjust' | 'replace'; value: number; onChange: (v: number) => void }) {
+export function ReasonSelect({ kind, value, onChange }: { kind: 'adjust' | 'replace'; value: number; onChange: (v: number) => void }) {
   const [list, setList] = useState<AdjustReason[]>([]);
   useEffect(() => {
     get<AdjustReason[]>('/einvoices/adjust-reasons').then((l) => setList(l.filter((x) => x.kind === kind || x.kind === 'both')), () => setList([]));

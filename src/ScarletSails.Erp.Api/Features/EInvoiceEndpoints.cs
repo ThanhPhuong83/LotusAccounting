@@ -38,7 +38,7 @@ public sealed partial class EInvoiceService(Db db)
     private sealed record InvRow(long Id, long VoucherId, string Status, string Provider, string Environment, string TemplateCode, string Serial,
         int? InvoiceNo, string? ProviderRef, string Kind, long? RelatedId, DateTime? IssueDate, int? ConnectionId, string? TransactionUuid,
         string? ProviderInvoiceNo, string? ProviderTemplate, DateTime? ProviderIssuedAt, string? SupplierTaxCode, string? AgreementDesc, DateTime? AgreementDate,
-        short? AdjustReason)
+        short? AdjustReason, int? ErrorListId)
     {
         public EInvoiceRef Ref => new(ProviderRef, TransactionUuid, TemplateCode, Serial, InvoiceNo, ProviderInvoiceNo, ProviderTemplate,
             ProviderIssuedAt is DateTime t ? new DateTimeOffset(DateTime.SpecifyKind(t, DateTimeKind.Utc)) : null, SupplierTaxCode);
@@ -76,7 +76,7 @@ public sealed partial class EInvoiceService(Db db)
     /// </summary>
     private static async Task<EInvoiceDoc> LoadDoc(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, long voucherId,
         SettingsRow s, string templateCode, string serial, int? no, DateTime issueDate, EInvoiceRelation? rel = null,
-        IReadOnlyList<long>? extra = null)
+        IReadOnlyList<long>? extra = null, EInvoiceListRelation? listed = null)
     {
         var h = await conn.QuerySingleOrDefaultAsync<HeadRow>("""
             select v.voucher_type as "VoucherType", v.status as "Status", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
@@ -87,7 +87,7 @@ public sealed partial class EInvoiceService(Db db)
             from vouchers v join companies c on c.id = v.company_id left join partners p on p.id = v.partner_id
             where v.id = @voucherId and v.company_id = @companyId
             """, new { voucherId, companyId }, tx) ?? throw new ErpException("Không tìm thấy chứng từ.", 404);
-        var adjust = rel?.Kind == "adjust";
+        var adjust = rel?.Kind == "adjust" || listed?.Kind == "adjust";
         if (adjust ? h.VoucherType is not ("HD" or "TL") : h.VoucherType != "HD")
             throw new ErpException(adjust ? "Hoá đơn điều chỉnh lập từ hoá đơn bán hàng (HD) hoặc hàng bán trả lại, giảm giá (TL)."
                                           : "Chỉ lập hoá đơn điện tử cho hoá đơn bán hàng (HD).");
@@ -103,7 +103,8 @@ public sealed partial class EInvoiceService(Db db)
         if (extra is { Count: > 0 })
         {
             // Hoá đơn gộp: các chứng từ HD đã ghi sổ cùng khách hàng, loại tiền, tỷ giá — dòng nối tiếp theo thứ tự chứng từ, đánh số lại.
-            if (adjust) throw new ErpException("Hoá đơn điều chỉnh lập từ một chứng từ, không gộp.");
+            // Điều chỉnh: chỉ gộp các chứng từ điều chỉnh của bảng kê 01/BK-ĐCTT (cùng loại HD / TL — cùng chiều tăng / giảm).
+            if (adjust && listed is null) throw new ErpException("Hoá đơn điều chỉnh lập từ một chứng từ, không gộp.");
             var main = await conn.QuerySingleAsync<(int? PartnerId, string Currency, decimal Rate)>(
                 "select partner_id, currency, exchange_rate from vouchers where id = @voucherId", new { voucherId }, tx);
             foreach (var x in extra)
@@ -112,7 +113,9 @@ public sealed partial class EInvoiceService(Db db)
                     select voucher_type, status, voucher_no, partner_id, currency, exchange_rate from vouchers where id = @x and company_id = @companyId
                     """, new { x, companyId }, tx);
                 if (e.No is null) throw new ErpException("Không tìm thấy chứng từ gộp.", 404);
-                if (e.Type != "HD") throw new ErpException($"Chứng từ {e.No} không phải hoá đơn bán hàng (HD).");
+                if (e.Type != h.VoucherType)
+                    throw new ErpException(adjust ? $"Chứng từ điều chỉnh {e.No} khác loại ({e.Type} / {h.VoucherType}) — một hoá đơn điều chỉnh chỉ tăng hoặc chỉ giảm."
+                                                  : $"Chứng từ {e.No} không phải hoá đơn bán hàng (HD).");
                 if (e.Status != "posted") throw new ErpException($"Chứng từ {e.No} chưa ghi sổ.");
                 if (e.PartnerId != main.PartnerId) throw new ErpException($"Chứng từ {e.No} khác khách hàng — chỉ gộp chứng từ cùng khách hàng.");
                 if (e.Currency != main.Currency || e.Rate != main.Rate) throw new ErpException($"Chứng từ {e.No} khác loại tiền / tỷ giá — chỉ gộp chứng từ cùng loại tiền, tỷ giá.");
@@ -134,7 +137,10 @@ public sealed partial class EInvoiceService(Db db)
             from vouchers r join trade_lines tl on tl.voucher_id = r.id join items i on i.id = tl.item_id
             where r.rebate_invoice_id = any(@ids) and r.status = 'posted' order by r.id, tl.line_no
             """, new { ids = new[] { voucherId }.Concat(extra ?? []).ToArray() }, tx)).ToList();
-        var note = rel is null ? $"Theo chứng từ {nos}"
+        var note = listed is not null
+            ? $"{(listed.Kind == "replace" ? "Thay thế" : $"Điều chỉnh {(sign < 0 ? "giảm" : "tăng")}")} cho các hoá đơn {string.Join("; ", listed.Invoices.Select(i => i.Label))} "
+              + $"theo {listed.Label}. Theo chứng từ {nos}"
+            : rel is null ? $"Theo chứng từ {nos}"
             : rel.Kind == "replace" ? $"Thay thế cho hoá đơn {rel.Label}. Theo chứng từ {nos}"
             : $"Điều chỉnh {(sign < 0 ? "giảm" : "tăng")} cho hoá đơn {rel.Label}. Theo chứng từ {nos}";
         return new EInvoiceDoc(templateCode, serial, no, issueDate, h.Currency, h.ExchangeRate, s.PaymentMethod,
@@ -144,7 +150,8 @@ public sealed partial class EInvoiceService(Db db)
                 sign * l.DiscountAmount, l.VatRate, sign * l.VatAmount))
                 .Concat(rebateLines.Select((l, k) => new EInvoiceLine(lines.Count + k + 1, l.Code, l.Name, l.Unit, l.Quantity, l.UnitPrice, l.Amount,
                     l.DiscountRate, l.DiscountAmount, l.VatRate, l.VatAmount, 3))).ToList(), note,
-            rel is null ? null : rel with { Note = rel.Note ?? (rel.Kind == "replace" ? "Thay thế hoá đơn" : sign < 0 ? "Điều chỉnh giảm" : "Điều chỉnh tăng") });
+            rel is null ? null : rel with { Note = rel.Note ?? (rel.Kind == "replace" ? "Thay thế hoá đơn" : sign < 0 ? "Điều chỉnh giảm" : "Điều chỉnh tăng") },
+            listed);
     }
 
     private static void EnsureValid(EInvoiceDoc d)
@@ -163,7 +170,7 @@ public sealed partial class EInvoiceService(Db db)
         kind as "Kind", related_id as "RelatedId", issue_date::timestamp as "IssueDate", connection_id as "ConnectionId",
         transaction_uuid as "TransactionUuid", provider_invoice_no as "ProviderInvoiceNo", provider_template as "ProviderTemplate",
         (provider_issued_at at time zone 'UTC')::timestamp as "ProviderIssuedAt", supplier_tax_code as "SupplierTaxCode",
-        agreement_desc as "AgreementDesc", agreement_date::timestamp as "AgreementDate", adjust_reason as "AdjustReason"
+        agreement_desc as "AgreementDesc", agreement_date::timestamp as "AgreementDate", adjust_reason as "AdjustReason", error_list_id as "ErrorListId"
         """;
 
     private static async Task<InvRow> Load(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, long id)
@@ -177,6 +184,59 @@ public sealed partial class EInvoiceService(Db db)
         var r = await Load(conn, tx, companyId, rid);
         if (r.InvoiceNo is not int n || r.IssueDate is not DateTime d) throw new ErpException("Hoá đơn liên quan chưa có số.");
         return new EInvoiceRelation(kind, r.TemplateCode, r.Serial, n, d, Reason: reason);
+    }
+
+    /// <summary>Quan hệ "xử lý nhiều hoá đơn theo bảng kê 01/BK-ĐCTT" của hoá đơn xử lý (null nếu không thuộc bảng kê).</summary>
+    internal static async Task<EInvoiceListRelation?> ListRelationOf(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, int? listId)
+    {
+        if (listId is not int lid) return null;
+        var h = await conn.QuerySingleOrDefaultAsync<(string Kind, string No, DateTime Date, short Reason)>(
+            "select kind, list_no, list_date::timestamp, reason_code from einvoice_error_lists where id = @lid and company_id = @companyId", new { lid, companyId }, tx);
+        if (h.Kind is null) throw new ErpException("Không tìm thấy bảng kê 01/BK-ĐCTT.", 404);
+        var inv = (await conn.QueryAsync<(string T, string S, int? N, DateTime? D)>("""
+            select e.template_code, e.serial, e.invoice_no, e.issue_date::timestamp from einvoice_error_list_items i join einvoices e on e.id = i.einvoice_id
+            where i.list_id = @lid order by i.line_no
+            """, new { lid }, tx)).ToList();
+        if (inv.Any(i => i.N is null || i.D is null)) throw new ErpException("Hoá đơn trên bảng kê chưa có số.");
+        return new EInvoiceListRelation(h.Kind, h.No, h.Date, h.Reason, inv.Select(i => new EInvoiceListedInvoice(i.T, i.S, i.N!.Value, i.D!.Value)).ToList());
+    }
+
+    /// <summary>Số bảng kê 01/BK-ĐCTT đang chứa hoá đơn (để chặn xử lý đơn lẻ song song).</summary>
+    internal static Task<string?> ListOfInvoice(NpgsqlConnection conn, NpgsqlTransaction? tx, long einvoiceId)
+        => conn.ExecuteScalarAsync<string?>("""
+            select l.list_no from einvoice_error_list_items i join einvoice_error_lists l on l.id = i.list_id where i.einvoice_id = @einvoiceId limit 1
+            """, new { einvoiceId }, tx);
+
+    /// <summary>Hoá đơn đang có bản thay thế chưa phát hành (thay thế đơn lẻ hoặc theo bảng kê).</summary>
+    internal const string PendingReplaceSql = """
+        exists(select 1 from einvoices x where x.kind = 'replace' and x.status in ('draft', 'error')
+               and (x.related_id = @id or x.error_list_id in (select list_id from einvoice_error_list_items where einvoice_id = @id)))
+        """;
+
+    /// <summary>
+    /// Hoá đơn đang ở bảng kê 01/BK-ĐCTT chưa xử lý xong (chưa phát hành hoá đơn xử lý), hoặc đã thay thế / điều chỉnh theo bảng kê
+    /// → không xử lý đơn lẻ song song; đã điều chỉnh theo bảng kê thì lần sau chỉ điều chỉnh (điểm a khoản 6 Điều 10 TT 91/2026/TT-BTC).
+    /// </summary>
+    private static async Task EnsureNotListed(NpgsqlConnection conn, NpgsqlTransaction tx, long einvoiceId, bool forReplace = false)
+    {
+        var l = await conn.QueryFirstOrDefaultAsync<(string No, string Kind, bool Done)?>("""
+            select l.list_no, l.kind, exists(select 1 from einvoices x where x.error_list_id = l.id and x.status in ('sent','issued','accepted'))
+            from einvoice_error_list_items t join einvoice_error_lists l on l.id = t.list_id where t.einvoice_id = @einvoiceId
+            order by 3, l.id desc limit 1
+            """, new { einvoiceId }, tx);
+        if (l is not { } x) return;
+        if (!x.Done) throw new ErpException($"Hoá đơn đang ở bảng kê 01/BK-ĐCTT số {x.No} — xử lý theo bảng kê (Hoá đơn › Bảng kê hoá đơn đã lập sai) hoặc bỏ hoá đơn khỏi bảng kê.", 409);
+        if (forReplace && x.Kind == "adjust")
+            throw new ErpException($"Hoá đơn đã điều chỉnh theo bảng kê {x.No} — lần sau tiếp tục điều chỉnh, không thay thế (điểm a khoản 6 Điều 10 TT 91/2026/TT-BTC).", 409);
+    }
+
+    /// <summary>Chứng từ đã chọn làm chứng từ điều chỉnh trên bảng kê 01/BK-ĐCTT → chỉ lập hoá đơn theo bảng kê.</summary>
+    private static async Task EnsureVoucherNotListed(NpgsqlConnection conn, NpgsqlTransaction tx, long voucherId)
+    {
+        if (await conn.ExecuteScalarAsync<string?>("""
+                select l.list_no from einvoice_error_list_items t join einvoice_error_lists l on l.id = t.list_id where t.adjust_voucher_id = @voucherId limit 1
+                """, new { voucherId }, tx) is { } no)
+            throw new ErpException($"Chứng từ là chứng từ điều chỉnh của bảng kê 01/BK-ĐCTT số {no} — lập hoá đơn điều chỉnh từ bảng kê.", 409);
     }
 
     /// <summary>Kiểm mã lý do chọn cho hoá đơn điều chỉnh / thay thế (Phụ lục XVII QĐ 1233/QĐ-CT) theo hoá đơn bị xử lý.</summary>
@@ -204,8 +264,11 @@ public sealed partial class EInvoiceService(Db db)
 
     /// <summary>Ghi (hoặc ghi lại) bản nháp XML chưa có số cho một hoá đơn. Hoá đơn mới gộp nhiều chứng từ: truyền <paramref name="extras"/>.</summary>
     private static async Task<long> SaveDraft(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long? id, long voucherId,
-        string kind, long? relatedId, IReadOnlyList<long>? extras = null, int? seriesId = null, int? reason = null)
+        string kind, long? relatedId, IReadOnlyList<long>? extras = null, int? seriesId = null, int? reason = null, int? listId = null)
     {
+        // Lập lại bản nháp: giữ bảng kê đã gắn.
+        if (listId is null && id is long lid0)
+            listId = await conn.ExecuteScalarAsync<int?>("select error_list_id from einvoices where id = @lid0", new { lid0 }, tx);
         // Lập lại bản nháp: giữ mã lý do đã chọn.
         if (reason is null && id is long rid0)
             reason = await conn.ExecuteScalarAsync<short?>("select adjust_reason from einvoices where id = @rid0", new { rid0 }, tx);
@@ -224,12 +287,13 @@ public sealed partial class EInvoiceService(Db db)
         var cn = await EInvoiceConnectionEndpoints.ForSeriesAsync(conn, tx, companyId, s.TemplateCode, s.Serial);
         s = s with { Provider = cn?.Provider ?? "none", Environment = cn?.Environment ?? "test" };
         var rel = await RelationOf(conn, tx, companyId, kind, relatedId, reason);
+        var listed = await ListRelationOf(conn, tx, companyId, listId);
         if (id is long existing) extras = await Extras(conn, tx, existing);
-        var doc = await LoadDoc(conn, tx, companyId, voucherId, s, s.TemplateCode, s.Serial, null, DateTime.Today, rel, extras);
+        var doc = await LoadDoc(conn, tx, companyId, voucherId, s, s.TemplateCode, s.Serial, null, DateTime.Today, rel, extras, listed);
         EnsureValid(doc);
         var xml = EInvoiceRules.ToText(EInvoiceRules.BuildXml(doc));
         var p = new { companyId, voucherId, s.Provider, s.Environment, s.TemplateCode, s.Serial, xml, sha = EInvoiceRules.Sha256(xml),
-            total = doc.TotalPayment, userId, kind, relatedId, id, cid = cn?.Id, reason = kind == "original" ? null : (short?)reason };
+            total = doc.TotalPayment, userId, kind, relatedId, id, cid = cn?.Id, reason = kind == "original" || listId is not null ? null : (short?)reason, listId };
         if (id is not null)
             await conn.ExecuteAsync("""
                 update einvoices set status = 'draft', provider = @Provider, environment = @Environment, template_code = @TemplateCode, serial = @Serial,
@@ -239,13 +303,15 @@ public sealed partial class EInvoiceService(Db db)
         {
             id = await conn.ExecuteScalarAsync<long>("""
                 insert into einvoices(company_id, voucher_id, provider, environment, template_code, serial, xml, xml_sha256, total_payment, created_by, kind, related_id,
-                    connection_id, adjust_reason)
-                values (@companyId, @voucherId, @Provider, @Environment, @TemplateCode, @Serial, @xml, @sha, @total, @userId, @kind, @relatedId, @cid, @reason) returning id
+                    connection_id, adjust_reason, error_list_id)
+                values (@companyId, @voucherId, @Provider, @Environment, @TemplateCode, @Serial, @xml, @sha, @total, @userId, @kind, @relatedId, @cid, @reason, @listId)
+                returning id
                 """, p, tx);
             foreach (var x in extras ?? [])
                 await conn.ExecuteAsync("insert into einvoice_vouchers(einvoice_id, voucher_id) values (@id, @x)", new { id, x }, tx);
         }
-        await Event(conn, tx, id.Value, "prepare", "draft", kind == "original" ? null : kind == "replace" ? "Hoá đơn thay thế" : "Hoá đơn điều chỉnh", userId);
+        await Event(conn, tx, id.Value, "prepare", "draft", kind == "original" ? null
+            : (kind == "replace" ? "Hoá đơn thay thế" : "Hoá đơn điều chỉnh") + (listed is null ? "" : " theo " + listed.Label), userId);
         return id.Value;
     }
 
@@ -263,14 +329,23 @@ public sealed partial class EInvoiceService(Db db)
             if (LiveIssued.Contains(l.Status))
             {
                 // Hoá đơn đã phát hành nhưng đang có bản nháp thay thế → lập lại bản thay thế đó.
-                var pending = await conn.QueryFirstOrDefaultAsync<long?>(
-                    "select id from einvoices where related_id = @id and kind = 'replace' and status in ('draft', 'error')", new { id = l.Id }, tx);
+                // (cả bản thay thế nhiều hoá đơn theo bảng kê 01/BK-ĐCTT có chứng từ này).
+                var pending = await conn.QueryFirstOrDefaultAsync<long?>("""
+                    select x.id from einvoices x where x.kind = 'replace' and x.status in ('draft', 'error')
+                      and (x.related_id = @id or x.error_list_id in (select list_id from einvoice_error_list_items where einvoice_id = @id))
+                    order by x.id desc limit 1
+                    """, new { id = l.Id }, tx);
                 if (pending is not long pid) throw new ErpException("Hoá đơn này đã phát hành hoá đơn điện tử.", 409);
-                id = await SaveDraft(conn, tx, companyId, userId, pid, l.VoucherId, "replace", l.Id, seriesId: seriesId);
+                var pr = await Load(conn, tx, companyId, pid);
+                id = await SaveDraft(conn, tx, companyId, userId, pid, pr.VoucherId, "replace", pr.RelatedId, seriesId: seriesId);
             }
             else id = await SaveDraft(conn, tx, companyId, userId, l.Id, l.VoucherId, l.Kind, l.RelatedId, seriesId: seriesId);
         }
-        else id = await SaveDraft(conn, tx, companyId, userId, null, voucherId, "original", null, seriesId: seriesId);
+        else
+        {
+            await EnsureVoucherNotListed(conn, tx, voucherId);
+            id = await SaveDraft(conn, tx, companyId, userId, null, voucherId, "original", null, seriesId: seriesId);
+        }
         await tx.CommitAsync();
         return id;
     }
@@ -297,6 +372,7 @@ public sealed partial class EInvoiceService(Db db)
             if (await Current(conn, tx, v.Id) is { } cur)
                 throw new ErpException(LiveIssued.Contains(cur.Status) ? $"Chứng từ {v.No} đã phát hành hoá đơn điện tử."
                                                                        : $"Chứng từ {v.No} đang có bản nháp hoá đơn — bỏ bản nháp trước.", 409);
+            await EnsureVoucherNotListed(conn, tx, v.Id);
         }
         var id = await SaveDraft(conn, tx, companyId, userId, null, vs[0].Id, "original", null, vs.Skip(1).Select(v => v.Id).ToList());
         await tx.CommitAsync();
@@ -317,6 +393,7 @@ public sealed partial class EInvoiceService(Db db)
         if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from einvoices where related_id = @originalId and status <> 'cancelled')",
                 new { originalId }, tx))
             throw new ErpException("Hoá đơn này đã có hoá đơn thay thế hoặc điều chỉnh.", 409);
+        await EnsureNotListed(conn, tx, originalId, forReplace: true);
         CheckReason("replace", reason, o.Serial);
         var id = await SaveDraft(conn, tx, companyId, userId, null, o.VoucherId, "replace", originalId, await Extras(conn, tx, originalId),
             reason: reason ?? EInvoiceAdjustReasons.Default("replace", o.Serial));
@@ -357,10 +434,12 @@ public sealed partial class EInvoiceService(Db db)
         if (o.VoucherId == voucherId || (await Extras(conn, tx, o.Id)).Contains(voucherId)) throw new ErpException("Hoá đơn điều chỉnh lập từ chứng từ khác (HD bổ sung hoặc TL), không từ chính chứng từ của hoá đơn gốc.");
         if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from einvoices where related_id = @rid and kind = 'replace' and status <> 'cancelled')", new { rid }, tx))
             throw new ErpException("Hoá đơn đang được thay thế — điều chỉnh trên hoá đơn thay thế.", 409);
+        await EnsureNotListed(conn, tx, rid);
         var origPartner = await conn.ExecuteScalarAsync<int?>("select partner_id from vouchers where id = @id", new { id = o.VoucherId }, tx);
         if (origPartner != v.PartnerId) throw new ErpException("Chứng từ điều chỉnh phải cùng khách hàng với hoá đơn gốc.");
         if (await Current(conn, tx, voucherId) is { } cur)
             throw new ErpException(LiveIssued.Contains(cur.Status) ? "Chứng từ này đã phát hành hoá đơn điện tử." : "Chứng từ này đang có bản nháp hoá đơn — bỏ bản nháp trước.", 409);
+        await EnsureVoucherNotListed(conn, tx, voucherId);
         CheckReason("adjust", reason, o.Serial);
         // Mặc định: chứng từ trả lại hàng (TL) → 5 (trả lại hàng hoá), còn lại → 13 (hoá đơn đã lập sai).
         var id = await SaveDraft(conn, tx, companyId, userId, null, voucherId, "adjust", rid,
@@ -430,6 +509,9 @@ public sealed partial class EInvoiceService(Db db)
             if (related.Provider != provider.Code || (related.ConnectionId is int rc && cn is not null && rc != cn.Id))
                 throw new ErpException("Hoá đơn bị thay thế / điều chỉnh phát hành qua kết nối khác — chọn ký hiệu dùng cùng kết nối với hoá đơn đó.", 409);
         }
+        // Thay thế / điều chỉnh cho nhiều hoá đơn theo bảng kê 01/BK-ĐCTT (174).
+        var listed = await ListRelationOf(conn, tx, companyId, inv.ErrorListId);
+        if (listed is not null && inv.ErrorListId is int elid) await CheckListedIssueAsync(conn, tx, elid, provider, cn?.Id, listed, date);
         // Văn bản thoả thuận (thay thế / điều chỉnh): nhập khi phát hành, giữ cho lần phát hành lại.
         var agDesc = string.IsNullOrWhiteSpace(agreementDesc) ? inv.AgreementDesc : agreementDesc.Trim();
         var agDate = agreementDate?.Date ?? inv.AgreementDate;
@@ -439,7 +521,7 @@ public sealed partial class EInvoiceService(Db db)
             throw new ErpException("Nhập văn bản thoả thuận giữa người bán và người mua (tên / số văn bản, ngày) cho hoá đơn thay thế / điều chỉnh.");
         var rel = await RelationOf(conn, tx, companyId, inv.Kind, inv.RelatedId, inv.AdjustReason);
         var extras = await Extras(conn, tx, id);
-        var doc = await LoadDoc(conn, tx, companyId, inv.VoucherId, s, s.TemplateCode, s.Serial, null, date, rel, extras);
+        var doc = await LoadDoc(conn, tx, companyId, inv.VoucherId, s, s.TemplateCode, s.Serial, null, date, rel, extras, listed);
         EnsureValid(doc);
         var xml = EInvoiceRules.ToText(EInvoiceRules.BuildXml(doc));
         // Thời điểm lập gửi nhà cung cấp: hôm nay → lúc gửi; ngày trước → cuối ngày đó (giờ Việt Nam; số hoá đơn tăng theo thời điểm).
@@ -520,6 +602,13 @@ public sealed partial class EInvoiceService(Db db)
         {
             await conn.ExecuteAsync("update einvoices set status = 'replaced', updated_at = now() where id = @oldId", new { oldId }, tx);
             await Event(conn, tx, oldId, "replaced", "replaced", $"Bị thay thế bởi hoá đơn {s.Serial} số {no}", userId);
+        }
+        if (inv.Kind == "replace" && listed is not null && inv.ErrorListId is int lid)
+        {
+            var olds = (await conn.QueryAsync<long>("select einvoice_id from einvoice_error_list_items where list_id = @lid", new { lid }, tx)).ToList();
+            await conn.ExecuteAsync("update einvoices set status = 'replaced', updated_at = now() where id = any(@olds)", new { olds = olds.ToArray() }, tx);
+            foreach (var oid in olds)
+                await Event(conn, tx, oid, "replaced", "replaced", $"Bị thay thế bởi hoá đơn {s.Serial} số {no} theo {listed.Label}", userId);
         }
         await Event(conn, tx, id, "issue", r.Status, r.Message, userId);
         await Audit.WriteAsync(conn, tx, companyId, userId, "einvoice.issue", "einvoices", id, $"{inv.Kind} {s.Serial} {no}");
@@ -616,6 +705,8 @@ public sealed partial class EInvoiceService(Db db)
         if (inv.Kind == "replace") throw new ErpException("Hoá đơn thay thế đã phát hành không huỷ được — nếu còn sai, lập hoá đơn thay thế cho chính hoá đơn này.", 409);
         if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from einvoices where related_id = @id and status <> 'cancelled')", new { id }, tx))
             throw new ErpException("Hoá đơn đã có hoá đơn thay thế / điều chỉnh — không huỷ được.", 409);
+        if (await ListOfInvoice(conn, tx, id) is { } listNo)
+            throw new ErpException($"Hoá đơn ở bảng kê 01/BK-ĐCTT số {listNo} — không huỷ được.", 409);
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 5) throw new ErpException("Nhập lý do huỷ (tối thiểu 5 ký tự).");
         var agDesc = string.IsNullOrWhiteSpace(agreementDesc) ? null : agreementDesc.Trim();
         if (agDesc is { Length: > 255 }) throw new ErpException("Văn bản thoả thuận tối đa 255 ký tự.");
@@ -642,7 +733,9 @@ public sealed partial class EInvoiceService(Db db)
                e.provider as "Provider", e.cancel_reason as "CancelReason", e.template_code as "TemplateCode", e.serial as "Serial", e.invoice_no as "No",
                e.issue_date::timestamp as "IssueDate", e.total_payment as "Total", p.email as "PartnerEmail", c.name as "CompanyName",
                coalesce(v.partner_name, p.name) as "PartnerName", p.code as "PartnerCode", e.kind as "Kind",
-               case when r.id is not null then r.template_code || r.serial || ' số ' || lpad(r.invoice_no::text, 8, '0') || ' ngày ' || to_char(r.issue_date, 'DD/MM/YYYY') end
+               case when r.id is not null then r.template_code || r.serial || ' số ' || lpad(r.invoice_no::text, 8, '0') || ' ngày ' || to_char(r.issue_date, 'DD/MM/YYYY')
+                    when e.error_list_id is not null then (select 'các hoá đơn theo bảng kê 01/BK-ĐCTT số ' || l.list_no || ' ngày ' || to_char(l.list_date, 'DD/MM/YYYY')
+                                                            from einvoice_error_lists l where l.id = e.error_list_id) end
                    as "RelatedLabel",
                v.currency as "Currency", v.voucher_no as "VoucherNo", c.tax_code as "CompanyTax", c.address as "CompanyAddress", c.phone as "CompanyPhone",
                c.email as "CompanyEmail", e.provider_xml as "ProviderXml", e.provider_pdf as "ProviderPdf"
@@ -721,11 +814,11 @@ public sealed partial class EInvoiceService(Db db)
         var issued = rows.FirstOrDefault(r => LiveIssued.Contains(r.Status));
         if (issued.Status is not null)
         {
-            var replacing = await conn.ExecuteScalarAsync<bool>(
-                "select exists(select 1 from einvoices where related_id = @id and kind = 'replace' and status in ('draft', 'error'))", new { issued.Id }, tx);
+            var replacing = await conn.ExecuteScalarAsync<bool>("select " + PendingReplaceSql, new { issued.Id }, tx);
             if (forDelete || !replacing)
                 throw new ErpException($"Hoá đơn đã phát hành hoá đơn điện tử {issued.Serial} số {issued.InvoiceNo} — không sửa, bỏ ghi sổ hay xoá được. " +
-                                       "Lập hoá đơn thay thế (để sửa) hoặc huỷ hoá đơn điện tử trước (màn Hoá đơn điện tử).", 409);
+                                       "Sai số liệu thì lập hoá đơn thay thế (để sửa chứng từ) hoặc hoá đơn điều chỉnh từ chứng từ khác (màn Hoá đơn điện tử; " +
+                                       "nhiều hoá đơn cùng người mua trong tháng: bảng kê 01/BK-ĐCTT).", 409);
         }
         if (!forDelete) return;
         if (rows.Any(r => r.Status is "cancelled" or "replaced"))
@@ -853,8 +946,14 @@ public static class EInvoiceEndpoints
                        v.voucher_type, v.partner_id, e.kind, e.related_id, e.emailed_at,
                        (e.status = 'error' and e.transaction_uuid is not null) as pending, e.provider_invoice_no,
                        e.provider_paid, e.provider_paid_at, (e.provider_pdf is not null) as has_provider_pdf,
-                       case when r.id is not null then r.template_code || r.serial || ' số ' || lpad(r.invoice_no::text, 8, '0') end as related_label,
-                       (select x.id from einvoices x where x.related_id = e.id and x.kind = 'replace' and x.status in ('draft','error') limit 1) as pending_replace_id,
+                       case when r.id is not null then r.template_code || r.serial || ' số ' || lpad(r.invoice_no::text, 8, '0')
+                            when el.id is not null then 'bảng kê 01/BK-ĐCTT số ' || el.list_no end as related_label,
+                       (select x.id from einvoices x where x.kind = 'replace' and x.status in ('draft','error')
+                          and (x.related_id = e.id or x.error_list_id in (select list_id from einvoice_error_list_items where einvoice_id = e.id))
+                        order by x.id desc limit 1) as pending_replace_id,
+                       e.error_list_id, el.list_no as error_list_no,
+                       (select l.list_no from einvoice_error_list_items t join einvoice_error_lists l on l.id = t.list_id where t.einvoice_id = e.id
+                        order by l.id desc limit 1) as in_error_list,
                        e.total_payment as invoice_total,
                        (select case n.status when 'draft' then 'Nháp' when 'sent' then 'Đã gửi' when 'accepted' then 'CQT đã tiếp nhận' else 'Không tiếp nhận' end
                                || ' · ' || case l.nature when 'notify' then 'thông báo' when 'cancel' then 'huỷ' when 'adjust' then 'điều chỉnh' when 'replace' then 'thay thế' else 'giải trình' end
@@ -869,6 +968,7 @@ public static class EInvoiceEndpoints
                                    where x.voucher_id = v.id or x.id in (select einvoice_id from einvoice_vouchers where voucher_id = v.id)
                                    order by (x.status in ('cancelled','replaced')), (x.kind = 'replace' and x.status in ('draft','error')), x.id desc limit 1) e on true
                 left join einvoices r on r.id = e.related_id
+                left join einvoice_error_lists el on el.id = e.error_list_id
                 where v.company_id = @companyId and v.voucher_type in ('HD', 'TL') and v.voucher_date between @from and @to
                   and (@status::text is null or (case when e.id is null and v.invoice_external then 'external' else coalesce(e.status, 'none') end) = @status)
                 order by v.voucher_date, v.voucher_no

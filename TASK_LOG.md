@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Bảng kê hoá đơn đã lập sai 01/BK-ĐCTT (174)
+- Người dùng: "làm tiếp bảng kê 01/BK-ĐCTT" (chọn: số liệu tự lấy từ chứng từ; nhà cung cấp chưa có tài liệu → chặn). Căn cứ: khoản 1b Điều 10 TT 91/2026/TT-BTC
+  (nhiều hoá đơn cùng người mua, cùng tháng, cùng sai → một hoá đơn điều chỉnh / thay thế + bảng kê 01/BK-ĐCTT Phụ lục III), điểm a khoản 6 (lần sau theo hình
+  thức lần đầu), điểm c khoản 1 (máy tính tiền chỉ thay thế); XML TTHDLQuan TCHDon 3 / 4 + SBKCLQuan (≤ 50) / NBKCLQuan, không có thông tin hoá đơn đơn lẻ (QĐ 1233/QĐ-CT).
+- 174: `einvoice_error_lists` (hình thức, số duy nhất / đơn vị, ngày, người mua, mã lý do, lý do), `einvoice_error_list_items` (hoá đơn + chứng từ điều chỉnh, mỗi
+  chứng từ một bảng kê), `einvoices.error_list_id` (một hoá đơn xử lý chưa huỷ / bảng kê).
+- `ErrorListRules` (Domain/EInvoiceErrorList.cs): dòng trước = XML hoá đơn lập sai (thuế từng dòng tính theo thuế suất, phần lẻ dồn dòng cuối để khớp TThue theo
+  thuế suất; chiết khấu TChat 3 âm); thay thế: sau = chứng từ hiện tại (đã sửa); điều chỉnh: chênh lệch = chứng từ HD / TL gắn từng hoá đơn, sau = trước + chênh lệch;
+  ghép dòng theo mã, tên, rồi thứ tự cùng dấu; giữ thứ tự dòng hoá đơn gốc; ghi chú tự động như ví dụ mẫu.
+- API `/einvoice/error-lists` (+ candidates, prepare, xlsx 28 cột đúng bố cục mẫu). Kiểm tra: hoá đơn còn hiệu lực, không phải hoá đơn điều chỉnh, cùng người mua /
+  tháng / kết nối / loại tiền, ngày bảng kê ≥ hoá đơn muộn nhất, không ở bảng kê khác chưa xử lý, không đang có nháp đơn lẻ; điều chỉnh: không cho hoá đơn thay thế,
+  chứng từ cùng loại (chỉ tăng / chỉ giảm), TL phải trả lại đúng hoá đơn; thay thế: không cho hoá đơn đã điều chỉnh (6a).
+- Hoá đơn xử lý: thay thế gộp chứng từ của mọi hoá đơn trên bảng kê (chứng từ mở để sửa như thay thế đơn lẻ); điều chỉnh gộp chứng từ chênh lệch. Phát hành: ngày
+  ≥ ngày bảng kê, kiểm lại hoá đơn còn hiệu lực + cùng kết nối, `SupportsListedInvoices` (chỉ sandbox; Viettel 409); thay thế xong → mọi hoá đơn trên bảng kê "bị thay thế".
+  Chặn thay thế / điều chỉnh / lập hoá đơn đơn lẻ cho hoá đơn / chứng từ đang ở bảng kê; PDF ghi "theo bảng kê 01/BK-ĐCTT số …"; thông báo khoá chứng từ bỏ "huỷ hoá đơn".
+- Web: màn "Bảng kê hoá đơn đã lập sai (01/BK-ĐCTT)" (nhóm Hoá đơn điện tử) — danh sách, dòng 28 cột rút gọn, hộp lập (người mua, tháng, hoá đơn, chứng từ điều chỉnh,
+  mã lý do), lập hoá đơn xử lý, tải Excel; hướng dẫn thoả thuận / thông báo người mua (chưa kiểm tự động).
+- Test: unit 975/975 (EInvoiceErrorListTests); t219 + ui/erp-219-shot.js; hồi quy 21 kịch bản (reg221: t219, t218, t217, t015, t010, t177, t170, t182, t204, t161, t164,
+  t122, t210, t216, t154, t126, t157, t025, t104, t061, t063) đều đạt, mốc sạch giữ nguyên.
+
 ## 2026-12-13 — Claude — XML hoá đơn điện tử 2.1.1 theo QĐ 1233/QĐ-CT (173)
 - Người dùng: "làm tiếp bảng kê 01/BK-ĐCTT". Khi tra định dạng hoá đơn điều chỉnh / thay thế nhiều hoá đơn, tìm được Quyết định 1233/QĐ-CT ngày 27/8/2026
   của Cục Thuế (định dạng dữ liệu hoá đơn, chứng từ điện tử 2.1.1 theo NĐ 254/2026 + TT 91/2026, thay QĐ 1306/QĐ-CT; cơ quan thuế nhận song song 2.1.0 đến

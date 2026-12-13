@@ -34,11 +34,27 @@ public sealed record EInvoiceRelation(string Kind, string TemplateCode, string S
     public string Label => $"mẫu số {TemplateCode}, ký hiệu {Serial}, số {InvoiceNo:00000000}, ngày {IssueDate.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture)}";
 }
 
+/// <summary>Một hoá đơn đã lập sai trên bảng kê 01/BK-ĐCTT.</summary>
+public sealed record EInvoiceListedInvoice(string TemplateCode, string Serial, int InvoiceNo, DateTime IssueDate)
+{
+    public string Label => $"mẫu số {TemplateCode} ký hiệu {Serial} số {InvoiceNo:00000000} ngày {IssueDate.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture)}";
+}
+
+/// <summary>
+/// Một hoá đơn điều chỉnh / thay thế cho nhiều hoá đơn đã lập sai của cùng người mua trong cùng tháng, kèm bảng kê 01/BK-ĐCTT
+/// (khoản 1 Điều 10 Thông tư 91/2026/TT-BTC). XML: TTHDLQuan TCHDon 3 (thay thế nhiều hoá đơn) / 4 (điều chỉnh nhiều hoá đơn), SBKCLQuan / NBKCLQuan
+/// (QĐ 1233/QĐ-CT) — các thẻ hoá đơn liên quan đơn lẻ (LHDCLQuan … NLHDCLQuan) chỉ bắt buộc với hoá đơn xử lý cho 1 hoá đơn nên không ghi.
+/// </summary>
+public sealed record EInvoiceListRelation(string Kind, string ListNo, DateTime ListDate, int Reason, IReadOnlyList<EInvoiceListedInvoice> Invoices)
+{
+    public string Label => $"bảng kê 01/BK-ĐCTT số {ListNo} ngày {ListDate.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture)}";
+}
+
 public sealed record EInvoiceDoc(string TemplateCode, string Serial, int? InvoiceNo, DateTime IssueDate, string Currency, decimal ExchangeRate,
     string PaymentMethod, EInvoiceParty Seller, EInvoiceParty Buyer, IReadOnlyList<EInvoiceLine> Lines, string? Note,
-    EInvoiceRelation? Related = null)
+    EInvoiceRelation? Related = null, EInvoiceListRelation? Listed = null)
 {
-    public bool IsAdjustment => Related?.Kind == "adjust";
+    public bool IsAdjustment => Related?.Kind == "adjust" || Listed?.Kind == "adjust";
     public decimal TotalNet => Lines.Sum(l => l.SignedNet);
     public decimal TotalVat => Lines.Sum(l => l.SignedVat);
     /// <summary>Tổng chiết khấu thương mại: chiết khấu trên dòng hàng + các dòng chiết khấu thương mại.</summary>
@@ -170,6 +186,16 @@ public static class EInvoiceRules
             if (r.Kind is "replace" or "adjust" && EInvoiceAdjustReasons.Error(r.Kind, r.ReasonCode, r.Serial) is { } re) errs.Add(re);
             if (d.IssueDate.Date < r.IssueDate.Date) errs.Add($"Ngày lập phải từ ngày hoá đơn bị {(r.Kind == "replace" ? "thay thế" : "điều chỉnh")} ({r.IssueDate.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture)}).");
         }
+        if (d.Listed is { } ls)
+        {
+            if (d.Related is not null) errs.Add("Hoá đơn xử lý theo bảng kê không kèm hoá đơn liên quan đơn lẻ.");
+            if (ls.Invoices.Count < 2) errs.Add("Bảng kê 01/BK-ĐCTT dùng khi xử lý từ hai hoá đơn trở lên.");
+            if (string.IsNullOrWhiteSpace(ls.ListNo)) errs.Add("Thiếu số bảng kê.");
+            foreach (var i in ls.Invoices)
+                if (EInvoiceAdjustReasons.Error(ls.Kind, ls.Reason, i.Serial) is { } re) { errs.Add(re); break; }
+            if (ls.Invoices.Count > 0 && d.IssueDate.Date < ls.Invoices.Max(i => i.IssueDate).Date)
+                errs.Add("Ngày lập phải từ ngày hoá đơn lập sai muộn nhất trên bảng kê.");
+        }
         if (d.Currency != "VND" && d.ExchangeRate <= 0) errs.Add("Thiếu tỷ giá.");
         return errs;
     }
@@ -224,7 +250,14 @@ public static class EInvoiceRules
                         new XElement("NLHDCLQuan", rel.IssueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
                         new XElement("LDDCTThe", rel.ReasonCode),
                         Opt("GChu", rel.Note))
-                    : null),
+                    : d.Listed is { } ls
+                        ? new XElement("TTHDLQuan",
+                            new XElement("TCHDon", ls.Kind == "replace" ? 3 : 4),
+                            new XElement("LDDCTThe", ls.Reason),
+                            new XElement("GChu", (ls.Kind == "replace" ? "Thay thế" : "Điều chỉnh") + " cho " + ls.Invoices.Count + " hoá đơn theo " + ls.Label),
+                            new XElement("SBKCLQuan", ls.ListNo.Trim()),
+                            new XElement("NBKCLQuan", ls.ListDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))
+                        : null),
             new XElement("NDHDon",
                 new XElement("NBan",
                     new XElement("Ten", d.Seller.Name.Trim()),
@@ -380,6 +413,11 @@ public interface IEInvoiceProvider
     Task<byte[]?> GetPdfAsync(EInvoiceRef inv, EInvoiceConnection conn, CancellationToken ct) => Task.FromResult<byte[]?>(null);
     /// <summary>Có ghi nhận trạng thái thanh toán của hoá đơn trên hệ thống nhà cung cấp.</summary>
     bool SupportsPaymentStatus => false;
+    /// <summary>
+    /// Phát hành một hoá đơn điều chỉnh / thay thế cho nhiều hoá đơn kèm bảng kê 01/BK-ĐCTT (TCHDon 3 / 4). Chỉ bật khi biết cách gửi sang nhà cung cấp
+    /// (giả lập: dùng XML phần mềm dựng); nhà cung cấp chưa có tài liệu API → chặn.
+    /// </summary>
+    bool SupportsListedInvoices => false;
     Task SetPaymentStatusAsync(EInvoiceRef inv, bool paid, EInvoiceConnection conn, CancellationToken ct)
         => throw new ErpException("Nhà cung cấp không hỗ trợ cập nhật trạng thái thanh toán.");
     /// <summary>Thử kết nối (đăng nhập). Lỗi → ErpException.</summary>
@@ -424,6 +462,8 @@ public sealed class SandboxEInvoiceProvider : IEInvoiceProvider
 
     public Task CancelAsync(EInvoiceCancelRequest req, EInvoiceConnection conn, CancellationToken ct) => Task.CompletedTask;
 
+    /// <summary>Giả lập: hoá đơn xử lý nhiều hoá đơn theo bảng kê dùng XML phần mềm dựng.</summary>
+    public bool SupportsListedInvoices => true;
     /// <summary>Giả lập: nhận trạng thái thanh toán, không gửi đi đâu (để chạy thử quy trình đồng bộ thanh toán).</summary>
     public bool SupportsPaymentStatus => true;
     public Task SetPaymentStatusAsync(EInvoiceRef inv, bool paid, EInvoiceConnection conn, CancellationToken ct) => Task.CompletedTask;

@@ -798,6 +798,12 @@
 - 04/SS-HĐĐT theo ngày thông báo: < 01/6/2025 mẫu TT 78 (cancel/adjust/replace/explain, có XML); ≥ 01/6/2025 mẫu 9 cột (notify = loại 1, explain = loại 2),
   XML 2.1.1 theo QĐ 1233/QĐ-CT (Loai 1/2 = cột 8, không còn TCTBao) + Excel `/xlsx`.
 
+## Bảng kê hoá đơn đã lập sai 01/BK-ĐCTT (174)
+- Hoá đơn xử lý theo bảng kê: `einvoices.error_list_id`, `kind` replace / adjust, `related_id` null; quan hệ dựng bằng `EInvoiceService.ListRelationOf` →
+  `EInvoiceDoc.Listed` (XML TCHDon 3 / 4 + SBKCLQuan / NBKCLQuan, không có KHMSHDCLQuan…). Kiểm "đang có bản thay thế" dùng `PendingReplaceSql` (cả đơn lẻ lẫn bảng kê).
+- Nhà cung cấp chỉ gửi được khi `IEInvoiceProvider.SupportsListedInvoices` (sandbox); thêm nhà cung cấp mới phải có tài liệu cách gửi TCHDon 3 / 4.
+- Số liệu bảng kê không lưu: tính lại từ XML hoá đơn lập sai + chứng từ hiện tại mỗi lần xem / tải (`ErrorListRowsAsync`).
+
 ## Định dạng XML 2.1.1 — QĐ 1233/QĐ-CT ngày 27/8/2026 (173)
 - Nguồn: Quyết định 1233/QĐ-CT của Cục Thuế (thay QĐ 1306/QĐ-CT; 2.1.0 được nhận đến hết 31/12/2026). `EInvoiceRules.FormatVersion` = 2.1.1 cho hoá
   đơn + 04/SS; tờ khai 01/ĐKTĐ dùng hằng riêng `EInvoiceRegistrationRules.FormatVersion` (2.1.0, chưa đối chiếu). Đổi thẻ XML → đọc lại QĐ 1233, đừng nhớ.

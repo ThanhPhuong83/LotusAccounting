@@ -76,7 +76,8 @@
       tự động thay ghi nhận tay), chữ ký số (token / ký từ xa); kế toán trưởng đối chiếu XML 01/ĐKTĐ, 04/SS với tài liệu kỹ thuật hiện hành trước khi nộp thật.
       **Đã rà 04/SS (172, 13/12)** theo NĐ 254/2026 + TT 91/2026 (thay NĐ 123 / NĐ 70 từ 01/7/2026). **XML 2.1.1 (173, QĐ 1233/QĐ-CT) đã nâng cho hoá đơn + 04/SS.
       Còn:** **01/ĐKTĐ-HĐĐT đối chiếu QĐ 1233 + mẫu TT 91 và nâng 2.1.1 trước 31/12/2026** (hiện PBan 2.1.0); gửi lý do (Phụ lục XVII) sang Viettel khi có tài
-      liệu API; bảng kê 01/BK-ĐCTT (một hoá đơn điều chỉnh / thay thế cho nhiều hoá đơn sai cùng người mua trong tháng); kiểm thoả thuận người mua tổ chức /
+      liệu API; **bảng kê 01/BK-ĐCTT đã làm (174)** — còn: gửi hoá đơn theo bảng kê qua Viettel (chờ tài liệu, đang chặn), hỏi người dùng có chặn mã lý do 5
+      (trả lại hàng — khoản 5c, không phải "lập sai") trên bảng kê không, bảng kê lưu tại đơn vị cho chiết khấu thương mại (điểm b khoản 5 — mẫu khác); kiểm thoả thuận người mua tổ chức /
       thông báo người mua cá nhân trước khi điều chỉnh / thay thế; khoản 6a chiều "đã thay thế → chỉ thay thế tiếp" (điều chỉnh còn dùng cho trả lại hàng);
       đối chiếu 01/ĐKTĐ-HĐĐT với mẫu TT 91. Gửi 01/ĐKTĐ / 04/SS qua API nhà cung cấp: chưa có tài liệu API công khai.
 - [ ] ERP-SALES-GAPS (11/12, đối chiếu menu Bán hàng của phần mềm tham khảo — đã làm: giảm giá hàng bán / thu nợ trên menu, biểu đồ bán hàng, lãi lỗ theo đơn

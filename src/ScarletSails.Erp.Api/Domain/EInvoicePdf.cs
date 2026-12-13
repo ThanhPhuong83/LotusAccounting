@@ -89,10 +89,14 @@ public static class EInvoicePdf
         dp.Format.Font.Italic = true;
         if (tt.Element("TTHDLQuan") is { } rel)
         {
-            var kind = V(rel, "TCHDon") == "1" ? "Thay thế cho" : "Điều chỉnh cho";
-            var rd = DateTime.TryParseExact(V(rel, "NLHDCLQuan"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var rdt)
-                ? rdt.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture) : V(rel, "NLHDCLQuan");
-            var rp = sec.AddParagraph($"({kind} hoá đơn mẫu số {V(rel, "KHMSHDCLQuan")}, ký hiệu {V(rel, "KHHDCLQuan")}, số {V(rel, "SHDCLQuan")}, ngày {rd})");
+            var tch = V(rel, "TCHDon");
+            var kind = tch is "1" or "3" ? "Thay thế cho" : "Điều chỉnh cho";
+            string Day(string? s) => DateTime.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d0)
+                ? d0.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture) : s ?? "";
+            // TCHDon 3 / 4 (QĐ 1233/QĐ-CT): thay thế / điều chỉnh cho nhiều hoá đơn theo bảng kê 01/BK-ĐCTT (SBKCLQuan, NBKCLQuan).
+            var rp = sec.AddParagraph(tch is "3" or "4"
+                ? $"({kind} các hoá đơn theo bảng kê 01/BK-ĐCTT số {V(rel, "SBKCLQuan")} ngày {Day(V(rel, "NBKCLQuan"))})"
+                : $"({kind} hoá đơn mẫu số {V(rel, "KHMSHDCLQuan")}, ký hiệu {V(rel, "KHHDCLQuan")}, số {V(rel, "SHDCLQuan")}, ngày {Day(V(rel, "NLHDCLQuan"))})");
             rp.Format.Alignment = ParagraphAlignment.Center;
             rp.Format.Font.Bold = true;
             rp.Format.Font.Size = 9;

@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-13 — Bảng kê hoá đơn đã lập sai 01/BK-ĐCTT
+- Màn mới **Bảng kê hoá đơn đã lập sai (01/BK-ĐCTT)** (Hoá đơn điện tử): nhiều hoá đơn của cùng một người mua, lập trong cùng tháng và cùng sai thông tin →
+  **một hoá đơn thay thế hoặc điều chỉnh** kèm bảng kê (Thông tư 91/2026/TT-BTC).
+- Thay thế: lập hoá đơn xử lý rồi sửa các chứng từ bán hàng; phát hành xong các hoá đơn cũ chuyển "đã bị thay thế". Điều chỉnh: mỗi hoá đơn chọn một chứng từ
+  chênh lệch (hoá đơn bổ sung hoặc hàng bán trả lại / giảm giá).
+- Bảng kê tự tính thông tin trước / sau / chênh lệch và ghi chú từng dòng; **tải mẫu Excel 28 cột** đúng mẫu để hai bên ký.
+- Chặn xử lý đơn lẻ song song với bảng kê; hoá đơn đã điều chỉnh thì lần sau tiếp tục điều chỉnh, hoá đơn thay thế thì tiếp tục thay thế.
+- Kết nối Viettel chưa hỗ trợ hoá đơn cho nhiều hoá đơn (chờ tài liệu tích hợp) — phần mềm báo rõ, không gửi.
+
 ## 2026-12-13 — Hoá đơn điện tử theo định dạng 2.1.1 của Cục Thuế
 - XML hoá đơn theo định dạng mới 2.1.1 (Quyết định 1233/QĐ-CT ngày 27/8/2026); cơ quan thuế chỉ nhận định dạng cũ 2.1.0 đến hết 31/12/2026.
 - Lập **hoá đơn thay thế / điều chỉnh** chọn **lý do** theo danh mục của Cục Thuế (mặc định: hoá đơn lập sai; hàng bán trả lại); hoá đơn từ máy tính tiền lập

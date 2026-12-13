@@ -17,6 +17,7 @@ import { ApiKeyScreen, HrCostBatchScreen, PayrollBatchScreen } from './payroll/P
 import { EInvoiceScreen, EInvoiceSettingsScreen } from './einvoice/EInvoiceScreens';
 import { EInvoiceRegistrationScreen } from './einvoice/EInvoiceRegistrationScreen';
 import { EInvoiceErrorNoticeScreen } from './einvoice/EInvoiceErrorNoticeScreen';
+import { EInvoiceErrorListScreen } from './einvoice/EInvoiceErrorListScreen';
 import { EInvoiceMonitorScreen } from './einvoice/EInvoiceMonitorScreen';
 import { EInvoiceConnectionScreen } from './einvoice/EInvoiceConnectionScreen';
 import { MailSettingsScreen } from './system/MailSettingsScreen';
@@ -303,6 +304,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/einvoice-series', title: 'Mẫu số, ký hiệu hoá đơn', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt khoi tao mau ky hieu mau so nam co ma khong ma', render: () => <CatalogScreen key="einv-series" spec={einvoiceSeriesCatalog} /> },
   { key: 'sales/einvoice-registration', title: 'Đăng ký sử dụng hoá đơn điện tử (01/ĐKTĐ-HĐĐT)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt dang ky thay doi thong tin su dung 01 dktd chung thu so co quan thue chap nhan', render: () => <EInvoiceRegistrationScreen /> },
   { key: 'sales/einvoice-error-notices', title: 'Thông báo hoá đơn đã lập sai (04/SS-HĐĐT)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt thong bao hoa don da lap sai sai sot 04 ss giai trinh ra soat 01 tb rsdt', render: () => <EInvoiceErrorNoticeScreen /> },
+  { key: 'sales/einvoice-error-lists', title: 'Bảng kê hoá đơn đã lập sai (01/BK-ĐCTT)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt bang ke 01 bk dctt dieu chinh thay the nhieu hoa don cung nguoi mua cung thang lap sai', render: () => <EInvoiceErrorListScreen /> },
   { key: 'sales/einvoice-problems', title: 'Hoá đơn điện tử cần xử lý (không hợp lệ)', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt hoa don khong hop le loi tu choi cap ma cho ket qua chua co ma huy chua thong bao nhap', render: () => <EInvoiceMonitorScreen key="p" tab="problems" /> },
   { key: 'sales/einvoice-events', title: 'Lịch sử truyền nhận hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt lich su truyen nhan co quan thue nha cung cap gui phat hanh huy', render: () => <EInvoiceMonitorScreen key="e" tab="events" /> },
   { key: 'sales/einvoice-connections', title: 'Kết nối nhà cung cấp hoá đơn điện tử', module: 'sales', group: 'Hoá đơn điện tử', perm: 'voucher.view', keywords: 'hddt ket noi nha cung cap viettel sinvoice tai khoan api ky so hsm', render: () => <EInvoiceConnectionScreen /> },
