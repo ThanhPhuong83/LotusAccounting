@@ -2,7 +2,7 @@
 # số liệu nhận xét), câu trả lời hiện lại tên thật, công cụ nhận mã đối tượng; từ khoá chặn (sửa được, khớp nguyên từ, bỏ dấu), nhật ký; quyền từng công cụ
 # (chỉ gửi công cụ có quyền, máy chủ chặn công cụ ngoài quyền). Tự chạy máy chủ AI giả (tests/live/fake_ai.py) cổng 9556.
 # Chạy: python -I tests/live/t229.py run | clean.
-import datetime, json, os, subprocess, sys, time, urllib.request, urllib.error
+import datetime, json, os, re, subprocess, sys, time, urllib.request, urllib.error
 sys.stdout.reconfigure(encoding="utf-8")
 
 B = "http://localhost:5190/api"
@@ -143,7 +143,10 @@ if step == "run":
         tool_names = [t["name"] for t in reqs[0]["body"]["tools"]]
         check(len(tool_names) == 15 and "find_accounts" not in tool_names and "customer_segments" not in tool_names, "chỉ gửi công cụ có quyền")
         res = reqs[1]["body"]["messages"][-1]["content"][0]["content"]
-        check("[ĐT:KH001]" in res and "An Phát" not in res and '"balance":144717500' in res, f"kết quả công cụ đã che, số tiền giữ: {res[:160]}")
+        bal = sql("select coalesce(sum(l.debit - l.credit), 0)::numeric(18,2) from ledger_entries l join partners p on p.id = l.partner_id"
+                  " where l.company_id = 1 and l.account like '131%' and p.code = 'KH001' and l.voucher_date <= current_date")
+        bal = bal.split(".")[0]
+        check("[ĐT:KH001]" in res and "An Phát" not in res and re.search(rf'"balance":{bal}(\.0+)?[,}}]', res), f"kết quả công cụ đã che, số tiền giữ ({bal}): {res[:160]}")
         u = last_usage(uid).split("|")
         check(u[0] == "ok" and int(u[2]) >= 4, f"nhật ký: ok, che {u[2]} chỗ")
         msgs = call("GET", f"/assistant/conversations/{r['conversation_id']}", token=U)

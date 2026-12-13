@@ -14,7 +14,9 @@
 - B3 còn có thể: áp hướng dẫn / tài liệu cho nhận xét tài chính; đọc PDF ảnh quét bằng OCR sẵn có; .doc / .xlsx; tìm theo nghĩa (vector) khi kho lớn;
   phiên bản tài liệu / ngày hiệu lực; phân quyền tài liệu theo vai trò.
 - B4 còn có thể: che tên nhân viên trong số liệu lương (hiện theo danh mục đối tượng), cấu hình từ khoá theo đơn vị, nhận diện thêm mẫu (số hộ chiếu, biển số).
-- Còn trong danh sách đề xuất (chờ người dùng chọn): A4 SSO / LDAP / IP; C1 nhật ký thay đổi theo trường, C2 nhật ký lỗi, C3 vận hành (sao lưu
+- C1 nhật ký thay đổi (191) còn có thể: khôi phục giá trị cũ từ nhật ký; xuất Excel; ghi cả bảng nghiệp vụ khác (lệnh sản xuất, hợp đồng…) bằng migration gắn
+  `trg_change_log`; phân vùng / lưu trữ lạnh khi bảng lớn; lịch sử thay đổi trên màn cấu hình hệ thống từng mục.
+- Còn trong danh sách đề xuất (chờ người dùng chọn): C2 nhật ký lỗi, C3 vận hành (sao lưu
   CSDL / khôi phục thử / tác vụ nền), C4 lịch sử nhập Excel; D1 văn bản pháp luật + soát tham số, D2 kênh SMS / Zalo, D3 nhắc duyệt quá hạn, D4 webhook / nhật ký
   tích hợp, D5 cấu hình cột theo đơn vị, D6 hướng dẫn / issue, D7 bảo vệ dữ liệu cá nhân.
 - Xác thực 2 lớp còn có thể: đăng nhập SSO + 2 lớp (khi làm A4), mã qua SMS / Zalo (D2), khoá bảo mật phần cứng / passkey (WebAuthn), cảnh báo email khi đăng nhập

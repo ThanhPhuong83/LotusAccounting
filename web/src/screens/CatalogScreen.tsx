@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Paperclip, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { History, Paperclip, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ChangeHistoryDialog } from '../components/ChangeHistory';
 import { AttachmentPanel, AttachmentsDialog, FileCountCell, finishPending, type AttachOwner } from '../components/Attachments';
 import { DataGrid, type Column } from '../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../components/inputs';
@@ -46,6 +47,8 @@ export type CatalogSpec = {
   toolbar?: (sel: Row | null, reload: () => void) => ReactNode;
   /** Có tệp đính kèm (hợp đồng, giấy tờ…): cột "Tệp" (máy chủ trả file_count), khung tệp trong hộp thoại sửa. */
   attachments?: AttachOwner;
+  /** Bảng CSDL có nhật ký thay đổi theo trường (191): nút "Lịch sử" trên thanh công cụ / menu dòng. */
+  history?: string;
   /** Giá trị mặc định nạp từ máy chủ khi thêm mới (gộp đè lên defaults). */
   loadDefaults?: () => Promise<Record<string, unknown>>;
   /** Khi một ô đổi giá trị: trả các ô khác cần đổi theo (vd nhập mật khẩu mới → bật "bắt đổi mật khẩu" theo chính sách). */
@@ -58,6 +61,7 @@ export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
   const [sel, setSel] = useState<Row | null>(null);
   const [editing, setEditing] = useState<Row | 'new' | null>(null);
   const [filesOf, setFilesOf] = useState<Row | null>(null);
+  const [historyOf, setHistoryOf] = useState<Row | null>(null);
   const canEdit = can(spec.editPerm);
   const rowName = (r: Row) => String(r.code ?? r.username ?? r.name ?? r.id);
   const columns = useMemo<Column<Row>[]>(
@@ -117,6 +121,11 @@ export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
             <Trash2 size={15} /> Xoá
           </button>
         )}
+        {spec.history && (
+          <button className="btn" disabled={!sel} onClick={() => sel && setHistoryOf(sel)} title="Lịch sử thay đổi" data-testid="cat-history">
+            <History size={15} /> Lịch sử
+          </button>
+        )}
         {spec.toolbar && <><span className="toolbar-sep" />{spec.toolbar(rows.find((r) => r.id === sel?.id) ?? null, load)}</>}
         <span className="toolbar-sep" />
         <button className="icon-btn" onClick={load} title="Làm tươi">
@@ -135,6 +144,7 @@ export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
             { label: 'Sửa', icon: <Pencil size={14} />, onClick: () => setEditing(r), disabled: !canEdit },
             ...(spec.canDelete !== false ? [{ label: 'Xoá', icon: <Trash2 size={14} />, onClick: () => remove(r), disabled: !canEdit, danger: true }] : []),
             ...(spec.attachments ? [{ label: 'Tệp đính kèm…', icon: <Paperclip size={14} />, onClick: () => setFilesOf(r) }] : []),
+            ...(spec.history ? [{ label: 'Lịch sử thay đổi…', icon: <History size={14} />, onClick: () => setHistoryOf(r) }] : []),
           ]}
           rowClass={(r) => (r.is_active === false ? 'row-inactive' : undefined)}
           loading={loading}
@@ -142,6 +152,7 @@ export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
           exportName={spec.title}
         />
       </div>
+      {historyOf && spec.history && <ChangeHistoryDialog table={spec.history} id={historyOf.id} title={rowName(historyOf)} onClose={() => setHistoryOf(null)} />}
       {editing && (
         <CatalogForm
           spec={spec}

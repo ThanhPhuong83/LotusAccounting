@@ -921,3 +921,13 @@
 - POST / PUT `/users`: `must_change_password` bỏ trống = theo `pw_force_change` (mặc định bật) khi có đặt mật khẩu. **Kịch bản live tạo người dùng rồi đăng nhập bằng
   mật khẩu đó phải gửi `"must_change_password": False`.**
 - Hết hạn / không đạt chính sách chỉ nhắc (quyết định người dùng 13/12) — không chặn đăng nhập. `password_policy_ok` cập nhật ở mỗi lần đăng nhập bằng mật khẩu.
+
+## Nhật ký thay đổi theo trường (191)
+- Ghi bằng trigger `erp_change_log()` (AFTER I/U/D FOR EACH ROW) — mọi đường ghi đều được ghi. Bảng mới cần nhật ký: migration mới
+  `create trigger trg_change_log after insert or update or delete on X for each row execute function erp_change_log('<cột khoá>', '<cột cha>', '<bảng cha>')`,
+  rồi thêm nhãn bảng / trường và quyền xem ở `ChangeLogRules` (TableLabels, FieldLabels, ViewPermission; bảng không có trong ViewPermission → 404).
+- Ai / đơn vị / nguồn: `Db.OpenAsync` luôn `set_config('erp.user_id'|'erp.company_id'|'erp.source', …, false)` theo HttpContext hiện tại — kết nối mở ngoài yêu cầu
+  (tiến trình nền) ghi người rỗng. Không mở kết nối Npgsql trực tiếp ngoài `Db` nếu muốn ghi đúng người.
+- Không ghi: cột hệ thống (created/updated/posted_*, last_login_at, failed_count, locked_*…) và cột `%_enc` / `%_hash` / `%secret%` — cột bí mật mới phải đặt tên theo quy ước này.
+- Dòng con (voucher_lines, trade_lines, order_lines…) lưu kiểu xoá hết rồi thêm lại: hiển thị ghép theo line_no (`ChangeLogRules.Collapse`).
+- Mặc định giữ mãi; `change_log_settings.retention_years` > 0 thì ChangeLogPurgeWorker xoá phần quá hạn.

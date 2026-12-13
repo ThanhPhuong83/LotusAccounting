@@ -339,6 +339,14 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .hbar-fill { height: 12px; border-radius: 0 4px 4px 0; transition: opacity 0.12s; }
 .hbar-value { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 12px; }
 .mini-table { width: 100%; border-collapse: collapse; }
+.cl-groups { display: flex; flex-direction: column; gap: 10px; }
+.cl-group { border: 1px solid var(--border-light, #e5e5e5); border-radius: 8px; padding: 8px 10px; background: var(--surface, #fff); }
+.cl-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.cl-sub { margin: 6px 0 2px; font-size: 13px; }
+.cl-child { margin-left: 14px; }
+.cl-fields td.cl-label { width: 28%; color: var(--muted, #666); }
+.cl-fields td.cl-old { color: var(--err, #b42318); text-decoration: line-through; text-decoration-color: rgba(180, 35, 24, .35); width: 36%; }
+.cl-fields td.cl-new { color: var(--ok, #067647); width: 36%; }
 .mini-table th, .mini-table td { padding: 6px 8px; border-bottom: 1px solid var(--border-light); text-align: left; }
 .mini-table .num { text-align: right; }
 .recent { list-style: none; margin: 0; padding: 0; }

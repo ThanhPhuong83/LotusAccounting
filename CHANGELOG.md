@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-13 — Nhật ký thay đổi dữ liệu theo từng trường
+- Mỗi lần thêm / sửa / xoá danh mục, cấu hình hệ thống và chứng từ đều được ghi lại: ai làm, lúc nào, thao tác nào, trường nào đổi từ giá trị gì sang giá trị gì.
+  Ghi ngay trong cơ sở dữ liệu nên không sót đường nhập nào (màn hình, nhập Excel, tích hợp API). Mật khẩu, khoá bí mật không bao giờ được ghi.
+- Nút **Lịch sử thay đổi** trên các danh mục, hệ thống tài khoản và chứng từ: xem lịch sử của bản ghi đang chọn; chứng từ hiện cả đầu phiếu và từng dòng
+  (dòng nào sửa, thêm, xoá — dòng không đổi không hiện). Mã đối tượng, tài khoản, người dùng… hiện dạng "mã - tên".
+- **Hệ thống › Nhật ký thay đổi dữ liệu** (quản trị): lọc theo khoảng ngày, loại dữ liệu, người sửa, thao tác, tìm theo giá trị / mã; cài thời gian lưu
+  (mặc định giữ mãi; đặt số năm thì tự xoá phần quá hạn, có nút xoá ngay).
+
 ## 2026-12-13 — Dữ liệu kế toán giả lập hai năm cho đơn vị dev 01
 - Dựng dữ liệu sản xuất, thương mại và dịch vụ từ 01/01/2025 đến 13/12/2026 theo yêu cầu; vốn góp 50 tỷ, số dư đầu kỳ cân và giữ lại tồn kho TU01 / KE01.
 - Có 220 chứng từ đã ghi sổ. Doanh thu năm 2025 là 60 tỷ; doanh thu đến 13/12/2026 là 65,66 tỷ, tăng 15% so với cùng kỳ 2025; kế hoạch cả năm 2026 là 69 tỷ. Cơ cấu doanh thu: thành phẩm 55%, hàng thương mại 30%, dịch vụ 15%.

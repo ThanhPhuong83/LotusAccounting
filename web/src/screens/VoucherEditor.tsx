@@ -3,6 +3,7 @@ import { Plus, Printer, Save, Trash2, BookCheck } from 'lucide-react';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../components/inputs';
 import { Dialog, toast } from '../components/ui';
 import { AttachmentPanel, finishPending } from '../components/Attachments';
+import { ChangeHistoryButton } from '../components/ChangeHistory';
 import { ApprovalPanel, type SavedWithApproval } from '../components/ApprovalPanel';
 import { errorText, get, post, put } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
@@ -293,6 +294,7 @@ export function VoucherEditor(props: {
         <>
           {err && <div className="form-error grow">{err}</div>}
           {!err && <span className="muted small grow">Ctrl+S: lưu và ghi sổ · Esc: đóng</span>}
+          {props.id !== null && <ChangeHistoryButton table="vouchers" id={props.id} title={head.voucher_no ?? undefined} />}
           <button className="btn" onClick={props.onClose}>Đóng</button>
           <button className="btn" disabled={busy} onClick={() => save(false)}>
             <Save size={15} /> Lưu nháp

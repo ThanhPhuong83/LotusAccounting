@@ -8,14 +8,48 @@ namespace ScarletSails.Erp.Api.Infrastructure;
 public sealed class Db : IDisposable
 {
     private readonly NpgsqlDataSource _source;
+    private readonly IHttpContextAccessor? _http;
 
-    public Db(string connectionString)
+    public Db(string connectionString, IHttpContextAccessor? http = null)
     {
         _source = NpgsqlDataSource.Create(connectionString);
+        _http = http;
     }
 
+    /// <summary>
+    /// Mở kết nối và đặt biến phiên cho nhật ký thay đổi theo trường (191): erp.user_id / erp.company_id / erp.source.
+    /// Luôn đặt (rỗng khi không có người dùng — tác vụ nền, đăng nhập) để kết nối lấy lại từ pool không mang người dùng của yêu cầu trước.
+    /// </summary>
     public async Task<NpgsqlConnection> OpenAsync(CancellationToken ct = default)
-        => await _source.OpenConnectionAsync(ct);
+    {
+        var conn = await _source.OpenConnectionAsync(ct);
+        var (user, company, source) = ChangeContext(_http?.HttpContext);
+        try
+        {
+            await using var cmd = new NpgsqlCommand(
+                "select set_config('erp.user_id', $1, false), set_config('erp.company_id', $2, false), set_config('erp.source', $3, false)", conn);
+            cmd.Parameters.Add(new NpgsqlParameter { Value = user });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = company });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = source });
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        catch
+        {
+            await conn.DisposeAsync();
+            throw;
+        }
+        return conn;
+    }
+
+    internal static (string User, string Company, string Source) ChangeContext(HttpContext? ctx)
+    {
+        if (ctx is null) return ("", "", "");
+        var uid = ctx.User.FindFirst("sub")?.Value;   // như HttpContext.UserId()
+        var user = int.TryParse(uid, out var u) ? u.ToString() : "";
+        var company = ctx.Items.TryGetValue("company_id", out var c) && c is int cid ? cid.ToString() : "";
+        var source = $"{ctx.Request.Method} {ctx.Request.Path}";
+        return (user, company, source.Length > 200 ? source[..200] : source);
+    }
 
     public void Dispose() => _source.Dispose();
 

@@ -17,7 +17,8 @@ var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOp
 if (jwt.Key.Length < 32)
     throw new InvalidOperationException("Jwt:Key phải dài tối thiểu 32 ký tự (đặt qua biến môi trường Jwt__Key ở máy chủ).");
 
-builder.Services.AddSingleton(new Db(connectionString));
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton(sp => new Db(connectionString, sp.GetRequiredService<IHttpContextAccessor>()));
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<SessionGuard>();
@@ -49,6 +50,8 @@ builder.Services.AddHostedService<TodoDigestWorker>();
 builder.Services.AddHostedService<RecurringVoucherWorker>();
 builder.Services.AddSingleton<IntraService>();
 builder.Services.AddHostedService<IntraWorker>();
+builder.Services.AddSingleton<ChangeLogService>();
+builder.Services.AddHostedService<ChangeLogPurgeWorker>();
 builder.Services.AddHostedService<EInvoiceSyncWorker>();
 builder.Services.AddSingleton<AttachmentStore>();
 builder.Services.AddSingleton<OcrService>();
@@ -239,6 +242,7 @@ AssetExtraEndpoints.Map(api);
 TaxExtraEndpoints.Map(api);
 AnomalyEndpoints.Map(api);
 SystemExtraEndpoints.Map(api);
+ChangeLogEndpoints.Map(api);
 TaxCitEndpoints.Map(api);
 TaxCitAnnualEndpoints.Map(api);
 TaxVatReductionEndpoints.Map(api);

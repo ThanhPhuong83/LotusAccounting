@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../components/DataGrid';
+import { ChangeHistoryButton } from '../components/ChangeHistory';
 import { Combo } from '../components/inputs';
 import { Dialog, confirmDialog, toast } from '../components/ui';
 import { del, errorText, post, put } from '../lib/api';
@@ -55,6 +56,7 @@ export function AccountsScreen() {
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && remove(sel)}>
           <Trash2 size={15} /> Xoá
         </button>
+        <ChangeHistoryButton table="accounts" id={sel?.id} title={sel?.code} />
         <span className="toolbar-sep" />
         <span className="muted small">Tài khoản in đậm là tài khoản tổng hợp — chỉ hạch toán vào tài khoản chi tiết.</span>
         <button className="icon-btn" onClick={() => invalidate('accounts')} title="Làm tươi">

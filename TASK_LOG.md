@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Nhật ký thay đổi theo trường (191) — đợt "Hệ thống / AI" (C1)
+- Người dùng chọn: phạm vi danh mục + cấu hình + chứng từ; lưu trữ cấu hình được, mặc định không xoá; xem cả nút theo bản ghi lẫn màn hình tập trung.
+- 191: bảng `change_log` (tx_id = txid_current, đơn vị, người dùng, nguồn "METHOD đường dẫn", bảng, khoá dòng, bảng / khoá cha, I/U/D, changes jsonb {cột:[cũ,mới]});
+  `change_log_settings` (retention_years 0..100, 0 = giữ mãi); trigger `erp_change_log()` AFTER I/U/D gắn 74 bảng (danh mục, cấu hình, vouchers / voucher_lines /
+  trade_lines, orders / order_lines…); bỏ cột hệ thống (created/updated/posted_*, đếm sai, khoá…) và cột `%_enc` / `%_hash` / `%secret%`; giá trị > 1000 ký tự bị cắt;
+  UPDATE không đổi gì thì không ghi.
+- `Db.OpenAsync` đặt `erp.user_id` / `erp.company_id` / `erp.source` cho mỗi kết nối (lấy từ HttpContext; không có yêu cầu → rỗng), trigger đọc lại.
+- API: GET /change-log/record?table=&id= (quyền theo loại dữ liệu: chứng từ voucher.view, AI ai.admin, cấu hình sys.admin, danh mục cat.view; bản ghi đơn vị khác → 404);
+  quản trị GET /admin/change-log (từ / đến mặc định 30 ngày, bảng gồm cả dòng con, người, thao tác, trường, tìm), GET / PUT /change-log/settings, POST /change-log/purge;
+  tiến trình nền ChangeLogPurgeWorker 6 giờ một lần (`ChangeLog:PurgeEnabled=false` để tắt). Hiển thị: gom theo giao dịch + bản ghi cha, dòng con xoá-thêm lại
+  được ghép theo line_no thành "sửa", khoá ngoại hiện "mã - tên", người / bản ghi đã xoá vẫn hiện.
+- Web: ChangeHistory (nút + hộp thoại) ở 27 danh mục, hệ thống tài khoản, chứng từ; màn Hệ thống › Nhật ký thay đổi dữ liệu (lọc + thời gian lưu).
+- Kiểm thử: unit 1190/1190 (ChangeLogTests mới); tsc sạch; t235 OK; ui/erp-235-shot.js OK (đã xem ảnh); reg238 41/42 — t229 gán cứng số dư KH001, đã sửa tính từ sổ cái, chạy lại OK.
+- Ghi chú: sau khi dựng dữ liệu giả lập hai năm (d172a2c), mốc sau clean đổi thành 220 chứng từ / 1.414 dòng sổ cái.
+
 ## 2026-12-13 — Claude — Dựng dữ liệu kế toán giả lập hai năm cho đơn vị 01
 - Người dùng cho phép thay bộ dữ liệu kế toán hiện có của đơn vị dev 01; giữ danh mục, người dùng, quyền, cấu hình hệ thống, TSCĐ và tồn đầu kỳ TU01 / KE01.
 - Ngày bắt đầu 01/01/2025; vốn góp TK 4111 là 50 tỷ. Số dư đầu kỳ cân 50,15 tỷ mỗi bên: Nợ 1111 150 triệu, 1121 49,242 tỷ, 1561 158 triệu, 2112 600 triệu; Có 2141 150 triệu, 4111 50 tỷ.
