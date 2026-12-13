@@ -305,6 +305,17 @@ public static class TodoEndpoints
                 + " Xem ở Khả năng đáp ứng đơn bán.", rows.Count, null, "sales/availability"));
         });
 
+        // Sổ thông báo của cơ quan thuế (179): thông báo phải xử lý (01/TB-RSĐT hạn 02 ngày, 01/TB-BSTT-NNT theo hạn ghi trên thông báo, 01/TB-KTT) và kết quả
+        // không tiếp nhận / không chấp nhận chưa xử lý.
+        await Try("einvoice-tax-notice", async () =>
+        {
+            var o = await EInvoiceTaxNoticeEndpoints.OpenAsync(conn, companyId, today);
+            if (o.Open == 0) return;
+            items.Add(new("einvoice-tax-notice", o.Overdue > 0 ? "high" : "warn", $"{o.Open} thông báo của cơ quan thuế về hoá đơn chưa xử lý",
+                (o.Overdue > 0 ? $"{o.Overdue} thông báo quá hạn; " : "") + (o.NextDue is DateTime nd ? $"hạn gần nhất {Day(nd)}; " : "") + $"mẫu: {o.Forms}."
+                + " Xem ở Hoá đơn › Sổ thông báo của cơ quan thuế.", o.Open, null, "invoice/tax-notices"));
+        });
+
         // Chiết khấu thương mại theo doanh số (157): kỳ đã kết thúc chưa quyết toán (kể cả kỳ không đạt bậc — chốt kỳ không có chiết khấu).
         await Try("rebate-settle", async () =>
         {

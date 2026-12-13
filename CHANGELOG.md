@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-13 — Sổ thông báo của cơ quan thuế
+- Màn mới **Hoá đơn › Sổ thông báo của cơ quan thuế**: ghi các thông báo nhận được (tiếp nhận / chấp nhận đăng ký, kết quả xử lý hoá đơn sai sót, hoá đơn cần
+  rà soát, kết quả kiểm tra dữ liệu, giải trình bổ sung thông tin, ngừng / tiếp tục sử dụng hoá đơn, chuyển sang hoá đơn có mã…), hạn xử lý, trạng thái; lọc
+  thông báo chưa xử lý; kết quả đã ghi ở tờ khai đăng ký, 04/SS, bảng tổng hợp hiện chung trong sổ.
+- Thông báo hoá đơn cần rà soát: hạn 02 ngày kể từ ngày nhận, đối chiếu hoá đơn trong phần mềm, lập ngay thông báo 04/SS giải trình; gửi 04/SS thì coi là đã trả lời.
+- Có thông báo ngừng sử dụng hoá đơn đang hiệu lực thì không phát hành được hoá đơn cho tới khi ghi thông báo tiếp tục sử dụng.
+- Việc cần làm nhắc thông báo của cơ quan thuế chưa xử lý / quá hạn.
+
 ## 2026-12-13 — Căn cứ với người mua khi điều chỉnh / thay thế hoá đơn lập sai; bảng kê chiết khấu thương mại
 - Phát hành hoá đơn điều chỉnh / thay thế cho hoá đơn đã lập sai: chọn **căn cứ với người mua** — văn bản thoả thuận (người mua là tổ chức, hộ / cá nhân kinh
   doanh), đã thông báo cho người mua cá nhân, thông báo trên trang thông tin điện tử của người bán, hoặc mua bán trên sàn thương mại điện tử — kèm số / nội dung và

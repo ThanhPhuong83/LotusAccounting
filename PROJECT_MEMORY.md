@@ -798,6 +798,13 @@
 - 04/SS-HĐĐT theo ngày thông báo: < 01/6/2025 mẫu TT 78 (cancel/adjust/replace/explain, có XML); ≥ 01/6/2025 mẫu 9 cột (notify = loại 1, explain = loại 2),
   XML 2.1.1 theo QĐ 1233/QĐ-CT (Loai 1/2 = cột 8, không còn TCTBao) + Excel `/xlsx`.
 
+## Sổ thông báo của cơ quan thuế (179)
+- `einvoice_tax_notices` (form tndt / dkdt / ssdt / rsdt / ktdl / bstt / nsd / sd / sdps / ktt / other — mẫu Phụ lục IV TT 91) + `einvoice_tax_notice_lines`
+  (hoá đơn nêu trên thông báo, khớp `einvoice_id` theo mẫu + ký hiệu + số). `TaxNoticeRules` (EInvoiceTaxNotice.cs): hạn RSĐT = ngày nhận + 2 (mẫu 01/TB-RSĐT),
+  BSTT bắt buộc nhập hạn theo thông báo; trạng thái open khi mẫu phải xử lý (rsdt, bstt, ktt) hoặc kết quả rejected; RSĐT trả lời = 04/SS loại 2 gắn
+  `reply_error_notice_id` ở trạng thái sent / accepted (hiển thị "replied"). `IssueAsync` gọi `StopErrorAsync`: 01/TB-NSD đang hiệu lực (scope all / cash_register
+  với ký hiệu M) chặn 409, trừ khi có 01/TB-SD hiệu lực từ sau thời điểm ngừng. Danh sách gộp kết quả 01/ĐKTĐ, 04/SS, 01/TH-HĐĐT (chỉ đọc). Việc cần làm `einvoice-tax-notice`.
+
 ## Căn cứ với người mua khi xử lý hoá đơn lập sai (178)
 - `einvoices.buyer_ack_kind` agreement / notice / website / platform + `agreement_desc` / `agreement_date` (số / nội dung, ngày). `BuyerAckRules` (EInvoice.cs):
   bắt buộc khi hoá đơn xử lý có lý do 13 / 14 (bảng kê 01/BK-ĐCTT: lý do của bảng kê; không ghi lý do: mặc định theo loại), trừ mẫu 6 và ký hiệu (mới hoặc bị xử lý)

@@ -553,6 +553,9 @@ public sealed partial class EInvoiceService(Db db)
         // Thay thế / điều chỉnh cho nhiều hoá đơn theo bảng kê 01/BK-ĐCTT (174).
         var listed = await ListRelationOf(conn, tx, companyId, inv.ErrorListId);
         if (listed is not null && inv.ErrorListId is int elid) await CheckListedIssueAsync(conn, tx, elid, provider, cn?.Id, listed, date);
+        // Thông báo ngừng / tạm ngừng sử dụng hoá đơn của cơ quan thuế (01/TB-NSD) đang hiệu lực tại thời điểm lập → không phát hành (179).
+        if (await EInvoiceTaxNoticeEndpoints.StopErrorAsync(conn, tx, companyId, date == today ? DateTime.Now : date.AddDays(1).AddSeconds(-1), s.Serial) is { } stopErr)
+            throw new ErpException(stopErr, 409);
         // Phiếu xuất kho điện tử (176): dựng từ phiếu chuyển kho + thông tin vận chuyển; nhà cung cấp phải hỗ trợ gửi phiếu xuất kho.
         var stock = await IsStockVoucher(conn, tx, inv.VoucherId);
         // Căn cứ với người mua (thay thế / điều chỉnh): nhập khi phát hành, giữ cho lần phát hành lại. Hoá đơn lập sai (lý do 13 / 14) bắt buộc có

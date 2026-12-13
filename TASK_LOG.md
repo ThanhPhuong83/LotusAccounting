@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Sổ thông báo của cơ quan thuế (179)
+- Người dùng: "PXK thay thế không cần căn cứ ok, làm tiếp phần 4" (ghi TODO). Căn cứ: Phụ lục IV TT 91/2026/TT-BTC — 01/TB-TNĐT, 01/TB-ĐKĐT (Điều 15),
+  01/TB-SSĐT, 01/TB-RSĐT (khoản 3, 4 Điều 10: CQT phát hiện hoá đơn lập sai → người bán rà soát, điều chỉnh / thay thế; mẫu ghi "trong thời gian 02 ngày kể từ
+  ngày nhận được thông báo … thực hiện thông báo với cơ quan thuế"; 04/SS cột (8) "giải trình" khi CQT thông báo), 01/TB-KTDL, 01/TB-BSTT-NNT ("trước ngày …"),
+  01/TB-NSD / 01/TB-SD / 01/TB-SDPS (Điều 8: dùng hoá đơn từ khi ngừng có hiệu lực là không hợp pháp), 01/TB-KTT.
+- 179: `einvoice_tax_notices`, `einvoice_tax_notice_lines`. Domain `TaxNoticeRules`; API `/einvoice/tax-notices` (forms, danh sách năm + đang mở năm trước + kết quả từ
+  01/ĐKTĐ / 04/SS / 01/TH-HĐĐT, ghi / sửa / xoá, đã xử lý / mở lại, lập 04/SS giải trình từ RSĐT); chặn phát hành theo 01/TB-NSD; việc cần làm.
+- Web: **Hoá đơn › Xử lý sai sót › Sổ thông báo của cơ quan thuế** (`invoice/tax-notices`).
+- Chưa làm (TODO): nhận thông báo tự động từ nhà cung cấp, đính kèm tệp, TThai 4 của 01/TH-HĐĐT, chặn theo 01/TB-KTT; hỏi kế toán trưởng cách tính 02 ngày.
+- Test: tsc sạch; unit 1046/1046 (EInvoiceTaxNoticeTests); t223 mới; hồi quy reg226 26/26 đạt, nền sạch; ui/erp-tax-notice-shot.js TẤT CẢ OK.
+
 ## 2026-12-13 — Claude — Căn cứ với người mua khi xử lý hoá đơn lập sai + bảng kê chiết khấu thương mại (178)
 - Người dùng: "bỏ qua TH-DT và TTGD, làm tiếp phần 3" (ghi TODO). Căn cứ: điểm b khoản 1 Điều 10 TT 91/2026/TT-BTC (trước khi điều chỉnh / thay thế hoá đơn lập
   sai: văn bản thoả thuận ghi rõ sai sót với người mua là tổ chức, hộ / cá nhân kinh doanh; thông báo người mua cá nhân hoặc trên trang thông tin điện tử của người
