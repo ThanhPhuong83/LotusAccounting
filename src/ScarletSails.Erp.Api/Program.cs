@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.IdentityModel.Tokens;
@@ -20,6 +21,11 @@ builder.Services.AddSingleton(new Db(connectionString));
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<SessionGuard>();
+// Data Protection: mã hoá bí mật lưu CSDL (bí mật xác thực 2 lớp). Máy chủ thật đặt DataProtection__KeysPath (thư mục riêng, sao lưu kèm) —
+// mất / đổi khoá thì bí mật cũ không giải được (người dùng phải cài lại 2 lớp). Không đặt: khoá mặc định của ASP.NET theo người dùng chạy dịch vụ.
+var dpb = builder.Services.AddDataProtection().SetApplicationName("ScarletSails.Erp");
+if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath) dpb.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+builder.Services.AddSingleton<MfaService>();
 builder.Services.AddSingleton<VoucherService>();
 builder.Services.AddSingleton<TradeService>();
 builder.Services.AddSingleton<PeriodEndService>();
@@ -140,6 +146,7 @@ api.MapGet("/ping", () => Results.Ok(new { status = "ok", server_time = DateTime
 SupportEndpoints.Map(api);
 SystemEndpoints.Map(api);
 LoginSecurityEndpoints.Map(api);
+MfaService.Map(api);
 CatalogEndpoints.Map(api);
 VoucherEndpoints.Map(api);
 ReportEndpoints.Map(api);

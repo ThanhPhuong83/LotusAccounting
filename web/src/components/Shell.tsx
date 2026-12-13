@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, KeyRound, ListChecks, LogOut, MonitorSmartphone, Search, Star } from 'lucide-react';
+import { Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, KeyRound, ListChecks, LogOut, MonitorSmartphone, Search, ShieldCheck, Star } from 'lucide-react';
 import { errorText, get, logout, put } from '../lib/api';
 import { toast } from './ui';
 import { MODULES, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, screenByKey, type ModuleKey, type ScreenDef } from '../screens/registry';
@@ -9,6 +9,7 @@ import { invalidate } from '../lib/catalog';
 import { CommandPalette } from './CommandPalette';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
 import { MySessionsDialog } from '../screens/system/LoginSessionsScreen';
+import { MyMfaDialog } from '../screens/system/MfaScreens';
 import { SKINS, setSkinPref, setThemePref, skinPref, themePref, type ThemePref } from '../lib/theme';
 import { screenIcon } from '../lib/screenIcons';
 import { ThinScroll } from './ThinScroll';
@@ -335,6 +336,7 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
   const [menu, setMenu] = useState<'company' | 'user' | null>(null);
   const [pwd, setPwd] = useState(false);
   const [mySessions, setMySessions] = useState(false);
+  const [myMfa, setMyMfa] = useState(false);
   // Tuỳ chọn cá nhân: nhận email tóm tắt việc cần làm mỗi sáng (đọc khi mở menu tài khoản).
   const [digest, setDigest] = useState<{ todo_digest: boolean; email: string | null } | null>(null);
   useEffect(() => {
@@ -420,6 +422,9 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
               <button className="top-menu-item" data-testid="my-sessions" onClick={() => { setMenu(null); setMySessions(true); }}>
                 <MonitorSmartphone size={15} /> Phiên đăng nhập của tôi
               </button>
+              <button className="top-menu-item" data-testid="my-mfa-open" onClick={() => { setMenu(null); setMyMfa(true); }}>
+                <ShieldCheck size={15} /> Xác thực 2 lớp
+              </button>
               {digest && (
                 <button className="top-menu-item" onClick={toggleDigest}
                   title={digest.email ? `Gửi tới ${digest.email} (khi đơn vị bật gửi thư)` : 'Tài khoản chưa có email — nhờ quản trị khai email để nhận thư'}>
@@ -452,6 +457,7 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
       </div>
       {pwd && <ChangePasswordDialog onClose={() => setPwd(false)} />}
       {mySessions && <MySessionsDialog onClose={() => setMySessions(false)} />}
+      {myMfa && <MyMfaDialog onClose={() => setMyMfa(false)} />}
     </header>
   );
 }

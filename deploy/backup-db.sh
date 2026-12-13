@@ -46,3 +46,16 @@ if [ -n "${ATTACH_DIR:-}" ] && [ -d "$ATTACH_DIR" ]; then
   echo "$(date '+%F %T') sao lưu tệp đính kèm $afile ($(du -h "$afile" | cut -f1))"
   find "$BACKUP_DIR" -maxdepth 1 -name "${db}_attachments_*.tar.gz" -mtime "+$KEEP_DAYS" -print -delete
 fi
+
+# Khoá mã hoá Data Protection (182 — bí mật xác thực 2 lớp mã hoá trong CSDL): mất khoá thì bản sao lưu CSDL khôi phục được nhưng người dùng phải cài lại 2 lớp.
+# Khôi phục: giải nén về đúng DataProtection__KeysPath trước khi chạy dịch vụ.
+if [ -z "${DP_KEYS_DIR:-}" ] && [ -n "${ENV_FILE:-}" ] && [ -f "$ENV_FILE" ]; then
+  DP_KEYS_DIR="$(grep -E '^DataProtection__KeysPath=' "$ENV_FILE" | head -1 | cut -d= -f2-)"
+fi
+if [ -n "${DP_KEYS_DIR:-}" ] && [ -d "$DP_KEYS_DIR" ]; then
+  kfile="$BACKUP_DIR/${db}_dpkeys_$(date +%Y%m%d_%H%M%S).tar.gz"
+  tar -czf "$kfile.part" -C "$DP_KEYS_DIR" .
+  mv "$kfile.part" "$kfile"
+  chmod 600 "$kfile"
+  find "$BACKUP_DIR" -maxdepth 1 -name "${db}_dpkeys_*.tar.gz" -mtime "+$KEEP_DAYS" -print -delete
+fi

@@ -5,7 +5,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record LoginInput(string Username, string Password);
+public sealed record LoginInput(string Username, string Password, string? DeviceToken = null);
 public sealed record ChangePasswordInput(string CurrentPassword, string NewPassword);
 public sealed record MyPreferencesInput(bool TodoDigest);
 public sealed record CompanyInput(string Code, string Name, string? TaxCode, string? Address, string? Phone, string? Email,
@@ -70,12 +70,7 @@ public static class SystemEndpoints
             if (Failures.TryGetValue(key, out var f) && f.count >= policy.MaxFailed && DateTime.UtcNow - f.first < TimeSpan.FromMinutes(10))
                 throw new ErpException("Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 10 phút.", 429);
 
-            var user = await conn.QuerySingleOrDefaultAsync<UserRow>("""
-                select u.id as "Id", u.username as "Username", u.full_name as "FullName", u.password_hash as "PasswordHash",
-                       u.is_admin as "IsAdmin", u.is_active as "IsActive", coalesce(r.permissions, '{}') as "Permissions",
-                       u.failed_count as "FailedCount", u.locked_at as "LockedAt", u.locked_until as "LockedUntil"
-                from users u left join roles r on r.id = u.role_id where lower(u.username) = @username
-                """, new { username });
+            var user = await conn.QuerySingleOrDefaultAsync<LoginUser>(LoginUser.Select + " where lower(u.username) = @username", new { username });
             async Task Fail(string reason, int? userId)
             {
                 await conn.ExecuteAsync("insert into login_failures(username, user_id, reason, ip, user_agent) values (@u, @userId, @reason, @ip, @ua)",
@@ -117,25 +112,20 @@ public static class SystemEndpoints
             }
             Failures.TryRemove(key, out _);
 
-            await using var tx = await conn.BeginTransactionAsync();
-            await conn.ExecuteAsync("update users set last_login_at = now(), failed_count = 0, locked_at = null, locked_until = null where id = @Id", new { user.Id }, tx);
-            // Một phiên mỗi tài khoản (chính sách): đăng nhập mới kết thúc các phiên khác.
-            if (policy.SingleSession) await guard.RevokeUserAsync(conn, tx, user.Id, "new-login", null);
-            var sid = Guid.NewGuid();
-            var expires = now.AddHours(policy.SessionHours);
-            await conn.ExecuteAsync("""
-                insert into login_sessions(sid, user_id, method, expires_at, ip, user_agent) values (@sid, @Id, 'password', @expires, @ip, @ua)
-                """, new { sid, user.Id, expires, ip, ua }, tx);
-            await Audit.WriteAsync(conn, tx, null, user.Id, "login", "auth", null, $"{username} — {ip}");
-            await tx.CommitAsync();
-            var perms = user.IsAdmin ? Perm.All : user.Permissions;
-            var (token, _) = tokens.Create(user.Id, user.Username, user.FullName, user.IsAdmin, perms, sid, expires);
-            return Results.Ok(new
+            // Xác thực 2 lớp (182): mật khẩu đúng nhưng phải qua lớp 2 → trả thử thách, chưa cấp phiên. Thiết bị tin cậy còn hạn thì bỏ qua.
+            var mfaPolicy = await guard.MfaPolicyAsync(conn);
+            var mfaState = await MfaService.StateAsync(conn, user.Id);
+            if (MfaRules.Required(mfaPolicy, mfaState.Enrolled, user.IsAdmin, user.RoleId))
             {
-                token, expires,
-                user = new { id = user.Id, username = user.Username, full_name = user.FullName, is_admin = user.IsAdmin, permissions = perms },
-                companies = await MyCompanies(conn, user.Id, user.IsAdmin),
-            });
+                if (await MfaService.TrustedDeviceAsync(conn, user.Id, input.DeviceToken, mfaPolicy))
+                    return await IssueSessionAsync(ctx, conn, tokens, guard, policy, user, "trusted-device", 0, null);
+                // Mật khẩu đúng: xoá đếm sai của mật khẩu; mã lớp 2 sai đếm tiếp từ đây (cùng ngưỡng khoá).
+                await conn.ExecuteAsync("update users set failed_count = 0, locked_at = null, locked_until = null where id = @Id", new { user.Id });
+                var challenge = await MfaService.StartChallengeAsync(conn, user, mfaPolicy, mfaState, ip, ua);
+                await Audit.WriteAsync(conn, null, null, user.Id, "login_mfa_challenge", "auth", null, $"{username} — {ip}");
+                return Results.Ok(new { mfa = challenge });
+            }
+            return await IssueSessionAsync(ctx, conn, tokens, guard, policy, user, "password", 0, null);
         });
 
         var auth = api.MapGroup("").RequireAuthorization();
@@ -284,6 +274,8 @@ public static class SystemEndpoints
                 await conn.ExecuteAsync("update users set password_hash = @h, failed_count = 0, locked_at = null, locked_until = null where id = @id",
                     new { h = PasswordHasher.Hash(input.Password), id }, tx);
                 if (input.IsActive) await guard.RevokeUserAsync(conn, tx, id, "password-reset", ctx.UserId(), id == ctx.UserId() ? ctx.Sid() : null);
+                // Đặt lại mật khẩu (thường do lộ mật khẩu): thiết bị tin cậy phải qua lại lớp 2 (182).
+                await conn.ExecuteAsync("update mfa_trusted_devices set revoked_at = now() where user_id = @id and revoked_at is null", new { id }, tx);
             }
             if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from users where is_admin and is_active)", transaction: tx))
                 throw new ErpException("Hệ thống phải còn ít nhất một quản trị đang hoạt động.");
@@ -513,17 +505,43 @@ public static class SystemEndpoints
         return perms;
     }
 
-    private sealed class UserRow
+    /// <summary>
+    /// Cấp phiên sau khi đã xác thực đủ (mật khẩu, và lớp 2 nếu bắt buộc): xoá đếm sai, một phiên mỗi tài khoản (chính sách), ghi phiên + token mang sid.
+    /// <paramref name="trustDays"/> &gt; 0: ghi nhớ thiết bị này, trả device_token cho trình duyệt giữ. <paramref name="recoveryCodes"/>: vừa cài ứng dụng xác thực.
+    /// </summary>
+    internal static async Task<IResult> IssueSessionAsync(HttpContext ctx, System.Data.Common.DbConnection conn, TokenService tokens, SessionGuard guard,
+        LoginPolicy policy, LoginUser user, string method, int trustDays, List<string>? recoveryCodes)
     {
-        public int Id { get; set; }
-        public string Username { get; set; } = "";
-        public string FullName { get; set; } = "";
-        public string PasswordHash { get; set; } = "";
-        public bool IsAdmin { get; set; }
-        public bool IsActive { get; set; }
-        public string[] Permissions { get; set; } = [];
-        public int FailedCount { get; set; }
-        public DateTime? LockedAt { get; set; }
-        public DateTime? LockedUntil { get; set; }
+        var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
+        var ua = ctx.Request.Headers.UserAgent.ToString() is { Length: > 0 } a ? a[..Math.Min(a.Length, 400)] : null;
+        var now = DateTime.UtcNow;
+        string? deviceToken = null;
+        await using var tx = await conn.BeginTransactionAsync();
+        await conn.ExecuteAsync("update users set last_login_at = now(), failed_count = 0, locked_at = null, locked_until = null where id = @Id", new { user.Id }, tx);
+        // Một phiên mỗi tài khoản (chính sách): đăng nhập mới kết thúc các phiên khác.
+        if (policy.SingleSession) await guard.RevokeUserAsync(conn, tx, user.Id, "new-login", null);
+        var sid = Guid.NewGuid();
+        var expires = now.AddHours(policy.SessionHours);
+        await conn.ExecuteAsync("""
+            insert into login_sessions(sid, user_id, method, expires_at, ip, user_agent) values (@sid, @Id, @method, @expires, @ip, @ua)
+            """, new { sid, user.Id, method, expires, ip, ua }, tx);
+        if (trustDays > 0)
+        {
+            deviceToken = MfaRules.NewToken();
+            await conn.ExecuteAsync("""
+                insert into mfa_trusted_devices(token_hash, user_id, expires_at, last_used_at, ip, user_agent) values (@h, @Id, @exp, now(), @ip, @ua)
+                """, new { h = MfaRules.Hash(deviceToken), user.Id, exp = now.AddDays(trustDays), ip, ua }, tx);
+        }
+        await Audit.WriteAsync(conn, tx, null, user.Id, "login", "auth", null, $"{user.Username} — {ip}{(method == "password" ? "" : " — " + method)}");
+        await tx.CommitAsync();
+        var perms = user.IsAdmin ? Perm.All : user.Permissions;
+        var (token, _) = tokens.Create(user.Id, user.Username, user.FullName, user.IsAdmin, perms, sid, expires);
+        return Results.Ok(new
+        {
+            token, expires,
+            user = new { id = user.Id, username = user.Username, full_name = user.FullName, is_admin = user.IsAdmin, permissions = perms },
+            companies = await MyCompanies(conn, user.Id, user.IsAdmin),
+            device_token = deviceToken, recovery_codes = recoveryCodes,
+        });
     }
 }

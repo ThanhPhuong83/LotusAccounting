@@ -804,6 +804,15 @@
   "session_ended"}`; web lưu message vào sessionStorage `erp.logoutReason`, màn đăng nhập hiện một lần. Thời hạn token = `login_policy.session_hours` (Jwt:Hours
   không dùng nữa). Khoá do đăng nhập sai: `users.locked_at / locked_until` (null = chờ quản trị), trả 423. IP lấy qua ForwardedHeaders (proxy loopback).
 
+## Xác thực 2 lớp (182)
+- Chính sách ở `login_policy.mfa_*`, đọc qua `SessionGuard.MfaPolicyAsync` (đệm 15 giây, `InvalidatePolicy` xoá cả hai). Quy tắc thuần ở `Domain/Mfa.cs`
+  (`MfaRules.Required` = đã cài + cho ứng dụng → luôn hỏi trừ khi tắt; chưa cài → `Mandatory`). Mọi đường cấp phiên đi qua `SystemEndpoints.IssueSessionAsync`
+  (đừng chèn phiên trực tiếp). Bí mật TOTP mã hoá bằng `MfaService.Protect` (Data Protection purpose "ScarletSails.Erp.Mfa.v1") — mất khoá → 409, quản trị đặt lại.
+  Mã thử thách / mã email / mã thiết bị / mã khôi phục chỉ lưu SHA-256. Mã sai cộng `users.failed_count` (cùng ngưỡng khoá). Lỗi 410 = thử thách hết hạn → web quay về
+  bước mật khẩu. Gửi mã email bằng cấu hình thư của `mfa_mail_company_id` (Mailer kind `mfa-code`).
+- **Dapper: không dựng record positional có tham số mảng (`int[]`, `string[]`) hoặc `int?` lệch kiểu** — dùng lớp có setter hoặc đọc dynamic.
+- Hộp thoại render trong `header.topbar` thừa hưởng màu chữ trắng nếu không đặt màu — `.dlg` đã đặt `color: var(--text)`.
+
 ## Ủy nhiệm lập hoá đơn — mục 6 01/ĐKTĐ-HĐĐT (180)
 - `einvoice_registrations.delegation_role` null (tờ khai thường) / delegator (LDKUNhiem 1) / receiver (2), check chỉ với kind = change; `delegations jsonb`
   (`EInvoiceDelegation`: tên loại HĐ, mẫu 1–9, ký hiệu 6 ký tự, MST / số định danh + tên bên còn lại, mục đích, từ / đến ngày, phương thức thanh toán — mọi cột bắt

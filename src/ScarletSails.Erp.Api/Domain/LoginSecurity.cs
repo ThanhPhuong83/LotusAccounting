@@ -35,6 +35,7 @@ public static class LoginRules
         ["password"] = "Sai mật khẩu",
         ["locked"] = "Tài khoản đang bị khoá do đăng nhập sai",
         ["disabled"] = "Tài khoản đã ngừng hoạt động",
+        ["mfa"] = "Sai mã xác thực 2 lớp",
     };
 
     /// <summary>

@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Xác thực 2 lớp (182) — đợt "Hệ thống / AI" (A2)
+- 182: `login_policy.mfa_*` (chế độ tắt / người dùng tự bật / bắt buộc theo vai trò (+ tài khoản quản trị) / tất cả — mặc định **tắt**; cho dùng ứng dụng xác thực /
+  mã email; ghi nhớ thiết bị 0–365 ngày, mặc định 30 như HRM; **đơn vị có cấu hình thư dùng gửi mã** — ERP cấu hình thư theo đơn vị nên quản trị chọn, không tự suy),
+  `user_mfa` (bí mật TOTP mã hoá Data Protection, bước đã dùng, băm mã khôi phục), `mfa_challenges`, `mfa_trusted_devices`; login_failures thêm lý do `mfa`.
+- Đăng nhập: mật khẩu đúng + phải qua lớp 2 → trả `{mfa: {challenge, methods, can_enroll, must_enroll, email_masked, trusted_days}}`, chưa cấp phiên; thiết bị tin cậy
+  (device_token, máy chủ giữ băm) bỏ qua. `/auth/mfa/send-email` (5 phút, gửi lại sau 60 giây, tối đa 5 lần), `/auth/mfa/enroll` (bắt buộc mà chưa cài: QR ngay ở
+  bước đăng nhập), `/auth/mfa/verify` (totp ±30 giây chống dùng lại / email / recovery / enroll; thử thách 10 phút, 5 lần). Mã sai cộng `users.failed_count` → khoá
+  theo chính sách phiên (khác HRM: HRM chỉ giới hạn 5 lần mỗi thử thách). Cấp phiên dùng chung `SystemEndpoints.IssueSessionAsync` (method mfa-totp / mfa-email /
+  mfa-recovery / mfa-enroll / trusted-device). Tự cài: `/auth/me/mfa` (+ setup, confirm, recovery-codes cần mã ứng dụng, disable cần mật khẩu — chặn khi bắt buộc
+  mà không còn email, thiết bị). Quản trị: `/admin/login-security/mfa-policy` (chặn chính sách làm chính quản trị không đăng nhập được, trả danh sách tài khoản không
+  có cách xác minh), `mfa/users`, `mfa/users/{id}/reset`, `mfa/devices`. Quản trị đặt lại mật khẩu → bỏ tin cậy thiết bị.
+- Data Protection (`DataProtection:KeysPath`, SetApplicationName) + QRCoder 1.6.0 (MIT). deploy: erp.env.example, StateDirectory trong unit systemd, backup-db.sh
+  sao lưu thư mục khoá.
+- Web: màn đăng nhập bước 2 (chọn cách, gửi mã email, QR cài ứng dụng, tin cậy thiết bị, hiện 10 mã khôi phục sau khi cài); menu tài khoản **Xác thực 2 lớp**;
+  Phiên đăng nhập thêm tab **Xác thực 2 lớp** (tài khoản / thiết bị tin cậy / chính sách 2 lớp), cột cách đăng nhập. Sửa: hộp thoại mở từ thanh trên cùng (đổi mật
+  khẩu, phiên của tôi) bị chữ trắng trên nền trắng — `.dlg` đặt màu chữ riêng.
+- Lỗi bắt được khi thử: Dapper không dựng record có tham số `int[]` / `string[]` (đăng nhập 500) → đọc dynamic / lớp có setter.
+- Kiểm thử: unit 1070/1070 (MfaTests: vector RFC 6238, Base32, cửa sổ / dùng lại, bắt buộc theo chế độ, phương thức, mã khôi phục, chính sách); tsc sạch; t226 TẤT CẢ
+  OK (máy chủ SMTP giả trong script); ui/erp-226-shot.js TẤT CẢ OK; reg229 33/33 rc=0 bad=0 (giống reg228 trừ mã vật tư).
+
 ## 2026-12-13 — Claude — Phiên đăng nhập (181) — đợt "Hệ thống / AI" tham khảo HRM
 - Người dùng: tham khảo 2 module Hệ thống và AI của HRM (canhbuomdo.com; đọc mã nguồn D:\Aplication\Lotus-System, không sửa) rồi áp sang ERP; đã đề xuất
   danh sách A (bảo mật đăng nhập), B (AI), C (vận hành / nhật ký), D (quy trình / thông báo); người dùng chọn: **"làm phiên đăng nhập, 2 lớp, quản trị AI trước"**.

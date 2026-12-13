@@ -40,7 +40,32 @@ public sealed class SessionGuard(Db db)
         }
     }
 
-    public void InvalidatePolicy() => _policy = null;
+    private (MfaPolicy Policy, DateTime At)? _mfa;
+
+    /// <summary>Chính sách xác thực 2 lớp (182), giữ 15 giây như chính sách đăng nhập.</summary>
+    public async Task<MfaPolicy> MfaPolicyAsync(IDbConnection? conn = null)
+    {
+        if (_mfa is { } p && DateTime.UtcNow - p.At < CacheFor) return p.Policy;
+        var own = conn is null;
+        var c = conn ?? await db.OpenAsync();
+        try
+        {
+            // Dapper không dựng record có tham số int[] / int? theo kiểu cột — đọc dynamic rồi dựng.
+            var r = await c.QuerySingleOrDefaultAsync("""
+                select mfa_mode, mfa_role_ids, mfa_admins, mfa_allow_totp, mfa_allow_email, mfa_trusted_days, mfa_mail_company_id from login_policy where id = 1
+                """);
+            var row = r is null ? MfaPolicy.Default : new MfaPolicy((string)r.mfa_mode, (int[])r.mfa_role_ids, (bool)r.mfa_admins, (bool)r.mfa_allow_totp,
+                (bool)r.mfa_allow_email, (int)r.mfa_trusted_days, (int?)r.mfa_mail_company_id);
+            _mfa = (row, DateTime.UtcNow);
+            return row;
+        }
+        finally
+        {
+            if (own) c.Dispose();
+        }
+    }
+
+    public void InvalidatePolicy() { _policy = null; _mfa = null; }
     public void Invalidate(Guid sid) => _cache.TryRemove(sid, out _);
     public void InvalidateAll() => _cache.Clear();
 
@@ -267,6 +292,8 @@ public static class LoginSecurityEndpoints
         await conn.ExecuteAsync("""
             delete from login_failures where at < now() - make_interval(days => @d);
             delete from login_sessions where login_at < now() - make_interval(days => @d) and (logout_at is not null or revoked_at is not null or expires_at < now());
+            delete from mfa_challenges where expires_at < now() - interval '1 day';
+            delete from mfa_trusted_devices where (revoked_at is not null or expires_at < now()) and created_at < now() - make_interval(days => @d);
             """, new { d = p.HistoryDays });
     }
 }

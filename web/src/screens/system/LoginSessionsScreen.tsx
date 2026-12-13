@@ -5,6 +5,7 @@ import { DateInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { errorText, get, post, put } from '../../lib/api';
 import { fmtDateTime, isoToday } from '../../lib/format';
+import { MfaAdminPanel } from './MfaScreens';
 
 type Sess = {
   id: number; user_id: number; username: string; full_name: string | null; method: string; login_at: string; last_seen_at: string; expires_at: string;
@@ -14,9 +15,12 @@ type Sess = {
 type Failure = { id: number; at: string; username: string; user_id: number | null; full_name: string | null; reason: string; reason_label: string; ip: string | null; user_agent: string | null };
 type Locked = { id: number; username: string; full_name: string; failed_count: number; locked_at: string; locked_until: string | null };
 type Policy = { single_session: boolean; session_hours: number; idle_minutes: number; max_failed: number; lock_minutes: number; history_days: number };
-type Tab = 'active' | 'history' | 'failures' | 'locked' | 'policy';
+type Tab = 'active' | 'history' | 'failures' | 'locked' | 'mfa' | 'policy';
 
-const METHODS: Record<string, string> = { password: 'Mật khẩu' };
+const METHODS: Record<string, string> = {
+  password: 'Mật khẩu', 'mfa-totp': 'Mật khẩu + ứng dụng xác thực', 'mfa-email': 'Mật khẩu + mã email', 'mfa-recovery': 'Mật khẩu + mã khôi phục',
+  'mfa-enroll': 'Mật khẩu + cài ứng dụng xác thực', 'trusted-device': 'Mật khẩu + thiết bị tin cậy',
+};
 
 /** Tên trình duyệt / hệ điều hành rút gọn từ User-Agent (chỉ để hiển thị; bản đầy đủ ở chú thích). */
 export function deviceOf(ua: string | null) {
@@ -43,7 +47,7 @@ function sessionColumns(withUser: boolean): Column<Sess>[] {
     { key: 'last_seen_at', title: 'Thao tác gần nhất', width: 140, value: (r) => fmtDateTime(r.last_seen_at) },
     { key: 'ended_at', title: 'Kết thúc lúc', width: 140, value: (r) => fmtDateTime(r.ended_at) },
     { key: 'expires_at', title: 'Hết hạn lúc', width: 140, value: (r) => fmtDateTime(r.expires_at) },
-    { key: 'method', title: 'Cách đăng nhập', width: 110, value: (r) => METHODS[r.method] ?? r.method },
+    { key: 'method', title: 'Cách đăng nhập', width: 190, value: (r) => METHODS[r.method] ?? r.method },
     { key: 'ip', title: 'Địa chỉ IP', width: 130 },
     { key: 'device', title: 'Thiết bị', width: 150, value: (r) => deviceOf(r.user_agent), render: (r) => <span title={r.user_agent ?? ''}>{deviceOf(r.user_agent)}</span> },
     { key: 'revoked_by_name', title: 'Người kết thúc', width: 120 },
@@ -52,7 +56,7 @@ function sessionColumns(withUser: boolean): Column<Sess>[] {
 
 /**
  * Phiên đăng nhập (181): phiên đang hoạt động (thu hồi một phiên / mọi phiên của tài khoản), lịch sử đăng nhập, đăng nhập sai, tài khoản bị khoá do
- * đăng nhập sai (mở khoá), chính sách phiên.
+ * đăng nhập sai (mở khoá), xác thực 2 lớp (182), chính sách phiên.
  */
 export function LoginSessionsScreen() {
   const [tab, setTab] = useState<Tab>('active');
@@ -65,7 +69,7 @@ export function LoginSessionsScreen() {
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
-    if (tab === 'policy') return;
+    if (tab === 'policy' || tab === 'mfa') return;
     setLoading(true);
     try {
       if (tab === 'active') setSessions(await get<Sess[]>('/admin/login-security/sessions'));
@@ -136,11 +140,11 @@ export function LoginSessionsScreen() {
   return (
     <div className="split">
       <div className="panel-title panel-tabs">
-        {([['active', 'Đang hoạt động'], ['history', 'Lịch sử đăng nhập'], ['failures', 'Đăng nhập sai'], ['locked', 'Tài khoản bị khoá'], ['policy', 'Chính sách']] as [Tab, string][]).map(([k, label]) => (
+        {([['active', 'Đang hoạt động'], ['history', 'Lịch sử đăng nhập'], ['failures', 'Đăng nhập sai'], ['locked', 'Tài khoản bị khoá'], ['mfa', 'Xác thực 2 lớp'], ['policy', 'Chính sách phiên']] as [Tab, string][]).map(([k, label]) => (
           <button key={k} data-testid={`ls-tab-${k}`} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{label}</button>
         ))}
       </div>
-      {tab !== 'policy' && (
+      {tab !== 'policy' && tab !== 'mfa' && (
         <div className="toolbar">
           {dated && <>
             <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
@@ -169,6 +173,7 @@ export function LoginSessionsScreen() {
             exportName="Tai khoan bi khoa" emptyText="Không có tài khoản nào đang bị khoá do đăng nhập sai" />
         )}
         {tab === 'policy' && <PolicyForm />}
+        {tab === 'mfa' && <MfaAdminPanel />}
       </div>
     </div>
   );

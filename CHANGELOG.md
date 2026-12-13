@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-13 — Xác thực 2 lớp
+- Quản trị bật ở **Hệ thống › Phiên đăng nhập › Xác thực 2 lớp**: tắt / người dùng tự bật / bắt buộc theo vai trò / bắt buộc tất cả; cho dùng ứng dụng xác thực trên
+  điện thoại (Google Authenticator, Microsoft Authenticator…) và / hoặc mã gửi qua email; ghi nhớ thiết bị tin cậy N ngày. Xem ai đã cài, đặt lại khi người dùng mất
+  điện thoại, bỏ tin cậy thiết bị.
+- Đăng nhập: sau mật khẩu nhập mã 6 số (hoặc mã khôi phục). Tài khoản bắt buộc mà chưa cài được hướng dẫn quét mã QR ngay ở bước đăng nhập; cài xong nhận 10 mã
+  khôi phục dùng một lần. Nhập sai mã nhiều lần thì khoá tài khoản như sai mật khẩu.
+- Menu tài khoản: **Xác thực 2 lớp** — tự cài / tắt ứng dụng xác thực, tạo lại mã khôi phục, quản lý thiết bị tin cậy.
+- Sửa chữ không hiện trong hộp Đổi mật khẩu / Phiên đăng nhập của tôi.
+
 ## 2026-12-13 — Phiên đăng nhập
 - Màn mới **Hệ thống › Phiên đăng nhập**: ai đang online, kết thúc một phiên / mọi phiên của tài khoản, lịch sử đăng nhập (thiết bị, IP, lý do kết thúc),
   đăng nhập sai, tài khoản bị khoá (mở khoá), chính sách: một phiên mỗi tài khoản, thời hạn phiên, tự kết thúc khi không thao tác, khoá sau số lần sai, thời gian khoá.

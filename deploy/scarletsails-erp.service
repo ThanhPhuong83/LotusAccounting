@@ -18,6 +18,9 @@ TimeoutStopSec=30
 NoNewPrivileges=true
 ProtectSystem=full
 PrivateTmp=true
+# /var/lib/scarletsails-erp thuộc người dùng dịch vụ (khoá Data Protection dpkeys — 182; tệp đính kèm nếu đặt Attachments__Path ở đây)
+StateDirectory=scarletsails-erp
+StateDirectoryMode=0750
 
 [Install]
 WantedBy=multi-user.target
