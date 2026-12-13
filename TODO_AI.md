@@ -75,7 +75,9 @@
       truyền nhận, email gửi hoá đơn 133; kèm giá thành định mức / kế hoạch 134). **Còn (cần bên ngoài):** (phát hành / huỷ qua nhà cung cấp đã có — 170) nối nhà cung cấp thật (gửi 01/ĐKTĐ, 04/SS, nhận kết quả
       tự động thay ghi nhận tay), chữ ký số (token / ký từ xa); kế toán trưởng đối chiếu XML 01/ĐKTĐ, 04/SS với tài liệu kỹ thuật hiện hành trước khi nộp thật.
       **Đã rà 04/SS (172, 13/12)** theo NĐ 254/2026 + TT 91/2026 (thay NĐ 123 / NĐ 70 từ 01/7/2026). **XML 2.1.1 (173, QĐ 1233/QĐ-CT) đã nâng cho hoá đơn + 04/SS.
-      **01/ĐKTĐ-HĐĐT đã nâng mẫu TT 91 + XML 2.1.1 (175)** — còn: mục 6 ủy nhiệm (tờ khai XML riêng — mục I.2 QĐ 1233), 9 / 9a / 10 (đơn vị hạch toán
+      **01/ĐKTĐ-HĐĐT đã nâng mẫu TT 91 + XML 2.1.1 (175)** — còn: **mục 6 ủy nhiệm lập hoá đơn (người dùng 13/12: ghi lại, làm sau)** — bảng
+      mục 6 mẫu TT 91 (loại hoá đơn, ký hiệu mẫu, ký hiệu hoá đơn ủy nhiệm, bên ủy nhiệm / nhận ủy nhiệm, MST / số định danh, mục đích, thời hạn, phương thức thanh
+      toán) + tờ khai XML riêng mục I.2 QĐ 1233/QĐ-CT; đọc lại quy định ủy nhiệm lập hoá đơn ở NĐ 254/2026 trước khi làm; 9 / 9a / 10 (đơn vị hạch toán
       phụ thuộc, ủy quyền tra cứu, tạm ngừng — cụm không bắt buộc), danh mục quốc tịch Phụ lục XIX (đang nhập mã, mặc định VN — bản PDF không trích được đủ).
       Còn:** gửi lý do (Phụ lục XVII) sang Viettel khi có tài
       liệu API; **bảng kê 01/BK-ĐCTT đã làm (174)** — còn: gửi hoá đơn theo bảng kê qua Viettel (chờ tài liệu, đang chặn), hỏi người dùng có chặn mã lý do 5
