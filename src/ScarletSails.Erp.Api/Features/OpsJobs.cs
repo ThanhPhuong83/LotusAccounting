@@ -1,0 +1,277 @@
+using System.Collections.Concurrent;
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+/// <summary>
+/// Một tác vụ nền (193). Bật / chu kỳ theo cấu hình máy chủ như trước (giữ nguyên khoá cấu hình). LogEveryRun = false: chỉ ghi lịch sử lần có việc / lỗi / chạy tay
+/// (tác vụ chạy dày). LoggerCategory: tên logger khi lỗi — nhật ký lỗi gom theo tên này. QuietErrors: lỗi ghi mức Warning (tác vụ của chính nhật ký lỗi).
+/// </summary>
+public sealed record JobDef(string Key, string Label, string Description, TimeSpan Interval, TimeSpan StartDelay, bool Enabled, string? DisabledReason,
+    bool LogEveryRun, string LoggerCategory, Func<IServiceProvider, CancellationToken, Task<JobResult>> Work, bool QuietErrors = false);
+
+public sealed class JobRegistry
+{
+    public IReadOnlyList<JobDef> All { get; }
+
+    public JobDef? Get(string key) => All.FirstOrDefault(j => j.Key == key);
+
+    public JobRegistry(IConfiguration cfg, AttachmentStore store)
+    {
+        static bool Off(IConfiguration c, string k) => string.Equals(c[k], "false", StringComparison.OrdinalIgnoreCase);
+        static int Int(IConfiguration c, string k, int def, int min) => int.TryParse(c[k], out var v) && v >= min ? v : def;
+        const string NS = "ScarletSails.Erp.Api.Features.";
+
+        var reminders = !Off(cfg, "Reminders:Enabled");
+        var eSync = TimeSpan.FromSeconds(Int(cfg, "EInvoiceSync:IntervalSeconds", 600, 30));
+        All =
+        [
+            new("intra", "Giao dịch nội bộ", "Lập phiếu đối ứng cho đơn vị có quan hệ nội bộ (hàng đợi intra_queue).",
+                TimeSpan.FromSeconds(Int(cfg, "Intra:IntervalSeconds", 15, 1)), TimeSpan.Zero, !Off(cfg, "Intra:Enabled"), "Intra:Enabled=false", false, NS + "IntraWorker",
+                async (sp, ct) =>
+                {
+                    var n = await sp.GetRequiredService<IntraService>().ProcessQueueAsync(ct: ct);
+                    return new(n, n > 0 ? $"Đã xử lý {n} chứng từ." : null);
+                }),
+            new("einvoice-sync", "Đồng bộ hoá đơn điện tử", "Tra kết quả cấp mã, tải tệp, trạng thái thanh toán cho đơn vị bật tự đồng bộ.",
+                eSync, eSync, !Off(cfg, "EInvoiceSync:Enabled"), "EInvoiceSync:Enabled=false", false, NS + "EInvoiceSyncWorker",
+                async (sp, ct) =>
+                {
+                    var svc = sp.GetRequiredService<EInvoiceService>();
+                    var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger(NS + "EInvoiceSyncWorker");
+                    int items = 0, errors = 0;
+                    string? firstError = null;
+                    var parts = new List<string>();
+                    foreach (var companyId in await svc.AutoSyncCompaniesAsync(ct))
+                    {
+                        try
+                        {
+                            var r = await svc.SyncCompanyAsync(companyId, null, false, ct);
+                            var n = r.Refreshed + r.Files + r.Paid + r.Unpaid;
+                            items += n;
+                            // Lỗi tra từng hoá đơn là lỗi nghiệp vụ (xem ở Danh sách hoá đơn lỗi) — không tính tác vụ lỗi.
+                            if (n + r.Errors > 0) parts.Add($"đơn vị {companyId}: tra {r.Refreshed} (có mã {r.Accepted}), tệp {r.Files}, thanh toán {r.Paid} / bỏ {r.Unpaid}, lỗi {r.Errors}");
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            errors++;
+                            firstError ??= $"đơn vị {companyId}: {ex.Message}";
+                            log.LogError(ex, "HĐĐT đơn vị {Company}: lỗi đồng bộ.", companyId);
+                        }
+                    }
+                    return new(items, parts.Count > 0 ? string.Join("; ", parts) : null, errors, firstError);
+                }),
+            new("recurring-vouchers", "Tự lập chứng từ định kỳ", "Lập chứng từ định kỳ đến hạn (mẫu bật tự lập).",
+                TimeSpan.FromMinutes(Int(cfg, "RecurringVouchers:IntervalMinutes", 60, 1)), TimeSpan.FromSeconds(Int(cfg, "RecurringVouchers:StartDelaySeconds", 90, 0)),
+                !Off(cfg, "RecurringVouchers:Enabled"), "RecurringVouchers:Enabled=false", true, NS + "RecurringVoucherWorker",
+                async (sp, ct) =>
+                {
+                    var n = await sp.GetRequiredService<RecurringVoucherService>().RunAsync(ct);
+                    return new(n, n > 0 ? $"Đã tự lập {n} chứng từ." : null);
+                }),
+            new("crm-reminders", "Nhắc việc CRM", "Gửi thư nhắc việc / lịch hẹn CRM đến hạn.",
+                TimeSpan.FromMinutes(Int(cfg, "Reminders:IntervalMinutes", 15, 1)), TimeSpan.FromMinutes(1), reminders, "Reminders:Enabled=false", false, NS + "CrmReminderWorker",
+                async (sp, ct) =>
+                {
+                    var n = await sp.GetRequiredService<CrmReminderService>().RunAsync(null, ct);
+                    return new(n, n > 0 ? $"Đã gửi {n} thư nhắc việc." : null);
+                }),
+            new("debt-reminders", "Nhắc nợ quá hạn", "Gửi thư nhắc khách hàng nợ quá hạn (đơn vị bật nhắc nợ).",
+                TimeSpan.FromMinutes(Int(cfg, "DebtReminders:IntervalMinutes", 360, 1)), TimeSpan.FromMinutes(2), reminders, "Reminders:Enabled=false", true, NS + "DebtReminderWorker",
+                async (sp, ct) =>
+                {
+                    var n = await sp.GetRequiredService<DebtReminderService>().RunAsync(null, ct);
+                    return new(n, n > 0 ? $"Đã gửi {n} thư nhắc nợ." : null);
+                }),
+            new("todo-digest", "Email việc cần làm", "Gửi email tổng hợp việc cần làm theo giờ người dùng chọn.",
+                TimeSpan.FromMinutes(Int(cfg, "TodoDigest:IntervalMinutes", 15, 1)), TimeSpan.FromSeconds(Int(cfg, "TodoDigest:StartDelaySeconds", 120, 0)),
+                !Off(cfg, "TodoDigest:Enabled"), "TodoDigest:Enabled=false", false, NS + "TodoDigestWorker",
+                async (sp, ct) =>
+                {
+                    var n = await sp.GetRequiredService<TodoDigestService>().RunAsync(DateTime.UtcNow, ct);
+                    return new(n, n > 0 ? $"Đã gửi {n} email." : null);
+                }),
+            new("change-log-purge", "Dọn nhật ký thay đổi", "Xoá nhật ký thay đổi quá số năm giữ.",
+                TimeSpan.FromHours(6), TimeSpan.FromMinutes(2), !Off(cfg, "ChangeLog:PurgeEnabled"), "ChangeLog:PurgeEnabled=false", true, NS + "ChangeLogPurgeWorker",
+                async (sp, ct) =>
+                {
+                    await using var conn = await sp.GetRequiredService<Db>().OpenAsync(ct);
+                    var n = (int)Math.Min(int.MaxValue, await ChangeLogEndpoints.PurgeAsync(conn, ct));
+                    return new(n, n > 0 ? $"Đã xoá {n} dòng quá hạn." : null);
+                }),
+            new("error-notify", "Email báo lỗi hệ thống", "Gửi thư tổng hợp nhóm lỗi mới cho quản trị (theo cấu hình Nhật ký lỗi hệ thống).",
+                TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(30), true, null, false, NS + "ErrorLogWorker",
+                async (sp, ct) =>
+                {
+                    var n = await sp.GetRequiredService<ErrorLogService>().NotifyAsync(ct);
+                    return new(n, n > 0 ? $"Đã báo {n} nhóm lỗi." : null);
+                }, QuietErrors: true),
+            new("error-purge", "Dọn nhật ký lỗi", "Xoá lần lỗi quá số ngày giữ; mỗi nhóm giữ tối đa 500 lần gần nhất.",
+                TimeSpan.FromHours(6), TimeSpan.FromMinutes(3), !Off(cfg, "ErrorLog:PurgeEnabled"), "ErrorLog:PurgeEnabled=false", true, NS + "ErrorLogWorker",
+                async (sp, ct) =>
+                {
+                    var n = (int)Math.Min(int.MaxValue, await sp.GetRequiredService<ErrorLogService>().PurgeAsync(ct));
+                    return new(n, n > 0 ? $"Đã xoá {n} dòng quá hạn." : null);
+                }, QuietErrors: true),
+            new("attachment-sweep", "Dọn tệp đính kèm", "Xoá tệp trong thư mục / kho lưu ngoài không còn chứng từ nào dùng (sau 1 ngày).",
+                TimeSpan.FromHours(6), TimeSpan.FromMinutes(10), store.External, "Attachments:Store=db (tệp nằm trong CSDL)", true, "ScarletSails.Erp.Api.Infrastructure.AttachmentSweepWorker",
+                async (sp, ct) =>
+                {
+                    var n = await sp.GetRequiredService<AttachmentStore>().SweepAsync(sp.GetRequiredService<Db>(), TimeSpan.FromDays(1), ct);
+                    return new(n, n > 0 ? $"Đã xoá {n} tệp không còn dùng." : null);
+                }),
+            new(OpsRules.MonitorJob, "Theo dõi vận hành", "Kiểm tra sao lưu, khôi phục thử, tác vụ nền, lỗi, ổ đĩa; gửi email cảnh báo; dọn lịch sử tác vụ cũ.",
+                TimeSpan.FromMinutes(Int(cfg, "Ops:CheckIntervalMinutes", 5, 1)), TimeSpan.FromSeconds(45), !Off(cfg, "Ops:MonitorEnabled"), "Ops:MonitorEnabled=false", false,
+                NS + "OpsMonitor",
+                async (sp, ct) => await sp.GetRequiredService<OpsService>().CheckAsync(ct), QuietErrors: true),
+        ];
+    }
+}
+
+/// <summary>Chạy một tác vụ: không chạy chồng (lịch + chạy tay), ghi job_status mỗi lần, job_runs theo LogEveryRun; lỗi → log (nhật ký lỗi tự ghi).</summary>
+public sealed class JobRunner(Db db, IServiceProvider sp, ILoggerFactory lf, IHostApplicationLifetime life)
+{
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new();
+
+    public bool IsRunning(string key) => _gates.TryGetValue(key, out var g) && g.CurrentCount == 0;
+
+    /// <summary>Chạy tay ở nền (không giữ yêu cầu HTTP). false = tác vụ đang chạy.</summary>
+    public bool StartManual(JobDef def, int userId)
+    {
+        var gate = _gates.GetOrAdd(def.Key, _ => new SemaphoreSlim(1, 1));
+        if (!gate.Wait(0)) return false;
+        // Không mang HttpContext / phiên người dùng sang luồng nền (giống chạy theo lịch).
+        using (ExecutionContext.SuppressFlow())
+            _ = Task.Run(async () =>
+            {
+                try { await ExecuteAsync(def, "manual", userId, life.ApplicationStopping); }
+                catch (OperationCanceledException) { }
+                finally { gate.Release(); }
+            });
+        return true;
+    }
+
+    /// <summary>Chạy tay và chờ xong (nút Kiểm tra ngay). false = tác vụ đang chạy.</summary>
+    public async Task<bool> RunManualAsync(JobDef def, int userId, CancellationToken ct)
+    {
+        var gate = _gates.GetOrAdd(def.Key, _ => new SemaphoreSlim(1, 1));
+        if (!await gate.WaitAsync(0, ct)) return false;
+        try { await ExecuteAsync(def, "manual", userId, ct); }
+        finally { gate.Release(); }
+        return true;
+    }
+
+    /// <summary>Chạy theo lịch; tác vụ đang chạy tay thì bỏ lượt này.</summary>
+    public async Task RunScheduledAsync(JobDef def, CancellationToken ct)
+    {
+        var gate = _gates.GetOrAdd(def.Key, _ => new SemaphoreSlim(1, 1));
+        if (!await gate.WaitAsync(0, ct)) return;
+        try { await ExecuteAsync(def, "schedule", null, ct); }
+        finally { gate.Release(); }
+    }
+
+    private async Task ExecuteAsync(JobDef def, string trigger, int? userId, CancellationToken ct)
+    {
+        var log = lf.CreateLogger(def.LoggerCategory);
+        var started = DateTime.UtcNow;
+        await SafeAsync(log, conn => conn.ExecuteAsync("""
+            insert into job_status (job, last_started_at, running) values (@Key, @started, true)
+            on conflict (job) do update set last_started_at = @started, running = true
+            """, new { def.Key, started }));
+        JobResult? result = null;
+        Exception? error = null;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            result = await def.Work(sp, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            await SafeAsync(log, conn => conn.ExecuteAsync("update job_status set running = false where job = @Key", new { def.Key }));
+            throw;
+        }
+        catch (Exception ex)
+        {
+            error = ex;
+            if (def.QuietErrors) log.LogWarning(ex, "{Job}: lỗi.", def.Label);
+            else log.LogError(ex, "{Job}: lỗi.", def.Label);
+        }
+        sw.Stop();
+        var failed = error is not null || result?.Errors > 0;
+        var status = failed ? "error" : "ok";
+        var items = result?.Items ?? 0;
+        var errText = error is not null ? ErrorRules.Cut(error.Message, 2000) : failed ? ErrorRules.Cut(result!.ErrorText ?? $"{result.Errors} việc lỗi", 2000) : null;
+        var message = result?.Message is { } m ? ErrorRules.Cut(m, 2000) : null;
+        var keepRun = def.LogEveryRun || trigger == "manual" || failed || items > 0;
+        await SafeAsync(log, async conn =>
+        {
+            await conn.ExecuteAsync("""
+                update job_status set last_finished_at = now(), last_status = @status, last_items = @items, last_message = @message, running = false,
+                       last_error = case when @failed then @errText else last_error end,
+                       last_ok_at = case when @failed then last_ok_at else now() end,
+                       last_error_at = case when @failed then now() else last_error_at end,
+                       consecutive_errors = case when @failed then consecutive_errors + 1 else 0 end,
+                       runs_total = runs_total + 1
+                where job = @Key
+                """, new { def.Key, status, items, message, failed, errText });
+            if (keepRun)
+                await conn.ExecuteAsync("""
+                    insert into job_runs (job, started_at, finished_at, duration_ms, status, items, message, error, trigger, user_id)
+                    values (@Key, @started, now(), @ms, @status, @items, @message, @errText, @trigger, @userId)
+                    """, new { def.Key, started, ms = sw.ElapsedMilliseconds, status, items, message, errText, trigger, userId });
+        });
+    }
+
+    private async Task SafeAsync(ILogger log, Func<System.Data.IDbConnection, Task> f)
+    {
+        try
+        {
+            await using var conn = await db.OpenAsync();
+            await f(conn);
+        }
+        catch (Exception ex)
+        {
+            // Không ghi được trạng thái (CSDL đang khởi động / mất kết nối) — không làm hỏng tác vụ.
+            log.LogWarning(ex, "Không ghi được trạng thái tác vụ nền.");
+        }
+    }
+
+    /// <summary>Lúc khởi động: tác vụ đang chạy dở khi máy chủ dừng → ghi lỗi "dừng giữa chừng".</summary>
+    public static async Task RecoverAsync(Db db)
+    {
+        await using var conn = await db.OpenAsync();
+        await conn.ExecuteAsync("""
+            insert into job_runs (job, started_at, finished_at, duration_ms, status, error, trigger)
+            select job, last_started_at, now(), 0, 'error', 'Dừng giữa chừng do máy chủ dừng / khởi động lại.', 'schedule' from job_status where running;
+            update job_status set running = false where running;
+            """);
+    }
+}
+
+/// <summary>Lập lịch mọi tác vụ đang bật: mỗi tác vụ một vòng lặp (chờ khởi động → chạy → chờ chu kỳ).</summary>
+public sealed class JobScheduler(JobRegistry registry, JobRunner runner) : BackgroundService
+{
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+        => Task.WhenAll(registry.All.Where(j => j.Enabled).Select(j => LoopAsync(j, stoppingToken)));
+
+    private async Task LoopAsync(JobDef job, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(job.StartDelay, ct);
+            while (!ct.IsCancellationRequested)
+            {
+                try { await runner.RunScheduledAsync(job, ct); }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+                catch
+                {
+                    // ExecuteAsync đã ghi lỗi; vòng lặp không được dừng.
+                }
+                await Task.Delay(job.Interval, ct);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+}

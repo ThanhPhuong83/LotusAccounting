@@ -241,38 +241,3 @@ public sealed partial class EInvoiceService
             """, new { companyId, limit = today.AddDays(st.CertWarnDays) })).ToList();
     }
 }
-
-/// <summary>Tiến trình nền đồng bộ hoá đơn điện tử (171). <c>EInvoiceSync:Enabled=false</c> để tắt, <c>EInvoiceSync:IntervalSeconds</c> (mặc định 600).</summary>
-public sealed class EInvoiceSyncWorker(EInvoiceService svc, IConfiguration cfg, ILogger<EInvoiceSyncWorker> log) : BackgroundService
-{
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (string.Equals(cfg["EInvoiceSync:Enabled"], "false", StringComparison.OrdinalIgnoreCase)) return;
-        var seconds = int.TryParse(cfg["EInvoiceSync:IntervalSeconds"], out var s) && s >= 30 ? s : 600;
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try { await Task.Delay(TimeSpan.FromSeconds(seconds), stoppingToken); } catch (OperationCanceledException) { return; }
-            try
-            {
-                foreach (var companyId in await svc.AutoSyncCompaniesAsync(stoppingToken))
-                {
-                    try
-                    {
-                        var r = await svc.SyncCompanyAsync(companyId, null, false, stoppingToken);
-                        if (r.Refreshed + r.Files + r.Paid + r.Unpaid + r.Errors > 0)
-                            log.LogInformation("HĐĐT đơn vị {Company}: tra {Refreshed} (có mã CQT {Accepted}), tệp {Files}, thanh toán {Paid} / bỏ {Unpaid}, lỗi {Errors}.",
-                                companyId, r.Refreshed, r.Accepted, r.Files, r.Paid, r.Unpaid, r.Errors);
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        log.LogError(ex, "HĐĐT đơn vị {Company}: lỗi đồng bộ.", companyId);
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogError(ex, "HĐĐT: lỗi đồng bộ.");
-            }
-        }
-    }
-}

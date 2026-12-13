@@ -74,37 +74,7 @@ public sealed class ErrorLogWriter(ErrorLogSink sink, Db db, ILogger<ErrorLogWri
     }
 }
 
-/// <summary>Gửi email báo nhóm lỗi mới (mỗi phút kiểm, theo giãn cách cấu hình) và dọn nhật ký quá hạn (6 giờ). ErrorLog:PurgeEnabled=false tắt dọn.</summary>
-public sealed class ErrorLogWorker(ErrorLogService svc, IConfiguration cfg, ILogger<ErrorLogWorker> log) : BackgroundService
-{
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        var purge = !string.Equals(cfg["ErrorLog:PurgeEnabled"], "false", StringComparison.OrdinalIgnoreCase);
-        var lastPurge = DateTime.UtcNow.AddHours(-5.9);
-        try { await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken); } catch (OperationCanceledException) { return; }
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                await svc.NotifyAsync(stoppingToken);
-                if (purge && DateTime.UtcNow - lastPurge > TimeSpan.FromHours(6))
-                {
-                    lastPurge = DateTime.UtcNow;
-                    var n = await svc.PurgeAsync(stoppingToken);
-                    if (n > 0) log.LogInformation("Nhật ký lỗi: đã xoá {Count} dòng quá hạn.", n);
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // Cảnh báo (không phải Error) để lỗi của chính nhật ký lỗi không tự ghi vào nhật ký lỗi.
-                log.LogWarning(ex, "Nhật ký lỗi: lỗi khi gửi báo / dọn.");
-            }
-            try { await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken); } catch (OperationCanceledException) { return; }
-        }
-    }
-}
-
-public sealed class ErrorLogService(Db db, AiGateway gw, AssistantOptions opt, IConfiguration config, ILogger<ErrorLogService> log)
+public sealed class ErrorLogService(Db db, AiGateway gw, AssistantOptions opt, IConfiguration config)
 {
     private sealed record SettingsRow(int RetentionDays, bool NotifyEnabled, string NotifyEmails, int? NotifyCompanyId, int NotifyIntervalMinutes,
         DateTime? UpdatedAt);
@@ -139,15 +109,16 @@ public sealed class ErrorLogService(Db db, AiGateway gw, AssistantOptions opt, I
         DateTime FirstAt, DateTime LastAt, DateTime? ReopenedAt);
 
     /// <summary>Gửi một email tổng hợp các nhóm lỗi mới / mở lại (không gửi lặp; tối thiểu cách nhau theo giãn cách cấu hình).</summary>
-    public async Task NotifyAsync(CancellationToken ct)
+    /// <returns>Số nhóm lỗi đã báo; gửi lỗi → ErpException (sau khi ghi trạng thái) để tác vụ nền ghi lỗi.</returns>
+    public async Task<int> NotifyAsync(CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(ct);
         var s = await SettingsAsync(conn);
-        if (!s.NotifyEnabled) return;
+        if (!s.NotifyEnabled) return 0;
         var ids = (await conn.QueryAsync<long>("select id from error_groups where notify_pending and status <> 'ignored' order by last_at desc")).ToList();
-        if (ids.Count == 0) return;
+        if (ids.Count == 0) return 0;
         var last = await conn.ExecuteScalarAsync<DateTime?>("select last_notify_at from error_log_state where id = 1");
-        if (last is { } l && l.ToUniversalTime() > DateTime.UtcNow.AddMinutes(-s.NotifyIntervalMinutes)) return;
+        if (last is { } l && l.ToUniversalTime() > DateTime.UtcNow.AddMinutes(-s.NotifyIntervalMinutes)) return 0;
 
         var groups = (await conn.QueryAsync<PendingGroup>("""
             select id as "Id", kind as "Kind", exception_type as "ExceptionType", message as "Message", location as "Location", path as "Path", count as "Count",
@@ -180,7 +151,8 @@ public sealed class ErrorLogService(Db db, AiGateway gw, AssistantOptions opt, I
             error = e.Message;
         }
         await conn.ExecuteAsync("update error_log_state set last_notify_at = now(), last_notify_error = @error where id = 1", new { error });
-        if (error is not null) log.LogWarning("Nhật ký lỗi: gửi email báo lỗi chưa được — {Error}", error);
+        if (error is not null) throw new ErpException("Gửi email báo lỗi chưa được — " + error);
+        return ids.Count;
     }
 
     private string DigestHtml(IReadOnlyList<PendingGroup> groups, int total)

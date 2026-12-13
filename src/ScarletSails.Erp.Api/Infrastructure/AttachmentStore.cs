@@ -222,26 +222,3 @@ public sealed partial class AttachmentStore
     /// <summary>Giữ tên cũ (086).</summary>
     public Task<(int Moved, int Left)> MoveToDiskAsync(Db db, int batch) => MoveToStoreAsync(db, batch);
 }
-
-/// <summary>Dọn tệp đính kèm mồ côi trong thư mục (khi lưu ra đĩa): 10 phút sau khi chạy rồi mỗi 6 giờ; tệp cũ hơn 1 ngày.</summary>
-public sealed class AttachmentSweepWorker(AttachmentStore store, Db db, ILogger<AttachmentSweepWorker> log) : BackgroundService
-{
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!store.External) return;
-        try { await Task.Delay(TimeSpan.FromMinutes(10), stoppingToken); } catch (OperationCanceledException) { return; }
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                var n = await store.SweepAsync(db, TimeSpan.FromDays(1), stoppingToken);
-                if (n > 0) log.LogInformation("Đã xoá {Count} tệp đính kèm không còn dùng trong thư mục lưu.", n);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogError(ex, "Dọn thư mục tệp đính kèm lỗi.");
-            }
-            try { await Task.Delay(TimeSpan.FromHours(6), stoppingToken); } catch (OperationCanceledException) { return; }
-        }
-    }
-}

@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-13 — Vận hành hệ thống
+- **Hệ thống › Vận hành hệ thống** (quản trị): một màn xem sức khoẻ hệ thống — sao lưu CSDL, khôi phục thử, các tác vụ chạy nền, số lỗi hệ thống 24 giờ, ổ đĩa,
+  dung lượng CSDL. Mỗi mục hiện Ổn / Cần xem / Nghiêm trọng kèm lý do và cách xử lý.
+- Tác vụ nền (giao dịch nội bộ, đồng bộ hoá đơn điện tử, chứng từ định kỳ, nhắc việc, nhắc nợ, email việc cần làm, dọn nhật ký…): xem lần chạy cuối, kết quả, lỗi,
+  quá hạn không chạy; nút **Chạy ngay**; **Lịch sử** từng lần chạy (theo lịch / chạy tay, người chạy).
+- Script sao lưu ghi lại mỗi lần chạy vào phần mềm (thành công / lỗi ở bước nào), đếm số dòng từng bảng và mã băm từng tệp đính kèm, tuỳ chọn chép ra ngoài máy chủ.
+  Script **khôi phục thử** mới: khôi phục bản sao lưu vào CSDL tạm, so số dòng và tệp đính kèm với lúc sao lưu, rồi xoá — chứng minh bản sao lưu dùng được.
+- Email cảnh báo cho quản trị khi bản sao lưu quá cũ / lỗi / chưa chép ra ngoài, lâu chưa khôi phục thử, tác vụ nền lỗi / quá hạn, nhiều lỗi hệ thống, ổ đĩa sắp đầy;
+  không gửi lặp, nhắc lại sau 24 giờ nếu chưa xử lý, báo khi đã ổn. Ngưỡng và người nhận đổi được trên màn hình.
+
 ## 2026-12-13 — Nhật ký lỗi hệ thống
 - Khi phần mềm gặp lỗi hệ thống, người dùng thấy **mã lỗi** (vd "mã lỗi 3XUZJ-N4YL2") để báo quản trị; quản trị tra đúng lần lỗi đó.
   Phần mềm tự ghi cả lỗi của tiến trình chạy nền (đồng bộ hoá đơn điện tử, chứng từ định kỳ, nhắc việc…) và lỗi màn hình trên trình duyệt.

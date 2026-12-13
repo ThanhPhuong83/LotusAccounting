@@ -61,7 +61,21 @@ kiểm `/health`; không chạy được thì tự quay lại bản trước. Gi
 - Tự động 01:30 hằng đêm (`/etc/cron.d/scarletsails-erp-backup`), giữ 14 ngày ở `/var/backups/scarletsails-erp`,
   nhật ký `/var/log/scarletsails-erp-backup.log`. Mỗi bản được đọc lại (`pg_restore --list`) trước khi giữ.
 - Sao lưu tay: `sudo ENV_FILE=/etc/scarletsails-erp/erp.env scarletsails-erp-backup`.
-- **Nên chép thư mục sao lưu ra máy khác** (rsync / ổ mạng) — sao lưu cùng máy không chống được hỏng ổ đĩa.
+- **Nên chép thư mục sao lưu ra máy khác** (rsync / ổ mạng / kho đối tượng) — sao lưu cùng máy không chống được hỏng ổ đĩa. Đặt `OFFSITE_CMD` trong dòng lịch,
+  script chạy lệnh đó sau khi sao lưu xong (có sẵn `$BACKUP_DIR`, `$BACKUP_FILES` = các tệp vừa tạo) và ghi kết quả chép:
+  ```
+  30 1 * * * root OFFSITE_CMD='rclone copy "$BACKUP_DIR" remote:erp-backup --max-age 1d' ENV_FILE=/etc/scarletsails-erp/erp.env KEEP_DAYS=14 /usr/local/bin/scarletsails-erp-backup >> /var/log/scarletsails-erp-backup.log 2>&1
+  ```
+  Bản nén khoá mã hoá (`*_dpkeys_*.tar.gz`) chỉ chép tới nơi riêng quản trị đọc được.
+- **Theo dõi trong phần mềm** (Hệ thống › Vận hành hệ thống): mỗi lần sao lưu (thành công / lỗi ở bước nào) ghi vào bảng `ops_backup_runs`, kèm
+  số dòng từng bảng đếm cùng ảnh chụp dữ liệu với bản dump (`<bản>.dump.manifest.json`), mã băm sha256 từng tệp đính kèm (`*_attachments_*.sha256`),
+  trạng thái chép ra ngoài, % trống của ổ chứa bản sao lưu. Màn hình cảnh báo (và gửi email) khi quá 26 giờ không có bản mới, bản cuối lỗi,
+  chưa chép ra ngoài, ổ sắp đầy, chưa khôi phục thử trong 90 ngày — ngưỡng đổi được trên màn hình. `COUNT_ROWS=0` bỏ đếm dòng (CSDL rất lớn), `RECORD=0` không ghi.
+- **Khôi phục thử** (chứng minh bản sao lưu dùng được): `restore-drill.sh` khôi phục bản mới nhất (hoặc bản chỉ định) vào CSDL tạm `<tên>_restoredrill`,
+  so số dòng từng bảng với manifest, giải nén tệp đính kèm ra thư mục tạm và kiểm mã băm từng tệp, ghi kết quả, rồi xoá CSDL / thư mục tạm.
+  Người dùng CSDL cần quyền tạo CSDL (`sudo -u postgres psql -c 'ALTER USER erp CREATEDB;'`, hoặc đặt `DRILL_PGUSER` / `DRILL_PGPASSWORD` riêng cho bước tạo / xoá).
+  Chạy tay: `sudo ENV_FILE=/etc/scarletsails-erp/erp.env scarletsails-erp-restore-drill`; hằng tháng: bỏ dấu `#` ở dòng khôi phục thử trong
+  `/etc/cron.d/scarletsails-erp-backup` (03:00 ngày 1). Cần chỗ trống bằng một bản CSDL; chạy ngoài giờ.
 - Tệp đính kèm chứng từ (PDF / ảnh hoá đơn, hợp đồng, tối đa 10 MB / tệp) nằm trong CSDL (bảng `attachment_data`) nên có sẵn trong bản sao lưu —
   dung lượng CSDL và bản sao lưu tăng theo số tệp; xem nhanh: `select pg_size_pretty(sum(size_bytes)) from attachments;`.
   nginx `client_max_body_size 25m` đã đủ cho một tệp 10 MB và một gói hoá đơn ZIP ≤ 25 MB; gói 25–100 MB web tự gửi từng phần 8 MB (`upload_parts`, phần bỏ dở tự xoá sau 1 ngày). Xuất Excel bảng lớn:
@@ -84,6 +98,10 @@ kiểm `/health`; không chạy được thì tự quay lại bản trước. Gi
 
 ## 6. Theo dõi
 
+- Hệ thống › **Vận hành hệ thống** (quản trị): sao lưu / khôi phục thử, tác vụ nền (lần chạy cuối, lỗi, quá hạn, nút Chạy ngay, lịch sử),
+  số lỗi hệ thống 24 giờ, ổ đĩa máy chủ ứng dụng, dung lượng CSDL; email cảnh báo (không gửi lặp, nhắc lại sau 24 giờ, báo khi đã ổn).
+  Tác vụ nền bật / tắt / chu kỳ vẫn theo erp.env (vd `Intra__Enabled=false`, `EInvoiceSync__IntervalSeconds=600`, `Ops__CheckIntervalMinutes=5`,
+  `Ops__MonitorEnabled=false`).
 - `systemctl status scarletsails-erp`, `journalctl -u scarletsails-erp -f`
 - `curl http://127.0.0.1:5190/health`
 - Thư điện tử (nhắc việc CRM, gửi hoá đơn): cấu hình trong phần mềm (Hệ thống › Cấu hình thư điện tử); mật khẩu SMTP đặt bằng

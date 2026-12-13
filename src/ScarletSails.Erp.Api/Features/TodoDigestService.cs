@@ -92,28 +92,3 @@ public sealed class TodoDigestService(Db db, ILogger<TodoDigestService> log)
         return new(items.Count, to.Count, sent, to.Count == 0 ? "Chưa có người nhận (cần người dùng có email, quyền lập chứng từ / quản trị)." : null);
     }
 }
-
-/// <summary>Job nền gửi email việc cần làm mỗi sáng (TodoDigest:Enabled / IntervalMinutes mặc định 15 / StartDelaySeconds mặc định 120).</summary>
-public sealed class TodoDigestWorker(TodoDigestService svc, IConfiguration cfg, ILogger<TodoDigestWorker> log) : BackgroundService
-{
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (string.Equals(cfg["TodoDigest:Enabled"], "false", StringComparison.OrdinalIgnoreCase)) return;
-        var minutes = int.TryParse(cfg["TodoDigest:IntervalMinutes"], out var m) && m > 0 ? m : 15;
-        var delay = int.TryParse(cfg["TodoDigest:StartDelaySeconds"], out var d) && d >= 0 ? d : 120;
-        try { await Task.Delay(TimeSpan.FromSeconds(delay), stoppingToken); } catch (OperationCanceledException) { return; }
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                var n = await svc.RunAsync(DateTime.UtcNow, stoppingToken);
-                if (n > 0) log.LogInformation("Đã gửi {Count} email việc cần làm.", n);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogError(ex, "Email việc cần làm lỗi.");
-            }
-            try { await Task.Delay(TimeSpan.FromMinutes(minutes), stoppingToken); } catch (OperationCanceledException) { return; }
-        }
-    }
-}

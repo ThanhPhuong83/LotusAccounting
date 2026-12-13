@@ -1,5 +1,38 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Vận hành hệ thống (193) — đợt "Hệ thống / AI" (C3)
+- Người dùng chọn: sao lưu = script máy chủ ghi lịch sử + màn theo dõi (API không chạy pg_dump; IT cài lịch); tác vụ nền = lịch sử + cảnh báo + Chạy ngay (bật / tắt / chu kỳ
+  vẫn ở cấu hình máy chủ); cảnh báo = màn hình + email, ngưỡng cấu hình (mặc định theo HRM: sao lưu > 26 giờ, khôi phục thử > 90 ngày, ≥ 20 lỗi / 24 giờ, đĩa < 10%).
+- 193: `ops_backup_runs` (backup / restore_drill: kích thước, số bảng / dòng, tệp đính kèm, lệch, chép ra ngoài, % đĩa trống, thông báo, chi tiết jsonb), `job_status`
+  (lần chạy cuối, lỗi liên tiếp, đang chạy), `job_runs` (lịch sử: lịch / tay, người chạy), `ops_settings` (ngưỡng + email, ghi nhật ký thay đổi), `ops_alerts` (cảnh báo đang mở:
+  đã gửi lúc / mức, đã ổn), `ops_state`.
+- Tác vụ nền: bỏ 9 lớp BackgroundService (CrmReminder, DebtReminder, TodoDigest, RecurringVoucher, Intra, ChangeLogPurge, EInvoiceSync, AttachmentSweep, ErrorLog) →
+  `JobRegistry` (11 tác vụ, giữ nguyên khoá cấu hình / chu kỳ / độ trễ khởi động / tên logger cũ để nhật ký lỗi gom như trước; ErrorLog tách error-notify + error-purge;
+  thêm ops-monitor 5 phút) + `JobRunner` (không chạy chồng; ghi job_status mỗi lần; job_runs: tác vụ thưa mọi lần, tác vụ dày chỉ lần có việc / lỗi / chạy tay; lỗi →
+  LogError) + `JobScheduler`; khởi động máy chủ: tác vụ đang chạy dở → ghi lỗi "dừng giữa chừng". ErrorLogService.NotifyAsync trả số nhóm, gửi lỗi → ném lỗi (tác vụ ghi lỗi).
+  HĐĐT: lỗi tra từng hoá đơn không tính tác vụ lỗi (lỗi nghiệp vụ), lỗi cả đơn vị thì tính.
+- OpsService: đánh giá `OpsRules.Evaluate` (sao lưu: chưa có / bản cuối lỗi / quá tuổi; chép ra ngoài; ổ chứa bản sao lưu; khôi phục thử; từng tác vụ: lỗi (lỗi liên tiếp ≥ ngưỡng
+  → nghiêm trọng), chạy quá lâu, quá hạn (> 2 chu kỳ + 10 phút, tính từ lúc máy chủ chạy); lỗi 24 giờ; ổ đĩa máy chủ ứng dụng — thư mục ứng dụng / tệp đính kèm / khoá mã hoá
+  gộp theo ổ). `PlanNotify`: gửi khi mới / nâng mức / quá giờ nhắc lại (24 giờ), hết thì báo "đã ổn" một lần; người nhận / đơn vị gửi thư trống → như Nhật ký lỗi. Tác vụ theo dõi
+  không tự đánh giá chính nó. Dọn job_runs quá số ngày giữ.
+- API /admin/ops (sys.admin): status, backups/{id}, jobs/{key}/runs, jobs/{key}/run (202 chạy nền; tắt → 400, đang chạy → 409; ghi kiểm toán), check-now, settings GET / PUT,
+  settings/test-mail. `OpsSettingsInput.ErrorSpike24h` đặt tên JSON `error_spike_24h` (snake_case không tách chữ số).
+- Script: `deploy/backup-db.sh` viết lại — giao dịch REPEATABLE READ + `pg_export_snapshot()` dùng chung cho pg_dump và đếm dòng từng bảng → `<bản>.dump.manifest.json`;
+  sha256 từng tệp đính kèm (`*_attachments_*.sha256`); cùng mốc giờ cho mọi tệp; `OFFSITE_CMD` (biến BACKUP_DIR / BACKUP_FILES, ghi ok / lỗi / chưa chép); % trống ổ sao lưu;
+  trap ERR ghi bước lỗi + 8 dòng lỗi cuối; ghi ops_backup_runs (giá trị đưa vào SQL qua stdin — tham số psql trên Windows hỏng chữ có dấu); `--force-local` cho tar khi đường
+  dẫn có ":"; `RECORD=0`, `COUNT_ROWS=0`. Mới `deploy/restore-drill.sh` — bản mới nhất / chỉ định → CSDL `<tên>_restoredrill` (từ chối CSDL đang chạy, tên phải chứa
+  "restoredrill"), so số dòng với manifest, kiểm mã băm tệp đính kèm trong thư mục tạm, tuổi bản sao lưu, ghi kết quả, xoá CSDL / thư mục tạm; `DRILL_PGUSER` / `KEEP_DRILL_DB`.
+  install.sh cài `scarletsails-erp-restore-drill`, lịch khôi phục thử hằng tháng (để sẵn dấu #, cần CREATEDB); không ghi đè /etc/cron.d đã có. README mục 5 / 6.
+- Web: Hệ thống › Vận hành hệ thống (tổng quan, thẻ mục kiểm tra, tác vụ nền + Chạy ngay + Lịch sử, sao lưu, khôi phục thử, ổ đĩa + dung lượng CSDL, Ngưỡng & email,
+  Hướng dẫn cài đặt, Kiểm tra ngay). Nhật ký thay đổi: nhãn "Cấu hình vận hành" + các trường.
+- CSDL dev: ops_settings.notify_enabled = false (thư không lẫn SMTP giả của kịch bản khác); t237 bật / khôi phục.
+- Kiểm thử: unit 1238/1238 (OpsTests 19); tsc sạch; t237 OK (95 kiểm tra, chạy 2 lần liên tiếp; Git Bash chạy 2 script thật trên erp_dev, pg_dump giả lập lỗi, chép ngoài lỗi,
+  sửa manifest / mã băm để khôi phục thử phát hiện lệch, SMTP giả cổng 2537); ui/erp-237-shot.js OK (đã xem ảnh); reg240 40/44 — 4 hỏng đều do CSDL dev bị bên ngoài thay đổi song song lúc chạy (đăng nhập admin
+  từ trình duyệt khác đá phiên kịch bản; sổ cái nạp lại 4 → 688 dòng; DV01 bị ngừng sử dụng): chạy lại riêng t212 OK, t231 OK; t229 hỏng vì dữ liệu mới làm KH001 có số dư 131
+  bằng 0 (công cụ trả 0 dòng); t015 hỏng vì DV01 đã ngừng sử dụng — không sửa dữ liệu của người khác.
+- Ghi nhận: 19:10 13/12 có người xoá thẳng bằng SQL 220 chứng từ giả lập (d172a2c) trên erp_dev (change_log không có nguồn yêu cầu), sau đó dữ liệu được nạp lại dần
+  (19:40: 688 dòng sổ cái) — không phải phiên này; mốc sau clean đang thay đổi.
+
 ## 2026-12-13 — Claude — Nhật ký lỗi hệ thống (192) — đợt "Hệ thống / AI" (C2)
 - Người dùng chọn: ghi lỗi API + tiến trình nền + trình duyệt; phân tích bằng quy tắc cục bộ + nút hỏi AI; gom lỗi trùng + email quản trị + thời gian lưu cấu hình được.
   Tham khảo nhật ký lỗi của HRM (chỉ đọc: mã đối chiếu, trạng thái, phân tích cục bộ / AI).

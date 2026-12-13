@@ -1089,3 +1089,25 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .el-form > label { display: grid; grid-template-columns: 220px 1fr; gap: 8px; align-items: center; }
 .el-form > label.el-chk { display: flex; gap: 6px; }
 .el-err { color: var(--err, #b42318); }
+
+/* Vận hành hệ thống (193) */
+.ops-banner { border-radius: 8px; padding: 10px 14px; border: 1px solid var(--border-light, #e5e5e5); background: var(--surface, #fff); }
+.ops-banner.ops-ok { border-color: rgba(6, 118, 71, .35); background: rgba(6, 118, 71, .06); }
+.ops-banner.ops-warn { border-color: rgba(181, 71, 8, .35); background: rgba(181, 71, 8, .06); }
+.ops-banner.ops-crit { border-color: rgba(180, 35, 24, .4); background: rgba(180, 35, 24, .07); }
+.ops-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+.ops-check { border: 1px solid var(--border-light, #e5e5e5); border-left-width: 4px; border-radius: 6px; padding: 8px 10px; background: var(--surface, #fff);
+  display: flex; flex-direction: column; gap: 3px; }
+.ops-check.ops-ok { border-left-color: var(--ok, #067647); }
+.ops-check.ops-warn { border-left-color: #b54708; }
+.ops-check.ops-crit { border-left-color: var(--err, #b42318); }
+.ops-check-head { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.ops-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.ops-dot.ops-ok { background: var(--ok, #067647); }
+.ops-dot.ops-warn { background: #b54708; }
+.ops-dot.ops-crit { background: var(--err, #b42318); }
+.ops-ok-t { color: var(--ok, #067647); }
+.ops-bar { height: 6px; border-radius: 3px; background: var(--border-light, #eee); overflow: hidden; margin-bottom: 2px; }
+.ops-bar > div { height: 100%; background: var(--primary, #2563eb); }
+.ops-bar > div.ops-bar-crit { background: var(--err, #b42318); }
+.ops-guide ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }

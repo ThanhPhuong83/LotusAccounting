@@ -242,27 +242,3 @@ public static class ChangeLogEndpoints
         return total;
     }
 }
-
-/// <summary>Xoá nhật ký thay đổi quá hạn mỗi 6 giờ (ChangeLog:PurgeEnabled=false để tắt).</summary>
-public sealed class ChangeLogPurgeWorker(Db db, IConfiguration cfg, ILogger<ChangeLogPurgeWorker> log) : BackgroundService
-{
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (string.Equals(cfg["ChangeLog:PurgeEnabled"], "false", StringComparison.OrdinalIgnoreCase)) return;
-        try { await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken); } catch (OperationCanceledException) { return; }
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                await using var conn = await db.OpenAsync(stoppingToken);
-                var n = await ChangeLogEndpoints.PurgeAsync(conn, stoppingToken);
-                if (n > 0) log.LogInformation("Nhật ký thay đổi: đã xoá {Count} dòng quá hạn.", n);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogError(ex, "Nhật ký thay đổi: lỗi khi xoá dòng quá hạn.");
-            }
-            try { await Task.Delay(TimeSpan.FromHours(6), stoppingToken); } catch (OperationCanceledException) { return; }
-        }
-    }
-}

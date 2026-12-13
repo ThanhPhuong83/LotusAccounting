@@ -466,26 +466,3 @@ public sealed class IntraService(Db db, VoucherService vouchers, ILogger<IntraSe
         return Key(Of("a")) == Key(d.A.Select(x => (x.Account, x.Balance))) && Key(Of("b")) == Key(d.B.Select(x => (x.Account, x.Balance)));
     }
 }
-
-/// <summary>Xử lý hàng đợi giao dịch nội bộ (mặc định 15 giây một lần; tắt bằng Intra:Enabled=false).</summary>
-public sealed class IntraWorker(IntraService svc, IConfiguration cfg, ILogger<IntraWorker> log) : BackgroundService
-{
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (string.Equals(cfg["Intra:Enabled"], "false", StringComparison.OrdinalIgnoreCase)) return;
-        var seconds = int.TryParse(cfg["Intra:IntervalSeconds"], out var s) && s > 0 ? s : 15;
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                var n = await svc.ProcessQueueAsync(ct: stoppingToken);
-                if (n > 0) log.LogInformation("Giao dịch nội bộ: đã xử lý {Count} chứng từ.", n);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogError(ex, "Giao dịch nội bộ: lỗi xử lý hàng đợi.");
-            }
-            try { await Task.Delay(TimeSpan.FromSeconds(seconds), stoppingToken); } catch (OperationCanceledException) { return; }
-        }
-    }
-}

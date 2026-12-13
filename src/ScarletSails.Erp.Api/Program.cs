@@ -45,24 +45,20 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("Assistant").Get<
 builder.Services.AddSingleton<AiGateway>();
 builder.Services.AddSingleton<AssistantService>();
 builder.Services.AddSingleton<CrmReminderService>();
-builder.Services.AddHostedService<CrmReminderWorker>();
 builder.Services.AddSingleton<DebtReminderService>();
-builder.Services.AddHostedService<DebtReminderWorker>();
 builder.Services.AddSingleton<RecurringVoucherService>();
 builder.Services.AddSingleton<TodoDigestService>();
-builder.Services.AddHostedService<TodoDigestWorker>();
-builder.Services.AddHostedService<RecurringVoucherWorker>();
 builder.Services.AddSingleton<IntraService>();
-builder.Services.AddHostedService<IntraWorker>();
 builder.Services.AddSingleton<ChangeLogService>();
-builder.Services.AddHostedService<ChangeLogPurgeWorker>();
 builder.Services.AddSingleton<ErrorLogService>();
 builder.Services.AddHostedService<ErrorLogWriter>();
-builder.Services.AddHostedService<ErrorLogWorker>();
-builder.Services.AddHostedService<EInvoiceSyncWorker>();
 builder.Services.AddSingleton<AttachmentStore>();
 builder.Services.AddSingleton<OcrService>();
-builder.Services.AddHostedService<AttachmentSweepWorker>();
+// Tác vụ nền (193): một bộ lập lịch cho mọi tác vụ — ghi trạng thái / lịch sử, chạy tay, cảnh báo ở màn Vận hành hệ thống.
+builder.Services.AddSingleton<JobRegistry>();
+builder.Services.AddSingleton<JobRunner>();
+builder.Services.AddSingleton<OpsService>();
+builder.Services.AddHostedService<JobScheduler>();
 
 // API trả/nhận JSON snake_case — trùng tên cột CSDL, dòng Dapper động trả thẳng ra được.
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -150,6 +146,7 @@ var app = builder.Build();
 
 var db = app.Services.GetRequiredService<Db>();
 await Migrator.RunAsync(db, app.Logger);
+await JobRunner.RecoverAsync(db);
 await Seeder.RunAsync(db, app.Configuration, app.Logger, app.Services.GetRequiredService<VoucherService>(),
     app.Services.GetRequiredService<TradeService>());
 
@@ -251,6 +248,7 @@ AnomalyEndpoints.Map(api);
 SystemExtraEndpoints.Map(api);
 ChangeLogEndpoints.Map(api);
 ErrorLogEndpoints.Map(api);
+OpsEndpoints.Map(api);
 TaxCitEndpoints.Map(api);
 TaxCitAnnualEndpoints.Map(api);
 TaxVatReductionEndpoints.Map(api);

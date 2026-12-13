@@ -18,8 +18,9 @@
   `trg_change_log`; phân vùng / lưu trữ lạnh khi bảng lớn; lịch sử thay đổi trên màn cấu hình hệ thống từng mục.
 - C2 nhật ký lỗi (192) còn có thể: nút "Gửi ngay" thư báo lỗi; báo qua kênh chat (D2 / D4 webhook); bản đồ nguồn (source map) để stack web bản build trỏ đúng tệp .tsx;
   ghi thời gian xử lý chậm (cảnh báo hiệu năng); tự đóng nhóm Bỏ qua lâu không lặp; quyền riêng "xem nhật ký lỗi" tách khỏi sys.admin.
-- Còn trong danh sách đề xuất (chờ người dùng chọn): C3 vận hành (sao lưu
-  CSDL / khôi phục thử / tác vụ nền), C4 lịch sử nhập Excel; D1 văn bản pháp luật + soát tham số, D2 kênh SMS / Zalo, D3 nhắc duyệt quá hạn, D4 webhook / nhật ký
+- C3 vận hành (193) còn có thể: bật / tắt / đổi chu kỳ tác vụ nền trên màn hình (hiện ở erp.env); đo ổ đĩa của máy chủ CSDL khác máy (agent / pg_stat); báo qua chat (D4);
+  chỉ số hiệu năng (thời gian phản hồi, kết nối CSDL, hàng đợi); thời hạn giữ bản sao lưu theo tầng (ngày / tuần / tháng); khôi phục thử cả tệp trên kho S3.
+- Còn trong danh sách đề xuất (chờ người dùng chọn): C4 lịch sử nhập Excel; D1 văn bản pháp luật + soát tham số, D2 kênh SMS / Zalo, D3 nhắc duyệt quá hạn, D4 webhook / nhật ký
   tích hợp, D5 cấu hình cột theo đơn vị, D6 hướng dẫn / issue, D7 bảo vệ dữ liệu cá nhân.
 - Xác thực 2 lớp còn có thể: đăng nhập SSO + 2 lớp (khi làm A4), mã qua SMS / Zalo (D2), khoá bảo mật phần cứng / passkey (WebAuthn), cảnh báo email khi đăng nhập
   từ thiết bị mới, áp dụng 2 lớp cho khoá API tích hợp (hiện khoá API không qua đăng nhập).

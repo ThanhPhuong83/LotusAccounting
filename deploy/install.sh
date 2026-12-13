@@ -77,10 +77,17 @@ prev="$(readlink -f "$APP/current" 2>/dev/null || true)"
 # 4. systemd + nginx + sao lưu hằng đêm
 install -m 644 "$HERE/scarletsails-erp.service" /etc/systemd/system/$SERVICE.service
 install -m 755 "$HERE/backup-db.sh" /usr/local/bin/scarletsails-erp-backup
+install -m 755 "$HERE/restore-drill.sh" /usr/local/bin/scarletsails-erp-restore-drill
+# Giữ lịch đã sửa tay (vd thêm OFFSITE_CMD, bật khôi phục thử) khi cập nhật bản mới.
+if [ ! -f /etc/cron.d/scarletsails-erp-backup ]; then
 cat > /etc/cron.d/scarletsails-erp-backup <<CRON
-# Sao lưu CSDL ERP 01:30 hằng đêm, giữ 14 ngày (đổi KEEP_DAYS trong lệnh)
+# Sao lưu CSDL ERP 01:30 hằng đêm, giữ 14 ngày (đổi KEEP_DAYS trong lệnh). Kết quả hiện ở Hệ thống > Vận hành hệ thống.
+# Chép ra ngoài máy chủ: thêm OFFSITE_CMD='...' trước ENV_FILE (xem deploy/README.md mục 5).
 30 1 * * * root ENV_FILE=$ETC/erp.env KEEP_DAYS=14 /usr/local/bin/scarletsails-erp-backup >> /var/log/scarletsails-erp-backup.log 2>&1
+# Khôi phục thử 03:00 ngày 1 hằng tháng — cần: sudo -u postgres psql -c 'ALTER USER erp CREATEDB;' rồi bỏ dấu # ở dòng dưới.
+#0 3 1 * * root ENV_FILE=$ETC/erp.env /usr/local/bin/scarletsails-erp-restore-drill >> /var/log/scarletsails-erp-backup.log 2>&1
 CRON
+fi
 if [ -n "$SERVER_NAME" ] || [ ! -f /etc/nginx/sites-available/$SERVICE ]; then
   [ -n "$SERVER_NAME" ] || { echo "Lần đầu cần --server-name <tên miền>."; exit 1; }
   sed "s/__SERVER_NAME__/$SERVER_NAME/" "$HERE/nginx-erp.conf" > /etc/nginx/sites-available/$SERVICE

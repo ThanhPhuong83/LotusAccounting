@@ -932,10 +932,18 @@
 - Dòng con (voucher_lines, trade_lines, order_lines…) lưu kiểu xoá hết rồi thêm lại: hiển thị ghép theo line_no (`ChangeLogRules.Collapse`).
 - Mặc định giữ mãi; `change_log_settings.retention_years` > 0 thì ChangeLogPurgeWorker xoá phần quá hạn.
 
+## Vận hành hệ thống / tác vụ nền (193)
+- Tác vụ nền mới KHÔNG viết BackgroundService riêng: thêm `JobDef` vào `JobRegistry` (Features/OpsJobs.cs) — khoá cấu hình bật / chu kỳ, độ trễ khởi động, LogEveryRun
+  (false cho tác vụ chạy dày < 5 phút), tên logger (nhật ký lỗi gom theo tên này), `Work` trả `JobResult(số việc, câu tóm tắt, số lỗi, câu lỗi)`. Lỗi: ném ngoại lệ hoặc
+  trả Errors > 0; JobRunner ghi job_status / job_runs và LogError. Tác vụ của chính nhật ký lỗi / theo dõi dùng QuietErrors (LogWarning).
+- Sao lưu / khôi phục thử do script máy chủ chạy (deploy/backup-db.sh, restore-drill.sh) và tự ghi `ops_backup_runs` — API không chạy pg_dump. Đổi cột ops_backup_runs
+  thì sửa cả hai script. Giá trị chữ đưa vào SQL qua stdin với hàm `q` (nhân đôi dấu nháy), không qua `psql -v` (Windows hỏng chữ có dấu).
+- Tên trường JSON chứa chữ số: chính sách snake_case không tách ("ErrorSpike24h" → "error_spike24h") — dùng `[property: JsonPropertyName(...)]` cho bản ghi nhận vào.
+
 ## Nhật ký lỗi hệ thống (192)
 - Lỗi nghiệp vụ dùng `ErpException` (4xx) — không ghi nhật ký lỗi. Lỗi hệ thống để nổi lên ErrorMiddleware (ghi + mã lỗi) hoặc `log.LogError(ex, ...)` khi bắt trong
   tiến trình nền — ErrorLogLoggerProvider tự ghi (cần có ngoại lệ). Lỗi đã dự liệu, không cần quản trị xem → LogWarning.
-- Code của chính nhật ký lỗi (ErrorLogWriter / ErrorLogWorker) chỉ LogWarning — tránh vòng lặp; thêm lớp ghi mới thì thêm tên vào `ErrorLogLoggerProvider.Excluded`.
+- Code của chính nhật ký lỗi (ErrorLogWriter, tác vụ error-notify / error-purge — tên logger "ErrorLogWorker") chỉ LogWarning — tránh vòng lặp; thêm lớp ghi mới thì thêm tên vào `ErrorLogLoggerProvider.Excluded`.
 - Không đưa dữ liệu nhạy cảm vào thông điệp ngoại lệ (giá trị dòng, mật khẩu, token): thông điệp được lưu và có thể gửi AI (đã che theo chính sách AI) / email quản trị.
   Query string được che theo `ErrorRules.SensitiveKey` (code, state, token, ticket, password, secret, key…); thân yêu cầu không lưu.
 - Gom nhóm: số / GUID / hex dài trong thông điệp và đoạn đường dẫn → `#` / `{id}`; vị trí gom theo tên tệp (không số dòng). Đổi quy tắc chuẩn hoá làm lỗi cũ / mới tách nhóm.

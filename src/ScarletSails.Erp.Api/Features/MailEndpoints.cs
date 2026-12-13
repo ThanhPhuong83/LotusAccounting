@@ -187,27 +187,3 @@ public sealed class CrmReminderService(Db db, ILogger<CrmReminderService> log)
         return sb.ToString();
     }
 }
-
-/// <summary>Chạy nhắc việc định kỳ (mặc định 15 phút; tắt bằng Reminders:Enabled=false).</summary>
-public sealed class CrmReminderWorker(CrmReminderService svc, IConfiguration cfg, ILogger<CrmReminderWorker> log) : BackgroundService
-{
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (string.Equals(cfg["Reminders:Enabled"], "false", StringComparison.OrdinalIgnoreCase)) return;
-        var minutes = int.TryParse(cfg["Reminders:IntervalMinutes"], out var m) && m > 0 ? m : 15;
-        try { await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken); } catch (OperationCanceledException) { return; }
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                var n = await svc.RunAsync(null, stoppingToken);
-                if (n > 0) log.LogInformation("Đã gửi {Count} thư nhắc việc CRM.", n);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogError(ex, "Nhắc việc CRM lỗi.");
-            }
-            try { await Task.Delay(TimeSpan.FromMinutes(minutes), stoppingToken); } catch (OperationCanceledException) { return; }
-        }
-    }
-}
