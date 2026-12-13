@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-13 — Quản trị AI
+- Màn mới **Trợ lý AI › Quản trị AI**: chọn nhà cung cấp AI cho cả hệ thống hoặc riêng từng đơn vị — Claude, OpenAI, Azure OpenAI, hoặc mô hình chạy trên chính máy chủ
+  (Ollama, LM Studio) để số liệu không ra ngoài; khoá API lưu mã hoá, chỉ hiện 4 ký tự cuối; nút kiểm tra kết nối.
+- Hạn mức token mỗi người mỗi tháng (mặc định chung, đặt riêng từng người, tạm ngừng dùng AI), bật / tắt AI toàn hệ thống.
+- Thống kê sử dụng theo ngày, chức năng, người dùng, đơn vị, mô hình; nhật ký từng lượt (không lưu nội dung câu hỏi); phân quyền AI theo vai trò
+  (hỏi đáp số liệu / nhận xét tài chính / quản trị AI).
+- Trợ lý hỏi đáp hiện nhà cung cấp đang dùng và số token đã dùng trong tháng.
+
 ## 2026-12-13 — Xác thực 2 lớp
 - Quản trị bật ở **Hệ thống › Phiên đăng nhập › Xác thực 2 lớp**: tắt / người dùng tự bật / bắt buộc theo vai trò / bắt buộc tất cả; cho dùng ứng dụng xác thực trên
   điện thoại (Google Authenticator, Microsoft Authenticator…) và / hoặc mã gửi qua email; ghi nhớ thiết bị tin cậy N ngày. Xem ai đã cài, đặt lại khi người dùng mất

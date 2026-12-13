@@ -32,6 +32,8 @@ public static class Perm
     public const string CrmEdit = "crm.edit";
     public const string EInvoiceIssue = "einvoice.issue";
     public const string AiUse = "ai.use";
+    public const string AiInsights = "ai.insights";
+    public const string AiAdmin = "ai.admin";
     public const string CreditOverride = "credit.override";
     public const string CashApprove = "cash.approve";
     public const string PaymentRelease = "payment.release";
@@ -49,7 +51,7 @@ public static class Perm
     public const string BudgetOverride = "budget.override";
 
     public static readonly string[] All =
-        [SysAdmin, CatView, CatEdit, VoucherView, VoucherEdit, VoucherPost, ReportView, PeriodLock, BudgetEdit, CrmView, CrmEdit, EInvoiceIssue, AiUse, CreditOverride, CashApprove, PaymentRelease, RebateEdit, RebateApprove, QcEdit, QcApprove, RecallEdit, RecallApprove, MaintenanceEdit, MaintenanceApprove, SubcontractEdit, SubcontractApprove, CloseManage, BudgetOverride];
+        [SysAdmin, CatView, CatEdit, VoucherView, VoucherEdit, VoucherPost, ReportView, PeriodLock, BudgetEdit, CrmView, CrmEdit, EInvoiceIssue, AiUse, AiInsights, AiAdmin, CreditOverride, CashApprove, PaymentRelease, RebateEdit, RebateApprove, QcEdit, QcApprove, RecallEdit, RecallApprove, MaintenanceEdit, MaintenanceApprove, SubcontractEdit, SubcontractApprove, CloseManage, BudgetOverride];
 }
 
 /// <summary>PBKDF2-SHA256, dạng lưu: pbkdf2$vòng$salt$hash (base64).</summary>
@@ -136,6 +138,15 @@ public static class HttpContextExtensions
             ctx.HttpContext.DataScope().Restricted ? Results.Ok(Array.Empty<object>()) : await next(ctx));
 
     /// <summary>Endpoint yêu cầu mã quyền.</summary>
+    /// <summary>Có ít nhất một trong các quyền.</summary>
+    public static TBuilder RequireAnyPerm<TBuilder>(this TBuilder builder, params string[] perms) where TBuilder : IEndpointConventionBuilder
+        => builder.AddEndpointFilter(async (ctx, next) =>
+        {
+            if (!perms.Any(p => ctx.HttpContext.User.HasPerm(p)))
+                return Results.Json(new { message = "Bạn không có quyền thực hiện thao tác này." }, statusCode: 403);
+            return await next(ctx);
+        });
+
     public static TBuilder RequirePerm<TBuilder>(this TBuilder builder, string perm) where TBuilder : IEndpointConventionBuilder
         => builder.AddEndpointFilter(async (ctx, next) =>
         {

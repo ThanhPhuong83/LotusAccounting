@@ -1,9 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using Anthropic;
-using Anthropic.Exceptions;
-using Anthropic.Models.Beta.Messages;
 using Dapper;
+using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
@@ -26,37 +24,30 @@ public sealed class AssistantOptions
 }
 
 /// <summary>
-/// Trợ lý AI tra cứu số liệu: vòng gọi công cụ chạy trên máy chủ ERP (Messages API), công cụ chỉ đọc CSDL của đơn vị đang chọn.
-/// Hội thoại lưu nguyên các khối nội dung (kể cả khối suy nghĩ) để gửi lại đúng như API trả.
+/// Trợ lý AI tra cứu số liệu: vòng gọi công cụ chạy trên máy chủ ERP, công cụ chỉ đọc CSDL của đơn vị đang chọn. Nhà cung cấp theo đơn vị qua
+/// <see cref="AiGateway"/> (183) — hội thoại lưu dạng khối kiểu Claude (kể cả khối suy nghĩ) để gửi lại đúng như API trả; chuẩn OpenAI được quy đổi.
 /// </summary>
-public sealed class AssistantService(Db db, AssistantOptions opt, ILogger<AssistantService> log)
+public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, ILogger<AssistantService> log)
 {
-    private readonly Lazy<IAnthropicClient> _client = new(() =>
-    {
-        IAnthropicClient c = string.IsNullOrWhiteSpace(opt.ApiKey) ? new AnthropicClient() : new AnthropicClient { ApiKey = opt.ApiKey };
-        return string.IsNullOrWhiteSpace(opt.BaseUrl) ? c : c.WithOptions(o => o with { BaseUrl = opt.BaseUrl });
-    });
     private static readonly ConcurrentDictionary<int, SemaphoreSlim> Busy = new();
     private const int MaxMessages = 60;
 
-    public bool Configured => !string.IsNullOrWhiteSpace(opt.ApiKey)
-        || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"))
-        || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_AUTH_TOKEN"))
-        || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_PROFILE"))
-        || Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "anthropic"));
-
-    public object Status() => new { enabled = opt.Enabled, configured = Configured, model = opt.Model };
-
-    private static readonly List<BetaToolUnion> Tools = AssistantTools.All.Select(t => (BetaToolUnion)new BetaTool
+    /// <summary>Trạng thái cho màn trợ lý: bật, sẵn sàng, mô hình, nhà cung cấp, hạn mức tháng của người dùng.</summary>
+    public async Task<object> StatusAsync(int companyId, int userId)
     {
-        Name = t.Name,
-        Description = t.Description,
-        InputSchema = new()
+        await using var conn = await db.OpenAsync();
+        var c = await gw.ResolveAsync(conn, companyId, withKey: false);
+        var hasKey = c.ProviderId is int pid && await conn.ExecuteScalarAsync<bool>("select api_key_enc is not null from ai_providers where id = @pid", new { pid });
+        var q = await AiGateway.QuotaAsync(conn, userId);
+        return new
         {
-            Properties = t.Properties.ToDictionary(p => p.Key, p => JsonSerializer.SerializeToElement(p.Value)),
-            Required = t.Required,
-        },
-    }).ToList();
+            enabled = opt.Enabled && q.SystemEnabled && q.UserEnabled, configured = gw.Ready(c, hasKey), model = c.Model, provider = c.Kind,
+            provider_label = AiRules.KindLabels[c.Kind], quota = new { limit = q.Limit, used = q.Used, user_enabled = q.UserEnabled },
+        };
+    }
+
+    private static readonly List<AiToolSpec> Tools = AssistantTools.All
+        .Select(t => new AiToolSpec(t.Name, t.Description, t.Properties.ToDictionary(p => p.Key, p => (object)p.Value), t.Required.ToList())).ToList();
 
     private static string SystemPrompt(string companyName, DateTime today) => $"""
         Bạn là trợ lý tra cứu số liệu kế toán trong phần mềm Scarlet Sails ERP, đang làm việc với đơn vị "{companyName}".
@@ -76,46 +67,20 @@ public sealed class AssistantService(Db db, AssistantOptions opt, ILogger<Assist
 
     private static JsonElement Block(object o) => JsonSerializer.SerializeToElement(o);
 
-    private static BetaMessageParam ToParam(string role, JsonElement content)
-    {
-        var blocks = content.EnumerateArray().Select(b => new BetaContentBlockParam(b)).ToList();
-        return role == "user" ? new BetaUserMessageParam { Content = blocks } : new BetaAssistantMessageParam { Content = blocks };
-    }
-
     private sealed record StoredMessage(string Role, string Content);
     public sealed record ToolTrace(string Name, JsonElement Input, bool IsError, string Summary);
 
-    private Effort EffortLevel => opt.Effort switch { "low" => Effort.Low, "high" => Effort.High, _ => Effort.Medium };
+    private static string Type(JsonElement b) => b.TryGetProperty("type", out var t) ? t.GetString() ?? "" : "";
 
-    /// <summary>Gọi Messages API, đổi lỗi SDK thành thông báo tiếng Việt (bắt theo thứ tự cụ thể → chung).</summary>
-    private async Task<BetaMessage> CallAsync(MessageCreateParams p, CancellationToken ct)
+    /// <summary>Chuẩn bị gọi: AI bật (cấu hình máy chủ), hạn mức, nhà cung cấp sẵn sàng.</summary>
+    private async Task<AiProviderConfig> PrepareAsync(System.Data.IDbConnection conn, int companyId, int userId, string feature)
     {
-        try
-        {
-            return await _client.Value.Beta.Messages.Create(p, ct);
-        }
-        catch (AnthropicUnauthorizedException) { throw new ErpException("Khoá Claude API không hợp lệ — kiểm tra cấu hình máy chủ.", 503); }
-        catch (AnthropicRateLimitException) { throw new ErpException("Claude API đang giới hạn lượt gọi — thử lại sau ít phút.", 429); }
-        catch (Anthropic5xxException e)
-        {
-            log.LogWarning(e, "Claude API lỗi phía máy chủ / quá tải");
-            throw new ErpException("Claude API đang bận hoặc quá tải — thử lại sau ít phút.", 503);
-        }
-        catch (AnthropicBadRequestException e)
-        {
-            log.LogWarning(e, "Claude API từ chối yêu cầu");
-            throw new ErpException("Claude API từ chối yêu cầu — thử mở hội thoại mới.", 502);
-        }
-        catch (AnthropicServiceException e)
-        {
-            log.LogWarning(e, "Claude API lỗi");
-            throw new ErpException("Không gọi được Claude API — thử lại sau.", 502);
-        }
-        catch (AnthropicIOException e)
-        {
-            log.LogWarning(e, "Không kết nối được Claude API");
-            throw new ErpException("Máy chủ không kết nối được Claude API — kiểm tra mạng.", 502);
-        }
+        if (!opt.Enabled) throw new ErpException("Trợ lý AI đang tắt (cấu hình máy chủ Assistant:Enabled).", 503);
+        await AiGateway.GuardAsync(conn, companyId, userId, feature);
+        var c = await gw.ResolveAsync(conn, companyId);
+        if (!gw.Ready(c, !string.IsNullOrEmpty(c.ApiKey)))
+            throw new ErpException("Chưa cấu hình nhà cung cấp AI cho đơn vị — quản trị vào Trợ lý AI › Quản trị AI (hoặc đặt khoá Claude cho máy chủ).", 503);
+        return c;
     }
 
     private const string InsightPrompt = """
@@ -137,34 +102,37 @@ public sealed class AssistantService(Db db, AssistantOptions opt, ILogger<Assist
         """;
 
     /// <summary>Nhận xét tình hình tài chính một kỳ: một lượt gọi, không dùng công cụ (số liệu đã gom sẵn).</summary>
-    public async Task<object> InsightsAsync(int userId, string companyName, DateTime from, DateTime to, object data, CancellationToken ct)
+    public async Task<object> InsightsAsync(int companyId, int userId, string companyName, DateTime from, DateTime to, object data, CancellationToken ct)
     {
-        if (!opt.Enabled) throw new ErpException("Trợ lý AI đang tắt (cấu hình Assistant:Enabled).", 503);
-        if (!Configured) throw new ErpException("Chưa cấu hình khoá Claude API cho máy chủ (biến môi trường ANTHROPIC_API_KEY hoặc Assistant__ApiKey).", 503);
         var gate = Busy.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
         if (!await gate.WaitAsync(0, ct)) throw new ErpException("Trợ lý đang xử lý yêu cầu trước — chờ xong rồi thử lại.", 429);
         try
         {
+            await using var conn = await db.OpenAsync(ct);
+            var c = await PrepareAsync(conn, companyId, userId, "insights");
             var json = JsonSerializer.Serialize(data, AssistantTools.Json);
-            var resp = await CallAsync(new MessageCreateParams
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            AiTurn resp;
+            try
             {
-                Model = opt.Model,
-                MaxTokens = 16000,
-                System = InsightPrompt,
-                Messages = [new BetaUserMessageParam
+                resp = await gw.CallAsync(c, InsightPrompt, [new AiMessage("user", Block(new[] { new
                 {
-                    Content = $"Đơn vị: {companyName}. Kỳ nhận xét: từ {from:dd'/'MM'/'yyyy} đến {to:dd'/'MM'/'yyyy}.\n<so_lieu>\n{json}\n</so_lieu>",
-                }],
-                OutputConfig = new BetaOutputConfig { Effort = EffortLevel },
-                Betas = ["server-side-fallback-2026-07-01"],
-                Fallbacks = new Default(),
-            }, ct);
-            var stop = resp.StopReason?.Raw();
-            var text = string.Join("\n\n", resp.Content.Select(b => b.TryPickText(out var t) ? t.Text : null).Where(t => !string.IsNullOrWhiteSpace(t)));
+                    type = "text",
+                    text = $"Đơn vị: {companyName}. Kỳ nhận xét: từ {from:dd'/'MM'/'yyyy} đến {to:dd'/'MM'/'yyyy}.\n<so_lieu>\n{json}\n</so_lieu>",
+                } }))], null, ct);
+            }
+            catch (AiCallException e)
+            {
+                await AiGateway.LogAsync(conn, companyId, userId, "insights", c, "error", 0, 0, e.Message, sw.ElapsedMilliseconds);
+                throw;
+            }
+            await AiGateway.LogAsync(conn, companyId, userId, "insights", c, "ok", resp.InputTokens, resp.OutputTokens, null, sw.ElapsedMilliseconds);
+            var stop = resp.Stop;
+            var text = string.Join("\n\n", resp.Blocks.Where(b => Type(b) == "text").Select(b => b.GetProperty("text").GetString()).Where(t => !string.IsNullOrWhiteSpace(t)));
             if (stop == "refusal") text = "Trợ lý không viết được nhận xét cho kỳ này. Thử lại với kỳ khác.";
             else if (string.IsNullOrWhiteSpace(text)) text = "(Trợ lý không trả nội dung.)";
             else if (stop == "max_tokens") text += "\n\n(Nhận xét bị cắt do quá dài.)";
-            return new { text, model = opt.Model, usage = new { input_tokens = resp.Usage.InputTokens, output_tokens = resp.Usage.OutputTokens } };
+            return new { text, model = c.Model, usage = new { input_tokens = resp.InputTokens, output_tokens = resp.OutputTokens } };
         }
         finally
         {
@@ -177,14 +145,12 @@ public sealed class AssistantService(Db db, AssistantOptions opt, ILogger<Assist
         var text = (input.Message ?? "").Trim();
         if (text.Length == 0) throw new ErpException("Chưa nhập câu hỏi.");
         if (text.Length > 2000) throw new ErpException("Câu hỏi tối đa 2.000 ký tự.");
-        if (!opt.Enabled) throw new ErpException("Trợ lý AI đang tắt (cấu hình Assistant:Enabled).", 503);
-        if (!Configured) throw new ErpException("Chưa cấu hình khoá Claude API cho máy chủ (biến môi trường ANTHROPIC_API_KEY hoặc Assistant__ApiKey).", 503);
-
         var gate = Busy.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
         if (!await gate.WaitAsync(0, ct)) throw new ErpException("Trợ lý đang trả lời câu trước — chờ xong rồi hỏi tiếp.", 429);
         try
         {
             await using var conn = await db.OpenAsync(ct);
+            var cfg = await PrepareAsync(conn, companyId, userId, "chat");
             var companyName = await conn.ExecuteScalarAsync<string>("select name from companies where id = @companyId", new { companyId }) ?? "";
             long convId;
             var history = new List<StoredMessage>();
@@ -204,39 +170,40 @@ public sealed class AssistantService(Db db, AssistantOptions opt, ILogger<Assist
                     new { companyId, userId, title = text.Length > 80 ? text[..80] + "…" : text });
             }
 
-            var messages = history.Select(m => ToParam(m.Role, JsonDocument.Parse(m.Content).RootElement.Clone())).ToList();
+            var messages = history.Select(m => new AiMessage(m.Role, JsonDocument.Parse(m.Content).RootElement.Clone())).ToList();
             var newRows = new List<(string Role, JsonElement Content, string? Display, List<ToolTrace>? Tools)>();
             void Add(string role, JsonElement content, string? display = null, List<ToolTrace>? tools = null)
             {
                 newRows.Add((role, content, display, tools));
-                messages.Add(ToParam(role, content));
+                messages.Add(new AiMessage(role, content));
             }
             Add("user", Block(new[] { new { type = "text", text } }), text);
 
             var traces = new List<ToolTrace>();
             long inTok = 0, outTok = 0;
             string answer = "";
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             for (var round = 0; ; round++)
             {
-                var resp = await CallAsync(new MessageCreateParams
+                AiTurn resp;
+                try { resp = await gw.CallAsync(cfg, SystemPrompt(companyName, DateTime.Today), messages, Tools, ct); }
+                catch (AiCallException e)
                 {
-                    Model = opt.Model,
-                    MaxTokens = 16000,
-                    System = SystemPrompt(companyName, DateTime.Today),
-                    Tools = Tools,
-                    Messages = messages,
-                    OutputConfig = new BetaOutputConfig { Effort = EffortLevel },
-                    // Câu hỏi bị bộ lọc an toàn từ chối thì máy chủ tự chuyển mô hình dự phòng trong cùng lượt gọi.
-                    Betas = ["server-side-fallback-2026-07-01"],
-                    Fallbacks = new Default(),
-                }, ct);
+                    await AiGateway.LogAsync(conn, companyId, userId, "chat", cfg, "error", inTok, outTok, e.Message, sw.ElapsedMilliseconds,
+                        convId);
+                    throw;
+                }
 
-                inTok += resp.Usage.InputTokens;
-                outTok += resp.Usage.OutputTokens;
-                var stop = resp.StopReason?.Raw();
-                var content = Block(resp.Content.Select(b => b.Json).ToList());
-                var texts = string.Join("\n\n", resp.Content.Select(b => b.TryPickText(out var t) ? t.Text : null).Where(t => !string.IsNullOrWhiteSpace(t)));
-                var uses = resp.Content.Select(b => b.TryPickToolUse(out var u) ? u : null).OfType<BetaToolUseBlock>().ToList();
+                inTok += resp.InputTokens;
+                outTok += resp.OutputTokens;
+                var stop = resp.Stop;
+                var content = Block(resp.Blocks);
+                var texts = string.Join("\n\n", resp.Blocks.Where(b => Type(b) == "text").Select(b => b.GetProperty("text").GetString()).Where(t => !string.IsNullOrWhiteSpace(t)));
+                var uses = resp.Blocks.Where(b => Type(b) == "tool_use").Select(b => (
+                    ID: b.GetProperty("id").GetString()!, Name: b.GetProperty("name").GetString()!,
+                    Input: (IReadOnlyDictionary<string, JsonElement>)(b.GetProperty("input").ValueKind == JsonValueKind.Object
+                        ? b.GetProperty("input").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone())
+                        : new Dictionary<string, JsonElement>()))).ToList();
 
                 if (stop == "refusal")
                 {
@@ -293,6 +260,7 @@ public sealed class AssistantService(Db db, AssistantOptions opt, ILogger<Assist
             }
             await conn.ExecuteAsync("update ai_conversations set updated_at = now() where id = @convId", new { convId }, tx);
             await tx.CommitAsync(ct);
+            await AiGateway.LogAsync(conn, companyId, userId, "chat", cfg, "ok", inTok, outTok, null, sw.ElapsedMilliseconds, convId);
             return new { conversation_id = convId, answer, tools = traces, usage = new { input_tokens = inTok, output_tokens = outTok } };
         }
         finally
@@ -306,9 +274,10 @@ public static class AssistantEndpoints
 {
     public static void Map(RouteGroupBuilder api)
     {
-        var g = api.MapGroup("/assistant").RequireAuthorization().CompanyScope().RequirePerm(Perm.AiUse);
+        // ai.use: hỏi đáp số liệu; ai.insights: nhận xét tình hình tài chính (183). Trạng thái mở cho cả hai.
+        var g = api.MapGroup("/assistant").RequireAuthorization().CompanyScope().RequireAnyPerm(Perm.AiUse, Perm.AiInsights);
 
-        g.MapGet("/status", (AssistantService s) => Results.Ok(s.Status()));
+        g.MapGet("/status", async (HttpContext ctx, AssistantService s) => Results.Ok(await s.StatusAsync(ctx.CompanyId(), ctx.UserId())));
 
         g.MapGet("/conversations", async (HttpContext ctx, Db db) =>
         {
@@ -317,7 +286,7 @@ public static class AssistantEndpoints
                 select id, title, created_at, updated_at from ai_conversations
                 where company_id = @companyId and user_id = @userId order by updated_at desc limit 100
                 """, new { companyId = ctx.CompanyId(), userId = ctx.UserId() }));
-        });
+        }).RequirePerm(Perm.AiUse);
 
         g.MapGet("/conversations/{id:long}", async (HttpContext ctx, Db db, long id) =>
         {
@@ -328,7 +297,7 @@ public static class AssistantEndpoints
             return Results.Ok(await conn.QueryAsync("""
                 select seq, role, display as text, tools, created_at from ai_messages where conversation_id = @id and display is not null order by seq
                 """, new { id }));
-        });
+        }).RequirePerm(Perm.AiUse);
 
         g.MapDelete("/conversations/{id:long}", async (HttpContext ctx, Db db, long id) =>
         {
@@ -337,10 +306,10 @@ public static class AssistantEndpoints
                 new { id, companyId = ctx.CompanyId(), userId = ctx.UserId() });
             if (n == 0) throw new ErpException("Không tìm thấy hội thoại.", 404);
             return Results.Ok();
-        });
+        }).RequirePerm(Perm.AiUse);
 
         g.MapPost("/chat", async (HttpContext ctx, AssistantService s, ChatInput input)
-            => Results.Ok(await s.ChatAsync(ctx.CompanyId(), ctx.UserId(), input, ctx.RequestAborted)));
+            => Results.Ok(await s.ChatAsync(ctx.CompanyId(), ctx.UserId(), input, ctx.RequestAborted))).RequirePerm(Perm.AiUse);
 
         // Chạy thử một công cụ tra cứu (không gọi AI) — quản trị dùng để kiểm số liệu trợ lý nhận được.
         g.MapPost("/tools/{name}", async (HttpContext ctx, Db db, ILogger<AssistantService> log, string name, Dictionary<string, JsonElement>? input) =>
@@ -350,14 +319,15 @@ public static class AssistantEndpoints
         }).RequirePerm(Perm.SysAdmin);
 
         // Nhận xét tình hình tài chính: xem trước số liệu sẽ gửi (không gọi AI) / gọi AI viết nhận xét.
-        g.MapGet("/insights/data", async (HttpContext ctx, Db db, DateTime from, DateTime to) => Results.Ok(await InsightDataAsync(ctx, db, from.Date, to.Date)));
+        g.MapGet("/insights/data", async (HttpContext ctx, Db db, DateTime from, DateTime to) => Results.Ok(await InsightDataAsync(ctx, db, from.Date, to.Date)))
+            .RequirePerm(Perm.AiInsights);
         g.MapPost("/insights", async (HttpContext ctx, Db db, AssistantService s, InsightInput input) =>
         {
             var data = await InsightDataAsync(ctx, db, input.From.Date, input.To.Date);
             await using var conn = await db.OpenAsync();
             var name = await conn.ExecuteScalarAsync<string>("select name from companies where id = @id", new { id = ctx.CompanyId() }) ?? "";
-            return Results.Ok(await s.InsightsAsync(ctx.UserId(), name, input.From.Date, input.To.Date, data, ctx.RequestAborted));
-        });
+            return Results.Ok(await s.InsightsAsync(ctx.CompanyId(), ctx.UserId(), name, input.From.Date, input.To.Date, data, ctx.RequestAborted));
+        }).RequirePerm(Perm.AiInsights);
     }
 
     /// <summary>Gom số liệu cho nhận xét: B02 kỳ này / cùng kỳ, B01 chỉ tiêu chính, tiền, tuổi nợ, khách hàng lớn, chứng từ bất thường, cảnh báo.</summary>

@@ -116,7 +116,7 @@ export function InsightScreen() {
         <h2><Sparkles size={18} style={{ verticalAlign: -3 }} /> NHẬN XÉT TÌNH HÌNH TÀI CHÍNH</h2>
         <div className="muted">
           Kỳ {fmtDate(params.from)} – {fmtDate(params.to)} · bấm Xem để trợ lý AI đọc kết quả kinh doanh, bảng cân đối, tiền, công nợ, chứng từ bất thường và viết nhận xét
-          {status && !ready && <span className="text-err"> · Máy chủ chưa cấu hình khoá Claude API — chỉ xem được số liệu</span>}
+          {status && !ready && <span className="text-err"> · Chưa cấu hình nhà cung cấp AI (hoặc AI đang tắt / hết hạn mức) — chỉ xem được số liệu</span>}
         </div>
       </div>
       <div className="split-fill" style={{ overflow: 'auto', padding: '4px 4px 12px' }}>

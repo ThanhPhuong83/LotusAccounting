@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Quản trị AI (183) — đợt "Hệ thống / AI" (B1 + B2)
+- 183: `ai_settings` (bật / tắt chung, hạn mức mặc định token / người / tháng, 0 = không giới hạn — mặc định 0, quản trị tự đặt), `ai_providers` (một dòng mặc định hệ thống
+  company_id null + một dòng riêng mỗi đơn vị; loại anthropic / openai (giao thức chat completions — OpenAI, Azure OpenAI, Ollama, LM Studio, vLLM…), mô hình, địa chỉ,
+  khoá mã hoá Data Protection purpose "ScarletSails.Erp.AiKey.v1", mức suy nghĩ chỉ Claude, số token trả lời tối đa 256–64000, đang dùng), `ai_user_quotas` (null =
+  mặc định, 0 = không giới hạn, tạm ngừng), `ai_usage` (nhật ký: chức năng chat / insights / test, nguồn cấu hình, token đọc / viết, kết quả ok / error / quota /
+  disabled, thời gian; **không ghi nội dung câu hỏi**). Quyền mới `ai.insights` (cấp cho vai trò đã có ai.use), `ai.admin` (cấp cho vai trò có sys.admin).
+- `AiGateway`: chọn nhà cung cấp theo thứ tự cấu hình đơn vị (đang dùng) → mặc định hệ thống → cấu hình máy chủ `Assistant:*`; gọi Claude qua SDK (công cụ, mức suy
+  nghĩ, dự phòng phía máy chủ như trước) hoặc chat completions (đổi khối tool_use / tool_result ↔ tool_calls / role tool, finish_reason → stop); kiểm hạn mức trước
+  khi gọi (429 hết hạn mức / 403 tạm ngừng, ghi nhật ký). Kiểm tra địa chỉ: bắt buộc https, http chỉ cho máy chủ cục bộ; không cho thông tin đăng nhập trong URL.
+- `/admin/ai/*`: settings, presets, providers (khoá che ••••4 ký tự cuối, để trống = giữ khoá, clear_key; nhật ký kiểm toán chỉ ghi giữ / đổi / xoá khoá), test kết
+  nối, quotas, roles (ma trận 3 quyền AI), summary (KPI, theo ngày / chức năng / người dùng / đơn vị / mô hình), usage. `/assistant/status` trả nhà cung cấp + hạn mức.
+- Web: màn **Trợ lý AI › Quản trị AI** (5 tab: thống kê sử dụng + biểu đồ ngày, nhà cung cấp AI + hộp cấu hình có mẫu điền sẵn, hạn mức người dùng, quyền AI theo
+  vai trò, nhật ký); trợ lý hiện nhà cung cấp và token đã dùng trong tháng; Nhận xét tình hình tài chính / báo cáo phân tích cần quyền ai.insights.
+- Lỗi bắt được khi thử: SDK Anthropic 13 gửi khoá qua `Authorization: Bearer` (không phải x-api-key) — máy chủ giả nhận cả hai.
+- Kiểm thử: unit 1075/1075 (AiAdminTests: địa chỉ cục bộ, kiểm tra cấu hình, hạn mức, chuyển đổi tin nhắn / phản hồi chat completions); tsc sạch; t227 TẤT CẢ OK
+  (máy chủ AI giả `tests/live/fake_ai.py` cổng 9555); t038 / t039 đạt; ui/erp-227-shot.js TẤT CẢ OK; reg230 34/34 rc=0 bad=0.
+
 ## 2026-12-13 — Claude — Xác thực 2 lớp (182) — đợt "Hệ thống / AI" (A2)
 - 182: `login_policy.mfa_*` (chế độ tắt / người dùng tự bật / bắt buộc theo vai trò (+ tài khoản quản trị) / tất cả — mặc định **tắt**; cho dùng ứng dụng xác thực /
   mã email; ghi nhớ thiết bị 0–365 ngày, mặc định 30 như HRM; **đơn vị có cấu hình thư dùng gửi mã** — ERP cấu hình thư theo đơn vị nên quản trị chọn, không tự suy),

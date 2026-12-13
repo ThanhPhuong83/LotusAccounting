@@ -2,9 +2,12 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Database, MessageSquarePlus, SendHorizontal, Sparkles, Trash2, TriangleAlert } from 'lucide-react';
 import { confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post } from '../../lib/api';
-import { fmtDateTime } from '../../lib/format';
+import { fmtDateTime, fmtMoney } from '../../lib/format';
 
-type Status = { enabled: boolean; configured: boolean; model: string };
+type Status = {
+  enabled: boolean; configured: boolean; model: string; provider: string; provider_label: string;
+  quota: { limit: number; used: number; user_enabled: boolean };
+};
 type Conversation = { id: number; title: string; created_at: string; updated_at: string };
 type Trace = { name: string; input: Record<string, unknown>; is_error: boolean; summary: string };
 type Msg = { role: 'user' | 'assistant'; text: string; tools: Trace[]; pending?: boolean };
@@ -41,8 +44,9 @@ export function AssistantScreen() {
   const ready = !!status?.enabled && !!status?.configured;
 
   const loadConvs = () => get<Conversation[]>('/assistant/conversations').then(setConvs, (e) => toast(errorText(e), 'error'));
+  const loadStatus = () => get<Status>('/assistant/status').then(setStatus, (e) => toast(errorText(e), 'error'));
   useEffect(() => {
-    get<Status>('/assistant/status').then(setStatus, (e) => toast(errorText(e), 'error'));
+    loadStatus();
     loadConvs();
   }, []);
   useEffect(() => {
@@ -86,6 +90,7 @@ export function AssistantScreen() {
     try {
       const r = await post<ChatReply>('/assistant/chat', { conversation_id: cur, message });
       setMsgs((m) => [...m.slice(0, -1), { role: 'assistant', text: r.answer, tools: r.tools }]);
+      loadStatus();
       if (cur === null) {
         setCur(r.conversation_id);
         loadConvs();
@@ -119,8 +124,9 @@ export function AssistantScreen() {
         {status && !ready && (
           <div className="einv-bar warn">
             <TriangleAlert size={15} />
-            {!status.enabled ? 'Trợ lý AI đang tắt trong cấu hình máy chủ (Assistant:Enabled).'
-              : 'Chưa cấu hình khoá Claude API trên máy chủ. Quản trị viên đặt biến môi trường ANTHROPIC_API_KEY (hoặc Assistant__ApiKey) rồi khởi động lại API.'}
+            {!status.quota.user_enabled ? 'Tài khoản của bạn đang bị tạm ngừng dùng AI — liên hệ quản trị.'
+              : !status.enabled ? 'Chức năng AI đang tắt (Trợ lý AI › Quản trị AI, hoặc cấu hình máy chủ Assistant:Enabled).'
+              : 'Chưa cấu hình nhà cung cấp AI cho đơn vị. Quản trị vào Trợ lý AI › Quản trị AI để chọn nhà cung cấp và nhập khoá.'}
           </div>
         )}
         <div className="ai-thread">
@@ -148,7 +154,8 @@ export function AssistantScreen() {
           <button className="btn btn-primary" disabled={!ready || busy || !text.trim()} onClick={() => send()} aria-label="Gửi"><SendHorizontal size={16} /></button>
         </div>
         <div className="ai-note muted small">
-          Câu hỏi và số liệu trợ lý tra được sẽ gửi tới Claude API (Anthropic) để soạn câu trả lời{status ? ` · mô hình ${status.model}` : ''}. Kiểm tra lại số liệu quan trọng trên sổ sách trước khi dùng.
+          Câu hỏi và số liệu trợ lý tra được sẽ gửi tới {status ? `${status.provider_label} · mô hình ${status.model}` : 'nhà cung cấp AI'} để soạn câu trả lời. Kiểm tra lại số liệu quan trọng trên sổ sách trước khi dùng.
+          {status && <span data-testid="ai-quota"> · Tháng này đã dùng {fmtMoney(status.quota.used)} token{status.quota.limit > 0 ? ` / hạn mức ${fmtMoney(status.quota.limit)}` : ''}.</span>}
         </div>
       </section>
     </div>

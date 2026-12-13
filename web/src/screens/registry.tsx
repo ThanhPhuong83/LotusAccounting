@@ -91,6 +91,7 @@ import { ProjectEstimateScreen, ProjectProgressScreen } from './project/ProjectE
 import { ConstructionScreen } from './project/ConstructionScreen';
 import { CustomerSegmentScreen, SalesPerformanceScreen } from './crm/CrmExtraScreens';
 import { AnomalyScreen, InsightScreen } from './assistant/AiExtraScreens';
+import { AiAdminScreen } from './assistant/AiAdminScreen';
 import { AuditLogScreen, BackupScreen, CompanySettingsScreen } from './system/SystemExtraScreens';
 import { AttachmentUsageScreen } from './system/AttachmentUsageScreen';
 import { PriceListScreen } from './trade/PriceListScreen';
@@ -480,10 +481,11 @@ export const SCREENS: ScreenDef[] = [
   // ---- Phân tích tài chính
   { key: 'analysis/ratios', title: 'Các chỉ số phân tích', module: 'analysis', group: 'Phân tích', perm: 'report.view', keywords: 'chi so tai chinh he so no von tu co thanh toan lai vay vong quay phai thu phai tra von luu dong tieu chuan ky truoc', render: () => <RatioScreen /> },
   { key: 'analysis/revenue', title: 'Doanh thu', module: 'analysis', group: 'Phân tích', perm: 'report.view', keywords: 'phan tich doanh thu lai gop theo thang khach hang mat hang bieu do', render: () => <SalesDashboard /> },
-  { key: 'analysis/report', title: 'Báo cáo phân tích (nhận xét tình hình tài chính)', module: 'analysis', group: 'Phân tích', perm: 'ai.use', keywords: 'bao cao phan tich nhan xet tinh hinh tai chinh ai giam doc', render: () => <InsightScreen /> },
+  { key: 'analysis/report', title: 'Báo cáo phân tích (nhận xét tình hình tài chính)', module: 'analysis', group: 'Phân tích', perm: 'ai.insights', keywords: 'bao cao phan tich nhan xet tinh hinh tai chinh ai giam doc', render: () => <InsightScreen /> },
   { key: 'analysis/mgmt-reports', title: 'Báo cáo quản trị tự thiết kế', module: 'analysis', group: 'Phân tích', perm: 'report.view', keywords: 'quan tri mau bao cao tu tao chi tieu cong thuc kpi', render: () => <MgmtReportScreen /> },
 
-  { key: 'ai/insights', title: 'Nhận xét tình hình tài chính', module: 'ai', group: 'Trợ lý', perm: 'ai.use', keywords: 'ai claude phan tich bao cao tai chinh nhan xet giam doc', render: () => <InsightScreen /> },
+  { key: 'ai/insights', title: 'Nhận xét tình hình tài chính', module: 'ai', group: 'Trợ lý', perm: 'ai.insights', keywords: 'ai claude phan tich bao cao tai chinh nhan xet giam doc', render: () => <InsightScreen /> },
+  { key: 'ai/admin', title: 'Quản trị AI', module: 'ai', group: 'Quản trị', perm: 'ai.admin', keywords: 'quan tri ai nha cung cap khoa api han muc token nhat ky claude openai ollama', render: () => <AiAdminScreen /> },
   { key: 'ai/anomalies', title: 'Soát xét chứng từ bất thường', module: 'ai', group: 'Kiểm soát', perm: 'report.view', keywords: 'trung hoa don quy am ban duoi gia von thieu mst nhap lau chi tien mat lon', render: () => <AnomalyScreen /> },
 
   { key: 'sys/companies', title: 'Đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'cong ty chi nhanh', render: () => <CatalogScreen spec={companyCatalog} /> },

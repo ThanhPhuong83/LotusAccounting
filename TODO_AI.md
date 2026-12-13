@@ -2,7 +2,7 @@
 
 
 ## Đợt Hệ thống / AI (tham khảo HRM, người dùng 13/12)
-- Người dùng chọn làm trước: **A1 phiên đăng nhập (xong 181)**, **A2 xác thực 2 lớp (xong 182)**, **B1 + B2 quản trị AI (nhà cung cấp theo đơn vị, hạn mức, nhật ký)**.
+- Người dùng chọn làm trước: **A1 phiên đăng nhập (xong 181)**, **A2 xác thực 2 lớp (xong 182)**, **B1 + B2 quản trị AI (xong 183 — nhà cung cấp theo đơn vị, hạn mức, nhật ký)**.
 - Còn trong danh sách đề xuất (chờ người dùng chọn): A3 chính sách mật khẩu (tham số do người dùng chọn), A4 SSO / LDAP / IP; B3 cấu hình trợ lý + kho kiến
   thức, B4 chặn / che dữ liệu nhạy cảm + phạm vi dữ liệu cho công cụ AI, B5 hiện chữ dần; C1 nhật ký thay đổi theo trường, C2 nhật ký lỗi, C3 vận hành (sao lưu
   CSDL / khôi phục thử / tác vụ nền), C4 lịch sử nhập Excel; D1 văn bản pháp luật + soát tham số, D2 kênh SMS / Zalo, D3 nhắc duyệt quá hạn, D4 webhook / nhật ký

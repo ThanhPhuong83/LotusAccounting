@@ -813,6 +813,15 @@
 - **Dapper: không dựng record positional có tham số mảng (`int[]`, `string[]`) hoặc `int?` lệch kiểu** — dùng lớp có setter hoặc đọc dynamic.
 - Hộp thoại render trong `header.topbar` thừa hưởng màu chữ trắng nếu không đặt màu — `.dlg` đã đặt `color: var(--text)`.
 
+## Quản trị AI (183)
+- Mọi lời gọi mô hình đi qua `AiGateway` (`ResolveAsync` → `GuardAsync` → `CallAsync` → `LogAsync`); đừng tạo client Anthropic / HttpClient riêng trong tính năng.
+  Khối tin nhắn dùng dạng chuẩn Anthropic (text / tool_use / tool_result / thinking); đường chat completions tự đổi qua lại. Chức năng mới thêm vào
+  `AiRules.FeatureLabels` + ràng buộc `ai_usage.feature` (migration mới).
+- Thứ tự nhà cung cấp: dòng `ai_providers` của đơn vị (is_active) → dòng company_id null → `Assistant:*` (nguồn "config"). Khoá mã hoá purpose
+  "ScarletSails.Erp.AiKey.v1"; API không bao giờ trả khoá, nhật ký kiểm toán không ghi khoá.
+- SDK Anthropic 13: `ClientOptions.ApiKey` gửi `Authorization: Bearer` — máy chủ giả / proxy phải nhận Bearer.
+- Hạn mức: `ai_user_quotas.monthly_tokens` null = theo mặc định `ai_settings`, 0 = không giới hạn; tính theo tháng dương lịch: tổng token `ai_usage` của người dùng (mọi chức năng, kể cả kiểm tra kết nối).
+
 ## Ủy nhiệm lập hoá đơn — mục 6 01/ĐKTĐ-HĐĐT (180)
 - `einvoice_registrations.delegation_role` null (tờ khai thường) / delegator (LDKUNhiem 1) / receiver (2), check chỉ với kind = change; `delegations jsonb`
   (`EInvoiceDelegation`: tên loại HĐ, mẫu 1–9, ký hiệu 6 ký tự, MST / số định danh + tên bên còn lại, mục đích, từ / đến ngày, phương thức thanh toán — mọi cột bắt
