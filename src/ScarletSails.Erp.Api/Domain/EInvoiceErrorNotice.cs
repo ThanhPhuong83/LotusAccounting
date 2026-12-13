@@ -23,8 +23,9 @@ public sealed record ErrorNoticeDoc(int Kind, DateTime NoticeDate, string? Place
 /// <item>Từ 01/6/2025 đến 30/6/2026: Mẫu 04/SS-HĐĐT Phụ lục IA Nghị định 70/2025/NĐ-CP — cùng 9 cột như trên.</item>
 /// <item>Trước 01/6/2025: mẫu theo Thông tư 78/2021/TT-BTC (tính chất huỷ / điều chỉnh / thay thế / giải trình) — chỉ giữ để xem / tải thông báo cũ.</item>
 /// </list>
-/// XML: chỉ dựng cho mẫu cũ (cấu trúc TBao / DLTBao / DSHDon). Định dạng dữ liệu của mẫu mới do Cục Thuế công bố (Điều 3 Thông tư 91/2026/TT-BTC) —
-/// chưa có tài liệu nên không tự dựng; lập thông báo trên hệ thống nhà cung cấp / cổng thuế theo bảng kê kết xuất.
+/// XML mẫu mới: định dạng 2.1.1 — Quyết định 1233/QĐ-CT ngày 27/8/2026 của Cục Thuế (Phần II mục III khoản 1): Loai 1 = thông báo của NNT,
+/// 2 = giải trình theo thông báo của CQT (cột 8 của mẫu); dòng: MCCQT, KHMSHDon, KHHDon, SHDon, Ngay, LADHDDT (Phụ lục VI), LDo.
+/// Mẫu trước 01/6/2025: XML cũ (TCTBao) giữ để tải lại thông báo đã lập.
 /// </summary>
 public static class ErrorNoticeRules
 {
@@ -37,6 +38,8 @@ public static class ErrorNoticeRules
     public static readonly DateTime Tt91From = new(2026, 7, 1);
 
     public static bool IsLegacy(DateTime noticeDate) => noticeDate.Date < NewFormFrom;
+    /// <summary>Phiên bản XML của thông báo theo mẫu cũ (đã dùng trước đây).</summary>
+    public const string LegacyFormatVersion = "2.1.0";
 
     public static string LegalBasis(DateTime noticeDate) => noticeDate.Date >= Tt91From
         ? "Mẫu số 04/SS-HĐĐT Phụ lục III Thông tư 91/2026/TT-BTC"
@@ -68,6 +71,12 @@ public static class ErrorNoticeRules
         }
         if (string.IsNullOrWhiteSpace(d.TaxCode)) errs.Add("Đơn vị chưa có mã số thuế (Hệ thống › Đơn vị).");
         if (string.IsNullOrWhiteSpace(d.TaxOfficeName)) errs.Add("Chưa có cơ quan thuế quản lý (Thuế › Khai thuế › Thông tin cơ quan thuế).");
+        if (!legacy)
+        {
+            // QĐ 1233/QĐ-CT: MCQT (mã cơ quan thuế quản lý) và DDanh (địa danh) bắt buộc.
+            if (string.IsNullOrWhiteSpace(d.TaxOfficeCode)) errs.Add("Chưa có mã cơ quan thuế quản lý (Thuế › Khai thuế › Thông tin cơ quan thuế).");
+            if (string.IsNullOrWhiteSpace(d.Place)) errs.Add("Nhập địa danh (nơi lập thông báo).");
+        }
         if (d.Lines.Count == 0) errs.Add("Chọn ít nhất một hoá đơn đã lập sai.");
         for (var i = 0; i < d.Lines.Count; i++)
         {
@@ -86,6 +95,8 @@ public static class ErrorNoticeRules
             if (!legacy && d.Kind == 1 && l.InvoiceStatus is "replaced" or "cancelled")
                 errs.Add($"{n}: hoá đơn đã {(l.InvoiceStatus == "replaced" ? "bị thay thế" : "huỷ")} — không thông báo sai sót cho hoá đơn này.");
             if (string.IsNullOrWhiteSpace(l.Reason) || l.Reason.Trim().Length < 5) errs.Add($"{n}: nhập lý do (tối thiểu 5 ký tự).");
+            else if (!legacy && ReasonColumn(d, l).Length > 255)
+                errs.Add($"{n}: lý do{(d.Kind == 2 ? " (kèm số, ngày thông báo của cơ quan thuế)" : "")} tối đa 255 ký tự (QĐ 1233/QĐ-CT).");
             if (l.IssueDate.Date > d.NoticeDate.Date) errs.Add($"{n}: ngày lập hoá đơn sau ngày thông báo.");
         }
         if (d.Lines.GroupBy(l => (l.TemplateCode, l.Serial, l.InvoiceNo)).Any(g => g.Count() > 1)) errs.Add("Có hoá đơn trùng trên thông báo.");
@@ -101,12 +112,40 @@ public static class ErrorNoticeRules
     private static string D(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private static XElement? Opt(string name, string? v) => string.IsNullOrWhiteSpace(v) ? null : new XElement(name, v.Trim());
 
-    /// <summary>XML thông báo theo mẫu trước 01/6/2025 (mẫu mới: định dạng do Cục Thuế công bố, chưa dựng — xem chú thích lớp).</summary>
-    public static XDocument BuildXml(ErrorNoticeDoc d)
-        => !IsLegacy(d.NoticeDate) ? throw new InvalidOperationException("Mẫu 04/SS-HĐĐT từ 01/6/2025 chưa có định dạng XML.") : new(new XDeclaration("1.0", "UTF-8", null),
+    /// <summary>XML thông báo: mẫu từ 01/6/2025 theo định dạng 2.1.1 (QĐ 1233/QĐ-CT); mẫu trước đó theo XML cũ.</summary>
+    public static XDocument BuildXml(ErrorNoticeDoc d) => IsLegacy(d.NoticeDate) ? BuildLegacyXml(d) : new(new XDeclaration("1.0", "UTF-8", null),
+        new XElement("TBao",
+            new XElement("DLTBao", new XAttribute("Id", "TBao"),
+                new XElement("PBan", EInvoiceRules.FormatVersion),
+                new XElement("MSo", FormCode),
+                new XElement("Ten", FormName),
+                new XElement("Loai", d.Kind),
+                Opt("MCQT", d.TaxOfficeCode),
+                Opt("TCQT", d.TaxOfficeName),
+                d.Kind == 2 ? Opt("So", d.TaxNoticeNo) : null,
+                d.Kind == 2 && d.TaxNoticeDate is DateTime td ? new XElement("NTBCCQT", D(td)) : null,
+                new XElement("MST", d.TaxCode?.Trim()),
+                new XElement("TNNT", d.CompanyName.Trim()),
+                Opt("DDanh", d.Place),
+                new XElement("NTBao", D(d.NoticeDate)),
+                new XElement("DSHDon", d.Lines.Select((l, i) => new XElement("HDon",
+                    new XElement("STT", i + 1),
+                    Opt("MCCQT", l.TaxAuthCode),
+                    new XElement("KHMSHDon", l.TemplateCode),
+                    new XElement("KHHDon", l.Serial),
+                    new XElement("SHDon", l.InvoiceNo),
+                    new XElement("Ngay", D(l.IssueDate)),
+                    new XElement("LADHDDT", EInvoiceRules.LegalType(l.IssueDate)),
+                    new XElement("LDo", Trunc(ReasonColumn(d, l), 255)))))),
+            new XElement("DSCKS", new XElement("NNT"))));
+
+    private static string Trunc(string s, int n) => s.Length <= n ? s : s[..n];
+
+    /// <summary>XML thông báo theo mẫu trước 01/6/2025 (TCTBao: 1 huỷ, 2 điều chỉnh, 3 thay thế, 4 giải trình).</summary>
+    private static XDocument BuildLegacyXml(ErrorNoticeDoc d) => new(new XDeclaration("1.0", "UTF-8", null),
             new XElement("TBao",
                 new XElement("DLTBao", new XAttribute("Id", "TBao"),
-                    new XElement("PBan", EInvoiceRules.FormatVersion),
+                    new XElement("PBan", LegacyFormatVersion),
                     new XElement("MSo", FormCode),
                     new XElement("Ten", LegacyFormName),
                     new XElement("Loai", d.Kind),

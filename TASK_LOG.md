@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — XML hoá đơn điện tử 2.1.1 theo QĐ 1233/QĐ-CT (173)
+- Người dùng: "làm tiếp bảng kê 01/BK-ĐCTT". Khi tra định dạng hoá đơn điều chỉnh / thay thế nhiều hoá đơn, tìm được Quyết định 1233/QĐ-CT ngày 27/8/2026
+  của Cục Thuế (định dạng dữ liệu hoá đơn, chứng từ điện tử 2.1.1 theo NĐ 254/2026 + TT 91/2026, thay QĐ 1306/QĐ-CT; cơ quan thuế nhận song song 2.1.0 đến
+  hết 31/12/2026) — đọc nguyên văn bản PDF. Người dùng chọn: tách 2 commit (nâng 2.1.1 trước, bảng kê sau); số liệu bảng kê tự lấy từ chứng từ; Viettel
+  chặn hoá đơn cho nhiều hoá đơn tới khi có tài liệu API.
+- Hoá đơn: PBan 2.1.1; thẻ bắt buộc HDCTTChinh (mẫu 1) / HDDCKPTQuan (mẫu 2) = 0 (chưa có nghiệp vụ cho thuê tài chính / khu phi thuế quan);
+  TTHDLQuan: LHDCLQuan theo ngày lập hoá đơn bị xử lý (Phụ lục VI: 1 = NĐ 123 / NĐ 70, 5 = NĐ 254 từ 01/7/2026), LDDCTThe = mã lý do (Phụ lục XVII, 14 mã).
+  173: `einvoices.adjust_reason`. Chọn lý do khi lập thay thế (6 / 13 / 14) / điều chỉnh (1–5, 7–13); mặc định thay thế 13 (máy tính tiền 14), điều chỉnh
+  từ TL 5, còn lại 13; hoá đơn máy tính tiền (ký hiệu chữ M) lập sai chỉ thay thế (điểm c khoản 1 Điều 10 TT 91). `GET /einvoices/adjust-reasons`.
+- 04/SS: XML 2.1.1 (Phần II mục III khoản 1): Loai (1 thông báo / 2 giải trình — cột 8), MCQT, TCQT, So / NTBCCQT (loại 2), MST, TNNT, DDanh, NTBao; dòng MCCQT,
+  KHMSHDon, KHHDon, SHDon, Ngay, LADHDDT (Phụ lục VI), LDo (≤ 255, giải trình kèm số / ngày TB CQT); bắt buộc địa danh + mã CQT. Mẫu Excel cột (7) theo
+  Phụ lục VI (trước ghi tên loại theo ký hiệu mẫu). Mẫu trước 01/6/2025 giữ XML cũ (PBan 2.1.0).
+- 01/ĐKTĐ giữ PBan 2.1.0 (hằng riêng) — chưa đối chiếu QĐ 1233 + mẫu TT 91, phải làm trước 31/12/2026.
+- Test: unit 969/969; t015 (lý do sai → 400, XML 2.1.1 + LDDCTThe 13 / 5, LHDCLQuan 5), t177 (XML 04/SS 2.1.1), ui/erp-177-shot.js (hộp lý do thay thế);
+  hồi quy 20 kịch bản.
+
 ## 2026-12-13 — Claude — Rà lại 04/SS-HĐĐT theo NĐ 70/2025 → NĐ 254/2026 + TT 91/2026 (172)
 - Người dùng: "rà lại 04/SS theo Nghị định 70/2025 nhé". Tra nguyên văn: NĐ 254/2026/NĐ-CP (Điều 43: thay NĐ 123/2020, NĐ 70/2025 từ 01/7/2026) và
   TT 91/2026/TT-BTC (thay TT 32/2025, hiệu lực 01/7/2026) — đọc bản DOCX Công báo. TT 91 Điều 10: khoản 1a (sai tên, địa chỉ, số tiền bằng chữ…, không sai MST /

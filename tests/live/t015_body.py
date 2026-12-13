@@ -41,6 +41,7 @@ if step == "run":
     # ---- Thay thế HD1: sửa chứng từ rồi phát hành bản thay thế
     d1 = doc("HD", TODAY, 1, [svc(2, 1_200_000)], header="131")
     call("PUT", f"/trade-vouchers/{h1['id']}", d1, 409)                     # đã phát hành → khoá
+    call("POST", f"/einvoices/{e1}/replace", {"reason": 5}, 400)              # lý do 5 (trả lại hàng) chỉ cho điều chỉnh — Phụ lục XVII QĐ 1233
     rp = call("POST", f"/einvoices/{e1}/replace")["id"]
     call("POST", f"/einvoices/{e1}/replace", None, 409)
     call("PUT", f"/trade-vouchers/{h1['id']}", d1)                          # đang lập thay thế → sửa được
@@ -50,6 +51,8 @@ if step == "run":
     check("HD1 cũ đã bị thay thế", 1 if f"{e1}|replaced|original" in einv(h1["id"]) else 0, 1)
     x = sql(f"select xml from einvoices where id = {rp}")
     check("XML thay thế TCHDon 1, chỉ số HĐ cũ", 1 if "<TCHDon>1</TCHDon>" in x and f"<SHDCLQuan>{r1['invoice_no']:08d}</SHDCLQuan>" in x else 0, 1)
+    check("XML 2.1.1: PBan, HDCTTChinh, lý do 13, loại HĐ theo NĐ 254", 1 if "<PBan>2.1.1</PBan>" in x and "<HDCTTChinh>0</HDCTTChinh>" in x
+          and "<LDDCTThe>13</LDDCTThe>" in x and "<LHDCLQuan>5</LHDCLQuan>" in x else 0, 1)
     check("tổng thanh toán theo chứng từ đã sửa", float(sql(f"select total_payment from einvoices where id = {rp}")), 2_640_000)
     call("POST", f"/einvoices/{rp}/cancel", {"reason": "Huy thu nghiem"}, 409)
     call("PUT", f"/trade-vouchers/{h1['id']}", d1, 409)                     # bản thay thế đã phát hành → khoá lại
@@ -61,6 +64,7 @@ if step == "run":
     xa = sql(f"select xml from einvoices where id = {ad}")
     check("điều chỉnh giảm: tổng âm", float(sql(f"select total_payment from einvoices where id = {ad}")), -550_000)
     check("XML điều chỉnh TCHDon 2 chỉ HĐ2", 1 if "<TCHDon>2</TCHDon>" in xa and f"<SHDCLQuan>{r2['invoice_no']:08d}</SHDCLQuan>" in xa else 0, 1)
+    check("điều chỉnh từ hàng trả lại: lý do 5", 1 if "<LDDCTThe>5</LDDCTThe>" in xa else 0, 1)
     call("POST", f"/einvoices/{e2}/cancel", {"reason": "Huy thu nghiem"}, 409)   # đã có điều chỉnh
     call("POST", f"/einvoices/{e2}/replace", None, 409)
     # ---- Điều chỉnh tăng từ HD bổ sung

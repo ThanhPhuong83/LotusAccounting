@@ -46,6 +46,48 @@ public class EInvoiceAssistantTests
     }
 
     [Fact]
+    public void Xml_211_header_related_type_and_reason()
+    {
+        // QĐ 1233/QĐ-CT: PBan 2.1.1; HDCTTChinh (mẫu 1) / HDDCKPTQuan (mẫu 2) bắt buộc; LHDCLQuan theo NĐ (Phụ lục VI); LDDCTThe (Phụ lục XVII).
+        var tt = EInvoiceRules.BuildXml(Doc()).Root!.Element("DLHDon")!.Element("TTChung")!;
+        Assert.Equal("2.1.1", tt.Element("PBan")!.Value);
+        Assert.Equal("0", tt.Element("HDCTTChinh")!.Value);
+        Assert.Equal("NLap", ((XElement)tt.Element("HDCTTChinh")!.PreviousNode!).Name.LocalName);
+        var d2 = Doc(lines: [new(1, "SACH", "Sách", "Cuốn", 1, 100_000, 100_000, 0, 0, null, 0)]) with { TemplateCode = "2" };
+        Assert.Equal("0", EInvoiceRules.BuildXml(d2).Descendants("HDDCKPTQuan").Single().Value);
+        Assert.Empty(EInvoiceRules.BuildXml(d2).Descendants("HDCTTChinh"));
+
+        XElement Lq(EInvoiceRelation r) => EInvoiceRules.BuildXml(Doc() with { IssueDate = new DateTime(2026, 8, 20), Serial = "C26TAA", Related = r })
+            .Descendants("TTHDLQuan").Single();
+        var before = Lq(new EInvoiceRelation("replace", "1", "C26TAA", 3, new DateTime(2026, 6, 30)));
+        Assert.Equal(("1", "13"), (before.Element("LHDCLQuan")!.Value, before.Element("LDDCTThe")!.Value));
+        var after = Lq(new EInvoiceRelation("adjust", "1", "C26TAA", 3, new DateTime(2026, 7, 1), Reason: 5));
+        Assert.Equal(("5", "5"), (after.Element("LHDCLQuan")!.Value, after.Element("LDDCTThe")!.Value));
+        Assert.Equal("NLHDCLQuan", ((XElement)after.Element("LDDCTThe")!.PreviousNode!).Name.LocalName);
+    }
+
+    [Fact]
+    public void Adjust_reason_rules()
+    {
+        Assert.Equal(14, EInvoiceAdjustReasons.All.Count);
+        Assert.Equal(13, EInvoiceAdjustReasons.Default("replace", "C26TAA"));
+        Assert.Equal(14, EInvoiceAdjustReasons.Default("replace", "C26MAA"));
+        Assert.Equal(5, EInvoiceAdjustReasons.Default("adjust", "C26TAA", isReturn: true));
+        Assert.Equal(13, EInvoiceAdjustReasons.Default("adjust", "C26TAA"));
+        Assert.Null(EInvoiceAdjustReasons.Error("adjust", 4, "C26TAA"));
+        Assert.Null(EInvoiceAdjustReasons.Error("replace", 6, "C26TAA"));
+        Assert.Contains("thay thế", EInvoiceAdjustReasons.Error("adjust", 6, "C26TAA"));
+        Assert.Contains("điều chỉnh", EInvoiceAdjustReasons.Error("replace", 5, "C26TAA"));
+        Assert.Contains("máy tính tiền", EInvoiceAdjustReasons.Error("replace", 14, "C26TAA"));
+        Assert.Contains("lý do 14", EInvoiceAdjustReasons.Error("replace", 13, "C26MAA"));
+        Assert.Contains("chỉ được thay thế", EInvoiceAdjustReasons.Error("adjust", 13, "C26MAA"));
+        Assert.Null(EInvoiceAdjustReasons.Error("adjust", 5, "C26MAA"));      // trả lại hàng của hoá đơn máy tính tiền: điều chỉnh
+        Assert.Contains("không có trong danh mục", EInvoiceAdjustReasons.Error("adjust", 15, "C26TAA"));
+        var d = Doc() with { Related = new EInvoiceRelation("replace", "1", "C26TAA", 3, new DateTime(2026, 3, 10), Reason: 5) };
+        Assert.Contains(EInvoiceRules.Validate(d), e => e.Contains("dùng cho hoá đơn điều chỉnh"));
+    }
+
+    [Fact]
     public void Valid_invoice_builds_xml_with_totals_by_rate_and_words()
     {
         var d = Doc();

@@ -100,6 +100,12 @@ public static class EInvoiceRegistrationRules
         return warns;
     }
 
+    /// <summary>
+    /// Phiên bản thông điệp tờ khai: chưa đối chiếu với định dạng 2.1.1 (QĐ 1233/QĐ-CT) và mẫu 01/ĐKTĐ-HĐĐT của Thông tư 91/2026/TT-BTC — giữ 2.1.0
+    /// (cơ quan thuế nhận đến hết 31/12/2026). Xem TODO_AI ERP-EINVOICE-MGMT.
+    /// </summary>
+    public const string FormatVersion = "2.1.0";
+
     private static string D(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private static XElement Flag(string name, bool v) => new(name, v ? 1 : 0);
     private static XElement? Opt(string name, string? v) => string.IsNullOrWhiteSpace(v) ? null : new XElement(name, v.Trim());
@@ -107,7 +113,7 @@ public static class EInvoiceRegistrationRules
     public static XDocument BuildXml(EInvoiceRegistrationDoc d)
     {
         var tt = new XElement("TTChung",
-            new XElement("PBan", EInvoiceRules.FormatVersion),
+            new XElement("PBan", FormatVersion),
             new XElement("MSo", FormCode),
             new XElement("Ten", FormName),
             new XElement("HThuc", d.Kind == "new" ? 1 : 2),

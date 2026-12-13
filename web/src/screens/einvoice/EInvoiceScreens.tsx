@@ -39,6 +39,23 @@ type Row = {
   /** Thông báo sai sót 04/SS gần nhất có hoá đơn này (trạng thái · tính chất). */
   error_notice: string | null;
 };
+/** Lý do điều chỉnh / thay thế (thẻ LDDCTThe — Phụ lục XVII Quyết định 1233/QĐ-CT của Cục Thuế). */
+type AdjustReason = { code: number; label: string; kind: 'adjust' | 'replace' | 'both' };
+
+/** Chọn lý do điều chỉnh / thay thế theo loại hoá đơn xử lý. */
+function ReasonSelect({ kind, value, onChange }: { kind: 'adjust' | 'replace'; value: number; onChange: (v: number) => void }) {
+  const [list, setList] = useState<AdjustReason[]>([]);
+  useEffect(() => {
+    get<AdjustReason[]>('/einvoices/adjust-reasons').then((l) => setList(l.filter((x) => x.kind === kind || x.kind === 'both')), () => setList([]));
+  }, [kind]);
+  return (
+    <label className="fld"><span>Lý do {kind === 'replace' ? 'thay thế' : 'điều chỉnh'} (mã trên XML)</span>
+      <select className="inp" value={value} onChange={(e) => onChange(Number(e.target.value))} data-testid="adjust-reason">
+        {list.map((x) => <option key={x.code} value={x.code}>{x.code} — {x.label}</option>)}
+      </select></label>
+  );
+}
+
 type LiveInvoice = { id: number; template_code: string; serial: string; invoice_no: number; issue_date: string; total_payment: number; kind: string; voucher_no: string };
 type Provider = { code: string; name: string; test_only: boolean; needs_provider_template?: boolean; needs_agreement?: boolean; api_url_hint?: string | null };
 /** Mẫu số / ký hiệu trong danh mục (130). */
@@ -83,6 +100,7 @@ export function EInvoiceScreen() {
   const [detail, setDetail] = useState<number | null>(null);
   const [issuing, setIssuing] = useState<{ row: Row; replace: boolean } | null>(null);
   const [adjusting, setAdjusting] = useState<Row | null>(null);
+  const [replacing, setReplacing] = useState<Row | null>(null);
   const [combining, setCombining] = useState(false);
   const { providers, settings } = useEInvoiceSetup();
   const canIssue = can('einvoice.issue');
@@ -123,11 +141,7 @@ export function EInvoiceScreen() {
 
   const issue = (r: Row) => setIssuing({ row: r, replace: false });
 
-  async function makeReplace(r: Row) {
-    if (!(await confirmDialog(<>Lập <b>hoá đơn thay thế</b> cho hoá đơn {r.template_code}{r.serial} số {r.invoice_no}? Chứng từ {r.voucher_no} được mở để sửa;
-      phát hành bản thay thế xong, hoá đơn cũ hết hiệu lực.</>, { okText: 'Lập bản thay thế' }))) return;
-    await run(() => post(`/einvoices/${r.id}/replace`), `Đã lập bản thay thế — sửa chứng từ ${r.voucher_no} nếu cần rồi bấm Phát hành HĐ thay thế.`);
-  }
+  const makeReplace = (r: Row) => setReplacing(r);
 
   async function dropReplace(r: Row) {
     if (!r.pending_replace_id || !(await confirmDialog(<>Bỏ bản thay thế đang lập của <b>{r.voucher_no}</b>? Chứng từ bị khoá lại theo hoá đơn đang có hiệu lực.</>, { okText: 'Bỏ', danger: true }))) return;
@@ -285,6 +299,8 @@ export function EInvoiceScreen() {
         onClose={() => setIssuing(null)} onDone={() => { setIssuing(null); load(); }} />}
       {combining && <CombineDialog rows={rows} start={sel} onClose={() => setCombining(false)}
         onDone={(id, first) => { setCombining(false); load(); setIssuing({ row: { ...first, id, status: 'draft' }, replace: false }); }} />}
+      {replacing && <ReplaceDialog row={replacing} onClose={() => setReplacing(null)} onDone={() => { const r = replacing; setReplacing(null); void load();
+        toast(`Đã lập bản thay thế — sửa chứng từ ${r.voucher_no} nếu cần rồi bấm Phát hành HĐ thay thế.`); }} />}
       {adjusting && <AdjustDialog row={adjusting} onClose={() => setAdjusting(null)} onDone={(id) => { setAdjusting(null); load(); setIssuing({ row: { ...adjusting, id, status: 'draft' }, replace: false }); }} />}
     </div>
   );
@@ -470,9 +486,40 @@ function CombineDialog({ rows, start, onClose, onDone }: { rows: Row[]; start: R
 }
 
 /** Lập hoá đơn điều chỉnh: TL (giảm) tự tìm hoá đơn gốc theo dòng trả lại, hoặc chọn hoá đơn còn hiệu lực của khách. */
+/** Lập hoá đơn thay thế: chọn lý do (Phụ lục XVII) — mặc định 13, hoá đơn máy tính tiền (ký hiệu chữ M) 14. */
+function ReplaceDialog({ row, onClose, onDone }: { row: Row; onClose: () => void; onDone: () => void }) {
+  const [reason, setReason] = useState(row.serial?.[3] === 'M' ? 14 : 13);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit() {
+    setBusy(true);
+    try {
+      await post(`/einvoices/${row.id}/replace`, { reason });
+      onDone();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title={`Lập hoá đơn thay thế cho ${row.template_code}${row.serial} số ${row.invoice_no}`} onClose={onClose} width={620}
+      footer={<>
+        {err ? <div className="form-error grow">{err}</div> : <span className="grow" />}
+        <button className="btn" onClick={onClose}>Đóng</button>
+        <button className="btn btn-primary" disabled={busy} onClick={submit} data-testid="replace-ok"><Replace size={14} /> Lập bản thay thế</button>
+      </>}>
+      <p className="small">Chứng từ {row.voucher_no} được mở để sửa; phát hành bản thay thế xong, hoá đơn cũ hết hiệu lực. Trước khi thay thế: người mua là tổ chức /
+        hộ, cá nhân kinh doanh phải có văn bản thoả thuận ghi rõ nội dung sai; người mua là cá nhân thì thông báo cho người mua (Điều 10 Thông tư 91/2026/TT-BTC).</p>
+      <ReasonSelect kind="replace" value={reason} onChange={setReason} />
+    </Dialog>
+  );
+}
+
 function AdjustDialog({ row, onClose, onDone }: { row: Row; onClose: () => void; onDone: (id: number) => void }) {
   const [list, setList] = useState<LiveInvoice[]>([]);
   const [pick, setPick] = useState<number | null>(null);
+  const [reason, setReason] = useState(row.voucher_type === 'TL' ? 5 : 13);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -483,7 +530,7 @@ function AdjustDialog({ row, onClose, onDone }: { row: Row; onClose: () => void;
     setErr('');
     setBusy(true);
     try {
-      const r = await post<{ id: number }>('/einvoices/adjust', { voucher_id: row.voucher_id, related_id: pick });
+      const r = await post<{ id: number }>('/einvoices/adjust', { voucher_id: row.voucher_id, related_id: pick, reason });
       toast('Đã lập hoá đơn điều chỉnh — kiểm tra rồi phát hành.');
       onDone(r.id);
     } catch (e) {
@@ -504,6 +551,7 @@ function AdjustDialog({ row, onClose, onDone }: { row: Row; onClose: () => void;
           ? 'Hàng bán trả lại / giảm giá: hoá đơn điều chỉnh giảm (số âm). Để trống để tự tìm hoá đơn gốc theo dòng trả lại.'
           : 'Hoá đơn bán bổ sung: hoá đơn điều chỉnh tăng cho hoá đơn đã phát hành của cùng khách hàng.'}
       </p>
+      <ReasonSelect kind="adjust" value={reason} onChange={setReason} />
       <table className="plain-table">
         <thead><tr><th /><th>Ký hiệu</th><th className="r">Số</th><th>Ngày</th><th>Chứng từ</th><th className="r">Tổng thanh toán</th></tr></thead>
         <tbody>

@@ -796,4 +796,10 @@
 - Căn cứ hiện hành từ 01/7/2026: Nghị định 254/2026/NĐ-CP + Thông tư 91/2026/TT-BTC (thay NĐ 123/2020, NĐ 70/2025, TT 32/2025). Không còn **huỷ** hoá đơn đã
   phát hành: `CancelAsync` trả 409 khi hôm nay ≥ `ErrorNoticeRules.Tt91From`; chỉ bỏ nháp / lỗi. Kịch bản cần hoá đơn đã huỷ → giả dữ liệu cũ bằng SQL.
 - 04/SS-HĐĐT theo ngày thông báo: < 01/6/2025 mẫu TT 78 (cancel/adjust/replace/explain, có XML); ≥ 01/6/2025 mẫu 9 cột (notify = loại 1, explain = loại 2),
-  không dựng XML (Điều 3 TT 91: định dạng do Cục Thuế công bố) — xuất Excel `/xlsx`. Đừng tự đặt mã XML mẫu mới khi chưa có tài liệu.
+  XML 2.1.1 theo QĐ 1233/QĐ-CT (Loai 1/2 = cột 8, không còn TCTBao) + Excel `/xlsx`.
+
+## Định dạng XML 2.1.1 — QĐ 1233/QĐ-CT ngày 27/8/2026 (173)
+- Nguồn: Quyết định 1233/QĐ-CT của Cục Thuế (thay QĐ 1306/QĐ-CT; 2.1.0 được nhận đến hết 31/12/2026). `EInvoiceRules.FormatVersion` = 2.1.1 cho hoá
+  đơn + 04/SS; tờ khai 01/ĐKTĐ dùng hằng riêng `EInvoiceRegistrationRules.FormatVersion` (2.1.0, chưa đối chiếu). Đổi thẻ XML → đọc lại QĐ 1233, đừng nhớ.
+- Loại hoá đơn (LHDCLQuan / LADHDDT, Phụ lục VI) theo ngày lập: < 01/7/2026 = 1, từ đó = 5 (`EInvoiceRules.LegalType`). Lý do điều chỉnh / thay thế
+  LDDCTThe — `EInvoiceAdjustReasons` (Phụ lục XVII), lưu `einvoices.adjust_reason`; lập lại bản nháp giữ mã đã chọn.

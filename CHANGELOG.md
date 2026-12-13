@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-13 — Hoá đơn điện tử theo định dạng 2.1.1 của Cục Thuế
+- XML hoá đơn theo định dạng mới 2.1.1 (Quyết định 1233/QĐ-CT ngày 27/8/2026); cơ quan thuế chỉ nhận định dạng cũ 2.1.0 đến hết 31/12/2026.
+- Lập **hoá đơn thay thế / điều chỉnh** chọn **lý do** theo danh mục của Cục Thuế (mặc định: hoá đơn lập sai; hàng bán trả lại); hoá đơn từ máy tính tiền lập
+  sai chỉ được thay thế.
+- **Thông báo 04/SS-HĐĐT**: tải được XML mẫu mới (định dạng 2.1.1); cột "Loại hóa đơn điện tử" ghi theo danh mục của Cục Thuế; bắt buộc địa danh và mã
+  cơ quan thuế.
+
 ## 2026-12-13 — Thông báo hoá đơn đã lập sai 04/SS-HĐĐT theo quy định mới
 - Màn **Thông báo hoá đơn đã lập sai (04/SS-HĐĐT)** theo mẫu Phụ lục III Thông tư 91/2026/TT-BTC (từ 01/7/2026; từ 01/6/2025 mẫu Phụ lục IA Nghị định 70/2025
   cùng nội dung): cột "Thông báo/ Giải trình" tự theo loại — người bán tự phát hiện (chỉ sai tên, địa chỉ, số tiền bằng chữ…) là **Thông báo**, theo thông báo rà

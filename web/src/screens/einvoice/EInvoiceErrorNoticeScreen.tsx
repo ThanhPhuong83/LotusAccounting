@@ -45,7 +45,7 @@ const SCREEN = 'sales/einvoice-error-notices';
 
 /**
  * Thông báo hoá đơn điện tử đã lập sai (mẫu 04/SS-HĐĐT): chọn hoá đơn đã cấp số, cột "Thông báo/ Giải trình" theo loại thông báo, lý do;
- * tải mẫu Excel 9 cột (XML chỉ cho mẫu trước 01/6/2025); ghi nhận đã gửi và kết quả tiếp nhận của cơ quan thuế.
+ * tải XML (định dạng 2.1.1, QĐ 1233/QĐ-CT) và mẫu Excel 9 cột; ghi nhận đã gửi và kết quả tiếp nhận của cơ quan thuế.
  */
 export function EInvoiceErrorNoticeScreen() {
   const [from, setFrom] = useState<string | null>(isoYearStart());
@@ -131,7 +131,7 @@ export function EInvoiceErrorNoticeScreen() {
           onClick={() => sel && download(`/einvoice/error-notices/${sel.id}/xlsx`, `04_SS_HDDT_${sel.id}.xlsx`).catch((e) => toast(errorText(e), 'error'))}>
           <FileSpreadsheet size={15} /> Tải mẫu (Excel)
         </button>
-        <button className="btn" disabled={!sel?.legacy} title={sel && !sel.legacy ? 'Định dạng XML mẫu 04/SS-HĐĐT từ 01/6/2025 do Cục Thuế công bố — chưa có; dùng mẫu Excel' : undefined}
+        <button className="btn" disabled={!sel} data-testid="notice-xml" title="XML định dạng 2.1.1 (Quyết định 1233/QĐ-CT của Cục Thuế) để ký, nộp; mẫu trước 01/6/2025: XML cũ"
           onClick={() => sel && download(`/einvoice/error-notices/${sel.id}/xml`, `04_SS_HDDT_${sel.id}.xml`).catch((e) => toast(errorText(e), 'error'))}>
           <Download size={15} /> Tải XML
         </button>

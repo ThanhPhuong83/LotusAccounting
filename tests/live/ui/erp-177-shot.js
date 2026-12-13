@@ -53,7 +53,7 @@ const { chromium } = require('playwright');
   say(nl.includes('1C26TAA') && nl.includes('Giải trình'), 'thông báo: dòng hoá đơn');
   say((await p.locator('[data-testid=notice-errors]').innerText()).includes('lý do'), 'thông báo nháp: thiếu lý do');
   say((await p.locator('[data-testid=notice-basis]').innerText()).includes('Nghị định 70/2025'), 'căn cứ mẫu theo ngày lập');
-  say(await p.locator('.toolbar button', { hasText: 'Tải XML' }).isDisabled() && await p.locator('[data-testid=notice-xlsx]').isEnabled(), 'mẫu mới: Excel, chưa XML');
+  say(await p.locator('[data-testid=notice-xml]').isEnabled() && await p.locator('[data-testid=notice-xlsx]').isEnabled(), 'mẫu mới: XML 2.1.1 + Excel');
   await p.screenshot({ path: `erp/${name}-notice.png` });
   await p.goto(E + '/#/sales/einvoices'); await p.waitForTimeout(1500);
   const row = p.locator('.dg-table tbody tr', { hasText: '1C26TAA' }).first();
@@ -71,6 +71,15 @@ const { chromium } = require('playwright');
   await nd.locator('[data-testid=notice-kind]').selectOption('2'); await p.waitForTimeout(300);
   say((await nd.locator('[data-testid=line-nature]').innerText()) === 'Giải trình', 'loại 2: cột (8) Giải trình');
   await nd.locator('button', { hasText: 'Huỷ' }).click(); await p.waitForTimeout(300);
+  // 4b) Lập hoá đơn thay thế: chọn lý do (Phụ lục XVII QĐ 1233/QĐ-CT), mặc định 13.
+  await p.goto(E + '/#/sales/einvoices'); await p.waitForTimeout(1500);
+  const rr = p.locator('.dg-table tbody tr', { hasText: '1C26TAA' }).first();
+  await rr.click({ button: 'right' }); await p.waitForTimeout(400);
+  await p.getByText('Lập hoá đơn thay thế', { exact: true }).click(); await p.waitForTimeout(800);
+  const rs = p.locator('[data-testid=adjust-reason]');
+  say(await rs.inputValue() === '13' && (await rs.locator('option').allInnerTexts()).some((t) => t.startsWith('6 —')), 'thay thế: chọn lý do, mặc định 13');
+  await p.screenshot({ path: `erp/${name}-replace-reason.png` });
+  await p.locator('.dlg button', { hasText: 'Đóng' }).last().click(); await p.waitForTimeout(300);
   // 5) Hoá đơn cần xử lý, lịch sử truyền nhận.
   await p.goto(E + '/#/sales/einvoice-problems'); await p.waitForTimeout(1500);
   const pg = await p.locator('.dg-table').first().innerText();

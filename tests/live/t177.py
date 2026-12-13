@@ -248,7 +248,9 @@ if step in ("run", "ui"):
                                                     {"einvoice_id": e2, "nature": "explain", "reason": "Sai dia chi, da giai trinh"}], kind=2,
                                                    tno="123/TB-CCT", tdate="2026-03-14"))
     check(call("GET", f"/einvoice/error-notices/{n1}")["errors"] == [], "đủ thông tin")
-    call("GET", f"/einvoice/error-notices/{n1}/xml", expect=409)                                                                      # XML mẫu mới chưa công bố
+    x = call("GET", f"/einvoice/error-notices/{n1}/xml", raw=True).decode("utf-8")                                                  # XML 2.1.1 (QĐ 1233/QĐ-CT)
+    check("<PBan>2.1.1</PBan>" in x and "<MSo>04/SS-HĐĐT</MSo>" in x and "<Loai>2</Loai>" in x and "<So>123/TB-CCT</So>" in x and "<MCQT>10113</MCQT>" in x
+          and "<DDanh>Ha Noi</DDanh>" in x and x.count("<LADHDDT>1</LADHDDT>") == 2 and "TCTBao" not in x and "<KHHDon>K26TBB</KHHDon>" in x, "XML 04/SS 2.1.1")
     wb = openpyxl.load_workbook(io.BytesIO(call("GET", f"/einvoice/error-notices/{n1}/xlsx", raw=True)))
     cells = [str(c.value) for r in wb.active.iter_rows() for c in r if c.value is not None]
     hdr = cells.index("STT")
@@ -256,6 +258,7 @@ if step in ("run", "ui"):
                                   "Loại hóa đơn điện tử", "Thông báo/ Giải trình", "Lý do/Thông báo của CQT"]
           and "THÔNG BÁO HÓA ĐƠN ĐIỆN TỬ ĐÃ LẬP SAI" in cells and "K26TBB" in cells and cells.count("Giải trình") == 2
           and "Kính gửi: Chi cuc Thue quan Ba Dinh" in cells
+          and cells.count("Hóa đơn điện tử theo Nghị định 123/2020/NĐ-CP, Nghị định 70/2025/NĐ-CP") == 2
           and "Sai dia chi, da giai trinh (Thông báo của CQT số 123/TB-CCT ngày 14/03/2026)" in cells, f"mẫu Excel 9 cột ({cells[hdr:hdr + 9]})")
     call("POST", f"/einvoice/error-notices/{n1}/submit", {"date": "2026-03-16", "reference": "GD-SS-1"})
     call("PUT", f"/einvoice/error-notices/{n1}", nb([]), expect=409)

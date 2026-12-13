@@ -13,7 +13,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 173**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 174**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý: **80%** (10/12, người dùng giao tự quyết — tham số `cit_prepay_min_percent`, 087).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -103,8 +103,8 @@ Lưu ý:
 
 ## 5. Trạng thái (12/12/2026)
 
-- Nhánh `erp-dot1-4`, commit cuối: rà lại 04/SS-HĐĐT theo TT 91/2026 (xem `git log -1`), chưa push. `dotnet test` 967/967. Kịch bản live mới nhất t218 (172 sửa t177 / t170 / t217).
-  Migration đã có tới **172** (kế tiếp 173). Từ 01/7/2026 không huỷ hoá đơn đã phát hành (TT 91/2026) — test cần huỷ thì giả dữ liệu cũ bằng SQL. Tiến trình nền `EInvoiceSyncWorker` (`EInvoiceSync:Enabled=false` để tắt, `EInvoiceSync:IntervalSeconds`, mặc định 600) chỉ chạy cho đơn vị bật tự đồng bộ. ERP-GAPS-3 (TODO_AI.md) đã xong cả 6 mục; chưa có việc tiếp được giao — hỏi người dùng (các mục "còn có thể" trong TODO_AI.md).
+- Nhánh `erp-dot1-4`, commit cuối: XML hoá đơn 2.1.1 (QĐ 1233/QĐ-CT) (xem `git log -1`), chưa push. `dotnet test` 969/969. Kịch bản live mới nhất t218 (172 sửa t177 / t170 / t217).
+  Migration đã có tới **173** (kế tiếp 174). XML hoá đơn / 04/SS phiên bản 2.1.1 (QĐ 1233/QĐ-CT); 01/ĐKTĐ còn 2.1.0. Từ 01/7/2026 không huỷ hoá đơn đã phát hành (TT 91/2026) — test cần huỷ thì giả dữ liệu cũ bằng SQL. Tiến trình nền `EInvoiceSyncWorker` (`EInvoiceSync:Enabled=false` để tắt, `EInvoiceSync:IntervalSeconds`, mặc định 600) chỉ chạy cho đơn vị bật tự đồng bộ. ERP-GAPS-3 (TODO_AI.md) đã xong cả 6 mục; chưa có việc tiếp được giao — hỏi người dùng (các mục "còn có thể" trong TODO_AI.md).
   Tiến trình nền `IntraWorker` (mỗi 15 giây, `Intra:Enabled=false` để tắt, `Intra:IntervalSeconds`) lập phiếu đối ứng nội bộ; kịch bản gọi `POST /api/intra/sync` để xử lý ngay. Mốc sau clean (số đơn vị · tổng Nợ / số dòng sổ cái · số người dùng): `1 630527500.00/54 2`.
 - Đã xong toàn bộ menu Tiền → Hệ thống và danh sách đề xuất 1–6 ngày 09/12: nhập Excel HĐ ngoại tệ / trả lại / chuyển kho; thuế khác
   (nhập khẩu, TTĐB / xuất khẩu, tài nguyên, tách hạn quyết toán TNDN); khế ước lãi quá hạn + ngoại tệ; báo cáo quản trị tự thiết kế;

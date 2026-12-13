@@ -20,9 +20,17 @@ public sealed record EInvoiceLine(int LineNo, string? Code, string Name, string?
     public decimal SignedVat => Nature == 3 ? -VatAmount : VatAmount;
 }
 
-/// <summary>Hoá đơn có liên quan: Kind "replace" (thay thế) hoặc "adjust" (điều chỉnh) cho hoá đơn đã phát hành.</summary>
-public sealed record EInvoiceRelation(string Kind, string TemplateCode, string Serial, int InvoiceNo, DateTime IssueDate, string? Note = null)
+/// <summary>
+/// Hoá đơn có liên quan: Kind "replace" (thay thế) hoặc "adjust" (điều chỉnh) cho hoá đơn đã phát hành.
+/// <paramref name="Reason"/>: mã lý do điều chỉnh / thay thế (Phụ lục XVII QĐ 1233/QĐ-CT, xem <see cref="EInvoiceAdjustReasons"/>); null = mặc định.
+/// </summary>
+public sealed record EInvoiceRelation(string Kind, string TemplateCode, string Serial, int InvoiceNo, DateTime IssueDate, string? Note = null, int? Reason = null)
 {
+    /// <summary>Mã lý do ghi vào XML (LDDCTThe).</summary>
+    public int ReasonCode => Reason ?? EInvoiceAdjustReasons.Default(Kind, Serial);
+    /// <summary>Loại hoá đơn có liên quan (LHDCLQuan, Phụ lục VI QĐ 1233/QĐ-CT): 1 = theo NĐ 123/2020, NĐ 70/2025; 5 = theo NĐ 254/2026 (từ 01/7/2026).</summary>
+    public int LegalType => EInvoiceRules.LegalType(IssueDate);
+
     public string Label => $"mẫu số {TemplateCode}, ký hiệu {Serial}, số {InvoiceNo:00000000}, ngày {IssueDate.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture)}";
 }
 
@@ -39,13 +47,69 @@ public sealed record EInvoiceDoc(string TemplateCode, string Serial, int? Invoic
 }
 
 /// <summary>
-/// Dựng và kiểm tra hoá đơn điện tử. XML theo bố cục định dạng chuẩn của cơ quan thuế (HDon / DLHDon / TTChung /
-/// NDHDon / TToan, phiên bản 2.1.0). Khi nối nhà cung cấp thật phải đối chiếu lại với tài liệu kỹ thuật của họ:
-/// phần chữ ký số (DSCKS) và mã cơ quan thuế (MCCQT) do nhà cung cấp/cơ quan thuế điền.
+/// Mã lý do điều chỉnh / thay thế hoá đơn (thẻ LDDCTThe) — Phụ lục XVII Quyết định 1233/QĐ-CT ngày 27/8/2026 của Cục Thuế.
+/// Kind: loại hoá đơn xử lý dùng được mã (adjust / replace / cả hai). Hoá đơn từ máy tính tiền (ký hiệu chữ thứ 4 là M) lập sai chỉ thay thế
+/// (điểm c khoản 1 Điều 10 TT 91/2026) — mã 14.
+/// </summary>
+public static class EInvoiceAdjustReasons
+{
+    public static readonly IReadOnlyDictionary<int, (string Label, string Kind)> All = new Dictionary<int, (string, string)>
+    {
+        [1] = ("Điều chỉnh giá trị quyết toán dự án đầu tư khi có sự thay đổi về đơn giá, khối lượng; điều chỉnh giá bán theo quy định của pháp luật chuyên ngành", "adjust"),
+        [2] = ("Điều chỉnh giá trị, khối lượng trên cơ sở kết luận của cơ quan nhà nước có thẩm quyền", "adjust"),
+        [3] = ("Điều chỉnh giá bán buôn điện giữa Tập đoàn Điện lực Việt Nam với các Tổng công ty Điện lực và giữa các Tổng công ty Điện lực với các Công ty Điện lực", "adjust"),
+        [4] = ("Điều chỉnh do chiết khấu thương mại", "adjust"),
+        [5] = ("Điều chỉnh do trả lại hàng hóa không phải là tài sản thuộc diện phải đăng ký quyền sử dụng, quyền sở hữu", "adjust"),
+        [6] = ("Thay thế do trả lại hàng hóa là tài sản thuộc diện phải đăng ký quyền sử dụng, quyền sở hữu và đã đăng ký theo tên người mua", "replace"),
+        [7] = ("Điều chỉnh do hoàn phí, giảm phí, giảm hoa hồng môi giới bảo hiểm và các khoản chi để giảm thu khác theo pháp luật kinh doanh bảo hiểm", "adjust"),
+        [8] = ("Điều chỉnh do huỷ hoặc chấm dứt giao dịch và hủy một phần việc cung cấp dịch vụ khi thu tiền trước cho nhiều kỳ", "adjust"),
+        [9] = ("Điều chỉnh do hoàn phí của tổ chức tín dụng, tổ chức cung ứng dịch vụ thanh toán không dùng tiền mặt", "adjust"),
+        [10] = ("Điều chỉnh đối với dịch vụ viễn thông thanh toán bằng thẻ trả trước dịch vụ viễn thông di động", "adjust"),
+        [11] = ("Điều chỉnh do thay đổi giá trị bán khí thiên nhiên thực tế do quy đổi ra Việt Nam đồng khi thanh toán", "adjust"),
+        [12] = ("Điều chỉnh đối với hóa đơn đổi, hoàn chứng từ vận chuyển hàng không", "adjust"),
+        [13] = ("Điều chỉnh/thay thế cho hóa đơn đã lập sai", "both"),
+        [14] = ("Thay thế hóa đơn điện tử đã lập sai là hóa đơn điện tử từ máy tính tiền", "replace"),
+    };
+
+    /// <summary>Hoá đơn khởi tạo từ máy tính tiền: chữ thứ 4 của ký hiệu là M (Điều 4 TT 91/2026).</summary>
+    public static bool CashRegister(string serial) => serial.Length >= 4 && serial[3] == 'M';
+
+    /// <summary>Mặc định: thay thế → 13 (máy tính tiền → 14); điều chỉnh → 13, chứng từ trả lại hàng → 5.</summary>
+    public static int Default(string kind, string relatedSerial, bool isReturn = false)
+        => kind == "replace" ? (CashRegister(relatedSerial) ? 14 : 13) : isReturn ? 5 : 13;
+
+    /// <summary>Lỗi khi chọn mã cho loại hoá đơn xử lý (null = hợp lệ).</summary>
+    public static string? Error(string kind, int code, string relatedSerial)
+    {
+        if (!All.TryGetValue(code, out var r)) return $"Mã lý do điều chỉnh / thay thế {code} không có trong danh mục.";
+        if (r.Kind != "both" && r.Kind != kind)
+            return $"Lý do \"{r.Label}\" dùng cho hoá đơn {(r.Kind == "replace" ? "thay thế" : "điều chỉnh")}.";
+        if (code == 14 && !CashRegister(relatedSerial)) return "Lý do 14 chỉ dùng cho hoá đơn khởi tạo từ máy tính tiền (ký hiệu có chữ M).";
+        if (CashRegister(relatedSerial) && code == 13)
+            return kind == "replace"
+                ? "Hoá đơn từ máy tính tiền lập sai: chọn lý do 14."
+                : "Hoá đơn từ máy tính tiền lập sai chỉ được thay thế (điểm c khoản 1 Điều 10 Thông tư 91/2026/TT-BTC).";
+        return null;
+    }
+}
+
+/// <summary>
+/// Dựng và kiểm tra hoá đơn điện tử. XML theo định dạng chuẩn của cơ quan thuế phiên bản 2.1.1 (Quyết định 1233/QĐ-CT ngày 27/8/2026 của Cục Thuế,
+/// thay QĐ 1306/QĐ-CT; cơ quan thuế nhận song song 2.1.0 đến hết 31/12/2026): HDon / DLHDon / TTChung / NDHDon / TToan.
+/// Phần chữ ký số (DSCKS) và mã cơ quan thuế (MCCQT) do nhà cung cấp / cơ quan thuế điền.
 /// </summary>
 public static class EInvoiceRules
 {
-    public const string FormatVersion = "2.1.0";
+    public const string FormatVersion = "2.1.1";
+    /// <summary>Ngày Nghị định 254/2026/NĐ-CP có hiệu lực: hoá đơn lập từ ngày này là loại 5 (Phụ lục VI QĐ 1233/QĐ-CT), trước đó loại 1.</summary>
+    public static readonly DateTime Nd254From = new(2026, 7, 1);
+
+    /// <summary>Loại hoá đơn điện tử (LHDCLQuan / LADHDDT, Phụ lục VI QĐ 1233/QĐ-CT) theo ngày lập: 1 = NĐ 123/2020, NĐ 70/2025; 5 = NĐ 254/2026.</summary>
+    public static int LegalType(DateTime issueDate) => issueDate.Date >= Nd254From ? 5 : 1;
+
+    public static string LegalTypeLabel(int type) => type == 5
+        ? "Hóa đơn điện tử theo Nghị định 254/2026/NĐ-CP"
+        : "Hóa đơn điện tử theo Nghị định 123/2020/NĐ-CP, Nghị định 70/2025/NĐ-CP";
     private static readonly Regex TaxCode = new(@"^\d{10}(-\d{3})?$|^\d{12}$", RegexOptions.Compiled);
     // C = có mã CQT, K = không mã; 2 số năm; T/D/L/M/N/B/G/H = loại; 2 chữ do doanh nghiệp tự đặt.
     private static readonly Regex Serial = new(@"^[CK]\d{2}[TDLMNBGH][A-Z]{2}$", RegexOptions.Compiled);
@@ -103,6 +167,7 @@ public static class EInvoiceRules
         if (d.Related is { } r)
         {
             if (r.Kind is not ("replace" or "adjust")) errs.Add("Loại hoá đơn liên quan không hợp lệ.");
+            if (r.Kind is "replace" or "adjust" && EInvoiceAdjustReasons.Error(r.Kind, r.ReasonCode, r.Serial) is { } re) errs.Add(re);
             if (d.IssueDate.Date < r.IssueDate.Date) errs.Add($"Ngày lập phải từ ngày hoá đơn bị {(r.Kind == "replace" ? "thay thế" : "điều chỉnh")} ({r.IssueDate.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture)}).");
         }
         if (d.Currency != "VND" && d.ExchangeRate <= 0) errs.Add("Thiếu tỷ giá.");
@@ -142,19 +207,22 @@ public static class EInvoiceRules
                 new XElement("KHHDon", d.Serial),
                 new XElement("SHDon", d.InvoiceNo?.ToString(CultureInfo.InvariantCulture) ?? ""),
                 new XElement("NLap", d.IssueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                // 2.1.1: mẫu 1 — hoá đơn cho thuê tài chính (HDCTTChinh), mẫu 2 — hoá đơn dành cho khu phi thuế quan (HDDCKPTQuan); phần mềm chưa có hai nghiệp vụ này → 0.
+                new XElement(d.TemplateCode == "1" ? "HDCTTChinh" : "HDDCKPTQuan", 0),
                 new XElement("DVTTe", d.Currency),
                 new XElement("TGia", N(d.Currency == "VND" ? 1 : d.ExchangeRate, 2)),
                 new XElement("HTTToan", d.PaymentMethod),
                 new XElement("MSTTCGP", ""),
-                // Thông tin hoá đơn liên quan (thay thế: TCHDon 1, điều chỉnh: 2; LHDCLQuan 1 = HĐĐT theo Nghị định 123).
+                // Thông tin hoá đơn liên quan (TCHDon 1 thay thế / 2 điều chỉnh; LHDCLQuan theo ngày lập hoá đơn bị xử lý; LDDCTThe — Phụ lục XVII).
                 d.Related is { } rel
                     ? new XElement("TTHDLQuan",
                         new XElement("TCHDon", rel.Kind == "replace" ? 1 : 2),
-                        new XElement("LHDCLQuan", 1),
+                        new XElement("LHDCLQuan", rel.LegalType),
                         new XElement("KHMSHDCLQuan", rel.TemplateCode),
                         new XElement("KHHDCLQuan", rel.Serial),
                         new XElement("SHDCLQuan", rel.InvoiceNo.ToString("00000000", CultureInfo.InvariantCulture)),
                         new XElement("NLHDCLQuan", rel.IssueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                        new XElement("LDDCTThe", rel.ReasonCode),
                         Opt("GChu", rel.Note))
                     : null),
             new XElement("NDHDon",

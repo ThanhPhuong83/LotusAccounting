@@ -14,7 +14,7 @@ public sealed record ErrorNoticeInput(int Kind, DateTime NoticeDate, string? Pla
 
 /// <summary>
 /// Thông báo hoá đơn điện tử đã lập sai 04/SS-HĐĐT (132, rà lại 172 — xem <see cref="ErrorNoticeRules"/>): chọn hoá đơn đã cấp số, cột "Thông báo/ Giải trình"
-/// (mẫu trước 01/6/2025: huỷ / điều chỉnh / thay thế / giải trình), lý do; tải mẫu Excel 9 cột (XML chỉ cho mẫu cũ); ghi nhận đã gửi và kết quả tiếp nhận
+/// (mẫu trước 01/6/2025: huỷ / điều chỉnh / thay thế / giải trình), lý do; tải XML (2.1.1 — QĐ 1233/QĐ-CT) và mẫu Excel 9 cột; ghi nhận đã gửi và kết quả tiếp nhận
 /// của cơ quan thuế. Hoá đơn trên thông báo hiện ở màn Hoá đơn điện tử.
 /// </summary>
 public static class EInvoiceErrorNoticeEndpoints
@@ -119,14 +119,6 @@ public static class EInvoiceErrorNoticeEndpoints
         return id.Value;
     }
 
-    /// <summary>Tên loại hoá đơn theo ký hiệu mẫu (Điều 4 khoản 1 Thông tư 91/2026/TT-BTC: ký hiệu mẫu phản ánh loại hoá đơn điện tử).</summary>
-    private static string InvoiceType(string templateCode) => templateCode switch
-    {
-        "1" => "Hóa đơn giá trị gia tăng",
-        "2" => "Hóa đơn bán hàng",
-        _ => "Ký hiệu mẫu " + templateCode,
-    };
-
     /// <summary>
     /// Mẫu 04/SS-HĐĐT dạng Excel đúng bố cục văn bản: quốc hiệu, tên mẫu, kính gửi, người nộp thuế, bảng 9 cột (1)…(9), ghi chú, chữ ký.
     /// Mẫu trước 01/6/2025: cột (7) "Loại áp dụng hóa đơn điện tử", (8) "Tính chất thông báo" như XML cũ.
@@ -188,7 +180,8 @@ public static class EInvoiceErrorNoticeEndpoints
             ws.Cell(r, 4).Value = l.Serial;
             ws.Cell(r, 5).Value = l.InvoiceNo;
             ws.Cell(r, 6).Value = l.IssueDate.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture);
-            ws.Cell(r, 7).Value = legacy ? "1" : InvoiceType(l.TemplateCode);
+            // Cột (7) / thẻ LADHDDT: Phụ lục VI QĐ 1233/QĐ-CT theo ngày lập hoá đơn.
+            ws.Cell(r, 7).Value = legacy ? "1" : EInvoiceRules.LegalTypeLabel(EInvoiceRules.LegalType(l.IssueDate));
             ws.Cell(r, 8).Value = ErrorNoticeRules.NatureLabel(l.Nature);
             ws.Cell(r, 9).Value = legacy ? l.Reason.Trim() : ErrorNoticeRules.ReasonColumn(d, l);
             ws.Cell(r, 2).Style.NumberFormat.Format = "@";
@@ -269,9 +262,6 @@ public static class EInvoiceErrorNoticeEndpoints
         {
             await using var conn = await db.OpenAsync();
             var (h, l) = await LoadAsync(conn, null, ctx.CompanyId(), id);
-            if (!ErrorNoticeRules.IsLegacy(h.NoticeDate))
-                throw new ErpException("Định dạng dữ liệu XML của " + ErrorNoticeRules.LegalBasis(h.NoticeDate) + " do Cục Thuế công bố (Điều 3 Thông tư 91/2026/TT-BTC) — "
-                                       + "phần mềm chưa có tài liệu nên chưa dựng XML. Tải mẫu Excel để lập thông báo trên hệ thống nhà cung cấp / cổng thuế.", 409);
             var xml = EInvoiceRules.ToText(ErrorNoticeRules.BuildXml(Doc(h, l)));
             return Results.File(Encoding.UTF8.GetBytes(xml), "application/xml", $"04_SS_HDDT_{h.NoticeDate:yyyyMMdd}_{h.Id}.xml");
         }).RequirePerm(Perm.VoucherView);

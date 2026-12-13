@@ -139,8 +139,24 @@ public class EInvoiceManagementTests
         // Hoá đơn đã bị thay thế / đã huỷ: không thông báo.
         Assert.Contains(ErrorNoticeRules.Validate(NoticeAt(at, 1, NLine("notify", year: 2026, status: "replaced"))), x => x.Contains("bị thay thế"));
         Assert.Contains(ErrorNoticeRules.Validate(NoticeAt(at, 1, NLine("notify", year: 2026, status: "cancelled"))), x => x.Contains("huỷ"));
-        // XML mẫu mới chưa có định dạng công bố — không dựng.
-        Assert.Throws<InvalidOperationException>(() => ErrorNoticeRules.BuildXml(ok1));
+        // XML 2.1.1 (QĐ 1233/QĐ-CT): Loai = cột (8); không còn TCTBao; MCCQT; LADHDDT theo ngày lập hoá đơn (Phụ lục VI).
+        var x1 = ErrorNoticeRules.BuildXml(ok2);
+        var dl = x1.Root!.Element("DLTBao")!;
+        Assert.Equal(["PBan", "MSo", "Ten", "Loai", "MCQT", "TCQT", "So", "NTBCCQT", "MST", "TNNT", "DDanh", "NTBao", "DSHDon"],
+            dl.Elements().Select(e => e.Name.LocalName).ToArray());
+        Assert.Equal(("2.1.1", "2", "123/TB", "2026-08-09"), (dl.Element("PBan")!.Value, dl.Element("Loai")!.Value, dl.Element("So")!.Value, dl.Element("NTBCCQT")!.Value));
+        var h = dl.Element("DSHDon")!.Element("HDon")!;
+        Assert.Equal(("1", "Hoá đơn lập đúng hợp đồng (Thông báo của CQT số 123/TB ngày 09/08/2026)"), (h.Element("LADHDDT")!.Value, h.Element("LDo")!.Value));
+        Assert.Empty(x1.Descendants("TCTBao"));
+        var ok3 = NoticeAt(at, 1, new ErrorNoticeLine("1", "C26TAA", 7, new DateTime(2026, 7, 5), "M1-ABC", "notify", "Sai địa chỉ người mua", "issued"));
+        var h3 = ErrorNoticeRules.BuildXml(ok3).Descendants("HDon").Single();
+        Assert.Equal(("5", "M1-ABC"), (h3.Element("LADHDDT")!.Value, h3.Element("MCCQT")!.Value));
+        Assert.Empty(ErrorNoticeRules.BuildXml(ok3).Descendants("So"));
+        // Bắt buộc: địa danh, mã cơ quan thuế; lý do (kèm số thông báo CQT) tối đa 255 ký tự.
+        var miss = ErrorNoticeRules.Validate(ok1 with { Place = null, TaxOfficeCode = null });
+        Assert.Contains(miss, x => x.Contains("địa danh"));
+        Assert.Contains(miss, x => x.Contains("mã cơ quan thuế"));
+        Assert.Contains(ErrorNoticeRules.Validate(NoticeAt(at, 2, NLine("explain", new string('a', 250), year: 2026))), x => x.Contains("255"));
         Assert.Equal("Thông báo", ErrorNoticeRules.NatureLabel("notify"));
         Assert.Equal("Huỷ", ErrorNoticeRules.NatureLabel("cancel"));
     }
@@ -156,7 +172,7 @@ public class EInvoiceManagementTests
         Assert.Contains("Thông báo/ Giải trình", text);
         Assert.Contains("Lý do/Thông báo của CQT", text);
         Assert.Contains("(9)", text);
-        Assert.Contains("Hóa đơn giá trị gia tăng", text);
+        Assert.Contains("Hóa đơn điện tử theo Nghị định 123/2020/NĐ-CP, Nghị định 70/2025/NĐ-CP", text);
         Assert.Contains("Giải trình", text);
         Assert.Contains("91/2026/TT-BTC", text);
         Assert.Contains("(Chữ ký số của người mua nếu có)", text);
