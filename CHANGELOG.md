@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-13 — Bảng tổng hợp dữ liệu hoá đơn điện tử (01/TH-HĐĐT)
+- Màn mới **Hoá đơn › Bảng tổng hợp dữ liệu hoá đơn điện tử (01/TH-HĐĐT)** cho đơn vị chuyển dữ liệu hoá đơn không mã theo bảng tổng hợp (bưu chính, viễn thông,
+  bảo hiểm, ngân hàng, hàng không, chứng khoán, điện, nước…): lập theo tháng / quý của kỳ khai GTGT, hiện hạn gửi; bảng lần đầu và bảng bổ sung; hoá đơn thay thế /
+  điều chỉnh ghi hoá đơn liên quan; hoá đơn xử lý theo bảng kê 01/BK-ĐCTT lập bảng riêng.
+- Tải XML (định dạng 2.1.1) và mẫu Excel; ghi nhận đã gửi, kết quả tiếp nhận của cơ quan thuế.
+- Mẫu số, ký hiệu hoá đơn: đánh dấu ký hiệu không mã "Chuyển dữ liệu theo Bảng tổng hợp".
+- Thông báo 04/SS không nhận hoá đơn đã gửi theo bảng tổng hợp (sai thì điều chỉnh / thay thế, đưa lên bảng kỳ sau).
+
 ## 2026-12-13 — Phiếu xuất kho điện tử
 - Màn mới **Hoá đơn › Phiếu xuất kho điện tử**: lập từ phiếu chuyển kho đã ghi sổ — chuyển sang kho hàng gửi bán đại lý (TK 157) thành **phiếu xuất kho hàng gửi
   bán đại lý (04/HGĐL)**, còn lại thành **phiếu xuất kho kiêm vận chuyển nội bộ (03/XKNB)**.

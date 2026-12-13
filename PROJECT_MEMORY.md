@@ -798,6 +798,11 @@
 - 04/SS-HĐĐT theo ngày thông báo: < 01/6/2025 mẫu TT 78 (cancel/adjust/replace/explain, có XML); ≥ 01/6/2025 mẫu 9 cột (notify = loại 1, explain = loại 2),
   XML 2.1.1 theo QĐ 1233/QĐ-CT (Loai 1/2 = cột 8, không còn TCTBao) + Excel `/xlsx`.
 
+## Bảng tổng hợp 01/TH-HĐĐT (177)
+- Hoá đơn lên bảng = ký hiệu `summary_transfer` (K, mẫu 1 / 2) + đã cấp số + trạng thái sent / issued / accepted / replaced, theo ngày lập; một hoá đơn chỉ ở một bảng
+  còn hiệu lực (bảng `rejected` không tính). Dòng bảng là bản chụp (không tính lại khi xem) — bảng nháp dùng "Lập lại". Lần đầu / bổ sung tính theo kỳ + loại tiền
+  (bỏ bảng không tiếp nhận); `seq_no` đánh trong kỳ, không dùng lại. Hoá đơn có `error_list_id` không vào bảng chung — bảng riêng (`error_list_id` trên bảng).
+
 ## Phiếu xuất kho điện tử (176)
 - Mẫu số 6 (03/XKNB chữ N, 04/HGĐL chữ B) đi chung bảng `einvoices` (voucher_id = phiếu CK), thông tin vận chuyển ở `einvoices.transport` (jsonb snake_case);
   XML / PDF / kiểm tra ở `EInvoiceStockRules` + `RenderStock`, không qua `EInvoiceDoc` (chỉ dùng `Shell` để gửi nhà cung cấp). Loại phiếu theo kho nhận

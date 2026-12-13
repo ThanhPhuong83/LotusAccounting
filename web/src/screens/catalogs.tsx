@@ -1084,6 +1084,7 @@ export const einvoiceSeriesCatalog: CatalogSpec = {
     { key: 'code', title: 'Mẫu số + ký hiệu', width: 120 },
     { key: 'template_code', title: 'Loại hoá đơn', width: 150, value: (r) => (r.template_code === '2' ? 'Hoá đơn bán hàng' : r.template_code === '6' ? (String(r.serial)[3] === 'B' ? 'PXK gửi bán đại lý' : 'PXK vận chuyển nội bộ') : 'Hoá đơn GTGT') },
     { key: 'with_code', title: 'Có mã CQT', type: 'bool', width: 90 },
+    { key: 'summary_transfer', title: 'Gửi theo bảng TH', type: 'bool', width: 100 },
     { key: 'year', title: 'Năm', width: 64, align: 'center' },
     { key: 'name', title: 'Tên gọi', width: 200 },
     { key: 'is_default', title: 'Mặc định', type: 'bool', width: 80 },
@@ -1105,6 +1106,9 @@ export const einvoiceSeriesCatalog: CatalogSpec = {
     { key: 'name', label: 'Tên gọi', placeholder: 'VD: Hoá đơn bán lẻ cửa hàng 1' },
     { key: 'is_default', label: 'Mặc định khi lập hoá đơn', type: 'bool' },
     { key: 'is_active', label: 'Đang dùng', type: 'bool' },
+    { key: 'summary_transfer', label: 'Chuyển dữ liệu theo Bảng tổng hợp (01/TH-HĐĐT)', type: 'bool', span: 2,
+      help: 'Chỉ hoá đơn không mã (chữ K) của dịch vụ bưu chính, viễn thông, bảo hiểm, tài chính ngân hàng, vận tải hàng không, chứng khoán, tài sản mã hoá, sàn các-bon; '
+        + 'điện, nước có mã khách hàng / MST; tổ chức nước ngoài qua nền tảng số (điểm a.1 khoản 3 Điều 16 NĐ 254/2026). Khai phương thức này trên tờ khai 01/ĐKTĐ.' },
     { key: 'connection_id', label: 'Kết nối nhà cung cấp', type: 'select', span: 2,
       help: 'Trống = kết nối mặc định. Một ký hiệu chỉ phát hành qua một kết nối; đã cấp số qua nhà cung cấp thì không đổi.',
       options: async () => (await get<Row[]>('/einvoice/connections')).filter((c) => c.is_active)

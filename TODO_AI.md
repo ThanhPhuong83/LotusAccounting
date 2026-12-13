@@ -84,9 +84,12 @@
       (trả lại hàng — khoản 5c, không phải "lập sai") trên bảng kê không, bảng kê lưu tại đơn vị cho chiết khấu thương mại (điểm b khoản 5 — mẫu khác); kiểm thoả thuận người mua tổ chức /
       thông báo người mua cá nhân trước khi điều chỉnh / thay thế; khoản 6a chiều "đã thay thế → chỉ thay thế tiếp" (điều chỉnh còn dùng cho trả lại hàng);
       Gửi 01/ĐKTĐ / 04/SS qua API nhà cung cấp: chưa có tài liệu API công khai.
-      **Menu Hoá đơn (13/12, người dùng chọn 4 phần):** (1) phiếu xuất kho điện tử 03/XKNB / 04/HGĐL — **xong (176)**; còn: người dùng xác nhận đơn giá = giá vốn
-      xuất kho, gửi mẫu 6 qua Viettel (chờ tài liệu, đang chặn). (2) bảng tổng hợp 01/TH-HĐĐT, 01/TH-DT, 01/TTGD; (3) phần còn lại xử lý sai sót (thoả thuận /
-      thông báo người mua, bảng kê chiết khấu thương mại lưu tại đơn vị, hỏi chặn mã lý do 5); (4) sổ thông báo của cơ quan thuế (01/TB-…, hạn trả lời, 04/SS giải trình).
+      **Menu Hoá đơn (13/12, người dùng chọn 4 phần):** (1) phiếu xuất kho điện tử 03/XKNB / 04/HGĐL — **xong (176)**; người dùng 13/12 đồng ý đơn giá = giá vốn
+      xuất kho; còn gửi mẫu 6 qua Viettel (chờ tài liệu, đang chặn). (2) **01/TH-HĐĐT xong (177)** — còn: dòng TThai 4 giải trình (STBao / NTBao, nối sổ thông báo
+      CQT phần 4) / 5 sai sót do tổng hợp, tách bảng khi nhiều hoá đơn (chưa thấy giới hạn), gửi qua API nhà cung cấp; kế toán trưởng xác nhận cách ghi một dòng / dòng hàng
+      và dòng chiết khấu thương mại mang dấu trừ; **01/TH-DT (casino) và 01/TTGD (chi tiết giao dịch)** — số liệu từ hệ thống nghiệp vụ ngoài: làm sau (nhập Excel →
+      mẫu + XML). (3) phần còn lại xử lý sai sót (thoả thuận / thông báo người mua, bảng kê chiết khấu thương mại lưu tại đơn vị); **mã lý do 5 trên 01/BK-ĐCTT:
+      người dùng 13/12 quyết định không chặn**; (4) sổ thông báo của cơ quan thuế (01/TB-…, hạn trả lời, 04/SS giải trình).
 - [ ] ERP-SALES-GAPS (11/12, đối chiếu menu Bán hàng của phần mềm tham khảo — đã làm: giảm giá hàng bán / thu nợ trên menu, biểu đồ bán hàng, lãi lỗ theo đơn
       đặt hàng, tính giá bán, nhập hoá đơn bán từ XML 120; sửa giá vốn dòng giảm giá trong báo cáo). **Để làm sau:**
       ~~(a) lập **một hoá đơn điện tử cho nhiều chứng từ bán** (bán chưa xuất hoá đơn → xuất gộp)~~ (xong 11/12, 123);

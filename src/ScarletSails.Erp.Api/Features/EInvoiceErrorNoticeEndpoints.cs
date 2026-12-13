@@ -94,6 +94,13 @@ public static class EInvoiceErrorNoticeEndpoints
         if (eids.Length > 0 && await conn.ExecuteScalarAsync<int>(
                 "select count(*) from einvoices where id = any(@eids) and company_id = @companyId and invoice_no is not null", new { eids, companyId }, tx) != eids.Length)
             throw new ErpException("Chỉ chọn hoá đơn điện tử đã cấp số của đơn vị đang làm việc.");
+        // Điểm đ khoản 1 Điều 10 TT 91/2026/TT-BTC: hoá đơn lập sai đã gửi theo Bảng tổng hợp → điều chỉnh / thay thế trên Bảng tổng hợp kỳ sau, không gửi 04/SS.
+        if (i.Kind == 1 && eids.Length > 0 && await conn.QueryFirstOrDefaultAsync<string?>("""
+                select e.serial || '/' || e.invoice_no from einvoice_summary_rows r join einvoice_summaries m on m.id = r.summary_id join einvoices e on e.id = r.einvoice_id
+                where r.einvoice_id = any(@eids) and m.status in ('sent', 'accepted') limit 1
+                """, new { eids }, tx) is string sent)
+            throw new ErpException($"Hoá đơn {sent} đã gửi cơ quan thuế theo Bảng tổng hợp (01/TH-HĐĐT) — sai thì điều chỉnh / thay thế và đưa lên Bảng tổng hợp kỳ sau, "
+                                   + "không gửi thông báo 04/SS (điểm đ khoản 1 Điều 10 TT 91/2026/TT-BTC).");
         var p = new
         {
             companyId, userId, id, kind = i.Kind, date = i.NoticeDate.Date, place = Clean(i.Place), taxNo = i.Kind == 2 ? Clean(i.TaxNoticeNo) : null,

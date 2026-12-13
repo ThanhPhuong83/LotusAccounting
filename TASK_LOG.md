@@ -1,5 +1,24 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Bảng tổng hợp dữ liệu hoá đơn điện tử 01/TH-HĐĐT (177)
+- Người dùng: "giá vốn ok, không chặn mã 5, làm tiếp phần 2". Phần 2 tách: 01/TH-HĐĐT (lấy từ hoá đơn ERP phát hành) làm trước; 01/TH-DT (casino, điểm q khoản 4
+  Điều 9 NĐ 254) và 01/TTGD (dịch vụ cho người tiêu dùng, điểm r) lấy số liệu từ hệ thống nghiệp vụ ngoài — làm sau.
+- Căn cứ: điểm a.1 khoản 3 Điều 16 NĐ 254/2026/NĐ-CP (hoá đơn không mã của các ngành; lập theo tháng / quý, gửi chậm nhất hạn tờ khai GTGT), điểm b khoản 6 Điều 4 +
+  điểm đ, e khoản 1 Điều 10 TT 91/2026/TT-BTC (sai → điều chỉnh / thay thế trên bảng kỳ sau, không gửi 04/SS; thiếu / sai → bảng bổ sung), mẫu 01/TH-HĐĐT 20 cột,
+  QĐ 1233/QĐ-CT Phần II mục IV.1 (thẻ BTHDLieu), IV.5 (bảng kèm bảng kê chỉ một hoá đơn), Phụ lục VII (LKDLieu / KDLieu), IX (TThai); kết quả CQT: 01/TB-KTDL.
+- 177: `einvoice_series.summary_transfer` (chỉ ký hiệu K, mẫu 1 / 2; không bỏ được khi hoá đơn đã lên bảng); `einvoice_summaries` (kỳ T / Q, lần đầu / bổ sung lần,
+  số thứ tự trong kỳ, loại tiền, loại hàng hoá 2 / 9, ngày, địa danh, bảng kê 01/BK-ĐCTT, nháp → đã gửi → tiếp nhận / không tiếp nhận); `einvoice_summary_rows`
+  (bản chụp từng dòng hàng từ XML hoá đơn: người mua, MST, mã khách hàng = mã đối tượng, mặt hàng, SL, chưa thuế, TSuat, thuế, thanh toán, tỷ giá, TThai, hoá đơn liên quan).
+- Domain `SummaryRules` (EInvoiceSummary.cs): kỳ, hạn gửi (ngày 20 tháng sau / ngày cuối tháng đầu quý sau, lùi ngày nghỉ), dòng từ XML (thuế từng dòng như 01/BK-ĐCTT,
+  chiết khấu thương mại dấu trừ), TThai gốc 0 / điều chỉnh 2 / thay thế 3, kiểm tra, XML. API `/einvoice/summaries`: danh sách, /defaults (kỳ theo kỳ khai GTGT
+  của đơn vị, cảnh báo chưa khai phương thức CBTHop trên 01/ĐKTĐ), /pending, lập (bảng chung / bảng riêng theo bảng kê), sửa đầu bảng, lập lại, xoá (không xoá khi có
+  bảng lập sau), gửi (theo thứ tự trong kỳ), tiếp nhận / không tiếp nhận (hoá đơn của bảng không tiếp nhận lên lại bảng mới), mở lại, XML, Excel 20 cột.
+  04/SS loại 1 chặn hoá đơn đã gửi theo bảng tổng hợp.
+- Web: màn **Hoá đơn › Bảng tổng hợp dữ liệu hoá đơn điện tử (01/TH-HĐĐT)** (`invoice/summaries`); danh mục ký hiệu thêm ô / cột "Chuyển dữ liệu theo Bảng tổng hợp".
+- Chưa làm (ghi TODO): dòng TThai 4 (giải trình theo thông báo CQT — STBao / NTBao) và 5 (sửa sai do tổng hợp), kỳ điều chỉnh (cột 17 — chỉ cho hoá đơn không ký hiệu),
+  phí / lệ phí, giảm trừ khác (hoá đơn ERP không có), tách bảng khi số lượng lớn (chưa thấy giới hạn trong QĐ 1233), gửi qua API nhà cung cấp.
+- Test: tsc sạch; unit 1007/1007 (EInvoiceSummaryTests); t222 mới; hồi quy 25 kịch bản (t222 + 24 kịch bản của 176) đạt, nền sạch; ui/erp-222-shot.js OK.
+
 ## 2026-12-13 — Claude — Phiếu xuất kho điện tử 03/XKNB, 04/HGĐL (176)
 - Người dùng: "tiếp tục làm các mục còn lại trong menu Hoá đơn" (chọn cả 4 phần, làm lần lượt: phiếu xuất kho → bảng tổng hợp → phần còn lại xử lý sai sót →
   sổ thông báo CQT). Căn cứ: khoản 7 Điều 8 NĐ 254/2026/NĐ-CP (chứng từ dùng / quản lý như hoá đơn), điểm g (nội dung phiếu xuất kho, không thuế / tổng thanh

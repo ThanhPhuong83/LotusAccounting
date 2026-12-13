@@ -16,6 +16,7 @@ import { ActivityScreen, CrmOverviewScreen, PipelineScreen } from './crm/CrmScre
 import { ApiKeyScreen, HrCostBatchScreen, PayrollBatchScreen } from './payroll/PayrollScreens';
 import { EInvoiceScreen, EInvoiceSettingsScreen } from './einvoice/EInvoiceScreens';
 import { EInvoiceStockScreen } from './einvoice/EInvoiceStockScreen';
+import { EInvoiceSummaryScreen } from './einvoice/EInvoiceSummaryScreen';
 import { EInvoiceRegistrationScreen } from './einvoice/EInvoiceRegistrationScreen';
 import { EInvoiceErrorNoticeScreen } from './einvoice/EInvoiceErrorNoticeScreen';
 import { EInvoiceErrorListScreen } from './einvoice/EInvoiceErrorListScreen';
@@ -326,6 +327,7 @@ export const SCREENS: ScreenDef[] = [
   // Hoá đơn: đầu ra, xử lý sai sót, đầu vào, đăng ký / thiết lập (giữ khoá màn cũ — Hay dùng, liên kết, kiểm thử).
   { key: 'sales/einvoices', title: 'Hoá đơn điện tử', module: 'invoice', group: 'Hoá đơn đầu ra', perm: 'voucher.view', keywords: 'hddt phat hanh xml huy ma cqt tra cuu', render: () => <EInvoiceScreen /> },
   { key: 'invoice/stock-transfers', title: 'Phiếu xuất kho điện tử', module: 'invoice', group: 'Hoá đơn đầu ra', perm: 'voucher.view', keywords: 'pxk phieu xuat kho kiem van chuyen noi bo gui ban dai ly 03/xknb 04/hgdl chuyen kho mau so 6', render: () => <EInvoiceStockScreen /> },
+  { key: 'invoice/summaries', title: 'Bảng tổng hợp dữ liệu hoá đơn điện tử (01/TH-HĐĐT)', module: 'invoice', group: 'Hoá đơn đầu ra', perm: 'voucher.view', keywords: 'bang tong hop du lieu hoa don 01/th-hddt khong ma vien thong bao hiem ngan hang hang khong dien nuoc gui co quan thue', render: () => <EInvoiceSummaryScreen /> },
   { key: 'sales/einvoice-problems', title: 'Hoá đơn điện tử cần xử lý (không hợp lệ)', module: 'invoice', group: 'Hoá đơn đầu ra', perm: 'voucher.view', keywords: 'hddt hoa don khong hop le loi tu choi cap ma cho ket qua chua co ma huy chua thong bao nhap', render: () => <EInvoiceMonitorScreen key="p" tab="problems" /> },
   { key: 'sales/einvoice-events', title: 'Lịch sử truyền nhận hoá đơn điện tử', module: 'invoice', group: 'Hoá đơn đầu ra', perm: 'voucher.view', keywords: 'hddt lich su truyen nhan co quan thue nha cung cap gui phat hanh huy', render: () => <EInvoiceMonitorScreen key="e" tab="events" /> },
   { key: 'sales/einvoice-error-notices', title: 'Thông báo hoá đơn đã lập sai (04/SS-HĐĐT)', module: 'invoice', group: 'Xử lý sai sót', perm: 'voucher.view', keywords: 'hddt thong bao hoa don da lap sai sai sot 04 ss giai trinh ra soat 01 tb rsdt', render: () => <EInvoiceErrorNoticeScreen /> },
