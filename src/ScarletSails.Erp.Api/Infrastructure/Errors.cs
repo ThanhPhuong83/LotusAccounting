@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Npgsql;
+using ScarletSails.Erp.Api.Domain;
 
 namespace ScarletSails.Erp.Api.Infrastructure;
 
@@ -10,7 +11,7 @@ public class ErpException(string message, int status = 400) : Exception(message)
     public int Status { get; } = status;
 }
 
-public sealed class ErrorMiddleware(RequestDelegate next, ILogger<ErrorMiddleware> logger)
+public sealed class ErrorMiddleware(RequestDelegate next, ILogger<ErrorMiddleware> logger, ErrorLogSink sink)
 {
     public async Task InvokeAsync(HttpContext ctx)
     {
@@ -18,7 +19,7 @@ public sealed class ErrorMiddleware(RequestDelegate next, ILogger<ErrorMiddlewar
         {
             await next(ctx);
         }
-        catch (ErpException ex)
+        catch (ErpException ex) when (ex.Status < 500)
         {
             await Write(ctx, ex.Status, ex.Message);
         }
@@ -48,20 +49,32 @@ public sealed class ErrorMiddleware(RequestDelegate next, ILogger<ErrorMiddlewar
         {
             await Write(ctx, 400, "Dữ liệu gửi lên không hợp lệ: " + ex.Message);
         }
+        catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested)
+        {
+            // Người dùng đóng trang / huỷ yêu cầu giữa chừng — không phải lỗi hệ thống.
+        }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Lỗi không xử lý {Path}", ctx.Request.Path);
-            await Write(ctx, 500, "Có lỗi hệ thống. Vui lòng thử lại hoặc báo quản trị.");
+            // 192: ghi nhật ký lỗi kèm mã lỗi; người dùng báo mã này, quản trị tra đúng lần lỗi ở Hệ thống › Nhật ký lỗi hệ thống.
+            var status = ex is ErpException e ? e.Status : 500;
+            var rec = ErrorCapture.FromException(ErrorRules.KindApi, ex, ctx, statusCode: status);
+            sink.Enqueue(rec);
+            logger.LogError(ex, "Lỗi không xử lý {Path} (mã lỗi {Ref})", ctx.Request.Path, rec.Ref);
+            await Write(ctx, status, ex is ErpException
+                ? ex.Message
+                : $"Có lỗi hệ thống (mã lỗi {rec.Ref}). Vui lòng thử lại hoặc báo quản trị kèm mã lỗi này.", rec.Ref);
         }
     }
 
     private static readonly JsonSerializerOptions JsonOpts = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    private static async Task Write(HttpContext ctx, int status, string message)
+    private static async Task Write(HttpContext ctx, int status, string message, string? errorRef = null)
     {
         if (ctx.Response.HasStarted) return;
         ctx.Response.StatusCode = status;
         ctx.Response.ContentType = "application/json; charset=utf-8";
-        await ctx.Response.WriteAsync(JsonSerializer.Serialize(new { message }, JsonOpts));
+        await ctx.Response.WriteAsync(errorRef is null
+            ? JsonSerializer.Serialize(new { message }, JsonOpts)
+            : JsonSerializer.Serialize(new { message, error_ref = errorRef }, JsonOpts));
     }
 }

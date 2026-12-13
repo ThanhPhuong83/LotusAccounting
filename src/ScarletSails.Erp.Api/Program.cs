@@ -18,6 +18,10 @@ if (jwt.Key.Length < 32)
     throw new InvalidOperationException("Jwt:Key phải dài tối thiểu 32 ký tự (đặt qua biến môi trường Jwt__Key ở máy chủ).");
 
 builder.Services.AddHttpContextAccessor();
+// 192: nhật ký lỗi hệ thống — mọi log Error có ngoại lệ (tiến trình nền, lỗi đã bắt) vào hàng đợi; ErrorMiddleware ghi lỗi chưa xử lý kèm mã lỗi.
+var errorSink = new ErrorLogSink { Enabled = !string.Equals(builder.Configuration["ErrorLog:Enabled"], "false", StringComparison.OrdinalIgnoreCase) };
+builder.Services.AddSingleton(errorSink);
+builder.Logging.AddProvider(new ErrorLogLoggerProvider(errorSink));
 builder.Services.AddSingleton(sp => new Db(connectionString, sp.GetRequiredService<IHttpContextAccessor>()));
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<TokenService>();
@@ -52,6 +56,9 @@ builder.Services.AddSingleton<IntraService>();
 builder.Services.AddHostedService<IntraWorker>();
 builder.Services.AddSingleton<ChangeLogService>();
 builder.Services.AddHostedService<ChangeLogPurgeWorker>();
+builder.Services.AddSingleton<ErrorLogService>();
+builder.Services.AddHostedService<ErrorLogWriter>();
+builder.Services.AddHostedService<ErrorLogWorker>();
 builder.Services.AddHostedService<EInvoiceSyncWorker>();
 builder.Services.AddSingleton<AttachmentStore>();
 builder.Services.AddSingleton<OcrService>();
@@ -243,6 +250,7 @@ TaxExtraEndpoints.Map(api);
 AnomalyEndpoints.Map(api);
 SystemExtraEndpoints.Map(api);
 ChangeLogEndpoints.Map(api);
+ErrorLogEndpoints.Map(api);
 TaxCitEndpoints.Map(api);
 TaxCitAnnualEndpoints.Map(api);
 TaxVatReductionEndpoints.Map(api);

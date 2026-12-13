@@ -1,5 +1,25 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Nhật ký lỗi hệ thống (192) — đợt "Hệ thống / AI" (C2)
+- Người dùng chọn: ghi lỗi API + tiến trình nền + trình duyệt; phân tích bằng quy tắc cục bộ + nút hỏi AI; gom lỗi trùng + email quản trị + thời gian lưu cấu hình được.
+  Tham khảo nhật ký lỗi của HRM (chỉ đọc: mã đối chiếu, trạng thái, phân tích cục bộ / AI).
+- 192: `error_groups` (dấu vân tay sha256 của loại + ngoại lệ + mã PostgreSQL + thông điệp đã chuẩn hoá + tệp đầu tiên của phần mềm trong stack + đường dẫn đã chuẩn hoá;
+  số lần, lần đầu / cuối, trạng thái new / reviewed / fixed / ignored, ghi chú, mở lại, chờ báo, kết quả AI), `error_events` (mã lỗi, người, đơn vị, yêu cầu — query nhạy cảm
+  đã che, nguồn / câu log, chi tiết ngoại lệ ≤ 20.000 ký tự, IP, trình duyệt), `error_log_settings` (giữ 180 ngày, email bật, người nhận, đơn vị gửi thư, giãn cách 15 phút;
+  ghi nhật ký thay đổi), `error_log_state` (lần gửi cuối / lỗi gửi); ai_usage thêm tính năng 'errors'.
+- Thu lỗi: ErrorMiddleware ghi lỗi chưa xử lý (500 trả `error_ref` + mã trong câu báo; ErpException 5xx giữ nguyên câu, thêm `error_ref`); người dùng huỷ yêu cầu không còn
+  ghi là lỗi; ErrorLogLoggerProvider bắt mọi log Error có ngoại lệ (tiến trình nền → 'job', trong yêu cầu → 'api'; bỏ lỗi nghiệp vụ 4xx); POST /client-errors (không cần
+  đăng nhập, 30 lần / phút / IP, 300 / phút toàn hệ thống, ≤ 64 KB). Hàng đợi 2.000 lỗi (đầy thì bỏ, không chặn API) → ErrorLogWriter ghi theo lô.
+- ErrorLogWorker: mỗi phút gửi một thư tổng hợp các nhóm chờ báo (người nhận trống = email người dùng quản trị; đơn vị trống = đơn vị đầu tiên bật gửi thư), 6 giờ dọn quá hạn
+  + giữ tối đa 500 lần / nhóm. Phân tích nhanh `ErrorRules.Diagnose` theo mã PostgreSQL / loại ngoại lệ / thông điệp. Phân tích AI: AiGateway + AiMasker + hạn mức, lưu vào nhóm.
+- API quản trị (sys.admin) /admin/error-log: groups (lọc + thống kê), groups/{id}, events/{id}, groups/{id}/status, DELETE groups/{id}, groups/{id}/analyze (+ ai.admin),
+  settings, settings/test-mail, purge, test?kind=api|job (tạo lỗi thử).
+- Web: lib/errorReport.ts (window error + unhandledrejection, bỏ ApiError, ≤ 20 lần / trang), ErrorBoundary (toàn trang + từng màn hình), api.ts nối mã lỗi vào câu báo;
+  màn Hệ thống › Nhật ký lỗi hệ thống (thống kê, lọc, chi tiết nhóm, phân tích nhanh / AI, xử lý, cấu hình, tạo lỗi thử).
+- CSDL dev: tắt email báo lỗi (notify_enabled = false) để thư không lẫn vào SMTP giả của các kịch bản khác; t236 bật / khôi phục.
+- Kiểm thử: unit 1220/1220 (ErrorLogTests 30); tsc sạch; t236 OK (104 kiểm tra; SMTP giả cổng 2536, AI giả cổng 9566, chờ tiến trình nền gửi thư ≤ 100 giây);
+  ui/erp-236-shot.js OK (đã xem ảnh); reg239 43/43 (nhật ký bắt đúng các lỗi 5xx do kịch bản cố tình gây: LDAP không phản hồi, khoá AI sai, Viettel lỗi — đã xoá khỏi CSDL dev).
+
 ## 2026-12-13 — Claude — Nhật ký thay đổi theo trường (191) — đợt "Hệ thống / AI" (C1)
 - Người dùng chọn: phạm vi danh mục + cấu hình + chứng từ; lưu trữ cấu hình được, mặc định không xoá; xem cả nút theo bản ghi lẫn màn hình tập trung.
 - 191: bảng `change_log` (tx_id = txid_current, đơn vị, người dùng, nguồn "METHOD đường dẫn", bảng, khoá dòng, bảng / khoá cha, I/U/D, changes jsonb {cột:[cũ,mới]});

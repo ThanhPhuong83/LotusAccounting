@@ -61,8 +61,7 @@ export async function api<T = unknown>(
   const text = await res.text();
   const data = text ? safeJson(text) : null;
   if (!res.ok) {
-    const msg = (data && typeof data === 'object' && 'message' in data && String((data as { message: unknown }).message)) || statusText(res.status);
-    throw new ApiError(msg, res.status);
+    throw new ApiError(bodyMessage(data, res.status), res.status);
   }
   // Danh sách / báo cáo chạm giới hạn số dòng của máy chủ: báo người dùng (ToastHost nghe sự kiện này).
   const cut = res.headers.get('X-Truncated');
@@ -155,7 +154,15 @@ function statusText(status: number) {
 async function failText(res: Response) {
   const t = await res.text();
   const d = t ? safeJson(t) : null;
-  return (d && typeof d === 'object' && 'message' in d && String((d as { message: unknown }).message)) || statusText(res.status);
+  return bodyMessage(d, res.status);
+}
+
+/** Câu báo lỗi từ thân trả về; lỗi hệ thống có mã lỗi (192) thì kèm mã để người dùng báo quản trị. */
+function bodyMessage(d: unknown, status: number) {
+  const o = d && typeof d === 'object' ? (d as { message?: unknown; error_ref?: unknown }) : null;
+  const msg = (o && o.message !== undefined && String(o.message)) || statusText(status);
+  const ref = o && typeof o.error_ref === 'string' ? o.error_ref : '';
+  return ref && !msg.includes(ref) ? `${msg} (mã lỗi ${ref})` : msg;
 }
 
 /**

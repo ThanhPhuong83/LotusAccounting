@@ -7,11 +7,16 @@ import './styles/theme.css';
 import './styles/app.css';
 import { App } from './App';
 import { initTheme } from './lib/theme';
+import { installErrorReporting } from './lib/errorReport';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 initTheme();
+installErrorReporting();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );

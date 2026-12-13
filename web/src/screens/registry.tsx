@@ -94,6 +94,7 @@ import { AnomalyScreen, InsightScreen } from './assistant/AiExtraScreens';
 import { AiAdminScreen } from './assistant/AiAdminScreen';
 import { AuditLogScreen, BackupScreen, CompanySettingsScreen } from './system/SystemExtraScreens';
 import { ChangeLogScreen } from './system/ChangeLogScreen';
+import { ErrorLogScreen } from './system/ErrorLogScreen';
 import { AttachmentUsageScreen } from './system/AttachmentUsageScreen';
 import { PriceListScreen } from './trade/PriceListScreen';
 import { ItemLedgerScreen, LotExpiryScreen, OpeningStockScreen, RecalcCostScreen, StockByAccountScreen, StockSummaryScreen, TradeRegisterScreen } from './trade/InventoryScreens';
@@ -502,6 +503,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sys/support', title: 'Thông tin hỗ trợ (hotline, email, hướng dẫn)', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'hotline email ho tro huong dan su dung lien he footer', render: () => <SupportSettingsScreen /> },
   { key: 'sys/audit', title: 'Nhật ký hệ thống', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'lich su thao tac dang nhap ai sua xoa audit', render: () => <AuditLogScreen /> },
   { key: 'sys/change-log', title: 'Nhật ký thay đổi dữ liệu', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'lich su thay doi truong gia tri cu moi ai sua sua gi audit trail', render: () => <ChangeLogScreen /> },
+  { key: 'sys/error-log', title: 'Nhật ký lỗi hệ thống', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'loi he thong exception stack trace bao loi ma loi su co error log', render: () => <ErrorLogScreen /> },
   { key: 'sys/attachments', title: 'Dung lượng tệp đính kèm', module: 'sys', group: 'Dữ liệu', perm: 'voucher.view', keywords: 'tep dinh kem file dung luong luu tru hoa don pdf anh lon nhat', render: () => <AttachmentUsageScreen /> },
   { key: 'sys/backup', title: 'Sao lưu dữ liệu đơn vị', module: 'sys', group: 'Dữ liệu', perm: 'sys.admin', keywords: 'xuat excel toan bo du lieu luu tru', render: () => <BackupScreen /> },
 ];
@@ -526,7 +528,7 @@ export const SUBGROUP: Record<string, string> = {
   'tax/vat-out': 'Bảng kê, tờ khai', 'tax/vat-in': 'Bảng kê, tờ khai', 'tax/vat-return': 'Bảng kê, tờ khai', 'tax/vat-reduction': 'Bảng kê, tờ khai',
   'tax/vat-reconcile': 'Đối chiếu, kiểm soát', 'tax/noncash': 'Đối chiếu, kiểm soát',
   'sys/companies': 'Đơn vị, cấu hình', 'sys/settings': 'Đơn vị, cấu hình', 'sys/mail': 'Đơn vị, cấu hình', 'sys/approval-rules': 'Đơn vị, cấu hình',
-  'sys/users': 'Người dùng, bảo mật', 'sys/login-sessions': 'Người dùng, bảo mật', 'sys/roles': 'Người dùng, bảo mật', 'sys/access-control': 'Người dùng, bảo mật', 'sys/api-keys': 'Người dùng, bảo mật', 'sys/audit': 'Người dùng, bảo mật', 'sys/change-log': 'Người dùng, bảo mật',
+  'sys/users': 'Người dùng, bảo mật', 'sys/login-sessions': 'Người dùng, bảo mật', 'sys/roles': 'Người dùng, bảo mật', 'sys/access-control': 'Người dùng, bảo mật', 'sys/api-keys': 'Người dùng, bảo mật', 'sys/audit': 'Người dùng, bảo mật', 'sys/change-log': 'Người dùng, bảo mật', 'sys/error-log': 'Người dùng, bảo mật',
 };
 
 export function screenByKey(key: string) {

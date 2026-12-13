@@ -161,7 +161,7 @@ public static class ChangeLogRules
         ["credit_settings"] = "Kiểm soát công nợ", ["rpt_settings"] = "Cấu hình báo cáo", ["ai_settings"] = "Cấu hình AI", ["ai_providers"] = "Nhà cung cấp AI",
         ["ai_privacy"] = "Bảo vệ dữ liệu AI", ["ai_assistant_settings"] = "Cấu hình trợ lý", ["support_settings"] = "Thông tin hỗ trợ",
         ["api_keys"] = "Khoá API tích hợp", ["cycle_count_policies"] = "Chính sách kiểm kê", ["purchase_xml_maps"] = "Ánh xạ hoá đơn đầu vào",
-        ["rpt_account_map"] = "Ánh xạ tài khoản báo cáo", ["change_log_settings"] = "Lưu nhật ký thay đổi",
+        ["rpt_account_map"] = "Ánh xạ tài khoản báo cáo", ["change_log_settings"] = "Lưu nhật ký thay đổi", ["error_log_settings"] = "Cấu hình nhật ký lỗi",
         ["vouchers"] = "Chứng từ", ["voucher_lines"] = "Dòng hạch toán", ["trade_lines"] = "Dòng hàng", ["orders"] = "Đơn hàng", ["order_lines"] = "Dòng đơn hàng",
     };
 
@@ -191,7 +191,7 @@ public static class ChangeLogRules
         ["cost_amount"] = "Tiền vốn", ["lot_no"] = "Số lô", ["expiry_date"] = "Hạn dùng", ["uom"] = "Đơn vị tính giao dịch", ["uom_qty"] = "Số lượng theo ĐVT",
         ["order_no"] = "Số đơn", ["order_date"] = "Ngày đơn", ["start_date"] = "Ngày bắt đầu", ["end_date"] = "Ngày kết thúc", ["rate"] = "Tỷ giá / tỷ lệ",
         ["year"] = "Năm", ["month"] = "Tháng", ["locked"] = "Đã khoá", ["is_locked"] = "Đã khoá", ["enabled"] = "Bật", ["kind"] = "Loại",
-        ["sort_order"] = "Thứ tự", ["user_id"] = "Người dùng", ["retention_years"] = "Số năm giữ", ["original_cost"] = "Nguyên giá",
+        ["sort_order"] = "Thứ tự", ["user_id"] = "Người dùng", ["retention_years"] = "Số năm giữ", ["retention_days"] = "Số ngày giữ", ["notify_enabled"] = "Gửi email báo lỗi", ["notify_emails"] = "Email nhận báo lỗi", ["notify_company_id"] = "Đơn vị gửi thư", ["notify_interval_minutes"] = "Giãn cách gửi (phút)", ["original_cost"] = "Nguyên giá",
         ["useful_months"] = "Số tháng khấu hao", ["fx_adjust"] = "Dòng chênh lệch tỷ giá", ["fx_contra"] = "Đối ứng chênh lệch tỷ giá",
         ["fx_base_vnd"] = "Gốc tính chênh lệch tỷ giá", ["credit_job_split"] = "Chia công trình bên Có", ["credit_job_id"] = "Công trình bên Có",
         ["debt_voucher_id"] = "Chứng từ công nợ", ["voucher_id"] = "Chứng từ", ["order_line_id"] = "Dòng đơn hàng", ["net_vnd"] = "Tiền hàng quy đổi",
@@ -210,7 +210,7 @@ public static class ChangeLogRules
         "companies" or "company_settings" or "users" or "roles" or "user_data_scopes" or "fiscal_periods" or "login_policy" or "ldap_settings"
             or "sso_providers" or "mail_settings" or "mail_templates" or "einvoice_settings" or "einvoice_connections" or "einvoice_series"
             or "budget_control_settings" or "credit_settings" or "rpt_settings" or "support_settings" or "api_keys" or "cycle_count_policies"
-            or "purchase_xml_maps" or "rpt_account_map" or "change_log_settings" or "approval_rules" or "sod_rules" => Infrastructure.Perm.SysAdmin,
+            or "purchase_xml_maps" or "rpt_account_map" or "change_log_settings" or "error_log_settings" or "approval_rules" or "sod_rules" => Infrastructure.Perm.SysAdmin,
         _ when TableLabels.ContainsKey(table) => Infrastructure.Perm.CatView,
         _ => null,
     };

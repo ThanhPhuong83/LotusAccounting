@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-13 — Nhật ký lỗi hệ thống
+- Khi phần mềm gặp lỗi hệ thống, người dùng thấy **mã lỗi** (vd "mã lỗi 3XUZJ-N4YL2") để báo quản trị; quản trị tra đúng lần lỗi đó.
+  Phần mềm tự ghi cả lỗi của tiến trình chạy nền (đồng bộ hoá đơn điện tử, chứng từ định kỳ, nhắc việc…) và lỗi màn hình trên trình duyệt.
+  Màn hình bị lỗi không còn trắng trang mà hiện thông báo kèm mã lỗi và nút tải lại.
+- **Hệ thống › Nhật ký lỗi hệ thống** (quản trị): lỗi trùng gom thành một nhóm (số lần, lần đầu, lần cuối); lọc theo trạng thái / loại / ngày, tìm theo nội dung
+  hoặc mã lỗi; xem từng lần (người dùng, đơn vị, màn hình / yêu cầu, chi tiết kỹ thuật). Mỗi nhóm có **Phân tích nhanh** (gợi ý nguyên nhân, cách xử lý)
+  và nút **Phân tích bằng AI** (cần quyền quản trị AI; dữ liệu nhạy cảm được che trước khi gửi).
+- Đánh dấu Mới / Đã xem / Đã sửa / Bỏ qua kèm ghi chú; lỗi đã sửa mà xuất hiện lại tự mở lại.
+- Email tổng hợp gửi quản trị khi có lỗi mới (không gửi lặp; cấu hình người nhận, đơn vị gửi thư, giãn cách); thời gian lưu cấu hình được, mặc định 180 ngày.
+
 ## 2026-12-13 — Nhật ký thay đổi dữ liệu theo từng trường
 - Mỗi lần thêm / sửa / xoá danh mục, cấu hình hệ thống và chứng từ đều được ghi lại: ai làm, lúc nào, thao tác nào, trường nào đổi từ giá trị gì sang giá trị gì.
   Ghi ngay trong cơ sở dữ liệu nên không sót đường nhập nào (màn hình, nhập Excel, tích hợp API). Mật khẩu, khoá bí mật không bao giờ được ghi.

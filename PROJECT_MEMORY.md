@@ -931,3 +931,11 @@
 - Không ghi: cột hệ thống (created/updated/posted_*, last_login_at, failed_count, locked_*…) và cột `%_enc` / `%_hash` / `%secret%` — cột bí mật mới phải đặt tên theo quy ước này.
 - Dòng con (voucher_lines, trade_lines, order_lines…) lưu kiểu xoá hết rồi thêm lại: hiển thị ghép theo line_no (`ChangeLogRules.Collapse`).
 - Mặc định giữ mãi; `change_log_settings.retention_years` > 0 thì ChangeLogPurgeWorker xoá phần quá hạn.
+
+## Nhật ký lỗi hệ thống (192)
+- Lỗi nghiệp vụ dùng `ErpException` (4xx) — không ghi nhật ký lỗi. Lỗi hệ thống để nổi lên ErrorMiddleware (ghi + mã lỗi) hoặc `log.LogError(ex, ...)` khi bắt trong
+  tiến trình nền — ErrorLogLoggerProvider tự ghi (cần có ngoại lệ). Lỗi đã dự liệu, không cần quản trị xem → LogWarning.
+- Code của chính nhật ký lỗi (ErrorLogWriter / ErrorLogWorker) chỉ LogWarning — tránh vòng lặp; thêm lớp ghi mới thì thêm tên vào `ErrorLogLoggerProvider.Excluded`.
+- Không đưa dữ liệu nhạy cảm vào thông điệp ngoại lệ (giá trị dòng, mật khẩu, token): thông điệp được lưu và có thể gửi AI (đã che theo chính sách AI) / email quản trị.
+  Query string được che theo `ErrorRules.SensitiveKey` (code, state, token, ticket, password, secret, key…); thân yêu cầu không lưu.
+- Gom nhóm: số / GUID / hex dài trong thông điệp và đoạn đường dẫn → `#` / `{id}`; vị trí gom theo tên tệp (không số dòng). Đổi quy tắc chuẩn hoá làm lỗi cũ / mới tách nhóm.

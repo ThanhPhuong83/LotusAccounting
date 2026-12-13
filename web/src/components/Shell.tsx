@@ -5,6 +5,7 @@ import { toast } from './ui';
 import { MODULES, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, screenByKey, type ModuleKey, type ScreenDef } from '../screens/registry';
 import { can, getSession, setSession, currentCompany, dataScope, restricted, type DataScopeInfo } from '../lib/session';
 import { AppFooter } from './AppFooter';
+import { ErrorBoundary } from './ErrorBoundary';
 import { invalidate } from '../lib/catalog';
 import { CommandPalette } from './CommandPalette';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
@@ -305,7 +306,7 @@ export function Shell() {
             </button>
           </div>
           <div className="screen" key={screen.key + ':' + companyVer}>
-            {screen.render()}
+            <ErrorBoundary resetKey={screen.key}>{screen.render()}</ErrorBoundary>
           </div>
         </section>
       </div>
