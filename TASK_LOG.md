@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-13 — Claude — Mục 6 ủy nhiệm lập hoá đơn trên 01/ĐKTĐ-HĐĐT (180)
+- Người dùng: "làm tiếp mục 6 ủy nhiệm lập hoá đơn trên 01/ĐKTĐ". Căn cứ: Điều 9 TT 91/2026/TT-BTC (khoản 1 nguyên tắc, khoản 2 nội dung hợp đồng ủy nhiệm,
+  khoản 3: ủy nhiệm là thay đổi thông tin đăng ký, dùng 01/ĐKTĐ-HĐĐT kể cả chấm dứt trước hạn; bên ủy nhiệm điền thông tin bên nhận, bên nhận điền bên ủy nhiệm ở cột 5
+  mục 6; mục 5 khai chứng thư số của cả hai bên); mẫu mục 6 Phụ lục III (cột 1–10); QĐ 1233/QĐ-CT Phần II mục I.2 (tờ khai riêng, LDKUNhiem 1 / 2, DSCTSSDung,
+  DSDKUNhiem — mọi thẻ DKUNhiem bắt buộc trừ STT) + thông điệp loại 9; ký hiệu mẫu 1–9, chữ T/D/L/M/N/B/G/H/X/F (Phụ lục I TT 91).
+- 180: `einvoice_registrations.delegation_role` (null / delegator / receiver, chỉ với kind = change), `delegations jsonb`. Domain `EInvoiceDelegation`,
+  `ValidateDelegation`, `BuildDelegationXml`; thông tin chung dùng chung `CheckHeaderTt91`. API: tờ khai ủy nhiệm bỏ mục 1–4, 7, 8; "đăng ký hiện hành"
+  (trạng thái, điền sẵn, cảnh báo ký hiệu, chứng thư sắp hết hạn, 01/TH-HĐĐT) không tính tờ khai ủy nhiệm; sổ thông báo ghi rõ "ủy nhiệm / nhận ủy nhiệm".
+- Web: hộp tờ khai thêm "Nội dung tờ khai" (đăng ký / ủy nhiệm / nhận ủy nhiệm) — chọn ủy nhiệm thì ẩn mục 1–4, 7, 8, hiện bảng mục 6 (cột 5 đổi theo vai trò,
+  chọn mẫu gợi ý tên loại hoá đơn, ký hiệu in hoa); chi tiết tờ khai hiện bảng mục 6.
+- Kiểm thử: unit 1052/1052 (EInvoiceDelegationTests); tsc sạch; t224 TẤT CẢ OK; ui/erp-224-shot.js TẤT CẢ OK; reg227 27/27 rc=0 bad=0, mốc sau clean như reg226.
+- Chưa làm (TODO): kết quả CQT theo từng đối tác (thông điệp 12 — DSTTUNhiem theo MST), áp ủy nhiệm khi lập hoá đơn (TDVNUNLHDon / MSTDVNUNLHDon trên XML hoá
+  đơn, bên nhận ký thay), danh sách hộ / cá nhân kinh doanh ủy nhiệm (điểm c khoản 3), cảnh báo hết thời hạn ủy nhiệm.
+
 ## 2026-12-13 — Claude — Sổ thông báo của cơ quan thuế (179)
 - Người dùng: "PXK thay thế không cần căn cứ ok, làm tiếp phần 4" (ghi TODO). Căn cứ: Phụ lục IV TT 91/2026/TT-BTC — 01/TB-TNĐT, 01/TB-ĐKĐT (Điều 15),
   01/TB-SSĐT, 01/TB-RSĐT (khoản 3, 4 Điều 10: CQT phát hiện hoá đơn lập sai → người bán rà soát, điều chỉnh / thay thế; mẫu ghi "trong thời gian 02 ngày kể từ

@@ -233,7 +233,7 @@ public sealed partial class EInvoiceService
         var st = await SyncSettingsAsync(conn, companyId);
         return (await conn.QueryAsync<(string Serial, string Issuer, DateTime To)>("""
             select coalesce(c->>'serial', ''), coalesce(c->>'issuer', ''), (c->>'to')::date::timestamp
-            from (select certificates from einvoice_registrations where company_id = @companyId and status = 'accepted'
+            from (select certificates from einvoice_registrations where company_id = @companyId and status = 'accepted' and delegation_role is null
                   order by accepted_date desc nulls last, id desc limit 1) r
             cross join lateral jsonb_array_elements(r.certificates) c
             where coalesce(c->>'action', 'add') <> 'stop' and c->>'to' is not null and (c->>'to')::date <= @limit::date

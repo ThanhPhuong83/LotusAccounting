@@ -11,6 +11,14 @@ public sealed record EInvoiceCertificate(string Issuer, string Serial, DateTime 
 public sealed record EInvoiceServiceOrg(string Name, string TaxCode, DateTime From, DateTime? To = null, string? Note = null);
 
 /// <summary>
+/// Một dòng mục 6 "Đăng ký ủy nhiệm lập hóa đơn" (mẫu 01/ĐKTĐ-HĐĐT TT 91/2026; thẻ DKUNhiem QĐ 1233/QĐ-CT Phần II mục I.2):
+/// loại hoá đơn, ký hiệu mẫu, ký hiệu hoá đơn ủy nhiệm; bên còn lại (bên nhận ủy nhiệm khi đơn vị ủy nhiệm, bên ủy nhiệm khi đơn vị nhận ủy nhiệm) —
+/// tên + mã số thuế / số định danh cá nhân; mục đích; thời hạn; phương thức thanh toán hoá đơn ủy nhiệm.
+/// </summary>
+public sealed record EInvoiceDelegation(string InvoiceTypeName, string TemplateCode, string Serial, string PartyTaxCode, string PartyName,
+    string Purpose, DateTime? From, DateTime? To, string PaymentMethod);
+
+/// <summary>
 /// Tờ khai đăng ký / thay đổi thông tin sử dụng hoá đơn điện tử (mẫu 01/ĐKTĐ-HĐĐT). Signer = người đại diện theo pháp luật (TNDDPLuat).
 /// Các trường sau <see cref="Certificates"/> dùng cho mẫu Thông tư 91/2026/TT-BTC (từ 01/7/2026, XML 2.1.1 — QĐ 1233/QĐ-CT).
 /// </summary>
@@ -22,8 +30,11 @@ public sealed record EInvoiceRegistrationDoc(
     bool CashRegisterNoCode = false, bool HardArea = false, bool PublicAssetBody = false, bool ForeignPlatform = false,
     IReadOnlyList<string>? DataModes = null, string? RepPhone = null, string? RepIdNo = null, string? RepPassport = null,
     string RepNationalityCode = "VN", string RepNationality = "Việt Nam", DateTime? RepBirthDate = null,
-    IReadOnlyList<EInvoiceServiceOrg>? Providers = null, IReadOnlyList<EInvoiceServiceOrg>? Transmitters = null)
+    IReadOnlyList<EInvoiceServiceOrg>? Providers = null, IReadOnlyList<EInvoiceServiceOrg>? Transmitters = null,
+    string? DelegationRole = null, IReadOnlyList<EInvoiceDelegation>? Delegations = null)
 {
+    /// <summary>Tờ khai ủy nhiệm / nhận ủy nhiệm lập hoá đơn (mục 6) — XML riêng QĐ 1233/QĐ-CT Phần II mục I.2.</summary>
+    public bool IsDelegation => DelegationRole is not null;
     /// <summary>Phương thức chuyển dữ liệu đã chọn (mẫu mới chọn nhiều; tờ khai cũ một — <see cref="DataMode"/>).</summary>
     public IReadOnlyList<string> Modes => DataModes ?? (DataMode is null ? [] : [DataMode]);
     /// <summary>Có dùng hoá đơn không có mã của cơ quan thuế (kể cả khởi tạo từ máy tính tiền không mã).</summary>
@@ -85,7 +96,8 @@ public static class EInvoiceRegistrationRules
     }
 
     /// <summary>Lỗi của tờ khai (rỗng = hợp lệ để gửi). Gom đủ lỗi để sửa một lần. Mẫu TT 91 (từ 01/7/2026): <see cref="ValidateTt91"/>.</summary>
-    public static List<string> Validate(EInvoiceRegistrationDoc d) => IsLegacy(d.RegDate) ? ValidateLegacy(d) : ValidateTt91(d);
+    public static List<string> Validate(EInvoiceRegistrationDoc d)
+        => d.IsDelegation ? ValidateDelegation(d) : IsLegacy(d.RegDate) ? ValidateLegacy(d) : ValidateTt91(d);
 
     /// <summary>
     /// Mẫu 01/ĐKTĐ-HĐĐT Phụ lục III TT 91/2026/TT-BTC + định dạng 2.1.1 (QĐ 1233/QĐ-CT Phần II mục I.1): bắt buộc tên CQT + mã CQT quản lý, người đại diện theo
@@ -96,6 +108,29 @@ public static class EInvoiceRegistrationRules
     {
         var errs = new List<string>();
         if (d.Kind is not ("new" or "change")) errs.Add("Loại tờ khai phải là đăng ký mới hoặc thay đổi thông tin.");
+        CheckHeaderTt91(errs, d);
+        if (!d.WithCode && !d.CashRegister && !d.CashRegisterNoCode && !d.WithoutCode)
+            errs.Add("Chọn ít nhất một hình thức hoá đơn (có mã, có mã từ máy tính tiền, không mã từ máy tính tiền, không mã).");
+        if ((d.HardArea || d.PublicAssetBody) && !d.WithCode && !d.CashRegister)
+            errs.Add("Mục 2a (địa bàn khó khăn / cơ quan xử lý tài sản công) chỉ áp dụng khi dùng hoá đơn có mã của cơ quan thuế.");
+        if (d.AnyWithoutCode)
+        {
+            if (d.SendMethod is not ("direct" or "provider") && !d.ForeignPlatform)
+                errs.Add("Hoá đơn không mã: chọn hình thức gửi dữ liệu (trực tiếp đến cơ quan thuế, qua tổ chức cung cấp dịch vụ, hoặc tổ chức nước ngoài qua nền tảng).");
+            if (d.Modes.Count == 0) errs.Add("Hoá đơn không mã: chọn phương thức chuyển dữ liệu hoá đơn điện tử.");
+        }
+        foreach (var m in d.Modes.Where(m => !DataModeTags.ContainsKey(m))) errs.Add($"Phương thức chuyển dữ liệu \"{m}\" không hợp lệ.");
+        if (d.InvoiceTypes.Count == 0) errs.Add("Chọn ít nhất một loại hoá đơn sử dụng.");
+        foreach (var t in d.InvoiceTypes.Where(t => !InvoiceTypes.ContainsKey(t))) errs.Add($"Loại hoá đơn \"{t}\" không hợp lệ.");
+        CheckCerts(errs, d);
+        CheckOrgs(errs, d.Providers ?? [], "Tổ chức cung cấp dịch vụ");
+        CheckOrgs(errs, d.Transmitters ?? [], "Đơn vị truyền nhận");
+        return errs;
+    }
+
+    /// <summary>Thông tin chung (TTChung) mẫu TT 91 — chung cho tờ khai đăng ký / thay đổi (mục I.1) và tờ khai ủy nhiệm (mục I.2) QĐ 1233/QĐ-CT.</summary>
+    private static void CheckHeaderTt91(List<string> errs, EInvoiceRegistrationDoc d)
+    {
         if (string.IsNullOrWhiteSpace(d.TaxCode) || !TaxCode.IsMatch(d.TaxCode.Trim())) errs.Add("Mã số thuế của đơn vị chưa có hoặc không đúng dạng (Hệ thống › Đơn vị).");
         if (string.IsNullOrWhiteSpace(d.TaxOfficeName)) errs.Add("Chưa có cơ quan thuế quản lý (Thuế › Khai thuế › Thông tin cơ quan thuế).");
         if (string.IsNullOrWhiteSpace(d.TaxOfficeCode) || d.TaxOfficeCode.Trim().Length > 5) errs.Add("Chưa có mã cơ quan thuế quản lý (tối đa 5 ký tự — Thuế › Khai thuế › Thông tin cơ quan thuế).");
@@ -125,22 +160,64 @@ public static class EInvoiceRegistrationRules
         Len(errs, d.ContactPhone, 20, "Điện thoại liên hệ");
         if (string.IsNullOrWhiteSpace(d.Place)) errs.Add("Chưa nhập địa danh (nơi lập tờ khai).");
         Len(errs, d.Place, 50, "Địa danh");
-        if (!d.WithCode && !d.CashRegister && !d.CashRegisterNoCode && !d.WithoutCode)
-            errs.Add("Chọn ít nhất một hình thức hoá đơn (có mã, có mã từ máy tính tiền, không mã từ máy tính tiền, không mã).");
-        if ((d.HardArea || d.PublicAssetBody) && !d.WithCode && !d.CashRegister)
-            errs.Add("Mục 2a (địa bàn khó khăn / cơ quan xử lý tài sản công) chỉ áp dụng khi dùng hoá đơn có mã của cơ quan thuế.");
-        if (d.AnyWithoutCode)
-        {
-            if (d.SendMethod is not ("direct" or "provider") && !d.ForeignPlatform)
-                errs.Add("Hoá đơn không mã: chọn hình thức gửi dữ liệu (trực tiếp đến cơ quan thuế, qua tổ chức cung cấp dịch vụ, hoặc tổ chức nước ngoài qua nền tảng).");
-            if (d.Modes.Count == 0) errs.Add("Hoá đơn không mã: chọn phương thức chuyển dữ liệu hoá đơn điện tử.");
-        }
-        foreach (var m in d.Modes.Where(m => !DataModeTags.ContainsKey(m))) errs.Add($"Phương thức chuyển dữ liệu \"{m}\" không hợp lệ.");
-        if (d.InvoiceTypes.Count == 0) errs.Add("Chọn ít nhất một loại hoá đơn sử dụng.");
-        foreach (var t in d.InvoiceTypes.Where(t => !InvoiceTypes.ContainsKey(t))) errs.Add($"Loại hoá đơn \"{t}\" không hợp lệ.");
+    }
+
+    /// <summary>Vai trò trên tờ khai ủy nhiệm (thẻ LDKUNhiem QĐ 1233/QĐ-CT: 1 = ủy nhiệm, 2 = nhận ủy nhiệm).</summary>
+    public static readonly IReadOnlyDictionary<string, (int Code, string Label, string PartyLabel)> DelegationRoles = new Dictionary<string, (int, string, string)>
+    {
+        ["delegator"] = (1, "Ủy nhiệm lập hoá đơn", "Bên nhận ủy nhiệm"),
+        ["receiver"] = (2, "Nhận ủy nhiệm lập hoá đơn", "Bên ủy nhiệm"),
+    };
+
+    /// <summary>Ký hiệu mẫu hoá đơn điện tử (khoản 1 Phụ lục I TT 91/2026/TT-BTC) → tên loại hoá đơn — gợi ý cột "Tên loại hóa đơn ủy nhiệm".</summary>
+    public static readonly IReadOnlyDictionary<string, string> TemplateNames = new Dictionary<string, string>
+    {
+        ["1"] = "Hóa đơn giá trị gia tăng", ["2"] = "Hóa đơn bán hàng", ["3"] = "Hóa đơn bán tài sản công", ["4"] = "Hóa đơn bán hàng dự trữ quốc gia",
+        ["5"] = "Các loại hóa đơn điện tử khác (tem, vé, thẻ, phiếu thu điện tử...)",
+        ["6"] = "Chứng từ điện tử được sử dụng và quản lý như hóa đơn", ["7"] = "Hóa đơn thương mại điện tử",
+        ["8"] = "Hóa đơn giá trị gia tăng tích hợp biên lai thu thuế, phí, lệ phí", ["9"] = "Hóa đơn bán hàng tích hợp biên lai thu thuế, phí, lệ phí",
+    };
+
+    /// <summary>Sáu ký tự ký hiệu hoá đơn (khoản 2 Phụ lục I TT 91/2026/TT-BTC): C/K, 2 số năm, chữ T/D/L/M/N/B/G/H/X/F, 2 chữ tự đặt.</summary>
+    private static readonly Regex DelegationSerial = new(@"^[CK]\d{2}[TDLMNBGHXF][A-Z]{2}$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Tờ khai ủy nhiệm / nhận ủy nhiệm lập hoá đơn (khoản 3 Điều 9 TT 91/2026/TT-BTC; QĐ 1233/QĐ-CT Phần II mục I.2): là tờ khai thay đổi thông tin, chỉ theo mẫu
+    /// TT 91 (từ 01/7/2026); thông tin chung như tờ khai đăng ký; mục 5 chứng thư số của cả hai bên (điểm b.1); mục 6 ít nhất một dòng, mọi cột bắt buộc theo QĐ 1233.
+    /// </summary>
+    public static List<string> ValidateDelegation(EInvoiceRegistrationDoc d)
+    {
+        var errs = new List<string>();
+        if (!DelegationRoles.ContainsKey(d.DelegationRole ?? "")) errs.Add("Vai trò ủy nhiệm phải là ủy nhiệm hoặc nhận ủy nhiệm lập hoá đơn.");
+        if (d.Kind != "change") errs.Add("Ủy nhiệm lập hoá đơn là thay đổi thông tin đăng ký sử dụng hoá đơn điện tử (điểm a khoản 3 Điều 9 TT 91/2026) — loại tờ khai phải là thay đổi thông tin.");
+        if (IsLegacy(d.RegDate)) errs.Add("Tờ khai ủy nhiệm lập hoá đơn theo mẫu Thông tư 91/2026/TT-BTC — ngày lập từ 01/7/2026.");
+        CheckHeaderTt91(errs, d);
         CheckCerts(errs, d);
-        CheckOrgs(errs, d.Providers ?? [], "Tổ chức cung cấp dịch vụ");
-        CheckOrgs(errs, d.Transmitters ?? [], "Đơn vị truyền nhận");
+        var rows = d.Delegations ?? [];
+        if (rows.Count == 0) errs.Add("Mục 6: khai ít nhất một dòng đăng ký ủy nhiệm lập hoá đơn.");
+        var party = DelegationRoles.TryGetValue(d.DelegationRole ?? "", out var role) ? role.PartyLabel.ToLowerInvariant() : "bên còn lại";
+        var own = (d.TaxCode ?? "").Trim();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var r = rows[i];
+            var n = $"Mục 6 dòng {i + 1}";
+            if (string.IsNullOrWhiteSpace(r.InvoiceTypeName)) errs.Add($"{n}: chưa nhập tên loại hoá đơn ủy nhiệm.");
+            Len(errs, r.InvoiceTypeName, 100, n + ": tên loại hoá đơn");
+            if (!TemplateNames.ContainsKey((r.TemplateCode ?? "").Trim())) errs.Add($"{n}: ký hiệu mẫu hoá đơn là một chữ số 1–9 (Phụ lục I TT 91/2026/TT-BTC).");
+            if (!DelegationSerial.IsMatch((r.Serial ?? "").Trim())) errs.Add($"{n}: ký hiệu hoá đơn ủy nhiệm gồm 6 ký tự (VD: C26TAA — C/K, 2 số năm, chữ T/D/L/M/N/B/G/H/X/F, 2 chữ in hoa).");
+            if (string.IsNullOrWhiteSpace(r.PartyTaxCode) || !TaxCode.IsMatch(r.PartyTaxCode.Trim())) errs.Add($"{n}: mã số thuế / số định danh cá nhân của {party} chưa có hoặc không đúng dạng.");
+            else if (r.PartyTaxCode.Trim() == own) errs.Add($"{n}: {party} không được là chính đơn vị lập tờ khai.");
+            if (string.IsNullOrWhiteSpace(r.PartyName)) errs.Add($"{n}: chưa nhập tên {party}.");
+            Len(errs, r.PartyName, 400, n + ": tên " + party);
+            if (string.IsNullOrWhiteSpace(r.Purpose)) errs.Add($"{n}: chưa nhập mục đích ủy nhiệm.");
+            Len(errs, r.Purpose, 255, n + ": mục đích ủy nhiệm");
+            if (r.From is null || r.To is null) errs.Add($"{n}: nhập đủ thời hạn ủy nhiệm (từ ngày, đến ngày).");
+            else if (r.To.Value.Date < r.From.Value.Date) errs.Add($"{n}: thời hạn ủy nhiệm đến ngày trước từ ngày.");
+            if (string.IsNullOrWhiteSpace(r.PaymentMethod)) errs.Add($"{n}: chưa nhập phương thức thanh toán hoá đơn ủy nhiệm (trách nhiệm thanh toán tiền hàng — điểm a khoản 2 Điều 9 TT 91/2026).");
+            Len(errs, r.PaymentMethod, 50, n + ": phương thức thanh toán");
+        }
+        var dup = rows.GroupBy(r => ((r.TemplateCode ?? "").Trim(), (r.Serial ?? "").Trim().ToUpperInvariant(), (r.PartyTaxCode ?? "").Trim())).FirstOrDefault(g => g.Count() > 1);
+        if (dup is not null) errs.Add($"Mục 6: trùng dòng ký hiệu {dup.Key.Item1}{dup.Key.Item2} với mã số thuế {dup.Key.Item3}.");
         return errs;
     }
 
@@ -232,12 +309,68 @@ public static class EInvoiceRegistrationRules
     private static string? T(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
 
     /// <summary>XML theo ngày lập: từ 01/7/2026 định dạng 2.1.1 (mẫu TT 91), trước đó định dạng cũ.</summary>
-    public static XDocument BuildXml(EInvoiceRegistrationDoc d) => IsLegacy(d.RegDate) ? BuildLegacyXml(d) : BuildXml211(d);
+    public static XDocument BuildXml(EInvoiceRegistrationDoc d)
+        => d.IsDelegation ? BuildDelegationXml(d) : IsLegacy(d.RegDate) ? BuildLegacyXml(d) : BuildXml211(d);
+
+    /// <summary>
+    /// QĐ 1233/QĐ-CT Phần II mục I.2 — tờ khai đăng ký thay đổi thông tin khi ủy nhiệm / nhận ủy nhiệm lập hoá đơn (thông điệp loại 9). Thứ tự thẻ TTChung: PBan, MSo, Ten,
+    /// LDKUNhiem, TNNT, MST, CQTQLy, MCQTQLy, TNDDPLuat, DTDDPLuat, CCCDan, SHChieu, MQTNDDPLuat, QTDDPLuat, NSDDPLuat, DCLHe, DCTDTu, NLHe, DTLHe, DDanh, NLap;
+    /// NDTKhai: DSCTSSDung (CTS), DSDKUNhiem (DKUNhiem: STT, TLHDon, KHMSHDon, KHHDon, MST, TTChuc, MDich, TNgay, DNgay, PThuc).
+    /// </summary>
+    public static XDocument BuildDelegationXml(EInvoiceRegistrationDoc d)
+    {
+        var vn = (d.RepNationalityCode ?? "").Trim().ToUpperInvariant() == "VN";
+        var tt = new XElement("TTChung",
+            new XElement("PBan", FormatVersion),
+            new XElement("MSo", FormCode),
+            new XElement("Ten", FormName),
+            new XElement("LDKUNhiem", DelegationRoles.TryGetValue(d.DelegationRole ?? "", out var role) ? role.Code : 0),
+            new XElement("TNNT", d.CompanyName.Trim()),
+            new XElement("MST", T(d.TaxCode)),
+            new XElement("CQTQLy", T(d.TaxOfficeName)),
+            new XElement("MCQTQLy", T(d.TaxOfficeCode)),
+            new XElement("TNDDPLuat", T(d.Signer)),
+            new XElement("DTDDPLuat", T(d.RepPhone)),
+            vn ? new XElement("CCCDan", T(d.RepIdNo)) : Opt("CCCDan", d.RepIdNo),
+            Opt("SHChieu", d.RepPassport),
+            new XElement("MQTNDDPLuat", (d.RepNationalityCode ?? "").Trim().ToUpperInvariant()),
+            new XElement("QTDDPLuat", T(d.RepNationality)),
+            new XElement("NSDDPLuat", d.RepBirthDate is DateTime b ? D(b) : null),
+            new XElement("DCLHe", T(d.ContactAddress)),
+            new XElement("DCTDTu", T(d.ContactEmail)),
+            Opt("NLHe", d.ContactName),
+            Opt("DTLHe", d.ContactPhone),
+            new XElement("DDanh", T(d.Place)),
+            new XElement("NLap", D(d.RegDate)));
+        var nd = new XElement("NDTKhai",
+            new XElement("DSCTSSDung", d.Certificates.Select((c, i) => new XElement("CTS",
+                new XElement("STT", i + 1),
+                new XElement("TTChuc", c.Issuer.Trim()),
+                new XElement("Seri", c.Serial.Trim()),
+                new XElement("TNgay", Dt(c.From)),
+                new XElement("DNgay", Dt(c.To)),
+                new XElement("HThuc", c.Action switch { "add" => 1, "extend" => 2, _ => 3 })))),
+            new XElement("DSDKUNhiem", (d.Delegations ?? []).Select((r, i) => new XElement("DKUNhiem",
+                new XElement("STT", i + 1),
+                new XElement("TLHDon", r.InvoiceTypeName.Trim()),
+                new XElement("KHMSHDon", r.TemplateCode.Trim()),
+                new XElement("KHHDon", r.Serial.Trim().ToUpperInvariant()),
+                new XElement("MST", r.PartyTaxCode.Trim()),
+                new XElement("TTChuc", r.PartyName.Trim()),
+                new XElement("MDich", r.Purpose.Trim()),
+                new XElement("TNgay", r.From is DateTime f ? D(f) : null),
+                new XElement("DNgay", r.To is DateTime t ? D(t) : null),
+                new XElement("PThuc", r.PaymentMethod.Trim())))));
+        return new XDocument(new XDeclaration("1.0", "UTF-8", null),
+            new XElement("TKhai",
+                new XElement("DLTKhai", new XAttribute("Id", "TKhai"), tt, nd),
+                new XElement("DSCKS", new XElement("NNT"))));
+    }
 
     /// <summary>
     /// QĐ 1233/QĐ-CT Phần II mục I.1 — thứ tự thẻ TTChung: PBan, MSo, Ten, HThuc, TNNT, MST, CQTQLy, MCQTQLy, TNDDPLuat, DTDDPLuat, CCCDan, SHChieu,
     /// MQTNDDPLuat, QTDDPLuat, NSDDPLuat, DCLHe, DCTDTu, NLHe, DTLHe, DDanh, NLap; NDTKhai: HTHDon, HTGDLHDDT, PThuc, LHDSDung, DSCTSSDung, TTTCGP, TTTCTN.
-    /// Chưa khai: đơn vị hạch toán phụ thuộc / ủy quyền tra cứu, tạm ngừng sử dụng, tích hợp chứng từ (cụm không bắt buộc), ủy nhiệm lập hoá đơn (tờ khai riêng).
+    /// Chưa khai: đơn vị hạch toán phụ thuộc / ủy quyền tra cứu, tạm ngừng sử dụng, tích hợp chứng từ (cụm không bắt buộc). Ủy nhiệm lập hoá đơn: tờ khai riêng — <see cref="BuildDelegationXml"/>.
     /// </summary>
     public static XDocument BuildXml211(EInvoiceRegistrationDoc d)
     {

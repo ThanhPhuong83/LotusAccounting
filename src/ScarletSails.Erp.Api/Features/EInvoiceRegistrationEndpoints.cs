@@ -12,7 +12,8 @@ public sealed record EInvoiceRegistrationInput(string Kind, DateTime RegDate, bo
     string? Signer, List<EInvoiceCertificate>? Certificates, string? Note,
     List<string>? DataModes = null, bool CashRegisterNoCode = false, bool HardArea = false, bool PublicAssetBody = false, bool ForeignPlatform = false,
     string? RepPhone = null, string? RepIdNo = null, string? RepPassport = null, string? RepNationalityCode = null, string? RepNationality = null,
-    DateTime? RepBirthDate = null, List<EInvoiceServiceOrg>? Providers = null, List<EInvoiceServiceOrg>? Transmitters = null);
+    DateTime? RepBirthDate = null, List<EInvoiceServiceOrg>? Providers = null, List<EInvoiceServiceOrg>? Transmitters = null,
+    string? DelegationRole = null, List<EInvoiceDelegation>? Delegations = null);
 public sealed record EInvoiceRegistrationStep(DateTime? Date, string? Reference, string? Reason);
 
 /// <summary>
@@ -28,7 +29,8 @@ public static class EInvoiceRegistrationEndpoints
         string? Signer, string Certificates, DateTime? SentDate, string? TransactionNo, DateTime? AcceptedDate, string? NoticeNo, string? RejectReason,
         string? Note, string CompanyName, string? TaxCode, string? TaxOfficeCode, string? TaxOfficeName,
         bool CashRegisterNoCode, bool HardArea, bool PublicAssetBody, bool ForeignPlatform, string? RepPhone, string? RepIdNo, string? RepPassport,
-        string RepNationalityCode, string RepNationality, DateTime? RepBirthDate, string Providers, string Transmitters)
+        string RepNationalityCode, string RepNationality, DateTime? RepBirthDate, string Providers, string Transmitters,
+        string? DelegationRole, string Delegations)
     {
         public string[] InvoiceTypes => TypesCsv.Split(',', StringSplitOptions.RemoveEmptyEntries);
         public string[] DataModes => ModesCsv.Split(',', StringSplitOptions.RemoveEmptyEntries);
@@ -44,7 +46,8 @@ public static class EInvoiceRegistrationEndpoints
                r.cash_register_no_code as "CashRegisterNoCode", r.hard_area as "HardArea", r.public_asset_body as "PublicAssetBody",
                r.foreign_platform as "ForeignPlatform", r.rep_phone as "RepPhone", r.rep_id_no as "RepIdNo", r.rep_passport as "RepPassport",
                r.rep_nationality_code as "RepNationalityCode", r.rep_nationality as "RepNationality", r.rep_birth_date::timestamp as "RepBirthDate",
-               r.providers::text as "Providers", r.transmitters::text as "Transmitters"
+               r.providers::text as "Providers", r.transmitters::text as "Transmitters",
+               r.delegation_role as "DelegationRole", r.delegations::text as "Delegations"
         from einvoice_registrations r join companies c on c.id = r.company_id
         """;
 
@@ -53,9 +56,15 @@ public static class EInvoiceRegistrationEndpoints
         r.InvoiceTypes, JsonSerializer.Deserialize<List<EInvoiceCertificate>>(r.Certificates, Json) ?? [],
         r.CashRegisterNoCode, r.HardArea, r.PublicAssetBody, r.ForeignPlatform, r.DataModes, r.RepPhone, r.RepIdNo, r.RepPassport,
         r.RepNationalityCode, r.RepNationality, r.RepBirthDate,
-        JsonSerializer.Deserialize<List<EInvoiceServiceOrg>>(r.Providers, Json) ?? [], JsonSerializer.Deserialize<List<EInvoiceServiceOrg>>(r.Transmitters, Json) ?? []);
+        JsonSerializer.Deserialize<List<EInvoiceServiceOrg>>(r.Providers, Json) ?? [], JsonSerializer.Deserialize<List<EInvoiceServiceOrg>>(r.Transmitters, Json) ?? [],
+        r.DelegationRole, JsonSerializer.Deserialize<List<EInvoiceDelegation>>(r.Delegations, Json) ?? []);
 
     private static object OrgView(EInvoiceServiceOrg o) => new { name = o.Name, tax_code = o.TaxCode, from = o.From, to = o.To, note = o.Note };
+    private static object DelegationView(EInvoiceDelegation x) => new
+    {
+        invoice_type_name = x.InvoiceTypeName, template_code = x.TemplateCode, serial = x.Serial, party_tax_code = x.PartyTaxCode, party_name = x.PartyName,
+        purpose = x.Purpose, from = x.From, to = x.To, payment_method = x.PaymentMethod,
+    };
 
     private static async Task<Row> LoadAsync(IDbConnection conn, IDbTransaction? tx, int companyId, int id, bool forUpdate = false)
         => await conn.QuerySingleOrDefaultAsync<Row>(RowSql + " where r.id = @id and r.company_id = @companyId" + (forUpdate ? " for update of r" : ""),
@@ -79,6 +88,7 @@ public static class EInvoiceRegistrationEndpoints
             rep_phone = r.RepPhone, rep_id_no = r.RepIdNo, rep_passport = r.RepPassport, rep_nationality_code = r.RepNationalityCode,
             rep_nationality = r.RepNationality, rep_birth_date = r.RepBirthDate,
             providers = d.Providers!.Select(OrgView), transmitters = d.Transmitters!.Select(OrgView),
+            delegation_role = r.DelegationRole, delegations = d.Delegations!.Select(DelegationView),
             legacy = EInvoiceRegistrationRules.IsLegacy(r.RegDate),
             format_version = EInvoiceRegistrationRules.IsLegacy(r.RegDate) ? EInvoiceRegistrationRules.LegacyFormatVersion : EInvoiceRegistrationRules.FormatVersion,
             errors = r.Status == "draft" ? EInvoiceRegistrationRules.Validate(d) : [],
@@ -93,6 +103,20 @@ public static class EInvoiceRegistrationEndpoints
     {
         if (i.Kind is not ("new" or "change")) throw new ErpException("Loại tờ khai phải là đăng ký mới hoặc thay đổi thông tin.");
         if (i.RegDate.Date > DateTime.Today) throw new ErpException("Ngày lập tờ khai không được sau hôm nay.");
+        var role = Clean(i.DelegationRole);
+        if (role is not null)
+        {
+            // Khoản 3 Điều 9 TT 91/2026: ủy nhiệm là thay đổi thông tin đăng ký; mẫu / XML riêng (QĐ 1233/QĐ-CT Phần II mục I.2) chỉ có từ 01/7/2026.
+            if (!EInvoiceRegistrationRules.DelegationRoles.ContainsKey(role)) throw new ErpException("Vai trò ủy nhiệm phải là ủy nhiệm hoặc nhận ủy nhiệm lập hoá đơn.");
+            if (i.Kind != "change") throw new ErpException("Tờ khai ủy nhiệm lập hoá đơn là tờ khai thay đổi thông tin (điểm a khoản 3 Điều 9 TT 91/2026).");
+            if (EInvoiceRegistrationRules.IsLegacy(i.RegDate)) throw new ErpException("Tờ khai ủy nhiệm lập hoá đơn theo mẫu Thông tư 91/2026/TT-BTC — ngày lập từ 01/7/2026.");
+            i = i with { WithCode = false, WithoutCode = false, CashRegister = false, CashRegisterNoCode = false, HardArea = false, PublicAssetBody = false,
+                ForeignPlatform = false, SendMethod = null, DataMode = null, DataModes = [], InvoiceTypes = [], Providers = [], Transmitters = [] };
+        }
+        var delegations = role is null ? [] : (i.Delegations ?? []).Select(x => new EInvoiceDelegation(
+            x.InvoiceTypeName?.Trim() ?? "", x.TemplateCode?.Trim() ?? "", x.Serial?.Trim().ToUpperInvariant() ?? "", x.PartyTaxCode?.Trim() ?? "",
+            x.PartyName?.Trim() ?? "", x.Purpose?.Trim() ?? "", x.From?.Date, x.To?.Date, x.PaymentMethod?.Trim() ?? "")).ToList();
+        if (delegations.Count > 500) throw new ErpException("Tối đa 500 dòng ủy nhiệm trên một tờ khai.");
         var types = (i.InvoiceTypes ?? []).Distinct().ToArray();
         if (types.Any(t => !EInvoiceRegistrationRules.InvoiceTypes.ContainsKey(t))) throw new ErpException("Loại hoá đơn sử dụng không hợp lệ.");
         var legacy = EInvoiceRegistrationRules.IsLegacy(i.RegDate);
@@ -135,13 +159,14 @@ public static class EInvoiceRegistrationEndpoints
             repPassport = Max(i.RepPassport, 20, "Số hộ chiếu"), repNationalityCode = nation,
             repNationality = Max(i.RepNationality, 50, "Quốc tịch") ?? (nation == "VN" ? "Việt Nam" : ""), repBirthDate = i.RepBirthDate?.Date,
             providers = JsonSerializer.Serialize(providers, Json), transmitters = JsonSerializer.Serialize(transmitters, Json),
+            delegationRole = role, delegations = JsonSerializer.Serialize(delegations, Json),
         };
     }
 
-    /// <summary>Tờ khai đã được chấp nhận gần nhất (thông tin hiện hành đã đăng ký).</summary>
+    /// <summary>Tờ khai đã được chấp nhận gần nhất (thông tin hiện hành đã đăng ký) — không tính tờ khai ủy nhiệm lập hoá đơn (mục 6, chỉ khai việc ủy nhiệm).</summary>
     private static async Task<Row?> AcceptedAsync(IDbConnection conn, IDbTransaction? tx, int companyId, int? except = null)
         => await conn.QueryFirstOrDefaultAsync<Row>(RowSql + "\n" + """
-             where r.company_id = @companyId and r.status = 'accepted' and r.id <> coalesce(@except, 0)
+             where r.company_id = @companyId and r.status = 'accepted' and r.delegation_role is null and r.id <> coalesce(@except, 0)
              order by r.accepted_date desc, r.id desc
              """, new { companyId, except }, tx);
 
@@ -188,6 +213,7 @@ public static class EInvoiceRegistrationEndpoints
                 providers = acc is null ? [] : Doc(acc).Providers!.Select(OrgView).ToArray(),
                 transmitters = acc is null ? [] : Doc(acc).Transmitters!.Select(OrgView).ToArray(),
                 invoice_types = acc?.InvoiceTypes ?? (types.Count > 0 ? types.ToArray() : ["vat"]),
+                delegation_role = (string?)null, delegations = Array.Empty<object>(),
                 contact_name = acc?.ContactName ?? c.Chief ?? c.Director, contact_address = acc?.ContactAddress ?? c.Address,
                 contact_email = acc?.ContactEmail ?? c.Email, contact_phone = acc?.ContactPhone ?? c.Phone, place = acc?.Place,
                 signer = c.Signer ?? c.Director ?? acc?.Signer,
@@ -229,11 +255,11 @@ public static class EInvoiceRegistrationEndpoints
                 insert into einvoice_registrations(company_id, kind, reg_date, with_code, without_code, cash_register, send_method, data_modes, invoice_types,
                     contact_name, contact_address, contact_email, contact_phone, place, signer, certificates, note, created_by,
                     cash_register_no_code, hard_area, public_asset_body, foreign_platform, rep_phone, rep_id_no, rep_passport,
-                    rep_nationality_code, rep_nationality, rep_birth_date, providers, transmitters)
+                    rep_nationality_code, rep_nationality, rep_birth_date, providers, transmitters, delegation_role, delegations)
                 values (@companyId, @kind, @regDate, @withCode, @withoutCode, @cashRegister, @sendMethod, @modes, @types,
                     @contactName, @contactAddress, @contactEmail, @contactPhone, @place, @signer, @certs::jsonb, @note, @userId,
                     @cashRegisterNoCode, @hardArea, @publicAssetBody, @foreignPlatform, @repPhone, @repIdNo, @repPassport,
-                    @repNationalityCode, @repNationality, @repBirthDate, @providers::jsonb, @transmitters::jsonb)
+                    @repNationalityCode, @repNationality, @repBirthDate, @providers::jsonb, @transmitters::jsonb, @delegationRole, @delegations::jsonb)
                 returning id
                 """, Params(ctx.CompanyId(), ctx.UserId(), i));
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "create", "einvoice_registrations", id, i.Kind);
@@ -256,7 +282,7 @@ public static class EInvoiceRegistrationEndpoints
                     cash_register_no_code = @cashRegisterNoCode, hard_area = @hardArea, public_asset_body = @publicAssetBody, foreign_platform = @foreignPlatform,
                     rep_phone = @repPhone, rep_id_no = @repIdNo, rep_passport = @repPassport, rep_nationality_code = @repNationalityCode,
                     rep_nationality = @repNationality, rep_birth_date = @repBirthDate, providers = @providers::jsonb, transmitters = @transmitters::jsonb,
-                    updated_at = now()
+                    delegation_role = @delegationRole, delegations = @delegations::jsonb, updated_at = now()
                 where id = @id
                 """, p, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "einvoice_registrations", id);

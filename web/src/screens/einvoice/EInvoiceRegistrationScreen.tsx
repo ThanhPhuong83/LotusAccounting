@@ -9,12 +9,18 @@ import { can } from '../../lib/session';
 
 type Cert = { issuer: string; serial: string; from: string | null; to: string | null; action: 'add' | 'extend' | 'stop' };
 type Org = { name: string; tax_code: string; from: string | null; to: string | null; note: string | null };
+/** Dòng mục 6 "Đăng ký ủy nhiệm lập hóa đơn" (thẻ DKUNhiem QĐ 1233/QĐ-CT Phần II mục I.2). */
+type Deleg = {
+  invoice_type_name: string; template_code: string; serial: string; party_tax_code: string; party_name: string;
+  purpose: string; from: string | null; to: string | null; payment_method: string;
+};
+type Role = 'delegator' | 'receiver';
 type Reg = {
   id: number; kind: 'new' | 'change'; reg_date: string; status: 'draft' | 'sent' | 'accepted' | 'rejected';
   with_code: boolean; without_code: boolean; cash_register: boolean; send_method: string | null; data_modes: string[]; invoice_types: string[];
   cash_register_no_code: boolean; hard_area: boolean; public_asset_body: boolean; foreign_platform: boolean;
   rep_phone: string | null; rep_id_no: string | null; rep_passport: string | null; rep_nationality_code: string; rep_nationality: string; rep_birth_date: string | null;
-  providers: Org[]; transmitters: Org[];
+  providers: Org[]; transmitters: Org[]; delegation_role: Role | null; delegations: Deleg[];
   contact_name: string | null; contact_address: string | null; contact_email: string | null; contact_phone: string | null; place: string | null; signer: string | null;
   certificates: Cert[]; sent_date: string | null; transaction_no: string | null; accepted_date: string | null; notice_no: string | null;
   reject_reason: string | null; note: string | null; errors: string[]; legacy: boolean; format_version: string;
@@ -41,6 +47,19 @@ const MODES: [string, string, boolean][] = [
 ];
 const TT91_FROM = '2026-07-01';
 const ACTIONS: Record<Cert['action'], string> = { add: 'Thêm mới', extend: 'Gia hạn', stop: 'Ngừng sử dụng' };
+/** Vai trò trên tờ khai ủy nhiệm (LDKUNhiem 1 / 2) — cột 5 mục 6 ghi bên còn lại (khoản 3 Điều 9 TT 91/2026). */
+const ROLES: Record<Role, { label: string; party: string }> = {
+  delegator: { label: 'Ủy nhiệm lập hoá đơn (đơn vị là bên ủy nhiệm)', party: 'Bên nhận ủy nhiệm' },
+  receiver: { label: 'Nhận ủy nhiệm lập hoá đơn (đơn vị là bên nhận ủy nhiệm)', party: 'Bên ủy nhiệm' },
+};
+/** Ký hiệu mẫu hoá đơn điện tử (khoản 1 Phụ lục I TT 91/2026/TT-BTC). */
+const TEMPLATE_NAMES: Record<string, string> = {
+  '1': 'Hóa đơn giá trị gia tăng', '2': 'Hóa đơn bán hàng', '3': 'Hóa đơn bán tài sản công', '4': 'Hóa đơn bán hàng dự trữ quốc gia',
+  '5': 'Các loại hóa đơn điện tử khác (tem, vé, thẻ, phiếu thu điện tử...)', '6': 'Chứng từ điện tử được sử dụng và quản lý như hóa đơn',
+  '7': 'Hóa đơn thương mại điện tử', '8': 'Hóa đơn giá trị gia tăng tích hợp biên lai thu thuế, phí, lệ phí', '9': 'Hóa đơn bán hàng tích hợp biên lai thu thuế, phí, lệ phí',
+};
+const kindLabel = (r: Pick<Reg, 'kind' | 'delegation_role'>) =>
+  r.delegation_role === 'delegator' ? 'Ủy nhiệm lập hoá đơn' : r.delegation_role === 'receiver' ? 'Nhận ủy nhiệm lập hoá đơn' : r.kind === 'new' ? 'Đăng ký mới' : 'Thay đổi thông tin';
 
 /**
  * Tờ khai đăng ký / thay đổi thông tin sử dụng hoá đơn điện tử (mẫu 01/ĐKTĐ-HĐĐT): lập (điền sẵn), tải XML để ký / nộp qua cổng của cơ quan thuế hoặc
@@ -100,7 +119,7 @@ export function EInvoiceRegistrationScreen() {
 
   const columns = useMemo<Column<Reg>[]>(() => [
     { key: 'reg_date', title: 'Ngày lập', type: 'date', width: 92 },
-    { key: 'kind', title: 'Loại tờ khai', width: 150, value: (r) => (r.kind === 'new' ? 'Đăng ký mới' : 'Thay đổi thông tin') },
+    { key: 'kind', title: 'Loại tờ khai', width: 150, value: kindLabel },
     { key: 'status', title: 'Trạng thái', width: 130, value: (r) => STATUS[r.status].label, render: (r) => <span className={'badge ' + STATUS[r.status].cls}>{STATUS[r.status].label}</span> },
     { key: 'forms', title: 'Hình thức hoá đơn', width: 220, value: (r) => [r.with_code && 'Có mã', r.cash_register && 'Có mã từ MTT', r.cash_register_no_code && 'Không mã từ MTT', r.without_code && 'Không mã'].filter(Boolean).join(', ') },
     { key: 'format_version', title: 'XML', width: 60 },
@@ -124,6 +143,8 @@ export function EInvoiceRegistrationScreen() {
     rep_nationality: r.rep_nationality, rep_birth_date: r.rep_birth_date?.slice(0, 10) ?? null,
     providers: r.providers.map((o) => ({ ...o, from: o.from?.slice(0, 10) ?? null, to: o.to?.slice(0, 10) ?? null })),
     transmitters: r.transmitters.map((o) => ({ ...o, from: o.from?.slice(0, 10) ?? null, to: o.to?.slice(0, 10) ?? null })),
+    delegation_role: r.delegation_role,
+    delegations: r.delegations.map((x) => ({ ...x, from: x.from?.slice(0, 10) ?? null, to: x.to?.slice(0, 10) ?? null })),
   });
 
   return (
@@ -175,6 +196,19 @@ export function EInvoiceRegistrationScreen() {
             </tbody>
           </table>
         )}
+        {sel?.delegation_role && (
+          <table className="mini-table" style={{ marginTop: 8 }} data-testid="reg-delegations-view">
+            <thead><tr><th>#</th><th>Tên loại hoá đơn ủy nhiệm</th><th>Ký hiệu mẫu</th><th>Ký hiệu</th><th>{ROLES[sel.delegation_role].party}</th><th>MST / số định danh</th>
+              <th>Mục đích</th><th>Từ ngày</th><th>Đến ngày</th><th>Phương thức thanh toán</th></tr></thead>
+            <tbody>
+              {sel.delegations.map((x, i) => (
+                <tr key={i}><td>{i + 1}</td><td>{x.invoice_type_name}</td><td>{x.template_code}</td><td className="mono">{x.serial}</td><td>{x.party_name}</td>
+                  <td className="mono">{x.party_tax_code}</td><td>{x.purpose}</td><td>{fmtDate(x.from)}</td><td>{fmtDate(x.to)}</td><td>{x.payment_method}</td></tr>
+              ))}
+              {sel.delegations.length === 0 && <tr><td colSpan={10} className="muted">Chưa khai dòng ủy nhiệm.</td></tr>}
+            </tbody>
+          </table>
+        )}
       </div>
       {editing && <RegDialog id={editing.id} initial={editing.form} onClose={() => setEditing(null)} onSaved={(id) => { setEditing(null); void load(id); }} />}
       {step && sel && (
@@ -222,6 +256,54 @@ function OrgTable({ title, rows, onChange, testId }: { title: string; rows: Org[
   );
 }
 
+/** Mục 6 "Đăng ký ủy nhiệm lập hóa đơn": cột 5 ghi bên còn lại (bên nhận ủy nhiệm / bên ủy nhiệm) — điểm b khoản 3 Điều 9 TT 91/2026. */
+function DelegTable({ role, rows, onChange }: { role: Role; rows: Deleg[]; onChange: (rows: Deleg[]) => void }) {
+  const setRow = (i: number, p: Partial<Deleg>) => onChange(rows.map((x, k) => (k === i ? { ...x, ...p } : x)));
+  const party = ROLES[role].party;
+  return (
+    <div style={{ marginTop: 10 }} data-testid="reg-delegations">
+      <div className="small" style={{ fontWeight: 600 }}>6. Đăng ký ủy nhiệm lập hoá đơn</div>
+      <div style={{ overflowX: 'auto' }}>
+      <table className="mini-table" style={{ minWidth: 1500, tableLayout: 'fixed' }}>
+        <thead><tr><th style={{ width: 30 }}>#</th><th style={{ width: 210 }}>Tên loại hoá đơn ủy nhiệm</th><th style={{ width: 64 }}>Mẫu</th><th style={{ width: 96 }}>Ký hiệu</th>
+          <th style={{ width: 210 }}>{party}</th><th style={{ width: 136 }}>MST / số định danh</th><th style={{ width: 210 }}>Mục đích ủy nhiệm</th><th style={{ width: 140 }}>Từ ngày</th>
+          <th style={{ width: 140 }}>Đến ngày</th><th style={{ width: 200 }}>Phương thức thanh toán</th><th style={{ width: 34 }} /></tr></thead>
+        <tbody>
+          {rows.map((x, i) => (
+            <tr key={i}>
+              <td>{i + 1}</td>
+              <td><input className="inp" data-testid={`deleg-type-${i}`} value={x.invoice_type_name} onChange={(e) => setRow(i, { invoice_type_name: e.target.value })} /></td>
+              <td><select className="inp" data-testid={`deleg-template-${i}`} value={x.template_code}
+                onChange={(e) => {
+                  const t = e.target.value;
+                  // Gợi ý tên loại hoá đơn theo ký hiệu mẫu khi chưa nhập hoặc đang là tên gợi ý trước.
+                  const auto = !x.invoice_type_name || Object.values(TEMPLATE_NAMES).includes(x.invoice_type_name);
+                  setRow(i, { template_code: t, ...(auto ? { invoice_type_name: TEMPLATE_NAMES[t] ?? '' } : {}) });
+                }}>
+                {Object.keys(TEMPLATE_NAMES).map((k) => <option key={k} value={k}>{k}</option>)}</select></td>
+              <td><input className="inp mono" data-testid={`deleg-serial-${i}`} maxLength={6} value={x.serial} onChange={(e) => setRow(i, { serial: e.target.value.toUpperCase() })} /></td>
+              <td><input className="inp" data-testid={`deleg-party-${i}`} value={x.party_name} onChange={(e) => setRow(i, { party_name: e.target.value })} /></td>
+              <td><input className="inp mono" data-testid={`deleg-tax-${i}`} value={x.party_tax_code} onChange={(e) => setRow(i, { party_tax_code: e.target.value })} /></td>
+              <td><input className="inp" data-testid={`deleg-purpose-${i}`} value={x.purpose} onChange={(e) => setRow(i, { purpose: e.target.value })} /></td>
+              <td><DateInput value={x.from} onChange={(v) => setRow(i, { from: v })} /></td>
+              <td><DateInput value={x.to} onChange={(v) => setRow(i, { to: v })} /></td>
+              <td><input className="inp" data-testid={`deleg-pay-${i}`} value={x.payment_method} onChange={(e) => setRow(i, { payment_method: e.target.value })} /></td>
+              <td><button className="icon-btn" onClick={() => onChange(rows.filter((_, k) => k !== i))}><Trash2 size={13} /></button></td>
+            </tr>
+          ))}
+          {rows.length === 0 && <tr><td colSpan={11} className="muted">Chưa khai dòng ủy nhiệm.</td></tr>}
+        </tbody>
+      </table>
+      </div>
+      <button className="btn btn-sm" style={{ marginTop: 4 }} data-testid="deleg-add"
+        onClick={() => onChange([...rows, { invoice_type_name: TEMPLATE_NAMES['1'], template_code: '1', serial: '', party_tax_code: '', party_name: '', purpose: '', from: isoToday(), to: null, payment_method: '' }])}>
+        <Plus size={13} /> Thêm dòng
+      </button>
+      <div className="muted small" style={{ marginTop: 4 }}>Phương thức thanh toán: ghi rõ trách nhiệm thanh toán tiền hàng hoá, dịch vụ trên hoá đơn ủy nhiệm (điểm a khoản 2 Điều 9 TT 91/2026), tối đa 50 ký tự.</div>
+    </div>
+  );
+}
+
 function RegDialog({ id, initial, onClose, onSaved }: { id: number | null; initial: Form; onClose: () => void; onSaved: (id: number) => void }) {
   const [f, setF] = useState<Form>(initial);
   const [busy, setBusy] = useState(false);
@@ -232,6 +314,7 @@ function RegDialog({ id, initial, onClose, onSaved }: { id: number | null; initi
   const legacy = f.reg_date < TT91_FROM;
   const noCode = f.without_code || (!legacy && f.cash_register_no_code);
   const vn = (f.rep_nationality_code || '').toUpperCase() === 'VN';
+  const deleg = f.delegation_role !== null;
 
   async function save() {
     setBusy(true);
@@ -245,8 +328,9 @@ function RegDialog({ id, initial, onClose, onSaved }: { id: number | null; initi
         cash_register_no_code: !legacy && f.cash_register_no_code, hard_area: !legacy && f.hard_area,
         public_asset_body: !legacy && f.public_asset_body, foreign_platform: !legacy && f.foreign_platform,
         certificates: f.certificates.filter((c) => c.issuer || c.serial).map((c) => (legacy ? c : { ...c, from: toDateTime(c.from), to: toDateTime(c.to) })),
-        providers: legacy ? [] : f.providers.filter((o) => o.name || o.tax_code),
-        transmitters: legacy ? [] : f.transmitters.filter((o) => o.name || o.tax_code),
+        providers: legacy || deleg ? [] : f.providers.filter((o) => o.name || o.tax_code),
+        transmitters: legacy || deleg ? [] : f.transmitters.filter((o) => o.name || o.tax_code),
+        delegations: deleg ? f.delegations.filter((x) => x.serial || x.party_tax_code || x.party_name) : [],
       };
       const r = id ? await put<{ id: number }>(`/einvoice/registrations/${id}`, body) : await post<{ id: number }>('/einvoice/registrations', body);
       toast('Đã lưu tờ khai.');
@@ -275,8 +359,18 @@ function RegDialog({ id, initial, onClose, onSaved }: { id: number | null; initi
           : <>Mẫu 01/ĐKTĐ-HĐĐT Phụ lục III Thông tư 91/2026/TT-BTC, XML 2.1.1 (QĐ 1233/QĐ-CT).</>}
       </div>
       <div className="form-grid" style={{ marginTop: 8 }}>
+        <label className="fld span2"><span>Nội dung tờ khai</span>
+          <select className="inp" data-testid="reg-content" value={f.delegation_role ?? ''}
+            onChange={(e) => {
+              const role = (e.target.value || null) as Role | null;
+              // Ủy nhiệm là thay đổi thông tin đăng ký (điểm a khoản 3 Điều 9 TT 91/2026).
+              set({ delegation_role: role, ...(role ? { kind: 'change' as const } : {}) });
+            }}>
+            <option value="">Đăng ký / thay đổi thông tin sử dụng hoá đơn điện tử</option>
+            {!legacy && Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+          </select></label>
         <label className="fld"><span>Loại tờ khai</span>
-          <select className="inp" value={f.kind} onChange={(e) => set({ kind: e.target.value as Form['kind'] })}>
+          <select className="inp" disabled={deleg} value={f.kind} onChange={(e) => set({ kind: e.target.value as Form['kind'] })}>
             <option value="new">Đăng ký mới</option><option value="change">Thay đổi thông tin</option>
           </select></label>
         <label className="fld"><span>Ngày lập</span><DateInput value={f.reg_date} onChange={(v) => set({ reg_date: v ?? isoToday() })} /></label>
@@ -303,6 +397,14 @@ function RegDialog({ id, initial, onClose, onSaved }: { id: number | null; initi
         {!legacy && txt('rep_id_no', vn ? 'Số định danh cá nhân (12 số)' : 'Số định danh cá nhân (nếu có)')}
         {!legacy && txt('rep_passport', vn ? 'Số hộ chiếu (nếu có)' : 'Số hộ chiếu')}
       </div>
+      {deleg && (
+        <div className="check-strip ok" style={{ marginTop: 8 }} data-testid="reg-deleg-note">
+          Tờ khai thay đổi thông tin khi {f.delegation_role === 'delegator' ? 'ủy nhiệm' : 'nhận ủy nhiệm'} lập hoá đơn (khoản 3 Điều 9 TT 91/2026; XML QĐ 1233/QĐ-CT Phần II mục I.2):
+          mục 5 khai chứng thư số của cả hai bên; mục 6 ghi thông tin {f.delegation_role === 'delegator' ? 'bên nhận ủy nhiệm' : 'bên ủy nhiệm'}.
+          Chấm dứt trước thời hạn: lập tờ khai mới với ngày "Đến ngày" là ngày chấm dứt. Hợp đồng / thỏa thuận ủy nhiệm do hai bên lưu giữ (khoản 2 Điều 9).
+        </div>
+      )}
+      {!deleg && <>
       <div className="form-grid" style={{ marginTop: 8 }}>
         <div className="fld"><span>1. Hình thức hoá đơn</span>
           {chk('with_code', 'Có mã của cơ quan thuế')}
@@ -335,7 +437,8 @@ function RegDialog({ id, initial, onClose, onSaved }: { id: number | null; initi
           ))}
         </div>
       </div>
-      <div className="small" style={{ fontWeight: 600, marginTop: 10 }}>5. Danh sách chứng thư số sử dụng</div>
+      </>}
+      <div className="small" style={{ fontWeight: 600, marginTop: 10 }}>5. Danh sách chứng thư số sử dụng{deleg ? ' (của cả bên ủy nhiệm và bên nhận ủy nhiệm)' : ''}</div>
       <table className="mini-table">
         <thead><tr><th style={{ width: 30 }}>#</th><th>Tổ chức cung cấp chứng thư số</th><th style={{ width: 190 }}>Số sê-ri chứng thư</th><th style={{ width: legacy ? 130 : 190 }}>Từ ngày</th>
           <th style={{ width: legacy ? 130 : 190 }}>Đến ngày</th><th style={{ width: 120 }}>Hình thức</th><th style={{ width: 30 }} /></tr></thead>
@@ -362,10 +465,14 @@ function RegDialog({ id, initial, onClose, onSaved }: { id: number | null; initi
       <button className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => set({ certificates: [...f.certificates, { issuer: '', serial: '', from: legacy ? isoToday() : `${isoToday()}T00:00:00`, to: null, action: 'add' }] })}>
         <Plus size={13} /> Thêm chứng thư số
       </button>
-      {!legacy && <>
+      {deleg && f.delegation_role && (
+        <DelegTable role={f.delegation_role} rows={f.delegations} onChange={(rows) => set({ delegations: rows })} />
+      )}
+      {!legacy && !deleg && <>
         <OrgTable title="7. Tổ chức cung cấp dịch vụ hoá đơn điện tử" rows={f.providers} onChange={(rows) => set({ providers: rows })} testId="reg-providers" />
         <OrgTable title="8. Đơn vị truyền nhận dữ liệu" rows={f.transmitters} onChange={(rows) => set({ transmitters: rows })} testId="reg-transmitters" />
-        <div className="muted small" style={{ marginTop: 6 }}>Chưa hỗ trợ khai trên phần mềm: mục 6 (ủy nhiệm lập hoá đơn), 9 / 9a (đơn vị hạch toán phụ thuộc, đơn vị được ủy quyền tra cứu), 10 (tạm ngừng sử dụng) — khai trực tiếp trên cổng của cơ quan thuế.</div>
+        <div className="muted small" style={{ marginTop: 6 }}>Mục 6 (ủy nhiệm lập hoá đơn): chọn "Nội dung tờ khai" là ủy nhiệm / nhận ủy nhiệm — tờ khai riêng.
+          Chưa hỗ trợ khai trên phần mềm: mục 9 / 9a (đơn vị hạch toán phụ thuộc, đơn vị được ủy quyền tra cứu), 10 (tạm ngừng sử dụng) — khai trực tiếp trên cổng của cơ quan thuế.</div>
       </>}
       <label className="fld" style={{ marginTop: 8 }}><span>Ghi chú</span>
         <input className="inp" value={f.note ?? ''} onChange={(e) => set({ note: e.target.value || null })} /></label>

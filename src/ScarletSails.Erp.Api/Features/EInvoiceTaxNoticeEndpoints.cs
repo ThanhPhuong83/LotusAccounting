@@ -130,7 +130,8 @@ public static class EInvoiceTaxNoticeEndpoints
     {
         var rows = await conn.QueryAsync<(string Source, int SourceId, string Form, string? No, DateTime Date, string Result, string Content, string? Reason, string Screen)>("""
             select 'registration', r.id, 'dkdt', r.notice_no, coalesce(r.accepted_date, r.updated_at::date)::timestamp, r.status,
-                   'Tờ khai 01/ĐKTĐ-HĐĐT ' || case when r.kind = 'new' then 'đăng ký mới' else 'thay đổi thông tin' end || ' ngày ' || to_char(r.reg_date, 'DD/MM/YYYY'),
+                   'Tờ khai 01/ĐKTĐ-HĐĐT ' || case when r.delegation_role = 'delegator' then 'ủy nhiệm lập hoá đơn' when r.delegation_role = 'receiver' then 'nhận ủy nhiệm lập hoá đơn'
+                       when r.kind = 'new' then 'đăng ký mới' else 'thay đổi thông tin' end || ' ngày ' || to_char(r.reg_date, 'DD/MM/YYYY'),
                    r.reject_reason, 'sales/einvoice-registration'
             from einvoice_registrations r where r.company_id = @companyId and r.status in ('accepted', 'rejected')
             union all

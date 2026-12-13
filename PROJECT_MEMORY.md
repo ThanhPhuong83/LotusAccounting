@@ -798,6 +798,12 @@
 - 04/SS-HĐĐT theo ngày thông báo: < 01/6/2025 mẫu TT 78 (cancel/adjust/replace/explain, có XML); ≥ 01/6/2025 mẫu 9 cột (notify = loại 1, explain = loại 2),
   XML 2.1.1 theo QĐ 1233/QĐ-CT (Loai 1/2 = cột 8, không còn TCTBao) + Excel `/xlsx`.
 
+## Ủy nhiệm lập hoá đơn — mục 6 01/ĐKTĐ-HĐĐT (180)
+- `einvoice_registrations.delegation_role` null (tờ khai thường) / delegator (LDKUNhiem 1) / receiver (2), check chỉ với kind = change; `delegations jsonb`
+  (`EInvoiceDelegation`: tên loại HĐ, mẫu 1–9, ký hiệu 6 ký tự, MST / số định danh + tên bên còn lại, mục đích, từ / đến ngày, phương thức thanh toán — mọi cột bắt
+  buộc theo QĐ 1233 mục I.2). `Validate` / `BuildXml` rẽ sang `ValidateDelegation` / `BuildDelegationXml` khi có vai trò. **Mọi truy vấn "tờ khai đã chấp nhận
+  hiện hành" phải lọc `delegation_role is null`** (AcceptedAsync, 01/TH-HĐĐT defaults, chứng thư sắp hết hạn). Params xoá mục 1–4, 7, 8 của tờ khai ủy nhiệm.
+
 ## Sổ thông báo của cơ quan thuế (179)
 - `einvoice_tax_notices` (form tndt / dkdt / ssdt / rsdt / ktdl / bstt / nsd / sd / sdps / ktt / other — mẫu Phụ lục IV TT 91) + `einvoice_tax_notice_lines`
   (hoá đơn nêu trên thông báo, khớp `einvoice_id` theo mẫu + ký hiệu + số). `TaxNoticeRules` (EInvoiceTaxNotice.cs): hạn RSĐT = ngày nhận + 2 (mẫu 01/TB-RSĐT),

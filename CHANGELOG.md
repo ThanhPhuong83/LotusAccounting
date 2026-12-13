@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-13 — Tờ khai ủy nhiệm / nhận ủy nhiệm lập hoá đơn (mục 6 mẫu 01/ĐKTĐ-HĐĐT)
+- Tờ khai 01/ĐKTĐ-HĐĐT có thêm **Nội dung tờ khai**: ủy nhiệm lập hoá đơn (đơn vị là bên ủy nhiệm) hoặc nhận ủy nhiệm lập hoá đơn — tờ khai thay đổi thông tin
+  riêng theo Thông tư 91/2026, khai mục 5 (chứng thư số của cả hai bên) và mục 6 (loại hoá đơn, ký hiệu mẫu, ký hiệu, bên còn lại + MST / số định danh, mục đích,
+  thời hạn, phương thức thanh toán); tải XML theo định dạng riêng của cơ quan thuế; ghi nhận đã gửi / kết quả như tờ khai thường.
+- Tờ khai ủy nhiệm không thay thông tin đăng ký sử dụng hiện hành (trạng thái, điền sẵn, cảnh báo ký hiệu vẫn theo tờ khai đăng ký đã chấp nhận).
+- Chấm dứt ủy nhiệm trước thời hạn: lập tờ khai ủy nhiệm mới với "Đến ngày" là ngày chấm dứt.
+
 ## 2026-12-13 — Sổ thông báo của cơ quan thuế
 - Màn mới **Hoá đơn › Sổ thông báo của cơ quan thuế**: ghi các thông báo nhận được (tiếp nhận / chấp nhận đăng ký, kết quả xử lý hoá đơn sai sót, hoá đơn cần
   rà soát, kết quả kiểm tra dữ liệu, giải trình bổ sung thông tin, ngừng / tiếp tục sử dụng hoá đơn, chuyển sang hoá đơn có mã…), hạn xử lý, trạng thái; lọc

@@ -361,7 +361,7 @@ public static class EInvoiceSummaryEndpoints
                 select template_code || serial from einvoice_series where company_id = @companyId and summary_transfer order by serial desc
                 """, new { companyId })).ToList();
             var reg = await conn.QueryFirstOrDefaultAsync<(string[]? Modes, string? Place)>("""
-                select data_modes, place from einvoice_registrations where company_id = @companyId and status = 'accepted' order by id desc limit 1
+                select data_modes, place from einvoice_registrations where company_id = @companyId and status = 'accepted' and delegation_role is null order by id desc limit 1
                 """, new { companyId });
             var place = await conn.ExecuteScalarAsync<string?>("""
                 select place from einvoice_summaries where company_id = @companyId and place is not null order by id desc limit 1
