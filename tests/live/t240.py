@@ -324,6 +324,37 @@ if step == "run":
     check(int(sql(f"select count(*) from report_usage where company_id = {cid} and action = 'export' and report_code = 'sales/sales-analysis'")) >= n_exp + 1,
           "lần xuất ghi nhật ký xuất của báo cáo")
 
+    # 11e. Kiểm tra dữ liệu trước khi xuất: chứng từ nháp theo loại của báo cáo (cảnh báo / lưu ý khi đã gồm nháp), kỳ chưa khoá, khai theo báo cáo.
+    def chk(code_, expect=200, token=None, cid=None, **q):
+        q.setdefault("from", "2026-01-01"); q.setdefault("to", "2026-12-31")
+        qs = urllib.parse.urlencode({k: (str(v).lower() if isinstance(v, bool) else v) for k, v in q.items() if v is not None})
+        return call("GET", f"/report-engine/{code_}/check?{qs}", expect=expect, token=token, cid=cid)
+    ck = {i["key"]: i for i in chk("sales/sales-analysis")["items"]}
+    check(ck["drafts"]["severity"] == "warn" and ck["drafts"]["count"] == 1 and ck["drafts"]["route"] == "gl/post-batch",
+          f"doanh số: 1 hoá đơn nháp (chỉ HD / TL) → cảnh báo: {ck['drafts']['title']} — {ck['drafts']['detail']}")
+    check(ck["open-periods"]["severity"] == "info" and ck["open-periods"]["count"] == 12, "12 tháng 2026 chưa khoá → lưu ý")
+    ck = {i["key"]: i for i in chk("sales/sales-analysis", draft=True)["items"]}
+    check(ck["drafts"]["severity"] == "info", "đã gồm chứng từ chưa ghi sổ → chỉ lưu ý")
+    check({i["key"]: i for i in chk("purchase/purchase-analysis")["items"]}["drafts"]["count"] == 1, "mua hàng: 1 hoá đơn mua nháp (MH / TM / CP)")
+    sql(f"insert into cost_recalc_state (company_id, dirty_from) values ({cid}, '2026-03-01') on conflict (company_id) do update set dirty_from = '2026-03-01'")
+    cr = {i["key"]: i for i in chk("sales/sales-analysis")["items"]}.get("cost-recalc")
+    check(cr is not None and cr["severity"] == "warn" and cr["count"] == 2 and "01/03/2026" in cr["detail"] and cr["route"] == "inventory/recalc-cost",
+          "giá xuất cần tính lại từ 01/03 → doanh số cảnh báo 2 dòng xuất kho trong kỳ")
+    check("cost-recalc" not in {i["key"] for i in chk("purchase/purchase-analysis")["items"]}, "mua hàng không khai kiểm tra giá xuất")
+    check("cost-recalc" not in {i["key"] for i in chk("sales/sales-analysis", **{"from": "2026-01-01", "to": "2026-02-28"})["items"]},
+          "kỳ trước ngày cần tính lại → không cảnh báo")
+    check({i["key"]: i for i in chk("inventory/stock-analysis")["items"]}["drafts"]["count"] == 2, "kho: 2 chứng từ hàng nháp (HD + MH)")
+    check({i["key"]: i for i in chk("gl/expense-analysis")["items"]}["drafts"]["count"] == 2, "sổ cái: mọi loại chứng từ nháp")
+    check("drafts" not in {i["key"] for i in chk("sales/sales-analysis", **{"from": "2026-04-01", "to": "2026-04-30"})["items"]}, "tháng 4 không có nháp")
+    o = chk("sales/order-analysis")["items"]
+    check(len(o) == 1 and o[0]["severity"] == "ok", "đơn hàng: không có kiểm tra sổ sách → ok")
+    sql(f"insert into fiscal_periods (company_id, year, month, is_locked) values ({cid}, 2026, 1, true) on conflict (company_id, year, month) do update set is_locked = true")
+    op = {i["key"]: i for i in chk("gl/revenue-analysis", **{"from": "2026-01-01", "to": "2026-03-31"})["items"]}["open-periods"]
+    check(op["count"] == 2 and "02/2026, 03/2026" in op["detail"], f"khoá tháng 1 → còn 2 tháng mở: {op['detail']}")
+    sql(f"delete from fiscal_periods where company_id = {cid}")
+    chk("gl/expense-analysis", draft=True, expect=400)
+    chk("sales/sales-analysis", **{"from": "2026-12-01", "to": "2026-01-01"}, expect=400)
+
     # 12. Phân quyền theo cấu hình báo cáo.
     rid = call("POST", "/roles", {"code": "T240XEM", "name": "Xem 240", "permissions": ["report.view"]})["id"]
     st["roles"] = [rid]; save()
@@ -341,6 +372,8 @@ if step == "run":
     dd = {d["def"]["code"]: d for d in call("GET", "/report-engine/defs", token=U)}
     check(not dd["gl/expense-analysis"]["can_export"], "chỉ xem → defs can_export false")
     run("gl/expense-analysis", group1="account", token=U)
+    call("GET", "/report-engine/gl/expense-analysis/check?from=2026-01-01&to=2026-12-31", token=U)
+    call("GET", "/report-engine/sales/sales-analysis/check?from=2026-01-01&to=2026-12-31", token=U, expect=403)
     xlsx("gl/expense-analysis", {"query": {"from": "2026-01-01", "to": "2026-12-31", "group1": "account"}}, token=U, expect=403)
     xlsx("cash/cash-analysis", {"query": {"from": "2026-01-01", "to": "2026-12-31", "group1": "account"}}, token=U)
     call("POST", "/export/xlsx", {"title": "THU", "subtitle": None, "columns": [{"title": "A"}], "rows": [["x"]], "totals": None, "file_name": "thu"},

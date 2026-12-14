@@ -258,6 +258,38 @@ public class ReportEngineTests
             Assert.Equal(["Chiều A", "Doanh thu", "Doanh thu cùng kỳ năm trước", "Chênh lệch", "% tăng / giảm", "Giá vốn", "% lãi"], e.Request.Columns.Select(c => c.Title));
     }
 
+    private static EngineCheckFacts Facts(bool draftIncluded = false, int drafts = 0, DateTime? cost = null, int outs = 0, bool fxBook = false,
+        DateTime? fx = null, int fxStale = 0, int months = 0, int neg = 0)
+        => new(new DateTime(2026, 1, 1), new DateTime(2026, 3, 31), draftIncluded, drafts, 1_650_000m, cost, outs, fxBook, fx, fxStale,
+            Enumerable.Range(0, months).Select(i => new DateTime(2026, 1, 1).AddMonths(i)).ToList(), neg, neg > 0 ? "H1 (K1: -3)" : null);
+
+    [Fact]
+    public void Check_reports_only_declared_issues()
+    {
+        var all = R with { Checks = EngineCheck.Drafts | EngineCheck.Cost | EngineCheck.FxBook | EngineCheck.Periods | EngineCheck.NegativeStock, DraftOption = true };
+        var ok = ReportEngineRules.Check(all, Facts());
+        Assert.Equal("ok", Assert.Single(ok).Severity);
+        var items = ReportEngineRules.Check(all, Facts(drafts: 2, cost: new DateTime(2026, 2, 10), outs: 5, fxBook: true, fx: new DateTime(2026, 1, 5), fxStale: 3,
+            months: 8, neg: 1));
+        Assert.Equal(["drafts", "cost-recalc", "fx-book", "negative-stock", "open-periods"], items.Select(i => i.Key));
+        Assert.Equal(["warn", "warn", "warn", "warn", "info"], items.Select(i => i.Severity));
+        Assert.Contains("1.650.000", items[0].Detail);
+        Assert.Contains("Gồm chứng từ chưa ghi sổ", items[0].Detail);       // báo cáo có tuỳ chọn nháp → gợi ý
+        Assert.Contains("10/02/2026", items[1].Detail);
+        Assert.Contains("H1 (K1: -3)", items[3].Detail);
+        Assert.Contains("và 2 tháng khác", items[4].Detail);
+        Assert.Equal("gl/periods", items[4].Route);
+        // gồm chứng từ nháp → chỉ lưu ý; giá xuất "bẩn" sau kỳ / không có xuất kho, tỷ giá không theo sổ → không báo
+        items = ReportEngineRules.Check(all, Facts(draftIncluded: true, drafts: 2, cost: new DateTime(2026, 4, 1), outs: 5, fx: new DateTime(2026, 1, 1), fxStale: 3));
+        Assert.Equal("info", Assert.Single(items).Severity);
+        Assert.Empty(ReportEngineRules.Check(all, Facts(cost: new DateTime(2026, 1, 1), outs: 0)).Where(i => i.Key == "cost-recalc"));
+        // báo cáo không khai kiểm tra → bỏ qua dù có số liệu
+        items = ReportEngineRules.Check(R with { Checks = EngineCheck.Periods }, Facts(drafts: 2, cost: new DateTime(2026, 1, 1), outs: 3, months: 1));
+        Assert.Equal(["open-periods"], items.Select(i => i.Key));
+        Assert.DoesNotContain("Gồm chứng từ", ReportEngineRules.Check(R with { Checks = EngineCheck.Drafts }, Facts(drafts: 1))[0].Detail);
+        Assert.Contains("không có kiểm tra", ReportEngineRules.Check(R with { Checks = EngineCheck.None }, Facts(drafts: 1))[0].Detail);
+    }
+
     [Fact]
     public void Aggregate_groups_loader_rows_nulls_last()
     {
@@ -302,7 +334,7 @@ public class ReportEngineTests
             var def = ReportCatalog.Find(r.Code);
             Assert.NotNull(def);
             Assert.Equal(r.Title, def!.Name);
-            Assert.Equal([$"/report-engine/{r.Code}/run", $"/report-engine/{r.Code}/xlsx"], def.Routes);
+            Assert.Equal([$"/report-engine/{r.Code}/run", $"/report-engine/{r.Code}/xlsx", $"/report-engine/{r.Code}/check"], def.Routes);
             Assert.True(r.Loader is not null || r.Sql.Contains("@companyId"), r.Code);
             Assert.Equal(r.Dims.Length, r.Dims.Select(d => d.Code).Distinct().Count());
             Assert.Contains(r.DefaultGroup1, r.Dims.Select(d => d.Code));

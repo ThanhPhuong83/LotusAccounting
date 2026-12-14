@@ -942,7 +942,9 @@
 - So sánh kỳ: chạy nguồn lần hai với kỳ so sánh, ghép lá theo (K1, K2) vào khoá "~mã" của Values (ReportEngineRules.Merge); cột cmp / cmp_diff / cmp_pct thêm ở Build.
   Chiều thời gian phải khai Time: true (khoá khác giữa hai kỳ → chặn so sánh).
 - Màn hình /run giới hạn 20.000 dòng; POST /report-engine/<mã>/xlsx chạy lại cùng tham số với Excel.MaxRows — tham số đọc chung qua ParseRequest. Báo cáo phân tích mới
-  cần khai cả hai đường dẫn (run, xlsx) trong ReportCatalog (unit test kiểm).
+  cần khai các đường dẫn run, xlsx, check trong ReportCatalog (unit test kiểm).
+- Kiểm tra trước khi xuất: báo cáo khai `Checks` (+ `DraftTypes`) theo nguồn số liệu; quy tắc ở ReportEngineRules.Check (thuần, unit test), số liệu ở CheckFactsAsync. Web hỏi lại
+  khi có mục warn / high; info không chặn.
 
 ## Trung tâm báo cáo / phân quyền từng báo cáo (195)
 - Màn báo cáo mới: thêm vào `Domain/ReportCatalog.Data.cs` (mã = khoá màn hình, phân hệ / quyền đúng registry — unit test kiểm) kèm đường dẫn API **riêng** của báo cáo

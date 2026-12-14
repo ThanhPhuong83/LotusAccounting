@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: kiểm tra dữ liệu trước khi xuất (động cơ báo cáo, đợt 3 phần 5)
+- Người dùng: "làm tiếp kiểm tra dữ liệu trước khi xuất". Không migration (kế tiếp vẫn 196).
+- Domain: `EngineCheck` (cờ: Drafts, Cost, FxBook, Periods, NegativeStock) + `DraftTypes` khai trên EngineReport (mặc định Drafts | Periods); `EngineCheckFacts`;
+  `ReportEngineRules.Check` → danh sách CloseCheckItem (warn: nháp không có trong báo cáo — gợi ý tuỳ chọn nháp khi báo cáo có; giá xuất cần tính lại khi ngày "cần tính lại" ≤ đến
+  ngày và có dòng xuất kho từ ngày đó trong kỳ; tỷ giá ghi sổ như kiểm tra khoá sổ; tồn âm tại đến ngày; info: đã gồm nháp, tháng chưa khoá (liệt kê 6 tháng đầu); không có gì → ok).
+- Nguồn: doanh số Drafts(HD, TL) | Cost | Periods; mua hàng Drafts(MH, TM, CP) | Periods; kho Drafts(loại chứng từ hàng có nhập / xuất kho) | Cost | NegativeStock | Periods; chi phí,
+  vụ việc Drafts | Cost | FxBook | Periods; doanh thu sổ cái, thu – chi, công nợ Drafts | FxBook | Periods; TSCĐ Periods; đơn hàng None. `StockTypes` khai trước các báo cáo
+  (trường tĩnh khởi tạo theo thứ tự).
+- API: GET `/report-engine/<mã>/check?from&to&draft` (CheckFactsAsync chỉ đọc phần báo cáo khai) — thêm vào ReportCatalog (cổng 195: tắt báo cáo → 403; chỉ xem vẫn kiểm được).
+  defs trả dims[].empty.
+- Web: nút Kiểm tra + CheckDialog (biểu tượng theo mức, nút Xử lý mở màn theo route); Excel / PDF gọi kiểm tra theo tham số lần Xem gần nhất, có warn → hỏi Huỷ / Vẫn xuất;
+  thêm mục phía web: số liệu chưa gắn chiều cấp 1 (dòng nhãn = dims.empty), kết quả bị cắt. Sửa tên tệp xuất (bỏ phần giờ của ngày).
+- Test: unit +1 (Check — mọi mức / cờ / điều kiện ngày) — 1321 / 1321; tsc sạch; t240 thêm 11e (nháp theo loại ở doanh số / mua / kho / sổ cái, đã gồm nháp → info, tháng 4 không nháp,
+  đơn hàng ok, khoá tháng 1 → còn 2 tháng, giá xuất cần tính lại 01/03 → 2 dòng, mua hàng không kiểm, kỳ trước ngày đó không báo, tham số sai → 400; vai trò: chỉ xem kiểm được,
+  báo cáo tắt → 403) DONE, clean; mới ui/erp-241-shot.js <cid T240> (chạy sau t240 run, trước clean: Kiểm tra, Excel → hỏi lại, Huỷ, Vẫn xuất tải tệp, gồm nháp → lưu ý; ảnh
+  241-check / 241-before-export) ALL OK; ui/erp-240-shot.js ALL OK.
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: xuất Excel phía máy chủ khi quá 20.000 dòng (động cơ báo cáo, đợt 3 phần 4)
 - Người dùng: "làm tiếp xuất máy chủ khi quá 20.000 dòng". Không migration (kế tiếp vẫn 196).
 - `ReportEngineEndpoints`: tách `ParseRequest` (đọc tham số từ nguồn bất kỳ — query của /run, thân JSON của /xlsx; ngày / bool / số sai → 400 tiếng Việt) + `ExecuteAsync`

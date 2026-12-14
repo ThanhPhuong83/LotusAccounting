@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: kiểm tra dữ liệu trước khi xuất
+- Nút **Kiểm tra** trên 10 báo cáo phân tích, và tự kiểm tra khi bấm **Excel / PDF**: có vấn đề làm số liệu thiếu / chưa đúng thì hiện danh sách, chọn **Huỷ** để xử lý trước
+  hoặc **Vẫn xuất**; mỗi mục có nút **Xử lý** mở đúng màn hình.
+- Kiểm theo từng báo cáo: chứng từ chưa ghi sổ trong kỳ (đúng loại chứng từ của báo cáo — vd doanh số chỉ xét hoá đơn bán / hàng bán trả lại), giá xuất kho chưa tính lại
+  (báo cáo có giá vốn / giá trị xuất), tỷ giá ghi sổ chưa tính lại (báo cáo theo sổ cái), mặt hàng tồn âm (báo cáo kho), tháng chưa khoá sổ, số liệu chưa gắn chiều đang cộng nhóm
+  (vd "(Không mặt hàng)"), kết quả quá 20.000 dòng. Đã chọn "Gồm chứng từ chưa ghi sổ" thì chứng từ nháp chỉ là lưu ý.
+- Sửa tên tệp Excel / PDF của báo cáo phân tích (trước đây có cả giờ "T00_00_00").
+
 ## 2026-12-14 — Báo cáo phân tích: xuất Excel đủ khi quá 20.000 dòng
 - Màn hình báo cáo phân tích vẫn hiện tối đa 20.000 dòng. Khi bị cắt, nút **Excel** cho máy chủ chạy lại báo cáo và xuất **đủ đến 500.000 dòng**,
   đúng các cột đang chọn, cách sắp, so sánh kỳ, dòng nhóm và TỔNG CỘNG đầy đủ (thử: 261 nghìn dòng trong khoảng 6 giây). PDF vẫn giới hạn như cũ và báo dùng Excel.

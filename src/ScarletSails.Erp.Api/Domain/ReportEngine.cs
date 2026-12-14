@@ -24,10 +24,33 @@ public sealed record EngineColumn(string Code, string Label, EngineType Type, st
 public sealed record EngineFilter(string Code, string Label, string Kind, string Column, (string Value, string Label)[]? Options = null, string? Default = null,
     bool Required = false);
 
+/// <summary>Kiểm tra dữ liệu trước khi xuất áp cho báo cáo (khai theo nguồn số liệu của báo cáo).</summary>
+[Flags]
+public enum EngineCheck
+{
+    None = 0,
+    /// <summary>Chứng từ chưa ghi sổ trong kỳ (loại chứng từ theo DraftTypes, null = mọi loại).</summary>
+    Drafts = 1,
+    /// <summary>Giá xuất kho cần tính lại (giá vốn / giá trị xuất).</summary>
+    Cost = 2,
+    /// <summary>Tỷ giá ghi sổ cần tính lại (đơn vị dùng tỷ giá ghi sổ).</summary>
+    FxBook = 4,
+    /// <summary>Tháng trong kỳ chưa khoá sổ.</summary>
+    Periods = 8,
+    /// <summary>Mặt hàng tồn âm cuối kỳ.</summary>
+    NegativeStock = 16,
+}
+
 public sealed record EngineReport(
     string Code, string Title, string Description, string Sql, EngineDim[] Dims, EngineMeasure[] Measures, EngineColumn[] Detail,
     string DetailOrder, string? DefaultGroup1, string? DefaultGroup2, bool DraftOption, EngineFilter[] Filters, string Note,
-    Func<EngineLoadContext, Task<List<Dictionary<string, object?>>>>? Loader = null);
+    Func<EngineLoadContext, Task<List<Dictionary<string, object?>>>>? Loader = null,
+    EngineCheck Checks = EngineCheck.Drafts | EngineCheck.Periods, string[]? DraftTypes = null);
+
+/// <summary>Số liệu thô cho kiểm tra trước khi xuất (đọc ở ReportEngineEndpoints.CheckFactsAsync).</summary>
+public sealed record EngineCheckFacts(
+    DateTime From, DateTime To, bool DraftIncluded, int Drafts, decimal DraftAmount, DateTime? CostDirtyFrom, int CostOuts, bool FxBook, DateTime? FxDirtyFrom,
+    int FxStale, IReadOnlyList<DateTime> OpenMonths, int NegativeStock, string? NegativeSample);
 
 /// <summary>Tham số chạy cho nguồn tính bằng C#.</summary>
 public sealed record EngineLoadContext(System.Data.IDbConnection Conn, int CompanyId, DateTime From, DateTime To, bool Draft, IReadOnlyDictionary<string, object?> Filters);
@@ -319,6 +342,49 @@ public static class ReportEngineRules
         return leaves.GroupBy(l => (l.K1, l.K2))
             .Select(g => new EngineLeaf(g.Key.K1, g.First().L1, g.Key.K2, g.First().L2,
                 g.Aggregate(new Dictionary<string, decimal>(), (a, l) => Add(a, l.Values)))).ToList();
+    }
+
+    private static string Day(DateTime d) => d.ToString("dd'/'MM'/'yyyy", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Money(decimal v) => v.ToString("#,##0", System.Globalization.CultureInfo.InvariantCulture).Replace(',', '.');
+
+    /// <summary>
+    /// Kiểm tra dữ liệu trước khi xuất (chỉ đọc): warn = số liệu có thể thiếu / chưa đúng (web hỏi lại trước khi xuất), info = lưu ý, ok = không có vấn đề.
+    /// Route = màn xử lý (khoá registry web).
+    /// </summary>
+    public static List<CloseCheckItem> Check(EngineReport r, EngineCheckFacts f)
+    {
+        var items = new List<CloseCheckItem>();
+        if (r.Checks.HasFlag(EngineCheck.Drafts) && f.Drafts > 0)
+            items.Add(f.DraftIncluded
+                ? new("drafts", "info", $"Báo cáo gồm {f.Drafts} chứng từ chưa ghi sổ",
+                    $"Tổng {Money(f.DraftAmount)} đ chưa vào sổ — số liệu còn đổi khi chứng từ được sửa / ghi sổ / xoá.", f.Drafts, f.DraftAmount, "gl/post-batch")
+                : new("drafts", "warn", $"{f.Drafts} chứng từ chưa ghi sổ trong kỳ không có trong báo cáo",
+                    $"Tổng {Money(f.DraftAmount)} đ. Ghi sổ các chứng từ đúng"
+                    + (r.DraftOption ? ", hoặc chọn \"Gồm chứng từ chưa ghi sổ\"" : "") + " trước khi xuất.", f.Drafts, f.DraftAmount, "gl/post-batch"));
+        if (r.Checks.HasFlag(EngineCheck.Cost) && f.CostDirtyFrom is { } cd && cd.Date <= f.To && f.CostOuts > 0)
+            items.Add(new("cost-recalc", "warn", "Giá xuất kho chưa tính lại",
+                $"Nhập / xuất kho thay đổi từ ngày {Day(cd)} sau lần tính giá gần nhất — {f.CostOuts} dòng xuất kho trong kỳ có thể đang theo giá tạm, giá vốn / giá trị xuất chưa đúng. "
+                + "Chạy Tính giá xuất kho rồi xem lại.", f.CostOuts, null, "inventory/recalc-cost"));
+        if (r.Checks.HasFlag(EngineCheck.FxBook) && f.FxBook && f.FxDirtyFrom is { } fd && fd.Date <= f.To && f.FxStale > 0)
+            items.Add(new("fx-book", "warn", "Tỷ giá ghi sổ chưa tính lại",
+                $"Chứng từ ngoại tệ thay đổi từ ngày {Day(fd)} — {f.FxStale} chứng từ ngoại tệ trong kỳ có thể sai số tiền VND / chênh lệch tỷ giá. Tính lại tỷ giá ghi sổ (Thực hiện cuối kỳ).",
+                f.FxStale, null, "gl/period-end"));
+        if (r.Checks.HasFlag(EngineCheck.NegativeStock) && f.NegativeStock > 0)
+            items.Add(new("negative-stock", "warn", $"{f.NegativeStock} mặt hàng tồn âm ngày {Day(f.To)}",
+                (f.NegativeSample is null ? "" : $"Ví dụ: {f.NegativeSample}. ") + "Thiếu chứng từ nhập hoặc xuất nhầm kho — số lượng / giá trị xuất có thể chưa đúng.",
+                f.NegativeStock, null, "inventory/by-warehouse"));
+        if (r.Checks.HasFlag(EngineCheck.Periods) && f.OpenMonths.Count > 0)
+        {
+            var list = string.Join(", ", f.OpenMonths.Take(6).Select(m => m.ToString("MM'/'yyyy", System.Globalization.CultureInfo.InvariantCulture)))
+                + (f.OpenMonths.Count > 6 ? $" và {f.OpenMonths.Count - 6} tháng khác" : "");
+            items.Add(new("open-periods", "info", $"{f.OpenMonths.Count} tháng trong kỳ chưa khoá sổ",
+                $"Tháng {list} chưa khoá — số liệu còn có thể thay đổi sau khi xuất.", f.OpenMonths.Count, null, "gl/periods"));
+        }
+        if (items.Count == 0)
+            items.Add(new("ok", "ok", "Không thấy vấn đề dữ liệu", r.Checks == EngineCheck.None
+                ? "Báo cáo lấy từ đơn hàng / danh mục — không có kiểm tra sổ sách."
+                : "Không có chứng từ nháp, giá xuất / tỷ giá cần tính lại hay kỳ mở ảnh hưởng tới báo cáo."));
+        return items;
     }
 
     /// <summary>Tỷ lệ % an toàn (mẫu 0 → trống).</summary>

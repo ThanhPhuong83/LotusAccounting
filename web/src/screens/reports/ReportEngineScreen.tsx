@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Columns3, Download, FileText } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Columns3, Download, ExternalLink, FileText, Info, ShieldCheck } from 'lucide-react';
 import { Combo, type ComboOption } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
 import { download, errorText, exportPdf, exportXlsx, get, EXPORT_MAX_ROWS, type XlsxColumn } from '../../lib/api';
@@ -14,7 +14,7 @@ type FilterDef = { code: string; label: string; kind: 'partner' | 'item' | 'ware
   options: { value: string; label: string }[] | null };
 export type EngineDef = {
   code: string; title: string; description: string; note: string; draft_option: boolean; default_group1: string | null; default_group2: string | null;
-  dims: { code: string; label: string; time: boolean }[]; measures: Field[]; detail: Field[]; filters: FilterDef[];
+  dims: { code: string; label: string; time: boolean; empty: string }[]; measures: Field[]; detail: Field[]; filters: FilterDef[];
 };
 type Row = { kind: 'group' | 'row' | 'detail' | 'other' | 'total'; level: number; label: string | null; cells: Record<string, unknown> };
 type Result = { code: string; title: string; from: string; to: string; group1: string | null; group2: string | null; detail: boolean; truncated: boolean;
@@ -39,6 +39,33 @@ function fmt(v: unknown, t: ValType): string {
 }
 const isNum = (t: ValType) => t !== 'text' && t !== 'date';
 const xlsxType = (t: ValType) => (t === 'money' ? 'money' : t === 'date' ? 'date' : t === 'text' ? undefined : 'number');
+
+/** Một mục kiểm tra dữ liệu: warn = số liệu có thể thiếu / chưa đúng (hỏi lại trước khi xuất), info = lưu ý, ok = không có vấn đề. */
+type CheckItem = { key: string; severity: 'warn' | 'high' | 'info' | 'ok'; title: string; detail: string; route: string | null };
+
+/** Hộp kết quả kiểm tra dữ liệu; onExport có → hỏi "Vẫn xuất" (trước khi xuất), không → chỉ xem. */
+function CheckDialog({ items, onClose, onExport }: { items: CheckItem[]; onClose: () => void; onExport?: () => void }) {
+  const warn = items.some((i) => i.severity === 'warn' || i.severity === 'high');
+  return (
+    <Dialog title={onExport ? 'Kiểm tra dữ liệu trước khi xuất' : 'Kiểm tra dữ liệu'} onClose={onClose} width={620}
+      footer={onExport ? <>
+        <button className="btn" onClick={onClose}>Huỷ</button>
+        <button className="btn primary" onClick={() => { onClose(); onExport(); }}>Vẫn xuất</button>
+      </> : <button className="btn primary" onClick={onClose}>Đóng</button>}>
+      {onExport && warn && <div className="small muted" style={{ marginBottom: 8 }}>Số liệu báo cáo có thể thiếu hoặc chưa đúng — xử lý rồi bấm Xem lại, hoặc vẫn xuất.</div>}
+      {items.map((i) => (
+        <div key={i.key} className={`eng-check eng-check-${i.severity}`}>
+          {i.severity === 'ok' ? <CheckCircle2 size={16} /> : i.severity === 'info' ? <Info size={16} /> : <AlertTriangle size={16} />}
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 600 }}>{i.title}</div>
+            <div className="small">{i.detail}</div>
+          </div>
+          {i.route && <button className="btn btn-sm" title="Mở màn xử lý" onClick={() => { window.location.hash = '#/' + i.route; }}><ExternalLink size={13} /> Xử lý</button>}
+        </div>
+      ))}
+    </Dialog>
+  );
+}
 
 /** Cột người dùng chọn cho một báo cáo (lưu trên máy): mã cột bị ẩn + thứ tự đã đổi (cột chưa có trong thứ tự giữ chỗ theo khai báo, đứng sau). */
 type ColPrefs = { hidden: string[]; order: string[] };
@@ -139,6 +166,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
   // Tham số của lần Xem gần nhất — xuất Excel phía máy chủ chạy lại đúng các tham số đã cho ra bảng đang xem.
   const lastQuery = useRef<Record<string, unknown>>({});
   const [exporting, setExporting] = useState(false);
+  const [check, setCheck] = useState<{ items: CheckItem[]; kind?: 'xlsx' | 'pdf' } | null>(null);
   const { data, loading, ranAt, run } = useReport(() => get<Result>(`/report-engine/${code}/run`, lastQuery.current = {
     from: params.from, to: params.to, group1: params.group1 || null, group2: params.group1 ? params.group2 || null : null, detail: compare ? false : params.detail,
     compare: compare || null, cmp_measure: cmpMeasure || null,
@@ -180,7 +208,36 @@ export function ReportEngineScreen({ code }: { code: string }) {
     ]);
     return { cols, rows };
   }
+  /**
+   * Kiểm tra dữ liệu của lần Xem gần nhất: máy chủ (chứng từ nháp, giá xuất / tỷ giá cần tính lại, tồn âm, kỳ chưa khoá) + trên bảng (số liệu không gắn chiều
+   * cộng nhóm cấp 1, kết quả bị cắt).
+   */
+  async function checkData(): Promise<CheckItem[]> {
+    const q = lastQuery.current;
+    const r = await get<{ items: CheckItem[] }>(`/report-engine/${code}/check`, { from: q.from as string, to: q.to as string, draft: (q.draft as boolean | null) ?? null });
+    const extra: CheckItem[] = [];
+    const dim = def!.dims.find((d) => d.code === q.group1);
+    const money = def!.measures.find((m) => m.type === 'money') ?? def!.measures[0];
+    const none = dim && data!.rows.find((x) => (x.kind === 'row' || (x.kind === 'group' && x.level === 1)) && x.label === dim.empty);
+    if (none && dim) extra.push({ key: 'unassigned', severity: 'info', title: `Có số liệu chưa gắn ${dim.label.toLowerCase()}`,
+      detail: `Dòng "${dim.empty}": ${money.label.toLowerCase()} ${fmt(none.cells[money.code], money.type) || '0'} — bổ sung trên chứng từ nếu cần phân tích đủ.`, route: null });
+    if (data!.truncated) extra.push({ key: 'truncated', severity: 'info', title: `Màn hình chỉ hiện ${data!.max_rows.toLocaleString('vi-VN')} dòng đầu`,
+      detail: `Excel do máy chủ chạy lại và xuất đủ (tối đa ${data!.export_max_rows.toLocaleString('vi-VN')} dòng); PDF không in được bảng lớn như vậy.`, route: null });
+    const items = [...r.items.filter((i) => i.severity !== 'ok' || extra.length === 0), ...extra];
+    return items;
+  }
+  async function openCheck() {
+    try { setCheck({ items: await checkData() }); } catch (e) { toast(errorText(e), 'error'); }
+  }
+  /** Xuất: kiểm tra trước — có cảnh báo thì hỏi lại, không thì xuất ngay. */
   async function doExport(kind: 'xlsx' | 'pdf') {
+    if (!data) return;
+    let items: CheckItem[];
+    try { items = await checkData(); } catch (e) { toast(errorText(e), 'error'); return; }
+    if (items.some((i) => i.severity === 'warn' || i.severity === 'high')) { setCheck({ items, kind }); return; }
+    await runExport(kind);
+  }
+  async function runExport(kind: 'xlsx' | 'pdf') {
     if (!data) return;
     // Màn hình bị cắt ở giới hạn dòng: Excel do máy chủ chạy lại báo cáo và ghi tệp (tối đa export_max_rows dòng); PDF không in được bảng lớn như vậy.
     if (data.truncated) {
@@ -188,8 +245,8 @@ export function ReportEngineScreen({ code }: { code: string }) {
       const codes = [...(shown!.label ? ['label'] : []), ...shown!.detail.map((c) => c.code), ...shown!.measures.map((m) => m.code)];
       setExporting(true);
       try {
-        await download(`/report-engine/${code}/xlsx`, `${title} ${data.from}_${data.to}.xlsx`, {
-          query: lastQuery.current, columns: codes, title: title.toUpperCase(), subtitle, label_title: labelTitle || null, file_name: `${title} ${data.from}_${data.to}`,
+        await download(`/report-engine/${code}/xlsx`, `${title} ${data.from.slice(0, 10)}_${data.to.slice(0, 10)}.xlsx`, {
+          query: lastQuery.current, columns: codes, title: title.toUpperCase(), subtitle, label_title: labelTitle || null, file_name: `${title} ${data.from.slice(0, 10)}_${data.to.slice(0, 10)}`,
         });
       } catch (e) {
         toast(errorText(e), 'error');
@@ -201,7 +258,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
     const t = table();
     if (t.rows.length > EXPORT_MAX_ROWS[kind]) { toast(`Quá ${EXPORT_MAX_ROWS[kind]} dòng — thu hẹp điều kiện hoặc bỏ dòng chi tiết.`, 'error'); return; }
     try {
-      await (kind === 'xlsx' ? exportXlsx : exportPdf)(`${title} ${data.from}_${data.to}`, title.toUpperCase(), t.cols, t.rows, null, subtitle);
+      await (kind === 'xlsx' ? exportXlsx : exportPdf)(`${title} ${data.from.slice(0, 10)}_${data.to.slice(0, 10)}`, title.toUpperCase(), t.cols, t.rows, null, subtitle);
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -290,6 +347,8 @@ export function ReportEngineScreen({ code }: { code: string }) {
         ))}
       </>}
       actions={<>
+        <button className="btn" disabled={!data} onClick={openCheck} title="Kiểm tra chứng từ nháp, giá xuất / tỷ giá cần tính lại, kỳ chưa khoá… của kỳ đang xem">
+          <ShieldCheck size={14} /> Kiểm tra</button>
         <button className={'btn' + (cols.hidden.length || cols.order.length ? ' is-on' : '')} disabled={!def} onClick={() => setColsOpen(true)}
           title="Chọn, ẩn, sắp xếp cột"><Columns3 size={14} /> Cột</button>
         {!blocked && <>
@@ -299,6 +358,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
           <button className="btn" disabled={!data || exporting} onClick={() => doExport('pdf')}><FileText size={14} /> PDF</button>
         </>}
       </>}>
+      {check && <CheckDialog items={check.items} onClose={() => setCheck(null)} onExport={check.kind ? () => runExport(check.kind!) : undefined} />}
       {colsOpen && def && <ColumnsDialog def={def} prefs={cols} onChange={saveCols} onClose={() => setColsOpen(false)} />}
       <div className="page-pad fs-page">
         <div className="report-head">

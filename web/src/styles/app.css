@@ -1153,6 +1153,11 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .eng-table tr.eng-group td { font-weight: 600; background: var(--panel-soft); }
 .eng-table tr.eng-l2 td.eng-label { padding-left: 22px; }
 .eng-table tr.eng-detail td.eng-label { padding-left: 36px; }
+.eng-check { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 6px; margin-bottom: 6px; background: var(--panel-soft); }
+.eng-check > svg { flex-shrink: 0; margin-top: 2px; }
+.eng-check-warn > svg, .eng-check-high > svg { color: #c27c0e; }
+.eng-check-ok > svg { color: #2e7d32; }
+.eng-check-info > svg { color: #1e6fb8; }
 .eng-col-row { display: flex; align-items: center; gap: 4px; padding: 2px 0; }
 .eng-table tr.eng-other td { font-style: italic; background: var(--panel-soft); }
 .eng-table tr.eng-total td { font-weight: 700; border-top: 2px solid var(--border-strong); }
