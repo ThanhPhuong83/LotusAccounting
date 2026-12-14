@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: đối chiếu sổ cái khi kiểm tra trước khi xuất (động cơ báo cáo, đợt 3 phần 10)
+- Người dùng: "làm tiếp" → mục "đối chiếu tổng báo cáo với sổ cái" (TODO_AI.md). Không migration (kế tiếp vẫn 196).
+- Chọn phạm vi: chỉ dùng lại hai phép đối chiếu đã có của kiểm tra khoá sổ (không đặt quy tắc mới) — kho ↔ TK 15x tại đến ngày (như S11-DN), công nợ thiếu đối tượng
+  trong kỳ. Không đối chiếu doanh số ↔ 511 (511 còn ghi từ phiếu thu / phiếu kế toán — lệch là bình thường), chưa làm TSCĐ ↔ 211 / 214 (TK hao mòn để trống) — ghi
+  TODO_AI.md.
+- `PeriodCloseCheckEndpoints`: tách `StockGapsAsync(conn, cid, đến)` và `PartnerMissingAsync(conn, cid, từ, đến)` (theo TK: số dòng, tổng Nợ + Có); kiểm tra khoá sổ
+  dùng lại (partnerGapEntries = tổng số dòng) — truy vấn không đổi.
+- Domain: EngineCheck StockGl (256), PartnerGl (512); EnginePartnerGap; facts StockGaps / PartnerGaps; mục "stock-gl" (warn, route inventory/stock-by-account) và
+  "partner-gl" (warn, route gl/summary-partner). Khai: Nhập xuất tồn phân tích + StockGl, Phát sinh công nợ phân tích + PartnerGl.
+- Test: unit +1 (Check_ledger_reconciliation) — 1325 / 1325; t240 bước 11e thêm (ban đầu khớp; PK Nợ 1561 / Có 331 ngày 10/05 rồi bỏ đối tượng dòng 331 bằng SQL — phần mềm
+  bắt chọn đối tượng nên dòng thiếu chỉ có từ dữ liệu cũ → kho lệch -700.000 TK 1561, đến 30/04 khớp; 1 dòng công nợ thiếu đối tượng, tháng 6 không báo) — 226 OK, DONE,
+  clean (mốc `1 1088996989643.00/818 2 5 0`); hồi quy kiểm tra khoá sổ t087 — 69 OK, DONE, clean.
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: khấu hao / phân bổ đã trích nhưng chưa cập nhật (động cơ báo cáo, đợt 3 phần 9)
 - Người dùng: "làm tiếp" → mục vừa ghi ở TODO_AI.md (lần trích đã cũ). Không migration (kế tiếp vẫn 196).
 - `PeriodEndService.StaleMonthsAsync(cid, job, từ, đến)`: các tháng có period_jobs trong khoảng, tính lại PreviewCore (rollback) và so chữ ký bút toán `detail.sig`

@@ -45,7 +45,14 @@ public enum EngineCheck
     Allocation = 64,
     /// <summary>Khấu hao / phân bổ xét từ tháng bắt đầu dùng phần mềm (báo cáo có hao mòn luỹ kế) thay vì chỉ các tháng trong kỳ.</summary>
     FromStart = 128,
+    /// <summary>Giá trị tồn kho tại đến ngày lệch số dư sổ cái TK 15x (như kiểm tra khoá sổ, S11-DN).</summary>
+    StockGl = 256,
+    /// <summary>Dòng hạch toán trong kỳ vào TK theo dõi đối tượng mà thiếu đối tượng (như kiểm tra khoá sổ).</summary>
+    PartnerGl = 512,
 }
+
+/// <summary>Dòng hạch toán thiếu đối tượng theo tài khoản: số dòng, tổng phát sinh Nợ + Có.</summary>
+public sealed record EnginePartnerGap(string Account, int Count, decimal Amount);
 
 public sealed record EngineReport(
     string Code, string Title, string Description, string Sql, EngineDim[] Dims, EngineMeasure[] Measures, EngineColumn[] Detail,
@@ -58,7 +65,8 @@ public sealed record EngineCheckFacts(
     DateTime From, DateTime To, bool DraftIncluded, int Drafts, decimal DraftAmount, DateTime? CostDirtyFrom, int CostOuts, bool FxBook, DateTime? FxDirtyFrom,
     int FxStale, IReadOnlyList<DateTime> OpenMonths, int NegativeStock, string? NegativeSample,
     IReadOnlyList<DateTime>? DepMissing = null, IReadOnlyList<DateTime>? AllocMissing = null,
-    IReadOnlyList<DateTime>? DepStale = null, IReadOnlyList<DateTime>? AllocStale = null);
+    IReadOnlyList<DateTime>? DepStale = null, IReadOnlyList<DateTime>? AllocStale = null,
+    IReadOnlyList<CloseCheckGap>? StockGaps = null, IReadOnlyList<EnginePartnerGap>? PartnerGaps = null);
 
 /// <summary>Tham số chạy cho nguồn tính bằng C#.</summary>
 public sealed record EngineLoadContext(System.Data.IDbConnection Conn, int CompanyId, DateTime From, DateTime To, bool Draft, IReadOnlyDictionary<string, object?> Filters);
@@ -418,6 +426,17 @@ public static class ReportEngineRules
             items.Add(new("allocation-stale", "warn", $"Phân bổ CCDC {aS.Count} tháng chưa cập nhật",
                 $"Tháng {Months(aS)} đã phân bổ nhưng công cụ dụng cụ thay đổi sau đó — số đã phân bổ khác số tính lại. Chạy lại Phân bổ công cụ dụng cụ các tháng này.",
                 aS.Count, null, "gl/period-end"));
+        if (r.Checks.HasFlag(EngineCheck.StockGl) && f.StockGaps?.Where(g => g.Diff != 0).ToList() is { Count: > 0 } sg)
+            items.Add(new("stock-gl", "warn", $"Giá trị tồn kho lệch sổ cái {sg.Count} tài khoản (ngày {Day(f.To)})",
+                string.Join("; ", sg.Take(4).Select(g => $"TK {g.Account}: kho {Money(g.Detail)}, sổ cái {Money(g.Ledger)} (lệch {Money(g.Diff)})"))
+                + (sg.Count > 4 ? $" và {sg.Count - 4} TK khác" : "")
+                + ". Thường do hạch toán thẳng vào TK hàng tồn kho bằng phiếu kế toán, hoặc đổi TK kho của mặt hàng sau khi đã phát sinh — xem Tổng hợp chi tiết theo TK (S11-DN).",
+                sg.Count, sg.Sum(g => Math.Abs(g.Diff)), "inventory/stock-by-account"));
+        if (r.Checks.HasFlag(EngineCheck.PartnerGl) && f.PartnerGaps is { Count: > 0 } pg)
+            items.Add(new("partner-gl", "warn", $"{pg.Sum(g => g.Count)} dòng hạch toán công nợ trong kỳ thiếu đối tượng",
+                string.Join("; ", pg.Take(4).Select(g => $"TK {g.Account}: {g.Count} dòng, {Money(g.Amount)} đ")) + (pg.Count > 4 ? $" và {pg.Count - 4} TK khác" : "")
+                + ". Cộng nhóm theo đối tượng sẽ có dòng không đối tượng; sổ chi tiết công nợ không khớp sổ cái — bổ sung đối tượng cho các dòng đó.",
+                pg.Sum(g => g.Count), pg.Sum(g => g.Amount), "gl/summary-partner"));
         if (r.Checks.HasFlag(EngineCheck.Periods) && f.OpenMonths.Count > 0)
         {
             var list = Months(f.OpenMonths);
@@ -427,7 +446,7 @@ public static class ReportEngineRules
         if (items.Count == 0)
             items.Add(new("ok", "ok", "Không thấy vấn đề dữ liệu", r.Checks == EngineCheck.None
                 ? "Báo cáo lấy từ đơn hàng / danh mục — không có kiểm tra sổ sách."
-                : "Không có chứng từ nháp, giá xuất / tỷ giá cần tính lại, khấu hao / phân bổ chưa chạy hay kỳ mở ảnh hưởng tới báo cáo."));
+                : "Không có chứng từ nháp, giá xuất / tỷ giá cần tính lại, khấu hao / phân bổ chưa chạy, lệch sổ cái hay kỳ mở ảnh hưởng tới báo cáo."));
         return items;
     }
 

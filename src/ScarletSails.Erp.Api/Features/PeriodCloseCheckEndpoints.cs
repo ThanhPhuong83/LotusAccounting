@@ -28,6 +28,44 @@ public static class PeriodCloseCheckEndpoints
 
     internal sealed record Result(bool Locked, List<CloseCheckItem> Items);
 
+    /// <summary>
+    /// Giá trị tồn kho theo TK hàng tồn kho của mặt hàng (TK của kho, rồi của mặt hàng, rồi theo loại) so với số dư sổ cái tại ngày (1562 chi phí thu mua không có trên thẻ
+    /// kho). Dùng chung: kiểm tra khoá sổ, kiểm tra trước khi xuất báo cáo kho.
+    /// </summary>
+    internal static async Task<List<CloseCheckGap>> StockGapsAsync(System.Data.IDbConnection conn, int companyId, DateTime to)
+        => (await conn.QueryAsync<(string Account, decimal Stock, decimal Gl)>("""
+                with s as (
+                    select coalesce(nullif(trim(w.inventory_account), ''), nullif(trim(i.inventory_account), ''), case i.item_type when 'material' then '152' when 'tool' then '153' when 'finished' then '155' else '1561' end) as account, sum(x.v) as v
+                    from (select item_id, warehouse_id, value as v from item_openings where company_id = @companyId
+                          union all
+                          select item_id, warehouse_id, value_in - value_out from stock_entries where company_id = @companyId and posting_date <= @to::date) x
+                    join items i on i.id = x.item_id left join warehouses w on w.id = x.warehouse_id
+                    group by 1
+                ), b as (
+                    select account, sum(debit - credit) as v from (
+                        select account, debit, credit from opening_balances where company_id = @companyId and account like '15%'
+                        union all
+                        select account, debit, credit from ledger_entries where company_id = @companyId and account like '15%' and posting_date <= @to::date
+                    ) y group by account
+                )
+                select coalesce(s.account, b.account), coalesce(s.v, 0), coalesce(b.v, 0)
+                from s full join b on b.account = s.account
+                where coalesce(s.account, b.account) ~ '^15[1235678]' and coalesce(s.account, b.account) !~ '^1562'
+                  and (coalesce(s.v, 0) <> 0 or coalesce(b.v, 0) <> 0)
+                order by 1
+                """, new { companyId, to }))
+            .Select(r => new CloseCheckGap(r.Account, r.Stock, r.Gl)).ToList();
+
+    /// <summary>Dòng hạch toán trong khoảng ngày vào TK theo dõi đối tượng mà không gắn đối tượng — theo TK: số dòng, tổng phát sinh Nợ + Có.</summary>
+    internal static async Task<List<(string Account, int Count, decimal Amount)>> PartnerMissingAsync(System.Data.IDbConnection conn, int companyId, DateTime from,
+        DateTime to)
+        => (await conn.QueryAsync<(string Account, int Count, decimal Amount)>("""
+            select l.account, count(*)::int, sum(l.debit + l.credit) from ledger_entries l
+            where l.company_id = @companyId and l.partner_id is null and l.posting_date between @from::date and @to::date
+              and exists (select 1 from accounts a where a.company_id = @companyId and a.track_partner and l.account like a.code || '%')
+            group by l.account order by 1
+            """, new { companyId, from, to })).ToList();
+
     internal static async Task<Result> RunAsync(Db db, PeriodEndService pe, int companyId, int year, int month)
     {
         if (year is < 2000 or > 2100 || month is < 1 or > 12) throw new ErpException("Tháng không hợp lệ.");
@@ -87,34 +125,9 @@ public static class PeriodCloseCheckEndpoints
             group by x.account having sum(x.debit - x.credit) <> 0
             order by 1
             """, p)).Select(r => new CloseCheckGap(r.Account, 0, r.Balance)).ToList();
-        var partnerGapEntries = await conn.ExecuteScalarAsync<int>("""
-            select count(*)::int from ledger_entries l
-            where l.company_id = @companyId and l.partner_id is null and l.posting_date between @from::date and @to::date
-              and exists (select 1 from accounts a where a.company_id = @companyId and a.track_partner and l.account like a.code || '%')
-            """, p);
+        var partnerGapEntries = (await PartnerMissingAsync(conn, companyId, from, to)).Sum(x => x.Count);
 
-        // Giá trị tồn kho theo TK hàng tồn kho của mặt hàng so với số dư sổ cái (1562 chi phí thu mua không có trên thẻ kho).
-        var stockGaps = (await conn.QueryAsync<(string Account, decimal Stock, decimal Gl)>("""
-            with s as (
-                select coalesce(nullif(trim(w.inventory_account), ''), nullif(trim(i.inventory_account), ''), case i.item_type when 'material' then '152' when 'tool' then '153' when 'finished' then '155' else '1561' end) as account, sum(x.v) as v
-                from (select item_id, warehouse_id, value as v from item_openings where company_id = @companyId
-                      union all
-                      select item_id, warehouse_id, value_in - value_out from stock_entries where company_id = @companyId and posting_date <= @to::date) x
-                join items i on i.id = x.item_id left join warehouses w on w.id = x.warehouse_id
-                group by 1
-            ), b as (
-                select account, sum(debit - credit) as v from (
-                    select account, debit, credit from opening_balances where company_id = @companyId and account like '15%'
-                    union all
-                    select account, debit, credit from ledger_entries where company_id = @companyId and account like '15%' and posting_date <= @to::date
-                ) y group by account
-            )
-            select coalesce(s.account, b.account), coalesce(s.v, 0), coalesce(b.v, 0)
-            from s full join b on b.account = s.account
-            where coalesce(s.account, b.account) ~ '^15[1235678]' and coalesce(s.account, b.account) !~ '^1562'
-              and (coalesce(s.v, 0) <> 0 or coalesce(b.v, 0) <> 0)
-            order by 1
-            """, p)).Select(r => new CloseCheckGap(r.Account, r.Stock, r.Gl)).ToList();
+        var stockGaps = await StockGapsAsync(conn, companyId, to);
 
         var anomalies = (await AnomalyEndpoints.FindAsync(conn, companyId, from, to))
             .GroupBy(a => a.Rule)

@@ -334,6 +334,26 @@ public class ReportEngineTests
     }
 
     [Fact]
+    public void Check_ledger_reconciliation()
+    {
+        var stock = R with { Checks = EngineCheck.StockGl };
+        Assert.Equal("ok", Assert.Single(ReportEngineRules.Check(stock, Facts() with { StockGaps = [new("1561", 500_000, 500_000)] })).Severity); // khớp
+        var it = Assert.Single(ReportEngineRules.Check(stock, Facts() with { StockGaps = [new("1561", 500_000, 500_000), new("152", 1_000_000, 1_200_000)] }));
+        Assert.Equal(("stock-gl", "warn", 1, 200_000m, "inventory/stock-by-account"), (it.Key, it.Severity, it.Count, it.Amount!.Value, it.Route));
+        Assert.Contains("TK 152: kho 1.000.000, sổ cái 1.200.000 (lệch -200.000)", it.Detail);
+        Assert.Contains("ngày 31/03/2026", it.Title);
+        var debt = R with { Checks = EngineCheck.PartnerGl };
+        it = Assert.Single(ReportEngineRules.Check(debt, Facts() with { PartnerGaps = [new("131", 2, 3_000_000), new("331", 1, 500_000)] }));
+        Assert.Equal(("partner-gl", 3, 3_500_000m, "gl/summary-partner"), (it.Key, it.Count, it.Amount!.Value, it.Route));
+        Assert.StartsWith("3 dòng", it.Title);
+        Assert.Contains("TK 131: 2 dòng, 3.000.000 đ", it.Detail);
+        Assert.Equal("ok", Assert.Single(ReportEngineRules.Check(debt, Facts() with { PartnerGaps = [] })).Severity);
+        // không khai → bỏ qua
+        Assert.Equal("ok", Assert.Single(ReportEngineRules.Check(R with { Checks = EngineCheck.Drafts },
+            Facts() with { StockGaps = [new("152", 1, 2)], PartnerGaps = [new("131", 1, 1)] })).Severity);
+    }
+
+    [Fact]
     public void Check_covers_compare_period()
     {
         var all = R with { Checks = EngineCheck.Drafts | EngineCheck.Periods };

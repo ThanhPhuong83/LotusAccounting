@@ -417,6 +417,27 @@ if step == "run":
     sk = {i["key"]: i for i in chk("assets/asset-analysis")["items"]}
     check(sk["depreciation-stale"]["count"] == 2 and "03/2026" not in sk["depreciation-stale"]["detail"], "trích lại tháng 3 → còn tháng 1, 2")
 
+    # Đối chiếu sổ cái (cùng truy vấn kiểm tra khoá sổ): ban đầu kho khớp sổ cái, công nợ đủ đối tượng; phiếu kế toán Nợ 1561 / Có 331 không đối tượng ngày 10/05
+    # → kho lệch sổ cái TK 1561 (từ ngày 10/05), 1 dòng công nợ thiếu đối tượng (chỉ kỳ chứa ngày đó).
+    check("stock-gl" not in {i["key"] for i in chk("inventory/stock-analysis")["items"]}, "kho khớp sổ cái → không báo")
+    check("partner-gl" not in {i["key"] for i in chk("ar/debt-analysis")["items"]}, "công nợ đủ đối tượng → không báo")
+    # (Phần mềm bắt chọn đối tượng cho TK 331 — dòng thiếu đối tượng chỉ có từ dữ liệu cũ / nhập ngoài: lập có đối tượng rồi bỏ đối tượng trên sổ cái bằng SQL.)
+    pkv = call("POST", "/vouchers", {"voucher_type": "PK", "voucher_no": None, "voucher_date": "2026-05-10", "posting_date": "2026-05-10", "partner_id": None,
+                               "partner_name": None, "partner_address": None, "contact_person": None, "description": "Ghi thang kho", "currency": None,
+                               "exchange_rate": None, "bank_account_id": None, "header_account": None, "attachments_count": 0, "post": True,
+                               "lines": [{"debit_account": "1561", "credit_account": "331", "amount": 700_000, "description": "Ghi thang kho",
+                                          "partner_id": P["NCC01"], "job_id": None, "vat_rate": None, "vat_base": None}]})["id"]
+    sql(f"update ledger_entries set partner_id = null where voucher_id = {pkv} and account = '331'")
+    gk = {i["key"]: i for i in chk("inventory/stock-analysis")["items"]}
+    check(gk["stock-gl"]["severity"] == "warn" and gk["stock-gl"]["count"] == 1 and "TK 1561" in gk["stock-gl"]["detail"] and "(lệch -700.000)" in gk["stock-gl"]["detail"]
+          and gk["stock-gl"]["route"] == "inventory/stock-by-account", f"kho lệch sổ cái: {gk['stock-gl']['detail'][:80]}")
+    check("stock-gl" not in {i["key"] for i in chk("inventory/stock-analysis", **{"from": "2026-01-01", "to": "2026-04-30"})["items"]}, "đến ngày trước 10/05 → khớp")
+    pk = {i["key"]: i for i in chk("ar/debt-analysis")["items"]}
+    check(pk["partner-gl"]["count"] == 1 and abs(pk["partner-gl"]["amount"] - 700_000) < 1 and "TK 331" in pk["partner-gl"]["detail"],
+          f"công nợ thiếu đối tượng: {pk['partner-gl']['title']}")
+    check("partner-gl" not in {i["key"] for i in chk("ar/debt-analysis", **{"from": "2026-06-01", "to": "2026-06-30"})["items"]}, "kỳ khác → không báo")
+    check("stock-gl" not in {i["key"] for i in chk("sales/sales-analysis")["items"]}, "doanh số không khai đối chiếu sổ cái")
+
     # 12. Phân quyền theo cấu hình báo cáo.
     rid = call("POST", "/roles", {"code": "T240XEM", "name": "Xem 240", "permissions": ["report.view"]})["id"]
     st["roles"] = [rid]; save()

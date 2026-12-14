@@ -169,7 +169,7 @@ public static class ReportEngineSources
         [F("warehouse", "Kho", "warehouse", "warehouse_id"), F("item", "Mặt hàng", "item", "item_id"), F("job", "Vụ việc", "job", "job_id"),
          F("account", "TK đối ứng (đầu số)", "account", "contra_account")],
         "Lấy theo sổ kho (như Thẻ kho): chỉ phiếu đã ghi sổ — phiếu nháp chưa có giá trị nhập / xuất. Giá trị xuất theo giá vốn đã tính; chưa tính giá xuất kho thì " +
-        "giá trị xuất có thể chưa đúng. Chuyển kho hiện cả dòng xuất kho đi và nhập kho đến. TK đối ứng = tài khoản trên dòng hàng.", Checks: EngineCheck.Drafts | EngineCheck.Cost | EngineCheck.NegativeStock | EngineCheck.Periods, DraftTypes: StockTypes);
+        "giá trị xuất có thể chưa đúng. Chuyển kho hiện cả dòng xuất kho đi và nhập kho đến. TK đối ứng = tài khoản trên dòng hàng.", Checks: EngineCheck.Drafts | EngineCheck.Cost | EngineCheck.NegativeStock | EngineCheck.StockGl | EngineCheck.Periods, DraftTypes: StockTypes);
 
     // ------------------------------------------------------------------ sổ cái
 
@@ -252,7 +252,7 @@ public static class ReportEngineSources
             new("net", "Chênh lệch Nợ − Có", EngineType.Money, null, v => v["debit"] - v["credit"]),
         ],
         LedgerDetail, "b.doc_date, b.voucher_no", "account", "partner", false, LedgerFilters,
-        "Chỉ chứng từ đã ghi sổ; chỉ phát sinh trong kỳ (số dư đầu / cuối kỳ xem ở Tổng hợp công nợ). Bù trừ công nợ hiện ở cả phát sinh Nợ và Có.", Checks: EngineCheck.Drafts | EngineCheck.FxBook | EngineCheck.Periods);
+        "Chỉ chứng từ đã ghi sổ; chỉ phát sinh trong kỳ (số dư đầu / cuối kỳ xem ở Tổng hợp công nợ). Bù trừ công nợ hiện ở cả phát sinh Nợ và Có.", Checks: EngineCheck.Drafts | EngineCheck.FxBook | EngineCheck.PartnerGl | EngineCheck.Periods);
 
     private static readonly EngineReport JobPl = new(
         "project/job-analysis", "Doanh thu – chi phí theo vụ việc",

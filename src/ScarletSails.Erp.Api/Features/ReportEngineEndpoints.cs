@@ -182,8 +182,12 @@ public static class ReportEngineEndpoints
             => pe is null || !r.Checks.HasFlag(flag) ? null : await pe.StaleMonthsAsync(companyId, job, scopeFrom, to);
         var depStale = await Stale(EngineCheck.Depreciation, "depreciation");
         var allocStale = await Stale(EngineCheck.Allocation, "allocation");
+        // Đối chiếu sổ cái — cùng truy vấn với kiểm tra khoá sổ.
+        var stockGaps = r.Checks.HasFlag(EngineCheck.StockGl) ? await PeriodCloseCheckEndpoints.StockGapsAsync(conn, companyId, to) : null;
+        var partnerGaps = r.Checks.HasFlag(EngineCheck.PartnerGl)
+            ? (await PeriodCloseCheckEndpoints.PartnerMissingAsync(conn, companyId, from, to)).Select(x => new EnginePartnerGap(x.Account, x.Count, x.Amount)).ToList() : null;
         return new(from, to, draft, drafts.Item1, drafts.Item2, costDirty, costOuts, fxBook, fxDirty, fxStale, open, neg.Item1, neg.Item2, dep, alloc,
-            depStale, allocStale);
+            depStale, allocStale, stockGaps, partnerGaps);
     }
 
     private static async Task<JsonElement> ReadBody(HttpContext ctx)

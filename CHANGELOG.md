@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: đối chiếu sổ cái khi kiểm tra trước khi xuất
+- **Nhập xuất tồn phân tích**: cảnh báo khi giá trị tồn kho tại "Đến ngày" lệch số dư sổ cái TK hàng tồn kho (152, 153, 155, 156…), ghi từng TK: kho, sổ cái, chênh lệch;
+  nút **Xử lý** mở Tổng hợp chi tiết vật tư, hàng hoá theo TK (S11-DN).
+- **Phát sinh công nợ phân tích**: cảnh báo các dòng hạch toán trong kỳ vào TK theo dõi đối tượng mà thiếu đối tượng (thường từ dữ liệu cũ / nhập ngoài).
+- Cùng cách đối chiếu với Kiểm tra trước khi khoá sổ.
+
 ## 2026-12-14 — Báo cáo phân tích: cảnh báo khấu hao / phân bổ đã trích nhưng chưa cập nhật
 - Kiểm tra trước khi xuất của TSCĐ phân tích, Chi phí phân tích, Lãi lỗ vụ việc phân tích báo thêm các tháng **đã trích khấu hao / phân bổ CCDC nhưng tài sản thay đổi
   sau đó** (thêm, sửa, ghi giảm, đánh giá lại…) khiến số đã trích khác số tính lại — cùng cách so với màn Thực hiện cuối kỳ. Nút **Xử lý** mở Thực hiện cuối kỳ để chạy lại.
