@@ -1,0 +1,69 @@
+using System.Data;
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+/// <summary>
+/// Phạm vi xem dữ liệu CRM (227). crm.all (hoặc quản trị) → mọi bản ghi của đơn vị; không có → bản ghi do mình phụ trách và của thành viên các nhóm
+/// mình làm trưởng nhóm; bản ghi chưa có người phụ trách → người tạo. Bản ghi ngoài phạm vi trả 404 như không có.
+/// SQL: truyền @vis (int[] hoặc null) và @me; ghép điều kiện <see cref="Opp"/>, <see cref="Lead"/>, <see cref="Activity"/>.
+/// </summary>
+public static class CrmScope
+{
+    /// <summary>Người dùng mình được xem dữ liệu CRM; null = không giới hạn.</summary>
+    public static async Task<int[]?> VisibleAsync(IDbConnection conn, HttpContext ctx, IDbTransaction? tx = null)
+    {
+        if (ctx.User.HasPerm(Perm.CrmAll)) return null;
+        var me = ctx.UserId();
+        var team = await conn.QueryAsync<int>("""
+            select m.user_id from crm_team_members m join crm_teams t on t.id = m.team_id
+            where t.company_id = @companyId and t.manager_id = @me and t.is_active
+            """, new { companyId = ctx.CompanyId(), me }, tx);
+        return team.Append(me).Distinct().ToArray();
+    }
+
+    public const string Opp = "(@vis::int[] is null or o.owner_id = any(@vis) or (o.owner_id is null and o.created_by = @me))";
+    public const string Lead = "(@vis::int[] is null or l.owner_id = any(@vis) or (l.owner_id is null and l.created_by = @me))";
+    /// <summary>Hoạt động: người thực hiện trong phạm vi, hoặc gắn cơ hội / khách tiềm năng trong phạm vi.</summary>
+    public const string Activity = """
+        (@vis::int[] is null or a.user_id = any(@vis)
+         or exists(select 1 from crm_opportunities xo where xo.id = a.opportunity_id and (xo.owner_id = any(@vis) or (xo.owner_id is null and xo.created_by = @me)))
+         or exists(select 1 from crm_leads xl where xl.id = a.lead_id and (xl.owner_id = any(@vis) or (xl.owner_id is null and xl.created_by = @me))))
+        """;
+
+    private static async Task EnsureAsync(IDbConnection conn, HttpContext ctx, IDbTransaction? tx, string table, int id, string label)
+    {
+        var vis = await VisibleAsync(conn, ctx, tx);
+        if (vis is null) return;
+        var row = await conn.QuerySingleOrDefaultAsync<(int? Owner, int? CreatedBy)?>($"select owner_id, created_by from {table} where id = @id and company_id = @companyId",
+            new { id, companyId = ctx.CompanyId() }, tx);
+        if (row is null || !CrmRules.CanSee(vis, row.Value.Owner, row.Value.CreatedBy, ctx.UserId()))
+            throw new ErpException($"Không tìm thấy {label}.", 404);
+    }
+
+    public static Task EnsureOppAsync(IDbConnection conn, HttpContext ctx, int id, IDbTransaction? tx = null)
+        => EnsureAsync(conn, ctx, tx, "crm_opportunities", id, "cơ hội");
+
+    public static Task EnsureLeadAsync(IDbConnection conn, HttpContext ctx, int id, IDbTransaction? tx = null)
+        => EnsureAsync(conn, ctx, tx, "crm_leads", id, "khách tiềm năng");
+
+    public static async Task EnsureActivityAsync(IDbConnection conn, HttpContext ctx, int id)
+    {
+        var vis = await VisibleAsync(conn, ctx);
+        if (vis is null) return;
+        if (!await conn.ExecuteScalarAsync<bool>($"select exists(select 1 from crm_activities a where a.id = @id and a.company_id = @companyId and {Activity})",
+                new { id, companyId = ctx.CompanyId(), vis, me = ctx.UserId() }))
+            throw new ErpException("Không tìm thấy hoạt động.", 404);
+    }
+
+    /// <summary>Người được giao (phụ trách / thực hiện) phải trong phạm vi của người giao — nhân viên không giao việc cho người ngoài nhóm mình.</summary>
+    public static async Task EnsureAssignableAsync(IDbConnection conn, HttpContext ctx, int? userId, IDbTransaction? tx = null)
+    {
+        if (userId is not int u) return;
+        var vis = await VisibleAsync(conn, ctx, tx);
+        if (vis is not null && !vis.Contains(u))
+            throw new ErpException("Chỉ giao cho bản thân hoặc thành viên nhóm bạn làm trưởng nhóm (cần quyền xem mọi dữ liệu CRM để giao cho người khác).", 403);
+    }
+}

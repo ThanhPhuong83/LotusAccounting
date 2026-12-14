@@ -37,6 +37,7 @@ public static class SystemEndpoints
         [Perm.BudgetEdit] = "Lập/sửa ngân sách, thông tin dự án",
         [Perm.CrmView] = "Xem cơ hội bán hàng, lịch chăm sóc khách (CRM)",
         [Perm.CrmEdit] = "Thêm/sửa cơ hội bán hàng, hoạt động CRM",
+        [Perm.CrmAll] = "Xem / sửa mọi dữ liệu CRM của đơn vị (không có: chỉ của mình và thành viên nhóm mình làm trưởng nhóm); quản lý nhóm bán hàng, chuyển giao khách",
         [Perm.EInvoiceIssue] = "Lập, phát hành, huỷ hoá đơn điện tử",
         [Perm.AiUse] = "Dùng trợ lý AI hỏi đáp số liệu (gửi câu hỏi và số liệu tra được tới nhà cung cấp AI)",
         [Perm.AiInsights] = "Dùng AI viết nhận xét tình hình tài chính (gửi số liệu tổng hợp tới nhà cung cấp AI)",

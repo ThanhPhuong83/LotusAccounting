@@ -112,6 +112,13 @@ public static class CrmRules
     /// <summary>Khoá so trùng điện thoại trong SQL: 9 chữ số cuối (gộp 0xxx / +84xxx / 84xxx).</summary>
     public static string? PhoneTail(string? s) => PhoneKey(s) is { } k ? k[^Math.Min(9, k.Length)..] : null;
 
+    /// <summary>
+    /// Thấy bản ghi CRM (227): visible = null (crm.all) → mọi bản ghi; ngược lại người phụ trách thuộc danh sách (mình + thành viên nhóm mình quản lý);
+    /// chưa có người phụ trách → người tạo.
+    /// </summary>
+    public static bool CanSee(IReadOnlyCollection<int>? visible, int? ownerId, int? createdBy, int me)
+        => visible is null || (ownerId is int o ? visible.Contains(o) : createdBy == me);
+
     public const string Won = "won";
     public const string Lost = "lost";
     private static readonly Regex CodeRe = new("^[a-z0-9_]{1,20}$", RegexOptions.Compiled);

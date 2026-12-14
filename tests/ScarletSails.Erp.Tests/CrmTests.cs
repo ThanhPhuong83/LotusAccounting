@@ -119,4 +119,17 @@ public class CrmTests
         Assert.False(d.ContainsKey("won"));
         Assert.Equal((2, 4.0m), CrmRules.StageDurations(ch, now, includeOpen: true)["proposal"]);
     }
+
+    [Fact]
+    public void Visibility_rule()
+    {
+        int[] mine = [7, 8];   // 7 = mình, 8 = thành viên nhóm mình quản lý
+        Assert.True(CrmRules.CanSee(null, 99, 99, 7));     // crm.all
+        Assert.True(CrmRules.CanSee(mine, 7, 1, 7));
+        Assert.True(CrmRules.CanSee(mine, 8, 1, 7));
+        Assert.False(CrmRules.CanSee(mine, 9, 7, 7));      // người khác phụ trách — kể cả mình tạo
+        Assert.True(CrmRules.CanSee(mine, null, 7, 7));    // chưa giao: người tạo
+        Assert.False(CrmRules.CanSee(mine, null, 9, 7));
+        Assert.Contains(ScarletSails.Erp.Api.Infrastructure.Perm.CrmAll, ScarletSails.Erp.Api.Infrastructure.Perm.All);
+    }
 }

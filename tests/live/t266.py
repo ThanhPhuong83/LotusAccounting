@@ -72,7 +72,7 @@ if step == "run":
                                     "is_supplier": False, "is_employee": False, "is_active": True}, token=A)["id"]
     call("POST", "/crm/contacts", {"partner_id": kh, "full_name": "Ong Co San", "title": None, "department": None, "phone": None, "mobile": "0903 111 222",
                                    "email": "a@cosan.vn", "birthday": None, "decision_role": None, "is_primary": True, "is_active": True, "note": None}, token=A)
-    perms = ["crm.view", "crm.edit", "cat.view"]
+    perms = ["crm.view", "crm.edit", "cat.view", "crm.all"]   # crm.all: kịch bản phân bổ cho người khác (quyền theo nhóm kiểm ở t268)
     st["roles"] = [call("POST", "/roles", {"code": "T266R", "name": "Ban hang 266", "permissions": perms}, token=A)["id"],
                    call("POST", "/roles", {"code": "T266V", "name": "Xem 266", "permissions": ["crm.view"]}, token=A)["id"]]
     save()

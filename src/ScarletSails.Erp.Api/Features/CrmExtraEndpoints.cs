@@ -56,10 +56,11 @@ public static class CrmExtraEndpoints
         {
             if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
             var companyId = ctx.CompanyId();
-            var p = new { companyId, from = from.Date, to = to.Date.AddDays(1) };
             await using var conn = await db.OpenAsync();
+            // Phạm vi CRM (227): không có crm.all → chỉ số liệu của mình và nhóm mình quản lý.
+            var p = new { companyId, from = from.Date, to = to.Date.AddDays(1), vis = await CrmScope.VisibleAsync(conn, ctx), me = ctx.UserId() };
             var owners = await conn.QueryAsync("""
-                with o as (select * from crm_opportunities where company_id = @companyId)
+                with o as (select * from crm_opportunities o where company_id = @companyId and (@vis::int[] is null or o.owner_id = any(@vis) or (o.owner_id is null and o.created_by = @me)))
                 select coalesce(u.full_name, '(Chưa giao)') as owner_name, o.owner_id,
                        count(*) filter (where o.created_at >= @from and o.created_at < @to) as created,
                        count(*) filter (where o.stage = 'won' and o.closed_at >= @from and o.closed_at < @to) as won,
@@ -80,11 +81,11 @@ public static class CrmExtraEndpoints
                        count(*) filter (where stage = 'won' and closed_at >= @from and closed_at < @to) as won,
                        count(*) filter (where stage = 'lost' and closed_at >= @from and closed_at < @to) as lost,
                        coalesce(sum(expected_value) filter (where stage = 'won' and closed_at >= @from and closed_at < @to), 0) as won_value
-                from crm_opportunities where company_id = @companyId group by 1 order by won_value desc, created desc
+                from crm_opportunities o where company_id = @companyId and (@vis::int[] is null or o.owner_id = any(@vis) or (o.owner_id is null and o.created_by = @me)) group by 1 order by won_value desc, created desc
                 """, p);
             var reasons = await conn.QueryAsync("""
                 select coalesce(nullif(trim(lost_reason), ''), '(Không ghi lý do)') as reason, count(*) as count, coalesce(sum(expected_value), 0) as value
-                from crm_opportunities where company_id = @companyId and stage = 'lost' and closed_at >= @from and closed_at < @to
+                from crm_opportunities o where company_id = @companyId and stage = 'lost' and closed_at >= @from and closed_at < @to and (@vis::int[] is null or o.owner_id = any(@vis) or (o.owner_id is null and o.created_by = @me))
                 group by 1 order by count desc, value desc
                 """, p);
             return Results.Ok(new { owners, sources, reasons });

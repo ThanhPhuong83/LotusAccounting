@@ -1020,3 +1020,8 @@
 - Trong chuỗi nội suy viết `{x:dd'/'MM'/'yyyy}` và `{x:HH':'mm}` (dấu trong nháy đơn) hoặc `ToString(..., CultureInfo.InvariantCulture)` — '/' và ':' trần là dấu tách theo culture máy chủ. Định dạng gửi hệ thống ngoài (XML, mã) luôn InvariantCulture. `CultureFormatTests` chạy dưới fi-FI / de-DE.
 - 220 lịch hỏi trợ lý: chạy bằng quyền người lập dựng lại từ vai trò mỗi lần (`AiScheduleService.OwnerAsync`, như `ReportScheduleService.OwnerProblemAsync`); lịch chỉ gọi `ChatAsync` — thao tác ghi vẫn qua đề xuất chờ duyệt, KHÔNG thêm đường tự duyệt. Tác vụ nền mới → cập nhật danh sách trong t237 (JOBS) và số đếm erp-237.
 - 223: đề xuất SỬA (chứng từ, hoá đơn, đơn hàng) phải truyền số hiện tại vào input lưu (VoucherNo / OrderNo) — `SaveOrderInTx` cấp số mới khi OrderNo trống. Kịch bản kiểm trạng thái trợ lý (`/assistant/status` → agent) theo từng trường, không so cả khối (đã vỡ 2 lần khi thêm trường).
+
+## CRM đợt 1 (224–227)
+- Giai đoạn cơ hội lưu theo MÃ (`crm_opportunities.stage`) trong quy trình (`pipeline_id`); `won` / `lost` cố định trong mọi quy trình — truy vấn / báo cáo cứ dùng hai mã này. Đơn vị mới: `CrmPipelineEndpoints.EnsureDefaultAsync` tạo quy trình mặc định khi dùng lần đầu. Lịch sử giai đoạn ghi bằng trigger (mọi đường đổi stage).
+- Phạm vi CRM (227): mọi truy vấn / thao tác cơ hội, lead, hoạt động mới phải qua `CrmScope` (điều kiện SQL với @vis / @me, Ensure*Async, EnsureAssignableAsync). Kịch bản thử cần thao tác chéo người dùng thì cấp `crm.all` cho vai trò thử.
+- Tìm trùng điện thoại: 9 chữ số cuối (`CrmRules.PhoneTail`), email lower, MST. Lucide `Contact` trùng tên kiểu DOM — thiếu import tsc không báo.

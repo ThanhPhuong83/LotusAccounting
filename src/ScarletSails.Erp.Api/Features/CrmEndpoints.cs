@@ -29,6 +29,7 @@ public static class CrmEndpoints
         {
             await using var conn = await db.OpenAsync();
             await CrmPipelineEndpoints.EnsureDefaultAsync(conn, null, ctx.CompanyId());
+            var vis = await CrmScope.VisibleAsync(conn, ctx);
             return Results.Ok(await conn.QueryAsync("""
                 select o.id, o.code, o.name, o.partner_id, p.code as partner_code, coalesce(p.name, o.company_name) as customer,
                        o.contact_name, o.phone, o.email, o.source, o.stage, o.expected_value, o.probability,
@@ -47,17 +48,19 @@ public static class CrmEndpoints
                 left join orders ord on ord.id = o.order_id
                 where o.company_id = @companyId
                   and (@stage::text is null or o.stage = @stage) and (@pipelineId::int is null or o.pipeline_id = @pipelineId)
+                  and (@vis::int[] is null or o.owner_id = any(@vis) or (o.owner_id is null and o.created_by = @me))
                   and (@ownerId::int is null or o.owner_id = @ownerId)
                   and (@open::boolean is null or (@open and o.stage not in ('won','lost')) or (not @open and o.stage in ('won','lost')))
                   and (@q::text is null or o.name ilike '%' || @q || '%' or o.code ilike '%' || @q || '%'
                        or coalesce(p.name, o.company_name, '') ilike '%' || @q || '%' or coalesce(o.contact_name, '') ilike '%' || @q || '%')
                 order by o.id desc
-                """, new { companyId = ctx.CompanyId(), stage, ownerId, q = string.IsNullOrWhiteSpace(q) ? null : q.Trim(), open, pipelineId }));
+                """, new { companyId = ctx.CompanyId(), stage, ownerId, q = string.IsNullOrWhiteSpace(q) ? null : q.Trim(), open, pipelineId, vis, me = ctx.UserId() }));
         }).RequirePerm(Perm.CrmView);
 
         g.MapGet("/opportunities/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await CrmScope.EnsureOppAsync(conn, ctx, id);
             var o = await conn.QuerySingleOrDefaultAsync("""
                 select o.*, o.expected_close::timestamp as expected_close, p.name as partner_name, u.full_name as owner_name, ord.order_no, ord.kind as order_kind,
                        ct.full_name as contact_full_name, ct.title as contact_title, ct.phone as contact_phone, ct.mobile as contact_mobile, ct.email as contact_email
@@ -82,14 +85,17 @@ public static class CrmEndpoints
         }).RequirePerm(Perm.CrmView);
 
         // Người dùng được chọn làm người phụ trách / người thực hiện: đang hoạt động và vào được đơn vị.
+        // Không có crm.all: chỉ bản thân và thành viên nhóm mình làm trưởng nhóm (người giao được).
         g.MapGet("/owners", async (HttpContext ctx, Db db) =>
         {
             await using var conn = await db.OpenAsync();
+            var vis = await CrmScope.VisibleAsync(conn, ctx);
             return Results.Ok(await conn.QueryAsync("""
                 select u.id, u.username, u.full_name, u.email from users u
                 where u.is_active and (u.is_admin or exists(select 1 from user_companies uc where uc.user_id = u.id and uc.company_id = @companyId))
+                  and (@vis::int[] is null or u.id = any(@vis))
                 order by u.full_name
-                """, new { companyId = ctx.CompanyId() }));
+                """, new { companyId = ctx.CompanyId(), vis }));
         }).RequirePerm(Perm.CrmView);
 
         // Gửi ngay thư nhắc các việc quá hạn (bình thường máy chủ tự gửi định kỳ).
@@ -113,6 +119,7 @@ public static class CrmEndpoints
         {
             if (input.Stage == "lost" && string.IsNullOrWhiteSpace(input.LostReason)) throw new ErpException("Nhập lý do không thành công.");
             await using var conn = await db.OpenAsync();
+            await CrmScope.EnsureOppAsync(conn, ctx, id);
             var pid = await conn.ExecuteScalarAsync<int?>("select pipeline_id from crm_opportunities where id = @id and company_id = @companyId", new { id, companyId = ctx.CompanyId() })
                 ?? await CrmPipelineEndpoints.EnsureDefaultAsync(conn, null, ctx.CompanyId());
             var stg = await CrmPipelineEndpoints.StageAsync(conn, null, pid, input.Stage);
@@ -132,6 +139,7 @@ public static class CrmEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
+            await CrmScope.EnsureOppAsync(conn, ctx, id);
             await using var tx = await conn.BeginTransactionAsync();
             var o = await conn.QuerySingleOrDefaultAsync<ConvertRow>("""
                 select partner_id as "PartnerId", company_name as "CompanyName", contact_name as "ContactName", phone as "Phone", email as "Email"
@@ -160,6 +168,7 @@ public static class CrmEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
+            await CrmScope.EnsureOppAsync(conn, ctx, id);
             var kind = await conn.ExecuteScalarAsync<string?>("select kind from orders where id = @OrderId and company_id = @companyId", new { input.OrderId, companyId });
             if (kind is not ("SO" or "QT")) throw new ErpException("Đơn đặt hàng / báo giá không hợp lệ.");
             // Gắn báo giá: cơ hội sang "Gửi báo giá" (không lùi giai đoạn đã xa hơn); gắn đơn đặt hàng: thắng.
@@ -185,6 +194,7 @@ public static class CrmEndpoints
         g.MapDelete("/opportunities/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await CrmScope.EnsureOppAsync(conn, ctx, id);
             var n = await conn.ExecuteAsync("delete from crm_opportunities where id = @id and company_id = @companyId and order_id is null", new { id, companyId = ctx.CompanyId() });
             if (n == 0) throw new ErpException("Không xoá được: không tìm thấy hoặc cơ hội đã có đơn hàng.", 409);
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "delete", "crm_opportunities", id);
@@ -195,6 +205,7 @@ public static class CrmEndpoints
         g.MapGet("/activities", async (HttpContext ctx, Db db, bool? done, bool? mine, DateTime? from, DateTime? to) =>
         {
             await using var conn = await db.OpenAsync();
+            var vis = await CrmScope.VisibleAsync(conn, ctx);
             return Results.Ok(await conn.QueryAsync("""
                 select a.id, a.kind, a.subject, a.due_at, a.done, a.note, a.created_at, a.user_id, u.full_name as user_name,
                        a.opportunity_id, o.code as opportunity_code, o.name as opportunity_name, a.lead_id, ld.code as lead_code,
@@ -205,14 +216,14 @@ public static class CrmEndpoints
                 left join partners p on p.id = a.partner_id
                 left join partners op on op.id = o.partner_id
                 left join crm_leads ld on ld.id = a.lead_id
-                where a.company_id = @companyId
+                where a.company_id = @companyId and $$ACT$$
                   and (@done::boolean is null or a.done = @done)
                   and (not coalesce(@mine, false) or a.user_id = @userId)
                   and (@from::date is null or coalesce(a.due_at, a.created_at)::date >= @from::date)
                   and (@to::date is null or coalesce(a.due_at, a.created_at)::date <= @to::date)
                 order by a.done, coalesce(a.due_at, a.created_at)
                 limit 2000
-                """, new { companyId = ctx.CompanyId(), done, mine, userId = ctx.UserId(), from, to }));
+                """.Replace("$$ACT$$", CrmScope.Activity), new { companyId = ctx.CompanyId(), done, mine, userId = ctx.UserId(), from, to, vis, me = ctx.UserId() }));
         }).RequirePerm(Perm.CrmView);
 
         g.MapPost("/activities", (HttpContext ctx, Db db, ActivityInput input) => SaveActivity(ctx, db, null, input)).RequirePerm(Perm.CrmEdit);
@@ -220,12 +231,14 @@ public static class CrmEndpoints
         g.MapPost("/activities/{id:int}/done", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await CrmScope.EnsureActivityAsync(conn, ctx, id);
             var n = await conn.ExecuteAsync("update crm_activities set done = not done where id = @id and company_id = @companyId", new { id, companyId = ctx.CompanyId() });
             return n == 0 ? throw new ErpException("Không tìm thấy hoạt động.", 404) : Results.Ok();
         }).RequirePerm(Perm.CrmEdit);
         g.MapDelete("/activities/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await CrmScope.EnsureActivityAsync(conn, ctx, id);
             var n = await conn.ExecuteAsync("delete from crm_activities where id = @id and company_id = @companyId", new { id, companyId = ctx.CompanyId() });
             return n == 0 ? throw new ErpException("Không tìm thấy hoạt động.", 404) : Results.Ok();
         }).RequirePerm(Perm.CrmEdit);
@@ -236,20 +249,22 @@ public static class CrmEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             var pid = pipelineId ?? await CrmPipelineEndpoints.EnsureDefaultAsync(conn, null, companyId);
+            var vis = await CrmScope.VisibleAsync(conn, ctx);
+            var me = ctx.UserId();
             var stages = await conn.QueryAsync("""
                 select stage, count(*) as count, coalesce(sum(expected_value), 0) as value,
                        coalesce(sum(round(expected_value * probability / 100, 0)), 0) as weighted
-                from crm_opportunities where company_id = @companyId and pipeline_id = @pid group by stage
-                """, new { companyId, pid });
+                from crm_opportunities o where company_id = @companyId and pipeline_id = @pid and (@vis::int[] is null or o.owner_id = any(@vis) or (o.owner_id is null and o.created_by = @me)) group by stage
+                """, new { companyId, pid, vis, me });
             var closed = await conn.QuerySingleAsync<(long Won, long Lost, decimal WonValue)>("""
                 select count(*) filter (where stage = 'won'), count(*) filter (where stage = 'lost'),
                        coalesce(sum(expected_value) filter (where stage = 'won'), 0)
-                from crm_opportunities where company_id = @companyId and closed_at >= now() - interval '12 months'
-                """, new { companyId });
+                from crm_opportunities o where company_id = @companyId and closed_at >= now() - interval '12 months' and (@vis::int[] is null or o.owner_id = any(@vis) or (o.owner_id is null and o.created_by = @me))
+                """, new { companyId, vis, me });
             var overdue = await conn.ExecuteScalarAsync<long>(
-                "select count(*) from crm_activities where company_id = @companyId and not done and due_at < now()", new { companyId });
+                $"select count(*) from crm_activities a where company_id = @companyId and not done and due_at < now() and {CrmScope.Activity}", new { companyId, vis, me });
             var today = await conn.ExecuteScalarAsync<long>(
-                "select count(*) from crm_activities where company_id = @companyId and not done and due_at::date = current_date", new { companyId });
+                $"select count(*) from crm_activities a where company_id = @companyId and not done and due_at::date = current_date and {CrmScope.Activity}", new { companyId, vis, me });
             return Results.Ok(new
             {
                 stages, won = closed.Won, lost = closed.Lost, won_value = closed.WonValue,
@@ -299,6 +314,8 @@ public static class CrmEndpoints
             throw new ErpException("Khách hàng không thuộc đơn vị đang làm việc.");
         if (input.OwnerId is int uid && !await UserInCompany(conn, tx, uid, companyId))
             throw new ErpException("Người phụ trách phải là người dùng đang hoạt động, được vào đơn vị này.");
+        if (id is int sid) await CrmScope.EnsureOppAsync(conn, ctx, sid, tx);
+        await CrmScope.EnsureAssignableAsync(conn, ctx, input.OwnerId, tx);
         await CrmContactEndpoints.EnsureContactAsync(conn, tx, companyId, input.ContactId, input.PartnerId);
         // Quy trình: chọn / giữ nguyên / mặc định; giai đoạn phải thuộc quy trình (đang dùng, hoặc giữ nguyên giai đoạn hiện tại đã tắt).
         var cur = id is int eid ? await conn.QuerySingleOrDefaultAsync<(int? Pipeline, string Stage)?>("select pipeline_id, stage from crm_opportunities where id = @eid and company_id = @companyId",
@@ -369,6 +386,10 @@ public static class CrmEndpoints
             throw new ErpException("Khách hàng không thuộc đơn vị đang làm việc.");
         if (input.UserId is int au && !await UserInCompany(conn, null, au, companyId))
             throw new ErpException("Người thực hiện phải là người dùng đang hoạt động, được vào đơn vị này.");
+        if (id is int aid) await CrmScope.EnsureActivityAsync(conn, ctx, aid);
+        if (input.OpportunityId is int vo) await CrmScope.EnsureOppAsync(conn, ctx, vo);
+        if (input.LeadId is int vl) await CrmScope.EnsureLeadAsync(conn, ctx, vl);
+        await CrmScope.EnsureAssignableAsync(conn, ctx, input.UserId);
         if (input.LeadId is int lid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from crm_leads where id = @lid and company_id = @companyId)", new { lid, companyId }))
             throw new ErpException("Khách tiềm năng không thuộc đơn vị đang làm việc.");
         var actPartner = input.PartnerId ?? (input.OpportunityId is int o3

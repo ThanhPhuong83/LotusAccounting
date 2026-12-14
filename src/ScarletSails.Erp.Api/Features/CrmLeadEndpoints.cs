@@ -59,14 +59,16 @@ public static class CrmLeadEndpoints
         g.MapGet("", async (HttpContext ctx, Db db, string? status, int? ownerId, string? source, string? q) =>
         {
             await using var conn = await db.OpenAsync();
+            var vis = await CrmScope.VisibleAsync(conn, ctx);
             var rows = await conn.QueryAsync($"""
                 {ListSql}
                 where l.company_id = @companyId and (@status::text is null or l.status = @status or (@status = 'open' and l.status in ('new', 'contacted', 'qualified')))
-                  and (@ownerId::int is null or l.owner_id = @ownerId) and (@source::text is null or l.source = @source)
+                  and (@ownerId::int is null or l.owner_id = @ownerId) and (@source::text is null or l.source = @source) and (@vis::int[] is null or l.owner_id = any(@vis) or (l.owner_id is null and l.created_by = @me))
                   and (@q::text is null or l.code ilike '%' || @q || '%' or coalesce(l.full_name, '') ilike '%' || @q || '%' or coalesce(l.company_name, '') ilike '%' || @q || '%'
                        or coalesce(l.email, '') ilike '%' || @q || '%' or (regexp_replace(@q, '\D', '', 'g') <> '' and regexp_replace(coalesce(l.phone, ''), '\D', '', 'g') like '%' || regexp_replace(@q, '\D', '', 'g') || '%'))
                 order by l.id desc limit 5000
-                """, new { companyId = ctx.CompanyId(), status = string.IsNullOrWhiteSpace(status) ? null : status, ownerId, source, q = string.IsNullOrWhiteSpace(q) ? null : q.Trim() });
+                """, new { companyId = ctx.CompanyId(), status = string.IsNullOrWhiteSpace(status) ? null : status, ownerId, source, q = string.IsNullOrWhiteSpace(q) ? null : q.Trim(),
+                    vis, me = ctx.UserId() });
             return Results.Ok(new { rows, statuses = CrmRules.LeadStatuses.Select(x => new { code = x.Key, label = x.Value }) });
         }).RequirePerm(Perm.CrmView);
 
@@ -86,6 +88,7 @@ public static class CrmLeadEndpoints
         g.MapGet("/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await CrmScope.EnsureLeadAsync(conn, ctx, id);
             var l = await conn.QuerySingleOrDefaultAsync($"{ListSql} where l.id = @id and l.company_id = @companyId", new { id, companyId = ctx.CompanyId() })
                 ?? throw new ErpException("Không tìm thấy khách tiềm năng.", 404);
             var acts = await conn.QueryAsync("""
@@ -102,6 +105,7 @@ public static class CrmLeadEndpoints
         g.MapPost("/{id:int}/status", async (HttpContext ctx, Db db, int id, LeadStatusInput input) =>
         {
             await using var conn = await db.OpenAsync();
+            await CrmScope.EnsureLeadAsync(conn, ctx, id);
             var from = await conn.ExecuteScalarAsync<string?>("select status from crm_leads where id = @id and company_id = @companyId", new { id, companyId = ctx.CompanyId() })
                 ?? throw new ErpException("Không tìm thấy khách tiềm năng.", 404);
             if (CrmRules.CheckLeadStatus(from, input.Status, input.Reason) is { } err) throw new ErpException(err);
@@ -119,9 +123,13 @@ public static class CrmLeadEndpoints
             await using var conn = await db.OpenAsync();
             if (!await CrmEndpoints.UserInCompany(conn, null, input.OwnerId, ctx.CompanyId()))
                 throw new ErpException("Người phụ trách phải là người dùng đang hoạt động, được vào đơn vị này.");
+            await CrmScope.EnsureAssignableAsync(conn, ctx, input.OwnerId);
+            var vis = await CrmScope.VisibleAsync(conn, ctx);
+            // Chỉ phân bổ lead trong phạm vi của người phân bổ.
             var n = await conn.ExecuteAsync("""
-                update crm_leads set owner_id = @OwnerId, updated_at = now() where company_id = @companyId and id = any(@ids) and status <> 'converted'
-                """, new { input.OwnerId, companyId = ctx.CompanyId(), ids = input.Ids.Distinct().ToArray() });
+                update crm_leads l set owner_id = @OwnerId, updated_at = now() where l.company_id = @companyId and l.id = any(@ids) and l.status <> 'converted'
+                  and (@vis::int[] is null or l.owner_id = any(@vis) or (l.owner_id is null and l.created_by = @me))
+                """, new { input.OwnerId, companyId = ctx.CompanyId(), ids = input.Ids.Distinct().ToArray(), vis, me = ctx.UserId() });
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "assign", "crm_leads", null, $"{n} khách tiềm năng → người dùng #{input.OwnerId}");
             return Results.Ok(new { assigned = n });
         }).RequirePerm(Perm.CrmEdit);
@@ -132,6 +140,7 @@ public static class CrmLeadEndpoints
         g.MapDelete("/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await CrmScope.EnsureLeadAsync(conn, ctx, id);
             var code = await conn.ExecuteScalarAsync<string?>("delete from crm_leads where id = @id and company_id = @companyId and status <> 'converted' returning code",
                 new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không xoá được: không tìm thấy hoặc khách tiềm năng đã chuyển thành khách hàng.", 409);
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "delete", "crm_leads", id, code);
@@ -147,6 +156,8 @@ public static class CrmLeadEndpoints
         await using var tx = await conn.BeginTransactionAsync();
         if (i.OwnerId is int uid && !await CrmEndpoints.UserInCompany(conn, tx, uid, companyId))
             throw new ErpException("Người phụ trách phải là người dùng đang hoạt động, được vào đơn vị này.");
+        if (id is int lid) await CrmScope.EnsureLeadAsync(conn, ctx, lid, tx);
+        await CrmScope.EnsureAssignableAsync(conn, ctx, i.OwnerId, tx);
         var p = new
         {
             id, companyId, i.FullName, i.Title, i.CompanyName, i.TaxCode, i.Phone, i.Email, i.Address, i.Source, i.Interest, i.ExpectedValue,
@@ -190,6 +201,7 @@ public static class CrmLeadEndpoints
     {
         var companyId = ctx.CompanyId();
         await using var conn = await db.OpenAsync();
+        await CrmScope.EnsureLeadAsync(conn, ctx, id);
         await using var tx = await conn.BeginTransactionAsync();
         var l = await conn.QuerySingleOrDefaultAsync<LeadRow>("""
             select id as "Id", code as "Code", full_name as "FullName", title as "Title", company_name as "CompanyName", tax_code as "TaxCode", phone as "Phone",

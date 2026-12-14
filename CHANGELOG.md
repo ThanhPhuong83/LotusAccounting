@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — CRM: quyền xem theo người phụ trách / nhóm bán hàng
+- Quyền mới **Xem / sửa mọi dữ liệu CRM của đơn vị** (`crm.all`). Người dùng CRM **không có** quyền này chỉ thấy và thao tác cơ hội, khách tiềm năng, việc chăm sóc do mình phụ trách (bản ghi chưa giao: người tạo); mở bản ghi của người khác báo không tìm thấy; chỉ giao việc / phân bổ cho bản thân hoặc thành viên nhóm mình. Tổng quan và hiệu quả bán hàng tính theo phạm vi này. Người liên hệ, phân hạng khách theo danh mục khách hàng (không giới hạn).
+- Màn mới **CRM › Nhóm bán hàng**: nhóm gồm trưởng nhóm và thành viên — trưởng nhóm thấy, giao việc được cho thành viên. **Chuyển giao khách**: chuyển toàn bộ cơ hội đang mở, khách tiềm năng chưa chuyển và việc chưa xong của một nhân viên (nghỉ việc / đổi tuyến) sang người khác; ghi nhật ký kiểm toán.
+- Giữ nguyên cách dùng hiện tại: các vai trò đang có quyền xem CRM được cấp thêm `crm.all`; quản trị bỏ quyền này ở vai trò nhân viên bán hàng khi muốn giới hạn.
+
 ## 2026-12-14 — CRM: quy trình bán hàng và giai đoạn cấu hình được
 - Màn mới **CRM › Quy trình bán hàng** (quản trị): mỗi đơn vị có thể có nhiều quy trình (VD bán lẻ, dự án), chọn một quy trình mặc định. Mỗi quy trình có các giai đoạn tự đặt: tên, mã, xác suất mặc định, thứ tự, màu, **số ngày đứng yên tối đa** (quá thì cảnh báo); tắt / xoá giai đoạn không dùng (giai đoạn đang có cơ hội không xoá được). Hai giai đoạn kết thúc *Thành công* / *Không thành* có sẵn trong mọi quy trình (đổi tên được, không xoá).
 - Dữ liệu cũ: mỗi đơn vị có sẵn quy trình "Mặc định" với 6 giai đoạn như trước, cơ hội cũ gắn quy trình này — không đổi cách dùng.
