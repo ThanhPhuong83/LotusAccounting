@@ -162,7 +162,7 @@ public static class ChangeLogRules
         ["ai_privacy"] = "Bảo vệ dữ liệu AI", ["ai_assistant_settings"] = "Cấu hình trợ lý", ["support_settings"] = "Thông tin hỗ trợ",
         ["api_keys"] = "Khoá API tích hợp", ["cycle_count_policies"] = "Chính sách kiểm kê", ["purchase_xml_maps"] = "Ánh xạ hoá đơn đầu vào",
         ["rpt_account_map"] = "Ánh xạ tài khoản báo cáo", ["change_log_settings"] = "Lưu nhật ký thay đổi", ["error_log_settings"] = "Cấu hình nhật ký lỗi", ["ops_settings"] = "Cấu hình vận hành", ["import_settings"] = "Cấu hình lịch sử nhập",
-        ["report_settings"] = "Phân quyền báo cáo", ["report_center_options"] = "Giữ nhật ký xem / xuất báo cáo", ["custom_reports"] = "Báo cáo tự thiết kế", ["bi_dashboards"] = "Dashboard BI", ["legal_documents"] = "Văn bản pháp luật", ["legal_param_reviews"] = "Soát tham số theo quy định", ["sms_settings"] = "Cấu hình tin nhắn SMS / Zalo", ["approval_reminder_settings"] = "Nhắc duyệt quá hạn", ["webhooks"] = "Webhook", ["grid_layouts"] = "Cấu hình cột bảng", ["screen_guides"] = "Hướng dẫn theo màn hình", ["issues"] = "Góp ý / báo lỗi", ["pdp_settings"] = "Bảo vệ dữ liệu cá nhân", ["pdp_requests"] = "Yêu cầu của chủ thể dữ liệu", ["job_overrides"] = "Điều khiển tác vụ nền", ["ldap_group_roles"] = "Nhóm thư mục → vai trò", ["passkey_settings"] = "Cấu hình passkey",
+        ["report_settings"] = "Phân quyền báo cáo", ["report_center_options"] = "Giữ nhật ký xem / xuất báo cáo", ["custom_reports"] = "Báo cáo tự thiết kế", ["bi_dashboards"] = "Dashboard BI", ["legal_documents"] = "Văn bản pháp luật", ["legal_param_reviews"] = "Soát tham số theo quy định", ["sms_settings"] = "Cấu hình tin nhắn SMS / Zalo", ["approval_reminder_settings"] = "Nhắc duyệt quá hạn", ["webhooks"] = "Webhook", ["grid_layouts"] = "Cấu hình cột bảng", ["screen_guides"] = "Hướng dẫn theo màn hình", ["issues"] = "Góp ý / báo lỗi", ["pdp_settings"] = "Bảo vệ dữ liệu cá nhân", ["pdp_requests"] = "Yêu cầu của chủ thể dữ liệu", ["job_overrides"] = "Điều khiển tác vụ nền", ["ldap_group_roles"] = "Nhóm thư mục → vai trò", ["passkey_settings"] = "Cấu hình passkey", ["ai_agent_settings"] = "Trợ lý AI lập chứng từ",
         ["vouchers"] = "Chứng từ", ["voucher_lines"] = "Dòng hạch toán", ["trade_lines"] = "Dòng hàng", ["orders"] = "Đơn hàng", ["order_lines"] = "Dòng đơn hàng",
     };
 
@@ -210,7 +210,7 @@ public static class ChangeLogRules
     public static string? ViewPermission(string table) => table switch
     {
         "vouchers" or "orders" => Infrastructure.Perm.VoucherView,
-        "ai_settings" or "ai_providers" or "ai_privacy" or "ai_assistant_settings" => Infrastructure.Perm.AiAdmin,
+        "ai_settings" or "ai_providers" or "ai_privacy" or "ai_assistant_settings" or "ai_agent_settings" => Infrastructure.Perm.AiAdmin,
         "companies" or "company_settings" or "users" or "roles" or "user_data_scopes" or "fiscal_periods" or "login_policy" or "ldap_settings"
             or "sso_providers" or "mail_settings" or "mail_templates" or "einvoice_settings" or "einvoice_connections" or "einvoice_series"
             or "budget_control_settings" or "credit_settings" or "rpt_settings" or "support_settings" or "api_keys" or "cycle_count_policies"

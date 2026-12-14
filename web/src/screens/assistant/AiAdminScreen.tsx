@@ -6,8 +6,9 @@ import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
 import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 import { AssistantConfigPanel, KnowledgePanel } from './AiAssistantConfig';
+import { AgentPanel } from './AiAgentScreens';
 
-type Tab = 'usage' | 'providers' | 'config' | 'knowledge' | 'quotas' | 'roles' | 'privacy' | 'log';
+type Tab = 'usage' | 'providers' | 'config' | 'knowledge' | 'quotas' | 'roles' | 'agent' | 'privacy' | 'log';
 type Preset = { code: string; name: string; kind: string; endpoint: string; model: string; local: boolean; note: string };
 type ProviderRow = {
   id: number; company_id: number | null; company_code: string | null; company_name: string | null; kind: string; kind_label: string; model: string;
@@ -20,7 +21,7 @@ type Quota = {
   id: number; username: string; full_name: string; is_active: boolean; role_name: string | null; has_ai: boolean; monthly_tokens: number | null;
   limit: number; used: number; enabled: boolean; last_used_at: string | null; percent: number | null;
 };
-type RoleAi = { id: number; code: string; name: string; users: number; ai_use: boolean; ai_insights: boolean; ai_admin: boolean };
+type RoleAi = { id: number; code: string; name: string; users: number; ai_use: boolean; ai_insights: boolean; ai_admin: boolean; ai_agent: boolean; voucher_edit: boolean };
 type Summary = {
   kpi: { requests: number; ok: number; errors: number; blocked: number; input_tokens: number; output_tokens: number; users: number };
   by_day: { day: string; requests: number; tokens: number }[];
@@ -55,7 +56,7 @@ export function AiAdminScreen() {
   return (
     <div className="split">
       <div className="panel-title panel-tabs">
-        {([['usage', 'Thống kê sử dụng'], ['providers', 'Nhà cung cấp AI'], ['config', 'Cấu hình trợ lý'], ['knowledge', 'Kho kiến thức'], ['quotas', 'Hạn mức người dùng'], ['roles', 'Quyền AI theo vai trò'], ['privacy', 'Bảo vệ dữ liệu'], ['log', 'Nhật ký']] as [Tab, string][]).map(([k, l]) => (
+        {([['usage', 'Thống kê sử dụng'], ['providers', 'Nhà cung cấp AI'], ['config', 'Cấu hình trợ lý'], ['knowledge', 'Kho kiến thức'], ['quotas', 'Hạn mức người dùng'], ['roles', 'Quyền AI theo vai trò'], ['agent', 'Trợ lý lập chứng từ'], ['privacy', 'Bảo vệ dữ liệu'], ['log', 'Nhật ký']] as [Tab, string][]).map(([k, l]) => (
           <button key={k} data-testid={`ai-tab-${k}`} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
@@ -72,6 +73,7 @@ export function AiAdminScreen() {
         {tab === 'knowledge' && <KnowledgePanel />}
         {tab === 'quotas' && <QuotasPanel />}
         {tab === 'roles' && <RolesPanel />}
+        {tab === 'agent' && <AgentPanel />}
         {tab === 'privacy' && <PrivacyPanel />}
         {tab === 'log' && from && to && <LogPanel from={from} to={to} />}
       </div>
@@ -414,9 +416,9 @@ function RolesPanel() {
     get<RoleAi[]>('/admin/ai/roles').then(setRows).catch((e) => toast(errorText(e), 'error'));
   }, []);
   useEffect(load, [load]);
-  async function toggle(r: RoleAi, k: 'ai_use' | 'ai_insights' | 'ai_admin', v: boolean) {
+  async function toggle(r: RoleAi, k: 'ai_use' | 'ai_insights' | 'ai_admin' | 'ai_agent', v: boolean) {
     try {
-      await put(`/admin/ai/roles/${r.id}`, { ai_use: r.ai_use, ai_insights: r.ai_insights, ai_admin: r.ai_admin, [k]: v });
+      await put(`/admin/ai/roles/${r.id}`, { ai_use: r.ai_use, ai_insights: r.ai_insights, ai_admin: r.ai_admin, ai_agent: r.ai_agent, [k]: v });
       setRows(rows.map((x) => (x.id === r.id ? { ...x, [k]: v } : x)));
       toast('Đã lưu — có hiệu lực khi người dùng đăng nhập lại.');
     } catch (e) {
@@ -426,13 +428,14 @@ function RolesPanel() {
   return (
     <div className="page-pad" style={{ maxWidth: 900 }} data-testid="ai-roles">
       <table className="mini-table">
-        <thead><tr><th>Vai trò</th><th className="num">Người dùng</th><th>Hỏi đáp số liệu</th><th>Nhận xét tài chính</th><th>Quản trị AI</th></tr></thead>
+        <thead><tr><th>Vai trò</th><th className="num">Người dùng</th><th>Hỏi đáp số liệu</th><th>Nhận xét tài chính</th><th>Quản trị AI</th><th>Lập chứng từ nháp</th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} data-testid={`ai-role-${r.code}`}>
               <td>{r.code} — {r.name}</td><td className="num">{r.users}</td>
-              {(['ai_use', 'ai_insights', 'ai_admin'] as const).map((k) => (
-                <td key={k}><input type="checkbox" checked={r[k]} onChange={(e) => toggle(r, k, e.target.checked)} /></td>
+              {(['ai_use', 'ai_insights', 'ai_admin', 'ai_agent'] as const).map((k) => (
+                <td key={k}><input type="checkbox" data-testid={`ai-role-${k}-${r.code}`} checked={r[k]} onChange={(e) => toggle(r, k, e.target.checked)} />
+                  {k === 'ai_agent' && r.ai_agent && !r.voucher_edit && <span className="text-err small"> thiếu quyền lập chứng từ</span>}</td>
               ))}
             </tr>
           ))}
@@ -440,6 +443,7 @@ function RolesPanel() {
       </table>
       <div className="muted small" style={{ marginTop: 8 }}>
         Hỏi đáp số liệu: gửi câu hỏi và số liệu tra được tới nhà cung cấp AI. Nhận xét tài chính: gửi số liệu tổng hợp (B01, B02, tiền, công nợ…). Quản trị AI: màn này.
+        Lập chứng từ nháp: trợ lý được đề xuất chứng từ, người hỏi duyệt từng đề xuất (cần cả quyền lập chứng từ; đơn vị phải bật ở tab Trợ lý lập chứng từ).
         Tài khoản quản trị (is_admin) luôn có mọi quyền. Quyền nằm trong phiên đăng nhập — đổi xong người dùng đăng nhập lại (hoặc kết thúc phiên ở Hệ thống › Phiên đăng nhập).
       </div>
     </div>

@@ -218,6 +218,7 @@ ServiceContractEndpoints.Map(api);
 ExportEndpoints.Map(api);
 EInvoiceEndpoints.Map(api);
 AssistantEndpoints.Map(api);
+AssistantAgent.Map(api);
 AiAdminEndpoints.Map(api);
 MailEndpoints.Map(api);
 PrintEndpoints.Map(api);

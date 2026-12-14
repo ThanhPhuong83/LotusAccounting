@@ -41,6 +41,7 @@ public static class SystemEndpoints
         [Perm.AiUse] = "Dùng trợ lý AI hỏi đáp số liệu (gửi câu hỏi và số liệu tra được tới nhà cung cấp AI)",
         [Perm.AiInsights] = "Dùng AI viết nhận xét tình hình tài chính (gửi số liệu tổng hợp tới nhà cung cấp AI)",
         [Perm.AiAdmin] = "Quản trị AI (nhà cung cấp, khoá, hạn mức, nhật ký sử dụng, quyền AI theo vai trò)",
+        [Perm.AiAgent] = "Cho trợ lý AI đề xuất lập chứng từ nháp — người dùng duyệt từng đề xuất (cần cả quyền lập chứng từ; đơn vị phải bật ở Quản trị AI)",
         [Perm.CreditOverride] = "Duyệt bán vượt hạn mức nợ / khi khách còn nợ quá hạn",
         [Perm.CashApprove] = "Duyệt / từ chối đề nghị thu, chi tiền",
         [Perm.PaymentRelease] = "Gỡ chặn thanh toán hoá đơn mua lệch đơn mua (giá / số lượng vượt dung sai)",

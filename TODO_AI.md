@@ -11,7 +11,8 @@
   Giới hạn IP còn có thể: dải riêng theo từng người dùng, giới hạn theo đơn vị, chỉ cảnh báo thay vì chặn, nhận IP qua nhiều tầng proxy (Cloudflare / cân bằng tải — cần KnownNetworks).
 - B5 còn có thể: luồng cho nhận xét tài chính; ước số token viết dở khi dừng (Claude chỉ báo ở cuối lượt — hiện ghi 0, chuẩn OpenAI cả token đọc cũng ghi 0);
   dừng giữa lúc chạy công cụ hiện chờ công cụ đọc CSDL xong mới dừng (công cụ chưa nhận CancellationToken).
-- **Phần Agent làm sau** (người dùng 13/12): AI tạo / sửa chứng từ, tác vụ tự chạy — chưa làm; khi làm cần duyệt từng thao tác + quyền ghi theo vai trò.
+- ~~**Phần Agent**~~ (xong 14/12 — 218: đề xuất lập chứng từ nháp PT/PC/BC/BN/PK, duyệt từng đề xuất, quyền ai.agent theo vai trò, cấu hình theo đơn vị). Còn có thể: đề xuất sửa chứng từ nháp, hoá đơn bán / mua (có hàng hoá), danh mục (đối tượng, mặt hàng); tác vụ tự chạy theo lịch (cần thiết kế duyệt riêng); ngoại tệ.
+- t229 bước 4 phụ thuộc công nợ 131 của KH001 ở đơn vị 01 (hiện bằng 0 → lỗi "0 dòng") — cần người dùng quyết định: sửa kịch bản tự tạo dữ liệu hay giữ.
 - B3 còn có thể: áp hướng dẫn / tài liệu cho nhận xét tài chính; đọc PDF ảnh quét bằng OCR sẵn có; .doc / .xlsx; tìm theo nghĩa (vector) khi kho lớn;
   phiên bản tài liệu / ngày hiệu lực; phân quyền tài liệu theo vai trò.
 - B4 còn có thể: che tên nhân viên trong số liệu lương (hiện theo danh mục đối tượng), cấu hình từ khoá theo đơn vị, nhận diện thêm mẫu (số hộ chiếu, biển số).

@@ -9,7 +9,8 @@ public sealed record AiSettingsInput(bool Enabled, long DefaultMonthlyTokens);
 public sealed record AiProviderInput(string Kind, string Model, string? Endpoint, string? ApiKey, bool ClearKey, string? Effort, int MaxOutputTokens,
     bool IsActive, string? Note);
 public sealed record AiQuotaInput(long? MonthlyTokens, bool Enabled);
-public sealed record AiRoleInput(bool AiUse, bool AiInsights, bool AiAdmin);
+/// <param name="AiAgent">null = giữ nguyên quyền trợ lý lập chứng từ (218).</param>
+public sealed record AiRoleInput(bool AiUse, bool AiInsights, bool AiAdmin, bool? AiAgent = null);
 public sealed record AiPrivacyInput(bool MaskEmail, bool MaskPhone, bool MaskIdNumber, bool MaskBankAccount, bool MaskTaxCode, bool MaskPartnerName,
     string[]? BlockedKeywords);
 public sealed record AiPrivacyPreviewInput(string Text, int? CompanyId);
@@ -191,6 +192,7 @@ public static class AiAdminEndpoints
             {
                 id = r.Id, code = r.Code, name = r.Name, users = r.Users,
                 ai_use = r.Permissions.Contains(Perm.AiUse), ai_insights = r.Permissions.Contains(Perm.AiInsights), ai_admin = r.Permissions.Contains(Perm.AiAdmin),
+                ai_agent = r.Permissions.Contains(Perm.AiAgent), voucher_edit = r.Permissions.Contains(Perm.VoucherEdit),
             }));
         });
 
@@ -198,12 +200,14 @@ public static class AiAdminEndpoints
         {
             await using var conn = await db.OpenAsync();
             var perms = await conn.ExecuteScalarAsync<string[]?>("select permissions from roles where id = @id", new { id }) ?? throw new ErpException("Vai trò không tồn tại.", 404);
-            var set = perms.Where(p => p is not (Perm.AiUse or Perm.AiInsights or Perm.AiAdmin)).ToList();
+            var agent = i.AiAgent ?? perms.Contains(Perm.AiAgent);
+            var set = perms.Where(p => p is not (Perm.AiUse or Perm.AiInsights or Perm.AiAdmin or Perm.AiAgent)).ToList();
             if (i.AiUse) set.Add(Perm.AiUse);
             if (i.AiInsights) set.Add(Perm.AiInsights);
             if (i.AiAdmin) set.Add(Perm.AiAdmin);
+            if (agent) set.Add(Perm.AiAgent);
             await conn.ExecuteAsync("update roles set permissions = @set where id = @id", new { set = set.ToArray(), id });
-            await Audit.WriteAsync(conn, null, null, ctx.UserId(), "update", "role", id, $"AI: hỏi đáp {i.AiUse}, nhận xét {i.AiInsights}, quản trị {i.AiAdmin}");
+            await Audit.WriteAsync(conn, null, null, ctx.UserId(), "update", "role", id, $"AI: hỏi đáp {i.AiUse}, nhận xét {i.AiInsights}, quản trị {i.AiAdmin}, lập chứng từ {agent}");
             return Results.Ok();
         });
 
@@ -320,5 +324,6 @@ public static class AiAdminEndpoints
         });
 
         AiKnowledgeEndpoints.Map(g);
+        AssistantAgent.MapAdmin(g);
     }
 }

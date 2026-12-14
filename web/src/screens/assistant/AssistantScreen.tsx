@@ -3,15 +3,17 @@ import { ChevronDown, ChevronRight, Database, MessageSquarePlus, SendHorizontal,
 import { confirmDialog, toast } from '../../components/ui';
 import { ApiError, del, errorText, get, postStream } from '../../lib/api';
 import { fmtDateTime, fmtMoney } from '../../lib/format';
+import { ActionCard, type AgentAction } from './AiAgentScreens';
 
 type Status = {
   enabled: boolean; configured: boolean; model: string; provider: string; provider_label: string;
   quota: { limit: number; used: number; user_enabled: boolean };
   tools?: { allowed: number; total: number }; privacy?: boolean;
   assistant?: { name: string; greeting: string; suggestions: string[] }; knowledge?: { documents: number };
+  agent?: { enabled: boolean; voucher_types: string[] };
 };
 type Conversation = { id: number; title: string; created_at: string; updated_at: string };
-type Trace = { name: string; input: Record<string, unknown>; is_error: boolean; summary: string };
+type Trace = { name: string; input: Record<string, unknown>; is_error: boolean; summary: string; action_id?: number | null };
 /** pending: chưa có chữ; running: công cụ đang tra (theo tên); streaming: chữ đang chảy về. */
 type Msg = { role: 'user' | 'assistant'; text: string; tools: Trace[]; pending?: boolean; running?: string[]; streaming?: boolean; stopped?: boolean };
 type ChatReply = { conversation_id: number; answer: string; tools: Trace[]; stopped?: boolean; usage: { input_tokens: number; output_tokens: number } };
@@ -28,6 +30,7 @@ const TOOL_LABEL: Record<string, string> = {
   find_vouchers: 'Tìm chứng từ',
   project_profit: 'Lãi lỗ dự án',
   knowledge_search: 'Tra kho kiến thức',
+  propose_voucher: 'Đề xuất chứng từ',
 };
 
 
@@ -38,12 +41,16 @@ export function AssistantScreen() {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [actions, setActions] = useState<Record<number, AgentAction>>({});
   const endRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const ready = !!status?.enabled && !!status?.configured;
 
   const loadConvs = () => get<Conversation[]>('/assistant/conversations').then(setConvs, (e) => toast(errorText(e), 'error'));
   const loadStatus = () => get<Status>('/assistant/status').then(setStatus, (e) => toast(errorText(e), 'error'));
+  // Đề xuất lập chứng từ của hội thoại (218) — thẻ Duyệt / Từ chối.
+  const loadActions = (conv: number) => get<AgentAction[]>(`/assistant/actions?conversation_id=${conv}`)
+    .then((xs) => setActions((m) => ({ ...m, ...Object.fromEntries(xs.map((x) => [x.id, x])) })), () => undefined);
   useEffect(() => {
     loadStatus();
     loadConvs();
@@ -57,7 +64,9 @@ export function AssistantScreen() {
     setCur(id);
     try {
       const rows = await get<{ role: 'user' | 'assistant'; text: string; tools: Trace[] | string | null }[]>(`/assistant/conversations/${id}`);
-      setMsgs(rows.map((r) => ({ role: r.role, text: r.text, tools: parseTools(r.tools) })));
+      const ms = rows.map((r) => ({ role: r.role, text: r.text, tools: parseTools(r.tools) }));
+      setMsgs(ms);
+      if (ms.some((m) => m.tools.some((t) => t.action_id))) loadActions(id);
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -120,6 +129,7 @@ export function AssistantScreen() {
           case 'done': {
             const r = x as unknown as ChatReply;
             patch(() => ({ role: 'assistant', text: r.answer, tools: r.tools, stopped: !!r.stopped }));
+            if (r.tools.some((t) => t.action_id)) loadActions(r.conversation_id);
             break;
           }
           case 'error':
@@ -190,6 +200,9 @@ export function AssistantScreen() {
           ) : msgs.map((m, i) => (
             <div key={i} className={'ai-msg ' + m.role}>
               {m.role === 'assistant' && m.tools.length > 0 && <ToolTrace tools={m.tools} />}
+              {m.role === 'assistant' && m.tools.filter((t) => t.action_id && actions[t.action_id]).map((t) => (
+                <ActionCard key={t.action_id!} a={actions[t.action_id!]} onChange={(x) => setActions((s) => ({ ...s, [x.id]: x }))} />
+              ))}
               {m.role === 'assistant' && !!m.running?.length && (
                 <div className="ai-running" data-testid="ai-running"><Database size={13} /> Đang tra: {m.running.map((n) => TOOL_LABEL[n] ?? n).join(', ')}…</div>
               )}
@@ -210,6 +223,7 @@ export function AssistantScreen() {
           Câu hỏi và số liệu trợ lý tra được sẽ gửi tới {status ? `${status.provider_label} · mô hình ${status.model}` : 'nhà cung cấp AI'} để soạn câu trả lời{status?.privacy ? ' (thông tin nhận diện như MST, điện thoại, email, tên đối tượng được che trước khi gửi)' : ''}. Kiểm tra lại số liệu quan trọng trên sổ sách trước khi dùng.
           {status && <span data-testid="ai-quota"> · Tháng này đã dùng {fmtMoney(status.quota.used)} token{status.quota.limit > 0 ? ` / hạn mức ${fmtMoney(status.quota.limit)}` : ''}.</span>}
           {!!status?.knowledge?.documents && <span data-testid="ai-knowledge"> · Kho kiến thức: {status.knowledge.documents} tài liệu.</span>}
+          {status?.agent?.enabled && <span data-testid="ai-agent-on"> · Trợ lý được đề xuất lập chứng từ nháp ({status.agent.voucher_types.join(', ')}) — chỉ lập khi bạn bấm Duyệt.</span>}
           {status?.tools && status.tools.allowed < status.tools.total && <span data-testid="ai-tools-limited"> · Theo quyền của bạn, trợ lý dùng được {status.tools.allowed}/{status.tools.total} công cụ tra cứu.</span>}
         </div>
       </section>

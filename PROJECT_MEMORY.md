@@ -1008,3 +1008,9 @@
 - Chỉ SP-initiated: ACS bắt InResponseTo khớp `saml_requests` (một lần); RelayState mang ID yêu cầu. Không có antiforgery cho ACS (IdP POST chéo miền) — chống giả dựa vào yêu cầu một lần + chữ ký.
 - Kiểm chữ ký: không tin `SignedXml` mặc định — tự kiểm Reference URI = #ID của chính phần tử, ID duy nhất, transforms chỉ enveloped + exc-c14n, SHA-256+ (chống XSW / hạ thuật toán). Assertion mã hoá chưa hỗ trợ (báo lỗi rõ).
 - Thử live: `tests/live/fake_saml.py <cổng> <thư mục>` viết XML sẵn dạng exc-c14n rồi ký bằng `openssl dgst` (không cần thư viện XML-DSig Python).
+
+## Trợ lý AI lập chứng từ — Agent (218)
+- Mô hình KHÔNG có công cụ ghi: chỉ `propose_voucher` → lưu `ai_actions` chờ duyệt. Ghi sổ sách chỉ ở `POST /assistant/actions/{id}/approve` do chính người hỏi bấm, kiểm lại cấu hình đơn vị + quyền + phạm vi dữ liệu tại lúc duyệt, lập NHÁP bằng `VoucherService.CreateAsync` (người lập = người duyệt). Thêm loại thao tác mới: thêm vào `AiAgentRules.Kinds` + check của `ai_actions.kind` (migration mới) + nhánh approve riêng; giữ nguyên nguyên tắc "đề xuất → người duyệt → chạy bằng quyền người duyệt".
+- Đề xuất được CHẠY THỬ bằng `SaveInTxAsync` trong giao dịch rồi rollback — số chứng từ (voucher_sequences) và nhật ký trong giao dịch cũng bị huỷ.
+- Khi bật che dữ liệu, số 10 chữ số (dạng MST) bị che trong câu hỏi gửi mô hình → mô hình không thấy số tài khoản ngân hàng; dùng mã TK ngân hàng.
+- Thử live: `fake_ai.py` câu có "LẬP: {json}" → gọi propose_voucher; t259 tạo đơn vị T259 riêng.

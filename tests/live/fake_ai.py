@@ -12,6 +12,8 @@
 #   Câu có "chậm" → trả lời dài 40 đoạn, mỗi đoạn cách 0,25 giây (thử nút Dừng); có [ĐT:…] trong câu thì chèn vào và cắt đôi mã giữa hai đoạn.
 #   Câu có "suy nghĩ" (chỉ Claude) → khối thinking chữ ký "sig-abc" + gọi find_accounts; lượt sau kiểm khối thinking gửi lại còn chữ ký
 #   → "Chữ ký giữ nguyên." / "Mất chữ ký.". Người dùng ngắt giữa chừng → ghi {"aborted": true} vào tệp ghi.
+# - (218, chỉ Claude) Câu có "LẬP:" + JSON → gọi propose_voucher với JSON đó khi công cụ được gửi (hoặc kể cả khi không, nếu câu có "ép");
+#   nhận kết quả → "Đề xuất #<action_id> chờ duyệt." / "Lỗi đề xuất: <nội dung>".
 import json, re, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -56,6 +58,14 @@ def slow_chunks(text):
 
 def words(text):
     return re.findall(r"\S+\s*", text) or [text]
+
+
+def agent_call(tools, text):
+    names = [t.get("name") for t in tools or []]
+    i = text.find("LẬP:")
+    if i < 0 or not ("propose_voucher" in names or "ép" in text):
+        return None
+    return json.loads(text[i + 4:].strip())
 
 
 def kb_call(tools, text):
@@ -172,6 +182,11 @@ class H(BaseHTTPRequestHandler):
             r = d.get("results") or []
             txt = f"Theo [Nguồn: {r[0]['source']}] đoạn {r[0]['part']}" if r else "Không thấy trong kho kiến thức."
             content, stop = [{"type": "text", "text": txt}], "end_turn"
+        elif results and prev_tool == "propose_voucher":
+            c = results[0].get("content")
+            c = c if isinstance(c, str) else json.dumps(c)
+            txt = "Lỗi đề xuất: " + c if results[0].get("is_error") else f"Đề xuất #{json.loads(c)['action_id']} chờ duyệt."
+            content, stop = [{"type": "text", "text": txt}], "end_turn"
         elif results and prev_tool == "partner_balances":
             c = results[0].get("content")
             content, stop = [{"type": "text", "text": debt_answer(c if isinstance(c, str) else json.dumps(c), results[0].get("is_error"))}], "end_turn"
@@ -185,6 +200,8 @@ class H(BaseHTTPRequestHandler):
         elif req.get("tools") and "suy nghĩ" in q.lower():
             content, stop = [{"type": "thinking", "thinking": "Cần tra tài khoản.", "signature": "sig-abc"},
                              {"type": "tool_use", "id": "toolu_fake4", "name": "find_accounts", "input": {"query": "131"}}], "tool_use"
+        elif (args := agent_call(req.get("tools"), texts(last.get("content")))) is not None:
+            content, stop = [{"type": "text", "text": "Mình lập đề xuất."}, {"type": "tool_use", "id": "toolu_fake5", "name": "propose_voucher", "input": args}], "tool_use"
         elif (args := kb_call(req.get("tools"), texts(last.get("content")))) is not None:
             content, stop = [{"type": "tool_use", "id": "toolu_fake3", "name": "knowledge_search", "input": args}], "tool_use"
         elif (args := debt_call(req.get("tools"), texts(last.get("content")))) is not None:
