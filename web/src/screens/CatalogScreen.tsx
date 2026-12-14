@@ -152,7 +152,7 @@ export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
           exportName={spec.title}
         />
       </div>
-      {historyOf && spec.history && <ChangeHistoryDialog table={spec.history} id={historyOf.id} title={rowName(historyOf)} onClose={() => setHistoryOf(null)} />}
+      {historyOf && spec.history && <ChangeHistoryDialog table={spec.history} id={historyOf.id} title={rowName(historyOf)} onClose={() => setHistoryOf(null)} onRestored={load} />}
       {editing && (
         <CatalogForm
           spec={spec}

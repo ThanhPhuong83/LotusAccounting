@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 4 (3): khôi phục giá trị cũ từ nhật ký thay đổi (C1)
+- Không migration. Domain `ChangeRestoreRules` (Tables — 14 danh mục theo đơn vị có id + company_id; Combine nhiều dòng U cùng tx: cũ = đầu, mới = cuối; Plan: ok / changed / same / truncated / blocked / gone; Eq so số theo giá trị; CheckSelection).
+  `ChangeLogEndpoints`: GET /change-log/restore?table&id&tx (phương án), POST /change-log/restore {table, id, tx_id, fields} — cần cat.edit, change_log.company_id = đơn vị đang làm, khoá dòng (for update) rồi kiểm lại, ghi bằng `jsonb_populate_record` (ép kiểu theo cột; tên bảng từ danh sách cho phép, tên cột từ dòng hiện tại), lỗi ràng buộc 23505 / 23503 / 23502 / 23514 → 409 tiếng Việt; audit `restore`. /change-log/record thêm `can_restore` cho nhóm sửa.
+  Web ChangeHistory: nút Khôi phục giá trị cũ + RestoreDialog (chọn trường); CatalogScreen làm tươi sau khi khôi phục.
+- Test: ChangeRestoreTests (1508/1508); t240 bước 28 DONE (lưu ý: audit_log.entity_id là varchar); ui/erp-256-shot.js ALL OK; erp-235 TẤT CẢ OK; clean về mốc. Một lần t240 lỗi ở bước 22 (danh sách webhook — thời điểm tác vụ nền), chạy lại qua.
+
 ## 2026-12-14 — Claude — Nhóm 4 (2): điều khiển tác vụ nền trên màn hình (C3)
 - Migration **213** (`job_overrides` job / paused / interval_seconds 5–604800 / note — tạm dừng phải có lý do; trigger nhật ký thay đổi; kế tiếp 214). Domain `JobControlRules` (Validate, Effective, IsDefault, Remaining); `JobView` thêm Paused / PausedNote / DefaultInterval; Overdue bỏ qua tác vụ tạm dừng; Evaluate ghi mục Ổn "Tạm dừng…".
   `JobControl` (singleton): đọc job_overrides (làm mới mỗi phút — nhiều máy chủ chung CSDL), đánh thức vòng lặp khi đổi; `JobScheduler` chờ bằng `WaitTurnAsync` (tính lại chu kỳ sau mỗi lần đánh thức; tạm dừng trong lúc chờ rồi bỏ → chạy ngay). PUT /admin/ops/jobs/{key}/control (404 tác vụ không có; 400 tác vụ tắt trong cấu hình / tạm dừng ops-monitor); đặt về mặc định → xoá dòng. /admin/ops/status thêm default_interval_*, custom_interval_seconds, paused, control_note/at/by.

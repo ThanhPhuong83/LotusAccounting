@@ -14,7 +14,7 @@
 - B3 còn có thể: áp hướng dẫn / tài liệu cho nhận xét tài chính; đọc PDF ảnh quét bằng OCR sẵn có; .doc / .xlsx; tìm theo nghĩa (vector) khi kho lớn;
   phiên bản tài liệu / ngày hiệu lực; phân quyền tài liệu theo vai trò.
 - B4 còn có thể: che tên nhân viên trong số liệu lương (hiện theo danh mục đối tượng), cấu hình từ khoá theo đơn vị, nhận diện thêm mẫu (số hộ chiếu, biển số).
-- C1 nhật ký thay đổi (191) còn có thể: khôi phục giá trị cũ từ nhật ký; xuất Excel; ghi cả bảng nghiệp vụ khác (lệnh sản xuất, hợp đồng…) bằng migration gắn
+- C1 nhật ký thay đổi (191) còn có thể: ~~khôi phục giá trị cũ từ nhật ký~~ (xong 14/12 — danh mục theo đơn vị; còn có thể: khôi phục bản ghi đã xoá, dòng con bảng giá / đơn vị tính); xuất Excel; ghi cả bảng nghiệp vụ khác (lệnh sản xuất, hợp đồng…) bằng migration gắn
   `trg_change_log`; phân vùng / lưu trữ lạnh khi bảng lớn; lịch sử thay đổi trên màn cấu hình hệ thống từng mục.
 - C2 nhật ký lỗi (192) còn có thể: nút "Gửi ngay" thư báo lỗi; báo qua kênh chat (D2 / D4 webhook); bản đồ nguồn (source map) để stack web bản build trỏ đúng tệp .tsx;
   ghi thời gian xử lý chậm (cảnh báo hiệu năng); tự đóng nhóm Bỏ qua lâu không lặp; quyền riêng "xem nhật ký lỗi" tách khỏi sys.admin.

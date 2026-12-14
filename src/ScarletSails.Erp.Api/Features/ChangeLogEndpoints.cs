@@ -7,6 +7,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record ChangeLogSettingsInput(int RetentionYears);
+public sealed record ChangeRestoreInput(string Table, string Id, long TxId, List<string> Fields);
 
 /// <summary>
 /// Nhật ký thay đổi theo trường (191): đọc change_log, gộp theo lần lưu (tx_id) + bản ghi, đổi mã số khoá ngoại thành "mã - tên".
@@ -116,6 +117,7 @@ public sealed class ChangeLogService
                 user = first.UserId is int u ? names.GetValueOrDefault(new Ref("users", u)) ?? $"#{u}" : null,
                 source = first.Source, table = g.Key.Table, table_label = ChangeLogRules.TableLabel(g.Key.Table), row_id = g.Key.Row, record,
                 op = main?.Op ?? "U",
+                can_restore = (main?.Op ?? "U") == "U" && main is not null && ChangeRestoreRules.TableAllowed(g.Key.Table),
                 items = g.Items.Where(i => i.Fields.Count > 0 || i.Op != "U").Select(i => new
                 {
                     table = i.Table, table_label = ChangeLogRules.TableLabel(i.Table), row_id = i.RowId, op = i.Op, op_label = ChangeLogRules.OpLabels[i.Op],
@@ -139,6 +141,7 @@ public static class ChangeLogEndpoints
     {
         var api = root.MapGroup("").RequireAuthorization().CompanyScope();
         MapAdmin(root.MapGroup("/admin").RequireAuthorization().CompanyScope().RequirePerm(Perm.SysAdmin));
+        MapRestore(api);
         // Lịch sử một bản ghi (nút "Lịch sử thay đổi"): bản ghi + dòng con. Quyền theo bảng; bảng theo đơn vị thì bản ghi phải của đơn vị đang làm việc.
         api.MapGet("/change-log/record", async (HttpContext ctx, Db db, ChangeLogService svc, string table, string id) =>
         {
@@ -158,6 +161,80 @@ public static class ChangeLogEndpoints
                 order by id desc limit {MaxRows}
                 """, new { table, id })).ToList();
             return Results.Ok(new { groups = await svc.RenderAsync(conn, rows), truncated = rows.Count >= MaxRows });
+        });
+    }
+
+    /// <summary>Đọc lần sửa (tx) của bản ghi danh mục + dòng hiện tại (khoá dòng khi khôi phục) → phương án khôi phục.</summary>
+    private static async Task<(List<RestoreField> Plan, DateTime At)> RestorePlanAsync(IDbConnection conn, IDbTransaction? tx, HttpContext ctx, string table, string id, long txId)
+    {
+        if (!ChangeRestoreRules.TableAllowed(table))
+            throw new ErpException("Bảng này không khôi phục từ nhật ký — sửa trên màn nghiệp vụ (chứng từ, cấu hình, người dùng… phải qua kiểm tra riêng).");
+        if (!ctx.User.HasPerm(Perm.CatEdit)) throw new ErpException("Bạn không có quyền sửa danh mục.", 403);
+        var entries = (await conn.QueryAsync<ChangeEntry>($"""
+            select {Cols} from change_log where table_name = @table and row_id = @id and tx_id = @txId and company_id = @cid order by id
+            """, new { table, id, txId, cid = ctx.CompanyId() }, tx)).ToList();
+        if (entries.Count == 0) throw new ErpException("Không tìm thấy lần thay đổi này.", 404);
+        if (entries.All(e => e.Op != "U")) throw new ErpException("Chỉ khôi phục được lần sửa (không khôi phục lần thêm / xoá bản ghi).");
+        // Tên bảng trong danh sách cho phép (không lấy từ người dùng trực tiếp vào SQL).
+        var t = ChangeRestoreRules.Tables.First(x => x == table);
+        var json = await conn.QuerySingleOrDefaultAsync<string>($"""
+            select to_jsonb(r)::text from "{t}" r where r.id::text = @id and r.company_id = @cid {(tx is null ? "" : "for update")}
+            """, new { id, cid = ctx.CompanyId() }, tx) ?? throw new ErpException("Bản ghi đã bị xoá — không khôi phục được.", 404);
+        var plan = ChangeRestoreRules.Plan(ChangeRestoreRules.Combine(entries), (JsonNode.Parse(json) as JsonObject)!);
+        return (plan, entries[0].At);
+    }
+
+    private static object RestoreJson(RestoreField f) => new
+    {
+        field = f.Field, label = ChangeLogRules.FieldLabel(f.Field), old = ChangeLogRules.Display(f.Old), @new = ChangeLogRules.Display(f.New),
+        current = ChangeLogRules.Display(f.Current), status = f.Status, status_label = ChangeRestoreRules.StatusLabels[f.Status], restorable = f.Restorable,
+    };
+
+    /// <summary>Khôi phục giá trị cũ: xem phương án, rồi ghi các trường đã chọn trong một giao dịch (kiểm lại giá trị hiện tại khi đã khoá dòng).</summary>
+    private static void MapRestore(RouteGroupBuilder api)
+    {
+        api.MapGet("/change-log/restore", async (HttpContext ctx, Db db, string table, string id, long tx) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var (plan, at) = await RestorePlanAsync(conn, null, ctx, table, id, tx);
+            return Results.Ok(new { table, table_label = ChangeLogRules.TableLabel(table), id, tx_id = tx, at, fields = plan.Select(RestoreJson) });
+        });
+
+        api.MapPost("/change-log/restore", async (HttpContext ctx, Db db, ChangeRestoreInput i) =>
+        {
+            var fields = (i.Fields ?? []).Distinct().ToList();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var (plan, at) = await RestorePlanAsync(conn, tx, ctx, i.Table, i.Id, i.TxId);
+            if (ChangeRestoreRules.CheckSelection(plan, fields) is { } err) throw new ErpException(err, 409);
+            var t = ChangeRestoreRules.Tables.First(x => x == i.Table);
+            var chosen = plan.Where(p => fields.Contains(p.Field)).ToList();
+            var values = new JsonObject();
+            foreach (var f in chosen) values[f.Field] = f.Old?.DeepClone();
+            // Tên cột lấy từ dòng hiện tại (to_jsonb) — có thật trong bảng; giá trị ép kiểu theo cột bằng jsonb_populate_record.
+            var cols = string.Join(", ", chosen.Select(f => "\"" + f.Field.Replace("\"", "\"\"") + "\""));
+            try
+            {
+                await conn.ExecuteAsync($"""
+                    update "{t}" set ({cols}) = (select {cols} from jsonb_populate_record(null::"{t}", @v::jsonb)) where id::text = @id and company_id = @cid
+                    """, new { v = values.ToJsonString(), id = i.Id, cid = ctx.CompanyId() }, tx);
+            }
+            catch (Npgsql.PostgresException e) when (e.SqlState is "23505" or "23503" or "23514" or "23502")
+            {
+                var why = e.SqlState switch
+                {
+                    "23505" => "giá trị cũ đang được bản ghi khác dùng (trùng mã / khoá)",
+                    "23503" => "giá trị cũ trỏ tới bản ghi đã bị xoá",
+                    "23502" => "trường bắt buộc không được để trống",
+                    _ => "giá trị cũ không còn thoả ràng buộc của dữ liệu",
+                };
+                throw new ErpException($"Không khôi phục được — {why}.", 409);
+            }
+            await Audit.WriteAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), "restore", t, int.TryParse(i.Id, out var rid) ? rid : null,
+                $"khôi phục {chosen.Count} trường từ lần sửa lúc {TodoDigest.VnNow(at).ToString("HH:mm dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}: "
+                + string.Join(", ", chosen.Select(f => $"{ChangeLogRules.FieldLabel(f.Field)} → {ChangeLogRules.Display(f.Old) ?? "(trống)"}")));
+            await tx.CommitAsync();
+            return Results.Ok(new { restored = chosen.Count });
         });
     }
 

@@ -1357,6 +1357,60 @@ if step == "run":
     j3 = ops_job(JK)
     check(j3["custom_interval_seconds"] is None and not j3["paused"] and j3["interval_seconds"] == 60 and sql("select count(*) from job_overrides") == "0",
           "trở về theo cấu hình máy chủ → xoá điều khiển")
+
+    # 28. Khôi phục giá trị cũ từ nhật ký thay đổi: đối tượng KH28 sửa 2 lần; phương án (khôi phục được / đã bị sửa tiếp); khôi phục trường đã bị sửa tiếp → 409;
+    # khôi phục tên → nhật ký thay đổi + kiểm toán ghi lần khôi phục; lần sau hiện "đã là giá trị cũ"; khôi phục lần sửa sau; bảng không cho phép / lần thêm / đơn vị khác;
+    # quyền (không sửa danh mục → 403); mã trùng → 409; bản ghi đã xoá → 404.
+    def pput(pid, **kw):
+        body = {"code": "KH28", "name": "Khach 28", "phone": "0901", "address": "Dia chi A", "is_customer": True, "is_supplier": False, "is_employee": False, "is_active": True}
+        body.update(kw)
+        call("PUT", f"/partners/{pid}", body)
+    def hist(pid):
+        return call("GET", f"/change-log/record?table=partners&id={pid}")["groups"]
+    def prev(pid, tx, **kw):
+        return {f["field"]: f for f in call("GET", f"/change-log/restore?table=partners&id={pid}&tx={tx}", **kw)["fields"]}
+    p28 = call("POST", "/partners", {"code": "KH28", "name": "Khach 28", "phone": "0901", "address": "Dia chi A", "is_customer": True, "is_active": True})["id"]
+    pput(p28, name="Khach 28 moi", phone="0902")
+    pput(p28, name="Khach 28 moi", phone="0903", address="Dia chi B")
+    g = hist(p28)
+    check([x["op"] for x in g] == ["U", "U", "I"] and g[0]["can_restore"] and g[1]["can_restore"] and not g[2]["can_restore"], f"lịch sử: sửa, sửa, thêm — {[x['op'] for x in g]}")
+    tx1, tx2, tx0 = g[1]["tx_id"], g[0]["tx_id"], g[2]["tx_id"]
+    pv = prev(p28, tx1)
+    check(pv["name"]["status"] == "ok" and pv["name"]["old"] == "Khach 28" and pv["phone"]["status"] == "changed" and pv["phone"]["current"] == "0903",
+          f"phương án lần sửa 1: tên khôi phục được, điện thoại đã bị sửa tiếp ({pv['phone']['status_label']})")
+    e = call("POST", "/change-log/restore", {"table": "partners", "id": str(p28), "tx_id": tx1, "fields": ["phone"]}, expect=409)
+    check("đã bị sửa tiếp" in e["message"], "khôi phục trường đã bị sửa tiếp → 409")
+    call("GET", f"/change-log/restore?table=partners&id={p28}&tx={tx1}", token=U, expect=403)
+    call("POST", "/change-log/restore", {"table": "partners", "id": str(p28), "tx_id": tx1, "fields": ["name"]}, token=U, expect=403)
+    r = call("POST", "/change-log/restore", {"table": "partners", "id": str(p28), "tx_id": tx1, "fields": ["name"]})
+    check(r["restored"] == 1 and sql(f"select name || '|' || phone from partners where id = {p28}") == "Khach 28|0903", "khôi phục tên → Khach 28 (điện thoại giữ 0903)")
+    g = hist(p28)
+    check(g[0]["source"] and g[0]["source"].endswith("/change-log/restore") and [f["field"] for i in g[0]["items"] for f in i["fields"]] == ["name"],
+          f"nhật ký thay đổi ghi lần khôi phục: {g[0]['source']}")
+    check(sql(f"select count(*) from audit_log where company_id = {cid} and action = 'restore' and entity = 'partners' and entity_id = '{p28}' and detail like '%Khach 28%'") == "1",
+          "nhật ký kiểm toán ghi lần khôi phục")
+    check(prev(p28, tx1)["name"]["status"] == "same", "khôi phục lại lần nữa → đã là giá trị cũ")
+    pv2 = prev(p28, tx2)
+    check(pv2["phone"]["status"] == "ok" and pv2["address"]["status"] == "ok" and "name" not in pv2, "lần sửa 2: điện thoại, địa chỉ khôi phục được")
+    call("POST", "/change-log/restore", {"table": "partners", "id": str(p28), "tx_id": tx2, "fields": ["phone", "address"]})
+    check(sql(f"select phone || '|' || address from partners where id = {p28}") == "0902|Dia chi A", "khôi phục lần sửa 2 → 0902, Dia chi A")
+    e = call("GET", f"/change-log/restore?table=partners&id={p28}&tx={tx0}", expect=400)
+    check("lần sửa" in e["message"], "lần thêm bản ghi → không khôi phục")
+    vid = sql(f"select id from vouchers where company_id = {cid} order by id limit 1")
+    e = call("GET", f"/change-log/restore?table=vouchers&id={vid}&tx=1", expect=400)
+    check("màn nghiệp vụ" in e["message"], "chứng từ → không khôi phục từ nhật ký")
+    call("GET", f"/change-log/restore?table=partners&id={p28}&tx={tx1}", cid=1, expect=404)
+    call("POST", "/change-log/restore", {"table": "partners", "id": str(p28), "tx_id": tx1, "fields": []}, expect=409)
+    p29 = call("POST", "/partners", {"code": "KH29", "name": "Khach 29", "is_customer": True, "is_active": True})["id"]
+    pput(p28, code="KH28B", phone="0902")
+    tx3 = hist(p28)[0]["tx_id"]
+    call("PUT", f"/partners/{p29}", {"code": "KH28", "name": "Khach 29", "is_customer": True, "is_supplier": False, "is_employee": False, "is_active": True})
+    e = call("POST", "/change-log/restore", {"table": "partners", "id": str(p28), "tx_id": tx3, "fields": ["code"]}, expect=409)
+    check("bản ghi khác dùng" in e["message"] and sql(f"select code from partners where id = {p28}") == "KH28B", f"mã cũ đã có đối tượng khác dùng → 409: {e['message'][:70]}")
+    tx29 = hist(p29)[0]["tx_id"]
+    call("DELETE", f"/partners/{p29}")
+    e = call("GET", f"/change-log/restore?table=partners&id={p29}&tx={tx29}", expect=404)
+    check("đã bị xoá" in e["message"], "bản ghi đã xoá → không khôi phục")
     print("DONE")
 
 elif step == "clean":

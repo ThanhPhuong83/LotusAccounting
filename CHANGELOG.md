@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Khôi phục giá trị cũ từ nhật ký thay đổi
+- Hộp **Lịch sử thay đổi** của danh mục (đối tượng, nhóm đối tượng, tài khoản ngân hàng, công trình, hợp đồng, vật tư hàng hoá, nhóm hàng, kho, vị trí kho, khoản mục chi phí, mã thống kê, bảng giá, khuyến mại, trung tâm sản xuất): mỗi lần **sửa** có nút *Khôi phục giá trị cũ* (người có quyền sửa danh mục).
+- Hộp khôi phục liệt kê từng trường: giá trị cũ, sau lần sửa, hiện tại, tình trạng — chỉ chọn được trường mà giá trị hiện tại vẫn là giá trị sau lần sửa đó (đã bị sửa tiếp, giá trị dài bị cắt trong nhật ký, đã là giá trị cũ → không chọn được).
+- Lần khôi phục ghi vào nhật ký thay đổi và nhật ký kiểm toán; mã trùng / tham chiếu đã xoá → báo không khôi phục được. Chứng từ, đơn hàng, cấu hình, người dùng, vai trò, tài khoản, tài sản, số dư đầu kỳ không khôi phục từ nhật ký (phải sửa qua màn nghiệp vụ có kiểm tra riêng).
+
 ## 2026-12-14 — Tạm dừng / đổi chu kỳ tác vụ nền trên màn hình
 - **Hệ thống › Vận hành hệ thống › Tác vụ nền**: nút điều khiển mỗi tác vụ — **tạm dừng chạy theo lịch** (bắt buộc ghi lý do; vẫn chạy tay được; bỏ tạm dừng thì chạy ngay) và **chu kỳ riêng** (5 giây – 7 ngày, áp dụng ngay cho lượt đang chờ), nút *Theo cấu hình máy chủ* để trở lại.
 - Bảng hiện chu kỳ đang áp dụng ("riêng · máy chủ …"), nhãn **Tạm dừng** kèm lý do, người đặt, lúc đặt. Tác vụ tạm dừng không bị báo quá hạn; mục kiểm tra vận hành ghi "Tạm dừng chạy theo lịch".
