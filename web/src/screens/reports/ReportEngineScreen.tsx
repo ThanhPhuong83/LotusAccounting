@@ -16,10 +16,11 @@ export type EngineDef = {
   code: string; title: string; description: string; note: string; draft_option: boolean; default_group1: string | null; default_group2: string | null;
   dims: { code: string; label: string }[]; measures: Field[]; detail: Field[]; filters: FilterDef[];
 };
-type Row = { kind: 'group' | 'row' | 'detail' | 'total'; level: number; label: string | null; cells: Record<string, unknown> };
+type Row = { kind: 'group' | 'row' | 'detail' | 'other' | 'total'; level: number; label: string | null; cells: Record<string, unknown> };
 type Result = { code: string; title: string; from: string; to: string; group1: string | null; group2: string | null; detail: boolean; truncated: boolean;
-  max_rows: number; rows: Row[] };
-type Params = Range & { group1: string; group2: string; detail: boolean; total: boolean; draft: boolean; filters: Record<string, string> };
+  max_rows: number; sort: string | null; desc: boolean; top: number | null; rows: Row[] };
+type Params = Range & { group1: string; group2: string; detail: boolean; total: boolean; draft: boolean; filters: Record<string, string>;
+  sort?: string; desc?: boolean; top?: string };
 
 let defsCache: Promise<{ def: EngineDef; can_export: boolean }[]> | null = null;
 const loadDefs = () => (defsCache ??= get<{ def: EngineDef; can_export: boolean }[]>('/report-engine/defs').catch((e) => { defsCache = null; throw e; }));
@@ -62,7 +63,8 @@ export function ReportEngineScreen({ code }: { code: string }) {
 
   const { data, loading, ranAt, run } = useReport(() => get<Result>(`/report-engine/${code}/run`, {
     from: params.from, to: params.to, group1: params.group1 || null, group2: params.group1 ? params.group2 || null : null, detail: params.detail,
-    total: params.total, draft: def?.draft_option ? params.draft : null,
+    total: params.total, draft: def?.draft_option ? params.draft : null, sort: params.sort || null, desc: params.sort ? params.desc !== false : null,
+    top: params.group1 && params.sort && params.top ? params.top : null,
     ...Object.fromEntries(Object.entries(params.filters).filter(([, v]) => v).map(([k, v]) => [`f_${k}`, v])),
   }));
 
@@ -77,6 +79,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
   const shown = data && def ? { label: !!data.group1, detail: data.detail ? def.detail : [], measures: def.measures } : null;
   const labelTitle = data ? [data.group1, data.group2].filter(Boolean).join(' / ') : '';
   const subtitle = data ? `Từ ngày ${fmtDate(data.from)} đến ngày ${fmtDate(data.to)}${labelTitle ? ` · Cộng nhóm theo ${labelTitle.toLowerCase()}` : ''}`
+    + `${data.sort ? ` · Sắp theo ${data.sort.toLowerCase()} ${data.desc ? 'giảm' : 'tăng'} dần` : ''}${data.top ? ` · ${data.top} nhóm đầu` : ''}`
     + `${def?.draft_option ? (params.draft ? ' · gồm chứng từ chưa ghi sổ' : ' · chỉ chứng từ đã ghi sổ') : ''}` : '';
 
   function table(): { cols: XlsxColumn[]; rows: unknown[][] } {
@@ -123,6 +126,26 @@ export function ReportEngineScreen({ code }: { code: string }) {
           </label>
         )}
         {params.group1 && <label className="tb-field"><input type="checkbox" checked={params.detail} onChange={(e) => setParams({ ...params, detail: e.target.checked })} /> Hiện dòng chi tiết</label>}
+        <label className="tb-field">Sắp theo
+          <select className="inp tb-select" aria-label="Sắp theo chỉ tiêu" value={params.sort ?? ''}
+            onChange={(e) => setParams({ ...params, sort: e.target.value, top: e.target.value ? params.top : '' })}>
+            <option value="">{params.group1 ? '(Mã nhóm)' : '(Ngày, số chứng từ)'}</option>
+            {def.measures.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
+          </select>
+        </label>
+        {params.sort && (
+          <select className="inp tb-select" aria-label="Chiều sắp xếp" value={params.desc === false ? 'asc' : 'desc'}
+            onChange={(e) => setParams({ ...params, desc: e.target.value !== 'asc' })}>
+            <option value="desc">Giảm dần</option>
+            <option value="asc">Tăng dần</option>
+          </select>
+        )}
+        {params.group1 && params.sort && (
+          <label className="tb-field" title="Chỉ hiện N nhóm cấp 1 đầu theo chỉ tiêu sắp xếp; các nhóm sau gộp một dòng, TỔNG CỘNG vẫn gồm tất cả">Hiện
+            <input className="inp" style={{ width: 56 }} aria-label="Số nhóm đầu" inputMode="numeric" placeholder="tất cả" value={params.top ?? ''}
+              onChange={(e) => setParams({ ...params, top: e.target.value.replace(/\D/g, '').slice(0, 4) })} /> nhóm đầu
+          </label>
+        )}
         <label className="tb-field"><input type="checkbox" checked={params.total} onChange={(e) => setParams({ ...params, total: e.target.checked })} /> Dòng TỔNG CỘNG</label>
         {def.draft_option && <label className="tb-field" title="Mặc định chỉ lấy chứng từ đã ghi sổ">
           <input type="checkbox" checked={params.draft} onChange={(e) => setParams({ ...params, draft: e.target.checked })} /> Gồm chứng từ chưa ghi sổ</label>}

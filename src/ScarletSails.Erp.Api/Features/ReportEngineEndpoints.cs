@@ -40,20 +40,23 @@ public static class ReportEngineEndpoints
         {
             var r = report;
             g.MapGet($"/{r.Code}/run", async (HttpContext ctx, Db db, DateTime from, DateTime to, string? group1, string? group2, bool? detail, bool? total,
-                bool? draft) =>
+                bool? draft, string? sort, bool? desc, int? top) =>
             {
                 var q = new EngineRequest(from.Date, to.Date, group1, group2, detail ?? false, total ?? true, draft ?? false,
-                    r.Filters.ToDictionary(f => f.Code, f => (string?)ctx.Request.Query["f_" + f.Code].FirstOrDefault()));
+                    r.Filters.ToDictionary(f => f.Code, f => (string?)ctx.Request.Query["f_" + f.Code].FirstOrDefault()),
+                    string.IsNullOrWhiteSpace(sort) ? null : sort, desc ?? true, top);
                 var (g1, g2, det) = ReportEngineRules.Validate(r, q);
                 var fv = ReportEngineRules.FilterValues(r, q);
+                var order = ReportEngineRules.Order(r, q);
                 await using var conn = await db.OpenAsync();
                 var (leaves, truncated) = r.Loader is null
                     ? await RunSql(conn, r, ctx.CompanyId(), q, fv, g1, g2, det)
                     : RunLoaded(r, await r.Loader(new(conn, ctx.CompanyId(), q.From, q.To, q.Draft, fv)), g1, g2, det);
-                var rows = ReportEngineRules.Build(r, leaves, g1 is not null, g2 is not null, det, q.Total);
+                var rows = ReportEngineRules.Build(r, leaves, g1 is not null, g2 is not null, det, q.Total, order);
                 return Results.Ok(new
                 {
                     r.Code, r.Title, from = q.From, to = q.To, group1 = g1?.Label, group2 = g2?.Label, detail = det, truncated,
+                    sort = order.Sort?.Label, desc = order.Desc, top = order.Top,
                     max_rows = ReportEngineRules.MaxRows, rows = rows.Select(x => new { x.Kind, x.Level, x.Label, x.Cells }),
                 });
             });

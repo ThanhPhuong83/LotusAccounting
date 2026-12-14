@@ -94,6 +94,51 @@ public class ReportEngineTests
     }
 
     [Fact]
+    public void Validate_sort_and_top()
+    {
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a") with { Sort = "zz" }));
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q() with { Sort = "rev", Top = 5 }));      // top cần cộng nhóm
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a") with { Top = 5 }));                 // top cần chỉ tiêu sắp
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a") with { Sort = "rev", Top = 0 }));
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a") with { Sort = "rev", Top = ReportEngineRules.MaxTop + 1 }));
+        ReportEngineRules.Validate(R, Q("a") with { Sort = "pct", Top = 3 });
+        Assert.Equal("pct", ReportEngineRules.Order(R, Q("a") with { Sort = "pct" }).Sort!.Code);
+        Assert.Null(ReportEngineRules.Order(R, Q("a")).Sort);
+    }
+
+    [Fact]
+    public void Build_sorts_groups_and_subgroups_by_measure()
+    {
+        var leaves = new[] { L("1", "x", 100, 60), L("1", "y", 150, 50), L("2", "x", 300, 100), L(null, "x", 50, 0) };
+        var rows = ReportEngineRules.Build(R, leaves, true, true, false, true, new(R.Measures[0], true, null));
+        Assert.Equal(["A2", "Bx", "A1", "By", "Bx", "(Không A)", "Bx", "TỔNG CỘNG"], rows.Select(r => r.Label));
+        // tăng dần theo tỷ lệ tính lại: A1 = 56 %, A2 = 66,67 %, (Không A) = 100 %
+        rows = ReportEngineRules.Build(R, [L("1", null, 250, 110), L("2", null, 300, 100), L(null, null, 50, 0)], true, false, false, false,
+            new(R.Measures[2], false, null));
+        Assert.Equal(["A1", "A2", "(Không A)"], rows.Select(r => r.Label));
+        // không cộng nhóm: sắp từng dòng; ô trống (doanh thu 0 → tỷ lệ trống) luôn cuối
+        rows = ReportEngineRules.Build(R, [L(null, null, 0, 1, "C0"), L(null, null, 10, 1, "C1"), L(null, null, 10, 5, "C2")], false, false, true, false,
+            new(R.Measures[2], true, null));
+        Assert.Equal(["C1", "C2", "C0"], rows.Select(r => r.Cells["no"]));
+    }
+
+    [Fact]
+    public void Build_top_n_merges_rest_and_keeps_total()
+    {
+        var leaves = new[] { L("1", null, 10, 0, "a"), L("2", null, 30, 0, "b"), L("3", null, 20, 0, "c"), L("3", null, 5, 0, "d"), L("4", null, 1, 0, "e") };
+        var rows = ReportEngineRules.Build(R, leaves, true, false, true, true, new(R.Measures[0], true, 2));
+        Assert.Equal(["group", "detail", "group", "detail", "detail", "other", "total"], rows.Select(r => r.Kind));
+        Assert.Equal("A2", rows[0].Label);
+        Assert.Equal(25m, rows[2].Cells["rev"]);
+        Assert.Equal("Các nhóm còn lại (2 nhóm)", rows[5].Label);
+        Assert.Equal(11m, rows[5].Cells["rev"]);
+        Assert.Equal(66m, rows[^1].Cells["rev"]);
+        // N không nhỏ hơn số nhóm → không có dòng gộp
+        rows = ReportEngineRules.Build(R, leaves, true, false, false, false, new(R.Measures[0], true, 4));
+        Assert.DoesNotContain(rows, r => r.Kind == "other");
+    }
+
+    [Fact]
     public void Aggregate_groups_loader_rows_nulls_last()
     {
         var dims = R.Dims;

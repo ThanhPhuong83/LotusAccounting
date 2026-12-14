@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: sắp theo chỉ tiêu, N nhóm đầu
+- 10 báo cáo phân tích có thêm ô **Sắp theo** (doanh thu, số lượng, % lãi gộp… — giảm / tăng dần): sắp nhóm cấp 1, cấp 2, hoặc từng dòng khi không cộng nhóm;
+  tỷ lệ sắp theo giá trị tính lại của từng nhóm, ô trống luôn cuối.
+- Ô **Hiện … nhóm đầu** (khi có cộng nhóm và chỉ tiêu sắp): chỉ hiện N nhóm cấp 1 đầu (vd 10 khách hàng mua nhiều nhất), các nhóm sau gộp một dòng
+  "Các nhóm còn lại", dòng TỔNG CỘNG vẫn gồm tất cả. Tiêu đề phụ, Excel / PDF ghi theo cách sắp.
+
 ## 2026-12-13 — Báo cáo phân tích (động cơ báo cáo chung)
 - 10 báo cáo mới ở nhóm **Báo cáo phân tích** của từng phân hệ: Doanh số bán hàng, Mua hàng, Nhập – xuất kho, Chi phí, Doanh thu theo sổ cái, Thu – chi tiền, Phát sinh
   công nợ, Doanh thu – chi phí theo vụ việc, TSCĐ, Đơn hàng bán / mua.

@@ -39,6 +39,18 @@ const E = 'http://localhost:5180';
     say((await pg.locator('.report-head .muted').innerText()).includes('mặt hàng / tháng'), 'tiêu đề phụ ghi chiều cộng nhóm');
     await pg.screenshot({ path: 'erp/240-sales-g2.png' });
 
+    // Sắp theo doanh thu giảm dần + 3 nhóm đầu (các nhóm sau gộp một dòng).
+    await pg.selectOption('select[aria-label="Cộng nhóm cấp 2"]', '');
+    await pg.getByText('Hiện dòng chi tiết').click();
+    await pg.selectOption('select[aria-label="Sắp theo chỉ tiêu"]', 'revenue');
+    await pg.fill('input[aria-label="Số nhóm đầu"]', '3');
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
+    const topRows = await pg.locator('tr.eng-row').count();
+    const other = await pg.locator('tr.eng-other').count();
+    const sub = await pg.locator('.report-head .muted').innerText();
+    say(topRows <= 3 && sub.includes('giảm dần') && sub.includes('3 nhóm đầu'), `Top 3 theo doanh thu: ${topRows} dòng, ${other} dòng gộp — ${sub}`);
+    await pg.screenshot({ path: 'erp/240-sales-top.png' });
+
     await pg.goto(E + '/#/assets/asset-analysis'); await pg.waitForTimeout(1500);
     await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
     say(await pg.locator('tr.eng-total').count() === 1 && (await pg.locator('thead').innerText()).includes('Giá trị còn lại'), 'TSCĐ phân tích: cột giá trị còn lại + tổng cộng');

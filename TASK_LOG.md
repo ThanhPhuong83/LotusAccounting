@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: sắp theo chỉ tiêu + N nhóm đầu (động cơ báo cáo, đợt 3 phần 1)
+- Người dùng "chạy Web và làm tiếp": đợt sau module Báo cáo (thiết kế mẫu lưu CSDL, BI) chờ người dùng → làm các mục "động cơ còn có thể" tự quyết được, mỗi mục một commit.
+- Không migration (kế tiếp vẫn 196).
+- `Domain/ReportEngine.cs`: EngineRequest thêm Sort / Desc / Top; Validate (chỉ tiêu phải có trong khai báo, Top 1–1000 cần cộng nhóm cấp 1 + chỉ tiêu sắp); EngineOrder;
+  Build sắp nhóm cấp 1 / cấp 2 / dòng (khi không cộng nhóm) theo ô chỉ tiêu đã tính (Calc tính lại theo nhóm), ô trống cuối, bằng nhau giữ thứ tự mã; dòng chi tiết trong nhóm
+  giữ thứ tự ngày / số. Top N: dòng kind "other" "Các nhóm còn lại (k nhóm)" cộng các nhóm bị gộp (không dòng con); TỔNG CỘNG tính trên mọi dòng lá.
+- Endpoint `/report-engine/<mã>/run` thêm sort / desc / top, trả sort (nhãn), desc, top. Sắp làm sau khi lấy dữ liệu (giới hạn 20.000 dòng như cũ — bị cắt thì cảnh báo sẵn có).
+- Web ReportEngineScreen: Sắp theo (chỉ tiêu) + Giảm / Tăng dần + Hiện N nhóm đầu; tiêu đề phụ ghi cách sắp; dòng gộp in nghiêng (`.eng-other`).
+- Test: unit ReportEngineTests +3 — 1309 / 1309; tsc sạch; t240 thêm bước 11b (sắp giảm / tăng, theo % lãi gộp, Top 1 + dòng gộp = TỔNG CỘNG, Top + chi tiết, 4 tham số sai
+  → 400, nguồn C# TSCĐ) DONE, clean; ui/erp-240-shot.js thêm ảnh 240-sales-top (đơn vị 1, Top 3 theo doanh thu) ALL OK.
+
 ## 2026-12-13 — Claude — Động cơ báo cáo chung + 10 báo cáo phân tích — module Báo cáo, đợt 2
 - Người dùng chọn: báo cáo khai báo trong code (thiết kế mẫu lưu CSDL để sau, dùng chung động cơ + nguồn); đợt đầu = bộ báo cáo phân tích mới (giữ nguyên màn theo mẫu
   quy định); tính năng = cộng nhóm 2 cấp + TỔNG CỘNG (chưa làm chọn cột, giới hạn xem trước / xuất phía máy chủ, kiểm tra trước khi xuất); duyệt cả 10 báo cáo; số liệu

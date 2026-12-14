@@ -227,6 +227,33 @@ if step == "run":
     check(nog["detail"] and all(r["kind"] in ("detail", "total") for r in nog["rows"]), "không cộng nhóm → liệt kê từng dòng + tổng cộng")
     check(all(r["kind"] != "total" for r in run("sales/sales-analysis", group1="item", total=False)["rows"]), "bỏ dòng TỔNG CỘNG")
 
+    # 11b. Sắp theo chỉ tiêu + giới hạn N nhóm đầu (phần còn lại gộp một dòng, TỔNG CỘNG giữ nguyên).
+    srt = run("sales/sales-analysis", group1="item", sort="revenue", desc=True)
+    vals = [num(r["cells"]["revenue"]) for r in srt["rows"] if r["kind"] == "row"]
+    check(len(vals) >= 2 and vals == sorted(vals, reverse=True) and srt["sort"] == "Doanh thu thuần" and srt["desc"], f"sắp doanh số giảm dần {vals}")
+    vals = [num(r["cells"]["revenue"]) for r in run("sales/sales-analysis", group1="item", sort="revenue", desc=False)["rows"] if r["kind"] == "row"]
+    check(vals == sorted(vals), f"sắp doanh số tăng dần {vals}")
+    mg = [r["cells"]["margin"] for r in run("sales/sales-analysis", group1="item", sort="margin")["rows"] if r["kind"] == "row"]
+    mgv = [num(x) for x in mg if x is not None]
+    check(mgv == sorted(mgv, reverse=True) and (None not in mg or mg.index(None) >= len(mgv)), f"sắp theo % lãi gộp (tính lại), ô trống cuối {mg}")
+    tp = run("sales/sales-analysis", group1="item", sort="revenue", top=1)
+    main_ = [r for r in tp["rows"] if r["kind"] == "row"]
+    oth = [r for r in tp["rows"] if r["kind"] == "other"]
+    check(len(main_) == 1 and len(oth) == 1 and num(main_[0]["cells"]["revenue"]) == max(vals) and tp["top"] == 1,
+          f"1 nhóm đầu: {main_[0]['label']} + {oth[0]['label'] if oth else '?'}")
+    check(abs(num(main_[0]["cells"]["revenue"]) + num(oth[0]["cells"]["revenue"]) - num(total(tp)["revenue"])) < 1
+          and num(total(tp)["revenue"]) == 7_050_000, "nhóm đầu + các nhóm còn lại = TỔNG CỘNG")
+    tpd = run("sales/sales-analysis", group1="item", sort="revenue", top=1, detail=True)
+    k = [r["kind"] for r in tpd["rows"]]
+    check(k[0] == "group" and "detail" in k and k[-2:] == ["other", "total"], "Top N có dòng chi tiết: nhóm giữ lại có chi tiết, dòng gộp không")
+    run("sales/sales-analysis", group1="item", top=1, expect=400)
+    run("sales/sales-analysis", sort="revenue", top=1, expect=400)
+    run("sales/sales-analysis", group1="item", sort="zz", expect=400)
+    run("sales/sales-analysis", group1="item", sort="revenue", top=0, expect=400)
+    a2 = run("assets/asset-analysis", cid=1, group1="category", sort="cost")
+    av = [num(r["cells"]["cost"]) for r in a2["rows"] if r["kind"] == "row"]
+    check(av == sorted(av, reverse=True), "nguồn C# (TSCĐ) cũng sắp theo chỉ tiêu")
+
     # 12. Phân quyền theo cấu hình báo cáo.
     rid = call("POST", "/roles", {"code": "T240XEM", "name": "Xem 240", "permissions": ["report.view"]})["id"]
     st["roles"] = [rid]; save()

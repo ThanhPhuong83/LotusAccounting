@@ -938,6 +938,7 @@
 - Câu nguồn trả cột thô từng dòng, tham số @companyId / @from / @to / @draft / @f_<mã lọc>; biểu thức chiều / chỉ tiêu / cột chi tiết viết trên bí danh `b.`. Không ghép giá
   trị người dùng vào SQL — chỉ mã đã khai. Chỉ tiêu tỷ lệ / bình quân dùng Calc (tính lại từ tổng), không cộng.
 - Số liệu phải khớp báo cáo có sẵn cùng nội dung (t240 đối chiếu); P&L bỏ voucher_type 'KC'. Nguồn tính bằng C# (Loader) tự xử lý lọc và trả dict theo khoá Key/Text/Sum.
+- Sắp xếp / Top N làm ở ReportEngineRules.Build sau khi lấy dữ liệu (không ORDER BY chỉ tiêu ở SQL — Calc chỉ có sau khi cộng); dòng gộp kind "other"; TỔNG CỘNG luôn trên mọi lá.
 
 ## Trung tâm báo cáo / phân quyền từng báo cáo (195)
 - Màn báo cáo mới: thêm vào `Domain/ReportCatalog.Data.cs` (mã = khoá màn hình, phân hệ / quyền đúng registry — unit test kiểm) kèm đường dẫn API **riêng** của báo cáo
