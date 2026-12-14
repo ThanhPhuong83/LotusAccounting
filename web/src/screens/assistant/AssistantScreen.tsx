@@ -1,16 +1,17 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Database, MessageSquarePlus, SendHorizontal, Sparkles, Square, Trash2, TriangleAlert } from 'lucide-react';
+import { CalendarClock, ChevronDown, ChevronRight, Database, MessageSquarePlus, SendHorizontal, Sparkles, Square, Trash2, TriangleAlert } from 'lucide-react';
 import { confirmDialog, toast } from '../../components/ui';
 import { ApiError, del, errorText, get, postStream } from '../../lib/api';
 import { fmtDateTime, fmtMoney } from '../../lib/format';
 import { ActionCard, type AgentAction } from './AiAgentScreens';
+import { SchedulesDialog } from './AiScheduleScreens';
 
 type Status = {
   enabled: boolean; configured: boolean; model: string; provider: string; provider_label: string;
   quota: { limit: number; used: number; user_enabled: boolean };
   tools?: { allowed: number; total: number }; privacy?: boolean;
   assistant?: { name: string; greeting: string; suggestions: string[] }; knowledge?: { documents: number };
-  agent?: { enabled: boolean; voucher_types: string[]; actions?: { code: string; label: string }[] };
+  agent?: { enabled: boolean; voucher_types: string[]; actions?: { code: string; label: string }[]; schedules?: boolean };
 };
 type Conversation = { id: number; title: string; created_at: string; updated_at: string };
 type Trace = { name: string; input: Record<string, unknown>; is_error: boolean; summary: string; action_id?: number | null };
@@ -47,6 +48,7 @@ export function AssistantScreen() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [actions, setActions] = useState<Record<number, AgentAction>>({});
+  const [schedOpen, setSchedOpen] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const ready = !!status?.enabled && !!status?.configured;
@@ -172,6 +174,10 @@ export function AssistantScreen() {
     <div className="ai-layout">
       <aside className="ai-side">
         <button className="btn btn-primary ai-new" onClick={newChat} disabled={busy}><MessageSquarePlus size={15} /> Hội thoại mới</button>
+        {status?.agent?.schedules && (
+          <button className="btn ai-new" onClick={() => setSchedOpen(true)} disabled={busy} data-testid="ai-sched-open"><CalendarClock size={15} /> Lịch hỏi định kỳ</button>
+        )}
+        {schedOpen && <SchedulesDialog onClose={() => { setSchedOpen(false); loadConvs(); }} onOpenConversation={(id) => { loadConvs(); open(id); }} />}
         <div className="ai-convs">
           {convs.map((c) => (
             <div key={c.id} className={'ai-conv' + (c.id === cur ? ' on' : '')} onClick={() => open(c.id)} title={c.title}>

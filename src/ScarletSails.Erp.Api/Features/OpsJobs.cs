@@ -139,6 +139,9 @@ public sealed class JobRegistry
             new("report-schedules", "Gửi báo cáo hẹn giờ", "Gửi email các báo cáo phân tích hẹn giờ đến hạn (bằng quyền của người lập lịch).",
                 TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(40), !Off(cfg, "ReportSchedule:Enabled"), "ReportSchedule:Enabled=false", false, NS + "ReportSchedule",
                 async (sp, ct) => await sp.GetRequiredService<ReportScheduleService>().RunDueAsync(ct)),
+            new("ai-schedules", "Lịch hỏi trợ lý AI", "Chạy các lịch hỏi trợ lý đến hạn bằng quyền của người lập lịch (chỉ đọc số liệu + tạo đề xuất chờ duyệt).",
+                TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(50), !Off(cfg, "AiSchedule:Enabled"), "AiSchedule:Enabled=false", false, NS + "AiScheduleService",
+                async (sp, ct) => await sp.GetRequiredService<AiScheduleService>().RunDueAsync(ct)),
             new("report-usage-purge", "Dọn nhật ký xem / xuất báo cáo", "Xoá nhật ký xem / xuất báo cáo quá số tháng giữ (Phân quyền báo cáo › Nhật ký; 0 = giữ mãi).",
                 TimeSpan.FromHours(6), TimeSpan.FromMinutes(5), true, null, true, NS + "ReportUsagePurge",
                 async (sp, ct) =>

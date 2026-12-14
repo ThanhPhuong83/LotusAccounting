@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Lịch hỏi trợ lý AI (trợ lý tự chạy theo lịch)
+- **Trợ lý AI › Lịch hỏi định kỳ**: người dùng đặt câu hỏi cố định cho trợ lý chạy hằng ngày / hằng tuần / hằng tháng theo giờ Việt Nam (VD "mỗi sáng thứ Hai liệt kê khách nợ quá hạn"). Mỗi lần chạy là một hội thoại mới tên "[Lịch] …"; danh sách lịch hiện lần chạy trước, số đề xuất, lỗi, nút **Xem kết quả**, **Chạy thử**, tạm dừng, sửa, xoá. Mỗi người tối đa 10 lịch ở một đơn vị.
+- Lịch chạy bằng **quyền hiện tại** của người đặt; nếu trợ lý đề xuất lập chứng từ thì đề xuất chờ chính người đó duyệt như khi hỏi trực tiếp — lịch không bao giờ tự duyệt. Người đặt bị khoá, mất quyền dùng trợ lý, không còn vào đơn vị, bị giới hạn phạm vi dữ liệu, hoặc quản trị tắt lịch cho đơn vị → lịch tự tạm dừng và ghi lý do. Đúng lúc lịch chạy mà người dùng đang hỏi trợ lý thì lịch chạy lại sau 2 phút.
+- **Quản trị AI › Trợ lý lập chứng từ**: ô bật lịch hỏi trợ lý theo đơn vị (mặc định tắt), hiện số lịch đang chạy. Quản trị xem được mọi lịch của đơn vị, chỉ tạm dừng / xoá (không sửa câu hỏi chạy bằng quyền người khác). **Vận hành hệ thống** thêm tác vụ nền *Lịch hỏi trợ lý AI* (mỗi phút; tắt bằng `AiSchedule__Enabled=false`).
+
 ## 2026-12-14 — Trợ lý AI: hoá đơn, sửa chứng từ nháp, ngoại tệ, thêm danh mục
 - Trợ lý AI giờ có thể **đề xuất** thêm (vẫn chỉ thực hiện khi người hỏi bấm Duyệt trên thẻ):
   - **Hoá đơn bán hàng (HD) / mua hàng (MH) nháp**: theo mã hàng, số lượng; đơn giá và thuế suất để trống thì lấy theo danh mục mặt hàng; đơn vị chỉ có một kho thì tự lấy kho. Thẻ hiện từng dòng hàng, chiết khấu, thuế GTGT, tổng thanh toán như phần mềm sẽ tính.

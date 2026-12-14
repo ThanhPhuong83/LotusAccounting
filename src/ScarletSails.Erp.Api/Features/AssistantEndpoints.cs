@@ -8,6 +8,9 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record ChatInput(long? ConversationId, string Message);
+/// <summary>Kết quả một lượt hỏi (JSON snake_case: conversation_id, answer, tools, stopped, usage).</summary>
+public sealed record ChatResult(long ConversationId, string Answer, List<AssistantService.ToolTrace> Tools, bool Stopped, ChatUsage Usage);
+public sealed record ChatUsage(long InputTokens, long OutputTokens);
 public sealed record InsightInput(DateTime From, DateTime To);
 
 public sealed class AssistantOptions
@@ -58,6 +61,7 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
             {
                 enabled = AssistantAgent.Usable(can, agent), voucher_types = agent.Enabled ? agent.VoucherTypes : [],
                 actions = AssistantAgent.UsableKinds(can, agent).Select(k => new { code = k, label = AiAgentRules.KindLabels[k] }),
+                schedules = agent.Schedules,
             },
         };
     }
@@ -239,7 +243,9 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
     }
 
     /// <param name="sink">Có thì trả lời dạng luồng (187): đẩy chữ dần, báo công cụ đang chạy; người dùng dừng (ct bị huỷ) thì lưu phần đã viết.</param>
-    public async Task<object> ChatAsync(int companyId, int userId, Func<string, bool> can, ChatInput input, CancellationToken ct, IChatSink? sink = null)
+    /// <param name="title">Tên hội thoại mới (mặc định = đầu câu hỏi). <paramref name="scheduled"/>: lượt chạy theo lịch (220) — thêm lời dặn không hỏi lại.</param>
+    public async Task<ChatResult> ChatAsync(int companyId, int userId, Func<string, bool> can, ChatInput input, CancellationToken ct, IChatSink? sink = null,
+        string? title = null, bool scheduled = false)
     {
         var text = (input.Message ?? "").Trim();
         if (text.Length == 0) throw new ErpException("Chưa nhập câu hỏi.");
@@ -284,7 +290,7 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
             {
                 convId = await conn.ExecuteScalarAsync<long>(
                     "insert into ai_conversations(company_id, user_id, title) values (@companyId, @userId, @title) returning id",
-                    new { companyId, userId, title = text.Length > 80 ? text[..80] + "…" : text });
+                    new { companyId, userId, title = title ?? (text.Length > 80 ? text[..80] + "…" : text) });
             }
             if (sink is not null) await sink.StartAsync(convId);
 
@@ -303,7 +309,7 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
             string answer = "";
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var system = SystemPrompt(companyName, DateTime.Today, assistant.Name, agentOn) + (agentOn ? AssistantAgent.PromptNote(agent, AssistantAgent.UsableKinds(can, agent)) : "")
-                + PrivacyNote(masker, privacy, PermLimited(can))
+                + PrivacyNote(masker, privacy, PermLimited(can)) + (scheduled ? AiScheduleRules.ScheduledNote : "")
                 + ConfigNote(assistant, masker, allowed.Contains(AssistantTools.KnowledgeToolName), pinned);
             // Luồng: chữ của lượt gọi đang chạy (bản che — để lưu nếu bị dừng) + bộ đổi [ĐT:mã] cho chữ đang chảy.
             var roundRaw = new StringBuilder();
@@ -442,7 +448,7 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
             await conn.ExecuteAsync("update ai_conversations set updated_at = now() where id = @convId", new { convId }, tx);
             await tx.CommitAsync(CancellationToken.None);
             await AiGateway.LogAsync(conn, companyId, userId, "chat", cfg, stopped ? "cancelled" : "ok", inTok, outTok, null, sw.ElapsedMilliseconds, convId, masker.Count);
-            return new { conversation_id = convId, answer, tools = traces, stopped, usage = new { input_tokens = inTok, output_tokens = outTok } };
+            return new ChatResult(convId, answer, traces, stopped, new ChatUsage(inTok, outTok));
         }
         finally
         {

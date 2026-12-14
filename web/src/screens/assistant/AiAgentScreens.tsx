@@ -152,6 +152,7 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
 
 type CompanyAgent = {
   id: number; code: string; name: string; enabled: boolean; actions: string[]; voucher_types: string[]; max_amount: number | null; pending_hours: number;
+  schedules: boolean; active_schedules: number;
   updated_at: string | null; updated_by_name: string | null;
 };
 type AdminAction = {
@@ -191,7 +192,7 @@ export function AgentPanel() {
     const m = max.trim() === '' ? null : Number(max.replace(/[.\s]/g, ''));
     if (m !== null && !Number.isFinite(m)) { toast('Số tiền tối đa không hợp lệ.', 'error'); return; }
     try {
-      const r = await put<{ expired: number }>(`/admin/ai/agent/${f.id}`, { enabled: f.enabled, actions: f.actions, voucher_types: f.voucher_types, max_amount: m, pending_hours: f.pending_hours });
+      const r = await put<{ expired: number }>(`/admin/ai/agent/${f.id}`, { enabled: f.enabled, actions: f.actions, voucher_types: f.voucher_types, max_amount: m, pending_hours: f.pending_hours, schedules: f.schedules });
       toast(r.expired ? `Đã lưu — ${r.expired} đề xuất đang chờ hết hiệu lực.` : 'Đã lưu.');
       load();
     } catch (e) {
@@ -229,6 +230,9 @@ export function AgentPanel() {
                 onChange={(e) => setF({ ...f, voucher_types: e.target.checked ? [...f.voucher_types, t.code] : f.voucher_types.filter((x) => x !== t.code) })} /> {t.code} — {t.name}</label>
             ))}
           </div></div>
+        <label className="fld-check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={f.schedules} data-testid="aga-schedules"
+          onChange={(e) => setF({ ...f, schedules: e.target.checked })} /> Cho người dùng đặt <b>lịch hỏi trợ lý</b> (trợ lý tự chạy câu hỏi theo lịch bằng quyền của người đặt;
+          đề xuất vẫn chờ duyệt){f.active_schedules ? <span className="muted"> — đang có {f.active_schedules} lịch chạy</span> : null}</label>
         <label className="fld"><span>Tổng tiền tối đa mỗi đề xuất (VND, để trống = không giới hạn)</span>
           <input className="inp num" value={max} data-testid="aga-max" onChange={(e) => setMax(e.target.value)} placeholder="Không giới hạn" /></label>
         <label className="fld"><span>Đề xuất chờ duyệt còn hiệu lực (giờ, 1–{data.limits.max_pending_hours})</span>

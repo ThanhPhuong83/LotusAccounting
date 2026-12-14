@@ -6,7 +6,8 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Domain;
 
 /// <summary>Cấu hình trợ lý AI lập chứng từ (218, 219) của một đơn vị. Không có dòng = tắt.</summary>
-public sealed record AiAgentSettings(bool Enabled, string[] Actions, string[] VoucherTypes, decimal? MaxAmount, int PendingHours)
+/// <param name="Schedules">Cho phép người dùng đặt lịch hỏi trợ lý (220).</param>
+public sealed record AiAgentSettings(bool Enabled, string[] Actions, string[] VoucherTypes, decimal? MaxAmount, int PendingHours, bool Schedules = false)
 {
     public static readonly AiAgentSettings Off = new(false, [AiAgentRules.VoucherDraft], AiAgentRules.DefaultVoucherTypes, null, AiAgentRules.DefaultPendingHours);
     public bool Allows(string kind) => Enabled && Actions.Contains(kind);

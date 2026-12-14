@@ -6,7 +6,8 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record AiAgentSettingsInput(bool Enabled, string[]? Actions, string[]? VoucherTypes, decimal? MaxAmount, int PendingHours);
+/// <param name="Schedules">Lịch hỏi trợ lý (220) — không gửi = tắt.</param>
+public sealed record AiAgentSettingsInput(bool Enabled, string[]? Actions, string[]? VoucherTypes, decimal? MaxAmount, int PendingHours, bool Schedules = false);
 
 /// <summary>Bối cảnh một lần mô hình gọi công cụ của trợ lý lập chứng từ.</summary>
 /// <param name="Input">Tham số đã đổi [ĐT:mã] → mã.</param>
@@ -152,10 +153,10 @@ public static class AssistantAgent
     public static async Task<AiAgentSettings> SettingsAsync(System.Data.IDbConnection conn, int companyId)
     {
         var r = await conn.QuerySingleOrDefaultAsync("""
-            select enabled, actions, voucher_types, max_amount, pending_hours from ai_agent_settings where company_id = @companyId
+            select enabled, actions, voucher_types, max_amount, pending_hours, schedules from ai_agent_settings where company_id = @companyId
             """, new { companyId });
         return r is null ? AiAgentSettings.Off
-            : new AiAgentSettings((bool)r.enabled, (string[])r.actions, (string[])r.voucher_types, (decimal?)r.max_amount, (int)r.pending_hours);
+            : new AiAgentSettings((bool)r.enabled, (string[])r.actions, (string[])r.voucher_types, (decimal?)r.max_amount, (int)r.pending_hours, (bool)r.schedules);
     }
 
     /// <summary>Loại thao tác người hỏi được đề xuất: đơn vị bật + ai.agent + quyền nghiệp vụ; chứng từ cần ít nhất một loại chứng từ phù hợp được phép.</summary>
@@ -675,7 +676,8 @@ public static class AssistantAgent
             var companies = await conn.QueryAsync("""
                 select c.id, c.code, c.name, coalesce(s.enabled, false) as enabled, coalesce(s.actions, '{voucher_draft}') as actions,
                        coalesce(s.voucher_types, '{PT,PC,BC,BN,PK}') as voucher_types, s.max_amount, coalesce(s.pending_hours, 24) as pending_hours,
-                       s.updated_at, u.username as updated_by_name
+                       coalesce(s.schedules, false) as schedules,
+                       (select count(*)::int from ai_schedules x where x.company_id = c.id and x.active) as active_schedules, s.updated_at, u.username as updated_by_name
                 from companies c left join ai_agent_settings s on s.company_id = c.id left join users u on u.id = s.updated_by order by c.code
                 """);
             var actions = await conn.QueryAsync("""
@@ -717,16 +719,17 @@ public static class AssistantAgent
             if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from companies where id = @companyId)", new { companyId }))
                 throw new ErpException("Không tìm thấy đơn vị.", 404);
             await conn.ExecuteAsync("""
-                insert into ai_agent_settings(company_id, enabled, actions, voucher_types, max_amount, pending_hours, updated_at, updated_by)
-                values (@companyId, @Enabled, @actions, @types, @MaxAmount, @PendingHours, now(), @by)
+                insert into ai_agent_settings(company_id, enabled, actions, voucher_types, max_amount, pending_hours, schedules, updated_at, updated_by)
+                values (@companyId, @Enabled, @actions, @types, @MaxAmount, @PendingHours, @Schedules, now(), @by)
                 on conflict (company_id) do update set enabled = excluded.enabled, actions = excluded.actions, voucher_types = excluded.voucher_types,
-                    max_amount = excluded.max_amount, pending_hours = excluded.pending_hours, updated_at = now(), updated_by = excluded.updated_by
-                """, new { companyId, i.Enabled, actions, types, i.MaxAmount, i.PendingHours, by = ctx.UserId() });
+                    max_amount = excluded.max_amount, pending_hours = excluded.pending_hours, schedules = excluded.schedules, updated_at = now(),
+                    updated_by = excluded.updated_by
+                """, new { companyId, i.Enabled, actions, types, i.MaxAmount, i.PendingHours, i.Schedules, by = ctx.UserId() });
             // Tắt: đề xuất đang chờ của đơn vị hết hiệu lực ngay (duyệt cũng bị chặn vì kiểm lại cấu hình, đánh dấu cho rõ).
             var expired = i.Enabled ? 0 : await conn.ExecuteAsync("update ai_actions set status = 'expired' where company_id = @companyId and status = 'pending'", new { companyId });
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "ai_agent_settings", companyId,
                 $"Trợ lý lập chứng từ: bật {i.Enabled}, thao tác {string.Join(",", actions)}, loại {string.Join(",", types)}, "
-                + $"tối đa {(i.MaxAmount is decimal m ? AiAgentRules.Money(m) : "không giới hạn")}, chờ duyệt {i.PendingHours} giờ");
+                + $"tối đa {(i.MaxAmount is decimal m ? AiAgentRules.Money(m) : "không giới hạn")}, chờ duyệt {i.PendingHours} giờ, lịch hỏi trợ lý {i.Schedules}");
             return Results.Ok(new { expired });
         });
     }

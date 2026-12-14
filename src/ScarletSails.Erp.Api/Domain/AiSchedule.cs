@@ -1,0 +1,60 @@
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Domain;
+
+/// <summary>Lịch hỏi trợ lý AI (220). Giờ theo giờ Việt Nam; Weekday 1 = thứ Hai … 7 = Chủ nhật; MonthDay 1–28.</summary>
+public sealed record AiScheduleInput(string? Name, string? Prompt, string? Frequency, int? Weekday, int? MonthDay, int Hour, bool Active = true);
+
+public static class AiScheduleRules
+{
+    public const int MaxPerUser = 10;
+    public const int MaxPrompt = 2000;
+    public const int MaxName = 150;
+    /// <summary>Người dùng đang hỏi trợ lý đúng lúc lịch chạy → thử lại sau chừng này phút.</summary>
+    public const int BusyRetryMinutes = 2;
+
+    public static readonly Dictionary<string, string> StatusLabels = new()
+    {
+        ["ok"] = "Đã chạy", ["error"] = "Lỗi", ["paused"] = "Tạm dừng do mất quyền", ["busy"] = "Đang bận — chạy lại sau",
+    };
+
+    private static readonly string[] Days = ["", "thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"];
+
+    /// <summary>Kiểm và chuẩn hoá (dùng chung quy tắc tần suất / giờ với lịch gửi báo cáo 202).</summary>
+    public static AiScheduleInput Validate(AiScheduleInput i)
+    {
+        var name = (i.Name ?? "").Trim();
+        if (name.Length == 0) throw new ErpException("Nhập tên lịch.");
+        if (name.Length > MaxName) throw new ErpException($"Tên lịch tối đa {MaxName} ký tự.");
+        var prompt = (i.Prompt ?? "").Trim();
+        if (prompt.Length == 0) throw new ErpException("Nhập câu hỏi cho trợ lý.");
+        if (prompt.Length > MaxPrompt) throw new ErpException($"Câu hỏi tối đa {MaxPrompt:N0} ký tự.".Replace(',', '.'));
+        if (i.Frequency is not ("daily" or "weekly" or "monthly")) throw new ErpException("Tần suất chỉ là hằng ngày, hằng tuần hoặc hằng tháng.");
+        if (i.Hour is < 0 or > 23) throw new ErpException("Giờ chạy từ 0 đến 23.");
+        int? wd = null, md = null;
+        if (i.Frequency == "weekly")
+            wd = i.Weekday is >= 1 and <= 7 ? i.Weekday : throw new ErpException("Chọn ngày trong tuần (thứ Hai – Chủ nhật).");
+        if (i.Frequency == "monthly")
+            md = i.MonthDay is >= 1 and <= 28 ? i.MonthDay : throw new ErpException("Ngày trong tháng từ 1 đến 28 (tháng nào cũng có).");
+        return new AiScheduleInput(name, prompt, i.Frequency, wd, md, i.Hour, i.Active);
+    }
+
+    private static ReportScheduleSpec Spec(AiScheduleInput i) => new(i.Frequency!, i.Weekday, i.MonthDay, i.Hour, "prev_day", "xlsx", i.Name ?? "", []);
+
+    /// <summary>Lần chạy kế tiếp (giờ Việt Nam) sau <paramref name="afterVn"/>.</summary>
+    public static DateTime NextRun(AiScheduleInput i, DateTime afterVn) => ReportScheduleRules.NextRun(Spec(i), afterVn);
+
+    public static string Describe(string frequency, int? weekday, int? monthDay, int hour) => frequency switch
+    {
+        "weekly" => $"Hằng tuần {Days[weekday ?? 1]} lúc {hour}:00",
+        "monthly" => $"Hằng tháng ngày {monthDay} lúc {hour}:00",
+        _ => $"Hằng ngày lúc {hour}:00",
+    };
+
+    /// <summary>Lời dặn thêm cho lượt chạy theo lịch (không có người dùng ngồi trả lời).</summary>
+    public const string ScheduledNote = """
+
+        - Đây là lượt chạy THEO LỊCH người dùng đã đặt: người dùng không có mặt để trả lời câu hỏi lại. Không hỏi lại — nếu thiếu thông tin thì nói rõ thiếu gì và dừng.
+          Đề xuất (nếu có) sẽ chờ người dùng duyệt sau; không nói là đã thực hiện. Trình bày kết quả ngắn gọn để người dùng đọc lại sau.
+        """;
+}

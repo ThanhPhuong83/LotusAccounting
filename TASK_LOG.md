@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Lịch hỏi trợ lý AI (220)
+- Migration **220** (`ai_agent_settings.schedules`; `ai_schedules` — tần suất / thứ / ngày / giờ như lịch báo cáo 202, next_run_at, last_* (trạng thái ok / error / paused / busy, hội thoại, số đề xuất); không gắn change_log (mỗi lần chạy cập nhật lịch) — tạo / sửa / xoá ghi audit `ai_schedule`; kế tiếp 221).
+  Domain `AiSchedule.cs` (Validate, NextRun dùng ReportScheduleRules.NextRun, Describe, ScheduledNote). `AiScheduleService`: RunDueAsync (khoá dòng skip locked, dời lần sau trước khi chạy), RunNowAsync (chỉ người lập), OwnerAsync (dựng ClaimsPrincipal từ vai trò như lịch báo cáo: khoá / không vào đơn vị / phạm vi dữ liệu / thiếu ai.use / đơn vị tắt → tạm dừng), quyền công cụ qua ReportGate.CanAsync với DefaultHttpContext; ChatAsync thêm title + scheduled (lời dặn không hỏi lại), trả `ChatResult` (JSON không đổi); bận (429 "Trợ lý đang…") → chạy lại sau 2 phút. Endpoint /assistant/schedules (GET ?all cho quản trị, POST, PUT — quản trị chỉ đổi active, DELETE, POST /{id}/run). JobRegistry thêm `ai-schedules` (AiSchedule:Enabled). Trạng thái trợ lý trả agent.schedules.
+  Web: `AiScheduleScreens.tsx` (hộp Lịch hỏi định kỳ), nút trên màn trợ lý, ô quản trị.
+- Test: `AiScheduleTests` (3) — 1546 đạt. Live: `t261.py` (đơn vị T261, chờ tác vụ nền thật nhận lịch đến hạn) TẤT CẢ OK, clean về mốc; `ui/erp-261-shot.js <cid T261>` TẤT CẢ OK. t237 / erp-237 đếm 18 tác vụ — đạt.
+
 ## 2026-12-14 — Claude — Agent AI mở rộng (219)
 - Migration **219** (`ai_actions.kind` thêm voucher_update / trade_draft / partner_create / item_create; `target_id`, `target_stamp` — chứng từ được sửa + updated_at lúc đề xuất; kế tiếp 220).
   Domain `AiAgent.cs`: Kinds + KindPerms (voucher.edit / cat.edit), CashTypeCodes / TradeTypeCodes, ParseVoucher thêm currency / exchange_rate (ngoại tệ 2 số lẻ, TotalVnd), ParseTrade, ParsePartner, ParseItem (giá trị chứa ***…*** bị từ chối; tên [ĐT:mã] = đối tượng đã có), CheckLimits theo kind, ValidateSettings theo thao tác.
