@@ -98,6 +98,7 @@ import { ProjectEstimateScreen, ProjectProgressScreen } from './project/ProjectE
 import { ConstructionScreen } from './project/ConstructionScreen';
 import { CustomerSegmentScreen, SalesPerformanceScreen } from './crm/CrmExtraScreens';
 import { ContactsScreen } from './crm/CrmContactScreens';
+import { LeadsScreen } from './crm/CrmLeadScreens';
 import { AnomalyScreen, InsightScreen } from './assistant/AiExtraScreens';
 import { AiAdminScreen } from './assistant/AiAdminScreen';
 import { AuditLogScreen, BackupScreen, CompanySettingsScreen } from './system/SystemExtraScreens';
@@ -501,6 +502,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'project/job-analysis', title: 'Doanh thu – chi phí theo vụ việc', module: 'project', group: 'Báo cáo phân tích', perm: 'report.view', keywords: 'vu viec du an doanh thu gia von chi phi lai lo cong nhom', render: () => <ReportEngineScreen code="project/job-analysis" /> },
 
   { key: 'crm/overview', title: 'Tổng quan bán hàng', module: 'crm', group: 'Báo cáo', perm: 'crm.view', keywords: 'pheu ty le thanh cong', render: () => <CrmOverviewScreen /> },
+  { key: 'crm/leads', title: 'Khách tiềm năng', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'lead tiem nang tiep nhan phan bo trung', render: () => <LeadsScreen /> },
   { key: 'crm/pipeline', title: 'Cơ hội bán hàng', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'kanban khach hang tiem nang bao gia', render: () => <PipelineScreen /> },
   { key: 'crm/activities', title: 'Lịch chăm sóc khách hàng', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'hoat dong goi dien gap mat hen', render: () => <ActivityScreen /> },
   { key: 'crm/segments', title: 'Phân hạng khách hàng', module: 'crm', group: 'Báo cáo', perm: 'crm.view', keywords: 'rfm vip than thiet roi bo lau khong mua cham soc', render: () => <CustomerSegmentScreen /> },

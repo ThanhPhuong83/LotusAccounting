@@ -13,7 +13,7 @@ public sealed record LinkOrderInput(int OrderId);
 /// <param name="UserId">Người thực hiện (nhận thư nhắc khi quá hạn); trống = người phụ trách cơ hội, không có thì người tạo.</param>
 /// <param name="ContactId">Người liên hệ (224) — thuộc khách của hoạt động / cơ hội.</param>
 public sealed record ActivityInput(int? OpportunityId, int? PartnerId, string Kind, string Subject, DateTime? DueAt, bool Done, string? Note,
-    int? UserId = null, int? ContactId = null);
+    int? UserId = null, int? ContactId = null, int? LeadId = null);
 
 /// <summary>CRM: cơ hội bán hàng theo giai đoạn, hoạt động chăm sóc khách, liên kết sang đơn đặt hàng.</summary>
 public static class CrmEndpoints
@@ -128,10 +128,7 @@ public static class CrmEndpoints
                 """, new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy cơ hội.", 404);
             if (o.PartnerId is not null) throw new ErpException("Cơ hội đã gắn khách hàng.");
             var name = o.CompanyName ?? o.ContactName ?? throw new ErpException("Chưa có tên công ty hoặc người liên hệ.");
-            var n = await conn.ExecuteScalarAsync<int>("select count(*) from partners where company_id = @companyId and code like 'KH%'", new { companyId }, tx);
-            string code;
-            do code = $"KH{++n:000}";
-            while (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from partners where company_id = @companyId and code = @code)", new { companyId, code }, tx));
+            var code = await NextPartnerCode(conn, tx, companyId);
             var pid = await conn.ExecuteScalarAsync<int>("""
                 insert into partners(company_id, code, name, phone, email, contact_person, is_customer, is_active)
                 values (@companyId, @code, @name, @Phone, @Email, @ContactName, true, true) returning id
@@ -185,13 +182,14 @@ public static class CrmEndpoints
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
                 select a.id, a.kind, a.subject, a.due_at, a.done, a.note, a.created_at, a.user_id, u.full_name as user_name,
-                       a.opportunity_id, o.code as opportunity_code, o.name as opportunity_name,
-                       coalesce(p.name, op.name, o.company_name) as customer, (not a.done and a.due_at < now()) as overdue
+                       a.opportunity_id, o.code as opportunity_code, o.name as opportunity_name, a.lead_id, ld.code as lead_code,
+                       coalesce(p.name, op.name, o.company_name, ld.company_name, ld.full_name) as customer, (not a.done and a.due_at < now()) as overdue
                 from crm_activities a
                 left join users u on u.id = a.user_id
                 left join crm_opportunities o on o.id = a.opportunity_id
                 left join partners p on p.id = a.partner_id
                 left join partners op on op.id = o.partner_id
+                left join crm_leads ld on ld.id = a.lead_id
                 where a.company_id = @companyId
                   and (@done::boolean is null or a.done = @done)
                   and (not coalesce(@mine, false) or a.user_id = @userId)
@@ -247,11 +245,21 @@ public static class CrmEndpoints
 
     private sealed record ConvertRow(int? PartnerId, string? CompanyName, string? ContactName, string? Phone, string? Email);
 
-    private static async Task<string> NextCode(IDbConnection conn, IDbTransaction? tx, int companyId)
+    /// <summary>Mã khách hàng kế tiếp dạng KHnnn (khách tạo từ cơ hội / lead).</summary>
+    internal static async Task<string> NextPartnerCode(IDbConnection conn, IDbTransaction? tx, int companyId)
     {
-        var prefix = "CH" + DateTime.Today.ToString("yyMM", CultureInfo.InvariantCulture);
+        var n = await conn.ExecuteScalarAsync<int>("select count(*) from partners where company_id = @companyId and code like 'KH%'", new { companyId }, tx);
+        string code;
+        do code = $"KH{++n:000}";
+        while (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from partners where company_id = @companyId and code = @code)", new { companyId, code }, tx));
+        return code;
+    }
+
+    internal static async Task<string> NextCode(IDbConnection conn, IDbTransaction? tx, int companyId, string prefix = "CH", string table = "crm_opportunities")
+    {
+        prefix += DateTime.Today.ToString("yyMM", CultureInfo.InvariantCulture);
         var max = await conn.ExecuteScalarAsync<string?>(
-            "select max(code) from crm_opportunities where company_id = @companyId and code like @p", new { companyId, p = prefix + "%" }, tx);
+            $"select max(code) from {table} where company_id = @companyId and code like @p", new { companyId, p = prefix + "%" }, tx);
         var n = max is not null && int.TryParse(max[prefix.Length..], out var x) ? x + 1 : 1;
         return $"{prefix}{n:000}";
     }
@@ -317,7 +325,7 @@ public static class CrmEndpoints
         return Results.Ok(new { id });
     }
 
-    private static Task<bool> UserInCompany(IDbConnection conn, IDbTransaction? tx, int userId, int companyId)
+    internal static Task<bool> UserInCompany(IDbConnection conn, IDbTransaction? tx, int userId, int companyId)
         => conn.ExecuteScalarAsync<bool>("""
             select exists(select 1 from users u where u.id = @userId and u.is_active
                 and (u.is_admin or exists(select 1 from user_companies uc where uc.user_id = u.id and uc.company_id = @companyId)))
@@ -335,17 +343,20 @@ public static class CrmEndpoints
             throw new ErpException("Khách hàng không thuộc đơn vị đang làm việc.");
         if (input.UserId is int au && !await UserInCompany(conn, null, au, companyId))
             throw new ErpException("Người thực hiện phải là người dùng đang hoạt động, được vào đơn vị này.");
+        if (input.LeadId is int lid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from crm_leads where id = @lid and company_id = @companyId)", new { lid, companyId }))
+            throw new ErpException("Khách tiềm năng không thuộc đơn vị đang làm việc.");
         var actPartner = input.PartnerId ?? (input.OpportunityId is int o3
             ? await conn.ExecuteScalarAsync<int?>("select partner_id from crm_opportunities where id = @o3", new { o3 }) : null);
         await CrmContactEndpoints.EnsureContactAsync(conn, null, companyId, input.ContactId, actPartner);
         var assignee = input.UserId
             ?? (input.OpportunityId is int o2 ? await conn.ExecuteScalarAsync<int?>("select owner_id from crm_opportunities where id = @o2", new { o2 }) : null)
+            ?? (input.LeadId is int l2 ? await conn.ExecuteScalarAsync<int?>("select owner_id from crm_leads where id = @l2", new { l2 }) : null)
             ?? ctx.UserId();
-        var p = new { companyId, id, input.OpportunityId, input.PartnerId, input.Kind, Subject = input.Subject.Trim(), input.DueAt, input.Done, input.Note, userId = assignee, explicitUser = input.UserId, input.ContactId };
+        var p = new { companyId, id, input.OpportunityId, input.PartnerId, input.Kind, Subject = input.Subject.Trim(), input.DueAt, input.Done, input.Note, userId = assignee, explicitUser = input.UserId, input.ContactId, input.LeadId };
         if (id is null)
             id = await conn.ExecuteScalarAsync<int>("""
-                insert into crm_activities(company_id, opportunity_id, partner_id, kind, subject, due_at, done, note, user_id, contact_id)
-                values (@companyId, @OpportunityId, @PartnerId, @Kind, @Subject, @DueAt, @Done, @Note, @userId, @ContactId) returning id
+                insert into crm_activities(company_id, opportunity_id, partner_id, kind, subject, due_at, done, note, user_id, contact_id, lead_id)
+                values (@companyId, @OpportunityId, @PartnerId, @Kind, @Subject, @DueAt, @Done, @Note, @userId, @ContactId, @LeadId) returning id
                 """, p);
         // Đổi hạn hoặc mở lại việc → được nhắc lại khi quá hạn.
         else if (await conn.ExecuteAsync("""

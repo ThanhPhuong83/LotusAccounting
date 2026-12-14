@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-14 — CRM: khách tiềm năng (lead)
+- Màn mới **CRM › Khách tiềm năng**: tiếp nhận khách chưa có trong danh mục (công ty, người liên hệ, chức vụ, MST, điện thoại, email, địa chỉ, nguồn, nhu cầu, giá trị dự kiến, người phụ trách), mã tự cấp LDyyMMnnn. Trạng thái **Mới → Đã liên hệ → Đủ điều kiện**, **Loại** (bắt buộc lý do, mở lại được). Lọc theo trạng thái / người phụ trách / tìm kiếm; chọn nhiều dòng để **phân bổ** cho một người phụ trách.
+- **Phát hiện trùng**: ngay khi nhập điện thoại / email / MST, phần mềm cảnh báo bản ghi có thể trùng trong khách tiềm năng khác, khách hàng và người liên hệ (điện thoại so không phân biệt cách viết 0… / +84… / dấu cách, email không phân biệt hoa thường). Chỉ cảnh báo, không chặn lưu.
+- Hoạt động chăm sóc (gọi, gặp, email…) thêm được ngay trên khách tiềm năng.
+- **Chuyển thành khách hàng**: tạo khách mới (mã KHnnn; nếu MST đã có ở khách khác thì báo để chọn khách đó) hoặc gắn vào khách có sẵn; thêm người liên hệ; tạo cơ hội bán hàng (nguồn, giá trị, người phụ trách theo khách tiềm năng). Lịch sử chăm sóc đi theo khách / cơ hội. Khách tiềm năng đã chuyển không sửa / xoá nữa.
+
 ## 2026-12-14 — CRM: danh bạ người liên hệ
 - Màn mới **CRM › Người liên hệ**: mỗi khách hàng / nhà cung cấp có nhiều người liên hệ — họ tên, chức vụ, phòng ban, di động, điện thoại bàn, email, ngày sinh, vai trò khi mua hàng (người quyết định, người ảnh hưởng, người sử dụng, người kiểm soát / trợ lý), người liên hệ chính (mỗi khách một người), đang / ngừng liên hệ, ghi chú. Danh sách hiện số cơ hội và hoạt động gần nhất của từng người; tìm theo tên, khách, email hoặc số điện thoại (bỏ dấu cách).
 - **Hồ sơ cơ hội** chọn được người liên hệ của khách (chỉ người của đúng khách đó) và thêm người liên hệ mới ngay trong cơ hội; hoạt động chăm sóc thêm từ cơ hội gắn người liên hệ của cơ hội. Nút **Tạo khách hàng** từ cơ hội tạo luôn người liên hệ chính từ tên / điện thoại / email của cơ hội.

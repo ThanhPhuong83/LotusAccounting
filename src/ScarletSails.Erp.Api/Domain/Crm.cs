@@ -7,6 +7,16 @@ namespace ScarletSails.Erp.Api.Domain;
 public sealed record ContactInput(int PartnerId, string? FullName, string? Title, string? Department, string? Phone, string? Mobile, string? Email,
     DateTime? Birthday, string? DecisionRole, bool IsPrimary, bool IsActive = true, string? Note = null);
 
+/// <summary>Khách tiềm năng (225). Cần tên người hoặc tên công ty.</summary>
+public sealed record LeadInput(string? Code, string? FullName, string? Title, string? CompanyName, string? TaxCode, string? Phone, string? Email, string? Address,
+    string? Source, string? Interest, decimal? ExpectedValue, int? OwnerId, string? Note);
+
+/// <summary>Chuyển lead (225): khách có sẵn (PartnerId) hoặc tạo khách mới; tạo người liên hệ; tạo cơ hội (tuỳ chọn).</summary>
+public sealed record LeadConvertInput(int? PartnerId, bool CreateContact = true, bool CreateOpportunity = false, string? OpportunityName = null,
+    decimal? ExpectedValue = null, DateTime? ExpectedClose = null);
+
+public sealed record LeadStatusInput(string Status, string? Reason);
+
 /// <summary>Quy tắc thuần của CRM (224–227): người liên hệ, chuẩn hoá điện thoại / email để tìm trùng.</summary>
 public static class CrmRules
 {
@@ -52,6 +62,46 @@ public static class CrmRules
         else if (d.StartsWith("84") && d.Length == 11) d = "0" + d[2..];
         return d.Length >= 8 ? d : null;
     }
+
+    public static readonly Dictionary<string, string> LeadStatuses = new()
+    {
+        ["new"] = "Mới", ["contacted"] = "Đã liên hệ", ["qualified"] = "Đủ điều kiện", ["disqualified"] = "Loại", ["converted"] = "Đã chuyển thành khách",
+    };
+
+    /// <summary>MST: 10 số, 10 số-3 số (chi nhánh) hoặc 12 số (cá nhân — số định danh).</summary>
+    public static string? TaxCode(string? s)
+    {
+        var v = T(s, 20, "Mã số thuế");
+        if (v is not null && !Regex.IsMatch(v, @"^\d{10}(-\d{3})?$|^\d{12}$")) throw new ErpException("Mã số thuế gồm 10 số, 10 số-3 số hoặc 12 số.");
+        return v;
+    }
+
+    public static LeadInput ValidateLead(LeadInput i)
+    {
+        var name = T(i.FullName, 150, "Họ tên");
+        var company = T(i.CompanyName, 250, "Tên công ty");
+        if (name is null && company is null) throw new ErpException("Nhập họ tên người liên hệ hoặc tên công ty.");
+        if (i.ExpectedValue is < 0) throw new ErpException("Giá trị dự kiến không được âm.");
+        return i with
+        {
+            Code = T(i.Code, 30, "Mã"), FullName = name, CompanyName = company, Title = T(i.Title, 100, "Chức vụ"), TaxCode = TaxCode(i.TaxCode),
+            Phone = Phone(i.Phone), Email = Email(i.Email), Address = T(i.Address, 500, "Địa chỉ"), Source = T(i.Source, 50, "Nguồn"),
+            Interest = T(i.Interest, 2000, "Nhu cầu"), Note = T(i.Note, 2000, "Ghi chú"),
+        };
+    }
+
+    /// <summary>Đổi trạng thái lead bằng tay: không về / sang "đã chuyển" (chỉ qua Chuyển thành khách); loại cần lý do; lead đã chuyển không đổi nữa.</summary>
+    public static string? CheckLeadStatus(string from, string to, string? reason)
+    {
+        if (!LeadStatuses.ContainsKey(to)) return "Trạng thái không hợp lệ.";
+        if (from == "converted") return "Khách tiềm năng đã chuyển thành khách hàng — không đổi trạng thái nữa.";
+        if (to == "converted") return "Dùng \"Chuyển thành khách hàng\" để chuyển.";
+        if (to == "disqualified" && string.IsNullOrWhiteSpace(reason)) return "Nhập lý do loại.";
+        return null;
+    }
+
+    /// <summary>Khoá so trùng điện thoại trong SQL: 9 chữ số cuối (gộp 0xxx / +84xxx / 84xxx).</summary>
+    public static string? PhoneTail(string? s) => PhoneKey(s) is { } k ? k[^Math.Min(9, k.Length)..] : null;
 
     public static ContactInput ValidateContact(ContactInput i, DateTime today)
     {
