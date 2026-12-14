@@ -76,12 +76,27 @@ public sealed record EngineRequest(DateTime From, DateTime To, string? Group1, s
     string? Sort = null, bool Desc = true, int? Top = null, string? Compare = null, string? CompareMeasure = null,
     DateTime? CompareFrom = null, DateTime? CompareTo = null);
 
-/// <summary>So sánh kỳ: chỉ tiêu so sánh + kỳ so sánh (prev = kỳ liền trước cùng độ dài, year = cùng kỳ năm trước, custom = kỳ người dùng nhập).</summary>
-public sealed record EngineCompare(EngineMeasure Measure, string Mode, DateTime From, DateTime To)
+/// <summary>
+/// So sánh kỳ: các chỉ tiêu so sánh (theo thứ tự chọn) + kỳ so sánh (prev = kỳ liền trước cùng độ dài, year = cùng kỳ năm trước, custom = kỳ người dùng nhập).
+/// </summary>
+public sealed record EngineCompare(EngineMeasure[] Measures, string Mode, DateTime From, DateTime To)
 {
     /// <summary>Tiền tố khoá giá trị kỳ so sánh trong EngineLeaf.Values.</summary>
     public const string Prefix = "~";
     public const string Value = "cmp", Diff = "cmp_diff", Pct = "cmp_pct";
+
+    /// <summary>
+    /// Mã cột so sánh của chỉ tiêu thứ i: chỉ tiêu đầu giữ mã gốc (cmp / cmp_diff / cmp_pct — tương thích mẫu, cột, sắp đã lưu), chỉ tiêu sau thêm ".mã chỉ tiêu".
+    /// </summary>
+    public static string Code(string baseCode, int index, string measure) => index == 0 ? baseCode : $"{baseCode}.{measure}";
+
+    /// <summary>Tên chỉ tiêu đặt giữa câu: hạ chữ đầu, giữ chữ viết tắt (SL, TK…).</summary>
+    public static string InText(string label)
+        => label.Length > 1 && char.IsUpper(label[1]) ? label : label.Length == 0 ? label : char.ToLowerInvariant(label[0]) + label[1..];
+
+    /// <summary>Danh sách mã chỉ tiêu so sánh từ tham số (cách nhau dấu phẩy).</summary>
+    public static string[] MeasureCodes(string? s)
+        => s is null ? [] : s.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     public string PeriodLabel => Label(Mode);
 
@@ -150,7 +165,10 @@ public static class ReportEngineRules
             ComparePeriod(q);
             if (g1 is null || q.Detail) throw new ErpException("So sánh kỳ chỉ dùng khi cộng nhóm và không hiện dòng chi tiết.");
             if (g1.Time || g2?.Time == true) throw new ErpException("Không so sánh kỳ khi cộng nhóm theo thời gian (tháng…) — chọn chiều khác.");
-            if (q.CompareMeasure is null || r.Measures.All(m => m.Code != q.CompareMeasure)) throw new ErpException("Chọn chỉ tiêu so sánh.");
+            var codes = EngineCompare.MeasureCodes(q.CompareMeasure);
+            if (codes.Length == 0) throw new ErpException("Chọn chỉ tiêu so sánh.");
+            if (codes.FirstOrDefault(c => r.Measures.All(m => m.Code != c)) is { } bad) throw new ErpException($"Báo cáo không có chỉ tiêu so sánh \"{bad}\".");
+            if (codes.Distinct().Count() != codes.Length) throw new ErpException("Chỉ tiêu so sánh bị trùng.");
         }
         else if (q.CompareMeasure is not null || q.CompareFrom is not null || q.CompareTo is not null) throw new ErpException("Chọn kỳ so sánh.");
         if (q.Sort is not null && r.Measures.All(m => m.Code != q.Sort) && (q.Compare is null || CompareColumns(r, q).All(m => m.Code != q.Sort)))
@@ -202,22 +220,36 @@ public static class ReportEngineRules
     public static EngineCompare? Compare(EngineReport r, EngineRequest q)
     {
         if (ComparePeriod(q) is not { } p) return null;
-        return new(r.Measures.First(m => m.Code == q.CompareMeasure), q.Compare!, p.From, p.To);
+        return new(Measures(r, q), q.Compare!, p.From, p.To);
     }
 
-    /// <summary>Ba cột so sánh (kỳ so sánh, chênh lệch, tỷ lệ % chênh lệch) của chỉ tiêu so sánh — chỉ tiêu tỷ lệ thì chênh lệch là điểm %, không có cột tỷ lệ.</summary>
-    public static EngineMeasure[] CompareColumns(EngineReport r, EngineRequest q)
+    private static EngineMeasure[] Measures(EngineReport r, EngineRequest q)
+        => EngineCompare.MeasureCodes(q.CompareMeasure).Select(c => r.Measures.First(m => m.Code == c)).ToArray();
+
+    /// <summary>
+    /// Cột so sánh theo từng chỉ tiêu so sánh: kỳ so sánh, chênh lệch, tỷ lệ % chênh lệch — chỉ tiêu tỷ lệ thì chênh lệch là điểm %, không có cột tỷ lệ.
+    /// So sánh nhiều chỉ tiêu thì tên cột chênh lệch / % ghi kèm tên chỉ tiêu.
+    /// </summary>
+    public static (EngineMeasure Measure, EngineMeasure[] Columns)[] CompareColumnGroups(EngineReport r, EngineRequest q)
     {
-        var m = r.Measures.First(x => x.Code == q.CompareMeasure);
+        var ms = Measures(r, q);
         var period = EngineCompare.Label(q.Compare).ToLowerInvariant();
-        var cols = new List<EngineMeasure>
+        return ms.Select((m, i) =>
         {
-            new(EngineCompare.Value, $"{m.Label} {period}", m.Type, null),
-            new(EngineCompare.Diff, m.Type == EngineType.Percent ? "Chênh lệch (điểm %)" : "Chênh lệch", m.Type == EngineType.Percent ? EngineType.Price : m.Type, null),
-        };
-        if (m.Type != EngineType.Percent) cols.Add(new(EngineCompare.Pct, "% tăng / giảm", EngineType.Percent, null));
-        return [.. cols];
+            var of = ms.Length > 1 ? " " + EngineCompare.InText(m.Label) : "";
+            var pct = m.Type == EngineType.Percent;
+            var cols = new List<EngineMeasure>
+            {
+                new(EngineCompare.Code(EngineCompare.Value, i, m.Code), $"{m.Label} {period}", m.Type, null),
+                new(EngineCompare.Code(EngineCompare.Diff, i, m.Code), $"Chênh lệch{of}" + (pct ? " (điểm %)" : ""), pct ? EngineType.Price : m.Type, null),
+            };
+            if (!pct) cols.Add(new(EngineCompare.Code(EngineCompare.Pct, i, m.Code), $"% tăng / giảm{of}", EngineType.Percent, null));
+            return (m, cols.ToArray());
+        }).ToArray();
     }
+
+    /// <summary>Mọi cột so sánh, theo thứ tự chỉ tiêu so sánh.</summary>
+    public static EngineMeasure[] CompareColumns(EngineReport r, EngineRequest q) => [.. CompareColumnGroups(r, q).SelectMany(g => g.Columns)];
 
     /// <summary>
     /// Ghép dòng lá kỳ so sánh vào dòng lá kỳ này theo (K1, K2): giá trị kỳ so sánh lưu khoá "~mã"; nhóm chỉ có ở kỳ so sánh thêm vào với giá trị kỳ này = 0.
@@ -302,13 +334,18 @@ public static class ReportEngineRules
         {
             var cells = Cells(r, sums);
             if (compare is null) return cells;
-            var prev = sums.Where(x => x.Key.StartsWith(EngineCompare.Prefix, StringComparison.Ordinal)).ToDictionary(x => x.Key[EngineCompare.Prefix.Length..], x => x.Value);
-            var cur = cells[compare.Measure.Code] is { } c ? Convert.ToDecimal(c) : (decimal?)null;
-            var pv = Cells(r, prev)[compare.Measure.Code] is { } p ? Convert.ToDecimal(p) : (decimal?)null;
-            cells[EngineCompare.Value] = pv;
-            cells[EngineCompare.Diff] = cur is null || pv is null ? null : cur - pv;
-            cells[EngineCompare.Pct] = compare.Measure.Type == EngineType.Percent || cur is null || pv is null or 0 ? null
-                : decimal.Round((cur.Value - pv.Value) * 100m / Math.Abs(pv.Value), 2);
+            var prev = Cells(r, sums.Where(x => x.Key.StartsWith(EngineCompare.Prefix, StringComparison.Ordinal))
+                .ToDictionary(x => x.Key[EngineCompare.Prefix.Length..], x => x.Value));
+            for (var i = 0; i < compare.Measures.Length; i++)
+            {
+                var m = compare.Measures[i];
+                var cur = cells[m.Code] is { } c ? Convert.ToDecimal(c) : (decimal?)null;
+                var pv = prev[m.Code] is { } p ? Convert.ToDecimal(p) : (decimal?)null;
+                cells[EngineCompare.Code(EngineCompare.Value, i, m.Code)] = pv;
+                cells[EngineCompare.Code(EngineCompare.Diff, i, m.Code)] = cur is null || pv is null ? null : cur - pv;
+                cells[EngineCompare.Code(EngineCompare.Pct, i, m.Code)] = m.Type == EngineType.Percent || cur is null || pv is null or 0 ? null
+                    : decimal.Round((cur.Value - pv.Value) * 100m / Math.Abs(pv.Value), 2);
+            }
             return cells;
         }
 

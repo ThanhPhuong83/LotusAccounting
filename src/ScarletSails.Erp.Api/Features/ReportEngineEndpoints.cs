@@ -49,8 +49,11 @@ public static class ReportEngineEndpoints
                     sort = x.Order.Sort?.Label, desc = x.Order.Desc, top = x.Order.Top,
                     compare = x.Cmp is null ? null : new
                     {
-                        mode = x.Cmp.Mode, label = x.Cmp.PeriodLabel, from = x.Cmp.From, to = x.Cmp.To, measure = x.Cmp.Measure.Code,
-                        columns = ReportEngineRules.CompareColumns(r, x.Q).Select(m => new { m.Code, m.Label, type = m.Type.ToString().ToLowerInvariant() }),
+                        mode = x.Cmp.Mode, label = x.Cmp.PeriodLabel, from = x.Cmp.From, to = x.Cmp.To, measure = x.Cmp.Measures[0].Code,
+                        measures = x.Cmp.Measures.Select(m => m.Code),
+                        // Cột so sánh kèm mã chỉ tiêu được so sánh — web đặt ngay sau chỉ tiêu đó.
+                        columns = ReportEngineRules.CompareColumnGroups(r, x.Q).SelectMany(g => g.Columns.Select(m => new
+                            { m.Code, m.Label, type = m.Type.ToString().ToLowerInvariant(), measure = g.Measure.Code })),
                     },
                     max_rows = ReportEngineRules.MaxRows, export_max_rows = Excel.MaxRows, rows = x.Rows.Select(y => new { y.Kind, y.Level, y.Label, y.Cells }),
                 });

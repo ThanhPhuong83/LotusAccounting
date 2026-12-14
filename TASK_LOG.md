@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: so sánh nhiều chỉ tiêu một lúc (động cơ báo cáo, đợt 3 phần 12)
+- Người dùng: "làm tiếp" → mục đã đề xuất. Không migration (kế tiếp vẫn 196).
+- Tham số cmp_measure nhận danh sách mã cách dấu phẩy (thứ tự chọn); kiểm lạ / trùng / rỗng. EngineCompare.Measures (mảng); mã cột: chỉ tiêu đầu giữ cmp / cmp_diff /
+  cmp_pct (tương thích mẫu, cột, sắp đã lưu và kịch bản cũ), chỉ tiêu sau `cmp.<mã>`, `cmp_diff.<mã>`, `cmp_pct.<mã>` (EngineCompare.Code). CompareColumnGroups trả cột
+  theo chỉ tiêu; tên chênh lệch / % ghi kèm chỉ tiêu khi > 1 chỉ tiêu (EngineCompare.InText: hạ chữ đầu, giữ viết tắt "SL"). Build tính từng chỉ tiêu.
+- /run: compare thêm measures, columns có measure. Excel máy chủ: cột so sánh sau từng chỉ tiêu, mã cột hợp lệ gồm cột so sánh đang có.
+- Web: MeasurePicker (nút tóm tắt "Doanh thu thuần (+1)" + danh sách ô tích, giữ thứ tự chọn, còn ít nhất một); tùy chọn Sắp theo dựng từ cột so sánh; cột so sánh đặt
+  theo `columns[].measure`.
+- Test: unit +1 (Compare_several_measures) — 1326 / 1326; tsc sạch; t240 bước 11c (2 chỉ tiêu: mã cột + số khớp so sánh từng chỉ tiêu, sắp theo cmp_diff.value_out, 3 tham
+  số sai → 400) + 11d (Excel 2 chỉ tiêu) — 235 OK, DONE; ui/erp-240-shot.js chọn chỉ tiêu bằng ô tích + bước 2 chỉ tiêu (ảnh 240-sales-compare-multi) ALL OK;
+  ui/erp-241-shot.js ALL OK; clean (mốc `1 1088996989643.00/818 2 5 0`).
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: "Không hỏi lại" cảnh báo khi xuất trong phiên (động cơ báo cáo, đợt 3 phần 11)
 - Người dùng: "làm tiếp" → mục cuối của "kiểm tra dữ liệu còn có thể" (TODO_AI.md). Chỉ web, không đổi API / CSDL.
 - `ReportEngineScreen`: sessionStorage `erp.engine.ack` = { s: 16 ký tự cuối token + đơn vị, r: { mã báo cáo: [khoá mục cảnh báo đã chấp nhận] } } — khác phiên đăng nhập / đơn

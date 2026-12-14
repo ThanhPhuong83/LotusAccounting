@@ -26,7 +26,8 @@ public static class ReportEngineExport
     public static EngineExport Request(EngineReport r, ReportEngineEndpoints.EngineRun x, IReadOnlyList<string> codes, string title, string? subtitle,
         string? labelTitle, string? fileName)
     {
-        var compare = x.Cmp is null ? [] : ReportEngineRules.CompareColumns(r, x.Q);
+        var groups = x.Cmp is null ? [] : ReportEngineRules.CompareColumnGroups(r, x.Q);
+        var compare = groups.SelectMany(g => g.Columns).ToArray();
         var measures = r.Measures.Concat(compare).ToDictionary(m => m.Code);
         var detail = x.Detail ? r.Detail.ToDictionary(c => c.Code) : [];
         var hasLabel = x.G1 is not null;
@@ -34,12 +35,12 @@ public static class ReportEngineExport
         // Mặc định: như khai báo — cột so sánh ngay sau chỉ tiêu được so sánh.
         var list = codes.Count > 0 ? codes.ToList()
             : [.. hasLabel ? [LabelCode] : Array.Empty<string>(), .. detail.Keys,
-               .. r.Measures.SelectMany(m => x.Cmp?.Measure.Code == m.Code ? [m.Code, .. compare.Select(c => c.Code)] : new[] { m.Code })];
+               .. r.Measures.SelectMany(m => new[] { m.Code }.Concat(groups.Where(g => g.Measure.Code == m.Code).SelectMany(g => g.Columns.Select(c => c.Code))))];
         if (list.Count > 200) throw new ErpException("Tối đa 200 cột.");
         if (list.Distinct().Count() != list.Count) throw new ErpException("Cột xuất bị trùng.");
         // Cột không có trong lần chạy này (vd cột chi tiết khi không hiện chi tiết, cột nhóm khi không cộng nhóm) bỏ qua; mã lạ → lỗi.
         var known = new HashSet<string>(r.Measures.Select(m => m.Code).Concat(r.Detail.Select(c => c.Code))
-            .Concat([LabelCode, EngineCompare.Value, EngineCompare.Diff, EngineCompare.Pct]));
+            .Concat([LabelCode, EngineCompare.Value, EngineCompare.Diff, EngineCompare.Pct]).Concat(compare.Select(c => c.Code)));
         if (list.FirstOrDefault(c => !known.Contains(c)) is { } bad) throw new ErpException($"Báo cáo không có cột \"{bad}\".");
         list = list.Where(c => (c == LabelCode && hasLabel) || detail.ContainsKey(c) || measures.ContainsKey(c)).ToList();
         if (list.Count == 0) throw new ErpException("Không có cột để kết xuất.");

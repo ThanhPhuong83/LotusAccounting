@@ -304,6 +304,21 @@ if step == "run":
     run("inventory/stock-analysis", group1="item", compare="custom", cmp_measure="qty_in", cmp_from="2026-04-01", cmp_to="2026-03-31", **m3, expect=400)
     run("inventory/stock-analysis", group1="item", compare="prev", cmp_measure="qty_in", cmp_from="2026-01-01", cmp_to="2026-03-31", **m3, expect=400)
     run("inventory/stock-analysis", group1="item", compare="custom", cmp_measure="qty_in", cmp_from="31/12/2026", cmp_to="2026-03-31", **m3, expect=400)
+    # Nhiều chỉ tiêu: SL nhập + giá trị xuất so với tháng 2 — chỉ tiêu đầu giữ mã cũ, chỉ tiêu sau có hậu tố; số khớp từng lần so sánh một chỉ tiêu.
+    mm = run("inventory/stock-analysis", group1="item", compare="prev", cmp_measure="qty_in,value_out", sort="cmp_diff.value_out", **m3)
+    one = rows(run("inventory/stock-analysis", group1="item", compare="prev", cmp_measure="value_out", **m3))
+    mr = rows(mm)
+    check(mm["compare"]["measures"] == ["qty_in", "value_out"]
+          and [(c["code"], c["measure"]) for c in mm["compare"]["columns"]] == [("cmp", "qty_in"), ("cmp_diff", "qty_in"), ("cmp_pct", "qty_in"),
+                                                                             ("cmp.value_out", "value_out"), ("cmp_diff.value_out", "value_out"), ("cmp_pct.value_out", "value_out")]
+          and all(num(mr[k]["cmp"]) == num(cr[k]["cmp"]) and num(mr[k]["cmp.value_out"]) == num(one[k]["cmp"])
+                  and num(mr[k]["cmp_diff.value_out"]) == num(one[k]["cmp_diff"]) for k in one),
+          "2 chỉ tiêu so sánh: mã cột + số khớp so sánh từng chỉ tiêu")
+    sv = [num(r["cells"]["cmp_diff.value_out"]) for r in mm["rows"] if r["kind"] == "row"]
+    check(sv == sorted(sv, reverse=True), f"sắp theo chênh lệch giá trị xuất {sv}")
+    run("inventory/stock-analysis", group1="item", compare="prev", cmp_measure="qty_in,qty_in", **m3, expect=400)
+    run("inventory/stock-analysis", group1="item", compare="prev", cmp_measure="qty_in,zz", **m3, expect=400)
+    run("inventory/stock-analysis", group1="item", compare="prev", cmp_measure="qty_in", sort="cmp_diff.value_out", **m3, expect=400)
     run("sales/sales-analysis", group1="item", detail=True, compare="year", cmp_measure="revenue", expect=400)
     run("sales/sales-analysis", group1="month", compare="year", cmp_measure="revenue", expect=400)
     run("sales/sales-analysis", group1="item", compare="year", expect=400)
@@ -333,6 +348,12 @@ if step == "run":
                                                            "cmp_from": "2026-01-01", "cmp_to": "2026-03-31"}, "columns": []}))
     hdr = next(i for i, r in enumerate(ws) if r and "Chênh lệch" in r)
     check("SL nhập kỳ so sánh" in ws[hdr], f"Excel kỳ tự chọn: cột {ws[hdr]}")
+    ws = sheet(xlsx("inventory/stock-analysis", {"query": {"from": "2026-03-01", "to": "2026-03-31", "group1": "item", "compare": "prev", "cmp_measure": "qty_in,value_out"},
+                                                 "columns": []}))
+    hdr = next(i for i, r in enumerate(ws) if r and "Chênh lệch giá trị xuất" in r)
+    h = ws[hdr]
+    check(h.index("Giá trị xuất kỳ trước") == h.index("Giá trị xuất") + 1 and h.index("Chênh lệch SL nhập") == h.index("SL nhập") + 2,
+          f"Excel 2 chỉ tiêu: cột so sánh sau từng chỉ tiêu {h}")
     xlsx("sales/sales-analysis", {"query": qd, "columns": ["label", "zz"]}, expect=400)
     xlsx("sales/sales-analysis", {"query": {"to": "2026-12-31"}}, expect=400)
     xlsx("sales/sales-analysis", {"query": dict(qd, group1="zz")}, expect=400)

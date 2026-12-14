@@ -20,7 +20,7 @@ export type EngineDef = {
 type Row = { kind: 'group' | 'row' | 'detail' | 'other' | 'total'; level: number; label: string | null; cells: Record<string, unknown> };
 type Result = { code: string; title: string; from: string; to: string; group1: string | null; group2: string | null; detail: boolean; truncated: boolean;
   max_rows: number; export_max_rows: number; sort: string | null; desc: boolean; top: number | null; rows: Row[];
-  compare: { mode: string; label: string; from: string; to: string; measure: string; columns: Field[] } | null };
+  compare: { mode: string; label: string; from: string; to: string; measure: string; measures: string[]; columns: (Field & { measure: string })[] } | null };
 type Params = Range & { group1: string; group2: string; detail: boolean; total: boolean; draft: boolean; filters: Record<string, string>;
   sort?: string; desc?: boolean; top?: string; compare?: string; cmpMeasure?: string; cmpFrom?: string; cmpTo?: string };
 
@@ -41,6 +41,8 @@ function fmt(v: unknown, t: ValType): string {
 const isNum = (t: ValType) => t !== 'text' && t !== 'date';
 /** Cùng ngày năm trước (yyyy-MM-dd; 29/02 → 28/02) — gợi ý kỳ so sánh tự chọn. */
 const yearBefore = (iso: string) => { const s = `${Number(iso.slice(0, 4)) - 1}${iso.slice(4, 10)}`; return s.endsWith('-02-29') ? s.replace(/29$/, '28') : s; };
+/** Tên chỉ tiêu đặt giữa câu: hạ chữ đầu, giữ chữ viết tắt (SL, TK…) — như EngineCompare.InText phía máy chủ. */
+const inText = (s: string) => (s.length > 1 && s[1] !== s[1].toLowerCase() ? s : s.charAt(0).toLowerCase() + s.slice(1));
 const CMP_LABEL: Record<string, string> = { prev: 'kỳ trước', year: 'cùng kỳ năm trước', custom: 'kỳ so sánh' };
 const xlsxType = (t: ValType) => (t === 'money' ? 'money' : t === 'date' ? 'date' : t === 'text' ? undefined : 'number');
 
@@ -69,6 +71,35 @@ function saveAck(code: string, keys: string[] | null) {
   sessionStorage.setItem(ACK_KEY, JSON.stringify(v));
 }
 const warnKeys = (items: CheckItem[]) => items.filter((i) => i.severity === 'warn' || i.severity === 'high').map((i) => i.key);
+
+/** Chọn nhiều chỉ tiêu so sánh (giữ thứ tự chọn, phải còn ít nhất một): nút tóm tắt + danh sách ô tích xổ xuống. */
+function MeasurePicker({ measures, value, onChange }: { measures: Field[]; value: string[]; onChange: (v: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  const first = measures.find((m) => m.code === value[0])?.label ?? '';
+  return (
+    <div className="eng-multi" ref={box}>
+      <button type="button" className="inp tb-select eng-multi-btn" aria-label="Chỉ tiêu so sánh" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {first}{value.length > 1 ? ` (+${value.length - 1})` : ''}
+      </button>
+      {open && <div className="eng-multi-menu" role="group" aria-label="Các chỉ tiêu so sánh">
+        {measures.map((m) => {
+          const on = value.includes(m.code);
+          return <label key={m.code} className="eng-col-row">
+            <input type="checkbox" checked={on} disabled={on && value.length === 1} aria-label={`So sánh ${m.label}`}
+              onChange={() => onChange(on ? value.filter((c) => c !== m.code) : [...value, m.code])} /> {m.label}
+          </label>;
+        })}
+      </div>}
+    </div>
+  );
+}
 
 function CheckDialog({ items, onClose, onExport, acked, onResetAck }: {
   items: CheckItem[]; onClose: () => void; onExport?: (remember: boolean) => void; acked: string[]; onResetAck: () => void;
@@ -198,9 +229,20 @@ export function ReportEngineScreen({ code }: { code: string }) {
   const timeDim = (c: string) => !!def?.dims.find((d) => d.code === c)?.time;
   const canCompare = !!params.group1 && !timeDim(params.group1) && !(params.group2 && timeDim(params.group2));
   const compare = canCompare && params.compare ? params.compare : '';
-  const cmpMeasure = compare ? params.cmpMeasure || def?.measures[0]?.code || '' : '';
-  const cmpPercent = def?.measures.find((m) => m.code === cmpMeasure)?.type === 'percent';
-  const sort = params.sort && (compare || !params.sort.startsWith('cmp')) && !(cmpPercent && params.sort === 'cmp_pct') ? params.sort : '';
+  // Chỉ tiêu so sánh: danh sách mã theo thứ tự chọn (chuỗi cách dấu phẩy) — chỉ tiêu đầu giữ mã cột cmp / cmp_diff / cmp_pct, chỉ tiêu sau thêm ".mã".
+  const cmpCodes = compare && def ? (() => {
+    const list = (params.cmpMeasure ?? '').split(',').filter((c, i, a) => def.measures.some((m) => m.code === c) && a.indexOf(c) === i);
+    return list.length ? list : def.measures.slice(0, 1).map((m) => m.code);
+  })() : [];
+  const cmpMeasure = cmpCodes.join(',');
+  const cmpCols = cmpCodes.flatMap((c, i) => {
+    const m = def!.measures.find((x) => x.code === c)!;
+    const sfx = i ? `.${c}` : '';
+    const of = cmpCodes.length > 1 ? ` ${inText(m.label)}` : '';
+    return [{ code: `cmp${sfx}`, label: `${m.label} ${CMP_LABEL[compare]}` }, { code: `cmp_diff${sfx}`, label: `Chênh lệch${of} so với ${CMP_LABEL[compare]}` },
+      ...(m.type === 'percent' ? [] : [{ code: `cmp_pct${sfx}`, label: `% tăng / giảm${of}` }])];
+  });
+  const sort = params.sort && (def?.measures.some((m) => m.code === params.sort) || cmpCols.some((c) => c.code === params.sort)) ? params.sort : '';
   // Tham số của lần Xem gần nhất — xuất Excel phía máy chủ chạy lại đúng các tham số đã cho ra bảng đang xem.
   const lastQuery = useRef<Record<string, unknown>>({});
   const [exporting, setExporting] = useState(false);
@@ -226,7 +268,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
   // Cột người dùng chọn: thứ tự + ẩn; cột so sánh đứng sau vị trí chỉ tiêu được so sánh (kể cả khi chỉ tiêu đó bị ẩn).
   const visible = (list: Field[]) => ordered(list, cols.order).filter((c) => !cols.hidden.includes(c.code));
   const measures = def ? ordered(def.measures, cols.order).flatMap((m) => [
-    ...(cols.hidden.includes(m.code) ? [] : [m]), ...(data?.compare && m.code === data.compare.measure ? data.compare.columns : []),
+    ...(cols.hidden.includes(m.code) ? [] : [m]), ...(data?.compare ? data.compare.columns.filter((c) => c.measure === m.code) : []),
   ]) : [];
   const shown = data && def ? { label: !!data.group1, detail: data.detail ? visible(def.detail) : [], measures } : null;
   const labelTitle = data ? [data.group1, data.group2].filter(Boolean).join(' / ') : '';
@@ -352,11 +394,9 @@ export function ReportEngineScreen({ code }: { code: string }) {
           <label className="tb-field">đến <DateInput value={params.cmpTo} onChange={(v) => setParams({ ...params, cmpTo: v ?? '' })} /></label>
         </>}
         {compare && (
-          <label className="tb-field">Chỉ tiêu
-            <select className="inp tb-select" aria-label="Chỉ tiêu so sánh" value={cmpMeasure} onChange={(e) => setParams({ ...params, cmpMeasure: e.target.value })}>
-              {def.measures.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
-            </select>
-          </label>
+          <div className="tb-field">Chỉ tiêu
+            <MeasurePicker measures={def.measures} value={cmpCodes} onChange={(v) => setParams({ ...params, cmpMeasure: v.join(',') })} />
+          </div>
         )}
         {params.group1 && !compare && <label className="tb-field"><input type="checkbox" checked={params.detail} onChange={(e) => setParams({ ...params, detail: e.target.checked })} /> Hiện dòng chi tiết</label>}
         <label className="tb-field">Sắp theo
@@ -364,11 +404,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
             onChange={(e) => setParams({ ...params, sort: e.target.value, top: e.target.value ? params.top : '' })}>
             <option value="">{params.group1 ? '(Mã nhóm)' : '(Ngày, số chứng từ)'}</option>
             {def.measures.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
-            {compare && <>
-              <option value="cmp">{def.measures.find((m) => m.code === cmpMeasure)?.label} {CMP_LABEL[compare]}</option>
-              <option value="cmp_diff">Chênh lệch so với {CMP_LABEL[compare]}</option>
-              {!cmpPercent && <option value="cmp_pct">% tăng / giảm</option>}
-            </>}
+            {cmpCols.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
           </select>
         </label>
         {sort && (

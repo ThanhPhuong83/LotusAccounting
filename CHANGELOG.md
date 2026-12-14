@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: so sánh nhiều chỉ tiêu một lúc
+- Ô **Chỉ tiêu** của phần so sánh kỳ thành danh sách ô tích: chọn được nhiều chỉ tiêu (vd doanh thu thuần + lãi gộp). Mỗi chỉ tiêu có cột kỳ so sánh, chênh lệch,
+  % tăng / giảm ngay sau nó; tên cột chênh lệch ghi kèm tên chỉ tiêu. Sắp theo được mọi cột so sánh. Excel (cả xuất phía máy chủ) đặt cột như màn hình.
+- Mẫu đã lưu, lựa chọn cột và cách sắp theo cột so sánh của một chỉ tiêu vẫn dùng được như cũ.
+
 ## 2026-12-14 — Báo cáo phân tích: "Không hỏi lại" cảnh báo khi xuất trong phiên làm việc
 - Hộp **Kiểm tra dữ liệu trước khi xuất** có ô **Không hỏi lại các cảnh báo này trong phiên làm việc**: đánh dấu rồi **Vẫn xuất** thì những lần xuất sau của báo cáo đó
   không hỏi lại các loại cảnh báo này (chỉ nhắc ngắn); xuất hiện loại cảnh báo mới thì vẫn hỏi.

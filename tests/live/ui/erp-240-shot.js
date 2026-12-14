@@ -54,7 +54,16 @@ const E = 'http://localhost:5180';
     // So sánh cùng kỳ năm trước theo doanh thu, sắp theo % tăng / giảm.
     await pg.fill('input[aria-label="Số nhóm đầu"]', '');
     await pg.selectOption('select[aria-label="Kỳ so sánh"]', 'year');
-    await pg.selectOption('select[aria-label="Chỉ tiêu so sánh"]', 'revenue');
+    // Chọn chỉ tiêu so sánh (ô tích): bật Doanh thu thuần, tắt chỉ tiêu mặc định.
+    const pickOnly = async (labels) => {
+      await pg.getByRole('button', { name: 'Chỉ tiêu so sánh' }).click();
+      const menu = pg.getByRole('group', { name: 'Các chỉ tiêu so sánh' });
+      for (const l of labels) await menu.getByLabel('So sánh ' + l, { exact: true }).check();
+      for (const box of await menu.locator('input[type=checkbox]').all())
+        if (!labels.includes((await box.getAttribute('aria-label')).replace('So sánh ', '')) && await box.isChecked()) await box.uncheck();
+      await pg.keyboard.press('Escape'); await pg.locator('.report-head').click({ position: { x: 5, y: 5 } }).catch(() => {});
+    };
+    await pickOnly(['Doanh thu thuần']);
     await pg.selectOption('select[aria-label="Sắp theo chỉ tiêu"]', 'cmp_pct');
     say(!(await pg.getByText('Hiện dòng chi tiết').isVisible().catch(() => false)), 'so sánh kỳ: ẩn tuỳ chọn dòng chi tiết');
     await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
@@ -63,6 +72,21 @@ const E = 'http://localhost:5180';
     say(head.includes('cùng kỳ năm trước') && head.includes('Chênh lệch') && head.includes('% tăng / giảm') && sub2.includes('01/01/2025'),
       `cột so sánh cùng kỳ năm trước — ${sub2}`);
     await pg.screenshot({ path: 'erp/240-sales-compare.png' });
+
+    // Nhiều chỉ tiêu: thêm Lãi gộp → mỗi chỉ tiêu có cột so sánh ngay sau, tên cột chênh lệch ghi kèm chỉ tiêu; sắp theo chênh lệch lãi gộp.
+    await pickOnly(['Doanh thu thuần', 'Lãi gộp']);
+    say((await pg.getByRole('button', { name: 'Chỉ tiêu so sánh' }).innerText()).includes('(+1)'), 'nút chỉ tiêu ghi (+1)');
+    await pg.selectOption('select[aria-label="Sắp theo chỉ tiêu"]', 'cmp_diff.profit');
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
+    const hm = (await pg.locator('thead th').allInnerTexts()).map((t) => t.trim());
+    const iRev = hm.indexOf('Doanh thu thuần'), iMar = hm.indexOf('Lãi gộp');
+    say(hm[iRev + 1] === 'Doanh thu thuần cùng kỳ năm trước' && hm[iRev + 2] === 'Chênh lệch doanh thu thuần' && hm[iMar + 1] === 'Lãi gộp cùng kỳ năm trước'
+      && hm[iMar + 2] === 'Chênh lệch lãi gộp' && (await pg.locator('.report-head .muted').innerText()).includes('Sắp theo chênh lệch lãi gộp'),
+      `so sánh 2 chỉ tiêu: ${hm.join(' | ')}`);
+    await pg.screenshot({ path: 'erp/240-sales-compare-multi.png' });
+    await pickOnly(['Doanh thu thuần']);
+    await pg.selectOption('select[aria-label="Sắp theo chỉ tiêu"]', 'cmp_pct');
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
 
     // Kỳ tự chọn: gợi ý cùng kỳ năm trước, sửa thành 01/07/2025 – 31/12/2025; cột + tiêu đề phụ ghi kỳ so sánh. Xong trả lại cùng kỳ năm trước.
     await pg.selectOption('select[aria-label="Kỳ so sánh"]', 'custom');

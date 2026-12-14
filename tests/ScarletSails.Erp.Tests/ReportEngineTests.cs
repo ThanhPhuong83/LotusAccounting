@@ -220,6 +220,33 @@ public class ReportEngineTests
     }
 
     [Fact]
+    public void Compare_several_measures()
+    {
+        var leaves = ReportEngineRules.Merge([L("1", null, 120, 60), L("2", null, 50, 50)], [L("1", null, 100, 40), L("3", null, 30, 10)]);
+        var q = Q("a") with { Compare = "year", CompareMeasure = "rev, pct" };
+        ReportEngineRules.Validate(R, q);
+        var cmp = ReportEngineRules.Compare(R, q)!;
+        Assert.Equal(["rev", "pct"], cmp.Measures.Select(m => m.Code));
+        // chỉ tiêu đầu giữ mã cũ, chỉ tiêu sau có hậu tố; tên cột chênh lệch ghi kèm chỉ tiêu
+        var groups = ReportEngineRules.CompareColumnGroups(R, q);
+        Assert.Equal(["cmp", "cmp_diff", "cmp_pct"], groups[0].Columns.Select(c => c.Code));
+        Assert.Equal(["cmp.pct", "cmp_diff.pct"], groups[1].Columns.Select(c => c.Code));   // tỷ lệ: không có cột %
+        Assert.Equal(["Doanh thu cùng kỳ năm trước", "Chênh lệch doanh thu", "% tăng / giảm doanh thu"], groups[0].Columns.Select(c => c.Label));
+        Assert.Equal("Chênh lệch % lãi (điểm %)", groups[1].Columns[1].Label);
+        Assert.Equal(("SL nhập", "giá trị xuất", ""), (EngineCompare.InText("SL nhập"), EngineCompare.InText("Giá trị xuất"), EngineCompare.InText("")));
+        var rows = ReportEngineRules.Build(R, leaves, true, false, false, true, null, cmp);
+        Assert.Equal((100m, 20m, 60m, -10m), ((decimal)rows[0].Cells["cmp"]!, (decimal)rows[0].Cells["cmp_diff"]!, (decimal)rows[0].Cells["cmp.pct"]!,
+            (decimal)rows[0].Cells["cmp_diff.pct"]!));
+        // sắp theo cột so sánh của chỉ tiêu thứ hai
+        var o = ReportEngineRules.Order(R, q with { Sort = "cmp_diff.pct" });
+        Assert.Equal("cmp_diff.pct", o.Sort!.Code);
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, q with { Sort = "cmp_pct.pct" }));        // tỷ lệ không có cột %
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, q with { CompareMeasure = "rev,rev" }));   // trùng
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, q with { CompareMeasure = "rev,zz" }));    // lạ
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, q with { CompareMeasure = " , " }));       // rỗng
+    }
+
+    [Fact]
     public void ParseRequest_reads_any_source()
     {
         var a = new Dictionary<string, string?> { ["from"] = "2026-01-01", ["to"] = "2026-03-31", ["group1"] = "a", ["detail"] = "true", ["top"] = "5",
