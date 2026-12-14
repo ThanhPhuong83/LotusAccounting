@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, RotateCcw, Save } from 'lucide-react';
 import { Dialog, confirmDialog, toast } from './ui';
-import { del, errorText, put } from '../lib/api';
+import { del, errorText, keyPath, put } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { refreshGridLayouts, type GridLayout } from '../lib/gridLayouts';
 
@@ -35,7 +35,7 @@ export function GridLayoutDialog(props: { gridKey: string; columns: Col[]; layou
     const titles: Record<string, string> = {};
     for (const r of rows) if (r.custom.trim() && r.custom.trim() !== r.title) titles[r.key] = r.custom.trim();
     try {
-      await put(`/grid-layouts/${encodeURIComponent(props.gridKey)}`, {
+      await put(`/grid-layouts/${keyPath(props.gridKey)}`, {
         hidden: rows.filter((r) => !r.show).map((r) => r.key), col_order: rows.map((r) => r.key), titles, widths,
         frozen: frozen.trim() ? Number(frozen) : null, columns: props.columns.map((c) => c.key),
       });
@@ -46,7 +46,7 @@ export function GridLayoutDialog(props: { gridKey: string; columns: Col[]; layou
   };
   const reset = async () => {
     if (!(await confirmDialog('Bỏ cấu hình cột của bảng này — mọi người dùng thấy lại cột mặc định?'))) return;
-    try { await del(`/grid-layouts/${encodeURIComponent(props.gridKey)}`); await refreshGridLayouts(); toast('Đã trả cột mặc định.'); props.onClose(); }
+    try { await del(`/grid-layouts/${keyPath(props.gridKey)}`); await refreshGridLayouts(); toast('Đã trả cột mặc định.'); props.onClose(); }
     catch (e) { toast(errorText(e), 'error'); }
   };
   return (

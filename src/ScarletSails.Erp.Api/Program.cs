@@ -231,6 +231,7 @@ SmsEndpoints.Map(api);
 ApprovalReminderEndpoints.Map(api);
 WebhookEndpoints.Map(api);
 GridLayoutEndpoints.Map(api);
+IssueEndpoints.Map(api);
 DebtEndpoints.Map(api);
 HrCostEndpoints.Map(api);
 DebtSettlementEndpoints.Map(api);

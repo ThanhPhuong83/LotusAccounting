@@ -16,6 +16,7 @@ import { MyMfaDialog } from '../screens/system/MfaScreens';
 import { SKINS, setSkinPref, setThemePref, skinPref, themePref, type ThemePref } from '../lib/theme';
 import { screenIcon } from '../lib/screenIcons';
 import { ThinScroll } from './ThinScroll';
+import { ScreenHelp } from './ScreenHelp';
 import { logReportUse, refreshReports, reportHidden, reportMeta, reportTitle, useReports } from '../lib/reportCenter';
 
 /* ---------- Hay dùng & truy cập gần đây (lưu trên máy) ---------- */
@@ -353,6 +354,7 @@ export function Shell() {
             <button className="icon-btn fav-btn" onClick={() => toggleFav(screen.key)} title={favs.includes(screen.key) ? 'Bỏ khỏi Hay dùng' : 'Thêm vào Hay dùng'}>
               <Star size={15} className={favs.includes(screen.key) ? 'star-on' : ''} />
             </button>
+            <ScreenHelp key={screen.key} screenKey={screen.key} title={screen.title} />
           </div>
           <div className="screen" key={screen.key + ':' + companyVer}>
             <ErrorBoundary resetKey={screen.key}>{screen.render()}</ErrorBoundary>

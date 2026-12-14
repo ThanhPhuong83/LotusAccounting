@@ -1148,6 +1148,7 @@ if step == "run":
         e = call("PUT", "/grid-layouts/approvals", {**gl, **bad}, expect=400)
         check(bool(e.get("message")), f"cấu hình cột sai ({why}) → 400: {e['message'][:60]}")
     call("PUT", "/grid-layouts/a%20b", gl, expect=400)
+    call("PUT", "/grid-layouts/inventory/t240-test", gl); call("DELETE", "/grid-layouts/inventory/t240-test")
     call("PUT", "/grid-layouts/approvals", gl)
     got = next(x for x in call("GET", "/grid-layouts") if x["grid_key"] == "approvals")
     check(got["hidden"] == ["rule_name"] and got["col_order"] == ["doc_no", "doc_type", "waiting_hours"] and got["titles"] == {"submitted_by_name": "Nguoi lap de nghi"}
@@ -1159,6 +1160,46 @@ if step == "run":
     check(sql(f"select count(*) from change_log where table_name = 'grid_layouts' and row_id like '{cid},%'") != "0", "nhật ký thay đổi ghi cấu hình cột")
     call("DELETE", "/grid-layouts/approvals")
     check(call("GET", "/grid-layouts") == [], "bỏ cấu hình → trả cột mặc định")
+
+    # 24. Hướng dẫn theo màn hình + góp ý / báo lỗi (210): hướng dẫn dùng chung (mã thử "t240/guide" — xoá cuối bước), chỉ quản trị hệ thống soạn;
+    # t240a gửi phiếu, chỉ thấy phiếu của mình; quản trị phân công / đổi trạng thái / trao đổi; người gửi không đổi mức ưu tiên, đóng / mở lại được; người khác không xem được.
+    GK = "t240/guide"
+    check(call("GET", f"/screen-guides/{GK}") is None, "chưa có hướng dẫn")
+    call("PUT", f"/screen-guides/{GK}", {"body": " "}, expect=400)
+    call("PUT", f"/screen-guides/{GK}", {"body": "x"}, token=U, expect=403)
+    call("PUT", f"/screen-guides/{GK}", {"body": "# Muc dich\nXem phieu.\n- Buoc 1\n- Buoc 2"})
+    gd = call("GET", f"/screen-guides/{GK}", token=U)
+    check(gd["body"].startswith("# Muc dich") and gd["updated_by"] and "t240/guide" in call("GET", "/screen-guides", token=U), "người dùng đọc được hướng dẫn, có trong danh sách")
+    call("DELETE", f"/screen-guides/{GK}", token=U, expect=403)
+    call("DELETE", f"/screen-guides/{GK}")
+    check(call("GET", f"/screen-guides/{GK}") is None, "xoá hướng dẫn")
+    iss = {"kind": "bug", "title": "Khong luu duoc phieu", "body": "Bam Luu thi bao loi.", "screen_key": "cash/payments", "screen_title": "Phieu chi",
+           "error_ref": "E-240", "client_info": "t240-script"}
+    for bad, why in ((dict(kind="x"), "loại lạ"), (dict(title=""), "thiếu tiêu đề"), (dict(body=" "), "thiếu nội dung")):
+        call("POST", "/issues", {**iss, **bad}, token=U, expect=400)
+    iid = call("POST", "/issues", iss, token=U)["id"]
+    check([x["id"] for x in call("GET", "/issues?scope=all", token=U)] == [iid] and call("GET", "/issues/meta", token=U)["manage"] is False,
+          "t240a: chỉ thấy phiếu của mình (scope=all không mở rộng)")
+    D2 = login("t240d", "T240@pass1")
+    call("GET", f"/issues/{iid}", token=D2, expect=404)
+    call("POST", f"/issues/{iid}/comments", {"body": "xem"}, token=D2, expect=404)
+    check(any(x["id"] == iid and x["created_by_name"] == "T240A" for x in call("GET", "/issues?scope=all")), "quản trị thấy phiếu của cả đơn vị")
+    det = call("GET", f"/issues/{iid}")
+    check(det["can_manage"] and any(a["id"] == ud for a in det["assignees"]), "quản trị: được quản lý, có danh sách người xử lý")
+    call("PUT", f"/issues/{iid}", {"status": "in_progress", "priority": "high", "assigned_to": 999999}, expect=400)
+    call("PUT", f"/issues/{iid}", {"status": "in_progress", "priority": "high", "assigned_to": ud})
+    call("POST", f"/issues/{iid}/comments", {"body": "Da nhan, dang kiem tra."})
+    call("PUT", f"/issues/{iid}", {"status": "in_progress", "priority": "low", "assigned_to": ud}, token=U, expect=403)
+    call("PUT", f"/issues/{iid}", {"status": "resolved", "priority": "high", "assigned_to": ud}, token=U, expect=403)
+    call("POST", f"/issues/{iid}/comments", {"body": "Cam on."}, token=U)
+    call("PUT", f"/issues/{iid}", {"status": "resolved", "priority": "high", "assigned_to": ud})
+    call("PUT", f"/issues/{iid}", {"status": "open", "priority": "high", "assigned_to": ud}, token=U)
+    call("PUT", f"/issues/{iid}", {"status": "closed", "priority": "high", "assigned_to": ud}, token=U)
+    e = call("POST", f"/issues/{iid}/comments", {"body": "Them"}, token=U, expect=400)
+    det = call("GET", f"/issues/{iid}", token=U)
+    check(det["issue"]["status"] == "closed" and det["issue"]["assigned_to_name"] == "T240D" and det["issue"]["priority"] == "high" and det["issue"]["resolved_at"]
+          and len(det["comments"]) == 2 and det["comments"][1]["user_name"] == "T240A"
+          and not det["can_manage"] and "mở lại" in e["message"], f"phiếu: xử lý → mở lại → đóng; 2 trao đổi; phiếu đóng không trao đổi thêm")
     print("DONE")
 
 elif step == "clean":
@@ -1177,6 +1218,8 @@ elif step == "clean":
         sql(f"delete from api_call_log where id > {st['acl_from']} and company_id is null and path = '/api/integrations/payroll'")
     if "cl_from" in st:
         sql(f"delete from change_log where id > {st['cl_from']} and (table_name in ('roles', 'users', 'user_companies', 'companies', 'report_settings') or company_id = {cid or 0})")
+        # Hướng dẫn thử (dùng chung, không gắn đơn vị): bước 24 (t240/guide) và ui/erp-252 (sys/sms).
+        sql(f"delete from change_log where id > {st['cl_from']} and table_name = 'screen_guides' and (row_id = 't240/guide' or (row_id = 'sys/sms' and source like '%/screen-guides/sys/sms'))")
     if cid and sql(f"select count(*) from companies where id = {cid}") == "0" and os.path.exists(SP):
         os.remove(SP)
     print(sql("select count(*) from companies"), sql("select sum(debit)::numeric(18,2) || '/' || count(*) from ledger_entries"), sql("select count(*) from users"),

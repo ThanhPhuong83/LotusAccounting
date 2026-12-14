@@ -28,7 +28,7 @@ public static class GridLayoutEndpoints
             }));
         });
 
-        g.MapPut("/{key}", async (HttpContext ctx, Db db, string key, GridLayoutInput i) =>
+        g.MapPut("/{**key}", async (HttpContext ctx, Db db, string key, GridLayoutInput i) =>
         {
             if (!GridLayoutRules.KeyOk(key)) throw new ErpException("Mã bảng không hợp lệ.");
             var (c, errors) = GridLayoutRules.Normalize(i);
@@ -47,7 +47,7 @@ public static class GridLayoutEndpoints
             return Results.Ok(new { ok = true });
         }).RequirePerm(Perm.SysAdmin);
 
-        g.MapDelete("/{key}", async (HttpContext ctx, Db db, string key) =>
+        g.MapDelete("/{**key}", async (HttpContext ctx, Db db, string key) =>
         {
             await using var conn = await db.OpenAsync();
             await conn.ExecuteAsync("delete from grid_layouts where company_id = @companyId and grid_key = @key", new { companyId = ctx.CompanyId(), key });

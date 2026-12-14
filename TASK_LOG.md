@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 3 D6: hướng dẫn theo màn hình + góp ý / báo lỗi
+- Migration **210** (`screen_guides` dùng chung, `issues`, `issue_comments`; trigger nhật ký thay đổi screen_guides / issues; kế tiếp 211).
+  Domain `IssueRules` (Kinds, Statuses, Priorities, ValidateNew, CanSetStatus). `IssueEndpoints`: /screen-guides (GET mọi người; PUT / DELETE {**key} quản trị hệ thống),
+  /issues (meta, list mine / all, chi tiết + trao đổi, tạo, PUT trạng thái / ưu tiên / người xử lý, comments) — người không phải người gửi / quản trị → 404.
+  Web: components/ScreenHelp (nút ? + góp ý ở crumb trong Shell, GuideText hiển thị chữ thuần), screens/system/IssueScreen (sys/issues, không cần quyền, có trong SCOPED_SCREENS).
+  Sửa 209: route /grid-layouts/{**key} + lib/api keyPath (khoá bảng / mã màn có "/").
+- Test: IssueTests (1487/1487); t240 bước 24 DONE (+ kiểm khoá bảng có "/" ở bước 23); ui/erp-252-shot.js (tự xoá hướng dẫn thử), erp-251 ALL OK; clean về mốc.
+  clean của t240 thêm dọn change_log hướng dẫn thử; 4 dòng change_log screen_guides của lần chạy đầu (128008, 128009, 128015, 128018) chưa xoá — để người dùng quyết.
+
 ## 2026-12-14 — Claude — Nhóm 3 D5: cấu hình cột theo đơn vị
 - Migration **209** (`grid_layouts` khoá company_id + grid_key = storageKey của lưới; hidden / col_order / titles / widths / frozen; trigger nhật ký thay đổi; kế tiếp 210).
   Domain `GridLayoutRules` (KeyOk, Normalize — bỏ cột lạ, không ẩn hết, độ rộng 40–1000, khoá ≤ 10). `GridLayoutEndpoints` /grid-layouts GET (mọi người đăng nhập), PUT / DELETE {key} (quản trị).

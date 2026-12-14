@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-14 — Hướng dẫn theo màn hình + góp ý / báo lỗi
+- Đầu mỗi màn có nút **?** (hướng dẫn của màn — dùng chung mọi đơn vị; quản trị hệ thống soạn bằng chữ thuần: "# " tiêu đề, "- " gạch đầu dòng; nút sáng khi màn đã có hướng dẫn)
+  và nút **Góp ý / báo lỗi** (loại báo lỗi / hỏi cách dùng / đề xuất, tiêu đề, nội dung, mã lỗi nếu có; tự ghi kèm màn đang dùng).
+- Màn **Hệ thống › Góp ý / báo lỗi**: người dùng xem phiếu của mình, trao đổi, đóng / mở lại; quản trị xem cả đơn vị, phân công người xử lý, đổi trạng thái (mới / đang xử lý / đã xử lý / đã đóng) và mức ưu tiên.
+  Phiếu mới gửi thư tới email hỗ trợ (Thông tin hỗ trợ); quản trị trả lời / đổi trạng thái gửi thư cho người gửi (khi đơn vị bật gửi thư).
+- Sửa: cấu hình cột bảng (209) với bảng có khoá chứa "/" (vd inventory/bin-stock) không lưu được — đường dẫn API nhận cả đoạn.
+
 ## 2026-12-14 — Cấu hình cột bảng theo đơn vị
 - Bảng lưới có nút **Cấu hình cột cho đơn vị** (chỉ quản trị): hiện / ẩn cột, đổi thứ tự, đặt tên hiển thị riêng, độ rộng mặc định, số cột khoá — áp cho mọi người dùng của đơn vị
   ở bảng đó (cả lọc, cộng tổng, xuất Excel / PDF / CSV). Độ rộng / khoá cột người dùng tự kéo trên máy của họ vẫn được giữ. "Trả mặc định" bỏ cấu hình. Thay đổi ghi vào nhật ký thay đổi.

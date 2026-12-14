@@ -318,3 +318,6 @@ export function exportXlsx(fileName: string, title: string, columns: XlsxColumn[
 export function exportPdf(fileName: string, title: string, columns: XlsxColumn[], rows: unknown[][], totals?: unknown[] | null, subtitle?: string) {
   return download('/export/pdf', fileName + '.pdf', { title, subtitle: subtitle ?? null, columns, rows, totals: totals ?? null, file_name: fileName });
 }
+
+/** Mã có dấu "/" (mã màn hình, khoá bảng) đặt vào đường dẫn API: mã hoá từng đoạn, giữ "/" (máy chủ nhận bằng route {**key}). */
+export const keyPath = (key: string) => key.split('/').map(encodeURIComponent).join('/');

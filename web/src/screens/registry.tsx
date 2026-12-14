@@ -27,6 +27,7 @@ import { MailSettingsScreen } from './system/MailSettingsScreen';
 import { SmsSettingsScreen } from './system/SmsSettingsScreen';
 import { ApprovalReminderScreen } from './system/ApprovalReminderScreen';
 import { IntegrationScreen } from './system/IntegrationScreen';
+import { IssueScreen } from './system/IssueScreen';
 import { ImportScreen } from './system/ImportScreen';
 import { ImportHistoryScreen } from './system/ImportHistoryScreen';
 import { AssistantScreen } from './assistant/AssistantScreen';
@@ -180,7 +181,7 @@ export const MODULES: ModuleDef[] = [
  * Chức năng khác (sổ sách, báo cáo tổng hợp, thuế, giá thành…) chỉ dành cho người không giới hạn.
  */
 export const SCOPED_SCREENS = new Set([
-  'report/center',
+  'report/center', 'sys/issues',
   'overview/approvals', 'gl/journal-vouchers', 'cash/receipts', 'cash/payments', 'cash/bank-credit', 'cash/bank-debit', 'cash/requests',
   'sales/quotes', 'sales/orders', 'sales/deliveries', 'sales/invoices', 'sales/returns', 'sales/allowances',
   'purchase/requests', 'purchase/supplier-quotes', 'purchase/orders', 'purchase/invoices', 'purchase/costs', 'purchase/allowances', 'purchase/returns',
@@ -529,6 +530,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sys/sms', title: 'Tin nhắn SMS / Zalo', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'sms zalo zns tin nhan nhac no brandname', render: () => <SmsSettingsScreen /> },
   { key: 'sys/api-keys', title: 'Khoá API tích hợp', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'hrm ket noi', render: () => <ApiKeyScreen /> },
   { key: 'sys/integrations', title: 'Webhook & nhật ký API', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'webhook tich hop ket noi api goi ra su kien nhat ky api integration', render: () => <IntegrationScreen /> },
+  { key: 'sys/issues', title: 'Góp ý / báo lỗi', module: 'sys', group: 'Quản trị', keywords: 'gop y bao loi hoi dap ho tro phieu yeu cau issue ticket huong dan', render: () => <IssueScreen /> },
   { key: 'sys/settings', title: 'Tuỳ chọn đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tham so ky ke khai gtgt quy thang thue suat tndn ngay le nguong tien mat ty gia ghi so ngoai te binh quan dich danh', render: () => <CompanySettingsScreen /> },
   { key: 'sys/support', title: 'Thông tin hỗ trợ (hotline, email, hướng dẫn)', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'hotline email ho tro huong dan su dung lien he footer', render: () => <SupportSettingsScreen /> },
   { key: 'sys/audit', title: 'Nhật ký hệ thống', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'lich su thao tac dang nhap ai sua xoa audit', render: () => <AuditLogScreen /> },
@@ -577,7 +579,7 @@ export const SUBGROUP: Record<string, string> = {
   'tax/vat-out': 'Bảng kê, tờ khai', 'tax/vat-in': 'Bảng kê, tờ khai', 'tax/vat-return': 'Bảng kê, tờ khai', 'tax/vat-reduction': 'Bảng kê, tờ khai',
   'tax/vat-reconcile': 'Đối chiếu, kiểm soát', 'tax/noncash': 'Đối chiếu, kiểm soát',
   'sys/companies': 'Đơn vị, cấu hình', 'sys/settings': 'Đơn vị, cấu hình', 'sys/mail': 'Đơn vị, cấu hình', 'sys/approval-rules': 'Đơn vị, cấu hình', 'sys/approval-reminders': 'Đơn vị, cấu hình',
-  'sys/users': 'Người dùng, bảo mật', 'sys/login-sessions': 'Người dùng, bảo mật', 'sys/roles': 'Người dùng, bảo mật', 'sys/access-control': 'Người dùng, bảo mật', 'sys/api-keys': 'Người dùng, bảo mật', 'sys/integrations': 'Người dùng, bảo mật', 'sys/audit': 'Người dùng, bảo mật', 'sys/change-log': 'Người dùng, bảo mật', 'sys/error-log': 'Người dùng, bảo mật', 'sys/ops': 'Người dùng, bảo mật', 'sys/import-history': 'Người dùng, bảo mật',
+  'sys/users': 'Người dùng, bảo mật', 'sys/login-sessions': 'Người dùng, bảo mật', 'sys/roles': 'Người dùng, bảo mật', 'sys/access-control': 'Người dùng, bảo mật', 'sys/api-keys': 'Người dùng, bảo mật', 'sys/integrations': 'Người dùng, bảo mật', 'sys/issues': 'Người dùng, bảo mật', 'sys/audit': 'Người dùng, bảo mật', 'sys/change-log': 'Người dùng, bảo mật', 'sys/error-log': 'Người dùng, bảo mật', 'sys/ops': 'Người dùng, bảo mật', 'sys/import-history': 'Người dùng, bảo mật',
 };
 
 export function screenByKey(key: string) {
