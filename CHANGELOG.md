@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: so sánh kỳ khi cộng nhóm theo tháng
+- Cộng nhóm theo **Tháng** giờ so sánh kỳ được: mỗi tháng của kỳ này đứng cạnh tháng tương ứng của kỳ so sánh — cùng kỳ năm trước (03/2026 ↔ 03/2025), quý trước
+  (01/2026 ↔ 10/2025), hoặc kỳ tự chọn bắt đầu cùng ngày trong tháng. Tháng chỉ có số ở kỳ so sánh vẫn hiện (theo tên tháng của kỳ này).
+- Kỳ so sánh bắt đầu khác ngày trong tháng (vd 15/01) thì không ghép được tháng — báo rõ để chọn kỳ khác.
+
 ## 2026-12-14 — Báo cáo phân tích: so sánh nhiều chỉ tiêu một lúc
 - Ô **Chỉ tiêu** của phần so sánh kỳ thành danh sách ô tích: chọn được nhiều chỉ tiêu (vd doanh thu thuần + lãi gộp). Mỗi chỉ tiêu có cột kỳ so sánh, chênh lệch,
   % tăng / giảm ngay sau nó; tên cột chênh lệch ghi kèm tên chỉ tiêu. Sắp theo được mọi cột so sánh. Excel (cả xuất phía máy chủ) đặt cột như màn hình.

@@ -320,7 +320,17 @@ if step == "run":
     run("inventory/stock-analysis", group1="item", compare="prev", cmp_measure="qty_in,zz", **m3, expect=400)
     run("inventory/stock-analysis", group1="item", compare="prev", cmp_measure="qty_in", sort="cmp_diff.value_out", **m3, expect=400)
     run("sales/sales-analysis", group1="item", detail=True, compare="year", cmp_measure="revenue", expect=400)
-    run("sales/sales-analysis", group1="month", compare="year", cmp_measure="revenue", expect=400)
+    run("sales/sales-analysis", group1="month", compare="custom", cmp_measure="revenue", cmp_from="2025-01-15", cmp_to="2025-12-31", expect=400)
+    # Cộng nhóm theo tháng: kỳ so sánh dời đúng số tháng chênh — tháng 01–03/2026 so với 12/2025–02/2026 (lùi 1 tháng): tháng 3 ↔ tháng 2, tháng 2 ↔ tháng 1.
+    q1m = {"from": "2026-01-01", "to": "2026-03-31"}
+    mon = rows(run("inventory/stock-analysis", group1="month", **q1m))
+    sm = rows(run("inventory/stock-analysis", group1="month", compare="custom", cmp_measure="qty_in", cmp_from="2025-12-01", cmp_to="2026-02-28", **q1m))
+    qin = lambda d, k: num(d[k]["qty_in"]) if k in d else 0
+    check(num(sm["Tháng 03/2026"]["cmp"]) == qin(mon, "Tháng 02/2026") and num(sm["Tháng 02/2026"]["cmp"] or 0) == qin(mon, "Tháng 01/2026")
+          and "Tháng 12/2025" not in sm and all(k.endswith("/2026") or k == "TỔNG CỘNG" for k in sm),
+          f"theo tháng: tháng 3 so tháng 2 ({sm['Tháng 03/2026']['cmp']}), nhãn theo kỳ này: {list(sm)}")
+    ym = run("sales/sales-analysis", group1="month", compare="year", cmp_measure="revenue")
+    check(ym["compare"]["from"].startswith("2025-01-01") and all(r["cells"]["cmp"] in (None, 0) for r in ym["rows"]), "theo tháng, cùng kỳ năm trước (2025 không có số) → được")
     run("sales/sales-analysis", group1="item", compare="year", expect=400)
     run("sales/sales-analysis", group1="item", compare="year", cmp_measure="margin", sort="cmp_pct", expect=400)
     a3 = run("assets/asset-analysis", cid=1, group1="category", compare="year", cmp_measure="cost")

@@ -225,9 +225,9 @@ export function ReportEngineScreen({ code }: { code: string }) {
     }, (e) => toast(errorText(e), 'error'));
   }, [code]);
 
-  // So sánh kỳ chỉ khi có cộng nhóm (không theo thời gian) và không hiện dòng chi tiết.
-  const timeDim = (c: string) => !!def?.dims.find((d) => d.code === c)?.time;
-  const canCompare = !!params.group1 && !timeDim(params.group1) && !(params.group2 && timeDim(params.group2));
+  // So sánh kỳ chỉ khi có cộng nhóm và không hiện dòng chi tiết.
+  // Cộng nhóm theo tháng: máy chủ ghép tháng tương ứng của kỳ so sánh (cùng kỳ năm trước, hoặc kỳ bắt đầu cùng ngày trong tháng).
+  const canCompare = !!params.group1;
   const compare = canCompare && params.compare ? params.compare : '';
   // Chỉ tiêu so sánh: danh sách mã theo thứ tự chọn (chuỗi cách dấu phẩy) — chỉ tiêu đầu giữ mã cột cmp / cmp_diff / cmp_pct, chỉ tiêu sau thêm ".mã".
   const cmpCodes = compare && def ? (() => {

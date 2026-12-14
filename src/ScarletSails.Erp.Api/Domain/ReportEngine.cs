@@ -7,7 +7,7 @@ public enum EngineType { Text, Date, Money, Qty, Percent, Price }
 
 /// <summary>
 /// Chiều cộng nhóm: Key / Text là biểu thức trên cột của câu nguồn (SQL) hoặc tên khoá trong dòng (nguồn tính bằng C#).
-/// Time = chiều thời gian (tháng…) — khoá khác nhau giữa hai kỳ nên không dùng được khi so sánh kỳ.
+/// Time = chiều tháng, khoá dạng "YYYY-MM" — so sánh kỳ dời khoá của kỳ so sánh đi số tháng chênh giữa hai kỳ để ghép đúng tháng (vd 03/2025 ↔ 03/2026).
 /// </summary>
 public sealed record EngineDim(string Code, string Label, string Key, string Text, string Empty, bool Time = false);
 
@@ -79,7 +79,7 @@ public sealed record EngineRequest(DateTime From, DateTime To, string? Group1, s
 /// <summary>
 /// So sánh kỳ: các chỉ tiêu so sánh (theo thứ tự chọn) + kỳ so sánh (prev = kỳ liền trước cùng độ dài, year = cùng kỳ năm trước, custom = kỳ người dùng nhập).
 /// </summary>
-public sealed record EngineCompare(EngineMeasure[] Measures, string Mode, DateTime From, DateTime To)
+public sealed record EngineCompare(EngineMeasure[] Measures, string Mode, DateTime From, DateTime To, int? MonthShift = null)
 {
     /// <summary>Tiền tố khoá giá trị kỳ so sánh trong EngineLeaf.Values.</summary>
     public const string Prefix = "~";
@@ -164,7 +164,9 @@ public static class ReportEngineRules
         {
             ComparePeriod(q);
             if (g1 is null || q.Detail) throw new ErpException("So sánh kỳ chỉ dùng khi cộng nhóm và không hiện dòng chi tiết.");
-            if (g1.Time || g2?.Time == true) throw new ErpException("Không so sánh kỳ khi cộng nhóm theo thời gian (tháng…) — chọn chiều khác.");
+            if ((g1.Time || g2?.Time == true) && CompareMonthShift(q) is null)
+                throw new ErpException("Cộng nhóm theo tháng chỉ so sánh được khi kỳ so sánh bắt đầu cùng ngày trong tháng với kỳ này (vd cùng kỳ năm trước, quý trước) — "
+                    + "chọn kỳ so sánh khác hoặc cộng nhóm theo chiều khác.");
             var codes = EngineCompare.MeasureCodes(q.CompareMeasure);
             if (codes.Length == 0) throw new ErpException("Chọn chỉ tiêu so sánh.");
             if (codes.FirstOrDefault(c => r.Measures.All(m => m.Code != c)) is { } bad) throw new ErpException($"Báo cáo không có chỉ tiêu so sánh \"{bad}\".");
@@ -220,7 +222,40 @@ public static class ReportEngineRules
     public static EngineCompare? Compare(EngineReport r, EngineRequest q)
     {
         if (ComparePeriod(q) is not { } p) return null;
-        return new(Measures(r, q), q.Compare!, p.From, p.To);
+        return new(Measures(r, q), q.Compare!, p.From, p.To, CompareMonthShift(q));
+    }
+
+    /// <summary>
+    /// Số tháng chênh giữa kỳ này và kỳ so sánh để ghép theo tháng: cùng kỳ năm trước = 12; kỳ khác = chênh tháng khi hai kỳ bắt đầu cùng ngày trong tháng
+    /// (kỳ trước của quý / tháng trọn, kỳ tự chọn cùng ngày bắt đầu), không thì null.
+    /// </summary>
+    public static int? CompareMonthShift(EngineRequest q)
+    {
+        if (ComparePeriod(q) is not { } p) return null;
+        if (q.Compare == "year") return 12;
+        return p.From.Day == q.From.Day ? (q.From.Year - p.From.Year) * 12 + q.From.Month - p.From.Month : null;
+    }
+
+    /// <summary>
+    /// Dời khoá tháng ("YYYY-MM") của dòng lá kỳ so sánh đi số tháng chênh (cấp nào là chiều tháng thì dời cấp đó), nhãn theo khoá mới "Tháng MM/YYYY" — để Merge ghép
+    /// đúng tháng tương ứng của kỳ này. Khoá không đúng dạng giữ nguyên.
+    /// </summary>
+    public static List<EngineLeaf> ShiftMonths(IEnumerable<EngineLeaf> leaves, bool level1, bool level2, int months)
+    {
+        static (string? K, string? L) Shift(string? k, string? l, int n)
+        {
+            if (k is null || !DateTime.TryParseExact(k + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var d)) return (k, l);
+            var x = d.AddMonths(n);
+            return (x.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
+                "Tháng " + x.ToString("MM'/'yyyy", System.Globalization.CultureInfo.InvariantCulture));
+        }
+        return leaves.Select(l =>
+        {
+            var (k1, l1) = level1 ? Shift(l.K1, l.L1, months) : (l.K1, l.L1);
+            var (k2, l2) = level2 ? Shift(l.K2, l.L2, months) : (l.K2, l.L2);
+            return l with { K1 = k1, L1 = l1, K2 = k2, L2 = l2 };
+        }).ToList();
     }
 
     private static EngineMeasure[] Measures(EngineReport r, EngineRequest q)

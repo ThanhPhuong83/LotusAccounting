@@ -238,6 +238,8 @@ public static class ReportEngineEndpoints
         if (cmp is not null)
         {
             var (prev, t2) = await Load(cmp.From, cmp.To);
+            // Cộng nhóm theo tháng: dời tháng của kỳ so sánh để ghép đúng tháng tương ứng (Validate đã bảo đảm có số tháng chênh).
+            if (g1?.Time == true || g2?.Time == true) prev = ReportEngineRules.ShiftMonths(prev, g1?.Time == true, g2?.Time == true, cmp.MonthShift!.Value);
             leaves = ReportEngineRules.Merge(leaves, prev);
             truncated |= t2;
         }

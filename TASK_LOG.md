@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: so sánh kỳ khi cộng nhóm theo tháng (động cơ báo cáo, đợt 3 phần 13)
+- Người dùng: "làm tiếp" → mục đã đề xuất (khớp tháng giữa hai năm). Không migration (kế tiếp vẫn 196).
+- Domain: `CompareMonthShift(q)` = 12 với cùng kỳ năm trước (kể cả 29/02), chênh tháng khi kỳ so sánh bắt đầu cùng ngày trong tháng (kỳ trước của tháng / quý trọn,
+  kỳ tự chọn), không thì null; EngineCompare.MonthShift. Validate: chiều tháng (Time) chỉ chặn khi không có số tháng chênh. `ShiftMonths(leaves, cấp 1, cấp 2, n)`
+  dời khoá "YYYY-MM" + nhãn "Tháng MM/YYYY" của dòng lá kỳ so sánh trước Merge (khoá sai dạng / trống giữ nguyên).
+- ExecuteAsync dời tháng kỳ so sánh khi cộng nhóm theo tháng. Web: bỏ chặn so sánh khi cộng nhóm theo tháng.
+- Test: unit +1 (Compare_by_month_shifts_keys), sửa Validate_compare — 1327 / 1327; tsc sạch; t240 bước 11c (tháng 01–03/2026 so 12/2025–02/2026: tháng 3 ↔ tháng 2,
+  nhãn theo kỳ này; theo tháng cùng kỳ năm trước được; kỳ bắt đầu 15/01 → 400) — 240 OK, DONE, clean (mốc `1 1088996989643.00/818 2 5 0`); ui/erp-240-shot.js thêm bước
+  theo tháng (đơn vị 1: 12 tháng 2026 đều có số 2025, ảnh 240-sales-compare-month) ALL OK.
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: so sánh nhiều chỉ tiêu một lúc (động cơ báo cáo, đợt 3 phần 12)
 - Người dùng: "làm tiếp" → mục đã đề xuất. Không migration (kế tiếp vẫn 196).
 - Tham số cmp_measure nhận danh sách mã cách dấu phẩy (thứ tự chọn); kiểm lạ / trùng / rỗng. EngineCompare.Measures (mảng); mã cột: chỉ tiêu đầu giữ cmp / cmp_diff /

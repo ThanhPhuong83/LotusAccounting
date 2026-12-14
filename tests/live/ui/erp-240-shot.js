@@ -84,6 +84,16 @@ const E = 'http://localhost:5180';
       && hm[iMar + 2] === 'Chênh lệch lãi gộp' && (await pg.locator('.report-head .muted').innerText()).includes('Sắp theo chênh lệch lãi gộp'),
       `so sánh 2 chỉ tiêu: ${hm.join(' | ')}`);
     await pg.screenshot({ path: 'erp/240-sales-compare-multi.png' });
+
+    // Cộng nhóm theo tháng, so với cùng kỳ năm trước: mỗi tháng 2026 ghép đúng tháng đó năm 2025 (đơn vị 1 có số liệu cả hai năm).
+    await pg.selectOption('select[aria-label="Cộng nhóm cấp 1"]', 'month');
+    await pg.selectOption('select[aria-label="Sắp theo chỉ tiêu"]', '');
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
+    const mRows = await pg.locator('tr.eng-row').allInnerTexts();
+    const withCmp = mRows.filter((t) => /Tháng \d\d\/2026/.test(t) && (t.match(/\d{1,3}(\.\d{3})+/g) ?? []).length >= 3);
+    say(mRows.length > 0 && mRows.every((t) => t.includes('/2026')) && withCmp.length > 0, `theo tháng so cùng kỳ năm trước: ${mRows.length} tháng, ${withCmp.length} tháng có số so sánh`);
+    await pg.screenshot({ path: 'erp/240-sales-compare-month.png' });
+    await pg.selectOption('select[aria-label="Cộng nhóm cấp 1"]', 'item');
     await pickOnly(['Doanh thu thuần']);
     await pg.selectOption('select[aria-label="Sắp theo chỉ tiêu"]', 'cmp_pct');
     await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);

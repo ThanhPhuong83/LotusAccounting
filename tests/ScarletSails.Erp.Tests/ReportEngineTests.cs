@@ -161,7 +161,9 @@ public class ReportEngineTests
         Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a") with { Compare = "xx", CompareMeasure = "rev" }));
         Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q() with { Compare = "year", CompareMeasure = "rev" }));            // cần cộng nhóm
         Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a", detail: true) with { Compare = "year", CompareMeasure = "rev" }));
-        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(month, Q("a", "month") with { Compare = "year", CompareMeasure = "rev" }));
+        ReportEngineRules.Validate(month, Q("a", "month") with { Compare = "year", CompareMeasure = "rev" });                                 // tháng: cùng kỳ năm trước được
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(month, Q("a", "month") with                                           // kỳ bắt đầu khác ngày → không ghép tháng
+            { Compare = "custom", CompareMeasure = "rev", CompareFrom = new DateTime(2025, 1, 15), CompareTo = new DateTime(2025, 12, 31) }));
         Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a") with { Compare = "year" }));
         Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a") with { Compare = "year", CompareMeasure = "zz" }));
         Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a") with { CompareMeasure = "rev" }));
@@ -217,6 +219,28 @@ public class ReportEngineTests
         // sắp theo chênh lệch giảm dần
         var sorted = ReportEngineRules.Build(R, leaves, true, false, false, false, ReportEngineRules.Order(R, q with { Sort = "cmp_diff" }), cmp);
         Assert.Equal(["A2", "A1", "A3"], sorted.Select(r => r.Label));
+    }
+
+    [Fact]
+    public void Compare_by_month_shifts_keys()
+    {
+        var q = Q("month") with { From = new DateTime(2026, 1, 1), To = new DateTime(2026, 3, 31) };
+        Assert.Equal(12, ReportEngineRules.CompareMonthShift(q with { Compare = "year" }));
+        Assert.Equal(3, ReportEngineRules.CompareMonthShift(q with { Compare = "prev" }));                                // quý trước: 10 ↔ 1
+        Assert.Equal(14, ReportEngineRules.CompareMonthShift(q with { Compare = "custom", CompareFrom = new DateTime(2024, 11, 1), CompareTo = new DateTime(2025, 1, 31) }));
+        Assert.Null(ReportEngineRules.CompareMonthShift(q with { Compare = "custom", CompareFrom = new DateTime(2025, 1, 2), CompareTo = new DateTime(2025, 3, 31) }));
+        Assert.Null(ReportEngineRules.CompareMonthShift(q with { From = new DateTime(2026, 1, 10), To = new DateTime(2026, 1, 19), Compare = "prev" })); // 31/12 ≠ 10
+        Assert.Equal(12, ReportEngineRules.CompareMonthShift(q with { From = new DateTime(2024, 2, 29), To = new DateTime(2024, 3, 31), Compare = "year" })); // 29/02
+        var shifted = ReportEngineRules.ShiftMonths([new("2025-11", "Tháng 11/2025", "x", "X", new() { ["rev"] = 5 }), new(null, "(Không ngày)", "2025-12", "T", new())],
+            true, true, 3);
+        Assert.Equal(("2026-02", "Tháng 02/2026", "x"), (shifted[0].K1, shifted[0].L1, shifted[0].K2));               // cấp 2 không đúng dạng → giữ
+        Assert.Equal((null, "2026-03", "Tháng 03/2026"), (shifted[1].K1, shifted[1].K2, shifted[1].L2));               // trống giữ trống
+        // ghép: tháng chỉ có ở kỳ so sánh hiện với nhãn tháng của kỳ này
+        var leaves = ReportEngineRules.Merge([new("2026-01", "Tháng 01/2026", null, null, new() { ["rev"] = 10, ["cost"] = 0 })],
+            ReportEngineRules.ShiftMonths([new("2025-01", "Tháng 01/2025", null, null, new() { ["rev"] = 8, ["cost"] = 0 }),
+                                           new("2025-02", "Tháng 02/2025", null, null, new() { ["rev"] = 4, ["cost"] = 0 })], true, false, 12));
+        Assert.Equal([("2026-01", 10m, 8m), ("2026-02", 0m, 4m)], leaves.Select(l => (l.K1, l.Values["rev"], l.Values["~rev"])));
+        Assert.Equal("Tháng 02/2026", leaves[1].L1);
     }
 
     [Fact]
