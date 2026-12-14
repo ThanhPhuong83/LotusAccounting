@@ -943,7 +943,7 @@
   Chiều thời gian phải khai Time: true (khoá khác giữa hai kỳ → chặn so sánh).
 - Màn hình /run giới hạn 20.000 dòng; POST /report-engine/<mã>/xlsx chạy lại cùng tham số với Excel.MaxRows — tham số đọc chung qua ParseRequest. Báo cáo phân tích mới
   cần khai các đường dẫn run, xlsx, check trong ReportCatalog (unit test kiểm).
-- Menu Báo cáo có mục "Nhóm báo cáo" dựng từ MODULES (`report/group/<phân hệ>`) — phân hệ mới tự có nhóm; ẩn khi không có báo cáo xem được.
+- Menu Báo cáo có mục "Nhóm báo cáo" dựng từ MODULES (`report/group/<phân hệ>`) — phân hệ mới tự có nhóm; ẩn khi không có báo cáo xem được. Mỗi nhóm xổ ra báo cáo con (Shell, trạng thái localStorage `erp.side.repOpen`).
 - Kiểm tra trước khi xuất: báo cáo khai `Checks` (+ `DraftTypes`) theo nguồn số liệu; quy tắc ở ReportEngineRules.Check (thuần, unit test), số liệu ở CheckFactsAsync. Web hỏi lại
   khi có mục warn / high; info không chặn.
 

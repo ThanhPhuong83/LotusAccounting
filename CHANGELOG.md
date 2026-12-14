@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Nhóm báo cáo trong menu xổ ra báo cáo con
+- Mỗi nhóm trong **Nhóm báo cáo** (menu Báo cáo) có nút mũi tên xổ ra danh sách báo cáo của nhóm, kèm số báo cáo; bấm tên nhóm vẫn mở trang nhóm như trước.
+- Mặc định thu gọn; nhóm đang xổ được nhớ theo trình duyệt. Mở báo cáo từ danh sách con thì menu vẫn ở phân hệ Báo cáo, nhóm giữ xổ và tô báo cáo đang mở.
+- Chỉ liệt kê báo cáo người dùng được xem (theo quyền / báo cáo bị tắt).
+
 ## 2026-12-14 — Nhóm báo cáo trong menu
 - Menu trái của phân hệ **Báo cáo** có thêm mục **Nhóm báo cáo** ngay dưới Trung tâm báo cáo: Tổng hợp, Tiền, Phải thu, Phải trả, Bán hàng, Mua hàng, Tồn kho, Giá thành,
   Tài sản, Thuế, Tiền lương, Dự án, Khách hàng (CRM), Phân tích tài chính, Trợ lý AI. Bấm một nhóm mở danh sách báo cáo của nhóm đó (menu tô đúng nhóm).

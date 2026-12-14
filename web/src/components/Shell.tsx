@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, KeyRound, ListChecks, LogOut, MonitorSmartphone, Search, ShieldCheck, Star } from 'lucide-react';
 import { errorText, get, logout, put } from '../lib/api';
 import { toast } from './ui';
-import { MODULES, REPORT_GROUP_PREFIX, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, type ModuleKey, type ScreenDef } from '../screens/registry';
+import { MODULES, REPORT_GROUP_PREFIX, REPORT_GROUP_TITLE, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, type ModuleKey, type ScreenDef } from '../screens/registry';
 import { can, getSession, setSession, currentCompany, dataScope, restricted, type DataScopeInfo } from '../lib/session';
 import { AppFooter } from './AppFooter';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -59,6 +59,7 @@ function pushRecent(key: string) {
 
 /* ---------- Nhóm menu trái đang thu gọn (lưu trên máy): "phân hệ|nhóm" và "phân hệ|nhóm|nhóm con" ---------- */
 const CLOSED_KEY = 'erp.side.closed';
+const REP_OPEN_KEY = 'erp.side.repOpen';
 const RECENT_OPEN_KEY = 'erp.side.recent';
 function getClosed(): string[] {
   try {
@@ -116,6 +117,8 @@ export function Shell() {
   const [companyVer, setCompanyVer] = useState(0);
   const [closed, setClosed] = useState<string[]>(getClosed);
   const [recentOpen, setRecentOpen] = useState(() => localStorage.getItem(RECENT_OPEN_KEY) !== '0');
+  // Nhóm báo cáo đang xổ ra ở menu Báo cáo (mặc định thu gọn — tổng cộng hơn trăm báo cáo).
+  const [repOpen, setRepOpen] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(REP_OPEN_KEY) ?? '[]'); } catch { return []; } });
   const favs = useFavs();
   const [scopeVer, setScopeVer] = useState(0);
   // Phạm vi dữ liệu của đơn vị đang làm việc: nạp khi vào / đổi đơn vị (menu chờ có phạm vi rồi mới hiện).
@@ -152,7 +155,9 @@ export function Shell() {
     if (!screen) return;
     pushRecent(screen.key);
     document.title = `${screen.title} · Scarlet Sails ERP`;
-    setModule((m) => (m === 'fav' && favs.includes(screen.key) ? m : screen.module));
+    // Đang ở Hay dùng / Báo cáo mà mở chức năng có trong menu đó (báo cáo con của Nhóm báo cáo) thì giữ nguyên menu.
+    setModule((m) => ((m === 'fav' && favs.includes(screen.key)) || (m === 'report' && reportMeta(screen.key)?.can_view) ? m : screen.module));
+    if (module === 'report' && reportMeta(screen.key)?.can_view) setRepOpen((o) => (o.includes(screen.module) ? o : [...o, screen.module]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen?.key]);
   // Nhật ký mở báo cáo (dùng gần đây ở Trung tâm báo cáo); chờ nạp quyền báo cáo xong.
@@ -175,6 +180,7 @@ export function Shell() {
   useEffect(() => localStorage.setItem('erp.side', collapsed ? '0' : '1'), [collapsed]);
   useEffect(() => localStorage.setItem(CLOSED_KEY, JSON.stringify(closed)), [closed]);
   useEffect(() => localStorage.setItem(RECENT_OPEN_KEY, recentOpen ? '1' : '0'), [recentOpen]);
+  useEffect(() => localStorage.setItem(REP_OPEN_KEY, JSON.stringify(repOpen)), [repOpen]);
   // Mở sẵn nhóm / nhóm con chứa chức năng đang xem (vd mở từ ô tìm hay "Truy cập gần đây").
   useEffect(() => {
     if (!screen) return;
@@ -272,7 +278,32 @@ export function Shell() {
                         <span className="grow">{g}</span>
                         <span className="side-count">{list.length}</span>
                       </button>
-                      {open && (
+                      {open && module === 'report' && g === REPORT_GROUP_TITLE && (
+                        <div className="side-tree">
+                          {list.map((grp) => {
+                            const m = grp.key.slice(REPORT_GROUP_PREFIX.length);
+                            const reports = screens.filter((s) => s.module === m && reportMeta(s.key)?.can_view);
+                            const xo = repOpen.includes(m);
+                            return (
+                              <div className="side-rep" key={grp.key}>
+                                <div className="side-rep-head">
+                                  <button className="side-rep-toggle" onClick={() => setRepOpen((o) => (xo ? o.filter((x) => x !== m) : [...o, m]))}
+                                    aria-expanded={xo} aria-label={(xo ? 'Thu gọn ' : 'Xổ ra ') + grp.title} title={xo ? 'Thu gọn' : 'Xem các báo cáo'}>
+                                    <ChevronRight size={12} className="side-chev" />
+                                  </button>
+                                  <SideLink s={grp} active={grp.key === screen.key} fav={favs.includes(grp.key)} count={reports.length} />
+                                </div>
+                                {xo && (
+                                  <div className="side-tree side-tree-2">
+                                    {reports.map((s) => <SideLink key={s.key} s={s} active={s.key === screen.key} fav={favs.includes(s.key)} />)}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {open && !(module === 'report' && g === REPORT_GROUP_TITLE) && (
                         <div className="side-tree">
                           {sideTree(list, module !== 'fav').map((n) => {
                             if (n.kind === 'link')
@@ -332,7 +363,7 @@ export function Shell() {
   );
 }
 
-function SideLink({ s, active, fav, sub }: { s: ScreenDef; active: boolean; fav: boolean; sub?: string }) {
+function SideLink({ s, active, fav, sub, count }: { s: ScreenDef; active: boolean; fav: boolean; sub?: string; count?: number }) {
   return (
     <div className={'side-link' + (active ? ' is-on' : '')}>
       <a href={'#/' + s.key}>
@@ -341,6 +372,7 @@ function SideLink({ s, active, fav, sub }: { s: ScreenDef; active: boolean; fav:
           {s.title}
           {sub && <small className="muted"> · {sub}</small>}
         </span>
+        {count != null && <span className="side-count">{count}</span>}
       </a>
       <button className={'side-star' + (fav ? ' is-fav' : '')} onClick={() => toggleFav(s.key)} title={fav ? 'Bỏ khỏi Hay dùng' : 'Thêm vào Hay dùng'}>
         <Star size={13} />

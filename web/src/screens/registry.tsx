@@ -533,13 +533,14 @@ export const SCREENS: ScreenDef[] = [
 
 /** Mục "Nhóm báo cáo" trong menu phân hệ Báo cáo: report/group/<phân hệ>. */
 export const REPORT_GROUP_PREFIX = 'report/group/';
+export const REPORT_GROUP_TITLE = 'Nhóm báo cáo';
 
 /**
  * Nhóm báo cáo nằm trong menu phân hệ Báo cáo (ngay sau Trung tâm báo cáo): mỗi phân hệ một mục, mở Trung tâm báo cáo lọc theo phân hệ đó.
  * Shell ẩn nhóm không có báo cáo người dùng được xem (visibleScreens).
  */
 SCREENS.splice(SCREENS.findIndex((s) => s.key === 'report/center') + 1, 0, ...MODULES.filter((m) => m.key !== 'fav' && m.key !== 'report').map((m): ScreenDef => ({
-  key: REPORT_GROUP_PREFIX + m.key, title: m.title, module: 'report', group: 'Nhóm báo cáo', icon: m.icon as ReactElement<{ size?: number }>,
+  key: REPORT_GROUP_PREFIX + m.key, title: m.title, module: 'report', group: REPORT_GROUP_TITLE, icon: m.icon as ReactElement<{ size?: number }>,
   keywords: `nhom bao cao ${m.title}`, render: () => <ReportCenterScreen module={m.key} />,
 })));
 

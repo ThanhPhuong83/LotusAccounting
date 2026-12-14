@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm báo cáo trong menu: xổ ra báo cáo con
+- Người dùng: "có, cho mỗi nhóm xổ ra danh sách báo cáo con". Chỉ web (Shell.tsx, app.css), không đổi API / CSDL.
+- `Shell`: nhóm menu "Nhóm báo cáo" vẽ riêng — mỗi nhóm một dòng `.side-rep-head` gồm nút xổ / thu gọn (aria-label "Xổ ra <tên>" / "Thu gọn <tên>") + liên kết trang nhóm có
+  số báo cáo xem được; xổ ra liệt kê `screens` cùng phân hệ có reportMeta.can_view (cây cấp 2). Trạng thái xổ lưu localStorage `erp.side.repOpen`, mặc định thu gọn.
+- Đồng bộ phân hệ menu: đang ở Báo cáo mà mở một báo cáo xem được thì giữ menu Báo cáo và tự xổ nhóm của báo cáo đó (chỉ khi đang ở Báo cáo — mở từ phân hệ khác không
+  đổi). `SideLink` thêm `count`.
+- Test: tsc sạch; ui/erp-242-shot.js thêm bước (mặc định thu gọn, có số báo cáo, xổ Bán hàng 9 báo cáo con, bấm Sổ chi tiết bán hàng → mở #/sales/register, menu vẫn Báo
+  cáo + tô báo cáo, thu gọn lại; ảnh 242-expand) ALL OK; hồi quy ui/erp-239-shot.js, ui/erp-240-shot.js ALL OK (403 /api/todo ở 239 có sẵn). Không đổi máy chủ nên không chạy
+  lại dotnet test (lần trước 1321 / 1321).
+
 ## 2026-12-14 — Claude — Nhóm báo cáo trong menu phân hệ Báo cáo
 - Người dùng: "ở trung tâm báo cáo, mình muốn nhóm báo cáo nằm trong menu luôn". Chỉ web, không đổi API / CSDL.
 - `registry.tsx`: ScreenDef thêm `icon` (tuỳ chọn); `REPORT_GROUP_PREFIX = 'report/group/'`; chèn ngay sau `report/center` một mục mỗi phân hệ (trừ Hay dùng, Báo cáo) — module
