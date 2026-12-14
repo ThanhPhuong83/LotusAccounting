@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: so sánh kỳ (động cơ báo cáo, đợt 3 phần 2)
+- Không migration (kế tiếp vẫn 196).
+- `Domain/ReportEngine.cs`: EngineDim thêm Time (chiều tháng — khoá khác nhau giữa hai kỳ, chặn so sánh); EngineRequest thêm Compare (prev / year) + CompareMeasure;
+  `EngineCompare.Period` (năm trước: lùi 12 tháng, cuối tháng 2 → cuối tháng 2; kỳ trước: trọn tháng thì lùi số tháng, không thì lùi số ngày); Validate (cần cộng nhóm, không
+  chi tiết, không chiều thời gian, chỉ tiêu có thật; sắp theo cmp / cmp_diff / cmp_pct chỉ khi so sánh và cột đó có); `Merge` ghép lá kỳ so sánh theo (K1, K2) vào khoá
+  "~mã" (nhóm chỉ có ở kỳ so sánh thêm vào với kỳ này = 0); Build tính cmp (chỉ tiêu Calc tính lại từ tổng kỳ so sánh), cmp_diff, cmp_pct (so với |kỳ so sánh|; kỳ so sánh 0
+  hoặc chỉ tiêu tỷ lệ → trống) ở mọi dòng nhóm / gộp / TỔNG CỘNG.
+- Endpoint chạy nguồn hai lần (SQL hoặc Loader C#), trả compare (mode, nhãn, từ / đến, chỉ tiêu, 3 cột); defs trả dims[].time.
+- Web: So sánh (Kỳ trước / Cùng kỳ năm trước) + Chỉ tiêu; 3 cột chèn sau chỉ tiêu được so sánh (cả Excel / PDF); ẩn "Hiện dòng chi tiết" khi so sánh; Sắp theo thêm cột so sánh;
+  tiêu đề phụ ghi kỳ so sánh.
+- Test: unit +9 (7 kỳ so sánh, Validate, Merge + Build) — 1318 / 1318; tsc sạch; t240 thêm 11c (kho tháng 3 so tháng 2 = chạy riêng tháng 2 từng mặt hàng, H1 3 so 100 → −97 / −97 %,
+  tổng, sắp theo chênh lệch, cùng kỳ năm trước trống với % lãi gộp, 4 tham số sai → 400, TSCĐ nguồn C# = chạy riêng 2025) DONE, clean; ui/erp-240-shot.js ảnh 240-sales-compare
+  (đơn vị 1, 2026 so 2025 theo mặt hàng) ALL OK.
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: sắp theo chỉ tiêu + N nhóm đầu (động cơ báo cáo, đợt 3 phần 1)
 - Người dùng "chạy Web và làm tiếp": đợt sau module Báo cáo (thiết kế mẫu lưu CSDL, BI) chờ người dùng → làm các mục "động cơ còn có thể" tự quyết được, mỗi mục một commit.
 - Không migration (kế tiếp vẫn 196).

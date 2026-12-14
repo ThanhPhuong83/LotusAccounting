@@ -939,6 +939,8 @@
   trị người dùng vào SQL — chỉ mã đã khai. Chỉ tiêu tỷ lệ / bình quân dùng Calc (tính lại từ tổng), không cộng.
 - Số liệu phải khớp báo cáo có sẵn cùng nội dung (t240 đối chiếu); P&L bỏ voucher_type 'KC'. Nguồn tính bằng C# (Loader) tự xử lý lọc và trả dict theo khoá Key/Text/Sum.
 - Sắp xếp / Top N làm ở ReportEngineRules.Build sau khi lấy dữ liệu (không ORDER BY chỉ tiêu ở SQL — Calc chỉ có sau khi cộng); dòng gộp kind "other"; TỔNG CỘNG luôn trên mọi lá.
+- So sánh kỳ: chạy nguồn lần hai với kỳ so sánh, ghép lá theo (K1, K2) vào khoá "~mã" của Values (ReportEngineRules.Merge); cột cmp / cmp_diff / cmp_pct thêm ở Build.
+  Chiều thời gian phải khai Time: true (khoá khác giữa hai kỳ → chặn so sánh).
 
 ## Trung tâm báo cáo / phân quyền từng báo cáo (195)
 - Màn báo cáo mới: thêm vào `Domain/ReportCatalog.Data.cs` (mã = khoá màn hình, phân hệ / quyền đúng registry — unit test kiểm) kèm đường dẫn API **riêng** của báo cáo

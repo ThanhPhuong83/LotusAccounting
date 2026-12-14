@@ -21,7 +21,7 @@ public static class ReportEngineSources
         + " else b.voucher_type end";
 
     private static EngineDim Month(string col = "b.month_key")
-        => new("month", "Tháng", col, $"'Tháng ' || substr({col}, 6, 2) || '/' || substr({col}, 1, 4)", "(Không ngày)");
+        => new("month", "Tháng", col, $"'Tháng ' || substr({col}, 6, 2) || '/' || substr({col}, 1, 4)", "(Không ngày)", Time: true);
 
     private static EngineDim Coded(string code, string label, string prefix, string empty)
         => new(code, label, $"b.{prefix}_code", $"b.{prefix}_code || ' - ' || b.{prefix}_name", empty);

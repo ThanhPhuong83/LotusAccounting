@@ -51,6 +51,19 @@ const E = 'http://localhost:5180';
     say(topRows <= 3 && sub.includes('giảm dần') && sub.includes('3 nhóm đầu'), `Top 3 theo doanh thu: ${topRows} dòng, ${other} dòng gộp — ${sub}`);
     await pg.screenshot({ path: 'erp/240-sales-top.png' });
 
+    // So sánh cùng kỳ năm trước theo doanh thu, sắp theo % tăng / giảm.
+    await pg.fill('input[aria-label="Số nhóm đầu"]', '');
+    await pg.selectOption('select[aria-label="Kỳ so sánh"]', 'year');
+    await pg.selectOption('select[aria-label="Chỉ tiêu so sánh"]', 'revenue');
+    await pg.selectOption('select[aria-label="Sắp theo chỉ tiêu"]', 'cmp_pct');
+    say(!(await pg.getByText('Hiện dòng chi tiết').isVisible().catch(() => false)), 'so sánh kỳ: ẩn tuỳ chọn dòng chi tiết');
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
+    const head = await pg.locator('thead').innerText();
+    const sub2 = await pg.locator('.report-head .muted').innerText();
+    say(head.includes('cùng kỳ năm trước') && head.includes('Chênh lệch') && head.includes('% tăng / giảm') && sub2.includes('01/01/2025'),
+      `cột so sánh cùng kỳ năm trước — ${sub2}`);
+    await pg.screenshot({ path: 'erp/240-sales-compare.png' });
+
     await pg.goto(E + '/#/assets/asset-analysis'); await pg.waitForTimeout(1500);
     await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
     say(await pg.locator('tr.eng-total').count() === 1 && (await pg.locator('thead').innerText()).includes('Giá trị còn lại'), 'TSCĐ phân tích: cột giá trị còn lại + tổng cộng');

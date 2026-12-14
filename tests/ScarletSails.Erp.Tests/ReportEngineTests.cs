@@ -138,6 +138,70 @@ public class ReportEngineTests
         Assert.DoesNotContain(rows, r => r.Kind == "other");
     }
 
+    [Theory]
+    [InlineData("year", "2026-01-01", "2026-03-31", "2025-01-01", "2025-03-31")]
+    [InlineData("year", "2025-03-01", "2025-02-28", "2024-03-01", "2024-02-29")]   // chỉ để kiểm cuối tháng 2 (Validate chặn từ > đến)
+    [InlineData("year", "2024-02-29", "2024-02-29", "2023-02-28", "2023-02-28")]
+    [InlineData("prev", "2026-04-01", "2026-06-30", "2026-01-01", "2026-03-31")]   // trọn quý → quý trước
+    [InlineData("prev", "2026-03-01", "2026-03-31", "2026-02-01", "2026-02-28")]   // trọn tháng → tháng trước (không theo số ngày)
+    [InlineData("prev", "2026-01-01", "2026-12-31", "2025-01-01", "2025-12-31")]
+    [InlineData("prev", "2026-03-10", "2026-03-19", "2026-02-28", "2026-03-09")]   // không trọn tháng → lùi đúng 10 ngày
+    public void Compare_period(string mode, string f, string t, string ef, string et)
+    {
+        var (pf, pt) = EngineCompare.Period(mode, DateTime.Parse(f), DateTime.Parse(t));
+        Assert.Equal(DateTime.Parse(ef), pf);
+        Assert.Equal(DateTime.Parse(et), pt);
+    }
+
+    [Fact]
+    public void Validate_compare()
+    {
+        var month = R with { Dims = [.. R.Dims, new("month", "Tháng", "b.m", "b.m", "", Time: true)] };
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a") with { Compare = "xx", CompareMeasure = "rev" }));
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q() with { Compare = "year", CompareMeasure = "rev" }));            // cần cộng nhóm
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a", detail: true) with { Compare = "year", CompareMeasure = "rev" }));
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(month, Q("a", "month") with { Compare = "year", CompareMeasure = "rev" }));
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a") with { Compare = "year" }));
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a") with { Compare = "year", CompareMeasure = "zz" }));
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a") with { CompareMeasure = "rev" }));
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a") with { Sort = "cmp_diff" }));                                 // cột so sánh cần so sánh
+        var q = Q("a") with { Compare = "prev", CompareMeasure = "rev", Sort = "cmp_diff" };
+        ReportEngineRules.Validate(R, q);
+        Assert.Equal("cmp_diff", ReportEngineRules.Order(R, q).Sort!.Code);
+        Assert.Equal(["cmp", "cmp_diff", "cmp_pct"], ReportEngineRules.CompareColumns(R, q).Select(c => c.Code));
+        Assert.Equal(["cmp", "cmp_diff"], ReportEngineRules.CompareColumns(R, q with { CompareMeasure = "pct" }).Select(c => c.Code)); // tỷ lệ: điểm %, không %
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, q with { CompareMeasure = "pct", Sort = "cmp_pct" }));
+    }
+
+    [Fact]
+    public void Merge_and_build_compare_columns()
+    {
+        var cur = new[] { L("1", null, 120, 60), L("2", null, 50, 50) };
+        var prev = new[] { L("1", null, 100, 40), L("3", null, 30, 10) };
+        var leaves = ReportEngineRules.Merge(cur, prev);
+        Assert.Equal(["1", "2", "3"], leaves.Select(l => l.K1));
+        Assert.Equal(0m, leaves[2].Values["rev"]);                 // nhóm chỉ có ở kỳ so sánh
+        Assert.Equal(30m, leaves[2].Values["~rev"]);
+        var q = Q("a") with { Compare = "year", CompareMeasure = "rev" };
+        var cmp = ReportEngineRules.Compare(R, q)!;
+        var rows = ReportEngineRules.Build(R, leaves, true, false, false, true, null, cmp);
+        Assert.Equal(100m, rows[0].Cells["cmp"]);
+        Assert.Equal(20m, rows[0].Cells["cmp_diff"]);
+        Assert.Equal(20m, rows[0].Cells["cmp_pct"]);
+        Assert.Null(rows[1].Cells["cmp_pct"]);                     // kỳ so sánh 0 → không có %
+        Assert.Equal(-100m, rows[2].Cells["cmp_pct"]);
+        Assert.Equal(130m, rows[^1].Cells["cmp"]);
+        Assert.Equal(30.77m, rows[^1].Cells["cmp_pct"]);           // 170 so 130
+        // so sánh chỉ tiêu tỷ lệ: tính lại từ tổng kỳ so sánh, chênh lệch là điểm %
+        var pc = ReportEngineRules.Build(R, leaves, true, false, false, true, null, ReportEngineRules.Compare(R, q with { CompareMeasure = "pct" }));
+        Assert.Equal(60m, pc[0].Cells["cmp"]);                     // (100 − 40) / 100
+        Assert.Equal(-10m, pc[0].Cells["cmp_diff"]);               // 50 % − 60 %
+        Assert.Null(pc[0].Cells["cmp_pct"]);
+        // sắp theo chênh lệch giảm dần
+        var sorted = ReportEngineRules.Build(R, leaves, true, false, false, false, ReportEngineRules.Order(R, q with { Sort = "cmp_diff" }), cmp);
+        Assert.Equal(["A2", "A1", "A3"], sorted.Select(r => r.Label));
+    }
+
     [Fact]
     public void Aggregate_groups_loader_rows_nulls_last()
     {

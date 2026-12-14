@@ -24,7 +24,8 @@
   từng bản ghi + kiểm tra đã dùng); mở chứng từ từ danh sách chứng từ tạo ra; thống kê lỗi nhập hay gặp theo cột; giữ tệp theo loại nhập.
 - Module Báo cáo (195) đợt 1 xong (trung tâm + quyền); đợt 2 xong (động cơ báo cáo chung + 10 báo cáo phân tích, khai trong code). Đợt sau chờ người dùng: thiết kế mẫu
   lưu CSDL từ bộ nguồn dựng sẵn (dùng ReportEngineSources, không SQL tự do), BI. Động cơ còn có thể: chọn / ẩn / sắp cột, xem trước giới hạn dòng + xuất phía máy chủ khi
-  quá 20.000 dòng, kiểm tra dữ liệu trước khi xuất, ~~sắp nhóm theo chỉ tiêu (top N)~~ (xong 14/12), so sánh kỳ, nháp cho báo cáo kho (cần nguồn từ dòng hàng thay stock_entries).
+  quá 20.000 dòng, kiểm tra dữ liệu trước khi xuất, ~~sắp nhóm theo chỉ tiêu (top N)~~ (xong 14/12), ~~so sánh kỳ~~ (xong 14/12 — còn có thể:
+  so sánh nhiều chỉ tiêu một lúc, so sánh theo tháng cùng kỳ (khớp tháng giữa hai năm), kỳ so sánh tự chọn), nháp cho báo cáo kho (cần nguồn từ dòng hàng thay stock_entries).
   Còn có thể (195): bộ lọc đã lưu cho màn không dùng ReportFrame (cần mỗi màn đưa trạng
   thái lọc ra); nút xuất riêng trong màn (BCTC, tờ khai…) ẩn theo "chỉ xem" (hiện máy chủ chặn 403 + báo lỗi); tổng hợp phát sinh không chọn tài khoản vẫn gồm TK 334 theo đối
   tượng (chỉ chặn khi lọc tài khoản 334); dọn report_usage theo thời hạn; báo cáo hẹn giờ gửi email; quyền theo người dùng (hiện theo vai trò).

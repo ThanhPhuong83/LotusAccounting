@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: so sánh kỳ
+- Ô **So sánh** (khi có cộng nhóm): **Kỳ trước** (trọn tháng / quý / năm thì lùi đúng số tháng, không thì lùi đúng số ngày) hoặc **Cùng kỳ năm trước**; chọn chỉ tiêu
+  so sánh → thêm 3 cột ngay sau chỉ tiêu: số liệu kỳ so sánh, chênh lệch, % tăng / giảm (chỉ tiêu tỷ lệ như % lãi gộp: chênh lệch tính bằng điểm %).
+- Nhóm chỉ phát sinh ở kỳ so sánh vẫn hiện (kỳ này = 0); sắp được theo chênh lệch / % tăng giảm (vd mặt hàng giảm mạnh nhất). Không dùng khi cộng nhóm theo tháng hoặc
+  hiện dòng chi tiết.
+
 ## 2026-12-14 — Báo cáo phân tích: sắp theo chỉ tiêu, N nhóm đầu
 - 10 báo cáo phân tích có thêm ô **Sắp theo** (doanh thu, số lượng, % lãi gộp… — giảm / tăng dần): sắp nhóm cấp 1, cấp 2, hoặc từng dòng khi không cộng nhóm;
   tỷ lệ sắp theo giá trị tính lại của từng nhóm, ô trống luôn cuối.

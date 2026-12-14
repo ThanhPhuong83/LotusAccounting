@@ -5,8 +5,11 @@ namespace ScarletSails.Erp.Api.Domain;
 /// <summary>Kiểu giá trị một cột của báo cáo động cơ chung (web định dạng theo kiểu).</summary>
 public enum EngineType { Text, Date, Money, Qty, Percent, Price }
 
-/// <summary>Chiều cộng nhóm: Key / Text là biểu thức trên cột của câu nguồn (SQL) hoặc tên khoá trong dòng (nguồn tính bằng C#).</summary>
-public sealed record EngineDim(string Code, string Label, string Key, string Text, string Empty);
+/// <summary>
+/// Chiều cộng nhóm: Key / Text là biểu thức trên cột của câu nguồn (SQL) hoặc tên khoá trong dòng (nguồn tính bằng C#).
+/// Time = chiều thời gian (tháng…) — khoá khác nhau giữa hai kỳ nên không dùng được khi so sánh kỳ.
+/// </summary>
+public sealed record EngineDim(string Code, string Label, string Key, string Text, string Empty, bool Time = false);
 
 /// <summary>
 /// Chỉ tiêu: Sum = biểu thức cộng trên cột nguồn (SQL) / tên khoá (C#); Calc = tính lại từ các chỉ tiêu đã cộng ở mọi dòng (tỷ lệ, giá bình quân, chênh lệch)
@@ -31,7 +34,40 @@ public sealed record EngineLoadContext(System.Data.IDbConnection Conn, int Compa
 
 /// <summary>Sort = mã chỉ tiêu sắp nhóm / dòng (null = theo mã nhóm), Desc = giảm dần, Top = chỉ giữ N nhóm cấp 1 đầu, phần còn lại gộp một dòng.</summary>
 public sealed record EngineRequest(DateTime From, DateTime To, string? Group1, string? Group2, bool Detail, bool Total, bool Draft, IReadOnlyDictionary<string, string?> Filters,
-    string? Sort = null, bool Desc = true, int? Top = null);
+    string? Sort = null, bool Desc = true, int? Top = null, string? Compare = null, string? CompareMeasure = null);
+
+/// <summary>So sánh kỳ: chỉ tiêu so sánh + kỳ so sánh (prev = kỳ liền trước cùng độ dài, year = cùng kỳ năm trước).</summary>
+public sealed record EngineCompare(EngineMeasure Measure, string Mode, DateTime From, DateTime To)
+{
+    /// <summary>Tiền tố khoá giá trị kỳ so sánh trong EngineLeaf.Values.</summary>
+    public const string Prefix = "~";
+    public const string Value = "cmp", Diff = "cmp_diff", Pct = "cmp_pct";
+
+    public string PeriodLabel => Mode == "year" ? "Cùng kỳ năm trước" : "Kỳ trước";
+
+    /// <summary>
+    /// Kỳ so sánh: cùng kỳ năm trước = lùi 12 tháng (29/02 → 28/02); kỳ trước = trọn tháng (từ ngày 1 đến cuối tháng) thì lùi đúng số tháng, không thì lùi đúng số ngày
+    /// liền trước từ ngày.
+    /// </summary>
+    public static (DateTime From, DateTime To) Period(string mode, DateTime from, DateTime to)
+    {
+        if (mode == "year")
+        {
+            var f = from.AddYears(-1);
+            var t = to.AddYears(-1);
+            if (to.Month == 2 && to.Day == DateTime.DaysInMonth(to.Year, 2)) t = new DateTime(t.Year, 2, DateTime.DaysInMonth(t.Year, 2));
+            return (f, t);
+        }
+        if (from.Day == 1 && to.AddDays(1).Day == 1)
+        {
+            var months = (to.Year - from.Year) * 12 + to.Month - from.Month + 1;
+            var f = from.AddMonths(-months);
+            return (f, from.AddDays(-1));
+        }
+        var days = (to - from).Days + 1;
+        return (from.AddDays(-days), from.AddDays(-1));
+    }
+}
 
 /// <summary>Cách sắp: chỉ tiêu, chiều, số nhóm cấp 1 giữ lại.</summary>
 public sealed record EngineOrder(EngineMeasure? Sort, bool Desc, int? Top)
@@ -61,13 +97,22 @@ public static class ReportEngineRules
         var g2 = Find(q.Group2);
         if (g2 is not null && g1 is null) throw new ErpException("Chọn cộng nhóm cấp 1 trước khi chọn cấp 2.");
         if (g1 is not null && g2 is not null && g1.Code == g2.Code) throw new ErpException("Cộng nhóm cấp 2 phải khác cấp 1.");
-        if (q.Sort is not null && r.Measures.All(m => m.Code != q.Sort)) throw new ErpException($"Báo cáo không có chỉ tiêu \"{q.Sort}\" để sắp xếp.");
         if (q.Top is not null)
         {
             if (g1 is null) throw new ErpException("Chọn cộng nhóm cấp 1 trước khi giới hạn số nhóm.");
             if (q.Sort is null) throw new ErpException("Chọn chỉ tiêu sắp xếp trước khi giới hạn số nhóm.");
             if (q.Top is < 1 or > MaxTop) throw new ErpException($"Số nhóm hiện phải từ 1 đến {MaxTop}.");
         }
+        if (q.Compare is not null)
+        {
+            if (q.Compare is not ("prev" or "year")) throw new ErpException("Kỳ so sánh không hợp lệ.");
+            if (g1 is null || q.Detail) throw new ErpException("So sánh kỳ chỉ dùng khi cộng nhóm và không hiện dòng chi tiết.");
+            if (g1.Time || g2?.Time == true) throw new ErpException("Không so sánh kỳ khi cộng nhóm theo thời gian (tháng…) — chọn chiều khác.");
+            if (q.CompareMeasure is null || r.Measures.All(m => m.Code != q.CompareMeasure)) throw new ErpException("Chọn chỉ tiêu so sánh.");
+        }
+        else if (q.CompareMeasure is not null) throw new ErpException("Chọn kỳ so sánh.");
+        if (q.Sort is not null && r.Measures.All(m => m.Code != q.Sort) && (q.Compare is null || CompareColumns(r, q).All(m => m.Code != q.Sort)))
+            throw new ErpException($"Báo cáo không có chỉ tiêu \"{q.Sort}\" để sắp xếp.");
         if (q.Draft && !r.DraftOption) throw new ErpException("Báo cáo này chỉ lấy chứng từ đã ghi sổ.");
         foreach (var f in r.Filters)
         {
@@ -89,9 +134,59 @@ public static class ReportEngineRules
         return (g1, g2, g1 is null || q.Detail);
     }
 
-    /// <summary>Cách sắp đã kiểm (gọi sau Validate).</summary>
+    /// <summary>Cách sắp đã kiểm (gọi sau Validate); sắp theo cột so sánh dùng chỉ tiêu giả cùng mã cột.</summary>
     public static EngineOrder Order(EngineReport r, EngineRequest q)
-        => new(q.Sort is null ? null : r.Measures.First(m => m.Code == q.Sort), q.Desc, q.Top);
+        => new(q.Sort is null ? null : r.Measures.FirstOrDefault(m => m.Code == q.Sort) ?? CompareColumns(r, q).First(m => m.Code == q.Sort), q.Desc, q.Top);
+
+    /// <summary>So sánh kỳ đã kiểm (gọi sau Validate), null = không so sánh.</summary>
+    public static EngineCompare? Compare(EngineReport r, EngineRequest q)
+    {
+        if (q.Compare is null) return null;
+        var (f, t) = EngineCompare.Period(q.Compare, q.From, q.To);
+        return new(r.Measures.First(m => m.Code == q.CompareMeasure), q.Compare, f, t);
+    }
+
+    /// <summary>Ba cột so sánh (kỳ so sánh, chênh lệch, tỷ lệ % chênh lệch) của chỉ tiêu so sánh — chỉ tiêu tỷ lệ thì chênh lệch là điểm %, không có cột tỷ lệ.</summary>
+    public static EngineMeasure[] CompareColumns(EngineReport r, EngineRequest q)
+    {
+        var m = r.Measures.First(x => x.Code == q.CompareMeasure);
+        var period = q.Compare == "year" ? "cùng kỳ năm trước" : "kỳ trước";
+        var cols = new List<EngineMeasure>
+        {
+            new(EngineCompare.Value, $"{m.Label} {period}", m.Type, null),
+            new(EngineCompare.Diff, m.Type == EngineType.Percent ? "Chênh lệch (điểm %)" : "Chênh lệch", m.Type == EngineType.Percent ? EngineType.Price : m.Type, null),
+        };
+        if (m.Type != EngineType.Percent) cols.Add(new(EngineCompare.Pct, "% tăng / giảm", EngineType.Percent, null));
+        return [.. cols];
+    }
+
+    /// <summary>
+    /// Ghép dòng lá kỳ so sánh vào dòng lá kỳ này theo (K1, K2): giá trị kỳ so sánh lưu khoá "~mã"; nhóm chỉ có ở kỳ so sánh thêm vào với giá trị kỳ này = 0.
+    /// Sắp lại theo khoá (trống cuối) như nguồn tính bằng C#.
+    /// </summary>
+    public static List<EngineLeaf> Merge(IReadOnlyList<EngineLeaf> current, IReadOnlyList<EngineLeaf> previous)
+    {
+        var map = new Dictionary<(string, string), EngineLeaf>();
+        var order = new List<(string, string)>();
+        foreach (var l in current)
+        {
+            var k = (l.K1 ?? KeyNull, l.K2 ?? KeyNull);
+            if (map.TryGetValue(k, out var e)) Add(e.Values, l.Values);
+            else { map[k] = l with { Values = new(l.Values) }; order.Add(k); }
+        }
+        foreach (var l in previous)
+        {
+            var k = (l.K1 ?? KeyNull, l.K2 ?? KeyNull);
+            if (!map.TryGetValue(k, out var e))
+            {
+                e = l with { Values = l.Values.ToDictionary(x => x.Key, _ => 0m), Cells = null };
+                map[k] = e; order.Add(k);
+            }
+            foreach (var (code, v) in l.Values) e.Values[EngineCompare.Prefix + code] = e.Values.GetValueOrDefault(EngineCompare.Prefix + code) + v;
+        }
+        return order.Select(k => map[k]).OrderBy(l => l.K1 is null).ThenBy(l => l.K1, StringComparer.Ordinal)
+            .ThenBy(l => l.K2 is null).ThenBy(l => l.K2, StringComparer.Ordinal).ToList();
+    }
 
     /// <summary>Giá trị lọc đã đổi kiểu (id → int, đầu số TK → chuỗi, mặc định của ô chọn).</summary>
     public static Dictionary<string, object?> FilterValues(EngineReport r, EngineRequest q)
@@ -137,21 +232,37 @@ public static class ReportEngineRules
     /// Có chỉ tiêu sắp: nhóm cấp 1, cấp 2 và dòng khi không cộng nhóm sắp theo chỉ tiêu (dòng chi tiết trong nhóm giữ thứ tự ngày / số);
     /// Top N: giữ N nhóm cấp 1 đầu, các nhóm sau gộp thành một dòng "other" (không có dòng con).
     /// </summary>
-    public static List<EngineRow> Build(EngineReport r, IReadOnlyList<EngineLeaf> leaves, bool hasG1, bool hasG2, bool detail, bool total, EngineOrder? order = null)
+    public static List<EngineRow> Build(EngineReport r, IReadOnlyList<EngineLeaf> leaves, bool hasG1, bool hasG2, bool detail, bool total, EngineOrder? order = null,
+        EngineCompare? compare = null)
     {
         var o = order ?? EngineOrder.None;
         var rows = new List<EngineRow>();
 
+        // Ô của dòng: chỉ tiêu kỳ này + (khi so sánh) chỉ tiêu so sánh tính lại từ tổng kỳ so sánh, chênh lệch, % tăng / giảm so với |kỳ so sánh|.
+        Dictionary<string, object?> C(IReadOnlyDictionary<string, decimal> sums)
+        {
+            var cells = Cells(r, sums);
+            if (compare is null) return cells;
+            var prev = sums.Where(x => x.Key.StartsWith(EngineCompare.Prefix, StringComparison.Ordinal)).ToDictionary(x => x.Key[EngineCompare.Prefix.Length..], x => x.Value);
+            var cur = cells[compare.Measure.Code] is { } c ? Convert.ToDecimal(c) : (decimal?)null;
+            var pv = Cells(r, prev)[compare.Measure.Code] is { } p ? Convert.ToDecimal(p) : (decimal?)null;
+            cells[EngineCompare.Value] = pv;
+            cells[EngineCompare.Diff] = cur is null || pv is null ? null : cur - pv;
+            cells[EngineCompare.Pct] = compare.Measure.Type == EngineType.Percent || cur is null || pv is null or 0 ? null
+                : decimal.Round((cur.Value - pv.Value) * 100m / Math.Abs(pv.Value), 2);
+            return cells;
+        }
+
         EngineRow Leaf(EngineLeaf l, string? label)
         {
-            var cells = Cells(r, l.Values);
+            var cells = C(l.Values);
             if (l.Cells is not null) foreach (var (k, v) in l.Cells) cells[k] = v;
             return new(detail ? "detail" : "row", 0, label, cells);
         }
         (List<EngineLeaf> Items, string? Label, Dictionary<string, object?> Cells) Group(IGrouping<string, EngineLeaf> g, Func<EngineLeaf, string?> label)
         {
             var list = g.ToList();
-            return (list, label(list[0]), Cells(r, Sum(list)));
+            return (list, label(list[0]), C(Sum(list)));
         }
 
         if (!hasG1)
@@ -185,9 +296,9 @@ public static class ReportEngineRules
                 }
             }
             if (rest.Count > 0)
-                rows.Add(new("other", 1, $"Các nhóm còn lại ({rest.Count} nhóm)", Cells(r, Sum(rest.SelectMany(x => x.Items)))));
+                rows.Add(new("other", 1, $"Các nhóm còn lại ({rest.Count} nhóm)", C(Sum(rest.SelectMany(x => x.Items)))));
         }
-        if (total) rows.Add(new("total", 0, "TỔNG CỘNG", Cells(r, Sum(leaves))));
+        if (total) rows.Add(new("total", 0, "TỔNG CỘNG", C(Sum(leaves))));
         return rows;
     }
 

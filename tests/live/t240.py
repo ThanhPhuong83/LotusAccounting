@@ -254,6 +254,32 @@ if step == "run":
     av = [num(r["cells"]["cost"]) for r in a2["rows"] if r["kind"] == "row"]
     check(av == sorted(av, reverse=True), "nguồn C# (TSCĐ) cũng sắp theo chỉ tiêu")
 
+    # 11c. So sánh kỳ: kho tháng 3 so với kỳ trước (tháng 2) — từng nhóm khớp lần chạy riêng tháng 2; nhóm chỉ có ở kỳ so sánh vẫn hiện.
+    m3 = {"from": "2026-03-01", "to": "2026-03-31"}
+    cp = run("inventory/stock-analysis", group1="item", compare="prev", cmp_measure="qty_in", **m3)
+    feb = rows(run("inventory/stock-analysis", group1="item", **{"from": "2026-02-01", "to": "2026-02-28"}))
+    check(cp["compare"]["from"].startswith("2026-02-01") and cp["compare"]["to"].startswith("2026-02-28") and cp["compare"]["label"] == "Kỳ trước"
+          and [c["code"] for c in cp["compare"]["columns"]] == ["cmp", "cmp_diff", "cmp_pct"], f"kỳ trước của tháng 3 = tháng 2 {cp['compare']['from'][:10]}")
+    cr = rows(cp)
+    check(set(feb) <= set(cr) and all(num(cr[k]["cmp"]) == num(feb[k]["qty_in"]) for k in feb), "cột kỳ trước = báo cáo chạy riêng tháng 2 (từng mặt hàng)")
+    h1c = cr["H1 - Hang mot"]
+    check(num(h1c["qty_in"]) == 3 and num(h1c["cmp"]) == 100 and num(h1c["cmp_diff"]) == -97 and num(h1c["cmp_pct"]) == -97,
+          f"H1: nhập 3 so với 100 → chênh lệch {h1c['cmp_diff']}, {h1c['cmp_pct']}%")
+    check(num(total(cp)["cmp"]) == sum(num(v["qty_in"]) for v in feb.values()), "TỔNG CỘNG kỳ trước")
+    srtc = [num(r["cells"]["cmp_diff"]) for r in run("inventory/stock-analysis", group1="item", compare="prev", cmp_measure="qty_in", sort="cmp_diff",
+                                                     desc=False, **m3)["rows"] if r["kind"] == "row"]
+    check(srtc == sorted(srtc), f"sắp theo chênh lệch tăng dần {srtc}")
+    yr = run("sales/sales-analysis", group1="item", compare="year", cmp_measure="margin")
+    check(yr["compare"]["from"].startswith("2025-01-01") and all(r["cells"]["cmp"] is None and r["cells"]["cmp_diff"] is None for r in yr["rows"])
+          and [c["code"] for c in yr["compare"]["columns"]] == ["cmp", "cmp_diff"], "cùng kỳ năm trước không có số liệu: % lãi gộp kỳ so sánh trống, không cột %")
+    run("sales/sales-analysis", group1="item", detail=True, compare="year", cmp_measure="revenue", expect=400)
+    run("sales/sales-analysis", group1="month", compare="year", cmp_measure="revenue", expect=400)
+    run("sales/sales-analysis", group1="item", compare="year", expect=400)
+    run("sales/sales-analysis", group1="item", compare="year", cmp_measure="margin", sort="cmp_pct", expect=400)
+    a3 = run("assets/asset-analysis", cid=1, group1="category", compare="year", cmp_measure="cost")
+    check(abs(num(total(a3)["cmp"]) - num(total(run("assets/asset-analysis", cid=1, group1="category", **{"from": "2025-01-01", "to": "2025-12-31"}))["cost"])) < 1,
+          "nguồn C# (TSCĐ): nguyên giá cùng kỳ năm trước = chạy riêng năm 2025")
+
     # 12. Phân quyền theo cấu hình báo cáo.
     rid = call("POST", "/roles", {"code": "T240XEM", "name": "Xem 240", "permissions": ["report.view"]})["id"]
     st["roles"] = [rid]; save()

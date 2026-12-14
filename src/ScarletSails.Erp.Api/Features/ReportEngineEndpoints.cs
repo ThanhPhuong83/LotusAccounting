@@ -17,7 +17,7 @@ public static class ReportEngineEndpoints
     public static object Describe(EngineReport r) => new
     {
         r.Code, r.Title, r.Description, r.Note, draft_option = r.DraftOption, default_group1 = r.DefaultGroup1, default_group2 = r.DefaultGroup2,
-        dims = r.Dims.Select(d => new { d.Code, d.Label }),
+        dims = r.Dims.Select(d => new { d.Code, d.Label, d.Time }),
         measures = r.Measures.Select(m => new { m.Code, m.Label, type = m.Type.ToString().ToLowerInvariant() }),
         detail = r.Detail.Select(c => new { c.Code, c.Label, type = c.Type.ToString().ToLowerInvariant() }),
         filters = r.Filters.Select(f => new { f.Code, f.Label, f.Kind, f.Default, f.Required, options = f.Options?.Select(o => new { value = o.Value, label = o.Label }) }),
@@ -40,23 +40,37 @@ public static class ReportEngineEndpoints
         {
             var r = report;
             g.MapGet($"/{r.Code}/run", async (HttpContext ctx, Db db, DateTime from, DateTime to, string? group1, string? group2, bool? detail, bool? total,
-                bool? draft, string? sort, bool? desc, int? top) =>
+                bool? draft, string? sort, bool? desc, int? top, string? compare, string? cmp_measure) =>
             {
                 var q = new EngineRequest(from.Date, to.Date, group1, group2, detail ?? false, total ?? true, draft ?? false,
                     r.Filters.ToDictionary(f => f.Code, f => (string?)ctx.Request.Query["f_" + f.Code].FirstOrDefault()),
-                    string.IsNullOrWhiteSpace(sort) ? null : sort, desc ?? true, top);
+                    string.IsNullOrWhiteSpace(sort) ? null : sort, desc ?? true, top,
+                    string.IsNullOrWhiteSpace(compare) ? null : compare, string.IsNullOrWhiteSpace(cmp_measure) ? null : cmp_measure);
                 var (g1, g2, det) = ReportEngineRules.Validate(r, q);
                 var fv = ReportEngineRules.FilterValues(r, q);
                 var order = ReportEngineRules.Order(r, q);
+                var cmp = ReportEngineRules.Compare(r, q);
                 await using var conn = await db.OpenAsync();
-                var (leaves, truncated) = r.Loader is null
-                    ? await RunSql(conn, r, ctx.CompanyId(), q, fv, g1, g2, det)
-                    : RunLoaded(r, await r.Loader(new(conn, ctx.CompanyId(), q.From, q.To, q.Draft, fv)), g1, g2, det);
-                var rows = ReportEngineRules.Build(r, leaves, g1 is not null, g2 is not null, det, q.Total, order);
+                async Task<(List<EngineLeaf>, bool)> Load(DateTime from, DateTime to) => r.Loader is null
+                    ? await RunSql(conn, r, ctx.CompanyId(), q with { From = from, To = to }, fv, g1, g2, det)
+                    : RunLoaded(r, await r.Loader(new(conn, ctx.CompanyId(), from, to, q.Draft, fv)), g1, g2, det);
+                var (leaves, truncated) = await Load(q.From, q.To);
+                if (cmp is not null)
+                {
+                    var (prev, t2) = await Load(cmp.From, cmp.To);
+                    leaves = ReportEngineRules.Merge(leaves, prev);
+                    truncated |= t2;
+                }
+                var rows = ReportEngineRules.Build(r, leaves, g1 is not null, g2 is not null, det, q.Total, order, cmp);
                 return Results.Ok(new
                 {
                     r.Code, r.Title, from = q.From, to = q.To, group1 = g1?.Label, group2 = g2?.Label, detail = det, truncated,
                     sort = order.Sort?.Label, desc = order.Desc, top = order.Top,
+                    compare = cmp is null ? null : new
+                    {
+                        mode = cmp.Mode, label = cmp.PeriodLabel, from = cmp.From, to = cmp.To, measure = cmp.Measure.Code,
+                        columns = ReportEngineRules.CompareColumns(r, q).Select(m => new { m.Code, m.Label, type = m.Type.ToString().ToLowerInvariant() }),
+                    },
                     max_rows = ReportEngineRules.MaxRows, rows = rows.Select(x => new { x.Kind, x.Level, x.Label, x.Cells }),
                 });
             });

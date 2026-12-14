@@ -14,13 +14,14 @@ type FilterDef = { code: string; label: string; kind: 'partner' | 'item' | 'ware
   options: { value: string; label: string }[] | null };
 export type EngineDef = {
   code: string; title: string; description: string; note: string; draft_option: boolean; default_group1: string | null; default_group2: string | null;
-  dims: { code: string; label: string }[]; measures: Field[]; detail: Field[]; filters: FilterDef[];
+  dims: { code: string; label: string; time: boolean }[]; measures: Field[]; detail: Field[]; filters: FilterDef[];
 };
 type Row = { kind: 'group' | 'row' | 'detail' | 'other' | 'total'; level: number; label: string | null; cells: Record<string, unknown> };
 type Result = { code: string; title: string; from: string; to: string; group1: string | null; group2: string | null; detail: boolean; truncated: boolean;
-  max_rows: number; sort: string | null; desc: boolean; top: number | null; rows: Row[] };
+  max_rows: number; sort: string | null; desc: boolean; top: number | null; rows: Row[];
+  compare: { mode: string; label: string; from: string; to: string; measure: string; columns: Field[] } | null };
 type Params = Range & { group1: string; group2: string; detail: boolean; total: boolean; draft: boolean; filters: Record<string, string>;
-  sort?: string; desc?: boolean; top?: string };
+  sort?: string; desc?: boolean; top?: string; compare?: string; cmpMeasure?: string };
 
 let defsCache: Promise<{ def: EngineDef; can_export: boolean }[]> | null = null;
 const loadDefs = () => (defsCache ??= get<{ def: EngineDef; can_export: boolean }[]>('/report-engine/defs').catch((e) => { defsCache = null; throw e; }));
@@ -61,10 +62,18 @@ export function ReportEngineScreen({ code }: { code: string }) {
     }, (e) => toast(errorText(e), 'error'));
   }, [code]);
 
+  // So sánh kỳ chỉ khi có cộng nhóm (không theo thời gian) và không hiện dòng chi tiết.
+  const timeDim = (c: string) => !!def?.dims.find((d) => d.code === c)?.time;
+  const canCompare = !!params.group1 && !timeDim(params.group1) && !(params.group2 && timeDim(params.group2));
+  const compare = canCompare && params.compare ? params.compare : '';
+  const cmpMeasure = compare ? params.cmpMeasure || def?.measures[0]?.code || '' : '';
+  const cmpPercent = def?.measures.find((m) => m.code === cmpMeasure)?.type === 'percent';
+  const sort = params.sort && (compare || !params.sort.startsWith('cmp')) && !(cmpPercent && params.sort === 'cmp_pct') ? params.sort : '';
   const { data, loading, ranAt, run } = useReport(() => get<Result>(`/report-engine/${code}/run`, {
-    from: params.from, to: params.to, group1: params.group1 || null, group2: params.group1 ? params.group2 || null : null, detail: params.detail,
-    total: params.total, draft: def?.draft_option ? params.draft : null, sort: params.sort || null, desc: params.sort ? params.desc !== false : null,
-    top: params.group1 && params.sort && params.top ? params.top : null,
+    from: params.from, to: params.to, group1: params.group1 || null, group2: params.group1 ? params.group2 || null : null, detail: compare ? false : params.detail,
+    compare: compare || null, cmp_measure: cmpMeasure || null,
+    total: params.total, draft: def?.draft_option ? params.draft : null, sort: sort || null, desc: sort ? params.desc !== false : null,
+    top: params.group1 && sort && params.top ? params.top : null,
     ...Object.fromEntries(Object.entries(params.filters).filter(([, v]) => v).map(([k, v]) => [`f_${k}`, v])),
   }));
 
@@ -76,9 +85,12 @@ export function ReportEngineScreen({ code }: { code: string }) {
   const title = reportTitle(code, def?.title ?? '');
   const setFilter = (k: string, v: string | null) => setParams({ ...params, filters: { ...params.filters, [k]: v ?? '' } });
   // Cột của bảng: [nhóm / diễn giải] + cột chi tiết (khi có dòng chi tiết) + chỉ tiêu.
-  const shown = data && def ? { label: !!data.group1, detail: data.detail ? def.detail : [], measures: def.measures } : null;
+  // So sánh kỳ: ba cột so sánh đặt ngay sau chỉ tiêu được so sánh.
+  const measures = def && data?.compare ? def.measures.flatMap((m) => (m.code === data.compare!.measure ? [m, ...data.compare!.columns] : [m])) : def?.measures ?? [];
+  const shown = data && def ? { label: !!data.group1, detail: data.detail ? def.detail : [], measures } : null;
   const labelTitle = data ? [data.group1, data.group2].filter(Boolean).join(' / ') : '';
   const subtitle = data ? `Từ ngày ${fmtDate(data.from)} đến ngày ${fmtDate(data.to)}${labelTitle ? ` · Cộng nhóm theo ${labelTitle.toLowerCase()}` : ''}`
+    + `${data.compare ? ` · So sánh với ${data.compare.label.toLowerCase()} (${fmtDate(data.compare.from)} – ${fmtDate(data.compare.to)})` : ''}`
     + `${data.sort ? ` · Sắp theo ${data.sort.toLowerCase()} ${data.desc ? 'giảm' : 'tăng'} dần` : ''}${data.top ? ` · ${data.top} nhóm đầu` : ''}`
     + `${def?.draft_option ? (params.draft ? ' · gồm chứng từ chưa ghi sổ' : ' · chỉ chứng từ đã ghi sổ') : ''}` : '';
 
@@ -125,22 +137,43 @@ export function ReportEngineScreen({ code }: { code: string }) {
             </select>
           </label>
         )}
-        {params.group1 && <label className="tb-field"><input type="checkbox" checked={params.detail} onChange={(e) => setParams({ ...params, detail: e.target.checked })} /> Hiện dòng chi tiết</label>}
+        {canCompare && (
+          <label className="tb-field" title="Thêm cột số liệu kỳ so sánh, chênh lệch và % tăng / giảm của một chỉ tiêu">So sánh
+            <select className="inp tb-select" aria-label="Kỳ so sánh" value={params.compare ?? ''} onChange={(e) => setParams({ ...params, compare: e.target.value })}>
+              <option value="">(Không)</option>
+              <option value="prev">Kỳ trước</option>
+              <option value="year">Cùng kỳ năm trước</option>
+            </select>
+          </label>
+        )}
+        {compare && (
+          <label className="tb-field">Chỉ tiêu
+            <select className="inp tb-select" aria-label="Chỉ tiêu so sánh" value={cmpMeasure} onChange={(e) => setParams({ ...params, cmpMeasure: e.target.value })}>
+              {def.measures.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
+            </select>
+          </label>
+        )}
+        {params.group1 && !compare && <label className="tb-field"><input type="checkbox" checked={params.detail} onChange={(e) => setParams({ ...params, detail: e.target.checked })} /> Hiện dòng chi tiết</label>}
         <label className="tb-field">Sắp theo
-          <select className="inp tb-select" aria-label="Sắp theo chỉ tiêu" value={params.sort ?? ''}
+          <select className="inp tb-select" aria-label="Sắp theo chỉ tiêu" value={sort}
             onChange={(e) => setParams({ ...params, sort: e.target.value, top: e.target.value ? params.top : '' })}>
             <option value="">{params.group1 ? '(Mã nhóm)' : '(Ngày, số chứng từ)'}</option>
             {def.measures.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
+            {compare && <>
+              <option value="cmp">{def.measures.find((m) => m.code === cmpMeasure)?.label} {compare === 'year' ? 'cùng kỳ năm trước' : 'kỳ trước'}</option>
+              <option value="cmp_diff">Chênh lệch so với {compare === 'year' ? 'cùng kỳ năm trước' : 'kỳ trước'}</option>
+              {!cmpPercent && <option value="cmp_pct">% tăng / giảm</option>}
+            </>}
           </select>
         </label>
-        {params.sort && (
+        {sort && (
           <select className="inp tb-select" aria-label="Chiều sắp xếp" value={params.desc === false ? 'asc' : 'desc'}
             onChange={(e) => setParams({ ...params, desc: e.target.value !== 'asc' })}>
             <option value="desc">Giảm dần</option>
             <option value="asc">Tăng dần</option>
           </select>
         )}
-        {params.group1 && params.sort && (
+        {params.group1 && sort && (
           <label className="tb-field" title="Chỉ hiện N nhóm cấp 1 đầu theo chỉ tiêu sắp xếp; các nhóm sau gộp một dòng, TỔNG CỘNG vẫn gồm tất cả">Hiện
             <input className="inp" style={{ width: 56 }} aria-label="Số nhóm đầu" inputMode="numeric" placeholder="tất cả" value={params.top ?? ''}
               onChange={(e) => setParams({ ...params, top: e.target.value.replace(/\D/g, '').slice(0, 4) })} /> nhóm đầu
