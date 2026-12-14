@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-14 — Cấu hình cột bảng theo đơn vị
+- Bảng lưới có nút **Cấu hình cột cho đơn vị** (chỉ quản trị): hiện / ẩn cột, đổi thứ tự, đặt tên hiển thị riêng, độ rộng mặc định, số cột khoá — áp cho mọi người dùng của đơn vị
+  ở bảng đó (cả lọc, cộng tổng, xuất Excel / PDF / CSV). Độ rộng / khoá cột người dùng tự kéo trên máy của họ vẫn được giữ. "Trả mặc định" bỏ cấu hình. Thay đổi ghi vào nhật ký thay đổi.
+
 ## 2026-12-14 — Webhook & nhật ký tích hợp
 - Màn **Hệ thống › Webhook & nhật ký API** (quản trị, theo đơn vị): khai webhook (địa chỉ nhận, sự kiện, biến môi trường chứa khoá ký — khoá không lưu CSDL); gửi thử.
   Sự kiện: thêm / sửa / ghi sổ / bỏ ghi sổ / xoá chứng từ; thêm / sửa / xoá đơn hàng, đối tượng, vật tư hàng hoá — lấy từ nhật ký thay đổi nên mọi đường sửa (màn hình, nhập Excel, API, tác vụ nền) đều phát sự kiện.

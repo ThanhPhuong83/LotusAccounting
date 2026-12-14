@@ -1137,6 +1137,28 @@ if step == "run":
         check(sql(f"select count(*) from webhook_deliveries where company_id = {cid}") == "0", "xoá webhook → xoá lần gửi")
     finally:
         hookp.terminate()
+
+    # 23. Cấu hình cột theo đơn vị (209): quản trị đặt cho bảng "approvals" (ẩn / thứ tự / tên / độ rộng / khoá); kiểm sai; người dùng khác của đơn vị đọc được, không sửa được;
+    # đơn vị khác không thấy; bỏ cấu hình.
+    cols = ["doc_type", "doc_no", "doc_date", "partner_name", "amount", "status", "step_name", "waiting_hours", "rule_name", "submitted_by_name", "submitted_at"]
+    gl = {"hidden": ["rule_name", "ghost"], "col_order": ["doc_no", "doc_type", "waiting_hours"], "titles": {"submitted_by_name": "Nguoi lap de nghi", "doc_no": " "},
+          "widths": {"partner_name": 260}, "frozen": 2, "columns": cols}
+    for bad, why in ((dict(hidden=cols), "ẩn hết"), (dict(widths={"amount": 20}), "độ rộng 20"), (dict(frozen=11), "khoá 11 cột"), (dict(columns=[]), "thiếu cột"),
+                     (dict(titles={"amount": "x" * 101}), "tên quá dài")):
+        e = call("PUT", "/grid-layouts/approvals", {**gl, **bad}, expect=400)
+        check(bool(e.get("message")), f"cấu hình cột sai ({why}) → 400: {e['message'][:60]}")
+    call("PUT", "/grid-layouts/a%20b", gl, expect=400)
+    call("PUT", "/grid-layouts/approvals", gl)
+    got = next(x for x in call("GET", "/grid-layouts") if x["grid_key"] == "approvals")
+    check(got["hidden"] == ["rule_name"] and got["col_order"] == ["doc_no", "doc_type", "waiting_hours"] and got["titles"] == {"submitted_by_name": "Nguoi lap de nghi"}
+          and got["widths"] == {"partner_name": 260} and got["frozen"] == 2 and got["updated_by"], "lưu cấu hình: bỏ cột lạ / tên trống")
+    check(any(x["grid_key"] == "approvals" for x in call("GET", "/grid-layouts", token=U)), "người dùng khác của đơn vị đọc được")
+    call("PUT", "/grid-layouts/approvals", gl, token=U, expect=403)
+    call("DELETE", "/grid-layouts/approvals", token=U, expect=403)
+    check(not any(x["grid_key"] == "approvals" for x in call("GET", "/grid-layouts", cid=1)), "đơn vị khác không thấy")
+    check(sql(f"select count(*) from change_log where table_name = 'grid_layouts' and row_id like '{cid},%'") != "0", "nhật ký thay đổi ghi cấu hình cột")
+    call("DELETE", "/grid-layouts/approvals")
+    check(call("GET", "/grid-layouts") == [], "bỏ cấu hình → trả cột mặc định")
     print("DONE")
 
 elif step == "clean":

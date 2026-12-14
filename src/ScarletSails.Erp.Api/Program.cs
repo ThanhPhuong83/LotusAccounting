@@ -230,6 +230,7 @@ LegalEndpoints.Map(api);
 SmsEndpoints.Map(api);
 ApprovalReminderEndpoints.Map(api);
 WebhookEndpoints.Map(api);
+GridLayoutEndpoints.Map(api);
 DebtEndpoints.Map(api);
 HrCostEndpoints.Map(api);
 DebtSettlementEndpoints.Map(api);

@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as RMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Copy, Download, FileSpreadsheet, FileText, Filter, Lock, Unlock } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Columns3, Copy, Download, FileSpreadsheet, FileText, Filter, Lock, Unlock } from 'lucide-react';
 import { EXPORT_MAX_ROWS, errorText, exportPdf, exportXlsx } from '../lib/api';
 import { exportBlocked, useReports } from '../lib/reportCenter';
 import { fmtDate, fmtMoney, plain } from '../lib/format';
 import { Spinner, toast } from './ui';
+import { GridLayoutDialog } from './GridLayoutDialog';
+import { applyGridLayout, useGridLayout } from '../lib/gridLayouts';
+import { can } from '../lib/session';
 
 export type ColType = 'text' | 'money' | 'number' | 'date' | 'bool';
 
@@ -67,7 +70,7 @@ type Props<T> = {
   remote?: { load: (q: GridQuery) => Promise<GridPageResult<T>>; version: number; /** Đổi thì về trang đầu (không có: theo version). */ reset?: number };
 };
 
-type Prefs = { widths: Record<string, number>; frozen: number; pageSize: number };
+type Prefs = { widths: Record<string, number>; /** null = theo cấu hình đơn vị (209). */ frozen: number | null; pageSize: number };
 
 function cellValue<T>(c: Column<T>, r: T): unknown {
   return c.value ? c.value(r) : (r as Record<string, unknown>)[c.key];
@@ -125,7 +128,7 @@ export function DataGrid<T>(p: Props<T>) {
   const noExport = exportBlocked();
   const prefsKey = p.storageKey ? 'erp.grid.' + p.storageKey : null;
   const [prefs, setPrefs] = useState<Prefs>(() => {
-    const def: Prefs = { widths: {}, frozen: 0, pageSize: p.defaultPageSize ?? 50 };
+    const def: Prefs = { widths: {}, frozen: null, pageSize: p.defaultPageSize ?? 50 };
     if (!prefsKey) return def;
     try {
       return { ...def, ...JSON.parse(localStorage.getItem(prefsKey) ?? '{}') };
@@ -136,6 +139,12 @@ export function DataGrid<T>(p: Props<T>) {
   useEffect(() => {
     if (prefsKey) localStorage.setItem(prefsKey, JSON.stringify(prefs));
   }, [prefs, prefsKey]);
+
+  // 209: cấu hình cột theo đơn vị (ẩn / thứ tự / tên / độ rộng / khoá mặc định) — áp trước mọi xử lý của lưới (lọc, tổng, xuất).
+  const layout = useGridLayout(p.storageKey);
+  const columns = useMemo(() => applyGridLayout(p.columns, layout), [p.columns, layout]);
+  const frozen = prefs.frozen ?? layout?.frozen ?? 0;
+  const [layoutOpen, setLayoutOpen] = useState(false);
 
   const [filters, setFilters] = useState<Record<string, string>>(p.initialFilters ?? {});
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
@@ -172,10 +181,10 @@ export function DataGrid<T>(p: Props<T>) {
   };
 
   const filtered = useMemo(() => {
-    const active = p.columns.filter((c) => filters[c.key]);
+    const active = columns.filter((c) => filters[c.key]);
     let list = active.length ? p.rows.filter((r) => active.every((c) => matches(c, r, filters[c.key]))) : p.rows;
     if (sort) {
-      const c = p.columns.find((x) => x.key === sort.key);
+      const c = columns.find((x) => x.key === sort.key);
       if (c) {
         const numeric = c.type === 'money' || c.type === 'number';
         list = [...list].sort((a, b) => {
@@ -187,7 +196,7 @@ export function DataGrid<T>(p: Props<T>) {
       }
     }
     return list;
-  }, [p.rows, p.columns, filters, sort]);
+  }, [p.rows, columns, filters, sort]);
 
   const { onFilteredChange } = p;
   useEffect(() => {
@@ -234,23 +243,23 @@ export function DataGrid<T>(p: Props<T>) {
     if (p.externalTotals) return p.externalTotals;
     if (p.remote) return remoteData?.totals ?? {};
     const t: Record<string, number> = {};
-    for (const c of p.columns)
+    for (const c of columns)
       if (c.total) t[c.key] = filtered.reduce((s, r) => s + Number(cellValue(c, r) ?? 0), 0);
     return t;
-  }, [filtered, p.columns, p.externalTotals, p.remote, remoteData]);
-  const hasTotals = p.columns.some((c) => c.total);
+  }, [filtered, columns, p.externalTotals, p.remote, remoteData]);
+  const hasTotals = columns.some((c) => c.total);
 
-  const widthOf = (c: Column<T>) => prefs.widths[c.key] ?? c.width ?? 120;
+  const widthOf = (c: Column<T>) => prefs.widths[c.key] ?? layout?.widths[c.key] ?? c.width ?? 120;
   const lefts: number[] = [];
-  p.columns.reduce((acc, c, i) => {
+  columns.reduce((acc, c, i) => {
     lefts[i] = acc;
     return acc + widthOf(c);
   }, 0);
-  const tableWidth = p.columns.reduce((s, c) => s + widthOf(c), 0);
+  const tableWidth = columns.reduce((s, c) => s + widthOf(c), 0);
 
   const alignOf = (c: Column<T>) => c.align ?? (c.type === 'money' || c.type === 'number' ? 'right' : c.type === 'date' || c.type === 'bool' ? 'center' : 'left');
   const stickyStyle = (i: number) =>
-    i < prefs.frozen ? { position: 'sticky' as const, left: lefts[i], zIndex: 2 } : undefined;
+    i < frozen ? { position: 'sticky' as const, left: lefts[i], zIndex: 2 } : undefined;
 
   /* ----- kéo đổi độ rộng cột ----- */
   const drag = useRef<{ key: string; startX: number; startW: number } | null>(null);
@@ -287,9 +296,9 @@ export function DataGrid<T>(p: Props<T>) {
       if (c.type === 'money' || c.type === 'number') return v === null || v === undefined ? '' : String(v);
       return cellText(c, r);
     };
-    const lines = [p.columns.map((c) => esc(c.title)).join(',')];
-    for (const r of data) lines.push(p.columns.map((c) => esc(raw(c, r))).join(','));
-    if (hasTotals) lines.push(p.columns.map((c, i) => (c.total ? String(totals[c.key]) : i === 0 ? 'Tổng cộng' : '')).join(','));
+    const lines = [columns.map((c) => esc(c.title)).join(',')];
+    for (const r of data) lines.push(columns.map((c) => esc(raw(c, r))).join(','));
+    if (hasTotals) lines.push(columns.map((c, i) => (c.total ? String(totals[c.key]) : i === 0 ? 'Tổng cộng' : '')).join(','));
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -322,9 +331,9 @@ export function DataGrid<T>(p: Props<T>) {
       await (kind === 'pdf' ? exportPdf : exportXlsx)(
         p.exportName ?? 'du-lieu',
         p.exportName ?? 'Dữ liệu',
-        p.columns.map((c) => ({ title: c.title, type: c.type ?? 'text', width: prefs.widths[c.key] ?? c.width })),
-        all.rows.map((r) => p.columns.map((c) => raw(c, r))),
-        hasTotals ? p.columns.map((c) => (c.total ? Number(totals[c.key] ?? 0) : null)) : null,
+        columns.map((c) => ({ title: c.title, type: c.type ?? 'text', width: widthOf(c) })),
+        all.rows.map((r) => columns.map((c) => raw(c, r))),
+        hasTotals ? columns.map((c) => (c.total ? Number(totals[c.key] ?? 0) : null)) : null,
       );
     } catch (e) {
       toast(errorText(e), 'error');
@@ -341,7 +350,7 @@ export function DataGrid<T>(p: Props<T>) {
 
   const totalRow = hasTotals ? (
     <tr className="dg-total">
-      {p.columns.map((c, i) => (
+      {columns.map((c, i) => (
         <td key={c.key} style={{ ...stickyStyle(i), textAlign: alignOf(c) }}>
           {c.total ? fmtMoney(totals[c.key], c.decimals ?? 0) : i === 0 ? 'Tổng cộng' : ''}
         </td>
@@ -349,24 +358,24 @@ export function DataGrid<T>(p: Props<T>) {
     </tr>
   ) : null;
 
-  const colIndex = menu ? p.columns.indexOf(menu.col) : -1;
+  const colIndex = menu ? columns.indexOf(menu.col) : -1;
 
   return (
     <div className="dg">
       <div className="dg-scroll">
         <table className="dg-table" style={{ width: tableWidth }}>
           <colgroup>
-            {p.columns.map((c) => (
+            {columns.map((c) => (
               <col key={c.key} style={{ width: widthOf(c) }} />
             ))}
           </colgroup>
           <thead>
             <tr className="dg-head">
-              {p.columns.map((c, i) => (
+              {columns.map((c, i) => (
                 <th
                   key={c.key}
                   style={{ ...stickyStyle(i), textAlign: alignOf(c) }}
-                  className={i === prefs.frozen - 1 ? 'dg-frozen-edge' : undefined}
+                  className={i === frozen - 1 ? 'dg-frozen-edge' : undefined}
                   onClick={() => {
                     setSort((s) => (s?.key === c.key ? (s.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 }));
                     if (p.remote) setPage(0);
@@ -382,8 +391,8 @@ export function DataGrid<T>(p: Props<T>) {
               ))}
             </tr>
             <tr className="dg-filter">
-              {p.columns.map((c, i) => (
-                <th key={c.key} style={stickyStyle(i)} className={i === prefs.frozen - 1 ? 'dg-frozen-edge' : undefined}>
+              {columns.map((c, i) => (
+                <th key={c.key} style={stickyStyle(i)} className={i === frozen - 1 ? 'dg-frozen-edge' : undefined}>
                   <input
                     className="dg-filter-inp"
                     placeholder={c.type === 'money' || c.type === 'number' ? '> < =' : 'Lọc…'}
@@ -406,11 +415,11 @@ export function DataGrid<T>(p: Props<T>) {
                   onClick={() => p.onSelect?.(r)}
                   onDoubleClick={() => p.onOpen?.(r)}
                 >
-                  {p.columns.map((c, i) => (
+                  {columns.map((c, i) => (
                     <td
                       key={c.key}
                       style={{ ...stickyStyle(i), textAlign: alignOf(c) }}
-                      className={(i === prefs.frozen - 1 ? 'dg-frozen-edge ' : '') + (c.cellClass?.(r) ?? '')}
+                      className={(i === frozen - 1 ? 'dg-frozen-edge ' : '') + (c.cellClass?.(r) ?? '')}
                       onContextMenu={(e) => onContext(e, r, c)}
                     >
                       {c.render ? c.render(r) : cellText(c, r)}
@@ -460,12 +469,18 @@ export function DataGrid<T>(p: Props<T>) {
               </button>
             </>
           )}
+          {p.storageKey && can('sys.admin') && (
+            <button className={'icon-btn' + (layout ? ' is-on' : '')} title="Cấu hình cột cho đơn vị (ẩn / thứ tự / tên cột — áp cho mọi người dùng)"
+              onClick={() => setLayoutOpen(true)} data-testid="grid-layout">
+              <Columns3 size={15} />
+            </button>
+          )}
           <button
-            className={'icon-btn' + (prefs.frozen ? ' is-on' : '')}
-            title={prefs.frozen ? 'Bỏ khoá cột' : 'Khoá cột đầu (chuột phải vào ô để khoá đến cột đó)'}
-            onClick={() => setPrefs((pr) => ({ ...pr, frozen: pr.frozen ? 0 : 1 }))}
+            className={'icon-btn' + (frozen ? ' is-on' : '')}
+            title={frozen ? 'Bỏ khoá cột' : 'Khoá cột đầu (chuột phải vào ô để khoá đến cột đó)'}
+            onClick={() => setPrefs((pr) => ({ ...pr, frozen: frozen ? 0 : 1 }))}
           >
-            {prefs.frozen ? <Lock size={15} /> : <Unlock size={15} />}
+            {frozen ? <Lock size={15} /> : <Unlock size={15} />}
           </button>
           <label className="muted">
             Mỗi trang{' '}
@@ -490,6 +505,9 @@ export function DataGrid<T>(p: Props<T>) {
         </span>
       </div>
 
+      {layoutOpen && p.storageKey && (
+        <GridLayoutDialog gridKey={p.storageKey} columns={p.columns} layout={layout} onClose={() => setLayoutOpen(false)} />
+      )}
       {menu && (
         <ContextMenu
           x={menu.x}
@@ -503,9 +521,9 @@ export function DataGrid<T>(p: Props<T>) {
               onClick: () => setFilter(menu.col.key, cellText(menu.col, menu.row)),
             },
             {
-              label: prefs.frozen === colIndex + 1 ? 'Bỏ khoá cột' : `Khoá cột đến "${menu.col.title}"`,
+              label: frozen === colIndex + 1 ? 'Bỏ khoá cột' : `Khoá cột đến "${menu.col.title}"`,
               icon: <Lock size={14} />,
-              onClick: () => setPrefs((pr) => ({ ...pr, frozen: pr.frozen === colIndex + 1 ? 0 : colIndex + 1 })),
+              onClick: () => setPrefs((pr) => ({ ...pr, frozen: frozen === colIndex + 1 ? 0 : colIndex + 1 })),
             },
             ...(p.rowMenu ? (['sep', ...p.rowMenu(menu.row)] as MenuItem[]) : []),
             ...(noExport ? [] : ([

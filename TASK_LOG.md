@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 3 D5: cấu hình cột theo đơn vị
+- Migration **209** (`grid_layouts` khoá company_id + grid_key = storageKey của lưới; hidden / col_order / titles / widths / frozen; trigger nhật ký thay đổi; kế tiếp 210).
+  Domain `GridLayoutRules` (KeyOk, Normalize — bỏ cột lạ, không ẩn hết, độ rộng 40–1000, khoá ≤ 10). `GridLayoutEndpoints` /grid-layouts GET (mọi người đăng nhập), PUT / DELETE {key} (quản trị).
+  Web: lib/gridLayouts (bộ đệm theo đơn vị, applyGridLayout), components/GridLayoutDialog; DataGrid áp cấu hình trước mọi xử lý (cột hiệu lực `columns`), frozen của người dùng null = theo đơn vị.
+- Test: GridLayoutTests (1470/1470); t240 bước 23 DONE; ui/erp-251-shot.js (bảng approvals, tự trả mặc định), erp-250 ALL OK; clean về mốc.
+
 ## 2026-12-14 — Claude — Nhóm 3 D4: webhook + nhật ký tích hợp
 - Migration **208** (`webhooks` + trigger nhật ký thay đổi, `webhook_deliveries` (duy nhất webhook + change_id), `webhook_state` con trỏ theo tx_id, chỉ mục change_log(tx_id), `api_call_log`; kế tiếp 209).
   Con trỏ đọc change_log theo mã giao dịch: chỉ xử lý tx_id < xmin của snapshot (giao dịch đã kết thúc) — giao dịch commit muộn không bị bỏ sót; giao dịch mở lâu làm chậm webhook.
