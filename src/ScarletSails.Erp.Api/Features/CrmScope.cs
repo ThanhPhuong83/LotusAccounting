@@ -46,6 +46,11 @@ public static class CrmScope
     public static Task EnsureOppAsync(IDbConnection conn, HttpContext ctx, int id, IDbTransaction? tx = null)
         => EnsureAsync(conn, ctx, tx, "crm_opportunities", id, "cơ hội");
 
+    public const string Case = "(@vis::int[] is null or c.owner_id = any(@vis) or (c.owner_id is null and c.created_by = @me))";
+
+    public static Task EnsureCaseAsync(IDbConnection conn, HttpContext ctx, int id, IDbTransaction? tx = null)
+        => EnsureAsync(conn, ctx, tx, "crm_cases", id, "phiếu yêu cầu");
+
     public static Task EnsureLeadAsync(IDbConnection conn, HttpContext ctx, int id, IDbTransaction? tx = null)
         => EnsureAsync(conn, ctx, tx, "crm_leads", id, "khách tiềm năng");
 

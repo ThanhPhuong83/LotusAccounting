@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-14 — CRM: phiếu yêu cầu / khiếu nại có hạn xử lý (SLA)
+- Màn mới **CRM › Phiếu yêu cầu / khiếu nại**: tiếp nhận yêu cầu, khiếu nại, bảo hành của khách (khách trong danh mục + người liên hệ, hoặc khách lẻ chỉ ghi tên / điện thoại / email), phân loại, mức ưu tiên (thấp / bình thường / cao / khẩn cấp), kênh tiếp nhận, người xử lý (theo phạm vi xem CRM).
+- **Hạn xử lý (SLA)**: mỗi mức ưu tiên có số giờ phải phản hồi lần đầu và số giờ phải giải quyết; hạn chốt lúc tiếp nhận (đổi ưu tiên sau không dời hạn). Mặc định khởi tạo: khẩn cấp 1 / 8 giờ, cao 4 / 24, bình thường 8 / 72, thấp 24 / 168 — quản trị sửa ở nút **Chính sách SLA**. Phiếu quá hạn tô đỏ, lọc riêng; tổng quan: số phiếu đang mở, quá hạn phản hồi / giải quyết, tỷ lệ giải quyết đúng hạn 30 ngày, mức hài lòng trung bình 90 ngày.
+- **Trao đổi và lịch sử** trên phiếu: trả lời khách (lần đầu được tính là phản hồi, phiếu mới tự chuyển sang đang xử lý), ghi chú nội bộ (không tính phản hồi), đổi trạng thái, giao người xử lý. Giải quyết phải ghi cách giải quyết, huỷ phải ghi lý do, phiếu đã đóng / huỷ không sửa. Ghi mức hài lòng 1–5 sao khi đã giải quyết.
+- Phiếu của khách có trong kết quả xuất dữ liệu cá nhân (bảo vệ dữ liệu cá nhân).
+
 ## 2026-12-14 — CRM: quyền xem theo người phụ trách / nhóm bán hàng
 - Quyền mới **Xem / sửa mọi dữ liệu CRM của đơn vị** (`crm.all`). Người dùng CRM **không có** quyền này chỉ thấy và thao tác cơ hội, khách tiềm năng, việc chăm sóc do mình phụ trách (bản ghi chưa giao: người tạo); mở bản ghi của người khác báo không tìm thấy; chỉ giao việc / phân bổ cho bản thân hoặc thành viên nhóm mình. Tổng quan và hiệu quả bán hàng tính theo phạm vi này. Người liên hệ, phân hạng khách theo danh mục khách hàng (không giới hạn).
 - Màn mới **CRM › Nhóm bán hàng**: nhóm gồm trưởng nhóm và thành viên — trưởng nhóm thấy, giao việc được cho thành viên. **Chuyển giao khách**: chuyển toàn bộ cơ hội đang mở, khách tiềm năng chưa chuyển và việc chưa xong của một nhân viên (nghỉ việc / đổi tuyến) sang người khác; ghi nhật ký kiểm toán.

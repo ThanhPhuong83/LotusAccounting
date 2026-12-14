@@ -1,6 +1,6 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import {
-  Network, Plug, Contact, UserPlus, Workflow, UsersRound,
+  Network, Plug, Contact, UserPlus, Workflow, UsersRound, LifeBuoy,
   MapPin,
   FileSignature,
   GitCompareArrows, Activity, Archive, Globe, ListChecks, FileCode2, BadgePercent, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
@@ -278,6 +278,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'crm/leads': (s) => <UserPlus size={s} />,
   'crm/pipelines': (s) => <Workflow size={s} />,
   'crm/teams': (s) => <UsersRound size={s} />,
+  'crm/cases': (s) => <LifeBuoy size={s} />,
   'ai/insights': (s) => <Sparkles size={s} />,
   'ai/anomalies': (s) => <ShieldAlert size={s} />,
   'ai/assistant': (s) => <Bot size={s} />,

@@ -132,4 +132,46 @@ public class CrmTests
         Assert.False(CrmRules.CanSee(mine, null, 9, 7));
         Assert.Contains(ScarletSails.Erp.Api.Infrastructure.Perm.CrmAll, ScarletSails.Erp.Api.Infrastructure.Perm.All);
     }
+
+    private static CaseInput Cs(int? partner = 1, string? name = null, string? subject = "May in loi", string? priority = null, string? channel = null, string? phone = null)
+        => new(null, partner, null, name, phone, null, subject, null, null, priority, channel, null);
+
+    [Fact]
+    public void Case_validation_and_status()
+    {
+        var c = CaseRules.Validate(Cs());
+        Assert.Equal(("normal", "phone"), (c.Priority, c.Channel));
+        string Err(CaseInput i) => Assert.Throws<ErpException>(() => CaseRules.Validate(i)).Message;
+        Assert.Contains("tiêu đề", Err(Cs(subject: " ")));
+        Assert.Contains("khách hàng hoặc nhập tên", Err(Cs(partner: null)));
+        Assert.Equal("Khach le", CaseRules.Validate(Cs(partner: null, name: " Khach le ")).RequesterName);
+        Assert.Contains("ưu tiên", Err(Cs(priority: "max")));
+        Assert.Contains("Kênh", Err(Cs(channel: "fax")));
+        Assert.Contains("8–15", Err(Cs(phone: "123")));
+
+        Assert.Null(CaseRules.CheckStatus("new", "in_progress", null));
+        Assert.Null(CaseRules.CheckStatus("waiting_customer", "resolved", "Da thay linh kien"));
+        Assert.Contains("cách giải quyết", CaseRules.CheckStatus("in_progress", "resolved", " "));
+        Assert.Contains("lý do huỷ", CaseRules.CheckStatus("new", "cancelled", null));
+        Assert.Null(CaseRules.CheckStatus("resolved", "in_progress", null));   // mở lại
+        Assert.Contains("Không chuyển được", CaseRules.CheckStatus("closed", "in_progress", null));
+        Assert.Contains("Không chuyển được", CaseRules.CheckStatus("new", "closed", null));
+        Assert.Contains("đang ở trạng thái", CaseRules.CheckStatus("new", "new", null));
+        Assert.True(CaseRules.IsOpen("waiting_customer"));
+        Assert.False(CaseRules.IsOpen("resolved"));
+    }
+
+    [Fact]
+    public void Sla_rules()
+    {
+        Assert.Contains("không được ngắn hơn", Assert.Throws<ErpException>(() => CaseRules.ValidateSla(new SlaInput("high", 8, 4))).Message);
+        Assert.Contains("1 đến 8760", Assert.Throws<ErpException>(() => CaseRules.ValidateSla(new SlaInput("high", 0, 4))).Message);
+        Assert.Contains("ưu tiên", Assert.Throws<ErpException>(() => CaseRules.ValidateSla(new SlaInput("x", 1, 4))).Message);
+        Assert.All(CaseRules.Priorities.Keys, k => Assert.True(CaseRules.DefaultSla.ContainsKey(k)));
+        var now = new DateTime(2026, 12, 14, 12, 0, 0);
+        Assert.Equal("done", CaseRules.SlaState(now, now.AddHours(-1), now));
+        Assert.Equal("late", CaseRules.SlaState(now.AddHours(-2), now.AddHours(-1), now));
+        Assert.Equal("breached", CaseRules.SlaState(now.AddHours(-1), null, now));
+        Assert.Equal("due", CaseRules.SlaState(now.AddHours(1), null, now));
+    }
 }

@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — CRM đợt 2 (1): phiếu yêu cầu / khiếu nại có SLA (228)
+- Migration **228**: `crm_sla_policies` (đơn vị, mức ưu tiên → giờ phản hồi / giờ giải quyết), `crm_cases` (mã YC, khách / người liên hệ / khách lẻ, tiêu đề, nội dung, phân loại, ưu tiên, kênh, trạng thái new / in_progress / waiting_customer / resolved / closed / cancelled, người xử lý, hạn phản hồi / giải quyết chốt lúc tiếp nhận, thời điểm phản hồi / giải quyết / đóng, cách giải quyết, hài lòng 1–5, liên kết đơn hàng / chứng từ), `crm_case_events` (reply / note / status / assign); trigger nhật ký thay đổi.
+- `Domain/Crm.cs` `CaseRules` (kiểm nhập, bảng chuyển trạng thái, SLA mặc định khởi tạo — quản trị sửa, trạng thái SLA done / late / breached / due). `CrmCaseEndpoints` (meta + chính sách, danh sách lọc quá hạn, tổng hợp, chi tiết + lịch sử, tạo / sửa, trạng thái, trao đổi, hài lòng) qua `CrmScope.Case`. Trả lời khách đầu tiên = phản hồi lần đầu, phiếu mới → đang xử lý (ghi sự kiện trạng thái). Xuất dữ liệu cá nhân thêm crm_cases.
+- Web `CrmCaseScreens.tsx` (crm/cases): KPI, lọc, hộp thoại phiếu + trao đổi, chính sách SLA (sys.admin).
+- Kiểm: 1573 unit (thêm Case_validation_and_status, Sla_rules); live **t269** (đơn vị T269: SLA mặc định / quản trị sửa, kiểm nhập, hạn chốt, quá hạn, phản hồi đầu, trạng thái, hài lòng, khách lẻ, phạm vi xem, PDP, change_log) TẤT CẢ OK; UI **erp-269** TẤT CẢ OK; hồi quy t265–t268 OK; clean về mốc.
+
 ## 2026-12-14 — Claude — CRM đợt 1 (4): quyền xem theo người phụ trách / nhóm (227)
 - Migration **227** (`crm_teams` — tên, trưởng nhóm, đang dùng; `crm_team_members`; cấp crm.all cho vai trò có crm.view; trigger nhật ký thay đổi; kế tiếp 228). Quyền mới `crm.all`.
   Domain: CrmRules.CanSee. `CrmScope` (VisibleAsync — null khi crm.all, ngược lại mình + thành viên nhóm mình quản lý đang dùng; điều kiện SQL Opp / Lead / Activity với @vis / @me; EnsureOpp / Lead / ActivityAsync → 404; EnsureAssignableAsync → 403). Áp vào CrmEndpoints (danh sách, hồ sơ, đổi giai đoạn, tạo khách, gắn đơn, xoá, hoạt động, tổng quan, người phụ trách chọn được), CrmLeadEndpoints (danh sách, hồ sơ, trạng thái, phân bổ chỉ lead trong phạm vi, chuyển, xoá, lưu), CrmExtraEndpoints.performance. `CrmTeamEndpoints` (GET /crm/teams — crm.view; POST / PUT / DELETE, POST /crm/transfer — crm.all).

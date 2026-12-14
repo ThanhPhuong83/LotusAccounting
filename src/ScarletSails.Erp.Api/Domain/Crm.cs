@@ -200,3 +200,92 @@ public static class CrmRules
         };
     }
 }
+
+/// <summary>Phiếu yêu cầu / khiếu nại (228). Cần khách (PartnerId) hoặc tên người yêu cầu.</summary>
+public sealed record CaseInput(string? Code, int? PartnerId, int? ContactId, string? RequesterName, string? RequesterPhone, string? RequesterEmail, string? Subject,
+    string? Description, string? Category, string? Priority, string? Channel, int? OwnerId, int? OrderId = null, long? VoucherId = null);
+/// <param name="Note">resolved: cách giải quyết (bắt buộc); cancelled: lý do huỷ (bắt buộc); khác: ghi chú tuỳ chọn.</param>
+public sealed record CaseStatusInput(string Status, string? Note);
+/// <param name="Internal">true = ghi chú nội bộ; false = trao đổi với khách (lần đầu tính là phản hồi đầu tiên theo SLA).</param>
+public sealed record CaseCommentInput(string? Body, bool Internal);
+public sealed record CaseSatisfactionInput(int Score, string? Note);
+public sealed record SlaInput(string Priority, int FirstResponseHours, int ResolveHours);
+
+/// <summary>Quy tắc phiếu yêu cầu / khiếu nại (228): kiểm nhập, chuyển trạng thái, hạn xử lý theo SLA.</summary>
+public static class CaseRules
+{
+    public static readonly Dictionary<string, string> Priorities = new() { ["low"] = "Thấp", ["normal"] = "Bình thường", ["high"] = "Cao", ["urgent"] = "Khẩn cấp" };
+    public static readonly Dictionary<string, string> Channels = new()
+    {
+        ["phone"] = "Điện thoại", ["email"] = "Email", ["web"] = "Website", ["zalo"] = "Zalo", ["direct"] = "Trực tiếp", ["other"] = "Khác",
+    };
+    public static readonly Dictionary<string, string> Statuses = new()
+    {
+        ["new"] = "Mới", ["in_progress"] = "Đang xử lý", ["waiting_customer"] = "Chờ khách", ["resolved"] = "Đã giải quyết", ["closed"] = "Đã đóng", ["cancelled"] = "Đã huỷ",
+    };
+    public static readonly string[] Categories = ["Khiếu nại", "Yêu cầu hỗ trợ", "Bảo hành / sửa chữa", "Đổi trả hàng", "Hỏi thông tin", "Góp ý", "Khác"];
+
+    /// <summary>Mặc định khởi tạo (giờ lịch) — chỉ để bắt đầu dùng; quản trị đặt theo cam kết dịch vụ của doanh nghiệp.</summary>
+    public static readonly Dictionary<string, (int Response, int Resolve)> DefaultSla = new()
+    {
+        ["urgent"] = (1, 8), ["high"] = (4, 24), ["normal"] = (8, 72), ["low"] = (24, 168),
+    };
+
+    private static readonly Dictionary<string, string[]> Next = new()
+    {
+        ["new"] = ["in_progress", "waiting_customer", "resolved", "cancelled"],
+        ["in_progress"] = ["waiting_customer", "resolved", "cancelled"],
+        ["waiting_customer"] = ["in_progress", "resolved", "cancelled"],
+        ["resolved"] = ["closed", "in_progress"],
+        ["closed"] = [],
+        ["cancelled"] = [],
+    };
+
+    public static bool IsOpen(string status) => status is "new" or "in_progress" or "waiting_customer";
+
+    public static string? CheckStatus(string from, string to, string? note)
+    {
+        if (!Statuses.ContainsKey(to)) return "Trạng thái không hợp lệ.";
+        if (from == to) return "Phiếu đang ở trạng thái này.";
+        if (!Next[from].Contains(to)) return $"Không chuyển được từ \"{Statuses[from]}\" sang \"{Statuses[to]}\".";
+        if (to == "resolved" && string.IsNullOrWhiteSpace(note)) return "Nhập cách giải quyết.";
+        if (to == "cancelled" && string.IsNullOrWhiteSpace(note)) return "Nhập lý do huỷ phiếu.";
+        return null;
+    }
+
+    private static string? T(string? s, int max, string label)
+    {
+        var v = string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        if (v is not null && v.Length > max) throw new ErpException($"{label} tối đa {max} ký tự.");
+        return v;
+    }
+
+    public static CaseInput Validate(CaseInput i)
+    {
+        var subject = T(i.Subject, 250, "Tiêu đề") ?? throw new ErpException("Nhập tiêu đề phiếu.");
+        var name = T(i.RequesterName, 150, "Người yêu cầu");
+        if (i.PartnerId is null && name is null) throw new ErpException("Chọn khách hàng hoặc nhập tên người yêu cầu.");
+        var pr = string.IsNullOrWhiteSpace(i.Priority) ? "normal" : i.Priority.Trim();
+        if (!Priorities.ContainsKey(pr)) throw new ErpException("Mức ưu tiên không hợp lệ.");
+        var ch = string.IsNullOrWhiteSpace(i.Channel) ? "phone" : i.Channel.Trim();
+        if (!Channels.ContainsKey(ch)) throw new ErpException("Kênh tiếp nhận không hợp lệ.");
+        return i with
+        {
+            Code = T(i.Code, 30, "Mã"), Subject = subject, RequesterName = name, RequesterPhone = CrmRules.Phone(i.RequesterPhone),
+            RequesterEmail = CrmRules.Email(i.RequesterEmail), Description = T(i.Description, 8000, "Nội dung"), Category = T(i.Category, 50, "Phân loại"),
+            Priority = pr, Channel = ch,
+        };
+    }
+
+    public static SlaInput ValidateSla(SlaInput i)
+    {
+        if (!Priorities.ContainsKey(i.Priority)) throw new ErpException("Mức ưu tiên không hợp lệ.");
+        if (i.FirstResponseHours is < 1 or > 8760 || i.ResolveHours is < 1 or > 8760) throw new ErpException("Số giờ từ 1 đến 8760.");
+        if (i.ResolveHours < i.FirstResponseHours) throw new ErpException("Hạn giải quyết không được ngắn hơn hạn phản hồi.");
+        return i;
+    }
+
+    /// <summary>Tình trạng một hạn SLA: done (xong trước hạn), late (xong sau hạn), breached (chưa xong, quá hạn), due (chưa xong, còn hạn).</summary>
+    public static string SlaState(DateTime due, DateTime? doneAt, DateTime now)
+        => doneAt is DateTime d ? (d <= due ? "done" : "late") : now > due ? "breached" : "due";
+}
