@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Dapper;
 using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
@@ -39,52 +40,107 @@ public static class ReportEngineEndpoints
         foreach (var report in ReportEngineSources.All)
         {
             var r = report;
-            g.MapGet($"/{r.Code}/run", async (HttpContext ctx, Db db, DateTime from, DateTime to, string? group1, string? group2, bool? detail, bool? total,
-                bool? draft, string? sort, bool? desc, int? top, string? compare, string? cmp_measure) =>
+            g.MapGet($"/{r.Code}/run", async (HttpContext ctx, Db db) =>
             {
-                var q = new EngineRequest(from.Date, to.Date, group1, group2, detail ?? false, total ?? true, draft ?? false,
-                    r.Filters.ToDictionary(f => f.Code, f => (string?)ctx.Request.Query["f_" + f.Code].FirstOrDefault()),
-                    string.IsNullOrWhiteSpace(sort) ? null : sort, desc ?? true, top,
-                    string.IsNullOrWhiteSpace(compare) ? null : compare, string.IsNullOrWhiteSpace(cmp_measure) ? null : cmp_measure);
-                var (g1, g2, det) = ReportEngineRules.Validate(r, q);
-                var fv = ReportEngineRules.FilterValues(r, q);
-                var order = ReportEngineRules.Order(r, q);
-                var cmp = ReportEngineRules.Compare(r, q);
-                await using var conn = await db.OpenAsync();
-                async Task<(List<EngineLeaf>, bool)> Load(DateTime from, DateTime to) => r.Loader is null
-                    ? await RunSql(conn, r, ctx.CompanyId(), q with { From = from, To = to }, fv, g1, g2, det)
-                    : RunLoaded(r, await r.Loader(new(conn, ctx.CompanyId(), from, to, q.Draft, fv)), g1, g2, det);
-                var (leaves, truncated) = await Load(q.From, q.To);
-                if (cmp is not null)
-                {
-                    var (prev, t2) = await Load(cmp.From, cmp.To);
-                    leaves = ReportEngineRules.Merge(leaves, prev);
-                    truncated |= t2;
-                }
-                var rows = ReportEngineRules.Build(r, leaves, g1 is not null, g2 is not null, det, q.Total, order, cmp);
+                var x = await ExecuteAsync(ctx, db, r, k => ctx.Request.Query[k].FirstOrDefault(), ReportEngineRules.MaxRows);
                 return Results.Ok(new
                 {
-                    r.Code, r.Title, from = q.From, to = q.To, group1 = g1?.Label, group2 = g2?.Label, detail = det, truncated,
-                    sort = order.Sort?.Label, desc = order.Desc, top = order.Top,
-                    compare = cmp is null ? null : new
+                    r.Code, r.Title, from = x.Q.From, to = x.Q.To, group1 = x.G1?.Label, group2 = x.G2?.Label, detail = x.Detail, x.Truncated,
+                    sort = x.Order.Sort?.Label, desc = x.Order.Desc, top = x.Order.Top,
+                    compare = x.Cmp is null ? null : new
                     {
-                        mode = cmp.Mode, label = cmp.PeriodLabel, from = cmp.From, to = cmp.To, measure = cmp.Measure.Code,
-                        columns = ReportEngineRules.CompareColumns(r, q).Select(m => new { m.Code, m.Label, type = m.Type.ToString().ToLowerInvariant() }),
+                        mode = x.Cmp.Mode, label = x.Cmp.PeriodLabel, from = x.Cmp.From, to = x.Cmp.To, measure = x.Cmp.Measure.Code,
+                        columns = ReportEngineRules.CompareColumns(r, x.Q).Select(m => new { m.Code, m.Label, type = m.Type.ToString().ToLowerInvariant() }),
                     },
-                    max_rows = ReportEngineRules.MaxRows, rows = rows.Select(x => new { x.Kind, x.Level, x.Label, x.Cells }),
+                    max_rows = ReportEngineRules.MaxRows, export_max_rows = Excel.MaxRows, rows = x.Rows.Select(y => new { y.Kind, y.Level, y.Label, y.Cells }),
                 });
+            });
+
+            // Xuất Excel phía máy chủ: chạy lại báo cáo với giới hạn của Excel (500.000 dòng) thay vì 20.000 dòng của màn hình — dùng khi kết quả màn hình bị cắt.
+            // Thân: { query: {tham số như /run}, columns: [mã cột theo thứ tự hiện], title, subtitle, label_title, file_name }. Cổng 195 coi là đường dẫn xuất.
+            g.MapPost($"/{r.Code}/xlsx", async (HttpContext ctx, Db db) =>
+            {
+                var body = await ReadBody(ctx);
+                var query = body.TryGetProperty("query", out var qe) && qe.ValueKind == JsonValueKind.Object ? qe : default;
+                string? Arg(string k) => query.ValueKind == JsonValueKind.Object && query.TryGetProperty(k, out var v)
+                    ? v.ValueKind switch { JsonValueKind.String => v.GetString(), JsonValueKind.Null or JsonValueKind.Undefined => null, _ => v.GetRawText() } : null;
+                string? Text(string k, int max)
+                {
+                    if (!body.TryGetProperty(k, out var v) || v.ValueKind != JsonValueKind.String) return null;
+                    var t = v.GetString()!.Trim();
+                    return t.Length > max ? t[..max] : t;
+                }
+                var codes = body.TryGetProperty("columns", out var ce) && ce.ValueKind == JsonValueKind.Array
+                    ? ce.EnumerateArray().Select(c => c.GetString() ?? "").ToList() : [];
+                var x = await ExecuteAsync(ctx, db, r, Arg, Excel.MaxRows);
+                if (x.Truncated || x.Rows.Count > Excel.MaxRows)
+                    throw new ErpException($"Kết quả quá {Excel.MaxRows:N0} dòng — không xuất được Excel. Thu hẹp điều kiện, hoặc cộng nhóm và bỏ dòng chi tiết.");
+                var title = Text("title", 200) is { Length: > 0 } tt ? tt : r.Title.ToUpperInvariant();
+                var req = ReportEngineExport.Request(r, x, codes, title, Text("subtitle", 500), Text("label_title", 200), Text("file_name", 150));
+                await using var conn = await db.OpenAsync();
+                var company = await conn.ExecuteScalarAsync<string?>("select name from companies where id = @id", new { id = ctx.CompanyId() });
+                using (req)
+                    return Results.File(Excel.Write(req.Request, company), Excel.ContentType, req.FileName + ".xlsx");
             });
         }
     }
 
-    private static (List<EngineLeaf>, bool) RunLoaded(EngineReport r, List<Dictionary<string, object?>> data, EngineDim? g1, EngineDim? g2, bool detail)
+    private static async Task<JsonElement> ReadBody(HttpContext ctx)
+    {
+        try
+        {
+            using var doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted);
+            return doc.RootElement.ValueKind == JsonValueKind.Object ? doc.RootElement.Clone() : throw new ErpException("Yêu cầu xuất không hợp lệ.");
+        }
+        catch (JsonException) { throw new ErpException("Yêu cầu xuất không hợp lệ."); }
+    }
+
+    /// <summary>Kết quả một lần chạy báo cáo (đã kiểm tham số, ghép kỳ so sánh, dựng dòng).</summary>
+    public sealed record EngineRun(EngineRequest Q, EngineDim? G1, EngineDim? G2, bool Detail, EngineOrder Order, EngineCompare? Cmp, List<EngineRow> Rows, bool Truncated);
+
+    /// <summary>Đọc tham số (from, to, group1, group2, detail, total, draft, sort, desc, top, compare, cmp_measure, f_&lt;lọc&gt;) từ nguồn bất kỳ.</summary>
+    public static EngineRequest ParseRequest(EngineReport r, Func<string, string?> arg)
+    {
+        static string? S(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+        DateTime D(string k) => DateTime.TryParse(arg(k), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
+            ? d.Date : throw new ErpException(k == "from" ? "Chọn từ ngày." : "Chọn đến ngày.");
+        bool? B(string k) => S(arg(k)) is { } v ? bool.TryParse(v, out var b) ? b : throw new ErpException($"Tham số {k} không hợp lệ.") : null;
+        int? I(string k) => S(arg(k)) is { } v ? int.TryParse(v, out var n) ? n : throw new ErpException($"Tham số {k} không hợp lệ.") : null;
+        return new EngineRequest(D("from"), D("to"), S(arg("group1")), S(arg("group2")), B("detail") ?? false, B("total") ?? true, B("draft") ?? false,
+            r.Filters.ToDictionary(f => f.Code, f => arg("f_" + f.Code)), S(arg("sort")), B("desc") ?? true, I("top"), S(arg("compare")), S(arg("cmp_measure")));
+    }
+
+    private static async Task<EngineRun> ExecuteAsync(HttpContext ctx, Db db, EngineReport r, Func<string, string?> arg, int maxRows)
+    {
+        var q = ParseRequest(r, arg);
+        var (g1, g2, det) = ReportEngineRules.Validate(r, q);
+        var fv = ReportEngineRules.FilterValues(r, q);
+        var order = ReportEngineRules.Order(r, q);
+        var cmp = ReportEngineRules.Compare(r, q);
+        await using var conn = await db.OpenAsync();
+        async Task<(List<EngineLeaf>, bool)> Load(DateTime from, DateTime to) => r.Loader is null
+            ? await RunSql(conn, r, ctx.CompanyId(), q with { From = from, To = to }, fv, g1, g2, det, maxRows)
+            : RunLoaded(r, await r.Loader(new(conn, ctx.CompanyId(), from, to, q.Draft, fv)), g1, g2, det, maxRows);
+        var (leaves, truncated) = await Load(q.From, q.To);
+        if (cmp is not null)
+        {
+            var (prev, t2) = await Load(cmp.From, cmp.To);
+            leaves = ReportEngineRules.Merge(leaves, prev);
+            truncated |= t2;
+        }
+        return new(q, g1, g2, det, order, cmp, ReportEngineRules.Build(r, leaves, g1 is not null, g2 is not null, det, q.Total, order, cmp), truncated);
+    }
+
+    private static (List<EngineLeaf>, bool) RunLoaded(EngineReport r, List<Dictionary<string, object?>> data, EngineDim? g1, EngineDim? g2, bool detail,
+        int maxRows)
     {
         var leaves = ReportEngineRules.Aggregate(r, data, g1, g2, detail);
-        return leaves.Count > ReportEngineRules.MaxRows ? (leaves.Take(ReportEngineRules.MaxRows).ToList(), true) : (leaves, false);
+        return leaves.Count > maxRows ? (leaves.Take(maxRows).ToList(), true) : (leaves, false);
     }
 
     /// <summary>Câu lệnh chạy: (nguồn) b + lọc → GROUP BY chiều (tổng hợp) hoặc từng dòng (chi tiết), sắp theo khoá nhóm, giới hạn MaxRows + 1.</summary>
-    public static string BuildSql(EngineReport r, IReadOnlyDictionary<string, object?> fv, EngineDim? g1, EngineDim? g2, bool detail)
+    public static string BuildSql(EngineReport r, IReadOnlyDictionary<string, object?> fv, EngineDim? g1, EngineDim? g2, bool detail,
+        int maxRows = ReportEngineRules.MaxRows)
     {
         var where = new List<string>();
         foreach (var f in r.Filters)
@@ -105,17 +161,17 @@ public static class ReportEngineEndpoints
         if (!detail) sb.Append("\ngroup by 1, 3");
         sb.Append("\norder by 1 nulls last, 3 nulls last");
         if (detail && r.DetailOrder.Length > 0) sb.Append(", ").Append(r.DetailOrder);
-        sb.Append($"\nlimit {ReportEngineRules.MaxRows + 1}");
+        sb.Append($"\nlimit {maxRows + 1}");
         return sb.ToString();
     }
 
     private static async Task<(List<EngineLeaf>, bool)> RunSql(System.Data.IDbConnection conn, EngineReport r, int companyId, EngineRequest q,
-        IReadOnlyDictionary<string, object?> fv, EngineDim? g1, EngineDim? g2, bool detail)
+        IReadOnlyDictionary<string, object?> fv, EngineDim? g1, EngineDim? g2, bool detail, int maxRows)
     {
         var p = new DynamicParameters(new { companyId, from = q.From, to = q.To, draft = q.Draft });
         foreach (var (k, v) in fv) p.Add("f_" + k, v);
-        var data = (await conn.QueryAsync(BuildSql(r, fv, g1, g2, detail), p, commandTimeout: 120)).Cast<IDictionary<string, object?>>().ToList();
-        var truncated = data.Count > ReportEngineRules.MaxRows;
+        var data = (await conn.QueryAsync(BuildSql(r, fv, g1, g2, detail, maxRows), p, commandTimeout: 300)).Cast<IDictionary<string, object?>>().ToList();
+        var truncated = data.Count > maxRows;
         if (truncated) data.RemoveAt(data.Count - 1);
         var sums = r.Measures.Where(m => m.Sum is not null).ToList();
         var leaves = data.Select(d => new EngineLeaf(

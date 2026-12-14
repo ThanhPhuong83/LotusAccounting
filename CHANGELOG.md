@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: xuất Excel đủ khi quá 20.000 dòng
+- Màn hình báo cáo phân tích vẫn hiện tối đa 20.000 dòng. Khi bị cắt, nút **Excel** cho máy chủ chạy lại báo cáo và xuất **đủ đến 500.000 dòng**,
+  đúng các cột đang chọn, cách sắp, so sánh kỳ, dòng nhóm và TỔNG CỘNG đầy đủ (thử: 261 nghìn dòng trong khoảng 6 giây). PDF vẫn giới hạn như cũ và báo dùng Excel.
+- Lần xuất theo Phân quyền báo cáo như mọi lần xuất (báo cáo chỉ xem → không xuất được) và ghi vào nhật ký xuất.
+
 ## 2026-12-14 — Báo cáo phân tích: chọn / ẩn / sắp cột
 - Nút **Cột** trên 10 báo cáo phân tích: bật / tắt từng chỉ tiêu và cột của dòng chi tiết, đưa lên / xuống để đổi thứ tự; **Mặc định** trả như khai báo.
 - Lựa chọn lưu trên máy theo từng báo cáo, áp dụng cả khi xuất Excel / PDF; cột so sánh kỳ luôn đi ngay sau chỉ tiêu được so sánh. Luôn còn ít nhất một chỉ tiêu.

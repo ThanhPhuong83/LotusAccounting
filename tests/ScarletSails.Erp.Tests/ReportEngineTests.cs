@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Features;
 using ScarletSails.Erp.Api.Infrastructure;
@@ -203,6 +204,61 @@ public class ReportEngineTests
     }
 
     [Fact]
+    public void ParseRequest_reads_any_source()
+    {
+        var a = new Dictionary<string, string?> { ["from"] = "2026-01-01", ["to"] = "2026-03-31", ["group1"] = "a", ["detail"] = "true", ["top"] = "5",
+            ["sort"] = " rev ", ["f_partner"] = "7" };
+        var q = ReportEngineEndpoints.ParseRequest(R, k => a.GetValueOrDefault(k));
+        Assert.Equal(new DateTime(2026, 3, 31), q.To);
+        Assert.True(q.Detail); Assert.True(q.Total); Assert.True(q.Desc);
+        Assert.Equal(5, q.Top); Assert.Equal("rev", q.Sort); Assert.Equal("7", q.Filters["partner"]);
+        Assert.Throws<ErpException>(() => ReportEngineEndpoints.ParseRequest(R, k => k == "from" ? null : a.GetValueOrDefault(k)));
+        Assert.Throws<ErpException>(() => ReportEngineEndpoints.ParseRequest(R, k => k == "top" ? "x" : a.GetValueOrDefault(k)));
+        Assert.Throws<ErpException>(() => ReportEngineEndpoints.ParseRequest(R, k => k == "detail" ? "có" : a.GetValueOrDefault(k)));
+    }
+
+    private static ReportEngineEndpoints.EngineRun Run(EngineRequest q, bool detail, EngineCompare? cmp, List<EngineRow> rows)
+        => new(q, q.Group1 is null ? null : R.Dims[0], null, detail, EngineOrder.None, cmp, rows, false);
+
+    [Fact]
+    public void Export_columns_follow_web_choice_and_defaults()
+    {
+        var leaves = new[] { L("1", null, 120, 60, "C1"), L(null, null, 10, 5, "C2") };
+        var det = Run(Q("a", detail: true), true, null, ReportEngineRules.Build(R, leaves, true, false, true, true));
+        using (var e = ReportEngineExport.Request(R, det, [], "DOANH SỐ", "Từ…", null, "ds 2026"))
+        {
+            Assert.Equal(["Chiều A", "Số", "Doanh thu", "Giá vốn", "% lãi"], e.Request.Columns.Select(c => c.Title));
+            Assert.Equal(["money", "money", "number"], e.Request.Columns.Skip(2).Select(c => c.Type));
+            Assert.Equal("A1", e.Request.Rows[0][0].GetString());
+            Assert.Equal("      ", e.Request.Rows[1][0].GetString());                 // dòng chi tiết thụt lề
+            Assert.Equal("C1", e.Request.Rows[1][1].GetString());
+            Assert.Equal(JsonValueKind.Null, e.Request.Rows[0][1].ValueKind);             // dòng nhóm không có cột chi tiết
+            Assert.Equal(130m, e.Request.Rows[^1][2].GetDecimal());
+            Assert.Equal("ds 2026", e.FileName);
+        }
+        // web chọn thứ tự / ẩn cột; cột chi tiết khi không hiện chi tiết bị bỏ qua; mã lạ / trùng → lỗi
+        var sum = Run(Q("a"), false, null, ReportEngineRules.Build(R, leaves, true, false, false, true));
+        using (var e = ReportEngineExport.Request(R, sum, ["label", "cost", "no", "rev"], "T", null, "Nhóm", null))
+            Assert.Equal(["Nhóm", "Giá vốn", "Doanh thu"], e.Request.Columns.Select(c => c.Title));
+        Assert.Throws<ErpException>(() => ReportEngineExport.Request(R, sum, ["label", "zz"], "T", null, null, null));
+        Assert.Throws<ErpException>(() => ReportEngineExport.Request(R, sum, ["rev", "rev"], "T", null, null, null));
+        Assert.Throws<ErpException>(() => ReportEngineExport.Request(R, sum, ["no"], "T", null, null, null));
+        // không cộng nhóm: TỔNG CỘNG ghi ở cột chi tiết đầu
+        var flat = Run(Q(), true, null, ReportEngineRules.Build(R, leaves, false, false, true, true));
+        using (var e = ReportEngineExport.Request(R, flat, [], "T", null, null, null))
+        {
+            Assert.Equal("Số", e.Request.Columns[0].Title);
+            Assert.Equal("TỔNG CỘNG", e.Request.Rows[^1][0].GetString());
+        }
+        // so sánh kỳ: mặc định 3 cột so sánh ngay sau chỉ tiêu
+        var q = Q("a") with { Compare = "year", CompareMeasure = "rev" };
+        var cmp = ReportEngineRules.Compare(R, q)!;
+        var cr = Run(q, false, cmp, ReportEngineRules.Build(R, ReportEngineRules.Merge(leaves, [L("1", null, 100, 0)]), true, false, false, true, null, cmp));
+        using (var e = ReportEngineExport.Request(R, cr, [], "T", null, null, null))
+            Assert.Equal(["Chiều A", "Doanh thu", "Doanh thu cùng kỳ năm trước", "Chênh lệch", "% tăng / giảm", "Giá vốn", "% lãi"], e.Request.Columns.Select(c => c.Title));
+    }
+
+    [Fact]
     public void Aggregate_groups_loader_rows_nulls_last()
     {
         var dims = R.Dims;
@@ -246,7 +302,7 @@ public class ReportEngineTests
             var def = ReportCatalog.Find(r.Code);
             Assert.NotNull(def);
             Assert.Equal(r.Title, def!.Name);
-            Assert.Equal([$"/report-engine/{r.Code}/run"], def.Routes);
+            Assert.Equal([$"/report-engine/{r.Code}/run", $"/report-engine/{r.Code}/xlsx"], def.Routes);
             Assert.True(r.Loader is not null || r.Sql.Contains("@companyId"), r.Code);
             Assert.Equal(r.Dims.Length, r.Dims.Select(d => d.Code).Distinct().Count());
             Assert.Contains(r.DefaultGroup1, r.Dims.Select(d => d.Code));

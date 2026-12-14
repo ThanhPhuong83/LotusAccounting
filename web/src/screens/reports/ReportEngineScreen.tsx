@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Columns3, Download, FileText } from 'lucide-react';
 import { Combo, type ComboOption } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
-import { errorText, exportPdf, exportXlsx, get, EXPORT_MAX_ROWS, type XlsxColumn } from '../../lib/api';
+import { download, errorText, exportPdf, exportXlsx, get, EXPORT_MAX_ROWS, type XlsxColumn } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { exportBlocked, reportTitle } from '../../lib/reportCenter';
@@ -18,7 +18,7 @@ export type EngineDef = {
 };
 type Row = { kind: 'group' | 'row' | 'detail' | 'other' | 'total'; level: number; label: string | null; cells: Record<string, unknown> };
 type Result = { code: string; title: string; from: string; to: string; group1: string | null; group2: string | null; detail: boolean; truncated: boolean;
-  max_rows: number; sort: string | null; desc: boolean; top: number | null; rows: Row[];
+  max_rows: number; export_max_rows: number; sort: string | null; desc: boolean; top: number | null; rows: Row[];
   compare: { mode: string; label: string; from: string; to: string; measure: string; columns: Field[] } | null };
 type Params = Range & { group1: string; group2: string; detail: boolean; total: boolean; draft: boolean; filters: Record<string, string>;
   sort?: string; desc?: boolean; top?: string; compare?: string; cmpMeasure?: string };
@@ -136,7 +136,10 @@ export function ReportEngineScreen({ code }: { code: string }) {
   const cmpMeasure = compare ? params.cmpMeasure || def?.measures[0]?.code || '' : '';
   const cmpPercent = def?.measures.find((m) => m.code === cmpMeasure)?.type === 'percent';
   const sort = params.sort && (compare || !params.sort.startsWith('cmp')) && !(cmpPercent && params.sort === 'cmp_pct') ? params.sort : '';
-  const { data, loading, ranAt, run } = useReport(() => get<Result>(`/report-engine/${code}/run`, {
+  // Tham số của lần Xem gần nhất — xuất Excel phía máy chủ chạy lại đúng các tham số đã cho ra bảng đang xem.
+  const lastQuery = useRef<Record<string, unknown>>({});
+  const [exporting, setExporting] = useState(false);
+  const { data, loading, ranAt, run } = useReport(() => get<Result>(`/report-engine/${code}/run`, lastQuery.current = {
     from: params.from, to: params.to, group1: params.group1 || null, group2: params.group1 ? params.group2 || null : null, detail: compare ? false : params.detail,
     compare: compare || null, cmp_measure: cmpMeasure || null,
     total: params.total, draft: def?.draft_option ? params.draft : null, sort: sort || null, desc: sort ? params.desc !== false : null,
@@ -179,6 +182,22 @@ export function ReportEngineScreen({ code }: { code: string }) {
   }
   async function doExport(kind: 'xlsx' | 'pdf') {
     if (!data) return;
+    // Màn hình bị cắt ở giới hạn dòng: Excel do máy chủ chạy lại báo cáo và ghi tệp (tối đa export_max_rows dòng); PDF không in được bảng lớn như vậy.
+    if (data.truncated) {
+      if (kind === 'pdf') { toast(`Kết quả quá ${data.max_rows.toLocaleString('vi-VN')} dòng — PDF không in được, hãy dùng Excel hoặc thu hẹp điều kiện.`, 'error'); return; }
+      const codes = [...(shown!.label ? ['label'] : []), ...shown!.detail.map((c) => c.code), ...shown!.measures.map((m) => m.code)];
+      setExporting(true);
+      try {
+        await download(`/report-engine/${code}/xlsx`, `${title} ${data.from}_${data.to}.xlsx`, {
+          query: lastQuery.current, columns: codes, title: title.toUpperCase(), subtitle, label_title: labelTitle || null, file_name: `${title} ${data.from}_${data.to}`,
+        });
+      } catch (e) {
+        toast(errorText(e), 'error');
+      } finally {
+        setExporting(false);
+      }
+      return;
+    }
     const t = table();
     if (t.rows.length > EXPORT_MAX_ROWS[kind]) { toast(`Quá ${EXPORT_MAX_ROWS[kind]} dòng — thu hẹp điều kiện hoặc bỏ dòng chi tiết.`, 'error'); return; }
     try {
@@ -274,8 +293,10 @@ export function ReportEngineScreen({ code }: { code: string }) {
         <button className={'btn' + (cols.hidden.length || cols.order.length ? ' is-on' : '')} disabled={!def} onClick={() => setColsOpen(true)}
           title="Chọn, ẩn, sắp xếp cột"><Columns3 size={14} /> Cột</button>
         {!blocked && <>
-          <button className="btn" disabled={!data} onClick={() => doExport('xlsx')}><Download size={14} /> Excel</button>
-          <button className="btn" disabled={!data} onClick={() => doExport('pdf')}><FileText size={14} /> PDF</button>
+          <button className="btn" disabled={!data || exporting} onClick={() => doExport('xlsx')}
+            title={data?.truncated ? `Máy chủ chạy lại báo cáo và xuất đủ (tối đa ${data.export_max_rows.toLocaleString('vi-VN')} dòng)` : undefined}>
+            <Download size={14} /> {exporting ? 'Đang tạo tệp…' : 'Excel'}</button>
+          <button className="btn" disabled={!data || exporting} onClick={() => doExport('pdf')}><FileText size={14} /> PDF</button>
         </>}
       </>}>
       {colsOpen && def && <ColumnsDialog def={def} prefs={cols} onChange={saveCols} onClose={() => setColsOpen(false)} />}
@@ -284,7 +305,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
           <h2>{title.toUpperCase()}</h2>
           <div className="muted">{data ? subtitle : def?.description}</div>
         </div>
-        {data?.truncated && <div className="check-strip warn">Kết quả quá {data.max_rows.toLocaleString('vi-VN')} dòng — chỉ hiện {data.max_rows.toLocaleString('vi-VN')} dòng đầu, tổng cộng chưa đủ. Thu hẹp điều kiện, hoặc cộng nhóm và bỏ dòng chi tiết.</div>}
+        {data?.truncated && <div className="check-strip warn">Kết quả quá {data.max_rows.toLocaleString('vi-VN')} dòng — chỉ hiện {data.max_rows.toLocaleString('vi-VN')} dòng đầu, tổng cộng chưa đủ. Thu hẹp điều kiện, hoặc cộng nhóm và bỏ dòng chi tiết{!blocked && <>; bấm <b>Excel</b> để máy chủ xuất đủ (tối đa {data.export_max_rows.toLocaleString('vi-VN')} dòng)</>}.</div>}
         {data && shown && (
           <div style={{ overflowX: 'auto', flexShrink: 0 }}>
             <table className="fs-table eng-table">

@@ -23,8 +23,8 @@
 - C4 lịch sử nhập (194) còn có thể: ghi cả nhập lương / nhân viên từ Excel (hiện chỉ đọc, chưa ghi lịch sử), nhập kho kiến thức AI; hoàn tác nhập danh mục (cần dấu trạng thái
   từng bản ghi + kiểm tra đã dùng); mở chứng từ từ danh sách chứng từ tạo ra; thống kê lỗi nhập hay gặp theo cột; giữ tệp theo loại nhập.
 - Module Báo cáo (195) đợt 1 xong (trung tâm + quyền); đợt 2 xong (động cơ báo cáo chung + 10 báo cáo phân tích, khai trong code). Đợt sau chờ người dùng: thiết kế mẫu
-  lưu CSDL từ bộ nguồn dựng sẵn (dùng ReportEngineSources, không SQL tự do), BI. Động cơ còn có thể: ~~chọn / ẩn / sắp cột~~ (xong 14/12, lưu trên máy — còn có thể lưu theo tài khoản / kèm bộ lọc đã lưu), xem trước giới hạn dòng + xuất phía máy chủ khi
-  quá 20.000 dòng, kiểm tra dữ liệu trước khi xuất, ~~sắp nhóm theo chỉ tiêu (top N)~~ (xong 14/12), ~~so sánh kỳ~~ (xong 14/12 — còn có thể:
+  lưu CSDL từ bộ nguồn dựng sẵn (dùng ReportEngineSources, không SQL tự do), BI. Động cơ còn có thể: ~~chọn / ẩn / sắp cột~~ (xong 14/12, lưu trên máy — còn có thể lưu theo tài khoản / kèm bộ lọc đã lưu), ~~xuất phía máy chủ khi quá 20.000 dòng~~ (xong 14/12 — Excel đến 500.000 dòng;
+  còn có thể: xuất nền + thông báo khi xong cho bảng rất lớn, CSV không giới hạn, PDF nhiều tệp), kiểm tra dữ liệu trước khi xuất, ~~sắp nhóm theo chỉ tiêu (top N)~~ (xong 14/12), ~~so sánh kỳ~~ (xong 14/12 — còn có thể:
   so sánh nhiều chỉ tiêu một lúc, so sánh theo tháng cùng kỳ (khớp tháng giữa hai năm), kỳ so sánh tự chọn), nháp cho báo cáo kho (cần nguồn từ dòng hàng thay stock_entries).
   Còn có thể (195): bộ lọc đã lưu cho màn không dùng ReportFrame (cần mỗi màn đưa trạng
   thái lọc ra); nút xuất riêng trong màn (BCTC, tờ khai…) ẩn theo "chỉ xem" (hiện máy chủ chặn 403 + báo lỗi); tổng hợp phát sinh không chọn tài khoản vẫn gồm TK 334 theo đối

@@ -44,6 +44,27 @@ def call(method, path, body=None, expect=200, token=None, cid=None, headers=None
     return json.loads(txt) if txt and txt[0] in "[{" else None
 
 
+def xlsx(code, body, expect=200, token=None, cid=None):
+    """Xuất Excel phía máy chủ (POST /report-engine/<mã>/xlsx) → (mã trạng thái, bytes)."""
+    h = {"User-Agent": "t240-script", "X-Company-Id": str(cid or st.get("cid", 1)), "Authorization": "Bearer " + (token or A),
+         "Content-Type": "application/json"}
+    r = urllib.request.Request(B + f"/report-engine/{code}/xlsx", method="POST", headers=h, data=json.dumps(body).encode())
+    try:
+        with urllib.request.urlopen(r) as resp:
+            code_, out = resp.status, resp.read()
+    except urllib.error.HTTPError as e:
+        code_, out = e.code, e.read()
+    print(f"{'OK ' if code_ == expect else 'BAD'} POST /report-engine/{code}/xlsx -> {code_} {out[:200].decode('utf-8', 'replace') if code_ >= 400 else len(out)}")
+    if code_ != expect:
+        save(); sys.exit(1)
+    return out
+
+
+def sheet(data):
+    import io, openpyxl
+    return [list(r) for r in openpyxl.load_workbook(io.BytesIO(data)).active.iter_rows(values_only=True)]
+
+
 def check(cond, msg):
     print(("OK  " if cond else "BAD ") + msg)
     if not cond:
@@ -280,6 +301,29 @@ if step == "run":
     check(abs(num(total(a3)["cmp"]) - num(total(run("assets/asset-analysis", cid=1, group1="category", **{"from": "2025-01-01", "to": "2025-12-31"}))["cost"])) < 1,
           "nguồn C# (TSCĐ): nguyên giá cùng kỳ năm trước = chạy riêng năm 2025")
 
+    # 11d. Xuất Excel phía máy chủ (dùng khi màn hình bị cắt 20.000 dòng): cùng số liệu với /run, cột theo lựa chọn web, kiểm tham số, ghi nhật ký xuất.
+    n_exp = int(sql(f"select count(*) from report_usage where company_id = {cid} and action = 'export'"))
+    qd = {"from": "2026-01-01", "to": "2026-12-31", "group1": "item", "detail": True, "f_partner": None}
+    scr = run("sales/sales-analysis", group1="item", detail=True)
+    check(scr["export_max_rows"] == 500000 and not scr["truncated"], "run trả export_max_rows 500.000")
+    ws = sheet(xlsx("sales/sales-analysis", {"query": qd, "columns": ["label", "doc_date", "voucher_no", "qty", "revenue"], "title": "DOANH SO THU",
+                                              "subtitle": "Tu ngay 01/01/2026", "label_title": "Mat hang", "file_name": "t240"}))
+    hdr = next(i for i, r in enumerate(ws) if r and r[0] == "Mat hang")
+    body = [r for r in ws[hdr + 1:] if any(v is not None for v in r)]
+    check(ws[hdr][:5] == ["Mat hang", "Ngày", "Số chứng từ", "Số lượng", "Doanh thu thuần"] and len(ws[hdr]) == 5, f"cột theo lựa chọn: {ws[hdr]}")
+    check(len(body) == len(scr["rows"]) and body[-1][0] == "TỔNG CỘNG" and abs(float(body[-1][4]) - 7_050_000) < 1,
+          f"Excel máy chủ: {len(body)} dòng = màn hình, TỔNG CỘNG {body[-1][4]}")
+    check(any(str(r[0]).startswith("      ") and r[2] for r in body), "dòng chi tiết thụt lề, có số chứng từ")
+    ws = sheet(xlsx("inventory/stock-analysis", {"query": {"from": "2026-03-01", "to": "2026-03-31", "group1": "item", "compare": "prev", "cmp_measure": "qty_in"},
+                                                 "columns": []}))
+    hdr = next(i for i, r in enumerate(ws) if r and "Chênh lệch" in r)
+    check(ws[hdr].index("Chênh lệch") == ws[hdr].index("SL nhập") + 2, f"so sánh kỳ: cột so sánh ngay sau SL nhập {ws[hdr]}")
+    xlsx("sales/sales-analysis", {"query": qd, "columns": ["label", "zz"]}, expect=400)
+    xlsx("sales/sales-analysis", {"query": {"to": "2026-12-31"}}, expect=400)
+    xlsx("sales/sales-analysis", {"query": dict(qd, group1="zz")}, expect=400)
+    check(int(sql(f"select count(*) from report_usage where company_id = {cid} and action = 'export' and report_code = 'sales/sales-analysis'")) >= n_exp + 1,
+          "lần xuất ghi nhật ký xuất của báo cáo")
+
     # 12. Phân quyền theo cấu hình báo cáo.
     rid = call("POST", "/roles", {"code": "T240XEM", "name": "Xem 240", "permissions": ["report.view"]})["id"]
     st["roles"] = [rid]; save()
@@ -297,6 +341,8 @@ if step == "run":
     dd = {d["def"]["code"]: d for d in call("GET", "/report-engine/defs", token=U)}
     check(not dd["gl/expense-analysis"]["can_export"], "chỉ xem → defs can_export false")
     run("gl/expense-analysis", group1="account", token=U)
+    xlsx("gl/expense-analysis", {"query": {"from": "2026-01-01", "to": "2026-12-31", "group1": "account"}}, token=U, expect=403)
+    xlsx("cash/cash-analysis", {"query": {"from": "2026-01-01", "to": "2026-12-31", "group1": "account"}}, token=U)
     call("POST", "/export/xlsx", {"title": "THU", "subtitle": None, "columns": [{"title": "A"}], "rows": [["x"]], "totals": None, "file_name": "thu"},
          token=U, headers={"X-Screen": "gl/expense-analysis"}, expect=403)
     call("POST", "/export/xlsx", {"title": "THU", "subtitle": None, "columns": [{"title": "A"}], "rows": [["x"]], "totals": None, "file_name": "thu"},

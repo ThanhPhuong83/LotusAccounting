@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: xuất Excel phía máy chủ khi quá 20.000 dòng (động cơ báo cáo, đợt 3 phần 4)
+- Người dùng: "làm tiếp xuất máy chủ khi quá 20.000 dòng". Không migration (kế tiếp vẫn 196).
+- `ReportEngineEndpoints`: tách `ParseRequest` (đọc tham số từ nguồn bất kỳ — query của /run, thân JSON của /xlsx; ngày / bool / số sai → 400 tiếng Việt) + `ExecuteAsync`
+  (kiểm, chạy nguồn, ghép kỳ so sánh, dựng dòng) với giới hạn dòng tham số hoá (BuildSql / RunSql / RunLoaded nhận maxRows; thời gian chờ câu lệnh 300 s). /run giữ 20.000
+  dòng, trả thêm export_max_rows. Mới: POST `/report-engine/<mã>/xlsx` thân { query, columns (mã cột theo thứ tự đang hiện, rỗng = như khai báo), title, subtitle,
+  label_title, file_name } → chạy lại với giới hạn Excel.MaxRows (500.000), vượt → 400; ghi tệp bằng Excel.Write (XlsxTableWriter theo luồng).
+- `Features/ReportEngineExport.cs`: dựng XlsxRequest như bảng web (cột "label" khi cộng nhóm, cột chi tiết khi hiện chi tiết, chỉ tiêu + cột so sánh; nhãn thụt lề;
+  TỔNG CỘNG ở cột chi tiết đầu khi không cộng nhóm; mã cột lạ / trùng → 400; cột không có ở lần chạy bỏ qua). Ô đi qua một JsonDocument (huỷ sau khi ghi).
+- ReportCatalog: mỗi báo cáo phân tích thêm đường dẫn `/report-engine/<mã>/xlsx` → cổng 195 coi là đường dẫn xuất (chỉ xem → 403, ghi report_usage export).
+- Web: Excel khi `truncated` → POST /xlsx với tham số của lần Xem gần nhất (ref, không theo ô lọc đã sửa sau đó) + cột đang hiện; "Đang tạo tệp…"; PDF khi bị cắt → báo dùng
+  Excel; dải cảnh báo cắt dòng ghi bấm Excel để xuất đủ.
+- Test: unit +2 (ParseRequest, ReportEngineExport — cột mặc định / chọn / bỏ qua / lỗi, không cộng nhóm, so sánh kỳ) — 1320 / 1320; tsc sạch; t240 thêm 11d (Excel máy chủ = /run
+  từng dòng + TỔNG CỘNG, cột theo lựa chọn, so sánh kỳ cột mặc định, 3 tham số sai → 400, nhật ký xuất; vai trò chỉ xem → 403) DONE, clean; mới `tests/load/engine_export.py`
+  (API 5192 / erp_load, chỉ đọc): doanh số 2025 không cộng nhóm — màn hình cắt 20.001 dòng, Excel 261.333 dòng + TỔNG CỘNG = bản cộng theo mặt hàng, 16,8 MB / 5,9 s — ALL OK;
+  ui/erp-240-shot.js ALL OK (hồi quy; nhánh bị cắt trên web không có dữ liệu > 20.000 dòng ở erp_dev — kiểm bằng API).
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: chọn / ẩn / sắp cột (động cơ báo cáo, đợt 3 phần 3)
 - Chỉ web, không đổi API / CSDL. `ReportEngineScreen.tsx`: ColPrefs { hidden, order } lưu localStorage `erp.engine.cols.<mã báo cáo>` (giống độ rộng cột của DataGrid —
   theo máy, không theo tài khoản; không đi vào bộ lọc đã lưu); `ordered()` (mã lạ bỏ qua, cột mới của khai báo đứng sau); ColumnsDialog (Dialog dùng chung: Chỉ tiêu / Cột
