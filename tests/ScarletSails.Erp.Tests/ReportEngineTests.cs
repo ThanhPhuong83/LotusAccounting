@@ -490,6 +490,25 @@ public class ReportEngineTests
     }
 
     [Fact]
+    public void Check_asset_and_revenue_reconciliation()
+    {
+        var asset = R with { Checks = EngineCheck.AssetGl };
+        Assert.Equal("ok", Assert.Single(ReportEngineRules.Check(asset, Facts() with { AssetGaps = [new("2111", 900, 900), new("2141", 300, 300)] })).Severity);
+        var it = Assert.Single(ReportEngineRules.Check(asset, Facts() with { AssetGaps = [new("2111", 900, 1_000), new("2141", 300, 250)] }));
+        Assert.Equal(("asset-gl", "warn", 2, 150m, "assets/register"), (it.Key, it.Severity, it.Count, it.Amount!.Value, it.Route));
+        Assert.Contains("TK 2111: sổ TSCĐ 900, sổ cái 1.000 (lệch -100); TK 2141: sổ TSCĐ 300, sổ cái 250 (lệch 50)", it.Detail);
+        var sales = R with { Checks = EngineCheck.RevenueGl };
+        Assert.Equal("ok", Assert.Single(ReportEngineRules.Check(sales, Facts() with { Revenue = new(800, 1_000, 200) })).Severity); // 1.000 − 200 = 800
+        it = Assert.Single(ReportEngineRules.Check(sales, Facts() with { Revenue = new(800, 1_100, 200) }));
+        Assert.Equal(("revenue-gl", "info", -100m, "gl/account-ledger"), (it.Key, it.Severity, it.Amount!.Value, it.Route));
+        Assert.Contains("511 1.100 − 521 200 = 900 đ (chênh -100 đ)", it.Detail);
+        // không có số liệu (đang lọc) / không khai → bỏ qua
+        Assert.Equal("ok", Assert.Single(ReportEngineRules.Check(sales, Facts())).Severity);
+        Assert.Equal("ok", Assert.Single(ReportEngineRules.Check(R with { Checks = EngineCheck.Drafts },
+            Facts() with { AssetGaps = [new("2111", 1, 2)], Revenue = new(1, 2, 0) })).Severity);
+    }
+
+    [Fact]
     public void Check_covers_compare_period()
     {
         var all = R with { Checks = EngineCheck.Drafts | EngineCheck.Periods };

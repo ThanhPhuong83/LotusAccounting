@@ -45,6 +45,45 @@ public static class AssetExtraEndpoints
         return (cost, acc);
     }
 
+    /// <summary>
+    /// Đối chiếu sổ TSCĐ với sổ cái tại cuối ngày d (kiểm tra trước khi xuất TSCĐ phân tích): nguyên giá còn theo dõi theo TK nguyên giá (211 / 212 / 213 / 217)
+    /// so với dư Nợ, hao mòn luỹ kế theo TK hao mòn (214x) so với dư Có — gồm số dư đầu kỳ khai khi bắt đầu dùng phần mềm. Chỉ TSCĐ (CCDC theo dõi ở 242 / 153).
+    /// </summary>
+    internal static async Task<List<CloseCheckGap>> GlGapsAsync(System.Data.IDbConnection conn, int companyId, DateTime d)
+    {
+        var assets = (await conn.QueryAsync<(int Id, string AssetAccount, string? DepAccount, decimal OriginalCost, DateTime StartDate, decimal AccumulatedOpening,
+            DateTime? DisposalDate)>("""
+            select id, trim(asset_account), nullif(trim(dep_account), ''), original_cost, start_date::timestamp, accumulated_opening, disposal_date::timestamp
+            from fixed_assets where company_id = @companyId and kind = 'fixed' and start_date <= @d::date
+            """, new { companyId, d })).ToList();
+        var ids = assets.Select(a => a.Id).ToArray();
+        var revals = (await conn.QueryAsync<Reval>("""
+            select asset_id as "AssetId", month::timestamp as "Month", old_cost as "OldCost", new_cost as "NewCost",
+                   book_accumulated as "BookAccumulated", new_accumulated as "NewAccumulated", split_asset_id as "SplitAssetId"
+            from asset_revaluations where asset_id = any(@ids) order by month, id
+            """, new { ids })).ToLookup(x => x.AssetId);
+        var deps = (await conn.QueryAsync<Dep>("""
+            select asset_id as "AssetId", make_date(year, month, 1)::timestamp as "Period", amount as "Amount" from depreciation_lines where asset_id = any(@ids)
+            """, new { ids })).ToLookup(x => x.AssetId);
+        var detail = new Dictionary<string, decimal>();
+        foreach (var a in assets)
+        {
+            var v = ValueAt(a.Id, a.StartDate, a.OriginalCost, a.AccumulatedOpening, a.DisposalDate, revals, deps, d);
+            detail[a.AssetAccount] = detail.GetValueOrDefault(a.AssetAccount) + v.Cost;
+            if (a.DepAccount is { } da) detail[da] = detail.GetValueOrDefault(da) + v.Acc;
+        }
+        var ledger = (await conn.QueryAsync<(string Account, decimal Balance)>("""
+            select account, sum(case when account like '214%' then credit - debit else debit - credit end) from (
+                select account, debit, credit from opening_balances where company_id = @companyId and account ~ '^(211|212|213|214|217)'
+                union all
+                select account, debit, credit from ledger_entries where company_id = @companyId and account ~ '^(211|212|213|214|217)' and posting_date <= @d::date
+            ) y group by account
+            """, new { companyId, d })).ToDictionary(x => x.Account, x => x.Balance);
+        return detail.Keys.Union(ledger.Keys).Order(StringComparer.Ordinal)
+            .Select(k => new CloseCheckGap(k, detail.GetValueOrDefault(k), ledger.GetValueOrDefault(k)))
+            .Where(g => g.Detail != 0 || g.Ledger != 0).ToList();
+    }
+
     private static readonly string[] CountStatuses = ["ok", "damaged", "unused", "missing"];
 
     public static void Map(RouteGroupBuilder api)

@@ -504,6 +504,31 @@ if step == "run":
     check("partner-gl" not in {i["key"] for i in chk("ar/debt-analysis", **{"from": "2026-06-01", "to": "2026-06-30"})["items"]}, "kỳ khác → không báo")
     check("stock-gl" not in {i["key"] for i in chk("sales/sales-analysis")["items"]}, "doanh số không khai đối chiếu sổ cái")
 
+    # Đối chiếu sổ TSCĐ (1c): TS240 + TS240B (2112, mỗi cái 120tr) chưa hạch toán ghi tăng → 2112 lệch; 2141 khớp (khấu hao đã trích ghi sổ cái).
+    ag = {i["key"]: i for i in chk("assets/asset-analysis")["items"]}.get("asset-gl")
+    check(ag is not None and ag["severity"] == "warn" and ag["count"] == 1 and "TK 2112: sổ TSCĐ 240.000.000, sổ cái 0" in ag["detail"] and "2141" not in ag["detail"]
+          and ag["route"] == "assets/register", f"TSCĐ chưa ghi tăng trên sổ cái: {ag and ag['detail'][:70]}")
+    def pk_(d, debit, credit, amount, desc):
+        return call("POST", "/vouchers", {"voucher_type": "PK", "voucher_no": None, "voucher_date": d, "posting_date": d, "partner_id": None,
+                                          "partner_name": None, "partner_address": None, "contact_person": None, "description": desc, "currency": None,
+                                          "exchange_rate": None, "bank_account_id": None, "header_account": None, "attachments_count": 0, "post": True,
+                                          "lines": [{"debit_account": debit, "credit_account": credit, "amount": amount, "description": desc,
+                                                     "partner_id": None, "job_id": None, "vat_rate": None, "vat_base": None}]})["id"]
+    gt = pk_("2026-01-01", "2112", "4111", 240_000_000, "Ghi tang TSCD")
+    check("asset-gl" not in {i["key"] for i in chk("assets/asset-analysis")["items"]}, "hạch toán ghi tăng 240tr → khớp")
+    check("asset-gl" not in {i["key"] for i in chk("inventory/stock-analysis")["items"]}, "kho không khai đối chiếu TSCĐ")
+    # Doanh thu: phiếu kế toán Có 5113 500.000 (ngoài hoá đơn) → lưu ý chênh thêm −500.000; có điều kiện lọc → bỏ qua.
+    rv0 = {i["key"]: i for i in chk("sales/sales-analysis")["items"]}.get("revenue-gl")
+    base = rv0["amount"] if rv0 else 0
+    rvv = pk_("2026-05-10", "1111", "5113", 500_000, "Doanh thu ngoai hoa don")
+    rv = {i["key"]: i for i in chk("sales/sales-analysis")["items"]}.get("revenue-gl")
+    check(rv is not None and rv["severity"] == "info" and abs(rv["amount"] - (base - 500_000)) < 1 and rv["route"] == "gl/account-ledger",
+          f"doanh thu ngoài hoá đơn → lưu ý chênh sổ cái 511 (trước {base}): {rv and rv['detail'][:90]}")
+    check("revenue-gl" not in {i["key"] for i in chk("sales/sales-analysis", f_partner=P["KH01"])["items"]}, "có điều kiện lọc → không đối chiếu doanh thu")
+    for vid in (gt, rvv):
+        call("POST", f"/vouchers/{vid}/unpost", {}); call("DELETE", f"/vouchers/{vid}")
+    check(({i["key"]: i for i in chk("sales/sales-analysis")["items"]}.get("revenue-gl") or {"amount": 0})["amount"] == base, "xoá phiếu → như cũ")
+
     # 12. Phân quyền theo cấu hình báo cáo.
     rid = call("POST", "/roles", {"code": "T240XEM", "name": "Xem 240", "permissions": ["report.view"]})["id"]
     st["roles"] = [rid]; save()

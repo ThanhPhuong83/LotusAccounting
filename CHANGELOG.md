@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: đối chiếu sổ TSCĐ và doanh thu với sổ cái
+- **TSCĐ phân tích** — kiểm tra trước khi xuất so nguyên giá tài sản còn theo dõi với dư Nợ TK 211 / 212 / 213 / 217 và hao mòn luỹ kế với dư Có TK 214x tại
+  "Đến ngày" (gồm số dư đầu kỳ); lệch thì cảnh báo từng tài khoản (ví dụ ghi tăng tài sản mà chưa hạch toán) kèm đường tới Sổ tài sản cố định.
+- **Doanh số bán hàng phân tích** — lưu ý khi doanh thu thuần hoá đơn bán − trả lại (đã ghi sổ) khác sổ cái 511 − 521 trong kỳ (không gồm kết chuyển), ghi rõ hai số
+  và mức chênh; chỉ là lưu ý vì doanh thu có thể ghi ngoài hoá đơn. Đang lọc theo khách hàng / mặt hàng… thì không đối chiếu.
+
 ## 2026-12-14 — Báo cáo phân tích: kiểm tra trước khi xuất theo điều kiện lọc
 - Kiểm tra dữ liệu trước khi xuất giờ đếm theo đúng điều kiện lọc đang xem (khách hàng / NCC / đối tượng, mặt hàng, kho, vụ việc, tài khoản): chứng từ chưa ghi
   sổ, dòng xuất kho chưa tính lại giá, mặt hàng tồn âm. Cảnh báo ghi "(theo điều kiện lọc)". Kỳ chưa khoá, khấu hao / phân bổ, đối chiếu sổ cái vẫn xét cả đơn vị.

@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 1c: đối chiếu TSCĐ ↔ 211/214, doanh số ↔ 511
+- EngineCheck.AssetGl (1024) / RevenueGl (2048); `AssetExtraEndpoints.GlGapsAsync(conn, cid, to)` — TSCĐ (kind fixed) qua ValueAt (đánh giá lại, ghi giảm) theo asset_account /
+  dep_account so với opening_balances + ledger_entries `^(211|212|213|214|217)` (214 lấy Có − Nợ); TSCĐ luôn có TK hao mòn (bắt buộc khi lưu) nên không cần quy ước TK trống.
+  Doanh thu: trade_lines HD − TL đã ghi sổ theo ngày chứng từ so với ledger 511 (Có − Nợ) − 521 (Nợ − Có), bỏ KC; có điều kiện lọc thì bỏ. Mục asset-gl (warn,
+  route assets/register), revenue-gl (info, gl/account-ledger). Không migration.
+- Test: unit +1 (Check_asset_and_revenue_reconciliation) — 1334 / 1334; t240 11e (TS240 + TS240B chưa ghi tăng → 2112 lệch 240tr, 2141 khớp; PK Nợ 2112 / Có 4111 → khớp;
+  PK Có 5113 500.000 → lưu ý chênh −500.000; lọc KH01 → không; xoá phiếu → như cũ) DONE, clean; ui/erp-241 / erp-243 / erp-240 ALL OK.
+
 ## 2026-12-14 — Claude — Nhóm 1b: kiểm tra trước khi xuất theo điều kiện lọc
 - `ReportEngineRules.CheckFilters(r, fv)` → điều kiện chứng từ (partner: v.partner_id hoặc dòng hạch toán; item / warehouse / job / account: exists trade_lines /
   voucher_lines) + điều kiện dòng kho (item, warehouse) + tham số @c_<mã>; lọc dạng chọn bỏ qua. /check đọc f_<mã> như /run (kiểm hợp lệ qua Validate, 400 khi sai);

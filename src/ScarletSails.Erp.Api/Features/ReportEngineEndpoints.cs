@@ -227,8 +227,23 @@ public static class ReportEngineEndpoints
         var stockGaps = r.Checks.HasFlag(EngineCheck.StockGl) ? await PeriodCloseCheckEndpoints.StockGapsAsync(conn, companyId, to) : null;
         var partnerGaps = r.Checks.HasFlag(EngineCheck.PartnerGl)
             ? (await PeriodCloseCheckEndpoints.PartnerMissingAsync(conn, companyId, from, to)).Select(x => new EnginePartnerGap(x.Account, x.Count, x.Amount)).ToList() : null;
+        var assetGaps = r.Checks.HasFlag(EngineCheck.AssetGl) ? await AssetExtraEndpoints.GlGapsAsync(conn, companyId, to) : null;
+        // Doanh thu: toàn đơn vị theo ngày chứng từ — có điều kiện lọc thì bỏ (sổ cái không tách được theo mặt hàng / kho).
+        EngineRevenueGap? revenue = null;
+        if (r.Checks.HasFlag(EngineCheck.RevenueGl) && fParams.Count == 0)
+        {
+            var x = await conn.QuerySingleAsync<(decimal Report, decimal L511, decimal L521)>("""
+                select (select coalesce(sum(case when v.voucher_type = 'TL' then -t.net_vnd else t.net_vnd end), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
+                        where v.company_id = @companyId and v.voucher_type in ('HD', 'TL') and v.status = 'posted' and v.voucher_date between @from::date and @to::date),
+                       (select coalesce(sum(credit - debit), 0) from ledger_entries
+                        where company_id = @companyId and account like '511%' and voucher_type <> 'KC' and voucher_date between @from::date and @to::date),
+                       (select coalesce(sum(debit - credit), 0) from ledger_entries
+                        where company_id = @companyId and account like '521%' and voucher_type <> 'KC' and voucher_date between @from::date and @to::date)
+                """, p);
+            revenue = new(x.Report, x.L511, x.L521);
+        }
         return new(from, to, draft, drafts.Item1, drafts.Item2, costDirty, costOuts, fxBook, fxDirty, fxStale, open, neg.Item1, neg.Item2, dep, alloc,
-            depStale, allocStale, stockGaps, partnerGaps, fParams.Count > 0);
+            depStale, allocStale, stockGaps, partnerGaps, fParams.Count > 0, assetGaps, revenue);
     }
 
     public sealed record PrefsInput(string? Code, string?[]? Hidden, string?[]? Order);

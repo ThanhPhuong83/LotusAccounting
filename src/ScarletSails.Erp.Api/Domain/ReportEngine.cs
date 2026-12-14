@@ -49,6 +49,17 @@ public enum EngineCheck
     StockGl = 256,
     /// <summary>Dòng hạch toán trong kỳ vào TK theo dõi đối tượng mà thiếu đối tượng (như kiểm tra khoá sổ).</summary>
     PartnerGl = 512,
+    /// <summary>Nguyên giá / hao mòn luỹ kế TSCĐ tại đến ngày lệch số dư sổ cái TK 211 / 212 / 213 / 217 / 214x.</summary>
+    AssetGl = 1024,
+    /// <summary>Doanh thu thuần hoá đơn bán − trả lại (đã ghi sổ) trong kỳ khác sổ cái 511 − 521 (lưu ý, không chặn).</summary>
+    RevenueGl = 2048,
+}
+
+/// <summary>Doanh thu thuần trong kỳ: theo hoá đơn bán − trả lại (đã ghi sổ) và theo sổ cái (Có − Nợ 511, Nợ − Có 521, không gồm kết chuyển).</summary>
+public sealed record EngineRevenueGap(decimal Report, decimal Ledger511, decimal Ledger521)
+{
+    public decimal Ledger => Ledger511 - Ledger521;
+    public decimal Diff => Report - Ledger;
 }
 
 /// <summary>Dòng hạch toán thiếu đối tượng theo tài khoản: số dòng, tổng phát sinh Nợ + Có.</summary>
@@ -66,7 +77,8 @@ public sealed record EngineCheckFacts(
     int FxStale, IReadOnlyList<DateTime> OpenMonths, int NegativeStock, string? NegativeSample,
     IReadOnlyList<DateTime>? DepMissing = null, IReadOnlyList<DateTime>? AllocMissing = null,
     IReadOnlyList<DateTime>? DepStale = null, IReadOnlyList<DateTime>? AllocStale = null,
-    IReadOnlyList<CloseCheckGap>? StockGaps = null, IReadOnlyList<EnginePartnerGap>? PartnerGaps = null, bool Filtered = false);
+    IReadOnlyList<CloseCheckGap>? StockGaps = null, IReadOnlyList<EnginePartnerGap>? PartnerGaps = null, bool Filtered = false,
+    IReadOnlyList<CloseCheckGap>? AssetGaps = null, EngineRevenueGap? Revenue = null);
 
 /// <summary>Tham số chạy cho nguồn tính bằng C#.</summary>
 public sealed record EngineLoadContext(System.Data.IDbConnection Conn, int CompanyId, DateTime From, DateTime To, bool Draft, IReadOnlyDictionary<string, object?> Filters);
@@ -550,6 +562,18 @@ public static class ReportEngineRules
                 string.Join("; ", pg.Take(4).Select(g => $"TK {g.Account}: {g.Count} dòng, {Money(g.Amount)} đ")) + (pg.Count > 4 ? $" và {pg.Count - 4} TK khác" : "")
                 + ". Cộng nhóm theo đối tượng sẽ có dòng không đối tượng; sổ chi tiết công nợ không khớp sổ cái — bổ sung đối tượng cho các dòng đó.",
                 pg.Sum(g => g.Count), pg.Sum(g => g.Amount), "gl/summary-partner"));
+        if (r.Checks.HasFlag(EngineCheck.AssetGl) && f.AssetGaps?.Where(g => g.Diff != 0).ToList() is { Count: > 0 } ag)
+            items.Add(new("asset-gl", "warn", $"Sổ TSCĐ lệch sổ cái {ag.Count} tài khoản (ngày {Day(f.To)})",
+                string.Join("; ", ag.Take(4).Select(g => $"TK {g.Account}: sổ TSCĐ {Money(g.Detail)}, sổ cái {Money(g.Ledger)} (lệch {Money(g.Diff)})"))
+                + (ag.Count > 4 ? $" và {ag.Count - 4} TK khác" : "")
+                + ". Thường do ghi tăng / ghi giảm / đánh giá lại tài sản mà chưa hạch toán (hoặc hạch toán thẳng bằng phiếu kế toán), số dư đầu kỳ 211 / 214 khác nguyên giá / "
+                + "hao mòn đầu kỳ khai trên thẻ tài sản, hoặc khấu hao chưa chạy — xem Sổ tài sản cố định và Bảng cân đối phát sinh. Số liệu toàn đơn vị, không theo điều kiện lọc.",
+                ag.Count, ag.Sum(g => Math.Abs(g.Diff)), "assets/register"));
+        if (r.Checks.HasFlag(EngineCheck.RevenueGl) && f.Revenue is { Diff: not 0 } rg)
+            items.Add(new("revenue-gl", "info", "Doanh thu thuần khác sổ cái 511",
+                $"Hoá đơn bán − trả lại đã ghi sổ trong kỳ: {Money(rg.Report)} đ; sổ cái: 511 {Money(rg.Ledger511)} − 521 {Money(rg.Ledger521)} = {Money(rg.Ledger)} đ "
+                + $"(chênh {Money(rg.Diff)} đ). Chênh lệch có thể đúng — doanh thu ghi bằng phiếu kế toán / phiếu thu, chiết khấu thương mại theo doanh số, doanh thu tài chính "
+                + "hạch toán nhầm 511… Báo cáo này chỉ lấy dòng hàng trên hoá đơn bán và hàng bán bị trả lại.", 0, rg.Diff, "gl/account-ledger"));
         if (r.Checks.HasFlag(EngineCheck.Periods) && f.OpenMonths.Count > 0)
         {
             var list = Months(f.OpenMonths);

@@ -100,7 +100,7 @@ public static class ReportEngineSources
         [F("partner", "Khách hàng", "partner", "partner_id"), F("item", "Mặt hàng", "item", "item_id"), F("warehouse", "Kho", "warehouse", "warehouse_id"),
          F("job", "Vụ việc", "job", "job_id")],
         "Hàng bán bị trả lại trừ vào số lượng / doanh thu / giá vốn. Chứng từ chỉ giảm giá không có số lượng, giá vốn. Lãi gộp đã trừ thuế TTĐB, thuế xuất khẩu " +
-        "(như Sổ chi tiết bán hàng). Doanh thu theo ngày chứng từ.", Checks: EngineCheck.Drafts | EngineCheck.Cost | EngineCheck.Periods, DraftTypes: ["HD", "TL"]);
+        "(như Sổ chi tiết bán hàng). Doanh thu theo ngày chứng từ.", Checks: EngineCheck.Drafts | EngineCheck.Cost | EngineCheck.RevenueGl | EngineCheck.Periods, DraftTypes: ["HD", "TL"]);
 
     private static readonly EngineReport Purchase = new(
         "purchase/purchase-analysis", "Mua hàng phân tích",
@@ -416,7 +416,7 @@ public static class ReportEngineSources
         [F("account", "Tài khoản (đầu số)", "account", "asset_account")],
         "Giá trị tại cuối ngày \"Đến ngày\" theo nguyên giá sau đánh giá lại và khấu hao đã trích đến tháng đó (như Sổ TSCĐ). Tài sản ghi giảm trong kỳ: nguyên giá / " +
         "hao mòn = 0, vẫn có khấu hao trong kỳ. Khấu hao trong kỳ = các tháng từ tháng của \"Từ ngày\" đến \"Đến ngày\". Chỉ TSCĐ (không gồm CCDC).",
-        LoadAssets, Checks: EngineCheck.Depreciation | EngineCheck.FromStart | EngineCheck.Periods);
+        LoadAssets, Checks: EngineCheck.Depreciation | EngineCheck.FromStart | EngineCheck.AssetGl | EngineCheck.Periods);
 
     public static readonly EngineReport[] All = [Sales, Purchase, Stock, Expense, Revenue, Cash, Debt, JobPl, Assets, Orders];
 
