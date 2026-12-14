@@ -5,6 +5,7 @@ import { Dialog, toast } from '../../components/ui';
 import { download, errorText, exportPdf, exportXlsx, get, EXPORT_MAX_ROWS, type XlsxColumn } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney } from '../../lib/format';
+import { getSession } from '../../lib/session';
 import { exportBlocked, reportTitle } from '../../lib/reportCenter';
 import { ReportFrame, presetRange, useReport, type Range } from './ReportFrame';
 
@@ -47,15 +48,49 @@ const xlsxType = (t: ValType) => (t === 'money' ? 'money' : t === 'date' ? 'date
 type CheckItem = { key: string; severity: 'warn' | 'high' | 'info' | 'ok'; title: string; detail: string; route: string | null };
 
 /** Hộp kết quả kiểm tra dữ liệu; onExport có → hỏi "Vẫn xuất" (trước khi xuất), không → chỉ xem. */
-function CheckDialog({ items, onClose, onExport }: { items: CheckItem[]; onClose: () => void; onExport?: () => void }) {
+/**
+ * "Không hỏi lại" khi xuất: theo báo cáo, nhớ các loại cảnh báo (khoá mục) người dùng đã chấp nhận — chỉ trong phiên làm việc (sessionStorage của thẻ trình duyệt,
+ * gắn với phiên đăng nhập + đơn vị; đăng nhập lại / đổi đơn vị / mở thẻ mới thì hỏi lại). Có loại cảnh báo mới thì vẫn hỏi.
+ */
+const ACK_KEY = 'erp.engine.ack';
+type AckStore = { s: string; r: Record<string, string[]> };
+const ackTag = () => { const s = getSession(); return s ? `${s.token.slice(-16)}|${s.companyId ?? ''}` : ''; };
+function readAck(): AckStore {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(ACK_KEY) ?? 'null') as AckStore | null;
+    if (v && v.s === ackTag() && v.r && typeof v.r === 'object') return v;
+  } catch { /* hỏng → như chưa có */ }
+  return { s: ackTag(), r: {} };
+}
+const loadAck = (code: string) => { const a = readAck().r[code]; return Array.isArray(a) ? a : []; };
+function saveAck(code: string, keys: string[] | null) {
+  const v = readAck();
+  if (keys?.length) v.r[code] = keys; else delete v.r[code];
+  sessionStorage.setItem(ACK_KEY, JSON.stringify(v));
+}
+const warnKeys = (items: CheckItem[]) => items.filter((i) => i.severity === 'warn' || i.severity === 'high').map((i) => i.key);
+
+function CheckDialog({ items, onClose, onExport, acked, onResetAck }: {
+  items: CheckItem[]; onClose: () => void; onExport?: (remember: boolean) => void; acked: string[]; onResetAck: () => void;
+}) {
   const warn = items.some((i) => i.severity === 'warn' || i.severity === 'high');
+  const [remember, setRemember] = useState(false);
   return (
     <Dialog title={onExport ? 'Kiểm tra dữ liệu trước khi xuất' : 'Kiểm tra dữ liệu'} onClose={onClose} width={620}
       footer={onExport ? <>
+        {warn && <label className="small" style={{ marginRight: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Không hỏi lại các cảnh báo này trong phiên làm việc
+        </label>}
         <button className="btn" onClick={onClose}>Huỷ</button>
-        <button className="btn primary" onClick={() => { onClose(); onExport(); }}>Vẫn xuất</button>
-      </> : <button className="btn primary" onClick={onClose}>Đóng</button>}>
+        <button className="btn primary" onClick={() => { onClose(); onExport(remember); }}>Vẫn xuất</button>
+      </> : <>
+        {acked.length > 0 && <button className="btn" style={{ marginRight: 'auto' }} title="Xuất báo cáo này sẽ hỏi lại khi có cảnh báo"
+          onClick={onResetAck}>Hỏi lại khi xuất</button>}
+        <button className="btn primary" onClick={onClose}>Đóng</button>
+      </>}>
       {onExport && warn && <div className="small muted" style={{ marginBottom: 8 }}>Số liệu báo cáo có thể thiếu hoặc chưa đúng — xử lý rồi bấm Xem lại, hoặc vẫn xuất.</div>}
+      {!onExport && acked.length > 0 && <div className="small muted" style={{ marginBottom: 8 }}>
+        Đã chọn không hỏi lại {acked.length} loại cảnh báo khi xuất báo cáo này trong phiên làm việc.</div>}
       {items.map((i) => (
         <div key={i.key} className={`eng-check eng-check-${i.severity}`}>
           {i.severity === 'ok' ? <CheckCircle2 size={16} /> : i.severity === 'info' ? <Info size={16} /> : <AlertTriangle size={16} />}
@@ -243,7 +278,11 @@ export function ReportEngineScreen({ code }: { code: string }) {
     if (!data) return;
     let items: CheckItem[];
     try { items = await checkData(); } catch (e) { toast(errorText(e), 'error'); return; }
-    if (items.some((i) => i.severity === 'warn' || i.severity === 'high')) { setCheck({ items, kind }); return; }
+    const keys = warnKeys(items);
+    const acked = loadAck(code);
+    if (keys.some((k) => !acked.includes(k))) { setCheck({ items, kind }); return; }
+    // Mọi cảnh báo đều đã chọn không hỏi lại trong phiên — vẫn nhắc ngắn.
+    if (keys.length) toast(`Xuất kèm ${keys.length} cảnh báo dữ liệu (đã chọn không hỏi lại trong phiên làm việc).`, 'warn');
     await runExport(kind);
   }
   async function runExport(kind: 'xlsx' | 'pdf') {
@@ -377,7 +416,13 @@ export function ReportEngineScreen({ code }: { code: string }) {
           <button className="btn" disabled={!data || exporting} onClick={() => doExport('pdf')}><FileText size={14} /> PDF</button>
         </>}
       </>}>
-      {check && <CheckDialog items={check.items} onClose={() => setCheck(null)} onExport={check.kind ? () => runExport(check.kind!) : undefined} />}
+      {check && <CheckDialog items={check.items} onClose={() => setCheck(null)} acked={loadAck(code)}
+        onResetAck={() => { saveAck(code, null); setCheck({ ...check }); toast('Xuất báo cáo này sẽ hỏi lại khi có cảnh báo.', 'info'); }}
+        onExport={check.kind ? (remember) => {
+          // Nhớ thêm các loại cảnh báo đang có (giữ loại đã nhớ trước đó).
+          if (remember) saveAck(code, [...new Set([...loadAck(code), ...warnKeys(check.items)])]);
+          void runExport(check.kind!);
+        } : undefined} />}
       {colsOpen && def && <ColumnsDialog def={def} prefs={cols} onChange={saveCols} onClose={() => setColsOpen(false)} />}
       <div className="page-pad fs-page">
         <div className="report-head">

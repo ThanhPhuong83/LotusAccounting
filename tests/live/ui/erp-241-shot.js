@@ -39,6 +39,25 @@ const cid = Number(process.argv[2]);
     const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 15000 }), dlg.getByRole('button', { name: 'Vẫn xuất' }).click()]);
     say(dl.suggestedFilename().endsWith('.xlsx'), 'Vẫn xuất: tải tệp ' + dl.suggestedFilename());
 
+    // Không hỏi lại trong phiên: đánh dấu rồi Vẫn xuất → lần sau xuất thẳng (kể cả tải lại trang), nhắc ngắn; Kiểm tra có "Hỏi lại khi xuất" → hỏi lại.
+    await pg.getByRole('button', { name: 'Excel' }).click(); await pg.waitForTimeout(800);
+    await dlg.getByLabel('Không hỏi lại các cảnh báo này trong phiên làm việc').check();
+    await pg.screenshot({ path: 'erp/241-dont-ask.png' });
+    await Promise.all([pg.waitForEvent('download', { timeout: 15000 }), dlg.getByRole('button', { name: 'Vẫn xuất' }).click()]);
+    await pg.reload(); await pg.waitForTimeout(1500);
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
+    const [dl2] = await Promise.all([pg.waitForEvent('download', { timeout: 15000 }), pg.getByRole('button', { name: 'Excel' }).click()]);
+    await pg.waitForTimeout(300);
+    say(!!dl2 && await pg.locator('.dlg').count() === 0 && (await pg.locator('body').innerText()).includes('đã chọn không hỏi lại'),
+      'đã chọn không hỏi lại → xuất thẳng (sau tải lại trang), có nhắc');
+    await pg.getByRole('button', { name: 'Kiểm tra' }).click(); await pg.waitForTimeout(800);
+    say((await dlg.innerText()).includes('Đã chọn không hỏi lại'), 'Kiểm tra: ghi đã chọn không hỏi lại');
+    await dlg.getByRole('button', { name: 'Hỏi lại khi xuất' }).click();
+    await dlg.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
+    await pg.getByRole('button', { name: 'Excel' }).click(); await pg.waitForTimeout(800);
+    say((await dlg.innerText()).includes('Kiểm tra dữ liệu trước khi xuất'), 'Hỏi lại khi xuất → xuất lại hỏi');
+    await dlg.getByRole('button', { name: 'Huỷ' }).click();
+
     // Gồm chứng từ nháp → chỉ còn lưu ý (giá xuất cần tính lại vẫn hỏi nếu có).
     await pg.getByText('Gồm chứng từ chưa ghi sổ').click();
     await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);

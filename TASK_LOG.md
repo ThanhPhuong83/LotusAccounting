@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: "Không hỏi lại" cảnh báo khi xuất trong phiên (động cơ báo cáo, đợt 3 phần 11)
+- Người dùng: "làm tiếp" → mục cuối của "kiểm tra dữ liệu còn có thể" (TODO_AI.md). Chỉ web, không đổi API / CSDL.
+- `ReportEngineScreen`: sessionStorage `erp.engine.ack` = { s: 16 ký tự cuối token + đơn vị, r: { mã báo cáo: [khoá mục cảnh báo đã chấp nhận] } } — khác phiên đăng nhập / đơn
+  vị thì bỏ. doExport: mọi khoá warn / high đã chấp nhận → xuất thẳng + toast nhắc; có khoá mới → hỏi. CheckDialog: ô "Không hỏi lại…" (chỉ khi có cảnh báo, nhớ thêm vào
+  khoá cũ), ở chế độ Kiểm tra hiện "Đã chọn không hỏi lại k loại…" + nút "Hỏi lại khi xuất" (xoá của báo cáo đó).
+- Test: tsc sạch; ui/erp-241-shot.js <cid T240> thêm bước (đánh dấu + Vẫn xuất → tải lại trang → Excel xuất thẳng có nhắc; Kiểm tra ghi đã chọn; Hỏi lại khi xuất → hỏi lại;
+  ảnh 241-dont-ask) ALL OK sau t240 run (DONE), rồi clean (mốc `1 1088996989643.00/818 2 5 0`). Không đổi máy chủ nên không chạy lại dotnet test (1325 / 1325).
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: đối chiếu sổ cái khi kiểm tra trước khi xuất (động cơ báo cáo, đợt 3 phần 10)
 - Người dùng: "làm tiếp" → mục "đối chiếu tổng báo cáo với sổ cái" (TODO_AI.md). Không migration (kế tiếp vẫn 196).
 - Chọn phạm vi: chỉ dùng lại hai phép đối chiếu đã có của kiểm tra khoá sổ (không đặt quy tắc mới) — kho ↔ TK 15x tại đến ngày (như S11-DN), công nợ thiếu đối tượng

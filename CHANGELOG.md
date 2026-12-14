@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: "Không hỏi lại" cảnh báo khi xuất trong phiên làm việc
+- Hộp **Kiểm tra dữ liệu trước khi xuất** có ô **Không hỏi lại các cảnh báo này trong phiên làm việc**: đánh dấu rồi **Vẫn xuất** thì những lần xuất sau của báo cáo đó
+  không hỏi lại các loại cảnh báo này (chỉ nhắc ngắn); xuất hiện loại cảnh báo mới thì vẫn hỏi.
+- Chỉ trong phiên làm việc: đăng nhập lại, đổi đơn vị hoặc mở thẻ trình duyệt mới thì hỏi lại. Nút **Kiểm tra** ghi rõ đã chọn không hỏi lại và có nút **Hỏi lại khi xuất**.
+
 ## 2026-12-14 — Báo cáo phân tích: đối chiếu sổ cái khi kiểm tra trước khi xuất
 - **Nhập xuất tồn phân tích**: cảnh báo khi giá trị tồn kho tại "Đến ngày" lệch số dư sổ cái TK hàng tồn kho (152, 153, 155, 156…), ghi từng TK: kho, sổ cái, chênh lệch;
   nút **Xử lý** mở Tổng hợp chi tiết vật tư, hàng hoá theo TK (S11-DN).
