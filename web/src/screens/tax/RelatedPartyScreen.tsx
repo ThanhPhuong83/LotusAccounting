@@ -7,6 +7,7 @@ import { del, download, errorText, get, post, put } from '../../lib/api';
 import { fmtDateTime, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openVoucher } from '../cash/CashScreens';
+import { ExportOnly } from '../../components/ExportOnly';
 
 // ================================================================ Giao dịch liên kết — Phụ lục I Nghị định 255/2026/NĐ-CP (166)
 // Danh mục bên liên kết (gắn đối tượng), thiết lập (ánh xạ TK, tham số), kê khai năm: Mục I–IV, khống chế lãi vay 30% + chuyển kỳ, miễn trừ Điều 20,
@@ -227,8 +228,8 @@ function DeclarationTab({ meta }: { meta: Meta }) {
           {confirmed ? <><CheckCircle2 size={13} /> Đã chốt {data.declaration.confirmed_at ? fmtDateTime(data.declaration.confirmed_at) : ''} · {data.declaration.confirmed_by_name ?? ''}</>
             : data.exists ? 'Bản nháp đã lưu' : 'Chưa lưu kê khai'}
         </span>
-        <button className="btn" onClick={() => void exportFile('xlsx')}><Download size={14} /> Excel</button>
-        <button className="btn" onClick={() => void exportFile('pdf')}><FileText size={14} /> PDF</button>
+        <ExportOnly><button className="btn" onClick={() => void exportFile('xlsx')}><Download size={14} /> Excel</button>
+        <button className="btn" onClick={() => void exportFile('pdf')}><FileText size={14} /> PDF</button></ExportOnly>
       </div>
 
       {(data.warnings.length > 0 || data.drift.length > 0) && (

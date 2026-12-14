@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 1e (a): ẩn nút xuất riêng theo "chỉ xem"
+- Web: `components/ExportOnly.tsx` (useReports + exportBlocked(màn đang mở)) bọc nút gọi đường dẫn xuất riêng trong danh mục (financial pdf / xlsx, vat-return / excise xml,
+  cit-annual / rpt declaration export, no-invoice-purchases pdf, debt-confirmation pdf-batch, pit-certificate, warranty-pdf). Máy chủ vẫn chặn 403 như cũ. Không migration.
+- Test: tsc sạch; ui/erp-239 thêm gl/fs-b01 + tax/vat-return chỉ xem (ẩn Excel / In (PDF), ẩn Xuất XML, giữ Bảng kê bán ra) ALL OK.
+
 ## 2026-12-14 — Claude — Nhóm 1d: nháp cho Nhập – xuất kho phân tích
 - Nguồn kho thêm nhánh `union all` từ trade_lines của chứng từ nháp khi @draft: kho xuất / nhập theo StockMove của loại chứng từ (Out + Transfer: warehouse_id xuất;
   In: warehouse_id nhập; Transfer: to_warehouse_id nhập), qty = quantity, giá trị = cost_amount; bỏ dịch vụ, price_only (giảm giá hàng bán), dòng HD lập từ phiếu giao;

@@ -4,6 +4,7 @@ import { DataGrid, type Column } from '../../components/DataGrid';
 import { toast } from '../../components/ui';
 import { errorText, get, openPdf } from '../../lib/api';
 import { fmtMoney } from '../../lib/format';
+import { ExportOnly } from '../../components/ExportOnly';
 
 const RESIDENCY: Record<string, string> = { contract: 'Có HĐLĐ ≥ 3 tháng', casual: 'Không HĐLĐ / < 3 tháng', nonresident: 'Không cư trú' };
 const years = () => Array.from({ length: 6 }, (_, i) => new Date().getFullYear() + 1 - i);
@@ -207,11 +208,11 @@ export function PitWithholdingScreen() {
           </select>
         </label>
         <button className="btn btn-primary" onClick={run} disabled={loading}><RefreshCw size={14} /> Xem</button>
-        <button className="btn" disabled={!sel} title="Bản in chứng từ khấu trừ thuế TNCN của nhân viên đang chọn cho kỳ này"
+        <ExportOnly><button className="btn" disabled={!sel} title="Bản in chứng từ khấu trừ thuế TNCN của nhân viên đang chọn cho kỳ này"
           onClick={() => sel && openPdf(`/payroll/pit-certificate?year=${year}&from=${p.from}&to=${p.to}&code=${encodeURIComponent(sel.employee_code)}`,
             `Chung_tu_khau_tru_TNCN_${sel.employee_code}_${year}.pdf`)}>
           <Printer size={14} /> In chứng từ khấu trừ
-        </button>
+        </button></ExportOnly>
       </div>
       <div className="report-head">
         <h2>KHẤU TRỪ THUẾ THU NHẬP CÁ NHÂN</h2>

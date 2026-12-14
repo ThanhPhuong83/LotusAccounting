@@ -12,6 +12,7 @@ import { fmtDate, fmtMoney } from '../../lib/format';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import { openVoucher } from '../cash/CashScreens';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
+import { ExportOnly } from '../../components/ExportOnly';
 
 // ================================================================ Thuế tiêu thụ đặc biệt (01/TTĐB nháp) + thuế xuất khẩu theo hoá đơn
 
@@ -115,11 +116,11 @@ export function ExciseScreen() {
   return (
     <ReportFrame screenKey="tax/excise" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
       actions={
-        <button className="btn" disabled={!data?.month || !data.items.length}
+        <ExportOnly><button className="btn" disabled={!data?.month || !data.items.length}
           title="Tệp XML tờ khai 01/TTĐB + phụ lục 01-1/TTĐB (chỉ cho đúng một tháng) — chưa đối chiếu lược đồ chính thức, thử nhập vào phần mềm kê khai trước khi nộp"
           onClick={() => download(`/tax/excise/xml?from=${params.from}&to=${params.to}`, `01TTDB_${params.from}_${params.to}.xml`).catch((e) => toast(errorText(e), 'error'))}>
           <Download size={14} /> Xuất XML
-        </button>
+        </button></ExportOnly>
       }>
       {/* Cuộn cả vùng báo cáo: tờ khai + bảng nguyên liệu + bảng kê không bị ép mất dòng trên màn nhỏ. */}
       <div className="split-fill" style={{ overflow: 'auto', gap: 8 }}>

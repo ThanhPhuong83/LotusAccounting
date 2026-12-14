@@ -9,6 +9,7 @@ import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
 import { MailTemplateDialog, mailKindOf } from '../reports/MailTemplateDialog';
+import { ExportOnly } from '../../components/ExportOnly';
 
 /** Nhóm đối tượng cho ô lọc. */
 export function usePartnerGroups() {
@@ -230,7 +231,7 @@ export function ConfirmationScreen({ account: defAccount }: { account: string })
       actions={<>
         <button className="btn" disabled={ids.length === 0} onClick={() => setPick(new Set())}>Bỏ chọn</button>
         <button className="btn" disabled={rows.length === 0} onClick={() => setPick(new Set(rows.map((r) => r.partner_id!)))}>Chọn tất cả</button>
-        <button className="btn" disabled={ids.length === 0} onClick={print}><Printer size={14} /> In {ids.length || ''}</button>
+        <ExportOnly><button className="btn" disabled={ids.length === 0} onClick={print}><Printer size={14} /> In {ids.length || ''}</button></ExportOnly>
         <button className="btn btn-primary" disabled={ids.length === 0 || busy || !can('voucher.post')} onClick={send}><Mail size={14} /> Gửi email</button>
       </>}>
       <div className="report-head"><h2>BIÊN BẢN ĐỐI CHIẾU CÔNG NỢ</h2><div className="muted">TK {params.account} · từ {fmtDate(params.from)} đến {fmtDate(params.to)} · chọn đối tượng rồi in một tệp PDF hoặc gửi email kèm biên bản</div></div>

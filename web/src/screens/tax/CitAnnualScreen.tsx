@@ -6,6 +6,7 @@ import { download, errorText, get, post } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
+import { ExportOnly } from '../../components/ExportOnly';
 
 // ================================================================ Quyết toán thuế TNDN — tờ khai 03/TNDN (bản nháp) + phụ lục chuyển lỗ 03-2A
 
@@ -125,8 +126,8 @@ export function CitAnnualScreen() {
           <button className={view === '2a' ? 'on' : ''} onClick={() => setView('2a')} title="Phụ lục chuyển lỗ">PL 03-2A</button>
         </div>
         <span className="toolbar-sep" />
-        <button className="btn" disabled={!data} onClick={() => exportDossier('xlsx')} title="Cả bộ: tờ khai + 2 phụ lục, mỗi mẫu một trang tính"><Download size={14} /> Excel</button>
-        <button className="btn" disabled={!data} onClick={() => exportDossier('pdf')} title="Cả bộ: tờ khai + 2 phụ lục"><FileText size={14} /> PDF</button>
+        <ExportOnly><button className="btn" disabled={!data} onClick={() => exportDossier('xlsx')} title="Cả bộ: tờ khai + 2 phụ lục, mỗi mẫu một trang tính"><Download size={14} /> Excel</button>
+        <button className="btn" disabled={!data} onClick={() => exportDossier('pdf')} title="Cả bộ: tờ khai + 2 phụ lục"><FileText size={14} /> PDF</button></ExportOnly>
         <span className="toolbar-sep" />
         <button className="btn" disabled={!data || data.loss_this_year <= 0 || !can('voucher.edit')} onClick={recordLoss}
           title="Năm quyết toán lỗ: đưa số lỗ vào danh sách lỗ được chuyển cho 5 năm sau"><History size={14} /> Ghi nhận lỗ năm nay</button>

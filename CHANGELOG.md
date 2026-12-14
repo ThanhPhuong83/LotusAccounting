@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Trung tâm báo cáo: ẩn nút xuất / in riêng khi báo cáo "chỉ xem"
+- Báo cáo đặt "chỉ xem" giờ ẩn luôn các nút xuất / in riêng của màn (trước chỉ ẩn nút xuất ở lưới, bấm nút riêng thì máy chủ báo lỗi): Excel / In (PDF) của báo cáo
+  tài chính, Xuất XML tờ khai GTGT / TTĐB, Excel / PDF quyết toán TNDN và phụ lục giao dịch liên kết, In bảng kê 01/TNDN, In biên bản đối chiếu công nợ,
+  In chứng từ khấu trừ TNCN, In giấy bảo hành. Các nút khác (bảng kê, xem chi tiết) giữ nguyên.
+
 ## 2026-12-14 — Nhập – xuất kho phân tích: gồm chứng từ chưa ghi sổ
 - Báo cáo **Nhập – xuất kho phân tích** có tuỳ chọn **Gồm chứng từ chưa ghi sổ** như doanh số / mua hàng: thêm số lượng nhập / xuất của phiếu nháp (hoá đơn bán,
   mua, trả lại, nhập / xuất / chuyển kho) theo ngày hạch toán; giá trị xuất là giá tạm lúc lưu, chưa qua tính giá xuất kho.

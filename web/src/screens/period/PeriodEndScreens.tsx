@@ -14,6 +14,7 @@ import { ReportFrame, presetRange, useReport, type Range } from '../reports/Repo
 import { openTradeVoucher } from '../trade/tradeTypes';
 import { SerialPickDialog } from '../trade/SerialPickDialog';
 import { FxBookRecalcDialog, fetchFxBookState, type FxBookState } from '../system/FxBookRecalcDialog';
+import { ExportOnly } from '../../components/ExportOnly';
 
 /** Mặc định: tháng trước (cuối kỳ thường làm sau khi hết tháng). */
 function defaultMonth() {
@@ -834,8 +835,8 @@ export function FinancialStatementScreen({ code }: { code: 'B01' | 'B02' | 'B03'
       ranAt={ranAt}
       extra={<label className="tb-field fld-check"><input type="checkbox" checked={showFormula} onChange={(e) => setShowFormula(e.target.checked)} /> Hiện công thức</label>}
       actions={<>
-        <button className="btn" disabled={!data} onClick={xlsx}><Download size={14} /> Excel</button>
-        <button className="btn" disabled={!data} onClick={pdf}><Printer size={14} /> In (PDF)</button>
+        <ExportOnly><button className="btn" disabled={!data} onClick={xlsx}><Download size={14} /> Excel</button>
+        <button className="btn" disabled={!data} onClick={pdf}><Printer size={14} /> In (PDF)</button></ExportOnly>
       </>}
     >
       <div className="page-pad fs-page">
@@ -1092,10 +1093,10 @@ export function VatReturnScreen() {
         <button className="btn" onClick={() => drillTo('tax/vat-in', {})}><FileText size={14} /> Bảng kê mua vào</button>
         <button className="btn" onClick={() => drillTo('tax/vat-reduction', { from: params.from, to: params.to })} title="Hàng hoá, dịch vụ thuế suất 8% (giảm từ 10%) — gửi kèm tờ khai">
           <FileText size={14} /> Phụ lục giảm thuế</button>
-        <button className="btn" disabled={!data} title="Tệp XML để nhập vào phần mềm hỗ trợ kê khai; chỉ cho đúng một tháng hoặc một quý"
+        <ExportOnly><button className="btn" disabled={!data} title="Tệp XML để nhập vào phần mềm hỗ trợ kê khai; chỉ cho đúng một tháng hoặc một quý"
           onClick={() => download(`/tax/vat-return/xml?from=${params.from}&to=${params.to}`, `01GTGT_${params.from}_${params.to}.xml`).catch((e) => toast(errorText(e), 'error'))}>
           <Download size={14} /> Xuất XML
-        </button>
+        </button></ExportOnly>
       </>}
     >
       <div className="page-pad fs-page">

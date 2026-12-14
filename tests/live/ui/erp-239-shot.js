@@ -23,6 +23,8 @@ def s(code, **k):
     b = {"code": code, "enabled": True, "can_export": True, "display_name": None, "role_ids": None}; b.update(k)
     call("PUT", "/admin/report-center/settings", b, A)
 s("gl/trial-balance", can_export=False)
+s("gl/fs-b01", can_export=False)
+s("tax/vat-return", can_export=False)
 s("gl/ctgs", display_name="Sổ CTGS nội bộ")
 s("gl/t-account", enabled=False)
 U = call("POST", "/auth/login", {"username": "t239ui", "password": "T239@pass1"})["token"]
@@ -84,6 +86,14 @@ print(json.dumps({"rid": rid, "uid": uid}))
     say((await pg.locator('.dg-view-only').count()) > 0 && (await pg.locator('button[title="Xuất Excel (.xlsx)"]').count()) === 0,
         'báo cáo chỉ xem: lưới ẩn nút xuất, hiện "Chỉ được xem trên màn hình"');
     await pg.screenshot({ path: 'erp/239-viewonly.png' });
+    // Nút xuất / in riêng của màn (BCTC, tờ khai XML) cũng ẩn khi "chỉ xem"; nút khác giữ nguyên.
+    await pg.goto(E + '/#/gl/fs-b01'); await pg.waitForTimeout(1800);
+    const fsBtns = flat(await pg.locator('.report-params').innerText());
+    say(fsBtns.includes('Xem') && !fsBtns.includes('In (PDF)') && !/\bExcel\b/.test(fsBtns), 'BCTC chỉ xem: ẩn Excel / In (PDF) — ' + fsBtns.slice(0, 80));
+    await pg.goto(E + '/#/tax/vat-return'); await pg.waitForTimeout(1800);
+    const vatBtns = flat(await pg.locator('.report-params').innerText());
+    say(vatBtns.includes('Bảng kê bán ra') && !vatBtns.includes('Xuất XML'), 'tờ khai GTGT chỉ xem: ẩn Xuất XML, giữ Bảng kê');
+    await pg.screenshot({ path: 'erp/239-viewonly-vat.png' });
 
     await pg.goto(E + '/#/report/center'); await pg.waitForTimeout(1500);
     await pg.locator('[data-testid=rc-presets] button', { hasText: 'Quý 1 năm 2026' }).click(); await pg.waitForTimeout(1500);

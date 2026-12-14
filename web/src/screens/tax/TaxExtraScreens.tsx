@@ -10,6 +10,7 @@ import { printVoucher } from '../printVoucher';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
 import { useCompanySettings } from '../system/SystemExtraScreens';
+import { ExportOnly } from '../../components/ExportOnly';
 
 function openAny(type: string, id: number) {
   try {
@@ -430,7 +431,7 @@ export function NoInvoicePurchaseScreen() {
         <label className="tb-field">Người phụ trách <input className="inp" style={{ width: 140 }} value={params.buyer}
           onChange={(e) => setParams({ ...params, buyer: e.target.value })} /></label>
       </>}
-      actions={<button className="btn" onClick={print} disabled={!params.from || !params.to}><Printer size={14} /> In bảng kê</button>}>
+      actions={<ExportOnly><button className="btn" onClick={print} disabled={!params.from || !params.to}><Printer size={14} /> In bảng kê</button></ExportOnly>}>
       <div className="report-head">
         <h2>BẢNG KÊ THU MUA HÀNG HOÁ, DỊCH VỤ MUA VÀO KHÔNG CÓ HOÁ ĐƠN</h2>
         <div className="muted">
