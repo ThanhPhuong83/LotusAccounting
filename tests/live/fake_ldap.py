@@ -1,13 +1,19 @@
 # Máy chủ LDAP giả (LDAPv3, BER tự mã hoá) cho kiểm thử đăng nhập LDAP / AD (189). Chỉ thư viện chuẩn Python.
-# Chạy: python -I tests/live/fake_ldap.py <cổng> <tệp thư mục .json> <tệp ghi .jsonl>
+# Chạy: python -I tests/live/fake_ldap.py <cổng> <tệp thư mục .json> <tệp ghi .jsonl> [<chứng chỉ PEM> <khoá PEM>]
+# Có chứng chỉ → nhận StartTLS (ExtendedRequest 1.3.6.1.4.1.1466.20037): trả thành công rồi bắt tay TLS trên cùng kết nối (215); bind ghi "tls": có / không.
 # Tệp thư mục: {"base": "dc=lotus,dc=test", "service": {"dn": "...", "password": "..."},
 #               "entries": [{"dn": "...", "password": "...", "attrs": {"objectClass": ["user"], "sAMAccountName": "...", "mail": "...", ...}}]}
 # Hỗ trợ: BindRequest (simple; sai mật khẩu → 49 invalidCredentials), UnbindRequest, AbandonRequest, SearchRequest (bộ lọc and / or / not / so bằng /
 # có thuộc tính / chuỗi con; khớp không phân biệt hoa thường; phạm vi = mọi mục dưới base). Tìm khi chưa bind (ẩn danh) → 50 insufficientAccessRights.
 # Đọc lại tệp thư mục mỗi yêu cầu (kịch bản sửa tệp để vô hiệu tài khoản). Ghi mỗi thao tác: {"op": "bind"|"search", ...}.
-import json, socketserver, sys
+import json, socket, socketserver, ssl, sys
 
 PORT, DIR, LOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+TLS = None
+if len(sys.argv) > 5:
+    TLS = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    TLS.load_cert_chain(sys.argv[4], sys.argv[5])
+STARTTLS_OID = b"1.3.6.1.4.1.1466.20037"
 
 
 def log(obj):
@@ -141,6 +147,7 @@ class H(socketserver.BaseRequestHandler):
         bound = None
         buf = b""
         sock = self.request
+        tls = False
         while True:
             try:
                 data = sock.recv(65536)
@@ -171,7 +178,7 @@ class H(socketserver.BaseRequestHandler):
                         ok = pw == d["service"]["password"]
                     else:
                         ok = any(e["dn"].lower() == dn.lower() and e.get("password") == pw and pw != "" for e in d["entries"])
-                    log({"op": "bind", "dn": dn, "ok": ok})
+                    log({"op": "bind", "dn": dn, "ok": ok, "tls": tls})
                     bound = (dn or None) if ok else None
                     sock.sendall(message(msgid, result(0x61, 0 if ok else 49, "" if ok else "80090308: LdapErr: invalid credentials")))
                 elif op_tag == 0x42:   # Unbind
@@ -201,6 +208,17 @@ class H(socketserver.BaseRequestHandler):
                         sock.sendall(message(msgid, tlv(0x64, octets(e["dn"]) + tlv(0x30, al))))
                     else:
                         sock.sendall(message(msgid, result(0x65, 0)))
+                elif op_tag == 0x77 and TLS is not None and not tls and children(op) and children(op)[0][1] == STARTTLS_OID:
+                    # StartTLS: trả thành công (kèm responseName) rồi bắt tay TLS; dữ liệu sau đó đi trong TLS.
+                    sock.sendall(message(msgid, tlv(0x78, integer(0, 0x0A) + octets("") + octets("") + octets(STARTTLS_OID, 0x8A))))
+                    try:
+                        sock = TLS.wrap_socket(sock, server_side=True)
+                    except (ssl.SSLError, OSError) as e:
+                        log({"op": "starttls", "ok": False, "error": str(e)[:200]})
+                        return
+                    tls = True
+                    buf = b""
+                    log({"op": "starttls", "ok": True})
                 else:
                     log({"op": "unsupported", "tag": op_tag})
                     sock.sendall(message(msgid, result(0x78 if op_tag == 0x77 else 0x65, 2, "unsupported")))
@@ -211,5 +229,14 @@ class S(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
 
+class S6(S):
+    """Nghe cả IPv4 lẫn IPv6 (tên "localhost" có thể phân giải ra ::1 trước) — dùng cho bước chứng chỉ cấp cho localhost."""
+    address_family = socket.AF_INET6
+
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+
 print(f"fake LDAP on {PORT}", flush=True)
-S(("127.0.0.1", PORT), H).serve_forever()
+(S6(("::", PORT), H) if TLS is not None else S(("127.0.0.1", PORT), H)).serve_forever()

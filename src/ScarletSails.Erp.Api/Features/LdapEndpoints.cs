@@ -8,7 +8,9 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record LdapSettingsInput(bool Enabled, string? Host, int? Port, bool UseSsl, string? BindDn, string? BindPassword, bool ClearBindPassword,
-    string? BaseDn, string? UserFilter, string? UsernameAttr, string? EmailAttr, string? MatchBy, bool AllowLocalFallback);
+    string? BaseDn, string? UserFilter, string? UsernameAttr, string? EmailAttr, string? MatchBy, bool AllowLocalFallback,
+    bool StartTls = false, string? CaCertPem = null, string? GroupAttr = null, bool SyncRole = false);
+public sealed record LdapGroupRoleInput(string? GroupDn, int RoleId, int Priority, string? Note);
 public sealed record LdapTestInput(string? Username);
 
 public enum LdapOutcome { Fallback, Ok, InvalidPassword, NotLinked, Disabled, Unreachable }
@@ -43,10 +45,15 @@ public sealed class LdapService(IDataProtectionProvider dp, ILogger<LdapService>
     {
         var opts = new LdapConnectionOptions();
         if (s.UseSsl) opts = opts.UseSsl();
+        // Chứng chỉ máy chủ (LDAPS / StartTLS): kho hệ thống, hoặc CA nội bộ đã khai báo (215).
+        var ca = s.CaCertPem;
+        opts = opts.ConfigureRemoteCertificateValidationCallback((_, cert, _, err) => LdapRules.ValidateServerCert(ca, cert, err));
         var conn = new LdapConnection(opts) { ConnectionTimeout = TimeoutMs };
         try
         {
             await conn.ConnectAsync(s.Host, s.Port);
+            // StartTLS (215): nâng kết nối lên TLS trước mọi lần bind (mật khẩu dịch vụ / người dùng không đi dạng chữ thường).
+            if (s.StartTls) await conn.StartTlsAsync();
             if (!string.IsNullOrWhiteSpace(s.BindDn)) await conn.BindAsync(s.BindDn, BindPassword(s) ?? "");
             return conn;
         }
@@ -67,9 +74,36 @@ public sealed class LdapService(IDataProtectionProvider dp, ILogger<LdapService>
         return null;
     }
 
+    private static List<string> AttrAll(LdapEntry e, string name)
+    {
+        foreach (LdapAttribute attr in e.GetAttributeSet())
+            if (string.Equals(attr.Name, name, StringComparison.OrdinalIgnoreCase)) return attr.StringValueArray.ToList();
+        return [];
+    }
+
+    public static async Task<List<LdapGroupRole>> GroupRolesAsync(IDbConnection db)
+        => (await db.QueryAsync<LdapGroupRole>("""
+            select id as "Id", group_dn as "GroupDn", role_id as "RoleId", priority as "Priority" from ldap_group_roles order by priority, id
+            """)).ToList();
+
+    /// <summary>Vai trò theo nhóm thư mục (215): khớp nhóm → đặt vai trò nếu khác (ghi kiểm toán). Trả (vai trò cũ, vai trò mới) khi đổi.</summary>
+    public static async Task<(string? From, string To)?> ApplyRoleAsync(IDbConnection db, int userId, IReadOnlyList<string> groups, List<LdapGroupRole> maps, int? actorId, string via)
+    {
+        if (LdapRules.PickRole(groups, maps) is not int role) return null;
+        var cur = await db.QuerySingleAsync<(int? RoleId, string Username)>("select role_id, username from users where id = @userId", new { userId });
+        if (cur.RoleId == role) return null;
+        var names = (await db.QueryAsync<(int Id, string Name)>("select id, code || ' - ' || name from roles where id = any(@ids)",
+            new { ids = new[] { role, cur.RoleId ?? 0 } })).ToDictionary(x => x.Id, x => x.Name);
+        await db.ExecuteAsync("update users set role_id = @role where id = @userId", new { role, userId });
+        var from = cur.RoleId is int f ? names.GetValueOrDefault(f) : null;
+        await Audit.WriteAsync(db, null, null, actorId ?? userId, "update", "user", userId,
+            $"{cur.Username}: vai trò theo nhóm thư mục ({via}) {from ?? "(chưa có)"} → {names[role]}");
+        return (from, names[role]);
+    }
+
     private static async Task<List<DirUser>> SearchAsync(LdapConnection conn, LdapSettings s, string filter, int max)
     {
-        var res = await conn.SearchAsync(s.BaseDn, LdapConnection.ScopeSub, filter, ["cn", "displayName", s.UAttr, s.EAttr, "userAccountControl"], false,
+        var res = await conn.SearchAsync(s.BaseDn, LdapConnection.ScopeSub, filter, ["cn", "displayName", s.UAttr, s.EAttr, "userAccountControl", s.GAttr], false,
             new LdapSearchConstraints { MaxResults = max, ServerTimeLimit = 10, TimeLimit = 10000 });
         var list = new List<DirUser>();
         while (await res.HasMoreAsync())
@@ -77,7 +111,10 @@ public sealed class LdapService(IDataProtectionProvider dp, ILogger<LdapService>
             try
             {
                 var e = await res.NextAsync();
-                list.Add(new DirUser(e.Dn, Attr(e, s.UAttr), Attr(e, s.EAttr), Attr(e, "displayName") ?? Attr(e, "cn"), LdapRules.IsDisabled(Attr(e, "userAccountControl"))));
+                list.Add(new DirUser(e.Dn, Attr(e, s.UAttr), Attr(e, s.EAttr), Attr(e, "displayName") ?? Attr(e, "cn"), LdapRules.IsDisabled(Attr(e, "userAccountControl")))
+                {
+                    Groups = AttrAll(e, s.GAttr),
+                });
             }
             catch (LdapReferralException) { }
             catch (LdapException ex) when (ex.ResultCode == LdapException.SizeLimitExceeded) { break; }
@@ -145,6 +182,12 @@ public sealed class LdapService(IDataProtectionProvider dp, ILogger<LdapService>
         if (u.Disabled) return new(LdapOutcome.Disabled, local, "Tài khoản đã bị vô hiệu hoá trên thư mục công ty (Active Directory).");
         if (local is null)
             return new(LdapOutcome.NotLinked, null, "Tài khoản công ty đúng nhưng chưa có tài khoản ERP tương ứng — liên hệ quản trị để được cấp.");
+        // Vai trò theo nhóm (215) — trước khi cấp phiên để quyền trong phiên là quyền mới.
+        if (s.SyncRole)
+        {
+            try { await ApplyRoleAsync(db, local.Value, u.Groups, await GroupRolesAsync(db), null, "đăng nhập"); }
+            catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "LDAP: không đặt được vai trò theo nhóm"); }
+        }
         return new(LdapOutcome.Ok, local);
     }
 
@@ -158,19 +201,22 @@ public sealed class LdapService(IDataProtectionProvider dp, ILogger<LdapService>
         {
             using var ld = await ConnectAsync(s);
             if (string.IsNullOrWhiteSpace(username))
-                return new { ok = true, message = $"Kết nối và bind {(string.IsNullOrWhiteSpace(s.BindDn) ? "ẩn danh" : "tài khoản dịch vụ")} thành công ({s.Host}:{s.Port}{(s.UseSsl ? ", SSL" : "")})." };
+                return new { ok = true, message = $"Kết nối và bind {(string.IsNullOrWhiteSpace(s.BindDn) ? "ẩn danh" : "tài khoản dịch vụ")} thành công ({s.Host}:{s.Port}{(s.UseSsl ? ", SSL" : s.StartTls ? ", StartTLS" : "")})." };
             var found = await SearchAsync(ld, s, LdapRules.UserFilter(s, username), 2);
             if (found.Count == 0) return new { ok = true, message = $"Kết nối được nhưng không tìm thấy \"{username.Trim()}\" với bộ lọc hiện tại." };
             if (found.Count > 1) return new { ok = false, message = $"Bộ lọc trả về nhiều hơn một người cho \"{username.Trim()}\" — sửa bộ lọc cho chặt hơn." };
             var u = found[0];
             var local = await MatchAsync(db, s, u);
             var localName = local is int id ? await db.ExecuteScalarAsync<string>("select username from users where id = @id", new { id }) : null;
+            var role = LdapRules.PickRole(u.Groups, await GroupRolesAsync(db));
+            var roleName = role is int r ? await db.ExecuteScalarAsync<string>("select code || ' - ' || name from roles where id = @r", new { r }) : null;
             return new
             {
                 ok = true,
                 message = (local is null ? $"Tìm thấy {u.Name ?? u.Dn} nhưng chưa khớp tài khoản ERP nào." : $"Tìm thấy {u.Name ?? u.Dn} → tài khoản ERP {localName}.")
-                    + (u.Disabled ? " Tài khoản đang bị vô hiệu trên thư mục." : ""),
-                user = new { dn = u.Dn, username = u.Username, email = u.Email, name = u.Name, disabled = u.Disabled, erp_user = localName },
+                    + (u.Disabled ? " Tài khoản đang bị vô hiệu trên thư mục." : "")
+                    + $" Thuộc {u.Groups.Count} nhóm" + (roleName is null ? " — không khớp nhóm nào đã ánh xạ." : $" — vai trò theo nhóm: {roleName}" + (s.SyncRole ? "." : " (chưa bật đặt vai trò theo nhóm).")),
+                user = new { dn = u.Dn, username = u.Username, email = u.Email, name = u.Name, disabled = u.Disabled, erp_user = localName, groups = u.Groups, role = roleName },
             };
         }
         catch (Exception e) when (e is LdapException or System.Net.Sockets.SocketException or IOException or TimeoutException)
@@ -202,7 +248,13 @@ public static class LdapEndpoints
                 enabled = s.Enabled, host = s.Host, port = s.Port, use_ssl = s.UseSsl, bind_dn = s.BindDn, has_bind_password = !string.IsNullOrEmpty(s.BindPasswordEnc),
                 base_dn = s.BaseDn, user_filter = s.UserFilter, username_attr = s.UsernameAttr, email_attr = s.EmailAttr, match_by = s.MatchBy,
                 allow_local_fallback = s.AllowLocalFallback, updated_at = s.UpdatedAt, last_sync_at = s.LastSyncAt,
-                defaults = new { user_filter = LdapRules.DefaultFilter, username_attr = "sAMAccountName", email_attr = "mail" },
+                start_tls = s.StartTls, ca_cert_pem = s.CaCertPem, group_attr = s.GroupAttr, sync_role = s.SyncRole,
+                ca_subjects = string.IsNullOrWhiteSpace(s.CaCertPem) ? [] : (LdapRules.ParseCa(s.CaCertPem, out _)?.Select(c => $"{c.Subject} (hết hạn {c.NotAfter:yyyy-MM-dd})").ToArray() ?? []),
+                group_roles = await conn.QueryAsync("""
+                    select g.id, g.group_dn, g.role_id, r.code || ' - ' || r.name as role, g.priority, g.note from ldap_group_roles g join roles r on r.id = g.role_id
+                    order by g.priority, g.id
+                    """),
+                defaults = new { user_filter = LdapRules.DefaultFilter, username_attr = "sAMAccountName", email_attr = "mail", group_attr = "memberOf" },
                 match_modes = LdapRules.MatchLabels.Select(kv => new { code = kv.Key, label = kv.Value }),
             });
         });
@@ -214,7 +266,7 @@ public static class LdapEndpoints
             {
                 Enabled = i.Enabled, Host = T(i.Host), Port = i.Port ?? (i.UseSsl ? 636 : 389), UseSsl = i.UseSsl, BindDn = T(i.BindDn), BaseDn = T(i.BaseDn),
                 UserFilter = T(i.UserFilter), UsernameAttr = T(i.UsernameAttr), EmailAttr = T(i.EmailAttr), MatchBy = T(i.MatchBy) ?? "username",
-                AllowLocalFallback = i.AllowLocalFallback,
+                AllowLocalFallback = i.AllowLocalFallback, StartTls = i.StartTls, CaCertPem = T(i.CaCertPem), GroupAttr = T(i.GroupAttr), SyncRole = i.SyncRole,
             };
             var errs = LdapRules.Validate(s);
             if (errs.Count > 0) throw new ErpException(string.Join(" ", errs));
@@ -225,12 +277,44 @@ public static class LdapEndpoints
             await conn.ExecuteAsync("""
                 update ldap_settings set enabled = @Enabled, host = @Host, port = @Port, use_ssl = @UseSsl, bind_dn = @BindDn, bind_password_enc = @enc,
                     base_dn = @BaseDn, user_filter = @UserFilter, username_attr = @UsernameAttr, email_attr = @EmailAttr, match_by = @MatchBy,
-                    allow_local_fallback = @AllowLocalFallback, updated_at = now(), updated_by = @by
+                    allow_local_fallback = @AllowLocalFallback, start_tls = @StartTls, ca_cert_pem = @CaCertPem, group_attr = @GroupAttr, sync_role = @SyncRole,
+                    updated_at = now(), updated_by = @by
                 where id = 1
-                """, new { s.Enabled, s.Host, s.Port, s.UseSsl, s.BindDn, enc, s.BaseDn, s.UserFilter, s.UsernameAttr, s.EmailAttr, s.MatchBy, s.AllowLocalFallback, by = ctx.UserId() });
+                """, new { s.Enabled, s.Host, s.Port, s.UseSsl, s.BindDn, enc, s.BaseDn, s.UserFilter, s.UsernameAttr, s.EmailAttr, s.MatchBy, s.AllowLocalFallback,
+                    s.StartTls, s.CaCertPem, s.GroupAttr, s.SyncRole, by = ctx.UserId() });
             await Audit.WriteAsync(conn, null, null, ctx.UserId(), "update", "ldap_settings", 1,
-                $"{(s.Enabled ? "bật" : "tắt")}; {s.Host}:{s.Port}{(s.UseSsl ? " SSL" : "")}; base {s.BaseDn}; khớp {s.MatchBy}; dự phòng mật khẩu ERP {s.AllowLocalFallback}"
+                $"{(s.Enabled ? "bật" : "tắt")}; {s.Host}:{s.Port}{(s.UseSsl ? " SSL" : s.StartTls ? " StartTLS" : "")}; base {s.BaseDn}; khớp {s.MatchBy}; dự phòng mật khẩu ERP {s.AllowLocalFallback}"
+                + $"; CA nội bộ {(s.CaCertPem is null ? "không" : "có")}; vai trò theo nhóm {s.SyncRole}"
                 + (i.ClearBindPassword ? "; xoá mật khẩu bind" : !string.IsNullOrEmpty(i.BindPassword) ? "; đổi mật khẩu bind" : ""));
+            return Results.Ok();
+        });
+
+        // Ánh xạ nhóm thư mục → vai trò (215).
+        async Task<IResult> SaveGroupRole(HttpContext ctx, Db db, int? id, LdapGroupRoleInput i)
+        {
+            if (LdapRules.ValidateGroupRole(i.GroupDn, i.Priority, i.Note) is { } err) throw new ErpException(err);
+            await using var conn = await db.OpenAsync();
+            var role = await conn.ExecuteScalarAsync<string?>("select code || ' - ' || name from roles where id = @RoleId", new { i.RoleId })
+                ?? throw new ErpException("Vai trò không tồn tại.");
+            var dn = i.GroupDn!.Trim();
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from ldap_group_roles where lower(group_dn) = lower(@dn) and id <> coalesce(@id, 0))", new { dn, id }))
+                throw new ErpException("Nhóm này đã có ánh xạ.", 409);
+            var note = string.IsNullOrWhiteSpace(i.Note) ? null : i.Note.Trim();
+            var newId = await conn.ExecuteScalarAsync<int?>(id is null
+                ? "insert into ldap_group_roles(group_dn, role_id, priority, note, updated_by) values (@dn, @RoleId, @Priority, @note, @by) returning id"
+                : "update ldap_group_roles set group_dn = @dn, role_id = @RoleId, priority = @Priority, note = @note, updated_at = now(), updated_by = @by where id = @id returning id",
+                new { id, dn, i.RoleId, i.Priority, note, by = ctx.UserId() }) ?? throw new ErpException("Không tìm thấy ánh xạ.", 404);
+            await Audit.WriteAsync(conn, null, null, ctx.UserId(), id is null ? "create" : "update", "ldap_group_role", newId, $"{dn} → {role} (thứ tự {i.Priority})");
+            return Results.Ok(new { id = newId });
+        }
+        g.MapPost("/ldap/group-roles", (HttpContext ctx, Db db, LdapGroupRoleInput i) => SaveGroupRole(ctx, db, null, i));
+        g.MapPut("/ldap/group-roles/{id:int}", (HttpContext ctx, Db db, int id, LdapGroupRoleInput i) => SaveGroupRole(ctx, db, id, i));
+        g.MapDelete("/ldap/group-roles/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var dn = await conn.ExecuteScalarAsync<string?>("delete from ldap_group_roles where id = @id returning group_dn", new { id })
+                ?? throw new ErpException("Không tìm thấy ánh xạ.", 404);
+            await Audit.WriteAsync(conn, null, null, ctx.UserId(), "delete", "ldap_group_role", id, dn);
             return Results.Ok();
         });
 
@@ -255,7 +339,10 @@ public static class LdapEndpoints
             var users = (await conn.QueryAsync<(int Id, string Username, bool IsActive, bool IsAdmin)>("select id, username, is_active, is_admin from users"))
                 .ToDictionary(x => x.Id);
             var rows = new List<object>();
-            int linked = 0, toLock = 0, locked = 0;
+            int linked = 0, toLock = 0, locked = 0, toRole = 0, roled = 0;
+            var maps = s.SyncRole ? await LdapService.GroupRolesAsync(conn) : [];
+            var roleIds = (await conn.QueryAsync<(int Id, int? RoleId)>("select id, role_id from users")).ToDictionary(x => x.Id, x => x.RoleId);
+            var roleNames = (await conn.QueryAsync<(int Id, string Name)>("select id, code || ' - ' || name from roles")).ToDictionary(x => x.Id, x => x.Name);
             foreach (var u in all)
             {
                 var id = await LdapService.MatchAsync(conn, s, u);
@@ -274,18 +361,26 @@ public static class LdapEndpoints
                         locked++;
                     }
                 }
+                // Vai trò theo nhóm (215): người khớp, chưa / không bị khoá, vai trò theo nhóm khác vai trò hiện có.
+                string? roleTo = null;
+                if (s.SyncRole && id is int uid && !u.Disabled && LdapRules.PickRole(u.Groups, maps) is int want && roleIds.GetValueOrDefault(uid) != want)
+                {
+                    toRole++;
+                    roleTo = roleNames.GetValueOrDefault(want);
+                    if (apply == true && await LdapService.ApplyRoleAsync(conn, uid, u.Groups, maps, ctx.UserId(), "đồng bộ") is not null) roled++;
+                }
                 rows.Add(new
                 {
-                    dn = u.Dn, username = u.Username, email = u.Email, name = u.Name, disabled = u.Disabled,
+                    dn = u.Dn, username = u.Username, email = u.Email, name = u.Name, disabled = u.Disabled, role_to = roleTo,
                     erp_user = id is null ? null : erp.Username, erp_active = id is null ? (bool?)null : (need && apply == true ? false : erp.IsActive), to_lock = need,
                 });
             }
             if (apply == true)
             {
                 await conn.ExecuteAsync("update ldap_settings set last_sync_at = now() where id = 1");
-                await Audit.WriteAsync(conn, null, null, ctx.UserId(), "sync", "ldap_settings", 1, $"{all.Count} người, khớp {linked}, khoá {locked}");
+                await Audit.WriteAsync(conn, null, null, ctx.UserId(), "sync", "ldap_settings", 1, $"{all.Count} người, khớp {linked}, khoá {locked}, đổi vai trò {roled}");
             }
-            return Results.Ok(new { total = all.Count, linked, unlinked = all.Count - linked, to_lock = toLock, locked, truncated = all.Count >= SyncMax, rows });
+            return Results.Ok(new { total = all.Count, linked, unlinked = all.Count - linked, to_lock = toLock, locked, to_role = toRole, roled, truncated = all.Count >= SyncMax, rows });
         });
     }
 }

@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 4 (5): LDAP StartTLS + CA nội bộ + nhóm → vai trò
+- Migration **215** (`ldap_settings.start_tls`, `ca_cert_pem`, `group_attr`, `sync_role` + ràng buộc không bật cả SSL và StartTLS; bảng `ldap_group_roles` (unique lower(group_dn), trigger nhật ký thay đổi); kế tiếp 216). ChangeLog nhãn ldap_group_roles.
+  Domain `LdapRules`: kiểm SSL/StartTLS, ParseCa (≤ 20.000 ký tự), ValidateServerCert (kho hệ thống, hoặc CA nội bộ làm gốc tin cậy; sai tên / thiếu chứng chỉ luôn từ chối; không kiểm thu hồi với CA nội bộ), NormalizeDn, PickRole, ValidateGroupRole.
+  LdapEndpoints: ConnectAsync gắn callback kiểm chứng chỉ + StartTlsAsync; tìm đọc thuộc tính nhóm; ApplyRoleAsync (audit user); đăng nhập áp vai trò trước khi cấp phiên; Kiểm tra báo nhóm / vai trò; Đồng bộ đếm to_role / roled + cột role_to; CRUD /ldap/group-roles (audit ldap_group_role, trùng → 409).
+  Web LdapPanel: chọn mã hoá, ô CA + tên CA đã lưu, thuộc tính nhóm, bảng ánh xạ nhóm (thêm / sửa / xoá), cột vai trò theo nhóm khi đồng bộ.
+- Test: LdapGroupTlsTests (1518/1518); tsc sạch; t233 thêm bước 11 (nhóm → vai trò) + 12 (StartTLS: CA lạ từ chối, có CA nội bộ được, mọi bind trong TLS, sai tên máy chủ từ chối, máy chủ không hỗ trợ báo lỗi) TẤT CẢ OK, clean về mốc; fake_ldap.py nhận StartTLS (cert/key), nghe cả IPv4 + IPv6 khi có TLS; t233 clean nay dọn cả change_log do kịch bản tạo; ui/erp-233 mở rộng TẤT CẢ OK.
+- Để lại: change_log ldap_settings / login_policy / users / roles / user_companies / ldap_group_roles của các lần chạy t233 trước khi thêm bước dọn (không xoá tay).
+
 ## 2026-12-14 — Claude — Nhóm 4 (4): SSO bắt buộc + đăng xuất cả nhà cung cấp
 - Migration **214** (`login_policy.sso_only`, `sso_only_admins`; `sso_providers.end_session`; `login_sessions.sso_provider_id`; lý do đăng nhập sai `sso_only`; kế tiếp 215). Domain `SsoOnlyRules` (Blocks, Message), FailureLabels thêm sso_only.
   `SystemEndpoints.SsoOnlyCheckAsync`: gọi sau mật khẩu đúng (trước 2 lớp), sau LDAP đúng, và chốt chặn trong `IssueSessionAsync` cho mọi phương thức không phải sso; chỉ chặn khi có sso_links tới nhà cung cấp đang bật. IssueSessionAsync nhận `ssoProviderId` (SSO complete truyền). PUT /admin/login-security/sso/options (400 khi không có nhà cung cấp bật; audit login_policy, trả số tài khoản ảnh hưởng); GET /sso thêm options, post_logout_uri, end_session; SsoProviderInput.EndSession.

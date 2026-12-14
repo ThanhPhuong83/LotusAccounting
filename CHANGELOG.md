@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — LDAP: StartTLS, CA nội bộ, vai trò theo nhóm thư mục
+- **Phiên đăng nhập › LDAP / AD › Mã hoá kết nối**: chọn *Không mã hoá* / *LDAPS (SSL)* / *StartTLS* (nâng cấp trên cổng 389 trước mọi lần bind — mật khẩu không đi dạng chữ thường). Máy chủ không hỗ trợ StartTLS → báo lỗi, không gửi mật khẩu.
+- Ô **Chứng chỉ CA nội bộ (PEM)**: máy chủ thư mục dùng chứng chỉ do CA của công ty cấp thì dán CA vào đây; màn hiện tên CA đã lưu và hạn. Tên máy chủ luôn phải khớp chứng chỉ. Lưu ý: từ bản này LDAPS kiểm chứng chỉ máy chủ đầy đủ — chứng chỉ không hợp lệ / tự ký mà chưa khai CA thì không kết nối được.
+- **Vai trò theo nhóm thư mục**: bảng ánh xạ *nhóm (DN) → vai trò ERP* có thứ tự ưu tiên; bật ô *Gán vai trò ERP theo nhóm* thì mỗi lần đăng nhập LDAP và khi *Đồng bộ › Áp dụng* đặt vai trò theo nhóm (thuộc nhiều nhóm → thứ tự nhỏ nhất; không thuộc nhóm nào có ánh xạ → giữ vai trò hiện có). Mỗi lần đổi ghi nhật ký kiểm toán. Thuộc tính nhóm mặc định memberOf. *Kiểm tra* báo số nhóm và vai trò sẽ nhận; *Đồng bộ* hiện cột vai trò sẽ đổi.
+
 ## 2026-12-14 — Bắt buộc đăng nhập SSO + đăng xuất cả nhà cung cấp
 - **Phiên đăng nhập › SSO › Bắt buộc đăng nhập SSO**: tài khoản đã gắn SSO (với nhà cung cấp đang bật) không đăng nhập bằng mật khẩu phần mềm / LDAP — trang đăng nhập báo bấm nút SSO; lần thử ghi vào *Đăng nhập sai* (lý do mới). Quản trị hệ thống mặc định được miễn (lối vào khẩn cấp khi nhà cung cấp gặp sự cố) — có ô áp cả cho quản trị. Tài khoản chưa gắn vẫn dùng mật khẩu; tắt nhà cung cấp / gỡ gắn → dùng lại mật khẩu; chưa có nhà cung cấp đang bật thì không bật được.
 - Mỗi nhà cung cấp có ô **Đăng xuất cả tài khoản trên nhà cung cấp**: người đăng nhập SSO bấm Đăng xuất → chuyển qua trang đăng xuất của nhà cung cấp rồi quay về trang đăng nhập (OpenID RP-Initiated Logout; Microsoft hỗ trợ, Google không). Màn SSO hiện thêm *Post logout redirect URI* để khai báo ở nhà cung cấp.
