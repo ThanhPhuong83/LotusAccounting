@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: khấu hao / phân bổ đã trích nhưng chưa cập nhật (động cơ báo cáo, đợt 3 phần 9)
+- Người dùng: "làm tiếp" → mục vừa ghi ở TODO_AI.md (lần trích đã cũ). Không migration (kế tiếp vẫn 196).
+- `PeriodEndService.StaleMonthsAsync(cid, job, từ, đến)`: các tháng có period_jobs trong khoảng, tính lại PreviewCore (rollback) và so chữ ký bút toán `detail.sig`
+  (không có sig thì so tổng tiền) — đúng logic "cần chạy lại" của màn Thực hiện cuối kỳ.
+- Domain: EngineCheckFacts thêm DepStale / AllocStale; Check thêm mục "depreciation-stale" / "allocation-stale" (warn, route gl/period-end) sau mục chưa chạy.
+- /check nhận PeriodEndService; CheckFactsAsync (tham số pe tuỳ chọn) dùng cùng phạm vi tháng: FromStart → từ ngày bắt đầu dùng, còn lại từ tháng của từ ngày.
+- Test: unit mở rộng Check_depreciation_and_allocation_not_run — 1324 / 1324; t240 bước 11e thêm (chưa đổi → không báo; thêm TSCĐ TS240B từ 01/01 sau khi trích 1–3 →
+  TSCĐ báo 3 tháng cũ, chi phí tháng 2 báo 1; trích lại tháng 3 → còn 01, 02) — 211 OK, DONE, clean (mốc `1 1088996989643.00/818 2 5 0`). Đo đơn vị 1 (23 tháng đã trích
+  01/2025–11/2026): kiểm tra TSCĐ 0,03 giây, không báo cũ.
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: cảnh báo tháng chưa trích khấu hao / chưa phân bổ CCDC (động cơ báo cáo, đợt 3 phần 8)
 - Người dùng: "làm tiếp" → mục kế tiếp của "kiểm tra dữ liệu còn có thể" (TODO_AI.md). Không migration (kế tiếp vẫn 196).
 - Domain: EngineCheck thêm Depreciation (32), Allocation (64), FromStart (128); EngineCheckFacts thêm DepMissing / AllocMissing (tuỳ chọn); Check thêm mục

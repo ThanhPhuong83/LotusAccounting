@@ -405,6 +405,17 @@ if step == "run":
     check("depreciation" not in {i["key"] for i in chk("sales/sales-analysis")["items"]}, "doanh số không khai kiểm tra khấu hao")
     ck = {i["key"]: i for i in chk("gl/expense-analysis", compare="year", **{"from": "2026-04-01", "to": "2026-04-30"})["items"]}
     check("cmp-depreciation" not in ck, "kỳ so sánh trước khi có tài sản → không cảnh báo khấu hao")
+    # Thêm TSCĐ dùng từ 01/01 sau khi đã trích tháng 1–3 → 3 tháng đã trích chưa cập nhật; trích lại tháng 3 → còn tháng 1, 2.
+    check("depreciation-stale" not in {i["key"] for i in chk("assets/asset-analysis")["items"]}, "chưa đổi tài sản → không báo khấu hao cũ")
+    fa("TS240B", "fixed")
+    sk = {i["key"]: i for i in chk("assets/asset-analysis", **{"from": "2026-06-01", "to": "2026-06-30"})["items"]}
+    check(sk["depreciation-stale"]["count"] == 3 and sk["depreciation-stale"]["detail"].startswith("Tháng 01/2026, 02/2026, 03/2026")
+          and sk["depreciation-stale"]["severity"] == "warn", f"thêm tài sản sau khi trích → TSCĐ (xét từ đầu) báo 3 tháng cũ: {sk['depreciation-stale']['title']}")
+    check({i["key"]: i for i in chk("gl/expense-analysis", **{"from": "2026-02-01", "to": "2026-02-28"})["items"]}["depreciation-stale"]["count"] == 1,
+          "chi phí tháng 2: chỉ tháng trong kỳ")
+    call("POST", "/period-end/run", {"job": "depreciation", "year": 2026, "month": 3})
+    sk = {i["key"]: i for i in chk("assets/asset-analysis")["items"]}
+    check(sk["depreciation-stale"]["count"] == 2 and "03/2026" not in sk["depreciation-stale"]["detail"], "trích lại tháng 3 → còn tháng 1, 2")
 
     # 12. Phân quyền theo cấu hình báo cáo.
     rid = call("POST", "/roles", {"code": "T240XEM", "name": "Xem 240", "permissions": ["report.view"]})["id"]

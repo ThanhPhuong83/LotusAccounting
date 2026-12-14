@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: cảnh báo khấu hao / phân bổ đã trích nhưng chưa cập nhật
+- Kiểm tra trước khi xuất của TSCĐ phân tích, Chi phí phân tích, Lãi lỗ vụ việc phân tích báo thêm các tháng **đã trích khấu hao / phân bổ CCDC nhưng tài sản thay đổi
+  sau đó** (thêm, sửa, ghi giảm, đánh giá lại…) khiến số đã trích khác số tính lại — cùng cách so với màn Thực hiện cuối kỳ. Nút **Xử lý** mở Thực hiện cuối kỳ để chạy lại.
+
 ## 2026-12-14 — Báo cáo phân tích: cảnh báo tháng chưa trích khấu hao / chưa phân bổ CCDC
 - Kiểm tra trước khi xuất của **TSCĐ phân tích** cảnh báo các tháng đã kết thúc chưa chạy **Khấu hao tài sản cố định** (Thực hiện cuối kỳ) trong khi còn tài sản phải
   trích — xét từ tháng bắt đầu dùng phần mềm vì hao mòn luỹ kế / giá trị còn lại cộng dồn từ đầu.

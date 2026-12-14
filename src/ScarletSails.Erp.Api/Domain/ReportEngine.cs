@@ -57,7 +57,8 @@ public sealed record EngineReport(
 public sealed record EngineCheckFacts(
     DateTime From, DateTime To, bool DraftIncluded, int Drafts, decimal DraftAmount, DateTime? CostDirtyFrom, int CostOuts, bool FxBook, DateTime? FxDirtyFrom,
     int FxStale, IReadOnlyList<DateTime> OpenMonths, int NegativeStock, string? NegativeSample,
-    IReadOnlyList<DateTime>? DepMissing = null, IReadOnlyList<DateTime>? AllocMissing = null);
+    IReadOnlyList<DateTime>? DepMissing = null, IReadOnlyList<DateTime>? AllocMissing = null,
+    IReadOnlyList<DateTime>? DepStale = null, IReadOnlyList<DateTime>? AllocStale = null);
 
 /// <summary>Tham số chạy cho nguồn tính bằng C#.</summary>
 public sealed record EngineLoadContext(System.Data.IDbConnection Conn, int CompanyId, DateTime From, DateTime To, bool Draft, IReadOnlyDictionary<string, object?> Filters);
@@ -409,6 +410,14 @@ public static class ReportEngineRules
             items.Add(new("allocation", "warn", $"{am.Count} tháng chưa phân bổ công cụ dụng cụ",
                 $"Tháng {Months(am)} chưa chạy Phân bổ công cụ dụng cụ (Thực hiện cuối kỳ) trong khi còn CCDC phải phân bổ — chi phí phân bổ chưa có trong báo cáo.",
                 am.Count, null, "gl/period-end"));
+        if (r.Checks.HasFlag(EngineCheck.Depreciation) && f.DepStale is { Count: > 0 } ds)
+            items.Add(new("depreciation-stale", "warn", $"Khấu hao TSCĐ {ds.Count} tháng chưa cập nhật",
+                $"Tháng {Months(ds)} đã trích khấu hao nhưng tài sản thay đổi sau đó (thêm / sửa / ghi giảm / đánh giá lại…) — số đã trích khác số tính lại. "
+                + "Chạy lại Khấu hao tài sản cố định các tháng này (Thực hiện cuối kỳ).", ds.Count, null, "gl/period-end"));
+        if (r.Checks.HasFlag(EngineCheck.Allocation) && f.AllocStale is { Count: > 0 } aS)
+            items.Add(new("allocation-stale", "warn", $"Phân bổ CCDC {aS.Count} tháng chưa cập nhật",
+                $"Tháng {Months(aS)} đã phân bổ nhưng công cụ dụng cụ thay đổi sau đó — số đã phân bổ khác số tính lại. Chạy lại Phân bổ công cụ dụng cụ các tháng này.",
+                aS.Count, null, "gl/period-end"));
         if (r.Checks.HasFlag(EngineCheck.Periods) && f.OpenMonths.Count > 0)
         {
             var list = Months(f.OpenMonths);

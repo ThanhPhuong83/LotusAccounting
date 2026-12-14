@@ -120,6 +120,31 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         return (locked, list, runs);
     }
 
+    /// <summary>
+    /// Tháng đã chạy nghiệp vụ trong khoảng [từ tháng, đến tháng] mà số liệu đã đổi sau lần chạy (so chữ ký bút toán như màn Thực hiện cuối kỳ) —
+    /// vd tài sản thêm / sửa sau khi trích khấu hao. Chỉ đọc (rollback). Không áp cho giá thành.
+    /// </summary>
+    public async Task<List<DateTime>> StaleMonthsAsync(int companyId, string job, DateTime from, DateTime to)
+    {
+        JobOf(job);
+        if (job == "costing") return [];
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var runs = await conn.QueryAsync<(int Year, int Month, decimal Amount, string? Sig)>("""
+            select year, month, amount, detail->>'sig' from period_jobs
+            where company_id = @companyId and job = @job and make_date(year, month, 1) between date_trunc('month', @from::date) and @to::date
+            order by year, month
+            """, new { companyId, job, from, to }, tx);
+        var stale = new List<DateTime>();
+        foreach (var r in runs)
+        {
+            var p = await PreviewCore(conn, tx, companyId, job, r.Year, r.Month);
+            if (r.Sig is null ? p.Total != r.Amount : Signature(p.Lines) != r.Sig) stale.Add(new DateTime(r.Year, r.Month, 1));
+        }
+        await tx.RollbackAsync();
+        return stale;
+    }
+
     public async Task<JobPreview> PreviewAsync(int companyId, string job, int y, int m)
     {
         CheckMonth(y, m);

@@ -323,6 +323,14 @@ public class ReportEngineTests
         Assert.Equal("ok", Assert.Single(ReportEngineRules.Check(exp, Facts() with { DepMissing = [], AllocMissing = null })).Severity);
         // báo cáo không khai → bỏ qua dù có tháng chưa chạy
         Assert.Equal("ok", Assert.Single(ReportEngineRules.Check(R with { Checks = EngineCheck.Drafts }, Facts() with { DepMissing = months })).Severity);
+        // đã chạy nhưng số liệu đổi sau đó → mục riêng, sau mục chưa chạy
+        items = ReportEngineRules.Check(exp, Facts() with { DepMissing = [new DateTime(2026, 3, 1)], DepStale = [new DateTime(2026, 1, 1)],
+            AllocStale = [new DateTime(2026, 2, 1)] });
+        Assert.Equal(["depreciation", "depreciation-stale", "allocation-stale"], items.Select(i => i.Key));
+        Assert.All(items, i => Assert.Equal(("warn", "gl/period-end"), (i.Severity, i.Route)));
+        Assert.StartsWith("Tháng 01/2026 đã trích", items[1].Detail);
+        Assert.Equal(["depreciation-stale"], ReportEngineRules.Check(asset, Facts() with { DepStale = [new DateTime(2026, 1, 1)], AllocStale = [new DateTime(2026, 1, 1)] })
+            .Select(i => i.Key));
     }
 
     [Fact]

@@ -58,15 +58,15 @@ public static class ReportEngineEndpoints
 
             // Kiểm tra dữ liệu trước khi xuất (chỉ đọc): theo kỳ + tuỳ chọn nháp, các kiểm tra khai trên báo cáo (EngineReport.Checks).
             // Có so sánh kỳ (compare, cmp_from, cmp_to như /run) thì kiểm cả kỳ so sánh.
-            g.MapGet($"/{r.Code}/check", async (HttpContext ctx, Db db) =>
+            g.MapGet($"/{r.Code}/check", async (HttpContext ctx, Db db, PeriodEndService pe) =>
             {
                 var q = ParseRequest(r, k => ctx.Request.Query[k].FirstOrDefault());
                 if (q.From > q.To) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
                 if (q.Draft && !r.DraftOption) throw new ErpException("Báo cáo này chỉ lấy chứng từ đã ghi sổ.");
                 var cp = ReportEngineRules.ComparePeriod(q);
                 await using var conn = await db.OpenAsync();
-                var main = await CheckFactsAsync(conn, r, ctx.CompanyId(), q.From, q.To, q.Draft);
-                var cmp = cp is { } c ? await CheckFactsAsync(conn, r, ctx.CompanyId(), c.From, c.To, q.Draft) : null;
+                var main = await CheckFactsAsync(conn, r, ctx.CompanyId(), q.From, q.To, q.Draft, pe);
+                var cmp = cp is { } c ? await CheckFactsAsync(conn, r, ctx.CompanyId(), c.From, c.To, q.Draft, pe) : null;
                 var items = ReportEngineRules.Check(r, main, cmp);
                 return Results.Ok(new { items, warn = items.Count(i => i.Severity is "warn" or "high"), info = items.Count(i => i.Severity == "info") });
             });
@@ -101,7 +101,8 @@ public static class ReportEngineEndpoints
     }
 
     /// <summary>Số liệu cho kiểm tra trước khi xuất — chỉ đọc những gì báo cáo khai kiểm tra.</summary>
-    public static async Task<EngineCheckFacts> CheckFactsAsync(System.Data.IDbConnection conn, EngineReport r, int companyId, DateTime from, DateTime to, bool draft)
+    public static async Task<EngineCheckFacts> CheckFactsAsync(System.Data.IDbConnection conn, EngineReport r, int companyId, DateTime from, DateTime to, bool draft,
+        PeriodEndService? pe = null)
     {
         var p = new { companyId, from, to, types = r.DraftTypes ?? [] };
         var drafts = (0, 0m);
@@ -174,7 +175,15 @@ public static class ReportEngineEndpoints
             """, new { companyId, from, to, today = TodoDigest.VnNow(DateTime.UtcNow).Date, job, kind, fromStart = r.Checks.HasFlag(EngineCheck.FromStart) })).ToList();
         var dep = await Missing(EngineCheck.Depreciation, "depreciation", "fixed");
         var alloc = await Missing(EngineCheck.Allocation, "allocation", "tool");
-        return new(from, to, draft, drafts.Item1, drafts.Item2, costDirty, costOuts, fxBook, fxDirty, fxStale, open, neg.Item1, neg.Item2, dep, alloc);
+        // Tháng đã chạy nhưng số liệu đổi sau đó (cùng cách so của màn Thực hiện cuối kỳ), cùng phạm vi tháng như trên.
+        var scopeFrom = r.Checks.HasFlag(EngineCheck.FromStart) && (r.Checks & (EngineCheck.Depreciation | EngineCheck.Allocation)) != 0
+            ? await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }) : from;
+        async Task<List<DateTime>?> Stale(EngineCheck flag, string job)
+            => pe is null || !r.Checks.HasFlag(flag) ? null : await pe.StaleMonthsAsync(companyId, job, scopeFrom, to);
+        var depStale = await Stale(EngineCheck.Depreciation, "depreciation");
+        var allocStale = await Stale(EngineCheck.Allocation, "allocation");
+        return new(from, to, draft, drafts.Item1, drafts.Item2, costDirty, costOuts, fxBook, fxDirty, fxStale, open, neg.Item1, neg.Item2, dep, alloc,
+            depStale, allocStale);
     }
 
     private static async Task<JsonElement> ReadBody(HttpContext ctx)
