@@ -167,6 +167,13 @@ function ordered<T extends { code: string }>(list: T[], order: string[]): T[] {
 /** Hộp chọn cột: bật / tắt, đưa lên / xuống; phải còn ít nhất một chỉ tiêu. */
 /** Tệp xuất nền của người dùng trong đơn vị đang chọn: trạng thái, tải về, huỷ việc đang chờ / đang chạy, xoá. Tự cập nhật khi còn việc chưa xong. */
 type ExportKind = 'xlsx' | 'pdf' | 'csv';
+type CsvStyleCode = 'standard' | 'excel-vn';
+const CSV_STYLE_KEY = 'erp.engine.csvStyle';
+/** Kiểu CSV (máy chủ ReportEngineCsv.CsvStyle): chuẩn cho công cụ phân tích / Excel tiếng Việt mở thẳng bằng bấm đúp. */
+const CSV_STYLES: { code: CsvStyleCode; label: string; hint: string }[] = [
+  { code: 'excel-vn', label: 'CSV mở bằng Excel tiếng Việt (dấu ;)', hint: 'Phân cách dấu chấm phẩy, số 1234,5, ngày dd/mm/yyyy — bấm đúp mở thẳng bằng Excel máy cài vùng Việt Nam' },
+  { code: 'standard', label: 'CSV chuẩn (dấu phẩy)', hint: 'RFC 4180: phân cách dấu phẩy, số 1234.5, ngày yyyy-mm-dd — cho công cụ phân tích / nạp dữ liệu' },
+];
 
 function ExportsDialog({ onClose }: { onClose: () => void }) {
   const [list, setList] = useState<ExportList | null>(null);
@@ -272,6 +279,15 @@ export function ReportEngineScreen({ code }: { code: string }) {
   const [cols, setCols] = useState<ColPrefs>(() => loadCols(code));
   const [colsOpen, setColsOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
+  const [csvOpen, setCsvOpen] = useState(false);
+  const csvRef = useRef<HTMLDivElement>(null);
+  const csvStyle = useRef<CsvStyleCode>(localStorage.getItem(CSV_STYLE_KEY) === 'excel-vn' ? 'excel-vn' : 'standard');
+  useEffect(() => {
+    if (!csvOpen) return;
+    const close = (e: MouseEvent) => !csvRef.current?.contains(e.target as Node) && setCsvOpen(false);
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [csvOpen]);
   const colGen = useRef(0);
   // Mẫu mở từ Trung tâm báo cáo được áp trong lúc khung báo cáo gắn vào (chạy trước hiệu ứng này) — cột của mẫu thắng, không nạp lại.
   const colsFromPreset = useRef<string | null>(null);
@@ -448,7 +464,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
     // CSV (198): luôn xuất nền ở máy chủ — liệt kê từng dòng thì không giới hạn 20.000 / 500.000 dòng; cột theo màn hình.
     if (kind === 'csv') {
       try {
-        await queueExport(code, { query: lastQuery.current, columns: codesShown(), format: 'csv', label_title: labelTitle || null,
+        await queueExport(code, { query: lastQuery.current, columns: codesShown(), format: 'csv', csv_style: csvStyle.current, label_title: labelTitle || null,
           file_name: `${title} ${data.from.slice(0, 10)}_${data.to.slice(0, 10)}` });
         toast('Đã đưa vào hàng chờ xuất CSV — tệp tự tải về khi xong (xem ở Tệp xuất).', 'info');
       } catch (e) {
@@ -587,8 +603,17 @@ export function ReportEngineScreen({ code }: { code: string }) {
             title={data?.truncated ? `Máy chủ chạy lại báo cáo và xuất đủ (tối đa ${data.export_max_rows.toLocaleString('vi-VN')} dòng)` : undefined}>
             <Download size={14} /> {exporting ? 'Đang tạo tệp…' : 'Excel'}</button>
           <button className="btn" disabled={!data || exporting} onClick={() => doExport('pdf')}><FileText size={14} /> PDF</button>
-          {data?.background_export && <button className="btn" disabled={exporting} onClick={() => doExport('csv')}
-            title="CSV (UTF-8, dấu phẩy) xuất nền ở máy chủ — liệt kê từng dòng thì không giới hạn số dòng; tệp lớn được nén zip"><FileText size={14} /> CSV</button>}
+          {data?.background_export && <div className="top-menu-wrap" ref={csvRef}>
+            <button className="btn" disabled={exporting} onClick={() => setCsvOpen(!csvOpen)} aria-haspopup="menu"
+              title="CSV xuất nền ở máy chủ — liệt kê từng dòng thì không giới hạn số dòng; tệp lớn được nén zip"><FileText size={14} /> CSV</button>
+            {csvOpen && <div className="top-menu" role="menu" aria-label="Kiểu CSV">
+              {CSV_STYLES.map((o) => (
+                <button key={o.code} role="menuitem" className="top-menu-item link-btn" title={o.hint}
+                  onClick={() => { csvStyle.current = o.code; localStorage.setItem(CSV_STYLE_KEY, o.code); setCsvOpen(false); void doExport('csv'); }}>
+                  {o.label}{csvStyle.current === o.code ? ' ✓' : ''}</button>
+              ))}
+            </div>}
+          </div>}
           <button className="btn" onClick={() => setFilesOpen(true)} title="Tệp Excel xuất nền (bảng lớn) của bạn trong đơn vị này"><FolderDown size={14} /> Tệp xuất</button>
         </>}
       </>}>

@@ -962,6 +962,7 @@
 - PDF nhiều tệp (199): `format: "pdf"` chỉ xuất nền; dựng như Excel (500.000 dòng) rồi chia ReportExportRules.Parts theo PdfRowsPerFile, mỗi phần Pdf.WriteTable với
   tiêu đề phụ "Phần i / n — dòng a – b / tổng"; 1 phần → .pdf, nhiều → zip ("<tên> - phần 01 của n.pdf"). Định dạng của việc đọc từ `request->>'format'`
   (file_ext chỉ là đuôi tệp kết quả — zip dùng chung CSV / PDF). Dựng PDF chạy Task.Run trong worker để quá hạn / huỷ trả việc về được.
+- CSV có `csv_style`: standard (RFC 4180) | excel-vn (; + dấu phẩy thập phân + dd/MM/yyyy) — `ReportEngineCsv.CsvStyle`.
 
 ## Trung tâm báo cáo / phân quyền từng báo cáo (195)
 - Màn báo cáo mới: thêm vào `Domain/ReportCatalog.Data.cs` (mã = khoá màn hình, phân hệ / quyền đúng registry — unit test kiểm) kèm đường dẫn API **riêng** của báo cáo

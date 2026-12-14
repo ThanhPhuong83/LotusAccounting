@@ -49,6 +49,7 @@ public sealed class ReportExportQueue(IConfiguration cfg)
         if (raw.Length > 100_000) throw new ErpException("Yêu cầu xuất quá lớn.");
         var name = ReportExportRules.FileName(body.TryGetProperty("file_name", out var fn) && fn.ValueKind == JsonValueKind.String ? fn.GetString() : null, r.Title);
         var ext = ReportExportRules.Format(body);
+        if (ext == "csv") ReportEngineCsv.CsvStyle.Parse(body.TryGetProperty("csv_style", out var cs) && cs.ValueKind == JsonValueKind.String ? cs.GetString() : null);
         await using var conn = await db.OpenAsync();
         var active = await conn.ExecuteScalarAsync<int>(
             "select count(*)::int from report_exports where user_id = @userId and status in ('queued', 'running')", new { userId });

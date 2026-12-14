@@ -260,6 +260,15 @@ public class ReportEngineTests
         Assert.Equal("\"say \"\"hi\"\"\"", ReportEngineCsv.Field(e[5], null));
         Assert.Equal("", ReportEngineCsv.Field(e[6], "money"));
         Assert.Equal("\" pad\"", ReportEngineCsv.Field(e[7], null));
+        var vn = ReportEngineCsv.CsvStyle.ExcelVn;                                        // Excel máy vùng Việt Nam: ; + dấu phẩy thập phân + dd/MM/yyyy
+        Assert.Equal("1234,5", ReportEngineCsv.Field(1234.50m, "money", vn));
+        Assert.Equal("-0,25", ReportEngineCsv.Field(e[0].GetDecimal() * 0 - 0.25m, "number", vn));
+        Assert.Equal("05/03/2026", ReportEngineCsv.Field(e[1], "date", vn));
+        Assert.Equal("a,b", ReportEngineCsv.Field(e[2], null, vn));                         // dấu phẩy không cần bọc nháy khi phân cách ;
+        Assert.Equal("\"a;b\"", ReportEngineCsv.Text("a;b", vn));
+        Assert.Same(vn, ReportEngineCsv.CsvStyle.Parse("excel-vn"));
+        Assert.Same(ReportEngineCsv.CsvStyle.Standard, ReportEngineCsv.CsvStyle.Parse(null));
+        Assert.Throws<ErpException>(() => ReportEngineCsv.CsvStyle.Parse("tab"));
         Assert.Equal("Nhóm cấp 2", ReportEngineCsv.KindLabel("group", 2));
         Assert.Equal("Tổng cộng", ReportEngineCsv.KindLabel("total", 0));
 

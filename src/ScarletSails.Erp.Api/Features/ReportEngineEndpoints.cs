@@ -343,6 +343,7 @@ public static class ReportEngineEndpoints
         var codes = BodyColumns(body);
         string? Text(string k) => body.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         var name = ReportExportRules.FileName(Text("file_name"), r.Title);
+        var style = ReportEngineCsv.CsvStyle.Parse(Text("csv_style"));
         var tmp = Path.Combine(Path.GetTempPath(), $"erp-export-{Guid.NewGuid():N}.csv");
         try
         {
@@ -352,7 +353,7 @@ public static class ReportEngineEndpoints
                 if (ReportEngineCsv.Streamable(r, g1, cmp, order))
                 {
                     await using var conn = await db.OpenAsync(ct);
-                    n = await ReportEngineCsv.StreamFlatAsync(conn, w, r, companyId, q, fv, codes, o.CsvMaxRows, ct);
+                    n = await ReportEngineCsv.StreamFlatAsync(conn, w, r, companyId, q, fv, codes, o.CsvMaxRows, ct, style);
                 }
                 else
                 {
@@ -361,7 +362,7 @@ public static class ReportEngineEndpoints
                         throw new ErpException($"Kết quả quá {Excel.MaxRows:N0} dòng. CSV không giới hạn dòng khi liệt kê từng dòng (không cộng nhóm, không so sánh kỳ, "
                             + "không sắp theo chỉ tiêu); có cộng nhóm thì giới hạn như Excel — thu hẹp điều kiện.");
                     using var req = ReportEngineExport.Request(r, x, codes, r.Title.ToUpperInvariant(), null, Text("label_title"), name);
-                    ReportEngineCsv.WriteTable(w, req.Request, x.Rows, x.G1 is not null);
+                    ReportEngineCsv.WriteTable(w, req.Request, x.Rows, x.G1 is not null, style);
                     n = x.Rows.Count;
                 }
             }

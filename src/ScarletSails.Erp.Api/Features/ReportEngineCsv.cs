@@ -18,6 +18,22 @@ namespace ScarletSails.Erp.Api.Features;
 public static class ReportEngineCsv
 {
     public const string ContentType = "text/csv; charset=utf-8";
+
+    /// <summary>
+    /// Kiểu CSV: "standard" — RFC 4180 (dấu phẩy, số 1234.5, ngày yyyy-MM-dd) cho công cụ phân tích; "excel-vn" — mở thẳng bằng Excel máy cài vùng Việt Nam
+    /// (phân cách dấu chấm phẩy, số 1234,5, ngày dd/MM/yyyy).
+    /// </summary>
+    public sealed record CsvStyle(string Code, char Sep, bool DecimalComma, string DateFormat)
+    {
+        public static readonly CsvStyle Standard = new("standard", ',', false, "yyyy-MM-dd");
+        public static readonly CsvStyle ExcelVn = new("excel-vn", ';', true, "dd/MM/yyyy");
+        public static CsvStyle Parse(string? code) => code switch
+        {
+            null or "" or "standard" => Standard,
+            "excel-vn" => ExcelVn,
+            _ => throw new ErpException("Kiểu CSV chỉ là standard hoặc excel-vn."),
+        };
+    }
     public const string RowKindTitle = "Loại dòng";
 
     /// <summary>Đọc luồng được: kết quả là các dòng nguồn theo thứ tự SQL, tổng cộng cộng dồn được.</summary>
@@ -25,8 +41,9 @@ public static class ReportEngineCsv
         => r.Loader is null && g1 is null && cmp is null && order.Sort is null;
 
     /// <summary>Ô CSV: số (bất biến), ngày (yyyy-MM-dd), chữ (chặn công thức bảng tính: =, +, -, @, tab, CR đầu ô → thêm dấu '; có dấu phẩy / nháy / xuống dòng → bọc nháy).</summary>
-    public static string Field(object? v, string? type)
+    public static string Field(object? v, string? type, CsvStyle? style = null)
     {
+        var st = style ?? CsvStyle.Standard;
         switch (v)
         {
             case null: return "";
@@ -34,30 +51,35 @@ public static class ReportEngineCsv
                 return e.ValueKind switch
                 {
                     JsonValueKind.Null or JsonValueKind.Undefined => "",
-                    JsonValueKind.Number => e.TryGetDecimal(out var dm) ? Num(dm) : e.GetRawText(),
+                    JsonValueKind.Number => e.TryGetDecimal(out var dm) ? Num(dm, st) : e.GetRawText(),
                     JsonValueKind.True => "true",
                     JsonValueKind.False => "false",
                     JsonValueKind.String => type == "date" && e.GetString() is { Length: >= 10 } d && DateTime.TryParse(d, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt)
-                        ? dt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : Text(e.GetString()),
-                    _ => Text(e.GetRawText()),
+                        ? dt.ToString(st.DateFormat, CultureInfo.InvariantCulture) : Text(e.GetString(), st),
+                    _ => Text(e.GetRawText(), st),
                 };
-            case DateTime dt: return dt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            case DateOnly d: return d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            case decimal m: return Num(m);
-            case double or float or int or long or short: return Convert.ToString(v, CultureInfo.InvariantCulture)!;
+            case DateTime dt: return dt.ToString(st.DateFormat, CultureInfo.InvariantCulture);
+            case DateOnly d: return d.ToString(st.DateFormat, CultureInfo.InvariantCulture);
+            case decimal m: return Num(m, st);
+            case double or float or int or long or short: return Num(Convert.ToDecimal(v, CultureInfo.InvariantCulture), st);
             case bool b: return b ? "true" : "false";
-            default: return Text(Convert.ToString(v, CultureInfo.InvariantCulture));
+            default: return Text(Convert.ToString(v, CultureInfo.InvariantCulture), st);
         }
     }
 
     /// <summary>Số không thừa số 0 sau dấu chấm (7050000.0000 → 7050000).</summary>
-    public static string Num(decimal m) => m.ToString("0.############################", CultureInfo.InvariantCulture);
+    public static string Num(decimal m, CsvStyle? style = null)
+    {
+        var t = m.ToString("0.############################", CultureInfo.InvariantCulture);
+        return style?.DecimalComma == true ? t.Replace('.', ',') : t;
+    }
 
-    public static string Text(string? s)
+    public static string Text(string? s, CsvStyle? style = null)
     {
         if (string.IsNullOrEmpty(s)) return "";
+        var sep = (style ?? CsvStyle.Standard).Sep;
         if (s[0] is '=' or '+' or '-' or '@' or '\t' or '\r') s = "'" + s;
-        return s.IndexOfAny([',', '"', '\r', '\n']) >= 0 || s[0] == ' ' || s[^1] == ' ' ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
+        return s.IndexOfAny([sep, '"', '\r', '\n']) >= 0 || s[0] == ' ' || s[^1] == ' ' ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
     }
 
     public static string KindLabel(string kind, int level) => kind switch
@@ -90,29 +112,31 @@ public static class ReportEngineCsv
 
     private static string? Type(EngineType t) => t switch { EngineType.Money => "money", EngineType.Date => "date", EngineType.Text => null, _ => "number" };
 
-    private static void Line(TextWriter w, IEnumerable<string> fields)
+    private static void Line(TextWriter w, IEnumerable<string> fields, CsvStyle st)
     {
-        w.Write(string.Join(',', fields));
+        w.Write(string.Join(st.Sep, fields));
         w.Write("\r\n");
     }
 
     /// <summary>Ghi bảng đã dựng như Excel (cột "label" bỏ thụt lề) + cột "Loại dòng" khi có cộng nhóm.</summary>
-    public static void WriteTable(TextWriter w, XlsxRequest t, IReadOnlyList<EngineRow> rows, bool hasLabel)
+    public static void WriteTable(TextWriter w, XlsxRequest t, IReadOnlyList<EngineRow> rows, bool hasLabel, CsvStyle? style = null)
     {
-        Line(w, (hasLabel ? [Text(RowKindTitle)] : Array.Empty<string>()).Concat(t.Columns.Select(c => Text(c.Title))));
+        var st = style ?? CsvStyle.Standard;
+        Line(w, (hasLabel ? [Text(RowKindTitle, st)] : Array.Empty<string>()).Concat(t.Columns.Select(c => Text(c.Title, st))), st);
         for (var i = 0; i < t.Rows.Count; i++)
         {
-            var cells = t.Rows[i].Select((v, j) => v.ValueKind == JsonValueKind.String && t.Columns[j].Type is null ? Text(v.GetString()!.Trim()) : Field(v, t.Columns[j].Type));
-            Line(w, (hasLabel ? [Text(KindLabel(rows[i].Kind, rows[i].Level))] : Array.Empty<string>()).Concat(cells));
+            var cells = t.Rows[i].Select((v, j) => v.ValueKind == JsonValueKind.String && t.Columns[j].Type is null ? Text(v.GetString()!.Trim(), st) : Field(v, t.Columns[j].Type, st));
+            Line(w, (hasLabel ? [Text(KindLabel(rows[i].Kind, rows[i].Level), st)] : Array.Empty<string>()).Concat(cells), st);
         }
     }
 
     /// <summary>Liệt kê từng dòng: đọc luồng câu lệnh của báo cáo, ghi từng dòng, cộng dồn TỔNG CỘNG. Trả số dòng (kể cả TỔNG CỘNG).</summary>
     public static async Task<int> StreamFlatAsync(DbConnection conn, TextWriter w, EngineReport r, int companyId, EngineRequest q,
-        IReadOnlyDictionary<string, object?> fv, IReadOnlyList<string> codes, int maxRows, CancellationToken ct)
+        IReadOnlyDictionary<string, object?> fv, IReadOnlyList<string> codes, int maxRows, CancellationToken ct, CsvStyle? style = null)
     {
+        var st = style ?? CsvStyle.Standard;
         var cols = FlatColumns(r, codes);
-        Line(w, cols.Select(c => Text(c.Title)));
+        Line(w, cols.Select(c => Text(c.Title, st)), st);
         var p = new DynamicParameters(new { companyId, from = q.From, to = q.To, draft = q.Draft });
         foreach (var (k, v) in fv) p.Add("f_" + k, v);
         var sums = r.Measures.Where(m => m.Sum is not null).ToList();
@@ -135,14 +159,14 @@ public static class ReportEngineCsv
                     total[code] += v;
                 }
                 var cells = ReportEngineRules.Cells(r, vals);
-                Line(w, cols.Select(c => c.Detail ? Field(rd.IsDBNull(dOrd[c.Code]) ? null : rd.GetValue(dOrd[c.Code]), c.Type) : Field(cells[c.Code], c.Type)));
+                Line(w, cols.Select(c => c.Detail ? Field(rd.IsDBNull(dOrd[c.Code]) ? null : rd.GetValue(dOrd[c.Code]), c.Type, st) : Field(cells[c.Code], c.Type, st)), st);
             }
         }
         if (q.Total)
         {
             var cells = ReportEngineRules.Cells(r, total);
             var first = cols.FindIndex(c => c.Detail);
-            Line(w, cols.Select((c, i) => i == first ? Text("TỔNG CỘNG") : c.Detail ? "" : Field(cells[c.Code], c.Type)));
+            Line(w, cols.Select((c, i) => i == first ? Text("TỔNG CỘNG", st) : c.Detail ? "" : Field(cells[c.Code], c.Type, st)), st);
             n++;
         }
         return n;

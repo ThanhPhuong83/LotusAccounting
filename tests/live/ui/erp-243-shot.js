@@ -67,7 +67,8 @@ const cid = Number(process.argv[2]);
     // Nút CSV (198): luôn xuất nền; liệt kê từng dòng → tệp .csv (UTF-8 BOM, dấu phẩy) tự tải về; qua hộp kiểm tra trước khi xuất như Excel.
     await pg.selectOption('select[aria-label="Cộng nhóm cấp 1"]', '');
     await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
-    await pg.getByRole('button', { name: 'CSV', exact: true }).click(); await pg.waitForTimeout(800);
+    await pg.getByRole('button', { name: 'CSV', exact: true }).click();
+    await pg.getByRole('menuitem', { name: /CSV chuẩn/ }).click(); await pg.waitForTimeout(800);
     const vx = pg.locator('.dlg').getByRole('button', { name: 'Vẫn xuất' });
     const [dl3] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }),
       (await vx.count()) ? vx.click() : Promise.resolve()]);
@@ -75,11 +76,19 @@ const cid = Number(process.argv[2]);
     const head = buf.toString('utf8').replace(/^\uFEFF/, '').split('\r\n')[0];
     say(dl3.suggestedFilename().endsWith('.csv') && buf[0] === 0xef && buf[1] === 0xbb && head.startsWith('Ngày,Số chứng từ') && head.includes('Doanh thu thuần'),
       `CSV xuất nền tự tải về: ${dl3.suggestedFilename()} — ${head}`);
+    // Kiểu Excel tiếng Việt: dấu ; + số dấu phẩy thập phân + ngày dd/mm/yyyy (đã chọn không hỏi lại? hộp kiểm tra có thể hiện lại → Vẫn xuất).
+    await pg.getByRole('button', { name: 'CSV', exact: true }).click();
+    await pg.screenshot({ path: 'erp/243-csv-menu.png' });
+    await pg.getByRole('menuitem', { name: /Excel tiếng Việt/ }).click(); await pg.waitForTimeout(800);
+    const [dl5] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }), (await vx.count()) ? vx.click() : Promise.resolve()]);
+    const vnTxt = require('fs').readFileSync(await dl5.path()).toString('utf8').replace(/^\uFEFF/, '').split('\r\n');
+    say(vnTxt[0].startsWith('Ngày;Số chứng từ') && /^\d\d\/\d\d\/2026;/.test(vnTxt[1]), `CSV Excel tiếng Việt: ${vnTxt[0].slice(0, 40)}… / ${vnTxt[1].slice(0, 30)}…`);
+    say(await pg.evaluate(() => localStorage.getItem('erp.engine.csvStyle')) === 'excel-vn', 'nhớ kiểu CSV đã chọn');
     await pg.screenshot({ path: 'erp/243-csv.png' });
     await pg.getByRole('button', { name: 'Tệp xuất' }).click(); await pg.waitForTimeout(800);
     const csvRow = tb.locator('tbody tr', { hasText: '.csv' });
-    say(await csvRow.count() === 1 && (await csvRow.innerText()).includes('Xong'), 'hộp Tệp xuất có tệp .csv');
-    await csvRow.getByRole('button', { name: 'Xoá' }).click(); await pg.waitForTimeout(600);
+    say(await csvRow.count() === 2 && (await csvRow.first().innerText()).includes('Xong'), 'hộp Tệp xuất có 2 tệp .csv');
+    for (let i = 0; i < 2; i++) { await csvRow.first().getByRole('button', { name: 'Xoá' }).click(); await pg.waitForTimeout(600); }
     await pg.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
 
     // PDF xuất nền (199): ít dòng → một tệp .pdf tự tải về (nhiều phần → zip, kiểm ở tests/load/engine_pdf.py).

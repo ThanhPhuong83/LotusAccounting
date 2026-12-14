@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: CSV mở thẳng bằng Excel tiếng Việt
+- Nút **CSV** có hai kiểu: **CSV mở bằng Excel tiếng Việt** (phân cách dấu chấm phẩy, số 1234,5, ngày dd/mm/yyyy — bấm đúp mở đúng cột trên máy cài vùng
+  Việt Nam) và **CSV chuẩn** (dấu phẩy, số 1234.5, ngày yyyy-mm-dd — cho công cụ phân tích). Nhớ kiểu đã chọn lần trước.
+
 ## 2026-12-14 — Báo cáo phân tích: PDF nhiều tệp cho bảng lớn
 - Bấm **PDF** khi bảng quá 10.000 dòng (kể cả khi màn hình bị cắt 20.000 dòng) không còn báo lỗi: máy chủ xuất nền, chia thành nhiều tệp PDF mỗi tệp tối đa
   10.000 dòng, gói vào một tệp zip, tự tải về khi xong. Mỗi tệp đủ tiêu đề và ghi "Phần i / n — dòng a – b / tổng"; TỔNG CỘNG ở phần cuối.

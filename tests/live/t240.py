@@ -617,6 +617,14 @@ if step == "run":
     kinds = {r[0] for r in rows_[1:]}
     check(rows_[0] == ["Loại dòng", "Mặt hàng", "Số chứng từ", "Doanh thu thuần"] and {"Nhóm cấp 1", "Chi tiết", "Tổng cộng"} <= kinds
           and not any(r[1].startswith(" ") for r in rows_[1:]), f"CSV cộng nhóm: {rows_[0]}, loại {sorted(kinds)}")
+    c = call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "columns": ["doc_date", "revenue"],
+                                                                  "format": "csv", "csv_style": "excel-vn", "background": True})
+    check(wait_export(c["id"])["status"] == "done", "CSV kiểu Excel tiếng Việt xong")
+    vn = getfile(f"/report-engine/exports/{c['id']}/file").decode("utf-8-sig").split("\r\n")
+    check(vn[0] == "Ngày;Doanh thu thuần" and vn[1][2] == "/" and vn[-2].startswith(";") is False and vn[-2].split(";")[1] == "7050000",
+          f"Excel tiếng Việt: ; + dd/MM/yyyy — {vn[:2]} … {vn[-2]}")
+    call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "format": "csv", "csv_style": "tab",
+                                                              "background": True}, expect=400)
     c = call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "columns": ["zz"], "format": "csv",
                                                                   "background": True})
     check("zz" in wait_export(c["id"])["error"], "CSV mã cột lạ → lỗi ghi vào việc")
@@ -634,6 +642,7 @@ if step == "run":
     call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "format": "pdf"}, expect=400)
     call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "format": "doc", "background": True}, expect=400)
     call("DELETE", f"/report-engine/exports/{c['id']}")
+    sql(f"delete from report_exports where company_id = {cid}")   # để kịch bản giao diện erp-243 bắt đầu với danh sách trống
     print("DONE")
 
 elif step == "clean":

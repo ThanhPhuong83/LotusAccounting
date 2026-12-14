@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 1a: CSV kiểu Excel tiếng Việt
+- Người dùng: "làm tiếp. 1 tới 4 cho xong rồi báo nhé" (nhóm 1 việc nhỏ báo cáo, 2 thiết kế mẫu / BI, 3 D1–D7, 4 mở rộng hệ thống) — làm lần lượt, mỗi việc một commit.
+- `ReportEngineCsv.CsvStyle` (standard | excel-vn: dấu ;, dấu phẩy thập phân, dd/MM/yyyy); Field / Num / Text / WriteTable / StreamFlatAsync nhận kiểu; thân xuất `csv_style`
+  (lạ → 400 lúc đưa vào hàng chờ). Web: nút CSV thành menu 2 kiểu, nhớ localStorage `erp.engine.csvStyle`. Không migration.
+- Test: unit mở rộng Csv_fields_and_columns — 1332 / 1332; tsc sạch; t240 (CSV excel-vn: tiêu đề `Ngày;Doanh thu thuần`, ngày dd/MM, TỔNG CỘNG; kiểu lạ 400; cuối run xoá
+  việc xuất của đơn vị) DONE, clean; ui/erp-243 (menu kiểu CSV, tệp Excel tiếng Việt, nhớ lựa chọn) / erp-241 / erp-240 ALL OK.
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: PDF nhiều tệp cho bảng lớn (động cơ báo cáo, đợt 3 phần 18)
 - Người dùng: "làm tiếp" → mục đã đề xuất. Migration **199** (ràng buộc `report_exports.file_ext` thêm pdf; kế tiếp 200).
 - API: `format: "pdf"` (chỉ xuất nền). `ReportExportRules.Format / Parts / PartName / PartSubtitle`; `ExportPdfAsync` — chạy như Excel, chia phần PdfRowsPerFile (mặc định
