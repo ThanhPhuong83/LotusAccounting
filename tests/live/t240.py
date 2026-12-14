@@ -417,6 +417,16 @@ if step == "run":
     check({i["key"]: i for i in chk("inventory/stock-analysis")["items"]}["drafts"]["count"] == 2, "kho: 2 chứng từ hàng nháp (HD + MH)")
     check({i["key"]: i for i in chk("gl/expense-analysis")["items"]}["drafts"]["count"] == 2, "sổ cái: mọi loại chứng từ nháp")
     check("drafts" not in {i["key"] for i in chk("sales/sales-analysis", **{"from": "2026-04-01", "to": "2026-04-30"})["items"]}, "tháng 4 không có nháp")
+    # Theo điều kiện lọc (1b): hoá đơn nháp là của KH02, chỉ có mặt hàng H2; dòng xuất chưa tính giá: H1 + H2 (mỗi mặt hàng 1).
+    check("drafts" not in {i["key"] for i in chk("sales/sales-analysis", f_partner=P["KH01"])["items"]}, "lọc KH01 → không nháp")
+    d2 = {i["key"]: i for i in chk("sales/sales-analysis", f_partner=P["KH02"])["items"]}["drafts"]
+    check(d2["count"] == 1 and d2["title"].endswith("(theo điều kiện lọc)"), f"lọc KH02 → 1 nháp: {d2['title']}")
+    check("drafts" not in {i["key"] for i in chk("sales/sales-analysis", f_item=H1)["items"]}, "lọc mặt hàng H1 → không nháp")
+    ci = {i["key"]: i for i in chk("sales/sales-analysis", f_item=H2)["items"]}
+    check(ci["drafts"]["count"] == 1 and ci["cost-recalc"]["count"] == 1, "lọc H2 → 1 nháp, 1 dòng xuất chưa tính giá")
+    check(chk("sales/sales-analysis", f_item=H1)["items"] and {i["key"]: i for i in chk("sales/sales-analysis", f_item=H1)["items"]}["cost-recalc"]["count"] == 1,
+          "lọc H1 → 1 dòng xuất chưa tính giá")
+    chk("sales/sales-analysis", f_partner="abc", expect=400)
     # Có so sánh kỳ → kiểm cả kỳ so sánh: tháng 4 (không nháp) so với cả năm 2026 (1 hoá đơn nháp) → cảnh báo ghi kèm kỳ so sánh.
     apr = {"from": "2026-04-01", "to": "2026-04-30"}
     cc = {i["key"]: i for i in chk("sales/sales-analysis", compare="custom", cmp_from="2026-01-01", cmp_to="2026-12-31", **apr)["items"]}

@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 1b: kiểm tra trước khi xuất theo điều kiện lọc
+- `ReportEngineRules.CheckFilters(r, fv)` → điều kiện chứng từ (partner: v.partner_id hoặc dòng hạch toán; item / warehouse / job / account: exists trade_lines /
+  voucher_lines) + điều kiện dòng kho (item, warehouse) + tham số @c_<mã>; lọc dạng chọn bỏ qua. /check đọc f_<mã> như /run (kiểm hợp lệ qua Validate, 400 khi sai);
+  CheckFactsAsync áp cho nháp / cost-recalc / tồn âm; EngineCheckFacts.Filtered → tiêu đề nháp ghi "(theo điều kiện lọc)". Web gửi f_* của lần Xem.
+- Test: unit +1 (Check_filters_follow_report_filters) — 1333 / 1333; tsc sạch; t240 11e (lọc KH01 / KH02 / H1 / H2, giá trị lọc sai 400) DONE, clean;
+  ui/erp-241 / erp-243 ALL OK.
+
 ## 2026-12-14 — Claude — Nhóm 1a: CSV kiểu Excel tiếng Việt
 - Người dùng: "làm tiếp. 1 tới 4 cho xong rồi báo nhé" (nhóm 1 việc nhỏ báo cáo, 2 thiết kế mẫu / BI, 3 D1–D7, 4 mở rộng hệ thống) — làm lần lượt, mỗi việc một commit.
 - `ReportEngineCsv.CsvStyle` (standard | excel-vn: dấu ;, dấu phẩy thập phân, dd/MM/yyyy); Field / Num / Text / WriteTable / StreamFlatAsync nhận kiểu; thân xuất `csv_style`

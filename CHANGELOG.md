@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: kiểm tra trước khi xuất theo điều kiện lọc
+- Kiểm tra dữ liệu trước khi xuất giờ đếm theo đúng điều kiện lọc đang xem (khách hàng / NCC / đối tượng, mặt hàng, kho, vụ việc, tài khoản): chứng từ chưa ghi
+  sổ, dòng xuất kho chưa tính lại giá, mặt hàng tồn âm. Cảnh báo ghi "(theo điều kiện lọc)". Kỳ chưa khoá, khấu hao / phân bổ, đối chiếu sổ cái vẫn xét cả đơn vị.
+
 ## 2026-12-14 — Báo cáo phân tích: CSV mở thẳng bằng Excel tiếng Việt
 - Nút **CSV** có hai kiểu: **CSV mở bằng Excel tiếng Việt** (phân cách dấu chấm phẩy, số 1234,5, ngày dd/mm/yyyy — bấm đúp mở đúng cột trên máy cài vùng
   Việt Nam) và **CSV chuẩn** (dấu phẩy, số 1234.5, ngày yyyy-mm-dd — cho công cụ phân tích). Nhớ kiểu đã chọn lần trước.

@@ -244,6 +244,21 @@ public class ReportEngineTests
     }
 
     [Fact]
+    public void Check_filters_follow_report_filters()
+    {
+        var (v, st, p) = ReportEngineRules.CheckFilters(R, new Dictionary<string, object?> { ["partner"] = 5, ["account"] = "511", ["kind"] = "SO" });
+        Assert.Contains("v.partner_id = @c_partner", v);
+        Assert.Contains("l.debit_account like @c_account || '%'", v);
+        Assert.DoesNotContain("kind", v);                                                   // lọc dạng chọn không có trên chứng từ
+        Assert.Equal("", st);                                                              // không lọc mặt hàng / kho → dòng kho không lọc
+        Assert.Equal(new Dictionary<string, object?> { ["c_partner"] = 5, ["c_account"] = "511" }, p);
+        var none = ReportEngineRules.CheckFilters(R, new Dictionary<string, object?> { ["partner"] = null, ["kind"] = "SO" });
+        Assert.Equal(("", "", 0), (none.Voucher, none.Stock, none.Params.Count));
+        var f = new EngineCheckFacts(new(2026, 1, 1), new(2026, 12, 31), false, 2, 100m, null, 0, false, null, 0, [], 0, null, Filtered: true);
+        Assert.EndsWith("(theo điều kiện lọc)", ReportEngineRules.Check(R with { Checks = EngineCheck.Drafts }, f).Single(i => i.Key == "drafts").Title);
+    }
+
+    [Fact]
     public void Csv_fields_and_columns()
     {
         Assert.Equal("7050000", ReportEngineCsv.Field(7050000.0000m, "money"));

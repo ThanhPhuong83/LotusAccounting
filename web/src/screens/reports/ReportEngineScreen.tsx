@@ -421,6 +421,8 @@ export function ReportEngineScreen({ code }: { code: string }) {
     const r = await get<{ items: CheckItem[] }>(`/report-engine/${code}/check`, {
       from: q.from as string, to: q.to as string, draft: (q.draft as boolean | null) ?? null,
       compare: (q.compare as string | null) ?? null, cmp_from: (q.cmp_from as string | null) ?? null, cmp_to: (q.cmp_to as string | null) ?? null,
+      // Điều kiện lọc của lần Xem: chứng từ nháp / dòng xuất chưa tính giá / tồn âm đếm theo đúng bộ lọc.
+      ...Object.fromEntries(Object.entries(q).filter(([k, v]) => k.startsWith('f_') && v != null && v !== '').map(([k, v]) => [k, String(v)])),
     });
     const extra: CheckItem[] = [];
     const dim = def!.dims.find((d) => d.code === q.group1);

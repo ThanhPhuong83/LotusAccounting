@@ -103,9 +103,12 @@ public static class ReportEngineEndpoints
                 if (q.From > q.To) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
                 if (q.Draft && !r.DraftOption) throw new ErpException("Báo cáo này chỉ lấy chứng từ đã ghi sổ.");
                 var cp = ReportEngineRules.ComparePeriod(q);
+                // Điều kiện lọc của báo cáo (f_<mã> như /run) áp vào chứng từ nháp / dòng xuất chưa tính giá / tồn âm.
+                ReportEngineRules.Validate(r, q with { Group1 = null, Group2 = null, Top = null, Sort = null, Compare = null, CompareMeasure = null, CompareFrom = null, CompareTo = null });
+                var fv = ReportEngineRules.FilterValues(r, q);
                 await using var conn = await db.OpenAsync();
-                var main = await CheckFactsAsync(conn, r, ctx.CompanyId(), q.From, q.To, q.Draft, pe);
-                var cmp = cp is { } c ? await CheckFactsAsync(conn, r, ctx.CompanyId(), c.From, c.To, q.Draft, pe) : null;
+                var main = await CheckFactsAsync(conn, r, ctx.CompanyId(), q.From, q.To, q.Draft, pe, fv);
+                var cmp = cp is { } c ? await CheckFactsAsync(conn, r, ctx.CompanyId(), c.From, c.To, q.Draft, pe, fv) : null;
                 var items = ReportEngineRules.Check(r, main, cmp);
                 return Results.Ok(new { items, warn = items.Count(i => i.Severity is "warn" or "high"), info = items.Count(i => i.Severity == "info") });
             });
@@ -132,26 +135,33 @@ public static class ReportEngineEndpoints
 
     /// <summary>Số liệu cho kiểm tra trước khi xuất — chỉ đọc những gì báo cáo khai kiểm tra.</summary>
     public static async Task<EngineCheckFacts> CheckFactsAsync(System.Data.IDbConnection conn, EngineReport r, int companyId, DateTime from, DateTime to, bool draft,
-        PeriodEndService? pe = null)
+        PeriodEndService? pe = null, IReadOnlyDictionary<string, object?>? fv = null)
     {
         var p = new { companyId, from, to, types = r.DraftTypes ?? [] };
+        var (fVoucher, fStock, fParams) = ReportEngineRules.CheckFilters(r, fv ?? new Dictionary<string, object?>());
+        DynamicParameters P(object baseParams)
+        {
+            var dp = new DynamicParameters(baseParams);
+            foreach (var (k, v) in fParams) dp.Add(k, v);
+            return dp;
+        }
         var drafts = (0, 0m);
         if (r.Checks.HasFlag(EngineCheck.Drafts))
-            drafts = await conn.QuerySingleAsync<(int, decimal)>("""
-                select count(*)::int, coalesce(sum(total_amount_vnd), 0) from vouchers
-                where company_id = @companyId and status = 'draft' and coalesce(posting_date, voucher_date) between @from::date and @to::date
-                  and (cardinality(@types) = 0 or voucher_type = any(@types))
-                """, p);
+            drafts = await conn.QuerySingleAsync<(int, decimal)>($"""
+                select count(*)::int, coalesce(sum(v.total_amount_vnd), 0) from vouchers v
+                where v.company_id = @companyId and v.status = 'draft' and coalesce(v.posting_date, v.voucher_date) between @from::date and @to::date
+                  and (cardinality(@types) = 0 or v.voucher_type = any(@types)){fVoucher}
+                """, P(p));
         DateTime? costDirty = null;
         var costOuts = 0;
         if (r.Checks.HasFlag(EngineCheck.Cost)
             && await conn.ExecuteScalarAsync<DateTime?>("select dirty_from::timestamp from cost_recalc_state where company_id = @companyId", p) is { } cd && cd.Date <= to)
         {
             costDirty = cd;
-            costOuts = await conn.ExecuteScalarAsync<int>("""
-                select count(*)::int from stock_entries
-                where company_id = @companyId and qty_out > 0 and posting_date between greatest(@dirty::date, @from::date) and @to::date
-                """, new { companyId, from, to, dirty = cd });
+            costOuts = await conn.ExecuteScalarAsync<int>($"""
+                select count(*)::int from stock_entries s
+                where s.company_id = @companyId and s.qty_out > 0 and s.posting_date between greatest(@dirty::date, @from::date) and @to::date{fStock}
+                """, P(new { companyId, from, to, dirty = cd }));
         }
         var fxBook = false;
         DateTime? fxDirty = null;
@@ -179,15 +189,16 @@ public static class ReportEngineEndpoints
                 """, p)).ToList();
         var neg = (0, (string?)null);
         if (r.Checks.HasFlag(EngineCheck.NegativeStock))
-            neg = await conn.QuerySingleAsync<(int, string?)>("""
+            neg = await conn.QuerySingleAsync<(int, string?)>($"""
                 select count(distinct item_id)::int, min(code || ' (' || wh || ': ' || trim_scale(q)::text || ')')
-                from (select x.item_id, i.code, w.code as wh, sum(x.q) as q from (
+                from (select s.item_id, i.code, w.code as wh, sum(s.q) as q from (
                           select item_id, warehouse_id, quantity as q from item_openings where company_id = @companyId
                           union all
-                          select item_id, warehouse_id, qty_in - qty_out from stock_entries where company_id = @companyId and posting_date <= @to::date) x
-                      join items i on i.id = x.item_id join warehouses w on w.id = x.warehouse_id
-                      group by x.item_id, i.code, w.code having sum(x.q) < 0) n
-                """, p);
+                          select item_id, warehouse_id, qty_in - qty_out from stock_entries where company_id = @companyId and posting_date <= @to::date) s
+                      join items i on i.id = s.item_id join warehouses w on w.id = s.warehouse_id
+                      where true{fStock}
+                      group by s.item_id, i.code, w.code having sum(s.q) < 0) n
+                """, P(p));
         // Khấu hao / phân bổ: tháng đã kết thúc (tính đến hôm nay) chưa có lần chạy ở Thực hiện cuối kỳ mà còn tài sản đang dùng, chưa trích hết đầu tháng.
         // Báo cáo có hao mòn luỹ kế (FromStart) xét từ tháng bắt đầu dùng phần mềm, còn lại chỉ các tháng trong kỳ.
         async Task<List<DateTime>?> Missing(EngineCheck flag, string job, string kind) => !r.Checks.HasFlag(flag) ? null : (await conn.QueryAsync<DateTime>("""
@@ -217,7 +228,7 @@ public static class ReportEngineEndpoints
         var partnerGaps = r.Checks.HasFlag(EngineCheck.PartnerGl)
             ? (await PeriodCloseCheckEndpoints.PartnerMissingAsync(conn, companyId, from, to)).Select(x => new EnginePartnerGap(x.Account, x.Count, x.Amount)).ToList() : null;
         return new(from, to, draft, drafts.Item1, drafts.Item2, costDirty, costOuts, fxBook, fxDirty, fxStale, open, neg.Item1, neg.Item2, dep, alloc,
-            depStale, allocStale, stockGaps, partnerGaps);
+            depStale, allocStale, stockGaps, partnerGaps, fParams.Count > 0);
     }
 
     public sealed record PrefsInput(string? Code, string?[]? Hidden, string?[]? Order);

@@ -66,7 +66,7 @@ public sealed record EngineCheckFacts(
     int FxStale, IReadOnlyList<DateTime> OpenMonths, int NegativeStock, string? NegativeSample,
     IReadOnlyList<DateTime>? DepMissing = null, IReadOnlyList<DateTime>? AllocMissing = null,
     IReadOnlyList<DateTime>? DepStale = null, IReadOnlyList<DateTime>? AllocStale = null,
-    IReadOnlyList<CloseCheckGap>? StockGaps = null, IReadOnlyList<EnginePartnerGap>? PartnerGaps = null);
+    IReadOnlyList<CloseCheckGap>? StockGaps = null, IReadOnlyList<EnginePartnerGap>? PartnerGaps = null, bool Filtered = false);
 
 /// <summary>Tham số chạy cho nguồn tính bằng C#.</summary>
 public sealed record EngineLoadContext(System.Data.IDbConnection Conn, int CompanyId, DateTime From, DateTime To, bool Draft, IReadOnlyDictionary<string, object?> Filters);
@@ -323,6 +323,47 @@ public static class ReportEngineRules
             return f.Kind is "partner" or "item" or "warehouse" or "job" ? int.Parse(v) : (object?)v.Trim();
         });
 
+    /// <summary>
+    /// Điều kiện lọc của báo cáo áp vào kiểm tra trước khi xuất (chứng từ nháp: v = vouchers; dòng kho / tồn: s = stock_entries hoặc dòng tồn có item_id, warehouse_id).
+    /// Trả (điều kiện cho chứng từ, điều kiện cho dòng kho, tham số @c_&lt;mã&gt;); bộ lọc dạng chọn (select) không áp — không có trên chứng từ.
+    /// </summary>
+    public static (string Voucher, string Stock, Dictionary<string, object?> Params) CheckFilters(EngineReport r, IReadOnlyDictionary<string, object?> fv)
+    {
+        var v = new List<string>();
+        var s = new List<string>();
+        var p = new Dictionary<string, object?>();
+        foreach (var f in r.Filters)
+        {
+            if (fv.GetValueOrDefault(f.Code) is not { } val) continue;
+            var k = "@c_" + f.Code;
+            switch (f.Kind)
+            {
+                case "partner":
+                    v.Add($"(v.partner_id = {k} or exists (select 1 from voucher_lines l where l.voucher_id = v.id and l.partner_id = {k}))");
+                    break;
+                case "item":
+                    v.Add($"exists (select 1 from trade_lines t where t.voucher_id = v.id and t.item_id = {k})");
+                    s.Add($"s.item_id = {k}");
+                    break;
+                case "warehouse":
+                    v.Add($"exists (select 1 from trade_lines t where t.voucher_id = v.id and (t.warehouse_id = {k} or t.to_warehouse_id = {k}))");
+                    s.Add($"s.warehouse_id = {k}");
+                    break;
+                case "job":
+                    v.Add($"(exists (select 1 from trade_lines t where t.voucher_id = v.id and t.job_id = {k}) or exists (select 1 from voucher_lines l where l.voucher_id = v.id and l.job_id = {k}))");
+                    break;
+                case "account":
+                    v.Add($"(exists (select 1 from voucher_lines l where l.voucher_id = v.id and (l.debit_account like {k} || '%' or l.credit_account like {k} || '%')) "
+                        + $"or exists (select 1 from trade_lines t where t.voucher_id = v.id and t.account like {k} || '%'))");
+                    break;
+                default:
+                    continue;
+            }
+            p["c_" + f.Code] = val;
+        }
+        return (v.Count == 0 ? "" : " and " + string.Join(" and ", v), s.Count == 0 ? "" : " and " + string.Join(" and ", s), p);
+    }
+
     /// <summary>Tính các chỉ tiêu Calc; trả về ô của dòng (chỉ tiêu cộng + chỉ tiêu tính).</summary>
     public static Dictionary<string, object?> Cells(EngineReport r, IReadOnlyDictionary<string, decimal> sums)
     {
@@ -464,9 +505,9 @@ public static class ReportEngineRules
         var items = new List<CloseCheckItem>();
         if (r.Checks.HasFlag(EngineCheck.Drafts) && f.Drafts > 0)
             items.Add(f.DraftIncluded
-                ? new("drafts", "info", $"Báo cáo gồm {f.Drafts} chứng từ chưa ghi sổ",
+                ? new("drafts", "info", $"Báo cáo gồm {f.Drafts} chứng từ chưa ghi sổ" + (f.Filtered ? " (theo điều kiện lọc)" : ""),
                     $"Tổng {Money(f.DraftAmount)} đ chưa vào sổ — số liệu còn đổi khi chứng từ được sửa / ghi sổ / xoá.", f.Drafts, f.DraftAmount, "gl/post-batch")
-                : new("drafts", "warn", $"{f.Drafts} chứng từ chưa ghi sổ trong kỳ không có trong báo cáo",
+                : new("drafts", "warn", $"{f.Drafts} chứng từ chưa ghi sổ trong kỳ không có trong báo cáo" + (f.Filtered ? " (theo điều kiện lọc)" : ""),
                     $"Tổng {Money(f.DraftAmount)} đ. Ghi sổ các chứng từ đúng"
                     + (r.DraftOption ? ", hoặc chọn \"Gồm chứng từ chưa ghi sổ\"" : "") + " trước khi xuất.", f.Drafts, f.DraftAmount, "gl/post-batch"));
         if (r.Checks.HasFlag(EngineCheck.Cost) && f.CostDirtyFrom is { } cd && cd.Date <= f.To && f.CostOuts > 0)
