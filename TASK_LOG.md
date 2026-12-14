@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Agent AI: trả lại hàng, sửa hoá đơn nháp, đơn hàng (221)
+- Migration **221** (`ai_actions.kind` thêm trade_update, order_draft; kế tiếp 222).
+  Domain: TradeTypeCodes thêm TL, TM; OrderTypeCodes SO / PO / QT (+ tên); TradeProposal.SourceVoucherNo (chỉ TL / TM); ParseOrder; dòng hàng dùng chung TradeLines; ValidateSettings / UsableKinds theo nhóm loại chứng từ.
+  `TradeService.SaveCheckedInTxAsync` (tách từ SaveAsync — đủ kiểm tra sửa: chứng từ cuối kỳ, hoá đơn điện tử, bị tham chiếu, lô, serial — trong giao dịch bên gọi) để chạy thử sửa hoá đơn rồi rollback.
+  `AssistantAgent`: propose_trade_invoice nhận TL / TM + source_voucher_no (dòng nguồn = dòng đầu cùng mặt hàng của hoá đơn gốc đã ghi sổ, cùng đối tượng; giá / thuế / kho theo gốc), propose_trade_update (target_stamp như voucher_update, thẻ old_items), propose_order (TradeEndpoints.SaveOrderInTx trạng thái draft, chạy thử rồi rollback), get_voucher đọc cả hoá đơn (dòng hàng). Duyệt: trade_update qua TradeService.SaveAsync(id), order_draft qua SaveOrderInTx + DataScopeGuard.OrderInputAsync.
+  Web: ActionCard bảng dòng hàng dùng chung (ItemsTable), dòng cũ / mới khi sửa hoá đơn, đơn hàng hiện số đơn.
+- Test: AiAgentTests thêm Parse_order + trả lại hàng (1547 đạt). Live: `t262.py` (đơn vị T262) TẤT CẢ OK, clean về mốc; `ui/erp-262-shot.js <cid T262>` TẤT CẢ OK. Hồi quy t259 (+ sửa kỳ vọng trường schedules của 220 và 12 loại chứng từ) + erp-259, t260 + erp-260 TẤT CẢ OK.
+
 ## 2026-12-14 — Claude — Lịch hỏi trợ lý AI (220)
 - Migration **220** (`ai_agent_settings.schedules`; `ai_schedules` — tần suất / thứ / ngày / giờ như lịch báo cáo 202, next_run_at, last_* (trạng thái ok / error / paused / busy, hội thoại, số đề xuất); không gắn change_log (mỗi lần chạy cập nhật lịch) — tạo / sửa / xoá ghi audit `ai_schedule`; kế tiếp 221).
   Domain `AiSchedule.cs` (Validate, NextRun dùng ReportScheduleRules.NextRun, Describe, ScheduledNote). `AiScheduleService`: RunDueAsync (khoá dòng skip locked, dời lần sau trước khi chạy), RunNowAsync (chỉ người lập), OwnerAsync (dựng ClaimsPrincipal từ vai trò như lịch báo cáo: khoá / không vào đơn vị / phạm vi dữ liệu / thiếu ai.use / đơn vị tắt → tạm dừng), quyền công cụ qua ReportGate.CanAsync với DefaultHttpContext; ChatAsync thêm title + scheduled (lời dặn không hỏi lại), trả `ChatResult` (JSON không đổi); bận (429 "Trợ lý đang…") → chạy lại sau 2 phút. Endpoint /assistant/schedules (GET ?all cho quản trị, POST, PUT — quản trị chỉ đổi active, DELETE, POST /{id}/run). JobRegistry thêm `ai-schedules` (AiSchedule:Enabled). Trạng thái trợ lý trả agent.schedules.

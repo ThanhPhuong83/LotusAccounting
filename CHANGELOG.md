@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-14 — Trợ lý AI: trả lại hàng, sửa hoá đơn nháp, đơn hàng / báo giá
+- Trợ lý AI **đề xuất** thêm (vẫn chỉ thực hiện khi người hỏi bấm Duyệt):
+  - **Hàng bán bị trả lại (TL) / trả lại hàng mua (TM)** nháp; có thể nêu số hoá đơn gốc — dòng trả lại gắn với dòng hoá đơn gốc, đơn giá / thuế suất / kho lấy theo hoá đơn gốc. Hoá đơn gốc phải đã ghi sổ, đúng khách / nhà cung cấp, có mặt hàng trả lại.
+  - **Sửa hoá đơn đang nháp** (HD, MH, TL, TM): thẻ hiện dòng hàng hiện tại và dòng hàng sửa thành; hoá đơn đã ghi sổ không sửa được; hoá đơn bị sửa / ghi sổ trong lúc chờ duyệt thì không duyệt được.
+  - **Đơn đặt hàng (SO), đơn mua hàng (PO), báo giá (QT)** nháp: giá theo danh mục mặt hàng nếu không nêu, ngày giao, hiệu lực báo giá; kiểm như màn đơn hàng (đúng khách hàng / nhà cung cấp, kiểm soát ngân sách đơn mua…).
+- Quản trị AI › Trợ lý lập chứng từ: thêm hai loại thao tác *Sửa hoá đơn đang nháp*, *Lập đơn đặt hàng / đơn mua hàng / báo giá nháp* và các loại chứng từ TL, TM, SO, PO, QT.
+
 ## 2026-12-14 — Lịch hỏi trợ lý AI (trợ lý tự chạy theo lịch)
 - **Trợ lý AI › Lịch hỏi định kỳ**: người dùng đặt câu hỏi cố định cho trợ lý chạy hằng ngày / hằng tuần / hằng tháng theo giờ Việt Nam (VD "mỗi sáng thứ Hai liệt kê khách nợ quá hạn"). Mỗi lần chạy là một hội thoại mới tên "[Lịch] …"; danh sách lịch hiện lần chạy trước, số đề xuất, lỗi, nút **Xem kết quả**, **Chạy thử**, tạm dừng, sửa, xoá. Mỗi người tối đa 10 lịch ở một đơn vị.
 - Lịch chạy bằng **quyền hiện tại** của người đặt; nếu trợ lý đề xuất lập chứng từ thì đề xuất chờ chính người đó duyệt như khi hỏi trực tiếp — lịch không bao giờ tự duyệt. Người đặt bị khoá, mất quyền dùng trợ lý, không còn vào đơn vị, bị giới hạn phạm vi dữ liệu, hoặc quản trị tắt lịch cho đơn vị → lịch tự tạm dừng và ghi lý do. Đúng lúc lịch chạy mà người dùng đang hỏi trợ lý thì lịch chạy lại sau 2 phút.

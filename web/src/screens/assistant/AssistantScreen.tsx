@@ -35,6 +35,8 @@ const TOOL_LABEL: Record<string, string> = {
   propose_voucher_update: 'Đề xuất sửa chứng từ',
   get_voucher: 'Đọc chứng từ',
   propose_trade_invoice: 'Đề xuất hoá đơn',
+  propose_trade_update: 'Đề xuất sửa hoá đơn',
+  propose_order: 'Đề xuất đơn hàng',
   propose_partner: 'Đề xuất thêm đối tượng',
   propose_item: 'Đề xuất thêm mặt hàng',
 };

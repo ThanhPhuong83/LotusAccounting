@@ -29,10 +29,19 @@ public sealed record VoucherProposal(string VoucherType, DateTime Date, string D
 public sealed record ProposedTradeLine(string ItemCode, decimal Quantity, decimal? UnitPrice, decimal? DiscountRate, decimal? VatRate, string? WarehouseCode, string? Description);
 
 /// <summary>Hoá đơn bán (HD) / mua (MH) mô hình đề xuất (219). Giá trước thuế, theo loại tiền của hoá đơn.</summary>
+/// <param name="SourceVoucherNo">TL / TM (221): số hoá đơn bán / mua gốc — dòng hàng trả lại khớp dòng cùng mã hàng của hoá đơn gốc.</param>
 public sealed record TradeProposal(string VoucherType, DateTime Date, string PartnerCode, string? Description, string? WarehouseCode,
-    string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate, List<ProposedTradeLine> Lines, string Currency = "VND", decimal ExchangeRate = 1m)
+    string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate, List<ProposedTradeLine> Lines, string Currency = "VND", decimal ExchangeRate = 1m,
+    string? SourceVoucherNo = null)
 {
     /// <summary>Ước tính (trước chiết khấu, chưa thuế) để so mức tối đa trước khi chạy thử; số chính xác lấy sau khi chạy thử.</summary>
+    public decimal EstimateVnd => decimal.Round(Lines.Sum(l => l.Quantity * (l.UnitPrice ?? 0) * (1 + (l.VatRate ?? 0) / 100m)) * ExchangeRate, 0);
+}
+
+/// <summary>Đơn đặt hàng (SO) / đơn mua hàng (PO) / báo giá (QT) nháp (221).</summary>
+public sealed record OrderProposal(string Kind, DateTime Date, DateTime? DeliveryDate, DateTime? ValidUntil, string PartnerCode, string? Description,
+    List<ProposedTradeLine> Lines, string Currency = "VND", decimal ExchangeRate = 1m)
+{
     public decimal EstimateVnd => decimal.Round(Lines.Sum(l => l.Quantity * (l.UnitPrice ?? 0) * (1 + (l.VatRate ?? 0) / 100m)) * ExchangeRate, 0);
 }
 
@@ -50,28 +59,36 @@ public static class AiAgentRules
     public const string VoucherDraft = "voucher_draft";
     public const string VoucherUpdate = "voucher_update";
     public const string TradeDraft = "trade_draft";
+    public const string TradeUpdate = "trade_update";
+    public const string OrderDraft = "order_draft";
     public const string PartnerCreate = "partner_create";
     public const string ItemCreate = "item_create";
-    public static readonly string[] Kinds = [VoucherDraft, VoucherUpdate, TradeDraft, PartnerCreate, ItemCreate];
+    public static readonly string[] Kinds = [VoucherDraft, VoucherUpdate, TradeDraft, TradeUpdate, OrderDraft, PartnerCreate, ItemCreate];
     public static readonly Dictionary<string, string> KindLabels = new()
     {
         [VoucherDraft] = "Lập chứng từ nháp (phiếu thu / chi, báo có / nợ, phiếu kế toán)",
         [VoucherUpdate] = "Sửa chứng từ đang nháp (phiếu thu / chi, báo có / nợ, phiếu kế toán)",
-        [TradeDraft] = "Lập hoá đơn bán / mua hàng nháp",
+        [TradeDraft] = "Lập hoá đơn bán / mua, hàng bán trả lại, trả hàng mua nháp",
+        [TradeUpdate] = "Sửa hoá đơn đang nháp",
+        [OrderDraft] = "Lập đơn đặt hàng / đơn mua hàng / báo giá nháp",
         [PartnerCreate] = "Thêm đối tượng (khách hàng, nhà cung cấp, nhân viên)",
         [ItemCreate] = "Thêm mặt hàng",
     };
     /// <summary>Quyền nghiệp vụ cần có (ngoài ai.agent) cho từng loại thao tác — kiểm lúc gửi công cụ và lúc duyệt.</summary>
     public static readonly Dictionary<string, string> KindPerms = new()
     {
-        [VoucherDraft] = Perm.VoucherEdit, [VoucherUpdate] = Perm.VoucherEdit, [TradeDraft] = Perm.VoucherEdit,
+        [VoucherDraft] = Perm.VoucherEdit, [VoucherUpdate] = Perm.VoucherEdit, [TradeDraft] = Perm.VoucherEdit, [TradeUpdate] = Perm.VoucherEdit,
+        [OrderDraft] = Perm.VoucherEdit,
         [PartnerCreate] = Perm.CatEdit, [ItemCreate] = Perm.CatEdit,
     };
     /// <summary>Chứng từ tiền + phiếu kế toán (chứng từ thường) — không có hàng hoá, không phải chứng từ hệ thống.</summary>
     public static readonly string[] CashTypeCodes = ["PT", "PC", "BC", "BN", "PK"];
-    /// <summary>Hoá đơn bán / mua hàng (có hàng hoá, thuế GTGT, giá vốn / giá kho tính khi lưu).</summary>
-    public static readonly string[] TradeTypeCodes = ["HD", "MH"];
-    public static readonly string[] VoucherTypeCodes = [.. CashTypeCodes, .. TradeTypeCodes];
+    /// <summary>Hoá đơn bán / mua hàng, hàng bán bị trả lại, trả lại hàng mua (có hàng hoá, thuế GTGT, giá vốn / giá kho tính khi lưu).</summary>
+    public static readonly string[] TradeTypeCodes = ["HD", "MH", "TL", "TM"];
+    /// <summary>Đơn đặt hàng, đơn mua hàng, báo giá (221).</summary>
+    public static readonly string[] OrderTypeCodes = ["SO", "PO", "QT"];
+    public static readonly Dictionary<string, string> OrderTypeNames = new() { ["SO"] = "Đơn đặt hàng", ["PO"] = "Đơn mua hàng", ["QT"] = "Báo giá" };
+    public static readonly string[] VoucherTypeCodes = [.. CashTypeCodes, .. TradeTypeCodes, .. OrderTypeCodes];
     public static readonly string[] DefaultVoucherTypes = CashTypeCodes;
     public static readonly string[] ItemTypes = ["goods", "material", "finished", "tool", "service"];
     public const int DefaultPendingHours = 24;
@@ -99,7 +116,9 @@ public static class AiAgentRules
         var tt = typesOut;
         if ((at.Contains(VoucherDraft) || at.Contains(VoucherUpdate)) && !tt.Any(CashTypeCodes.Contains))
             errs.Add($"Lập / sửa chứng từ cần chọn ít nhất một loại {string.Join(", ", CashTypeCodes)}.");
-        if (at.Contains(TradeDraft) && !tt.Any(TradeTypeCodes.Contains)) errs.Add("Lập hoá đơn cần chọn ít nhất một loại HD hoặc MH.");
+        if ((at.Contains(TradeDraft) || at.Contains(TradeUpdate)) && !tt.Any(TradeTypeCodes.Contains))
+            errs.Add($"Lập / sửa hoá đơn cần chọn ít nhất một loại {string.Join(", ", TradeTypeCodes)}.");
+        if (at.Contains(OrderDraft) && !tt.Any(OrderTypeCodes.Contains)) errs.Add($"Lập đơn hàng cần chọn ít nhất một loại {string.Join(", ", OrderTypeCodes)}.");
         if (maxAmount is decimal m && (m <= 0 || decimal.Round(m, 0) != m)) errs.Add("Số tiền tối đa mỗi đề xuất phải là số nguyên dương (VND) hoặc để trống.");
         if (pendingHours < 1 || pendingHours > MaxPendingHours) errs.Add($"Thời hạn chờ duyệt từ 1 đến {MaxPendingHours} giờ.");
         return errs;
@@ -201,11 +220,39 @@ public static class AiAgentRules
     /// <summary>Đọc tham số propose_trade_invoice (219).</summary>
     public static TradeProposal ParseTrade(IReadOnlyDictionary<string, JsonElement> input, DateTime today)
     {
-        var type = (Str(input, "voucher_type", 4) ?? throw new ErpException("Thiếu \"voucher_type\" (HD hoặc MH).")).ToUpperInvariant();
-        if (!TradeTypeCodes.Contains(type)) throw new ErpException("\"voucher_type\" chỉ nhận HD (hoá đơn bán) hoặc MH (hoá đơn mua).");
+        var type = (Str(input, "voucher_type", 4) ?? throw new ErpException("Thiếu \"voucher_type\" (HD, MH, TL, TM).")).ToUpperInvariant();
+        if (!TradeTypeCodes.Contains(type))
+            throw new ErpException("\"voucher_type\" chỉ nhận HD (hoá đơn bán), MH (hoá đơn mua), TL (hàng bán bị trả lại), TM (trả lại hàng mua).");
         var date = Date(input, "date", today);
-        var partner = Str(input, "partner_code", 50) ?? throw new ErpException(type == "HD" ? "Thiếu \"partner_code\" (mã khách hàng)." : "Thiếu \"partner_code\" (mã nhà cung cấp).");
+        var partner = Str(input, "partner_code", 50)
+            ?? throw new ErpException(type is "HD" or "TL" ? "Thiếu \"partner_code\" (mã khách hàng)." : "Thiếu \"partner_code\" (mã nhà cung cấp).");
+        var source = Str(input, "source_voucher_no", 40);
+        if (source is not null && type is "HD" or "MH") throw new ErpException("\"source_voucher_no\" chỉ dùng cho TL (hoá đơn bán gốc) / TM (hoá đơn mua gốc).");
         var (cur, rate) = Money(input);
+        var lines = TradeLines(input);
+        var invDate = Str(input, "invoice_date", 20) is { } idt ? ParseDate(idt, "invoice_date") : (DateTime?)null;
+        return new TradeProposal(type, date, partner, Str(input, "description", MaxDescription, masked: true), Str(input, "warehouse_code", 30),
+            Str(input, "invoice_series", 20), Str(input, "invoice_no", 20), invDate, lines, cur, rate, source);
+    }
+
+    /// <summary>Đọc tham số propose_order (221).</summary>
+    public static OrderProposal ParseOrder(IReadOnlyDictionary<string, JsonElement> input, DateTime today)
+    {
+        var kind = (Str(input, "order_type", 4) ?? throw new ErpException("Thiếu \"order_type\" (SO, PO, QT).")).ToUpperInvariant();
+        if (!OrderTypeCodes.Contains(kind)) throw new ErpException("\"order_type\" chỉ nhận SO (đơn đặt hàng), PO (đơn mua hàng), QT (báo giá).");
+        var date = Date(input, "date", today);
+        DateTime? Opt(string k) => Str(input, k, 20) is { } d ? ParseDate(d, k) : null;
+        var delivery = Opt("delivery_date");
+        if (delivery < date) throw new ErpException("\"delivery_date\" không được trước ngày đơn.");
+        var valid = kind == "QT" ? Opt("valid_until") : null;
+        if (valid < date) throw new ErpException("\"valid_until\" không được trước ngày báo giá.");
+        var partner = Str(input, "partner_code", 50) ?? throw new ErpException(kind == "PO" ? "Thiếu \"partner_code\" (mã nhà cung cấp)." : "Thiếu \"partner_code\" (mã khách hàng).");
+        var (cur, rate) = Money(input);
+        return new OrderProposal(kind, date, delivery, valid, partner, Str(input, "description", MaxDescription, masked: true), TradeLines(input), cur, rate);
+    }
+
+    private static List<ProposedTradeLine> TradeLines(IReadOnlyDictionary<string, JsonElement> input)
+    {
         var lines = new List<ProposedTradeLine>();
         var row = 0;
         foreach (var l in Lines(input, MaxTradeLines).EnumerateArray())
@@ -225,9 +272,7 @@ public static class AiAgentRules
             if (vat is < 0 or > 100) throw new ErpException($"{label}: thuế suất GTGT từ 0 đến 100.");
             lines.Add(new ProposedTradeLine(item, qty, price, disc, vat, Str(d, "warehouse_code", 30), Str(d, "description", MaxDescription, masked: true)));
         }
-        var invDate = Str(input, "invoice_date", 20) is { } idt ? ParseDate(idt, "invoice_date") : (DateTime?)null;
-        return new TradeProposal(type, date, partner, Str(input, "description", MaxDescription, masked: true), Str(input, "warehouse_code", 30),
-            Str(input, "invoice_series", 20), Str(input, "invoice_no", 20), invDate, lines, cur, rate);
+        return lines;
     }
 
     private static readonly Regex CodeRe = new(@"^[\p{L}\p{N}._\-/]{1,40}$", RegexOptions.Compiled);

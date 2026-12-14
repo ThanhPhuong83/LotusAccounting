@@ -18,7 +18,7 @@ export type AgentAction = {
     title?: string; type: string; type_name: string; date: string | null; description: string | null; partner_code: string | null; partner_name: string | null;
     bank_code: string | null; total: number; lines: AgentLine[] | null; currency?: string; exchange_rate?: number; total_vnd?: number;
     items?: AgentItem[] | null; fields?: { label: string; value: string }[] | null; target_no?: string | null; old_lines?: AgentLine[] | null;
-    goods?: number | null; discount?: number | null; vat?: number | null;
+    goods?: number | null; discount?: number | null; vat?: number | null; old_items?: AgentItem[] | null;
   } | null;
 };
 
@@ -41,11 +41,37 @@ function LinesTable({ lines, total, cur }: { lines: AgentLine[]; total?: number;
   );
 }
 
+function ItemsTable({ items, cur, totals }: { items: AgentItem[]; cur?: string; totals?: { goods: number; discount: number; vat: number; total: number } }) {
+  const wh = items.some((it) => it.warehouse);
+  return (
+    <table className="mini-table" style={{ marginTop: 4 }}>
+      <thead><tr><th>Mã hàng</th><th>Tên hàng</th>{wh && <th>Kho</th>}<th className="num">SL</th><th className="num">Đơn giá</th><th className="num">CK</th>
+        <th className="num">Thuế suất</th><th className="num">Thành tiền</th></tr></thead>
+      <tbody>
+        {items.map((it, i) => (
+          <tr key={i}><td>{it.item_code}</td><td>{it.item_name} ({it.unit})</td>{wh && <td>{it.warehouse ?? ''}</td>}<td className="num">{it.quantity.toLocaleString('vi-VN')}</td>
+            <td className="num">{fmtAmt(it.unit_price, cur)}</td><td className="num">{it.discount ? fmtAmt(it.discount, cur) : ''}</td>
+            <td className="num">{it.vat_rate === null ? '' : `${it.vat_rate}%`}</td><td className="num">{fmtAmt(it.amount, cur)}</td></tr>
+        ))}
+      </tbody>
+      {totals && (
+        <tfoot>
+          <tr><td colSpan={wh ? 7 : 6}>Tiền hàng{totals.discount ? ' − chiết khấu' : ''} / thuế GTGT</td>
+            <td className="num">{fmtAmt(totals.goods - totals.discount, cur)} / {fmtAmt(totals.vat, cur)}</td></tr>
+          <tr><td colSpan={wh ? 7 : 6}><b>Tổng thanh toán</b></td><td className="num"><b>{fmtAmt(totals.total, cur)}</b></td></tr>
+        </tfoot>
+      )}
+    </table>
+  );
+}
+
 const APPROVE: Record<string, [string, string, string]> = {
   // [nút, câu hỏi xác nhận, nút xác nhận]
   voucher_draft: ['Duyệt — lập nháp', 'Lập chứng từ nháp theo đề xuất này? Bạn vẫn kiểm tra và ghi sổ trên màn chứng từ.', 'Lập nháp'],
   trade_draft: ['Duyệt — lập nháp', 'Lập hoá đơn nháp theo đề xuất này? Bạn vẫn kiểm tra và ghi sổ trên màn hoá đơn.', 'Lập nháp'],
   voucher_update: ['Duyệt — sửa nháp', 'Thay nội dung chứng từ nháp bằng nội dung đề xuất (thay hết dòng cũ)?', 'Sửa nháp'],
+  trade_update: ['Duyệt — sửa nháp', 'Thay nội dung hoá đơn nháp bằng nội dung đề xuất (thay hết dòng hàng cũ)?', 'Sửa nháp'],
+  order_draft: ['Duyệt — lập nháp', 'Lập đơn hàng / báo giá nháp theo đề xuất này?', 'Lập nháp'],
   partner_create: ['Duyệt — thêm vào danh mục', 'Thêm đối tượng này vào danh mục?', 'Thêm'],
   item_create: ['Duyệt — thêm vào danh mục', 'Thêm mặt hàng này vào danh mục?', 'Thêm'],
 };
@@ -61,7 +87,7 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
     try {
       const r = await post<{ status: string; result_id: number; result_no: string }>(`/assistant/actions/${a.id}/approve`, {});
       onChange({ ...a, status: 'done', status_label: 'Đã lập', result_id: r.result_id, result_no: r.result_no });
-      toast(catalog ? `Đã thêm ${r.result_no}.` : a.kind === 'voucher_update' ? `Đã sửa nháp ${r.result_no}.` : `Đã lập nháp ${r.result_no}.`);
+      toast(catalog ? `Đã thêm ${r.result_no}.` : a.kind.endsWith('_update') ? `Đã sửa nháp ${r.result_no}.` : `Đã lập nháp ${r.result_no}.`);
     } catch (e) {
       toast(errorText(e), 'error');
       // Trạng thái có thể đã đổi (hết hạn / không lập được) — đọc lại.
@@ -88,7 +114,7 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
       <div className="ai-action-head">
         <FileText size={14} /> <b>{d?.title ?? 'Đề xuất lập chứng từ nháp'}</b>
         <span className={'badge ' + (STATUS_CLS[a.status] ?? '')} data-testid={`ai-action-status-${a.id}`}>
-          {a.status === 'done' ? (catalog ? 'Đã thêm' : a.kind === 'voucher_update' ? 'Đã sửa' : 'Đã lập') : a.status_label}</span>
+          {a.status === 'done' ? (catalog ? 'Đã thêm' : a.kind.endsWith('_update') ? 'Đã sửa' : 'Đã lập') : a.status_label}</span>
       </div>
       {!d ? <div className="small">{a.summary}</div> : catalog ? (
         <table className="mini-table" style={{ marginTop: 4 }} data-testid={`ai-action-fields-${a.id}`}>
@@ -104,22 +130,11 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
           {d.description && <div className="small">Diễn giải: {d.description}</div>}
           {(d.fields ?? []).map((f) => <div key={f.label} className="small">{f.label}: {f.value}</div>)}
           {d.items ? (
-            <table className="mini-table" style={{ marginTop: 4 }}>
-              <thead><tr><th>Mã hàng</th><th>Tên hàng</th><th>Kho</th><th className="num">SL</th><th className="num">Đơn giá</th><th className="num">CK</th>
-                <th className="num">Thuế suất</th><th className="num">Thành tiền</th></tr></thead>
-              <tbody>
-                {d.items.map((it, i) => (
-                  <tr key={i}><td>{it.item_code}</td><td>{it.item_name} ({it.unit})</td><td>{it.warehouse ?? ''}</td><td className="num">{it.quantity.toLocaleString('vi-VN')}</td>
-                    <td className="num">{fmtAmt(it.unit_price, cur)}</td><td className="num">{it.discount ? fmtAmt(it.discount, cur) : ''}</td>
-                    <td className="num">{it.vat_rate === null ? '' : `${it.vat_rate}%`}</td><td className="num">{fmtAmt(it.amount, cur)}</td></tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr><td colSpan={7}>Tiền hàng{d.discount ? ' − chiết khấu' : ''} / thuế GTGT</td>
-                  <td className="num">{fmtAmt((d.goods ?? 0) - (d.discount ?? 0), cur)} / {fmtAmt(d.vat ?? 0, cur)}</td></tr>
-                <tr><td colSpan={7}><b>Tổng thanh toán</b></td><td className="num"><b>{fmtAmt(d.total, cur)}</b></td></tr>
-              </tfoot>
-            </table>
+            <>
+              {d.old_items && <><div className="small muted" style={{ marginTop: 4 }}>Nội dung hiện tại của {d.target_no}:</div><ItemsTable items={d.old_items} cur={cur} /></>}
+              {d.old_items && <div className="small" style={{ marginTop: 4 }}><b>Sửa thành:</b></div>}
+              <ItemsTable items={d.items} cur={cur} totals={{ goods: d.goods ?? 0, discount: d.discount ?? 0, vat: d.vat ?? 0, total: d.total }} />
+            </>
           ) : (
             <>
               {d.old_lines && <><div className="small muted" style={{ marginTop: 4 }}>Nội dung hiện tại của {d.target_no}:</div><LinesTable lines={d.old_lines} cur={cur} /></>}
@@ -137,9 +152,10 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
         </div>
       )}
       {a.status === 'done' && a.result_id && (
-        catalog ? <div className="small">Đã thêm <b data-testid={`ai-action-open-${a.id}`}>{a.result_no}</b> vào danh mục.</div> : (
+        catalog ? <div className="small">Đã thêm <b data-testid={`ai-action-open-${a.id}`}>{a.result_no}</b> vào danh mục.</div>
+        : a.kind === 'order_draft' ? <div className="small">Đã lập nháp <b data-testid={`ai-action-open-${a.id}`}>{a.result_no}</b> — xem và xác nhận đơn trên màn đơn hàng / báo giá.</div> : (
           <div className="small">
-            {a.kind === 'voucher_update' ? 'Đã sửa nháp' : 'Đã lập nháp'} <button className="link-btn" data-testid={`ai-action-open-${a.id}`} onClick={() => openVoucher(d?.type, a.result_id)}>{a.result_no}</button> — kiểm tra rồi ghi sổ trên màn chứng từ.
+            {a.kind.endsWith('_update') ? 'Đã sửa nháp' : 'Đã lập nháp'} <button className="link-btn" data-testid={`ai-action-open-${a.id}`} onClick={() => openVoucher(d?.type, a.result_id)}>{a.result_no}</button> — kiểm tra rồi ghi sổ trên màn chứng từ.
           </div>
         )
       )}

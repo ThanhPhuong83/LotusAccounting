@@ -62,7 +62,7 @@ def words(text):
     return re.findall(r"\S+\s*", text) or [text]
 
 
-AGENT_TOOLS = {"propose_voucher", "propose_voucher_update", "propose_trade_invoice", "propose_partner", "propose_item", "get_voucher"}
+AGENT_TOOLS = {"propose_voucher", "propose_voucher_update", "propose_trade_invoice", "propose_trade_update", "propose_order", "propose_partner", "propose_item", "get_voucher"}
 
 
 def agent_call(tools, text):

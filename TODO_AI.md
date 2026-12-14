@@ -11,7 +11,7 @@
   Giới hạn IP còn có thể: dải riêng theo từng người dùng, giới hạn theo đơn vị, chỉ cảnh báo thay vì chặn, nhận IP qua nhiều tầng proxy (Cloudflare / cân bằng tải — cần KnownNetworks).
 - B5 còn có thể: luồng cho nhận xét tài chính; ước số token viết dở khi dừng (Claude chỉ báo ở cuối lượt — hiện ghi 0, chuẩn OpenAI cả token đọc cũng ghi 0);
   dừng giữa lúc chạy công cụ hiện chờ công cụ đọc CSDL xong mới dừng (công cụ chưa nhận CancellationToken).
-- ~~**Phần Agent**~~ (xong 14/12 — 218: đề xuất lập chứng từ nháp PT/PC/BC/BN/PK, duyệt từng đề xuất, quyền ai.agent theo vai trò, cấu hình theo đơn vị). 219 thêm: sửa chứng từ nháp, hoá đơn bán / mua HD / MH, thêm đối tượng / mặt hàng, chứng từ ngoại tệ. 220: lịch hỏi trợ lý (tự chạy theo lịch, chỉ đề xuất). Còn có thể: sửa hoá đơn nháp; hàng bán trả lại / trả hàng mua; đơn hàng; gửi email / thông báo khi lịch chạy có đề xuất mới.
+- ~~**Phần Agent**~~ (xong 14/12 — 218: đề xuất lập chứng từ nháp PT/PC/BC/BN/PK, duyệt từng đề xuất, quyền ai.agent theo vai trò, cấu hình theo đơn vị). 219 thêm: sửa chứng từ nháp, hoá đơn bán / mua HD / MH, thêm đối tượng / mặt hàng, chứng từ ngoại tệ. 220: lịch hỏi trợ lý (tự chạy theo lịch, chỉ đề xuất). 221: TL / TM theo hoá đơn gốc, sửa hoá đơn nháp, đơn hàng / báo giá nháp. Còn có thể: gửi email / thông báo khi lịch chạy có đề xuất mới.
 - B3 còn có thể: áp hướng dẫn / tài liệu cho nhận xét tài chính; đọc PDF ảnh quét bằng OCR sẵn có; .doc / .xlsx; tìm theo nghĩa (vector) khi kho lớn;
   phiên bản tài liệu / ngày hiệu lực; phân quyền tài liệu theo vai trò.
 - B4 còn có thể: che tên nhân viên trong số liệu lương (hiện theo danh mục đối tượng), cấu hình từ khoá theo đơn vị, nhận diện thêm mẫu (số hộ chiếu, biển số).

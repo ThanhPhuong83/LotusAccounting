@@ -66,6 +66,15 @@ public sealed class TradeService(Db db)
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        var voucherId = await SaveCheckedInTxAsync(conn, tx, companyId, userId, id, input, beforeCommit, enforceBins);
+        await tx.CommitAsync();
+        return voucherId;
+    }
+
+    /// <summary>Đủ các kiểm tra của <see cref="SaveAsync"/> trong giao dịch của bên gọi (không commit) — trợ lý AI chạy thử sửa hoá đơn rồi huỷ (221).</summary>
+    internal async Task<long> SaveCheckedInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long? id, TradeInput input,
+        Func<NpgsqlConnection, NpgsqlTransaction, long, Task>? beforeCommit = null, bool enforceBins = false)
+    {
         if (id is long existing)
         {
             await EnsureNotPeriodEnd(conn, tx, existing);
@@ -78,7 +87,6 @@ public sealed class TradeService(Db db)
         await EnsureLotBalances(conn, tx, companyId, oldLots, await LotKeys(conn, tx, voucherId));
         await SerialStore.EnsureAsync(conn, tx, companyId, voucherId, oldSerials);
         if (beforeCommit is not null) await beforeCommit(conn, tx, voucherId);
-        await tx.CommitAsync();
         return voucherId;
     }
 
