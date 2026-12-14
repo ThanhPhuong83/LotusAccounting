@@ -326,6 +326,7 @@ CrmTeamEndpoints.Map(api);
 CrmCaseEndpoints.Map(api);
 Crm360Endpoints.Map(api);
 CrmCareEndpoints.Map(api);
+CrmTargetEndpoints.Map(api);
 PeriodCloseCheckEndpoints.Map(api);
 AttachmentEndpoints.Map(api);
 

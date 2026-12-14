@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-14 — CRM: chỉ tiêu và dự báo doanh số
+- Màn mới **CRM › Chỉ tiêu & dự báo doanh số**: giao chỉ tiêu theo tháng / quý / năm cho cả đơn vị, nhân viên bán hàng, người phụ trách hoặc nhóm bán hàng. Hai thước đo: **doanh thu thuần** (hoá đơn bán trừ hàng trả lại / giảm giá đã ghi sổ, chưa gồm thuế GTGT — cho đơn vị và nhân viên bán hàng ghi trên chứng từ) và **giá trị cơ hội thắng** (cho đơn vị, người phụ trách, nhóm gồm trưởng nhóm và thành viên).
+- Bảng theo dõi: thực hiện, % đạt (thanh tiến độ có vạch tiến độ thời gian của kỳ, chậm tiến độ tô đỏ), kế hoạch đến nay (chia đều theo ngày), **dự báo theo tốc độ hiện tại**, **thực hiện + pipeline** (cơ hội đang mở có ngày chốt dự kiến trong kỳ × xác suất), còn thiếu.
+- **Dự báo từ cơ hội đang mở** 3 / 6 / 12 tháng tới: giá trị mở và có trọng số theo tháng chốt dự kiến, đã thắng theo tháng, cơ hội quá hạn chốt / chưa có ngày chốt, theo người phụ trách.
+- Nhân viên chỉ thấy chỉ tiêu đơn vị, của mình / người mình quản lý và nhóm mình thuộc; giao chỉ tiêu cần quyền sửa CRM và xem mọi dữ liệu CRM.
+
 ## 2026-12-14 — CRM: quy tắc chăm sóc khách hàng tự động
 - Màn mới **CRM › Quy tắc chăm sóc tự động**: lập quy tắc để phần mềm tự tạo việc chăm sóc (gọi điện, gặp, email, việc cần làm) khi đến hạn — **khách N ngày không mua hàng**, **N ngày sau hoá đơn bán**, **N ngày trước sinh nhật người liên hệ**, **N ngày sau khi giải quyết phiếu yêu cầu**, **N ngày trước khi hợp đồng bán hết hạn**. Lọc theo nhóm khách; nội dung việc có biến (tên / mã khách, người liên hệ, số chứng từ / mã phiếu / hợp đồng, ngày sự kiện); hạn làm và giờ hẹn.
 - Giao việc cho người nhận cố định hoặc **người phụ trách** (phiếu yêu cầu: người xử lý phiếu; sự kiện khác: người phụ trách cơ hội gần nhất của khách; không có thì người nhận mặc định).

@@ -209,4 +209,30 @@ public class CrmTests
             CareRules.Render("Goi {khach} ({ma_khach}) — anh {lien_he}, {chung_tu} ngay {ngay} sau {so_ngay} ngay", "Cong ty A", "KH01", "Ba", "HD0001", new DateTime(2026, 3, 5), 30));
         Assert.Equal(250, CareRules.Render("{khach}", new string('x', 300), null, null, null, DateTime.Today, 1).Length);
     }
+
+    [Fact]
+    public void Target_rules()
+    {
+        TargetInput T(string kind = "month", int no = 3, string scope = "owner", int? subject = 5, string metric = "won_value", decimal amount = 100)
+            => new(2026, kind, no, scope, subject, metric, amount);
+        TargetRules.Validate(T());
+        TargetRules.Validate(T(scope: "company", subject: null, metric: "revenue"));
+        TargetRules.Validate(T(scope: "salesperson", metric: "revenue"));
+        Assert.Throws<ErpException>(() => TargetRules.Validate(T(metric: "revenue")));             // người phụ trách không đo doanh thu chứng từ
+        Assert.Throws<ErpException>(() => TargetRules.Validate(T(scope: "salesperson")));         // nhân viên bán hàng không đo cơ hội
+        Assert.Throws<ErpException>(() => TargetRules.Validate(T(no: 13)));
+        Assert.Throws<ErpException>(() => TargetRules.Validate(T(kind: "quarter", no: 5)));
+        Assert.Throws<ErpException>(() => TargetRules.Validate(T(kind: "year", no: 2)));
+        Assert.Throws<ErpException>(() => TargetRules.Validate(T(scope: "company")));             // đơn vị không có đối tượng
+        Assert.Throws<ErpException>(() => TargetRules.Validate(T(subject: null)));
+        Assert.Throws<ErpException>(() => TargetRules.Validate(T(amount: 0)));
+        Assert.Equal((new DateTime(2026, 4, 1), new DateTime(2026, 6, 30)), TargetRules.Range(2026, "quarter", 2));
+        Assert.Equal((new DateTime(2026, 2, 1), new DateTime(2026, 2, 28)), TargetRules.Range(2026, "month", 2));
+        Assert.Equal((new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)), TargetRules.Range(2026, "year", 1));
+        Assert.Equal(0m, TargetRules.Elapsed(new DateTime(2026, 4, 1), new DateTime(2026, 4, 30), new DateTime(2026, 3, 31)));
+        Assert.Equal(0.5m, TargetRules.Elapsed(new DateTime(2026, 4, 1), new DateTime(2026, 4, 30), new DateTime(2026, 4, 15)));
+        Assert.Equal(1m, TargetRules.Elapsed(new DateTime(2026, 4, 1), new DateTime(2026, 4, 30), new DateTime(2026, 5, 2)));
+        Assert.Equal(200m, TargetRules.RunRate(100, 0.5m));
+        Assert.Equal(0m, TargetRules.RunRate(100, 0));
+    }
 }

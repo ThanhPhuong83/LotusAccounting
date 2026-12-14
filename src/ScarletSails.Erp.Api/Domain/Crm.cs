@@ -365,3 +365,54 @@ public static class CareRules
         return s.Length > 250 ? s[..250] : s;
     }
 }
+
+public sealed record TargetInput(int Year, string PeriodKind, int PeriodNo, string Scope, int? SubjectId, string Metric, decimal Amount, string? Note = null);
+
+/// <summary>Chỉ tiêu doanh số (231): kỳ, đối tượng, thước đo; tiến độ chia đều theo ngày; dự báo theo tốc độ hiện tại.</summary>
+public static class TargetRules
+{
+    public static readonly string[] Kinds = ["month", "quarter", "year"];
+    public static readonly string[] Scopes = ["company", "salesperson", "owner", "team"];
+    public static readonly string[] Metrics = ["revenue", "won_value"];
+
+    /// <summary>Doanh thu thuần chỉ đo được cho đơn vị / nhân viên bán hàng (chứng từ gắn nhân viên bán hàng); giá trị cơ hội thắng cho đơn vị / người phụ trách / nhóm.</summary>
+    public static bool Measurable(string scope, string metric) => metric == "revenue" ? scope is "company" or "salesperson" : scope is "company" or "owner" or "team";
+
+    public static TargetInput Validate(TargetInput i)
+    {
+        if (i.Year is < 2000 or > 2100) throw new ErpException("Năm không hợp lệ.");
+        if (!Kinds.Contains(i.PeriodKind)) throw new ErpException("Kỳ chỉ tiêu: tháng, quý hoặc năm.");
+        var max = i.PeriodKind switch { "month" => 12, "quarter" => 4, _ => 1 };
+        if (i.PeriodNo < 1 || i.PeriodNo > max) throw new ErpException(i.PeriodKind == "year" ? "Kỳ năm: số kỳ là 1." : $"Số kỳ từ 1 đến {max}.");
+        if (!Scopes.Contains(i.Scope)) throw new ErpException("Đối tượng chỉ tiêu không hợp lệ.");
+        if (!Metrics.Contains(i.Metric)) throw new ErpException("Thước đo không hợp lệ.");
+        if (!Measurable(i.Scope, i.Metric))
+            throw new ErpException(i.Metric == "revenue"
+                ? "Doanh thu thuần chỉ giao cho cả đơn vị hoặc nhân viên bán hàng (chứng từ ghi theo nhân viên bán hàng). Người phụ trách / nhóm dùng thước đo giá trị cơ hội thắng."
+                : "Giá trị cơ hội thắng giao cho cả đơn vị, người phụ trách hoặc nhóm bán hàng.");
+        if (i.Scope == "company" ? i.SubjectId is not null : i.SubjectId is null or <= 0) throw new ErpException(i.Scope == "company" ? "Chỉ tiêu đơn vị không chọn đối tượng." : "Chọn đối tượng nhận chỉ tiêu.");
+        if (i.Amount <= 0 || i.Amount > 999_999_999_999_999m) throw new ErpException("Chỉ tiêu phải lớn hơn 0.");
+        var note = string.IsNullOrWhiteSpace(i.Note) ? null : i.Note.Trim();
+        if (note?.Length > 250) throw new ErpException("Ghi chú tối đa 250 ký tự.");
+        return i with { Amount = decimal.Round(i.Amount, 0), Note = note };
+    }
+
+    /// <summary>Khoảng ngày của kỳ [from, to] (to là ngày cuối kỳ).</summary>
+    public static (DateTime From, DateTime To) Range(int year, string kind, int no)
+    {
+        var start = kind switch { "month" => new DateTime(year, no, 1), "quarter" => new DateTime(year, (no - 1) * 3 + 1, 1), _ => new DateTime(year, 1, 1) };
+        var last = (kind switch { "month" => start.AddMonths(1), "quarter" => start.AddMonths(3), _ => start.AddYears(1) }).AddDays(-1);
+        return (start, last);
+    }
+
+    /// <summary>Tỷ lệ thời gian đã qua của kỳ tính đến hết ngày asOf (0–1).</summary>
+    public static decimal Elapsed(DateTime from, DateTime to, DateTime asOf)
+    {
+        if (asOf.Date < from) return 0;
+        if (asOf.Date >= to) return 1;
+        return decimal.Round((decimal)((asOf.Date - from).Days + 1) / ((to - from).Days + 1), 4);
+    }
+
+    /// <summary>Dự báo theo tốc độ: thực hiện / phần thời gian đã qua (kỳ đã hết → bằng thực hiện; chưa bắt đầu → 0).</summary>
+    public static decimal RunRate(decimal actual, decimal elapsed) => elapsed <= 0 ? 0 : decimal.Round(actual / elapsed, 0);
+}

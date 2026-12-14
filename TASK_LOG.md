@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — CRM đợt 3 (1): chỉ tiêu và dự báo doanh số (231)
+- Migration **230** (`crm_targets`: năm, kỳ month / quarter / year + số kỳ, scope company / salesperson / owner / team + subject_id, metric revenue / won_value, amount, ghi chú; unique theo kỳ + đối tượng + thước đo; trigger nhật ký thay đổi).
+- `TargetRules` (kiểm nhập; revenue chỉ cho company / salesperson vì chứng từ gắn nhân viên bán hàng là đối tượng, không gắn người dùng; won_value cho company / owner / team; khoảng kỳ; tỷ lệ thời gian; dự báo theo tốc độ). `CrmTargetEndpoints`: GET `/crm/targets` (thực hiện, %, kế hoạch đến nay, run rate, pipeline có trọng số — null với nhân viên bán hàng, còn thiếu; phạm vi xem theo CrmScope + nhóm), `/crm/targets/subjects`, POST / PUT / DELETE (crm.edit + crm.all), GET `/crm/forecast?months=` (theo tháng, quá hạn, chưa có ngày, theo người phụ trách; CrmScope). Doanh thu = trade_lines.net_vnd HD − TL đã ghi sổ (như Phân hạng).
+- Web `CrmTargetScreens.tsx` (crm/targets).
+- Kiểm: 1576 unit (thêm Target_rules); live **t272** (đơn vị T272) TẤT CẢ OK; UI **erp-272** TẤT CẢ OK; clean về mốc.
+
 ## 2026-12-14 — Claude — CRM đợt 2 (3): quy tắc chăm sóc tự động (230)
 - Migration **229** (`crm_care_rules`: sự kiện no_purchase / after_invoice / birthday / case_resolved / contract_end, số ngày, nhóm khách, loại việc, nội dung có biến, giao fixed / owner + người nhận mặc định, hạn ngày + giờ, ngày áp dụng, đang dùng; `crm_care_log` unique (rule_id, ref_key) chặn trùng; trigger nhật ký thay đổi). Số lần tạo lấy từ log (không cập nhật dòng quy tắc mỗi lần chạy).
 - `Domain/Crm.cs` `CareRules` (sự kiện + giới hạn số ngày, kiểm nhập, Render biến). `CrmCareEndpoints` (GET danh sách + meta, POST / PUT / DELETE — crm.edit + crm.all, GET `/{id}/preview`, POST `/run?ruleId=`, GET `/log`), `CrmCareService` (ứng viên theo SQL từng sự kiện, ngày theo giờ VN, khoá advisory theo đơn vị, tối đa 500 việc / quy tắc / lần, kiểm toán 'run'); tác vụ nền **crm-care-rules** (60 phút, `CrmCare:Enabled`, `CrmCare:IntervalMinutes`) → t237 JOBS + erp-237 = 19.
