@@ -997,3 +997,8 @@
 - Không đưa dữ liệu nhạy cảm vào thông điệp ngoại lệ (giá trị dòng, mật khẩu, token): thông điệp được lưu và có thể gửi AI (đã che theo chính sách AI) / email quản trị.
   Query string được che theo `ErrorRules.SensitiveKey` (code, state, token, ticket, password, secret, key…); thân yêu cầu không lưu.
 - Gom nhóm: số / GUID / hex dài trong thông điệp và đoạn đường dẫn → `#` / `{id}`; vị trí gom theo tên tệp (không số dòng). Đổi quy tắc chuẩn hoá làm lỗi cũ / mới tách nhóm.
+
+## Passkey / WebAuthn (216)
+- API chung đổi tên trường sang snake_case: tuỳ chọn đưa thẳng cho `navigator.credentials` phải trả bằng `PasskeyEndpoints.WebAuthnJson` (PropertyNamingPolicy = null). Dữ liệu từ trình duyệt gửi lên vẫn snake_case (client_data_json…), nhị phân dạng base64url.
+- Trình duyệt không gửi header Origin với GET cùng nguồn — gợi ý RP ID / origin lấy ở web (window.location), không ở máy chủ.
+- Thử nghiệm WebAuthn: API dùng thiết bị giả Python thuần (tests/live/t257.py), UI dùng CDP `WebAuthn.addVirtualAuthenticator` (ui/erp-257-shot.js).

@@ -215,6 +215,7 @@ public static class LoginSecurityEndpoints
         IpAccessEndpoints.Map(g);
         LdapEndpoints.Map(g);
         SsoEndpoints.Map(g);
+        PasskeyEndpoints.MapAdmin(g);
 
         g.MapPut("/policy", async (HttpContext ctx, Db db, SessionGuard guard, LoginPolicyInput i) =>
         {
@@ -339,6 +340,7 @@ public static class LoginSecurityEndpoints
             delete from password_change_challenges where expires_at < now() - interval '1 day';
             delete from mfa_trusted_devices where (revoked_at is not null or expires_at < now()) and created_at < now() - make_interval(days => @d);
             delete from login_devices where last_at < now() - make_interval(days => @d);
+            delete from passkey_challenges where expires_at < now() - interval '1 hour';
             """, new { d = p.HistoryDays });
     }
 }

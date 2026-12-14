@@ -46,6 +46,7 @@ public static class LoginRules
         ["sso_unlinked"] = "Đăng nhập SSO đúng nhưng không khớp tài khoản ERP",
         ["sso_error"] = "Đăng nhập SSO không thành công",
         ["sso_only"] = "Tài khoản bắt buộc đăng nhập SSO nhưng dùng mật khẩu",
+        ["passkey"] = "Đăng nhập bằng passkey không thành công",
     };
 
     /// <summary>
@@ -136,12 +137,13 @@ public static class DeviceRules
 
     public static readonly IReadOnlyDictionary<string, string> MethodLabels = new Dictionary<string, string>
     {
-        ["password"] = "mật khẩu", ["trusted-device"] = "mật khẩu (thiết bị tin cậy)", ["ldap"] = "thư mục công ty", ["sso"] = "đăng nhập một lần (SSO)",
+        ["password"] = "mật khẩu", ["trusted-device"] = "mật khẩu (thiết bị tin cậy)", ["ldap"] = "thư mục công ty", ["sso"] = "đăng nhập một lần (SSO)", ["passkey"] = "passkey",
     };
 
     public static string MethodLabel(string method)
         => MethodLabels.TryGetValue(method, out var l) ? l
             : method.StartsWith("ldap") ? "thư mục công ty" + (method.Contains("-mfa-") ? " + xác thực 2 lớp" : " (thiết bị tin cậy)")
+            : method.StartsWith("passkey") ? "passkey" + (method.Contains("-mfa-") ? " + xác thực 2 lớp" : " (thiết bị tin cậy)")
             : method.StartsWith("mfa") ? "mật khẩu + xác thực 2 lớp" : method;
 }
 

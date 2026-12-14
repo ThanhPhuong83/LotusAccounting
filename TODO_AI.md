@@ -6,6 +6,7 @@
 - **A4** (người dùng 13/12: làm cả SSO OIDC + LDAP/AD + giới hạn IP; SSO / LDAP chỉ khớp tài khoản có sẵn; SSO tin 2 lớp của nhà cung cấp, LDAP theo 2 lớp ERP;
   IP chung + theo vai trò): **giới hạn IP xong (188)**, **LDAP / AD xong (189)**, **SSO OpenID Connect xong (190)** — A4 xong.
   SSO còn có thể: ~~tuỳ chọn chỉ cho đăng nhập SSO~~ (xong 14/12 — 214), ~~đăng xuất cả phía nhà cung cấp (end_session)~~ (xong 14/12 — 214; còn có thể: front-channel / back-channel logout từ nhà cung cấp), SAML 2.0.
+  ~~Passkey / WebAuthn~~ (xong 14/12 — 216; còn có thể: passkey làm lớp 2 sau mật khẩu, tự động gợi ý passkey trong ô tên đăng nhập (conditional mediation), danh sách AAGUID → tên hãng thiết bị, bắt buộc passkey theo vai trò).
   LDAP còn có thể: ~~StartTLS~~ + CA nội bộ (xong 14/12 — 215), nhiều máy chủ dự phòng, ~~khớp nhóm AD → vai trò~~ (xong 14/12 — 215; còn có thể: nhóm lồng nhau qua LDAP_MATCHING_RULE_IN_CHAIN, gán đơn vị theo nhóm), đồng bộ theo lịch.
   Giới hạn IP còn có thể: dải riêng theo từng người dùng, giới hạn theo đơn vị, chỉ cảnh báo thay vì chặn, nhận IP qua nhiều tầng proxy (Cloudflare / cân bằng tải — cần KnownNetworks).
 - B5 còn có thể: luồng cho nhận xét tài chính; ước số token viết dở khi dừng (Claude chỉ báo ở cuối lượt — hiện ghi 0, chuẩn OpenAI cả token đọc cũng ghi 0);

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Đăng nhập bằng passkey (WebAuthn / FIDO2)
+- **Phiên đăng nhập › Passkey** (quản trị): bật đăng nhập bằng passkey, khai *RP ID* (tên miền gắn passkey) và các địa chỉ trang web được phép (https; http chỉ cho localhost khi thử) — mặc định điền theo trang đang mở; chọn passkey có tính là đã qua xác thực 2 lớp không (mặc định có — passkey gồm thiết bị + vân tay / khuôn mặt / PIN, chống trang giả mạo); số phút sau khi đăng nhập được thêm passkey (mặc định 15). Danh sách passkey của mọi người dùng, nút **Thu hồi**. Đổi RP ID khi đã có passkey → cảnh báo passkey cũ hết dùng.
+- **Menu tài khoản › Passkey**: người dùng tự đặt tên và thêm passkey (tối đa 10; chỉ trong vài phút sau khi đăng nhập — lộ phiên cũ cũng không gắn được passkey lạ), đổi tên, xoá; xem loại (gắn thiết bị / đồng bộ / khoá bảo mật rời) và lần dùng cuối.
+- **Trang đăng nhập** có nút **Đăng nhập bằng passkey**: không cần nhập tên hay mật khẩu — trình duyệt hỏi chọn passkey rồi xác minh trên thiết bị. Khoá do đăng nhập sai, giới hạn IP, SSO bắt buộc, phải đổi mật khẩu vẫn áp dụng; chữ ký sai tính vào số lần đăng nhập sai; bộ đếm chữ ký lùi (dấu hiệu thiết bị bị sao chép) bị từ chối và ghi nhật ký. Lịch sử đăng nhập hiện cách *Passkey*.
+
 ## 2026-12-14 — LDAP: StartTLS, CA nội bộ, vai trò theo nhóm thư mục
 - **Phiên đăng nhập › LDAP / AD › Mã hoá kết nối**: chọn *Không mã hoá* / *LDAPS (SSL)* / *StartTLS* (nâng cấp trên cổng 389 trước mọi lần bind — mật khẩu không đi dạng chữ thường). Máy chủ không hỗ trợ StartTLS → báo lỗi, không gửi mật khẩu.
 - Ô **Chứng chỉ CA nội bộ (PEM)**: máy chủ thư mục dùng chứng chỉ do CA của công ty cấp thì dán CA vào đây; màn hiện tên CA đã lưu và hạn. Tên máy chủ luôn phải khớp chứng chỉ. Lưu ý: từ bản này LDAPS kiểm chứng chỉ máy chủ đầy đủ — chứng chỉ không hợp lệ / tự ký mà chưa khai CA thì không kết nối được.

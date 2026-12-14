@@ -291,7 +291,7 @@ public sealed class MfaService(IDataProtectionProvider dp, IConfiguration config
             }
             if (await conn.ExecuteAsync("update mfa_challenges set used_at = now() where id = @Id and used_at is null", new { c.Id }) == 0)
                 throw new ErpException("Phiên xác minh đã được dùng. Hãy đăng nhập lại.", 410);
-            return await SystemEndpoints.IssueSessionAsync(ctx, conn, tokens, guard, policy, u, (c.FirstFactor == "ldap" ? "ldap-mfa-" : "mfa-") + method,
+            return await SystemEndpoints.IssueSessionAsync(ctx, conn, tokens, guard, policy, u, (c.FirstFactor is "ldap" or "passkey" ? c.FirstFactor + "-mfa-" : "mfa-") + method,
                 i.TrustDevice && p.TrustedDays > 0 ? p.TrustedDays : 0, recovery);
         });
 

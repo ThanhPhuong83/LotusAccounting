@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Building2, KeyRound, LogIn, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Building2, Fingerprint, KeyRound, LogIn, ShieldCheck } from 'lucide-react';
 import { ApiError, LOGOUT_REASON_KEY, errorText, get, post } from '../lib/api';
 import { setSession, type Company, type User } from '../lib/session';
 import { AppCredit, SupportLinks } from '../components/AppFooter';
 import { useSupport } from '../lib/support';
 import type { PasswordPolicy } from '../lib/password';
 import { NewPasswordFields } from '../components/NewPasswordFields';
+import { getPasskey, passkeyError, passkeySupported, type GetOptions } from '../lib/webauthn';
 
 type LoginResult = { token: string; expires: string; user: User; companies: Company[]; device_token?: string | null; recovery_codes?: string[] | null };
 /** Mật khẩu đúng nhưng phải qua lớp 2 (182). */
@@ -54,9 +55,11 @@ export function Login() {
   const [newPw2, setNewPw2] = useState('');
   const [sso, setSso] = useState<SsoButton[]>([]);
   const [ssoBusy, setSsoBusy] = useState(false);
+  const [passkey, setPasskey] = useState(false);
 
   useEffect(() => {
     get<SsoButton[]>('/auth/sso/providers').then(setSso).catch(() => setSso([]));
+    if (passkeySupported()) get<{ enabled: boolean }>('/auth/passkey/config').then((c) => setPasskey(c.enabled)).catch(() => setPasskey(false));
     const ticket = takeSsoTicket();
     if (ticket === null) return;
     if (!ticket) return setErr('Đăng nhập SSO không thành công. Hãy thử lại.');
@@ -70,7 +73,7 @@ export function Login() {
 
   function enter(r: LoginResult) {
     sessionStorage.removeItem('erp.pwBannerHidden');   // nhắc mật khẩu hiện lại sau mỗi lần đăng nhập
-    if (r.device_token) localStorage.setItem(deviceKey(username), r.device_token);
+    if (r.device_token) localStorage.setItem(deviceKey(r.user?.username ?? username), r.device_token);
     const lastCompany = Number(localStorage.getItem('erp.lastCompany'));
     const companyId = r.companies.find((c) => c.id === lastCompany)?.id ?? r.companies[0]?.id ?? null;
     const { token, expires, user, companies } = r;
@@ -102,13 +105,9 @@ export function Login() {
     }
   }
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    void run(async () => {
-      const r = await post<Step>('/auth/login', {
-        username, password, device_token: localStorage.getItem(deviceKey(username)),
-      });
-      if ('password_change' in r) startPwChange(r.password_change);
+  /** Bước sau khi đã xác thực bước 1 (mật khẩu / LDAP / passkey): đổi mật khẩu, lớp 2 hoặc vào. */
+  async function next(r: Step) {
+    if ('password_change' in r) startPwChange(r.password_change);
       else if ('mfa' in r) {
         setMfa(r.mfa);
         setCode('');
@@ -117,6 +116,24 @@ export function Login() {
         const m = r.mfa.methods.includes('totp') ? 'totp' : r.mfa.methods.includes('email') ? 'email' : 'enroll';
         await choose(m, r.mfa);
       } else enter(r);
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    void run(async () => {
+      await next(await post<Step>('/auth/login', {
+        username, password, device_token: localStorage.getItem(deviceKey(username)),
+      }));
+    });
+  }
+
+  /** Đăng nhập bằng passkey (216): không cần tên / mật khẩu — trình duyệt hỏi chọn passkey + vân tay / khuôn mặt / PIN. */
+  function loginPasskey() {
+    void run(async () => {
+      const o = await post<{ public_key: GetOptions }>('/auth/passkey/options');
+      let cred;
+      try { cred = await getPasskey(o.public_key); } catch (ex) { throw new Error(passkeyError(ex)); }
+      await next(await post<Step>('/auth/passkey/login', cred));
     });
   }
 
@@ -261,9 +278,14 @@ export function Login() {
           <LogIn size={16} /> {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
         </button>
         {ssoBusy && <div className="check-strip ok" data-testid="sso-busy">Đang hoàn tất đăng nhập một lần (SSO)…</div>}
-        {sso.length > 0 && (
+        {(sso.length > 0 || passkey) && (
           <div className="login-sso" data-testid="sso-buttons">
             <div className="login-sep"><span>hoặc</span></div>
+            {passkey && (
+              <button type="button" className="btn btn-block" disabled={busy || ssoBusy} onClick={loginPasskey} data-testid="login-passkey">
+                <Fingerprint size={16} /> Đăng nhập bằng passkey
+              </button>
+            )}
             {sso.map((p) => (
               <a key={p.id} className="btn btn-block" href={`/api/auth/sso/${p.id}/start`} data-testid={`sso-${p.id}`}>
                 <Building2 size={16} /> Đăng nhập bằng {p.name}
