@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo đề xuất chờ duyệt + thư kết quả lịch hỏi trợ lý (222)
+- Migration **222** (`ai_schedules.notify` none / actions / always, mặc định actions; `last_mail`; kế tiếp 223).
+  Domain `AiSchedule.cs`: NotifyLabels, ShouldNotify, Mail (tiêu đề + HTML — mã hoá bằng HtmlEncoder UnicodeRanges.All để giữ chữ Việt, cắt 20.000 ký tự, liên kết App:PublicBaseUrl/#/ai/assistant). `AiScheduleService.NotifyAsync` (email tài khoản, Mailer.LoadAsync / EnsureReady / SendAsync kind 'ai-schedule'; lỗi → ghi last_mail, không đổi trạng thái chạy). Endpoint lịch: notify trong POST / PUT (quản trị không đổi được của người khác), GET trả notify, notify_label, last_mail, notify_options. Trạng thái trợ lý trả `agent.pending` (đề xuất chờ chính người hỏi duyệt, còn hạn).
+  Web: nút + hộp "đề xuất chờ bạn duyệt" (PendingDialog dùng ActionCard), form lịch thêm ô gửi email, danh sách lịch hiện cách gửi + kết quả gửi thư.
+- Test: AiScheduleTests.Notify_and_mail — 1548 đạt. Live: `t263.py` (đơn vị T263, SMTP giả smtp_sink.py cổng 2563) TẤT CẢ OK, clean về mốc; `ui/erp-263-shot.js <cid T263>` TẤT CẢ OK. Hồi quy t261 + erp-261 TẤT CẢ OK.
+
 ## 2026-12-14 — Claude — Agent AI: trả lại hàng, sửa hoá đơn nháp, đơn hàng (221)
 - Migration **221** (`ai_actions.kind` thêm trade_update, order_draft; kế tiếp 222).
   Domain: TradeTypeCodes thêm TL, TM; OrderTypeCodes SO / PO / QT (+ tên); TradeProposal.SourceVoucherNo (chỉ TL / TM); ParseOrder; dòng hàng dùng chung TradeLines; ValidateSettings / UsableKinds theo nhóm loại chứng từ.

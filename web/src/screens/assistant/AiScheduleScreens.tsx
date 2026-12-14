@@ -9,12 +9,13 @@ type Sched = {
   id: number; owner: string; name: string; prompt: string; frequency: 'daily' | 'weekly' | 'monthly'; weekday: number | null; month_day: number | null; hour: number;
   active: boolean; schedule: string; next_run_at: string | null; last_run_at: string | null; last_status: string | null; last_status_label: string | null;
   last_error: string | null; last_conversation_id: number | null; last_actions: number | null; mine: boolean;
+  notify: 'none' | 'actions' | 'always'; notify_label: string; last_mail: string | null;
 };
-type List = { allowed: boolean; max_per_user: number; max_prompt: number; rows: Sched[] };
-type Form = { id?: number; name: string; prompt: string; frequency: Sched['frequency']; weekday: number; month_day: number; hour: number; active: boolean };
+type List = { allowed: boolean; max_per_user: number; max_prompt: number; rows: Sched[]; notify_options?: { code: string; label: string }[] };
+type Form = { id?: number; name: string; prompt: string; frequency: Sched['frequency']; weekday: number; month_day: number; hour: number; active: boolean; notify: Sched['notify'] };
 
 const DAYS = ['', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'];
-const EMPTY: Form = { name: '', prompt: '', frequency: 'daily', weekday: 1, month_day: 1, hour: 8, active: true };
+const EMPTY: Form = { name: '', prompt: '', frequency: 'daily', weekday: 1, month_day: 1, hour: 8, active: true, notify: 'actions' };
 
 export function SchedulesDialog({ onClose, onOpenConversation }: { onClose: () => void; onOpenConversation: (id: number) => void }) {
   const [data, setData] = useState<List | null>(null);
@@ -24,7 +25,7 @@ export function SchedulesDialog({ onClose, onOpenConversation }: { onClose: () =
   useEffect(() => { load(); }, [load]);
 
   const body = (f: Form) => ({
-    name: f.name, prompt: f.prompt, frequency: f.frequency, hour: f.hour, active: f.active,
+    name: f.name, prompt: f.prompt, frequency: f.frequency, hour: f.hour, active: f.active, notify: f.notify,
     weekday: f.frequency === 'weekly' ? f.weekday : null, month_day: f.frequency === 'monthly' ? f.month_day : null,
   });
   async function save() {
@@ -73,7 +74,7 @@ export function SchedulesDialog({ onClose, onOpenConversation }: { onClose: () =
     }
   }
   const toForm = (s: Sched): Form => ({ id: s.id, name: s.name, prompt: s.prompt, frequency: s.frequency, weekday: s.weekday ?? 1, month_day: s.month_day ?? 1,
-    hour: s.hour, active: s.active });
+    hour: s.hour, active: s.active, notify: s.notify });
 
   return (
     <Dialog title={<><CalendarClock size={16} /> Lịch hỏi trợ lý</>} onClose={onClose} width={900}>
@@ -110,6 +111,12 @@ export function SchedulesDialog({ onClose, onOpenConversation }: { onClose: () =
             <label className="fld" style={{ gridColumn: '1 / -1' }}><span>Câu hỏi cho trợ lý (tối đa {data?.max_prompt ?? 2000} ký tự)</span>
               <textarea className="inp" rows={4} maxLength={data?.max_prompt ?? 2000} value={form.prompt} data-testid="ai-sched-prompt"
                 placeholder="VD: Liệt kê khách hàng có nợ quá hạn trên 30 ngày, tổng số tiền từng khách." onChange={(e) => setForm({ ...form, prompt: e.target.value })} /></label>
+            <label className="fld"><span>Gửi email kết quả cho bạn</span>
+              <select className="inp" value={form.notify} data-testid="ai-sched-notify" onChange={(e) => setForm({ ...form, notify: e.target.value as Form['notify'] })}>
+                {(data?.notify_options ?? [{ code: 'none', label: 'Không gửi email' }, { code: 'actions', label: 'Gửi email khi có đề xuất chờ duyệt' }, { code: 'always', label: 'Gửi email mỗi lần chạy' }])
+                  .map((o) => <option key={o.code} value={o.code}>{o.label}</option>)}
+              </select>
+              <span className="muted small">Thư gửi tới email tài khoản của bạn, qua thư của đơn vị; nội dung gồm câu trả lời của trợ lý (số liệu thật).</span></label>
             <label className="fld-check"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Đang chạy</label>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'end' }}>
               <button className="btn" onClick={() => setForm(null)}>Huỷ</button>
@@ -125,11 +132,12 @@ export function SchedulesDialog({ onClose, onOpenConversation }: { onClose: () =
                   <tr key={s.id} data-testid={`ai-sched-row-${s.id}`}>
                     <td><b>{s.name}</b>{!s.mine && <div className="muted small">{s.owner}</div>}{!s.active && <div><span className="badge">Tạm dừng</span></div>}</td>
                     <td className="small" style={{ maxWidth: 260 }}>{s.prompt.length > 120 ? s.prompt.slice(0, 120) + '…' : s.prompt}</td>
-                    <td className="small">{s.schedule}</td>
+                    <td className="small">{s.schedule}<div className="muted">{s.notify_label}</div></td>
                     <td className="small" data-testid={`ai-sched-last-${s.id}`}>
                       {s.last_run_at ? fmtDateTime(s.last_run_at) : '—'}{s.last_status_label ? <> · {s.last_status_label}</> : null}
                       {s.last_actions ? <> · <b>{s.last_actions} đề xuất</b></> : null}
                       {s.last_error && <div className="text-err">{s.last_error}</div>}
+                      {s.last_mail && <div className={s.last_mail.startsWith('Đã gửi') ? 'muted' : 'text-err'} data-testid={`ai-sched-mail-${s.id}`}>{s.last_mail}</div>}
                       {s.last_conversation_id && s.mine && (
                         <div><button className="link-btn" data-testid={`ai-sched-open-${s.id}`} onClick={() => { onOpenConversation(s.last_conversation_id!); onClose(); }}>
                           <MessageSquare size={12} /> Xem kết quả</button></div>

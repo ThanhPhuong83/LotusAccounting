@@ -47,6 +47,9 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
         var a = await ConfigAsync(conn, companyId);
         var docs = await conn.ExecuteScalarAsync<int>("select count(*) from ai_knowledge where is_active and (company_id is null or company_id = @companyId)", new { companyId });
         var agent = await AssistantAgent.SettingsAsync(conn, companyId);
+        // Đề xuất của trợ lý đang chờ chính người này duyệt (222) — màn trợ lý nhắc.
+        var pending = await conn.ExecuteScalarAsync<int>(
+            "select count(*) from ai_actions where company_id = @companyId and user_id = @userId and status = 'pending' and expires_at > now()", new { companyId, userId });
         return new
         {
             enabled = opt.Enabled && q.SystemEnabled && q.UserEnabled, configured = gw.Ready(c, hasKey), model = c.Model, provider = c.Kind,
@@ -61,7 +64,7 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
             {
                 enabled = AssistantAgent.Usable(can, agent), voucher_types = agent.Enabled ? agent.VoucherTypes : [],
                 actions = AssistantAgent.UsableKinds(can, agent).Select(k => new { code = k, label = AiAgentRules.KindLabels[k] }),
-                schedules = agent.Schedules,
+                schedules = agent.Schedules, pending,
             },
         };
     }

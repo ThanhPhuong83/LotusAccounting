@@ -5,13 +5,14 @@ import { ApiError, del, errorText, get, postStream } from '../../lib/api';
 import { fmtDateTime, fmtMoney } from '../../lib/format';
 import { ActionCard, type AgentAction } from './AiAgentScreens';
 import { SchedulesDialog } from './AiScheduleScreens';
+import { Dialog } from '../../components/ui';
 
 type Status = {
   enabled: boolean; configured: boolean; model: string; provider: string; provider_label: string;
   quota: { limit: number; used: number; user_enabled: boolean };
   tools?: { allowed: number; total: number }; privacy?: boolean;
   assistant?: { name: string; greeting: string; suggestions: string[] }; knowledge?: { documents: number };
-  agent?: { enabled: boolean; voucher_types: string[]; actions?: { code: string; label: string }[]; schedules?: boolean };
+  agent?: { enabled: boolean; voucher_types: string[]; actions?: { code: string; label: string }[]; schedules?: boolean; pending?: number };
 };
 type Conversation = { id: number; title: string; created_at: string; updated_at: string };
 type Trace = { name: string; input: Record<string, unknown>; is_error: boolean; summary: string; action_id?: number | null };
@@ -51,6 +52,7 @@ export function AssistantScreen() {
   const [busy, setBusy] = useState(false);
   const [actions, setActions] = useState<Record<number, AgentAction>>({});
   const [schedOpen, setSchedOpen] = useState(false);
+  const [pendingOpen, setPendingOpen] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const ready = !!status?.enabled && !!status?.configured;
@@ -179,6 +181,11 @@ export function AssistantScreen() {
         {status?.agent?.schedules && (
           <button className="btn ai-new" onClick={() => setSchedOpen(true)} disabled={busy} data-testid="ai-sched-open"><CalendarClock size={15} /> Lịch hỏi định kỳ</button>
         )}
+        {!!status?.agent?.pending && (
+          <button className="btn ai-new ai-pending" onClick={() => setPendingOpen(true)} data-testid="ai-pending">
+            <TriangleAlert size={15} /> {status.agent.pending} đề xuất chờ bạn duyệt</button>
+        )}
+        {pendingOpen && <PendingDialog onClose={() => { setPendingOpen(false); loadStatus(); }} onOpenConversation={(id) => { setPendingOpen(false); loadStatus(); open(id); }} />}
         {schedOpen && <SchedulesDialog onClose={() => { setSchedOpen(false); loadConvs(); }} onOpenConversation={(id) => { loadConvs(); open(id); }} />}
         <div className="ai-convs">
           {convs.map((c) => (
@@ -241,6 +248,24 @@ export function AssistantScreen() {
         </div>
       </section>
     </div>
+  );
+}
+
+/** Đề xuất của trợ lý đang chờ bạn duyệt (222) — mọi hội thoại, kể cả lịch hỏi chạy khi bạn vắng mặt. */
+function PendingDialog({ onClose, onOpenConversation }: { onClose: () => void; onOpenConversation: (id: number) => void }) {
+  const [rows, setRows] = useState<AgentAction[] | null>(null);
+  useEffect(() => { get<AgentAction[]>('/assistant/actions?status=pending').then(setRows, (e) => toast(errorText(e), 'error')); }, []);
+  return (
+    <Dialog title="Đề xuất của trợ lý chờ bạn duyệt" onClose={onClose} width={860}>
+      <div data-testid="ai-pending-list">
+        {rows === null ? <div className="muted">Đang tải…</div> : rows.length === 0 ? <div className="muted">Không còn đề xuất nào chờ duyệt.</div> : rows.map((a) => (
+          <div key={a.id}>
+            <ActionCard a={a} onChange={(x) => setRows((rs) => (rs ?? []).map((r) => (r.id === x.id ? x : r)))} />
+            {a.conversation_id && <button className="link-btn small" onClick={() => onOpenConversation(a.conversation_id!)}>Mở hội thoại của đề xuất này</button>}
+          </div>
+        ))}
+      </div>
+    </Dialog>
   );
 }
 

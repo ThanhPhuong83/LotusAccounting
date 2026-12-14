@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo đề xuất của trợ lý chờ duyệt (trong phần mềm và qua email)
+- **Trợ lý AI**: khi có đề xuất của trợ lý đang chờ bạn duyệt (từ hội thoại hoặc từ lịch hỏi chạy lúc bạn vắng mặt), màn trợ lý hiện nút **"N đề xuất chờ bạn duyệt"** — bấm để xem các thẻ đề xuất, Duyệt / Từ chối ngay hoặc mở hội thoại của đề xuất.
+- **Lịch hỏi định kỳ** có ô **Gửi email kết quả cho bạn**: không gửi / gửi khi có đề xuất chờ duyệt (mặc định) / gửi mỗi lần chạy. Thư gửi tới email tài khoản của người đặt lịch qua cấu hình thư của đơn vị, gồm câu trả lời của trợ lý, số đề xuất chờ duyệt và liên kết mở Trợ lý AI (khi máy chủ đặt `App__PublicBaseUrl`). Danh sách lịch hiện kết quả gửi thư lần chạy trước (đã gửi tới …, hoặc lý do không gửi được: tài khoản chưa có email, đơn vị chưa bật gửi thư…); lỗi gửi thư không làm hỏng lần chạy.
+
 ## 2026-12-14 — Trợ lý AI: trả lại hàng, sửa hoá đơn nháp, đơn hàng / báo giá
 - Trợ lý AI **đề xuất** thêm (vẫn chỉ thực hiện khi người hỏi bấm Duyệt):
   - **Hàng bán bị trả lại (TL) / trả lại hàng mua (TM)** nháp; có thể nêu số hoá đơn gốc — dòng trả lại gắn với dòng hoá đơn gốc, đơn giá / thuế suất / kho lấy theo hoá đơn gốc. Hoá đơn gốc phải đã ghi sổ, đúng khách / nhà cung cấp, có mặt hàng trả lại.

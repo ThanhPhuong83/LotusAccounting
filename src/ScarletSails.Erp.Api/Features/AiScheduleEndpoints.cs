@@ -11,13 +11,13 @@ namespace ScarletSails.Erp.Api.Features;
 /// (dựng lại từ vai trò như lúc đăng nhập). Trợ lý chỉ đọc số liệu và tạo đề xuất chờ chính người đó duyệt — lịch không bao giờ tự duyệt.
 /// Người lập bị khoá / mất quyền / không còn vào đơn vị / bị giới hạn phạm vi dữ liệu, hoặc quản trị tắt lịch cho đơn vị → lịch tạm dừng.
 /// </summary>
-public sealed class AiScheduleService(Db db, AssistantService ai, ILogger<AiScheduleService> log)
+public sealed class AiScheduleService(Db db, AssistantService ai, IConfiguration cfg, ILogger<AiScheduleService> log)
 {
-    private sealed record Row(int Id, int CompanyId, int UserId, string Name, string Prompt, string Frequency, int? Weekday, int? MonthDay, int Hour);
+    private sealed record Row(int Id, int CompanyId, int UserId, string Name, string Prompt, string Frequency, int? Weekday, int? MonthDay, int Hour, string Notify);
 
     private const string Cols = """
         id as "Id", company_id as "CompanyId", user_id as "UserId", name as "Name", prompt as "Prompt", frequency as "Frequency",
-        weekday::int as "Weekday", month_day::int as "MonthDay", hour::int as "Hour"
+        weekday::int as "Weekday", month_day::int as "MonthDay", hour::int as "Hour", notify as "Notify"
         """;
 
     public static DateTime NextRunUtc(AiScheduleInput i, DateTime utcNow)
@@ -90,6 +90,28 @@ public sealed class AiScheduleService(Db db, AssistantService ai, ILogger<AiSche
         return (null, principal);
     }
 
+    /// <summary>Gửi thư kết quả cho chính người đặt lịch (thư của đơn vị). Trả mô tả kết quả để hiện ở lịch; lỗi gửi không làm hỏng lần chạy.</summary>
+    private async Task<string> NotifyAsync(NpgsqlConnection conn, Row s, string answer, int actions, CancellationToken ct)
+    {
+        var to = await conn.ExecuteScalarAsync<string?>("select nullif(trim(email), '') from users where id = @UserId", new { s.UserId });
+        if (to is null) return "Không gửi thư: tài khoản chưa có email.";
+        var mail = await Mailer.LoadAsync(conn, s.CompanyId);
+        try { Mailer.EnsureReady(mail); }
+        catch (ErpException e) { return "Không gửi thư: " + e.Message; }
+        var company = await conn.ExecuteScalarAsync<string>("select name from companies where id = @CompanyId", new { s.CompanyId }) ?? "";
+        var (subject, html) = AiScheduleRules.Mail(s.Name, company, TodoDigest.VnNow(DateTime.UtcNow), answer, actions, cfg["App:PublicBaseUrl"]?.TrimEnd('/'));
+        try
+        {
+            await Mailer.SendAsync(conn, s.CompanyId, mail!, "ai-schedule", to, subject, html, ct);
+            return "Đã gửi thư tới " + to;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning(e, "Gửi thư lịch hỏi trợ lý #{Id} lỗi", s.Id);
+            return "Gửi thư lỗi: " + (e is ErpException ? e.Message : "không gửi được qua máy chủ thư của đơn vị.");
+        }
+    }
+
     private async Task<RunResult> RunAsync(Row s, CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(ct);
@@ -110,9 +132,11 @@ public sealed class AiScheduleService(Db db, AssistantService ai, ILogger<AiSche
             var r = await ai.ChatAsync(s.CompanyId, s.UserId, can, new ChatInput(null, s.Prompt), ct, null,
                 title: "[Lịch] " + (s.Name.Length > 70 ? s.Name[..70] + "…" : s.Name), scheduled: true);
             var actions = await conn.ExecuteScalarAsync<int>("select count(*) from ai_actions where conversation_id = @cid", new { cid = r.ConversationId });
+            var mail = AiScheduleRules.ShouldNotify(s.Notify, actions) ? await NotifyAsync(conn, s, r.Answer, actions, ct) : null;
             await conn.ExecuteAsync("""
-                update ai_schedules set last_run_at = now(), last_status = 'ok', last_error = null, last_conversation_id = @cid, last_actions = @actions where id = @Id
-                """, new { cid = r.ConversationId, actions, s.Id });
+                update ai_schedules set last_run_at = now(), last_status = 'ok', last_error = null, last_conversation_id = @cid, last_actions = @actions, last_mail = @mail
+                where id = @Id
+                """, new { cid = r.ConversationId, actions, mail, s.Id });
             return new("ok", r.ConversationId, actions, null);
         }
         catch (ErpException e) when (e.Status == 429 && e.Message.StartsWith("Trợ lý đang", StringComparison.Ordinal))
@@ -152,7 +176,7 @@ public static class AiScheduleEndpoints
             var rows = await conn.QueryAsync("""
                 select s.id, s.user_id, coalesce(nullif(u.full_name, ''), u.username) as owner, s.name, s.prompt, s.frequency, s.weekday::int as weekday,
                        s.month_day::int as month_day, s.hour::int as hour, s.active, s.next_run_at, s.last_run_at, s.last_status, s.last_error,
-                       s.last_conversation_id, s.last_actions, s.created_at
+                       s.last_conversation_id, s.last_actions, s.created_at, s.notify, s.last_mail
                 from ai_schedules s join users u on u.id = s.user_id
                 where s.company_id = @companyId and (@everyone or s.user_id = @userId) order by s.name, s.id
                 """, new { companyId = ctx.CompanyId(), userId = ctx.UserId(), everyone });
@@ -160,6 +184,7 @@ public static class AiScheduleEndpoints
             return Results.Ok(new
             {
                 allowed, max_per_user = AiScheduleRules.MaxPerUser, max_prompt = AiScheduleRules.MaxPrompt,
+                notify_options = AiScheduleRules.NotifyLabels.Select(x => new { code = x.Key, label = x.Value }),
                 rows = rows.Select(r => new
                 {
                     id = (int)r.id, user_id = (int)r.user_id, owner = (string)r.owner, name = (string)r.name, prompt = (string)r.prompt, frequency = (string)r.frequency,
@@ -168,6 +193,7 @@ public static class AiScheduleEndpoints
                     next_run_at = (DateTime?)r.next_run_at, last_run_at = (DateTime?)r.last_run_at, last_status = (string?)r.last_status,
                     last_status_label = r.last_status is string ls ? AiScheduleRules.StatusLabels[ls] : null, last_error = (string?)r.last_error,
                     last_conversation_id = (long?)r.last_conversation_id, last_actions = (int?)r.last_actions, mine = (int)r.user_id == ctx.UserId(),
+                    notify = (string)r.notify, notify_label = AiScheduleRules.NotifyLabels[(string)r.notify], last_mail = (string?)r.last_mail,
                 }),
             });
         });
@@ -183,9 +209,9 @@ public static class AiScheduleEndpoints
                 >= AiScheduleRules.MaxPerUser)
                 throw new ErpException($"Mỗi người tối đa {AiScheduleRules.MaxPerUser} lịch ở một đơn vị — xoá bớt lịch không dùng.");
             var id = await conn.ExecuteScalarAsync<int>("""
-                insert into ai_schedules(company_id, user_id, name, prompt, frequency, weekday, month_day, hour, active, next_run_at)
-                values (@companyId, @userId, @Name, @Prompt, @Frequency, @Weekday, @MonthDay, @Hour, @Active, @next) returning id
-                """, new { companyId, userId, i.Name, i.Prompt, i.Frequency, i.Weekday, i.MonthDay, i.Hour, i.Active, next = AiScheduleService.NextRunUtc(i, DateTime.UtcNow) });
+                insert into ai_schedules(company_id, user_id, name, prompt, frequency, weekday, month_day, hour, active, next_run_at, notify)
+                values (@companyId, @userId, @Name, @Prompt, @Frequency, @Weekday, @MonthDay, @Hour, @Active, @next, @Notify) returning id
+                """, new { companyId, userId, i.Name, i.Prompt, i.Frequency, i.Weekday, i.MonthDay, i.Hour, i.Active, next = AiScheduleService.NextRunUtc(i, DateTime.UtcNow), i.Notify });
             await Audit.WriteAsync(conn, null, companyId, userId, "create", "ai_schedule", id, $"{i.Name} — {AiScheduleRules.Describe(i.Frequency!, i.Weekday, i.MonthDay, i.Hour)}");
             return Results.Ok(new { id });
         });
@@ -196,22 +222,24 @@ public static class AiScheduleEndpoints
             var i = AiScheduleRules.Validate(input);
             var (companyId, userId) = (ctx.CompanyId(), ctx.UserId());
             await using var conn = await db.OpenAsync();
-            var cur = await conn.QuerySingleOrDefaultAsync<(int UserId, string Name, string Prompt, string Frequency, int? Weekday, int? MonthDay, int Hour)?>("""
-                select user_id, name, prompt, frequency, weekday::int, month_day::int, hour::int from ai_schedules where id = @id and company_id = @companyId
+            var cur = await conn.QuerySingleOrDefaultAsync<(int UserId, string Name, string Prompt, string Frequency, int? Weekday, int? MonthDay, int Hour, string Notify)?>("""
+                select user_id, name, prompt, frequency, weekday::int, month_day::int, hour::int, notify from ai_schedules where id = @id and company_id = @companyId
                 """, new { id, companyId }) ?? throw new ErpException("Không có lịch này.", 404);
             if (cur.UserId != userId)
             {
                 if (!ctx.User.IsAdmin()) throw new ErpException("Chỉ người lập sửa được lịch.", 403);
-                if (i.Name != cur.Name || i.Prompt != cur.Prompt || i.Frequency != cur.Frequency || i.Weekday != cur.Weekday || i.MonthDay != cur.MonthDay || i.Hour != cur.Hour)
+                if (i.Name != cur.Name || i.Prompt != cur.Prompt || i.Frequency != cur.Frequency || i.Weekday != cur.Weekday || i.MonthDay != cur.MonthDay || i.Hour != cur.Hour
+                    || i.Notify != cur.Notify)
                     throw new ErpException("Quản trị chỉ tạm dừng / bật lại hoặc xoá lịch của người khác — lịch chạy bằng quyền người lập.", 403);
             }
             if (i.Active && !(await AssistantAgent.SettingsAsync(conn, companyId)).Schedules)
                 throw new ErpException("Quản trị chưa bật lịch hỏi trợ lý cho đơn vị.", 403);
             await conn.ExecuteAsync("""
                 update ai_schedules set name = @Name, prompt = @Prompt, frequency = @Frequency, weekday = @Weekday, month_day = @MonthDay, hour = @Hour, active = @Active,
+                    notify = @Notify,
                     next_run_at = @next, updated_at = now(), last_status = case when @Active and last_status = 'paused' then null else last_status end
                 where id = @id
-                """, new { id, i.Name, i.Prompt, i.Frequency, i.Weekday, i.MonthDay, i.Hour, i.Active, next = AiScheduleService.NextRunUtc(i, DateTime.UtcNow) });
+                """, new { id, i.Name, i.Prompt, i.Frequency, i.Weekday, i.MonthDay, i.Hour, i.Active, i.Notify, next = AiScheduleService.NextRunUtc(i, DateTime.UtcNow) });
             await Audit.WriteAsync(conn, null, companyId, userId, "update", "ai_schedule", id,
                 $"{i.Name} — {AiScheduleRules.Describe(i.Frequency!, i.Weekday, i.MonthDay, i.Hour)}{(i.Active ? "" : " (tạm dừng)")}");
             return Results.Ok();

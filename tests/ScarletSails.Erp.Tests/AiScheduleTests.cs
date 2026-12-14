@@ -51,4 +51,30 @@ public class AiScheduleTests
         Assert.All(new[] { "ok", "error", "paused", "busy" }, s => Assert.True(AiScheduleRules.StatusLabels.ContainsKey(s)));
         Assert.Contains("không có mặt", AiScheduleRules.ScheduledNote);
     }
+
+    [Fact]
+    public void Notify_and_mail()
+    {
+        Assert.Equal("actions", AiScheduleRules.Validate(I()).Notify);
+        Assert.Equal("always", AiScheduleRules.Validate(I() with { Notify = "always" }).Notify);
+        Assert.Contains("Gửi email kết quả", Err(I() with { Notify = "sms" }));
+        Assert.False(AiScheduleRules.ShouldNotify("none", 3));
+        Assert.False(AiScheduleRules.ShouldNotify("actions", 0));
+        Assert.True(AiScheduleRules.ShouldNotify("actions", 1));
+        Assert.True(AiScheduleRules.ShouldNotify("always", 0));
+
+        var (subject, html) = AiScheduleRules.Mail("Cong no <sang>", "Cong ty A", new DateTime(2026, 12, 14, 8, 5, 0), "Tìm được\n<script>x</script>", 2, "https://erp.congty.vn");
+        Assert.Contains("Tìm được", html);
+        Assert.Equal("[Lịch hỏi trợ lý] Cong no <sang> — 2 đề xuất chờ bạn duyệt", subject);
+        Assert.Contains("Cong no &lt;sang&gt;", html);
+        Assert.Contains("&lt;script&gt;", html);
+        Assert.DoesNotContain("<script>", html);
+        Assert.Contains("08:05 14/12/2026", html);
+        Assert.Contains("https://erp.congty.vn/#/ai/assistant", html);
+        Assert.Contains("2 đề xuất", html);
+        var (s2, h2) = AiScheduleRules.Mail("X", "A", new DateTime(2026, 12, 14), new string('a', 25_000), 0, null);
+        Assert.Equal("[Lịch hỏi trợ lý] X", s2);
+        Assert.Contains("đã cắt bớt", h2);   // giữ nguyên chữ Việt
+        Assert.DoesNotContain("href", h2);
+    }
 }
