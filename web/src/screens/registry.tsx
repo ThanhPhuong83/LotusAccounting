@@ -24,6 +24,7 @@ import { EInvoiceErrorListScreen } from './einvoice/EInvoiceErrorListScreen';
 import { EInvoiceMonitorScreen } from './einvoice/EInvoiceMonitorScreen';
 import { EInvoiceConnectionScreen } from './einvoice/EInvoiceConnectionScreen';
 import { MailSettingsScreen } from './system/MailSettingsScreen';
+import { SmsSettingsScreen } from './system/SmsSettingsScreen';
 import { ImportScreen } from './system/ImportScreen';
 import { ImportHistoryScreen } from './system/ImportHistoryScreen';
 import { AssistantScreen } from './assistant/AssistantScreen';
@@ -522,6 +523,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sys/import', title: 'Nhập dữ liệu từ Excel', module: 'sys', group: 'Dữ liệu', perm: 'cat.edit', keywords: 'nhap excel so du dau ky ton kho danh muc khach hang mat hang', render: () => <ImportScreen /> },
   { key: 'sys/approval-rules', title: 'Quy trình phê duyệt', module: 'sys', group: 'Quản trị', perm: 'voucher.view', keywords: 'phe duyet nhieu cap cap duyet nguong so tien workflow truong phong giam doc', render: () => <ApprovalRuleScreen /> },
   { key: 'sys/mail', title: 'Cấu hình thư điện tử', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'email smtp gui thu nhac viec', render: () => <MailSettingsScreen /> },
+  { key: 'sys/sms', title: 'Tin nhắn SMS / Zalo', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'sms zalo zns tin nhan nhac no brandname', render: () => <SmsSettingsScreen /> },
   { key: 'sys/api-keys', title: 'Khoá API tích hợp', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'hrm ket noi', render: () => <ApiKeyScreen /> },
   { key: 'sys/settings', title: 'Tuỳ chọn đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tham so ky ke khai gtgt quy thang thue suat tndn ngay le nguong tien mat ty gia ghi so ngoai te binh quan dich danh', render: () => <CompanySettingsScreen /> },
   { key: 'sys/support', title: 'Thông tin hỗ trợ (hotline, email, hướng dẫn)', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'hotline email ho tro huong dan su dung lien he footer', render: () => <SupportSettingsScreen /> },

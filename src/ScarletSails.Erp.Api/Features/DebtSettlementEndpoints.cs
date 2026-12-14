@@ -665,6 +665,8 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
             }
             // Nhắc nhân viên hoàn ứng tạm ứng quá hạn (đơn vị bật "tự nhắc hoàn ứng").
             sent += await AdvanceReminders.RunAsync(conn, onlyCompany, today, log, ct);
+            // Nhắc nợ quá hạn qua SMS / Zalo ZNS (206) — cấu hình riêng ở kênh tin nhắn, không phụ thuộc bật gửi thư.
+            sent += await SmsEndpoints.RunDebtAsync(conn, onlyCompany, today, TodoDigest.VnNow(DateTime.UtcNow), log, ct);
             return sent;
         }
         finally

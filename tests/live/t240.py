@@ -871,6 +871,74 @@ if step == "run":
     call("DELETE", f"/bi-dashboards/{did}")
     call("DELETE", f"/custom-reports/{crid2}")
     check(sql(f"select count(*) from bi_dashboards where company_id = {cid}") == "0", "xoá dashboard")
+
+    # 20. Kênh SMS / Zalo ZNS (206): nhà cung cấp giả fake_sms.py cổng 2560 (ghi yêu cầu ở C:/temp/sms240). Cấu hình sai; gửi thử SMS (số chuẩn hoá 84…, lỗi nhà cung cấp);
+    # nhắc nợ quá hạn qua tin nhắn trong lượt nhắc nợ (không nhắn lại trong N ngày); giới hạn tin / ngày; Zalo ZNS (access_token, template_data); quyền; nhật ký.
+    import shutil
+    SMS_DIR = "C:/temp/sms240"
+    shutil.rmtree(SMS_DIR, ignore_errors=True); os.makedirs(SMS_DIR)
+    fake = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "fake_sms.py"), SMS_DIR, "2560"])
+    try:
+        time.sleep(0.8)
+        base = {"enabled": True, "provider": "http", "endpoint": "http://localhost:2560/sms", "token_env": None, "auth_header": "Authorization", "auth_scheme": "Bearer",
+                "sender": "ERP240", "phone_format": "84", "body_template": None, "zns_debt_template": None, "send_from_hour": 0, "send_to_hour": 24, "daily_limit": 50,
+                "remind_debt": True, "remind_debt_days": 7, "debt_text": "{{company}}: {{partner}} no qua han {{amount}} d ({{count}} HD)"}
+        for bad, why in ((dict(endpoint=None), "thiếu địa chỉ"), (dict(body_template='{"to":"{{to}}"}'), "mẫu thiếu {{text}}"), (dict(body_template='{"to":{{to}},"t":"{{text}}"'), "mẫu không phải JSON"),
+                         (dict(endpoint="ftp://x"), "địa chỉ ftp"), (dict(provider="zalo_zns"), "ZNS thiếu token"), (dict(send_from_hour=20, send_to_hour=8), "khung giờ ngược"),
+                         (dict(token_env="BAD NAME"), "tên biến môi trường"), (dict(provider="viettel"), "nhà cung cấp lạ")):
+            e = call("PUT", "/sms/settings", {**base, **bad}, expect=400)
+            check(bool(e.get("message")), f"cấu hình tin nhắn sai ({why}) → 400: {e['message'][:60]}")
+        call("PUT", "/sms/settings", {**base, "enabled": False, "endpoint": None})
+        e = call("POST", "/sms/test", {"phone": "0912345678", "text": None}, expect=400)
+        check("Chưa bật" in e["message"], "kênh tắt → không gửi thử")
+        call("PUT", "/sms/settings", base)
+        call("POST", "/sms/test", {"phone": "12345", "text": None}, expect=400)
+        r = call("POST", "/sms/test", {"phone": "+84 912.345.678", "text": "Thu \"nhay\" kep"})
+        rec = json.load(open(os.path.join(SMS_DIR, sorted(os.listdir(SMS_DIR))[-1]), encoding="utf-8"))
+        check(r["status"] == "sent" and r["ref"].startswith("sms-") and rec["body"] == {"to": "84912345678", "from": "ERP240", "text": 'Thu "nhay" kep'}
+              and rec["authorization"] is None, f"gửi thử SMS: số chuẩn hoá 84…, thân JSON đúng ({r['ref']})")
+        r = call("POST", "/sms/test", {"phone": "0999999999", "text": "x"})
+        check(r["status"] == "failed" and "500" in r["error"], f"nhà cung cấp lỗi → failed: {r['error'][:60]}")
+        # Nhắc nợ: KH01 có hoá đơn quá hạn, số hợp lệ; KH02 số sai (bỏ qua).
+        kh1 = sql(f"select id from partners where company_id = {cid} and code = 'KH01'")
+        sql(f"update partners set phone = '0912 000 111' where id = {kh1}; update partners set phone = '12345' where company_id = {cid} and code = 'KH02'")
+        def debt_run():
+            q = "select coalesce(max(last_finished_at)::text, '') || '|' || coalesce(bool_or(running), false)::text from job_status where job = 'debt-reminders'"
+            prev = sql(q).split("|")[0]
+            call("POST", "/admin/ops/jobs/debt-reminders/run", {}, expect=202)
+            for _ in range(80):
+                time.sleep(0.5)
+                fin, running = sql(q).split("|")
+                if fin != prev and running == "false": break
+        before = int(sql(f"select count(*) from sms_log where company_id = {cid} and kind = 'debt'"))
+        debt_run()
+        dl = sql(f"select to_phone || '|' || status || '|' || body from sms_log where company_id = {cid} and kind = 'debt' and partner_id = {kh1}").split("\n")
+        check(len(dl) == 1 and dl[0].startswith("0912000111|sent|") and "Khach mot no qua han" in dl[0] and "Don vi thu dong co bao cao" in dl[0], f"nhắc nợ qua SMS: {dl[0][:120]}")
+        debt_run()
+        check(int(sql(f"select count(*) from sms_log where company_id = {cid} and kind = 'debt'")) == before + 1, "chạy lại trong 7 ngày → không nhắn lại")
+        # Giới hạn ngày: đã gửi 2 tin (thử + nhắc nợ) → giới hạn 2 thì tin sau bị bỏ qua.
+        call("PUT", "/sms/settings", {**base, "daily_limit": 2})
+        r = call("POST", "/sms/test", {"phone": "0912345678", "text": "x"})
+        check(r["status"] == "skipped" and "giới hạn" in r["error"], f"vượt giới hạn ngày → bỏ qua: {r['error']}")
+        # Zalo ZNS: token từ biến môi trường COMPUTERNAME (có sẵn trên máy chủ Windows); mẫu tin bắt buộc khi nhắc nợ.
+        zns = {**base, "provider": "zalo_zns", "endpoint": "http://localhost:2560/zns", "token_env": "COMPUTERNAME", "zns_debt_template": None}
+        call("PUT", "/sms/settings", zns, expect=400)
+        call("PUT", "/sms/settings", {**zns, "zns_debt_template": "240123"})
+        r = call("POST", "/sms/test", {"phone": "0912345678", "text": None})
+        rec = json.load(open(os.path.join(SMS_DIR, sorted(os.listdir(SMS_DIR))[-1]), encoding="utf-8"))
+        check(r["status"] == "sent" and r["ref"].startswith("zns-") and rec["access_token"] and rec["body"]["phone"] == "84912345678" and rec["body"]["template_id"] == "240123"
+              and set(rec["body"]["template_data"]) == {"customer_name", "company_name", "invoice_count", "debt_amount", "max_days"}, "gửi thử Zalo ZNS: access_token + template_data")
+        r = call("POST", "/sms/test", {"phone": "0999999999", "text": None})
+        check(r["status"] == "failed" and "-124" in r["error"], f"Zalo trả lỗi → failed: {r['error']}")
+        st_ = call("GET", "/sms/settings")
+        check(st_["token_found"] and st_["settings"]["provider"] == "zalo_zns" and st_["problems"] == [], "cấu hình: token có trên máy chủ")
+        lg = call("GET", "/sms/log")
+        check(len(lg) >= 6 and {x["status"] for x in lg} == {"sent", "failed", "skipped"}, f"nhật ký tin nhắn: {len(lg)} dòng")
+        call("GET", "/sms/settings", token=U, expect=403)
+        call("POST", "/sms/test", {"phone": "0912345678", "text": None}, token=U, expect=403)
+        call("PUT", "/sms/settings", {**base, "enabled": False, "remind_debt": False})
+    finally:
+        fake.terminate()
     print("DONE")
 
 elif step == "clean":
@@ -884,7 +952,7 @@ elif step == "clean":
     for r in st.get("roles", []):
         sql(f"delete from roles where id = {r}")
     if "audit_from" in st:
-        sql(f"delete from audit_log where id > {st['audit_from']} and (entity in ('role', 'user', 'company') or (entity = 'job' and (detail like '%report-export-purge%' or detail like '%report-schedules%'))))")
+        sql(f"delete from audit_log where id > {st['audit_from']} and (entity in ('role', 'user', 'company') or (entity = 'job' and (detail like '%report-export-purge%' or detail like '%report-schedules%' or detail like '%debt-reminders%'))))")
     if "cl_from" in st:
         sql(f"delete from change_log where id > {st['cl_from']} and (table_name in ('roles', 'users', 'user_companies', 'companies', 'report_settings') or company_id = {cid or 0})")
     if cid and sql(f"select count(*) from companies where id = {cid}") == "0" and os.path.exists(SP):

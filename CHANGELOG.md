@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-14 — Kênh tin nhắn SMS / Zalo ZNS
+- Màn **Hệ thống › Tin nhắn SMS / Zalo** (quản trị, theo đơn vị): bật kênh, chọn nhà cung cấp — cổng SMS qua HTTP (địa chỉ gọi, tiêu đề xác thực, mẫu thân JSON với {{to}} / {{text}} / {{sender}}, thành công khi trả 2xx) hoặc Zalo ZNS (mã mẫu tin đã được duyệt, access_token, thành công khi error = 0).
+  Khoá / token không lưu trong CSDL — chỉ lưu **tên biến môi trường** chứa token. Giờ được gửi (từ – đến), giới hạn tin mỗi ngày, định dạng số điện thoại (0xxx hoặc 84xxx).
+- **Nhắc nợ quá hạn qua tin nhắn** (tuỳ chọn): chạy cùng tác vụ nhắc nợ, nhắn khách có số di động hợp lệ, không nhắn lại một khách trong N ngày; nội dung theo mẫu do người dùng soạn.
+- Gửi thử; nhật ký tin nhắn (đã gửi / lỗi / bỏ qua kèm lý do). Phần mềm không tự đăng ký mẫu ZNS hay thương hiệu SMS — đơn vị tự làm với nhà cung cấp.
+
 ## 2026-12-14 — Văn bản pháp luật + soát tham số
 - Màn **Hệ thống › Quy định › Văn bản pháp luật**: danh mục văn bản dùng chung mọi đơn vị (số hiệu, loại, trích yếu, cơ quan ban hành, ngày ban hành / hiệu lực /
   hết hiệu lực, trạng thái còn hiệu lực / sửa đổi / bị thay thế bởi văn bản nào / hết hiệu lực, đường dẫn, tóm tắt, lĩnh vực); mọi người tra cứu, quản trị cập nhật.

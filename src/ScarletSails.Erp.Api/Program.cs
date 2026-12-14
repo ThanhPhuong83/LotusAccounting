@@ -223,6 +223,7 @@ ReportScheduleEndpoints.Map(api);
 CustomReportEndpoints.Map(api);
 BiDashboardEndpoints.Map(api);
 LegalEndpoints.Map(api);
+SmsEndpoints.Map(api);
 DebtEndpoints.Map(api);
 HrCostEndpoints.Map(api);
 DebtSettlementEndpoints.Map(api);

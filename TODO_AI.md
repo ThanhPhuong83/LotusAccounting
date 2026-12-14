@@ -29,7 +29,7 @@
   Còn có thể (195): bộ lọc đã lưu cho màn không dùng ReportFrame (cần mỗi màn đưa trạng
   thái lọc ra); ~~nút xuất riêng trong màn (BCTC, tờ khai…) ẩn theo "chỉ xem"~~ (xong 14/12 — ExportOnly); tổng hợp phát sinh không chọn tài khoản vẫn gồm TK 334 theo đối
   tượng (chỉ chặn khi lọc tài khoản 334); ~~dọn report_usage theo thời hạn~~ (xong 14/12 — 201); ~~báo cáo hẹn giờ gửi email~~ (xong 14/12 — 202, báo cáo phân tích; còn có thể: hẹn giờ cho BCTC / báo cáo khác ngoài động cơ báo cáo); ~~quyền theo người dùng~~ (xong 14/12 — 200).
-- Còn trong danh sách đề xuất (chờ người dùng chọn): ~~D1 văn bản pháp luật + soát tham số~~ (xong 14/12 — 205; còn có thể: đưa tham số đang cố định trong mã ra cấu hình theo ngày hiệu lực, nhắc qua email), D2 kênh SMS / Zalo, D3 nhắc duyệt quá hạn, D4 webhook / nhật ký
+- Còn trong danh sách đề xuất (chờ người dùng chọn): ~~D1 văn bản pháp luật + soát tham số~~ (xong 14/12 — 205; còn có thể: đưa tham số đang cố định trong mã ra cấu hình theo ngày hiệu lực, nhắc qua email), ~~D2 kênh SMS / Zalo~~ (xong 14/12 — 206; còn có thể: mã 2 lớp qua SMS, báo thanh toán / hoá đơn qua ZNS), D3 nhắc duyệt quá hạn, D4 webhook / nhật ký
   tích hợp, D5 cấu hình cột theo đơn vị, D6 hướng dẫn / issue, D7 bảo vệ dữ liệu cá nhân.
 - Xác thực 2 lớp còn có thể: đăng nhập SSO + 2 lớp (khi làm A4), mã qua SMS / Zalo (D2), khoá bảo mật phần cứng / passkey (WebAuthn), cảnh báo email khi đăng nhập
   từ thiết bị mới, áp dụng 2 lớp cho khoá API tích hợp (hiện khoá API không qua đăng nhập).

@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 3 D2: kênh tin nhắn SMS / Zalo ZNS
+- Migration **206** (`sms_settings` khoá company_id + trigger nhật ký thay đổi; `sms_log`; kế tiếp 207). `Infrastructure/SmsSender` (NormalizePhone di động VN, Fill mẫu thân JSON, InWindow, Problems, SendAsync ghi sms_log — bỏ qua khi tắt / số sai / vượt giới hạn ngày / ngoài giờ).
+  `SmsEndpoints`: /sms/settings GET / PUT, /sms/test, /sms/log (quản trị); `RunDebtAsync` gắn vào DebtReminderService sau nhắc tạm ứng. Web SmsSettingsScreen (sys/sms).
+- Test: SmsTests (1411/1411); t240 bước 20 (fake_sms.py cổng 2560 — số đuôi 999 trả lỗi; ZNS dùng token_env COMPUTERNAME); ui/erp-248-shot.js <cid T240> sau t240 run, trước clean — ALL OK; clean về mốc.
+- Ghi chú: sau t240 run còn 2 dòng audit_log 'chạy ngay tác vụ nền Nhắc nợ quá hạn (debt-reminders)' (99064, 99065) chưa được clean xoá — chưa xoá tay, để người dùng quyết.
+
 ## 2026-12-14 — Claude — Nhóm 3 D1: văn bản pháp luật + soát tham số
 - Migration **205** (`legal_documents` dùng chung, số hiệu duy nhất, replaced_by; `legal_param_reviews` khoá param_code; trigger nhật ký thay đổi cả hai; kế tiếp 206).
   Domain `LegalParams` (danh mục tham số có sẵn đọc hằng số: VoucherRules.VatRates, VatReductionRules, TaxDebtRules.LateRatePerDay, EInvoiceRules, EInvoiceRegistrationRules,
