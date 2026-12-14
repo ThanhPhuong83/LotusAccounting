@@ -255,10 +255,30 @@ public class OpsTests
         Assert.False(reg.Get("crm-reminders")!.Enabled);
         Assert.False(reg.Get("attachment-sweep")!.Enabled);                              // tệp trong CSDL: không cần dọn
         Assert.True(reg.Get("ops-monitor")!.Enabled);
+        Assert.True(reg.Get("report-export-purge")!.Enabled);
         Assert.True(reg.Get("error-notify")!.QuietErrors);
         // Tên logger giữ như tiến trình cũ — nhật ký lỗi gom theo tên này.
         Assert.Equal("ScarletSails.Erp.Api.Features.EInvoiceSyncWorker", reg.Get("einvoice-sync")!.LoggerCategory);
         Assert.Contains("ScarletSails.Erp.Api.Features.ErrorLogWorker", ErrorLogLoggerProvider.Excluded);
         Assert.Equal(reg.Get("error-notify")!.LoggerCategory, "ScarletSails.Erp.Api.Features.ErrorLogWorker");
+    }
+
+    [Fact]
+    public void Report_export_options_and_file_name()
+    {
+        var def = ReportExportOptions.From(new ConfigurationBuilder().Build());
+        Assert.Equal(new ReportExportOptions(1, 24, 30, 3), def);
+        var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ReportExport:Workers"] = "0", ["ReportExport:KeepHours"] = "72", ["ReportExport:TimeoutMinutes"] = "0", ["ReportExport:MaxActivePerUser"] = "abc",
+        }).Build();
+        Assert.Equal(new ReportExportOptions(0, 72, 30, 3), ReportExportOptions.From(cfg));        // 0 = tắt xuất nền; ngoài khoảng / sai → mặc định
+        Assert.Equal(1, ReportExportOptions.From(new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["ReportExport:Workers"] = "99" }).Build()).Workers);
+        Assert.Equal("Doanh số 2026-01-01_2026-12-31", ReportExportRules.FileName("  Doanh số 2026-01-01_2026-12-31 ", "X"));
+        Assert.Equal("Doanh số phân tích", ReportExportRules.FileName(null, "Doanh số phân tích"));
+        Assert.Equal("ab", ReportExportRules.FileName("a/b", "X").Replace("\\", ""));
+        Assert.Equal("bao-cao", ReportExportRules.FileName("///", ""));
+        Assert.Equal(150, ReportExportRules.FileName(new string('x', 400), "X").Length);
     }
 }

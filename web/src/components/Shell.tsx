@@ -8,6 +8,7 @@ import { AppFooter } from './AppFooter';
 import { ErrorBoundary } from './ErrorBoundary';
 import { invalidate } from '../lib/catalog';
 import { CommandPalette } from './CommandPalette';
+import { useExportWatcher } from '../lib/exportJobs';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
 import { PasswordBanner } from './PasswordBanner';
 import { MySessionsDialog } from '../screens/system/LoginSessionsScreen';
@@ -113,6 +114,7 @@ export function visibleScreens(): ScreenDef[] {
 export function Shell() {
   const [route, setRoute] = useState(() => window.location.hash.replace(/^#\/?/, ''));
   const [paletteOpen, setPaletteOpen] = useState(false);
+  useExportWatcher();   // xuất nền báo cáo (197): tự tải tệp về khi xong
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('erp.side') === '0');
   const [companyVer, setCompanyVer] = useState(0);
   const [closed, setClosed] = useState<string[]>(getClosed);

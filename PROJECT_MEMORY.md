@@ -952,6 +952,10 @@
 - Mẫu điều kiện lọc (saved_filters.payload) chở phần ngoài điều kiện lọc dưới khoá `_cols` (ReportFrame `PRESET_EXTRA` / `splitPreset`, prop `presetExtra`) —
   không bao giờ vào params. Áp mẫu có `_cols` = dùng bộ cột đó và lưu theo tài khoản; mẫu không có giữ cột đang dùng. Mẫu áp lúc gắn màn (từ Trung tâm báo cáo)
   chạy trước hiệu ứng nạp cột của màn cha → cờ `colsFromPreset` để không bị nạp đè.
+- Xuất nền (197): cùng đường dẫn POST /report-engine/<mã>/xlsx với `background: true` (cổng 195 / nhật ký xuất như xuất ngay) → dòng `report_exports`;
+  ReportExportWorker nhận việc bằng FOR UPDATE SKIP LOCKED (nhiều máy chủ được), chạy `ReportEngineEndpoints.ExportAsync` (dùng chung với xuất ngay — chỉ cần companyId,
+  không HttpContext). Tải `/report-engine/exports/<id>/file` chỉ chủ việc + đúng đơn vị, xét lại quyền xuất. Máy chủ dừng giữa chừng → việc trả về hàng chờ;
+  chết đột ngột → tác vụ dọn báo lỗi sau TimeoutMinutes + 5. Web: `lib/exportJobs.ts` (queueExport, useExportWatcher ở Shell — chỉ thẻ đưa việc vào mới tự tải về).
 
 ## Trung tâm báo cáo / phân quyền từng báo cáo (195)
 - Màn báo cáo mới: thêm vào `Domain/ReportCatalog.Data.cs` (mã = khoá màn hình, phân hệ / quyền đúng registry — unit test kiểm) kèm đường dẫn API **riêng** của báo cáo

@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: xuất nền bảng lớn + báo khi xong (động cơ báo cáo, đợt 3 phần 16)
+- Người dùng: "làm tiếp" → mục đã đề xuất. Migration **197** `report_exports` (company / user on delete cascade, request jsonb, status queued|running|done|error|cancelled,
+  content bytea; kế tiếp 198).
+- API: POST /report-engine/<mã>/xlsx `background: true` → kiểm tham số ngay (ValidateArgs), giới hạn việc đang chờ / chạy của người dùng (429), ghi hàng chờ, trả id;
+  /run trả `background_export`. Tách `ExportAsync(db, r, companyId, body)` dùng chung xuất ngay / nền (ExecuteAsync nhận companyId thay HttpContext).
+  ReportExportQueue (cấu hình ReportExport:Workers / KeepHours / TimeoutMinutes / MaxActivePerUser) + ReportExportWorker (BackgroundService, SKIP LOCKED, quá hạn / huỷ,
+  máy chủ dừng → trả về hàng chờ). GET /report-engine/exports, GET /exports/{id}/file (chủ việc + đơn vị, xét lại quyền xuất 403), DELETE /exports/{id} (huỷ / xoá).
+  JobRegistry `report-export-purge` mỗi 30 phút: việc chạy quá TimeoutMinutes + 5 → lỗi, tệp quá KeepHours → xoá.
+- Web: lib/exportJobs.ts (queueExport, useExportWatcher ở Shell — thẻ đưa việc vào tự tải tệp + thông báo, theo đơn vị đang chọn), ReportEngineScreen: Excel khi bị cắt
+  → xuất nền (máy chủ tắt xuất nền thì xuất ngay như cũ), nút + hộp **Tệp xuất**. deploy/README ghi biến cấu hình.
+- Test: unit +1 (Report_export_options_and_file_name) + đăng ký tác vụ — 1329 / 1329; tsc sạch; t240 bước 14 (tệp nền = xuất ngay, nhật ký xuất, lỗi cột ghi vào việc,
+  409 khi chưa xong, 400 tham số sai, người khác 404, bỏ quyền xuất 403, giới hạn 3 việc 429, huỷ / xoá, dọn quá hạn / quá thời gian qua Chạy ngay) — DONE, clean
+  (mốc `1 1088996989643.00/818 2 5 0`, report_exports 0 dòng); ui/erp-243-shot.js mới (tự tải + thông báo, việc lỗi, hộp Tệp xuất, Tải về, Xoá — ảnh 243-done-toast /
+  243-files) ALL OK; ui/erp-240 / erp-241 ALL OK.
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: mẫu điều kiện lọc lưu kèm lựa chọn cột (động cơ báo cáo, đợt 3 phần 15)
 - Người dùng: "làm tiếp" → mục đã đề xuất. Không migration (payload mẫu là JSON tự do; kế tiếp vẫn 197), không đổi máy chủ.
 - ReportFrame: `PRESET_EXTRA = '_cols'`, `splitPreset`, prop `presetExtra { get, apply, label }` — lưu mẫu thêm `_cols`; áp mẫu (menu / takePreset từ Trung tâm

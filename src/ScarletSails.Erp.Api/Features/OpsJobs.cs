@@ -122,6 +122,9 @@ public sealed class JobRegistry
                     var n = await sp.GetRequiredService<AttachmentStore>().SweepAsync(sp.GetRequiredService<Db>(), TimeSpan.FromDays(1), ct);
                     return new(n, n > 0 ? $"Đã xoá {n} tệp không còn dùng." : null);
                 }),
+            new("report-export-purge", "Dọn tệp xuất nền", "Báo lỗi việc xuất nền chạy quá thời gian; xoá tệp xuất nền quá số giờ giữ (ReportExport:KeepHours).",
+                TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(4), true, null, false, NS + "ReportExportWorker",
+                async (sp, ct) => await ReportExportWorker.PurgeAsync(sp.GetRequiredService<Db>(), ReportExportOptions.From(cfg), ct)),
             new("import-purge", "Dọn tệp nhập dữ liệu", "Xoá tệp gốc của lịch sử nhập quá số ngày giữ (và dòng lịch sử quá hạn nếu có cấu hình).",
                 TimeSpan.FromHours(6), TimeSpan.FromMinutes(3), true, null, true, NS + "ImportPurge",
                 async (sp, ct) => await sp.GetRequiredService<ImportHistoryService>().PurgeAsync(ct)),

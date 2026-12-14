@@ -65,6 +65,31 @@ def sheet(data):
     return [list(r) for r in openpyxl.load_workbook(io.BytesIO(data)).active.iter_rows(values_only=True)]
 
 
+def getfile(path, expect=200, token=None, cid=None):
+    """GET tệp (bytes) — tải tệp xuất nền."""
+    h = {"User-Agent": "t240-script", "X-Company-Id": str(cid or st.get("cid", 1)), "Authorization": "Bearer " + (token or A)}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(B + path, headers=h)) as resp:
+            code_, out = resp.status, resp.read()
+    except urllib.error.HTTPError as e:
+        code_, out = e.code, e.read()
+    print(f"{'OK ' if code_ == expect else 'BAD'} GET {path} -> {code_} {out[:200].decode('utf-8', 'replace') if code_ >= 400 else len(out)}")
+    if code_ != expect:
+        save(); sys.exit(1)
+    return out
+
+
+def wait_export(id_, token=None, secs=60):
+    """Chờ việc xuất nền xong (done / error) → dòng trong danh sách."""
+    import time
+    for _ in range(secs * 4):
+        it = next(i for i in call("GET", "/report-engine/exports", token=token)["items"] if i["id"] == id_)
+        if it["status"] in ("done", "error", "cancelled"):
+            return it
+        time.sleep(0.25)
+    check(False, f"việc xuất nền {id_} chưa xong sau {secs} giây")
+
+
 def check(cond, msg):
     print(("OK  " if cond else "BAD ") + msg)
     if not cond:
@@ -513,6 +538,58 @@ if step == "run":
     call("DELETE", P, token=U)
     check(call("GET", P, token=U) is None and sql(f"select count(*) from report_column_prefs where user_id = {uid}") == "0", "Mặc định → xoá")
     call("PUT", "/report-engine/prefs", {"code": "cash/cash-analysis", "hidden": ["net"], "order": []}, token=U)   # còn lại: xoá theo người dùng khi dọn
+
+    # 14. Xuất nền (197): POST .../xlsx với background → hàng chờ, tác vụ nền chạy lại báo cáo; tệp giống xuất ngay; lỗi ghi vào việc; quyền xét lại khi tải;
+    # giới hạn việc đang chờ; huỷ / xoá; tác vụ dọn: việc chạy quá thời gian → lỗi, tệp quá hạn → xoá.
+    check(run("sales/sales-analysis", group1="item")["background_export"] is True, "run báo background_export")
+    body14 = {"query": qd, "columns": ["label", "doc_date", "voucher_no", "qty", "revenue"], "title": "DOANH SO THU", "subtitle": "Tu ngay 01/01/2026",
+              "label_title": "Mat hang", "file_name": "t240 nen"}
+    now_ws = sheet(xlsx("sales/sales-analysis", body14))
+    j = call("POST", "/report-engine/sales/sales-analysis/xlsx", dict(body14, background=True))
+    check(j["status"] == "queued" and j["id"] > 0, f"đưa vào hàng chờ: việc {j['id']}")
+    it = wait_export(j["id"])
+    check(it["status"] == "done" and it["file_name"] == "t240 nen.xlsx" and it["rows"] == len(scr["rows"]) and it["size"] > 0
+          and it["report_title"] == "Doanh số bán hàng phân tích" and it["expires_at"] > it["finished_at"], f"xuất nền xong: {it}")
+    bg_ws = sheet(getfile(f"/report-engine/exports/{j['id']}/file"))
+    check(bg_ws[1:] == now_ws[1:], f"tệp xuất nền = xuất ngay ({len(bg_ws)} dòng)")
+    check(int(sql(f"select count(*) from report_usage where company_id = {cid} and action = 'export' and detail like '%/xlsx'")) >= 2, "xuất nền ghi nhật ký xuất")
+    e = call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": qd, "columns": ["label", "zz"], "background": True})
+    it = wait_export(e["id"])
+    check(it["status"] == "error" and "zz" in it["error"], f"lỗi khi chạy ghi vào việc: {it['error']}")
+    getfile(f"/report-engine/exports/{e['id']}/file", expect=409)
+    call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": dict(qd, group1="zz"), "background": True}, expect=400)
+    call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"to": "2026-12-31"}, "background": True}, expect=400)
+    # Người dùng t240a: việc của mình; người khác không tải được; bỏ quyền xuất → không tải được tệp đã xuất.
+    u = call("POST", "/report-engine/cash/cash-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31", "group1": "account"}, "background": True}, token=U)
+    check(wait_export(u["id"], token=U)["status"] == "done", "t240a xuất nền xong")
+    getfile(f"/report-engine/exports/{u['id']}/file", token=U)
+    getfile(f"/report-engine/exports/{u['id']}/file", expect=404)
+    check(all(i["id"] != u["id"] for i in call("GET", "/report-engine/exports")["items"]), "danh sách chỉ có việc của mình")
+    call("PUT", "/admin/report-center/settings", {"code": "cash/cash-analysis", "enabled": True, "can_export": False, "display_name": None, "role_ids": None})
+    getfile(f"/report-engine/exports/{u['id']}/file", token=U, expect=403)
+    call("POST", "/report-engine/cash/cash-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31", "group1": "account"}, "background": True},
+         token=U, expect=403)
+    # Giới hạn 3 việc chờ / đang chạy của một người (mặc định ReportExport:MaxActivePerUser).
+    sql(f"insert into report_exports (company_id, user_id, report_code, file_name, request, status, started_at) "
+        f"select {cid}, {uid}, 'gl/expense-analysis', 'gia', '{{}}', 'running', now() from generate_series(1, 3)")
+    call("PUT", "/admin/report-center/settings", {"code": "cash/cash-analysis", "enabled": True, "can_export": True, "display_name": None, "role_ids": None})
+    call("POST", "/report-engine/cash/cash-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31", "group1": "account"}, "background": True},
+         token=U, expect=429)
+    fake = [i["id"] for i in call("GET", "/report-engine/exports", token=U)["items"] if i["status"] == "running"]
+    check(len(fake) == 3, "3 việc đang chạy")
+    check(call("DELETE", f"/report-engine/exports/{fake[0]}", token=U)["status"] == "cancelled", "huỷ việc đang chạy")
+    call("DELETE", f"/report-engine/exports/{fake[0]}", expect=404)
+    check(call("DELETE", f"/report-engine/exports/{fake[0]}", token=U)["status"] == "deleted", "xoá việc đã huỷ")
+    call("DELETE", f"/report-engine/exports/{fake[0]}", token=U, expect=404)
+    # Tác vụ dọn: việc đang chạy quá thời gian → lỗi; tệp quá số giờ giữ → xoá.
+    sql(f"update report_exports set started_at = now() - interval '2 hours' where id = {fake[1]}; "
+        f"update report_exports set finished_at = now() - interval '25 hours' where id = {u['id']}")
+    call("POST", "/admin/ops/jobs/report-export-purge/run", {}, expect=202)
+    import time; time.sleep(2)
+    check(sql(f"select status || '|' || error from report_exports where id = {fake[1]}").startswith("error|Máy chủ dừng"), "dọn: việc quá thời gian → lỗi")
+    check(sql(f"select count(*) from report_exports where id = {u['id']}") == "0", "dọn: tệp quá hạn bị xoá")
+    getfile(f"/report-engine/exports/{u['id']}/file", token=U, expect=404)
+    sql(f"delete from report_exports where id = {fake[2]}")
     print("DONE")
 
 elif step == "clean":
@@ -526,7 +603,7 @@ elif step == "clean":
     for r in st.get("roles", []):
         sql(f"delete from roles where id = {r}")
     if "audit_from" in st:
-        sql(f"delete from audit_log where id > {st['audit_from']} and entity in ('role', 'user', 'company')")
+        sql(f"delete from audit_log where id > {st['audit_from']} and (entity in ('role', 'user', 'company') or (entity = 'job' and detail like '%report-export-purge%'))")
     if "cl_from" in st:
         sql(f"delete from change_log where id > {st['cl_from']} and (table_name in ('roles', 'users', 'user_companies', 'companies', 'report_settings') or company_id = {cid or 0})")
     if cid and sql(f"select count(*) from companies where id = {cid}") == "0" and os.path.exists(SP):

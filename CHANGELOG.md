@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: xuất nền bảng lớn, báo khi xong
+- Khi kết quả quá giới hạn màn hình (20.000 dòng), bấm **Excel** không còn phải chờ: máy chủ xuất ở nền (tối đa 500.000 dòng), người dùng làm việc khác được;
+  xong thì tệp tự tải về kèm thông báo, lỗi thì báo lỗi.
+- Nút **Tệp xuất** trên báo cáo phân tích: danh sách tệp xuất nền của mình trong đơn vị (trạng thái, số dòng, dung lượng, hạn giữ), **Tải về** lại, **Huỷ** việc
+  đang chờ / đang chạy, **Xoá**. Tệp giữ 24 giờ rồi tự xoá (cấu hình được).
+- Báo cáo bị tắt hoặc bị bỏ quyền xuất sau khi đã xuất nền thì không tải được tệp. Mỗi người tối đa 3 việc xuất nền cùng lúc (cấu hình được).
+
 ## 2026-12-14 — Báo cáo phân tích: mẫu điều kiện lọc lưu kèm lựa chọn cột
 - **Mẫu → Lưu mẫu hiện tại** ở báo cáo phân tích lưu cả cột đang ẩn / thứ tự cột; danh sách mẫu ghi "kèm cột". Áp mẫu (ở menu Mẫu hoặc mở từ Trung tâm báo cáo)
   thì dùng luôn bộ cột của mẫu — bộ cột này thành lựa chọn cột hiện tại của tài khoản.

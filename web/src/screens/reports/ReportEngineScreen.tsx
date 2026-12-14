@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Columns3, Download, ExternalLink, FileText, Info, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Columns3, Download, ExternalLink, FileText, FolderDown, Info, ShieldCheck } from 'lucide-react';
 import { Combo, DateInput, type ComboOption } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
 import { del, download, errorText, exportPdf, exportXlsx, get, put, EXPORT_MAX_ROWS, type XlsxColumn } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
-import { fmtDate, fmtMoney } from '../../lib/format';
+import { fmtDate, fmtDateTime, fmtMoney } from '../../lib/format';
 import { getSession } from '../../lib/session';
+import { EXPORT_STATUS, downloadExport, exportsList, queueExport, type ExportList } from '../../lib/exportJobs';
 import { exportBlocked, reportTitle } from '../../lib/reportCenter';
 import { ReportFrame, presetRange, useReport, type Range } from './ReportFrame';
 
@@ -19,7 +20,7 @@ export type EngineDef = {
 };
 type Row = { kind: 'group' | 'row' | 'detail' | 'other' | 'total'; level: number; label: string | null; cells: Record<string, unknown> };
 type Result = { code: string; title: string; from: string; to: string; group1: string | null; group2: string | null; detail: boolean; truncated: boolean;
-  max_rows: number; export_max_rows: number; sort: string | null; desc: boolean; top: number | null; rows: Row[];
+  max_rows: number; export_max_rows: number; background_export?: boolean; sort: string | null; desc: boolean; top: number | null; rows: Row[];
   compare: { mode: string; label: string; from: string; to: string; measure: string; measures: string[]; columns: (Field & { measure: string })[] } | null };
 type Params = Range & { group1: string; group2: string; detail: boolean; total: boolean; draft: boolean; filters: Record<string, string>;
   sort?: string; desc?: boolean; top?: string; compare?: string; cmpMeasure?: string; cmpFrom?: string; cmpTo?: string };
@@ -164,6 +165,58 @@ function ordered<T extends { code: string }>(list: T[], order: string[]): T[] {
 }
 
 /** Hộp chọn cột: bật / tắt, đưa lên / xuống; phải còn ít nhất một chỉ tiêu. */
+/** Tệp xuất nền của người dùng trong đơn vị đang chọn: trạng thái, tải về, huỷ việc đang chờ / đang chạy, xoá. Tự cập nhật khi còn việc chưa xong. */
+function ExportsDialog({ onClose }: { onClose: () => void }) {
+  const [list, setList] = useState<ExportList | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const load = () => exportsList().then((l) => { setList(l); setErr(null); }, (e) => setErr(errorText(e)));
+  useEffect(() => { void load(); }, []);
+  const active = !!list?.items.some((j) => j.status === 'queued' || j.status === 'running');
+  useEffect(() => {
+    if (!active) return;
+    const t = window.setInterval(() => void load(), 3000);
+    return () => window.clearInterval(t);
+  }, [active]);
+  const remove = async (id: number) => {
+    try { await del(`/report-engine/exports/${id}`); await load(); } catch (e) { toast(errorText(e), 'error'); }
+  };
+  const fmtSize = (n: number | null) => (n == null ? '' : n >= 1048576 ? `${(n / 1048576).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+  return (
+    <Dialog title="Tệp xuất nền" onClose={onClose} width={860}
+      footer={<button className="btn primary" onClick={onClose}>Đóng</button>}>
+      {err && <div className="check-strip warn">{err}</div>}
+      {list && !list.enabled && <div className="check-strip info">Máy chủ chưa bật xuất nền — bảng lớn được xuất ngay khi bấm Excel.</div>}
+      {list && list.items.length === 0 && <div className="muted pad">Chưa có tệp xuất nền nào. Khi kết quả quá giới hạn màn hình, bấm Excel để máy chủ xuất đủ ở nền.</div>}
+      {list && list.items.length > 0 && <>
+        <table className="fs-table" aria-label="Tệp xuất nền">
+          <thead><tr><th>Báo cáo</th><th>Tệp</th><th>Trạng thái</th><th className="num">Số dòng</th><th className="num">Dung lượng</th><th>Lúc yêu cầu</th><th>Hết hạn</th><th /></tr></thead>
+          <tbody>
+            {list.items.map((j) => (
+              <tr key={j.id}>
+                <td>{j.report_title}</td>
+                <td>{j.file_name}</td>
+                <td className={j.status === 'error' ? 'text-err' : undefined} title={j.error ?? undefined}>
+                  {EXPORT_STATUS[j.status]}{j.status === 'error' && j.error ? `: ${j.error}` : ''}</td>
+                <td className="num">{j.rows?.toLocaleString('vi-VN') ?? ''}</td>
+                <td className="num">{fmtSize(j.size)}</td>
+                <td>{fmtDateTime(j.created_at)}</td>
+                <td>{j.status === 'done' ? fmtDateTime(j.expires_at) : ''}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  {j.status === 'done' && <button className="btn btn-sm" onClick={() => downloadExport(j).catch((e) => toast(errorText(e), 'error'))}>Tải về</button>}{' '}
+                  {(j.status === 'queued' || j.status === 'running')
+                    ? <button className="btn btn-sm" onClick={() => remove(j.id)}>Huỷ</button>
+                    : <button className="btn btn-sm" onClick={() => remove(j.id)}>Xoá</button>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="muted small" style={{ marginTop: 8 }}>Tệp được giữ {list.keep_hours} giờ sau khi xuất xong rồi tự xoá.</div>
+      </>}
+    </Dialog>
+  );
+}
+
 function ColumnsDialog({ def, prefs, onChange, onClose }: { def: EngineDef; prefs: ColPrefs; onChange: (p: ColPrefs) => void; onClose: () => void }) {
   const section = (title: string, list: Field[], keepOne: boolean) => {
     const cols = ordered(list, prefs.order);
@@ -216,6 +269,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
   const jobs = useCatalog('jobs');
   const [cols, setCols] = useState<ColPrefs>(() => loadCols(code));
   const [colsOpen, setColsOpen] = useState(false);
+  const [filesOpen, setFilesOpen] = useState(false);
   const colGen = useRef(0);
   // Mẫu mở từ Trung tâm báo cáo được áp trong lúc khung báo cáo gắn vào (chạy trước hiệu ứng này) — cột của mẫu thắng, không nạp lại.
   const colsFromPreset = useRef<string | null>(null);
@@ -382,11 +436,16 @@ export function ReportEngineScreen({ code }: { code: string }) {
     if (data.truncated) {
       if (kind === 'pdf') { toast(`Kết quả quá ${data.max_rows.toLocaleString('vi-VN')} dòng — PDF không in được, hãy dùng Excel hoặc thu hẹp điều kiện.`, 'error'); return; }
       const codes = [...(shown!.label ? ['label'] : []), ...shown!.detail.map((c) => c.code), ...shown!.measures.map((m) => m.code)];
+      const body = {
+        query: lastQuery.current, columns: codes, title: title.toUpperCase(), subtitle, label_title: labelTitle || null, file_name: `${title} ${data.from.slice(0, 10)}_${data.to.slice(0, 10)}`,
+      };
       setExporting(true);
       try {
-        await download(`/report-engine/${code}/xlsx`, `${title} ${data.from.slice(0, 10)}_${data.to.slice(0, 10)}.xlsx`, {
-          query: lastQuery.current, columns: codes, title: title.toUpperCase(), subtitle, label_title: labelTitle || null, file_name: `${title} ${data.from.slice(0, 10)}_${data.to.slice(0, 10)}`,
-        });
+        // Xuất nền (197): không giữ màn hình chờ — tệp tự tải về khi xong (trình theo dõi ở khung ứng dụng), danh sách ở Tệp xuất.
+        if (data.background_export) {
+          await queueExport(code, body);
+          toast('Đã đưa vào hàng chờ xuất nền — tệp tự tải về khi xong (xem ở Tệp xuất). Có thể làm việc khác trong lúc chờ.', 'info');
+        } else await download(`/report-engine/${code}/xlsx`, `${body.file_name}.xlsx`, body);
       } catch (e) {
         toast(errorText(e), 'error');
       } finally {
@@ -499,6 +558,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
             title={data?.truncated ? `Máy chủ chạy lại báo cáo và xuất đủ (tối đa ${data.export_max_rows.toLocaleString('vi-VN')} dòng)` : undefined}>
             <Download size={14} /> {exporting ? 'Đang tạo tệp…' : 'Excel'}</button>
           <button className="btn" disabled={!data || exporting} onClick={() => doExport('pdf')}><FileText size={14} /> PDF</button>
+          <button className="btn" onClick={() => setFilesOpen(true)} title="Tệp Excel xuất nền (bảng lớn) của bạn trong đơn vị này"><FolderDown size={14} /> Tệp xuất</button>
         </>}
       </>}>
       {check && <CheckDialog items={check.items} onClose={() => setCheck(null)} acked={loadAck(code)}
@@ -508,13 +568,14 @@ export function ReportEngineScreen({ code }: { code: string }) {
           if (remember) saveAck(code, [...new Set([...loadAck(code), ...warnKeys(check.items)])]);
           void runExport(check.kind!);
         } : undefined} />}
+      {filesOpen && <ExportsDialog onClose={() => setFilesOpen(false)} />}
       {colsOpen && def && <ColumnsDialog def={def} prefs={cols} onChange={saveCols} onClose={() => setColsOpen(false)} />}
       <div className="page-pad fs-page">
         <div className="report-head">
           <h2>{title.toUpperCase()}</h2>
           <div className="muted">{data ? subtitle : def?.description}</div>
         </div>
-        {data?.truncated && <div className="check-strip warn">Kết quả quá {data.max_rows.toLocaleString('vi-VN')} dòng — chỉ hiện {data.max_rows.toLocaleString('vi-VN')} dòng đầu, tổng cộng chưa đủ. Thu hẹp điều kiện, hoặc cộng nhóm và bỏ dòng chi tiết{!blocked && <>; bấm <b>Excel</b> để máy chủ xuất đủ (tối đa {data.export_max_rows.toLocaleString('vi-VN')} dòng)</>}.</div>}
+        {data?.truncated && <div className="check-strip warn">Kết quả quá {data.max_rows.toLocaleString('vi-VN')} dòng — chỉ hiện {data.max_rows.toLocaleString('vi-VN')} dòng đầu, tổng cộng chưa đủ. Thu hẹp điều kiện, hoặc cộng nhóm và bỏ dòng chi tiết{!blocked && <>; bấm <b>Excel</b> để máy chủ xuất đủ (tối đa {data.export_max_rows.toLocaleString('vi-VN')} dòng{data.background_export ? ' — chạy nền, tệp tự tải về khi xong' : ''})</>}.</div>}
         {data && shown && (
           <div style={{ overflowX: 'auto', flexShrink: 0 }}>
             <table className="fs-table eng-table">

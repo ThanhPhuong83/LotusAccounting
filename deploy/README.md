@@ -102,6 +102,9 @@ kiểm `/health`; không chạy được thì tự quay lại bản trước. Gi
   số lỗi hệ thống 24 giờ, ổ đĩa máy chủ ứng dụng, dung lượng CSDL; email cảnh báo (không gửi lặp, nhắc lại sau 24 giờ, báo khi đã ổn).
   Tác vụ nền bật / tắt / chu kỳ vẫn theo erp.env (vd `Intra__Enabled=false`, `EInvoiceSync__IntervalSeconds=600`, `Ops__CheckIntervalMinutes=5`,
   `Ops__MonitorEnabled=false`).
+- Xuất nền báo cáo phân tích (bảng lớn): `ReportExport__Workers` (số việc chạy cùng lúc mỗi máy chủ, mặc định 1, 0 = tắt — web xuất ngay như cũ),
+  `ReportExport__KeepHours` (giữ tệp, mặc định 24), `ReportExport__TimeoutMinutes` (mặc định 30), `ReportExport__MaxActivePerUser` (mặc định 3).
+  Tệp nằm trong CSDL (bảng `report_exports`) đến khi tác vụ "Dọn tệp xuất nền" xoá; nhiều máy chủ dùng chung hàng chờ được.
 - `systemctl status scarletsails-erp`, `journalctl -u scarletsails-erp -f`
 - `curl http://127.0.0.1:5190/health`
 - Thư điện tử (nhắc việc CRM, gửi hoá đơn): cấu hình trong phần mềm (Hệ thống › Cấu hình thư điện tử); mật khẩu SMTP đặt bằng

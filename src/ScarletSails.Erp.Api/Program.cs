@@ -61,6 +61,8 @@ builder.Services.AddSingleton<OpsService>();
 builder.Services.AddSingleton<ImportHistoryService>();
 builder.Services.AddSingleton<ReportGate>();
 builder.Services.AddHostedService<JobScheduler>();
+builder.Services.AddSingleton<ReportExportQueue>();
+builder.Services.AddHostedService<ReportExportWorker>();
 
 // API trả/nhận JSON snake_case — trùng tên cột CSDL, dòng Dapper động trả thẳng ra được.
 builder.Services.ConfigureHttpJsonOptions(o =>

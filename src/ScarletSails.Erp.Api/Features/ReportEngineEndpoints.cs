@@ -70,12 +70,15 @@ public static class ReportEngineEndpoints
             return Results.Ok(new { code = r.Code });
         });
 
+        // Tệp xuất nền (197) của chính người dùng — không khai ReportCatalog; tải tệp xét lại quyền xuất của báo cáo.
+        ReportExportEndpoints.Map(g);
+
         foreach (var report in ReportEngineSources.All)
         {
             var r = report;
-            g.MapGet($"/{r.Code}/run", async (HttpContext ctx, Db db) =>
+            g.MapGet($"/{r.Code}/run", async (HttpContext ctx, Db db, ReportExportQueue queue) =>
             {
-                var x = await ExecuteAsync(ctx, db, r, k => ctx.Request.Query[k].FirstOrDefault(), ReportEngineRules.MaxRows);
+                var x = await ExecuteAsync(ctx.CompanyId(), db, r, k => ctx.Request.Query[k].FirstOrDefault(), ReportEngineRules.MaxRows);
                 return Results.Ok(new
                 {
                     r.Code, r.Title, from = x.Q.From, to = x.Q.To, group1 = x.G1?.Label, group2 = x.G2?.Label, detail = x.Detail, x.Truncated,
@@ -88,7 +91,7 @@ public static class ReportEngineEndpoints
                         columns = ReportEngineRules.CompareColumnGroups(r, x.Q).SelectMany(g => g.Columns.Select(m => new
                             { m.Code, m.Label, type = m.Type.ToString().ToLowerInvariant(), measure = g.Measure.Code })),
                     },
-                    max_rows = ReportEngineRules.MaxRows, export_max_rows = Excel.MaxRows, rows = x.Rows.Select(y => new { y.Kind, y.Level, y.Label, y.Cells }),
+                    max_rows = ReportEngineRules.MaxRows, export_max_rows = Excel.MaxRows, background_export = queue.Enabled, rows = x.Rows.Select(y => new { y.Kind, y.Level, y.Label, y.Cells }),
                 });
             });
 
@@ -109,29 +112,17 @@ public static class ReportEngineEndpoints
 
             // Xuất Excel phía máy chủ: chạy lại báo cáo với giới hạn của Excel (500.000 dòng) thay vì 20.000 dòng của màn hình — dùng khi kết quả màn hình bị cắt.
             // Thân: { query: {tham số như /run}, columns: [mã cột theo thứ tự hiện], title, subtitle, label_title, file_name }. Cổng 195 coi là đường dẫn xuất.
-            g.MapPost($"/{r.Code}/xlsx", async (HttpContext ctx, Db db) =>
+            g.MapPost($"/{r.Code}/xlsx", async (HttpContext ctx, Db db, ReportExportQueue queue) =>
             {
                 var body = await ReadBody(ctx);
-                var query = body.TryGetProperty("query", out var qe) && qe.ValueKind == JsonValueKind.Object ? qe : default;
-                string? Arg(string k) => query.ValueKind == JsonValueKind.Object && query.TryGetProperty(k, out var v)
-                    ? v.ValueKind switch { JsonValueKind.String => v.GetString(), JsonValueKind.Null or JsonValueKind.Undefined => null, _ => v.GetRawText() } : null;
-                string? Text(string k, int max)
+                // Xuất nền (197): kiểm tham số ngay, đưa vào hàng chờ — trả mã việc, tệp tải ở /report-engine/exports/<id>/file khi xong.
+                if (body.TryGetProperty("background", out var bg) && bg.ValueKind == JsonValueKind.True)
                 {
-                    if (!body.TryGetProperty(k, out var v) || v.ValueKind != JsonValueKind.String) return null;
-                    var t = v.GetString()!.Trim();
-                    return t.Length > max ? t[..max] : t;
+                    var id = await queue.EnqueueAsync(db, r, ctx.CompanyId(), ctx.UserId(), body);
+                    return Results.Ok(new { id, status = "queued" });
                 }
-                var codes = body.TryGetProperty("columns", out var ce) && ce.ValueKind == JsonValueKind.Array
-                    ? ce.EnumerateArray().Select(c => c.GetString() ?? "").ToList() : [];
-                var x = await ExecuteAsync(ctx, db, r, Arg, Excel.MaxRows);
-                if (x.Truncated || x.Rows.Count > Excel.MaxRows)
-                    throw new ErpException($"Kết quả quá {Excel.MaxRows:N0} dòng — không xuất được Excel. Thu hẹp điều kiện, hoặc cộng nhóm và bỏ dòng chi tiết.");
-                var title = Text("title", 200) is { Length: > 0 } tt ? tt : r.Title.ToUpperInvariant();
-                var req = ReportEngineExport.Request(r, x, codes, title, Text("subtitle", 500), Text("label_title", 200), Text("file_name", 150));
-                await using var conn = await db.OpenAsync();
-                var company = await conn.ExecuteScalarAsync<string?>("select name from companies where id = @id", new { id = ctx.CompanyId() });
-                using (req)
-                    return Results.File(Excel.Write(req.Request, company), Excel.ContentType, req.FileName + ".xlsx");
+                var file = await ExportAsync(db, r, ctx.CompanyId(), body);
+                return Results.File(file.Bytes, Excel.ContentType, file.FileName + ".xlsx");
             });
         }
     }
@@ -268,7 +259,51 @@ public static class ReportEngineEndpoints
             Dn("cmp_from"), Dn("cmp_to"));
     }
 
-    private static async Task<EngineRun> ExecuteAsync(HttpContext ctx, Db db, EngineReport r, Func<string, string?> arg, int maxRows)
+    /// <summary>Tham số chạy trong thân yêu cầu xuất ({ query: {...} }) — đọc như query string của /run.</summary>
+    public static Func<string, string?> BodyArgs(JsonElement body)
+    {
+        var query = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("query", out var qe) && qe.ValueKind == JsonValueKind.Object ? qe : default;
+        return k => query.ValueKind == JsonValueKind.Object && query.TryGetProperty(k, out var v)
+            ? v.ValueKind switch { JsonValueKind.String => v.GetString(), JsonValueKind.Null or JsonValueKind.Undefined => null, _ => v.GetRawText() } : null;
+    }
+
+    /// <summary>Kiểm tham số chạy (không đọc dữ liệu) — dùng trước khi đưa việc xuất vào hàng chờ.</summary>
+    public static void ValidateArgs(EngineReport r, Func<string, string?> arg)
+    {
+        var q = ParseRequest(r, arg);
+        ReportEngineRules.Validate(r, q);
+        ReportEngineRules.FilterValues(r, q);
+        ReportEngineRules.Order(r, q);
+        ReportEngineRules.Compare(r, q);
+    }
+
+    public sealed record ExportFile(byte[] Bytes, string FileName, int Rows);
+
+    /// <summary>
+    /// Chạy lại báo cáo với giới hạn của Excel (500.000 dòng) và ghi tệp — dùng chung cho xuất ngay và xuất nền.
+    /// Thân: { query: {tham số như /run}, columns: [mã cột theo thứ tự hiện], title, subtitle, label_title, file_name }.
+    /// </summary>
+    public static async Task<ExportFile> ExportAsync(Db db, EngineReport r, int companyId, JsonElement body)
+    {
+        string? Text(string k, int max)
+        {
+            if (!body.TryGetProperty(k, out var v) || v.ValueKind != JsonValueKind.String) return null;
+            var t = v.GetString()!.Trim();
+            return t.Length > max ? t[..max] : t;
+        }
+        var codes = body.TryGetProperty("columns", out var ce) && ce.ValueKind == JsonValueKind.Array
+            ? ce.EnumerateArray().Select(c => c.ValueKind == JsonValueKind.String ? c.GetString() ?? "" : "").ToList() : [];
+        var x = await ExecuteAsync(companyId, db, r, BodyArgs(body), Excel.MaxRows);
+        if (x.Truncated || x.Rows.Count > Excel.MaxRows)
+            throw new ErpException($"Kết quả quá {Excel.MaxRows:N0} dòng — không xuất được Excel. Thu hẹp điều kiện, hoặc cộng nhóm và bỏ dòng chi tiết.");
+        var title = Text("title", 200) is { Length: > 0 } tt ? tt : r.Title.ToUpperInvariant();
+        using var req = ReportEngineExport.Request(r, x, codes, title, Text("subtitle", 500), Text("label_title", 200), Text("file_name", 150));
+        await using var conn = await db.OpenAsync();
+        var company = await conn.ExecuteScalarAsync<string?>("select name from companies where id = @id", new { id = companyId });
+        return new(Excel.Write(req.Request, company), req.FileName, x.Rows.Count);
+    }
+
+    private static async Task<EngineRun> ExecuteAsync(int companyId, Db db, EngineReport r, Func<string, string?> arg, int maxRows)
     {
         var q = ParseRequest(r, arg);
         var (g1, g2, det) = ReportEngineRules.Validate(r, q);
@@ -277,8 +312,8 @@ public static class ReportEngineEndpoints
         var cmp = ReportEngineRules.Compare(r, q);
         await using var conn = await db.OpenAsync();
         async Task<(List<EngineLeaf>, bool)> Load(DateTime from, DateTime to) => r.Loader is null
-            ? await RunSql(conn, r, ctx.CompanyId(), q with { From = from, To = to }, fv, g1, g2, det, maxRows)
-            : RunLoaded(r, await r.Loader(new(conn, ctx.CompanyId(), from, to, q.Draft, fv)), g1, g2, det, maxRows);
+            ? await RunSql(conn, r, companyId, q with { From = from, To = to }, fv, g1, g2, det, maxRows)
+            : RunLoaded(r, await r.Loader(new(conn, companyId, from, to, q.Draft, fv)), g1, g2, det, maxRows);
         var (leaves, truncated) = await Load(q.From, q.To);
         if (cmp is not null)
         {
