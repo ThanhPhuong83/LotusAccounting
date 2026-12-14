@@ -47,14 +47,7 @@ public static class SimpleCrud
             var companyId = ctx.CompanyId();
             var values = Read(spec, body);
             await using var conn = await db.OpenAsync();
-            if (spec.Validate != null) await spec.Validate(conn, companyId, values);
-
-            var cols = values.Keys.ToList();
-            var p = new DynamicParameters(values);
-            p.Add("company_id", companyId);
-            var id = await conn.ExecuteScalarAsync<int>(
-                $"insert into {spec.Table}(company_id, {string.Join(", ", cols)}) values (@company_id, {string.Join(", ", cols.Select(c => "@" + c))}) returning id", p);
-            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "create", spec.Table, id);
+            var id = await InsertAsync(conn, null, spec, companyId, ctx.UserId(), values);
             return Results.Ok(new { id });
         }).RequirePerm(editPerm);
 
@@ -86,6 +79,19 @@ public static class SimpleCrud
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "delete", spec.Table, id);
             return Results.Ok();
         }).RequirePerm(editPerm);
+    }
+
+    /// <summary>Thêm một dòng danh mục: kiểm (Validate của danh mục) → chèn → nhật ký. Dùng chung cho màn nhập tay và trợ lý AI (219).</summary>
+    public static async Task<int> InsertAsync(IDbConnection conn, IDbTransaction? tx, CrudSpec spec, int companyId, int userId, Dictionary<string, object?> values)
+    {
+        if (spec.Validate != null) await spec.Validate(conn, companyId, values);
+        var cols = values.Keys.ToList();
+        var p = new DynamicParameters(values);
+        p.Add("company_id", companyId);
+        var id = await conn.ExecuteScalarAsync<int>(
+            $"insert into {spec.Table}(company_id, {string.Join(", ", cols)}) values (@company_id, {string.Join(", ", cols.Select(c => "@" + c))}) returning id", p, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "create", spec.Table, id);
+        return id;
     }
 
     public static Dictionary<string, object?> Read(CrudSpec spec, JsonElement body)

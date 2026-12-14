@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-14 — Trợ lý AI: hoá đơn, sửa chứng từ nháp, ngoại tệ, thêm danh mục
+- Trợ lý AI giờ có thể **đề xuất** thêm (vẫn chỉ thực hiện khi người hỏi bấm Duyệt trên thẻ):
+  - **Hoá đơn bán hàng (HD) / mua hàng (MH) nháp**: theo mã hàng, số lượng; đơn giá và thuế suất để trống thì lấy theo danh mục mặt hàng; đơn vị chỉ có một kho thì tự lấy kho. Thẻ hiện từng dòng hàng, chiết khấu, thuế GTGT, tổng thanh toán như phần mềm sẽ tính.
+  - **Sửa chứng từ đang nháp** (phiếu thu / chi, báo có / nợ, phiếu kế toán): thẻ hiện nội dung hiện tại và nội dung sửa thành. Chứng từ đã ghi sổ không sửa được; nếu chứng từ bị ai đó sửa hoặc ghi sổ trong lúc đề xuất chờ duyệt thì không duyệt được (tránh ghi đè).
+  - **Chứng từ ngoại tệ**: loại tiền + tỷ giá do người dùng nêu (trợ lý không tự đoán tỷ giá); báo có / báo nợ dùng tài khoản ngân hàng cùng loại tiền; mức tối đa mỗi đề xuất so theo số quy đổi VND.
+  - **Thêm đối tượng, mặt hàng** vào danh mục (kiểm như màn danh mục; mã trùng bị từ chối; thông tin đã bị che khi gửi AI như MST, số tài khoản không được ghi vào danh mục).
+- **Quản trị AI › Trợ lý lập chứng từ**: chọn từng loại thao tác trợ lý được đề xuất cho đơn vị (mặc định chỉ lập chứng từ nháp), loại chứng từ thêm HD, MH. Duyệt thêm danh mục cần quyền sửa danh mục; duyệt chứng từ cần quyền lập chứng từ — kiểm lại tại lúc duyệt.
+
 ## 2026-12-14 — Ngày giờ trong thông báo không phụ thuộc cài đặt máy chủ
 - Thông báo khoá tài khoản, cảnh báo hợp nhất báo cáo, biên bản đối chiếu nội bộ (cả bản in), diễn giải phiếu bù trừ 136 / 336, nhật ký hệ thống… luôn hiện ngày dạng dd/MM/yyyy và giờ HH:mm, kể cả khi máy chủ cài ngôn ngữ / vùng khác (trước đây có máy hiện 14-12-2026 hoặc 16.39).
 - Yêu cầu đăng nhập SAML ghi thời điểm đúng chuẩn trên mọi máy chủ.

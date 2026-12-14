@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Agent AI mở rộng (219)
+- Migration **219** (`ai_actions.kind` thêm voucher_update / trade_draft / partner_create / item_create; `target_id`, `target_stamp` — chứng từ được sửa + updated_at lúc đề xuất; kế tiếp 220).
+  Domain `AiAgent.cs`: Kinds + KindPerms (voucher.edit / cat.edit), CashTypeCodes / TradeTypeCodes, ParseVoucher thêm currency / exchange_rate (ngoại tệ 2 số lẻ, TotalVnd), ParseTrade, ParsePartner, ParseItem (giá trị chứa ***…*** bị từ chối; tên [ĐT:mã] = đối tượng đã có), CheckLimits theo kind, ValidateSettings theo thao tác.
+  `SimpleCrud.InsertAsync` dùng chung (màn danh mục + trợ lý). `AssistantAgent`: AgentCall, 6 công cụ (propose_voucher, propose_voucher_update, get_voucher, propose_trade_invoice, propose_partner, propose_item) — gửi theo thao tác đơn vị bật + quyền nghiệp vụ; chạy thử UpdateInTxAsync / TradeService.SaveInTxAsync / InsertAsync rồi rollback; thẻ hiển thị chung (lines / items / fields / old_lines, loại tiền, quy đổi). Duyệt: kiểm quyền theo kind, hoá đơn qua TradeService.SaveAsync nháp, sửa qua VoucherService.UpdateAsync sau khi so status + updated_at; mã trùng lúc duyệt → failed. Trạng thái trợ lý trả `agent.actions`.
+  Web: ActionCard theo loại (bảng trường danh mục, dòng hàng hoá đơn, dòng cũ / mới khi sửa, ngoại tệ, nút / hộp xác nhận theo loại), quản trị chọn thao tác, vai trò "chỉ chứng từ / chỉ danh mục".
+- Test: AiAgentTests thêm 4 (1543 đạt). Live: fake_ai.py "GỌI <công cụ>: {json}"; `t260.py` (đơn vị T260) TẤT CẢ OK, clean về mốc; `ui/erp-260-shot.js <cid T260>` TẤT CẢ OK. Hồi quy t259 + erp-259, t229, t231 TẤT CẢ OK.
+
 ## 2026-12-14 — Claude — t229 không phụ thuộc dữ liệu mẫu đơn vị 01
 - Nguyên nhân lỗi bước 4: dữ liệu mẫu đơn vị 01 thu đủ mọi hoá đơn trong ngày (BC cùng ngày HD) nên công nợ 131 của mọi khách luôn bằng 0 → công cụ trả 0 dòng.
 - t229 tạo đơn vị thử T229 (KH001 cùng tên, số dư đầu kỳ 131 = 155.317.500 qua API), bước 4 / 6 hỏi trên T229; số công cụ gửi đi so với trạng thái của chính đơn vị (đơn vị 01 có phân quyền báo cáo riêng nên khác). Đơn vị 01 chỉ đọc. clean xoá đơn vị T229 + nhật ký thay đổi của kịch bản. t229 run TẤT CẢ OK, clean về mốc.

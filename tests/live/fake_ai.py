@@ -14,6 +14,8 @@
 #   → "Chữ ký giữ nguyên." / "Mất chữ ký.". Người dùng ngắt giữa chừng → ghi {"aborted": true} vào tệp ghi.
 # - (218, chỉ Claude) Câu có "LẬP:" + JSON → gọi propose_voucher với JSON đó khi công cụ được gửi (hoặc kể cả khi không, nếu câu có "ép");
 #   nhận kết quả → "Đề xuất #<action_id> chờ duyệt." / "Lỗi đề xuất: <nội dung>".
+# - (219, chỉ Claude) Câu có "GỌI <tên công cụ>: {json}" → gọi đúng công cụ đó (khi được gửi, hoặc khi câu có "ép"); kết quả không phải đề xuất (get_voucher)
+#   → "Đọc: <nội dung>".
 import json, re, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -60,12 +62,17 @@ def words(text):
     return re.findall(r"\S+\s*", text) or [text]
 
 
+AGENT_TOOLS = {"propose_voucher", "propose_voucher_update", "propose_trade_invoice", "propose_partner", "propose_item", "get_voucher"}
+
+
 def agent_call(tools, text):
+    """Trả (tên công cụ, tham số) hoặc None."""
     names = [t.get("name") for t in tools or []]
-    i = text.find("LẬP:")
-    if i < 0 or not ("propose_voucher" in names or "ép" in text):
+    m = re.search(r"GỌI (\w+):", text)
+    name, i = (m.group(1), m.end()) if m else ("propose_voucher", text.find("LẬP:") + 4)
+    if (not m and i < 4) or not (name in names or "ép" in text):
         return None
-    return json.loads(text[i + 4:].strip())
+    return name, json.loads(text[i:].strip())
 
 
 def kb_call(tools, text):
@@ -182,10 +189,11 @@ class H(BaseHTTPRequestHandler):
             r = d.get("results") or []
             txt = f"Theo [Nguồn: {r[0]['source']}] đoạn {r[0]['part']}" if r else "Không thấy trong kho kiến thức."
             content, stop = [{"type": "text", "text": txt}], "end_turn"
-        elif results and prev_tool == "propose_voucher":
+        elif results and prev_tool in AGENT_TOOLS:
             c = results[0].get("content")
             c = c if isinstance(c, str) else json.dumps(c)
-            txt = "Lỗi đề xuất: " + c if results[0].get("is_error") else f"Đề xuất #{json.loads(c)['action_id']} chờ duyệt."
+            d = {} if results[0].get("is_error") else json.loads(c)
+            txt = "Lỗi đề xuất: " + c if results[0].get("is_error") else f"Đề xuất #{d['action_id']} chờ duyệt." if "action_id" in d else "Đọc: " + c
             content, stop = [{"type": "text", "text": txt}], "end_turn"
         elif results and prev_tool == "partner_balances":
             c = results[0].get("content")
@@ -200,8 +208,8 @@ class H(BaseHTTPRequestHandler):
         elif req.get("tools") and "suy nghĩ" in q.lower():
             content, stop = [{"type": "thinking", "thinking": "Cần tra tài khoản.", "signature": "sig-abc"},
                              {"type": "tool_use", "id": "toolu_fake4", "name": "find_accounts", "input": {"query": "131"}}], "tool_use"
-        elif (args := agent_call(req.get("tools"), texts(last.get("content")))) is not None:
-            content, stop = [{"type": "text", "text": "Mình lập đề xuất."}, {"type": "tool_use", "id": "toolu_fake5", "name": "propose_voucher", "input": args}], "tool_use"
+        elif (call := agent_call(req.get("tools"), texts(last.get("content")))) is not None:
+            content, stop = [{"type": "text", "text": "Mình lập đề xuất."}, {"type": "tool_use", "id": "toolu_fake5", "name": call[0], "input": call[1]}], "tool_use"
         elif (args := kb_call(req.get("tools"), texts(last.get("content")))) is not None:
             content, stop = [{"type": "tool_use", "id": "toolu_fake3", "name": "knowledge_search", "input": args}], "tool_use"
         elif (args := debt_call(req.get("tools"), texts(last.get("content")))) is not None:

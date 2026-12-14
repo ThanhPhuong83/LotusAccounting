@@ -138,21 +138,21 @@ if step == "run":
 
         # 1. Mặc định tắt: trạng thái báo không có; mô hình không nhận công cụ; "ép" gọi → máy chủ chặn, không có đề xuất.
         s = call("GET", "/assistant/status", token=U)
-        check(s["agent"] == {"enabled": False, "voucher_types": []}, f"mặc định tắt: {s['agent']}")
+        check(s["agent"] == {"enabled": False, "voucher_types": [], "actions": []}, f"mặc định tắt: {s['agent']}")
         n0 = len(fake_log())
         d, _ = propose(U, PC)
         req = fake_log()[n0]["body"]
         check(d["answer"] == "OK" and "propose_voucher" not in [t["name"] for t in req.get("tools", [])] and "chỉ đọc số liệu" in json.dumps(req["system"], ensure_ascii=False),
               "tắt: không gửi công cụ đề xuất, chỉ dẫn 'chỉ đọc số liệu'")
         d, tr = chat("ép LẬP: " + json.dumps(PC), U)
-        check(d["answer"].startswith("Lỗi đề xuất: Không có công cụ đề xuất chứng từ") and tr[0]["is_error"] and actions_n() == 0, "ép gọi khi tắt → bị chặn")
+        check(d["answer"].startswith("Lỗi đề xuất: Không có công cụ đề xuất này") and tr[0]["is_error"] and actions_n() == 0, "ép gọi khi tắt → bị chặn")
 
         # 2. Quản trị: kiểm nhập, bật cho đơn vị; đơn vị bật nhưng vai trò chưa có ai.agent → vẫn không có công cụ.
         g = call("GET", "/admin/ai/agent", token=A)
         row = next(c for c in g["companies"] if c["id"] == cid)
-        check(row["enabled"] is False and row["voucher_types"] == ["PT", "PC", "BC", "BN", "PK"] and [v["code"] for v in g["voucher_types"]] == ["PT", "PC", "BC", "BN", "PK"],
-              "quản trị: mặc định tắt, 5 loại chứng từ")
-        for bad, msg in (({"voucher_types": ["HD"]}, "không cho trợ lý lập"), ({"pending_hours": 0}, "1 đến 720"), ({"max_amount": 0}, "số nguyên dương"),
+        check(row["enabled"] is False and row["voucher_types"] == ["PT", "PC", "BC", "BN", "PK"] and [v["code"] for v in g["voucher_types"]] == ["PT", "PC", "BC", "BN", "PK", "HD", "MH"],
+              "quản trị: mặc định tắt, 5 loại chứng từ tiền mặc định, 7 loại có thể chọn")
+        for bad, msg in (({"voucher_types": ["TL"]}, "không cho trợ lý lập"), ({"pending_hours": 0}, "1 đến 720"), ({"max_amount": 0}, "số nguyên dương"),
                          ({"actions": ["xoa_so"]}, "không hỗ trợ")):
             body = {"enabled": True, "actions": ["voucher_draft"], "voucher_types": ["PT"], "max_amount": None, "pending_hours": 24}
             body.update(bad)
@@ -170,7 +170,8 @@ if step == "run":
         check("ai.agent" in sql(f"select array_to_string(permissions, ',') from roles where id = {st['roles'][0]}"), "cấp ai.agent; gửi thiếu trường giữ nguyên")
         U = login("t259a", "T259@pass1")
         s = call("GET", "/assistant/status", token=U)
-        check(s["agent"] == {"enabled": True, "voucher_types": ["PT", "PC", "BC", "PK"]}, f"bật cho người có quyền: {s['agent']}")
+        check(s["agent"]["enabled"] and s["agent"]["voucher_types"] == ["PT", "PC", "BC", "PK"] and [a["code"] for a in s["agent"]["actions"]] == ["voucher_draft"],
+              f"bật cho người có quyền: {s['agent']}")
         V = login("t259b", "T259@pass1")
         check(call("GET", "/assistant/status", token=V)["agent"]["enabled"] is False, "có ai.agent nhưng không có quyền lập chứng từ → không dùng được")
 
@@ -179,7 +180,7 @@ if step == "run":
         n0 = len(fake_log())
         d, tr = propose(U, PC)
         req = fake_log()[n0]["body"]
-        check("propose_voucher" in [t["name"] for t in req["tools"]] and "ĐỀ XUẤT chứng từ nháp" in json.dumps(req["system"], ensure_ascii=False), "gửi công cụ đề xuất + chỉ dẫn")
+        check("propose_voucher" in [t["name"] for t in req["tools"]] and "Lập chứng từ nháp" in json.dumps(req["system"], ensure_ascii=False), "gửi công cụ đề xuất + chỉ dẫn")
         check(d["answer"].startswith("Đề xuất #") and tr[0]["action_id"] and tr[0]["summary"].endswith("chờ duyệt"), f"đề xuất được lưu: {d['answer']}")
         a_pc = tr[0]["action_id"]
         conv = d["conversation_id"]

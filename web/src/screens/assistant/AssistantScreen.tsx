@@ -10,7 +10,7 @@ type Status = {
   quota: { limit: number; used: number; user_enabled: boolean };
   tools?: { allowed: number; total: number }; privacy?: boolean;
   assistant?: { name: string; greeting: string; suggestions: string[] }; knowledge?: { documents: number };
-  agent?: { enabled: boolean; voucher_types: string[] };
+  agent?: { enabled: boolean; voucher_types: string[]; actions?: { code: string; label: string }[] };
 };
 type Conversation = { id: number; title: string; created_at: string; updated_at: string };
 type Trace = { name: string; input: Record<string, unknown>; is_error: boolean; summary: string; action_id?: number | null };
@@ -31,6 +31,11 @@ const TOOL_LABEL: Record<string, string> = {
   project_profit: 'Lãi lỗ dự án',
   knowledge_search: 'Tra kho kiến thức',
   propose_voucher: 'Đề xuất chứng từ',
+  propose_voucher_update: 'Đề xuất sửa chứng từ',
+  get_voucher: 'Đọc chứng từ',
+  propose_trade_invoice: 'Đề xuất hoá đơn',
+  propose_partner: 'Đề xuất thêm đối tượng',
+  propose_item: 'Đề xuất thêm mặt hàng',
 };
 
 
@@ -223,7 +228,7 @@ export function AssistantScreen() {
           Câu hỏi và số liệu trợ lý tra được sẽ gửi tới {status ? `${status.provider_label} · mô hình ${status.model}` : 'nhà cung cấp AI'} để soạn câu trả lời{status?.privacy ? ' (thông tin nhận diện như MST, điện thoại, email, tên đối tượng được che trước khi gửi)' : ''}. Kiểm tra lại số liệu quan trọng trên sổ sách trước khi dùng.
           {status && <span data-testid="ai-quota"> · Tháng này đã dùng {fmtMoney(status.quota.used)} token{status.quota.limit > 0 ? ` / hạn mức ${fmtMoney(status.quota.limit)}` : ''}.</span>}
           {!!status?.knowledge?.documents && <span data-testid="ai-knowledge"> · Kho kiến thức: {status.knowledge.documents} tài liệu.</span>}
-          {status?.agent?.enabled && <span data-testid="ai-agent-on"> · Trợ lý được đề xuất lập chứng từ nháp ({status.agent.voucher_types.join(', ')}) — chỉ lập khi bạn bấm Duyệt.</span>}
+          {status?.agent?.enabled && <span data-testid="ai-agent-on"> · Trợ lý được đề xuất lập chứng từ nháp ({status.agent.voucher_types.join(', ')}){status.agent.actions?.some((x) => x.code.endsWith('_create')) ? ', thêm danh mục' : ''} — chỉ thực hiện khi bạn bấm Duyệt.</span>}
           {status?.tools && status.tools.allowed < status.tools.total && <span data-testid="ai-tools-limited"> · Theo quyền của bạn, trợ lý dùng được {status.tools.allowed}/{status.tools.total} công cụ tra cứu.</span>}
         </div>
       </section>

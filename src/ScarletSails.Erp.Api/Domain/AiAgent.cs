@@ -1,13 +1,14 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Domain;
 
-/// <summary>Cấu hình trợ lý AI lập chứng từ (218) của một đơn vị. Không có dòng = tắt.</summary>
+/// <summary>Cấu hình trợ lý AI lập chứng từ (218, 219) của một đơn vị. Không có dòng = tắt.</summary>
 public sealed record AiAgentSettings(bool Enabled, string[] Actions, string[] VoucherTypes, decimal? MaxAmount, int PendingHours)
 {
-    public static readonly AiAgentSettings Off = new(false, [AiAgentRules.VoucherDraft], AiAgentRules.VoucherTypeCodes, null, AiAgentRules.DefaultPendingHours);
+    public static readonly AiAgentSettings Off = new(false, [AiAgentRules.VoucherDraft], AiAgentRules.DefaultVoucherTypes, null, AiAgentRules.DefaultPendingHours);
     public bool Allows(string kind) => Enabled && Actions.Contains(kind);
 }
 
@@ -15,12 +16,29 @@ public sealed record AiAgentSettings(bool Enabled, string[] Actions, string[] Vo
 /// <param name="CreditAccount">Phiếu chi / báo nợ: bỏ qua (TK Có là TK tiền ở đầu phiếu).</param>
 public sealed record ProposedLine(string? DebitAccount, string? CreditAccount, decimal Amount, string? Description, string? PartnerCode);
 
-/// <summary>Chứng từ mô hình đề xuất (chưa đối chiếu danh mục). Luôn VND, luôn lưu nháp.</summary>
+/// <summary>Chứng từ tiền / phiếu kế toán mô hình đề xuất (chưa đối chiếu danh mục). Luôn lưu nháp.</summary>
+/// <param name="Currency">VND hoặc mã ngoại tệ (219); số tiền dòng theo nguyên tệ.</param>
 public sealed record VoucherProposal(string VoucherType, DateTime Date, string Description, string? PartnerCode, string? BankAccount, string? HeaderAccount,
-    List<ProposedLine> Lines)
+    List<ProposedLine> Lines, string Currency = "VND", decimal ExchangeRate = 1m)
 {
     public decimal Total => Lines.Sum(l => l.Amount);
+    public decimal TotalVnd => decimal.Round(Total * ExchangeRate, 0);
 }
+
+public sealed record ProposedTradeLine(string ItemCode, decimal Quantity, decimal? UnitPrice, decimal? DiscountRate, decimal? VatRate, string? WarehouseCode, string? Description);
+
+/// <summary>Hoá đơn bán (HD) / mua (MH) mô hình đề xuất (219). Giá trước thuế, theo loại tiền của hoá đơn.</summary>
+public sealed record TradeProposal(string VoucherType, DateTime Date, string PartnerCode, string? Description, string? WarehouseCode,
+    string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate, List<ProposedTradeLine> Lines, string Currency = "VND", decimal ExchangeRate = 1m)
+{
+    /// <summary>Ước tính (trước chiết khấu, chưa thuế) để so mức tối đa trước khi chạy thử; số chính xác lấy sau khi chạy thử.</summary>
+    public decimal EstimateVnd => decimal.Round(Lines.Sum(l => l.Quantity * (l.UnitPrice ?? 0) * (1 + (l.VatRate ?? 0) / 100m)) * ExchangeRate, 0);
+}
+
+public sealed record PartnerProposal(string Code, string Name, bool IsCustomer, bool IsSupplier, bool IsEmployee, string? TaxCode, string? Address,
+    string? Phone, string? Email, string? ContactPerson, int? PaymentTermsDays, string? Note);
+
+public sealed record ItemProposal(string Code, string Name, string Unit, string ItemType, decimal? VatRate, decimal? SalePrice, decimal? PurchasePrice, string? Note);
 
 /// <summary>
 /// Quy tắc trợ lý AI lập chứng từ: mô hình chỉ ĐỀ XUẤT; thao tác ghi chỉ chạy khi người hỏi bấm Duyệt, bằng quyền của chính người đó tại lúc duyệt.
@@ -29,13 +47,36 @@ public sealed record VoucherProposal(string VoucherType, DateTime Date, string D
 public static class AiAgentRules
 {
     public const string VoucherDraft = "voucher_draft";
-    public static readonly string[] Kinds = [VoucherDraft];
-    public static readonly Dictionary<string, string> KindLabels = new() { [VoucherDraft] = "Lập chứng từ nháp (phiếu thu / chi, báo có / nợ, phiếu kế toán)" };
-    /// <summary>Loại chứng từ trợ lý được đề xuất: chứng từ tiền và phiếu kế toán (không có hàng hoá, hoá đơn, chứng từ hệ thống).</summary>
-    public static readonly string[] VoucherTypeCodes = ["PT", "PC", "BC", "BN", "PK"];
+    public const string VoucherUpdate = "voucher_update";
+    public const string TradeDraft = "trade_draft";
+    public const string PartnerCreate = "partner_create";
+    public const string ItemCreate = "item_create";
+    public static readonly string[] Kinds = [VoucherDraft, VoucherUpdate, TradeDraft, PartnerCreate, ItemCreate];
+    public static readonly Dictionary<string, string> KindLabels = new()
+    {
+        [VoucherDraft] = "Lập chứng từ nháp (phiếu thu / chi, báo có / nợ, phiếu kế toán)",
+        [VoucherUpdate] = "Sửa chứng từ đang nháp (phiếu thu / chi, báo có / nợ, phiếu kế toán)",
+        [TradeDraft] = "Lập hoá đơn bán / mua hàng nháp",
+        [PartnerCreate] = "Thêm đối tượng (khách hàng, nhà cung cấp, nhân viên)",
+        [ItemCreate] = "Thêm mặt hàng",
+    };
+    /// <summary>Quyền nghiệp vụ cần có (ngoài ai.agent) cho từng loại thao tác — kiểm lúc gửi công cụ và lúc duyệt.</summary>
+    public static readonly Dictionary<string, string> KindPerms = new()
+    {
+        [VoucherDraft] = Perm.VoucherEdit, [VoucherUpdate] = Perm.VoucherEdit, [TradeDraft] = Perm.VoucherEdit,
+        [PartnerCreate] = Perm.CatEdit, [ItemCreate] = Perm.CatEdit,
+    };
+    /// <summary>Chứng từ tiền + phiếu kế toán (chứng từ thường) — không có hàng hoá, không phải chứng từ hệ thống.</summary>
+    public static readonly string[] CashTypeCodes = ["PT", "PC", "BC", "BN", "PK"];
+    /// <summary>Hoá đơn bán / mua hàng (có hàng hoá, thuế GTGT, giá vốn / giá kho tính khi lưu).</summary>
+    public static readonly string[] TradeTypeCodes = ["HD", "MH"];
+    public static readonly string[] VoucherTypeCodes = [.. CashTypeCodes, .. TradeTypeCodes];
+    public static readonly string[] DefaultVoucherTypes = CashTypeCodes;
+    public static readonly string[] ItemTypes = ["goods", "material", "finished", "tool", "service"];
     public const int DefaultPendingHours = 24;
     public const int MaxPendingHours = 720;
     public const int MaxLines = 20;
+    public const int MaxTradeLines = 50;
     public const int MaxDescription = 500;
     /// <summary>Số đề xuất đang chờ duyệt tối đa của một người (chặn mô hình đề xuất dồn dập).</summary>
     public const int MaxPendingPerUser = 20;
@@ -53,72 +94,205 @@ public static class AiAgentRules
         typesOut = (voucherTypes ?? []).Select(t => t.Trim().ToUpperInvariant()).Where(t => t.Length > 0).Distinct().ToArray();
         foreach (var a in actionsOut.Where(a => !Kinds.Contains(a))) errs.Add($"Thao tác \"{a}\" không hỗ trợ.");
         foreach (var t in typesOut.Where(t => !VoucherTypeCodes.Contains(t))) errs.Add($"Loại chứng từ \"{t}\" không cho trợ lý lập (chỉ {string.Join(", ", VoucherTypeCodes)}).");
-        if (actionsOut.Contains(VoucherDraft) && typesOut.Length == 0) errs.Add("Chọn ít nhất một loại chứng từ trợ lý được lập.");
+        var at = actionsOut;
+        var tt = typesOut;
+        if ((at.Contains(VoucherDraft) || at.Contains(VoucherUpdate)) && !tt.Any(CashTypeCodes.Contains))
+            errs.Add($"Lập / sửa chứng từ cần chọn ít nhất một loại {string.Join(", ", CashTypeCodes)}.");
+        if (at.Contains(TradeDraft) && !tt.Any(TradeTypeCodes.Contains)) errs.Add("Lập hoá đơn cần chọn ít nhất một loại HD hoặc MH.");
         if (maxAmount is decimal m && (m <= 0 || decimal.Round(m, 0) != m)) errs.Add("Số tiền tối đa mỗi đề xuất phải là số nguyên dương (VND) hoặc để trống.");
         if (pendingHours < 1 || pendingHours > MaxPendingHours) errs.Add($"Thời hạn chờ duyệt từ 1 đến {MaxPendingHours} giờ.");
         return errs;
     }
 
-    private static string? Str(IReadOnlyDictionary<string, JsonElement> o, string k, int max)
+    private static Dictionary<string, JsonElement> Obj(JsonElement e) => e.EnumerateObject().ToDictionary(p => p.Name, p => p.Value);
+
+    /// <summary>Giá trị đã bị che khi gửi AI (***…***, [ĐT:mã]) — không khôi phục được, không cho ghi vào sổ sách.</summary>
+    private static string Unmasked(string s, string k)
+        => s.Contains("***") ? throw new ErpException($"\"{k}\" là thông tin đã bị che khi gửi AI — nhờ người dùng nhập trực tiếp trên màn hình.") : s;
+
+    /// <summary>Chuỗi tham số (không nhận giá trị đã che).</summary>
+    public static string? Text(IReadOnlyDictionary<string, JsonElement> o, string k, int max) => Str(o, k, max);
+
+    private static string? Str(IReadOnlyDictionary<string, JsonElement> o, string k, int max, bool masked = false)
     {
         if (!o.TryGetValue(k, out var v) || v.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return null;
         var s = (v.ValueKind == JsonValueKind.String ? v.GetString() : v.ToString())?.Trim();
         if (string.IsNullOrEmpty(s)) return null;
         if (s.Length > max) throw new ErpException($"\"{k}\" tối đa {max} ký tự.");
-        return s;
+        return masked ? s : Unmasked(s, k);
     }
 
-    private static decimal Amount(JsonElement v, int row)
+    private static decimal? Num(IReadOnlyDictionary<string, JsonElement> o, string k, string label)
+    {
+        if (!o.TryGetValue(k, out var v) || v.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return null;
+        if (v.ValueKind == JsonValueKind.Number) return v.GetDecimal();
+        if (v.ValueKind == JsonValueKind.String && decimal.TryParse(v.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var p)) return p;
+        throw new ErpException($"{label}: \"{k}\" phải là số.");
+    }
+
+    private static bool? Flag(IReadOnlyDictionary<string, JsonElement> o, string k)
+        => o.TryGetValue(k, out var v) ? v.ValueKind switch
+        {
+            JsonValueKind.True => true, JsonValueKind.False => false, JsonValueKind.Null or JsonValueKind.Undefined => null,
+            _ => throw new ErpException($"\"{k}\" phải là true/false."),
+        } : null;
+
+    private static DateTime Date(IReadOnlyDictionary<string, JsonElement> o, string k, DateTime fallback)
+        => Str(o, k, 20) is { } ds ? ParseDate(ds, k) : fallback.Date;
+
+    private static DateTime ParseDate(string ds, string k)
+        => DateTime.TryParseExact(ds, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && d.Year is >= 2000 and <= 2100
+            ? d : throw new ErpException($"\"{k}\" phải là ngày dạng yyyy-MM-dd, nhận được \"{ds}\".");
+
+    /// <summary>Loại tiền + tỷ giá: VND mặc định; ngoại tệ bắt buộc tỷ giá &gt; 0.</summary>
+    private static (string Currency, decimal Rate) Money(IReadOnlyDictionary<string, JsonElement> o)
+    {
+        var cur = (Str(o, "currency", 3) ?? "VND").ToUpperInvariant();
+        if (!Regex.IsMatch(cur, "^[A-Z]{3}$")) throw new ErpException("\"currency\" là mã loại tiền 3 chữ (VND, USD, EUR…).");
+        if (cur == "VND") return (cur, 1m);
+        var rate = Num(o, "exchange_rate", "Tỷ giá") ?? throw new ErpException($"Chứng từ {cur} cần \"exchange_rate\" (tỷ giá quy đổi VND).");
+        if (rate <= 0 || rate >= 1e9m) throw new ErpException("\"exchange_rate\" phải lớn hơn 0.");
+        return (cur, rate);
+    }
+
+    private static decimal Amount(JsonElement v, int row, bool vnd)
     {
         decimal n;
         if (v.ValueKind == JsonValueKind.Number) n = v.GetDecimal();
         else if (v.ValueKind == JsonValueKind.String && decimal.TryParse(v.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var p)) n = p;
-        else throw new ErpException($"Dòng {row}: \"amount\" phải là số tiền VND.");
+        else throw new ErpException($"Dòng {row}: \"amount\" phải là số tiền.");
         if (n <= 0) throw new ErpException($"Dòng {row}: số tiền phải lớn hơn 0.");
-        if (decimal.Round(n, 0) != n) throw new ErpException($"Dòng {row}: số tiền VND không có số lẻ.");
+        if (decimal.Round(n, vnd ? 0 : 2) != n) throw new ErpException($"Dòng {row}: số tiền {(vnd ? "VND không có số lẻ" : "ngoại tệ tối đa 2 số lẻ")}.");
         if (n >= 1e15m) throw new ErpException($"Dòng {row}: số tiền quá lớn.");
         return n;
     }
 
-    /// <summary>Đọc tham số công cụ propose_voucher. Sai thì ném ErpException (trả lại cho mô hình tự sửa).</summary>
+    private static JsonElement Lines(IReadOnlyDictionary<string, JsonElement> input, int max)
+    {
+        if (!input.TryGetValue("lines", out var arr) || arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() == 0)
+            throw new ErpException("Thiếu \"lines\" (ít nhất một dòng).");
+        if (arr.GetArrayLength() > max) throw new ErpException($"Tối đa {max} dòng mỗi chứng từ.");
+        return arr;
+    }
+
+    /// <summary>Đọc tham số công cụ propose_voucher / propose_voucher_update. Sai thì ném ErpException (trả lại cho mô hình tự sửa).</summary>
     public static VoucherProposal ParseVoucher(IReadOnlyDictionary<string, JsonElement> input, DateTime today)
     {
         var type = (Str(input, "voucher_type", 4) ?? throw new ErpException("Thiếu \"voucher_type\".")).ToUpperInvariant();
-        if (!VoucherTypeCodes.Contains(type)) throw new ErpException($"\"voucher_type\" chỉ nhận {string.Join(", ", VoucherTypeCodes)}.");
-        var ds = Str(input, "date", 20);
-        var date = today.Date;
-        if (ds is not null && (!DateTime.TryParseExact(ds, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date) || date.Year < 2000 || date.Year > 2100))
-            throw new ErpException($"\"date\" phải là ngày dạng yyyy-MM-dd, nhận được \"{ds}\".");
-        var description = Str(input, "description", MaxDescription) ?? throw new ErpException("Thiếu \"description\" (diễn giải chứng từ).");
-        if (!input.TryGetValue("lines", out var arr) || arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() == 0)
-            throw new ErpException("Thiếu \"lines\" (ít nhất một dòng hạch toán).");
-        if (arr.GetArrayLength() > MaxLines) throw new ErpException($"Tối đa {MaxLines} dòng hạch toán mỗi chứng từ.");
+        if (!CashTypeCodes.Contains(type)) throw new ErpException($"\"voucher_type\" chỉ nhận {string.Join(", ", CashTypeCodes)}.");
+        var date = Date(input, "date", today);
+        var description = Str(input, "description", MaxDescription, masked: true) ?? throw new ErpException("Thiếu \"description\" (diễn giải chứng từ).");
+        var (cur, rate) = Money(input);
         var lines = new List<ProposedLine>();
         var row = 0;
-        foreach (var l in arr.EnumerateArray())
+        foreach (var l in Lines(input, MaxLines).EnumerateArray())
         {
             row++;
             if (l.ValueKind != JsonValueKind.Object) throw new ErpException($"Dòng {row} phải là đối tượng.");
-            var d = l.EnumerateObject().ToDictionary(p => p.Name, p => p.Value);
+            var d = Obj(l);
             if (!d.TryGetValue("amount", out var a)) throw new ErpException($"Dòng {row}: thiếu \"amount\".");
-            lines.Add(new ProposedLine(Str(d, "debit_account", 20), Str(d, "credit_account", 20), Amount(a, row), Str(d, "description", MaxDescription),
-                Str(d, "partner_code", 50)));
+            lines.Add(new ProposedLine(Str(d, "debit_account", 20), Str(d, "credit_account", 20), Amount(a, row, cur == "VND"),
+                Str(d, "description", MaxDescription, masked: true), Str(d, "partner_code", 50)));
         }
-        return new VoucherProposal(type, date, description, Str(input, "partner_code", 50), Str(input, "bank_account", 40), Str(input, "cash_account", 20), lines);
+        return new VoucherProposal(type, date, description, Str(input, "partner_code", 50), Str(input, "bank_account", 40), Str(input, "cash_account", 20), lines, cur, rate);
     }
 
-    /// <summary>Kiểm theo cấu hình đơn vị (lúc đề xuất và lại lúc duyệt): thao tác bật, loại chứng từ được phép, số tiền tối đa.</summary>
-    public static string? CheckLimits(string voucherType, decimal total, AiAgentSettings s)
+    /// <summary>Đọc tham số propose_trade_invoice (219).</summary>
+    public static TradeProposal ParseTrade(IReadOnlyDictionary<string, JsonElement> input, DateTime today)
     {
-        if (!s.Allows(VoucherDraft)) return "Trợ lý AI chưa được bật lập chứng từ cho đơn vị này.";
-        if (!s.VoucherTypes.Contains(voucherType)) return $"Đơn vị không cho trợ lý lập loại chứng từ {voucherType} (được lập: {string.Join(", ", s.VoucherTypes)}).";
-        if (s.MaxAmount is decimal m && total > m) return $"Tổng tiền {Money(total)} đ vượt mức tối đa mỗi đề xuất của trợ lý ({Money(m)} đ) — lập trực tiếp trên màn chứng từ.";
+        var type = (Str(input, "voucher_type", 4) ?? throw new ErpException("Thiếu \"voucher_type\" (HD hoặc MH).")).ToUpperInvariant();
+        if (!TradeTypeCodes.Contains(type)) throw new ErpException("\"voucher_type\" chỉ nhận HD (hoá đơn bán) hoặc MH (hoá đơn mua).");
+        var date = Date(input, "date", today);
+        var partner = Str(input, "partner_code", 50) ?? throw new ErpException(type == "HD" ? "Thiếu \"partner_code\" (mã khách hàng)." : "Thiếu \"partner_code\" (mã nhà cung cấp).");
+        var (cur, rate) = Money(input);
+        var lines = new List<ProposedTradeLine>();
+        var row = 0;
+        foreach (var l in Lines(input, MaxTradeLines).EnumerateArray())
+        {
+            row++;
+            if (l.ValueKind != JsonValueKind.Object) throw new ErpException($"Dòng {row} phải là đối tượng.");
+            var d = Obj(l);
+            var label = $"Dòng {row}";
+            var item = Str(d, "item_code", 40) ?? throw new ErpException($"{label}: thiếu \"item_code\" (mã hàng).");
+            var qty = Num(d, "quantity", label) ?? throw new ErpException($"{label}: thiếu \"quantity\".");
+            if (qty <= 0 || decimal.Round(qty, 4) != qty || qty >= 1e12m) throw new ErpException($"{label}: số lượng phải lớn hơn 0, tối đa 4 số lẻ.");
+            var price = Num(d, "unit_price", label);
+            if (price is < 0 || price is decimal pr && (decimal.Round(pr, 2) != pr || pr >= 1e13m)) throw new ErpException($"{label}: đơn giá không âm, tối đa 2 số lẻ.");
+            var disc = Num(d, "discount_rate", label);
+            if (disc is < 0 or > 100) throw new ErpException($"{label}: tỷ lệ chiết khấu từ 0 đến 100.");
+            var vat = Num(d, "vat_rate", label);
+            if (vat is < 0 or > 100) throw new ErpException($"{label}: thuế suất GTGT từ 0 đến 100.");
+            lines.Add(new ProposedTradeLine(item, qty, price, disc, vat, Str(d, "warehouse_code", 30), Str(d, "description", MaxDescription, masked: true)));
+        }
+        var invDate = Str(input, "invoice_date", 20) is { } idt ? ParseDate(idt, "invoice_date") : (DateTime?)null;
+        return new TradeProposal(type, date, partner, Str(input, "description", MaxDescription, masked: true), Str(input, "warehouse_code", 30),
+            Str(input, "invoice_series", 20), Str(input, "invoice_no", 20), invDate, lines, cur, rate);
+    }
+
+    private static readonly Regex CodeRe = new(@"^[\p{L}\p{N}._\-/]{1,40}$", RegexOptions.Compiled);
+
+    private static string Code(IReadOnlyDictionary<string, JsonElement> o, int max)
+    {
+        var c = Str(o, "code", max) ?? throw new ErpException("Thiếu \"code\" (mã).");
+        return CodeRe.IsMatch(c) ? c : throw new ErpException("\"code\" chỉ gồm chữ, số và . _ - / (không khoảng trắng).");
+    }
+
+    /// <summary>Đọc tham số propose_partner (219).</summary>
+    public static PartnerProposal ParsePartner(IReadOnlyDictionary<string, JsonElement> input)
+    {
+        var code = Code(input, 30);
+        var name = Str(input, "name", 250) ?? throw new ErpException("Thiếu \"name\" (tên đối tượng).");
+        if (name.Contains("[ĐT:")) throw new ErpException("\"name\" là tên đối tượng đã có (đã bị che) — đối tượng này đã có trong danh mục.");
+        bool c = Flag(input, "is_customer") ?? false, s = Flag(input, "is_supplier") ?? false, e = Flag(input, "is_employee") ?? false;
+        if (!c && !s && !e) throw new ErpException("Chọn ít nhất một vai trò: is_customer, is_supplier hoặc is_employee.");
+        var tax = Str(input, "tax_code", 20);
+        if (tax is not null && !Regex.IsMatch(tax, @"^\d{10}(-\d{3})?$|^\d{12}$")) throw new ErpException("\"tax_code\" là MST 10 số, 10 số-3 số hoặc 12 số (cá nhân).");
+        var email = Str(input, "email", 150);
+        if (email is not null && !Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$")) throw new ErpException("\"email\" không hợp lệ.");
+        var days = Num(input, "payment_terms_days", "Hạn thanh toán");
+        if (days is decimal dd && (dd < 0 || dd > 3650 || decimal.Round(dd, 0) != dd)) throw new ErpException("\"payment_terms_days\" là số ngày nguyên 0–3650.");
+        return new PartnerProposal(code, name, c, s, e, tax, Str(input, "address", 500), Str(input, "phone", 50), email, Str(input, "contact_person", 150),
+            days is decimal x ? (int)x : null, Str(input, "note", 1000, masked: true));
+    }
+
+    /// <summary>Đọc tham số propose_item (219).</summary>
+    public static ItemProposal ParseItem(IReadOnlyDictionary<string, JsonElement> input)
+    {
+        var code = Code(input, 40);
+        var name = Str(input, "name", 300) ?? throw new ErpException("Thiếu \"name\" (tên hàng).");
+        var unit = Str(input, "unit", 30) ?? throw new ErpException("Thiếu \"unit\" (đơn vị tính).");
+        var type = Str(input, "item_type", 10) ?? "goods";
+        if (!ItemTypes.Contains(type)) throw new ErpException($"\"item_type\" chỉ nhận {string.Join(", ", ItemTypes)}.");
+        var vat = Num(input, "vat_rate", "Thuế suất");
+        if (vat is < 0 or > 100) throw new ErpException("\"vat_rate\" từ 0 đến 100.");
+        var sp = Num(input, "sale_price", "Giá bán");
+        var pp = Num(input, "purchase_price", "Giá mua");
+        if (sp is < 0 || pp is < 0) throw new ErpException("Giá không được âm.");
+        return new ItemProposal(code, name, unit, type, vat, sp, pp, Str(input, "note", 1000, masked: true));
+    }
+
+    /// <summary>Kiểm theo cấu hình đơn vị (lúc đề xuất và lại lúc duyệt): thao tác bật, loại chứng từ được phép, số tiền tối đa (VND).</summary>
+    public static string? CheckLimits(string kind, string? voucherType, decimal totalVnd, AiAgentSettings s)
+    {
+        if (!s.Allows(kind)) return kind == VoucherDraft
+            ? "Trợ lý AI chưa được bật lập chứng từ cho đơn vị này."
+            : $"Đơn vị chưa cho trợ lý thao tác \"{KindLabels.GetValueOrDefault(kind, kind)}\".";
+        if (voucherType is not null && !s.VoucherTypes.Contains(voucherType))
+            return $"Đơn vị không cho trợ lý lập loại chứng từ {voucherType} (được lập: {string.Join(", ", s.VoucherTypes)}).";
+        if (s.MaxAmount is decimal m && totalVnd > m)
+            return $"Tổng tiền {Money(totalVnd)} đ vượt mức tối đa mỗi đề xuất của trợ lý ({Money(m)} đ) — lập trực tiếp trên màn chứng từ.";
         return null;
     }
 
+    /// <summary>Tương thích 218: thao tác lập chứng từ nháp.</summary>
+    public static string? CheckLimits(string voucherType, decimal total, AiAgentSettings s) => CheckLimits(VoucherDraft, voucherType, total, s);
+
     public static string Money(decimal n) => n.ToString("#,##0", CultureInfo.InvariantCulture).Replace(',', '.');
 
-    public static string Summary(string voucherType, string typeName, DateTime date, string description, string? partnerName, int lines, decimal total)
+    public static string Amount2(decimal n) => n == decimal.Round(n, 0) ? Money(n) : n.ToString("#,##0.00", CultureInfo.InvariantCulture).Replace(',', ' ').Replace('.', ',').Replace(' ', '.');
+
+    public static string Summary(string voucherType, string typeName, DateTime date, string description, string? partnerName, int lines, decimal total,
+        string currency = "VND")
         => $"{typeName} ({voucherType}) ngày {date.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture)}{(partnerName is null ? "" : " — " + partnerName)} — {description} — "
-           + $"{lines} dòng, tổng {Money(total)} đ";
+           + $"{lines} dòng, tổng {(currency == "VND" ? Money(total) + " đ" : Amount2(total) + " " + currency)}";
 }
