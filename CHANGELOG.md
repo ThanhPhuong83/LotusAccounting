@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-14 — Văn bản pháp luật + soát tham số
+- Màn **Hệ thống › Quy định › Văn bản pháp luật**: danh mục văn bản dùng chung mọi đơn vị (số hiệu, loại, trích yếu, cơ quan ban hành, ngày ban hành / hiệu lực /
+  hết hiệu lực, trạng thái còn hiệu lực / sửa đổi / bị thay thế bởi văn bản nào / hết hiệu lực, đường dẫn, tóm tắt, lĩnh vực); mọi người tra cứu, quản trị cập nhật.
+  Phần mềm không tự tải văn bản hay tự xác định hiệu lực — người dùng cập nhật.
+- Màn **Soát tham số theo quy định** (quản trị): các giá trị theo quy định đang cố định trong phần mềm (thuế suất GTGT, giảm thuế GTGT và ngày hết áp dụng,
+  tỷ lệ tiền chậm nộp, phiên bản XML / mốc ngày hoá đơn điện tử, văn bản giao dịch liên kết, trần lãi chậm trả, mệnh giá tiền…) cùng mục tự thêm; gắn văn bản căn cứ, chu kỳ soát,
+  **Đã soát** ghi người / ngày và hạn soát tiếp. Cảnh báo: chưa soát, quá / sắp đến hạn soát, văn bản căn cứ bị thay thế / hết hiệu lực, giá trị trong phần mềm đã hết thời gian áp dụng.
+
 ## 2026-12-14 — Dashboard BI
 - Màn **Báo cáo › Dashboard BI**: người có quyền thiết kế báo cáo lập dashboard tối đa 12 ô trên lưới 3 cột (rộng 1–3 cột). Mỗi ô lấy số liệu từ một báo cáo
   phân tích hoặc báo cáo tự thiết kế: **chỉ số** (so sánh kỳ trước / cùng kỳ năm trước, tăng / giảm và %), **biểu đồ cột** (N nhóm lớn nhất + phần còn lại),

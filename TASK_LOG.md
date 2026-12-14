@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 3 D1: văn bản pháp luật + soát tham số
+- Migration **205** (`legal_documents` dùng chung, số hiệu duy nhất, replaced_by; `legal_param_reviews` khoá param_code; trigger nhật ký thay đổi cả hai; kế tiếp 206).
+  Domain `LegalParams` (danh mục tham số có sẵn đọc hằng số: VoucherRules.VatRates, VatReductionRules, TaxDebtRules.LateRatePerDay, EInvoiceRules, EInvoiceRegistrationRules,
+  ErrorNoticeRules, RelatedParty.Decree, LoanRules, CashCount.Denominations; Issues; mã tự thêm user.*). `LegalEndpoints`: /legal/documents (GET mọi người đăng nhập; POST / PUT /
+  DELETE quản trị — không xoá văn bản đang làm căn cứ), /legal/params (GET, PUT {code}, POST {code}/review, DELETE — quản trị). Không đưa vào Việc cần làm (danh sách đó theo đơn vị).
+  Web: LegalScreens (sys/legal-documents, sys/legal-params, nhóm menu "Quy định").
+- Test: unit LegalParamsTests — 1397 / 1397; tsc sạch; t247 (mới: văn bản sai 400 ×7, trùng số hiệu, tìm / lọc, tham số có sẵn, giảm thuế GTGT sau 31/12/2026 → cần cập nhật,
+  gắn căn cứ / chu kỳ / soát / quá hạn, văn bản bị thay thế, không xoá văn bản đang dùng, mục tự thêm, quyền người thường) DONE + clean; ui/erp-247 (mới) ALL OK.
+
 ## 2026-12-14 — Claude — Nhóm 2b: dashboard BI
 - Migration **204** (`bi_dashboards`: name duy nhất theo đơn vị, widgets jsonb, role_ids, active, created_by; trigger nhật ký thay đổi; kế tiếp 205). Domain `BiRules`
   (Periods / Range kỳ tương đối, Validate ô: dạng kpi / bar / line / table, chỉ tiêu, chiều — đường cần chiều thời gian, so sánh chỉ ở KPI, top 1–50, lọc, nháp; Args;

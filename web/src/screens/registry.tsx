@@ -130,6 +130,7 @@ import { ReportCenterScreen } from './reports/ReportCenterScreen';
 import { ReportSettingsScreen } from './reports/ReportSettingsScreen';
 import { CustomReportsScreen } from './reports/CustomReportsScreen';
 import { BiDashboardScreen } from './reports/BiDashboardScreen';
+import { LegalDocumentsScreen, LegalParamsScreen } from './system/LegalScreens';
 
 export type ModuleKey = 'overview' | 'fav' | 'report' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'analysis' | 'ai' | 'invoice';
 
@@ -512,6 +513,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'ai/anomalies', title: 'Soát xét chứng từ bất thường', module: 'ai', group: 'Kiểm soát', perm: 'report.view', keywords: 'trung hoa don quy am ban duoi gia von thieu mst nhap lau chi tien mat lon', render: () => <AnomalyScreen /> },
 
   { key: 'sys/companies', title: 'Đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'cong ty chi nhanh', render: () => <CatalogScreen spec={companyCatalog} /> },
+  { key: 'sys/legal-documents', title: 'Văn bản pháp luật', module: 'sys', group: 'Quy định', keywords: 'van ban phap luat luat nghi dinh thong tu quyet dinh hieu luc thay the can cu', render: () => <LegalDocumentsScreen /> },
+  { key: 'sys/legal-params', title: 'Soát tham số theo quy định', module: 'sys', group: 'Quy định', perm: 'sys.admin', keywords: 'soat tham so quy dinh thue suat han soat van ban can cu het hieu luc', render: () => <LegalParamsScreen /> },
   { key: 'sys/users', title: 'Người dùng', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tai khoan dang nhap', render: () => <CatalogScreen spec={userCatalog} /> },
   { key: 'sys/login-sessions', title: 'Phiên đăng nhập', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'phien dang nhap online thu hoi dang xuat lich su dang nhap sai khoa tai khoan mo khoa chinh sach mat khau het han doi mat khau bao mat gioi han ip dia chi ip van phong vpn ldap active directory ad tai khoan cong ty sso dang nhap mot lan openid microsoft 365 entra azure google workspace', render: () => <LoginSessionsScreen /> },
   { key: 'sys/roles', title: 'Vai trò và quyền', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'phan quyen', render: () => <CatalogScreen spec={roleCatalog} /> },
