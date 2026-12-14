@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Lock, RefreshCw, Save } from 'lucide-react';
 import { Dialog, Empty, toast } from '../../components/ui';
-import { errorText, get, put } from '../../lib/api';
+import { errorText, get, post, put } from '../../lib/api';
 import { fmtDateTime, plain } from '../../lib/format';
 import { refreshReports } from '../../lib/reportCenter';
 import { MODULES } from '../registry';
@@ -13,6 +13,7 @@ type Row = {
 type Role = { id: number; code: string; name: string };
 type User = { id: number; username: string; full_name: string | null; is_active: boolean };
 type Data = { reports: Row[]; roles: Role[]; users: User[]; unresolved: string[]; gated_endpoints: number };
+type Options = { usage_keep_months: number; updated_at: string | null; usage_total: number; usage_oldest: string | null };
 type Usage = { id: number; report_code: string; name: string; action: 'view' | 'export'; detail: string | null; at: string; username: string | null; full_name: string | null };
 
 const modTitle = (k: string) => MODULES.find((m) => m.key === k)?.title ?? k;
@@ -194,6 +195,7 @@ function UsageTab() {
         <span className="grow" />
         <span className="muted small">1.000 lần gần nhất theo điều kiện</span>
       </div>
+      <KeepOptions onPurged={load} />
       <div className="card">
         {!rows ? <div className="muted">Đang tải…</div> : list.length === 0 ? <Empty text="Chưa có lần xem / xuất nào khớp điều kiện." /> : (
           <table className="mini-table el-table" data-testid="ru-table">
@@ -212,6 +214,41 @@ function UsageTab() {
           </table>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Thời hạn giữ nhật ký xem / xuất (201): dùng chung mọi đơn vị; tác vụ nền dọn mỗi 6 giờ, hoặc Dọn ngay. */
+function KeepOptions({ onPurged }: { onPurged: () => void }) {
+  const [o, setO] = useState<Options | null>(null);
+  const [months, setMonths] = useState('0');
+  const load = () => get<Options>('/admin/report-center/options').then((x) => { setO(x); setMonths(String(x.usage_keep_months)); }, (e) => toast(errorText(e), 'error'));
+  useEffect(() => { load(); }, []);
+  if (!o) return null;
+  async function save() {
+    try {
+      await put('/admin/report-center/options', { usage_keep_months: Number(months) || 0 });
+      toast('Đã lưu thời hạn giữ nhật ký.');
+      load();
+    } catch (e) { toast(errorText(e), 'error'); }
+  }
+  async function purge() {
+    try {
+      const r = await post<{ deleted: number }>('/admin/report-center/options/purge', {});
+      toast(`Đã xoá ${r.deleted} dòng quá hạn.`);
+      load(); onPurged();
+    } catch (e) { toast(errorText(e), 'error'); }
+  }
+  const n = Number(months);
+  return (
+    <div className="card small" data-testid="ru-keep" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      <label>Giữ nhật ký xem / xuất{' '}
+        <input className="inp" type="number" min={0} max={120} value={months} onChange={(e) => setMonths(e.target.value)} style={{ width: 70 }} data-testid="ru-keep-months" /> tháng</label>
+      <span className="muted">0 = giữ mãi · dùng chung mọi đơn vị · tự dọn mỗi 6 giờ{n > 0 && n < 6 ? ' · dưới 6 tháng thì mục "dùng gần đây" chỉ còn số tháng này' : ''}</span>
+      <button className="btn" onClick={save} disabled={String(o.usage_keep_months) === months} data-testid="ru-keep-save"><Save size={14} /> Lưu</button>
+      {o.usage_keep_months > 0 && <button className="btn" onClick={purge} data-testid="ru-keep-purge">Dọn ngay</button>}
+      <span className="grow" />
+      <span className="muted">Đang lưu {o.usage_total.toLocaleString('vi-VN')} dòng{o.usage_oldest ? `, cũ nhất ${fmtDateTime(o.usage_oldest)}` : ''}</span>
     </div>
   );
 }

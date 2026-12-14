@@ -188,6 +188,18 @@ public class ReportCenterTests
         Assert.False(ReportAccessRules.IsDefault(new(true, true, null, null, [7])));
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(120, true)]
+    [InlineData(-1, false)]
+    [InlineData(121, false)]
+    public void Usage_keep_months(int months, bool ok)
+    {
+        if (ok) Assert.Equal(months, ReportAccessRules.ValidateUsageKeepMonths(months));
+        else Assert.Throws<ErpException>(() => ReportAccessRules.ValidateUsageKeepMonths(months));
+    }
+
     [Fact]
     public void Default_setting_detection()
     {

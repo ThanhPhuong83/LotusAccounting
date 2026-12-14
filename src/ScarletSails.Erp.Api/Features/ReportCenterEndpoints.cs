@@ -166,6 +166,7 @@ public sealed class ReportGate
 
 public sealed record ReportFavoriteInput(string Code, bool On);
 public sealed record ReportUseInput(string Code);
+public sealed record ReportCenterOptionsInput(int UsageKeepMonths);
 public sealed record ReportSettingPut(string Code, bool Enabled, bool CanExport, string? DisplayName, int[]? RoleIds, int[]? UserIds = null);
 
 public static class ReportCenterEndpoints
@@ -175,6 +176,23 @@ public static class ReportCenterEndpoints
     private sealed record RoleRow(int Id, string Code, string Name);
     private sealed record UserRow(int Id, string Username, string? FullName, bool IsActive);
     private sealed record UsageRow(long Id, string ReportCode, string Action, string? Detail, DateTime At, int? UserId, string? Username, string? FullName);
+
+    /// <summary>Xoá nhật ký xem / xuất quá số tháng giữ (theo lô 10.000). 0 tháng = giữ mãi.</summary>
+    public static async Task<long> PurgeUsageAsync(IDbConnection conn, CancellationToken ct = default)
+    {
+        var months = await conn.ExecuteScalarAsync<int>("select usage_keep_months from report_center_options where id = 1");
+        if (months <= 0) return 0;
+        long total = 0;
+        while (!ct.IsCancellationRequested)
+        {
+            var n = await conn.ExecuteAsync("""
+                delete from report_usage where id in (select id from report_usage where at < now() - make_interval(months => @months) order by id limit 10000)
+                """, new { months });
+            total += n;
+            if (n < 10000) break;
+        }
+        return total;
+    }
 
     /// <summary>Người dùng (không phải quản trị) được vào đơn vị — chọn cấp báo cáo riêng.</summary>
     private static async Task<List<UserRow>> CompanyUsersAsync(IDbConnection conn, int companyId)
@@ -307,6 +325,32 @@ public static class ReportCenterEndpoints
                 + (s.UserIds is null ? "" : $", người dùng={string.Join(",", s.UserIds)}"));
             await tx.CommitAsync();
             return Results.Ok(new { ok = true, customized = !ReportAccessRules.IsDefault(s) });
+        });
+
+        // Thời hạn giữ nhật ký xem / xuất (201) — dùng chung mọi đơn vị; tác vụ nền report-usage-purge xoá dòng quá hạn.
+        a.MapGet("/options", async (Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var o = await conn.QuerySingleAsync<(int Months, DateTime? UpdatedAt)>("select usage_keep_months, updated_at from report_center_options where id = 1");
+            var stats = await conn.QuerySingleAsync<(long Count, DateTime? Oldest)>("select count(*), min(at) from report_usage");
+            return Results.Ok(new { usage_keep_months = o.Months, updated_at = o.UpdatedAt, usage_total = stats.Count, usage_oldest = stats.Oldest });
+        });
+        a.MapPut("/options", async (HttpContext ctx, Db db, ReportCenterOptionsInput input) =>
+        {
+            var months = ReportAccessRules.ValidateUsageKeepMonths(input.UsageKeepMonths);
+            await using var conn = await db.OpenAsync();
+            await conn.ExecuteAsync("update report_center_options set usage_keep_months = @months, updated_at = now(), updated_by = @by where id = 1",
+                new { months, by = ctx.UserId() });
+            await Audit.WriteAsync(conn, null, null, ctx.UserId(), "update", "report_center_options", 1,
+                months == 0 ? "giữ nhật ký xem / xuất báo cáo mãi" : $"giữ nhật ký xem / xuất báo cáo {months} tháng");
+            return Results.Ok(new { ok = true });
+        });
+        a.MapPost("/options/purge", async (HttpContext ctx, Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var n = await PurgeUsageAsync(conn);
+            await Audit.WriteAsync(conn, null, null, ctx.UserId(), "purge", "report_center_options", 1, $"xoá {n} dòng nhật ký xem / xuất báo cáo quá hạn");
+            return Results.Ok(new { deleted = n });
         });
 
         // Nhật ký xem / xuất báo cáo.

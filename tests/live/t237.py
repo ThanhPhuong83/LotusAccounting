@@ -21,7 +21,7 @@ BK, OFF, ATT, FAKE = "C:/temp/bk237", "C:/temp/bk237off", "C:/temp/att237", "C:/
 SMTP_DIR, SMTP_PORT = "C:/temp/smtp237", 2537
 MAIL_TO = "it.t237@congty.vn"
 JOBS = {"intra", "einvoice-sync", "recurring-vouchers", "crm-reminders", "debt-reminders", "todo-digest", "change-log-purge", "error-notify", "error-purge",
-        "attachment-sweep", "import-purge", "ops-monitor"}
+        "attachment-sweep", "import-purge", "ops-monitor", "report-export-purge", "report-usage-purge"}
 st = json.load(open(SP)) if os.path.exists(SP) else {}
 
 

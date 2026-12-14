@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 1e (c): dọn report_usage theo thời hạn
+- Migration **201** (`report_center_options` id = 1, usage_keep_months 0–120, trigger nhật ký thay đổi; kế tiếp 202). GET / PUT /admin/report-center/options,
+  POST /options/purge (quản trị, audit). `ReportCenterEndpoints.PurgeUsageAsync` (lô 10.000) + JobRegistry `report-usage-purge` (6 giờ). Nhãn nhật ký thay đổi cho
+  report_settings / report_center_options (quyền SysAdmin). Web: dải "Giữ nhật ký" ở tab Nhật ký. t237 / erp-237 đếm thêm report-export-purge (197, trước đó quên)
+  và report-usage-purge → 14 tác vụ.
+- Test: unit +5 (Usage_keep_months) — 1340 / 1340; tsc sạch; t239 bước 8 (mặc định giữ mãi, 121 → 400, người thường 403, 1 tháng → Dọn ngay xoá dòng 2 tháng
+  trước của đơn vị thử, giữ dòng mới — chỉ khi CSDL không có dòng cũ hơn 1 tháng; trả 0, clean đưa cấu hình về như cũ) DONE, clean; t237 run / clean xong;
+  ui/erp-239 / erp-237 ALL OK.
+
 ## 2026-12-14 — Claude — Nhóm 1e (b): quyền báo cáo theo người dùng
 - Migration **200** (`report_settings.user_ids int[]`; kế tiếp 201). ReportSetting / ReportSettingInput thêm UserIds; Evaluate(…, userId): role_ids hoặc user_ids khác null → cần
   thuộc vai trò hoặc có trong user_ids; Validate kiểm người dùng thuộc đơn vị (không gồm quản trị), danh sách rỗng không kèm vai trò = không giới hạn. GET /admin/report-center

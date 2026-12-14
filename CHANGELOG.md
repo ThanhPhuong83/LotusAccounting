@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-14 — Trung tâm báo cáo: thời hạn giữ nhật ký xem / xuất
+- Phân quyền báo cáo › Nhật ký xem / xuất: đặt **số tháng giữ nhật ký** (0 = giữ mãi — mặc định, như trước; tối đa 120 tháng), xem số dòng đang lưu và ngày cũ
+  nhất, **Dọn ngay**. Tác vụ nền mới "Dọn nhật ký xem / xuất báo cáo" tự xoá dòng quá hạn mỗi 6 giờ (bật / chạy tay ở Vận hành hệ thống).
+
 ## 2026-12-14 — Trung tâm báo cáo: cấp báo cáo cho từng người dùng
 - Phân quyền báo cáo: ngoài vai trò, quản trị chọn thêm **người dùng được cấp riêng** (tìm theo tên). Báo cáo giới hạn thì chỉ người thuộc vai trò được chọn hoặc người
   được cấp riêng xem được (vẫn cần quyền "Xem báo cáo" của màn). Dùng được cho báo cáo lương bảo mật: cấp cho đúng một người mà không cần lập vai trò riêng.

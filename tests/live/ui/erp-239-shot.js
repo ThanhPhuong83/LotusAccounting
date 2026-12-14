@@ -123,6 +123,7 @@ print(json.dumps({"rid": rid, "uid": uid}))
     await pa.keyboard.press('Escape'); await pa.waitForTimeout(300);
     await pa.locator('[data-testid=rs-tabs] button', { hasText: 'Nhật ký' }).click(); await pa.waitForTimeout(1200);
     say(flat(await pa.locator('[data-testid=ru-table]').innerText()).includes('Nguoi xem 239'), 'nhật ký xem / xuất có lần xem của người dùng thử');
+    say(/Giữ nhật ký xem \/ xuất.*0 = giữ mãi.*Đang lưu [\d.]+ dòng/.test(flat(await pa.locator('[data-testid=ru-keep]').innerText())), 'nhật ký: thời hạn giữ + số dòng đang lưu');
     await pa.screenshot({ path: 'erp/239-usage.png' });
     // /api/todo trả 403 cho vai trò không có quyền chứng từ (có sẵn từ trước, không thuộc báo cáo) — bỏ qua.
     say(errs.filter((e) => !e.includes('/auth/') && !e.includes('/api/todo')).length === 0, 'không lỗi trang / API: ' + errs.join(' | '));

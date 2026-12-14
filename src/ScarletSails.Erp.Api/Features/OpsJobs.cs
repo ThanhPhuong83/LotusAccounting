@@ -125,6 +125,14 @@ public sealed class JobRegistry
             new("report-export-purge", "Dọn tệp xuất nền", "Báo lỗi việc xuất nền chạy quá thời gian; xoá tệp xuất nền quá số giờ giữ (ReportExport:KeepHours).",
                 TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(4), true, null, false, NS + "ReportExportWorker",
                 async (sp, ct) => await ReportExportWorker.PurgeAsync(sp.GetRequiredService<Db>(), ReportExportOptions.From(cfg), ct)),
+            new("report-usage-purge", "Dọn nhật ký xem / xuất báo cáo", "Xoá nhật ký xem / xuất báo cáo quá số tháng giữ (Phân quyền báo cáo › Nhật ký; 0 = giữ mãi).",
+                TimeSpan.FromHours(6), TimeSpan.FromMinutes(5), true, null, true, NS + "ReportUsagePurge",
+                async (sp, ct) =>
+                {
+                    await using var conn = await sp.GetRequiredService<Db>().OpenAsync(ct);
+                    var n = (int)Math.Min(int.MaxValue, await ReportCenterEndpoints.PurgeUsageAsync(conn, ct));
+                    return new(n, n > 0 ? $"Đã xoá {n} dòng quá hạn." : null);
+                }),
             new("import-purge", "Dọn tệp nhập dữ liệu", "Xoá tệp gốc của lịch sử nhập quá số ngày giữ (và dòng lịch sử quá hạn nếu có cấu hình).",
                 TimeSpan.FromHours(6), TimeSpan.FromMinutes(3), true, null, true, NS + "ImportPurge",
                 async (sp, ct) => await sp.GetRequiredService<ImportHistoryService>().PurgeAsync(ct)),

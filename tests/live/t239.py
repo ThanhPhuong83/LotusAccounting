@@ -204,6 +204,26 @@ if step == "run":
     call("GET", "/admin/report-center/usage", token=U1, expect=403)
     check(int(sql(f"select count(*) from change_log where table_name = 'report_settings' and company_id = {cid}")) >= 10, "nhật ký thay đổi ghi cấu hình báo cáo")
     check(int(sql(f"select count(*) from audit_log where entity = 'report_settings' and company_id = {cid}")) >= 10, "audit ghi lần sửa phân quyền")
+
+    # 8. Thời hạn giữ nhật ký xem / xuất (201): mặc định giữ mãi; đặt 1 tháng → Dọn ngay xoá dòng cũ (2 tháng trước) của đơn vị thử, giữ dòng mới; trả về 0.
+    #    Dọn dùng chung mọi đơn vị — chỉ chạy khi CSDL không có dòng nào khác cũ hơn 1 tháng.
+    o = call("GET", "/admin/report-center/options", token=A)
+    check(o["usage_keep_months"] == 0 and o["usage_total"] >= 3, f"mặc định giữ mãi, đang lưu {o['usage_total']} dòng")
+    call("PUT", "/admin/report-center/options", {"usage_keep_months": 121}, token=A, expect=400)
+    call("PUT", "/admin/report-center/options", {"usage_keep_months": 1}, token=U1, expect=403)
+    if sql("select count(*) from report_usage where at < now() - interval '1 month'") == "0":
+        old_id = sql(f"insert into report_usage(company_id, user_id, report_code, action, at) values ({cid}, {users[0]}, 'gl/ctgs', 'view', now() - interval '2 months') returning id").split()[0]
+        n_new = int(sql(f"select count(*) from report_usage where company_id = {cid}"))
+        call("PUT", "/admin/report-center/options", {"usage_keep_months": 1}, token=A)
+        check(call("GET", "/admin/report-center/options", token=A)["usage_keep_months"] == 1, "đặt giữ 1 tháng")
+        d = call("POST", "/admin/report-center/options/purge", {}, token=A)
+        check(d["deleted"] == 1 and sql(f"select count(*) from report_usage where id = {old_id}") == "0"
+              and int(sql(f"select count(*) from report_usage where company_id = {cid}")) == n_new - 1, "Dọn ngay: xoá dòng 2 tháng trước, giữ dòng mới")
+        check(sql("select count(*) from change_log where table_name = 'report_center_options'") != "0", "nhật ký thay đổi ghi thời hạn giữ")
+    else:
+        print("SKIP dọn: CSDL đã có nhật ký xem / xuất cũ hơn 1 tháng (không xoá dữ liệu thật)")
+    call("PUT", "/admin/report-center/options", {"usage_keep_months": 0}, token=A)
+    check(call("POST", "/admin/report-center/options/purge", {}, token=A)["deleted"] == 0, "giữ mãi → Dọn ngay không xoá")
     print("DONE")
 
 elif step == "clean":
@@ -217,8 +237,10 @@ elif step == "clean":
         sql(f"delete from roles where id = {r}")
     if "audit_from" in st:
         sql(f"delete from audit_log where id > {st['audit_from']} and entity in ('role', 'user', 'company')")
+    sql("update report_center_options set usage_keep_months = 0, updated_at = null, updated_by = null where updated_at is not null")
     if "cl_from" in st:
-        sql(f"delete from change_log where id > {st['cl_from']} and (table_name in ('roles', 'users', 'user_companies', 'companies', 'report_settings') or company_id = {cid or 0})")
+        sql(f"delete from change_log where id > {st['cl_from']} and (table_name in ('roles', 'users', 'user_companies', 'companies', 'report_settings', 'report_center_options') or company_id = {cid or 0})")
+        sql(f"delete from audit_log where id > {st['audit_from']} and entity = 'report_center_options'")
     if cid and sql(f"select count(*) from companies where id = {cid}") == "0" and os.path.exists(SP):
         os.remove(SP)
     print(sql("select count(*) from companies"), sql("select sum(debit)::numeric(18,2) || '/' || count(*) from ledger_entries"), sql("select count(*) from users"),
