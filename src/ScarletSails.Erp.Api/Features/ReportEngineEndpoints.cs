@@ -37,6 +37,39 @@ public static class ReportEngineEndpoints
                 .Select(r => new { def = Describe(r), can_export = acc[r.Code].CanExport }));
         });
 
+        // Lựa chọn cột theo tài khoản (196) — thiết lập riêng của người dùng, không phải số liệu báo cáo nên không qua cổng báo cáo (không ghi nhật ký xem).
+        // Dùng chung mọi đơn vị. GET trả null khi chưa lưu (web dùng khai báo).
+        g.MapGet("/prefs", async (HttpContext ctx, Db db, string? code) =>
+        {
+            var r = PrefsReport(code);
+            await using var conn = await db.OpenAsync();
+            var row = await conn.QuerySingleOrDefaultAsync<PrefsRow>("""
+                select hidden as "Hidden", col_order as "Order" from report_column_prefs where user_id = @userId and report_code = @code
+                """, new { userId = ctx.UserId(), code = r.Code });
+            return Results.Ok(row is null ? null : new { code = r.Code, hidden = row.Hidden, order = row.Order });
+        });
+        g.MapPut("/prefs", async (HttpContext ctx, Db db, PrefsInput input) =>
+        {
+            var r = PrefsReport(input.Code);
+            var (hidden, order) = ReportEngineRules.ColumnPrefs(r, input.Hidden, input.Order);
+            await using var conn = await db.OpenAsync();
+            if (hidden.Length == 0 && order.Length == 0)
+                await conn.ExecuteAsync("delete from report_column_prefs where user_id = @userId and report_code = @code", new { userId = ctx.UserId(), code = r.Code });
+            else
+                await conn.ExecuteAsync("""
+                    insert into report_column_prefs(user_id, report_code, hidden, col_order) values (@userId, @code, @hidden, @order)
+                    on conflict (user_id, report_code) do update set hidden = excluded.hidden, col_order = excluded.col_order, updated_at = now()
+                    """, new { userId = ctx.UserId(), code = r.Code, hidden, order });
+            return Results.Ok(new { code = r.Code, hidden, order });
+        });
+        g.MapDelete("/prefs", async (HttpContext ctx, Db db, string? code) =>
+        {
+            var r = PrefsReport(code);
+            await using var conn = await db.OpenAsync();
+            await conn.ExecuteAsync("delete from report_column_prefs where user_id = @userId and report_code = @code", new { userId = ctx.UserId(), code = r.Code });
+            return Results.Ok(new { code = r.Code });
+        });
+
         foreach (var report in ReportEngineSources.All)
         {
             var r = report;
@@ -192,6 +225,18 @@ public static class ReportEngineEndpoints
         return new(from, to, draft, drafts.Item1, drafts.Item2, costDirty, costOuts, fxBook, fxDirty, fxStale, open, neg.Item1, neg.Item2, dep, alloc,
             depStale, allocStale, stockGaps, partnerGaps);
     }
+
+    public sealed record PrefsInput(string? Code, string?[]? Hidden, string?[]? Order);
+
+    // Dapper không dựng record có tham số mảng — đọc qua lớp có thuộc tính.
+    private sealed class PrefsRow
+    {
+        public string[] Hidden { get; set; } = [];
+        public string[] Order { get; set; } = [];
+    }
+
+    private static EngineReport PrefsReport(string? code)
+        => ReportEngineSources.Find(code?.Trim() ?? "") ?? throw new ErpException("Không có báo cáo phân tích này.", 404);
 
     private static async Task<JsonElement> ReadBody(HttpContext ctx)
     {

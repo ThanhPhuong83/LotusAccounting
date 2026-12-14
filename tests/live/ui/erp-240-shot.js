@@ -124,27 +124,49 @@ const E = 'http://localhost:5180';
     let h = await ths();
     say(!h.includes('Thuế GTGT') && h.indexOf('Giá vốn') < h.indexOf('Doanh thu thuần') && h.indexOf('Doanh thu thuần') + 1 === h.indexOf('Doanh thu thuần cùng kỳ năm trước'),
       `ẩn Thuế GTGT, Giá vốn trước Doanh thu thuần, cột so sánh theo sau: ${h.join(' | ')}`);
-    await pg.reload(); await pg.waitForTimeout(1500);
-    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
-    h = await ths();
-    say(!h.includes('Thuế GTGT') && h.indexOf('Giá vốn') < h.indexOf('Doanh thu thuần'), 'lựa chọn cột giữ sau khi tải lại trang');
-    await pg.getByRole('button', { name: 'Cột' }).click();
-    say(await pg.getByLabel('Hiện cột Doanh thu thuần').isEnabled(), 'còn nhiều chỉ tiêu: bỏ chọn được');
-    await pg.getByRole('button', { name: 'Mặc định' }).click();
-    await pg.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
-    h = await ths();
+    await pg.waitForTimeout(500);
+    // "Máy khác": phiên trình duyệt mới (không có bộ nhớ trên máy) vẫn thấy lựa chọn cột — lưu theo tài khoản ở máy chủ (196).
+    const ctx2 = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
+    const pg2 = await ctx2.newPage();
+    pg2.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+    pg2.on('response', (r) => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); });
+    await pg2.goto(E);
+    await pg2.fill('input[autocomplete=username]', 'admin'); await pg2.fill('input[type=password]', 'Admin@123'); await pg2.keyboard.press('Enter');
+    await pg2.waitForTimeout(1500);
+    await pg2.goto(E + '/#/sales/sales-analysis'); await pg2.waitForTimeout(1500);
+    await pg2.getByRole('button', { name: 'Xem' }).click(); await pg2.waitForTimeout(1500);
+    h = (await pg2.locator('thead th').allInnerTexts()).map((t) => t.trim());
+    say(!h.includes('Thuế GTGT') && h.indexOf('Giá vốn') < h.indexOf('Doanh thu thuần'), `máy khác (phiên mới) vẫn giữ lựa chọn cột: ${h.join(' | ')}`);
+    await pg2.getByRole('button', { name: 'Cột' }).click();
+    say(await pg2.getByLabel('Hiện cột Doanh thu thuần').isEnabled(), 'còn nhiều chỉ tiêu: bỏ chọn được');
+    await pg2.getByRole('button', { name: 'Mặc định' }).click();
+    await pg2.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
+    h = (await pg2.locator('thead th').allInnerTexts()).map((t) => t.trim());
     say(h.includes('Thuế GTGT') && h.indexOf('Giá vốn') > h.indexOf('Doanh thu thuần'), 'Mặc định: trả cột theo khai báo');
+    await pg2.waitForTimeout(500);
 
-    await pg.goto(E + '/#/assets/asset-analysis'); await pg.waitForTimeout(1500);
-    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
-    say(await pg.locator('tr.eng-total').count() === 1 && (await pg.locator('thead').innerText()).includes('Giá trị còn lại'), 'TSCĐ phân tích: cột giá trị còn lại + tổng cộng');
-    await pg.screenshot({ path: 'erp/240-assets.png' });
+    // Lựa chọn cũ chỉ lưu trên máy (trước 196) được đẩy lên tài khoản một lần, khoá cũ bị bỏ; xong trả Mặc định.
+    // (Đăng nhập lần hai làm phiên đầu hết hạn — làm tiếp trên phiên mới.)
+    await pg2.evaluate(() => localStorage.setItem('erp.engine.cols.sales/sales-analysis', JSON.stringify({ hidden: ['vat'], order: [] })));
+    await pg2.reload(); await pg2.waitForTimeout(1500);
+    await pg2.getByRole('button', { name: 'Xem' }).click(); await pg2.waitForTimeout(1500);
+    h = (await pg2.locator('thead th').allInnerTexts()).map((t) => t.trim());
+    const legacy = await pg2.evaluate(() => localStorage.getItem('erp.engine.cols.sales/sales-analysis'));
+    say(!h.includes('Thuế GTGT') && legacy === null, `chuyển lựa chọn cũ trên máy lên tài khoản: ${h.join(' | ')}`);
+    await pg2.getByRole('button', { name: 'Cột' }).click();
+    await pg2.getByRole('button', { name: 'Mặc định' }).click();
+    await pg2.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
+    await pg2.waitForTimeout(500);
+    await pg2.goto(E + '/#/assets/asset-analysis'); await pg2.waitForTimeout(1500);
+    await pg2.getByRole('button', { name: 'Xem' }).click(); await pg2.waitForTimeout(1500);
+    say(await pg2.locator('tr.eng-total').count() === 1 && (await pg2.locator('thead').innerText()).includes('Giá trị còn lại'), 'TSCĐ phân tích: cột giá trị còn lại + tổng cộng');
+    await pg2.screenshot({ path: 'erp/240-assets.png' });
 
-    await pg.goto(E + '/#/gl/expense-analysis'); await pg.waitForTimeout(1500);
-    say(!(await pg.getByText('Gồm chứng từ chưa ghi sổ').isVisible().catch(() => false)), 'chi phí (sổ cái): không có tuỳ chọn nháp');
-    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
-    say(await pg.locator('tr.eng-row').count() > 0, 'chi phí phân tích theo tài khoản cấp 1');
-    await pg.screenshot({ path: 'erp/240-expense.png' });
+    await pg2.goto(E + '/#/gl/expense-analysis'); await pg2.waitForTimeout(1500);
+    say(!(await pg2.getByText('Gồm chứng từ chưa ghi sổ').isVisible().catch(() => false)), 'chi phí (sổ cái): không có tuỳ chọn nháp');
+    await pg2.getByRole('button', { name: 'Xem' }).click(); await pg2.waitForTimeout(1500);
+    say(await pg2.locator('tr.eng-row').count() > 0, 'chi phí phân tích theo tài khoản cấp 1');
+    await pg2.screenshot({ path: 'erp/240-expense.png' });
 
     say(errs.filter((e) => !e.includes('/auth/') && !e.includes('/api/todo')).length === 0, 'không lỗi trang / API: ' + errs.join(' | '));
   } finally {

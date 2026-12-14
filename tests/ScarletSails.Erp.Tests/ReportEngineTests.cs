@@ -244,6 +244,16 @@ public class ReportEngineTests
     }
 
     [Fact]
+    public void Column_prefs_keep_known_codes()
+    {
+        var (h, o) = ReportEngineRules.ColumnPrefs(R, ["cost", "zz", "cost", null, "no"], ["pct", "rev", "old", "pct"]);
+        Assert.Equal(["cost", "no"], h);                 // bỏ mã lạ, trùng, null; cột chi tiết được
+        Assert.Equal(["pct", "rev"], o);
+        Assert.Equal((0, 0), (ReportEngineRules.ColumnPrefs(R, null, null).Hidden.Length, ReportEngineRules.ColumnPrefs(R, [], []).Order.Length));
+        Assert.Throws<ErpException>(() => ReportEngineRules.ColumnPrefs(R, ["rev", "cost", "pct"], []));   // phải còn một chỉ tiêu
+    }
+
+    [Fact]
     public void Compare_several_measures()
     {
         var leaves = ReportEngineRules.Merge([L("1", null, 120, 60), L("2", null, 50, 50)], [L("1", null, 100, 40), L("3", null, 30, 10)]);

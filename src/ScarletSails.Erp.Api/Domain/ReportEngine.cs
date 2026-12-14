@@ -541,6 +541,21 @@ public static class ReportEngineRules
         return [.. items.Select(i => i.Severity == "ok" ? i with { Detail = $"{i.Detail} Đã xét cả {period}." } : i)];
     }
 
+    public const int MaxPrefColumns = 200;
+
+    /// <summary>
+    /// Lựa chọn cột lưu theo tài khoản (196): giữ mã cột có trong khai báo (chỉ tiêu + cột chi tiết), bỏ trùng / mã lạ (vd cột đã bỏ khỏi khai báo, dữ liệu cũ trên máy);
+    /// phải còn ít nhất một chỉ tiêu hiện.
+    /// </summary>
+    public static (string[] Hidden, string[] Order) ColumnPrefs(EngineReport r, IEnumerable<string?>? hidden, IEnumerable<string?>? order)
+    {
+        var known = r.Measures.Select(m => m.Code).Concat(r.Detail.Select(c => c.Code)).ToHashSet();
+        string[] Clean(IEnumerable<string?>? xs) => (xs ?? []).OfType<string>().Where(known.Contains).Distinct().Take(MaxPrefColumns).ToArray();
+        var h = Clean(hidden);
+        if (r.Measures.All(m => h.Contains(m.Code))) throw new ErpException("Phải còn ít nhất một chỉ tiêu hiện.");
+        return (h, Clean(order));
+    }
+
     /// <summary>Tỷ lệ % an toàn (mẫu 0 → trống).</summary>
     public static decimal? Ratio(decimal num, decimal den) => den == 0 ? null : num * 100m / den;
 

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Columns3, Download, ExternalLink, FileText, Info, ShieldCheck } from 'lucide-react';
 import { Combo, DateInput, type ComboOption } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
-import { download, errorText, exportPdf, exportXlsx, get, EXPORT_MAX_ROWS, type XlsxColumn } from '../../lib/api';
+import { del, download, errorText, exportPdf, exportXlsx, get, put, EXPORT_MAX_ROWS, type XlsxColumn } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { getSession } from '../../lib/session';
@@ -136,16 +136,26 @@ function CheckDialog({ items, onClose, onExport, acked, onResetAck }: {
   );
 }
 
-/** Cột người dùng chọn cho một báo cáo (lưu trên máy): mã cột bị ẩn + thứ tự đã đổi (cột chưa có trong thứ tự giữ chỗ theo khai báo, đứng sau). */
+/** Cột người dùng chọn cho một báo cáo: mã cột bị ẩn + thứ tự đã đổi (cột chưa có trong thứ tự giữ chỗ theo khai báo, đứng sau).
+ *  Lưu theo tài khoản ở máy chủ (/report-engine/prefs, 196) — đổi máy vẫn giữ; bản trên máy chỉ để hiện ngay khi mở màn hình. */
 type ColPrefs = { hidden: string[]; order: string[] };
-const colKey = (code: string) => `erp.engine.cols.${code}`;
-function loadCols(code: string): ColPrefs {
+const NO_COLS: ColPrefs = { hidden: [], order: [] };
+const legacyKey = (code: string) => `erp.engine.cols.${code}`;
+const colKey = (code: string) => `erp.engine.cols.${getSession()?.user.id ?? 0}.${code}`;
+function readCols(key: string): ColPrefs | null {
   try {
-    const v = JSON.parse(localStorage.getItem(colKey(code)) ?? '{}') as Partial<ColPrefs>;
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as Partial<ColPrefs>;
     return { hidden: Array.isArray(v.hidden) ? v.hidden : [], order: Array.isArray(v.order) ? v.order : [] };
   } catch {
-    return { hidden: [], order: [] };
+    return null;
   }
+}
+const loadCols = (code: string): ColPrefs => readCols(colKey(code)) ?? NO_COLS;
+function cacheCols(code: string, p: ColPrefs) {
+  if (p.hidden.length || p.order.length) localStorage.setItem(colKey(code), JSON.stringify(p));
+  else localStorage.removeItem(colKey(code));
 }
 /** Sắp danh sách cột theo thứ tự đã lưu (mã lạ bỏ qua, cột mới của khai báo đứng sau theo thứ tự khai báo). */
 function ordered<T extends { code: string }>(list: T[], order: string[]): T[] {
@@ -206,11 +216,34 @@ export function ReportEngineScreen({ code }: { code: string }) {
   const jobs = useCatalog('jobs');
   const [cols, setCols] = useState<ColPrefs>(() => loadCols(code));
   const [colsOpen, setColsOpen] = useState(false);
-  useEffect(() => setCols(loadCols(code)), [code]);
+  const colGen = useRef(0);
+  useEffect(() => {
+    setCols(loadCols(code));
+    let live = true;
+    const gen = colGen.current;
+    const q = `/report-engine/prefs?code=${encodeURIComponent(code)}`;
+    get<ColPrefs | null>(q).then(async (srv) => {
+      // Lựa chọn cũ chỉ lưu trên máy (trước 196): đẩy lên tài khoản một lần rồi bỏ khoá cũ.
+      const legacy = srv ? null : readCols(legacyKey(code));
+      if (legacy) {
+        srv = await put<ColPrefs>('/report-engine/prefs', { code, ...legacy }).catch(() => null);
+        localStorage.removeItem(legacyKey(code));
+      }
+      const p = srv ? { hidden: srv.hidden ?? [], order: srv.order ?? [] } : NO_COLS;
+      if (!live || gen !== colGen.current) return;   // người dùng đã đổi cột trong lúc chờ → giữ lựa chọn mới
+      cacheCols(code, p);
+      setCols(p);
+    }).catch(() => { /* mất mạng: dùng bản trên máy */ });
+    return () => { live = false; };
+  }, [code]);
   const saveCols = (p: ColPrefs) => {
+    colGen.current++;
     setCols(p);
-    if (p.hidden.length || p.order.length) localStorage.setItem(colKey(code), JSON.stringify(p));
-    else localStorage.removeItem(colKey(code));
+    cacheCols(code, p);
+    const req = p.hidden.length || p.order.length
+      ? put<ColPrefs>('/report-engine/prefs', { code, ...p })
+      : del(`/report-engine/prefs?code=${encodeURIComponent(code)}`);
+    req.catch((e) => toast(`Không lưu được lựa chọn cột: ${errorText(e)}`, 'error'));
   };
 
   useEffect(() => {

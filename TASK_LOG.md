@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: lưu lựa chọn cột theo tài khoản (động cơ báo cáo, đợt 3 phần 14)
+- Người dùng: "làm tiếp" → mục đã đề xuất. Migration **196** `report_column_prefs` (user_id → users on delete cascade, report_code, hidden / col_order text[]; kế tiếp 197).
+- Domain: `ReportEngineRules.ColumnPrefs(r, hidden, order)` — giữ mã chỉ tiêu / cột chi tiết của báo cáo, bỏ mã lạ / trùng / null, tối đa 200; ẩn hết chỉ tiêu → 400.
+- API: GET / PUT / DELETE `/report-engine/prefs?code=` (GET null khi chưa lưu; PUT rỗng = xoá; mã báo cáo lạ → 404). Không khai ReportCatalog — thiết lập cá nhân.
+- Web: tải lựa chọn từ máy chủ khi mở báo cáo (bản đệm trên máy theo người dùng để hiện ngay; người dùng đổi cột trong lúc chờ thì giữ lựa chọn mới),
+  lưu mỗi lần đổi, Mặc định = DELETE; khoá cũ trên máy đẩy lên một lần rồi bỏ; lỗi lưu báo toast.
+- Test: unit +1 (Column_prefs_keep_known_codes) — 1328 / 1328; tsc sạch; t240 bước 13 (người dùng t240a: null → lưu, bỏ mã lạ, đọc lại, admin không thấy, ẩn hết 400,
+  mã lạ 404, lỗi không đè, rỗng → xoá, DELETE) — DONE, clean (mốc `1 1088996989643.00/818 2 5 0`, report_column_prefs 0 dòng); ui/erp-240-shot.js (phiên trình duyệt
+  thứ hai = máy khác giữ lựa chọn, Mặc định, chuyển khoá cũ trên máy) ALL OK; ui/erp-241-shot.js ALL OK.
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: so sánh kỳ khi cộng nhóm theo tháng (động cơ báo cáo, đợt 3 phần 13)
 - Người dùng: "làm tiếp" → mục đã đề xuất (khớp tháng giữa hai năm). Không migration (kế tiếp vẫn 196).
 - Domain: `CompareMonthShift(q)` = 12 với cùng kỳ năm trước (kể cả 29/02), chênh tháng khi kỳ so sánh bắt đầu cùng ngày trong tháng (kỳ trước của tháng / quý trọn,

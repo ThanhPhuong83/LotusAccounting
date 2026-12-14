@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: lưu lựa chọn cột theo tài khoản
+- Cột đã ẩn / đã đổi thứ tự trong hộp **Cột** giờ lưu theo tài khoản đăng nhập thay vì chỉ trên máy: đổi máy, đổi trình duyệt vẫn giữ. Mỗi người một bản,
+  dùng chung cho mọi đơn vị. **Mặc định** xoá lựa chọn đã lưu.
+- Lựa chọn cũ đang lưu trên máy được tự chuyển lên tài khoản ở lần mở báo cáo đầu tiên.
+
 ## 2026-12-14 — Báo cáo phân tích: so sánh kỳ khi cộng nhóm theo tháng
 - Cộng nhóm theo **Tháng** giờ so sánh kỳ được: mỗi tháng của kỳ này đứng cạnh tháng tương ứng của kỳ so sánh — cùng kỳ năm trước (03/2026 ↔ 03/2025), quý trước
   (01/2026 ↔ 10/2025), hoặc kỳ tự chọn bắt đầu cùng ngày trong tháng. Tháng chỉ có số ở kỳ so sánh vẫn hiện (theo tên tháng của kỳ này).

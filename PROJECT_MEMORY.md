@@ -946,6 +946,9 @@
 - Menu Báo cáo có mục "Nhóm báo cáo" dựng từ MODULES (`report/group/<phân hệ>`) — phân hệ mới tự có nhóm; ẩn khi không có báo cáo xem được. Mỗi nhóm xổ ra báo cáo con (Shell, trạng thái localStorage `erp.side.repOpen`).
 - Kiểm tra trước khi xuất: báo cáo khai `Checks` (+ `DraftTypes`) theo nguồn số liệu; quy tắc ở ReportEngineRules.Check (thuần, unit test), số liệu ở CheckFactsAsync. Web hỏi lại
   khi có mục warn / high; info không chặn.
+- Lựa chọn cột (ẩn / thứ tự) lưu theo tài khoản ở `report_column_prefs` (196, theo người dùng, dùng chung mọi đơn vị) qua GET / PUT / DELETE
+  `/report-engine/prefs?code=` — không khai ReportCatalog (thiết lập cá nhân, không qua cổng / nhật ký báo cáo). Máy chủ lọc mã cột lạ (ReportEngineRules.ColumnPrefs),
+  chặn ẩn hết chỉ tiêu; lưu rỗng = xoá. Web giữ bản đệm `erp.engine.cols.<user id>.<mã>`; khoá cũ `erp.engine.cols.<mã>` được đẩy lên một lần rồi bỏ.
 
 ## Trung tâm báo cáo / phân quyền từng báo cáo (195)
 - Màn báo cáo mới: thêm vào `Domain/ReportCatalog.Data.cs` (mã = khoá màn hình, phân hệ / quyền đúng registry — unit test kiểm) kèm đường dẫn API **riêng** của báo cáo

@@ -494,6 +494,25 @@ if step == "run":
          token=U, headers={"X-Screen": "gl/expense-analysis"}, expect=403)
     call("POST", "/export/xlsx", {"title": "THU", "subtitle": None, "columns": [{"title": "A"}], "rows": [["x"]], "totals": None, "file_name": "thu"},
          token=U, headers={"X-Screen": "cash/cash-analysis"})
+
+    # 13. Lựa chọn cột theo tài khoản (196): lưu ở máy chủ, đổi máy vẫn giữ; mỗi người một bản; mã cột lạ bị bỏ; không cho ẩn hết chỉ tiêu.
+    P = "/report-engine/prefs?code=cash/cash-analysis"
+    check(call("GET", P, token=U) is None, "chưa lưu → null")
+    p = call("PUT", "/report-engine/prefs", {"code": "cash/cash-analysis", "hidden": ["credit", "zz", "credit"], "order": ["net", "debit", "cmp_old"]}, token=U)
+    check(p["hidden"] == ["credit"] and p["order"] == ["net", "debit"], f"bỏ mã lạ / trùng: {p}")
+    g = call("GET", P, token=U)
+    check(g["hidden"] == ["credit"] and g["order"] == ["net", "debit"], "đọc lại đúng lựa chọn đã lưu")
+    check(call("GET", P) is None, "người khác không thấy lựa chọn của t240a")
+    call("PUT", "/report-engine/prefs", {"code": "cash/cash-analysis", "hidden": ["debit", "credit", "net"], "order": []}, token=U, expect=400)
+    call("PUT", "/report-engine/prefs", {"code": "khong/co", "hidden": [], "order": []}, token=U, expect=404)
+    call("GET", "/report-engine/prefs?code=khong/co", token=U, expect=404)
+    check(call("GET", P, token=U)["hidden"] == ["credit"], "lỗi không đè lựa chọn cũ")
+    call("PUT", "/report-engine/prefs", {"code": "cash/cash-analysis", "hidden": ["zz"], "order": None}, token=U)
+    check(call("GET", P, token=U) is None, "lưu rỗng → xoá")
+    call("PUT", "/report-engine/prefs", {"code": "cash/cash-analysis", "hidden": ["net"], "order": []}, token=U)
+    call("DELETE", P, token=U)
+    check(call("GET", P, token=U) is None and sql(f"select count(*) from report_column_prefs where user_id = {uid}") == "0", "Mặc định → xoá")
+    call("PUT", "/report-engine/prefs", {"code": "cash/cash-analysis", "hidden": ["net"], "order": []}, token=U)   # còn lại: xoá theo người dùng khi dọn
     print("DONE")
 
 elif step == "clean":
@@ -503,7 +522,7 @@ elif step == "clean":
                   f"delete from items where company_id = {cid}; delete from warehouses where company_id = {cid}; delete from jobs where company_id = {cid}; "
                   f"delete from partners where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     for u in st.get("users", []):
-        sql(f"delete from login_sessions where user_id = {u}; delete from login_failures where user_id = {u}; delete from user_companies where user_id = {u}; delete from users where id = {u}")
+        sql(f"delete from report_column_prefs where user_id = {u}; delete from login_sessions where user_id = {u};delete from login_failures where user_id = {u}; delete from user_companies where user_id = {u}; delete from users where id = {u}")
     for r in st.get("roles", []):
         sql(f"delete from roles where id = {r}")
     if "audit_from" in st:
