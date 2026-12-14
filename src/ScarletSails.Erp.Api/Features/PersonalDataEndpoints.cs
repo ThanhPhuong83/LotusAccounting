@@ -116,10 +116,11 @@ public static class PersonalDataEndpoints
                 order by voucher_date, id limit 5000
                 """, new { id, companyId });
             var crm = await conn.QueryAsync("select * from crm_activities where partner_id = @id order by id limit 5000", new { id });
+            var contacts = await conn.QueryAsync("select * from crm_contacts where partner_id = @id order by id", new { id });
             var sms = await conn.QueryAsync("select kind, to_phone, body, status, at from sms_log where partner_id = @id order by id limit 5000", new { id });
             var doc = new
             {
-                generated_at = DateTime.UtcNow, company_id = companyId, partner = p, tables = await MapAsync(conn, id), vouchers, crm_activities = crm, sms,
+                generated_at = DateTime.UtcNow, company_id = companyId, partner = p, tables = await MapAsync(conn, id), vouchers, crm_activities = crm, crm_contacts = contacts, sms,
             };
             var json = JsonSerializer.Serialize(doc, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
                 Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });

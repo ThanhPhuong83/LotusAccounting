@@ -7,12 +7,13 @@ namespace ScarletSails.Erp.Api.Features;
 
 public sealed record OpportunityInput(
     string? Code, string Name, int? PartnerId, string? ContactName, string? CompanyName, string? Phone, string? Email,
-    string? Source, string Stage, decimal ExpectedValue, int? Probability, DateTime? ExpectedClose, int? OwnerId, string? Note);
+    string? Source, string Stage, decimal ExpectedValue, int? Probability, DateTime? ExpectedClose, int? OwnerId, string? Note, int? ContactId = null);
 public sealed record StageInput(string Stage, string? LostReason);
 public sealed record LinkOrderInput(int OrderId);
 /// <param name="UserId">Người thực hiện (nhận thư nhắc khi quá hạn); trống = người phụ trách cơ hội, không có thì người tạo.</param>
+/// <param name="ContactId">Người liên hệ (224) — thuộc khách của hoạt động / cơ hội.</param>
 public sealed record ActivityInput(int? OpportunityId, int? PartnerId, string Kind, string Subject, DateTime? DueAt, bool Done, string? Note,
-    int? UserId = null);
+    int? UserId = null, int? ContactId = null);
 
 /// <summary>CRM: cơ hội bán hàng theo giai đoạn, hoạt động chăm sóc khách, liên kết sang đơn đặt hàng.</summary>
 public static class CrmEndpoints
@@ -57,14 +58,17 @@ public static class CrmEndpoints
         {
             await using var conn = await db.OpenAsync();
             var o = await conn.QuerySingleOrDefaultAsync("""
-                select o.*, o.expected_close::timestamp as expected_close, p.name as partner_name, u.full_name as owner_name, ord.order_no, ord.kind as order_kind
+                select o.*, o.expected_close::timestamp as expected_close, p.name as partner_name, u.full_name as owner_name, ord.order_no, ord.kind as order_kind,
+                       ct.full_name as contact_full_name, ct.title as contact_title, ct.phone as contact_phone, ct.mobile as contact_mobile, ct.email as contact_email
                 from crm_opportunities o left join partners p on p.id = o.partner_id left join users u on u.id = o.owner_id
+                left join crm_contacts ct on ct.id = o.contact_id
                 left join orders ord on ord.id = o.order_id
                 where o.id = @id and o.company_id = @companyId
                 """, new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy cơ hội.", 404);
             var acts = await conn.QueryAsync("""
-                select a.id, a.kind, a.subject, a.due_at, a.done, a.note, a.created_at, u.full_name as user_name
-                from crm_activities a left join users u on u.id = a.user_id where a.opportunity_id = @id order by coalesce(a.due_at, a.created_at) desc
+                select a.id, a.kind, a.subject, a.due_at, a.done, a.note, a.created_at, u.full_name as user_name, a.contact_id, ct.full_name as contact_name
+                from crm_activities a left join users u on u.id = a.user_id left join crm_contacts ct on ct.id = a.contact_id
+                where a.opportunity_id = @id order by coalesce(a.due_at, a.created_at) desc
                 """, new { id });
             return Results.Ok(new { opportunity = o, activities = acts });
         }).RequirePerm(Perm.CrmView);
@@ -132,7 +136,13 @@ public static class CrmEndpoints
                 insert into partners(company_id, code, name, phone, email, contact_person, is_customer, is_active)
                 values (@companyId, @code, @name, @Phone, @Email, @ContactName, true, true) returning id
                 """, new { companyId, code, name, o.Phone, o.Email, o.ContactName }, tx);
-            await conn.ExecuteAsync("update crm_opportunities set partner_id = @pid, updated_at = now() where id = @id", new { pid, id }, tx);
+            // Người liên hệ của cơ hội thành người liên hệ chính của khách (224).
+            int? contactId = o.ContactName is null ? null : await conn.ExecuteScalarAsync<int>("""
+                insert into crm_contacts(company_id, partner_id, full_name, phone, email, is_primary, created_by)
+                values (@companyId, @pid, @ContactName, @Phone, @Email, true, @by) returning id
+                """, new { companyId, pid, o.ContactName, o.Phone, o.Email, by = ctx.UserId() }, tx);
+            await conn.ExecuteAsync("update crm_opportunities set partner_id = @pid, contact_id = coalesce(@contactId, contact_id), updated_at = now() where id = @id",
+                new { pid, id, contactId }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "convert", "crm_opportunities", id, code);
             await tx.CommitAsync();
             return Results.Ok(new { partner_id = pid, code });
@@ -266,12 +276,13 @@ public static class CrmEndpoints
             throw new ErpException("Khách hàng không thuộc đơn vị đang làm việc.");
         if (input.OwnerId is int uid && !await UserInCompany(conn, tx, uid, companyId))
             throw new ErpException("Người phụ trách phải là người dùng đang hoạt động, được vào đơn vị này.");
+        await CrmContactEndpoints.EnsureContactAsync(conn, tx, companyId, input.ContactId, input.PartnerId);
         var code = string.IsNullOrWhiteSpace(input.Code) ? null : input.Code.Trim();
         var p = new
         {
             companyId, id, input.Name, input.PartnerId, input.ContactName, input.CompanyName, input.Phone, input.Email, input.Source, input.Stage,
             input.ExpectedValue, prob = input.Probability ?? DefaultProbability[input.Stage], close = input.ExpectedClose?.Date, owner = input.OwnerId ?? ctx.UserId(),
-            input.Note, userId = ctx.UserId(), code,
+            input.Note, userId = ctx.UserId(), code, input.ContactId,
         };
         if (id is null)
         {
@@ -280,14 +291,14 @@ public static class CrmEndpoints
                 throw new ErpException($"Mã {code} đã có.", 409);
             id = await conn.ExecuteScalarAsync<int>("""
                 insert into crm_opportunities(company_id, code, name, partner_id, contact_name, company_name, phone, email, source, stage,
-                    expected_value, probability, expected_close, owner_id, note, created_by, closed_at)
+                    expected_value, probability, expected_close, owner_id, note, created_by, closed_at, contact_id)
                 values (@companyId, @code, @Name, @PartnerId, @ContactName, @CompanyName, @Phone, @Email, @Source, @Stage,
-                    @ExpectedValue, @prob, @close, @owner, @Note, @userId, case when @Stage in ('won','lost') then now() end)
+                    @ExpectedValue, @prob, @close, @owner, @Note, @userId, case when @Stage in ('won','lost') then now() end, @ContactId)
                 returning id
                 """, new
             {
                 p.companyId, code, p.Name, p.PartnerId, p.ContactName, p.CompanyName, p.Phone, p.Email, p.Source, p.Stage,
-                p.ExpectedValue, p.prob, p.close, p.owner, p.Note, p.userId,
+                p.ExpectedValue, p.prob, p.close, p.owner, p.Note, p.userId, p.ContactId,
             }, tx);
         }
         else
@@ -295,7 +306,7 @@ public static class CrmEndpoints
             var n = await conn.ExecuteAsync("""
                 update crm_opportunities set name = @Name, partner_id = @PartnerId, contact_name = @ContactName, company_name = @CompanyName,
                     phone = @Phone, email = @Email, source = @Source, stage = @Stage, expected_value = @ExpectedValue, probability = @prob,
-                    expected_close = @close, owner_id = @owner, note = @Note, updated_at = now(),
+                    expected_close = @close, owner_id = @owner, note = @Note, updated_at = now(), contact_id = @ContactId,
                     closed_at = case when @Stage in ('won','lost') then coalesce(closed_at, now()) else null end
                 where id = @id and company_id = @companyId
                 """, p, tx);
@@ -324,20 +335,23 @@ public static class CrmEndpoints
             throw new ErpException("Khách hàng không thuộc đơn vị đang làm việc.");
         if (input.UserId is int au && !await UserInCompany(conn, null, au, companyId))
             throw new ErpException("Người thực hiện phải là người dùng đang hoạt động, được vào đơn vị này.");
+        var actPartner = input.PartnerId ?? (input.OpportunityId is int o3
+            ? await conn.ExecuteScalarAsync<int?>("select partner_id from crm_opportunities where id = @o3", new { o3 }) : null);
+        await CrmContactEndpoints.EnsureContactAsync(conn, null, companyId, input.ContactId, actPartner);
         var assignee = input.UserId
             ?? (input.OpportunityId is int o2 ? await conn.ExecuteScalarAsync<int?>("select owner_id from crm_opportunities where id = @o2", new { o2 }) : null)
             ?? ctx.UserId();
-        var p = new { companyId, id, input.OpportunityId, input.PartnerId, input.Kind, Subject = input.Subject.Trim(), input.DueAt, input.Done, input.Note, userId = assignee, explicitUser = input.UserId };
+        var p = new { companyId, id, input.OpportunityId, input.PartnerId, input.Kind, Subject = input.Subject.Trim(), input.DueAt, input.Done, input.Note, userId = assignee, explicitUser = input.UserId, input.ContactId };
         if (id is null)
             id = await conn.ExecuteScalarAsync<int>("""
-                insert into crm_activities(company_id, opportunity_id, partner_id, kind, subject, due_at, done, note, user_id)
-                values (@companyId, @OpportunityId, @PartnerId, @Kind, @Subject, @DueAt, @Done, @Note, @userId) returning id
+                insert into crm_activities(company_id, opportunity_id, partner_id, kind, subject, due_at, done, note, user_id, contact_id)
+                values (@companyId, @OpportunityId, @PartnerId, @Kind, @Subject, @DueAt, @Done, @Note, @userId, @ContactId) returning id
                 """, p);
         // Đổi hạn hoặc mở lại việc → được nhắc lại khi quá hạn.
         else if (await conn.ExecuteAsync("""
                 update crm_activities set opportunity_id = @OpportunityId, partner_id = @PartnerId, kind = @Kind, subject = @Subject,
                     reminded_at = case when due_at is distinct from @DueAt or (done and not @Done) then null else reminded_at end,
-                    due_at = @DueAt, done = @Done, note = @Note, user_id = coalesce(@explicitUser, user_id) where id = @id and company_id = @companyId
+                    due_at = @DueAt, done = @Done, note = @Note, user_id = coalesce(@explicitUser, user_id), contact_id = @ContactId where id = @id and company_id = @companyId
                 """, p) == 0)
             throw new ErpException("Không tìm thấy hoạt động.", 404);
         return Results.Ok(new { id });

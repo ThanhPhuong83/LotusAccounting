@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — CRM: danh bạ người liên hệ
+- Màn mới **CRM › Người liên hệ**: mỗi khách hàng / nhà cung cấp có nhiều người liên hệ — họ tên, chức vụ, phòng ban, di động, điện thoại bàn, email, ngày sinh, vai trò khi mua hàng (người quyết định, người ảnh hưởng, người sử dụng, người kiểm soát / trợ lý), người liên hệ chính (mỗi khách một người), đang / ngừng liên hệ, ghi chú. Danh sách hiện số cơ hội và hoạt động gần nhất của từng người; tìm theo tên, khách, email hoặc số điện thoại (bỏ dấu cách).
+- **Hồ sơ cơ hội** chọn được người liên hệ của khách (chỉ người của đúng khách đó) và thêm người liên hệ mới ngay trong cơ hội; hoạt động chăm sóc thêm từ cơ hội gắn người liên hệ của cơ hội. Nút **Tạo khách hàng** từ cơ hội tạo luôn người liên hệ chính từ tên / điện thoại / email của cơ hội.
+- Dữ liệu cũ: ô "Người liên hệ" của mỗi khách / nhà cung cấp được chuyển thành người liên hệ chính (ô cũ giữ nguyên). Xuất dữ liệu cá nhân của khách (Bảo vệ dữ liệu cá nhân) gồm cả người liên hệ.
+
 ## 2026-12-14 — Trợ lý AI: phiếu nhập / xuất kho, sửa đơn hàng nháp, nhắc đề xuất ở thanh trên cùng
 - Trợ lý AI **đề xuất** thêm (vẫn chỉ thực hiện khi người hỏi bấm Duyệt):
   - **Phiếu nhập kho (NK) / phiếu xuất kho (XK)** nháp: không bắt buộc đối tượng; TK đối ứng nêu được (VD xuất dùng 6422), để trống thì theo mặc định của loại phiếu (154 / 621); giá xuất do phần mềm tính; phiếu kho lập bằng VND. Sửa phiếu kho nháp đi theo thao tác sửa hoá đơn nháp.

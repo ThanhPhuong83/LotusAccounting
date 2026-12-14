@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — CRM đợt 1 (1): người liên hệ (224)
+- Migration **224** (`crm_contacts` — đối tượng, họ tên, chức vụ, phòng ban, điện thoại, di động, email, ngày sinh, decision_role, is_primary (unique một người chính / đối tượng), is_active, ghi chú; trigger nhật ký thay đổi; chuyển partners.contact_person thành người chính; `crm_opportunities.contact_id`, `crm_activities.contact_id`; kế tiếp 225).
+  Domain `Crm.cs` (`CrmRules`: ValidateContact, Phone (8–15 chữ số), Email, PhoneKey chuẩn hoá +84 / 84 → 0 để tìm trùng, DecisionRoles). `CrmContactEndpoints` /crm/contacts (GET lọc đối tượng / tìm cả số điện thoại bỏ ký tự, POST / PUT — chọn người chính thì bỏ người chính cũ, DELETE; crm.view / crm.edit; EnsureContactAsync — người liên hệ phải thuộc đúng khách). CrmEndpoints: OpportunityInput / ActivityInput.ContactId, hồ sơ cơ hội trả thông tin người liên hệ, convert-partner tạo người liên hệ chính. ChangeLog nhãn crm_contacts (quyền crm.view). PDP export thêm crm_contacts.
+  Web: `CrmContactScreens.tsx` (ContactsScreen, ContactDialog, useContacts), màn crm/contacts, ô người liên hệ + thêm nhanh trong OpportunityDialog. Lưu ý: icon `Contact` của lucide trùng tên kiểu DOM `Contact` — thiếu import thì tsc không báo, chạy mới lỗi.
+- Test: `CrmTests` (người liên hệ, PhoneKey) — 1555 đạt. Live: `t265.py` (đơn vị T265) TẤT CẢ OK, clean về mốc; `ui/erp-265-shot.js <cid T265>` TẤT CẢ OK. Migration chuyển 5 ô người liên hệ của đơn vị 01 thành người liên hệ chính.
+
 ## 2026-12-14 — Claude — Agent AI: phiếu kho, sửa đơn hàng nháp, nhắc ở khung ứng dụng (223)
 - Migration **223** (`ai_actions.kind` thêm order_update; kế tiếp 224).
   Domain: TradeTypeCodes thêm NK, XK (PartnerTradeCodes = HD / MH / TL / TM bắt buộc đối tượng); TradeProposal.PartnerCode nullable + ContraAccount (chỉ NK / XK, VND); OrderUpdate (voucher.edit, cần loại SO / PO / QT).

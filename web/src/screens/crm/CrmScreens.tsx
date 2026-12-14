@@ -9,6 +9,7 @@ import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtDateTime, fmtMoney } from '../../lib/format';
 import { can, getSession } from '../../lib/session';
 import type { OrderPrefill } from '../trade/OrderScreen';
+import { ContactDialog, contactOptions, useContacts } from './CrmContactScreens';
 
 export const STAGES = [
   { key: 'new', label: 'Mới' },
@@ -30,6 +31,7 @@ type Opp = {
 type Activity = {
   id: number; kind: string; subject: string; due_at: string | null; done: boolean; note: string | null; created_at: string; user_name: string | null;
   opportunity_id?: number | null; opportunity_code?: string | null; opportunity_name?: string | null; customer?: string | null; overdue?: boolean;
+  contact_name?: string | null;
 };
 
 type Owner = { id: number; username: string; full_name: string; email: string | null };
@@ -168,18 +170,21 @@ export function PipelineScreen() {
 
 type OppForm = {
   code: string; name: string; partner_id: number | null; contact_name: string; company_name: string; phone: string; email: string; source: string;
-  stage: string; expected_value: number | null; probability: number | null; expected_close: string | null; note: string;
+  stage: string; expected_value: number | null; probability: number | null; expected_close: string | null; note: string; contact_id: number | null;
 };
 
 function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onClose: () => void; onChanged: () => void }) {
   const partners = useCatalog('partners');
   const partnerOpts = useMemo<ComboOption[]>(() => partners.filter((p) => p.is_customer && p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
   const [curId, setCurId] = useState(id);
-  const [f, setF] = useState<OppForm>({ code: '', name: '', partner_id: null, contact_name: '', company_name: '', phone: '', email: '', source: '', stage: 'new', expected_value: 0, probability: null, expected_close: null, note: '' });
+  const [f, setF] = useState<OppForm>({ code: '', name: '', partner_id: null, contact_name: '', company_name: '', phone: '', email: '', source: '', stage: 'new', expected_value: 0, probability: null, expected_close: null, note: '', contact_id: null });
   const [extra, setExtra] = useState<{ order_id: number | null; order_no: string | null; order_kind?: string | null; owner_id: number | null; owner_name: string | null; lost_reason: string | null }>({ order_id: null, order_no: null, order_kind: null, owner_id: null, owner_name: null, lost_reason: null });
   const [acts, setActs] = useState<Activity[]>([]);
   const [newAct, setNewAct] = useState<{ kind: string; subject: string; due_at: string; user_id: string | null }>({ kind: 'call', subject: '', due_at: '', user_id: null });
   const ownerOpts = useOwners();
+  const [ctVersion, setCtVersion] = useState(0);
+  const [ctNew, setCtNew] = useState(false);
+  const contacts = useContacts(f.partner_id, ctVersion);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const canEdit = can('crm.edit');
@@ -191,7 +196,7 @@ function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onCl
       const s = (k: string) => (o[k] as string | null) ?? '';
       setF({ code: s('code'), name: s('name'), partner_id: (o.partner_id as number | null) ?? null, contact_name: s('contact_name'), company_name: s('company_name'),
         phone: s('phone'), email: s('email'), source: s('source'), stage: s('stage'), expected_value: Number(o.expected_value), probability: Number(o.probability),
-        expected_close: o.expected_close ? String(o.expected_close).slice(0, 10) : null, note: s('note') });
+        expected_close: o.expected_close ? String(o.expected_close).slice(0, 10) : null, note: s('note'), contact_id: (o.contact_id as number | null) ?? null });
       setExtra({ order_id: (o.order_id as number | null) ?? null, order_no: (o.order_no as string | null) ?? null, order_kind: (o.order_kind as string | null) ?? null, owner_id: (o.owner_id as number | null) ?? null, owner_name: (o.owner_name as string | null) ?? null, lost_reason: (o.lost_reason as string | null) ?? null });
       setActs(d.activities);
     } catch (e) {
@@ -248,7 +253,7 @@ function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onCl
   async function addActivity() {
     const oid = curId ?? (await save());
     if (!oid || !newAct.subject.trim()) return;
-    await action(() => post('/crm/activities', { opportunity_id: oid, partner_id: f.partner_id, kind: newAct.kind, subject: newAct.subject.trim(),
+    await action(() => post('/crm/activities', { opportunity_id: oid, partner_id: f.partner_id, contact_id: f.contact_id, kind: newAct.kind, subject: newAct.subject.trim(),
       due_at: newAct.due_at ? new Date(newAct.due_at).toISOString() : null, done: false, note: null, user_id: newAct.user_id ? Number(newAct.user_id) : null }), 'Đã thêm hoạt động.');
     setNewAct({ kind: 'call', subject: '', due_at: '', user_id: null });
   }
@@ -285,8 +290,17 @@ function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onCl
             <label className="fld">Mã<input className="inp" value={f.code} disabled={curId !== null} onChange={(e) => set({ code: e.target.value })} /></label>
             <label className="fld span2">Tên cơ hội *<input className="inp" value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="VD: Trang bị nội thất văn phòng mới" /></label>
             <label className="fld span2">Khách hàng (đã có trong danh mục)
-              <Combo value={f.partner_id ? String(f.partner_id) : null} options={partnerOpts} onChange={(v) => set({ partner_id: v ? Number(v) : null })} allowClear placeholder="Khách mới: nhập tên công ty bên dưới" />
+              <Combo value={f.partner_id ? String(f.partner_id) : null} options={partnerOpts} onChange={(v) => set({ partner_id: v ? Number(v) : null, contact_id: null })} allowClear placeholder="Khách mới: nhập tên công ty bên dưới" />
             </label>
+            {f.partner_id && (
+              <label className="fld span3">Người liên hệ của khách
+                <span style={{ display: 'flex', gap: 6 }}>
+                  <span className="grow" data-testid="opp-contact"><Combo value={f.contact_id ? String(f.contact_id) : null} options={contactOptions(contacts)} onChange={(v) => set({ contact_id: v ? Number(v) : null })} allowClear
+                    placeholder={contacts.length ? 'Chọn người liên hệ' : 'Khách chưa có người liên hệ'} /></span>
+                  <button className="btn btn-sm" type="button" disabled={!canEdit} onClick={() => setCtNew(true)} data-testid="opp-contact-add"><Plus size={13} /> Thêm</button>
+                </span>
+              </label>
+            )}
             <label className="fld">Nguồn<input className="inp" list="crm-sources" value={f.source} onChange={(e) => set({ source: e.target.value })} /></label>
             <label className="fld">Tên công ty (khách mới)<input className="inp" value={f.company_name} onChange={(e) => set({ company_name: e.target.value })} disabled={!!f.partner_id} /></label>
             <label className="fld">Người liên hệ<input className="inp" value={f.contact_name} onChange={(e) => set({ contact_name: e.target.value })} /></label>
@@ -359,7 +373,7 @@ function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onCl
                   <button className={'act-check' + (a.done ? ' on' : '')} disabled={!canEdit} title={a.done ? 'Đánh dấu chưa xong' : 'Đánh dấu đã xong'}
                     onClick={() => action(() => post(`/crm/activities/${a.id}/done`), a.done ? 'Đã mở lại.' : 'Đã xong.')}><Check size={12} /></button>
                   <div className="grow">
-                    <div><span className="badge">{KINDS[a.kind]}</span> {a.subject}</div>
+                    <div><span className="badge">{KINDS[a.kind]}</span> {a.subject}{a.contact_name ? <span className="muted small"> · {a.contact_name}</span> : null}</div>
                     <div className={'small ' + (overdue ? 'text-err' : 'muted')}>
                       {a.due_at ? `Hẹn ${fmtDateTime(a.due_at)}` : `Tạo ${fmtDateTime(a.created_at)}`}{a.user_name ? ` · ${a.user_name}` : ''}{overdue ? ' · quá hạn' : ''}
                     </div>
@@ -372,6 +386,8 @@ function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onCl
           </div>
         </div>
       </div>
+      {ctNew && <ContactDialog contact={null} partnerId={f.partner_id} onClose={() => setCtNew(false)}
+        onSaved={(cid) => { setCtNew(false); setCtVersion((v) => v + 1); set({ contact_id: cid }); }} />}
     </Dialog>
   );
 }
