@@ -57,16 +57,19 @@ public sealed record EngineLoadContext(System.Data.IDbConnection Conn, int Compa
 
 /// <summary>Sort = mã chỉ tiêu sắp nhóm / dòng (null = theo mã nhóm), Desc = giảm dần, Top = chỉ giữ N nhóm cấp 1 đầu, phần còn lại gộp một dòng.</summary>
 public sealed record EngineRequest(DateTime From, DateTime To, string? Group1, string? Group2, bool Detail, bool Total, bool Draft, IReadOnlyDictionary<string, string?> Filters,
-    string? Sort = null, bool Desc = true, int? Top = null, string? Compare = null, string? CompareMeasure = null);
+    string? Sort = null, bool Desc = true, int? Top = null, string? Compare = null, string? CompareMeasure = null,
+    DateTime? CompareFrom = null, DateTime? CompareTo = null);
 
-/// <summary>So sánh kỳ: chỉ tiêu so sánh + kỳ so sánh (prev = kỳ liền trước cùng độ dài, year = cùng kỳ năm trước).</summary>
+/// <summary>So sánh kỳ: chỉ tiêu so sánh + kỳ so sánh (prev = kỳ liền trước cùng độ dài, year = cùng kỳ năm trước, custom = kỳ người dùng nhập).</summary>
 public sealed record EngineCompare(EngineMeasure Measure, string Mode, DateTime From, DateTime To)
 {
     /// <summary>Tiền tố khoá giá trị kỳ so sánh trong EngineLeaf.Values.</summary>
     public const string Prefix = "~";
     public const string Value = "cmp", Diff = "cmp_diff", Pct = "cmp_pct";
 
-    public string PeriodLabel => Mode == "year" ? "Cùng kỳ năm trước" : "Kỳ trước";
+    public string PeriodLabel => Label(Mode);
+
+    public static string Label(string? mode) => mode switch { "year" => "Cùng kỳ năm trước", "custom" => "Kỳ so sánh", _ => "Kỳ trước" };
 
     /// <summary>
     /// Kỳ so sánh: cùng kỳ năm trước = lùi 12 tháng (29/02 → 28/02); kỳ trước = trọn tháng (từ ngày 1 đến cuối tháng) thì lùi đúng số tháng, không thì lùi đúng số ngày
@@ -128,12 +131,19 @@ public static class ReportEngineRules
         }
         if (q.Compare is not null)
         {
-            if (q.Compare is not ("prev" or "year")) throw new ErpException("Kỳ so sánh không hợp lệ.");
+            if (q.Compare is not ("prev" or "year" or "custom")) throw new ErpException("Kỳ so sánh không hợp lệ.");
+            if (q.Compare == "custom")
+            {
+                if (q.CompareFrom is null) throw new ErpException("Chọn từ ngày của kỳ so sánh.");
+                if (q.CompareTo is null) throw new ErpException("Chọn đến ngày của kỳ so sánh.");
+                if (q.CompareFrom > q.CompareTo) throw new ErpException("Kỳ so sánh: từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            }
+            else if (q.CompareFrom is not null || q.CompareTo is not null) throw new ErpException("Chỉ nhập ngày của kỳ so sánh khi chọn kỳ tự chọn.");
             if (g1 is null || q.Detail) throw new ErpException("So sánh kỳ chỉ dùng khi cộng nhóm và không hiện dòng chi tiết.");
             if (g1.Time || g2?.Time == true) throw new ErpException("Không so sánh kỳ khi cộng nhóm theo thời gian (tháng…) — chọn chiều khác.");
             if (q.CompareMeasure is null || r.Measures.All(m => m.Code != q.CompareMeasure)) throw new ErpException("Chọn chỉ tiêu so sánh.");
         }
-        else if (q.CompareMeasure is not null) throw new ErpException("Chọn kỳ so sánh.");
+        else if (q.CompareMeasure is not null || q.CompareFrom is not null || q.CompareTo is not null) throw new ErpException("Chọn kỳ so sánh.");
         if (q.Sort is not null && r.Measures.All(m => m.Code != q.Sort) && (q.Compare is null || CompareColumns(r, q).All(m => m.Code != q.Sort)))
             throw new ErpException($"Báo cáo không có chỉ tiêu \"{q.Sort}\" để sắp xếp.");
         if (q.Draft && !r.DraftOption) throw new ErpException("Báo cáo này chỉ lấy chứng từ đã ghi sổ.");
@@ -165,7 +175,7 @@ public static class ReportEngineRules
     public static EngineCompare? Compare(EngineReport r, EngineRequest q)
     {
         if (q.Compare is null) return null;
-        var (f, t) = EngineCompare.Period(q.Compare, q.From, q.To);
+        var (f, t) = q.Compare == "custom" ? (q.CompareFrom!.Value, q.CompareTo!.Value) : EngineCompare.Period(q.Compare, q.From, q.To);
         return new(r.Measures.First(m => m.Code == q.CompareMeasure), q.Compare, f, t);
     }
 
@@ -173,7 +183,7 @@ public static class ReportEngineRules
     public static EngineMeasure[] CompareColumns(EngineReport r, EngineRequest q)
     {
         var m = r.Measures.First(x => x.Code == q.CompareMeasure);
-        var period = q.Compare == "year" ? "cùng kỳ năm trước" : "kỳ trước";
+        var period = EngineCompare.Label(q.Compare).ToLowerInvariant();
         var cols = new List<EngineMeasure>
         {
             new(EngineCompare.Value, $"{m.Label} {period}", m.Type, null),

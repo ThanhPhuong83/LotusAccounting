@@ -26,7 +26,7 @@
   lưu CSDL từ bộ nguồn dựng sẵn (dùng ReportEngineSources, không SQL tự do), BI. Động cơ còn có thể: ~~chọn / ẩn / sắp cột~~ (xong 14/12, lưu trên máy — còn có thể lưu theo tài khoản / kèm bộ lọc đã lưu), ~~xuất phía máy chủ khi quá 20.000 dòng~~ (xong 14/12 — Excel đến 500.000 dòng;
   còn có thể: xuất nền + thông báo khi xong cho bảng rất lớn, CSV không giới hạn, PDF nhiều tệp), ~~kiểm tra dữ liệu trước khi xuất~~ (xong 14/12 — còn có thể: kiểm theo điều kiện lọc
   (hiện theo cả kỳ), khấu hao / phân bổ tháng chưa chạy cho báo cáo TSCĐ, đối chiếu tổng báo cáo với sổ cái, nhớ "không hỏi lại" theo phiên), ~~sắp nhóm theo chỉ tiêu (top N)~~ (xong 14/12), ~~so sánh kỳ~~ (xong 14/12 — còn có thể:
-  so sánh nhiều chỉ tiêu một lúc, so sánh theo tháng cùng kỳ (khớp tháng giữa hai năm), kỳ so sánh tự chọn), nháp cho báo cáo kho (cần nguồn từ dòng hàng thay stock_entries).
+  so sánh nhiều chỉ tiêu một lúc, so sánh theo tháng cùng kỳ (khớp tháng giữa hai năm), ~~kỳ so sánh tự chọn~~ (xong 14/12 — còn có thể: kiểm tra trước khi xuất phủ cả kỳ so sánh (hiện chỉ kỳ chính)), nháp cho báo cáo kho (cần nguồn từ dòng hàng thay stock_entries).
   Còn có thể (195): bộ lọc đã lưu cho màn không dùng ReportFrame (cần mỗi màn đưa trạng
   thái lọc ra); nút xuất riêng trong màn (BCTC, tờ khai…) ẩn theo "chỉ xem" (hiện máy chủ chặn 403 + báo lỗi); tổng hợp phát sinh không chọn tài khoản vẫn gồm TK 334 theo đối
   tượng (chỉ chặn khi lọc tài khoản 334); dọn report_usage theo thời hạn; báo cáo hẹn giờ gửi email; quyền theo người dùng (hiện theo vai trò).

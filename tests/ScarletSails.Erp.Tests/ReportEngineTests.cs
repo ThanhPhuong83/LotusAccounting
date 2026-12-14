@@ -175,6 +175,22 @@ public class ReportEngineTests
     }
 
     [Fact]
+    public void Compare_custom_period()
+    {
+        var q = Q("a") with { Compare = "custom", CompareMeasure = "rev", CompareFrom = new DateTime(2025, 7, 1), CompareTo = new DateTime(2025, 9, 30) };
+        ReportEngineRules.Validate(R, q);
+        var cmp = ReportEngineRules.Compare(R, q)!;
+        Assert.Equal((new DateTime(2025, 7, 1), new DateTime(2025, 9, 30)), (cmp.From, cmp.To));                       // đúng kỳ nhập, khác độ dài kỳ này vẫn được
+        Assert.Equal("Kỳ so sánh", cmp.PeriodLabel);
+        Assert.EndsWith("kỳ so sánh", ReportEngineRules.CompareColumns(R, q)[0].Label);
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, q with { CompareFrom = null }));
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, q with { CompareTo = null }));
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, q with { CompareFrom = new DateTime(2025, 10, 1) }));  // từ > đến
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, q with { Compare = "year" }));                          // ngày chỉ cho kỳ tự chọn
+        Assert.Throws<ErpException>(() => ReportEngineRules.Validate(R, Q("a") with { CompareFrom = new DateTime(2025, 7, 1) })); // chưa chọn kỳ so sánh
+    }
+
+    [Fact]
     public void Merge_and_build_compare_columns()
     {
         var cur = new[] { L("1", null, 120, 60), L("2", null, 50, 50) };

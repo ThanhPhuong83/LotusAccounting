@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: so sánh với kỳ tự chọn (động cơ báo cáo, đợt 3 phần 6)
+- Người dùng: "làm tiếp" → mục tự quyết được tiếp theo của "động cơ còn có thể" (TODO_AI.md): kỳ so sánh tự chọn. Không migration (kế tiếp vẫn 196).
+- Domain: EngineRequest thêm CompareFrom / CompareTo; Compare = "custom" cần đủ hai ngày, từ ≤ đến; ngày kỳ so sánh gửi kèm prev / year hoặc không chọn kỳ → 400.
+  `EngineCompare.Label` ("Kỳ so sánh" cho custom) dùng chung cho nhãn cột. Kỳ so sánh được chồng / khác độ dài kỳ chính (người dùng chọn).
+- Endpoint: ParseRequest đọc cmp_from / cmp_to (run và POST xlsx cùng đường).
+- Web: tuỳ chọn "Kỳ tự chọn" + hai ô ngày "So sánh từ / đến" (lần đầu gợi ý cùng kỳ năm trước, 29/02 → 28/02); tiêu đề phụ "So sánh với kỳ dd/MM/yyyy – dd/MM/yyyy".
+- Test: unit +1 (Compare_custom_period) — 1322 / 1322; tsc sạch; t240 bước 11c thêm kỳ tự chọn (tháng 3 so với quý 1 = chạy riêng quý 1, 4 tham số sai → 400) + 11d Excel máy
+  chủ có cột "SL nhập kỳ so sánh" — 178 OK, DONE, clean (mốc `1 1088996989643.00/818 2 5 0`); ui/erp-240-shot.js thêm bước kỳ tự chọn (ảnh 240-sales-compare-custom) ALL OK.
+- Chưa làm: kiểm tra trước khi xuất chỉ xét kỳ chính, chưa xét kỳ so sánh (ghi TODO_AI.md).
+
 ## 2026-12-14 — Claude — Nhóm báo cáo trong menu: xổ ra báo cáo con
 - Người dùng: "có, cho mỗi nhóm xổ ra danh sách báo cáo con". Chỉ web (Shell.tsx, app.css), không đổi API / CSDL.
 - `Shell`: nhóm menu "Nhóm báo cáo" vẽ riêng — mỗi nhóm một dòng `.side-rep-head` gồm nút xổ / thu gọn (aria-label "Xổ ra <tên>" / "Thu gọn <tên>") + liên kết trang nhóm có

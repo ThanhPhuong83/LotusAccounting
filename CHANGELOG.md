@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: so sánh với kỳ tự chọn
+- Ô **So sánh** trên 10 báo cáo phân tích có thêm **Kỳ tự chọn**: nhập từ ngày – đến ngày của kỳ so sánh (gợi ý sẵn cùng kỳ năm trước), độ dài kỳ tuỳ ý, ví dụ tháng này so
+  với cả quý trước. Cột so sánh ghi "… kỳ so sánh", tiêu đề báo cáo ghi rõ kỳ; xuất Excel (kể cả xuất phía máy chủ) theo cùng kỳ.
+
 ## 2026-12-14 — Nhóm báo cáo trong menu xổ ra báo cáo con
 - Mỗi nhóm trong **Nhóm báo cáo** (menu Báo cáo) có nút mũi tên xổ ra danh sách báo cáo của nhóm, kèm số báo cáo; bấm tên nhóm vẫn mở trang nhóm như trước.
 - Mặc định thu gọn; nhóm đang xổ được nhớ theo trình duyệt. Mở báo cáo từ danh sách con thì menu vẫn ở phân hệ Báo cáo, nhóm giữ xổ và tô báo cáo đang mở.

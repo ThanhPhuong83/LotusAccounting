@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Columns3, Download, ExternalLink, FileText, Info, ShieldCheck } from 'lucide-react';
-import { Combo, type ComboOption } from '../../components/inputs';
+import { Combo, DateInput, type ComboOption } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
 import { download, errorText, exportPdf, exportXlsx, get, EXPORT_MAX_ROWS, type XlsxColumn } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
@@ -21,7 +21,7 @@ type Result = { code: string; title: string; from: string; to: string; group1: s
   max_rows: number; export_max_rows: number; sort: string | null; desc: boolean; top: number | null; rows: Row[];
   compare: { mode: string; label: string; from: string; to: string; measure: string; columns: Field[] } | null };
 type Params = Range & { group1: string; group2: string; detail: boolean; total: boolean; draft: boolean; filters: Record<string, string>;
-  sort?: string; desc?: boolean; top?: string; compare?: string; cmpMeasure?: string };
+  sort?: string; desc?: boolean; top?: string; compare?: string; cmpMeasure?: string; cmpFrom?: string; cmpTo?: string };
 
 let defsCache: Promise<{ def: EngineDef; can_export: boolean }[]> | null = null;
 const loadDefs = () => (defsCache ??= get<{ def: EngineDef; can_export: boolean }[]>('/report-engine/defs').catch((e) => { defsCache = null; throw e; }));
@@ -38,6 +38,9 @@ function fmt(v: unknown, t: ValType): string {
   }
 }
 const isNum = (t: ValType) => t !== 'text' && t !== 'date';
+/** Cùng ngày năm trước (yyyy-MM-dd; 29/02 → 28/02) — gợi ý kỳ so sánh tự chọn. */
+const yearBefore = (iso: string) => { const s = `${Number(iso.slice(0, 4)) - 1}${iso.slice(4, 10)}`; return s.endsWith('-02-29') ? s.replace(/29$/, '28') : s; };
+const CMP_LABEL: Record<string, string> = { prev: 'kỳ trước', year: 'cùng kỳ năm trước', custom: 'kỳ so sánh' };
 const xlsxType = (t: ValType) => (t === 'money' ? 'money' : t === 'date' ? 'date' : t === 'text' ? undefined : 'number');
 
 /** Một mục kiểm tra dữ liệu: warn = số liệu có thể thiếu / chưa đúng (hỏi lại trước khi xuất), info = lưu ý, ok = không có vấn đề. */
@@ -170,6 +173,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
   const { data, loading, ranAt, run } = useReport(() => get<Result>(`/report-engine/${code}/run`, lastQuery.current = {
     from: params.from, to: params.to, group1: params.group1 || null, group2: params.group1 ? params.group2 || null : null, detail: compare ? false : params.detail,
     compare: compare || null, cmp_measure: cmpMeasure || null,
+    cmp_from: compare === 'custom' ? params.cmpFrom || null : null, cmp_to: compare === 'custom' ? params.cmpTo || null : null,
     total: params.total, draft: def?.draft_option ? params.draft : null, sort: sort || null, desc: sort ? params.desc !== false : null,
     top: params.group1 && sort && params.top ? params.top : null,
     ...Object.fromEntries(Object.entries(params.filters).filter(([, v]) => v).map(([k, v]) => [`f_${k}`, v])),
@@ -192,7 +196,8 @@ export function ReportEngineScreen({ code }: { code: string }) {
   const shown = data && def ? { label: !!data.group1, detail: data.detail ? visible(def.detail) : [], measures } : null;
   const labelTitle = data ? [data.group1, data.group2].filter(Boolean).join(' / ') : '';
   const subtitle = data ? `Từ ngày ${fmtDate(data.from)} đến ngày ${fmtDate(data.to)}${labelTitle ? ` · Cộng nhóm theo ${labelTitle.toLowerCase()}` : ''}`
-    + `${data.compare ? ` · So sánh với ${data.compare.label.toLowerCase()} (${fmtDate(data.compare.from)} – ${fmtDate(data.compare.to)})` : ''}`
+    + `${!data.compare ? '' : data.compare.mode === 'custom' ? ` · So sánh với kỳ ${fmtDate(data.compare.from)} – ${fmtDate(data.compare.to)}`
+      : ` · So sánh với ${data.compare.label.toLowerCase()} (${fmtDate(data.compare.from)} – ${fmtDate(data.compare.to)})`}`
     + `${data.sort ? ` · Sắp theo ${data.sort.toLowerCase()} ${data.desc ? 'giảm' : 'tăng'} dần` : ''}${data.top ? ` · ${data.top} nhóm đầu` : ''}`
     + `${def?.draft_option ? (params.draft ? ' · gồm chứng từ chưa ghi sổ' : ' · chỉ chứng từ đã ghi sổ') : ''}` : '';
 
@@ -286,13 +291,23 @@ export function ReportEngineScreen({ code }: { code: string }) {
         )}
         {canCompare && (
           <label className="tb-field" title="Thêm cột số liệu kỳ so sánh, chênh lệch và % tăng / giảm của một chỉ tiêu">So sánh
-            <select className="inp tb-select" aria-label="Kỳ so sánh" value={params.compare ?? ''} onChange={(e) => setParams({ ...params, compare: e.target.value })}>
+            <select className="inp tb-select" aria-label="Kỳ so sánh" value={params.compare ?? ''} onChange={(e) => setParams({
+              ...params, compare: e.target.value,
+              // Lần đầu chọn kỳ tự chọn: gợi ý cùng kỳ năm trước, người dùng sửa lại.
+              ...(e.target.value === 'custom' && !params.cmpFrom && !params.cmpTo && params.from && params.to
+                ? { cmpFrom: yearBefore(params.from), cmpTo: yearBefore(params.to) } : {}),
+            })}>
               <option value="">(Không)</option>
               <option value="prev">Kỳ trước</option>
               <option value="year">Cùng kỳ năm trước</option>
+              <option value="custom">Kỳ tự chọn</option>
             </select>
           </label>
         )}
+        {compare === 'custom' && <>
+          <label className="tb-field">So sánh từ <DateInput value={params.cmpFrom} onChange={(v) => setParams({ ...params, cmpFrom: v ?? '' })} /></label>
+          <label className="tb-field">đến <DateInput value={params.cmpTo} onChange={(v) => setParams({ ...params, cmpTo: v ?? '' })} /></label>
+        </>}
         {compare && (
           <label className="tb-field">Chỉ tiêu
             <select className="inp tb-select" aria-label="Chỉ tiêu so sánh" value={cmpMeasure} onChange={(e) => setParams({ ...params, cmpMeasure: e.target.value })}>
@@ -307,8 +322,8 @@ export function ReportEngineScreen({ code }: { code: string }) {
             <option value="">{params.group1 ? '(Mã nhóm)' : '(Ngày, số chứng từ)'}</option>
             {def.measures.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
             {compare && <>
-              <option value="cmp">{def.measures.find((m) => m.code === cmpMeasure)?.label} {compare === 'year' ? 'cùng kỳ năm trước' : 'kỳ trước'}</option>
-              <option value="cmp_diff">Chênh lệch so với {compare === 'year' ? 'cùng kỳ năm trước' : 'kỳ trước'}</option>
+              <option value="cmp">{def.measures.find((m) => m.code === cmpMeasure)?.label} {CMP_LABEL[compare]}</option>
+              <option value="cmp_diff">Chênh lệch so với {CMP_LABEL[compare]}</option>
               {!cmpPercent && <option value="cmp_pct">% tăng / giảm</option>}
             </>}
           </select>

@@ -64,6 +64,21 @@ const E = 'http://localhost:5180';
       `cột so sánh cùng kỳ năm trước — ${sub2}`);
     await pg.screenshot({ path: 'erp/240-sales-compare.png' });
 
+    // Kỳ tự chọn: gợi ý cùng kỳ năm trước, sửa thành 01/07/2025 – 31/12/2025; cột + tiêu đề phụ ghi kỳ so sánh. Xong trả lại cùng kỳ năm trước.
+    await pg.selectOption('select[aria-label="Kỳ so sánh"]', 'custom');
+    const cmpFrom = pg.locator('label.tb-field:has-text("So sánh từ") input').first();
+    const cmpTo = pg.locator('label.tb-field:has-text("đến") >> nth=-1').locator('input').first();
+    say((await cmpFrom.inputValue()).endsWith('/2025'), `kỳ tự chọn gợi ý năm trước: ${await cmpFrom.inputValue()} – ${await cmpTo.inputValue()}`);
+    await cmpFrom.fill('01/07/2025'); await cmpFrom.press('Tab');
+    await cmpTo.fill('31/12/2025'); await cmpTo.press('Tab');
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
+    const head3 = await pg.locator('thead').innerText();
+    const sub3 = await pg.locator('.report-head .muted').innerText();
+    say(head3.includes('kỳ so sánh') && sub3.includes('01/07/2025') && sub3.includes('31/12/2025'), `so sánh kỳ tự chọn — ${sub3}`);
+    await pg.screenshot({ path: 'erp/240-sales-compare-custom.png' });
+    await pg.selectOption('select[aria-label="Kỳ so sánh"]', 'year');
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
+
     // Chọn cột: ẩn Thuế GTGT, đưa Giá vốn lên trên Doanh thu thuần (cột so sánh đi theo doanh thu), giữ sau khi tải lại trang, Mặc định trả lại.
     const ths = async () => (await pg.locator('thead th').allInnerTexts()).map((t) => t.trim());
     await pg.getByRole('button', { name: 'Cột' }).click();

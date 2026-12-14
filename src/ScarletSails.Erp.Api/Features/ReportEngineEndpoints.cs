@@ -169,16 +169,21 @@ public static class ReportEngineEndpoints
     /// <summary>Kết quả một lần chạy báo cáo (đã kiểm tham số, ghép kỳ so sánh, dựng dòng).</summary>
     public sealed record EngineRun(EngineRequest Q, EngineDim? G1, EngineDim? G2, bool Detail, EngineOrder Order, EngineCompare? Cmp, List<EngineRow> Rows, bool Truncated);
 
-    /// <summary>Đọc tham số (from, to, group1, group2, detail, total, draft, sort, desc, top, compare, cmp_measure, f_&lt;lọc&gt;) từ nguồn bất kỳ.</summary>
+    /// <summary>Đọc tham số (from, to, group1, group2, detail, total, draft, sort, desc, top, compare, cmp_measure, cmp_from, cmp_to, f_&lt;lọc&gt;) từ nguồn bất kỳ.</summary>
     public static EngineRequest ParseRequest(EngineReport r, Func<string, string?> arg)
     {
         static string? S(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
         DateTime D(string k) => DateTime.TryParse(arg(k), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
             ? d.Date : throw new ErpException(k == "from" ? "Chọn từ ngày." : "Chọn đến ngày.");
+        DateTime? Dn(string k) => S(arg(k)) is { } v
+            ? DateTime.TryParse(v, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d.Date
+                : throw new ErpException("Ngày của kỳ so sánh không hợp lệ.")
+            : null;
         bool? B(string k) => S(arg(k)) is { } v ? bool.TryParse(v, out var b) ? b : throw new ErpException($"Tham số {k} không hợp lệ.") : null;
         int? I(string k) => S(arg(k)) is { } v ? int.TryParse(v, out var n) ? n : throw new ErpException($"Tham số {k} không hợp lệ.") : null;
         return new EngineRequest(D("from"), D("to"), S(arg("group1")), S(arg("group2")), B("detail") ?? false, B("total") ?? true, B("draft") ?? false,
-            r.Filters.ToDictionary(f => f.Code, f => arg("f_" + f.Code)), S(arg("sort")), B("desc") ?? true, I("top"), S(arg("compare")), S(arg("cmp_measure")));
+            r.Filters.ToDictionary(f => f.Code, f => arg("f_" + f.Code)), S(arg("sort")), B("desc") ?? true, I("top"), S(arg("compare")), S(arg("cmp_measure")),
+            Dn("cmp_from"), Dn("cmp_to"));
     }
 
     private static async Task<EngineRun> ExecuteAsync(HttpContext ctx, Db db, EngineReport r, Func<string, string?> arg, int maxRows)
