@@ -1038,6 +1038,105 @@ if step == "run":
         call("DELETE", f"/approval-rules/{rule}")
     finally:
         smtp2.terminate()
+
+    # 22. Webhook + nhật ký tích hợp (208): bên nhận giả fake_hook.py cổng 2570 (C:/temp/hook240). Kiểm khai sai; gửi thử (ký HMAC bằng khoá trong biến môi trường
+    # COMPUTERNAME); sự kiện từ nhật ký thay đổi: thêm chứng từ, ghi sổ, sửa đối tượng (sửa thẳng SQL — không có phiên, đơn vị suy từ bản ghi), xoá chứng từ;
+    # bên nhận lỗi → chờ thử lại, gửi lại tay; nhật ký gọi API bằng khoá (khoá đúng / sai); quyền.
+    import hmac, hashlib
+    HOOK_DIR = "C:/temp/hook240"
+    shutil.rmtree(HOOK_DIR, ignore_errors=True); os.makedirs(HOOK_DIR)
+    hookp = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "fake_hook.py"), HOOK_DIR, "2570"])
+    st["acl_from"] = int(sql("select coalesce(max(id), 0) from api_call_log")); save()
+    try:
+        time.sleep(0.8)
+        wh = {"name": "He thong kho", "url": "http://localhost:2570/ok", "events": ["voucher.created", "voucher.posted", "voucher.deleted", "partner.updated"],
+              "secret_env": "COMPUTERNAME", "is_active": True}
+        for bad, why in ((dict(url="ftp://x"), "địa chỉ ftp"), (dict(events=[]), "không sự kiện"), (dict(events=["voucher.bay"]), "sự kiện lạ"),
+                         (dict(name=""), "thiếu tên"), (dict(secret_env="SAI TEN"), "tên biến sai"), (dict(url="http://u:p@localhost/x"), "địa chỉ kèm mật khẩu")):
+            e = call("POST", "/integrations/webhooks", {**wh, **bad}, expect=400)
+            check(bool(e.get("message")), f"webhook sai ({why}) → 400: {e['message'][:60]}")
+        ha = call("POST", "/integrations/webhooks", wh)["id"]
+        hb = call("POST", "/integrations/webhooks", {**wh, "name": "Ben nhan loi", "url": "http://localhost:2570/fail", "events": ["partner.updated"], "secret_env": None})["id"]
+        secret = os.environ["COMPUTERNAME"]
+        def recs():
+            return [json.load(open(os.path.join(HOOK_DIR, f), encoding="utf-8")) for f in sorted(os.listdir(HOOK_DIR))]
+        def signed(r):
+            want = hmac.new(secret.encode(), f"{r['timestamp']}.{r['raw']}".encode(), hashlib.sha256).hexdigest()
+            return r["signature"] == "sha256=" + want
+        r = call("POST", f"/integrations/webhooks/{ha}/ping", {})
+        rec = recs()[-1]
+        check(r["status"] == "sent" and r["status_code"] == 200 and rec["event"] == "ping" and signed(rec) and json.loads(rec["raw"])["company_id"] == cid,
+              "gửi thử: ping tới bên nhận, chữ ký HMAC đúng")
+        r = call("POST", f"/integrations/webhooks/{hb}/ping", {})
+        check(r["status"] == "failed" and r["status_code"] == 500 and recs()[-1]["signature"] is None, f"gửi thử bên nhận lỗi → failed, không ký: {r['error']}")
+        n0 = len(recs())
+        # Sự kiện: chứng từ nháp → ghi sổ → sửa đối tượng (SQL) → bỏ ghi sổ + xoá.
+        vv = call("POST", "/vouchers", {"voucher_type": "PC", "voucher_date": "2026-05-21", "description": "Chi webhook", "currency": "VND", "exchange_rate": 1,
+                                        "post": False, "header_account": "1111", "lines": [{"debit_account": "6422", "amount": 1_250_000, "description": "Chi phi"}]})["id"]
+        call("POST", f"/vouchers/{vv}/post", {})
+        vno = sql(f"select voucher_no from vouchers where id = {vv}")
+        kh2 = sql(f"select id from partners where company_id = {cid} and code = 'KH02'")
+        sql(f"update partners set name = 'Khach hai (doi ten)' where id = {kh2}")
+        call("POST", f"/vouchers/{vv}/unpost", {}); call("DELETE", f"/vouchers/{vv}")
+        def hook_run():
+            q = "select coalesce(max(last_finished_at)::text, '') || '|' || coalesce(bool_or(running), false)::text from job_status where job = 'webhooks'"
+            prev = sql(q).split("|")[0]
+            call("POST", "/admin/ops/jobs/webhooks/run", {}, expect=202)
+            for _ in range(80):
+                time.sleep(0.5)
+                fin, running = sql(q).split("|")
+                if fin != prev and running == "false": break
+        for _ in range(5):
+            hook_run()
+            if len(recs()) >= n0 + 5: break
+        got = recs()[n0:]
+        evs = [(x["path"], x["event"]) for x in got]
+        check(evs == [("/ok", "voucher.created"), ("/ok", "voucher.posted"), ("/ok", "partner.updated"), ("/fail", "partner.updated"), ("/ok", "voucher.deleted")],
+              f"sự kiện theo thứ tự: {evs}")
+        body = [json.loads(x["raw"]) for x in got]
+        check(all(signed(x) for x in got if x["path"] == "/ok") and body[0]["data"]["voucher_no"] == vno and body[0]["data"]["status"] == "draft"
+              and body[1]["changes"]["status"] == ["draft", "posted"] and body[1]["user"] == "admin", f"chứng từ {vno}: dữ liệu + thay đổi trạng thái, người sửa, có chữ ký")
+        check(body[2]["object"] == {"type": "partner", "id": str(kh2)} and body[2]["company_id"] == cid and body[2]["user"] is None
+              and body[2]["changes"]["name"] == ["Khach hai", "Khach hai (doi ten)"] and body[4]["data"] is None, "sửa đối tượng bằng SQL: đơn vị suy từ bản ghi; xoá → data null")
+        dl = call("GET", f"/integrations/deliveries?webhookId={hb}")
+        fail = next(x for x in dl if x["event"] == "partner.updated")
+        check(fail["status"] == "pending" and fail["attempts"] == 1 and fail["last_status_code"] == 500 and fail["response"] == '{"error":"down"}',
+              "bên nhận lỗi → chờ thử lại (lần 1, mã 500)")
+        r = call("POST", f"/integrations/deliveries/{fail['id']}/retry", {})
+        check(r["status"] == "failed", "gửi lại tay vẫn lỗi → failed")
+        ok_id = next(x["id"] for x in call("GET", f"/integrations/deliveries?webhookId={ha}") if x["status"] == "sent")
+        e = call("POST", f"/integrations/deliveries/{ok_id}/retry", {}, expect=400)
+        check("đã thành công" in e["message"], "lần gửi thành công → không gửi lại")
+        hl = {x["id"]: x for x in call("GET", "/integrations/webhooks")}
+        check(hl[ha]["secret_found"] and hl[ha]["last_sent_at"] and hl[hb]["failed"] >= 2 and hl[hb]["pending"] == 0, "danh sách webhook: khoá ký có trên máy chủ, đếm lỗi")
+        # Tắt webhook: lần chờ bị bỏ, không lập lần gửi mới.
+        call("PUT", f"/integrations/webhooks/{hb}", {**wh, "name": "Ben nhan loi", "url": "http://localhost:2570/fail", "events": ["partner.updated"], "secret_env": None, "is_active": False})
+        sql(f"update partners set name = 'Khach hai' where id = {kh2}")
+        for _ in range(5):
+            hook_run()
+            if len(recs()) >= n0 + 7: break
+        check(int(sql(f"select count(*) from webhook_deliveries where webhook_id = {hb} and status = 'pending'")) == 0
+              and len(recs()) == n0 + 7 and recs()[-1]["path"] == "/ok" and recs()[-1]["event"] == "partner.updated",
+              f"webhook tắt → không gửi; webhook bật vẫn nhận (gửi lại tay + sửa đối tượng): {[(x['path'], x['event']) for x in recs()[n0 + 5:]]}")
+        # Nhật ký gọi API bằng khoá.
+        key = call("POST", "/system/api-keys", {"name": "HRM 240"})["key"]
+        def raw_call(k):
+            req = urllib.request.Request(B + "/integrations/payroll", method="POST", headers={"Content-Type": "application/json", "X-Api-Key": k},
+                                         data=json.dumps({"year": 2026, "month": 13, "lines": []}).encode())
+            try:
+                with urllib.request.urlopen(req) as resp: return resp.status
+            except urllib.error.HTTPError as ex: return ex.code
+        c1 = raw_call(key); c2 = raw_call("ssk_" + "0" * 48)
+        al = call("GET", "/integrations/api-log")
+        check(c2 == 401 and len(al) == 1 and al[0]["key_name"] == "HRM 240" and al[0]["path"] == "/api/integrations/payroll" and al[0]["status_code"] == c1
+              and al[0]["key_prefix"] == key[:12], f"nhật ký gọi API: khoá HRM 240 → {c1}; khoá sai ({c2}) không thuộc đơn vị")
+        check(sql(f"select count(*) from api_call_log where id > {st['acl_from']} and company_id is null and status_code = 401") == "1", "khoá sai: ghi không đơn vị")
+        call("GET", "/integrations/webhooks", token=U, expect=403)
+        call("POST", f"/integrations/webhooks/{ha}/ping", {}, token=U, expect=403)
+        call("DELETE", f"/integrations/webhooks/{ha}"); call("DELETE", f"/integrations/webhooks/{hb}")
+        check(sql(f"select count(*) from webhook_deliveries where company_id = {cid}") == "0", "xoá webhook → xoá lần gửi")
+    finally:
+        hookp.terminate()
     print("DONE")
 
 elif step == "clean":
@@ -1051,7 +1150,9 @@ elif step == "clean":
     for r in st.get("roles", []):
         sql(f"delete from roles where id = {r}")
     if "audit_from" in st:
-        sql(f"delete from audit_log where id > {st['audit_from']} and (entity in ('role', 'user', 'company') or (entity = 'job' and (detail like '%report-export-purge%' or detail like '%report-schedules%' or detail like '%debt-reminders%' or detail like '%approval-reminders%')))")
+        sql(f"delete from audit_log where id > {st['audit_from']} and (entity in ('role', 'user', 'company') or (entity = 'job' and (detail like '%report-export-purge%' or detail like '%report-schedules%' or detail like '%debt-reminders%' or detail like '%approval-reminders%' or detail like '%(webhooks)%')))")
+    if "acl_from" in st:
+        sql(f"delete from api_call_log where id > {st['acl_from']} and company_id is null and path = '/api/integrations/payroll'")
     if "cl_from" in st:
         sql(f"delete from change_log where id > {st['cl_from']} and (table_name in ('roles', 'users', 'user_companies', 'companies', 'report_settings') or company_id = {cid or 0})")
     if cid and sql(f"select count(*) from companies where id = {cid}") == "0" and os.path.exists(SP):

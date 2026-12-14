@@ -49,6 +49,7 @@ builder.Services.AddSingleton<DebtReminderService>();
 builder.Services.AddSingleton<RecurringVoucherService>();
 builder.Services.AddSingleton<TodoDigestService>();
 builder.Services.AddSingleton<ApprovalReminderService>();
+builder.Services.AddSingleton<WebhookService>();
 builder.Services.AddSingleton<IntraService>();
 builder.Services.AddSingleton<ChangeLogService>();
 builder.Services.AddSingleton<ErrorLogService>();
@@ -158,6 +159,8 @@ await Seeder.RunAsync(db, app.Configuration, app.Logger, app.Services.GetRequire
 
 // Sau nginx cùng máy (deploy/nginx-erp.conf): lấy IP người dùng từ X-Forwarded-For — chỉ tin proxy loopback (mặc định của ForwardedHeaders).
 app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto });
+// Nhật ký gọi API bằng khoá (208) — ngoài ErrorMiddleware để ghi đúng mã trả về khi lỗi.
+app.UseMiddleware<ApiCallLogMiddleware>();
 app.UseMiddleware<ErrorMiddleware>();
 // Không nén phản hồi đăng nhập (có khoá phiên); phản hồi khác xác thực bằng header nên không bị tấn công dò độ dài nén kiểu BREACH.
 app.UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/api/auth"), b => b.UseResponseCompression());
@@ -226,6 +229,7 @@ BiDashboardEndpoints.Map(api);
 LegalEndpoints.Map(api);
 SmsEndpoints.Map(api);
 ApprovalReminderEndpoints.Map(api);
+WebhookEndpoints.Map(api);
 DebtEndpoints.Map(api);
 HrCostEndpoints.Map(api);
 DebtSettlementEndpoints.Map(api);

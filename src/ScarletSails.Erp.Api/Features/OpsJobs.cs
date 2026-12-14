@@ -93,6 +93,9 @@ public sealed class JobRegistry
                     var n = r.Sent + r.Escalated;
                     return new(n, n + r.Failed + r.Skipped > 0 ? $"Nhắc {r.Sent}, báo lên {r.Escalated}, lỗi {r.Failed}, bỏ qua {r.Skipped}." : null);
                 }),
+            new("webhooks", "Gửi webhook", "Lập lần gửi từ nhật ký thay đổi cho webhook đang bật, gửi / thử lại; dọn lần gửi và nhật ký gọi API quá số ngày giữ (Webhooks:KeepDays).",
+                TimeSpan.FromSeconds(Int(cfg, "Webhooks:IntervalSeconds", 30, 5)), TimeSpan.FromSeconds(45), !Off(cfg, "Webhooks:Enabled"), "Webhooks:Enabled=false", false, NS + "WebhookWorker",
+                async (sp, ct) => await sp.GetRequiredService<WebhookService>().RunAsync(ct)),
             new("todo-digest", "Email việc cần làm", "Gửi email tổng hợp việc cần làm theo giờ người dùng chọn.",
                 TimeSpan.FromMinutes(Int(cfg, "TodoDigest:IntervalMinutes", 15, 1)), TimeSpan.FromSeconds(Int(cfg, "TodoDigest:StartDelaySeconds", 120, 0)),
                 !Off(cfg, "TodoDigest:Enabled"), "TodoDigest:Enabled=false", false, NS + "TodoDigestWorker",

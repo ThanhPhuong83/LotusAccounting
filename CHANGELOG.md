@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-14 — Webhook & nhật ký tích hợp
+- Màn **Hệ thống › Webhook & nhật ký API** (quản trị, theo đơn vị): khai webhook (địa chỉ nhận, sự kiện, biến môi trường chứa khoá ký — khoá không lưu CSDL); gửi thử.
+  Sự kiện: thêm / sửa / ghi sổ / bỏ ghi sổ / xoá chứng từ; thêm / sửa / xoá đơn hàng, đối tượng, vật tư hàng hoá — lấy từ nhật ký thay đổi nên mọi đường sửa (màn hình, nhập Excel, API, tác vụ nền) đều phát sự kiện.
+  Gửi HTTP POST JSON (event, thời điểm, đơn vị, đối tượng, người sửa, các trường đổi, dữ liệu); tiêu đề X-Erp-Event / X-Erp-Delivery / X-Erp-Timestamp / X-Erp-Signature (HMAC-SHA256 của "timestamp.thân").
+  Bên nhận lỗi → thử lại sau 1 phút, 5 phút, 30 phút, 2 giờ, 6 giờ rồi báo lỗi; xem lần gửi + thân JSON, gửi lại tay; tắt webhook thì bỏ các lần đang chờ.
+- **Nhật ký gọi API** bằng khoá tích hợp (X-Api-Key): khoá, đường dẫn, mã trả về, thời gian xử lý, IP — không ghi nội dung gửi.
+- Tác vụ nền mới **Gửi webhook** (mỗi 30 giây; `Webhooks:Enabled`, `Webhooks:IntervalSeconds`; giữ lần gửi / nhật ký API `Webhooks:KeepDays`, mặc định 90 ngày).
+
 ## 2026-12-14 — Nhắc duyệt quá hạn
 - Màn **Hệ thống › Quản trị › Nhắc duyệt quá hạn** (quản trị, theo đơn vị): lần gửi duyệt chờ một cấp quá số giờ đơn vị đặt → thư nhắc người duyệt cấp đó (kể cả người được uỷ quyền đang hiệu lực);
   nhắc lại sau số giờ, tối đa số lần mỗi cấp; tuỳ chọn báo lên người được chọn sau số lần nhắc (một lần mỗi cấp). Chỉ gửi trong khung giờ (giờ Việt Nam), tuỳ chọn bỏ thứ Bảy / Chủ nhật.

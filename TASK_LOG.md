@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 3 D4: webhook + nhật ký tích hợp
+- Migration **208** (`webhooks` + trigger nhật ký thay đổi, `webhook_deliveries` (duy nhất webhook + change_id), `webhook_state` con trỏ theo tx_id, chỉ mục change_log(tx_id), `api_call_log`; kế tiếp 209).
+  Con trỏ đọc change_log theo mã giao dịch: chỉ xử lý tx_id < xmin của snapshot (giao dịch đã kết thúc) — giao dịch commit muộn không bị bỏ sót; giao dịch mở lâu làm chậm webhook.
+  Domain `WebhookRules` (Events, EventOf, Sign, RetryAfter, Validate). `WebhookEndpoints` /integrations/events, webhooks (CRUD, ping), deliveries (+retry), api-log; `WebhookService` (Dispatch / SendDue / SendOne);
+  `ApiCallLogMiddleware` (ngoài ErrorMiddleware). Đơn vị của sự kiện: company_id trong changes → bản ghi hiện tại → biến phiên. data: thêm = giá trị lúc thêm (từ changes), sửa = bản ghi hiện tại, xoá = null.
+  JobRegistry thêm `webhooks` (t237 / erp-237 đếm 17 tác vụ). Web IntegrationScreen (sys/integrations).
+- Test: WebhookTests (1458/1458); t240 bước 22 (fake_hook.py cổng 2570, khoá ký = biến COMPUTERNAME) DONE; ui/erp-250-shot.js, erp-249, erp-248, erp-237 ALL OK; clean về mốc.
+  clean của t240 thêm xoá audit chạy tác vụ webhooks; các dòng audit 'chạy ngay tác vụ nền Gửi webhook' của các lần chạy trước (99347, 99427, 99428, 99507, 99508, 99587, 99588, 99716, 99717) chưa xoá — để người dùng quyết.
+
 ## 2026-12-14 — Claude — Nhóm 3 D3: nhắc duyệt quá hạn
 - Migration **207** (`approval_reminder_settings` khoá company_id + trigger nhật ký thay đổi; `approval_reminder_log`; hàm `approval_level_since(request)`; kế tiếp 208).
   Domain `ApprovalReminderRules` (Validate, InWindow, ShouldRemind, ShouldEscalate, WaitLabel). `ApprovalReminderEndpoints` /approval-reminders/settings GET / PUT, /run, /log (quản trị);
