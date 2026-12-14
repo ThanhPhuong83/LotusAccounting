@@ -8,10 +8,11 @@ import { MODULES } from '../registry';
 
 type Row = {
   code: string; name: string; module: string; group: string; perm: string; confidential: boolean; routes: string[];
-  enabled: boolean; can_export: boolean; display_name: string | null; role_ids: number[] | null; customized: boolean;
+  enabled: boolean; can_export: boolean; display_name: string | null; role_ids: number[] | null; user_ids: number[] | null; customized: boolean;
 };
 type Role = { id: number; code: string; name: string };
-type Data = { reports: Row[]; roles: Role[]; unresolved: string[]; gated_endpoints: number };
+type User = { id: number; username: string; full_name: string | null; is_active: boolean };
+type Data = { reports: Row[]; roles: Role[]; users: User[]; unresolved: string[]; gated_endpoints: number };
 type Usage = { id: number; report_code: string; name: string; action: 'view' | 'export'; detail: string | null; at: string; username: string | null; full_name: string | null };
 
 const modTitle = (k: string) => MODULES.find((m) => m.key === k)?.title ?? k;
@@ -44,6 +45,7 @@ function SettingsTab() {
   useEffect(() => { load(); }, []);
 
   const roleName = useMemo(() => new Map((data?.roles ?? []).map((r) => [r.id, r.name])), [data]);
+  const userName = useMemo(() => new Map((data?.users ?? []).map((u) => [u.id, u.full_name || u.username])), [data]);
   if (!data) return <div className="muted">Đang tải…</div>;
   const needle = plain(q.trim());
   const rows = data.reports.filter((r) => (!needle || plain(`${r.name} ${r.display_name ?? ''} ${r.code}`).includes(needle))
@@ -53,7 +55,7 @@ function SettingsTab() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="card muted small">
         Áp dụng cho đơn vị đang làm việc. Người dùng phải có quyền cơ sở của màn hình (thường là "Xem báo cáo") <b>và</b> báo cáo đang bật,
-        đúng vai trò được cấp. Báo cáo bảo mật về lương mặc định chỉ quản trị xem — cấp vai trò để người khác xem.
+        đúng vai trò hoặc người dùng được cấp. Báo cáo bảo mật về lương mặc định chỉ quản trị xem — cấp vai trò để người khác xem.
         "Chỉ xem" ẩn nút xuất và máy chủ chặn xuất Excel / PDF / tệp kê khai của báo cáo. Quản trị luôn xem / xuất được.
         Máy chủ chặn {data.gated_endpoints} điểm truy cập số liệu theo cấu hình này.
         {data.unresolved.length > 0 && <div className="ih-warn">Đường dẫn khai trong danh mục không tìm thấy ở máy chủ: {data.unresolved.join(', ')}</div>}
@@ -72,7 +74,7 @@ function SettingsTab() {
       <div className="card">
         {rows.length === 0 ? <Empty text="Không có báo cáo khớp điều kiện." /> : (
           <table className="mini-table el-table" data-testid="rs-table">
-            <thead><tr><th style={{ width: 170 }}>Phân hệ › nhóm</th><th>Báo cáo</th><th style={{ width: 90 }}>Trạng thái</th><th style={{ width: 110 }}>Xuất / in</th><th style={{ width: 260 }}>Vai trò được xem</th></tr></thead>
+            <thead><tr><th style={{ width: 170 }}>Phân hệ › nhóm</th><th>Báo cáo</th><th style={{ width: 90 }}>Trạng thái</th><th style={{ width: 110 }}>Xuất / in</th><th style={{ width: 300 }}>Vai trò / người được xem</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.code} className="clickable" onClick={() => setEdit(r)} data-testid="rs-row" data-key={r.code}>
@@ -84,8 +86,11 @@ function SettingsTab() {
                   <td>{r.enabled ? <span className="badge badge-ok">Bật</span> : <span className="badge badge-err">Tắt</span>}</td>
                   <td className="small">{r.can_export ? 'Được xuất' : <b>Chỉ xem</b>}</td>
                   <td className="small">
-                    {r.role_ids ? (r.role_ids.length ? r.role_ids.map((id) => roleName.get(id) ?? `#${id}`).join(', ') : <b>Không vai trò nào</b>)
-                      : r.confidential ? <span className="ih-warn">Chỉ quản trị (chưa cấp)</span> : <span className="muted">Mọi vai trò có quyền "{r.perm}"</span>}
+                    {r.role_ids || r.user_ids ? <>
+                      {(r.role_ids ?? []).map((id) => roleName.get(id) ?? `#${id}`).join(', ')}
+                      {(r.user_ids ?? []).length > 0 && <div data-testid="rs-users-cell">Người dùng: {r.user_ids!.map((id) => userName.get(id) ?? `#${id}`).join(', ')}</div>}
+                      {!(r.role_ids ?? []).length && !(r.user_ids ?? []).length && <b>Không vai trò / người nào</b>}
+                    </> : r.confidential ? <span className="ih-warn">Chỉ quản trị (chưa cấp)</span> : <span className="muted">Mọi vai trò có quyền "{r.perm}"</span>}
                   </td>
                 </tr>
               ))}
@@ -93,24 +98,26 @@ function SettingsTab() {
           </table>
         )}
       </div>
-      {edit && <EditDialog row={edit} roles={data.roles} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); refreshReports(); }} />}
+      {edit && <EditDialog row={edit} roles={data.roles} users={data.users} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); refreshReports(); }} />}
     </div>
   );
 }
 
-function EditDialog({ row, roles, onClose, onSaved }: { row: Row; roles: Role[]; onClose: () => void; onSaved: () => void }) {
+function EditDialog({ row, roles, users, onClose, onSaved }: { row: Row; roles: Role[]; users: User[]; onClose: () => void; onSaved: () => void }) {
   const [enabled, setEnabled] = useState(row.enabled);
   const [canExport, setCanExport] = useState(row.can_export);
   const [name, setName] = useState(row.display_name ?? '');
-  const [limit, setLimit] = useState(row.role_ids !== null);
+  const [limit, setLimit] = useState(row.role_ids !== null || row.user_ids !== null);
   const [ids, setIds] = useState<number[]>(row.role_ids ?? []);
+  const [uids, setUids] = useState<number[]>(row.user_ids ?? []);
+  const [uq, setUq] = useState('');
   const [busy, setBusy] = useState(false);
   async function save(reset = false) {
     setBusy(true);
     try {
       await put('/admin/report-center/settings', reset
-        ? { code: row.code, enabled: true, can_export: true, display_name: null, role_ids: null }
-        : { code: row.code, enabled, can_export: canExport, display_name: name.trim() || null, role_ids: limit ? ids : null });
+        ? { code: row.code, enabled: true, can_export: true, display_name: null, role_ids: null, user_ids: null }
+        : { code: row.code, enabled, can_export: canExport, display_name: name.trim() || null, role_ids: limit ? ids : null, user_ids: limit && uids.length ? uids : null });
       toast(reset ? 'Đã trả về mặc định.' : 'Đã lưu phân quyền báo cáo.');
       onSaved();
     } catch (e) { toast(errorText(e), 'error'); }
@@ -131,7 +138,7 @@ function EditDialog({ row, roles, onClose, onSaved }: { row: Row; roles: Role[];
         </div>
         <label className="small"><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} data-testid="rs-enabled" /> Bật báo cáo (tắt: ẩn khỏi menu, máy chủ chặn số liệu với mọi người trừ quản trị)</label>
         <label className="small"><input type="checkbox" checked={canExport} onChange={(e) => setCanExport(e.target.checked)} data-testid="rs-export" /> Được xuất Excel / PDF / in (bỏ chọn: chỉ xem trên màn hình)</label>
-        <label className="small"><input type="checkbox" checked={limit} onChange={(e) => setLimit(e.target.checked)} data-testid="rs-limit" /> Chỉ các vai trò được chọn
+        <label className="small"><input type="checkbox" checked={limit} onChange={(e) => setLimit(e.target.checked)} data-testid="rs-limit" /> Chỉ các vai trò / người dùng được chọn
           {!limit && <span className="muted"> — {row.confidential ? 'báo cáo bảo mật: hiện chỉ quản trị xem' : `mọi vai trò có quyền "${row.perm}"`}</span>}</label>
         {limit && (
           <div className="rs-roles" data-testid="rs-roles">
@@ -141,10 +148,23 @@ function EditDialog({ row, roles, onClose, onSaved }: { row: Row; roles: Role[];
                 {' '}{r.name} <span className="muted">({r.code})</span>
               </label>
             ))}
-            {ids.length === 0 && <div className="ih-warn small">Chưa chọn vai trò nào: chỉ quản trị xem được.</div>}
           </div>
         )}
-        <div className="muted small">Vai trò được chọn vẫn phải có quyền "{row.perm}". Mã báo cáo: {row.code}.</div>
+        {limit && (
+          <div className="rs-roles" data-testid="rs-users">
+            <div className="small b">Cấp riêng cho người dùng (ngoài vai trò)</div>
+            <input className="inp" placeholder="Tìm người dùng…" value={uq} onChange={(e) => setUq(e.target.value)} style={{ width: 240 }} data-testid="rs-user-search" />
+            {users.filter((u) => uids.includes(u.id) || !uq.trim() || plain(`${u.full_name ?? ''} ${u.username}`).includes(plain(uq.trim()))).slice(0, 60).map((u) => (
+              <label key={u.id} className="small">
+                <input type="checkbox" checked={uids.includes(u.id)} onChange={(e) => setUids(e.target.checked ? [...uids, u.id] : uids.filter((x) => x !== u.id))} />
+                {' '}{u.full_name || u.username} <span className="muted">({u.username}{u.is_active ? '' : ', đã khoá'})</span>
+              </label>
+            ))}
+            {users.length === 0 && <div className="muted small">Đơn vị chưa có người dùng nào (ngoài quản trị).</div>}
+          </div>
+        )}
+        {limit && ids.length === 0 && uids.length === 0 && <div className="ih-warn small">Chưa chọn vai trò / người dùng nào: chỉ quản trị xem được.</div>}
+        <div className="muted small">Vai trò / người được chọn vẫn phải có quyền "{row.perm}". Mã báo cáo: {row.code}.</div>
       </div>
     </Dialog>
   );

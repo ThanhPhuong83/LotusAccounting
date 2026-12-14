@@ -165,6 +165,30 @@ public class ReportCenterTests
     }
 
     [Fact]
+    public void Per_user_grant()
+    {
+        // chỉ người dùng 7 (không giới hạn vai trò): vai trò khác bị chặn, người 7 xem được
+        var onlyUser = new ReportSetting("gl/x", true, true, null, null, [7]);
+        Assert.False(ReportAccessRules.Evaluate(Gl, onlyUser, false, Has, 3, 8).CanView);
+        Assert.Contains("người dùng", ReportAccessRules.Evaluate(Gl, onlyUser, false, Has, 3, 8).Reason);
+        Assert.True(ReportAccessRules.Evaluate(Gl, onlyUser, false, Has, 3, 7).CanView);
+        // vai trò 2 hoặc người 7
+        var both = new ReportSetting("gl/x", true, false, null, [2], [7]);
+        Assert.True(ReportAccessRules.Evaluate(Gl, both, false, Has, 2, 9).CanView);
+        Assert.Equal(new ReportAccess(true, false, null), ReportAccessRules.Evaluate(Gl, both, false, Has, 5, 7));
+        Assert.False(ReportAccessRules.Evaluate(Gl, both, false, Has, 5, 9).CanView);
+        // báo cáo bảo mật cấp riêng người; vẫn cần quyền cơ sở
+        Assert.True(ReportAccessRules.Evaluate(Pay, new("payroll/x", true, true, null, null, [7]), false, Has, null, 7).CanView);
+        Assert.False(ReportAccessRules.Evaluate(Pay, new("payroll/x", true, true, null, null, [7]), false, _ => false, null, 7).CanView);
+        // kiểm dữ liệu: chuẩn hoá, người lạ → lỗi, danh sách rỗng không kèm vai trò = không giới hạn
+        var v = ReportAccessRules.Validate(new(true, true, null, null, [9, 7, 9]), new HashSet<int>(), new HashSet<int> { 7, 9 });
+        Assert.Equal([7, 9], v.UserIds);
+        Assert.Throws<ErpException>(() => ReportAccessRules.Validate(new(true, true, null, null, [8]), new HashSet<int>(), new HashSet<int> { 7 }));
+        Assert.True(ReportAccessRules.IsDefault(ReportAccessRules.Validate(new(true, true, null, null, []), new HashSet<int>(), new HashSet<int>())));
+        Assert.False(ReportAccessRules.IsDefault(new(true, true, null, null, [7])));
+    }
+
+    [Fact]
     public void Default_setting_detection()
     {
         Assert.True(ReportAccessRules.IsDefault(new(true, true, null, null)));

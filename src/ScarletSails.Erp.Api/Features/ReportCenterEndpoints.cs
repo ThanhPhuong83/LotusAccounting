@@ -126,13 +126,14 @@ public sealed class ReportGate
         public bool CanExport { get; set; }
         public string? DisplayName { get; set; }
         public int[]? RoleIds { get; set; }
+        public int[]? UserIds { get; set; }
     }
 
     public static async Task<List<ReportSetting>> SettingsAsync(IDbConnection conn, int companyId, IEnumerable<string>? codes = null)
         => (await conn.QueryAsync<SettingRow>("""
-            select report_code as ReportCode, enabled as Enabled, can_export as CanExport, display_name as DisplayName, role_ids as RoleIds
+            select report_code as ReportCode, enabled as Enabled, can_export as CanExport, display_name as DisplayName, role_ids as RoleIds, user_ids as UserIds
             from report_settings where company_id = @companyId and (@codes::text[] is null or report_code = any(@codes))
-            """, new { companyId, codes = codes?.ToArray() })).Select(r => new ReportSetting(r.ReportCode, r.Enabled, r.CanExport, r.DisplayName, r.RoleIds)).ToList();
+            """, new { companyId, codes = codes?.ToArray() })).Select(r => new ReportSetting(r.ReportCode, r.Enabled, r.CanExport, r.DisplayName, r.RoleIds, r.UserIds)).ToList();
 
     /// <summary>Quyền từng báo cáo của một người trong đơn vị.</summary>
     public static async Task<Dictionary<string, ReportAccess>> AccessAsync(IDbConnection conn, int companyId, int userId, ClaimsPrincipal user, IEnumerable<ReportDef> defs)
@@ -142,7 +143,7 @@ public sealed class ReportGate
         if (admin) return list.ToDictionary(d => d.Code, _ => ReportAccess.Full);
         var settings = (await SettingsAsync(conn, companyId, list.Select(d => d.Code))).ToDictionary(s => s.ReportCode);
         var roleId = await conn.ExecuteScalarAsync<int?>("select role_id from users where id = @userId", new { userId });
-        return list.ToDictionary(d => d.Code, d => ReportAccessRules.Evaluate(d, settings.GetValueOrDefault(d.Code), false, user.HasPerm, roleId));
+        return list.ToDictionary(d => d.Code, d => ReportAccessRules.Evaluate(d, settings.GetValueOrDefault(d.Code), false, user.HasPerm, roleId, userId));
     }
 
     /// <summary>
@@ -165,14 +166,23 @@ public sealed class ReportGate
 
 public sealed record ReportFavoriteInput(string Code, bool On);
 public sealed record ReportUseInput(string Code);
-public sealed record ReportSettingPut(string Code, bool Enabled, bool CanExport, string? DisplayName, int[]? RoleIds);
+public sealed record ReportSettingPut(string Code, bool Enabled, bool CanExport, string? DisplayName, int[]? RoleIds, int[]? UserIds = null);
 
 public static class ReportCenterEndpoints
 {
     private sealed record UsageStat(string ReportCode, int Uses, DateTime LastUsed);
     private sealed record PresetRow(int Id, string ScreenKey, string Name, string Payload, DateTime CreatedAt);
     private sealed record RoleRow(int Id, string Code, string Name);
+    private sealed record UserRow(int Id, string Username, string? FullName, bool IsActive);
     private sealed record UsageRow(long Id, string ReportCode, string Action, string? Detail, DateTime At, int? UserId, string? Username, string? FullName);
+
+    /// <summary>Người dùng (không phải quản trị) được vào đơn vị — chọn cấp báo cáo riêng.</summary>
+    private static async Task<List<UserRow>> CompanyUsersAsync(IDbConnection conn, int companyId)
+        => (await conn.QueryAsync<UserRow>("""
+            select u.id as Id, u.username as Username, u.full_name as FullName, u.is_active as IsActive from users u
+            where not u.is_admin and exists (select 1 from user_companies uc where uc.user_id = u.id and uc.company_id = @companyId)
+            order by u.is_active desc, coalesce(nullif(u.full_name, ''), u.username)
+            """, new { companyId })).ToList();
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -253,6 +263,7 @@ public static class ReportCenterEndpoints
             await using var conn = await db.OpenAsync();
             var settings = (await ReportGate.SettingsAsync(conn, companyId)).ToDictionary(s => s.ReportCode);
             var roles = (await conn.QueryAsync<RoleRow>("select id as Id, code as Code, name as Name from roles order by name")).ToList();
+            var users = await CompanyUsersAsync(conn, companyId);
             return Results.Ok(new
             {
                 reports = ReportCatalog.All.Select(d =>
@@ -262,10 +273,11 @@ public static class ReportCenterEndpoints
                     {
                         code = d.Code, name = d.Name, module = d.Module, group = d.Group, perm = d.Perm, confidential = d.Confidential,
                         routes = d.Routes, enabled = s?.Enabled ?? true, can_export = s?.CanExport ?? true, display_name = s?.DisplayName,
-                        role_ids = s?.RoleIds, customized = s is not null,
+                        role_ids = s?.RoleIds, user_ids = s?.UserIds, customized = s is not null,
                     };
                 }),
                 roles = roles.Select(r => new { id = r.Id, code = r.Code, name = r.Name }),
+                users = users.Select(u => new { id = u.Id, username = u.Username, full_name = u.FullName, is_active = u.IsActive }),
                 unresolved = gate.Unresolved,
                 gated_endpoints = gate.RouteCount,
             });
@@ -278,19 +290,21 @@ public static class ReportCenterEndpoints
             var userId = ctx.UserId();
             await using var conn = await db.OpenAsync();
             var known = (await conn.QueryAsync<int>("select id from roles")).ToHashSet();
-            var s = ReportAccessRules.Validate(new(input.Enabled, input.CanExport, input.DisplayName, input.RoleIds), known);
+            var knownUsers = (await CompanyUsersAsync(conn, companyId)).Select(u => u.Id).ToHashSet();
+            var s = ReportAccessRules.Validate(new(input.Enabled, input.CanExport, input.DisplayName, input.RoleIds, input.UserIds), known, knownUsers);
             await using var tx = await conn.BeginTransactionAsync();
             if (ReportAccessRules.IsDefault(s))
                 await conn.ExecuteAsync("delete from report_settings where company_id = @companyId and report_code = @code", new { companyId, code = def.Code }, tx);
             else
                 await conn.ExecuteAsync("""
-                    insert into report_settings(company_id, report_code, enabled, can_export, display_name, role_ids, updated_at, updated_by)
-                    values (@companyId, @code, @Enabled, @CanExport, @DisplayName, @RoleIds, now(), @userId)
+                    insert into report_settings(company_id, report_code, enabled, can_export, display_name, role_ids, user_ids, updated_at, updated_by)
+                    values (@companyId, @code, @Enabled, @CanExport, @DisplayName, @RoleIds, @UserIds, now(), @userId)
                     on conflict (company_id, report_code) do update set enabled = excluded.enabled, can_export = excluded.can_export,
-                        display_name = excluded.display_name, role_ids = excluded.role_ids, updated_at = now(), updated_by = excluded.updated_by
-                    """, new { companyId, code = def.Code, s.Enabled, s.CanExport, s.DisplayName, s.RoleIds, userId }, tx);
+                        display_name = excluded.display_name, role_ids = excluded.role_ids, user_ids = excluded.user_ids, updated_at = now(), updated_by = excluded.updated_by
+                    """, new { companyId, code = def.Code, s.Enabled, s.CanExport, s.DisplayName, s.RoleIds, s.UserIds, userId }, tx);
             await Audit.WriteAsync(conn, tx, companyId, userId, "update", "report_settings", def.Code,
-                $"bật={s.Enabled}, được xuất={s.CanExport}, tên={s.DisplayName ?? "(mặc định)"}, vai trò={(s.RoleIds is null ? "(mọi vai trò)" : string.Join(",", s.RoleIds))}");
+                $"bật={s.Enabled}, được xuất={s.CanExport}, tên={s.DisplayName ?? "(mặc định)"}, vai trò={(s.RoleIds is null ? (s.UserIds is null ? "(mọi vai trò)" : "(không)") : string.Join(",", s.RoleIds))}"
+                + (s.UserIds is null ? "" : $", người dùng={string.Join(",", s.UserIds)}"));
             await tx.CommitAsync();
             return Results.Ok(new { ok = true, customized = !ReportAccessRules.IsDefault(s) });
         });

@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 1e (b): quyền báo cáo theo người dùng
+- Migration **200** (`report_settings.user_ids int[]`; kế tiếp 201). ReportSetting / ReportSettingInput thêm UserIds; Evaluate(…, userId): role_ids hoặc user_ids khác null → cần
+  thuộc vai trò hoặc có trong user_ids; Validate kiểm người dùng thuộc đơn vị (không gồm quản trị), danh sách rỗng không kèm vai trò = không giới hạn. GET /admin/report-center
+  trả user_ids + users (người dùng của đơn vị). Web: hộp sửa có danh sách người dùng (tìm, chọn), bảng hiện "Người dùng: …".
+- Test: unit +1 (Per_user_grant) — 1335 / 1335; tsc sạch; t239 bước 2b (cấp riêng U2 + vai trò, chỉ người U2 → U1 bị chặn, admin không chọn được → 400) DONE, clean;
+  ui/erp-239 (chọn người dùng, lưu, bảng hiện tên) ALL OK.
+
 ## 2026-12-14 — Claude — Nhóm 1e (a): ẩn nút xuất riêng theo "chỉ xem"
 - Web: `components/ExportOnly.tsx` (useReports + exportBlocked(màn đang mở)) bọc nút gọi đường dẫn xuất riêng trong danh mục (financial pdf / xlsx, vat-return / excise xml,
   cit-annual / rpt declaration export, no-invoice-purchases pdf, debt-confirmation pdf-batch, pit-certificate, warranty-pdf). Máy chủ vẫn chặn 403 như cũ. Không migration.

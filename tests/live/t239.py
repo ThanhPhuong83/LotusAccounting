@@ -64,9 +64,9 @@ def my(tok):
     return {r["code"]: r for r in call("GET", "/report-center/my", token=tok)["reports"]}
 
 
-def setting(code, enabled=True, can_export=True, display_name=None, role_ids=None, expect=200):
+def setting(code, enabled=True, can_export=True, display_name=None, role_ids=None, expect=200, user_ids=None):
     return call("PUT", "/admin/report-center/settings", {"code": code, "enabled": enabled, "can_export": can_export, "display_name": display_name,
-                                                          "role_ids": role_ids}, token=A, expect=expect)
+                                                          "role_ids": role_ids, "user_ids": user_ids}, token=A, expect=expect)
 
 
 Y = "from=2026-01-01&to=2026-12-31"
@@ -118,6 +118,22 @@ if step == "run":
     e = call("GET", "/reports/payroll-summary?year=2026", token=U2, expect=403)
     check("vai trò được cấp" in e["message"], "vai trò khác: 'chỉ dành cho vai trò được cấp'")
     check(my(U1)["payroll/summary"]["can_view"] and not my(U2)["payroll/summary"]["can_view"], "/my phản ánh cấp vai trò")
+    # 2b. Cấp riêng người dùng (200): thêm U2 (vai trò khác) vào báo cáo lương tổng hợp → U2 xem được, U1 vẫn được theo vai trò; chỉ người dùng (không vai trò)
+    # → U1 mất quyền. Người dùng không thuộc đơn vị → 400.
+    setting("payroll/summary", role_ids=[r1], user_ids=[users[1]])
+    call("GET", "/reports/payroll-summary?year=2026", token=U2)
+    check(my(U2)["payroll/summary"]["can_view"] and my(U1)["payroll/summary"]["can_view"], "cấp riêng U2 + vai trò kế toán: cả hai xem được")
+    adm_row = {r["code"]: r for r in call("GET", "/admin/report-center", token=A)["reports"]}["payroll/summary"]
+    adm_users = {u["username"] for u in call("GET", "/admin/report-center", token=A)["users"]}
+    check(adm_row["user_ids"] == [users[1]] and {"t239a", "t239b"} <= adm_users and "admin" not in adm_users, "quản trị: user_ids + danh sách người dùng của đơn vị")
+    setting("payroll/summary", user_ids=[users[1]])
+    e = call("GET", "/reports/payroll-summary?year=2026", token=U1, expect=403)
+    check("người dùng được cấp" in e["message"], f"chỉ cấp người U2 → U1 (vai trò) bị chặn: {e['message']}")
+    call("GET", "/reports/payroll-summary?year=2026", token=U2)
+    adminid = int(sql("select id from users where username = 'admin'"))
+    setting("payroll/summary", user_ids=[adminid], expect=400)
+    setting("payroll/summary", role_ids=[r1])
+    call("GET", "/reports/payroll-summary?year=2026", token=U2, expect=403)
 
     # 3. Tắt báo cáo: máy chủ chặn; đường dẫn dùng chung còn báo cáo khác thì vẫn dùng được.
     setting("gl/trial-balance", enabled=False)

@@ -112,6 +112,13 @@ print(json.dumps({"rid": rid, "uid": uid}))
     await pa.locator('[data-testid=rs-row][data-key="payroll/summary"]').click(); await pa.waitForTimeout(600);
     await pa.click('[data-testid=rs-limit]'); await pa.waitForTimeout(300);
     say(flat(await pa.locator('[data-testid=rs-roles]').innerText()).includes('Xem bao cao 239'), 'hộp sửa: chọn vai trò được xem');
+    // Cấp riêng người dùng (200): tìm + chọn người, lưu → bảng hiện "Người dùng: …".
+    await pa.fill('[data-testid=rs-user-search]', 'xem 239'); await pa.waitForTimeout(300);
+    await pa.locator('[data-testid=rs-users] label', { hasText: 'Nguoi xem 239' }).locator('input').check();
+    await pa.screenshot({ path: 'erp/239-settings-users.png' });
+    await pa.click('[data-testid=rs-save]'); await pa.waitForTimeout(1200);
+    say(flat(await pa.locator('[data-testid=rs-row][data-key="payroll/summary"]').innerText()).includes('Người dùng: Nguoi xem 239'), 'cấp riêng người dùng → bảng hiện tên người');
+    await pa.locator('[data-testid=rs-row][data-key="payroll/summary"]').click(); await pa.waitForTimeout(600);
     await pa.screenshot({ path: 'erp/239-settings.png' });
     await pa.keyboard.press('Escape'); await pa.waitForTimeout(300);
     await pa.locator('[data-testid=rs-tabs] button', { hasText: 'Nhật ký' }).click(); await pa.waitForTimeout(1200);

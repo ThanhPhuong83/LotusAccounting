@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Trung tâm báo cáo: cấp báo cáo cho từng người dùng
+- Phân quyền báo cáo: ngoài vai trò, quản trị chọn thêm **người dùng được cấp riêng** (tìm theo tên). Báo cáo giới hạn thì chỉ người thuộc vai trò được chọn hoặc người
+  được cấp riêng xem được (vẫn cần quyền "Xem báo cáo" của màn). Dùng được cho báo cáo lương bảo mật: cấp cho đúng một người mà không cần lập vai trò riêng.
+- Bảng phân quyền hiện "Người dùng: …" cạnh vai trò; nhật ký thay đổi ghi danh sách người được cấp.
+
 ## 2026-12-14 — Trung tâm báo cáo: ẩn nút xuất / in riêng khi báo cáo "chỉ xem"
 - Báo cáo đặt "chỉ xem" giờ ẩn luôn các nút xuất / in riêng của màn (trước chỉ ẩn nút xuất ở lưới, bấm nút riêng thì máy chủ báo lỗi): Excel / In (PDF) của báo cáo
   tài chính, Xuất XML tờ khai GTGT / TTĐB, Excel / PDF quyết toán TNDN và phụ lục giao dịch liên kết, In bảng kê 01/TNDN, In biên bản đối chiếu công nợ,

@@ -5,10 +5,13 @@ namespace ScarletSails.Erp.Api.Domain;
 /// <summary>Một báo cáo trong Trung tâm báo cáo (195): màn hình có sẵn + quyền cơ sở + đường dẫn API riêng để chặn phía máy chủ.</summary>
 public sealed record ReportDef(string Code, string Module, string Group, string Name, string Perm, bool Confidential, string[] Routes);
 
-/// <summary>Cấu hình riêng của đơn vị cho một báo cáo. RoleIds null = mọi vai trò có quyền cơ sở (báo cáo bảo mật: chỉ quản trị).</summary>
-public sealed record ReportSetting(string ReportCode, bool Enabled, bool CanExport, string? DisplayName, int[]? RoleIds);
+/// <summary>
+/// Cấu hình riêng của đơn vị cho một báo cáo. RoleIds và UserIds cùng null = mọi vai trò có quyền cơ sở (báo cáo bảo mật: chỉ quản trị);
+/// có một trong hai = chỉ người thuộc vai trò được cấp hoặc người dùng được cấp riêng (200).
+/// </summary>
+public sealed record ReportSetting(string ReportCode, bool Enabled, bool CanExport, string? DisplayName, int[]? RoleIds, int[]? UserIds = null);
 
-public sealed record ReportSettingInput(bool Enabled, bool CanExport, string? DisplayName, int[]? RoleIds);
+public sealed record ReportSettingInput(bool Enabled, bool CanExport, string? DisplayName, int[]? RoleIds, int[]? UserIds = null);
 
 /// <summary>Kết quả xét quyền một báo cáo của một người trong một đơn vị.</summary>
 public sealed record ReportAccess(bool CanView, bool CanExport, string? Reason)
@@ -80,14 +83,17 @@ public static class ReportAccessRules
     /// Xét quyền: quản trị luôn xem / xuất được (để cấu hình); còn lại cần quyền cơ sở của màn hình, báo cáo đang bật ở đơn vị, đúng vai trò được cấp
     /// (báo cáo bảo mật chưa cấp vai trò nào: chỉ quản trị). "Được xuất" mặc định có; tắt thì chỉ xem trên màn hình.
     /// </summary>
-    public static ReportAccess Evaluate(ReportDef def, ReportSetting? s, bool isAdmin, Func<string, bool> hasPerm, int? roleId)
+    public static ReportAccess Evaluate(ReportDef def, ReportSetting? s, bool isAdmin, Func<string, bool> hasPerm, int? roleId, int? userId = null)
     {
         if (isAdmin) return ReportAccess.Full;
         if (!hasPerm(def.Perm)) return new(false, false, "Tài khoản chưa có quyền xem nhóm chức năng này.");
         if (s is { Enabled: false }) return new(false, false, "Báo cáo đã tắt ở đơn vị này.");
-        if (s?.RoleIds is { } roles)
+        if (s is not null && (s.RoleIds is not null || s.UserIds is not null))
         {
-            if (roleId is not { } r || !roles.Contains(r)) return new(false, false, "Báo cáo chỉ dành cho vai trò được cấp.");
+            var byRole = s.RoleIds is { } roles && roleId is { } r && roles.Contains(r);
+            var byUser = s.UserIds is { } users && userId is { } u && users.Contains(u);
+            if (!byRole && !byUser)
+                return new(false, false, s.UserIds is null ? "Báo cáo chỉ dành cho vai trò được cấp." : "Báo cáo chỉ dành cho vai trò / người dùng được cấp.");
         }
         else if (def.Confidential)
             return new(false, false, "Báo cáo bảo mật (lương) — quản trị cần cấp cho vai trò được xem.");
@@ -109,7 +115,7 @@ public static class ReportAccessRules
             : "Bạn không được xem báo cáo này: " + (a.Reason ?? "chưa được cấp quyền.");
 
     /// <summary>Kiểm dữ liệu cấu hình; trả về input đã chuẩn hoá.</summary>
-    public static ReportSettingInput Validate(ReportSettingInput input, ISet<int> knownRoles)
+    public static ReportSettingInput Validate(ReportSettingInput input, ISet<int> knownRoles, ISet<int>? knownUsers = null)
     {
         var name = string.IsNullOrWhiteSpace(input.DisplayName) ? null : input.DisplayName.Trim();
         if (name is { Length: > MaxDisplayName }) throw new ErpException($"Tên hiển thị tối đa {MaxDisplayName} ký tự.");
@@ -120,9 +126,22 @@ public static class ReportAccessRules
             var unknown = roles.Where(r => !knownRoles.Contains(r)).ToList();
             if (unknown.Count > 0) throw new ErpException("Vai trò không tồn tại: " + string.Join(", ", unknown) + ".");
         }
-        return new(input.Enabled, input.CanExport, name, roles);
+        int[]? users = null;
+        if (input.UserIds is not null)
+        {
+            users = input.UserIds.Distinct().Order().ToArray();
+            var unknown = knownUsers is null ? [] : users.Where(u => !knownUsers.Contains(u)).ToList();
+            if (unknown.Count > 0) throw new ErpException("Người dùng không tồn tại hoặc không thuộc đơn vị: " + string.Join(", ", unknown) + ".");
+            // Danh sách người rỗng mà không giới hạn vai trò = không giới hạn (như chưa cấp riêng).
+            if (users.Length == 0 && roles is null) users = null;
+        }
+        return new(input.Enabled, input.CanExport, name, roles, users);
     }
 
     /// <summary>Cấu hình trùng mặc định (bật, được xuất, không đổi tên, không giới hạn vai trò) — xoá dòng thay vì lưu.</summary>
-    public static bool IsDefault(ReportSettingInput s) => s.Enabled && s.CanExport && s.DisplayName is null && s.RoleIds is null;
+    public static bool IsDefault(ReportSettingInput s) => s.Enabled && s.CanExport && s.DisplayName is null && s.RoleIds is null && s.UserIds is null;
+
+    /// <summary>Số tháng giữ nhật ký xem / xuất báo cáo: 0 = giữ mãi, 1–120.</summary>
+    public static int ValidateUsageKeepMonths(int months)
+        => months is < 0 or > 120 ? throw new ErpException("Số tháng giữ nhật ký từ 0 (giữ mãi) đến 120.") : months;
 }
