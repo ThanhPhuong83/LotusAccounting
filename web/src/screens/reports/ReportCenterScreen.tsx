@@ -5,7 +5,7 @@ import { navigate, visibleScreens } from '../../components/Shell';
 import { del, errorText } from '../../lib/api';
 import { fmtDateTime, plain } from '../../lib/format';
 import { openWithPreset, refreshReports, setFavorite, useReports, type ReportMeta } from '../../lib/reportCenter';
-import { MODULES, type ScreenDef } from '../registry';
+import { MODULES, REPORT_GROUP_PREFIX, type ScreenDef } from '../registry';
 
 type Item = { s: ScreenDef; m: ReportMeta };
 
@@ -13,11 +13,12 @@ type Item = { s: ScreenDef; m: ReportMeta };
  * Trung tâm báo cáo (195): mọi báo cáo người dùng được xem ở một chỗ — tìm, nhóm theo phân hệ / nhóm, ★ yêu thích, dùng gần đây, bộ lọc đã lưu.
  * Bấm báo cáo mở màn hình báo cáo có sẵn (giữ đúng mẫu biểu theo quy định). Báo cáo bị tắt / chưa được cấp không hiện.
  */
-export function ReportCenterScreen() {
+export function ReportCenterScreen({ module }: { module?: string } = {}) {
   const rs = useReports();
   const [q, setQ] = useState('');
-  const [tab, setTab] = useState<'start' | 'all' | 'fav' | 'recent'>('start');
-  const [mod, setMod] = useState<string>('');
+  // Mở từ mục "Nhóm báo cáo" trên menu: lọc sẵn theo phân hệ.
+  const [tab, setTab] = useState<'start' | 'all' | 'fav' | 'recent'>(module ? 'all' : 'start');
+  const [mod, setMod] = useState<string>(module ?? '');
 
   const items: Item[] = useMemo(
     () => visibleScreens().flatMap((s) => {
@@ -62,7 +63,11 @@ export function ReportCenterScreen() {
             <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
           ))}
         </div>
-        <select className="inp tb-select" value={mod} onChange={(e) => { setMod(e.target.value); if (e.target.value && tab === 'start') setTab('all'); }}
+        <select className="inp tb-select" value={mod} onChange={(e) => {
+            // Đang mở từ một nhóm trên menu: đổi phân hệ thì chuyển sang mục menu tương ứng (menu tô đúng nhóm).
+            if (module) { navigate(e.target.value ? REPORT_GROUP_PREFIX + e.target.value : 'report/center'); return; }
+            setMod(e.target.value); if (e.target.value && tab === 'start') setTab('all');
+          }}
           style={{ width: 200 }} aria-label="Phân hệ" data-testid="rc-module">
           <option value="">Mọi phân hệ</option>
           {byModule.map(({ m, list }) => <option key={m.key} value={m.key}>{m.title} ({list.length})</option>)}
@@ -104,7 +109,7 @@ export function ReportCenterScreen() {
                 <h3><FolderOpen size={15} /> Nhóm báo cáo</h3>
                 <div className="rc-groups" data-testid="rc-groups">
                   {byModule.map(({ m, list }) => (
-                    <button key={m.key} className="rc-group" onClick={() => { setMod(m.key); setTab('all'); }}>
+                    <button key={m.key} className="rc-group" onClick={() => navigate(REPORT_GROUP_PREFIX + m.key)}>
                       <span className="rc-group-ico">{m.icon}</span>
                       <span className="rc-group-name">{m.title}</span>
                       <span className="rc-group-count">{list.length} báo cáo</span>

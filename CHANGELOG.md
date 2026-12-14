@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-14 — Nhóm báo cáo trong menu
+- Menu trái của phân hệ **Báo cáo** có thêm mục **Nhóm báo cáo** ngay dưới Trung tâm báo cáo: Tổng hợp, Tiền, Phải thu, Phải trả, Bán hàng, Mua hàng, Tồn kho, Giá thành,
+  Tài sản, Thuế, Tiền lương, Dự án, Khách hàng (CRM), Phân tích tài chính, Trợ lý AI. Bấm một nhóm mở danh sách báo cáo của nhóm đó (menu tô đúng nhóm).
+- Nhóm không có báo cáo nào người dùng được xem thì không hiện. Thẻ nhóm ở trang đầu Trung tâm báo cáo và ô Phân hệ chuyển sang đúng mục menu; tìm nhanh (Ctrl K) thấy
+  nhóm báo cáo; thêm được vào Hay dùng.
+
 ## 2026-12-14 — Báo cáo phân tích: kiểm tra dữ liệu trước khi xuất
 - Nút **Kiểm tra** trên 10 báo cáo phân tích, và tự kiểm tra khi bấm **Excel / PDF**: có vấn đề làm số liệu thiếu / chưa đúng thì hiện danh sách, chọn **Huỷ** để xử lý trước
   hoặc **Vẫn xuất**; mỗi mục có nút **Xử lý** mở đúng màn hình.

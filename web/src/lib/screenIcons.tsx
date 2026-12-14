@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import {
   Network, Plug,
   MapPin,
@@ -309,6 +309,7 @@ const BY_GROUP: Record<string, (s: number) => ReactNode> = {
   'Trợ lý': (s) => <Sparkles size={s} />,
 };
 
-export function screenIcon(s: { key: string; group: string }, size = S): ReactNode {
+export function screenIcon(s: { key: string; group: string; icon?: ReactElement<{ size?: number }> }, size = S): ReactNode {
+  if (s.icon) return cloneElement(s.icon, { size });
   return (BY_KEY[s.key] ?? BY_GROUP[s.group] ?? ((n: number) => <Boxes size={n} />))(size);
 }

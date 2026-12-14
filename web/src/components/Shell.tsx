@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, KeyRound, ListChecks, LogOut, MonitorSmartphone, Search, ShieldCheck, Star } from 'lucide-react';
 import { errorText, get, logout, put } from '../lib/api';
 import { toast } from './ui';
-import { MODULES, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, type ModuleKey, type ScreenDef } from '../screens/registry';
+import { MODULES, REPORT_GROUP_PREFIX, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, type ModuleKey, type ScreenDef } from '../screens/registry';
 import { can, getSession, setSession, currentCompany, dataScope, restricted, type DataScopeInfo } from '../lib/session';
 import { AppFooter } from './AppFooter';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -15,7 +15,7 @@ import { MyMfaDialog } from '../screens/system/MfaScreens';
 import { SKINS, setSkinPref, setThemePref, skinPref, themePref, type ThemePref } from '../lib/theme';
 import { screenIcon } from '../lib/screenIcons';
 import { ThinScroll } from './ThinScroll';
-import { logReportUse, refreshReports, reportHidden, reportTitle, useReports } from '../lib/reportCenter';
+import { logReportUse, refreshReports, reportHidden, reportMeta, reportTitle, useReports } from '../lib/reportCenter';
 
 /* ---------- Hay dùng & truy cập gần đây (lưu trên máy) ---------- */
 const FAV_KEY = 'erp.fav';
@@ -99,7 +99,10 @@ export function visibleScreens(): ScreenDef[] {
   // Người bị giới hạn phạm vi dữ liệu (164): chỉ chức năng đã hỗ trợ phạm vi + sơ đồ quy trình.
   // Báo cáo (195): ẩn báo cáo bị tắt / không được cấp ở đơn vị này; báo cáo đổi tên hiện tên riêng của đơn vị.
   const r = restricted();
-  return SCREENS.filter((s) => (!s.perm || can(s.perm)) && (!r || SCOPED_SCREENS.has(s.key) || s.key.endsWith('/flow')) && !reportHidden(s.key))
+  const list = SCREENS.filter((s) => (!s.perm || can(s.perm)) && (!r || SCOPED_SCREENS.has(s.key) || s.key.endsWith('/flow') || s.key.startsWith(REPORT_GROUP_PREFIX)) && !reportHidden(s.key));
+  // Nhóm báo cáo (menu Báo cáo): chỉ hiện phân hệ có ít nhất một báo cáo người dùng xem được.
+  const withReports = new Set(list.filter((s) => reportMeta(s.key)?.can_view).map((s) => s.module));
+  return list.filter((s) => !s.key.startsWith(REPORT_GROUP_PREFIX) || withReports.has(s.key.slice(REPORT_GROUP_PREFIX.length) as ModuleKey))
     .map((s) => {
       const t = reportTitle(s.key, s.title);
       return t === s.title ? s : { ...s, title: t };

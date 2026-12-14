@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm báo cáo trong menu phân hệ Báo cáo
+- Người dùng: "ở trung tâm báo cáo, mình muốn nhóm báo cáo nằm trong menu luôn". Chỉ web, không đổi API / CSDL.
+- `registry.tsx`: ScreenDef thêm `icon` (tuỳ chọn); `REPORT_GROUP_PREFIX = 'report/group/'`; chèn ngay sau `report/center` một mục mỗi phân hệ (trừ Hay dùng, Báo cáo) — module
+  report, nhóm menu "Nhóm báo cáo", tên + biểu tượng của phân hệ, render `<ReportCenterScreen module=…>`. Mục dựng bằng code nên không vào kiểm tra danh mục ↔ registry
+  (ReportCenterTests đọc dòng khai báo chữ).
+- `Shell.visibleScreens`: mục nhóm chỉ hiện khi phân hệ có ≥ 1 báo cáo xem được (reportMeta.can_view sau lọc quyền / tắt); người bị giới hạn phạm vi dữ liệu cũng có mục nhóm
+  (vẫn chỉ hiện khi có báo cáo). `screenIcon` dùng `icon` riêng nếu có (cloneElement theo cỡ).
+- `ReportCenterScreen`: nhận `module` (mở sẵn tab Tất cả lọc phân hệ); thẻ nhóm ở trang đầu → điều hướng tới mục menu; đang ở mục nhóm thì ô Phân hệ điều hướng (rỗng → Trung tâm).
+- Test: tsc sạch; mới ui/erp-242-shot.js (đơn vị 1, chỉ đọc: 15 nhóm = thẻ trang đầu, thứ tự menu, bấm Bán hàng → chỉ báo cáo bán hàng + tô menu + thanh đường dẫn, ô Phân hệ → Mua
+  hàng, thẻ Tồn kho → mục menu, Ctrl K thấy nhóm Thuế; ảnh 242-menu / 242-sales) ALL OK; hồi quy ui/erp-239-shot.js ALL OK (403 /api/todo có sẵn). Không đổi máy chủ nên
+  không chạy lại dotnet test (lần trước 1321 / 1321).
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: kiểm tra dữ liệu trước khi xuất (động cơ báo cáo, đợt 3 phần 5)
 - Người dùng: "làm tiếp kiểm tra dữ liệu trước khi xuất". Không migration (kế tiếp vẫn 196).
 - Domain: `EngineCheck` (cờ: Drafts, Cost, FxBook, Periods, NegativeStock) + `DraftTypes` khai trên EngineReport (mặc định Drafts | Periods); `EngineCheckFacts`;

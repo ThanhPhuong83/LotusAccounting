@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import {
   BookOpen, Boxes, ChartColumnBig, Briefcase, Building2, Calculator, ChartNoAxesCombined, FileInput, FileText, FileOutput, Handshake, LayoutDashboard, PackagePlus, Receipt,
   Settings, ShoppingCart, Sparkles, Star, Users, Wallet,
@@ -140,6 +140,8 @@ export type ScreenDef = {
   group: string;
   perm?: string;
   keywords?: string;
+  /** Biểu tượng riêng (mục menu dựng từ phân hệ, vd nhóm báo cáo); không có thì theo khoá / nhóm (screenIcons). */
+  icon?: ReactElement<{ size?: number }>;
   render: () => ReactNode;
 };
 
@@ -528,6 +530,18 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sys/attachments', title: 'Dung lượng tệp đính kèm', module: 'sys', group: 'Dữ liệu', perm: 'voucher.view', keywords: 'tep dinh kem file dung luong luu tru hoa don pdf anh lon nhat', render: () => <AttachmentUsageScreen /> },
   { key: 'sys/backup', title: 'Sao lưu dữ liệu đơn vị', module: 'sys', group: 'Dữ liệu', perm: 'sys.admin', keywords: 'xuat excel toan bo du lieu luu tru', render: () => <BackupScreen /> },
 ];
+
+/** Mục "Nhóm báo cáo" trong menu phân hệ Báo cáo: report/group/<phân hệ>. */
+export const REPORT_GROUP_PREFIX = 'report/group/';
+
+/**
+ * Nhóm báo cáo nằm trong menu phân hệ Báo cáo (ngay sau Trung tâm báo cáo): mỗi phân hệ một mục, mở Trung tâm báo cáo lọc theo phân hệ đó.
+ * Shell ẩn nhóm không có báo cáo người dùng được xem (visibleScreens).
+ */
+SCREENS.splice(SCREENS.findIndex((s) => s.key === 'report/center') + 1, 0, ...MODULES.filter((m) => m.key !== 'fav' && m.key !== 'report').map((m): ScreenDef => ({
+  key: REPORT_GROUP_PREFIX + m.key, title: m.title, module: 'report', group: 'Nhóm báo cáo', icon: m.icon as ReactElement<{ size?: number }>,
+  keywords: `nhom bao cao ${m.title}`, render: () => <ReportCenterScreen module={m.key} />,
+})));
 
 /**
  * Nhóm cấp 2 trong menu trái (nhóm lớn tách nhỏ): mã chức năng → tên nhóm con. Chức năng không có ở đây nằm thẳng dưới nhóm cấp 1.
