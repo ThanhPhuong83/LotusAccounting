@@ -321,7 +321,7 @@ public sealed class ImportHistoryService(Db db, AttachmentStore store, IOptions<
     public async Task<(byte[] Content, string Name, string Type)> FileAsync(IDbConnection conn, ImportRunRow r)
     {
         if (r.FileStorage is null) throw new ErpException("Lần nhập này không lưu tệp gốc.", 404);
-        if (r.FileDeletedAt is not null) throw new ErpException($"Tệp gốc đã tự xoá ngày {r.FileDeletedAt.Value.ToLocalTime():dd/MM/yyyy} (hết thời gian giữ).", 410);
+        if (r.FileDeletedAt is not null) throw new ErpException($"Tệp gốc đã tự xoá ngày {r.FileDeletedAt.Value.ToLocalTime():dd'/'MM'/'yyyy} (hết thời gian giữ).", 410);
         var bytes = r.FileStorage == "db"
             ? await conn.QuerySingleOrDefaultAsync<byte[]>("select content from import_run_data where run_id = @Id", new { r.Id })
               ?? throw new ErpException("Không còn nội dung tệp gốc.", 404)

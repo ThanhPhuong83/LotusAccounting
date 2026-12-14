@@ -1014,3 +1014,6 @@
 - Đề xuất được CHẠY THỬ bằng `SaveInTxAsync` trong giao dịch rồi rollback — số chứng từ (voucher_sequences) và nhật ký trong giao dịch cũng bị huỷ.
 - Khi bật che dữ liệu, số 10 chữ số (dạng MST) bị che trong câu hỏi gửi mô hình → mô hình không thấy số tài khoản ngân hàng; dùng mã TK ngân hàng.
 - Thử live: `fake_ai.py` câu có "LẬP: {json}" → gọi propose_voucher; t259 tạo đơn vị T259 riêng.
+
+## Định dạng ngày giờ trong chuỗi máy chủ
+- Trong chuỗi nội suy viết `{x:dd'/'MM'/'yyyy}` và `{x:HH':'mm}` (dấu trong nháy đơn) hoặc `ToString(..., CultureInfo.InvariantCulture)` — '/' và ':' trần là dấu tách theo culture máy chủ. Định dạng gửi hệ thống ngoài (XML, mã) luôn InvariantCulture. `CultureFormatTests` chạy dưới fi-FI / de-DE.

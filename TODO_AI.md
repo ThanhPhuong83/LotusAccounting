@@ -35,7 +35,7 @@
   tích hợp~~ (xong 14/12 — 208; còn có thể: thêm sự kiện phê duyệt / hoá đơn điện tử, báo lỗi hệ thống / vận hành qua webhook kênh chat), ~~D5 cấu hình cột theo đơn vị~~ (xong 14/12 — 209; còn có thể: cấu hình theo vai trò, cột của báo cáo phân tích theo đơn vị), ~~D6 hướng dẫn / issue~~ (xong 14/12 — 210; còn có thể: đính kèm ảnh chụp màn hình vào phiếu, tìm trong hướng dẫn, hướng dẫn theo đơn vị), ~~D7 bảo vệ dữ liệu cá nhân~~ (xong 14/12 — 211; còn có thể: sổ đồng ý của chủ thể, nhật ký xem dữ liệu cá nhân, ẩn danh người dùng / nhân viên lương, nhắc hạn trả lời qua email / Việc cần làm).
 - Xác thực 2 lớp còn có thể: đăng nhập SSO + 2 lớp (khi làm A4), mã qua SMS / Zalo (D2), khoá bảo mật phần cứng / passkey (WebAuthn), ~~cảnh báo email khi đăng nhập
   từ thiết bị mới~~ (xong 14/12 — 212; còn có thể: người dùng tự xem / xoá thiết bị của mình, báo qua SMS / Zalo), áp dụng 2 lớp cho khoá API tích hợp (hiện khoá API không qua đăng nhập).
-- Định dạng ngày trong chuỗi máy chủ (`{x:dd/MM/yyyy}`, 17 chỗ — thông báo lỗi, nhật ký, diễn giải bù trừ…) phụ thuộc culture của máy chủ (máy dev ra dd-MM-yyyy): nên dùng InvariantCulture / đặt culture mặc định.
+- ~~Định dạng ngày trong chuỗi máy chủ phụ thuộc culture~~ (xong 14/12 — 21 chỗ + IssueInstant SAML; quy ước ở PROJECT_MEMORY).
 - Phiên đăng nhập: quyền vẫn nằm trong token — đổi vai trò / quyền có hiệu lực khi người dùng đăng nhập lại (có thể kết thúc phiên ở màn Phiên đăng nhập).
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)

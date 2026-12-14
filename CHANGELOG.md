@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-14 — Ngày giờ trong thông báo không phụ thuộc cài đặt máy chủ
+- Thông báo khoá tài khoản, cảnh báo hợp nhất báo cáo, biên bản đối chiếu nội bộ (cả bản in), diễn giải phiếu bù trừ 136 / 336, nhật ký hệ thống… luôn hiện ngày dạng dd/MM/yyyy và giờ HH:mm, kể cả khi máy chủ cài ngôn ngữ / vùng khác (trước đây có máy hiện 14-12-2026 hoặc 16.39).
+- Yêu cầu đăng nhập SAML ghi thời điểm đúng chuẩn trên mọi máy chủ.
+
 ## 2026-12-14 — Trợ lý AI lập chứng từ nháp (duyệt từng đề xuất)
 - **Trợ lý AI** có thể *đề xuất* lập phiếu thu / chi tiền mặt, giấy báo có / báo nợ, phiếu kế toán khi người dùng yêu cầu (VD "lập phiếu chi tiền điện 1.200.000 đ"). Phần mềm kiểm tra đề xuất như khi lập trên màn chứng từ (TK chi tiết, đối tượng công nợ, tài khoản ngân hàng, ngày bắt đầu, kỳ khoá…) rồi hiện **thẻ đề xuất** ngay trong hội thoại: loại, ngày, diễn giải, từng dòng TK Nợ / Có / số tiền / đối tượng, tổng tiền.
 - Chỉ khi chính người hỏi bấm **Duyệt — lập nháp** (có hộp xác nhận) chứng từ mới được lập, ở trạng thái **nháp**, người lập là người duyệt; ghi sổ vẫn làm trên màn chứng từ. **Từ chối** thì không lập gì. Đề xuất hết hạn sau số giờ cấu hình. Trợ lý không tự lập, sửa, xoá hay ghi sổ chứng từ.

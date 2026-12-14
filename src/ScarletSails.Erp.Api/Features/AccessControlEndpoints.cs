@@ -199,7 +199,7 @@ public static class AccessControlEndpoints
                 values (@companyId, @RuleId, @UserId, @reason, @mitigation, @exp, @by) returning id
                 """, new { companyId, i.RuleId, i.UserId, reason = i.Reason!.Trim(), mitigation = i.Mitigation!.Trim(), exp = i.ExpiresOn?.Date, by = ctx.UserId() }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "sod-accept", "user", i.UserId,
-                $"{u.Username} × {rule.Code}{(i.ExpiresOn is DateTime x ? $" đến {x:dd/MM/yyyy}" : "")}: {i.Reason!.Trim()}");
+                $"{u.Username} × {rule.Code}{(i.ExpiresOn is DateTime x ? $" đến {x:dd'/'MM'/'yyyy}" : "")}: {i.Reason!.Trim()}");
             await tx.CommitAsync();
             return Results.Ok(new { id });
         }).RequirePerm(Perm.SysAdmin);

@@ -55,7 +55,7 @@ public static class SamlRules
 
     public static string AuthnRequestXml(string id, DateTime nowUtc, string destination, string acsUrl, string spEntityId)
         => $"<samlp:AuthnRequest xmlns:samlp=\"{NsProtocol}\" xmlns:saml=\"{NsAssertion}\" ID=\"{id}\" Version=\"2.0\" " +
-           $"IssueInstant=\"{nowUtc:yyyy-MM-ddTHH:mm:ssZ}\" Destination=\"{X(destination)}\" AssertionConsumerServiceURL=\"{X(acsUrl)}\" " +
+           $"IssueInstant=\"{nowUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture)}\" Destination=\"{X(destination)}\" AssertionConsumerServiceURL=\"{X(acsUrl)}\" " +
            $"ProtocolBinding=\"{BindingPost}\"><saml:Issuer>{X(spEntityId)}</saml:Issuer>" +
            "<samlp:NameIDPolicy AllowCreate=\"true\"/></samlp:AuthnRequest>";
 

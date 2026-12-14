@@ -903,7 +903,7 @@ public static class TradeEndpoints
                 if (q.Kind != "RQ") throw new ErpException("Không tìm thấy báo giá nhà cung cấp.", 404);
                 if (q.Status == "cancelled") throw new ErpException("Báo giá nhà cung cấp đã huỷ, không lập đơn mua được.");
                 if (q.ValidUntil is DateTime qv && qv < input.OrderDate.Date)
-                    throw new ErpException($"Báo giá nhà cung cấp hết hiệu lực từ {qv:dd/MM/yyyy}, không lập đơn mua được.");
+                    throw new ErpException($"Báo giá nhà cung cấp hết hiệu lực từ {qv:dd'/'MM'/'yyyy}, không lập đơn mua được.");
                 if (q.PartnerId != input.PartnerId) throw new ErpException("Đơn mua lập từ báo giá phải cùng nhà cung cấp.");
                 if (q.RequestId != requestId) throw new ErpException("Đơn mua lập từ báo giá phải theo cùng đề nghị mua hàng với báo giá.");
                 if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where source_order_id = @src)", new { src }, tx))

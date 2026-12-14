@@ -32,7 +32,7 @@ internal static class IntraPrint
 
     private static IEnumerable<string> Head(Data d)
     {
-        yield return $"Ngày đối chiếu: {d.Row.AsOf:dd/MM/yyyy} (phát sinh từ {d.Row.From:dd/MM/yyyy})";
+        yield return $"Ngày đối chiếu: {d.Row.AsOf:dd'/'MM'/'yyyy} (phát sinh từ {d.Row.From:dd'/'MM'/'yyyy})";
         foreach (var (label, p) in new[] { ("Bên A", d.A), ("Bên B", d.B) })
             yield return $"{label}: {p.Name}" + (p.TaxCode is null ? "" : $" — MST {p.TaxCode}") + (p.Address is null ? "" : $" — {p.Address}");
         yield return d.Relation.Kind == "branch" ? "Quan hệ: bên A là đơn vị cấp trên, bên B là đơn vị trực thuộc hạch toán phụ thuộc." : "Quan hệ: công ty cùng tập đoàn.";
@@ -44,8 +44,8 @@ internal static class IntraPrint
         yield return $"Số dư bên A (Nợ − Có): {M(x.ABalance)}; số dư bên B (Nợ − Có): {M(x.BBalance)}; chênh lệch (A + B): {M(x.Diff)}"
                      + (x.Diff == 0 ? " — khớp." : " — chưa khớp.");
         if (d.Changed) yield return "Lưu ý: số dư trong sổ đã thay đổi sau khi lập biên bản — biên bản này không còn khớp sổ hiện tại.";
-        yield return $"Bên A xác nhận: {(x.AConfirmedAt is { } a ? $"{x.AConfirmedByName} ngày {a:dd/MM/yyyy HH:mm}" : "chưa xác nhận")}" + (x.ANote is null ? "" : $" — ý kiến: {x.ANote}");
-        yield return $"Bên B xác nhận: {(x.BConfirmedAt is { } b ? $"{x.BConfirmedByName} ngày {b:dd/MM/yyyy HH:mm}" : "chưa xác nhận")}" + (x.BNote is null ? "" : $" — ý kiến: {x.BNote}");
+        yield return $"Bên A xác nhận: {(x.AConfirmedAt is { } a ? $"{x.AConfirmedByName} ngày {a:dd'/'MM'/'yyyy HH':'mm}" : "chưa xác nhận")}" + (x.ANote is null ? "" : $" — ý kiến: {x.ANote}");
+        yield return $"Bên B xác nhận: {(x.BConfirmedAt is { } b ? $"{x.BConfirmedByName} ngày {b:dd'/'MM'/'yyyy HH':'mm}" : "chưa xác nhận")}" + (x.BNote is null ? "" : $" — ý kiến: {x.BNote}");
     }
 
     public static byte[] Excel(Data d)

@@ -280,7 +280,7 @@ public static class IntraEndpoints
                 "select id, a_confirmed_at, b_confirmed_at from intra_recons where relation_id = @rel and as_of = @asOf::date for update", new { rel = r.Id, asOf }, tx);
             if (old is { } o)
             {
-                if (o.A is not null || o.B is not null) throw new ErpException($"Biên bản đối chiếu ngày {asOf:dd/MM/yyyy} đã có bên xác nhận — bỏ xác nhận trước khi lập lại.", 409);
+                if (o.A is not null || o.B is not null) throw new ErpException($"Biên bản đối chiếu ngày {asOf:dd'/'MM'/'yyyy} đã có bên xác nhận — bỏ xác nhận trước khi lập lại.", 409);
                 await conn.ExecuteAsync("delete from intra_recons where id = @id", new { id = o.Id }, tx);
             }
             var d = await IntraService.ReconAsync(conn, r, from, asOf);
@@ -289,7 +289,7 @@ public static class IntraEndpoints
                 values (@rel, @asOf::date, @a, @b, @diff, @detail::jsonb, @u) returning id
                 """, new { rel = r.Id, asOf, a = d.ABalance, b = d.BBalance, diff = d.Diff, detail = IntraService.Snapshot(d), u = ctx.UserId() }, tx);
             await Audit.WriteAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), "create", "intra-recon", id,
-                $"Biên bản đối chiếu {r.CompanyACode} – {r.CompanyBCode} ngày {asOf:dd/MM/yyyy}: chênh lệch {d.Diff:0}");
+                $"Biên bản đối chiếu {r.CompanyACode} – {r.CompanyBCode} ngày {asOf:dd'/'MM'/'yyyy}: chênh lệch {d.Diff:0}");
             await tx.CommitAsync();
             return Results.Ok(new { id, diff = d.Diff, unresolved = d.Items.Count });
         }).RequirePerm(Perm.VoucherPost);
@@ -310,7 +310,7 @@ public static class IntraEndpoints
                 throw new ErpException($"Biên bản còn chênh lệch / chứng từ chưa đối ứng — ghi ý kiến của đơn vị (ít nhất {MinReason} ký tự).");
             await conn.ExecuteAsync($"update intra_recons set {side}_confirmed_by = @u, {side}_confirmed_at = now(), {side}_note = @note where id = @id",
                 new { id, u = ctx.UserId(), note }, tx);
-            await Audit.WriteAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), "confirm", "intra-recon", id, $"Xác nhận biên bản đối chiếu ngày {x.AsOf:dd/MM/yyyy}" + (note is null ? "" : ": " + note));
+            await Audit.WriteAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), "confirm", "intra-recon", id, $"Xác nhận biên bản đối chiếu ngày {x.AsOf:dd'/'MM'/'yyyy}" + (note is null ? "" : ": " + note));
             await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.VoucherPost);
@@ -342,7 +342,7 @@ public static class IntraEndpoints
             r.SideOf(ctx.CompanyId());
             if (x.AConfirmedAt is not null || x.BConfirmedAt is not null) throw new ErpException("Biên bản đã có bên xác nhận — bỏ xác nhận trước khi xoá.", 409);
             await conn.ExecuteAsync("delete from intra_recons where id = @id", new { id }, tx);
-            await Audit.WriteAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), "delete", "intra-recon", id, $"Biên bản đối chiếu ngày {x.AsOf:dd/MM/yyyy}");
+            await Audit.WriteAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), "delete", "intra-recon", id, $"Biên bản đối chiếu ngày {x.AsOf:dd'/'MM'/'yyyy}");
             await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.VoucherPost);
@@ -373,11 +373,11 @@ public static class IntraEndpoints
                 var pa = mine.Where(b => b.Account.StartsWith(pay, StringComparison.Ordinal) && b.Balance < 0).Select(b => b.Account).ToList();
                 if (ra.Count != 1 || pa.Count != 1)
                     throw new ErpException($"TK {recv} / {pay} có nhiều TK chi tiết có số dư — lập phiếu bù trừ bằng tay.");
-                lines.Add(new VoucherLineInput(pa[0], ra[0], amount, $"Bù trừ phải thu / phải trả nội bộ theo biên bản đối chiếu ngày {x.AsOf:dd/MM/yyyy}",
+                lines.Add(new VoucherLineInput(pa[0], ra[0], amount, $"Bù trừ phải thu / phải trả nội bộ theo biên bản đối chiếu ngày {x.AsOf:dd'/'MM'/'yyyy}",
                     r.Partner(side), null));
             }
             var input = new VoucherInput("PK", null, x.AsOf, x.AsOf, r.Partner(side), null, null, null,
-                $"Bù trừ 136 / 336 với {r.Name(IntraGroup.Other(side))} theo biên bản đối chiếu ngày {x.AsOf:dd/MM/yyyy}", "VND", 1, null, null, 0, true, lines);
+                $"Bù trừ 136 / 336 với {r.Name(IntraGroup.Other(side))} theo biên bản đối chiếu ngày {x.AsOf:dd'/'MM'/'yyyy}", "VND", 1, null, null, 0, true, lines);
             var vid = await vs.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), input);
             await conn.ExecuteAsync("insert into intra_offsets(voucher_id, recon_id, company_id) values (@vid, @id, @companyId)", new { vid, id, companyId }, tx);
             var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
@@ -439,7 +439,7 @@ public static class IntraEndpoints
                     throw new ErpException("Chỉ lập lại được chứng từ chưa lập / lập lỗi / phiếu đối ứng đã bị xoá.", 409);
                 await conn.ExecuteAsync("update intra_links set state = 'error', signature = null, updated_by = @u where id = @id", new { id, u = ctx.UserId() }, tx);
                 await svc.SyncVoucherAsync(conn, tx, k.SourceVoucherId, k.SourceCompanyId, i.Date?.Date, k.RelationId, force: true);
-                detail = "Lập lại phiếu đối ứng" + (i.Date is { } dt ? $" ngày {dt:dd/MM/yyyy}" : "");
+                detail = "Lập lại phiếu đối ứng" + (i.Date is { } dt ? $" ngày {dt:dd'/'MM'/'yyyy}" : "");
                 break;
             case "ignore":
                 AtTarget("Bỏ qua");
@@ -625,7 +625,7 @@ public static class IntraEndpoints
     }
 
     private static string Describe(IntraService.Relation r)
-        => $"{(r.Kind == "branch" ? "Trực thuộc" : "Tập đoàn")} {r.CompanyACode} ({r.PartnerACode}) – {r.CompanyBCode} ({r.PartnerBCode}), từ {r.FromDate:dd/MM/yyyy}"
+        => $"{(r.Kind == "branch" ? "Trực thuộc" : "Tập đoàn")} {r.CompanyACode} ({r.PartnerACode}) – {r.CompanyBCode} ({r.PartnerBCode}), từ {r.FromDate:dd'/'MM'/'yyyy}"
            + (r.CapitalAccount is null ? "" : $", vốn cấp {r.CapitalAccount}") + (r.AutoDraft ? ", tự lập nháp" : ", không tự lập") + (r.IsActive ? "" : ", ngừng dùng");
 
     private static object ShapeRelation(IntraService.Relation r, int? companyId) => new

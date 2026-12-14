@@ -239,7 +239,7 @@ public static class SupplierEvaluationEndpoints
                         qcs = r.Scores.Inspection, total = r.Scores.Total, grade = r.Scores.Grade, wp = w.Price, wt = w.Time, wq = w.Quantity, wk = w.Quality,
                         wqc = w.Inspection, grace, u = ctx.UserId() }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "save", "supplier-evaluation", null,
-                $"{f:dd/MM/yyyy}–{t:dd/MM/yyyy}: {rows.Count} nhà cung cấp");
+                $"{f:dd'/'MM'/'yyyy}–{t:dd'/'MM'/'yyyy}: {rows.Count} nhà cung cấp");
             await tx.CommitAsync();
             return Results.Ok(new { saved = rows.Count });
         }).RequirePerm(Perm.VoucherEdit);

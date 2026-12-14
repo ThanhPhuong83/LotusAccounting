@@ -90,7 +90,7 @@ public static class LoginRules
 
     /// <summary>Thông báo khi tài khoản đang khoá.</summary>
     public static string LockedMessage(DateTime? lockedUntil) => lockedUntil is DateTime u
-        ? $"Tài khoản tạm khoá do đăng nhập sai nhiều lần — thử lại sau {u:HH:mm dd/MM/yyyy} hoặc liên hệ quản trị để mở khoá."
+        ? $"Tài khoản tạm khoá do đăng nhập sai nhiều lần — thử lại sau {u:HH':'mm dd'/'MM'/'yyyy} hoặc liên hệ quản trị để mở khoá."
         : "Tài khoản bị khoá do đăng nhập sai nhiều lần — liên hệ quản trị để mở khoá.";
 
     public static List<string> ValidatePolicy(LoginPolicy p)

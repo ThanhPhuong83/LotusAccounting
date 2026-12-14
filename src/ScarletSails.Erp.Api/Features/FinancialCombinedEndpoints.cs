@@ -496,7 +496,7 @@ public static class FinancialCombinedEndpoints
                         ? Consolidation.CostAt(s, ch, d).Disposals.LastOrDefault(g => g.Date.Date == d).Gain
                         : loss.Consideration - (await Book(d.AddDays(-1)) - await Book(d));
                     if (!cos.Any(c => c.Id == l.SubId))
-                        warnings.Add($"{l.SubCode} mất quyền kiểm soát ngày {d:dd/MM/yyyy} (trong kỳ): chọn thêm {l.SubCode} để cộng kết quả kinh doanh đến ngày đó.");
+                        warnings.Add($"{l.SubCode} mất quyền kiểm soát ngày {d:dd'/'MM'/'yyyy} (trong kỳ): chọn thêm {l.SubCode} để cộng kết quả kinh doanh đến ngày đó.");
                 }
                 var start = d.AddDays(1) > from.Date ? d.AddDays(1) : from.Date;
                 var after = associate && start <= to.Date ? (await FinancialEndpoints.BuildFinancial(db, l.SubId, "B02", start, to.Date)).Current.GetValueOrDefault("60") : 0;
@@ -605,7 +605,7 @@ public static class FinancialCombinedEndpoints
             var existing = (await conn.QueryAsync<(DateTime Date, decimal Percent, bool Loss)>(
                 "select change_date::timestamp, ownership_percent, loses_control from consolidation_link_changes where link_id = @id order by change_date", new { id })).ToList();
             if (existing.FirstOrDefault(x => x.Loss) is { Loss: true } lost && i.ChangeDate.Date >= lost.Date)
-                throw new ErpException($"Đã mất quyền kiểm soát từ {lost.Date:dd/MM/yyyy} — không ghi thay đổi tỷ lệ từ ngày đó trở đi (xoá lần thoái vốn nếu ghi nhầm).");
+                throw new ErpException($"Đã mất quyền kiểm soát từ {lost.Date:dd'/'MM'/'yyyy} — không ghi thay đổi tỷ lệ từ ngày đó trở đi (xoá lần thoái vốn nếu ghi nhầm).");
             if (i.LosesControl)
             {
                 if (link.Method != "full") throw new ErpException("Chỉ ghi mất quyền kiểm soát cho công ty con hợp nhất toàn bộ.");
@@ -668,7 +668,7 @@ public static class FinancialCombinedEndpoints
                 if (code == "B01" ? loss.Date.Date <= to.Date : loss.Date.Date < from.Date)
                 {
                     cos.RemoveAll(c => c.Id == l.SubId);
-                    preWarnings.Add($"{l.SubCode} không còn là công ty con từ {loss.Date:dd/MM/yyyy} (thoái vốn mất quyền kiểm soát) — không cộng báo cáo của {l.SubCode}.");
+                    preWarnings.Add($"{l.SubCode} không còn là công ty con từ {loss.Date:dd'/'MM'/'yyyy} (thoái vốn mất quyền kiểm soát) — không cộng báo cáo của {l.SubCode}.");
                 }
                 else if (code != "B01" && loss.Date.Date <= to.Date) cutAt[l.SubId] = loss.Date.Date;
             }
