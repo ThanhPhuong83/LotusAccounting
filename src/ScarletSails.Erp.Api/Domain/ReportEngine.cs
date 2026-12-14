@@ -131,14 +131,7 @@ public static class ReportEngineRules
         }
         if (q.Compare is not null)
         {
-            if (q.Compare is not ("prev" or "year" or "custom")) throw new ErpException("Kỳ so sánh không hợp lệ.");
-            if (q.Compare == "custom")
-            {
-                if (q.CompareFrom is null) throw new ErpException("Chọn từ ngày của kỳ so sánh.");
-                if (q.CompareTo is null) throw new ErpException("Chọn đến ngày của kỳ so sánh.");
-                if (q.CompareFrom > q.CompareTo) throw new ErpException("Kỳ so sánh: từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
-            }
-            else if (q.CompareFrom is not null || q.CompareTo is not null) throw new ErpException("Chỉ nhập ngày của kỳ so sánh khi chọn kỳ tự chọn.");
+            ComparePeriod(q);
             if (g1 is null || q.Detail) throw new ErpException("So sánh kỳ chỉ dùng khi cộng nhóm và không hiện dòng chi tiết.");
             if (g1.Time || g2?.Time == true) throw new ErpException("Không so sánh kỳ khi cộng nhóm theo thời gian (tháng…) — chọn chiều khác.");
             if (q.CompareMeasure is null || r.Measures.All(m => m.Code != q.CompareMeasure)) throw new ErpException("Chọn chỉ tiêu so sánh.");
@@ -171,12 +164,29 @@ public static class ReportEngineRules
     public static EngineOrder Order(EngineReport r, EngineRequest q)
         => new(q.Sort is null ? null : r.Measures.FirstOrDefault(m => m.Code == q.Sort) ?? CompareColumns(r, q).First(m => m.Code == q.Sort), q.Desc, q.Top);
 
+    /// <summary>
+    /// Kỳ so sánh từ tham số (null = không so sánh): kiểm kiểu kỳ và ngày của kỳ tự chọn — dùng cho cả chạy báo cáo và kiểm tra trước khi xuất
+    /// (kiểm tra không cần chỉ tiêu / cộng nhóm).
+    /// </summary>
+    public static (DateTime From, DateTime To)? ComparePeriod(EngineRequest q)
+    {
+        if (q.Compare is null)
+            return q.CompareFrom is not null || q.CompareTo is not null ? throw new ErpException("Chọn kỳ so sánh.") : null;
+        if (q.Compare is not ("prev" or "year" or "custom")) throw new ErpException("Kỳ so sánh không hợp lệ.");
+        if (q.Compare != "custom")
+            return q.CompareFrom is not null || q.CompareTo is not null ? throw new ErpException("Chỉ nhập ngày của kỳ so sánh khi chọn kỳ tự chọn.")
+                : EngineCompare.Period(q.Compare, q.From, q.To);
+        if (q.CompareFrom is null) throw new ErpException("Chọn từ ngày của kỳ so sánh.");
+        if (q.CompareTo is null) throw new ErpException("Chọn đến ngày của kỳ so sánh.");
+        if (q.CompareFrom > q.CompareTo) throw new ErpException("Kỳ so sánh: từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+        return (q.CompareFrom.Value, q.CompareTo.Value);
+    }
+
     /// <summary>So sánh kỳ đã kiểm (gọi sau Validate), null = không so sánh.</summary>
     public static EngineCompare? Compare(EngineReport r, EngineRequest q)
     {
-        if (q.Compare is null) return null;
-        var (f, t) = q.Compare == "custom" ? (q.CompareFrom!.Value, q.CompareTo!.Value) : EngineCompare.Period(q.Compare, q.From, q.To);
-        return new(r.Measures.First(m => m.Code == q.CompareMeasure), q.Compare, f, t);
+        if (ComparePeriod(q) is not { } p) return null;
+        return new(r.Measures.First(m => m.Code == q.CompareMeasure), q.Compare!, p.From, p.To);
     }
 
     /// <summary>Ba cột so sánh (kỳ so sánh, chênh lệch, tỷ lệ % chênh lệch) của chỉ tiêu so sánh — chỉ tiêu tỷ lệ thì chênh lệch là điểm %, không có cột tỷ lệ.</summary>
@@ -395,6 +405,20 @@ public static class ReportEngineRules
                 ? "Báo cáo lấy từ đơn hàng / danh mục — không có kiểm tra sổ sách."
                 : "Không có chứng từ nháp, giá xuất / tỷ giá cần tính lại hay kỳ mở ảnh hưởng tới báo cáo."));
         return items;
+    }
+
+    /// <summary>
+    /// Kiểm tra khi báo cáo có so sánh kỳ: các mục của kỳ chính như cũ + các mục có vấn đề của kỳ so sánh (khoá "cmp-…", tên ghi kèm kỳ so sánh) — cột so sánh cũng
+    /// lấy từ sổ nên chứng từ nháp / giá xuất chưa tính lại… ở kỳ so sánh làm sai chênh lệch. Hai kỳ đều không có vấn đề → một mục "ok" ghi đã xét cả kỳ so sánh.
+    /// </summary>
+    public static List<CloseCheckItem> Check(EngineReport r, EngineCheckFacts f, EngineCheckFacts? cmp)
+    {
+        var items = Check(r, f);
+        if (cmp is null) return items;
+        var period = $"kỳ so sánh {Day(cmp.From)} – {Day(cmp.To)}";
+        var extra = Check(r, cmp).Where(i => i.Severity != "ok").Select(i => i with { Key = "cmp-" + i.Key, Title = $"{i.Title} ({period})" }).ToList();
+        if (extra.Count > 0) return [.. items.Where(i => i.Severity != "ok"), .. extra];
+        return [.. items.Select(i => i.Severity == "ok" ? i with { Detail = $"{i.Detail} Đã xét cả {period}." } : i)];
     }
 
     /// <summary>Tỷ lệ % an toàn (mẫu 0 → trống).</summary>

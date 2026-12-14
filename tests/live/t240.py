@@ -361,6 +361,15 @@ if step == "run":
     check({i["key"]: i for i in chk("inventory/stock-analysis")["items"]}["drafts"]["count"] == 2, "kho: 2 chứng từ hàng nháp (HD + MH)")
     check({i["key"]: i for i in chk("gl/expense-analysis")["items"]}["drafts"]["count"] == 2, "sổ cái: mọi loại chứng từ nháp")
     check("drafts" not in {i["key"] for i in chk("sales/sales-analysis", **{"from": "2026-04-01", "to": "2026-04-30"})["items"]}, "tháng 4 không có nháp")
+    # Có so sánh kỳ → kiểm cả kỳ so sánh: tháng 4 (không nháp) so với cả năm 2026 (1 hoá đơn nháp) → cảnh báo ghi kèm kỳ so sánh.
+    apr = {"from": "2026-04-01", "to": "2026-04-30"}
+    cc = {i["key"]: i for i in chk("sales/sales-analysis", compare="custom", cmp_from="2026-01-01", cmp_to="2026-12-31", **apr)["items"]}
+    check("drafts" not in cc and cc["cmp-drafts"]["severity"] == "warn" and cc["cmp-drafts"]["count"] == 1
+          and cc["cmp-drafts"]["title"].endswith("(kỳ so sánh 01/01/2026 – 31/12/2026)"), f"kỳ so sánh có nháp → cảnh báo: {cc['cmp-drafts']['title']}")
+    oy = chk("sales/order-analysis", compare="year", **apr)["items"]
+    check(len(oy) == 1 and oy[0]["severity"] == "ok" and "Đã xét cả kỳ so sánh 01/04/2025 – 30/04/2025" in oy[0]["detail"], "không vấn đề cả hai kỳ → ok, ghi đã xét kỳ so sánh")
+    chk("sales/sales-analysis", compare="custom", cmp_from="2026-01-01", **apr, expect=400)
+    chk("sales/sales-analysis", compare="year", cmp_from="2026-01-01", cmp_to="2026-01-31", **apr, expect=400)
     o = chk("sales/order-analysis")["items"]
     check(len(o) == 1 and o[0]["severity"] == "ok", "đơn hàng: không có kiểm tra sổ sách → ok")
     sql(f"insert into fiscal_periods (company_id, year, month, is_locked) values ({cid}, 2026, 1, true) on conflict (company_id, year, month) do update set is_locked = true")

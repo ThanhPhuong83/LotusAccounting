@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: kiểm tra trước khi xuất xét cả kỳ so sánh (động cơ báo cáo, đợt 3 phần 7)
+- Người dùng: "làm tiếp kiểm tra trước khi xuất cho cả kỳ so sánh". Không migration (kế tiếp vẫn 196).
+- Domain: tách `ReportEngineRules.ComparePeriod(q)` (kiểm kiểu kỳ + ngày kỳ tự chọn, trả kỳ so sánh) — Validate / Compare dùng lại; `Check(r, f, cmp)` ghép mục của kỳ
+  so sánh (khoá "cmp-…", tên thêm "(kỳ so sánh dd/MM/yyyy – dd/MM/yyyy)", chỉ mục có vấn đề) sau mục kỳ chính; hai kỳ đều sạch → một mục ok ghi "Đã xét cả kỳ so sánh …".
+  Hai kỳ chồng nhau thì vấn đề phần chung hiện ở cả hai (mỗi mục ghi rõ kỳ).
+- Endpoint /check nhận compare / cmp_from / cmp_to (không cần chỉ tiêu, cộng nhóm), đọc số liệu kiểm tra riêng cho kỳ so sánh cùng tuỳ chọn nháp.
+- Web checkData gửi kèm tham số so sánh của lần Xem gần nhất.
+- Test: unit +1 (Check_covers_compare_period) — 1323 / 1323; tsc sạch; t240 bước 11e thêm (tháng 4 so với cả năm 2026 → cmp-drafts cảnh báo; đơn hàng cùng kỳ năm trước
+  → ok ghi đã xét kỳ so sánh; 2 tham số sai → 400) — 184 OK, DONE; ui/erp-241-shot.js <cid T240> thêm bước so sánh kỳ tự chọn (ảnh 241-check-compare) ALL OK; clean
+  (mốc `1 1088996989643.00/818 2 5 0`).
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: so sánh với kỳ tự chọn (động cơ báo cáo, đợt 3 phần 6)
 - Người dùng: "làm tiếp" → mục tự quyết được tiếp theo của "động cơ còn có thể" (TODO_AI.md): kỳ so sánh tự chọn. Không migration (kế tiếp vẫn 196).
 - Domain: EngineRequest thêm CompareFrom / CompareTo; Compare = "custom" cần đủ hai ngày, từ ≤ đến; ngày kỳ so sánh gửi kèm prev / year hoặc không chọn kỳ → 400.

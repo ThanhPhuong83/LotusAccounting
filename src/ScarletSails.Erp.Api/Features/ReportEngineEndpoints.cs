@@ -57,13 +57,17 @@ public static class ReportEngineEndpoints
             });
 
             // Kiểm tra dữ liệu trước khi xuất (chỉ đọc): theo kỳ + tuỳ chọn nháp, các kiểm tra khai trên báo cáo (EngineReport.Checks).
+            // Có so sánh kỳ (compare, cmp_from, cmp_to như /run) thì kiểm cả kỳ so sánh.
             g.MapGet($"/{r.Code}/check", async (HttpContext ctx, Db db) =>
             {
                 var q = ParseRequest(r, k => ctx.Request.Query[k].FirstOrDefault());
                 if (q.From > q.To) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
                 if (q.Draft && !r.DraftOption) throw new ErpException("Báo cáo này chỉ lấy chứng từ đã ghi sổ.");
+                var cp = ReportEngineRules.ComparePeriod(q);
                 await using var conn = await db.OpenAsync();
-                var items = ReportEngineRules.Check(r, await CheckFactsAsync(conn, r, ctx.CompanyId(), q.From, q.To, q.Draft));
+                var main = await CheckFactsAsync(conn, r, ctx.CompanyId(), q.From, q.To, q.Draft);
+                var cmp = cp is { } c ? await CheckFactsAsync(conn, r, ctx.CompanyId(), c.From, c.To, q.Draft) : null;
+                var items = ReportEngineRules.Check(r, main, cmp);
                 return Results.Ok(new { items, warn = items.Count(i => i.Severity is "warn" or "high"), info = items.Count(i => i.Severity == "info") });
             });
 

@@ -46,6 +46,22 @@ const cid = Number(process.argv[2]);
     say((await dlg.innerText()).includes('Báo cáo gồm 1 chứng từ chưa ghi sổ'), 'gồm chứng từ nháp → lưu ý "Báo cáo gồm …"');
     await dlg.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
 
+    // So sánh kỳ: xem tháng 4 (không nháp) so với kỳ tự chọn cả năm 2026 → kiểm cả kỳ so sánh, cảnh báo ghi kèm kỳ so sánh.
+    await pg.getByText('Gồm chứng từ chưa ghi sổ', { exact: true }).click();
+    const setDate = async (loc, v) => { await loc.fill(v); await loc.press('Tab'); };
+    await setDate(pg.locator('label.tb-field:has-text("Từ ngày") input').first(), '01/04/2026');
+    await setDate(pg.locator('label.tb-field:has-text("Đến ngày") input').first(), '30/04/2026');
+    await pg.selectOption('select[aria-label="Cộng nhóm cấp 1"]', 'item');
+    await pg.selectOption('select[aria-label="Kỳ so sánh"]', 'custom');
+    await setDate(pg.locator('label.tb-field:has-text("So sánh từ") input').first(), '01/01/2026');
+    await setDate(pg.locator('label.tb-field:has-text("đến") >> nth=-1').locator('input').first(), '31/12/2026');
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
+    await pg.getByRole('button', { name: 'Kiểm tra' }).click(); await pg.waitForTimeout(800);
+    const t3 = await dlg.innerText();
+    say(t3.includes('(kỳ so sánh 01/01/2026 – 31/12/2026)') && t3.includes('chứng từ chưa ghi sổ'), 'so sánh kỳ: kiểm cả kỳ so sánh (nháp ở kỳ so sánh)');
+    await pg.screenshot({ path: 'erp/241-check-compare.png' });
+    await dlg.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
+
     say(errs.filter((e) => !e.includes('/auth/') && !e.includes('/api/todo')).length === 0, 'không lỗi trang / API: ' + errs.join(' | '));
   } finally {
     await browser.close();

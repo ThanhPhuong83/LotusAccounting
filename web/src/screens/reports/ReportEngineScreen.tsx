@@ -219,7 +219,11 @@ export function ReportEngineScreen({ code }: { code: string }) {
    */
   async function checkData(): Promise<CheckItem[]> {
     const q = lastQuery.current;
-    const r = await get<{ items: CheckItem[] }>(`/report-engine/${code}/check`, { from: q.from as string, to: q.to as string, draft: (q.draft as boolean | null) ?? null });
+    // Có so sánh kỳ thì máy chủ kiểm cả kỳ so sánh (cột so sánh cũng lấy từ sổ).
+    const r = await get<{ items: CheckItem[] }>(`/report-engine/${code}/check`, {
+      from: q.from as string, to: q.to as string, draft: (q.draft as boolean | null) ?? null,
+      compare: (q.compare as string | null) ?? null, cmp_from: (q.cmp_from as string | null) ?? null, cmp_to: (q.cmp_to as string | null) ?? null,
+    });
     const extra: CheckItem[] = [];
     const dim = def!.dims.find((d) => d.code === q.group1);
     const money = def!.measures.find((m) => m.type === 'money') ?? def!.measures[0];

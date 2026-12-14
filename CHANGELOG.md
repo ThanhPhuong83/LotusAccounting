@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: kiểm tra trước khi xuất xét cả kỳ so sánh
+- Khi báo cáo đang so sánh kỳ (kỳ trước, cùng kỳ năm trước hoặc kỳ tự chọn), nút **Kiểm tra** và bước tự kiểm tra khi bấm **Excel / PDF** xét cả kỳ so sánh: chứng từ chưa
+  ghi sổ, giá xuất kho / tỷ giá ghi sổ chưa tính lại, tồn âm, tháng chưa khoá sổ của kỳ so sánh hiện thành mục riêng, ghi kèm "(kỳ so sánh dd/MM/yyyy – dd/MM/yyyy)".
+- Cả hai kỳ không có vấn đề thì báo "Không thấy vấn đề dữ liệu" kèm ghi chú đã xét cả kỳ so sánh.
+
 ## 2026-12-14 — Báo cáo phân tích: so sánh với kỳ tự chọn
 - Ô **So sánh** trên 10 báo cáo phân tích có thêm **Kỳ tự chọn**: nhập từ ngày – đến ngày của kỳ so sánh (gợi ý sẵn cùng kỳ năm trước), độ dài kỳ tuỳ ý, ví dụ tháng này so
   với cả quý trước. Cột so sánh ghi "… kỳ so sánh", tiêu đề báo cáo ghi rõ kỳ; xuất Excel (kể cả xuất phía máy chủ) theo cùng kỳ.

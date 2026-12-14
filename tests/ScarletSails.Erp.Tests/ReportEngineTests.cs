@@ -307,6 +307,31 @@ public class ReportEngineTests
     }
 
     [Fact]
+    public void Check_covers_compare_period()
+    {
+        var all = R with { Checks = EngineCheck.Drafts | EngineCheck.Periods };
+        var prev = Facts(drafts: 3) with { From = new DateTime(2025, 1, 1), To = new DateTime(2025, 3, 31) };
+        // kỳ chính sạch, kỳ so sánh có nháp → chỉ mục kỳ so sánh (không còn "ok")
+        var items = ReportEngineRules.Check(all, Facts(), prev);
+        var it = Assert.Single(items);
+        Assert.Equal(("cmp-drafts", "warn"), (it.Key, it.Severity));
+        Assert.EndsWith("(kỳ so sánh 01/01/2025 – 31/03/2025)", it.Title);
+        // cả hai kỳ có vấn đề → kỳ chính trước, kỳ so sánh sau
+        Assert.Equal(["drafts", "open-periods", "cmp-drafts"], ReportEngineRules.Check(all, Facts(drafts: 1, months: 1), prev).Select(i => i.Key));
+        // hai kỳ đều sạch → một mục ok ghi đã xét kỳ so sánh; không so sánh → như cũ
+        it = Assert.Single(ReportEngineRules.Check(all, Facts(), prev with { Drafts = 0 }));
+        Assert.Equal("ok", it.Severity);
+        Assert.Contains("Đã xét cả kỳ so sánh 01/01/2025 – 31/03/2025", it.Detail);
+        Assert.Equal(ReportEngineRules.Check(all, Facts(drafts: 1)).Select(i => i.Title), ReportEngineRules.Check(all, Facts(drafts: 1), null).Select(i => i.Title));
+        // kỳ so sánh cho kiểm tra: không cần chỉ tiêu; sai tham số vẫn báo
+        var q = Q() with { From = new DateTime(2026, 3, 1), To = new DateTime(2026, 3, 31), Compare = "prev" };
+        Assert.Equal((new DateTime(2026, 2, 1), new DateTime(2026, 2, 28)), ReportEngineRules.ComparePeriod(q));
+        Assert.Null(ReportEngineRules.ComparePeriod(Q()));
+        Assert.Throws<ErpException>(() => ReportEngineRules.ComparePeriod(q with { Compare = "custom" }));
+        Assert.Throws<ErpException>(() => ReportEngineRules.ComparePeriod(q with { Compare = "xx" }));
+    }
+
+    [Fact]
     public void Aggregate_groups_loader_rows_nulls_last()
     {
         var dims = R.Dims;
