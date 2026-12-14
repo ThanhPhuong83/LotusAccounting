@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Columns3, Download, ExternalLink, FileText, FolderDown, Info, ShieldCheck } from 'lucide-react';
+import { AlarmClock, AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Columns3, Download, ExternalLink, FileText, FolderDown, Info, ShieldCheck } from 'lucide-react';
 import { Combo, DateInput, type ComboOption } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
 import { del, download, errorText, exportPdf, exportXlsx, get, put, EXPORT_MAX_ROWS, type XlsxColumn } from '../../lib/api';
@@ -9,6 +9,7 @@ import { getSession } from '../../lib/session';
 import { EXPORT_STATUS, downloadExport, exportsList, queueExport, type ExportList } from '../../lib/exportJobs';
 import { exportBlocked, reportTitle } from '../../lib/reportCenter';
 import { ReportFrame, presetRange, useReport, type Range } from './ReportFrame';
+import { ReportScheduleDialog } from './ReportScheduleDialog';
 
 type ValType = 'text' | 'date' | 'money' | 'qty' | 'percent' | 'price';
 type Field = { code: string; label: string; type: ValType };
@@ -279,6 +280,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
   const [cols, setCols] = useState<ColPrefs>(() => loadCols(code));
   const [colsOpen, setColsOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
   const csvRef = useRef<HTMLDivElement>(null);
   const csvStyle = useRef<CsvStyleCode>(localStorage.getItem(CSV_STYLE_KEY) === 'excel-vn' ? 'excel-vn' : 'standard');
@@ -509,6 +511,17 @@ export function ReportEngineScreen({ code }: { code: string }) {
     }
   }
 
+  /** Điều kiện của lần Xem gần nhất cho lịch gửi (202): bỏ từ / đến ngày (tính theo kỳ lúc gửi), giữ cột đang hiện, phần tiêu đề phụ sau ngày. */
+  const scheduleRequest = () => {
+    if (!data || !shown) return null;
+    const { from: _f, to: _t, ...query } = lastQuery.current;
+    void _f; void _t;
+    return {
+      query, columns: [...(shown.label ? ['label'] : []), ...shown.detail.map((c) => c.code), ...shown.measures.map((m) => m.code)],
+      title: title.toUpperCase(), label_title: labelTitle || null, subtitle_suffix: subtitle.replace(/^Từ ngày \S+ đến ngày \S+/, ''),
+    };
+  };
+
   if (missing) return <div className="page-pad muted">Không có quyền xem báo cáo này hoặc báo cáo đã bị tắt.</div>;
   const blocked = exportBlocked(code);
   return (
@@ -617,6 +630,8 @@ export function ReportEngineScreen({ code }: { code: string }) {
             </div>}
           </div>}
           <button className="btn" onClick={() => setFilesOpen(true)} title="Tệp Excel xuất nền (bảng lớn) của bạn trong đơn vị này"><FolderDown size={14} /> Tệp xuất</button>
+          <button className="btn" onClick={() => setScheduleOpen(true)} title="Tự gửi báo cáo này qua email theo lịch (hằng ngày / tuần / tháng)" data-testid="rsch-open">
+            <AlarmClock size={14} /> Hẹn giờ gửi</button>
         </>}
       </>}>
       {check && <CheckDialog items={check.items} onClose={() => setCheck(null)} acked={loadAck(code)}
@@ -627,6 +642,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
           void runExport(check.kind!);
         } : undefined} />}
       {filesOpen && <ExportsDialog onClose={() => setFilesOpen(false)} />}
+      {scheduleOpen && <ReportScheduleDialog code={code} title={title} current={scheduleRequest()} onClose={() => setScheduleOpen(false)} />}
       {colsOpen && def && <ColumnsDialog def={def} prefs={cols} onChange={saveCols} onClose={() => setColsOpen(false)} />}
       <div className="page-pad fs-page">
         <div className="report-head">

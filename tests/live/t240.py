@@ -3,7 +3,7 @@
 # phát sinh công nợ, vụ việc (= Kết quả kinh doanh theo vụ việc), đơn hàng (= Tình hình thực hiện đơn), TSCĐ (= Tình hình tăng giảm tài sản, đơn vị 1 — chỉ đọc);
 # kiểm tham số (chiều lạ, cấp 2 không có cấp 1, nháp ở báo cáo sổ cái, lọc chèn SQL); phân quyền theo cấu hình báo cáo (tắt → chặn, chỉ xem → chặn xuất).
 # Đơn vị thử riêng T240 (xoá khi clean). Chạy: python -I tests/live/t240.py run | clean.
-import datetime, json, os, subprocess, sys, urllib.parse, urllib.request, urllib.error
+import datetime, json, os, subprocess, sys, time, urllib.parse, urllib.request, urllib.error
 sys.stdout.reconfigure(encoding="utf-8")
 
 B = "http://localhost:5190/api"
@@ -686,6 +686,75 @@ if step == "run":
     call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "format": "doc", "background": True}, expect=400)
     call("DELETE", f"/report-engine/exports/{c['id']}")
     sql(f"delete from report_exports where company_id = {cid}")   # để kịch bản giao diện erp-243 bắt đầu với danh sách trống
+
+    # 17. Báo cáo hẹn giờ gửi email (202): máy chủ SMTP giả cổng 2540; cấu hình thư của đơn vị T240; lập lịch (kiểm dữ liệu), gửi ngay → thư có tệp Excel
+    # đúng kỳ "tháng trước"; tác vụ nền gửi lịch đến hạn rồi dời lần sau; người lập mất quyền xuất → tạm dừng lịch.
+    import email, shutil
+    from email import policy
+    SMTP_DIR = "C:/temp/smtp240"
+    shutil.rmtree(SMTP_DIR, ignore_errors=True); os.makedirs(SMTP_DIR)
+    smtp = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "smtp_sink.py"), SMTP_DIR, "2540"])
+    try:
+        call("PUT", "/mail/settings", {"enabled": True, "host": "localhost", "port": 2540, "use_tls": False, "username": None, "password_env": None,
+                                       "from_address": "erp.t240@congty.vn", "from_name": "ERP 240", "remind_overdue": False, "remind_debt": False,
+                                       "notify_recurring": False, "todo_digest": False, "remind_advance": False, "remind_other": False, "remind_prepay": False})
+        call("PUT", "/admin/report-center/settings", {"code": "sales/sales-analysis", "enabled": True, "can_export": True, "display_name": None, "role_ids": None})
+        req = {"query": {"group1": "item", "detail": False, "total": True}, "columns": ["label", "qty", "revenue"], "title": "DOANH SO THEO MAT HANG",
+               "label_title": "Mặt hàng", "subtitle_suffix": " · Cộng nhóm theo mặt hàng"}
+        sch = {"report_code": "sales/sales-analysis", "name": "Doanh so thang", "request": req, "period": "prev_month", "format": "xlsx", "frequency": "monthly",
+               "weekday": None, "month_day": 1, "hour": 7, "recipients": ["ketoan@t240.vn", "giamdoc@t240.vn"], "active": True}
+        for bad, why in ((dict(recipients=["khong-email"]), "email sai"), (dict(month_day=31), "ngày 31"), (dict(period="hom-qua"), "kỳ lạ"),
+                         (dict(format="csv"), "định dạng csv"), (dict(request={**req, "query": {**req["query"], "compare": "custom"}}), "so sánh kỳ tự chọn"),
+                         (dict(request={**req, "query": {"group1": "khong-co"}}), "chiều lạ")):
+            e = call("POST", "/report-schedules", {**sch, **bad}, expect=400)
+            check(bool(e.get("message")), f"lịch sai ({why}) → 400: {e['message'][:60]}")
+        sid = call("POST", "/report-schedules", sch)["id"]
+        lst = call("GET", "/report-schedules?code=sales/sales-analysis")["items"]
+        it = next(x for x in lst if x["id"] == sid)
+        check(it["active"] and it["next_run_at"] and it["period_label"] == "Tháng trước" and it["mine"], f"lập lịch: lần gửi kế tiếp {it['next_run_at']}")
+        today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).date()
+        pm_to = today.replace(day=1) - datetime.timedelta(days=1)
+        pm_from = pm_to.replace(day=1)
+        r = call("POST", f"/report-schedules/{sid}/run", {})
+        check(r["status"] == "sent" and r["sent_to"] == 2 and r["from"][:10] == str(pm_from) and r["to"][:10] == str(pm_to), f"gửi ngay: {r}")
+        files = sorted(os.listdir(SMTP_DIR))
+        check(len(files) == 2, f"SMTP giả nhận 2 thư: {files}")
+        msg = email.message_from_bytes(open(os.path.join(SMTP_DIR, files[0]), "rb").read(), policy=policy.default)
+        att = [p_ for p_ in msg.iter_attachments()]
+        check(msg["subject"].startswith("Doanh so thang — ") and len(att) == 1 and att[0].get_filename() == f"Doanh so thang {pm_from}_{pm_to}.xlsx"
+              and att[0].get_content()[:2] == b"PK", f"thư: {msg['subject']} — đính kèm {att and att[0].get_filename()}")
+        runs = call("GET", f"/report-schedules/{sid}/runs")
+        check(len(runs) == 1 and runs[0]["manual"] and runs[0]["status"] == "sent" and runs[0]["sent_to"] == 2, "lịch sử: 1 lần gửi ngay")
+        check(call("GET", "/report-schedules?code=sales/sales-analysis")["items"][0]["next_run_at"] == it["next_run_at"], "gửi ngay không đổi lần gửi kế tiếp")
+        # Đến hạn: tác vụ nền gửi rồi dời lần sau sang tương lai.
+        sql(f"update report_schedules set next_run_at = now() - interval '1 minute' where id = {sid}")
+        call("POST", "/admin/ops/jobs/report-schedules/run", {}, expect=202)
+        for _ in range(40):
+            if len(os.listdir(SMTP_DIR)) >= 4: break
+            time.sleep(0.5)
+        time.sleep(1)
+        runs = call("GET", f"/report-schedules/{sid}/runs")
+        nxt = sql(f"select next_run_at > now() from report_schedules where id = {sid}")
+        check(len(os.listdir(SMTP_DIR)) == 4 and len(runs) == 2 and not runs[0]["manual"] and runs[0]["status"] == "sent" and nxt == "t",
+              "tác vụ nền gửi lịch đến hạn, dời lần sau")
+        # Người khác không sửa / gửi được lịch của người lập; người lập (t240a) mất quyền xuất → lịch tạm dừng, không gửi.
+        call("POST", f"/report-schedules/{sid}/run", {}, token=U, expect=403)
+        usch = call("POST", "/report-schedules", {**sch, "name": "Lich cua t240a", "recipients": ["t240a@t240.vn"]}, token=U)["id"]
+        call("PUT", "/admin/report-center/settings", {"code": "sales/sales-analysis", "enabled": True, "can_export": False, "display_name": None, "role_ids": None})
+        call("POST", "/report-schedules", {**sch, "name": "Khong duoc"}, token=U, expect=403)
+        r = call("POST", f"/report-schedules/{usch}/run", {}, token=U)
+        check(r["status"] == "paused" and "chỉ xem" in r["error"] and sql(f"select active from report_schedules where id = {usch}") == "f"
+              and len(os.listdir(SMTP_DIR)) == 4, f"mất quyền xuất → tạm dừng: {r['error']}")
+        call("PUT", "/admin/report-center/settings", {"code": "sales/sales-analysis", "enabled": True, "can_export": True, "display_name": None, "role_ids": None})
+        # Tắt gửi thư của đơn vị → lần gửi lỗi, ghi lý do.
+        sql(f"update mail_settings set enabled = false where company_id = {cid}")
+        r = call("POST", f"/report-schedules/{sid}/run", {})
+        check(r["status"] == "failed" and "Chưa bật gửi thư" in r["error"], f"chưa bật thư → lỗi: {r['error']}")
+        call("DELETE", f"/report-schedules/{usch}", token=U)
+        call("DELETE", f"/report-schedules/{sid}")
+        check(sql(f"select count(*) from report_schedules where company_id = {cid}") == "0", "xoá lịch")
+    finally:
+        smtp.terminate()
     print("DONE")
 
 elif step == "clean":
@@ -699,7 +768,7 @@ elif step == "clean":
     for r in st.get("roles", []):
         sql(f"delete from roles where id = {r}")
     if "audit_from" in st:
-        sql(f"delete from audit_log where id > {st['audit_from']} and (entity in ('role', 'user', 'company') or (entity = 'job' and detail like '%report-export-purge%'))")
+        sql(f"delete from audit_log where id > {st['audit_from']} and (entity in ('role', 'user', 'company') or (entity = 'job' and (detail like '%report-export-purge%' or detail like '%report-schedules%'))))")
     if "cl_from" in st:
         sql(f"delete from change_log where id > {st['cl_from']} and (table_name in ('roles', 'users', 'user_companies', 'companies', 'report_settings') or company_id = {cid or 0})")
     if cid and sql(f"select count(*) from companies where id = {cid}") == "0" and os.path.exists(SP):

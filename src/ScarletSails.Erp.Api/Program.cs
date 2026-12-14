@@ -63,6 +63,7 @@ builder.Services.AddSingleton<ReportGate>();
 builder.Services.AddHostedService<JobScheduler>();
 builder.Services.AddSingleton<ReportExportQueue>();
 builder.Services.AddHostedService<ReportExportWorker>();
+builder.Services.AddSingleton<ReportScheduleService>();
 
 // API trả/nhận JSON snake_case — trùng tên cột CSDL, dòng Dapper động trả thẳng ra được.
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -218,6 +219,7 @@ ImportEndpoints.Map(api);
 ImportHistoryEndpoints.Map(api);
 ReportCenterEndpoints.Map(api);
 ReportEngineEndpoints.Map(api);
+ReportScheduleEndpoints.Map(api);
 DebtEndpoints.Map(api);
 HrCostEndpoints.Map(api);
 DebtSettlementEndpoints.Map(api);

@@ -10,7 +10,7 @@ public static class TodoDigest
 {
     public sealed record Item(string Severity, string Title, string Detail, decimal? Amount);
 
-    private static readonly TimeZoneInfo Vn = FindVn();
+    internal static readonly TimeZoneInfo Vn = FindVn();
 
     private static TimeZoneInfo FindVn()
     {

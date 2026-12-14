@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: hẹn giờ gửi email
+- Nút **Hẹn giờ gửi** trên báo cáo phân tích: lập lịch từ điều kiện đang xem (cộng nhóm, bộ lọc, cột) — hằng ngày / hằng tuần (chọn thứ) / hằng tháng (ngày 1–28),
+  giờ gửi, kỳ báo cáo tính lúc gửi (hôm qua, tuần trước, tháng trước, quý trước, năm trước, từ đầu tháng / quý / năm đến hôm qua), tệp Excel hoặc PDF, tối đa 20
+  người nhận. Thư gửi qua cấu hình thư điện tử của đơn vị, tệp đính kèm như khi bấm Excel / PDF.
+- **Gửi ngay** để thử, **Tạm dừng / Bật**, **Lịch sử** từng lần gửi (kỳ, số dòng, số người nhận, lỗi), **Sửa**, **Xoá**. Lịch chạy bằng quyền của người lập: người lập
+  không còn được xem / xuất báo cáo, bị khoá hoặc bị giới hạn phạm vi dữ liệu thì lịch tự tạm dừng.
+- Tác vụ nền mới "Gửi báo cáo hẹn giờ" (mỗi phút) ở Vận hành hệ thống.
+
 ## 2026-12-14 — Trung tâm báo cáo: thời hạn giữ nhật ký xem / xuất
 - Phân quyền báo cáo › Nhật ký xem / xuất: đặt **số tháng giữ nhật ký** (0 = giữ mãi — mặc định, như trước; tối đa 120 tháng), xem số dòng đang lưu và ngày cũ
   nhất, **Dọn ngay**. Tác vụ nền mới "Dọn nhật ký xem / xuất báo cáo" tự xoá dòng quá hạn mỗi 6 giờ (bật / chạy tay ở Vận hành hệ thống).

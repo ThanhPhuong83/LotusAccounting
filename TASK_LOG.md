@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 1e (d): báo cáo hẹn giờ gửi email
+- Migration **202** (`report_schedules`, `report_schedule_runs` — giữ 100 lần gần nhất mỗi lịch; không trigger nhật ký thay đổi vì mỗi lần gửi đổi next / last_run_at — audit
+  khi thêm / sửa / xoá; kế tiếp 203). Domain `ReportScheduleRules` (Range theo kỳ, NextRun giờ VN, Validate). `ReportScheduleService`: RunDueAsync (khoá dòng skip locked,
+  dời next_run_at trước khi chạy), RunNowAsync; OwnerProblemAsync dựng ClaimsPrincipal từ users / roles → ReportGate.AccessAsync (xem + xuất), phạm vi dữ liệu, đơn vị;
+  tệp qua ReportEngineEndpoints.ExportAsync / ExportPdfAsync, giới hạn `ReportSchedule:MaxAttachMB` (10); Mailer kind report-schedule. JobRegistry `report-schedules`
+  (1 phút; `ReportSchedule:Enabled=false` tắt). Endpoints /report-schedules (GET ?code ?all, POST, PUT, DELETE, POST {id}/run, GET {id}/runs) — chỉ người lập / quản trị.
+  Web: ReportScheduleDialog (request = query của lần Xem bỏ from / to + cột + subtitle_suffix). TodoDigest.Vn → internal.
+- Test: unit +4 nhóm (ReportScheduleTests: kỳ, lần gửi kế tiếp, kiểm dữ liệu, thân xuất) — 1353 / 1353; tsc sạch; t240 bước 17 (SMTP giả cổng 2540: lịch sai 400 ×6,
+  gửi ngay 2 thư + Excel đúng tháng trước, tác vụ nền gửi lịch đến hạn rồi dời, người khác 403, t240a mất quyền xuất → tạm dừng, thư chưa bật → lỗi) DONE, clean;
+  ui/erp-244 (mới) / erp-243 / erp-241 / erp-240 ALL OK; t237 / erp-237 đếm 15 tác vụ OK.
+
 ## 2026-12-14 — Claude — Nhóm 1e (c): dọn report_usage theo thời hạn
 - Migration **201** (`report_center_options` id = 1, usage_keep_months 0–120, trigger nhật ký thay đổi; kế tiếp 202). GET / PUT /admin/report-center/options,
   POST /options/purge (quản trị, audit). `ReportCenterEndpoints.PurgeUsageAsync` (lô 10.000) + JobRegistry `report-usage-purge` (6 giờ). Nhãn nhật ký thay đổi cho
