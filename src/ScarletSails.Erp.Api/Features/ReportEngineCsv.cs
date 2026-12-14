@@ -164,7 +164,7 @@ public static class ReportEngineCsv
         return (ms.ToArray(), "zip");
     }
 
-    public static string ContentTypeOf(string ext) => ext switch { "csv" => ContentType, "zip" => "application/zip", _ => Excel.ContentType };
+    public static string ContentTypeOf(string ext) => ext switch { "csv" => ContentType, "zip" => "application/zip", "pdf" => Pdf.ContentType, _ => Excel.ContentType };
 
     public static StreamWriter Writer(string path) => new(path, false, new UTF8Encoding(true), 1 << 16);
 }

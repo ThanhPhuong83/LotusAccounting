@@ -116,16 +116,14 @@ public static class ReportEngineEndpoints
             {
                 var body = await ReadBody(ctx);
                 // Xuất nền (197): kiểm tham số ngay, đưa vào hàng chờ — trả mã việc, tệp tải ở /report-engine/exports/<id>/file khi xong.
-                // CSV (198) chỉ xuất nền — có thể rất lớn.
-                var csv = body.TryGetProperty("format", out var fmt) && fmt.ValueKind == JsonValueKind.String && fmt.GetString() == "csv";
-                if (body.TryGetProperty("format", out fmt) && !csv && !(fmt.ValueKind == JsonValueKind.String && fmt.GetString() == "xlsx") && fmt.ValueKind != JsonValueKind.Null)
-                    throw new ErpException("Định dạng xuất chỉ là xlsx hoặc csv.");
+                // CSV (198), PDF nhiều tệp (199) chỉ xuất nền — có thể rất lớn.
+                var format = ReportExportRules.Format(body);
                 if (body.TryGetProperty("background", out var bg) && bg.ValueKind == JsonValueKind.True)
                 {
                     var id = await queue.EnqueueAsync(db, r, ctx.CompanyId(), ctx.UserId(), body);
                     return Results.Ok(new { id, status = "queued" });
                 }
-                if (csv) throw new ErpException("CSV chỉ xuất nền — gửi kèm background: true.");
+                if (format != "xlsx") throw new ErpException($"{format.ToUpperInvariant()} chỉ xuất nền — gửi kèm background: true.");
                 var file = await ExportAsync(db, r, ctx.CompanyId(), body);
                 return Results.File(file.Bytes, Excel.ContentType, file.FileName + ".xlsx");
             });
@@ -283,6 +281,49 @@ public static class ReportEngineEndpoints
     }
 
     public sealed record ExportFile(byte[] Bytes, string FileName, int Rows, string Ext = "xlsx");
+
+    /// <summary>
+    /// PDF nhiều tệp (199, chỉ xuất nền): chạy như Excel (giới hạn Excel.MaxRows), chia dòng thành từng phần ReportExport:PdfRowsPerFile dòng (tối đa PdfMaxFiles tệp),
+    /// mỗi phần một tệp PDF đủ tiêu đề + "Phần i / n (dòng a – b / tổng)"; một phần → tệp .pdf, nhiều phần → zip các tệp PDF.
+    /// </summary>
+    public static async Task<ExportFile> ExportPdfAsync(Db db, EngineReport r, int companyId, JsonElement body, ReportExportOptions o, CancellationToken ct)
+    {
+        string? Text(string k, int max)
+        {
+            if (!body.TryGetProperty(k, out var v) || v.ValueKind != JsonValueKind.String) return null;
+            var t = v.GetString()!.Trim();
+            return t.Length > max ? t[..max] : t;
+        }
+        var x = await ExecuteAsync(companyId, db, r, BodyArgs(body), Excel.MaxRows);
+        if (x.Truncated || x.Rows.Count > Excel.MaxRows)
+            throw new ErpException($"Kết quả quá {Excel.MaxRows:N0} dòng — không xuất được PDF. Thu hẹp điều kiện, hoặc cộng nhóm và bỏ dòng chi tiết.");
+        var parts = ReportExportRules.Parts(x.Rows.Count, o.PdfRowsPerFile);
+        if (parts.Count > o.PdfMaxFiles)
+            throw new ErpException($"Kết quả {x.Rows.Count:N0} dòng cần {parts.Count} tệp PDF — vượt {o.PdfMaxFiles} tệp (ReportExport:PdfMaxFiles). Thu hẹp điều kiện hoặc dùng Excel / CSV.");
+        var title = Text("title", 200) is { Length: > 0 } tt ? tt : r.Title.ToUpperInvariant();
+        var subtitle = Text("subtitle", 500);
+        using var req = ReportEngineExport.Request(r, x, BodyColumns(body), title, subtitle, Text("label_title", 200), Text("file_name", 150));
+        string company;
+        await using (var conn = await db.OpenAsync(ct))
+            company = await conn.ExecuteScalarAsync<string?>("select name from companies where id = @id", new { id = companyId }) ?? "";
+        var now = TodoDigest.VnNow(DateTime.UtcNow);
+        XlsxRequest Part(int i) => parts.Count == 1 ? req.Request : req.Request with
+        {
+            Subtitle = ReportExportRules.PartSubtitle(subtitle, i, parts.Count, parts[i].Start, parts[i].Count, x.Rows.Count),
+            Rows = req.Request.Rows.GetRange(parts[i].Start, parts[i].Count),
+        };
+        if (parts.Count == 1) return new(Pdf.WriteTable(Part(0), company, now), req.FileName, x.Rows.Count, "pdf");
+        using var ms = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, true))
+            for (var i = 0; i < parts.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var bytes = Pdf.WriteTable(Part(i), company, now);
+                await using var es = zip.CreateEntry(ReportExportRules.PartName(req.FileName, i, parts.Count) + ".pdf", System.IO.Compression.CompressionLevel.Fastest).Open();
+                await es.WriteAsync(bytes, ct);
+            }
+        return new(ms.ToArray(), req.FileName, x.Rows.Count, "zip");
+    }
 
     private static List<string> BodyColumns(JsonElement body) => body.TryGetProperty("columns", out var ce) && ce.ValueKind == JsonValueKind.Array
         ? ce.EnumerateArray().Select(c => c.ValueKind == JsonValueKind.String ? c.GetString() ?? "" : "").ToList() : [];

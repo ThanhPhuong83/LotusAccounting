@@ -9,16 +9,19 @@ namespace ScarletSails.Erp.Api.Features;
 /// <summary>
 /// Cấu hình xuất nền (197). ReportExport:Workers — số việc chạy đồng thời trên mỗi máy chủ (0 = tắt xuất nền, web xuất ngay như cũ);
 /// KeepHours — giữ tệp đã xuất bao lâu; TimeoutMinutes — việc chạy quá lâu thì báo lỗi; MaxActivePerUser — số việc chờ / đang chạy tối đa của một người;
-/// CsvMaxRows — số dòng tối đa của CSV liệt kê từng dòng (198); CsvZipAboveMB — CSV lớn hơn thì nén zip (0 = không nén).
+/// CsvMaxRows — số dòng tối đa của CSV liệt kê từng dòng (198); CsvZipAboveMB — CSV lớn hơn thì nén zip (0 = không nén);
+/// PdfRowsPerFile — số dòng mỗi tệp PDF (199, tối đa Pdf.MaxRows); PdfMaxFiles — số tệp PDF tối đa một lần xuất.
 /// </summary>
-public sealed record ReportExportOptions(int Workers, int KeepHours, int TimeoutMinutes, int MaxActivePerUser, int CsvMaxRows = 5_000_000, int CsvZipAboveMb = 20)
+public sealed record ReportExportOptions(int Workers, int KeepHours, int TimeoutMinutes, int MaxActivePerUser, int CsvMaxRows = 5_000_000, int CsvZipAboveMb = 20,
+    int PdfRowsPerFile = Pdf.MaxRows, int PdfMaxFiles = 50)
 {
     public static ReportExportOptions From(IConfiguration cfg)
     {
         static int Int(IConfiguration c, string k, int def, int min, int max) => int.TryParse(c[k], out var v) && v >= min && v <= max ? v : def;
         return new(Int(cfg, "ReportExport:Workers", 1, 0, 8), Int(cfg, "ReportExport:KeepHours", 24, 1, 720),
             Int(cfg, "ReportExport:TimeoutMinutes", 30, 1, 1440), Int(cfg, "ReportExport:MaxActivePerUser", 3, 1, 50),
-            Int(cfg, "ReportExport:CsvMaxRows", 5_000_000, 1, 100_000_000), Int(cfg, "ReportExport:CsvZipAboveMB", 20, 0, 4096));
+            Int(cfg, "ReportExport:CsvMaxRows", 5_000_000, 1, 100_000_000), Int(cfg, "ReportExport:CsvZipAboveMB", 20, 0, 4096),
+            Int(cfg, "ReportExport:PdfRowsPerFile", Pdf.MaxRows, 100, Pdf.MaxRows), Int(cfg, "ReportExport:PdfMaxFiles", 50, 1, 500));
     }
 }
 
@@ -45,7 +48,7 @@ public sealed class ReportExportQueue(IConfiguration cfg)
         var raw = body.GetRawText();
         if (raw.Length > 100_000) throw new ErpException("Yêu cầu xuất quá lớn.");
         var name = ReportExportRules.FileName(body.TryGetProperty("file_name", out var fn) && fn.ValueKind == JsonValueKind.String ? fn.GetString() : null, r.Title);
-        var ext = body.TryGetProperty("format", out var fmt) && fmt.ValueKind == JsonValueKind.String && fmt.GetString() == "csv" ? "csv" : "xlsx";
+        var ext = ReportExportRules.Format(body);
         await using var conn = await db.OpenAsync();
         var active = await conn.ExecuteScalarAsync<int>(
             "select count(*)::int from report_exports where user_id = @userId and status in ('queued', 'running')", new { userId });
@@ -70,6 +73,35 @@ public static class ReportExportRules
         var name = new string(src.Where(ch => !Path.GetInvalidFileNameChars().Contains(ch)).ToArray()).Trim();
         if (name.Length > 150) name = name[..150];
         return name.Length == 0 ? "bao-cao" : name;
+    }
+
+    /// <summary>Định dạng xuất trong thân yêu cầu: xlsx (mặc định) | csv | pdf.</summary>
+    public static string Format(JsonElement body)
+    {
+        if (!body.TryGetProperty("format", out var f) || f.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return "xlsx";
+        return f.ValueKind == JsonValueKind.String && f.GetString() is "xlsx" or "csv" or "pdf" ? f.GetString()! : throw new ErpException("Định dạng xuất chỉ là xlsx, csv hoặc pdf.");
+    }
+
+    /// <summary>Chia <paramref name="total"/> dòng thành các phần liên tiếp tối đa <paramref name="perFile"/> dòng (0 dòng → một phần rỗng).</summary>
+    public static List<(int Start, int Count)> Parts(int total, int perFile)
+    {
+        if (perFile < 1) throw new ArgumentOutOfRangeException(nameof(perFile));
+        if (total <= 0) return [(0, 0)];
+        var list = new List<(int, int)>();
+        for (var s = 0; s < total; s += perFile) list.Add((s, Math.Min(perFile, total - s)));
+        return list;
+    }
+
+    /// <summary>Tên tệp của phần i (0-based) trong n phần: "Tên - phần 03 của 12" (số phần đệm 0 để sắp đúng thứ tự).</summary>
+    public static string PartName(string name, int i, int n) => $"{name} - phần {(i + 1).ToString().PadLeft(n.ToString().Length, '0')} của {n}";
+
+    /// <summary>Tiêu đề phụ của phần: tiêu đề phụ gốc + "Phần i / n — dòng a – b / tổng" (+ ghi chú TỔNG CỘNG ở phần cuối).</summary>
+    public static string PartSubtitle(string? subtitle, int i, int n, int start, int count, int total)
+    {
+        var vn = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+        var part = $"Phần {i + 1} / {n} — dòng {(start + 1).ToString("N0", vn)} – {(start + count).ToString("N0", vn)} / {total.ToString("N0", vn)}"
+            + (i < n - 1 ? " (TỔNG CỘNG ở phần cuối)" : "");
+        return string.IsNullOrWhiteSpace(subtitle) ? part : subtitle.Trim() + " · " + part;
     }
 
     public const string StaleMessage = "Máy chủ dừng hoặc quá thời gian khi đang xuất — hãy xuất lại.";
@@ -123,9 +155,13 @@ public sealed class ReportExportWorker(ReportExportQueue queue, Db db, ILogger<R
             var r = ReportEngineSources.Find(job.ReportCode) ?? throw new ErpException("Báo cáo không còn trong hệ thống.");
             using var doc = JsonDocument.Parse(job.Request);
             // Câu lệnh CSDL có giới hạn thời gian riêng; WaitAsync trả việc về khi quá hạn / bị huỷ để không giữ chỗ trong hàng chờ.
-            var file = job.FileExt == "xlsx"
-                ? await ReportEngineEndpoints.ExportAsync(db, r, job.CompanyId, doc.RootElement).WaitAsync(cts.Token)
-                : await ReportEngineEndpoints.ExportCsvAsync(db, r, job.CompanyId, doc.RootElement, queue.Options, cts.Token).WaitAsync(cts.Token);
+            var file = await (ReportExportRules.Format(doc.RootElement) switch
+            {
+                "csv" => ReportEngineEndpoints.ExportCsvAsync(db, r, job.CompanyId, doc.RootElement, queue.Options, cts.Token),
+                // Dựng PDF tốn CPU, đồng bộ — chạy trên luồng riêng để huỷ / quá hạn trả việc về được.
+                "pdf" => Task.Run(() => ReportEngineEndpoints.ExportPdfAsync(db, r, job.CompanyId, doc.RootElement, queue.Options, cts.Token), cts.Token),
+                _ => ReportEngineEndpoints.ExportAsync(db, r, job.CompanyId, doc.RootElement),
+            }).WaitAsync(cts.Token);
             await using var conn = await db.OpenAsync(CancellationToken.None);
             await conn.ExecuteAsync("""
                 update report_exports set status = 'done', content = @bytes, size_bytes = @size, rows_count = @rows, file_ext = @ext, finished_at = now()
@@ -192,8 +228,9 @@ public static class ReportExportEndpoints
         {
             await using var conn = await db.OpenAsync();
             var rows = await conn.QueryAsync<(long Id, string ReportCode, string FileName, string Status, int? Rows, long? Size, string? Error,
-                DateTime CreatedAt, DateTime? StartedAt, DateTime? FinishedAt, string Ext)>("""
-                select id, report_code, file_name, status, rows_count, size_bytes, error, created_at, started_at, finished_at, file_ext
+                DateTime CreatedAt, DateTime? StartedAt, DateTime? FinishedAt, string Ext, string Format)>("""
+                select id, report_code, file_name, status, rows_count, size_bytes, error, created_at, started_at, finished_at, file_ext,
+                       coalesce(request->>'format', 'xlsx') as format
                 from report_exports where user_id = @userId and company_id = @companyId order by id desc limit 50
                 """, new { userId = ctx.UserId(), companyId = ctx.CompanyId() });
             var keep = TimeSpan.FromHours(queue.Options.KeepHours);
@@ -202,7 +239,7 @@ public static class ReportExportEndpoints
                 enabled = queue.Enabled, keep_hours = queue.Options.KeepHours,
                 items = rows.Select(x => new
                 {
-                    id = x.Id, report_code = x.ReportCode, report_title = ReportEngineSources.Find(x.ReportCode)?.Title ?? x.ReportCode, file_name = x.FileName + "." + x.Ext, format = x.Ext == "xlsx" ? "xlsx" : "csv",
+                    id = x.Id, report_code = x.ReportCode, report_title = ReportEngineSources.Find(x.ReportCode)?.Title ?? x.ReportCode, file_name = x.FileName + "." + x.Ext, format = x.Format,
                     status = x.Status, rows = x.Rows, size = x.Size, error = x.Error, created_at = x.CreatedAt, started_at = x.StartedAt, finished_at = x.FinishedAt,
                     expires_at = (x.FinishedAt ?? x.CreatedAt) + keep,
                 }),

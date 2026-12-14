@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: PDF nhiều tệp cho bảng lớn (động cơ báo cáo, đợt 3 phần 18)
+- Người dùng: "làm tiếp" → mục đã đề xuất. Migration **199** (ràng buộc `report_exports.file_ext` thêm pdf; kế tiếp 200).
+- API: `format: "pdf"` (chỉ xuất nền). `ReportExportRules.Format / Parts / PartName / PartSubtitle`; `ExportPdfAsync` — chạy như Excel, chia phần PdfRowsPerFile (mặc định
+  10.000 = Pdf.MaxRows), quá PdfMaxFiles (50) → lỗi; 1 phần → .pdf, nhiều → zip ghi dần từng tệp. Worker chọn theo request.format (Task.Run cho PDF); danh sách trả
+  format theo request. Định dạng lạ → 400 "chỉ là xlsx, csv hoặc pdf".
+- Web: PDF khi màn hình bị cắt hoặc quá 10.000 dòng → xuất nền nhiều tệp (máy chủ tắt xuất nền thì báo như cũ).
+- Test: unit +1 (Report_export_pdf_parts_and_format) + cấu hình — 1332 / 1332; tsc sạch; t240 bước 16 (PDF một phần .pdf, %PDF, không nền / định dạng lạ 400; sửa bước 15
+  dùng định dạng lạ "xls") — DONE, clean (mốc `1 1088996989643.00/818 2 5 0`, report_exports 0); `tests/load/engine_pdf.py` mới (erp_load, API 5192, pypdf): doanh số
+  03/2025 từng dòng 22.026 dòng → zip 3 tệp (295 / 295 / 60 trang, "Phần i / 3", TỔNG CỘNG chỉ ở phần cuối), 9,1 s, 4,5 MB — ALL OK; API với
+  ReportExport__PdfMaxFiles=2 → lỗi vượt số tệp — ALL OK; ui/erp-243-shot.js thêm bước PDF (tự tải .pdf) ALL OK; erp-241 ALL OK.
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: xuất CSV không giới hạn dòng (động cơ báo cáo, đợt 3 phần 17)
 - Người dùng: "làm tiếp" → mục đã đề xuất. Migration **198** `report_exports.file_ext` (xlsx | csv | zip; kế tiếp 199).
 - API: POST /report-engine/<mã>/xlsx `format: "csv"` (chỉ xuất nền — không kèm background → 400; định dạng khác → 400). `ReportEngineCsv` (mới): Field / Text / Num

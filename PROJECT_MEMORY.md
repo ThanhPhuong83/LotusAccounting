@@ -959,6 +959,9 @@
 - CSV (198): cùng POST .../xlsx với `format: "csv"` (chỉ kèm `background: true`). RFC 4180, UTF-8 BOM, số bất biến không phân cách nghìn, ngày yyyy-MM-dd,
   ô chữ đầu = + - @ thêm dấu ' (chặn công thức). Liệt kê từng dòng (ReportEngineCsv.Streamable: nguồn SQL, không cộng nhóm / so sánh / sắp theo chỉ tiêu) đọc luồng
   BuildSql tới CsvMaxRows, cộng dồn TỔNG CỘNG; còn lại dựng như Excel + cột "Loại dòng". Tệp tạm → zip khi > CsvZipAboveMB; `file_ext` xlsx | csv | zip.
+- PDF nhiều tệp (199): `format: "pdf"` chỉ xuất nền; dựng như Excel (500.000 dòng) rồi chia ReportExportRules.Parts theo PdfRowsPerFile, mỗi phần Pdf.WriteTable với
+  tiêu đề phụ "Phần i / n — dòng a – b / tổng"; 1 phần → .pdf, nhiều → zip ("<tên> - phần 01 của n.pdf"). Định dạng của việc đọc từ `request->>'format'`
+  (file_ext chỉ là đuôi tệp kết quả — zip dùng chung CSV / PDF). Dựng PDF chạy Task.Run trong worker để quá hạn / huỷ trả việc về được.
 
 ## Trung tâm báo cáo / phân quyền từng báo cáo (195)
 - Màn báo cáo mới: thêm vào `Domain/ReportCatalog.Data.cs` (mã = khoá màn hình, phân hệ / quyền đúng registry — unit test kiểm) kèm đường dẫn API **riêng** của báo cáo

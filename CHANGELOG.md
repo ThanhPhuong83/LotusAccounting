@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: PDF nhiều tệp cho bảng lớn
+- Bấm **PDF** khi bảng quá 10.000 dòng (kể cả khi màn hình bị cắt 20.000 dòng) không còn báo lỗi: máy chủ xuất nền, chia thành nhiều tệp PDF mỗi tệp tối đa
+  10.000 dòng, gói vào một tệp zip, tự tải về khi xong. Mỗi tệp đủ tiêu đề và ghi "Phần i / n — dòng a – b / tổng"; TỔNG CỘNG ở phần cuối.
+- Mỗi lần xuất tối đa 50 tệp PDF (cấu hình được); quá thì báo dùng Excel / CSV hoặc thu hẹp điều kiện.
+
 ## 2026-12-14 — Báo cáo phân tích: xuất CSV không giới hạn dòng
 - Nút **CSV** trên báo cáo phân tích (khi máy chủ bật xuất nền): xuất nền, tệp tự tải về khi xong, có trong **Tệp xuất**. CSV chuẩn (UTF-8, dấu phẩy, số dạng
   1234.5, ngày yyyy-mm-dd), một dòng tiêu đề cột — dùng cho công cụ phân tích / nạp dữ liệu.

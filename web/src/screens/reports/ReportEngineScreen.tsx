@@ -435,6 +435,16 @@ export function ReportEngineScreen({ code }: { code: string }) {
   async function runExport(kind: ExportKind) {
     if (!data) return;
     const codesShown = () => [...(shown!.label ? ['label'] : []), ...shown!.detail.map((c) => c.code), ...shown!.measures.map((m) => m.code)];
+    // PDF quá 10.000 dòng (199): máy chủ xuất nền, chia nhiều tệp PDF (mỗi tệp tối đa 10.000 dòng), gói zip.
+    const queuePdf = async () => {
+      try {
+        await queueExport(code, { query: lastQuery.current, columns: codesShown(), format: 'pdf', title: title.toUpperCase(), subtitle,
+          label_title: labelTitle || null, file_name: `${title} ${data.from.slice(0, 10)}_${data.to.slice(0, 10)}` });
+        toast(`Bảng quá ${EXPORT_MAX_ROWS.pdf.toLocaleString('vi-VN')} dòng — đã đưa vào hàng chờ xuất PDF nhiều tệp (mỗi tệp tối đa ${EXPORT_MAX_ROWS.pdf.toLocaleString('vi-VN')} dòng, gói zip); tệp tự tải về khi xong.`, 'info');
+      } catch (e) {
+        toast(errorText(e), 'error');
+      }
+    };
     // CSV (198): luôn xuất nền ở máy chủ — liệt kê từng dòng thì không giới hạn 20.000 / 500.000 dòng; cột theo màn hình.
     if (kind === 'csv') {
       try {
@@ -448,7 +458,11 @@ export function ReportEngineScreen({ code }: { code: string }) {
     }
     // Màn hình bị cắt ở giới hạn dòng: Excel do máy chủ chạy lại báo cáo và ghi tệp (tối đa export_max_rows dòng); PDF không in được bảng lớn như vậy.
     if (data.truncated) {
-      if (kind === 'pdf') { toast(`Kết quả quá ${data.max_rows.toLocaleString('vi-VN')} dòng — PDF không in được, hãy dùng Excel hoặc thu hẹp điều kiện.`, 'error'); return; }
+      if (kind === 'pdf') {
+        if (data.background_export) await queuePdf();
+        else toast(`Kết quả quá ${data.max_rows.toLocaleString('vi-VN')} dòng — PDF không in được, hãy dùng Excel hoặc thu hẹp điều kiện.`, 'error');
+        return;
+      }
       const codes = codesShown();
       const body = {
         query: lastQuery.current, columns: codes, title: title.toUpperCase(), subtitle, label_title: labelTitle || null, file_name: `${title} ${data.from.slice(0, 10)}_${data.to.slice(0, 10)}`,
@@ -468,6 +482,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
       return;
     }
     const t = table();
+    if (kind === 'pdf' && t.rows.length > EXPORT_MAX_ROWS.pdf && data.background_export) { await queuePdf(); return; }
     if (t.rows.length > EXPORT_MAX_ROWS[kind]) { toast(`Quá ${EXPORT_MAX_ROWS[kind]} dòng — thu hẹp điều kiện hoặc bỏ dòng chi tiết.`, 'error'); return; }
     try {
       await (kind === 'xlsx' ? exportXlsx : exportPdf)(`${title} ${data.from.slice(0, 10)}_${data.to.slice(0, 10)}`, title.toUpperCase(), t.cols, t.rows, null, subtitle);

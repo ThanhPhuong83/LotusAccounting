@@ -267,13 +267,13 @@ public class OpsTests
     public void Report_export_options_and_file_name()
     {
         var def = ReportExportOptions.From(new ConfigurationBuilder().Build());
-        Assert.Equal(new ReportExportOptions(1, 24, 30, 3, 5_000_000, 20), def);
+        Assert.Equal(new ReportExportOptions(1, 24, 30, 3, 5_000_000, 20, 10_000, 50), def);
         var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ReportExport:Workers"] = "0", ["ReportExport:KeepHours"] = "72", ["ReportExport:TimeoutMinutes"] = "0", ["ReportExport:MaxActivePerUser"] = "abc",
-            ["ReportExport:CsvMaxRows"] = "100", ["ReportExport:CsvZipAboveMB"] = "0",
+            ["ReportExport:CsvMaxRows"] = "100", ["ReportExport:CsvZipAboveMB"] = "0", ["ReportExport:PdfRowsPerFile"] = "20000", ["ReportExport:PdfMaxFiles"] = "5",
         }).Build();
-        Assert.Equal(new ReportExportOptions(0, 72, 30, 3, 100, 0), ReportExportOptions.From(cfg));        // 0 = tắt xuất nền; ngoài khoảng / sai → mặc định
+        Assert.Equal(new ReportExportOptions(0, 72, 30, 3, 100, 0, 10_000, 5), ReportExportOptions.From(cfg));   // PDF tối đa 10.000 dòng mỗi tệp        // 0 = tắt xuất nền; ngoài khoảng / sai → mặc định
         Assert.Equal(1, ReportExportOptions.From(new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?> { ["ReportExport:Workers"] = "99" }).Build()).Workers);
         Assert.Equal("Doanh số 2026-01-01_2026-12-31", ReportExportRules.FileName("  Doanh số 2026-01-01_2026-12-31 ", "X"));
@@ -281,5 +281,25 @@ public class OpsTests
         Assert.Equal("ab", ReportExportRules.FileName("a/b", "X").Replace("\\", ""));
         Assert.Equal("bao-cao", ReportExportRules.FileName("///", ""));
         Assert.Equal(150, ReportExportRules.FileName(new string('x', 400), "X").Length);
+    }
+
+    [Fact]
+    public void Report_export_pdf_parts_and_format()
+    {
+        Assert.Equal([(0, 10_000), (10_000, 10_000), (20_000, 5)], ReportExportRules.Parts(20_005, 10_000));
+        Assert.Equal([(0, 3)], ReportExportRules.Parts(3, 10_000));
+        Assert.Equal([(0, 0)], ReportExportRules.Parts(0, 10_000));
+        Assert.Equal([(0, 10_000)], ReportExportRules.Parts(10_000, 10_000));
+        Assert.Equal("Doanh số - phần 03 của 12", ReportExportRules.PartName("Doanh số", 2, 12));
+        Assert.Equal("X - phần 1 của 3", ReportExportRules.PartName("X", 0, 3));
+        Assert.Equal("Từ 01/01 · Phần 1 / 3 — dòng 1 – 10.000 / 20.005 (TỔNG CỘNG ở phần cuối)",
+            ReportExportRules.PartSubtitle("Từ 01/01", 0, 3, 0, 10_000, 20_005));
+        Assert.Equal("Phần 3 / 3 — dòng 20.001 – 20.005 / 20.005", ReportExportRules.PartSubtitle(null, 2, 3, 20_000, 5, 20_005));
+        static System.Text.Json.JsonElement B(string json) => System.Text.Json.JsonDocument.Parse(json).RootElement;
+        Assert.Equal("xlsx", ReportExportRules.Format(B("{}")));
+        Assert.Equal("xlsx", ReportExportRules.Format(B("""{"format":null}""")));
+        Assert.Equal("pdf", ReportExportRules.Format(B("""{"format":"pdf"}""")));
+        Assert.Throws<ErpException>(() => ReportExportRules.Format(B("""{"format":"doc"}""")));
+        Assert.Throws<ErpException>(() => ReportExportRules.Format(B("""{"format":1}""")));
     }
 }

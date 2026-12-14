@@ -82,6 +82,17 @@ const cid = Number(process.argv[2]);
     await csvRow.getByRole('button', { name: 'Xoá' }).click(); await pg.waitForTimeout(600);
     await pg.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
 
+    // PDF xuất nền (199): ít dòng → một tệp .pdf tự tải về (nhiều phần → zip, kiểm ở tests/load/engine_pdf.py).
+    const [dl4] = await Promise.all([
+      pg.waitForEvent('download', { timeout: 20000 }),
+      queue({ query: q, columns: [], format: 'pdf', title: 'DOANH SO PDF', file_name: 'T243 pdf' }),
+    ]);
+    const pb = require('fs').readFileSync(await dl4.path());
+    say(dl4.suggestedFilename() === 'T243 pdf.pdf' && pb.subarray(0, 5).toString() === '%PDF-', 'PDF xuất nền tự tải về ' + dl4.suggestedFilename());
+    await pg.getByRole('button', { name: 'Tệp xuất' }).click(); await pg.waitForTimeout(800);
+    await tb.locator('tbody tr', { hasText: 'T243 pdf.pdf' }).getByRole('button', { name: 'Xoá' }).click(); await pg.waitForTimeout(600);
+    await pg.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
+
     say(errs.filter((e) => !e.includes('/auth/') && !e.includes('/api/todo')).length === 0, 'không lỗi trang / API: ' + errs.join(' | '));
   } finally {
     await browser.close();

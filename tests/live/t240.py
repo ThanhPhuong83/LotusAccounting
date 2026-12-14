@@ -621,7 +621,18 @@ if step == "run":
                                                                   "background": True})
     check("zz" in wait_export(c["id"])["error"], "CSV mã cột lạ → lỗi ghi vào việc")
     call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "format": "csv"}, expect=400)
-    call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "format": "pdf", "background": True}, expect=400)
+    call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "format": "xls", "background": True}, expect=400)
+    call("DELETE", f"/report-engine/exports/{c['id']}")
+
+    # 16. PDF nhiều tệp (199, chỉ xuất nền): ít dòng → một tệp .pdf; nhiều phần (mỗi phần 10.000 dòng) → zip — kiểm ở tests/load/engine_pdf.py.
+    c = call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31", "group1": "item", "detail": True},
+                                                                  "columns": [], "format": "pdf", "background": True, "title": "DOANH SO PDF", "file_name": "t240 pdf"})
+    it = wait_export(c["id"])
+    check(it["status"] == "done" and it["file_name"] == "t240 pdf.pdf" and it["format"] == "pdf", f"PDF một phần xong: {it['file_name']} {it['rows']} dòng")
+    pdf = getfile(f"/report-engine/exports/{c['id']}/file")
+    check(pdf[:5] == b"%PDF-" and len(pdf) == it["size"], f"tệp PDF {len(pdf):,} byte")
+    call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "format": "pdf"}, expect=400)
+    call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "format": "doc", "background": True}, expect=400)
     call("DELETE", f"/report-engine/exports/{c['id']}")
     print("DONE")
 
