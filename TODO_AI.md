@@ -18,7 +18,7 @@
   `trg_change_log`; phân vùng / lưu trữ lạnh khi bảng lớn; lịch sử thay đổi trên màn cấu hình hệ thống từng mục.
 - C2 nhật ký lỗi (192) còn có thể: nút "Gửi ngay" thư báo lỗi; báo qua kênh chat (D2 / D4 webhook); bản đồ nguồn (source map) để stack web bản build trỏ đúng tệp .tsx;
   ghi thời gian xử lý chậm (cảnh báo hiệu năng); tự đóng nhóm Bỏ qua lâu không lặp; quyền riêng "xem nhật ký lỗi" tách khỏi sys.admin.
-- C3 vận hành (193) còn có thể: bật / tắt / đổi chu kỳ tác vụ nền trên màn hình (hiện ở erp.env); đo ổ đĩa của máy chủ CSDL khác máy (agent / pg_stat); báo qua chat (D4);
+- C3 vận hành (193) còn có thể: ~~bật / tắt / đổi chu kỳ tác vụ nền trên màn hình~~ (xong 14/12 — 213: tạm dừng / chu kỳ riêng; bật tác vụ tắt trong cấu hình vẫn ở erp.env); đo ổ đĩa của máy chủ CSDL khác máy (agent / pg_stat); báo qua chat (D4);
   chỉ số hiệu năng (thời gian phản hồi, kết nối CSDL, hàng đợi); thời hạn giữ bản sao lưu theo tầng (ngày / tuần / tháng); khôi phục thử cả tệp trên kho S3.
 - C4 lịch sử nhập (194) còn có thể: ghi cả nhập lương / nhân viên từ Excel (hiện chỉ đọc, chưa ghi lịch sử), nhập kho kiến thức AI; hoàn tác nhập danh mục (cần dấu trạng thái
   từng bản ghi + kiểm tra đã dùng); mở chứng từ từ danh sách chứng từ tạo ra; thống kê lỗi nhập hay gặp theo cột; giữ tệp theo loại nhập.

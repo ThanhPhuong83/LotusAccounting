@@ -59,6 +59,7 @@ builder.Services.AddSingleton<OcrService>();
 // Tác vụ nền (193): một bộ lập lịch cho mọi tác vụ — ghi trạng thái / lịch sử, chạy tay, cảnh báo ở màn Vận hành hệ thống.
 builder.Services.AddSingleton<JobRegistry>();
 builder.Services.AddSingleton<JobRunner>();
+builder.Services.AddSingleton<JobControl>();
 builder.Services.AddSingleton<OpsService>();
 builder.Services.AddSingleton<ImportHistoryService>();
 builder.Services.AddSingleton<ReportGate>();

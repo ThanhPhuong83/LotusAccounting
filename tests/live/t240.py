@@ -1305,6 +1305,58 @@ if step == "run":
     finally:
         call("PUT", "/admin/login-security/policy", orig_lp)
         smtp3.terminate()
+
+    # 27. Điều khiển tác vụ nền trên màn hình (213): kiểm dữ liệu (tạm dừng thiếu lý do, chu kỳ < 5 giây, tác vụ theo dõi không tạm dừng, tác vụ không có,
+    # tác vụ tắt trong cấu hình); chu kỳ riêng 5 giây cho "error-notify" → chạy dày ngay; tạm dừng → không chạy theo lịch (chạy tay vẫn được); bỏ tạm dừng → chạy ngay;
+    # trở về theo cấu hình máy chủ → xoá điều khiển. Nhật ký kiểm toán / thay đổi của lần điều khiển giữ nguyên.
+    def ops_job(k):
+        return next(j for j in call("GET", "/admin/ops/status")["jobs"] if j["key"] == k)
+    def runs(k):
+        return int(sql(f"select coalesce((select runs_total from job_status where job = '{k}'), 0)"))
+    JK = "error-notify"
+    try:
+        for body, why in (({"paused": True, "interval_seconds": None, "note": " "}, "tạm dừng thiếu lý do"), ({"paused": False, "interval_seconds": 4, "note": None}, "chu kỳ 4 giây")):
+            e = call("PUT", f"/admin/ops/jobs/{JK}/control", body, expect=400)
+            check(bool(e.get("message")), f"điều khiển sai ({why}) → 400: {e['message'][:50]}")
+        e = call("PUT", "/admin/ops/jobs/ops-monitor/control", {"paused": True, "interval_seconds": None, "note": "thu"}, expect=400)
+        check("theo dõi" in e["message"], "không tạm dừng tác vụ theo dõi vận hành")
+        call("PUT", "/admin/ops/jobs/khong-co/control", {"paused": False, "interval_seconds": None, "note": None}, expect=404)
+        off = [j for j in call("GET", "/admin/ops/status")["jobs"] if not j["enabled"]]
+        if off:
+            e = call("PUT", f"/admin/ops/jobs/{off[0]['key']}/control", {"paused": False, "interval_seconds": 60, "note": None}, expect=400)
+            check("cấu hình máy chủ" in e["message"], f"tác vụ tắt trong cấu hình ({off[0]['key']}) → không điều khiển được")
+        call("PUT", f"/admin/ops/jobs/{JK}/control", {"paused": False, "interval_seconds": 5, "note": "Thu chu ky ngan"}, token=U, expect=403)
+        j0 = ops_job(JK)
+        check(j0["default_interval_seconds"] == 60 and j0["custom_interval_seconds"] is None and not j0["paused"], "mặc định: chu kỳ máy chủ 1 phút, không điều khiển")
+        call("PUT", f"/admin/ops/jobs/{JK}/control", {"paused": False, "interval_seconds": 5, "note": "Thu chu ky ngan"})
+        j1 = ops_job(JK)
+        check(j1["interval_seconds"] == 5 and j1["custom_interval_seconds"] == 5 and j1["interval_label"] == "5 giây" and j1["control_by"] == "admin",
+              f"chu kỳ riêng 5 giây: {j1['interval_label']}, đặt bởi {j1['control_by']}")
+        r0 = runs(JK); time.sleep(16); r1 = runs(JK)
+        check(r1 - r0 >= 2, f"chu kỳ 5 giây áp dụng ngay: {r1 - r0} lần trong 16 giây")
+        call("PUT", f"/admin/ops/jobs/{JK}/control", {"paused": True, "interval_seconds": 5, "note": "Bao tri may chu thu"})
+        time.sleep(2); r2 = runs(JK); time.sleep(11); r3 = runs(JK)
+        j2 = ops_job(JK)
+        check(r3 == r2 and j2["paused"] and j2["control_note"] == "Bao tri may chu thu" and not j2["overdue"], f"tạm dừng → không chạy theo lịch ({r3 - r2} lần trong 11 giây)")
+        chk = next(c for c in call("GET", "/admin/ops/status")["checks"] if c["key"] == "job:" + JK)
+        check(chk["level"] == "ok" and "Tạm dừng" in chk["message"], f"mục kiểm tra vận hành: {chk['message'][:60]}")
+        call("POST", f"/admin/ops/jobs/{JK}/run", expect=202)
+        for _ in range(40):
+            if runs(JK) > r3: break
+            time.sleep(0.25)
+        check(runs(JK) == r3 + 1, "tạm dừng vẫn chạy tay được")
+        r4 = runs(JK)
+        call("PUT", f"/admin/ops/jobs/{JK}/control", {"paused": False, "interval_seconds": 600, "note": None})
+        for _ in range(40):
+            if runs(JK) > r4: break
+            time.sleep(0.25)
+        check(runs(JK) == r4 + 1, "bỏ tạm dừng → chạy ngay một lần (chu kỳ 10 phút)")
+        check(sql(f"select count(*) from change_log where table_name = 'job_overrides' and row_id = '{JK}' and id > {st['cl_from']}") == "3", "nhật ký thay đổi: 3 lần điều khiển")
+    finally:
+        call("PUT", f"/admin/ops/jobs/{JK}/control", {"paused": False, "interval_seconds": None, "note": None})
+    j3 = ops_job(JK)
+    check(j3["custom_interval_seconds"] is None and not j3["paused"] and j3["interval_seconds"] == 60 and sql("select count(*) from job_overrides") == "0",
+          "trở về theo cấu hình máy chủ → xoá điều khiển")
     print("DONE")
 
 elif step == "clean":

@@ -11,7 +11,7 @@ namespace ScarletSails.Erp.Api.Features;
 /// Vận hành hệ thống (193): đánh giá sao lưu / khôi phục thử (script máy chủ ghi ops_backup_runs), tác vụ nền, lỗi, ổ đĩa;
 /// giữ trạng thái cảnh báo (ops_alerts) để email không gửi lặp; dọn lịch sử tác vụ cũ.
 /// </summary>
-public sealed class OpsService(Db db, JobRegistry registry, AttachmentStore store, IConfiguration config, IHostEnvironment env)
+public sealed class OpsService(Db db, JobRegistry registry, JobControl control, AttachmentStore store, IConfiguration config, IHostEnvironment env)
 {
     public static readonly DateTime AppStartedAt = Process.GetCurrentProcess().StartTime.ToUniversalTime();
 
@@ -36,8 +36,13 @@ public sealed class OpsService(Db db, JobRegistry registry, AttachmentStore stor
                    consecutive_errors as "ConsecutiveErrors", runs_total as "RunsTotal", running as "Running"
             from job_status
             """)).ToDictionary(r => r.Job);
-        return registry.All.Select(j => new JobView(j.Key, j.Label, j.Description, j.Interval, j.Enabled, j.Enabled ? null : j.DisabledReason,
-            st.GetValueOrDefault(j.Key))).ToList();
+        await control.RefreshAsync(false);
+        return registry.All.Select(j =>
+        {
+            var o = control.Get(j.Key);
+            return new JobView(j.Key, j.Label, j.Description, control.Interval(j), j.Enabled, j.Enabled ? null : j.DisabledReason,
+                st.GetValueOrDefault(j.Key), o?.Paused == true, o?.Note, j.Interval);
+        }).ToList();
     }
 
     /// <summary>Ổ đĩa của máy chủ API: thư mục ứng dụng, thư mục tệp đính kèm, thư mục khoá mã hoá — các thư mục chung một ổ gộp một dòng.</summary>
@@ -216,11 +221,15 @@ public sealed class OpsService(Db db, JobRegistry registry, AttachmentStore stor
     }
 }
 
+public sealed record JobControlInput(bool Paused, int? IntervalSeconds, string? Note);
+
 public static class OpsEndpoints
 {
-    private static object JobJson(JobView j, bool running, DateTime now) => new
+    private static object JobJson(JobView j, bool running, DateTime now, JobControl.Row? ctl) => new
     {
         key = j.Key, label = j.Label, description = j.Description, interval_seconds = (long)j.Interval.TotalSeconds, interval_label = OpsRules.Interval(j.Interval),
+        default_interval_seconds = (long)(j.DefaultInterval ?? j.Interval).TotalSeconds, default_interval_label = OpsRules.Interval(j.DefaultInterval ?? j.Interval),
+        custom_interval_seconds = ctl?.IntervalSeconds, paused = j.Paused, control_note = ctl?.Note, control_at = ctl?.UpdatedAt, control_by = ctl?.UpdatedByName,
         enabled = j.Enabled, disabled_reason = j.DisabledReason, running = running || j.Status?.Running == true,
         overdue = OpsRules.Overdue(j, now, OpsService.AppStartedAt), stuck = OpsRules.Stuck(j, now),
         last_started_at = j.Status?.LastStartedAt, last_finished_at = j.Status?.LastFinishedAt, last_status = j.Status?.LastStatus,
@@ -232,7 +241,7 @@ public static class OpsEndpoints
     {
         var g = root.MapGroup("/admin/ops").RequireAuthorization().CompanyScope().RequirePerm(Perm.SysAdmin);
 
-        g.MapGet("/status", async (Db db, OpsService svc, JobRunner runner) =>
+        g.MapGet("/status", async (Db db, OpsService svc, JobRunner runner, JobControl control) =>
         {
             await using var conn = await db.OpenAsync();
             var cfg = await OpsService.SettingsAsync(conn);
@@ -249,7 +258,7 @@ public static class OpsEndpoints
                 level, checks,
                 backups = await OpsService.BackupRunsAsync(conn, "backup", 20),
                 drills = await OpsService.BackupRunsAsync(conn, "restore_drill", 10),
-                jobs = snap.Jobs.Select(j => JobJson(j, runner.IsRunning(j.Key), now)),
+                jobs = snap.Jobs.Select(j => JobJson(j, runner.IsRunning(j.Key), now, control.Get(j.Key))),
                 disks = snap.Disks.Select(d => new { label = d.Label, path = d.Path, total_bytes = d.TotalBytes, free_bytes = d.FreeBytes, free_pct = d.FreePct }),
                 db_size = await conn.ExecuteScalarAsync<long>("select pg_database_size(current_database())"),
                 errors_24h = snap.Errors24h, app_started_at = OpsService.AppStartedAt,
@@ -284,6 +293,36 @@ public static class OpsEndpoints
             await using var conn = await db.OpenAsync();
             await Audit.WriteAsync(conn, null, null, ctx.UserId(), "run", "job", 0, $"chạy ngay tác vụ nền {def.Label} ({def.Key})");
             return Results.Accepted();
+        });
+
+        // Tạm dừng / chu kỳ riêng (213). Tác vụ tắt trong cấu hình máy chủ không điều khiển được ở đây.
+        g.MapPut("/jobs/{key}/control", async (string key, HttpContext ctx, Db db, JobRegistry reg, JobControl control, JobControlInput i) =>
+        {
+            var def = reg.Get(key) ?? throw new ErpException("Không có tác vụ này.", 404);
+            if (!def.Enabled) throw new ErpException($"Tác vụ đang tắt trong cấu hình máy chủ ({def.DisabledReason}) — bật trong cấu hình máy chủ trước.");
+            var note = string.IsNullOrWhiteSpace(i.Note) ? null : i.Note.Trim();
+            var errs = JobControlRules.Validate(i.Paused, i.IntervalSeconds, note);
+            if (errs.Count > 0) throw new ErpException(string.Join(" ", errs));
+            if (def.Key == OpsRules.MonitorJob && i.Paused)
+                throw new ErpException("Không tạm dừng tác vụ theo dõi vận hành — nó gửi cảnh báo khi các tác vụ khác ngừng chạy.");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            if (JobControlRules.IsDefault(i.Paused, i.IntervalSeconds, note))
+                await conn.ExecuteAsync("delete from job_overrides where job = @key", new { key }, tx);
+            else
+                await conn.ExecuteAsync("""
+                    insert into job_overrides (job, paused, interval_seconds, note, updated_at, updated_by) values (@key, @Paused, @IntervalSeconds, @note, now(), @by)
+                    on conflict (job) do update set paused = excluded.paused, interval_seconds = excluded.interval_seconds, note = excluded.note,
+                        updated_at = now(), updated_by = excluded.updated_by
+                    """, new { key, i.Paused, i.IntervalSeconds, note, by = ctx.UserId() }, tx);
+            var interval = JobControlRules.Effective(def.Interval, i.IntervalSeconds);
+            await Audit.WriteAsync(conn, tx, null, ctx.UserId(), "update", "job", 0,
+                $"điều khiển tác vụ nền {def.Label} ({def.Key}): {(i.Paused ? "tạm dừng" : "chạy theo lịch")}, chu kỳ {OpsRules.Interval(interval)}"
+                + (i.IntervalSeconds is null ? " (theo cấu hình máy chủ)" : "") + (note is null ? "" : $" — {note}"));
+            await tx.CommitAsync();
+            await control.RefreshAsync(true);
+            control.Wake(def.Key);
+            return Results.Ok();
         });
 
         g.MapPost("/check-now", async (HttpContext ctx, JobRegistry reg, JobRunner runner) =>

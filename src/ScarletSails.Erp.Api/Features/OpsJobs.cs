@@ -6,7 +6,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 /// <summary>
-/// Một tác vụ nền (193). Bật / chu kỳ theo cấu hình máy chủ như trước (giữ nguyên khoá cấu hình). LogEveryRun = false: chỉ ghi lịch sử lần có việc / lỗi / chạy tay
+/// Một tác vụ nền (193). Bật / chu kỳ theo cấu hình máy chủ như trước (giữ nguyên khoá cấu hình); màn hình tạm dừng / đặt chu kỳ riêng (213, JobControl). LogEveryRun = false: chỉ ghi lịch sử lần có việc / lỗi / chạy tay
 /// (tác vụ chạy dày). LoggerCategory: tên logger khi lỗi — nhật ký lỗi gom theo tên này. QuietErrors: lỗi ghi mức Warning (tác vụ của chính nhật ký lỗi).
 /// </summary>
 public sealed record JobDef(string Key, string Label, string Description, TimeSpan Interval, TimeSpan StartDelay, bool Enabled, string? DisabledReason,
@@ -278,8 +278,92 @@ public sealed class JobRunner(Db db, IServiceProvider sp, ILoggerFactory lf, IHo
     }
 }
 
+/// <summary>Điều khiển tác vụ nền đặt trên màn hình (213): tạm dừng / chu kỳ riêng. Đọc lại từ CSDL tối đa mỗi phút (nhiều máy chủ dùng chung CSDL);
+/// đổi trên máy chủ này áp dụng ngay (đánh thức vòng lặp của tác vụ).</summary>
+public sealed class JobControl(Db db, ILogger<JobControl> log)
+{
+    public sealed class Row
+    {
+        public string Job { get; set; } = "";
+        public bool Paused { get; set; }
+        public int? IntervalSeconds { get; set; }
+        public string? Note { get; set; }
+        public DateTime UpdatedAt { get; set; }
+        public int? UpdatedBy { get; set; }
+        public string? UpdatedByName { get; set; }
+    }
+
+    private static readonly TimeSpan RefreshEvery = TimeSpan.FromMinutes(1);
+    private volatile Dictionary<string, Row> _rows = new();
+    private DateTime _loadedAt = DateTime.MinValue;
+    private readonly SemaphoreSlim _loadGate = new(1, 1);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _wake = new();
+
+    public Row? Get(string key) => _rows.GetValueOrDefault(key);
+    public bool Paused(string key) => Get(key)?.Paused == true;
+    public TimeSpan Interval(JobDef def) => JobControlRules.Effective(def.Interval, Get(def.Key)?.IntervalSeconds);
+
+    public async Task RefreshAsync(bool force, CancellationToken ct = default)
+    {
+        if (!force && DateTime.UtcNow - _loadedAt < RefreshEvery) return;
+        await _loadGate.WaitAsync(ct);
+        try
+        {
+            if (!force && DateTime.UtcNow - _loadedAt < RefreshEvery) return;
+            await using var conn = await db.OpenAsync(ct);
+            var rows = await conn.QueryAsync<Row>("""
+                select o.job as "Job", o.paused as "Paused", o.interval_seconds as "IntervalSeconds", o.note as "Note", o.updated_at as "UpdatedAt",
+                       o.updated_by as "UpdatedBy", u.username as "UpdatedByName"
+                from job_overrides o left join users u on u.id = o.updated_by
+                """);
+            var old = _rows;
+            _rows = rows.ToDictionary(r => r.Job);
+            _loadedAt = DateTime.UtcNow;
+            // Thay đổi từ máy chủ khác: đánh thức tác vụ có điều khiển khác trước.
+            foreach (var k in old.Keys.Union(_rows.Keys))
+                if (!Same(old.GetValueOrDefault(k), _rows.GetValueOrDefault(k))) Wake(k);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "Không đọc được điều khiển tác vụ nền — giữ điều khiển cũ.");
+            _loadedAt = DateTime.UtcNow;
+        }
+        finally
+        {
+            _loadGate.Release();
+        }
+    }
+
+    private static bool Same(Row? a, Row? b) => a?.Paused == b?.Paused && a?.IntervalSeconds == b?.IntervalSeconds;
+
+    public void Wake(string key)
+    {
+        var w = _wake.GetOrAdd(key, _ => new SemaphoreSlim(0));
+        if (w.CurrentCount == 0) w.Release();
+    }
+
+    /// <summary>Chờ tới lượt chạy kế của tác vụ: tính lại sau mỗi lần đánh thức / mỗi phút (đổi chu kỳ, tạm dừng / bỏ tạm dừng áp dụng ngay).</summary>
+    public async Task WaitTurnAsync(JobDef def, DateTime lastRunUtc, CancellationToken ct)
+    {
+        var w = _wake.GetOrAdd(def.Key, _ => new SemaphoreSlim(0));
+        var wasPaused = false;
+        while (true)
+        {
+            await RefreshAsync(false, ct);
+            var paused = Paused(def.Key);
+            // Bị tạm dừng trong lúc chờ rồi bỏ tạm dừng → chạy ngay (không đợi hết chu kỳ cũ).
+            if (wasPaused && !paused) return;
+            wasPaused |= paused;
+            var left = JobControlRules.Remaining(lastRunUtc, Interval(def), paused, DateTime.UtcNow);
+            if (left == TimeSpan.Zero) return;
+            var wait = left is TimeSpan l && l < RefreshEvery ? l : RefreshEvery;
+            await w.WaitAsync(wait, ct);
+        }
+    }
+}
+
 /// <summary>Lập lịch mọi tác vụ đang bật: mỗi tác vụ một vòng lặp (chờ khởi động → chạy → chờ chu kỳ).</summary>
-public sealed class JobScheduler(JobRegistry registry, JobRunner runner) : BackgroundService
+public sealed class JobScheduler(JobRegistry registry, JobRunner runner, JobControl control) : BackgroundService
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
         => Task.WhenAll(registry.All.Where(j => j.Enabled).Select(j => LoopAsync(j, stoppingToken)));
@@ -289,15 +373,23 @@ public sealed class JobScheduler(JobRegistry registry, JobRunner runner) : Backg
         try
         {
             await Task.Delay(job.StartDelay, ct);
+            await control.RefreshAsync(true, ct);
             while (!ct.IsCancellationRequested)
             {
+                // Tạm dừng trên màn hình: không chạy theo lịch (chạy tay vẫn được); bỏ tạm dừng → chạy ngay.
+                if (control.Paused(job.Key))
+                {
+                    await control.WaitTurnAsync(job, DateTime.MinValue, ct);
+                    continue;
+                }
                 try { await runner.RunScheduledAsync(job, ct); }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
                 catch
                 {
                     // ExecuteAsync đã ghi lỗi; vòng lặp không được dừng.
                 }
-                await Task.Delay(job.Interval, ct);
+                // Chu kỳ đếm từ lúc chạy xong (như trước); đổi chu kỳ trên màn hình áp dụng ngay cho lượt đang chờ.
+                await control.WaitTurnAsync(job, DateTime.UtcNow, ct);
             }
         }
         catch (OperationCanceledException) { }

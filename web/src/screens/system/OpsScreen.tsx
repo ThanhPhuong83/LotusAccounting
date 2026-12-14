@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, History, Mail, Play, RefreshCw, Save, ShieldCheck } from 'lucide-react';
+import { BookOpen, History, Mail, Play, RefreshCw, Save, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { Dialog, Empty, toast } from '../../components/ui';
 import { errorText, get, post, put } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
@@ -16,6 +16,8 @@ type Job = {
   running: boolean; overdue: boolean; stuck: boolean; last_started_at: string | null; last_finished_at: string | null; last_status: string | null;
   last_items: number | null; last_message: string | null; last_error: string | null; last_ok_at: string | null; last_error_at: string | null;
   consecutive_errors: number; runs_total: number;
+  default_interval_seconds: number; default_interval_label: string; custom_interval_seconds: number | null; paused: boolean;
+  control_note: string | null; control_at: string | null; control_by: string | null;
 };
 type Disk = { label: string; path: string; total_bytes: number; free_bytes: number; free_pct: number };
 type Status = {
@@ -52,6 +54,7 @@ export function OpsScreen() {
   const [showSettings, setShowSettings] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [history, setHistory] = useState<Job | null>(null);
+  const [control, setControl] = useState<Job | null>(null);
 
   async function load() {
     setLoading(true);
@@ -107,13 +110,14 @@ export function OpsScreen() {
             <div className="card">
               <div className="el-sec">Tác vụ nền</div>
               <table className="mini-table el-table" data-testid="ops-jobs">
-                <thead><tr><th>Tác vụ</th><th style={{ width: 80 }}>Chu kỳ</th><th style={{ width: 110 }}>Trạng thái</th><th style={{ width: 140 }}>Lần chạy cuối</th>
-                  <th>Kết quả</th><th style={{ width: 170 }} /></tr></thead>
+                <thead><tr><th>Tác vụ</th><th style={{ width: 110 }}>Chu kỳ</th><th style={{ width: 110 }}>Trạng thái</th><th style={{ width: 140 }}>Lần chạy cuối</th>
+                  <th>Kết quả</th><th style={{ width: 210 }} /></tr></thead>
                 <tbody>
                   {s.jobs.map((j) => (
                     <tr key={j.key} data-testid="ops-job" data-key={j.key}>
                       <td><b>{j.label}</b><div className="muted small">{j.description}</div></td>
-                      <td className="small">{j.interval_label}</td>
+                      <td className="small">{j.interval_label}
+                        {j.custom_interval_seconds != null && <div className="muted" data-testid="ops-custom-interval">riêng · máy chủ {j.default_interval_label}</div>}</td>
                       <td><JobBadge j={j} /></td>
                       <td className="small">{j.last_finished_at ? fmtDateTime(j.last_finished_at) : j.enabled ? <span className="muted">chưa chạy</span> : ''}
                         {j.runs_total > 0 && <div className="muted">đã chạy {num(j.runs_total)} lần</div>}</td>
@@ -122,10 +126,13 @@ export function OpsScreen() {
                           ? <span className="el-err">{j.last_error}{j.consecutive_errors > 1 ? ` (${j.consecutive_errors} lần liên tiếp)` : ''}</span>
                           : j.last_message ?? (j.last_status === 'ok' ? <span className="muted">không có việc</span> : '')}
                         {!j.enabled && <span className="muted">Tắt trong cấu hình máy chủ: {j.disabled_reason}</span>}
+                        {j.enabled && j.paused && <div className="muted" data-testid="ops-paused-note">Tạm dừng: {j.control_note}{j.control_by ? ` (${j.control_by}${j.control_at ? ', ' + fmtDateTime(j.control_at) : ''})` : ''}</div>}
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         <button className="btn btn-sm" onClick={() => runJob(j)} disabled={!j.enabled || j.running} data-testid="ops-run"><Play size={13} /> Chạy ngay</button>{' '}
-                        <button className="btn btn-sm" onClick={() => setHistory(j)} data-testid="ops-history"><History size={13} /> Lịch sử</button>
+                        <button className="btn btn-sm" onClick={() => setHistory(j)} data-testid="ops-history"><History size={13} /> Lịch sử</button>{' '}
+                        <button className="btn btn-sm" onClick={() => setControl(j)} disabled={!j.enabled} data-testid="ops-control"
+                          title={j.enabled ? 'Tạm dừng / đổi chu kỳ' : 'Tắt trong cấu hình máy chủ'}><SlidersHorizontal size={13} /></button>
                       </td>
                     </tr>
                   ))}
@@ -206,17 +213,76 @@ export function OpsScreen() {
         </div>
       </div>
       {history && <JobHistoryDialog job={history} onClose={() => setHistory(null)} />}
+      {control && <JobControlDialog job={control} onClose={() => setControl(null)} onSaved={load} />}
     </div>
   );
 }
 
 function JobBadge({ j }: { j: Job }) {
   if (!j.enabled) return <span className="el-badge">Tắt</span>;
+  if (j.paused && !j.running) return <span className="el-badge el-reviewed" data-testid="ops-paused">Tạm dừng</span>;
   if (j.running) return <span className="el-badge el-reviewed">{j.stuck ? 'Chạy quá lâu' : 'Đang chạy'}</span>;
   if (j.last_status === 'error') return <span className="el-badge el-new">Lỗi</span>;
   if (j.overdue) return <span className="el-badge el-reviewed">Quá hạn</span>;
   if (j.last_status === 'ok') return <span className="el-badge el-fixed">Ổn</span>;
   return <span className="el-badge">Chờ chạy</span>;
+}
+
+const UNITS = [['1', 'giây'], ['60', 'phút'], ['3600', 'giờ'], ['86400', 'ngày']] as const;
+
+function splitInterval(sec: number): [number, number] {
+  for (const u of [86400, 3600, 60]) if (sec >= u && sec % u === 0) return [sec / u, u];
+  return [sec, 1];
+}
+
+/** Tạm dừng chạy theo lịch / chu kỳ riêng (213). Chạy tay vẫn được khi tạm dừng. */
+function JobControlDialog({ job, onClose, onSaved }: { job: Job; onClose: () => void; onSaved: () => void }) {
+  const [paused, setPaused] = useState(job.paused);
+  const [custom, setCustom] = useState(job.custom_interval_seconds != null);
+  const [n, u] = splitInterval(job.custom_interval_seconds ?? job.default_interval_seconds);
+  const [num_, setNum] = useState(n);
+  const [unit, setUnit] = useState(u);
+  const [note, setNote] = useState(job.control_note ?? '');
+  const [busy, setBusy] = useState(false);
+  async function save(reset = false) {
+    setBusy(true);
+    try {
+      await put(`/admin/ops/jobs/${job.key}/control`, reset ? { paused: false, interval_seconds: null, note: null }
+        : { paused, interval_seconds: custom ? Math.round(num_ * unit) : null, note: note.trim() || null });
+      toast(reset ? `"${job.label}" trở về theo cấu hình máy chủ.` : `Đã lưu điều khiển "${job.label}".`);
+      onSaved(); onClose();
+    } catch (e) { toast(errorText(e), 'error'); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Dialog title={`Điều khiển tác vụ — ${job.label}`} onClose={onClose} width={560}
+      footer={<>
+        <button className="btn" onClick={() => save(true)} disabled={busy} data-testid="ojc-reset">Theo cấu hình máy chủ</button>
+        <span className="grow" />
+        <button className="btn" onClick={onClose}>Huỷ</button>
+        <button className="btn btn-primary" onClick={() => save()} disabled={busy} data-testid="ojc-save"><Save size={14} /> Lưu</button>
+      </>}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="ojc-form">
+        <label className="fld-check"><input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} data-testid="ojc-paused" />
+          Tạm dừng chạy theo lịch (vẫn chạy tay được; bỏ tạm dừng thì chạy ngay)</label>
+        <label className="fld-check"><input type="checkbox" checked={custom} onChange={(e) => setCustom(e.target.checked)} data-testid="ojc-custom" />
+          Đặt chu kỳ riêng (cấu hình máy chủ: {job.default_interval_label})</label>
+        {custom && (
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input className="inp" type="number" min={1} style={{ width: 110 }} value={num_} onChange={(e) => setNum(Number(e.target.value))} aria-label="Chu kỳ" data-testid="ojc-num" />
+            <select className="inp" style={{ width: 100 }} value={unit} onChange={(e) => setUnit(Number(e.target.value))} aria-label="Đơn vị chu kỳ" data-testid="ojc-unit">
+              {UNITS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            <span className="muted small">5 giây – 7 ngày; áp dụng ngay cho lượt đang chờ.</span>
+          </div>
+        )}
+        <label className="fld"><span>Lý do / ghi chú {paused && <b className="el-err">*</b>}</span>
+          <input className="inp" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} data-testid="ojc-note"
+            placeholder={paused ? 'Bắt buộc khi tạm dừng — ví dụ: bảo trì máy chủ thư' : ''} /></label>
+        <div className="muted small">Thay đổi ghi nhật ký kiểm toán và nhật ký thay đổi. Tác vụ tắt trong cấu hình máy chủ không bật được ở đây.</div>
+      </div>
+    </Dialog>
+  );
 }
 
 function RunBadge({ status }: { status: string }) {

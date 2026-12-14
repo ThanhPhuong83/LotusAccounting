@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Tạm dừng / đổi chu kỳ tác vụ nền trên màn hình
+- **Hệ thống › Vận hành hệ thống › Tác vụ nền**: nút điều khiển mỗi tác vụ — **tạm dừng chạy theo lịch** (bắt buộc ghi lý do; vẫn chạy tay được; bỏ tạm dừng thì chạy ngay) và **chu kỳ riêng** (5 giây – 7 ngày, áp dụng ngay cho lượt đang chờ), nút *Theo cấu hình máy chủ* để trở lại.
+- Bảng hiện chu kỳ đang áp dụng ("riêng · máy chủ …"), nhãn **Tạm dừng** kèm lý do, người đặt, lúc đặt. Tác vụ tạm dừng không bị báo quá hạn; mục kiểm tra vận hành ghi "Tạm dừng chạy theo lịch".
+- Tác vụ tắt trong cấu hình máy chủ vẫn tắt (màn hình không bật được); tác vụ theo dõi vận hành không tạm dừng được. Mỗi lần đổi ghi nhật ký kiểm toán và nhật ký thay đổi.
+
 ## 2026-12-14 — Báo email khi đăng nhập từ thiết bị mới
 - **Hệ thống › Phiên đăng nhập › Chính sách phiên**: ô *Gửi email cho người dùng khi tài khoản đăng nhập từ thiết bị / trình duyệt mới* + chọn đơn vị có cấu hình thư dùng để gửi (bật mà chưa chọn đơn vị → báo lỗi).
 - Mỗi trình duyệt có một mã thiết bị ngẫu nhiên (lưu trong trình duyệt, máy chủ chỉ lưu bản băm); gọi API không có mã thì nhận biết theo trình duyệt. Lần đầu tài khoản đăng nhập chỉ ghi nhận, không báo; thiết bị đã biết không báo lại.

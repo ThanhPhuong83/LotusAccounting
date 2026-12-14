@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 4 (2): điều khiển tác vụ nền trên màn hình (C3)
+- Migration **213** (`job_overrides` job / paused / interval_seconds 5–604800 / note — tạm dừng phải có lý do; trigger nhật ký thay đổi; kế tiếp 214). Domain `JobControlRules` (Validate, Effective, IsDefault, Remaining); `JobView` thêm Paused / PausedNote / DefaultInterval; Overdue bỏ qua tác vụ tạm dừng; Evaluate ghi mục Ổn "Tạm dừng…".
+  `JobControl` (singleton): đọc job_overrides (làm mới mỗi phút — nhiều máy chủ chung CSDL), đánh thức vòng lặp khi đổi; `JobScheduler` chờ bằng `WaitTurnAsync` (tính lại chu kỳ sau mỗi lần đánh thức; tạm dừng trong lúc chờ rồi bỏ → chạy ngay). PUT /admin/ops/jobs/{key}/control (404 tác vụ không có; 400 tác vụ tắt trong cấu hình / tạm dừng ops-monitor); đặt về mặc định → xoá dòng. /admin/ops/status thêm default_interval_*, custom_interval_seconds, paused, control_note/at/by.
+  Web OpsScreen: JobControlDialog (tạm dừng, chu kỳ riêng + đơn vị, lý do), nhãn Tạm dừng.
+- Test: JobControlTests (1505/1505); t240 bước 27 (error-notify 5 giây → chạy dày, tạm dừng → 0 lần, chạy tay được, bỏ tạm dừng → chạy ngay, trả về mặc định) DONE; ui/erp-255-shot.js ALL OK (import-purge, luôn trả về mặc định); erp-237 TẤT CẢ OK; clean về mốc.
+- Để lại có chủ ý: dòng audit_log `update job` "điều khiển tác vụ nền …" và change_log `job_overrides` của lần chạy thử (nhật ký điều khiển — không xoá); job_overrides trống sau test.
+
 ## 2026-12-14 — Claude — Nhóm 4 (1): báo email khi đăng nhập từ thiết bị mới
 - Migration **212** (`login_policy.new_device_alert`, `device_alert_company_id`; bảng `login_devices` user_id + device_hash SHA-256; kế tiếp 213). Domain `DeviceRules` (Hash: X-Erp-Device 16–128 ký tự, không có → băm User-Agent; ShouldAlert; Describe; MethodLabel); `LoginPolicy` thêm 2 trường + kiểm phải chọn đơn vị gửi thư.
   `SystemEndpoints.IssueSessionAsync` (đường cấp phiên duy nhất: mật khẩu / 2 lớp / LDAP / SSO) ghi thiết bị trong giao dịch đăng nhập, sau commit gửi thư nền (Task.Run, Db mới; lỗi ghi log + mail_log kind `new-device`). PurgeAsync xoá thiết bị quá history_days.

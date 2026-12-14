@@ -73,8 +73,35 @@ public sealed class JobStatusRow
     public bool Running { get; set; }
 }
 
-/// <summary>Tác vụ nền như đăng ký trong JobRegistry (chu kỳ / bật theo cấu hình máy chủ) kèm trạng thái lần chạy cuối.</summary>
-public sealed record JobView(string Key, string Label, string Description, TimeSpan Interval, bool Enabled, string? DisabledReason, JobStatusRow? Status);
+/// <summary>Tác vụ nền như đăng ký trong JobRegistry (bật theo cấu hình máy chủ) kèm trạng thái lần chạy cuối. Interval = chu kỳ đang áp dụng
+/// (chu kỳ riêng đặt trên màn hình nếu có — 213), DefaultInterval = chu kỳ cấu hình máy chủ; Paused = tạm dừng chạy theo lịch trên màn hình.</summary>
+public sealed record JobView(string Key, string Label, string Description, TimeSpan Interval, bool Enabled, string? DisabledReason, JobStatusRow? Status,
+    bool Paused = false, string? PausedNote = null, TimeSpan? DefaultInterval = null);
+
+/// <summary>Điều khiển tác vụ nền trên màn hình (213).</summary>
+public static class JobControlRules
+{
+    public const int MinSeconds = 5, MaxSeconds = 604800;
+
+    public static List<string> Validate(bool paused, int? intervalSeconds, string? note)
+    {
+        var errs = new List<string>();
+        if (intervalSeconds is < MinSeconds or > MaxSeconds) errs.Add("Chu kỳ từ 5 giây đến 7 ngày (604800 giây).");
+        if (paused && string.IsNullOrWhiteSpace(note)) errs.Add("Tạm dừng tác vụ phải ghi lý do.");
+        if (note?.Trim().Length > 300) errs.Add("Lý do / ghi chú tối đa 300 ký tự.");
+        return errs;
+    }
+
+    /// <summary>Chu kỳ đang áp dụng: chu kỳ riêng nếu có, không thì chu kỳ cấu hình máy chủ.</summary>
+    public static TimeSpan Effective(TimeSpan configured, int? intervalSeconds) => intervalSeconds is int s ? TimeSpan.FromSeconds(s) : configured;
+
+    /// <summary>Không tạm dừng, không chu kỳ riêng, không ghi chú → bỏ dòng điều khiển (trở về theo cấu hình máy chủ).</summary>
+    public static bool IsDefault(bool paused, int? intervalSeconds, string? note) => !paused && intervalSeconds is null && string.IsNullOrWhiteSpace(note);
+
+    /// <summary>Còn phải chờ bao lâu tới lượt chạy kế (đã tính chu kỳ mới); tạm dừng → null (chờ tới khi bỏ tạm dừng).</summary>
+    public static TimeSpan? Remaining(DateTime lastRunUtc, TimeSpan interval, bool paused, DateTime nowUtc)
+        => paused ? null : lastRunUtc + interval - nowUtc is var d && d > TimeSpan.Zero ? d : TimeSpan.Zero;
+}
 
 public sealed record DiskInfo(string Label, string Path, long TotalBytes, long FreeBytes)
 {
@@ -121,7 +148,7 @@ public static class OpsRules
     /// <summary>Tác vụ quá hạn không chạy: quá 2 chu kỳ + 10 phút kể từ lần bắt đầu cuối (chưa chạy lần nào: kể từ lúc máy chủ khởi động).</summary>
     public static bool Overdue(JobView j, DateTime now, DateTime appStartedAt)
     {
-        if (!j.Enabled || j.Status?.Running == true) return false;
+        if (!j.Enabled || j.Paused || j.Status?.Running == true) return false;
         var since = j.Status?.LastStartedAt is { } s && s > appStartedAt ? s : appStartedAt;
         return now - since > j.Interval * 2 + TimeSpan.FromMinutes(10);
     }
@@ -200,7 +227,9 @@ public static class OpsRules
             // (last_notify_error); nó ngừng chạy thì cũng không ai gửi được cảnh báo — màn hình hiện "lần kiểm tra tự động cuối".
             if (!j.Enabled || j.Key == MonitorJob)
                 continue;
-            if (Stuck(j, now))
+            if (j.Paused && j.Status?.Running != true)
+                list.Add(new(key, "job", Ok, j.Label, $"Tạm dừng chạy theo lịch trên màn hình: {ErrorRules.Cut(j.PausedNote, 200)}"));
+            else if (Stuck(j, now))
                 list.Add(new(key, "job", Warn, j.Label, $"Đang chạy quá lâu (bắt đầu {Ago(j.Status!.LastStartedAt!.Value, now)})."));
             else if (j.Status is { LastStatus: "error" } st)
                 list.Add(new(key, "job", st.ConsecutiveErrors >= cfg.JobErrorStreak ? Crit : Warn, j.Label,

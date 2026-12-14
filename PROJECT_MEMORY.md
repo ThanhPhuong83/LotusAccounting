@@ -983,7 +983,7 @@
 - Tệp gốc dùng chung kho tệp đính kèm theo SHA-256: đổi `AttachmentStore.SweepAsync` thì giữ phần union import_runs (file_deleted_at is null).
 
 ## Vận hành hệ thống / tác vụ nền (193)
-- Tác vụ nền mới KHÔNG viết BackgroundService riêng: thêm `JobDef` vào `JobRegistry` (Features/OpsJobs.cs) — khoá cấu hình bật / chu kỳ, độ trễ khởi động, LogEveryRun
+- Tác vụ nền mới KHÔNG viết BackgroundService riêng: thêm `JobDef` vào `JobRegistry` (Features/OpsJobs.cs) — chu kỳ thật lấy qua `JobControl.Interval(def)` (màn hình có thể đặt chu kỳ riêng / tạm dừng — 213; không đọc `def.Interval` trực tiếp khi cần chu kỳ đang áp dụng); khoá cấu hình bật / chu kỳ, độ trễ khởi động, LogEveryRun
   (false cho tác vụ chạy dày < 5 phút), tên logger (nhật ký lỗi gom theo tên này), `Work` trả `JobResult(số việc, câu tóm tắt, số lỗi, câu lỗi)`. Lỗi: ném ngoại lệ hoặc
   trả Errors > 0; JobRunner ghi job_status / job_runs và LogError. Tác vụ của chính nhật ký lỗi / theo dõi dùng QuietErrors (LogWarning).
 - Sao lưu / khôi phục thử do script máy chủ chạy (deploy/backup-db.sh, restore-drill.sh) và tự ghi `ops_backup_runs` — API không chạy pg_dump. Đổi cột ops_backup_runs
