@@ -820,6 +820,57 @@ if step == "run":
     call("DELETE", f"/custom-reports/{crid}")
     check(sql(f"select count(*) from custom_reports where company_id = {cid}") == "0" and
           sql(f"select count(*) from report_column_prefs where report_code = 'custom/{crid}'") == "0", "xoá báo cáo tự thiết kế + lựa chọn cột")
+
+    # 19. Dashboard BI (204): ô chỉ số (so sánh cùng kỳ năm trước) / cột theo khách hàng (top 1 + Khác) / đường theo tháng / bảng trên báo cáo tự thiết kế;
+    # số liệu khớp báo cáo; mốc ngày as_of; kiểm ô sai; báo cáo nguồn tắt với t240a → ô đó "không có quyền", ô khác vẫn có; giới hạn vai trò; xoá.
+    crid2 = call("POST", "/custom-reports", {**cr, "name": "Lai BI"})["id"]
+    meta = call("GET", "/bi-dashboards/reports")
+    check(any(x["code"] == f"custom/{crid2}" for x in meta["reports"]) and any(p_["code"] == "last_12_months" for p_ in meta["periods"]), "báo cáo cho ô gồm báo cáo tự thiết kế")
+    def wd(kind, report="sales/sales-analysis", measure="revenue", group=None, period="this_year", compare=None, top=None, width=1, title=None):
+        return {"title": title, "report": report, "kind": kind, "measure": measure, "group": group, "period": period, "compare": compare, "top": top,
+                "filters": None, "draft": False, "width": width}
+    ws = [wd("kpi", compare="year", title="Doanh thu năm"), wd("bar", group="partner", top=1, width=2), wd("line", measure="profit", group="month", period="last_12_months", width=3),
+          wd("table", report=f"custom/{crid2}", measure="x1", group="item", width=2), wd("kpi", report="purchase/purchase-analysis", measure="goods")]
+    dash = {"name": "Dieu hanh T240", "description": "Thu nghiem", "widgets": ws, "role_ids": None, "active": True}
+    for bad, why in ((dict(widgets=[]), "không có ô"), (dict(widgets=[wd("pie")]), "dạng lạ"), (dict(widgets=[wd("line", group="partner")]), "đường không theo tháng"),
+                     (dict(widgets=[wd("bar", group="partner", compare="prev")]), "so sánh ở ô cột"), (dict(widgets=[wd("kpi", measure="khong")]), "chỉ tiêu lạ"),
+                     (dict(widgets=[wd("kpi", report="khong/co")]), "báo cáo lạ"), (dict(widgets=[wd("kpi", period="mai")]), "kỳ lạ"), (dict(name=""), "thiếu tên")):
+        e = call("POST", "/bi-dashboards", {**dash, **bad}, expect=400)
+        check(bool(e.get("message")), f"dashboard sai ({why}) → 400: {e['message'][:70]}")
+    call("POST", "/bi-dashboards", dash, token=U, expect=403)
+    did = call("POST", "/bi-dashboards", dash)["id"]
+    d = call("GET", f"/bi-dashboards/{did}/data?as_of=2026-12-31")
+    w0, w1, w2, w3, w4 = d["widgets"]
+    full = total(run("sales/sales-analysis"))
+    check(abs(num(w0["value"]) - num(full["revenue"])) < 0.01 and w0["compare"]["label"] == "Cùng kỳ năm trước" and w0["compare"]["from"][:10] == "2025-01-01",
+          f"ô chỉ số = tổng doanh thu năm ({w0['value']}), so sánh cùng kỳ năm trước")
+    byp = rows(run("sales/sales-analysis", group1="partner"))
+    top1 = max(byp.items(), key=lambda kv: num(kv[1]["revenue"]))
+    check(len(w1["points"]) == (2 if len(byp) > 1 else 1) and w1["points"][0]["label"] == top1[0] and abs(num(w1["points"][0]["value"]) - num(top1[1]["revenue"])) < 0.01
+          and (len(byp) == 1 or w1["points"][1]["other"]), f"ô cột: khách hàng lớn nhất {top1[0]} + Khác")
+    bym = rows(run("sales/sales-analysis", group1="month"))
+    lp = {p_["label"]: num(p_["value"]) for p_ in w2["points"]}
+    check(len(w2["points"]) == 12 and all(abs(lp[k] - num(v["profit"])) < 0.01 for k, v in bym.items()) and sum(lp.values()) - sum(num(v["profit"]) for v in bym.values()) < 0.01
+          and w2["from"][:10] == "2026-01-01" and w2["points"][0]["label"] == "Tháng 01/2026", "ô đường: lãi gộp đủ 12 tháng (tháng không phát sinh = 0)")
+    check(w3["measure"]["code"] == "x1" and len(w3["points"]) >= 1 and w4["measure"]["code"] == "goods", "ô bảng trên báo cáo tự thiết kế; ô mua hàng")
+    d2 = call("GET", f"/bi-dashboards/{did}/data?as_of=2027-06-30")
+    check(d2["widgets"][0]["from"][:10] == "2027-01-01" and num(d2["widgets"][0]["value"]) == 0,
+          "mốc ngày khác → kỳ khác")
+    # t240a: tắt báo cáo mua hàng → ô đó không có quyền, ô khác vẫn có số.
+    call("PUT", "/admin/report-center/settings", {"code": "purchase/purchase-analysis", "enabled": False, "can_export": True, "display_name": None, "role_ids": None})
+    du = call("GET", f"/bi-dashboards/{did}/data?as_of=2026-12-31", token=U)
+    check(du["widgets"][4].get("denied") and "value" not in du["widgets"][4] and abs(num(du["widgets"][0]["value"]) - num(full["revenue"])) < 0.01,
+          f"t240a: ô báo cáo bị tắt → không có quyền ({du['widgets'][4]['error'][:50]}), ô khác vẫn có")
+    sql(f"delete from report_settings where company_id = {cid} and report_code = 'purchase/purchase-analysis'")
+    call("PUT", f"/bi-dashboards/{did}", {**dash, "role_ids": [int(other)]})
+    check(all(x["id"] != did for x in call("GET", "/bi-dashboards", token=U)["items"]), "giới hạn vai trò khác → t240a không thấy")
+    call("GET", f"/bi-dashboards/{did}/data", token=U, expect=403)
+    call("PUT", f"/bi-dashboards/{did}", {**dash, "role_ids": [rid]})
+    check(any(x["id"] == did for x in call("GET", "/bi-dashboards", token=U)["items"]), "vai trò của t240a → thấy")
+    call("DELETE", f"/bi-dashboards/{did}", token=U, expect=403)
+    call("DELETE", f"/bi-dashboards/{did}")
+    call("DELETE", f"/custom-reports/{crid2}")
+    check(sql(f"select count(*) from bi_dashboards where company_id = {cid}") == "0", "xoá dashboard")
     print("DONE")
 
 elif step == "clean":

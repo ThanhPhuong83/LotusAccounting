@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 2b: dashboard BI
+- Migration **204** (`bi_dashboards`: name duy nhất theo đơn vị, widgets jsonb, role_ids, active, created_by; trigger nhật ký thay đổi; kế tiếp 205). Domain `BiRules`
+  (Periods / Range kỳ tương đối, Validate ô: dạng kpi / bar / line / table, chỉ tiêu, chiều — đường cần chiều thời gian, so sánh chỉ ở KPI, top 1–50, lọc, nháp; Args;
+  FillMonths). `BiDashboardEndpoints`: /bi-dashboards (GET, GET reports — báo cáo phân tích + tự thiết kế xem được, GET {id}, GET {id}/data?as_of, POST, PUT, DELETE);
+  ô KPI cộng nhóm theo tháng để CSDL gom rồi lấy TỔNG CỘNG, so sánh chạy lại kỳ EngineCompare.Period; ô lỗi quyền trả denied, không lộ số. ReportEngineEndpoints.ExecuteAsync → public.
+  Web: BiDashboardScreen (danh sách, xem lưới 3 cột: thẻ chỉ số, cột ngang SVG, đường theo tháng có rê chuột + chuyển bảng, hộp thiết kế ô); registry `report/bi`.
+- Test: unit BiDashboardTests (kỳ, chuẩn hoá ô, kiểm ô sai, đủ tháng) — 1389 / 1389; tsc sạch; t240 bước 19 (ô sai 400 ×8, t240a không lập được, KPI = tổng doanh thu năm +
+  so sánh, cột top 1 + Khác, đường đủ 12 tháng khớp báo cáo theo tháng, ô bảng trên báo cáo tự thiết kế, as_of khác, báo cáo tắt với t240a → ô denied còn ô khác có số, giới hạn
+  vai trò, xoá) DONE, clean về mốc; ui/erp-246 (mới, ảnh 246-design / 246-dashboard) / erp-245 / erp-240 / erp-239 ALL OK.
+
 ## 2026-12-14 — Claude — Nhóm 2a: báo cáo tự thiết kế (designer)
 - Migration **203** (`custom_reports`: source_code, name duy nhất theo đơn vị, definition jsonb, role_ids, active, created_by; trigger nhật ký thay đổi; kế tiếp 204).
   Quyền mới `report.design`. Domain `ReportFormula` (bộ phân tích biểu thức an toàn: số, mã chỉ tiêu cộng của nguồn, + − * /, ngoặc, dấu âm; tối đa 300 ký tự / 50 cấp)

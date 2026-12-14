@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-14 — Dashboard BI
+- Màn **Báo cáo › Dashboard BI**: người có quyền thiết kế báo cáo lập dashboard tối đa 12 ô trên lưới 3 cột (rộng 1–3 cột). Mỗi ô lấy số liệu từ một báo cáo
+  phân tích hoặc báo cáo tự thiết kế: **chỉ số** (so sánh kỳ trước / cùng kỳ năm trước, tăng / giảm và %), **biểu đồ cột** (N nhóm lớn nhất + phần còn lại),
+  **biểu đồ đường theo tháng** (đủ các tháng trong kỳ), **bảng**. Kỳ tương đối: hôm nay, tháng / quý / năm này (đến hôm nay), tháng / quý / năm trước, 12 tháng gần nhất;
+  chọn "Số liệu đến ngày" để xem lại mốc khác. Biểu đồ rê chuột xem số, chuyển dạng bảng.
+- Số liệu từng ô theo quyền xem của báo cáo của ô (ô không được xem hiện "không có quyền", các ô khác vẫn hiện); dashboard có thể giới hạn theo vai trò; thay đổi ghi
+  nhật ký thay đổi.
+
 ## 2026-12-14 — Báo cáo tự thiết kế
 - Màn **Báo cáo › Báo cáo tự thiết kế**: người có quyền mới *Thiết kế báo cáo tự định nghĩa* (report.design) lập báo cáo riêng trên một báo cáo phân tích có sẵn
   (nguồn số liệu) — không viết SQL: chọn cộng nhóm 2 cấp, dòng chi tiết, tổng cộng, gồm chứng từ nháp, sắp xếp / N nhóm đầu, so sánh kỳ trước / cùng kỳ năm trước,

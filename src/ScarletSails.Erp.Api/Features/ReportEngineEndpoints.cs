@@ -445,7 +445,7 @@ public static class ReportEngineEndpoints
         return new(Excel.Write(req.Request, company), req.FileName, x.Rows.Count);
     }
 
-    private static async Task<EngineRun> ExecuteAsync(int companyId, Db db, EngineReport r, Func<string, string?> arg, int maxRows)
+    public static async Task<EngineRun> ExecuteAsync(int companyId, Db db, EngineReport r, Func<string, string?> arg, int maxRows)
     {
         var q = ParseRequest(r, arg);
         var (g1, g2, det) = ReportEngineRules.Validate(r, q);
