@@ -116,11 +116,16 @@ public static class ReportEngineEndpoints
             {
                 var body = await ReadBody(ctx);
                 // Xuất nền (197): kiểm tham số ngay, đưa vào hàng chờ — trả mã việc, tệp tải ở /report-engine/exports/<id>/file khi xong.
+                // CSV (198) chỉ xuất nền — có thể rất lớn.
+                var csv = body.TryGetProperty("format", out var fmt) && fmt.ValueKind == JsonValueKind.String && fmt.GetString() == "csv";
+                if (body.TryGetProperty("format", out fmt) && !csv && !(fmt.ValueKind == JsonValueKind.String && fmt.GetString() == "xlsx") && fmt.ValueKind != JsonValueKind.Null)
+                    throw new ErpException("Định dạng xuất chỉ là xlsx hoặc csv.");
                 if (body.TryGetProperty("background", out var bg) && bg.ValueKind == JsonValueKind.True)
                 {
                     var id = await queue.EnqueueAsync(db, r, ctx.CompanyId(), ctx.UserId(), body);
                     return Results.Ok(new { id, status = "queued" });
                 }
+                if (csv) throw new ErpException("CSV chỉ xuất nền — gửi kèm background: true.");
                 var file = await ExportAsync(db, r, ctx.CompanyId(), body);
                 return Results.File(file.Bytes, Excel.ContentType, file.FileName + ".xlsx");
             });
@@ -277,7 +282,56 @@ public static class ReportEngineEndpoints
         ReportEngineRules.Compare(r, q);
     }
 
-    public sealed record ExportFile(byte[] Bytes, string FileName, int Rows);
+    public sealed record ExportFile(byte[] Bytes, string FileName, int Rows, string Ext = "xlsx");
+
+    private static List<string> BodyColumns(JsonElement body) => body.TryGetProperty("columns", out var ce) && ce.ValueKind == JsonValueKind.Array
+        ? ce.EnumerateArray().Select(c => c.ValueKind == JsonValueKind.String ? c.GetString() ?? "" : "").ToList() : [];
+
+    /// <summary>
+    /// CSV (198, chỉ xuất nền): liệt kê từng dòng → đọc luồng tới ReportExport:CsvMaxRows dòng; có cộng nhóm / so sánh / sắp theo chỉ tiêu → bảng như Excel
+    /// (giới hạn Excel.MaxRows). Ghi ra tệp tạm, lớn hơn ReportExport:CsvZipAboveMB thì nén zip.
+    /// </summary>
+    public static async Task<ExportFile> ExportCsvAsync(Db db, EngineReport r, int companyId, JsonElement body, ReportExportOptions o, CancellationToken ct)
+    {
+        var arg = BodyArgs(body);
+        var q = ParseRequest(r, arg);
+        var (g1, _, _) = ReportEngineRules.Validate(r, q);
+        var fv = ReportEngineRules.FilterValues(r, q);
+        var order = ReportEngineRules.Order(r, q);
+        var cmp = ReportEngineRules.Compare(r, q);
+        var codes = BodyColumns(body);
+        string? Text(string k) => body.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        var name = ReportExportRules.FileName(Text("file_name"), r.Title);
+        var tmp = Path.Combine(Path.GetTempPath(), $"erp-export-{Guid.NewGuid():N}.csv");
+        try
+        {
+            int n;
+            await using (var w = ReportEngineCsv.Writer(tmp))
+            {
+                if (ReportEngineCsv.Streamable(r, g1, cmp, order))
+                {
+                    await using var conn = await db.OpenAsync(ct);
+                    n = await ReportEngineCsv.StreamFlatAsync(conn, w, r, companyId, q, fv, codes, o.CsvMaxRows, ct);
+                }
+                else
+                {
+                    var x = await ExecuteAsync(companyId, db, r, arg, Excel.MaxRows);
+                    if (x.Truncated || x.Rows.Count > Excel.MaxRows)
+                        throw new ErpException($"Kết quả quá {Excel.MaxRows:N0} dòng. CSV không giới hạn dòng khi liệt kê từng dòng (không cộng nhóm, không so sánh kỳ, "
+                            + "không sắp theo chỉ tiêu); có cộng nhóm thì giới hạn như Excel — thu hẹp điều kiện.");
+                    using var req = ReportEngineExport.Request(r, x, codes, r.Title.ToUpperInvariant(), null, Text("label_title"), name);
+                    ReportEngineCsv.WriteTable(w, req.Request, x.Rows, x.G1 is not null);
+                    n = x.Rows.Count;
+                }
+            }
+            var (bytes, ext) = ReportEngineCsv.Pack(tmp, name, o.CsvZipAboveMb);
+            return new(bytes, name, n, ext);
+        }
+        finally
+        {
+            try { File.Delete(tmp); } catch (IOException) { }
+        }
+    }
 
     /// <summary>
     /// Chạy lại báo cáo với giới hạn của Excel (500.000 dòng) và ghi tệp — dùng chung cho xuất ngay và xuất nền.
@@ -291,8 +345,7 @@ public static class ReportEngineEndpoints
             var t = v.GetString()!.Trim();
             return t.Length > max ? t[..max] : t;
         }
-        var codes = body.TryGetProperty("columns", out var ce) && ce.ValueKind == JsonValueKind.Array
-            ? ce.EnumerateArray().Select(c => c.ValueKind == JsonValueKind.String ? c.GetString() ?? "" : "").ToList() : [];
+        var codes = BodyColumns(body);
         var x = await ExecuteAsync(companyId, db, r, BodyArgs(body), Excel.MaxRows);
         if (x.Truncated || x.Rows.Count > Excel.MaxRows)
             throw new ErpException($"Kết quả quá {Excel.MaxRows:N0} dòng — không xuất được Excel. Thu hẹp điều kiện, hoặc cộng nhóm và bỏ dòng chi tiết.");

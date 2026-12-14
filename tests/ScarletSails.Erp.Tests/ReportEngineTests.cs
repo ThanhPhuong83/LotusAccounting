@@ -244,6 +244,57 @@ public class ReportEngineTests
     }
 
     [Fact]
+    public void Csv_fields_and_columns()
+    {
+        Assert.Equal("7050000", ReportEngineCsv.Field(7050000.0000m, "money"));
+        Assert.Equal("-12.5", ReportEngineCsv.Field(-12.50m, "number"));
+        Assert.Equal("2026-03-05", ReportEngineCsv.Field(new DateTime(2026, 3, 5), "date"));
+        Assert.Equal("", ReportEngineCsv.Field(null, null));
+        using var doc = JsonDocument.Parse("""[1234.5000, "2026-03-05T00:00:00", "a,b", "=SUM(A1)", "-x", "say \"hi\"", null, " pad"]""");
+        var e = doc.RootElement.EnumerateArray().ToList();
+        Assert.Equal("1234.5", ReportEngineCsv.Field(e[0], "money"));
+        Assert.Equal("2026-03-05", ReportEngineCsv.Field(e[1], "date"));
+        Assert.Equal("\"a,b\"", ReportEngineCsv.Field(e[2], null));
+        Assert.Equal("'=SUM(A1)", ReportEngineCsv.Field(e[3], null));                  // chặn công thức bảng tính
+        Assert.Equal("'-x", ReportEngineCsv.Field(e[4], null));
+        Assert.Equal("\"say \"\"hi\"\"\"", ReportEngineCsv.Field(e[5], null));
+        Assert.Equal("", ReportEngineCsv.Field(e[6], "money"));
+        Assert.Equal("\" pad\"", ReportEngineCsv.Field(e[7], null));
+        Assert.Equal("Nhóm cấp 2", ReportEngineCsv.KindLabel("group", 2));
+        Assert.Equal("Tổng cộng", ReportEngineCsv.KindLabel("total", 0));
+
+        var cols = ReportEngineCsv.FlatColumns(R, []);
+        Assert.Equal(["no", "rev", "cost", "pct"], cols.Select(c => c.Code));
+        Assert.Equal(("Số", "money", "number"), (cols[0].Title, cols[1].Type, cols[3].Type));
+        Assert.Equal(["cost", "no"], ReportEngineCsv.FlatColumns(R, ["label", "cost", "cmp_diff.rev", "no"]).Select(c => c.Code));   // cột nhóm / so sánh bỏ qua
+        Assert.Throws<ErpException>(() => ReportEngineCsv.FlatColumns(R, ["zz"]));
+        Assert.Throws<ErpException>(() => ReportEngineCsv.FlatColumns(R, ["rev", "rev"]));
+        Assert.Throws<ErpException>(() => ReportEngineCsv.FlatColumns(R, ["label"]));
+
+        Assert.True(ReportEngineCsv.Streamable(R, null, null, EngineOrder.None));
+        Assert.False(ReportEngineCsv.Streamable(R, R.Dims[0], null, EngineOrder.None));
+        Assert.False(ReportEngineCsv.Streamable(R, null, null, new EngineOrder(R.Measures[0], true, null)));
+    }
+
+    [Fact]
+    public void Csv_pack_zips_above_threshold()
+    {
+        var tmp = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(tmp, new string('a', 2 * 1024 * 1024));
+            var (raw, ext) = ReportEngineCsv.Pack(tmp, "x", 20);
+            Assert.Equal(("csv", 2 * 1024 * 1024), (ext, raw.Length));
+            var (zip, ext2) = ReportEngineCsv.Pack(tmp, "Doanh số", 1);
+            Assert.Equal("zip", ext2);
+            using var za = new System.IO.Compression.ZipArchive(new MemoryStream(zip));
+            Assert.Equal("Doanh số.csv", Assert.Single(za.Entries).FullName);
+            Assert.Equal("csv", ReportEngineCsv.Pack(tmp, "x", 0).Ext);                    // 0 = không nén
+        }
+        finally { File.Delete(tmp); }
+    }
+
+    [Fact]
     public void Column_prefs_keep_known_codes()
     {
         var (h, o) = ReportEngineRules.ColumnPrefs(R, ["cost", "zz", "cost", null, "no"], ["pct", "rev", "old", "pct"]);

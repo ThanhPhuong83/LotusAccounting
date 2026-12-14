@@ -103,7 +103,9 @@ kiểm `/health`; không chạy được thì tự quay lại bản trước. Gi
   Tác vụ nền bật / tắt / chu kỳ vẫn theo erp.env (vd `Intra__Enabled=false`, `EInvoiceSync__IntervalSeconds=600`, `Ops__CheckIntervalMinutes=5`,
   `Ops__MonitorEnabled=false`).
 - Xuất nền báo cáo phân tích (bảng lớn): `ReportExport__Workers` (số việc chạy cùng lúc mỗi máy chủ, mặc định 1, 0 = tắt — web xuất ngay như cũ),
-  `ReportExport__KeepHours` (giữ tệp, mặc định 24), `ReportExport__TimeoutMinutes` (mặc định 30), `ReportExport__MaxActivePerUser` (mặc định 3).
+  `ReportExport__KeepHours` (giữ tệp, mặc định 24), `ReportExport__TimeoutMinutes` (mặc định 30), `ReportExport__MaxActivePerUser` (mặc định 3),
+  `ReportExport__CsvMaxRows` (CSV liệt kê từng dòng, mặc định 5.000.000), `ReportExport__CsvZipAboveMB` (CSV lớn hơn thì nén zip, mặc định 20, 0 = không nén).
+  CSV ghi tạm ra thư mục tạm của hệ điều hành trước khi lưu — cần chỗ trống tương ứng.
   Tệp nằm trong CSDL (bảng `report_exports`) đến khi tác vụ "Dọn tệp xuất nền" xoá; nhiều máy chủ dùng chung hàng chờ được.
 - `systemctl status scarletsails-erp`, `journalctl -u scarletsails-erp -f`
 - `curl http://127.0.0.1:5190/health`

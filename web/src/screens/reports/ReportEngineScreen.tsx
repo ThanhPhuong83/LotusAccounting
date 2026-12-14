@@ -166,6 +166,8 @@ function ordered<T extends { code: string }>(list: T[], order: string[]): T[] {
 
 /** Hộp chọn cột: bật / tắt, đưa lên / xuống; phải còn ít nhất một chỉ tiêu. */
 /** Tệp xuất nền của người dùng trong đơn vị đang chọn: trạng thái, tải về, huỷ việc đang chờ / đang chạy, xoá. Tự cập nhật khi còn việc chưa xong. */
+type ExportKind = 'xlsx' | 'pdf' | 'csv';
+
 function ExportsDialog({ onClose }: { onClose: () => void }) {
   const [list, setList] = useState<ExportList | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -349,7 +351,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
   // Tham số của lần Xem gần nhất — xuất Excel phía máy chủ chạy lại đúng các tham số đã cho ra bảng đang xem.
   const lastQuery = useRef<Record<string, unknown>>({});
   const [exporting, setExporting] = useState(false);
-  const [check, setCheck] = useState<{ items: CheckItem[]; kind?: 'xlsx' | 'pdf' } | null>(null);
+  const [check, setCheck] = useState<{ items: CheckItem[]; kind?: ExportKind } | null>(null);
   const { data, loading, ranAt, run } = useReport(() => get<Result>(`/report-engine/${code}/run`, lastQuery.current = {
     from: params.from, to: params.to, group1: params.group1 || null, group2: params.group1 ? params.group2 || null : null, detail: compare ? false : params.detail,
     compare: compare || null, cmp_measure: cmpMeasure || null,
@@ -419,7 +421,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
     try { setCheck({ items: await checkData() }); } catch (e) { toast(errorText(e), 'error'); }
   }
   /** Xuất: kiểm tra trước — có cảnh báo thì hỏi lại, không thì xuất ngay. */
-  async function doExport(kind: 'xlsx' | 'pdf') {
+  async function doExport(kind: ExportKind) {
     if (!data) return;
     let items: CheckItem[];
     try { items = await checkData(); } catch (e) { toast(errorText(e), 'error'); return; }
@@ -430,12 +432,24 @@ export function ReportEngineScreen({ code }: { code: string }) {
     if (keys.length) toast(`Xuất kèm ${keys.length} cảnh báo dữ liệu (đã chọn không hỏi lại trong phiên làm việc).`, 'warn');
     await runExport(kind);
   }
-  async function runExport(kind: 'xlsx' | 'pdf') {
+  async function runExport(kind: ExportKind) {
     if (!data) return;
+    const codesShown = () => [...(shown!.label ? ['label'] : []), ...shown!.detail.map((c) => c.code), ...shown!.measures.map((m) => m.code)];
+    // CSV (198): luôn xuất nền ở máy chủ — liệt kê từng dòng thì không giới hạn 20.000 / 500.000 dòng; cột theo màn hình.
+    if (kind === 'csv') {
+      try {
+        await queueExport(code, { query: lastQuery.current, columns: codesShown(), format: 'csv', label_title: labelTitle || null,
+          file_name: `${title} ${data.from.slice(0, 10)}_${data.to.slice(0, 10)}` });
+        toast('Đã đưa vào hàng chờ xuất CSV — tệp tự tải về khi xong (xem ở Tệp xuất).', 'info');
+      } catch (e) {
+        toast(errorText(e), 'error');
+      }
+      return;
+    }
     // Màn hình bị cắt ở giới hạn dòng: Excel do máy chủ chạy lại báo cáo và ghi tệp (tối đa export_max_rows dòng); PDF không in được bảng lớn như vậy.
     if (data.truncated) {
       if (kind === 'pdf') { toast(`Kết quả quá ${data.max_rows.toLocaleString('vi-VN')} dòng — PDF không in được, hãy dùng Excel hoặc thu hẹp điều kiện.`, 'error'); return; }
-      const codes = [...(shown!.label ? ['label'] : []), ...shown!.detail.map((c) => c.code), ...shown!.measures.map((m) => m.code)];
+      const codes = codesShown();
       const body = {
         query: lastQuery.current, columns: codes, title: title.toUpperCase(), subtitle, label_title: labelTitle || null, file_name: `${title} ${data.from.slice(0, 10)}_${data.to.slice(0, 10)}`,
       };
@@ -558,6 +572,8 @@ export function ReportEngineScreen({ code }: { code: string }) {
             title={data?.truncated ? `Máy chủ chạy lại báo cáo và xuất đủ (tối đa ${data.export_max_rows.toLocaleString('vi-VN')} dòng)` : undefined}>
             <Download size={14} /> {exporting ? 'Đang tạo tệp…' : 'Excel'}</button>
           <button className="btn" disabled={!data || exporting} onClick={() => doExport('pdf')}><FileText size={14} /> PDF</button>
+          {data?.background_export && <button className="btn" disabled={exporting} onClick={() => doExport('csv')}
+            title="CSV (UTF-8, dấu phẩy) xuất nền ở máy chủ — liệt kê từng dòng thì không giới hạn số dòng; tệp lớn được nén zip"><FileText size={14} /> CSV</button>}
           <button className="btn" onClick={() => setFilesOpen(true)} title="Tệp Excel xuất nền (bảng lớn) của bạn trong đơn vị này"><FolderDown size={14} /> Tệp xuất</button>
         </>}
       </>}>

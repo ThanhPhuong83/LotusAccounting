@@ -590,6 +590,39 @@ if step == "run":
     check(sql(f"select count(*) from report_exports where id = {u['id']}") == "0", "dọn: tệp quá hạn bị xoá")
     getfile(f"/report-engine/exports/{u['id']}/file", token=U, expect=404)
     sql(f"delete from report_exports where id = {fake[2]}")
+
+    # 15. Xuất CSV (198, chỉ xuất nền): liệt kê từng dòng đọc luồng — đủ dòng như /run, TỔNG CỘNG, số / ngày dạng chuẩn; cộng nhóm → bảng như Excel + cột Loại dòng.
+    import csv, io
+    def csv_rows(data):
+        check(data[:3] == b"\xef\xbb\xbf", "CSV có BOM UTF-8")
+        return list(csv.reader(io.StringIO(data.decode("utf-8-sig"), newline="")))
+    flat = run("sales/sales-analysis")
+    c = call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "columns": [], "format": "csv",
+                                                                  "background": True, "file_name": "t240 csv"})
+    it = wait_export(c["id"])
+    check(it["status"] == "done" and it["file_name"] == "t240 csv.csv" and it["format"] == "csv" and it["rows"] == len(flat["rows"]), f"CSV liệt kê từng dòng xong: {it}")
+    rows_ = csv_rows(getfile(f"/report-engine/exports/{c['id']}/file"))
+    hdr = rows_[0]
+    check("Doanh thu thuần" in hdr and "Ngày" in hdr and "Loại dòng" not in hdr, f"CSV tiêu đề cột: {hdr}")
+    data_ = rows_[1:]
+    check(len(data_) == len(flat["rows"]) and data_[-1][0] == "TỔNG CỘNG" and float(data_[-1][hdr.index("Doanh thu thuần")]) == 7_050_000,
+          f"CSV {len(data_)} dòng = màn hình, TỔNG CỘNG {data_[-1][hdr.index('Doanh thu thuần')]}")
+    check(all(r[hdr.index("Ngày")][:4] == "2026" and len(r[hdr.index("Ngày")]) == 10 for r in data_[:-1]), "ngày dạng yyyy-MM-dd")
+    check(abs(sum(float(r[hdr.index("Doanh thu thuần")] or 0) for r in data_[:-1]) - 7_050_000) < 1 and "," not in data_[-1][hdr.index("Doanh thu thuần")],
+          "cộng dòng = TỔNG CỘNG, số không phân cách nghìn")
+    c = call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31", "group1": "item", "detail": True},
+                                                                  "columns": ["label", "voucher_no", "revenue"], "format": "csv", "background": True})
+    it = wait_export(c["id"])
+    rows_ = csv_rows(getfile(f"/report-engine/exports/{c['id']}/file"))
+    kinds = {r[0] for r in rows_[1:]}
+    check(rows_[0] == ["Loại dòng", "Mặt hàng", "Số chứng từ", "Doanh thu thuần"] and {"Nhóm cấp 1", "Chi tiết", "Tổng cộng"} <= kinds
+          and not any(r[1].startswith(" ") for r in rows_[1:]), f"CSV cộng nhóm: {rows_[0]}, loại {sorted(kinds)}")
+    c = call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "columns": ["zz"], "format": "csv",
+                                                                  "background": True})
+    check("zz" in wait_export(c["id"])["error"], "CSV mã cột lạ → lỗi ghi vào việc")
+    call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "format": "csv"}, expect=400)
+    call("POST", "/report-engine/sales/sales-analysis/xlsx", {"query": {"from": "2026-01-01", "to": "2026-12-31"}, "format": "pdf", "background": True}, expect=400)
+    call("DELETE", f"/report-engine/exports/{c['id']}")
     print("DONE")
 
 elif step == "clean":

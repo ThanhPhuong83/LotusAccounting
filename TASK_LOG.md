@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: xuất CSV không giới hạn dòng (động cơ báo cáo, đợt 3 phần 17)
+- Người dùng: "làm tiếp" → mục đã đề xuất. Migration **198** `report_exports.file_ext` (xlsx | csv | zip; kế tiếp 199).
+- API: POST /report-engine/<mã>/xlsx `format: "csv"` (chỉ xuất nền — không kèm background → 400; định dạng khác → 400). `ReportEngineCsv` (mới): Field / Text / Num
+  (RFC 4180, chặn công thức), FlatColumns, Streamable, StreamFlatAsync (đọc luồng BuildSql detail tới CsvMaxRows, cộng dồn TỔNG CỘNG, quá → lỗi), WriteTable (bảng như Excel
+  + "Loại dòng", nhãn bỏ thụt lề), Pack (zip khi > CsvZipAboveMB). `ExportCsvAsync` ghi tệp tạm rồi xoá; worker chọn theo file_ext, ghi lại đuôi (zip); danh sách trả
+  file_name có đuôi + format; tải với content-type theo đuôi. Cấu hình ReportExport:CsvMaxRows (5.000.000), CsvZipAboveMB (20).
+- Web: nút **CSV** (khi background_export) → kiểm tra trước khi xuất → queueExport format csv với cột đang hiện.
+- Test: unit +2 (Csv_fields_and_columns, Csv_pack_zips_above_threshold) + cấu hình — 1331 / 1331; tsc sạch; t240 bước 15 (CSV từng dòng = /run, BOM, ngày, TỔNG CỘNG = cộng dòng;
+  cộng nhóm + chi tiết có Loại dòng; mã cột lạ → lỗi việc; không nền / định dạng sai → 400) — DONE, clean (mốc `1 1088996989643.00/818 2 5 0`, report_exports 0);
+  `tests/load/engine_csv.py` mới (erp_load, API 5192): doanh số 2025 từng dòng 261.333 dòng + TỔNG CỘNG = bản cộng theo mặt hàng, 3,2 s, 28,3 MB → zip 4,5 MB, API ~200 MB
+  bộ nhớ — ALL OK; chạy lại API với ReportExport__CsvMaxRows=100000 → việc báo lỗi vượt giới hạn — ALL OK (erp_load được áp migration 196–198 khi API tải khởi động);
+  ui/erp-243-shot.js thêm nút CSV (qua hộp kiểm tra, tự tải .csv có BOM, có trong Tệp xuất) ALL OK; erp-240 / erp-241 ALL OK.
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: xuất nền bảng lớn + báo khi xong (động cơ báo cáo, đợt 3 phần 16)
 - Người dùng: "làm tiếp" → mục đã đề xuất. Migration **197** `report_exports` (company / user on delete cascade, request jsonb, status queued|running|done|error|cancelled,
   content bytea; kế tiếp 198).

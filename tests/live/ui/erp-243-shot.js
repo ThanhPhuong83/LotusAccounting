@@ -64,6 +64,24 @@ const cid = Number(process.argv[2]);
     say(await pg.getByText('Chưa có tệp xuất nền nào').isVisible(), 'xoá hết → danh sách trống');
     await pg.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
 
+    // Nút CSV (198): luôn xuất nền; liệt kê từng dòng → tệp .csv (UTF-8 BOM, dấu phẩy) tự tải về; qua hộp kiểm tra trước khi xuất như Excel.
+    await pg.selectOption('select[aria-label="Cộng nhóm cấp 1"]', '');
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
+    await pg.getByRole('button', { name: 'CSV', exact: true }).click(); await pg.waitForTimeout(800);
+    const vx = pg.locator('.dlg').getByRole('button', { name: 'Vẫn xuất' });
+    const [dl3] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }),
+      (await vx.count()) ? vx.click() : Promise.resolve()]);
+    const buf = require('fs').readFileSync(await dl3.path());
+    const head = buf.toString('utf8').replace(/^\uFEFF/, '').split('\r\n')[0];
+    say(dl3.suggestedFilename().endsWith('.csv') && buf[0] === 0xef && buf[1] === 0xbb && head.startsWith('Ngày,Số chứng từ') && head.includes('Doanh thu thuần'),
+      `CSV xuất nền tự tải về: ${dl3.suggestedFilename()} — ${head}`);
+    await pg.screenshot({ path: 'erp/243-csv.png' });
+    await pg.getByRole('button', { name: 'Tệp xuất' }).click(); await pg.waitForTimeout(800);
+    const csvRow = tb.locator('tbody tr', { hasText: '.csv' });
+    say(await csvRow.count() === 1 && (await csvRow.innerText()).includes('Xong'), 'hộp Tệp xuất có tệp .csv');
+    await csvRow.getByRole('button', { name: 'Xoá' }).click(); await pg.waitForTimeout(600);
+    await pg.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
+
     say(errs.filter((e) => !e.includes('/auth/') && !e.includes('/api/todo')).length === 0, 'không lỗi trang / API: ' + errs.join(' | '));
   } finally {
     await browser.close();

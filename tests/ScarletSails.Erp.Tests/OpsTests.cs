@@ -267,12 +267,13 @@ public class OpsTests
     public void Report_export_options_and_file_name()
     {
         var def = ReportExportOptions.From(new ConfigurationBuilder().Build());
-        Assert.Equal(new ReportExportOptions(1, 24, 30, 3), def);
+        Assert.Equal(new ReportExportOptions(1, 24, 30, 3, 5_000_000, 20), def);
         var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ReportExport:Workers"] = "0", ["ReportExport:KeepHours"] = "72", ["ReportExport:TimeoutMinutes"] = "0", ["ReportExport:MaxActivePerUser"] = "abc",
+            ["ReportExport:CsvMaxRows"] = "100", ["ReportExport:CsvZipAboveMB"] = "0",
         }).Build();
-        Assert.Equal(new ReportExportOptions(0, 72, 30, 3), ReportExportOptions.From(cfg));        // 0 = tắt xuất nền; ngoài khoảng / sai → mặc định
+        Assert.Equal(new ReportExportOptions(0, 72, 30, 3, 100, 0), ReportExportOptions.From(cfg));        // 0 = tắt xuất nền; ngoài khoảng / sai → mặc định
         Assert.Equal(1, ReportExportOptions.From(new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?> { ["ReportExport:Workers"] = "99" }).Build()).Workers);
         Assert.Equal("Doanh số 2026-01-01_2026-12-31", ReportExportRules.FileName("  Doanh số 2026-01-01_2026-12-31 ", "X"));

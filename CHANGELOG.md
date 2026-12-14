@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: xuất CSV không giới hạn dòng
+- Nút **CSV** trên báo cáo phân tích (khi máy chủ bật xuất nền): xuất nền, tệp tự tải về khi xong, có trong **Tệp xuất**. CSV chuẩn (UTF-8, dấu phẩy, số dạng
+  1234.5, ngày yyyy-mm-dd), một dòng tiêu đề cột — dùng cho công cụ phân tích / nạp dữ liệu.
+- Liệt kê từng dòng (không cộng nhóm, không so sánh kỳ, không sắp theo chỉ tiêu): không bị giới hạn 20.000 dòng màn hình hay 500.000 dòng Excel — tới 5.000.000 dòng
+  mặc định (cấu hình được). Có cộng nhóm thì như Excel, thêm cột **Loại dòng** (nhóm / chi tiết / tổng cộng).
+- Tệp CSV lớn (trên 20 MB) được nén zip. Ô chữ bắt đầu bằng = + - @ được thêm dấu ' để bảng tính không chạy như công thức.
+
 ## 2026-12-14 — Báo cáo phân tích: xuất nền bảng lớn, báo khi xong
 - Khi kết quả quá giới hạn màn hình (20.000 dòng), bấm **Excel** không còn phải chờ: máy chủ xuất ở nền (tối đa 500.000 dòng), người dùng làm việc khác được;
   xong thì tệp tự tải về kèm thông báo, lỗi thì báo lỗi.

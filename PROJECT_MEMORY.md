@@ -956,6 +956,9 @@
   ReportExportWorker nhận việc bằng FOR UPDATE SKIP LOCKED (nhiều máy chủ được), chạy `ReportEngineEndpoints.ExportAsync` (dùng chung với xuất ngay — chỉ cần companyId,
   không HttpContext). Tải `/report-engine/exports/<id>/file` chỉ chủ việc + đúng đơn vị, xét lại quyền xuất. Máy chủ dừng giữa chừng → việc trả về hàng chờ;
   chết đột ngột → tác vụ dọn báo lỗi sau TimeoutMinutes + 5. Web: `lib/exportJobs.ts` (queueExport, useExportWatcher ở Shell — chỉ thẻ đưa việc vào mới tự tải về).
+- CSV (198): cùng POST .../xlsx với `format: "csv"` (chỉ kèm `background: true`). RFC 4180, UTF-8 BOM, số bất biến không phân cách nghìn, ngày yyyy-MM-dd,
+  ô chữ đầu = + - @ thêm dấu ' (chặn công thức). Liệt kê từng dòng (ReportEngineCsv.Streamable: nguồn SQL, không cộng nhóm / so sánh / sắp theo chỉ tiêu) đọc luồng
+  BuildSql tới CsvMaxRows, cộng dồn TỔNG CỘNG; còn lại dựng như Excel + cột "Loại dòng". Tệp tạm → zip khi > CsvZipAboveMB; `file_ext` xlsx | csv | zip.
 
 ## Trung tâm báo cáo / phân quyền từng báo cáo (195)
 - Màn báo cáo mới: thêm vào `Domain/ReportCatalog.Data.cs` (mã = khoá màn hình, phân hệ / quyền đúng registry — unit test kiểm) kèm đường dẫn API **riêng** của báo cáo
