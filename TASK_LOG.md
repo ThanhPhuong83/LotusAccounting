@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 4 (1): báo email khi đăng nhập từ thiết bị mới
+- Migration **212** (`login_policy.new_device_alert`, `device_alert_company_id`; bảng `login_devices` user_id + device_hash SHA-256; kế tiếp 213). Domain `DeviceRules` (Hash: X-Erp-Device 16–128 ký tự, không có → băm User-Agent; ShouldAlert; Describe; MethodLabel); `LoginPolicy` thêm 2 trường + kiểm phải chọn đơn vị gửi thư.
+  `SystemEndpoints.IssueSessionAsync` (đường cấp phiên duy nhất: mật khẩu / 2 lớp / LDAP / SSO) ghi thiết bị trong giao dịch đăng nhập, sau commit gửi thư nền (Task.Run, Db mới; lỗi ghi log + mail_log kind `new-device`). PurgeAsync xoá thiết bị quá history_days.
+  Web: `lib/api.ts` gửi `X-Erp-Device` (mã ngẫu nhiên 32 hex ở localStorage `erp.device`, dùng getRandomValues — chạy cả http LAN) cho /auth/*; LoginSessionsScreen › Chính sách phiên thêm ô bật + chọn đơn vị.
+- Test: NewDeviceTests (1501/1501); t240 bước 26 (SMTP giả 2542, tài khoản t240f) DONE — chính sách đăng nhập dùng chung được trả lại như cũ; ui/erp-254-shot.js ALL OK (không lưu chính sách); clean về mốc.
+- Để lại có chủ ý: mỗi lần chạy t240 thêm 3 dòng audit_log `update login_policy` và dòng change_log `login_policy` (nhật ký đổi chính sách bảo mật — không xoá); `login_devices` có thiết bị của admin (dữ liệu thật).
+- Phát hiện (chưa sửa, có từ trước): 17 chỗ định dạng ngày `{x:dd/MM/yyyy}` trong chuỗi máy chủ phụ thuộc culture máy (máy dev ra `14-12-2026`) — thư thiết bị mới đã dùng InvariantCulture.
+
 ## 2026-12-14 — Claude — Nhóm 3 D7: bảo vệ dữ liệu cá nhân
 - Migration **211** (`pdp_settings`, `pdp_requests` — partner_id set null khi xoá đối tượng, giữ tên; trigger nhật ký thay đổi; kế tiếp 212). Domain `PdpRules` (Kinds, Statuses, Fields ẩn danh được, DueOn, ValidateRequest, ValidateFields).
   `PersonalDataEndpoints` /pdp (meta, settings, requests CRUD, subjects/partner/{id}/map | export | anonymize) — quản trị. Bảng có partner_id dò từ information_schema.

@@ -970,6 +970,7 @@
   cáo thì chặn theo báo cáo đó (vd /payroll/employees khi in bảng lương chi tiết cần quyền Bảng thanh toán tiền lương).
 - Máy chủ dò endpoint lúc chạy (`ReportGate`, chỉ GET trừ đường dẫn xuất); đường dẫn không dò được hiện ở /admin/report-center `unresolved` (t239 kiểm rỗng).
 - Web gửi `X-Screen` (khoá màn đang mở) ở mọi yêu cầu — dùng cho xuất chung /export/* và nhật ký; không dựa vào header này cho bảo mật số liệu.
+- Web gửi `X-Erp-Device` (mã thiết bị ngẫu nhiên, localStorage `erp.device`) ở các yêu cầu /auth/* — máy chủ băm SHA-256 lưu `login_devices` (212) để báo đăng nhập từ thiết bị mới; chỉ để cảnh báo, không phải yếu tố xác thực.
 - Công cụ AI cùng số liệu với báo cáo bảo mật: quyền dạng `report:<mã báo cáo>` trong `AssistantTools.ToolPerms`; nơi gọi truyền `ReportGate.CanAsync(...)` thay `HasPerm`.
 - Dapper không dựng record có tham số mảng (int[] → System.Array): đọc qua lớp có thuộc tính rồi đổi sang record.
 

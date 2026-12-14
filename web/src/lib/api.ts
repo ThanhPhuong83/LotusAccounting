@@ -29,6 +29,20 @@ function buildUrl(path: string, query?: Query) {
   return url.pathname + url.search;
 }
 
+/** Mã thiết bị ngẫu nhiên của trình duyệt (212) — máy chủ nhận biết đăng nhập từ thiết bị mới. */
+function deviceId() {
+  try {
+    let id = localStorage.getItem('erp.device');
+    if (!id) {
+      id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('erp.device', id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
 export async function api<T = unknown>(
   path: string,
   opts: { method?: string; body?: unknown; query?: Query; headers?: Record<string, string> } = {},
@@ -38,6 +52,7 @@ export async function api<T = unknown>(
   if (s?.token) headers['Authorization'] = `Bearer ${s.token}`;
   if (s?.companyId) headers['X-Company-Id'] = String(s.companyId);
   headers['X-Screen'] = screenKey();
+  if (path.startsWith('/auth/')) headers['X-Erp-Device'] = deviceId();
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
 
   let res: Response;

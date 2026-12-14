@@ -3,7 +3,7 @@
 # phát sinh công nợ, vụ việc (= Kết quả kinh doanh theo vụ việc), đơn hàng (= Tình hình thực hiện đơn), TSCĐ (= Tình hình tăng giảm tài sản, đơn vị 1 — chỉ đọc);
 # kiểm tham số (chiều lạ, cấp 2 không có cấp 1, nháp ở báo cáo sổ cái, lọc chèn SQL); phân quyền theo cấu hình báo cáo (tắt → chặn, chỉ xem → chặn xuất).
 # Đơn vị thử riêng T240 (xoá khi clean). Chạy: python -I tests/live/t240.py run | clean.
-import datetime, json, os, subprocess, sys, time, urllib.parse, urllib.request, urllib.error
+import datetime, html, json, os, re, subprocess, sys, time, urllib.parse, urllib.request, urllib.error
 sys.stdout.reconfigure(encoding="utf-8")
 
 B = "http://localhost:5190/api"
@@ -1245,6 +1245,66 @@ if step == "run":
     call("GET", "/pdp/requests", token=U, expect=403)
     call("GET", f"/pdp/subjects/partner/{kh1}/export", token=U, expect=403)
     call("GET", f"/pdp/subjects/partner/{kh1}/map", cid=1, expect=404)
+
+    # 26. Báo đăng nhập từ thiết bị mới (212): SMTP giả cổng 2542 (C:/temp/smtp240c). Chính sách bật thiếu đơn vị gửi thư → 400; lần đầu đăng nhập chỉ ghi nhận;
+    # cùng thiết bị không báo; thiết bị khác (X-Erp-Device) → thư tới email tài khoản; không có mã → theo trình duyệt; tắt chính sách → không báo.
+    # Chính sách đăng nhập dùng chung được trả lại như cũ (nhật ký thay đổi chính sách giữ nguyên).
+    SMTP3 = "C:/temp/smtp240c"
+    shutil.rmtree(SMTP3, ignore_errors=True); os.makedirs(SMTP3)
+    smtp3 = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "smtp_sink.py"), SMTP3, "2542"])
+    orig_lp = call("GET", "/admin/login-security/policy")
+    try:
+        time.sleep(0.8)
+        e = call("PUT", "/admin/login-security/policy", {**orig_lp, "new_device_alert": True, "device_alert_company_id": None}, expect=400)
+        check("thiết bị mới" in e["message"], f"bật báo thiết bị mới thiếu đơn vị gửi thư → 400: {e['message'][:60]}")
+        call("PUT", "/mail/settings", {"enabled": True, "host": "localhost", "port": 2542, "use_tls": False, "username": None, "password_env": None,
+                                       "from_address": "erp.t240@congty.vn", "from_name": "ERP 240", "remind_overdue": False, "remind_debt": False,
+                                       "notify_recurring": False, "todo_digest": False, "remind_advance": False, "remind_other": False, "remind_prepay": False})
+        call("PUT", "/admin/login-security/policy", {**orig_lp, "new_device_alert": True, "device_alert_company_id": cid})
+        lp = call("GET", "/admin/login-security/policy")
+        check(lp["new_device_alert"] and lp["device_alert_company_id"] == cid, "chính sách: bật báo thiết bị mới, gửi bằng thư của đơn vị thử")
+        uf = call("POST", "/users", {"must_change_password": False, "username": "t240f", "full_name": "T240F", "email": "t240f@t240.vn", "password": "T240@pass1",
+                                     "role_id": rapp, "is_admin": False, "is_active": True, "company_ids": [cid]})["id"]
+        st["users"].append(uf); save()
+        CH = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+        def login_dev(dev, ua=CH):
+            h = {"Content-Type": "application/json", "User-Agent": ua}
+            if dev: h["X-Erp-Device"] = dev
+            r = urllib.request.Request(B + "/auth/login", method="POST", headers=h, data=json.dumps({"username": "t240f", "password": "T240@pass1"}).encode())
+            with urllib.request.urlopen(r) as resp:
+                return json.loads(resp.read())["token"]
+        def dmails(n, wait=8):
+            from email import policy as pol
+            out = []
+            for _ in range(wait * 4):
+                out = []
+                for f in sorted(os.listdir(SMTP3)):
+                    m = email.message_from_bytes(open(os.path.join(SMTP3, f), "rb").read(), policy=pol.default)
+                    if "thiết bị mới" in m["subject"]: out.append((m["to"], m["subject"], html.unescape(m.get_body(("html",)).get_content())))
+                if len(out) >= n: break
+                time.sleep(0.25)
+            return out
+        DEV1, DEV2 = "a" * 32, "b" * 32
+        login_dev(DEV1); login_dev(DEV1)
+        check(dmails(1, 2) == [] and sql(f"select count(*) from login_devices where user_id = {uf}") == "1", "lần đầu / cùng thiết bị → chỉ ghi nhận, không báo")
+        login_dev(DEV2)
+        m = dmails(1)
+        check(len(m) == 1 and m[0][0] == "t240f@t240.vn" and "Chrome trên Windows" in m[0][2] and "mật khẩu" in m[0][2]
+              and re.search(r"\d\d:\d\d \d\d/\d\d/20\d\d", m[0][2]), f"thiết bị khác → thư báo: {[x[1] for x in m]}")
+        login_dev(DEV2); login_dev(DEV1)
+        check(len(dmails(2, 2)) == 1, "đăng nhập lại thiết bị đã biết → không báo thêm")
+        login_dev(None, "t240-curl/1.0")
+        m = dmails(2)
+        check(len(m) == 2 and "trình duyệt khác" in m[1][2], "không có mã thiết bị → nhận biết theo trình duyệt, báo thiết bị mới")
+        check(sql(f"select count(*) from login_devices where user_id = {uf}") == "3" and
+              sql(f"select count(*) from mail_log where company_id = {cid} and kind = 'new-device' and status = 'sent'") == "2", "3 thiết bị đã ghi, 2 thư trong nhật ký thư")
+        call("PUT", "/admin/login-security/policy", {**orig_lp, "new_device_alert": False, "device_alert_company_id": cid})
+        login_dev("c" * 32)
+        check(len(dmails(3, 2)) == 2, "tắt chính sách → thiết bị mới không báo")
+        call("GET", "/admin/login-security/policy", token=U, expect=403)
+    finally:
+        call("PUT", "/admin/login-security/policy", orig_lp)
+        smtp3.terminate()
     print("DONE")
 
 elif step == "clean":

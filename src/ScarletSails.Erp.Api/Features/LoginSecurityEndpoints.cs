@@ -6,7 +6,8 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record LoginPolicyInput(bool SingleSession, int SessionHours, int IdleMinutes, int MaxFailed, int LockMinutes, int HistoryDays);
+public sealed record LoginPolicyInput(bool SingleSession, int SessionHours, int IdleMinutes, int MaxFailed, int LockMinutes, int HistoryDays,
+    bool NewDeviceAlert = false, int? DeviceAlertCompanyId = null);
 
 /// <summary>
 /// Kiểm phiên đăng nhập ở mọi yêu cầu (181): token mang sid; phiên đã đăng xuất / bị thu hồi / hết hạn / không thao tác quá giới hạn / tài khoản ngừng
@@ -28,7 +29,8 @@ public sealed class SessionGuard(Db db)
         {
             var row = await c.QuerySingleOrDefaultAsync<LoginPolicy>("""
                 select single_session as "SingleSession", session_hours as "SessionHours", idle_minutes as "IdleMinutes", max_failed as "MaxFailed",
-                       lock_minutes as "LockMinutes", history_days as "HistoryDays"
+                       lock_minutes as "LockMinutes", history_days as "HistoryDays",
+                       new_device_alert as "NewDeviceAlert", device_alert_company_id as "DeviceAlertCompanyId"
                 from login_policy where id = 1
                 """) ?? LoginPolicy.Default;
             _policy = (row, DateTime.UtcNow);
@@ -211,16 +213,17 @@ public static class LoginSecurityEndpoints
 
         g.MapPut("/policy", async (HttpContext ctx, Db db, SessionGuard guard, LoginPolicyInput i) =>
         {
-            var p = new LoginPolicy(i.SingleSession, i.SessionHours, i.IdleMinutes, i.MaxFailed, i.LockMinutes, i.HistoryDays);
+            var p = new LoginPolicy(i.SingleSession, i.SessionHours, i.IdleMinutes, i.MaxFailed, i.LockMinutes, i.HistoryDays, i.NewDeviceAlert, i.DeviceAlertCompanyId);
             var errs = LoginRules.ValidatePolicy(p);
             if (errs.Count > 0) throw new ErpException(string.Join(" ", errs));
             await using var conn = await db.OpenAsync();
             await conn.ExecuteAsync("""
                 update login_policy set single_session = @SingleSession, session_hours = @SessionHours, idle_minutes = @IdleMinutes, max_failed = @MaxFailed,
-                    lock_minutes = @LockMinutes, history_days = @HistoryDays, updated_at = now(), updated_by = @by where id = 1
-                """, new { p.SingleSession, p.SessionHours, p.IdleMinutes, p.MaxFailed, p.LockMinutes, p.HistoryDays, by = ctx.UserId() });
+                    lock_minutes = @LockMinutes, history_days = @HistoryDays, new_device_alert = @NewDeviceAlert, device_alert_company_id = @DeviceAlertCompanyId,
+                    updated_at = now(), updated_by = @by where id = 1
+                """, new { p.SingleSession, p.SessionHours, p.IdleMinutes, p.MaxFailed, p.LockMinutes, p.HistoryDays, p.NewDeviceAlert, p.DeviceAlertCompanyId, by = ctx.UserId() });
             await Audit.WriteAsync(conn, null, null, ctx.UserId(), "update", "login_policy", 1,
-                $"một phiên {p.SingleSession}, {p.SessionHours} giờ, không thao tác {p.IdleMinutes} phút, sai {p.MaxFailed} lần khoá {p.LockMinutes} phút, giữ {p.HistoryDays} ngày");
+                $"một phiên {p.SingleSession}, {p.SessionHours} giờ, không thao tác {p.IdleMinutes} phút, sai {p.MaxFailed} lần khoá {p.LockMinutes} phút, giữ {p.HistoryDays} ngày, báo thiết bị mới {p.NewDeviceAlert} (thư đơn vị {p.DeviceAlertCompanyId})");
             guard.InvalidatePolicy();
             guard.InvalidateAll();
             return Results.Ok();
@@ -319,7 +322,7 @@ public static class LoginSecurityEndpoints
 
     private static DateTime _lastPurge = DateTime.MinValue;
 
-    /// <summary>Xoá lịch sử phiên đã kết thúc / đăng nhập sai quá <c>history_days</c> (tối đa mỗi giờ một lần, gọi khi đăng nhập).</summary>
+    /// <summary>Xoá lịch sử phiên đã kết thúc / đăng nhập sai / thiết bị lâu không dùng quá <c>history_days</c> (tối đa mỗi giờ một lần, gọi khi đăng nhập).</summary>
     public static async Task PurgeAsync(IDbConnection conn, LoginPolicy p)
     {
         if (DateTime.UtcNow - _lastPurge < TimeSpan.FromHours(1)) return;
@@ -330,6 +333,7 @@ public static class LoginSecurityEndpoints
             delete from mfa_challenges where expires_at < now() - interval '1 day';
             delete from password_change_challenges where expires_at < now() - interval '1 day';
             delete from mfa_trusted_devices where (revoked_at is not null or expires_at < now()) and created_at < now() - make_interval(days => @d);
+            delete from login_devices where last_at < now() - make_interval(days => @d);
             """, new { d = p.HistoryDays });
     }
 }

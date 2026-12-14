@@ -18,7 +18,10 @@ type Sess = {
 };
 type Failure = { id: number; at: string; username: string; user_id: number | null; full_name: string | null; reason: string; reason_label: string; ip: string | null; user_agent: string | null };
 type Locked = { id: number; username: string; full_name: string; failed_count: number; locked_at: string; locked_until: string | null };
-type Policy = { single_session: boolean; session_hours: number; idle_minutes: number; max_failed: number; lock_minutes: number; history_days: number };
+type Policy = {
+  single_session: boolean; session_hours: number; idle_minutes: number; max_failed: number; lock_minutes: number; history_days: number;
+  new_device_alert: boolean; device_alert_company_id: number | null;
+};
 type Tab = 'active' | 'history' | 'failures' | 'locked' | 'mfa' | 'password' | 'ip' | 'ldap' | 'sso' | 'policy';
 
 const METHODS: Record<string, string> = {
@@ -192,8 +195,10 @@ export function LoginSessionsScreen() {
 function PolicyForm() {
   const [p, setP] = useState<Policy | null>(null);
   const [busy, setBusy] = useState(false);
+  const [companies, setCompanies] = useState<{ id: number; code: string; name: string }[]>([]);
   useEffect(() => {
     get<Policy>('/admin/login-security/policy').then(setP).catch((e) => toast(errorText(e), 'error'));
+    get<{ id: number; code: string; name: string }[]>('/companies').then(setCompanies).catch(() => undefined);
   }, []);
   if (!p) return null;
   const set = (x: Partial<Policy>) => setP({ ...p, ...x });
@@ -224,6 +229,19 @@ function PolicyForm() {
         {num('lock_minutes', 'Thời gian khoá (phút)', '0 = khoá đến khi quản trị mở khoá; tối đa 10080 (7 ngày).')}
         {num('history_days', 'Giữ lịch sử phiên / đăng nhập sai (ngày)', '30–3650.')}
       </div>
+      <label className="fld-check" style={{ marginTop: 12 }}><input type="checkbox" data-testid="lp-device-alert" checked={p.new_device_alert}
+        onChange={(e) => set({ new_device_alert: e.target.checked })} />
+        Gửi email cho người dùng khi tài khoản đăng nhập từ thiết bị / trình duyệt mới</label>
+      {p.new_device_alert && (
+        <label className="fld" style={{ maxWidth: 420, marginTop: 6 }}><span>Gửi bằng cấu hình thư của đơn vị</span>
+          <select className="inp" data-testid="lp-device-company" value={p.device_alert_company_id ?? ''}
+            onChange={(e) => set({ device_alert_company_id: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">— Chọn đơn vị —</option>
+            {companies.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name}</option>)}
+          </select>
+          <span className="muted small">Thư gửi tới email của tài khoản; tài khoản chưa có email thì không gửi. Lần đầu tài khoản đăng nhập chỉ ghi nhận thiết bị, không báo.
+            Thiết bị không dùng quá thời gian giữ lịch sử sẽ được coi là mới.</span></label>
+      )}
       <div className="muted small" style={{ marginTop: 8 }}>
         Khoá tài khoản, quản trị đặt lại mật khẩu → kết thúc mọi phiên của tài khoản (đặt lại mật khẩu đồng thời mở khoá đăng nhập sai). Người dùng tự đổi mật khẩu → kết thúc các phiên khác.
         Thay đổi chính sách áp dụng cho phiên đăng nhập sau; thời gian không thao tác áp dụng ngay.

@@ -649,7 +649,18 @@ public static class SystemEndpoints
                 """, new { h = MfaRules.Hash(deviceToken), user.Id, exp = now.AddDays(trustDays), ip, ua }, tx);
         }
         await Audit.WriteAsync(conn, tx, null, user.Id, "login", "auth", null, $"{user.Username} — {ip}{(method == "password" ? "" : " — " + method)}");
+        // Thiết bị đăng nhập (212): ghi nhận; thiết bị mới của tài khoản đã có thiết bị khác → báo email (nếu chính sách bật).
+        var deviceHash = DeviceRules.Hash(ctx.Request.Headers[DeviceRules.Header].ToString(), ua);
+        var known = await conn.ExecuteScalarAsync<bool>("select exists(select 1 from login_devices where user_id = @Id and device_hash = @deviceHash)",
+            new { user.Id, deviceHash }, tx);
+        var knownCount = known ? 1 : await conn.ExecuteScalarAsync<int>("select count(*)::int from login_devices where user_id = @Id", new { user.Id }, tx);
+        await conn.ExecuteAsync("""
+            insert into login_devices(user_id, device_hash, last_ip, user_agent) values (@Id, @deviceHash, @ip, @ua)
+            on conflict (user_id, device_hash) do update set last_at = now(), last_ip = excluded.last_ip, user_agent = excluded.user_agent
+            """, new { user.Id, deviceHash, ip, ua }, tx);
         await tx.CommitAsync();
+        if (DeviceRules.ShouldAlert(policy.NewDeviceAlert, known, knownCount) && policy.DeviceAlertCompanyId is int mailCompany && MfaRules.IsEmail(user.Email))
+            NewDeviceMail(ctx.RequestServices, mailCompany, user, method, ip, ua, now);
         var perms = user.IsAdmin ? Perm.All : user.Permissions;
         var (token, _) = tokens.Create(user.Id, user.Username, user.FullName, user.IsAdmin, perms, sid, expires);
         return Results.Ok(new
@@ -658,6 +669,34 @@ public static class SystemEndpoints
             user = new { id = user.Id, username = user.Username, full_name = user.FullName, is_admin = user.IsAdmin, permissions = perms },
             companies = await MyCompanies(conn, user.Id, user.IsAdmin),
             device_token = deviceToken, recovery_codes = recoveryCodes,
+        });
+    }
+
+    /// <summary>Gửi thư báo đăng nhập từ thiết bị mới — chạy nền, không làm chậm / hỏng đăng nhập; lỗi gửi ghi ở nhật ký thư.</summary>
+    private static void NewDeviceMail(IServiceProvider sp, int companyId, LoginUser user, string method, string ip, string? ua, DateTime utc)
+    {
+        var db = sp.GetRequiredService<Db>();
+        var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger("NewDeviceAlert");
+        var to = user.Email!.Trim();
+        var name = user.FullName;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await using var conn = await db.OpenAsync();
+                var s = await Mailer.LoadAsync(conn, companyId);
+                var at = TodoDigest.VnNow(utc);
+                await Mailer.SendAsync(conn, companyId, s!, "new-device", to, "Cảnh báo: tài khoản vừa đăng nhập từ thiết bị mới",
+                    $"<p>Chào {Mailer.Esc(name)},</p><p>Tài khoản phần mềm của bạn vừa đăng nhập từ một thiết bị / trình duyệt chưa từng dùng:</p><ul>"
+                    + $"<li>Thời gian: {at.ToString("HH:mm dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}</li><li>Địa chỉ IP: {Mailer.Esc(ip)}</li>"
+                    + $"<li>Trình duyệt: {Mailer.Esc(DeviceRules.Describe(ua))}</li><li>Cách đăng nhập: {Mailer.Esc(DeviceRules.MethodLabel(method))}</li></ul>"
+                    + "<p>Nếu đây là bạn, không cần làm gì thêm.</p>"
+                    + "<p>Nếu không phải bạn: đổi mật khẩu ngay và báo quản trị hệ thống để kết thúc các phiên đăng nhập lạ.</p>");
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning(ex, "Không gửi được thư báo thiết bị mới cho tài khoản {UserId}", user.Id);
+            }
         });
     }
 }

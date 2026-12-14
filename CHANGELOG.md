@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo email khi đăng nhập từ thiết bị mới
+- **Hệ thống › Phiên đăng nhập › Chính sách phiên**: ô *Gửi email cho người dùng khi tài khoản đăng nhập từ thiết bị / trình duyệt mới* + chọn đơn vị có cấu hình thư dùng để gửi (bật mà chưa chọn đơn vị → báo lỗi).
+- Mỗi trình duyệt có một mã thiết bị ngẫu nhiên (lưu trong trình duyệt, máy chủ chỉ lưu bản băm); gọi API không có mã thì nhận biết theo trình duyệt. Lần đầu tài khoản đăng nhập chỉ ghi nhận, không báo; thiết bị đã biết không báo lại.
+- Thư gửi tới email của tài khoản (tài khoản chưa có email thì không gửi): thời gian, địa chỉ IP, trình duyệt / hệ điều hành, cách đăng nhập (mật khẩu, 2 lớp, thư mục công ty, SSO) và lời khuyên đổi mật khẩu / báo quản trị nếu không phải mình. Gửi nền — lỗi gửi thư không làm hỏng đăng nhập, ghi ở nhật ký thư.
+- Thiết bị không dùng quá thời gian giữ lịch sử phiên được xoá (lần sau coi là mới).
+
 ## 2026-12-14 — Bảo vệ dữ liệu cá nhân
 - Màn **Hệ thống › Bảo vệ dữ liệu cá nhân** (quản trị, theo đơn vị):
   - Người phụ trách & thời hạn: đơn vị xử lý dữ liệu, người phụ trách bảo vệ dữ liệu cá nhân, email / điện thoại liên hệ, **số ngày trả lời yêu cầu** (đơn vị tự đặt theo quy định hiện hành — phần mềm không đặt sẵn; chưa đặt thì cảnh báo, yêu cầu không có hạn).

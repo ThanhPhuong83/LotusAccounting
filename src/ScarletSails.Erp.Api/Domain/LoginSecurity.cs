@@ -1,7 +1,9 @@
 namespace ScarletSails.Erp.Api.Domain;
 
-/// <summary>Chính sách đăng nhập (một dòng login_policy). LockMinutes = 0: khoá đến khi quản trị mở; IdleMinutes = 0: không tự kết thúc khi không thao tác.</summary>
-public sealed record LoginPolicy(bool SingleSession, int SessionHours, int IdleMinutes, int MaxFailed, int LockMinutes, int HistoryDays)
+/// <summary>Chính sách đăng nhập (một dòng login_policy). LockMinutes = 0: khoá đến khi quản trị mở; IdleMinutes = 0: không tự kết thúc khi không thao tác.
+/// NewDeviceAlert (212): báo email khi đăng nhập từ thiết bị mới, gửi bằng cấu hình thư của đơn vị DeviceAlertCompanyId.</summary>
+public sealed record LoginPolicy(bool SingleSession, int SessionHours, int IdleMinutes, int MaxFailed, int LockMinutes, int HistoryDays,
+    bool NewDeviceAlert = false, int? DeviceAlertCompanyId = null)
 {
     public static readonly LoginPolicy Default = new(true, 10, 0, 5, 10, 180);
 }
@@ -99,6 +101,45 @@ public static class LoginRules
         if (p.MaxFailed is < 3 or > 20) errs.Add("Số lần đăng nhập sai liên tiếp trước khi khoá từ 3 đến 20.");
         if (p.LockMinutes is < 0 or > 10080) errs.Add("Thời gian khoá từ 0 (đến khi quản trị mở khoá) đến 10080 phút (7 ngày).");
         if (p.HistoryDays is < 30 or > 3650) errs.Add("Thời gian giữ lịch sử từ 30 đến 3650 ngày.");
+        if (p.NewDeviceAlert && p.DeviceAlertCompanyId is null) errs.Add("Báo đăng nhập từ thiết bị mới: chọn cấu hình thư của đơn vị dùng để gửi.");
         return errs;
     }
+}
+
+/// <summary>Nhận biết thiết bị đăng nhập (212). Trình duyệt gửi mã thiết bị ngẫu nhiên (X-Erp-Device, lưu ở trình duyệt);
+/// máy chủ chỉ lưu bản băm. Không có mã (gọi API trực tiếp) → băm chuỗi trình duyệt.</summary>
+public static class DeviceRules
+{
+    public const string Header = "X-Erp-Device";
+
+    public static string Hash(string? deviceId, string? userAgent)
+    {
+        var id = deviceId?.Trim();
+        var src = id is { Length: >= 16 and <= 128 } ? "d:" + id : "ua:" + (userAgent ?? "");
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(src))).ToLowerInvariant();
+    }
+
+    /// <summary>Báo khi thiết bị chưa biết và tài khoản đã có thiết bị khác (lần đầu dùng hệ thống không báo).</summary>
+    public static bool ShouldAlert(bool enabled, bool known, int knownCount) => enabled && !known && knownCount > 0;
+
+    /// <summary>Tên trình duyệt / hệ điều hành gọn từ User-Agent để ghi trong thư.</summary>
+    public static string Describe(string? ua)
+    {
+        if (string.IsNullOrWhiteSpace(ua)) return "không rõ";
+        string browser = ua.Contains("Edg/") ? "Edge" : ua.Contains("OPR/") ? "Opera" : ua.Contains("Firefox/") ? "Firefox"
+            : ua.Contains("Chrome/") ? "Chrome" : ua.Contains("Safari/") ? "Safari" : "trình duyệt khác";
+        string os = ua.Contains("Windows") ? "Windows" : ua.Contains("Android") ? "Android" : ua.Contains("iPhone") || ua.Contains("iPad") ? "iOS"
+            : ua.Contains("Mac OS") ? "macOS" : ua.Contains("Linux") ? "Linux" : "hệ điều hành khác";
+        return $"{browser} trên {os}";
+    }
+
+    public static readonly IReadOnlyDictionary<string, string> MethodLabels = new Dictionary<string, string>
+    {
+        ["password"] = "mật khẩu", ["trusted-device"] = "mật khẩu (thiết bị tin cậy)", ["ldap"] = "thư mục công ty", ["sso"] = "đăng nhập một lần (SSO)",
+    };
+
+    public static string MethodLabel(string method)
+        => MethodLabels.TryGetValue(method, out var l) ? l
+            : method.StartsWith("ldap") ? "thư mục công ty" + (method.Contains("-mfa-") ? " + xác thực 2 lớp" : " (thiết bị tin cậy)")
+            : method.StartsWith("mfa") ? "mật khẩu + xác thực 2 lớp" : method;
 }
