@@ -119,9 +119,17 @@ public static class PersonalDataEndpoints
             var contacts = await conn.QueryAsync("select * from crm_contacts where partner_id = @id order by id", new { id });
             var cases = await conn.QueryAsync("select * from crm_cases where partner_id = @id order by id", new { id });
             var sms = await conn.QueryAsync("select kind, to_phone, body, status, at from sms_log where partner_id = @id order by id limit 5000", new { id });
+            // Đồng ý / từ chối nhận quảng cáo (232) của khách và người liên hệ của khách, kèm lịch sử.
+            var consents = await conn.QueryAsync("""
+                select c.channel, c.address, c.status, c.method, c.evidence, c.updated_at,
+                       (select json_agg(json_build_object('status', e.status, 'method', e.method, 'source', e.source, 'at', e.at) order by e.id) from crm_consent_events e
+                        where e.company_id = c.company_id and e.channel = c.channel and e.address = c.address) as history
+                from crm_consents c where c.company_id = @companyId
+                  and (c.partner_id = @id or c.contact_id in (select ct.id from crm_contacts ct where ct.partner_id = @id)) order by c.id
+                """, new { id, companyId });
             var doc = new
             {
-                generated_at = DateTime.UtcNow, company_id = companyId, partner = p, tables = await MapAsync(conn, id), vouchers, crm_activities = crm, crm_contacts = contacts, crm_cases = cases, sms,
+                generated_at = DateTime.UtcNow, company_id = companyId, partner = p, tables = await MapAsync(conn, id), vouchers, crm_activities = crm, crm_contacts = contacts, crm_cases = cases, crm_consents = consents, sms,
             };
             var json = JsonSerializer.Serialize(doc, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
                 Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });

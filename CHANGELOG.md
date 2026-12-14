@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-14 — CRM: chiến dịch email / SMS và đồng ý nhận quảng cáo
+- Màn mới **CRM › Chiến dịch email / SMS** (3 thẻ). **Chiến dịch**: soạn email (chủ đề + nội dung) hoặc SMS, chọn người nhận (người liên hệ của khách, khách hàng, khách tiềm năng; lọc nhóm khách / hạng khách), lập danh sách người nhận (thấy ai đã đồng ý / chưa / đã từ chối), gửi, tạm dừng, huỷ; theo dõi đã gửi / chờ / bỏ qua / lỗi từng người.
+- **Tuân thủ Nghị định 91/2020/NĐ-CP**: chỉ gửi cho người **đã đồng ý trước** (kiểm lại lúc gửi); tự gắn nhãn **[QC]** (hoặc [AD]) đầu chủ đề thư / đầu tin SMS; SMS chỉ gửi **07–22 giờ**; mỗi người nhận tối đa **03 thư / 03 SMS trong 24 giờ** (vượt thì chờ lượt sau); SMS phải có **tên định danh** và hướng dẫn từ chối ở cuối tin; thư có **thông tin người quảng cáo** (tên, điện thoại, email, địa chỉ) liền trước **phần từ chối** ở cuối thư (liên kết trang web, trả lời thư, điện thoại). Ngưỡng là tham số ở thẻ **Cấu hình quảng cáo** (quản trị) để cập nhật khi có văn bản thay thế.
+- **Đồng ý nhận quảng cáo**: ghi đồng ý theo một trong các cách của Điều 11 (tin trả lời tin đăng ký đầu tiên, mẫu đăng ký, tổng đài, phần mềm) kèm **căn cứ**; ghi từ chối; xem **lịch sử** từng địa chỉ (lưu, không xoá theo đơn vị). Người nhận bấm liên kết từ chối trong thư → từ chối có hiệu lực ngay và nhận thư xác nhận (không chứa quảng cáo).
+- Đồng ý / từ chối của khách có trong kết quả xuất dữ liệu cá nhân. Máy chủ gửi chiến dịch theo lượt mỗi phút (tác vụ nền "Gửi chiến dịch email / SMS"); cần đặt `App:PublicBaseUrl` cho liên kết từ chối.
+
 ## 2026-12-14 — CRM: chỉ tiêu và dự báo doanh số
 - Màn mới **CRM › Chỉ tiêu & dự báo doanh số**: giao chỉ tiêu theo tháng / quý / năm cho cả đơn vị, nhân viên bán hàng, người phụ trách hoặc nhóm bán hàng. Hai thước đo: **doanh thu thuần** (hoá đơn bán trừ hàng trả lại / giảm giá đã ghi sổ, chưa gồm thuế GTGT — cho đơn vị và nhân viên bán hàng ghi trên chứng từ) và **giá trị cơ hội thắng** (cho đơn vị, người phụ trách, nhóm gồm trưởng nhóm và thành viên).
 - Bảng theo dõi: thực hiện, % đạt (thanh tiến độ có vạch tiến độ thời gian của kỳ, chậm tiến độ tô đỏ), kế hoạch đến nay (chia đều theo ngày), **dự báo theo tốc độ hiện tại**, **thực hiện + pipeline** (cơ hội đang mở có ngày chốt dự kiến trong kỳ × xác suất), còn thiếu.

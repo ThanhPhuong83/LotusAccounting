@@ -105,6 +105,7 @@ import { CasesScreen } from './crm/CrmCaseScreens';
 import { Customer360Screen } from './crm/Crm360Screen';
 import { CareRulesScreen } from './crm/CrmCareScreens';
 import { TargetsScreen } from './crm/CrmTargetScreens';
+import { CampaignsScreen } from './crm/CrmMarketingScreens';
 import { AnomalyScreen, InsightScreen } from './assistant/AiExtraScreens';
 import { AiAdminScreen } from './assistant/AiAdminScreen';
 import { AuditLogScreen, BackupScreen, CompanySettingsScreen } from './system/SystemExtraScreens';
@@ -513,6 +514,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'crm/cases', title: 'Phiếu yêu cầu / khiếu nại', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'ticket ho tro khieu nai sla han xu ly cham soc sau ban', render: () => <CasesScreen /> },
   { key: 'crm/customer360', title: 'Hồ sơ khách hàng 360°', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'ho so khach hang toan dien lich su giao dich dong thoi gian 360', render: () => <Customer360Screen /> },
   { key: 'crm/targets', title: 'Chỉ tiêu & dự báo doanh số', module: 'crm', group: 'Báo cáo', perm: 'crm.view', keywords: 'chi tieu ke hoach du bao doanh so quota pipeline forecast', render: () => <TargetsScreen /> },
+  { key: 'crm/campaigns', title: 'Chiến dịch email / SMS', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'quang cao email sms marketing dong y nhan tin tu choi chien dich', render: () => <CampaignsScreen /> },
   { key: 'crm/care-rules', title: 'Quy tắc chăm sóc tự động', module: 'crm', group: 'Danh mục', perm: 'crm.view', keywords: 'nhac cham soc tu dong sinh nhat khong mua hop dong het han sau ban', render: () => <CareRulesScreen /> },
   { key: 'crm/activities', title: 'Lịch chăm sóc khách hàng', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'hoat dong goi dien gap mat hen', render: () => <ActivityScreen /> },
   { key: 'crm/segments', title: 'Phân hạng khách hàng', module: 'crm', group: 'Báo cáo', perm: 'crm.view', keywords: 'rfm vip than thiet roi bo lau khong mua cham soc', render: () => <CustomerSegmentScreen /> },
