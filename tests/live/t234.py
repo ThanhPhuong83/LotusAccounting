@@ -158,7 +158,7 @@ if step == "run":
 
         # 1. Kiểm tra nhập.
         g = call("GET", "/admin/login-security/sso", token=A)
-        check(g["providers"] == [] and g["redirect_uri"] == "http://localhost:5190/api/auth/sso/callback" and len(g["kinds"]) == 3, "chưa có nhà cung cấp, hiện Redirect URI")
+        check(g["providers"] == [] and g["redirect_uri"] == "http://localhost:5190/api/auth/sso/callback" and len(g["kinds"]) == 4, "chưa có nhà cung cấp, hiện Redirect URI")
         call("POST", "/admin/login-security/sso", prov(kind="microsoft", authority=None, tenant="common", client_secret="x"), token=A, expect=400)
         call("POST", "/admin/login-security/sso", prov(kind="microsoft", authority=None, tenant="", client_secret="x"), token=A, expect=400)
         call("POST", "/admin/login-security/sso", prov(authority="http://idp.example.com", client_secret="x"), token=A, expect=400)

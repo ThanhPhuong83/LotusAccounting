@@ -4,7 +4,7 @@ namespace ScarletSails.Erp.Api.Domain;
 public sealed class SsoProvider
 {
     public const string Columns = "id, kind, name, tenant, authority, client_id, client_secret_enc, scopes, allowed_domains, match_by, enabled, sort_order, " +
-                                  "updated_at, last_login_at, end_session";
+                                  "updated_at, last_login_at, end_session, saml_idp_entity_id, saml_sso_url, saml_cert_pem, saml_email_attr, saml_sp_entity_id";
     public int Id { get; set; }
     public string Kind { get; set; } = "oidc";
     public string Name { get; set; } = "";
@@ -20,10 +20,17 @@ public sealed class SsoProvider
     public DateTime? UpdatedAt { get; set; }
     public DateTime? LastLoginAt { get; set; }
     public bool EndSession { get; set; }
+    // SAML 2.0 (217)
+    public string? SamlIdpEntityId { get; set; }
+    public string? SamlSsoUrl { get; set; }
+    public string? SamlCertPem { get; set; }
+    public string? SamlEmailAttr { get; set; }
+    public string? SamlSpEntityId { get; set; }
 }
 
 public sealed record SsoProviderInput(string? Kind, string? Name, string? Tenant, string? Authority, string? ClientId, string? ClientSecret, string? Scopes,
-    string? AllowedDomains, string? MatchBy, bool Enabled, int SortOrder, bool EndSession = false);
+    string? AllowedDomains, string? MatchBy, bool Enabled, int SortOrder, bool EndSession = false,
+    string? SamlIdpEntityId = null, string? SamlSsoUrl = null, string? SamlCertPem = null, string? SamlEmailAttr = null, string? SamlSpEntityId = null);
 
 /// <summary>Danh tính nhà cung cấp trả về (đã kiểm chữ ký id_token).</summary>
 public sealed record SsoIdentity(string Subject, string Email);
@@ -35,6 +42,7 @@ public static class SsoRules
         ["microsoft"] = "Microsoft Entra ID (Microsoft 365)",
         ["google"] = "Google Workspace",
         ["oidc"] = "Nhà cung cấp OpenID Connect khác",
+        ["saml"] = "SAML 2.0 (ADFS, Entra ID, Okta, Google, Keycloak…)",
     };
 
     public static readonly Dictionary<string, string> MatchLabels = new()
@@ -47,7 +55,7 @@ public static class SsoRules
     public const string DefaultScopes = "openid email profile";
     public static readonly string[] SharedTenants = ["common", "organizations", "consumers"];
 
-    public static string DefaultName(string kind) => kind switch { "microsoft" => "Microsoft 365", "google" => "Google", _ => "SSO" };
+    public static string DefaultName(string kind) => kind switch { "microsoft" => "Microsoft 365", "google" => "Google", "saml" => "Tài khoản công ty", _ => "SSO" };
 
     /// <summary>Tên miền email: tách theo phẩy / chấm phẩy / khoảng trắng, bỏ @ đầu, chữ thường, không trùng. Rỗng → null (mọi tên miền).</summary>
     public static string? NormalizeDomains(string? s)
@@ -82,6 +90,8 @@ public static class SsoRules
         if (!KindLabels.ContainsKey(kind)) return "Loại nhà cung cấp không hợp lệ.";
         if (!string.IsNullOrWhiteSpace(i.MatchBy) && !MatchLabels.ContainsKey(i.MatchBy.Trim().ToLowerInvariant())) return "Cách khớp tài khoản không hợp lệ.";
         if ((i.Name?.Trim().Length ?? 0) > 100) return "Tên nút đăng nhập tối đa 100 ký tự.";
+        if (kind == "saml")
+            return SamlRules.ValidateConfig(i.SamlIdpEntityId, i.SamlSsoUrl, i.SamlCertPem, i.SamlSpEntityId, i.SamlEmailAttr) ?? ValidateDomains(i);
         if (string.IsNullOrWhiteSpace(i.ClientId)) return "Nhập Client ID (Application ID).";
         if (i.ClientId.Trim().Length > 300) return "Client ID quá dài.";
         if (kind == "microsoft")
@@ -99,13 +109,42 @@ public static class SsoRules
                 return "Nhập Authority dạng https://… (địa chỉ có /.well-known/openid-configuration).";
         }
         if ((i.Scopes?.Length ?? 0) > 300) return "Scope tối đa 300 ký tự.";
-        if ((NormalizeDomains(i.AllowedDomains)?.Length ?? 0) > 500) return "Danh sách tên miền tối đa 500 ký tự.";
-        if (NormalizeDomains(i.AllowedDomains)?.Split(',').FirstOrDefault(d => !d.Contains('.') || d.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '.'))) is { } bad)
-            return $"Tên miền \"{bad}\" không hợp lệ.";
+        if (ValidateDomains(i) is { } de) return de;
         if (kind == "google" && i.Enabled && NormalizeDomains(i.AllowedDomains) is null)
             return "Google: nhập tên miền công ty được phép (vd congty.vn) — không thì mọi tài khoản Gmail khớp email đều đăng nhập được.";
         if (i.Enabled && !hasSecret) return "Bật đăng nhập cần Client secret.";
         return null;
+    }
+
+    private static string? ValidateDomains(SsoProviderInput i)
+    {
+        if ((NormalizeDomains(i.AllowedDomains)?.Length ?? 0) > 500) return "Danh sách tên miền tối đa 500 ký tự.";
+        if (NormalizeDomains(i.AllowedDomains)?.Split(',').FirstOrDefault(d => !d.Contains('.') || d.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '.'))) is { } bad)
+            return $"Tên miền \"{bad}\" không hợp lệ.";
+        return null;
+    }
+
+    /// <summary>Email hợp lệ + thuộc tên miền được phép (dùng chung OIDC / SAML). Trả lỗi hoặc null.</summary>
+    public static string? CheckEmail(SsoProvider p, string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email) || email.IndexOf('@') is <= 0 || email.EndsWith('@'))
+            return "Nhà cung cấp không trả email (đã xác minh) của tài khoản.";
+        var domain = email[(email.IndexOf('@') + 1)..];
+        if (NormalizeDomains(p.AllowedDomains) is { } allowed && !allowed.Split(',').Contains(domain))
+            return $"Tên miền @{domain} không được phép đăng nhập.";
+        return null;
+    }
+
+    /// <summary>
+    /// Danh tính từ assertion SAML đã kiểm chữ ký: NameID ổn định (persistent / email / unspecified) làm mã liên kết; NameID tạm thời (transient)
+    /// đổi mỗi lần nên liên kết theo email.
+    /// </summary>
+    public static (SsoIdentity? Identity, string? Error) IdentityFrom(SsoProvider p, SamlAssertion a)
+    {
+        if (CheckEmail(p, a.Email) is { } err)
+            return (null, a.Email is null ? "IdP không gửi email của tài khoản — trả NameID dạng email hoặc thêm thuộc tính email (khai tên thuộc tính trong cấu hình)." : err);
+        var sub = a.NameIdFormat == SamlRules.NameIdTransient ? "email:" + a.Email : a.NameId;
+        return (new SsoIdentity(sub.Length > 255 ? sub[..255] : sub, a.Email!), null);
     }
 
     /// <summary>
@@ -125,11 +164,7 @@ public static class SsoRules
         if (p.Kind == "oidc" && string.Equals(verified, "false", StringComparison.OrdinalIgnoreCase)) email = null;
         if (string.IsNullOrWhiteSpace(email) && p.Kind == "microsoft") email = claim("preferred_username") ?? claim("upn");
         email = email?.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(email) || email.IndexOf('@') is <= 0 || email.EndsWith('@'))
-            return (null, "Nhà cung cấp không trả email (đã xác minh) của tài khoản.");
-        var domain = email[(email.IndexOf('@') + 1)..];
-        if (NormalizeDomains(p.AllowedDomains) is { } allowed && !allowed.Split(',').Contains(domain))
-            return (null, $"Tên miền @{domain} không được phép đăng nhập.");
+        if (CheckEmail(p, email) is { } err) return (null, err);
         // Microsoft: oid ổn định trong tenant (sub khác nhau theo ứng dụng nhưng vẫn ổn định cho ứng dụng này) — dùng sub cho mọi loại.
         return (new SsoIdentity(sub.Trim(), email), null);
     }

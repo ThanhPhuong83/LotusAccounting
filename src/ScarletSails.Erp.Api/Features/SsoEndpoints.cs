@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Data;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Dapper;
@@ -16,6 +17,7 @@ namespace ScarletSails.Erp.Api.Features;
 
 public sealed record SsoCompleteInput(string? Ticket);
 public sealed record SsoOptionsInput(bool SsoOnly, bool SsoOnlyAdmins);
+public sealed record SamlMetadataInput(string? Xml);
 
 /// <summary>
 /// Đăng nhập một lần (SSO) bằng OpenID Connect (190). Luồng authorization code + PKCE: máy chủ đổi mã lấy id_token bằng client secret,
@@ -47,6 +49,54 @@ public sealed class SsoService(IDataProtectionProvider dp, IConfiguration config
     }
 
     public string RedirectUri(HttpContext ctx) => PublicBase(ctx) + CookiePath + "/callback";
+
+    // ---------------- SAML 2.0 (217) ----------------
+    public const string SamlCookie = "erp_saml";
+    /// <summary>Assertion Consumer Service — IdP gửi phản hồi (HTTP-POST) về đây.</summary>
+    public string AcsUrl(HttpContext ctx) => PublicBase(ctx) + CookiePath + "/saml/acs";
+    public string SpMetadataUrl(HttpContext ctx, int providerId) => PublicBase(ctx) + CookiePath + $"/saml/{providerId}/metadata";
+    /// <summary>Entity ID của phần mềm: khai riêng, không có thì là địa chỉ metadata.</summary>
+    public string SpEntityId(HttpContext ctx, SsoProvider p) => string.IsNullOrWhiteSpace(p.SamlSpEntityId) ? SpMetadataUrl(ctx, p.Id) : p.SamlSpEntityId.Trim();
+
+    /// <summary>Bắt đầu SAML: lưu yêu cầu (ID dùng một lần), trả địa chỉ IdP + giá trị cookie gắn trình duyệt (chỉ khi https — cookie SameSite=None cần Secure).</summary>
+    public async Task<(string Url, string? Binding)> SamlStartAsync(IDbConnection conn, HttpContext ctx, SsoProvider p)
+    {
+        var id = SamlRules.NewRequestId();
+        var binding = ctx.Request.IsHttps ? Rand(24) : null;
+        await conn.ExecuteAsync("""
+            delete from saml_requests where expires_at < now() - interval '1 day';
+            insert into saml_requests(id, provider_id, binding_hash, ip, expires_at) values (@id, @pid, @bh, @ip, @exp)
+            """, new { id, pid = p.Id, bh = binding is null ? null : Sha(binding), ip = ctx.Connection.RemoteIpAddress?.ToString(), exp = DateTime.UtcNow + SamlRules.RequestLife });
+        var xml = SamlRules.AuthnRequestXml(id, DateTime.UtcNow, p.SamlSsoUrl!, AcsUrl(ctx), SpEntityId(ctx, p));
+        return (SamlRules.RedirectUrl(p.SamlSsoUrl!, xml, id), binding);
+    }
+
+    /// <summary>Trang nhận phản hồi SAML: dùng yêu cầu (một lần) → nhà cung cấp → kiểm phản hồi → danh tính.</summary>
+    public async Task<CallbackResult> SamlAcsAsync(IDbConnection conn, HttpContext ctx, string? samlResponse, string? relayState, string? bindingCookie)
+    {
+        if (string.IsNullOrWhiteSpace(relayState) || relayState.Length > 64)
+            return new("Đăng nhập SAML phải bắt đầu từ nút trên trang đăng nhập của phần mềm (không nhận đăng nhập do IdP tự gửi tới).");
+        var req = await conn.QuerySingleOrDefaultAsync<(int ProviderId, string? BindingHash)>("""
+            update saml_requests set used_at = now() where id = @relayState and used_at is null and expires_at > now() returning provider_id, binding_hash
+            """, new { relayState });
+        if (req == default) return new("Phiên đăng nhập SAML đã hết hạn hoặc đã dùng. Hãy bấm đăng nhập lại từ trang đăng nhập.");
+        if (req.BindingHash is not null && (string.IsNullOrEmpty(bindingCookie)
+            || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Sha(bindingCookie)), Encoding.ASCII.GetBytes(req.BindingHash))))
+            return new("Phiên đăng nhập SAML không khớp trình duyệt. Hãy bấm đăng nhập lại từ trang đăng nhập.");
+        var p = await ProviderAsync(conn, req.ProviderId);
+        if (p is null || !p.Enabled || p.Kind != "saml") return new("Nhà cung cấp đăng nhập đang tắt.");
+        var certs = SamlRules.ParseCerts(p.SamlCertPem, out _);
+        if (certs is null) return new("Chứng chỉ IdP đã lưu không đọc được — quản trị nhập lại.", p);
+        var (a, err) = SamlRules.Validate(samlResponse, new SamlConfig(p.SamlIdpEntityId!, SpEntityId(ctx, p), AcsUrl(ctx), p.SamlEmailAttr),
+            certs, relayState, DateTime.UtcNow);
+        if (err is not null)
+        {
+            log.LogWarning("SAML {Provider}: phản hồi bị từ chối — {Error}", p.Name, err);
+            return new(err, p);
+        }
+        var (identity, idErr) = SsoRules.IdentityFrom(p, a!);
+        return idErr is null ? new(null, p, identity) : new(idErr, p);
+    }
 
     /// <summary>Bộ đọc cấu hình OpenID (cache theo nhà cung cấp + authority; tự làm mới khoá theo chu kỳ của thư viện).</summary>
     public ConfigurationManager<OpenIdConnectConfiguration> ManagerOf(SsoProvider p)
@@ -247,6 +297,26 @@ public static class SsoEndpoints
             $"{username} — {ip} — {reason}: {detail}");
     }
 
+    /// <summary>Sau khi nhà cung cấp trả về (OIDC / SAML): khớp tài khoản, ghi đăng nhập sai nếu lỗi, tạo mã dùng một lần cho trang web.</summary>
+    private static async Task<string> FinishAsync(IDbConnection conn, HttpContext ctx, SsoService.CallbackResult r, string ip, bool logCancel)
+    {
+        int? userId = null;
+        var reason = "sso_error";
+        var msg = r.Error;
+        if (msg is null)
+        {
+            (userId, msg) = await SsoService.ResolveUserAsync(conn, r.Provider!, r.Identity!);
+            if (msg is not null) reason = "sso_unlinked";
+        }
+        if (msg is not null)
+        {
+            if (logCancel)
+                await LogFailureAsync(conn, ctx, r.Identity?.Email ?? "(sso)", null, reason, (r.Provider?.Name is { } n ? n + ": " : "") + msg);
+            userId = null;
+        }
+        return await SsoService.TicketAsync(conn, r.Provider?.Id, userId, msg, ip);
+    }
+
     /// <summary>Đăng nhập (không cần phiên): danh sách nút, bắt đầu, trang quay về, đổi mã lấy phiên.</summary>
     public static void MapPublic(RouteGroupBuilder api)
     {
@@ -262,6 +332,17 @@ public static class SsoEndpoints
             var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
             var p = await SsoService.ProviderAsync(conn, id);
             string? error = p is null || !p.Enabled ? "Nhà cung cấp đăng nhập không tồn tại hoặc đang tắt." : null;
+            if (error is null && p!.Kind == "saml")
+            {
+                var (samlUrl, samlBinding) = await sso.SamlStartAsync(conn, ctx, p);
+                if (samlBinding is not null)
+                    ctx.Response.Cookies.Append(SsoService.SamlCookie, samlBinding, new CookieOptions
+                    {
+                        // IdP gửi phản hồi bằng POST từ trang khác: cookie phải SameSite=None (bắt buộc Secure — chỉ khi chạy https).
+                        HttpOnly = true, Secure = true, SameSite = SameSiteMode.None, Path = SsoService.CookiePath, MaxAge = SamlRules.RequestLife,
+                    });
+                return Results.Redirect(samlUrl);
+            }
             if (error is null)
             {
                 var (err, url, binding) = await sso.StartAsync(p!, sso.RedirectUri(ctx));
@@ -296,22 +377,42 @@ public static class SsoEndpoints
                     r = new("Không hoàn tất được đăng nhập SSO. Hãy thử lại.");
                 }
             }
-            int? userId = null;
-            var reason = "sso_error";
-            var msg = r.Error;
-            if (msg is null)
+            return Results.Redirect(sso.PublicBase(ctx) + "/#/sso?ticket=" + await FinishAsync(conn, ctx, r, ip, logCancel: error != "access_denied"));
+        });
+
+        // SAML 2.0 (217): IdP gửi phản hồi (HTTP-POST). Đọc biểu mẫu trực tiếp (không ràng buộc form tự động — không cần antiforgery: phản hồi được ký,
+        // gắn với yêu cầu dùng một lần của chính phần mềm).
+        api.MapPost("/auth/sso/saml/acs", async (HttpContext ctx, Db db, SsoService sso) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
+            var cookie = ctx.Request.Cookies[SsoService.SamlCookie];
+            if (cookie is not null)
+                ctx.Response.Cookies.Delete(SsoService.SamlCookie, new CookieOptions { Path = SsoService.CookiePath, Secure = true, SameSite = SameSiteMode.None });
+            SsoService.CallbackResult r;
+            if (!ctx.Request.HasFormContentType) r = new("Phản hồi SAML phải gửi bằng biểu mẫu (HTTP-POST).");
+            else
             {
-                (userId, msg) = await SsoService.ResolveUserAsync(conn, r.Provider!, r.Identity!);
-                if (msg is not null) reason = "sso_unlinked";
+                try
+                {
+                    var form = await ctx.Request.ReadFormAsync();
+                    r = await sso.SamlAcsAsync(conn, ctx, form["SAMLResponse"].ToString(), form["RelayState"].ToString(), cookie);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    ctx.RequestServices.GetRequiredService<ILogger<SsoService>>().LogError(e, "SAML: lỗi trang nhận phản hồi.");
+                    r = new("Không hoàn tất được đăng nhập SAML. Hãy thử lại.");
+                }
             }
-            if (msg is not null)
-            {
-                if (error != "access_denied")
-                    await LogFailureAsync(conn, ctx, r.Identity?.Email ?? "(sso)", null, reason, (r.Provider?.Name is { } n ? n + ": " : "") + msg);
-                userId = null;
-            }
-            var ticket = await SsoService.TicketAsync(conn, r.Provider?.Id, userId, msg, ip);
-            return Results.Redirect(sso.PublicBase(ctx) + "/#/sso?ticket=" + ticket);
+            return Results.Redirect(sso.PublicBase(ctx) + "/#/sso?ticket=" + await FinishAsync(conn, ctx, r, ip, logCancel: true));
+        });
+
+        api.MapGet("/auth/sso/saml/{id:int}/metadata", async (HttpContext ctx, Db db, SsoService sso, int id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var p = await SsoService.ProviderAsync(conn, id);
+            if (p is null || p.Kind != "saml") return Results.NotFound();
+            return Results.Text(SamlRules.SpMetadata(sso.SpEntityId(ctx, p), sso.AcsUrl(ctx)), "application/samlmetadata+xml", Encoding.UTF8);
         });
 
         api.MapPost("/auth/sso/complete", async (HttpContext ctx, Db db, TokenService tokens, SessionGuard guard, SsoCompleteInput input) =>
@@ -364,7 +465,15 @@ public static class SsoEndpoints
                     has_secret = !string.IsNullOrEmpty(p.ClientSecretEnc), scopes = p.Scopes, allowed_domains = p.AllowedDomains, match_by = p.MatchBy,
                     enabled = p.Enabled, sort_order = p.SortOrder, updated_at = p.UpdatedAt, last_login_at = p.LastLoginAt, links = links.GetValueOrDefault(p.Id),
                     end_session = p.EndSession,
+                    saml_idp_entity_id = p.SamlIdpEntityId, saml_sso_url = p.SamlSsoUrl, saml_cert_pem = p.SamlCertPem, saml_email_attr = p.SamlEmailAttr,
+                    saml_sp_entity_id = p.SamlSpEntityId,
+                    saml = p.Kind != "saml" ? null : new
+                    {
+                        sp_entity_id = sso.SpEntityId(ctx, p), metadata_url = sso.SpMetadataUrl(ctx, p.Id),
+                        certs = SamlRules.ParseCerts(p.SamlCertPem, out _)?.Select(c => new { subject = c.Subject, not_after = c.NotAfter, expired = c.NotAfter < DateTime.Now }).ToArray(),
+                    },
                 }),
+                acs_url = sso.AcsUrl(ctx),
                 redirect_uri = sso.RedirectUri(ctx), post_logout_uri = sso.PostLogoutUri(ctx),
                 options = await conn.QuerySingleAsync("select sso_only, sso_only_admins from login_policy where id = 1"),
                 public_base_configured = !string.IsNullOrWhiteSpace(ctx.RequestServices.GetRequiredService<IConfiguration>()["App:PublicBaseUrl"]),
@@ -378,31 +487,39 @@ public static class SsoEndpoints
         {
             await using var conn = await db.OpenAsync();
             var cur = id is int k ? await SsoService.ProviderAsync(conn, k) ?? throw new ErpException("Không tìm thấy nhà cung cấp.", 404) : null;
-            var enc = string.IsNullOrWhiteSpace(i.ClientSecret) ? cur?.ClientSecretEnc : sso.Protect(i.ClientSecret.Trim());
+            var kind = (i.Kind ?? "").Trim().ToLowerInvariant();
+            var saml = kind == "saml";
+            var enc = saml ? null : string.IsNullOrWhiteSpace(i.ClientSecret) ? cur?.ClientSecretEnc : sso.Protect(i.ClientSecret.Trim());
             if (SsoRules.Validate(i, !string.IsNullOrEmpty(enc)) is { } err) throw new ErpException(err);
-            var kind = i.Kind!.Trim().ToLowerInvariant();
             var args = new
             {
                 id, kind, name = string.IsNullOrWhiteSpace(i.Name) ? SsoRules.DefaultName(kind) : i.Name.Trim(),
                 tenant = kind == "microsoft" ? i.Tenant!.Trim() : null, authority = kind == "oidc" ? i.Authority!.Trim().TrimEnd('/') : null,
-                client_id = i.ClientId!.Trim(), enc, scopes = string.IsNullOrWhiteSpace(i.Scopes) ? null : SsoRules.ScopesOf(i.Scopes),
+                client_id = saml ? "" : i.ClientId!.Trim(), enc, scopes = string.IsNullOrWhiteSpace(i.Scopes) ? null : SsoRules.ScopesOf(i.Scopes),
                 domains = SsoRules.NormalizeDomains(i.AllowedDomains), match = string.IsNullOrWhiteSpace(i.MatchBy) ? "email" : i.MatchBy.Trim().ToLowerInvariant(),
-                i.Enabled, sort = i.SortOrder, by = ctx.UserId(), i.EndSession,
+                i.Enabled, sort = i.SortOrder, by = ctx.UserId(), EndSession = !saml && i.EndSession,
+                sidp = saml ? i.SamlIdpEntityId!.Trim() : null, ssso = saml ? i.SamlSsoUrl!.Trim() : null,
+                scert = saml ? string.Join("\n", SamlRules.ParseCerts(i.SamlCertPem, out _)!.Select(SamlRules.ToPem)) : null,
+                sattr = saml && !string.IsNullOrWhiteSpace(i.SamlEmailAttr) ? i.SamlEmailAttr.Trim() : null,
+                ssp = saml && !string.IsNullOrWhiteSpace(i.SamlSpEntityId) ? i.SamlSpEntityId.Trim() : null,
             };
             var newId = await conn.ExecuteScalarAsync<int>(id is null
                 ? """
-                  insert into sso_providers(kind, name, tenant, authority, client_id, client_secret_enc, scopes, allowed_domains, match_by, enabled, sort_order, end_session, updated_at, updated_by)
-                  values (@kind, @name, @tenant, @authority, @client_id, @enc, @scopes, @domains, @match, @Enabled, @sort, @EndSession, now(), @by) returning id
+                  insert into sso_providers(kind, name, tenant, authority, client_id, client_secret_enc, scopes, allowed_domains, match_by, enabled, sort_order, end_session,
+                      saml_idp_entity_id, saml_sso_url, saml_cert_pem, saml_email_attr, saml_sp_entity_id, updated_at, updated_by)
+                  values (@kind, @name, @tenant, @authority, @client_id, @enc, @scopes, @domains, @match, @Enabled, @sort, @EndSession,
+                      @sidp, @ssso, @scert, @sattr, @ssp, now(), @by) returning id
                   """
                 : """
                   update sso_providers set kind = @kind, name = @name, tenant = @tenant, authority = @authority, client_id = @client_id, client_secret_enc = @enc,
                       scopes = @scopes, allowed_domains = @domains, match_by = @match, enabled = @Enabled, sort_order = @sort, end_session = @EndSession,
+                      saml_idp_entity_id = @sidp, saml_sso_url = @ssso, saml_cert_pem = @scert, saml_email_attr = @sattr, saml_sp_entity_id = @ssp,
                       updated_at = now(), updated_by = @by
                   where id = @id returning id
                   """, args);
             sso.Forget(newId);
             await Audit.WriteAsync(conn, null, null, ctx.UserId(), id is null ? "create" : "update", "sso_provider", newId,
-                $"{args.name} ({kind}){(args.Enabled ? " — bật" : " — tắt")}{(i.EndSession ? ", đăng xuất cả nhà cung cấp" : "")}{(!string.IsNullOrWhiteSpace(i.ClientSecret) ? "; đổi client secret" : "")}");
+                $"{args.name} ({kind}){(args.Enabled ? " — bật" : " — tắt")}{(args.EndSession ? ", đăng xuất cả nhà cung cấp" : "")}{(saml ? $"; IdP {args.sidp}, SSO URL {args.ssso}" : "")}{(!string.IsNullOrWhiteSpace(i.ClientSecret) ? "; đổi client secret" : "")}");
             return Results.Ok(new { id = newId });
         }
         g.MapPost("/sso", (HttpContext ctx, Db db, SsoService sso, SsoProviderInput i) => Save(ctx, db, sso, null, i));
@@ -440,6 +557,20 @@ public static class SsoEndpoints
         {
             await using var conn = await db.OpenAsync();
             var p = await SsoService.ProviderAsync(conn, id) ?? throw new ErpException("Không tìm thấy nhà cung cấp.", 404);
+            if (p.Kind == "saml")
+            {
+                var certs = SamlRules.ParseCerts(p.SamlCertPem, out var cerr);
+                if (certs is null) return Results.Ok(new { ok = false, message = cerr });
+                var expired = certs.Where(c => c.NotAfter < DateTime.Now).ToList();
+                var info = string.Join("; ", certs.Select(c => $"{c.GetNameInfo(X509NameType.SimpleName, false)} (hết hạn {c.NotAfter:yyyy-MM-dd})"));
+                return Results.Ok(new
+                {
+                    ok = expired.Count < certs.Count,
+                    message = $"IdP {p.SamlIdpEntityId}, SSO URL {p.SamlSsoUrl}; chứng chỉ ký: {info}."
+                              + (expired.Count > 0 ? $" Có {expired.Count} chứng chỉ đã hết hạn — cập nhật chứng chỉ mới của IdP." : "")
+                              + " Đăng nhập thử bằng nút trên trang đăng nhập để kiểm tra đầy đủ.",
+                });
+            }
             sso.Forget(id);
             try
             {
@@ -456,6 +587,14 @@ public static class SsoEndpoints
                 while (inner.InnerException is not null) inner = inner.InnerException;
                 return Results.Ok(new { ok = false, message = "Không đọc được cấu hình OpenID tại " + SsoRules.Authority(p) + "/.well-known/openid-configuration: " + inner.Message });
             }
+        });
+
+        // Đọc metadata XML của IdP (dán nội dung) → điền Entity ID, SSO URL, chứng chỉ ký. Không lưu.
+        g.MapPost("/sso/saml/parse-metadata", (SamlMetadataInput i) =>
+        {
+            var (entityId, ssoUrl, certPem, err) = SamlRules.ParseIdpMetadata(i.Xml);
+            if (err is not null && entityId is null) throw new ErpException(err);
+            return Results.Ok(new { entity_id = entityId, sso_url = ssoUrl, cert_pem = certPem, warning = err });
         });
 
         g.MapGet("/sso/links", async (Db db) =>

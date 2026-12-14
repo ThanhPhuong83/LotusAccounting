@@ -15,7 +15,7 @@ public class SsoTests
         Assert.Null(SsoRules.Validate(In(), hasSecret: true));
         Assert.Contains("Client secret", SsoRules.Validate(In(), hasSecret: false));
         Assert.Null(SsoRules.Validate(In(enabled: false), hasSecret: false));                 // tắt: chưa cần secret
-        Assert.Contains("Loại nhà cung cấp", SsoRules.Validate(In(kind: "saml"), true));
+        Assert.Contains("Loại nhà cung cấp", SsoRules.Validate(In(kind: "cas"), true));
         Assert.Contains("Client ID", SsoRules.Validate(In(clientId: " "), true));
         Assert.Contains("Cách khớp", SsoRules.Validate(In(match: "phone"), true));
         Assert.Contains("Authority", SsoRules.Validate(In(authority: "http://id.congty.vn"), true));

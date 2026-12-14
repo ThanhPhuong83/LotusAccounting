@@ -1002,3 +1002,9 @@
 - API chung đổi tên trường sang snake_case: tuỳ chọn đưa thẳng cho `navigator.credentials` phải trả bằng `PasskeyEndpoints.WebAuthnJson` (PropertyNamingPolicy = null). Dữ liệu từ trình duyệt gửi lên vẫn snake_case (client_data_json…), nhị phân dạng base64url.
 - Trình duyệt không gửi header Origin với GET cùng nguồn — gợi ý RP ID / origin lấy ở web (window.location), không ở máy chủ.
 - Thử nghiệm WebAuthn: API dùng thiết bị giả Python thuần (tests/live/t257.py), UI dùng CDP `WebAuthn.addVirtualAuthenticator` (ui/erp-257-shot.js).
+
+## SAML 2.0 (217)
+- Dùng chung bảng `sso_providers` (kind = 'saml'), `sso_links`, `sso_tickets` và `SsoService.FinishAsync` với OIDC — khớp tài khoản / bắt buộc SSO / IP như nhau.
+- Chỉ SP-initiated: ACS bắt InResponseTo khớp `saml_requests` (một lần); RelayState mang ID yêu cầu. Không có antiforgery cho ACS (IdP POST chéo miền) — chống giả dựa vào yêu cầu một lần + chữ ký.
+- Kiểm chữ ký: không tin `SignedXml` mặc định — tự kiểm Reference URI = #ID của chính phần tử, ID duy nhất, transforms chỉ enveloped + exc-c14n, SHA-256+ (chống XSW / hạ thuật toán). Assertion mã hoá chưa hỗ trợ (báo lỗi rõ).
+- Thử live: `tests/live/fake_saml.py <cổng> <thư mục>` viết XML sẵn dạng exc-c14n rồi ký bằng `openssl dgst` (không cần thư viện XML-DSig Python).
