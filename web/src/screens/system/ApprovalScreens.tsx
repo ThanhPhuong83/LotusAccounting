@@ -21,7 +21,12 @@ type Row = {
   status: 'pending' | 'approved' | 'rejected' | 'recalled'; submitted_at: string; decided_at: string | null; submit_note: string | null;
   submitted_by_name: string | null; doc_date: string | null; partner_name: string | null; description: string | null;
   voucher_status: string | null; request_status: string | null; step_name: string; approver: string | null; can_act: boolean; reject_note: string | null;
-  acting_for: string | null; auto_post: boolean;
+  acting_for: string | null; auto_post: boolean; waiting_hours: number | null; overdue: boolean;
+};
+/** Số giờ cấp hiện tại đã chờ: "5 giờ", "2 ngày 3 giờ"; ô vàng = quá hạn theo cấu hình Nhắc duyệt quá hạn. */
+const waitLabel = (hours: number) => {
+  const h = Math.floor(Math.max(0, hours));
+  return h < 24 ? `${h} giờ` : h % 24 === 0 ? `${h / 24} ngày` : `${Math.floor(h / 24)} ngày ${h % 24} giờ`;
 };
 type DecideResult = { final: boolean; posted: boolean; post_error: string | null };
 type BatchResult = DecideResult & { id: number; ok: boolean; error: string | null };
@@ -134,6 +139,11 @@ export function ApprovalScreen() {
     {
       key: 'step_name', title: 'Cấp đang chờ', width: 210,
       value: (r) => (r.status === 'pending' ? `${r.current_level}/${r.levels} · ${r.step_name} (${r.approver})${r.acting_for ? ` — bạn duyệt thay ${r.acting_for}` : ''}` : ''),
+    },
+    {
+      key: 'waiting_hours', title: 'Đã chờ', width: 95,
+      value: (r) => (r.waiting_hours === null ? '' : waitLabel(Number(r.waiting_hours))),
+      cellClass: (r) => (r.overdue ? 'cell-warn' : undefined),
     },
     { key: 'rule_name', title: 'Quy trình', width: 170 },
     { key: 'submitted_by_name', title: 'Người gửi', width: 140 },

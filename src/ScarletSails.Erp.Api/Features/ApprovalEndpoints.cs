@@ -173,9 +173,13 @@ public static class ApprovalEndpoints
                        (a.status = 'pending' and a.submitted_by is distinct from @userId
                             and approval_actor_for(a.id, a.current_level, @userId, current_date) is not null) as can_act,
                        (select du.full_name from users du where a.status = 'pending' and du.id = nullif(approval_actor_for(a.id, a.current_level, @userId, current_date), 0)) as acting_for,
-                       (select x.note from approval_actions x where x.request_id = a.id and x.action = 'reject' order by x.id desc limit 1) as reject_note
+                       (select x.note from approval_actions x where x.request_id = a.id and x.action = 'reject' order by x.id desc limit 1) as reject_note,
+                       -- Nhắc duyệt quá hạn (207): số giờ cấp hiện tại đã chờ; quá hạn theo ngưỡng đơn vị đặt (chỉ khi bật nhắc).
+                       case when a.status = 'pending' then round((extract(epoch from now() - approval_level_since(a.id)) / 3600)::numeric, 1) end as waiting_hours,
+                       (a.status = 'pending' and coalesce(rs.enabled, false) and now() - approval_level_since(a.id) >= make_interval(hours => rs.overdue_hours)) as overdue
                 from approval_requests a
                 join approval_request_steps s on s.request_id = a.id and s.level = a.current_level
+                left join approval_reminder_settings rs on rs.company_id = a.company_id
                 left join users su on su.id = a.submitted_by
                 left join vouchers v on v.id = a.voucher_id
                 left join cash_requests cr on cr.id = a.cash_request_id left join partners p on p.id = cr.partner_id

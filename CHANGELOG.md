@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-14 — Nhắc duyệt quá hạn
+- Màn **Hệ thống › Quản trị › Nhắc duyệt quá hạn** (quản trị, theo đơn vị): lần gửi duyệt chờ một cấp quá số giờ đơn vị đặt → thư nhắc người duyệt cấp đó (kể cả người được uỷ quyền đang hiệu lực);
+  nhắc lại sau số giờ, tối đa số lần mỗi cấp; tuỳ chọn báo lên người được chọn sau số lần nhắc (một lần mỗi cấp). Chỉ gửi trong khung giờ (giờ Việt Nam), tuỳ chọn bỏ thứ Bảy / Chủ nhật.
+  Thời hạn duyệt do đơn vị tự quy định — phần mềm không đặt sẵn. Chạy ngay, nhật ký nhắc (đã gửi / lỗi / bỏ qua, tự động / chạy ngay).
+- Tác vụ nền mới **Nhắc duyệt quá hạn** (mỗi 15 phút; `ApprovalReminders:IntervalMinutes`, tắt cùng `Reminders:Enabled=false`).
+- **Phê duyệt chứng từ**: thêm cột **Đã chờ** (số giờ / ngày cấp hiện tại đã chờ; ô vàng khi quá hạn theo cấu hình nhắc).
+
 ## 2026-12-14 — Kênh tin nhắn SMS / Zalo ZNS
 - Màn **Hệ thống › Tin nhắn SMS / Zalo** (quản trị, theo đơn vị): bật kênh, chọn nhà cung cấp — cổng SMS qua HTTP (địa chỉ gọi, tiêu đề xác thực, mẫu thân JSON với {{to}} / {{text}} / {{sender}}, thành công khi trả 2xx) hoặc Zalo ZNS (mã mẫu tin đã được duyệt, access_token, thành công khi error = 0).
   Khoá / token không lưu trong CSDL — chỉ lưu **tên biến môi trường** chứa token. Giờ được gửi (từ – đến), giới hạn tin mỗi ngày, định dạng số điện thoại (0xxx hoặc 84xxx).

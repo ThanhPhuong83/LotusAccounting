@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 3 D3: nhắc duyệt quá hạn
+- Migration **207** (`approval_reminder_settings` khoá company_id + trigger nhật ký thay đổi; `approval_reminder_log`; hàm `approval_level_since(request)`; kế tiếp 208).
+  Domain `ApprovalReminderRules` (Validate, InWindow, ShouldRemind, ShouldEscalate, WaitLabel). `ApprovalReminderEndpoints` /approval-reminders/settings GET / PUT, /run, /log (quản trị);
+  `ApprovalReminderService` (khoá advisory, người nhận theo `approval_actor_for` như thư báo chờ duyệt). JobRegistry thêm `approval-reminders` (t237 / erp-237 đếm 16 tác vụ).
+  GET /approvals thêm waiting_hours, overdue. Web ApprovalReminderScreen (sys/approval-reminders), cột "Đã chờ" ở Phê duyệt chứng từ.
+- Test: ApprovalReminderTests (1435/1435); t240 bước 21 (SMTP giả cổng 2541, người dùng t240d / t240e) DONE; ui/erp-249-shot.js, erp-248, erp-237 ALL OK; clean về mốc.
+- Sửa kịch bản: clean của t240 thừa một dấu ngoặc (từ 202) nên không xoá audit vai trò / người dùng / tác vụ — đã sửa, `sql()` in lỗi SQL; erp-237 truyền SQL qua stdin (khôi phục ops_alerts có chữ có dấu bị lỗi).
+  Các dòng audit_log sót từ các lần chạy t240 trước (T240XEM / t240a / chạy tác vụ, id 98571–99123) chưa xoá — để người dùng quyết.
+
 ## 2026-12-14 — Claude — Nhóm 3 D2: kênh tin nhắn SMS / Zalo ZNS
 - Migration **206** (`sms_settings` khoá company_id + trigger nhật ký thay đổi; `sms_log`; kế tiếp 207). `Infrastructure/SmsSender` (NormalizePhone di động VN, Fill mẫu thân JSON, InWindow, Problems, SendAsync ghi sms_log — bỏ qua khi tắt / số sai / vượt giới hạn ngày / ngoài giờ).
   `SmsEndpoints`: /sms/settings GET / PUT, /sms/test, /sms/log (quản trị); `RunDebtAsync` gắn vào DebtReminderService sau nhắc tạm ứng. Web SmsSettingsScreen (sys/sms).

@@ -18,8 +18,11 @@ def save():
 
 
 def sql(q):
-    return subprocess.run([PSQL, "-h", "localhost", "-p", "55700", "-U", "postgres", "-d", "erp_dev", "-Atc", q],
-                          capture_output=True, text=True, encoding="utf-8").stdout.strip()
+    r = subprocess.run([PSQL, "-h", "localhost", "-p", "55700", "-U", "postgres", "-d", "erp_dev", "-v", "ON_ERROR_STOP=1", "-Atc", q],
+                       capture_output=True, text=True, encoding="utf-8")
+    if r.returncode != 0:
+        print("SQL LỖI:", r.stderr.strip()[:300], "\n   ←", q[:200])
+    return r.stdout.strip()
 
 
 def call(method, path, body=None, expect=200, token=None, cid=None, headers=None):
@@ -939,6 +942,102 @@ if step == "run":
         call("PUT", "/sms/settings", {**base, "enabled": False, "remind_debt": False})
     finally:
         fake.terminate()
+
+    # 21. Nhắc duyệt quá hạn (207): SMTP giả cổng 2541 (C:/temp/smtp240b). Quy trình PC 2 cấp (t240d → t240e); kiểm cấu hình sai; chưa quá hạn → không nhắc;
+    # lùi giờ → nhắc người duyệt cấp 1, nhắc lại sau số giờ, báo lên t240e sau 2 lần, hết số lần → dừng; duyệt cấp 1 → cấp 2 tính lại từ đầu;
+    # tác vụ nền approval-reminders nhắc cấp 2; danh sách phê duyệt có số giờ chờ / quá hạn; quyền; chưa bật thư → chạy ngay báo lỗi.
+    SMTP2 = "C:/temp/smtp240b"
+    shutil.rmtree(SMTP2, ignore_errors=True); os.makedirs(SMTP2)
+    smtp2 = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "smtp_sink.py"), SMTP2, "2541"])
+    try:
+        time.sleep(0.8)
+        rapp = call("POST", "/roles", {"code": "T240DUYET", "name": "Duyet 240", "permissions": ["voucher.view"]})["id"]
+        st["roles"].append(rapp); save()
+        ud = call("POST", "/users", {"must_change_password": False, "username": "t240d", "full_name": "T240D", "email": "t240d@t240.vn", "password": "T240@pass1",
+                                     "role_id": rapp, "is_admin": False, "is_active": True, "company_ids": [cid]})["id"]
+        st["users"].append(ud); save()
+        ue = call("POST", "/users", {"must_change_password": False, "username": "t240e", "full_name": "T240E", "email": "t240e@t240.vn", "password": "T240@pass1",
+                                     "role_id": rapp, "is_admin": False, "is_active": True, "company_ids": [cid]})["id"]
+        st["users"].append(ue); save()
+        D = login("t240d", "T240@pass1")
+        call("PUT", "/mail/settings", {"enabled": True, "host": "localhost", "port": 2541, "use_tls": False, "username": None, "password_env": None,
+                                       "from_address": "erp.t240@congty.vn", "from_name": "ERP 240", "remind_overdue": False, "remind_debt": False,
+                                       "notify_recurring": False, "todo_digest": False, "remind_advance": False, "remind_other": False, "remind_prepay": False})
+        ar = {"enabled": True, "overdue_hours": 24, "repeat_hours": 12, "max_reminders": 2, "escalate": True, "escalate_after": 2, "escalate_user_ids": [ue],
+              "send_from_hour": 0, "send_to_hour": 24, "weekdays_only": False}
+        for bad, why in ((dict(overdue_hours=0), "quá hạn 0 giờ"), (dict(escalate_user_ids=[]), "báo lên không người nhận"), (dict(escalate_after=3), "báo lên sau > tối đa"),
+                         (dict(send_from_hour=18, send_to_hour=8), "khung giờ ngược"), (dict(max_reminders=21), "tối đa 21 lần"), (dict(escalate_user_ids=[999999]), "người ngoài đơn vị")):
+            e = call("PUT", "/approval-reminders/settings", {**ar, **bad}, expect=400)
+            check(bool(e.get("message")), f"cấu hình nhắc duyệt sai ({why}) → 400: {e['message'][:60]}")
+        call("PUT", "/approval-reminders/settings", ar)
+        rule = call("POST", "/approval-rules", {"name": "Chi tien 240", "doc_kind": "voucher", "doc_types": ["PC"], "min_amount": 0, "is_active": True, "note": None,
+                                                "steps": [{"name": "Ke toan truong", "user_id": ud}, {"name": "Giam doc", "user_id": ue}]})["id"]
+        v = call("POST", "/vouchers", {"voucher_type": "PC", "voucher_date": "2026-05-20", "description": "Chi phi cho duyet", "currency": "VND", "exchange_rate": 1,
+                                       "post": False, "header_account": "1111", "lines": [{"debit_account": "6422", "amount": 3_000_000, "description": "Chi phi"}]})["id"]
+        a = call("POST", "/approvals/submit", {"voucher_id": v, "note": None})["id"]
+        def ar_run(**exp):
+            r = call("POST", "/approval-reminders/run", {})
+            return all(r[k] == n for k, n in exp.items()), r
+        def mails():
+            from email import policy as pol
+            out = []
+            for f in sorted(os.listdir(SMTP2)):
+                m = email.message_from_bytes(open(os.path.join(SMTP2, f), "rb").read(), policy=pol.default)
+                if m["subject"].startswith(("[ERP] Nhắc duyệt", "[ERP] Duyệt quá hạn")): out.append((m["to"], m["subject"]))
+            return out
+        def back(h, tbl="approval_actions", col="at"):
+            sql(f"update {tbl} set {col} = {col} - interval '{h} hours' where request_id = {a}")
+        ok, r = ar_run(sent=0, escalated=0)
+        check(ok and mails() == [], f"mới gửi duyệt → chưa nhắc: {r}")
+        row = next(x for x in call("GET", "/approvals") if x["id"] == a)
+        check(not row["overdue"] and float(row["waiting_hours"]) < 1, f"danh sách: chờ {row['waiting_hours']} giờ, chưa quá hạn")
+        back(30); sql(f"update approval_requests set submitted_at = submitted_at - interval '30 hours' where id = {a}")
+        row = next(x for x in call("GET", "/approvals") if x["id"] == a)
+        check(row["overdue"] and float(row["waiting_hours"]) >= 30, f"lùi 30 giờ → quá hạn (chờ {row['waiting_hours']} giờ)")
+        s_ = call("GET", "/approval-reminders/settings")
+        check(s_["pending"] == 1 and s_["overdue"] == 1 and s_["mail_ready"], "cấu hình: 1 lần chờ, 1 quá hạn, đã bật thư")
+        ok, r = ar_run(sent=1, escalated=0)
+        m = mails()
+        check(ok and len(m) == 1 and m[0][0] == "t240d@t240.vn" and m[0][1].startswith("[ERP] Nhắc duyệt: ") and "(cấp 1/2)" in m[0][1], f"nhắc người duyệt cấp 1: {m}")
+        ok, r = ar_run(sent=0, escalated=0)
+        check(ok and len(mails()) == 1, "chưa đủ 12 giờ → không nhắc lại")
+        back(13, "approval_reminder_log")
+        ok, r = ar_run(sent=1, escalated=1)
+        m = mails()
+        check(ok and len(m) == 3 and sorted(x[0] for x in m[1:]) == ["t240d@t240.vn", "t240e@t240.vn"]
+              and any(x[1].startswith("[ERP] Duyệt quá hạn: ") for x in m), f"nhắc lần 2 + báo lên t240e: {[x[1][:40] for x in m]}")
+        back(13, "approval_reminder_log")
+        ok, r = ar_run(sent=0, escalated=0)
+        check(ok and len(mails()) == 3, "đủ 2 lần + đã báo lên → dừng nhắc cấp 1")
+        # Duyệt cấp 1 → cấp 2 tính lại từ lúc duyệt.
+        call("POST", f"/approvals/{a}/approve", {"note": None}, token=D)
+        row = next(x for x in call("GET", "/approvals") if x["id"] == a)
+        ok, r = ar_run(sent=0, escalated=0)
+        check(row["current_level"] == 2 and not row["overdue"] and ok, "duyệt cấp 1 → cấp 2 chưa quá hạn, không nhắc")
+        # Tác vụ nền: lùi giờ cấp 2 → nhắc t240e.
+        back(30)
+        q = "select coalesce(max(last_finished_at)::text, '') || '|' || coalesce(bool_or(running), false)::text from job_status where job = 'approval-reminders'"
+        prev = sql(q).split("|")[0]
+        call("POST", "/admin/ops/jobs/approval-reminders/run", {}, expect=202)
+        for _ in range(80):
+            time.sleep(0.5)
+            fin, running = sql(q).split("|")
+            if fin != prev and running == "false": break
+        m = mails()
+        lg = call("GET", "/approval-reminders/log")
+        check(len(m) == 4 and m[3][0] == "t240e@t240.vn" and "(cấp 2/2)" in m[3][1] and lg[0]["trigger"] == "auto" and lg[0]["level"] == 2,
+              f"tác vụ nền nhắc cấp 2: {m[3][1] if len(m) > 3 else m}")
+        check(len(lg) == 4 and [x["kind"] for x in lg].count("escalate") == 1 and all(x["status"] == "sent" for x in lg), f"nhật ký nhắc: {len(lg)} dòng")
+        call("GET", "/approval-reminders/settings", token=U, expect=403)
+        call("POST", "/approval-reminders/run", {}, token=D, expect=403)
+        sql(f"update mail_settings set enabled = false where company_id = {cid}")
+        e = call("POST", "/approval-reminders/run", {}, expect=400)
+        check("Chưa bật gửi thư" in e["message"], "chưa bật thư → chạy ngay báo lỗi")
+        call("PUT", "/approval-reminders/settings", {**ar, "enabled": False})
+        call("POST", f"/approvals/{a}/recall", {})
+        call("DELETE", f"/approval-rules/{rule}")
+    finally:
+        smtp2.terminate()
     print("DONE")
 
 elif step == "clean":
@@ -952,7 +1051,7 @@ elif step == "clean":
     for r in st.get("roles", []):
         sql(f"delete from roles where id = {r}")
     if "audit_from" in st:
-        sql(f"delete from audit_log where id > {st['audit_from']} and (entity in ('role', 'user', 'company') or (entity = 'job' and (detail like '%report-export-purge%' or detail like '%report-schedules%' or detail like '%debt-reminders%'))))")
+        sql(f"delete from audit_log where id > {st['audit_from']} and (entity in ('role', 'user', 'company') or (entity = 'job' and (detail like '%report-export-purge%' or detail like '%report-schedules%' or detail like '%debt-reminders%' or detail like '%approval-reminders%')))")
     if "cl_from" in st:
         sql(f"delete from change_log where id > {st['cl_from']} and (table_name in ('roles', 'users', 'user_companies', 'companies', 'report_settings') or company_id = {cid or 0})")
     if cid and sql(f"select count(*) from companies where id = {cid}") == "0" and os.path.exists(SP):

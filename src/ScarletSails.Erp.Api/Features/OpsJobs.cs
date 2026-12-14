@@ -85,6 +85,14 @@ public sealed class JobRegistry
                     var n = await sp.GetRequiredService<DebtReminderService>().RunAsync(null, ct);
                     return new(n, n > 0 ? $"Đã gửi {n} thư nhắc nợ." : null);
                 }),
+            new("approval-reminders", "Nhắc duyệt quá hạn", "Gửi thư nhắc người duyệt khi lần gửi duyệt chờ quá số giờ đơn vị đặt; báo lên người được chọn.",
+                TimeSpan.FromMinutes(Int(cfg, "ApprovalReminders:IntervalMinutes", 15, 1)), TimeSpan.FromMinutes(3), reminders, "Reminders:Enabled=false", false, NS + "ApprovalReminderWorker",
+                async (sp, ct) =>
+                {
+                    var r = await sp.GetRequiredService<ApprovalReminderService>().RunAsync(null, DateTime.UtcNow, false, ct);
+                    var n = r.Sent + r.Escalated;
+                    return new(n, n + r.Failed + r.Skipped > 0 ? $"Nhắc {r.Sent}, báo lên {r.Escalated}, lỗi {r.Failed}, bỏ qua {r.Skipped}." : null);
+                }),
             new("todo-digest", "Email việc cần làm", "Gửi email tổng hợp việc cần làm theo giờ người dùng chọn.",
                 TimeSpan.FromMinutes(Int(cfg, "TodoDigest:IntervalMinutes", 15, 1)), TimeSpan.FromSeconds(Int(cfg, "TodoDigest:StartDelaySeconds", 120, 0)),
                 !Off(cfg, "TodoDigest:Enabled"), "TodoDigest:Enabled=false", false, NS + "TodoDigestWorker",

@@ -5,7 +5,9 @@ const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
 const E = 'http://localhost:5180';
 const PSQL = 'C:/Program Files/PostgreSQL/17/bin/psql.exe';
-const sql = (q) => execFileSync(PSQL, ['-h', 'localhost', '-p', '55700', '-U', 'postgres', '-d', 'erp_dev', '-Atc', q], { encoding: 'utf8' }).trim();
+// SQL qua stdin (UTF-8): tham số dòng lệnh psql trên Windows hỏng chữ có dấu — khôi phục ops_alerts (thông báo tiếng Việt) cần đường này.
+const sql = (q) => execFileSync(PSQL, ['-h', 'localhost', '-p', '55700', '-U', 'postgres', '-d', 'erp_dev', '-At', '-v', 'ON_ERROR_STOP=1'],
+  { input: q, encoding: 'utf8', env: { ...process.env, PGCLIENTENCODING: 'UTF8' } }).trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function waitSql(q, want, ms = 10000) {
@@ -56,7 +58,7 @@ async function waitSql(q, want, ms = 10000) {
     const off = flat(await pg.locator('[data-testid=ops-check][data-key=offsite]').innerText());
     say(off.includes('Cần xem') && off.includes('OFFSITE_CMD'), 'chưa chép ra ngoài → cần xem, chỉ cách đặt OFFSITE_CMD');
     say(await pg.locator('[data-testid=ops-check][data-key=drill][data-level=ok]').count() === 1, 'khôi phục thử 5 giờ trước → ổn');
-    say(await pg.locator('[data-testid=ops-job]').count() === 15, 'bảng tác vụ nền: 15 tác vụ');
+    say(await pg.locator('[data-testid=ops-job]').count() === 16, 'bảng tác vụ nền: 16 tác vụ');
     const intra = flat(await pg.locator('[data-testid=ops-job][data-key=intra]').innerText());
     say(intra.includes('Giao dịch nội bộ') && intra.includes('15 giây') && intra.includes('Ổn'), `giao dịch nội bộ: ${intra.slice(0, 120)}`);
     const sweep = flat(await pg.locator('[data-testid=ops-job][data-key=attachment-sweep]').innerText());
