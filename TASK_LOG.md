@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: mẫu điều kiện lọc lưu kèm lựa chọn cột (động cơ báo cáo, đợt 3 phần 15)
+- Người dùng: "làm tiếp" → mục đã đề xuất. Không migration (payload mẫu là JSON tự do; kế tiếp vẫn 197), không đổi máy chủ.
+- ReportFrame: `PRESET_EXTRA = '_cols'`, `splitPreset`, prop `presetExtra { get, apply, label }` — lưu mẫu thêm `_cols`; áp mẫu (menu / takePreset từ Trung tâm
+  báo cáo) tách `_cols` khỏi params rồi gọi apply; mẫu có phần kèm ghi nhãn. ReportEngineScreen: apply = saveCols (lọc mã kiểu chuỗi, PUT theo tài khoản);
+  cờ `colsFromPreset` để hiệu ứng nạp cột khi gắn màn (chạy sau khung con) không nạp đè cột của mẫu.
+- Test: tsc sạch; ui/erp-240-shot.js thêm bước mẫu kèm cột (lưu mẫu, Mặc định, áp từ menu, mở qua Trung tâm báo cáo — áp điều kiện + cột, mã lạ bỏ qua; mở lại giữ
+  cột; mẫu cũ không kèm cột giữ cột đang dùng; xoá mẫu thử — đơn vị 1 không còn mẫu / lựa chọn cột của admin; ảnh 240-preset-cols) ALL OK; ui/erp-239-shot.js ALL OK.
+  dotnet test không chạy lại (không đổi C#; lần trước 1328 / 1328).
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: lưu lựa chọn cột theo tài khoản (động cơ báo cáo, đợt 3 phần 14)
 - Người dùng: "làm tiếp" → mục đã đề xuất. Migration **196** `report_column_prefs` (user_id → users on delete cascade, report_code, hidden / col_order text[]; kế tiếp 197).
 - Domain: `ReportEngineRules.ColumnPrefs(r, hidden, order)` — giữ mã chỉ tiêu / cột chi tiết của báo cáo, bỏ mã lạ / trùng / null, tối đa 200; ẩn hết chỉ tiêu → 400.

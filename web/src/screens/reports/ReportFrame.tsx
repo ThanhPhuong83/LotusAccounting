@@ -35,6 +35,14 @@ export function presetRange(key: string): Range {
 
 type Saved = { id: number; name: string; payload: string };
 
+/** Khoá riêng trong payload mẫu cho phần không phải điều kiện lọc (vd lựa chọn cột của báo cáo phân tích) — không đưa vào params. */
+export const PRESET_EXTRA = '_cols';
+/** Tách payload mẫu thành điều kiện lọc + phần kèm theo (null khi mẫu không có — mẫu lưu trước khi có tính năng). */
+export function splitPreset(payload: Record<string, unknown>): { params: Record<string, unknown>; extra: unknown } {
+  const { [PRESET_EXTRA]: extra, ...params } = payload;
+  return { params, extra: extra ?? null };
+}
+
 /**
  * Khung báo cáo: điều kiện + nút Xem + mẫu lọc đã lưu. Báo cáo chạy khi bấm Xem (không tự chạy lại
  * mỗi lần gõ), giống thói quen dùng sổ sách kế toán.
@@ -49,6 +57,8 @@ export function ReportFrame<P extends Range>(props: {
   ranAt: Date | null;
   actions?: ReactNode;
   children: ReactNode;
+  /** Phần lưu kèm mẫu ngoài điều kiện lọc: get khi lưu mẫu, apply khi áp mẫu có phần này; label hiện cạnh tên mẫu. */
+  presetExtra?: { get: () => unknown; apply: (v: unknown) => void; label: string };
 }) {
   const { params, setParams } = props;
   const [saved, setSaved] = useState<Saved[]>([]);
@@ -60,7 +70,7 @@ export function ReportFrame<P extends Range>(props: {
   useEffect(() => {
     const pre = takePreset(props.screenKey);
     if (pre) {
-      setParams({ ...params, ...pre });
+      applyPayload(pre);
       toast('Đã áp bộ lọc đã lưu — bấm Xem để chạy báo cáo.');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -76,11 +86,18 @@ export function ReportFrame<P extends Range>(props: {
     return () => window.removeEventListener('mousedown', close);
   }, [open]);
 
+  function applyPayload(payload: Record<string, unknown>) {
+    const { params: p, extra } = splitPreset(payload);
+    setParams({ ...params, ...p });
+    if (extra != null) props.presetExtra?.apply(extra);
+  }
+  const hasExtra = (s: Saved) => { try { return PRESET_EXTRA in JSON.parse(s.payload); } catch { return false; } };
+
   async function saveCurrent() {
     const name = window.prompt('Tên mẫu điều kiện lọc:');
     if (!name?.trim()) return;
     try {
-      await post('/saved-filters', { screen_key: props.screenKey, name: name.trim(), payload: JSON.stringify(params) });
+      await post('/saved-filters', { screen_key: props.screenKey, name: name.trim(), payload: JSON.stringify(props.presetExtra ? { ...params, [PRESET_EXTRA]: props.presetExtra.get() } : params) });
       toast('Đã lưu mẫu.');
       loadSaved();
     } catch (e) {
@@ -130,7 +147,7 @@ export function ReportFrame<P extends Range>(props: {
                     className="link-btn"
                     onClick={() => {
                       try {
-                        setParams({ ...params, ...JSON.parse(s.payload) });
+                        applyPayload(JSON.parse(s.payload));
                         setOpen(false);
                       } catch {
                         toast('Mẫu bị hỏng.', 'error');
@@ -139,6 +156,7 @@ export function ReportFrame<P extends Range>(props: {
                   >
                     {s.name}
                   </button>
+                  {props.presetExtra && hasExtra(s) && <span className="muted small" title="Mẫu lưu kèm lựa chọn cột">{props.presetExtra.label}</span>}
                   <button className="icon-btn" title="Xoá mẫu" onClick={() => del(`/saved-filters/${s.id}`).then(loadSaved)}>
                     <Trash2 size={13} />
                   </button>

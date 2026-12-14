@@ -949,6 +949,9 @@
 - Lựa chọn cột (ẩn / thứ tự) lưu theo tài khoản ở `report_column_prefs` (196, theo người dùng, dùng chung mọi đơn vị) qua GET / PUT / DELETE
   `/report-engine/prefs?code=` — không khai ReportCatalog (thiết lập cá nhân, không qua cổng / nhật ký báo cáo). Máy chủ lọc mã cột lạ (ReportEngineRules.ColumnPrefs),
   chặn ẩn hết chỉ tiêu; lưu rỗng = xoá. Web giữ bản đệm `erp.engine.cols.<user id>.<mã>`; khoá cũ `erp.engine.cols.<mã>` được đẩy lên một lần rồi bỏ.
+- Mẫu điều kiện lọc (saved_filters.payload) chở phần ngoài điều kiện lọc dưới khoá `_cols` (ReportFrame `PRESET_EXTRA` / `splitPreset`, prop `presetExtra`) —
+  không bao giờ vào params. Áp mẫu có `_cols` = dùng bộ cột đó và lưu theo tài khoản; mẫu không có giữ cột đang dùng. Mẫu áp lúc gắn màn (từ Trung tâm báo cáo)
+  chạy trước hiệu ứng nạp cột của màn cha → cờ `colsFromPreset` để không bị nạp đè.
 
 ## Trung tâm báo cáo / phân quyền từng báo cáo (195)
 - Màn báo cáo mới: thêm vào `Domain/ReportCatalog.Data.cs` (mã = khoá màn hình, phân hệ / quyền đúng registry — unit test kiểm) kèm đường dẫn API **riêng** của báo cáo

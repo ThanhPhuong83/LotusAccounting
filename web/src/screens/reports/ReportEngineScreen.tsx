@@ -217,7 +217,12 @@ export function ReportEngineScreen({ code }: { code: string }) {
   const [cols, setCols] = useState<ColPrefs>(() => loadCols(code));
   const [colsOpen, setColsOpen] = useState(false);
   const colGen = useRef(0);
+  // Mẫu mở từ Trung tâm báo cáo được áp trong lúc khung báo cáo gắn vào (chạy trước hiệu ứng này) — cột của mẫu thắng, không nạp lại.
+  const colsFromPreset = useRef<string | null>(null);
   useEffect(() => {
+    const fromPreset = colsFromPreset.current === code;
+    colsFromPreset.current = null;
+    if (fromPreset) return;
     setCols(loadCols(code));
     let live = true;
     const gen = colGen.current;
@@ -236,6 +241,17 @@ export function ReportEngineScreen({ code }: { code: string }) {
     }).catch(() => { /* mất mạng: dùng bản trên máy */ });
     return () => { live = false; };
   }, [code]);
+  /** Mẫu điều kiện lọc lưu kèm lựa chọn cột; áp mẫu = dùng bộ cột đó (lưu theo tài khoản như khi chọn tay). */
+  const presetCols = {
+    label: 'kèm cột',
+    get: () => cols,
+    apply: (v: unknown) => {
+      const x = (v ?? {}) as Partial<ColPrefs>;
+      const str = (a: unknown) => (Array.isArray(a) ? a.filter((c): c is string => typeof c === 'string') : []);
+      colsFromPreset.current = code;
+      saveCols({ hidden: str(x.hidden), order: str(x.order) });
+    },
+  };
   const saveCols = (p: ColPrefs) => {
     colGen.current++;
     setCols(p);
@@ -390,7 +406,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
   if (missing) return <div className="page-pad muted">Không có quyền xem báo cáo này hoặc báo cáo đã bị tắt.</div>;
   const blocked = exportBlocked(code);
   return (
-    <ReportFrame screenKey={code} params={params} setParams={setParams} onRun={run} loading={loading || !def} ranAt={ranAt}
+    <ReportFrame screenKey={code} params={params} setParams={setParams} onRun={run} loading={loading || !def} ranAt={ranAt} presetExtra={presetCols}
       extra={def && <>
         <label className="tb-field">Cộng nhóm
           <select className="inp tb-select" aria-label="Cộng nhóm cấp 1" value={params.group1}

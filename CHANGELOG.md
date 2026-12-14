@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: mẫu điều kiện lọc lưu kèm lựa chọn cột
+- **Mẫu → Lưu mẫu hiện tại** ở báo cáo phân tích lưu cả cột đang ẩn / thứ tự cột; danh sách mẫu ghi "kèm cột". Áp mẫu (ở menu Mẫu hoặc mở từ Trung tâm báo cáo)
+  thì dùng luôn bộ cột của mẫu — bộ cột này thành lựa chọn cột hiện tại của tài khoản.
+- Mẫu lưu trước đây (không kèm cột) áp như cũ, không đổi cột đang dùng. Các báo cáo khác không đổi.
+
 ## 2026-12-14 — Báo cáo phân tích: lưu lựa chọn cột theo tài khoản
 - Cột đã ẩn / đã đổi thứ tự trong hộp **Cột** giờ lưu theo tài khoản đăng nhập thay vì chỉ trên máy: đổi máy, đổi trình duyệt vẫn giữ. Mỗi người một bản,
   dùng chung cho mọi đơn vị. **Mặc định** xoá lựa chọn đã lưu.

@@ -115,7 +115,7 @@ const E = 'http://localhost:5180';
 
     // Chọn cột: ẩn Thuế GTGT, đưa Giá vốn lên trên Doanh thu thuần (cột so sánh đi theo doanh thu), giữ sau khi tải lại trang, Mặc định trả lại.
     const ths = async () => (await pg.locator('thead th').allInnerTexts()).map((t) => t.trim());
-    await pg.getByRole('button', { name: 'Cột' }).click();
+    await pg.getByRole('button', { name: 'Cột', exact: true }).click();
     await pg.getByLabel('Hiện cột Thuế GTGT').uncheck();
     await pg.getByLabel('Đưa Giá vốn lên').click();
     await pg.getByLabel('Đưa Giá vốn lên').click();
@@ -137,7 +137,7 @@ const E = 'http://localhost:5180';
     await pg2.getByRole('button', { name: 'Xem' }).click(); await pg2.waitForTimeout(1500);
     h = (await pg2.locator('thead th').allInnerTexts()).map((t) => t.trim());
     say(!h.includes('Thuế GTGT') && h.indexOf('Giá vốn') < h.indexOf('Doanh thu thuần'), `máy khác (phiên mới) vẫn giữ lựa chọn cột: ${h.join(' | ')}`);
-    await pg2.getByRole('button', { name: 'Cột' }).click();
+    await pg2.getByRole('button', { name: 'Cột', exact: true }).click();
     say(await pg2.getByLabel('Hiện cột Doanh thu thuần').isEnabled(), 'còn nhiều chỉ tiêu: bỏ chọn được');
     await pg2.getByRole('button', { name: 'Mặc định' }).click();
     await pg2.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
@@ -153,10 +153,56 @@ const E = 'http://localhost:5180';
     h = (await pg2.locator('thead th').allInnerTexts()).map((t) => t.trim());
     const legacy = await pg2.evaluate(() => localStorage.getItem('erp.engine.cols.sales/sales-analysis'));
     say(!h.includes('Thuế GTGT') && legacy === null, `chuyển lựa chọn cũ trên máy lên tài khoản: ${h.join(' | ')}`);
-    await pg2.getByRole('button', { name: 'Cột' }).click();
+    await pg2.getByRole('button', { name: 'Cột', exact: true }).click();
     await pg2.getByRole('button', { name: 'Mặc định' }).click();
     await pg2.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
     await pg2.waitForTimeout(500);
+    // Mẫu điều kiện lọc lưu kèm lựa chọn cột: ẩn Thuế GTGT → lưu mẫu → Mặc định → áp mẫu từ menu Mẫu = ẩn lại; mở mẫu từ Trung tâm báo cáo (sessionStorage)
+    // cũng áp cột; mẫu cũ không kèm cột giữ nguyên cột đang dùng. Cuối: Mặc định + xoá mẫu thử (đơn vị 1 không để lại gì).
+    const th2 = async () => (await pg2.locator('thead th').allInnerTexts()).map((t) => t.trim());
+    const colsDefault = async () => {
+      await pg2.getByRole('button', { name: 'Cột', exact: true }).click();
+      await pg2.getByRole('button', { name: 'Mặc định' }).click();
+      await pg2.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
+    };
+    const openSales = async (payload) => {
+      await pg2.goto(E + '/#/gl/expense-analysis'); await pg2.waitForTimeout(1000);
+      if (payload) await pg2.evaluate((v) => sessionStorage.setItem('erp.preset.sales/sales-analysis', v), JSON.stringify(payload));
+      await pg2.goto(E + '/#/sales/sales-analysis'); await pg2.waitForTimeout(1500);
+      await pg2.getByRole('button', { name: 'Xem' }).click(); await pg2.waitForTimeout(1500);
+    };
+    await pg2.getByRole('button', { name: 'Cột', exact: true }).click();
+    await pg2.getByLabel('Hiện cột Thuế GTGT').uncheck();
+    await pg2.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
+    pg2.once('dialog', (d) => d.accept('T240 mẫu cột'));
+    await pg2.getByRole('button', { name: 'Mẫu' }).click();
+    await pg2.getByRole('button', { name: '+ Lưu mẫu hiện tại' }).click(); await pg2.waitForTimeout(800);
+    await colsDefault(); await pg2.waitForTimeout(300);
+    say((await th2()).includes('Thuế GTGT'), 'Mặc định sau khi lưu mẫu: hiện lại Thuế GTGT');
+    await pg2.getByRole('button', { name: 'Mẫu' }).click(); await pg2.waitForTimeout(500);
+    const item = pg2.locator('.saved-item', { hasText: 'T240 mẫu cột' });
+    say(await item.getByText('kèm cột').isVisible(), 'mẫu ghi "kèm cột"');
+    await pg2.screenshot({ path: 'erp/240-preset-cols.png' });
+    await item.getByRole('button', { name: 'T240 mẫu cột' }).click();
+    await pg2.getByRole('button', { name: 'Xem' }).click(); await pg2.waitForTimeout(1500);
+    say(!(await th2()).includes('Thuế GTGT'), 'áp mẫu từ menu: dùng bộ cột của mẫu (ẩn Thuế GTGT)');
+    await colsDefault(); await pg2.waitForTimeout(300);
+    await openSales({ group1: 'item', _cols: { hidden: ['vat', 'zz'], order: ['cost'] } });
+    let hp = await th2();
+    say(!hp.includes('Thuế GTGT') && hp.indexOf('Giá vốn') < hp.indexOf('Doanh thu thuần') && hp[0] === 'Mặt hàng',
+      `mở mẫu từ Trung tâm báo cáo: áp cả điều kiện lẫn cột — ${hp.join(' | ')}`);
+    await openSales(null);
+    hp = await th2();
+    say(!hp.includes('Thuế GTGT'), 'cột của mẫu đã lưu theo tài khoản (mở lại không mẫu vẫn giữ)');
+    await openSales({ group1: 'partner' });
+    hp = await th2();
+    say(!hp.includes('Thuế GTGT') && hp[0] !== 'Mặt hàng', `mẫu cũ không kèm cột: giữ cột đang dùng — ${hp.join(' | ')}`);
+    await colsDefault(); await pg2.waitForTimeout(300);
+    await pg2.getByRole('button', { name: 'Mẫu' }).click(); await pg2.waitForTimeout(500);
+    await pg2.locator('.saved-item', { hasText: 'T240 mẫu cột' }).getByTitle('Xoá mẫu').click(); await pg2.waitForTimeout(800);
+    say(await pg2.locator('.saved-item', { hasText: 'T240 mẫu cột' }).count() === 0, 'xoá mẫu thử');
+    await pg2.keyboard.press('Escape');
+
     await pg2.goto(E + '/#/assets/asset-analysis'); await pg2.waitForTimeout(1500);
     await pg2.getByRole('button', { name: 'Xem' }).click(); await pg2.waitForTimeout(1500);
     say(await pg2.locator('tr.eng-total').count() === 1 && (await pg2.locator('thead').innerText()).includes('Giá trị còn lại'), 'TSCĐ phân tích: cột giá trị còn lại + tổng cộng');
