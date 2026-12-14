@@ -25,7 +25,7 @@ export function usePipelines(version = 0) {
 }
 export const stStyle = (color?: string | null) => (color ? ({ '--st': color } as CSSProperties) : undefined);
 const openStages = (p?: Pipeline) => (p?.stages ?? []).filter((x) => x.kind === 'open' && x.is_active).sort((a, b) => a.sort - b.sort);
-const KINDS: Record<string, string> = { call: 'Gọi điện', meeting: 'Gặp mặt', email: 'Email', task: 'Việc cần làm', note: 'Ghi chú' };
+export const KINDS: Record<string, string> = { call: 'Gọi điện', meeting: 'Gặp mặt', email: 'Email', task: 'Việc cần làm', note: 'Ghi chú' };
 
 type Opp = {
   id: number; code: string; name: string; partner_id: number | null; customer: string | null; contact_name: string | null; phone: string | null;
@@ -195,7 +195,7 @@ type OppForm = {
   pipeline_id: number | null;
 };
 
-function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onClose: () => void; onChanged: () => void }) {
+export function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onClose: () => void; onChanged: () => void }) {
   const partners = useCatalog('partners');
   const partnerOpts = useMemo<ComboOption[]>(() => partners.filter((p) => p.is_customer && p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
   const [curId, setCurId] = useState(id);

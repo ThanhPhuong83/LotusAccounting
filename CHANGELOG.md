@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — CRM: hồ sơ khách hàng 360°
+- Màn mới **CRM › Hồ sơ khách hàng 360°** (mở từ menu hoặc bấm tên khách ở màn Phân hạng khách hàng): thông tin khách, hạng khách; chỉ số doanh số 12 tháng (số lần mua, tăng / giảm so kỳ trước), đang nợ, mua gần nhất, cơ hội đang mở (giá trị theo xác suất), phiếu yêu cầu đang mở / quá hạn, mức hài lòng, chăm sóc gần nhất, việc sắp tới; danh sách người liên hệ.
+- **Dòng thời gian** gộp mọi tương tác trong 3–60 tháng: chứng từ (hoá đơn, trả lại, phiếu thu…), đơn hàng / báo giá, hợp đồng, bảo hành, email nhắc nợ, cơ hội (tạo, thắng / thua), chăm sóc, phiếu yêu cầu (tiếp nhận, giải quyết), khách tiềm năng đã chuyển; lọc theo loại, bấm để mở chứng từ / đơn hàng / cơ hội / phiếu. Lập phiếu yêu cầu mới ngay trên hồ sơ (khách điền sẵn).
+- Theo quyền: người không có quyền xem chứng từ không thấy chứng từ, đơn hàng, hợp đồng, bảo hành; không có quyền xem báo cáo không thấy nhắc nợ (màn ghi rõ phần không hiện). Cơ hội, chăm sóc, phiếu yêu cầu theo phạm vi xem CRM.
+
 ## 2026-12-14 — CRM: phiếu yêu cầu / khiếu nại có hạn xử lý (SLA)
 - Màn mới **CRM › Phiếu yêu cầu / khiếu nại**: tiếp nhận yêu cầu, khiếu nại, bảo hành của khách (khách trong danh mục + người liên hệ, hoặc khách lẻ chỉ ghi tên / điện thoại / email), phân loại, mức ưu tiên (thấp / bình thường / cao / khẩn cấp), kênh tiếp nhận, người xử lý (theo phạm vi xem CRM).
 - **Hạn xử lý (SLA)**: mỗi mức ưu tiên có số giờ phải phản hồi lần đầu và số giờ phải giải quyết; hạn chốt lúc tiếp nhận (đổi ưu tiên sau không dời hạn). Mặc định khởi tạo: khẩn cấp 1 / 8 giờ, cao 4 / 24, bình thường 8 / 72, thấp 24 / 168 — quản trị sửa ở nút **Chính sách SLA**. Phiếu quá hạn tô đỏ, lọc riêng; tổng quan: số phiếu đang mở, quá hạn phản hồi / giải quyết, tỷ lệ giải quyết đúng hạn 30 ngày, mức hài lòng trung bình 90 ngày.

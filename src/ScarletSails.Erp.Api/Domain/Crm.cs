@@ -289,3 +289,32 @@ public static class CaseRules
     public static string SlaState(DateTime due, DateTime? doneAt, DateTime now)
         => doneAt is DateTime d ? (d <= due ? "done" : "late") : now > due ? "breached" : "due";
 }
+
+/// <summary>Hồ sơ khách hàng 360° (229): tên loại chứng từ / đơn hàng trên dòng thời gian, kỳ xem.</summary>
+public static class Customer360Rules
+{
+    public const int MaxItems = 400;
+
+    private static readonly Dictionary<string, string> CashNames = new()
+    {
+        ["PT"] = "Phiếu thu", ["PC"] = "Phiếu chi", ["BC"] = "Giấy báo có", ["BN"] = "Giấy báo nợ", ["PK"] = "Phiếu kế toán",
+    };
+    private static readonly Dictionary<string, string> OrderNames = new() { ["SO"] = "Đơn đặt hàng", ["PO"] = "Đơn mua hàng", ["QT"] = "Báo giá" };
+
+    public static string VoucherName(string type, bool priceOnly = false)
+    {
+        var t = TradeTypes.All.FirstOrDefault(x => x.Code == type);
+        if (t is not null) return TradeTypes.Effective(t, priceOnly).Name;
+        return CashNames.TryGetValue(type, out var n) ? n : "Chứng từ " + type;
+    }
+
+    public static string OrderName(string kind) => OrderNames.TryGetValue(kind, out var n) ? n : "Đơn " + kind;
+
+    /// <summary>Số tháng xem lại: mặc định 12, 1–60.</summary>
+    public static int Months(int? months)
+    {
+        var m = months ?? 12;
+        if (m is < 1 or > 60) throw new ErpException("Số tháng xem lại từ 1 đến 60.");
+        return m;
+    }
+}

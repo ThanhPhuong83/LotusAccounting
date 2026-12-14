@@ -1026,3 +1026,4 @@
 - Phạm vi CRM (227): mọi truy vấn / thao tác cơ hội, lead, hoạt động mới phải qua `CrmScope` (điều kiện SQL với @vis / @me, Ensure*Async, EnsureAssignableAsync). Kịch bản thử cần thao tác chéo người dùng thì cấp `crm.all` cho vai trò thử.
 - Tìm trùng điện thoại: 9 chữ số cuối (`CrmRules.PhoneTail`), email lower, MST. Lucide `Contact` trùng tên kiểu DOM — thiếu import tsc không báo.
 - Phiếu yêu cầu (228): hạn phản hồi / giải quyết chốt lúc tiếp nhận theo `crm_sla_policies` (khởi tạo mặc định từ `CaseRules.DefaultSla`, quản trị sửa); phản hồi đầu = trao đổi không nội bộ đầu tiên hoặc lúc giải quyết; trạng thái SLA tính trong SQL (`CrmCaseEndpoints`) và `CaseRules.SlaState` — giữ khớp.
+- Hồ sơ 360° (229): nguồn mới thêm vào dòng thời gian phải theo quyền của màn gốc (voucher.view / report.view → nếu thiếu thì thêm vào `hidden`) và `CrmScope` cho dữ liệu CRM; chỉ số doanh số / công nợ lấy từ `SegmentsAsync` để khớp màn Phân hạng.

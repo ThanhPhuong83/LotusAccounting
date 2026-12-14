@@ -102,6 +102,7 @@ import { LeadsScreen } from './crm/CrmLeadScreens';
 import { PipelinesScreen } from './crm/CrmPipelineScreens';
 import { CrmTeamsScreen } from './crm/CrmTeamScreens';
 import { CasesScreen } from './crm/CrmCaseScreens';
+import { Customer360Screen } from './crm/Crm360Screen';
 import { AnomalyScreen, InsightScreen } from './assistant/AiExtraScreens';
 import { AiAdminScreen } from './assistant/AiAdminScreen';
 import { AuditLogScreen, BackupScreen, CompanySettingsScreen } from './system/SystemExtraScreens';
@@ -508,6 +509,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'crm/leads', title: 'Khách tiềm năng', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'lead tiem nang tiep nhan phan bo trung', render: () => <LeadsScreen /> },
   { key: 'crm/pipeline', title: 'Cơ hội bán hàng', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'kanban khach hang tiem nang bao gia', render: () => <PipelineScreen /> },
   { key: 'crm/cases', title: 'Phiếu yêu cầu / khiếu nại', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'ticket ho tro khieu nai sla han xu ly cham soc sau ban', render: () => <CasesScreen /> },
+  { key: 'crm/customer360', title: 'Hồ sơ khách hàng 360°', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'ho so khach hang toan dien lich su giao dich dong thoi gian 360', render: () => <Customer360Screen /> },
   { key: 'crm/activities', title: 'Lịch chăm sóc khách hàng', module: 'crm', group: 'Nghiệp vụ', perm: 'crm.view', keywords: 'hoat dong goi dien gap mat hen', render: () => <ActivityScreen /> },
   { key: 'crm/segments', title: 'Phân hạng khách hàng', module: 'crm', group: 'Báo cáo', perm: 'crm.view', keywords: 'rfm vip than thiet roi bo lau khong mua cham soc', render: () => <CustomerSegmentScreen /> },
   { key: 'crm/performance', title: 'Hiệu quả bán hàng', module: 'crm', group: 'Báo cáo', perm: 'crm.view', keywords: 'ty le thang nhan vien phu trach nguon khach ly do that bai', render: () => <SalesPerformanceScreen /> },

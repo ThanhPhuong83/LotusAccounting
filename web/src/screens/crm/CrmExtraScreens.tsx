@@ -5,13 +5,14 @@ import { DateInput } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
 import { errorText, get, post } from '../../lib/api';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
+import { drillTo } from '../../lib/drill';
 import { can } from '../../lib/session';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
 
 // ================================================================ Phân hạng khách hàng
 
-type Segment = 'vip' | 'loyal' | 'new' | 'regular' | 'at_risk' | 'lost' | 'none';
-const SEG: Record<Segment, { label: string; cls: string; hint: string }> = {
+export type Segment = 'vip' | 'loyal' | 'new' | 'regular' | 'at_risk' | 'lost' | 'none';
+export const SEG: Record<Segment, { label: string; cls: string; hint: string }> = {
   vip: { label: 'VIP', cls: 'badge-ok', hint: '20% khách doanh số cao nhất, mua trong 90 ngày' },
   loyal: { label: 'Mua thường xuyên', cls: 'badge-ok', hint: 'Từ 4 lần mua trong kỳ, mua trong 90 ngày' },
   new: { label: 'Khách mới', cls: '', hint: 'Lần mua đầu trong 90 ngày' },
@@ -67,7 +68,7 @@ export function CustomerSegmentScreen() {
       render: (r) => <input type="checkbox" aria-label={`Chọn ${r.code}`} checked={picked.has(r.partner_id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(r.partner_id)} />,
     },
     { key: 'code', title: 'Mã KH', width: 90 },
-    { key: 'name', title: 'Khách hàng', width: 220 },
+    { key: 'name', title: 'Khách hàng', width: 220, render: (r) => <span className="link" title="Xem hồ sơ 360°" data-testid={`seg-360-${r.code}`} onClick={(e) => { e.stopPropagation(); drillTo('crm/customer360', { partner_id: r.partner_id }); }}>{r.name}</span> },
     {
       key: 'segment', title: 'Hạng', width: 150, value: (r) => SEG[r.segment].label,
       render: (r) => <span className={'badge ' + SEG[r.segment].cls} title={SEG[r.segment].hint}>{SEG[r.segment].label}</span>,

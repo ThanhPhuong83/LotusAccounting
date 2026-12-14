@@ -29,7 +29,7 @@ const ST_CLS: Record<string, string> = { new: 'badge-info', in_progress: 'badge-
 const SLA_LABEL: Record<string, string> = { done: 'Đúng hạn', late: 'Trễ hạn', breached: 'Quá hạn', due: 'Còn hạn' };
 const SLA_CLS: Record<string, string> = { done: 'text-ok', late: 'text-err', breached: 'text-err', due: 'muted' };
 
-function useMeta() {
+export function useCaseMeta() {
   const [m, setM] = useState<Meta | null>(null);
   const load = () => get<Meta>('/crm/cases/meta').then(setM, (e) => toast(errorText(e), 'error'));
   useEffect(() => { load(); }, []);
@@ -43,7 +43,7 @@ function useOwnerOptions() {
 const label = (m: Meta | null, k: 'priorities' | 'channels' | 'statuses', code: string) => m?.[k].find((x) => x.code === code)?.label ?? code;
 
 export function CasesScreen() {
-  const [meta, reloadMeta] = useMeta();
+  const [meta, reloadMeta] = useCaseMeta();
   const [rows, setRows] = useState<Case[]>([]);
   const [sum, setSum] = useState<Summary | null>(null);
   const [status, setStatus] = useState('open');
@@ -122,9 +122,9 @@ type Form = {
 const EMPTY: Form = { code: '', partner_id: null, contact_id: null, requester_name: '', requester_phone: '', requester_email: '', subject: '', description: '', category: '',
   priority: 'normal', channel: 'phone', owner_id: null };
 
-function CaseDialog({ id, meta, onClose, onChanged }: { id: number | null; meta: Meta; onClose: () => void; onChanged: () => void }) {
+export function CaseDialog({ id, meta, partnerId, onClose, onChanged }: { id: number | null; meta: Meta; partnerId?: number; onClose: () => void; onChanged: () => void }) {
   const [curId, setCurId] = useState(id);
-  const [f, setF] = useState<Form>(EMPTY);
+  const [f, setF] = useState<Form>({ ...EMPTY, partner_id: partnerId ?? null });
   const [c, setC] = useState<Case | null>(null);
   const [events, setEvents] = useState<Ev[]>([]);
   const [msg, setMsg] = useState('');

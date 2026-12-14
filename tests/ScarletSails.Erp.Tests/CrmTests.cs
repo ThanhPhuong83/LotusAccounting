@@ -174,4 +174,18 @@ public class CrmTests
         Assert.Equal("breached", CaseRules.SlaState(now.AddHours(-1), null, now));
         Assert.Equal("due", CaseRules.SlaState(now.AddHours(1), null, now));
     }
+
+    [Fact]
+    public void Customer360_names_and_period()
+    {
+        Assert.Equal("Hoá đơn bán hàng", Customer360Rules.VoucherName("HD"));
+        Assert.Equal("Giảm giá hàng bán", Customer360Rules.VoucherName("TL", priceOnly: true));
+        Assert.Equal("Giấy báo có", Customer360Rules.VoucherName("BC"));
+        Assert.Equal("Chứng từ ZZ", Customer360Rules.VoucherName("ZZ"));
+        Assert.Equal("Báo giá", Customer360Rules.OrderName("QT"));
+        Assert.Equal(12, Customer360Rules.Months(null));
+        Assert.Equal(60, Customer360Rules.Months(60));
+        Assert.Throws<ErpException>(() => Customer360Rules.Months(0));
+        Assert.Throws<ErpException>(() => Customer360Rules.Months(61));
+    }
 }
