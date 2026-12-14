@@ -64,6 +64,28 @@ const E = 'http://localhost:5180';
       `cột so sánh cùng kỳ năm trước — ${sub2}`);
     await pg.screenshot({ path: 'erp/240-sales-compare.png' });
 
+    // Chọn cột: ẩn Thuế GTGT, đưa Giá vốn lên trên Doanh thu thuần (cột so sánh đi theo doanh thu), giữ sau khi tải lại trang, Mặc định trả lại.
+    const ths = async () => (await pg.locator('thead th').allInnerTexts()).map((t) => t.trim());
+    await pg.getByRole('button', { name: 'Cột' }).click();
+    await pg.getByLabel('Hiện cột Thuế GTGT').uncheck();
+    await pg.getByLabel('Đưa Giá vốn lên').click();
+    await pg.getByLabel('Đưa Giá vốn lên').click();
+    await pg.screenshot({ path: 'erp/240-columns.png' });
+    await pg.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
+    let h = await ths();
+    say(!h.includes('Thuế GTGT') && h.indexOf('Giá vốn') < h.indexOf('Doanh thu thuần') && h.indexOf('Doanh thu thuần') + 1 === h.indexOf('Doanh thu thuần cùng kỳ năm trước'),
+      `ẩn Thuế GTGT, Giá vốn trước Doanh thu thuần, cột so sánh theo sau: ${h.join(' | ')}`);
+    await pg.reload(); await pg.waitForTimeout(1500);
+    await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
+    h = await ths();
+    say(!h.includes('Thuế GTGT') && h.indexOf('Giá vốn') < h.indexOf('Doanh thu thuần'), 'lựa chọn cột giữ sau khi tải lại trang');
+    await pg.getByRole('button', { name: 'Cột' }).click();
+    say(await pg.getByLabel('Hiện cột Doanh thu thuần').isEnabled(), 'còn nhiều chỉ tiêu: bỏ chọn được');
+    await pg.getByRole('button', { name: 'Mặc định' }).click();
+    await pg.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
+    h = await ths();
+    say(h.includes('Thuế GTGT') && h.indexOf('Giá vốn') > h.indexOf('Doanh thu thuần'), 'Mặc định: trả cột theo khai báo');
+
     await pg.goto(E + '/#/assets/asset-analysis'); await pg.waitForTimeout(1500);
     await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
     say(await pg.locator('tr.eng-total').count() === 1 && (await pg.locator('thead').innerText()).includes('Giá trị còn lại'), 'TSCĐ phân tích: cột giá trị còn lại + tổng cộng');

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: chọn / ẩn / sắp cột
+- Nút **Cột** trên 10 báo cáo phân tích: bật / tắt từng chỉ tiêu và cột của dòng chi tiết, đưa lên / xuống để đổi thứ tự; **Mặc định** trả như khai báo.
+- Lựa chọn lưu trên máy theo từng báo cáo, áp dụng cả khi xuất Excel / PDF; cột so sánh kỳ luôn đi ngay sau chỉ tiêu được so sánh. Luôn còn ít nhất một chỉ tiêu.
+  Nút Cột vẫn có khi báo cáo chỉ được xem (không xuất).
+
 ## 2026-12-14 — Báo cáo phân tích: so sánh kỳ
 - Ô **So sánh** (khi có cộng nhóm): **Kỳ trước** (trọn tháng / quý / năm thì lùi đúng số tháng, không thì lùi đúng số ngày) hoặc **Cùng kỳ năm trước**; chọn chỉ tiêu
   so sánh → thêm 3 cột ngay sau chỉ tiêu: số liệu kỳ so sánh, chênh lệch, % tăng / giảm (chỉ tiêu tỷ lệ như % lãi gộp: chênh lệch tính bằng điểm %).

@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: chọn / ẩn / sắp cột (động cơ báo cáo, đợt 3 phần 3)
+- Chỉ web, không đổi API / CSDL. `ReportEngineScreen.tsx`: ColPrefs { hidden, order } lưu localStorage `erp.engine.cols.<mã báo cáo>` (giống độ rộng cột của DataGrid —
+  theo máy, không theo tài khoản; không đi vào bộ lọc đã lưu); `ordered()` (mã lạ bỏ qua, cột mới của khai báo đứng sau); ColumnsDialog (Dialog dùng chung: Chỉ tiêu / Cột
+  của dòng chi tiết, ô chọn + ↑ ↓, chặn bỏ chỉ tiêu cuối cùng, Mặc định xoá khoá). Cột hiện = thứ tự đã chọn bỏ cột ẩn; cột so sánh chèn ở vị trí chỉ tiêu được so sánh kể cả
+  khi chỉ tiêu đó ẩn. Bảng màn hình, Excel, PDF dùng chung danh sách cột.
+- Test: tsc sạch; ui/erp-240-shot.js thêm bước chọn cột (ẩn Thuế GTGT, Giá vốn lên trước Doanh thu thuần, cột so sánh theo sau, giữ sau tải lại trang, Mặc định) + ảnh
+  240-columns — ALL OK. Không đổi máy chủ nên không chạy lại dotnet test / t240 (lần trước 1318 / 1318, t240 DONE).
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: so sánh kỳ (động cơ báo cáo, đợt 3 phần 2)
 - Không migration (kế tiếp vẫn 196).
 - `Domain/ReportEngine.cs`: EngineDim thêm Time (chiều tháng — khoá khác nhau giữa hai kỳ, chặn so sánh); EngineRequest thêm Compare (prev / year) + CompareMeasure;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, FileText } from 'lucide-react';
+import { ArrowDown, ArrowUp, Columns3, Download, FileText } from 'lucide-react';
 import { Combo, type ComboOption } from '../../components/inputs';
-import { toast } from '../../components/ui';
+import { Dialog, toast } from '../../components/ui';
 import { errorText, exportPdf, exportXlsx, get, EXPORT_MAX_ROWS, type XlsxColumn } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney } from '../../lib/format';
@@ -40,6 +40,65 @@ function fmt(v: unknown, t: ValType): string {
 const isNum = (t: ValType) => t !== 'text' && t !== 'date';
 const xlsxType = (t: ValType) => (t === 'money' ? 'money' : t === 'date' ? 'date' : t === 'text' ? undefined : 'number');
 
+/** Cột người dùng chọn cho một báo cáo (lưu trên máy): mã cột bị ẩn + thứ tự đã đổi (cột chưa có trong thứ tự giữ chỗ theo khai báo, đứng sau). */
+type ColPrefs = { hidden: string[]; order: string[] };
+const colKey = (code: string) => `erp.engine.cols.${code}`;
+function loadCols(code: string): ColPrefs {
+  try {
+    const v = JSON.parse(localStorage.getItem(colKey(code)) ?? '{}') as Partial<ColPrefs>;
+    return { hidden: Array.isArray(v.hidden) ? v.hidden : [], order: Array.isArray(v.order) ? v.order : [] };
+  } catch {
+    return { hidden: [], order: [] };
+  }
+}
+/** Sắp danh sách cột theo thứ tự đã lưu (mã lạ bỏ qua, cột mới của khai báo đứng sau theo thứ tự khai báo). */
+function ordered<T extends { code: string }>(list: T[], order: string[]): T[] {
+  const pos = new Map(order.map((c, i) => [c, i]));
+  return [...list].sort((a, b) => (pos.get(a.code) ?? 1e6 + list.indexOf(a)) - (pos.get(b.code) ?? 1e6 + list.indexOf(b)));
+}
+
+/** Hộp chọn cột: bật / tắt, đưa lên / xuống; phải còn ít nhất một chỉ tiêu. */
+function ColumnsDialog({ def, prefs, onChange, onClose }: { def: EngineDef; prefs: ColPrefs; onChange: (p: ColPrefs) => void; onClose: () => void }) {
+  const section = (title: string, list: Field[], keepOne: boolean) => {
+    const cols = ordered(list, prefs.order);
+    const shownCount = cols.filter((c) => !prefs.hidden.includes(c.code)).length;
+    const move = (i: number, d: -1 | 1) => {
+      const next = cols.map((c) => c.code);
+      [next[i], next[i + d]] = [next[i + d], next[i]];
+      onChange({ ...prefs, order: [...prefs.order.filter((c) => !next.includes(c)), ...next] });
+    };
+    return (
+      <div style={{ marginBottom: 12 }}>
+        <div className="small muted" style={{ fontWeight: 600, marginBottom: 4 }}>{title}</div>
+        {cols.map((c, i) => {
+          const on = !prefs.hidden.includes(c.code);
+          return (
+            <div key={c.code} className="eng-col-row">
+              <label style={{ flex: 1 }}>
+                <input type="checkbox" checked={on} disabled={on && keepOne && shownCount === 1} aria-label={`Hiện cột ${c.label}`}
+                  onChange={() => onChange({ ...prefs, hidden: on ? [...prefs.hidden, c.code] : prefs.hidden.filter((x) => x !== c.code) })} /> {c.label}
+              </label>
+              <button className="icon-btn" disabled={i === 0} title="Đưa lên" aria-label={`Đưa ${c.label} lên`} onClick={() => move(i, -1)}><ArrowUp size={14} /></button>
+              <button className="icon-btn" disabled={i === cols.length - 1} title="Đưa xuống" aria-label={`Đưa ${c.label} xuống`} onClick={() => move(i, 1)}><ArrowDown size={14} /></button>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+  return (
+    <Dialog title="Cột hiển thị" onClose={onClose} width={420}
+      footer={<>
+        <button className="btn" onClick={() => onChange({ hidden: [], order: [] })}>Mặc định</button>
+        <button className="btn primary" onClick={onClose}>Đóng</button>
+      </>}>
+      <div className="small muted" style={{ marginBottom: 8 }}>Lựa chọn lưu trên máy này, áp dụng cả khi xuất Excel / PDF. Cột so sánh kỳ đi theo chỉ tiêu được so sánh.</div>
+      {section('Chỉ tiêu', def.measures, true)}
+      {def.detail.length > 0 && section('Cột của dòng chi tiết', def.detail, false)}
+    </Dialog>
+  );
+}
+
 /** Báo cáo phân tích chạy bằng động cơ chung (196): cộng nhóm 2 cấp theo chiều chọn, dòng chi tiết, TỔNG CỘNG; điều kiện lọc theo khai báo máy chủ. */
 export function ReportEngineScreen({ code }: { code: string }) {
   const [def, setDef] = useState<EngineDef | null>(null);
@@ -49,6 +108,14 @@ export function ReportEngineScreen({ code }: { code: string }) {
   const items = useCatalog('items');
   const warehouses = useCatalog('warehouses');
   const jobs = useCatalog('jobs');
+  const [cols, setCols] = useState<ColPrefs>(() => loadCols(code));
+  const [colsOpen, setColsOpen] = useState(false);
+  useEffect(() => setCols(loadCols(code)), [code]);
+  const saveCols = (p: ColPrefs) => {
+    setCols(p);
+    if (p.hidden.length || p.order.length) localStorage.setItem(colKey(code), JSON.stringify(p));
+    else localStorage.removeItem(colKey(code));
+  };
 
   useEffect(() => {
     loadDefs().then((list) => {
@@ -86,8 +153,12 @@ export function ReportEngineScreen({ code }: { code: string }) {
   const setFilter = (k: string, v: string | null) => setParams({ ...params, filters: { ...params.filters, [k]: v ?? '' } });
   // Cột của bảng: [nhóm / diễn giải] + cột chi tiết (khi có dòng chi tiết) + chỉ tiêu.
   // So sánh kỳ: ba cột so sánh đặt ngay sau chỉ tiêu được so sánh.
-  const measures = def && data?.compare ? def.measures.flatMap((m) => (m.code === data.compare!.measure ? [m, ...data.compare!.columns] : [m])) : def?.measures ?? [];
-  const shown = data && def ? { label: !!data.group1, detail: data.detail ? def.detail : [], measures } : null;
+  // Cột người dùng chọn: thứ tự + ẩn; cột so sánh đứng sau vị trí chỉ tiêu được so sánh (kể cả khi chỉ tiêu đó bị ẩn).
+  const visible = (list: Field[]) => ordered(list, cols.order).filter((c) => !cols.hidden.includes(c.code));
+  const measures = def ? ordered(def.measures, cols.order).flatMap((m) => [
+    ...(cols.hidden.includes(m.code) ? [] : [m]), ...(data?.compare && m.code === data.compare.measure ? data.compare.columns : []),
+  ]) : [];
+  const shown = data && def ? { label: !!data.group1, detail: data.detail ? visible(def.detail) : [], measures } : null;
   const labelTitle = data ? [data.group1, data.group2].filter(Boolean).join(' / ') : '';
   const subtitle = data ? `Từ ngày ${fmtDate(data.from)} đến ngày ${fmtDate(data.to)}${labelTitle ? ` · Cộng nhóm theo ${labelTitle.toLowerCase()}` : ''}`
     + `${data.compare ? ` · So sánh với ${data.compare.label.toLowerCase()} (${fmtDate(data.compare.from)} – ${fmtDate(data.compare.to)})` : ''}`
@@ -199,10 +270,15 @@ export function ReportEngineScreen({ code }: { code: string }) {
           </label>
         ))}
       </>}
-      actions={!blocked && <>
-        <button className="btn" disabled={!data} onClick={() => doExport('xlsx')}><Download size={14} /> Excel</button>
-        <button className="btn" disabled={!data} onClick={() => doExport('pdf')}><FileText size={14} /> PDF</button>
+      actions={<>
+        <button className={'btn' + (cols.hidden.length || cols.order.length ? ' is-on' : '')} disabled={!def} onClick={() => setColsOpen(true)}
+          title="Chọn, ẩn, sắp xếp cột"><Columns3 size={14} /> Cột</button>
+        {!blocked && <>
+          <button className="btn" disabled={!data} onClick={() => doExport('xlsx')}><Download size={14} /> Excel</button>
+          <button className="btn" disabled={!data} onClick={() => doExport('pdf')}><FileText size={14} /> PDF</button>
+        </>}
       </>}>
+      {colsOpen && def && <ColumnsDialog def={def} prefs={cols} onChange={saveCols} onClose={() => setColsOpen(false)} />}
       <div className="page-pad fs-page">
         <div className="report-head">
           <h2>{title.toUpperCase()}</h2>
