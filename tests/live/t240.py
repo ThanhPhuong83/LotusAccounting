@@ -215,7 +215,15 @@ if step == "run":
     check([num(h1["qty_in"]), num(h1["qty_out"]), num(h1["value_in"]), num(h1["value_out"])] == [float(x) for x in sk],
           f"H1 nhập {h1['qty_in']} / xuất {h1['qty_out']} khớp sổ kho")
     check(num(h1["qty_in"]) == 103 and num(h1["qty_out"]) == 30, "H1: nhập 100 + trả lại 3, xuất 30 (phiếu nháp không vào kho)")
-    check(run("inventory/stock-analysis", group1="item", draft=True, expect=400)["message"].startswith("Báo cáo này chỉ lấy"), "kho không có tuỳ chọn nháp")
+    # Gồm chứng từ chưa ghi sổ (1d): dòng hàng phiếu nháp — MH nháp nhập 10 H1, HD nháp xuất 5 H2; giá trị theo giá tạm lúc lưu (cost_amount của dòng).
+    kd = rows(run("inventory/stock-analysis", group1="item", draft=True))
+    dv = sql(f"select coalesce(sum(t.cost_amount), 0)::numeric(18,0) from trade_lines t join vouchers v on v.id = t.voucher_id "
+             f"where v.company_id = {cid} and v.status = 'draft' and v.voucher_type = 'MH' and t.item_id = {H1}")
+    check(num(kd["H1 - Hang mot"]["qty_in"]) == 113 and num(kd["H1 - Hang mot"]["value_in"]) == num(h1["value_in"]) + float(dv),
+          f"gồm nháp: H1 nhập 103 + 10 (MH nháp), giá trị + {dv}")
+    check(num(kd["H2 - Hang hai"]["qty_out"]) == num(rows(k)["H2 - Hang hai"]["qty_out"]) + 5, "gồm nháp: H2 xuất thêm 5 (HD nháp)")
+    check(num(total(run("inventory/stock-analysis", group1="item", draft=True, f_item=H2))["qty_in"]) == num(rows(k)["H2 - Hang hai"]["qty_in"]),
+          "gồm nháp + lọc H2: không có nhập nháp")
 
     # 4. Chi phí: 632 thuần = giá vốn của doanh số.
     e = run("gl/expense-analysis", group1="account1")

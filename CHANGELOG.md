@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-14 — Nhập – xuất kho phân tích: gồm chứng từ chưa ghi sổ
+- Báo cáo **Nhập – xuất kho phân tích** có tuỳ chọn **Gồm chứng từ chưa ghi sổ** như doanh số / mua hàng: thêm số lượng nhập / xuất của phiếu nháp (hoá đơn bán,
+  mua, trả lại, nhập / xuất / chuyển kho) theo ngày hạch toán; giá trị xuất là giá tạm lúc lưu, chưa qua tính giá xuất kho.
+
 ## 2026-12-14 — Báo cáo phân tích: đối chiếu sổ TSCĐ và doanh thu với sổ cái
 - **TSCĐ phân tích** — kiểm tra trước khi xuất so nguyên giá tài sản còn theo dõi với dư Nợ TK 211 / 212 / 213 / 217 và hao mòn luỹ kế với dư Có TK 214x tại
   "Đến ngày" (gồm số dư đầu kỳ); lệch thì cảnh báo từng tài khoản (ví dụ ghi tăng tài sản mà chưa hạch toán) kèm đường tới Sổ tài sản cố định.

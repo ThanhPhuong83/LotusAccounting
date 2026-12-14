@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 1d: nháp cho Nhập – xuất kho phân tích
+- Nguồn kho thêm nhánh `union all` từ trade_lines của chứng từ nháp khi @draft: kho xuất / nhập theo StockMove của loại chứng từ (Out + Transfer: warehouse_id xuất;
+  In: warehouse_id nhập; Transfer: to_warehouse_id nhập), qty = quantity, giá trị = cost_amount; bỏ dịch vụ, price_only (giảm giá hàng bán), dòng HD lập từ phiếu giao;
+  CP (chi phí mua) không đổi số lượng — không vào. DraftOption = true. Không migration.
+- Test: unit 1334 / 1334 (DraftOption ↔ @draft); t240 bước 3 (gồm nháp: H1 nhập 113, giá trị + cost_amount MH nháp; H2 xuất + 5; lọc H2 không có nhập nháp)
+  DONE, clean; ui/erp-241 / erp-240 ALL OK; erp-243 lần đầu trượt bước "việc lỗi → thông báo lỗi" (chờ 4,5 s theo nhịp hỏi), chạy lại ALL OK.
+
 ## 2026-12-14 — Claude — Nhóm 1c: đối chiếu TSCĐ ↔ 211/214, doanh số ↔ 511
 - EngineCheck.AssetGl (1024) / RevenueGl (2048); `AssetExtraEndpoints.GlGapsAsync(conn, cid, to)` — TSCĐ (kind fixed) qua ValueAt (đánh giá lại, ghi giảm) theo asset_account /
   dep_account so với opening_balances + ledger_entries `^(211|212|213|214|217)` (214 lấy Có − Nợ); TSCĐ luôn có TK hao mòn (bắt buộc khi lưu) nên không cần quy ước TK trống.

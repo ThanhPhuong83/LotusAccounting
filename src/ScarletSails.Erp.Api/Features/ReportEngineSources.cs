@@ -73,6 +73,9 @@ public static class ReportEngineSources
 
     /// <summary>Loại chứng từ hàng có nhập / xuất kho (khai trước các báo cáo — trường tĩnh khởi tạo theo thứ tự; kiểm tra chứng từ nháp của báo cáo kho).</summary>
     private static readonly string[] StockTypes = TradeTypes.All.Where(t => t.Move != StockMove.None).Select(t => t.Code).ToArray();
+    private static string TypeList(params StockMove[] moves) => string.Join(", ", TradeTypes.All.Where(t => moves.Contains(t.Move)).Select(t => $"'{t.Code}'"));
+    // Phiếu kho nháp (nhập – xuất kho phân tích gồm nháp): kho xuất / kho nhập theo loại chứng từ như lúc ghi sổ (TradeService: Out, Transfer xuất kho đi; In, Transfer nhập kho đến).
+    private static readonly string DraftOut = TypeList(StockMove.Out, StockMove.Transfer), DraftIn = TypeList(StockMove.In), DraftTransfer = TypeList(StockMove.Transfer);
 
     private static readonly EngineReport Sales = new(
         "sales/sales-analysis", "Doanh số bán hàng phân tích",
@@ -132,8 +135,8 @@ public static class ReportEngineSources
 
     private static readonly EngineReport Stock = new(
         "inventory/stock-analysis", "Nhập – xuất kho phân tích",
-        "Mọi lần nhập / xuất kho đã ghi sổ (mua, bán, trả lại, nhập / xuất kho, chuyển kho): số lượng, giá trị.",
-        """
+        "Mọi lần nhập / xuất kho đã ghi sổ (mua, bán, trả lại, nhập / xuất kho, chuyển kho): số lượng, giá trị. Tuỳ chọn gồm phiếu chưa ghi sổ.",
+        $"""
         select s.posting_date as doc_date, s.voucher_no, s.voucher_type, v.status,
                v.partner_id, p.code as partner_code, coalesce(p.name, v.partner_name) as partner_name,
                s.item_id, i.code as item_code, i.name as item_name, i.unit, ig.code as igroup_code, ig.name as igroup_name,
@@ -152,6 +155,29 @@ public static class ReportEngineSources
         left join expense_items ei on ei.id = t.expense_item_id
         left join accounts ca on ca.company_id = s.company_id and ca.code = t.account
         where s.company_id = @companyId and s.posting_date between @from and @to
+        union all
+        select coalesce(v.posting_date, v.voucher_date), v.voucher_no, v.voucher_type, v.status,
+               v.partner_id, p.code, coalesce(p.name, v.partner_name),
+               t.item_id, i.code, i.name, i.unit, ig.code, ig.name,
+               x.warehouse_id, w.code, w.name, t.job_id, j.code, j.name,
+               ei.code, ei.name, t.account, ca.name,
+               to_char(coalesce(v.posting_date, v.voucher_date), 'YYYY-MM'), coalesce(t.description, v.description),
+               x.qty_in, x.value_in, x.qty_out, x.value_out
+        from trade_lines t
+        join vouchers v on v.id = t.voucher_id
+        join items i on i.id = t.item_id and i.item_type <> 'service'
+        cross join lateral (values
+            (case when v.voucher_type in ({DraftOut}) then t.warehouse_id end, 0::numeric, 0::numeric, t.quantity, t.cost_amount),
+            (case when v.voucher_type in ({DraftIn}) then t.warehouse_id when v.voucher_type in ({DraftTransfer}) then t.to_warehouse_id end,
+             t.quantity, t.cost_amount, 0::numeric, 0::numeric)) x(warehouse_id, qty_in, value_in, qty_out, value_out)
+        left join item_groups ig on ig.id = i.group_id
+        join warehouses w on w.id = x.warehouse_id
+        left join partners p on p.id = v.partner_id
+        left join jobs j on j.id = t.job_id
+        left join expense_items ei on ei.id = t.expense_item_id
+        left join accounts ca on ca.company_id = v.company_id and ca.code = t.account
+        where @draft and v.company_id = @companyId and v.status = 'draft' and not v.price_only and t.delivery_line_id is null
+          and v.voucher_type in ({DraftOut}, {DraftIn}) and coalesce(v.posting_date, v.voucher_date) between @from and @to
         """,
         [Warehouse, Item, ItemGroup, VoucherType, Contra, Job, ExpenseItem, Partner, Month()],
         [
@@ -165,10 +191,11 @@ public static class ReportEngineSources
             new("item", "Mặt hàng", EngineType.Text, "b.item_code || ' - ' || b.item_name"), new("unit", "ĐVT", EngineType.Text, "b.unit"),
             new("warehouse", "Kho", EngineType.Text, "b.wh_code"), new("description", "Diễn giải", EngineType.Text, "b.description"),
         ],
-        "b.doc_date, b.voucher_no", "warehouse", "item", false,
+        "b.doc_date, b.voucher_no", "warehouse", "item", true,
         [F("warehouse", "Kho", "warehouse", "warehouse_id"), F("item", "Mặt hàng", "item", "item_id"), F("job", "Vụ việc", "job", "job_id"),
          F("account", "TK đối ứng (đầu số)", "account", "contra_account")],
-        "Lấy theo sổ kho (như Thẻ kho): chỉ phiếu đã ghi sổ — phiếu nháp chưa có giá trị nhập / xuất. Giá trị xuất theo giá vốn đã tính; chưa tính giá xuất kho thì " +
+        "Lấy theo sổ kho (như Thẻ kho). Gồm chứng từ chưa ghi sổ: lấy dòng hàng của phiếu nháp (ngày hạch toán), giá trị xuất là giá tạm lúc lưu — chưa qua tính giá; " +
+        "hoá đơn lập từ phiếu giao, giảm giá hàng bán, chi phí mua hàng không thay đổi số lượng nên không có. Giá trị xuất theo giá vốn đã tính; chưa tính giá xuất kho thì " +
         "giá trị xuất có thể chưa đúng. Chuyển kho hiện cả dòng xuất kho đi và nhập kho đến. TK đối ứng = tài khoản trên dòng hàng.", Checks: EngineCheck.Drafts | EngineCheck.Cost | EngineCheck.NegativeStock | EngineCheck.StockGl | EngineCheck.Periods, DraftTypes: StockTypes);
 
     // ------------------------------------------------------------------ sổ cái
