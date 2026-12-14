@@ -157,7 +157,24 @@ public static class ReportEngineEndpoints
                       join items i on i.id = x.item_id join warehouses w on w.id = x.warehouse_id
                       group by x.item_id, i.code, w.code having sum(x.q) < 0) n
                 """, p);
-        return new(from, to, draft, drafts.Item1, drafts.Item2, costDirty, costOuts, fxBook, fxDirty, fxStale, open, neg.Item1, neg.Item2);
+        // Khấu hao / phân bổ: tháng đã kết thúc (tính đến hôm nay) chưa có lần chạy ở Thực hiện cuối kỳ mà còn tài sản đang dùng, chưa trích hết đầu tháng.
+        // Báo cáo có hao mòn luỹ kế (FromStart) xét từ tháng bắt đầu dùng phần mềm, còn lại chỉ các tháng trong kỳ.
+        async Task<List<DateTime>?> Missing(EngineCheck flag, string job, string kind) => !r.Checks.HasFlag(flag) ? null : (await conn.QueryAsync<DateTime>("""
+            select m::timestamp from companies c
+            cross join lateral generate_series(date_trunc('month', case when @fromStart then c.start_date else greatest(@from::date, c.start_date) end),
+                                               date_trunc('month', @to::date), interval '1 month') m
+            where c.id = @companyId and (m + interval '1 month' - interval '1 day')::date <= @today::date
+              and not exists (select 1 from period_jobs j where j.company_id = c.id and j.job = @job and j.year = extract(year from m) and j.month = extract(month from m))
+              and exists (select 1 from fixed_assets a
+                          where a.company_id = c.id and a.kind = @kind and a.start_date <= (m + interval '1 month' - interval '1 day')::date
+                            and (a.disposal_date is null or a.disposal_date > m::date)
+                            and a.original_cost > a.accumulated_opening + coalesce((select sum(d.amount) from depreciation_lines d
+                                                                                   where d.asset_id = a.id and make_date(d.year, d.month, 1) < m::date), 0))
+            order by 1
+            """, new { companyId, from, to, today = TodoDigest.VnNow(DateTime.UtcNow).Date, job, kind, fromStart = r.Checks.HasFlag(EngineCheck.FromStart) })).ToList();
+        var dep = await Missing(EngineCheck.Depreciation, "depreciation", "fixed");
+        var alloc = await Missing(EngineCheck.Allocation, "allocation", "tool");
+        return new(from, to, draft, drafts.Item1, drafts.Item2, costDirty, costOuts, fxBook, fxDirty, fxStale, open, neg.Item1, neg.Item2, dep, alloc);
     }
 
     private static async Task<JsonElement> ReadBody(HttpContext ctx)

@@ -3,7 +3,7 @@
 # phát sinh công nợ, vụ việc (= Kết quả kinh doanh theo vụ việc), đơn hàng (= Tình hình thực hiện đơn), TSCĐ (= Tình hình tăng giảm tài sản, đơn vị 1 — chỉ đọc);
 # kiểm tham số (chiều lạ, cấp 2 không có cấp 1, nháp ở báo cáo sổ cái, lọc chèn SQL); phân quyền theo cấu hình báo cáo (tắt → chặn, chỉ xem → chặn xuất).
 # Đơn vị thử riêng T240 (xoá khi clean). Chạy: python -I tests/live/t240.py run | clean.
-import json, os, subprocess, sys, urllib.parse, urllib.request, urllib.error
+import datetime, json, os, subprocess, sys, urllib.parse, urllib.request, urllib.error
 sys.stdout.reconfigure(encoding="utf-8")
 
 B = "http://localhost:5190/api"
@@ -378,6 +378,33 @@ if step == "run":
     sql(f"delete from fiscal_periods where company_id = {cid}")
     chk("gl/expense-analysis", draft=True, expect=400)
     chk("sales/sales-analysis", **{"from": "2026-12-01", "to": "2026-01-01"}, expect=400)
+
+    # Khấu hao / phân bổ chưa chạy: TSCĐ + CCDC dùng từ 01/01/2026. Chỉ tháng đã kết thúc (giờ Việt Nam). TSCĐ phân tích xét từ ngày bắt đầu dùng phần mềm,
+    # chi phí phân tích chỉ các tháng trong kỳ và xét cả phân bổ CCDC.
+    def fa(code_, kind):
+        return call("POST", "/assets", {"kind": kind, "code": code_, "name": f"Tai san {code_}", "category": "May moc", "asset_account": "2112" if kind == "fixed" else "242",
+                                        "dep_account": "2141" if kind == "fixed" else "242", "expense_account": "6422" if kind == "fixed" else "6423", "department": None,
+                                        "job_id": None, "original_cost": 120_000_000 if kind == "fixed" else 2_400_000, "start_date": "2026-01-01",
+                                        "months": 60 if kind == "fixed" else 12, "accumulated_opening": 0, "disposal_date": None, "note": None, "prorate_by_day": False})["id"]
+    fa("TS240", "fixed"); fa("CC240", "tool")
+    today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).date()
+    ended = 12 if today.year > 2026 else today.month - 1           # số tháng năm 2026 đã kết thúc
+    dk = {i["key"]: i for i in chk("assets/asset-analysis")["items"]}
+    check(dk["depreciation"]["severity"] == "warn" and dk["depreciation"]["count"] == ended and "01/2026" in dk["depreciation"]["detail"]
+          and dk["depreciation"]["route"] == "gl/period-end" and "allocation" not in dk, f"TSCĐ: {ended} tháng chưa trích khấu hao — {dk['depreciation']['detail']}")
+    for mth in (1, 2, 3):
+        call("POST", "/period-end/run", {"job": "depreciation", "year": 2026, "month": mth})
+    dk = {i["key"]: i for i in chk("assets/asset-analysis", **{"from": "2026-06-01", "to": "2026-06-30"})["items"]}
+    check(dk["depreciation"]["count"] == 3 and dk["depreciation"]["detail"].startswith("Tháng 04/2026, 05/2026, 06/2026"),
+          f"đã trích tháng 1–3, xem tháng 6 → còn 04–06 (xét từ đầu vì có hao mòn luỹ kế): {dk['depreciation']['detail'][:40]}")
+    ek = {i["key"]: i for i in chk("gl/expense-analysis", **{"from": "2026-01-01", "to": "2026-03-31"})["items"]}
+    check("depreciation" not in ek and ek["allocation"]["count"] == 3 and ek["allocation"]["severity"] == "warn",
+          "chi phí quý 1: khấu hao đủ, CCDC chưa phân bổ 3 tháng")
+    ek = {i["key"]: i for i in chk("gl/expense-analysis", **{"from": "2026-04-01", "to": "2026-04-30"})["items"]}
+    check(ek["depreciation"]["count"] == 1 and ek["allocation"]["count"] == 1, "chi phí tháng 4: chỉ xét tháng trong kỳ (1 tháng mỗi loại)")
+    check("depreciation" not in {i["key"] for i in chk("sales/sales-analysis")["items"]}, "doanh số không khai kiểm tra khấu hao")
+    ck = {i["key"]: i for i in chk("gl/expense-analysis", compare="year", **{"from": "2026-04-01", "to": "2026-04-30"})["items"]}
+    check("cmp-depreciation" not in ck, "kỳ so sánh trước khi có tài sản → không cảnh báo khấu hao")
 
     # 12. Phân quyền theo cấu hình báo cáo.
     rid = call("POST", "/roles", {"code": "T240XEM", "name": "Xem 240", "permissions": ["report.view"]})["id"]

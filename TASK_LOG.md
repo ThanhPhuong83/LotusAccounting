@@ -1,5 +1,16 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Báo cáo phân tích: cảnh báo tháng chưa trích khấu hao / chưa phân bổ CCDC (động cơ báo cáo, đợt 3 phần 8)
+- Người dùng: "làm tiếp" → mục kế tiếp của "kiểm tra dữ liệu còn có thể" (TODO_AI.md). Không migration (kế tiếp vẫn 196).
+- Domain: EngineCheck thêm Depreciation (32), Allocation (64), FromStart (128); EngineCheckFacts thêm DepMissing / AllocMissing (tuỳ chọn); Check thêm mục
+  "depreciation" / "allocation" (warn, route gl/period-end, liệt kê tối đa 6 tháng — hàm Months dùng chung với kỳ chưa khoá).
+- CheckFactsAsync: tháng (từ max(từ ngày, ngày bắt đầu dùng) hoặc ngày bắt đầu dùng nếu FromStart, đến tháng của đến ngày) đã kết thúc theo giờ VN, không có dòng
+  period_jobs của job, và có tài sản cùng loại (fixed / tool) đang dùng trong tháng chưa trích hết đầu tháng (nguyên giá > hao mòn đầu kỳ + dòng khấu hao trước tháng).
+- Khai: TSCĐ phân tích = Depreciation | FromStart | Periods; Chi phí phân tích, Lãi lỗ vụ việc phân tích thêm Depreciation | Allocation.
+- Test: unit +1 (Check_depreciation_and_allocation_not_run) — 1324 / 1324; t240 bước 11e thêm (TSCĐ + CCDC từ 01/01/2026 → TSCĐ 11 tháng chưa trích (tính theo ngày
+  hôm nay); trích tháng 1–3 → xem tháng 6 còn 04–06; chi phí quý 1 chỉ cảnh báo CCDC 3 tháng; tháng 4 mỗi loại 1 tháng; doanh số không khai; kỳ so sánh 2025 không
+  cảnh báo) — 201 OK, DONE, clean (mốc `1 1088996989643.00/818 2 5 0`). Không đổi web (hộp Kiểm tra hiện mục chung).
+
 ## 2026-12-14 — Claude — Báo cáo phân tích: kiểm tra trước khi xuất xét cả kỳ so sánh (động cơ báo cáo, đợt 3 phần 7)
 - Người dùng: "làm tiếp kiểm tra trước khi xuất cho cả kỳ so sánh". Không migration (kế tiếp vẫn 196).
 - Domain: tách `ReportEngineRules.ComparePeriod(q)` (kiểm kiểu kỳ + ngày kỳ tự chọn, trả kỳ so sánh) — Validate / Compare dùng lại; `Check(r, f, cmp)` ghép mục của kỳ

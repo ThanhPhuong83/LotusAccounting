@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo phân tích: cảnh báo tháng chưa trích khấu hao / chưa phân bổ CCDC
+- Kiểm tra trước khi xuất của **TSCĐ phân tích** cảnh báo các tháng đã kết thúc chưa chạy **Khấu hao tài sản cố định** (Thực hiện cuối kỳ) trong khi còn tài sản phải
+  trích — xét từ tháng bắt đầu dùng phần mềm vì hao mòn luỹ kế / giá trị còn lại cộng dồn từ đầu.
+- **Chi phí phân tích** và **Lãi lỗ vụ việc phân tích** cảnh báo cả tháng chưa trích khấu hao và tháng chưa **Phân bổ công cụ dụng cụ**, chỉ xét các tháng trong kỳ.
+- Tháng chưa kết thúc (tính theo giờ Việt Nam) không cảnh báo. Nút **Xử lý** mở Thực hiện cuối kỳ.
+
 ## 2026-12-14 — Báo cáo phân tích: kiểm tra trước khi xuất xét cả kỳ so sánh
 - Khi báo cáo đang so sánh kỳ (kỳ trước, cùng kỳ năm trước hoặc kỳ tự chọn), nút **Kiểm tra** và bước tự kiểm tra khi bấm **Excel / PDF** xét cả kỳ so sánh: chứng từ chưa
   ghi sổ, giá xuất kho / tỷ giá ghi sổ chưa tính lại, tồn âm, tháng chưa khoá sổ của kỳ so sánh hiện thành mục riêng, ghi kèm "(kỳ so sánh dd/MM/yyyy – dd/MM/yyyy)".

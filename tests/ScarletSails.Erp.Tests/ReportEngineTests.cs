@@ -307,6 +307,25 @@ public class ReportEngineTests
     }
 
     [Fact]
+    public void Check_depreciation_and_allocation_not_run()
+    {
+        var months = Enumerable.Range(0, 8).Select(i => new DateTime(2025, 6, 1).AddMonths(i)).ToList();
+        var asset = R with { Checks = EngineCheck.Depreciation | EngineCheck.FromStart };
+        var it = Assert.Single(ReportEngineRules.Check(asset, Facts() with { DepMissing = months, AllocMissing = [new DateTime(2026, 1, 1)] }));
+        Assert.Equal(("depreciation", "warn", "gl/period-end", 8), (it.Key, it.Severity, it.Route, it.Count));    // báo cáo TSCĐ không khai phân bổ CCDC
+        Assert.Contains("06/2025, 07/2025", it.Detail);
+        Assert.Contains("và 2 tháng khác", it.Detail);
+        Assert.Contains("hao mòn luỹ kế", it.Detail);
+        var exp = R with { Checks = EngineCheck.Depreciation | EngineCheck.Allocation };
+        var items = ReportEngineRules.Check(exp, Facts() with { DepMissing = [new DateTime(2026, 2, 1)], AllocMissing = [new DateTime(2026, 1, 1)] });
+        Assert.Equal(["depreciation", "allocation"], items.Select(i => i.Key));
+        Assert.Contains("chi phí khấu hao chưa có", items[0].Detail);
+        Assert.Equal("ok", Assert.Single(ReportEngineRules.Check(exp, Facts() with { DepMissing = [], AllocMissing = null })).Severity);
+        // báo cáo không khai → bỏ qua dù có tháng chưa chạy
+        Assert.Equal("ok", Assert.Single(ReportEngineRules.Check(R with { Checks = EngineCheck.Drafts }, Facts() with { DepMissing = months })).Severity);
+    }
+
+    [Fact]
     public void Check_covers_compare_period()
     {
         var all = R with { Checks = EngineCheck.Drafts | EngineCheck.Periods };

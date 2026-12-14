@@ -39,6 +39,12 @@ public enum EngineCheck
     Periods = 8,
     /// <summary>Mặt hàng tồn âm cuối kỳ.</summary>
     NegativeStock = 16,
+    /// <summary>Tháng đã kết thúc chưa chạy khấu hao TSCĐ (Thực hiện cuối kỳ) trong khi còn TSCĐ phải trích.</summary>
+    Depreciation = 32,
+    /// <summary>Tháng đã kết thúc chưa chạy phân bổ CCDC trong khi còn CCDC phải phân bổ.</summary>
+    Allocation = 64,
+    /// <summary>Khấu hao / phân bổ xét từ tháng bắt đầu dùng phần mềm (báo cáo có hao mòn luỹ kế) thay vì chỉ các tháng trong kỳ.</summary>
+    FromStart = 128,
 }
 
 public sealed record EngineReport(
@@ -50,7 +56,8 @@ public sealed record EngineReport(
 /// <summary>Số liệu thô cho kiểm tra trước khi xuất (đọc ở ReportEngineEndpoints.CheckFactsAsync).</summary>
 public sealed record EngineCheckFacts(
     DateTime From, DateTime To, bool DraftIncluded, int Drafts, decimal DraftAmount, DateTime? CostDirtyFrom, int CostOuts, bool FxBook, DateTime? FxDirtyFrom,
-    int FxStale, IReadOnlyList<DateTime> OpenMonths, int NegativeStock, string? NegativeSample);
+    int FxStale, IReadOnlyList<DateTime> OpenMonths, int NegativeStock, string? NegativeSample,
+    IReadOnlyList<DateTime>? DepMissing = null, IReadOnlyList<DateTime>? AllocMissing = null);
 
 /// <summary>Tham số chạy cho nguồn tính bằng C#.</summary>
 public sealed record EngineLoadContext(System.Data.IDbConnection Conn, int CompanyId, DateTime From, DateTime To, bool Draft, IReadOnlyDictionary<string, object?> Filters);
@@ -393,19 +400,32 @@ public static class ReportEngineRules
             items.Add(new("negative-stock", "warn", $"{f.NegativeStock} mặt hàng tồn âm ngày {Day(f.To)}",
                 (f.NegativeSample is null ? "" : $"Ví dụ: {f.NegativeSample}. ") + "Thiếu chứng từ nhập hoặc xuất nhầm kho — số lượng / giá trị xuất có thể chưa đúng.",
                 f.NegativeStock, null, "inventory/by-warehouse"));
+        var fromStart = r.Checks.HasFlag(EngineCheck.FromStart);
+        if (r.Checks.HasFlag(EngineCheck.Depreciation) && f.DepMissing is { Count: > 0 } dm)
+            items.Add(new("depreciation", "warn", $"{dm.Count} tháng chưa trích khấu hao TSCĐ",
+                $"Tháng {Months(dm)} chưa chạy Khấu hao tài sản cố định (Thực hiện cuối kỳ) trong khi còn tài sản phải trích — "
+                + (fromStart ? "hao mòn luỹ kế, giá trị còn lại và khấu hao trong kỳ chưa đủ." : "chi phí khấu hao chưa có trong báo cáo."), dm.Count, null, "gl/period-end"));
+        if (r.Checks.HasFlag(EngineCheck.Allocation) && f.AllocMissing is { Count: > 0 } am)
+            items.Add(new("allocation", "warn", $"{am.Count} tháng chưa phân bổ công cụ dụng cụ",
+                $"Tháng {Months(am)} chưa chạy Phân bổ công cụ dụng cụ (Thực hiện cuối kỳ) trong khi còn CCDC phải phân bổ — chi phí phân bổ chưa có trong báo cáo.",
+                am.Count, null, "gl/period-end"));
         if (r.Checks.HasFlag(EngineCheck.Periods) && f.OpenMonths.Count > 0)
         {
-            var list = string.Join(", ", f.OpenMonths.Take(6).Select(m => m.ToString("MM'/'yyyy", System.Globalization.CultureInfo.InvariantCulture)))
-                + (f.OpenMonths.Count > 6 ? $" và {f.OpenMonths.Count - 6} tháng khác" : "");
+            var list = Months(f.OpenMonths);
             items.Add(new("open-periods", "info", $"{f.OpenMonths.Count} tháng trong kỳ chưa khoá sổ",
                 $"Tháng {list} chưa khoá — số liệu còn có thể thay đổi sau khi xuất.", f.OpenMonths.Count, null, "gl/periods"));
         }
         if (items.Count == 0)
             items.Add(new("ok", "ok", "Không thấy vấn đề dữ liệu", r.Checks == EngineCheck.None
                 ? "Báo cáo lấy từ đơn hàng / danh mục — không có kiểm tra sổ sách."
-                : "Không có chứng từ nháp, giá xuất / tỷ giá cần tính lại hay kỳ mở ảnh hưởng tới báo cáo."));
+                : "Không có chứng từ nháp, giá xuất / tỷ giá cần tính lại, khấu hao / phân bổ chưa chạy hay kỳ mở ảnh hưởng tới báo cáo."));
         return items;
     }
+
+    /// <summary>Danh sách tháng MM/yyyy, tối đa 6 tháng đầu + "và k tháng khác".</summary>
+    private static string Months(IReadOnlyList<DateTime> months)
+        => string.Join(", ", months.Take(6).Select(m => m.ToString("MM'/'yyyy", System.Globalization.CultureInfo.InvariantCulture)))
+            + (months.Count > 6 ? $" và {months.Count - 6} tháng khác" : "");
 
     /// <summary>
     /// Kiểm tra khi báo cáo có so sánh kỳ: các mục của kỳ chính như cũ + các mục có vấn đề của kỳ so sánh (khoá "cmp-…", tên ghi kèm kỳ so sánh) — cột so sánh cũng

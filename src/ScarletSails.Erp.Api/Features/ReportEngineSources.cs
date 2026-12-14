@@ -214,7 +214,7 @@ public static class ReportEngineSources
             new("net", "Chi phí thuần (Nợ − Có)", EngineType.Money, null, v => v["debit"] - v["credit"]),
         ],
         LedgerDetail, "b.doc_date, b.voucher_no", "account", null, false, LedgerFilters,
-        "Chỉ chứng từ đã ghi sổ; không gồm bút toán kết chuyển lãi lỗ cuối kỳ (KC). Bút toán kết chuyển chi phí sản xuất 621 / 622 / 627 sang 154 nằm ở phát sinh Có (chi phí thuần = Nợ − Có).", Checks: EngineCheck.Drafts | EngineCheck.Cost | EngineCheck.FxBook | EngineCheck.Periods);
+        "Chỉ chứng từ đã ghi sổ; không gồm bút toán kết chuyển lãi lỗ cuối kỳ (KC). Bút toán kết chuyển chi phí sản xuất 621 / 622 / 627 sang 154 nằm ở phát sinh Có (chi phí thuần = Nợ − Có).", Checks: EngineCheck.Drafts | EngineCheck.Cost | EngineCheck.FxBook | EngineCheck.Depreciation | EngineCheck.Allocation | EngineCheck.Periods);
 
     private static readonly EngineReport Revenue = new(
         "gl/revenue-analysis", "Doanh thu phân tích theo sổ cái",
@@ -275,7 +275,7 @@ public static class ReportEngineSources
             new("margin", "% lãi / doanh thu", EngineType.Percent, null, v => ReportEngineRules.Ratio(v["rev"] - v["cogs"] + v["other_income"] - v["expense"], v["rev"])),
         ],
         LedgerDetail, "b.doc_date, b.voucher_no", "job", null, false, LedgerFilters,
-        "Chỉ bút toán đã ghi sổ có gắn vụ việc; không gồm kết chuyển cuối kỳ (KC). Doanh thu thuần = 511 − 521. Chi phí chưa phân bổ cho vụ việc không có trong báo cáo.", Checks: EngineCheck.Drafts | EngineCheck.Cost | EngineCheck.FxBook | EngineCheck.Periods);
+        "Chỉ bút toán đã ghi sổ có gắn vụ việc; không gồm kết chuyển cuối kỳ (KC). Doanh thu thuần = 511 − 521. Chi phí chưa phân bổ cho vụ việc không có trong báo cáo.", Checks: EngineCheck.Drafts | EngineCheck.Cost | EngineCheck.FxBook | EngineCheck.Depreciation | EngineCheck.Allocation | EngineCheck.Periods);
 
     // ------------------------------------------------------------------ đơn hàng
 
@@ -416,7 +416,7 @@ public static class ReportEngineSources
         [F("account", "Tài khoản (đầu số)", "account", "asset_account")],
         "Giá trị tại cuối ngày \"Đến ngày\" theo nguyên giá sau đánh giá lại và khấu hao đã trích đến tháng đó (như Sổ TSCĐ). Tài sản ghi giảm trong kỳ: nguyên giá / " +
         "hao mòn = 0, vẫn có khấu hao trong kỳ. Khấu hao trong kỳ = các tháng từ tháng của \"Từ ngày\" đến \"Đến ngày\". Chỉ TSCĐ (không gồm CCDC).",
-        LoadAssets, Checks: EngineCheck.Periods);
+        LoadAssets, Checks: EngineCheck.Depreciation | EngineCheck.FromStart | EngineCheck.Periods);
 
     public static readonly EngineReport[] All = [Sales, Purchase, Stock, Expense, Revenue, Cash, Debt, JobPl, Assets, Orders];
 
