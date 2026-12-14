@@ -29,10 +29,11 @@ public sealed record VoucherProposal(string VoucherType, DateTime Date, string D
 public sealed record ProposedTradeLine(string ItemCode, decimal Quantity, decimal? UnitPrice, decimal? DiscountRate, decimal? VatRate, string? WarehouseCode, string? Description);
 
 /// <summary>Hoá đơn bán (HD) / mua (MH) mô hình đề xuất (219). Giá trước thuế, theo loại tiền của hoá đơn.</summary>
+/// <param name="ContraAccount">NK / XK (223): TK đối ứng ở đầu phiếu (trống = mặc định của loại phiếu: 154 / 621).</param>
 /// <param name="SourceVoucherNo">TL / TM (221): số hoá đơn bán / mua gốc — dòng hàng trả lại khớp dòng cùng mã hàng của hoá đơn gốc.</param>
-public sealed record TradeProposal(string VoucherType, DateTime Date, string PartnerCode, string? Description, string? WarehouseCode,
+public sealed record TradeProposal(string VoucherType, DateTime Date, string? PartnerCode, string? Description, string? WarehouseCode,
     string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate, List<ProposedTradeLine> Lines, string Currency = "VND", decimal ExchangeRate = 1m,
-    string? SourceVoucherNo = null)
+    string? SourceVoucherNo = null, string? ContraAccount = null)
 {
     /// <summary>Ước tính (trước chiết khấu, chưa thuế) để so mức tối đa trước khi chạy thử; số chính xác lấy sau khi chạy thử.</summary>
     public decimal EstimateVnd => decimal.Round(Lines.Sum(l => l.Quantity * (l.UnitPrice ?? 0) * (1 + (l.VatRate ?? 0) / 100m)) * ExchangeRate, 0);
@@ -61,16 +62,18 @@ public static class AiAgentRules
     public const string TradeDraft = "trade_draft";
     public const string TradeUpdate = "trade_update";
     public const string OrderDraft = "order_draft";
+    public const string OrderUpdate = "order_update";
     public const string PartnerCreate = "partner_create";
     public const string ItemCreate = "item_create";
-    public static readonly string[] Kinds = [VoucherDraft, VoucherUpdate, TradeDraft, TradeUpdate, OrderDraft, PartnerCreate, ItemCreate];
+    public static readonly string[] Kinds = [VoucherDraft, VoucherUpdate, TradeDraft, TradeUpdate, OrderDraft, OrderUpdate, PartnerCreate, ItemCreate];
     public static readonly Dictionary<string, string> KindLabels = new()
     {
         [VoucherDraft] = "Lập chứng từ nháp (phiếu thu / chi, báo có / nợ, phiếu kế toán)",
         [VoucherUpdate] = "Sửa chứng từ đang nháp (phiếu thu / chi, báo có / nợ, phiếu kế toán)",
-        [TradeDraft] = "Lập hoá đơn bán / mua, hàng bán trả lại, trả hàng mua nháp",
-        [TradeUpdate] = "Sửa hoá đơn đang nháp",
+        [TradeDraft] = "Lập hoá đơn bán / mua, hàng bán trả lại, trả hàng mua, phiếu nhập / xuất kho nháp",
+        [TradeUpdate] = "Sửa hoá đơn / phiếu kho đang nháp",
         [OrderDraft] = "Lập đơn đặt hàng / đơn mua hàng / báo giá nháp",
+        [OrderUpdate] = "Sửa đơn hàng / báo giá đang nháp",
         [PartnerCreate] = "Thêm đối tượng (khách hàng, nhà cung cấp, nhân viên)",
         [ItemCreate] = "Thêm mặt hàng",
     };
@@ -78,13 +81,15 @@ public static class AiAgentRules
     public static readonly Dictionary<string, string> KindPerms = new()
     {
         [VoucherDraft] = Perm.VoucherEdit, [VoucherUpdate] = Perm.VoucherEdit, [TradeDraft] = Perm.VoucherEdit, [TradeUpdate] = Perm.VoucherEdit,
-        [OrderDraft] = Perm.VoucherEdit,
+        [OrderDraft] = Perm.VoucherEdit, [OrderUpdate] = Perm.VoucherEdit,
         [PartnerCreate] = Perm.CatEdit, [ItemCreate] = Perm.CatEdit,
     };
     /// <summary>Chứng từ tiền + phiếu kế toán (chứng từ thường) — không có hàng hoá, không phải chứng từ hệ thống.</summary>
     public static readonly string[] CashTypeCodes = ["PT", "PC", "BC", "BN", "PK"];
     /// <summary>Hoá đơn bán / mua hàng, hàng bán bị trả lại, trả lại hàng mua (có hàng hoá, thuế GTGT, giá vốn / giá kho tính khi lưu).</summary>
-    public static readonly string[] TradeTypeCodes = ["HD", "MH", "TL", "TM"];
+    public static readonly string[] TradeTypeCodes = ["HD", "MH", "TL", "TM", "NK", "XK"];
+    /// <summary>Có đối tượng bắt buộc (hoá đơn, trả lại hàng); NK / XK không bắt buộc, có TK đối ứng đầu phiếu.</summary>
+    public static readonly string[] PartnerTradeCodes = ["HD", "MH", "TL", "TM"];
     /// <summary>Đơn đặt hàng, đơn mua hàng, báo giá (221).</summary>
     public static readonly string[] OrderTypeCodes = ["SO", "PO", "QT"];
     public static readonly Dictionary<string, string> OrderTypeNames = new() { ["SO"] = "Đơn đặt hàng", ["PO"] = "Đơn mua hàng", ["QT"] = "Báo giá" };
@@ -118,7 +123,7 @@ public static class AiAgentRules
             errs.Add($"Lập / sửa chứng từ cần chọn ít nhất một loại {string.Join(", ", CashTypeCodes)}.");
         if ((at.Contains(TradeDraft) || at.Contains(TradeUpdate)) && !tt.Any(TradeTypeCodes.Contains))
             errs.Add($"Lập / sửa hoá đơn cần chọn ít nhất một loại {string.Join(", ", TradeTypeCodes)}.");
-        if (at.Contains(OrderDraft) && !tt.Any(OrderTypeCodes.Contains)) errs.Add($"Lập đơn hàng cần chọn ít nhất một loại {string.Join(", ", OrderTypeCodes)}.");
+        if ((at.Contains(OrderDraft) || at.Contains(OrderUpdate)) && !tt.Any(OrderTypeCodes.Contains)) errs.Add($"Lập đơn hàng cần chọn ít nhất một loại {string.Join(", ", OrderTypeCodes)}.");
         if (maxAmount is decimal m && (m <= 0 || decimal.Round(m, 0) != m)) errs.Add("Số tiền tối đa mỗi đề xuất phải là số nguyên dương (VND) hoặc để trống.");
         if (pendingHours < 1 || pendingHours > MaxPendingHours) errs.Add($"Thời hạn chờ duyệt từ 1 đến {MaxPendingHours} giờ.");
         return errs;
@@ -222,17 +227,21 @@ public static class AiAgentRules
     {
         var type = (Str(input, "voucher_type", 4) ?? throw new ErpException("Thiếu \"voucher_type\" (HD, MH, TL, TM).")).ToUpperInvariant();
         if (!TradeTypeCodes.Contains(type))
-            throw new ErpException("\"voucher_type\" chỉ nhận HD (hoá đơn bán), MH (hoá đơn mua), TL (hàng bán bị trả lại), TM (trả lại hàng mua).");
+            throw new ErpException("\"voucher_type\" chỉ nhận HD (hoá đơn bán), MH (hoá đơn mua), TL (hàng bán bị trả lại), TM (trả lại hàng mua), NK (phiếu nhập kho), XK (phiếu xuất kho).");
         var date = Date(input, "date", today);
-        var partner = Str(input, "partner_code", 50)
-            ?? throw new ErpException(type is "HD" or "TL" ? "Thiếu \"partner_code\" (mã khách hàng)." : "Thiếu \"partner_code\" (mã nhà cung cấp).");
+        var partner = Str(input, "partner_code", 50);
+        if (partner is null && PartnerTradeCodes.Contains(type))
+            throw new ErpException(type is "HD" or "TL" ? "Thiếu \"partner_code\" (mã khách hàng)." : "Thiếu \"partner_code\" (mã nhà cung cấp).");
+        var contra = Str(input, "contra_account", 20);
+        if (contra is not null && PartnerTradeCodes.Contains(type)) throw new ErpException("\"contra_account\" chỉ dùng cho NK / XK (TK đối ứng đầu phiếu).");
         var source = Str(input, "source_voucher_no", 40);
         if (source is not null && type is "HD" or "MH") throw new ErpException("\"source_voucher_no\" chỉ dùng cho TL (hoá đơn bán gốc) / TM (hoá đơn mua gốc).");
         var (cur, rate) = Money(input);
         var lines = TradeLines(input);
         var invDate = Str(input, "invoice_date", 20) is { } idt ? ParseDate(idt, "invoice_date") : (DateTime?)null;
+        if (type is "NK" or "XK" && cur != "VND") throw new ErpException("Phiếu nhập / xuất kho lập bằng VND.");
         return new TradeProposal(type, date, partner, Str(input, "description", MaxDescription, masked: true), Str(input, "warehouse_code", 30),
-            Str(input, "invoice_series", 20), Str(input, "invoice_no", 20), invDate, lines, cur, rate, source);
+            Str(input, "invoice_series", 20), Str(input, "invoice_no", 20), invDate, lines, cur, rate, source, contra);
     }
 
     /// <summary>Đọc tham số propose_order (221).</summary>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, Fingerprint, KeyRound, ListChecks, LogOut, MonitorSmartphone, Search, ShieldCheck, Star } from 'lucide-react';
+import { Bot, Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, Fingerprint, KeyRound, ListChecks, LogOut, MonitorSmartphone, Search, ShieldCheck, Star } from 'lucide-react';
 import { errorText, get, logout, put } from '../lib/api';
 import { toast } from './ui';
 import { MODULES, REPORT_GROUP_PREFIX, REPORT_GROUP_TITLE, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, type ModuleKey, type ScreenDef } from '../screens/registry';
@@ -386,6 +386,31 @@ function SideLink({ s, active, fav, sub, count }: { s: ScreenDef; active: boolea
   );
 }
 
+/** Nhắc đề xuất của trợ lý AI đang chờ chính người dùng duyệt (223): hỏi mỗi phút + khi duyệt / từ chối / đổi đơn vị. Bấm → màn trợ lý mở danh sách. */
+export const AI_ACTIONS_CHANGED = 'erp:ai-actions-changed';
+export const AI_OPEN_PENDING = 'erp.ai.openPending';
+
+function AiPendingChip({ companyId }: { companyId: number | null }) {
+  const [count, setCount] = useState(0);
+  const allowed = can('ai.use');
+  useEffect(() => {
+    if (!allowed || !companyId) return;
+    let alive = true;
+    const load = () => get<{ count: number }>('/assistant/actions/pending-count').then((r) => alive && setCount(r.count), () => undefined);
+    load();
+    const t = window.setInterval(load, 60_000);
+    window.addEventListener(AI_ACTIONS_CHANGED, load);
+    return () => { alive = false; window.clearInterval(t); window.removeEventListener(AI_ACTIONS_CHANGED, load); };
+  }, [allowed, companyId]);
+  if (!allowed || count === 0) return null;
+  return (
+    <button className="top-chip top-chip-warn" data-testid="ai-pending-chip" title="Đề xuất của trợ lý AI chờ bạn duyệt"
+      onClick={() => { sessionStorage.setItem(AI_OPEN_PENDING, '1'); navigate('ai/assistant'); window.dispatchEvent(new Event(AI_OPEN_PENDING)); }}>
+      <Bot size={15} /><span>{count} đề xuất AI chờ duyệt</span>
+    </button>
+  );
+}
+
 function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompanyChanged: () => void }) {
   const s = getSession()!;
   const company = currentCompany();
@@ -434,6 +459,7 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
         <kbd>Ctrl K</kbd>
       </button>
       <div className="top-right">
+        <AiPendingChip companyId={company?.id ?? null} />
         <div className="top-menu-wrap">
           <button className="top-chip" onClick={() => setMenu(menu === 'company' ? null : 'company')}>
             <Building size={15} />

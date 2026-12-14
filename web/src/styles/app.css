@@ -121,6 +121,8 @@ kbd { font-family: inherit; font-size: 11px; padding: 1px 5px; border: 1px solid
 }
 .top-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top-chip:hover { background: rgba(255, 255, 255, 0.14); }
+.top-chip-warn { background: rgba(255, 196, 64, 0.22); border-color: rgba(255, 196, 64, 0.55); }
+.top-chip-warn:hover { background: rgba(255, 196, 64, 0.34); }
 .avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--brand); display: grid; place-items: center; font-size: 11px; font-weight: 700; }
 .top-menu-wrap { position: relative; }
 .top-menu {

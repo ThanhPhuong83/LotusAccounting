@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Agent AI: phiếu kho, sửa đơn hàng nháp, nhắc ở khung ứng dụng (223)
+- Migration **223** (`ai_actions.kind` thêm order_update; kế tiếp 224).
+  Domain: TradeTypeCodes thêm NK, XK (PartnerTradeCodes = HD / MH / TL / TM bắt buộc đối tượng); TradeProposal.PartnerCode nullable + ContraAccount (chỉ NK / XK, VND); OrderUpdate (voucher.edit, cần loại SO / PO / QT).
+  `AssistantAgent`: propose_trade_invoice / propose_trade_update nhận NK / XK (HeaderAccount = TK đối ứng, thẻ hiện "TK đối ứng"); propose_order_update (OrderTargetAsync: cùng loại, đang nháp, target_stamp = coalesce(updated_at, created_at); thẻ old_items); get_voucher đọc cả đơn hàng; duyệt order_update so status + stamp rồi SaveOrderInTx(id). GET /assistant/actions/pending-count.
+  Sửa lỗi tìm được khi kiểm: sửa đơn qua SaveOrderInTx không truyền số đơn → cấp số mới (SO…01 → SO…02). Đề xuất sửa giờ truyền số hiện tại (đơn hàng, chứng từ, hoá đơn).
+  Web: Shell `AiPendingChip` (can ai.use; hỏi pending-count mỗi 60 giây + sự kiện erp:ai-actions-changed; bấm → sessionStorage erp.ai.openPending → màn trợ lý mở PendingDialog); ActionCard / màn trợ lý phát sự kiện khi có đề xuất mới / duyệt / từ chối; thẻ sửa đơn.
+- Test: AiAgentTests cập nhật (NK / XK, order_update) — 1548 đạt. Live: `t264.py` (đơn vị T264) TẤT CẢ OK (có kiểm giữ số đơn), clean về mốc; `ui/erp-264-shot.js <cid T264>` TẤT CẢ OK. Hồi quy t259 (kiểm trạng thái theo từng trường — thêm trường không vỡ; 14 loại chứng từ) + erp-259, t260 + erp-260, t262 + erp-262 TẤT CẢ OK.
+
 ## 2026-12-14 — Claude — Báo đề xuất chờ duyệt + thư kết quả lịch hỏi trợ lý (222)
 - Migration **222** (`ai_schedules.notify` none / actions / always, mặc định actions; `last_mail`; kế tiếp 223).
   Domain `AiSchedule.cs`: NotifyLabels, ShouldNotify, Mail (tiêu đề + HTML — mã hoá bằng HtmlEncoder UnicodeRanges.All để giữ chữ Việt, cắt 20.000 ký tự, liên kết App:PublicBaseUrl/#/ai/assistant). `AiScheduleService.NotifyAsync` (email tài khoản, Mailer.LoadAsync / EnsureReady / SendAsync kind 'ai-schedule'; lỗi → ghi last_mail, không đổi trạng thái chạy). Endpoint lịch: notify trong POST / PUT (quản trị không đổi được của người khác), GET trả notify, notify_label, last_mail, notify_options. Trạng thái trợ lý trả `agent.pending` (đề xuất chờ chính người hỏi duyệt, còn hạn).

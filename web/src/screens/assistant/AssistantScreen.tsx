@@ -38,6 +38,7 @@ const TOOL_LABEL: Record<string, string> = {
   propose_trade_invoice: 'Đề xuất hoá đơn',
   propose_trade_update: 'Đề xuất sửa hoá đơn',
   propose_order: 'Đề xuất đơn hàng',
+  propose_order_update: 'Đề xuất sửa đơn hàng',
   propose_partner: 'Đề xuất thêm đối tượng',
   propose_item: 'Đề xuất thêm mặt hàng',
 };
@@ -65,6 +66,11 @@ export function AssistantScreen() {
   useEffect(() => {
     loadStatus();
     loadConvs();
+    // Bấm nhắc đề xuất ở khung ứng dụng (223) → mở danh sách đề xuất chờ duyệt.
+    const openPending = () => { if (sessionStorage.getItem('erp.ai.openPending')) { sessionStorage.removeItem('erp.ai.openPending'); setPendingOpen(true); } };
+    openPending();
+    window.addEventListener('erp.ai.openPending', openPending);
+    return () => window.removeEventListener('erp.ai.openPending', openPending);
   }, []);
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
@@ -140,7 +146,10 @@ export function AssistantScreen() {
           case 'done': {
             const r = x as unknown as ChatReply;
             patch(() => ({ role: 'assistant', text: r.answer, tools: r.tools, stopped: !!r.stopped }));
-            if (r.tools.some((t) => t.action_id)) loadActions(r.conversation_id);
+            if (r.tools.some((t) => t.action_id)) {
+              loadActions(r.conversation_id);
+              window.dispatchEvent(new Event('erp:ai-actions-changed'));   // khung ứng dụng cập nhật nhắc đề xuất chờ duyệt
+            }
             break;
           }
           case 'error':

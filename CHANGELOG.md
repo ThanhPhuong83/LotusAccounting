@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-14 — Trợ lý AI: phiếu nhập / xuất kho, sửa đơn hàng nháp, nhắc đề xuất ở thanh trên cùng
+- Trợ lý AI **đề xuất** thêm (vẫn chỉ thực hiện khi người hỏi bấm Duyệt):
+  - **Phiếu nhập kho (NK) / phiếu xuất kho (XK)** nháp: không bắt buộc đối tượng; TK đối ứng nêu được (VD xuất dùng 6422), để trống thì theo mặc định của loại phiếu (154 / 621); giá xuất do phần mềm tính; phiếu kho lập bằng VND. Sửa phiếu kho nháp đi theo thao tác sửa hoá đơn nháp.
+  - **Sửa đơn đặt hàng / đơn mua hàng / báo giá đang nháp**: thẻ hiện dòng hàng hiện tại và sửa thành; giữ nguyên số đơn; đơn không còn nháp hoặc bị sửa trong lúc chờ duyệt thì không duyệt được.
+- **Thanh trên cùng** hiện nhắc **"N đề xuất AI chờ duyệt"** ở mọi màn hình (với người dùng trợ lý AI, theo đơn vị đang chọn; cập nhật mỗi phút và ngay khi có đề xuất mới / duyệt / từ chối). Bấm để mở Trợ lý AI cùng danh sách đề xuất chờ duyệt.
+- Quản trị AI › Trợ lý lập chứng từ: thêm thao tác *Sửa đơn hàng / báo giá đang nháp* và loại NK, XK.
+
 ## 2026-12-14 — Báo đề xuất của trợ lý chờ duyệt (trong phần mềm và qua email)
 - **Trợ lý AI**: khi có đề xuất của trợ lý đang chờ bạn duyệt (từ hội thoại hoặc từ lịch hỏi chạy lúc bạn vắng mặt), màn trợ lý hiện nút **"N đề xuất chờ bạn duyệt"** — bấm để xem các thẻ đề xuất, Duyệt / Từ chối ngay hoặc mở hội thoại của đề xuất.
 - **Lịch hỏi định kỳ** có ô **Gửi email kết quả cho bạn**: không gửi / gửi khi có đề xuất chờ duyệt (mặc định) / gửi mỗi lần chạy. Thư gửi tới email tài khoản của người đặt lịch qua cấu hình thư của đơn vị, gồm câu trả lời của trợ lý, số đề xuất chờ duyệt và liên kết mở Trợ lý AI (khi máy chủ đặt `App__PublicBaseUrl`). Danh sách lịch hiện kết quả gửi thư lần chạy trước (đã gửi tới …, hoặc lý do không gửi được: tài khoản chưa có email, đơn vị chưa bật gửi thư…); lỗi gửi thư không làm hỏng lần chạy.

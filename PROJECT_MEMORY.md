@@ -1019,3 +1019,4 @@
 ## Định dạng ngày giờ trong chuỗi máy chủ
 - Trong chuỗi nội suy viết `{x:dd'/'MM'/'yyyy}` và `{x:HH':'mm}` (dấu trong nháy đơn) hoặc `ToString(..., CultureInfo.InvariantCulture)` — '/' và ':' trần là dấu tách theo culture máy chủ. Định dạng gửi hệ thống ngoài (XML, mã) luôn InvariantCulture. `CultureFormatTests` chạy dưới fi-FI / de-DE.
 - 220 lịch hỏi trợ lý: chạy bằng quyền người lập dựng lại từ vai trò mỗi lần (`AiScheduleService.OwnerAsync`, như `ReportScheduleService.OwnerProblemAsync`); lịch chỉ gọi `ChatAsync` — thao tác ghi vẫn qua đề xuất chờ duyệt, KHÔNG thêm đường tự duyệt. Tác vụ nền mới → cập nhật danh sách trong t237 (JOBS) và số đếm erp-237.
+- 223: đề xuất SỬA (chứng từ, hoá đơn, đơn hàng) phải truyền số hiện tại vào input lưu (VoucherNo / OrderNo) — `SaveOrderInTx` cấp số mới khi OrderNo trống. Kịch bản kiểm trạng thái trợ lý (`/assistant/status` → agent) theo từng trường, không so cả khối (đã vỡ 2 lần khi thêm trường).

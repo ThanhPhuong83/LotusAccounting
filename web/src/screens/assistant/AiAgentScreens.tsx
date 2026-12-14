@@ -71,6 +71,7 @@ const APPROVE: Record<string, [string, string, string]> = {
   trade_draft: ['Duyệt — lập nháp', 'Lập hoá đơn nháp theo đề xuất này? Bạn vẫn kiểm tra và ghi sổ trên màn hoá đơn.', 'Lập nháp'],
   voucher_update: ['Duyệt — sửa nháp', 'Thay nội dung chứng từ nháp bằng nội dung đề xuất (thay hết dòng cũ)?', 'Sửa nháp'],
   trade_update: ['Duyệt — sửa nháp', 'Thay nội dung hoá đơn nháp bằng nội dung đề xuất (thay hết dòng hàng cũ)?', 'Sửa nháp'],
+  order_update: ['Duyệt — sửa nháp', 'Thay nội dung đơn nháp bằng nội dung đề xuất (thay hết dòng hàng cũ)?', 'Sửa nháp'],
   order_draft: ['Duyệt — lập nháp', 'Lập đơn hàng / báo giá nháp theo đề xuất này?', 'Lập nháp'],
   partner_create: ['Duyệt — thêm vào danh mục', 'Thêm đối tượng này vào danh mục?', 'Thêm'],
   item_create: ['Duyệt — thêm vào danh mục', 'Thêm mặt hàng này vào danh mục?', 'Thêm'],
@@ -87,6 +88,7 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
     try {
       const r = await post<{ status: string; result_id: number; result_no: string }>(`/assistant/actions/${a.id}/approve`, {});
       onChange({ ...a, status: 'done', status_label: 'Đã lập', result_id: r.result_id, result_no: r.result_no });
+      window.dispatchEvent(new Event('erp:ai-actions-changed'));
       toast(catalog ? `Đã thêm ${r.result_no}.` : a.kind.endsWith('_update') ? `Đã sửa nháp ${r.result_no}.` : `Đã lập nháp ${r.result_no}.`);
     } catch (e) {
       toast(errorText(e), 'error');
@@ -102,6 +104,7 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
     try {
       await post(`/assistant/actions/${a.id}/reject`, {});
       onChange({ ...a, status: 'rejected', status_label: 'Đã từ chối' });
+      window.dispatchEvent(new Event('erp:ai-actions-changed'));
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -153,7 +156,7 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
       )}
       {a.status === 'done' && a.result_id && (
         catalog ? <div className="small">Đã thêm <b data-testid={`ai-action-open-${a.id}`}>{a.result_no}</b> vào danh mục.</div>
-        : a.kind === 'order_draft' ? <div className="small">Đã lập nháp <b data-testid={`ai-action-open-${a.id}`}>{a.result_no}</b> — xem và xác nhận đơn trên màn đơn hàng / báo giá.</div> : (
+        : a.kind.startsWith('order_') ? <div className="small">{a.kind === 'order_update' ? 'Đã sửa nháp' : 'Đã lập nháp'} <b data-testid={`ai-action-open-${a.id}`}>{a.result_no}</b> — xem và xác nhận đơn trên màn đơn hàng / báo giá.</div> : (
           <div className="small">
             {a.kind.endsWith('_update') ? 'Đã sửa nháp' : 'Đã lập nháp'} <button className="link-btn" data-testid={`ai-action-open-${a.id}`} onClick={() => openVoucher(d?.type, a.result_id)}>{a.result_no}</button> — kiểm tra rồi ghi sổ trên màn chứng từ.
           </div>

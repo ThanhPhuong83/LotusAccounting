@@ -77,7 +77,7 @@ public class AiAgentTests
         Assert.Equal(["PT", "PC"], t);
         Assert.Empty(AiAgentRules.ValidateSettings([], [], null, 1, out _, out _));   // tắt mọi thao tác: không cần loại chứng từ
         Assert.Contains(AiAgentRules.ValidateSettings(["delete_all"], ["PT"], null, 24, out _, out _), e => e.Contains("không hỗ trợ"));
-        Assert.Contains(AiAgentRules.ValidateSettings(["voucher_draft"], ["XK"], null, 24, out _, out _), e => e.Contains("không cho trợ lý lập"));
+        Assert.Contains(AiAgentRules.ValidateSettings(["voucher_draft"], ["CK"], null, 24, out _, out _), e => e.Contains("không cho trợ lý lập"));
         Assert.Contains(AiAgentRules.ValidateSettings(["voucher_draft"], [], null, 24, out _, out _), e => e.Contains("ít nhất một loại PT"));
         Assert.Contains(AiAgentRules.ValidateSettings(["voucher_draft"], ["PT"], 0m, 24, out _, out _), e => e.Contains("số nguyên dương"));
         Assert.Contains(AiAgentRules.ValidateSettings(["voucher_draft"], ["PT"], 1.5m, 24, out _, out _), e => e.Contains("số nguyên dương"));
@@ -129,7 +129,12 @@ public class AiAgentTests
         Assert.Equal(new DateTime(2026, 12, 12), p.InvoiceDate);
         Assert.Null(p.Lines[1].UnitPrice);
         Assert.Equal(1_650_000m, p.EstimateVnd);
-        Assert.Contains("TM (trả lại hàng mua)", TErr("""{"voucher_type":"XK","partner_code":"K","lines":[{"item_code":"H1","quantity":1}]}"""));
+        Assert.Contains("XK (phiếu xuất kho)", TErr("""{"voucher_type":"CK","partner_code":"K","lines":[{"item_code":"H1","quantity":1}]}"""));
+        var nk = AiAgentRules.ParseTrade(J("""{"voucher_type":"NK","contra_account":"1541","lines":[{"item_code":"H1","quantity":2,"unit_price":5000}]}"""), Today);
+        Assert.Null(nk.PartnerCode);   // phiếu kho không bắt buộc đối tượng
+        Assert.Equal("1541", nk.ContraAccount);
+        Assert.Contains("chỉ dùng cho NK / XK", TErr("""{"voucher_type":"HD","partner_code":"K","contra_account":"632","lines":[{"item_code":"H1","quantity":1}]}"""));
+        Assert.Contains("lập bằng VND", TErr("""{"voucher_type":"XK","currency":"USD","exchange_rate":25000,"lines":[{"item_code":"H1","quantity":1}]}"""));
         Assert.Contains("chỉ dùng cho TL", TErr("""{"voucher_type":"HD","partner_code":"K","source_voucher_no":"HD1","lines":[{"item_code":"H1","quantity":1}]}"""));
         Assert.Equal("HD26120001", AiAgentRules.ParseTrade(J("""{"voucher_type":"TL","partner_code":"K","source_voucher_no":"HD26120001","lines":[{"item_code":"H1","quantity":1}]}"""), Today).SourceVoucherNo);
         Assert.Contains("mã khách hàng", TErr("""{"voucher_type":"TL","lines":[{"item_code":"H1","quantity":1}]}"""));
@@ -177,6 +182,8 @@ public class AiAgentTests
         Assert.Contains(AiAgentRules.ValidateSettings(["trade_update"], ["PT"], null, 24, out _, out _), e => e.Contains("HD, MH, TL, TM"));
         Assert.Contains(AiAgentRules.ValidateSettings(["order_draft"], ["HD"], null, 24, out _, out _), e => e.Contains("SO, PO, QT"));
         Assert.Empty(AiAgentRules.ValidateSettings(["order_draft", "trade_update"], ["QT", "TM"], null, 24, out _, out _));
+        Assert.Contains(AiAgentRules.ValidateSettings(["order_update"], ["NK"], null, 24, out _, out _), e => e.Contains("SO, PO, QT"));
+        Assert.Empty(AiAgentRules.ValidateSettings(["order_update", "trade_draft"], ["SO", "XK"], null, 24, out _, out _));
         Assert.Contains(AiAgentRules.ValidateSettings(["voucher_update"], ["HD"], null, 24, out _, out _), e => e.Contains("ít nhất một loại PT"));
         Assert.Empty(AiAgentRules.ValidateSettings(["partner_create"], [], null, 24, out _, out _));   // danh mục không cần loại chứng từ
         var s = new AiAgentSettings(true, ["trade_draft", "partner_create"], ["HD"], 10_000_000m, 24);

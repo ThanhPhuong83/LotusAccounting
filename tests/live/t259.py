@@ -138,7 +138,8 @@ if step == "run":
 
         # 1. Mặc định tắt: trạng thái báo không có; mô hình không nhận công cụ; "ép" gọi → máy chủ chặn, không có đề xuất.
         s = call("GET", "/assistant/status", token=U)
-        check(s["agent"] == {"enabled": False, "voucher_types": [], "actions": [], "schedules": False}, f"mặc định tắt: {s['agent']}")
+        check({k: s["agent"].get(k) for k in ("enabled", "voucher_types", "actions", "schedules", "pending")}
+              == {"enabled": False, "voucher_types": [], "actions": [], "schedules": False, "pending": 0}, f"mặc định tắt: {s['agent']}")
         n0 = len(fake_log())
         d, _ = propose(U, PC)
         req = fake_log()[n0]["body"]
@@ -150,9 +151,9 @@ if step == "run":
         # 2. Quản trị: kiểm nhập, bật cho đơn vị; đơn vị bật nhưng vai trò chưa có ai.agent → vẫn không có công cụ.
         g = call("GET", "/admin/ai/agent", token=A)
         row = next(c for c in g["companies"] if c["id"] == cid)
-        check(row["enabled"] is False and row["voucher_types"] == ["PT", "PC", "BC", "BN", "PK"] and [v["code"] for v in g["voucher_types"]] == ["PT", "PC", "BC", "BN", "PK", "HD", "MH", "TL", "TM", "SO", "PO", "QT"],
-              "quản trị: mặc định tắt, 5 loại chứng từ tiền mặc định, 12 loại có thể chọn")
-        for bad, msg in (({"voucher_types": ["XK"]}, "không cho trợ lý lập"), ({"pending_hours": 0}, "1 đến 720"), ({"max_amount": 0}, "số nguyên dương"),
+        check(row["enabled"] is False and row["voucher_types"] == ["PT", "PC", "BC", "BN", "PK"] and [v["code"] for v in g["voucher_types"]] == ["PT", "PC", "BC", "BN", "PK", "HD", "MH", "TL", "TM", "NK", "XK", "SO", "PO", "QT"],
+              "quản trị: mặc định tắt, 5 loại chứng từ tiền mặc định, 14 loại có thể chọn")
+        for bad, msg in (({"voucher_types": ["CK"]}, "không cho trợ lý lập"), ({"pending_hours": 0}, "1 đến 720"), ({"max_amount": 0}, "số nguyên dương"),
                          ({"actions": ["xoa_so"]}, "không hỗ trợ")):
             body = {"enabled": True, "actions": ["voucher_draft"], "voucher_types": ["PT"], "max_amount": None, "pending_hours": 24}
             body.update(bad)

@@ -28,6 +28,7 @@ public static class AssistantAgent
     public const string ProposeTrade = "propose_trade_invoice";
     public const string ProposeTradeUpdate = "propose_trade_update";
     public const string ProposeOrder = "propose_order";
+    public const string ProposeOrderUpdate = "propose_order_update";
     public const string ProposePartner = "propose_partner";
     public const string ProposeItem = "propose_item";
     /// <summary>Đọc chứng từ (để sửa) — chỉ có khi được đề xuất sửa chứng từ nháp.</summary>
@@ -38,7 +39,7 @@ public static class AssistantAgent
     private static readonly Dictionary<string, string> ToolKinds = new()
     {
         [ProposeVoucher] = AiAgentRules.VoucherDraft, [ProposeVoucherUpdate] = AiAgentRules.VoucherUpdate, [GetVoucher] = AiAgentRules.VoucherUpdate,
-        [ProposeTrade] = AiAgentRules.TradeDraft, [ProposeTradeUpdate] = AiAgentRules.TradeUpdate, [ProposeOrder] = AiAgentRules.OrderDraft,
+        [ProposeTrade] = AiAgentRules.TradeDraft, [ProposeTradeUpdate] = AiAgentRules.TradeUpdate, [ProposeOrder] = AiAgentRules.OrderDraft, [ProposeOrderUpdate] = AiAgentRules.OrderUpdate,
         [ProposePartner] = AiAgentRules.PartnerCreate, [ProposeItem] = AiAgentRules.ItemCreate,
     };
 
@@ -93,15 +94,16 @@ public static class AssistantAgent
             "Không đổi được loại chứng từ; chứng từ đã ghi sổ không sửa được. " + ProposalNote + VoucherRules,
             new Dictionary<string, object>(VoucherProps(s.VoucherTypes.Where(AiAgentRules.CashTypeCodes.Contains).ToArray())) { ["voucher_no"] = S("Số chứng từ cần sửa, VD PC26120003.") },
             ["voucher_no", "voucher_type", "description", "lines"]),
-        GetVoucher => new(name, "Đọc đầu và các dòng (hạch toán / dòng hàng) của một chứng từ hoặc hoá đơn (PT, PC, BC, BN, PK, HD, MH, TL, TM) theo số — dùng trước khi đề xuất sửa.",
+        GetVoucher => new(name, "Đọc đầu và các dòng (hạch toán / dòng hàng) của một chứng từ, hoá đơn, phiếu kho hoặc đơn hàng / báo giá theo số — dùng trước khi đề xuất sửa.",
             new() { ["voucher_no"] = S("Số chứng từ, VD PC26120003.") }, ["voucher_no"]),
         ProposeTrade => new(name,
-            "ĐỀ XUẤT lập NHÁP: hoá đơn bán HD (cho khách), hoá đơn mua MH (của nhà cung cấp), hàng bán bị trả lại TL, trả lại hàng mua TM — dòng hàng theo mã hàng, " +
+            "ĐỀ XUẤT lập NHÁP: hoá đơn bán HD (cho khách), hoá đơn mua MH (của nhà cung cấp), hàng bán bị trả lại TL, trả lại hàng mua TM, phiếu nhập kho NK, " +
+            "phiếu xuất kho XK (giá xuất phần mềm tự tính) — dòng hàng theo mã hàng, " +
             "số lượng, đơn giá trước thuế. Đơn giá / thuế suất trống thì lấy theo hoá đơn gốc (TL / TM có source_voucher_no) hoặc theo mặt hàng. " +
             "Hàng tồn kho cần kho (warehouse_code; đơn vị chỉ có một kho thì tự lấy). TK doanh thu / giá vốn / kho, thuế GTGT, giá vốn phần mềm tự tính khi lưu. " + ProposalNote,
             TradeProps(s), ["voucher_type", "partner_code", "lines"]),
         ProposeTradeUpdate => new(name,
-            "ĐỀ XUẤT sửa một hoá đơn đang NHÁP (HD, MH, TL, TM): gửi số hoá đơn và TOÀN BỘ nội dung mới (thay hết dòng cũ). Đọc hoá đơn trước bằng get_voucher. " +
+            "ĐỀ XUẤT sửa một hoá đơn / phiếu kho đang NHÁP (HD, MH, TL, TM, NK, XK): gửi số chứng từ và TOÀN BỘ nội dung mới (thay hết dòng cũ). Đọc hoá đơn trước bằng get_voucher. " +
             "Không đổi được loại; hoá đơn đã ghi sổ không sửa được. " + ProposalNote,
             new Dictionary<string, object>(TradeProps(s)) { ["voucher_no"] = S("Số hoá đơn cần sửa.") }, ["voucher_no", "voucher_type", "partner_code", "lines"]),
         ProposeOrder => new(name,
@@ -116,6 +118,11 @@ public static class AssistantAgent
                 ["lines"] = LineItems(false),
             },
             ["order_type", "partner_code", "lines"]),
+        ProposeOrderUpdate => new(name,
+            "ĐỀ XUẤT sửa một đơn đặt hàng / đơn mua hàng / báo giá đang NHÁP: gửi số đơn và TOÀN BỘ nội dung mới (thay hết dòng cũ). Đọc đơn trước bằng get_voucher. " +
+            "Không đổi được loại đơn; đơn không còn nháp không sửa được. " + ProposalNote,
+            new Dictionary<string, object>(((Dictionary<string, object>)Spec(ProposeOrder, s).Properties)) { ["order_no"] = S("Số đơn / báo giá cần sửa.") },
+            ["order_no", "order_type", "partner_code", "lines"]),
         ProposePartner => new(name,
             "ĐỀ XUẤT thêm một đối tượng mới vào danh mục (khách hàng / nhà cung cấp / nhân viên). Mã do người dùng nêu hoặc theo cách đặt mã đang dùng (tra trước). " +
             "Không dùng thông tin đã bị che (***…***). " + ProposalNote,
@@ -158,10 +165,11 @@ public static class AssistantAgent
 
     private static Dictionary<string, object> TradeProps(AiAgentSettings s) => new()
     {
-        ["voucher_type"] = new { type = "string", description = "HD hoá đơn bán, MH hoá đơn mua, TL hàng bán bị trả lại, TM trả lại hàng mua.",
+        ["voucher_type"] = new { type = "string", description = "HD hoá đơn bán, MH hoá đơn mua, TL hàng bán bị trả lại, TM trả lại hàng mua, NK phiếu nhập kho, XK phiếu xuất kho.",
             @enum = s.VoucherTypes.Where(AiAgentRules.TradeTypeCodes.Contains).ToArray() },
         ["date"] = S("Ngày chứng từ yyyy-MM-dd (mặc định hôm nay)."),
-        ["partner_code"] = S("Mã khách hàng (HD, TL) / nhà cung cấp (MH, TM)."),
+        ["partner_code"] = S("Mã khách hàng (HD, TL) / nhà cung cấp (MH, TM); NK / XK tuỳ chọn."),
+        ["contra_account"] = S("NK / XK: TK đối ứng (VD NK nhập thành phẩm 154, XK xuất dùng 621 / 627 / 641 / 642); trống = 154 / 621."),
         ["description"] = S("Diễn giải (tuỳ chọn)."),
         ["warehouse_code"] = S("Mã kho chung cho các dòng (tuỳ chọn)."),
         ["source_voucher_no"] = S("TL: số hoá đơn bán gốc; TM: số hoá đơn mua gốc (tuỳ chọn — có thì giá / thuế / kho theo gốc)."),
@@ -189,7 +197,7 @@ public static class AssistantAgent
             {
                 AiAgentRules.VoucherDraft or AiAgentRules.VoucherUpdate => s.VoucherTypes.Any(AiAgentRules.CashTypeCodes.Contains),
                 AiAgentRules.TradeDraft or AiAgentRules.TradeUpdate => s.VoucherTypes.Any(AiAgentRules.TradeTypeCodes.Contains),
-                AiAgentRules.OrderDraft => s.VoucherTypes.Any(AiAgentRules.OrderTypeCodes.Contains),
+                AiAgentRules.OrderDraft or AiAgentRules.OrderUpdate => s.VoucherTypes.Any(AiAgentRules.OrderTypeCodes.Contains),
                 _ => true,
             }).ToList();
 
@@ -199,7 +207,7 @@ public static class AssistantAgent
         var kinds = UsableKinds(can, s);
         // Đọc chứng từ: khi được sửa chứng từ hoặc hoá đơn nháp, và có quyền xem chứng từ.
         bool On(string tool, string kind) => tool == GetVoucher
-            ? (kinds.Contains(AiAgentRules.VoucherUpdate) || kinds.Contains(AiAgentRules.TradeUpdate)) && can(Perm.VoucherView)
+            ? (kinds.Contains(AiAgentRules.VoucherUpdate) || kinds.Contains(AiAgentRules.TradeUpdate) || kinds.Contains(AiAgentRules.OrderUpdate)) && can(Perm.VoucherView)
             : kinds.Contains(kind);
         return ToolKinds.Where(t => On(t.Key, t.Value)).Select(t => Spec(t.Key, s)).ToList();
     }
@@ -242,7 +250,8 @@ public static class AssistantAgent
                 GetVoucher => (await GetVoucherAsync(c), false, null),
                 ProposeTrade => await ProposeTradeAsync(c, update: false),
                 ProposeTradeUpdate => await ProposeTradeAsync(c, update: true),
-                ProposeOrder => await ProposeOrderAsync(c),
+                ProposeOrder => await ProposeOrderAsync(c, update: false),
+                ProposeOrderUpdate => await ProposeOrderAsync(c, update: true),
                 ProposePartner => await ProposeCatalogAsync(c, partner: true),
                 ProposeItem => await ProposeCatalogAsync(c, partner: false),
                 _ => ($"Không có công cụ \"{tool}\".", true, null),
@@ -351,7 +360,7 @@ public static class AssistantAgent
         else if (p.BankAccount is not null) throw new ErpException($"{def.Name} không dùng tài khoản ngân hàng — bỏ \"bank_account\".");
         if (p.HeaderAccount is not null && def.Side == HeaderSide.None) throw new ErpException("Phiếu kế toán không có TK tiền đầu phiếu — bỏ \"cash_account\".");
 
-        var vin = new VoucherInput(p.VoucherType, null, p.Date, p.Date, Pid(p.PartnerCode), null, null, null,
+        var vin = new VoucherInput(p.VoucherType, targetNo, p.Date, p.Date, Pid(p.PartnerCode), null, null, null,
             Desc(p.Description, raw?.Description), p.Currency, p.ExchangeRate, bankId, def.UsesBank ? null : p.HeaderAccount, null, false,
             p.Lines.Select((l, i) => new VoucherLineInput(
                 def.Side == HeaderSide.Debit ? null : l.DebitAccount, def.Side == HeaderSide.Credit ? null : l.CreditAccount, l.Amount,
@@ -394,8 +403,25 @@ public static class AssistantAgent
                    v.exchange_rate, b.code as bank_account, v.header_account, v.total_amount, v.total_amount_vnd
             from vouchers v left join partners p on p.id = v.partner_id left join bank_accounts b on b.id = v.bank_account_id
             where v.company_id = @CompanyId and v.voucher_no = @no and v.voucher_type = any(@types)
-            """, new { c.CompanyId, no, types = AiAgentRules.CashTypeCodes.Concat(AiAgentRules.TradeTypeCodes).ToArray() })
-            ?? throw new ErpException($"Không có chứng từ \"{no}\" ({string.Join(", ", AiAgentRules.CashTypeCodes.Concat(AiAgentRules.TradeTypeCodes))}) ở đơn vị.");
+            """, new { c.CompanyId, no, types = AiAgentRules.CashTypeCodes.Concat(AiAgentRules.TradeTypeCodes).ToArray() });
+        if (h is null)
+        {
+            var o = await conn.QuerySingleOrDefaultAsync("""
+                select o.id, o.kind, o.order_no, o.order_date::timestamp as order_date, o.delivery_date::timestamp as delivery_date, o.valid_until::timestamp as valid_until,
+                       o.status, o.description, p.code as partner_code, o.currency, o.exchange_rate, o.total_amount
+                from orders o left join partners p on p.id = o.partner_id where o.company_id = @CompanyId and o.order_no = @no and o.kind = any(@kinds)
+                """, new { c.CompanyId, no, kinds = AiAgentRules.OrderTypeCodes })
+                ?? throw new ErpException($"Không có chứng từ / đơn hàng \"{no}\" ở đơn vị.");
+            var ol = await OrderItemsAsync(conn, null, (int)o.id);
+            return JsonSerializer.Serialize(new
+            {
+                order_type = (string)o.kind, order_no = (string)o.order_no, date = ((DateTime)o.order_date).ToString("yyyy-MM-dd"),
+                delivery_date = ((DateTime?)o.delivery_date)?.ToString("yyyy-MM-dd"), valid_until = ((DateTime?)o.valid_until)?.ToString("yyyy-MM-dd"),
+                status = (string)o.status == "draft" ? "draft (sửa được)" : (string)o.status + " (không sửa được)", description = (string?)o.description,
+                partner_code = (string?)o.partner_code, currency = ((string)o.currency).Trim(), exchange_rate = (decimal)o.exchange_rate, total = (decimal)o.total_amount,
+                lines = ol.Select(i => new { item_code = i.ItemCode, quantity = i.Quantity, unit_price = i.UnitPrice, discount_rate = i.DiscountRate, vat_rate = i.VatRate, amount = i.Amount }),
+            }, AssistantTools.Json);
+        }
         if (AiAgentRules.TradeTypeCodes.Contains((string)h.voucher_type))
         {
             var items = await TradeItemsAsync(conn, null, (long)h.id);
@@ -450,7 +476,7 @@ public static class AssistantAgent
         await using var conn = await c.Db.OpenAsync();
         await EnsurePendingRoomAsync(conn, c.UserId);
         var (targetId, stamp, targetNo, oldItems) = update ? await TradeTargetAsync(conn, c, p.VoucherType) : (null, null, null, null);
-        var partner = (await PartnersAsync(conn, c.CompanyId, [p.PartnerCode]))[p.PartnerCode];
+        (int Id, string Code, string Name)? partner = p.PartnerCode is { } pc ? (await PartnersAsync(conn, c.CompanyId, [pc]))[pc] : null;
         var items = await ItemsAsync(conn, c.CompanyId, p.Lines.Select(l => l.ItemCode));
         var whs = (await conn.QueryAsync<(int Id, string Code)>("select id, code from warehouses where company_id = @CompanyId and is_active", new { c.CompanyId }))
             .ToDictionary(x => x.Code, StringComparer.OrdinalIgnoreCase);
@@ -469,7 +495,7 @@ public static class AssistantAgent
                 select id, partner_id, status from vouchers where company_id = @CompanyId and voucher_no = @sno and voucher_type = @srcType
                 """, new { c.CompanyId, sno, srcType }) ?? throw new ErpException($"Không có {(srcType == "HD" ? "hoá đơn bán" : "hoá đơn mua")} \"{sno}\" ở đơn vị.");
             if (sv.Status != "posted") throw new ErpException($"Hoá đơn gốc {sno} chưa ghi sổ.");
-            if (sv.PartnerId != partner.Id) throw new ErpException($"Hoá đơn gốc {sno} không phải của {partner.Code}.");
+            if (sv.PartnerId != partner?.Id) throw new ErpException($"Hoá đơn gốc {sno} không phải của {partner?.Code}.");
             src = (await conn.QueryAsync<(long Id, int ItemId, decimal Price, decimal? Vat, int? Wh)>("""
                 select distinct on (item_id) id, item_id, unit_price, vat_rate, warehouse_id from trade_lines where voucher_id = @Id order by item_id, line_no
                 """, new { sv.Id })).ToDictionary(x => x.ItemId, x => (x.Id, x.Price, x.Vat, x.Wh));
@@ -478,8 +504,8 @@ public static class AssistantAgent
         }
 
         var sale = SaleSide.Contains(def.Code);
-        var tin = new TradeInput(def.Code, null, p.Date, p.Date, partner.Id, null, null, null,
-            p.Description is null ? null : raw?.Description is { } rd ? c.Unmask(rd) : p.Description, null,
+        var tin = new TradeInput(def.Code, targetNo, p.Date, p.Date, partner?.Id, null, null, null,
+            p.Description is null ? null : raw?.Description is { } rd ? c.Unmask(rd) : p.Description, p.ContraAccount,
             def.Code == "MH" ? p.InvoiceSeries : null, def.Code == "MH" ? p.InvoiceNo : null, def.Code == "MH" ? p.InvoiceDate : null, null, null, null, false,
             p.Lines.Select((l, i) =>
             {
@@ -509,11 +535,12 @@ public static class AssistantAgent
         if (def.Code == "MH" && p.InvoiceNo is not null)
             fields.Add(new("Hoá đơn người bán", $"{p.InvoiceSeries} {p.InvoiceNo}".Trim() + (p.InvoiceDate is DateTime d ? $" ngày {d:dd'/'MM'/'yyyy}" : "")));
         if (p.SourceVoucherNo is not null) fields.Add(new(def.Code == "TL" ? "Hoá đơn bán gốc" : "Hoá đơn mua gốc", p.SourceVoucherNo));
+        if (def.Code is "NK" or "XK") fields.Add(new("TK đối ứng", p.ContraAccount ?? def.HeaderDefault));
         var display = new Display(update ? $"Đề xuất sửa hoá đơn nháp {targetNo}" : $"Đề xuất lập {def.Name.ToLowerInvariant()} nháp", def.Code, def.Name, p.Date,
-            tin.Description, partner.Code, partner.Name, null, tot.Total, null, p.Currency, p.ExchangeRate, tot.TotalVnd, Items: lines, Goods: tot.Goods,
+            tin.Description, partner?.Code, partner?.Name, null, tot.Total, null, p.Currency, p.ExchangeRate, tot.TotalVnd, Items: lines, Goods: tot.Goods,
             Discount: tot.Disc, Vat: tot.Vat, Fields: fields.Count > 0 ? fields : null, TargetNo: targetNo, OldItems: oldItems);
         var summary = (update ? $"Sửa {targetNo}: " : "")
-            + AiAgentRules.Summary(def.Code, def.Name, p.Date, tin.Description ?? $"{lines.Count} mặt hàng", partner.Name, lines.Count, tot.Total, p.Currency);
+            + AiAgentRules.Summary(def.Code, def.Name, p.Date, tin.Description ?? $"{lines.Count} mặt hàng", partner?.Name, lines.Count, tot.Total, p.Currency);
         return await SaveAsync(conn, c, kind, new Payload(null, display, tin), summary, tot.TotalVnd, targetId, stamp);
     }
 
@@ -540,19 +567,41 @@ public static class AssistantAgent
 
     // ------------------------------------------------------------------ đơn hàng / báo giá
 
-    private static async Task<(string, bool, long?)> ProposeOrderAsync(AgentCall c)
+    private static async Task<List<DisplayItem>> OrderItemsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int oid)
+        => (await conn.QueryAsync<DisplayItem>("""
+               select i.code as "ItemCode", i.name as "ItemName", i.unit as "Unit", null::text as "Warehouse", l.quantity as "Quantity", l.unit_price as "UnitPrice",
+                      l.discount_rate as "DiscountRate", l.discount_amount as "Discount", l.vat_rate as "VatRate", l.vat_amount as "Vat", l.amount as "Amount"
+               from order_lines l join items i on i.id = l.item_id where l.order_id = @oid order by l.line_no
+               """, new { oid }, tx)).ToList();
+
+    /// <summary>Đơn hàng nháp cần sửa (223): cùng loại, đang nháp; giữ dấu thời điểm sửa.</summary>
+    private static async Task<(long?, DateTime?, string?, List<DisplayItem>?)> OrderTargetAsync(NpgsqlConnection conn, AgentCall c, string kind)
     {
-        var kind = AiAgentRules.OrderDraft;
+        var no = AiAgentRules.Text(c.Input, "order_no", 40) ?? throw new ErpException("Thiếu \"order_no\" (số đơn hàng / báo giá cần sửa).");
+        var t = await conn.QuerySingleOrDefaultAsync<(int Id, string Kind, string Status, DateTime Stamp, string No)?>("""
+            select id, kind, status, coalesce(updated_at, created_at), order_no from orders where company_id = @CompanyId and order_no = @no and kind = any(@kinds)
+            """, new { c.CompanyId, no, kinds = AiAgentRules.OrderTypeCodes })
+            ?? throw new ErpException($"Không có đơn hàng / báo giá \"{no}\" ({string.Join(", ", AiAgentRules.OrderTypeCodes)}) ở đơn vị.");
+        if (t.Status != "draft") throw new ErpException($"Đơn {t.No} không còn nháp — chỉ sửa được đơn / báo giá nháp.");
+        if (t.Kind != kind) throw new ErpException($"Đơn {t.No} là loại {t.Kind} — không đổi được loại đơn.");
+        return (t.Id, t.Stamp, t.No, await OrderItemsAsync(conn, null, t.Id));
+    }
+
+    private static async Task<(string, bool, long?)> ProposeOrderAsync(AgentCall c, bool update)
+    {
+        var kind = update ? AiAgentRules.OrderUpdate : AiAgentRules.OrderDraft;
         var p = AiAgentRules.ParseOrder(c.Input, DateTime.Today);
         OrderProposal? raw = null;
         try { raw = AiAgentRules.ParseOrder(c.Raw, DateTime.Today); } catch (ErpException) { }
         if (AiAgentRules.CheckLimits(kind, p.Kind, p.EstimateVnd, c.Settings) is { } limit) throw new ErpException(limit);
         await using var conn = await c.Db.OpenAsync();
         await EnsurePendingRoomAsync(conn, c.UserId);
+        var (targetId, stamp, targetNo, oldItems) = update ? await OrderTargetAsync(conn, c, p.Kind) : (null, null, null, null);
         var partner = (await PartnersAsync(conn, c.CompanyId, [p.PartnerCode]))[p.PartnerCode];
         var items = await ItemsAsync(conn, c.CompanyId, p.Lines.Select(l => l.ItemCode));
         var sale = p.Kind != "PO";
-        var oin = new OrderInput(p.Kind, null, p.Date, p.DeliveryDate, partner.Id,
+        // Sửa: giữ nguyên số đơn (không truyền thì màn lưu cấp số mới).
+        var oin = new OrderInput(p.Kind, targetNo, p.Date, p.DeliveryDate, partner.Id,
             p.Description is null ? null : raw?.Description is { } rd ? c.Unmask(rd) : p.Description, "draft",
             p.Lines.Select((l, i) =>
             {
@@ -568,12 +617,8 @@ public static class AssistantAgent
         (decimal Goods, decimal Disc, decimal Vat, decimal Total) tot;
         await using (var tx = await conn.BeginTransactionAsync())
         {
-            var oid = await TradeEndpoints.SaveOrderInTx(conn, tx, c.CompanyId, c.UserId, null, oin);
-            lines = (await conn.QueryAsync<DisplayItem>("""
-                select i.code as "ItemCode", i.name as "ItemName", i.unit as "Unit", null::text as "Warehouse", l.quantity as "Quantity", l.unit_price as "UnitPrice",
-                       l.discount_rate as "DiscountRate", l.discount_amount as "Discount", l.vat_rate as "VatRate", l.vat_amount as "Vat", l.amount as "Amount"
-                from order_lines l join items i on i.id = l.item_id where l.order_id = @oid order by l.line_no
-                """, new { oid }, tx)).ToList();
+            var oid = await TradeEndpoints.SaveOrderInTx(conn, tx, c.CompanyId, c.UserId, (int?)targetId, oin);
+            lines = await OrderItemsAsync(conn, tx, oid);
             tot = await conn.QuerySingleAsync<(decimal, decimal, decimal, decimal)>(
                 "select total_goods, total_discount, total_vat, total_amount from orders where id = @oid", new { oid }, tx);
             await tx.RollbackAsync();
@@ -584,10 +629,12 @@ public static class AssistantAgent
         var fields = new List<DisplayField>();
         if (p.DeliveryDate is DateTime dd) fields.Add(new("Ngày giao", dd.ToString("dd'/'MM'/'yyyy")));
         if (p.ValidUntil is DateTime vu) fields.Add(new("Hiệu lực đến", vu.ToString("dd'/'MM'/'yyyy")));
-        var display = new Display($"Đề xuất lập {name.ToLowerInvariant()} nháp", p.Kind, name, p.Date, oin.Description, partner.Code, partner.Name, null, tot.Total,
-            null, p.Currency, p.ExchangeRate, totalVnd, Items: lines, Goods: tot.Goods, Discount: tot.Disc, Vat: tot.Vat, Fields: fields.Count > 0 ? fields : null);
-        var summary = AiAgentRules.Summary(p.Kind, name, p.Date, oin.Description ?? $"{lines.Count} mặt hàng", partner.Name, lines.Count, tot.Total, p.Currency);
-        return await SaveAsync(conn, c, kind, new Payload(null, display, Order: oin), summary, totalVnd);
+        var display = new Display(update ? $"Đề xuất sửa {name.ToLowerInvariant()} nháp {targetNo}" : $"Đề xuất lập {name.ToLowerInvariant()} nháp", p.Kind, name,
+            p.Date, oin.Description, partner.Code, partner.Name, null, tot.Total, null, p.Currency, p.ExchangeRate, totalVnd, Items: lines, Goods: tot.Goods,
+            Discount: tot.Disc, Vat: tot.Vat, Fields: fields.Count > 0 ? fields : null, TargetNo: targetNo, OldItems: oldItems);
+        var summary = (update ? $"Sửa {targetNo}: " : "")
+            + AiAgentRules.Summary(p.Kind, name, p.Date, oin.Description ?? $"{lines.Count} mặt hàng", partner.Name, lines.Count, tot.Total, p.Currency);
+        return await SaveAsync(conn, c, kind, new Payload(null, display, Order: oin), summary, totalVnd, targetId, stamp);
     }
 
     // ------------------------------------------------------------------ danh mục: đối tượng, mặt hàng
@@ -681,6 +728,16 @@ public static class AssistantAgent
             return Results.Ok(rows.Select(r => Shape(r)));
         });
 
+        // Số đề xuất đang chờ chính người dùng duyệt ở đơn vị đang chọn (223) — khung ứng dụng hỏi định kỳ để nhắc.
+        g.MapGet("/pending-count", async (HttpContext ctx, Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var count = await conn.ExecuteScalarAsync<int>(
+                "select count(*) from ai_actions where company_id = @companyId and user_id = @userId and status = 'pending' and expires_at > now()",
+                new { companyId = ctx.CompanyId(), userId = ctx.UserId() });
+            return Results.Ok(new { count });
+        });
+
         // Quyền nghiệp vụ của từng loại thao tác kiểm trong ApproveAsync (voucher.edit / cat.edit).
         g.MapPost("/{id:long}/approve", async (HttpContext ctx, Db db, VoucherService vouchers, TradeService trades, long id)
             => Results.Ok(await ApproveAsync(ctx, db, vouchers, trades, id))).RequirePerm(Perm.AiAgent);
@@ -743,7 +800,17 @@ public static class AssistantAgent
         if (AiAgentRules.CheckLimits(a.Kind, type, a.Amount ?? 0, s) is { } limit) throw new ErpException(limit, 403);
         if (payload.Input is { } vi) DataScopeGuard.Input(ctx, vi);
         if (payload.Trade is { } ti) DataScopeGuard.Input(ctx, ti);
-        if (payload.Order is { } oi) await DataScopeGuard.OrderInputAsync(ctx, db, null, oi);
+        if (payload.Order is { } oi) await DataScopeGuard.OrderInputAsync(ctx, db, a.Kind == AiAgentRules.OrderUpdate ? (int?)a.TargetId : null, oi);
+        if (a.Kind == AiAgentRules.OrderUpdate)
+        {
+            var oid = a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500);
+            var cur = await conn.QuerySingleOrDefaultAsync<(string Status, DateTime Stamp)?>(
+                "select status, coalesce(updated_at, created_at) from orders where id = @oid and company_id = @companyId", new { oid, companyId });
+            if (cur is null) throw new ErpException("Đơn cần sửa đã bị xoá.", 409);
+            if (cur.Value.Status != "draft") throw new ErpException("Đơn cần sửa không còn nháp — không sửa theo đề xuất được.", 409);
+            if (cur.Value.Stamp != a.TargetStamp)
+                throw new ErpException("Đơn đã được sửa sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại theo nội dung mới.", 409);
+        }
         if (a.Kind is AiAgentRules.VoucherUpdate or AiAgentRules.TradeUpdate)
         {
             var tid = a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500);
@@ -786,6 +853,15 @@ public static class AssistantAgent
                         var vid = a.TargetId!.Value;
                         await trades.SaveAsync(companyId, userId, vid, payload.Trade! with { Post = false }, null, enforceBins: true);
                         r = (vid, await VoucherNoAsync(conn, vid), "sửa nháp " + payload.Trade!.VoucherType);
+                        break;
+                    }
+                case AiAgentRules.OrderUpdate:
+                    {
+                        await using var tx = await conn.BeginTransactionAsync();
+                        var oid = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, userId, (int)a.TargetId!.Value, payload.Order! with { Status = "draft" });
+                        await tx.CommitAsync();
+                        r = (oid, await conn.ExecuteScalarAsync<string>("select order_no from orders where id = @oid", new { oid }) ?? "",
+                            "sửa nháp " + payload.Order!.Kind);
                         break;
                     }
                 case AiAgentRules.OrderDraft:
