@@ -188,4 +188,25 @@ public class CrmTests
         Assert.Throws<ErpException>(() => Customer360Rules.Months(0));
         Assert.Throws<ErpException>(() => Customer360Rules.Months(61));
     }
+
+    [Fact]
+    public void Care_rule_validation_and_render()
+    {
+        CareRuleInput R(string trigger = "no_purchase", int days = 60, string kind = "call", string mode = "fixed", int user = 1, int dueDays = 0, int hour = 9, string subject = "Goi {khach}")
+            => new("Quy tac", trigger, days, null, kind, subject, mode, user, dueDays, hour);
+        Assert.Equal("Quy tac", CareRules.Validate(R() with { Name = "  Quy tac " }).Name);
+        Assert.Throws<ErpException>(() => CareRules.Validate(R(trigger: "x")));
+        Assert.Throws<ErpException>(() => CareRules.Validate(R(days: 0)));          // không mua: ít nhất 1 ngày
+        CareRules.Validate(R(trigger: "after_invoice", days: 0));
+        Assert.Throws<ErpException>(() => CareRules.Validate(R(trigger: "birthday", days: 61)));
+        Assert.Throws<ErpException>(() => CareRules.Validate(R(kind: "sms")));
+        Assert.Throws<ErpException>(() => CareRules.Validate(R(mode: "random")));
+        Assert.Throws<ErpException>(() => CareRules.Validate(R(user: 0)));
+        Assert.Throws<ErpException>(() => CareRules.Validate(R(dueDays: 91)));
+        Assert.Throws<ErpException>(() => CareRules.Validate(R(hour: 24)));
+        Assert.Throws<ErpException>(() => CareRules.Validate(R(subject: " ")));
+        Assert.Equal("Goi Cong ty A (KH01) — anh Ba, HD0001 ngay 05/03/2026 sau 30 ngay",
+            CareRules.Render("Goi {khach} ({ma_khach}) — anh {lien_he}, {chung_tu} ngay {ngay} sau {so_ngay} ngay", "Cong ty A", "KH01", "Ba", "HD0001", new DateTime(2026, 3, 5), 30));
+        Assert.Equal(250, CareRules.Render("{khach}", new string('x', 300), null, null, null, DateTime.Today, 1).Length);
+    }
 }

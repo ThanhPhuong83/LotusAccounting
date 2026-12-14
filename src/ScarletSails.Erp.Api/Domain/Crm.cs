@@ -318,3 +318,50 @@ public static class Customer360Rules
         return m;
     }
 }
+
+public sealed record CareRuleInput(string Name, string Trigger, int Days, int? PartnerGroupId, string ActivityKind, string Subject, string AssignMode, int UserId,
+    int DueDays = 0, int DueHour = 9, DateTime? StartDate = null, bool IsActive = true);
+
+/// <summary>Quy tắc chăm sóc tự động (230): sự kiện kích hoạt, giới hạn nhập, thay biến trong nội dung việc.</summary>
+public static class CareRules
+{
+    public static readonly (string Code, string Label, string DaysLabel, int Min, int Max)[] Triggers =
+    [
+        ("no_purchase", "Khách không mua hàng", "Số ngày kể từ lần mua cuối", 1, 3650),
+        ("after_invoice", "Sau hoá đơn bán hàng", "Số ngày sau ngày hoá đơn", 0, 3650),
+        ("birthday", "Sinh nhật người liên hệ", "Số ngày trước sinh nhật", 0, 60),
+        ("case_resolved", "Sau khi giải quyết phiếu yêu cầu", "Số ngày sau khi giải quyết", 0, 365),
+        ("contract_end", "Hợp đồng bán sắp hết hạn", "Số ngày trước ngày hết hạn", 0, 365),
+    ];
+    public static readonly string[] AssignModes = ["fixed", "owner"];
+    public static readonly string[] ActivityKinds = ["call", "meeting", "email", "task", "note"];
+    public static readonly string[] Placeholders = ["{khach}", "{ma_khach}", "{lien_he}", "{chung_tu}", "{ngay}", "{so_ngay}"];
+    /// <summary>Số việc tạo tối đa cho một quy tắc mỗi lần chạy (phần còn lại tạo ở lần sau).</summary>
+    public const int MaxPerRun = 500;
+
+    public static CareRuleInput Validate(CareRuleInput i)
+    {
+        var name = (i.Name ?? "").Trim();
+        if (name.Length is 0 or > 150) throw new ErpException("Tên quy tắc 1–150 ký tự.");
+        var t = Triggers.FirstOrDefault(x => x.Code == i.Trigger);
+        if (t.Code is null) throw new ErpException("Sự kiện kích hoạt không hợp lệ.");
+        if (i.Days < t.Min || i.Days > t.Max) throw new ErpException($"{t.DaysLabel}: từ {t.Min} đến {t.Max}.");
+        if (!ActivityKinds.Contains(i.ActivityKind)) throw new ErpException("Loại việc chăm sóc không hợp lệ.");
+        var subject = (i.Subject ?? "").Trim();
+        if (subject.Length is 0 or > 250) throw new ErpException("Nội dung việc 1–250 ký tự.");
+        if (!AssignModes.Contains(i.AssignMode)) throw new ErpException("Cách giao việc không hợp lệ.");
+        if (i.UserId <= 0) throw new ErpException("Chọn người nhận việc.");
+        if (i.DueDays is < 0 or > 90) throw new ErpException("Hạn làm việc: 0–90 ngày sau khi tạo.");
+        if (i.DueHour is < 0 or > 23) throw new ErpException("Giờ hẹn 0–23.");
+        return i with { Name = name, Subject = subject };
+    }
+
+    /// <summary>Thay biến: {khach} tên khách, {ma_khach}, {lien_he} người liên hệ, {chung_tu} số hoá đơn / mã phiếu / mã hợp đồng, {ngay} ngày sự kiện, {so_ngay}.</summary>
+    public static string Render(string template, string? customer, string? customerCode, string? contact, string? doc, DateTime eventDate, int days)
+    {
+        var s = template.Replace("{khach}", customer ?? "").Replace("{ma_khach}", customerCode ?? "").Replace("{lien_he}", contact ?? "")
+            .Replace("{chung_tu}", doc ?? "").Replace("{ngay}", eventDate.ToString("dd'/'MM'/'yyyy")).Replace("{so_ngay}", days.ToString());
+        s = s.Trim();
+        return s.Length > 250 ? s[..250] : s;
+    }
+}

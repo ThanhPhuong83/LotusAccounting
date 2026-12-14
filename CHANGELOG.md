@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — CRM: quy tắc chăm sóc khách hàng tự động
+- Màn mới **CRM › Quy tắc chăm sóc tự động**: lập quy tắc để phần mềm tự tạo việc chăm sóc (gọi điện, gặp, email, việc cần làm) khi đến hạn — **khách N ngày không mua hàng**, **N ngày sau hoá đơn bán**, **N ngày trước sinh nhật người liên hệ**, **N ngày sau khi giải quyết phiếu yêu cầu**, **N ngày trước khi hợp đồng bán hết hạn**. Lọc theo nhóm khách; nội dung việc có biến (tên / mã khách, người liên hệ, số chứng từ / mã phiếu / hợp đồng, ngày sự kiện); hạn làm và giờ hẹn.
+- Giao việc cho người nhận cố định hoặc **người phụ trách** (phiếu yêu cầu: người xử lý phiếu; sự kiện khác: người phụ trách cơ hội gần nhất của khách; không có thì người nhận mặc định).
+- Phần mềm tự chạy mỗi giờ (tác vụ nền "Quy tắc chăm sóc khách hàng"); mỗi sự kiện chỉ tạo việc một lần; chỉ xét sự kiện từ **ngày áp dụng** của quy tắc (không tạo dồn cho dữ liệu cũ). **Xem trước** các việc sẽ tạo hôm nay, **Chạy ngay**; danh sách việc đã tạo tự động. Lập / sửa / chạy quy tắc cần quyền sửa CRM và xem mọi dữ liệu CRM.
+
 ## 2026-12-14 — CRM: hồ sơ khách hàng 360°
 - Màn mới **CRM › Hồ sơ khách hàng 360°** (mở từ menu hoặc bấm tên khách ở màn Phân hạng khách hàng): thông tin khách, hạng khách; chỉ số doanh số 12 tháng (số lần mua, tăng / giảm so kỳ trước), đang nợ, mua gần nhất, cơ hội đang mở (giá trị theo xác suất), phiếu yêu cầu đang mở / quá hạn, mức hài lòng, chăm sóc gần nhất, việc sắp tới; danh sách người liên hệ.
 - **Dòng thời gian** gộp mọi tương tác trong 3–60 tháng: chứng từ (hoá đơn, trả lại, phiếu thu…), đơn hàng / báo giá, hợp đồng, bảo hành, email nhắc nợ, cơ hội (tạo, thắng / thua), chăm sóc, phiếu yêu cầu (tiếp nhận, giải quyết), khách tiềm năng đã chuyển; lọc theo loại, bấm để mở chứng từ / đơn hàng / cơ hội / phiếu. Lập phiếu yêu cầu mới ngay trên hồ sơ (khách điền sẵn).

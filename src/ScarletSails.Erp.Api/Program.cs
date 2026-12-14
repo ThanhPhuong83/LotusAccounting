@@ -46,6 +46,7 @@ builder.Services.AddSingleton<AiGateway>();
 builder.Services.AddSingleton<AssistantService>();
 builder.Services.AddSingleton<AiScheduleService>();
 builder.Services.AddSingleton<CrmReminderService>();
+builder.Services.AddSingleton<CrmCareService>();
 builder.Services.AddSingleton<DebtReminderService>();
 builder.Services.AddSingleton<RecurringVoucherService>();
 builder.Services.AddSingleton<TodoDigestService>();
@@ -324,6 +325,7 @@ CrmPipelineEndpoints.Map(api);
 CrmTeamEndpoints.Map(api);
 CrmCaseEndpoints.Map(api);
 Crm360Endpoints.Map(api);
+CrmCareEndpoints.Map(api);
 PeriodCloseCheckEndpoints.Map(api);
 AttachmentEndpoints.Map(api);
 
