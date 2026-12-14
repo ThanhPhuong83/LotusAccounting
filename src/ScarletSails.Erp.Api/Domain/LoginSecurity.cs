@@ -45,6 +45,7 @@ public static class LoginRules
         ["ldap_down"] = "Máy chủ LDAP không phản hồi",
         ["sso_unlinked"] = "Đăng nhập SSO đúng nhưng không khớp tài khoản ERP",
         ["sso_error"] = "Đăng nhập SSO không thành công",
+        ["sso_only"] = "Tài khoản bắt buộc đăng nhập SSO nhưng dùng mật khẩu",
     };
 
     /// <summary>
@@ -142,4 +143,15 @@ public static class DeviceRules
         => MethodLabels.TryGetValue(method, out var l) ? l
             : method.StartsWith("ldap") ? "thư mục công ty" + (method.Contains("-mfa-") ? " + xác thực 2 lớp" : " (thiết bị tin cậy)")
             : method.StartsWith("mfa") ? "mật khẩu + xác thực 2 lớp" : method;
+}
+
+/// <summary>SSO bắt buộc (214): tài khoản đã gắn với nhà cung cấp SSO đang bật thì không đăng nhập bằng mật khẩu ERP / LDAP.</summary>
+public static class SsoOnlyRules
+{
+    /// <summary>Chặn khi bật chính sách, tài khoản có liên kết với nhà cung cấp đang bật; quản trị hệ thống chỉ bị chặn khi chọn áp cả cho quản trị.</summary>
+    public static bool Blocks(bool ssoOnly, bool includeAdmins, bool isAdmin, bool hasEnabledLink)
+        => ssoOnly && hasEnabledLink && (!isAdmin || includeAdmins);
+
+    public static string Message(IEnumerable<string> providers)
+        => $"Tài khoản này đăng nhập bằng SSO — bấm nút \"{string.Join("\" / \"", providers)}\" trên trang đăng nhập.";
 }

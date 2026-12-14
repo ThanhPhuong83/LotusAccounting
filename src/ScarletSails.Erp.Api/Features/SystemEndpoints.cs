@@ -140,6 +140,7 @@ public static class SystemEndpoints
                         await Fail("disabled", lu.Id);
                         throw new ErpException("Tài khoản đã bị khoá.", 403);
                     }
+                    await SsoOnlyCheckAsync(ctx, conn, lu);
                     await IpCheckAsync(ctx, conn, lu, async () => await Fail("ip", lu.Id));
                     Failures.TryRemove(key, out _);
                     var mp = await guard.MfaPolicyAsync(conn);
@@ -190,6 +191,8 @@ public static class SystemEndpoints
                 await Fail("disabled", user.Id);
                 throw new ErpException("Tài khoản đã bị khoá.", 403);
             }
+            // SSO bắt buộc (214): mật khẩu đúng nhưng tài khoản phải đăng nhập SSO — báo trước khi hỏi lớp 2.
+            await SsoOnlyCheckAsync(ctx, conn, user);
             // Giới hạn IP (188): mật khẩu đúng nhưng ngoài dải được phép — không tính là sai mật khẩu, không cấp phiên.
             await IpCheckAsync(ctx, conn, user, async () => await Fail("ip", user.Id));
             Failures.TryRemove(key, out _);
@@ -615,8 +618,24 @@ public static class SystemEndpoints
         throw new ErpException(string.Format(IpAccessRules.BlockedLogin, remote is null ? "?" : IpRule.Normalize(remote).ToString()), 403);
     }
 
+    /// <summary>SSO bắt buộc (214): tài khoản gắn với nhà cung cấp SSO đang bật → không vào bằng mật khẩu / LDAP (ghi đăng nhập sai lý do sso_only).</summary>
+    internal static async Task SsoOnlyCheckAsync(HttpContext ctx, System.Data.Common.DbConnection conn, LoginUser user)
+    {
+        var pol = await conn.QuerySingleAsync<(bool SsoOnly, bool Admins)>("select sso_only, sso_only_admins from login_policy where id = 1");
+        if (!pol.SsoOnly) return;
+        var providers = (await conn.QueryAsync<string>("""
+            select p.name from sso_links l join sso_providers p on p.id = l.provider_id where l.user_id = @Id and p.enabled order by p.sort_order, p.name
+            """, new { user.Id })).ToList();
+        if (!SsoOnlyRules.Blocks(pol.SsoOnly, pol.Admins, user.IsAdmin, providers.Count > 0)) return;
+        var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
+        var ua = ctx.Request.Headers.UserAgent.ToString() is { Length: > 0 } a ? a[..Math.Min(a.Length, 400)] : null;
+        await conn.ExecuteAsync("insert into login_failures(username, user_id, reason, ip, user_agent) values (@u, @Id, 'sso_only', @ip, @ua)",
+            new { u = user.Username, user.Id, ip, ua });
+        throw new ErpException(SsoOnlyRules.Message(providers), 403);
+    }
+
     internal static async Task<IResult> IssueSessionAsync(HttpContext ctx, System.Data.Common.DbConnection conn, TokenService tokens, SessionGuard guard,
-        LoginPolicy policy, LoginUser user, string method, int trustDays, List<string>? recoveryCodes)
+        LoginPolicy policy, LoginUser user, string method, int trustDays, List<string>? recoveryCodes, int? ssoProviderId = null)
     {
         var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
         var ua = ctx.Request.Headers.UserAgent.ToString() is { Length: > 0 } a ? a[..Math.Min(a.Length, 400)] : null;
@@ -627,6 +646,8 @@ public static class SystemEndpoints
             var pw = await guard.PasswordPolicyAsync(conn);
             return Results.Ok(await PasswordPolicyEndpoints.StartChangeAsync(conn, pw, user, method, trustDays, recoveryCodes, ip, ua));
         }
+        // SSO bắt buộc (214): chốt chặn cuối cho mọi đường không phải SSO (mật khẩu, 2 lớp, thiết bị tin cậy, LDAP).
+        if (!method.StartsWith("sso")) await SsoOnlyCheckAsync(ctx, conn, user);
         // Mọi đường cấp phiên (mật khẩu, 2 lớp, đổi mật khẩu bắt buộc, LDAP / SSO) đều kiểm IP lại ở đây.
         await IpCheckAsync(ctx, conn, user, () => conn.ExecuteAsync(
             "insert into login_failures(username, user_id, reason, ip, user_agent) values (@u, @Id, 'ip', @ip, @ua)", new { u = user.Username, user.Id, ip, ua }));
@@ -639,8 +660,8 @@ public static class SystemEndpoints
         var sid = Guid.NewGuid();
         var expires = now.AddHours(policy.SessionHours);
         await conn.ExecuteAsync("""
-            insert into login_sessions(sid, user_id, method, expires_at, ip, user_agent) values (@sid, @Id, @method, @expires, @ip, @ua)
-            """, new { sid, user.Id, method, expires, ip, ua }, tx);
+            insert into login_sessions(sid, user_id, method, expires_at, ip, user_agent, sso_provider_id) values (@sid, @Id, @method, @expires, @ip, @ua, @ssoProviderId)
+            """, new { sid, user.Id, method, expires, ip, ua, ssoProviderId }, tx);
         if (trustDays > 0)
         {
             deviceToken = MfaRules.NewToken();

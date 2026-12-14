@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 4 (4): SSO bắt buộc + đăng xuất cả nhà cung cấp
+- Migration **214** (`login_policy.sso_only`, `sso_only_admins`; `sso_providers.end_session`; `login_sessions.sso_provider_id`; lý do đăng nhập sai `sso_only`; kế tiếp 215). Domain `SsoOnlyRules` (Blocks, Message), FailureLabels thêm sso_only.
+  `SystemEndpoints.SsoOnlyCheckAsync`: gọi sau mật khẩu đúng (trước 2 lớp), sau LDAP đúng, và chốt chặn trong `IssueSessionAsync` cho mọi phương thức không phải sso; chỉ chặn khi có sso_links tới nhà cung cấp đang bật. IssueSessionAsync nhận `ssoProviderId` (SSO complete truyền). PUT /admin/login-security/sso/options (400 khi không có nhà cung cấp bật; audit login_policy, trả số tài khoản ảnh hưởng); GET /sso thêm options, post_logout_uri, end_session; SsoProviderInput.EndSession.
+  `SsoService.EndSessionUrlAsync` (end_session_endpoint + client_id + post_logout_redirect_uri); POST /auth/logout trả `logout_url`; web `logout()` chuyển tới địa chỉ đó. SsoPanel: thẻ Bắt buộc đăng nhập SSO, ô đăng xuất cả nhà cung cấp, Post logout redirect URI.
+- Test: SsoOnlyTests (1514/1514); t234 thêm mục 10b + kiểm sau khi tắt nhà cung cấp (fake_oidc có end_session_endpoint + /logout) TẤT CẢ OK, clean về mốc; ui/erp-234 mở rộng TẤT CẢ OK; t240 DONE (bước 22 chờ lượt webhook theo lịch xong trước khi chạy tay — hết lỗi 409 chập chờn); erp-254 ALL OK.
+- Để lại: audit_log `update login_policy` (bật / tắt bắt buộc SSO) của erp-234 và change_log login_policy tương ứng (không xoá).
+
 ## 2026-12-14 — Claude — Nhóm 4 (3): khôi phục giá trị cũ từ nhật ký thay đổi (C1)
 - Không migration. Domain `ChangeRestoreRules` (Tables — 14 danh mục theo đơn vị có id + company_id; Combine nhiều dòng U cùng tx: cũ = đầu, mới = cuối; Plan: ok / changed / same / truncated / blocked / gone; Eq so số theo giá trị; CheckSelection).
   `ChangeLogEndpoints`: GET /change-log/restore?table&id&tx (phương án), POST /change-log/restore {table, id, tx_id, fields} — cần cat.edit, change_log.company_id = đơn vị đang làm, khoá dòng (for update) rồi kiểm lại, ghi bằng `jsonb_populate_record` (ép kiểu theo cột; tên bảng từ danh sách cho phép, tên cột từ dòng hiện tại), lỗi ràng buộc 23505 / 23503 / 23502 / 23514 → 409 tiếng Việt; audit `restore`. /change-log/record thêm `can_restore` cho nhóm sửa.

@@ -15,6 +15,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record SsoCompleteInput(string? Ticket);
+public sealed record SsoOptionsInput(bool SsoOnly, bool SsoOnlyAdmins);
 
 /// <summary>
 /// Đăng nhập một lần (SSO) bằng OpenID Connect (190). Luồng authorization code + PKCE: máy chủ đổi mã lấy id_token bằng client secret,
@@ -59,6 +60,27 @@ public sealed class SsoService(IDataProtectionProvider dp, IConfiguration config
     public void Forget(int id)
     {
         foreach (var k in _discovery.Keys.Where(k => k.StartsWith(id + "|"))) _discovery.TryRemove(k, out _);
+    }
+
+    /// <summary>Trang quay về sau khi đăng xuất khỏi nhà cung cấp (quản trị khai báo ở nhà cung cấp: "post logout redirect URI").</summary>
+    public string PostLogoutUri(HttpContext ctx) => PublicBase(ctx) + "/";
+
+    /// <summary>Địa chỉ đăng xuất khỏi nhà cung cấp (OpenID RP-Initiated Logout: client_id + post_logout_redirect_uri). Nhà cung cấp không có
+    /// end_session_endpoint (vd Google) / không đọc được cấu hình → null (chỉ đăng xuất ERP).</summary>
+    public async Task<string?> EndSessionUrlAsync(SsoProvider p, string postLogout)
+    {
+        try
+        {
+            var cfg = await ManagerOf(p).GetConfigurationAsync(CancellationToken.None);
+            if (string.IsNullOrWhiteSpace(cfg.EndSessionEndpoint)) return null;
+            var q = $"client_id={Uri.EscapeDataString(p.ClientId)}&post_logout_redirect_uri={Uri.EscapeDataString(postLogout)}";
+            return cfg.EndSessionEndpoint + (cfg.EndSessionEndpoint.Contains('?') ? "&" : "?") + q;
+        }
+        catch (Exception e)
+        {
+            log.LogWarning(e, "SSO {Provider}: không đọc được địa chỉ đăng xuất.", p.Name);
+            return null;
+        }
     }
 
     private sealed record StatePayload(int P, string N, string V, string B, string R);
@@ -319,7 +341,7 @@ public static class SsoEndpoints
             }
             var policy = await guard.PolicyAsync(conn);
             // Tin xác thực 2 lớp của nhà cung cấp (người dùng chọn 13/12): không hỏi lớp 2 ERP. Giới hạn IP kiểm trong IssueSessionAsync.
-            var res = await SystemEndpoints.IssueSessionAsync(ctx, conn, tokens, guard, policy, user, "sso", 0, null);
+            var res = await SystemEndpoints.IssueSessionAsync(ctx, conn, tokens, guard, policy, user, "sso", 0, null, p.Id);
             await conn.ExecuteAsync("update sso_links set last_login_at = now() where provider_id = @pid and user_id = @uid; " +
                                     "update sso_providers set last_login_at = now() where id = @pid", new { pid = p.Id, uid = user.Id });
             return res;
@@ -341,8 +363,10 @@ public static class SsoEndpoints
                     id = p.Id, kind = p.Kind, name = p.Name, tenant = p.Tenant, authority = p.Authority, client_id = p.ClientId,
                     has_secret = !string.IsNullOrEmpty(p.ClientSecretEnc), scopes = p.Scopes, allowed_domains = p.AllowedDomains, match_by = p.MatchBy,
                     enabled = p.Enabled, sort_order = p.SortOrder, updated_at = p.UpdatedAt, last_login_at = p.LastLoginAt, links = links.GetValueOrDefault(p.Id),
+                    end_session = p.EndSession,
                 }),
-                redirect_uri = sso.RedirectUri(ctx),
+                redirect_uri = sso.RedirectUri(ctx), post_logout_uri = sso.PostLogoutUri(ctx),
+                options = await conn.QuerySingleAsync("select sso_only, sso_only_admins from login_policy where id = 1"),
                 public_base_configured = !string.IsNullOrWhiteSpace(ctx.RequestServices.GetRequiredService<IConfiguration>()["App:PublicBaseUrl"]),
                 kinds = SsoRules.KindLabels.Select(kv => new { code = kv.Key, label = kv.Value }),
                 match_modes = SsoRules.MatchLabels.Select(kv => new { code = kv.Key, label = kv.Value }),
@@ -363,25 +387,43 @@ public static class SsoEndpoints
                 tenant = kind == "microsoft" ? i.Tenant!.Trim() : null, authority = kind == "oidc" ? i.Authority!.Trim().TrimEnd('/') : null,
                 client_id = i.ClientId!.Trim(), enc, scopes = string.IsNullOrWhiteSpace(i.Scopes) ? null : SsoRules.ScopesOf(i.Scopes),
                 domains = SsoRules.NormalizeDomains(i.AllowedDomains), match = string.IsNullOrWhiteSpace(i.MatchBy) ? "email" : i.MatchBy.Trim().ToLowerInvariant(),
-                i.Enabled, sort = i.SortOrder, by = ctx.UserId(),
+                i.Enabled, sort = i.SortOrder, by = ctx.UserId(), i.EndSession,
             };
             var newId = await conn.ExecuteScalarAsync<int>(id is null
                 ? """
-                  insert into sso_providers(kind, name, tenant, authority, client_id, client_secret_enc, scopes, allowed_domains, match_by, enabled, sort_order, updated_at, updated_by)
-                  values (@kind, @name, @tenant, @authority, @client_id, @enc, @scopes, @domains, @match, @Enabled, @sort, now(), @by) returning id
+                  insert into sso_providers(kind, name, tenant, authority, client_id, client_secret_enc, scopes, allowed_domains, match_by, enabled, sort_order, end_session, updated_at, updated_by)
+                  values (@kind, @name, @tenant, @authority, @client_id, @enc, @scopes, @domains, @match, @Enabled, @sort, @EndSession, now(), @by) returning id
                   """
                 : """
                   update sso_providers set kind = @kind, name = @name, tenant = @tenant, authority = @authority, client_id = @client_id, client_secret_enc = @enc,
-                      scopes = @scopes, allowed_domains = @domains, match_by = @match, enabled = @Enabled, sort_order = @sort, updated_at = now(), updated_by = @by
+                      scopes = @scopes, allowed_domains = @domains, match_by = @match, enabled = @Enabled, sort_order = @sort, end_session = @EndSession,
+                      updated_at = now(), updated_by = @by
                   where id = @id returning id
                   """, args);
             sso.Forget(newId);
             await Audit.WriteAsync(conn, null, null, ctx.UserId(), id is null ? "create" : "update", "sso_provider", newId,
-                $"{args.name} ({kind}){(args.Enabled ? " — bật" : " — tắt")}{(!string.IsNullOrWhiteSpace(i.ClientSecret) ? "; đổi client secret" : "")}");
+                $"{args.name} ({kind}){(args.Enabled ? " — bật" : " — tắt")}{(i.EndSession ? ", đăng xuất cả nhà cung cấp" : "")}{(!string.IsNullOrWhiteSpace(i.ClientSecret) ? "; đổi client secret" : "")}");
             return Results.Ok(new { id = newId });
         }
         g.MapPost("/sso", (HttpContext ctx, Db db, SsoService sso, SsoProviderInput i) => Save(ctx, db, sso, null, i));
         g.MapPut("/sso/{id:int}", (HttpContext ctx, Db db, SsoService sso, int id, SsoProviderInput i) => Save(ctx, db, sso, id, i));
+
+        // SSO bắt buộc (214). Bật khi chưa có nhà cung cấp nào đang bật → báo (không ai bị chặn nhưng dễ hiểu lầm là đã áp dụng).
+        g.MapPut("/sso/options", async (HttpContext ctx, Db db, SsoOptionsInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            if (i.SsoOnly && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from sso_providers where enabled)"))
+                throw new ErpException("Chưa có nhà cung cấp SSO nào đang bật — bật nhà cung cấp trước khi bắt buộc đăng nhập SSO.");
+            await conn.ExecuteAsync("update login_policy set sso_only = @SsoOnly, sso_only_admins = @SsoOnlyAdmins, updated_at = now(), updated_by = @by where id = 1",
+                new { i.SsoOnly, SsoOnlyAdmins = i.SsoOnly && i.SsoOnlyAdmins, by = ctx.UserId() });
+            var linked = await conn.ExecuteScalarAsync<int>("""
+                select count(distinct l.user_id)::int from sso_links l join sso_providers p on p.id = l.provider_id join users u on u.id = l.user_id
+                where p.enabled and u.is_active and (not u.is_admin or @SsoOnlyAdmins)
+                """, new { SsoOnlyAdmins = i.SsoOnly && i.SsoOnlyAdmins });
+            await Audit.WriteAsync(conn, null, null, ctx.UserId(), "update", "login_policy", 1,
+                i.SsoOnly ? $"bắt buộc đăng nhập SSO cho tài khoản đã gắn{(i.SsoOnlyAdmins ? ", kể cả quản trị" : " (trừ quản trị)")} — {linked} tài khoản" : "bỏ bắt buộc đăng nhập SSO");
+            return Results.Ok(new { affected = i.SsoOnly ? linked : 0 });
+        });
 
         g.MapDelete("/sso/{id:int}", async (HttpContext ctx, Db db, SsoService sso, int id) =>
         {

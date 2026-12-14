@@ -4,7 +4,7 @@ namespace ScarletSails.Erp.Api.Domain;
 public sealed class SsoProvider
 {
     public const string Columns = "id, kind, name, tenant, authority, client_id, client_secret_enc, scopes, allowed_domains, match_by, enabled, sort_order, " +
-                                  "updated_at, last_login_at";
+                                  "updated_at, last_login_at, end_session";
     public int Id { get; set; }
     public string Kind { get; set; } = "oidc";
     public string Name { get; set; } = "";
@@ -19,10 +19,11 @@ public sealed class SsoProvider
     public int SortOrder { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public DateTime? LastLoginAt { get; set; }
+    public bool EndSession { get; set; }
 }
 
 public sealed record SsoProviderInput(string? Kind, string? Name, string? Tenant, string? Authority, string? ClientId, string? ClientSecret, string? Scopes,
-    string? AllowedDomains, string? MatchBy, bool Enabled, int SortOrder);
+    string? AllowedDomains, string? MatchBy, bool Enabled, int SortOrder, bool EndSession = false);
 
 /// <summary>Danh tính nhà cung cấp trả về (đã kiểm chữ ký id_token).</summary>
 public sealed record SsoIdentity(string Subject, string Email);

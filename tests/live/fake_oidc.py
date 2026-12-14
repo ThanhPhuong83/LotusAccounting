@@ -116,7 +116,7 @@ class H(BaseHTTPRequestHandler):
         q = dict(urllib.parse.parse_qsl(u.query))
         if u.path == "/.well-known/openid-configuration":
             return self.send(200, {"issuer": ISS, "authorization_endpoint": ISS + "/authorize", "token_endpoint": ISS + "/token",
-                                   "jwks_uri": ISS + "/jwks", "response_types_supported": ["code"], "subject_types_supported": ["public"],
+                                   "jwks_uri": ISS + "/jwks", "end_session_endpoint": ISS + "/logout", "response_types_supported": ["code"], "subject_types_supported": ["public"],
                                    "id_token_signing_alg_values_supported": ["RS256"]})
         if u.path == "/jwks":
             n, e, _ = KEY
@@ -133,6 +133,10 @@ class H(BaseHTTPRequestHandler):
                                "challenge": q.get("code_challenge"), "method": q.get("code_challenge_method"), "claims": c.get("claims", {}), "mode": c.get("mode")}
                 loc = q["redirect_uri"] + sep + urllib.parse.urlencode({"code": code, "state": q.get("state", "")})
             return self.send(302, None, {"Location": loc})
+        if u.path == "/logout":
+            # Đăng xuất phía nhà cung cấp (RP-Initiated Logout): ghi lại rồi quay về post_logout_redirect_uri.
+            log({"op": "logout", "q": q})
+            return self.send(302, None, {"Location": q.get("post_logout_redirect_uri") or ISS})
         self.send(404, {"error": "not_found"})
 
     def do_POST(self):

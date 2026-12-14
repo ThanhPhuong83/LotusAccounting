@@ -280,16 +280,53 @@ if step == "run":
         au = [x for x in flog() if x["op"] == "authorize"][-1]["q"]
         check(au["scope"] == "openid email profile", "scope luôn có openid")
 
+        # 10b. SSO bắt buộc + đăng xuất cả nhà cung cấp (214): t234u đã gắn (sub-u) → mật khẩu bị chặn (ghi 'sso_only'), SSO vẫn vào;
+        # t234a (chưa gắn) vẫn dùng mật khẩu; phiên SSO đăng xuất → địa chỉ end_session khi nhà cung cấp bật tuỳ chọn; phiên mật khẩu → không.
+        A = login("admin", "Admin@123")["token"]
+        r = call("PUT", "/admin/login-security/sso/options", {"sso_only": True, "sso_only_admins": False}, token=A)
+        g = call("GET", "/admin/login-security/sso", token=A)
+        check(r["affected"] >= 1 and g["options"]["sso_only"] and not g["options"]["sso_only_admins"], f"bắt buộc SSO: {r['affected']} tài khoản đã gắn")
+        n0 = fails("sso_only")
+        r = login("t234u", "Erp@pass1", expect=403)
+        check("SSO" in r["message"] and "Lotus ID" in r["message"] and fails("sso_only") == n0 + 1, f"đã gắn SSO → mật khẩu bị chặn: {r['message'][:70]}")
+        login("t234u", "sai-mat-khau", expect=401)
+        users["t234c"] = call("POST", "/users", {"must_change_password": False, "username": "t234c", "full_name": "t234c", "email": None, "password": "Erp@pass1",
+                                                 "role_id": st["role"], "is_admin": False, "is_active": True, "company_ids": [1]}, token=A)["id"]
+        st["users"].append(users["t234c"]); save()
+        login("t234c", "Erp@pass1")
+        r = complete(sso(pid, {"sub": "sub-u", "email": "t234u@lotus.test"}))
+        sid_pid = sql(f"select sso_provider_id from login_sessions where user_id = {users['t234u']} order by id desc limit 1")
+        check(r["user"]["username"] == "t234u" and sid_pid == str(pid), "SSO vẫn vào, phiên ghi nhà cung cấp")
+        out = call("POST", "/auth/logout", {}, token=r["token"])
+        check(out["logout_url"] is None, "nhà cung cấp chưa bật đăng xuất cả nhà cung cấp → chỉ đăng xuất phần mềm")
+        call("PUT", f"/admin/login-security/sso/{pid}", prov(name="Lotus ID", match_by="username-local", end_session=True), token=A)
+        g = call("GET", "/admin/login-security/sso", token=A)
+        check(g["providers"][0]["end_session"] and g["post_logout_uri"].endswith("/"), f"bật đăng xuất cả nhà cung cấp; post logout URI {g['post_logout_uri']}")
+        r = complete(sso(pid, {"sub": "sub-u", "email": "t234u@lotus.test"}))
+        out = call("POST", "/auth/logout", {}, token=r["token"])
+        u = urllib.parse.urlparse(out["logout_url"] or "")
+        q = dict(urllib.parse.parse_qsl(u.query))
+        check(out["logout_url"].startswith(ISS + "/logout?") and q.get("client_id") == CLIENT and q.get("post_logout_redirect_uri") == g["post_logout_uri"],
+              f"đăng xuất phiên SSO → trang đăng xuất nhà cung cấp: {out['logout_url'][:90]}")
+        out = call("POST", "/auth/logout", {}, token=login("t234c", "Erp@pass1")["token"])
+        check(out["logout_url"] is None, "chưa gắn SSO → vẫn dùng mật khẩu; phiên mật khẩu đăng xuất → không chuyển nhà cung cấp")
+        call("PUT", "/admin/login-security/sso/options", {"sso_only": False, "sso_only_admins": False}, token=login("t234c", "Erp@pass1")["token"], expect=403)
+
         # 11. Tắt nhà cung cấp: không còn nút, bắt đầu → báo lỗi.
         A = login("admin", "Admin@123")["token"]
         call("PUT", f"/admin/login-security/sso/{pid}", prov(name="Lotus ID", enabled=False), token=A)
         check(call("GET", "/auth/sso/providers") == [], "tắt: trang đăng nhập không còn nút")
         r = complete(sso(pid, {"sub": "sub-u", "email": "t234u@lotus.test"}), expect=403)
         check("không tồn tại hoặc đang tắt" in r["message"], "tắt: bắt đầu → báo lỗi")
+        login("t234u", "Erp@pass1")
+        check(True, "nhà cung cấp tắt → tài khoản đã gắn dùng lại mật khẩu (dù đang bắt buộc SSO)")
+        call("PUT", "/admin/login-security/sso/options", {"sso_only": False, "sso_only_admins": False}, token=A)
+        r = call("PUT", "/admin/login-security/sso/options", {"sso_only": True, "sso_only_admins": False}, token=A, expect=400)
+        check("Chưa có nhà cung cấp SSO nào đang bật" in r["message"], "không có nhà cung cấp đang bật → không bật bắt buộc SSO")
 
         # 12. Nhật ký.
         n = sql(f"select count(*) from audit_log where id > {st['audit_from']} and entity = 'sso_provider'")
-        check(n == "5", f"nhật ký sso_provider: tạo, 3 lần sửa, gỡ gắn ({n})")
+        check(n == "6", f"nhật ký sso_provider: tạo, 4 lần sửa, gỡ gắn ({n})")
         print("TẤT CẢ OK")
     finally:
         srv.terminate()
@@ -299,6 +336,7 @@ elif step == "clean":
     A = login("admin", "Admin@123")["token"]
     call("PUT", "/admin/login-security/mfa-policy", DEFAULT_MFA, token=A)
     call("PUT", "/admin/login-security/ip-policy", {"enabled": False, "admins_exempt": False, "ranges": [], "roles": []}, token=A)
+    sql("update login_policy set sso_only = false, sso_only_admins = false where id = 1")
     if st.get("pid"):
         sql(f"delete from sso_providers where id = {st['pid']}")
     sql("delete from sso_tickets")

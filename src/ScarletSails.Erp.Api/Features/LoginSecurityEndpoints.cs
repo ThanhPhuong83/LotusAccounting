@@ -172,14 +172,19 @@ public static class LoginSecurityEndpoints
         var auth = api.MapGroup("").RequireAuthorization();
 
         // Đăng xuất: kết thúc phiên hiện tại.
-        auth.MapPost("/auth/logout", async (HttpContext ctx, Db db, SessionGuard guard) =>
+        // Phiên đăng nhập SSO với nhà cung cấp bật "đăng xuất cả nhà cung cấp" (214) → trả địa chỉ đăng xuất của nhà cung cấp để trình duyệt chuyển tới.
+        auth.MapPost("/auth/logout", async (HttpContext ctx, Db db, SessionGuard guard, SsoService sso) =>
         {
-            if (ctx.Sid() is not Guid sid) return Results.Ok();
+            if (ctx.Sid() is not Guid sid) return Results.Ok(new { logout_url = (string?)null });
             await using var conn = await db.OpenAsync();
-            await conn.ExecuteAsync("update login_sessions set logout_at = now() where sid = @sid and logout_at is null", new { sid });
+            var pid = await conn.ExecuteScalarAsync<int?>(
+                "update login_sessions set logout_at = now() where sid = @sid and logout_at is null returning sso_provider_id", new { sid });
             await Audit.WriteAsync(conn, null, null, ctx.UserId(), "logout", "auth", null);
             guard.Invalidate(sid);
-            return Results.Ok();
+            string? url = null;
+            if (pid is int p && await SsoService.ProviderAsync(conn, p) is { Enabled: true, EndSession: true } prov)
+                url = await sso.EndSessionUrlAsync(prov, sso.PostLogoutUri(ctx));
+            return Results.Ok(new { logout_url = url });
         });
 
         // Phiên của chính mình + kết thúc các phiên khác.

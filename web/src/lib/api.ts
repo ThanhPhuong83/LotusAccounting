@@ -11,12 +11,15 @@ export const LOGOUT_REASON_KEY = 'erp.logoutReason';
 
 /** Đăng xuất: kết thúc phiên ở máy chủ (không chờ được cũng xoá phiên trên trình duyệt). */
 export async function logout() {
+  let url: string | null = null;
   try {
-    await api('/auth/logout', { method: 'POST', body: {} });
+    url = (await api<{ logout_url?: string | null } | null>('/auth/logout', { method: 'POST', body: {} }))?.logout_url ?? null;
   } catch {
     /* máy chủ không phản hồi / phiên đã hết — vẫn xoá phiên cục bộ */
   }
   setSession(null);
+  // Phiên SSO với nhà cung cấp bật đăng xuất cả nhà cung cấp (214): chuyển sang trang đăng xuất của nhà cung cấp (quay về trang chủ sau đó).
+  if (url && /^https?:\/\//.test(url)) window.location.assign(url);
 }
 
 type Query = Record<string, string | number | boolean | null | undefined>;

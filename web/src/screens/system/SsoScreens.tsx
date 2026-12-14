@@ -7,19 +7,23 @@ import { fmtDateTime } from '../../lib/format';
 type Provider = {
   id: number; kind: string; name: string; tenant: string | null; authority: string | null; client_id: string; has_secret: boolean; scopes: string | null;
   allowed_domains: string | null; match_by: string; enabled: boolean; sort_order: number; updated_at: string | null; last_login_at: string | null; links: number;
+  end_session: boolean;
 };
 type Opt = { code: string; label: string };
-type Data = { providers: Provider[]; redirect_uri: string; public_base_configured: boolean; kinds: Opt[]; match_modes: Opt[]; default_scopes: string };
+type Data = {
+  providers: Provider[]; redirect_uri: string; post_logout_uri: string; public_base_configured: boolean; kinds: Opt[]; match_modes: Opt[]; default_scopes: string;
+  options: { sso_only: boolean; sso_only_admins: boolean };
+};
 type Form = {
   id: number | null; kind: string; name: string; tenant: string; authority: string; client_id: string; client_secret: string; has_secret: boolean;
-  scopes: string; allowed_domains: string; match_by: string; enabled: boolean; sort_order: number;
+  scopes: string; allowed_domains: string; match_by: string; enabled: boolean; sort_order: number; end_session: boolean;
 };
 type Link = { provider_id: number; provider: string; user_id: number; username: string; full_name: string; email: string | null; linked_at: string; last_login_at: string | null };
 
 const KIND_SHORT: Record<string, string> = { microsoft: 'Microsoft 365', google: 'Google', oidc: 'OpenID Connect' };
 const blank = (): Form => ({
   id: null, kind: 'microsoft', name: '', tenant: '', authority: '', client_id: '', client_secret: '', has_secret: false, scopes: '', allowed_domains: '',
-  match_by: 'email', enabled: true, sort_order: 0,
+  match_by: 'email', enabled: true, sort_order: 0, end_session: false,
 });
 
 /** Đăng nhập một lần SSO OpenID Connect (190): nhà cung cấp (Microsoft Entra ID, Google Workspace, OIDC khác), Redirect URI, liên kết tài khoản. */
@@ -41,6 +45,7 @@ export function SsoPanel() {
     setF({
       id: p.id, kind: p.kind, name: p.name, tenant: p.tenant ?? '', authority: p.authority ?? '', client_id: p.client_id, client_secret: '', has_secret: p.has_secret,
       scopes: p.scopes ?? '', allowed_domains: (p.allowed_domains ?? '').split(',').join(', '), match_by: p.match_by, enabled: p.enabled, sort_order: p.sort_order,
+      end_session: p.end_session,
     });
   }
   async function save() {
@@ -68,6 +73,13 @@ export function SsoPanel() {
       setTest({ ...test, [p.id]: r });
     } catch (e) { toast(errorText(e), 'error'); }
   }
+  async function saveOptions(o: Data['options']) {
+    try {
+      const r = await put<{ affected: number }>('/admin/login-security/sso/options', o);
+      toast(o.sso_only ? `Đã bắt buộc đăng nhập SSO — áp dụng cho ${r.affected} tài khoản đã gắn.` : 'Đã bỏ bắt buộc đăng nhập SSO.');
+      load();
+    } catch (e) { toast(errorText(e), 'error'); }
+  }
   async function unlink(l: Link) {
     if (!(await confirmDialog(<>Gỡ gắn tài khoản <b>{l.username}</b> với {l.provider} ({l.email})? Lần đăng nhập SSO sau sẽ khớp lại theo cấu hình.</>, { okText: 'Gỡ gắn' }))) return;
     try { await del(`/admin/login-security/sso/links/${l.provider_id}/${l.user_id}`); toast('Đã gỡ gắn.'); load(); } catch (e) { toast(errorText(e), 'error'); }
@@ -92,11 +104,31 @@ export function SsoPanel() {
           <code data-testid="sso-redirect">{d.redirect_uri}</code>
           <button className="btn btn-sm" onClick={() => navigator.clipboard?.writeText(d.redirect_uri).then(() => toast('Đã chép.'))}><Copy size={13} /> Chép</button>
         </div>
+        <div style={{ marginTop: 6, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>Post logout redirect URI (nếu bật đăng xuất cả nhà cung cấp):</span>
+          <code data-testid="sso-post-logout">{d.post_logout_uri}</code>
+          <button className="btn btn-sm" onClick={() => navigator.clipboard?.writeText(d.post_logout_uri).then(() => toast('Đã chép.'))}><Copy size={13} /> Chép</button>
+        </div>
         {!d.public_base_configured && (
           <div className="einv-bar warn" style={{ marginTop: 8 }} data-testid="sso-base-warn">
             <TriangleAlert size={15} /> Địa chỉ trên lấy theo trình duyệt đang mở. Khi chạy thật, đặt biến môi trường <code>App__PublicBaseUrl</code> (vd https://erp.congty.vn) để địa chỉ cố định.
           </div>
         )}
+      </div>
+
+      <div className="card" data-testid="sso-options">
+        <div className="card-title">Bắt buộc đăng nhập SSO</div>
+        <label className="fld-check" style={{ display: 'flex' }}><input type="checkbox" data-testid="sso-only" checked={d.options.sso_only}
+          onChange={(e) => saveOptions({ sso_only: e.target.checked, sso_only_admins: e.target.checked && d.options.sso_only_admins })} />
+          Tài khoản đã gắn SSO (nhà cung cấp đang bật) không đăng nhập bằng mật khẩu phần mềm / LDAP</label>
+        {d.options.sso_only && (
+          <label className="fld-check" style={{ display: 'flex', marginLeft: 22 }}><input type="checkbox" data-testid="sso-only-admins" checked={d.options.sso_only_admins}
+            onChange={(e) => saveOptions({ sso_only: true, sso_only_admins: e.target.checked })} />
+            Áp dụng cả cho quản trị hệ thống (bỏ chọn để giữ lối vào bằng mật khẩu khi nhà cung cấp gặp sự cố)</label>
+        )}
+        <div className="muted small" style={{ marginTop: 4 }}>
+          Tài khoản chưa từng đăng nhập SSO (chưa gắn) vẫn dùng mật khẩu. Tắt nhà cung cấp hoặc gỡ gắn → tài khoản đó dùng lại mật khẩu.
+        </div>
       </div>
 
       <div className="card">
@@ -152,6 +184,9 @@ export function SsoPanel() {
             </div>
             <label className="fld-check" style={{ display: 'flex', marginTop: 8 }}><input type="checkbox" data-testid="sso-f-enabled" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
               Hiện nút trên trang đăng nhập</label>
+            <label className="fld-check" style={{ display: 'flex', marginTop: 4 }}><input type="checkbox" data-testid="sso-f-end_session" checked={f.end_session}
+              onChange={(e) => set({ end_session: e.target.checked })} />
+              Đăng xuất phần mềm thì đăng xuất cả tài khoản trên nhà cung cấp (nhà cung cấp phải hỗ trợ — Microsoft có, Google không; khai báo Post logout redirect URI)</label>
             <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
               <button className="btn btn-primary" disabled={busy} data-testid="sso-save" onClick={save}><Save size={14} /> Lưu</button>
               <button className="btn" onClick={() => setF(null)}><X size={14} /> Huỷ</button>

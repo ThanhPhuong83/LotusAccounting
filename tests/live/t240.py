@@ -1080,6 +1080,10 @@ if step == "run":
         call("POST", f"/vouchers/{vv}/unpost", {}); call("DELETE", f"/vouchers/{vv}")
         def hook_run():
             q = "select coalesce(max(last_finished_at)::text, '') || '|' || coalesce(bool_or(running), false)::text from job_status where job = 'webhooks'"
+            # Lượt chạy theo lịch (30 giây) đang chạy thì chạy tay bị 409 — chờ lượt đó xong trước.
+            for _ in range(80):
+                if sql(q).split("|")[1] == "false": break
+                time.sleep(0.25)
             prev = sql(q).split("|")[0]
             call("POST", "/admin/ops/jobs/webhooks/run", {}, expect=202)
             for _ in range(80):

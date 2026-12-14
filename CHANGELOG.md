@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-14 — Bắt buộc đăng nhập SSO + đăng xuất cả nhà cung cấp
+- **Phiên đăng nhập › SSO › Bắt buộc đăng nhập SSO**: tài khoản đã gắn SSO (với nhà cung cấp đang bật) không đăng nhập bằng mật khẩu phần mềm / LDAP — trang đăng nhập báo bấm nút SSO; lần thử ghi vào *Đăng nhập sai* (lý do mới). Quản trị hệ thống mặc định được miễn (lối vào khẩn cấp khi nhà cung cấp gặp sự cố) — có ô áp cả cho quản trị. Tài khoản chưa gắn vẫn dùng mật khẩu; tắt nhà cung cấp / gỡ gắn → dùng lại mật khẩu; chưa có nhà cung cấp đang bật thì không bật được.
+- Mỗi nhà cung cấp có ô **Đăng xuất cả tài khoản trên nhà cung cấp**: người đăng nhập SSO bấm Đăng xuất → chuyển qua trang đăng xuất của nhà cung cấp rồi quay về trang đăng nhập (OpenID RP-Initiated Logout; Microsoft hỗ trợ, Google không). Màn SSO hiện thêm *Post logout redirect URI* để khai báo ở nhà cung cấp.
+
 ## 2026-12-14 — Khôi phục giá trị cũ từ nhật ký thay đổi
 - Hộp **Lịch sử thay đổi** của danh mục (đối tượng, nhóm đối tượng, tài khoản ngân hàng, công trình, hợp đồng, vật tư hàng hoá, nhóm hàng, kho, vị trí kho, khoản mục chi phí, mã thống kê, bảng giá, khuyến mại, trung tâm sản xuất): mỗi lần **sửa** có nút *Khôi phục giá trị cũ* (người có quyền sửa danh mục).
 - Hộp khôi phục liệt kê từng trường: giá trị cũ, sau lần sửa, hiện tại, tình trạng — chỉ chọn được trường mà giá trị hiện tại vẫn là giá trị sau lần sửa đó (đã bị sửa tiếp, giá trị dài bị cắt trong nhật ký, đã là giá trị cũ → không chọn được).

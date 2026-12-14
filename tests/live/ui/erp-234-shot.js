@@ -14,6 +14,8 @@ const LOG = 'C:/temp/uicheck/fake_oidc_ui234.jsonl';
 const ctrl = (mode) => fs.writeFileSync(CTRL, JSON.stringify({ client_id: 'ui234', client_secret: 'Ui234-secret',
   claims: { sub: 'ui-sub-1', email: 'ui234@lotus.test', email_verified: true }, mode }));
 
+const ctx3pw = async (b) => (await b.newContext()).newPage();
+
 (async () => {
   ctrl(null);
   const srv = spawn('python', ['-I', path.join(__dirname, '..', 'fake_oidc.py'), String(PORT), CTRL, LOG], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -31,7 +33,7 @@ const ctrl = (mode) => fs.writeFileSync(CTRL, JSON.stringify({ client_id: 'ui234
   try {
     const p = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
     p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
-    p.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('/auth/sso/complete') && !(r.status() === 400 && r.url().endsWith('/admin/login-security/sso'))) errs.push(r.status() + ' ' + r.url()); });
+    p.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('/auth/sso/complete') && !(r.status() === 403 && r.url().endsWith('/auth/login')) && !(r.status() === 400 && r.url().endsWith('/admin/login-security/sso'))) errs.push(r.status() + ' ' + r.url()); });
     await p.goto(E);
     say(!(await p.locator('[data-testid=sso-buttons]').count()), 'chưa có nhà cung cấp: không có nút SSO');
     await p.fill('input[autocomplete=username]', 'admin'); await p.fill('input[type=password]', 'Admin@123'); await p.keyboard.press('Enter');
@@ -71,6 +73,31 @@ const ctrl = (mode) => fs.writeFileSync(CTRL, JSON.stringify({ client_id: 'ui234
     say(!q.url().includes('ticket='), 'địa chỉ trang không còn mã: ' + q.url());
     say(sql(`select method from login_sessions where user_id = ${uid} order by id desc limit 1`) === 'sso', 'phiên ghi sso');
 
+    // Bắt buộc SSO + đăng xuất cả nhà cung cấp (214): quản trị bật trên màn; người dùng SSO đăng xuất → qua trang đăng xuất nhà cung cấp rồi về trang đăng nhập.
+    await p.locator('[data-testid=sso-only]').click(); await p.waitForTimeout(1200);
+    say(flat(await p.locator('body').innerText()).includes('Đã bắt buộc đăng nhập SSO') && await p.locator('[data-testid=sso-only-admins]').isVisible(),
+      'bật bắt buộc SSO → báo số tài khoản, hiện tuỳ chọn áp cho quản trị');
+    say(flat(await p.locator('[data-testid=sso-post-logout]').innerText()) === E + '/', 'Post logout redirect URI theo địa chỉ trang');
+    await p.locator(`[data-testid=sso-edit-${pid}]`).click(); await p.waitForTimeout(400);
+    await p.locator('[data-testid=sso-f-end_session]').check();
+    await p.locator('[data-testid=sso-save]').click(); await p.waitForTimeout(1000);
+    say(sql(`select end_session from sso_providers where id = ${pid}`) === 't', 'bật đăng xuất cả nhà cung cấp');
+    await p.screenshot({ path: 'erp/erp-234-sso-options.png', fullPage: true });
+    await q.locator('[data-testid=user-menu]').click(); await q.waitForTimeout(300);
+    await q.getByRole('button', { name: 'Đăng xuất' }).click();
+    await q.waitForURL((u) => u.toString().startsWith(E), { timeout: 10000 }).catch(() => undefined);
+    await q.waitForTimeout(1500);
+    const lo = fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l)).filter((x) => x.op === 'logout') : [];
+    say(lo.length === 1 && lo[0].q.client_id === 'ui234' && lo[0].q.post_logout_redirect_uri === E + '/', 'đăng xuất → trang đăng xuất nhà cung cấp (client_id, post_logout_redirect_uri)');
+    say(q.url().startsWith(E) && await q.locator(`[data-testid=sso-${pid}]`).isVisible(), 'quay về trang đăng nhập của phần mềm');
+    const q2 = await ctx3pw(browser);
+    await q2.goto(E); await q2.waitForTimeout(800);
+    sql(`update users set password_hash = (select password_hash from users where username = 'admin') where id = ${uid}`);
+    await q2.fill('input[autocomplete=username]', 'ui234'); await q2.fill('input[type=password]', 'Admin@123'); await q2.keyboard.press('Enter');
+    await q2.waitForTimeout(1200);
+    say(flat(await q2.locator('.form-error').innerText()).includes('đăng nhập bằng SSO'), 'đã gắn SSO → đăng nhập mật khẩu báo dùng SSO');
+    await p.locator('[data-testid=sso-only]').click(); await p.waitForTimeout(1000);
+
     // Người dùng huỷ ở nhà cung cấp.
     ctrl('deny');
     const ctx3 = await browser.newContext();
@@ -83,7 +110,7 @@ const ctrl = (mode) => fs.writeFileSync(CTRL, JSON.stringify({ client_id: 'ui234
     await p.locator('[data-testid=ls-tab-sso]').click(); await p.waitForTimeout(1000);
     say((await p.locator('[data-testid=sso-links]').innerText()).includes('ui234'), 'danh sách tài khoản đã gắn');
   } finally {
-    sql("delete from sso_providers where name = 'Lotus ID'; delete from sso_tickets; "
+    sql("update login_policy set sso_only = false, sso_only_admins = false where id = 1; delete from sso_providers where name = 'Lotus ID'; delete from sso_tickets; "
       + `delete from login_sessions where user_id = ${uid}; delete from login_failures where id > ${failFrom}; `
       + `delete from audit_log where id > ${auditFrom} and (entity in ('sso_provider', 'auth') or user_id = ${uid}); `
       + `delete from user_companies where user_id = ${uid}; delete from users where id = ${uid}`);
