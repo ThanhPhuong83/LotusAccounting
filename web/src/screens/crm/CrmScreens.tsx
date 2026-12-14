@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react';
 import { BellRing, CalendarClock, Check, FileText, List, Plus, RefreshCw, Save, ShoppingCart, Trash2, Trophy, UserPlus, X } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
@@ -11,15 +11,20 @@ import { can, getSession } from '../../lib/session';
 import type { OrderPrefill } from '../trade/OrderScreen';
 import { ContactDialog, contactOptions, useContacts } from './CrmContactScreens';
 
-export const STAGES = [
-  { key: 'new', label: 'Mới' },
-  { key: 'qualified', label: 'Đủ điều kiện' },
-  { key: 'proposal', label: 'Đã báo giá' },
-  { key: 'negotiation', label: 'Thương lượng' },
-  { key: 'won', label: 'Thành công' },
-  { key: 'lost', label: 'Không thành' },
-] as const;
-const STAGE_LABEL: Record<string, string> = Object.fromEntries(STAGES.map((s) => [s.key, s.label]));
+/** Quy trình bán hàng + giai đoạn cấu hình được (226). won / lost: hai giai đoạn kết thúc cố định mã. */
+export type CrmStage = {
+  id: number; pipeline_id: number; code: string; name: string; kind: 'open' | 'won' | 'lost'; probability: number; sort: number; color: string | null;
+  stale_days: number | null; is_active: boolean; opportunities: number;
+};
+export type Pipeline = { id: number; code: string; name: string; is_default: boolean; is_active: boolean; opportunities: number; stages: CrmStage[] };
+
+export function usePipelines(version = 0) {
+  const [rows, setRows] = useState<Pipeline[]>([]);
+  useEffect(() => { get<Pipeline[]>('/crm/pipelines').then(setRows, (e) => toast(errorText(e), 'error')); }, [version]);
+  return rows;
+}
+export const stStyle = (color?: string | null) => (color ? ({ '--st': color } as CSSProperties) : undefined);
+const openStages = (p?: Pipeline) => (p?.stages ?? []).filter((x) => x.kind === 'open' && x.is_active).sort((a, b) => a.sort - b.sort);
 const KINDS: Record<string, string> = { call: 'Gọi điện', meeting: 'Gặp mặt', email: 'Email', task: 'Việc cần làm', note: 'Ghi chú' };
 
 type Opp = {
@@ -27,6 +32,7 @@ type Opp = {
   email: string | null; source: string | null; stage: string; expected_value: number; probability: number; weighted_value: number;
   expected_close: string | null; owner_name: string | null; order_id: number | null; order_no: string | null; lost_reason: string | null;
   next_activity: string | null; overdue: number; created_at: string;
+  pipeline_id: number | null; stage_name: string | null; stage_color: string | null; stage_kind: string | null; stale_days: number | null;
 };
 type Activity = {
   id: number; kind: string; subject: string; due_at: string | null; done: boolean; note: string | null; created_at: string; user_name: string | null;
@@ -35,6 +41,7 @@ type Activity = {
 };
 
 type Owner = { id: number; username: string; full_name: string; email: string | null };
+type StageHist = { from_stage: string | null; to_stage: string; changed_at: string; user_name: string | null; from_name: string | null; to_name: string | null };
 
 /** Người dùng chọn được làm người phụ trách / người thực hiện (vào được đơn vị đang làm việc). */
 function useOwners() {
@@ -58,11 +65,16 @@ export function PipelineScreen() {
   const [owner, setOwner] = useState<string | null>(null);
   const ownerOpts = useOwners();
   const canEdit = can('crm.edit');
+  const pipelines = usePipelines();
+  const [pipeId, setPipeId] = useState<number | null>(null);
+  useEffect(() => { if (pipeId === null && pipelines.length) setPipeId((pipelines.find((x) => x.is_default) ?? pipelines[0]).id); }, [pipelines, pipeId]);
+  const pipe = pipelines.find((x) => x.id === pipeId);
 
   const load = async () => {
+    if (pipeId === null) return;
     setLoading(true);
     try {
-      setRows(await get<Opp[]>('/crm/opportunities', { q: q || null, open: showClosed ? null : true, ownerId: owner ? Number(owner) : null }));
+      setRows(await get<Opp[]>('/crm/opportunities', { q: q || null, open: showClosed ? null : true, ownerId: owner ? Number(owner) : null, pipelineId: pipeId }));
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -72,7 +84,7 @@ export function PipelineScreen() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showClosed, owner]);
+  }, [showClosed, owner, pipeId]);
 
   async function moveTo(id: number, stage: string) {
     const o = rows.find((r) => r.id === id);
@@ -90,12 +102,15 @@ export function PipelineScreen() {
     }
   }
 
-  const stages = showClosed ? STAGES : STAGES.filter((s) => s.key !== 'lost');
+  const stages = (pipe?.stages ?? []).filter((x) => (x.is_active || rows.some((r) => r.stage === x.code)) && (x.kind !== 'lost' || showClosed))
+    .sort((a, b) => a.sort - b.sort);
   const columns = useMemo<Column<Opp>[]>(() => [
     { key: 'code', title: 'Mã', width: 100, render: (r) => <span className="link">{r.code}</span> },
     { key: 'name', title: 'Cơ hội', width: 240 },
     { key: 'customer', title: 'Khách hàng', width: 210 },
-    { key: 'stage', title: 'Giai đoạn', width: 116, value: (r) => STAGE_LABEL[r.stage], render: (r) => <span className={'badge stage-' + r.stage}>{STAGE_LABEL[r.stage]}</span> },
+    { key: 'stage', title: 'Giai đoạn', width: 130, value: (r) => r.stage_name ?? r.stage,
+      render: (r) => <span className="badge stage-x" style={stStyle(r.stage_color)}>{r.stage_name ?? r.stage}</span> },
+    { key: 'stale_days', title: 'Đứng yên', width: 80, align: 'right', value: (r) => (r.stale_days ? `${r.stale_days} ngày` : ''), cellClass: () => 'text-err' },
     { key: 'expected_value', title: 'Giá trị dự kiến', type: 'money', width: 130, total: true },
     { key: 'probability', title: 'Xác suất', width: 76, align: 'right', value: (r) => `${r.probability}%` },
     { key: 'weighted_value', title: 'Giá trị quy đổi', type: 'money', width: 130, total: true },
@@ -114,6 +129,11 @@ export function PipelineScreen() {
         <button className="btn" onClick={load}><RefreshCw size={14} /> Tải lại</button>
         <label className="tb-field fld-check"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Gồm cơ hội đã đóng</label>
         <span className="w-220"><Combo value={owner} options={ownerOpts} onChange={setOwner} allowClear placeholder="Mọi người phụ trách" /></span>
+        {pipelines.filter((x) => x.is_active).length > 1 && (
+          <select className="inp tb-select" value={pipeId ?? ''} onChange={(e) => setPipeId(Number(e.target.value))} data-testid="opp-pipeline-filter" aria-label="Quy trình">
+            {pipelines.filter((x) => x.is_active).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        )}
         <span className="toolbar-sep" />
         <div className="seg">
           <button className={view === 'board' ? 'on' : ''} onClick={() => setView('board')}>Bảng</button>
@@ -127,14 +147,14 @@ export function PipelineScreen() {
         ) : (
           <div className="kanban">
             {stages.map((s) => {
-              const list = rows.filter((r) => r.stage === s.key);
+              const list = rows.filter((r) => r.stage === s.code);
               return (
-                <div key={s.key} className={'kb-col' + (dragOver === s.key ? ' kb-over' : '')}
-                  onDragOver={(e) => { if (canEdit) { e.preventDefault(); setDragOver(s.key); } }}
+                <div key={s.code} className={'kb-col' + (dragOver === s.code ? ' kb-over' : '')} data-testid={`kb-col-${s.code}`}
+                  onDragOver={(e) => { if (canEdit) { e.preventDefault(); setDragOver(s.code); } }}
                   onDragLeave={() => setDragOver(null)}
-                  onDrop={(e: DragEvent) => { setDragOver(null); moveTo(Number(e.dataTransfer.getData('text/plain')), s.key); }}>
+                  onDrop={(e: DragEvent) => { setDragOver(null); moveTo(Number(e.dataTransfer.getData('text/plain')), s.code); }}>
                   <div className="kb-head">
-                    <span className={'kb-dot stage-' + s.key} /> {s.label} <span className="muted">({list.length})</span>
+                    <span className="kb-dot stage-x" style={stStyle(s.color)} /> {s.name} <span className="muted">({list.length})</span>
                     <span className="kb-sum">{fmtMoney(list.reduce((a, r) => a + Number(r.expected_value), 0))}</span>
                   </div>
                   <div className="kb-list">
@@ -151,6 +171,7 @@ export function PipelineScreen() {
                           <div className={'small ' + (r.overdue ? 'text-err' : 'muted')}><CalendarClock size={12} /> {r.overdue ? `${r.overdue} việc quá hạn` : fmtDateTime(r.next_activity)}</div>
                         )}
                         {r.order_no && <div className="small text-ok"><ShoppingCart size={12} /> {r.order_no}</div>}
+                        {!!r.stale_days && <div className="small text-err" data-testid={`kb-stale-${r.id}`}>Đứng yên {r.stale_days} ngày</div>}
                       </div>
                     ))}
                     {list.length === 0 && <div className="kb-empty muted small">Kéo thẻ vào đây</div>}
@@ -171,18 +192,28 @@ export function PipelineScreen() {
 type OppForm = {
   code: string; name: string; partner_id: number | null; contact_name: string; company_name: string; phone: string; email: string; source: string;
   stage: string; expected_value: number | null; probability: number | null; expected_close: string | null; note: string; contact_id: number | null;
+  pipeline_id: number | null;
 };
 
 function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onClose: () => void; onChanged: () => void }) {
   const partners = useCatalog('partners');
   const partnerOpts = useMemo<ComboOption[]>(() => partners.filter((p) => p.is_customer && p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
   const [curId, setCurId] = useState(id);
-  const [f, setF] = useState<OppForm>({ code: '', name: '', partner_id: null, contact_name: '', company_name: '', phone: '', email: '', source: '', stage: 'new', expected_value: 0, probability: null, expected_close: null, note: '', contact_id: null });
+  const [f, setF] = useState<OppForm>({ code: '', name: '', partner_id: null, contact_name: '', company_name: '', phone: '', email: '', source: '', stage: '', expected_value: 0, probability: null, expected_close: null, note: '', contact_id: null, pipeline_id: null });
   const [extra, setExtra] = useState<{ order_id: number | null; order_no: string | null; order_kind?: string | null; owner_id: number | null; owner_name: string | null; lost_reason: string | null }>({ order_id: null, order_no: null, order_kind: null, owner_id: null, owner_name: null, lost_reason: null });
   const [acts, setActs] = useState<Activity[]>([]);
   const [newAct, setNewAct] = useState<{ kind: string; subject: string; due_at: string; user_id: string | null }>({ kind: 'call', subject: '', due_at: '', user_id: null });
   const ownerOpts = useOwners();
   const [ctVersion, setCtVersion] = useState(0);
+  const [hist, setHist] = useState<StageHist[]>([]);
+  const pipelines = usePipelines();
+  const pipe = pipelines.find((x) => x.id === f.pipeline_id);
+  // Cơ hội mới: quy trình mặc định, giai đoạn mở đầu tiên.
+  useEffect(() => {
+    if (curId !== null || f.pipeline_id !== null || !pipelines.length) return;
+    const d = pipelines.find((x) => x.is_default) ?? pipelines[0];
+    setF((x) => ({ ...x, pipeline_id: d.id, stage: openStages(d)[0]?.code ?? '' }));
+  }, [pipelines]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [ctNew, setCtNew] = useState(false);
   const contacts = useContacts(f.partner_id, ctVersion);
   const [err, setErr] = useState('');
@@ -191,12 +222,14 @@ function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onCl
 
   const load = async (oid: number) => {
     try {
-      const d = await get<{ opportunity: Record<string, unknown>; activities: Activity[] }>(`/crm/opportunities/${oid}`);
+      const d = await get<{ opportunity: Record<string, unknown>; activities: Activity[]; history?: StageHist[] }>(`/crm/opportunities/${oid}`);
       const o = d.opportunity;
       const s = (k: string) => (o[k] as string | null) ?? '';
       setF({ code: s('code'), name: s('name'), partner_id: (o.partner_id as number | null) ?? null, contact_name: s('contact_name'), company_name: s('company_name'),
         phone: s('phone'), email: s('email'), source: s('source'), stage: s('stage'), expected_value: Number(o.expected_value), probability: Number(o.probability),
-        expected_close: o.expected_close ? String(o.expected_close).slice(0, 10) : null, note: s('note'), contact_id: (o.contact_id as number | null) ?? null });
+        expected_close: o.expected_close ? String(o.expected_close).slice(0, 10) : null, note: s('note'), contact_id: (o.contact_id as number | null) ?? null,
+        pipeline_id: (o.pipeline_id as number | null) ?? null });
+      setHist(d.history ?? []);
       setExtra({ order_id: (o.order_id as number | null) ?? null, order_no: (o.order_no as string | null) ?? null, order_kind: (o.order_kind as string | null) ?? null, owner_id: (o.owner_id as number | null) ?? null, owner_name: (o.owner_name as string | null) ?? null, lost_reason: (o.lost_reason as string | null) ?? null });
       setActs(d.activities);
     } catch (e) {
@@ -306,10 +339,18 @@ function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onCl
             <label className="fld">Người liên hệ<input className="inp" value={f.contact_name} onChange={(e) => set({ contact_name: e.target.value })} /></label>
             <label className="fld">Điện thoại<input className="inp" value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></label>
             <label className="fld">Email<input className="inp" value={f.email} onChange={(e) => set({ email: e.target.value })} /></label>
+            {pipelines.filter((x) => x.is_active || x.id === f.pipeline_id).length > 1 && (
+              <label className="fld">Quy trình
+                <select className="inp" value={f.pipeline_id ?? ''} disabled={closed} data-testid="opp-pipeline"
+                  onChange={(e) => { const np = pipelines.find((x) => x.id === Number(e.target.value)); set({ pipeline_id: np?.id ?? null, stage: openStages(np)[0]?.code ?? '', probability: null }); }}>
+                  {pipelines.filter((x) => x.is_active || x.id === f.pipeline_id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </label>
+            )}
             <label className="fld">Giai đoạn
-              <select className="inp" value={f.stage} onChange={(e) => set({ stage: e.target.value, probability: null })} disabled={curId !== null && closed}>
-                {STAGES.filter((s) => s.key !== 'lost').map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-                {f.stage === 'lost' && <option value="lost">Không thành</option>}
+              <select className="inp" value={f.stage} onChange={(e) => set({ stage: e.target.value, probability: null })} disabled={curId !== null && closed} data-testid="opp-stage">
+                {(pipe?.stages ?? []).filter((x) => (x.kind !== 'lost' && x.is_active) || x.code === f.stage).sort((a, b) => a.sort - b.sort)
+                  .map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
               </select>
             </label>
             <label className="fld">Xác suất (%)<MoneyInput value={f.probability} onChange={(v) => set({ probability: v })} placeholder="theo giai đoạn" /></label>
@@ -335,7 +376,8 @@ function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onCl
                   if (reason?.trim()) action(() => post(`/crm/opportunities/${curId}/stage`, { stage: 'lost', lost_reason: reason.trim() }), 'Đã đóng cơ hội.');
                 }}><X size={13} /> Không thành</button>
               )}
-              {closed && <button className="btn btn-sm" disabled={!canEdit} onClick={() => action(() => post(`/crm/opportunities/${curId}/stage`, { stage: 'negotiation' }), 'Đã mở lại cơ hội.')}>Mở lại</button>}
+              {closed && <button className="btn btn-sm" disabled={!canEdit || !openStages(pipe).length}
+                onClick={() => action(() => post(`/crm/opportunities/${curId}/stage`, { stage: openStages(pipe)[openStages(pipe).length - 1].code }), 'Đã mở lại cơ hội.')}>Mở lại</button>}
               {extra.order_no && extra.order_kind === 'QT' ? (
                 <span className="badge" title="Chốt đơn ở màn Báo giá (Lập đơn đặt hàng) — cơ hội tự chuyển Thắng"><FileText size={12} /> Báo giá {extra.order_no}</span>
               ) : extra.order_no ? (
@@ -384,6 +426,16 @@ function OpportunityDialog({ id, onClose, onChanged }: { id: number | null; onCl
             })}
             {acts.length === 0 && <div className="muted small">Chưa có hoạt động. Thêm lịch gọi điện, gặp mặt để không bỏ sót khách.</div>}
           </div>
+          {hist.length > 0 && (
+            <div data-testid="opp-history" style={{ marginTop: 12 }}>
+              <div className="card-title">Lịch sử giai đoạn</div>
+              {hist.map((h, i) => (
+                <div key={i} className="small" style={{ padding: '2px 0' }}>
+                  {fmtDateTime(h.changed_at)} · {h.from_stage ? <>{h.from_name ?? h.from_stage} → </> : 'Tạo ở '}<b>{h.to_name ?? h.to_stage}</b>{h.user_name ? <span className="muted"> · {h.user_name}</span> : null}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
       {ctNew && <ContactDialog contact={null} partnerId={f.partner_id} onClose={() => setCtNew(false)}
@@ -477,39 +529,55 @@ type Summary = {
 
 export function CrmOverviewScreen() {
   const [s, setS] = useState<Summary | null>(null);
+  const [dur, setDur] = useState<{ stage: string; count: number; avg_days: number }[]>([]);
+  const pipelines = usePipelines();
+  const [pipeId, setPipeId] = useState<number | null>(null);
+  useEffect(() => { if (pipeId === null && pipelines.length) setPipeId((pipelines.find((x) => x.is_default) ?? pipelines[0]).id); }, [pipelines, pipeId]);
   useEffect(() => {
-    get<Summary>('/crm/summary').then(setS, (e) => toast(errorText(e), 'error'));
-  }, []);
+    if (pipeId === null) return;
+    get<Summary>('/crm/summary', { pipelineId: pipeId }).then(setS, (e) => toast(errorText(e), 'error'));
+    get<typeof dur>('/crm/stage-durations', { pipeline_id: pipeId }).then(setDur, () => setDur([]));
+  }, [pipeId]);
   if (!s) return <div className="page-pad muted">Đang tải…</div>;
-  const openStages = STAGES.filter((x) => x.key !== 'won' && x.key !== 'lost');
+  const pipe = pipelines.find((x) => x.id === pipeId);
+  const opens = openStages(pipe);
   const by = (k: string) => s.stages.find((x) => x.stage === k) ?? { count: 0, value: 0, weighted: 0 };
-  const pipeline = openStages.reduce((a, x) => a + Number(by(x.key).value), 0);
-  const weighted = openStages.reduce((a, x) => a + Number(by(x.key).weighted), 0);
-  const max = Math.max(1, ...openStages.map((x) => Number(by(x.key).value)));
+  const pipeline = opens.reduce((a, x) => a + Number(by(x.code).value), 0);
+  const weighted = opens.reduce((a, x) => a + Number(by(x.code).weighted), 0);
+  const max = Math.max(1, ...opens.map((x) => Number(by(x.code).value)));
   return (
     <div className="page-pad crm-overview">
+      {pipelines.filter((x) => x.is_active).length > 1 && (
+        <div className="toolbar" style={{ padding: 0, marginBottom: 8 }}>
+          <select className="inp tb-select" value={pipeId ?? ''} onChange={(e) => setPipeId(Number(e.target.value))} aria-label="Quy trình">
+            {pipelines.filter((x) => x.is_active).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </div>
+      )}
       <div className="kpi-row">
-        <div className="kpi"><div className="muted small">Cơ hội đang mở</div><b>{openStages.reduce((a, x) => a + Number(by(x.key).count), 0)}</b><span className="muted small">{fmtMoney(pipeline)} đ</span></div>
+        <div className="kpi"><div className="muted small">Cơ hội đang mở</div><b>{opens.reduce((a, x) => a + Number(by(x.code).count), 0)}</b><span className="muted small">{fmtMoney(pipeline)} đ</span></div>
         <div className="kpi"><div className="muted small">Doanh số quy đổi theo xác suất</div><b>{fmtMoney(weighted)}</b><span className="muted small">đồng</span></div>
         <div className="kpi"><div className="muted small">Tỷ lệ thành công 12 tháng</div><b>{s.win_rate === null ? '—' : `${s.win_rate}%`}</b><span className="muted small">{s.won} thành / {s.lost} không thành</span></div>
         <div className="kpi"><div className="muted small">Việc hôm nay / quá hạn</div><b>{s.today_activities} / <span className={s.overdue_activities ? 'text-err' : ''}>{s.overdue_activities}</span></b>
           <button className="link-btn pj-link small" onClick={() => drillTo('crm/activities', {})}>Xem lịch</button></div>
       </div>
       <div className="card">
-        <div className="card-title">Phễu bán hàng (giá trị dự kiến theo giai đoạn)</div>
+        <div className="card-title">Phễu bán hàng (giá trị dự kiến theo giai đoạn){pipe ? ` — ${pipe.name}` : ''}</div>
         <div className="funnel">
-          {openStages.map((x) => {
-            const v = by(x.key);
+          {opens.map((x) => {
+            const v = by(x.code);
+            const d = dur.find((y) => y.stage === x.code);
             return (
-              <div key={x.key} className="funnel-row" title={`${x.label}: ${v.count} cơ hội, ${fmtMoney(v.value)} đ (quy đổi ${fmtMoney(v.weighted)} đ)`}>
-                <span className="funnel-label">{x.label}</span>
-                <span className="funnel-bar"><span className={'stage-' + x.key} style={{ width: `${(Number(v.value) / max) * 100}%` }} /></span>
+              <div key={x.code} className="funnel-row" title={`${x.name}: ${v.count} cơ hội, ${fmtMoney(v.value)} đ (quy đổi ${fmtMoney(v.weighted)} đ)`}>
+                <span className="funnel-label">{x.name}</span>
+                <span className="funnel-bar"><span className="stage-x" style={{ ...stStyle(x.color), width: `${(Number(v.value) / max) * 100}%` }} /></span>
                 <span className="funnel-val">{fmtMoney(v.value)}</span>
-                <span className="muted small funnel-n">{v.count} cơ hội</span>
+                <span className="muted small funnel-n">{v.count} cơ hội{d ? ` · TB ${d.avg_days} ngày` : ''}</span>
               </div>
             );
           })}
         </div>
+        <div className="muted small">TB … ngày: thời gian trung bình cơ hội nằm ở giai đoạn trước khi chuyển tiếp (12 tháng gần nhất) — giai đoạn lâu nhất là chỗ cần thúc đẩy.</div>
         <button className="link-btn pj-link" onClick={() => drillTo('crm/pipeline', {})}>Mở bảng cơ hội →</button>
       </div>
     </div>

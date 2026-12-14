@@ -99,6 +99,7 @@ import { ConstructionScreen } from './project/ConstructionScreen';
 import { CustomerSegmentScreen, SalesPerformanceScreen } from './crm/CrmExtraScreens';
 import { ContactsScreen } from './crm/CrmContactScreens';
 import { LeadsScreen } from './crm/CrmLeadScreens';
+import { PipelinesScreen } from './crm/CrmPipelineScreens';
 import { AnomalyScreen, InsightScreen } from './assistant/AiExtraScreens';
 import { AiAdminScreen } from './assistant/AiAdminScreen';
 import { AuditLogScreen, BackupScreen, CompanySettingsScreen } from './system/SystemExtraScreens';
@@ -508,6 +509,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'crm/segments', title: 'Phân hạng khách hàng', module: 'crm', group: 'Báo cáo', perm: 'crm.view', keywords: 'rfm vip than thiet roi bo lau khong mua cham soc', render: () => <CustomerSegmentScreen /> },
   { key: 'crm/performance', title: 'Hiệu quả bán hàng', module: 'crm', group: 'Báo cáo', perm: 'crm.view', keywords: 'ty le thang nhan vien phu trach nguon khach ly do that bai', render: () => <SalesPerformanceScreen /> },
   { key: 'crm/contacts', title: 'Người liên hệ', module: 'crm', group: 'Danh mục', perm: 'crm.view', keywords: 'danh ba lien he chuc vu sinh nhat nguoi quyet dinh', render: () => <ContactsScreen /> },
+  { key: 'crm/pipelines', title: 'Quy trình bán hàng', module: 'crm', group: 'Danh mục', perm: 'sys.admin', keywords: 'giai doan pheu xac suat dung yen cau hinh', render: () => <PipelinesScreen /> },
   { key: 'crm/customers', title: 'Khách hàng', module: 'crm', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={partnerCatalog('customer')} /> },
 
   { key: 'ai/assistant', title: 'Hỏi đáp số liệu', module: 'ai', group: 'Trợ lý', perm: 'ai.use', keywords: 'ai claude chat hoi dap tro ly', render: () => <AssistantScreen /> },

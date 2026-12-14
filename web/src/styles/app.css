@@ -578,6 +578,7 @@ td.cell-done { background: var(--ok-bg) !important; }
 .budget-grid .inp { height: 28px; }
 
 /* CRM: bảng giai đoạn */
+.stage-x { --st: #8a948c; }
 .stage-new { --st: #8a948c; }
 .stage-qualified { --st: #5b7fa6; }
 .stage-proposal { --st: #4f8f88; }

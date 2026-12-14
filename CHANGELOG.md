@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-14 — CRM: quy trình bán hàng và giai đoạn cấu hình được
+- Màn mới **CRM › Quy trình bán hàng** (quản trị): mỗi đơn vị có thể có nhiều quy trình (VD bán lẻ, dự án), chọn một quy trình mặc định. Mỗi quy trình có các giai đoạn tự đặt: tên, mã, xác suất mặc định, thứ tự, màu, **số ngày đứng yên tối đa** (quá thì cảnh báo); tắt / xoá giai đoạn không dùng (giai đoạn đang có cơ hội không xoá được). Hai giai đoạn kết thúc *Thành công* / *Không thành* có sẵn trong mọi quy trình (đổi tên được, không xoá).
+- Dữ liệu cũ: mỗi đơn vị có sẵn quy trình "Mặc định" với 6 giai đoạn như trước, cơ hội cũ gắn quy trình này — không đổi cách dùng.
+- **Cơ hội bán hàng**: chọn quy trình, giai đoạn theo quy trình đó (xác suất mặc định theo giai đoạn); bảng Kanban có cột theo giai đoạn cấu hình, lọc theo quy trình, thẻ hiện **"Đứng yên N ngày"**. Hồ sơ cơ hội có **lịch sử chuyển giai đoạn** (lúc nào, ai đổi — ghi cả khi lập đơn hàng tự chuyển Thành công).
+- **Tổng quan bán hàng** theo quy trình, phễu hiện **thời gian trung bình** cơ hội nằm ở mỗi giai đoạn (12 tháng) để thấy chỗ bị tắc. Khách tiềm năng chuyển thành cơ hội vào giai đoạn đầu của quy trình mặc định.
+
 ## 2026-12-14 — CRM: khách tiềm năng (lead)
 - Màn mới **CRM › Khách tiềm năng**: tiếp nhận khách chưa có trong danh mục (công ty, người liên hệ, chức vụ, MST, điện thoại, email, địa chỉ, nguồn, nhu cầu, giá trị dự kiến, người phụ trách), mã tự cấp LDyyMMnnn. Trạng thái **Mới → Đã liên hệ → Đủ điều kiện**, **Loại** (bắt buộc lý do, mở lại được). Lọc theo trạng thái / người phụ trách / tìm kiếm; chọn nhiều dòng để **phân bổ** cho một người phụ trách.
 - **Phát hiện trùng**: ngay khi nhập điện thoại / email / MST, phần mềm cảnh báo bản ghi có thể trùng trong khách tiềm năng khác, khách hàng và người liên hệ (điện thoại so không phân biệt cách viết 0… / +84… / dấu cách, email không phân biệt hoa thường). Chỉ cảnh báo, không chặn lưu.

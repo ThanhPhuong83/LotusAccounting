@@ -17,6 +17,15 @@ public sealed record LeadConvertInput(int? PartnerId, bool CreateContact = true,
 
 public sealed record LeadStatusInput(string Status, string? Reason);
 
+/// <summary>Quy trình bán hàng (226).</summary>
+public sealed record PipelineInput(string? Code, string? Name, bool IsDefault, bool IsActive = true);
+
+/// <summary>Giai đoạn (226). Code chỉ dùng khi thêm (không đổi sau); won / lost là giai đoạn kết thúc cố định.</summary>
+public sealed record CrmStageInput(string? Code, string? Name, int Probability, int Sort, string? Color, int? StaleDays, bool IsActive = true);
+
+/// <summary>Một lần đổi giai đoạn trong lịch sử (226).</summary>
+public sealed record StageChange(int OpportunityId, string? FromStage, string ToStage, DateTime ChangedAt);
+
 /// <summary>Quy tắc thuần của CRM (224–227): người liên hệ, chuẩn hoá điện thoại / email để tìm trùng.</summary>
 public static class CrmRules
 {
@@ -102,6 +111,74 @@ public static class CrmRules
 
     /// <summary>Khoá so trùng điện thoại trong SQL: 9 chữ số cuối (gộp 0xxx / +84xxx / 84xxx).</summary>
     public static string? PhoneTail(string? s) => PhoneKey(s) is { } k ? k[^Math.Min(9, k.Length)..] : null;
+
+    public const string Won = "won";
+    public const string Lost = "lost";
+    private static readonly Regex CodeRe = new("^[a-z0-9_]{1,20}$", RegexOptions.Compiled);
+    private static readonly Regex PipeCodeRe = new("^[A-Za-z0-9_-]{1,20}$", RegexOptions.Compiled);
+
+    public static PipelineInput ValidatePipeline(PipelineInput i, bool creating)
+    {
+        var name = T(i.Name, 100, "Tên quy trình") ?? throw new ErpException("Nhập tên quy trình.");
+        var code = creating ? (T(i.Code, 20, "Mã quy trình") ?? throw new ErpException("Nhập mã quy trình.")).ToUpperInvariant() : i.Code;
+        if (creating && !PipeCodeRe.IsMatch(code!)) throw new ErpException("Mã quy trình chỉ gồm chữ, số, - và _ (không dấu, không khoảng trắng).");
+        if (i.IsDefault && !i.IsActive) throw new ErpException("Quy trình mặc định phải đang dùng.");
+        return i with { Code = code, Name = name };
+    }
+
+    /// <summary>Kiểm giai đoạn. kind: open / won / lost (won / lost: xác suất cố định 100 / 0, luôn dùng).</summary>
+    public static CrmStageInput ValidateStage(CrmStageInput i, string kind, bool creating)
+    {
+        var name = T(i.Name, 100, "Tên giai đoạn") ?? throw new ErpException("Nhập tên giai đoạn.");
+        string? code = i.Code;
+        if (creating)
+        {
+            code = (T(i.Code, 20, "Mã giai đoạn") ?? throw new ErpException("Nhập mã giai đoạn.")).ToLowerInvariant();
+            if (!CodeRe.IsMatch(code)) throw new ErpException("Mã giai đoạn chỉ gồm chữ thường không dấu, số và _ (VD khao_sat).");
+            if (code is Won or Lost) throw new ErpException("Mã won / lost dành cho hai giai đoạn kết thúc có sẵn.");
+        }
+        if (i.Probability is < 0 or > 100) throw new ErpException("Xác suất từ 0 đến 100%.");
+        if (i.Color is { Length: > 0 } c && !Regex.IsMatch(c, "^#[0-9a-fA-F]{6}$")) throw new ErpException("Màu dạng #RRGGBB.");
+        if (i.StaleDays is < 1 or > 3650) throw new ErpException("Số ngày đứng yên tối đa từ 1 đến 3650 (để trống = không cảnh báo).");
+        if (i.Sort is < 0 or > 999) throw new ErpException("Thứ tự từ 0 đến 999.");
+        return kind switch
+        {
+            "won" => i with { Name = name, Code = code, Probability = 100, IsActive = true, StaleDays = null },
+            "lost" => i with { Name = name, Code = code, Probability = 0, IsActive = true, StaleDays = null },
+            _ => i with { Name = name, Code = code, Color = string.IsNullOrWhiteSpace(i.Color) ? null : i.Color },
+        };
+    }
+
+    /// <summary>Cơ hội "đứng yên" quá số ngày tối đa của giai đoạn đang mở.</summary>
+    public static int? StaleDays(string kind, int? limit, DateTime? changedAt, DateTime now)
+    {
+        if (kind != "open" || limit is not int l || changedAt is not DateTime at) return null;
+        var days = (int)Math.Floor((now - at).TotalDays);
+        return days > l ? days : null;
+    }
+
+    /// <summary>
+    /// Thời gian trung bình (ngày) cơ hội nằm ở mỗi giai đoạn: từ lúc vào đến lần đổi kế tiếp. Giai đoạn chưa rời (đang ở) tính đến hiện tại nếu
+    /// <paramref name="includeOpen"/>. Trả mã giai đoạn → (số lượt, trung bình ngày).
+    /// </summary>
+    public static Dictionary<string, (int Count, decimal AvgDays)> StageDurations(IEnumerable<StageChange> changes, DateTime now, bool includeOpen = false)
+    {
+        var acc = new Dictionary<string, (int N, double Days)>();
+        foreach (var g in changes.GroupBy(c => c.OpportunityId))
+        {
+            var list = g.OrderBy(c => c.ChangedAt).ToList();
+            for (var k = 0; k < list.Count; k++)
+            {
+                var stage = list[k].ToStage;
+                if (stage is Won or Lost) continue;
+                DateTime? end = k + 1 < list.Count ? list[k + 1].ChangedAt : includeOpen ? now : null;
+                if (end is not DateTime e) continue;
+                var cur = acc.GetValueOrDefault(stage);
+                acc[stage] = (cur.N + 1, cur.Days + (e - list[k].ChangedAt).TotalDays);
+            }
+        }
+        return acc.ToDictionary(x => x.Key, x => (x.Value.N, Math.Round((decimal)(x.Value.Days / x.Value.N), 1)));
+    }
 
     public static ContactInput ValidateContact(ContactInput i, DateTime today)
     {

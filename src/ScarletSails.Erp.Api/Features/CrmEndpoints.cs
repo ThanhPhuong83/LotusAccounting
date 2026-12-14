@@ -7,7 +7,8 @@ namespace ScarletSails.Erp.Api.Features;
 
 public sealed record OpportunityInput(
     string? Code, string Name, int? PartnerId, string? ContactName, string? CompanyName, string? Phone, string? Email,
-    string? Source, string Stage, decimal ExpectedValue, int? Probability, DateTime? ExpectedClose, int? OwnerId, string? Note, int? ContactId = null);
+    string? Source, string Stage, decimal ExpectedValue, int? Probability, DateTime? ExpectedClose, int? OwnerId, string? Note, int? ContactId = null,
+    int? PipelineId = null);
 public sealed record StageInput(string Stage, string? LostReason);
 public sealed record LinkOrderInput(int OrderId);
 /// <param name="UserId">Người thực hiện (nhận thư nhắc khi quá hạn); trống = người phụ trách cơ hội, không có thì người tạo.</param>
@@ -18,20 +19,16 @@ public sealed record ActivityInput(int? OpportunityId, int? PartnerId, string Ki
 /// <summary>CRM: cơ hội bán hàng theo giai đoạn, hoạt động chăm sóc khách, liên kết sang đơn đặt hàng.</summary>
 public static class CrmEndpoints
 {
-    public static readonly string[] Stages = ["new", "qualified", "proposal", "negotiation", "won", "lost"];
-    private static readonly Dictionary<string, int> DefaultProbability = new()
-    {
-        ["new"] = 10, ["qualified"] = 30, ["proposal"] = 50, ["negotiation"] = 75, ["won"] = 100, ["lost"] = 0,
-    };
     private static readonly string[] Kinds = ["call", "meeting", "email", "task", "note"];
 
     public static void Map(RouteGroupBuilder api)
     {
         var g = api.MapGroup("/crm").RequireAuthorization().CompanyScope();
 
-        g.MapGet("/opportunities", async (HttpContext ctx, Db db, string? stage, int? ownerId, string? q, bool? open) =>
+        g.MapGet("/opportunities", async (HttpContext ctx, Db db, string? stage, int? ownerId, string? q, bool? open, int? pipelineId) =>
         {
             await using var conn = await db.OpenAsync();
+            await CrmPipelineEndpoints.EnsureDefaultAsync(conn, null, ctx.CompanyId());
             return Results.Ok(await conn.QueryAsync("""
                 select o.id, o.code, o.name, o.partner_id, p.code as partner_code, coalesce(p.name, o.company_name) as customer,
                        o.contact_name, o.phone, o.email, o.source, o.stage, o.expected_value, o.probability,
@@ -39,19 +36,23 @@ public static class CrmEndpoints
                        o.expected_close::timestamp as expected_close, o.owner_id, u.full_name as owner_name,
                        o.order_id, ord.order_no, o.lost_reason, o.created_at, o.closed_at,
                        (select min(a.due_at) from crm_activities a where a.opportunity_id = o.id and not a.done) as next_activity,
-                       (select count(*) from crm_activities a where a.opportunity_id = o.id and not a.done and a.due_at < now()) as overdue
+                       (select count(*) from crm_activities a where a.opportunity_id = o.id and not a.done and a.due_at < now()) as overdue,
+                       o.pipeline_id, st.name as stage_name, st.color as stage_color, st.kind as stage_kind, o.stage_changed_at,
+                       case when st.kind = 'open' and st.stale_days is not null and o.stage_changed_at < now() - make_interval(days => st.stale_days)
+                            then floor(extract(epoch from now() - o.stage_changed_at) / 86400)::int end as stale_days
                 from crm_opportunities o
+                left join crm_stages st on st.pipeline_id = o.pipeline_id and st.code = o.stage
                 left join partners p on p.id = o.partner_id
                 left join users u on u.id = o.owner_id
                 left join orders ord on ord.id = o.order_id
                 where o.company_id = @companyId
-                  and (@stage::text is null or o.stage = @stage)
+                  and (@stage::text is null or o.stage = @stage) and (@pipelineId::int is null or o.pipeline_id = @pipelineId)
                   and (@ownerId::int is null or o.owner_id = @ownerId)
                   and (@open::boolean is null or (@open and o.stage not in ('won','lost')) or (not @open and o.stage in ('won','lost')))
                   and (@q::text is null or o.name ilike '%' || @q || '%' or o.code ilike '%' || @q || '%'
                        or coalesce(p.name, o.company_name, '') ilike '%' || @q || '%' or coalesce(o.contact_name, '') ilike '%' || @q || '%')
                 order by o.id desc
-                """, new { companyId = ctx.CompanyId(), stage, ownerId, q = string.IsNullOrWhiteSpace(q) ? null : q.Trim(), open }));
+                """, new { companyId = ctx.CompanyId(), stage, ownerId, q = string.IsNullOrWhiteSpace(q) ? null : q.Trim(), open, pipelineId }));
         }).RequirePerm(Perm.CrmView);
 
         g.MapGet("/opportunities/{id:int}", async (HttpContext ctx, Db db, int id) =>
@@ -70,7 +71,14 @@ public static class CrmEndpoints
                 from crm_activities a left join users u on u.id = a.user_id left join crm_contacts ct on ct.id = a.contact_id
                 where a.opportunity_id = @id order by coalesce(a.due_at, a.created_at) desc
                 """, new { id });
-            return Results.Ok(new { opportunity = o, activities = acts });
+            var history = await conn.QueryAsync("""
+                select h.from_stage, h.to_stage, h.changed_at, u.full_name as user_name, sf.name as from_name, stt.name as to_name
+                from crm_stage_history h join crm_opportunities o on o.id = h.opportunity_id left join users u on u.id = h.user_id
+                left join crm_stages sf on sf.pipeline_id = o.pipeline_id and sf.code = h.from_stage
+                left join crm_stages stt on stt.pipeline_id = o.pipeline_id and stt.code = h.to_stage
+                where h.opportunity_id = @id order by h.changed_at, h.id
+                """, new { id });
+            return Results.Ok(new { opportunity = o, activities = acts, history });
         }).RequirePerm(Perm.CrmView);
 
         // Người dùng được chọn làm người phụ trách / người thực hiện: đang hoạt động và vào được đơn vị.
@@ -103,14 +111,17 @@ public static class CrmEndpoints
 
         g.MapPost("/opportunities/{id:int}/stage", async (HttpContext ctx, Db db, int id, StageInput input) =>
         {
-            if (!Stages.Contains(input.Stage)) throw new ErpException("Giai đoạn không hợp lệ.");
             if (input.Stage == "lost" && string.IsNullOrWhiteSpace(input.LostReason)) throw new ErpException("Nhập lý do không thành công.");
             await using var conn = await db.OpenAsync();
+            var pid = await conn.ExecuteScalarAsync<int?>("select pipeline_id from crm_opportunities where id = @id and company_id = @companyId", new { id, companyId = ctx.CompanyId() })
+                ?? await CrmPipelineEndpoints.EnsureDefaultAsync(conn, null, ctx.CompanyId());
+            var stg = await CrmPipelineEndpoints.StageAsync(conn, null, pid, input.Stage);
+            if (stg is null || !stg.IsActive) throw new ErpException("Giai đoạn không có trong quy trình của cơ hội.");
             var n = await conn.ExecuteAsync("""
                 update crm_opportunities set stage = @Stage, probability = @prob, lost_reason = case when @Stage = 'lost' then @LostReason else null end,
                        closed_at = case when @Stage in ('won','lost') then coalesce(closed_at, now()) else null end, updated_at = now()
                 where id = @id and company_id = @companyId
-                """, new { input.Stage, prob = DefaultProbability[input.Stage], input.LostReason, id, companyId = ctx.CompanyId() });
+                """, new { input.Stage, prob = stg.Probability, input.LostReason, id, companyId = ctx.CompanyId() });
             if (n == 0) throw new ErpException("Không tìm thấy cơ hội.", 404);
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "stage", "crm_opportunities", id, input.Stage);
             return Results.Ok();
@@ -153,11 +164,15 @@ public static class CrmEndpoints
             if (kind is not ("SO" or "QT")) throw new ErpException("Đơn đặt hàng / báo giá không hợp lệ.");
             // Gắn báo giá: cơ hội sang "Gửi báo giá" (không lùi giai đoạn đã xa hơn); gắn đơn đặt hàng: thắng.
             var n = kind == "QT"
+                // Báo giá: sang giai đoạn "proposal" của quy trình nếu có và cơ hội đang ở giai đoạn đứng trước nó.
                 ? await conn.ExecuteAsync("""
-                    update crm_opportunities set order_id = @OrderId,
-                        stage = case when stage in ('new', 'qualified') then 'proposal' else stage end,
-                        probability = case when stage in ('new', 'qualified') then 50 else probability end, updated_at = now()
-                    where id = @id and company_id = @companyId and stage not in ('won', 'lost')
+                    update crm_opportunities o set order_id = @OrderId,
+                        stage = case when cur.sort < pr.sort then pr.code else o.stage end,
+                        probability = case when cur.sort < pr.sort then pr.probability else o.probability end, updated_at = now()
+                    from crm_opportunities x
+                    left join crm_stages cur on cur.pipeline_id = x.pipeline_id and cur.code = x.stage
+                    left join crm_stages pr on pr.pipeline_id = x.pipeline_id and pr.code = 'proposal' and pr.is_active
+                    where o.id = @id and x.id = o.id and o.company_id = @companyId and o.stage not in ('won', 'lost')
                     """, new { input.OrderId, id, companyId })
                 : await conn.ExecuteAsync("""
                     update crm_opportunities set order_id = @OrderId, stage = 'won', probability = 100, closed_at = coalesce(closed_at, now()), updated_at = now()
@@ -216,15 +231,16 @@ public static class CrmEndpoints
         }).RequirePerm(Perm.CrmEdit);
 
         // ---------------- tổng quan ----------------
-        g.MapGet("/summary", async (HttpContext ctx, Db db) =>
+        g.MapGet("/summary", async (HttpContext ctx, Db db, int? pipelineId) =>
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
+            var pid = pipelineId ?? await CrmPipelineEndpoints.EnsureDefaultAsync(conn, null, companyId);
             var stages = await conn.QueryAsync("""
                 select stage, count(*) as count, coalesce(sum(expected_value), 0) as value,
                        coalesce(sum(round(expected_value * probability / 100, 0)), 0) as weighted
-                from crm_opportunities where company_id = @companyId group by stage
-                """, new { companyId });
+                from crm_opportunities where company_id = @companyId and pipeline_id = @pid group by stage
+                """, new { companyId, pid });
             var closed = await conn.QuerySingleAsync<(long Won, long Lost, decimal WonValue)>("""
                 select count(*) filter (where stage = 'won'), count(*) filter (where stage = 'lost'),
                        coalesce(sum(expected_value) filter (where stage = 'won'), 0)
@@ -268,7 +284,6 @@ public static class CrmEndpoints
     {
         var companyId = ctx.CompanyId();
         if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 250) throw new ErpException("Tên cơ hội 1–250 ký tự.");
-        if (!Stages.Contains(input.Stage)) throw new ErpException("Giai đoạn không hợp lệ.");
         if (input.ExpectedValue < 0) throw new ErpException("Giá trị dự kiến không được âm.");
         if (input.Probability is < 0 or > 100) throw new ErpException("Xác suất từ 0 đến 100%.");
         if (input.PartnerId is null && string.IsNullOrWhiteSpace(input.CompanyName) && string.IsNullOrWhiteSpace(input.ContactName))
@@ -285,12 +300,23 @@ public static class CrmEndpoints
         if (input.OwnerId is int uid && !await UserInCompany(conn, tx, uid, companyId))
             throw new ErpException("Người phụ trách phải là người dùng đang hoạt động, được vào đơn vị này.");
         await CrmContactEndpoints.EnsureContactAsync(conn, tx, companyId, input.ContactId, input.PartnerId);
+        // Quy trình: chọn / giữ nguyên / mặc định; giai đoạn phải thuộc quy trình (đang dùng, hoặc giữ nguyên giai đoạn hiện tại đã tắt).
+        var cur = id is int eid ? await conn.QuerySingleOrDefaultAsync<(int? Pipeline, string Stage)?>("select pipeline_id, stage from crm_opportunities where id = @eid and company_id = @companyId",
+            new { eid, companyId }, tx) : null;
+        if (id is not null && cur is null) throw new ErpException("Không tìm thấy cơ hội.", 404);
+        var pipelineId = input.PipelineId ?? cur?.Pipeline ?? await CrmPipelineEndpoints.EnsureDefaultAsync(conn, tx, companyId);
+        var pipeActive = await conn.ExecuteScalarAsync<bool?>("select is_active from crm_pipelines where id = @pipelineId and company_id = @companyId", new { pipelineId, companyId }, tx)
+            ?? throw new ErpException("Quy trình bán hàng không thuộc đơn vị đang làm việc.");
+        if (!pipeActive && pipelineId != cur?.Pipeline) throw new ErpException("Quy trình bán hàng đang tắt.");
+        var stage = await CrmPipelineEndpoints.StageAsync(conn, tx, pipelineId, input.Stage)
+            ?? throw new ErpException("Giai đoạn không có trong quy trình bán hàng đã chọn.");
+        if (!stage.IsActive && !(cur?.Pipeline == pipelineId && cur?.Stage == input.Stage)) throw new ErpException($"Giai đoạn {stage.Name} đang tắt.");
         var code = string.IsNullOrWhiteSpace(input.Code) ? null : input.Code.Trim();
         var p = new
         {
             companyId, id, input.Name, input.PartnerId, input.ContactName, input.CompanyName, input.Phone, input.Email, input.Source, input.Stage,
-            input.ExpectedValue, prob = input.Probability ?? DefaultProbability[input.Stage], close = input.ExpectedClose?.Date, owner = input.OwnerId ?? ctx.UserId(),
-            input.Note, userId = ctx.UserId(), code, input.ContactId,
+            input.ExpectedValue, prob = input.Probability ?? stage.Probability, close = input.ExpectedClose?.Date, owner = input.OwnerId ?? ctx.UserId(),
+            input.Note, userId = ctx.UserId(), code, input.ContactId, pipelineId,
         };
         if (id is null)
         {
@@ -299,14 +325,14 @@ public static class CrmEndpoints
                 throw new ErpException($"Mã {code} đã có.", 409);
             id = await conn.ExecuteScalarAsync<int>("""
                 insert into crm_opportunities(company_id, code, name, partner_id, contact_name, company_name, phone, email, source, stage,
-                    expected_value, probability, expected_close, owner_id, note, created_by, closed_at, contact_id)
+                    expected_value, probability, expected_close, owner_id, note, created_by, closed_at, contact_id, pipeline_id)
                 values (@companyId, @code, @Name, @PartnerId, @ContactName, @CompanyName, @Phone, @Email, @Source, @Stage,
-                    @ExpectedValue, @prob, @close, @owner, @Note, @userId, case when @Stage in ('won','lost') then now() end, @ContactId)
+                    @ExpectedValue, @prob, @close, @owner, @Note, @userId, case when @Stage in ('won','lost') then now() end, @ContactId, @pipelineId)
                 returning id
                 """, new
             {
                 p.companyId, code, p.Name, p.PartnerId, p.ContactName, p.CompanyName, p.Phone, p.Email, p.Source, p.Stage,
-                p.ExpectedValue, p.prob, p.close, p.owner, p.Note, p.userId, p.ContactId,
+                p.ExpectedValue, p.prob, p.close, p.owner, p.Note, p.userId, p.ContactId, p.pipelineId,
             }, tx);
         }
         else
@@ -314,7 +340,7 @@ public static class CrmEndpoints
             var n = await conn.ExecuteAsync("""
                 update crm_opportunities set name = @Name, partner_id = @PartnerId, contact_name = @ContactName, company_name = @CompanyName,
                     phone = @Phone, email = @Email, source = @Source, stage = @Stage, expected_value = @ExpectedValue, probability = @prob,
-                    expected_close = @close, owner_id = @owner, note = @Note, updated_at = now(), contact_id = @ContactId,
+                    expected_close = @close, owner_id = @owner, note = @Note, updated_at = now(), contact_id = @ContactId, pipeline_id = @pipelineId,
                     closed_at = case when @Stage in ('won','lost') then coalesce(closed_at, now()) else null end
                 where id = @id and company_id = @companyId
                 """, p, tx);

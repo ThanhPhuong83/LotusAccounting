@@ -77,4 +77,46 @@ public class CrmTests
     [InlineData("12345678", "12345678")]
     [InlineData("1234", null)]
     public void Phone_tail(string input, string? tail) => Assert.Equal(tail, CrmRules.PhoneTail(input));
+
+    [Fact]
+    public void Pipeline_and_stage_validation()
+    {
+        Assert.Equal("BAN_LE", CrmRules.ValidatePipeline(new PipelineInput(" ban_le ", " Ban le ", false), true).Code);
+        Assert.Contains("chữ, số", Assert.Throws<ErpException>(() => CrmRules.ValidatePipeline(new PipelineInput("ban le", "X", false), true)).Message);
+        Assert.Contains("mặc định phải đang dùng", Assert.Throws<ErpException>(() => CrmRules.ValidatePipeline(new PipelineInput("A", "X", true, false), true)).Message);
+
+        var st = CrmRules.ValidateStage(new CrmStageInput(" Khao_Sat ", " Khảo sát ", 20, 2, "#AABBCC", 14), "open", true);
+        Assert.Equal("khao_sat", st.Code);
+        Assert.Equal("Khảo sát", st.Name);
+        string Err(CrmStageInput i, string kind = "open", bool creating = true) => Assert.Throws<ErpException>(() => CrmRules.ValidateStage(i, kind, creating)).Message;
+        Assert.Contains("won / lost", Err(new("won", "X", 10, 1, null, null)));
+        Assert.Contains("chữ thường không dấu", Err(new("khảo sát", "X", 10, 1, null, null)));
+        Assert.Contains("0 đến 100", Err(new("a", "X", 120, 1, null, null)));
+        Assert.Contains("#RRGGBB", Err(new("a", "X", 10, 1, "red", null)));
+        Assert.Contains("1 đến 3650", Err(new("a", "X", 10, 1, null, 0)));
+        // Giai đoạn kết thúc: xác suất cố định, luôn dùng, không cảnh báo đứng yên.
+        var won = CrmRules.ValidateStage(new CrmStageInput("won", "Chốt đơn", 40, 90, null, 5, false), "won", false);
+        Assert.Equal((100, true, (int?)null, "Chốt đơn"), (won.Probability, won.IsActive, won.StaleDays, won.Name));
+        Assert.Equal(0, CrmRules.ValidateStage(new CrmStageInput("lost", "Thua", 40, 91, null, null), "lost", false).Probability);
+    }
+
+    [Fact]
+    public void Stale_and_stage_durations()
+    {
+        var now = new DateTime(2026, 12, 14, 12, 0, 0);
+        Assert.Equal(10, CrmRules.StaleDays("open", 7, now.AddDays(-10), now));
+        Assert.Null(CrmRules.StaleDays("open", 7, now.AddDays(-5), now));
+        Assert.Null(CrmRules.StaleDays("won", 7, now.AddDays(-30), now));
+        Assert.Null(CrmRules.StaleDays("open", null, now.AddDays(-30), now));
+        var ch = new List<StageChange>
+        {
+            new(1, null, "new", now.AddDays(-10)), new(1, "new", "proposal", now.AddDays(-8)), new(1, "proposal", "won", now.AddDays(-2)),
+            new(2, null, "new", now.AddDays(-6)), new(2, "new", "proposal", now.AddDays(-2)),
+        };
+        var d = CrmRules.StageDurations(ch, now);
+        Assert.Equal((2, 3.0m), d["new"]);        // 2 ngày và 4 ngày
+        Assert.Equal((1, 6.0m), d["proposal"]);   // cơ hội 2 còn ở proposal: không tính khi includeOpen = false
+        Assert.False(d.ContainsKey("won"));
+        Assert.Equal((2, 4.0m), CrmRules.StageDurations(ch, now, includeOpen: true)["proposal"]);
+    }
 }

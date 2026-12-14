@@ -320,6 +320,7 @@ ProjectExtraEndpoints.Map(api);
 CrmExtraEndpoints.Map(api);
 CrmContactEndpoints.Map(api);
 CrmLeadEndpoints.Map(api);
+CrmPipelineEndpoints.Map(api);
 PeriodCloseCheckEndpoints.Map(api);
 AttachmentEndpoints.Map(api);
 

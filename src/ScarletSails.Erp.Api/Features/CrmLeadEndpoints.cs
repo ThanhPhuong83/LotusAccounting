@@ -238,11 +238,14 @@ public static class CrmLeadEndpoints
             var name = string.IsNullOrWhiteSpace(input.OpportunityName) ? $"Cơ hội từ {l.Code} — {l.CompanyName ?? l.FullName}" : input.OpportunityName.Trim();
             if (name.Length > 250) throw new ErpException("Tên cơ hội tối đa 250 ký tự.");
             oppCode = await CrmEndpoints.NextCode(conn, tx, companyId);
+            var pipe = await CrmPipelineEndpoints.EnsureDefaultAsync(conn, tx, companyId);
+            var first = await CrmPipelineEndpoints.FirstOpenAsync(conn, tx, pipe);
             oppId = await conn.ExecuteScalarAsync<int>("""
                 insert into crm_opportunities(company_id, code, name, partner_id, contact_id, source, stage, expected_value, probability, expected_close, owner_id,
-                    created_by, lead_id)
-                values (@companyId, @oppCode, @name, @partnerId, @contactId, @Source, 'new', @value, 10, @close, @owner, @by, @id) returning id
-                """, new { companyId, oppCode, name, partnerId, contactId, l.Source, value = input.ExpectedValue ?? l.ExpectedValue ?? 0, close = input.ExpectedClose?.Date,
+                    created_by, lead_id, pipeline_id)
+                values (@companyId, @oppCode, @name, @partnerId, @contactId, @Source, @stage, @value, @prob, @close, @owner, @by, @id, @pipe) returning id
+                """, new { companyId, oppCode, name, partnerId, contactId, l.Source, stage = first.Code, prob = first.Probability, pipe,
+                value = input.ExpectedValue ?? l.ExpectedValue ?? 0, close = input.ExpectedClose?.Date,
                 owner = l.OwnerId ?? ctx.UserId(), by = ctx.UserId(), id }, tx);
         }
 
