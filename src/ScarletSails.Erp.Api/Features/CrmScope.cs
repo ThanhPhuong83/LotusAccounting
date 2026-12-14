@@ -13,14 +13,17 @@ namespace ScarletSails.Erp.Api.Features;
 public static class CrmScope
 {
     /// <summary>Người dùng mình được xem dữ liệu CRM; null = không giới hạn.</summary>
-    public static async Task<int[]?> VisibleAsync(IDbConnection conn, HttpContext ctx, IDbTransaction? tx = null)
+    public static Task<int[]?> VisibleAsync(IDbConnection conn, HttpContext ctx, IDbTransaction? tx = null)
+        => VisibleAsync(conn, ctx.CompanyId(), ctx.UserId(), ctx.User.HasPerm(Perm.CrmAll), tx);
+
+    /// <summary>Như trên, theo người dùng (trợ lý AI, tác vụ nền chạy bằng quyền người dùng).</summary>
+    public static async Task<int[]?> VisibleAsync(IDbConnection conn, int companyId, int me, bool all, IDbTransaction? tx = null)
     {
-        if (ctx.User.HasPerm(Perm.CrmAll)) return null;
-        var me = ctx.UserId();
+        if (all) return null;
         var team = await conn.QueryAsync<int>("""
             select m.user_id from crm_team_members m join crm_teams t on t.id = m.team_id
             where t.company_id = @companyId and t.manager_id = @me and t.is_active
-            """, new { companyId = ctx.CompanyId(), me }, tx);
+            """, new { companyId, me }, tx);
         return team.Append(me).Distinct().ToArray();
     }
 

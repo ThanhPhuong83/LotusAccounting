@@ -15,7 +15,7 @@
 # - (218, chỉ Claude) Câu có "LẬP:" + JSON → gọi propose_voucher với JSON đó khi công cụ được gửi (hoặc kể cả khi không, nếu câu có "ép");
 #   nhận kết quả → "Đề xuất #<action_id> chờ duyệt." / "Lỗi đề xuất: <nội dung>".
 # - (219, chỉ Claude) Câu có "GỌI <tên công cụ>: {json}" → gọi đúng công cụ đó (khi được gửi, hoặc khi câu có "ép"); kết quả không phải đề xuất (get_voucher)
-#   → "Đọc: <nội dung>".
+#   → "Đọc: <nội dung>". (233) Cùng cách cho công cụ CRM crm_pipeline / crm_forecast / crm_targets / crm_customer_overview / crm_service_queue.
 import json, re, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -62,7 +62,9 @@ def words(text):
     return re.findall(r"\S+\s*", text) or [text]
 
 
-AGENT_TOOLS = {"propose_voucher", "propose_voucher_update", "propose_trade_invoice", "propose_trade_update", "propose_order", "propose_order_update", "propose_partner", "propose_item", "get_voucher"}
+AGENT_TOOLS = {"propose_voucher", "propose_voucher_update", "propose_trade_invoice", "propose_trade_update", "propose_order", "propose_order_update", "propose_partner", "propose_item", "get_voucher",
+               # (233) công cụ CRM chỉ đọc gọi bằng "GỌI …" → "Đọc: <kết quả>" / "Lỗi đề xuất: <lỗi>"
+               "crm_pipeline", "crm_forecast", "crm_targets", "crm_customer_overview", "crm_service_queue"}
 
 
 def agent_call(tools, text):

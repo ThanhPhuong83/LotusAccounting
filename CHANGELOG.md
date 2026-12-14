@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-14 — Trợ lý AI tra cứu CRM
+- Trợ lý AI có thêm 5 công cụ CRM (người có quyền xem CRM dùng được): **phễu cơ hội** (theo giai đoạn, giá trị có trọng số, quá ngày chốt, đứng yên lâu, cơ hội lớn nhất, thắng / thua 90 ngày), **dự báo doanh số** theo tháng, **chỉ tiêu và tiến độ**, **hồ sơ khách hàng** (hạng, doanh số, công nợ, cơ hội / phiếu đang mở, chăm sóc, sự kiện gần nhất — nhập mã hoặc tên khách), **hàng đợi chăm sóc** (phiếu yêu cầu theo mức ưu tiên / quá hạn SLA, việc chăm sóc quá hạn và sắp đến hạn).
+- Số liệu theo đúng phạm vi xem của người hỏi: nhân viên chỉ được trợ lý trả lời về cơ hội, phiếu, việc của mình (và người mình quản lý); hồ sơ khách không hiện chứng từ / nhắc nợ nếu người hỏi không có quyền xem chứng từ / báo cáo. Tên khách vẫn được che trước khi gửi nhà cung cấp AI như các công cụ khác; công cụ CRM không gửi email / số điện thoại.
+- Ví dụ hỏi: "Phễu của tôi tháng này thế nào?", "Dự báo doanh số 3 tháng tới", "Chỉ tiêu tháng này đạt bao nhiêu?", "Tình hình khách KH001?", "Hôm nay có phiếu nào quá hạn, việc gì cần gọi?".
+
 ## 2026-12-14 — CRM: chiến dịch email / SMS và đồng ý nhận quảng cáo
 - Màn mới **CRM › Chiến dịch email / SMS** (3 thẻ). **Chiến dịch**: soạn email (chủ đề + nội dung) hoặc SMS, chọn người nhận (người liên hệ của khách, khách hàng, khách tiềm năng; lọc nhóm khách / hạng khách), lập danh sách người nhận (thấy ai đã đồng ý / chưa / đã từ chối), gửi, tạm dừng, huỷ; theo dõi đã gửi / chờ / bỏ qua / lỗi từng người.
 - **Tuân thủ Nghị định 91/2020/NĐ-CP**: chỉ gửi cho người **đã đồng ý trước** (kiểm lại lúc gửi); tự gắn nhãn **[QC]** (hoặc [AD]) đầu chủ đề thư / đầu tin SMS; SMS chỉ gửi **07–22 giờ**; mỗi người nhận tối đa **03 thư / 03 SMS trong 24 giờ** (vượt thì chờ lượt sau); SMS phải có **tên định danh** và hướng dẫn từ chối ở cuối tin; thư có **thông tin người quảng cáo** (tên, điện thoại, email, địa chỉ) liền trước **phần từ chối** ở cuối thư (liên kết trang web, trả lời thư, điện thoại). Ngưỡng là tham số ở thẻ **Cấu hình quảng cáo** (quản trị) để cập nhật khi có văn bản thay thế.

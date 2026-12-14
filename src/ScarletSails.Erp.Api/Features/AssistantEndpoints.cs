@@ -267,7 +267,7 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
             var allowed = UsableTools(can, assistant, docs.Count > 0);
             async Task<(string, bool, long?)> RunReadAsync(string name, IReadOnlyDictionary<string, JsonElement> args)
             {
-                var (o, e) = await AssistantTools.RunAsync(db, companyId, name, args, log, allowed);
+                var (o, e) = await AssistantTools.RunAsync(db, companyId, name, args, log, allowed, new ToolCaller(userId, can));
                 return (o, e, null);
             }
             var tools = Tools.Where(t => allowed.Contains(t.Name)).ToList();
@@ -571,7 +571,7 @@ public static class AssistantEndpoints
         // Chạy thử một công cụ tra cứu (không gọi AI) — quản trị dùng để kiểm số liệu trợ lý nhận được.
         g.MapPost("/tools/{name}", async (HttpContext ctx, Db db, ILogger<AssistantService> log, string name, Dictionary<string, JsonElement>? input) =>
         {
-            var (content, isError) = await AssistantTools.RunAsync(db, ctx.CompanyId(), name, input ?? [], log);
+            var (content, isError) = await AssistantTools.RunAsync(db, ctx.CompanyId(), name, input ?? [], log, null, new ToolCaller(ctx.UserId(), p => ctx.User.HasPerm(p)));
             return Results.Ok(new { name, is_error = isError, content });
         }).RequirePerm(Perm.SysAdmin);
 

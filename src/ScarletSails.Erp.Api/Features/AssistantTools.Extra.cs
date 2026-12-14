@@ -7,7 +7,11 @@ namespace ScarletSails.Erp.Api.Features;
 public static partial class AssistantTools
 {
     public static IReadOnlyList<AiTool> All => AllTools.Value;
-    private static readonly Lazy<IReadOnlyList<AiTool>> AllTools = new(() => [.. Core, .. Extra(), KnowledgeTool]);
+    private static readonly Lazy<IReadOnlyList<AiTool>> AllTools = new(() => [.. Core, .. Extra(), .. CrmTools(), KnowledgeTool]);
+
+    /// <summary>Người hỏi của lượt gọi công cụ hiện tại (đặt trong RunAsync).</summary>
+    private static readonly AsyncLocal<ToolCaller?> CallerSlot = new();
+    public static ToolCaller? Caller => CallerSlot.Value;
 
     /// <summary>
     /// Quyền cần để mô hình được dùng công cụ (185) — giống quyền của màn hình cùng số liệu: danh mục TK (cat.view), chứng từ (voucher.view),
@@ -32,6 +36,11 @@ public static partial class AssistantTools
         ["inventory_alerts"] = Perm.ReportView,
         ["tax_deadlines"] = Perm.ReportView,
         ["voucher_anomalies"] = Perm.ReportView,
+        ["crm_pipeline"] = Perm.CrmView,        // 233: công cụ CRM — theo phạm vi xem CRM của người hỏi (227)
+        ["crm_forecast"] = Perm.CrmView,
+        ["crm_targets"] = Perm.CrmView,
+        ["crm_customer_overview"] = Perm.CrmView,
+        ["crm_service_queue"] = Perm.CrmView,
         ["knowledge_search"] = Perm.AiUse,   // 186: tài liệu quản trị đưa vào kho kiến thức — ai dùng trợ lý cũng tra được
     };
 

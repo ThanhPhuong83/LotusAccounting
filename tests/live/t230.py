@@ -151,10 +151,10 @@ if step == "run":
 
         # 1. Mặc định.
         d = call("GET", "/admin/ai/assistant-config", token=A)
-        check(d["system"] is None and len(d["tools"]) == 18 and d["limits"]["instructions"] == 8000, "mặc định: chưa cấu hình, 18 công cụ")
+        check(d["system"] is None and len(d["tools"]) == 23 and d["limits"]["instructions"] == 8000, "mặc định: chưa cấu hình, 23 công cụ (233: +5 CRM)")
         s = call("GET", "/assistant/status", token=U)
         check(s["assistant"]["name"] == "Trợ lý AI" and len(s["assistant"]["suggestions"]) == 5 and s["knowledge"]["documents"] == 0
-              and s["tools"] == {"allowed": 16, "total": 17}, f"trạng thái mặc định (195: payroll_summary theo báo cáo lương bảo mật — chưa cấp vai trò): {s['assistant']['name']}, {s['tools']}")
+              and s["tools"] == {"allowed": 21, "total": 22}, f"trạng thái mặc định (195: payroll_summary theo báo cáo lương bảo mật — chưa cấp vai trò): {s['assistant']['name']}, {s['tools']}")
 
         # 2. Kiểm tra nhập.
         call("PUT", "/admin/ai/assistant-config/0", cfg(sugg=[f"q{i}" for i in range(7)]), token=A, expect=400)
@@ -172,9 +172,9 @@ if step == "run":
         a = s["assistant"]
         check(a["name"] == "Trợ lý Kế toán" and a["greeting"] == "Xin chào, hỏi em về sổ sách nhé." and a["suggestions"] == ["Lãi tháng này?", "Tồn quỹ?"],
               f"đơn vị 1: tên riêng, lời chào / gợi ý theo chung: {a}")
-        check(s["tools"] == {"allowed": 15, "total": 15}, f"tắt payroll_summary (chung) + find_vouchers (riêng): {s['tools']}")
+        check(s["tools"] == {"allowed": 20, "total": 20}, f"tắt payroll_summary (chung) + find_vouchers (riêng): {s['tools']}")
         s2 = call("GET", "/assistant/status", token=U, company=cid2)
-        check(s2["assistant"]["name"] == "Lotus AI" and s2["tools"]["total"] == 16, "đơn vị 2: theo chung")
+        check(s2["assistant"]["name"] == "Lotus AI" and s2["tools"]["total"] == 21, "đơn vị 2: theo chung")
         d = call("GET", "/admin/ai/assistant-config", token=A)
         c1 = next(c for c in d["companies"] if c["id"] == 1)
         check(c1["row"]["assistant_name"] == "Trợ lý Kế toán" and c1["effective"]["instructions"] == 2 and c1["effective"]["disabled_tools"] == ["find_vouchers", "payroll_summary"],
@@ -207,7 +207,7 @@ if step == "run":
         lst = call("GET", "/admin/ai/knowledge", token=A)
         check(len([r for r in lst if r["title"].startswith("T230")]) == 3 and next(r for r in lst if r["id"] == k2)["company_code"] == "01", "danh sách tài liệu")
         check(call("GET", f"/admin/ai/knowledge/{k2}", token=A)["file_name"] == "Quy che cong tac phi.docx", "giữ tên tệp")
-        check(call("GET", "/assistant/status", token=U)["knowledge"]["documents"] == 2 and call("GET", "/assistant/status", token=U)["tools"]["total"] == 16,
+        check(call("GET", "/assistant/status", token=U)["knowledge"]["documents"] == 2 and call("GET", "/assistant/status", token=U)["tools"]["total"] == 21,
               "đơn vị 1 thấy 2 tài liệu (chung + riêng), có thêm công cụ tra kho")
 
         # 6. Thử tìm (quản trị).
@@ -230,7 +230,7 @@ if step == "run":
         check("T230 Quy chế chi tiêu chung" in sysp and "giám đốc duyệt" in sysp and "An Phát" not in sysp and "0912345678" not in sysp and "[ĐT:KH001]" in sysp,
               "tài liệu ghim + hướng dẫn đã che")
         names = [t["name"] for t in reqs[0]["body"]["tools"]]
-        check("knowledge_search" in names and "payroll_summary" not in names and "find_vouchers" not in names and len(names) == 16, f"công cụ gửi: {len(names)}")
+        check("knowledge_search" in names and "payroll_summary" not in names and "find_vouchers" not in names and len(names) == 21, f"công cụ gửi: {len(names)}")
         res = reqs[1]["body"]["messages"][-1]["content"][0]["content"]
         check("1.000.000" in res and "700.000" not in res and "T230 Quy chế công tác phí" in res, "kết quả tra kho: đúng đơn vị")
         # Đơn vị 2: theo chung, tra thấy tài liệu của đơn vị 2.

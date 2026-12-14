@@ -33,40 +33,8 @@ public static class CrmTargetEndpoints
 
         g.MapGet("/targets", async (HttpContext ctx, Db db, int year, string? kind, int? no) =>
         {
-            var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
-            var vis = await CrmScope.VisibleAsync(conn, ctx);
-            var me = ctx.UserId();
-            var rows = (await conn.QueryAsync<Row>("""
-                select t.id, t.year, t.period_kind, t.period_no, t.scope, t.subject_id, t.metric, t.amount, t.note,
-                       case t.scope when 'company' then 'Cả đơn vị'
-                                    when 'salesperson' then (select p.code || ' — ' || p.name from partners p where p.id = t.subject_id)
-                                    when 'owner' then (select u.full_name from users u where u.id = t.subject_id)
-                                    else (select tm.name from crm_teams tm where tm.id = t.subject_id) end as subject_name
-                from crm_targets t
-                where t.company_id = @companyId and t.year = @year and (@kind::text is null or t.period_kind = @kind) and (@no::int is null or t.period_no = @no)
-                  and (@vis::int[] is null or t.scope = 'company' or (t.scope = 'owner' and t.subject_id = any(@vis))
-                       or (t.scope = 'team' and exists(select 1 from crm_teams tm where tm.id = t.subject_id
-                            and (tm.manager_id = @me or exists(select 1 from crm_team_members m where m.team_id = tm.id and m.user_id = @me)))))
-                order by t.period_kind, t.period_no, t.metric, t.scope, subject_name
-                """, new { companyId, year, kind = string.IsNullOrWhiteSpace(kind) ? null : kind, no, vis, me })).ToList();
-            var today = CrmCareService.Today();
-            var result = new List<object>();
-            foreach (var r in rows)
-            {
-                var (from, to) = TargetRules.Range(r.Year, r.PeriodKind, r.PeriodNo);
-                var (actual, pipeline) = await MeasureAsync(conn, companyId, r.Scope, r.SubjectId, r.Metric, from, to);
-                var elapsed = TargetRules.Elapsed(from, to, today);
-                var runRate = TargetRules.RunRate(actual, elapsed);
-                result.Add(new
-                {
-                    r.Id, r.Year, r.PeriodKind, r.PeriodNo, r.Scope, r.SubjectId, r.SubjectName, r.Metric, r.Amount, r.Note, period_from = from, period_to = to,
-                    actual, percent = decimal.Round(actual * 100 / r.Amount, 1), elapsed = decimal.Round(elapsed * 100, 1),
-                    expected_to_date = decimal.Round(r.Amount * elapsed, 0), run_rate = runRate, pipeline_weighted = pipeline,
-                    with_pipeline = pipeline is null ? (decimal?)null : actual + pipeline.Value, gap = Math.Max(r.Amount - actual, 0),
-                });
-            }
-            return Results.Ok(result);
+            return Results.Ok(await ListAsync(conn, ctx.CompanyId(), await CrmScope.VisibleAsync(conn, ctx), ctx.UserId(), year, kind, no, CrmCareService.Today()));
         }).RequirePerm(Perm.CrmView);
 
         g.MapPost("/targets", (HttpContext ctx, Db db, TargetInput input) => SaveAsync(ctx, db, null, input)).RequirePerm(Perm.CrmEdit).RequirePerm(Perm.CrmAll);
@@ -85,44 +53,82 @@ public static class CrmTargetEndpoints
         // Dự báo: cơ hội đang mở theo tháng chốt dự kiến (giá trị, có trọng số), cơ hội thắng theo tháng; quá hạn chốt riêng. Theo phạm vi CRM.
         g.MapGet("/forecast", async (HttpContext ctx, Db db, int? months, int? ownerId) =>
         {
-            var m = months ?? 6;
-            if (m is < 1 or > 24) throw new ErpException("Số tháng dự báo từ 1 đến 24.");
-            var companyId = ctx.CompanyId();
-            var today = CrmCareService.Today();
-            var start = new DateTime(today.Year, today.Month, 1);
-            var end = start.AddMonths(m);
             await using var conn = await db.OpenAsync();
-            var p = new { companyId, start, end, today, vis = await CrmScope.VisibleAsync(conn, ctx), me = ctx.UserId(), ownerId };
-            const string open = "o.company_id = @companyId and o.stage not in ('won', 'lost') and (@ownerId::int is null or o.owner_id = @ownerId) and " + CrmScope.Opp;
-            var byMonth = await conn.QueryAsync($"""
-                with mm as (select generate_series(@start::date, (@end::date - interval '1 month')::date, interval '1 month')::date as month)
-                select to_char(mm.month, 'YYYY-MM') as month,
-                       (select count(*) from crm_opportunities o where {open} and o.expected_close >= mm.month and o.expected_close < mm.month + interval '1 month')::int as open_count,
-                       (select coalesce(sum(o.expected_value), 0) from crm_opportunities o where {open} and o.expected_close >= mm.month and o.expected_close < mm.month + interval '1 month') as open_value,
-                       (select coalesce(sum(round(o.expected_value * o.probability / 100, 0)), 0) from crm_opportunities o where {open}
-                          and o.expected_close >= mm.month and o.expected_close < mm.month + interval '1 month') as weighted,
-                       (select coalesce(sum(o.expected_value), 0) from crm_opportunities o where o.company_id = @companyId and o.stage = 'won'
-                          and (@ownerId::int is null or o.owner_id = @ownerId) and {CrmScope.Opp}
-                          and o.closed_at >= mm.month and o.closed_at < mm.month + interval '1 month') as won_value
-                from mm order by mm.month
-                """, p);
-            var overdue = await conn.QuerySingleAsync($"""
-                select count(*)::int as count, coalesce(sum(o.expected_value), 0) as value, coalesce(sum(round(o.expected_value * o.probability / 100, 0)), 0) as weighted
-                from crm_opportunities o where {open} and o.expected_close < @today::date
-                """, p);
-            var undated = await conn.QuerySingleAsync($"""
-                select count(*)::int as count, coalesce(sum(o.expected_value), 0) as value from crm_opportunities o where {open} and o.expected_close is null
-                """, p);
-            var byOwner = await conn.QueryAsync($"""
-                select coalesce(u.full_name, '(Chưa giao)') as owner_name, o.owner_id, count(*)::int as open_count, coalesce(sum(o.expected_value), 0) as open_value,
-                       coalesce(sum(round(o.expected_value * o.probability / 100, 0)), 0) as weighted,
-                       count(*) filter (where o.expected_close < @today::date)::int as overdue_count
-                from crm_opportunities o left join users u on u.id = o.owner_id
-                where {open} and (o.expected_close is null or o.expected_close < @end::date)
-                group by u.full_name, o.owner_id order by weighted desc
-                """, p);
-            return Results.Ok(new { months = byMonth, overdue, undated, by_owner = byOwner });
+            return Results.Ok(await ForecastAsync(conn, ctx.CompanyId(), await CrmScope.VisibleAsync(conn, ctx), ctx.UserId(), months ?? 6, ownerId, CrmCareService.Today()));
         }).RequirePerm(Perm.CrmView);
+    }
+
+    /// <summary>Chỉ tiêu trong năm (lọc kỳ) kèm thực hiện / tiến độ / dự báo, theo phạm vi xem (vis null = mọi chỉ tiêu). Dùng chung cho màn hình và trợ lý AI.</summary>
+    public static async Task<List<object>> ListAsync(IDbConnection conn, int companyId, int[]? vis, int me, int year, string? kind, int? no, DateTime today)
+    {
+        var rows = (await conn.QueryAsync<Row>("""
+            select t.id, t.year, t.period_kind, t.period_no, t.scope, t.subject_id, t.metric, t.amount, t.note,
+                   case t.scope when 'company' then 'Cả đơn vị'
+                                when 'salesperson' then (select p.code || ' — ' || p.name from partners p where p.id = t.subject_id)
+                                when 'owner' then (select u.full_name from users u where u.id = t.subject_id)
+                                else (select tm.name from crm_teams tm where tm.id = t.subject_id) end as subject_name
+            from crm_targets t
+            where t.company_id = @companyId and t.year = @year and (@kind::text is null or t.period_kind = @kind) and (@no::int is null or t.period_no = @no)
+              and (@vis::int[] is null or t.scope = 'company' or (t.scope = 'owner' and t.subject_id = any(@vis))
+                   or (t.scope = 'team' and exists(select 1 from crm_teams tm where tm.id = t.subject_id
+                        and (tm.manager_id = @me or exists(select 1 from crm_team_members m where m.team_id = tm.id and m.user_id = @me)))))
+            order by t.period_kind, t.period_no, t.metric, t.scope, subject_name
+            """, new { companyId, year, kind = string.IsNullOrWhiteSpace(kind) ? null : kind, no, vis, me })).ToList();
+        var result = new List<object>();
+        foreach (var r in rows)
+        {
+            var (from, to) = TargetRules.Range(r.Year, r.PeriodKind, r.PeriodNo);
+            var (actual, pipeline) = await MeasureAsync(conn, companyId, r.Scope, r.SubjectId, r.Metric, from, to);
+            var elapsed = TargetRules.Elapsed(from, to, today);
+            var runRate = TargetRules.RunRate(actual, elapsed);
+            result.Add(new
+            {
+                r.Id, r.Year, r.PeriodKind, r.PeriodNo, r.Scope, r.SubjectId, r.SubjectName, r.Metric, r.Amount, r.Note, period_from = from, period_to = to,
+                actual, percent = decimal.Round(actual * 100 / r.Amount, 1), elapsed = decimal.Round(elapsed * 100, 1),
+                expected_to_date = decimal.Round(r.Amount * elapsed, 0), run_rate = runRate, pipeline_weighted = pipeline,
+                with_pipeline = pipeline is null ? (decimal?)null : actual + pipeline.Value, gap = Math.Max(r.Amount - actual, 0),
+            });
+        }
+        return result;
+    }
+
+    /// <summary>Dự báo từ cơ hội đang mở theo tháng chốt dự kiến, quá hạn, chưa có ngày, theo người phụ trách — theo phạm vi xem.</summary>
+    public static async Task<object> ForecastAsync(IDbConnection conn, int companyId, int[]? vis, int me, int months, int? ownerId, DateTime today)
+    {
+        var m = months;
+        if (m is < 1 or > 24) throw new ErpException("Số tháng dự báo từ 1 đến 24.");
+        var start = new DateTime(today.Year, today.Month, 1);
+        var end = start.AddMonths(m);
+        var p = new { companyId, start, end, today, vis, me, ownerId };
+        const string open = "o.company_id = @companyId and o.stage not in ('won', 'lost') and (@ownerId::int is null or o.owner_id = @ownerId) and " + CrmScope.Opp;
+        var byMonth = await conn.QueryAsync($"""
+            with mm as (select generate_series(@start::date, (@end::date - interval '1 month')::date, interval '1 month')::date as month)
+            select to_char(mm.month, 'YYYY-MM') as month,
+                   (select count(*) from crm_opportunities o where {open} and o.expected_close >= mm.month and o.expected_close < mm.month + interval '1 month')::int as open_count,
+                   (select coalesce(sum(o.expected_value), 0) from crm_opportunities o where {open} and o.expected_close >= mm.month and o.expected_close < mm.month + interval '1 month') as open_value,
+                   (select coalesce(sum(round(o.expected_value * o.probability / 100, 0)), 0) from crm_opportunities o where {open}
+                      and o.expected_close >= mm.month and o.expected_close < mm.month + interval '1 month') as weighted,
+                   (select coalesce(sum(o.expected_value), 0) from crm_opportunities o where o.company_id = @companyId and o.stage = 'won'
+                      and (@ownerId::int is null or o.owner_id = @ownerId) and {CrmScope.Opp}
+                      and o.closed_at >= mm.month and o.closed_at < mm.month + interval '1 month') as won_value
+            from mm order by mm.month
+            """, p);
+        var overdue = await conn.QuerySingleAsync($"""
+            select count(*)::int as count, coalesce(sum(o.expected_value), 0) as value, coalesce(sum(round(o.expected_value * o.probability / 100, 0)), 0) as weighted
+            from crm_opportunities o where {open} and o.expected_close < @today::date
+            """, p);
+        var undated = await conn.QuerySingleAsync($"""
+            select count(*)::int as count, coalesce(sum(o.expected_value), 0) as value from crm_opportunities o where {open} and o.expected_close is null
+            """, p);
+        var byOwner = await conn.QueryAsync($"""
+            select coalesce(u.full_name, '(Chưa giao)') as owner_name, o.owner_id, count(*)::int as open_count, coalesce(sum(o.expected_value), 0) as open_value,
+                   coalesce(sum(round(o.expected_value * o.probability / 100, 0)), 0) as weighted,
+                   count(*) filter (where o.expected_close < @today::date)::int as overdue_count
+            from crm_opportunities o left join users u on u.id = o.owner_id
+            where {open} and (o.expected_close is null or o.expected_close < @end::date)
+            group by u.full_name, o.owner_id order by weighted desc
+            """, p);
+        return new { months = byMonth, overdue, undated, by_owner = byOwner };
     }
 
     private sealed class Row

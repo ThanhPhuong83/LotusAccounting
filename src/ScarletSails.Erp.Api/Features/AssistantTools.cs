@@ -72,6 +72,9 @@ public sealed class ToolArgs(IReadOnlyDictionary<string, JsonElement> raw)
 
 public sealed class ToolInputException(string message) : Exception(message);
 
+/// <summary>Người hỏi trợ lý: id + hàm kiểm quyền (phạm vi CRM, quyền xem chứng từ / báo cáo trong công cụ tổng hợp).</summary>
+public sealed record ToolCaller(int UserId, Func<string, bool> Can);
+
 public sealed record AiTool(string Name, string Description, Dictionary<string, object> Properties, string[] Required,
     Func<NpgsqlConnection, int, ToolArgs, Task<object>> Run);
 
@@ -347,8 +350,9 @@ public static partial class AssistantTools
 
     /// <summary>Chạy công cụ, trả (nội dung JSON, có lỗi không). Lỗi tham số trả lại cho mô hình để tự sửa; lỗi khác ghi log, báo chung.</summary>
     /// <param name="allowed">Công cụ người dùng được dùng (quyền + cấu hình); null = không lọc (quản trị chạy thử).</param>
+    /// <param name="caller">Người hỏi (233): công cụ CRM áp phạm vi xem theo người này; null = không giới hạn (chạy nội bộ).</param>
     public static async Task<(string Content, bool IsError)> RunAsync(Db db, int companyId, string name, IReadOnlyDictionary<string, JsonElement> input, ILogger log,
-        ISet<string>? allowed = null)
+        ISet<string>? allowed = null, ToolCaller? caller = null)
     {
         var tool = All.FirstOrDefault(t => t.Name == name);
         if (tool is null) return ($"Không có công cụ \"{name}\".", true);
@@ -360,6 +364,7 @@ public static partial class AssistantTools
             await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
             await conn.ExecuteAsync("set transaction read only", transaction: tx);
             await conn.ExecuteAsync("set local statement_timeout = '15s'", transaction: tx);
+            CallerSlot.Value = caller;
             var result = await tool.Run(conn, companyId, new ToolArgs(input));
             var text = JsonSerializer.Serialize(result, Json);
             return (text.Length > 40_000 ? text[..40_000] + "…(cắt bớt, hãy thu hẹp điều kiện)" : text, false);

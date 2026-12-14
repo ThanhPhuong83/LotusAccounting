@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — CRM đợt 3 (3): công cụ CRM cho trợ lý AI (233)
+- Không migration. `ToolCaller` (người hỏi + hàm kiểm quyền) truyền vào `AssistantTools.RunAsync` (AsyncLocal `Caller`) từ chat / lịch hỏi / chạy thử quản trị; `CrmScope.VisibleAsync(conn, companyId, userId, all)` (không cần HttpContext).
+- Tách hàm dùng chung: `CrmTargetEndpoints.ListAsync` / `ForecastAsync`, `Crm360Endpoints.BuildAsync` (màn hình và trợ lý ra cùng số liệu).
+- `AssistantTools.Crm.cs`: crm_pipeline, crm_forecast, crm_targets, crm_customer_overview (mã chính xác / một phần tên — nhiều khách khớp trả danh sách để hỏi lại), crm_service_queue; quyền crm.view (`ToolPerms`); 23 công cụ. Tên công cụ theo quy ước `^[a-z_]+$`.
+- `fake_ai.py`: nhánh "Đọc:" nhận thêm 5 công cụ CRM. Cập nhật số công cụ ở EInvoiceAssistantTests (23), t229 (23 quyền; trạng thái 14/22, 1/22), t230 (23; 21/22; 20/20; 21; gửi 21).
+- Kiểm: 1580 unit; live **t274** (đơn vị T274, fake_ai cổng 9566: gửi công cụ theo quyền, chặn khi cố gọi, phạm vi nhân viên vs giám đốc ở 5 công cụ, 360 ẩn chứng từ, mơ hồ / không tìm thấy, tên khách đã che) TẤT CẢ OK; hồi quy t229, t230, t264 OK; clean về mốc.
+
 ## 2026-12-14 — Claude — CRM đợt 3 (2): chiến dịch email / SMS + đồng ý nhận quảng cáo (232)
 - Đối chiếu quy định: NĐ 91/2020/NĐ-CP còn hiệu lực (bản VCCI; Bộ Công an đang lấy ý kiến dự thảo thay thế — chưa ban hành theo tra cứu 14/12/2026); Luật BVDLCN 91/2025/QH15 + NĐ 356/2025 hiệu lực 01/01/2026. Áp: Đ11.2 (4 cách đồng ý), Đ11.4 (kiểm được đồng ý → bắt buộc căn cứ), Đ11.7 (lưu ≥ 01 năm → bảng sự kiện), Đ13.4–13.6, 13.8, Đ15, Đ16, Đ18–20. Ngưỡng là tham số đơn vị.
 - Migration **231** (`crm_marketing_settings`, `crm_consents` + `crm_consent_events`, `crm_campaigns`, `crm_campaign_recipients` có token từ chối; trigger nhật ký thay đổi). `Domain/Marketing.cs` `MarketingRules`. `CrmCampaignEndpoints` (/crm/marketing: settings — sửa sys.admin; consents + history — ghi crm.edit; campaigns CRUD / prepare / start / pause / cancel / run — crm.edit + crm.all) + trang công khai `/api/public/unsubscribe/{token}` (GET chỉ hiện nút, POST ghi + thư xác nhận). `CrmCampaignService` + tác vụ nền **crm-campaigns** (1 phút, `CrmCampaign:Enabled`) → t237 JOBS + erp-237 = 20. PDP xuất thêm crm_consents + lịch sử.

@@ -108,7 +108,7 @@ if step == "run":
         DEFAULT_KW = p["blocked_keywords"]
         check(len(DEFAULT_KW) == 15 and "mật khẩu" in DEFAULT_KW and "số điện thoại" not in DEFAULT_KW, f"{len(DEFAULT_KW)} từ khoá mặc định")
         perms = {t["name"]: t["perm"] for t in p["tools"]}
-        check(len(perms) == 18 and perms["knowledge_search"] == "ai.use" and perms["find_vouchers"] == "voucher.view" and perms["find_accounts"] == "cat.view"
+        check(len(perms) == 23 and perms["knowledge_search"] == "ai.use" and perms["find_vouchers"] == "voucher.view" and perms["find_accounts"] == "cat.view"
               and perms["customer_segments"] == "crm.view" and perms["partner_balances"] == "report.view", "quyền từng công cụ")
         call("GET", "/admin/ai/privacy", token=None, expect=401)
 
@@ -137,7 +137,7 @@ if step == "run":
 
         # 4. Hỏi có tên đối tượng / MST / số điện thoại → gửi bản đã che, công cụ nhận mã, câu trả lời hiện lại tên thật.
         s = call("GET", "/assistant/status", token=U)
-        check(s["privacy"] and s["tools"] == {"allowed": 14, "total": 17}, f"trạng thái: che (195: payroll_summary theo báo cáo lương bảo mật), {s['tools']}")
+        check(s["privacy"] and s["tools"] == {"allowed": 14, "total": 22}, f"trạng thái: che (195: payroll_summary theo báo cáo lương bảo mật), {s['tools']}")
         n0 = len(fake_log())
         q = f"Công nợ của {NAME}, MST 0312345678, gọi 028 3822 1111?"
         r = call("POST", "/assistant/chat", {"conversation_id": None, "message": q}, token=U, company=cid)
@@ -192,7 +192,7 @@ if step == "run":
 
         # 7. Quyền công cụ: chỉ voucher.view → chỉ có find_vouchers; mô hình cố gọi công cụ khác → máy chủ từ chối.
         s = call("GET", "/assistant/status", token=V)
-        check(s["tools"] == {"allowed": 1, "total": 17}, f"chỉ 1 công cụ: {s['tools']}")
+        check(s["tools"] == {"allowed": 1, "total": 22}, f"chỉ 1 công cụ: {s['tools']}")
         n0 = len(fake_log())
         r = call("POST", "/assistant/chat", {"conversation_id": None, "message": "ép tra công nợ"}, token=V)
         reqs = fake_log()[n0:]
