@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — t229 không phụ thuộc dữ liệu mẫu đơn vị 01
+- Nguyên nhân lỗi bước 4: dữ liệu mẫu đơn vị 01 thu đủ mọi hoá đơn trong ngày (BC cùng ngày HD) nên công nợ 131 của mọi khách luôn bằng 0 → công cụ trả 0 dòng.
+- t229 tạo đơn vị thử T229 (KH001 cùng tên, số dư đầu kỳ 131 = 155.317.500 qua API), bước 4 / 6 hỏi trên T229; số công cụ gửi đi so với trạng thái của chính đơn vị (đơn vị 01 có phân quyền báo cáo riêng nên khác). Đơn vị 01 chỉ đọc. clean xoá đơn vị T229 + nhật ký thay đổi của kịch bản. t229 run TẤT CẢ OK, clean về mốc.
+
 ## 2026-12-14 — Claude — Định dạng ngày phía máy chủ không phụ thuộc culture
 - 21 chỗ định dạng trong chuỗi nội suy `{x:dd/MM/yyyy}` / `{x:HH:mm …}` (8 tệp: LoginSecurity, AccessControl, FinancialCombined, ImportHistory, Intra, IntraPrint, SupplierEvaluation, Trade) đổi sang dấu cố định `dd'/'MM'/'yyyy`, `HH':'mm` — '/' và ':' trong chuỗi định dạng .NET là dấu tách theo culture. Không đổi culture toàn cục (sẽ đổi cách hiện số tiền N0).
   Thêm lỗi tìm được khi rà: `SamlRules.AuthnRequestXml` IssueInstant `{nowUtc:yyyy-MM-ddTHH:mm:ssZ}` → InvariantCulture (máy chủ culture dùng '.' cho giờ sẽ sinh XML sai chuẩn). Mẫu còn lại (yyyyMMdd, yyyy-MM-dd, MM, HHmmss) không chứa dấu tách culture.

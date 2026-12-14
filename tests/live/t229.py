@@ -1,6 +1,8 @@
 # Thử live: bảo vệ dữ liệu AI (185) — che email / điện thoại / CCCD / số tài khoản / MST / tên đối tượng trước khi gửi nhà cung cấp AI (câu hỏi, kết quả công cụ,
 # số liệu nhận xét), câu trả lời hiện lại tên thật, công cụ nhận mã đối tượng; từ khoá chặn (sửa được, khớp nguyên từ, bỏ dấu), nhật ký; quyền từng công cụ
 # (chỉ gửi công cụ có quyền, máy chủ chặn công cụ ngoài quyền). Tự chạy máy chủ AI giả (tests/live/fake_ai.py) cổng 9556.
+# Hỏi công nợ chạy trên đơn vị thử T229 (KH001 cùng tên, số dư đầu kỳ 131 = 155.317.500 đ — xoá khi clean): dữ liệu mẫu đơn vị 01 thu đủ hoá đơn trong ngày
+# nên công nợ luôn bằng 0. Đơn vị 01 chỉ đọc (thử che, quyền công cụ, nhận xét tài chính).
 # Chạy: python -I tests/live/t229.py run | clean.
 import datetime, json, os, re, subprocess, sys, time, urllib.request, urllib.error
 sys.stdout.reconfigure(encoding="utf-8")
@@ -89,8 +91,16 @@ if step == "run":
     try:
         A = login("admin", "Admin@123")
         st["usage_from"] = int(sql("select coalesce(max(id), 0) from ai_usage"))
-        st["audit_from"] = int(sql("select coalesce(max(id), 0) from audit_log")); save()
+        st["audit_from"] = int(sql("select coalesce(max(id), 0) from audit_log"))
+        st["cl_from"] = int(sql("select coalesce(max(id), 0) from change_log")); save()
         restore(A)
+        cid = call("POST", "/companies", {"code": "T229", "name": "Don vi thu che du lieu AI", "tax_code": None, "address": None, "phone": None, "email": None,
+                                          "director": None, "chief_accountant": None, "cashier": None, "start_date": "2026-01-01", "is_active": True}, token=A)["id"]
+        st["cid"] = cid; save()
+        kh = call("POST", "/partners", {"code": "KH001", "name": NAME, "is_customer": True, "is_supplier": False, "is_employee": False, "is_active": True},
+                  token=A, company=cid)["id"]
+        call("POST", "/opening-balances", {"account": "131", "partner_id": kh, "debit": 155317500, "credit": 0, "debit_fc": 0, "credit_fc": 0, "currency": None},
+             token=A, company=cid)
 
         # 1. Mặc định: che cả 6 loại, 15 từ khoá chặn, mọi công cụ khai báo quyền.
         p = call("GET", "/admin/ai/privacy", token=A)
@@ -120,7 +130,7 @@ if step == "run":
         st["users"] = []
         for u, role in (("t229u", st["role"]), ("t229v", st["role2"])):
             st["users"].append(call("POST", "/users", {"must_change_password": False, "username": u, "full_name": u, "email": None, "password": "T229@pass1",
-                                                       "role_id": role, "is_admin": False, "is_active": True, "company_ids": [1]}, token=A)["id"]); save()
+                                                       "role_id": role, "is_admin": False, "is_active": True, "company_ids": [1, cid]}, token=A)["id"]); save()
         uid, vid = st["users"]
         U = login("t229u", "T229@pass1")
         V = login("t229v", "T229@pass1")
@@ -130,7 +140,7 @@ if step == "run":
         check(s["privacy"] and s["tools"] == {"allowed": 14, "total": 17}, f"trạng thái: che (195: payroll_summary theo báo cáo lương bảo mật), {s['tools']}")
         n0 = len(fake_log())
         q = f"Công nợ của {NAME}, MST 0312345678, gọi 028 3822 1111?"
-        r = call("POST", "/assistant/chat", {"conversation_id": None, "message": q}, token=U)
+        r = call("POST", "/assistant/chat", {"conversation_id": None, "message": q}, token=U, company=cid)
         check(r["answer"] == f"Lớn nhất: {NAME} (1 dòng)", f"câu trả lời hiện tên thật: {r['answer']}")
         check(r["tools"][0]["name"] == "partner_balances" and r["tools"][0]["input"].get("partner_query") == "KH001", f"công cụ nhận mã: {r['tools'][0]['input']}")
         reqs = fake_log()[n0:]
@@ -141,15 +151,14 @@ if step == "run":
         check("An Phát" not in b0 and "0312345678" not in b0 and "[ĐT:" in reqs[0]["body"]["system"][0]["text"] if isinstance(reqs[0]["body"]["system"], list)
               else "[ĐT:" in reqs[0]["body"]["system"], "không lộ tên / MST; lời dặn về mã đối tượng")
         tool_names = [t["name"] for t in reqs[0]["body"]["tools"]]
-        check(len(tool_names) == 15 and "find_accounts" not in tool_names and "customer_segments" not in tool_names, "chỉ gửi công cụ có quyền")
+        n_allowed = call("GET", "/assistant/status", token=U, company=cid)["tools"]["allowed"]   # theo cấu hình báo cáo của đơn vị T229
+        check(len(tool_names) == n_allowed and "find_accounts" not in tool_names and "customer_segments" not in tool_names, f"chỉ gửi công cụ có quyền: {tool_names}")
         res = reqs[1]["body"]["messages"][-1]["content"][0]["content"]
-        bal = sql("select coalesce(sum(l.debit - l.credit), 0)::numeric(18,2) from ledger_entries l join partners p on p.id = l.partner_id"
-                  " where l.company_id = 1 and l.account like '131%' and p.code = 'KH001' and l.voucher_date <= current_date")
-        bal = bal.split(".")[0]
+        bal = "155317500"
         check("[ĐT:KH001]" in res and "An Phát" not in res and re.search(rf'"balance":{bal}(\.0+)?[,}}]', res), f"kết quả công cụ đã che, số tiền giữ ({bal}): {res[:160]}")
         u = last_usage(uid).split("|")
         check(u[0] == "ok" and int(u[2]) >= 4, f"nhật ký: ok, che {u[2]} chỗ")
-        msgs = call("GET", f"/assistant/conversations/{r['conversation_id']}", token=U)
+        msgs = call("GET", f"/assistant/conversations/{r['conversation_id']}", token=U, company=cid)
         check(msgs[0]["content"] == q if "content" in msgs[0] else q in json.dumps(msgs, ensure_ascii=False), "hội thoại hiện câu gốc")
         stored = sql(f"select content::text from ai_messages where conversation_id = {r['conversation_id']} order by seq limit 1")
         check("An Phát" not in stored and "[ĐT:KH001]" in stored, "lịch sử gửi lại mô hình lưu bản đã che")
@@ -174,7 +183,7 @@ if step == "run":
         call("PUT", "/admin/ai/privacy", privacy_body(on=False), token=A)
         check(not call("GET", "/assistant/status", token=U)["privacy"], "trạng thái: không che")
         n0 = len(fake_log())
-        r = call("POST", "/assistant/chat", {"conversation_id": None, "message": f"Công nợ của {NAME}"}, token=U)
+        r = call("POST", "/assistant/chat", {"conversation_id": None, "message": f"Công nợ của {NAME}"}, token=U, company=cid)
         reqs = fake_log()[n0:]
         check(NAME in reqs[0]["body"]["messages"][-1]["content"][0]["text"] and "An Phát" in reqs[1]["body"]["messages"][-1]["content"][0]["content"],
               "tắt che: gửi tên thật")
@@ -212,6 +221,7 @@ if step == "run":
 elif step == "clean":
     A = login("admin", "Admin@123")
     restore(A)
+    cid = st.get("cid")
     for uid in st.get("users", []):
         print(sql(f"delete from ai_conversations where user_id = {uid}; delete from login_failures where user_id = {uid}; "
                   f"delete from audit_log where user_id = {uid} or (entity in ('user', 'auth') and entity_id = '{uid}'); delete from users where id = {uid}"))
@@ -221,10 +231,16 @@ elif step == "clean":
     if "usage_from" in st:
         print(sql(f"delete from ai_usage where id > {st['usage_from']}"))
     if "audit_from" in st:
-        print(sql(f"delete from audit_log where id > {st['audit_from']} and entity in ('ai_provider', 'ai_settings', 'ai_privacy', 'role')"))
+        print(sql(f"delete from audit_log where id > {st['audit_from']} and entity in ('ai_provider', 'ai_settings', 'ai_privacy', 'role', 'company')"))
+    if cid:
+        print(sql(f"delete from ai_conversations where company_id = {cid}; delete from ai_usage where company_id = {cid}; delete from user_companies where company_id = {cid}; delete from opening_balances where company_id = {cid}; delete from partners where company_id = {cid}; "
+                  f"delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
+    if "cl_from" in st:
+        print(sql(f"delete from change_log where id > {st['cl_from']} and (table_name in ('roles', 'users', 'user_companies', 'companies', 'ai_providers', 'ai_privacy') "
+                  f"or company_id = {cid or 0})"))
     if os.path.exists(LOG):
         os.remove(LOG)
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from users"),
           sql("select count(*) from ai_providers"), sql("select mask_partner_name||'/'||cardinality(blocked_keywords) from ai_privacy"), sql("select count(*) from roles"))
-    if os.path.exists(SP):
+    if os.path.exists(SP) and (not cid or sql(f"select count(*) from companies where id = {cid}") == "0"):
         os.remove(SP)
