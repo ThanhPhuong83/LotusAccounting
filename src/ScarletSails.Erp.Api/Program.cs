@@ -232,6 +232,7 @@ ApprovalReminderEndpoints.Map(api);
 WebhookEndpoints.Map(api);
 GridLayoutEndpoints.Map(api);
 IssueEndpoints.Map(api);
+PersonalDataEndpoints.Map(api);
 DebtEndpoints.Map(api);
 HrCostEndpoints.Map(api);
 DebtSettlementEndpoints.Map(api);

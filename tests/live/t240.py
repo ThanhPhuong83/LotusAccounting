@@ -1200,6 +1200,51 @@ if step == "run":
     check(det["issue"]["status"] == "closed" and det["issue"]["assigned_to_name"] == "T240D" and det["issue"]["priority"] == "high" and det["issue"]["resolved_at"]
           and len(det["comments"]) == 2 and det["comments"][1]["user_name"] == "T240A"
           and not det["can_manage"] and "mở lại" in e["message"], f"phiếu: xử lý → mở lại → đóng; 2 trao đổi; phiếu đóng không trao đổi thêm")
+
+    # 25. Bảo vệ dữ liệu cá nhân (211): cấu hình (số ngày trả lời đơn vị đặt); yêu cầu của chủ thể (đối tượng KH01 / người ngoài), hạn trả lời, quá hạn, đóng cần kết quả;
+    # tra dữ liệu KH01 (bảng nào có), xuất JSON (ghi nhật ký kiểm toán), ẩn danh trường liên hệ (tên / MST giữ, chứng từ giữ, nhật ký thay đổi ghi), kiểm trường lạ; quyền.
+    check(call("GET", "/pdp/settings")["settings"] is None, "chưa cấu hình bảo vệ DLCN")
+    call("PUT", "/pdp/settings", {"controller_name": None, "dpo_name": "Ng. phu trach", "dpo_email": "khong-email", "dpo_phone": None, "response_days": 10, "notes": None}, expect=400)
+    call("PUT", "/pdp/settings", {"controller_name": None, "dpo_name": "Ng. phu trach", "dpo_email": None, "dpo_phone": None, "response_days": 0, "notes": None}, expect=400)
+    r0 = call("POST", "/pdp/requests", {"subject_type": "other", "partner_id": None, "subject_name": "Nguoi ngoai", "contact": None, "kind": "access", "detail": None,
+                                        "received_on": "2026-12-01"})
+    check(r0["due_on"] is None, "chưa đặt số ngày → yêu cầu không có hạn")
+    call("PUT", "/pdp/settings", {"controller_name": None, "dpo_name": "Ng. phu trach", "dpo_email": "dpo@t240.vn", "dpo_phone": "0912000222", "response_days": 10, "notes": None})
+    kh1 = int(sql(f"select id from partners where company_id = {cid} and code = 'KH01'"))
+    sql(f"update partners set email = 'kh01@x.vn', address = '1 Duong A', id_card_no = '001200000001', bank_account_no = '0123456789', bank_name = 'NH A', tax_code = '0101234567' where id = {kh1}")
+    call("POST", "/pdp/requests", {"subject_type": "partner", "partner_id": None, "subject_name": None, "contact": None, "kind": "delete", "detail": None, "received_on": "2026-12-01"}, expect=400)
+    call("POST", "/pdp/requests", {"subject_type": "other", "partner_id": None, "subject_name": "A", "contact": None, "kind": "delete", "detail": None, "received_on": "2099-01-01"}, expect=400)
+    call("POST", "/pdp/requests", {"subject_type": "partner", "partner_id": kh1, "subject_name": None, "contact": None, "kind": "ban", "detail": None, "received_on": "2026-12-01"}, expect=400)
+    r1 = call("POST", "/pdp/requests", {"subject_type": "partner", "partner_id": kh1, "subject_name": "bo qua", "contact": "kh01@x.vn", "kind": "delete",
+                                        "detail": "Xin xoa thong tin lien he", "received_on": "2026-12-01"})
+    check(r1["due_on"][:10] == "2026-12-11", f"hạn trả lời = ngày nhận + 10 ngày: {r1['due_on']}")
+    rq = {x["id"]: x for x in call("GET", "/pdp/requests")}
+    check(rq[r1["id"]]["subject_name"] == "Khach mot" and rq[r1["id"]]["partner_code"] == "KH01" and rq[r1["id"]]["overdue"], "yêu cầu: tên theo danh mục, quá hạn (11/12)")
+    call("PUT", f"/pdp/requests/{r1['id']}", {"status": "done", "result": " "}, expect=400)
+    mp = call("GET", f"/pdp/subjects/partner/{kh1}/map")
+    tabs = {t["table"]: t["rows"] for t in mp["tables"]}
+    check(mp["partner"]["id_card_no"] == "001200000001" and tabs.get("vouchers", 0) > 0 and tabs.get("pdp_requests") == 1, f"tra dữ liệu KH01: {tabs}")
+    raw = urllib.request.urlopen(urllib.request.Request(B + f"/pdp/subjects/partner/{kh1}/export", headers={"Authorization": "Bearer " + A, "X-Company-Id": str(cid)}))
+    ex = json.loads(raw.read().decode("utf-8"))
+    check(raw.headers.get("Content-Disposition", "").find("du-lieu-ca-nhan-KH01.json") >= 0 and ex["partner"]["code"] == "KH01" and len(ex["vouchers"]) == tabs["vouchers"]
+          and sql(f"select count(*) from audit_log where company_id = {cid} and action = 'export' and entity = 'pdp_subject'") == "1", "xuất dữ liệu JSON + nhật ký kiểm toán")
+    call("POST", f"/pdp/subjects/partner/{kh1}/anonymize", {"fields": ["name"], "request_id": None}, expect=400)
+    call("POST", f"/pdp/subjects/partner/{kh1}/anonymize", {"fields": [], "request_id": None}, expect=400)
+    call("POST", f"/pdp/subjects/partner/{kh1}/anonymize", {"fields": ["email"], "request_id": r0["id"]}, expect=400)
+    nv = int(sql(f"select count(*) from vouchers where partner_id = {kh1}"))
+    an = call("POST", f"/pdp/subjects/partner/{kh1}/anonymize", {"fields": ["email", "address", "id_card_no", "bank_account_no", "bank_name", "phone"], "request_id": r1["id"]})
+    row = sql(f"select concat_ws('|', name, tax_code, coalesce(email, '-'), coalesce(address, '-'), coalesce(id_card_no, '-'), coalesce(phone, '-')) from partners where id = {kh1}")
+    check(row == "Khach mot|0101234567|-|-|-|-" and int(sql(f"select count(*) from vouchers where partner_id = {kh1}")) == nv and "KH01" in an["note"],
+          f"ẩn danh: tên / MST giữ, trường liên hệ trống, chứng từ giữ: {row}")
+    check(sql(f"select count(*) from change_log where table_name = 'partners' and row_id = '{kh1}' and changes ? 'id_card_no' and source like '%anonymize%'") == "1",
+          "nhật ký thay đổi ghi lần ẩn danh")
+    call("PUT", f"/pdp/requests/{r1['id']}", {"status": "done", "result": "Da an danh thong tin lien he."})
+    rq = {x["id"]: x for x in call("GET", "/pdp/requests")}
+    check(rq[r1["id"]]["status"] == "done" and rq[r1["id"]]["result"] == "Da an danh thong tin lien he.", "đóng yêu cầu, kết quả ghi lại")
+    check(not rq[r1["id"]]["overdue"] and rq[r1["id"]]["closed_at"], "đã xử lý → hết quá hạn")
+    call("GET", "/pdp/requests", token=U, expect=403)
+    call("GET", f"/pdp/subjects/partner/{kh1}/export", token=U, expect=403)
+    call("GET", f"/pdp/subjects/partner/{kh1}/map", cid=1, expect=404)
     print("DONE")
 
 elif step == "clean":

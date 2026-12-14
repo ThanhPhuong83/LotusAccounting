@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-14 — Bảo vệ dữ liệu cá nhân
+- Màn **Hệ thống › Bảo vệ dữ liệu cá nhân** (quản trị, theo đơn vị):
+  - Người phụ trách & thời hạn: đơn vị xử lý dữ liệu, người phụ trách bảo vệ dữ liệu cá nhân, email / điện thoại liên hệ, **số ngày trả lời yêu cầu** (đơn vị tự đặt theo quy định hiện hành — phần mềm không đặt sẵn; chưa đặt thì cảnh báo, yêu cầu không có hạn).
+  - Sổ yêu cầu của chủ thể dữ liệu (xem / sửa / xoá / hạn chế xử lý / phản đối / rút lại đồng ý): đối tượng trong danh mục hoặc người khác, ngày nhận, hạn trả lời, quá hạn tô vàng, đóng phải ghi kết quả / lý do.
+  - Tra cứu đối tượng: dữ liệu của đối tượng nằm ở những bảng nào (số dòng), **xuất dữ liệu** (JSON — danh mục, chứng từ, hoạt động CRM, tin nhắn; ghi nhật ký kiểm toán),
+    **ẩn danh** các trường liên hệ / định danh (điện thoại, email, địa chỉ, người liên hệ, CCCD, tài khoản ngân hàng, ghi chú) — tên, mã số thuế và chứng từ đã lập giữ nguyên; lần ẩn danh ghi vào nhật ký thay đổi và kết quả yêu cầu.
+
 ## 2026-12-14 — Hướng dẫn theo màn hình + góp ý / báo lỗi
 - Đầu mỗi màn có nút **?** (hướng dẫn của màn — dùng chung mọi đơn vị; quản trị hệ thống soạn bằng chữ thuần: "# " tiêu đề, "- " gạch đầu dòng; nút sáng khi màn đã có hướng dẫn)
   và nút **Góp ý / báo lỗi** (loại báo lỗi / hỏi cách dùng / đề xuất, tiêu đề, nội dung, mã lỗi nếu có; tự ghi kèm màn đang dùng).

@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 3 D7: bảo vệ dữ liệu cá nhân
+- Migration **211** (`pdp_settings`, `pdp_requests` — partner_id set null khi xoá đối tượng, giữ tên; trigger nhật ký thay đổi; kế tiếp 212). Domain `PdpRules` (Kinds, Statuses, Fields ẩn danh được, DueOn, ValidateRequest, ValidateFields).
+  `PersonalDataEndpoints` /pdp (meta, settings, requests CRUD, subjects/partner/{id}/map | export | anonymize) — quản trị. Bảng có partner_id dò từ information_schema.
+  Không gắn cứng thời hạn pháp lý: số ngày trả lời do đơn vị đặt. Web PersonalDataScreen (sys/personal-data).
+- Test: PersonalDataTests (1497/1497); t240 bước 25 DONE; ui/erp-253-shot.js ALL OK; clean về mốc.
+  (Lần đầu clean lỗi: CHECK trên pdp_requests xung đột ON DELETE SET NULL khi xoá đối tượng — đã bỏ CHECK trong 211 trước commit, gỡ trên CSDL dev bằng alter table.)
+
 ## 2026-12-14 — Claude — Nhóm 3 D6: hướng dẫn theo màn hình + góp ý / báo lỗi
 - Migration **210** (`screen_guides` dùng chung, `issues`, `issue_comments`; trigger nhật ký thay đổi screen_guides / issues; kế tiếp 211).
   Domain `IssueRules` (Kinds, Statuses, Priorities, ValidateNew, CanSetStatus). `IssueEndpoints`: /screen-guides (GET mọi người; PUT / DELETE {**key} quản trị hệ thống),
