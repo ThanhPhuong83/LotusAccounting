@@ -41,18 +41,21 @@ public static class ReportEngineEndpoints
         // Dùng chung mọi đơn vị. GET trả null khi chưa lưu (web dùng khai báo).
         g.MapGet("/prefs", async (HttpContext ctx, Db db, string? code) =>
         {
-            var r = PrefsReport(code);
             await using var conn = await db.OpenAsync();
+            var (r, layout) = await PrefsReportAsync(conn, ctx, code);
             var row = await conn.QuerySingleOrDefaultAsync<PrefsRow>("""
                 select hidden as "Hidden", col_order as "Order" from report_column_prefs where user_id = @userId and report_code = @code
                 """, new { userId = ctx.UserId(), code = r.Code });
+            // Báo cáo tự thiết kế (203): chưa chọn cột riêng → cột của thiết kế.
+            if (row is null && layout is not null && CustomReportEndpoints.DefaultColumns(r, layout) is { Order.Length: > 0 } dc)
+                return Results.Ok(new { code = r.Code, hidden = dc.Hidden, order = dc.Order });
             return Results.Ok(row is null ? null : new { code = r.Code, hidden = row.Hidden, order = row.Order });
         });
         g.MapPut("/prefs", async (HttpContext ctx, Db db, PrefsInput input) =>
         {
-            var r = PrefsReport(input.Code);
-            var (hidden, order) = ReportEngineRules.ColumnPrefs(r, input.Hidden, input.Order);
             await using var conn = await db.OpenAsync();
+            var (r, _) = await PrefsReportAsync(conn, ctx, input.Code);
+            var (hidden, order) = ReportEngineRules.ColumnPrefs(r, input.Hidden, input.Order);
             if (hidden.Length == 0 && order.Length == 0)
                 await conn.ExecuteAsync("delete from report_column_prefs where user_id = @userId and report_code = @code", new { userId = ctx.UserId(), code = r.Code });
             else
@@ -64,8 +67,8 @@ public static class ReportEngineEndpoints
         });
         g.MapDelete("/prefs", async (HttpContext ctx, Db db, string? code) =>
         {
-            var r = PrefsReport(code);
             await using var conn = await db.OpenAsync();
+            var (r, _) = await PrefsReportAsync(conn, ctx, code);
             await conn.ExecuteAsync("delete from report_column_prefs where user_id = @userId and report_code = @code", new { userId = ctx.UserId(), code = r.Code });
             return Results.Ok(new { code = r.Code });
         });
@@ -76,61 +79,72 @@ public static class ReportEngineEndpoints
         foreach (var report in ReportEngineSources.All)
         {
             var r = report;
-            g.MapGet($"/{r.Code}/run", async (HttpContext ctx, Db db, ReportExportQueue queue) =>
-            {
-                var x = await ExecuteAsync(ctx.CompanyId(), db, r, k => ctx.Request.Query[k].FirstOrDefault(), ReportEngineRules.MaxRows);
-                return Results.Ok(new
-                {
-                    r.Code, r.Title, from = x.Q.From, to = x.Q.To, group1 = x.G1?.Label, group2 = x.G2?.Label, detail = x.Detail, x.Truncated,
-                    sort = x.Order.Sort?.Label, desc = x.Order.Desc, top = x.Order.Top,
-                    compare = x.Cmp is null ? null : new
-                    {
-                        mode = x.Cmp.Mode, label = x.Cmp.PeriodLabel, from = x.Cmp.From, to = x.Cmp.To, measure = x.Cmp.Measures[0].Code,
-                        measures = x.Cmp.Measures.Select(m => m.Code),
-                        // Cột so sánh kèm mã chỉ tiêu được so sánh — web đặt ngay sau chỉ tiêu đó.
-                        columns = ReportEngineRules.CompareColumnGroups(r, x.Q).SelectMany(g => g.Columns.Select(m => new
-                            { m.Code, m.Label, type = m.Type.ToString().ToLowerInvariant(), measure = g.Measure.Code })),
-                    },
-                    max_rows = ReportEngineRules.MaxRows, export_max_rows = Excel.MaxRows, background_export = queue.Enabled, rows = x.Rows.Select(y => new { y.Kind, y.Level, y.Label, y.Cells }),
-                });
-            });
+            g.MapGet($"/{r.Code}/run", (HttpContext ctx, Db db, ReportExportQueue queue) => RunAsync(ctx, db, r, queue.Enabled));
 
             // Kiểm tra dữ liệu trước khi xuất (chỉ đọc): theo kỳ + tuỳ chọn nháp, các kiểm tra khai trên báo cáo (EngineReport.Checks).
             // Có so sánh kỳ (compare, cmp_from, cmp_to như /run) thì kiểm cả kỳ so sánh.
-            g.MapGet($"/{r.Code}/check", async (HttpContext ctx, Db db, PeriodEndService pe) =>
-            {
-                var q = ParseRequest(r, k => ctx.Request.Query[k].FirstOrDefault());
-                if (q.From > q.To) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
-                if (q.Draft && !r.DraftOption) throw new ErpException("Báo cáo này chỉ lấy chứng từ đã ghi sổ.");
-                var cp = ReportEngineRules.ComparePeriod(q);
-                // Điều kiện lọc của báo cáo (f_<mã> như /run) áp vào chứng từ nháp / dòng xuất chưa tính giá / tồn âm.
-                ReportEngineRules.Validate(r, q with { Group1 = null, Group2 = null, Top = null, Sort = null, Compare = null, CompareMeasure = null, CompareFrom = null, CompareTo = null });
-                var fv = ReportEngineRules.FilterValues(r, q);
-                await using var conn = await db.OpenAsync();
-                var main = await CheckFactsAsync(conn, r, ctx.CompanyId(), q.From, q.To, q.Draft, pe, fv);
-                var cmp = cp is { } c ? await CheckFactsAsync(conn, r, ctx.CompanyId(), c.From, c.To, q.Draft, pe, fv) : null;
-                var items = ReportEngineRules.Check(r, main, cmp);
-                return Results.Ok(new { items, warn = items.Count(i => i.Severity is "warn" or "high"), info = items.Count(i => i.Severity == "info") });
-            });
+            g.MapGet($"/{r.Code}/check", (HttpContext ctx, Db db, PeriodEndService pe) => CheckAsync(ctx, db, pe, r));
 
             // Xuất Excel phía máy chủ: chạy lại báo cáo với giới hạn của Excel (500.000 dòng) thay vì 20.000 dòng của màn hình — dùng khi kết quả màn hình bị cắt.
             // Thân: { query: {tham số như /run}, columns: [mã cột theo thứ tự hiện], title, subtitle, label_title, file_name }. Cổng 195 coi là đường dẫn xuất.
-            g.MapPost($"/{r.Code}/xlsx", async (HttpContext ctx, Db db, ReportExportQueue queue) =>
-            {
-                var body = await ReadBody(ctx);
-                // Xuất nền (197): kiểm tham số ngay, đưa vào hàng chờ — trả mã việc, tệp tải ở /report-engine/exports/<id>/file khi xong.
-                // CSV (198), PDF nhiều tệp (199) chỉ xuất nền — có thể rất lớn.
-                var format = ReportExportRules.Format(body);
-                if (body.TryGetProperty("background", out var bg) && bg.ValueKind == JsonValueKind.True)
-                {
-                    var id = await queue.EnqueueAsync(db, r, ctx.CompanyId(), ctx.UserId(), body);
-                    return Results.Ok(new { id, status = "queued" });
-                }
-                if (format != "xlsx") throw new ErpException($"{format.ToUpperInvariant()} chỉ xuất nền — gửi kèm background: true.");
-                var file = await ExportAsync(db, r, ctx.CompanyId(), body);
-                return Results.File(file.Bytes, Excel.ContentType, file.FileName + ".xlsx");
-            });
+            g.MapPost($"/{r.Code}/xlsx", (HttpContext ctx, Db db, ReportExportQueue queue) => XlsxAsync(ctx, db, r, queue));
         }
+    }
+
+    /// <summary>Chạy báo cáo theo query string (/run) — dùng chung cho báo cáo có sẵn và báo cáo tự thiết kế (203).</summary>
+    public static async Task<IResult> RunAsync(HttpContext ctx, Db db, EngineReport r, bool backgroundExport)
+    {
+        var x = await ExecuteAsync(ctx.CompanyId(), db, r, k => ctx.Request.Query[k].FirstOrDefault(), ReportEngineRules.MaxRows);
+        return Results.Ok(new
+        {
+            r.Code, r.Title, from = x.Q.From, to = x.Q.To, group1 = x.G1?.Label, group2 = x.G2?.Label, detail = x.Detail, x.Truncated,
+            sort = x.Order.Sort?.Label, desc = x.Order.Desc, top = x.Order.Top,
+            compare = x.Cmp is null ? null : new
+            {
+                mode = x.Cmp.Mode, label = x.Cmp.PeriodLabel, from = x.Cmp.From, to = x.Cmp.To, measure = x.Cmp.Measures[0].Code,
+                measures = x.Cmp.Measures.Select(m => m.Code),
+                // Cột so sánh kèm mã chỉ tiêu được so sánh — web đặt ngay sau chỉ tiêu đó.
+                columns = ReportEngineRules.CompareColumnGroups(r, x.Q).SelectMany(g => g.Columns.Select(m => new
+                    { m.Code, m.Label, type = m.Type.ToString().ToLowerInvariant(), measure = g.Measure.Code })),
+            },
+            max_rows = ReportEngineRules.MaxRows, export_max_rows = Excel.MaxRows, background_export = backgroundExport, rows = x.Rows.Select(y => new { y.Kind, y.Level, y.Label, y.Cells }),
+        });
+    }
+
+    public static async Task<IResult> CheckAsync(HttpContext ctx, Db db, PeriodEndService pe, EngineReport r)
+    {
+        var q = ParseRequest(r, k => ctx.Request.Query[k].FirstOrDefault());
+        if (q.From > q.To) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+        if (q.Draft && !r.DraftOption) throw new ErpException("Báo cáo này chỉ lấy chứng từ đã ghi sổ.");
+        var cp = ReportEngineRules.ComparePeriod(q);
+        // Điều kiện lọc của báo cáo (f_<mã> như /run) áp vào chứng từ nháp / dòng xuất chưa tính giá / tồn âm.
+        ReportEngineRules.Validate(r, q with { Group1 = null, Group2 = null, Top = null, Sort = null, Compare = null, CompareMeasure = null, CompareFrom = null, CompareTo = null });
+        var fv = ReportEngineRules.FilterValues(r, q);
+        await using var conn = await db.OpenAsync();
+        var main = await CheckFactsAsync(conn, r, ctx.CompanyId(), q.From, q.To, q.Draft, pe, fv);
+        var cmp = cp is { } c ? await CheckFactsAsync(conn, r, ctx.CompanyId(), c.From, c.To, q.Draft, pe, fv) : null;
+        var items = ReportEngineRules.Check(r, main, cmp);
+        return Results.Ok(new { items, warn = items.Count(i => i.Severity is "warn" or "high"), info = items.Count(i => i.Severity == "info") });
+    }
+
+    /// <summary>Xuất Excel (đồng bộ) hoặc đưa vào hàng chờ xuất nền; queue = null → chỉ xuất Excel đồng bộ (báo cáo tự thiết kế).</summary>
+    public static async Task<IResult> XlsxAsync(HttpContext ctx, Db db, EngineReport r, ReportExportQueue? queue)
+    {
+        var body = await ReadBody(ctx);
+        // Xuất nền (197): kiểm tham số ngay, đưa vào hàng chờ — trả mã việc, tệp tải ở /report-engine/exports/<id>/file khi xong.
+        // CSV (198), PDF nhiều tệp (199) chỉ xuất nền — có thể rất lớn.
+        var format = ReportExportRules.Format(body);
+        if (body.TryGetProperty("background", out var bg) && bg.ValueKind == JsonValueKind.True)
+        {
+            if (queue is null) throw new ErpException("Báo cáo tự thiết kế chỉ xuất Excel trực tiếp (không xuất nền).");
+            var id = await queue.EnqueueAsync(db, r, ctx.CompanyId(), ctx.UserId(), body);
+            return Results.Ok(new { id, status = "queued" });
+        }
+        if (format != "xlsx") throw new ErpException(queue is null
+            ? "Báo cáo tự thiết kế chỉ xuất Excel trực tiếp."
+            : $"{format.ToUpperInvariant()} chỉ xuất nền — gửi kèm background: true.");
+        var file = await ExportAsync(db, r, ctx.CompanyId(), body);
+        return Results.File(file.Bytes, Excel.ContentType, file.FileName + ".xlsx");
     }
 
     /// <summary>Số liệu cho kiểm tra trước khi xuất — chỉ đọc những gì báo cáo khai kiểm tra.</summary>
@@ -255,8 +269,15 @@ public static class ReportEngineEndpoints
         public string[] Order { get; set; } = [];
     }
 
-    private static EngineReport PrefsReport(string? code)
-        => ReportEngineSources.Find(code?.Trim() ?? "") ?? throw new ErpException("Không có báo cáo phân tích này.", 404);
+    private static async Task<(EngineReport Report, CustomReportLayout? Layout)> PrefsReportAsync(System.Data.IDbConnection conn, HttpContext ctx, string? code)
+    {
+        if (CustomReportRules.IdOf(code?.Trim()) is { } id)
+        {
+            var x = await CustomReportEndpoints.LoadAsync(conn, ctx, id);
+            return (x.Report, x.Layout);
+        }
+        return (ReportEngineSources.Find(code?.Trim() ?? "") ?? throw new ErpException("Không có báo cáo phân tích này.", 404), null);
+    }
 
     private static async Task<JsonElement> ReadBody(HttpContext ctx)
     {

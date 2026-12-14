@@ -32,6 +32,7 @@ public static class SystemEndpoints
         [Perm.VoucherEdit] = "Lập/sửa/xoá chứng từ",
         [Perm.VoucherPost] = "Ghi sổ / bỏ ghi sổ chứng từ",
         [Perm.ReportView] = "Xem sổ sách, báo cáo",
+        [Perm.ReportDesign] = "Thiết kế báo cáo tự định nghĩa trên nguồn số liệu có sẵn (nhóm, lọc, cột, cột tự tính) — số liệu vẫn theo quyền báo cáo nguồn",
         [Perm.PeriodLock] = "Khoá / mở khoá sổ kỳ kế toán",
         [Perm.BudgetEdit] = "Lập/sửa ngân sách, thông tin dự án",
         [Perm.CrmView] = "Xem cơ hội bán hàng, lịch chăm sóc khách (CRM)",

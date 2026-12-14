@@ -128,6 +128,7 @@ import { SupportSettingsScreen } from './system/SupportSettingsScreen';
 import { LoginSessionsScreen } from './system/LoginSessionsScreen';
 import { ReportCenterScreen } from './reports/ReportCenterScreen';
 import { ReportSettingsScreen } from './reports/ReportSettingsScreen';
+import { CustomReportsScreen } from './reports/CustomReportsScreen';
 
 export type ModuleKey = 'overview' | 'fav' | 'report' | 'gl' | 'cash' | 'ar' | 'ap' | 'sys' | 'sales' | 'purchase' | 'inventory' | 'costing' | 'assets' | 'tax' | 'project' | 'crm' | 'payroll' | 'analysis' | 'ai' | 'invoice';
 
@@ -525,6 +526,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sys/error-log', title: 'Nhật ký lỗi hệ thống', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'loi he thong exception stack trace bao loi ma loi su co error log', render: () => <ErrorLogScreen /> },
   { key: 'sys/ops', title: 'Vận hành hệ thống', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'van hanh sao luu backup khoi phuc thu restore tac vu nen job o dia canh bao giam sat monitor', render: () => <OpsScreen /> },
   { key: 'report/center', title: 'Trung tâm báo cáo', module: 'report', group: 'Báo cáo', keywords: 'trung tam bao cao danh muc tim bao cao yeu thich dung gan day bo loc da luu so sach mau bieu', render: () => <ReportCenterScreen /> },
+  { key: 'report/custom', title: 'Báo cáo tự thiết kế', module: 'report', group: 'Báo cáo', perm: 'report.view', keywords: 'bao cao tu thiet ke thiet ke bao cao cot tu tinh cong thuc nhom loc nguon so lieu', render: () => <CustomReportsScreen /> },
   { key: 'report/settings', title: 'Phân quyền báo cáo', module: 'report', group: 'Quản trị', perm: 'sys.admin', keywords: 'phan quyen bao cao bat tat chi xem duoc xuat doi ten vai tro bao mat luong nhat ky xem xuat', render: () => <ReportSettingsScreen /> },
   { key: 'sys/import-history', title: 'Lịch sử nhập dữ liệu', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'lich su nhap excel xml sao ke tep goc hoan tac import kiem tra thu loi nhap', render: () => <ImportHistoryScreen /> },
   { key: 'sys/attachments', title: 'Dung lượng tệp đính kèm', module: 'sys', group: 'Dữ liệu', perm: 'voucher.view', keywords: 'tep dinh kem file dung luong luu tru hoa don pdf anh lon nhat', render: () => <AttachmentUsageScreen /> },

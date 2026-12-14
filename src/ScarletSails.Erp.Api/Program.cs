@@ -220,6 +220,7 @@ ImportHistoryEndpoints.Map(api);
 ReportCenterEndpoints.Map(api);
 ReportEngineEndpoints.Map(api);
 ReportScheduleEndpoints.Map(api);
+CustomReportEndpoints.Map(api);
 DebtEndpoints.Map(api);
 HrCostEndpoints.Map(api);
 DebtSettlementEndpoints.Map(api);

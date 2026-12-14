@@ -269,7 +269,10 @@ function ColumnsDialog({ def, prefs, onChange, onClose }: { def: EngineDef; pref
 }
 
 /** Báo cáo phân tích chạy bằng động cơ chung (196): cộng nhóm 2 cấp theo chiều chọn, dòng chi tiết, TỔNG CỘNG; điều kiện lọc theo khai báo máy chủ. */
-export function ReportEngineScreen({ code }: { code: string }) {
+/** Báo cáo tự thiết kế (203): khai báo đã dựng + tham số mặc định của thiết kế; không xuất nền / hẹn giờ. */
+export type CustomOpen = { def: EngineDef; can_export: boolean; args: Record<string, string | null>; toolbar?: React.ReactNode };
+
+export function ReportEngineScreen({ code, custom }: { code: string; custom?: CustomOpen }) {
   const [def, setDef] = useState<EngineDef | null>(null);
   const [missing, setMissing] = useState(false);
   const [params, setParams] = useState<Params>({ ...presetRange('year'), group1: '', group2: '', detail: false, total: true, draft: false, filters: {} });
@@ -337,6 +340,17 @@ export function ReportEngineScreen({ code }: { code: string }) {
   };
 
   useEffect(() => {
+    if (custom) {
+      const d = custom.def, a = custom.args;
+      const filters = Object.fromEntries(Object.entries(a).filter(([k, v]) => k.startsWith('f_') && v).map(([k, v]) => [k.slice(2), v!]));
+      setDef(d);
+      setParams((p) => ({
+        ...p, group1: a.group1 ?? '', group2: a.group2 ?? '', detail: a.detail === 'true', total: a.total !== 'false', draft: a.draft === 'true',
+        sort: a.sort ?? '', desc: a.desc !== 'false', top: a.top ?? '', compare: a.compare ?? '', cmpMeasure: a.cmp_measure ?? '',
+        filters: Object.keys(filters).length ? filters : Object.fromEntries(d.filters.filter((f) => f.default).map((f) => [f.code, f.default!])),
+      }));
+      return;
+    }
     loadDefs().then((list) => {
       const d = list.find((x) => x.def.code === code)?.def;
       if (!d) { setMissing(true); return; }
@@ -523,7 +537,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
   };
 
   if (missing) return <div className="page-pad muted">Không có quyền xem báo cáo này hoặc báo cáo đã bị tắt.</div>;
-  const blocked = exportBlocked(code);
+  const blocked = custom ? !custom.can_export : exportBlocked(code);
   return (
     <ReportFrame screenKey={code} params={params} setParams={setParams} onRun={run} loading={loading || !def} ranAt={ranAt} presetExtra={presetCols}
       extra={def && <>
@@ -609,6 +623,7 @@ export function ReportEngineScreen({ code }: { code: string }) {
         ))}
       </>}
       actions={<>
+        {custom?.toolbar}
         <button className="btn" disabled={!data} onClick={openCheck} title="Kiểm tra chứng từ nháp, giá xuất / tỷ giá cần tính lại, kỳ chưa khoá… của kỳ đang xem">
           <ShieldCheck size={14} /> Kiểm tra</button>
         <button className={'btn' + (cols.hidden.length || cols.order.length ? ' is-on' : '')} disabled={!def} onClick={() => setColsOpen(true)}
@@ -629,9 +644,11 @@ export function ReportEngineScreen({ code }: { code: string }) {
               ))}
             </div>}
           </div>}
-          <button className="btn" onClick={() => setFilesOpen(true)} title="Tệp Excel xuất nền (bảng lớn) của bạn trong đơn vị này"><FolderDown size={14} /> Tệp xuất</button>
-          <button className="btn" onClick={() => setScheduleOpen(true)} title="Tự gửi báo cáo này qua email theo lịch (hằng ngày / tuần / tháng)" data-testid="rsch-open">
-            <AlarmClock size={14} /> Hẹn giờ gửi</button>
+          {!custom && <>
+            <button className="btn" onClick={() => setFilesOpen(true)} title="Tệp Excel xuất nền (bảng lớn) của bạn trong đơn vị này"><FolderDown size={14} /> Tệp xuất</button>
+            <button className="btn" onClick={() => setScheduleOpen(true)} title="Tự gửi báo cáo này qua email theo lịch (hằng ngày / tuần / tháng)" data-testid="rsch-open">
+              <AlarmClock size={14} /> Hẹn giờ gửi</button>
+          </>}
         </>}
       </>}>
       {check && <CheckDialog items={check.items} onClose={() => setCheck(null)} acked={loadAck(code)}

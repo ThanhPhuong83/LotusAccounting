@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-14 — Báo cáo tự thiết kế
+- Màn **Báo cáo › Báo cáo tự thiết kế**: người có quyền mới *Thiết kế báo cáo tự định nghĩa* (report.design) lập báo cáo riêng trên một báo cáo phân tích có sẵn
+  (nguồn số liệu) — không viết SQL: chọn cộng nhóm 2 cấp, dòng chi tiết, tổng cộng, gồm chứng từ nháp, sắp xếp / N nhóm đầu, so sánh kỳ trước / cùng kỳ năm trước,
+  điều kiện lọc cố định, cột hiện và thứ tự cột, tối đa 10 **cột tự tính** bằng công thức trên chỉ tiêu của nguồn (vd lãi / số lượng, lãi / doanh thu × 100; chia cho 0 → trống).
+- Mở báo cáo chạy như báo cáo phân tích (đổi điều kiện, chọn cột riêng, kiểm tra dữ liệu, Excel / PDF). Quyền xem / xuất số liệu theo báo cáo nguồn (Phân quyền báo cáo),
+  có thể giới hạn thêm theo vai trò; tắt báo cáo thì chỉ người thiết kế mở được. Xuất ghi nhật ký dưới tên báo cáo nguồn. Báo cáo tự thiết kế chỉ xuất Excel trực tiếp
+  (chưa xuất nền / hẹn giờ gửi). Nhân bản, sửa, xoá; thay đổi ghi nhật ký thay đổi.
+
 ## 2026-12-14 — Báo cáo phân tích: hẹn giờ gửi email
 - Nút **Hẹn giờ gửi** trên báo cáo phân tích: lập lịch từ điều kiện đang xem (cộng nhóm, bộ lọc, cột) — hằng ngày / hằng tuần (chọn thứ) / hằng tháng (ngày 1–28),
   giờ gửi, kỳ báo cáo tính lúc gửi (hôm qua, tuần trước, tháng trước, quý trước, năm trước, từ đầu tháng / quý / năm đến hôm qua), tệp Excel hoặc PDF, tối đa 20

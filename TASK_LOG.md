@@ -1,5 +1,17 @@
 # TASK LOG
 
+## 2026-12-14 — Claude — Nhóm 2a: báo cáo tự thiết kế (designer)
+- Migration **203** (`custom_reports`: source_code, name duy nhất theo đơn vị, definition jsonb, role_ids, active, created_by; trigger nhật ký thay đổi; kế tiếp 204).
+  Quyền mới `report.design`. Domain `ReportFormula` (bộ phân tích biểu thức an toàn: số, mã chỉ tiêu cộng của nguồn, + − * /, ngoặc, dấu âm; tối đa 300 ký tự / 50 cấp)
+  và `CustomReportRules` (Validate: tên, ≤ 10 cột tự tính mã x1…, kiểu tiền / SL / đơn giá / %, lọc / cột phải có ở nguồn, không lưu so sánh kỳ tự chọn; Build: EngineReport
+  `custom/<id>` = nguồn + chỉ tiêu Calc; Args: tham số mặc định). ReportEngineEndpoints tách RunAsync / CheckAsync / XlsxAsync dùng chung; prefs nhận mã custom/<id>
+  (chưa chọn → cột của thiết kế). `CustomReportEndpoints`: /custom-reports (GET, GET sources, GET {id}, POST, PUT, DELETE) + /report-engine/custom/{id}/run|check|xlsx —
+  quyền theo ReportGate.AccessAsync của nguồn + role_ids; xuất ghi report_usage mã nguồn; không xuất nền. Web: CustomReportsScreen (danh sách, hộp thiết kế, mở báo cáo qua
+  ReportEngineScreen với `custom` — ẩn Tệp xuất / Hẹn giờ gửi, thêm nút Danh sách / Sửa thiết kế vào thanh công cụ); registry `report/custom`.
+- Test: unit CustomReportTests (công thức đúng / sai / giới hạn, dựng báo cáo, kiểm thiết kế, cột mặc định) — 1378 / 1378; tsc sạch; t240 bước 18 (thiết kế sai 400 ×8,
+  t240a không thiết kế được, cột tự tính đúng ở nhóm + tổng, sắp xếp theo x1, cột mặc định, Excel, xuất nền 400, nhật ký xuất mã nguồn, chỉ xem → 403 xuất, giới hạn vai trò,
+  tắt → 403, xoá kèm lựa chọn cột) DONE, clean về mốc; ui/erp-245 (mới) ALL OK (ảnh 245-design / 245-report); erp-240 / 241 / 243 / 244 / 239 / 237 OK.
+
 ## 2026-12-14 — Claude — Nhóm 1e (d): báo cáo hẹn giờ gửi email
 - Migration **202** (`report_schedules`, `report_schedule_runs` — giữ 100 lần gần nhất mỗi lịch; không trigger nhật ký thay đổi vì mỗi lần gửi đổi next / last_run_at — audit
   khi thêm / sửa / xoá; kế tiếp 203). Domain `ReportScheduleRules` (Range theo kỳ, NextRun giờ VN, Validate). `ReportScheduleService`: RunDueAsync (khoá dòng skip locked,

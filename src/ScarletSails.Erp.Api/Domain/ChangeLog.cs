@@ -162,7 +162,7 @@ public static class ChangeLogRules
         ["ai_privacy"] = "Bảo vệ dữ liệu AI", ["ai_assistant_settings"] = "Cấu hình trợ lý", ["support_settings"] = "Thông tin hỗ trợ",
         ["api_keys"] = "Khoá API tích hợp", ["cycle_count_policies"] = "Chính sách kiểm kê", ["purchase_xml_maps"] = "Ánh xạ hoá đơn đầu vào",
         ["rpt_account_map"] = "Ánh xạ tài khoản báo cáo", ["change_log_settings"] = "Lưu nhật ký thay đổi", ["error_log_settings"] = "Cấu hình nhật ký lỗi", ["ops_settings"] = "Cấu hình vận hành", ["import_settings"] = "Cấu hình lịch sử nhập",
-        ["report_settings"] = "Phân quyền báo cáo", ["report_center_options"] = "Giữ nhật ký xem / xuất báo cáo",
+        ["report_settings"] = "Phân quyền báo cáo", ["report_center_options"] = "Giữ nhật ký xem / xuất báo cáo", ["custom_reports"] = "Báo cáo tự thiết kế",
         ["vouchers"] = "Chứng từ", ["voucher_lines"] = "Dòng hạch toán", ["trade_lines"] = "Dòng hàng", ["orders"] = "Đơn hàng", ["order_lines"] = "Dòng đơn hàng",
     };
 
@@ -216,6 +216,7 @@ public static class ChangeLogRules
             or "budget_control_settings" or "credit_settings" or "rpt_settings" or "support_settings" or "api_keys" or "cycle_count_policies"
             or "purchase_xml_maps" or "rpt_account_map" or "change_log_settings" or "error_log_settings" or "ops_settings" or "import_settings" or "approval_rules" or "sod_rules"
             or "report_settings" or "report_center_options" => Infrastructure.Perm.SysAdmin,
+        "custom_reports" => Infrastructure.Perm.ReportDesign,
         _ when TableLabels.ContainsKey(table) => Infrastructure.Perm.CatView,
         _ => null,
     };

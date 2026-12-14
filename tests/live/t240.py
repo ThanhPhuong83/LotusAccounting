@@ -755,6 +755,71 @@ if step == "run":
         check(sql(f"select count(*) from report_schedules where company_id = {cid}") == "0", "xoá lịch")
     finally:
         smtp.terminate()
+
+    # 18. Báo cáo tự thiết kế (203): trên nguồn Doanh số — cột tự tính (lãi / SL, tỷ suất lãi), sắp xếp theo cột tự tính, cột hiện mặc định;
+    # kiểm thiết kế sai; quyền theo báo cáo nguồn + vai trò riêng; chỉ xuất Excel trực tiếp, ghi nhật ký xuất dưới mã nguồn.
+    call("PUT", "/admin/report-center/settings", {"code": "sales/sales-analysis", "enabled": True, "can_export": True, "display_name": None, "role_ids": None})
+    srcs = call("GET", "/custom-reports/sources")
+    sales_src = next(x for x in srcs["sources"] if x["def"]["code"] == "sales/sales-analysis")
+    check("profit" in sales_src["formula_codes"] and "margin" not in sales_src["formula_codes"] and srcs["roles"], "nguồn thiết kế: chỉ tiêu cộng dùng trong công thức")
+    design = {"group1": "item", "group2": None, "detail": False, "total": True, "draft": False, "sort": "x1", "desc": True, "top": None, "compare": None,
+              "cmp_measure": None, "filters": {}, "columns": ["label", "qty", "revenue", "x1", "x2"],
+              "formulas": [{"label": "Lãi / SL", "type": "price", "expr": "profit / qty"}, {"label": "Tỷ suất lãi", "type": "percent", "expr": "profit / revenue * 100"}]}
+    cr = {"source_code": "sales/sales-analysis", "name": "Lai theo mat hang", "description": None, "definition": design, "role_ids": None, "active": True}
+    for bad, why in ((dict(definition={**design, "formulas": [{"label": "A", "type": "money", "expr": "profit / margin"}]}), "chỉ tiêu tính trong công thức"),
+                     (dict(definition={**design, "formulas": [{"label": "A", "type": "money", "expr": "profit; delete from users"}]}), "chèn lệnh"),
+                     (dict(definition={**design, "compare": "custom"}), "so sánh kỳ tự chọn"),
+                     (dict(definition={**design, "group1": "khong-co"}), "chiều lạ"),
+                     (dict(definition={**design, "filters": {"account": "511"}}), "lọc lạ"),
+                     (dict(definition={**design, "sort": "x9"}), "sắp xếp theo cột không có"),
+                     (dict(source_code="khong/co"), "nguồn lạ"), (dict(name=" "), "thiếu tên")):
+        e = call("POST", "/custom-reports", {**cr, **bad}, expect=400)
+        check(bool(e.get("message")), f"thiết kế sai ({why}) → 400: {e['message'][:70]}")
+    call("POST", "/custom-reports", cr, token=U, expect=403)
+    crid = call("POST", "/custom-reports", cr)["id"]
+    call("POST", "/custom-reports", cr, expect=400)
+    one = call("GET", f"/custom-reports/{crid}")
+    check(one["def"]["code"] == f"custom/{crid}" and [m["code"] for m in one["def"]["measures"]][-2:] == ["x1", "x2"] and one["args"]["sort"] == "x1",
+          "mở báo cáo tự thiết kế: khai báo có cột x1, x2; tham số mặc định")
+    base = rows(run("sales/sales-analysis", group1="item"))
+    res = run(f"custom/{crid}", group1="item", sort="x1", desc=True)
+    got = rows(res)
+    check(set(got) == set(base) and all(abs(num(got[k]["revenue"]) - num(base[k]["revenue"])) < 0.01 for k in base), "số liệu như báo cáo nguồn")
+    ok = all((abs(num(c["x1"]) - num(c["profit"]) / num(c["qty"])) < 0.01) if num(c["qty"]) else c["x1"] is None for c in got.values())
+    ok2 = all(abs(num(c["x2"]) - num(c["profit"]) / num(c["revenue"]) * 100) < 0.01 for c in got.values() if num(c["revenue"]))
+    t = total(res)
+    check(ok and ok2 and abs(num(t["x1"]) - num(t["profit"]) / num(t["qty"])) < 0.01, f"cột tự tính đúng ở dòng nhóm và tổng cộng (tổng lãi / SL = {t['x1']})")
+    x1s = [num(r["cells"]["x1"]) for r in res["rows"] if r["kind"] == "row" and r["cells"]["x1"] is not None]
+    check(x1s == sorted(x1s, reverse=True), "sắp xếp giảm dần theo cột tự tính")
+    call("GET", f"/report-engine/custom/{crid}/check?from=2026-01-01&to=2026-12-31&draft=true")
+    pr = call("GET", f"/report-engine/prefs?code=custom/{crid}")
+    check(pr["order"] == design["columns"] and "cost" in pr["hidden"], "cột hiện mặc định theo thiết kế")
+    call("PUT", "/report-engine/prefs", {"code": f"custom/{crid}", "hidden": ["vat"], "order": []})
+    check(call("GET", f"/report-engine/prefs?code=custom/{crid}")["hidden"] == ["vat"], "người dùng chọn cột riêng")
+    xb = {"query": {"from": "2026-01-01", "to": "2026-12-31", "group1": "item", "total": True}, "columns": ["label", "qty", "x1"], "title": "LAI THEO MAT HANG",
+          "label_title": "Mặt hàng", "file_name": "lai"}
+    sh = sheet(xlsx(f"custom/{crid}", xb))
+    check(any(r and "Lãi / SL" in [str(v) for v in r] for r in sh), "Excel có cột tự tính")
+    call("POST", f"/report-engine/custom/{crid}/xlsx", {**xb, "background": True}, expect=400)
+    check(sql(f"select count(*) from report_usage where company_id = {cid} and report_code = 'sales/sales-analysis' and detail like '/report-engine/custom/{crid}/xlsx%'") == "1",
+          "xuất ghi nhật ký dưới mã báo cáo nguồn")
+    # Quyền: t240a xem được (không giới hạn vai trò); giới hạn vai trò khác → không thấy / không chạy; nguồn chỉ xem → chặn xuất; tắt → người xem không thấy.
+    check(any(x["id"] == crid for x in call("GET", "/custom-reports", token=U)["items"]), "t240a thấy báo cáo tự thiết kế")
+    run(f"custom/{crid}", token=U, group1="item")
+    call("PUT", "/admin/report-center/settings", {"code": "sales/sales-analysis", "enabled": True, "can_export": False, "display_name": None, "role_ids": None})
+    xlsx(f"custom/{crid}", xb, token=U, expect=403)
+    call("PUT", "/admin/report-center/settings", {"code": "sales/sales-analysis", "enabled": True, "can_export": True, "display_name": None, "role_ids": None})
+    other = sql(f"select min(id) from roles where id <> {rid}")
+    call("PUT", f"/custom-reports/{crid}", {**cr, "role_ids": [int(other)]})
+    check(all(x["id"] != crid for x in call("GET", "/custom-reports", token=U)["items"]), "giới hạn vai trò khác → t240a không thấy")
+    run(f"custom/{crid}", token=U, expect=403, group1="item")
+    call("PUT", f"/custom-reports/{crid}", {**cr, "role_ids": [rid], "active": False})
+    call("GET", f"/custom-reports/{crid}", token=U, expect=403)
+    call("PUT", f"/custom-reports/{crid}", {**cr, "role_ids": [rid, 999999]}, expect=400)
+    call("DELETE", f"/custom-reports/{crid}", token=U, expect=403)
+    call("DELETE", f"/custom-reports/{crid}")
+    check(sql(f"select count(*) from custom_reports where company_id = {cid}") == "0" and
+          sql(f"select count(*) from report_column_prefs where report_code = 'custom/{crid}'") == "0", "xoá báo cáo tự thiết kế + lựa chọn cột")
     print("DONE")
 
 elif step == "clean":
