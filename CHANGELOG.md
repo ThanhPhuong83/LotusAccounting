@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 15/12/2026 — Sửa lỗi phải thu, phải trả (TODO đợt 8)
+- Tuổi nợ: chi tiết, in biên bản, thư nhắc khớp lưới; nút Đặt hạn chỉ hiện khi dùng được; phải thu khác / nội bộ có chữ và hạn trả trước đúng.
+- Công nợ đầu kỳ đã đối trừ không bị xoá / sửa / nhập thay làm mất đối trừ.
+- Xoá nhóm đối tượng có cảnh báo; nhóm đang dùng ở quy tắc chăm sóc khách không xoá được.
+- Sổ chi tiết công nợ chọn đúng tài khoản công nợ, chọn được mọi đối tượng; biên bản đối chiếu in / gửi số lượng lớn.
+
 ## 15/12/2026 — Sửa lỗi thuế (TODO đợt 7)
 - Lịch nộp thuế theo năm của hạn nộp; tờ khai GTGT mở bảng kê đúng kỳ.
 - Thuế tài nguyên giữ vụ việc khi sửa, hạn nộp lùi ngày nghỉ; giao dịch liên kết giới hạn độ dài ô đúng.

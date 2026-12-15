@@ -88,7 +88,8 @@ Danh mục nhóm đối tượng, dùng chung cho nhà cung cấp và khách hà
 # Phần mềm tự kiểm tra
 - Mã nhóm, Tên nhóm bắt buộc; Mã nhóm tối đa 30 ký tự, Tên nhóm tối đa 200; mã không trùng (kể cả nhóm khách hàng).
 - Hạn mức không được âm.
-- Nhóm đang dùng ở chính sách khuyến mại thì không xoá được.
+- Nhóm đang dùng ở chính sách khuyến mại hoặc quy tắc chăm sóc khách thì không xoá được.
+- Xoá nhóm đang có đối tượng: hộp xác nhận báo số đối tượng sẽ mất nhóm.
 
 # Lưu ý
 ! Xoá nhóm đang có đối tượng: đối tượng không bị xoá nhưng ô Nhóm bị bỏ trống, báo cáo lọc theo nhóm không còn gồm họ. Xem cột Số đối tượng trước khi xoá.
@@ -142,8 +143,8 @@ Sổ chi tiết công nợ phải trả: liệt kê từng hoá đơn mua, phi�
 
 # Các bước thực hiện
 1. Chọn kỳ ở ô Kỳ nhanh hoặc gõ Từ ngày, Đến ngày (mặc định cả năm nay) — theo ngày hạch toán.
-2. Tài khoản: mặc định 331, chọn được các tài khoản đầu 33 (336, 3388…). Chọn tài khoản tổng hợp thì gộp tài khoản con.
-3. Đối tượng: chọn nhà cung cấp cần xem, hoặc để Tất cả. Danh sách chỉ gồm đối tượng có vai trò nhà cung cấp.
+2. Tài khoản: mặc định 331, chọn được 331, 336, 338 và tài khoản con. Chọn tài khoản tổng hợp thì gộp tài khoản con.
+3. Đối tượng: chọn nhà cung cấp cần xem, hoặc để Tất cả. Đối tượng có vai trò nhà cung cấp xếp trước, sau đó là các đối tượng khác.
 4. Bấm Xem. Màn tự chạy một lần khi mở.
 
 # Các ô / cột chính
@@ -164,8 +165,6 @@ Sổ chi tiết công nợ phải trả: liệt kê từng hoá đơn mua, phi�
 
 # Lưu ý
 ! Để Tất cả đối tượng thì số dư là số ròng của mọi nhà cung cấp: khoản trả trước làm giảm khoản còn nợ. Muốn biết riêng tổng phải trả và tổng trả trước, xem [[ap/balances]].
-- Danh sách tài khoản lọc theo đầu 33 nên có cả 333 (thuế), 334 (lương), 338 — chọn đúng tài khoản công nợ cần xem.
-- Đối tượng có số dư 331 nhưng chưa tick Là nhà cung cấp thì không có trong ô Đối tượng: mở từ [[ap/balances]], hoặc tick vai trò ở danh mục đối tượng.
 - Sổ này không cho biết hoá đơn nào đã trả hết: xem [[ap/invoice-payments]].
 - Nhà cung cấp giao dịch ngoại tệ: cần cả số nguyên tệ thì xem [[ap/fx-ledger]].
 
@@ -271,7 +270,7 @@ Lập biên bản đối chiếu công nợ phải trả hàng loạt: chọn nh
 - Trên biên bản, mỗi chứng từ một dòng kèm số hoá đơn. Bên A là đơn vị mình, Bên B là nhà cung cấp.
 
 # Phần mềm tự kiểm tra
-- Phải chọn ít nhất một đối tượng; tối đa 300 đối tượng một lần in, 200 đối tượng một lần gửi.
+- Phải chọn ít nhất một đối tượng. Mỗi tệp in tối đa 300 đối tượng: chọn nhiều hơn thì hiện hộp In theo từng phần, bấm in lần lượt. Gửi email tự chia lô 200 đối tượng, kết quả gộp một bảng.
 - Chưa nhập tài khoản, hoặc Từ ngày sau Đến ngày thì không lập được biên bản.
 - Chưa bật gửi thư hoặc thiếu máy chủ thư thì không gửi được biên bản nào.
 
@@ -429,7 +428,7 @@ Nhập từng hoá đơn mua mình còn nợ nhà cung cấp tại ngày bắt �
 # Lưu ý
 ! Phần số dư đầu kỳ chưa chi tiết theo hoá đơn không hiện ở [[ap/payment-proposal]] và không trả theo hoá đơn được. Nhập đủ hoá đơn trước khi dùng các màn đó.
 ! Tổng hoá đơn lệch số dư vẫn lưu được: thiếu thì phần còn lại tính là một khoản đến hạn ngay ngày bắt đầu; thừa thì phần thừa coi như đã trả.
-! Xoá hoá đơn đã trả hoặc đã đối trừ thì các dòng đối trừ của nó mất theo, chứng từ chi vẫn còn. Nhập Excel có tích Thay toàn bộ số đã có sẽ xoá hết hoá đơn đầu kỳ của mọi tài khoản, gồm cả phải thu.
+! Hoá đơn đã trả / đã đối trừ thì không xoá, không đổi tài khoản / đối tượng, không giảm số còn nợ dưới số đã đối trừ; bỏ đối trừ ở [[ap/settlements]] trước. Nhập Excel có tích Thay toàn bộ số đã có sẽ xoá hết hoá đơn đầu kỳ của mọi tài khoản, gồm cả phải thu — có hoá đơn đã đối trừ thì không cho nhập thay.
 - Khoản đã ứng trước cho nhà cung cấp (dư Nợ 331) không nhập ở đây; chỉ cần số dư đầu kỳ.
 
 # Liên quan

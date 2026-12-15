@@ -25,6 +25,8 @@ type Params = Range & { account: string | null; partner_id: number | null };
  * Sổ chi tiết theo tài khoản (gồm TK con theo tiền tố). Dùng cho: sổ chi tiết TK, sổ quỹ tiền mặt (111),
  * sổ tiền gửi (112), sổ chi tiết công nợ (131/331 + đối tượng).
  */
+/** lockAccountPrefix: các đầu TK được chọn, cách nhau dấu phẩy (vd "131,136,138"). partnerRole: đối tượng có vai trò đó xếp trước — vẫn chọn được
+ *  đối tượng khác (vd nhà cung cấp có dư 131 mà không đánh dấu là khách hàng). */
 export function LedgerScreen(props: { screenKey: string; defaultAccount: string; lockAccountPrefix?: string; cashBook?: boolean; partnerRole?: 'customer' | 'supplier' }) {
   const accounts = useCatalog('accounts');
   const partners = useCatalog('partners');
@@ -47,11 +49,14 @@ export function LedgerScreen(props: { screenKey: string; defaultAccount: string;
   const remote = useMemo(() => ({ load, version: query.account ? query.v : 0 }), [load, query]);
 
   const accountOpts = useMemo(
-    () => accounts.filter((a) => !props.lockAccountPrefix || a.code.startsWith(props.lockAccountPrefix)).map((a) => ({ value: a.code, label: a.name })),
+    () => accounts.filter((a) => !props.lockAccountPrefix || props.lockAccountPrefix.split(',').some((x) => a.code.startsWith(x))).map((a) => ({ value: a.code, label: a.name })),
     [accounts, props.lockAccountPrefix],
   );
   const partnerOpts = useMemo(
-    () => partners.filter((p) => !props.partnerRole || p[`is_${props.partnerRole}`]).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
+    () => {
+      const role = (p: (typeof partners)[number]) => (props.partnerRole && p[`is_${props.partnerRole}`] ? 0 : 1);
+      return [...partners].sort((a, b) => role(a) - role(b)).map((p) => ({ value: String(p.id), code: p.code, label: p.name }));
+    },
     [partners, props.partnerRole],
   );
 

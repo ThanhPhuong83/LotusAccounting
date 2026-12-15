@@ -759,7 +759,16 @@ public static class ImportEndpoints
     private static async Task<List<ImportRowResult>> OpeningInvoices(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId,
         List<(int Row, Dictionary<string, Excel.Cell> Cells)> rows, bool replace)
     {
-        if (replace) await conn.ExecuteAsync("delete from opening_invoices where company_id = @companyId", new { companyId }, tx);
+        if (replace)
+        {
+            var settled = await conn.ExecuteScalarAsync<int>("""
+                select count(distinct oi.id) from opening_invoices oi join debt_settlements s on s.opening_invoice_id = oi.id where oi.company_id = @companyId
+                """, new { companyId }, tx);
+            if (settled > 0)
+                throw new ErpException($"Có {settled} hoá đơn đầu kỳ đã đối trừ với chứng từ thu / trả tiền — nhập thay toàn bộ sẽ mất các đối trừ đó. " +
+                                       "Nhập bổ sung (không thay), hoặc bỏ đối trừ ở màn Đối trừ chứng từ trước.");
+            await conn.ExecuteAsync("delete from opening_invoices where company_id = @companyId", new { companyId }, tx);
+        }
         var partners = (await conn.QueryAsync<(string Code, int Id)>("select code, id from partners where company_id = @companyId", new { companyId }, tx))
             .ToDictionary(p => p.Code, p => p.Id, StringComparer.OrdinalIgnoreCase);
         var result = new List<ImportRowResult>();
@@ -782,9 +791,12 @@ public static class ImportEndpoints
                 var invDate = ImportRules.Date(cells.GetValueOrDefault("invoice_date"), "Ngày hoá đơn") ?? throw new ErpException("Thiếu ngày hoá đơn.");
                 var due = ImportRules.Date(cells.GetValueOrDefault("due_date"), "Hạn thanh toán");
                 var amount = ImportRules.Number(cells.GetValueOrDefault("amount"), "Số còn nợ") ?? throw new ErpException("Thiếu số còn nợ.");
-                var existed = await conn.ExecuteScalarAsync<bool>(
-                    "select exists(select 1 from opening_invoices where company_id = @companyId and account = @account and partner_id = @pid and invoice_no = @no)",
+                var existingId = await conn.ExecuteScalarAsync<int?>(
+                    "select id from opening_invoices where company_id = @companyId and account = @account and partner_id = @pid and invoice_no = @no",
                     new { companyId, account, pid, no }, tx);
+                var existed = existingId is not null;
+                if (existingId is int eid)
+                    await DebtEndpoints.EnsureSettledKeptAsync(conn, tx, companyId, eid, amount == 0 ? null : account, pid, amount);
                 if (amount == 0)
                 {
                     await conn.ExecuteAsync("delete from opening_invoices where company_id = @companyId and account = @account and partner_id = @pid and invoice_no = @no",

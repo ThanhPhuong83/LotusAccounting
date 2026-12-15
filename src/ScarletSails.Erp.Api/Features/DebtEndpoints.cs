@@ -14,6 +14,32 @@ public sealed record OpeningInvoiceInput(int? Id, string Account, int PartnerId,
 /// </summary>
 public static class DebtEndpoints
 {
+    /// <summary>
+    /// Hoá đơn đầu kỳ đã được đối trừ đích danh với chứng từ thu / trả tiền: không xoá, không đổi TK / đối tượng, không giảm số còn nợ dưới số đã đối trừ
+    /// (xoá sẽ mất luôn dòng đối trừ — debt_settlements on delete cascade). account / partnerId null = xoá; amount = số mới.
+    /// </summary>
+    internal static async Task EnsureSettledKeptAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction tx, int companyId, int id,
+        string? account, int? partnerId, decimal amount)
+    {
+        var cur = await conn.QuerySingleOrDefaultAsync<(string Account, int PartnerId, string InvoiceNo)?>(
+            "select account, partner_id, invoice_no from opening_invoices where id = @id and company_id = @companyId", new { id, companyId }, tx);
+        if (cur is not { } c) return;
+        var settled = (await conn.QueryAsync<(string No, decimal Amount)>("""
+            select v.voucher_no, sum(s.amount) from debt_settlements s join vouchers v on v.id = s.payment_voucher_id
+            where s.opening_invoice_id = @id group by v.voucher_no order by v.voucher_no
+            """, new { id }, tx)).ToList();
+        if (settled.Count == 0) return;
+        var total = settled.Sum(x => x.Amount);
+        var list = string.Join(", ", settled.Take(5).Select(x => x.No)) + (settled.Count > 5 ? "…" : "");
+        var hint = $"Hoá đơn đầu kỳ {c.InvoiceNo} đã đối trừ {DebtSettlementEndpoints.Vnd(total)} với {list}";
+        if (account is null)
+            throw new ErpException($"{hint} — bỏ đối trừ ở màn Đối trừ chứng từ trước khi xoá.");
+        if (account != c.Account || partnerId != c.PartnerId)
+            throw new ErpException($"{hint} — không đổi tài khoản / đối tượng; bỏ đối trừ trước nếu cần đổi.");
+        if (amount < total)
+            throw new ErpException($"{hint} — số còn nợ không được nhỏ hơn số đã đối trừ.");
+    }
+
     public static void Map(RouteGroupBuilder api)
     {
         var g = api.MapGroup("").RequireAuthorization().CompanyScope();
@@ -60,6 +86,8 @@ public static class DebtEndpoints
                 throw new ErpException($"Đã có hoá đơn {v.InvoiceNo} của đối tượng này trên TK {v.Account}.");
             var note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
             if (note is { Length: > 250 }) throw new ErpException("Ghi chú tối đa 250 ký tự.");
+            if (input.Id is int editId)
+                await EnsureSettledKeptAsync(conn, tx, companyId, editId, v.Account, input.PartnerId, input.Amount);
             var args = new { companyId, input.Id, v.Account, input.PartnerId, v.InvoiceNo, invoiceDate = input.InvoiceDate.Date, dueDate = input.DueDate?.Date, input.Amount, note };
             var id = input.Id is int existing
                 ? await conn.ExecuteScalarAsync<int?>("""
@@ -82,6 +110,7 @@ public static class DebtEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
+            await EnsureSettledKeptAsync(conn, tx, companyId, id, null, null, 0);
             var no = await conn.ExecuteScalarAsync<string?>("delete from opening_invoices where id = @id and company_id = @companyId returning invoice_no",
                 new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy hoá đơn đầu kỳ.", 404);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "delete", "opening_invoices", id, no);

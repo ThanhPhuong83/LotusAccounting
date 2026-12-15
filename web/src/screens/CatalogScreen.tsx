@@ -43,6 +43,8 @@ export type CatalogSpec = {
   onSaved?: () => Promise<void> | void;
   /** Hỏi lại trước khi lưu (vd cảnh báo xung đột quyền khi gán vai trò); false = không lưu. */
   confirmSave?: (values: Record<string, unknown>, row: Row | null) => Promise<boolean>;
+  /** Câu cảnh báo thêm khi xoá (vd nhóm còn thành viên sẽ mất hạn mức nhóm). */
+  deleteWarning?: (r: Row) => ReactNode;
   /** Nút nghiệp vụ thêm trên thanh công cụ (theo dòng đang chọn). */
   toolbar?: (sel: Row | null, reload: () => void) => ReactNode;
   /** Có tệp đính kèm (hợp đồng, giấy tờ…): cột "Tệp" (máy chủ trả file_count), khung tệp trong hộp thoại sửa. */
@@ -95,7 +97,8 @@ export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
   }, [load]);
 
   async function remove(r: Row) {
-    if (!(await confirmDialog(<>Xoá <b>{String(r.code ?? r.username ?? r.name ?? r.id)}</b>?</>, { danger: true, okText: 'Xoá' }))) return;
+    const warn = spec.deleteWarning?.(r);
+    if (!(await confirmDialog(<>Xoá <b>{String(r.code ?? r.username ?? r.name ?? r.id)}</b>?{warn && <><br /><br />{warn}</>}</>, { danger: true, okText: 'Xoá' }))) return;
     try {
       await del(`${spec.endpoint}/${r.id}`);
       toast('Đã xoá.');

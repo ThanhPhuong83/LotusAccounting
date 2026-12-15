@@ -8,7 +8,7 @@ import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can, currentCompany } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
-import { openTradeVoucher } from '../trade/tradeTypes';
+import { isTradeType, openTradeVoucher } from '../trade/tradeTypes';
 import { DebtReminderDialog, printDebtConfirmation } from './DebtSettlementScreens';
 import { GroupFilter } from '../ar/ReceivableScreens';
 
@@ -76,6 +76,9 @@ export function DebtAgingScreen({ account: defAccount, title }: { account: strin
   ], [payable]);
 
   const overdue = (data?.rows ?? []).reduce((s, r) => s + Number(r.overdue), 0);
+  // Chi tiết, in biên bản, thư nhắc theo tài khoản / ngày của lần Xem gần nhất (khớp lưới), không theo ô đang gõ.
+  const ranAccount = data?.account ?? account;
+  const ranDate = data?.as_of?.slice(0, 10) ?? date;
 
   return (
     <div className="split">
@@ -103,7 +106,7 @@ export function DebtAgingScreen({ account: defAccount, title }: { account: strin
           rowClass={(r) => (Number(r.overdue) > 0 ? 'row-overdue' : undefined)}
           rowMenu={(r) => [
             { label: 'Xem hoá đơn còn nợ', icon: <FileText size={14} />, onClick: () => setDetail(r) },
-            { label: 'In biên bản đối chiếu (từ đầu năm)', icon: <Printer size={14} />, onClick: () => date && printDebtConfirmation(account, r.partner_id, `${date.slice(0, 4)}-01-01`, date) },
+            { label: 'In biên bản đối chiếu (từ đầu năm)', icon: <Printer size={14} />, onClick: () => ranDate && printDebtConfirmation(ranAccount, r.partner_id, `${ranDate.slice(0, 4)}-01-01`, ranDate) },
             payable
               ? { label: 'Nhắc giao hàng / hoá đơn cho khoản trả trước…', icon: <Mail size={14} />, onClick: () => setRemind(r), disabled: Number(r.advance) <= 0 }
               : { label: 'Gửi thư nhắc nợ…', icon: <Mail size={14} />, onClick: () => setRemind(r), disabled: Number(r.overdue) <= 0 },
@@ -113,9 +116,9 @@ export function DebtAgingScreen({ account: defAccount, title }: { account: strin
           emptyText="Không có công nợ"
         />
       </div>
-      {detail && date && <AgingDetail account={account} date={date} row={detail} onClose={() => setDetail(null)} />}
-      {remind && date && <DebtReminderDialog partnerId={remind.partner_id} partnerName={`${remind.partner_code} · ${remind.partner_name}`} date={date}
-        account={data?.account ?? account} onClose={() => setRemind(null)} />}
+      {detail && ranDate && <AgingDetail account={ranAccount} date={ranDate} row={detail} onClose={() => setDetail(null)} />}
+      {remind && ranDate && <DebtReminderDialog partnerId={remind.partner_id} partnerName={`${remind.partner_code} · ${remind.partner_name}`} date={ranDate}
+        account={ranAccount} onClose={() => setRemind(null)} />}
     </div>
   );
 }
@@ -126,6 +129,9 @@ function AgingDetail({ account, date, row, onClose }: { account: string; date: s
   const [rev, setRev] = useState(0);
   const [due, setDue] = useState<PrepaidDoc | null>(null);
   const payable = account.startsWith('3');
+  const customer = account.startsWith('131');
+  // Đặt hạn chỉ cho chứng từ tiền (không phải mua, bán, kho) ghi Nợ 331 / Có 131 — như máy chủ nhận.
+  const canSetDue = (d: PrepaidDoc) => !!d.voucher_id && !!d.voucher_type && !isTradeType(d.voucher_type) && (customer || account.startsWith('331')) && can('voucher.edit');
   useEffect(() => {
     get<AgingResult>('/reports/debt-aging', { account, date, partnerId: row.partner_id })
       .then((r) => { setRes(r); setDocs(r.docs ?? []); }, (e) => toast(errorText(e), 'error'));
@@ -175,7 +181,7 @@ function AgingDetail({ account, date, row, onClose }: { account: string; date: s
       {prepaid.length > 0 && (
         <>
           <div className="small pad" style={{ paddingBottom: 0 }}>
-            <b>{payable ? 'Đã trả trước chưa nhận hoá đơn' : 'Khách đã trả trước chưa giao hàng / xuất hoá đơn'}: {fmtMoney(prepaid.reduce((s, d) => s + Number(d.amount), 0))}</b>
+            <b>{payable ? 'Đã trả trước chưa nhận hoá đơn' : customer ? 'Khách đã trả trước chưa giao hàng / xuất hoá đơn' : 'Đối tượng đã trả trước chưa trừ vào khoản phải thu'}: {fmtMoney(prepaid.reduce((s, d) => s + Number(d.amount), 0))}</b>
             <span className="muted"> — gán cho lần {payable ? 'trả' : 'thu'} tiền mới nhất trước; hạn giao hàng / hoá đơn mặc định ngày {payable ? 'trả' : 'thu'} + {res?.prepay_days} ngày (Tuỳ chọn đơn vị)</span>
           </div>
           <table className="plain-table">
@@ -187,7 +193,7 @@ function AgingDetail({ account, date, row, onClose }: { account: string; date: s
                 <td>{d.due_set ? <b title="Hạn ghi riêng cho chứng từ này">{fmtDate(d.due_date)}</b> : fmtDate(d.due_date)}</td>
                 <td className="num">{fmtMoney(d.amount)}</td>
                 <td className="num">{d.days_overdue || ''}</td>
-                <td>{d.voucher_id && can('voucher.edit') && (
+                <td>{canSetDue(d) && (
                   <button className="link-btn" onClick={() => setDue(d)}><CalendarClock size={13} /> Đặt hạn</button>
                 )}</td>
               </tr>

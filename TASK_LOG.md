@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 15/12/2026 — Sửa lỗi TODO đợt 8 (phải thu, phải trả)
+- Tuổi nợ: chi tiết, in biên bản, thư nhắc theo tài khoản / ngày của lần Xem (không theo ô đang gõ); nút Đặt hạn chỉ hiện ở chứng từ máy chủ nhận (Nợ 331 / Có 131, không phải chứng từ mua bán kho);
+  136 / 138: chữ "Đối tượng đã trả trước…", hạn mặc định theo số ngày khách trả trước (PrepayDaysFor 13x).
+- Công nợ đầu kỳ theo hoá đơn đã đối trừ: chặn xoá, đổi TK / đối tượng, giảm dưới số đã đối trừ; nhập Excel thay toàn bộ / số còn nợ 0 bị chặn (DebtEndpoints.EnsureSettledKeptAsync).
+- Nhóm đối tượng: hộp xoá báo số đối tượng sẽ mất nhóm (CatalogSpec.deleteWarning); 241: quy tắc chăm sóc khách giữ nhóm (FK không còn on delete set null) — nhóm đang dùng thì không xoá được.
+- Sổ chi tiết công nợ: TK chỉ 131 / 136 / 138 (phải thu), 331 / 336 / 338 (phải trả); đối tượng mọi vai trò, vai trò đúng xếp trước.
+- Biên bản đối chiếu hàng loạt: in quá 300 thì chia phần; gửi email tự chia lô 200.
+- Kiểm thử: tests/live/t294.py (23 OK), tests/live/ui/erp-301-shot.js; 31 kịch bản live liên quan: 24 đạt, t022 / t027 / t070 / t071 / t083 cần máy chủ thư giả, t273 cần App:PublicBaseUrl, t094 lệch vì việc cần làm tính theo hôm nay (kịch bản cố định ngày 09/12); dotnet test 1604/1604, tsc, guides-check.
+
 ## 15/12/2026 — Sửa lỗi TODO đợt 7 (thuế)
 - Lịch nộp thuế xếp theo năm của hạn nộp: hạn tháng 12 / quý 4 năm trước nằm ở lịch năm nay (TaxExtraEndpoints.Calendar).
 - Tờ khai 01/GTGT: nút Bảng kê bán ra / mua vào mở đúng kỳ đang xem.

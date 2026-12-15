@@ -28,8 +28,9 @@ public sealed record CompanySettings(string VatPeriod, decimal CitRate, decimal 
     string? RebateAccrualCredit = null, bool QcOnPurchase = true, bool QcOnReceipt = true, bool QcOnProduction = true, bool QcOnReturn = true,
     bool QcPendingAvailable = false, string LotNoPrefix = "L", string LotNoDate = "yyMM", int LotNoDigits = 4)
 {
-    /// <summary>Hạn mặc định cho số trả trước / nhận trước theo TK công nợ: 131 — khách trả trước (mình phải giao hàng); còn lại — trả trước NCC.</summary>
-    public int PrepayDaysFor(string account) => account.StartsWith("131") ? CustomerPrepayDays : PrepayDays;
+    /// <summary>Hạn mặc định cho số trả trước / nhận trước theo TK công nợ: phải thu (13x: 131, 136, 138) — đối tượng trả trước cho mình,
+    /// theo số ngày khách trả trước; phải trả (331…) — trả trước NCC.</summary>
+    public int PrepayDaysFor(string account) => account.StartsWith("13") ? CustomerPrepayDays : PrepayDays;
 
     public static readonly CompanySettings Default = new("M", 20, 5_000_000, 20_000_000, 30, []);
 }

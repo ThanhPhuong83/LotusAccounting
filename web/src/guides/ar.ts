@@ -86,7 +86,8 @@ Danh mục nhóm đối tượng, dùng chung cho khách hàng và nhà cung c�
 # Phần mềm tự kiểm tra
 - Mã nhóm, Tên nhóm bắt buộc; Mã nhóm tối đa 30 ký tự, Tên nhóm tối đa 200; mã không trùng.
 - Hạn mức nợ, Hạn mức chung cả nhóm không được âm.
-- Nhóm đang dùng ở chính sách khuyến mại thì không xoá được.
+- Nhóm đang dùng ở chính sách khuyến mại hoặc quy tắc chăm sóc khách thì không xoá được.
+- Xoá nhóm đang có khách: hộp xác nhận báo số đối tượng sẽ mất nhóm.
 
 # Lưu ý
 ! Xoá nhóm đang có khách: khách không bị xoá nhưng ô Nhóm bị bỏ trống, đồng thời mất hạn mức lấy theo nhóm. Xem cột Số đối tượng trước khi xoá.
@@ -142,8 +143,8 @@ Sổ chi tiết công nợ phải thu: liệt kê từng hoá đơn, phiếu thu
 
 # Các bước thực hiện
 1. Chọn kỳ ở ô Kỳ nhanh hoặc gõ Từ ngày, Đến ngày (mặc định cả năm nay) — theo ngày hạch toán.
-2. Tài khoản: mặc định 131, chọn được các tài khoản đầu 13 (136, 1388…). Chọn tài khoản tổng hợp thì gộp tài khoản con.
-3. Đối tượng: chọn khách cần xem, hoặc để Tất cả. Danh sách chỉ gồm đối tượng có vai trò khách hàng.
+2. Tài khoản: mặc định 131, chọn được 131, 136, 138 và tài khoản con. Chọn tài khoản tổng hợp thì gộp tài khoản con.
+3. Đối tượng: chọn khách cần xem, hoặc để Tất cả. Đối tượng có vai trò khách hàng xếp trước, sau đó là các đối tượng khác.
 4. Bấm Xem. Màn tự chạy một lần khi mở.
 
 # Các ô / cột chính
@@ -164,8 +165,6 @@ Sổ chi tiết công nợ phải thu: liệt kê từng hoá đơn, phiếu thu
 
 # Lưu ý
 ! Để Tất cả đối tượng thì số dư là số ròng của mọi khách: người nợ bị trừ bởi người trả trước. Muốn biết tổng phải thu và tổng nhận trước riêng, xem [[ar/balances]].
-- Danh sách tài khoản lọc theo đầu 13 nên có cả 133 (thuế GTGT được khấu trừ) — không phải công nợ khách hàng.
-- Đối tượng có số dư 131 nhưng chưa tick Là khách hàng thì không có trong ô Đối tượng: mở từ [[ar/balances]], hoặc tick vai trò ở danh mục đối tượng.
 - Sổ này không cho biết hoá đơn nào đã thu hết: xem [[ar/invoice-payments]].
 - Khách giao dịch ngoại tệ: cần cả số nguyên tệ thì xem [[ar/fx-ledger]].
 
@@ -244,8 +243,8 @@ Tuổi nợ phải thu tại một ngày: mỗi khách còn nợ bao nhiêu, ph�
 - Hạn giao hàng / xuất hoá đơn không được trước ngày trả tiền; chứng từ mua, bán, kho thì đổi hạn ở màn chứng từ đó.
 
 # Lưu ý
-! Thư nhắc gửi đi luôn tính nợ quá hạn đến hôm nay, dù đang xem tuổi nợ ở ngày khác. Trước khi gửi nên để Đến ngày là hôm nay.
-- Đổi Đến ngày, Tài khoản xong bấm Xem trước khi mở chi tiết, in biên bản.
+! Thư nhắc tính nợ quá hạn đến Đến ngày của lần Xem đang hiện. Muốn nhắc theo số hôm nay thì để Đến ngày là hôm nay rồi bấm Xem.
+- Chi tiết, in biên bản, thư nhắc theo tài khoản và Đến ngày của lần Xem đang hiện; sửa ô mà chưa bấm Xem thì chưa có tác dụng.
 - Số liệu là tiền Việt. Bút toán 131 không có đối tượng không vào tuổi nợ.
 - Chuột phải còn có In biên bản đối chiếu (từ đầu năm). Lưới lọc, xuất Excel được.
 
@@ -283,11 +282,12 @@ Tuổi nợ của các khoản phải thu không phải khách mua hàng: phải
 - Thư nhắc ở màn này dùng cho tài khoản 136, 138 (và 131); tài khoản khác báo lỗi.
 
 # Lưu ý
-! Thư gửi đi luôn tính khoản quá hạn đến hôm nay, dù đang xem ở ngày khác.
+! Thư nhắc tính khoản quá hạn đến Đến ngày của lần Xem đang hiện.
+- Chi tiết, in biên bản, thư nhắc theo tài khoản và Đến ngày của lần Xem đang hiện.
 - Nhắc tự động các khoản 136, 138 quá hạn: bật ở [[sys/mail]].
 - Bút toán không có đối tượng không vào tuổi nợ. Số liệu là tiền Việt.
 - Tạm ứng nhân viên (141) theo dõi, nhắc hoàn ứng ở [[cash/advances]].
-- Nút Đặt hạn trong hộp chi tiết chỉ dùng được cho chứng từ có dòng Có 131 hoặc Nợ 331, không dùng cho số nhận trước của 138, 136.
+- Số đối tượng đã trả trước chưa trừ vào khoản phải thu 136, 138 có hạn mặc định = ngày thu + số ngày khách trả trước ở [[sys/settings]]; không có nút Đặt hạn riêng (chỉ có ở 131, 331).
 
 # Liên quan
 - [[ar/aging]] (khách hàng 131), [[ar/balances]], [[ar/ledger]] (chọn tài khoản 1388, 136), [[gl/intra]].`;
@@ -313,7 +313,7 @@ Lập biên bản đối chiếu công nợ phải thu hàng loạt: chọn nhi�
 - Trên biên bản, mỗi chứng từ một dòng kèm số hoá đơn. Bên A là đơn vị mình, Bên B là khách.
 
 # Phần mềm tự kiểm tra
-- Phải chọn ít nhất một khách; tối đa 300 khách một lần in, 200 khách một lần gửi.
+- Phải chọn ít nhất một khách. Mỗi tệp in tối đa 300 khách: chọn nhiều hơn thì hiện hộp In theo từng phần, bấm in lần lượt. Gửi email tự chia lô 200 khách, kết quả gộp một bảng.
 - Chưa nhập tài khoản, hoặc Từ ngày sau Đến ngày thì không lập được biên bản.
 - Chưa bật gửi thư hoặc thiếu máy chủ thư thì không gửi được khách nào.
 
@@ -599,7 +599,7 @@ Nhập từng hoá đơn bán khách còn nợ tại ngày bắt đầu dùng ph
 
 # Lưu ý
 ! Tổng hoá đơn lệch số dư đầu kỳ vẫn lưu được, nhưng tuổi nợ bị ảnh hưởng: thiếu hoá đơn thì phần còn lại tính là một khoản đến hạn ngay ngày bắt đầu; thừa hoá đơn thì phần thừa coi như đã thu, trừ vào hoá đơn hạn sớm nhất.
-! Xoá hoá đơn đã đối trừ thì các dòng đối trừ của nó mất theo. Nhập Excel có tích Thay toàn bộ số đã có sẽ xoá hết hoá đơn đầu kỳ của mọi tài khoản, gồm cả phải trả.
+! Hoá đơn đã đối trừ với chứng từ thu tiền thì không xoá, không đổi tài khoản / đối tượng, không giảm số còn nợ dưới số đã đối trừ; bỏ đối trừ ở [[ar/settlements]] trước. Nhập Excel có tích Thay toàn bộ số đã có sẽ xoá hết hoá đơn đầu kỳ của mọi tài khoản, gồm cả phải trả — có hoá đơn đã đối trừ thì không cho nhập thay.
 - Khách trả trước (dư Có 131) không nhập ở đây; chỉ cần số dư đầu kỳ.
 
 # Liên quan

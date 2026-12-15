@@ -13,7 +13,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 241**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 242**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý: **80%** (10/12, người dùng giao tự quyết — tham số `cit_prepay_min_percent`, 087).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -85,6 +85,7 @@ Lưu ý:
 - t291 (bán hàng đợt 5: phiếu giao đơn ngoại tệ, trả lại / giảm giá, khuyến mại, bảo trì, ký hiệu HĐĐT — đơn vị T291) → ui/erp-298-shot.js <cid T291> trước clean.
 - t292 (mua hàng đợt 6: hộp hoá đơn đầu vào, biểu đồ / phân tích trừ giảm giá, gợi ý đặt hàng theo NCC, mẫu thư — đơn vị T292) → ui/erp-299-shot.js <cid T292> trước clean.
 - t293 (thuế đợt 7: lịch thuế, thuế tài nguyên, phụ lục giảm thuế, không dùng tiền mặt, quyết toán TNDN E — đơn vị T293) → ui/erp-300-shot.js <cid T293>
+- t294 (phải thu / phải trả đợt 8: hoá đơn đầu kỳ đã đối trừ, xoá nhóm có quy tắc chăm sóc, hạn trả trước 138 — đơn vị T294) → ui/erp-301-shot.js <cid T294>
 - t286 (nhập XML hoá đơn mua / bán: vị trí kho — đơn vị T286) → ui/erp-294-shot.js <cid T286> trước clean.
 - t285 (nhập Excel phiếu thu / chi / kế toán, chi phí mua: quy trình duyệt — đơn vị T285).
 - t284 (nhập Excel hoá đơn bán / phiếu kho: tự chọn lô, quy trình duyệt, thư báo gộp — đơn vị T284, smtp_sink cổng 2584, người dùng t284d; tạo tệp C:/temp/uicheck/erp/t284.xlsx) → ui/erp-293-shot.js <cid T284> trước clean.

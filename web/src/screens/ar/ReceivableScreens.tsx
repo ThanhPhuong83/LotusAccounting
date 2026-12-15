@@ -192,6 +192,9 @@ export function ProvisionScreen() {
 
 type BalRow = { partner_id: number | null; partner_code: string | null; partner_name: string; group_name: string | null; closing_debit: number; closing_credit: number; period_debit: number; period_credit: number };
 type SendResult = { partner_id: number; code: string; status: 'sent' | 'skipped' | 'failed'; message: string };
+const PRINT_MAX = 300;
+const SEND_MAX = 200;
+const chunk = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
 export function ConfirmationScreen({ account: defAccount }: { account: string }) {
   const [params, setParams] = useState<Range & { account: string; groupId: number | null }>({ ...presetRange('year'), account: defAccount, groupId: null });
@@ -216,15 +219,24 @@ export function ConfirmationScreen({ account: defAccount }: { account: string })
   }, []);
   const rows = useMemo(() => (data ?? []).filter((r) => r.partner_id), [data]);
   const ids = [...pick];
+  // Máy chủ nhận tối đa PRINT_MAX đối tượng một tệp in, SEND_MAX một lần gửi: chọn nhiều hơn thì in theo từng phần, gửi tự chia lô.
+  const [parts, setParts] = useState<number[][] | null>(null);
+  async function printIds(part: number[], no?: number) {
+    const q = new URLSearchParams({ account: shown.account, from: shown.from ?? '', to: shown.to ?? '', partnerIds: part.join(',') });
+    await openPdf(`/reports/debt-confirmation/pdf-batch?${q}`, `doi-chieu-cong-no${no ? '-' + no : ''}.pdf`).catch((e) => toast(errorText(e), 'error'));
+  }
   async function print() {
-    const q = new URLSearchParams({ account: shown.account, from: shown.from ?? '', to: shown.to ?? '', partnerIds: ids.join(',') });
-    await openPdf(`/reports/debt-confirmation/pdf-batch?${q}`, 'doi-chieu-cong-no.pdf').catch((e) => toast(errorText(e), 'error'));
+    if (ids.length <= PRINT_MAX) return printIds(ids);
+    setParts(chunk(ids, PRINT_MAX));
   }
   async function send() {
     if (!(await confirmDialog(<>Gửi biên bản đối chiếu TK <b>{shown.account}</b> từ {fmtDate(shown.from)} đến {fmtDate(shown.to)} cho <b>{ids.length}</b> đối tượng qua email (đối tượng chưa có email sẽ bỏ qua)?</>, { okText: 'Gửi' }))) return;
     setBusy(true);
     try {
-      setResult(await post<SendResult[]>('/ar/confirmations/send', { account: shown.account, from: shown.from, to: shown.to, partner_ids: ids }));
+      const all: SendResult[] = [];
+      for (const part of chunk(ids, SEND_MAX))
+        all.push(...await post<SendResult[]>('/ar/confirmations/send', { account: shown.account, from: shown.from, to: shown.to, partner_ids: part }));
+      setResult(all);
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -259,6 +271,16 @@ export function ConfirmationScreen({ account: defAccount }: { account: string })
       <DataGrid rows={rows} columns={columns} rowKey={(r) => r.partner_id!} totalsOnTop loading={loading} onFilteredChange={onFiltered}
         onOpen={(r) => drillTo(defAccount.startsWith('33') ? 'ap/ledger' : 'ar/ledger', { account: shown.account, partner_id: r.partner_id, from: shown.from, to: shown.to })}
         storageKey={`confirm.${defAccount}`} exportName="Doi chieu cong no" emptyText="Không có công nợ trong kỳ" />
+      {parts && (
+        <Dialog title="In biên bản đối chiếu theo từng phần" onClose={() => setParts(null)} width={520}>
+          <p>Đang chọn <b>{ids.length}</b> đối tượng; mỗi tệp in tối đa {PRINT_MAX} đối tượng. Bấm in lần lượt từng phần:</p>
+          <div className="row gap" style={{ flexWrap: 'wrap' }}>
+            {parts.map((part, i) => (
+              <button key={i} className="btn" onClick={() => printIds(part, i + 1)}><Printer size={14} /> Phần {i + 1} ({i * PRINT_MAX + 1}–{i * PRINT_MAX + part.length})</button>
+            ))}
+          </div>
+        </Dialog>
+      )}
       {result && (
         <Dialog title="Kết quả gửi biên bản đối chiếu" onClose={() => setResult(null)} width={640}>
           <table className="plain-table">

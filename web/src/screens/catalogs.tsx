@@ -74,6 +74,9 @@ export const partnerGroupCatalog: CatalogSpec = {
   history: 'partner_groups',
   editPerm: 'cat.edit',
   defaults: {},
+  deleteWarning: (r) => (Number(r.partners) > 0
+    ? <>Nhóm đang có <b>{Number(r.partners)}</b> đối tượng. Xoá nhóm thì các đối tượng này không còn nhóm: mất hạn mức nợ theo nhóm (khách chưa đặt hạn mức riêng sẽ không còn bị kiểm hạn mức). Nhóm đang dùng ở khuyến mại hoặc quy tắc chăm sóc khách thì không xoá được.</>
+    : null),
   columns: [
     { key: 'code', title: 'Mã nhóm', width: 120 },
     { key: 'name', title: 'Tên nhóm', width: 300 },
