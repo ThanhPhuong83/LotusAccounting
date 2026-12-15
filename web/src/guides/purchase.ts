@@ -519,6 +519,7 @@ Nhập hàng loạt từ Excel chứng từ chi phí mua hàng — vận chuyể
 - Không thấy hoá đơn mua / phiếu nhập đã ghi sổ có hàng tồn kho theo số đã ghi; số hoá đơn khớp nhiều chứng từ (ghi số chứng từ thay cho số hoá đơn); chứng từ nhập không có mã hàng đã ghi: lỗi.
 - Một chứng từ chi phí cộng vào tối đa 500 dòng nhập.
 - Chưa có tỷ giá ngoại tệ đến ngày chứng từ: lỗi. Khoá sổ và các kiểm tra khác như lập tay.
+- Chứng từ thuộc quy trình duyệt ([[sys/approval-rules]]) được báo ngay ở bước Kiểm tra. Khi tick Ghi sổ luôn: quy trình bật tự gửi duyệt thì chứng từ lưu nháp và gửi duyệt, các chứng từ khác vẫn ghi sổ; không bật thì dòng báo lỗi — bỏ Ghi sổ luôn để nhập nháp rồi gửi duyệt.
 
 # Lưu ý
 ! Chỉ cần một chứng từ lỗi là không ghi chứng từ nào.

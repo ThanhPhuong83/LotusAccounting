@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Nhập Excel phiếu thu / chi / kế toán, chi phí mua: quy trình duyệt
+- Tách phần xét duyệt của `/trade-import` thành `ApprovalEndpoints.ImportGateAsync`, dùng chung cho `/voucher-import`, `/cost-import`; trả `pending`, gửi thư gộp. `/voucher-import`: `warnings` chỉ đếm chứng từ có thể trùng, ghi chú hiện cả hai lý do.
+- Hướng dẫn cash/voucher-import, purchase/cost-import. Giao diện dùng chung `VoucherImportScreen` nên không đổi.
+- Kiểm trên API tạm 5191: t285 (mới), t284, t057, t062, t100, t106, t125, t131, t135, t156, t238, t278 không BAD; dotnet test 1604/1604; tsc, guides-check OK. Chưa mở riêng hai màn này trên trình duyệt (đã thử thành phần chung ở màn nhập hoá đơn). Đã dọn dữ liệu thử, dừng API tạm.
+
 ## 2026-12-15 — Claude — Nhập hoá đơn / phiếu kho từ Excel: tự chọn lô, quy trình duyệt
 - Lỗi cũ: tự chọn lô lấy theo hạn dùng sớm trước kể cả lô hết hạn / thu hồi / chờ kiểm; chứng từ cần duyệt chỉ bị trigger chặn lúc commit nên Kiểm tra (huỷ giao dịch) báo hợp lệ, nhập thì cả tệp lỗi.
 - `LotStore.UsableAsync` (SellableAsync gọi lại), `TradeImport.LotSkips` theo loại chứng từ + TK đối ứng. Ghi rõ lô thì giữ lô để bước lưu báo đúng lý do.

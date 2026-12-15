@@ -52,7 +52,7 @@ public static class VoucherImportEndpoints
 
         g.MapGet("/columns", () => Results.Ok(Columns.Select(c => new { title = c.Title, required = c.Required, hint = c.Hint }))).RequirePerm(Perm.VoucherView);
 
-        g.MapPost("", async (HttpContext ctx, Db db, VoucherService vouchers, IFormFile file, bool? apply, bool? post) =>
+        g.MapPost("", async (HttpContext ctx, Db db, VoucherService vouchers, ILoggerFactory logs, IFormFile file, bool? apply, bool? post) =>
         {
             if (post == true && !ctx.User.HasPerm(Perm.VoucherPost)) throw new ErpException("Bạn không có quyền ghi sổ chứng từ.", 403);
             if (file.Length > 10 * 1024 * 1024) throw new ErpException("Tệp tối đa 10 MB.");
@@ -83,6 +83,8 @@ public static class VoucherImportEndpoints
             // 1) Đọc từng dòng; dòng lỗi đọc ghi ngay kết quả lỗi.
             var items = new List<ResultItem>();
             var rows = new List<VoucherImport.Row>();
+            var pendingApprovals = new List<long>();
+            var duplicates = 0;
             foreach (var (rowNo, c) in cells)
             {
                 try { rows.Add(ReadRow(rowNo, c)); }
@@ -159,13 +161,27 @@ public static class VoucherImportEndpoints
 
                     await tx.SaveAsync("v");
                     long vid;
-                    try { vid = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, input); }
+                    string? approvalNote;
+                    try
+                    {
+                        vid = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, input);
+                        // Quy trình duyệt: CSDL chỉ chặn lúc commit nên phải xét ở đây — bước Kiểm tra báo trước đúng dòng.
+                        var gate = await ApprovalEndpoints.ImportGateAsync(conn, tx, companyId, userId, vid, post == true, apply == true, async () =>
+                        {
+                            await tx.RollbackAsync("v");
+                            return await vouchers.SaveInTxAsync(conn, tx, companyId, userId, input with { Post = false });
+                        });
+                        (vid, approvalNote) = (gate.Id, gate.Note);
+                        if (gate.PendingRequestId is long rq) pendingApprovals.Add(rq);
+                    }
                     catch (ErpException e) { await tx.RollbackAsync("v"); items.Add(Fail(ExcelRow(e.Message, grp))); continue; }
                     catch (PostgresException e) { await tx.RollbackAsync("v"); items.Add(Fail($"Không lưu được: {e.MessageText}")); continue; }
                     await tx.ReleaseAsync("v");
                     var vno = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
+                    if (dup is not null) duplicates++;
+                    var notes = string.Join(" ", new[] { approvalNote, dup is null ? null : $"Có thể trùng: đã có {dup} cùng ngày, cùng số tiền." }.OfType<string>());
                     items.Add(new ResultItem(grp.RowsLabel, f.RowNo, grp.Type, vno, f.Date, partnerLabel, f.Description, grp.Rows.Count, total, "create",
-                        dup is null ? null : $"Có thể trùng: đã có {dup} cùng ngày, cùng số tiền.", vid));
+                        notes.Length > 0 ? notes : null, vid));
                 }
                 catch (ErpException e) { items.Add(Fail(e.Message)); }
             }
@@ -176,14 +192,15 @@ public static class VoucherImportEndpoints
             if (applied)
             {
                 await Audit.WriteAsync(conn, tx, companyId, userId, "import", "vouchers", null,
-                    $"{file.FileName}: {items.Count} chứng từ{(post == true ? ", ghi sổ" : "")}");
+                    $"{file.FileName}: {items.Count} chứng từ{(post == true ? ", ghi sổ" : "")}{(pendingApprovals.Count > 0 ? $", {pendingApprovals.Count} chờ duyệt" : "")}");
                 await tx.CommitAsync();
+                await ApprovalEndpoints.NotifyBatchAsync(db, companyId, pendingApprovals, logs.CreateLogger("Approval"));
             }
             else await tx.RollbackAsync();
             return Results.Ok(new
             {
                 applied, posted = applied && post == true, rows = cells.Count, vouchers = items.Count(i => i.Action == "create"), errors,
-                warnings = items.Count(i => i.Action == "create" && i.Message is not null),
+                warnings = duplicates, pending = pendingApprovals.Count,
                 amount = items.Where(i => i.Action == "create").Sum(i => i.Amount),
                 by_type = items.Where(i => i.Action == "create").GroupBy(i => i.Type).Select(x => new { type = x.Key, count = x.Count(), amount = x.Sum(i => i.Amount) }),
                 items = items.Select(i => new

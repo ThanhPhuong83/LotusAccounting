@@ -665,6 +665,34 @@ public static class ApprovalEndpoints
         }
     }
 
+    /// <summary>Kết quả xét duyệt một chứng từ khi nhập hàng loạt: chứng từ (đổi id nếu lưu lại thành nháp), lần gửi đang chờ duyệt, ghi chú hiện ở dòng.</summary>
+    internal sealed record ImportGate(long Id, long? PendingRequestId, string? Note);
+
+    /// <summary>
+    /// Nhập hàng loạt từ Excel: xét quy trình duyệt của chứng từ vừa lưu trong giao dịch — CSDL chỉ chặn lúc commit nên bước Kiểm tra phải xét ở đây.
+    /// Không ghi sổ → chỉ lưu ý. Ghi sổ: quy trình không tự gửi duyệt → lỗi; tự gửi → người nhập là người duyệt mọi cấp thì duyệt xong, giữ chứng từ đã ghi sổ;
+    /// chưa xong thì <paramref name="resaveDraft"/> (bỏ bản đã ghi sổ, lưu lại thành nháp, trả id mới) rồi gửi duyệt. Gọi khi savepoint của chứng từ còn mở,
+    /// sau khi đã kiểm đủ như ghi sổ; xong lượt nhập thì gọi <see cref="NotifyBatchAsync"/>.
+    /// </summary>
+    internal static async Task<ImportGate> ImportGateAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long voucherId, bool post, bool apply,
+        Func<Task<long>> resaveDraft)
+    {
+        var doc = await LoadDocAsync(conn, tx, companyId, voucherId, null);
+        if (await RuleForAsync(conn, tx, companyId, doc) is not int ruleId) return new(voucherId, null, null);
+        var rule = await conn.QuerySingleAsync<(string Name, bool AutoSubmit)>("select name, auto_submit from approval_rules where id = @ruleId", new { ruleId }, tx);
+        if (!post) return new(voucherId, null, $"Cần duyệt theo quy trình \"{rule.Name}\" trước khi ghi sổ — nhập xong mở chứng từ bấm Gửi duyệt.");
+        if (!rule.AutoSubmit)
+            throw new ErpException($"Cần duyệt theo quy trình \"{rule.Name}\" trước khi ghi sổ (quy trình không bật tự gửi duyệt) — bỏ chọn Ghi sổ luôn để nhập nháp "
+                                   + "rồi gửi duyệt, hoặc tách các chứng từ này sang tệp khác.");
+        const string note = "Tự gửi duyệt khi nhập từ Excel";
+        var id = await SubmitAsync(conn, tx, companyId, userId, doc with { Status = "draft" }, note);
+        if (await conn.ExecuteScalarAsync<string>("select status from approval_requests where id = @id", new { id }, tx) == "approved")
+            return new(voucherId, null, "Duyệt tự động (người nhập là người duyệt) và ghi sổ.");
+        var draft = await resaveDraft();
+        id = await SubmitAsync(conn, tx, companyId, userId, await LoadDocAsync(conn, tx, companyId, draft, null), note);
+        return new(draft, id, $"Cần duyệt theo quy trình \"{rule.Name}\" — {(apply ? "đã lưu nháp và gửi duyệt" : "khi nhập sẽ lưu nháp và gửi duyệt")}, chưa ghi sổ.");
+    }
+
     private static int? RuleOfHint(string? hint)
         => hint is not null && hint.StartsWith("approval_rule:", StringComparison.Ordinal) && int.TryParse(hint.Split(':')[1], out var r) ? r : null;
 

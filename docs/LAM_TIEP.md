@@ -78,6 +78,7 @@ Lưu ý:
 - t280 (chống quét nâng cao 239: ngưỡng theo vai trò, bản ghi mồi — đơn vị T280, vai trò T280R / T280S, giả IP; trả cấu hình chống quét; mốc audit / sự kiện giữ nguyên nếu chạy lại) → ui/erp-280-shot.js (dùng vai trò đầu tiên + một đối tượng có phát sinh của đơn vị 1, tự trả lại)
 - t281 (hộp chat hướng dẫn 241: POST /assistant/help — đơn vị T281, fake_ai cổng 9581) → ui/erp-289-shot.js <cid T281> trước clean (kịch bản UI tự chạy lại fake_ai 9581).
 - t164 run → ui/erp-290-shot.js <cid T164> trước clean (hạn mức nợ: đổi trạng thái đơn bán, lập hoá đơn từ XML — hỏi Duyệt vượt).
+- t285 (nhập Excel phiếu thu / chi / kế toán, chi phí mua: quy trình duyệt — đơn vị T285).
 - t284 (nhập Excel hoá đơn bán / phiếu kho: tự chọn lô, quy trình duyệt, thư báo gộp — đơn vị T284, smtp_sink cổng 2584, người dùng t284d; tạo tệp C:/temp/uicheck/erp/t284.xlsx) → ui/erp-293-shot.js <cid T284> trước clean.
 - t283 (chuông thông báo 242 — đơn vị T283, người dùng t283kt / t283tp / t283xx; đổi rồi trả chính sách phiên) → ui/erp-292-shot.js <cid T283> trước clean (chạy lại thì xoá notification_reads của T283 trước).
 - t282 (nhập XML mua / bán: lô, hạn dùng, serial, duyệt — đơn vị T282) → ui/erp-291-shot.js <cid T282> trước clean.

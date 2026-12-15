@@ -50,7 +50,7 @@ public static class CostImportEndpoints
         g.MapGet("/template", () => Results.File(Template(), Excel.ContentType, "Mau_nhap_chi_phi_mua_hang.xlsx")).RequirePerm(Perm.VoucherView);
         g.MapGet("/columns", () => Results.Ok(Columns.Select(c => new { title = c.Title, required = c.Required, hint = c.Hint }))).RequirePerm(Perm.VoucherView);
 
-        g.MapPost("", async (HttpContext ctx, Db db, TradeService trade, IFormFile file, bool? apply, bool? post) =>
+        g.MapPost("", async (HttpContext ctx, Db db, TradeService trade, ILoggerFactory logs, IFormFile file, bool? apply, bool? post) =>
         {
             if (post == true && !ctx.User.HasPerm(Perm.VoucherPost)) throw new ErpException("Bạn không có quyền ghi sổ chứng từ.", 403);
             if (file.Length > 10 * 1024 * 1024) throw new ErpException("Tệp tối đa 10 MB.");
@@ -73,6 +73,7 @@ public static class CostImportEndpoints
             var result = new List<VoucherImportEndpoints.ResultItem>();
             var fcOf = new Dictionary<VoucherImportEndpoints.ResultItem, (string Currency, decimal Rate, decimal Amount)>(ReferenceEqualityComparer.Instance);
             var rows = new List<CostImport.Row>();
+            var pendingApprovals = new List<long>();
             foreach (var (rowNo, c) in cells)
             {
                 try { rows.Add(ReadRow(rowNo, c)); }
@@ -158,7 +159,19 @@ public static class CostImportEndpoints
 
                     await tx.SaveAsync("c");
                     long vid;
-                    try { vid = await trade.SaveInTxAsync(conn, tx, companyId, userId, input); }
+                    string? approvalNote;
+                    try
+                    {
+                        vid = await trade.SaveInTxAsync(conn, tx, companyId, userId, input);
+                        // Quy trình duyệt: CSDL chỉ chặn lúc commit nên phải xét ở đây — bước Kiểm tra báo trước đúng dòng.
+                        var gate = await ApprovalEndpoints.ImportGateAsync(conn, tx, companyId, userId, vid, post == true, apply == true, async () =>
+                        {
+                            await tx.RollbackAsync("c");
+                            return await trade.SaveInTxAsync(conn, tx, companyId, userId, input with { Post = false });
+                        });
+                        (vid, approvalNote) = (gate.Id, gate.Note);
+                        if (gate.PendingRequestId is long rq) pendingApprovals.Add(rq);
+                    }
                     catch (ErpException e) { await tx.RollbackAsync("c"); result.Add(Fail(CostRow(e.Message, grp))); continue; }
                     catch (PostgresException e) { await tx.RollbackAsync("c"); result.Add(Fail($"Không lưu được: {e.MessageText}")); continue; }
                     await tx.ReleaseAsync("c");
@@ -166,7 +179,7 @@ public static class CostImportEndpoints
                         "select voucher_no, total_amount_vnd, total_amount from vouchers where id = @vid", new { vid }, tx);
                     var how = (grp.Method ?? "value") == "quantity" ? "theo số lượng" : "theo giá trị";
                     var made = new VoucherImportEndpoints.ResultItem(grp.RowsLabel, f.RowNo, "CP", v.No, f.Date, partnerLabel,
-                        $"{description} → {targets.Count} dòng nhập ({sourceList}), {how}", targets.Count, v.Total, "create", null, vid);
+                        $"{description} → {targets.Count} dòng nhập ({sourceList}), {how}", targets.Count, v.Total, "create", approvalNote, vid);
                     result.Add(made);
                     if (currency != "VND") fcOf[made] = (currency, rate, v.TotalFc);
                 }
@@ -179,14 +192,15 @@ public static class CostImportEndpoints
             if (applied)
             {
                 await Audit.WriteAsync(conn, tx, companyId, userId, "import", "purchase-costs", null,
-                    $"{file.FileName}: {result.Count} chứng từ chi phí mua{(post == true ? ", ghi sổ" : "")}");
+                    $"{file.FileName}: {result.Count} chứng từ chi phí mua{(post == true ? ", ghi sổ" : "")}{(pendingApprovals.Count > 0 ? $", {pendingApprovals.Count} chờ duyệt" : "")}");
                 await tx.CommitAsync();
+                await ApprovalEndpoints.NotifyBatchAsync(db, companyId, pendingApprovals, logs.CreateLogger("Approval"));
             }
             else await tx.RollbackAsync();
             var created = result.Where(i => i.Action == "create").ToList();
             return Results.Ok(new
             {
-                applied, posted = applied && post == true, rows = cells.Count, vouchers = created.Count, errors, warnings = 0, amount = created.Sum(i => i.Amount),
+                applied, posted = applied && post == true, rows = cells.Count, vouchers = created.Count, errors, warnings = 0, pending = pendingApprovals.Count, amount = created.Sum(i => i.Amount),
                 by_type = created.GroupBy(i => i.Type).Select(x => new { type = x.Key, count = x.Count(), amount = x.Sum(i => i.Amount) }),
                 items = result.Select(i => new
                 {

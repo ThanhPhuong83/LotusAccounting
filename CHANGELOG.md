@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-15 — Nhập phiếu thu / chi / kế toán và chi phí mua từ Excel: báo trước chứng từ cần duyệt
+- Bước Kiểm tra báo ngay chứng từ thuộc quy trình duyệt, như màn nhập hoá đơn. Trước đây Kiểm tra báo hợp lệ nhưng nhập có ghi sổ thì cả tệp bị chặn.
+- Quy trình bật tự gửi duyệt: chứng từ cần duyệt lưu nháp và gửi duyệt, các chứng từ khác vẫn ghi sổ; không bật thì dòng báo lỗi.
+
 ## 2026-12-15 — Nhập hoá đơn, phiếu kho từ Excel: tự chọn lô đúng, báo trước chứng từ cần duyệt
 - Để trống Lô xuất: bán hàng bỏ qua lô hết hạn, lô đang thu hồi; xuất vào sản xuất bỏ qua lô đang thu hồi; mọi loại không lấy phần chờ kiểm tra chất lượng. Trước đây phần mềm lấy nhầm các lô này rồi báo lỗi dòng dù còn lô khác bán được.
 - Chứng từ cần duyệt được báo ngay ở bước Kiểm tra. Trước đây Kiểm tra báo hợp lệ nhưng bấm Nhập có ghi sổ thì cả tệp bị chặn.

@@ -352,35 +352,17 @@ public static class TradeImportEndpoints
                         // Các hoá đơn trước trong cùng tệp đã tính vào dư nợ (cùng giao dịch).
                         if (post == true) creditNote = await CreditEndpoints.EnforceInvoiceAsync(conn, tx, companyId, userId, canOverride, canOverride, vid);
                         // Quy trình duyệt: CSDL chỉ chặn lúc commit nên phải xét ở đây — bước Kiểm tra báo trước đúng dòng.
-                        var doc = await ApprovalEndpoints.LoadDocAsync(conn, tx, companyId, vid, null);
-                        if (await ApprovalEndpoints.RuleForAsync(conn, tx, companyId, doc) is int ruleId)
+                        var gate = await ApprovalEndpoints.ImportGateAsync(conn, tx, companyId, userId, vid, post == true, apply == true, async () =>
                         {
-                            var rule = await conn.QuerySingleAsync<(string Name, bool AutoSubmit)>("select name, auto_submit from approval_rules where id = @ruleId", new { ruleId }, tx);
-                            if (post != true) approvalNote = $"Cần duyệt theo quy trình \"{rule.Name}\" trước khi ghi sổ — nhập xong mở chứng từ bấm Gửi duyệt.";
-                            else if (!rule.AutoSubmit)
-                                throw new ErpException($"Cần duyệt theo quy trình \"{rule.Name}\" trước khi ghi sổ (quy trình không bật tự gửi duyệt) — bỏ chọn Ghi sổ luôn để nhập nháp "
-                                                       + "rồi gửi duyệt, hoặc tách các chứng từ này sang tệp khác.");
-                            else
-                            {
-                                // Đã kiểm đủ như ghi sổ ở trên. Người nhập là người duyệt mọi cấp → duyệt xong ngay, giữ chứng từ đã ghi sổ; chưa xong → lưu lại thành nháp rồi gửi.
-                                const string note = "Tự gửi duyệt khi nhập từ Excel";
-                                async Task<(long Id, string Status)> SubmitAsync(ApprovalEndpoints.Doc d)
-                                {
-                                    var id = await ApprovalEndpoints.SubmitAsync(conn, tx, companyId, userId, d, note);
-                                    return (id, await conn.ExecuteScalarAsync<string>("select status from approval_requests where id = @id", new { id }, tx) ?? "");
-                                }
-                                var done = (await SubmitAsync(doc with { Status = "draft" })).Status == "approved";
-                                if (done) approvalNote = "Duyệt tự động (người nhập là người duyệt) và ghi sổ.";
-                                else
-                                {
-                                    await tx.RollbackAsync("t");
-                                    vid = await SaveAsync(input with { Post = false });
-                                    pendingApprovals.Add((await SubmitAsync(await ApprovalEndpoints.LoadDocAsync(conn, tx, companyId, vid, null))).Id);
-                                    approvalNote = $"Cần duyệt theo quy trình \"{rule.Name}\" — {(apply == true ? "đã lưu nháp và gửi duyệt" : "khi nhập sẽ lưu nháp và gửi duyệt")}, chưa ghi sổ."
-                                                   + (creditNote is null ? "" : $" Vượt hạn mức nợ, ghi sổ cần duyệt vượt: {creditNote}");
-                                    creditNote = null;
-                                }
-                            }
+                            await tx.RollbackAsync("t");
+                            return await SaveAsync(input with { Post = false });
+                        });
+                        (vid, approvalNote) = (gate.Id, gate.Note);
+                        if (gate.PendingRequestId is long rq)
+                        {
+                            pendingApprovals.Add(rq);
+                            if (creditNote is not null) approvalNote += $" Vượt hạn mức nợ, ghi sổ cần duyệt vượt: {creditNote}";
+                            creditNote = null;
                         }
                     }
                     catch (ErpException e) { await tx.RollbackAsync("t"); result.Add(Fail(ExcelRow(e.Message, lineRows, costRows))); continue; }

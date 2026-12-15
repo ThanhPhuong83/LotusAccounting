@@ -419,6 +419,7 @@ Nhập hàng loạt phiếu thu, phiếu chi, giấy báo có, giấy báo nợ,
 - Số chứng từ đã có trong phần mềm hoặc dài quá 30 ký tự: lỗi.
 - Mã đối tượng, vụ việc, khoản mục phí, mã thống kê, tài khoản ngân hàng không có: lỗi.
 - Cùng các kiểm tra như lập tay: khoá sổ, tài khoản chi tiết, bắt buộc đối tượng…
+- Chứng từ thuộc quy trình duyệt ([[sys/approval-rules]]) được báo ngay ở bước Kiểm tra. Khi tick Ghi sổ luôn: quy trình bật tự gửi duyệt thì chứng từ lưu nháp và gửi duyệt, các chứng từ khác vẫn ghi sổ; không bật thì dòng báo lỗi — bỏ Ghi sổ luôn để nhập nháp rồi gửi duyệt.
 - Lưu ý (vẫn cho nhập): đã có chứng từ cùng loại, cùng ngày, cùng số tiền và cùng đối tượng hoặc diễn giải — có thể trùng.
 
 # Lưu ý
