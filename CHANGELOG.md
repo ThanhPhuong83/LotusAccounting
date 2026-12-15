@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Hướng dẫn theo màn hình: Báo cáo
+- Nút "?" có hướng dẫn chi tiết cho trung tâm báo cáo, báo cáo tự thiết kế, dashboard BI, phân quyền báo cáo và từng nhóm báo cáo theo phân hệ.
+
 ## 2026-12-15 — Hướng dẫn theo màn hình: Hoá đơn, Tổng quan
 - Nút "?" có hướng dẫn chi tiết cho phiếu xuất kho điện tử, bảng tổng hợp dữ liệu hoá đơn (01/TH-HĐĐT), sổ thông báo của cơ quan thuế; trang tổng quan, việc cần làm, phê duyệt chứng từ, uỷ quyền phê duyệt, sơ đồ quy trình tổng thể.
 

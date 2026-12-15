@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn nhóm Báo cáo (22 màn)
+- `web/src/guides/report.ts` — trung tâm báo cáo (tìm, yêu thích, dùng gần đây, bộ lọc đã lưu), báo cáo tự thiết kế (nguồn, cộng nhóm, so sánh kỳ, lọc cố định, cột tự tính tối đa 10, vai trò), dashboard BI (tối đa 12 ô, 4 dạng, kỳ tương đối, quyền theo từng ô), phân quyền báo cáo (bật / tắt, chỉ xem, giới hạn vai trò / người, báo cáo lương bảo mật, nhật ký xem / xuất); 18 mục "Nhóm báo cáo" sinh từ một hàm chung kèm báo cáo chính của từng phân hệ (theo danh mục báo cáo ở máy chủ). Tổng 330 / 363.
+- Kiểm: `node tests/guides-check.mjs` OK; tsc OK.
+
 ## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn Hoá đơn (3 màn còn lại) + Tổng quan (5 màn)
 - `web/src/guides/invoice.ts` — phiếu xuất kho điện tử (03/XKNB, 04/HGĐL theo kho nhận, thông tin vận chuyển bắt buộc, thay thế), bảng tổng hợp 01/TH-HĐĐT (điều kiện, hạn gửi, lần bổ sung, bảng riêng theo bảng kê, kiểm tra trước khi gửi), sổ thông báo của cơ quan thuế (các mẫu, hạn 01/TB-RSĐT, 04/SS giải trình, chặn phát hành khi ngừng sử dụng).
 - `web/src/guides/overview.ts` — trang tổng quan (cách tính số dư, doanh thu / chi phí theo tài khoản), việc cần làm, phê duyệt (thu hồi, sửa tăng tiền phải gửi lại, tự ghi sổ), uỷ quyền phê duyệt, sơ đồ tổng thể. Tổng 308 / 363.
