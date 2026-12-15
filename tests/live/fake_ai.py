@@ -64,7 +64,9 @@ def words(text):
 
 AGENT_TOOLS = {"propose_voucher", "propose_voucher_update", "propose_trade_invoice", "propose_trade_update", "propose_order", "propose_order_update", "propose_partner", "propose_item", "get_voucher",
                # (233) công cụ CRM chỉ đọc gọi bằng "GỌI …" → "Đọc: <kết quả>" / "Lỗi đề xuất: <lỗi>"
-               "crm_pipeline", "crm_forecast", "crm_targets", "crm_customer_overview", "crm_service_queue"}
+               "crm_pipeline", "crm_forecast", "crm_targets", "crm_customer_overview", "crm_service_queue",
+               # (234) đề xuất CRM
+               "propose_crm_activity", "propose_crm_case"}
 
 
 def agent_call(tools, text):

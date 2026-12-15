@@ -403,7 +403,7 @@ public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, 
                         var (output, isError, actionId) = AssistantAgent.IsAgentTool(u.Name)
                             ? agentNames.Contains(u.Name)
                                 ? await AssistantAgent.RunAsync(u.Name, new AgentCall(db, vouchers, trades, companyId, userId, convId, u.ID, u.Input, u.Raw,
-                                    masker.Unmask, agent, log))
+                                    masker.Unmask, agent, log, can))
                                 : ("Không có công cụ đề xuất này (đơn vị chưa bật hoặc người dùng không có quyền) — trả lời rằng bạn không thực hiện được thao tác này.", true, null)
                             : await RunReadAsync(u.Name, u.Input);
                         return (isError ? masker.MaskText(output) : masker.MaskJson(output), isError, actionId);

@@ -211,4 +211,42 @@ public class AiAgentTests
         Assert.Contains("số lượng", OErr("""{"order_type":"SO","partner_code":"K","lines":[{"item_code":"H1","quantity":-1}]}"""));
         Assert.All(AiAgentRules.OrderTypeCodes, c => Assert.True(AiAgentRules.OrderTypeNames.ContainsKey(c)));
     }
+
+    [Fact]
+    public void Parse_crm_activity_and_case()
+    {
+        var a = AiAgentRules.ParseCrmActivity(J("""{"subject":"Gọi lại báo giá","due_date":"2026-12-20","partner_code":"KH01","assignee_username":"nv.a"}"""));
+        Assert.Equal("call", a.Kind);
+        Assert.Equal(new DateTime(2026, 12, 20, 9, 0, 0), a.DueLocal);   // chỉ có ngày → 09:00
+        Assert.Equal("nv.a", a.AssigneeUsername);
+        var b = AiAgentRules.ParseCrmActivity(J("""{"activity_type":"meeting","subject":"Gặp","due_date":"2026-12-20","due_time":"14:30","lead_code":"KTN01"}"""));
+        Assert.Equal(new DateTime(2026, 12, 20, 14, 30, 0), b.DueLocal);
+        Assert.Null(AiAgentRules.ParseCrmActivity(J("""{"subject":"x"}""")).DueLocal);
+        string AErr(string json) => Assert.Throws<ErpException>(() => AiAgentRules.ParseCrmActivity(J(json))).Message;
+        Assert.Contains("subject", AErr("""{"activity_type":"call"}"""));
+        Assert.Contains("activity_type", AErr("""{"subject":"x","activity_type":"sms"}"""));
+        Assert.Contains("due_time", AErr("""{"subject":"x","due_date":"2026-12-20","due_time":"25:00"}"""));
+        Assert.Contains("due_date", AErr("""{"subject":"x","due_time":"10:00"}"""));
+        Assert.Contains("khách tiềm năng", AErr("""{"subject":"x","lead_code":"L1","partner_code":"KH01"}"""));
+        Assert.Contains("tên đăng nhập", AErr("""{"subject":"x","assignee_username":"Nguyen Van A"}"""));
+
+        var c = AiAgentRules.ParseCrmCase(J("""{"subject":"Hàng lỗi","partner_code":"KH01","priority":"high","category":"Khiếu nại","order_no":"SO0001"}"""));
+        Assert.Equal(("high", "phone", "Khiếu nại", "SO0001"), (c.Priority, c.Channel, c.Category, c.OrderNo));
+        var d = AiAgentRules.ParseCrmCase(J("""{"subject":"Hỏi giá","requester_name":"Chị Lan","requester_phone":"0901234567","channel":"zalo"}"""));
+        Assert.Equal(("normal", "zalo", "Chị Lan"), (d.Priority, d.Channel, d.RequesterName));
+        string CErr(string json) => Assert.Throws<ErpException>(() => AiAgentRules.ParseCrmCase(J(json))).Message;
+        Assert.Contains("requester_name", CErr("""{"subject":"x"}"""));
+        Assert.Contains("priority", CErr("""{"subject":"x","partner_code":"K","priority":"p1"}"""));
+        Assert.Contains("channel", CErr("""{"subject":"x","partner_code":"K","channel":"fax"}"""));
+        Assert.Contains("category", CErr("""{"subject":"x","partner_code":"K","category":"Bất kỳ"}"""));
+        Assert.Contains("partner_code", CErr("""{"subject":"x","requester_name":"[ĐT:KH01]"}"""));   // tên khách đã che
+        Assert.Contains("đã bị che", CErr("""{"subject":"x","requester_name":"A","requester_phone":"09***67"}"""));
+
+        // CRM không theo loại chứng từ / số tiền; quyền crm.edit.
+        Assert.Empty(AiAgentRules.ValidateSettings(["crm_activity_create", "crm_case_create"], [], null, 24, out _, out _));
+        var s = new AiAgentSettings(true, ["crm_case_create"], ["PT"], 1m, 24);
+        Assert.Null(AiAgentRules.CheckLimits("crm_case_create", null, 0, s));
+        Assert.Contains("việc chăm sóc", AiAgentRules.CheckLimits("crm_activity_create", null, 0, s));
+        Assert.Equal(Perm.CrmEdit, AiAgentRules.KindPerms["crm_activity_create"]);
+    }
 }

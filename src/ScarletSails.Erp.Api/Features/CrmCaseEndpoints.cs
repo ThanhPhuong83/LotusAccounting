@@ -1,5 +1,6 @@
 using System.Data;
 using Dapper;
+using Npgsql;
 using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
 
@@ -186,26 +187,34 @@ public static class CrmCaseEndpoints
 
     private static async Task<int> SaveAsync(HttpContext ctx, Db db, int? id, CaseInput input)
     {
-        var companyId = ctx.CompanyId();
-        var i = CaseRules.Validate(input);
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
-        if (id is int eid) await CrmScope.EnsureCaseAsync(conn, ctx, eid, tx);
+        var r = await SaveInTxAsync(conn, tx, CrmActor.Of(ctx), id, input);
+        await tx.CommitAsync();
+        return r;
+    }
+
+    /// <summary>Lưu phiếu yêu cầu trong giao dịch của người gọi (màn CRM và trợ lý AI — chạy thử rồi huỷ, duyệt mới ghi).</summary>
+    public static async Task<int> SaveInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CrmActor actor, int? id, CaseInput input)
+    {
+        var companyId = actor.CompanyId;
+        var i = CaseRules.Validate(input);
+        if (id is int eid) await CrmScope.EnsureCaseAsync(conn, actor, eid, tx);
         if (i.PartnerId is int pid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from partners where id = @pid and company_id = @companyId)", new { pid, companyId }, tx))
             throw new ErpException("Khách hàng không thuộc đơn vị đang làm việc.");
         await CrmContactEndpoints.EnsureContactAsync(conn, tx, companyId, i.ContactId, i.PartnerId);
         if (i.OwnerId is int uid && !await CrmEndpoints.UserInCompany(conn, tx, uid, companyId))
             throw new ErpException("Người xử lý phải là người dùng đang hoạt động, được vào đơn vị này.");
-        await CrmScope.EnsureAssignableAsync(conn, ctx, i.OwnerId, tx);
+        await CrmScope.EnsureAssignableAsync(conn, actor, i.OwnerId, tx);
         if (i.OrderId is int oid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where id = @oid and company_id = @companyId)", new { oid, companyId }, tx))
             throw new ErpException("Đơn hàng không thuộc đơn vị đang làm việc.");
         if (i.VoucherId is long vid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from vouchers where id = @vid and company_id = @companyId)", new { vid, companyId }, tx))
             throw new ErpException("Chứng từ không thuộc đơn vị đang làm việc.");
-        var owner = i.OwnerId ?? ctx.UserId();
+        var owner = i.OwnerId ?? actor.UserId;
         var p = new
         {
             id, companyId, i.PartnerId, i.ContactId, i.RequesterName, i.RequesterPhone, i.RequesterEmail, i.Subject, i.Description, i.Category, i.Priority, i.Channel,
-            owner, i.OrderId, i.VoucherId, by = ctx.UserId(),
+            owner, i.OrderId, i.VoucherId, by = actor.UserId,
         };
         if (id is null)
         {
@@ -242,8 +251,7 @@ public static class CrmCaseEndpoints
                     insert into crm_case_events(case_id, kind, from_value, to_value, user_id) values (@id, 'assign', @from, @to, @by)
                     """, new { id, from = cur.Owner?.ToString(), to = owner.ToString(), p.by }, tx);
         }
-        await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "save", "crm_cases", id, i.Subject);
-        await tx.CommitAsync();
+        await Audit.WriteAsync(conn, tx, companyId, actor.UserId, "save", "crm_cases", id, i.Subject);
         return id.Value;
     }
 }

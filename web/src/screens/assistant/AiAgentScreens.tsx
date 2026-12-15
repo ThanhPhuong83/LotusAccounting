@@ -3,6 +3,7 @@ import { Check, FileText, Save, X } from 'lucide-react';
 import { confirmDialog, toast } from '../../components/ui';
 import { errorText, get, post, put } from '../../lib/api';
 import { fmtDate, fmtDateTime, fmtMoney } from '../../lib/format';
+import { drillTo } from '../../lib/drill';
 import { openVoucher } from '../cash/CashScreens';
 
 /** Đề xuất của trợ lý (218, 219): chỉ thực hiện khi người hỏi bấm Duyệt; chứng từ lưu nháp. */
@@ -24,6 +25,8 @@ export type AgentAction = {
 
 const STATUS_CLS: Record<string, string> = { pending: 'badge-warn', running: 'badge-warn', done: 'badge-ok', rejected: '', failed: 'badge-err', expired: '' };
 const CATALOG = ['partner_create', 'item_create'];
+/** Thao tác CRM (234): thẻ hiện bảng trường như danh mục. */
+const CRM = ['crm_activity_create', 'crm_case_create'];
 const fmtAmt = (n: number, cur?: string) => (!cur || cur === 'VND' ? fmtMoney(n) : n.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
 function LinesTable({ lines, total, cur }: { lines: AgentLine[]; total?: number; cur?: string }) {
@@ -75,6 +78,8 @@ const APPROVE: Record<string, [string, string, string]> = {
   order_draft: ['Duyệt — lập nháp', 'Lập đơn hàng / báo giá nháp theo đề xuất này?', 'Lập nháp'],
   partner_create: ['Duyệt — thêm vào danh mục', 'Thêm đối tượng này vào danh mục?', 'Thêm'],
   item_create: ['Duyệt — thêm vào danh mục', 'Thêm mặt hàng này vào danh mục?', 'Thêm'],
+  crm_activity_create: ['Duyệt — tạo việc', 'Tạo việc chăm sóc khách hàng này?', 'Tạo việc'],
+  crm_case_create: ['Duyệt — tạo phiếu', 'Tạo phiếu yêu cầu / khiếu nại này? Hạn xử lý tính từ lúc tạo.', 'Tạo phiếu'],
 };
 
 export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: AgentAction) => void }) {
@@ -82,6 +87,7 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
   const d = a.display;
   const [btn, ask, ok] = APPROVE[a.kind] ?? APPROVE.voucher_draft;
   const catalog = CATALOG.includes(a.kind);
+  const crm = CRM.includes(a.kind);
   async function approve() {
     if (!(await confirmDialog(<>{ask}</>, { okText: ok }))) return;
     setBusy(true);
@@ -89,7 +95,7 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
       const r = await post<{ status: string; result_id: number; result_no: string }>(`/assistant/actions/${a.id}/approve`, {});
       onChange({ ...a, status: 'done', status_label: 'Đã lập', result_id: r.result_id, result_no: r.result_no });
       window.dispatchEvent(new Event('erp:ai-actions-changed'));
-      toast(catalog ? `Đã thêm ${r.result_no}.` : a.kind.endsWith('_update') ? `Đã sửa nháp ${r.result_no}.` : `Đã lập nháp ${r.result_no}.`);
+      toast(crm ? (a.kind === 'crm_case_create' ? `Đã tạo phiếu ${r.result_no}.` : 'Đã tạo việc chăm sóc.') : catalog ? `Đã thêm ${r.result_no}.` : a.kind.endsWith('_update') ? `Đã sửa nháp ${r.result_no}.` : `Đã lập nháp ${r.result_no}.`);
     } catch (e) {
       toast(errorText(e), 'error');
       // Trạng thái có thể đã đổi (hết hạn / không lập được) — đọc lại.
@@ -117,9 +123,9 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
       <div className="ai-action-head">
         <FileText size={14} /> <b>{d?.title ?? 'Đề xuất lập chứng từ nháp'}</b>
         <span className={'badge ' + (STATUS_CLS[a.status] ?? '')} data-testid={`ai-action-status-${a.id}`}>
-          {a.status === 'done' ? (catalog ? 'Đã thêm' : a.kind.endsWith('_update') ? 'Đã sửa' : 'Đã lập') : a.status_label}</span>
+          {a.status === 'done' ? (crm ? 'Đã tạo' : catalog ? 'Đã thêm' : a.kind.endsWith('_update') ? 'Đã sửa' : 'Đã lập') : a.status_label}</span>
       </div>
-      {!d ? <div className="small">{a.summary}</div> : catalog ? (
+      {!d ? <div className="small">{a.summary}</div> : catalog || crm ? (
         <table className="mini-table" style={{ marginTop: 4 }} data-testid={`ai-action-fields-${a.id}`}>
           <tbody>{(d.fields ?? []).map((f) => <tr key={f.label}><th style={{ width: 170 }}>{f.label}</th><td>{f.value}</td></tr>)}</tbody>
         </table>
@@ -151,11 +157,14 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
         <div className="ai-action-btns">
           <button className="btn btn-primary btn-sm" disabled={busy} onClick={approve} data-testid={`ai-action-approve-${a.id}`}><Check size={13} /> {btn}</button>
           <button className="btn btn-sm" disabled={busy} onClick={reject} data-testid={`ai-action-reject-${a.id}`}><X size={13} /> Từ chối</button>
-          <span className="muted small">Hết hạn {fmtDateTime(a.expires_at)}. Trợ lý không tự làm — chỉ thực hiện khi bạn duyệt{catalog ? '' : '; ghi sổ vẫn làm trên màn chứng từ'}.</span>
+          <span className="muted small">Hết hạn {fmtDateTime(a.expires_at)}. Trợ lý không tự làm — chỉ thực hiện khi bạn duyệt{catalog || crm ? '' : '; ghi sổ vẫn làm trên màn chứng từ'}.</span>
         </div>
       )}
       {a.status === 'done' && a.result_id && (
-        catalog ? <div className="small">Đã thêm <b data-testid={`ai-action-open-${a.id}`}>{a.result_no}</b> vào danh mục.</div>
+        crm ? (a.kind === 'crm_case_create'
+          ? <div className="small">Đã tạo phiếu <button className="link-btn" data-testid={`ai-action-open-${a.id}`} onClick={() => drillTo('crm/cases', { case_id: a.result_id })}>{a.result_no}</button>.</div>
+          : <div className="small">Đã tạo việc chăm sóc — xem ở <button className="link-btn" data-testid={`ai-action-open-${a.id}`} onClick={() => drillTo('crm/activities', {})}>Lịch chăm sóc khách hàng</button>.</div>)
+        : catalog ? <div className="small">Đã thêm <b data-testid={`ai-action-open-${a.id}`}>{a.result_no}</b> vào danh mục.</div>
         : a.kind.startsWith('order_') ? <div className="small">{a.kind === 'order_update' ? 'Đã sửa nháp' : 'Đã lập nháp'} <b data-testid={`ai-action-open-${a.id}`}>{a.result_no}</b> — xem và xác nhận đơn trên màn đơn hàng / báo giá.</div> : (
           <div className="small">
             {a.kind.endsWith('_update') ? 'Đã sửa nháp' : 'Đã lập nháp'} <button className="link-btn" data-testid={`ai-action-open-${a.id}`} onClick={() => openVoucher(d?.type, a.result_id)}>{a.result_no}</button> — kiểm tra rồi ghi sổ trên màn chứng từ.
@@ -180,7 +189,7 @@ type AdminAction = {
 };
 type AgentAdmin = {
   companies: CompanyAgent[]; actions: AdminAction[]; kinds: { code: string; label: string; perm: string }[]; voucher_types: { code: string; name: string }[];
-  roles: { id: number; code: string; name: string; ai_agent: boolean; voucher_edit: boolean; cat_edit: boolean; ai_use: boolean }[];
+  roles: { id: number; code: string; name: string; ai_agent: boolean; voucher_edit: boolean; cat_edit: boolean; crm_edit: boolean; ai_use: boolean }[];
   limits: { max_pending_hours: number; max_lines: number; max_pending_per_user: number };
 };
 
@@ -223,7 +232,7 @@ export function AgentPanel() {
   return (
     <div className="page-pad" style={{ maxWidth: 1100 }} data-testid="ai-agent">
       <div className="muted small" style={{ marginBottom: 8 }}>
-        Trợ lý được <b>đề xuất</b> lập chứng từ nháp khi người dùng yêu cầu. Phần mềm kiểm tra đề xuất (TK, đối tượng, kỳ khoá…) rồi hiện thẻ cho chính người hỏi
+        Trợ lý được <b>đề xuất</b> lập chứng từ nháp, thêm danh mục, tạo việc chăm sóc / phiếu yêu cầu CRM khi người dùng yêu cầu. Phần mềm kiểm tra đề xuất (TK, đối tượng, kỳ khoá…) rồi hiện thẻ cho chính người hỏi
         bấm <b>Duyệt</b> hoặc <b>Từ chối</b> — trợ lý không tự lập, không ghi sổ. Khi duyệt, phần mềm kiểm lại cấu hình dưới đây và quyền của người duyệt
         (quyền <i>Lập chứng từ nháp qua trợ lý AI</i> ở tab Quyền AI theo vai trò + quyền lập chứng từ + phạm vi dữ liệu).
       </div>
@@ -237,7 +246,7 @@ export function AgentPanel() {
         <div className="fld" style={{ gridColumn: '1 / -1' }}><span>Thao tác trợ lý được đề xuất</span>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
             {data.kinds.map((k) => (
-              <label key={k.code} className="fld-check" title={k.perm === 'cat.edit' ? 'Người duyệt cần quyền sửa danh mục' : 'Người duyệt cần quyền lập chứng từ'}>
+              <label key={k.code} className="fld-check" title={k.perm === 'cat.edit' ? 'Người duyệt cần quyền sửa danh mục' : k.perm === 'crm.edit' ? 'Người duyệt cần quyền thao tác CRM' : 'Người duyệt cần quyền lập chứng từ'}>
                 <input type="checkbox" data-testid={`aga-kind-${k.code}`} checked={f.actions.includes(k.code)}
                   onChange={(e) => setF({ ...f, actions: e.target.checked ? [...f.actions, k.code] : f.actions.filter((x) => x !== k.code) })} /> {k.label}</label>
             ))}
@@ -265,10 +274,11 @@ export function AgentPanel() {
       <div className="small" style={{ marginTop: 10 }} data-testid="aga-roles">
         Vai trò được dùng: {agentRoles.length === 0 ? <span className="muted">chưa cấp cho vai trò nào (tab Quyền AI theo vai trò).</span>
           : agentRoles.map((r) => {
-              const ok = r.ai_use && (r.voucher_edit || r.cat_edit);
-              const note = !ok ? ' (thiếu quyền)' : !r.voucher_edit ? ' (chỉ danh mục)' : !r.cat_edit ? ' (chỉ chứng từ)' : '';
+              const ok = r.ai_use && (r.voucher_edit || r.cat_edit || r.crm_edit);
+              const has = [r.voucher_edit && 'chứng từ', r.cat_edit && 'danh mục', r.crm_edit && 'CRM'].filter(Boolean);
+              const note = !ok ? ' (thiếu quyền)' : has.length < 3 ? ` (chỉ ${has.join(', ')})` : '';
               return <span key={r.id} className={'badge ' + (ok ? 'badge-info' : 'badge-warn')} style={{ marginRight: 6 }}
-                title={ok ? 'Đề xuất chứng từ cần quyền lập chứng từ; thêm danh mục cần quyền sửa danh mục' : 'Vai trò thiếu quyền hỏi đáp AI hoặc quyền lập chứng từ / sửa danh mục — chưa dùng được'}>{r.code}{note}</span>;
+                title={ok ? 'Đề xuất chứng từ cần quyền lập chứng từ; thêm danh mục cần quyền sửa danh mục; việc chăm sóc / phiếu yêu cầu cần quyền thao tác CRM' : 'Vai trò thiếu quyền hỏi đáp AI hoặc quyền lập chứng từ / sửa danh mục / thao tác CRM — chưa dùng được'}>{r.code}{note}</span>;
             })}
         {' '}<span className="muted">Mỗi người tối đa {data.limits.max_pending_per_user} đề xuất đang chờ, {data.limits.max_lines} dòng mỗi chứng từ.</span>
       </div>

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-15 — Trợ lý AI đề xuất việc chăm sóc và phiếu yêu cầu CRM
+- Trợ lý AI **đề xuất** được hai thao tác CRM, người hỏi xem thẻ đề xuất rồi tự bấm **Duyệt** hoặc **Từ chối** (trợ lý không tự tạo): **tạo việc chăm sóc khách hàng** (gọi điện, gặp mặt, email, công việc, ghi chú — hạn ngày giờ, gắn khách / cơ hội / khách tiềm năng, giao người thực hiện) và **tạo phiếu yêu cầu / khiếu nại** (khách trong danh mục hoặc khách lẻ, phân loại, mức ưu tiên, kênh, người xử lý, đơn hàng / chứng từ liên quan; thẻ hiện hạn phản hồi / giải quyết theo chính sách SLA của đơn vị).
+- Bật ở **Trợ lý AI › Quản trị AI › Trợ lý lập chứng từ** (hai ô thao tác CRM); người dùng cần quyền dùng trợ lý lập chứng từ và quyền thao tác CRM. Phạm vi CRM áp như trên màn hình: nhân viên chỉ gắn cơ hội / khách tiềm năng của mình và chỉ giao việc cho bản thân hoặc người trong nhóm mình quản lý; khi duyệt phần mềm kiểm lại bằng quyền hiện tại của người duyệt.
+- Điện thoại / email khách lẻ bị che trước khi gửi AI thì trợ lý không ghi được vào phiếu — nhập trên màn Phiếu yêu cầu. Duyệt xong bấm mã phiếu trên thẻ để mở thẳng phiếu.
+- Ví dụ: "Tạo việc gọi lại cho KH001 lúc 14:30 thứ Sáu", "Ghi phiếu khiếu nại khẩn của KH002: hàng giao thiếu 2 thùng".
+
 ## 2026-12-14 — Trợ lý AI tra cứu CRM
 - Trợ lý AI có thêm 5 công cụ CRM (người có quyền xem CRM dùng được): **phễu cơ hội** (theo giai đoạn, giá trị có trọng số, quá ngày chốt, đứng yên lâu, cơ hội lớn nhất, thắng / thua 90 ngày), **dự báo doanh số** theo tháng, **chỉ tiêu và tiến độ**, **hồ sơ khách hàng** (hạng, doanh số, công nợ, cơ hội / phiếu đang mở, chăm sóc, sự kiện gần nhất — nhập mã hoặc tên khách), **hàng đợi chăm sóc** (phiếu yêu cầu theo mức ưu tiên / quá hạn SLA, việc chăm sóc quá hạn và sắp đến hạn).
 - Số liệu theo đúng phạm vi xem của người hỏi: nhân viên chỉ được trợ lý trả lời về cơ hội, phiếu, việc của mình (và người mình quản lý); hồ sơ khách không hiện chứng từ / nhắc nợ nếu người hỏi không có quyền xem chứng từ / báo cáo. Tên khách vẫn được che trước khi gửi nhà cung cấp AI như các công cụ khác; công cụ CRM không gửi email / số điện thoại.

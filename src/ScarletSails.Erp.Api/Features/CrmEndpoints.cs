@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using Dapper;
+using Npgsql;
 using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
@@ -19,7 +20,7 @@ public sealed record ActivityInput(int? OpportunityId, int? PartnerId, string Ki
 /// <summary>CRM: cơ hội bán hàng theo giai đoạn, hoạt động chăm sóc khách, liên kết sang đơn đặt hàng.</summary>
 public static class CrmEndpoints
 {
-    private static readonly string[] Kinds = ["call", "meeting", "email", "task", "note"];
+    public static readonly string[] Kinds = ["call", "meeting", "email", "task", "note"];
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -376,42 +377,48 @@ public static class CrmEndpoints
 
     private static async Task<IResult> SaveActivity(HttpContext ctx, Db db, int? id, ActivityInput input)
     {
-        var companyId = ctx.CompanyId();
+        await using var conn = await db.OpenAsync();
+        return Results.Ok(new { id = await SaveActivityAsync(conn, null, CrmActor.Of(ctx), id, input) });
+    }
+
+    /// <summary>Lưu hoạt động chăm sóc (màn CRM và trợ lý AI — chạy thử trong giao dịch rồi huỷ, duyệt mới ghi). Kiểm đơn vị, phạm vi CRM, người được giao.</summary>
+    public static async Task<int> SaveActivityAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, CrmActor actor, int? id, ActivityInput input)
+    {
+        var companyId = actor.CompanyId;
         if (!Kinds.Contains(input.Kind)) throw new ErpException("Loại hoạt động không hợp lệ.");
         if (string.IsNullOrWhiteSpace(input.Subject) || input.Subject.Length > 250) throw new ErpException("Nội dung 1–250 ký tự.");
-        await using var conn = await db.OpenAsync();
-        if (input.OpportunityId is int oid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from crm_opportunities where id = @oid and company_id = @companyId)", new { oid, companyId }))
+        if (input.OpportunityId is int oid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from crm_opportunities where id = @oid and company_id = @companyId)", new { oid, companyId }, tx))
             throw new ErpException("Cơ hội không thuộc đơn vị đang làm việc.");
-        if (input.PartnerId is int pid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from partners where id = @pid and company_id = @companyId)", new { pid, companyId }))
+        if (input.PartnerId is int pid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from partners where id = @pid and company_id = @companyId)", new { pid, companyId }, tx))
             throw new ErpException("Khách hàng không thuộc đơn vị đang làm việc.");
-        if (input.UserId is int au && !await UserInCompany(conn, null, au, companyId))
+        if (input.UserId is int au && !await UserInCompany(conn, tx, au, companyId))
             throw new ErpException("Người thực hiện phải là người dùng đang hoạt động, được vào đơn vị này.");
-        if (id is int aid) await CrmScope.EnsureActivityAsync(conn, ctx, aid);
-        if (input.OpportunityId is int vo) await CrmScope.EnsureOppAsync(conn, ctx, vo);
-        if (input.LeadId is int vl) await CrmScope.EnsureLeadAsync(conn, ctx, vl);
-        await CrmScope.EnsureAssignableAsync(conn, ctx, input.UserId);
-        if (input.LeadId is int lid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from crm_leads where id = @lid and company_id = @companyId)", new { lid, companyId }))
+        if (id is int aid) await CrmScope.EnsureActivityAsync(conn, actor, aid, tx);
+        if (input.OpportunityId is int vo) await CrmScope.EnsureOppAsync(conn, actor, vo, tx);
+        if (input.LeadId is int vl) await CrmScope.EnsureLeadAsync(conn, actor, vl, tx);
+        await CrmScope.EnsureAssignableAsync(conn, actor, input.UserId, tx);
+        if (input.LeadId is int lid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from crm_leads where id = @lid and company_id = @companyId)", new { lid, companyId }, tx))
             throw new ErpException("Khách tiềm năng không thuộc đơn vị đang làm việc.");
         var actPartner = input.PartnerId ?? (input.OpportunityId is int o3
-            ? await conn.ExecuteScalarAsync<int?>("select partner_id from crm_opportunities where id = @o3", new { o3 }) : null);
-        await CrmContactEndpoints.EnsureContactAsync(conn, null, companyId, input.ContactId, actPartner);
+            ? await conn.ExecuteScalarAsync<int?>("select partner_id from crm_opportunities where id = @o3", new { o3 }, tx) : null);
+        await CrmContactEndpoints.EnsureContactAsync(conn, tx, companyId, input.ContactId, actPartner);
         var assignee = input.UserId
-            ?? (input.OpportunityId is int o2 ? await conn.ExecuteScalarAsync<int?>("select owner_id from crm_opportunities where id = @o2", new { o2 }) : null)
-            ?? (input.LeadId is int l2 ? await conn.ExecuteScalarAsync<int?>("select owner_id from crm_leads where id = @l2", new { l2 }) : null)
-            ?? ctx.UserId();
+            ?? (input.OpportunityId is int o2 ? await conn.ExecuteScalarAsync<int?>("select owner_id from crm_opportunities where id = @o2", new { o2 }, tx) : null)
+            ?? (input.LeadId is int l2 ? await conn.ExecuteScalarAsync<int?>("select owner_id from crm_leads where id = @l2", new { l2 }, tx) : null)
+            ?? actor.UserId;
         var p = new { companyId, id, input.OpportunityId, input.PartnerId, input.Kind, Subject = input.Subject.Trim(), input.DueAt, input.Done, input.Note, userId = assignee, explicitUser = input.UserId, input.ContactId, input.LeadId };
         if (id is null)
             id = await conn.ExecuteScalarAsync<int>("""
                 insert into crm_activities(company_id, opportunity_id, partner_id, kind, subject, due_at, done, note, user_id, contact_id, lead_id)
                 values (@companyId, @OpportunityId, @PartnerId, @Kind, @Subject, @DueAt, @Done, @Note, @userId, @ContactId, @LeadId) returning id
-                """, p);
+                """, p, tx);
         // Đổi hạn hoặc mở lại việc → được nhắc lại khi quá hạn.
         else if (await conn.ExecuteAsync("""
                 update crm_activities set opportunity_id = @OpportunityId, partner_id = @PartnerId, kind = @Kind, subject = @Subject,
                     reminded_at = case when due_at is distinct from @DueAt or (done and not @Done) then null else reminded_at end,
                     due_at = @DueAt, done = @Done, note = @Note, user_id = coalesce(@explicitUser, user_id), contact_id = @ContactId where id = @id and company_id = @companyId
-                """, p) == 0)
+                """, p, tx) == 0)
             throw new ErpException("Không tìm thấy hoạt động.", 404);
-        return Results.Ok(new { id });
+        return id.Value;
     }
 }

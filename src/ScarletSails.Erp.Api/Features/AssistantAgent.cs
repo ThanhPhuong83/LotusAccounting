@@ -14,7 +14,7 @@ public sealed record AiAgentSettingsInput(bool Enabled, string[]? Actions, strin
 /// <param name="Raw">Tham số gốc (còn [ĐT:mã], ***…***) — diễn giải hiện tên thật; danh mục mới không nhận giá trị đã che.</param>
 public sealed record AgentCall(Db Db, VoucherService Vouchers, TradeService Trades, int CompanyId, int UserId, long ConversationId, string ToolUseId,
     IReadOnlyDictionary<string, JsonElement> Input, IReadOnlyDictionary<string, JsonElement> Raw, Func<string, string> Unmask, AiAgentSettings Settings,
-    ILogger Log);
+    ILogger Log, Func<string, bool>? Can = null);
 
 /// <summary>
 /// Trợ lý AI lập chứng từ (218, 219). Mô hình chỉ có công cụ ĐỀ XUẤT: máy chủ đối chiếu danh mục, CHẠY THỬ đúng đường lưu của màn hình trong giao dịch rồi huỷ
@@ -31,6 +31,8 @@ public static class AssistantAgent
     public const string ProposeOrderUpdate = "propose_order_update";
     public const string ProposePartner = "propose_partner";
     public const string ProposeItem = "propose_item";
+    public const string ProposeCrmActivity = "propose_crm_activity";
+    public const string ProposeCrmCase = "propose_crm_case";
     /// <summary>Đọc chứng từ (để sửa) — chỉ có khi được đề xuất sửa chứng từ nháp.</summary>
     public const string GetVoucher = "get_voucher";
     /// <summary>Tương thích 218.</summary>
@@ -41,6 +43,7 @@ public static class AssistantAgent
         [ProposeVoucher] = AiAgentRules.VoucherDraft, [ProposeVoucherUpdate] = AiAgentRules.VoucherUpdate, [GetVoucher] = AiAgentRules.VoucherUpdate,
         [ProposeTrade] = AiAgentRules.TradeDraft, [ProposeTradeUpdate] = AiAgentRules.TradeUpdate, [ProposeOrder] = AiAgentRules.OrderDraft, [ProposeOrderUpdate] = AiAgentRules.OrderUpdate,
         [ProposePartner] = AiAgentRules.PartnerCreate, [ProposeItem] = AiAgentRules.ItemCreate,
+        [ProposeCrmActivity] = AiAgentRules.CrmActivityCreate, [ProposeCrmCase] = AiAgentRules.CrmCaseCreate,
     };
 
     public static bool IsAgentTool(string name) => ToolKinds.ContainsKey(name);
@@ -145,6 +148,42 @@ public static class AssistantAgent
                 ["note"] = S("Ghi chú (tuỳ chọn)."),
             },
             ["code", "name", "unit"]),
+        ProposeCrmActivity => new(name,
+            "ĐỀ XUẤT tạo một việc chăm sóc khách hàng trong CRM (gọi điện, gặp mặt, email, công việc, ghi chú) — gắn khách hàng, cơ hội hoặc khách tiềm năng theo mã. " +
+            "Người thực hiện trống = người phụ trách cơ hội / khách tiềm năng, không có thì người hỏi; chỉ giao được cho người trong phạm vi CRM của người hỏi. " +
+            "Mã khách / cơ hội tra trước bằng crm_customer_overview / crm_pipeline nếu chưa chắc. " + ProposalNote,
+            new()
+            {
+                ["activity_type"] = new { type = "string", description = "call gọi điện, meeting gặp mặt, email, task công việc, note ghi chú (mặc định call).", @enum = AiAgentRules.ActivityKinds.Keys.ToArray() },
+                ["subject"] = S("Nội dung việc (tối đa 250 ký tự)."),
+                ["due_date"] = S("Ngày hẹn / hạn yyyy-MM-dd (tuỳ chọn)."),
+                ["due_time"] = S("Giờ hẹn HH:mm giờ Việt Nam (tuỳ chọn; có ngày mà không có giờ thì 09:00)."),
+                ["note"] = S("Ghi chú (tuỳ chọn)."),
+                ["partner_code"] = S("Mã khách hàng (đối tượng) — tuỳ chọn."),
+                ["opportunity_code"] = S("Mã cơ hội, VD CH0012 — tuỳ chọn."),
+                ["lead_code"] = S("Mã khách tiềm năng — tuỳ chọn (không đi cùng khách hàng / cơ hội)."),
+                ["assignee_username"] = S("Tên đăng nhập người thực hiện (tuỳ chọn)."),
+            },
+            ["subject"]),
+        ProposeCrmCase => new(name,
+            "ĐỀ XUẤT tạo một phiếu yêu cầu / khiếu nại của khách trong CRM. Hạn phản hồi / giải quyết tính theo chính sách SLA của đơn vị tại lúc người dùng duyệt. " +
+            "Khách trong danh mục dùng partner_code; khách lẻ dùng requester_name (+ điện thoại / email do người dùng nêu). Không dùng thông tin đã bị che (***…***). " + ProposalNote,
+            new()
+            {
+                ["subject"] = S("Tiêu đề phiếu (tối đa 250 ký tự)."),
+                ["description"] = S("Nội dung yêu cầu / khiếu nại (tuỳ chọn)."),
+                ["category"] = new { type = "string", description = "Phân loại (tuỳ chọn).", @enum = CaseRules.Categories },
+                ["priority"] = new { type = "string", description = "Mức ưu tiên: low thấp, normal bình thường (mặc định), high cao, urgent khẩn cấp.", @enum = CaseRules.Priorities.Keys.ToArray() },
+                ["channel"] = new { type = "string", description = "Kênh tiếp nhận (mặc định phone).", @enum = CaseRules.Channels.Keys.ToArray() },
+                ["partner_code"] = S("Mã khách hàng (đối tượng)."),
+                ["requester_name"] = S("Khách lẻ: tên người yêu cầu."),
+                ["requester_phone"] = S("Khách lẻ: điện thoại (tuỳ chọn)."),
+                ["requester_email"] = S("Khách lẻ: email (tuỳ chọn)."),
+                ["owner_username"] = S("Tên đăng nhập người xử lý (tuỳ chọn; trống = người hỏi)."),
+                ["order_no"] = S("Số đơn hàng liên quan (tuỳ chọn)."),
+                ["voucher_no"] = S("Số chứng từ / hoá đơn liên quan (tuỳ chọn)."),
+            },
+            ["subject"]),
         _ => throw new ArgumentException(name),
     };
 
@@ -236,7 +275,7 @@ public static class AssistantAgent
         List<DisplayItem>? Items = null, List<DisplayField>? Fields = null, string? TargetNo = null, List<DisplayLine>? OldLines = null,
         decimal? Goods = null, decimal? Discount = null, decimal? Vat = null, List<DisplayItem>? OldItems = null);
     private sealed record Payload(VoucherInput? Input, Display Display, TradeInput? Trade = null, PartnerProposal? Partner = null, ItemProposal? Item = null,
-        OrderInput? Order = null);
+        OrderInput? Order = null, ActivityInput? CrmActivity = null, CaseInput? CrmCase = null);
 
     /// <summary>Chạy công cụ trợ lý: đề xuất (lưu chờ duyệt) hoặc đọc chứng từ. Trả (nội dung cho mô hình, lỗi?, id đề xuất).</summary>
     public static async Task<(string Content, bool IsError, long? ActionId)> RunAsync(string tool, AgentCall c)
@@ -254,6 +293,8 @@ public static class AssistantAgent
                 ProposeOrderUpdate => await ProposeOrderAsync(c, update: true),
                 ProposePartner => await ProposeCatalogAsync(c, partner: true),
                 ProposeItem => await ProposeCatalogAsync(c, partner: false),
+                ProposeCrmActivity => await ProposeCrmActivityAsync(c),
+                ProposeCrmCase => await ProposeCrmCaseAsync(c),
                 _ => ($"Không có công cụ \"{tool}\".", true, null),
             };
         }
@@ -703,6 +744,118 @@ public static class AssistantAgent
         return await SaveAsync(conn, c, kind, new Payload(null, display, Partner: pp, Item: ip), summary, null);
     }
 
+    // ------------------------------------------------------------------ CRM: việc chăm sóc, phiếu yêu cầu (234)
+
+    private static CrmActor Actor(AgentCall c) => new(c.CompanyId, c.UserId, c.Can?.Invoke(Perm.CrmAll) ?? false);
+
+    private static async Task<(int Id, string Name)?> UserAsync(NpgsqlConnection conn, string? username)
+    {
+        if (username is null) return null;
+        return await conn.QuerySingleOrDefaultAsync<(int, string)?>(
+                   "select id, coalesce(nullif(full_name, ''), username) from users where lower(username) = lower(@username) and is_active", new { username })
+               ?? throw new ErpException($"Không có người dùng đang hoạt động tên đăng nhập \"{username}\".");
+    }
+
+    private static async Task<(int Id, string Code, string Name)?> CrmRefAsync(NpgsqlConnection conn, int companyId, string table, string? code, string label, string nameExpr)
+    {
+        if (code is null) return null;
+        return await conn.QuerySingleOrDefaultAsync<(int, string, string)?>(
+                   $"select id, code, {nameExpr} from {table} where company_id = @companyId and upper(code) = upper(@code)", new { companyId, code })
+               ?? throw new ErpException($"Không có {label} mã \"{code}\" ở đơn vị — tra lại mã.");
+    }
+
+    private static string DueText(DateTime? local) => local is DateTime d ? d.ToString("dd'/'MM'/'yyyy HH':'mm", System.Globalization.CultureInfo.InvariantCulture) : "không đặt hạn";
+
+    private static async Task<(string, bool, long?)> ProposeCrmActivityAsync(AgentCall c)
+    {
+        const string kind = AiAgentRules.CrmActivityCreate;
+        if (AiAgentRules.CheckLimits(kind, null, 0, c.Settings) is { } limit) throw new ErpException(limit);
+        var p = AiAgentRules.ParseCrmActivity(c.Input);
+        var raw = AiAgentRules.ParseCrmActivity(c.Raw);
+        await using var conn = await c.Db.OpenAsync();
+        await EnsurePendingRoomAsync(conn, c.UserId);
+        (int Id, string Code, string Name)? partner = p.PartnerCode is { } pc ? (await PartnersAsync(conn, c.CompanyId, [pc]))[pc] : null;
+        var opp = await CrmRefAsync(conn, c.CompanyId, "crm_opportunities", p.OpportunityCode, "cơ hội", "name");
+        var lead = await CrmRefAsync(conn, c.CompanyId, "crm_leads", p.LeadCode, "khách tiềm năng", "coalesce(company_name, full_name, code)");
+        var user = await UserAsync(conn, p.AssigneeUsername);
+        var dueUtc = p.DueLocal is DateTime dl ? TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(dl, DateTimeKind.Unspecified), TodoDigest.Vn) : (DateTime?)null;
+        var input = new ActivityInput(opp?.Id, partner?.Id, p.Kind, c.Unmask(raw.Subject), dueUtc, false, raw.Note is { } n ? c.Unmask(n) : null, user?.Id,
+            LeadId: lead?.Id);
+        // Chạy thử: cùng đường lưu của màn CRM (phạm vi xem cơ hội / khách tiềm năng, người được giao trong phạm vi, người dùng thuộc đơn vị) rồi huỷ.
+        string assignee;
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            var id = await CrmEndpoints.SaveActivityAsync(conn, tx, Actor(c), null, input);
+            assignee = await conn.ExecuteScalarAsync<string>(
+                "select coalesce(nullif(u.full_name, ''), u.username) from crm_activities a join users u on u.id = a.user_id where a.id = @id", new { id }, tx) ?? "";
+            await tx.RollbackAsync();
+        }
+        var typeName = AiAgentRules.ActivityKinds[p.Kind];
+        var fields = new List<DisplayField> { new("Loại việc", typeName), new("Nội dung", input.Subject), new("Hạn", DueText(p.DueLocal)) };
+        if (partner is { } pt) fields.Add(new("Khách hàng", $"{pt.Code} — {pt.Name}"));
+        if (opp is { } o) fields.Add(new("Cơ hội", $"{o.Code} — {o.Name}"));
+        if (lead is { } l) fields.Add(new("Khách tiềm năng", $"{l.Code} — {l.Name}"));
+        fields.Add(new("Người thực hiện", assignee));
+        if (input.Note is { } note) fields.Add(new("Ghi chú", note));
+        var display = new Display("Đề xuất tạo việc chăm sóc khách hàng", "CRM_ACT", "Việc chăm sóc", p.DueLocal?.Date, input.Subject, partner?.Code, partner?.Name,
+            null, 0, null, Fields: fields);
+        var who = partner?.Name ?? opp?.Name ?? lead?.Name;
+        var summary = $"Việc chăm sóc ({typeName.ToLowerInvariant()}): {input.Subject}{(who is null ? "" : " — " + who)} — hạn {DueText(p.DueLocal)} — giao {assignee}";
+        return await SaveAsync(conn, c, kind, new Payload(null, display, CrmActivity: input), summary, null);
+    }
+
+    private static async Task<(string, bool, long?)> ProposeCrmCaseAsync(AgentCall c)
+    {
+        const string kind = AiAgentRules.CrmCaseCreate;
+        if (AiAgentRules.CheckLimits(kind, null, 0, c.Settings) is { } limit) throw new ErpException(limit);
+        var p = AiAgentRules.ParseCrmCase(c.Input);
+        // Chữ + thông tin khách lẻ đọc từ tham số GỐC: giá trị đã che (***…***, [ĐT:mã]) không được ghi vào phiếu.
+        var raw = AiAgentRules.ParseCrmCase(c.Raw);
+        await using var conn = await c.Db.OpenAsync();
+        await EnsurePendingRoomAsync(conn, c.UserId);
+        (int Id, string Code, string Name)? partner = p.PartnerCode is { } pc ? (await PartnersAsync(conn, c.CompanyId, [pc]))[pc] : null;
+        var owner = await UserAsync(conn, p.OwnerUsername);
+        int? orderId = p.OrderNo is { } ono
+            ? await conn.ExecuteScalarAsync<int?>("select id from orders where company_id = @CompanyId and order_no = @ono", new { c.CompanyId, ono })
+              ?? throw new ErpException($"Không có đơn hàng / báo giá \"{ono}\" ở đơn vị.")
+            : null;
+        long? voucherId = p.VoucherNo is { } vno
+            ? await conn.ExecuteScalarAsync<long?>("select id from vouchers where company_id = @CompanyId and voucher_no = @vno", new { c.CompanyId, vno })
+              ?? throw new ErpException($"Không có chứng từ \"{vno}\" ở đơn vị.")
+            : null;
+        var input = new CaseInput(null, partner?.Id, null, partner is null ? raw.RequesterName : null, partner is null ? raw.RequesterPhone : null,
+            partner is null ? raw.RequesterEmail : null, c.Unmask(raw.Subject), raw.Description is { } d ? c.Unmask(d) : null, p.Category, p.Priority, p.Channel,
+            owner?.Id, orderId, voucherId);
+        // Chạy thử: kiểm như màn phiếu yêu cầu (khách, người xử lý trong phạm vi, đơn hàng / chứng từ thuộc đơn vị) rồi huỷ — mã phiếu cấp khi duyệt.
+        (int Response, int Resolve) sla;
+        string ownerName;
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            var id = await CrmCaseEndpoints.SaveInTxAsync(conn, tx, Actor(c), null, input);
+            ownerName = await conn.ExecuteScalarAsync<string>(
+                "select coalesce(nullif(u.full_name, ''), u.username) from crm_cases x join users u on u.id = x.owner_id where x.id = @id", new { id }, tx) ?? "";
+            sla = (await CrmCaseEndpoints.SlaAsync(conn, tx, c.CompanyId))[p.Priority];
+            await tx.RollbackAsync();
+        }
+        var v = CaseRules.Validate(input);
+        var fields = new List<DisplayField> { new("Tiêu đề", v.Subject!) };
+        fields.Add(partner is { } pt ? new("Khách hàng", $"{pt.Code} — {pt.Name}") : new("Khách lẻ", v.RequesterName!));
+        if (v.RequesterPhone is { } ph) fields.Add(new("Điện thoại", ph));
+        if (v.RequesterEmail is { } em) fields.Add(new("Email", em));
+        if (v.Category is { } cat) fields.Add(new("Phân loại", cat));
+        fields.Add(new("Mức ưu tiên", CaseRules.Priorities[p.Priority]));
+        fields.Add(new("Kênh tiếp nhận", CaseRules.Channels[p.Channel]));
+        fields.Add(new("Người xử lý", ownerName));
+        fields.Add(new("Hạn xử lý (SLA)", $"phản hồi trong {sla.Response} giờ, giải quyết trong {sla.Resolve} giờ kể từ lúc duyệt"));
+        if (p.OrderNo is { } on2) fields.Add(new("Đơn hàng", on2));
+        if (p.VoucherNo is { } vn2) fields.Add(new("Chứng từ", vn2));
+        if (v.Description is { } desc) fields.Add(new("Nội dung", desc));
+        var display = new Display("Đề xuất tạo phiếu yêu cầu / khiếu nại", "CRM_CASE", "Phiếu yêu cầu", null, v.Subject, partner?.Code, partner?.Name, null, 0, null,
+            Fields: fields);
+        var summary = $"Phiếu yêu cầu ({CaseRules.Priorities[p.Priority].ToLowerInvariant()}): {v.Subject} — {partner?.Name ?? v.RequesterName} — người xử lý {ownerName}";
+        return await SaveAsync(conn, c, kind, new Payload(null, display, CrmCase: input), summary, null);
+    }
+
     // ------------------------------------------------------------------ duyệt / từ chối
 
     private sealed record ActionRow(long Id, int CompanyId, int UserId, string Kind, string Payload, string Status, DateTime ExpiresAt, decimal? Amount,
@@ -783,7 +936,7 @@ public static class AssistantAgent
     {
         await using var conn = await db.OpenAsync();
         var (companyId, userId) = (ctx.CompanyId(), ctx.UserId());
-        if (!AiAgentRules.KindPerms.Values.Any(ctx.User.HasPerm)) throw new ErpException("Bạn không có quyền lập / sửa chứng từ hoặc danh mục.", 403);
+        if (!AiAgentRules.KindPerms.Values.Any(ctx.User.HasPerm)) throw new ErpException("Bạn không có quyền lập / sửa chứng từ, danh mục hoặc CRM.", 403);
         var a = await LoadOwnAsync(conn, ctx, id);
         if (a.Status == "pending" && a.ExpiresAt <= DateTime.UtcNow)
         {
@@ -793,7 +946,8 @@ public static class AssistantAgent
         if (a.Status != "pending") throw new ErpException($"Đề xuất đang ở trạng thái \"{AiAgentRules.StatusLabels[a.Status]}\" — không duyệt được.", 409);
         var perm = AiAgentRules.KindPerms[a.Kind];
         if (!ctx.User.HasPerm(perm))
-            throw new ErpException(perm == Perm.CatEdit ? "Bạn không có quyền thêm / sửa danh mục." : "Bạn không có quyền lập / sửa chứng từ.", 403);
+            throw new ErpException(perm == Perm.CatEdit ? "Bạn không có quyền thêm / sửa danh mục."
+                : perm == Perm.CrmEdit ? "Bạn không có quyền thao tác CRM." : "Bạn không có quyền lập / sửa chứng từ.", 403);
         var payload = JsonSerializer.Deserialize<Payload>(a.Payload, AssistantTools.Json) ?? throw new ErpException("Đề xuất hỏng.", 500);
         var type = payload.Input?.VoucherType ?? payload.Trade?.VoucherType ?? payload.Order?.Kind;
         var s = await SettingsAsync(conn, companyId);
@@ -801,6 +955,7 @@ public static class AssistantAgent
         if (payload.Input is { } vi) DataScopeGuard.Input(ctx, vi);
         if (payload.Trade is { } ti) DataScopeGuard.Input(ctx, ti);
         if (payload.Order is { } oi) await DataScopeGuard.OrderInputAsync(ctx, db, a.Kind == AiAgentRules.OrderUpdate ? (int?)a.TargetId : null, oi);
+        if (payload.CrmCase?.VoucherId is long cvid) await DataScopeGuard.VoucherAsync(ctx, db, cvid);
         if (a.Kind == AiAgentRules.OrderUpdate)
         {
             var oid = a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500);
@@ -871,6 +1026,24 @@ public static class AssistantAgent
                         await tx.CommitAsync();
                         r = (oid, await conn.ExecuteScalarAsync<string>("select order_no from orders where id = @oid", new { oid }) ?? "",
                             "lập nháp " + payload.Order!.Kind);
+                        break;
+                    }
+                case AiAgentRules.CrmActivityCreate:
+                    {
+                        // Phạm vi CRM, người được giao kiểm lại bằng quyền người duyệt tại lúc duyệt.
+                        await using var tx = await conn.BeginTransactionAsync();
+                        var aid = await CrmEndpoints.SaveActivityAsync(conn, tx, CrmActor.Of(ctx), null, payload.CrmActivity!);
+                        await Audit.WriteAsync(conn, tx, companyId, userId, "create", "crm_activities", aid, "Việc chăm sóc từ đề xuất trợ lý AI: " + payload.CrmActivity!.Subject);
+                        await tx.CommitAsync();
+                        r = (aid, "#" + aid, "tạo việc chăm sóc");
+                        break;
+                    }
+                case AiAgentRules.CrmCaseCreate:
+                    {
+                        await using var tx = await conn.BeginTransactionAsync();
+                        var cid = await CrmCaseEndpoints.SaveInTxAsync(conn, tx, CrmActor.Of(ctx), null, payload.CrmCase!);
+                        await tx.CommitAsync();
+                        r = (cid, await conn.ExecuteScalarAsync<string>("select code from crm_cases where id = @cid", new { cid }) ?? "", "tạo phiếu yêu cầu");
                         break;
                     }
                 default:
@@ -948,7 +1121,7 @@ public static class AssistantAgent
                 roles = roles.Select(r => new
                 {
                     id = r.Id, code = r.Code, name = r.Name, ai_agent = r.Permissions.Contains(Perm.AiAgent), voucher_edit = r.Permissions.Contains(Perm.VoucherEdit),
-                    cat_edit = r.Permissions.Contains(Perm.CatEdit), ai_use = r.Permissions.Contains(Perm.AiUse),
+                    cat_edit = r.Permissions.Contains(Perm.CatEdit), crm_edit = r.Permissions.Contains(Perm.CrmEdit), ai_use = r.Permissions.Contains(Perm.AiUse),
                 }),
                 limits = new { max_pending_hours = AiAgentRules.MaxPendingHours, max_lines = AiAgentRules.MaxLines, max_pending_per_user = AiAgentRules.MaxPendingPerUser },
             });

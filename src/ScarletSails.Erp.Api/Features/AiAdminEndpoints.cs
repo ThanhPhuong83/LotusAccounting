@@ -193,6 +193,7 @@ public static class AiAdminEndpoints
                 id = r.Id, code = r.Code, name = r.Name, users = r.Users,
                 ai_use = r.Permissions.Contains(Perm.AiUse), ai_insights = r.Permissions.Contains(Perm.AiInsights), ai_admin = r.Permissions.Contains(Perm.AiAdmin),
                 ai_agent = r.Permissions.Contains(Perm.AiAgent), voucher_edit = r.Permissions.Contains(Perm.VoucherEdit),
+                cat_edit = r.Permissions.Contains(Perm.CatEdit), crm_edit = r.Permissions.Contains(Perm.CrmEdit),
             }));
         });
 

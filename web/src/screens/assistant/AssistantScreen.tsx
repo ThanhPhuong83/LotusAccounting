@@ -41,6 +41,13 @@ const TOOL_LABEL: Record<string, string> = {
   propose_order_update: 'Đề xuất sửa đơn hàng',
   propose_partner: 'Đề xuất thêm đối tượng',
   propose_item: 'Đề xuất thêm mặt hàng',
+  propose_crm_activity: 'Đề xuất việc chăm sóc',
+  propose_crm_case: 'Đề xuất phiếu yêu cầu',
+  crm_pipeline: 'Cơ hội bán hàng',
+  crm_forecast: 'Dự báo doanh số',
+  crm_targets: 'Chỉ tiêu doanh số',
+  crm_customer_overview: 'Hồ sơ khách hàng',
+  crm_service_queue: 'Phiếu yêu cầu đang mở',
 };
 
 

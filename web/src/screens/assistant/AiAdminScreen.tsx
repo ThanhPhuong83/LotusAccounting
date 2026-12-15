@@ -21,7 +21,7 @@ type Quota = {
   id: number; username: string; full_name: string; is_active: boolean; role_name: string | null; has_ai: boolean; monthly_tokens: number | null;
   limit: number; used: number; enabled: boolean; last_used_at: string | null; percent: number | null;
 };
-type RoleAi = { id: number; code: string; name: string; users: number; ai_use: boolean; ai_insights: boolean; ai_admin: boolean; ai_agent: boolean; voucher_edit: boolean };
+type RoleAi = { id: number; code: string; name: string; users: number; ai_use: boolean; ai_insights: boolean; ai_admin: boolean; ai_agent: boolean; voucher_edit: boolean; cat_edit?: boolean; crm_edit?: boolean };
 type Summary = {
   kpi: { requests: number; ok: number; errors: number; blocked: number; input_tokens: number; output_tokens: number; users: number };
   by_day: { day: string; requests: number; tokens: number }[];
@@ -435,7 +435,7 @@ function RolesPanel() {
               <td>{r.code} — {r.name}</td><td className="num">{r.users}</td>
               {(['ai_use', 'ai_insights', 'ai_admin', 'ai_agent'] as const).map((k) => (
                 <td key={k}><input type="checkbox" data-testid={`ai-role-${k}-${r.code}`} checked={r[k]} onChange={(e) => toggle(r, k, e.target.checked)} />
-                  {k === 'ai_agent' && r.ai_agent && !r.voucher_edit && <span className="text-err small"> thiếu quyền lập chứng từ</span>}</td>
+                  {k === 'ai_agent' && r.ai_agent && !r.voucher_edit && !r.cat_edit && !r.crm_edit && <span className="text-err small"> thiếu quyền lập chứng từ / sửa danh mục / thao tác CRM</span>}</td>
               ))}
             </tr>
           ))}

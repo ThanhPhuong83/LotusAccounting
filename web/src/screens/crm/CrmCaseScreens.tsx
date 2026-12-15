@@ -4,6 +4,7 @@ import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, type ComboOption } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
 import { errorText, get, post, put } from '../../lib/api';
+import { takeDrill } from '../../lib/drill';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDateTime } from '../../lib/format';
 import { can, getSession } from '../../lib/session';
@@ -51,7 +52,8 @@ export function CasesScreen() {
   const [breached, setBreached] = useState(false);
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState<number | 'new' | null>(null);
+  // Mở thẳng một phiếu (từ thẻ đề xuất của trợ lý AI).
+  const [open, setOpen] = useState<number | 'new' | null>(() => takeDrill<{ case_id: number }>('crm/cases')?.case_id ?? null);
   const [slaOpen, setSlaOpen] = useState(false);
   const load = async () => {
     setLoading(true);

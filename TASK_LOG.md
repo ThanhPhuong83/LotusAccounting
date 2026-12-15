@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — CRM đợt 3 (4): trợ lý AI đề xuất việc chăm sóc / phiếu yêu cầu chờ duyệt (234)
+- Migration **232** (`ai_actions.kind` thêm `crm_activity_create`, `crm_case_create`).
+- `AiAgentRules`: 2 loại thao tác mới (quyền crm.edit, không theo loại chứng từ / số tiền), `ParseCrmActivity` (activity_type, subject, due_date + due_time giờ VN — chỉ ngày thì 09:00 như màn lập lịch hàng loạt; partner / opportunity / lead code; assignee_username; lead không đi cùng khách / cơ hội), `ParseCrmCase` (priority / channel / category theo `CaseRules`, khách theo mã hoặc requester_name; tên khách đã che [ĐT:…] → yêu cầu partner_code; SĐT / email đã che → từ chối).
+- `CrmActor` (đơn vị, người dùng, crm.all) + overload `CrmScope.Ensure*Async` không cần HttpContext; tách `CrmEndpoints.SaveActivityAsync(conn, tx, actor, …)` và `CrmCaseEndpoints.SaveInTxAsync` — màn hình và trợ lý dùng chung đường lưu.
+- `AssistantAgent`: công cụ `propose_crm_activity`, `propose_crm_case` — đối chiếu mã, chạy thử trong giao dịch rồi huỷ (phạm vi CRM theo quyền người hỏi — `AgentCall.Can`), thẻ đề xuất dạng bảng trường (hạn SLA theo chính sách hiện tại); duyệt tạo bằng `CrmActor.Of(ctx)` (kiểm lại phạm vi / người được giao bằng quyền người duyệt), liên kết chứng từ của phiếu qua `DataScopeGuard`. Quản trị: cột `crm_edit` trong vai trò.
+- Web: thẻ đề xuất CRM (Duyệt — tạo việc / tạo phiếu; xong thì mã phiếu mở thẳng phiếu ở màn Phiếu yêu cầu qua `drillTo('crm/cases', {case_id})`, việc → Lịch chăm sóc); Quản trị AI: vai trò "chỉ CRM", cảnh báo thiếu quyền chỉ khi không có quyền lập chứng từ / danh mục / CRM (trước đây vai trò chỉ có cat.edit bị cảnh báo sai); nhãn công cụ CRM trên màn trợ lý.
+- Kiểm: 1581 unit (thêm Parse_crm_activity_and_case); live **t275** (đơn vị T275, fake_ai cổng 9567: mặc định tắt, chỉ gửi công cụ được bật, vai trò không crm.edit không có công cụ, chạy thử không để lại gì, hạn 14:30 / 09:00 giờ VN, phạm vi nhân viên / giám đốc, mất crm.all sau đề xuất → duyệt bị chặn, SLA theo chính sách sửa, khách lẻ + đơn hàng, tên / SĐT / email đã che bị từ chối, từ chối, tắt thao tác → chặn duyệt, tắt trợ lý → hết hạn, nhật ký) TẤT CẢ OK; UI **erp-275** TẤT CẢ OK; hồi quy t259, t260, t261, t262, t264, t265, t266, t268, t269, t270, t271, t274 OK; clean về mốc.
+- Sự cố khi thử: lỡ chạy `t275.py run` hai lần liền (lần 2 dừng ở tạo đơn vị trùng mã nhưng đã ghi đè mốc audit / change_log trong state) — đã đặt lại mốc theo dòng nhật ký tạo đơn vị T275 trước khi clean; clean về mốc.
+
 ## 2026-12-14 — Claude — CRM đợt 3 (3): công cụ CRM cho trợ lý AI (233)
 - Không migration. `ToolCaller` (người hỏi + hàm kiểm quyền) truyền vào `AssistantTools.RunAsync` (AsyncLocal `Caller`) từ chat / lịch hỏi / chạy thử quản trị; `CrmScope.VisibleAsync(conn, companyId, userId, all)` (không cần HttpContext).
 - Tách hàm dùng chung: `CrmTargetEndpoints.ListAsync` / `ForecastAsync`, `Crm360Endpoints.BuildAsync` (màn hình và trợ lý ra cùng số liệu).

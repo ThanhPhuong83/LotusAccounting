@@ -51,6 +51,14 @@ public sealed record PartnerProposal(string Code, string Name, bool IsCustomer, 
 
 public sealed record ItemProposal(string Code, string Name, string Unit, string ItemType, decimal? VatRate, decimal? SalePrice, decimal? PurchasePrice, string? Note);
 
+/// <summary>Việc chăm sóc khách (hoạt động CRM) mô hình đề xuất (234). Hạn theo giờ Việt Nam (DueLocal); gắn khách / cơ hội / khách tiềm năng theo mã.</summary>
+public sealed record CrmActivityProposal(string Kind, string Subject, DateTime? DueLocal, string? Note, string? PartnerCode, string? OpportunityCode, string? LeadCode,
+    string? AssigneeUsername);
+
+/// <summary>Phiếu yêu cầu / khiếu nại mô hình đề xuất (234). Khách theo mã hoặc tên người yêu cầu (khách lẻ).</summary>
+public sealed record CrmCaseProposal(string Subject, string? Description, string? Category, string Priority, string Channel, string? PartnerCode,
+    string? RequesterName, string? RequesterPhone, string? RequesterEmail, string? OwnerUsername, string? OrderNo, string? VoucherNo);
+
 /// <summary>
 /// Quy tắc trợ lý AI lập chứng từ: mô hình chỉ ĐỀ XUẤT; thao tác ghi chỉ chạy khi người hỏi bấm Duyệt, bằng quyền của chính người đó tại lúc duyệt.
 /// Chứng từ luôn lưu nháp — ghi sổ vẫn do người làm trên màn chứng từ.
@@ -65,7 +73,11 @@ public static class AiAgentRules
     public const string OrderUpdate = "order_update";
     public const string PartnerCreate = "partner_create";
     public const string ItemCreate = "item_create";
-    public static readonly string[] Kinds = [VoucherDraft, VoucherUpdate, TradeDraft, TradeUpdate, OrderDraft, OrderUpdate, PartnerCreate, ItemCreate];
+    public const string CrmActivityCreate = "crm_activity_create";
+    public const string CrmCaseCreate = "crm_case_create";
+    public static readonly string[] Kinds = [VoucherDraft, VoucherUpdate, TradeDraft, TradeUpdate, OrderDraft, OrderUpdate, PartnerCreate, ItemCreate, CrmActivityCreate, CrmCaseCreate];
+    /// <summary>Thao tác CRM (234) — không phải chứng từ / danh mục, không theo loại chứng từ và số tiền tối đa.</summary>
+    public static readonly string[] CrmKinds = [CrmActivityCreate, CrmCaseCreate];
     public static readonly Dictionary<string, string> KindLabels = new()
     {
         [VoucherDraft] = "Lập chứng từ nháp (phiếu thu / chi, báo có / nợ, phiếu kế toán)",
@@ -76,6 +88,8 @@ public static class AiAgentRules
         [OrderUpdate] = "Sửa đơn hàng / báo giá đang nháp",
         [PartnerCreate] = "Thêm đối tượng (khách hàng, nhà cung cấp, nhân viên)",
         [ItemCreate] = "Thêm mặt hàng",
+        [CrmActivityCreate] = "Tạo việc chăm sóc khách hàng (CRM)",
+        [CrmCaseCreate] = "Tạo phiếu yêu cầu / khiếu nại (CRM)",
     };
     /// <summary>Quyền nghiệp vụ cần có (ngoài ai.agent) cho từng loại thao tác — kiểm lúc gửi công cụ và lúc duyệt.</summary>
     public static readonly Dictionary<string, string> KindPerms = new()
@@ -83,6 +97,7 @@ public static class AiAgentRules
         [VoucherDraft] = Perm.VoucherEdit, [VoucherUpdate] = Perm.VoucherEdit, [TradeDraft] = Perm.VoucherEdit, [TradeUpdate] = Perm.VoucherEdit,
         [OrderDraft] = Perm.VoucherEdit, [OrderUpdate] = Perm.VoucherEdit,
         [PartnerCreate] = Perm.CatEdit, [ItemCreate] = Perm.CatEdit,
+        [CrmActivityCreate] = Perm.CrmEdit, [CrmCaseCreate] = Perm.CrmEdit,
     };
     /// <summary>Chứng từ tiền + phiếu kế toán (chứng từ thường) — không có hàng hoá, không phải chứng từ hệ thống.</summary>
     public static readonly string[] CashTypeCodes = ["PT", "PC", "BC", "BN", "PK"];
@@ -324,6 +339,71 @@ public static class AiAgentRules
         var pp = Num(input, "purchase_price", "Giá mua");
         if (sp is < 0 || pp is < 0) throw new ErpException("Giá không được âm.");
         return new ItemProposal(code, name, unit, type, vat, sp, pp, Str(input, "note", 1000, masked: true));
+    }
+
+    /// <summary>Loại việc chăm sóc (khớp màn CRM).</summary>
+    public static readonly Dictionary<string, string> ActivityKinds = new()
+    {
+        ["call"] = "Gọi điện", ["meeting"] = "Gặp mặt", ["email"] = "Email", ["task"] = "Công việc", ["note"] = "Ghi chú",
+    };
+
+    /// <summary>Giờ hẹn mặc định khi chỉ có ngày — như màn lập lịch chăm sóc hàng loạt (09:00 giờ Việt Nam).</summary>
+    public static readonly TimeSpan DefaultDueTime = new(9, 0, 0);
+
+    private static string? Username(IReadOnlyDictionary<string, JsonElement> o, string k)
+    {
+        var u = Str(o, k, 100);
+        if (u is not null && !Regex.IsMatch(u, @"^[\p{L}\p{N}._@\-]{1,100}$")) throw new ErpException($"\"{k}\" là tên đăng nhập của người dùng (không khoảng trắng).");
+        return u;
+    }
+
+    /// <summary>Tên đã bị che thành [ĐT:mã] — đối tượng có sẵn, dùng partner_code.</summary>
+    private static string? NotMaskedName(string? s, string k)
+        => s is not null && s.Contains("[ĐT:") ? throw new ErpException($"\"{k}\" là tên khách đã có trong danh mục (đã bị che) — dùng \"partner_code\".") : s;
+
+    /// <summary>Đọc tham số propose_crm_activity (234). Đọc từ tham số GỐC cho chữ (diễn giải hiện tên thật); mã đối tượng từ tham số đã đổi [ĐT:mã].</summary>
+    public static CrmActivityProposal ParseCrmActivity(IReadOnlyDictionary<string, JsonElement> input)
+    {
+        var kind = Str(input, "activity_type", 10) ?? "call";
+        if (!ActivityKinds.ContainsKey(kind)) throw new ErpException($"\"activity_type\" chỉ nhận {string.Join(", ", ActivityKinds.Keys)}.");
+        var subject = Str(input, "subject", 250, masked: true) ?? throw new ErpException("Thiếu \"subject\" (nội dung việc, tối đa 250 ký tự).");
+        DateTime? due = null;
+        if (Str(input, "due_date", 20) is { } ds)
+        {
+            var d = ParseDate(ds, "due_date");
+            var t = DefaultDueTime;
+            if (Str(input, "due_time", 5) is { } ts)
+            {
+                if (!TimeSpan.TryParseExact(ts, @"hh\:mm", CultureInfo.InvariantCulture, out t) || t >= TimeSpan.FromDays(1))
+                    throw new ErpException($"\"due_time\" là giờ dạng HH:mm, nhận được \"{ts}\".");
+            }
+            due = d + t;
+        }
+        else if (Str(input, "due_time", 5) is not null) throw new ErpException("Có \"due_time\" thì cần \"due_date\".");
+        var partner = Str(input, "partner_code", 50);
+        var opp = Str(input, "opportunity_code", 30);
+        var lead = Str(input, "lead_code", 30);
+        if (lead is not null && (partner is not null || opp is not null))
+            throw new ErpException("Việc của khách tiềm năng (lead_code) không gắn thêm khách hàng / cơ hội — khách tiềm năng chưa là khách hàng.");
+        return new CrmActivityProposal(kind, subject, due, Str(input, "note", 2000, masked: true), partner, opp, lead, Username(input, "assignee_username"));
+    }
+
+    /// <summary>Đọc tham số propose_crm_case (234).</summary>
+    public static CrmCaseProposal ParseCrmCase(IReadOnlyDictionary<string, JsonElement> input)
+    {
+        var subject = Str(input, "subject", 250, masked: true) ?? throw new ErpException("Thiếu \"subject\" (tiêu đề phiếu, tối đa 250 ký tự).");
+        var priority = Str(input, "priority", 10) ?? "normal";
+        if (!CaseRules.Priorities.ContainsKey(priority)) throw new ErpException($"\"priority\" chỉ nhận {string.Join(", ", CaseRules.Priorities.Keys)}.");
+        var channel = Str(input, "channel", 10) ?? "phone";
+        if (!CaseRules.Channels.ContainsKey(channel)) throw new ErpException($"\"channel\" chỉ nhận {string.Join(", ", CaseRules.Channels.Keys)}.");
+        var category = Str(input, "category", 50);
+        if (category is not null && !CaseRules.Categories.Contains(category))
+            throw new ErpException($"\"category\" chỉ nhận: {string.Join("; ", CaseRules.Categories)} (hoặc bỏ trống).");
+        var partner = Str(input, "partner_code", 50);
+        var name = NotMaskedName(Str(input, "requester_name", 150), "requester_name");
+        if (partner is null && name is null) throw new ErpException("Cần \"partner_code\" (khách trong danh mục) hoặc \"requester_name\" (khách lẻ).");
+        return new CrmCaseProposal(subject, Str(input, "description", 8000, masked: true), category, priority, channel, partner, name,
+            Str(input, "requester_phone", 50), Str(input, "requester_email", 150), Username(input, "owner_username"), Str(input, "order_no", 40), Str(input, "voucher_no", 40));
     }
 
     /// <summary>Kiểm theo cấu hình đơn vị (lúc đề xuất và lại lúc duyệt): thao tác bật, loại chứng từ được phép, số tiền tối đa (VND).</summary>
