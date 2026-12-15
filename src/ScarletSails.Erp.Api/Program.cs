@@ -27,6 +27,7 @@ builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<SessionGuard>();
 builder.Services.AddSingleton<IpAccessGuard>();
+builder.Services.AddSingleton<ScrapeGuard>();
 builder.Services.AddSingleton<LdapService>();
 builder.Services.AddSingleton<SsoService>();
 // Data Protection: mã hoá bí mật lưu CSDL (bí mật xác thực 2 lớp). Máy chủ thật đặt DataProtection__KeysPath (thư mục riêng, sao lưu kèm) —
@@ -171,6 +172,8 @@ app.UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/api/auth"), b => b.Use
 app.UseRequestDecompression();
 app.UseCors();
 app.UseAuthentication();
+// Chống quét dữ liệu (236): bot AI → 403, quá tốc độ → 429, đọc bất thường → cảnh báo / kết thúc phiên; X-Robots-Tag cho mọi phản hồi API.
+app.UseMiddleware<ScrapeGuardMiddleware>();
 app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));

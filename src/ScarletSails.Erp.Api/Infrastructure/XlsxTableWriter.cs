@@ -54,7 +54,8 @@ public static class XlsxTableWriter
         }
     }
 
-    public static void Write(Stream output, XlsxRequest req, string? companyName)
+    /// <param name="stamp">Dấu người xuất (236) ở chân trang bên trái khi in; null = không ghi.</param>
+    public static void Write(Stream output, XlsxRequest req, string? companyName, string? stamp = null)
     {
         var cols = req.Columns;
         var n = cols.Count;
@@ -215,6 +216,10 @@ public static class XlsxTableWriter
                 w.WriteAttributeString("orientation", n > 7 ? "landscape" : "portrait");
                 w.WriteAttributeString("fitToWidth", "1");
                 w.WriteAttributeString("fitToHeight", "0");
+                w.WriteEndElement();
+                // Chân trang khi in: dấu người xuất bên trái, số trang bên phải ("&" trong chữ phải viết "&&").
+                w.WriteStartElement("headerFooter", Main);
+                w.WriteElementString("oddFooter", Main, (stamp is null ? "" : "&L" + stamp.Replace("&", "&&")) + "&RTrang &P/&N");
                 w.WriteEndElement();
                 w.WriteEndElement(); // worksheet
             }

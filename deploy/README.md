@@ -76,6 +76,11 @@ kiểm `/health`; không chạy được thì tự quay lại bản trước. Gi
   Người dùng CSDL cần quyền tạo CSDL (`sudo -u postgres psql -c 'ALTER USER erp CREATEDB;'`, hoặc đặt `DRILL_PGUSER` / `DRILL_PGPASSWORD` riêng cho bước tạo / xoá).
   Chạy tay: `sudo ENV_FILE=/etc/scarletsails-erp/erp.env scarletsails-erp-restore-drill`; hằng tháng: bỏ dấu `#` ở dòng khôi phục thử trong
   `/etc/cron.d/scarletsails-erp-backup` (03:00 ngày 1). Cần chỗ trống bằng một bản CSDL; chạy ngoài giờ.
+- **Chống quét dữ liệu** (Hệ thống › Phiên đăng nhập › Chống quét dữ liệu): mặc định bật — 1.200 lượt gọi / phút mỗi tài khoản, 3.000 lượt / phút mỗi IP,
+  cảnh báo khi một tài khoản đọc quá 3.000 lượt hoặc mở quá 600 bản ghi theo mã trong 10 phút, chặn bot AI tự khai tên; hạn mức xuất mỗi ngày mặc định tắt.
+  Bộ đếm nằm trong bộ nhớ của tiến trình API (chạy nhiều máy chủ API thì mỗi máy đếm riêng). Máy chủ tích hợp nội bộ gọi API nhiều → thêm IP của nó vào
+  "Dải IP miễn". nginx-erp.conf có lớp ngoài: chặn bot AI theo User-Agent, 50 lượt / giây mỗi IP (cho dồn 200), `X-Robots-Tag`; web có robots.txt + noindex.
+  Email cảnh báo gửi người nhận của Nhật ký lỗi hệ thống (trống: quản trị có email). Chặn nhầm không vào được màn cấu hình: `ScrapeGuard__Disabled=true` trong erp.env.
 - Tệp đính kèm chứng từ (PDF / ảnh hoá đơn, hợp đồng, tối đa 10 MB / tệp) nằm trong CSDL (bảng `attachment_data`) nên có sẵn trong bản sao lưu —
   dung lượng CSDL và bản sao lưu tăng theo số tệp; xem nhanh: `select pg_size_pretty(sum(size_bytes)) from attachments;`.
   nginx `client_max_body_size 25m` đã đủ cho một tệp 10 MB và một gói hoá đơn ZIP ≤ 25 MB; gói 25–100 MB web tự gửi từng phần 8 MB (`upload_parts`, phần bỏ dở tự xoá sau 1 ngày). Xuất Excel bảng lớn:

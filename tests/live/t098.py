@@ -113,6 +113,8 @@ if step == "run":
     c3, h3, out3 = send("POST", "/auth/login", json.dumps({"username": "admin", "password": "Admin@123"}).encode(),
                         {"Content-Type": "application/json", "Accept-Encoding": "gzip"})
     check(c3 == 200 and "content-encoding" not in h3 and b"token" in out3, "phản hồi đăng nhập (có khoá phiên) không nén")
+    # Mỗi tài khoản một phiên (181): lần đăng nhập trên kết thúc phiên cũ — dùng token mới.
+    H["Authorization"] = "Bearer " + json.loads(out3)["token"]
 
     # 2) Kết xuất Excel gửi nén gzip: bố cục + định dạng.
     rows = ledger_rows(data["rows"])

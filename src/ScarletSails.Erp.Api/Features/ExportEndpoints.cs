@@ -12,27 +12,32 @@ public static class ExportEndpoints
     {
         var g = api.MapGroup("/export").RequireAuthorization().CompanyScope();
         // Thân yêu cầu đọc tay (ExportBody) thay vì gắn kiểu tự động; bảng lớn web gửi nén gzip.
-        g.MapPost("/xlsx", async (HttpContext ctx, Db db) =>
+        g.MapPost("/xlsx", async (HttpContext ctx, Db db, ScrapeGuard guard) =>
         {
             using var body = await ExportBody.ReadAsync(ctx.Request.Body, Excel.MaxRows,
                 "Tối đa {0:N0} dòng mỗi lần kết xuất Excel — hãy lọc bớt.", ctx.RequestAborted);
-            var company = await CompanyName(ctx, db);
-            return Results.File(Excel.Write(body.Request, company), Excel.ContentType, FileName(body.Request) + ".xlsx");
+            var (company, stamp) = await PrepareAsync(ctx, db, guard, body.Request, "/export/xlsx");
+            return Results.File(Excel.Write(body.Request, company, stamp), Excel.ContentType, FileName(body.Request) + ".xlsx");
         }).WithMetadata(new RequestSizeLimitAttribute(ExportBody.MaxBytes));
-        g.MapPost("/pdf", async (HttpContext ctx, Db db) =>
+        g.MapPost("/pdf", async (HttpContext ctx, Db db, ScrapeGuard guard) =>
         {
             using var body = await ExportBody.ReadAsync(ctx.Request.Body, Pdf.MaxRows,
                 "PDF tối đa {0:N0} dòng mỗi lần — hãy lọc bớt hoặc dùng Excel.", ctx.RequestAborted);
-            var company = await CompanyName(ctx, db);
-            return Results.File(Pdf.WriteTable(body.Request, company, DateTime.Now), Pdf.ContentType, FileName(body.Request) + ".pdf");
+            var (company, stamp) = await PrepareAsync(ctx, db, guard, body.Request, "/export/pdf");
+            return Results.File(Pdf.WriteTable(body.Request, company, DateTime.Now, stamp), Pdf.ContentType, FileName(body.Request) + ".pdf");
         }).WithMetadata(new RequestSizeLimitAttribute(ExportBody.MaxBytes));
     }
 
-    private static async Task<string?> CompanyName(HttpContext ctx, Db db)
+    /// <summary>Tên đơn vị, tính số dòng vào hạn mức xuất trong ngày (236 — vượt thì 429, không trả tệp) và dấu người xuất.</summary>
+    private static async Task<(string? Company, string? Stamp)> PrepareAsync(HttpContext ctx, Db db, ScrapeGuard guard, XlsxRequest req, string what)
     {
         await using var conn = await db.OpenAsync();
-        return await conn.ExecuteScalarAsync<string?>("select name from companies where id = @id", new { id = ctx.CompanyId() });
+        await guard.ConsumeExportAsync(conn, ctx.UserId(), ctx.CompanyId(), req.Rows?.Count ?? 0, $"{what} · {Cut(req.Title)}");
+        var company = await conn.ExecuteScalarAsync<string?>("select name from companies where id = @id", new { id = ctx.CompanyId() });
+        return (company, await guard.StampAsync(conn, ctx.UserId()));
     }
+
+    private static string Cut(string? s) => s is null ? "" : s.Length > 150 ? s[..150] : s;
 
     private static string FileName(XlsxRequest req)
     {

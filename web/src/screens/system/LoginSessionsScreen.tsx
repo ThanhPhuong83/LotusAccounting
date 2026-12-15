@@ -11,6 +11,7 @@ import { IpAccessPanel } from './IpAccessScreens';
 import { LdapPanel } from './LdapScreens';
 import { SsoPanel } from './SsoScreens';
 import { PasskeyAdminPanel } from './PasskeyScreens';
+import { ScrapeGuardPanel } from './ScrapeGuardScreens';
 
 type Sess = {
   id: number; user_id: number; username: string; full_name: string | null; method: string; login_at: string; last_seen_at: string; expires_at: string;
@@ -23,7 +24,7 @@ type Policy = {
   single_session: boolean; session_hours: number; idle_minutes: number; max_failed: number; lock_minutes: number; history_days: number;
   new_device_alert: boolean; device_alert_company_id: number | null;
 };
-type Tab = 'active' | 'history' | 'failures' | 'locked' | 'mfa' | 'password' | 'ip' | 'ldap' | 'sso' | 'passkey' | 'policy';
+type Tab = 'active' | 'history' | 'failures' | 'locked' | 'mfa' | 'password' | 'ip' | 'ldap' | 'sso' | 'passkey' | 'scrape' | 'policy';
 
 const METHODS: Record<string, string> = {
   password: 'Mật khẩu', 'mfa-totp': 'Mật khẩu + ứng dụng xác thực', 'mfa-email': 'Mật khẩu + mã email', 'mfa-recovery': 'Mật khẩu + mã khôi phục',
@@ -81,7 +82,7 @@ export function LoginSessionsScreen() {
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
-    if (tab === 'policy' || tab === 'mfa' || tab === 'password' || tab === 'ip' || tab === 'ldap' || tab === 'sso' || tab === 'passkey') return;
+    if (tab === 'policy' || tab === 'mfa' || tab === 'password' || tab === 'ip' || tab === 'ldap' || tab === 'sso' || tab === 'passkey' || tab === 'scrape') return;
     setLoading(true);
     try {
       if (tab === 'active') setSessions(await get<Sess[]>('/admin/login-security/sessions'));
@@ -152,11 +153,11 @@ export function LoginSessionsScreen() {
   return (
     <div className="split">
       <div className="panel-title panel-tabs">
-        {([['active', 'Đang hoạt động'], ['history', 'Lịch sử đăng nhập'], ['failures', 'Đăng nhập sai'], ['locked', 'Tài khoản bị khoá'], ['mfa', 'Xác thực 2 lớp'], ['password', 'Mật khẩu'], ['ip', 'Giới hạn IP'], ['ldap', 'LDAP / AD'], ['sso', 'SSO'], ['passkey', 'Passkey'], ['policy', 'Chính sách phiên']] as [Tab, string][]).map(([k, label]) => (
+        {([['active', 'Đang hoạt động'], ['history', 'Lịch sử đăng nhập'], ['failures', 'Đăng nhập sai'], ['locked', 'Tài khoản bị khoá'], ['mfa', 'Xác thực 2 lớp'], ['password', 'Mật khẩu'], ['ip', 'Giới hạn IP'], ['ldap', 'LDAP / AD'], ['sso', 'SSO'], ['passkey', 'Passkey'], ['scrape', 'Chống quét dữ liệu'], ['policy', 'Chính sách phiên']] as [Tab, string][]).map(([k, label]) => (
           <button key={k} data-testid={`ls-tab-${k}`} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{label}</button>
         ))}
       </div>
-      {tab !== 'policy' && tab !== 'mfa' && tab !== 'password' && tab !== 'ip' && tab !== 'ldap' && tab !== 'sso' && tab !== 'passkey' && (
+      {tab !== 'policy' && tab !== 'mfa' && tab !== 'password' && tab !== 'ip' && tab !== 'ldap' && tab !== 'sso' && tab !== 'passkey' && tab !== 'scrape' && (
         <div className="toolbar">
           {dated && <>
             <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
@@ -191,6 +192,7 @@ export function LoginSessionsScreen() {
         {tab === 'ldap' && <LdapPanel />}
         {tab === 'sso' && <SsoPanel />}
         {tab === 'passkey' && <PasskeyAdminPanel />}
+        {tab === 'scrape' && <ScrapeGuardPanel />}
       </div>
     </div>
   );

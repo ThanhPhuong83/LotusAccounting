@@ -113,7 +113,8 @@ public static class Pdf
     private const double PxToPt = 0.75;
 
     /// <summary>Bảng PDF từ đúng các cột/dòng web đang hiển thị: tự chọn khổ ngang khi bảng rộng, co cột cho vừa trang.</summary>
-    public static byte[] WriteTable(XlsxRequest req, string? companyName, DateTime now)
+    /// <param name="stamp">Dấu người xuất (236) ở chân trang; null = không ghi.</param>
+    public static byte[] WriteTable(XlsxRequest req, string? companyName, DateTime now, string? stamp = null)
     {
         if (req.Columns is null || req.Columns.Count == 0) throw new ErpException("Không có cột để kết xuất.");
         if (req.Columns.Count > 60) throw new ErpException("PDF tối đa 60 cột — hãy dùng Excel cho bảng rộng hơn.");
@@ -195,7 +196,7 @@ public static class Pdf
         var foot = sec.Footers.Primary.AddParagraph();
         foot.Format.Font.Size = 7.5;
         foot.Format.Font.Color = new Color(110, 116, 128);
-        foot.AddText($"In lúc {now.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)} · {Money(req.Rows?.Count ?? 0)} dòng");
+        foot.AddText((stamp is null ? $"In lúc {now.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}" : stamp) + $" · {Money(req.Rows?.Count ?? 0)} dòng");
         foot.AddTab();
         foot.AddText("Trang ");
         foot.AddPageField();

@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-15 — Chống quét dữ liệu (bot AI, kéo dữ liệu hàng loạt)
+- Thẻ mới **Chống quét dữ liệu** ở **Hệ thống › Phiên đăng nhập** (quản trị), mặc định bật:
+  - **Giới hạn tốc độ**: mỗi tài khoản tối đa 1.200 lượt gọi / phút, mỗi địa chỉ IP 3.000 lượt / phút (kể cả chưa đăng nhập — chặn dò mật khẩu dồn dập). Vượt thì tạm chặn vài giây và báo rõ.
+  - **Phát hiện đọc bất thường**: một tài khoản đọc quá 3.000 lượt hoặc mở lần lượt quá 600 bản ghi (chứng từ, khách hàng… theo mã) trong 10 phút → ghi nhật ký, **email cảnh báo quản trị** (người nhận như Nhật ký lỗi hệ thống); tuỳ chọn **kết thúc phiên** ngay.
+  - **Chặn bot / trình thu thập AI** tự khai tên (GPTBot, ClaudeBot, CCBot, PerplexityBot, Google-Extended, Bytespider…) — sửa được danh sách. Trang web có robots.txt và thẻ noindex; máy chủ web (nginx) chặn thêm.
+  - **Dải IP miễn** cho máy chủ tích hợp nội bộ.
+  - **Hạn mức xuất dữ liệu** mỗi tài khoản mỗi ngày (Excel / PDF / CSV của lưới, báo cáo phân tích, báo cáo tự thiết kế; mặc định không giới hạn) và **dấu người xuất** "Xuất bởi … lúc …" ở chân trang tệp Excel / PDF.
+  - Nhật ký sự kiện (lọc theo loại, xuất Excel), thống kê 24 giờ, số dòng mỗi người đã xuất hôm nay, nút đặt lại bộ đếm. Mọi ngưỡng chỉnh được; thay đổi ghi nhật ký hệ thống.
+- Lịch sử đăng nhập ghi lý do "Đọc dữ liệu bất thường" khi phiên bị kết thúc vì lớp này.
+- Lưu ý: tài khoản hợp lệ vẫn đọc được mọi thứ trong quyền của mình ở tốc độ người thao tác — lớp này chống kéo hàng loạt / tự động, không thay phân quyền.
+
 ## 2026-12-15 — Trợ lý AI đề xuất chuyển giai đoạn cơ hội, cập nhật phiếu yêu cầu, tạo khách tiềm năng
 - Trợ lý AI đề xuất thêm ba thao tác CRM, người hỏi tự bấm **Duyệt** hoặc **Từ chối**: **chuyển giai đoạn cơ hội** (kể cả Thành công / Không thành — Không thành phải có lý do; thẻ hiện giai đoạn hiện tại và giai đoạn mới kèm xác suất), **cập nhật phiếu yêu cầu** (ghi trao đổi với khách hoặc ghi chú nội bộ, đổi trạng thái — Đã giải quyết cần cách giải quyết; phần mềm **chỉ ghi vào phiếu, không gửi gì cho khách**), **tạo khách tiềm năng** (thẻ báo khách có thể trùng theo điện thoại / email / mã số thuế).
 - Bật ở **Trợ lý AI › Quản trị AI › Trợ lý lập chứng từ**; cần quyền thao tác CRM, phạm vi như trên màn hình. Nếu cơ hội / phiếu được sửa hoặc có trao đổi mới trong lúc đề xuất chờ duyệt, phần mềm không cho duyệt — nhờ trợ lý đề xuất lại.

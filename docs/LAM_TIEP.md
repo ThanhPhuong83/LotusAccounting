@@ -13,7 +13,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 234**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 235**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý: **80%** (10/12, người dùng giao tự quyết — tham số `cit_prepay_min_percent`, 087).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -72,6 +72,7 @@ Lưu ý:
 ## 4. Gotcha đã gặp
 
 - t275 (đề xuất CRM của trợ lý, 234 — đơn vị T275, tự chạy fake_ai cổng 9567) → ui/erp-275-shot.js <cid T275> trước clean (kịch bản ảnh bật lại trợ lý cho T275 bằng SQL). Kịch bản ảnh: psql trên Windows hỏng chữ tiếng Việt trong tham số lệnh — tra theo id, đừng để tiếng Việt trong câu SQL.
+- t277 (chống quét dữ liệu 236 — đơn vị T277, giả IP bằng X-Forwarded-For, smtp_sink cổng 2577, tạm dừng tác vụ scrape-alerts; trả cấu hình chống quét / Nhật ký lỗi / thư đơn vị 1) → ui/erp-277-shot.js trước clean. CSDL dev miễn 127.0.0.1 / ::1 ở `scrape_guard_settings.exempt_ranges` để kịch bản gọi API dồn dập không bị 429 — bỏ miễn thì kịch bản cũ có thể hỏng. Kịch bản xuất Excel / PDF ghi `export_usage` của admin (thống kê; hạn mức dev = 0). Tải thử tests/load: chạy API với `ScrapeGuard__Disabled=true` hoặc miễn IP. Đừng chạy hai kịch bản đăng nhập admin song song (một phiên mỗi tài khoản).
 - t276 (đề xuất CRM của trợ lý: giai đoạn / cập nhật phiếu / lead, 235 — đơn vị T276, fake_ai cổng 9568; tạm tắt `ai_privacy.mask_tax_code` rồi bật lại) → ui/erp-276-shot.js <cid T276> trước clean (chạy từ C:/temp/uicheck với `NODE_PATH=C:/temp/uicheck/node_modules node <repo>/tests/live/ui/erp-276-shot.js`).
 - t273 (chiến dịch) cần API chạy với `App__PublicBaseUrl=http://localhost:5190` và `CrmCampaign__Enabled=false` (tác vụ nền không tranh lượt gửi với lệnh gửi tay); chạy xong khởi động lại API bình thường trước t237.
 - **Không chạy `tNNN.py run` hai lần liền mà không `clean` xen giữa**: lần 2 ghi đè mốc (audit_from, cl_from…) và ảnh chụp cấu hình trong state → clean bỏ sót / khôi phục sai (t237 khôi phục cấu hình vận hành và email đơn vị 01 từ ảnh chụp). Lọc kết quả bằng grep nhớ rằng t237 in "T237 xong", không in "TẤT CẢ OK".

@@ -137,13 +137,24 @@ public static class ReportEngineEndpoints
         if (body.TryGetProperty("background", out var bg) && bg.ValueKind == JsonValueKind.True)
         {
             if (queue is null) throw new ErpException("Báo cáo tự thiết kế chỉ xuất Excel trực tiếp (không xuất nền).");
+            await using (var c0 = await db.OpenAsync())
+                await ctx.RequestServices.GetRequiredService<ScrapeGuard>().PrecheckExportAsync(c0, ctx.UserId(), ctx.CompanyId(), $"/report-engine · {r.Code} (xuất nền)");
             var id = await queue.EnqueueAsync(db, r, ctx.CompanyId(), ctx.UserId(), body);
             return Results.Ok(new { id, status = "queued" });
         }
         if (format != "xlsx") throw new ErpException(queue is null
             ? "Báo cáo tự thiết kế chỉ xuất Excel trực tiếp."
             : $"{format.ToUpperInvariant()} chỉ xuất nền — gửi kèm background: true.");
-        var file = await ExportAsync(db, r, ctx.CompanyId(), body);
+        var guard = ctx.RequestServices.GetRequiredService<ScrapeGuard>();
+        string? stamp;
+        await using (var c1 = await db.OpenAsync())
+        {
+            await guard.PrecheckExportAsync(c1, ctx.UserId(), ctx.CompanyId(), $"/report-engine · {r.Code}");
+            stamp = await guard.StampAsync(c1, ctx.UserId());
+        }
+        var file = await ExportAsync(db, r, ctx.CompanyId(), body, stamp);
+        await using (var c2 = await db.OpenAsync())
+            await guard.ConsumeExportAsync(c2, ctx.UserId(), ctx.CompanyId(), file.Rows, $"/report-engine · {r.Code}");
         return Results.File(file.Bytes, Excel.ContentType, file.FileName + ".xlsx");
     }
 
@@ -333,7 +344,8 @@ public static class ReportEngineEndpoints
     /// PDF nhiều tệp (199, chỉ xuất nền): chạy như Excel (giới hạn Excel.MaxRows), chia dòng thành từng phần ReportExport:PdfRowsPerFile dòng (tối đa PdfMaxFiles tệp),
     /// mỗi phần một tệp PDF đủ tiêu đề + "Phần i / n (dòng a – b / tổng)"; một phần → tệp .pdf, nhiều phần → zip các tệp PDF.
     /// </summary>
-    public static async Task<ExportFile> ExportPdfAsync(Db db, EngineReport r, int companyId, JsonElement body, ReportExportOptions o, CancellationToken ct)
+    public static async Task<ExportFile> ExportPdfAsync(Db db, EngineReport r, int companyId, JsonElement body, ReportExportOptions o, CancellationToken ct,
+        string? stamp = null)
     {
         string? Text(string k, int max)
         {
@@ -359,13 +371,13 @@ public static class ReportEngineEndpoints
             Subtitle = ReportExportRules.PartSubtitle(subtitle, i, parts.Count, parts[i].Start, parts[i].Count, x.Rows.Count),
             Rows = req.Request.Rows.GetRange(parts[i].Start, parts[i].Count),
         };
-        if (parts.Count == 1) return new(Pdf.WriteTable(Part(0), company, now), req.FileName, x.Rows.Count, "pdf");
+        if (parts.Count == 1) return new(Pdf.WriteTable(Part(0), company, now, stamp), req.FileName, x.Rows.Count, "pdf");
         using var ms = new MemoryStream();
         using (var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, true))
             for (var i = 0; i < parts.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
-                var bytes = Pdf.WriteTable(Part(i), company, now);
+                var bytes = Pdf.WriteTable(Part(i), company, now, stamp);
                 await using var es = zip.CreateEntry(ReportExportRules.PartName(req.FileName, i, parts.Count) + ".pdf", System.IO.Compression.CompressionLevel.Fastest).Open();
                 await es.WriteAsync(bytes, ct);
             }
@@ -426,7 +438,7 @@ public static class ReportEngineEndpoints
     /// Chạy lại báo cáo với giới hạn của Excel (500.000 dòng) và ghi tệp — dùng chung cho xuất ngay và xuất nền.
     /// Thân: { query: {tham số như /run}, columns: [mã cột theo thứ tự hiện], title, subtitle, label_title, file_name }.
     /// </summary>
-    public static async Task<ExportFile> ExportAsync(Db db, EngineReport r, int companyId, JsonElement body)
+    public static async Task<ExportFile> ExportAsync(Db db, EngineReport r, int companyId, JsonElement body, string? stamp = null)
     {
         string? Text(string k, int max)
         {
@@ -442,7 +454,7 @@ public static class ReportEngineEndpoints
         using var req = ReportEngineExport.Request(r, x, codes, title, Text("subtitle", 500), Text("label_title", 200), Text("file_name", 150));
         await using var conn = await db.OpenAsync();
         var company = await conn.ExecuteScalarAsync<string?>("select name from companies where id = @id", new { id = companyId });
-        return new(Excel.Write(req.Request, company), req.FileName, x.Rows.Count);
+        return new(Excel.Write(req.Request, company, stamp), req.FileName, x.Rows.Count);
     }
 
     public static async Task<EngineRun> ExecuteAsync(int companyId, Db db, EngineReport r, Func<string, string?> arg, int maxRows)

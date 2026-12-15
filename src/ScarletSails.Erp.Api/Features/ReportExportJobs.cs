@@ -109,9 +109,9 @@ public static class ReportExportRules
 }
 
 /// <summary>Tác vụ nền nhận việc xuất trong hàng chờ: chạy lại báo cáo (ReportEngineEndpoints.ExportAsync — cùng số liệu với xuất ngay), ghi tệp vào CSDL.</summary>
-public sealed class ReportExportWorker(ReportExportQueue queue, Db db, ILogger<ReportExportWorker> log) : BackgroundService
+public sealed class ReportExportWorker(ReportExportQueue queue, Db db, ScrapeGuard guard, ILogger<ReportExportWorker> log) : BackgroundService
 {
-    private sealed record Claimed(long Id, int CompanyId, string ReportCode, string Request, string FileExt);
+    private sealed record Claimed(long Id, int CompanyId, int UserId, string ReportCode, string Request, string FileExt);
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -144,7 +144,7 @@ public sealed class ReportExportWorker(ReportExportQueue queue, Db db, ILogger<R
             job = await conn.QuerySingleOrDefaultAsync<Claimed>("""
                 update report_exports set status = 'running', started_at = now()
                 where id = (select id from report_exports where status = 'queued' order by id for update skip locked limit 1)
-                returning id as "Id", company_id as "CompanyId", report_code as "ReportCode", request::text as "Request", file_ext as "FileExt"
+                returning id as "Id", company_id as "CompanyId", user_id as "UserId", report_code as "ReportCode", request::text as "Request", file_ext as "FileExt"
                 """);
         if (job is null) return false;
 
@@ -155,15 +155,19 @@ public sealed class ReportExportWorker(ReportExportQueue queue, Db db, ILogger<R
         {
             var r = ReportEngineSources.Find(job.ReportCode) ?? throw new ErpException("Báo cáo không còn trong hệ thống.");
             using var doc = JsonDocument.Parse(job.Request);
+            string? stamp;
+            await using (var c0 = await db.OpenAsync(cts.Token)) stamp = await guard.StampAsync(c0, job.UserId);
             // Câu lệnh CSDL có giới hạn thời gian riêng; WaitAsync trả việc về khi quá hạn / bị huỷ để không giữ chỗ trong hàng chờ.
             var file = await (ReportExportRules.Format(doc.RootElement) switch
             {
                 "csv" => ReportEngineEndpoints.ExportCsvAsync(db, r, job.CompanyId, doc.RootElement, queue.Options, cts.Token),
                 // Dựng PDF tốn CPU, đồng bộ — chạy trên luồng riêng để huỷ / quá hạn trả việc về được.
-                "pdf" => Task.Run(() => ReportEngineEndpoints.ExportPdfAsync(db, r, job.CompanyId, doc.RootElement, queue.Options, cts.Token), cts.Token),
-                _ => ReportEngineEndpoints.ExportAsync(db, r, job.CompanyId, doc.RootElement),
+                "pdf" => Task.Run(() => ReportEngineEndpoints.ExportPdfAsync(db, r, job.CompanyId, doc.RootElement, queue.Options, cts.Token, stamp), cts.Token),
+                _ => ReportEngineEndpoints.ExportAsync(db, r, job.CompanyId, doc.RootElement, stamp),
             }).WaitAsync(cts.Token);
             await using var conn = await db.OpenAsync(CancellationToken.None);
+            // Hạn mức xuất trong ngày (236): vượt → việc lỗi kèm thông báo, không lưu tệp.
+            await guard.ConsumeExportAsync(conn, job.UserId, job.CompanyId, file.Rows, $"/report-engine · {job.ReportCode} (xuất nền {file.Ext})");
             await conn.ExecuteAsync("""
                 update report_exports set status = 'done', content = @bytes, size_bytes = @size, rows_count = @rows, file_ext = @ext, finished_at = now()
                 where id = @id and status = 'running'

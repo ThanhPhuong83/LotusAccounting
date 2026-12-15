@@ -213,6 +213,7 @@ public static class LoginSecurityEndpoints
 
         g.MapGet("/policy", async (SessionGuard guard) => Results.Ok(await guard.PolicyAsync()));
         IpAccessEndpoints.Map(g);
+        ScrapeGuardEndpoints.Map(g);
         LdapEndpoints.Map(g);
         SsoEndpoints.Map(g);
         PasskeyEndpoints.MapAdmin(g);

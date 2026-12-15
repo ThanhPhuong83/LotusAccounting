@@ -16,13 +16,13 @@ public static class Excel
     public const int MaxRows = 500_000;
 
     /// <summary>Bảng Excel có tiêu đề, đầu cột, định dạng số tiền #,##0, dòng tổng; cố định dòng đầu cột (ghi theo luồng — xem XlsxTableWriter).</summary>
-    public static byte[] Write(XlsxRequest req, string? companyName)
+    public static byte[] Write(XlsxRequest req, string? companyName, string? stamp = null)
     {
         if (req.Columns is null || req.Columns.Count == 0) throw new ErpException("Không có cột để kết xuất.");
         if (req.Columns.Count > 200) throw new ErpException("Tối đa 200 cột.");
         if ((req.Rows?.Count ?? 0) > MaxRows) throw new ErpException($"Tối đa {MaxRows:N0} dòng mỗi lần kết xuất — hãy lọc bớt.");
         using var ms = new MemoryStream();
-        XlsxTableWriter.Write(ms, req, companyName);
+        XlsxTableWriter.Write(ms, req, companyName, stamp);
         return ms.ToArray();
     }
 

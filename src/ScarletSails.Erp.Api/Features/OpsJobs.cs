@@ -119,6 +119,13 @@ public sealed class JobRegistry
                     var n = await sp.GetRequiredService<ErrorLogService>().NotifyAsync(ct);
                     return new(n, n > 0 ? $"Đã báo {n} nhóm lỗi." : null);
                 }, QuietErrors: true),
+            new("scrape-alerts", "Email cảnh báo quét dữ liệu", "Gửi thư tổng hợp các dấu hiệu quét / kéo dữ liệu mới (vượt tốc độ, đọc bất thường, vượt hạn mức xuất) cho người nhận cảnh báo hệ thống.",
+                TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(40), true, null, false, NS + "ScrapeGuard",
+                async (sp, ct) =>
+                {
+                    var n = await sp.GetRequiredService<ScrapeGuard>().NotifyAsync(ct);
+                    return new(n, n > 0 ? $"Đã báo {n} sự kiện." : null);
+                }, QuietErrors: true),
             new("error-purge", "Dọn nhật ký lỗi", "Xoá lần lỗi quá số ngày giữ; mỗi nhóm giữ tối đa 500 lần gần nhất.",
                 TimeSpan.FromHours(6), TimeSpan.FromMinutes(3), !Off(cfg, "ErrorLog:PurgeEnabled"), "ErrorLog:PurgeEnabled=false", true, NS + "ErrorLogWorker",
                 async (sp, ct) =>

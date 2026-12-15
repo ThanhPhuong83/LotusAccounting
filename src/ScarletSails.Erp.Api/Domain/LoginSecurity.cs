@@ -30,6 +30,7 @@ public static class LoginRules
         ["logout"] = "Đăng xuất",
         ["expired"] = "Hết thời hạn phiên",
         ["ip"] = "Truy cập từ IP ngoài dải cho phép",
+        ["scrape"] = "Đọc dữ liệu bất thường (chống quét dữ liệu)",
     };
 
     public static readonly IReadOnlyDictionary<string, string> FailureLabels = new Dictionary<string, string>
@@ -73,6 +74,7 @@ public static class LoginRules
         "idle" => $"Phiên đăng nhập đã kết thúc do không thao tác quá {idleMinutes} phút. Vui lòng đăng nhập lại.",
         "self" => "Phiên đăng nhập đã được kết thúc từ một phiên khác của bạn. Vui lòng đăng nhập lại.",
         "ip" => "Phiên đăng nhập đã kết thúc do truy cập từ địa chỉ IP ngoài dải được phép dùng phần mềm. Liên hệ quản trị.",
+        "scrape" => "Phiên đăng nhập đã kết thúc do đọc dữ liệu với khối lượng / tốc độ bất thường (chống quét dữ liệu). Quản trị đã được báo; liên hệ quản trị nếu đây là công việc thật.",
         _ => "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.",
     };
 
