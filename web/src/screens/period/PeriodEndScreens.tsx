@@ -311,7 +311,11 @@ type CostingInfo = {
   year: number; month: number; wip_before: number; total_cost: number;
   costs: { account: string; name: string; amount: number }[];
   cost_entries: CostEntryRow[]; wip_entries: CostEntryRow[];
-  run: { gt_voucher_no: string | null; gt_voucher_id: number | null; nk_voucher_no: string | null; nk_voucher_id: number | null; detail: CostingPlan | null } | null;
+  run: { gt_voucher_no: string | null; gt_voucher_id: number | null; nk_voucher_no: string | null; nk_voucher_id: number | null; detail: CostingPlan | null;
+    /** Chi phí, dở dang đã đổi sau lần tính. */
+    stale?: boolean } | null;
+  /** Các tháng sau đã tính giá thành (dở dang đầu kỳ phụ thuộc tháng này). */
+  later?: { year: number; month: number; stale: boolean }[];
 };
 type ProductRow = { item_id: string | null; warehouse_id: string | null; bin_id?: string | null; quantity: number | null; coefficient: number | null; norm_cost: number | null;
   serials?: string[];
@@ -579,6 +583,24 @@ export function CostingScreen() {
         )}
       </div>
       <div className="split-fill page-pad">
+        {off && info?.run?.stale && (
+          <div className="check-strip warn" style={{ marginBottom: 10 }} data-testid="costing-stale">
+            <AlertTriangle size={14} /> <span>Chi phí hoặc dở dang đã thay đổi sau lần tính (chứng từ 621, 622, 623, 627, 154 được thêm, sửa, xoá) — kết quả dưới đây không còn đúng.
+            Bấm <b>Huỷ để tính lại</b> rồi tính lại, sau đó tính lại giá xuất kho.</span>
+          </div>
+        )}
+        {(info?.later?.length ?? 0) > 0 && (
+          <div className={'check-strip ' + (info!.later!.some((x) => x.stale) ? 'warn' : '')} style={{ marginBottom: 10 }} data-testid="costing-later">
+            <AlertTriangle size={14} /> <span>Tháng sau đã tính giá thành:{' '}
+            {info!.later!.map((x, i) => (
+              <span key={`${x.year}-${x.month}`}>{i > 0 && ', '}
+                <button className={'link-btn' + (x.stale ? ' text-err' : '')} onClick={() => setYm({ year: x.year, month: x.month })}>
+                  {String(x.month).padStart(2, '0')}/{x.year}{x.stale ? ' (cần tính lại)' : ''}
+                </button>
+              </span>
+            ))}. Tính lại tháng này thì kiểm tra và tính lại lần lượt các tháng đó.</span>
+          </div>
+        )}
         {!off && suggest && (
           <div className={'check-strip ' + (suggest.warnings.length ? 'warn' : 'ok')} style={{ marginBottom: 10 }} data-testid="costing-suggest">
             <Lightbulb size={14} />

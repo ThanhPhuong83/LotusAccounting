@@ -170,6 +170,10 @@ public static class CloseCheckRules
                     items.Add(new("job-costing", "warn", "Chưa tính giá thành sản phẩm",
                         $"Chi phí sản xuất trong tháng {Money(f.ProductionCost)} đ (621, 622, 627) chưa kết chuyển vào giá thành.",
                         1, f.ProductionCost, "costing/run"));
+                else if (j.Stale)
+                    items.Add(new("job-costing", "high", "Tính giá thành: chi phí đã đổi sau lần tính",
+                        $"Chi phí 621, 622, 623, 627 hoặc dở dang 154 khác lúc tính{(j.RunAt is { } cr ? $" (ngày {Day(cr)})" : "")} — huỷ kết quả và tính lại giá thành, sau đó tính lại giá xuất kho.",
+                        1, null, "costing/run"));
                 else if (j.HasRun) done.Add(Done(j));
                 continue;
             }

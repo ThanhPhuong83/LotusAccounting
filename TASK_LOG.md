@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Tính giá thành: báo cần tính lại khi chi phí đổi sau lần tính
+- Lần tính lưu chữ ký chi phí 621–627 + dở dang 154 theo TK × vụ việc (`CostEntryRules`, `detail.cost_sig`; lần tính cũ chưa có chữ ký thì so tổng). `PeriodEndService`: `stale` cho bước giá thành, `/costing` trả `run.stale` và `later` (các tháng sau đã tính). Không đổi CSDL.
+- Màn Tính giá thành: dải cảnh báo + danh sách tháng sau (bấm để mở); Thực hiện cuối kỳ: bước chuyển đỏ; kiểm tra trước khi khoá sổ: mục mức cao. Cập nhật hướng dẫn costing/run, costing/period-end.
+- Kiểm: xUnit 1599 OK; live t176 (thêm bước, 76 OK), t011, t175, t178, t194, t206 OK; UI **erp-288** TẤT CẢ OK; tsc, guides-check OK.
+
 ## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn phân hệ Giá thành (19 màn)
 - `web/src/guides/costing.ts` — theo mã web + API, ghi rõ việc người dùng phải tự làm (huỷ và tính lại khi sửa chứng từ, thứ tự tính giá xuất kho / giá thành). Tổng 251 / 363. Phát hiện khi soạn ghi ở TODO_AI.
 - Kiểm: `node tests/guides-check.mjs` OK; tsc OK.

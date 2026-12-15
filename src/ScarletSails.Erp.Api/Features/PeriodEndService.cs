@@ -112,8 +112,9 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 fresh = p.Total;
                 sig = Signature(p.Lines);
             }
-            // Số liệu đã đổi sau lần chạy (so từng dòng bút toán, không chỉ tổng tiền).
-            var stale = run is not null && sig is not null && (run.Sig is null ? fresh != run.Amount : sig != run.Sig);
+            // Số liệu đã đổi sau lần chạy (so từng dòng bút toán, không chỉ tổng tiền). Giá thành: so chi phí, dở dang đầu vào của lần tính.
+            var stale = run is not null && (job == "costing" ? await CostingStaleAsync(conn, tx, companyId, y, m)
+                : sig is not null && (run.Sig is null ? fresh != run.Amount : sig != run.Sig));
             list.Add(new PeriodJobState(job, type, title, fresh, stale, run is not null, run?.VoucherNo, run?.RunAt));
         }
         await tx.RollbackAsync();
@@ -236,6 +237,13 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             left join vouchers v on v.id = j.voucher_id left join vouchers v2 on v2.id = j.voucher2_id
             where j.company_id = @companyId and j.job = 'costing' and j.year = @y and j.month = @m
             """, new { companyId, y, m }, tx);
+        // Các tháng sau đã tính giá thành: tính lại tháng này làm dở dang đầu kỳ các tháng đó đổi theo.
+        var later = new List<object>();
+        foreach (var x in await conn.QueryAsync<(int Year, int Month)>("""
+            select year, month from period_jobs where company_id = @companyId and job = 'costing' and (year > @y or (year = @y and month > @m)) order by year, month limit 24
+            """, new { companyId, y, m }, tx))
+            later.Add(new { year = x.Year, month = x.Month, stale = await CostingStaleAsync(conn, tx, companyId, x.Year, x.Month) });
+        var stale = run is not null && await CostingStaleAsync(conn, tx, companyId, y, m);
         await tx.RollbackAsync();
         object Entry(CostEntry c) => new
         {
@@ -254,8 +262,9 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             run = run is CostingRun r ? new
             {
                 detail = r.Detail is null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(r.Detail),
-                gt_voucher_id = r.GtId, gt_voucher_no = r.GtNo, nk_voucher_no = r.NkNo, nk_voucher_id = r.NkId,
+                gt_voucher_id = r.GtId, gt_voucher_no = r.GtNo, nk_voucher_no = r.NkNo, nk_voucher_id = r.NkId, stale,
             } : null,
+            later,
         };
     }
 
@@ -461,6 +470,8 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             total = pools.Sum(p => p.Total - p.TransferOut),
             products = allRows,
             pools = detailPools,
+            // Chữ ký chi phí, dở dang đầu vào — phát hiện chứng từ đổi sau lần tính (CostingStaleAsync).
+            cost_sig = CostEntryRules.Signature(entries.Costs, entries.Wip),
             unassigned_wip = byJob ? entries.Wip.Where(w => w.JobId is null || !groups.Any(g => g.JobId == w.JobId)).Sum(w => w.Amount) : 0,
         };
         return new CostingPlan(pools, nk, detail, splits);
@@ -491,6 +502,17 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         return new CostEntries2(
             rows.Where(r => !r.Account.StartsWith("154")).Select(r => new CostEntry(r.Account, r.JobId, r.Amount)).ToList(),
             rows.Where(r => r.Account.StartsWith("154")).Select(r => new CostEntry(r.Account, r.JobId, r.Amount)).ToList());
+    }
+
+    /// <summary>Tháng đã tính giá thành mà chi phí 621 / 622 / 623 / 627 hoặc dở dang 154 (theo TK, vụ việc) khác lúc tính → cần huỷ và tính lại.</summary>
+    private static async Task<bool> CostingStaleAsync(IDbConnection conn, IDbTransaction tx, int companyId, int y, int m)
+    {
+        var d = await conn.QuerySingleOrDefaultAsync<(string? Sig, decimal? Cost, decimal? Wip)>("""
+            select detail->>'cost_sig', (detail->>'total_cost')::numeric, (detail->>'wip_before')::numeric + coalesce((detail->>'unassigned_wip')::numeric, 0)
+            from period_jobs where company_id = @companyId and job = 'costing' and year = @y and month = @m
+            """, new { companyId, y, m }, tx);
+        var e = await CostEntries(conn, tx, companyId, y, m, await RunVoucherIds(conn, tx, companyId, "costing", y, m));
+        return CostEntryRules.Stale(d.Sig, d.Cost, d.Wip, e.Costs, e.Wip);
     }
 
     // ------------------------------------------------------------------ tính

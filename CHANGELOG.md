@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-15 — Tính giá thành: cảnh báo cần tính lại
+- Chứng từ chi phí sản xuất hoặc dở dang thay đổi sau khi đã tính giá thành: màn Tính giá thành, Thực hiện cuối kỳ và kiểm tra trước khi khoá sổ đều báo cần tính lại.
+- Màn Tính giá thành liệt kê các tháng sau đã tính và tháng nào phải tính lại.
+
 ## 2026-12-15 — Hướng dẫn theo màn hình: Giá thành
 - Nút "?" ở 19 màn phân hệ Giá thành có hướng dẫn chi tiết: các bước, công thức, phần mềm tự kiểm tra, lưu ý.
 

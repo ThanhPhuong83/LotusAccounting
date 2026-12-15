@@ -32,6 +32,21 @@ public sealed record AssetRevaluation(DateTime Month, decimal OldCost, int OldMo
 /// <summary>Số dư một TK theo vụ việc (chi phí sản xuất, dở dang).</summary>
 public sealed record CostEntry(string Account, int? JobId, decimal Amount);
 
+/// <summary>So chi phí, dở dang đầu vào của lần tính giá thành với số hiện tại.</summary>
+public static class CostEntryRules
+{
+    /// <summary>Chữ ký chi phí 621–627 và dở dang 154 theo TK × vụ việc (bỏ dòng 0, không phụ thuộc thứ tự).</summary>
+    public static string Signature(IEnumerable<CostEntry> costs, IEnumerable<CostEntry> wip)
+        => string.Join(";", costs.Concat(wip).GroupBy(e => (e.Account, e.JobId)).Select(g => (g.Key.Account, g.Key.JobId, Amount: g.Sum(x => x.Amount)))
+            .Where(x => x.Amount != 0).OrderBy(x => x.Account, StringComparer.Ordinal).ThenBy(x => x.JobId ?? 0)
+            .Select(x => $"{x.Account}/{x.JobId}/{x.Amount.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}"));
+
+    /// <summary>Số liệu đã đổi sau lần tính? Lần tính cũ chưa lưu chữ ký thì so tổng chi phí và tổng dở dang đầu vào (thiếu số thì coi như chưa đổi).</summary>
+    public static bool Stale(string? savedSig, decimal? savedCost, decimal? savedWip, IReadOnlyCollection<CostEntry> costs, IReadOnlyCollection<CostEntry> wip)
+        => savedSig is not null ? savedSig != Signature(costs, wip)
+            : (savedCost is decimal c && c != costs.Sum(x => x.Amount)) || (savedWip is decimal w && w != wip.Sum(x => x.Amount));
+}
+
 /// <param name="FinishedUnits">SL thành phẩm hoàn thành quy đổi (đánh giá dở dang theo NVL).</param>
 public sealed record CostPoolSpec(int? JobId, string WipMethod, decimal WipClosing, decimal WipQuantity, decimal FinishedUnits, string? Label = null);
 

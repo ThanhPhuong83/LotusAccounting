@@ -4,7 +4,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 # Thử live (129): đơn đặt hàng bán là đối tượng tập hợp chi phí — tạo / gắn / bỏ gắn vụ việc cho đơn, hoá đơn lập theo đơn nhận vụ việc của đơn,
 # tính giá thành theo đối tượng, báo cáo chi phí – giá thành – lãi gộp theo đơn hàng; gợi ý phương pháp tính giá thành theo số liệu tháng.
-# Chạy: python -I tests/live/t176.py run | ui | clean.
+# Chạy: python -I tests/live/t176.py run | ui | ui2 | clean.
 B = "http://localhost:5190/api"
 H = {"X-Company-Id": "1"}
 SP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state176.json")
@@ -108,7 +108,7 @@ def trade(t, date, lines, partner=None, order=None):
                                                        "job_id": None, "order_line_id": ol} for i, q, p, ol in lines]})["id"]
 
 
-if step in ("run", "ui"):
+if step in ("run", "ui", "ui2"):
     cid = call("POST", "/companies", {"code": "T176", "name": "Don vi thu gia thanh theo don hang", "tax_code": None, "address": None, "phone": None,
                                       "email": None, "director": None, "chief_accountant": None, "cashier": None, "start_date": "2026-01-01",
                                       "is_active": True})["id"]
@@ -129,6 +129,14 @@ if step in ("run", "ui"):
     if step == "ui":
         pk("2026-01-20", [line("621", "3341", 1_000_000), line("622", "3341", 400_000)])
         print("cid", cid, "so", so)
+        sys.exit(0)
+    if step == "ui2":    # cho ui/erp-288: tháng 1, 2 đã tính giá thành, sau đó thêm chi phí tháng 1
+        one = lambda m: {"year": 2026, "month": m, "wip_closing": 0, "mode": "simple", "products": [{"item_id": tp1, "warehouse_id": wh, "quantity": 10, "coefficient": 1}]}
+        for m in (1, 2):
+            pk(f"2026-0{m}-20", [line("621", "3341", 1_000_000), line("622", "3341", 400_000)])
+            call("POST", "/costing/run", one(m))
+        pk("2026-01-25", [line("622", "3341", 50_000)])
+        print("cid", cid)
         sys.exit(0)
     # 1) Tạo vụ việc từ đơn: mã = số đơn, khách, giá trị trước thuế, ngày giao.
     no = call("GET", f"/orders/{so}")["header"]["order_no"]
@@ -159,6 +167,21 @@ if step in ("run", "ui"):
     oc = call("GET", f"/reports/order-costing?asOf=2026-01-31&orderId={so}")[0]
     check(float(oc["incurred"]) == 1_700_000 and float(oc["wip"]) == 0 and float(oc["output"]) == 1_700_000 and float(oc["revenue"]) == 0,
           f"theo đơn sau tính giá thành: tập hợp 1,7tr gồm chung 0,3tr ({oc['incurred']}, {oc['wip']}, {oc['output']})")
+    # 2b) Chứng từ đổi sau lần tính: báo cần tính lại (màn tính giá thành, thực hiện cuối kỳ, kiểm tra khoá sổ); gỡ chứng từ thì hết báo.
+    stale = lambda m=1: call("GET", f"/costing?year=2026&month={m}")["run"]["stale"]
+    peJob = lambda: [x for x in call("GET", "/period-end/status?year=2026&month=1")["jobs"] if x["job"] == "costing"][0]["stale"]
+    chk = lambda: [x for x in call("GET", "/periods/2026/1/close-check")["items"] if x["key"] == "job-costing"]
+    check(not stale() and not peJob() and not chk(), "vừa tính xong: không báo đổi")
+    late = pk("2026-01-25", [line("622", "3341", 50_000, j["id"])])
+    check(stale() and peJob() and chk()[0]["severity"] == "high", "thêm chi phí sau lần tính: báo cần tính lại")
+    call("DELETE", f"/vouchers/{late}")
+    check(not stale() and not peJob(), "xoá chứng từ thêm: hết báo")
+    sql(f"update period_jobs set detail = detail - 'cost_sig' where company_id = {cid} and job = 'costing'")
+    check(not stale(), "lần tính cũ chưa lưu chữ ký: so tổng, không báo nhầm")
+    late = pk("2026-01-25", [line("622", "3341", 50_000, j["id"])])
+    check(stale(), "lần tính cũ chưa lưu chữ ký: tổng đổi thì báo")
+    call("DELETE", f"/vouchers/{late}")
+    call("POST", "/costing/run", jan)
     # 3) Hoá đơn bán theo đơn: dòng không ghi vụ việc nhận vụ việc của đơn.
     d = call("GET", f"/orders/{so}")
     hd = trade("HD", "2026-02-05", [(tp1, 10, 500_000, d["lines"][0]["id"])], partner=ka, order=so)
@@ -171,6 +194,16 @@ if step in ("run", "ui"):
           and float(oc["delivered_rate"]) == 100 and float(oc["expected"]) == 3_300_000 and float(oc["value"]) == 5_000_000,
           f"lãi gộp theo đơn: 5tr − 1,7tr ({oc['revenue']}, {oc['cogs']}, {oc['margin']}%)")
     check(len(call("GET", "/reports/order-costing?status=cancelled")) == 0, "lọc trạng thái")
+    # 3b) Tháng sau đã tính: màn tháng 1 liệt kê; đổi chi phí tháng 1 lan dở dang sang tháng 2.
+    pk("2026-02-10", [line("622", "3341", 100_000, j["id"])])
+    call("POST", "/costing/run", {**jan, "month": 2, "pools": [{**jan["pools"][0], "wip_closing": 100_000, "products": []}]})
+    late = pk("2026-01-25", [line("622", "3341", 50_000, j["id"])])
+    lt = call("GET", "/costing?year=2026&month=1")["later"]
+    check([(x["month"], x["stale"]) for x in lt] == [(2, True)], f"tháng sau đã tính và cần tính lại ({lt})")
+    call("DELETE", f"/vouchers/{late}")
+    check(not call("GET", "/costing?year=2026&month=1")["later"][0]["stale"], "gỡ chi phí: tháng 2 hết báo")
+    call("DELETE", "/costing?year=2026&month=2")
+    sql(f"delete from vouchers where company_id = {cid} and voucher_type = 'PK' and voucher_date = '2026-02-10'")
     # 4) Tháng 2 không có số liệu sản xuất: giữ phương pháp kỳ trước; tháng 3 chỉ có chi phí chung: gợi ý giản đơn, cảnh báo đổi phương pháp.
     sg2 = call("GET", "/costing/suggest?year=2026&month=2")
     check(sg2["mode"] == "job" and sg2["shared_basis"] == "direct" and not sg2["warnings"], f"gợi ý tháng 2: giữ kỳ trước ({sg2['mode']}, {sg2['warnings']})")

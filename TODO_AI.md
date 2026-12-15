@@ -74,7 +74,7 @@
   thanh toán không dùng tiền mặt chỉ xét hoá đơn MH (không xét chi phí trên PC / BN, không cộng hoá đơn cùng ngày cùng người bán); ngày cuối chính sách giảm thuế 31/12/2026 cố định trong mã;
   lịch thuế xếp hạn tháng 1 vào năm trước; nút bảng kê ở tờ khai không chuyển kỳ; thuế tài nguyên sửa tờ khai mất vụ việc, hạn nộp chưa lùi ngày nghỉ; giao dịch liên kết: độ dài ô khác máy chủ; nhãn công thức ở quyết toán TNDN.
   Phát hiện khi soạn Giá thành (đọc mã, chưa chạy thử) — đã sửa 15/12: % đã giao ở Chi phí, giá thành theo đơn hàng tính trùng phiếu giao + hoá đơn. Chưa sửa:
-  **tính giá thành không có dấu hiệu "cần chạy lại"** khi chứng từ 621–627 đổi sau lần tính (các bước cuối kỳ khác có), tính lại tháng cũ không chặn / cảnh báo khi tháng sau đã tính;
+  (đã sửa 15/12: tính giá thành báo chi phí đổi sau lần tính, liệt kê tháng sau đã tính);
   **thành phẩm chỉ vào kho ngày cuối tháng** (phiếu NK của tính giá thành) → không bán / giao được hàng sản xuất ngay trong tháng vì kiểm tồn theo ngày — cần quyết định: nhập kho theo từng lần báo hoàn thành giá tạm tính rồi điều chỉnh;
   so sánh NVL thực tế với định mức: dùng định mức hiện hành thay vì định mức theo thời kỳ, không trừ NVL nhập lại (NK Có 621); lệnh sản xuất lập từ MRP không có kho (phiếu Xuất NVL trống kho); bấm số chứng từ ở MRP chỉ mở danh sách;
   Phát hiện khi soạn Phải thu / Phải trả — đã sửa: biên bản đối chiếu in / gửi khác lưới, TK trống; trích lập dự phòng khác ngày; mất hạn giao hàng khi sửa phiếu thu. Chưa sửa: (đã sửa 15/12: cảnh báo ứng trước + chặn trả quá Còn nợ ở đề xuất thanh toán; hoá đơn lùi ngày tự chặn);

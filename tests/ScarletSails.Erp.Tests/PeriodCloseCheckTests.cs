@@ -139,6 +139,24 @@ public class PeriodCloseCheckTests
     }
 
     [Fact]
+    public void Costing_stale_after_run()
+    {
+        var run = new PeriodJobState("costing", "GT", "Tính giá thành sản phẩm", null, false, true, "GT001", new DateTime(2026, 4, 30));
+        Assert.DoesNotContain(CloseCheckRules.Evaluate(Clean() with { Jobs = [run] }), i => i.Key == "job-costing");
+        var item = Item(CloseCheckRules.Evaluate(Clean() with { Jobs = [run with { Stale = true }] }), "job-costing");
+        Assert.Equal("high", item.Severity);
+        Assert.Equal("costing/run", item.Route);
+
+        CostEntry[] costs = [new("621", 5, 100m), new("6271", null, 30m)], wip = [new("154", 5, 20m)];
+        var sig = CostEntryRules.Signature(costs, wip);
+        Assert.False(CostEntryRules.Stale(sig, 0, 0, [costs[1], costs[0], new("622", null, 0m)], wip));
+        Assert.True(CostEntryRules.Stale(sig, 130, 20, [new("621", 6, 100m), costs[1]], wip));       // đổi vụ việc, tổng không đổi
+        Assert.False(CostEntryRules.Stale(null, 130, 20, costs, wip));
+        Assert.True(CostEntryRules.Stale(null, 120, 20, costs, wip));
+        Assert.False(CostEntryRules.Stale(null, null, null, costs, wip));
+    }
+
+    [Fact]
     public void Anomalies_skip_drafts_and_rank_by_severity()
     {
         var items = CloseCheckRules.Evaluate(Clean() with

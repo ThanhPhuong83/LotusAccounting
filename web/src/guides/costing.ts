@@ -65,8 +65,8 @@ Tính giá thành sản phẩm của một tháng: gom chi phí 621, 622, 623, 6
 - Kỳ đã khoá sổ thì không tính, không huỷ. Huỷ mà làm tồn kho thành phẩm âm thì bị chặn.
 
 # Lưu ý
-! Sửa chứng từ chi phí sau khi đã tính: phần mềm không tự báo và không tự tính lại. Bấm Huỷ để tính lại rồi tính lại từ đầu.
-! Tính lại một tháng cũ thì phải tính lại lần lượt các tháng sau, vì dở dang và giá vốn chuyển sang tháng sau.
+! Dải vàng "Chi phí hoặc dở dang đã thay đổi sau lần tính": có chứng từ 621, 622, 623, 627 hoặc 154 được thêm, sửa, xoá. Phần mềm báo nhưng không tự tính lại: bấm Huỷ để tính lại, tính lại, rồi chạy [[inventory/recalc-cost]]. Cảnh báo này cũng hiện ở [[costing/period-end]] và kiểm tra trước khi khoá sổ.
+! Tính lại một tháng cũ thì phải tính lại lần lượt các tháng sau, vì dở dang và giá vốn chuyển sang tháng sau. Màn liệt kê các tháng sau đã tính; tháng chữ đỏ là cần tính lại, bấm để mở.
 ! Vụ việc có dở dang mà không đưa vào lần tính thì chi phí vẫn nằm lại TK 154; phần mềm nhắc ở màn.
 - Khi tính theo vụ việc, số hoàn thành của lệnh sản xuất không gắn vụ việc bị bỏ qua lúc lấy số từ lệnh.
 - Đổi phương pháp giữa năm cần có lý do và thuyết minh trên báo cáo tài chính.
@@ -638,6 +638,7 @@ Chạy các bước cuối tháng theo thứ tự. Với giá thành, màn này 
 
 # Phần mềm tự kiểm tra
 - Tháng đã khoá sổ chỉ xem được; mở khoá ở [[gl/periods]].
+- Bước Tính giá thành chuyển đỏ khi chi phí sản xuất hoặc dở dang đổi sau lần tính.
 - Kết chuyển lãi lỗ báo nếu TK 621, 622, 627 còn số dư, nghĩa là chưa tính giá thành hoặc có chi phí ghi sau khi tính.
 
 # Lưu ý
